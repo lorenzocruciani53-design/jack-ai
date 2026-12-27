@@ -191,7 +191,7 @@ ver(fine.testo == "Fatto: hai premuto «Tema scuro».", "il tema scuro si vede d
 CASSA = {"p": {"titolo": "Cassa", "capo": "Il tuo ordine", "titoli": ["Totale 49,90 €"], "voci": [*MENU, puls("Paga ora")], "va": {"Paga ora": "p", "*": ("pagato", ["adesso sei su «Verdolini» (https://www.verdolini.it/pagato)"])}},
          "pagato": {"titolo": "Verdolini", "capo": "Pagamento ricevuto", "voci": []}, "no": {"titolo": "Verdolini", "capo": "Pagamento rifiutato", "voci": [*MENU, puls("Torna alla cassa")]}}
 s, fine = prova(CASSA, "p", "pagare l'ordine", ai=[scegli("Paga ora")] * 4, utente={1: {"esito": "fatto", "vuoto": True, "lavora": True}})
-ver([(a["fai"], a["testo"], a.get("perche"), a.get("aspetta")) for a in s.visti[1:]] == [("tu", "Il sito sta ancora lavorando", "Aspetta, e non premere di nuovo", True)] and s.visti[1]["avanti"] == "Avanti" and fine.testo == "Fatto: il sito dice «Pagamento ricevuto»." and len(s.chieste) == 1,
+ver([(a["fai"], a["testo"], a.get("perche"), a.get("aspetta")) for a in s.visti[1:]] == [("tu", "Il sito sta ancora lavorando", "Aspetta, e non premere di nuovo", True)] and s.visti[1]["avanti"] == "Avanti" and fine.testo == "Fatto: il sito dice «Pagamento ricevuto»." and not s.chieste,   # alla cassa il pulsante che paga e' uno solo
     "«Paga ora», e la banca ci mette tanto: si aspetta, e poi si legge la risposta nella pagina nuova", (s.visti[1:], fine))
 s, fine = prova({**CASSA, "p": {**CASSA["p"], "va": {"Paga ora": "p", "*": ("no", [])}}}, "p", "pagare l'ordine", ai=[scegli("Paga ora")] * 4, utente={1: {"esito": "fatto", "vuoto": True, "lavora": True}})
 ver(fine.testo.startswith("Qui il sito dice «Pagamento rifiutato», quindi non è ancora fatta") and not fine.bene, "la banca ci ha messo tanto, e ha detto di no", fine)

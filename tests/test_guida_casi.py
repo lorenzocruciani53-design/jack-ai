@@ -128,5 +128,38 @@ codice = "from app import guida_pulsanti, lingue\nfor x in ('ciao', 'dove cambio
 quante = subprocess.run([sys.executable, "-c", codice], capture_output=True, text=True, cwd=ROOT, env={**os.environ, "PYTHONIOENCODING": "utf-8"})
 ver(quante.stdout.strip().isdigit() and int(quante.stdout) <= 2, "al primo messaggio si legge solo la lingua di chi scrive", (quante.stdout, quante.stderr[-400:]))
 
+# ------------------------------------------------------------------ davanti alla cassa: prima la carta, poi si paga. Senza chiedere a nessuna AI
+def della_carta(n, a, s=""):
+    return {"n": n, "l": n, "t": "campo di testo", "a": a, "s": s}
+
+
+CARTA = [della_carta("Numero della carta", "cc-number"), della_carta("Scadenza (MM/AA)", "cc-exp"), della_carta("CVV", "cc-csc"), della_carta("Titolare", "cc-name")]
+PATTI = cosa("casella", "Accetto le condizioni di vendita", "non spuntata")
+
+
+def alla_cassa(che, voci, ai=()):
+    pagine = {"cassa": {"url": "https://www.verdolini.example/checkout", "titolo": "Pagamento - Verdolini", "carta": True, "voci": voci, "va": {"Paga 49,90 €": ("fatto", ["adesso sei su «Ordine confermato»"]), "Paga con PayPal": ("fatto", ["adesso sei su «Ordine confermato»"])}},
+              "fatto": {"url": "https://www.verdolini.example/grazie", "titolo": "Ordine confermato", "voci": [link("Home")], "va": {}}}
+    s = Sito(pagine, "cassa", ai=list(ai))
+    return s, s.guida(G.Richiesta("guida", che, se_aperta=True))
+
+
+for che in ("pagare l'ordine", "finire l'ordine", "completare l'acquisto", "confermare il pagamento", "comprarlo"):
+    s, fine = alla_cassa(che, [campo("Codice sconto"), puls("Applica"), *CARTA, PATTI, puls("Paga 49,90 €"), puls("Paga con PayPal")])
+    ver([x["nome"] for x in s.visti] == ["Numero della carta", "Scadenza (MM/AA)", "CVV", "Titolare", "Accetto le condizioni di vendita", "Paga 49,90 €"] and all(x["tinta"] == G.TUA and not x.get("fallo") for x in s.visti) and not s.chieste and fine.bene,
+        f"«{che}» alla cassa: la carta, le condizioni e poi si paga; lo sconto no", (s.grandi(), len(s.chieste), fine))
+s, fine = alla_cassa("pagare l'ordine", [della_carta("Numero della carta", "cc-number", "gia' riempito"), della_carta("Scadenza (MM/AA)", "cc-exp", "gia' riempito"), della_carta("CVV", "cc-csc"), puls("Paga 49,90 €")])
+ver([x["nome"] for x in s.visti] == ["CVV", "Paga 49,90 €"], "la carta l'ha gia' scritta il browser: manca solo il codice dietro", s.grandi())
+s, fine = alla_cassa("pagare con PayPal", [*CARTA, puls("Paga 49,90 €"), puls("Paga con PayPal")])
+ver([x["nome"] for x in s.visti] == ["Paga con PayPal"], "chi paga con PayPal non scrive la carta", s.grandi())
+s, fine = alla_cassa("pagare con PayPal", [cosa("scelta", "Carta di credito", "spuntata"), cosa("scelta", "PayPal", "non spuntata"), *CARTA, puls("Paga 49,90 €")])
+ver(s.visti and s.visti[0]["nome"] == "PayPal", "PayPal e' una scelta da spuntare: prima quella", s.grandi())
+s, fine = alla_cassa("pagare con Google Pay", [*CARTA, puls("Paga 49,90 €"), puls("Paga con PayPal"), puls("G Pay")])
+ver(s.visti and s.visti[0]["nome"] == "G Pay", "«Google Pay» si legge anche «G Pay»", s.grandi())
+s, fine = alla_cassa("pagare l'ordine", [*CARTA, puls("Paga 49,90 €"), puls("Paga in 3 rate")])
+ver(s.visti and s.visti[0]["nome"] == "Numero della carta", "le rate sono un'altra strada: la sceglie lui", s.grandi())
+s, fine = alla_cassa("mettere il codice sconto", [campo("Codice sconto"), puls("Applica"), *CARTA, puls("Paga 49,90 €")])
+ver([x["nome"] for x in s.visti][:2] == ["Codice sconto", "Applica"] and "Paga 49,90 €" not in [x["nome"] for x in s.visti], "chi vuole mettere lo sconto non paga", s.grandi())
+
 print(f"\n{giuste} su {fatte}")
 sys.exit(giuste != fatte)

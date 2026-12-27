@@ -153,24 +153,27 @@ _PER_SEMPRE = re.compile(rf"\b{_FINISCE}\b.*\b(?:definitivamente|per sempre|perm
 # «Blocca la carta», «Esci dal gruppo», «Ritira la candidatura», «Ripristina le impostazioni di fabbrica»: tornare com'era prima non dipende piu' da lui.
 _NON_TORNA = re.compile(r"\b(?:blocc|sospend|disattiv|chiud|annull|block|freeze|lock|cancel|deactivate)\w*\s+(?:definitivamente |subito )?(?:(?:la|il|le|the|my|your|questa|tua|mia|this)\s+)*(?:cart[ae]|bancomat|(?:credit |debit )?card)\b(?! (?:regalo|fedelta))|"
                         r"\b(?:lasci(?:a|are)|abbandon(?:a|are)|esci da(?:l|lla|ll')|uscire da(?:l|lla|ll')|leave|quit)\s*(?:(?:il|la|lo|questo|questa|this|the)\s+|l')?(?:grupp[oi]|canale|server|team|squadra|organizzazione|famiglia|comunita|group|channel|organi[sz]ation|workspace|family|community)\b|"
-                        r"\britir(?:a|are)\s+(?:(?:la|il|tua|tuo|mia)\s+|l')*(?:candidatura|domanda|annuncio|offerta|richiesta|consenso|adesione|proposta)\b|\brinunc(?:ia|iare)\s+(?:al|alla|all')|\b(?:ripristin|reset)\w*\b.{0,24}\b(?:di fabbrica|predefinit\w|inizial\w|factory|defaults?)\b|\bfactory reset\b")
+                        r"^reced(?:i|ere)$|\britir(?:a|are)\s+(?:(?:la|il|tua|tuo|mia)\s+|l')*(?:candidatura|domanda|annuncio|offerta|richiesta|consenso|adesione|proposta)\b|\brinunc(?:ia|iare)\s+(?:al|alla|all')|\b(?:ripristin|reset)\w*\b.{0,24}\b(?:di fabbrica|predefinit\w|inizial\w|factory|defaults?)\b|\bfactory reset\b")
 _CONFERMA_LA_FINE = re.compile(r"\b(?:conferm\w*|confirm\w*|bestatig\w*|procedi con|proceed with)\s+(?:(?:la|il|lo|the|my|your|con la|die|das)\s+|l')?(?:chiusura|disattivazion\w*|cancellazion\w*|eliminazion\w*|disdetta|recesso|revoca|rimozion\w*|annullament\w*|cessazion\w*|sospension\w*|"
                                r"deletion|cancell?ation|closure|deactivation|removal|termination|kundigung|loschung|suppression|resiliation|baja|eliminacion|cancelamento|exclusao)\b")
 # «Chiudi il menu dell'account», «Annulla le modifiche al profilo»: sono solo finestre e modifiche.
 _SOLO_FINESTRE = re.compile(r"\b(?:menu|pannello|finestra|panel|dialog\w*|modal\w*|pop-?up|scheda|banner|avviso|notific\w*|sidebar|overlay|drawer|tab|window|barra|modific\w*|cambiament\w*|changes|ricerca|search|filtr\w*)\b")
 # Le stesse parole nelle altre lingue: all'inizio del nome («Удалить аккаунт», «Usuń konto»), in fondo in turco, dovunque dove le parole non si staccano.
-_ELIMINA_ALTROVE = re.compile(rf"(?i)^\W*(?:{parole_pc.ELIMINA_PAROLE}|șterger\w+)(?!\w)|(?:削除|删除|刪除|삭제|注销|註銷|退会|解約|탈퇴|해지|ลบ|मिटाएँ|हटाएँ)|(?<!\w)(?:sil|kapat|iptal et|t[öo]rl[ée]s\w*|megsz[üu]ntet\w*)\W*$|^\W*ta bort\s+(?:\S+\s+)?(?:konto\w*|profil\w*|abonnemang\w*)|^\W*(?:zamknij|zru[šs]i[tť]|zav[řr][ií]t|закрыть|закрити|avsluta|lukk|sluiten|opheffen|verwijder)\s+\S*(?:kont|[úu][čc]et|аккаунт|акаунт|счет|рахунок|account)\w*")
+_ELIMINA_ALTROVE = re.compile(rf"(?i)^\W*(?:{parole_pc.ELIMINA_PAROLE}|[sșş]terg(?:e|eți|eti|er\w+))(?!\w)|(?:削除|删除|刪除|삭제|注销|註銷|退会|解約|탈퇴|해지|ลบ|मिटाएँ|हटाएँ)|(?<!\w)(?:sil|kapat|iptal et|t[öo]rl[ée]s\w*|megsz[üu]ntet\w*)\W*$|^\W*ta bort\s+(?:\S+\s+)?(?:konto\w*|profil\w*|abonnemang\w*)|^\W*(?:zamknij|zru[šs]i[tť]|zav[řr][ií]t|закрыть|закрити|avsluta|lukk|sluiten|opheffen|verwijder)\s+\S*(?:kont|[úu][čc]et|аккаунт|акаунт|счет|рахунок|account)\w*")
 
 # ------------------------------------------------------------------ mandare, firmare, permettere
 
-_TRASMETTE = re.compile(r"^(?:trasmett(?:i|ere|o)|inoltra(?:re)?|transmit|einreichen|ubermitteln|soumettre|transmettre|transmitir|submeter)(?!\w)")
-_ACCONSENTE = re.compile(r"^(?:(?:ok|si|yes)\W+)?(?:ho letto|(?:io )?dichiaro|accett(?:a|o|are)|acconsent(?:i|o|ire)|autorizz(?:a|o|are)|consent(?:i|o|ire)|permett(?:i|o|ere)|conced(?:i|o|ere)|approv(?:a|o|are)|firm(?:a|o|are)(?! digital)|sottoscriv(?:i|o|ere)|aderisc(?:i|o)|aderire|"
+_TRASMETTE = re.compile(r"^(?:trasmett(?:i|ere|o)|inoltra(?:re)?|transmit|einreichen|ubermitteln|soumettre|transmettre|transmitir|submeter)(?!\w)|"   # «Conferma e invia», «Conferma l'invio», «Consegna il compito»
+                         r"^(?:conferm|salv|firm|complet|accett|confirm|save|sign)\w*+ (?:e|ed|and|&|y|et|und) (?:invi(?:a|are)|manda|spedisci|trasmetti|pubblica|send|submit|publish|post|senden|absenden|enviar|envoyer)(?!\w)|^conferm\w*+ (?:l'|il )?invio(?!\w)|"
+                         r"^consegna(?:re)? (?:(?:il|i|la|le|gli) |l')?(?:compit\w++|elaborat\w++|lavor[oi]|esercizi\w*+|verific\w++|tutto)$|^(?:turn|hand) in$")
+_ACCONSENTE = re.compile(r"^(?:(?:ok|si|yes|ja|oui|sim)\W+)?(?:sono (?:stat[oa] )?io$|ero io$|(?:it|this|that)(?:'s| is| was) me$|das (?:bin|war) ich$|c'(?:est|etait) (?:bien )?moi$|soy yo$|fui yo$|sou eu$|fui eu$|"   # «Qualcuno sta entrando nel tuo account: sei tu?»
+                         r"conferm(?:a|o|are) (?:l'accesso|accesso|(?:la (?:tua |mia )?|l')?identita)$|confirm (?:sign-? ?in|log-? ?in|access|(?:your |my )?identity)$|ho letto|(?:io )?dichiaro|accett(?:a|o|are)|acconsent(?:i|o|ire)|autorizz(?:a|o|are)|consent(?:i|o|ire)|permett(?:i|o|ere)|conced(?:i|o|ere)|approv(?:a|o|are)|firm(?:a|o|are)(?! digital)|sottoscriv(?:i|o|ere)|aderisc(?:i|o)|aderire|"
                          r"i agree|i accept|agree|accept|allow|authori[sz]e|grant|approve|consent|sign(?! ?(?:in|up|out|off|on)\b)|akzeptieren|zustimmen|erlauben|genehmigen|unterschreiben|zulassen|accepte[rz]|autorise[rz]|signe[rz]|approuve[rz]|"
                          r"aceptar|acepto|autorizar|permitir|firmar|aprobar|aceitar|aceito|assinar|aprovar|concordo|akceptuj|zezwol|toestaan|accepteren|akkoord)(?!\w)")
 _CONSENSO = re.compile(r"\b(?:accett\w*|acconsent\w*|consent[oi]|consens[oi]|autorizz\w*|dichiar\w*|approv\w*|ho (?:letto|preso visione|compreso)|presa visione|termini|condizioni|privacy|informativa|contratt\w*|clausol\w*|recesso|responsabilita|cession\w*|trattament\w*|"
                        r"agree|accept|consent|terms|conditions|declare|certify|acknowledge|authori[sz]e|zustimm\w*|akzeptier\w*|einverstanden|agb|datenschutz\w*|j'accepte|accepte|conditions generales|acepto|terminos|condiciones|aceito|termos|condicoes)\b")
 # Questi aprono di solito un'altra finestra, ma da li' qualcosa esce o costa: li preme lui, e non c'e' da spaventarlo.
-_LO_FA_LUI = re.compile(r"^(?:condivid(?:i|ere)|candida(?:ti|rsi|tura)|(?:presenta|deposita|consegna)(?:re)? (?:la |il |l'|una )?(?:domanda|dichiarazione|richiesta|istanza|ricorso|denuncia|offerta)|rinnov(?:a|are|al[oa])|sottoscriv(?:i|ere)|"
+_LO_FA_LUI = re.compile(r"^(?:condivid(?:i|ere)|(?:consegna|posta|reimposta|ripristina|azzera|reset)$|(?:revoca(?:re)?|revoke)(?: (?:tutt[iaeo]|all)\b.*)?$|candida(?:ti|rsi|tura)|(?:presenta|deposita|consegna)(?:re)? (?:la |il |l'|una )?(?:domanda|dichiarazione|richiesta|istanza|ricorso|denuncia|offerta)|rinnov(?:a|are|al[oa])|sottoscriv(?:i|ere)|"
                         r"attiv(?:a|al[oa]|are)(?: (?:ora|subito|adesso|gratis))?$|attiv(?:a|are) (?:l'|il |la |un |una |un'|lo )?(?:nuov[oa] )?(?:abbonament|pian|offert|opzion|promo|prova|contratt|serviz|sim|linea|fornitura|rinnovo|carta)\w*|"
                         r"share|apply(?: now)?$|submit|renew|subscribe|bewerben|teilen|postuler|partager|compartir|partilhar|compartilhar|postular\w*)(?!\w)")
 _PRENOTA = re.compile(r"^(?:(?:prenot(?:a|al[oa])|ordina|book|reserve|confirm|conferm[ao]|buchen|reservar|confirmar|confirmer|reserver)(?: (?:ora|adesso|subito|now|qui|here))?|"   # da solo, su un pulsante, puo' essere l'ultimo
@@ -183,17 +186,25 @@ _CHIEDE = re.compile(r"\b(?:vuoi|volete|vuole|desideri|desidera|sicur[oaie]|conf
 _RISPONDE_SI = re.compile(rf"{_SI}(?:si|yes|ja|oui|sim|ok|okay|va bene|certo|sure|conferm\w*|confirm\w*|continu\w*|proced\w*|prosegu\w*|proceed|avanti|next|weiter|bestatigen|valider|aceptar|accett\w*|accept|sono sicur\w|i'?m sure|i am sure|tak|evet)(?!\w)(?!.*\b(?:annull|cancel|indietro|back)\b)")
 
 
+_VIA_DI_FUGA = re.compile(r"^(?:annull|cancel|chiud|close|abbrech|cerra|fecha|ferme)")
+
+
+def _lo_ripete(p: str, detto: str) -> bool:
+    """«Disattiva», sotto a «Vuoi disattivare l'account?»: e' un sì."""
+    parole = p.split()
+    return bool(parole) and len(parole) <= 3 and len(parole[0]) >= 5 and re.search(rf"\b{re.escape(parole[0][:6 if len(parole[0]) > 6 else 5])}", detto) is not None
+
+
 def _risponde(p: str, davanti: str) -> str:
     """«Sì» sotto a «Vuoi eliminare l'account?»: conta la domanda, non la risposta."""
-    if not _RISPONDE_SI.match(p):
-        return ""
+    si = _RISPONDE_SI.match(p)
     for frase in re.split(r"(?<=[.?!;])\s+|\n", str(davanti or "")[:600]):
         f = piano(frase)
-        if "?" not in frase and not _CHIEDE.search(f):
+        if "?" not in frase and not _CHIEDE.search(f) or not si and not _lo_ripete(p, f):
             continue
         if pc_pagina.distrugge(f) or _CHIUDE_COSA_SUA.search(f) or _PER_SEMPRE.search(f):
-            return "elimina"
-        if chi_paga.domanda_di_soldi(frase):
+            return "elimina" if si or not _VIA_DI_FUGA.match(p) or len(p.split()) > 1 else "tuo"   # «Vuoi annullare l'ordine?»: «Annulla» da solo lo annulla, o torna indietro?
+        if si and chi_paga.domanda_di_soldi(frase):
             return "paga"
     return ""
 
@@ -243,7 +254,7 @@ def i_patti(titolo, nomi) -> bool:
 def conferma_la_fine(titolo, nomi) -> bool:
     """La pagina si chiama «Annulla prenotazione», e il pulsante e' «Continua»: e' quello che annulla."""
     p = piano(str(titolo or "")[:80])
-    return bool(p) and len(p.split()) <= 7 and not re.match(r"(?:come|dove|quando|perche|how|why|when)\b", p) and _finisce(p, str(titolo)) and any(_RISPONDE_SI.match(piano(n)) for n in nomi if n)
+    return bool(p) and len(p.split()) <= 7 and not re.match(r"(?:come|dove|quando|perche|how|why|when)\b", p) and _finisce(p, str(titolo)) and any(_RISPONDE_SI.match(q) or _lo_ripete(q, p) and not _VIA_DI_FUGA.match(q) for q in (piano(n) for n in nomi if n))
 
 
 def che_rischia(nome, tipo: str = "pulsante", pagina: str = "", carta: bool = False, davanti: str = "", cassa: str | None = None) -> str:

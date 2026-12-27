@@ -648,7 +648,7 @@ _APRE_I_FILE = re.compile(r"^(?:sfoglia|browse|upload|carica|allega)\W*$|\b(?:se
                           r"(?:files?|foto\w*|immagin[ei]|document[oi]|video|cv|curriculum|dispositivo|computer|pc|photos?|images?|documents?|device|datei\w*|archivos?|fichiers?)\b")
 _DICE_CHE_SCRIVERE = re.compile(r"^(?:scrivi|inserisci|digita|indica|write|enter|type|escribe|introduce|ecris|saisis|schreibe?|gib) \S.{3,55}$")
 _DI_QUALE = re.compile(r"\b(?:codice|numero|n|nr|id|targa|pratica|pnr|code|number|tracking|codigo|numer[oe]|nummer)\b")
-_DOPO_IL_CAMPO = re.compile(r"^(?:cerca|trova|segui|traccia|verifica|controlla|calcola|vai|ok|search|track|find|go|check|→|›|>)(?: .{2,24})?$|^icona di ricerca$")
+_DOPO_IL_CAMPO = re.compile(r"^(?:cerca|trova|segui|traccia|verifica|controlla|calcola|vai|ok|search|track|find|go|check|applica|riscatta|apply|redeem|einlosen|anwenden|appliquer|aplicar|→|›|>)(?: .{2,24})?$|^icona di ricerca$")
 _DEL_SUO_CONTO = re.compile(r"\b(?:mi[eo]i?|mia|miei|my|account|profilo|ordin[ei]|abbonament\w*|fattur\w*|bollett\w*|preferiti|cronologia|iscrizion\w*|password|impostazion\w*|dati)\b", _I)
 
 
@@ -847,6 +847,11 @@ def _pericolo(v: dict, vista: Vista, come: dict) -> str:
 
 
 _SOLDI = re.compile(r"(?:€|\$|£|\b(?:eur|usd|gbp)\b) ?\d|\d ?(?:€|\$|£|\b(?:euro?|eur|usd|gbp)\b)", _I)
+# Che cosa si riempie prima di pagare, e chi vuole proprio pagare. «Paga con PayPal» e' un'altra strada: la sceglie lui.
+_DELLA_CARTA = ("carta", "scadenza", "cvv", "titolare")
+_I_PATTI = re.compile(r"\b(?:termini|condizioni|terms|conditions)\b")
+_CON_UN_ALTRO = re.compile(r"\b(?:pay ?pal|google ?pay|g ?pay|apple ?pay|amazon ?pay|shop ?pay|satispay|klarna|scalapay|bancomat ?pay|a rate|in (?:3|4|tre|quattro) rate)\b")
+_VUOLE_PAGARE = re.compile(r"^(?:pagar\w*|comprar\w*|acquistar\w*|ordinar(?:e|l\w)|pay\b|buy\b|purchase\b|check ?out\b)|^(?:completar\w*|conclud\w+|finir\w*|confermar\w*|terminar\w*|finalizzar\w*|chiudere|mandare avanti|complete|finish|confirm|place)\b.{0,24}\b(?:ordine|acquisto|pagamento|spesa|carrello|order|purchase|payment|checkout)\b")
 _ALLA_CASSA = re.compile(r"\b(?:checkout|cassa|pagament\w*|payments?|carrello|cart|basket|riepilogo|purchase|zahlung|paiement|pago)\b")
 _PAGA_DAVVERO = re.compile(r"\b(?:pag(?:a|are|amento)|pay(?:ment)?|conferma (?:l'? ?)?(?:ordine|acquisto)|completa (?:l'? ?)?(?:ordine|acquisto)|ordina ora|place (?:your )?order|checkout)\b")
 
@@ -2089,7 +2094,7 @@ class Guida:
             return passi
         if caselle := self._caselle(vista):
             return caselle if isinstance(caselle, Fine) else [caselle]
-        if passi := self._il_suo_modulo(vista):
+        if passi := self._il_suo_modulo(vista) or self._alla_cassa(vista):
             return passi
         if gia := self._gia_cosi(vista):
             return gia
@@ -2498,6 +2503,22 @@ class Guida:
         robot = self._robot(vista)
         return passi if passi and robot else [*passi, *([robot] if robot else []), self.su(*manda, "manda")]
 
+    @staticmethod
+    def _e_col(con: str, v: dict) -> bool:
+        come = lambda x: re.sub(r"\W", "", x).replace("googlepay", "gpay")  # noqa: E731
+        return any((m := _CON_UN_ALTRO.search(x)) and come(m[0]) == come(con) for x in nomi(v))
+
+    def _alla_cassa(self, vista: Vista) -> list[Passo]:
+        """«Dove clicco per pagare?», e il pulsante che paga e' uno solo: prima i campi della carta, e poi quello."""
+        if self.vede or not _VUOLE_PAGARE.search(ob := piano(self.obiettivo)) or not (vista.carta or _ALLA_CASSA.search(vista.chiara)):
+            return []
+        if con := _CON_UN_ALTRO.search(ob):   # «pagare con PayPal»: la carta non serve
+            suoi = [(n, v) for n, v in vista.voci if v.get("t") in ("scelta", *_SI_CLICCA) and self._e_col(con[0], v) and si_puo(v) and "spuntata" not in _stati(v) and not self._gia_premuta(v)]
+            suoi.sort(key=lambda x: (x[1]["t"] != "scelta", len(nomi(x[1])[0])))
+            return [self.su(*suoi[0], "strada")] if suoi else []
+        quali = {nomi(v)[0]: (n, v) for n, v in reversed(vista.voci) if v.get("t") == "pulsante" and nomi(v) and self._buona(n, v, vista) and not self._gia_premuta(v) and pericolo(v, vista) == "paga" and not any(_CON_UN_ALTRO.search(x) for x in nomi(v))}
+        return self._coi_campi(self.su(*next(iter(quali.values())), "strada"), vista) if len(quali) == 1 else []
+
     def _campo_giusto(self, vista: Vista) -> list[Passo]:
         """Il campo che serve e' gia' qui: «seguire una spedizione» → «Inserisci il codice spedizione»."""
         for n, v, quale in self._campi(vista):
@@ -2569,6 +2590,10 @@ class Guida:
             return [p]
         p.cosa = "manda"
         mancano = [q for q in self.mancano(vista) if ordine.index(q.numero) < ordine.index(p.numero)]
+        if pericolo(v, vista) == "paga":   # i campi della carta non dicono mai di essere obbligatori, e lo sono sempre. E prima di pagare si accettano le condizioni
+            gia = {q.numero for q in mancano}
+            mancano += [self.su(n, x, "campo") for n, x in vista.voci if n not in gia and ordine.index(n) < ordine.index(p.numero) and si_puo(x) and not pieno(x) and (tipo_campo(x) in _DELLA_CARTA or x.get("t") == "casella" and "non spuntata" in _stati(x) and any(_I_PATTI.search(y) for y in nomi(x)))]
+            mancano.sort(key=lambda q: ordine.index(q.numero))
         robot = self._robot(vista)
         return mancano if mancano and robot else [*mancano, *([robot] if robot else []), p]
 

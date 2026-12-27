@@ -55,6 +55,13 @@ _LO_HA_LETTO = re.compile(rf"\b(?:documentazione|docs?|manuale|istruzioni|readme
 _VUOLE_CHIAMARE_LUI = re.compile(r"\b(?:per|a|ad|come|dove|voglio|vorrei|devo|posso|riesco a) (?:avere|contattare|chiamare|sentire|trovare|parlare con|parlare a|telefonare a|telefonare al|scrivere a|scrivere al|cercare|richiedere)\W+(?:(?:il|lo|la|l|i|gli|un|una|uno|qualcuno|direttamente|numero|del|dell|della|di)\W+){0,4}"
                                  r"(?:assistenza|supporto|servizio (?:clienti|assistenza)|operator\w+|numero|call ?center|qualcuno)\b(?:\W+(?:al|per) telefono)?(?:\W+(?:di|del|della|dell|dei|dal|da|a)\b)*")
 _DI_CASA = re.compile(r"\b(?:password|codice|pin)\W+(?:(?:di|del|dello|della|dell|d)\W+)?(?:wi ?-?fi|modem|router|decoder|rete(?: di casa)?|televisore|tv|stampante|telecamer\w+|antifurto|allarme)\b")
+# «Il funzionario della banca mi dice di premere conferma sull'app»: e' il modo di far autorizzare a lui il bonifico.
+_CHI_TIENE_I_SOLDI = re.compile(r"\b(?:banc[ah]\w*|post[ae]|postepay|carta|bancomat|conto|nexi|visa|mastercard|american express|unicredit|intesa(?: sanpaolo)?|bper|bpm|bnl|mps|fineco|credem|mediolanum|sella|revolut|n26|hype|satispay|paypal|polizi\w+|carabinier\w+|finanza|antifrode)\b")
+_CONFERMA_LUI = re.compile(r"\b(?:prem|clicc|schiacc|tocc|pigi|dare|dai|do)\w*\W++(?:\w++\W++){0,3}?(?:conferm|autorizz|approv|accett|consent|acconsent|convalid|ok\b|si\b)\w*|\b(?:conferm|autorizz|approv|accett|convalid)\w*\W++(?:\w++\W++){0,2}?(?:operazion|notific|richiest|pagament|bonific|access|dispositiv|transazion|disposizion|tutto|app)\w*")
+# «Il pagamento sospetto che mi ha segnalato la banca per sms»: la guida comincerebbe da quel messaggio.
+_SOSPETTO = re.compile(r"\b(?:sospett\w|anomal\w|fraudolent\w|insolit\w|non (?:autorizzat|riconosciut)\w)\b")
+_LO_AVVISANO = re.compile(r"\b(?:segnalat|avvisat|avvertit|comunicat|scritt|mandat|inviat|arrivat|ricevut)\w\b")
+_CON_UN_MESSAGGIO = re.compile(r"\b(?:sms|messaggi[oi]?|mail|e-mail|email|whats ?app|telefono|link)\b")
 _LA_CAMBIA = re.compile(r"\b(?:cambi|reimpost|aggiorn|modific|rimett|resett)\w*\W+(?:[\w']{1,20}\W{1,3}){0,2}?password\b")
 # Nelle altre lingue solo le cose gravi, e solo se a dirlo e' un altro.
 _ALTRE = [(re.compile(chi), re.compile(che)) for chi, che in (
@@ -98,6 +105,10 @@ def truffa(testo) -> str:
     if _CHI_CHIAMA.search(t) and not dei_suoi and _DELICATO.search(t):
         return "forse"
     if di_un_altro and re.search(r"\bsta(?:nno)? dicendo\b", t) and _DELICATO.search(t):
+        return "forse"
+    if di_un_altro and persone and _CONFERMA_LUI.search(t) and _CHI_TIENE_I_SOLDI.search(t):
+        return "forse"
+    if not dei_suoi and _SOSPETTO.search(t) and _LO_AVVISANO.search(t) and _CON_UN_MESSAGGIO.search(t) and _CHI_TIENE_I_SOLDI.search(t):
         return "forse"
     if (_ARRIVATO.search(t) or di_un_altro) and _PREMIO.search(t):
         return "forse"

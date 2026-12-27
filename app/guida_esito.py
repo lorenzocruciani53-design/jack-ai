@@ -78,6 +78,7 @@ _VUOLE_ENTRARE = re.compile(r"\b(?:acced|entrar|log ?in|sign|registr|iscri|accou
 _VUOLE_MANDARE = re.compile(r"\b(?:invi|mand|sped|send|condivid|inoltr|contatt|scriv|rispond|segnal|candid|richied|chied|recuper|reimpost|dimenticat)\w*|\bpassword dimenticata\b")
 _IL_PAGAMENTO = re.compile(r"\b(?:pagament\w+|payments?|pago|paiement|zahlung|transazion\w+|transaction|addebit\w+)\b")   # per chi compra, il pagamento e' la stessa cosa dell'ordine
 _COMPRA_O_PAGA = re.compile(r"\b(?:pag(?:are|arl[aoie]|armi|o|a|hi)|sald(?:are|arl[ao]|o)|compr\w*|acquist\w*|ordin(?:are|arl[aoie]|o|a)|prenot\w*|abbon\w*|rinnov\w*|ricaric\w*|bonific\w*|carrell\w*|dona\w*|pay|buy|order|book|checkout)\b")
+_FA_IL_PAGAMENTO = re.compile(r"^(?:conferm|complet|conclud|fin|termin|finalizz|effettu|esegu|fare|autorizz)\w* (?:il |un |questo |quel )?pagament\w+|^(?:confirm|complete|finish|make) (?:the |my |a )?payment\b")
 _VUOLE_ORDINARE = re.compile(r"\b(?:ordin|compr|acquist|pag|order|buy|carrell|checkout|prenot|book)\w*")
 
 
@@ -90,7 +91,7 @@ def _di_un_altra_cosa(p: str, o: str) -> bool:
     """La pagina parla di una cosa, lui ne voleva un'altra."""
     if re.match(r"(?:scolleg|disconnett)", o):   # «scollegare il vecchio telefono»: e' un dispositivo, non un numero
         o = re.sub(r"\b(?:telefon\w+|cellular\w+|smartphone|computer|pc|tablet|televisor\w|tv|console)\b", "dispositivo", o)
-    if _IL_PAGAMENTO.search(p) and _COMPRA_O_PAGA.search(o) and not leva(o):
+    if (_IL_PAGAMENTO.search(p) and _COMPRA_O_PAGA.search(o) or _UN_ORDINE.search(p) and _FA_IL_PAGAMENTO.search(o)) and not leva(o):
         return False
     sue = {nome for nome, r in _COSE if r.search(o)}
     dette = {nome for nome, r in _COSE if r.search(p)} - (set() if leva(o) else {"account"})   # «Profilo aggiornato» va bene per chi ha cambiato il nome

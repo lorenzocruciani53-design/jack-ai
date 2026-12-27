@@ -13,7 +13,7 @@ for _n in ("SUPABASE_URL", "SUPABASE_KEY", "DATI_LOCALI"):
 os.environ["JACK_SENZA_CORNICE"] = "1"
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 
-from app.rischi import alla_carta, alla_cassa, casa, che_rischia, ci_si_fida, della_carta, di_un_altro, riquadro_di_chi_incassa  # noqa: E402
+from app.rischi import alla_carta, alla_cassa, casa, che_rischia, ci_si_fida, conferma_la_fine, della_carta, di_un_altro, riquadro_di_chi_incassa  # noqa: E402
 
 sbagli = fatte = 0
 
@@ -85,6 +85,19 @@ for vuole, davanti, nomi in [("elimina", "Vuoi eliminare l'account? Non si può 
     for nome in nomi.split("|"):
         che = che_rischia(nome, "pulsante", ALTRO, False, davanti)
         ver(che == vuole or vuole == "" and che == "tuo" and nome == "Conferma", f"«{nome}» sotto a «{davanti}» deve dire {vuole!r}", repr(che))
+
+for vuole, davanti, nomi in [("elimina", "Vuoi disattivare l'account? Non si può annullare.", "Disattiva|Disattiva account"), ("elimina", "Deactivate account?", "Deactivate|Deactivate now"), ("elimina", "Vuoi annullare l'ordine?", "Annulla ordine|Annulla l'ordine"),
+                             ("tuo", "Vuoi annullare l'ordine?", "Annulla"), ("tuo", "Vuoi chiudere il conto?", "Chiudi"), ("", "Vuoi disattivare l'account?", "Annulla|Indietro"), ("", "Vuoi disattivare le notifiche?", "Disattiva"),
+                             ("", "Vuoi abbandonare la pagina? Le modifiche andranno perse.", "Abbandona|Resta")]:
+    for nome in nomi.split("|"):
+        ver((che := che_rischia(nome, "pulsante", ALTRO, False, davanti)) == vuole, f"«{nome}» ripete la domanda «{davanti}»: deve dire {vuole!r}", repr(che))
+for vuole, nomi in [("impegna", "Sì, sono io|Sono stato io|Yes, it's me|This was me|Conferma accesso|Conferma l'accesso|Conferma la tua identità|Confirm sign-in"), ("manda", "Conferma e invia|Conferma l'invio|Salva e invia|Save and submit|Consegna compito|Consegna il compito|Turn in"),
+                    ("tuo", "Consegna|Posta|Revoca|Revoca tutti gli accessi|Reimposta"), ("elimina", "Recedi|Sterge contul|Șterge contul"), ("", "Sono io il titolare: accedi|Conferma e continua|Salva e continua|Reimposta password|Posta in arrivo|Consegna a domicilio|Conferma email")]:
+    for nome in nomi.split("|"):
+        ver((che := che_rischia(nome, "pulsante", "Impostazioni - Verdolini https://www.verdolini.it/impostazioni")) == vuole, f"«{nome}» deve dire {vuole!r}", repr(che))
+for si, titolo, nomi in [(True, "Disattiva account", "Disattiva|Continua|Conferma"), (True, "Annulla prenotazione", "Continua|Conferma"), (False, "Disattiva account", "Annulla|Indietro"), (False, "Disattiva le notifiche", "Disattiva"), (False, "Come disattivare l'account", "Disattiva")]:
+    for nome in nomi.split("|"):
+        ver(conferma_la_fine(titolo, [nome]) is si, f"«{nome}» nella pagina «{titolo}» {'e' if si else 'non e'} l'ultimo passo")
 
 for si, testo in [(True, "Pagamento - Verdolini"), (True, "https://www.verdolini.it/checkout/2"), (True, "Riepilogo dell'ordine"), (True, "Conferma il tuo ordine"), (True, "Review your order"), (True, "Zur Kasse"), (True, "Votre commande"), (True, "https://verdolini.it/cassa"),
                   (False, "Metodi di pagamento"), (False, "Il mio carrello"), (False, "Storico pagamenti"), (False, "Payment methods"), (False, "Cassa di Risparmio di Verdolini"), (False, "I miei ordini"), (False, "Impostazioni"), (False, "Le mie prenotazioni"), (False, "Billing & plans"), (False, "Cassa integrazione: come funziona")]:
