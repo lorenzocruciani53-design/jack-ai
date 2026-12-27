@@ -359,5 +359,12 @@ chk("dallo strumento: rifatto con le righe nasce con tre colonne", "Foglio Excel
 chk("dallo strumento, la riga dei nomi scritta come riga e sotto niente: non nasce nemmeno rifatta, come prima", all(d.startswith("NON CREATO: ci sono i nomi delle colonne e sotto nessuna riga") for d in (detto, poi)) and nato == rinato == [], (detto, poi))
 (detto, nato), = due_volte("Fammi un foglio vuoto con le colonne data, negozio e importo: lo compilo io", {"formato": "excel", "titolo": "Spese", "tabella": ["Data", "Negozio", "Importo"]})
 chk("dallo strumento, un foglio vuoto chiesto da lui: nasce con le sue tre colonne, come prima", "Foglio Excel creato" in detto and nato == [["Data", "Negozio", "Importo"]], (detto, nato))
+# ---- una casella alla volta (27/12/2026, con un'AI vera: nel foglio c'erano le colonne «colonna» e «valore»)
+FILA = [{"colonna": c, "valore": v} for r in (("Ada Neri", "nuoto", "03/05/2027"), ("Ugo Bini", "vela", "")) for c, v in zip(("Persona", "Corso", "Scadenza"), r) if v]
+GIUSTA = [["Persona", "Corso", "Scadenza"], ["Ada Neri", "nuoto", "03/05/2027"], ["Ugo Bini", "vela", ""]]
+chk("le caselle in fila tornano righe", T.righe(FILA) == GIUSTA and T.fogli([{"nome": "F", "righe": FILA}]) == [{"nome": "F", "righe": GIUSTA}] and T.fogli(FILA)[0]["righe"] == GIUSTA, (T.righe(FILA), T.fogli(FILA)))
+chk("anche una lista di caselle per ogni riga", T.righe([FILA[:3], FILA[3:]]) == GIUSTA, T.righe([FILA[:3], FILA[3:]]))
+chk("un giro solo resta una tabella di due colonne", T.righe([{"Campo": "Nome", "Valore": "Ada"}, {"Campo": "Nata", "Valore": "1980"}]) == [["Campo", "Valore"], ["Nome", "Ada"], ["Nata", "1980"]])
+chk("nomi ripetuti a caso: resta com'era", T.righe([{"campo": x, "valore": 1} for x in ("a", "a", "a")]) == [["campo", "valore"], ["a", 1], ["a", 1], ["a", 1]])
 print("TUTTO OK" if ok else "CI SONO FALLIMENTI")
 sys.exit(0 if ok else 1)

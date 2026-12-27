@@ -111,6 +111,42 @@ def _aperto(dato):
 _E_UN_ELENCO = re.compile(r"\s{0,20}(?:\[\s{0,20})?\{\s{0,20}\"[^\"\n]{1,40}\"\s{0,4}:")   # «[{"titolo":»: e' un elenco di parti, non un testo che comincia con una parentesi
 
 
+_NOME_CASELLA = ("colonna", "column", "col", "campo", "field", "intestazione", "header", "chiave", "key", "etichetta", "label")
+_IN_CASELLA = ("valore", "value", "val", "contenuto", "content", "testo", "text", "dato", "data")
+
+
+def _una_casella(d) -> tuple[str, object] | None:
+    """{"colonna": "Persona", "valore": "Ada Neri"}: una casella, non una riga."""
+    if not isinstance(d, dict) or len(d) != 2:
+        return None
+    sue = {str(k).strip().lower(): v for k, v in d.items()}
+    n, v = next((k for k in _NOME_CASELLA if k in sue), None), next((k for k in _IN_CASELLA if k in sue), None)
+    return (str(sue[n]).strip(), sue[v]) if n and v and isinstance(sue[n], str) and sue[n].strip() and not isinstance(sue[v], (list, dict)) else None
+
+
+def _da_caselle(dato: list) -> list[list] | None:
+    """Le righe scritte una casella alla volta, tutte in fila o una lista per riga: con un'AI vera il foglio e' nato con le colonne «colonna» e «valore», e i nomi veri dentro alle righe (27/12/2026).
+    In fila comincia una riga nuova quando torna la prima colonna. Un giro solo puo' essere una tabella vera di due colonne («Campo», «Valore»): resta com'e'. None = non e' scritto cosi'."""
+    if all(isinstance(r, list) and r for r in dato):
+        giri = [[_una_casella(c) for c in r] for r in dato[:MAX_RIGHE]]
+        if not all(all(g) for g in giri):
+            return None
+    else:
+        caselle, giri = [_una_casella(d) for d in dato], []
+        if not all(caselle):
+            return None
+        for c in caselle:
+            if not giri or c[0] == giri[0][0][0]:
+                giri.append([])
+            giri[-1].append(c)
+        if len(giri) < 2:
+            return None
+    if any(len({n for n, _v in g}) != len(g) for g in giri) or max(map(len, giri)) < 2:
+        return None
+    nomi = list(dict.fromkeys(n for g in giri for n, _v in g))
+    return [nomi, *[[dict(g).get(n, "") for n in nomi] for g in giri[:MAX_RIGHE]]]
+
+
 def righe(dato, in_fila: bool = True) -> list[list]:
     """Le righe di una tabella: liste, testo coi separatori, o un oggetto per ogni riga («{"Data": …, "Negozio": …}»). in_fila: poche parole corte scritte in fila sono i nomi delle colonne (solo_nomi), una riga
     sola; se no una voce per riga, come in un Word o in un PDF, dove una lista e' un elenco («Pane», «Latte», «Uova» erano finiti su una riga sola di una tabella; 27/12/2026)."""
@@ -127,6 +163,8 @@ def righe(dato, in_fila: bool = True) -> list[list]:
         return []
     if not isinstance(dato, list) or not dato:
         return []
+    if (scritte := _da_caselle(dato)) is not None:
+        return scritte
     if all(isinstance(r, dict) for r in dato):
         nomi = list(dict.fromkeys(str(k) for r in dato[:MAX_RIGHE] for k in r))
         return [nomi, *[[r.get(k, "") for k in nomi] for r in dato[:MAX_RIGHE]]]
