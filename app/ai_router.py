@@ -7569,7 +7569,7 @@ async def _esegui_browser(stato: dict, pc: dict, nome: str, argomenti: dict, mod
         return "LASCIATA APERTA: l'utente ha chiesto di aprirla, e vuole vederla. Va bene cosi': se hai finito, rispondi."
     if nome == "pc_browser_clicca" and permessi_pc.non_paga(argomenti.get("nome"), chi=gesti_delicati.IL_BROWSER_DI_JACK):
         return (f"NON CLICCATO: «{elemento}» paga o compra, e Jack non lo fa mai. Di' all'utente che e' tutto pronto "
-                f"nella finestra della mano {argomenti.get('mano') or 1} e che il clic per pagare lo fa lui.")
+                "nella pagina aperta nel browser di Jack e che il clic per pagare lo fa lui.")
     chi = str(argomenti.get("mano") or 1)
     scritti, siti = stato.setdefault("browser_scritto", {}), stato.setdefault("browser_dove", {})
     manda_a = " ".join(str(argomenti.get("manda_a") or "").split())[:120]

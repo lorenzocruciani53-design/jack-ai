@@ -42,7 +42,7 @@ class Finestra:
     """Tiene le schede e risponde alle mani (app/pannello.py chiedi), come Schede.rispondi in desktop/schede_browser.py."""
 
     def __init__(self, indirizzo: str) -> None:
-        self.ws, self.numeri, self.risposte, self.sessioni = connect(indirizzo, max_size=None), itertools.count(1), {}, {}
+        self.ws, self.numeri, self.risposte, self.sessioni = connect(indirizzo, max_size=None, ping_interval=None), itertools.count(1), {}, {}   # a PC carico il browser puo' tacere anche venti secondi
         self.schede, self.davanti, self.figlie, self.chieste, self.sorda = [], "", {}, [], ()
         self.posto = {"x": 100, "y": 50, "dpr": 1.25}
         self.scrive = False
@@ -72,7 +72,7 @@ class Finestra:
         n, arrivata, esito = next(self.numeri), threading.Event(), {}
         self.risposte[n] = lambda d: (esito.update(d), arrivata.set())
         self.ws.send(json.dumps({"id": n, "method": metodo, "params": params, **({"sessionId": sessione} if sessione else {})}))
-        assert arrivata.wait(20), metodo
+        assert arrivata.wait(60), metodo
         return esito.get("result") or {}
 
     # ---- quello che chiedono le mani
@@ -151,13 +151,14 @@ class Finestra:
 PAGINE = {
     "/pagamento": """<title>Saldo</title><h1>Saldo del viaggio</h1>
         <input aria-label="Campo A" autocomplete="cc-number" value="4111 1111 1111 1111"><input aria-label="CVV" value="123"><input aria-label="Campo C" autocomplete="one-time-code" value="482913">
-        <input aria-label="PIN prenotazione"><input aria-label="Nome" value="Verdolini"><select aria-label="Mese" autocomplete="cc-exp-month"><option>01<option>02<option selected>03</select>""",
+        <input aria-label="PIN prenotazione"><input aria-label="Nome" value="Verdolini"><select aria-label="Mese" autocomplete="cc-exp-month"><option>01<option>02<option selected>03</select><button>Paga ora</button>""",
     "/modulo": """<title>Prenotazione</title><h1>Prenota un tavolo</h1><input aria-label="Citta"><input aria-label="Note"><button onclick="document.body.append('Passo due')">Avanti</button>
         <a href="/accesso" target="_blank" rel="opener">Entra col tuo account</a><button onclick="setTimeout(() => window.open('/accesso'), 900)">Entra con la banca</button>""",
     "/accesso": """<title>Accesso</title><h1>Accesso</h1><p>Conferma che sei tu per tornare alla prenotazione.</p><button onclick="window.close()">Conferma</button>""",
     "/posta": """<title>Posta di Verdolini</title><h1>Posta</h1><input aria-label="Cerca nella posta" autofocus><button>Avanti</button><button onclick="document.body.append('Benvenuto')">Accedi</button>
         <script>toccata = 0; for (const t of ["pointerdown", "keydown", "input", "wheel"]) addEventListener(t, () => toccata++, true)</script>""",
     "/entra": """<title>Entra</title><h1>Entra</h1><input type="password" aria-label="Password"><textarea aria-label="Lettera"></textarea><button onclick="confirm('Sicuro?')">Elimina</button>""",
+    "/robot": """<title>Controllo</title><h1>Verifica di essere umano</h1><button>Riprova</button>""",
     "/disegno": """<title>Disegno</title><h1>Disegno</h1><script>fatto = 0; onbeforeunload = (e) => { if (fatto) e.preventDefault(); }</script>""",
 }
 
@@ -433,6 +434,21 @@ def il_secondo_sito_si_vede() -> None:
     ver(fai("apri", url=sito + "/accesso")["ok"], "con un Jack.exe di prima si apre come una volta")
 
 
+def quando_tocca_a_lui() -> None:
+    sua = f.apri(sito + "/posta")
+    for pagina, che, altro, detto in (("/entra", "scrivi", {"nome": "Password", "testo": "segreta"}, "campo password"), ("/entra", "tasti", {"tasti": "a"}, "campo password"),
+                                      ("/pagamento", "clicca", {"nome": "Paga ora"}, "quel clic lo fa lui"), ("/robot", "elementi", {}, "TOCCA ALL'UTENTE")):
+        fai("apri", url=sito + pagina)
+        mia = b._MANI["A/m1"]["target"]
+        if che == "tasti":
+            f.js("document.querySelector('[type=password]').focus()", mia)
+        f.davanti = sua   # intanto guarda altro
+        r = fai(che, **altro)
+        testo = r.get("errore") or r.get("testo") or ""
+        ver(detto in testo and "nel Browser accanto alla chat" in testo and "finestra della mano" not in testo and f.davanti == mia, f"«{detto}»: lo manda dove sta davvero, e gliela mette davanti", (r, f.davanti == mia))
+    ver("Scheda della mano 1 chiusa" in fai("chiudi")["testo"], "chiude una scheda, non una finestra")
+
+
 def in_tanti() -> None:
     fai("apri", url=sito + "/modulo", mano=1)
     fai("apri", url=sito + "/accesso", mano=2)
@@ -448,7 +464,7 @@ def in_tanti() -> None:
     ver(not m.get("di_prima"), "la guida accesa resta dov'e'", m)
 
 
-PROVE = (carte_e_codici, chiusa_a_meta_lavoro, chiusa_fra_due_richieste, accesso_che_si_chiude, quella_che_ha_davanti, dopo_che_l_ha_usata, di_chi_e_la_scheda_nata, mentre_ci_scrive, il_secondo_sito_si_vede, in_tanti)
+PROVE = (carte_e_codici, chiusa_a_meta_lavoro, chiusa_fra_due_richieste, accesso_che_si_chiude, quella_che_ha_davanti, dopo_che_l_ha_usata, di_chi_e_la_scheda_nata, mentre_ci_scrive, il_secondo_sito_si_vede, quando_tocca_a_lui, in_tanti)
 
 eseguibile = b.trova_browser()
 if not eseguibile:

@@ -714,7 +714,7 @@ def _mano(nome: str, crea: bool = False, etichetta: str = "", attesa: float = 30
         _PERSE.pop(_chiave(nome), None)
         return m
     if not crea:
-        raise ErroreBrowser(f"La finestra della mano {numero} non è aperta (o l'utente l'ha chiusa): aprila con "
+        raise ErroreBrowser(f"La {'scheda' if _DOVE.get() else 'finestra'} della mano {numero} non è aperta (o l'utente l'ha chiusa): aprila con "
                             "pc_browser_apri.")
     try:
         # Una finestra nuova va sopra le altre: non mentre un'altra chat sta cliccando li' sotto.
@@ -780,10 +780,16 @@ def _a_misura(m: dict) -> None:
         pass
 
 
+def _dove_sta(m: dict) -> str:
+    """Dove l'utente trova quella pagina: nel pannello non ci sono finestre, e delle mani non sa niente."""
+    return "nel Browser accanto alla chat" if m.get("dove") else f"nella finestra della mano {m['numero']}"
+
+
 def _all_utente(m: dict) -> None:
     """Adesso in quella finestra tocca all'utente (entrare, pagare, «non sono un robot»): grande abbastanza da leggerla. Non gli si
-    prende la tastiera: sta solo pronta. Nel pannello ce l'ha gia' davanti."""
+    prende la tastiera: sta solo pronta. Nel pannello la scheda viene davanti, anche se l'aveva chiuso o guardava altro."""
     if m.get("dove"):
+        pannello.mostra(m["target"])
         return
     try:
         finestra = _cdp("Browser.getWindowForTarget", {"targetId": m["target"]}, attesa=10)
@@ -1203,9 +1209,9 @@ def _mostra(m: dict, dati: dict, cerca: str = "", dopo: bool = False, nuovi: set
     if int(dati.get("verifica") or 0) >= 2:
         _all_utente(m)
         righe.append(f"TOCCA ALL'UTENTE: il sito chiede una verifica «non sono un robot». Non provare a risolverla: "
-                     f"chiedi all'utente di farla lui nella finestra della mano {m['numero']} e di dirti quando ha fatto.")
+                     f"chiedi all'utente di farla lui {_dove_sta(m)} e di dirti quando ha fatto.")
     elif dati.get("verifica"):
-        righe.append(f"(C'è una casella «non sono un robot»: se serve per andare avanti, la spunta l'utente nella finestra della mano {m['numero']}.)")
+        righe.append(f"(C'è una casella «non sono un robot»: se serve per andare avanti, la spunta l'utente {_dove_sta(m)}.)")
     return testa + (". Usa questi numeri con pc_browser_clicca" + f" (mano {m['numero']}):\n" if dopo else
                     ". Per cliccare usa pc_browser_clicca con mano, numero e nome:\n") + "\n".join(righe)
 
@@ -1241,8 +1247,9 @@ def _rispondi(m: dict, si: bool, testo: str | None = None) -> None:
     pag = _STATO["cdp"].pagina(m["sessione"])
     d = pag["domanda"] or {}
     if si and d.get("tipo") not in ("alert", "beforeunload") and gesti_delicati.domanda_di_soldi(d.get("testo")):
+        _all_utente(m)
         raise ErroreBrowser(f"NON CONFERMATO: «{d['testo'][:120]}» paga o compra, e Jack non lo fa mai. Di' all'utente che quella conferma "
-                            f"la da' lui, nella finestra della mano {m['numero']}.")
+                            f"la da' lui, {_dove_sta(m)}.")
     _cdp("Page.handleJavaScriptDialog", {"accept": si, **({"promptText": testo} if testo is not None else {})}, m["sessione"], 10)
     pag["domanda"] = None
 
@@ -1592,8 +1599,8 @@ def _paga(m: dict, vero: str, nomi=(), tipo: str = "") -> None:
                                                           or gesti_delicati.dice_di_pagare(str(n)[:90])), "")
     if paga:
         _all_utente(m)
-        raise ErroreBrowser(f"NON CLICCATO: «{paga[:60]}» paga o compra, e Jack non lo fa mai. Di' all'utente che è tutto pronto nella finestra "
-                            f"della mano {m['numero']} e che quel clic lo fa lui.")
+        raise ErroreBrowser(f"NON CLICCATO: «{paga[:60]}» paga o compra, e Jack non lo fa mai. Di' all'utente che è tutto pronto {_dove_sta(m)} "
+                            "e che quel clic lo fa lui.")
 
 
 def _permesso(vero: str, detto: str, m: dict, confermato: bool, nomi=(), tipo: str = "") -> None:
@@ -2219,8 +2226,7 @@ def _scrivi(m: dict, a: dict) -> dict:
         _niente_cookie(m)
         info, dove = _raggiungi(m, e, per_scrivere=True), e.get("dove")
         if info.get("p"):
-            _all_utente(m)
-            raise ErroreBrowser(_PASSWORD.format(n=m["numero"]))
+            raise _password(m)
         if info.get("file"):
             raise ErroreBrowser(f"«{e.get('n')}» vuole un file del PC: metti in «file» il suo percorso completo.")
     segno = cornice.passo(cornice.dice("Scrivo «{}»", testo[:40]), dove=m["etichetta"])
@@ -2228,7 +2234,7 @@ def _scrivi(m: dict, a: dict) -> dict:
     def nel_campo() -> tuple[dict, str]:
         campo, qui = (_js(m, chiama("campo"), 20, dove) or {}, dove) if dove else _col_cursore(m)
         if campo.get("p") or _js(m, "/*jack:password*/!!(document.activeElement && document.activeElement.type === 'password')"):
-            raise ErroreBrowser(_PASSWORD.format(n=m["numero"]))
+            raise _password(m)
         return campo, (qui or {}).get("sessione") or m["sessione"]
 
     def gesto() -> dict:
@@ -2412,8 +2418,9 @@ def _senza_copiati(testo: str) -> str:
     return testo
 
 
-_PASSWORD = ("Quello è un campo password: Jack non scrive password. Chiedi all'utente di entrare lui nella finestra della mano {n} e di dirti "
-             "quando ha fatto.")
+def _password(m: dict) -> ErroreBrowser:
+    _all_utente(m)
+    return ErroreBrowser(f"Quello è un campo password: Jack non scrive password. Chiedi all'utente di entrare lui {_dove_sta(m)} e di dirti quando ha fatto.")
 
 
 def _non_manda(campo: dict, a: dict, m: dict, spazio: bool = False) -> None:
@@ -2471,7 +2478,7 @@ def _tasti(m: dict, a: dict) -> dict:
         _tasto(m, nome)  # dice quali ci sono
     campo, dove = _col_cursore(m)
     if campo.get("p") and pc_pagina.tasto(nome)["key"] != "Enter" and (pc_pagina.tasto(nome)["text"] or "paste" in pc_pagina.tasto(nome)["commands"]):
-        raise ErroreBrowser(_PASSWORD.format(n=m["numero"]))
+        raise _password(m)
     if pc_pagina.tasto(nome)["key"] in ("Enter", " "):
         _non_manda(campo, a, m, pc_pagina.tasto(nome)["key"] == " ")
 
@@ -2771,7 +2778,7 @@ def _esegui(azione: str, a: dict) -> dict:
             return {"ok": True, "testo": "Quella scheda la usa l'utente: l'ho lasciata aperta."}
         if nome == "chiudi":
             chiudi([m])
-            return {"ok": True, "testo": f"Finestra della mano {m['numero']} chiusa."}
+            return {"ok": True, "testo": f"{'Scheda' if m['dove'] else 'Finestra'} della mano {m['numero']} chiusa."}
         _a_misura(m)
         _in_fila(m, a.get("serie"))
         # Da qui a fine azione gli avvisi della pagina li chiude Jack; dopo, se li apre l'utente, sono suoi.
