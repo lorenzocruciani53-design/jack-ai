@@ -558,6 +558,8 @@ class Schede:
             return {"ok": True, "foto": self._foto(n)}
         if fai == "svuota":
             return {"ok": self._svuota()}
+        if fai == "aperte":   # le sessioni che hanno pagine: di una cancellata altrove la pagina di Jack se ne accorge dopo
+            return self._fa(lambda: {"ok": True, "chat": sorted({s["chat"] for s in self.schede.values()})})
         if fai == "dimentica":
             return self._fa(lambda: self._dimentica([str(x) for x in c.get("chat") or []]))
         s = self.schede.get(n)

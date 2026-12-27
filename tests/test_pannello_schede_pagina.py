@@ -1,5 +1,6 @@
 """Le schede del Browser di Jack Code nella pagina vera (static/pannello-browser.js), col programma per Windows finto presente dall'inizio:
-la bozza che passa alla sessione che nasce, e solo a lei; e a chi vanno quando la sessione sparisce. La finestra vera e' in test_pannello_schede.py."""
+la bozza che passa alla sessione che nasce, e solo a lei; e a chi vanno quando la sessione sparisce, anche da un'altra pagina di Jack. La finestra vera e'
+in test_pannello_schede.py."""
 import pathlib
 import sys
 
@@ -285,11 +286,63 @@ await eliminaProgetto(progetti.at(-1), true);
 ver(String(ultimo("dimentica").chat) === "o1,o2", "e quelle di un progetto cancellato con le sue chat", ultimo("dimentica"));
 '''
 
+# Nella Chat il pannello non c'e', ma le sessioni di Jack Code spariscono anche da li': il programma, coi siti ancora aperti, e' sempre lo stesso
+IN_CHAT = r'''
+const J = (d, s = 200) => new Response(JSON.stringify(d), { status: s, headers: { "Content-Type": "application/json" } });
+const adesso = () => new Date().toISOString();
+S.elenco = ["orto", "altrove", "tarda", "senza"].map((id) => ({ id, title: id, project_id: "s0", updated_at: adesso() }));
+S.su["/api/conversations"] = () => J({ conversations: S.elenco, projects: [{ id: "s0", name: "Orto", tipo: "codice", code: "sessione" }], pin_impostato: false, sbloccato: false });
+S.su["/api/cancella-chat"] = () => { const eliminate = S.elenco.length; S.elenco = []; return J({ eliminate, saltate: 0 }); };
+IDBFactory.prototype.open = () => { throw new Error(); };   // le temporanee restano in questa pagina, come sopra
+const W = { chiesti: [] }, viste = () => W.chiesti.filter((c) => c.fai === "dimentica").flatMap((c) => c.chat);
+await finche(() => !document.body.classList.contains("app-code") && window.JackTemporanee);
+await ricaricaElenco();
+await finche(() => conversazioni.some((c) => c.id === "orto"));
+const scaduta = JackTemporanee.nasce({ progetto: "s0" }).id;
+await JackTemporanee.chiudi(scaduta);
+window.pywebview = { api: { collega_pc: 1, stato_pc: async () => ({ pc_id: "p1", configurato: true, stato: "collegato", utente: "" }),
+  browser: async (c) => { W.chiesti.push(c); return c.fai === "aperte" ? { ok: true, chat: ["nuova", "orto", "altrove", "tarda"] } : { ok: true }; } } };
+window.dispatchEvent(new Event("pywebviewready"));
+ver(await finche(() => viste().includes(scaduta), 2000), "una sessione temporanea finita prima che il programma si presentasse: glielo si dice appena c'e'", W.chiesti);
+
+// cancellata dal telefono, o a parole
+let domande = [];
+for (const [id, stato] of [["altrove", 404], ["tarda", 200], ["senza", 404]]) S.su[`/api/conversations/${id}/messages`] = () => { domande.push(id); return J({ messages: [] }, stato); };
+S.elenco = S.elenco.filter((c) => c.id === "orto");
+await ricaricaElenco();
+ver(await finche(() => viste().includes("altrove"), 2000), "cancellata altrove: le sue pagine si chiudono", W.chiesti);
+await pausa(300);
+ver(!viste().includes("tarda") && !viste().includes("orto"), "un elenco rimasto indietro non chiude niente: prima si chiede al server", viste());
+ver(!domande.includes("senza"), "e per una senza pagine non si chiede niente", domande);
+
+const doppia = JackTemporanee.nasce({ progetto: "s0" }).id;
+new BroadcastChannel("jack-temporanee").postMessage({ id: doppia });
+ver(await finche(() => viste().includes(doppia), 2000), "una temporanea chiusa in un'altra finestra di Jack: anche le sue di qui", viste());
+
+// da un riquadro accanto: il ponte ce l'ha solo la pagina intera
+const riquadro = document.body.appendChild(document.createElement("iframe")), suo = riquadro.contentWindow;
+suo.document.documentElement.className = "finestra";
+suo.eval(`window.alProgramma = ${window.alProgramma}`);
+suo.alProgramma({ fai: "dimentica", chat: ["nel riquadro"] });
+ver(await finche(() => viste().includes("nel riquadro"), 2000), "da un riquadro lo si dice lo stesso", viste());
+
+// Impostazioni › «Cancella tutte le chat»
+apriImpostazioni("dati");
+const bottone = () => [...document.querySelectorAll(".imp-riga, .imp-gruppo > *")].find((r) => r.textContent.includes("Cancella tutte le chat"))?.querySelector("button");
+for (const s of ["account", "privacy", "chat", "generale", "sicurezza"]) if (!await finche(bottone, 1500)) apriImpostazioni(s);
+bottone().click();
+await pausa(100);
+document.getElementById("password-campo").value = "prova";
+document.getElementById("btn-password-ok").click();
+ver(await finche(() => viste().includes("orto"), 3000), "«Cancella tutte le chat» chiude anche le pagine delle sessioni di Jack Code", viste());
+'''
+
 righe = pagina_vera.prova(SCENARI, miei=("pannello-browser.js", "jackcode.js", "chat-messaggi.js"), code=True)
 if righe is None:
     print("SALTATA  nessun browser utilizzabile")
     sys.exit(0)
+righe += pagina_vera.prova(IN_CHAT, miei=("aspetto.js", "chat-messaggi.js", "chat-menu.js", "temporanee.js")) or ["FAIL la pagina della Chat non si e' aperta"]
 print("\n".join(righe))
-ok = not any(r.startswith("FAIL") for r in righe) and any(r.endswith("arrivato in fondo") for r in righe)
+ok = not any(r.startswith("FAIL") for r in righe) and sum(r.endswith("arrivato in fondo") for r in righe) == 2
 print("TUTTO OK" if ok else "QUALCOSA NON VA")
 sys.exit(0 if ok else 1)

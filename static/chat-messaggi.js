@@ -141,8 +141,20 @@ async function caricaElencoConversazioni(insieme = false) {
   }
   if (!dati) return;
   await window.JackTemporanee?.pronte;
+  const prima = conversazioni;
   applicaElenco(dati);
-  if (!RIQUADRO) salvaElencoInCache(dati);
+  if (RIQUADRO) return;
+  salvaElencoInCache(dati);
+  sparite(prima);
+}
+
+// Cancellate altrove (dal telefono, a parole, in un'altra finestra): si chiudono anche le loro pagine aperte nel Browser di Jack Code. Un elenco chiesto un
+// attimo prima puo' non avere ancora la sessione appena nata: prima di chiudere si domanda al server se c'e'.
+async function sparite(prima) {
+  const ci = new Set(conversazioni.map((c) => c.id)), via = prima.filter((c) => !ci.has(c.id));
+  if (!via.length) return;
+  const aperte = (await alProgramma({ fai: "aperte" }))?.chat || [];
+  for (const { id } of via) if (aperte.includes(id) && (await fetch(`/api/conversations/${id}/messages`).catch(() => null))?.status === 404) chatVia([id]);
 }
 
 function applicaElenco(dati) {

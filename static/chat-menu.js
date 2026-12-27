@@ -1177,8 +1177,8 @@ async function eliminaProgetto(p, conChat) {
     await ricaricaElenco();
   } else if (conChat) chatVia(prima.conversazioni.filter((c) => c.project_id === p.id).map((c) => c.id));
 }
-// Cancellate davvero: chi teneva qualcosa di loro lo butta (le pagine aperte nel pannello di Jack Code).
-const chatVia = (id) => window.dispatchEvent(new CustomEvent("jack-chat-via", { detail: id }));
+// Cancellate davvero: le loro pagine aperte nel Browser di Jack Code non le riaprirebbe piu' nessuno, e il programma le chiude.
+const chatVia = (chat) => alProgramma({ fai: "dimentica", chat });
 
 // Il nome nuovo si vede subito; se il server non lo salva torna quello di prima, con il motivo.
 async function salvaNuovoTitolo(id, conv, nuovoTitolo) {

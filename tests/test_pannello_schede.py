@@ -578,6 +578,7 @@ s, d = nuove("a")
 apri(s, "https://verdolini.it/"), apri(s, "https://altro.it/")
 altrove(s, d)
 resta = apri(s, "https://terzo.it/")
+ver(s.comando({"fai": "aperte"}) == {"ok": True, "chat": ["a", "b"]}, "la pagina sa quali sessioni hanno pagine", s.comando({"fai": "aperte"}))
 s.comando({"fai": "dimentica", "chat": ["a", "mai vista"]})
 ver(list(s.schede) == [resta["n"]] and s.scelta == {"b": resta["n"]} and not si_ospita(s, "a"), "le loro pagine si chiudono, le altre restano", s.scelta)
 

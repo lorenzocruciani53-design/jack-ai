@@ -289,7 +289,8 @@
   if (canale) canale.onmessage = async ({ data }) => {
     if (!data?.id || inviandoOra && data.id === conversazioneAttivaId) return;
     const v = await leggiVoce(data.id);
-    if (v) voci.set(v.id, v); else if (voci.delete(data.id) && data.id === conversazioneAttivaId) await lascia({});
+    if (v) voci.set(v.id, v);
+    else if (voci.delete(data.id)) { chatVia([data.id]); if (data.id === conversazioneAttivaId) await lascia({}); }
     conversazioni = [...elenco(), ...conversazioni.filter((c) => !e(c.id))];
     renderizzaConversazioni();
   };
