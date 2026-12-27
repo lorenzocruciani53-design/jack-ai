@@ -4,7 +4,7 @@ import asyncio
 import json
 import re
 
-from app import guida as G, lingue
+from app import guida as G, lingue, rischi
 
 G.RIGUARDA = .05   # meno di 16 millesimi per Windows e' subito
 
@@ -27,9 +27,11 @@ def campo(n, s="", **k):
 
 class Sito:
     """Pagine fatte di cose da toccare, e un utente che fa quello che gli si indica (o altro: «utente» dice che cosa, passo per passo).
-    scrive: {passo: [quello che scrive in chat mentre quel passo aspetta]}; le risposte finiscono in «dette»."""
+    scrive: {passo: [quello che scrive in chat mentre quel passo aspetta]}; le risposte finiscono in «dette».
+    mano: di quale mano di Jack e' la pagina che ha davanti. sua: a riprendere una guida, la scheda dov'era c'e' ancora."""
 
-    def __init__(self, pagine, inizio, ai=(), utente=None, apri="", scrive=None, mentre=None, mentre_apre="", perse=None):
+    def __init__(self, pagine, inizio, ai=(), utente=None, apri="", scrive=None, mentre=None, mentre_apre="", perse=None, mano=1, sua=True):
+        self.mano, self.sua = mano, sua
         self.scrive, self.dette, self.parola, self.aspetta = dict(scrive or {}), [], None, False
         self.mentre, self.mentre_apre = dict(mentre or {}), mentre_apre   # quello che scrive mentre l'AI pensa alla scelta n (da 1), o mentre si apre il sito: nella pagina non c'e' un passo che aspetta
         self.pagine, self.adesso, self.risposte, self.utente, self.apre = pagine, inizio, list(ai), dict(utente or {}), apri
@@ -69,8 +71,10 @@ class Sito:
             self.letture += 1
             if self.letture in self.perse:   # il collegamento col PC e' caduto un momento
                 return dict(self.perse[self.letture])
+            if a.get("siti") and self.adesso and not (a.get("torna") and self.sua) and rischi.casa(self.pagina()["url"]) not in a["siti"]:   # come sul PC: e' per un altro sito, e qui non si tocca niente
+                return {"ok": True, "esito": "altrove", "mano": self.mano}
             self.lette[self.adesso] = self.lette.get(self.adesso, 0) + 1
-            return {"ok": True, "esito": "vista", "pagina": self.pagina()} if self.adesso else {"ok": False, "errore": "La finestra della mano 1 non è aperta"}
+            return {"ok": True, "esito": "vista", "pagina": self.pagina(), "mano": self.mano} if self.adesso else {"ok": False, "errore": "La finestra della mano 1 non è aperta"}
         if che == "detto":
             if not self.aspetta:
                 return {"ok": True, "esito": "niente"}

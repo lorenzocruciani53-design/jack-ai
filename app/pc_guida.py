@@ -1819,10 +1819,12 @@ def esegui(b, m: dict, a: dict) -> dict:
 
 
 def _esegui(b, m: dict, a: dict) -> dict:
-    """L'azione «browser_guida»: vedi (com'e' la pagina), passo (fa vedere e aspetta), attesa («Guardo la pagina…»), fine (si toglie; con «testo» lo dice)."""
+    """L'azione «browser_guida»: vedi (com'e' la pagina; con «siti», solo se e' di uno di quelli), passo (fa vedere e aspetta), attesa («Guardo la pagina…»), fine (si toglie; con «testo» lo dice)."""
     che = str(a.get("che") or "vedi")
     if cornice.fermato() and che != "fine":
         raise b.Fermato()
+    if che == "vedi" and a.get("siti") and not (a.get("torna") and "giro" in m) and rischi.casa(b._pagina(m["target"])[1]) not in a["siti"]:   # la guida e' per un altro sito: qui puo' avere un modulo a meta', e non si tocca niente
+        return {"ok": True, "esito": "altrove", "mano": m["numero"]}
     mio = m.pop("gesto_mio", False)
     if che != "fine" and (not mio and not m.get("guidata") or a.get("giro", m.get("giro")) != m.get("giro")):   # una guida nuova, o la seconda cosa di quelle che ha chiesto: da capo
         m["passate"], m["giro"] = [], a.get("giro")
@@ -1849,7 +1851,7 @@ def _esegui(b, m: dict, a: dict) -> dict:
             letta = {"url": _indirizzo((m.get("vista") or {}).get("url")), "davanti": chiede[:200], "testo": f"Il sito ha aperto una finestrella con «OK» e «Annulla». Dice: «{chiede}»"}
         if passo:   # una domanda scritta mentre un passo aspetta: si legge e basta, i numeri restano quelli del passo
             m["vista"], m["elementi"], m["mostrati"] = prima
-        return {"ok": True, "esito": "vista", "pagina": letta, "dell_utente": bool(m.get("dell_utente"))}
+        return {"ok": True, "esito": "vista", "pagina": letta, "dell_utente": bool(m.get("dell_utente")), "mano": m["numero"]}
     if che == "detto":   # scritto in chat mentre il passo aspetta: «fatto», «fallo tu», «basta», «torna indietro»
         qui, parola = m.get("guida"), str(a.get("parola") or "")
         if not qui or qui["successo"].is_set() or parola not in ("fatto", "fallo", "chiudi", "altrove") or parola == "fallo" and not (qui.get("a") or {}).get("fallo"):

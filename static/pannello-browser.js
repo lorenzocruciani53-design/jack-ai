@@ -219,6 +219,7 @@ window.PannelloCode = (function () {
     function sopra() {
       const r = area.getBoundingClientRect();
       if (r.width < 60 || r.height < 60) return false;
+      if (window.GuidaJack?.attiva) return true; // il riquadro, la freccia e la scritta della guida passerebbero sotto al sito: intanto c'e' la sua foto
       return [[0.5, 0.5], [0.04, 0.04], [0.96, 0.04], [0.04, 0.96], [0.96, 0.96], [0.5, 0.04], [0.04, 0.5], [0.96, 0.5]].some(([x, y]) => {
         const e = document.elementFromPoint(r.left + r.width * x, r.top + r.height * y);
         return e && !area.contains(e) && !pannello.querySelector(".pp-maniglia")?.contains(e);
@@ -248,6 +249,7 @@ window.PannelloCode = (function () {
     }
     new ResizeObserver(posto).observe(area);
     window.addEventListener("resize", () => { posto(); cambiaChat(); }, { passive: true });
+    window.addEventListener("jack-guida-stato", posto);
     window.addEventListener("jack-riquadro", cambiaChat); // un'altra chat accanto: qui il pannello non ci sta piu', o ci sta di nuovo
     new MutationObserver(posto).observe(document.body, { childList: true });
     document.addEventListener("visibilitychange", posto);

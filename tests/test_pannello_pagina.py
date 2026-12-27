@@ -131,6 +131,11 @@ ver(await finche(() => ultimo("posto").coperto === true), "menu aperto sopra: il
 ver(pan.querySelector(".pb-area").classList.contains("coperta"), "e al suo posto c'e' la foto");
 document.body.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true })); document.body.click(); document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
 ver(await finche(() => ultimo("posto").coperto === false), "chiuso il menu: torna", ultimo("posto"));
+const guidaAccesa = (si) => { window.GuidaJack.attiva = si; window.dispatchEvent(new Event("jack-guida-stato")); };
+guidaAccesa(true);
+ver(await finche(() => ultimo("posto").coperto === true, 150), "una guida sui pulsanti di Jack: il riquadro e la scritta passerebbero sotto al sito, che si toglie subito", ultimo("posto"));
+guidaAccesa(false);
+ver(await finche(() => ultimo("posto").coperto === false, 150), "finita la guida: torna", ultimo("posto"));
 
 pan.querySelector(".pb-piu").click();
 ver(await finche(() => tutti(".pb-scheda").length === 2), "una seconda scheda");

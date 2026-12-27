@@ -937,7 +937,70 @@ def in_tanti() -> None:
     ver(not m.get("di_prima"), "la guida accesa resta dov'e'", m)
 
 
-PROVE = (carte_e_codici, chiusa_a_meta_lavoro, chiusa_fra_due_richieste, conferma_detta_in_chat, accesso_che_si_chiude, quella_che_ha_davanti, un_gesto_detto_subito, indietro_e_della_pagina, dopo_che_l_ha_usata, cambia_da_sola, nessuno_l_ha_usata, chiude_solo_le_sue, le_schede_non_si_ammucchiano, di_chi_e_la_scheda_nata, mentre_ci_scrive, il_secondo_sito_si_vede, quando_tocca_a_lui, dove_indica_la_freccia, come_sul_telefono, finito_il_lavoro, in_tanti)
+def la_guida_comincia_da() -> None:
+    """La guida si segue nella pagina che l'utente ha davanti. Se e' per un altro sito quella resta com'e', con quello che ci ha scritto."""
+    altro = sito.replace("127.0.0.1", "bianchini.localhost")
+
+    def guida(che="vedi", **a):
+        return arriva("browser_guida", {"che": che, "mano": 1, **({"qui": True} if che == "vedi" else {}), **a})
+
+    def titolo(r):
+        return (r.get("pagina") or {}).get("titolo")
+
+    sua = f.apri(sito + "/modulo")
+    f.batte("Roma", "input")
+    nuova_richiesta()
+    r = guida(siti=["bianchini.localhost"])
+    ver(r["ok"] and r["esito"] == "altrove" and "pagina" not in r and not b._MANI["A/m1"].get("guidata"), "la guida e' per un altro sito: la pagina che ha davanti non si tocca", r)
+    fai("apri", url=altro + "/posta")
+    r = guida()
+    ver(titolo(r) == "Posta di Verdolini" and len(f.schede) == 2 and f.davanti != sua and f.js("document.querySelector('input').value", sua) == "Roma", "il sito si apre in un'altra scheda, davanti, e il modulo a meta' resta", (r, f.schede))
+    guida("fine")
+    da_capo()
+    sua = f.apri(sito + "/modulo")
+    f.batte("Roma", "input")
+    nuova_richiesta()
+    r = guida()
+    guida("fine", di_jack=True)
+    fai("apri", url=altro + "/posta")
+    ver(titolo(r) == "Prenotazione" and len(f.schede) == 2 and f.js("document.querySelector('input').value", sua) == "Roma", "e anche se il sito si e' dovuto cercare dopo aver guardato la sua", (r, f.schede))
+    da_capo()
+    fai("apri", url=sito + "/modulo", mano=1)
+    fai("apri", url=altro + "/posta", mano=2)
+    f.davanti = b._MANI["A/m2"]["target"]
+    nuova_richiesta()
+    r = guida()
+    ver(r.get("mano") == 2 and titolo(r) == "Posta di Verdolini" and not b._MANI["A/m1"].get("guidata"), "davanti ha quella di un'altra mano: la guida si segue li'", r)
+    da_capo()
+    fai("apri", url=sito + "/modulo")
+    mia = f.davanti
+    guida()
+    guida("fine")
+    f.apri(altro + "/posta")
+    nuova_richiesta()
+    r = guida(torna=True, siti=["127.0.0.1"])
+    ver(titolo(r) == "Prenotazione" and f.davanti == mia, "riprende la guida mentre guarda un altro sito: si torna nella scheda dov'era", (r, f.davanti == mia))
+    guida("fine")
+    f.apri(sito + "/accesso")
+    nuova_richiesta()
+    r = guida(torna=True, siti=["127.0.0.1"])
+    ver(titolo(r) == "Accesso", "se quella che guarda e' dello stesso sito (aperta dalla mail) si va avanti da li'", r)
+    guida("fine")
+    f.js("location.href = " + json.dumps(altro + "/posta"))
+    f.attende(altro + "/posta")
+    nuova_richiesta()
+    r = guida(torna=True, siti=["127.0.0.1"])
+    ver(titolo(r) == "Posta di Verdolini", "ed e' passata a un altro sito nella scheda della guida (un accesso): resta quella", r)
+    guida("fine")
+    f.chiudi(f.davanti)
+    f.davanti = f.apri(altro + "/posta")
+    f.batte("bolletta", "input")
+    nuova_richiesta()
+    r = guida(torna=True, siti=["127.0.0.1"])
+    ver(r["esito"] == "altrove" and f.js("document.querySelector('input').value") == "bolletta", "la scheda della guida l'ha chiusa: lo si sa, e quella che ha davanti non si tocca", r)
+
+
+PROVE = (carte_e_codici, la_guida_comincia_da, chiusa_a_meta_lavoro, chiusa_fra_due_richieste, conferma_detta_in_chat, accesso_che_si_chiude, quella_che_ha_davanti, un_gesto_detto_subito, indietro_e_della_pagina, dopo_che_l_ha_usata, cambia_da_sola, nessuno_l_ha_usata, chiude_solo_le_sue, le_schede_non_si_ammucchiano, di_chi_e_la_scheda_nata, mentre_ci_scrive, il_secondo_sito_si_vede, quando_tocca_a_lui, dove_indica_la_freccia, come_sul_telefono, finito_il_lavoro, in_tanti)
 
 eseguibile = b.trova_browser()
 if not eseguibile:

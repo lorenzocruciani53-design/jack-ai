@@ -25,7 +25,8 @@ def senza_rete(ospite, *a, **k):
 socket.getaddrinfo = senza_rete
 
 DAVANTI = {**NEGOZIO, "vuota": {"titolo": "Nuova scheda", "url": "about:blank", "voci": []}, "ricerca": {"titolo": "Risultati", "url": "https://duckduckgo.com/?q=trattoria+verdolini", "voci": [puls("Cerca")]},
-           "mio": {"titolo": "Il mio programma", "url": "http://localhost:3000/", "voci": [puls("Accedi")]}}
+           "mio": {"titolo": "Il mio programma", "url": "http://localhost:3000/", "voci": [puls("Accedi")]},
+           "modulo_suo": {"titolo": "Iscrizione al corso", "url": "https://www.comune-bianchini.it/corso", "voci": [puls("Invia")]}}
 RISULTATI = "Browser di Jack, mano 1: «Trattoria Verdolini at DuckDuckGo» (https://duckduckgo.com/?q=trattoria+verdolini)\n{}"
 PC = {"id": "p", "nome": "PC1", "acceso": True, "versione": str(collegamento_pc.VERSIONE_GUIDA), "sistema": "Windows"}
 LUOGO = {"pc": "p", "pc_nome": "PC1", "cartella": "C:\\x", "tipo": "sessione"}
@@ -36,10 +37,11 @@ class Prova:
 
     def __init__(self, testo, inizio="", detto=("Ecco come si fa.",), prima=(), pcs=(PC,), modo="auto", chat="c1", prefs=None, luogo=LUOGO, risultati="", **altro):
         self.sito, self.al_pc, self.eventi, self.volte, self.strumenti, self.risultati = Sito(DAVANTI, inizio, apri="inizio", **altro), [], [], [], [], risultati
-        self.sito.righe = []
+        self.sito.righe, self.mani = [], []
         coda = list(detto)
 
         async def chiedi(utente, pc, azione, a=None, attesa=0, **_k):
+            self.mani.append((azione, (a or {}).get("mano")))
             a = {k: v for k, v in (a or {}).items() if k not in ("chat", "titolo", "entro", "attesa_turno", "mano")}
             self.al_pc.append((azione, a))
             if azione == "browser_guida":
@@ -246,6 +248,23 @@ p2 = Prova("traduci in inglese", inizio="vuota", chat="c12", prima=storia, detto
 ver(p.testo == G.DICE["sito"] and p2.volte and not p2.visti() and not p2.sito.aperti, "«Su quale sito?», e lui parla d'altro: non si cerca il sito ufficiale di «traduci in inglese»", (p.testo, p2.testo[:80], p2.sito.aperti))
 p = Prova("grazie Verdolini", inizio="vuota", chat="c12", prima=[*storia, U("traduci in inglese"), J("Translate.")], detto=["Prego!"])
 ver(p.volte and not p.sito.aperti, "e dopo la domanda non vale più", (p.testo[:80], p.sito.aperti))
+# ---- da quale pagina comincia: quella che ha davanti. Se la guida e' per un altro sito la sua resta com'e', perche' ci puo' avere un modulo a meta'
+p = Prova("guidami a cambiare la password su verdolini.it", inizio="modulo_suo", chat="p1")
+ver([a for a, _ in p.al_pc if a.startswith("browser")][:2] == ["browser_guida", "browser_apri"] and p.al_pc[[a for a, _ in p.al_pc].index("browser_guida")][1].get("siti") == ["verdolini.it"] and "Clicca «Sicurezza»" in p.visti(),
+    "ha davanti un altro sito: si apre quello detto, senza toccare il suo", (p.al_pc[:5], p.visti()))
+p = Prova("guidami a cambiare la password su Trattoria Verdolini", inizio="modulo_suo", chat="p2", risultati="1. Trattoria Verdolini - https://www.verdolini.it/\n")
+prima = [(a, d.get("che"), d.get("di_jack")) for a, d in p.al_pc if a.startswith("browser")][:3]
+ver(prima == [("browser_guida", "vedi", None), ("browser_guida", "fine", True), ("browser_apri", None, None)], "il sito va cercato: prima di aprirlo si lascia la pagina che aveva davanti, e se e' sua resta", prima)
+p = Prova("dove clicco per cambiare la password?", inizio="account", chat="p3", mano=3)
+ver(p.visti()[:1] == ["Clicca «Sicurezza»"] and {m for a, m in p.mani if a.startswith("browser")} == {1, 3} and [m for a, m in p.mani if a.startswith("browser")].count(1) == 1, "li' lavorava un'altra mano di Jack: la guida si segue con quella", p.mani)
+p = Prova("guidami a cambiare la password", inizio="account", chat="p4", utente={2: {"esito": "chiudi"}})
+p = Prova("Riprendi la guida", inizio="sicurezza", chat="p4")
+vedi = next(d for a, d in p.al_pc if a == "browser_guida")
+ver(vedi.get("torna") is True and vedi.get("siti") == ["verdolini.it"] and vedi.get("qui") is True and not p.sito.aperti, "riprendendola il PC sa da quali siti e' passata, e se adesso ne guarda un altro torna li'", (vedi, p.sito.aperti))
+p = Prova("guidami a cambiare la password", inizio="account", chat="p5", utente={2: {"esito": "chiudi"}})
+p = Prova("Riprendi la guida", inizio="modulo_suo", chat="p5", sua=False)
+ver(p.sito.aperti == ["https://www.verdolini.it/sicurezza"], "e se la scheda della guida non c'e' piu' riapre quella pagina, e lascia stare quella che ha davanti", (p.sito.aperti, p.al_pc[:4]))
+
 p = Prova("guidami a cambiare la password", inizio="account", chat="c9", utente={2: {"ok": False, "fermato": True}})
 ver(p.testo.startswith("Va bene, mi fermo qui."), "«Ferma» premuto sul PC", p.testo[:80])
 

@@ -848,6 +848,15 @@ def _non_ce_l_ha(m: dict, a: dict) -> bool:
         return False
 
 
+def _chi_ce_l_ha(chi: str, a: dict) -> str:
+    """Comincia una guida: si segue nella pagina che l'utente ha davanti, anche se li' lavora un'altra mano. «torna»: la riprende, e «siti» sono quelli da cui e' passata; se adesso ne guarda un altro
+    si va nella scheda dov'era."""
+    m, davanti = _MANI.get(_chiave(chi)), pannello.scheda_davanti(insieme.chat_adesso()) if _DOVE.get() else ""
+    if a.get("torna") and davanti and m and _viva(m) and "giro" in m and rischi.casa(_pagina(davanti)[1]) not in a["siti"]:
+        davanti = a["qui"] = ""
+    return next((x["nome"] for x in _di_questa_chat() if davanti and x.get("dove") and x["target"] == davanti and _viva(x)), chi)
+
+
 def _riprende(m: dict, azione: str, a: dict) -> dict:
     """La prima azione di una richiesta nuova. Se l'utente adesso ha davanti un'altra scheda, guardare vuol dire guardare quella («e questa?»); un gesto e' il seguito di prima
     («continua»): resta nella nostra, che torna davanti. In una pagina sua non si clicca senza averla guardata."""
@@ -3169,8 +3178,8 @@ def _esegui(azione: str, a: dict) -> dict:
                       attesa=min(30.0, float(a.get("attesa_turno") or 30)))
             m.pop("di_prima", None)
         else:
-            m = _mano(chi, azione="" if accompagna else nome)
-            if not accompagna and m.pop("di_prima", False):
+            m = _mano(_chi_ce_l_ha(chi, a) if guida and a.get("qui") else chi, azione="" if accompagna else nome)
+            if not accompagna and a.get("qui", m.pop("di_prima", False)) and m.get("dove"):
                 m = _riprende(m, nome, a)
             if guida:
                 m["ultimo"] = time.time()

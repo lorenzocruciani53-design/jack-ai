@@ -956,6 +956,7 @@ class Mani:
     fallo: Callable[[Passo], Awaitable[str]]
     ai: Callable[[list], Awaitable[str]]
     dire: Callable[[str], None] = lambda testo: None
+    numero: int = 1   # la mano di Jack con cui si segue
     tr: Callable[..., str] = lambda frase, *valori: re.sub(r"\{\}", lambda _: str(next(it, "")), frase) if (it := iter(valori)) else frase
 
 
@@ -1516,7 +1517,7 @@ class Guida:
         self.prima_di_deviare: tuple | None = None
         self.da_quando = time.monotonic()
         self.gia_vista = gia_vista            # la pagina che ha davanti, se si e' appena guardata
-        self.torna_a = prima.vista.url if prima and prima.vista.url.startswith("http") else ""
+        self.torna_a = prima.dov_era() if prima else ""
         if prima:                             # «Riprendi la guida»: i passi gia' fatti restano, e si sa gia' dove non si passa
             self.fatti, self.entrato, self.vani, self.da_evitare, self.prima_url = list(prima.fatti), prima.entrato, set(prima.vani), list(prima.da_evitare), prima.prima_url
             self.da_qui = len(self.fatti)
@@ -3482,6 +3483,13 @@ class Guida:
                 _IN_CORSO.pop(self.chi, None)
             await asyncio.shield(asyncio.ensure_future(self._via(fine)))
 
+    def dov_era(self) -> str:
+        return self.vista.url if self.vista.url.startswith("http") else ""
+
+    def siti(self) -> list[str]:
+        """Quelli da cui e' passata: a riprenderla, una pagina di un altro sito non e' la sua."""
+        return sorted({x for u in (self.torna_a, self.dov_era(), *(p.url for p in self.fatti)) if (x := rischi.casa(u))})
+
     async def _si_parte(self) -> Vista | Fine:
         """Dalla pagina che ha davanti, se e' gia' quella del sito che ha detto; se no si apre il sito."""
         dove, vista = self.r.url or self.r.cerca, Vista(self.gia_vista) if self.gia_vista else None
@@ -3492,6 +3500,8 @@ class Guida:
         ospite = lambda u: (urlsplit(u).hostname or "").removeprefix("www.")  # noqa: E731
         if vista and self.r.url and ospite(vista.url) == ospite(self.r.url) and len(urlsplit(self.r.url).path) < 2:
             return vista
+        if vista:   # quella che ha davanti resta com'e', se e' sua: ci puo' avere un modulo a meta'. Il sito si apre in un'altra scheda
+            await self.mani.usa("fine", di_jack=True)
         self.mani.dire(self.dice("apro", self.r.sito or self.r.url))
         return await self._apri(dove)
 
