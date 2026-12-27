@@ -7367,6 +7367,10 @@ async def _esegui_schermo(stato: dict, nome: str, argomenti: dict) -> str:
         if prima[0] and (vista := await _un_gesto(stato, pc, "pc_browser_apri", {"url": prima[0], "mano": prima[1]["mano"], **({"pc": argomenti["pc"]} if argomenti.get("pc") else {})}, modo)).startswith(("Errore", "NON ", "FERMATO", "PAUSA", "L'utente NON")):
             return vista
         nome, argomenti, tornato = "pc_browser_clicca", prima[1], f"{tornato}\n({prima[2][0].upper()}{prima[2][1:]}.)"
+    if di_chi := await la_sua_riga.omonimo(stato, nome, argomenti, la_sua_riga.parole(stato), lambda n, a: _un_gesto(stato, pc, n, a, modo)):   # due Matteo Riva, ed e' scelto l'altro
+        if di_chi.startswith("NON FATTO"):
+            return di_chi
+        tornato += di_chi
     if gia := elenco_visto.gia_li(stato, nome, argomenti):
         return gia
     trovata, no = await scheda_di_chi.quella_giusta(stato, nome, argomenti, la_sua_riga.parole(stato), lambda n, a: _un_gesto(stato, pc, n, a, modo))   # davanti c'e' la scheda di Berta, e parla di Olga: la cerca l'app

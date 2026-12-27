@@ -149,6 +149,34 @@ ver(unisci([{"fai": "clicca", "nome": "Nome e cognome"}, {"fai": "testo", "testo
     == [{"fai": "scrivi", "nome": "Nome e cognome", "testo": "Renzo Baldi"}, {"fai": "scrivi", "nome": "Età", "testo": "71"}, {"fai": "clicca", "nome": "Avanti"}], "il campo e poi il dato sono un gesto solo")
 ver(unisci([{"fai": "clicca", "nome": "Nome e cognome"}, {"fai": "clicca", "nome": "Avanti"}])[1] == {"fai": "clicca", "nome": "Avanti"}, "un pulsante resta un clic")
 ver(unisci([{"fai": "clicca", "nome": "Nome e cognome"}, {"fai": "clicca", "nome": "Conferma"}])[1]["fai"] == "clicca", "quello che l'utente non ha detto non si scrive")
+# ---- due bambini con lo stesso nome: si cambia la scheda di quello giusto (AI vera, 27/12/2026)
+import asyncio as _asy  # noqa: E402
+from app import la_sua_riga as LR  # noqa: E402
+
+DUE = ("1. voce di elenco: Amadei Sofia | 1A\n2. voce di elenco: Riva Martina | 2A | Senza uova\n3. voce di elenco: Riva Matteo | 2A | Senza uova{}\n4. voce di elenco: Rivi Matteo | 2B\n"
+       "5. voce di elenco: Riva Matteo | 4B | Senza uova{}\n6. casella: Senza latte (non spuntata)\n7. pulsante: Salva scheda\n8. pulsante: Chiudi")
+
+
+def omonimo(quale, chiesto=MATTEO, risposta="Cliccato.", nome="pc_clicca_elemento", a=None):
+    fatti = []
+
+    async def gesto(n, aa):
+        fatti.append((n, aa.get("numero")))
+        return risposta
+    s = finestra(chiesto, DUE.format(*(" (scelta)" if n == quale else "" for n in (3, 5))))
+    return _asy.run(LR.omonimo(s, nome, a or {"nome": "Senza latte"}, chiesto, gesto)), fatti
+
+
+detto, fatti = omonimo(5)
+ver(fatti == [("pc_clicca_elemento", 3)] and "2A" in detto, "era scelto quello di 4B: si rimette quello di 2A", (detto, fatti))
+ver(omonimo(5, a={"nome": "Salva scheda"})[1] == [("pc_clicca_elemento", 3)], "anche prima di salvare")
+ver(omonimo(3) == ("", []), "se e' gia' scelto quello giusto non si tocca niente")
+ver(omonimo(5, a={"nome": "Chiudi"}) == ("", []), "«Chiudi» non cambia la scheda")
+ver(omonimo(5, chiesto="La dieta di Matteo Riva è sbagliata: togli le uova") == ("", []), "senza la classe non si sceglie a caso")
+ver(omonimo(5, risposta="Errore: non c'e'")[0].startswith("NON FATTO"), "se non si riesce a sceglierlo ci si ferma")
+RIGHE = {1: ["Riva Matteo", "2A"], 2: ["Riva Matteo", "4B"], 3: ["Conti Emma", "1B"]}
+for frase, giusta in (("Matteo Riva, 2A, senza latte", 1), ("Matteo Riva di quarta B, senza latte", 2), ("Matteo Riva della classe 4 B, senza latte", 2), ("Matteo Riva ha 2 allergie", 0), ("Matteo Riva, la seconda A volte sbaglia, e la quarta B anche", 0)):
+    ver(LR._con_la_sigla(RIGHE, [1, 2], frase) == giusta, f"la classe decide: «{frase}»", LR._con_la_sigla(RIGHE, [1, 2], frase))
 t0 = time.time()
 for lungo in ("Si attesta che " * 4000, "ha frequentato il corso di " * 3000, "{\"a\"" * 9000, "1. Corso per 12/02/2027\n" * 3000):
     U._carta("x.pdf", lungo, OGGI)
