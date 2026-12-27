@@ -12,10 +12,10 @@ window.PannelloCode = (function () {
     const strisce = pannello.querySelector(".pb-schede"), barra = pannello.querySelector(".pb-barra"), campo = barra.querySelector("input");
     const tasto = (k) => barra.querySelector(`[data-fai="${k}"]`);
     // la pagina si e' bloccata, o il motore non e' partito: si dice qui, al suo posto (sotto non si vedrebbe), col modo di ripartire
-    const guasto = el("div", "pb-casa", `<div class="pp-vuoto-icona">${IC.browser}</div><div class="pp-vuoto-titolo"></div><div class="pb-voci"><button type="button" class="pb-voce">${IC.ricarica}<span>Ricarica</span></button></div>`);
-    guasto.hidden = true;
-    guasto.querySelector("button").addEventListener("click", () => chiedi({ fai: "ricarica", n: davanti }));
-    area.appendChild(guasto);
+    const rotta = el("div", "pb-casa", `<div class="pp-vuoto-icona">${IC.browser}</div><div class="pp-vuoto-titolo"></div><div class="pb-voci"><button type="button" class="pb-voce">${IC.ricarica}<span>Ricarica</span></button></div>`);
+    rotta.hidden = true;
+    rotta.querySelector("button").addEventListener("click", () => chiedi({ fai: "ricarica", n: davanti }));
+    area.appendChild(rotta);
     // una finestra che il sito voleva aprire senza un clic: il programma la ferma, e qui si puo' aprire lo stesso
     const nota = el("div", "pb-nota", `<span>Ho fermato una finestra che si apriva da sola.</span><button type="button" class="pb-voce">Aprila</button><button type="button" class="icona-azione" aria-label="Chiudi">${IC.x}</button>`);
     const quale = (s) => `${s.n} ${s.url} ${s.fermata}`;
@@ -144,9 +144,9 @@ window.PannelloCode = (function () {
         tasto("ricarica").dataset.tip = s?.carica ? "Ferma" : "Ricarica";
         if (document.activeElement !== campo) campo.value = s?.url || "";
         const vuota = !s?.url && !s?.carica;
-        guasto.hidden = !s?.guasto;
-        guasto.querySelector(".pp-vuoto-titolo").textContent = s?.guasto || "";
-        casa.hidden = !vuota || !guasto.hidden;
+        rotta.hidden = !s?.guasto;
+        rotta.querySelector(".pp-vuoto-titolo").textContent = s?.guasto || "";
+        casa.hidden = !vuota || !rotta.hidden;
         area.classList.toggle("vuota", vuota);
         nota.hidden = !s?.fermata || zitta === quale(s);
         nota.querySelector(".pb-voce").hidden = s?.fermata === "about:blank"; // l'avrebbe riempita il sito: aprirla adesso non mostra niente
@@ -222,7 +222,7 @@ window.PannelloCode = (function () {
     }
     async function posto() {
       if (!vero) return;
-      const s = attiva(), r = area.getBoundingClientRect(), si = visibile && !!s && casa.hidden && guasto.hidden && !document.hidden && r.width >= 60;
+      const s = attiva(), r = area.getBoundingClientRect(), si = visibile && !!s && !casaAperta() && rotta.hidden && !document.hidden && r.width >= 60;
       coperto = si && sopra();
       area.classList.toggle("coperta", coperto && fotoDi === davanti);
       const dove = si ? { x: r.left, y: r.top, w: r.width, h: r.height, dpr: window.devicePixelRatio, coperto } : { w: 0, h: 0 };
@@ -234,6 +234,7 @@ window.PannelloCode = (function () {
       mandando = false;
       posto();
     }
+    const casaAperta = () => !casa.hidden;
     async function scatta() {
       const s = attiva();
       if (!vero || !visibile || coperto || !s?.url || s.guasto || (fotoDi === s.n && Date.now() - fotoQuando < 1500)) return;
