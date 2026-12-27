@@ -489,5 +489,15 @@ ver(_E.intendi(st, "pc_browser_clicca", {"mano": 1, "nome": "3", "numero": 6}) =
 ver(_E.intendi(st, "pc_browser_clicca", {"mano": 1, "nome": "3"})[1].get("nome") == "Quote e sconti", "«3» senza la voce resta la voce 3 dell'elenco", _E.intendi(st, "pc_browser_clicca", {"mano": 1, "nome": "3"}))
 ver(_E.intendi(st, "pc_browser_clicca", {"mano": 1, "nome": "9", "numero": 6})[0] == "pc_browser_clicca", "una voce che non c'e' non si sceglie")
 
+# «clicca 13, Cerca un titolo», «scrivi 13», senza il nome: e' lo stesso campo, anche se i numeri intanto sono cambiati (27/12/2026)
+import asyncio as _aio  # noqa: E402
+from app import passi_pc as _P  # noqa: E402
+_visti = []
+async def _uno_(_stato, nome_, a_):
+    _visti.append((nome_, a_.get("nome")))
+    return "Fatto. (CONTROLLO: il campo «Cerca un titolo» ora contiene «Gufi».)"
+_aio.run(_P.esegui({"pc_id": "PC1", "chiesto": "cerca i gufi"}, {"dove": "schermo", "passi": [{"fai": "clicca", "nome": "Cerca un titolo", "numero": 13}, {"fai": "scrivi", "testo": "Gufi", "numero": 13, "invio": True}]}, _uno_))
+ver(("pc_scrivi_testo", "Cerca un titolo") in _visti, "chi scrive col solo numero, dopo averci cliccato, scrive in quel campo", _visti)
+
 print(f"\n{sum(esiti)}/{len(esiti)}")
 sys.exit(0 if all(esiti) else 1)

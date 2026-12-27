@@ -369,6 +369,16 @@ for aperta in (True, False):
 
 # ---------------------------------------------------------------- uno c'era gia', e «manca un pezzo» nelle note ma non nella casella (27/12/2026)
 from app import gia_in_elenco as G  # noqa: E402
+def _confronta(chiesto, lettera, righe=("1 | Volpe | A", "2 | Pirati a merenda | B", "3 | Gatti | B")):
+    s = {"pc_id": "PC1", "chiesto": chiesto, "documenti_letti": {"Documenti/lettera.docx": lettera}}
+    O.elenco_visto.segna(s, "PC1", "schermo_elementi", {}, {"ok": True, "testo": "Adesso, finestra «Ludoteca» (usa questi numeri con pc_clicca_elemento):\n(Tabella, colonne: N. | Titolo | Scaffale)\n"
+                                                           + "\n".join(f"{n}. voce di elenco: {r}" for n, r in enumerate(righe, 1)) + "\n8. pulsante: Nuovo gioco...\n9. pulsante: Apri scheda..."})
+    return s, G.confronto(s)
+LETTERA = "Care ragazze,\nvi porto i giochi.\nIsole di Nebbia. Si gioca da 2 a 5, dagli 8 anni in su.\nPirati a Merenda. Due scatole complete, da 2 a 6 giocatori.\nIl Mulino Matto. Solo per due, dai 7 anni in su.\nUn abbraccio"
+s_, d_ = _confronta("Me li metti nel catalogo? Uno ce l'avevamo già", LETTERA)
+ver("«Pirati a Merenda» c'e' gia'" in d_ and "Non ci sono: «Isole di Nebbia», «Il Mulino Matto»" in d_ and '"numero": 8' in d_ and "Apri scheda" in d_, "la lettera e l'elenco li confronta l'app", d_)
+ver(G.confronto(s_) == "", "una volta sola")
+ver(_confronta("Leggimi la lettera", LETTERA)[1] == "" and _confronta("Me li metti nel catalogo?", LETTERA.replace("Pirati", "Topi"))[1] == "" and _confronta("Mettili nel catalogo, uno c'era già", "Una riga. Sola.")[1] == "", "zitto se non serve")
 TRE = [{"Titolo": "Nebbia", "Scaffale": "D"}, {"Titolo": "VOLPE", "Scaffale": "D"}, {"Titolo": "Gufi", "Scaffale": "D"}]
 for detto_, giusti in (("Metti i giochi nel catalogo, uno mi sa che ce l'avevamo già", ["Nebbia | D | 1", "Gufi | D | 1"]), ("Metti i giochi nel catalogo", ["Nebbia | D | 1", "VOLPE | D | 1", "Gufi | D | 1"])):
     L_, s_ = Ludoteca(False), {"pc_id": "PC1", "chiesto": detto_, "user_message": detto_}

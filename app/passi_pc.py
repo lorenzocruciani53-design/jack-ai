@@ -346,6 +346,9 @@ async def esegui(stato: dict, argomenti: dict, uno, etichetta=None) -> str:
     dove, quaderno, passi = _dove(argomenti), stato.get("quaderno"), [_chiavi(p) for p in passi]
     gesto = "pc_browser_scrivi" if dove == "browser" else "pc_scrivi_testo"
     from . import piu_persone   # solo qui: si appoggia a questo
+    for prima, p in zip(passi, passi[1:]):   # «clicca 13, Cerca un titolo» e poi «scrivi, 13»: e' lo stesso campo. Senza il nome, quando i numeri cambiavano non si riconosceva piu', e i titoli cercati finivano uno attaccato all'altro (27/12/2026)
+        if p.get("fai") == "scrivi" and prima.get("fai") == "clicca" and p.get("numero") and p.get("numero") == prima.get("numero") and str(prima.get("nome") or "").strip() and not str(p.get("nome") or "").strip():
+            p["nome"] = prima["nome"]
     minuti_fasce = piu_persone.fasce_giuste(stato, gesto, argomenti, passi)
     for p in passi:
         if vero := piu_persone.genitore_giusto(p.get("nome"), p.get("testo"), estranei.intera(stato)):

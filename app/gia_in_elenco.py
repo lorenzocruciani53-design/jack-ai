@@ -101,6 +101,44 @@ def detto(gia: list[tuple[dict, str]], nome, elenco: dict | None = None, dove: s
     return fuori
 
 
+_VOCE = re.compile(r"(?:(?:[-•*]|\d{1,3}[.)])[ \t]{0,4})?([A-ZÀ-Ý][^\n.:;|]{2,50})[.:][ \t]{1,4}(?=\S)[^\n]{15}")
+_NUOVO = re.compile(r"(?:nuov[oa]|aggiungi|inserisci|new|add|neu\w*|hinzuf\w*|nouve\w+|ajouter|nuev[oa]|anadir|nov[oa]|adicionar)\b")
+_NELL_ELENCO = re.compile(r"\b(?:mett|inseri|registr|caric|aggiung|catalog|add|enter|register|eintrag|trag|ajout|enregistr|anad|introdu|adicion)\w*")
+
+
+def confronto(stato: dict) -> str:
+    """Letto il documento con le schede da registrare, e visto l'elenco del programma: quali ci sono gia', e quali no. Un'AI li cercava uno per uno, cinque domande, e concludeva che «Pirati a Merenda» non c'era (27/12/2026).
+    Una volta per elenco."""
+    detto, finestre = liscio(estranei.intera(stato) or "")[:6000], stato.get("righe_delle_finestre") or {}
+    if not finestre or not stato.get("documenti_letti") or not _NELL_ELENCO.search(detto):
+        return ""
+    chi, righe = list(finestre.items())[-1]
+    if len(righe) < 3 or chi in stato.setdefault("confronti_detti", set()):
+        return ""
+    titoli = max(([m[1].strip() for x in str(t or "")[:40_000].splitlines()[:600] if (m := _VOCE.match(x.strip()[:300])) and len(m[1].split()) <= 7] for t in list(stato["documenti_letti"].values())[-20:]), key=len, default=[])
+    if not 3 <= len(set(map(liscio, titoli))) <= 40:
+        return ""
+    celle: dict[str, list[str]] = {}
+    for r in righe:
+        for c in r.split("|")[:3]:
+            celle.setdefault(liscio(c).strip(), []).append(" ".join(r.split()))
+    ci_sono = {t: celle[liscio(t).strip()][0] for t in titoli if len(celle.get(liscio(t).strip(), [])) == 1}
+    if not ci_sono and not _AVVISA.search(detto) or len(ci_sono) == len(titoli):
+        return ""
+    stato["confronti_detti"].add(chi)
+    elenco = (stato.get("elenchi_pc") or {}).get(chi[0]) or {}
+    nuovo = [(n, v[1]) for n, v in elenco.items() if v[0] == "pulsante" and _NUOVO.match(liscio(str(v[1])).strip())]
+    fuori = f"\n\n(CONFRONTATI DA JACK, il documento e le {len(righe)} righe che si vedono in «{str(chi[1])[:60]}»: non cercarli uno per uno."
+    for t, r in ci_sono.items():
+        pronta = per_cambiarla(elenco, r)
+        fuori += f"\n- «{t}» c'e' gia': «{r[:160]}»." + (f" La sua scheda si apre cosi': {pronta}" if pronta else "")
+    mancano = [t for t in titoli if t not in ci_sono]
+    fuori += f"\n- Non ci sono: {', '.join(f'«{t}»' for t in mancano)}."
+    if len(nuovo) == 1:
+        fuori += f" Per registrarli apri il modulo una volta sola, {json.dumps({'numero': nuovo[0][0], 'nome': nuovo[0][1]}, ensure_ascii=False)} con pc_clicca_elemento: poi una chiamata sola di pc_ognuno li registra tutti."
+    return fuori + ")"
+
+
 def come_si_cambia(stato: dict, nome: str, a: dict, esito) -> str:
     """Un clic sulla riga di un elenco per cambiarne un pezzo («Copie»), e non succede niente: le righe non si scrivono, si aprono. Una volta sola."""
     if nome != "pc_clicca_elemento" or "SENZA EFFETTO" not in str(esito)[:400] or stato.get("detto_come_si_cambia"):

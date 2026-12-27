@@ -5319,6 +5319,7 @@ async def _esegui_sistema(stato: dict, nome: str, argomenti: dict) -> str:
     if nome in (*_NOMI_FILE_PC, pronti_fogli.NOME):
         esito = righe_numerate.dopo(stato, gia_nel_foglio.detto(stato, argomenti, await _esegui_file(stato, nome, argomenti)))
         fine_lavoro.file(stato, argomenti, esito)
+        esito += gia_in_elenco.confronto(stato)   # «uno mi sa che ce l'avevamo gia'»: lo guarda l'app
         if programma := riga_aperta.e_il_programma(stato, argomenti, esito):   # «Mensa scolastica» cercato fra i file: e' la finestra aperta, e quello che ci sta dentro glielo fa vedere l'app
             if scrive := sotto_quale_scheda.da_un_file(stato, nome, argomenti):   # «cambia_testo» sul programma aperto: «Vita (cm) 78» e' scrivere 78 in «Vita (cm)» (26/12/2026)
                 fatto = await _esegui_schermo(stato, scrive[0], {**scrive[1], **({"pc": argomenti["pc"]} if argomenti.get("pc") else {})})
@@ -7470,7 +7471,7 @@ async def _esegui_schermo(stato: dict, nome: str, argomenti: dict) -> str:
     tornato += prima_la_riga.segna(stato, nome, argomenti, esito)
     campi_spenti.segna(stato, nome, argomenti, esito)
     vietato.segna(stato, nome, argomenti, esito)
-    tornato += mai_salvato.segna(stato, nome, argomenti, esito) + dato_rimasto.dopo_il_no(stato, nome, argomenti, esito, estranei.chiesto(stato)) + gia_in_elenco.come_si_cambia(stato, nome, argomenti, esito) + (rimaste_fuori.premuto(stato, nome, argomenti, esito) or "") + sconto_chiesto.nota(stato, nome, argomenti, esito) + piu_persone.appena_aperto(stato, nome, argomenti, esito) + dato_rimasto.caselle_dopo_il_no(stato, nome, argomenti, esito, estranei.detto_da_lui(stato))
+    tornato += mai_salvato.segna(stato, nome, argomenti, esito) + dato_rimasto.dopo_il_no(stato, nome, argomenti, esito, estranei.chiesto(stato)) + gia_in_elenco.come_si_cambia(stato, nome, argomenti, esito) + gia_in_elenco.confronto(stato) + (rimaste_fuori.premuto(stato, nome, argomenti, esito) or "") + sconto_chiesto.nota(stato, nome, argomenti, esito) + piu_persone.appena_aperto(stato, nome, argomenti, esito) + dato_rimasto.caselle_dopo_il_no(stato, nome, argomenti, esito, estranei.detto_da_lui(stato))
     esito = await negozio.avanti(stato, nome, argomenti, esito, estranei.chiesto(stato), lambda n, a: _un_gesto(stato, pc, n, a, modo))
     negozio.segna(stato, nome, esito)
     dato_rimasto.segna(stato, nome, argomenti, esito)
