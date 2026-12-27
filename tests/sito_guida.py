@@ -2,6 +2,7 @@
 Chi lo importa vuota prima le chiavi."""
 import asyncio
 import json
+import re
 
 from app import guida as G, lingue
 
@@ -44,7 +45,8 @@ class Sito:
                 v["s"] = "spuntata"
             voci[str(i)] = v
         return {"titolo": p.get("titolo", self.adesso), "url": p.get("url", f"https://www.verdolini.it/{self.adesso}"), "davanti": p.get("davanti", ""), "avvisi": p.get("avvisi", []), "verifica": p.get("verifica", 0),
-                "capo": p.get("capo", ""), "robot": p.get("robot", False), "cookie": p.get("cookie", False),
+                "capo": p.get("capo", ""), "robot": p.get("robot", False), "cookie": p.get("cookie", False), "robot_dice": p.get("robot_dice", ""), "coperte": p.get("coperte", 0),
+                "chiuse": [[n, next(int(i) for i, v in voci.items() if v["n"] == da)] for da, dentro in p.get("chiuse", {}).items() for n in dentro],   # {pulsante: [le voci del suo menu chiuso]}
                 "elenco": "", "altri": 0, "voci": voci, "testo": "", "tela": p.get("tela", False), "pdf": False}
 
     def _nome(self, a):
@@ -97,8 +99,8 @@ class Sito:
             va, cambi = va
         self.adesso = va or self.adesso
         altra, pagina = self.adesso != prima and not self.pagine[self.adesso].get("stessa"), self.pagina()
-        r = {"ok": True, "esito": "fatto", "altra": altra, "cambi": cambi, "pagina": pagina}
-        if a["fai"] == "clicca" and self.adesso == prima and not cambi:
+        r = {"ok": True, "esito": "fatto", "altra": altra, "cambi": cambi, "pagina": pagina, **({"scaricato": self.pagine[prima]["scarica"][nome]} if nome in self.pagine[prima].get("scarica", {}) else {})}
+        if a["fai"] == "clicca" and self.adesso == prima and not cambi and not r.get("scaricato"):
             return {**r, "vuoto": True}
         poi = a.get("poi") or []
         for i, p in enumerate(poi, 1):   # come sul PC: il primo dei passi gia' scritti, se in questa pagina ce n'e' uno solo che si chiama cosi'
@@ -144,7 +146,7 @@ class Sito:
 def scegli(nome, **altro):
     """L'AI che sceglie quella cosa, col numero che ha nell'elenco."""
     def r(domanda):
-        n = next((x.split(".")[0] for x in domanda.split("ELENCO:\n")[-1].splitlines() if x.split(". ", 1)[-1].startswith(nome)), "0")
+        n = next((x.split(".")[0] for x in re.split(r"ELENCO[^\n]*:\n", domanda)[-1].splitlines() if x.split(". ", 1)[-1].startswith(nome)), "0")
         return {"numero": int(n), "nome": nome, "perche": "", "poi": [], "sicuro": True, **altro}
     return r
 

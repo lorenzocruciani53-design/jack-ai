@@ -351,6 +351,83 @@ _BASE_JS = r"""(() => {
              tela: tela(), pdf: pdf(), y: Math.round(scrollY), alto: Math.round((document.scrollingElement || document.documentElement).scrollHeight), H, W };
   };
 
+  // Una voce in una tendina schiacciata a zero (max-height: 0) ha le sue misure, ma non la vede nessuno. Ritorna il blocco che la taglia. visti: quello che si e' gia' guardato, quando sono tante.
+  const taglia = (x, visti) => {
+    if (!x || x === document.body || x === document.documentElement) return null;
+    if (visti.has(x)) return visti.get(x);
+    const s = getComputedStyle(x), r = x.getBoundingClientRect();
+    let v = null;
+    if ((r.height < 2 || r.width < 2) && /hidden|clip|auto|scroll/.test(s.overflowX + s.overflowY)) v = x;
+    else if (s.position !== "fixed") v = taglia(appeso(x, s), visti);
+    visti.set(x, v);
+    return v;
+  };
+  // Il blocco che lo taglierebbe: quello sopra; se e' staccato dal suo posto, quello a cui e' appeso.
+  const appeso = (x, s) => {
+    let p = su(x);
+    if (s.position === "absolute") while (p && p !== document.body) { const q = getComputedStyle(p); if (q.position !== "static" || q.transform !== "none") break; p = su(p); }
+    return p;
+  };
+  const schiacciata = (el, visti) => { const s = getComputedStyle(el); return s.position === "fixed" ? null : taglia(appeso(el, s), visti || new Map()); };
+  // Quello che c'e' e adesso non si vede: le voci di un menu chiuso, ognuna col pulsante che lo apre (le «Ultime modifiche» di Wikipedia, 27/12/2026). Vale quando lo dichiara il sito, o quando
+  // pulsante e menu stanno attaccati: a sentire «quello piu' vicino», su INPS il menu delle lingue apriva le pensioni. Meglio non dirla che mandare a premere un'altra cosa.
+  const PREME = "a[href],button,summary,[role=button],[role=tab],[role=menuitem],[aria-expanded],[aria-haspopup]", UN_MENU = /menu|nav|drop|flyout|drawer|offcanvas|sidebar|collaps|accord|panel|popover|submenu/i;
+  const IL_MENU = /^(?:apri |mostra |open |toggle |show )?(?:il |the |main )?(?:menu|navigazione|navigation|hamburger)(?: (?:principale|di navigazione|navigation|menu|\(icona\)))*$/i;
+  const chiusi = (o) => {
+    const W = innerWidth, out = [], gia = new Set(), sa = new Map(), tagliate = new Map(), viste = new Map(), quanti = (o && o.quanti) || 200;
+    const inVista = (el) => {
+      if (!viste.has(el)) { const r = siVede(el); viste.set(el, !!r && r.right > 1 && r.left < W - 1 && !schiacciata(el, tagliate)); }   // un menu fuori dallo schermo, di lato, e' chiuso
+      return viste.get(el);
+    };
+    const apre = new Map();   // id di un pezzo di pagina → i pulsanti che dicono di aprirlo
+    for (const el of document.querySelectorAll("[aria-controls],[aria-owns],[popovertarget],[data-target],[data-bs-target],a[href^='#'],label[for]"))
+      for (const a of ["aria-controls", "aria-owns", "popovertarget", "data-target", "data-bs-target", "href", "for"]) for (const id of attr(el, a).replace(/#/g, "").split(/\s+/)) if (id) apre.has(id) ? apre.get(id).push(el) : apre.set(id, [el]);
+    const chiuso = (el) => attr(el, "aria-expanded") === "false" || el.tagName === "SUMMARY" || !!attr(el, "aria-haspopup") && attr(el, "aria-haspopup") !== "false" && attr(el, "aria-expanded") !== "true";
+    const vero = (el) => el.tagName === "LABEL" && el.control ? el.control : el;   // una casella nascosta che apre un menu si preme sulla sua etichetta
+    const buono = (el, via) => { const v = el && vero(el), b = v && !dentro(via, v) && (inVista(v) ? v : bersaglio(v)); return !!b && inVista(b); };
+    const uno = (x, via) => {
+      const tutti = [...new Set([...(x.matches(PREME + ",label[for]") ? [x] : []), ...x.querySelectorAll(PREME + ",label[for]")].map(vero))].filter((y) => !/^(?:INPUT|SELECT|TEXTAREA)$/.test(y.tagName) || /checkbox|radio|button/.test(y.type)).filter((y) => buono(y, via));
+      return tutti.length === 1 ? tutti[0] : tutti.filter(chiuso).length === 1 ? tutti.find(chiuso) : null;
+    };
+    let principale;   // il pulsante del menu di tutto il sito, se ce n'e' uno solo
+    const hamburger = () => {
+      if (principale === undefined) { const t = [...document.querySelectorAll(PREME + ",label[for]")].filter((x) => IL_MENU.test(senza(nome(vero(x), tipo(vero(x))))) && buono(x, x.ownerDocument.createElement("i")) && x.getBoundingClientRect().top + scrollY < 200); principale = new Set(t.map(vero)).size === 1 ? t[0] : null; }
+      return principale;
+    };
+    const cerca = (el) => {
+      let via = el, casa = su(el);
+      while (casa && casa !== document.body && !inVista(casa)) { via = casa; casa = su(casa); }   // il pezzo nascosto piu' in alto, e il primo che si vede sopra di lui
+      if (sa.has(via)) return sa.get(via);
+      let q = null;
+      for (let x = el; x && !q; x = x === via ? null : su(x)) {
+        if (x.id) q = (apre.get(x.id) || []).find((y) => buono(y, via)) || null;
+        for (const id of q ? [] : attr(x, "aria-labelledby").split(/\s+/)) { const y = id && document.getElementById(id), p = y && (y.matches(PREME) ? y : y.closest(PREME)); if (p && buono(p, via)) { q = p; break; } }
+      }
+      if (!q && casa && casa.tagName === "DETAILS") q = [...casa.children].find((y) => y.tagName === "SUMMARY" && buono(y, via)) || null;
+      const menu = (x) => UN_MENU.test([attr(x, "class"), x.id, attr(x, "role")].join(" ")) || /^(?:UL|NAV)$/.test(x.tagName);
+      for (let x = via, giri = 0; !q && x && x !== document.body && giri < 2; x = su(x), giri++) {   // il pulsante sta subito prima del suo menu: nella stessa voce d'elenco, o dice lui di essere chiuso
+        let p = x.previousElementSibling; while (p && !inVista(p)) p = p.previousElementSibling;
+        const y = p && uno(p, via);
+        if (y && (chiuso(y) && menu(via) || casa && casa.tagName === "LI" && su(p) === casa)) q = y;
+        if (p || x === casa) break;
+      }
+      if (!q && hamburger() && !dentro(via, hamburger()) && (via.matches("nav,[role=navigation]") || via.querySelector("nav,[role=navigation]") || /menu|nav|drawer|offcanvas/i.test(attr(via, "class") + " " + via.id)) && via.querySelectorAll("a[href],button").length > 3) q = hamburger();
+      sa.set(via, q = q && vero(q));
+      return q;
+    };
+    let guardati = 0;
+    ogni(document, (el) => {
+      if (out.length >= quanti || guardati > 2000 || !el.matches(SEL) || el.matches("input,select,textarea,video,[role=option]") || inVista(el)) return;
+      const n = piano(attr(el, "aria-label") || el.textContent || el.title).slice(0, 80);
+      if (n.length < 2 || n.length > 60 || el.closest("template,noscript")) return;
+      guardati++;
+      const q = cerca(el), k = q && numero(q) + "|" + n;
+      if (!q || q === el || gia.has(k)) return;
+      gia.add(k); out.push([n, numero(q)]);
+    });
+    return out;
+  };
+
   // «Non sono un robot»: 2 = la pagina intera e' un controllo, 1 = c'e' una casella da spuntare in un modulo. Il distintivo invisibile
   // che quasi ogni sito ha in un angolo non conta: prima bastava quello, e Jack si fermava per niente.
   const verifica = () => {
@@ -533,7 +610,7 @@ _BASE_JS = r"""(() => {
   };
   // L'avviso a cui si e' risposto c'e' ancora? (certi siti lo tolgono dopo un secondo, altri ricaricano la pagina)
   const cookieVia = () => { const p = globalThis.__jackNo && globalThis.__jackNo.deref(); return !p || !p.isConnected || !siVede(p); };
-  return { diChi, elementi, testo, sorveglia, quiete, punto, cambi, novita, vivo, vai, sotto, diQui, campo, campoDi, attivo, seleziona, infondo, imposta, scegli, scorso, cookie, cookieVia, pdf, bersaglio, colpito, arriva, coperchio };
+  return { chiusi, schiacciata, diChi, elementi, testo, sorveglia, quiete, punto, cambi, novita, vivo, vai, sotto, diQui, campo, campoDi, attivo, seleziona, infondo, imposta, scegli, scorso, cookie, cookieVia, pdf, bersaglio, colpito, arriva, coperchio };
 })()""".replace("@COOKIE_NO@", avvisi.COOKIE_NO).replace("@PARLA_DI_COOKIE@", avvisi.PARLA_DI_COOKIE)
 
 
@@ -848,7 +925,7 @@ _NON_RICHIESTO = re.compile(r"(?i)newsletter|iscri[vz]|abbonat|subscri|sign ?up|
                             r"scaric\w* (?:la |l['’]|la nostra |l['’]a)?app|\b(?:our|the|nostra|unsere|notre|nuestra|nosso) app\b|\bapp\b.{0,30}(?:gratis|free|download|scaric|install)|(?:download|get|install)\b.{0,20}\bapp\b|"
                             r"notific|benachrichtig|уведомл|bildirim|powiadom|通知|sondaggi|survey|umfrage|enqu[êe]te|encuesta|pesquisa|feedback|anket|опрос|"
                             r"pubblicit|advert|sponsor|werbung|publicit|anuncio|реклам|reklam|free trial|prova gratuita|gratis testen|essai gratuit")
-_TOGLIE_DI_MEZZO = re.compile(r"(?i)^(?:[x×✕✖⨯✗✘]|minimi[sz]e|minimizza|riduci|collapse|comprimi|nascondi|hide|dismiss|ausblenden|masquer|réduire|ocultar|minimizar|recolher)$")
+_TOGLIE_DI_MEZZO = re.compile(r"(?i)^(?:[x×✕✖⨯✗✘]|minimi[sz]e|minimizza|riduci|collapse|comprimi|nascondi|hide|dismiss(?: .{2,40})?|ignora(?: .{2,50})?|ignore(?: .{2,40})?|ausblenden|masquer|réduire|ocultar|minimizar|recolher)$")
 
 
 def non_richiesto(testo) -> bool:

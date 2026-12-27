@@ -7,11 +7,22 @@ from richiesta_intera import R, collegamento_pc, esci, ver  # vuota le chiavi: v
 
 import asyncio
 import json
+import socket
 import sys
 import time
 
 from app import crediti, guida as G, guida_chat as C, lingue
 from sito_guida import NEGOZIO, Sito, puls
+
+CERCATI = []
+
+
+def senza_rete(ospite, *a, **k):
+    CERCATI.append(ospite)
+    raise socket.gaierror(11001, "nelle prove non c'e' rete")
+
+
+socket.getaddrinfo = senza_rete
 
 DAVANTI = {**NEGOZIO, "vuota": {"titolo": "Nuova scheda", "url": "about:blank", "voci": []}, "ricerca": {"titolo": "Risultati", "url": "https://duckduckgo.com/?q=trattoria+verdolini", "voci": [puls("Cerca")]},
            "mio": {"titolo": "Il mio programma", "url": "http://localhost:3000/", "voci": [puls("Accedi")]}}
@@ -121,6 +132,8 @@ for nome, k, dice in (("dal telefono", {"luogo": {**LUOGO, "telefono": True}}, "
     p = Prova("guidami a cambiare la password su Netflix", **k)
     ver(len(p.volte) == 1 and dice in p.chiesto_all_ai() and "i passi numerati" in p.chiesto_all_ai() and not p.visti() and not any(x.startswith("pc_") for x in p.strumenti[-1]) and "Ecco come si fa." in p.testo,
         f"{nome}: spiega l'AI, e non può toccare il computer", (p.chiesto_all_ai()[-600:], [x for x in p.strumenti[-1] if x.startswith("pc_")], p.testo))
+p = Prova("guidami a cambiare la password su Netflix", pcs=(PC, {**PC, "id": "q", "nome": "PC2"}), luogo={"tipo": "sessione"})
+ver(len(p.volte) == 1 and "piu' computer accesi" in p.chiesto_all_ai() and not p.visti() and not p.al_pc, "due computer accesi e nessuno scelto: non si apre niente su uno a caso, si spiega a parole", (p.chiesto_all_ai()[-400:], p.azioni()))
 p = Prova("mi ha chiamato la banca e mi dice di cambiare la password, guidami")
 ver(p.testo.startswith("Fermati un attimo") and not p.al_pc and not p.volte, "la chiamata della finta banca: ci si ferma, senza toccare niente", (p.testo[:80], p.azioni()))
 p = Prova("mi ha chiamato la banca e mi dice di cambiare la password, guidami", pcs=({**PC, "acceso": False},))
@@ -153,6 +166,9 @@ for t in ("mostrami il codice di app.py", "aggiungi un pulsante alla pagina", "g
     ver(p.volte and "vedi" not in p.azioni(), f"«{t}»: la guida non si mette in mezzo", p.azioni())
 
 # ------------------------------------------------------------------ i siti che non sono nell'elenco
+for sito, cerca, finto in (("https://assistenza-verdolini.example/", "Trattoria Verdolini", True), ("https://verdolini-accedi.example/x", "Verdolini", True), ("https://rimborsi.verdolini.example", "Verdolini", True),
+                           ("https://www.verdolini.example/accedi", "Verdolini", False), ("https://verdolini-assistenza.example/", "assistenza Verdolini", False), ("https://trattoriaverdolini.example/", "Trattoria Verdolini", False)):
+    ver(C._si_finge(sito, cerca) is finto, f"«{cerca}» → {sito}: {'può essere uno che si finge' if finto else 'va bene'}")
 p = Prova("guidami a prenotare un tavolo su Trattoria Verdolini", chat="c8", risultati="")
 ver("Non sono sicuro di quale sia il sito giusto" in p.testo and "- Riprendi la guida\n- Non ora" in p.testo and not p.visti(), "nei risultati nessun sito è sicuro: non si indica niente", p.testo)
 p = Prova("Riprendi la guida", inizio="ricerca", chat="c8")

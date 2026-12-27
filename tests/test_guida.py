@@ -446,6 +446,73 @@ righe = [r for _n, r in G.elenco_per_ai(tanti)]
 ver(sum("Aggiungi ai preferiti" in r for r in righe) == 3 and sum("Sezione" in r for r in righe) == 20, "venti pulsanti uguali: all'AI ne bastano tre", righe[:5])
 ver("[si legge" not in G.elenco_per_ai(G.Vista({"voci": {"1": link("Dichiarazione precompilata Consulta e invia la tua", l="Dichiarazione precompilata")}}))[0][1], "la scritta grande di una scheda non si ripete all'AI")
 
+# Quello che cerca sta in un menu chiuso: prima si apre quello, dicendo che cosa ci trova.
+WIKI = {"casa": {"titolo": "Enciclopedia", "voci": [puls("Menu principale", "chiuso", icona=True), puls("Strumenti", "chiuso"), link("Cronologia"), link("Leggi")], "va": {"Menu principale": "aperto", "Strumenti": "attrezzi", "Cronologia": "x"},
+                 "chiuse": {"Menu principale": ["Pagina principale", "Ultime modifiche", "Una voce a caso"], "Strumenti": ["Puntano qui", "Carica su Commons"]}},
+        "aperto": {"titolo": "Enciclopedia", "stessa": True, "url": "https://www.verdolini.it/casa", "voci": [puls("Menu principale", "aperto", icona=True), link("Pagina principale"), link("Ultime modifiche"), link("Una voce a caso")], "va": {"Ultime modifiche": "ultime"}},
+        "attrezzi": {"titolo": "Enciclopedia", "stessa": True, "url": "https://www.verdolini.it/casa", "voci": [puls("Strumenti", "aperto"), link("Puntano qui"), link("Carica su Commons")], "va": {"Carica su Commons": "x"}},
+        "ultime": {"titolo": "Ultime modifiche - Enciclopedia", "voci": [link("Leggi")]}, "x": {"titolo": "Altro", "voci": [link("Leggi")]}}
+s, fine = prova(WIKI, "casa", "vedere le ultime modifiche")
+ver(s.grandi() == ["Clicca l'icona del menu", "Clicca «Ultime modifiche»"] and s.visti[0]["perche"] == "Dentro c'è «Ultime modifiche»" and fine.testo == "Ecco: sei in «Ultime modifiche»." and not s.chieste, "la voce che cerca è in un menu chiuso: prima il menu, senza AI", (s.visti[:1], s.grandi(), fine))
+s, fine = prova(WIKI, "casa", "mandare una foto", [lambda d: {"numero": 2, "nome": "Carica su Commons"} if "2. Strumenti (pulsante, chiuso) — dentro: Puntano qui, Carica su Commons" in d and "«dentro» =" in d else ""], utente={2: CHIUDI})
+ver(s.grandi() == ["Apri «Strumenti»", "Clicca «Carica su Commons»"] and len(s.chieste) == 1, "l'AI sceglie una voce di un menu chiuso: prima si apre quello", (s.grandi(), len(s.chieste), s.chieste[0][1]["content"][-500:]))
+s, fine = prova({**WIKI, "casa": {**WIKI["casa"], "va": {"Menu principale": "vuoto"}}, "vuoto": {**WIKI["aperto"], "voci": [puls("Menu principale", "aperto", icona=True), link("Altro")], "chiuse": {"Menu principale": ["Ultime modifiche"]}}}, "casa", "vedere le ultime modifiche", utente={2: CHIUDI}, ai=[scegli("Altro")])
+ver(s.grandi() == ["Clicca l'icona del menu", "Clicca «Altro»"], "il menu si apre e quella voce non c'è: non si insiste", s.grandi())
+s, fine = prova({**WIKI, "casa": {**WIKI["casa"], "voci": [*WIKI["casa"]["voci"], link("Ultime modifiche")], "va": {"Ultime modifiche": "ultime"}}}, "casa", "vedere le ultime modifiche")
+ver(s.grandi() == ["Clicca «Ultime modifiche»"], "se quella voce si vede già, il menu non serve", s.grandi())
+s, fine = prova(WIKI, "casa", "vedere le ultime modifiche", utente={1: {"esito": "altrove", "n": "Ultime modifiche", "altra": True, "va": "ultime"}})
+ver(s.grandi() == ["Clicca l'icona del menu"] and fine.testo == "Ecco: sei in «Ultime modifiche».", "il menu si apre passandoci sopra, e la voce l'ha già premuta: è arrivato", (s.grandi(), fine))
+CASSETTO = {"casa": {"titolo": "Negozio", "voci": [puls("Menu", "chiuso"), puls("Paga ora")], "chiuse": {"Menu": ["Elimina account", "Paga le bollette", "Aiuto"]}}}
+s, fine = prova(CASSETTO, "casa", "vedere come funziona", [{"numero": 1, "nome": "Elimina account"}, scegli("Menu")], utente={1: CHIUDI})
+ver(s.grandi() == ["Clicca «Menu»"] and "Elimina" not in str(s.visti), "una voce pericolosa che non ha chiesto non si propone nemmeno da dentro un menu", (s.grandi(), s.visti))
+tanti = G.Vista({"voci": {str(i): puls(f"Sezione {i}", "chiuso") for i in range(1, 40)}, "chiuse": [[f"Voce {i} {k} con un nome", i] for i in range(1, 40) for k in range(30)] + [["Rimborso biglietti", 33]]})
+righe = [r for _n, r in G.elenco_per_ai(tanti, vuole="chiedere un rimborso")]
+ver(any("33. " in r and "Rimborso biglietti" in r for r in righe) and sum(len(r.partition(" — dentro: ")[2]) for r in righe) < 1000, "tanti menu pieni: all'AI va poco, e prima quello che c'entra", (sum(map(len, righe)), [r for r in righe if "dentro" in r][:2]))
+
+# SPID e carta d'identità: come entrare, e chi glielo ha dato, lo sa solo lui.
+SPID = {"casa": {"titolo": "Fisco", "voci": [link("Area riservata"), link("Notizie")], "va": {"Area riservata": "modi"}},
+        "modi": {"titolo": "Accesso all'area riservata", "url": "https://fisco.verdolini.it/login", "voci": [link("Entra con SPID"), link("Entra con CIE"), link("Entra con CNS"), link("Aiuto")], "va": {"*": "chi"}},
+        "chi": {"titolo": "Accesso", "url": "https://fisco.verdolini.it/spid", "voci": [link("PosteID SPID"), link("Aruba ID"), link("Infocert ID"), link("Namirial ID"), link("Non hai SPID?")], "va": {"*": "dentro"}},
+        "dentro": {"titolo": "La mia area", "url": "https://fisco.verdolini.it/area", "voci": [link("Dichiarazione precompilata"), link("Esci")], "va": {"Dichiarazione precompilata": "pre"}}, "pre": {"titolo": "Dichiarazione precompilata", "voci": [link("Esci")]}}
+s, fine = prova(SPID, "modi", "vedere la dichiarazione precompilata")
+ver(s.grandi() == ["Scegli come entrare", "Scegli chi ti ha dato lo SPID", "Clicca «Dichiarazione precompilata»"] and s.visti[0]["numeri"] == [1, 2, 3] and s.visti[1]["numeri"] == [1, 2, 3, 4] and all(x["tinta"] and "fallo" not in x for x in s.visti[:2]) and not s.chieste and fine.bene,
+    "SPID: sceglie lui come entrare e chi glielo ha dato, una volta sola", (s.grandi(), s.visti[:2], fine))
+s, fine = prova({**SPID, "modi": {**SPID["modi"], "va": {"*": "modi"}}}, "modi", "vedere la dichiarazione precompilata", utente={2: CHIUDI}, ai=[scegli("Entra con SPID")])
+ver(s.grandi().count("Scegli come entrare") == 1, "se resta lì non si ripete all'infinito", s.grandi())
+
+# Il campo che serve è già in pagina; il tema è cambiato; un file che parte.
+PACCO = {"casa": {"titolo": "Poste Verdolini", "voci": [link("Area personale"), link("Spedire"), campo("Inserisci il codice spedizione"), puls("Cerca spedizione")], "va": {"Cerca spedizione": "dove"}}, "dove": {"titolo": "La tua spedizione", "voci": [link("Aiuto")]}}
+s, fine = prova(PACCO, "casa", "seguire una spedizione")
+ver(fine.testo == "Ecco: sei in «La tua spedizione»." and s.grandi() == ["Scrivi qui: codice spedizione", "Clicca «Cerca spedizione»"] and not s.chieste, "«seguire una spedizione»: il campo del codice è lì, non si passa dall'account", (s.grandi(), fine))
+BUIO = {"casa": {"titolo": "Video", "voci": [puls("Tema scuro"), link("Home")], "va": {"Tema scuro": ("casa", ["la pagina è cambiata"])}}}
+s, fine = prova(BUIO, "casa", "mettere il tema scuro", [scegli("Tema scuro")])
+ver(s.grandi() == ["Clicca «Tema scuro»"] and fine.bene and fine.testo == "Fatto: hai premuto «Tema scuro»." and not s.chieste, "ha premuto proprio quello che cercava: finito, e non lo si fa rimettere com'era", (s.grandi(), fine))
+s, fine = prova({**BUIO, "casa": {**BUIO["casa"], "va": {"Tema scuro": "scelte"}}, "scelte": {"titolo": "Video", "stessa": True, "url": "https://www.verdolini.it/casa", "voci": [puls("Tema scuro"), cosa("scelta", "Sempre"), cosa("scelta", "Solo di notte"), puls("Salva")]}}, "casa", "mettere il tema scuro", [scegli("Sempre")], utente={2: CHIUDI})
+ver(len(s.visti) == 2, "ma se si apre qualcosa da scegliere non è ancora finita", (s.grandi(), fine))
+FILE = {"casa": {"titolo": "Programmi", "voci": [link("Scarica per Windows"), link("Notizie")], "scarica": {"Scarica per Windows": "verdolini-3.exe"}}}
+s, fine = prova(FILE, "casa", "scaricare il programma per Windows", [scegli("Scarica per Windows")])
+ver(s.grandi() == ["Clicca «Scarica per Windows»"] and fine.bene and fine.testo == "Fatto: «verdolini-3.exe» si sta scaricando. Lo trovi nella cartella Download.", "il file parte: è finita, e si dice dove trovarlo", (s.grandi(), fine))
+
+# Il riquadro del «non sono un robot» che dice solo di no; quello che copre la pagina senza dirlo; i prezzi e la valuta.
+s, fine = prova({"p": {"titolo": "Codice", "verifica": 2, "robot": True, "robot_dice": "GitHub. Accesso temporaneamente limitato. Riprova più tardi. ID 1234", "voci": [link("Aiuto")], "va": {"*": "p"}}}, "p", "creare un progetto")
+ver(not s.visti and not s.chieste and fine.riprende and "«Accesso temporaneamente limitato»" in fine.testo, "il controllo dice di no e basta: si dice, invece di farglielo fare", (s.grandi(), fine))
+s, fine = prova({"casa": {"titolo": "Alberghi", "davanti": "Sconti dal 10%", "coperte": 9, "voci": [puls("Ignora le informazioni", d=True), link("Accedi o registrati", d=True), puls("Prezzi in Euro", dove="più giù")], "va": {"Ignora le informazioni": "libera"}},
+                  "libera": {"titolo": "Alberghi", "voci": [puls("Prezzi in Euro"), puls("Lingua: Italiano")], "va": {"Prezzi in Euro": ("libera", ["compare: «Scegli la tua valuta»"])}}}, "casa", "cambiare la valuta", utente={2: CHIUDI})
+ver(s.grandi() == ["Clicca «Ignora le informazioni»", "Clicca «Prezzi in Euro»"] and not s.chieste, "le cose coperte non sono nell'elenco, ma si sa quante sono: prima si toglie quello che sta davanti", s.grandi())
+ver([(r := G.chiede(x)) and (r.obiettivo, r.url) for x in ("dove clicco per vedere i piani di Spotify?", "dove clicco per cambiare la password di Spotify?", "guidami ad affittare casa mia su airbnb.it", "dove clicco per cambiare la password del mio Netflix?")] ==
+    [("vedere i piani", "https://www.spotify.com/it/premium/"), ("cambiare la password", "https://www.spotify.com/it/account/overview/"), ("affittare casa mia", "https://airbnb.it"), ("cambiare la password", "https://www.netflix.com/")],
+    "i prezzi non portano alla pagina dell'account, e «casa mia» resta «mia»", [(r := G.chiede(x)) and (r.obiettivo, r.url) for x in ("dove clicco per vedere i piani di Spotify?", "dove clicco per cambiare la password di Spotify?", "guidami ad affittare casa mia su airbnb.it", "dove clicco per cambiare la password del mio Netflix?")])
+
+# Un'icona che non si conosce si chiama col suo nome; un nome dedotto dall'indirizzo non si dice a nessuno.
+s, fine = prova({"casa": {"titolo": "Mercatino", "voci": [puls("Comandi rapidi", icona=True, dove="in alto a destra"), link("va a annunci", icona=True), link("Vendi")]}}, "casa", "usare la tastiera", [scegli("Comandi rapidi")], utente={1: CHIUDI})
+ver(s.visti[0]["perche"] == "«Comandi rapidi»" and "va a annunci" not in s.chieste[0][1]["content"], "un'icona sconosciuta si chiama col suo nome", (s.visti[0], s.chieste[0][1]["content"][-200:]))
+# Nel titolo di una prima pagina c'è scritto di tutto: non vuol dire essere arrivati.
+s, fine = prova({"casa": {"titolo": "Verdolini: le notizie di politica, cronaca e sport", "url": "https://www.verdolini.it/", "voci": [link("Sport"), link("Cronaca")], "va": {"Sport": "sport"}}, "sport": {"titolo": "Sport - Verdolini", "voci": [link("Calcio")]}}, "casa", "vedere le notizie di sport")
+ver(s.grandi() == ["Clicca «Sport»"] and fine.testo == "Ecco: sei in «Sport»." and not s.chieste, "la prima pagina di un giornale non è «Sport», e «le notizie di sport» stanno sotto «Sport»", (s.grandi(), fine))
+s, fine = prova({"p": {"titolo": "Verdolini", "voci": [campo("Aggiungi un commento…"), link("Leggi tutti")]}}, "p", "vedere i commenti", [scegli("Leggi tutti")], utente={1: CHIUDI})
+ver(s.grandi() == ["Clicca «Leggi tutti»"], "chi vuole vedere i commenti non deve scriverne uno", s.grandi())
+ver(G.elenco_per_ai(G.Vista({"voci": {"1": cosa("scheda", "Alloggi Alloggi")}}))[0][1] == "1. Alloggi (scheda)", "una scritta doppia si legge una volta")
+
 ver([G.casa(u) for u in ("https://www.netflix.com/it/login", "https://conto.verdolini.it/x", "https://netflix.com.accesso-sicuro.xyz/login", "https://shop.verdolini.co.uk/", "http://localhost:3000/a")] ==
     ["netflix.com", "verdolini.it", "accesso-sicuro.xyz", "verdolini.co.uk", "localhost"], "il nome del sito è quello vero, anche quando finge", [G.casa(u) for u in ("https://netflix.com.accesso-sicuro.xyz/login",)])
 ver("(email)" in G.senza_numeri("Ciao piero@verdolini.it") and "123456" not in G.senza_numeri("Ordine 123456 IT60X0542811101000000123456"), "email e numeri lunghi non vanno all'AI")

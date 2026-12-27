@@ -139,6 +139,15 @@ def sito(testo) -> tuple[str, str, tuple[int, int]] | None:
     return nome, url, dove
 
 
+# Certi indirizzi portano dritti al proprio conto: chi vuole solo vedere i prezzi si troverebbe davanti l'accesso.
+_SENZA_CONTO = {"https://www.spotify.com/it/account/overview/": "https://www.spotify.com/it/premium/"}
+
+
+def casa_giusta(url: str, obiettivo: str) -> str:
+    una = strada(obiettivo) if url in _SENZA_CONTO else None
+    return _SENZA_CONTO[url] if url in _SENZA_CONTO and una and not una.accesso and una.nome != "registrarsi" else url
+
+
 def di_chi(url) -> str:
     """Il nome del sito di un indirizzo, se e' uno di questi."""
     casa = lambda u: re.sub(r"(?i)^https?://(?:www\.)?", "", str(u)).split("/")[0].split(":")[0].lower()  # noqa: E731
@@ -163,7 +172,8 @@ PORTA = re.compile(rf"^{_DAVANTI}(?:{_ACCOUNT}|{_IMPOSTAZIONI})$")
 _PORTE = {_ACCOUNT: "nome o foto dell'account", _IMPOSTAZIONI: "impostazioni", _SICUREZZA: "sicurezza", _PAGAMENTI: "pagamenti e fatture", _PIANO: "abbonamento", _ORDINI: "ordini"}
 
 
-_DA_VEDERE = frozenset(("fatture", "ordini", "notifiche", "dispositivi collegati", "privacy", "assistenza", "carrello", "treni in ritardo", "lingua"))   # dette senza un verbo («le fatture») basta arrivarci davanti
+SI_GUARDA = frozenset(("spedizione", "prezzi", "treni in ritardo"))   # dette in qualunque modo («seguire un pacco») vogliono dire averla davanti
+_DA_VEDERE = SI_GUARDA | frozenset(("prezzi", "fatture", "ordini", "notifiche", "dispositivi collegati", "privacy", "assistenza", "carrello", "treni in ritardo", "lingua"))   # dette senza un verbo («le fatture») basta arrivarci davanti
 
 
 class Strada:
@@ -219,6 +229,9 @@ STRADE = (
            r"(?:cerca|segui|monitora|controlla)(?: il)?(?: tuo)? treno|(?:live )?train (?:status|running information)|arrivi e partenze|partenze e arrivi", r"(?:informazioni|info)(?: (?:e|di|sul|per) .{3,24})?|in viaggio", accesso=False),
     Strada("mettere un annuncio", r"\b(?:mett|inser|pubblic|cre|aggiung|post|far)\w* (?:un |il mio |l'|dei )?(?:nuov[oi] )?annunci?o?\b|\bmett\w+ in vendita\b|\bvendere (?:un[oa']?|il mio|la mia|i miei|le mie|dei|delle|degli|qualcosa)\b(?!.{0,12}\b(?:azion|titol|quot|crypto|bitcoin|cas[ae]\b))|\bpost an ad\b",
            r"(?:pubblica|inserisci|crea|metti|aggiungi|nuovo)(?: (?:un |il tuo |il |l')?(?:nuovo )?)?annuncio(?: (?:gratis|gratuit\w+|ora|subito|online))?|(?:inizia|comincia)(?: (?:ora|subito|a vendere))?|metti in vendita|post (?:an |your )?ad|start selling", r"vend(?:i|ere|ilo)(?: .{2,20})?|sell(?: .{2,20})?", accesso=False),
+    Strada("spedizione", r"\b(?:segu|tracci|rintracci|cerc|controll|vede|trov|sapere)\w* .{0,22}\b(?:spedizion\w+|pacc(?:o|hi|hetto)|raccomandata|lettera)\b|\btrack(?:ing)?\b|\bdov.{0,3}(?:e|sta|si trova) (?:il |la )?(?:mi[oa] )?(?:pacco|spedizione)|codice (?:di )?spedizione",
+           r"(?:cerca|segui|traccia|rintraccia|trova|controlla)(?: (?:la |il |le |una |un |i )?(?:tua |tuo |tue |tuoi |mia |mio )?(?:spedizion[ei]|pacc(?:o|hi)|ordine|consegn[ae]))(?: .{2,24})?|(?:ricerca|tracciamento|tracciatura|stato)(?: (?:della |delle |di )?)?spedizion[ei]|"
+           r"track(?: (?:your |a |my |an )?(?:package|parcel|shipment|order|item))|tracking|dove (?:e|si trova) (?:il )?(?:mio |tuo )?(?:pacco|ordine)", _ORDINI, r"spedizioni?|spedire(?: .{2,16})?", accesso=False),
     Strada("ordini", r"\b(?:ordin[ei]|orders?|acquisti|spedizion\w+|pacc\w+|consegn\w+|tracking|pedidos?|commandes?|bestellung\w*)\b", r"(?:traccia|segui|track)(?: .{2,24})?", _ORDINI, _ACCOUNT),
     Strada("email", r"\b(?:e-?mail|indirizzo (?:di )?(?:posta|e-?mail)|correo|courriel)\b",
            rf"{_CAMBIA}(?: (?:l'?|il |la |your |the |my |indirizzo )*)?(?:e-?mail|email address|indirizzo e-?mail|correo)|e-?mail(?: address)?|indirizzo e-?mail", r"(?:informazioni|dati|info) (?:personali|di contatto|account)|personal (?:info(?:rmation)?|details)|contact info(?:rmation)?|dettagli (?:dell')?account|account details",
@@ -234,6 +247,12 @@ STRADE = (
            r"notifiche|notifications", _IMPOSTAZIONI, _ACCOUNT, accesso=False),
     Strada("dispositivi collegati", r"\b(?:dispositiv\w+ (?:collegat|conness|attiv)\w*|tutti i dispositiv\w+|sessioni|devices?|sessions?|chi (?:usa|e' entrato))\b",
            r"(?:esci|disconnetti|scollega|sign out|log out)(?: (?:da |of |from )?(?:tutti|all).{0,24})", r"(?:i (?:miei|tuoi) |my |your |gestisci (?:i )?|manage )?(?:dispositivi|devices|sessioni(?: attive)?|(?:active )?sessions)(?: .{3,24})?|dove hai effettuato l'?accesso|where you're logged in|accesso (?:e dispositivi)", _SICUREZZA, _IMPOSTAZIONI, _ACCOUNT),
+    Strada("valuta", r"\b(?:valuta|currency|moneda|devise|wahrung)\b|\bprezzi in (?:euro|dollari|sterline|franchi)\b",
+           r"prezzi in .{2,24}|(?:cambia (?:la )?|scegli (?:la )?|seleziona (?:la )?(?:tua )?)?valuta(?::? ?.{2,24})?|(?:change |select (?:your )?)?currency(?::? ?.{2,24})?|(?:eur|usd|gbp|chf|jpy)(?: ?[€$£¥])?|[€$£¥]|euro|moneda|devise|wahrung",
+           r"(?:lingua|paese|regione|language|country)(?: .{1,24})?|(?:italiano|english|it|en) ?[|/·-] ?(?:eur|usd|gbp|€|\$|£)", accesso=False),
+    Strada("prezzi", r"^(?:vedere |sapere |trovare |confrontare )?(?:quanto costa(?:no)?(?: (?:l'?)?abbonamento)?|(?:i |le |gli )?(?:prezzi|piani|tariffe|abbonamenti|costi)|pricing|(?:the )?(?:prices|plans))$",
+           r"(?:vedi |scopri |guarda |confronta |see |view |compare )?(?:i |le |gli |tutti i |our |all )?(?:nostri )?(?:prezzi|piani|tariffe|abbonamenti|pricing|plans?|precios|planes|tarifs|preise|precos)(?: (?:e|&|and|per) .{3,18})?|(?:plans?|piani) (?:&|and|e) (?:pricing|prezzi)|premium",
+           accesso=False),
     Strada("lingua", r"\b(?:lingua|language|idioma|langue|sprache)\b", r"(?:cambia |scegli |seleziona |change |select )?(?:la )?(?:lingua|language|idioma|langue|sprache)(?: (?:e|&|and|di|/) .{3,24})?|(?:italiano|english|deutsch|francais|espanol|portugues)(?: ?\(?[a-z]{2}\)?)?|it|en", r"(?:lingua e area geografica|language (?:&|and) region|display|aspetto)", _IMPOSTAZIONI, _ACCOUNT, accesso=False),
     Strada("tema scuro", r"\b(?:tema|modalita (?:scura|notte|chiara)|dark ?mode|theme|sfondo (?:scuro|nero)|aspetto)\b", r"(?:attiva (?:il |la )?|passa a(?:l|lla)? |usa (?:il |la )?|imposta (?:il |la )?)?(?:tema|aspetto|appearance|theme|dark(?: mode| theme)?|light(?: mode| theme)?|modalita (?:scura|chiara|notte)|scuro)(?::? .{2,24})?|toggle (?:theme|dark mode)", r"display(?: .{3,20})?|generali|general", _IMPOSTAZIONI, _ACCOUNT, accesso=False),
     Strada("scarica i dati", r"(?:scaric|esport|download|export)\w*.{0,20}\b(?:(?:i (?:miei|propri) )?dati|copia dei dati|my data|account data)\b", r"(?:scarica|esporta|richiedi|download|export|request)(?: (?:i |una copia (?:dei )?|your |a copy of (?:your )?)*)(?:tuoi )?(?:dati|data|informazioni|information)(?: .{2,20})?",

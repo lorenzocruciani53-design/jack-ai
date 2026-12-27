@@ -653,7 +653,8 @@ _GUIDA_JS = r"""((J) => {
     }
     const tutte = righe.map((x) => ({ ...x, t: corta(x.t) })).filter((x) => x.t), intera = corta(tutte.map((x) => x.t).join(" "));
     // Una scheda intera (titolo, due righe di spiegazione, la data) si chiama come la sua riga piu' grande.
-    const nomi = intera.length > 42 && tutte.length > 1 ? tutte.filter((x) => /\p{L}{3}/u.test(x.t)).sort((a, c) => c.grande - a.grande) : [];
+    // Anche «Ciao, accedi» e sotto, piu' grande, «Account e liste»: si dice quella che salta all'occhio.
+    const grandi = tutte.map((x) => x.grande), nomi = tutte.length > 1 && (intera.length > 42 || intera.length > 20 && Math.max(...grandi) >= 1.15 * Math.min(...grandi)) ? tutte.filter((x) => /\p{L}{3}/u.test(x.t)).sort((a, c) => c.grande - a.grande) : [];
     return nomi.length ? nomi[0].t : intera;
   };
   // Il titolo grande della pagina: dice dove si e' meglio di quello della scheda («IKEA»).
@@ -670,7 +671,7 @@ _GUIDA_JS = r"""((J) => {
       const el = J.vivo(i); if (!el) continue;
       const bottone = el.tagName === "INPUT" && ["button", "submit", "reset"].includes(el.type), campo = !bottone && (["INPUT", "TEXTAREA", "SELECT"].includes(el.tagName) || el.isContentEditable);
       const a = campo && String(el.getAttribute("autocomplete") || "").trim().split(/\s+/).pop();
-      fuori[i] = { l: bottone ? corta(el.value) : campo ? corta([...(el.labels || [])].map(leggibile).join(" ")) || corta(el.placeholder) : leggibile(el), ...(campo ? { ty: el.type || "" } : {}), ...(a && !["on", "off"].includes(a) ? { a: a.slice(0, 40) } : {}) };
+      fuori[i] = { ...(J.schiacciata(el) ? { chiusa: 1 } : {}), l: bottone ? corta(el.value) : campo ? corta([...(el.labels || [])].map(leggibile).join(" ")) || corta(el.placeholder) : leggibile(el), ...(campo ? { ty: el.type || "" } : {}), ...(a && !["on", "off"].includes(a) ? { a: a.slice(0, 40) } : {}) };
     }
     return fuori;
   };
@@ -732,7 +733,7 @@ def _indirizzo(url) -> str:
     return _senza_chiavi(f"{pezzi.scheme}://{pezzi.hostname or ''}{pezzi.path}{dopo}" if pezzi.hostname else str(url or "").split("?")[0].split("#")[0])[:200]
 
 
-def _come_si_vede(b, m: dict, scelti: list[dict]) -> dict[int, dict]:
+def _come_si_vede(b, m: dict, scelti: list[dict]) -> dict[int, dict | None]:
     """Di ogni cosa: la scritta che si legge davvero, se e' diversa dal nome («Open user menu» sta scritto nel codice, sullo schermo c'e' una faccina), e che cosa va in un campo."""
     gruppi: dict = {}
     for e in scelti:
@@ -751,6 +752,9 @@ def _come_si_vede(b, m: dict, scelti: list[dict]) -> dict[int, dict]:
             d = (visti or {}).get(str(e["i"]))
             if not isinstance(d, dict):
                 continue
+            if d.get("chiusa"):   # sta in una tendina schiacciata a zero: ha le sue misure, ma non la vede nessuno
+                fuori[id(e)] = None
+                continue
             letta, detto = _liscio(d.get("l")), _liscio(e.get("n"))
             fuori[id(e)] = {**({} if letta == detto or len(letta) > 55 and detto.startswith(letta) else {"l": d["l"]} if letta else {} if e.get("t") in _CHE_SI_FA else {"icona": True}),
                             **{k: str(d[k]) for k in ("a", "ty") if d.get(k)}}
@@ -762,9 +766,10 @@ def pagina(b, m: dict, parole=(), nuovi: set | None = None, dati: dict | None = 
     dati = _non_vuota(b, m, dati or b._leggi_pagina(m))
     m["vista"] = dati
     scelti, altri = pc_pagina.ordina(dati.get("elementi") or [], nuovi, MASSIMO_VOCI)
-    m["elementi"] = scelti
+    visti = _come_si_vede(b, m, scelti)
+    m["elementi"] = scelti = [e for e in scelti if visti.get(id(e), {}) is not None]
     numeri, quanto = b._numera(m, dati, scelti), pc_pagina.quanto_dire(scelti)
-    righe, voci, alto, largo, visti = [], {}, float(dati.get("H") or 0) or 1, float(dati.get("W") or 0) or 1, _come_si_vede(b, m, scelti)
+    righe, voci, alto, largo = [], {}, float(dati.get("H") or 0) or 1, float(dati.get("W") or 0) or 1
     for n, e in zip(numeri, scelti):
         righe.append(pc_pagina.riga(n, _senza_valori(e), bool(nuovi) and pc_pagina.firma(e) in nuovi, quanto))
         voci[str(n)] = {"t": e.get("t"), "n": str(e.get("n") or "")[:90], "s": e.get("s") or "", **({"g": e["g"]} if e.get("g") else {}), **({"p": True} if e.get("p") else {}), **({"sotto": True} if e.get("sotto") else {}), **({"d": True} if e.get("d") else {}),
@@ -773,13 +778,17 @@ def pagina(b, m: dict, parole=(), nuovi: set | None = None, dati: dict | None = 
     try:
         testo = pc_pagina.estratto(b._testo_pagina(m), dati.get("elementi") or [], parole or (), TESTO) if col_testo else ""
         capo = str(b._js(m, chiama("capo"), 6) or "")
+        chiuse = b._js(m, pc_pagina.chiama("chiusi"), 8) or []
+        robot = str(b._js(m, pc_pagina.chiama("testo"), 6, dati["robot"]) or "") if dati.get("robot") else ""
     except b.Domanda:
         raise
     except b.ErroreBrowser:
-        testo = capo = ""
+        testo, capo, chiuse, robot = "", "", [], ""
+    quale = {e.get("i"): n for n, e in zip(numeri, scelti) if not e.get("dove")}
     davanti = " ".join([str(dati.get("davanti") or ""), *(str(e.get("n") or "") for e in dati.get("elementi") or [] if e.get("d"))]) if dati.get("davanti") else ""
     return {"titolo": str(dati.get("titolo") or "")[:120], "capo": _senza_chiavi(capo), "url": _indirizzo(dati.get("url")), "davanti": dati.get("davanti") or "", "avvisi": dati.get("avvisi") or [], "verifica": int(dati.get("verifica") or 0),
-            "robot": bool(dati.get("robot")), "cookie": bool(davanti and _COOKIE.search(davanti)),
+            "coperte": sum(1 for e in dati.get("elementi") or [] if e.get("sotto")), "chiuse": [[_senza_chiavi(str(nome))[:60], quale[i]] for nome, i in chiuse if i in quale],   # le voci dei menu chiusi, e il numero del pulsante che li apre
+            "robot": bool(dati.get("robot")), "robot_dice": " ".join(robot.split())[:200], "cookie": bool(davanti and _COOKIE.search(davanti)),
             "elenco": _senza_chiavi("\n".join(righe)), "altri": altri, "voci": voci, "testo": _senza_chiavi(testo), "tela": bool(dati.get("tela")), "pdf": bool(dati.get("pdf"))}
 
 
@@ -1260,6 +1269,7 @@ def _subito(b, m: dict, a: dict, qui: dict, poi: list[dict], che: dict) -> int:
 
 def _com_e_adesso(b, m: dict, a: dict, qui: dict, che: dict) -> dict:
     """Dopo il gesto: si aspetta che la pagina abbia finito, e si dice che cosa e' cambiato e che cosa c'e' adesso."""
+    detto: dict = {}
     segni, fine, note, poi = qui["segni"], time.time() + 60, [], [p for p in a.get("poi") or [] if isinstance(p, dict) and p.get("nome")] if che["che"] == "fatto" else []
     leggero = che["che"] == "fatto" and qui["fai"] in ("scrivi", "guarda") and not che.get("nuova") and che.get("tasto") != "Enter"
 
@@ -1282,7 +1292,9 @@ def _com_e_adesso(b, m: dict, a: dict, qui: dict, che: dict) -> dict:
             novita, dice = b._finche_lavora(m, segni["riquadri"], b._novita(m, segni["riquadri"]), {})
             if dice:
                 note.append(f"il sito sta ancora lavorando («{dice}»)")
-        note.extend(b._scarichi(m, segni["scaricati"], aspetta=not leggero))
+        if scaricato := [s["nome"] for g, s in list(b._STATO["cdp"].scaricati.items()) if g not in segni["scaricati"] and s.get("di") in (None, m.get("quadro"), m.get("target"), *(d[0] for d in m.get("dietro") or []))]:   # partito: non si aspetta che finisca
+            detto["scaricato"] = str(scaricato[-1])[:80]
+            note.append(f"si sta scaricando «{detto['scaricato']}»")
         b._niente_cookie(m)
         dati = b._leggi_pagina(m)
         if not leggero and _sgombra(b, m, a, dati):
@@ -1303,7 +1315,7 @@ def _com_e_adesso(b, m: dict, a: dict, qui: dict, che: dict) -> dict:
     m["sospeso"] = None
     if altra:
         b._da_ricordare(m, prima, dati.get("url"))
-    return {"ok": True, "esito": che["che"], "altra": altra, "scheda": d["scheda"], "cambi": cambi, "pagina": vista, **({"avanti": avanti} if avanti else {}), **({"vuoto": True} if vuoto else {}),
+    return {"ok": True, "esito": che["che"], "altra": altra, "scheda": d["scheda"], "cambi": cambi, "pagina": vista, **detto, **({"avanti": avanti} if avanti else {}), **({"vuoto": True} if vuoto else {}),
             **{k: che[k] for k in ("n", "da", "giusto", "tasto", "quale", "detto") if che.get(k) is not None}}
 
 
