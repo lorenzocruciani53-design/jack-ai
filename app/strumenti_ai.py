@@ -768,7 +768,8 @@ TOOLS_BROWSER = [
                 "(piu' veloce, su una pagina lunga)"},
                 "parte": {"type": "integer", "description": "facoltativo: 2, 3... per il seguito di una pagina lunga"},
                 "rete": {"type": "boolean", "description": "true = solo per il programma che stai provando (localhost): invece del testo, le sue "
-                         "richieste di rete con risposte ed errori"}}, []),
+                         "richieste di rete con risposte ed errori"},
+                "controlla": {"type": "boolean", "description": "true = solo localhost: che cosa non va nella pagina su computer e su telefono"}}, []),
     _strumento("pc_browser_clicca", "Clicca un link, pulsante, casella o campo dell'ULTIMO elenco di quella mano: «numero» e' il "
                "numero a sinistra, «nome» il testo dopo i due punti (se il numero non lo sai basta il nome esatto). Aspetta che la "
                "pagina finisca e ti dice che cosa e' cambiato (CONTROLLO) o che il clic e' andato a vuoto. Non clicca mai "

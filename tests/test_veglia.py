@@ -22,7 +22,7 @@ def ver(c, m, *extra):
 
 users.registra("pia", "pia@esempio.it", "password-123", confermata=True)
 veglia.PASSO = veglia.PASSO_LUNGO = 0.02
-veglia.ASPETTA_PAGINA = 0.1
+veglia.ASPETTA_PAGINA = 0.4   # con i tempi stretti cadeva sui computer carichi
 SCHEDE, avvisi, eventi, acceso = {}, [], [], {"pc": True}
 
 
@@ -59,20 +59,20 @@ async def accendi(chat, comando="npm test"):
 async def prove():
     c = nuova()
     n = await accendi(c)
-    await asyncio.sleep(0.1)
+    await asyncio.sleep(0.4)
     ver(not eventi and await veglia.prendi("pia", c) == "", "finche' e' acceso non succede niente")
     finisci(n, 1)
-    await asyncio.sleep(0.06)
+    await asyncio.sleep(0.24)
     ver(eventi == [c], "finito: la pagina davanti lo sa", eventi)
     due = await asyncio.gather(veglia.prendi("pia", c), veglia.prendi("pia", c))
     ver(sum(map(bool, due)) == 1, "con due pagine aperte lo prende una sola", due)
     ver("«npm test»" in max(due) and "errore (codice 1)" in max(due), "dice quale programma e com'e' finito", due)
-    await asyncio.sleep(0.2)
+    await asyncio.sleep(0.8)
     ver(not avvisi and "_veglie" not in preferenze.interni("pia"), "preso: nessuna notifica, e non resta niente di scritto", avvisi)
 
     c = nuova()
     finisci(await accendi(c, "python prova.py --url https://verdolini.it/cancella"))
-    await asyncio.sleep(0.3)
+    await asyncio.sleep(1.2)
     ver(avvisi and avvisi[0][1] == f"/code?c={c}" and "python" not in avvisi[0][0], "nessuna pagina: notifica, senza il comando", avvisi)
     veglia._VEGLIE.clear()   # il server e' ripartito
     m = await veglia.prendi("pia", c)
@@ -84,14 +84,14 @@ async def prove():
     await veglia.visto("pia", c, [SCHEDE[n]])
     m = await accendi(c)
     SCHEDE[m].update(accesa=False, fermata=True)
-    await asyncio.sleep(0.15)
+    await asyncio.sleep(0.6)
     ver(len(eventi) == prima, "gia' letto da Jack, o fermato: non lo risveglia", eventi)
 
     c = nuova()
     n = await accendi(c)
     rotte_chat._IN_CORSO.setdefault("pia", {})[c] = 1
     finisci(n)
-    await asyncio.sleep(0.15)
+    await asyncio.sleep(0.6)
     ver(c not in eventi and await veglia.prendi("pia", c) == "", "mentre Jack sta ancora rispondendo si aspetta")
     rotte_chat._IN_CORSO["pia"].pop(c)
     await asyncio.sleep(1.1)
@@ -100,14 +100,48 @@ async def prove():
     c = nuova()
     n = await accendi(c)
     acceso["pc"] = False
-    await asyncio.sleep(0.1)
+    await asyncio.sleep(0.4)
     ver(veglia._COMPITI[("pia", c)].done(), "PC spento: si smette di chiedere")
     veglia._VEGLIE.clear()
     acceso["pc"] = True
     finisci(n)
     await veglia.riprendi("pia", "p1")
-    await asyncio.sleep(0.1)
+    await asyncio.sleep(0.4)
     ver(c in eventi, "PC ricollegato: si ricomincia da dov'era")
+    # Acceso, ma da' errore (26/12/2026)
+    d, prima = nuova(), len(avvisi)
+    n = await accendi(d, "npm run dev")
+    veglia.DURA = 8
+    SCHEDE[n].update(guasto=1, guasto_da=2, guasto_segno="a")
+    await asyncio.sleep(0.4)
+    ver(d not in eventi, "un errore di due secondi fa: forse si sta salvando un file, si aspetta")
+    rotte_chat._IN_CORSO.setdefault("pia", {})[d] = 1
+    SCHEDE[n].update(guasto_da=9)
+    await asyncio.sleep(0.4)
+    ver(d not in eventi, "mentre Jack risponde no: ci sta lavorando lui")
+    rotte_chat._IN_CORSO["pia"].pop(d)
+    await asyncio.sleep(0.32)
+    m = await veglia.prendi("pia", d)
+    ver(eventi.count(d) == 1 and "acceso ma dà un errore" in m and str(n) in m, "l'errore resta li': Jack riparte", eventi, m)
+    await asyncio.sleep(0.8)
+    ver(eventi.count(d) == 1 and await veglia.prendi("pia", d) == "", "lo stesso guasto non lo sveglia di nuovo")
+    SCHEDE[n].update(guasto=2)
+    await asyncio.sleep(1.0)
+    ver(eventi.count(d) == 2 and any("Un programma acceso dà un errore" in a for a, _ in avvisi[prima:]), "si rompe ancora, e nessuno davanti: notifica", avvisi[prima:])
+    SCHEDE[n].update(guasto=3)
+    await asyncio.sleep(0.8)
+    ver(eventi.count(d) == 2, "lo stesso errore una terza volta: basta")
+    await veglia.prendi("pia", d)
+    SCHEDE[n].update(guasto=4, guasto_segno="b")
+    await veglia.visto("pia", d, [SCHEDE[n]])
+    await asyncio.sleep(0.4)
+    ver(eventi.count(d) == 2, "un errore che Jack ha gia' letto non lo sveglia")
+    for k in ("guasto", "guasto_da", "guasto_segno"):
+        SCHEDE[n].pop(k)
+    finisci(n, 1)
+    await asyncio.sleep(0.4)
+    ver(eventi.count(d) == 3 and "è finito con un errore" in await veglia.prendi("pia", d), "e quando poi finisce lo sa lo stesso", eventi)
+
     veglia._RIPARTENZE[("pia", c)] = [__import__("time").time()] * veglia.MASSIMO
     ver(await veglia.prendi("pia", c) == "", "troppe ripartenze in un'ora: basta, un giro senza fine non consuma l'uso")
 
@@ -128,7 +162,10 @@ for t, atteso in {"Fammi vedere che cosa hai cambiato nei file": "modifiche", "m
 aperte = []
 ver("Modifiche" in veglia.accanto("mostrami le modifiche", False, lambda *a: aperte.append(a)) and aperte == [("sezione", '{"sezione": "modifiche", "numero": 0}')], "si apre senza aspettare l'AI", aperte)
 ver(veglia.accanto("mostrami le modifiche", True, lambda *a: aperte.append(a)) == "" and len(aperte) == 1, "al telefono no")
-ver('"numero": 3' in veglia.accanto(veglia._messaggio([{"n": 3, "nome": "npm test", "codice": 1}]), False, None), "al risveglio Jack sa gia' da dove cominciare")
+finito, rotto = veglia._messaggio([{"n": 3, "nome": "npm test", "codice": 1}]), veglia._messaggio([{"n": 4, "nome": "npm run", "acceso": True}])
+ver(veglia.primo_passo(finito) == ("programma_acceso", {"azione": "leggi", "numero": 3}) and veglia.primo_passo("ciao") is None, "al risveglio le scritte le legge l'app, senza chiederlo all'AI")
+ver("acceso ma dà un errore" in rotto and veglia.primo_passo(rotto)[1]["numero"] == 4, "acceso ma rotto: lo dice", rotto)
+ver("non toccarlo" in veglia.accanto(rotto, False, None) and "riprova" in veglia.accanto(finito, False, None), "un file che sta cambiando l'utente non si tocca")
 c = asyncio.run(prove())
 veglia._RIPARTENZE.clear()
 p = TestClient(main.app)
