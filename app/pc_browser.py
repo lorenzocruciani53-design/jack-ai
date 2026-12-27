@@ -2592,8 +2592,9 @@ def _tutto_senza_copiati(x):
 def _si_sposta(m: dict, a: dict) -> bool:
     """Un altro sito, ma la scheda di questa mano adesso non si vede (la sessione sta in un riquadro accanto, o si chiede dal telefono): la lascia com'e', e il
     sito si apre in una finestra a parte. Nello stesso sito no: li' l'utente e' gia' entrato, o ha riempito il carrello."""
-    def sito(indirizzo: str) -> list[str]:
-        return (urlsplit(indirizzo).hostname or "").split(".")[-2:]
+    def sito(indirizzo: str) -> str:   # «conto.verdolini.it» sta in «verdolini.it», ma «salute.gov.it» non sta in «gov.it»
+        casa = urlsplit(indirizzo).hostname or ""
+        return (re.search(r"[^.]+(\.(co|com|gov|edu|org|net|ac))?\.[^.\d]+$", casa) or [casa])[0]
     segno = _DOVE.set(m["dove"])
     try:
         nuovo = sito(_indirizzo(str(a.get("url") or a.get("cosa") or "")))

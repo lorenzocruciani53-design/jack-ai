@@ -199,7 +199,12 @@ ver(a.schede and not [x for x in a.chieste if isinstance(x, dict) and x["fai"] =
 ver(va("orari treni") == ("", False), "anche una ricerca")
 ver(va("verdolini.it/ordini") == va("https://conto.verdolini.it/") == ("pannello", True), "nello stesso sito si continua dove l'utente e' gia' entrato", dove_apre[-2:])
 ver(va("", "clicca") == ("pannello", True), "e un clic va dove si stava lavorando")
+qui[0] = "https://www.salute.gov.it/"
+ver(va("interno.gov.it") == ("", False) and va("salute.gov.it/notizie") == ("pannello", True), "due ministeri sono due siti, anche se finiscono uguale", dove_apre[-2:])
+qui[0] = "http://127.0.0.1:8080/"
+ver(va("http://192.168.0.1/") == ("", False) and va("http://127.0.0.1:8081/") == ("pannello", True), "e cosi' due indirizzi fatti di numeri", dove_apre[-2:])
 qui[0] = "about:blank"
+ver(va("localhost:3000") == ("", False), "una scheda ancora vuota non e' in nessun sito", dove_apre[-1])
 ver(va("file:///C:/segreto.txt") == ("pannello", True), "un indirizzo che non si apre non sposta niente", dove_apre[-1])
 
 # ---- tenuta una sessione temporanea, le sue schede passano a quella che resta: Jack riprende da li'
