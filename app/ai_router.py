@@ -144,7 +144,7 @@ from . import documento_detto  # i documenti di cui parla si leggono subito, anc
 from . import dopo_la_domanda  # «Paolo, quello dell'interno 11»: risponde a Jack, e la richiesta e' quella di prima
 from . import due_colonne  # «riempi la colonna e dimmi quali non tornano»: le due colonne le confronta il programma, sul foglio riletto
 from . import riga_in_casella  # «Mercato» → «Mercato | 113,30 | 103,30» in un foglio: ogni valore va nella sua casella, non tutti dentro a una
-from . import valori_mancanti  # «compila» coi nomi delle righe e senza valori: non e' un lavoro fatto, e la chiamata giusta ha tutte le righe di quel foglio
+from . import valori_mancanti, valori_scambiati  # «compila» coi nomi delle righe e senza valori: non e' un lavoro fatto, e la chiamata giusta ha tutte le righe di quel foglio
 from . import ore_contate  # «dalle 16 alle 18:30», sei mesi: le ore le somma il programma, e le confronta con l'altro conto
 from . import pezzi_per_prezzo  # quanti pezzi per quanto costa l'uno, macchinetta per macchinetta: il conto e la colonna del foglio li fa il codice
 from . import tariffa_per_righe  # «0,42 euro a chilometro, solo per i viaggi di lavoro»: l'AI dice quali righe, la somma la fa il codice
@@ -8819,6 +8819,7 @@ async def _esegui_chiamata(stato: dict, call: dict) -> None:
                 return risposta(no or "NON CREATO: ci sono i nomi delle colonne e sotto nessuna riga. " + tabelle_scritte.COME_SI_FA)
         if no := ore_contate.nel_foglio(stato, estranei.intera(stato), argomenti):
             return risposta(no)
+        argomenti = valori_scambiati.nel_testo(stato, argomenti)   # la persona e la data giuste, e il corso di un altro (27/12/2026)
         if no := entro_quando.nella_lettera(stato, estranei.intera(stato), argomenti):
             lettera_di_prima.tieni(stato, argomenti)   # la seconda volta l'elenco lo sistema l'app: se arriva vuota, vale questa
             return risposta(no)
