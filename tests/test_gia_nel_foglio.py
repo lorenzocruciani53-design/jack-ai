@@ -84,4 +84,17 @@ detto = "\n".join(str(m.get("content")) for v in volte for m in v if isinstance(
 ver(len(righe()) == 3 and "e va bene cosi'" in detto and "Non arrenderti" not in detto, "insiste con «anche_doppie», e la riga resta una", (righe(), detto[-1200:]))
 r, volte = prova("Nel foglio Scadenze.xlsx, in Documenti/Attestati, aggiungi le righe dei tre attestati, e quella del carrello elevatore aggiungila due volte.", METTE, DOPPIA, "Ho aggiunto le righe.")
 ver(len(righe()) == 4, "se la vuole due volte entra due volte", righe())
+
+# il foglio era gia' completo, e l'AI vera ci riaggiunge una ditta col nome tagliato (27/12/2026)
+r, volte = K.jack("Nei Documenti fammi un foglio Excel, Preventivi: Serramenti Pontelungo 1.551,00 scade il 31/03/2027, Serramenti Acquachiara 1.620,00 scade il 31/03/2027.",
+                  [("crea_file", {"formato": "excel", "titolo": "Preventivi", "fogli": [{"nome": "Foglio1", "righe": [["ditta", "prezzo_finito", "scadenza"], ["Serramenti Pontelungo", "1.551,00", "31/03/2027"], ["Serramenti Acquachiara", "1.620,00", "31/03/2027"]]}]})],
+                  [("pc_foglio", {"file": "Documenti/Preventivi.xlsx", "che": "aggiungi", "righe": [["ditta", "prezzo_finito", "scadenza"], ["Serramenti Acquachi", "1.620,00", "31/03/2027"]]})], "Fatto.")
+nel = [x[0] for x in openpyxl.load_workbook(next(K.DOC.rglob("Preventivi*.xlsx"))).active.iter_rows(min_row=2, values_only=True)]
+ver(nel == ["Serramenti Pontelungo", "Serramenti Acquachiara"], "col nome tagliato non entra un'altra volta, e la testata nemmeno", nel)
+from app import gia_nel_foglio as G  # noqa: E402
+S = {"scritti_davvero": [{"file": "C:/x/Preventivi.xlsx", "testo": "Ditta | Prezzo | Scade\nSerramenti Acquachiara | 1.620,00 | 31/03/2027"}]}
+prende = lambda *r: G.nomi_interi(S, {"che": "aggiungi", "file": "Preventivi.xlsx", "righe": [list(r)]})["righe"][0]  # noqa: E731
+ver(prende("Serramenti Acquachi", 1620, "31/03/2027")[0] == "Serramenti Acquachiara", "anche col prezzo scritto come numero")
+for r in (("Serramenti Acquachi", "1.720,00", "31/03/2027"), ("Serramenti", "1.620,00", "31/03/2027"), ("Serramenti Acquario", "1.620,00", "31/03/2027"), ("Serramenti Acquachi", "1.620,00"), (None, {}, [])):
+    ver(prende(*r) == list(r), f"resta com'è: {r}", prende(*r))
 K.fine()

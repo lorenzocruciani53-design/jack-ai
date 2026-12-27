@@ -58,6 +58,11 @@ def _scritta_due_volte(stato: dict, riga, file: str) -> bool:
     return any(sum(all(v in r for v in voluti[:3]) for r in liscio(str(t)[:60_000]).split("\n")[:3000]) > 1 for _d, t in testi)
 
 
+def _scritte(f: dict) -> list[list[str]]:
+    """Le righe che Jack ha messo in quel foglio."""
+    return f.get("righe") or [[c.strip() for c in r.split("|")] for r in str(f.get("testo") or "")[:60_000].split("\n")[:400] if "|" in r]
+
+
 def senza_intestazione(stato: dict, a: dict) -> dict:
     """[["ditta", "prezzo_finito", "scadenza"], ["Acquachiara", …]] aggiunto a un foglio che i nomi delle colonne li ha gia': la prima riga diventava una riga di dati (AI vera, 27/12/2026)."""
     righe = a.get("righe")
@@ -69,13 +74,35 @@ def senza_intestazione(stato: dict, a: dict) -> dict:
         return a
     for f in stato.get("scritti_davvero") or ():
         if not file or not f.get("file") or nudo(_corto(f["file"])) == nudo(file):
-            if [nudo(c) for c in str(f.get("testo") or "").partition("\n")[0][:4000].split("|")] == prima_riga:
+            if [nudo(c) for c in (_scritte(f) or [[]])[0]] == prima_riga:
                 return {**a, "righe": righe[1:]}
     return a
 
 
+def nomi_interi(stato: dict, a: dict) -> dict:
+    """«Serramenti Acquachi», 1.620,00, 31/03/2027: e' la riga di «Serramenti Acquachiara», scritta prima, col nome tagliato. Rimesso intero, il PC vede da solo che c'e' gia' (AI vera, 27/12/2026: era entrata una seconda volta)."""
+    righe, file = a.get("righe"), _file(a)
+    if a.get("che") != "aggiungi" or not isinstance(righe, list) or not file:
+        return a
+    nudo = lambda c: " ".join(re.sub(r"(?<=\d)[.,]00?(?!\d)|(?<=\d)\.(?=\d{3}(?!\d))", "", liscio(str("" if c is None else c)[:200])).split())  # noqa: E731
+    scritte = [s for f in (stato.get("scritti_davvero") or ())[-12:] if f.get("file") and liscio(_corto(f["file"])) == file for s in _scritte(f)]
+    nuove = []
+    for r in righe[:200]:
+        chiavi = list(r) if isinstance(r, dict) else list(range(len(r))) if isinstance(r, list) else []
+        celle = [nudo(r[k]) for k in chiavi]
+        for s in scritte if len(celle) >= 3 else ():
+            if len(s) != len(celle):
+                continue
+            diverse = [i for i, c in enumerate(celle) if c != nudo(s[i])]
+            if len(diverse) == 1 and len(celle[i := diverse[0]]) >= 8 and not re.search(r"\d", celle[i]) and nudo(s[i]).startswith(celle[i]) and nudo(s[i])[len(celle[i])].isalpha() and sum(bool(c) for c in celle) >= 3:
+                r = {**r, chiavi[i]: s[i]} if isinstance(r, dict) else [s[i] if n == i else c for n, c in enumerate(r)]
+                break
+        nuove.append(r)
+    return {**a, "righe": nuove + righe[200:]}
+
+
 def prima(stato: dict, a: dict, chiesto) -> dict:
-    a = senza_intestazione(stato, a)
+    a = nomi_interi(stato, senza_intestazione(stato, a))
     return _senza_doppie(stato, a, chiesto)
 
 

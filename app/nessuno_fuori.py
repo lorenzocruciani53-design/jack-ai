@@ -26,6 +26,14 @@ _MASSIMO, _LUNGO = 60, 60_000
 # ---- che cosa ha scritto davvero
 
 
+def _righe_di(a: dict) -> list[list[str]]:
+    """Le righe di un foglio, una per una (nel testo di _tutto ogni casella sta per conto suo): servono a gia_nel_foglio."""
+    fogli = a.get("fogli") if isinstance(a.get("fogli"), list) else []
+    fonti = [f.get("righe") for f in fogli if isinstance(f, dict)] + [a.get("tabella"), a.get("righe")]
+    righe = [list(r.values()) if isinstance(r, dict) else r for t in fonti if isinstance(t, list) for r in t if isinstance(r, (list, dict))]
+    return [["" if c is None else str(c)[:200] for c in r[:40]] for r in righe[:400]]
+
+
 def segna(stato: dict, nome: str, argomenti, risultato) -> None:
     """Ogni cosa scritta con uno strumento, e riuscita. Resta per tutta la richiesta, anche da una tappa all'altra."""
     if nome not in _SCRIVONO or not isinstance(argomenti, dict) or not isinstance(risultato, str) or ragionamento.fallito(nome, risultato) or argomenti.get("prova"):
@@ -43,7 +51,7 @@ def segna(stato: dict, nome: str, argomenti, risultato) -> None:
         for chi in [c for c in stato["mai_entrate"] if c in messo]:
             stato["mai_entrate"].pop(chi)
     fatti = stato.setdefault("scritti_davvero", [])
-    fatti.append({"testo": _tutto(argomenti)[:_LUNGO], "detto": " ".join(risultato.split())[:900], "file": liscio(_corto(file[0] if isinstance(file, list) and file else file)), "nuovo": nuovo})
+    fatti.append({"testo": _tutto(argomenti)[:_LUNGO], "detto": " ".join(risultato.split())[:900], "file": liscio(_corto(file[0] if isinstance(file, list) and file else file)), "nuovo": nuovo, "righe": _righe_di(argomenti)})
     del fatti[:-_MASSIMO]
 
 
