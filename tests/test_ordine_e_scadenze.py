@@ -62,7 +62,9 @@ ver(Q.segna({}, "leggimi gli attestati", LETTI, OGGI) == "" and Q.segna({}, CHIE
 LETTERA = lambda *date: {"formato": "word", "titolo": "Lettera", "sezioni": [{"titolo": "Oggetto", "testo": "Vi chiedo di rifare:\n" + "\n".join(f"- corso con scadenza {d}" for d in date)}]}  # noqa: E731
 no = Q.nella_lettera(s, CHIESTO, LETTERA("14 giugno 2027", "12 febbraio 2027"), OGGI)
 ver(no.startswith("NON CREATO ANCORA") and "«corso.pdf», 06/11/2026" in no and "«doc-4471.pdf», 18/03/2027" in no and "Non ci va quello di «attestato.pdf», 14/06/2027" in no, "nella lettera ne manca, e uno e' di troppo", no)
-ver(Q.nella_lettera(s, CHIESTO, LETTERA("14 giugno 2027"), OGGI) == "", "una volta sola: se la rimanda uguale, passa")
+ver(Q.nella_lettera(s, CHIESTO, LETTERA("14 giugno 2027"), OGGI) == "" and [n for n, _c in s["righe_senza_posto"]["Lettera"]] == ["corso.pdf", "scan0021.pdf", "doc-4471.pdf"] and [n for n, _c in s["righe_di_troppo"]["Lettera"]] == ["attestato.pdf"],
+    "una volta sola: se la rimanda sbagliata nasce, ma in fondo si dice chi manca e chi e' di troppo", (s.get("righe_senza_posto"), s.get("righe_di_troppo")))
+ver(Q.nella_lettera(s, CHIESTO, LETTERA("6 novembre 2026", "12/02/2027", "18 marzo 2027"), OGGI) == "" and not s["righe_senza_posto"] and not s["righe_di_troppo"], "rifatta giusta: non c'e' piu' niente da dire")
 for che, a in (("giusta", LETTERA("6 novembre 2026", "12/02/2027", "18 marzo 2027")), ("senza date", LETTERA()), ("con altre date", LETTERA("3 gennaio 2030")), ("e' il foglio con tutti", {**LETTERA("14 giugno 2027"), "formato": "excel"})):
     ver(Q.nella_lettera({"scadenze_lette": dict(s["scadenze_lette"])}, CHIESTO, a, OGGI) == "", f"lettera {che}: va bene")
 
@@ -73,6 +75,20 @@ ver(not copie_inutili.rifatto(st, "x Attestati", A(*CORPO[:3])) and copie_inutil
 ver(not copie_inutili.rifatto(st, "x Attestati", A(["Anna", "a", "1/1/2030"], ["Bice", "b", "2/2/2030"])), "tutto un altro contenuto: e' un altro foglio")
 
 st = {}
+# rifatto con le ore del corso dentro: di righe uguali non ce n'e' piu' nessuna, ed e' sempre quello (26/12/2026)
+CORSI = [["Denis Galli", "lavori in quota", "06/11/2026"], ["Marco Bruni", "primo soccorso", "12/02/2027"], ["Teresa Orsini", "uso del carrello", "20/05/2028"]]
+s2 = {}
+ver(not copie_inutili.rifatto(s2, "x Scadenze", A(*CORSI)) and copie_inutili.rifatto(s2, "x Scadenze", A(*[[p, c.capitalize() + " (8 ore)", d] for p, c, d in CORSI])), "le stesse righe scritte un po' diverse: e' quello di prima")
+# «Lettera richiesta rifacimento corsi», e un attimo dopo «Richiesta rifacimento corsi scaduti»: di lettere ne aveva chiesta una
+LA_LETTERA = lambda titolo, testo: {"titolo": titolo, "sezioni": [{"titolo": "", "testo": testo}]}  # noqa: E731
+LA_PRIMA = "Spett.le Centro Verdolini,\nchiedo di rifare questi corsi:\nDenis Galli, lavori in quota, scaduto il 06/11/2026\nMarco Bruni, primo soccorso, scade il 12/02/2027\nNadia Ferri, Falegnameria Ferri"
+LA_SECONDA = "Spett.le Centro Verdolini,\ncon la presente chiedo di poter rifare i corsi qui sotto.\n1. Denis Galli: lavori in quota (06/11/2026)\n2. Marco Bruni: primo soccorso (12/02/2027)\n3. Teresa Orsini: antincendio (18/03/2027)\nNadia Ferri\nFalegnameria Ferri"
+s3 = {}
+copie_inutili.rifatto(s3, "w Lettera richiesta rifacimento corsi", LA_LETTERA("Lettera richiesta rifacimento corsi", LA_PRIMA))
+nuova = LA_LETTERA("Richiesta rifacimento corsi scaduti", LA_SECONDA)
+ver(copie_inutili.quale(s3, "w", dict(nuova), True) == "w Lettera richiesta rifacimento corsi", "la stessa lettera, col titolo cambiato", copie_inutili.quale(s3, "w", dict(nuova), True))
+ver(copie_inutili.quale(s3, "w", dict(nuova), False).endswith(nuova["titolo"]) and copie_inutili.quale(s3, "x", dict(nuova), True).endswith(nuova["titolo"]), "ne voleva due, o e' un foglio: restano tutti e due")
+ver(copie_inutili.quale(s3, "w", LA_LETTERA("Volantino della festa", LA_SECONDA), True) == "w Volantino della festa" and copie_inutili.quale(s3, "w", LA_LETTERA("Richiesta rifacimento corsi", "Cari soci, la gita di domenica parte alle otto dal piazzale della stazione"), True) == "w Richiesta rifacimento corsi", "un altro titolo, o tutt'altro testo: e' un altro documento")
 ver(not copie_inutili.rifatto(st, "x Attestati", A(*CORPO[:3]), False) and not copie_inutili.rifatto(st, "x Attestati", A(*CORPO), False), "se ne voleva due, il secondo non porta via il primo")
 from app import nella_cartella as N  # noqa: E402
 UNO, DUE = True, False

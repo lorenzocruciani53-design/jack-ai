@@ -836,7 +836,7 @@ VERSIONE_SVEGLIA = 9       # da qui il programma sul PC sa mandare il segnale (p
 VERSIONE_ATTIVITA = 20     # da qui i programmi in sottofondo e il Terminale che si legge mentre lavora (app/attivita.py)
 VERSIONE_COPIA = 23        # da qui la sessione temporanea su una copia della cartella (l'azione «copia_crea»)
 VERSIONE_VIVO = 17         # e da qui lo schermo dal vivo, un pezzo alla volta (app/pc_vivo.py)
-VERSIONE_GUIDA = 24        # da qui la guida che fa vedere dove cliccare (app/pc_guida.py)
+VERSIONE_GUIDA = 25        # da qui la guida che fa vedere dove cliccare (app/pc_guida.py)
 RETE_DA_RISCRIVERE = 7 * 86400  # le schede di rete uguali a quelle salvate si riscrivono al massimo una volta a settimana
 
 

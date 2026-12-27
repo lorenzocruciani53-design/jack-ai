@@ -203,7 +203,15 @@ def chiesto(stato: dict) -> str:
         if (vera := _richiesta_vera(prima)) and vera[-1500:] not in ultimi:   # «sì», «ok», «vai»: la richiesta sta piu' indietro
             ultimi.insert(0, vera[-1500:])
         detto += "\n" + "\n".join(ultimi)
+    elif prima := _aspettava(stato):   # «Conti Paolo (interno 11, terzo piano, 70,00 euro)»: ha scelto fra quelli che gli aveva detto Jack, e il lavoro e' quello di prima (26/12/2026)
+        detto += "\n" + prima
     return detto
+
+
+def _aspettava(stato: dict) -> str:
+    """La richiesta di prima, se questa e' la risposta a una domanda di Jack (dopo_la_domanda.py)."""
+    from . import dopo_la_domanda   # solo qui: si appoggia a questo
+    return dopo_la_domanda.lavoro(stato)
 
 
 def _un_seguito(detto: str) -> bool:
@@ -230,7 +238,7 @@ def chiesto_da_lui(stato: dict) -> str:
         return stato["richiesta_intera"]
     detto, sue = _richiesta(stato), [testo for chi, testo in stato.get("detti_prima") or [] if chi == "user"]
     if not sue or not _un_seguito(detto):
-        return detto
+        return "\n".join(x for x in (detto, _aspettava(stato)) if x)
     vera = _richiesta_vera(stato.get("detti_prima") or [])
     return "\n".join(dict.fromkeys([detto, *([vera[-1500:]] if vera else []), sue[-1][-1500:]]))
 

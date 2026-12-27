@@ -313,5 +313,161 @@ ver([x[1] for x in f_] == ["Prenota", "Nome e cognome", "Telefono", "Prenota"], 
 f_, d_ = due_([{"fai": "clicca", "nome": "Prenota"}, {"fai": "scrivi", "nome": "Nome e cognome", "testo": "Lidia Moretti"}], {"Prenota": _PRIMA})
 ver(len(f_) == 1 and "NON PREMUTO" in d_, "se un campo resta vuoto lo stesso, si ferma", (f_, d_))
 
+# ---- un clic su una tendina gia' a posto (26/12/2026, con un'AI vera, sul sito del treno storico): la fila si fermava al primo gesto di otto, e dalla seconda volta era «hai gia' provato»: sei file di seguito, e il
+#      modulo e' rimasto li'
+from app import elenco_visto as _E, modulo_a_posto as _M  # noqa: E402
+
+PASQUETTA = "lunedì 29 marzo 2027 (Pasquetta), mattina, ore 9:10"
+_VOCI = ["Scegli", PASQUETTA, "lunedì 29 marzo 2027 (Pasquetta), pomeriggio, ore 14:40", "domenica 4 aprile 2027, mattina, ore 9:10"]
+_CHIESTO = "Prenotami il treno storico di Pasquetta, quello della mattina: siamo tre adulti e due ragazzi."
+
+
+def pagina_(treno="Scegli", sale="Borgo Nuovo", altre=()):
+    """L'elenco come lo scrive il PC."""
+    dentro = lambda v: f" (contiene «{v}»)" if v else ""  # noqa: E731
+    righe = ["link: Home", f"menu a tendina: Treno{dentro(treno)}{pc_pagina.si_sceglie(_VOCI, treno, 800)}",
+             f"menu a tendina: Dove salite{dentro(sale)} (si sceglie tra: {', '.join(v for v in ('Scegli', 'Ponte Alto', 'Borgo Nuovo') if v != sale)})", "campo di testo: Adulti (contiene «4»)", "campo di testo: Ragazzi", *altre, "pulsante: Prenota i posti"]
+    return "Browser di Jack, mano 1: «Treno Storico Verdolini» (https://trenostorico-verdolini.test/prenota). Usa questi numeri con pc_browser_clicca (mano 1):\n" + "\n".join(f"{i}. {r}" for i, r in enumerate(righe, 1))
+
+
+def davanti_(testo, chiesto=_CHIESTO, **altro):
+    st = {"quaderno": _G.Quaderno("x"), "messages": [], "user_message": chiesto, "chiesto": chiesto, "sul_pc": True, **altro}
+    _E.segna(st, "", "browser_elementi", {"mano": 1}, {"ok": True, "testo": testo})
+    return st
+
+
+def sul_treno(passi, st, risposte=None):
+    """Il PC finto: il clic su una tendina vera non la apre, come nel Jack vero."""
+    fatti_ = []
+
+    async def uno_(stato, nome, a):
+        fatti_.append((nome, _E._senza_tipo(a.get("nome")), a.get("testo")))
+        voce = _E._elenco(stato, nome, a)
+        chi = _E._di_chi(voce, {k: v for k, v in a.items() if k != "numero"}, False)
+        if (r := (risposte or {}).get(_E._senza_tipo(a.get("nome")))) is not None:
+            return r
+        if nome == "pc_browser_clicca" and chi[1] == "menu a tendina":
+            return f"Errore: «{chi[2]}» è un menu a tendina: non si apre col clic, si sceglie con pc_browser_scrivi (stesso numero e nome) mettendo in «testo» una delle sue voci{pc_pagina.si_sceglie(_E.scelte(stato, nome, a).get(pc_pagina.piano(chi[2])))}."
+        return f"Browser di Jack, mano 1: «Treno». (CONTROLLO: il campo contiene «{a.get('testo')}».)"
+    return fatti_, _io.run(_P.esegui(st, {"dove": "browser", "mano": 1, "passi": passi}, uno_))
+
+
+OTTO = [{"fai": "clicca", "nome": "menu a tendina: Treno", "numero": 2}, {"fai": "scrivi", "nome": "campo di testo: Adulti", "numero": 4, "testo": "3", "sostituisci": True},
+        {"fai": "scrivi", "nome": "campo di testo: Ragazzi", "numero": 5, "testo": "2"}, {"fai": "clicca", "nome": "pulsante: Prenota i posti", "numero": 6}]
+st = davanti_(pagina_(PASQUETTA), toccati_pc={"treno"})
+f_, d_ = sul_treno(OTTO, st)
+ver([x[1] for x in f_] == ["Adulti", "Ragazzi", "Prenota i posti"] and d_.startswith("FATTI 4 GESTI SU 4") and f"c'e' gia' «{PASQUETTA}»" in d_, "«clicca Treno», ed e' gia' sul treno giusto: gli altri gesti si fanno", (f_, d_))
+f_, d_ = sul_treno(OTTO, st)
+ver(len(f_) == 3 and "NON ESEGUITO" not in d_, "e la seconda volta pure: niente «hai gia' provato»", (f_, d_))
+st = davanti_(pagina_(PASQUETTA), toccati_pc={"treno"})
+for _ in range(3):   # il clic da solo, andato male prima: nel quaderno e' un gesto fallito
+    st["quaderno"].registra("pc_browser_clicca", _P.chiamata(OTTO[0], "browser", 1)[1], _TENDINA)
+f_, d_ = sul_treno(OTTO, st)
+ver(len(f_) == 3 and d_.startswith("FATTI 4"), "anche se quel clic, da solo, era gia' fallito tre volte", (f_, d_))
+f_, d_ = sul_treno(OTTO, davanti_(pagina_(PASQUETTA)))
+ver(len(f_) == 3 and "c'e' gia'" in d_, "la voce l'ha detta l'utente: a posto anche se nessuno l'ha toccata", (f_, d_))
+
+for come in ("Treno", "2", "menu a tendina: Treno", "menu a tendina: Treno (contiene «" + PASQUETTA + "»)", "2. menu a tendina: Treno"):
+    f_, d_ = sul_treno([{"fai": "clicca", "nome": come}, OTTO[1]], davanti_(pagina_(PASQUETTA)))
+    ver([x[1] for x in f_] == ["Adulti"] and d_.startswith("FATTI 2"), f"detta «{come[:40]}»", (f_, d_))
+for fai_ in ("scegli", "seleziona", "select", "click", "apri il menu", "menu a tendina"):
+    f_, d_ = sul_treno([{"fai": fai_, "nome": "menu a tendina: Treno", "numero": 2}, OTTO[1]], davanti_(pagina_(PASQUETTA)))
+    ver([x[1] for x in f_] == ["Adulti"] or d_.startswith("Errore: non capisco"), f"e con «{fai_}»", (f_, d_))
+f_, d_ = sul_treno([OTTO[1], OTTO[0], {"fai": "clicca", "nome": "menu a tendina: Dove salite", "numero": 3}, OTTO[2]], davanti_(pagina_(PASQUETTA), toccati_pc={"dove salite"}))
+ver([x[1] for x in f_] == ["Adulti", "Ragazzi"] and d_.startswith("FATTI 4") and d_.count("c'e' gia'") == 2, "in mezzo alla fila, e due tendine di seguito", (f_, d_))
+
+# la voce si sceglie: il clic su quella che c'e' gia', o su un'altra, resta una scelta
+f_, d_ = sul_treno([OTTO[0], {"fai": "clicca", "nome": PASQUETTA, "numero": 2}, OTTO[1]], davanti_(pagina_(PASQUETTA)))
+ver(f_[0][:2] in (("pc_browser_scrivi", "Treno"), ("pc_browser_scrivi", "Adulti")) and d_.startswith("FATTI 3") and "Errore" not in d_, "«clicca Treno» e «clicca Pasquetta, mattina», che c'e' gia'", (f_, d_))
+ALTRO = "domenica 4 aprile 2027, mattina, ore 9:10"
+f_, d_ = sul_treno([OTTO[0], {"fai": "clicca", "nome": ALTRO, "numero": 2}, OTTO[1]], davanti_(pagina_(PASQUETTA)))
+ver(("pc_browser_scrivi", "Treno", ALTRO) in f_ and len(f_) == 2, "un'altra voce, col clic dopo: si sceglie quella", (f_, d_))
+f_, d_ = sul_treno([OTTO[0], {"fai": "scegli", "nome": "Treno", "testo": ALTRO}, OTTO[1]], davanti_(pagina_(PASQUETTA)))
+ver(("pc_browser_scrivi", "Treno", ALTRO) in f_ and len(f_) == 2 and d_.startswith("FATTI 3"), "o con «scegli»", (f_, d_))
+f_, d_ = sul_treno([{**OTTO[0], "spiegazione": "Scegliere il treno del pomeriggio di Pasquetta"}, OTTO[1]], davanti_(pagina_(PASQUETTA)))
+ver([x[1] for x in f_] == ["Treno", "Adulti"] or [x[1] for x in f_] == ["Treno"], "se la voce che vuole e' nella spiegazione, il gesto si fa (apre_e_sceglie)", (f_, d_))
+
+# ancora su «Scegli»
+f_, d_ = sul_treno([{"fai": "clicca", "nome": "menu a tendina: Dove salite", "numero": 3}, OTTO[1]], davanti_(pagina_(PASQUETTA, "Scegli"), _CHIESTO + " Saliamo a Ponte Alto."))
+ver(f_[:1] == [("pc_browser_scrivi", "Dove salite", "Ponte Alto")] and len(f_) == 2, "su «Scegli», e l'utente l'ha detta: la sceglie l'app", (f_, d_))
+st = davanti_(pagina_(PASQUETTA, "Scegli"))
+for volta in (1, 2, 3):
+    f_, d_ = sul_treno([{"fai": "clicca", "nome": "menu a tendina: Dove salite", "numero": 3}, OTTO[1]], st)
+    ver([x[1] for x in f_] == ["Dove salite"] and d_.startswith("FERMO AL GESTO 1 DI 2") and "si sceglie tra" in d_ and "NON ESEGUITO" not in d_, f"su «Scegli», e non si sa quale: ci si ferma con le voci (volta {volta})", (f_, d_))
+
+# una voce di partenza che nessuno ha scelto: i campi si riempiono, il pulsante in fondo una volta aspetta
+TAGLIA = ("menu a tendina: Taglia (contiene «8 anni») (si sceglie tra: 10 anni, 12 anni)",)
+PASSI_ = [{"fai": "clicca", "nome": "menu a tendina: Taglia"}, OTTO[1], {"fai": "clicca", "nome": "Prenota i posti"}]
+st = davanti_(pagina_(PASQUETTA, altre=TAGLIA), "Il costume per Leo, una taglia piu' grande.")
+f_, d_ = sul_treno(PASSI_, st)
+ver([x[1] for x in f_] == ["Adulti"] and d_.startswith("FERMO AL GESTO 3 DI 3") and "«8 anni»" in d_ and "10 anni" in d_ and "NON PREMUTO" in d_, "«clicca Taglia» su quella di partenza, e poi «Prenota»: prima di premere lo si dice", (f_, d_))
+f_, d_ = sul_treno(PASSI_, st)
+ver([x[1] for x in f_] == ["Adulti", "Prenota i posti"] and d_.startswith("FATTI 3"), "una volta sola", (f_, d_))
+f_, d_ = sul_treno(PASSI_[:2], davanti_(pagina_(PASQUETTA, altre=TAGLIA), "Il costume per Leo, una taglia piu' grande."))
+ver([x[1] for x in f_] == ["Adulti"] and d_.startswith("FATTI 2") and '{"fai": "scrivi", "nome": "Taglia", "testo": "…"}' in d_, "senza pulsante in fondo: la fila si fa, e si dice come si cambia", (f_, d_))
+f_, d_ = sul_treno([*PASSI_[:2], {"fai": "scrivi", "nome": "Taglia", "testo": "10 anni"}, PASSI_[2]], davanti_(pagina_(PASQUETTA, altre=TAGLIA), "Il costume per Leo, una taglia piu' grande."))
+ver([x[1] for x in f_] == ["Adulti", "Taglia", "Prenota i posti"], "la sceglie un gesto dopo: si preme", (f_, d_))
+
+# quelle vere (prove con un'AI, dicembre 2026): il tavolo per quattro alle 20:30, e la fila cliccava «Persone», «Ora» e «Prenota»
+TAVOLO = ("Browser di Jack, mano 1: «Trattoria Verdolini» (https://trattoria-verdolini.test/prenota). Usa questi numeri con pc_browser_clicca (mano 1):\n1. campo di testo: Nome e cognome\n2. menu a tendina: Persone (contiene «1») "
+          "(si sceglie tra: 2, 3, 4, 5, 6)\n3. campo di testo: Giorno\n4. menu a tendina: Ora (contiene «19:00») (si sceglie tra: 19:30, 20:00, 20:30, 21:00)\n5. pulsante: Prenota")
+TAVOLO_ = [{"fai": "scrivi", "nome": "Nome e cognome", "testo": "Mario Verdolini"}, {"fai": "clicca", "nome": "Persone"}, {"fai": "scrivi", "nome": "Giorno", "testo": "09/01/2027"}, {"fai": "clicca", "nome": "Ora"}, {"fai": "clicca", "nome": "Prenota"}]
+f_, d_ = sul_treno(TAVOLO_, davanti_(TAVOLO, "Prenota un tavolo per 4 persone il 9 gennaio 2027 alle 20:30, a nome Mario Verdolini."))
+ver([x[1:] for x in f_] == [("Nome e cognome", "Mario Verdolini"), ("Persone", "4"), ("Giorno", "09/01/2027"), ("Ora", "20:30"), ("Prenota", None)] and d_.startswith("FATTI 5"), "«clicca Persone» e «clicca Ora»: l'utente l'ha detto, le sceglie l'app", (f_, d_))
+st = davanti_(TAVOLO, "Prenota un tavolo per il 9 gennaio 2027, a nome Mario Verdolini: siamo la solita compagnia, al solito orario.")
+f_, d_ = sul_treno(TAVOLO_, st)
+ver([x[1] for x in f_] == ["Nome e cognome", "Giorno"] and d_.startswith("FERMO AL GESTO 5 DI 5") and "«1» in «Persone», «19:00» in «Ora»" in d_ and '"nome": "Ora"' in d_ and "20:30" in d_, "se non l'ha detto: tutte e due insieme, prima di «Prenota»", (f_, d_))
+f_, d_ = sul_treno(TAVOLO_, st)
+ver([x[1] for x in f_] == ["Nome e cognome", "Giorno", "Prenota"], "e la seconda volta si preme", (f_, d_))
+f_, d_ = sul_treno(TAVOLO_[:4], davanti_(TAVOLO, "Prenota un tavolo per 2 o 3 persone, alle 19:00 o alle 20:30."))
+ver([x[1] for x in f_] == ["Nome e cognome", "Giorno"] and d_.count("col clic non cambia") == 2, "due voci dette: non si indovina", (f_, d_))
+SOSTA = ("Browser di Jack, mano 1: «Permessi» (https://comune-verdolini.test/sosta). Usa questi numeri con pc_browser_clicca (mano 1):\n1. menu a tendina: Zona (contiene «Zona D») (si sceglie tra: Scegli, Zona A, Zona B, Zona C)\n"
+         "2. campo di testo: Targa\n3. menu a tendina: Durata (contiene «Scegli») (si sceglie tra: 3 mesi, 6 mesi, 12 mesi)\n4. pulsante: Invia la domanda")
+SOSTA_ = [{"fai": "clicca", "nome": "Zona (contiene 'Zona D')"}, {"fai": "scrivi", "nome": "Targa", "testo": "GU482KL"}, {"fai": "clicca", "nome": "Durata (contiene '6 mesi')"}]
+f_, d_ = sul_treno(SOSTA_, davanti_(SOSTA, "Rinnovami il permesso di sosta."))
+ver([x[1:] for x in f_] == [("Targa", "GU482KL"), ("Durata", "6 mesi")] and "c'e' gia' «Zona D»" in d_, "«Durata (contiene '6 mesi')», ed e' su «Scegli»: e' quella che vuole", (f_, d_))
+f_, d_ = sul_treno(SOSTA_[:2], davanti_(SOSTA, "Cambia il permesso di sosta: adesso sto in zona B."))
+ver(f_[0] == ("pc_browser_scrivi", "Zona", "Zona B"), "la pagina arriva con «Zona D», e l'utente ha detto la B: la sceglie l'app", (f_, d_))
+f_, d_ = sul_treno(SOSTA_[:2], davanti_(SOSTA, "Il permesso di sosta: di solito sto in zona B.", toccati_pc={"zona"}))
+ver([x[1] for x in f_] == ["Targa"], "se in questa richiesta l'ha gia' scelta lui, non si torna indietro", (f_, d_))
+
+# dove il clic serve davvero, e dove non e' una tendina: si fa
+f_, d_ = sul_treno([{"fai": "clicca", "nome": "menu a tendina: Ordina per"}, OTTO[1]], davanti_(pagina_(PASQUETTA, altre=("menu a tendina: Ordina per (contiene «Prezzo»)",))), {"Ordina per": "Cliccato."})
+ver([x[1] for x in f_] == ["Ordina per", "Adulti"], "un menu fatto coi pulsanti (senza voci nell'elenco): il clic lo apre, e si fa", (f_, d_))
+f_, d_ = sul_treno([{"fai": "clicca", "nome": "menu a tendina: Ordina per"}, OTTO[1]], davanti_(pagina_(PASQUETTA, altre=("menu a tendina: Ordina per (contiene «Prezzo»)",))))
+ver([x[1] for x in f_] == ["Ordina per", "Adulti"] and d_.startswith("FATTI 2"), "se invece il PC dice che e' una tendina vera, con una voce sola, si va avanti", (f_, d_))
+for passo_ in ({"fai": "clicca", "nome": "Home"}, {"fai": "clicca", "nome": "Prenota i posti"}, {"fai": "clicca", "nome": "Che non c'e'"}, {"fai": "clicca", "numero": 1}, {"fai": "clicca", "x": 10, "y": 20}):
+    f_, d_ = sul_treno([passo_, OTTO[1]], davanti_(pagina_(PASQUETTA)))
+    ver(len(f_) == 2, f"un clic come gli altri si fa: {passo_}", (f_, d_))
+st = davanti_("Adesso, finestra «Gestionale»\n1. menu a tendina: Treno (contiene «Pasquetta») (si sceglie tra: Natale, Capodanno)\n2. campo di testo: Adulti")
+st["elenchi_pc"][("schermo", "", "")] = st["elenchi_pc"].pop(("browser", "", "1"))
+f_ = []
+
+
+async def uno_s(stato, nome, a):
+    f_.append((nome, a.get("nome")))
+    return "Cliccato."
+d_ = _io.run(_P.esegui(st, {"dove": "schermo", "passi": [{"fai": "clicca", "nome": "Treno"}, {"fai": "scrivi", "nome": "Adulti", "testo": "3"}]}, uno_s))
+ver([x[1] for x in f_] == ["Treno", "Adulti"], "in un programma con le finestre il clic apre la tendina: si fa", (f_, d_))
+
+import time as _t  # noqa: E402
+
+piu_lento = 0.0
+for lungo in ("Pasquetta, mattina (contiene '" * 1500, "4 persone alle 20:30 " * 2000, "(" * 40000, "a" * 40000, "contiene «x» " * 3000, "Scegli " * 6000):
+    st = davanti_(TAVOLO.replace("4, 5, 6", ", ".join(f"voce {i}" for i in range(300))), lungo)
+    for detto_ in (lungo, "Persone " + lungo, "Persone (contiene '" + lungo, "Persone"):
+        t0 = _t.time()
+        _P._su_una_tendina(st, "pc_browser_clicca", {"mano": 1, "nome": detto_, "serie": "s"}, [("pc_browser_scrivi", {"nome": lungo})] * 19, {})
+        _P._ancora_di_partenza(st, "pc_browser_clicca", {"nome": lungo}, {"Persone": "1"})
+        _E.gia_li(st, "pc_browser_clicca", {"mano": 1, "nome": detto_})
+        piu_lento = max(piu_lento, _t.time() - t0)
+ver(piu_lento < 1.5, "con testi enormi resta svelto", f"{piu_lento:.1f} s")
+
+# da solo, in una fila di uno
+f_, d_ = sul_treno([OTTO[0]], davanti_(pagina_(PASQUETTA)))
+ver(not f_ and PASQUETTA in d_ and not _G.fallito("pc_passi", d_), "una fila di un gesto solo: si dice che cosa c'e' gia'", (f_, d_))
+f_, d_ = sul_treno([OTTO[0], {"fai": "clicca", "nome": "Dove salite"}], davanti_(pagina_(PASQUETTA), toccati_pc={"dove salite"}))
+ver(not f_ and d_.startswith("FATTI 2") and "non e' cambiato niente" in d_, "due tendine gia' a posto e basta: niente da fare, e si dice", (f_, d_))
+
 print(f"\n{sum(esiti)}/{len(esiti)}")
 sys.exit(0 if all(esiti) else 1)

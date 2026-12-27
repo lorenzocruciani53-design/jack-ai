@@ -55,10 +55,10 @@ def _togli(tutti: dict, chi: tuple, bottone: str = "") -> None:
         tutti.pop(c)
 
 
-def _bottone(elenco: dict) -> str:
+def _bottone(elenco: dict, stato: dict | None = None) -> str:
     """Il pulsante che salva questa scheda. "" = qui si salva da solo, o non c'e' niente da salvare."""
     nomi = [v[1] for v in elenco.values() if v[0] == "pulsante" and v[1] and not v[1].rstrip().endswith("(spento)")]
-    suoi = [n for n in nomi if ha_risposto.finale(n) and not _VA_AVANTI.match(n) and not ha_risposto._NON_UN_MODULO.search(n) and not re.search(r"(?i)\b(?:con nome|come|copia|as)\b", n)]
+    suoi = [n for n in nomi if ha_risposto.finale(n) and not _VA_AVANTI.match(n) and not ha_risposto.di_contorno(stato or {}, n) and not re.search(r"(?i)\b(?:con nome|come|copia|as)\b", n)]
     salva = [n for n in suoi if ha_risposto._SALVA.match(n)]
     if salva or suoi:
         return min(salva, key=lambda n: bool(_DA_SOLO.match(pc_pagina.piano(n)))) if salva else suoi[0]
@@ -105,7 +105,7 @@ def segna(stato: dict, nome: str, a: dict, esito) -> str:
         _togli(tutti, chi)
         return ""
     detto = pc_pagina.nome_pulito(elenco_visto._senza_tipo(a.get("nome"))).split(" > ")[-1].strip() if a.get("nome") else ""   # «File > Salva» e' «Salva»
-    if nome in _CLICCANO and not a.get("testo") and (ha_risposto.finale(detto) or _OK.match(detto) or _LASCIA.match(detto) or _USA_E_BASTA.match(detto) if detto else nome == "pc_clicca"):   # un clic su un punto puo' essere proprio il pulsante
+    if nome in _CLICCANO and not a.get("testo") and not elenco_visto.si_spunta(a.get("nome")) and (ha_risposto.finale(detto) or _OK.match(detto) or _LASCIA.match(detto) or _USA_E_BASTA.match(detto) if detto else nome == "pc_clicca"):   # un clic su un punto puo' essere proprio il pulsante
         _togli(tutti, chi, detto)
         return ""
     tasti = str(a.get("tasti") or "") if nome in _TASTI else ""
@@ -119,7 +119,7 @@ def segna(stato: dict, nome: str, a: dict, esito) -> str:
         return ""
     prima = stato["elenco_prima"][1] if (stato.get("elenco_prima") or ("",))[0] == dell_elenco else {}
     tipo, suo = _toccato(prima, dopo, nome, a, testo, stato) if nome in (*_SCRIVONO, *_CLICCANO) else ("", "")
-    if suo and not ha_risposto._e_un_filtro(suo) and (bottone := _bottone(dopo)) and _un_modulo(dopo, bottone, tipo, del_sito):
+    if suo and not ha_risposto._e_un_filtro(suo) and (bottone := _bottone(dopo, stato)) and _un_modulo(dopo, bottone, tipo, del_sito):
         era, ora = _valore(prima, suo), _valore(dopo, suo)
         if tipo in _SPUNTE:
             ora = ora or ("scelta" if tipo == "scelta" else "")
@@ -210,10 +210,16 @@ def _resta(stato: dict) -> tuple | None:
     return next(((chi, m) for chi, m in reversed(list((stato.get("da_salvare") or {}).items())) if m.get("cambi")), None)
 
 
+# «Chiedi il preventivo per la caldaia», «request a quote»: anche questo e' un modulo da mandare. «Chiedimi se va bene», «chiedimi il permesso prima» no (26/12/2026).
+_CHIEDE_QUALCOSA = re.compile(r"(?i)\b(?!chied(?:imi|ici)\s{1,3}(?:il\s{1,3}|le\s{1,3}|un\s{1,3})?(?:permess|informazion))(?:(?:ri)?chied(?:i|imi|ici|ere|ete|iamo)|request|apply for|ask for|beantrag\w{0,3}|anforder\w{0,2}|demande[rz]?|solicit\w{0,3}|pide(?:me)?|pedir)\s{1,3}(?:(?:il|un|uno|una|la|lo|le|gli|i|dei|delle|an?|the|einen?|das|une|el)\s{1,3}|l['’]\s?|un['’]\s?){0,2}"
+                              r"(?:nuov[oa]\s{1,3}|altr[oa]\s{1,3})?(?:preventiv|appuntament|sopralluog|consulenz|permess|certificat|rimbors|prenotazion|visit|intervent|assistenz|duplicat|tesser|iscrizion|informazion|ritir|quote|appointment|refund|permit|angebot|termin|devis|rendez|cita|presupuesto|or[çc]amento)|"
+                              r"\bprend(?:i|imi|ici|ere|iamo)\s{1,3}(?:(?:il|un|uno|una|la|i|due|tre|quattro)\s{1,3}|l['’]\s?){0,2}(?:appuntament|prenotazion|post[oi]\b|turn[oi]\b|bigliett)")
+
+
 def _da_salvare(chiesto: str) -> bool:
     """«Quanto viene la rata per 10.000 euro?» non chiede di salvare il preventivo."""
     from . import quale_dei_due   # solo qui: si appoggia a tante altre
-    return controllo_finale.da_fare(chiesto) or quale_dei_due._vuole_cambiare(chiesto)
+    return controllo_finale.da_fare(chiesto) or quale_dei_due._vuole_cambiare(chiesto) or bool(_CHIEDE_QUALCOSA.search(chiesto[:8000]))
 
 
 def manca(stato: dict, risposta, chiesto) -> str:
@@ -233,8 +239,8 @@ def manca(stato: dict, risposta, chiesto) -> str:
 
 def premilo(stato: dict, risposta, chiesto, gia_detto: bool = False) -> tuple[str, dict] | None:
     """Manca solo «Salva»: lo preme l'app. Subito, se quello che ha cambiato l'ha detto tutto l'utente; se no solo quando gliel'hanno gia' detto e ha riscritto la stessa risposta («non rimane che salvare le
-    modifiche definitive… puoi considerare l'operazione conclusa», 26/12/2026). Un pulsante che manda, ordina o prenota non lo preme mai lei."""
-    from . import quello_giusto   # solo qui: si appoggia a tante altre
+    modifiche definitive… puoi considerare l'operazione conclusa», 26/12/2026). Un pulsante che manda o prenota non lo preme mai di nascosto: in un sito, dopo averlo detto, apre la conferma dell'utente con tutto il modulo."""
+    from . import quello_giusto, ultimo_clic   # solo qui: si appoggiano a tante altre
     if stato.get("rifiutato") or stato.get("senza_conferma") or not (resta := _resta(stato)) or not isinstance(chiesto, str) or not _da_salvare(chiesto):
         return None
     (dove, pc, mano), mio = resta
@@ -243,10 +249,14 @@ def premilo(stato: dict, risposta, chiesto, gia_detto: bool = False) -> tuple[st
     chi, nome = (dove, pc, mano) if dove == "browser" else (dove, pc, ""), "pc_browser_clicca" if dove == "browser" else "pc_clicca_elemento"
     elenco, bottone = (stato.get("elenchi_pc") or {}).get(chi) or {}, pc_pagina.corto(mio["bottone"])
     suoi = [n for n, v in elenco.items() if v[0] == "pulsante" and pc_pagina.corto(v[1]) == bottone]
-    if stato.get("elenco_davanti") != chi or _PARTE.match(mio["bottone"]) or not ha_risposto._SALVA.match(mio["bottone"]) or len(suoi) != 1 or suoi[0] in ((stato.get("spenti_pc") or {}).get(chi) or ()):
+    parte = ultimo_clic.fa_partire(mio["bottone"])
+    if stato.get("elenco_davanti") != chi or not parte and not ha_risposto._SALVA.match(mio["bottone"]) or len(suoi) != 1 or suoi[0] in ((stato.get("spenti_pc") or {}).get(chi) or ()):
         return None
     if not all(_come_adesso(elenco, n, ora, tipo) for n, (_era, ora, tipo) in mio["cambi"].items()):   # davanti c'e' un'altra scheda, o un altro valore
         return None
+    if parte:
+        col_si = ultimo_clic.col_si(stato, mano, mio["bottone"], risposta) if gia_detto and dove == "browser" and not stato.get("detto_no") else None
+        return col_si if col_si not in (stato.get("fatte_dall_app") or ()) else None
     detto, cifre = set(quello_giusto._parole_e_numeri(chiesto[:8000])), re.sub(r"\D", "", chiesto[:8000])
     radici = {p[:5] for p in detto if len(p) >= 4}
     sue = all(quello_giusto._tutto_detto(n if tipo in _SPUNTE else str(ora), detto, cifre) or tipo in _SPUNTE and any(p[:5] in radici for p in quello_giusto._parole_e_numeri(n) if len(p) >= 4)

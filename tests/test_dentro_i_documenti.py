@@ -103,12 +103,14 @@ ver("LI HO" not in usa(stato("Metti il file orari.txt nella cartella Curriculum"
 # senza aver letto: li apre lui, e non rinomina a caso
 s = stato(CHIESTO)
 nomi = ["curriculum europeo.docx", "cv nuovo.docx", "CV_def(2).pdf", "documento.pdf", "io.txt", "scan0007.pdf"]
-usa(s, "pc_file_leggi", azione="leggi", cartella="Desktop/Curriculum", file="cv nuovo.docx")
+r = usa(s, "pc_file_leggi", azione="leggi", cartella="Desktop/Curriculum", file="cv nuovo.docx")
 ver(list(s["documenti_letti"]) and "INES CARUSO" in next(iter(s["documenti_letti"].values())), "uno letto da solo", s.get("documenti_letti"))
+ver("LI HO GIA' APERTI IO" in r and len(s["documenti_letti"]) == 6, "e gli altri cinque li apre l'app nello stesso colpo (mai_aperti.py)", r[-300:])
+s["documenti_letti"] = dict(list(s["documenti_letti"].items())[:1])   # come se non ci fosse riuscita: si arriva a rinominare con uno solo letto
 r = usa(s, "pc_file_cambia", azione="rinomina", cartella="Desktop/Curriculum", file=nomi, nomi=["CV_Sonia_Ferri.docx", "CV_Ines_Caruso.docx", "Curriculum_CV_def2.pdf", "Curriculum_documento.pdf", "Curriculum_io.txt", "Curriculum_scan0007.pdf"])
 ver(r.startswith("NON RINOMINATO ANCORA") and "Walter Pozzo" in r and "INES CARUSO" not in r and (SC / "Curriculum/io.txt").exists(), "sta per rinominare quelli che non ha letto: li apre l'app", r)
 r = usa(s, "pc_file_cambia", azione="rinomina", cartella="Desktop/Curriculum", file=nomi, nomi=["Ferri Sonia.docx", "Caruso Ines.docx", "Molinari Teresa.pdf", "Marchetti Dino.pdf", "Bellini Ugo.txt", "Pozzo Walter.pdf"])
-ver(r.startswith("NON RINOMINATO:") and "«documento.pdf» → «Marchetti Dino.pdf»? Dentro c'e' scritto: «Walter Pozzo" in r and "Ferri" not in r, "due nomi scambiati: glielo dice", r)
+ver(r.startswith("NON RINOMINATO:") and "«documento.pdf» → «Marchetti Dino.pdf»? Dentro c'e' scritto: «Walter Pozzo" in r and "Ferri" not in r.split("I nomi giusti")[0] and '"Pozzo Walter.pdf"' in r, "due nomi scambiati: glielo dice, e la chiamata coi nomi giusti e' pronta", r)
 r = usa(s, "pc_file_cambia", azione="rinomina", cartella="Desktop/Curriculum", file=nomi, nomi=["Ferri Sonia.docx", "Caruso Ines.docx", "Molinari Teresa.pdf", "Pozzo Walter.pdf", "Bellini Ugo.txt", "Marchetti Dino.pdf"])
 ver("Rinominati" in r and sorted(p.name for p in (SC / "Curriculum").iterdir()) == sorted(["Ferri Sonia.docx", "Caruso Ines.docx", "Molinari Teresa.pdf", "Pozzo Walter.pdf", "Bellini Ugo.txt", "Marchetti Dino.pdf"]), "coi nomi giusti: fatto", r)
 ver(sorted(k.rsplit("/", 1)[-1] for k in s["documenti_letti"])[0] == "Bellini Ugo.txt" and len(s["documenti_letti"]) == 6, "e li tiene a mente col nome nuovo", list(s["documenti_letti"]))

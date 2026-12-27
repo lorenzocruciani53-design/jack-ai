@@ -16,7 +16,7 @@ from __future__ import annotations
 
 import re
 
-from . import a_persona, aggiunti_da_me, al_posto_suo, appunti_interi, azioni_pc, controllo_finale, da_un_file, dove_disegnare, dove_sta, elenco_visto, estranei, ha_risposto, lavoro_pc, lo_ammette, medie, non_trovato, ore_contate, pc_pagina, per_codice, prima_la_riga, pronti_documenti, pronti_file, pronti_fogli, quanto_in_tutto, quale_riga, quando_detto, quello_giusto, questo_computer, requisiti, soldi_letti, somme, spunte
+from . import a_persona, aggiunti_da_me, al_posto_suo, appunti_interi, azioni_pc, controllo_finale, da_un_file, dove_disegnare, dove_sta, due_colonne, elenco_visto, estranei, ha_risposto, lavoro_pc, lo_ammette, medie, non_trovato, ore_contate, pc_pagina, per_codice, pezzi_per_prezzo, prima_la_riga, pronti_documenti, pronti_file, pronti_fogli, quanto_in_tutto, quale_riga, quando_detto, quello_giusto, questo_computer, requisiti, soldi_letti, somme, spunte, tariffa_per_righe
 
 _CONTROLLO = "(Controllo automatico di Jack, non dell'utente) "
 _CLICCA = ("pc_clicca_elemento", "pc_browser_clicca")
@@ -556,6 +556,11 @@ def _a_mente(stato: dict, risposta: str) -> str:
     return per_codice.a_mente(stato, estranei.intera(stato), risposta) or ore_contate.a_mente(stato, estranei.intera(stato), risposta) or medie.a_mente(stato, estranei.chiesto(stato), risposta) or quanto_in_tutto.non_torna(estranei.intera(stato), stato.get("prezzi_letti") or {}, risposta) or somme.a_mente(stato, estranei.chiesto(stato), risposta)
 
 
+def _due_colonne(stato: dict, risposta: str) -> str:
+    """«Mercato e Municipio tornano», e nel foglio il Mercato no."""
+    return due_colonne.a_mente(stato, estranei.chiesto_da_lui(stato), risposta, estranei.chiesto(stato))
+
+
 # «Continua la lettura del verbale e segna le decisioni»: e' quello che resta da fare, scritto come se fosse la risposta (25/12/2026).
 _UN_ORDINE = re.compile(r"(?i)^[\W_]*(?:(?:ora|adesso|poi|quindi|now|then|jetzt|dann)[\s,:]+)?(?:continua(?:re)?|prosegui(?:re)?|procedi|procedere|completa(?:re)?|finisci|finire|riprendi|riprendere|continue|proceed|keep|go on|finish|complete|"
                         r"weiter|fortfahren|contin[uú]a(?:r)?|sigue|seguir|termina(?:r)?|poursui\w+|continue[rz]|termine[rz]|prossiga|prosseguir)\s+(?:a\s+|con\s+|to\s+|with\s+|mit\s+|avec\s+|com\s+|de\s+|à\s+)?\w")
@@ -585,7 +590,8 @@ def _giorno_mai_messo(stato: dict, risposta: str) -> str:
 
 def _quella_giusta(stato: dict, risposta: str) -> str:
     """In riparazione c'e' finita la bici 1, e l'utente aveva detto la 12."""
-    return quello_giusto.rimasta(stato, estranei.chiesto(stato), estranei.intera(stato))
+    from . import la_sua_riga, quello_che_ha_gia   # solo qui: si appoggiano a questo
+    return quello_giusto.rimasta(stato, estranei.chiesto(stato), estranei.intera(stato)) or quello_che_ha_gia.rimasta(stato, la_sua_riga.parole(stato))
 
 
 def _a_persona(stato: dict, risposta: str) -> str:
@@ -609,8 +615,8 @@ def _in_ordine(stato: dict, risposta: str) -> str:
     """Una cartella da mettere in ordine: quello che e' rimasto fuori, o e' finito nella cartella sbagliata."""
     from . import in_ordine
     nota = "" if _a_mano(stato) else in_ordine.manca(stato, risposta)
-    if nota and in_ordine.fuori_posto(stato)[0]:   # quelli che restano fuori li sa il computer: se non li sposta lei li sposta l'app, anche quando da quella cartella ne manca uno solo (26/12/2026)
-        al_posto_suo.promessa(stato, nota, vista=True)
+    if nota and (sue := in_ordine.da_rimettere(stato)):   # quelli che restano fuori, o sono di sicuro nella cartella sbagliata, li sa il computer: se non li sposta lei li sposta l'app, anche quando ne manca uno solo (26/12/2026)
+        al_posto_suo.promessa(stato, sue, vista=True)
     return nota
 
 
@@ -624,6 +630,12 @@ def _nomi_puliti(stato: dict, risposta: str) -> str:
     """«Via il numero davanti e le lineette basse»: in quella cartella ci sono ancora nomi da pulire."""
     from . import nomi_puliti
     return "" if _a_mano(stato) else nomi_puliti.manca(stato, risposta, estranei.intera(stato))
+
+
+def _nomi_veri(stato: dict, risposta: str) -> str:
+    """Rinominati, e la risposta dice un nome che sul computer non c'e'."""
+    from . import nomi_veri
+    return nomi_veri.nota(stato, risposta, estranei.intera(stato))
 
 
 def _versione(stato: dict, risposta: str) -> str:
@@ -695,6 +707,11 @@ def _altre_righe(stato: dict, risposta: str) -> str:
     return da_riga_a_campi.mancano(stato, risposta, estranei.intera(stato)) or dagli_appunti.restano(stato, risposta, estranei.intera(stato))
 
 
+def _pezzi_e_prezzi(stato: dict, risposta: str) -> str:
+    """«Dovevano esserci»: la colonna non ha ancora il conto giusto in ogni riga, o la risposta dice un'altra cifra (26/12/2026)."""
+    return pezzi_per_prezzo.a_mente(stato, estranei.intera(stato), risposta) or tariffa_per_righe.a_mente(stato, risposta)
+
+
 def _un_numero(stato: dict, risposta: str) -> str:
     """«La piega 22 e il taglio uomo 19»: nel foglio c'e' il 19, e la piega e' ancora a 20."""
     from . import numero_detto   # solo qui: si appoggia a questo
@@ -702,6 +719,19 @@ def _un_numero(stato: dict, risposta: str) -> str:
     if nota := caselle_dette.manca(stato, risposta) or numero_detto.manca(stato, risposta, estranei.intera(stato)):
         al_posto_suo.promessa(stato, nota, vista=True)
     return nota
+
+
+def _domanda_aperta(stato: dict, risposta: str) -> str:
+    """«Segnare come pagata la quota di Paolo?», con «Yes» e «No», e' ancora li' (26/12/2026)."""
+    from . import domanda_aperta   # solo qui: si appoggia a tante altre
+    sue = [estranei.chiesto_da_lui(stato), *(str(t) for chi, t in (stato.get("detti_prima") or [])[-4:] if chi == "user")]   # solo parole dell'utente: nella domanda di Jack ci sono i nomi di tutti e due
+    return domanda_aperta.manca(stato, risposta, "\n".join(dict.fromkeys(s for s in sue if isinstance(s, str) and s.strip())))
+
+
+def _ricopiato(stato: dict, risposta: str) -> str:
+    """«Cliccato «Yes». (CONTROLLO: ...)», scritto all'utente."""
+    from . import domanda_aperta
+    return domanda_aperta.ricopiato(risposta)
 
 
 def _ultimo_clic(stato: dict, risposta: str) -> str:
@@ -726,9 +756,27 @@ def _appunti(stato: dict, risposta: str) -> str:
     return appunti_interi.manca(stato, risposta, estranei.intera(stato))
 
 
+def _un_file_per_riga(stato: dict, risposta: str) -> str:
+    """«Ho preparato tutti i cartellini», e quello di «Vento», l'ultima riga dell'elenco, non c'e' (26/12/2026)."""
+    from . import un_file_per_riga
+    return un_file_per_riga.manca(stato)
+
+
+def _mai_aperti(stato: dict, risposta: str) -> str:
+    """«Ho letto tutti e 8 i preventivi», e «scansione4.pdf» non l'aveva aperto nessuno (26/12/2026)."""
+    from . import mai_aperti
+    return mai_aperti.manca(stato)
+
+
 def _da_aprire(stato: dict, risposta: str) -> str:
     """«Non trovo Matteo Riva: hai altre indicazioni?», e della finestra c'e' una scheda mai aperta: non si chiede, si guarda (26/12/2026)."""
     return _altra_scheda(stato, risposta) if _NON_LO_VEDE.search(risposta) and not al_posto_suo._modulo_davanti(stato) and elenco_visto.schede_chiuse(stato) else ""
+
+
+def _documento_chiesto(stato: dict, risposta: str) -> str:
+    """«Poi scrivimi la lettera in Word», e di documenti Word non ne e' nato nessuno (27/12/2026)."""
+    from . import documento_chiesto   # solo qui
+    return documento_chiesto.manca(stato, risposta, estranei.chiesto(stato))
 
 
 def _mai_cominciato(stato: dict, risposta: str) -> str:
@@ -743,11 +791,11 @@ def _il_passo_dopo(stato: dict, risposta: str) -> str:
     return mai_cominciato.nota(stato, risposta, solo_col_passo=True)
 
 
-_CONTROLLI = {"del computer": _del_computer, "impostazione": _impostazione, "mai salvato": _mai_salvato, "ultimo clic": _ultimo_clic, "mai scritti": _mai_scritti, "un giorno": _giorno_mai_messo, "spunte": _spunte, "da aprire": _da_aprire, "appunti": _appunti, "un numero": _un_numero, "altre righe": _altre_righe, "un ordine": _un_ordine, "di un altro": _di_un_altro, "quella giusta": _quella_giusta, "la sua riga": _la_sua_riga, "in ordine": _in_ordine, "mai spostati": _mai_spostati, "nomi puliti": _nomi_puliti, "versione": _versione, "era li'": _era_li, "tutte": _tutte, "altro posto": _altro_posto, "nel foglio": _nel_foglio, "nessuno fuori": _nessuno_fuori, "il passo dopo": _il_passo_dopo, "cerca ancora": _cerca_ancora, "mai aperto": _mai_aperto, "dove": _dove, "non cambiato": _non_cambiato, "disegno": _disegno, "file": _dei_file, "mai nato": _mai_nato, "fallita": _fallita, "rifiutato": _si_e_lamentato, "senza conferma": _senza_conferma, "sito": _non_cercato, "quando": _quando, "scheda": _altra_scheda, "ce l'ha": _ce_l_ha, "a meta'": _a_meta, "pulsante": _pulsante, "numero": _numero, "prezzo": _prezzo, "taglia": _taglia, "non detto": _non_detto, "strumento": _strumento, "aperto": _aperto, "a persona": _a_persona, "somma": _a_mente, "bastano": _bastano,
-              "mai cominciato": _mai_cominciato}   # per ultimo: gli altri sanno dire meglio che cosa manca
+_CONTROLLI = {"domanda aperta": _domanda_aperta, "ricopiato": _ricopiato, "mai aperti": _mai_aperti, "del computer": _del_computer, "impostazione": _impostazione, "mai salvato": _mai_salvato, "ultimo clic": _ultimo_clic, "mai scritti": _mai_scritti, "un giorno": _giorno_mai_messo, "spunte": _spunte, "un file per riga": _un_file_per_riga, "da aprire": _da_aprire, "appunti": _appunti, "pezzi e prezzi": _pezzi_e_prezzi, "un numero": _un_numero, "altre righe": _altre_righe, "un ordine": _un_ordine, "di un altro": _di_un_altro, "quella giusta": _quella_giusta, "la sua riga": _la_sua_riga, "in ordine": _in_ordine, "mai spostati": _mai_spostati, "nomi puliti": _nomi_puliti, "nomi veri": _nomi_veri, "versione": _versione, "era li'": _era_li, "tutte": _tutte, "altro posto": _altro_posto, "nel foglio": _nel_foglio, "nessuno fuori": _nessuno_fuori, "il passo dopo": _il_passo_dopo, "cerca ancora": _cerca_ancora, "mai aperto": _mai_aperto, "dove": _dove, "non cambiato": _non_cambiato, "disegno": _disegno, "file": _dei_file, "mai nato": _mai_nato, "fallita": _fallita, "rifiutato": _si_e_lamentato, "senza conferma": _senza_conferma, "sito": _non_cercato, "quando": _quando, "scheda": _altra_scheda, "ce l'ha": _ce_l_ha, "a meta'": _a_meta, "pulsante": _pulsante, "numero": _numero, "prezzo": _prezzo, "taglia": _taglia, "non detto": _non_detto, "strumento": _strumento, "aperto": _aperto, "a persona": _a_persona, "due colonne": _due_colonne, "somma": _a_mente, "bastano": _bastano,
+              "documento chiesto": _documento_chiesto, "mai cominciato": _mai_cominciato}   # per ultimo: gli altri sanno dire meglio che cosa manca
 
 
-_ANCHE_SE_CHIEDE = ("del computer", "impostazione", "quella giusta", "la sua riga", "in ordine", "era li'", "tutte", "cerca ancora", "da aprire")
+_ANCHE_SE_CHIEDE = ("domanda aperta", "del computer", "impostazione", "quella giusta", "la sua riga", "in ordine", "era li'", "tutte", "cerca ancora", "da aprire", "due colonne")
 
 
 def manca(stato: dict, risposta) -> str:
@@ -755,6 +803,10 @@ def manca(stato: dict, risposta) -> str:
     if not stato.get("sul_pc") or stato.get("schermo_fermato") or stato.get("detto_no") or stato.get("modo") == "piano" or not isinstance(risposta, str):
         return ""
     detti, chiede = stato.setdefault("rimandato", []), azioni_pc.domanda_vera(risposta)
+    if stato.get("gia_concluso"):
+        from . import gia_concluso   # solo qui: quasi nessuna risposta ci arriva
+        if gia_concluso.solo_un_si(estranei._richiesta(stato)):   # era gia' fatto: non c'e' niente che manca
+            return ""
     for quale, controllo in _CONTROLLI.items():
         if chiede and quale not in _ANCHE_SE_CHIEDE:   # «Quale Marco?»: aspetta lui. «La bici 12 non c'e': vuoi cercarne un'altra?», con la bici 12 li' davanti, no
             continue
@@ -789,17 +841,48 @@ def la_verita(stato: dict, risposta: str) -> str:
     if not isinstance(risposta, str) or stato.get("schermo_fermato"):
         return risposta
     if stato.get("sul_pc"):
+        from . import rimasta_vuota   # solo qui: si appoggia a questo
+        risposta = risposta if _a_mano(stato) else rimasta_vuota.dillo(stato, risposta)   # «per «Neonato» non ho trovato nessun file» (26/12/2026)
         risposta = dove_sta.dillo(stato, requisiti.dritta(stato, somme.corretta(stato, aggiunti_da_me.corretta(stato, risposta))), estranei.intera(stato))
+        if stato.get("gia_concluso"):   # il modulo era gia' partito, e non gliel'ho fatto rimandare
+            from . import gia_concluso
+            risposta = gia_concluso.verita(stato, risposta)
+        from . import l_ho_fatto_io
+        risposta = l_ho_fatto_io.verita(stato, risposta)
+        risposta = tariffa_per_righe.dillo(stato, pezzi_per_prezzo.dillo(stato, risposta))
+        if stato.get("nomi_veri"):   # «Greta Sorrentino 2A.docx», e il file si chiama «Sorrentino Greta 2A.docx» (26/12/2026)
+            from . import nomi_veri
+            risposta = nomi_veri.corretta(stato, risposta, estranei.intera(stato))
+    if stato.get("sul_pc"):
+        from . import domanda_aperta
+        if vero := domanda_aperta.verita(stato, risposta):
+            return risposta.rstrip() + "\n\n" + vero
+    if stato.get("moduli_spediti"):   # prenotato per cinque, e sono in quattro (26/12/2026)
+        from . import quanti_nel_modulo   # solo qui: si appoggia a tante altre
+        if vero := quanti_nel_modulo.verita(stato, risposta):
+            return risposta.rstrip() + "\n\n" + vero
     if "solo guardato" in detti and _racconta(stato, risposta):   # non ha cambiato niente: detto questo, il resto non serve
         return risposta.rstrip() + "\n\nAttenzione: ho solo guardato. Sul computer non ho cambiato niente."
+    if stato.get("file_per_riga"):
+        from . import un_file_per_riga
+        if vero := un_file_per_riga.verita(stato, risposta):
+            return risposta.rstrip() + "\n\n" + vero
+    if stato.get("mai_aperti"):
+        from . import mai_aperti
+        if vero := mai_aperti.verita(stato, risposta):
+            return risposta.rstrip() + "\n\n" + vero
+    if vero := due_colonne.verita(stato, estranei.chiesto_da_lui(stato), risposta, estranei.chiesto(stato)):
+        return risposta.rstrip() + "\n\n" + vero
     if "somma" in detti and (vero := ore_contate.verita(stato, estranei.intera(stato), risposta)):
         return risposta.rstrip() + "\n\n" + vero
     if "somma" in detti and (vero := medie.verita(stato, estranei.chiesto(stato), risposta)):
         return risposta.rstrip() + "\n\n" + vero
     if "somma" in detti and somme.vuole(estranei.chiesto(stato)) and (vero := soldi_letti.verita(stato, risposta, estranei.intera(stato))):
         return risposta.rstrip() + "\n\n" + vero
-    if "quella giusta" in detti and (vero := quello_giusto.verita(stato, estranei.chiesto(stato), estranei.intera(stato))):
-        return risposta.rstrip() + "\n\n" + vero
+    if "quella giusta" in detti:
+        from . import la_sua_riga, quello_che_ha_gia
+        if vero := quello_giusto.verita(stato, estranei.chiesto(stato), estranei.intera(stato)) or quello_che_ha_gia.verita(stato, la_sua_riga.parole(stato)):
+            return risposta.rstrip() + "\n\n" + vero
     if "impostazione" in detti and not _racconta(stato, risposta) and not risposta.rstrip(" \n»”\")*_").endswith("?") and not _NON_L_HA_FATTO.search(risposta) and questo_computer.mai_toccata(stato, estranei.chiesto(stato)):
         return risposta.rstrip() + "\n\nAttenzione: sul computer non l'ho ancora cambiato, è rimasto com'era."
     if "del computer" in detti and (vero := questo_computer.verita(stato, risposta, estranei.chiesto(stato))):
@@ -830,6 +913,10 @@ def la_verita(stato: dict, risposta: str) -> str:
         return risposta.rstrip() + f"\n\nAttenzione: quello che ho sistemato è in «{vero}»."
     if "mai nato" in detti and (nome := da_un_file.mai_nato(stato, risposta, estranei.chiesto(stato))):
         return risposta.rstrip() + f"\n\nAttenzione: «{nome}» non l'ho creato, sul computer non c'è."
+    if "documento chiesto" in detti:
+        from . import documento_chiesto
+        if vero := documento_chiesto.verita(stato, risposta, estranei.chiesto(stato)):
+            return risposta.rstrip() + "\n\n" + vero
     if "non cambiato" in detti and not _L_HA_GIA_DETTO.search(risposta) and _non_cambiato(stato, risposta):
         return risposta.rstrip() + "\n\nAttenzione: quello che avevi chiesto di fare coi file non è ancora fatto, sono rimasti com'erano."
     if "mai aperto" in detti and (q := da_un_file.quale(estranei.chiesto(stato))) and da_un_file.manca(stato, risposta, estranei.chiesto(stato)):
@@ -845,7 +932,7 @@ def la_verita(stato: dict, risposta: str) -> str:
         return risposta.rstrip() + f"\n\nAttenzione: il numero «{mai[0]}» non l'ho visto in quello che ho letto. Controlla che sia davvero quello che cercavi."
     if "in ordine" in detti and not _a_mano(stato):
         from . import in_ordine
-        if vero := in_ordine.verita(stato):
+        if vero := in_ordine.verita(stato, risposta):
             return risposta.rstrip() + "\n\n" + vero
     if "mai spostati" in detti:
         from . import mai_spostati
@@ -861,8 +948,16 @@ def la_verita(stato: dict, risposta: str) -> str:
             return risposta.rstrip() + "\n\n" + vero
     if stato.get("appunti_fuori") and (vero := appunti_interi.verita(stato, risposta)):
         return risposta.rstrip() + "\n\n" + vero
+    if stato.get("righe_senza_posto") or stato.get("righe_di_troppo"):
+        from . import una_riga_ognuno
+        if vero := una_riga_ognuno.verita(stato, risposta):
+            return risposta.rstrip() + "\n\n" + vero
     if "mai cominciato" in detti or "il passo dopo" in detti:
         from . import mai_cominciato
         if vero := mai_cominciato.verita(stato, risposta):
+            return risposta.rstrip() + "\n\n" + vero
+    if "nomi veri" in detti:
+        from . import nomi_veri
+        if vero := nomi_veri.verita(stato, risposta, estranei.intera(stato)):
             return risposta.rstrip() + "\n\n" + vero
     return risposta

@@ -23,8 +23,18 @@ for detto, vale in (("domenica 10 gennaio alle 16, a nome Rita Bassi", [(4, 0)])
                     ("due posti", []), ("alle 10 e 9 gennaio", [(10, 0)]), ("16,30 euro", []), ("", []), (None, [])):
     ver(sorted(O.ore_dette(detto)) == sorted(vale), f"ore di «{str(detto)[:44]}»: {vale}", O.ore_dette(detto))
 OGGI = datetime.date(2026, 12, 25)
-for detto, vale in (("domenica 10 gennaio alle 16", [(1, 10)]), ("sabato 9", [(1, 9)]), ("domani", [(12, 26)]), ("il 9/1/2027", [(1, 9)]), ("sabato", [(12, 26)]), ("martedì dodici", [(12, 29)]), ("due posti", []), ("", [])):
+for detto, vale in (("domenica 10 gennaio alle 16", [(1, 10)]), ("sabato 9", [(1, 9)]), ("domani", [(12, 26)]), ("il 9/1/2027", [(1, 9)]), ("sabato", [(12, 26)]), ("martedì dodici", [(1, 12)]), ("giovedì quattordici gennaio", [(1, 14)]), ("venerdì 15 gennaio, sì, venerdì", [(1, 15)]), ("due posti", []), ("", [])):
     ver(sorted(O.giorni_detti(detto, OGGI)) == vale, f"giorni di «{detto}»: {vale}", O.giorni_detti(detto, OGGI))
+
+# si e' corretto mentre dettava: vale l'ultima (26/12/2026: aveva messo il 15, giusto, e l'app lo fermava per il 14)
+for detto, giorni in (("Spostala a venerdì 15.", [(1, 15)]), ("venerdì quindici, venerdì mattina", [(1, 15)]), ("Lunedì 4, martedì 5 e mercoledì 6.", [(1, 4), (1, 5), (1, 6)]), ("venerdì 15/01", [(1, 15)]), ("venerdì 15/01/2027", [(1, 15)]),
+                      ("Friday 15.", [(1, 15)]), ("venerdì 15?", [(1, 15)]), ("venerdì 8.30", [(1, 1)]), ("venerdì 8,30", [(1, 1)]), ("venerdì 8:30", [(1, 1)]), ("venerdì 15/16", [])):
+    ver(sorted(O.giorni_detti(detto, datetime.date(2026, 12, 26))) == giorni, f"«{detto}»: il punto e la virgola in fondo non cambiano il giorno", O.giorni_detti(detto, datetime.date(2026, 12, 26)))
+for detto, giorni, ore in (("arrivano giovedì quattordici gennaio anzi no aspetta venerdì quindici sì venerdì e si fermano due notti", [(1, 15)], []), ("prenota per giovedì 14 gennaio, anzi venerdì 15", [(1, 15)], []), ("prenota sabato 9 gennaio alle 4, anzi alle 5", [(1, 9)], [(5, 0)]),
+                           ("prenota per giovedì 14 gennaio alle 16", [(1, 14)], [(4, 0)])):
+    s = {"user_message": detto, "chiesto": detto, "messages": [{"role": "user", "content": detto}]}
+    ore_, giorni_ = O._volute(s, detto, detto)
+    ver(sorted(giorni_) == giorni and sorted(ore_) == ore, f"«{detto[:70]}»: {giorni} {ore}", (giorni_, ore_))
 
 SITO = "https://visitavilla-verdolini.test"
 

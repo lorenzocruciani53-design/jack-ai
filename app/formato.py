@@ -403,6 +403,17 @@ def _centesimi(testo: str) -> str:
     return "```".join(pezzi)
 
 
+# «Può cominciare già dall'18 gennaio» (26/12/2026): l'apostrofo ci va solo davanti a 1, 8 e 11.
+_RE_COL_GIORNO = re.compile(r"\b((?:[Dd]?[Aa]|[Dd]e|[Nn]e|[Ss]u|[Qq]ue)ll?|[Ll])['’](?=(\d{1,2})\s{1,3}(?:gennaio|febbraio|marzo|aprile|maggio|giugno|luglio|agosto|settembre|ottobre|novembre|dicembre)\b)")
+
+
+def col_giorno(testo: str) -> str:
+    """«Dall'18 gennaio» → «dal 18 gennaio», «l'18 gennaio» → «il 18 gennaio»."""
+    if not isinstance(testo, str):
+        return testo
+    return _RE_COL_GIORNO.sub(lambda m: m[0] if m[2].lstrip("0") in ("1", "8", "11") else ({"l": "il", "L": "Il"}.get(m[1]) or m[1][:-1]) + " ", testo)
+
+
 _RE_NUMERATA = re.compile(r"(?m)^(\d{1,2})[.)] (?=[^\sa-zà-ÿ])")   # «1. gennaio è festa» no
 
 

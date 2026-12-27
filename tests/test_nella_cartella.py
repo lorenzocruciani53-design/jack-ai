@@ -392,6 +392,16 @@ ALBERO = [voce("TreeItem", "Fornitori", s="scelta"), voce("TreeItem", "Clienti")
 ver("«118»" in spento(ALBERO[-1], ALBERO), "la sezione scelta nell'albero di fianco non e' la riga", spento(ALBERO[-1], ALBERO))
 ver("Prima clicca la riga giusta" not in spento(voce("Button", "Salva", s="spento"), [*ALBERO, voce("Edit", "Cognome")]) and "«Cognome»" in spento(voce("Button", "Salva", s="spento"), [*ALBERO, voce("Edit", "Cognome")]), "«Salva» aspetta i campi, non una riga")
 
+# ------------------------------------------------------------------ una lettera sola, e la sua cartella
+ATTESTATI = ("Dentro Attestati fammi una cartella per ogni persona. Poi, sempre dentro Attestati, fammi un foglio Excel con la persona, il corso e la scadenza, e una lettera in Word per il Centro Verdolini dove chiedo "
+             "di rifare i corsi scaduti. La lettera la firmo io, Nadia Ferri.")
+for detto, est, si in ((ATTESTATI, ".docx", True), (ATTESTATI, ".xlsx", True), ("Fammi la lettera per il condominio e la lettera per l'amministratore, in Word", ".docx", False),
+                       ("Fammi una lettera in Word per Rossi. Poi fammi una lettera in Word per Bianchi", ".docx", False), ("Scrivi una lettera per la banca e un foglio Excel con le rate. Quella lettera deve essere corta", ".docx", True)):
+    ver(N.uno_di_questi(detto, est) is si, f"{'ne vuole uno' if si else 'ne vuole più di uno'} ({est}): «{detto[:70]}»")
+S = {"richiesta_intera": "Nei Documenti c'è la cartella Attestati, coi corsi. " + ATTESTATI, "pc_utente": True}
+ver(N.dove(S, "Fammi un foglio Excel con la persona e la scadenza")[0].endswith("Attestati"), "la cartella detta in un'altra tappa vale anche qui", N.dove(S, "Fammi un foglio Excel con la persona e la scadenza"))
+ver(N.dove(S, "Fammi un foglio Excel nella cartella Corsi")[0].endswith("Corsi") and N.dove({}, "Fammi un foglio Excel") == ["Documenti"], "se ne dice un'altra vale quella; se non ne dice, i Documenti")
+
 # ------------------------------------------------------------------ «il codice è TV-4790» non e' programmazione
 for detto, si in (("Su trattoria-verdolini.it disdici la mia prenotazione: il codice è TV-4790, il telefono 333 5550164.", True), ("Dov'è il mio pacco? Il codice è VR482913, il sito corriere-verdolini.it.", True),
                   ("Apri il gestionale e metti il codice fiscale nella scheda di Rossi", True), ("Il codice non funziona, correggi il bug in main.py", False), ("Scrivi il codice in Python per ordinare una lista", False), ("apri index.html, il codice è rotto", False)):

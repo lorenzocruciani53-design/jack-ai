@@ -113,6 +113,9 @@ def _italiano(testo: str) -> bool:
     return len(_PAROLE_ITALIANE.findall(testo)) > len(_PAROLE_DI_ALTRI.findall(testo))
 
 
+_TANTO_FA = re.compile(r"(?i)\b(?:ann[oi]|mes[ei]|giorn[oi]|settiman[ae]|or[ae]|minut[oi]|second[oi]|decenni|secoli|tempo|poco)\s{1,3}$")   # «una fattura di due anni fa»
+
+
 def _comandi(testo: str, italiano: bool | None = None):
     """Dove comincia ogni cosa da fare. «La stampa», «in download», «non cancellare» non lo sono."""
     italiano = _italiano(testo) if italiano is None else italiano
@@ -120,6 +123,8 @@ def _comandi(testo: str, italiano: bool | None = None):
         if m["altra"] and italiano or _NON_COMANDA.search(testo[max(0, m.start() - 14):m.start()]):
             continue
         dopo = testo[m.end():m.end() + 40]
+        if m[0].lower() == "fa" and _TANTO_FA.search(testo[max(0, m.start() - 14):m.start()]):
+            continue
         if _ABITUDINE.match(dopo) or _ANCHE_ALTRO.fullmatch(m[0]) and (
                 _E_UN_NOME.match(dopo) or not _LA_COSA_DOPO.match(dopo) and not _DOPO_UN_TAGLIO.search(testo[max(0, m.start() - 40):m.start()])):
             continue
@@ -150,6 +155,10 @@ def _coperto(testo: str) -> str:
     return testo
 
 
+# «Mi serve il codice del cancello, sta in una fattura di due anni fa. Trovalo e dimmi…»: chiedere una cosa e dire di trovarla e' un lavoro solo (26/12/2026)
+_TROVALO = re.compile(rf"(?i)^(?:[\s,.;:]|{_LEGA}[\s,])*(?:(?:trov|cerc|recuper|prend|apr|guard|legg)[aei](?:me)?l[oaie]\b|(?:find|look\s+for|get|open)\s+(?:it|them)\b|b[uú]scal[oa]s?\b|encu[eé]ntral[oa]s?\b|(?:cherche|trouve|prends)[- ]l(?:e|a|es)\b|(?:such|find)\w*\s+(?:ihn|sie|es)\b|(?:procure|encontre)[- ][oa]s?\b)")
+
+
 def pezzi(chiesto: str) -> list[str]:
     """La richiesta tagliata dove comincia un'altra cosa da fare. Rimessi in fila danno la richiesta com'era: niente si perde e niente si aggiunge."""
     testo, it = _coperto(chiesto), _italiano(chiesto)
@@ -165,16 +174,42 @@ def pezzi(chiesto: str) -> list[str]:
                 inizio = davanti.start()
             elif _COL_PRONOME.search(m[0]) and not re.search(r"[.,;:!?\n]\s*$", prima):
                 inizio = _dalla_cosa(prima, inizio, it)
-            tagli.add(da + inizio)
+            tagli.add(da + _dalla_frase(prima, inizio, bool(da), testo[m.start():m.start() + 60], it))
     punti = sorted(t for t in tagli if chiesto[:t].strip())
     fette = [chiesto[a:b] for a, b in zip([0, *punti], [*punti, len(chiesto)])]
     uniti: list[str] = []
     for fetta in fette:   # un pezzo senza niente da fare sta con quello di prima (o con quello dopo, se e' l'inizio)
-        if uniti and (_MODIFICA.match(fetta) or not _parla(uniti[-1], it)):
+        if uniti and (_MODIFICA.match(fetta) or not _parla(uniti[-1], it) or _TROVALO.match(fetta) and not _VOCE.match(uniti[-1].lstrip("\n")) and not any(_comandi(_coperto(uniti[-1]), it))):
             uniti[-1] += fetta
         else:
             uniti.append(fetta)
     return uniti
+
+
+# «Poi, sempre dentro Attestati, fammi un foglio Excel»: tagliata a «fammi», la cartella restava alla tappa di prima, e il foglio finiva nei Documenti (26/12/2026)
+_FINE_FRASE = re.compile(r"[;:!?\n]|(?P<prima>(?<![^\W_])[^\W\d_]{1,6})?\.(?=\s)")
+_ABBREVIATA = re.compile(r"(?i)(?:\w|sigg?|sigra|ssa|dott|dr|avv|ing|geom|rag|arch|prof|spett|egr|gent|art|pag|tel|cell|cod|int|num|nr|rif|es|mrs?|ms|vs)")
+_POI = re.compile(r"(?i)(?<=,)\s*(?:e\s+|and\s+)?(?:poi|infine|quindi|dopodich[eé]|alla\s+fine|then|finally|after\s+that|luego|después|puis|ensuite|enfin|dann|danach|depois)(?=[\s,])")
+
+
+_COMINCIA_DA_POI = re.compile(r"(?i)[\s,;]{0,40}+(?:(?:e|ed|and)\s{1,40}+)?(?:poi|infine|quindi|dopodich[eé]|alla\s+fine|then|finally|after\s+that|luego|después|puis|ensuite|enfin|dann|danach|depois)(?=[\s,])")
+
+
+def _dalla_frase(prima: str, inizio: int, non_dall_inizio: bool, comando: str, italiano: bool | None = None) -> int:
+    """Se nella frase, davanti a questo comando, non ce n'e' un altro, quello che c'e' scritto prima (dove, di che cosa si parla) sta con lui. «Poi, se ti va, dimmi…» no: dimmi sta con quello che ha fatto."""
+    da = next((f.end() for f in reversed(list(_FINE_FRASE.finditer(prima))) if f.end() <= inizio and not (f["prima"] and _ABBREVIATA.fullmatch(f["prima"]))), None)
+    if da is None and non_dall_inizio:
+        return inizio
+    davanti = prima[da or 0:inizio]
+    if not davanti.strip() or _MODIFICA.match(davanti) or _CON_PRIMA.match(comando) or "\x01" in _TRA_VIRGOLETTE.sub("", davanti):
+        return inizio
+    if ultimo := next(iter(list(_comandi(davanti, italiano))[-1:]), None):   # «prepara la fattura, poi, sempre nella cartella Fatture, fanne una copia»: la cosa dopo comincia da «poi»
+        poi = next(iter(list(_POI.finditer(davanti, ultimo.end()))[-1:]), None)
+        return (da or 0) + poi.start() if poi else inizio
+    return inizio if _COMINCIA_DA_POI.match(prima[inizio:]) else da or 0
+
+
+_TRA_VIRGOLETTE = re.compile(r"[«“\"'][\x01]{1,80}[»”\"']")
 
 
 # Dettata a voce, senza virgole: «i pdf in download spostali in documenti quelli doppi buttali poi le foto dividile per mese». La cosa sta davanti al suo comando.
@@ -197,7 +232,8 @@ def _dalla_cosa(prima: str, inizio: int, italiano: bool | None = None) -> int:
 _INIZIO_LEGA = re.compile(rf"(?:(?<![^\W_]){_LEGA}[\s,]+)+$", _I)
 
 
-_VUOLE = re.compile(r"(?i)\b(?:ho\s+bisogno|mi\s+serv\w+|vorrei|voglio|dev[eio]\w*|dovresti|bisogna|va(?:nno)?\s+(?:in|nell?\w*|mess\w+|su\w*)|i\s+need|i\s+want|should|must|quiero|necesito|je\s+veux|j['’]ai\s+besoin|ich\s+(?:brauche|möchte|will)|soll\w*|preciso|quero)\b")
+# «Devo averlo cancellato senza accorgermene» racconta che cos'e' successo, non che cosa fare: diventava una tappa, e le altre due rifacevano la stessa cosa (26/12/2026).
+_VUOLE = re.compile(r"(?i)\b(?:ho\s+bisogno|mi\s+serv\w+|vorrei|voglio|dev[eio]\w*(?!\s+(?:aver\w*|essers[ei])\s+(?!pront)\w+(?:[aiu]t|[rnlts]t|s)[oaie]\b)|dovresti|bisogna|va(?:nno)?\s+(?:in|nell?\w*|mess\w+|su\w*)|i\s+need|i\s+want|should|must|quiero|necesito|je\s+veux|j['’]ai\s+besoin|ich\s+(?:brauche|möchte|will)|soll\w*|preciso|quero)\b")
 
 
 def _parla(fetta: str, italiano: bool | None = None) -> bool:
@@ -228,6 +264,11 @@ _DOVE_LO_METTE = re.compile(r"(?i)^(?:(?:mett|salv|port|lasci|spost|copi)[ai]?(?
 _A_CONDIZIONE = re.compile(r"(?i)^(?:se|ma\s+se)\s+(?:(?:non\s+)?(?:c['’]|ce\s+n['’])[eè]['’]?|(?:non\s+)?(?:ci\s+sono|ce\s+ne\s+sono|esist\w+|serve|bast\w+|riesc\w+|trov\w+)|gi[aà]|no\b|manca)|^(?:altrimenti|se\s+no|sennò|otherwise|if\s+(?:it|there|they|not|you\s+can['’]t)|falls|sonst|sinon|s['’]il|si\s+(?:ya|no)\b|se\s+(?:já|não))")
 
 
+# «Se di qualcuno non si trova, scrivi che non si sa»: dice come fare la cosa di prima, non e' un altro lavoro. «Se piove scrivi a Marta che non andiamo» invece si'.
+_SE_MANCA = re.compile(r"(?i)^(?:ma\s+)?(?:se|dove|quando|if|where|si|wenn|falls)\s[^,;:.\n]{1,90}(?:,\s*|\s)(?:(?:scriv|mett|segn)[aei](?:ci|l[oaie])?\s+(?:che|solo|soltanto|un\s+(?:trattin|punto)\w*|zero|0\b|«|\"|“|come)|lascia(?:l[oaie]|ci)?\b|salta(?:l[oaie])?\b|"
+                       r"write\s+(?:that|only|\"|“)|leave\s+(?:it|them|the)\b|skip\b|escribe\s+que\b|d[eé]jal[oa]s?\b|écris\s+(?:que|qu['’])|laisse\b|schreib\w*,?\s+dass\b|lass\b|escreva\s+que\b|deixe\b)")
+
+
 _IL_PRONOME = re.compile(r"(?i)(?!salva|chiudi)\w{3,}(?<!g)l[oaie]\b")
 
 
@@ -246,7 +287,7 @@ def raggruppa(fette: list[str]) -> list[list[int]]:
         voce = bool(_VOCE.match(fetta.lstrip("\n")))
         comando, detta = _dal_comando(fetta, it), _a_posto(fetta)
         con_prima = bool(_CON_PRIMA.match(fetta)) and not _IN_FONDO.search(fetta) or bool(k and not voce and (
-            _A_CONDIZIONE.match(detta) or _DOVE_LO_METTE.match(detta) and (_FA_USCIRE.match(_dal_comando(fette[k - 1], it)) or _VUOLE.search(fette[k - 1]))))
+            _A_CONDIZIONE.match(detta) or _SE_MANCA.match(detta) or _DOVE_LO_METTE.match(detta) and (_FA_USCIRE.match(_dal_comando(fette[k - 1], it)) or _VUOLE.search(fette[k - 1]))))
         ritocco = documento and bool(_RITOCCA.match(fetta)) and not _DA_UN_ALTRA_PARTE.search(fetta)
         if len(gruppi) > 1 and _SALVA.match(fetta) and _IL_PRONOME.match(_dal_comando(fette[gruppi[-1][0]], it)) and not any(_SALVA.match(fette[j]) for j in gruppi[-2]):
             gruppi[-2:] = [[*gruppi[-2], *gruppi[-1]]]   # «inserisci il cliente…, iscrivilo alla newsletter, e salva»: e' lo stesso modulo
@@ -352,11 +393,11 @@ def etichetta(stato: dict) -> str:
 
 # Quello che in una tappa si e' visto, provato e rimandato indietro vale per quella: alla prossima si ricomincia. Restano i testi letti, la finestra davanti, le cose private, i permessi e quello che l'utente vede.
 _DELLA_TAPPA = ("rimandato", "spinta_annuncio", "spinta_mandato", "spinta_meta", "spinta_fatto", "spinta_guarda", "controllo_finale", "rinnegato", "da_premere", "mosso_dopo", "numeri_chiesti", "taglie_chieste", "prezzo_di",
-                "premuto_e_non_letto", "rifiutato", "prima_la_riga", "menu_aperto", "senza_conferma", "premuti", "elenco_di_voci", "ognuno_letti", "concluso", "tratti", "file_provati", "messi_in", "scritto_li", "pronti_file", "pronti_partiti", "fatto_ai_file", "sempre_uguale", "gia_visti", "riposa", "stessi_errori",
+                "premuto_e_non_letto", "rifiutato", "da_rispondere", "moduli_spediti", "prima_la_riga", "menu_aperto", "senza_conferma", "premuti", "elenco_di_voci", "ognuno_letti", "concluso", "tratti", "file_provati", "messi_in", "scritto_li", "pronti_file", "pronti_partiti", "fatto_ai_file", "sempre_uguale", "gia_visti", "riposa", "stessi_errori",
                 "righe_chieste", "quando_letti", "ricontrollati", "toccati_pc", "prima_questo", "ancora_uguale", "domanda_lecita", "programma_che_manca", "programma_che_manca_detto", "non_c_era", "salvalo_da_li", "nota_giri_finiti", "bastano", "parole_cambiate",
                 "taglia_manca", "manca", "cosa_manca", "ricerche_fatte", "rispondi_ora", "detto_no", "gia_cosi", "letture", "risulta_pagato", "tappa_a_vuoto", "tappa_lunga", "tabelle_viste", "quello_giusto",
                 "dall_app", "da_guardare", "ultimo_controllo", "contati", "conti_detti", "fila_da_mandare",
-                "voleva_una_riga", "nomi_fermati", "nomi_detto", "caselle_ridette", "caselle_com_erano", "ordine_detto", "motivo_detto", "per_se_detto", "segnaposto_detto")   # un comando rimasto in sospeso non riparte da solo in un'altra tappa
+                "voleva_una_riga", "nomi_fermati", "nomi_detto", "caselle_ridette", "caselle_com_erano", "ordine_detto", "motivo_detto", "per_se_detto", "segnaposto_detto", "recapiti_detti")   # un comando rimasto in sospeso non riparte da solo in un'altra tappa
 _LEGGE_BENE = re.compile(r"^(?:pc_file_leggi|pc_leggi_schermo|pc_browser_leggi|pc_finestra_leggi|leggi_file|leggi_pagina_web|pc_comando|esegui_comando)$")   # questi danno il testo; un elenco di pulsanti invecchia subito
 _NON_RIUSCITO = re.compile(r"\s*+(?:(?!FERMO|\d)[^:\n]{1,40}+: )?(?:Errore|NON (?!ancora )|Niente di fatto|FERMATO|PAUSA|SENZA EFFETTO|BLOCCAT|L'utente NON)")
 _ELENCO = re.compile(r"(?:(?<=\n)|\A)(?:Adesso[,.] )?(?P<qui>(?:[Ff]inestra «|SCRITTE SULLO SCHERMO, finestra «).*)|(?P<sito>Browser di Jack, mano (?P<mano>\d+): «.*)", re.S)
@@ -504,7 +545,7 @@ def di_questa(stato: dict, testo: str) -> str:
     return "\n\n".join(restano)
 
 
-_SMENTITA = re.compile(r"\n\nAttenzione: (?![^\n]*\bControlla che\b)")   # l'ha aggiunta fine_lavoro.la_verita: non e' fatto. «Controlla che sia giusto» e' solo un dubbio
+_SMENTITA = re.compile(r"\n\nAttenzione: (?![^\n]*\b(?:Controlla che|Conviene farlo correggere)\b)")   # l'ha aggiunta fine_lavoro.la_verita: non e' fatto. «Controlla che sia giusto» e' solo un dubbio; e un modulo gia' partito non si rimanda: prenoterebbe due volte
 
 
 def chiudi(stato: dict, risposta, da_finire: bool = False) -> None:

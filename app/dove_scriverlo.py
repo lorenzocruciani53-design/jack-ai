@@ -1,7 +1,9 @@
 """«Per ogni opera fai un file di testo dentro la cartella Cartellini», e l'AI scriveva «Il cortile.txt» senza dire dove: cinque cartellini sul Desktop (26/12/2026, con un'AI vera).
 
 Un file nuovo senza cartella va dove ha detto l'utente. Qui si leggono le cartelle che nomina, dalla piu' lunga («Buste paga dei Documenti», «Buste paga», «Buste»); quale c'e' davvero lo dice il computer (ai_router.
-_dove_ha_detto). Se non se ne trova una, resta tutto come prima. Il Desktop, i Documenti e le altre note li guardano gia' lavoro_pc.cartella_chiesta e non_chiesto.al_suo_posto."""
+_dove_ha_detto). Se non se ne trova una, resta tutto come prima. Il Desktop, i Documenti e le altre note li guardano gia' lavoro_pc.cartella_chiesta e non_chiesto.al_suo_posto.
+E «Portoncino/Scaduti» da creare, con Portoncino che sta nei Documenti: un PC non ancora aggiornato rispondeva «non trovo una cartella Portoncino/Scaduti, scrivi dove, es. Desktop/Portoncino/Scaduti», e l'AI passava al
+prompt dei comandi. Quale Portoncino e' lo dice il computer (ai_router._da_creare): da_creare_dentro() e col_percorso()."""
 from __future__ import annotations
 
 import re
@@ -38,6 +40,25 @@ def da_creare(azione: str, esito: dict, chiesto) -> str:
     """«Mettili in una cartella Agende», e non c'e' ancora: il PC dice dove starebbe, accanto ai file. Se quella cartella l'ha nominata l'utente si crea li'; "" = no."""
     m = _PER_CREARLA.search(str((esito or {}).get("errore") or "")) if azione in ("sposta", "copia") and not (esito or {}).get("ok") else None
     return m[2] if m and re.search(rf"(?<!\w){re.escape(liscio(m[1]).strip())}(?!\w)", liscio(str(chiesto or "")[:6000])) else ""
+
+
+_DENTRO_A = re.compile(r"Non trovo una cartella «([^«»\n]{1,200})»[^\n]{0,300}Per crearla scrivi dove")
+
+
+def da_creare_dentro(azione: str, esito: dict) -> tuple[str, str] | None:
+    """«Portoncino/Scaduti», e il PC non la trova: (com'era scritta, «Portoncino», che ci deve essere gia'). None = non e' questo. Un nome solo non dice dove: resta l'errore del PC."""
+    m = _DENTRO_A.search(str((esito or {}).get("errore") or "")) if azione in ("crea_cartella", "sposta", "copia") and not (esito or {}).get("ok") else None
+    pezzi = [x.strip() for x in re.split(r"[\\/]+", m[1].strip().strip("\\/"))] if m else []
+    return (m[1], "/".join(pezzi[:-1])) if len(pezzi) > 1 and all(pezzi) and ".." not in pezzi else None
+
+
+def col_percorso(a: dict, detta: str, madre: str) -> dict | None:
+    """La stessa chiamata, con «Documenti/Portoncino/Scaduti» al posto di «Portoncino/Scaduti». None = nella chiamata non c'e'."""
+    pari = lambda x: "/".join(liscio(y).strip() for y in re.split(r"[\\/]+", str(x).strip().strip("\"'«»").strip("\\/")))  # noqa: E731
+    nuova = madre + "/" + re.split(r"[\\/]+", detta.strip().strip("\\/"))[-1].strip()
+    cambia = lambda v: nuova if isinstance(v, str) and pari(v) == pari(detta) else [cambia(x) for x in v] if isinstance(v, list) else v  # noqa: E731
+    giusta = {k: cambia(v) if k in ("in", "cartella", "nomi", "file") else v for k, v in a.items()}
+    return giusta if giusta != a else None
 
 
 def _nome(m, quale: str) -> str:

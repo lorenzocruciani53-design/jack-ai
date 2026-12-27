@@ -23,6 +23,21 @@ FRASI = (
      "Note: I didn't press “{}”, so what I changed isn't saved yet.", "Achtung: „{}“ habe ich nicht gedrückt, meine Änderungen sind also noch nicht gespeichert.",
      "Attention : je n'ai pas appuyé sur « {} », donc ce que j'ai changé n'est pas encore enregistré.", "Atención: no he pulsado «{}», así que lo que he cambiado todavía no está guardado.",
      "Atenção: não carreguei em «{}», por isso o que mudei ainda não está guardado."),
+    ("Attenzione: il programma chiede ancora «{}», e non ho risposto. Per ora non è cambiato niente.",
+     "Note: the program is still asking “{}”, and I haven't answered. Nothing has changed yet.", "Achtung: Das Programm fragt noch „{}“, und ich habe nicht geantwortet. Bisher hat sich nichts geändert.",
+     "Attention : le programme demande encore « {} », et je n'ai pas répondu. Pour l'instant, rien n'a changé.", "Atención: el programa todavía pregunta «{}», y no he respondido. Por ahora no ha cambiado nada.",
+     "Atenção: o programa ainda pergunta «{}», e eu não respondi. Por agora não mudou nada."),
+    ("Attenzione: nel modulo che ho mandato le persone sono {}, ma da quello che mi hai scritto dovrebbero essere {}. Conviene farlo correggere.",
+     "Note: the form I sent has {} as the number of people, but from what you wrote it should be {}. It's best to have it corrected.", "Achtung: Im Formular, das ich abgeschickt habe, steht als Personenzahl {}, nach deiner Nachricht müssten es aber {} sein. Lass das am besten korrigieren.",
+     "Attention : dans le formulaire que j'ai envoyé, le nombre de personnes est {}, mais d'après ton message ça devrait être {}. Il vaut mieux le faire corriger.", "Atención: en el formulario que he enviado, el número de personas es {}, pero por lo que me has escrito debería ser {}. Conviene pedir que lo corrijan.",
+     "Atenção: no formulário que enviei, o número de pessoas é {}, mas pelo que me escreveste devia ser {}. Convém pedir que o corrijam."),
+    ("Attenzione: nel modulo che ho mandato, in «{}» c'è «{}», ma dovrebbe esserci «{}». Conviene farlo correggere.",
+     "Note: in the form I sent, “{}” says “{}”, but it should say “{}”. It's best to have it corrected.", "Achtung: In dem Formular, das ich abgeschickt habe, steht bei „{}“ „{}“, es müsste aber „{}“ sein. Lass das am besten korrigieren.",
+     "Attention : dans le formulaire que j'ai envoyé, « {} » contient « {} », mais ça devrait être « {} ». Il vaut mieux le faire corriger.", "Atención: en el formulario que he enviado, en «{}» pone «{}», pero debería poner «{}». Conviene pedir que lo corrijan.",
+     "Atenção: no formulário que enviei, em «{}» está «{}», mas devia estar «{}». Convém pedir que o corrijam."),
+    ("Attenzione: era già fatto, e non l'ho ripetuto.",
+     "Note: this was already done, and I didn't repeat it.", "Achtung: Das war schon erledigt, und ich habe es nicht wiederholt.", "Attention : c'était déjà fait, et je ne l'ai pas refait.",
+     "Atención: ya estaba hecho, y no lo he repetido.", "Atenção: já estava feito, e não o repeti."),
     ("Attenzione: il disegno non è venuto, il foglio è rimasto vuoto.",
      "Note: the drawing didn't work, the page is still empty.", "Achtung: Die Zeichnung hat nicht geklappt, das Blatt ist leer geblieben.",
      "Attention : le dessin n'a pas marché, la feuille est restée vide.", "Atención: el dibujo no ha salido, la hoja sigue vacía.", "Atenção: o desenho não resultou, a folha continua vazia."),
@@ -42,6 +57,21 @@ FRASI = (
     ("Attenzione: quello che ho sistemato è in «{}».",
      "Note: what I organized is in “{}”.", "Achtung: Was ich aufgeräumt habe, liegt in „{}“.", "Attention : ce que j'ai rangé se trouve dans « {} ».", "Atención: lo que he ordenado está en «{}».",
      "Atenção: o que arrumei está em «{}»."),
+    ("Attenzione: questi documenti non li ho aperti: {}.",
+     "Note: I didn't open these documents: {}.", "Achtung: Diese Dokumente habe ich nicht geöffnet: {}.", "Attention : je n'ai pas ouvert ces documents : {}.", "Atención: estos documentos no los he abierto: {}.",
+     "Atenção: estes documentos não os abri: {}."),
+    ("Attenzione: dentro a questi documenti non sono riuscito a leggere niente: {}.",
+     "Note: I couldn't read anything inside these documents: {}.", "Achtung: In diesen Dokumenten konnte ich nichts lesen: {}.", "Attention : je n'ai rien réussi à lire dans ces documents : {}.",
+     "Atención: dentro de estos documentos no he podido leer nada: {}.", "Atenção: dentro destes documentos não consegui ler nada: {}."),
+    ("Attenzione: non ho fatto il file di «{}».",
+     "Note: I didn't make the file for “{}”.", "Achtung: Die Datei für „{}“ habe ich nicht erstellt.", "Attention : je n'ai pas fait le fichier de « {} ».", "Atención: no he hecho el archivo de «{}».",
+     "Atenção: não fiz o ficheiro de «{}»."),
+    ("Attenzione: questi file non li ho fatti: {}.",
+     "Note: I didn't make these files: {}.", "Achtung: Diese Dateien habe ich nicht erstellt: {}.", "Attention : je n'ai pas fait ces fichiers : {}.", "Atención: estos archivos no los he hecho: {}.",
+     "Atenção: estes ficheiros não os fiz: {}."),
+    ("Attenzione: il documento Word che avevi chiesto non l'ho creato.",
+     "Note: I didn't create the Word document you asked for.", "Achtung: Das Word-Dokument, um das du gebeten hast, habe ich nicht erstellt.",
+     "Attention : je n'ai pas créé le document Word que tu avais demandé.", "Atención: no he creado el documento Word que habías pedido.", "Atenção: não criei o documento Word que tinhas pedido."),
     ("Attenzione: «{}» non l'ho creato, sul computer non c'è.",
      "Note: I didn't create “{}”, it isn't on the computer.", "Achtung: „{}“ habe ich nicht erstellt, auf dem Computer gibt es das nicht.",
      "Attention : je n'ai pas créé « {} », il n'est pas sur l'ordinateur.", "Atención: no he creado «{}», no está en el ordenador.", "Atenção: não criei «{}», não está no computador."),
@@ -81,6 +111,17 @@ FRASI = (
      "Achtung: Die Nummer „{}“ habe ich in dem, was ich gelesen habe, nicht gesehen. Prüf bitte, ob es wirklich die gesuchte ist.",
      "Attention : je n'ai pas vu le numéro « {} » dans ce que j'ai lu. Vérifie que c'est bien celui que tu cherchais.",
      "Atención: no he visto el número «{}» en lo que he leído. Comprueba que sea de verdad el que buscabas.", "Atenção: não vi o número «{}» no que li. Verifica se é mesmo o que procuravas."),
+    ("Attenzione: non so se nel conto va anche «{}».",
+     "Note: I'm not sure whether “{}” should be included in the total.", "Achtung: Ich weiß nicht, ob „{}“ mitgerechnet werden soll.", "Attention : je ne sais pas si « {} » doit aussi être compté.",
+     "Atención: no sé si «{}» también entra en la cuenta.", "Atenção: não sei se «{}» também entra na conta."),
+    ("Attenzione: controlla il numero di «{}», perché non mi è chiaro «{}».",
+     "Note: please check the number for “{}”, because I'm not sure about “{}”.", "Achtung: Prüf bitte die Zahl bei „{}“, weil mir „{}“ nicht klar ist.",
+     "Attention : vérifie le chiffre de « {} », car « {} » n'est pas clair pour moi.", "Atención: comprueba el número de «{}», porque no me queda claro «{}».",
+     "Atenção: verifica o número de «{}», porque não percebi bem «{}»."),
+    ("Attenzione: non ho calcolato «{}», perché non mi è chiaro «{}».",
+     "Note: I didn't work out “{}”, because I'm not sure about “{}”.", "Achtung: „{}“ habe ich nicht berechnet, weil mir „{}“ nicht klar ist.",
+     "Attention : je n'ai pas calculé « {} », car « {} » n'est pas clair pour moi.", "Atención: no he calculado «{}», porque no me queda claro «{}».",
+     "Atenção: não calculei «{}», porque não percebi bem «{}»."),
     ("Attenzione: questi dati non li ho ancora inseriti, li ho solo letti.",
      "Note: I haven't entered this information yet, I've only read it.", "Achtung: Diese Daten habe ich noch nicht eingetragen, nur gelesen.",
      "Attention : je n'ai pas encore saisi ces données, je les ai seulement lues.", "Atención: estos datos todavía no los he introducido, solo los he leído.",
@@ -88,9 +129,30 @@ FRASI = (
     ("Attenzione: ho solo guardato. Sul computer non ho cambiato niente.",
      "Note: I've only looked. I haven't changed anything on the computer.", "Achtung: Ich habe nur nachgesehen. Auf dem Computer habe ich nichts geändert.",
      "Attention : j'ai seulement regardé. Je n'ai rien changé sur l'ordinateur.", "Atención: solo he mirado. En el ordenador no he cambiado nada.", "Atenção: só olhei. No computador não mudei nada."),
+    ("Attenzione: nel foglio, fra «{}» e «{}», non tornano queste righe: {}. Le altre tornano.",
+     "Note: in the sheet, comparing “{}” and “{}”, these rows don't match: {}. The others do.", "Achtung: In der Tabelle stimmen „{}“ und „{}“ in diesen Zeilen nicht überein: {}. Die anderen stimmen.",
+     "Attention : dans la feuille, entre « {} » et « {} », ces lignes ne correspondent pas : {}. Les autres correspondent.", "Atención: en la hoja, entre «{}» y «{}», no coinciden estas filas: {}. Las demás sí.",
+     "Atenção: na folha, entre «{}» e «{}», estas linhas não coincidem: {}. As outras coincidem."),
+    ("Attenzione: nel foglio, fra «{}» e «{}», non tornano queste righe: {}.",
+     "Note: in the sheet, comparing “{}” and “{}”, these rows don't match: {}.", "Achtung: In der Tabelle stimmen „{}“ und „{}“ in diesen Zeilen nicht überein: {}.",
+     "Attention : dans la feuille, entre « {} » et « {} », ces lignes ne correspondent pas : {}.", "Atención: en la hoja, entre «{}» y «{}», no coinciden estas filas: {}.", "Atenção: na folha, entre «{}» e «{}», estas linhas não coincidem: {}."),
+    ("Attenzione: nel foglio, fra «{}» e «{}», non tornano tante righe. Le prime sono: {}.",
+     "Note: in the sheet, comparing “{}” and “{}”, many rows don't match. The first ones are: {}.", "Achtung: In der Tabelle stimmen „{}“ und „{}“ in vielen Zeilen nicht überein. Die ersten sind: {}.",
+     "Attention : dans la feuille, entre « {} » et « {} », beaucoup de lignes ne correspondent pas. Les premières sont : {}.", "Atención: en la hoja, entre «{}» y «{}», no coinciden muchas filas. Las primeras son: {}.",
+     "Atenção: na folha, entre «{}» e «{}», muitas linhas não coincidem. As primeiras são: {}."),
+    ("Attenzione: nel foglio, fra «{}» e «{}», tornano tutte le righe.",
+     "Note: in the sheet, comparing “{}” and “{}”, all the rows match.", "Achtung: In der Tabelle stimmen „{}“ und „{}“ in allen Zeilen überein.", "Attention : dans la feuille, entre « {} » et « {} », toutes les lignes correspondent.",
+     "Atención: en la hoja, entre «{}» y «{}», coinciden todas las filas.", "Atenção: na folha, entre «{}» e «{}», todas as linhas coincidem."),
+    ("Attenzione: nel foglio, fra «{}» e «{}», tornano tutte le righe che hanno tutti e due i numeri.",
+     "Note: in the sheet, comparing “{}” and “{}”, all the rows that have both numbers match.", "Achtung: In der Tabelle stimmen „{}“ und „{}“ in allen Zeilen überein, die beide Zahlen haben.",
+     "Attention : dans la feuille, entre « {} » et « {} », toutes les lignes qui ont les deux nombres correspondent.", "Atención: en la hoja, entre «{}» y «{}», coinciden todas las filas que tienen los dos números.",
+     "Atenção: na folha, entre «{}» e «{}», coincidem todas as linhas que têm os dois números."),
     ("Attenzione: in «{}» queste righe non ci sono: {}.",
      "Note: these rows aren't in “{}”: {}.", "Achtung: In „{}“ gibt es diese Zeilen nicht: {}.", "Attention : dans « {} », ces lignes n'y sont pas : {}.", "Atención: en «{}» no están estas filas: {}.",
      "Atenção: em «{}» estas linhas não estão: {}."),
+    ("Attenzione: in «{}» queste righe sono di troppo: {}.",
+     "Note: in “{}” these rows shouldn't be there: {}.", "Achtung: In „{}“ sind diese Zeilen zu viel: {}.", "Attention : dans « {} », ces lignes sont en trop : {}.", "Atención: en «{}» sobran estas filas: {}.",
+     "Atenção: em «{}» estas linhas estão a mais: {}."),
     ("Attenzione: «{}» non l'ho ancora scritto.",
      "Note: I haven't written “{}” yet.", "Achtung: „{}“ habe ich noch nicht geschrieben.", "Attention : je n'ai pas encore écrit « {} ».", "Atención: todavía no he escrito «{}».",
      "Atenção: ainda não escrevi «{}»."),
@@ -170,12 +232,23 @@ FRASI = (
     ("In questa chat non mi risulta di aver mandato niente.",
      "As far as I can see, I haven't sent anything in this chat.", "Soweit ich sehe, habe ich in diesem Chat nichts gesendet.", "Dans cette conversation, je ne vois aucun envoi de ma part.",
      "En este chat no me consta haber enviado nada.", "Neste chat não me consta ter enviado nada."),
+    ("Attenzione: ne ho aggiunta una nuova, «{}», ma quella che volevi cambiare è rimasta com'era: «{}».",
+     "Careful: I added a new one, “{}”, but the one you wanted to change is still as it was: “{}”.", "Achtung: Ich habe einen neuen Eintrag angelegt, „{}“, aber der, den du ändern wolltest, ist noch wie vorher: „{}“.",
+     "Attention : j'en ai ajouté une nouvelle, « {} », mais celle que tu voulais changer est restée comme avant : « {} ».", "Atención: he añadido una nueva, «{}», pero la que querías cambiar sigue como estaba: «{}».",
+     "Atenção: adicionei uma nova, «{}», mas a que querias mudar ficou como estava: «{}»."),
+    ("L'ho appena cambiato io: prima era «{}», adesso è «{}».", "I've just changed it: it was “{}” before, now it's “{}”.", "Das habe ich gerade geändert: Vorher stand da „{}“, jetzt „{}“.",
+     "Je viens de le changer : avant, c'était « {} », maintenant c'est « {} ».", "Lo acabo de cambiar yo: antes era «{}», ahora es «{}».", "Fui eu que o mudei agora: antes era «{}», agora é «{}»."),
+    ("Fatto: «{}» adesso è «{}», prima era «{}».", "Done: “{}” is now “{}”, it was “{}” before.", "Erledigt: „{}“ ist jetzt „{}“, vorher war es „{}“.", "C'est fait : « {} » est maintenant « {} », avant c'était « {} ».",
+     "Hecho: «{}» ahora es «{}», antes era «{}».", "Feito: «{}» agora é «{}», antes era «{}»."),
+    ("I nomi giusti, adesso, sono questi: {}.",
+     "The correct file names are now: {}.", "Die richtigen Dateinamen sind jetzt: {}.", "Les bons noms de fichiers sont maintenant : {}.", "Los nombres correctos ahora son estos: {}.", "Os nomes certos, agora, são estes: {}."),
 )
 # «Attenzione: » e poi una o piu' di queste, con la virgola o il punto e virgola in mezzo.
 PEZZI = (
     ("«{}» non è spuntata", "“{}” isn't ticked", "„{}“ ist nicht angehakt", "« {} » n'est pas cochée", "«{}» no está marcada", "«{}» não está assinalada"),
     ("«{}» è ancora spuntata", "“{}” is still ticked", "„{}“ ist noch angehakt", "« {} » est encore cochée", "«{}» sigue marcada", "«{}» ainda está assinalada"),
     ("restano da spostare in «{}»: {}", "still to be moved to “{}”: {}", "noch nach „{}“ zu verschieben: {}", "restent à déplacer dans « {} » : {}", "quedan por mover a «{}»: {}", "faltam mover para «{}»: {}"),
+    ("in «{}» non c'è nessun file", "there are no files in “{}”", "in „{}“ ist keine Datei", "il n'y a aucun fichier dans « {} »", "en «{}» no hay ningún archivo", "em «{}» não há nenhum ficheiro"),
     ("sarebbero da mettere in «{}»: {}", "these should go in “{}”: {}", "gehören nach „{}“: {}", "devraient aller dans « {} » : {}", "deberían ir en «{}»: {}", "deviam ir para «{}»: {}"),
     ("ho spostato anche {}, che non volevi toccati", "I also moved {}, which you didn't want touched", "ich habe auch {} verschoben, obwohl du das nicht wolltest",
      "j'ai aussi déplacé {}, que tu ne voulais pas toucher", "también he movido {}, que no querías tocar", "também movi {}, que não querias que mexesse"),
@@ -185,9 +258,9 @@ _VIRGOLETTE = {"en": "“{}”", "de": "„{}“", "fr": "« {} »", "es": "«{}
 
 
 def _forma(frase: str) -> re.Pattern:
-    """La frase com'e', coi valori al posto di {}: uno fra virgolette non ne contiene altre, uno senza e' un elenco di nomi fra virgolette."""
+    """La frase com'e', coi valori al posto di {}: uno fra virgolette non ne contiene altre, uno senza e' un elenco di nomi fra virgolette, o un numero."""
     pezzi = re.split(r"(«\{\}»|\{\})", frase)
-    return re.compile("".join("«([^\\n]{1,400}?)»" if p == "«{}»" else "(«[^\\n]{1,900}»)" if p == "{}" else re.escape(p) for p in pezzi) + r"\Z")
+    return re.compile("".join("«([^\\n]{1,400}?)»" if p == "«{}»" else "(«[^\\n]{1,900}»|\\d{1,4})" if p == "{}" else re.escape(p) for p in pezzi) + r"\Z")
 
 
 _FORME = tuple((_forma(f[0]), dict(zip(LINGUE, f[1:]))) for f in FRASI)
@@ -228,7 +301,7 @@ def _che_lingua(testo: str) -> str:
     return "en" if len(testo) > 40 and not quale_fatto._ITALIANO.search(testo) and re.search(r"[^\W\d_]{3,}", testo) else ""
 
 
-_FORSE = re.compile(r"Attenzione: |_Nota: |Non l'ho fatto: |Non ho (?:visto nessuna conferma|prenotato niente|cambiato né disdetto|fatto nessuna iscrizione)|Non sono riuscito a |Ho fatto solo una parte|In questa chat non mi")
+_FORSE = re.compile(r"Attenzione: |L'ho appena cambiato io: |Fatto: «|_Nota: |Non l'ho fatto: |Non ho (?:visto nessuna conferma|prenotato niente|cambiato né disdetto|fatto nessuna iscrizione)|Non sono riuscito a |Ho fatto solo una parte|In questa chat non mi|I nomi giusti, adesso, ")
 
 
 def nella_sua(risposta, chiesto="") -> str:

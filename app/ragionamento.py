@@ -464,7 +464,7 @@ class Quaderno:
     # «Non l'ho riscritto: il file e' cambiato, guardalo»: guardato il file, la stessa identica chiamata e' giusta.
     # Lo stesso sullo schermo: «Non ho toccato niente: davanti c'e' un'altra finestra», con l'elenco nuovo.
     # Le fermate che valgono una volta sola («NON CREATO: le ore non tornano», «NON RINOMINATO ANCORA»): la stessa chiamata, ripetuta, puo' essere quella giusta. Alla terza basta.
-    _DA_RIVEDERE = re.compile(r"NON (?:RINOMINATO|SPOSTATO|CREAT[OA]|AGGIUNTO|SCELTO)\b|NON PREMUTO: (?:prima controlla\.|da quando questa pagina)|NON HO CAMBIATO PAGINA: prima salva\.|NON ACCETTATO: |Errore: (Non l'ho (riscritto|scritto|eliminato)\b|(non ho potuto cliccare il campo [^\n]*?: )?"
+    _DA_RIVEDERE = re.compile(r"NON (?:RINOMINATO|SPOSTATO|CREAT[OA]|AGGIUNTO|SCELTO)\b|NON CAMBIATO: quest[ae] rig(?:a c'e'|he ci sono) gia' nel foglio|NON PREMUTO: (?:prima controlla\.|da quando questa pagina)|NON HO CAMBIATO PAGINA: prima salva\.|NON ACCETTATO: |Errore: (Non l'ho (riscritto|scritto|eliminato)\b|(non ho potuto cliccare il campo [^\n]*?: )?"
                               r"Non ho toccato niente\b)")
     _MUOVONO = {"pc_clicca", "pc_clicca_elemento", "pc_scrivi_testo", "pc_premi_tasti", "pc_scorri", "pc_trascina", "pc_apri",
                 "pc_finestre", "pc_chiudi", "pc_messaggio", "pc_finestra_usa", "pc_browser_apri", "pc_browser_clicca", "pc_browser_scrivi",
@@ -496,6 +496,9 @@ class Quaderno:
                 coppie.append((chiave, argomenti[chiave]))
         dettaglio = ", ".join(f"{k}={_breve(v, 200 if k in self._INTERI else 40)}" for k, v in coppie)
         descr = f"{nome}({dettaglio})"
+        if motivo and (risultato or "").startswith("NON PREMUTO: e' gia' fatto."):   # gia_concluso: non e' un gesto andato male, e in una fila di righe lo stesso pulsante serve a quella dopo
+            self.passi.append((descr, False, motivo))
+            return motivo
         if motivo and (self._DA_RIVEDERE.match(risultato or "") or self._INVITA.search((risultato or "")[:4000])) and _firma(nome, argomenti) not in self.rimandati:
             self.rimandati.add(_firma(nome, argomenti))
         elif motivo and (risultato or "").startswith("SENZA EFFETTO"):

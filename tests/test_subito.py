@@ -123,7 +123,7 @@ ai_router._chiama_con_riserve = nessuna
 users.registra("lia", "lia@prova.it", "segreta123", confermata=True)
 def chat(testo, **k):
     return asyncio.run(ai_router.chat_completion([], testo, username="lia", **k))
-chk("ora: nessuna AI", chat("che ore sono a Tokyo?")["reply"].startswith(("A Tokyo sono le **", "A Tokyo è l'**")))   # l’una di notte là: dalle 17 alle 18 da noi
+chk("ora: nessuna AI", chat("che ore sono a Tokyo?")["reply"].startswith(("A Tokyo sono le **", "A Tokyo è l’**", "A Tokyo è l'**")))   # l’una di notte là: dalle 17 alle 18 da noi
 e = chat("Ricordami domani alle 9 di chiamare il dentista")
 chk("il promemoria c'e' davvero, con la ricevuta", "ti ricordo di chiamare il dentista" in e["reply"] and e["azioni"] == ["crea_promemoria"] and e["ricevute"] and [p["testo"] for p in promemoria.elenca("lia")] == ["Chiamare il dentista"], e)
 e = chat("Ricordami domani alle 9 di chiamare il dentista")

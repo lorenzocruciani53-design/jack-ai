@@ -11,7 +11,7 @@ from __future__ import annotations
 import datetime
 import re
 
-from . import come_la_vuole, come_nel_foglio, conti_detti, dato_rimasto, date_campo, elenco_visto, estranei, fine_lavoro, ha_risposto, pc_pagina, quello_che_ha_gia, spunte
+from . import come_la_vuole, come_nel_foglio, conti_detti, dato_rimasto, date_campo, elenco_visto, estranei, fine_lavoro, ha_risposto, pc_pagina, quanti_nel_modulo, quello_che_ha_gia, spunte
 
 _CAMPI = ("campo di testo", "area di testo")
 _NON_ANDATA = ("Errore", "NON ", "FERMATO", "PAUSA", "L'utente NON", "SENZA EFFETTO")
@@ -122,8 +122,36 @@ _AVANTI = re.compile(r"(?i)^(?:(?:vai |andiamo )?avanti\b|(?:continua|prosegui|p
                      r"continuar|seguir|avan[çc]ar|pr[óo]ximo|seguinte)\b)")
 
 
+# «Aggiungi anche la stufa a pellet», e «Vai avanti» con la casella ancora vuota: nella pagina dopo la casella non c'e' piu', e l'appuntamento e' stato confermato senza (26/12/2026).
+_LA_AGGIUNGE = re.compile(r"\b(?:aggiung\w*|mett(?:i|ici|ilo|ila|imi|ete|iamo|o)|inclu\w+|compres[oaie]|anche|pure|vogli\w+|vorre\w+|(?:mi|ci|gli|le) serv\w+|prend(?:i|o|iamo|imi)|spunt\w+|attiv\w+|scegli\w*|segn(?:a|ala|alo)|con|add|include|also|too|want|need|tick|check|with|"
+                          r"hinzufugen|fuge|auch|mochte|brauche\w*|mit|ajout\w+|aussi|veux|voudrais|avec|anad\w+|agreg\w+|tambien|quier\w+|necesit\w+|adicion\w+|tambem|quer\w*|com)\b")
+
+
+# Una casella che costa, si rinnova, assicura o da' un consenso: «con la piscina, occhio al rinnovo» non basta, ci vuole un verbo che la chiede.
+_IMPEGNA = re.compile(r"[€$£%]|\b(?:euro|assicur|insur|versicher|assur|segur|rinnov|renew|abbonament|consens|autorizz|accett|donazion|offerta|premium|garanzia|extra)|\d[.,]\d\d\b")
+_LA_VUOLE = re.compile(r"\b(?:aggiung\w*|mett(?:i|ici|ilo|ila|imi|ete|iamo|o)|voglio|vorrei|vogliamo|prend(?:i|iamo|o)|includi|inserisci|spunta|add|include|want|hinzufugen|mochte|ajout\w+|veux|voudrais|anad\w+|agreg\w+|quier\w+|adicion\w+|quer\w*)\b")
+_CI_PENSA_DOPO = re.compile(r"\b(?:dimmi|quanto|se c|evit\w*|occhio|attent\w*|dopo|esclus\w*|toglil\w*|tolt\w*|al bar|fuori|la facci\w+|lo facci\w+|la prend\w+|lo prend\w+|lo trovi\w+|ci pens\w+|valut\w+|l altra volta)\b")
+
+
+def caselle_dette(stato: dict, elenco: dict, bottone: str, chiesto) -> list[dict]:
+    """Prima di «Avanti»: le caselle che l'utente ha chiesto di aggiungere, dette con tutte le loro parole. Col pulsante che chiude le dice gia' all'AI dato_rimasto.fermo."""
+    if not isinstance(chiesto, str) or not _AVANTI.search(bottone) or fine_lavoro._CHIUDE.search(bottone):
+        return []
+    detto, fuori = dato_rimasto._piano(chiesto[:4000]), []
+    for nome in dato_rimasto._da_spuntare(elenco, stato.get("toccati_pc") or set(), detto):
+        radici = [p if len(p) < 6 else p[:-1] for p in re.findall(r"[a-z]{4,}", dato_rimasto._piano(nome))]
+        for frase in re.split(r"[.;:!?\n]", detto):
+            posti = [m.start() if (m := re.search(rf"(?<!\w){re.escape(r)}", frase)) else -1 for r in radici]
+            accanto = re.split(r",| e | ma | and | but | und | et | y ", frase[:max(0, min(posti, default=0))])[-1]
+            if posti and min(posti) >= 0 and (_LA_VUOLE if _IMPEGNA.search(dato_rimasto._piano(nome)) else _LA_AGGIUNGE).search(accanto) and not _CI_PENSA_DOPO.search(frase[max(0, min(posti) - 40):]):
+                fuori += [{"numero": n, "nome": nome, "testo": "", "metti": True} for n, v in elenco.items() if v[0] == "casella" and v[1] == nome][:1]
+                break
+    return fuori[:3]
+
+
 def _bottone(a: dict) -> str:
-    return pc_pagina.nome_pulito(elenco_visto._senza_tipo(a.get("nome")))
+    """Il pulsante che sta per premere. "" = una casella: «Mandatemi le novità» comincia come un pulsante che manda, e prima di quel clic l'app ne toglieva la spunta, che il clic subito dopo rimetteva (26/12/2026)."""
+    return "" if elenco_visto.si_spunta(a.get("nome")) else pc_pagina.nome_pulito(elenco_visto._senza_tipo(a.get("nome")))
 
 
 async def _scrivi(stato: dict, nome: str, a: dict, cose: list[dict], fai) -> tuple[list[dict], str]:
@@ -149,19 +177,30 @@ async def _scrivi(stato: dict, nome: str, a: dict, cose: list[dict], fai) -> tup
     return fatte, vista
 
 
+def _di_nuovo(stato: dict, a: dict, cose: list[dict]) -> None:
+    """Questi si riscrivono anche se li aveva gia' messi l'app: un'altra riga nello stesso campo, o l'AI ci ha rimesso il suo numero."""
+    stato.setdefault("messi_dall_app", set()).difference_update((str(a.get("mano") or ""), pc_pagina.corto(d["nome"]), d["testo"]) for d in cose)
+
+
 async def prima(stato: dict, nome: str, a: dict, chiesto, fai) -> str:
     """Sta per premere «Invia la domanda»: prima il civico al suo posto, e i menu che l'utente ha detto. Che cosa ha messo, o ""."""
-    if nome not in ("pc_browser_clicca", "pc_clicca_elemento") or stato.get("modo") == "piano" or not (bottone := _bottone(a)) or not (fine_lavoro._CHIUDE.search(bottone) or _AVANTI.search(bottone)) or dato_rimasto._NON_UN_MODULO.search(bottone):
+    if nome not in ("pc_browser_clicca", "pc_clicca_elemento") or stato.get("modo") == "piano" or not (bottone := _bottone(a)) or dato_rimasto._NON_UN_MODULO.search(bottone):
         return ""
-    elenco = elenco_visto._elenco(stato, nome, a)
+    elenco, manda = elenco_visto._elenco(stato, nome, a), fine_lavoro._CHIUDE.search(bottone) or _AVANTI.search(bottone)
+    contate = ""
+    if (manda or quanti_nel_modulo.CERCA.match(bottone)) and (persone := quanti_nel_modulo.da_mettere(stato, nome, a, elenco, bottone)):   # «io, mia moglie e i due ragazzi di 9 e 13 anni»: il conto lo fa l'app
+        _di_nuovo(stato, a, persone)
+        if fatte := (await _scrivi(stato, nome, a, persone[:8], fai))[0]:
+            contate = f"\n(Prima di premere ho messo io, contando chi viene: {_detti(fatte)}.)"
+    if not manda:
+        return contate
     foglio = come_nel_foglio.a_mano(stato, elenco, elenco_visto.scelte(stato, nome, a), estranei.intera(stato))   # «automatico» nella riga del documento, e «Cambio automatico» senza la spunta
-    cose = [*civico(elenco), *voci_dette(stato, nome, a, elenco, chiesto), *_il_primo_giorno(stato, nome, a, elenco, chiesto), *pubblicita(elenco, chiesto)]
-    detto = ""
+    cose = [*civico(elenco), *voci_dette(stato, nome, a, elenco, chiesto), *_il_primo_giorno(stato, nome, a, elenco, chiesto), *pubblicita(elenco, chiesto), *caselle_dette(stato, elenco, bottone, chiesto)]
+    detto = contate
     if foglio:
-        for d in foglio:
-            stato.setdefault("messi_dall_app", set()).discard((str(a.get("mano") or ""), pc_pagina.corto(d["nome"]), d["testo"]))   # un'altra riga, lo stesso campo
+        _di_nuovo(stato, a, foglio)
         if fatte := (await _scrivi(stato, nome, a, foglio[:6], fai))[0]:
-            detto = f"\n(Prima di premere ho messo io, come dice il documento: {_detti(fatte)}.)"
+            detto += f"\n(Prima di premere ho messo io, come dice il documento: {_detti(fatte)}.)"
     if not cose:
         return detto
     fatte, _vista = await _scrivi(stato, nome, a, cose[:8], fai)
@@ -204,8 +243,10 @@ async def dopo_il_no(stato: dict, nome: str, a: dict, esito: str, chiesto, fai) 
     if not m or not elenco:
         return esito
     dette, bottone = [r[2:] if r.startswith("· ") else r for r in m["d"].splitlines() if r.strip()], m["b"]
-    da_fare = come_la_vuole.correzioni(dette, elenco)[0]
-    gia = {d["nome"] for d in da_fare}
+    persone, contati = quanti_nel_modulo.dopo_il_no(stato, nome, a, elenco, dette)   # «chi ha 13 anni o più viaggia come adulto»: si rifa' il conto (26/12/2026)
+    _di_nuovo(stato, a, persone)
+    da_fare = [*persone, *(d for d in come_la_vuole.correzioni(dette, elenco)[0] if d["nome"] not in contati)]
+    gia = {d["nome"] for d in da_fare} | set(contati)
     parlati = lambda nome_campo: any(come_la_vuole._parla_di(pc_pagina.piano(r), nome_campo) for r in dette)  # noqa: E731
     cose = [*da_fare, *(d for d in civico(elenco) if d["nome"] not in gia), *(d for d in voci_dette(stato, nome, a, elenco, chiesto) if d["nome"] not in gia)]
     if not cose:
@@ -213,14 +254,16 @@ async def dopo_il_no(stato: dict, nome: str, a: dict, esito: str, chiesto, fai) 
     fatte, vista = await _scrivi(stato, nome, a, cose[:10], fai)
     if not fatte:
         return esito
-    messi = {pc_pagina.corto(d["nome"]) for d in fatte}
+    messi = {pc_pagina.corto(d["nome"]) for d in fatte} | {pc_pagina.corto(n) for n in contati if n not in {d["nome"] for d in persone if d not in fatte}}
     adesso = elenco_visto._elenco(stato, nome, a) or elenco
     restano = [v[1] for v in adesso.values() if v[0] in (*_CAMPI, "menu a tendina") and v[1] and pc_pagina.corto(v[1]) not in messi and (parlati(v[1]) or v[1] in elenco_visto.obbligatori(stato, nome, a) and _SEGNAPOSTO.fullmatch(v[2] or ""))]
-    sicuro = lambda r: any(come_la_vuole._parla_di(pc_pagina.piano(r), d["nome"]) for d in fatte)  # noqa: E731
-    altro = [r for r in dette if ha_risposto.si_lamenta(r) and not sicuro(r) and not re.search(r"(?i)\bcorregg|\brosso\b|\bdi nuovo\b|\bnon (?:è|e'|e) (?:stat|partit|inviat|andat)|\bnot (?:been )?(?:sent|submitted)\b|\bagain\b|\bnicht (?:gesendet|gespeichert)|\berneut\b|\bpas (?:été )?envoy|\bno se ha\b|\bnão foi\b", r)]
+    sicuro = lambda r: any(come_la_vuole._parla_di(pc_pagina.piano(r), d["nome"]) for d in fatte) or bool(contati) and quanti_nel_modulo.del_conto(r)  # noqa: E731
+    altro = [r for r in dette if ha_risposto.si_lamenta(r) and not sicuro(r) and not come_la_vuole.solo_il_no(r) and not re.search(r"(?i)\bcorregg|\brosso\b|\bdi nuovo\b|\bnon (?:è|e'|e|sono) (?:ancora )?(?:stat|partit|inviat|andat|prenotat|registrat|confermat)|\bnot (?:been )?(?:sent|submitted)\b|\bagain\b|\bnicht (?:gesendet|gespeichert)|\berneut\b|\bpas (?:été )?envoy|\bno se ha\b|\bnão foi\b", r)]
     if not restano and not altro and (chiave := ("ripremuto", str(a.get("mano") or ""), pc_pagina.corto(bottone))) not in stato.setdefault("messi_dall_app", set()):
         stato["messi_dall_app"].add(chiave)
         dopo = await fai(nome, {"nome": bottone, **{k: a[k] for k in ("mano", "pc", "serie") if a.get(k)}})
+        if contati:
+            quanti_nel_modulo.rifiutati(stato, a, dopo)
         if ha_risposto.finale(bottone) and nome == "pc_clicca_elemento":
             dopo = ha_risposto.del_programma(stato, nome, {**a, "nome": bottone}, dopo)
         return f"{dopo}\n(La prima volta non l'ha preso; ho corretto io, come voleva: {_detti(fatte)}, e ho premuto di nuovo.)"

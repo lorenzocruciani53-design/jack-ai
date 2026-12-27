@@ -8,7 +8,7 @@ from __future__ import annotations
 import json
 import re
 
-from . import da_un_file, lavoro_pc
+from . import da_un_file, in_ordine, lavoro_pc
 
 _I = re.IGNORECASE
 _DOC = ("docx", "docm", "doc", "odt", "rtf", "xlsx", "xlsm", "xls", "ods", "pptx", "ppt", "odp")
@@ -72,6 +72,8 @@ def chiamata(chiesto) -> tuple[dict, str] | None:
     """(gli argomenti di pc_file_cambia, una nota). None = non e' una di queste cose, o non e' chiara."""
     testo = _testo(chiesto)
     if not testo or _PER_GRUPPI.search(testo) or _ZIP.search(testo) or _UNISCE.search(testo) or _CREA_NUOVO.search(testo):
+        return None
+    if len(in_ordine.regole(testo)) >= 2:   # «le foto in Foto, i PDF in Carte»: sono cartelle. Diventava «converti i PDF in foto», e a cartella divisa Jack diceva che non era ancora fatto (26/12/2026)
         return None
     pdf = _file(testo, ("pdf",))
     documenti = _file(testo, _DOC)

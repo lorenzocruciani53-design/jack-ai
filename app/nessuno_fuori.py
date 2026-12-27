@@ -132,7 +132,7 @@ def _letti(stato: dict) -> list[tuple[str, str]]:
     """I documenti letti in una stessa cartella, uno per persona o per carta. L'elenco che li nomina gia' tutti non e' uno di loro."""
     per_nome: dict[str, tuple] = {}
     for dove, testo in (stato.get("documenti_letti") or {}).items():
-        if testo:
+        if testo and dove not in (stato.get("non_c_entrano") or ()):
             per_nome[re.split(r"[\\/]", dove)[-1].lower()] = (dove, testo)
     per_cartella: dict[str, list] = {}
     for dove, testo in per_nome.values():

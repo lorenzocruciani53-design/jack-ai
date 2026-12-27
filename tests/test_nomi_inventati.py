@@ -5,7 +5,8 @@ import datetime
 
 from app import documenti, nomi_inventati as N
 
-BUSTE = ("Rinomina le buste paga che stanno nei Documenti, nella cartella Buste paga: anno e mese della busta e poi «busta paga», per esempio 2026-03 busta paga. La tredicesima chiamala 2025-13 busta paga. "
+# detta cosi' i nomi non li compone l'app (nomi_da_dentro.forma non la capisce), e restano queste guardie. Con le parole di quella volta, «anno e mese della busta e poi «busta paga»», vedi test_nomi_da_dentro.py
+BUSTE = ("Dai un nome che si capisca alle buste paga che stanno nei Documenti, nella cartella Buste paga: il mese di ognuna e la scritta busta paga, per esempio 2026-03 busta paga. La tredicesima chiamala 2025-13 busta paga. "
          "Lì in mezzo c'è un file che non è una busta: quello lascialo col suo nome.")
 DENTRO = {"cedolino.pdf": ("ottobre 2025", "10/11/2025"), "cedolino (1).pdf": ("dicembre 2025", "12/01/2026"), "LUL_000402.pdf": ("tredicesima 2025", "19/12/2025"), "scansione0007.pdf": ("aprile 2026", "11/05/2026")}
 GIUSTI = {"cedolino.pdf": "2025-10 busta paga", "cedolino (1).pdf": "2025-12 busta paga", "LUL_000402.pdf": "2025-13 busta paga", "scansione0007.pdf": "2026-04 busta paga"}

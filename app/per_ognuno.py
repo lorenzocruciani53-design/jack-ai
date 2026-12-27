@@ -494,7 +494,8 @@ def _nel_modulo(elenco: dict, r: dict) -> dict[str, str]:
 
 
 async def _una_per_una(stato, a, dove, uno, dico, base, clicca, righe, da_fare, senza, nomi, pulsante, apri, elenco, prima, gia, firme, firma) -> str:
-    fatte, dubbi, ultimo, gia_li = [], [], prima, []
+    from . import gia_concluso   # solo qui: si appoggia a tanti altri
+    fatte, dubbi, ultimo, gia_li, di_prima = [], [], prima, [], []
     for n, r in enumerate(da_fare):
         tutte = {**{k: False if (c := _campo(elenco, k)) and c["t"] in ("casella", "scelta") else "" for k in nomi}, **{k: v for k, v in r.items() if k.lower() != "riga"}}
         riga = next((str(v) for k, v in r.items() if k.lower() == "riga"), "")
@@ -502,6 +503,10 @@ async def _una_per_una(stato, a, dove, uno, dico, base, clicca, righe, da_fare, 
         ultimo = await passi_pc.esegui(stato, {"dove": dove, **base, "passi": passi}, uno, dico)
         if stato.get("schermo_fermato"):
             return ultimo
+        if gia_concluso.FERMO in ultimo:   # «Rigenera», o la stessa richiesta un'altra volta: questa riga era gia' partita, le altre si registrano (26/12/2026)
+            di_prima.append(_detta(r))
+            elenco = elenco_visto._elenco(stato, clicca, base) or elenco
+            continue
         bene, risposta = _com_e_andata(stato, ultimo, pulsante)
         if not bene and not apri and len(gia_li) < 5 and (detto := _dice_che_c_e(ultimo)):   # quella c'era gia': le altre si registrano lo stesso, e alla fine lo si dice
             gia_li.append((_detta(r), detto))
@@ -510,20 +515,24 @@ async def _una_per_una(stato, a, dove, uno, dico, base, clicca, righe, da_fare, 
             continue
         if not bene:
             return ((f"REGISTRATE {len(fatte)} RIGHE SU {len(da_fare)}, POI FERMO" if fatte else "NON REGISTRATO NIENTE: FERMO ALLA PRIMA RIGA") + f" («{_detta(r)}»)."
-                    + (f" Gia' fatte, non rifarle: {'; '.join(fatte)}." if fatte else "") + f" Restano {len(da_fare) - len(fatte)}. Correggi e richiama pc_ognuno con le stesse righe: quelle gia' registrate le salta da solo.\nCom'e' andata: {risposta}")
+                    + (f" Gia' fatte, non rifarle: {'; '.join(fatte)}." if fatte else "") + f" Restano {len(da_fare) - len(fatte) - len(di_prima)}. Correggi e richiama pc_ognuno con le stesse righe: quelle gia' registrate le salta da solo.\nCom'e' andata: {risposta}")
         gia.update((firme[id(r)], firma(r)))
         fatte.append(_detta(r))
         if not risposta:
             dubbi.append(_detta(r))
         elenco = elenco_visto._elenco(stato, clicca, base) or elenco
     stato["ognuno_dopo"] = (dove, pc_pagina.corto(pulsante), {k: (c["v"] if (c := _campo(elenco, k)) else None) for k in nomi})   # com'e' il modulo adesso che le ha prese tutte
-    saltate = len(righe) - len(da_fare)
+    if di_prima and not fatte and not gia_li:
+        return f"REGISTRATE 0 RIGHE: tutte e {len(di_prima)} le avevi gia' registrate in una risposta di prima, e non le ho rifatte: " + "; ".join(di_prima)[:1500] + "."
+    if di_prima:
+        stato.pop("gia_concluso", None)   # ne ha registrate anche di nuove: in fondo alla risposta non si dice «era gia' fatto»
+    saltate = len(righe) - len(da_fare) + len(di_prima)
     no = "".join(f"\n- NON registrata: «{d}», perche' il programma ha risposto «{detto}»." for d, detto in gia_li)
     if no:
         no += "\n(Se nell'elenco quella riga c'e' uguale, era gia' registrata e va bene cosi'; se li' c'e' un'altra cosa, dillo all'utente. Non ripremere.)"
         if not fatte:
             return f"NON REGISTRATO NIENTE.{no}\n\n{ultimo[max(0, ultimo.rfind('Adesso')):][:6000]}"
-    return (f"REGISTRATE {len(fatte)} RIGHE SU {len(da_fare)}" + (f" (altre {saltate} le avevi gia' registrate prima, e non le ho rifatte)" if saltate else "") + (f" (non registrate, perche' senza il dato: {'; '.join(_detta(r) for r in senza)[:300]})" if senza else "") + ":\n" + "\n".join(f"{i}. ✓ {f}" for i, f in enumerate(fatte, 1))
+    return (f"REGISTRATE {len(fatte)} RIGHE SU {len(da_fare) - len(di_prima)}" + (f" (altre {saltate} le avevi gia' registrate prima, e non le ho rifatte)" if saltate else "") + (f" (non registrate, perche' senza il dato: {'; '.join(_detta(r) for r in senza)[:300]})" if senza else "") + ":\n" + "\n".join(f"{i}. ✓ {f}" for i, f in enumerate(fatte, 1))
             + no + ("\n(Il programma non ha detto niente dopo averle registrate: prima di dire «fatto» guarda qui sotto, o nell'elenco, che ci siano.)" if dubbi else "") + f"\n\n{ultimo[max(0, ultimo.rfind('Adesso')):][:6000]}")
 
 
@@ -592,7 +601,7 @@ def scritto(stato: dict, solo=None) -> str:
                 continue
             testo = "\n".join(_testi(a)) if isinstance(a, dict) else ""
             if len(testo) >= 40 and (solo is None or solo(f["name"], a)):
-                return testo[:60_000]
+                return testo[:60_000] + ("\n" + stato["righe_dell_app"] if f["name"] == "crea_file" and stato.get("righe_dell_app") else "")   # le righe che mancavano le ha messe l'app (una_riga_ognuno.py)
     return ""
 
 
@@ -636,12 +645,16 @@ _LASCIATI_FUORI = re.compile(r"\b(?:fuori|esclus\w*|escludo|tolt[oaie]|non (?:e|
 def pagina(stato: dict, nome: str, argomenti: dict, esito) -> None:
     """La pagina di una voce dell'elenco («Rifugio Corno Storto»), aperta da sola: che cosa c'era scritto."""
     voci = stato.get("voci_viste") or {}
-    if nome != "pc_browser_clicca" or not voci or not isinstance(esito, str) or "Nella pagina si legge" not in esito or not isinstance(argomenti, dict):
+    if nome != "pc_browser_clicca" or not isinstance(esito, str) or "Nella pagina si legge" not in esito or not isinstance(argomenti, dict):
         return
-    voluto, visto = pc_pagina.corto(pc_pagina.nome_pulito(str(argomenti.get("nome") or ""))), stato.get("elenco_di_voci") or {}
+    pulito = pc_pagina.nome_pulito(str(argomenti.get("nome") or ""))
+    voluto, visto, righe = pc_pagina.corto(pulito), stato.get("elenco_di_voci") or {}, _righe_utili(esito[esito.index("Nella pagina si legge"):])[:120]
     di = d[1] if (d := _DI.search(str(argomenti.get("nome") or ""))) else visto.get("numeri", {}).get(elenco_visto._intero(argomenti.get("numero")), "") if visto.get("uguali") and voluto in ("", pc_pagina.corto(visto["uguali"])) else ""
     if quale := next((v for v in voci if di and v == di or voluto and pc_pagina.corto(v) == voluto), ""):
-        stato.setdefault("pagine_voci", {})[quale] = _righe_utili(esito[esito.index("Nella pagina si legge"):])[:120]
+        stato.setdefault("pagine_voci", {})[quale] = righe
+    # Cinque schede aperte una alla volta, «un cane per riga», e nel foglio il nome del cane non c'era: la pagina che si chiama come il link premuto e' la scheda di quella voce (26/12/2026)
+    if (quale or len(voluto) >= 3 and any(pc_pagina.corto(r) == voluto for r in righe[:6])) and len(righe) >= 3:
+        col_suo_nome.segna(stato, [(quale or pulito.strip()[:120], "", righe)])
 
 
 def di_un_altro_posto(stato: dict, chiesto, risposta: str) -> str:

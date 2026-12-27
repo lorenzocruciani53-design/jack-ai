@@ -261,7 +261,7 @@ def frasi() -> None:
 # ------------------------------------------------------------------ la pagina
 FINTI = r"""(() => {
   const J = (d, s = 200) => new Response(JSON.stringify(d), { status: s, headers: { "Content-Type": "application/json" } });
-  const su = { "/api/code/pc": { pc: [{ id: "p1", nome: "PC", acceso: true, versione: "24" }] }, "/api/code/file": { file: [], cartelle: [] }, "/api/code/modifiche": { file: [] },
+  const su = { "/api/code/pc": { pc: [{ id: "p1", nome: "PC", acceso: true, versione: "25" }] }, "/api/code/file": { file: [], cartelle: [] }, "/api/code/modifiche": { file: [] },
                "/api/code/editor": { ok: true, attivita: [], voci: [], file: [], testo: "" }, "/api/code/schermo": { img: "", h: "x" } };
   const vera = window.fetch;
   const abbonamento = { piano: "plus", piano_ora: "plus", prezzo: 20, rinnovo: "27 gennaio", annuale: false };

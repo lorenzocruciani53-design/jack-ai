@@ -127,6 +127,33 @@ prima = {"mano": 1, "nome": "5", "testo": "Mario"}
 i("pc_browser_clicca", prima)
 ver(prima == {"mano": 1, "nome": "5", "testo": "Mario"}, "i dati dell'AI non si cambiano di nascosto", prima)
 
+# --- «mi aspetto: Deselezionata», detto di una casella: e' come deve restare, non una scritta da cercare (26/12/2026: «NON si vede», e la prenotazione ferma a un passo dalla fine)
+from app import fine_lavoro as _FL, ha_risposto as _HR, pc_pagina as _PP  # noqa: E402
+
+TRENO_ = ("Browser di Jack, mano 1: «Prenota» (https://trenostorico-verdolini.test/prenota). Usa questi numeri con pc_browser_clicca (mano 1):\n1. campo di testo: Telefono (contiene «333 5550142»)\n2. casella: Mandatemi le novità del treno storico (spuntata)\n"
+          "3. scelta: Mattina (non scelta)\n4. scelta: Pomeriggio (scelta)\n5. casella: Seggiolino (non spuntata)\n6. pulsante: Prenota i posti")
+NOV = "Mandatemi le novità del treno storico"
+tr = lambda nome, aspetta, **altro: i("pc_browser_clicca", {"mano": 1, "nome": nome, "mi_aspetto": aspetta, **altro}, con(TRENO_))[1]  # noqa: E731
+for detto in ("Deselezionata", "deselezionata.", "non spuntata", "Non selezionata", "senza spunta", "spunta tolta", "la spunta non c'è più", "casella non spuntata", "casella: deselezionata", "è deselezionata", "tolta", "unchecked", "not checked", "deselected", "off", f"{NOV}: non spuntata", "novità deselezionata",
+              "(non spuntata)", "nicht angekreuzt", "décochée", "desmarcada"):
+    r = tr(f"casella: {NOV}", detto)
+    ver(r.get("acceso") is False and "mi_aspetto" not in r, f"va tolta: «{detto}»", r)
+for detto in ("Spuntata", "selezionata", "con la spunta", "spunta attiva", "la casella è spuntata", "checked", "yes", "Sì", "Seggiolino spuntato", "Seggiolino: spuntata", "cochée", "marcada", "angekreuzt"):
+    r = tr("Seggiolino", detto)
+    ver(r.get("acceso") is True and "mi_aspetto" not in r, f"va messa: «{detto}»", r)
+for nome, detto in (("Seggiolino", "Seggiolino"), ("Seggiolino", "Prenota i posti"), ("Seggiolino", "Prezzo totale"), ("Seggiolino", "Scegli l'età"), ("Prenota i posti", "OK"), ("Prenota i posti", "Posti prenotati"), ("Pomeriggio", "non scelta"), ("Seggiolino", "Età del bambino"), ("Seggiolino", "118")):
+    r = tr(nome, detto)
+    ver("acceso" not in r and r["mi_aspetto"] == detto, f"questa e' una scritta da cercare (o una cosa che non si puo' chiedere): «{detto}» dopo «{nome}»", r)
+ver(tr("Mattina", "scelta").get("acceso") is True and tr("Seggiolino", "non spuntata", acceso=True).get("mi_aspetto") == "non spuntata" and "mi_aspetto" not in tr("Seggiolino", "spuntata", acceso=True), "una scelta tonda si prende; se si contraddice si lascia com'e'")
+for e, detto, bene in (({"n": NOV, "s": "non spuntata"}, "Deselezionata", True), ({"n": NOV, "s": "spuntata"}, "Deselezionata", False), ({"n": NOV, "s": "spuntata"}, f"{NOV} spuntata", True), ({"n": NOV, "s": "spuntata"}, NOV, None), ({"n": "Prenota"}, "spuntata", None)):
+    ver(_PP.com_e_adesso(detto, e) is bene, f"e sul PC lo stesso: «{detto}», ed e' {e.get('s')}", _PP.com_e_adesso(detto, e))
+for nome in (NOV, "Prenoto anche il pranzo", "Confermo di aver letto le condizioni", "Iscrivimi alla newsletter", "Salva i miei dati per la prossima volta", "Aggiungi il seggiolino", "Sign up for our news"):
+    st = con(TRENO_.replace(NOV, nome))
+    r = i("pc_browser_clicca", {"mano": 1, "nome": nome}, st)[1]
+    _FL.gesto(st, "pc_browser_clicca", r, "Browser di Jack, mano 1: «Prenota» (https://trenostorico-verdolini.test/prenota) (CONTROLLO: ora e' non spuntata.)")
+    ver(r["nome"] == f"casella: {nome}" and not _HR.finale(r["nome"]) and not st.get("concluso"), f"«{nome}» comincia come il pulsante che chiude, ed e' una casella: non ha finito niente", (r, st.get("concluso")))
+ver(i("pc_browser_clicca", {"mano": 1, "nome": "Prenota i posti"}, con(TRENO_))[1]["nome"] == "Prenota i posti" and _HR.finale("Prenota i posti") and i("pc_browser_clicca", {"mano": 1, "nome": "Seggiolino"}, con(TRENO_))[1]["nome"] == "Seggiolino", "gli altri nomi restano come sono")
+
 # --- quando «5» e' proprio il cinque
 CALENDARIO = "Finestra «Calendario»:\n" + "\n".join(f"{n}. pulsante: {n - 2}" for n in range(3, 33))
 CALCOLATRICE = "Adesso, finestra «Calcolatrice»:\n" + "\n".join(f"{n}. pulsante: {x}" for n, x in enumerate(["Cancella", "Diviso", "Sette", "Otto", "Nove", "Per", "Quattro", "Cinque", "Sei", "Uno", "Due", "Tre"], 1))
@@ -470,10 +497,44 @@ for chiesto, testo, via in (("nel biglietto metti Buon compleanno Pina invece di
                             ("nel biglietto aggiungi da tutti noi", "da tutti noi", False), ("nel biglietto scrivi da tutti noi", "da tutti noi", False), ("nel biglietto c'è Auguri Pina, aggiungi con affetto", "con affetto", False)):
     r = V.intendi(con(FIORI, "browser_apri", {"mano": 1}, {"pc_id": "p1", "user_message": chiesto}), "pc_browser_scrivi", {"mano": 1, "nome": "Biglietto", "testo": testo})
     ver(bool(r[1].get("sostituisci")) == via, f"«{chiesto}»: {'il testo vecchio va via' if via else 'quello che c e resta'}", r)
+
+# ---------------------------------------------------------------- «Segna la quota come pagata», e il numero era quello di «Togli il pagamento» (26/12/2026)
+QUOTE = {13: ("menu a tendina", "Mese", "Dicembre"), 14: ("pulsante", "Open", ""), 15: ("pulsante", "Segna come pagata", ""), 16: ("pulsante", "Togli il pagamento", ""), 17: ("scheda", "Condomini", ""), 18: ("scheda", "Letture acqua", ""), 19: ("scheda", "Quote", "aperta")}
+SALVA = {1: ("pulsante", "Salva", ""), 2: ("pulsante", "Salva e chiudi", ""), 3: ("pulsante", "Annulla", ""), 4: ("pulsante", "Elimina", ""), 5: ("link", "Contatti", "")}
+for elenco, n, spiega, vale in ((QUOTE, 16, "Segna la quota di Conti Sara come pagata per dicembre", 15), (QUOTE, 18, "Apri la scheda Quote", 19), (SALVA, 3, "Salva le modifiche", 1), (SALVA, 3, "Salva e chiudi la finestra", 2), (SALVA, 4, "Clicco su «Annulla»", 3),
+                                (QUOTE, 15, "Segna la quota di Conti Sara come pagata per dicembre", 0), (QUOTE, 16, "Tolgo il pagamento di Sara", 0), (QUOTE, 16, "Correggo il pagamento segnato per sbaglio", 0), (QUOTE, 14, "Apro il menu del mese", 0),
+                                (QUOTE, 14, "Segna pagata la quota", 0), (SALVA, 3, "Chiudi senza salvare", 0), (SALVA, 1, "Salva e chiudi la scheda", 0), (SALVA, 5, "Vedo i contatti", 0), (QUOTE, 13, "Segna come pagata", 0), (QUOTE, 99, "Segna come pagata", 0), (QUOTE, 16, "", 0)):
+    ver(V._il_suo_numero(elenco, {"numero": n, "spiegazione": spiega}) == vale, f"«{spiega}» col {n}: {'il ' + str(vale) if vale else 'resta quello'}", V._il_suo_numero(elenco, {"numero": n, "spiegazione": spiega}))
+for in_piu in ({"nome": "Togli il pagamento"}, {"testo": "x"}, {"doppio": True}):
+    ver(V._il_suo_numero(QUOTE, {"numero": 16, "spiegazione": "Segna come pagata", **in_piu}) == 0, f"con {in_piu} non si cambia")
+PRESA = "Adesso, finestra «Condominio Verdolini» (usa questi numeri con pc_clicca_elemento):\n1. voce di elenco: 3 | Conti Sara | Da pagare (scelta)\n2. pulsante: Segna come pagata\n3. pulsante: Togli il pagamento"
+r = V.intendi(con(PRESA, "schermo_elementi", {}, {"pc_id": "p1", "user_message": "segna che Conti Sara ha pagato"}), "pc_clicca_elemento", {"numero": 3, "spiegazione": "Segna la quota di Conti Sara come pagata"})
+ver(r[1].get("numero") == 2 and r[1].get("nome") == "Segna come pagata", "e prima di cliccare il numero diventa quello giusto", r)
+
+t0 = time.time()
+for lungo in ("segna " * 60, "a" * 300, "«" * 300, "clicco " * 40):
+    for _ in range(20):
+        V._il_suo_numero({**{i: ("pulsante", f"Segna {i} come {'x' * 40}", "") for i in range(300)}, 900: ("pulsante", "Zeta", "")}, {"numero": 900, "spiegazione": lungo})
+ver(time.time() - t0 < 2, "trecento pulsanti: resta svelto", f"{time.time() - t0:.1f} s")
 t0 = time.time()
 for lungo in ("invece di " * 3000, "auguri pina con " * 2000, "a" * 30000, "6 - " * 5000):
     V._al_posto_di_quello({"user_message": lungo}, "Auguri Pina", "Buon compleanno"), V.pc_pagina.voce_detta(INTERNI, lungo), V.pc_pagina.voce_detta([lungo[:200] + str(i) for i in range(300)], "6")
 ver(time.time() - t0 < 1.5, "con testi enormi resta svelto", f"{time.time() - t0:.1f} s")
+
+# ---------------------------------------------------------------- un clic, da solo, su una tendina gia' scelta (26/12/2026, con un'AI vera: «Treno», ed era gia' sul treno giusto)
+TRENO = ("Browser di Jack, mano 1: «Treno Storico Verdolini» (https://trenostorico-verdolini.test/prenota). Usa questi numeri con pc_browser_clicca (mano 1):\n1. link: Home\n"
+         "2. menu a tendina: Treno (contiene «lunedì 29 marzo, mattina») (si sceglie tra: «Scegli», «lunedì 29 marzo, pomeriggio»)\n3. menu a tendina: Dove salite (contiene «Scegli») (si sceglie tra: Ponte Alto, Borgo Nuovo)\n"
+         "4. menu a tendina: Ordina per (contiene «Prezzo»)\n5. campo di testo: Adulti\n6. pulsante: Prenota")
+s = con(TRENO, "browser_apri", {"mano": 1}, {"pc_id": "p1", "user_message": "prenota il treno di Pasquetta"})
+r = V.gia_li(s, "pc_browser_clicca", {"mano": 1, "numero": 2, "nome": "menu a tendina: Treno"})
+ver(r.startswith("NON CLICCATO") and "«lunedì 29 marzo, mattina»" in r and "pomeriggio" in r and '"nome": "Treno"' in r and "vai avanti" in r, "«clicca Treno», ed e' gia' scelto: dice che cosa c'e', e come si cambia", r)
+ver(V.gia_li(s, "pc_browser_clicca", {"numero": 2}).startswith("NON CLICCATO"), "anche col numero solo")
+for chi, a in (("ancora su «Scegli»: le voci le dice il PC", {"mano": 1, "nome": "Dove salite"}), ("un menu fatto coi pulsanti: il clic lo apre", {"mano": 1, "nome": "Ordina per"}), ("un pulsante", {"mano": 1, "nome": "Prenota"}),
+               ("un campo", {"mano": 1, "nome": "Adulti"}), ("una voce da scegliere", {"mano": 1, "nome": "Treno", "testo": "lunedì 29 marzo, pomeriggio"}), ("dentro una fila lo sa gia' passi_pc", {"mano": 1, "nome": "Treno", "serie": "s"}),
+               ("col tasto destro", {"mano": 1, "nome": "Treno", "tasto": "destro"})):
+    ver(V.gia_li(s, "pc_browser_clicca", a) == "", f"si clicca: {chi}", V.gia_li(s, "pc_browser_clicca", a))
+s = con(CONDOMINIO, "schermo_elementi", {}, {"pc_id": "p1", "user_message": "metti le letture"})
+ver(V.gia_li(s, "pc_clicca_elemento", {"numero": 2, "nome": "Interno"}) == "", "in un programma il clic apre la tendina: si fa")
 
 print(f"\n{sum(esiti)}/{len(esiti)}")
 sys.exit(0 if all(esiti) else 1)

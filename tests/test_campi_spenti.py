@@ -184,7 +184,7 @@ ver(p.dati == NOLEGGI, "se gli chiede davvero qualcosa aspetta lui", p.dati["110
 # ---- l'altra riga, con la scheda cambiata e l'elenco acceso: li' si ferma ancora
 p = Costumi(elenco_spento=False)
 r, volte = jack(p, CHIESTO, APRI, [("pc_scrivi_testo", {"nome": "Telefono", "testo": "333 5550128"})], [("pc_clicca_elemento", {"nome": "104 | Elsa Sartini | Il moschettiere | 44"})], "Ecco.")
-ver("NON CLICCATO: prima salva" in "\n".join(visti(volte)) or "NON CLICCATO" in visti(volte)[-1], "un'altra riga con la scheda da salvare: si ferma", visti(volte)[-1][:400])
+ver("NON CLICCATO" in "\n".join(visti(volte)) and p.dati == NOLEGGI, "un'altra riga con la scheda da salvare: si ferma", visti(volte)[-1][:400])
 
 # ---- a pezzi
 st = {"pc_id": "p"}

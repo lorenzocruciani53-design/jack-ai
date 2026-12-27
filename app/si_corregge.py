@@ -40,6 +40,7 @@ class Cambio:
     dell_altra: frozenset = frozenset()   # se non e' certo: di che cosa parla l'altra volta che dice il valore di prima («piega 20 euro»)
     sola: bool = False        # in tutta la richiesta non c'e' un altro valore di quel tipo
     con: tuple = field(default=(), repr=False)   # quello che cambia insieme: «dal 3 al 5 marzo, volevo dire aprile»
+    dove: tuple = field(default=(), repr=False, compare=False)   # nel testo di _piano: ((da, a) del valore di prima, (da, a) della correzione, quello che dice in piu')
 
 
 # ---- come si dicono
@@ -393,9 +394,13 @@ def _ora_detta(h: int, minuti: int) -> str:
     return f"{h}:{minuti:02d}"
 
 
+# «Alle 8 e 45, anzi facciamo 8 e 30»: poco prima parlava gia' di un'ora coi minuti.
+_GIA_UN_ORA = re.compile(r"\b(?:alle|dalle|delle|ore|le) (?:[01]?\d|2[0-4]) ?(?:[:.] ?[0-5]\d|e (?:[0-5]?\d|mezz[ao]|un quarto|(?:3|tre) quarti)|meno )[^.!?\n\d]{0,40}(?:\b(?:alle|dalle|le|ore) \d{1,2}(?! ?(?:euro|€|person|post|pezz|copi))[^.!?\n\d]{0,20})?$")
+
+
 def _come_ore(m: re.Match) -> str:
     """«alle 5 e mezza» → «alle 5:30», «alle 5 meno un quarto» → «alle 4:45»."""
-    if m["marca"] and (m["e"] or m["meno"] or "").isdigit():   # «no 5 e 30»: non si sa
+    if m["marca"] and (m["e"] or m["meno"] or "").isdigit() and not _GIA_UN_ORA.search(m.string[max(0, m.start() - 60):m.start()]):   # «no 5 e 30»: non si sa
         return m[0]
     e = m["e"] or m["meno"]
     minuti = int(e) if e.isdigit() else _MINUTI[e]
@@ -714,6 +719,20 @@ def _regge(t: str, i: int, b: _Valore, debole: bool, valori: list[_Valore], fra:
     return bool(b.tipo in ("misura", "numero") and dopo and dopo.tipo in ("ora", "giorno", "settimana", "quando") and dopo.da - i <= 1 and set(dopo.p) & {"per", "entro", "for", "by", "fur", "pour", "para"})
 
 
+_LO_RIDICE = re.compile(r" ?[,.]{0,3} ?(?:si'?|ecco|esatto|giusto|proprio|ok|yes|yeah|right|ja|genau|oui|sim|eso)(?:,? (?:si'?|ecco|esatto|giusto|ok|yes|ja|oui|sim))?,? ")
+
+
+def _ribadito(t: str, i: int, nuovi: list[_Valore], valori: list[_Valore]) -> int:
+    """«anzi no, venerdì 15, sì, venerdì, e si fermano due notti»: ha solo ridetto quello nuovo, non e' un'altra cosa. Ritorna dove finisce (26/12/2026)."""
+    while m := _LO_RIDICE.match(t, i):
+        v = next((v for v in valori if v.da == m.end()), None)
+        if not v or not any(v.v.get("sett") == b.v.get("sett") if v.tipo == "settimana" and b.tipo in ("settimana", "giorno") else
+                            v.tipo == b.tipo and (_quanto(v.v["n"]) == _quanto(b.v["n"]) if v.tipo == "numero" else _detto(v)[:2] == _detto(b)[:2] or v.tipo == "giorno" and _stesso("giorno", _detto(b), v)) for b in nuovi):
+            break
+        i = v.a
+    return i
+
+
 def _un_totale(a: _Valore, b: _Valore, valori: list[_Valore]) -> bool:
     """«Il pacco pesa 3 kg, anzi 2 kg di libri e 1 kg di vestiti»: forse dice com'e' fatto, e non si corregge."""
     k = next((k for k, v in enumerate(valori) if v is b), len(valori))
@@ -747,6 +766,12 @@ def _perche(t: str, i: int, chiesto_piano: str) -> str:
 
 
 @functools.lru_cache(maxsize=64)
+def _senza_euro(a: _Valore, v: _Valore) -> bool:
+    """«20 euro a Paolo e 20 a Lucia, anzi 30 a Lucia»: sono gli stessi 20 euro, e quelli di Paolo restano (26/12/2026)."""
+    nudo = a if a.tipo == "numero" else v
+    return {a.tipo, v.tipo} == {"numero", "soldi"} and not nudo.cosa and _quanto(a.v["n"], True) == _quanto(v.v["n"], True)
+
+
 def _lette(testo: str, giorno: datetime.date) -> tuple[tuple[Cambio, ...], tuple[Cambio, ...]]:
     """(le correzioni, i dubbi): nei dubbi c'e' una parola che di solito corregge, ma la frase si puo' leggere anche in un altro modo."""
     if not _C_E_UNA_MARCA.search(liscio(testo[:6000])):
@@ -810,6 +835,7 @@ def _lette(testo: str, giorno: datetime.date) -> tuple[tuple[Cambio, ...], tuple
             fino = m1.end() if nudo and (m1 := _COMPOSTO.match(t, fino)) else fino   # «12, anzi 14 sacchi a pelo»
         elif coppie[-1][0].tipo == "numero" and coppie[-1][0].cosa:
             fra = fra.replace(" " + coppie[-1][0].cosa, "", 1)
+        fino = _ribadito(t, fino, nuovi, valori)
         regge = _regge(t, fino, nuovi[-1], debole, valori, fra)
         la_cosa = _detta_dopo(t, fino, nuovi[-1]) if len(coppie) == 1 and coppie[0][0].tipo in _CONTATI and t[coppie[0][0].a:fine].strip() in ("", coppie[0][0].cosa) else frozenset()
         if nudo and not la_cosa:   # «ordina 5, anzi 6 casse»
@@ -828,10 +854,11 @@ def _lette(testo: str, giorno: datetime.date) -> tuple[tuple[Cambio, ...], tuple
         del_motivo = range(fine_parte, fine_parte + (_PERCHE.match(t, fine_parte).end() - fine_parte if motivo and _LO_SBAGLIO.search(motivo) else 0))
         for c, a, b in cc:
             altri = [v for v in valori if v is not a and v not in nuovi and v.da not in del_motivo]
-            uguali = [v for v in altri if (_stesso(c.tipo, c.da, v) or c.tipo == v.tipo == "numero" and not v.cosa and _quanto(v.v["n"]) == c.da[0]) and not _NEGATO.search(t[max(0, v.da - 24):v.da])]
+            uguali = [v for v in altri if (_stesso(c.tipo, c.da, v) or c.tipo == v.tipo == "numero" and not v.cosa and _quanto(v.v["n"]) == c.da[0] or _senza_euro(a, v)) and not _NEGATO.search(t[max(0, v.da - 24):v.da])]
             c.certo = not uguali
             c.sola = not [v for v in altri if v.tipo == c.tipo and v is not a.altro and not _stesso(c.tipo, c.a, v) and v not in (x for x, _y in usati)]
             c.intorno, c.motivo = la_cosa or _di_che_cosa(t, valori, a, fine, nuovi), motivo
+            c.dove = ((a.da if c.tipo == "ora" else a.qui, a.a), (fine, fino), " ".join(t[x.da:x.a].strip() for x in nuovi if not any(x is y for _x, y in coppie)))
             altre = [_di_che_cosa(t, valori, v) for v in uguali]
             c.dell_altra = frozenset().union(*altre) if all(altre) else frozenset()
             if a.altro and c.tipo == "giorno" and c.da[0] == c.a[0] and a.altro.v.get("mese") == c.da[1]:   # «dal 3 al 5 marzo, volevo dire aprile»: anche il 3 e' di aprile
@@ -854,6 +881,20 @@ def _in_fila(fatte: list[Cambio], usati: list[tuple[_Valore, _Valore]]) -> tuple
 def correzioni(testo) -> list[Cambio]:
     """Le correzioni di quella richiesta, nell'ordine: solo quelle che si leggono in un modo solo."""
     return list(_lette(testo, datetime.date.today())[0]) if isinstance(testo, str) else []
+
+
+def con_l_ultima(testo) -> str:
+    """La richiesta come se non si fosse mai corretto: «arrivano venerdì 15 gennaio e si fermano 2 notti». Serve alle regole che cercano un giorno, un'ora o una quantita'; se non si e' corretto, o non e' certo, e' quella di prima.
+
+    26/12/2026, un'AI vera: aveva messo il 15, giusto, e l'app la fermava: «l'utente ha detto giovedì quattordici»."""
+    if not isinstance(testo, str) or not (cc := [c for c in correzioni(testo) if c.dove]):
+        return testo if isinstance(testo, str) else ""
+    t, via = _piano(testo), {c.dove[1]: c.dove[2] for c in cc}
+    pezzi = [(da, a, f" {x} " if x else " ") for (da, a), x in via.items()]
+    pezzi += [(*c.dove[0], re.sub(r"\A(?:il |l')(?=\d)", "", c.nuovo)) for c in cc if not any(da <= c.dove[0][0] < a for da, a in via)]   # «al il 21»
+    for da, a, metti in sorted(set(pezzi), reverse=True):
+        t = t[:da] + metti + t[a:]
+    return _bello(re.sub(r" {2,}", " ", t)) + testo[6000:]
 
 
 _NOME = r"[A-ZÀ-Þ][\w'’]{1,30}(?: [A-ZÀ-Þ][\w'’]{1,30})?"

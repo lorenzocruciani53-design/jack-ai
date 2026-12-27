@@ -37,6 +37,13 @@ for detto in ("Seleziona prima una riga dell'elenco.", "Prima seleziona un clien
 for detto in ("Riconsegna registrata.", "Il campo Nome è obbligatorio.", "Cliente salvato", "Impossibile stampare: la stampante è spenta", "Vuoi eliminare la riga selezionata?", "File not found", "Seleziona tutto", "La riga selezionata è stata eliminata"):
     ver(not P._VUOLE.search(detto), f"e questo no: «{detto}»")
 
+# comunque si chiami quello che c'e' nell'elenco (26/12/2026: «Seleziona prima un condomino.» non lo capiva nessuno)
+for detto in ("Seleziona prima un condomino.", "Seleziona prima una bicicletta", "Prima scegli l'alunno.", "Select first a patient.", "Please first select a booking", "Bitte wählen Sie zuerst einen Patienten.", "Seleccione primero un alumno."):
+    ver(P.vuole(detto), f"vuole prima la riga: «{detto}»")
+for detto in ("Scegli prima una data.", "Seleziona prima un mese", "Prima scegli la stampante", "Scegli prima la cartella di destinazione", "Please first choose a date", "Bitte wählen Sie zuerst ein Datum", "Il condomino è stato salvato.", ""):
+    ver(not P.vuole(detto), f"questa e' una casella, non una riga: «{detto}»")
+ver(not P.vuole("Seleziona prima un condomino.", "Adesso, finestra «Quote»:\n1. menu a tendina: Condomino (si sceglie tra: «Conti Sara», «Conti Paolo»)"), "se il condomino si sceglie da un menu a tendina, nessuna riga")
+
 RIGHE = ["401 | Belli Orazio | Tipo | ZA 118 BC", "406 | Fabbrini Carla | Polo | ZE 209 LS", "411 | Conti Ugo | Panda | ZF 902 CM", "415 | Fabbri Ivo | Golf | ZG 512 KL", "420 | Verdolini Pia | Yaris | ZH 733 PD"]
 TITOLO, RITIRATE, ARRIVATI = "Deposito pneumatici", [], []
 

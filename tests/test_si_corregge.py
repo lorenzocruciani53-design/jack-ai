@@ -29,6 +29,10 @@ c = S.correzioni("il dentista spostalo dalle 10, anzi dalle 11, e quello delle 1
 ver(len(c) == 1 and not c[0].certo, "le 10 servono ancora: non si toccano", c)
 n = S.nota(CARTELLO)
 ver("«11 gennaio», e non piu' «10 gennaio»" in n and "corriere" in n and "per altri non va scritto" in n, "la nota per l'AI: che cosa vale e che cosa non va scritto", n)
+for detto, vale, prima in (("Ritrovo alle 8 e 45, anzi facciamo 8 e 30, davanti alla chiesa", "8:30", "8:45"), ("ritrovo alle 8 e mezza anzi facciamo 8 e 45", "8:45", "8:30"), ("ci vediamo alle 9 e 15 anzi no 10 e 20 al bar", "10:20", "9:15"),
+                           ("alle 8 e 45 parte il pullman. Porta 3 panini, anzi 5 e 20 bicchieri", "5 panini", "3 panini")):
+    ver(f"{vale}», e non piu'" in S.nota(detto) and f"{prima}»." in S.nota(detto), f"«{detto[:60]}»: vale {vale}", S.nota(detto))
+ver(S.nota("siamo in 5, no 5 e 30 euro a testa") == "", "«5 e 30 euro» non è un'ora", S.nota("siamo in 5, no 5 e 30 euro a testa"))
 ver("«Paolo», e non piu' «Marco»" in S.nota("Manda un messaggio a Marco, anzi no, a Paolo") and S.nota("Manda un messaggio a Paolo") == "", "anche un nome")
 m = [{"role": "system", "content": "x"}, {"role": "user", "content": "Prenota alle 4, anzi alle 5"}, {"role": "assistant", "content": ""}, {"role": "tool", "content": "y"}]
 ver(S.in_fondo(m, S.dei_messaggi(m))[1]["content"].startswith("Prenota alle 4, anzi alle 5\n\n[Nota dell'app: ") and m[1]["content"] == "Prenota alle 4, anzi alle 5" and S.in_fondo(m, "") is m, "la nota va in fondo alle sue parole, in una copia")

@@ -59,12 +59,13 @@ def segna(stato: dict, pc: str, azione: str, a: dict | None, esito: dict) -> Non
         stato["scrittura_a_meta"] = str(esito.get("testo") or "").startswith("PAUSA")
         if esito.get("ok"):
             stato["scritto_nel"] = pc_pagina.corto(_nome(str((a or {}).get("nome") or "")))
-    testo, nuovo, scelte, servono, grigi = str(esito.get("testo") or esito.get("errore") or ""), {}, {}, set(), set()
+    testo, nuovo, scelte, servono, grigi, crude = str(esito.get("testo") or esito.get("errore") or ""), {}, {}, set(), set(), {}
     for m in _RIGA.finditer(testo):
         if m[2] == "menu a tendina" and (tra := _SI_SCEGLIE.search(m[3])):
             scelte[pc_pagina.piano(_nome(m[3]))] = pc_pagina.voci_dette(tra[1])
         dentro = _CONTIENE.search(m[3]) or (_COM_E.search(m[3]) if m[2] in _SI_SPUNTA else _APERTA.search(m[3]) if m[2] == "scheda" else None)
         nuovo.setdefault(int(m[1]), (m[2], _nome(m[3]), dentro[1] if dentro else ""))
+        crude.setdefault(int(m[1]), m[3][:500])
         if _SPENTO.search(re.sub(r"«[^»\n]*»", "", m[3])):
             grigi.add(int(m[1]))
         if m[2] in _CAMPI and _SERVE.search(m[3]):
@@ -96,9 +97,24 @@ def segna(stato: dict, pc: str, azione: str, a: dict | None, esito: dict) -> Non
         per_ognuno.segna(stato, chi, nuovo, testo)
         from . import elenco_di_prima
         elenco_di_prima.segna(stato, chi, (stato.get("dove_pc") or {}).get(chi) or "", (stato.get("titoli_pc") or [""])[-1], testo)
+    r_pc = stato.setdefault("righe_pc", {})
+    r_pc[chi] = {**((r_pc.get(chi) or {}) if insieme else {}), **crude}
     s_pc, v_pc = stato.setdefault("scelte_pc", {}), stato.setdefault("servono_pc", {})   # prima: il primo elenco di tutti puo' arrivare con un gesto non riuscito, e qui si fermava tutto
     s_pc[chi] = {**((s_pc.get(chi) or {}) if insieme else {}), **scelte}
     v_pc[chi] = {*((v_pc.get(chi) or ()) if insieme else ()), *servono}
+
+
+def crude(stato: dict, nome: str, a: dict) -> dict:
+    """Le righe dell'elenco com'erano scritte, coi segni: {8: "Grassi Elena | 3 (scelta)"}, {3: "Rimuovi (di: Zaino 30 litri)"}."""
+    return (stato.get("righe_pc") or {}).get(_chiave(nome, str(stato.get("pc_id") or ""), a)) or {}
+
+
+SCELTA = re.compile(r"\((?:[^()«»\n]{0,60}, )?scelta(?:, [^()«»\n]{0,60})?\)(?:\s*\[[^\]\n]{1,30}\])?\s*\Z")
+
+
+def righe_scelte(stato: dict, nome: str, a: dict) -> list[int]:
+    """I numeri delle righe che il computer dice scelte adesso: «2. voce di elenco: Conti Paolo | 12/12/2026 (scelta)»."""
+    return [n for n, c in crude(stato, nome, a).items() if SCELTA.search(c)]
 
 
 def obbligatori(stato: dict, nome: str, a: dict) -> set:
@@ -462,6 +478,53 @@ def _riga_col_numero(elenco: dict, detto, numero: int = 0) -> int:
     return n if len(set(dette) & set(tutte[n])) == len(set(dette)) else 0
 
 
+_SI_PREME = ("pulsante", "voce di menu", "link", "scheda", "icona")
+_CLICCO = re.compile(r"^(?:(?:ora|adesso|poi|quindi)\s)?(?:(?:clicc\w{1,4}|prem\w{1,4}|us\w{1,3}|click|press|tap)\s)?(?:(?:su|sul|sulla|sull|il|la|lo|l|on|the)\s){0,2}")
+_COME_SI_CHIAMA = r"(?:pulsante|bottone|tasto|scheda|menu|voce|link|collegamento|comando|button|tab|item)"
+
+
+def _simili(una: str, altra: str) -> bool:
+    """«pagata» e «pagamento», «segno» e «segna»: le prime lettere uguali, almeno quattro e tre quinti della piu' corta."""
+    n = next((i for i, (x, y) in enumerate(zip(una, altra)) if x != y), min(len(una), len(altra)))
+    return una == altra or n >= 4 and n >= 0.6 * min(len(una), len(altra))
+
+
+def _lo_nomina(piana: str, detto: list[str], nome: str) -> bool:
+    """«Segna la quota di Conti come pagata» nomina «Segna come pagata»: tutte le sue parole, in fila. Un nome di una parola sola vale fra virgolette, dopo «pulsante», o se apre la frase («Salva le modifiche»)."""
+    sue = re.findall(r"\w+", pc_pagina.piano(nome[:80]))
+    if not sue or len(sue) > 6 or not any(len(p) >= 4 for p in sue):
+        return False
+    if len(sue) == 1:
+        prima = re.findall(r"\w+", _CLICCO.sub("", " ".join(detto)))[:1]
+        return bool(prima) and _simili(prima[0], sue[0]) or bool(re.search(rf"[«\"“*'‘]{{1,2}}{re.escape(sue[0])}[.…»\"”*'’]|\b{_COME_SI_CHIAMA} {re.escape(sue[0])}\b", piana))
+    dove = 0
+    for p in sue:
+        i = next((i for i in range(dove, len(detto)) if detto[i] == p or len(p) >= 4 and _simili(detto[i], p)), -1)
+        if i < 0:
+            return False
+        dove = i + 1
+    return True
+
+
+_NON_ADESSO = re.compile(r"\b(?:senza|non|evit\w*|prima|poi|dopo|cosi|invece|without|not|don|before|then|after|avoid|ohne|nicht|bevor|dann|sans|pas|avant|puis|sin|no|antes|luego|sem|nao|depois)\b")
+
+
+def _il_suo_numero(elenco: dict, a: dict) -> int:
+    """Il numero di quello che dice di voler premere, se quello che ha dato e' di un altro: contava una riga in piu', e invece di «Segna come pagata» premeva «Togli il pagamento» (26/12/2026). 0 = va bene il suo."""
+    n, spiega = _intero(a.get("numero")), pc_pagina.piano(str(a.get("spiegazione") or "")[:300])
+    detto = re.findall(r"\w+", spiega)[:60]
+    if n not in elenco or elenco[n][0] not in _SI_PREME or not detto or _NON_ADESSO.search(spiega) or any(a.get(k) for k in ("nome", "testo", "voce", "doppio", "x")) or _lo_nomina(spiega, detto, elenco[n][1]):
+        return 0
+    prima = next(iter(re.findall(r"\w{4,}", pc_pagina.piano(elenco[n][1]))), "")
+    if not prima or any(len(p) >= 4 and _simili(p, prima) for p in detto):
+        return 0
+    inizi = {p[:2] for p in detto}
+    sue = [k for k, v in elenco.items() if k != n and v[0] in _SI_PREME and pc_pagina.piano(v[1][:12]).lstrip(" «\"'“(*")[:2] in inizi and _lo_nomina(spiega, detto, v[1])]
+    lungo = max((len(elenco[k][1]) for k in sue), default=0)
+    sue = [k for k in sue if len(elenco[k][1]) == lungo]   # «Salva» e «Salva e chiudi»: vale quello detto per intero
+    return sue[0] if len(sue) == 1 else 0
+
+
 def intendi(stato: dict, nome: str, argomenti: dict, dopo: dict | None = None) -> tuple[str, dict]:
     """(lo strumento, i suoi dati) come li intendeva l'AI. «dopo»: i dati del gesto seguente, dentro una fila."""
     if nome == "pc_elementi" and isinstance(argomenti, dict):
@@ -479,6 +542,8 @@ def intendi(stato: dict, nome: str, argomenti: dict, dopo: dict | None = None) -
     elenco, a = _elenco(stato, nome, argomenti), dict(argomenti)
     if not elenco:
         return nome, argomenti
+    if suo := _il_suo_numero(elenco, a):
+        a.update(numero=suo, nome=elenco[suo][1])
     testo, numero = str(a.get("testo") or "").strip(), _intero(a.get("numero"))
     if m := _SOLO_NUMERO.match(str(a.get("nome") or "")):
         detto = int(m[1])
@@ -510,6 +575,11 @@ def intendi(stato: dict, nome: str, argomenti: dict, dopo: dict | None = None) -
     if nome in _CLICCA and not a.get("doppio") and str(a.get("tasto") or "").lower()[:5] not in ("destr", "right"):
         _n, tipo, suo, dentro = _di_chi(elenco, a, bool(testo))
         aspetta = str(a.get("mi_aspetto") or "").strip()
+        if tipo in ("casella", "scelta") or si_spunta(a.get("nome")):
+            a = _una_spunta(a, tipo, suo, aspetta)
+            if (tipo or "casella") == "casella" and a.get("acceso") is not False and _mai_quella(stato, suo or _senza_tipo(a.get("nome"))):   # «le novità non mandarmele»: un clic lì puo' solo toglierla
+                a = {k: v for k, v in a.items() if k != "mi_aspetto"} | {"acceso": False}
+            return nome, a
         testo = testo or str(a.get("voce") or "") if tipo == "menu a tendina" else testo
         if tipo == "menu a tendina" and not testo and aspetta and not (dopo and pc_pagina.piano(dopo.get("nome")) == pc_pagina.piano(aspetta)):
             testo = aspetta   # «clicca Persone, mi aspetto 4»: vuole il 4
@@ -525,6 +595,33 @@ def intendi(stato: dict, nome: str, argomenti: dict, dopo: dict | None = None) -
                 a["sostituisci"] = True   # riempire un campo gia' pieno vuol dire metterci questo, non aggiungerlo in fondo
             return _CLICCA[nome], a
     return nome, a
+
+
+def _mai_quella(stato: dict, casella) -> bool:
+    """Una casella che l'utente ha detto di non volere, con parole sue."""
+    from . import estranei, spunte   # solo qui: quasi nessun gesto e' una casella
+    return bool(str(casella or "").strip()) and spunte.non_la_vuole(casella, estranei.detto_da_lui(stato))
+
+
+_SPUNTA = re.compile(r"(?i)^\s{0,3}(?:\d{1,3}\.\s{0,2})?(?:casella|scelta)\s?:")
+
+
+def si_spunta(nome) -> bool:
+    """«casella: Mandatemi le novità»: detta cosi' non e' il pulsante che manda, anche se comincia allo stesso modo."""
+    return bool(_SPUNTA.match(str(nome or "")))
+
+
+def _una_spunta(a: dict, tipo: str, suo: str, aspetta: str) -> dict:
+    """Un clic su una casella. «Mi aspetto: deselezionata» e' come deve restare lei: lo si chiede cosi' al PC, che se e' gia' a posto non la tocca. E «Mandatemi le novità», «Prenoto anche il pranzo»,
+    «Confermo di aver letto» cominciano come il pulsante che chiude: spuntarle valeva come averlo premuto, e il lavoro risultava finito (26/12/2026)."""
+    a, casella = dict(a), tipo == "casella" or not tipo and re.match(r"(?i)^\s{0,3}(?:\d{1,3}\.\s{0,2})?casella", str(a.get("nome") or "")) is not None
+    if aspetta and (come := pc_pagina.stato_atteso(aspetta, suo or _senza_tipo(a.get("nome")))) is not None and (come or casella) and a.get("acceso") in (None, come):   # una scelta tonda non si toglie: se ne prende un'altra
+        a["acceso"] = come
+        a.pop("mi_aspetto", None)
+    from . import fine_lavoro, ha_risposto   # solo qui: si appoggiano a questo
+    if tipo and suo and not si_spunta(a.get("nome")) and (ha_risposto.finale(suo) or fine_lavoro._CHIUDE.search(suo)):
+        a["nome"] = f"{tipo}: {suo}"
+    return a
 
 
 def dove_scrivere(stato: dict, nome: str, a: dict) -> dict:
@@ -675,10 +772,16 @@ def si_perde(stato: dict, nome: str, a: dict) -> str:
 
 
 def gia_li(stato: dict, nome: str, a: dict) -> str:
-    """Il secondo clic di fila nello stesso campo: quello che si risponde al posto di rifarlo. "" = si clicca."""
+    """Il secondo clic di fila nello stesso campo, o un clic su una tendina di una pagina che ha gia' la sua voce: quello che si risponde al posto di farlo. "" = si clicca."""
     if nome not in _CLICCA or a.get("doppio") or a.get("serie") or str(a.get("tasto") or "").lower()[:5] in ("destr", "right"):
         return ""
-    numero, tipo, suo, _dentro = _di_chi(_elenco(stato, nome, a), a, True)
+    numero, tipo, suo, dentro = _di_chi(_elenco(stato, nome, a), a, True)
+    if nome == "pc_browser_clicca" and tipo == "menu a tendina" and dentro and not a.get("testo") and not a.get("voce") and (voci := scelte(stato, nome, a).get(pc_pagina.piano(suo))):
+        from . import modulo_a_posto   # solo qui: si appoggia a questo
+        if modulo_a_posto._SEGNAPOSTO.fullmatch(dentro):
+            return ""
+        pronta = json.dumps({"mano": _intero(a.get("mano")) or 1, "numero": numero, "nome": suo, "testo": "…"}, ensure_ascii=False)   # «si sceglie con pc_browser_scrivi», e basta: cambiava quella giusta (26/12/2026)
+        return f"NON CLICCATO: in «{suo[:60]}» c'e' gia' «{dentro[:60]}», e il clic non apre il menu. Se va bene cosi' vai avanti col campo dopo; se l'utente ne vuole un'altra: pc_browser_scrivi con {pronta}{pc_pagina.si_sceglie(voci)}."
     suo = suo or " ".join(str(a.get("nome") or "").split())
     if tipo not in (*_CAMPI, "") or not suo or stato.get("clic_nel_campo") != (nome, str(a.get("mano") or 1), pc_pagina.corto(suo)) or a.get("testo"):
         return ""

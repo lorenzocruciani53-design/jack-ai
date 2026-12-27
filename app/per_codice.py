@@ -597,8 +597,11 @@ def _foglio(stato: dict, voci: dict, chiesto: str) -> dict | None:
                 if kk and _estranei(r[des], voci[kk[0]][1]) or not kk and any(_somiglia(r[des], d) for k, (_c, d, _q) in voci.items() if d and (k not in prese or _nome(r[des]) == _nome(d))):
                     return None
             vuote = [i for i, n in enumerate(nomi) if n not in _VUOTA and corpo and all(r[i] in _VUOTA for r in corpo)]
-            dette = pronti_fogli._nominate([nomi[i] for i in vuote], chiesto)
-            meta = next((i for i in vuote if nomi[i] in dette), vuote[0] if len(vuote) == 1 and _QTA.fullmatch(liscio(nomi[vuote[0]])) else None)
+            dette, piano = pronti_fogli._nominate(nomi, chiesto), liscio(chiesto)
+            intero = lambda n: re.search(rf"(?<!\w){re.escape(liscio(n))}(?!\w)", piano) is not None  # noqa: E731
+            altra = [n for i, n in enumerate(nomi) if i not in vuote and i != chi and n in dette and intero(n)]   # «riempi «Da incassare»», che ha gia' una casella piena: «Incassato», vuota, e' un'altra cosa (26/12/2026)
+            dette = [n for n in dette if intero(n) or not any(pronti_fogli._radici(n) & pronti_fogli._radici(x) for x in altra)]
+            meta = next((i for i in vuote if nomi[i] in dette), vuote[0] if len(vuote) == 1 and not altra and _QTA.fullmatch(liscio(nomi[vuote[0]])) else None)
             attesi = next((i for i, n in enumerate(nomi) if _ATTESI.match(liscio(n)) and i != meta and any(_del_foglio_excel(r[i]) is not None for r in corpo)), None)
             return {"dove": dove, "foglio": nome if testo.count("[Foglio: ") > 1 else "", "nomi": nomi, "corpo": corpo, "quali": [kk[0] if kk else None for kk in quali],
                     "chi": chi, "des": des, "meta": meta, "attesi": attesi, "voci": voci}

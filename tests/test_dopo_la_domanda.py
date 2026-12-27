@@ -65,6 +65,17 @@ ver("18:00" in r and len(giocatori()) == 5, "una domanda dell'utente resta una d
 # ---- 7. la funzione da sola
 S = {"sul_pc": True, "user_message": "Marco Grassi", "chiesto": "Marco Grassi", "messages": [{"role": "user", "content": "Marco Grassi"}], "detti_prima": [("user", PRIMA), ("assistant", QUALE)]}
 ver(D.lavoro(S) == PRIMA, "la richiesta che aspettava", D.lavoro(S))
+C = ("Nel programma del condominio segna che Conti ha pagato la quota di dicembre.", "Ci sono due Conti: Conti Paolo (interno 11, 70,00 euro) e Conti Paola (interno 4, 65,00 euro). Quale dei due?")
+M = ("Marco sabato non viene: toglilo dal foglio del campo", "Ci sono due Marco: Marco Grassi delle cinque e Marco Bruni delle sei. Quale Marco?")
+F = ("Sposta le foto del mare in una cartella nuova", "Vuoi che sposti anche quelle doppie?")
+for (prima, chiede), risponde, nuove in ((C, ("Paolo, quello dell'interno 11.", "sì segna Paolo", "allora segna che Paolo dell'interno 11 ha pagato i settanta euro di dicembre, grazie mille", "l'interno 11", "quello con la quota da 70 euro", "tutti e due", "il primo"),
+                                          ("Apri Spotify e metti un po' di musica", "adesso apri il sito della biblioteca comunale e cerca il romanzo di Moresca per il corso di lettura", "apri il foglio delle spese e aggiungi la bolletta della luce",
+                                           "scrivimi una lettera per il comune in cui chiedo il passo carrabile davanti al cancello", "no aspetta, prima apri la cartella delle foto e dimmi quante sono")),
+                                         (M, ("toglili tutti e due dal foglio", "quello delle cinque, e al suo posto metti Luca", "Grassi, e cambia anche l'orario degli altri alle 18 che si gioca più tardi"), ("cancella le foto doppie dalla cartella Mare",)),
+                                         (F, ("sì, e poi fammi un album", "Sì, spostale pure tutte e poi svuota la cartella vecchia", "yes, move the duplicates too"), ("Accendi le luci del salotto e abbassa il volume", "play some jazz music and turn the volume down"))):
+    for detto, e_la_stessa in [*((x, True) for x in risponde), *((x, False) for x in nuove)]:
+        s = {"sul_pc": "x", "detti_prima": [("user", prima), ("assistant", chiede)], "messages": [{"role": "user", "content": detto}], "chiesto": detto}
+        ver(bool(D.lavoro(s)) == e_la_stessa, f"«{detto}»: {'risponde alla domanda' if e_la_stessa else 'una richiesta nuova'}", D.lavoro(s))
 for altro, perche in (({"sul_pc": False}, "senza il PC"), ({"modo": "piano"}, "quando si fa solo un piano"), ({"richiesta_intera": "x"}, "dentro una tappa"), ({"detti_prima": []}, "senza niente prima"), ({"detti_prima": [("assistant", QUALE)]}, "senza la richiesta"),
                       ({"detti_prima": [("user", PRIMA), ("assistant", "Fatto, l'ho tolto.")]}, "se Jack non chiedeva niente"), ({"detti_prima": None}, "con uno stato a meta'"), ({"detti_prima": [("user", None), ("assistant", None)]}, "con messaggi vuoti")):
     ver(D.lavoro({**S, **altro}) == "", f"niente {perche}", D.lavoro({**S, **altro}))

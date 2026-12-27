@@ -43,6 +43,38 @@ for perche, s, scritto in (
 ver(N.rimetti(st(), "ricerca_web", {"domanda": "Michela Brini"}) == {"domanda": "Michela Brini"} and N.rimetti(st(), "pc_file_cambia", {"file": ["Michela Brini.pdf"]}) == {"file": ["Michela Brini.pdf"]}, "chi cerca, e il file che deve trovare, restano com'erano")
 ver(N.rimetti(st(), "crea_file", {"x": None, "n": 3, "v": [[], {}, "", 2.5, None]}) == {"x": None, "n": 3, "v": [[], {}, "", 2.5, None]}, "argomenti strani")
 
+# ---- le ditte
+import carte_finte as CF  # noqa: E402
+
+DITTE = CF.lette(CF.PREVENTIVI, "Portoncino")
+sd = lambda chiesto=CF.PORTONCINO, altri=None: st(chiesto, {**DITTE, **(altri or {})})  # noqa: E731
+for scritto, giusto in (("Vedralba", "Verdalba"), ("VEDRALBA", "VERDALBA"), ("Infissi Vedralba", "Infissi Verdalba"), ("Serramenti Acquachiera", "Serramenti Acquachiara"), ("Acquachiera", "Acquachiara"), ("Serramenti Pontelugno", "Serramenti Pontelungo"),
+                        ("Falegnamria Tre Querce", "Falegnameria Tre Querce"), ("Portoncini Belsoole", "Portoncini Belsole"), ("Porte Verdolni", "Porte Verdolini"), ("Vedralba Srl", "Verdalba Srl")):
+    a = N.rimetti(sd(), "crea_file", {"titolo": "Preventivi", "fogli": [{"nome": "x", "righe": [["Ditta", "Prezzo"], [scritto, 1780]]}]})
+    ver(a["fogli"][0]["righe"] == [["Ditta", "Prezzo"], [giusto, 1780]], f"una ditta: «{scritto}» diventa «{giusto}»", a)
+ver(N.rimetti(sd(), "crea_file", CF.FOGLIO_AMBRA)["fogli"][0]["righe"][3][0] == "Verdalba", "nel foglio di un'AI vera")
+for che, a, giusto in (("una tabella scritta come testo", {"sezioni": [{"testo": "Ditta;Prezzo\nVedralba;1.780,00\nSerramenti Acquachiera;1.620,00"}]}, "Ditta;Prezzo\nVerdalba;1.780,00\nSerramenti Acquachiara;1.620,00"),
+                       ("una riga coi nomi delle colonne", {"righe": [{"Ditta": "Vedralba", "Prezzo": 1780}]}, "Verdalba"), ("il titolo di una lettera", {"titolo": "Lettera per Vedralba"}, "Lettera per Verdalba"),
+                       ("il nome della cartella", {"in": "Documenti/Portoncino/Vedralba"}, "Documenti/Portoncino/Verdalba"), ("i nomi nuovi dei file", {"nomi": ["Preventivo Vedralba.pdf"]}, "Preventivo Verdalba.pdf"),
+                       ("a chi e' la lettera", {"sezioni": [{"testo": "Spett.le Vedralba,\naccetto il preventivo."}]}, "Spett.le Verdalba,\naccetto"), ("in mezzo al testo, con la parola accanto", {"testo": "Ho scelto la Serramenti Acquachiera perché costa meno."}, "Serramenti Acquachiara perché")):
+    ver(giusto in str(N.rimetti(sd(), "crea_file", a)).replace("\\n", "\n"), che, N.rimetti(sd(), "crea_file", a))
+ver(N.nella_risposta(sd(), "La più conveniente è Serramenti Pontelugno.") == "La più conveniente è Serramenti Pontelungo.", "anche nella risposta, se la parola accanto e' la stessa")
+etichetta = {"o1": "ORDINE\nn. 4\nCliente: Ristorante Lucertola\nTavoli 3", "o2": "ORDINE\nn. 5\nCliente: Hotel Miramonti\nSedie 12", "o3": "PREVENTIVO N. 8\nLavanderia Bollicina\nTende 4"}
+for scritto, giusto in (("Ristorante Lucertolla", "Ristorante Lucertola"), ("Mirramonti", "Miramonti"), ("Lavanderia Bolicina", "Lavanderia Bollicina")):
+    a = N.rimetti(st("fammi un foglio coi clienti", etichetta), "crea_file", {"tabella": [["Cliente", "Quanti"], [scritto, 3]]})
+    ver(a["tabella"][1][0] == giusto, f"dopo «Cliente:», o sotto al titolo: «{scritto}»", a)
+
+for perche, s, scritto in (
+        ("cambia solo l'ultima lettera", st(documenti={"a": "FALEGNAMERIA FERRI\nPreventivo"}), "Falegnameria Ferro"), ("il singolare", sd(), "Portoncino"), ("l'ha detto l'utente", sd("Il preventivo di Vedralba non c'è, vero?"), "Vedralba"),
+        ("sta scritto in un altro documento", sd(altri={"z": "Consegnato alla Vedralba"}), "Vedralba"), ("gli somigliano in due", sd(altri={"z": "INFISSI VERDELBA\nPreventivo"}), "Verdulba"), ("due lettere diverse", sd(), "Verdelbo"), ("un'altra iniziale", sd(), "Berdalba"),
+        ("una parola qualunque", st(documenti={"a": "FORNITURE ELETTRICHE BLU\nlampade", "b": "IDRO NORD\ntubi", "c": "ELETTRA\ncavi"}), "Fornitore"), ("un nome di persona", st(documenti={"a": "MARTINO SRL\nx"}), "Martina"), ("una parola corta", st(documenti={"a": "BLUES\nx"}), "Blueh"),
+        ("una parola che nei documenti c'e' anche in piccolo", st(documenti={"a": "MERCATO\nil mercato del giovedì"}), "Mercanto"), ("quella giusta", sd(), "Serramenti Acquachiara"), ("una ditta che non c'entra", sd(), "Vetreria Montalba")):
+    a = {"titolo": "x", "tabella": [["Ditta", "Prezzo"], [scritto, 10]], "sezioni": [{"testo": f"Ho sentito {scritto} ieri."}]}
+    ver(N.rimetti(s, "crea_file", a) == a and N.nella_risposta(s, f"Ecco {scritto}.") == f"Ecco {scritto}.", f"una ditta, non si tocca: {perche}", N.rimetti(s, "crea_file", a))
+a = {"titolo": "Preventivi", "tabella": [["Vedralba", "Prezzo"], ["Tre Querce", 1859]]}
+ver(N.rimetti(sd(), "crea_file", a) == a and N.rimetti(sd(), "crea_file", {"testo": "Da vedere: Vedralba è chiusa."})["testo"] == "Da vedere: Vedralba è chiusa.", "da sola in mezzo a una frase, o fra i nomi delle colonne, resta com'e'")
+ver(N.rimetti(sd(), "pc_file_cambia", {"file": ["Vedralba.pdf"], "cerca": "Vedralba"}) == {"file": ["Vedralba.pdf"], "cerca": "Vedralba"}, "e il file da trovare anche")
+
 # ---- una richiesta intera
 c.pulita()
 (c.DOC / "Attestati").mkdir(parents=True)

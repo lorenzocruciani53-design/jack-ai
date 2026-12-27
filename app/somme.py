@@ -486,7 +486,11 @@ def a_mente(stato: dict, chiesto: str, risposta: str) -> str:
     """Quello che non va nel totale che sta per dire, detto a Jack. "" = va bene."""
     if meta := _uno_di_due(stato, chiesto, risposta):
         return meta
-    if s := _somma_sbagliata(risposta):
+    if (s := _somma_sbagliata(risposta)) and s.voci:   # «Cartiera: 112,20 € (caffè 140 × 0,50 + …)» (26/12/2026): il totale era quello giusto, e i caffe' quelli della Stazione. Quale dei due correggere non si indovina
+        non_tornano = "; ".join(f"«{x.conto[:200]}» fa {x.giusto}, non {x.detto}" for x in [x for x in conti_giusti.sbagliati(risposta) if x.voci and not x.poco][:8])
+        return (f"Questi conti non tornano: {non_tornano}. In ognuno e' sbagliato o il totale o quello che hai messo nel conto: riguarda nel documento i numeri e i prezzi proprio di quella voce, note comprese, e rifalli"
+                + (" con calcola" if "calcola" in str(stato.get("nomi_attivi") or "") else "") + ". Poi riscrivi la risposta coi numeri giusti dappertutto, e se quelli sbagliati li hai gia' scritti in un file correggi anche il file.")
+    if s:
         return (f"Il conto «{s.conto[:300]} = {s.detto}» e' sbagliato: fa {s.giusto}. Riscrivi la risposta col numero giusto dappertutto, anche dove il totale e' detto da solo e nei numeri che "
                 "ne vengono fuori.")
     if vuole(chiesto) and (no := _non_viene_da_li(stato, chiesto, risposta)):
@@ -541,7 +545,7 @@ def _inventato(stato: dict, chiesto: str, risposta: str, m: re.Match) -> str:
 def corretta(stato: dict, risposta: str) -> str:
     """La somma sbagliata, detta e ridetta: se i numeri sommati li ha letti davvero, a essere sbagliato e' il totale, e lo si cambia dappertutto."""
     for _ in range(4):
-        s = _somma_sbagliata(risposta)
+        s = next((s for s in conti_giusti.sbagliati(risposta) if not s.poco and not s.voci and "+" in s.conto), None)
         if not s or re.search(r"[×x*·÷/:]", s.conto):
             break
         letti = stato.get("letti_pc") or []

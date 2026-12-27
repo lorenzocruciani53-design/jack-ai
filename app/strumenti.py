@@ -5,6 +5,7 @@ operatori matematici e poche funzioni."""
 from __future__ import annotations
 
 import ast
+import json
 import math
 import operator
 import re
@@ -95,6 +96,24 @@ def _come_si_scrive(testo: str) -> str:
     testo = re.sub(r"\b(?:la )?met[aà] di (?=[\d(])", "0.5*", testo, flags=re.I)
     testo = re.sub(r"\b(?:il )?(doppio|triplo) di (?=[\d(])", lambda m: "2*" if m[1].lower() == "doppio" else "3*", testo, flags=re.I)
     return re.sub(r"(?<!\b0)(?<=[\d)]) ?[xX] ?(?=[\d(])", "*", testo)
+
+
+def conti_chiesti(argomenti) -> tuple[list[str], str]:
+    """(i conti da fare, che cosa dire se non ce n'e' nessuno). Un'AI piccola lo scrive in altri modi: «espressioni»: ["…"], o gli otto numeri uno per uno (numero1, numero2…) senza dire
+    che cosa farne, e leggeva «Espressione vuota o troppo lunga» (26/12/2026)."""
+    a = argomenti if isinstance(argomenti, dict) else {}
+    dati = next((a[k] for k in ("espressione", "espressioni", "expression", "expressions", "conto", "conti", "calcolo", "calcoli", "formula", "operazione") if a.get(k) not in (None, "", [])), "")
+    if isinstance(dati, str) and dati.lstrip().startswith("[") and len(dati) <= 4000:
+        try:
+            dati = json.loads(dati)
+        except ValueError:
+            pass
+    conti = [str(x).strip() for x in (dati if isinstance(dati, list) else [dati]) if isinstance(x, (str, int, float)) and str(x).strip()][:20]
+    if conti:
+        return conti, ""
+    numeri = [str(v).strip() for v in a.values() if isinstance(v, (str, int, float)) and not isinstance(v, bool) and re.fullmatch(r"\s{0,3}-?\d{1,12}(?:[.,]\d{1,12})?\s{0,3}", str(v)[:40])][:40]
+    somma = f" Se volevi sommarli: calcola(espressione=\"{' + '.join(numeri)}\")." if len(numeri) > 1 else ""
+    return [], "Manca il conto: scrivilo tutto intero in «espressione», coi segni in mezzo ai numeri." + somma
 
 
 def calcola(espressione: str, adesso: datetime | None = None) -> str:
