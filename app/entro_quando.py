@@ -374,7 +374,7 @@ def righe_di_troppo(stato: dict, chiesto, a: dict, oggi: datetime.date | None = 
 
 _E_SCADUTO = re.compile(r"(?<!non )(?<!una )\bscadut[oa]\b|\bexpired\b", _I)
 _IL_PREVENTIVO = r"(?:preventiv[oi]|offert[ae]|quotazion[ei]|quote|offer)"
-_LO_RINNOVANO = re.compile(rf"\b{_IL_PREVENTIVO}\b[^,.;:!?\n]{{0,25}}\s(?:me\s)?(?:lo|la|li|le|si)\s(?:\w{{1,12}}\s)?(?:rinnov|prorog)|\b(?:rinnov|prorog|renew|extend)\w{{0,8}}\s(?:il|la|l['’]|quell?[ao]?|the|their|loro|lo stesso)\s?(?:\w{{1,12}}\s)?{_IL_PREVENTIVO}\b", _I)   # «se il preventivo di ottobre lo rinnovano»
+_LO_RINNOVANO = re.compile(rf"\b{_IL_PREVENTIVO}\b(?:(?!\se\s|\sed\s)[^,.;:!?\n]){{0,25}}\s(?:me\s)?(?:lo|la|li|le|si)\s(?:\w{{1,12}}\s)?(?:rinnov|prorog)|\b(?:rinnov|prorog|renew|extend)\w{{0,8}}\s(?:il|la|l['’]|quell?[ao]?|the|their|loro|lo stesso)\s?(?:\w{{1,12}}\s)?{_IL_PREVENTIVO}\b", _I)   # «se il preventivo di ottobre lo rinnovano»
 _NON_QUELLO = re.compile(r"\bnon\s(?:per|a|con|di|un[oa]?|quell[ao])\b[^.;:!?\n]{0,40}\bscadut[oa]\b|\bnot\b[^.;:!?\n]{0,40}\bexpired\b", _I)
 _APPOSTA = re.compile(r"\brinnov\w{1,8}|\bprorog\w{1,8}|\bval(?:e|gono)\sancora\b|\brenew\w{0,5}|\bextend\w{0,5}", _I)
 
