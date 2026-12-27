@@ -48,9 +48,24 @@ def restano(stato: dict) -> list[str]:
     resta = stato.get(CHIAVE)
     if not resta:
         return []
-    righe = [t for tt in (stato.get("righe_delle_finestre") or {}).values() for t in tt] + [str(v[1]) for e in (stato.get("elenchi_pc") or {}).values() for v in e.values() if v[0] in ("voce di elenco", "riga")]
-    viste = {liscio(c).strip() for t in righe for c in str(t).split("|")}
+    viste = _in_vista(stato)
     return [n for n in map(_nome, resta["righe"]) if liscio(n).strip() not in viste]
+
+
+def _in_vista(stato: dict) -> set[str]:
+    righe = [t for tt in (stato.get("righe_delle_finestre") or {}).values() for t in tt] + [str(v[1]) for e in (stato.get("elenchi_pc") or {}).values() for v in e.values() if v[0] in ("voce di elenco", "riga")]
+    return {liscio(c).strip() for t in righe for c in str(t).split("|")}
+
+
+def mai_scritte(stato: dict) -> list[str]:
+    """Le registra una per una, a mano: di cinque ne ha scritte quattro, e «la quinta e' salvata, e' l'elenco che non la mostra» (AI vera, 27/12/2026). Vale quando almeno una l'ha scritta: allora le sta registrando."""
+    voluti = (stato.get("da_registrare") or ((), None))[0]
+    if not voluti:
+        return []
+    scritti = {liscio(str(t)).strip() for t in stato.get("scritti_pc") or ()}
+    viste = _in_vista(stato)
+    fuori = [t for t in voluti if liscio(t).strip() not in scritti and liscio(t).strip() not in viste]
+    return [] if len(fuori) == len(voluti) else fuori
 
 
 def _tace(risposta: str, nomi: list[str]) -> bool:
@@ -62,6 +77,9 @@ def _tace(risposta: str, nomi: list[str]) -> bool:
 def nota(stato: dict, risposta) -> str:
     """Prima di rispondere, detto a Jack. "" = va bene."""
     nomi = restano(stato)
+    if not nomi and isinstance(risposta, str) and (mai := mai_scritte(stato)) and _tace(risposta, mai):
+        return (f"il lavoro non e' finito: {', '.join(f'«{n}»' for n in mai[:12])} non {'e' if len(mai) == 1 else 'sono'} registrat{'o' if len(mai) == 1 else 'i'}: nel programma non {'l' if len(mai) == 1 else 'li '}"
+                f"{"'" if len(mai) == 1 else ''}hai mai scritt{'o' if len(mai) == 1 else 'i'}. Fallo adesso, coi dati del documento che hai letto: apri il modulo se non e' gia' aperto, e una chiamata sola di pc_ognuno con «fai»: «compila».")
     if not nomi or not isinstance(risposta, str) or not _tace(risposta, nomi):
         return ""
     resta = stato[CHIAVE]
@@ -73,7 +91,7 @@ def nota(stato: dict, risposta) -> str:
 
 def verita(stato: dict, risposta: str) -> str:
     """Quello che si aggiunge in fondo se insiste. "" = niente."""
-    nomi = restano(stato)
+    nomi = restano(stato) or mai_scritte(stato)
     if not nomi or not _tace(risposta, nomi):
         return ""
     return f"Attenzione: queste schede non le ho registrate: {', '.join(nomi[:12])}."

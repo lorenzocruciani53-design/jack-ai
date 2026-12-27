@@ -886,7 +886,7 @@ def la_verita(stato: dict, risposta: str) -> str:
         if vero := quanti_nel_modulo.verita(stato, risposta):
             return risposta.rstrip() + "\n\n" + vero
     from . import rimaste_fuori
-    if stato.get(rimaste_fuori.CHIAVE) and (vero := rimaste_fuori.verita(stato, risposta)):   # tre schede su cinque, e «le ho messe tutte»
+    if (stato.get(rimaste_fuori.CHIAVE) or stato.get("da_registrare")) and (vero := rimaste_fuori.verita(stato, risposta)):   # tre schede su cinque, e «le ho messe tutte»
         return risposta.rstrip() + "\n\n" + vero
     if "solo guardato" in detti and _racconta(stato, risposta):   # non ha cambiato niente: detto questo, il resto non serve
         return risposta.rstrip() + "\n\nAttenzione: ho solo guardato. Sul computer non ho cambiato niente."

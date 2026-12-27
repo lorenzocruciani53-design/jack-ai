@@ -195,6 +195,9 @@ def gia_cercati(stato: dict, voci: list[str]) -> str:
     sue = {liscio(m).strip() for m in mancano}
     if not voci or not sue or not all(liscio(str(v)).strip() in sue for v in voci):
         return ""
+    davanti = list(((stato.get("elenchi_pc") or {}).get(stato.get("elenco_davanti")) or {}).values())
+    if sum(v[0] == "campo di testo" for v in davanti) >= 3 and not any(v[0] == "pulsante" and _NUOVO.match(liscio(str(v[1])).strip()) for v in davanti):   # il modulo e' gia' li', vuoto
+        nuovo = None
     apri = f"apri il modulo, pc_clicca_elemento con {json.dumps({'numero': nuovo[0], 'nome': nuovo[1]}, ensure_ascii=False)}, e poi " if nuovo else ""
     return (f"GIA' CONTROLLATO: {', '.join(f'«{str(v)[:60]}»' for v in voci[:12])}: nell'elenco non ci sono ancora, non cercarli piu'. Vanno registrati adesso: {apri}una chiamata sola di pc_ognuno con «fai»: «compila» e una riga per ognuno, "
             "coi nomi dei campi del modulo e i dati del documento che hai letto.")

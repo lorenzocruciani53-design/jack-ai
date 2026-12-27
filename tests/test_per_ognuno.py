@@ -472,6 +472,14 @@ r_ = asyncio.run(O.esegui(s3_, {"dove": "schermo", "fai": "leggi", "voci": ["Iso
 ver(r_.startswith("GIA' CONTROLLATO") and '"numero": 8' in r_ and "compila" in r_, "cerca quelli che l'app ha gia' cercato: li registra e basta", r_)
 r_ = asyncio.run(O.esegui(s3_, {"dove": "schermo", "fai": "leggi", "voci": ["Un altro gioco"]}, _niente))
 ver(not r_.startswith("GIA' CONTROLLATO"), "un altro titolo si cerca", r_)
+from app import rimaste_fuori as RF_  # noqa: E402
+tit_ = s3_["da_registrare"][0]
+ver(len(tit_) >= 2 and RF_.nota(s3_, "Fatto, ci sono tutti.") == "", "non ne ha scritto nessuno: ci pensano gli altri controlli", tit_)
+s3_["scritti_pc"] = list(tit_[:-1])
+ver(tit_[-1] in RF_.nota(s3_, "Fatto, ci sono tutti.") and "non le ho registrate: " + tit_[-1] in RF_.verita(s3_, "Fatto, ci sono tutti."), "l'ultimo non l'ha mai scritto: lo dice", RF_.nota(s3_, "Fatto, ci sono tutti."))
+ver(RF_.nota(s3_, f"Non ho registrato «{tit_[-1]}».") == "", "se lo ammette, basta")
+s3_["scritti_pc"] = list(tit_)
+ver(RF_.nota(s3_, "Fatto, ci sono tutti.") == "" and RF_.verita(s3_, "Fatto.") == "", "scritti tutti: zitto")
 r_ = [{"Titolo": "Il Mulino Matto", "Giocatori, minimo": "1", "Giocatori, massimo": "2"}]
 CS.solo_per({1: ("campo di testo", "Giocatori, minimo", ""), 2: ("campo di testo", "Giocatori, massimo", "")}, r_, {"a": LETTERA})
 ver(r_[0]["Giocatori, minimo"] == "2", "«solo per due»: anche il minimo e' due", r_)
