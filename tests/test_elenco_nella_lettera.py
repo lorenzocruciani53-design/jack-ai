@@ -45,6 +45,30 @@ for che, foglio in (("senza foglio", None), ("dopo il foglio", {"formato": "exce
     ver(no.startswith("NON CREATO ANCORA") and "In «scan0021.pdf» non c'e' scritto «Marco Brini – antincendio» ma «Marco Bruni – primo soccorso»" in no, f"{che}: le date sono giuste, la persona no", no)
     ver(Q.nella_lettera({**s, "scadenze_dette": None}, CF.ATTESTATI_CHIESTO, a := CF.lettera_acero(*GIUSTE), OGGI) == "" and testo(a) == testo(CF.lettera_acero(*GIUSTE)), f"{che}: quella giusta passa, e non si tocca")
 
+# ---- le lettere scritte davvero da un'AI il 27/12/2026: una nota fra parentesi in fondo alla riga, due elenchini coi titoletti, le parti spedite come un testo solo senza la «]» in fondo
+CORPO = lambda righe: ("Egregio Centro Formazione Verdolini,\n\nVi scrivo per chiedere di rifare questi corsi, già scaduti o in scadenza entro il 31 marzo 2027:\n\n" + righe  # noqa: E731
+                       + "\n\nVi preghiamo di organizzare i nuovi corsi al più presto.\n\nCordiali saluti,\nNadia Ferri\nFalegnameria Ferri")
+TRATTINO = lambda chi, corso, quando: f"{chi} - {corso} - scadenza {quando}"  # noqa: E731
+NOTE = "\n".join((f"1. {TRATTINO(*CF.SETTE[0])} (già scaduto)", f"2. {TRATTINO(*CF.SETTE[1])}", f"3. {TRATTINO(*CF.SETTE[2])} (scade entro il 31/03/2027)", f"4. {TRATTINO(*CF.SETTE[3])} (non scade entro il 31/03/2027)"))
+DUE = ("1. Corso già scaduto:\n   - " + VOCE(*CF.SETTE[3]) + "\n   - " + VOCE(*CF.SETTE[5]) + "\n\n2. Corsi in scadenza entro il 31 marzo 2027:\n   - " + VOCE(*CF.SETTE[5]) + " (oltre il 31/03/2027)\n   - " + VOCE(*CF.SETTE[3])
+       + " (oltre il 31/03/2027)")
+for che, righe, attese in (("una nota fra parentesi in fondo alle righe", NOTE, [f"1. {TRATTINO(*CF.SETTE[0])} (già scaduto)", f"2. {TRATTINO(*CF.SETTE[1])}", f"3. {TRATTINO(*CF.SETTE[2])} (scade entro il 31/03/2027)"]),
+                           ("due elenchini coi loro titoletti", DUE, ["1. Corso già scaduto:", f"   - {VOCE(*CF.SETTE[0])}", "", "2. Corsi in scadenza entro il 31 marzo 2027:", f"   - {VOCE(*CF.SETTE[1])}", f"   - {VOCE(*CF.SETTE[2])}"])):
+    for come in ("le parti in un elenco", "le parti in un testo solo, senza la «]» in fondo"):
+        parti = [{"titolo": "", "testo": CORPO(righe)}]
+        fatta = lambda: {"formato": "word", "titolo": "Lettera", "sezioni": copy.deepcopy(parti) if come.endswith("elenco") else __import__("json").dumps(parti, ensure_ascii=False)[:-1]}  # noqa: E731
+        s = stato(CF.ATTESTATI, CF.ATTESTATI_CHIESTO, "Attestati")
+        for _ in range(2):   # il foglio e' gia' fatto, come nel lavoro vero
+            U.nel_foglio(s, CF.ATTESTATI_CHIESTO, copy.deepcopy(CF.FOGLIO_ACERO), OGGI)
+        no = Q.nella_lettera(s, CF.ATTESTATI_CHIESTO, fatta(), OGGI)
+        ver(no.startswith("NON CREATO ANCORA: l'elenco non e' quello") and "In tutto sono 3" in no, f"{che}, {come}: si ferma, con l'elenco giusto gia' scritto", no[:300])
+        a = fatta()
+        ver(Q.nella_lettera(s, CF.ATTESTATI_CHIESTO, a, OGGI) == "" and isinstance(a["sezioni"], list) and a["sezioni"][0]["testo"] == CORPO("\n".join(attese)) and not U.verita(s, "Fatto."),
+            f"{che}, {come}: la seconda volta la mette a posto l'app, tutta", a["sezioni"] if isinstance(a["sezioni"], str) else a["sezioni"][0]["testo"])
+giusta = {"formato": "word", "titolo": "Lettera", "sezioni": [{"titolo": "", "testo": CORPO("Già scaduti:\n- " + VOCE(*CF.SETTE[0]) + "\n\nIn scadenza entro il 31 marzo 2027:\n- " + VOCE(*CF.SETTE[1]) + "\n- " + VOCE(*CF.SETTE[2]))}]}
+ver(Q.nella_lettera(stato(CF.ATTESTATI, CF.ATTESTATI_CHIESTO, "Attestati"), CF.ATTESTATI_CHIESTO, a := copy.deepcopy(giusta), OGGI) == "" and a == giusta, "due elenchini giusti coi loro titoletti: passa, e non si tocca")
+ver(E._voce("1. Marco Bruni – primo soccorso (12/02/2027)", OGGI)["giorno"].year == 2027 and E._voce("- Denis Galli – lavori in quota – 06/11/2026 (già scaduto);", OGGI)["fondo"] == ";", "la data fra parentesi resta la data; dopo la nota il punto e virgola resta")
+
 # ---- altri mestieri, altri modi di scrivere l'elenco. (che cosa sono, la richiesta, i documenti: [chi, che cosa, quando], come sono scritti, com'e' fatta una riga, scritta giusta)
 D = lambda quando: "/".join(quando.split("/"))  # noqa: E731
 MESI = "gennaio febbraio marzo aprile maggio giugno luglio agosto settembre ottobre novembre dicembre".split()
@@ -176,7 +200,12 @@ due = "Già scaduti:\n- Denis Galli – lavori in quota – 06/11/2026\n\nIn sca
 s = {**s0(), "scadenze_dette": True, "creati_qui": {"application/word Lettera": ""}}
 Q.nella_lettera(s, CF.ATTESTATI_CHIESTO, a := lettera(due), OGGI)
 ver(not U.verita({**s, "creati_qui": {}}, "Fatto."), "la lettera non e' mai nata: non si dice che cosa le manca")
-ver(due in testo(a) and "scan0021.pdf" in U.verita(s, "Fatto."), "due elenchi, uno per gli scaduti e uno per gli altri: non si sposta niente, e si dice chi manca", (testo(a), U.verita(s, "Fatto.")))
+ver("Già scaduti:\n- Denis Galli – lavori in quota – 06/11/2026\n\nIn scadenza:\n- Marco Bruni – primo soccorso – 12/02/2027\n- Michela Bruni – primo soccorso – 18/03/2027" in testo(a) and not U.verita(s, "Fatto."),
+    "due elenchi, uno per gli scaduti e uno per gli altri: quello che manca va sotto il suo titoletto", (testo(a), U.verita(s, "Fatto.")))
+persone = "Marco Bruni:\n- primo soccorso – 12/02/2027\n\nDenis Galli:\n- lavori in quota – 06/11/2026\n- antincendio – 14/06/2027"
+s = {**s0(), "scadenze_dette": True, "creati_qui": {"application/word Lettera": ""}}
+Q.nella_lettera(s, CF.ATTESTATI_CHIESTO, a := lettera(persone), OGGI)
+ver(persone in testo(a) and "doc-4471.pdf" in U.verita(s, "Fatto."), "due elenchi, uno per persona: non si sposta niente, e si dice chi manca", (testo(a), U.verita(s, "Fatto.")))
 
 # ---- niente si rompe, e niente rallenta
 for storto in ("", None, 7, [], {"a": 1}, "- a – b – 12/02/2027\n" * 4000, "– " * 20_000, "12/02/2027 " * 5000, "1. " * 20_000, "(" * 40_000, "a, " * 20_000 + "12/02/2027", " \t" * 30_000, "- " + "corso di " * 5000 + "12/02/2027"):

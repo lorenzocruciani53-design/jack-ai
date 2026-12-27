@@ -267,5 +267,13 @@ for a in (A_META, A_COLONNE):   # l'elenco a meta' lo strumento lo riapre da sol
     chk(f"dallo strumento, coi documenti letti: «{a['titolo']}» non nasce con una colonna sola", "NON CREATO: hai scritto una sezione per colonna" in stato["messages"][-1]["content"] and not stato["media"], stato["messages"][-1]["content"])
 detto, dati = chiama(A_COLONNE)
 chk("dallo strumento, senza documenti letti: nasce come prima", "creato" in detto and bool(dati), detto)
+# ---- le parti di un documento spedite come un testo solo, e tagliate in fondo (AI vera, 27/12/2026: la lettera nasceva con dentro parentesi e virgolette)
+PARTI = [{"titolo": "Oggetto", "testo": "Richiesta di rifare i corsi"}, {"titolo": "", "testo": "Gentile Centro,\nvi scrivo per i corsi.\n\nCordiali saluti"}]
+INTERO = json.dumps(PARTI, ensure_ascii=False)
+for che, testo in (("intero", INTERO), ("senza la «]» in fondo", INTERO[:-1]), ("senza «}]»", INTERO[:-2]), ("tagliato dentro a una frase", INTERO[:-12]), ("con uno spazio in fondo", INTERO[:-1] + " \n")):
+    p = T.parti(testo)
+    chk(f"le parti in un testo solo, {che}: tornano le parti", len(p) == 2 and p[0] == PARTI[0] and p[1]["testo"].startswith("Gentile Centro,\nvi scrivo") and "{" not in p[1]["testo"] and '"' not in p[1]["testo"], p)
+for testo in ("[Nome] ti scrivo per la riunione", "{non e' un elenco", "[1, 2, 3", '["a", "b"', "[", "{", "[{", '[{"titolo"', "[] ", '{"a": ' * 3000, "[" * 50000):
+    chk(f"«{testo[:30]}»: resta un testo", T.parti(testo) == [{"titolo": "", "testo": T._a_parole(testo)}], T.parti(testo)[:1])
 print("TUTTO OK" if ok else "CI SONO FALLIMENTI")
 sys.exit(0 if ok else 1)

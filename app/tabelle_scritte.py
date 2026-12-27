@@ -96,13 +96,19 @@ def _per_colonna(d: dict) -> bool:
 
 def _aperto(dato):
     """Un elenco spedito come testo («[{\"titolo\": …}]»): torna l'elenco. Il 25/12/2026 un contratto in Word e' uscito con dentro le parentesi e i «\\n»."""
-    if isinstance(dato, str) and dato.lstrip()[:1] in ("[", "{") and dato.rstrip()[-1:] in ("]", "}"):
-        try:
-            letto = json.loads(dato, strict=False)
-        except ValueError:
-            return dato
-        return letto if isinstance(letto, (list, dict)) and letto and (isinstance(letto, dict) or any(isinstance(x, (list, dict)) for x in letto)) else dato
+    if isinstance(dato, str) and dato.lstrip()[:1] in ("[", "{"):
+        # «[{"titolo": …, "testo": "…"}» senza la «]» in fondo, o tagliato a meta' di una frase: un'AI vera l'ha mandato cosi' quattro volte in un lavoro, e la lettera in Word e' nata con dentro le
+        # parentesi e le virgolette al posto del testo (27/12/2026). Si prova a chiuderlo
+        for coda in ("", "]", "}", "}]", '"}]', '"}', '"]') if dato.rstrip()[-1:] in ("]", "}") else ("]", "}", "}]", '"}]', '"}', '"]') if _E_UN_ELENCO.match(dato) else ():
+            try:
+                letto = json.loads(dato.rstrip() + coda, strict=False)
+            except (ValueError, RecursionError):   # mille parentesi una dentro l'altra
+                continue
+            return letto if isinstance(letto, (list, dict)) and letto and (isinstance(letto, dict) or any(isinstance(x, (list, dict)) for x in letto)) else dato
     return dato
+
+
+_E_UN_ELENCO = re.compile(r"\s{0,20}(?:\[\s{0,20})?\{\s{0,20}\"[^\"\n]{1,40}\"\s{0,4}:")   # «[{"titolo":»: e' un elenco di parti, non un testo che comincia con una parentesi
 
 
 def righe(dato) -> list[list]:

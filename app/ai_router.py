@@ -129,6 +129,7 @@ from . import scritto_dal_prompt  # «echo Vento > "Vento.txt"» e' la scrittura
 from . import gia_scritto  # «lunedì 18» in un campo che ha gia' 18/01/2027: e' a posto, non e' un gesto a vuoto
 from . import programmi  # «notepad» scritto come comando e' il Blocco note: si apre, non si aspetta che finisca
 from . import lavoro_pc  # «guarda nel gestionale», «apri il blocco note»: all'AI arriva quello che serve per usare il computer
+from . import accenti_rotti  # «giŕ scaduto», «al piů presto»: gli accenti che un'AI scrive storti, prima che finiscano in un documento
 from . import da_non_scrivere  # «[Nome azienda]», la firma di chi non c'entra, il pezzo che nel file c'e' gia': in un documento non ci finiscono
 from . import al_posto_suo  # il passo che manca, quando l'app sa gia' qual e'
 from . import per_codice  # «quanti pezzi in tutto di ogni articolo», su piu' documenti: le somme le fa l'app
@@ -5339,7 +5340,7 @@ _NOMI_FILE_PC = ("pc_file_leggi", "pc_file_cambia")
 def _ripulito_prima(stato: dict, a: dict) -> tuple[dict, str, str]:
     """Quello che sta per finire in un documento, senza quello che non ci va: segnaposti, le cose segnate per se', il giorno che l'utente si e' rimangiato. (gli argomenti, la nota per Jack, il rifiuto)"""
     note = ""
-    for passa in (tabelle_scritte.senza_comandi, tabelle_scritte.a_capo, da_non_scrivere.pulito, recapiti_inventati.pulito, da_non_scrivere.solo_per_se, si_corregge.nel_documento, appunti_interi.interi, giorno_per_giorno.in_fila):
+    for passa in (tabelle_scritte.senza_comandi, tabelle_scritte.a_capo, accenti_rotti.pulito, da_non_scrivere.pulito, recapiti_inventati.pulito, da_non_scrivere.solo_per_se, si_corregge.nel_documento, appunti_interi.interi, giorno_per_giorno.in_fila):
         a, nota, no = passa(stato, a)
         if no:
             return a, "", no

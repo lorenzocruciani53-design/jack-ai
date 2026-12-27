@@ -27,11 +27,23 @@ _A_OGNUNO = re.compile(r"\b(?:letter[ae]|e?-?mail|messaggi\w?|comunicazion[ei]|p
 _STATO = re.compile(r"(?:(?:è|e['’]|is)\s)?(?:(?:già|gia['’]?|ormai|already)\s)?(?:scadut[oaie]|in scadenza|da (?:rinnovare|rifare)|expired|expiring|due soon)", _I)
 
 
+# «… – scadenza 18/03/2027 (scade entro il 31/03/2027)», «… 06/11/2026 (già scaduto)»: la nota in fondo non e' un pezzo dell'elenco. Con lei la riga aveva due date, o un pezzo in piu', e l'elenco si
+# fermava alla riga prima: l'app ne correggeva meta', e la lettera nasceva con dentro le righe sbagliate, o con una riga due volte (AI vera, 27/12/2026)
+_NOTA_IN_FONDO = re.compile(r"[ \t]{0,3}\([^()\n]{1,90}\)[ \t]{0,2}(?P<fondo>[;,.]?)$")
+# «1. Già scaduti:» … «2. In scadenza entro marzo:» …: due elenchini coi loro titoletti. Prima non si toccavano («quale vada dove non si decide qui»), e la lettera nasceva sbagliata con un avviso
+# in fondo; con un'AI vera capita spesso, e dove va ogni riga si sa: quelle gia' scadute sotto il titoletto che lo dice, le altre sotto l'altro. Titoletti diversi da questi (una persona, un mese): non si tocca
+_TITOLETTO = re.compile(r"(?:\d{1,2}[.)][ \t]{1,3}|[-•*–—·▪◦][ \t]{1,3})?[^\n:]{2,110}:")
+_GIA_SCADUTI = re.compile(r"(?<!non )(?<!not )\b(?:scadut[oaie]|expired|overdue)\b", _I)
+_IN_SCADENZA = re.compile(r"\b(?:in scadenza|scad(?:ono|e|enti|ente|ranno|rà)|entro|prossim[oaie]|da (?:rinnovare|rifare)|expir(?:ing|es?)|upcoming|due)\b", _I)
+
+
 def _voce(riga: str, oggi: datetime.date) -> dict | None:
     """«1. Marco Bruni – corso primo soccorso – scade il 12/02/2027;» coi suoi pezzi e quello che li divide. None = non c'e' una data sola."""
     m = _PUNTO.match(riga[:40])
     davanti = m[0] if m else re.match(r"[ \t]{0,20}", riga)[0]
     corpo = riga[len(davanti):].rstrip().replace("**", "")
+    if (nota := _NOTA_IN_FONDO.search(corpo[-120:])) and len(numeri_in_ordine._date(senza := corpo[:len(corpo) - len(nota[0])], oggi)) == 1:
+        corpo = senza + nota["fondo"]
     if len(corpo) > 260 or len(lette := numeri_in_ordine._date(corpo, oggi)) != 1:
         return None
     fondo = corpo[-1] if corpo[-1] in ";,." else ""
@@ -87,9 +99,15 @@ def _elenco(testo: str, scadenze: set, oggi: datetime.date, etichette: tuple[set
         da -= 1
     while forma(a + 1) == quale:
         a += 1
-    if any(righe[i].strip() and forma(i) != quale for i in range(da, a + 1)):
-        return None
-    mie = [voci[i] for i in range(da, a + 1) if i in voci]
+    in_mezzo, gruppi = [i for i in range(da, a + 1) if righe[i].strip() and forma(i) != quale], None
+    if in_mezzo:   # altro in mezzo che non sia il titoletto del secondo elenchino, e non e' un elenco con una riga ognuno
+        titoletto = lambda i: i is not None and forma(i) != quale and (i not in voci or voci[i]["giorno"] not in scadenze) and bool(_TITOLETTO.fullmatch(righe[i].strip()))  # noqa: E731
+        titoli = [next((i for i in range(da - 1, max(-1, da - 4), -1) if righe[i].strip()), None), *in_mezzo]
+        che = [("scaduti" if _GIA_SCADUTI.search(righe[i]) else "altri" if _IN_SCADENZA.search(righe[i]) else "") if titoletto(i) else "" for i in titoli]
+        if len(titoli) != 2 or sorted(che) != ["altri", "scaduti"]:
+            return None
+        gruppi = list(zip(titoli, che))
+    mie = [voci[i] for i in range(da, a + 1) if i in voci and forma(i) == quale]
     fisse = {i for i, s in enumerate(mie[0]["stacchi"]) if ":" in s and len({liscio(v["pezzi"][i]) for v in mie}) == 1 and i != quale[2] and _e_un_etichetta(mie[0]["pezzi"][i], *etichette)}   # «Corso: », «Scadenza: »
     celle = [i for i in range(quale[1]) if i != quale[2] and i not in fisse and not all(not (p := v["pezzi"][i].strip()) or _STATO.fullmatch(p) for v in mie)]
     if not celle:
@@ -98,7 +116,8 @@ def _elenco(testo: str, scadenze: set, oggi: datetime.date, etichette: tuple[set
     for v in mie:
         v["prefissi"] = [v["pezzi"][i][:len(davanti[i]) + 1] if i in davanti else m[0] if (m := _COSA.match(v["pezzi"][i])) else "" for i in celle]
         v["celle"] = [v["pezzi"][i][len(p):].strip() for i, p in zip(celle, v["prefissi"])]
-    return {"righe": righe, "da": da, "a": a, "voci": mie, "quali": celle, "larghe": any(not righe[i].strip() for i in range(da, a))}
+    larghe = any(not righe[i].strip() and forma(i - 1) == quale and forma(i + 1) == quale for i in range(da + 1, a)) if in_mezzo else any(not righe[i].strip() for i in range(da, a))
+    return {"righe": righe, "da": da, "a": a, "voci": mie, "quali": celle, "larghe": larghe, "gruppi": gruppi}
 
 
 def _come(cella: str, valore: str) -> bool:
@@ -147,8 +166,8 @@ def _dai_documenti(stato: dict, chiesto: str, e: dict, oggi: datetime.date) -> d
     return {d: (caselle[:-1], quando[d]) for d, caselle in lette.items() if d in quando and una_riga_ognuno._casella(caselle[-1]) == ("giorno", quando[d])}
 
 
-def _righe_giuste(e: dict, giuste: dict, gia: dict, oggi: datetime.date) -> list[str]:
-    """Le voci dell'elenco come vanno scritte: quelle gia' giuste (gia) restano com'erano, le altre si scrivono sul loro modello."""
+def _righe_giuste(e: dict, giuste: dict, gia: dict, oggi: datetime.date) -> list[tuple[str, datetime.date]]:
+    """Le voci dell'elenco come vanno scritte, ognuna col suo giorno: quelle gia' giuste (gia) restano com'erano, le altre si scrivono sul loro modello."""
     voci, buone = e["voci"], [v for v in e["voci"] if any(v is x for x in gia.values())] or e["voci"]
     fila, date = list(giuste), [v["giorno"] for v in buone]
     if date == sorted(date) or len(buone) < 2:
@@ -179,7 +198,7 @@ def _righe_giuste(e: dict, giuste: dict, gia: dict, oggi: datetime.date) -> list
             corpo = corpo[:len(corpo) - len(v["fondo"])]
         if e["voci"][0]["punto"] and e["voci"][0]["punto"]["n"]:
             davanti = re.sub(r"\d{1,2}", str(n), davanti, count=1)
-        fuori.append(davanti + corpo + (ultima if n == len(fila) else in_mezzo))
+        fuori.append((davanti + corpo + (ultima if n == len(fila) else in_mezzo), g))
     return fuori
 
 
@@ -213,9 +232,23 @@ def guarda(stato: dict, chiesto: str, argomenti: dict, dentro: list, quali: dict
         return None
     quante = collections.Counter(v["giorno"] for v in e["voci"])   # due corsi con la stessa scadenza, e uno solo nell'elenco: dalle date non si vede
     mancano = [(d, x) for d, x in dentro if d not in g["buone"] and 0 < quante[x] < sum(y == x for _d, y in dentro)]
-    righe = _righe_giuste(e, g["giuste"], g["buone"], oggi)
-    testo = "\n".join([*e["righe"][:e["da"]], ("\n\n" if e["larghe"] else "\n").join(righe), *e["righe"][e["a"] + 1:]])
+    coppie = _righe_giuste(e, g["giuste"], g["buone"], oggi)
+    righe = [r for r, _g in coppie]
+    testo = _a_gruppi(e, coppie, oggi) if e.get("gruppi") else "\n".join([*e["righe"][:e["da"]], ("\n\n" if e["larghe"] else "\n").join(righe), *e["righe"][e["a"] + 1:]])
     return {"righe": righe, "storte": g["storte"], "mancano": mancano, "metti": lambda: metti(testo), "chi": {d: " – ".join(celle) for d, (celle, _g) in g["giuste"].items()}}
+
+
+def _a_gruppi(e: dict, coppie: list, oggi: datetime.date) -> str:
+    """Ogni riga sotto il suo titoletto: quelle gia' scadute sotto quello che lo dice, le altre sotto l'altro. Un titoletto rimasto senza righe se ne va."""
+    sotto, numerate = {"scaduti": [], "altri": []}, bool(e["voci"][0]["punto"] and e["voci"][0]["punto"]["n"])
+    for r, g in coppie:
+        sotto["scaduti" if g < oggi else "altri"].append(r)
+    blocchi = []
+    for t, che in e["gruppi"]:
+        sue = [re.sub(r"\d{1,2}", str(n), r, count=1) if numerate else r for n, r in enumerate(sotto[che], 1)]
+        if sue:
+            blocchi.append("\n".join([e["righe"][t], ("\n\n" if e["larghe"] else "\n").join(sue)]))
+    return "\n".join([*e["righe"][:e["gruppi"][0][0]], "\n\n".join(blocchi), *e["righe"][e["a"] + 1:]])
 
 
 def a_ognuno(chiesto: str) -> bool:
