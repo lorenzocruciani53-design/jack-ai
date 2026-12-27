@@ -374,6 +374,26 @@ def scritto_fuori(nome: str, a: dict, attivi) -> tuple[str, dict] | None:
     return "pc_file_cambia", {"azione": "scrivi", "file": [m["x"].replace("\\", "/")], "testo": str(a["contenuto"])}
 
 
+_HA_FINITO = re.compile(r"(?i)\b(?:fatto|completat[oa]|non manca (?:nulla|niente|altro)|(?:è|e'|sono) stat[oaie] \w{4,}|ho (?:aggiornato|salvato|mandato|inviato|messo|scritto|creato|spostato|cambiato|corretto|tolto|sistemato)|done|completed|(?:has|have) been \w{4,}|erledigt|terminé|hecho|feito)\b")
+_ANCORA_DA_FARE = re.compile(r"(?i)\b(?:adesso|ora) (?:\w+ )?(?:\w{2,}o|devo|serve)\b|\b(?:provo|procedo|riprovo|continuo|proseguo|controllo|verifico|devo|manca ancora|mancano|resta da|non (?:sono riuscit|ho potuto|riesco)|now i|i will|let me|next)\b")
+
+
+def a_vuoto(msg: dict, tools: list[dict]) -> bool:
+    """Ha gia' scritto com'e' andata, e insieme chiama uno strumento che non esiste e senza dati: quella e' la risposta. Ogni volta costava una domanda, anche due di fila (27/12/2026). I controlli prima di rispondere si fanno lo stesso."""
+    chiamate, testo, nomi = msg.get("tool_calls") or [], str(msg.get("content") or "").strip(), {t["function"]["name"] for t in tools or ()}
+    if not chiamate or len(testo) < 60 or not _HA_FINITO.search(testo[:6000]) or _ANCORA_DA_FARE.search(testo[-600:]):
+        return False
+    for c in chiamate:
+        nome = str((c.get("function") or {}).get("name") or "")
+        try:
+            a = json.loads((c.get("function") or {}).get("arguments") or "{}")
+        except (TypeError, ValueError):
+            return False
+        if nome in nomi or not isinstance(a, dict) or set(a) - {"nomi", "nome", "azione", "action"}:
+            return False
+    return True
+
+
 def invece(nome: str, a: dict, tools: list[dict]) -> str:
     """Uno strumento che non c'e', chiamato per dire «niente», o per accenderne un altro che ha gia': la risposta che serve. "" = quella di sempre."""
     per_nome = {t["function"]["name"]: t for t in tools}

@@ -4620,6 +4620,8 @@ async def _prosegui(stato: dict) -> dict:
             # Dopo aver cercato ha capito che va pensata: stesso lavoro, ma col pensiero acceso.
             _prepara_ripensamento(stato)
             continue
+        if usa_tools and msg.get("tool_calls") and strumento_giusto.a_vuoto(msg, stato["tools"]):
+            msg.pop("tool_calls")
         if usa_tools and msg.get("tool_calls"):
             _commento(stato, msg)
             messages.append(msg)

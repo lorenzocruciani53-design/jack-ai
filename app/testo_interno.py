@@ -378,13 +378,29 @@ _ELENCO_DEL_PC = re.compile(r"\n?\s?\bAdesso, finestra «[^»\n]{1,200}»(?: \(u
 _GESTO_NUDO = re.compile(r"\A\W{0,4}(?:Cliccato|Premuto|Scritto|Selezionato) «[^»\n]{1,200}»\.?\s{0,3}(?=\n|\(|\Z)")
 
 
+# «MANDATO (l'utente l'aveva confermato). Controlla nella pagina qui sotto… Browser di Jack, mano 1: … Nella pagina si legge: · Lettura ricevuta»: tutto quanto, mandato all'utente (27/12/2026).
+_DAL_BROWSER = re.compile(r"\bBrowser di Jack, mano \d|\bUsa questi numeri (?:con pc_|\(mano)|\bPer cliccare usa pc_|\A\W{0,4}(?:FATTI \d{1,3} GESTI SU|FERMO AL GESTO \d|MANDATO \(l'utente|NON ACCETTATO: hai premuto|PREMUTO «)")
+_SI_LEGGE = re.compile(r"Nella pagina si legge[^\n:]{0,80}:\s{0,3}\n(?P<righe>(?:[ \t]*[·•-] [^\n]{0,600}\n?){1,60})")
+
+
+def _dalla_pagina(testo: str) -> str:
+    """Quello che dice la pagina, e basta: l'ultima difesa, se l'AI ricopia lo strumento anche la seconda volta. "" = non si sa."""
+    if not _DAL_BROWSER.search(testo[:20_000]) or not (m := _SI_LEGGE.search(testo[:20_000])):
+        return ""
+    righe = [r.strip(" \t·•-") for r in m["righe"].splitlines()][1:]   # la prima e' il menu del sito
+    righe = [r for r in righe if len(r) > 3][:5]
+    return "Il sito adesso dice: «" + " ".join(r if r[-1] in ".!?:" else r + "." for r in righe)[:500].rstrip() + "»" if righe else ""
+
+
 def del_computer(testo: str) -> bool:
     """La risposta e' quello che ha scritto uno strumento del PC, e non Jack."""
-    return bool(_NOTA_DEL_PC.search(testo[:20_000]) or _ELENCO_DEL_PC.search(testo[:20_000]) or _GESTO_NUDO.match(testo))
+    return bool(_DAL_BROWSER.search(testo[:20_000]) or _NOTA_DEL_PC.search(testo[:20_000]) or _ELENCO_DEL_PC.search(testo[:20_000]) or _GESTO_NUDO.match(testo))
 
 
 def senza_note_del_pc(testo: str) -> str:
     """Le note del computer via dalla risposta. Se resterebbe vuota, resta com'era."""
+    if solo := _dalla_pagina(testo):
+        return solo
     if not any(s in testo for s in ("(CONTROLLO: ", "(SENZA EFFETTO: ", "Adesso, finestra «")):
         return testo
     fuori = re.sub(r"\n{3,}", "\n\n", _ELENCO_DEL_PC.sub("\n", _NOTA_DEL_PC.sub("", testo))).strip()
