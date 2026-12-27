@@ -202,5 +202,9 @@ for sul_pc, detto in ((True, "Ricordami di richiamare chi manca nell'elenco"), (
                       (False, SOCI), (True, "Apri Spotify"), (True, ""), (True, None), (True, "Put the file away and remind me to print it")):
     ver(N.promemoria(sul_pc, detto) == "", f"si crea: {sul_pc}, {detto}", N.promemoria(sul_pc, detto))
 
+for dove, detto, no in (("Documenti/Archivio", "Metti le fatture nei Documenti", True), ("Documenti/Archivio", "Metti in ordine i Documenti", False), ("Documenti/Archivio", "Sposta le fatture in archivio", False),
+                        ("Desktop/Varie", "Metti le foto in Foto, il resto decidi tu", False), ("Documenti/Fatture", "Sposta le bollette nei Documenti", False)):
+    ver(bool(N._cartella_mai_detta({"azione": "crea_cartella", "in": dove}, detto)) is no, f"cartella «{dove}» per «{detto}»: {'mai detta' if no else 'si fa'}")
+
 print("TUTTO OK" if tutto else "QUALCOSA NON VA")
 sys.exit(0 if tutto else 1)

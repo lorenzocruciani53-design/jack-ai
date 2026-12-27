@@ -77,7 +77,7 @@ _ANNI_FA_NOME = re.compile(rf"(?:(?:the|a|an|un|una|il|la|our|my|mi[oa]|nostr[oa
 _UNO_DI = re.compile(rf"(?:un[oa]|un altro|un'altra|l'altr[oa])\s(?:di|da)\s(?P<n>{_NE})\s(?P<u>ann[oi]|mes[ei])(?!\w)")
 _ALTRI_N = re.compile(rf"(?:altr[ie]|other)\s(?P<n>{_N})(?!\s(?:anni|giorni|ore|notti|euro))|(?P<n2>{_N})\s(?:altr[ie]|others|more)(?=\s*(?:[,.;:!?)]|$))")
 _TANTI = re.compile(rf"(?:{_DET}){{0,3}}(?:famiglia|famigliola|gruppo|comitiva|squadra|classe|altri|altre|parenti|tutti(?!\s(?:e|ed|insieme|adulti|grandi|quanti)\b)|family|group|team|others|relatives|crew|noi|us)(?!\w)")
-_ANIMALE = re.compile(rf"(?:{_DET}){{0,3}}(?:(?:{_N})\s)?{_AGG}(?:can[ei]|cagnolin[oai]|cagnon[ei]|gatt[oia]|gattin[oi]|dogs?|cats?|puppy|pets?)(?!\w)")
+_ANIMALE = re.compile(rf"(?:{_DET}){{0,3}}(?:(?:{_N})\s)?{_AGG}(?:can[ei]|cagnolin[oai]|cagnon[ei]|gatt[oia]|gattin[oi]|dogs?|cats?|puppy|pets?)(?!\w)|[§¤]?(?:fido|pluto|snoopy|rintintin|micio|fuffi|lassie)(?!\w)")   # «un tavolo per me e Fido» e' per uno. Luna, Leo e Kira possono essere persone
 _NOME = re.compile(r"(?P<sicuro>§)\w+(?:\s[§¤]\w+){0,2}|¤\w+(?:\s[§¤]\w+){0,2}")
 _POI = re.compile(r"\s?(?:,\s?(?P<e>(?:e|ed|and|piu|plus|con|anche|poi|insieme a|assieme a|with|&|\+)\s)?|[+&]\s?)|\s(?P<e2>e poi|e anche|and also|as well as|insieme ad|insieme a|assieme a|together with|e con|e|ed|and|piu|plus|con|with|coi|col)\s(?=\S)")
 _ATTACCATO = re.compile(rf"\s(?=(?:mi[oa]|i miei|le mie|la mia|il mio|nostr[oa]|my|our)\s|{_N}\s{_AGG}(?:{_PARENTE})(?![\w-]))")   # «io mia moglie e due bambini», «2 adulti 2 bambini»

@@ -430,6 +430,8 @@ print("il piu' lento:", round(peggio[0], 2), peggio[1])
 
 # Detto a voce, senza virgole e senza «e» (27/12/2026): quanti sono, o None quando non e' sicuro. Mai un numero sbagliato dato per certo
 for frase, attesi in (
+        ("un tavolo per me e Fido", 1),
+        ("io e Luna", 2),
         ('siamo io e mio marito nostra figlia dorme dai nonni', None),
         ('siamo io e mio marito, nostra figlia dorme dai nonni', None),
         ('siamo io e mio marito. Nostra figlia dorme dai nonni', 2),

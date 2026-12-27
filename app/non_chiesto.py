@@ -45,8 +45,15 @@ def _nome_nuovo(argomenti: dict) -> str:
     return next((x for x in reversed(re.split(r"[\\/]+", dove.strip())) if x), "")
 
 
+# «Metti le fatture nei Documenti», e nasce Documenti/Archivio: un nome cosi' lo sceglie chi non sa dove mettere, e l'utente poi non le trova (27/12/2026)
+_NOME_QUALUNQUE = frozenset("archivio archive varie vari altro altri other misc nuova new cartella folder organizzati organized ordinati sistemati temp backup".split())
+
+
 def _cartella_mai_detta(argomenti: dict, chiesto: str) -> str:
     """Il nome di una cartella nuova che nella richiesta non c'e'. "" = l'ha chiesta, o l'ha nominata."""
+    qualunque = (n := re.findall(r"\w+", _nome_nuovo(argomenti).lower())) and set(n) <= _NOME_QUALUNQUE and not _CARTELLE_NUOVE.search(chiesto) and not _RAGGRUPPA.search(chiesto) and not re.search(r"(?i)\b(?:resto|altr[oiae]|rest|others?|decidi|scegli|vedi|pensaci|fai tu|dove vuoi|decide|choose)\b", chiesto)
+    if qualunque:
+        return "" if set(n) & set(re.findall(r"\w+", chiesto.lower())) else _nome_nuovo(argomenti)
     if _CARTELLE_NUOVE.search(chiesto) or _RAGGRUPPA.search(chiesto) or lavoro_pc._SPOSTA.search(chiesto) or _COPIA.search(chiesto):
         return ""
     nome = _nome_nuovo(argomenti)
