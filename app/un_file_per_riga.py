@@ -432,12 +432,44 @@ _LA_LISTA = frozenset("elenc list fogli file tabell riga righ sheet tabl hoja pl
 _FIN_QUI = re.compile(r"(?i)(?<![\w'])(?:un[oa]?|un'|an?(?=\s{1,3}(?:\w{1,15}\s{1,3})?\Z)|one|eine?n?|une|uma?|mi|ci|vorrei|voglio|dev\w{1,3}|serv\w{1,4}|vuole|ti\s{1,3}chiedo|i|we|you|please|ich|je|quiero|necesito|quero|preciso|dentro|metti\w{0,3}|scriv\w{1,5})(?![\w'])|(?<![\w'])un'")
 
 
-# «Fanne solo due, di prova», «comincia dai primi tre, gli altri domani», «i morosi no», «ma non per chi ha disdetto»: non tutte le righe, e quali qui non si sa (27/12/2026).
-_QUANTE = r"(?:\d{1,3}|due|tre|quattro|cinque|sei|sette|otto|nove|dieci|two|three|four|five|six|ten)"
-_NON_TUTTE = re.compile(rf"\b(?:sol(?:o|tanto|amente)|only|just)\s{{1,3}}(?:{_QUANTE}|un[oa]|alcun[ie]|qualcun[oa]|poch[ie]|un\s{{1,3}}paio|a\s{{1,3}}few|some|a\s{{1,3}}couple)\b|\b(?:(?:i|le|dai|dalle|ai|alle|coi)\s{{1,3}}prim[ie]|the\s{{1,3}}first)\s{{1,3}}{_QUANTE}\b|"
-                        rf"\b(?:fanne|fammene|preparane|preparamene|scrivine|scrivimene|creane|ne\s{{1,3}}[^\W\d_]{{3,12}})\s{{1,3}}(?:(?:solo|soltanto|intanto)\s{{1,3}})?{_QUANTE}\b|\b(?:{_QUANTE}|un[oa]|un\s{{1,3}}paio|qualcun[oa])\s{{1,3}}(?:di|per|come)\s{{1,3}}prova\b|"
-                        r"\b(?:(?:gli|le)\s{1,3}altr[ie]|il\s{1,3}resto)\s{1,3}(?:dopo|domani|poi|no|pi[uù]\s{1,3}(?:avanti|tardi))\b|\bthe\s{1,3}(?:rest|others)\s{1,3}(?:later|tomorrow)\b|\b[^\W\d_]{3,30}\s{1,3}no\b(?=\s{0,3}(?:[.!,;:)]|\Z))|"
-                        r"\b(?:non\s{1,3}(?:per|a|ai|agli|alle|al|alla|allo)|not\s{1,3}for)\b", _I)
+# «Fanne solo due, di prova», «i morosi no», «quelli che hanno già pagato lasciali stare»: non tutte le righe, e quali qui non si sa: l'app tace (27/12/2026).
+# «Mi raccomando, non saltarne nessuno», «niente file Word», «me ne servono sei» quando sono sei: tutte le righe. Quelle frasi si tolgono prima di guardare, se no l'app non completa piu' quello che l'AI dimentica.
+_QUANTI_SONO = {**{p: n for n, p in enumerate("zero uno due tre quattro cinque sei sette otto nove dieci undici dodici tredici quattordici quindici sedici diciassette diciotto diciannove venti".split())},
+           **{p: n for n, p in enumerate("zero one two three four five six seven eight nine ten eleven twelve".split())}, "una": 1}
+_QUANTE = r"(?P<n>\d{1,3}|" + "|".join(_QUANTI_SONO) + r")(?!\w)(?!\s{1,3}(?:rig|dat[oi]|parol|colonn|cos[ae]|voc[ei]|cartell|punti|lines?|words?|copi|per\s{1,3}un))"
+_DI_TUTTE = re.compile(r"\b(?:non|senza|don't|do\s{1,3}not|without|not)\s{1,3}(?:[^\W\d_]{2,14}\s{1,3}){0,3}?(?:nessun\w{0,2}|any(?:one|body)?|altr\w{1,2}|errori?|doppi\w{0,2}|domande|anything|unic[oa]|insieme|a\s{1,3}caso|sul|sulla|nel|nella|in|serve\s{1,3}che|per\s{1,3}forza)\b|"
+                       r"\b(?:nessun[oa]|nobody)\s{1,3}esclus[oa]\b|\bniente\s{1,3}(?:altro|file\s{1,3}(?:word|pdf|excel)|word|pdf|excel|intestazion\w|titol\w|color\w)\b|\b(?:word|pdf|excel)\s{1,3}no\b|\bdi(?:rei\s{1,3}di)?\s{1,3}no\s{1,3}a[il]?\b|"
+                       r"[^\s«»\"“”,;()]{1,60}\.\w{2,4}\s{1,3}(?:lascia|non\s{1,3}(?:l[oa]\s{1,3})?tocca)\w{0,3}(?:\s{1,3}stare)?|\b(?:il|lo|l')\s?(?:foglio|elenco|excel)\s{1,3}(?:lascial[oa](?:\s{1,3}stare)?|non\s{1,3}toccarl[oa])|\bgli\s{1,3}altri\s{1,3}file\b[^.;]{0,60}|\bno\s{1,3}need\b[^.;]{0,60}|"
+                       r"\bnon\s{1,3}scriver\w\s[^.;]{0,40}\b(?:davanti|sopra|sotto)\b|\btutt[ie]\s{1,3}e\s{1,3}\w{3,9}\b[^.;]{0,30}", _I)
+_TANTE = re.compile(rf"\b(?:sol(?:o|tanto|amente)|only|just|giusto|intanto|ne|almeno|al\s{{1,3}}massimo|at\s{{1,3}}most|pi[uù]\s{{1,3}}di|fermat[ei]\s{{1,3}}a|bast(?:a|ano)|primi|prime|ultimi|ultime|first|last|fanne|fammene|preparane|preparamene|scrivine|scrivimene|creane|"
+                    rf"comincia\s{{1,3}}(?:con|da)|(?:vedere|provane|provarne|vederne)|per\s{{1,3}}i|(?:ne|me\s{{1,3}}ne)\s{{1,3}}[^\W\d_]{{3,12}})\s{{1,3}}(?:(?:solo|soltanto|intanto|i|le|gli|il|la|the)\s{{1,3}}){{0,2}}{_QUANTE}|\b{_QUANTE.replace('?P<n>', '?P<m>')}\s{{1,3}}(?:di|per|come)\s{{1,3}}prova\b", _I)
+_NON_TUTTE = re.compile(r"\b(?:un\s{1,3}paio|la\s{1,3}met[aà]|qualcun[oa](?!\s{1,3}(?:c'|l'ho|lo\s{1,3}ho))|alcun[ie]\s{1,3}(?:e\s{1,3})?basta|poch[ie]|a\s{1,3}few|a\s{1,3}couple(?!\s{1,3}myself))\b|\b(?:solo|intanto|only)\s{1,3}(?:il\s{1,3}prim[oa]|la\s{1,3}prima|the\s{1,3}first)\b|\bintanto\s{1,3}(?:il|la)\s{1,3}prim[oa]\b|\bfermat[ei]\s{1,3}(?:dopo|a|al|alla|qui)\b|\be\s{1,3}poi\s{1,3}fermat[ei]\b|"
+                        r"\b(?:(?:gli|le)\s{1,3}altr[ie]|il\s{1,3}resto)\s{1,3}(?:dopo|domani|no|pi[uù]\s{1,3}(?:avanti|tardi))\b|\bthe\s{1,3}(?:rest|others)\s{1,3}(?:later|tomorrow)\b|\bnot\s{1,3}(?:for|the)\b|\bnon\s{1,3}(?:per|a|ai|agli|alle|al|alla|allo)\s{1,3}|\bnon\s{1,3}tutt[ie]\b|\be\s{1,3}(?:basta|nessun\s{1,3}altro)\b|\bdi\s{1,3}(?:loro|quelli|quelle)\b|\bda\s{1,3}parte\b|"
+                        r"\b(?:togli|escludi|salta|lascia\s{1,3}(?:perdere|stare|fuori)|skip|leave\s{1,3}out|parl(?:o|iamo)\s{1,3}(?:di|dei|delle|degli|solo)|mi\s{1,3}interess\w{1,4}|esclus[ieao])(?:l[oaie]|gli)?\b|\b(?:saltal|toglil|toglietel|escludil|lasciaquell)[oaie]\b|\blascial[oaie]\s{1,3}(?:stare|perdere|fuori)\b|\bnon\s{1,3}(?:(?:li|le|lo|la)\s{1,3})?(?:fare|farl[ieoa]|mandarl[ieoa]|contano?|vogli[oa]|mi\s{1,3}interess\w{1,4})\b|"
+                        r"\b(?:chi|coloro|whoever|who|those)\b|\bdove\b[^.;]{1,40}\b(?:[eè]|c'[eè])\s|\bla\s{1,3}colonna\b|\b(?:übersprin\w{1,3}|lass\s{1,3}weg|laisse-les|d[ée]jalos|d[ée]jalas)\b", _I)
+_LORO_HANNO_GIA = re.compile(r"\b(?:chi|quell[ie]\s{1,3}che|soci\s{1,3}che|tre|due|uno|alcun[ie])\b[^.;]{0,30}?(?:hanno|ha)\s{1,3}gi[aà]\b|\bl'hanno\s{1,3}gi[aà]\b|\balready\s{1,3}(?:paid|sold|left|cancel\w{2,6})\b|\bgi[aà]\s{1,3}(?:pass\w{1,4}\s{1,3}(?:in|a|da)|mess[ie]\s{1,3}in|fatt[ie]\s{1,3}fuori|a\s{1,3}posto|pag\w{2,4}|in\s{1,3}regola)\b", _I)   # l'hanno fatto loro, non e' un file dell'utente
+
+
+def _n(m) -> int:
+    n = (m["n"] or m["m"]).lower()
+    return int(n) if n.isdigit() else _QUANTI_SONO[n]
+
+
+def _toglie_righe(frase: str, colonne: list[str], righe: list[list[str]], v: dict) -> bool:
+    """Questa frase vuole meno righe di quelle dell'elenco?"""
+    resto = _DI_TUTTE.sub(" ", frase)
+    for m in _TANTE.finditer(resto):
+        if _n(m) != len(righe):
+            return True
+    if _NON_TUTTE.search(resto):
+        return True
+    dette = {liscio(c) for c in colonne}
+    if any(liscio(m[1]).split()[-1] not in {p for c in dette for p in c.split()} for m in re.finditer(r"\b([^\W\d_]{3,30}(?:\s{1,2}[^\W\d_]{2,20}){0,2})\s{1,3}no\b(?=\s{0,3}(?:[.!,;:)]|\Z))", resto)):   # «i morosi no»; «le misure no» e' una colonna
+        return True
+    liscia = f" {liscio(resto)} "
+    return not re.search(r"\s(?:e|sono|si\s(?:scrive|chiama))\s(?!gia\b|a\sposto\b|in\sregola\b|fuori\b)", liscia) and any(len(x := liscio(r[i])) > 3 and " " in x and f" {x} " in liscia for r in righe[:RIGHE] for i in range(min(3, len(r))))   # «Anna Verdolini la faccio io»
+
+
 # In inglese a copie_inutili basta «already»: «skip the ones already sold» sono righe dell'elenco. Sono file gia' fatti se la frase lo dice.
 _ALREADY = re.compile(r"\balready\b", _I)
 _FATTI_DAVVERO = re.compile(r"\b(?:made|done|did|wrote|written|created|prepared|saved|printed|there|exist\w{0,3}|ready|finished)\b", _I)
@@ -448,11 +480,11 @@ def _condizioni(v: dict, t: str, colonne: list[str], righe: list[list[str]], man
     dei_file = {x.strip() for x in copie_inutili.lasciali(t)}   # «qualche cartellino l'ho gia' scritto io: quelli lasciali come sono»: parla dei file che ci sono gia'
     for da, a in _frasi(t):
         frase = t[da:a]
-        suoi, lascia = frase.strip() in dei_file and not (_ALREADY.search(frase) and not _FATTI_DAVVERO.search(frase)), bool(_GIA.search(frase) and _LASCIALI.search(frase))
+        suoi, lascia = frase.strip() in dei_file and not (_ALREADY.search(frase) and not _FATTI_DAVVERO.search(frase)) and not _LORO_HANNO_GIA.search(frase), bool(_GIA.search(frase) and _LASCIALI.search(frase))
         if manca and manca["da"] <= da < manca["a"] or suoi and lascia:   # quelle gia' capite: il dato che manca, e i file che ha gia' fatto lui
             continue
         coda = frase if (da, a) != (v["da"], v["a"]) else t[max(da, min(v["dopo"], a)):a]   # nella frase della richiesta conta quello che viene dopo la cosa da scrivere: «…e quota, ma non per chi ha disdetto»
-        if not suoi and (lascia or _NON_FARLO.search(coda) or _NON_TUTTE.search(coda)):   # «quelli che hanno gia' pagato lasciali stare», «le vendute saltale», «fanne solo due»: righe da non fare, e quali non si sa. Sei soci, sei promemoria, anche per chi aveva pagato
+        if not suoi and (_toglie_righe(coda, colonne, righe, v) or coda != frase and any(_n(m) != len(righe) for m in _TANTE.finditer(_DI_TUTTE.sub(" ", frase)))):   # «quelli che hanno gia' pagato lasciali stare», «le vendute saltale», «fanne solo due». Sei soci, sei promemoria, anche per chi aveva pagato
             return True
         if _SE_ALTRO.search(frase) and not _SE_MANCA.search(frase):
             return True

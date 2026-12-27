@@ -217,14 +217,16 @@ s = {"documenti_letti": {}, "user_message": COPIA, "creati_qui": {f"{EXCEL} Prev
 a = {"titolo": "Preventivi", "fogli": [{"nome": "x", "righe": [*PREV, ["Totale", "=SUM(B2:B4)", ""]]}]}
 ver(C.rifatto(s, C.quale(s, EXCEL, a, True, COPIA), a, True, COPIA) and a["titolo"] == "Preventivi", "il foglio da rifare per le formule prende il posto del suo, anche se ne ha chiesta una copia in inglese", a)
 DI_JACK = [{"role": "user", "content": ACCETTA + "."}, {"role": "assistant", "content": "Ecco la lettera. Se vuoi te la preparo anche in inglese."}]
+IT = {"con la presente comunico di accettare il vostro preventivo per il portoncino"}
+EN = {"I hereby accept your quote for the front door, installation included"}
 s = stato("Sì, però più corta", DI_JACK)
-ver("anche in inglese" in estranei.intera(s) and not C._altra_versione(s, estranei.intera(s)), "«anche in inglese» l'ha detto Jack nella risposta di prima, non lui: la lettera resta una", estranei.intera(s))
+ver("anche in inglese" in estranei.intera(s) and not C._altra_versione(s, estranei.intera(s), IT, EN), "«anche in inglese» l'ha detto Jack nella risposta di prima, non lui: la lettera resta una", estranei.intera(s))
 s = stato("Sì, e fammela anche in inglese", DI_JACK[:1] + [{"role": "assistant", "content": "Ecco la lettera."}])
-ver(C._altra_versione(s, estranei.intera(s)), "detto da lui dopo, vale", estranei.intera(s))
+ver(C._altra_versione(s, estranei.intera(s), IT, EN), "detto da lui dopo, vale", estranei.intera(s))
 for tipo in ("docx", "pdf"):   # quello che Jack scrive da solo sotto ogni lettera, e il «sì» di chi lo tocca
     perche, domanda, si, altra = passo_dopo._PROPOSTE[tipo]
     detto = f"{si}\n{ACCETTA}.\nEcco la lettera.\n\n{perche}\n\n```scelta\n{domanda}\n- {si}\n- {altra}\n- {passo_dopo.NO}\n```"
-    ver(not C._altra_versione({}, detto), f"la proposta di Jack sotto un {tipo} non e' un'altra versione", C._ALTRA_VERSIONE.search(detto))
+    ver(not C._altra_versione({}, detto, IT, {next(iter(IT)) + " in castagno"}), f"la proposta di Jack sotto un {tipo} non e' un'altra versione", C._ALTRA_VERSIONE.search(detto))
 s = {"righe_senza_posto": {"Vecchio": [("a.pdf", "x")]}, "creati_qui": {f"{EXCEL} Vecchio": {"Luce | 80", "Gas | 120"}}}
 a = {"titolo": "Nuovo", "fogli": [{"righe": [["Luce", 80], ["Gas", 120]]}]}
 ver(C.quale(s, EXCEL, a, True, "un foglio") == f"{EXCEL} Vecchio" and a["titolo"] == "Vecchio" and not s["righe_senza_posto"], "chi mancava nel foglio di prima non si dice piu'", s["righe_senza_posto"])

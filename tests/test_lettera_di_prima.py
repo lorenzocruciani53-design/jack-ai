@@ -57,7 +57,7 @@ ver(no.startswith("NON CREATO") and not nota and a["titolo"] == "Torno subito" a
 s = {}
 L.tieni(s, lettera)
 L.al_posto(s, {"formato": "pdf", "titolo": "Torno subito", "sezioni": [{"titolo": "", "testo": "TORNO SUBITO"}]})
-ver("lettera_fermata" not in s, "anche un cartello di due parole e' un documento che dice qualcosa: quella fermata non torna dopo")
+ver(s.get("lettera_fermata") == lettera, "un cartello creato in mezzo non butta la lettera tenuta da parte: torna quando arrivano le parentesi al suo posto")
 L.tieni(s, lettera)
 L.tieni(s, giusta)
 a, nota, no = L.al_posto(s, {"formato": "word", "titolo": "Lettera", "sezioni": ROTTE})

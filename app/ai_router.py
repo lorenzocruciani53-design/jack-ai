@@ -5902,7 +5902,7 @@ async def _sul_suo_pc(stato: dict, argomenti: dict, tipo: str, dati: bytes, fine
     messi, suo = stato.setdefault("messi_sul_pc", {}), {**(stato["chi"].argomenti if stato.get("chi") else {})}
     nome = nella_cartella.nome(chiesto, argomenti.get("titolo"), nella_cartella.EST[tipo], () if rifatto else messi)
     a = {"azione": "scrivi", "file": [nome], "dati": base64.b64encode(dati).decode(), **suo}
-    if messi.get(nome.lower()) and (rifatto or not nella_cartella.piu_d_uno(chiesto)):   # rifatto in questa risposta: prende il posto di quello di prima, che l'aveva messo Jack
+    if messi.get(nome.lower()) and (rifatto or not nella_cartella.piu_d_uno(chiesto) and not copie_inutili.in_due_versioni(stato, tipo, chiesto)):   # rifatto in questa risposta: prende il posto di quello di prima, che l'aveva messo Jack
         a.update(file=[messi[nome.lower()]], sostituisci=True)
         posti = [""]
     else:
