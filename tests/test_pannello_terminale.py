@@ -427,7 +427,7 @@ stop.click();
 await libero();
 ver(await finche(() => conta() === "", 3000), "e quando finisce non si conta piu'", conta());
 scrivi("npm run dev");
-const sito = () => [...pan.querySelectorAll(".pb-voce")].map((x) => x.textContent).join("|");
+const sito = () => [...pan.querySelectorAll(".pb-casa:not([hidden]) .pb-voce")].map((x) => x.textContent).join("|"); // nella scheda vuota, se si vede
 ver(await finche(() => sito() === "localhost:3000", 5000), "un sito acceso dal Terminale si trova nella scheda vuota del Browser", sito());
 stop.click();
 await libero();
