@@ -1254,9 +1254,14 @@ def esegui(b, m: dict, a: dict) -> dict:
     if che == "passo":
         return mostra(b, m, a)
     if che == "vedi":
-        fine = time.time() + 40
-        _con_pazienza(b, m, lambda: b._niente_cookie(m), fine)
-        return {"ok": True, "esito": "vista", "pagina": _con_pazienza(b, m, lambda: pagina(b, m, a.get("parole_utili") or (), col_testo=bool(a.get("col_testo"))), fine), "dell_utente": bool(m.get("dell_utente"))}
+        fine, passo = time.time() + 40, m.get("guida")
+        prima = (m.get("vista"), m.get("elementi"), m.get("mostrati"))
+        if not passo:
+            _con_pazienza(b, m, lambda: b._niente_cookie(m), fine)
+        letta = _con_pazienza(b, m, lambda: pagina(b, m, a.get("parole_utili") or (), col_testo=bool(a.get("col_testo"))), fine)
+        if passo:   # una domanda scritta mentre un passo aspetta: si legge e basta, i numeri restano quelli del passo
+            m["vista"], m["elementi"], m["mostrati"] = prima
+        return {"ok": True, "esito": "vista", "pagina": letta, "dell_utente": bool(m.get("dell_utente"))}
     if che == "detto":   # scritto in chat mentre il passo aspetta: «fatto», «fallo tu», «basta», «torna indietro»
         qui, parola = m.get("guida"), str(a.get("parola") or "")
         if not qui or qui["successo"].is_set() or parola not in ("fatto", "fallo", "chiudi", "altrove"):
