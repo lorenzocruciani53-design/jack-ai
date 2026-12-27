@@ -29,9 +29,9 @@ NOMI = {"gratis": "Gratis", "plus": "Plus", "pro": "Pro", "max": "Max"}
 # Prezzi al mese in centesimi, IVA inclusa: li mostra la pagina Piano e li fa pagare Stripe (pagamenti.py).
 # Cambiarli vale per chi si abbona dopo: chi e' gia' abbonato continua a pagare il prezzo che ha scelto.
 PREZZI = {"gratis": 0, "plus": 2000, "pro": 10000, "max": 20000}
-# Pagando un anno intero: 10 mesi al prezzo di 12 (due mesi in regalo). Cambiando qui, Stripe crea i prezzi nuovi
+# Pagando un anno intero: 12 mesi al prezzo di 11 (un mese in regalo, deciso da Lorenzo il 27/12/2026; prima due). Cambiando qui, Stripe crea i prezzi nuovi
 # da solo e chi e' gia' abbonato tiene il suo.
-PREZZI_ANNO = {"plus": 20000, "pro": 100000, "max": 200000}
+PREZZI_ANNO = {"plus": 22000, "pro": 110000, "max": 220000}
 
 # Abbonamento pagato (stati di Stripe). Due margini di sicurezza:
 GRAZIA_RINNOVO = timedelta(days=3)   # l'avviso del rinnovo e' in ritardo: chi ha pagato non perde il piano
