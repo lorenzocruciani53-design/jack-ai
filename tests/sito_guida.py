@@ -34,7 +34,7 @@ class Sito:
         self.mentre, self.mentre_apre = dict(mentre or {}), mentre_apre   # quello che scrive mentre l'AI pensa alla scelta n (da 1), o mentre si apre il sito: nella pagina non c'e' un passo che aspetta
         self.pagine, self.adesso, self.risposte, self.utente, self.apre = pagine, inizio, list(ai), dict(utente or {}), apri
         self.visti, self.usati, self.chieste, self.aperti, self.fatti, self.riempiti, self.righe = [], [], [], [], [], set(), []
-        self.ora, self.poi, self.spuntate, self.dopo, self.lette = None, [], set(), {}, {}
+        self.ora, self.poi, self.spuntate, self.dopo, self.lette = None, [], {}, {}, {}
 
     # la pagina com'e' adesso
     def pagina(self):
@@ -44,8 +44,7 @@ class Sito:
             v = dict(v)
             if (self.adesso, v["n"], i) in self.riempiti:
                 v["s"] = ", ".join(x for x in (v["s"].replace("obbligatorio", "").strip(", "), "gia' riempito") if x)
-            if (self.adesso, v["n"]) in self.spuntate:
-                v["s"] = "spuntata"
+            v["s"] = self.spuntate.get((self.adesso, v["n"]), v["s"])
             voci[str(i)] = v
         return {"titolo": p.get("titolo", self.adesso), "url": p.get("url", f"https://www.verdolini.it/{self.adesso}"), "davanti": p.get("davanti", ""), "avvisi": p.get("avvisi", []), "verifica": p.get("verifica", 0),
                 "capo": p.get("capo", ""), "titoli": p.get("titoli", []), "robot": p.get("robot", False), "cookie": p.get("cookie", False), "robot_dice": p.get("robot_dice", ""), "trappola": p.get("trappola", False), "carta": p.get("carta", False), "davanti_dice": p.get("davanti_dice", ""), "coperte": p.get("coperte", 0),
@@ -105,7 +104,7 @@ class Sito:
             stessi = [int(i) for i, v in self.pagina()["voci"].items() if v["n"] == nome]   # due campi «Password»: si riempie quello indicato, non tutti e due
             self.riempiti.add((self.adesso, nome, a["numero"] if a.get("numero") in stessi else stessi[0] if stessi else 0))
         if a["fai"] == "spunta":
-            self.spuntate.add((self.adesso, nome))
+            self.spuntate[self.adesso, nome] = "non spuntata" if a.get("valore") == "no" else "spuntata"
         porte = self.pagine[self.adesso].get("va", {})   # {nome: la pagina dove porta}; «*» = tutte le altre cose da premere
         va = porte.get(nome, porte.get("*")) if a["fai"] not in ("scrivi",) or a.get("invio") else None
         if callable(va):

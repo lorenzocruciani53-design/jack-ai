@@ -64,7 +64,7 @@ _DICE_SPENTO = re.compile(r"^(?:(?!\b(?:quando|se|anche|per|con|mentre|durante|w
 # «Solo Wi-Fi», «Messaggi solo dagli amici»: accenderla toglie qualcosa, ma che cosa non si sa. «Disattivare solo le notifiche» invece e' un modo di dire.
 _SOLTANTO = re.compile(r"\b(?:sol[oaie]|soltanto|esclusivamente|only|just)\b(?! (?:il|lo|la|i|gli|le|un|una|l'|the|my|\w+(?:are|ere|ire))\b)")
 _NEGA = re.compile(r"(?:(?:si,? |no,? )?non|senza|niente|nessun\w*|stop|no|esclud\w+|evit\w+|ignor\w+|sospend\w+|interromp\w+|smett\w+|limita\w*|do not|don'?t|never|opt.?out|exclude|pause|limit|nunca|ne pas|nicht|nao)\b")
-_DAVANTI = r"(?:(?:vai alla pagina|icona|pulsante|si|no|ok|voglio|vorrei|desidero|clicca per|click to|tap to|i want to|yes|quiero)\b\W*|\W+)*"
+_DAVANTI = r"\W*+(?:(?:vai alla pagina|icona|pulsante|si|no|ok|voglio|vorrei|desidero|clicca per|click to|tap to|i want to|yes|quiero)\b\W*+)*+"
 
 
 def _disturba(testo) -> str:

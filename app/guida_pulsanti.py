@@ -14,7 +14,7 @@ import re
 import zlib
 from dataclasses import dataclass
 
-from . import guida, lingue, parla_di_jack, pc_guida, pc_pagina, preferenze
+from . import guida, lingue, parla_di_jack, pc_guida, pc_pagina
 from . import guida_strade as strade
 from .guida_strade import piano
 
