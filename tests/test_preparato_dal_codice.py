@@ -225,6 +225,27 @@ async def fai_uno(stato, nome, a):
     return "Browser di Jack, mano 1: scritto."
 esito = _asy.run(PP.esegui(finestra(ORDINE, MOD, "browser"), {"dove": "browser", "mano": 1, "passi": [{"fai": "scrivi", "nome": "menu a tendina: Giorno", "testo": "lunedì 18 gennaio 2027"}, {"fai": "scrivi", "nome": "Ora", "testo": "7:30 - 9:00"}]}, fai_uno))
 ver(len(fatti_ora) == 1 and "Ora" in fatti_ora[0] and "Non l'ho cambiato" in esito, "nella fila si salta solo il giorno", (fatti_ora, esito[:300]))
+# ---- quello che sul Desktop non c'e' si cerca anche altrove, e una finestra appena aperta si vede sempre (AI vera, 27/12/2026)
+from app import cartella_aperta as CA  # noqa: E402
+girate = []
+
+
+async def guarda_file(a):
+    girate.append(a)
+    return "PC1: Trovati 1 con «lettera»:\n- Documenti/lettera giochi.docx" if a["cerca"] == "lettera" else "PC1: Nessun file con «zebra» nel nome in Desktop, Documenti."
+no_li = "PC1: Nessun file con «lettera» nel nome in Desktop, e nemmeno scritto dentro ai documenti."
+su = lambda esito, **a: _asy.run(CA.altrove(esito, {"azione": "cerca", **a}, "", guarda_file))  # noqa: E731
+ver("lettera giochi.docx" in su(no_li, cartella="Desktop", cerca="lettera") and "cartella" not in girate[0], "cercato anche nelle altre cartelle", girate)
+ver(su(no_li, cartella="Desktop", cerca="zebra") == "" and su(no_li, cartella="Documenti/Casa", cerca="lettera") == "" and su(no_li, cerca="lettera") == "" and su("PC1: Trovati 2 con «lettera»", cartella="Desktop", cerca="lettera") == "",
+    "e se non serve non si aggiunge niente")
+
+
+async def apre(stato, nome, a):
+    if "Nuovo" in str(a.get("nome")):
+        return "Cliccato «Nuovo gioco...». (CONTROLLO: davanti adesso c'e' un'altra finestra, «Nuovo gioco».)\nAdesso, finestra «Nuovo gioco» (usa questi numeri con pc_clicca_elemento):\n1. campo di testo: Titolo\n2. campo di testo: Copie"
+    return "Errore: Quel comando non c'e' piu': la finestra e' cambiata, chiama di nuovo pc_elementi."
+esito = _asy.run(PP.esegui(finestra("registra il gioco nuovo", "16. pulsante: Nuovo gioco...\n17. pulsante: Apri scheda...", "schermo"), {"dove": "schermo", "passi": [{"fai": "clicca", "nome": "Nuovo gioco..."}, {"fai": "clicca", "nome": "Apri scheda..."}]}, apre))
+ver("La finestra che c'e' adesso" in esito and "campo di testo: Copie" in esito, "la finestra nuova si vede anche se la fila si ferma", esito[:700])
 t0 = time.time()
 for lungo in ("Si attesta che " * 4000, "ha frequentato il corso di " * 3000, "{\"a\"" * 9000, "1. Corso per 12/02/2027\n" * 3000):
     U._carta("x.pdf", lungo, OGGI)

@@ -5336,6 +5336,7 @@ async def _esegui_sistema(stato: dict, nome: str, argomenti: dict) -> str:
             vista = await _esegui_schermo(stato, altra[0], {**altra[1], **({"pc": argomenti["pc"]} if argomenti.get("pc") else {})})
             if not vista.startswith(("Errore", "NON ", "FERMATO", "PAUSA", "L'utente NON")):
                 return f"{esito}\n(Sta nel programma aperto, non fra i file: li' dentro ho aperto io «{altra[1]['nome']}».)\n\n{vista}"
+        esito += await cartella_aperta.altrove(esito, argomenti, estranei.intera(stato), lambda a: _esegui_file(stato, "pc_file_leggi", a)) if nome == "pc_file_leggi" else ""
         return esito + riga_aperta.non_e_un_file(stato, argomenti, esito, estranei.intera(stato))
     pc = _pc_scelto(stato, argomenti.get("pc"))
     if isinstance(pc, str):

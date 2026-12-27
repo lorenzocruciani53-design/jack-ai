@@ -32,6 +32,20 @@ async def coi_file(esito: str, chiesto, guarda) -> str:
             f"«cartella»: «{m[1].strip()}». Se l'utente voleva solo vederla aperta, e' gia' fatto.")
 
 
+_GRANDE = re.compile(r"(?i)^\W*(?:desktop|scrivania|documenti|documents|download|downloads|scaricati|immagini|pictures|foto)\W*$")
+
+
+async def altrove(esito: str, a: dict, intera, guarda) -> str:
+    """«lettera» sul Desktop non c'e': l'app la cerca subito nelle altre cartelle, invece di farsi chiedere una cartella alla volta (27/12/2026). "" = niente da aggiungere."""
+    dove = str((a or {}).get("cartella") or "")
+    if (a or {}).get("azione") != "cerca" or not str(a.get("cerca") or "").strip() or "Nessun file con «" not in esito[:300] or not _GRANDE.match(dove):
+        return ""
+    trovati = await guarda({k: v for k, v in a.items() if k != "cartella"})
+    if trovati.startswith(_NIENTE) or "Nessun file con «" in trovati[:300] or "Nel nome di nessun file" in trovati[:300]:
+        return ""
+    return f"\n\nL'ho cercato io anche nelle altre cartelle:\n{trovati.strip()[:4000]}"
+
+
 async def fra_i_file(esito: str, cercato, intera, guarda) -> str:
     """Da aggiungere all'esito di pc_elementi con «cerca», quando davanti c'e' il desktop. "" = niente."""
     parola = " ".join(re.findall(r"\w+", liscio(str(cercato or ""))))

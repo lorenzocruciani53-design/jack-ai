@@ -463,7 +463,7 @@ async def esegui(stato: dict, argomenti: dict, uno, etichetta=None) -> str:
             perche = testo
             break
         fatti.append(f"{i}. ✓ {_breve(nome, a)}" + (f": {n}" if (n := _nota(testo)) else ""))
-        cambiata, vista_ora = cambiata or "adesso sei su «" in testo[:1200], testo
+        cambiata, vista_ora = cambiata or "adesso sei su «" in testo[:1200] or "adesso c'e' un'altra finestra" in testo[:1200], testo
         if not da_solo:
             fine_lavoro.gesto(stato, nome, a, testo)
     elenco = "\n".join(fatti)
@@ -474,7 +474,8 @@ async def esegui(stato: dict, argomenti: dict, uno, etichetta=None) -> str:
         testa = (f"{FERMO} {i} DI {len(chiamate)} ({_breve(*chiamate[i - 1])})" + (f": i {restano} dopo NON li ho fatti" if restano > 1 else
                  ": quello dopo NON l'ho fatto" if restano else "") + ". Riparti da qui, non rifare quelli gia' fatti.")
         # «Cambia l'ordine», poi un campo che li' non c'e': la fila si fermava, e della pagina nuova non arrivava niente. Un'AI e' tornata indietro tre volte (27/12/2026)
-        davanti = f"\n\nLa pagina che c'e' adesso: {vista_ora[:9000]}" if cambiata and _VOCE.search(vista_ora) and not _VOCE.search(perche) else ""
+        # Lo stesso con «Nuovo gioco...»: la finestra nuova era aperta, e serviva un'altra domanda per vederla
+        davanti = f"\n\n{'La pagina' if 'adesso sei su «' in vista_ora[:1200] else 'La finestra'} che c'e' adesso: {vista_ora[:9000]}" if cambiata and _VOCE.search(vista_ora) and not _VOCE.search(perche) else ""
         return testa + (f"\nFatti:\n{elenco}" if elenco else "") + f"{salto}\nCom'e' andato il gesto {i}: {perche}{coda}{davanti}"
     if not ultimo:   # solo tendine gia' a posto
         ultimo = f"nella pagina non e' cambiato niente{f' ({invece})' if len(chiamate) < 2 else ''}. Vai avanti col prossimo passo."
