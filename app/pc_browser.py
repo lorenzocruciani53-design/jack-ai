@@ -550,6 +550,7 @@ def _attacca(target: str) -> str:
 # Mani che a meta' lavoro hanno perso la scheda del pannello: davanti ce n'e' un'altra, dell'utente, e il gesto dopo finiva li' dentro (27/12/2026). True = l'AI lo sa gia'.
 _PERSE: dict[str, bool] = {}
 _GUARDANO = ("elementi", "leggi", "guarda")
+_MOSTRATE: set[str] = set()   # le chat dove, in questa richiesta, una pagina aperta e' gia' stata portata davanti all'utente
 
 
 def _aperta(nome: str, etichetta: str = "") -> dict | None:
@@ -597,6 +598,8 @@ def _nel_pannello(nome: str, numero: int, crea: bool, etichetta: str) -> dict | 
                 if _collegati_a_quello_acceso():
                     m = _MANI[_chiave(nome)] = _mano_nuova(nome, numero, bersaglio, _attacca(bersaglio), etichetta)
                     m["dell_utente"] = not crea   # la sua pagina: Jack la guarda e ci lavora, ma non la chiude e non la porta altrove
+                    if crea:   # per una scheda nuova il pannello si apre da solo
+                        _MOSTRATE.add(chat)
                     return m
             except ErroreBrowser:
                 pass
@@ -1853,6 +1856,9 @@ def _apri(m: dict, a: dict) -> dict:
             cornice.esito(segno, 2)
             perche = next((p for c, p in _NON_SI_APRE if c in errore), "") or errore.replace("net::ERR_", "").replace("_", " ").lower()
             raise ErroreBrowser(f"«{dove[:100]}» non si apre: {perche}. Controlla l'indirizzo, o cerca il sito con pc_browser_apri scrivendo le parole.")
+        if m["dove"] and m["chat"] not in _MOSTRATE:   # «apri anche il sito dei treni», col pannello chiuso o altro davanti. Solo il primo: chi lo chiude mentre Jack gira venti pagine non se lo vede riaprire
+            _MOSTRATE.add(m["chat"])
+            pannello.mostra(m["target"])
         _pagina_pronta(m)
         _riprova(m, pag, dove)
         if errore:  # l'indirizzo era un file da scaricare: la pagina resta quella di prima
@@ -2822,6 +2828,7 @@ def chiudi_tutto() -> None:
 def da_capo() -> None:
     """Comincia una richiesta nuova. Una scheda chiusa fra una richiesta e l'altra non e' un lavoro interrotto: si riparte da quella che l'utente ha davanti."""
     with _LOCK:
+        _MOSTRATE.discard(insieme.chat_adesso())
         for n in range(1, MASSIMO_MANI + 1):
             _PERSE.pop(_chiave(f"m{n}"), None)
         for k in [k for k, m in _MANI.items() if m["chat"] == insieme.chat_adesso() and m.get("dove") and not _viva(m)]:

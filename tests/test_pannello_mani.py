@@ -308,6 +308,30 @@ def dopo_che_l_ha_usata() -> None:
     ver(r["ok"] and len(f.schede) == 1 and "lasciata aperta" in r["testo"], "e «chiudi» non gliela chiude", r)
 
 
+def il_secondo_sito_si_vede() -> None:
+    nuova_richiesta()
+    fai("apri", url=sito + "/modulo")
+    mia = f.davanti
+    ver("mostra" not in f.chieste, "il primo sito e' in una scheda nuova: il pannello si apre da solo", f.chieste)
+    sua = f.apri(sito + "/posta")
+    f.chieste.clear()
+    nuova_richiesta()
+    r = fai("apri", url=sito + "/accesso")
+    ver(r["ok"] and f.davanti == mia and f.chieste.count("mostra") == 1, "«apri anche…»: il secondo si apre nella stessa scheda, e torna davanti", (r, f.chieste))
+    f.davanti = sua
+    for che, a in (("apri", {"url": sito + "/modulo"}), ("elementi", {}), ("clicca", {"nome": "Avanti"}), ("leggi", {}), ("apri", {"url": sito + "/accesso"})):
+        fai(che, **a)
+    ver(f.davanti == sua and f.chieste.count("mostra") == 1, "poi, nella stessa richiesta, non gli toglie piu' da davanti quello che sta guardando", f.chieste)
+    nuova_richiesta()
+    r = fai("apri", url="http://127.0.0.1:9/")
+    ver(not r["ok"] and f.davanti == sua, "un sito che non si apre non si porta davanti", (r, f.chieste))
+    da_capo("mostra")
+    fai("apri", url=sito + "/modulo")
+    f.apri(sito + "/posta")
+    nuova_richiesta()
+    ver(fai("apri", url=sito + "/accesso")["ok"], "con un Jack.exe di prima si apre come una volta")
+
+
 def in_tanti() -> None:
     fai("apri", url=sito + "/modulo", mano=1)
     fai("apri", url=sito + "/accesso", mano=2)
@@ -323,7 +347,7 @@ def in_tanti() -> None:
     ver(not m.get("di_prima"), "la guida accesa resta dov'e'", m)
 
 
-PROVE = (carte_e_codici, chiusa_a_meta_lavoro, chiusa_fra_due_richieste, accesso_che_si_chiude, quella_che_ha_davanti, dopo_che_l_ha_usata, in_tanti)
+PROVE = (carte_e_codici, chiusa_a_meta_lavoro, chiusa_fra_due_richieste, accesso_che_si_chiude, quella_che_ha_davanti, dopo_che_l_ha_usata, il_secondo_sito_si_vede, in_tanti)
 
 eseguibile = b.trova_browser()
 if not eseguibile:
