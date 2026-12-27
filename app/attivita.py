@@ -105,10 +105,14 @@ class Attivita:
         else:
             opzioni["start_new_session"] = True
         da_lanciare, nella_shell = _come_parte(solo, poi)
+        self.suo, nostro = os.pipe()            # il capo da cui legge lui resta anche qui: alla fine si sa che cosa non ha letto
+        self.entrata, self.penna, self.lunghe, self.non_lette = open(nostro, "wb", buffering=0), threading.Lock(), [], 0
         try:
-            self.p = subprocess.Popen(da_lanciare, shell=nella_shell, cwd=str(dove), env=ambiente, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+            self.p = subprocess.Popen(da_lanciare, shell=nella_shell, cwd=str(dove), env=ambiente, stdin=self.suo, stdout=subprocess.PIPE,
                                       stderr=subprocess.STDOUT, bufsize=0, **opzioni)
         except OSError as exc:
+            self.entrata.close()
+            os.close(self.suo)
             raise ErrorePC(f"Il comando non parte: {exc}") from None
         # Nel suo gruppo, come pc_strumenti.comando: fermandola si chiude anche quello che ha avviato.
         pc_strumenti._PROCESSI[self.p] = (pc_strumenti._in_gruppo(self.p) if os.name == "nt" else 0, segno or f"attivita-{self.n}")
@@ -129,9 +133,21 @@ class Attivita:
         if gruppo := pc_strumenti._PROCESSI.pop(self.p, (0, ""))[0]:
             import ctypes
             ctypes.WinDLL("kernel32").CloseHandle(ctypes.c_void_p(gruppo))
+        self._avanzo()
         with self.novita:
             self.codice, self.fine = codice, time.time()
             self.novita.notify_all()
+
+    def _avanzo(self) -> None:
+        """Quante delle ultime righe scritte il programma non ha letto: in un terminale vero sono i comandi dopo («npm run dev» scritto mentre
+        «npm install» lavora)."""
+        threading.Thread(target=self.entrata.close, daemon=True).start()   # in un filo: aspetta chi sta ancora scrivendo, che aspetta chi legge qui sotto
+        resto = sum(map(len, iter(lambda: os.read(self.suo, 65536), b"")))
+        os.close(self.suo)
+        with self.penna:
+            while self.lunghe and resto >= self.lunghe[-1]:
+                resto -= self.lunghe.pop()
+                self.non_lette += 1
 
     def _aggiungi(self, pezzo: str, ultimo: bool = False) -> None:
         pezzo = self.mezzo + pezzo
@@ -165,7 +181,7 @@ class Attivita:
             da = max(self.tolti, min(max(0, da), tutto), tutto - MAX_PEZZO if coda else 0)
             testo = self.testo[da - self.tolti:][:MAX_PEZZO]
             a = da + len(testo)
-            return {**self.scheda(), "testo": testo, "da": da, "a": a, "resta": tutto - a}
+            return {**self.scheda(), "testo": testo, "da": da, "a": a, "resta": tutto - a, "non_lette": self.non_lette}
 
     def scheda(self) -> dict:
         ultima = next((r.strip() for r in reversed(self.testo[-2000:].splitlines()) if r.strip()), "")
@@ -183,10 +199,13 @@ class Attivita:
         pc_strumenti._mai_sul_pc(testo, self.radice)   # dentro un terminale acceso una riga e' un comando
         if not self.accesa:
             raise ErrorePC("Quel programma è già finito.")
-        try:
-            self.p.stdin.write((testo[:4000] + "\n").encode("utf-8"))
-        except (OSError, ValueError):
-            raise ErrorePC("Quel programma non ascolta quello che gli si scrive.") from None
+        dati = (testo[:4000] + "\n").encode("utf-8")
+        with self.penna:
+            try:
+                self.entrata.write(dati)
+            except (OSError, ValueError):   # finito proprio adesso
+                raise ErrorePC("Quel programma è già finito.") from None
+            self.lunghe.append(len(dati))
 
     def ferma(self) -> None:
         if self.accesa:
@@ -215,7 +234,7 @@ def _prepara(radice: Path, comando: str, chat: str, scheda: str) -> dict:
     come questa lascia le variabili, e si tengono per la sua scheda. Fra le attivita' non compare."""
     segno = "jack" + secrets.token_hex(8)
     x = Attivita(radice, comando, chat, "utente", scheda=scheda, poi=segno)
-    x.p.stdin.close()
+    x.entrata.close()
     with x.novita:
         x.novita.wait_for(lambda: not x.accesa, PREPARA)
     x.ferma()

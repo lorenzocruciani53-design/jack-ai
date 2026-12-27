@@ -6,6 +6,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import types
 
@@ -63,6 +64,31 @@ try:
     ver("Ciao Verdolini" in r["testo"] and r["codice"] == 3 and not r["fermata"], "risponde a chi fa una domanda, e dice com'e' finita", r)
     ver(not usa("scrivi", numero=m, testo="x").get("ok"), "a un programma finito non si scrive")
     ver(not usa("avvia", comando="").get("ok") and not usa("leggi", numero=999).get("ok"), "richieste sbagliate: errori chiari")
+
+    # Scritto mentre un programma lavora: quello che non legge lui sono i comandi dopo, come in un terminale vero.
+    (casa / "lavora.py").write_text("import os, time\nriga = b''\nwhile not riga.endswith(b'\\n'): riga += os.read(0, 1)\nprint('letto', riga.decode().strip())\n"
+                                    "while not os.path.exists('basta'): time.sleep(.05)\n")
+    n = usa("avvia", "L", comando=f"{PY} lavora.py", di="utente")["n"]
+    for una in ("perché", "npm run dev", "", "dir"):
+        usa("scrivi", "L", numero=n, testo=una)
+    (casa / "basta").write_text("")
+    finche(lambda: not usa("leggi", "L", numero=n)["accesa"])
+    r = usa("leggi", "L", numero=n)
+    ver("letto perché" in r["testo"] and r.get("non_lette") == 3, "delle righe scritte a un programma si sa quante non ne ha lette", r)
+    n, liberi = usa("avvia", "L", comando=f"{PY} lavora.py", di="utente")["n"], []
+
+    def riempie():
+        usa("scrivi", "L", numero=n, testo="ecco")
+        while usa("scrivi", "L", numero=n, testo="a" * 4000).get("ok"):
+            pass
+        liberi.append(1)
+    (casa / "basta").unlink()
+    threading.Thread(target=riempie, daemon=True).start()
+    finche(lambda: "letto" in usa("leggi", "L", numero=n)["testo"])
+    time.sleep(0.5)
+    usa("ferma", "L", numero=n)
+    finche(lambda: liberi and not usa("leggi", "L", numero=n)["accesa"])
+    ver(bool(liberi) and usa("leggi", "L", numero=n)["fermata"], "e fermandolo si libera anche chi gli stava ancora scrivendo", liberi)
 
     # La cartella della scheda, che il Terminale mette davanti a ogni comando.
     WIN = os.name == "nt"
@@ -235,7 +261,7 @@ try:
     ver(x.testo == "averde\nbc\n10%\r30%\r40%\r50%\r", "i segni divisi fra due pezzi non restano scritti, e di una barra resta com'e' adesso", repr(x.testo))
 finally:
     attivita.ferma_tutte()
-    for f in ("server.py", "chiede.py", "lungo.py", "guscio.sh", "nuovi/appenamesso", "nuovi/appenamesso.cmd", "nuovi/where.cmd"):
+    for f in ("server.py", "chiede.py", "lavora.py", "basta", "lungo.py", "guscio.sh", "nuovi/appenamesso", "nuovi/appenamesso.cmd", "nuovi/where.cmd"):
         (casa / f).unlink(missing_ok=True)
     shutil.rmtree(casa / ".venv", ignore_errors=True)
     for c in (casa / "sotto", casa / "nuovi", casa):

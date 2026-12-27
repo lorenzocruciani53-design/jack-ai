@@ -27,6 +27,8 @@ const FA = { // quello che fa ogni programma: p.dice scrive, p.finisce lo chiude
   "sbaglia": (p) => { p.dice("male\n"); p.finisce(3); },
   "lento": (p) => { setTimeout(() => { p.dice("fatto\n"); p.finisce(0); }, 5000); },
   "muore": (p) => { p.muore = true; }, // finisce proprio mentre gli si scrive
+  "installa": (p) => { setTimeout(() => { if (p.accesa) { p.dice("installato\n"); p.finisce(0); } }, 9000); }, // lavora, e non legge niente
+  "chiede e lavora": (p) => { p.legge = () => { p.legge = null; setTimeout(() => { p.dice("fatto\n"); p.finisce(0); }, 5000); }; },
   "lungo": (p) => { p.dice(Array.from({ length: 4000 }, (_, i) => `riga ${i + 1}\n`).join("")); p.finisce(0); },
   "enorme": (p) => { p.dice(Array.from({ length: 40000 }, (_, i) => `riga ${i + 1}\n`).join("")); p.finisce(0); },
   "dove": (p) => { p.dice(`python ${p.amb.nome || "del PC"}, porta ${p.amb.PORT || "solita"}\n`); p.finisce(0); },
@@ -75,11 +77,11 @@ S.su["/api/code/editor"] = async (init) => {
   const p = PC.prog[b.numero];
   if (!p || p.chat !== b.chat) return J({ error: "Quell'attività non c'è più." }, 400);
   if (b.azione === "attivita_ferma") { if (p.accesa) { p.fermata = true; p.finisce(1); } return J({ ok: true, ...scheda(p) }); }
-  if (b.azione === "attivita_scrivi") { if (p.muore) p.finisce(0); if (!p.accesa) return J({ error: "Quel programma è già finito." }, 400); p.legge?.(b.testo); return J({ ok: true }); }
+  if (b.azione === "attivita_scrivi") { if (p.muore) p.finisce(0); if (!p.accesa) return J({ error: "Quel programma è già finito." }, 400); if (p.legge) p.legge(b.testo); else p.non_lette = (p.non_lette || 0) + 1; return J({ ok: true }); }
   for (const fine = Date.now() + b.attesa * 1000; p.testo.length <= b.da && p.accesa && Date.now() < fine && !PC.giu;) await pausa(50);
   if (PC.giu) return J({ error: PC.giu }, PC.stato);
   const tutto = p.testo.length, da = Math.max(b.da || 0, b.coda || PC.vecchio ? tutto - 24000 : 0), testo = p.testo.slice(da, da + 24000); // un Jack di prima manda sempre e solo le ultime
-  return J({ ok: true, ...scheda(p), testo, da, a: da + testo.length, ...(!PC.vecchio && { resta: tutto - da - testo.length }) });
+  return J({ ok: true, ...scheda(p), testo, da, a: da + testo.length, ...(!PC.vecchio && { resta: tutto - da - testo.length, non_lette: p.accesa ? 0 : p.non_lette || 0 }) });
 };
 const chieste = (azione) => PC.chieste.filter((b) => b.azione === "attivita_" + azione);
 
@@ -316,6 +318,24 @@ scrivi("muore");
 await pausa(3000);
 scrivi("echo dopo");
 ver(await finche(() => scritto().endsWith("dopo\n") && stop.hidden) && quante("echo dopo") === 1, "scritto mentre il programma finisce: non si perde, parte come comando", scritto().slice(-100));
+const mentre = async (programma, ...righe) => { const da = comandi().length; scrivi(programma); await pausa(3000); for (const r of righe) scrivi(r); await pausa(500); return da; };
+const una = await mentre("installa", "cd sotto", "dir");
+await apri("attivita");
+await finche(() => comandi().length === una + 3, 15000);
+await apri("terminale");
+ver(await finche(() => scritto().endsWith("installato\n› cd sotto› dirqui C:\\prova\\sotto\n") && stop.hidden), "scritti mentre un programma lavora, e lui non li legge: sono i comandi dopo, anche se intanto guardi altro", scritto().slice(-120));
+campoT.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true }));
+ver(campoT.value === "dir", "e restano fra i comandi di prima", campoT.value);
+campoT.value = "";
+const due = await mentre("chiede e lavora", "Anna", "dir");
+ver(await finche(() => scritto().endsWith("fatto\n› dirqui C:\\prova\\sotto\n") && stop.hidden) && comandi().length === due + 2, "quello che ha letto resta una risposta", comandi().slice(due));
+const tre = await mentre("installa", "dir");
+stop.click();
+await libero();
+await pausa(1500);
+ver(comandi().length === tre + 1, "fermandolo non parte niente", comandi().slice(tre));
+scrivi("cd ..");
+await finche(() => segno.textContent === "prova ›");
 
 // ---- piu' righe incollate
 const incolla = (testo, prima = "") => {
