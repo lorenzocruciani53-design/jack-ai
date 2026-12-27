@@ -2429,12 +2429,17 @@
     salvaEd(p).then(ridisegnaAlberoPresto);
   }
 
+  // Come sul PC (_testo_e_forma in pc_strumenti.py): se non e' UTF-8 ha gli accenti di una volta di Windows (un CSV di Excel, un .bat), e
+  // salvandolo il PC glieli lascia. Con uno zero fra i byte non e' un testo.
   function decodifica(b64) {
     const byte = Uint8Array.from(atob(b64 || ""), (c) => c.charCodeAt(0));
+    if (byte.includes(0)) return null;
     let testo;
-    try { testo = new TextDecoder("utf-8", { fatal: true }).decode(byte); } catch { return null; }
-    return testo.includes("\u0000") ? null : testo.replace(/\r\n/g, "\n");
+    try { testo = new TextDecoder("utf-8", { fatal: true }).decode(byte); } catch { testo = new TextDecoder("windows-1252").decode(byte); }
+    return testo.replace(/\r\n/g, "\n");
   }
+  // Oltre i due milioni di byte il PC non salva (MAX_SCRITTURA): un file cosi' si legge e basta. Si contano solo se il testo e' gia' lungo.
+  const troppoGrande = (testo) => testo.length > 2e6 / 3 && new Blob([testo]).size > 2e6;
 
   // vista: la versione che hai gia' aperto. Se e' ancora quella (o il file non c'e' piu') non c'e' niente da rileggere.
   async function leggiFileEd(p, vista) {
@@ -2585,8 +2590,11 @@
       pos.textContent = `Riga ${r}, col ${c}`;
       lingua.textContent = ED.ETICHETTE?.[ED.lingua(attivoEd.split("/").pop())] || "";
     }
-    salvato.textContent = sporco(attivoEd) ? "Non salvato · Ctrl+S" : "Salvato";
-    salvato.classList.toggle("da-salvare", sporco(attivoEd));
+    const mio = sporco(attivoEd), grande = troppoGrande(edTesto.value);
+    edTesto.readOnly = grande && !mio;
+    salvato.textContent = grande ? (mio ? "Troppo grande: così non si salva" : "Troppo grande: si può solo leggere")
+      : mio ? "Non salvato · Ctrl+S" : "Salvato";
+    salvato.classList.toggle("da-salvare", mio);
   }
 
   // Un salvataggio alla volta per file: se ne arriva un altro intanto, riparte alla fine con il testo nuovo.
@@ -2631,7 +2639,7 @@
   }
 
   function applicaEd(r) {
-    if (!r) return;
+    if (!r || edTesto.readOnly) return;
     edTesto.setSelectionRange(r.da, r.a);
     let fatto = false;
     try { fatto = document.execCommand("insertText", false, r.inserisci); } catch { /* si ripiega sotto */ }

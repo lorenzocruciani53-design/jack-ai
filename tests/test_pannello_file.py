@@ -958,6 +958,43 @@ await rispondi(true);
 ver(await finche(() => !nomi()) && !riga() && mandate.join(" ") === "riporta riporta!", "e «Rimetti» non c'e'", [mandate, elenco.textContent]);
 '''
 
+# ---------------------------------------------------------------- F13: accenti di una volta, e file enormi
+VECCHI = r'''
+const byte = (t) => Uint8Array.from(t, (c) => c.charCodeAt(0)), tasto = (key, altro = {}) => casella.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true, ...altro }));
+PC.disco.s1["clienti.csv"] = byte("citt\xe0;perch\xe9;\x80 10\r\nForl\xec;s\xec;\x80 5\r\n");
+PC.disco.s1["foto.dat"] = byte("\xff\xd8" + "a".repeat(9000) + "\x00");
+PC.disco.s1["nuovi.txt"] = "perché ✓ 😀\n";
+PC.disco.s1["enorme.json"] = "è".repeat(1100000);
+PC.disco.s1["quasi.txt"] = "a".repeat(1999990);
+PC.mod.s1 = ["app.js", "clienti.csv", "foto.dat", "nuovi.txt", "enorme.json", "quasi.txt"];
+await vai("A");
+await menu("File");
+ver(await apriFile("clienti.csv") && casella.value === "città;perché;€ 10\nForlì;sì;€ 5\n" && statoFile() === "Salvato", "un CSV di Excel si apre con gli accenti giusti", casella.value);
+batti("Cantù;no;€ 1\n");
+tasto("s", { ctrlKey: true });
+ver(await finche(() => statoFile() === "Salvato") && PC.disco.s1["clienti.csv"] === "città;perché;€ 10\nForlì;sì;€ 5\nCantù;no;€ 1\n", "e si salva", PC.disco.s1["clienti.csv"]);
+ver(await apriFile("nuovi.txt") && casella.value === "perché ✓ 😀\n", "quelli di oggi come prima", casella.value);
+[...pan.querySelectorAll(".ec-voce")].find((b) => b.title === "foto.dat").click();
+ver(await finche(() => uno("#avviso")?.textContent.includes("non è di testo")) && !schede().includes("foto.dat"), "una foto resta una foto", schede());
+
+await apriFile("enorme.json");
+ver(casella.readOnly && /solo leggere/.test(statoFile()), "un file troppo grande per salvarlo si legge e basta, e lo dice subito", [casella.readOnly, statoFile()]);
+casella.setSelectionRange(3, 3);
+for (const [k, altro] of [["Tab"], ["Enter"], ["("], ["Backspace"], ["d", { ctrlKey: true }], ["ArrowDown", { altKey: true }]]) tasto(k, altro);
+ver(casella.value.length === 1100000 && !schede().includes("*"), "nemmeno coi tasti speciali", [casella.value.length, schede()]);
+await apriFile("app.js");
+ver(!casella.readOnly && statoFile() === "Salvato", "gli altri si cambiano", statoFile());
+PC.disco.s1["enorme.json"] = "{}\n";
+await apriFile("enorme.json");
+ver(await finche(() => casella.value === "{}\n") && !casella.readOnly && statoFile() === "Salvato", "e se Jack lo accorcia anche questo", [casella.readOnly, statoFile()]);
+await apriFile("quasi.txt");
+ver(!casella.readOnly && statoFile() === "Salvato", "sotto il limite si puo' scrivere", statoFile());
+batti("b".repeat(20));
+ver(!casella.readOnly && /non si salva/.test(statoFile()), "se cresce troppo mentre lo scrivi lo dice", statoFile());
+casella.setRangeText("", 1999990, 2000010, "end"); casella.dispatchEvent(new Event("input"));
+ver(!casella.readOnly && statoFile() === "Salvato", "e togliendo le righe in piu' torna a posto", statoFile());
+'''
+
 # ---------------------------------------------------------------- F4, F9: «Esegui»
 ESEGUI = r'''
 const lanciati = () => PC.chieste.filter((x) => x.azione === "attivita_avvia").map((x) => x.comando), pulsanti = () => [".ec-esegui", ".ec-finestra"].map((x) => !pan.querySelector(x).hidden);
@@ -1025,7 +1062,7 @@ await scriviT("dormi");
 ver((await esegui("tris.py"))[0] === 'python "tris.py"' && terminali().length === 3 && davantiT() === 2, "se li' c'e' un programma acceso, in uno nuovo", [terminali().length, davantiT()]);
 '''
 
-GRUPPI = [("non salvati", NON_SALVATI), ("usate", USATE), ("anteprima", ANTEPRIMA), ("tastiera", TASTIERA), ("modifiche", MODIFICHE), ("numeri", NUMERI), ("spento", SPENTO), ("seguita", SEGUITA), ("posto", POSTO), ("annulla", ANNULLA), ("esegui", ESEGUI)]
+GRUPPI = [("non salvati", NON_SALVATI), ("usate", USATE), ("anteprima", ANTEPRIMA), ("tastiera", TASTIERA), ("modifiche", MODIFICHE), ("numeri", NUMERI), ("spento", SPENTO), ("seguita", SEGUITA), ("posto", POSTO), ("annulla", ANNULLA), ("vecchi", VECCHI), ("esegui", ESEGUI)]
 ok = True
 for nome, scenari in GRUPPI:
     if len(sys.argv) > 1 and sys.argv[1] not in nome:

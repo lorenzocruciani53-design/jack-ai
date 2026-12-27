@@ -647,7 +647,9 @@ body.pp-trascino iframe { pointer-events: none; }
 .ec-riga { flex: none; display: flex; align-items: center; gap: 8px; padding: 6px 12px; border-top: 1px solid var(--bordo); font-family: var(--font-codice); font-size: 12.5px; }
 .ec-riga span { color: var(--accento); font-weight: 700; }
 .ec-riga input { flex: 1; min-width: 0; border: none; outline: none; background: none; color: var(--testo); font: inherit; }
-.ec-stato { flex: none; display: flex; align-items: center; gap: 14px; min-height: 26px; padding: 0 10px 0 4px; border-top: 1px solid var(--bordo); color: var(--muto); font-size: 0.76em; }
+.ec-stato { flex: none; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 0 14px; min-height: 26px; padding: 0 10px 0 4px; border-top: 1px solid var(--bordo); color: var(--muto); font-size: 0.76em; }
+.ec-pos { white-space: nowrap; }
+.ec-salvato { text-align: right; }
 .ec-salvato.da-salvare { color: var(--accento); font-weight: 600; }
 @media (max-width: 1100px) { .ec-albero { width: 180px; } }
 @media (max-width: 760px) {

@@ -1,5 +1,6 @@
 """Jack Code, le sezioni File e Modifiche: la parte che gira sul PC (app/pc_strumenti.py), su una cartella finta. La pagina la prova
 test_pannello_file.py."""
+import base64
 import json
 import os
 import pathlib
@@ -113,6 +114,15 @@ try:
     metti("due.txt", "UNO\nDUE\nmia\n")
     r = chiedi("riporta", percorso="due.txt")
     ver(not r["ok"] and r.get("anche") == ["la chat «Colori nuovi»"] and r.get("fuori") is True, "tutt'e due: si dicono tutt'e due", r)
+
+    # ------------------------------------------------------------ F13: gli accenti di una volta
+    metti("clienti.csv", "città;€ 5\r\n".encode("cp1252"))
+    d = chiedi("grezzo", percorso="clienti.csv")
+    letto = base64.b64decode(d["b64"]).decode("cp1252")
+    r = chiedi("scrivi", "editor:chat-a", percorso="clienti.csv", contenuto=letto.replace("\r\n", "\n") + "Forlì;€ 1\n", vista=d["impronta"], base=letto.replace("\r\n", "\n"))
+    ver(r["ok"] and (QUI / "clienti.csv").read_bytes() == "città;€ 5\r\nForlì;€ 1\r\n".encode("cp1252"), "salvato dall'editor resta con gli accenti e gli a capo che aveva", (QUI / "clienti.csv").read_bytes())
+    r = chiedi("scrivi", "editor:chat-a", percorso="clienti.csv", contenuto="città;€ 5 😀\n", vista=r["impronta"])
+    ver(r["ok"] and (QUI / "clienti.csv").read_bytes() == "città;€ 5 😀\r\n".encode("utf-8"), "se ci scrivi una faccina passa agli accenti di oggi, senza punti interrogativi", (QUI / "clienti.csv").read_bytes())
 
     # Le azioni di prima che si segnassero le versioni: non si sa, e non si chiede.
     metti("prima.txt", "uno\n")
