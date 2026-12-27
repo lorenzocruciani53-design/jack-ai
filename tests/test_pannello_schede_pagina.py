@@ -297,6 +297,18 @@ ver(await finche(() => !pan.hidden && campo.value === "https://ordini.it/"), "to
 await pausa(300);
 ver(!pan.hidden, "e resta aperto");
 
+// ---- una sessione in un riquadro accanto: li' il Browser non c'e'. Il programma lo deve sapere, se no Jack ci apre i siti in una scheda che non si vede da nessuna parte
+await finche(() => ultimo("sessione")?.mostra === true);
+const accantoOra = () => ultimo("accanto")?.chat.join(), giaDette = W.chiesti.filter((c) => c.fai === "accanto").length;
+ver(!giaDette, "senza riquadri non si dice niente", giaDette);
+JackFinestre.accanto(conversazioni.find((c) => c.id === "nata1"));
+ver(await finche(() => accantoOra() === "nata1", 3000), "aperta accanto, il programma lo sa", W.chiesti.filter((c) => c.fai === "accanto"));
+ver(await finche(() => pan.hidden && ultimo("sessione").mostra === false, 3000), "e sa che qui, piu' stretta, il pannello non si puo' piu' aprire", [pan.hidden, ultimo("sessione")]);
+await pausa(300);
+ver(W.chiesti.filter((c) => c.fai === "accanto").length === 1, "una volta sola", W.chiesti.filter((c) => c.fai === "accanto"));
+JackFinestre.tolta("nata1");
+ver(await finche(() => accantoOra() === "" && ultimo("sessione").mostra === true, 3000), "chiuso il riquadro torna tutto com'era", [accantoOra(), ultimo("sessione")]);
+
 // ---- una sessione cancellata: le sue pagine si chiudono, ma solo se il server l'ha cancellata davvero
 window.confermaDecidi = window.chiediConferma = async () => true;
 S.su["/api/conversations/nata1"] = () => J({ detail: "Riprova." }, 503);

@@ -248,6 +248,7 @@ window.PannelloCode = (function () {
     }
     new ResizeObserver(posto).observe(area);
     window.addEventListener("resize", () => { posto(); cambiaChat(); }, { passive: true });
+    window.addEventListener("jack-riquadro", cambiaChat); // un'altra chat accanto: qui il pannello non ci sta piu', o ci sta di nuovo
     new MutationObserver(posto).observe(document.body, { childList: true });
     document.addEventListener("visibilitychange", posto);
     pannello.addEventListener("animationend", posto);

@@ -362,7 +362,7 @@ class Ponte:
         if not isinstance(comando, dict) or pagina_estranea() or os.name != "nt":
             return {"ok": False}
         try:
-            if _SCHEDE["s"] is None and comando.get("fai") in ("dimentica", "aperte"):   # lo chiede ogni pagina di Jack: se non c'e' niente di aperto non si prepara niente
+            if _SCHEDE["s"] is None and comando.get("fai") in ("dimentica", "aperte", "accanto"):   # lo chiede ogni pagina di Jack: se non c'e' niente di aperto non si prepara niente
                 return {"ok": True}
             schede = _schede()
             return {"ok": True} if comando.get("fai") == "c_e" else schede.comando(comando)

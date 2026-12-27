@@ -64,7 +64,7 @@ try:
     ver(jw.INDIRIZZO == "http://127.0.0.1:9", "la prova non parla col Jack vero", jw.INDIRIZZO)
     ponte = jw.Ponte()
     if os.name == "nt":   # il Browser di Jack Code c'e' solo li'
-        ver([ponte.browser({"fai": x, "chat": ["a"]}) for x in ("dimentica", "aperte")] == [{"ok": True}] * 2 and jw._SCHEDE["s"] is None,
+        ver([ponte.browser({"fai": x, "chat": ["a"]}) for x in ("dimentica", "aperte", "accanto")] == [{"ok": True}] * 3 and jw._SCHEDE["s"] is None,
             "una chat cancellata senza avere mai aperto un sito: non si prepara nessun browser")
     domande = []
     chiedi_vero = jw.chiedi_sul_pc

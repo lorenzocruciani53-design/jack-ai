@@ -92,6 +92,7 @@ class Schede:
         self.coperto = False                  # un menu di Jack ci sta sopra: si vede la foto al posto della scheda
         self.scala = 1.0                      # quanto e' ingrandito lo schermo
         self.viste: set[str] = set()          # le sessioni gia' viste in questa finestra: Jack ci lavora anche mentre l'utente guarda altro
+        self.accanto: set[str] = set()        # le sessioni aperte adesso in un riquadro accanto, dove il Browser non c'e'
         self.guide: dict[str, float] = {}     # le sessioni dove l'utente segue una guida di Jack («clicca qui»), e da quando non se ne sa piu' niente
         self.intero = 0                       # la scheda che adesso ha tutto lo schermo (un video)
         self.prima: tuple = ()                # e com'era la finestra di Jack
@@ -140,7 +141,7 @@ class Schede:
         """Jack cambia pagina (Chat, accesso, ricarica): le schede spariscono finche' quella nuova non dice dove metterle. Quando arriva davvero:
         «Apri nella posta» e un file da scaricare cominciano come una pagina nuova, e poi si resta qui."""
         def via(_, __) -> None:
-            self.posto, self.chat, self.mostra = None, "", False
+            self.posto, self.chat, self.mostra, self.accanto = None, "", False, set()
             self._disponi()
         m = getattr(self.finestra.native.webview, "CoreWebView2", None)
         if m:
@@ -575,6 +576,9 @@ class Schede:
             return {"ok": True, "foto": self._foto(n)}
         if fai == "svuota":
             return {"ok": self._svuota()}
+        if fai == "accanto":
+            self.accanto = {str(x) for x in c.get("chat") or []}
+            return {"ok": True}
         if fai == "aperte":   # le sessioni che hanno pagine: di una cancellata altrove la pagina di Jack se ne accorge dopo
             return self._fa(lambda: {"ok": True, "chat": sorted({s["chat"] for s in self.schede.values()})})
         if fai == "dimentica":
@@ -719,8 +723,9 @@ class Schede:
 
     # ---- quello che chiedono le mani di Jack (app/pannello.py)
     def _ospita(self, chat: str) -> bool:
-        """La sessione aperta, o una gia' vista qui: intanto l'utente e' andato a guardare altro, e tornando trova tutto al suo posto."""
-        return bool(chat) and (self.mostra if chat == self.chat else chat in self.viste)
+        """La sessione aperta, o una gia' vista qui: intanto l'utente e' andato a guardare altro, e tornando trova tutto al suo posto. Se invece adesso
+        ce l'ha in un riquadro accanto no: la sta guardando, e la scheda non la vedrebbe."""
+        return bool(chat) and (self.mostra if chat == self.chat else chat in self.viste and chat not in self.accanto)
 
     def rispondi(self, c: dict) -> dict:
         fai, chat = c.get("fai"), str(c.get("chat") or "")
