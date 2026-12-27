@@ -52,7 +52,7 @@ S.su["/api/code/editor"] = async (init) => {
   if (b.azione === "attivita_avvia" && b.comando.includes("dormi")) return J({ ok: true, n: 5, comando: PC.dorme = b.comando });
   if (b.azione === "attivita_avvia" && PC.genera) { PC.genera(); return J({ ok: true, n: 7, accesa: true, comando: PC.dorme = b.comando }); }
   if (b.azione === "attivita_leggi" && b.numero === 7) { const testo = PC.scrive || ""; PC.scrive = ""; return J({ ok: true, n: 7, comando: PC.dorme, accesa: !!PC.lento, codice: 0, testo, da: b.da, a: b.da + testo.length }); }
-  if (b.azione === "attivita_leggi" && b.numero === 5) return J({ ok: true, n: 5, comando: PC.dorme, accesa: true, testo: "", da: 0, a: 0 });
+  if (b.azione === "attivita_leggi" && b.numero === 5) return PC.sparita ? J({ error: "Quell'attività non c'è più." }, 400) : J({ ok: true, n: 5, comando: PC.dorme, accesa: true, testo: "", da: 0, a: 0 });
   if (b.azione === "attivita_avvia") return J({ ok: true, n: 0, accesa: false, codice: 0, testo: "fatto " + b.comando, ...usata(b.comando.split(" ")[0]) });
   if (b.azione === "attivita_elenco") return J({ ok: true, attivita: [] });
   return J({ ok: true, testo: "" });
@@ -709,6 +709,34 @@ const prima = chieste();
 for (let i = 0; i < 3; i++) await giro();
 await pausa(200);
 ver(!pan.querySelector(".pp-diff").hidden && chieste() === prima, "e finche' resta acceso non si rilegge niente", chieste() - prima);
+
+// ---- un programma acceso nel Terminale: il PC manca, e il programma e' ancora li'
+const riga = pan.querySelector(".pt-riga"), scritte = () => pan.querySelector(".pt-uscita").textContent, manda = (t) => { riga.querySelector("input").value = t; riga.requestSubmit(); };
+const agganciato = () => !!pan.querySelector(".pt-scheda.accesa") && !pan.querySelector(".pt-stop").hidden, letture = () => PC.chieste.filter((x) => x.azione === "attivita_leggi").length;
+await menu("Terminale");
+manda("dormi");
+await finche(agganciato);
+await menu("File");
+await pausa(300);
+PC.acceso = false;
+await pausa(4500);
+PC.acceso = true;
+await pausa(500);
+await menu("Terminale");
+await pausa(1000);
+ver(agganciato() && !scritte().includes("non è collegato"), "il PC manca un attimo mentre guardi File: tornando il programma e' ancora agganciato", [scritte(), agganciato()]);
+PC.acceso = false;
+await finche(() => scritte().includes("non è collegato"), 8000);
+const lette = letture();
+await pausa(20000);
+ver(agganciato() && scritte().split("non è collegato").length === 2 && letture() - lette < 5, "se manca a lungo lo dice una volta, e riprova sempre piu' di rado", [scritte(), letture() - lette]);
+PC.acceso = true;
+await pausa(20000);
+PC.chieste = [];
+manda("si");
+ver(await finche(() => PC.chieste.some((x) => x.azione === "attivita_scrivi")) && !PC.chieste.some((x) => x.azione === "attivita_avvia"), "quello che scrivi va al programma, non parte come un comando nuovo", PC.chieste.map((x) => x.azione));
+PC.sparita = true;
+ver(await finche(() => !agganciato()) && scritte().includes("Quell'attività non c'è più."), "se il programma non c'e' piu' lo dice, e il Terminale torna libero", scritte());
 '''
 
 # ---------------------------------------------------------------- F8: una risposta chiesta dal telefono, o ripresa tornando nella sessione

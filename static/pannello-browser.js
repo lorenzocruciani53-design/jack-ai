@@ -299,13 +299,20 @@ window.PannelloCode = (function () {
     // guardi un'altra sezione, per dieci minuti controlla con calma se ha finito: puo' aver cambiato i file che hai davanti (jackcode.js).
     async function segui(t) {
       const id = sessioneT, da = Date.now();
-      let letto = 0;
+      let letto = 0, attesa = 1000;
       while (t.vivo && t.n && sessioneT === id) {
         if (!visibileT(t) && !(visto && !document.hidden && Date.now() - da < 600000 && Date.now() - letto > 3000)) { await new Promise((v) => setTimeout(v, 600)); continue; }
         const r = await editor("attivita_leggi", { numero: t.n, chat: t.chat, da: t.da, attesa: 8 }).catch(() => null);
         letto = Date.now();
         if (!r || r.status === 0) { await new Promise((v) => setTimeout(v, 2000)); continue; }
-        if (!r.ok) { scriviT(t, "errore", await erroreDa(r)); t.n = 0; break; }
+        if (!r.ok) { // il PC puo' mancare un attimo, e il programma e' ancora acceso: si riprova, sempre piu' di rado. Se dura lo si dice, una volta
+          const frase = await erroreDa(r), via = [401, 402, 404].includes(r.status) || /non c'è più/.test(frase);
+          if (via || attesa === 2000) scriviT(t, "errore", frase);
+          if (via) { t.n = 0; break; }
+          await new Promise((v) => setTimeout(v, attesa = Math.min(attesa * 2, 30000)));
+          continue;
+        }
+        attesa = 1000;
         const d = await r.json();
         if (d.da > t.da) scriviT(t, "info", "…");
         if (d.testo) scriviT(t, "", d.testo);
