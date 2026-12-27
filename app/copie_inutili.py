@@ -227,12 +227,38 @@ def _titoli_diversi(uno: str, altro: str, foglio: bool, chiesto="") -> bool:
     return any(bool(a - b) and bool(b - a) for a, b in (numeri, parole))
 
 
+# «…e poi fammela anche in inglese», «fammene anche una versione più breve», «una formale e una più alla mano», «e traducila»: ne vuole due, e la seconda non e' la prima rifatta. Stessa ditta e stesso numero
+# di preventivo: quella in inglese prendeva il posto di quella in italiano, e all'utente ne restava una (27/12/2026). Nel dubbio restano tutte e due. «Salvami la traduzione di welcome.txt» e' una sola.
+_LINGUA = r"(?:inglese|francese|tedesco|spagnolo|portoghese|italiano|english|french|german|spanish|portuguese|italian)"
+_COME = r"(?:breve|cort[ao]|lung[ao]|sintetic[ao]|formale|informale|semplice|alla\s{1,3}mano|short|long|formal|informal)"
+_FORMATO = r"(?:pdf|word|excel|powerpoint|docx?|xlsx?|pptx?|txt)"   # «posso farne anche una copia in PDF», che Jack dice sotto ogni lettera: e' un altro tipo di file, e quelli non si confondono
+_UNA_COSI = rf"(?:una?|one)\s{{1,3}}(?:version\w{{0,2}}\s{{1,3}})?(?:pi[uù]\s{{1,3}})?(?:{_COME}|in\s{{1,3}}{_LINGUA})\b"
+_ALTRA_VERSIONE = re.compile(rf"\b(?:anche|pure|altr[oa]|second[oa]|due|both|another|also|two)\b[^.;!?\n]{{0,60}}?\b(?:versioni|copie|versions|copies|(?:versione|copia|version|copy)(?!\s{{1,3}}(?:in\s{{1,3}})?{_FORMATO}\b)|in\s{{1,3}}{_LINGUA}|pi[uù]\s{{1,3}}{_COME}|shorter|longer)\b|"
+                             rf"\b(?:fammene|fanne|preparamene|preparane|scrivimene|scrivine)\s{{1,3}}(?:anche|pure|un['’]?\s?altr[oa]|due)\b|\b{_UNA_COSI}[^.;!?\n]{{0,60}}?\b{_UNA_COSI}|"
+                             rf"\bin\s{{1,3}}{_LINGUA}\s{{1,3}}(?:e|ed|che|and)\s{{1,3}}(?:anche\s{{1,3}})?(?:in\s{{1,3}})?{_LINGUA}\b|"
+                             r"\b(?:e|ed|poi|anche|pure|con|and|then|also|with)\s{1,3}(?:(?:poi|anche|me|l[oaie]|la\s{1,3}sua|una|the|its|it)\s{1,3}){0,2}(?:tradu[czriç]\w{0,9}|tradott[oaie]|translat\w{1,4})\b", re.IGNORECASE)
+
+
+def _altra_versione(stato: dict, chiesto) -> bool:
+    """Della stessa cosa ne ha chiesta piu' d'una: in un'altra lingua, piu' breve, con un altro tono. Deve averlo detto lui: dopo un «sì, fallo» nella richiesta c'e' anche la risposta di Jack, con le sue proposte."""
+    if not _ALTRA_VERSIONE.search(str(chiesto or "")[:6000]):
+        return False
+    if not stato.get("detti_prima"):
+        return True
+    from . import estranei   # solo qui: si appoggia ad altri
+    return bool(_ALTRA_VERSIONE.search(estranei.chiesto_da_lui(stato)[:6000]))
+
+
 def quale(stato: dict, tipo: str, argomenti: dict, uno: bool, chiesto="") -> str:
     """La chiave di un documento fra quelli creati adesso. Con un'AI vera, «Lettera accettazione preventivo - Pontelungo» in una tappa e «Lettera di accettazione preventivo» in quella dopo: due file nella
     cartella e due pulsanti (26/12/2026). Se e' quello di prima con un altro titolo la chiave e il nome del file restano quelli di prima, che l'AI puo' avere gia' detto; dentro c'e' l'ultimo."""
     titolo, creati = str(argomenti.get("titolo") or ""), stato.get("creati_qui") or {}
     chiave = f"{tipo} {argomenti.get('titolo')}"
-    if not uno or chiave in creati:
+    if uno and titolo.strip() and chiave in creati and chiave not in (stato.get("fogli_da_rifare") or {}) and _altra_versione(stato, chiesto) and creati[chiave] != (adesso := _dentro(argomenti)):
+        n = next((n for n in range(2, 10) if creati.get(f"{chiave} ({n})") in (None, adesso)), 9)   # l'altra versione, con lo stesso titolo della prima: sul PC il suo file prendeva il posto dell'altro. Ha il suo nome: «… (2)»
+        argomenti["titolo"] = f"{titolo} ({n})"
+        return f"{chiave} ({n})"
+    if not uno or chiave in creati or _altra_versione(stato, chiesto):
         return chiave
     adesso, foglio = _dentro(argomenti), any(x in tipo for x in _E_UN_FOGLIO)
     for k in reversed(list(creati)):
@@ -254,6 +280,8 @@ def rifatto(stato: dict, quale: str, argomenti: dict, uno: bool = True, chiesto=
     uno: di quel tipo ne ha chiesto uno solo (nella_cartella.uno_di_questi); se ne voleva due quasi uguali restano tutti e due."""
     prima, adesso = stato.setdefault("creati_qui", {}).get(quale), _dentro(argomenti)
     stato["creati_qui"][quale] = adesso
+    if uno and prima and quale not in (stato.get("fogli_da_rifare") or {}) and _altra_versione(stato, chiesto):   # «…e fammela anche in inglese»: prende il posto di una di prima solo se e' proprio uguale, riga per riga
+        return prima == adesso
     return uno and bool(prima) and _lo_stesso(stato, prima, adesso, any(x in quale[:90] for x in _E_UN_FOGLIO), chiesto, True)
 
 

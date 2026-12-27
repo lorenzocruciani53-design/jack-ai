@@ -432,12 +432,28 @@ _LA_LISTA = frozenset("elenc list fogli file tabell riga righ sheet tabl hoja pl
 _FIN_QUI = re.compile(r"(?i)(?<![\w'])(?:un[oa]?|un'|an?(?=\s{1,3}(?:\w{1,15}\s{1,3})?\Z)|one|eine?n?|une|uma?|mi|ci|vorrei|voglio|dev\w{1,3}|serv\w{1,4}|vuole|ti\s{1,3}chiedo|i|we|you|please|ich|je|quiero|necesito|quero|preciso|dentro|metti\w{0,3}|scriv\w{1,5})(?![\w'])|(?<![\w'])un'")
 
 
+# «Fanne solo due, di prova», «comincia dai primi tre, gli altri domani», «i morosi no», «ma non per chi ha disdetto»: non tutte le righe, e quali qui non si sa (27/12/2026).
+_QUANTE = r"(?:\d{1,3}|due|tre|quattro|cinque|sei|sette|otto|nove|dieci|two|three|four|five|six|ten)"
+_NON_TUTTE = re.compile(rf"\b(?:sol(?:o|tanto|amente)|only|just)\s{{1,3}}(?:{_QUANTE}|un[oa]|alcun[ie]|qualcun[oa]|poch[ie]|un\s{{1,3}}paio|a\s{{1,3}}few|some|a\s{{1,3}}couple)\b|\b(?:(?:i|le|dai|dalle|ai|alle|coi)\s{{1,3}}prim[ie]|the\s{{1,3}}first)\s{{1,3}}{_QUANTE}\b|"
+                        rf"\b(?:fanne|fammene|preparane|preparamene|scrivine|scrivimene|creane|ne\s{{1,3}}[^\W\d_]{{3,12}})\s{{1,3}}(?:(?:solo|soltanto|intanto)\s{{1,3}})?{_QUANTE}\b|\b(?:{_QUANTE}|un[oa]|un\s{{1,3}}paio|qualcun[oa])\s{{1,3}}(?:di|per|come)\s{{1,3}}prova\b|"
+                        r"\b(?:(?:gli|le)\s{1,3}altr[ie]|il\s{1,3}resto)\s{1,3}(?:dopo|domani|poi|no|pi[uù]\s{1,3}(?:avanti|tardi))\b|\bthe\s{1,3}(?:rest|others)\s{1,3}(?:later|tomorrow)\b|\b[^\W\d_]{3,30}\s{1,3}no\b(?=\s{0,3}(?:[.!,;:)]|\Z))|"
+                        r"\b(?:non\s{1,3}(?:per|a|ai|agli|alle|al|alla|allo)|not\s{1,3}for)\b", _I)
+# In inglese a copie_inutili basta «already»: «skip the ones already sold» sono righe dell'elenco. Sono file gia' fatti se la frase lo dice.
+_ALREADY = re.compile(r"\balready\b", _I)
+_FATTI_DAVVERO = re.compile(r"\b(?:made|done|did|wrote|written|created|prepared|saved|printed|there|exist\w{0,3}|ready|finished)\b", _I)
+
+
 def _condizioni(v: dict, t: str, colonne: list[str], righe: list[list[str]], manca: dict | None, dove: str = "") -> bool:
-    """C'e' una condizione che qui non si capisce: «solo i quadri a olio», «per ogni socio che non ha pagato», «per ogni vino rosso»."""
+    """C'e' una condizione che qui non si capisce: «solo i quadri a olio», «per ogni socio che non ha pagato», «per ogni vino rosso», «quelli che hanno gia' pagato lasciali stare»."""
+    dei_file = {x.strip() for x in copie_inutili.lasciali(t)}   # «qualche cartellino l'ho gia' scritto io: quelli lasciali come sono»: parla dei file che ci sono gia'
     for da, a in _frasi(t):
         frase = t[da:a]
-        if manca and manca["da"] <= da < manca["a"] or _GIA.search(frase) and _LASCIALI.search(frase):   # quelle gia' capite: il dato che manca, e i file che ha gia' fatto lui
+        suoi, lascia = frase.strip() in dei_file and not (_ALREADY.search(frase) and not _FATTI_DAVVERO.search(frase)), bool(_GIA.search(frase) and _LASCIALI.search(frase))
+        if manca and manca["da"] <= da < manca["a"] or suoi and lascia:   # quelle gia' capite: il dato che manca, e i file che ha gia' fatto lui
             continue
+        coda = frase if (da, a) != (v["da"], v["a"]) else t[max(da, min(v["dopo"], a)):a]   # nella frase della richiesta conta quello che viene dopo la cosa da scrivere: «…e quota, ma non per chi ha disdetto»
+        if not suoi and (lascia or _NON_FARLO.search(coda) or _NON_TUTTE.search(coda)):   # «quelli che hanno gia' pagato lasciali stare», «le vendute saltale», «fanne solo due»: righe da non fare, e quali non si sa. Sei soci, sei promemoria, anche per chi aveva pagato
+            return True
         if _SE_ALTRO.search(frase) and not _SE_MANCA.search(frase):
             return True
         for m in _CONDIZIONE.finditer(frase):

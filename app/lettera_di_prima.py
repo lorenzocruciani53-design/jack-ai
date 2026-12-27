@@ -40,6 +40,8 @@ def tieni(stato: dict, argomenti: dict) -> None:
 def al_posto(stato: dict, argomenti: dict) -> tuple[dict, str, str]:
     """(gli argomenti, la nota per l'AI, perche' non si crea). Se non e' vuoto, tutto com'era."""
     if not vuoto(argomenti):
+        if isinstance(argomenti, dict) and _formato(argomenti) in _DI_TESTO:   # un documento di testo che dice qualcosa: la lettera e' stata rifatta, e quella tenuta da parte non serve piu'. Restava li', e tornava al posto di un documento chiesto dopo (27/12/2026)
+            stato.pop("lettera_fermata", None)
         return argomenti, "", ""
     prima = stato.pop("lettera_fermata", None)
     if isinstance(prima, dict) and _formato(prima) in _DI_TESTO:
