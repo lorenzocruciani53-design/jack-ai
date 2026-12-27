@@ -4,14 +4,18 @@ La finestra di Jack (desktop/schede_browser.py) ha dentro un browser vero, con l
 di Jack (pc_browser.py) chiedono a quella finestra una scheda nuova per la loro chat, e dove trovano il suo indirizzo di controllo.
 
 Il filo e' una «pipe» di Windows (altrove un socket locale) con una parola d'ordine scelta a ogni avvio e scritta nella cartella
-dei dati di Jack, che legge solo l'utente di questo PC. La finestra e chi lavora in sottofondo sono due programmi diversi.
+dei dati di Jack, che legge solo l'utente di questo PC. La finestra e chi lavora in sottofondo sono due programmi diversi. Le finestre
+di Jack possono essere piu' d'una (ogni «Apri Jack» ne apre una): ognuna ha il suo filo, e si chiede a tutte.
 """
 from __future__ import annotations
 
+import contextlib
 import json
 import os
+import queue
 import secrets
 import threading
+import time
 from pathlib import Path
 
 from .pc_strumenti import cartella_dati
@@ -23,8 +27,19 @@ def cartella() -> Path:
     return cartella_dati() / "pannello"
 
 
-def _canale() -> Path:
-    return cartella() / "canale.json"
+def _canale(pid: int | None = None) -> Path:
+    """Dove sta scritto il filo di una finestra. Senza pid l'ultimo di tutte: lo legge chi lavora in sottofondo con una versione di prima."""
+    return cartella() / (f"canale-{pid}.json" if pid else "canale.json")
+
+
+def _canali() -> list[Path]:
+    """I fili delle finestre aperte. L'ultimo di tutte conta solo se e' di una finestra di prima, che ha solo quello."""
+    suoi = list(cartella().glob("canale-*.json"))
+    try:
+        ultimo = _canale(json.loads(_canale().read_text(encoding="utf-8")).get("pid"))
+    except (OSError, ValueError, AttributeError):
+        return suoi
+    return suoi if ultimo in suoi else [*suoi, _canale()]
 
 
 def indirizzo_motore() -> str:
@@ -38,35 +53,52 @@ def indirizzo_motore() -> str:
 
 # ------------------------------------------------------------------ chi chiede (le mani di Jack)
 
-def chiedi(cosa: dict, attesa: float = ATTESA) -> dict | None:
-    """Chiede una cosa alla finestra di Jack. None = la finestra non c'e', o non risponde."""
+def _una(canale: Path, cosa: dict, attesa: float) -> dict | None:
     from multiprocessing.connection import Client
     try:
-        d = json.loads(_canale().read_text(encoding="utf-8"))
-        dove, chiave = str(d["dove"]), bytes.fromhex(d["chiave"])
-    except (OSError, ValueError, KeyError, TypeError):
-        return None
-    esito: dict = {}
+        d = json.loads(canale.read_text(encoding="utf-8"))
+        with Client(str(d["dove"]), authkey=bytes.fromhex(d["chiave"])) as filo:
+            filo.send_bytes(json.dumps(cosa).encode("utf-8"))
+            r = json.loads(filo.recv_bytes(1_000_000)) if filo.poll(attesa) else None
+        return r if isinstance(r, dict) else None
+    except (FileNotFoundError, ConnectionRefusedError):  # la finestra si e' chiusa di colpo, e il suo file era rimasto li'
+        with contextlib.suppress(OSError):
+            canale.unlink()
+    except Exception:  # noqa: BLE001 - si sta chiudendo adesso
+        pass
+    return None
 
-    def vai() -> None:
+
+def _tutte(canali: list[Path], cosa: dict, attesa: float):
+    """(filo, risposta) di ogni finestra, man mano che arrivano. Ognuna in un filo a parte: aprire una pipe occupata non ha un tempo massimo suo."""
+    arrivate: queue.SimpleQueue = queue.SimpleQueue()
+    for c in canali:
+        threading.Thread(target=lambda c=c: arrivate.put((c, _una(c, cosa, attesa))), daemon=True).start()
+    scade = time.monotonic() + attesa + min(attesa, 2)
+    for _ in canali:
         try:
-            with Client(dove, authkey=chiave) as filo:
-                filo.send_bytes(json.dumps(cosa).encode("utf-8"))
-                if filo.poll(attesa):
-                    esito["r"] = json.loads(filo.recv_bytes(1_000_000))
-        except Exception:  # noqa: BLE001 - finestra chiusa: il file era rimasto li'
-            pass
-    filo = threading.Thread(target=vai, daemon=True)  # aprire una pipe occupata non ha un tempo massimo suo
-    filo.start()
-    filo.join(attesa + min(attesa, 2))
-    r = esito.get("r")
-    return r if isinstance(r, dict) else None
+            yield arrivate.get(timeout=max(0.0, scade - time.monotonic()))
+        except queue.Empty:
+            return
+
+
+def chiedi(cosa: dict, attesa: float = ATTESA) -> dict | None:
+    """Chiede una cosa alle finestre di Jack: vale la risposta di quella che ha la scheda, o la sessione. None = non ce n'e', o non rispondono."""
+    canali, detta = _canali(), None
+    if len(canali) > 1 and cosa.get("fai") in ("nuova", "davanti"):   # una scheda sola, nella finestra dove la sessione si vede adesso
+        si = [(c, r) for c, r in _tutte(canali, {"fai": "ospita", "chat": cosa.get("chat")}, 2) if r and r.get("si")]
+        canali = [c for c, r in sorted(si, key=lambda x: not x[1].get("aperta", True))][:1]
+    for _, r in _tutte(canali, cosa, attesa):
+        if r and any(r.values()):
+            return r
+        detta = detta if r is None else r
+    return detta
 
 
 def ospita(chat: str) -> bool:
     """La finestra di Jack puo' far vedere il browser di quella sessione? Se e' quella aperta, o se l'utente c'e' gia' stato e adesso guarda altro:
     ma solo se e' davanti al PC (da quanto non lo tocca lo dice mano.py). Dal telefono no, li' si guarda lo schermo."""
-    if not chat or not _canale().exists():
+    if not chat or not _canali():
         return False
     from . import mano
     return bool((chiedi({"fai": "ospita", "chat": chat, "fermo": mano._fermo_da()}, 2) or {}).get("si"))
@@ -132,9 +164,10 @@ def ascolta(rispondi) -> None:
         ascolto = Listener(rf"\\.\pipe\jack-pannello-{secrets.token_hex(12)}", "AF_PIPE", authkey=chiave)
     else:
         ascolto = Listener(str(cartella() / f"filo-{secrets.token_hex(6)}"), "AF_UNIX", authkey=chiave)
-    provvisorio = _canale().with_suffix(".nuovo")
-    provvisorio.write_text(json.dumps({"dove": ascolto.address, "chiave": chiave.hex(), "pid": os.getpid()}), encoding="utf-8")
-    os.replace(provvisorio, _canale())
+    for canale in (_canale(os.getpid()), _canale()):
+        provvisorio = canale.with_suffix(".nuovo")
+        provvisorio.write_text(json.dumps({"dove": ascolto.address, "chiave": chiave.hex(), "pid": os.getpid()}), encoding="utf-8")
+        os.replace(provvisorio, canale)
 
     def servi(filo) -> None:
         try:
@@ -159,7 +192,9 @@ def ascolta(rispondi) -> None:
 
 
 def smetti() -> None:
-    """La finestra si chiude: chi lavora sul PC torna al browser a parte."""
+    """La finestra si chiude: chi lavora sul PC torna al browser a parte, o a un'altra finestra di Jack."""
+    with contextlib.suppress(OSError):
+        _canale(os.getpid()).unlink()
     try:
         if json.loads(_canale().read_text(encoding="utf-8")).get("pid") == os.getpid():
             _canale().unlink()

@@ -617,7 +617,9 @@ class Schede:
     def rispondi(self, c: dict) -> dict:
         fai, chat = c.get("fai"), str(c.get("chat") or "")
         if fai == "ospita":   # chi chiede dal telefono guarda lo schermo del PC: li' una scheda fuori vista non si vedrebbe
-            return {"si": self._ospita(chat) and (chat == self.chat or float(c.get("fermo") or 0) < VICINO)}
+            si = self._ospita(chat)
+            aperta = si and chat == self.chat   # con due finestre di Jack si sceglie quella dove la sessione si vede adesso
+            return {"si": aperta or si and float(c.get("fermo") or 0) < VICINO, "aperta": aperta}
         if fai == "nuova" and self._ospita(chat):
             s = self._fa(lambda: self._nuova(chat, davanti=not self._guida(chat), jack=True))
             s["pronta"].wait(10)
