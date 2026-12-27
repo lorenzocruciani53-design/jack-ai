@@ -8,6 +8,7 @@ import shutil
 import sys
 import tempfile
 import threading
+import time
 
 RADICE = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(RADICE))
@@ -16,7 +17,7 @@ os.environ["JACK_PC_DATI"] = str(PROVA / "dati")
 QUI = PROVA / "progetto"
 QUI.mkdir()
 
-from app import pc_strumenti as ps  # noqa: E402
+from app import attivita, pc_strumenti as ps  # noqa: E402
 
 ps._di_sistema = lambda p: False  # la cartella di prova sta tra quelle temporanee: qui non e' questo che si prova
 ps.radice_valida = lambda cartella: pathlib.Path(cartella).resolve()
@@ -254,6 +255,21 @@ try:
     r = ps.esegui("attivita_avvia", {"cartella": str(QUI), "chat": "chat-e", "di": "utente", "attesa": 20, "comando": f'"{sys.executable}" -c "open(\'punteggi.json\',\'w\').write(\'1\')"'})
     v = cambiati("chat-e").get("punteggi.json", {})
     ver(r["ok"] and not r["accesa"] and v.get("stato") == "nuovo" and v.get("comando") is True, "un file creato da un tuo programma, dal Terminale o con «Esegui»", [r, v])
+    metti("scarica.py", "import sys, time\nopen(sys.argv[1], 'w').write('1')\nprint('pronto', flush=True)\ntime.sleep(60)\n")
+    for chat, file, ferma in (("chat-g", "scaricati.csv", None), ("chat-h", "copiati.csv", attivita.ferma_in)):
+        su = {"cartella": str(QUI), "chat": chat}
+        n = ps.esegui("attivita_avvia", {**su, "di": "utente", "comando": f'"{sys.executable}" scarica.py {file}'})["n"]
+        for _ in range(60):
+            if "pronto" in ps.esegui("attivita_leggi", {**su, "numero": n, "attesa": 1})["testo"]:
+                break
+        ferma(QUI) if ferma else ps.esegui("attivita_ferma", {**su, "numero": n})
+        for _ in range(200):
+            if not (r := ps.esegui("attivita_leggi", {**su, "numero": n}))["accesa"]:
+                break
+            time.sleep(0.05)
+        v = cambiati(chat).get(file, {})
+        ver(r["fermata"] and (QUI / file).exists() and (not v if ferma else v.get("stato") == "nuovo"),
+            "se la cartella sta per sparire (una copia temporanea) non si segna niente" if ferma else "un programma che fermi tu: quello che ha scritto intanto si vede", [r, v])
     r = chiedi("elimina", "chat-e", percorso="punteggi.json")
     ver(not r["ok"] and "un comando dell'utente" in r["errore"], "Jack non te lo elimina senza averlo guardato", r)
     ver(all(v.get("toglie") == [] for v in ps._voci_registro(QUI) if v["azione"] in ("nato", "cambiato", "sparito", "comando")), "un Jack di prima queste righe del registro le salta")

@@ -42,6 +42,7 @@ class Attivita:
     def __init__(self, radice: Path, comando: str, chat: str, di: str, segno: str = "") -> None:
         self.n, self.radice, self.comando, self.chat, self.di = next(_NUMERI), radice, comando, chat, di   # di: "jack" o "utente"
         self.inizio, self.fine, self.codice, self.fermata = time.time(), 0.0, None, False
+        self.sparisce = False                   # la sua cartella se ne sta andando (ferma_in): dei suoi file non si segna niente
         self.testo, self.tolti = "", 0          # «tolti»: caratteri dell'inizio gia' buttati
         self.indirizzo = ""                     # http://localhost:3000, se lo dice: il browser del pannello ci va da solo
         self.cambia = pc_strumenti.DaUnComando(radice, comando, insieme.Chi(insieme.editor_di(chat)) if di == "utente" else insieme.ADESSO.get() or insieme.Chi(chat))
@@ -77,7 +78,7 @@ class Attivita:
         if gruppo := pc_strumenti._PROCESSI.pop(self.p, (0, ""))[0]:
             import ctypes
             ctypes.WinDLL("kernel32").CloseHandle(ctypes.c_void_p(gruppo))
-        self.cambia.fine(not self.fermata)   # prima di dire che ha finito: File e Modifiche si rileggono subito dopo. Fermato, la cartella puo' star sparendo (ferma_in)
+        self.cambia.fine(not self.sparisce)   # prima di dire che ha finito: File e Modifiche si rileggono subito dopo
         with self.novita:
             self.codice, self.fine = codice, time.time()
             self.novita.notify_all()
@@ -205,6 +206,7 @@ def ferma_in(cartella: Path) -> None:
     """Quello che gira in questa cartella: sta per sparire (copia_pc.py)."""
     for x in list(_TUTTE.values()):
         if x.radice == cartella and x.accesa:
+            x.sparisce = True
             x.ferma()
 
 
