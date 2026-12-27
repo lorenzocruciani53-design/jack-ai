@@ -174,6 +174,47 @@ def tutta_intera(stato: dict, azione: str, a: dict, tutto) -> dict:
     return {**a, "file": [vista.rpartition("/")[2]], "cartella": vista.rpartition("/")[0]}
 
 
+def da_cercare(azione: str, a: dict, errore, chiesto) -> dict | None:
+    """«sposta «Marchetti»», che non esiste: c'e' «Marchetti Luisa», e forse un altro. La ricerca la fa subito l'app (AI vera, 27/12/2026: otto domande a vuoto, una cartella dopo l'altra). None = non serve."""
+    file = [a["file"]] if isinstance(a.get("file"), str) else [str(f) for f in a["file"]] if isinstance(a.get("file"), list) else []
+    if azione not in AZIONI or len({f.replace("\\", "/").rstrip("/").rpartition("/")[2].lower() for f in file}) != 1 or "*" in file[0] or not isinstance(chiesto, str) or quale_dei_due._TUTTI.search(chiesto[:4000]) \
+            or not re.search(r"non c'e'|[Nn]on trovo|non esiste", str(errore or "")):
+        return None
+    nome = file[0].replace("\\", "/").strip().rstrip("/").rpartition("/")[2]
+    sopra = str(a.get("cartella") or "").replace("\\", "/").strip("/ ") or file[0].replace("\\", "/").strip("/ ").rpartition("/")[0]
+    if not nome or not sopra or not {p for p in quale_dei_due._in_fila(nome) if p not in _GENERICHE and p not in quale_dei_due._COMUNI} & set(quale_dei_due._in_fila(chiesto)):
+        return None
+    return {"azione": "cerca", "cartella": sopra, "cerca": nome}
+
+
+def tra_questi(stato: dict, a: dict, trovati, chiesto, tutto) -> str:
+    """Quello che c'e' con quel nome: due pratiche, e l'utente ha detto una = la domanda, gia' pronta; una sola = il suo nome intero. "" = non si sa."""
+    cerco = da_cercare("sposta", a, "non esiste", tutto)
+    if not cerco or not isinstance(chiesto, str) or not quale_dei_due._vuole_cambiare(chiesto):
+        return ""
+    parole = lambda v: set(quale_dei_due._in_fila(re.sub(r"\.[A-Za-z0-9]{1,5}$", "", v)))  # noqa: E731
+    sue, arriva = parole(cerco["cerca"]), _pari(str(a.get("in") or ""))
+    dove = [(x, c, f) for x, c, f in _dalla_ricerca(str(trovati or "")[:120_000]) if not arriva or _pari(x) != arriva and not _pari(x).endswith("/" + arriva)]
+    cartelle = [(x, v) for x, cc, _f in dove for v in cc if sue <= parole(v)]
+    voci = cartelle or [(x, v) for x, _c, ff in dove for v in ff if sue <= parole(v)]
+    if not voci or len({_pari(x) for x, _v in voci}) != 1 or len(voci) >= quale_dei_due.MASSIMO:
+        return ""
+    prima = " ".join(str(m["content"])[:2000] for m in (stato.get("messages") or [])[-60:] if isinstance(m, dict) and m.get("role") == "user" and isinstance(m.get("content"), str) and not m["content"].lstrip().startswith("("))
+    dette = set(quale_dei_due._in_fila(tutto[:4000] + " " + prima))
+    if len(voci) > 1 and len(suoi := [(x, v) for x, v in voci if (parole(v) - sue) & dette - set().union(*(parole(w) for _x, w in voci if w != v))]) == 1:
+        voci = suoi   # «quella di Luisa»
+    chiama = lambda x, v: f"«file»: [\"{v}\"], «cartella»: \"{x}\""  # noqa: E731
+    if len(voci) == 1:
+        return f"NON FATTO: «{cerco['cerca']}» da solo non c'e', c'e' «{voci[0][1]}». Rifai la stessa chiamata con {chiama(*voci[0])}."
+    comuni = sue & dette - _GENERICHE
+    if not comuni or not _uno_solo(tutto, comuni):
+        return ""
+    belle = sorted(v for _x, v in voci)
+    if {p for p in dette - sue if len(p) >= 5 and p not in _GENERICHE and p not in quale_dei_due._COMUNI and p not in parole(voci[0][0].replace("/", " ")) and not re.match(r"(?:spost|mett|chius|finit|document)", p)}:
+        return f"NON FATTO: con quel nome ce ne sono {len(belle)}, in {voci[0][0]}: {'; '.join(f'«{b}»' for b in belle)}. Se da quello che ha detto l'utente si capisce quale (guarda che cosa c'e' dentro, con pc_file_leggi), usa il nome intero; se no chiediglielo."
+    return quale_dei_due._chiedi(stato, tutto, comuni, belle, ("file", *belle))
+
+
 def fermo(stato: dict, azione: str, a: dict, chiesto, tutto) -> str:
     """Il rifiuto, con la domanda gia' pronta per l'utente. "" = si puo' fare."""
     if azione not in AZIONI or not isinstance(tutto, str) or not isinstance(chiesto, str) or quale_dei_due._TUTTI.search(tutto[:4000]) or not quale_dei_due._vuole_cambiare(chiesto):

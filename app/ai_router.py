@@ -5559,6 +5559,14 @@ async def _uno_rifatto(stato: dict, pc: dict, azione: str, a: dict, d: dict, com
         " L'originale e' rimasto com'era." if not messo.get("sostituisci") and "Scritto" in fuori else "")
 
 
+async def _quale_di_questi(stato: dict, pc: dict, azione: str, a: dict, esito: dict) -> str:
+    """Quel nome non c'e': l'app cerca chi ce l'ha dentro al suo, e se sono due chiede quale (27/12/2026)."""
+    if not (cerco := quale_file.da_cercare(azione, a, esito.get("errore"), estranei.intera(stato))):
+        return ""
+    trovati = await collegamento_pc.chiedi(stato["username"], pc["id"], "file_pc", cerco, attesa=40)
+    return quale_file.tra_questi(stato, a, trovati.get("testo"), estranei.chiesto(stato), estranei.intera(stato)) if trovati.get("ok") else ""
+
+
 async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = False, suoi: dict | None = None) -> str:
     """Guardare tra i file e' libero, come i comandi che leggono. Metterli a posto: se l'ha chiesto lui si fa subito (non si sovrascrive e si torna indietro; anche una parola cambiata
     dentro a un file, che «annulla» rimette byte per byte), se no si chiede una volta, con davanti l'elenco vero dei file. Il cestino, e scrivere al posto di un file, si chiedono sempre."""
@@ -5888,7 +5896,7 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
             if await _da_creare(stato, pc, a, prova):   # la cartella detta dall'utente non c'e' ancora
                 prova = await collegamento_pc.chiedi(utente, pc["id"], "file_pc", {**a, "prova": True}, attesa=40)
             if not prova.get("ok"):
-                return _errore_del_pc(pc, prova)
+                return await _quale_di_questi(stato, pc, azione, a, prova) or _errore_del_pc(pc, prova)
             if not prova.get("prova"):  # non c'era niente da fare
                 if no := valori_mancanti.a_vuoto(a, prova, estranei.intera(stato)):
                     return no
@@ -5911,7 +5919,7 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
         esito = await collegamento_pc.chiedi(utente, pc["id"], "file_pc", a, attesa=300)
     if not esito.get("ok"):
         dubbio = " Potrebbe averlo fatto lo stesso: guarda con pc_file_leggi prima di riprovare." if "non ha risposto" in str(esito.get("errore")) else ""
-        return _errore_del_pc(pc, esito) + dubbio
+        return (await _quale_di_questi(stato, pc, azione, a, esito) if not dubbio else "") or _errore_del_pc(pc, esito) + dubbio
     if azione == "foglio" and (no := valori_mancanti.a_vuoto(a, esito, estranei.intera(stato))):
         return no
     if azione in ("converti", "unisci", "dividi") and int(esito.get("quanti") or 0):

@@ -140,4 +140,23 @@ for chiesto in ("Dalla pratica Bellini sposta la relazione fra le chiuse.", "Apr
     (P / "Aperte" / "Bellini Rosa" / "relazione.txt").write_text("Relazione", encoding="utf-8")
     r, v = jack(chiesto, *GUARDA, elenca("Documenti/Pratiche/Aperte/Bellini Rosa"), sposta("Bellini Rosa/relazione.txt"), "Fatto.")
     ver((P / "Aperte" / "Bellini Rosa" / "note.txt").exists(), f"vuole solo quel foglio: {chiesto}", com_e())
+
+# «sposta «Marchetti»», che non esiste: l'AI vera provava una cartella dopo l'altra, otto volte (27/12/2026)
+for file, da in (("Marchetti", "Documenti/Pratiche/Aperte"), ("Marchetti", "Documenti/Pratiche"), ("Documenti/Pratiche/Marchetti", "Documenti/Pratiche"), ("Aperte/Marchetti", "Documenti/Pratiche")):
+    casa()
+    prima = com_e()
+    r, v = jack(CHIEDE, sposta(file, da), "Non la trovo.")
+    ver(com_e() == prima and "Quale" in r["reply"] and "Marchetti Aldo" in r["reply"] and "Marchetti Luisa" in r["reply"] and "Marchetto" not in r["reply"], f"un nome a metà, {file} in {da}: chiede subito quale", r["reply"][:300])
+for chiesto, nome, giusta in (("La pratica Bellini è finita: spostala fra quelle chiuse. Sta nei Documenti, in Pratiche.", "Bellini", "Bellini Rosa"), ("La pratica Marchetti di Luisa è finita: spostala fra quelle chiuse. Sta nei Documenti, in Pratiche.", "Marchetti", "Marchetti Luisa")):
+    casa()
+    r, v = jack(chiesto, sposta(nome), sposta(giusta), "Fatto.")
+    ver(any(f"c'e' «{giusta}»" in str(m.get("content")) for m in v[-1]) and f"Pratiche/Chiuse/{giusta}" in com_e(), f"ce n'è una: le dice il nome intero ({giusta})", (com_e(), r["reply"][:200]))
+casa()
+r, v = jack("La pratica Marchetti, quella delle finestre, è finita: spostala fra quelle chiuse. Sta nei Documenti, in Pratiche.", sposta("Marchetti"), "Guardo.")
+ver("Quale" not in r["reply"] and any("ce ne sono 2" in str(m.get("content")) for m in v[-1]), "ha detto altro per farla riconoscere: non chiede, dice di guardare dentro", r["reply"][:200])
+casa()
+r, v = jack("Le pratiche Marchetti sono finite: spostale fra quelle chiuse.", sposta("Marchetti"), "Non la trovo.")
+ver("Quale" not in r["reply"], "le vuole tutte e due: non chiede", r["reply"][:200])
+for strano in (None, 7, "", {}, []):
+    ver(Q.da_cercare("sposta", {"file": strano}, strano, strano) is None and Q.tra_questi({}, {"file": ["x"], "cartella": "y"}, strano, strano, strano) == "", f"non cade con {strano!r}")
 C.fine()
