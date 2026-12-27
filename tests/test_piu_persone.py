@@ -55,4 +55,14 @@ ver(P.appena_aperto(s, "pc_browser_clicca", A, testo(s)) == "", "una volta sola"
 for perche, gente in (("gia' cominciato", [dict(nome="Renzo"), {}, {}]), ("una persona sola", [{}])):
     ver(P.appena_aperto(pagina(*gente), "pc_browser_clicca", A, testo(s)) == "", perche)
 ver(P.appena_aperto(pagina({}, {}), "pc_browser_leggi", A, testo(s)) == "" and P.appena_aperto({"pc_id": "PC1"}, "pc_browser_clicca", A, testo(s)) == "", "leggere non conta, e senza elenco sta zitto")
+# --- «Nina» in «Nome e cognome», e l'eta' di quel giorno (27/12/2026)
+TUTTI = "Siamo in tre, tutti Baldi: io, che sono Renzo e ho 71 anni, Nina, che ne ha 9, ed Elio, che ne ha 5 ma ne compie 6 proprio il giorno prima. Mi hanno detto che se si è in tre si paga meno, guarda tu sul sito."
+s = pagina(dict(nome="Renzo Baldi", eta="71", corto=True, quota="Da 70 anni in su: 6,00 €", taglia="XL"), dict(nome="Nina", eta="9", corto=True, quota="Da 6 a 13 anni: 5,00 €", taglia="9-10 anni"), dict(nome="Elio Baldi", eta="5", corto=True, quota="Fino a 5 anni: gratis", taglia="5-6 anni"))
+s["richiesta_intera"] = TUTTI
+d = P.fermo(s, "pc_browser_clicca", A, E._elenco(s, "pc_browser_clicca", A), "Invia")
+passi = json.loads(re.search(r"pc_passi con (\{.*\})\n", d)[1])["passi"] if d else []
+ver([(x["numero"], x["testo"]) for x in passi] == [(12, "Nina Baldi"), (19, "6"), (22, "Da 6 a 13 anni: 5,00 €")], "il cognome che manca, gli anni di quel giorno e la quota che va con quelli", d[:900])
+for nome, dentro, chiesto, giusto in (("Nome e cognome", "Nina", "Iscrivi Nina e Elio", ""), ("Nome", "Nina", TUTTI, ""), ("Età", "5", TUTTI, ""), ("Età il giorno della gara", "9", TUTTI, ""), ("Età il giorno della gara", "5", "Elio ne ha 5 ma ne compie 6 il giorno dopo", ""),
+                                       ("Age on the day", "5", "he is 5 but turns 6 the day before", "6")):
+    ver(P._come_ha_detto(nome, dentro, chiesto) == giusto, f"«{dentro}» in «{nome}» -> «{giusto}»", P._come_ha_detto(nome, dentro, chiesto))
 fine()

@@ -9,7 +9,7 @@ from __future__ import annotations
 import json
 import re
 
-from . import elenco_visto, pc_pagina
+from . import elenco_visto, estranei, pc_pagina
 from .quale_riga import liscio
 
 _DI = re.compile(r"\(di: ([^()\n]{2,120}(?:\([^()\n]{0,60}\)[^()\n]{0,60})?)\)?")
@@ -60,14 +60,36 @@ def gruppi(elenco: dict, crude: dict) -> list[tuple[str, list[int]]]:
     return [(t, nn) for t, nn in buoni.items() if forme.count(tuple(elenco[n][1] for n in nn)) >= 2]
 
 
-def _di_ognuno(elenco: dict, crude: dict, voci: dict) -> list[tuple[str, list[str], list[dict]]]:
+_COMPIE = re.compile(r"(?i)\b(\d{1,3})(?:\s+anni)?\b[^.;\d]{0,30}?\b(?:ne\s+)?(?:compie|far[aà]|fa|turns)\s+(\d{1,3})\b(?:\s+anni)?[^.;,\d]{0,30}?\b(?:prima|before)\b")
+_QUEL_GIORNO = re.compile(r"(?i)\b(?:il\s+giorno|alla\s+data|al\s+momento|on\s+the\s+day|quel\s+giorno)\b")
+_NOME_INTERO = re.compile(r"(?i)\bnome\s+e\s+cognome\b|\bcognome\s+e\s+nome\b|\bfull\s+name\b")
+_TUTTI_DI = re.compile(r"\b(?:tutt[ie](?:\s+(?:e\s+)?(?:due|tre|quattro|cinque))?|entramb[ie]|di\s+cognome(?:\s+(?:fanno|facciamo|siamo))?|la\s+famiglia)\s+([A-Z][a-zà-ù']{2,20})\b")
+
+
+def _come_ha_detto(nome: str, dentro: str, chiesto: str) -> str:
+    """Il valore giusto secondo l'utente, se quello scritto non lo e': «Nina» in «Nome e cognome» con «siamo tutti Baldi»; 5 in «Eta' il giorno della camminata» con «ne compie 6 il giorno prima». "" = va bene."""
+    if _NOME_INTERO.search(nome) and re.fullmatch(r"[^\W\d_]{2,20}", dentro) and (m := _TUTTI_DI.search(chiesto)) and m[1] != dentro:
+        return f"{dentro} {m[1]}"
+    if _QUEL_GIORNO.search(nome) and _ETA.search(liscio(nome).replace("'", " ")) and dentro.isdigit():
+        for m in _COMPIE.finditer(chiesto):
+            if m[1] == dentro and int(m[2]) == int(m[1]) + 1:
+                return m[2]
+    return ""
+
+
+def _di_ognuno(elenco: dict, crude: dict, voci: dict, chiesto: str = "") -> list[tuple[str, list[str], list[dict]]]:
     """[(di chi, che cosa non va, i gesti da completare)]."""
     fuori = []
     for chi, nn in gruppi(elenco, crude):
         manca, gesti, giro = [], [], []
         eta = next((int(x) for n in nn if elenco[n][0] in _CAMPI and _ETA.search(liscio(elenco[n][1]).replace("'", " ")) and (x := str(elenco[n][2]).strip()).isdigit() and int(x) < 120), None)
+        eta = int(next((g for n in nn if elenco[n][0] in _CAMPI and _QUEL_GIORNO.search(elenco[n][1]) and (g := _come_ha_detto(elenco[n][1], str(elenco[n][2]).strip(), chiesto)).isdigit()), eta if eta is not None else -1))
+        eta = None if eta < 0 else eta
         for n in [*nn, 0]:
             tipo, nome, dentro = elenco[n] if n else ("", "", "")
+            if tipo in _CAMPI and dentro and (giusto := _come_ha_detto(nome, str(dentro).strip(), chiesto)):
+                manca.append(f"in «{nome[:50]}» ({n}) c'e' «{str(dentro)[:40]}», ma da quello che ha detto l'utente ci va «{giusto}»")
+                gesti.append({"fai": "scrivi", "numero": n, "nome": nome, "testo": giusto})
             if tipo == "scelta":
                 giro.append(n)
                 continue
@@ -117,7 +139,7 @@ def appena_aperto(stato: dict, nome: str, a: dict, esito: str) -> str:
 def fermo(stato: dict, nome: str, a: dict, elenco: dict, bottone: str) -> str:
     """Si sta per mandare il modulo di piu' persone: che cosa manca a ognuna. "" = niente, o l'ha gia' sentito e non e' cambiato niente."""
     crude, voci = elenco_visto.crude(stato, nome, a), elenco_visto.scelte(stato, nome, a)
-    ognuno = [x for x in _di_ognuno(elenco, crude, voci) if x[1]]
+    ognuno = [x for x in _di_ognuno(elenco, crude, voci, str(estranei.intera(stato) or "")[:6000]) if x[1]]
     if not ognuno:
         return ""
     detto = "; ".join(f"{chi}: {', '.join(manca)}" for chi, manca, _g in ognuno)

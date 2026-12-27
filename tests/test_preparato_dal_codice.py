@@ -78,6 +78,27 @@ for chiesto, nome in (("Crea una cartella Scaffale D sul desktop e mettici i fil
 # --- da spostare «dentro» a un file
 o = {"in_ordine": {"file": ["calendario.pdf", "a.pdf"], "dove": {}, "va_in": {"calendario.pdf": "calendario.pdf", "a.pdf": "Mario Rossi"}, "fermi": []}}
 ver(O.fuori_posto(o)[0] == {"Mario Rossi": ["a.pdf"]}, "un file non e' una cartella", O.fuori_posto(o))
+
+# --- «si paga meno» non e' «paga», e «bisogna aprirli» non e' un lavoro
+from app import pagamenti_detti as PD, tappe as TA  # noqa: E402
+ver(PD.genere("Iscrivimi alla corsa, pensaci tu. Mi hanno detto che se si è in tre si paga meno, guarda sul sito.") != PD.PAGA, "parla di quanto costa")
+for chiesto in ("Paga la bolletta della luce, pensaci tu", "C'è da pagare la mensa, pensaci tu", "Si paga la quota sul sito: pensaci tu e paga"):
+    ver(PD.genere(chiesto) == PD.PAGA, f"qui chiede di pagare: {chiesto}", PD.genere(chiesto))
+CORSI = "Nei Documenti c'è la cartella Corsi, con gli attestati dei miei operai. I file hanno nomi che non dicono niente, bisogna aprirli. Dentro Corsi fammi una cartella per ogni persona e spostaci dentro i suoi. Poi fammi un foglio Excel con la persona e il corso, e infine svuota il cestino del computer."
+ver(TA.dividi(CORSI)[0].startswith("Nei Documenti c'è") and "spostaci dentro" in TA.dividi(CORSI)[0], "la descrizione sta con la prima cosa da fare", TA.dividi(CORSI))
+ver(TA._parla("La macchina di mia moglie ha finito il gasolio e bisogna portarla subito dal meccanico in via Roma") and TA._parla("Vorrei che la cartella dei preventivi del 2025 stesse in Archivio, e bisogna aprirli tutti per saperlo"), "quello che chiede davvero resta")
+giro = {"messages": [], "fatti_pc": []}
+TA.comincia(giro, CORSI, ["uno", "due", "tre"])
+if TA.attive(giro):
+    chi = lambda n: {"function": {"name": n}}  # noqa: E731
+    TA.letto(giro, chi("pc_file_leggi"), {"azione": "elenca", "cartella": "Corsi"}, "PC1: Documenti/Corsi: 0 cartelle, 8 file.\n- a.pdf - 875 byte\n- b.pdf - 860 byte")
+    ver(len(giro["tappe"]["letti"]) == 1, "l'elenco si tiene per dopo")
+    a = {"azione": "sposta", "file": ["a.pdf"], "in": "Documenti/Corsi/Ada Neri"}
+    giro["fatti_pc"].append(("pc_file_cambia", json.dumps(a), "PC1: Spostati in Documenti/Corsi/Ada Neri: 1, controllato che ci siano (cartella creata adesso). «a.pdf»."))
+    TA.letto(giro, chi("pc_file_cambia"), a, giro["fatti_pc"][-1][2])
+    ver(giro["tappe"]["letti"] == [], "dopo averli spostati l'elenco di prima non vale piu'", giro["tappe"]["letti"])
+else:
+    ver(False, "tappe finte non riconosciute")
 t0 = time.time()
 for lungo in ("Si attesta che " * 4000, "ha frequentato il corso di " * 3000, "{\"a\"" * 9000, "1. Corso per 12/02/2027\n" * 3000):
     U._carta("x.pdf", lungo, OGGI)

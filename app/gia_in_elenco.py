@@ -42,7 +42,7 @@ def c_e_gia(stato: dict, elenco: dict, righe: list[dict]) -> list[tuple[dict, st
         return []
     viste: dict[str, list[str]] = {}
     righe_viste = [str(v[1]) for v in elenco.values() if v[0] in ("voce di elenco", "riga")]
-    dietro = [r for t in (stato.get("tabelle_viste") or {}).values() for r in t]   # il modulo era gia' aperto, e l'elenco stava nella finestra dietro: li ha registrati tutti e cinque (27/12/2026)
+    dietro = [r for t in (stato.get("righe_delle_finestre") or {}).values() for r in t]   # il modulo era gia' aperto, e l'elenco stava nella finestra dietro: li ha registrati tutti e cinque (27/12/2026)
     for riga in dict.fromkeys([*righe_viste, *dietro]):
         if "|" in riga:
             for cella in riga.split("|")[:3]:
