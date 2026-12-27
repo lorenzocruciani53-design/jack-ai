@@ -345,6 +345,9 @@ def _ancora_di_partenza(stato: dict, nome: str, a: dict, di_partenza: dict) -> s
             f"se l'utente vuole altro, prima sceglilo: {'; '.join(_come_si_sceglie(s, voci.get(pc_pagina.piano(s)) or []) for s, _d in sue)}")
 
 
+_VOCE = re.compile(r"(?m)^\d{1,3}\. [a-z]")
+
+
 async def esegui(stato: dict, argomenti: dict, uno, etichetta=None) -> str:
     """Fa i gesti in ordine. uno(stato, strumento, argomenti) = ai_router._esegui_schermo, con i permessi e i controlli di sempre;
     etichetta(strumento, argomenti) dice all'utente che cosa sta facendo adesso. Ogni gesto finisce nel quaderno col suo nome."""
@@ -408,6 +411,7 @@ async def esegui(stato: dict, argomenti: dict, uno, etichetta=None) -> str:
     serie, fatti, ultimo, perche, ricordi = secrets.token_hex(4), [], "", "", []
     fine_lavoro.comincia_fila(stato, chiamate)
     di_partenza: dict = {}
+    cambiata, vista_ora = False, ""   # in questa fila si e' aperta un'altra pagina: l'AI non l'ha mai vista
     for i, (nome, a) in enumerate(chiamate, 1):
         if perche := _ancora_di_partenza(stato, nome, a, di_partenza):   # non e' un tentativo andato male: nel quaderno non ci va, e la seconda volta passa
             break
@@ -452,6 +456,7 @@ async def esegui(stato: dict, argomenti: dict, uno, etichetta=None) -> str:
             perche = testo
             break
         fatti.append(f"{i}. ✓ {_breve(nome, a)}" + (f": {n}" if (n := _nota(testo)) else ""))
+        cambiata, vista_ora = cambiata or "adesso sei su «" in testo[:1200], testo
         if not da_solo:
             fine_lavoro.gesto(stato, nome, a, testo)
     elenco = "\n".join(fatti)
@@ -461,7 +466,9 @@ async def esegui(stato: dict, argomenti: dict, uno, etichetta=None) -> str:
         restano = len(chiamate) - i
         testa = (f"{FERMO} {i} DI {len(chiamate)} ({_breve(*chiamate[i - 1])})" + (f": i {restano} dopo NON li ho fatti" if restano > 1 else
                  ": quello dopo NON l'ho fatto" if restano else "") + ". Riparti da qui, non rifare quelli gia' fatti.")
-        return testa + (f"\nFatti:\n{elenco}" if elenco else "") + f"{salto}\nCom'e' andato il gesto {i}: {perche}{coda}"
+        # «Cambia l'ordine», poi un campo che li' non c'e': la fila si fermava, e della pagina nuova non arrivava niente. Un'AI e' tornata indietro tre volte (27/12/2026)
+        davanti = f"\n\nLa pagina che c'e' adesso: {vista_ora[:9000]}" if cambiata and _VOCE.search(vista_ora) and not _VOCE.search(perche) else ""
+        return testa + (f"\nFatti:\n{elenco}" if elenco else "") + f"{salto}\nCom'e' andato il gesto {i}: {perche}{coda}{davanti}"
     if not ultimo:   # solo tendine gia' a posto
         ultimo = f"nella pagina non e' cambiato niente{f' ({invece})' if len(chiamate) < 2 else ''}. Vai avanti col prossimo passo."
     if len(chiamate) < 2:

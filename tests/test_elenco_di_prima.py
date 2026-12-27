@@ -177,6 +177,20 @@ detto, chiamate = cerca(o, VUOTA, ELENCO)
 ver("2. menu a tendina: Giorno" in detto and chiamate == [{"mano": 1, "tutta": True}], "l'elenco intero arriva da solo", (detto, chiamate))
 ver(cerca(o, VUOTA, ELENCO) == ("", []), "una volta sola per pagina")
 ver(cerca(vista(("/a", QUOTE)), "3. link: Data", ELENCO) == ("", []) and cerca(vista(("/a", QUOTE)), VUOTA, "\n".join(f"{n}. link: x" for n in range(1, 90)))[0] == "", "trovato, o troppo lungo: niente")
+# ---- il numero dell'ordine l'ha gia' scritto e mandato: non si torna indietro; e della pagina nuova si vede l'elenco (27/12/2026)
+f = vista(("/ordine", {1: "link: Home", 5: "campo di testo: Numero dell'ordine", 7: "pulsante: Mostra l'ordine"}), ("/ordine/4417", {1: "link: Home", 6: "link: Cambia l'ordine"}), scritti=["4417"])
+NUM = {"mano": 1, "nome": "Numero dell'ordine", "testo": "4417"}
+ver(E.dove(f, "pc_browser_scrivi", NUM) is None and E.torna(f, 1, {"fai": "scrivi", **NUM}) is None, "gia' scritto: non si torna indietro")
+ver("sei gia' oltre" in E.dov_e(f, "pc_browser_scrivi", NUM, "Errore: Nella pagina non c'è"), "e si dice", E.dov_e(f, "pc_browser_scrivi", NUM, "Errore: Nella pagina non c'è"))
+ver(E.torna(f, 1, {"fai": "scrivi", **NUM, "testo": "5520"})[0] == CASA + "/ordine", "un altro ordine si': si torna")
+
+
+async def apre(stato, nome, a):
+    if nome == "pc_browser_clicca":
+        return f"Browser di Jack, mano 1: «Negozio» ({CASA}/x) (CONTROLLO: adesso sei su «Negozio» ({CASA}/x).)\n1. link: Home\n5. campo di testo: Cemento grigio"
+    return "Errore: Nella pagina non c'è «Boh»"
+esito = asyncio.run(PP.esegui(f, {"dove": "browser", "mano": 1, "passi": [{"fai": "clicca", "nome": "Cambia l'ordine"}, {"fai": "scrivi", "nome": "Boh", "testo": "x"}]}, apre))
+ver(esito.startswith("FERMO AL GESTO 2") and "5. campo di testo: Cemento grigio" in esito, "la fila si ferma sulla pagina nuova: l'elenco c'e'", esito[:600])
 t0 = time.process_time()
 grande = vista(("/tutto", {n: f"link: Attrezzo da giardino numero {n}" for n in range(1, 1500)}), ("/altra", {1: "link: Home"}))
 for _ in range(5):

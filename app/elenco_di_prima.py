@@ -94,12 +94,18 @@ def dove(stato: dict, nome: str, a: dict) -> tuple[str, dict, str] | None:
     return pagina, {**{k: v for k, v in a.items() if k in ("mano", "pc", "spiegazione")}, "mano": a.get("mano") or 1, "numero": voce["i"], "nome": voce["n"] + (f" (di: {voce['g']})" if voce["g"] else "")}, perche
 
 
+def _gia_scritto(stato: dict, a: dict) -> bool:
+    """Quello che vuole scrivere l'ha gia' scritto: «4417» in «Numero dell'ordine», e la pagina davanti e' proprio quell'ordine. Rimandarlo indietro lo faceva ricominciare (27/12/2026)."""
+    detto = pc_pagina.corto(a.get("testo")) if isinstance(a.get("testo"), str) else ""
+    return bool(detto) and any(pc_pagina.corto(s) == detto for s in stato.get("scritti_pc") or [])
+
+
 _SI_RIEMPIE = ("campo di testo", "area di testo", "menu a tendina")
 
 
 def _un_campo(stato: dict, chi: tuple, nome: str, a: dict) -> tuple[str, dict, str] | None:
     """«In quanti siete?» voluto mentre davanti ci sono le quote: sta in «Iscriviti», gia' vista. L'app diceva di tornarci, e un'AI ci ha messo due domande ogni volta (27/12/2026). Solo un campo da riempire."""
-    if nome == "pc_browser_apri" or a.get("x") or (stato.get("moduli_a_meta") or {}).get(str(a.get("mano") or 1)) or not (trovata := _altrove(stato, chi, a)) or trovata[2]["t"] not in _SI_RIEMPIE or _modulo_scritto(stato, chi):
+    if nome == "pc_browser_apri" or a.get("x") or _gia_scritto(stato, a) or (stato.get("moduli_a_meta") or {}).get(str(a.get("mano") or 1)) or not (trovata := _altrove(stato, chi, a)) or trovata[2]["t"] not in _SI_RIEMPIE or _modulo_scritto(stato, chi):
         return None
     pagina, p, voce = trovata
     return pagina, {**{k: v for k, v in a.items() if k != "numero"}, "mano": a.get("mano") or 1, "nome": voce["n"]}, f"«{voce['n'][:60]}» non era in questa pagina: sta in «{p['da'] or p['titolo'] or pagina}», e ci sono tornato io"
@@ -119,7 +125,7 @@ def gia_dentro(stato: dict, mano, passo: dict) -> str:
 def torna(stato: dict, mano, passo: dict) -> tuple[str, str] | None:
     """(la pagina, che cosa dire) quando il primo gesto di una fila parla di una cosa che sta in una pagina gia' vista. Si torna li' e basta: a premere ci pensa la fila, coi suoi controlli."""
     a = {"mano": mano or 1, "nome": passo.get("nome")}
-    if not isinstance(passo.get("nome"), str) or not stato.get("pagine_link"):
+    if not isinstance(passo.get("nome"), str) or not stato.get("pagine_link") or _gia_scritto(stato, passo):
         return None
     chi = _chi(stato, a)
     if (stato.get("moduli_a_meta") or {}).get(str(a["mano"])) or not (trovata := _altrove(stato, chi, a)) or _modulo_scritto(stato, chi):
@@ -175,6 +181,8 @@ def dov_e(stato: dict, nome: str, a: dict, esito: str) -> str:
     if not (trovata := _altrove(stato, chi, a)):
         return ""
     pagina, p, voce = trovata
+    if voce["t"] in _SI_RIEMPIE and _gia_scritto(stato, a):
+        return f"\n(«{voce['n'][:60]}» l'hai gia' riempito, nella pagina di prima, e ti ha portato qui: sei gia' oltre. Non tornare indietro, vai avanti con quello che c'e' in questa pagina.)"
     link = next((f"«{v[1]}» (numero {n})" for n, v in ((stato.get("elenchi_pc") or {}).get(chi) or {}).items() if v[0] == "link" and p.get("da") and pc_pagina.corto(v[1]) == pc_pagina.corto(p["da"])), "")
     come = f"clicca {link}" if link else "pc_browser_apri " + json.dumps({"url": pagina, "mano": int(chi[2]) if str(chi[2]).isdigit() else 1}, ensure_ascii=False)
     return f"\n(«{voce['n'][:60]}» non e' in questa pagina: e' {'una' if voce['t'] in ('casella', 'scelta', 'area di testo') else 'un'} {voce['t']} di «{(p['da'] or p['titolo'] or pagina)[:80]}», che hai gia' visto. Se quello che volevi fare li' non e' ancora fatto, tornaci: {come}.)"
