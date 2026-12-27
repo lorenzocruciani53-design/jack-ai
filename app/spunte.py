@@ -119,7 +119,7 @@ def non_la_vuole(nome, detto) -> bool:
 # ---- quello che sta per dire
 
 _SPUNTATA = re.compile(r"\b(?:spuntat|selezionat|attivat|aggiunt|mess[oaie]|impostat|segnat|inserit|registrat|marcat|sceltt?|ticked|checked|selected|enabled|added|turned on|angekreuzt|aktiviert|ausgewahlt|marcad|activad|anadid|cochee?|selectionnee?|activee?|ajoutee?|ativad|adicionad)\w*")
-_TOLTA = re.compile(r"\b(?:tolt|rimoss|levat|eliminat|deselezionat|disattivat|cancellat|al posto d|invece d|unticked|unchecked|deselected|disabled|removed|instead of|turned off|entfernt|abgewahlt|deaktiviert|quitad|desmarcad|desactivad|retiree?|decochee?|desactivee?|removid|desativad)\w*")
+_TOLTA = re.compile(r"\b(?:tolt|rimoss|levat|eliminat|deselezionat|disattivat|cancellat|esclus|al posto d|invece d|unticked|unchecked|deselected|disabled|removed|instead of|turned off|entfernt|abgewahlt|deaktiviert|quitad|desmarcad|desactivad|retiree?|decochee?|desactivee?|removid|desativad)\w*")
 _NON_FATTA = re.compile(r"\bnon (?:l'ho|ho|le ho|li ho|sono|e|era|risult\w*|riesc\w*|c'e)\b|\bmanca\w*\b|\brest[ao]\w* da\b|\bda (?:spuntare|togliere|mettere|salvare)\b|\bdev[ei]\b|\bdovr\w*|\bvuoi\b|\bpuoi\b|\bpotre\w*|\bposso\b|\bprima\b|"
                         r"\b(?:not|haven't|didn't|wasn't|still need|should|would you|before)\b")
 _CAMBIATA = re.compile(r"\b(?:cambiat|modificat|passat|diventat|aggiornat|corrett|changed|updated|switched|geandert|modifiee?|cambiad|alterad)\w*")
@@ -242,7 +242,15 @@ def smentite(stato: dict, risposta) -> list[tuple[str, bool]]:
     if not viste or not isinstance(risposta, str):
         return []
     nomi = {n: v[0] for c in viste for n, v in c.items()}
-    return [(nomi[n], come) for n, come in dette(risposta, nomi).items() if not any(c[n][1] == come for c in viste if n in c)]
+    fuori = [(nomi[n], come) for n, come in dette(risposta, nomi).items() if not any(c[n][1] == come for c in viste if n in c)]
+    # «Pranzo: escluso», e «Pranzo all'arrivo per tutti: polenta, salsiccia e dolce, 8 € a testa» era ancora spuntato: chi scrive la chiama con la prima parola (27/12/2026)
+    teste: dict[str, list[str]] = {}
+    for n in nomi:
+        if len(parole := re.findall(r"[^\W\d_]+", n)) >= 3 and len(parole[0]) >= 5 and parole[0] not in _GENERICI:
+            teste.setdefault(parole[0], []).append(n)
+    corte = {t: ns[0] for t, ns in teste.items() if len(ns) == 1 and t not in nomi and sum(t in n for n in nomi) == 1}
+    gia = {n for n, _come in fuori}
+    return fuori + [(nomi[corte[t]], False) for t, come in dette(risposta, corte).items() if come is False and nomi[corte[t]] not in gia and not any(c[corte[t]][1] is False for c in viste if corte[t] in c)]
 
 
 def rimettile(stato: dict, quali: list[tuple[str, bool]]) -> dict | None:

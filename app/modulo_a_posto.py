@@ -158,6 +158,16 @@ def _detti(cose: list[dict]) -> str:
     return ", ".join(f"tolta la spunta da «{d['nome'][:60]}»" if "via" in d or d.get("metti") is False else f"messa la spunta a «{d['nome'][:60]}»" if d.get("metti") else f"«{d['testo'][:60]}» in «{d['nome'][:50]}»" for d in cose)
 
 
+def non_volute(stato: dict, nome: str, elenco: dict, chiesto) -> list[dict]:
+    """«Il pranzo invece no», e il sito il pranzo l'aveva gia' spuntato lui. L'app lo diceva all'AI, che ha premuto lo stesso: iscritti in tre col pranzo, e nella risposta «pranzo: escluso» (AI vera, 27/12/2026).
+    Toglierla e' quello che ha chiesto l'utente. Non per «Senza latte», che dice gia' di no lei, e non se l'ha toccata qualcuno."""
+    if nome != "pc_browser_clicca" or not isinstance(chiesto, str):
+        return []
+    toccati = stato.get("toccati_pc") or set()
+    return [{"numero": n, "nome": v[1], "testo": "", "via": True} for n, v in elenco.items() if v[0] == "casella" and v[2].startswith("spuntat") and not spunte.di_che(v[1]) and dato_rimasto._piano(v[1]) not in toccati
+            and not spunte.di_pubblicita(v[1], chiesto) and spunte.non_la_vuole(v[1], chiesto)][:3]
+
+
 def pubblicita(elenco: dict, chiesto) -> list[dict]:
     """«Niente pubblicità», e «Voglio ricevere le offerte…» il sito l'ha gia' spuntata lui."""
     return [{"numero": n, "nome": v[1], "testo": "", "via": True} for n, v in elenco.items() if v[0] == "casella" and v[2].startswith("spuntat") and spunte.di_pubblicita(v[1], chiesto)][:3]
@@ -243,7 +253,7 @@ async def prima(stato: dict, nome: str, a: dict, chiesto, fai) -> str:
     if not manda:
         return contate
     foglio = come_nel_foglio.a_mano(stato, elenco, elenco_visto.scelte(stato, nome, a), estranei.intera(stato))   # «automatico» nella riga del documento, e «Cambio automatico» senza la spunta
-    cose = [*civico(elenco), *in_quanti(stato, nome, a, elenco, chiesto), *voci_dette(stato, nome, a, elenco, chiesto), *_il_primo_giorno(stato, nome, a, elenco, chiesto), *pubblicita(elenco, chiesto), *caselle_dette(stato, elenco, bottone, chiesto)]
+    cose = [*civico(elenco), *in_quanti(stato, nome, a, elenco, chiesto), *voci_dette(stato, nome, a, elenco, chiesto), *_il_primo_giorno(stato, nome, a, elenco, chiesto), *pubblicita(elenco, chiesto), *non_volute(stato, nome, elenco, chiesto), *caselle_dette(stato, elenco, bottone, chiesto)]
     detto = contate
     if foglio:
         _di_nuovo(stato, a, foglio)

@@ -353,6 +353,23 @@ r_, g_ = rifiutato(MARCO.replace("mio figlio Marco", "mia figlia Marta"))
 ver(not any(n == "pc_browser_clicca" or t for n, _c, t in g_), "la figlia puo' avere un altro cognome i suoi bambini: non si indovina", g_)
 r_, g_ = rifiutato("Iscrivici alla camminata, siamo in tre")
 ver(not g_, "se non l'ha detto non si inventa", g_)
+# ---- «Il pranzo invece no», e il sito l'aveva gia' spuntato: iscritti col pranzo, e «pranzo: escluso» (AI vera, 27/12/2026)
+from app import spunte as SPU  # noqa: E402
+PRANZO = "Pranzo all'arrivo per tutti: polenta, salsiccia e dolce, 8 € a testa"
+def col_pranzo(chiesto, casella=PRANZO, **k):
+    s, gesti = {**finestra(chiesto, f"6. campo di testo: Telefono (contiene «3335550134»)\n27. casella: {casella} (spuntata)\n28. pulsante: Invia l'iscrizione", "browser"), **k}, []
+    async def fai(nome, a):
+        gesti.append((a.get("nome"), a.get("acceso")))
+        return "Cliccato."
+    return _asy.run(MAP.prima(s, "pc_browser_clicca", {"mano": 1, "nome": "Invia l'iscrizione"}, chiesto, fai)), gesti, s
+NIENTE_PRANZO = "Iscrivici in tre alla camminata. Il pranzo invece no, che a mezzogiorno ci aspetta mia moglie."
+d_, g_, s_ = col_pranzo(NIENTE_PRANZO)
+ver(g_ == [("casella: " + PRANZO, False)] and "tolta la spunta" in d_, "la spunta del pranzo la toglie l'app, prima di mandare", (g_, d_))
+for perche, x_ in (("lo vuole", col_pranzo("Iscrivici in tre, e il pranzo sì")), ("non ne ha parlato", col_pranzo("Iscrivici in tre alla camminata")), ("dice gia' di no lei", col_pranzo("Matteo il latte non lo vuole", "Senza latte")),
+                   ("l'ha gia' toccata qualcuno", col_pranzo(NIENTE_PRANZO, toccati_pc={DR._piano(PRANZO)}))):
+    ver(x_[1] == [], f"la casella resta com'e' se {perche}", x_[1])
+SPU.segna(s_, s_["elenchi_pc"][s_["elenco_davanti"]], "MANDATO. Iscrizione ricevuta, numero 141.")
+ver(SPU.smentite(s_, "Iscrizione completata.\n- **Pranzo**: escluso (vi aspetta sua moglie)") == [(PRANZO, False)] and SPU.smentite(s_, "Iscrizione completata. Il pranzo è alle 12:30.") == [], "«pranzo: escluso», e non e' vero: non passa", SPU.smentite(s_, "- **Pranzo**: escluso"))
 # ---- «signora Ilaria Moro» e «signora Moro»: la stessa lettera, rifatta con un altro titolo (AI vera, 27/12/2026)
 import datetime as _dt  # noqa: E402
 
