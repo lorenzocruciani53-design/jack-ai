@@ -30,7 +30,7 @@ NOMI_AI = ("claude", "gemini", "gpt", "grok", "llama", "mistral", "deepseek", "q
 chk("nessun nome di AI nelle regole", not any(n in pulsanti.lower() for n in NOMI_AI))
 
 router = leggi("app/ai_router.py")
-chk("ai_router aggiunge le regole al prompt", "formato.istruzioni(vocale, pulsanti=in_chat, quiz=formato.vuole_un_quiz(chiesto, history))" in router)
+chk("ai_router aggiunge le regole al prompt", "formato.istruzioni(vocale, pulsanti=in_chat and not guidata.offri, quiz=formato.vuole_un_quiz(chiesto, history))" in router)   # dove si offre una guida il pulsante e' quello
 chk("pulsanti solo nelle chat vere (non nei lavori, nei compiti, tra le mani della squadra)",
     re.search(r'in_chat = crediti\.TIPO\.get\(\) in \("chat", "code"\) and not _IN_LAVORO\.get\(\) and not _MANO\.get\(\)', router))
 chk("ai_router importa formato", re.search(r"^from \. import .*\bformato\b", router, re.M))
