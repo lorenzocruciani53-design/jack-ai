@@ -54,11 +54,6 @@ mano = S.ManMano()
 ver(mano.decode(b"Continuare? ") == "Continuare? " and mano.decode("perché".encode()[:-1]) == "perch" and mano.decode("perché".encode()[-1:]) == "é", "una domanda si vede subito, e la lettera a meta' aspetta")
 S._lettere_vecchie = vere
 
-# Il PATH su Mac e Linux: in coda le cartelle che ci sono e che mancavano, cosi' «python» e «git» restano quelli di prima.
-ver(S._percorsi("/usr/bin:/bin", "/Users/verdolini", lambda c: c != "/usr/local/bin") == "/usr/bin:/bin:/opt/homebrew/bin:/Users/verdolini/.local/bin", "Mac: «node» di Homebrew si trova")
-ver(S._percorsi("/usr/local/bin:/usr/bin", "/home/verdolini", lambda c: c != "/opt/homebrew/bin") == "/usr/local/bin:/usr/bin:/home/verdolini/.local/bin", "quello che c'e' gia' resta dov'era, una volta sola")
-ver(S._percorsi("", "/home/verdolini", lambda c: False) == "/usr/bin:/bin:/usr/sbin:/sbin", "senza PATH i programmi del sistema ci sono lo stesso")
-
 nt = os.name
 for testo, voluto in {"Get-ChildItem": True, "Get-Process | sort CPU": True, "(Get-Date).Year": True, "$x = 3; $x + 1": True, "[Math]::Round(2.5)": True, "Remove-Item nota.txt": True, "dir": False, "git status": False,
                       "start-storybook -p 6006": False, "npm run build": False, "Get-Cose.exe": False, "powershell -Command \"Get-Date\"": False, "echo Get-Date": False, "": False}.items():

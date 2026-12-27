@@ -1308,19 +1308,6 @@ def _lettere_vecchie() -> tuple[int, ...]:
     return int(k.GetOEMCP()), int(k.GetACP())
 
 
-def _percorsi(suoi: str, casa: str, c_e=os.path.isdir) -> str:
-    """Il PATH su Mac e Linux. Jack acceso insieme al computer ne riceve uno corto: «node» di Homebrew nel terminale dell'utente c'e', qui no.
-    Quello che manca va in coda: quale python o quale git usare lo decide sempre il suo."""
-    suoi = suoi or "/usr/bin:/bin:/usr/sbin:/sbin"
-    return ":".join([suoi, *(x for x in ("/opt/homebrew/bin", "/usr/local/bin", casa + "/.local/bin") if x not in suoi.split(":") and c_e(x))])
-
-
-def ambiente_dei_programmi(testo: str, radice: Path) -> dict:
-    """Le variabili con cui parte un programma: i comandi di Jack, quelli in una finestra e quelli in sottofondo (attivita.py)."""
-    con = {**os.environ, "PYTHONIOENCODING": "utf-8", "PYTHONUTF8": "1", **pc_git.ambiente(testo, radice)}
-    return con if os.name == "nt" else {**con, "PATH": _percorsi(con.get("PATH", ""), str(_casa()))}
-
-
 def comando(radice: Path, testo: str, secondi: int = 60, ingresso: str = "", segno: str = "", git_ok: bool = False) -> str:
     """segno: chi lo chiede lo riconosce cosi', per fermare solo questo (ferma_comandi). git_ok: l'utente ha gia' detto di si' ai
     programmi che questo progetto fa partire da git."""
@@ -1334,7 +1321,7 @@ def comando(radice: Path, testo: str, secondi: int = 60, ingresso: str = "", seg
     opzioni: dict = {}
     if os.name == "nt":
         opzioni["creationflags"] = getattr(subprocess, "CREATE_NO_WINDOW", 0)
-    ambiente = {**ambiente_dei_programmi(testo, radice), "NO_COLOR": "1", "CI": "1", **_solo_da_fuori(testo)}
+    ambiente = {**os.environ, "PYTHONIOENCODING": "utf-8", "PYTHONUTF8": "1", "NO_COLOR": "1", "CI": "1", **pc_git.ambiente(testo, radice), **_solo_da_fuori(testo)}
     inizio = time.time()
     try:
         # «ingresso»: le risposte che l'utente scriverebbe (per provare davvero un programma che chiede input).
@@ -1442,7 +1429,7 @@ def avvia(radice: Path, testo: str, git_ok: bool = False) -> str:
     _mai_sul_pc(testo, radice)
     if not git_ok:
         _programmi_di_git(radice, testo)
-    ambiente = ambiente_dei_programmi(testo, radice)
+    ambiente = {**os.environ, "PYTHONIOENCODING": "utf-8", "PYTHONUTF8": "1", **pc_git.ambiente(testo, radice)}
     if os.name == "nt":
         # Una finestra del terminale che resta aperta alla fine, per leggere errori e risultati.
         subprocess.Popen(f'cmd /k "{testo}"', cwd=str(radice), env=ambiente,
