@@ -152,6 +152,36 @@ dice(qui, { fermata: "" });
 window.jackBrowser({ che: "avviso", chat: "nuova", testo: "Ci sono già 20 schede aperte: chiudine qualcuna." });
 ver(await finche(() => document.body.textContent.includes("Ci sono già 20 schede aperte: chiudine qualcuna.")), "un link che non si puo' aprire lo dice");
 
+// ---- la striscia: una larga come sempre, tante che scorrono
+const una = uno(".pb-scheda"), largo = una.offsetWidth, fila = uno(".pb-fila"), dentro = (x, y) => { const a = x.getBoundingClientRect(), b = y.getBoundingClientRect(); return a.left >= b.left - 0.5 && a.right <= b.right + 0.5; };
+ver(strisce().length < 4 && largo === 190, "poche schede: larghe come sempre", [strisce().length, largo]);
+const icona = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
+dice(qui, { icona });
+const disegno = () => uno(`.pb-scheda[data-n="${qui}"] .pb-icona`).firstElementChild;
+ver(await finche(() => disegno().src === icona), "col disegno del sito", disegno().outerHTML);
+dice(qui, { icona: "" });
+ver(await finche(() => disegno().tagName !== "IMG"), "senza, il mappamondo");
+const tante = Array.from({ length: 16 }, (_, i) => nasce("nuova", { url: `https://sito${i}.it/`, titolo: "Sito " + i }));
+await finche(() => strisce().length > 16);
+await pausa(50);
+const ultima = uno(".pb-scheda.selezionata"), piu = uno(".pb-piu");
+ver(Number(ultima.dataset.n) === tante.at(-1) && dentro(ultima, fila) && dentro(piu, pan), "tante: quella appena aperta si vede, e il «+» resta nel pannello", [fila.scrollLeft, piu.getBoundingClientRect().right]);
+ver(strisce().every((b) => b.offsetWidth >= 64 && dentro(b.querySelector(".pb-x"), b)), "nessuna x finisce sopra la scheda accanto");
+ver(strisce().every((b) => (getComputedStyle(b.querySelector(".pb-x")).pointerEvents === "auto") === (b === ultima)), "e una x che non si vede non si preme");
+fila.scrollLeft = 0;
+dice(tante.at(-1), { titolo: "Sito nuovo" });
+await pausa(80);
+ver(fila.scrollLeft === 0, "chi la scorre non se la vede scappare a ogni notizia", fila.scrollLeft);
+fila.dispatchEvent(new WheelEvent("wheel", { deltaY: 120, bubbles: true }));
+ver(fila.scrollLeft === 120, "scorre anche con la rotella", fila.scrollLeft);
+fila.scrollLeft = 0;
+dice(tante.at(-1));
+W.scelta.nuova = tante[12]; dice(tante[12]);
+await pausa(80);
+ver(dentro(uno(".pb-scheda.selezionata"), fila), "cambiando scheda davanti si va da lei");
+[...tante].forEach((n) => { delete W.schede[n]; window.jackBrowser({ che: "chiusa", n, chat: "nuova", davanti: qui }); });
+W.scelta.nuova = qui;
+
 // ---- si torna in una sessione dove intanto Jack ha aperto un sito: il pannello si apre, anche se era chiuso
 await apriConversazione("vecchia");
 await finche(() => ultimo("sessione").chat === "vecchia");

@@ -686,7 +686,8 @@ body.app-code.code-home #btn-nuova-chat-header { display: none; }
 .browser-vero .pb-area { display: grid; }
 .browser-vero .pp-anteprima > :is(.pp-barra, .pp-foglio) { display: none; }
 .pb-schede { flex: none; align-items: center; gap: 2px; padding: 6px 8px 0; min-width: 0; }
-.pb-scheda { flex: 0 1 190px; min-width: 38px; display: flex; align-items: center; gap: 7px; height: 30px; padding: 0 5px 0 9px; border-radius: 8px; color: var(--muto); font-size: 0.82em; cursor: default; transition: background 0.15s; }
+.pb-fila { display: flex; gap: 2px; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+.pb-scheda { flex: 0 1 auto; width: 190px; min-width: 64px; overflow: hidden; display: flex; align-items: center; gap: 7px; height: 30px; padding: 0 5px 0 9px; border-radius: 8px; color: var(--muto); font-size: 0.82em; cursor: default; transition: background 0.15s; }
 .pb-scheda:hover { background: var(--bg-tenue); }
 .pb-scheda.selezionata { background: var(--bg-sopra); color: var(--testo); }
 .pb-scheda:focus-visible { outline: 2px solid var(--accento); outline-offset: -2px; }
@@ -697,8 +698,8 @@ body.app-code.code-home #btn-nuova-chat-header { display: none; }
 @keyframes pb-gira { to { transform: rotate(1turn); } }
 .pb-scheda.di-jack .pb-nome { color: var(--accento); }
 .pb-nome { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; mask-image: linear-gradient(to left, transparent, #000 14px); }
-.pb-x { flex: none; display: grid; place-items: center; width: 18px; height: 18px; padding: 0; border: 0; border-radius: 5px; background: none; color: var(--muto); cursor: pointer; opacity: 0; }
-.pb-scheda:is(:hover, .selezionata) .pb-x { opacity: 1; }
+.pb-x { flex: none; display: grid; place-items: center; width: 18px; height: 18px; margin-inline-start: -25px; padding: 0; border: 0; border-radius: 5px; background: none; color: var(--muto); cursor: pointer; opacity: 0; pointer-events: none; }
+.pb-scheda:is(:hover, .selezionata) .pb-x { margin-inline-start: 0; opacity: 1; pointer-events: auto; }
 .pb-x:hover { background: var(--bg-tenue); color: var(--testo); }
 .pb-x .icona { width: 11px; height: 11px; }
 .pb-barra { flex: none; align-items: center; gap: 2px; margin: 0; padding: 6px 8px; border-bottom: 1px solid var(--bordo); }

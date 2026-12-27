@@ -88,12 +88,14 @@ window.PannelloCode = (function () {
     window.addEventListener("jack-chat-via", (e) => chiedi({ fai: "dimentica", chat: e.detail }));
 
     // Le schede si aggiornano sul posto: rifarle a ogni notizia (il titolo, il caricamento) farebbe perdere il clic fatto in quell'istante.
-    const pezzi = new Map();
+    // Quando sono tante scorrono; il «+» resta sempre a portata.
+    const pezzi = new Map(), fila = el("div", "pb-fila");
+    fila.addEventListener("wheel", (e) => { if (!e.deltaX) fila.scrollLeft += document.dir === "rtl" ? -e.deltaY : e.deltaY; }, { passive: true });
     const piu = el("button", "icona-azione pb-piu", IC.piu);
     piu.type = "button";
     piu.dataset.tip = "Nuova scheda";
     piu.addEventListener("click", () => nuovaScheda());
-    strisce.appendChild(piu);
+    strisce.append(fila, piu);
     function pezzo(x) {
       let b = pezzi.get(x.n);
       if (!b) {
@@ -122,14 +124,19 @@ window.PannelloCode = (function () {
       }
       return b;
     }
-    let daDisegnare = 0;
+    let daDisegnare = 0, inVista = 0;
     function disegna() {
       if (daDisegnare) return;
       daDisegnare = setTimeout(() => {
         daDisegnare = 0;
         const s = attiva(), ora = mie();
         for (const [n, b] of pezzi) if (!ora.some((x) => x.n === n)) { b.remove(); pezzi.delete(n); }
-        for (const x of ora) { const b = pezzo(x); if (b.parentNode !== strisce) strisce.insertBefore(b, piu); }
+        for (const x of ora) { const b = pezzo(x); if (b.parentNode !== fila) fila.append(b); }
+        if (davanti !== inVista && fila.offsetWidth) { // solo quando cambia: a ogni notizia la striscia scapperebbe a chi la scorre
+          inVista = davanti;
+          const f = fila.getBoundingClientRect(), b = pezzi.get(davanti)?.getBoundingClientRect() || f;
+          fila.scrollLeft += Math.min(b.left - f.left, 0) || Math.max(b.right - f.right, 0); // scrollIntoView sposterebbe anche la pagina, mentre il pannello entra
+        }
         tasto("indietro").disabled = !s?.indietro;
         tasto("avanti").disabled = !s?.avanti;
         tasto("ricarica").disabled = !s?.url;
