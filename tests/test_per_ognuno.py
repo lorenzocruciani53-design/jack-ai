@@ -330,5 +330,42 @@ for lungo in ("della Val Serena " * 4000, "a A" * 30000, "di " * 30000, "D'" * 3
     O.di_un_altro_posto(con(lungo), lungo, lungo), O.non_aperte(con(lungo), lungo, lungo)
 ver(time.time() - t0 < 3, "con testi enormi resta svelto", f"{time.time() - t0:.1f} s")
 
+# ---------------------------------------------------------------- un programma che dopo «Salva» chiude la scheda e torna all'elenco (27/12/2026, con un'AI vera: registrato uno su cinque, e fermo)
+class Ludoteca:
+    CAMPI = ("Titolo", "Scaffale")
+
+    def __init__(self, aperta):
+        self.aperta, self.dentro, self.giochi, self.premuti = aperta, dict.fromkeys(self.CAMPI, ""), ["Volpe | A | 1"], 0
+
+    def elenco(self):
+        if self.aperta:
+            righe = [f"{n}. campo di testo: {c}" + (f" (contiene «{self.dentro[c]}»)" if self.dentro[c] else "") for n, c in enumerate(self.CAMPI, 1)] + ["3. pulsante: Salva", "4. pulsante: Annulla"]
+            return "Adesso, finestra «Nuovo gioco» (usa questi numeri con pc_clicca_elemento):\n" + "\n".join(righe)
+        return ("Adesso, finestra «Ludoteca» (usa questi numeri con pc_clicca_elemento):\n(Tabella, colonne: Titolo | Scaffale | Copie)\n" + "\n".join(f"{n}. voce di elenco: {g}" for n, g in enumerate(self.giochi, 1))
+                + f"\n{len(self.giochi) + 1}. campo di testo: Cerca un titolo\n{len(self.giochi) + 2}. pulsante: Nuovo gioco...\n{len(self.giochi) + 3}. pulsante: Elimina")
+
+    async def uno(self, stato, nome, a):
+        chi, detto = str(a.get("nome") or ""), "Finestra."
+        if nome == "pc_clicca_elemento" and chi == "Nuovo gioco..." and not self.aperta:
+            self.aperta, self.dentro, self.premuti, detto = True, dict.fromkeys(self.CAMPI, ""), self.premuti + 1, "Cliccato «Nuovo gioco...». (CONTROLLO: davanti adesso c'e' un'altra finestra, «Nuovo gioco».)"
+        elif nome == "pc_clicca_elemento" and chi == "Salva" and self.aperta:
+            self.giochi.append(f"{self.dentro['Titolo']} | {self.dentro['Scaffale']} | 1")
+            self.aperta, detto = False, "Cliccato «Salva». (CONTROLLO: davanti adesso c'e' un'altra finestra, «Ludoteca».)"
+        elif nome == "pc_scrivi_testo" and self.aperta and chi in self.CAMPI:
+            self.dentro[chi] = a["testo"]
+            detto = f"Scritto. (CONTROLLO: il campo «{chi}» ora contiene «{a['testo']}».)"
+        elif nome != "pc_elementi":
+            return f"Errore: non c'e' «{chi}»."
+        O.elenco_visto.segna(stato, "PC1", "schermo_elementi", {}, {"ok": True, "testo": self.elenco()})
+        return detto + "\n\n" + self.elenco()
+
+
+import asyncio  # noqa: E402
+for aperta in (True, False):
+    L_ = Ludoteca(aperta)
+    r = asyncio.run(O.esegui({"pc_id": "PC1", "chiesto": "Metti i giochi nel catalogo", "user_message": "Metti i giochi nel catalogo"},
+                             {"dove": "schermo", "fai": "compila", "pulsante": "Salva", "righe": [{"Titolo": "Nebbia", "Scaffale": "D"}, {"Titolo": "Gufi", "Scaffale": "D"}, {"Titolo": "Mulino", "Scaffale": "D"}]}, L_.uno))
+    ver(L_.giochi[1:] == ["Nebbia | D | 1", "Gufi | D | 1", "Mulino | D | 1"] and "REGISTRATE 3 RIGHE SU 3" in r, f"la scheda si riapre da sola per ogni riga ({'era gia aperta' if aperta else 'si parte dall elenco'})", (L_.giochi, r[:700]))
+
 print(f"\n{sum(esiti)}/{len(esiti)}", "TUTTO OK" if all(esiti) else "QUALCOSA NON VA")
 sys.exit(0 if all(esiti) else 1)

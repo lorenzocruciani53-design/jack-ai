@@ -527,7 +527,10 @@ def _nel_modulo(elenco: dict, r: dict) -> dict[str, str]:
 async def _una_per_una(stato, a, dove, uno, dico, base, clicca, righe, da_fare, senza, nomi, pulsante, apri, elenco, prima, gia, firme, firma) -> str:
     from . import gia_concluso   # solo qui: si appoggia a tanti altri
     fatte, dubbi, ultimo, gia_li, di_prima = [], [], prima, [], []
+    modulo = elenco
     for n, r in enumerate(da_fare):
+        if n and not any(_campo(elenco, k) for k in nomi):   # salvata una riga la scheda si chiude, e davanti torna l'elenco: si riapre con «Nuovo gioco...» (27/12/2026, con un'AI vera: uno su cinque, e poi fermo su «Titolo», che era una colonna)
+            apri, elenco = apri or _apre_il_nuovo(elenco, nomi, pulsante), modulo
         tutte = {**{k: False if (c := _campo(elenco, k)) and c["t"] in ("casella", "scelta") else "" for k in nomi}, **{k: v for k, v in r.items() if k.lower() != "riga"}}
         riga = next((str(v) for k, v in r.items() if k.lower() == "riga"), "")
         passi = [*([{"fai": "clicca", "nome": riga}] if riga else []), *([{"fai": "clicca", "nome": apri}] if apri and (n or riga) else []), *_gesti(elenco, tutte), {"fai": "clicca", "nome": pulsante}]
