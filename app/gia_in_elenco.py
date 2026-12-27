@@ -115,10 +115,25 @@ def detto(gia: list[tuple[dict, str]], nome, elenco: dict | None = None, dove: s
         fuori += (f"\n- NON registrata: «{nome(r)[:120]}», perche' nell'elenco c'e' gia': «{riga[:160]}». Apri quella riga{f' ({pronta})' if pronta else ''}, leggi la sua scheda e cambia solo quello che cambia "
                   "(se si contano le copie o i pezzi: quelli che c'erano piu' questi), poi salva.")
         titolo = str(next((v for k, v in r.items() if k.lower() != "riga" and isinstance(v, str) and v.strip()), ""))
+        if fatta := _ritoccata(stato, titolo):
+            fuori += f" In «{fatta[0]}» l'app ha gia' messo {fatta[1]}, comprese quelle che arrivano: se nell'elenco si legge {fatta[1]} e' a posto, e non si aggiunge altro."
+            continue
         fuori += quante(stato, titolo, riga) if stato else ""
-        if stato is not None and pronta and (c := _di_quante(stato, titolo, riga)):
-            stato.setdefault("da_ritoccare", []).append((titolo[:80], json.loads(pronta.partition(" con ")[2]), c[0], c[1], c[1] + c[2]))
+        _da_ritoccare(stato, titolo, riga, pronta)
     return fuori
+
+
+def _ritoccata(stato: dict | None, titolo: str) -> tuple[str, int] | None:
+    """(la colonna, quante sono in tutto) se le copie che arrivano le ha gia' contate l'app: una seconda volta «1 piu' 2» diventava 5."""
+    return ((stato or {}).get("ritoccati_qui") or {}).get(liscio(titolo).strip())
+
+
+def _da_ritoccare(stato: dict | None, titolo: str, riga: str, pronta: str) -> None:
+    """La scheda che c'era gia': da aprire e correggere adesso, una volta sola."""
+    if stato is None or not pronta or _ritoccata(stato, titolo) or not (c := _di_quante(stato, titolo, riga)):
+        return
+    stato.setdefault("da_ritoccare", []).append((titolo[:80], json.loads(pronta.partition(" con ")[2]), c[0], c[1], c[1] + c[2]))
+    stato.setdefault("ritoccati_qui", {})[liscio(titolo).strip()] = (c[0], c[1] + c[2])
 
 
 def adesso(stato: dict) -> tuple[str, dict] | None:
@@ -127,7 +142,7 @@ def adesso(stato: dict) -> tuple[str, dict] | None:
         return None
     titolo, fila, colonna, era, diventa = tutte.pop(0)
     stato["nota_dopo"] = (f"(Controllo automatico di Jack, non dell'utente) L'app ha aperto la scheda di «{titolo}», che c'era gia', e in «{colonna}» ha messo {diventa} (erano {era}). Se qui sopra si vede, non cambiare altro in quella scheda "
-                          "e salvala adesso col suo pulsante; se non e' andata, falla tu. Finche' non e' salvata non e' fatto.")
+                          "e salvala adesso col suo pulsante; se non e' andata, falla tu. Finche' non e' salvata non e' fatto. Poi vai avanti con quello che manca della richiesta: gli altri non sono ancora registrati, se non l'hai fatto tu.")
     return "pc_passi", {**fila, "passi": [*fila["passi"], {"fai": "scrivi", "nome": colonna, "testo": str(diventa), "sostituisci": True}]}
 
 
@@ -162,6 +177,8 @@ def confronto(stato: dict) -> str:
     for t, r in ci_sono.items():
         pronta = per_cambiarla(elenco, r)
         fuori += f"\n- «{t}» c'e' gia': «{r[:160]}»." + quante(stato, t, r) + (f" La sua scheda si apre cosi': {pronta}" if pronta else "")
+        if _AVVISA.search(detto):   # se non l'ha detto lui che uno c'era gia', che cosa farne lo decide l'AI
+            _da_ritoccare(stato, t, r, pronta)
     mancano = [t for t in titoli if t not in ci_sono]
     fuori += f"\n- Non ci sono: {', '.join(f'«{t}»' for t in mancano)}."
     if len(nuovo) == 1:
@@ -207,6 +224,8 @@ def _scrive_solo_le_nuove(stato: dict, chiave: str, a: dict) -> str:
     elenco = elenco_visto._elenco(stato, "pc_scrivi_testo", a)
     titolo = next((str(v[2]) for v in elenco.values() if v[0] == "campo di testo" and v[2] and re.search(r"[a-z]{3}", liscio(str(v[2])))), "")
     c_e = next((str(v[2]).strip() for v in elenco.values() if v[0] in ("campo di testo", "cursore") and pc_pagina.corto(v[1]) == chiave), "")
+    if titolo and (fatta := _ritoccata(stato, titolo)) and c_e == str(fatta[1]) and str(a.get("testo") or "").strip() != c_e:
+        return f"NON SCRITTO: in «{str(a.get('nome'))[:40]}» c'e' gia' {c_e}, che sono tutte, comprese quelle che arrivano. Lascia cosi' e salva la scheda."
     n = _ne_arrivano(stato, titolo) if titolo and c_e.isdigit() and int(c_e) else 0
     if not n or str(a.get("testo") or "").strip() != str(n) or (titolo, n) in stato.setdefault("somme_dette", set()):
         return ""

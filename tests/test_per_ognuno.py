@@ -444,6 +444,21 @@ O.elenco_visto.segna(s_, "PC1", "schermo_elementi", {}, {"ok": True, "testo": "A
 d_ = G.fermo(s_, "pc_scrivi_testo", {"nome": "Copie", "numero": 2, "testo": "2"})
 ver(d_.startswith("NON SCRITTO") and '"testo": "3"' in d_ and G.fermo(s_, "pc_scrivi_testo", {"nome": "Copie", "numero": 2, "testo": "2"}) == "" and G.fermo(s_, "pc_scrivi_testo", {"nome": "Copie", "numero": 2, "testo": "3"}) == "", "scrive solo quelle nuove: glielo dice una volta", d_)
 from app import campi_della_scheda as CS  # noqa: E402
+# e la apre appena ha confrontato, prima che l'AI risponda «ora ce n'e' 3» (AI vera, 27/12/2026)
+def _subito(chiesto):
+    s = {"pc_id": "PC1", "sul_pc": True, "nomi_attivi": "pc_passi pc_ognuno", "chiesto": chiesto, "documenti_letti": {"Documenti/lettera.docx": PORTA}}
+    O.elenco_visto.segna(s, "PC1", "schermo_elementi", {}, {"ok": True, "testo": "Adesso, finestra «Ludoteca» (usa questi numeri con pc_clicca_elemento):\n(Tabella, colonne: N. | Titolo | Copie)\n1. voce di elenco: 1 | Volpe | 4\n2. voce di elenco: 2 | Pirati a merenda | 1\n3. voce di elenco: 3 | Gatti | 2\n8. pulsante: Nuovo gioco...\n9. pulsante: Apri scheda..."})
+    G.confronto(s)
+    return s
+s3_ = _subito("Mettili nel catalogo, uno ce l'avevamo già: aggiungi le copie")
+fai_ = G.adesso(s3_)
+ver(fai_ and [p.get("testo") for p in fai_[1]["passi"]] == [None, None, "3"] and G.adesso(s3_) is None, "dopo il confronto la scheda la apre l'app, una volta", fai_)
+O.elenco_visto.segna(s3_, "PC1", "schermo_elementi", {}, {"ok": True, "testo": "Adesso, finestra «Ludoteca» (usa questi numeri con pc_clicca_elemento):\n(Tabella, colonne: N. | Titolo | Copie)\n1. voce di elenco: 1 | Volpe | 4\n2. voce di elenco: 2 | Pirati a merenda | 3\n3. voce di elenco: 3 | Gatti | 2\n8. pulsante: Nuovo gioco...\n9. pulsante: Apri scheda..."})
+d_ = G.detto([({"Titolo": "Pirati a Merenda", "Copie": "2"}, "2 | Pirati a merenda | 3")], lambda r: r["Titolo"], O.elenco_visto._elenco(s3_, "pc_clicca_elemento", {}), stato=s3_)
+ver("diventa" not in d_ and "e' a posto" in d_ and G.adesso(s3_) is None, "gia' portate a 3: non diventano 5", d_)
+O.elenco_visto.segna(s3_, "PC1", "schermo_elementi", {}, {"ok": True, "testo": "Adesso, finestra «Scheda n. 2» (usa questi numeri con pc_clicca_elemento):\n1. campo di testo: Titolo (contiene «Pirati a merenda»)\n2. campo di testo: Copie (contiene «3»)\n3. pulsante: Salva"})
+ver(G.fermo(s3_, "pc_scrivi_testo", {"nome": "Copie", "numero": 2, "testo": "2"}).startswith("NON SCRITTO: in «Copie» c'e' gia' 3") and G.fermo(s3_, "pc_scrivi_testo", {"nome": "Copie", "numero": 2, "testo": "3"}) == "", "ne' riscritte sbagliate")
+ver(G.adesso(_subito("Mettili nel catalogo")) is None, "se non ha detto che uno c'era gia', no")
 r_ = [{"Titolo": "Il Mulino Matto", "Giocatori, minimo": "1", "Giocatori, massimo": "2"}]
 CS.solo_per({1: ("campo di testo", "Giocatori, minimo", ""), 2: ("campo di testo", "Giocatori, massimo", "")}, r_, {"a": LETTERA})
 ver(r_[0]["Giocatori, minimo"] == "2", "«solo per due»: anche il minimo e' due", r_)
