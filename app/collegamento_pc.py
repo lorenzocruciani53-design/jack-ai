@@ -1200,6 +1200,12 @@ def leggi_anteprima(gettone: str) -> tuple[str, str] | None:
     return (utente, progetto_id) if hmac.compare_digest(giusta, firma) else None
 
 
+def sa_guardare(utente: str, pc_id: str) -> bool:
+    """Quel Jack sa lavorare nella scheda che l'utente ha davanti nel Browser accanto alla chat? Quello di prima ne apriva sempre una sua."""
+    agente = _AGENTI.get(utente, {}).get(pc_id)
+    return pc_id == QUESTO_PC or e_questo(pc_id) or bool(agente) and _numero_versione(agente.versione) >= VERSIONE_GUIDA
+
+
 def sa_copiare(utente: str, pc_id: str) -> bool:
     agente = _AGENTI.get(utente, {}).get(pc_id)
     versione = pc_strumenti.VERSIONE if pc_id == QUESTO_PC or e_questo(pc_id) else agente and agente.versione

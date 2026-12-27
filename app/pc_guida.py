@@ -1475,7 +1475,7 @@ def _e_nata_una_scheda(b, m: dict, qui: dict) -> bool:
     cdp, mie = b._STATO["cdp"], {m["target"], *(d[0] for d in m["dietro"])}
     if any(n["di"] in mie and n["target"] not in cdp.chiuse for n in cdp.nate[qui["nate"]:]):
         return True
-    if m.get("dove") and (nata := b.pannello.figlia(m["target"])):   # nel pannello lo sa la finestra di Jack, e lo dice una volta sola: _segue_scheda la ritrova qui
+    if m.get("dove") and (nata := b.pannello.figlia(m["target"], qui["segni"]["quando"])):   # nel pannello lo sa la finestra di Jack, e lo dice una volta sola: _segue_scheda la ritrova qui
         cdp.nate.append({"target": nata, "di": m["target"]})
         return True
     return False

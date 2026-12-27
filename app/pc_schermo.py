@@ -2535,9 +2535,15 @@ def _jack_col_turno(nome: str, a: dict, frase: str) -> dict:
 # ------------------------------------------------------------------ smistamento
 
 def _senza_guida() -> None:
-    """Il «clicca qui» disegnato nelle pagine (pc_guida.py) se ne va insieme al lavoro, anche fra un passo e l'altro."""
+    """Il «clicca qui» disegnato nelle pagine (pc_guida.py) se ne va insieme al lavoro, anche fra un passo e l'altro; e le pagine del pannello tornano dell'utente."""
     if browser := sys.modules.get(f"{__package__}.pc_browser"):
         browser.via_la_guida()
+        browser.riposa()
+
+
+def _browser_da_capo() -> None:
+    if browser := sys.modules.get(f"{__package__}.pc_browser"):
+        browser.da_capo()
 
 
 def esegui(azione: str, a: dict) -> dict:
@@ -2595,6 +2601,7 @@ def esegui(azione: str, a: dict) -> dict:
             mano.nuova_richiesta()
             menu.da_capo(insieme.chat_adesso() or "")
             icone.da_capo(insieme.chat_adesso() or "")
+            _browser_da_capo()
             from . import dove_app
             dove_app.prepara()
             sistema.prepara(insieme.chat_adesso() or "")

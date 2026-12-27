@@ -25,7 +25,7 @@ LAVORO.mkdir(parents=True)
 (LAVORO / ".env").write_text("CHIAVE=segreta\n", encoding="utf-8")
 
 from dal_pc import cliente  # il Jack personale risponde solo al suo computer
-from app import agente_pc, ai_router, collegamento_pc, main, pc_schermo, pc_strumenti as ps, users
+from app import agente_pc, ai_router, collegamento_pc, lavoro_pc, main, pc_schermo, pc_strumenti as ps, users
 
 ok = True
 def chk(n, c, extra=""):
@@ -77,6 +77,19 @@ try:
         chk("editor: azione sconosciuta rifiutata", c.post("/api/code/editor", json={"progetto": pid, "azione": "elimina"}).status_code == 400)
         chk("editor: comando vuoto rifiutato", c.post("/api/code/editor", json={"progetto": pid, "azione": "comando", "comando": " "}).status_code == 400)
         chk("editor: sessione di un altro rifiutata", c.post("/api/code/editor", json={"progetto": "nessuna", "azione": "voci"}).status_code == 404)
+
+        # ------------------------------------------------------------ la pagina che ha davanti nel Browser accanto alla chat
+        viste, vera_chat = [], ai_router.chat_completion
+
+        async def finta_chat(*_a, **_k):
+            viste.append(lavoro_pc.GUARDATA.get())
+            return {"reply": "ok"}
+        ai_router.chat_completion = finta_chat
+        davanti = json.dumps({"titolo": "Accedi", "indirizzo": "posta-verdolini.it/accesso"})
+        for x in ({"project_id": pid, "guardata": davanti}, {"project_id": pid, "guardata": davanti, "stream": "1"}, {"project_id": pid}, {"guardata": davanti}):
+            c.post("/api/chat", data={"message": "riassumi questa pagina", **({"app": "code"} if "project_id" in x else {}), **x})
+        ai_router.chat_completion = vera_chat
+        chk("la pagina davanti arriva all'AI, solo nella sessione di quel PC", viste == ["«Accedi», posta-verdolini.it/accesso"] * 2 + ["", ""], viste)
 
         # ------------------------------------------------------------ schermo dal telefono
         chk("schermo: PC sconosciuto rifiutato", c.post("/api/code/schermo", json={"pc": "nessuno"}).status_code == 404)

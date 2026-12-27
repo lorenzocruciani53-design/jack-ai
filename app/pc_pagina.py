@@ -19,7 +19,7 @@ import unicodedata
 from collections import Counter
 
 from . import avvisi, date_campo
-from .parole_pc import CARICA, CHIUDE, FORSE_LAVORA, LAVORA, MANDA, PAGA, PAGA_PULSANTE  # noqa: F401
+from .parole_pc import CARICA, CHIUDE, FORSE_LAVORA, LAVORA, MANDA, PAGA, PAGA_PULSANTE, SEGRETO  # noqa: F401
 
 MASSIMO_ELEMENTI = 60
 MASSIMO_DOPO = 35         # dopo un'azione l'elenco e' piu' corto
@@ -251,6 +251,21 @@ _BASE_JS = r"""(() => {
     if (!CAMPI.includes(t)) return "";
     return piano("value" in el && el.tagName !== "BUTTON" ? el.value : el.innerText).slice(0, 60);
   };
+  // La carta e il codice arrivato per SMS: quasi sempre lo dice il sito, perche' il browser li sappia riempire da solo. Se no il nome che il campo ha nella pagina («otp»), o le caselle da
+  // una cifra messe in fila allo stesso modo. Un menu ancora su «Mese» non ha niente da nascondere: sembrava gia' scelto.
+  const inFila = (el) => {
+    for (let x = su(el), cosi = ":scope > input", i = 0; x && i < 4; x = su(x), cosi = cosi.replace("input", "* > input"), i++) {
+      const n = [...x.querySelectorAll(cosi)].filter((y) => y.maxLength === 1).length;
+      if (n > 3) return n < 9;
+    }
+    return false;
+  };
+  const segreto = (el) => {
+    const v = String(el.value || "");
+    if (el.tagName === "SELECT" && (!v || el.selectedOptions[0]?.disabled || !el.selectedIndex && !(parseInt(v) > 0))) return false;
+    return /\bcc-|one-time-code/i.test(attr(el, "autocomplete")) || el.maxLength === 1 && /^\d$/.test(v) && inFila(el) ||
+      /^(\d|(\d[ -]?){4,8})$/.test(v) && /2fa(?![\da-f]{2})|(^|[^a-z])(otp|sms|mfa)/i.test(`${attr(el, "name")} ${attr(el, "id")}`.replace(/([a-z])([A-Z])/g, "$1 $2"));
+  };
   // Ogni elemento ha il suo numero per sempre: quelli dell'ultimo elenco valgono anche se nel frattempo si e' riletta la pagina.
   // Ogni pagina parte da un numero a caso: quello di una pagina di prima qui non trova niente, invece di trovare un'altra cosa.
   const parte = globalThis.__jackParte || (globalThis.__jackParte = 1e6 * (1 + Math.floor(Math.random() * 1e8)));
@@ -385,6 +400,7 @@ _BASE_JS = r"""(() => {
       const vista = r.top >= -2 && r.bottom <= H + 2 && r.left >= -2 && r.right <= W + 2;
       const v = { i: numero(el), t, n, v: valore(el, t), s: stato(el, t), p: el.type === "password", c: el === attivo || !!attivo && dentroA.get(el) === attivo,
                   x: cx, y: cy, w: r.width, h: r.height, vista };
+      if (v.v && segreto(el)) v.segreto = 1;
       const uguali = gruppi.get(t + "|" + n);
       if (uguali.length > 1 && !(el.href && uguali.every((u) => u.el.href === el.href))) {
         // Quante ce ne sono sotto a ogni pezzo: contate una volta sola, cosi' anche con mille righe si sa di chi e' ogni «Elimina».
@@ -637,7 +653,7 @@ _BASE_JS = r"""(() => {
     return { c: scrivibile(a), chiuso: a.tagName.includes("-") && !a.shadowRoot, p: a.type === "password", tipo: (a.type || "").toLowerCase(), t, n: nome(a, t), nomi: nomi(a), riquadro: a.tagName === "IFRAME",
              preme: b ? nomi(b) : [], lettera: !!b && [...a.form.elements].some((e) => e.tagName === "TEXTAREA" && siVede(e)),
              v: a.type === "password" ? "" : String("value" in a ? a.value : a.innerText || "").slice(0, 2000), coda: a.type === "password" ? "" : String("value" in a ? a.value : a.innerText || "").slice(-300), max: a.maxLength > 0 ? a.maxLength : 0,
-             errore: a.validationMessage ? sbaglio(a) : "", dal: attr(a, "min"), al: attr(a, "max"),
+             segreto: segreto(a), errore: a.validationMessage ? sbaglio(a) : "", dal: attr(a, "min"), al: attr(a, "max"),
              suggerisce: attr(a, "role") === "combobox" || !!attr(a, "aria-autocomplete") || !!attr(a, "aria-controls") || a.autocomplete === "off" || a.type === "search" };
   };
   const seleziona = () => {
@@ -878,6 +894,29 @@ def si_sceglie(voci, dentro="", quanto: int = 220) -> str:
     return " (si sceglie tra: " + ", ".join(dette) + (f" e altre {len(voci) - len(dette)}" if len(voci) > len(dette) else "") + ")" if dette else ""
 
 
+# Il numero della carta, il CVV e i codici per SMS li scrive l'utente nella pagina dove lavora Jack, e finivano nell'elenco che va all'AI (27/12/2026). Il valore vero resta sul PC, dove
+# serve ai confronti: qui si decide solo che cosa se ne dice. Non sono password: un PIN dettato in chat Jack deve poterlo scrivere.
+NASCOSTO = "già scritto, nascosto"
+_CODICE_ARRIVATO = re.compile(r"(?i)\bcod\w*\b.{0,30}\bsms\b|\bsms\b.{0,30}\bcod|\bcodice (?:di |per la )?(?:verifica|autorizza\w+|temporaneo|usa e getta)\b|\b(?:verification|security|authentication|one[- ]time|login) (?:code|pass)|"
+                              r"(?:best[äa]tigungs|verifizierungs|sicherheits)code|\bcode de (?:v[ée]rification|s[ée]curit[ée])|\bc[óo]digo de (?:verifica|seguri|segurança)")
+# Questi nomi li hanno anche il codice di una prenotazione o di uno sconto: valgono solo con dentro da quattro a otto cifre, e nient'altro.
+_FORSE_ARRIVATO = re.compile(r"(?i)\b(?:inseri(?:sci|re)|digitar?e?|immett(?:i|ere)|scriv(?:i|ere)) (?:qui )?(?:il )?(?:tuo )?codice\b(?=\W*$|\W+(?:che (?:hai|ti|abbiamo|è)|qui)\b)|\bcodice (?:a |di )?\d cifre\b|"
+                             r"\bcodice (?:di conferma|(?:di |d['’])accesso|(?:appena )?(?:ricevuto|arrivato|inviato|mandato))\b|\benter (?:the |your )?code\b(?=\W*$|\W+(?:we|you|sent|from|here)\b)|"
+                             r"\bconfirmation code\b|\b\d[- ]digit code\b|\bcode (?:de confirmation|re[çc]u|à \d chiffres)\b|\bc[óo]digo de (?:confirma|\d d[íi]gitos)|\b\d-stellige\w? code\b")
+_UNA_CARTA = re.compile(r"4(?:\d{12}|\d{15}|\d{18})|(?:5[0-8]|2[2-7]|35|6\d)\d{14}|3[47]\d{13}|3(?:0[0-5]|[689]\d)\d{11}")   # come cominciano e quanto sono lunghe: un IMEI o un ordine non lo sono
+
+
+def _e_una_carta(valore: str) -> bool:
+    cifre = re.sub(r"[\s.-]", "", valore)
+    return bool(_UNA_CARTA.fullmatch(cifre)) and sum(sum(divmod(int(c) * (1 + i % 2), 10)) for i, c in enumerate(reversed(cifre))) % 10 == 0
+
+
+def detto(e: dict) -> str:
+    """Quello che c'e' in un campo come lo si puo' dire: carte e codici no, si dice solo che c'e' qualcosa."""
+    v, n = str(e.get("v") or ""), str(e.get("n") or "")
+    return NASCOSTO if v and (e.get("segreto") or SEGRETO.search(n) or _CODICE_ARRIVATO.search(n) or re.fullmatch(r"(?:\d[ -]?){4,8}", v) and _FORSE_ARRIVATO.search(n) or _e_una_carta(v)) else v
+
+
 def riga(numero: int, e: dict, nuovo: bool = False, quanto: int = 220) -> str:
     r = f"{numero}. {e.get('t')}: {e.get('n') or '(senza nome)'}"
     if e.get("g"):
@@ -886,9 +925,9 @@ def riga(numero: int, e: dict, nuovo: bool = False, quanto: int = 220) -> str:
         r += f" (costa {e['e']})"
     if e.get("s"):
         r += f" ({e['s']})"
-    if e.get("v"):
-        r += f" (contiene «{e['v']}»)"
-    r += si_sceglie(e.get("o"), e.get("v"), quanto)
+    if dentro := detto(e):
+        r += f" (contiene «{dentro}»)"
+    r += si_sceglie(e.get("o"), dentro, quanto)
     if e.get("u"):
         r += f" → {e['u']}"
     return r + (" [password]" if e.get("p") else "") + (" [cursore qui]" if e.get("c") else "") + (" [nuovo]" if nuovo else "")
@@ -1154,14 +1193,14 @@ def differenze(prima: dict | None, dopo: dict, novita: dict | None = None) -> li
     for e in a:
         da.setdefault(firma(e), []).append((e.get("s") or "", e.get("v") or ""))
     for e in b:
-        a_.setdefault(firma(e), []).append((e.get("s") or "", e.get("v") or ""))
+        a_.setdefault(firma(e), []).append((e.get("s") or "", e.get("v") or "", detto(e)))
     for k in da.keys() & a_.keys():
         if len(da[k]) != len(a_[k]):
             continue
-        for (s0, v0), (s1, v1) in zip(da[k], a_[k]):
+        for (s0, v0), (s1, v1, si_dice) in zip(da[k], a_[k]):
             chi = f"«{str(k[1])[:50] or 'senza nome'}»" + (f" (di: {k[2][:40]})" if k[2] else "")
             if v0 != v1:
-                out.append(f"{chi} ora " + (f"contiene «{v1}»" if v1 else "e' vuoto"))
+                out.append(f"{chi} ora " + (f"contiene «{si_dice}»" if v1 else "e' vuoto"))
             if s0 != s1:
                 out.append(f"{chi} ora e' {s1 or 'come normale'}")
     ca, cb = Counter(firma(e) for e in a), Counter(firma(e) for e in b)

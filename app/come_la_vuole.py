@@ -188,7 +188,7 @@ def _quante_ne_ha(valore: str, riga: str) -> str:
 
 def correzioni(righe: list[str], elenco: dict) -> tuple[list[dict], list[str]]:
     """([{"numero", "nome", "testo"}] dei campi da riscrivere, [che cosa non torna negli altri]) da quello che dice la pagina. elenco = {numero: (tipo, nome, che cosa contiene)}."""
-    pieni = [(n, v[1], v[2]) for n, v in (elenco or {}).items() if v[0] in _SI_SCRIVE and v[1] and v[2]][:60]
+    pieni = [(n, v[1], v[2]) for n, v in (elenco or {}).items() if v[0] in _SI_SCRIVE and v[1] and v[2] and v[2] != pc_pagina.NASCOSTO][:60]   # una carta o un codice: com'e' scritto qui non si sa
     da_fare, conti, visti = [], [], set()
     a_parte = any(_IL_SUO_CAMPO.search(pc_pagina.piano(v[1])[:200]) or v[0] not in _SI_SCRIVE and re.search(r"\(?\+\d{1,3}\)?(?!\d)", str(v[2])[:80]) for v in (elenco or {}).values())
     for riga in [str(r)[:600] for r in righe or []][:40]:

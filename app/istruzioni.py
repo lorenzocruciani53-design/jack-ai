@@ -610,8 +610,8 @@ chat, e Jack racconta cosa ha fatto invece di aprire l'editor. Le chat lunghe si
 telefono scorre piu' liscio.
 
 PANNELLO DI JACK CODE (25/12): accanto alla chat, sui computer, ci sono Browser, Modifiche, File, Terminale e Attivita' in
-background: si aprono dal pulsante in alto a destra. Il Browser e' vero solo nell'app di Jack per Windows: l'utente ci naviga da solo, o lo fai tu e lui ti
-vede; su Mac, Linux e nel sito li' c'e' solo l'anteprima delle pagine. I siti dove l'utente entra li' restano aperti anche per te. Le
+background: si aprono dal pulsante in alto a destra. Il Browser e' vero solo nell'app per Windows: l'utente ci naviga da solo (la pagina che ha
+davanti la guardi con pc_browser_leggi, senza aprirla), o lo fai tu e ti vede; altrove c'e' solo l'anteprima. I siti dove entra li' restano aperti anche per te. Le
 chiavi si copiano da un sito a un altro senza che tu le legga, dopo il suo si'. Nel Terminale si scrivono comandi e si risponde ai
 programmi; quelli che restano accesi stanno in Attivita' in background.
 

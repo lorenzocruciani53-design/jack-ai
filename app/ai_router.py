@@ -3851,6 +3851,8 @@ async def chat_completion(
     if luogo_pc and not vocale and (nota := veglia.accanto(chiesto, bool(luogo_pc.get("telefono")), _evento)):
         if isinstance(messages[-1]["content"], str):
             messages[-1]["content"] += "\n\n" + nota
+    if luogo_pc and not (vocale or _IN_LAVORO.get() or _MANO.get()) and (nota := lavoro_pc.accanto()) and isinstance(messages[-1]["content"], str):
+        messages[-1]["content"] += "\n\n" + nota
     if cielo.guardato(cielo_visto):   # guardato davvero: tra i passi si vede, e «ho controllato le previsioni» e' vero
         stato["passi"] = [_etichetta_passo("meteo", {"luogo": guarda.luogo})]
         stato["quaderno"].registra("meteo", {"luogo": guarda.luogo}, cielo_visto, "")
@@ -6721,9 +6723,9 @@ async def _descrivi_schermo(dati: dict, domanda: str = "", pagina: str = "", sta
             return f"[{round(x0 + min(x, 1000) * largo / 1000)},{round(y0 + min(y, 1000) * alto / 1000)}]"
 
         descrizione = re.sub(r"\[\s*(\d+(?:\.\d+)?)\s*,\s*(\d+(?:\.\d+)?)\s*\]", in_pixel, descrizione)
+    nota = f"{dati['nota']}\n" if dati.get("nota") else ""  # di che schermo e' (o di che pagina), o che c'e' davanti il lavoro di un'altra chat
     if pagina:
-        return f"PAGINA della mano {pagina} ({w}x{h}): i punti [x,y] si cliccano con pc_browser_clicca (mano {pagina}, x e y, e in «nome» che cos'e').\n{descrizione}"
-    nota = f"{dati['nota']}\n" if dati.get("nota") else ""  # di che schermo e', o che c'e' davanti il lavoro di un'altra chat
+        return f"PAGINA della mano {pagina} ({w}x{h}): i punti [x,y] si cliccano con pc_browser_clicca (mano {pagina}, x e y, e in «nome» che cos'e').\n{nota}{descrizione}"
     return (f"SCHERMO ({w}x{h}; usa queste coordinate con pc_clicca/pc_scorri).\n{nota}"
             f"Finestre aperte (» = in primo piano):\n{finestre}\n\n{descrizione}"
             + (f"\n\nSCRITTE (lette dal PC: per queste i punti sono esatti, meglio di quelli sopra):\n{scritte}" if scritte else ""))
@@ -7924,10 +7926,10 @@ async def _esegui_browser(stato: dict, pc: dict, nome: str, argomenti: dict, mod
         return "LASCIATA APERTA: l'utente ha chiesto di aprirla, e vuole vederla. Va bene cosi': se hai finito, rispondi."
     if nome == "pc_browser_clicca" and permessi_pc.non_paga(argomenti.get("nome"), chi=gesti_delicati.IL_BROWSER_DI_JACK):
         return (f"NON CLICCATO: «{elemento}» paga o compra, e Jack non lo fa mai. Di' all'utente che e' tutto pronto "
-                f"nella finestra della mano {argomenti.get('mano') or 1} e che il clic per pagare lo fa lui.")
+                "nella pagina aperta nel browser di Jack e che il clic per pagare lo fa lui.")
     if nome == "pc_browser_clicca" and (paga := ultimo_clic.paga_davvero(stato, argomenti.get("mano"), elemento)):   # «Conferma», e sopra «verra' addebitato sulla carta»: per nome non paga, ma li' si' (27/12/2026)
         stato["paga_lui"] = elemento
-        return (f"NON CLICCATO: «{elemento[:60]}» qui fa pagare ({paga}), e Jack non paga mai. Di' all'utente che e' tutto pronto nella finestra della mano {argomenti.get('mano') or 1}, "
+        return (f"NON CLICCATO: «{elemento[:60]}» qui fa pagare ({paga}), e Jack non paga mai. Di' all'utente che e' tutto pronto nella pagina aperta nel browser di Jack, "
                 "quanto costa se la pagina lo dice, e che quel clic lo fa lui. Non dire che e' fatto.")
     chi = str(argomenti.get("mano") or 1)
     scritti, siti = stato.setdefault("browser_scritto", {}), stato.setdefault("browser_dove", {})
@@ -7973,7 +7975,7 @@ async def _esegui_browser(stato: dict, pc: dict, nome: str, argomenti: dict, mod
             ha_risposto.segna_conferma(stato, chi, siti.get(chi, ""), elemento, modulo)
     a = {k: v for k, v in argomenti.items() if k in ("mano", "url", "etichetta", "cerca", "numero", "testo", "invio",
                                                      "sostituisci", "tasti", "direzione", "quantita", "mi_aspetto", "x", "y", "doppio",
-                                                     "parte", "tasto", "serie", "sparisce", "secondi", "acceso", "voce", "in_cima")}
+                                                     "parte", "tasto", "serie", "sparisce", "secondi", "acceso", "voce", "in_cima", "misura")}
     if nome == "pc_browser_leggi" and argomenti.get("rete") is True:
         if versione.isdigit() and int(versione) < 21:
             return f"Jack su {pc['nome']} si deve ancora aggiornare: le richieste di rete per ora non le vede. Leggi gli errori della pagina e le scritte del programma."
@@ -7982,6 +7984,8 @@ async def _esegui_browser(stato: dict, pc: dict, nome: str, argomenti: dict, mod
         if versione.isdigit() and int(versione) < 24:
             return f"Jack su {pc['nome']} si deve ancora aggiornare: il controllo della pagina per ora non lo sa fare. Leggila, e aprila con «misura»: «telefono»."
         a["controlla"] = True
+    if a.get("misura") and (vecchio := _troppo_vecchio(pc, 25)) and a.pop("misura") != "computer":   # quello di prima la stringe, ma poi non la riallarga piu'
+        return f"{vecchio} Senza «misura» la pagina si apre, larga come sul computer."
     if nome in ("pc_browser_apri", "pc_browser_clicca", "pc_browser_elementi", "pc_browser_leggi"):   # di una pagina nuova il PC dice prima le righe che parlano di questo
         if vuole := lavoro_pc.cosa_vuole(stato["chiesto"] if tappe.attive(stato) else estranei.chiesto_da_lui(stato)):
             a["vuole"] = vuole   # «La luna e i falò»: se la pagina non ce l'ha e il sito ha la sua ricerca, il PC lo dice subito
@@ -8001,7 +8005,7 @@ async def _esegui_browser(stato: dict, pc: dict, nome: str, argomenti: dict, mod
     finale, c_era = nome == "pc_browser_clicca" and not file and ha_risposto.finale(elemento), dict(elenco_visto._elenco(stato, nome, argomenti))
 
     async def pagina() -> list[str]:
-        letta = await _chiedi_schermo(stato, pc["id"], "browser_leggi", {"mano": argomenti.get("mano") or 1})
+        letta = await _chiedi_schermo(stato, pc["id"], "browser_leggi", {"mano": argomenti.get("mano") or 1, "per": "clicca"})   # non e' Jack che guarda: accompagna il clic, e va dove va lui
         return ha_risposto.righe(letta.get("testo")) if letta.get("ok") and not letta.get("pdf") else []
     prima = await pagina() if finale else []
     esito = await _chiedi_schermo(stato, pc["id"], _AZIONI_SCHERMO[nome], a,
