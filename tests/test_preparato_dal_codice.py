@@ -380,6 +380,17 @@ _g = UR.guarda({"documenti_letti": _carte}, CF.ATTESTATI_CHIESTO, [CF.TESTA_ACER
 ver(len(_g.get("manca", [])) == 4 and len(_g.get("righe", [])) == 7 and "06/11/2028" not in str(_g.get("righe")) and _g.get("certo"), "attestati: una riga che non e' di nessuno va via, e arrivano tutte quelle che mancano", (_g.get("righe"), _g.get("miste")))
 ver(sorted(map(tuple, _g.get("righe", []))) == sorted(map(tuple, CF.SETTE)), "attestati: le righe sono le sette giuste", _g.get("righe"))
 
+# ---- il foglio era giusto; rifacendolo, due prezzi inventati e la virgola dei centesimi presa per una colonna (AI vera, 27/12/2026)
+from app import documenti as DOCU  # noqa: E402
+_prev = {"documenti_letti": {f"Documenti/Portoncino/{n}": t for n, t in CF.PREVENTIVI.items()}}
+_dette = [["Ditta", "Prezzo finito", "Valido fino"], ["OFFICINA FERRO ANTICO", "1.950,00", "28/02/2027"], ["INFISSI VERDALBA", "1.780,00", "28/02/2027"], ["SERRAMENTI PONTELUNGO", "1.551,00", "31/03/2027"], ["FALEGNAMERIA TRE QUERCE", "1.649,00", "15/03/2027"], ["SERRAMENTI ACQUACHIARA", "1.620,00", "31/03/2027"]]
+_g = UR.guarda(_prev, CF.PORTONCINO, _dette, 0, 6, CF.OGGI) or {}
+ver([(r[0], r[1]) for r in _g.get("righe", [])] == [("OFFICINA FERRO ANTICO", "2.150,00"), ("INFISSI VERDALBA", "1.780,00"), ("SERRAMENTI PONTELUNGO", "1.551,00"), ("FALEGNAMERIA TRE QUERCE", "1.859,00"), ("SERRAMENTI ACQUACHIARA", "1.620,00")], "preventivi: i prezzi inventati tornano quelli dei documenti", _g.get("righe"))
+_senza = [[c if k != 1 or not i else f"{round(p * 0.9)},00" for k, c in enumerate(r)] for i, (r, p) in enumerate(zip(_dette, (0, 2150, 1780, 1551, 1859, 1620)))]
+ver(not (UR.guarda(_prev, CF.PORTONCINO, [["Ditta", "Prezzo con lo sconto", "Valido fino"], *_senza[1:]], 0, 6, CF.OGGI) or {}).get("storte"), "preventivi: tutti col dieci per cento in meno, e' un conto e non si tocca")
+_parti = [{"titolo": "", "testo": "Ditta\tPrezzo finito\tValido fino"}, *({"titolo": r[0], "testo": f"{r[1]}\t{r[2]}"} for r in _dette[1:])]
+ver(DOCU._i_fogli("Prev", None, None, _parti) == [("Prev", _dette)], "una parte per riga, divisa coi tab: «1.950,00» resta una casella", DOCU._i_fogli("Prev", None, None, _parti))
+
 # ---- «signora Ilaria Moro» e «signora Moro»: la stessa lettera, rifatta con un altro titolo (AI vera, 27/12/2026)
 import datetime as _dt  # noqa: E402
 

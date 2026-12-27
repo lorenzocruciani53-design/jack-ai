@@ -599,6 +599,22 @@ s_ = {}
 GQ.registrata(s_, {"Titolo": "Isole di Nebbia", "Copie": "1"})
 d_ = GQ.detto([({"Titolo": "Isole di Nebbia", "Copie": "1"}, "13 | Isole di Nebbia | 1"), ({"Titolo": "Pirati a merenda", "Copie": "2"}, "7 | Pirati a merenda | 1")], lambda r: r["Titolo"], {}, "schermo", s_)
 ver("GIA' REGISTRATE DA TE" in d_ and "«Isole di Nebbia»" in d_ and "NON registrata: «Isole" not in d_ and "NON registrata: «Pirati a merenda»" in d_, "appena registrati: non dice di aprirli e di aggiungere copie; quello che c'era davvero sì", d_)
+# ---- i giocatori non li ha nominati, e nella scheda nuova restavano «1» e «1», com'era il modulo (AI vera, 27/12/2026)
+from app import durate as DU  # noqa: E402
+MOD_ = {1: ("campo di testo", "Titolo", ""), 2: ("campo di testo", "Giocatori, minimo", "1"), 3: ("campo di testo", "Giocatori, massimo", "1"), 4: ("campo di testo", "Età minima (anni)", "0"), 5: ("campo di testo", "Copie", "1"), 6: ("pulsante", "Salva", "")}
+LET_ = {"l": DOC_["l"] + "\nIl Mulino Matto. È solo per due, dai 7 anni, un quarto d'ora. Completo.\nCorso Nuoto. Solo per tre giorni."}
+r_ = [{"Titolo": "Isole di Nebbia", "Età minima (anni)": "8", "Copie": "1"}, {"Titolo": "Il Mulino Matto"}, {"Titolo": "Corso Nuoto"}, {"Titolo": "Mai visto"}]
+f_ = ND.riempi(MOD_, r_, LET_)
+ver([(x.get("Giocatori, minimo"), x.get("Giocatori, massimo"), x.get("Età minima (anni)")) for x in r_] == [("2", "5", "8"), ("2", "2", "7"), (None, None, None), (None, None, None)] and len(f_) == 5, "i campi non nominati li riempie il documento; dove non si sa, niente", (r_, f_))
+r_ = [{"Titolo": "Isole di Nebbia", "Giocatori, minimo": "3"}]
+ND.riempi({**MOD_, 3: ("campo di testo", "Giocatori, massimo", "4")}, r_, LET_)
+ver(r_[0] == {"Titolo": "Isole di Nebbia", "Giocatori, minimo": "3", "Età minima (anni)": "8"}, "quello che ha scritto l'AI, o che c'era gia', qui non si tocca", r_)
+p_ = [{"fai": "scrivi", "nome": "Titolo", "testo": "Isole di Nebbia"}, {"fai": "scrivi", "nome": "Copie", "testo": "1"}, {"fai": "clicca", "nome": "Salva"}]
+DU.mancanti(MOD_, p_, LET_)
+ver([(x["nome"], x.get("testo")) for x in p_] == [("Titolo", "Isole di Nebbia"), ("Copie", "1"), ("Giocatori, minimo", "2"), ("Giocatori, massimo", "5"), ("Età minima (anni)", "8"), ("Salva", None)], "anche a gesti, prima di «Salva»", p_)
+p_ = [{"fai": "scrivi", "nome": "Titolo", "testo": "Isole di Nebbia"}, {"fai": "scrivi", "nome": "Copie", "testo": "3"}, {"fai": "clicca", "nome": "Salva"}]
+ver(DU.mancanti({**MOD_, 1: ("campo di testo", "Titolo", "Isole di Nebbia")}, p_, LET_) == [] and len(p_) == 3 and DU.mancanti(MOD_, p_[:2], LET_) == [] and DU.mancanti({}, p_, LET_) == [], "una scheda che c'era gia', o senza «Salva»: niente")
+
 TRE = [{"Titolo": "Nebbia", "Scaffale": "D"}, {"Titolo": "VOLPE", "Scaffale": "D"}, {"Titolo": "Gufi", "Scaffale": "D"}]
 for detto_, giusti in (("Metti i giochi nel catalogo, uno mi sa che ce l'avevamo già", ["Nebbia | D | 1", "Gufi | D | 1"]), ("Metti i giochi nel catalogo", ["Nebbia | D | 1", "VOLPE | D | 1", "Gufi | D | 1"])):
     L_, s_ = Ludoteca(False), {"pc_id": "PC1", "chiesto": detto_, "user_message": detto_}

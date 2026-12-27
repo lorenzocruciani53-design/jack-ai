@@ -392,6 +392,7 @@ async def esegui(stato: dict, argomenti: dict, uno, etichetta=None) -> str:
             minuti_fasce.append(f"«{vero}» in «{str(p.get('nome'))[:50]}» al posto di «{str(p['testo'])[:40]}»: l'ha detto l'utente")
             p["testo"] = vero
     minuti = minuti_fasce + durate.nei_passi(passi, stato.get("documenti_letti") or {}, estranei.intera(stato))   # «tre quarti d'ora», e in «Durata (minuti)» 15
+    minuti += durate.mancanti(elenco_visto._elenco(stato, gesto, argomenti), passi, stato.get("documenti_letti") or {})
     passi = [{**p, "fai": "scrivi"} if _apre_una_tendina(stato, dove, argomenti.get("mano"), p) else p for p in passi]
     passi = [{"fai": "spunta", "nome": p["nome"]} if _e_una_scelta(p, estranei.chiesto(stato)) and elenco_visto.tipo(stato, dove, argomenti.get("mano"), p) not in elenco_visto.SI_SCRIVE else p
              for p in passi]

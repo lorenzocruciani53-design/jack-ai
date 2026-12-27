@@ -70,6 +70,8 @@ def dal_testo(testo) -> list[list] | None:
         da = next((i for i, r in enumerate(voci[:3]) if len(_spezza(r, sep)) > 1), None)   # sopra ci puo' stare il titolo
         if da is None:
             continue
+        if sep == "," and sum("\t" in r for r in voci) * 2 > len(voci):   # le colonne le divide il tab, e la virgola e' quella dei centesimi: «1.950,00» diventava due caselle (AI vera, 27/12/2026)
+            return []
         testa, corpo = _spezza(voci[da], sep), [_spezza(r, sep) for r in voci[da + 1:]]
         bastano = max(1, len(corpo) - 2)   # in fondo ci puo' stare un totale
         if sep == ",":
@@ -361,11 +363,24 @@ def _col_titolo(pezzi: list[dict]) -> list[dict]:
     return [{colonna if colonna not in s else f"{colonna} ": t, **s} for t, s in zip(titoli, schede)] if len(set(schede[0]).intersection(*schede)) > 0 else []
 
 
+def _riga_col_titolo(pezzi: list[dict]) -> list[list]:
+    """La prima parte coi nomi delle colonne («Ditta\\tPrezzo\\tScadenza»), e poi una parte per riga: nel titolo la prima casella, nel testo le altre (AI vera, 27/12/2026)."""
+    if len(pezzi) < 3 or any("\n" in p["testo"].strip() for p in pezzi) or not all(p["titolo"].strip() for p in pezzi[1:]):
+        return []
+    for sep in ("\t", "|", ";"):
+        testa, corpo = _spezza(pezzi[0]["testo"].strip(), sep), [_spezza(p["testo"].strip(), sep) for p in pezzi[1:]]
+        if len(testa) > 2 and all(testa) and all(len(c) == len(testa) - 1 for c in corpo):
+            return [testa, *([p["titolo"].strip(), *c] for p, c in zip(pezzi[1:], corpo))]
+    return []
+
+
 def dalle_parti(dato, titolo: str = "") -> list[dict]:
     """I fogli di un Excel il cui contenuto e' arrivato come parti di un testo: le tabelle che ci sono, o una scheda per riga, o una voce per riga."""
     pezzi = parti(dato)
     if una := _a_giri(pezzi) or _col_titolo(pezzi) or _col_titolo(_voci_in_fila(pezzi)):   # prima di cercare le tabelle scritte: in «Importo: 132,75» la virgola non divide due colonne
         return [{"nome": titolo, "righe": righe(una)}]
+    if una := _riga_col_titolo(pezzi):
+        return [{"nome": titolo, "righe": una}]
     lette = [(p, dal_testo(p["testo"])) for p in pezzi]
     if any(r is None for _p, r in lette):
         return []   # una tabella con le virgole dei centesimi mescolate a quelle delle colonne: la rifa' chi sa che cosa c'e' dentro

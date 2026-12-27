@@ -179,6 +179,9 @@ def _pari(cella: tuple, campo: dict) -> int | None:
 
 _E_UNA_SCADENZA = re.compile(r"\bscad|\bvalid\w{0,2} fino|\bfino al\b|\bexpir|\bvalid (?:until|thru|through|to)\b|\bgultig bis|\bablauf|\becheance|\bvencim|\bcaduc")   # il nome di una colonna, senza accenti
 
+_E_UN_PREZZO = re.compile(r"\b(?:prezz|cost|total|import|spes|price|amount|preis|prix|prec|valor)")
+
+
 def _tavola(fogli: list) -> dict | None:
     """Il foglio coi dati: le righe, quella coi nomi delle colonne, i totali in fondo. None = non c'e', o ce n'e' piu' d'uno."""
     pieni = [i for i, (_n, r) in enumerate(fogli) if sum(any(not ordine_chiesto._vuoto(c) for c in x) for x in r) > 2]
@@ -403,6 +406,13 @@ def guarda(stato: dict, chiesto: str, righe: list[list], cima: int, fine: int, o
         giuste = sum(_pari(r[j], c["campi"]["scadenza",]) == 2 for r, c in con)
         if tipo[j] == "giorno" and _E_UNA_SCADENZA.search(liscio(str(righe[cima][j])[:60])) and che != "lettera" and giuste and giuste * 2 >= len(con) and len(con) * 3 >= len(coppie) * 2:
             posti[j], di_nome = {("scadenza",): max(2, giuste)}, di_nome | {j}
+    di_prezzo = set()
+    for j in conta if cima >= 0 and che != "lettera" else ():   # la colonna si chiama «Prezzo finito», e quasi tutte le righe hanno il totale del loro documento: un prezzo che li' non c'e' scritto e' inventato. Rifacendo un foglio giusto 2.150 e' diventato 1.950 (AI vera, 27/12/2026)
+        con = [(r, c) for r, c in coppie if ("totale",) in c["campi"] and r[j][0] == "numero"]
+        giuste = sum(_pari(r[j], c["campi"]["totale",]) == 2 for r, c in con)
+        if tipo[j] == "numero" and _E_UN_PREZZO.search(liscio(str(righe[cima][j])[:60])) and giuste >= 2 and giuste * 2 > len(con) and len(con) * 3 >= len(coppie) * 2:
+            posti[j] = {("totale",): giuste}
+            di_prezzo.add(j)
     prese = [{j: p for j in conta if posti.get(j) and (p := _preso(c, posti[j], tipo[j], [x[j] for x, _k in coppie if x[j][0] == tipo[j]]))} for c in carte]
     sapute = [j for j in conta if posti.get(j)]
     if len(sapute) < 2 or len(sapute) * 3 < len(conta) * 2:
@@ -440,7 +450,7 @@ def guarda(stato: dict, chiesto: str, righe: list[list], cima: int, fine: int, o
             if j not in prese[k] or celle[i][j][0] in ("", "conto"):
                 continue
             un_nome = tipo[j] == "testo" and all(p[:1].isupper() for p in re.findall(r"[^\W\d_]{3,}", str(dati[i][j])) if liscio(p) not in _LEGANO)
-            if j in di_nome and celle[i][j][0] == "giorno" and celle[i][j][1] != prese[k][j][0] or tipo[j] == celle[i][j][0] and (tipo[j] == "giorno" or un_nome or di_un_altro(i, j, k)) and not _ci_sta(celle[i][j], carte[k]) and max(posti[j].values()) >= 2 and not (   # un importo no: «1.200 più IVA» l'ha contato l'AI, e nel documento non c'e'
+            if j in di_prezzo and celle[i][j][0] == "numero" and not _ci_sta(celle[i][j], carte[k]) or j in di_nome and celle[i][j][0] == "giorno" and celle[i][j][1] != prese[k][j][0] or tipo[j] == celle[i][j][0] and (tipo[j] == "giorno" or un_nome or di_un_altro(i, j, k)) and not _ci_sta(celle[i][j], carte[k]) and max(posti[j].values()) >= 2 and not (   # un importo no: «1.200 più IVA» l'ha contato l'AI, e nel documento non c'e'
                     un_nome and _pari(celle[i][j], {"testo": prese[k][j][1], "parole": None}) == 1):
                 storte.append((k, dati[i][j], scritta(k, j)))
                 dati[i][j] = storte[-1][2]

@@ -25,6 +25,32 @@ def _riga(titolo: str, documenti: dict) -> str:
     return trovate.pop() if len(trovate) == 1 else ""
 
 
+_SOLO_PER = re.compile(r"\b(?:solo|soltanto|solamente|esattamente|only|just|nur) (?:per|in|for|fur) (?P<n>\w{1,12})\b(?: (?P<cosa>[a-z]{2,20}))?")
+_DA_RIEMPIRE = re.compile(r"\W*(?:contiene\W*)?[01]?\W*")
+
+
+def riempi(elenco: dict, righe: list[dict], documenti: dict, detto: str = "") -> list[str]:
+    """I campi che l'AI non ha nominato, e che nel modulo sono rimasti com'erano («1», «0»): «si gioca da 2 a 5», e nella scheda nuova da 1 a 1 (AI vera, 27/12/2026). elenco: il modulo che ha davanti, ancora vuoto."""
+    if not documenti:
+        return []
+    suoi, fatte = [v[1] for v in (elenco or {}).values() if v[0] in ("campo di testo", "cursore") and v[1] and _DA_RIEMPIRE.fullmatch(str(v[2] or ""))], []
+    minimi, massimi = [n for n in suoi if _MINIMO.search(liscio(n)) and not _ETA.search(liscio(n))], [n for n in suoi if _MASSIMO.search(liscio(n)) and not _ETA.search(liscio(n))]
+    for r in righe:
+        gia = {liscio(str(k)).strip(" .:") for k, v in r.items() if str(v if v is not None else "").strip()}
+        chi = next((v for k, v in r.items() if str(k).lower() != "riga" and isinstance(v, str) and re.search(r"[^\W\d_]{3}", v)), "")
+        riga = _riga(str(chi), documenti) if chi else ""
+        mancano = [n for n in suoi if liscio(n).strip(" .:") not in gia and (_ETA.search(liscio(n)) or n in minimi or n in massimi)] if riga else []
+        for n in mancano:
+            prova = {"Titolo": chi, n: "0"}
+            if correggi(prova, documenti):
+                r[n] = prova[n]
+        soli = {_n(m["n"]) for m in _SOLO_PER.finditer(riga) if not _ALTRO.fullmatch(m["cosa"] or "")} - {0, None}
+        if len(soli) == 1 and len(minimi) == len(massimi) == 1 and minimi[0] in mancano and massimi[0] in mancano and not any(n in r for n in (minimi[0], massimi[0])) and not _FORCHETTA.search(riga):
+            r[minimi[0]] = r[massimi[0]] = str(next(iter(soli)))
+        fatte += [f"«{n[:40]}» = {r[n]} per «{str(chi)[:50]}»: lo dice il documento" for n in mancano if r.get(n)]
+    return fatte
+
+
 def correggi(campi: dict, documenti: dict, detto: str = "") -> list[str]:
     """Una scheda {campo: valore}. Torna che cosa ha cambiato. «detto» = la richiesta dell'utente: un numero che ha scritto lui non si tocca."""
     chi = next((v for k, v in campi.items() if str(k).lower() != "riga" and isinstance(v, str) and re.search(r"[^\W\d_]{3}", v)), "")

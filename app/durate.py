@@ -64,6 +64,22 @@ def correggi(campi: dict, documenti: dict) -> list[str]:
     return fatte
 
 
+def mancanti(elenco: dict, passi: list[dict], documenti: dict) -> list[str]:
+    """Una scheda nuova riempita a gesti, col pulsante in fondo: i campi che il documento dice e la fila non ha. Li mette subito prima del primo clic dopo l'ultima cosa scritta."""
+    from . import ha_risposto, numeri_del_documento   # solo qui: si appoggiano a questo
+    scritti = [i for i, p in enumerate(passi) if p.get("fai") == "scrivi" and p.get("nome") and isinstance(p.get("testo"), str)]
+    if len(scritti) < 2 or not passi or passi[-1].get("fai") != "clicca" or not ha_risposto.finale(str(passi[-1].get("nome") or "")):
+        return []
+    riga = {str(passi[i]["nome"]): passi[i]["testo"] for i in scritti}
+    chi = next(iter(riga))
+    if not any(v[0] in ("campo di testo", "cursore") and liscio(str(v[1])).strip(" .:") == liscio(chi).strip(" .:") and not str(v[2] or "").strip() for v in (elenco or {}).values()):
+        return []   # il titolo c'era gia': e' una scheda che c'e', e il resto non si tocca
+    prima = set(riga)
+    fatte = numeri_del_documento.riempi(elenco, [riga], documenti)
+    passi[scritti[-1] + 1:scritti[-1] + 1] = [{"fai": "scrivi", "nome": k, "testo": v} for k, v in riga.items() if k not in prima]
+    return fatte
+
+
 def nei_passi(passi: list[dict], documenti: dict, detto: str = "") -> list[str]:
     """Una fila che riempie una scheda sola: gli stessi conti."""
     campi, dove, fatte = {}, {}, []
