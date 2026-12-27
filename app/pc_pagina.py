@@ -620,7 +620,7 @@ def staccato(testo: str, c_e: str, righe: bool = False) -> str:
 
 
 # Le funzioni di Jack in questa pagina: si creano una volta sola. Il numero cambia quando cambiano, se no in una pagina gia' aperta restavano quelle di prima.
-IN_PAGINA = f"globalThis.__jack27 || (globalThis.__jack27 = {_BASE_JS})"
+IN_PAGINA = f"globalThis.__jack28 || (globalThis.__jack28 = {_BASE_JS})"
 
 
 def chiama(che: str, *argomenti) -> str:
