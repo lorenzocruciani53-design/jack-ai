@@ -258,7 +258,10 @@ def mancano(stato: dict, chiesto, scritto: str) -> str:
         return ""
     if not _TUTTI.search(c) and not any(_CIFRE.get(p) == len(insieme) or p == str(len(insieme)) for p in re.findall(r"\w+", c.lower())):
         return ""
-    piatto, cifre, fuori, visti = liscio(scritto), re.sub(r"\D", "", scritto), [], 0
+    # nel foglio «2030-10-09», nel documento «09/10/2030»: diceva che due attestati mancavano, e c'erano. Il foglio finito e' stato rifatto cinque volte (27/12/2026)
+    girate = " ".join(f"{m[3]}/{m[2]}/{m[1]}" for m in re.finditer(r"(?<!\d)((?:19|20)\d\d)-(\d\d)-(\d\d)(?!\d)", scritto[:200_000])) + " " + " ".join(
+        f"{m[3]}-{m[2]:0>2}-{m[1]:0>2}" for m in re.finditer(r"(?<!\d)(\d{1,2})[/.](\d{1,2})[/.]((?:19|20)\d\d)(?!\d)", scritto[:200_000]))
+    piatto, cifre, fuori, visti = liscio(scritto), re.sub(r"[^\d;]", "", scritto + ";" + girate), [], 0
     for dove, testo in insieme:
         numeri, nomi = _segni(testo, [t for d, t in insieme if d != dove])
         if not numeri and not nomi:

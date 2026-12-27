@@ -205,6 +205,36 @@ def manca(testo) -> str:
     return detto[:400]
 
 
+_IMPORTO = re.compile(r"(?<![\w.,])(?:€ ?(\d[\d.]{0,9}(?:,\d\d)?)|(\d[\d.]{0,9}(?:,\d\d)?) ?(?:€|euro\b))", re.I)
+_SUPERA = re.compile(r"(?i)\b(?:super\w{1,5}|ecced\w{1,5}|sfor\w{1,5}|oltre|limite|budget|tropp[oi]|exceed\w{0,3}|over)\b")
+
+
+def _numeri(t) -> list[float]:
+    fuori = []
+    for n in re.findall(r"(?<![\w.,/-])\d[\d.]{0,9}(?:,\d{1,2})?(?![\w/]|-\d)", str(t or "")[:60_000]):
+        n = n.rstrip(".")
+        try:
+            fuori.append(float(n.replace(".", "").replace(",", ".") if "," in n or re.fullmatch(r"\d{1,3}(?:\.\d{3})+", n) else n))
+        except ValueError:
+            continue
+    return fuori
+
+
+def inventa(stato: dict, detto: str, risposta) -> bool:
+    """«La terza casa costa 655 €, supera il limite di 600»: nel foglio c'e' 540 + 30, e 655 non sta da nessuna parte. L'AI che controllava se l'era inventato, e per darle retta Jack ha rifatto una lettera
+    giusta con una casa in meno (27/12/2026). Vale solo per chi dice che si supera un limite: un totale di tante righe puo' averlo calcolato."""
+    importi = {v for m in _IMPORTO.finditer(detto) for v in _numeri(m[1] or m[2])}
+    if not importi or not _SUPERA.search(detto):
+        return False
+    testi = [str(risposta or ""), estranei.intera(stato), *(str(t) for t in (stato.get("documenti_letti") or {}).values()), *(f"{a} {e}" for _n, a, e in stato.get("fatti_pc") or ())]
+    noti: set[float] = set()
+    for t in testi[:60]:
+        for riga in re.split(r"\\n|\n", t[:60_000])[:800]:
+            nn = _numeri(riga)[:14]
+            noti |= {*nn, *(round(a + b, 2) for i, a in enumerate(nn) for b in nn[i + 1:]), *(round(a * b, 2) for i, a in enumerate(nn) for b in nn[i + 1:])}
+    return bool(importi - noti)
+
+
 async def guarda(stato: dict, risposta, chiedi) -> str:
     """La nota per l'altro giro. "" = va bene cosi'. «chiedi» fa la domanda all'AI (messaggi → testo)."""
     if not serve(stato, risposta):
@@ -216,6 +246,9 @@ async def guarda(stato: dict, risposta, chiedi) -> str:
         detto = manca(await chiedi(domanda(estranei.chiesto(stato), stato["fatti_pc"], risposta, stato.get("richiesta_intera") or "", stato.get("fatti_prima") or (), certo)))
     except Exception as exc:  # noqa: BLE001 - un controllo in piu' non deve mai far cadere un lavoro gia' fatto
         print(f"[controllo finale] saltato: {type(exc).__name__}")
+    if detto and inventa(stato, detto, risposta):
+        print("[controllo finale] dice un numero che non c'e': non si tiene in conto")
+        detto = ""
     detto = detto or certo   # quello che si vede da se' non dipende da come risponde l'AI
     if not detto:
         return ""
