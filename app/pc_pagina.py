@@ -374,7 +374,7 @@ _BASE_JS = r"""(() => {
   const PREME = "a[href],button,summary,[role=button],[role=tab],[role=menuitem],[aria-expanded],[aria-haspopup]", UN_MENU = /menu|nav|drop|flyout|drawer|offcanvas|sidebar|collaps|accord|panel|popover|submenu/i;
   const IL_MENU = /^(?:apri |mostra |open |toggle |show )?(?:il |the |main )?(?:menu|navigazione|navigation|hamburger)(?: (?:principale|di navigazione|navigation|menu|\(icona\)))*$/i;
   const chiusi = (o) => {
-    const W = innerWidth, out = [], gia = new Set(), sa = new Map(), tagliate = new Map(), viste = new Map(), quanti = (o && o.quanti) || 200;
+    const W = document.documentElement.clientWidth || innerWidth, out = [], gia = new Set(), sa = new Map(), tagliate = new Map(), viste = new Map(), quanti = (o && o.quanti) || 200;
     const inVista = (el) => {
       if (!viste.has(el)) { const r = siVede(el); viste.set(el, !!r && r.right > 1 && r.left < W - 1 && !schiacciata(el, tagliate)); }   // un menu fuori dallo schermo, di lato, e' chiuso
       return viste.get(el);
@@ -620,7 +620,7 @@ _BASE_JS = r"""(() => {
   };
   // L'avviso a cui si e' risposto c'e' ancora? (certi siti lo tolgono dopo un secondo, altri ricaricano la pagina)
   const cookieVia = () => { const p = globalThis.__jackNo && globalThis.__jackNo.deref(); return !p || !p.isConnected || !siVede(p); };
-  return { chiusi, schiacciata, diChi, elementi, testo, sorveglia, quiete, punto, cambi, novita, vivo, vai, sotto, diQui, campo, campoDi, attivo, seleziona, infondo, imposta, scegli, scorso, cookie, cookieVia, pdf, bersaglio, colpito, arriva, coperchio };
+  return { chiusi, schiacciata, diChi, accanto, elementi, testo, sorveglia, quiete, punto, cambi, novita, vivo, vai, sotto, diQui, campo, campoDi, attivo, seleziona, infondo, imposta, scegli, scorso, cookie, cookieVia, pdf, bersaglio, colpito, arriva, coperchio };
 })()""".replace("@COOKIE_NO@", avvisi.COOKIE_NO).replace("@PARLA_DI_COOKIE@", avvisi.PARLA_DI_COOKIE)
 
 

@@ -30,6 +30,7 @@ GIRO = 1.5         # secondi: ogni quanto si torna dalla pagina senza novita'
 PASSO = 45         # secondi per una richiesta: poi il server richiede lo stesso passo («ancora»)
 MASSIMO_VOCI = 80  # quante cose della pagina si dicono a chi sceglie il passo
 TESTO = 1500       # e quanto del suo testo
+A_VUOTO = 2.5      # secondi dal clic: solo dopo si dice che non e' cambiato niente
 
 _GUIDA_JS = r"""((J) => {
   const VIVA = @VIVA@ * 1000, MARGINE = 7, LONTANO = 15, FRECCIA = 54, BORDO = 12;
@@ -190,8 +191,15 @@ _GUIDA_JS = r"""((J) => {
     }
     const r = g.els.map(visto).filter(Boolean).map(unRettangolo).filter(Boolean);
     if (r.length < 2) return r[0] || null;
-    const x = Math.min(...r.map((a) => a.x)), y = Math.min(...r.map((a) => a.y));
-    return { x, y, w: Math.max(...r.map((a) => a.x + a.w)) - x, h: Math.max(...r.map((a) => a.y + a.h)) - y };
+    let x = Math.min(...r.map((a) => a.x)), y = Math.min(...r.map((a) => a.y)), x2 = Math.max(...r.map((a) => a.x + a.w)), y2 = Math.max(...r.map((a) => a.y + a.h));
+    if (g.scorre === undefined) {   // un elenco lungo scorre dentro il suo riquadro: il disegno sta attorno a quello che se ne vede
+      g.scorre = null;
+      for (let e = su_di(g.els[0]); e && e !== document.body && e !== document.documentElement; e = su_di(e))
+        if (e.nodeType === 1 && /auto|scroll|hidden|clip/.test(getComputedStyle(e).overflowY) && g.els.every((el) => e.contains(el))) { g.scorre = e; break; }
+    }
+    const q = g.scorre && g.scorre.isConnected && g.scorre.getBoundingClientRect();
+    if (q && q.height > 40) { x = Math.max(x, q.left); y = Math.max(y, q.top); x2 = Math.min(x2, q.right); y2 = Math.min(y2, q.bottom); }
+    return { x, y, w: Math.max(8, x2 - x), h: Math.max(8, y2 - y) };
   };
   const LARGO = () => document.documentElement.clientWidth || innerWidth;
   const curva = (b) => { try { const s = getComputedStyle(b).borderTopLeftRadius; return /%/.test(s) ? 999 : parseFloat(s) || 0; } catch { return 6; } };
@@ -505,7 +513,10 @@ _GUIDA_JS = r"""((J) => {
     const mio = !g.fisso && !g.libero && suo(e), fai = g.o.fai;
     if (p && (t === "input" || t === "pointerdown")) viaVelo();
     if (mio && t === "pointerdown" && !["scrivi", "guarda", "passa"].includes(fai)) premuto();
-    if (mio && fai === "clicca" && t === "click") return void fatto({ quale: g.els.length > 1 ? String((J.diQui(e.composedPath()[0]) || {}).n || "").slice(0, 80) : undefined });
+    if (mio && fai === "clicca" && t === "click") {   // di un gruppo: quale ha scelto
+      const via = e.composedPath(), sua = g.els.length > 1 && (g.els.find((el) => via.includes(el) || via.includes(visto(el))) || via[0]);
+      return void fatto({ quale: sua ? String((J.diQui(sua) || {}).n || "").slice(0, 80) : undefined });
+    }
     if (mio && fai === "doppio" && t === "dblclick" || mio && fai === "destro" && t === "contextmenu") return void fatto();
     if (mio && fai === "passa" && t === "pointerover") return void setTimeout(() => fatto(), 350);
     if (mio && fai === "file" && t === "change") return void fatto();
@@ -665,13 +676,36 @@ _GUIDA_JS = r"""((J) => {
     }
     return "";
   };
+  // Le scritte grandi che si vedono adesso: «Traduci file con un account gratuito» dice che cosa serve meglio dei nomi dei pulsanti (deepl.com, 27/12/2026).
+  const titoli = () => {
+    const out = [];
+    for (const x of [...document.querySelectorAll("h1,h2,h3,h4,[role=heading]")].slice(0, 60)) {
+      const r = x.getBoundingClientRect(); if (r.width < 3 || r.height < 3 || r.bottom < 0 || r.top > innerHeight || r.right < 0 || r.left > innerWidth || x.closest("nav,header,footer") || !J.bersaglio(x)) continue;
+      const t = corta(x.innerText || ""); if (t.length > 3 && !out.includes(t)) out.push(t.slice(0, 90)); if (out.length > 4) break;
+    }
+    return out;
+  };
+  // Un cassetto scivolato fuori dallo schermo, di lato: ha le sue misure, e non ci si arriva nemmeno scorrendo (lidl.it, 27/12/2026).
+  const lontana = (el) => {
+    const r = el.getBoundingClientRect(), d = document.scrollingElement || document.documentElement;
+    if (r.right > 1 && r.left < LARGO() - 1) return false;
+    for (let e = el; e && e !== document.body && e !== document.documentElement; e = su_di(e)) {
+      if (e.nodeType !== 1) continue;
+      const s = getComputedStyle(e);
+      if (e !== el && /auto|scroll/.test(s.overflowX) && e.scrollWidth > e.clientWidth + 4) return false;
+      if (s.position === "fixed") return true;
+    }
+    return r.right + scrollX <= 1 || r.left + scrollX >= Math.max(d.scrollWidth, LARGO()) - 1;
+  };
   const dettagli = (quali) => {
     const fuori = {};
     for (const i of quali) {
       const el = J.vivo(i); if (!el) continue;
       const bottone = el.tagName === "INPUT" && ["button", "submit", "reset"].includes(el.type), campo = !bottone && (["INPUT", "TEXTAREA", "SELECT"].includes(el.tagName) || el.isContentEditable);
       const a = campo && String(el.getAttribute("autocomplete") || "").trim().split(/\s+/).pop();
-      fuori[i] = { ...(J.schiacciata(el) ? { chiusa: 1 } : {}), l: bottone ? corta(el.value) : campo ? corta([...(el.labels || [])].map(leggibile).join(" ")) || corta(el.placeholder) : leggibile(el), ...(campo ? { ty: el.type || "" } : {}), ...(a && !["on", "off"].includes(a) ? { a: a.slice(0, 40) } : {}) };
+      fuori[i] = { ...(J.schiacciata(el) || lontana(el) ? { chiusa: 1 } : {}), l: bottone ? corta(el.value) : campo ? corta([...(el.labels || [])].map(leggibile).join(" ")) || corta(el.placeholder) : leggibile(el), ...(campo ? { ty: el.type || "" } : {}),
+        ...(campo && el.placeholder && !(el.labels || []).length && !el.getAttribute("aria-label") && !el.getAttribute("aria-labelledby") ? { es: 1, sopra: corta(J.accanto(el)).slice(0, 80) } : {}),   // si chiama solo come l'esempio che ha dentro
+        ...(a && !["on", "off"].includes(a) ? { a: a.slice(0, 40) } : {}) };
     }
     return fuori;
   };
@@ -679,7 +713,7 @@ _GUIDA_JS = r"""((J) => {
   const zitta = (si) => { if (ospite) ospite.style.setProperty("visibility", si ? "hidden" : "visible", "important"); return !!ospite; };
   const scoperta = () => { if (g) { g.detta = false; g.coperta = 0; } return !!g; };   // quello che la copriva se n'e' andato
   const sorda = (si) => { non_sente = !!si; return true; };   // mentre chiude un riquadro Jack: quel clic non e' dell'utente
-  return { mostra, sento, posto, segui, richiamo, trova, attesa, aspetta, togli, zitta, scoperta, dettagli, capo, sorda };
+  return { mostra, sento, posto, segui, richiamo, trova, attesa, aspetta, togli, zitta, scoperta, dettagli, capo, titoli, sorda };
 })""".replace("@VIVA@", str(VIVA))
 _NOME = f"globalThis.__jackGuida{zlib.crc32(_GUIDA_JS.encode()):x}"   # cambia col codice: una pagina aperta da prima non tiene quello vecchio
 
@@ -757,7 +791,7 @@ def _come_si_vede(b, m: dict, scelti: list[dict]) -> dict[int, dict | None]:
                 continue
             letta, detto = _liscio(d.get("l")), _liscio(e.get("n"))
             fuori[id(e)] = {**({} if letta == detto or len(letta) > 55 and detto.startswith(letta) else {"l": d["l"]} if letta else {} if e.get("t") in _CHE_SI_FA else {"icona": True}),
-                            **{k: str(d[k]) for k in ("a", "ty") if d.get(k)}}
+                            **{k: str(d[k]) for k in ("a", "ty", "sopra") if d.get(k)}, **({"es": True} if d.get("es") else {})}
     return fuori
 
 
@@ -775,18 +809,21 @@ def pagina(b, m: dict, parole=(), nuovi: set | None = None, dati: dict | None = 
         voci[str(n)] = {"t": e.get("t"), "n": str(e.get("n") or "")[:90], "s": e.get("s") or "", **({"g": e["g"]} if e.get("g") else {}), **({"p": True} if e.get("p") else {}), **({"sotto": True} if e.get("sotto") else {}), **({"d": True} if e.get("d") else {}),
                         **({"robot": True} if e.get("dove") and b._ROBOT.search(str(e["dove"].get("url") or "")) else {}),
                         **({"o": e["o"][:40]} if e.get("o") else {}), **({"v": str(e["v"])[:60]} if e.get("v") and e.get("t") == "menu a tendina" else {}), **visti.get(id(e), {}), "dove": _da_che_parte(e, alto, largo)}
+    if len(tutti_qui := [v for v in voci.values() if "sei qui" in v["s"]]) > 3:   # detto di tutti non dice niente (le lingue di duolingo.com, 27/12/2026)
+        for v in tutti_qui:
+            v["s"] = ", ".join(x for x in v["s"].split(", ") if x != "sei qui")
     try:
         testo = pc_pagina.estratto(b._testo_pagina(m), dati.get("elementi") or [], parole or (), TESTO) if col_testo else ""
-        capo = str(b._js(m, chiama("capo"), 6) or "")
+        capo, titoli = str(b._js(m, chiama("capo"), 6) or ""), b._js(m, chiama("titoli"), 6) or []
         chiuse = b._js(m, pc_pagina.chiama("chiusi"), 8) or []
         robot = str(b._js(m, pc_pagina.chiama("testo"), 6, dati["robot"]) or "") if dati.get("robot") else ""
     except b.Domanda:
         raise
     except b.ErroreBrowser:
-        testo, capo, chiuse, robot = "", "", [], ""
+        testo, capo, titoli, chiuse, robot = "", "", [], [], ""
     quale = {e.get("i"): n for n, e in zip(numeri, scelti) if not e.get("dove")}
     davanti = " ".join([str(dati.get("davanti") or ""), *(str(e.get("n") or "") for e in dati.get("elementi") or [] if e.get("d"))]) if dati.get("davanti") else ""
-    return {"titolo": str(dati.get("titolo") or "")[:120], "capo": _senza_chiavi(capo), "url": _indirizzo(dati.get("url")), "davanti": dati.get("davanti") or "", "avvisi": dati.get("avvisi") or [], "verifica": int(dati.get("verifica") or 0),
+    return {"titolo": str(dati.get("titolo") or "")[:120], "capo": _senza_chiavi(capo), "titoli": [_senza_chiavi(str(t))[:90] for t in titoli[:5]], "url": _indirizzo(dati.get("url")), "davanti": dati.get("davanti") or "", "avvisi": dati.get("avvisi") or [], "verifica": int(dati.get("verifica") or 0),
             "coperte": sum(1 for e in dati.get("elementi") or [] if e.get("sotto")), "chiuse": [[_senza_chiavi(str(nome))[:60], quale[i]] for nome, i in chiuse if i in quale],   # le voci dei menu chiusi, e il numero del pulsante che li apre
             "robot": bool(dati.get("robot")), "robot_dice": " ".join(robot.split())[:200], "cookie": bool(davanti and _COOKIE.search(davanti)),
             "elenco": _senza_chiavi("\n".join(righe)), "altri": altri, "voci": voci, "testo": _senza_chiavi(testo), "tela": bool(dati.get("tela")), "pdf": bool(dati.get("pdf"))}
@@ -889,7 +926,7 @@ def _trovati(b, m: dict, a: dict) -> list[dict]:
         return [a["_e"]]
     numeri = a.get("numeri") or ([a["numero"]] if a.get("numero") else [])
     if len(numeri) > 1:
-        return [e for n in numeri[:40] if (e := b._mostrati(m).get(int(n)))]
+        return [e for n in numeri[:300] if (e := b._mostrati(m).get(int(n)))]
     if not numeri and not a.get("nome"):
         return []
     return [b._quale(m, {"numero": numeri[0] if numeri else None, "nome": a.get("nome")})]
@@ -1269,6 +1306,7 @@ def _subito(b, m: dict, a: dict, qui: dict, poi: list[dict], che: dict) -> int:
 
 def _com_e_adesso(b, m: dict, a: dict, qui: dict, che: dict) -> dict:
     """Dopo il gesto: si aspetta che la pagina abbia finito, e si dice che cosa e' cambiato e che cosa c'e' adesso."""
+    dal = che.setdefault("dal", time.monotonic())
     detto: dict = {}
     segni, fine, note, poi = qui["segni"], time.time() + 60, [], [p for p in a.get("poi") or [] if isinstance(p, dict) and p.get("nome")] if che["che"] == "fatto" else []
     leggero = che["che"] == "fatto" and qui["fai"] in ("scrivi", "guarda") and not che.get("nuova") and che.get("tasto") != "Enter"
@@ -1313,6 +1351,9 @@ def _com_e_adesso(b, m: dict, a: dict, qui: dict, che: dict) -> dict:
     cambi = [c for c in [*note, *d["cambi"]] if " ora contiene «" not in c][:6]   # quello che ha scritto resta sul suo PC
     vuoto = che["che"] == "fatto" and qui["fai"] in ("clicca", "doppio", "destro") and not (altra or cambi or avanti or nuovi)   # ha cliccato giusto, e non si e' mosso niente
     m["sospeso"] = None
+    if vuoto and time.monotonic() - dal < A_VUOTO and not cornice.fermato():   # un menu che si apre piano, o solo col mouse sopra (duolingo.com, 27/12/2026): prima di dire «non e' cambiato niente» si guarda ancora
+        time.sleep(0.3)
+        return _com_e_adesso(b, m, a, qui, che)
     if altra:
         b._da_ricordare(m, prima, dati.get("url"))
     return {"ok": True, "esito": che["che"], "altra": altra, "scheda": d["scheda"], "cambi": cambi, "pagina": vista, **detto, **({"avanti": avanti} if avanti else {}), **({"vuoto": True} if vuoto else {}),

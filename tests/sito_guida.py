@@ -45,7 +45,7 @@ class Sito:
                 v["s"] = "spuntata"
             voci[str(i)] = v
         return {"titolo": p.get("titolo", self.adesso), "url": p.get("url", f"https://www.verdolini.it/{self.adesso}"), "davanti": p.get("davanti", ""), "avvisi": p.get("avvisi", []), "verifica": p.get("verifica", 0),
-                "capo": p.get("capo", ""), "robot": p.get("robot", False), "cookie": p.get("cookie", False), "robot_dice": p.get("robot_dice", ""), "coperte": p.get("coperte", 0),
+                "capo": p.get("capo", ""), "titoli": p.get("titoli", []), "robot": p.get("robot", False), "cookie": p.get("cookie", False), "robot_dice": p.get("robot_dice", ""), "coperte": p.get("coperte", 0),
                 "chiuse": [[n, next(int(i) for i, v in voci.items() if v["n"] == da)] for da, dentro in p.get("chiuse", {}).items() for n in dentro],   # {pulsante: [le voci del suo menu chiuso]}
                 "elenco": "", "altri": 0, "voci": voci, "testo": "", "tela": p.get("tela", False), "pdf": False}
 
@@ -92,7 +92,8 @@ class Sito:
             self.riempiti.add((self.adesso, nome))
         if a["fai"] == "spunta":
             self.spuntate.add((self.adesso, nome))
-        va = self.pagine[self.adesso].get("va", {}).get(nome) if a["fai"] not in ("scrivi",) or a.get("invio") else None
+        porte = self.pagine[self.adesso].get("va", {})   # {nome: la pagina dove porta}; «*» = tutte le altre cose da premere
+        va = porte.get(nome, porte.get("*")) if a["fai"] not in ("scrivi",) or a.get("invio") else None
         if callable(va):
             va = va(self)
         if isinstance(va, tuple):

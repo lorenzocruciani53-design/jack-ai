@@ -338,7 +338,7 @@ ver(s.visti[0]["testo"] == "Scrivi «scarpe rosse»" and s.visti[0]["valore"] ==
 RIGHE = {"righe": {"titolo": "Bici", "voci": [puls("Modifica", g="Lago 41"), puls("Modifica", g="Lago 43"), puls("Modifica", g="Lago 45")], "va": {"Modifica": "scheda"}}, "scheda": {"titolo": "Lago 43", "voci": [campo("Prezzo")]}}
 s = Sito(RIGHE, "righe", ai=[{"numero": 2, "nome": "Modifica", "perche": "Apre la scheda"}], utente={1: {"esito": "chiudi"}})
 s.guida(G.Richiesta("guida", "cambiare il prezzo della Lago 43", se_aperta=True))
-ver(s.visti[0]["numero"] == 2 and s.visti[0]["perche"] == "nella riga «Lago 43»", "tante uguali: si dice in quale riga", s.visti)
+ver(s.visti[0]["numero"] == 2 and s.visti[0]["perche"] == "vicino a «Lago 43»", "tante uguali: si dice in quale riga", s.visti)
 
 
 # ------------------------------------------------------------------ gli errori visti sui siti veri (27/12/2026)
@@ -358,6 +358,127 @@ s, fine = prova({**NEGOZIO, "account": {**NEGOZIO["account"], "verifica": 1}}, "
 ver(s.grandi() == ["Clicca «Fatture»"], "un «non sono un robot» in fondo a una pagina che non serve: non si chiede di farlo", s.grandi())
 s, fine = prova({"p": {"titolo": "Verifica", "verifica": 2, "voci": [link("Aiuto")], "va": {"*": "p"}}}, "p", "vedere le fatture", utente={2: {"esito": "fatto", "detto": True}})
 ver(s.grandi() == ["Il sito controlla che tu non sia un robot"] * 2, "la pagina intera può chiederlo due volte, poi non si insiste", s.grandi())
+
+# Un elenco da cui scegliere: «cambiare la valuta» non dice quale. Si cerchia l'elenco, sceglie lui, e lì è finita (su Booking girava in tondo).
+MONETE = [puls(x, d=True) for x in ("Euro EUR", "Valuta della struttura €$£", "Baht thailandese THB", "Dollaro statunitense USD", "Dollaro australiano AUD", "Corona svedese SEK")]
+VIAGGI = {"casa": {"titolo": "Verdolini Viaggi", "voci": [puls("Prezzi in Euro EUR", dove="in alto"), puls("Lingua: Italiano", dove="in alto"), link("Voli"), link("Soggiorni")], "va": {"Prezzi in Euro EUR": "monete", "Lingua: Italiano": "lingue"}},
+          "monete": {"titolo": "Verdolini Viaggi", "url": "https://www.verdolini.it/casa", "davanti": "Seleziona la valuta", "coperte": 4, "voci": [puls("Chiudi selettore valuta", d=True), *MONETE], "va": {"*": "casa"}},
+          "lingue": {"titolo": "Verdolini Viaggi", "url": "https://www.verdolini.it/casa", "davanti": "Seleziona la lingua", "coperte": 4, "voci": [puls("Chiudi", d=True), *(link(x, d=True) for x in ("Italiano", "English (UK)", "Français", "Deutsch", "Gaeilge"))], "va": {"*": "casa"}}}
+s, fine = prova(VIAGGI, "casa", "cambiare la valuta", utente={2: {"quale": "Corona svedese SEK"}})
+ver(s.grandi() == ["Clicca «Prezzi in Euro EUR»", "Scegli la valuta"] and s.visti[1]["numeri"] == [2, 3, 4, 5, 6, 7] and "fallo" not in s.visti[1] and fine.bene and fine.testo == "Fatto: hai scelto «Corona svedese SEK»." and not s.chieste, "cambiare la valuta: si cerchia l'elenco, e quando ha scelto è finita", (s.grandi(), s.visti[1:], fine))
+s, fine = prova(VIAGGI, "casa", "cambiare la lingua in inglese")
+ver(s.grandi() == ["Clicca «Lingua: Italiano»", "Scegli «English (UK)»"] and fine.testo == "Fatto: hai scelto «English (UK)»." and not s.chieste, "«in inglese»: proprio quella, anche se il sito la chiama English", (s.grandi(), fine))
+s, fine = prova(VIAGGI, "casa", "vedere i prezzi in dollari")
+ver(s.grandi() == ["Clicca «Prezzi in Euro EUR»", "Scegli «Dollaro statunitense USD»"] and not s.chieste, "«in dollari»: quello americano, non l'australiano", s.grandi())
+s, fine = prova(VIAGGI, "casa", "cambiare la lingua in irlandese", ai=[scegli("Gaeilge")])
+ver(s.grandi() == ["Clicca «Lingua: Italiano»", "Scegli «Gaeilge»"] and fine.testo == "Fatto: hai scelto «Gaeilge»." and len(s.chieste) == 1, "una lingua che il codice non conosce: la trova l'AI, e poi è finita lo stesso", (s.grandi(), fine))
+# Il nome di una lingua da solo: il pulsante che apre l'elenco, la lingua che vuole, oppure un corso. Dipende da che cosa c'è intorno.
+SOLO = {"casa": {"titolo": "Verdolini", "voci": [puls("Italiano", "chiuso", dove="in alto a destra"), link("Voli")], "va": {"Italiano": "aperto"}},
+        "aperto": {"titolo": "Verdolini", "url": "https://www.verdolini.it/casa", "voci": [puls("Italiano", "aperto", dove="in alto a destra"), link("Voli"), *(link(x) for x in ("Deutsch", "English", "Français"))], "va": {"*": "casa"}}}
+s, fine = prova(SOLO, "casa", "cambiare la lingua in inglese")
+ver(s.grandi() == ["Clicca «Italiano»", "Scegli «English»"] and fine.testo == "Fatto: hai scelto «English»." and not s.chieste, "«Italiano» è il pulsante che apre l'elenco, e lì si sceglie «English»", (s.grandi(), fine))
+s, fine = prova({"casa": {"titolo": "Verdolini", "voci": [link("Italiano"), link("English"), link("Deutsch"), link("Voli")], "va": {"*": "casa2"}}, "casa2": {"titolo": "Verdolini", "voci": [link("Italian")]}}, "casa", "cambiare la lingua in inglese")
+ver(s.grandi() == ["Scegli «English»"] and fine.bene and not s.chieste, "le lingue scritte già tutte in fondo alla pagina: si sceglie subito la sua", (s.grandi(), fine))
+CORSI = {"casa": {"titolo": "Verdolini: impara le lingue", "voci": [puls("LINGUA SITO: ITALIANO", l="Lingua sito:Italiano"), link("INGLESE"), link("SPAGNOLO"), link("FRANCESE")], "va": {"LINGUA SITO: ITALIANO": "elenco"}},
+         "elenco": {"titolo": "Verdolini: impara le lingue", "url": "https://www.verdolini.it/casa", "voci": [puls("LINGUA SITO: ITALIANO", l="Lingua sito:Italiano"), link("Deutsch"), link("English"), link("Español"), link("INGLESE"), link("SPAGNOLO"), link("FRANCESE")], "va": {"*": "casa"}}}
+s, fine = prova(CORSI, "casa", "cambiare la lingua in inglese")
+ver(s.grandi() == ["Clicca «Lingua sito:Italiano»", "Scegli «English»"] and not s.chieste, "«INGLESE» fra i corsi non è la lingua del sito", (s.grandi(), fine))
+s, fine = prova(CORSI, "casa", "cambiare la lingua")
+ver(s.grandi() == ["Clicca «Lingua sito:Italiano»", "Scegli la lingua"] and s.visti[1]["numeri"] == [2, 3, 4], "senza dire quale, si cerchiano solo le lingue comparse adesso", s.visti[1:])
+s, fine = prova({"casa": {"titolo": "Enciclopedia", "voci": [puls("130 lingue", "chiuso"), link("Voce")], "chiuse": {"130 lingue": ["Deutsch", "English", "Français"]}, "va": {"130 lingue": "aperta"}},
+                 "aperta": {"titolo": "Enciclopedia", "url": "https://www.verdolini.it/casa", "voci": [puls("130 lingue", "aperto"), link("Voce"), link("Deutsch"), link("English"), link("Français")], "va": {"*": "casa"}}}, "casa", "cambiare la lingua in inglese")
+ver(s.grandi() == ["Apri «130 lingue»", "Scegli «English»"] and s.visti[0]["perche"] == "Dentro c'è «English»" and fine.bene and not s.chieste, "le lingue chiuse in un menu: si apre quello, e lì si sceglie la sua", (s.visti, fine))
+salva = {**VIAGGI, "lingue": {**VIAGGI["lingue"], "va": {"English (UK)": "scelta"}}, "scelta": {**VIAGGI["lingue"], "voci": [*VIAGGI["lingue"]["voci"], puls("Salva", d=True)], "va": {"Salva": "casa"}}}
+s, fine = prova(salva, "casa", "cambiare la lingua in inglese")
+ver(s.grandi() == ["Clicca «Lingua: Italiano»", "Scegli «English (UK)»", "Clicca «Salva»"] and fine.testo == "Fatto: hai scelto «English (UK)».", "se c'è ancora «Salva» da premere, si dice", (s.grandi(), fine))
+FOTO = {"casa": {"titolo": "Profilo", "voci": [puls("Foto profilo", "chiuso"), link("Privacy")], "va": {"Foto profilo": "menu"}},
+        "menu": {"titolo": "Profilo", "url": "https://www.verdolini.it/casa", "voci": [puls("Foto profilo", "aperto"), cosa("voce di menu", "Carica una foto"), cosa("voce di menu", "Scegli dalla libreria"), cosa("voce di menu", "Vedi la foto"), link("Privacy")], "va": {}}}
+s, fine = prova(FOTO, "casa", "cambiare la foto profilo", ai=[scegli("Carica una foto")] * 3, utente={2: CHIUDI})
+ver(s.grandi()[:2] == ["Clicca «Foto profilo»", "Clicca «Carica una foto»"], "un menu di cose da fare non è un elenco da cui scegliere", s.grandi())
+
+# Le conferme: solo quando la pagina dice davvero che è fatta.
+si = ["Password aggiornata", "Modifiche salvate", "Le tue impostazioni sono state salvate", "Saved!", "Changes saved", "Your order has been cancelled", "Ordine confermato", "Iscrizione completata", "Account creato con successo", "Grazie per l'acquisto", "Abbonamento disdetto", "Settings updated", "Dati salvati",
+      "Benvenuto Piero", "Sei iscritto alla newsletter", "You're all set", "Il tuo appuntamento è confermato", "Il file è stato eliminato"]
+no = ["Accedi / Registrati - Verdolini", "Registrati", "Articoli salvati", "Dispositivi collegati", "Ordini annullati", "Recently added", "Last updated", "Aggiornato il 27 dicembre", "Pubblicato il 3 marzo", "Elenco completo", "Nome completo", "Saved items", "Completed orders", "Prezzi aggiornati", "Viaggi confermati e in attesa", "Creato da Verdolini", "Order updates"]
+ver(not [x for x in si if not G._RIUSCITO.search(G.piano(x))] and not [x for x in no if G._RIUSCITO.search(G.piano(x))], "«Modifiche salvate» è una conferma, «Registrati» e «Articoli salvati» no", ([x for x in si if not G._RIUSCITO.search(G.piano(x))], [x for x in no if G._RIUSCITO.search(G.piano(x))]))
+ver(G._righe_lette(["spariti «Ordine confermato»", "comparsi «Articoli salvati», «Iscritto»", "adesso sei su «Accesso completato» (https://x.it/login)", "si legge in piu': «Password aggiornata»"], []) == ["Password aggiornata", "Iscritto"], "i pulsanti comparsi e spariti e il titolo di una pagina d'accesso non sono conferme",
+    G._righe_lette(["spariti «Ordine confermato»", "comparsi «Articoli salvati», «Iscritto»", "adesso sei su «Accesso completato» (https://x.it/login)", "si legge in piu': «Password aggiornata»"], []))
+s, fine = prova({"casa": {"titolo": "Case", "voci": [link("Diventa host"), link("Voli")], "va": {"Diventa host": ("entra", ["adesso sei su «Accedi / Registrati - Case» (https://www.verdolini.it/entra)"])}}, "entra": {"titolo": "Accedi / Registrati - Case", "capo": "Accedi o registrati", "voci": [campo("Numero di telefono o indirizzo email"), puls("Continua")]}},
+                "casa", "affittare casa mia", [scegli("Diventa host")], utente={2: CHIUDI})
+ver(s.grandi() == ["Clicca «Diventa host»", "Scrivi qui la tua email o il tuo numero"], "la pagina «Accedi / Registrati» non vuol dire che è registrato", (s.grandi(), fine))
+
+# SPID e carta d'identità elettronica servono anche a chi vuole prenotare la carta d'identità.
+INGRESSO = {"titolo": "Accedi ai servizi - Comune", "url": "https://www.verdolini.it/accedi", "voci": [link("Accedi per usufruire dei servizi del Comune", icona=True), link("Entra con SPID"), link("Entra con CIE"), link("Accedi con ID Azienda")]}
+s, fine = prova({"p": INGRESSO}, "p", "prenotare la carta d'identità", utente={1: CHIUDI})
+ver(s.grandi() == ["Scegli come entrare"], "prenotare la carta d'identità: per entrare sceglie lui fra SPID e CIE", s.grandi())
+s, fine = prova({"p": INGRESSO}, "p", "entrare con la carta d'identità", [scegli("Entra con CIE")], utente={1: CHIUDI})
+ver(s.grandi() != ["Scegli come entrare"], "e se l'ha già detto non glielo si richiede", s.grandi())
+
+# «Python Docs», chiuso in un menu, somiglia soltanto; «Downloads» è la strada, e si vede.
+LINGUAGGIO = {"casa": {"titolo": "Welcome to Verdolini", "voci": [link("Verdolini"), link("Documentation"), link("Downloads"), link("Jobs")], "chiuse": {"Documentation": ["Verdolini Docs", "Beginner's guide"]}, "va": {"Downloads": "scarica"}},
+              "scarica": {"titolo": "Download Verdolini", "voci": [link("Downloads"), link("Download Verdolini 3.15")], "scarica": {"Download Verdolini 3.15": "verdolini-3.15.exe"}}}
+s, fine = prova(LINGUAGGIO, "casa", "scaricare verdolini")
+ver(s.grandi() == ["Clicca «Downloads»", "Clicca «Download Verdolini 3.15»"] and "si sta scaricando" in fine.testo, "una cosa nascosta che somiglia non batte la strada che si vede", (s.grandi(), fine))
+
+# Un campo che dentro ha solo un esempio non si chiama così.
+s, fine = prova({"p": {"titolo": "Nuovo annuncio", "voci": [campo("iPhone 15 Pro 256GB nero in gar", l="iPhone 15 Pro 256GB nero in gara", es=True, sopra="Scrivi l'oggetto del tuo annuncio"), link("Aiuto")]}}, "p", "mettere un annuncio", [scegli("iPhone 15 Pro 256GB nero in gar")], utente={1: CHIUDI})
+ver(s.grandi() == ["Scrivi qui"] and s.visti[0]["perche"] == "Scrivi l'oggetto del tuo annuncio", "un campo con un esempio dentro: «Scrivi qui», e sotto quello che c'è scritto sopra al campo", s.visti)
+s, fine = prova({"p": {"titolo": "Tracciamento", "voci": [campo("Codice spedizione", l="Codice spedizione", es=True, sopra="Segui la spedizione"), link("Aiuto")]}}, "p", "seguire una spedizione", utente={1: CHIUDI})
+ver(s.grandi() == ["Riempi «Codice spedizione»"], "un segnaposto che è un nome resta il nome", s.visti)
+
+# «Dove guardo il volantino»: come «guardare il volantino». E quando la pagina si chiama così, è arrivato.
+for frase, voluto in (("fammi vedere dove guardo il volantino su verdolini.it", "guardare il volantino"), ("mostrami come mi iscrivo su verdolini.it", "iscrivermi"), ("fammi vedere dove trovo il registro presenze su verdolini.it", "il registro presenze"), ("mostrami dove metto Netflix in inglese", "cambiare la lingua in inglese"),
+                      ("mostrami dove blocco la carta su verdolini.it", "bloccare la carta"), ("guidami a tradurre un testo in inglese su verdolini.it", "tradurre un testo in inglese")):
+    r = G.chiede(frase)
+    ver(r and r.obiettivo == voluto, f"«{frase}» → {voluto}", r)
+s, fine = prova({"casa": {"titolo": "Offerte", "voci": [link("Volantino", icona=True), link("Vini")], "va": {"Volantino": "vol"}}, "vol": {"titolo": "Volantino Verdolini | Supermercati", "capo": "Offerte", "voci": [puls("Seleziona il tuo punto vendita")]}}, "casa", G.chiede("fammi vedere dove guardo il volantino su verdolini.it").obiettivo)
+ver(len(s.visti) == 1 and fine.testo == "Ecco: sei in «Volantino Verdolini»." and not s.chieste, "il volantino: un clic, ed è arrivato", (s.grandi(), fine))
+s, fine = prova({"p": {"titolo": "Banca", "voci": [link("Metodi di pagamento"), link("Smarrimento o furto carta"), link("Conti")], "va": {"*": "q"}}, "q": {"titolo": "Smarrimento o furto carta", "voci": [link("Chiama ora")]}}, "p", "bloccare la carta", utente={2: CHIUDI}, ai=[scegli("Chiama ora")])
+ver(s.grandi()[0] == "Clicca «Smarrimento o furto carta»", "bloccare la carta persa non è cambiare metodo di pagamento", s.grandi())
+
+# Dopo un clic giusto il sito vuole un account: con che cosa entrare lo sceglie lui (Vinted, DeepL).
+VENDE = {"casa": {"titolo": "Verdolini, la seconda mano", "voci": [link("Vendi subito", dove="in alto a destra"), link("Inizia a vendere"), link("Donna")], "va": {"Inizia a vendere": "entra"}},
+         "entra": {"titolo": "Iscriviti e vendi | Verdolini", "url": "https://www.verdolini.it/member/register/select_type", "capo": "Iscriviti e vendi i vestiti che non metti più",
+                   "voci": [link("Iscriviti | Accedi", dove="in alto"), link("Vendi subito", dove="in alto a destra"), link("Accedi con Google"), puls("Accedi con Apple"), puls("Accedi con Facebook"), puls("e-mail"), puls("Accedi"), link("Scopri di più")], "va": {"*": "dentro"}},
+         "dentro": {"titolo": "Vendi un articolo | Verdolini", "url": "https://www.verdolini.it/items/new", "voci": [link("Esci"), puls("Carica le foto")]}}
+s, fine = prova(VENDE, "casa", "vendere un vestito", [scegli("Carica le foto")], utente={2: {"quale": "Accedi con Google", "va": "dentro"}, 3: CHIUDI})
+ver(s.grandi() == ["Clicca «Inizia a vendere»", "Scegli come entrare", "Clicca «Carica le foto»"] and s.visti[1]["numeri"] == [3, 4, 5, 6, 7] and "fallo" not in s.visti[1] and s.visti[1]["tinta"] == "#c2700a", "il sito vuole un account: si cerchiano i modi per entrare, e poi si va avanti", (s.grandi(), s.visti[1:2]))
+s, fine = prova({"p": {"titolo": "Verdolini: accedi o iscriviti", "voci": [link("Accedi", dove="in alto a destra"), link("Iscriviti ora", dove="in alto a destra"), link("Continua con Google"), link("Continua con Microsoft"), link("Accedi con l'email")]}}, "p", "registrarmi", utente={1: CHIUDI})
+ver(s.grandi() == ["Clicca «Iscriviti ora»"], "chi vuole registrarsi preme «Iscriviti ora», anche se lì accanto ci sono gli altri modi", s.grandi())
+TRADUCE = {"casa": {"titolo": "Verdolini Traduce", "voci": [link("Traduci file"), link("Tariffe")], "va": {"Traduci file": "file"}},
+           "file": {"titolo": "Verdolini Traduce", "titoli": ["Traduci file con un account gratuito"], "voci": [link("Log in", dove="in alto"), link("Inizia la prova gratuita", dove="in alto a destra"), link("Traduci testo"), link("Traduci file", "sei qui"), link("Iscriviti gratis"), link("Effettua il login"), link("Documenti", dove="più giù")],
+                    "va": {"Iscriviti gratis": "nuovo"}},
+           "nuovo": {"titolo": "Crea un account - Verdolini", "url": "https://www.verdolini.it/signup", "voci": [campo("E-mail", ty="email"), campo("Password", ty="password", a="new-password"), puls("Registrati")], "va": {"Registrati": "fatto"}},
+           "fatto": {"titolo": "Verdolini Traduce", "voci": [link("Esci"), puls("Seleziona un file")]}}
+for detta in (scegli("Iscriviti gratis"), scegli("Effettua il login"), {"numero": 0, "nome": "", "perche": "", "finito": False, "sicuro": False}):
+    s, fine = prova(TRADUCE, "casa", "tradurre un documento", [scegli("Traduci file"), detta], utente={3: CHIUDI, 2: {"quale": "Iscriviti gratis", "va": "nuovo"}})
+    ver(s.grandi()[:3] == ["Clicca «Traduci file»", "Qui serve un account", "Scrivi qui la tua email"] and s.visti[1]["numeri"] == [5, 6] and "IN GRANDE SI LEGGE: «Traduci file con un account gratuito»" in s.chieste[1][1]["content"], "«Traduci file con un account gratuito»: se farselo o entrare lo sceglie lui, e poi si va avanti da lì", (s.grandi(), s.visti[1:2], s.chieste[-1:]))
+s, fine = prova({"p": {"titolo": "Verdolini, impara le lingue", "voci": [puls("Lingua sito: Italiano"), link("Inizia"), puls("Iscriviti"), puls("Accedi")]}}, "p", "cambiare la lingua", utente={1: CHIUDI})
+ver(s.grandi() == ["Clicca «Lingua sito: Italiano»"], "«Iscriviti» e «Accedi» in una prima pagina non sono un muro", s.grandi())
+
+# Venti regioni, e non ha detto la sua: si cerchia l'elenco.
+REGIONI = ("Abruzzo", "Basilicata", "Calabria", "Campania", "Emilia Romagna", "Friuli Venezia Giulia", "Lazio", "Liguria", "Lombardia", "Marche", "Molise", "Piemonte", "Puglia", "Umbria", "Veneto")
+SALUTE = {"casa": {"titolo": "Fascicolo Verdolini", "voci": [link("Accedi al fascicolo"), link("FAQ")], "va": {"Accedi al fascicolo": "mappa"}},
+          "mappa": {"titolo": "Accedi al Fascicolo", "voci": [link("FAQ"), *(link(f"Accedi al Fascicolo regionale {r}: apre una nuova finestra", l=r, dove="più giù" if i > 3 else "") for i, r in enumerate(REGIONI)), link("Note legali", dove="più giù")], "va": {"*": "umbria"}},
+          "umbria": {"titolo": "Umbria", "url": "https://www.verdolini.it/umbria", "voci": [link("Referti")]}}
+for detta in ({"numero": 0, "nome": "", "perche": "manca la regione", "finito": False, "sicuro": False}, scegli("Accedi al Fascicolo regionale Lazio: apre una nuova finestra")):
+    s, fine = prova(SALUTE, "casa", "vedere i referti", [scegli("Accedi al fascicolo"), detta], utente={2: {"quale": "Umbria", "va": "umbria"}, 3: CHIUDI})
+    ver(s.grandi() == ["Clicca «Accedi al fascicolo»", "Scegli la tua regione", "Clicca «Referti»"] and s.visti[1]["numeri"] == list(range(2, 17)) and len(s.chieste) == 2, "la regione la sceglie lui, e l'AI non la sceglie al posto suo", (s.grandi(), s.visti[1:2]))
+s, fine = prova(SALUTE, "casa", "vedere i referti in Umbria", [scegli("Accedi al fascicolo"), {"numero": 0, "nome": ""}], utente={2: {"va": "umbria"}, 3: CHIUDI})
+ver(s.grandi()[1] == "Clicca «Umbria»", "se l'ha detta, proprio quella", s.grandi())
+
+# «Abbonati» in cima al giornale porta ai prezzi: non si paga ancora. Il pulsante accanto alla cifra sì.
+s, fine = prova({"casa": {"titolo": "Il Verdolini", "voci": [link("Shop", dove="in alto"), link("Abbonati al Verdolini", l="Abbonati", dove="in alto a destra"), link("Italia")], "va": {"Abbonati al Verdolini": "prezzi"}},
+                 "prezzi": {"titolo": "Abbonati al Verdolini", "url": "https://www.verdolini.it/abbonati", "voci": [puls("Abbonati ora", g="Un anno 80 €"), link("Regala")]}}, "casa", "abbonarmi", utente={2: CHIUDI})
+ver(s.grandi() == ["Clicca «Abbonati»", "Controlla la cifra: se va bene, paghi tu"] and "tinta" not in s.visti[0] and "fallo" not in s.visti[0] and s.visti[1]["tinta"] == "#c2700a", "«Abbonati» in alto è un link; dove c'è la cifra paga lui", s.visti)
+for voce, vista_, voluto in ((link("Acquista ora", g="Lampada 19,90 €"), {}, True), (puls("Acquista ora"), {}, True), (link("Acquista", dove="in alto"), {}, False), (link("Acquista", dove="in alto"), {"titolo": "Il tuo carrello"}, True), (puls("Paga", dove="in alto a destra"), {}, True), (link("Compra un biglietto"), {}, False), (link("Procedi con il pagamento"), {}, True)):
+    ver(G.si_paga_qui(voce, G.Vista({"titolo": "Verdolini", "url": "https://www.verdolini.it/", "voci": {"1": voce}, **vista_})) is voluto, f"si paga qui? {voce['n']} {voce.get('g') or ''} {vista_}: {voluto}")
+
+# La pagina è quella giusta, ma davanti si è aperto un cassetto che non c'entra: prima quello, poi «ecco».
+s, fine = prova({"casa": {"titolo": "Offerte", "voci": [link("Volantino", icona=True)], "va": {"Volantino": "coperta"}},
+                 "coperta": {"titolo": "Volantino Verdolini | Supermercati", "url": "https://www.verdolini.it/volantino", "davanti": "Imposta il tuo punto vendita", "coperte": 8, "voci": [puls("Chiudi", d=True, icona=True), puls("Seleziona il tuo punto vendita", d=True)], "va": {"Chiudi": "libera"}},
+                 "libera": {"titolo": "Volantino Verdolini | Supermercati", "url": "https://www.verdolini.it/volantino", "voci": [link("Volantino", icona=True), link("Dal 27 dicembre")]}}, "casa", "guardare il volantino")
+ver(s.grandi() == ["Clicca questa icona", "Clicca la × per chiudere"] and fine.testo == "Ecco: sei in «Volantino Verdolini»." and not s.chieste, "un cassetto davanti si chiude, e poi è arrivato", (s.grandi(), fine))
 
 # L'AI dice «finito» e quale premere: è l'ultimo clic, non la fine.
 ENCI = {"casa": {"titolo": "Enciclopedia", "voci": [link("Pagina principale"), link("Ultime modifiche"), link("Una voce a caso")], "va": {"Ultime modifiche": "ultime"}}, "ultime": {"titolo": "Registro - Enciclopedia", "voci": [link("Pagina principale")]}}
@@ -509,7 +630,7 @@ COMUNE = {"casa": {"titolo": "Comune", "voci": [link("Accedi al Fascicolo del Ci
 s, fine = prova(COMUNE, "casa", "prenotare la carta d'identità", utente={1: CHIUDI})
 ver(s.grandi() == ["Clicca «Prenota appuntamento»"] and s.visti[0]["numero"] == 4 and "Carta d'identità" in s.visti[0]["perche"] and not s.chieste, "la carta d'identità non è una carta per pagare, e fra i «Prenota» si sceglie quello del suo riquadro", s.visti)
 ver([(x := G.strade.strada(t)) and x.nome for t in ("rinnovare la carta d'identità", "la carta d'imbarco", "attivare la carta fedeltà", "cambiare la carta di credito", "aggiungere una carta", "bloccare la carta")] ==
-    [None, "check-in", None, "metodo di pagamento", "metodo di pagamento", "metodo di pagamento"], "non tutte le carte servono a pagare", [(x := G.strade.strada(t)) and x.nome for t in ("rinnovare la carta d'identità", "la carta d'imbarco", "attivare la carta fedeltà")])
+    [None, "check-in", None, "metodo di pagamento", "metodo di pagamento", "bloccare la carta"], "non tutte le carte servono a pagare", [(x := G.strade.strada(t)) and x.nome for t in ("rinnovare la carta d'identità", "la carta d'imbarco", "attivare la carta fedeltà")])
 s, fine = prova(NEGOZIO, "fatture", "scaricare la fattura di marzo", utente={1: CHIUDI})
 ver(s.grandi() == ["Clicca «Scarica»"] and s.visti[0]["numero"] == 1 and not s.chieste, "«Scarica» nella riga della fattura di marzo, e non in quella di aprile", s.visti)
 s, fine = prova(NEGOZIO, "fatture", "scaricare una fattura", [scegli("Scarica")], utente={1: CHIUDI})

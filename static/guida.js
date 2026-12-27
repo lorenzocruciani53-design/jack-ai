@@ -34,7 +34,7 @@ window.GuidaJack = (() => {
     const s = document.createElement("script");
     s.src = url;
     s.onload = ok;
-    s.onerror = () => { s.remove(); segno = null; no(new Error("il disegno della guida non si carica")); };
+    s.onerror = () => { s.remove(); segno = null; no(new Error("guida-segno.js")); };
     document.head.append(s);
   }).then(() => { J = window.JackSegno.cose(); });
   const crea = () => window.JackSegno.disegno({

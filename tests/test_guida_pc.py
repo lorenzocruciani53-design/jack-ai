@@ -1,0 +1,486 @@
+"""La guida sul PC, dalla richiesta del server fino al clic dell'utente (app/pc_guida.py dentro app/pc_browser.py): un browser vero senza finestra, pagine finte ma difficili, e un «utente» che clicca
+da un altro collegamento. Che cosa deve reggere: pagine nuove, schede nuove, finestrelle OK/Annulla, righe che cambiano posto, pagine che si ridisegnano, riquadri di altri siti, moduli, password (mai
+lette), regole severe sul codice (CSP), lo Stop.   python tests/test_guida_pc.py [clic altrove campi riquadro fila righe chat stop]   FOTO_GUIDA=<cartella> salva le foto."""
+import asyncio
+import base64
+import contextlib
+import contextvars
+import http.server
+import json
+import os
+import pathlib
+import sys
+import tempfile
+import threading
+import time
+import traceback
+
+RADICE = pathlib.Path(__file__).resolve().parents[1]
+sys.path[:0] = [str(RADICE), str(RADICE / "tests")]
+for _riga in (RADICE / ".env").read_text(encoding="utf-8").splitlines() if (RADICE / ".env").exists() else ():
+    if "=" in _riga and not _riga.lstrip().startswith("#"):
+        os.environ[_riga.split("=", 1)[0].strip()] = ""
+os.environ.update(SUPABASE_URL="", SUPABASE_KEY="", JACK_SENZA_CORNICE="1", JACK_PC_DATI=tempfile.mkdtemp(prefix="jack-guida-"))
+import pilota  # noqa: E402
+
+if not pilota.si_puo():
+    print("OK   qui non c'e' un browser da guidare: prova saltata")
+    sys.exit(0)
+import urllib.request  # noqa: E402
+
+import websockets  # noqa: E402
+
+from app import cornice, pc_browser, pc_guida, pc_schermo, pc_strumenti  # noqa: E402
+
+FOTO = os.environ.get("FOTO_GUIDA", "")
+REGOLE = "default-src 'none'; img-src 'self' data:; script-src 'nonce-x'; style-src 'nonce-x'; frame-src *; connect-src 'self'; require-trusted-types-for 'script'"   # come i siti piu' severi
+PAROLE = {"chiudi": "Chiudi la guida", "sopra": "È più in su", "sotto": "È più in giù", "lato": "È di qua", "copia": "Copia", "copiato": "Copiato"}
+MIA = contextvars.ContextVar("mano", default=1)
+esiti: list[bool] = []
+T0 = time.time()
+
+
+def ver(ok, che, visto=""):
+    esiti.append(bool(ok))
+    print(("OK  " if ok else "FAIL"), che, "" if ok else f"-> {str(visto)[:1200]}", flush=True)
+
+
+PAGINE = {
+    "conto.html": r"""<!doctype html><html lang="it"><head><meta charset="utf-8"><title>Il mio conto · Verdolini Energia</title>
+<style nonce="x">
+body{margin:0;font:15px/1.5 Arial,sans-serif;color:#1d2433;background:#f6f7f9}
+header{display:flex;align-items:center;gap:22px;background:#fff;border-bottom:1px solid #e3e6ec;padding:14px 26px}
+header b{font-size:19px;color:#0a7d4b;margin-right:auto}header a{color:#1d2433;text-decoration:none}
+main{max-width:920px;margin:26px auto;padding:0 26px}.r{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:16px}
+.c{background:#fff;border:1px solid #e3e6ec;border-radius:10px;padding:18px}.c h3{margin:0 0 6px;font-size:16px}.c p{margin:0 0 14px;color:#5b6474}
+.b{display:inline-block;background:#0a7d4b;color:#fff;border:0;border-radius:6px;padding:9px 16px;font:600 14px Arial;text-decoration:none;cursor:pointer}
+.b.v{background:#fff;color:#0a7d4b;border:1px solid #0a7d4b}footer{height:900px;padding:40px 26px;color:#7a8394}
+</style></head><body>
+<header><b>Verdolini Energia</b><a href="/conto.html">Panoramica</a><a href="/bollette.html">Bollette</a><a href="/consumi.html">Consumi</a><a href="/profilo.html">Profilo</a></header>
+<main><h1>Ciao Piero</h1><p>Fornitura luce · Via dei Tigli 14, Sabaudia</p>
+<div class="r"><div class="c"><h3>Ultima bolletta</h3><p>61,40 € · scade il 12 gennaio 2027</p><a class="b" href="/bollette.html">Vedi le bollette</a></div>
+<div class="c"><h3>Consumi</h3><p>218 kWh negli ultimi due mesi</p><button class="b v">Apri il grafico</button></div>
+<div class="c"><h3>Autolettura</h3><p>Puoi mandarla dal 25 al 31</p><button class="b v">Manda la lettura</button></div></div></main>
+<footer>Assistenza clienti · Domande frequenti<br><br><button class="b v" style="margin-top:640px">Scarica il contratto</button></footer></body></html>""",
+    "bollette.html": r"""<!doctype html><html lang="it"><head><meta charset="utf-8"><title>Le tue bollette</title><style nonce="x">body{margin:0;font:15px/1.5 Arial;color:#1d2433;background:#f6f7f9}main{max-width:820px;margin:26px auto;padding:0 20px}
+table{width:100%;background:#fff;border-collapse:collapse}td{padding:12px;border-bottom:1px solid #e3e6ec}a{color:#0a7d4b}</style></head><body><main><h1>Le tue bollette</h1><table>
+<tr><td>Gennaio 2027</td><td>61,40 €</td><td><a href="/b/gennaio.pdf.html">Scarica</a></td></tr><tr><td>Novembre 2026</td><td>58,10 €</td><td><a href="/b/novembre.pdf.html">Scarica</a></td></tr></table>
+<p><a target="_blank" href="/modulo.html">Prenota un appuntamento</a></p><p><button id="el">Disattiva la bolletta di carta</button></p></main>
+<script nonce="x">el.onclick=()=>{ if(confirm("Vuoi disattivarla?")) el.textContent="Bolletta di carta disattivata"; }</script></body></html>""",
+    "modulo.html": r"""<!doctype html><html lang="it"><head><meta charset="utf-8"><title>Prenota la visita</title>
+<style nonce="x">body{margin:0;font:15px/1.5 Georgia,serif;background:#101418;color:#e8eaee}main{max-width:560px;margin:30px auto;padding:0 20px}label{display:block;margin:14px 0 4px;color:#aab2bf}
+input:not([type=checkbox]),select{width:100%;box-sizing:border-box;padding:10px;border-radius:8px;border:1px solid #333c47;background:#181d23;color:#fff;font:inherit}
+button{margin-top:18px;padding:11px 20px;border:0;border-radius:8px;background:#e8eaee;color:#101418;font:600 15px Georgia}dialog{border:0;border-radius:14px;padding:26px;background:#1c222a;color:#fff}
+dialog::backdrop{background:#000a}.l{display:flex;gap:8px;align-items:center}</style></head><body><main><h1>Prenota la visita</h1>
+<form id="f"><label for="n">Nome e cognome</label><input id="n"><label for="e">Email</label><input id="e" type="email"><label for="p">Password</label><input id="p" type="password">
+<label for="c">Città</label><select id="c"><option>Scegli…</option><option>Latina</option><option>Sabaudia</option></select>
+<label class="l"><input type="checkbox" id="ok"> Ho letto le condizioni</label><button type="button" id="b">Continua</button></form></main>
+<dialog id="d"><h2>Confermi?</h2><p>La visita è il 12 gennaio alle 9.</p><button id="si">Sì, confermo</button></dialog>
+<script nonce="x">b.onclick=()=>d.showModal();si.onclick=()=>{d.close();history.pushState({},"","/fatto?x");document.title="Prenotata"};let fuori=0;document.addEventListener("click",()=>{fuori++;document.body.dataset.clic=fuori})</script></body></html>""",
+    "riquadro.html": r"""<!doctype html><html lang="it"><head><meta charset="utf-8"><title>Pagina col riquadro</title><style nonce="x">body{margin:0;font:15px/1.5 Arial;padding:24px}iframe{border:3px solid #ddd;width:520px;height:260px;margin-top:420px;display:block}footer{height:900px}</style></head>
+<body><h1>Iscriviti</h1><p>Il modulo sta in un riquadro.</p><iframe id="q" src="about:blank"></iframe><footer></footer><script nonce="x">q.src=location.origin.replace("127.0.0.1","localhost")+"/dentro.html"</script></body></html>""",
+    "dentro.html": r"""<!doctype html><html lang="it"><head><meta charset="utf-8"><title>Dentro</title><style nonce="x">body{margin:0;font:15px Arial;padding:16px}input{display:block;padding:8px;width:260px;margin:8px 0 14px}div{height:300px}</style></head>
+<body><label>La tua email<input id="m" type="email"></label><button id="i">Iscriviti</button><div></div><button id="g">Regolamento</button><script nonce="x">i.onclick=()=>{document.body.append("Grazie!")}</script></body></html>""",
+    "elenco.html": r"""<!doctype html><html lang="it"><meta charset="utf-8"><title>Le tue liste</title>
+<style nonce="x">body{font:16px Arial;margin:0;padding:24px;background:#fff;color:#222}.riga{display:flex;align-items:center;gap:20px;border-bottom:1px solid #ddd;height:52px;width:520px}.riga b{flex:1}button{padding:8px 14px}</style>
+<h1>Le tue liste</h1><div id="e"></div><p><label><input type="checkbox" id="n" checked> Ricevi le notizie</label></p><button id="muto">Aggiorna</button><button id="conta">Invia di nuovo (30)</button>
+<script nonce="x">
+const nomi=["Lago 43","Lago 44","Bosco 7","Mare 12"];let da=0;
+const disegna=()=>{const e=document.getElementById("e");if(!e.children.length)for(let i=0;i<3;i++){const r=document.createElement("div");r.className="riga";const b=document.createElement("b"),q=document.createElement("button");q.textContent="Elimina";r.append(b,q);e.append(r)}
+ [...e.children].forEach((r,i)=>{r.querySelector("b").textContent=nomi[da+i]||"";r.style.visibility=nomi[da+i]?"":"hidden"})};
+disegna();window.scorri=()=>{da++;disegna()};window.togli=()=>{nomi.splice(1,1);disegna()};
+let c=30,fermo=0;window.ferma=(x)=>{fermo=x};setInterval(()=>{if(!fermo)document.getElementById("conta").textContent="Invia di nuovo ("+(--c)+")"},300);
+</script></html>""",
+    "rifa.html": r"""<!doctype html><html lang="it"><head><meta charset="utf-8"><title>Si ridisegna</title><style nonce="x">body{margin:0;font:15px Arial;padding:30px}button{padding:9px 14px;margin:6px}#lista{height:160px;overflow:auto;border:1px solid #ccc;width:260px;margin-top:30px}#lista p{margin:10px}</style></head>
+<body><div id="r"></div><div id="lista"></div><script nonce="x">const r=document.getElementById("r");function d(n){r.replaceChildren();for(const t of ["Uno","Salva la scelta","Tre"]){const b=document.createElement("button");b.textContent=t;b.onclick=()=>{document.title="premuto "+t};r.append(b)}r.append(" giro "+n)}let n=0;d(0);setInterval(()=>d(++n),400);
+for(let i=0;i<30;i++){const p=document.createElement("p"),a=document.createElement("a");a.href="#v"+i;a.textContent="Voce numero "+i;p.append(a);lista.append(p)}</script></body></html>""",
+    # un menu che si apre piano e solo col mouse sopra, un elenco lungo che scorre, un cassetto chiuso fuori dallo schermo, un campo che dentro ha solo un esempio
+    "lingue.html": r"""<!doctype html><html lang="it"><head><meta charset="utf-8"><title>Verdolini Annunci</title><style nonce="x">
+body{margin:0;font:15px/1.5 Arial;color:#222;background:#fff}header{display:flex;gap:20px;justify-content:flex-end;align-items:center;height:60px;padding:0 24px;border-bottom:1px solid #ddd}
+#apre{position:relative;cursor:pointer;padding:8px 12px}#menu{display:none;position:absolute;right:0;top:40px;width:220px;height:190px;overflow:auto;background:#fff;border:1px solid #bbb;box-shadow:0 6px 20px #0002;z-index:5}#menu a{display:block;padding:8px 14px;color:#222;text-decoration:none}
+#cassetto{position:fixed;top:0;right:0;width:320px;height:100%;background:#eee;transform:translateX(100%)}main{padding:40px 24px}input{width:380px;padding:9px;font:inherit}.giu{margin-top:1400px}</style></head><body>
+<header><nav><h3>Categorie</h3></nav><a href="/conto.html">Voli</a><div id="apre" role="button" tabindex="0">Lingua: Italiano<div id="menu"></div></div></header>
+<div id="cassetto"><button>Salva il negozio</button></div>
+<main><h1>Annunci</h1><h2>Vendi con un account gratuito</h2><div><span>Scrivi l'oggetto del tuo annuncio</span><br><input type="text" placeholder="Bicicletta rossa da corsa, come nuova"></div><p><label>La tua email<br><input type="email" autocomplete="email" placeholder="nome@esempio.it"></label></p><h2 class="giu">In fondo</h2></main>
+<script nonce="x">const m=document.getElementById("menu");let t=0;
+document.getElementById("apre").addEventListener("pointerenter",()=>{clearTimeout(t);t=setTimeout(()=>{if(m.children.length)return;m.style.display="block";for(const x of ["العربية","Čeština","Deutsch","Ελληνικά","English","Español","Français","हिंदी","Magyar","Bahasa Indonesia","Italiano","日本語","Nederlands","Polski","Português","Română","Русский","Svenska","Türkçe","Українська"]){const a=document.createElement("a");a.href="#"+x;a.textContent=x;a.setAttribute("aria-current","page");a.onclick=(e)=>{e.preventDefault();document.title="scelto "+x;m.style.display="none"};m.append(a)}},1500)});</script></body></html>""",
+}
+
+
+class Sito(http.server.BaseHTTPRequestHandler):
+    def do_GET(self):
+        pagina = PAGINE.get(self.path.split("?")[0].strip("/"))
+        self.send_response(200 if pagina else 404)
+        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("Content-Security-Policy", REGOLE)
+        self.end_headers()
+        self.wfile.write((pagina or "<title>vuota</title>").encode())
+
+    def handle(self):
+        with contextlib.suppress(ConnectionError):   # il browser chiude quando vuole
+            super().handle()
+
+    def log_message(self, *a):
+        pass
+
+
+class Filo:
+    """Il collegamento dell'utente col browser: un altro da quello di Jack."""
+
+    async def apri(self, porta: int):
+        v = json.load(urllib.request.build_opener(urllib.request.ProxyHandler({})).open(f"http://127.0.0.1:{porta}/json/version", timeout=20))
+        self.dove = v["webSocketDebuggerUrl"]
+        self.ws, self.n, self.attese = await websockets.connect(self.dove, max_size=None, ping_interval=None), 0, {}
+        self.legge = asyncio.create_task(self._leggi())
+        return self
+
+    async def _leggi(self):
+        with contextlib.suppress(websockets.ConnectionClosed):   # alla fine il browser si chiude
+            async for riga in self.ws:
+                d = json.loads(riga)
+                if (attesa := self.attese.pop(d.get("id"), None)) and not attesa.done():
+                    attesa.set_result(d)
+
+    async def manda(self, metodo, p=None, sessione=None):
+        self.n += 1
+        attesa = self.attese[self.n] = asyncio.get_running_loop().create_future()
+        await self.ws.send(json.dumps({"id": self.n, "method": metodo, "params": p or {}, **({"sessionId": sessione} if sessione else {})}))
+        d = await asyncio.wait_for(attesa, 30)
+        if "error" in d:
+            raise RuntimeError(d["error"])
+        return d["result"]
+
+
+class Utente:
+    """Chi clicca, nella pagina che Jack ha aperto con la sua mano numero «mano»."""
+
+    def __init__(self, filo: Filo, mano: int):
+        self.filo, self.mano, self.sessione, self.fatte = filo, mano, None, []
+
+    async def manda(self, metodo, p=None):
+        return await self.filo.manda(metodo, p, self.sessione)
+
+    async def segui(self, pezzo):
+        for _ in range(60):
+            if t := [x for x in (await self.filo.manda("Target.getTargets"))["targetInfos"] if x["type"] == "page" and pezzo in x["url"]]:
+                break
+            await asyncio.sleep(.1)
+        self.sessione = (await self.filo.manda("Target.attachToTarget", {"targetId": t[-1]["targetId"], "flatten": True}))["sessionId"]
+        await self.manda("Page.enable")
+
+    async def js(self, codice, **_k):
+        r = await self.manda("Runtime.evaluate", {"expression": codice, "returnByValue": True, "awaitPromise": True})
+        if r.get("exceptionDetails"):
+            raise RuntimeError(json.dumps(r["exceptionDetails"])[:900])
+        return r["result"].get("value")
+
+    async def clic(self, x, y):
+        k = pc_browser._MANI[f"m{self.mano}"]["scala"]
+        for t in ("mouseMoved", "mousePressed", "mouseReleased"):
+            await self.manda("Input.dispatchMouseEvent", {"type": t, "x": x * k, "y": y * k, "button": "none" if t == "mouseMoved" else "left", "clickCount": 0 if t == "mouseMoved" else 1})
+
+    async def scrivi(self, testo):
+        await self.manda("Input.insertText", {"text": testo})
+
+    async def dove(self, scritta):
+        """Il centro di quella cosa, come la vede una persona."""
+        return await self.js("(()=>{const q=%s;const e=[...document.querySelectorAll('a,button,input,select,label,[role=button]')].find(x=>(x.innerText||x.id||'').trim()===q||x.id===q);if(!e)return null;"
+                             "const r=e.getBoundingClientRect();return [r.left+r.width/2,r.top+r.height/2]})()" % json.dumps(scritta))
+
+    async def clicca(self, scritta):
+        q = None
+        for _ in range(40):   # una persona clicca quando la cosa sta ferma
+            q, prima = await self.dove(scritta), q
+            if q and q == prima:
+                break
+            await asyncio.sleep(.12)
+        self.fatte.append((round(time.time() - T0, 1), scritta, q))
+        await self.clic(*q)
+
+    async def clicca_dentro(self, nome):
+        """Una cosa dentro un riquadro: il suo posto lo dice la lettura della pagina."""
+        m, q = pc_browser._MANI[f"m{self.mano}"], None
+        for _ in range(20):
+            d = await asyncio.to_thread(pc_browser._leggi_pagina, m)
+            e = next(x for x in d["elementi"] if x["n"] == nome)
+            q, prima = (e["x"], e["y"], e.get("vista")), q
+            if q == prima:
+                break
+            await asyncio.sleep(.12)
+        self.fatte.append((round(time.time() - T0, 1), nome, q))
+        await self.clic(e["x"], e["y"])
+
+    async def foto(self, nome):
+        if FOTO:
+            d = await self.manda("Page.captureScreenshot", {"format": "jpeg", "quality": 80})
+            pathlib.Path(FOTO).mkdir(exist_ok=True)
+            (pathlib.Path(FOTO) / f"pc-{nome}.jpg").write_bytes(base64.b64decode(d["data"]))
+
+
+def jack(azione, **a):
+    return pc_strumenti.esegui("browser_" + azione, {"mano": MIA.get(), **a})
+
+
+async def jackA(azione, **a):
+    return await asyncio.to_thread(jack, azione, **a)
+
+
+def numero(r, nome):
+    return int(next(k for k, x in r["pagina"]["voci"].items() if x["n"] == nome))
+
+
+async def passo(u, r, nome, fai="clicca", dopo=1.0, chi=None, **o):
+    """Fa vedere un passo, poi fa fare all'utente «chi», e ritorna l'esito."""
+    m = pc_browser._MANI[f"m{MIA.get()}"]
+    prima = m.get("guida")
+    t = asyncio.create_task(jackA("guida", che="passo", numero=numero(r, nome), nome=nome, fai=fai, testo=o.pop("testo", f"Clicca «{nome}»"), parole=PAROLE, tinta="#2563eb", secondi=o.pop("secondi", 12), **o))
+    for _ in range(200):   # si aspetta che il passo sia disegnato davvero: a PC carico ci mette di piu'
+        if t.done() or m.get("guida") and m["guida"] is not prima:
+            break
+        await asyncio.sleep(.05)
+    await asyncio.sleep(dopo)
+    if chi:
+        await chi()
+    r = await t
+    if r.get("esito") != "fatto":
+        print(f"   ~~ {nome}: {r.get('esito') or r} (gesti: {u.fatte[-3:]})", flush=True)
+    return r
+
+
+async def clic(u, apri):
+    r = await apri("conto.html"); ver("Vedi le bollette" in r["pagina"]["elenco"] and "scade il 12 gennaio" in r["pagina"]["testo"], "vedi: elenco e testo", r)
+    t0 = time.time(); r = await passo(u, r, "Vedi le bollette", chi=lambda: u.clicca("Vedi le bollette"), passo="Passo 1", fallo="Fallo tu")
+    ver(r["esito"] == "fatto" and r["altra"] and r["pagina"]["titolo"] == "Le tue bollette", f"clic giusto: pagina nuova letta ({time.time()-t0-1:.1f}s dopo il clic)", r)
+    ver(any("Le tue bollette" in c for c in r["cambi"]), "dice dove siamo", r["cambi"])
+    # una finestrella OK/Annulla: risponde l'utente
+    async def con_domanda():
+        asyncio.create_task(u.clicca("Disattiva la bolletta di carta")); await asyncio.sleep(1.2)
+        await u.manda("Page.handleJavaScriptDialog", {"accept": True})
+    r = await passo(u, r, "Disattiva la bolletta di carta", chi=con_domanda)
+    ver(r["esito"] == "fatto" and "disattivata" in r["pagina"]["elenco"], "finestrella OK/Annulla: ha risposto l'utente, e si va avanti", r)
+    # scheda nuova
+    r = await passo(u, r, "Prenota un appuntamento", chi=lambda: u.clicca("Prenota un appuntamento"))
+    ver(r["esito"] == "fatto" and r["scheda"] and r["pagina"]["titolo"] == "Prenota la visita", "link in una scheda nuova: la guida va la'", r)
+
+async def altrove(u, apri):
+    r = await apri("conto.html")
+    r = await passo(u, r, "Consumi", chi=lambda: u.clicca("Bollette"), secondi=10)
+    ver(r["esito"] == "altrove" and r.get("n") == "Bollette" and r["pagina"]["titolo"] == "Le tue bollette", "ha cliccato altro: lo dice, con la pagina nuova", r)
+    r = await apri("rifa.html")
+    async def due():
+        await u.clicca("Uno"); await asyncio.sleep(1.8); await u.foto("20-rifatta")
+        for _ in range(4):   # rifatto fra il premere e il lasciare, il clic non lo sente nemmeno il sito: una persona riprova
+            await u.clicca("Salva la scelta"); await asyncio.sleep(.3)
+            if "Salva" in str(await u.js("document.title", principale=True)): break
+    r = await passo(u, r, "Salva la scelta", chi=due)
+    ver(r["esito"] == "fatto", "il sito ridisegna di continuo, e un clic altrove che non cambia niente: la guida resta", r)
+    # dentro un elenco che scorre
+    async def nella_lista(): await asyncio.sleep(1.2); await u.foto("21-elenco"); await u.clicca("Voce numero 22")
+    r = await jackA("guida", che="vedi", col_testo=True); r = await passo(u, r, "Voce numero 22", chi=nella_lista) if any(x["n"] == "Voce numero 22" for x in r["pagina"]["voci"].values()) else {"esito": "non in elenco", "voci": r["pagina"]["elenco"][-300:]}
+    ver(r["esito"] == "fatto", "una voce dentro un elenco che scorre", r)
+
+async def campi(u, apri):
+    r = await apri("modulo.html"); n = numero
+    async def scrive(id, testo, poi=None):
+        await u.clicca(id); await u.scrivi(testo); await asyncio.sleep(.2)
+        if poi: await poi()
+    async def invio():
+        for t in ("keyDown", "keyUp"): await u.manda("Input.dispatchKeyEvent", {"type": t, "key": "Enter", "code": "Enter", "windowsVirtualKeyCode": 13, "text": "\r" if t == "keyDown" else ""})
+    r = await passo(u, r, "Nome e cognome", fai="scrivi", testo="Scrivi il tuo nome", avanti="Avanti", chi=lambda: scrive("n", "Piero Verdolini", invio))
+    ver(r["esito"] == "fatto" and not r.get("tasto") and not r["altra"] and "Piero" not in json.dumps(r), "Invio in un modulo a meta' vuol dire Avanti (il sito non lo sente), e quello che ha scritto non esce", r)
+    ver("gia' riempito" in r["pagina"]["elenco"], "ma si sa che e' riempito", r["pagina"]["elenco"][:300])
+    r = await passo(u, r, "Email", fai="scrivi", testo="Scrivi la tua email", valore="piero@verdolini.example", cursore=True, avanti="Avanti", chi=lambda: u.scrivi("piero@verdolini.example"))
+    ver(r["esito"] == "fatto" and r.get("giusto"), "il cursore e' gia' nel campo dopo, e col valore giusto va avanti da sola", r)
+    r = await passo(u, r, "Password", fai="scrivi", testo="Scrivi la tua password", valore="NONDEVEVEDERSI", fallo="Scrivilo tu", avanti="Avanti", chi=lambda: scrive("p", "segretissima", lambda: u.foto("22-password")))
+    ver(r["esito"] == "aspetto", "password scritta e cursore ancora li': si aspetta", r)
+    async def esce(): await u.clic(20, 500)
+    t = asyncio.create_task(jackA("guida", che="passo", ancora=True, secondi=8)); await asyncio.sleep(.3); await esce(); r = await t
+    ver(r["esito"] == "fatto" and "segretissima" not in json.dumps(r), "«ancora»: lo stesso passo continua, e uscito dal campo e' fatto", r)
+    async def spunta(): await u.clicca("Ho letto le condizioni")
+    r = await passo(u, r, "Ho letto le condizioni", fai="clicca", chi=spunta)
+    ver(r["esito"] == "fatto" and "spuntata" in r["pagina"]["elenco"], "una casella", r)
+    r2 = await passo(u, r, "Città", fai="scegli", testo="Scegli «Sabaudia»", valore="Sabaudia", secondi=3)
+    ver(r2["esito"] == "aspetto", "nessuno fa niente: aspetto", r2)
+    await jackA("guida", che="attesa", testo="Guardo la pagina…"); await asyncio.sleep(.5); await u.foto("23-attesa")
+    await jackA("guida", che="fine", testo="Fatto"); await asyncio.sleep(.4); await u.foto("24-fine")
+    r = await jackA("guida", che="passo", testo="Prendi il telefono e approva l'accesso", perche="Ti arriva una notifica dall'app della banca.", fai="tu", avanti="Fatto", passo="Passo 6", parole=PAROLE, secondi=3)
+    ver(r["esito"] == "aspetto", "un passo senza un punto nella pagina", r)
+
+async def riquadro(u, apri):
+    r = await apri("riquadro.html")
+    async def iscriviti(): await asyncio.sleep(.6); await u.foto("25-riquadro"); await u.clicca_dentro("Iscriviti")
+    r = await passo(u, r, "Iscriviti", chi=iscriviti)
+    ver(r["esito"] == "fatto", "un pulsante dentro il riquadro di un altro sito", r)
+    async def scrive(): await u.clicca_dentro("La tua email"); await u.scrivi("piero@verdolini.example"); await asyncio.sleep(.3)
+    r = await passo(u, r, "La tua email", fai="scrivi", testo="Scrivi la tua email", valore="piero@verdolini.example", chi=scrive)
+    ver(r["esito"] == "fatto", "un campo dentro il riquadro", r)
+    async def giu(): await asyncio.sleep(1.2); await u.foto("26-riquadro-giu"); await u.clicca_dentro("Regolamento")
+    r = await passo(u, r, "Regolamento", chi=giu, secondi=7)
+    ver(r["esito"] == "fatto", "un pulsante piu' giu' dentro il riquadro: lo si porta in vista", r)
+
+
+async def fila(u, apri):
+    """I passi dopo li ha gia' il PC: compaiono da soli, subito."""
+    async def aspetta_disegno(prima, quale):
+        m = pc_browser._MANI[f"m{MIA.get()}"]; t0 = time.time()
+        for _ in range(200):
+            if m.get("guida") and m["guida"] is not prima and m["guida"].get("n") == quale: return time.time() - t0
+            await asyncio.sleep(.02)
+        return 99
+    r = await apri("conto.html"); m = pc_browser._MANI[f"m{MIA.get()}"]
+    poi = [{"nome": "Disattiva la bolletta di carta", "fai": "clicca", "testo": "Clicca «Disattiva la bolletta di carta»", "passo": "Passo 2"}, {"nome": "Prenota un appuntamento", "fai": "clicca", "testo": "Clicca «Prenota un appuntamento»"}]
+    tempo = []
+    async def uno():
+        g = m["guida"]; await u.clicca("Vedi le bollette"); tempo.append(await aspetta_disegno(g, "Disattiva la bolletta di carta")); await u.foto("30-fila")
+    r = await passo(u, r, "Vedi le bollette", chi=uno, passo="Passo 1", fallo="Fallo tu", poi=poi)
+    ver(r["esito"] == "fatto" and r.get("avanti") == 1 and r["altra"] and r["pagina"]["titolo"] == "Le tue bollette", f"il passo dopo compare da solo nella pagina nuova ({tempo[0]:.2f}s dal clic)", r)
+    # l'utente e' piu' veloce del server: clicca prima che qualcuno chieda «ancora», e il clic cambia pagina
+    async def domanda(): await u.clicca("Disattiva la bolletta di carta"); 
+    asyncio.create_task(domanda())
+    for _ in range(40):   # su un PC carico la finestrella compare dopo
+        await asyncio.sleep(.2)
+        try: await u.manda("Page.handleJavaScriptDialog", {"accept": True}); break
+        except RuntimeError: pass
+    await asyncio.sleep(.5)
+    t0 = time.time(); r = await jackA("guida", che="passo", ancora=True, poi=poi[1:], secondi=8)
+    ver(r["esito"] == "fatto" and r.get("avanti") == 1, f"ha cliccato prima che il server chiedesse: non si perde ({time.time()-t0:.1f}s)", r)
+    async def link(): await u.clicca("Prenota un appuntamento")
+    asyncio.create_task(link()); r = await jackA("guida", che="passo", ancora=True, poi=[{"nome": "Email", "fai": "scrivi", "testo": "Scrivi la tua email", "avanti": "Avanti"}], secondi=10)
+    ver(r["esito"] == "fatto" and r["scheda"] and r.get("avanti") == 1, "anche in una scheda nuova", r)
+    # un modulo: il riquadro passa da un campo all'altro
+    await u.segui("modulo.html"); r = await jackA("guida", che="vedi", col_testo=True)
+    poi = [{"nome": "Email", "fai": "scrivi", "testo": "Scrivi la tua email", "avanti": "Avanti", "cursore": True}, {"nome": "Ho letto le condizioni", "fai": "spunta", "testo": "Spunta «Ho letto le condizioni»"}, {"nome": "Continua", "fai": "clicca", "testo": "Clicca «Continua»", "passo": "Ultimo passo"}]
+    async def scrive():
+        await u.clicca("n"); await u.scrivi("Piero Verdolini"); g = m["guida"]
+        for t in ("keyDown", "keyUp"): await u.manda("Input.dispatchKeyEvent", {"type": t, "key": "Enter", "code": "Enter", "windowsVirtualKeyCode": 13, "text": "\r" if t == "keyDown" else ""})
+        tempo.append(await aspetta_disegno(g, "Email"))
+    r = await passo(u, r, "Nome e cognome", fai="scrivi", testo="Scrivi il tuo nome", avanti="Avanti", chi=scrive, poi=poi)
+    ver(r["esito"] == "fatto" and r.get("avanti") == 1 and tempo[1] < 1, f"nel modulo passa subito al campo dopo ({tempo[1]:.2f}s)", r)
+    async def mail(): await asyncio.sleep(.3); await u.scrivi("piero@verdolini.example"); await u.clicca("Ho letto le condizioni")   # va avanti da solo, e spunta gia' la casella dopo
+    asyncio.create_task(mail()); r = await jackA("guida", che="passo", ancora=True, poi=poi[1:], secondi=8)
+    ver(r["esito"] == "fatto" and r.get("avanti") == 2 and "piero@" not in json.dumps(r), "la casella l'ha gia' spuntata lui: quel passo si salta", r)
+    r = await jackA("guida", che="trova"); await asyncio.sleep(1.2); await u.foto("31-trova"); ver(r["esito"] == "trova", "«non lo trovo»: si rifa' vedere", r)
+    r = await jackA("guida", che="fine", testo="Fatto"); ver(r["ok"] and m["dell_utente"] and not m["guidata"], "alla fine la pagina e' dell'utente", r)
+
+
+async def righe(u, apri):
+    """Elenchi che riusano le righe, caselle gia' spuntate, pulsanti muti."""
+    from app import pc_guida
+    r = await apri("elenco.html"); m = pc_browser._MANI[f"m{MIA.get()}"]
+    quale = lambda r, n, g: int(next(k for k, x in r["pagina"]["voci"].items() if x["n"] == n and x.get("g") == g))
+    posto = lambda: asyncio.to_thread(pc_browser._js, m, pc_guida.chiama("posto"), 5)
+    async def scorre():
+        prima = await posto(); await u.js("(()=>{scorri();return 1})()", principale=True); await asyncio.sleep(1.2); dopo = await posto(); await u.foto("40-righe")
+        ver(prima and dopo and abs(prima["y"] - dopo["y"] - 53) < 2, "le righe cambiano posto: il riquadro segue la riga giusta", (prima, dopo))
+        await u.js("(()=>{const i=nomi.indexOf('Lago 44');nomi.splice(i,1);disegna();return 1})()", principale=True)
+    m0 = m.get("guida")
+    t = asyncio.create_task(jackA("guida", che="passo", numero=quale(r, "Elimina", "Lago 44"), nome="Elimina", testo="Clicca «Elimina», accanto a «Lago 44»", parole=PAROLE, secondi=9, fallo="Fallo tu"))
+    while not (m.get("guida") and m["guida"] is not m0): await asyncio.sleep(.05)
+    await asyncio.sleep(1.2); await scorre(); r = await t
+    ver(r["esito"] == "sparito", "la riga non c'e' piu': il riquadro non resta su quella dopo", r)
+    t0 = time.time(); r2 = await jackA("guida", che="passo", numero=numero(r, "Ricevi le notizie"), nome="Ricevi le notizie", fai="spunta", testo="Spunta «Ricevi le notizie»", parole=PAROLE, secondi=6)
+    ver(r2["esito"] == "fatto" and r2.get("gia"), f"casella gia' spuntata: non si chiede ({time.time()-t0:.1f}s)", r2)
+    r = await passo(u, r2, "Ricevi le notizie", fai="spunta", valore="no", testo="Togli la spunta da «Ricevi le notizie»", chi=lambda: u.clicca("n"))
+    ver(r["esito"] == "fatto" and not r.get("gia"), "togliere una spunta", r)
+    async def due_volte():
+        await u.js("document.getElementById('n').checked=true", principale=True); await u.clicca("n"); await asyncio.sleep(.6); await u.clicca("n")
+    r = await jackA("guida", che="vedi", col_testo=True); r = await passo(u, r, "Ricevi le notizie", fai="spunta", chi=due_volte)
+    ver(r["esito"] == "fatto" and await u.js("document.getElementById('n').checked", principale=True), "spunta tolta per sbaglio: il riquadro aspetta quella giusta", r)
+    await u.js("(()=>{ferma(1);return 1})()", principale=True); await asyncio.sleep(.4); r = await jackA("guida", che="vedi", col_testo=True)
+    r = await passo(u, r, "Aggiorna", chi=lambda: u.clicca("muto")); await u.js("(()=>{ferma(0);return 1})()", principale=True)
+    ver(r["esito"] == "fatto" and r.get("vuoto"), "un pulsante che non fa niente: lo dice", r)
+    n = next(int(k) for k, x in r["pagina"]["voci"].items() if x["n"].startswith("Invia di nuovo"))
+    r = await jackA("guida", che="passo", numero=n, testo="Clicca «Invia di nuovo»", parole=PAROLE, secondi=4)
+    ver(r["esito"] == "aspetto", "un conto alla rovescia nel nome non confonde", r)
+
+
+async def chat(u, apri):
+    """Mentre un passo aspetta, dalla chat arrivano una domanda, «non lo trovo», «fatto»: il passo resta quello."""
+    c_e = lambda: u.js("document.querySelectorAll('div[popover]').length", principale=True)
+    r = await apri("conto.html"); m = pc_browser._MANI[f"m{MIA.get()}"]
+    async def domanda():
+        prima = (m["elementi"], m["vista"], m["guida"])
+        v = await jackA("guida", che="vedi", col_testo=True)
+        ver(v["ok"] and v["pagina"]["testo"] and (m["elementi"], m["vista"], m["guida"]) == prima and await c_e() == 1, "una domanda a meta' di un passo: si legge la pagina, e il riquadro resta", v)
+        t = await jackA("guida", che="trova"); ver(t["esito"] == "trova", "«non lo trovo» a meta' di un passo", t)
+        await asyncio.sleep(.5); await u.foto("90-domanda"); await u.clicca("Vedi le bollette")
+    r = await passo(u, r, "Vedi le bollette", chi=domanda)
+    ver(r["esito"] == "fatto" and r["pagina"]["titolo"] == "Le tue bollette", "poi il clic vale come sempre", r)
+    async def detto(): ver((await jackA("guida", che="detto", parola="altrove"))["esito"] == "detto", "«torna indietro» scritto in chat")
+    r = await passo(u, r, "Disattiva la bolletta di carta", chi=detto); ver(r["esito"] == "altrove" and r["pagina"]["voci"], "…e il passo finisce subito, con la pagina di adesso", r)
+    async def fallo(): await jackA("guida", che="detto", parola="fallo")
+    r = await passo(u, r, "Prenota un appuntamento", chi=fallo, fallo="Fallo tu"); ver(r["esito"] == "fallo", "«fallo tu» scritto in chat", r)
+    r = await jackA("clicca", nome="Prenota un appuntamento"); r = await jackA("guida", che="vedi"); ver(r["ok"] and r["pagina"]["titolo"], "Jack lo fa, e la guida riparte dalla pagina nuova", r)
+
+
+async def stop(u, apri):
+    """Lo Stop toglie tutto subito, anche fra un passo e l'altro."""
+    from app import pc_schermo, cornice
+    c_e = lambda: u.js("document.querySelectorAll('div[popover]').length", principale=True)
+    r = await apri("conto.html"); m = pc_browser._MANI[f"m{MIA.get()}"]
+    async def ferma(): await asyncio.to_thread(pc_schermo.esegui, "schermo_ferma", {})
+    r1 = await passo(u, r, "Vedi le bollette", chi=ferma); await asyncio.sleep(.6)
+    ver(r1.get("fermato") and not await c_e(), "Ferma durante un passo", (r1, await c_e()))
+    cornice.nuova_richiesta(); r = await jackA("guida", che="vedi", col_testo=True); await jackA("guida", che="attesa", testo="Guardo la pagina…"); c1 = await c_e()
+    await asyncio.to_thread(pc_schermo.esegui, "schermo_ferma", {}); await asyncio.sleep(.8)
+    ver(c1 == 1 and not await c_e(), "Ferma fra un passo e l'altro", (c1, await c_e()))
+    r = await jackA("guida", che="vedi", col_testo=True); ver(r.get("fermato"), "dopo Ferma non riparte da sola", r)
+
+
+async def elenchi(u, apri):
+    r = await apri("lingue.html"); p, voci = r["pagina"], r["pagina"]["voci"]
+    ver(p["titoli"] == ["Annunci", "Vendi con un account gratuito"], "le scritte grandi che si vedono: ne' quelle del menu ne' quelle piu' giu'", p["titoli"])
+    ver(not any("negozio" in v["n"] for v in voci.values()), "un cassetto scivolato fuori dallo schermo non c'e' nell'elenco", [v["n"] for v in voci.values()])
+    esempio, posta = (next((v for v in voci.values() if parola in v["n"]), {}) for parola in ("Bicicletta", "email"))
+    ver(esempio.get("es") is True and esempio.get("sopra", "").startswith("Scrivi l'oggetto") and "es" not in posta and posta.get("a") == "email", "un campo che dentro ha solo un esempio, e quello che c'e' scritto sopra", (esempio, posta))
+    r = await passo(u, r, "Lingua: Italiano", chi=lambda: u.clicca("apre"))
+    nuove = [(int(n), v) for n, v in r["pagina"]["voci"].items() if n not in voci]
+    ver(r["esito"] == "fatto" and not r.get("vuoto") and len(nuove) == 20 and not any("sei qui" in v["s"] for _n, v in nuove), "un menu che si apre dopo un secondo e mezzo: si aspetta, e «sei qui» detto di tutte non vale", (r.get("vuoto"), [v for _n, v in nuove][:3]))
+    m, misure = pc_browser._MANI[f"m{MIA.get()}"], {}
+    async def sceglie():
+        misure["segno"] = await asyncio.to_thread(pc_browser._js, m, pc_guida.chiama("posto"), 6)
+        misure["menu"] = await u.js("(()=>{const r=document.getElementById('menu').getBoundingClientRect();return {x:r.left,y:r.top,w:r.width,h:r.height}})()")
+        await u.foto("40-elenco")
+        await u.clic(misure["menu"]["x"] + 60, misure["menu"]["y"] + 60)
+    r = await passo(u, r, nuove[0][1]["n"], numeri=[n for n, _v in nuove], testo="Scegli la lingua", chi=sceglie)
+    s, q = misure["segno"], misure["menu"]
+    ver(s and q and abs(s["y"] - q["y"]) <= 3 and abs(s["h"] - q["h"]) <= 5 and abs(s["x"] - q["x"]) <= 3, "venti lingue in un riquadro che scorre: il disegno sta attorno a quello che se ne vede", misure)
+    ver(r["esito"] == "fatto" and r.get("quale") and await u.js("document.title") == f"scelto {r['quale']}", "e si sa quale ha scelto", r.get("quale"))
+
+
+PARTI = {"clic": clic, "altrove": altrove, "campi": campi, "riquadro": riquadro, "fila": fila, "righe": righe, "chat": chat, "elenchi": elenchi, "stop": stop}
+INSIEME = (("clic", "altrove"), ("campi", "riquadro"), ("fila", "righe"), ("chat", "elenchi"), ("stop",))   # due alla volta; lo Stop ferma tutte le mani, e sta da solo
+
+
+async def prove(quali: list[str]):
+    srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Sito)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    async with pilota.Browser("--window-size=900,760") as b:
+        filo = await Filo().apri(b.porta)
+        os.environ["JACK_BROWSER_WS"] = filo.dove
+
+        async def una(mano, nome):
+            MIA.set(mano)
+            u, t = Utente(filo, mano), time.time()
+
+            async def apri(pagina):
+                r = await jackA("apri", url=f"http://127.0.0.1:{srv.server_address[1]}/{pagina}?m{mano}")
+                assert r["ok"], r
+                await u.segui(f"{pagina}?m{mano}")
+                return await jackA("guida", che="vedi", col_testo=True)
+            try:
+                await PARTI[nome](u, apri)
+            except BaseException as e:  # noqa: BLE001 (una parte che cade non ferma le altre)
+                ver(False, nome, "".join(traceback.format_exception(e))[-1100:])
+            print(f"   {nome}: {time.time() - t:.0f}s", flush=True)
+        mano = 0
+        for gruppo in INSIEME:
+            if fanno := [x for x in gruppo if x in quali]:
+                await asyncio.gather(*(asyncio.create_task(una(mano + i, x)) for i, x in enumerate(fanno, 1)))
+                mano += len(fanno)
+    srv.shutdown()
+
+
+asyncio.run(prove(sys.argv[1:] or list(PARTI)))
+print(f"\n{sum(esiti)} su {len(esiti)}")
+sys.exit(0 if all(esiti) else 1)
