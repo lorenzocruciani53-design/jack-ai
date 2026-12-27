@@ -1,7 +1,7 @@
 """Jack Team: il pagamento (a fasce di persone) e il monte crediti in comune.
 
 Pagamento
-- Fasce: fino a 5, 15 o 50 persone (TEAM_FASCE, in centesimi al mese, IVA inclusa). L'anno costa 10 mesi.
+- Fasce: fino a 5, 15 o 50 persone (TEAM_FASCE, in centesimi al mese, IVA inclusa). L'anno costa 11 mesi.
 - Un Team ha un suo cliente su Stripe, separato da quello delle persone: chi paga puo' cambiare, chi elimina il
   proprio account non ferma il Team, e l'abbonamento personale non si confonde mai con quello del Team.
 - Due abbonamenti insieme no (Lorenzo, 24/12): chi paga il Team non paga anche Plus, Pro o Max. Se ne ha uno, prima di
@@ -24,7 +24,7 @@ Monte crediti
   scelto vale un quarto della scorta (LIMITE_PREDEFINITO), cosi' una persona sola non la finisce a tutti. 0 = nessuno.
 
 Posto potenziato
-- Chi paga puo' dare un posto potenziato a qualcuno del Team: +49 € al mese a posto (POTENZIATO, l'anno 10 mesi),
+- Chi paga puo' dare un posto potenziato a qualcuno del Team: +49 € al mese a posto (POTENZIATO, l'anno 11 mesi),
   una voce in piu' dello stesso abbonamento su Stripe con quantita' = posti. Chi ce l'ha ha 2,5 volte l'uso di Plus
   tutto suo («plus_potenziato» in crediti.py), e non tocca la scorta.
 - Si da' solo con l'abbonamento attivo e pagato (non in prova). Salendo si paga subito la parte dei giorni che
@@ -49,11 +49,11 @@ from . import crediti, media, team
 TEAM_FASCE = {5: 4900, 15: 9900, 50: 19900}      # persone: centesimi al mese
 # Le fasce che si vendono: tutte, da quando nel Team si invitano persone (20/12). Prima solo la piu' piccola.
 FASCE_IN_VENDITA = set(TEAM_FASCE)
-MESI_ANNO = 10                                     # l'anno costa 10 mesi
+MESI_ANNO = 11                                     # l'anno costa 11 mesi (uno in regalo; fino al 27/12/2026 due)
 MONTE = {5: 5000, 15: 10000, 50: 20000}            # crediti a settimana del monte, per fascia
 MONTE_PROVA = 2000                                 # in prova: un assaggio
-VERSIONE_CONDIZIONI_TEAM = "2026-12-26"  # le condizioni del Team (/condizioni-team) che chi paga ha accettato
-POTENZIATO = 4900                                  # centesimi al mese per un posto potenziato (l'anno: 10 mesi)
+VERSIONE_CONDIZIONI_TEAM = "2026-12-27"  # le condizioni del Team (/condizioni-team) che chi paga ha accettato
+POTENZIATO = 4900                                  # centesimi al mese per un posto potenziato (l'anno: 11 mesi)
 LIMITE_PREDEFINITO = 0.25                          # senza un limite scelto: un quarto della scorta a persona
 PACCHETTI_TEAM = (25, 50, 100)                     # euro: crediti in piu' per il Team (crediti.crediti_per_euro)
 PERIODI = ("mese", "anno")
@@ -132,7 +132,8 @@ def _potenziato_del_prezzo(p: dict) -> str | None:
     periodo = {"month": "mese", "year": "anno"}.get((p.get("recurring") or {}).get("interval") or "")
     if (p.get("metadata") or {}).get("tipo") != "team_potenziato" or not periodo:
         return None
-    return periodo if int(p.get("unit_amount") or 0) == prezzo_potenziato(periodo) else None
+    # Chi l'ha preso quando l'anno costava 10 mesi tiene il suo prezzo.
+    return periodo if int(p.get("unit_amount") or 0) in (prezzo_potenziato(periodo), POTENZIATO * (10 if periodo == "anno" else 1)) else None
 
 
 async def _prezzo_potenziato_stripe(periodo: str) -> str:
@@ -190,6 +191,7 @@ def _riassunto(sub: dict) -> dict:
             "fine": _iso(sub.get("current_period_end") or voce.get("current_period_end")),
             "disdetto": bool(sub.get("cancel_at_period_end") or sub.get("cancel_at")),
             "prova_fino": _iso(sub.get("trial_end")) if sub.get("status") == "trialing" else "",
+            "programma": _pg()._id(sub.get("schedule")),  # il passaggio al mese a fine anno
             "prezzo": int((voce.get("price") or {}).get("unit_amount") or 0), "creato": int(sub.get("created") or 0)}
 
 
@@ -233,8 +235,10 @@ def _salva(tid: str, r: dict) -> tuple[dict, list[str]]:
         else:
             ab.pop("insoluto_dal", None)
         ab.update({k: r[k] for k in ("id", "persone", "periodo", "stato", "voce", "fine", "disdetto", "prova_fino", "prezzo", "creato")},
-                  chi=r.get("chi") or "", potenziati=int(r.get("potenziati") or 0), voce_potenziati=str(r.get("voce_potenziati") or ""),
+                  programma=str(r.get("programma") or ""), chi=r.get("chi") or "", potenziati=int(r.get("potenziati") or 0), voce_potenziati=str(r.get("voce_potenziati") or ""),
                   piano="plus", controllato=time.time())
+        if not r.get("programma"):
+            ab.pop("poi_persone", None)
         t["abbonamento"] = ab
         segna_posti(t)
         if r["stato"] in STATI_VIVI:
@@ -361,12 +365,36 @@ async def scegli(username: str, persone: int, periodo: str, base: str = "", acce
     return {"url": sessione["url"]}
 
 
+async def _programma(ab: dict, persone: int) -> None:
+    """Il Team torna a pagare ogni mese quando finisce l'anno pagato, coi posti potenziati che ha adesso."""
+    pg = _pg()
+    await pg.libera_programma(ab)
+    voci = [(await _prezzo_stripe(persone, "mese"), 1)]
+    if int(ab.get("potenziati") or 0):
+        voci.append((await _prezzo_potenziato_stripe("mese"), int(ab["potenziati"])))
+    await pg.programma_mese(ab["id"], voci)
+    if ab.get("team"):
+        await asyncio.to_thread(team.cambia, ab["team"], lambda x: x.setdefault("abbonamento", {}).__setitem__("poi_persone", persone))
+
+
 async def _cambia(t: dict, ab: dict, persone: int, periodo: str) -> dict:
     pg = _pg()
     if ab.get("stato") == "past_due":
         raise pg.PagamentoError("L'ultimo rinnovo non è stato pagato: prima aggiorna la carta in «Carta e fatture».")
+    data = pg._giorno(ab.get("fine") or "")
     if (ab.get("persone"), ab.get("periodo")) == (persone, periodo):
-        return {"fatto": True, "testo": "È già la fascia del Team."}
+        if not ab.get("programma"):
+            return {"fatto": True, "testo": "È già la fascia del Team."}
+        await pg.libera_programma(ab)  # aveva chiesto di tornare al mese: ci ripensa
+        await _registra(await pg._stripe("GET", f"/subscriptions/{ab['id']}"))
+        return {"fatto": True, "testo": f"Fatto: il Team continua come adesso, anche dopo il {data}."}
+    in_prova = ab.get("stato") == "trialing"
+    if ab.get("periodo") == "anno" and periodo == "mese" and not in_prova:
+        # Con un programma, non cambiando il prezzo adesso: Stripe addebiterebbe subito il mese e l'anno pagato andrebbe perso.
+        await _programma({**ab, "team": t["id"]}, persone)
+        await _registra(await pg._stripe("GET", f"/subscriptions/{ab['id']}"))
+        return {"fatto": True, "testo": f"Fatto: dal {data} il Team è fino a {persone} persone, {pg._euro(prezzo(persone, 'mese'))} al mese. "
+                "Fino ad allora resta quello che avete già pagato."}
     # Si paga subito solo quando si sale di prezzo: passare dall'anno al mese (o scendere di fascia) vale dal
     # rinnovo, e intanto resta quello che e' gia' pagato.
     sale = prezzo(persone, periodo) > int(ab.get("prezzo") or 0) and not (ab.get("periodo") == "anno" and periodo == "mese")
@@ -374,13 +402,26 @@ async def _cambia(t: dict, ab: dict, persone: int, periodo: str) -> dict:
     if ab.get("voce_potenziati") and periodo != ab.get("periodo"):
         dati.update({"items[1][id]": ab["voce_potenziati"], "items[1][price]": await _prezzo_potenziato_stripe(periodo)})
     if sale:
-        pg._controlla_vendita()
         dati.update({"proration_behavior": "always_invoice", "payment_behavior": "pending_if_incomplete"})
     else:
         dati["proration_behavior"] = "none"
+    if periodo != ab.get("periodo"):  # il periodo nuovo parte da oggi; in prova invece resta gratis fino al suo giorno
+        fine = _pg().piani._data(ab.get("prova_fino") or ab.get("fine")) if in_prova else None
+        if fine:
+            dati.update({"proration_behavior": "none", "trial_end": str(int(fine.timestamp()))})
+        elif not in_prova:
+            dati["billing_cycle_anchor"] = "now"
+    if in_prova:
+        dati.pop("payment_behavior", None)  # non c'e' ancora niente da pagare
+    if sale:
+        pg._controlla_vendita()
+    tornava = bool(ab.get("programma") and ab.get("periodo") == "anno")
+    await pg.libera_programma(ab)
     try:
         sub = await pg._stripe("POST", f"/subscriptions/{ab['id']}", dati)
     except pg.ErroreStripe as exc:
+        if tornava:  # il cambio non c'e' stato: il ritorno al mese resta com'era
+            await _programma({**ab, "team": t["id"], "programma": ""}, int(ab.get("poi_persone") or ab["persone"]))
         raise pg.PagamentoError("Il cambio non è riuscito: riprova tra poco.") from exc
     if sub.get("pending_update"):
         return {"fatto": False, "testo": "La banca chiede una conferma: apri «Carta e fatture» per completare il pagamento."}
@@ -390,11 +431,15 @@ async def _cambia(t: dict, ab: dict, persone: int, periodo: str) -> dict:
         await asyncio.to_thread(team.cambia, t["id"], lambda x: x.setdefault("abbonamento", {}).__setitem__("persone_fino", pf))
     await _registra(sub)
     quanto = pg._euro(prezzo(persone, periodo)) + (" all'anno" if periodo == "anno" else " al mese")
+    if in_prova:
+        return {"fatto": True, "testo": f"Fatto: quando finisce la prova, il {data}, il Team è fino a {persone} persone, {quanto}."}
     if not sale:
         return {"fatto": True, "testo": f"Fatto: dal rinnovo del {pg._giorno(ab.get('fine') or '')} il Team è fino a "
                 f"{persone} persone, {quanto}. Fino ad allora resta quello che avete già pagato."}
     return {"fatto": True, "testo": f"Fatto: ora il Team è fino a {persone} persone, {quanto}."
-            + (" La differenza per i giorni che restano è stata addebitata adesso." if ab.get("stato") != "trialing" else "")}
+            + ("" if in_prova else " Avete pagato l'anno, meno i giorni del mese non usati: l'anno parte da oggi." if periodo != ab.get("periodo")
+               else " La differenza per i giorni che restano è stata addebitata adesso.")
+            + (" Il ritorno al mese è annullato: se lo volete ancora, sceglietelo di nuovo." if tornava else "")}
 
 
 async def potenzia(username: str, persona: str, si: bool) -> dict:
@@ -421,6 +466,7 @@ async def potenzia(username: str, persona: str, si: bool) -> dict:
     if not libera:
         scelti = scelti + [persona] if si else [u for u in scelti if u != persona]
     quanti = len(scelti)
+    await pg.libera_programma(ab)  # il ritorno al mese si rimette sotto, coi posti nuovi
     try:
         if ab.get("voce_potenziati"):
             if quanti:
@@ -435,6 +481,8 @@ async def potenzia(username: str, persona: str, si: bool) -> dict:
                 "subscription": ab["id"], "price": await _prezzo_potenziato_stripe(ab.get("periodo") or "mese"), "quantity": "1",
                 "proration_behavior": "always_invoice", "payment_behavior": "pending_if_incomplete"})
     except pg.ErroreStripe as exc:
+        if ab.get("programma") and ab.get("periodo") == "anno":
+            await _programma({**ab, "team": t["id"], "programma": ""}, int(ab.get("poi_persone") or ab["persone"]))
         raise pg.PagamentoError("Il cambio non è riuscito: riprova tra poco.") from exc
 
     def metti(x: dict) -> None:
@@ -443,6 +491,9 @@ async def potenzia(username: str, persona: str, si: bool) -> dict:
 
     await asyncio.to_thread(team.cambia, t["id"], metti)
     sub = await pg._stripe("GET", f"/subscriptions/{ab['id']}")
+    if ab.get("programma") and ab.get("periodo") == "anno" and not sub.get("pending_update"):
+        await _programma({**_riassunto(sub), "team": t["id"]}, int(ab.get("poi_persone") or ab["persone"]))
+        sub = await pg._stripe("GET", f"/subscriptions/{ab['id']}")
     await _registra(sub)
     quanto = pg._euro(prezzo_potenziato(ab.get("periodo") or "mese")) + (" all'anno" if ab.get("periodo") == "anno" else " al mese")
     if si and sub.get("pending_update"):  # non ancora pagato: finche' non lo e' il posto non vale (_coi_posti)
@@ -463,6 +514,7 @@ async def disdici(username: str, riattiva: bool = False) -> dict:
         raise pg.PagamentoError("Il Team non ha un abbonamento attivo.")
     if riattiva:
         await _senza_doppio(t)
+    await pg.libera_programma(ab)
     sub = await pg._stripe("POST", f"/subscriptions/{ab['id']}", {"cancel_at_period_end": "false" if riattiva else "true"})
     salvato = await _registra(sub) or {}
     if riattiva:

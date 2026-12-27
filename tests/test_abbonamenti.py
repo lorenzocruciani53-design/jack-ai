@@ -39,6 +39,7 @@ class FintoStripe:
         self.rifiuta_addebito = ""   # codice del prossimo addebito senza l'utente (es. insufficient_funds)
         self.conferma_banca = False  # il prossimo cambio verso l'alto chiede la conferma della banca
         self.portale_spento = False
+        self.programma_rotto = False
         self.rete_giu = 0            # quante richieste far cadere (rete)
         self.errore_cancella = False
 
@@ -106,6 +107,26 @@ class FintoStripe:
             if d.get("expand[]") == "setup_intent" and s.get("setup_intent"):
                 s["setup_intent"] = self.ogg[s["setup_intent"]]
             return 200, s
+        if parti[0] == "subscription_schedules":
+            if len(parti) == 1:
+                s = self.ogg[d["from_subscription"]]
+                assert not s.get("schedule") and set(d) == {"from_subscription"}, "un programma per volta, creato da solo"
+                v = s["items"]["data"][0]
+                pr = self.nuovo("sub_sched", subscription=s["id"], phases=[{"start_date": v["current_period_start"], "end_date": v["current_period_end"],
+                                "items": [{"price": v["price"]["id"], "quantity": 1}], "discounts": []}])
+                s["schedule"] = pr["id"]
+                return 200, pr
+            pr = self.ogg[parti[1]]
+            if parti[-1] == "release":
+                self.ogg[pr["subscription"]]["schedule"] = None
+                return 200, pr
+            if self.programma_rotto:
+                self.programma_rotto = False
+                return 400, {"error": {"message": "no"}}
+            assert d["phases[0][start_date]"] == str(pr["phases"][0]["start_date"]) and d["phases[0][end_date]"] == str(pr["phases"][0]["end_date"])
+            assert d["phases[0][items][0][price]"] == pr["phases"][0]["items"][0]["price"] and d["end_behavior"] == "release"
+            pr["poi"] = self.ogg[d["phases[1][items][0][price]"]]
+            return 200, pr
         if parti[0] == "subscriptions" and len(parti) == 2:
             s = self.ogg.get(parti[1])
             if not s:
@@ -115,6 +136,7 @@ class FintoStripe:
                 s["prorate"] = d.get("prorate")
                 return 200, s
             if m == "POST":
+                assert not s.get("schedule"), "prima si toglie il programma: se no Stripe rimette quello che era programmato"
                 if "cancel_at_period_end" in d:
                     s["cancel_at_period_end"] = d["cancel_at_period_end"] == "true"
                     s["cancel_at"] = s["items"]["data"][0]["current_period_end"] if s["cancel_at_period_end"] else None
@@ -127,7 +149,13 @@ class FintoStripe:
                         self.conferma_banca = False
                         fattura = self.nuovo("in", object="invoice", hosted_invoice_url="https://invoice.stripe.com/i/conferma")
                         return 200, {**s, "pending_update": {"subscription_items": [{"price": nuovo["id"]}]}, "latest_invoice": fattura}
+                    vecchio = s["items"]["data"][0]["price"]
                     s["items"]["data"][0]["price"] = nuovo
+                    if vecchio["recurring"] != nuovo["recurring"] and s["status"] == "active":  # come Stripe: il periodo riparte adesso e si paga
+                        giorni = 365 if nuovo["recurring"]["interval"] == "year" else 30
+                        s["items"]["data"][0].update(current_period_start=int(time.time()), current_period_end=int(time.time()) + giorni * 86400)
+                        s["ultimo_conguaglio"] = d.get("proration_behavior")
+                        return 200, {**s, "latest_invoice": self.nuovo("in", object="invoice", hosted_invoice_url="", amount_paid=nuovo["unit_amount"] - vecchio["unit_amount"])}
                     s["ultimo_conguaglio"] = d.get("proration_behavior")
                     if d.get("trial_end") == "now":  # la prova finisce: si paga adesso, il mese parte da oggi
                         s.update(status="active", trial_end=None, fine_prova_ora=True)
@@ -765,22 +793,89 @@ avviso_stripe(cc, "charge.refunded", {"id": "ch_basil", "object": "charge", "amo
                                       "payment_intent": pi2, "customer": S.ogg[sub2]["customer"], "metadata": {"username": "carla"}})
 chk("rimborso intero di un abbonamento (senza fattura sull'addebito): abbonamento chiuso", S.ogg[sub2]["status"] == "canceled")
 
-# Piano annuale (10 mesi al prezzo di 12) e codici sconto nella pagina di Stripe.
+# Piano annuale (12 mesi al prezzo di 11) e codici sconto nella pagina di Stripe.
 users.registra("yuri", "yuri@prova.it", "segreta123", confermata=True)
 preferenze.aggiorna_interni("yuri", lambda d: d.__setitem__("_prova", {"piano": "plus", "fino": "2020-01-01T00:00:00+00:00"}))
 cy = entra("yuri")
 r = cy.post("/api/pagamenti/piano", json={"piano": "pro", "consenso": True, "annuale": True})
 inviati = S.ultima("POST", "/checkout/sessions")
 prezzo_anno = S.ogg[inviati["line_items[0][price]"]]
-chk("annuale: prezzo di Pro all'anno (1000 €) creato da solo, codici sconto ammessi",
-    r.status_code == 200 and prezzo_anno["unit_amount"] == 100000 and prezzo_anno["recurring"] == {"interval": "year"}
-    and prezzo_anno["lookup_key"] == "jack_pro_anno_100000" and inviati.get("allow_promotion_codes") == "true", (r.text, inviati))
+chk("annuale: prezzo di Pro all'anno (1100 €) creato da solo, codici sconto ammessi",
+    r.status_code == 200 and prezzo_anno["unit_amount"] == 110000 and prezzo_anno["recurring"] == {"interval": "year"}
+    and prezzo_anno["lookup_key"] == "jack_pro_anno_110000" and inviati.get("allow_promotion_codes") == "true", (r.text, inviati))
 cs_yuri = S.paga([o for o in S.ogg if o.startswith("cs_")][-1])
 cy.post("/api/pagamenti/conferma", json={"sessione": cs_yuri["id"]})
 ab_yuri = cy.get("/api/whoami").json()["pagamenti"]["abbonamento"]
 chk("annuale: Pro attivo, si vede che e' all'anno", piani.piano_di("yuri") == "pro" and ab_yuri["annuale"] is True
-    and ab_yuri["prezzo"] == 100000, ab_yuri)
-chk("i prezzi all'anno arrivano all'app", cy.get("/api/whoami").json()["pagamenti"]["prezzi_anno"]["plus"] == 20000)
+    and ab_yuri["prezzo"] == 110000, ab_yuri)
+chk("i prezzi all'anno arrivano all'app", cy.get("/api/whoami").json()["pagamenti"]["prezzi_anno"]["plus"] == 22000)
+
+# Dal mese all'anno e ritorno (27/12/2026).
+def periodo(c, annuale):
+    return c.post("/api/pagamenti/periodo", json={"annuale": annuale})
+
+def ab_di(c):
+    return c.get("/api/whoami").json()["pagamenti"]["abbonamento"]
+
+def sub_di(nome):
+    return S.ogg[preferenze.interni(nome)["_abbonamento"]["id"]]
+
+def abbona(nome, piano, annuale=False, prova=False):
+    users.registra(nome, f"{nome}@prova.it", "segreta123", confermata=True)
+    if not prova:
+        preferenze.aggiorna_interni(nome, lambda d: d.__setitem__("_prova", dict(finita)))
+    c = entra(nome)
+    c.post("/api/pagamenti/piano", json={"piano": piano, "consenso": True, "annuale": annuale})
+    c.post("/api/pagamenti/conferma", json={"sessione": S.paga([o for o in S.ogg if o.startswith("cs_")][-1])["id"]})
+    return c
+
+fine_anno = ab_di(cy)["rinnovo"]
+chk("anno: «Passa all'anno» quando e' gia' all'anno, no", periodo(cy, True).status_code == 400)
+r = periodo(cy, False)
+chk("anno -> mese: niente addebito, l'anno resta e il mese e' programmato", r.status_code == 200 and "100 €" in r.json()["testo"] and fine_anno in r.json()["testo"]
+    and ab_di(cy)["poi_mese"] and ab_di(cy)["annuale"] and ab_di(cy)["rinnovo"] == fine_anno
+    and S.ogg[sub_di("yuri")["schedule"]]["poi"]["unit_amount"] == 10000, r.text)
+chk("anno -> mese due volte: detto che e' gia' cosi'", periodo(cy, False).status_code == 400)
+r = periodo(cy, True)
+chk("ci ripensa: resta all'anno, senza pagare", r.status_code == 200 and not ab_di(cy)["poi_mese"] and not sub_di("yuri")["schedule"], r.text)
+S.programma_rotto = True
+r = periodo(cy, False)
+chk("programma non riuscito: detto, e non resta a meta'", r.status_code == 400 and not sub_di("yuri")["schedule"] and not ab_di(cy)["poi_mese"], r.text)
+periodo(cy, False)
+r = cy.post("/api/pagamenti/piano", json={"piano": "max", "consenso": True})
+chk("sale di piano: tornera' al mese lo stesso, col piano nuovo", r.status_code == 200 and "200 €" in r.json()["testo"] and "al mese" in r.json()["testo"]
+    and S.ogg[sub_di("yuri")["schedule"]]["poi"]["unit_amount"] == 20000 and ab_di(cy)["poi_mese"] and ab_di(cy)["piano"] == "max", r.text)
+r = cy.post("/api/pagamenti/disdici", json={})
+chk("disdice: il programma sparisce", r.status_code == 200 and not sub_di("yuri")["schedule"] and ab_di(cy)["disdetto"] and not ab_di(cy)["poi_mese"], r.text)
+chk("disdetto: prima si riattiva", periodo(cy, False).status_code == 400)
+
+cz = abbona("zeno", "plus")
+S.conferma_banca = True
+r = periodo(cz, True)
+chk("mese -> anno: se la banca chiede conferma si va sulla sua pagina e resta al mese", r.json().get("url", "").startswith("https://invoice.stripe.com") and not ab_di(cz)["annuale"], r.text)
+r = periodo(cz, True)
+dati = S.ultima("POST", f"/subscriptions/{sub_di('zeno')['id']}")
+chk("mese -> anno: subito, col conguaglio, e l'anno parte da oggi", r.status_code == 200 and ab_di(cz)["annuale"] and ab_di(cz)["prezzo"] == 22000
+    and dati["proration_behavior"] == "always_invoice" and dati["billing_cycle_anchor"] == "now" and "200 €" in r.json()["testo"]
+    and sub_di("zeno")["items"]["data"][0]["current_period_end"] > time.time() + 360 * 86400, r.text)
+sub_di("zeno")["status"] = "past_due"
+chk("rinnovo non pagato: prima la carta", "carta" in periodo(cz, False).json().get("detail", periodo(cz, False).text))
+
+cw = abbona("wanda", "plus", prova=True)
+fine_prova = sub_di("wanda")["trial_end"]
+r = periodo(cw, True)
+dati = S.ultima("POST", f"/subscriptions/{sub_di('wanda')['id']}")
+chk("in prova: cambia senza addebito e la prova resta fino al suo giorno", r.status_code == 200 and sub_di("wanda")["status"] == "trialing" and ab_di(cw)["annuale"]
+    and dati["proration_behavior"] == "none" and abs(int(dati["trial_end"]) - fine_prova) < 2 and "gratis" in r.json()["testo"], r.text)
+r = periodo(cw, False)
+chk("in prova si torna al mese subito, senza programma", r.status_code == 200 and not ab_di(cw)["annuale"] and not sub_di("wanda").get("schedule"), r.text)
+
+cu = abbona("ugo", "max")
+cu.post("/api/pagamenti/piano", json={"piano": "plus", "consenso": True})
+chk("sta gia' scendendo di piano: si cambia dopo", periodo(cu, True).status_code == 400 and not ab_di(cu)["annuale"])
+users.registra("nino", "nino@prova.it", "segreta123", confermata=True)
+r = periodo(entra("nino"), True)
+chk("senza abbonamento: no", r.status_code == 400 and "abbonamento attivo" in r.text, r.text)
 
 print("\nTUTTO OK" if ok else "\nCI SONO ERRORI")
 sys.exit(0 if ok else 1)

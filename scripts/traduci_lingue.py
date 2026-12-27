@@ -960,7 +960,9 @@ def _scrivi(codice: str, voci: dict[str, str]) -> None:
     if codice == "fr":  # lo spazio prima di «? ! : ; »» in francese non va a capo: un punto di domanda da solo sotto la frase e' brutto
         voci = {k: re.sub(r"(?<=\S) (?=[?!:;»%](?:\W|$))|(?<=«) ", "\u00a0", v) for k, v in voci.items()}
     testo = json.dumps(dict(sorted(voci.items())), ensure_ascii=False, separators=(",", ":"))
-    (CARTELLA / f"{codice}.js").write_text(f"window.JACK_LINGUA={testo};\n", encoding="utf-8")
+    nuovo = CARTELLA / f"{codice}.js.nuovo"  # prima a parte: col PC senza memoria la scrittura si fermava a meta' e il file restava vuoto
+    nuovo.write_text(f"window.JACK_LINGUA={testo};\n", encoding="utf-8")
+    nuovo.replace(CARTELLA / f"{codice}.js")
 
 
 def traduci(codice: str, frasi: list[str]) -> None:

@@ -73,11 +73,29 @@ class Finto:
             voce = next(v for v in s["items"]["data"] if v["id"] == parti[1])
             voce["quantity"] = int(d["quantity"])
             return httpx.Response(200, json=voce)
+        if parti[0] == "subscription_schedules":
+            if len(parti) == 1:
+                s = self.ogg[d["from_subscription"]]
+                assert not s.get("schedule")
+                pr = self.nuovo("sub_sched", subscription=s["id"], phases=[{"start_date": 1, "end_date": 1900000000, "items": [
+                    {"price": v["price"]["id"], "quantity": v.get("quantity") or 1} for v in s["items"]["data"]]}])
+                s["schedule"] = pr["id"]
+            else:
+                pr = self.ogg[parti[1]]
+                if parti[-1] == "release":
+                    self.ogg[pr["subscription"]]["schedule"] = None
+                else:
+                    pr["poi"] = [(self.ogg[d[f"phases[1][items][{i}][price]"]]["unit_amount"], int(d[f"phases[1][items][{i}][quantity]"]))
+                                 for i in range(3) if f"phases[1][items][{i}][price]" in d]
+            return httpx.Response(200, json=pr)
         if parti[0] == "subscriptions":
             s = self.ogg[parti[1]]
             if req.method == "POST":
+                assert not s.get("schedule"), "prima si toglie il programma"
                 if "items[0][price]" in d:
                     s["items"]["data"][0]["price"] = self.ogg[d["items[0][price]"]]
+                if "items[1][price]" in d:
+                    next(v for v in s["items"]["data"] if v["id"] == d["items[1][id]"])["price"] = self.ogg[d["items[1][price]"]]
                 if "cancel_at_period_end" in d:
                     s["cancel_at_period_end"] = d["cancel_at_period_end"] == "true"
             return httpx.Response(200, json=s)
@@ -328,6 +346,32 @@ for u in ("rino", "nina", "luca"):
     a(TP.potenzia("capo", u, False))
 ver(team.leggi(tid)["abbonamento"]["potenziati"] == 0 and not TP.potenziato("luca"), "tolti tutti: nessun posto resta acceso")
 crediti._ora = vera_ora
+
+# --- dal mese all'anno e ritorno (27/12/2026): l'anno costa 11 mesi, il ritorno vale a fine anno
+ver(TP.prezzo(5, "anno") == 53900 and TP.prezzo_potenziato("anno") == 53900, "l'anno costa 11 mesi")
+ver(TP._potenziato_del_prezzo({"currency": "eur", "unit_amount": 49000, "recurring": {"interval": "year"}, "metadata": {"tipo": "team_potenziato"}}) == "anno",
+    "chi ha preso il posto potenziato a 490 € l'anno lo tiene")
+a(TP.potenzia("capo", "luca", True))
+r = a(TP.scegli("capo", 50, "anno"))
+ab_t = lambda: team.leggi(tid)["abbonamento"]
+sub_t = lambda: S.ogg[ab_t()["id"]]
+ultima = [x for x in S.richieste if x[1].startswith("/subscriptions/") and x[0] == "POST"][-1][2]
+ver(r["fatto"] and ab_t()["periodo"] == "anno" and ultima["billing_cycle_anchor"] == "now" and ultima["proration_behavior"] == "always_invoice"
+    and "l'anno parte da oggi" in r["testo"] and {v["price"]["unit_amount"] for v in sub_t()["items"]["data"]} == {218900, 53900}, "Team dal mese all'anno, posti compresi", r)
+prima = len([x for x in S.richieste if x[1].startswith("/subscriptions/") and x[0] == "POST"])
+r = a(TP.scegli("capo", 50, "mese"))
+ver(r["fatto"] and ab_t()["periodo"] == "anno" and ab_t()["programma"] and S.ogg[sub_t()["schedule"]]["poi"] == [(19900, 1), (4900, 1)]
+    and prima == len([x for x in S.richieste if x[1].startswith("/subscriptions/") and x[0] == "POST"]), "Team dall'anno al mese: programmato, niente addebito adesso", r)
+a(TP.potenzia("capo", "olga", True))
+ver(S.ogg[sub_t()["schedule"]]["poi"] == [(19900, 1), (4900, 2)] and ab_t()["poi_persone"] == 50, "un posto in più: il ritorno al mese si riscrive coi posti nuovi")
+r = a(TP.scegli("capo", 50, "anno"))
+ver(r["fatto"] and not ab_t()["programma"] and "poi_persone" not in ab_t() and not sub_t()["schedule"], "ci ripensano: restano all'anno", r)
+a(TP.scegli("capo", 50, "mese"))
+a(TP.disdici("capo"))
+ver(ab_t()["disdetto"] and not ab_t()["programma"], "disdetta: il programma sparisce")
+a(TP.disdici("capo", riattiva=True))
+for u in ("olga", "luca"):
+    a(TP.potenzia("capo", u, False))
 
 # --- rotte
 from fastapi.testclient import TestClient

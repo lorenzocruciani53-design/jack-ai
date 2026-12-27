@@ -401,14 +401,14 @@ t += sezione("Fiducia", "Le regole sono chiare.", "", None,
   + scheda("I dati sono vostri", "I dati del Team non servono ad addestrare modelli di IA. Esporti tutto quando vuoi: Excel, PDF, fatture, verbali e chat, anche a Team fermo.")
   + scheda("Il Team non resta senza capo", "Se chi decide elimina il suo account, prende il suo posto un amministratore. Il Team è dell'azienda, non di una persona.") + '</div>', id_="fiducia")
 t += sezione("Prezzi", "Un prezzo per tutto il Team.", "", "Non si paga a persona. Ognuno ha Jack con le funzioni di Plus, senza limite a ore: l'uso arriva da una scorta in comune che si ricarica ogni lunedì. Jack Code si accende tra i moduli del Team.",
-  '<div class="periodo" data-periodo><button type="button" aria-pressed="true" data-p="m">Mensile</button><button type="button" aria-pressed="false" data-p="a">Annuale <span>2 mesi gratis</span></button></div>'
+  '<div class="periodo" data-periodo><button type="button" aria-pressed="true" data-p="m">Mensile</button><button type="button" aria-pressed="false" data-p="a">Annuale <span>1 mese gratis</span></button></div>'
   '<div class="tre">'
-  '<div class="piano-breve evid"><h3>Fino a 5 persone</h3><div class="prezzo" data-m="49 € <small>/ mese</small>" data-a="490 € <small>/ anno</small>">49 € <small>/ mese</small></div><p>Per la piccola ditta o lo studio. Una scorta comune per tutti.</p>' + prova("Prova 14 giorni gratis", dove="/team", miei="Prova 14 giorni gratis") + '</div>'
-  '<div class="piano-breve"><h3>Fino a 15 persone</h3><div class="prezzo" data-m="99 € <small>/ mese</small>" data-a="990 € <small>/ anno</small>">99 € <small>/ mese</small></div><p>Per l\'azienda che cresce. Il doppio della scorta comune.</p>' + prova("Prova 14 giorni gratis", "secondo", dove="/team", miei="Prova 14 giorni gratis") + '</div>'
-  '<div class="piano-breve"><h3>Fino a 50 persone</h3><div class="prezzo" data-m="199 € <small>/ mese</small>" data-a="1.990 € <small>/ anno</small>">199 € <small>/ mese</small></div><p>Per più reparti e cantieri. Quattro volte la scorta comune.</p>' + prova("Prova 14 giorni gratis", "secondo", dove="/team", miei="Prova 14 giorni gratis") + '</div>'
+  '<div class="piano-breve evid"><h3>Fino a 5 persone</h3><div class="prezzo" data-m="49 € <small>/ mese</small>" data-a="539 € <small>/ anno</small>">49 € <small>/ mese</small></div><p>Per la piccola ditta o lo studio. Una scorta comune per tutti.</p>' + prova("Prova 14 giorni gratis", dove="/team", miei="Prova 14 giorni gratis") + '</div>'
+  '<div class="piano-breve"><h3>Fino a 15 persone</h3><div class="prezzo" data-m="99 € <small>/ mese</small>" data-a="1.089 € <small>/ anno</small>">99 € <small>/ mese</small></div><p>Per l\'azienda che cresce. Il doppio della scorta comune.</p>' + prova("Prova 14 giorni gratis", "secondo", dove="/team", miei="Prova 14 giorni gratis") + '</div>'
+  '<div class="piano-breve"><h3>Fino a 50 persone</h3><div class="prezzo" data-m="199 € <small>/ mese</small>" data-a="2.189 € <small>/ anno</small>">199 € <small>/ mese</small></div><p>Per più reparti e cantieri. Quattro volte la scorta comune.</p>' + prova("Prova 14 giorni gratis", "secondo", dove="/team", miei="Prova 14 giorni gratis") + '</div>'
   '</div>'
   '<div class="potenziato-b"><div><span class="tag-p">Per chi lavora tanto</span><h3>Posto potenziato</h3><p>Dallo a chi usa Jack tutto il giorno: 2,5 volte l\'uso di Plus tutto suo, che non tocca la scorta del Team. Lo aggiungi o lo togli quando vuoi.</p></div>'
-  '<div class="prezzo" data-m="+49 € <small>/ mese a persona</small>" data-a="+490 € <small>/ anno a persona</small>">+49 € <small>/ mese a persona</small></div></div>'
+  '<div class="prezzo" data-m="+49 € <small>/ mese a persona</small>" data-a="+539 € <small>/ anno a persona</small>">+49 € <small>/ mese a persona</small></div></div>'
   + '<p class="nota-fondo"><span>Prezzi IVA inclusa. Prova di 14 giorni senza carta, una volta per persona.</span> '
   + o_se("vendita", "Disdici quando vuoi: hai 30 giorni per esportare tutto.", "Gli abbonamenti aprono a breve: intanto provate Jack Team gratis.") + '</p>', id_="prezzi")
 t += sezione("Domande", "Domande su Jack Team", "", None, '<div class="domande">'
@@ -444,7 +444,7 @@ p = '''<section class="testata-pag">
   <p>''' + o_se("vendita", "Inizia gratis: i primi 7 giorni hai Plus in regalo, senza carta. Poi scegli tu, e cambi quando vuoi.",
                 "Gli abbonamenti aprono a breve: intanto provi Plus gratis per 7 giorni, senza carta.") + '''</p>
   <div class="scelta-piani" role="tablist" aria-label="Per chi"><button type="button" role="tab" aria-selected="true" data-vista="te">Per te</button><button type="button" role="tab" aria-selected="false" data-vista="team">Per il tuo team</button></div>
-  <div class="periodo" data-periodo><button type="button" aria-pressed="true" data-p="m">Mensile</button><button type="button" aria-pressed="false" data-p="a">Annuale <span>2 mesi gratis</span></button></div>
+  <div class="periodo" data-periodo><button type="button" aria-pressed="true" data-p="m">Mensile</button><button type="button" aria-pressed="false" data-p="a">Annuale <span>1 mese gratis</span></button></div>
 </section>
 
 <section class="sezione entra" style="margin-top:34px">
@@ -452,27 +452,27 @@ p = '''<section class="testata-pag">
 ''' + card("Gratis", "0 €", "0 €<em>&nbsp;</em>", "Per conoscere Jack", False, [
     "Fino a 50 messaggi al giorno, i primi 20 al meglio", "Chat con Jack, scritta e a voce, con 8 voci", "Ricerca sul web e lettura di file, foto, audio e video",
     "Memoria: si ricorda di te e di cosa stai facendo", "Promemoria con notifica, o Jack che ti chiama", "20 foto al giorno", "Siti, app e giochi: tre bozze gratis ogni volta"], "Inizia gratis", nota="Per sempre", miei=("Apri Jack", "/")) \
-  + card("Plus", M("20 €"), A("200 €", "16,67 €"), "Per ogni giorno", True, [
+  + card("Plus", M("20 €"), A("220 €", "18,33 €"), "Per ogni giorno", True, [
     ("profondo", "<b>Ragionamento profondo</b> per le domande difficili, col nostro modello più potente"),
     "<b>Jack Code</b>: lavora sul tuo computer, nei tuoi file",
     "<b>Usa il tuo PC</b> anche dal telefono: Paint, schermo, mouse e tastiera", "<b>Squadra di Jack</b>: 4 mani che lavorano insieme",
     ("profondo", "Risposte di tutti i giorni più brave di Gratis"), "Fino a 1.800 messaggi a settimana, tutti al meglio", "100 foto al giorno<!--TOP--><span>, e le <b>foto top</b> col modello migliore</span><!--/TOP-->",
     "Fino a 3 lavori in sottofondo insieme", "200 file al giorno, audio fino a 1 ora e 25 GB per i tuoi file", "Siti, app e giochi compresi, e un sito sempre online"], "Prova 7 giorni gratis", "Tutto di Gratis, e in più:", "7 giorni gratis, senza carta", badge="Il più completo per iniziare") \
-  + card("Pro", M("100 €"), A("1.000 €", "83,33 €"), "Per tutto il giorno", False, [
+  + card("Pro", M("100 €"), A("1.100 €", "91,67 €"), "Per tutto il giorno", False, [
     "<b>4,7 volte l'uso di Plus</b>: Jack Code dalla mattina alla sera", "Il limite delle ore riparte ogni 4 ore, non ogni 6", ("profondo", "Ragiona a fondo più spesso, anche sulle domande a metà tra facili e difficili"), "Fino a 5 lavori in sottofondo insieme e la squadra di Jack con 10 mani", "300 foto al giorno<!--TOP--><span>, e molte più foto top</span><!--/TOP-->",
     "Legge documenti lunghi in un colpo solo: una volta e mezzo Plus", "500 file al giorno e 50 GB per i tuoi file",
     "Siti, app e giochi compresi: più di quattro volte quelli di Plus"], o_se("vendita", "Scegli Pro", "Inizia gratis"), "Tutto di Plus, e in più:", "Le funzioni di Plus, più uso") \
-  + card("Max", M("200 €"), A("2.000 €", "166,67 €"), "Per chi non si ferma mai", False, [
+  + card("Max", M("200 €"), A("2.200 €", "183,33 €"), "Per chi non si ferma mai", False, [
     "<b>9,4 volte l'uso di Plus</b>, il doppio di Pro", "Nessun limite a ore: conta solo quello della settimana", ("profondo", "Ragiona a fondo appena una domanda chiede di pensare"), "Fino a 8 lavori in sottofondo insieme e la squadra di Jack con 20 mani", "1.000 foto al giorno<!--TOP--><span>, e ancora più foto top</span><!--/TOP-->",
     "Legge i documenti più lunghi: il doppio di Plus", "1.000 file al giorno e 100 GB per i tuoi file",
     "Fai lavorare Jack in sottofondo tutto il giorno"], o_se("vendita", "Scegli Max", "Inizia gratis"), "Tutto di Pro, e in più:", "Il massimo dell'uso") + '''  </div>
   <div class="piani tre-p" data-vede="team" hidden>
-''' + card("Team 5", M("49 €"), A("490 €", "40,83 €"), "Fino a 5 persone", True, [
+''' + card("Team 5", M("49 €"), A("539 €", "44,92 €"), "Fino a 5 persone", True, [
     "Ognuno ha Jack con le funzioni di Plus", "Jack Code, da accendere tra i moduli", "Nessun limite a ore: l'uso viene da una scorta comune, al massimo un quarto a testa", "Chat di tutto il Team, gruppi e chat a due", "Tavoli: i vostri Jack discutono e decidono",
     "Preventivi accettati online e fatture elettroniche", "Clienti e schede per il vostro settore"], "Prova 14 giorni gratis", nota="Per tutti, non a persona", badge="Per la piccola ditta", miei=("Prova 14 giorni gratis", "/team")) \
-  + card("Team 15", M("99 €"), A("990 €", "82,50 €"), "Fino a 15 persone", False, ["Tutto di Team 5", "Il doppio della scorta comune"], "Prova 14 giorni gratis", nota="Per tutti, non a persona", miei=("Prova 14 giorni gratis", "/team")) \
-  + card("Team 50", M("199 €"), A("1.990 €", "165,83 €"), "Fino a 50 persone", False, ["Tutto di Team 5", "Quattro volte la scorta comune"], "Prova 14 giorni gratis", nota="Per tutti, non a persona", miei=("Prova 14 giorni gratis", "/team")) \
-  + card("Posto potenziato", "+49 € <small>/ mese</small>", "+490 € <small>/ anno</small><em>40,83 € al mese</em>", "Per chi lavora tanto", False, [
+  + card("Team 15", M("99 €"), A("1.089 €", "90,75 €"), "Fino a 15 persone", False, ["Tutto di Team 5", "Il doppio della scorta comune"], "Prova 14 giorni gratis", nota="Per tutti, non a persona", miei=("Prova 14 giorni gratis", "/team")) \
+  + card("Team 50", M("199 €"), A("2.189 €", "182,42 €"), "Fino a 50 persone", False, ["Tutto di Team 5", "Quattro volte la scorta comune"], "Prova 14 giorni gratis", nota="Per tutti, non a persona", miei=("Prova 14 giorni gratis", "/team")) \
+  + card("Posto potenziato", "+49 € <small>/ mese</small>", "+539 € <small>/ anno</small><em>44,92 € al mese</em>", "Per chi lavora tanto", False, [
     "2,5 volte l'uso di Plus, tutto suo", "Non tocca la scorta del Team", "Uso per chi lavora tutto il giorno", "Lo dai e lo togli quando vuoi"], "Scopri Jack Team", nota="A persona, sopra la fascia", href="/scopri/team#prezzi") + '''  </div>
   <p class="nota-fondo" data-vede="te"><span>Prezzi IVA inclusa. Pro e Max hanno le stesse funzioni di Plus: cambia quanto puoi usarle.</span>''' + se("vendita", " <span>Disdici con un clic quando vuoi.</span>") + '''</p>
   <p class="nota-fondo" data-vede="team" hidden><span>Prezzi IVA inclusa. 14 giorni gratis senza carta.</span> <a href="/scopri/team">Scopri tutto quello che fa Jack Team</a></p>
@@ -518,7 +518,7 @@ p += sezione("Domande", "Domande frequenti", "", None, '<div class="domande">'
   + se("vendita", '<details><summary>Posso cambiare piano?</summary><p>Sì, quando vuoi. Se sali, il nuovo piano parte subito e paghi solo la differenza. Se scendi, cambia dal rinnovo successivo.</p></details>'
   '<details><summary>Come disdico? Posso avere un rimborso?</summary><p>Disdici con un clic in Impostazioni › Piano: il piano resta fino alla fine del periodo pagato. Entro 14 giorni dall\'acquisto puoi recedere e avere indietro la parte non usata.</p></details>') +
   '<details><summary>Quanti anni devo avere?</summary><p>Per usare Jack almeno 14. Per comprare un piano almeno 18, oppure tra 14 e 18 anni con il permesso di un genitore.</p></details>'
-  '<details><summary>Come si paga?</summary><p>' + o_se("vendita", "Con le pagine sicure di Stripe: carta e gli altri metodi che Stripe ti propone. I prezzi sono IVA inclusa. Con l\'annuale paghi 10 mesi e ne usi 12.",
+  '<details><summary>Come si paga?</summary><p>' + o_se("vendita", "Con le pagine sicure di Stripe: carta e gli altri metodi che Stripe ti propone. I prezzi sono IVA inclusa. Con l\'annuale paghi 11 mesi e ne usi 12.",
     "Per ora non si paga niente: gli abbonamenti aprono a breve. Intanto usi Gratis, e i primi 7 giorni hai Plus in regalo. Quando apriranno, si pagherà con le pagine sicure di Stripe.") + '</p></details>'
   '<details><summary>Che differenza c\'è tra Plus e Jack Team?</summary><p>Plus è per te. Jack Team è per l\'azienda: un prezzo per tutti, e ognuno ha Jack con le funzioni di Plus, più chat in comune, gruppi, Tavoli, clienti, preventivi e fatture. Jack Code si accende tra i moduli del Team.</p></details>'
   '</div>')

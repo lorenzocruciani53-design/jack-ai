@@ -72,6 +72,14 @@ async def api_disdici(request: Request):
     return await _pagamento(request, fare)
 
 
+@router.post("/api/pagamenti/periodo")
+async def api_periodo(request: Request):
+    """Lo stesso piano pagato ogni anno ({"annuale": true}, da subito) o ogni mese (dalla fine dell'anno pagato)."""
+    async def fare(user, corpo):
+        return await pagamenti.cambia_periodo(user, corpo.get("annuale") is True)
+    return await _pagamento(request, fare)
+
+
 @router.post("/api/pagamenti/portale")
 async def api_portale_pagamenti(request: Request):
     """«Carta e fatture»: indirizzo del portale clienti di Stripe."""

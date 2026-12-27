@@ -100,7 +100,7 @@ class ErroreStripe(PagamentoError):
 
 
 GIORNI_RECESSO = 14
-VERSIONE_CONDIZIONI = "2026-12-26"  # data delle Condizioni di vendita (/vendita)
+VERSIONE_CONDIZIONI = "2026-12-27"  # data delle Condizioni di vendita (/vendita)
 CONSENSO_MANCANTE = ("Per continuare spunta la casella: serve il tuo permesso per iniziare subito "
                      "(se poi cambi idea entro 14 giorni, paghi solo quello che hai usato).")
 
@@ -308,12 +308,13 @@ def _iso(secondi) -> str:
 
 
 def _giorno(iso: str) -> str:
-    """«17 gennaio» (ora italiana)."""
+    """«17 gennaio» (ora italiana); con l'anno se manca piu' di sei mesi: chi paga l'anno leggerebbe la data di oggi."""
     d = piani._data(iso)
     if not d:
         return ""
     d = d.astimezone(piani._fuso())
-    return f"{d.day} {MESI[d.month - 1]}"
+    lontano = d - datetime.now(timezone.utc) > timedelta(days=183)
+    return f"{d.day} {MESI[d.month - 1]}" + (f" {d.year}" if lontano else "")
 
 
 def _indirizzo(base: str) -> str:
@@ -599,6 +600,7 @@ def _riassunto(sub: dict) -> dict:
         "prova_fino": _iso(sub.get("trial_end")) if sub.get("status") == "trialing" else "",
         "creato": int(sub.get("created") or 0), "username": str((sub.get("metadata") or {}).get("username") or ""),
         "annuale": (prezzo.get("recurring") or {}).get("interval") == "year",
+        "programma": _id(sub.get("schedule")),  # il passaggio al mese a fine anno (programma_mese)
     }
 
 
@@ -652,7 +654,7 @@ def _applica_abbonamento(username: str, r: dict) -> tuple[dict, list[str]]:
             ab.pop("piano_fino", None)  # scaduto, o gia' superato da un piano uguale o piu' alto
         cambiato = bool(ab.get("piano_cambiato") or (ab.get("piano") and ab["piano"] != r["piano"]))
         ab.update({k: r[k] for k in ("id", "piano", "stato", "inizio", "fine", "disdetto", "fine_disdetta", "prezzo", "voce", "creato",
-                                     "prova_fino", "annuale")},
+                                     "prova_fino", "annuale", "programma")},
                   piano_cambiato=cambiato, controllato=time.time())
         ab["dal"] = _abbonato_dal(ab)  # resta lo stesso con i rinnovi, i cambi di piano, la disdetta e la riattivazione
         d["_abbonamento"] = ab
@@ -754,6 +756,12 @@ async def _avvisa_rinnovo_annuale(fattura: dict) -> None:
     r = _riassunto(sub)
     nome = await _utente_di(sub)
     if not nome or not r["annuale"] or sub.get("cancel_at_period_end") or sub.get("cancel_at"):
+        return
+    if r["programma"]:  # aveva chiesto di tornare al mese: da quel giorno paga ogni mese
+        _manda_email(nome, "Il tuo anno di Jack sta per finire", f"Jack {piani.NOMI.get(r['piano'], '')}: da pagare ogni mese",
+                     f"Il {_giorno(r['fine'] or '')} finisce l'anno che hai pagato. Come avevi chiesto, da quel giorno paghi "
+                     f"{prezzo_testo(r['piano'])}, IVA inclusa.",
+                     ["Se va bene così non devi fare niente.", "Se vuoi un altro anno, o vuoi disdire, vai in Impostazioni › Piano prima di quel giorno."])
         return
     importo = int(fattura.get("amount_due") or fattura.get("total") or r["prezzo"] or 0)
     _manda_email(nome, "Il tuo abbonamento annuale si rinnova", f"Jack {piani.NOMI.get(r['piano'], '')} si rinnova",
@@ -872,6 +880,7 @@ async def lascia_per_team(username: str) -> None:
     ab = await piano_che_si_rinnova(username)
     if not ab:
         return
+    await libera_programma(ab)
     ab = await _registra(username, await _stripe("POST", f"/subscriptions/{ab['id']}", {"cancel_at_period_end": "true"})) or ab
     piano = piani.NOMI[piani.piano_abbonamento(ab) or ab["piano"]]
     _manda_email(username, f"{piano} non si rinnova più", "Sei passato a Jack Team",
@@ -946,6 +955,110 @@ async def scegli_piano(username: str, piano: str, base: str = "", consenso: bool
     return {"url": await _pagina(username, dati)}
 
 
+async def libera_programma(ab: dict) -> None:
+    """Toglie il passaggio al mese programmato su Stripe (l'abbonamento resta com'e'). Va fatto prima di ogni altro cambio: finche'
+    c'e', Stripe rimette quello che era programmato."""
+    if not ab.get("programma"):
+        return
+    try:
+        await _stripe("POST", f"/subscription_schedules/{ab['programma']}/release")
+    except ErroreStripe as exc:
+        if exc.stato != 404:
+            raise PagamentoError("Il cambio non è riuscito: riprova tra poco.") from exc
+
+
+async def programma_mese(id_sub: str, voci: list[tuple[str, int]]) -> None:
+    """Dall'anno al mese, ma quando finisce l'anno gia' pagato. voci: (prezzo al mese, quantita'). Cambiando il prezzo subito Stripe
+    fa ripartire il periodo adesso e addebita il mese: l'anno pagato andrebbe perso. Con un programma il cambio aspetta la fine."""
+    try:
+        s = await _stripe("POST", "/subscription_schedules", {"from_subscription": id_sub})
+    except ErroreStripe as exc:
+        raise PagamentoError("Il cambio non è riuscito: riprova tra poco.") from exc
+    try:
+        ora = s["phases"][0]
+        dati = {"end_behavior": "release", "proration_behavior": "none",
+                "phases[0][start_date]": str(ora["start_date"]), "phases[0][end_date]": str(ora["end_date"]), "phases[0][proration_behavior]": "none",
+                "phases[1][iterations]": "1", "phases[1][proration_behavior]": "none", "phases[1][billing_cycle_anchor]": "phase_start"}
+        for i, voce in enumerate(ora["items"]):
+            dati[f"phases[0][items][{i}][price]"] = _id(voce["price"])
+            dati[f"phases[0][items][{i}][quantity]"] = str(voce.get("quantity") or 1)
+        for i, (prezzo, quanti) in enumerate(voci):
+            dati[f"phases[1][items][{i}][price]"] = prezzo
+            dati[f"phases[1][items][{i}][quantity]"] = str(quanti)
+        for i, sconto in enumerate(ora.get("discounts") or []):  # un codice sconto che dura resta anche dopo
+            if _id(sconto.get("discount")):
+                dati[f"phases[0][discounts][{i}][discount]"] = dati[f"phases[1][discounts][{i}][discount]"] = _id(sconto["discount"])
+            elif _id(sconto.get("coupon")):
+                dati[f"phases[0][discounts][{i}][coupon]"] = _id(sconto["coupon"])
+        await _stripe("POST", f"/subscription_schedules/{s['id']}", dati)
+    except (ErroreStripe, KeyError, IndexError, TypeError) as exc:
+        await libera_programma({"programma": s.get("id")})  # a meta' non resta: l'abbonamento torna libero
+        raise PagamentoError("Il cambio non è riuscito: riprova tra poco.") from exc
+
+
+async def cambia_periodo(username: str, annuale: bool) -> dict:
+    """Lo stesso piano, pagato ogni anno o ogni mese. All'anno: subito, si paga l'anno meno i giorni del mese non usati, e l'anno
+    parte da oggi. Al mese: dalla fine dell'anno gia' pagato."""
+    _controlla_attivi(username)
+    await _niente_team(username)
+    ab = await _rileggi_abbonamento(username)
+    if not ab.get("id") or ab.get("stato") not in STATI_VIVI:
+        raise PagamentoError("Non hai un abbonamento attivo.")
+    if ab["stato"] == "past_due":
+        raise PagamentoError("L'ultimo rinnovo non è stato pagato: prima aggiorna la carta in «Carta e fatture».")
+    if ab.get("disdetto"):
+        raise PagamentoError("L'abbonamento è disdetto: prima riattivalo.")
+    pf = _piano_fino_valido(ab.get("piano_fino"))
+    if pf and pf["piano"] != ab["piano"]:
+        raise PagamentoError(f"Dal {_giorno(pf['fino'])} passi a {piani.NOMI[ab['piano']]}: potrai cambiare da quel giorno.")
+    piano, data, in_prova = ab["piano"], _giorno(ab.get("fine") or ""), ab["stato"] == "trialing"
+    mese = bool(ab.get("annuale") and ab.get("programma"))  # aveva gia' chiesto di tornare al mese
+    if annuale == bool(ab.get("annuale")) and not mese:
+        raise PagamentoError("Paghi già ogni anno." if annuale else "Paghi già ogni mese.")
+    if mese and not annuale:
+        raise PagamentoError(f"Dal {data} paghi già ogni mese.")
+    if mese:
+        await libera_programma(ab)
+        await _rileggi_abbonamento(username)
+        testo = f"Fatto: continui a pagare ogni anno. Il {data} si rinnova a {_euro(int(ab.get('prezzo') or piani.PREZZI_ANNO[piano]))}."
+    elif in_prova:  # non ha ancora pagato niente: cambia solo quanto paghera' il primo giorno
+        fine = piani._data(ab.get("prova_fino") or ab.get("fine"))
+        try:
+            sub = await _stripe("POST", f"/subscriptions/{ab['id']}", {
+                "items[0][id]": ab["voce"], "items[0][price]": await _prezzo(piano, annuale),
+                "proration_behavior": "none", "trial_end": str(int(fine.timestamp()))})
+        except ErroreStripe as exc:
+            raise PagamentoError("Il cambio non è riuscito: riprova tra poco.") from exc
+        await _registra(username, sub)
+        testo = f"Fatto: fino al {data} è ancora gratis, poi paghi {prezzo_testo(piano, annuale)}."
+    elif annuale:
+        _controlla_vendita()
+        await libera_programma(ab)
+        try:
+            sub = await _stripe("POST", f"/subscriptions/{ab['id']}", {
+                "items[0][id]": ab["voce"], "items[0][price]": await _prezzo(piano, True), "billing_cycle_anchor": "now",
+                "proration_behavior": "always_invoice", "payment_behavior": "pending_if_incomplete", "expand[]": "latest_invoice"})
+        except ErroreStripe as exc:
+            raise PagamentoError("Il cambio non è riuscito: riprova tra poco.") from exc
+        fattura = sub.get("latest_invoice") if isinstance(sub.get("latest_invoice"), dict) else {}
+        if sub.get("pending_update"):
+            if fattura.get("hosted_invoice_url"):
+                return {"url": fattura["hosted_invoice_url"],
+                        "testo": "Per passare all'anno la banca chiede una conferma: completala sulla pagina di Stripe."}
+            raise PagamentoError("La banca non ha accettato il pagamento: controlla la carta in «Carta e fatture».")
+        ab = await _registra(username, sub) or ab
+        pagato = int(fattura.get("amount_paid") or 0)
+        testo = ("Fatto: ora paghi ogni anno. " + (f"Hai pagato {_euro(pagato)}: l'anno, meno i giorni del mese che non avevi ancora usato. "
+                                                  if pagato else "")
+                 + f"Si rinnova da solo il {_giorno(ab.get('fine') or '')}.")
+    else:
+        await programma_mese(ab["id"], [(await _prezzo(piano, False), 1)])
+        await _rileggi_abbonamento(username)
+        testo = f"Fatto: l'anno che hai pagato resta fino al {data}. Da quel giorno paghi {prezzo_testo(piano)}."
+    _manda_email(username, "Ogni quanto paghi Jack", "Hai cambiato ogni quanto paghi", testo)
+    return {"fatto": True, "testo": testo}
+
+
 async def _metti_prezzo(ab: dict, piano: str, sale: bool, finisci_prova: bool = False) -> dict:
     """Cambia il prezzo dell'abbonamento su Stripe. Sale: paga subito la differenza per i giorni che restano (se la
     banca vuole una conferma, il cambio resta in attesa finche' l'utente non paga). Scende: nessun conguaglio, il
@@ -965,6 +1078,26 @@ async def _metti_prezzo(ab: dict, piano: str, sale: bool, finisci_prova: bool = 
 
 
 async def _cambia_piano(username: str, ab: dict, nuovo: str) -> dict:
+    """Passare a un altro piano. Chi aveva chiesto di tornare al mese a fine anno ci torna lo stesso, col piano nuovo."""
+    if not ab.get("programma") or ab.get("stato") == "past_due" or nuovo == ab["piano"] and not ab.get("piano_fino"):
+        return await _cambia_piano_e_basta(username, ab, nuovo)
+    await libera_programma(ab)
+    if not ab.get("annuale"):  # il ritorno al mese e' gia' avvenuto: il programma era solo un avanzo
+        return await _cambia_piano_e_basta(username, ab, nuovo)
+    try:
+        esito = await _cambia_piano_e_basta(username, {**ab, "programma": ""}, nuovo, mese=True)
+    except PagamentoError:
+        await programma_mese(ab["id"], [(await _prezzo(ab["piano"], False), 1)])
+        raise
+    if esito.get("fatto"):
+        await programma_mese(ab["id"], [(await _prezzo(nuovo, False), 1)])
+        await _rileggi_abbonamento(username)
+    else:  # aspetta la conferma della banca: su un abbonamento a meta' non si programma niente
+        esito["testo"] += " Poi scegli di nuovo se tornare a pagare ogni mese."
+    return esito
+
+
+async def _cambia_piano_e_basta(username: str, ab: dict, nuovo: str, mese: bool = False) -> dict:
     if ab.get("stato") == "past_due":
         raise PagamentoError("L'ultimo rinnovo non è stato pagato: prima aggiorna la carta in «Carta e fatture».")
     attuale = ab["piano"]  # quello che Stripe fara' pagare al prossimo rinnovo
@@ -998,7 +1131,7 @@ async def _cambia_piano(username: str, ab: dict, nuovo: str) -> dict:
 
         await asyncio.to_thread(_aggiorna, username, tieni)
         return {"fatto": True, "testo": f"Fatto: fino al {data} resti su {piani.NOMI[pagato]}, poi passi a "
-                f"{piani.NOMI[nuovo]} ({prezzo_testo(nuovo, bool(ab.get('annuale')))})."}
+                f"{piani.NOMI[nuovo]} ({prezzo_testo(nuovo, bool(ab.get('annuale')) and not mese)})."}
     # Sale. Se prima era stato chiesto di scendere, si torna al piano pagato (senza conguaglio): cosi' la
     # differenza si calcola da quello che ha gia' pagato, non da quello piu' basso.
     if attuale != pagato:
@@ -1017,7 +1150,7 @@ async def _cambia_piano(username: str, ab: dict, nuovo: str) -> dict:
                 f"{prezzo_testo(nuovo, bool(ab.get('annuale'))).rsplit(' ', 2)[0]}, e si rinnova da solo il "
                 f"{_giorno(nuovo_ab.get('fine') or '')}."}
     return {"fatto": True, "testo": f"Fatto: ora hai {piani.NOMI[nuovo]}. Hai pagato solo la differenza per i giorni "
-            f"che restano; dal {data} paghi {prezzo_testo(nuovo, bool(ab.get('annuale')))}."}
+            f"che restano; dal {data} paghi {prezzo_testo(nuovo, bool(ab.get('annuale')) and not mese)}."}
 
 
 async def _riattiva(username: str, ab: dict) -> dict:
@@ -1045,6 +1178,7 @@ async def disdici(username: str, riattiva: bool = False) -> dict:
         return {"fatto": True, "testo": f"Abbonamento riattivato: {_quando_paga(ab)}."}
     if ab.get("disdetto"):
         raise PagamentoError("L'abbonamento è già disdetto.")
+    await libera_programma(ab)
     try:
         sub = await _stripe("POST", f"/subscriptions/{ab['id']}", {"cancel_at_period_end": "true"})
     except ErroreStripe as exc:
@@ -1568,6 +1702,7 @@ def stato(username: str, letti: dict | None = None) -> dict:
             "piano_ora": piano,    # quello che vale adesso (puo' essere piu' alto fino alla fine del mese)
             "prezzo": ab.get("prezzo") or (piani.PREZZI_ANNO if ab.get("annuale") else piani.PREZZI)[ab["piano"]],
             "annuale": bool(ab.get("annuale")),
+            "poi_mese": bool(ab.get("annuale") and ab.get("programma") and not ab.get("disdetto")),  # a «rinnovo» torna al mese
             "rinnovo": _giorno(ab.get("fine") or ""),
             "periodo": [ab.get("inizio") or "", ab.get("fine") or ""],  # per stimare la differenza di un cambio verso l'alto
             "disdetto": bool(ab.get("disdetto")),

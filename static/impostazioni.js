@@ -2337,7 +2337,7 @@
   // Abbonamento nuovo: prima il riepilogo e la casella con cui si chiede di iniziare subito.
   function chiediAbbonamento(p, pag) {
     const pagaDopo = p.id === "plus" && pag.plus_paghi_dal;
-    // Ogni mese o ogni anno (due mesi in regalo): la scelta e' qui, non sulle schede, per tenerle semplici.
+    // Ogni mese o ogni anno (un mese in regalo): la scelta e' qui, non sulle schede, per tenerle semplici.
     let annuale = false;
     const annoPrezzo = pag.prezzi_anno?.[p.id];
     const nota = h("p", { class: "imp-nota" });
@@ -2349,7 +2349,7 @@
         + " Se hai un codice sconto, lo scrivi nella pagina di pagamento.";
     };
     scriviNota();
-    const periodo = annoPrezzo ? ui.segmenti([["mese", "Ogni mese"], ["anno", "Ogni anno · 2 mesi in regalo"]], "mese",
+    const periodo = annoPrezzo ? ui.segmenti([["mese", "Ogni mese"], ["anno", "Ogni anno · 1 mese in regalo"]], "mese",
       (v) => { annuale = v === "anno"; scriviNota(); }, "Ogni quanto pagare") : null;
     const consenso = casellaConsenso(pagaDopo
       ? `Ho almeno 18 anni (o il permesso di un genitore). Voglio iniziare subito. So che il primo addebito è il ${pag.plus_paghi_dal} e che, se recedo entro 14 giorni, pago solo i giorni già avuti dopo quella data.`
@@ -2406,7 +2406,7 @@
   function chiediCambio(ab, id, prezziMese, carta, prezziAnno) {
     // Chi paga ogni anno resta annuale anche cambiando piano.
     const prezzi = ab.annuale && prezziAnno ? prezziAnno : prezziMese;
-    const nuovo = nomePiano(id), prezzo = euro(prezzi[id]) + (ab.annuale ? " all'anno" : " al mese");
+    const nuovo = nomePiano(id), prezzo = ab.annuale && !ab.poi_mese ? `${euro(prezzi[id])} all'anno` : `${euro(prezziMese[id])} al mese`;
     const resta = id === ab.piano_ora;  // c'era un passaggio a un piano piu' basso: si annulla
     const sale = ORDINE_PIANI.indexOf(id) > ORDINE_PIANI.indexOf(ab.piano_ora);
     // Quanto si paga adesso salendo: la differenza di prezzo per la parte di mese che resta (come la calcola Stripe).
@@ -2429,6 +2429,31 @@
       },
     });
   }
+  // Lo stesso piano, pagato ogni anno (da subito) o ogni mese (quando finisce l'anno gia' pagato).
+  function chiediPeriodo(ab, pag) {
+    const anno = pag.prezzi_anno[ab.piano], mese = pag.prezzi[ab.piano], nome = nomePiano(ab.piano);
+    const versoAnno = !ab.annuale || ab.poi_mese;
+    const [inizio, fine] = (ab.periodo || []).map((x) => Date.parse(x));
+    const resta = inizio && fine > Date.now() ? Math.round((ab.prezzo * Math.min(1, (fine - Date.now()) / (fine - inizio))) / 100) : 0;
+    const conCarta = pag.carta ? `, con ${pag.carta}` : "";
+    const nota = ab.poi_mese ? `Il ${ab.rinnovo} si rinnova per un altro anno, a ${euro(ab.prezzo)}. Lo disdici quando vuoi.`
+      : ab.in_prova ? `Fino al ${ab.rinnovo} è ancora gratis. Poi paghi ${euro(versoAnno ? anno : mese)} ${versoAnno ? "all'anno" : "al mese"}, IVA inclusa.`
+      : versoAnno ? `Adesso paghi circa ${numero(Math.max(1, Math.round(anno / 100) - resta))} €${conCarta}: ${euro(anno)} per un anno, meno i giorni di questo mese che non hai ancora usato. L'anno parte da oggi e si rinnova da solo; lo disdici quando vuoi e resta attivo fino alla fine.`
+      : `L'anno che hai pagato resta fino al ${ab.rinnovo}. Da quel giorno paghi ${euro(mese)} al mese, IVA inclusa. Adesso non paghi niente.`;
+    modulo(ab.poi_mese ? "Restare all'anno?" : versoAnno ? `Pagare ${nome} ogni anno?` : `Tornare a pagare ${nome} ogni mese?`, {
+      nota, testo: ab.poi_mese ? "Resta all'anno" : versoAnno ? "Passa all'anno" : "Torna al mese",
+      invia: async (chiudi) => {
+        const r = await chiama("/api/pagamenti/periodo", { json: { annuale: versoAnno } });
+        if (!r.ok) return r.errore;
+        chiudi();
+        if (r.dati.testo) avviso(r.dati.testo, 9000);
+        if (r.dati.url) return vaiA(r.dati.url);
+        await aggiornaPiano();
+        return null;
+      },
+    });
+  }
+
   function chiediDisdetta(ab) {
     const dal = giornoIntero(accountPronto()?.creato);
     modulo("Disdire l'abbonamento?", {
@@ -2631,14 +2656,18 @@
           : ab.disdetto ? `Disdetto: resta attivo fino al ${ab.termina}, poi torni a Gratis. Non ti verrà addebitato più niente.`
           : ab.in_prova ? `Gratis fino al ${ab.rinnovo}, il giorno del primo addebito; poi si rinnova da solo ogni ${ab.annuale ? "anno" : "mese"}. Se disdici prima, non paghi niente.`
           : ab.cambio_il ? `Dal ${ab.cambio_il} passi a ${nomePiano(ab.piano)}: ${euro(ab.prezzo)} ${ab.annuale ? "all'anno" : "al mese"}.`
+          : ab.poi_mese ? `L'anno che hai pagato resta fino al ${ab.rinnovo}. Da quel giorno paghi ${euro(pag.prezzi[ab.piano])} al mese.`
           : `Si rinnova da solo il ${ab.rinnovo}. Lo disdici quando vuoi, con un clic.`;
+        const puoPeriodo = pag.attivi && pag.prezzi_anno && !ab.insoluto && !ab.disdetto && !ab.cambio_il && !a.paga_team;
         testa = h("div", { class: "piani-testa" + (ab.insoluto ? " piani-attenzione" : "") },
           h("span", { class: "piani-etichetta" }, ab.insoluto ? "Pagamento non riuscito" : ab.in_prova ? "Il tuo abbonamento · in prova" : "Il tuo abbonamento"),
           h("strong", {}, ab.cambio_il ? nomePiano(ab.piano_ora) : `${nomePiano(ab.piano_ora)} · ${euro(ab.prezzo)} ${ab.annuale ? "all'anno" : "al mese"}`),
           h("p", {}, frase),
           pag.carta && !ab.disdetto && h("p", { class: "piani-carta-salvata" }, `Paghi con ${pag.carta}.`),
           h("div", { class: "piani-testa-azioni" },
+            puoPeriodo && (!ab.annuale || ab.poi_mese) ? ui.bottone(ab.poi_mese ? "Resta all'anno" : `Passa all'anno · risparmi ${euro(12 * pag.prezzi[ab.piano] - pag.prezzi_anno[ab.piano])}`, () => chiediPeriodo(ab, pag), "primario") : null,
             ui.bottone("Carta e fatture", apriPortale, ab.insoluto ? "primario" : ""),
+            puoPeriodo && ab.annuale && !ab.poi_mese ? ui.bottone("Torna al mese", () => chiediPeriodo(ab, pag), "testo") : null,
             ab.disdetto && a.paga_team ? null : ab.disdetto ? ui.bottone("Riattiva", riattiva, "primario") : ui.bottone("Disdici", () => chiediDisdetta(ab), "testo")));
       } else if (a.piano_dal_team) {
         testa = h("div", { class: "piani-testa" }, h("span", { class: "piani-etichetta" }, "Il tuo piano"),
@@ -2752,7 +2781,7 @@
           h("span", {}, `Fino a ${f.persone} persone`),
           h("b", {}, `${euro(f.mese)} al mese`),
           h("small", {}, `oppure ${euro(f.anno)} all'anno`)))),
-        h("p", { class: "piani-team-nota" }, "È un abbonamento a parte: Plus, Pro e Max non lo comprendono, e due abbonamenti insieme non si possono avere. Chi è nel Team usa Jack con le funzioni di Plus, senza limite a ore: conta solo quello della settimana. L'anno costa 10 mesi."),
+        h("p", { class: "piani-team-nota" }, "È un abbonamento a parte: Plus, Pro e Max non lo comprendono, e due abbonamenti insieme non si possono avere. Chi è nel Team usa Jack con le funzioni di Plus, senza limite a ore: conta solo quello della settimana. L'anno costa 11 mesi."),
         h("footer", {}, mio === "team" && attivo("Il tuo piano"), ui.bottone(a.team ? "Apri il Team" : "Scopri Jack Team", () => { location.href = "/team"; }, "")));
       if (cartaTeam && !a.team) {
         const segnaInvito = (r) => {
