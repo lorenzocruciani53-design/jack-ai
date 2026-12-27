@@ -31,7 +31,7 @@ VERO = os.getpid
 
 class Finestra:
     """Una finestra di Jack: la sessione aperta, quelle gia' viste e le sue schede. «sa»: le richieste che conosce (una di prima ne sa meno)."""
-    pid = itertools.count(1001)
+    pid, in_uso = itertools.count(1001), False
 
     def __init__(self, aperta, viste=(), sa=None, lenta=0):
         self.aperta, self.viste, self.sa, self.lenta, self.schede, self.chieste = aperta, viste, sa, lenta, [], []
@@ -52,7 +52,8 @@ class Finestra:
         if self.sa and fai not in self.sa:
             return {}
         if fai == "ospita":
-            return {"si": chat == self.aperta or chat in self.viste, **({} if self.sa else {"aperta": chat == self.aperta})}
+            si = chat == self.aperta or chat in self.viste
+            return {"si": si, **({} if self.sa else {"aperta": chat == self.aperta, "pagina": si and bool(self.schede), "in_uso": si and self.in_uso})}
         if fai == "nuova":
             self.schede.append(f"T{self.pid}-{len(self.schede)}")
             return {"bersaglio": self.schede[-1]}
@@ -105,6 +106,19 @@ ver(pannello.posto(di_a) and pannello.dove(di_b) and pannello.scrive_l_utente(di
 a.viste, b.aperta = ("c",), "c"
 nata = pannello.scheda_nuova("c")
 ver(nata in b.schede, "vista in una e aperta nell'altra: dove si vede adesso", nata)
+# «Apri Jack» torna nell'ultima sessione: e' in tutte e due, ma le pagine le ha la prima. E valeva quella che rispondeva per prima
+b.aperta, b.schede[:], a.lenta = "a", [], 0.2
+ver(pannello.scheda_davanti("a") == di_a, "la stessa sessione in due finestre: «guarda questa pagina» trova quella che c'e'")
+b.in_uso = True
+ver(pannello.scheda_davanti("a") == di_a, "anche se si sta usando l'altra")
+nata = pannello.scheda_nuova("a")
+ver(b.schede == [nata], "un sito nuovo nasce in quella che si sta usando, dove si vede", (nata, a.schede))
+ver(pannello.scheda_davanti("a") == nata, "e adesso «questa pagina» e' quella")
+b.in_uso, b.schede[:] = False, []
+nata = pannello.scheda_nuova("a")
+ver(nata == a.schede[-1] and not b.schede, "se non si usa nessuna delle due nasce accanto alle altre pagine", (nata, b.schede))
+a.schede.pop()
+b.aperta, b.schede[:] = "c", [di_b]
 a.lenta = 3
 da = time.monotonic()
 ver(pannello.dove(di_b) and time.monotonic() - da < 1, "se una e' bloccata l'altra risponde lo stesso, subito", time.monotonic() - da)

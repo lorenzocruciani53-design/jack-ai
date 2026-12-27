@@ -4,6 +4,7 @@ import base64
 import io
 import itertools
 import json
+import os
 import pathlib
 import sys
 import threading
@@ -579,6 +580,16 @@ def altrove(s, d, chat="b"):
 
 s, d = nuove("a")
 ver(si_ospita(s, "a") and not si_ospita(s, "mai vista"), "la sessione aperta si', una mai vista qui no")
+dice = lambda chat="a": {k: v for k, v in s.rispondi({"fai": "ospita", "chat": chat}).items() if v}
+ver(dice() == {"si": True, "aperta": True} and not dice("mai vista"), "la stessa sessione in due finestre di Jack: si sa qual e' aperta", dice())
+u.GetWindowThreadProcessId = lambda h, chi=None: chi and setattr(chi._obj, "value", os.getpid()) or 5
+ver(dice() == {"si": True, "aperta": True, "in_uso": True}, "quale sta usando l'utente", dice())
+apri(s, "https://verdolini.it/")
+ver(dice() == {"si": True, "aperta": True, "in_uso": True, "pagina": True}, "e in quale c'e' una pagina", dice())
+s.comando({"fai": "nuova", "url": ""})
+ver("pagina" not in dice(), "una scheda ancora vuota non lo e'", dice())
+del u.GetWindowThreadProcessId
+s, d = nuove("a")
 da = altrove(s, d)
 ver(si_ospita(s, "a", fermo=30.0), "Jack ci lavora anche se intanto l'utente guarda un'altra sessione")
 ver(not si_ospita(s, "a", fermo=3600.0) and si_ospita(s, "b", fermo=3600.0), "da un'ora nessuno tocca il PC, l'utente sara' altrove: solo quella aperta")

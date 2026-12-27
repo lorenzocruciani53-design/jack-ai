@@ -85,9 +85,11 @@ def _tutte(canali: list[Path], cosa: dict, attesa: float):
 def chiedi(cosa: dict, attesa: float = ATTESA) -> dict | None:
     """Chiede una cosa alle finestre di Jack: vale la risposta di quella che ha la scheda, o la sessione. None = non ce n'e', o non rispondono."""
     canali, detta = _canali(), None
-    if len(canali) > 1 and cosa.get("fai") in ("nuova", "davanti"):   # una scheda sola, nella finestra dove la sessione si vede adesso
+    if len(canali) > 1 and cosa.get("fai") in ("nuova", "davanti"):   # una finestra sola: quella dove la sessione si vede adesso. Se si vede in due
+        # («Apri Jack» torna nell'ultima) una scheda nasce in quella che l'utente sta usando, e «questa pagina» sta in quella che ne ha una
+        ordine = ("aperta", "in_uso", "pagina") if cosa["fai"] == "nuova" else ("aperta", "pagina", "in_uso")
         si = [(c, r) for c, r in _tutte(canali, {"fai": "ospita", "chat": cosa.get("chat"), **_da_dove()}, 2) if r and r.get("si")]
-        canali = [c for c, r in sorted(si, key=lambda x: not x[1].get("aperta", True))][:1]
+        canali = [c for c, r in sorted(si, key=lambda x: [not x[1].get(k, k == "aperta") for k in ordine] + [x[0].name])][:1]
     for _, r in _tutte(canali, cosa, attesa):
         if r and any(r.values()):
             return r

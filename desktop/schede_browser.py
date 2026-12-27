@@ -21,6 +21,7 @@ import ctypes
 import functools
 import itertools
 import json
+import os
 import re
 import threading
 import time
@@ -78,6 +79,13 @@ def _pixel_veri():
     finally:
         if prima:
             cambia(prima)
+
+
+def _in_uso() -> bool:
+    """L'utente sta usando questa finestra di Jack? Possono essere piu' d'una, e ognuna e' un programma a parte."""
+    u, chi = _windows(), W.DWORD()
+    u.GetWindowThreadProcessId(u.GetForegroundWindow(), ctypes.byref(chi))
+    return chi.value == os.getpid()
 
 
 class Schede:
@@ -741,7 +749,8 @@ class Schede:
             si = self._ospita(chat) and (aperta or float(c.get("fermo") or 0) < VICINO)
             if si and c.get("telefono"):   # guarda lo schermo del PC da li': non basta che la sessione sia aperta, Jack dev'essere in vista
                 si = bool(self._fa(lambda: self._in_vista(self.finestra.native)))
-            return {"si": si, "aperta": si and aperta}   # con due finestre di Jack si sceglie quella dove la sessione si vede adesso
+            s = self.schede.get(self.scelta.get(chat, 0))   # il resto serve con due finestre di Jack: vedi pannello.chiedi
+            return {"si": si, "aperta": si and aperta, "pagina": bool(si and s and not self._bianca(s)), "in_uso": si and _in_uso()}
         if fai == "nuova" and self._ospita(chat):
             s = self._fa(lambda: self._nuova(chat, davanti=not self._guida(chat), jack=True))
             s["pronta"].wait(10)
