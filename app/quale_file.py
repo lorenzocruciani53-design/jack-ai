@@ -142,6 +142,38 @@ def _quasi_dette(parole: set[str], dette: set[str]) -> set[str]:
     return {p for p in parole if any(len(d) >= 5 and d not in _GENERICHE and p != d and p.startswith(d[:-1]) for d in dette)}
 
 
+_UNA_CARTELLA = r"pratica|cartella|fascicolo|cartellina|faldone|folder|record|akte|ordner|dossier|carpeta|expediente|pasta|processo"
+_LI_DENTRO = re.compile(r"\b(?:file|files|foto|pdf|word|excel|document[oi]s?|immagin[ei]|quell[ie] (?:che|con|dentro)|tutt[ie]|dentro|photos?|pictures?|all|inside|solo|soltanto|only|dateien|bilder|fichiers|archivos|arquivos)\b")
+
+
+def tutta_intera(stato: dict, azione: str, a: dict, tutto) -> dict:
+    """«La pratica Marchetti è finita: spostala», e l'AI stava per spostare solo «Marchetti Aldo/relazione.docx»: la pratica e' la cartella, tutta (AI vera, 27/12/2026: gli altri due fogli erano rimasti la').
+    E se di Marchetti ce ne sono due, adesso fermo() lo vede. Se ha parlato dei file, o di quel file, si fa quello che dice."""
+    if azione not in ("sposta", "copia") or not isinstance(tutto, str):
+        return a
+    file = [a["file"]] if isinstance(a.get("file"), str) else [str(f) for f in a.get("file") or []]
+    dove = {_sta_in(f, str(a.get("cartella") or "")) for f in file}
+    if not file or len(file) > 12 or any("*" in f for f in file) or len(dove) != 1 or "/" not in (li := dove.pop()):
+        return a
+    sopra, _b, ultima = li.rpartition("/")
+    suoi, vista = set(), None
+    for x, cartelle, i_file in elenchi(stato):
+        if _pari(x) == sopra or _pari(x).endswith("/" + sopra):
+            vista = vista or next((f"{x}/{c}" for c in cartelle if liscio(c) == ultima), None)
+        if _pari(x) == li or _pari(x).endswith("/" + li):
+            suoi |= {liscio(f) for f in i_file}
+    nomi = {liscio(re.split(r"[\\/]", f.strip().rstrip("/\\"))[-1]) for f in file}
+    piano = re.sub(r"\b(?:nei|in|dans|en|nos) (?:miei |my |mes |mis )?document[ios]\w{0,2}\b", " ", liscio(tutto[:4000].replace("’", "'")))
+    dette = {p for p in quale_dei_due._in_fila(tutto) if p not in quale_dei_due._COMUNI and len(p) >= 3}
+    comuni = {p for p in quale_dei_due._in_fila(ultima) if p in dette and p not in _GENERICHE and not p.isdigit()}
+    if not vista or not nomi <= suoi or not comuni or any(quale_dei_due._in_fila(re.sub(r"\.[a-z0-9]{1,5}$", "", n)) and dette & set(quale_dei_due._in_fila(re.sub(r"\.[a-z0-9]{1,5}$", "", n))) for n in nomi):
+        return a
+    una = any(re.search(rf"(?<!\w)(?:il|lo|la|the|le|el|o|a|die|der|den|das|quella|questa|quel|questo)\s(?:{_UNA_CARTELLA}) (?:(?:d[aei]l?|della|dei|signor\w?|sig\.?r?a?|of|von|der|de|do) ){{0,2}}(?:\w{{2,20}} )?{re.escape(p)}(?!\w)|(?<!\w)the {re.escape(p)} (?:{_UNA_CARTELLA}|file)(?!\w)", piano) for p in comuni)
+    if not una or _LI_DENTRO.search(re.sub(r"\bthe \w+ file\b", " ", piano)):
+        return a
+    return {**a, "file": [vista.rpartition("/")[2]], "cartella": vista.rpartition("/")[0]}
+
+
 def fermo(stato: dict, azione: str, a: dict, chiesto, tutto) -> str:
     """Il rifiuto, con la domanda gia' pronta per l'utente. "" = si puo' fare."""
     if azione not in AZIONI or not isinstance(tutto, str) or not isinstance(chiesto, str) or quale_dei_due._TUTTI.search(tutto[:4000]) or not quale_dei_due._vuole_cambiare(chiesto):

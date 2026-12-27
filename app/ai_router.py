@@ -5724,7 +5724,7 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
         if azione == "rinomina" and not nomi_da_dentro.suoi(stato, a) and (no := dentro_i_documenti.nomi_non_suoi(stato, azione, a, estranei.intera(stato)) or nomi_inventati.fermo(stato, azione, a, estranei.intera(stato))):
             return no
         in_piu += nomi_inventati.rimasti(stato)
-        a = quale_file.arrivo(stato, azione, a)
+        a = quale_file.tutta_intera(stato, azione, quale_file.arrivo(stato, azione, a), estranei.intera(stato))
         if no := quale_file.fermo(stato, azione, a, estranei.chiesto(stato), estranei.intera(stato)):
             return no
         a = in_ordine.la_stessa(stato, azione, in_ordine.con_l_arrivo(stato, azione, a))   # «Bruni Michela» e' «Michela Bruni»

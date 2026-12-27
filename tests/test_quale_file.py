@@ -120,4 +120,24 @@ r, v = jack("La fattura Marchetti di gennaio l'ho pagata: mettila nelle Pagate. 
 ver([x.name for x in (F / "Pagate").iterdir()] == ["fattura Marchetti gennaio.txt"] and not (DOC / "Pagate").exists(), "col mese non chiede, e la mette nelle Pagate che ci sono", [x.name for x in (F / "Pagate").iterdir()])
 r, v = jack("Mettimi la fattura Bellini in una cartella Pagate nei Documenti, non in quella delle fatture. È nei Documenti, in Fatture.", elenca("Documenti/Fatture"), elenca("Documenti"), sposta("fattura Bellini gennaio.txt", "Documenti/Fatture", "Documenti/Fatture Bellini"), "Fatto.")
 ver((DOC / "Fatture Bellini" / "fattura Bellini gennaio.txt").exists(), "una cartella nuova con un altro nome resta quella")
+
+# «La pratica Marchetti è finita: spostala», e l'AI vera sposta solo «Marchetti Aldo/relazione.docx», senza chiedere quale (27/12/2026)
+casa()
+for x in (P / "Aperte").iterdir():
+    (x / "relazione.txt").write_text("Relazione", encoding="utf-8")
+prima = com_e()
+DENTRO = (*GUARDA, elenca("Documenti/Pratiche/Aperte/Marchetti Aldo"), elenca("Documenti/Pratiche/Aperte/Marchetti Luisa"))
+r, v = jack(CHIEDE, *DENTRO, sposta("Marchetti Aldo/relazione.txt"), "Fatto.")
+ver(com_e() == prima and (P / "Aperte" / "Marchetti Aldo" / "relazione.txt").exists() and "Quale" in r["reply"] and "Marchetti Luisa" in r["reply"], "un foglio solo di una delle due pratiche: chiede quale", (com_e(), r["reply"][:300]))
+for chiesto, file, da in (("La pratica Bellini è finita: spostala fra quelle chiuse. Sta nei Documenti, in Pratiche.", "Bellini Rosa/relazione.txt", "Documenti/Pratiche/Aperte"),
+                          ("The Bellini file is finished: move it to the closed ones.", "relazione.txt", "Documenti/Pratiche/Aperte/Bellini Rosa")):
+    casa()
+    (P / "Aperte" / "Bellini Rosa" / "relazione.txt").write_text("Relazione", encoding="utf-8")
+    r, v = jack(chiesto, *GUARDA, elenca("Documenti/Pratiche/Aperte/Bellini Rosa"), sposta(file, da), "Fatto.")
+    ver(sorted(x.name for x in (P / "Chiuse" / "Bellini Rosa").glob("*")) == ["note.txt", "relazione.txt"] and not (P / "Aperte" / "Bellini Rosa").exists(), f"la pratica e' la cartella, e va tutta: {chiesto}", com_e())
+for chiesto in ("Dalla pratica Bellini sposta la relazione fra le chiuse.", "Apri la cartella Bellini e sposta il file con la relazione fra le chiuse.", "La relazione della pratica Bellini mettila fra le chiuse."):
+    casa()
+    (P / "Aperte" / "Bellini Rosa" / "relazione.txt").write_text("Relazione", encoding="utf-8")
+    r, v = jack(chiesto, *GUARDA, elenca("Documenti/Pratiche/Aperte/Bellini Rosa"), sposta("Bellini Rosa/relazione.txt"), "Fatto.")
+    ver((P / "Aperte" / "Bellini Rosa" / "note.txt").exists(), f"vuole solo quel foglio: {chiesto}", com_e())
 C.fine()
