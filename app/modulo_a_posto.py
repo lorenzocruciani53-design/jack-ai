@@ -50,12 +50,36 @@ def voci_dette(stato: dict, nome: str, a: dict, elenco: dict, chiesto) -> list[d
             continue
         tutte = [v for v in voci.get(pc_pagina.piano(suo)) or [] if v and not _SEGNAPOSTO.fullmatch(v)]
         dette = [v for v in tutte if dato_rimasto._ha_detto(v, detto)]
+        # «a me XL, a Nina quella da 9-10 anni e a Elio quella da 5-6»: in intero ne ha detta una sola, ma sono tre, e di chi e' questa scheda qui non si sa (AI vera, 27/12/2026)
+        if len(dette) == 1 and sum(bool(re.search(rf"(?<![\w-]){re.escape(nudo)}(?![\w-])", detto)) for v in tutte if (nudo := re.sub(r"\s+(?:anni|years?|yrs)$", "", dato_rimasto._piano(v))) and re.search(r"\d", nudo)) > 1 \
+                and dato_rimasto._piano(dette[0]) != re.sub(r"\s+(?:anni|years?|yrs)$", "", dato_rimasto._piano(dette[0])):
+            continue
         if len(dette) != 1 or re.fullmatch(r"\d+|\w{1,3}", dette[0]) and not dato_rimasto._ne_ha_parlato(suo, detto):
             continue
         if re.search(rf"{dato_rimasto._NEGATO}{re.escape(dato_rimasto._piano(dette[0]))}(?!\w)", detto):
             continue
         fuori.append({"numero": n, "nome": suo, "testo": dette[0]})
     return fuori
+
+
+_IN_QUANTI = re.compile(r"(?i)^\W{0,3}(?:in\s)?quant[ie]\s(?:siete|persone|partecipanti|iscritti|sarete|venite)\b.{0,30}$|^\W{0,3}how many (?:of you|people|participants)\b.{0,30}$")
+
+
+def in_quanti(stato: dict, nome: str, a: dict, elenco: dict, chiesto) -> list[dict]:
+    """«Siamo in tre», e «In quanti siete?» e' ancora 1: con «Avanti» usciva il modulo per una persona sola (AI vera, 27/12/2026)."""
+    from . import quanto_in_tutto   # solo qui: serve soltanto adesso
+    fuori = []
+    for n, (tipo, suo, dentro) in elenco.items():
+        if tipo not in ("menu a tendina", "campo di testo") or not _IN_QUANTI.match(suo or "") or not re.fullmatch(r"\d{1,2}|", (dentro or "").strip()) or not isinstance(chiesto, str):
+            continue
+        quanti = quanto_in_tutto.quantita(dato_rimasto._piano(chiesto[:4000])).get("persona")
+        if quanti is None:   # coi bambini nella stessa frase il conto preciso non lo da': «siamo in tre» resta tre
+            detti = {quanto_in_tutto._quanto(m[1]) for m in re.finditer(rf"\b(?:siamo|saremo|veniamo|andiamo) (?:solo )?in ({quanto_in_tutto._N})\b", dato_rimasto._piano(chiesto[:4000]))}
+            quanti = detti.pop() if len(detti) == 1 else None
+        voci = elenco_visto.scelte(stato, nome, a).get(pc_pagina.piano(suo)) or []
+        if isinstance(quanti, int) and 1 < quanti < 60 and str(quanti) != (dentro or "").strip() and (tipo == "campo di testo" or str(quanti) in voci):
+            fuori.append({"numero": n, "nome": suo, "testo": str(quanti)})
+    return fuori[:1]
 
 
 _SETTIMANA = tuple(re.compile(rf"\b(?:{g})", re.I) for g in (
@@ -188,6 +212,8 @@ async def prima(stato: dict, nome: str, a: dict, chiesto, fai) -> str:
         return ""
     elenco, manda = elenco_visto._elenco(stato, nome, a), fine_lavoro._CHIUDE.search(bottone) or _AVANTI.search(bottone)
     contate = ""
+    if dato_rimasto._porta_altrove(elenco, a):   # «Iscriviti» del menu in alto: apre una pagina, non manda il modulo
+        return ""
     if (manda or quanti_nel_modulo.CERCA.match(bottone)) and (persone := quanti_nel_modulo.da_mettere(stato, nome, a, elenco, bottone)):   # «io, mia moglie e i due ragazzi di 9 e 13 anni»: il conto lo fa l'app
         _di_nuovo(stato, a, persone)
         if fatte := (await _scrivi(stato, nome, a, persone[:8], fai))[0]:
@@ -195,7 +221,7 @@ async def prima(stato: dict, nome: str, a: dict, chiesto, fai) -> str:
     if not manda:
         return contate
     foglio = come_nel_foglio.a_mano(stato, elenco, elenco_visto.scelte(stato, nome, a), estranei.intera(stato))   # «automatico» nella riga del documento, e «Cambio automatico» senza la spunta
-    cose = [*civico(elenco), *voci_dette(stato, nome, a, elenco, chiesto), *_il_primo_giorno(stato, nome, a, elenco, chiesto), *pubblicita(elenco, chiesto), *caselle_dette(stato, elenco, bottone, chiesto)]
+    cose = [*civico(elenco), *in_quanti(stato, nome, a, elenco, chiesto), *voci_dette(stato, nome, a, elenco, chiesto), *_il_primo_giorno(stato, nome, a, elenco, chiesto), *pubblicita(elenco, chiesto), *caselle_dette(stato, elenco, bottone, chiesto)]
     detto = contate
     if foglio:
         _di_nuovo(stato, a, foglio)

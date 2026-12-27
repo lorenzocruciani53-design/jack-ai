@@ -519,6 +519,8 @@ def _torna_a_parole(risposta: str, m: re.Match, detto: str, fonti: list) -> bool
     uguale = lambda v: abs(v - voluto) < 0.006  # noqa: E731
     due = [(a * b, {i, j}) for i, a in enumerate(altri) for j, b in enumerate(altri) if i < j]
     tre = [(p * c, usati | {k}) for p, usati in due for k, c in enumerate(altri) if k not in usati]
+    if any(uguale(abs(a - b)) for i, a in enumerate(altri) for b in altri[i + 1:]):   # incasso, quota del negozio, quota sua: nella stessa riga di tabella, e la differenza torna (27/12/2026)
+        return True
     if any(uguale(v) for v, _u in (*due, *tre)):
         return True
     if any(uguale(p + c) or uguale(p - c) for p, usati in due for k, c in enumerate(altri) if k not in usati) or any(uguale(p + q) for p, u in (*due, *tre) for q, w in (*due, *tre) if not u & w):

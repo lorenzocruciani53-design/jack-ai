@@ -159,4 +159,35 @@ for come in ("pulsante: Invia l'iscrizione", "29. pulsante: Invia l'iscrizione",
     s = {"rifiutato": ("Invia l'iscrizione", "manca la quota")}
     F.gesto(s, "pc_browser_clicca", {"nome": come}, "MANDATO (l'utente l'aveva confermato).\nBrowser di Jack, mano 1: «Camminata» (https://c.test/fatto)\nNella pagina si legge:\n· Iscrizione ricevuta")
     ver("rifiutato" not in s and s.get("concluso"), f"«{come}»: mandato davvero, il no di prima non vale piu'", s)
+# ---- «siamo in tre», e il modulo per una persona sola (AI vera, 27/12/2026)
+from app import modulo_a_posto as M, somme  # noqa: E402
+NOI = "Siamo in tre, tutti Baldi: io, che sono Renzo e ho 71 anni, Nina, che ne ha 9, ed Elio, che ne ha 5. La maglietta a me XL, a Nina quella da 9-10 anni e a Elio quella da 5-6."
+
+
+def pag(righe):
+    s = {"pc_id": "PC1"}
+    E.segna(s, "PC1", "browser_elementi", {"mano": 1}, {"ok": True, "testo": "Browser di Jack, mano 1: «C» (https://c.test/i). Usa questi numeri con pc_browser_clicca (mano 1):\n" + righe})
+    return s, E._elenco(s, "pc_browser_clicca", {"mano": 1})
+QUANTI = "5. link: Iscriviti\n6. menu a tendina: In quanti siete? (contiene «1») (si sceglie tra: 2, 3, 4, 5)\n7. pulsante: Avanti"
+for chiesto, giusto in ((NOI, ["3"]), ("Iscrivi me e basta", []), ("Siamo in uno", []), ("Siamo in venti", [])):
+    s, e = pag(QUANTI)
+    ver([d["testo"] for d in M.in_quanti(s, "pc_browser_clicca", {"mano": 1}, e, chiesto)] == giusto, f"in quanti siete, «{chiesto[:20]}» = {giusto}", M.in_quanti(s, "pc_browser_clicca", {"mano": 1}, e, chiesto))
+s, e = pag("11. menu a tendina: Maglietta (obbligatorio) (contiene «Scegli») (si sceglie tra: 3-4 anni, 5-6 anni, 9-10 anni, XL)")
+ver(M.voci_dette(s, "pc_browser_clicca", {"mano": 1}, e, NOI) == [], "tre magliette dette: di chi e' questa non si indovina")
+ver([d["testo"] for d in M.voci_dette(s, "pc_browser_clicca", {"mano": 1}, e, "la maglietta da 9-10 anni")] == ["9-10 anni"], "una sola: e' quella")
+messi = []
+
+
+async def mette(n, a):
+    messi.append(a.get("nome"))
+    return "ok"
+s, e = pag("5. link: Iscriviti\n11. menu a tendina: Maglietta (contiene «Scegli») (si sceglie tra: 3-4 anni, 9-10 anni)\n29. pulsante: Invia l'iscrizione")
+asyncio.run(M.prima(s, "pc_browser_clicca", {"mano": 1, "nome": "Iscriviti"}, "la maglietta da 9-10 anni", mette))
+ver(messi == [], "«Iscriviti» del menu in alto apre una pagina: prima non si riempie niente", messi)
+asyncio.run(M.prima(s, "pc_browser_clicca", {"mano": 1, "nome": "Invia l'iscrizione"}, "la maglietta da 9-10 anni", mette))
+ver(messi == ["Maglietta"], "con «Invia» si'", messi)
+RIGA = "| Casa Verdolini | 509,50 € | 152,85 € | 356,65 € |"
+m = re.search(r"152,85", RIGA)
+ver(somme._torna_a_parole(RIGA, m, "152,85", ["totale 509,50 euro, dovuto 356,65 euro"]), "la differenza fra due cifre della stessa riga torna")
+ver(not somme._torna_a_parole(RIGA.replace("152,85", "153,85"), m, "153,85", ["totale 509,50 euro, dovuto 356,65 euro"]), "se non torna si rifa'")
 fine()
