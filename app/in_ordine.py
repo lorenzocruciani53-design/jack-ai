@@ -64,7 +64,8 @@ dividili ordine posto cartella cartelle sono stanno sta sia sul sulla suo sua su
 alle die der das den mir meine meinen alles leg verschiebe ordner und les des mes tous toutes mets deplace dossier los las mis todos todas pon mueve carpeta os as meus minhas todos coloca move pasta mi me ma ed solo proprio direttamente ci gia
 que qui dont whose which who vont van vao kommen gehen goes should separa separami smista smistami suddividi suddividimi raggruppa raggruppami archivia archiviami infila ordina ordinami sort split divide separate group organize
 cosas coisas choses sachen dinge things stuff altri altre altro altra other others otra otras otro otros outro outra outros outras autres andere anderen
-quanto riguarda relativi relative dentro ecco allora ok grazie favore piacere scarica scaricati desktop scrivania nei nello negli nelle dal dallo dalla dai dagli dalle sui sullo sugli sulle coi col mettimeli mettimele sistema sistemami riordina riordinami organizza raccogli raccogliere vorrei fammi crea creami cui document documents dokument dokumente documentos these those ones ceux celles from""").split())
+quanto riguarda relativi relative dentro ecco allora ok grazie favore piacere scarica scaricati desktop scrivania nei nello negli nelle dal dallo dalla dai dagli dalle sui sullo sugli sulle coi col mettimeli mettimele sistema sistemami riordina riordinami organizza raccogli raccogliere vorrei fammi crea creami cui document documents dokument dokumente documentos these those ones ceux celles from
+puoi potresti potete devi dovresti riesci riusciresti adesso ora intanto subito gentilmente cortesemente ciao salve buongiorno buonasera senti scusa scusami mettessi spostassi""").split())   # «Le foto le puoi mettere in Foto»: si cercavano le foto con scritto «puoi» (27/12/2026)
 _TIPI = (
     (r"foto|fotograf|immagin|photo|pictur|imag|bild|screenshot|schermat|scatt", "jpg jpeg png heic heif gif bmp tif tiff webp raw cr2 nef dng"),
     (r"video|filmat|film|movie|clip", "mp4 mov avi mkv wmv webm m4v mpg mpeg 3gp"),
@@ -167,6 +168,25 @@ def posti(chiesto) -> list[str]:
 
 _RIPRENDE = re.compile(r"(?i)\s{0,3}(?:(?:quell[ei]|tutt[ei]|quindi|allora|poi)\s{1,3}){0,2}(?:(?:mett|spost|infil|port|raccogl|archivi)[ei]l[ei]|l[ei] (?:metti|sposti|voglio|vorrei|puoi mettere)|vanno|vann?o tutt[ei])(?:\s{1,3}(?:tutt[ei]|insieme|pure|anche|poi)){0,3}\s{0,3}\Z")
 _CREA_QUESTE = re.compile(r"(?i)\b(?:fai|fammi|fare|crea\w*|prepar\w*|voglio|vorrei|metti|mettimi) (?:\w+ ){0,3}?cartelle(?-i:[ ,:]{1,3}(?:e |ed |o )?[«\"“]?[A-ZÀ-Ý][\w'’]*+[»\"”]?)++[ ,]{0,3}$")   # «crea le cartelle Foto, Carte e Conti dentro Cantiere»
+# «Metti i PDF in PDF e le foto in Foto»: «PDF» di solito non e' una cartella («salvalo in PDF»), e i PDF scivolavano nella regola dopo: finivano in Foto con le foto (27/12/2026)
+_COME_UN_TIPO = re.compile(r"(?i)^(?:pdf|word|excel|powerpoint|jpe?g|png|zip)$")
+_FORSE_UNA_CARTELLA = re.compile(r"(?i)^(?:pdf|word|excel|powerpoint|jpe?g|png|zip|whatsapp|(?:19|20)\d\d|gennaio|febbraio|marzo|aprile|maggio|giugno|luglio|agosto|settembre|ottobre|novembre|dicembre|"
+                                 r"january|february|march|april|june|july|august|september|october|november|december)$")
+_CAMBIA_FORMATO = re.compile(r"(?i)(?<!\w)(?:convert|trasform|salv|esport|stamp|unisc|comprim|scansion|scriv|prepar|crea|compil|gener|redig|fa(?:i|mmi|cci|re|rmi|tt[oaie])(?!\w)|export|save|print|merge|write|make|create)")   # «fammi una lettera in Word»
+
+
+def _col_suo_tipo(nome: str, che: str) -> bool:
+    """«I PDF in PDF», «i documenti Word in Word»: la cartella si chiama come il tipo dei file che ci vanno. Non «converti i documenti Word in PDF», «un documento in PDF», ne' «le foto in JPG»."""
+    coda = re.split(r",|\s(?:e|ed|poi|and)\s", che)[-1]
+    return bool(_COME_UN_TIPO.match(nome) and re.search(rf"(?i)(?<!\w)(?:i|gli|le|the|all)\s{{1,3}}(?:[^\W\d_]{{2,20}}\s{{1,3}}){{0,2}}?{re.escape(nome)}s?\s{{0,3}}$", coda)) and not _CAMBIA_FORMATO.search(coda)
+
+
+def _forse_cartella(nome: str, che: str, poi: str | None) -> bool:
+    """«Le fatture del 2024 in 2024 e le foto in Foto», «le immagini di WhatsApp in WhatsApp»: qui e' una cartella, e con quel nome non si sa leggerla. poi: quello che c'e' fino alla cartella dopo, None se non ce n'e' un'altra."""
+    if not _FORSE_UNA_CARTELLA.match(nome) or _CAMBIA_FORMATO.search(che) or not _parole(che):
+        return False
+    coda = che.rsplit(",", 1)[-1]
+    return liscio(nome) in _parole(coda) or nome in re.findall(r"\d{4}", coda) or poi is not None and bool(_parole(poi)) and not _RIPRENDE.match(poi.lstrip(" ,"))
 
 
 def regole(chiesto) -> list[dict]:
@@ -182,7 +202,7 @@ def _regole(chiesto: str) -> tuple[dict, ...]:
     intero, gia = testo, [a for _da, a, *_x in cose_insieme.spartite(testo)]
     for da, a, *_x in cose_insieme.spartite(testo):   # «dividi le foto in Belle e Brutte»: sono due cartelle, e ci pensa l'elenco qui sotto (26/12/2026)
         testo = testo[:da] + " " * (a - da) + testo[a:]
-    trovati, avanzo, di_che = list(_DOVE.finditer(testo)), "", None
+    trovati, avanzo, di_che, del_tipo = list(_DOVE.finditer(testo)), "", None, set()
     for i, m in enumerate(trovati):
         nome = " ".join((m["a"] or m["b"] or "").split()).strip(" .,'’")
         prima = testo[fine:m.start()]
@@ -191,9 +211,13 @@ def _regole(chiesto: str) -> tuple[dict, ...]:
             continue
         if _RIPRENDE.match(che) and (x := re.search(r"([^;:!?\n.]{3,200}):[^:]*$", prima)):   # «italiano e storia le ho finite: mettile in Finite»
             che = x[1]
-        if not nome or _NON_CARTELLE.match(nome):
+        if nome and _NON_CARTELLE.match(nome) and _col_suo_tipo(nome, che):
+            del_tipo.add(i)
+        elif not nome or _NON_CARTELLE.match(nome):
+            if nome and _forse_cartella(nome, che, testo[m.end():trovati[i + 1].start()] if i + 1 < len(trovati) else None):   # quello che c'e' prima non e' roba della cartella dopo
+                fine = m.end()
             continue
-        if (finite := [*(x for x in gia if x <= m.start()), *([trovati[i - 1].end()] if i and _vera(trovati[i - 1]) else [])]) and e_un_posto(testo, max(finite), m):
+        if (finite := [*(x for x in gia if x <= m.start()), *([trovati[i - 1].end()] if i and (_vera(trovati[i - 1]) or i - 1 in del_tipo) else [])]) and e_un_posto(testo, max(finite), m):
             fine = m.end()
             continue
         dietro, segue = testo[m.end():trovati[i + 1].start() if i + 1 < len(trovati) else m.end() + 260], (trovati[i + 1]["a"] or trovati[i + 1]["b"]) if i + 1 < len(trovati) else ""
@@ -253,9 +277,31 @@ _RACCONTA = re.compile(r"(?i)^\W{0,4}(?:(?:qui|qua|lì|li|dentro|allora|poi)\s)?
 _VERSO = re.compile(r"and(?:ass|rebb|ran)\w+|finis[sc]\w+|finir\w+|vad(?:a|ano)|stiano|stessero|venis\w+|fossero|dov(?:rebb|ran)\w+|dev(?:e|ono)")
 
 
+# «Quando hai tempo metti le foto in Foto», «Jack, potresti spostare i PDF in Carte?»: quello che sta prima del verbo non e' la cosa da mettere. Si cercavano le foto con scritto «quando», e finiva tutto nel resto (27/12/2026)
+_DAVANTI = re.compile(r"(?i)^(?P<pre>[^;:!?\n]{0,120}?)(?<!\w)(?:mett(?:i|imi|ici|a|iamo|er(?:e|mi|ci|est[ie])|ess[ie])|spost(?:a|ami|i|iamo|ar(?:e|mi|ci)|erest[ie]|ass[ie])|(?:sistem|infil|archivi|separ|smist|raggrupp|(?:ri)?ordin|organizz)(?:a|ami|ar(?:e|mi))|"
+                      r"raccogli(?:mi|ere)?|(?:sud)?divid(?:i|imi|er(?:e|mi))|put|move)\s{1,3}(?=(?:il|lo|la|i|gli|le|tutt[oaie]|quell[aeio]|quest[aeio]|the|all|my)\s|l['’])")
+_UNA_COSA = re.compile(r"(?i)(?<!\w)(?:(?:il|lo|la|i|gli|le|un|uno|una|quell\w{1,2}|quest\w{1,2}|tutt[oaie]|ogni|del|dello|della|dei|degli|delle|the|all|my|every)(?!\w)|(?:l|un|dell|quell|quest)['’])")
+
+
+_CON_COMODO = re.compile(r"(?i)^\W{0,3}(?:se|quando|appena|when|if|once)\s{1,3}(?:riesci|puoi|vuoi|ti\s{1,3}va|hai\s{1,3}(?:tempo|modo|voglia|un\s{1,3}(?:attimo|minuto|momento|secondo))|you\s{1,3}(?:can|have\s{1,3}(?:time|a\s{1,3}(?:minute|moment|second))))\W{0,3}$")
+_SE = re.compile(r"(?i)^\W{0,3}(?:se|qualora|nel\s{1,3}caso|if|in\s{1,3}case)(?!\w)")
+
+
+def _senza_preambolo(che: str) -> str:
+    """«Quando hai tempo metti le foto» -> «le foto». Resta com'e' se prima del verbo c'e' gia' una cosa («le foto del mare puoi metterle…», «fatture e contratti metti tutto…»), una condizione
+    («se trovi dei doppioni sposta le foto…»), o non c'e' niente da togliere."""
+    m = _DAVANTI.match(che)
+    if not m or not _parole(che[:m.end()]):
+        return che
+    pre, resto = m["pre"], che[m.end():]
+    if _CON_COMODO.match(pre):
+        return resto
+    return che if _UNA_COSA.search(pre) or _tipo(_parole(pre)) or _SE.match(pre) or not _parole(resto) else resto
+
+
 def _regola(nome: str, che: str, prima: str, dopo: str) -> dict | None:
     """Una regola: in quella cartella, che cosa ci va. None = non si capisce."""
-    che = _RACCONTA.sub("", che)
+    che = _senza_preambolo(_RACCONTA.sub("", che))
     tutto = bool(_TUTTO.search(che + " " + dopo) and (r := _RIGUARDA.search(che)))   # «quello che riguarda Nocera va in Nocera, di qualunque tipo sia»
     if tutto:
         che = che[r.end():].split(",")[0]
@@ -278,6 +324,8 @@ def _regola(nome: str, che: str, prima: str, dopo: str) -> dict | None:
         return {"in": nome, "parole": list(dict.fromkeys(p for v in insieme for p in v["parole"])), "nome": [_radice(p) for p in del_nome if not _di_un_tipo(p)], "tipo": set(), "tutto": False, "resto": False,
                 "detto": " ".join(prima.split()).strip(" ,.")[-160:], "stringe": [], "insieme": insieme}
     tipo, altre = _tipo(parole), [_radice(p) for p in parole if not _di_un_tipo(p)]
+    if m := _DI_TESTO.search(che):   # «i file di testo in Carte»: sono i txt, e la parola «testo» nel nome non ce l'hanno (27/12/2026)
+        tipo, altre = tipo | {"txt", "md", "rtf"}, [p for p in altre if p not in {_radice(x) for x in _parole(m[0])}]
     if not parole and _DOCUMENTI.search(che):   # «i documenti in Carte»
         tipo = set("pdf doc docx docm odt rtf txt md".split())
     if tipo & {"dwg", "dxf"}:   # «i disegni dwg»: i dwg sono i disegni, e «pianta piano terra.dwg» la parola «disegni» nel nome non ce l'ha
@@ -469,10 +517,96 @@ def eccezione_oscura(chiesto) -> bool:
     return passa_davanti.oscura(chiesto)
 
 
+# ---- quello che non si e' capito fino in fondo: l'app non sposta niente da sola, non prepara chiamate e non ferma l'AI (27/12/2026)
+
+# «Le foto in Foto, anzi no, in Immagini»: finivano in Foto, e l'AI che le metteva in Immagini veniva fermata
+_SI_CORREGGE = re.compile(r"(?i)(?<![\w'’])(?:anzi|no,?\s{1,3}(?:aspetta|scusa(?:mi)?)|(?:aspetta|scusa(?:mi)?),?\s{1,3}no|volevo dire|intendevo|ho sbagliato|mi sono sbagliat[oa]|mi correggo|ripensandoci|come non detto|or rather|i meant?|scratch that)(?![\w'’])")
+# Una cosa da lasciare, detta in un modo che qui non si sa leggere: «le fatture però no», «ma senza le fatture», «le fatture lasciamole lì», «escludi le fatture». L'app le spostava con le altre.
+# Quelle che si capiscono («tranne le fatture», «lasciale lì», «non toccarle») le leggono da_lasciare.py e _fermi_per_tipo: qui non ci sono.
+_NON_UN_NOME = r"(?:ho|hai|ha|so|trov\w{1,6}|ved\w{1,6}|dev\w{1,6}|vogl\w{1,6}|vorr\w{1,6}|poss\w{1,6}|serv\w{1,6}|far\w{0,4}|facc\w{1,6}|us[io]|guard\w{1,6}|\w{2,12}[aei]r(?:e|l[aeio]))(?!\w)"   # «ma non le rinominare», «ma non le ho ancora viste»
+_FORSE_NO = re.compile(
+    r"(?i)(?<![\w'’])(?:(?:per[òo]|pero['’]|invece|ma|per ora|per adesso|per il momento|ancora)\s{1,3}no(?!\w)|(?<=[^\W\d_]{3}\s)no\s{0,3}(?=[,.;:!?\n)]|\Z)"
+    rf"|(?:ma|per[òo]|pero['’]|e)\s{{1,3}}non\s{{1,3}}(?:il|lo|la|i|gli|le)\s{{1,3}}(?!{_NON_UN_NOME})(?=[^\W\d_]{{3}})"
+    r"|senza\s{1,3}(?:(?:il|lo|la|i|gli|le|quell[aeio])\s|l['’])|tien\w{0,6}\s{1,3}(?:[^\s,.;:!?]{1,20}\s{1,3}){0,3}?(?:fuori|da parte|l[iì]|dove)(?!\w)|esclud\w{1,8}"
+    r"|salta(?:l[aeio]|rl[aeio])(?!\w)|salta(?:re)?\s{1,3}(?:(?:il|lo|la|i|gli|le|quell[aeio])\s|l['’])|lasci(?:amo(?:l[aeio])?|ano)?(?!\w)|lascer\w{1,5}"
+    r"|serv(?:ono|e)\s{1,3}(?:ancora\s{1,3})?(?:l[iì]|qui|qua|dove|fuori|sul|sulla)(?!\w)|(?:restare|rimanere|restano|rimangono)\s{1,3}(?:su|sul|sull[aoe]|sull['’]|nel|nell[aoe]|nell['’])(?!\w)"
+    r"|non\s{1,3}(?:(?:le|li|lo|la)\s{1,3})?(?:ri)?metter(?:e|l[aeio]|ci|cel[aeio])(?!\w))")
+# «Quelli da rifare per conto loro», «a parte», «tienili separati», e non dice in che cartella: finivano con gli altri
+_FORSE_A_PARTE = re.compile(r"(?i)(?<![\w'’])(?:per conto (?:loro|suo|proprio)|a parte|da parte(?!\s{1,3}(?:di|del|dell\w|dei|degli|mia|tua|sua|nostra|loro)(?!\w))|(?:quell[aeio]|tien\w{0,6}|tenere)(?!\w)[^,.;:!?\n]{0,60}?(?<!\w)separat[aeio]"
+                            r"|da un['’]\s?altra parte|altrove)(?!\w)")
+
+
+def _due_posti(testo: str) -> bool:
+    """«Le foto del viaggio in Giappone in Viaggi», «le foto che ho fatto in Grecia mettile in Vacanze»: il primo e' il posto di cui parla, e nasceva la cartella Giappone. Non «in Conti, sempre dentro Falegnameria»."""
+    trovati = list(_DOVE.finditer(testo))
+    for i, (a, b) in enumerate(zip(trovati, trovati[1:])):
+        fra = testo[a.end():b.start()]
+        if (not fra.strip() or _RIPRENDE.match(fra)) and re.match(r"(?i)in\s", b[0]) and not _QUELLA.match(b[0]) and _vera(a) and _vera(b):
+            che = re.split(r"[.;:!?\n]", testo[max(trovati[i - 1].end() if i else 0, a.start() - 200):a.start()])[-1]
+            if _parole(_VERBI.sub(" ", che)):   # prima del primo c'e' gia' la cosa
+                return True
+    return False
+
+
+def _cartella_a_meta(testo: str) -> bool:
+    """«Le fatture del 2024 in 2024 e le foto in Foto»: una cartella col nome di un anno, di un mese o di un tipo di file, che fra le regole non c'e'."""
+    trovati, fine, sue = list(_DOVE.finditer(testo)), 0, {liscio(r["in"]) for r in regole(testo)}
+    for i, m in enumerate(trovati):
+        nome, prima, fine = " ".join((m["a"] or m["b"] or "").split()).strip(" .,'’"), testo[fine:m.start()], m.end()
+        if liscio(nome) not in sue and _forse_cartella(nome, re.split(r"[;:!?\n]|\.(?=\s|$)", prima)[-1], testo[m.end():trovati[i + 1].start()] if i + 1 < len(trovati) else None):
+            return True
+    return False
+
+
+def _non_coperta(testo: str) -> bool:
+    """C'e' una cosa da lasciare, o da tenere per conto suo, detta in un modo che non si sa leggere, e nessuna regola capita la copre."""
+    sue = regole(testo)
+    if all(r.get("incerta") for r in sue):   # nessuna regola, o nessuna che l'app fa da sola
+        return False
+    from . import da_lasciare   # solo qui: si appoggia a questo
+    capite_ = [(set(v["parole"]), set(v["tipo"])) for v in da_lasciare.cose(testo)] + [(set(pp), set(tt)) for tt, pp in _fermi_per_tipo(testo)] + [({_radice(x)}, set()) for _come, x in _non_toccare(testo)]
+    capite_ += [({*r["parole"], *r["nome"]}, set(r["tipo"])) for r in sue if r.get("incerta")]   # «…e le foto in Foto, ma non le foto del mare»: quella regola l'app non la fa da sola
+    scorsa = ""
+    for f in re.finditer(r"(?:[^.;!?\n]|\.(?=\w))+", testo):
+        frase, di_prima, scorsa = f[0], scorsa, f[0]
+        segni = [(m, False) for m in _FORSE_NO.finditer(frase)] + [(m, True) for m in _FORSE_A_PARTE.finditer(frase)]
+        if not segni:
+            continue
+        from . import la_vuole_adesso   # solo qui, e solo se serve: si appoggia a questo
+        if la_vuole_adesso.vuole_vederla_prima(frase):
+            continue
+        dove = list(_DOVE.finditer(frase))
+        for m, a_parte in segni:
+            poi = next((d for d in dove if d.start() >= m.start()), None)
+            if poi and (poi.start() < m.end() or not _parole(_VERBI.sub(" ", frase[m.end():poi.start()]))):   # «le voglio per conto loro in Neonato», «le fatture però no: quelle in Fatture»: dove vanno l'ha detto
+                continue
+            if a_parte and not re.match(r"(?i)quell|tien|tenere", m[0]) and any(d.end() <= m.start() and not re.search(r"\w", frase[d.end():m.start()]) for d in dove):   # «in Neonato, per conto loro»
+                continue
+            da = max([0, *(d.end() for d in dove if d.end() <= m.start()), *(x.end() for x in re.finditer(r"[,:(]", frase[:m.start()]))])
+            a = min([len(frase), *(d.start() for d in dove if d.start() >= m.end()), *(m.end() + x.start() for x in [re.search(r"[,:)]|\s(?:e|ed|ma|per[òo]|mentre)\s", frase[m.end():])] if x)])
+            for senza, pezzo in ((frase[da:m.start()] + " " + frase[m.end():a], frase[da:a]), (frase[:m.start()] + " " + frase[m.end():], frase), (di_prima, di_prima)):   # la cosa sta li' accanto; se c'e' solo «tienile», nella frase o in quella prima
+                detta = _parole(senza)
+                if any({_radice(p) for p in detta} & parole or _tipo(detta) & tipi for parole, tipi in capite_):
+                    break
+                if (suoi := _tipo(detta)) and not any(r["resto"] or r["tutto"] or r["parole"] or r["tipo"] & suoi for r in sue if not r.get("incerta")):   # «lasciamo perdere le foto, voglio i PDF in Carte»: nessuna regola le sposta
+                    break
+                if _UNA_COSA.search(pezzo):
+                    return True
+            else:
+                return True
+    return False
+
+
+@functools.lru_cache(maxsize=32)   # per una richiesta si chiede una decina di volte
+def _non_capita(testo: str) -> bool:
+    return bool(_SI_CORREGGE.search(testo)) or _due_posti(testo) or _cartella_a_meta(testo) or _non_coperta(testo)
+
+
 def capite(chiesto) -> bool:
-    """Le regole si sono capite tutte? «Tutto quello che riguarda…» senza sapere in che cartella: meglio nessuna chiamata pronta che una divisione sbagliata (25/12/2026)."""
+    """Le regole si sono capite tutte? «Tutto quello che riguarda…» senza sapere in che cartella: meglio nessuna chiamata pronta che una divisione sbagliata (25/12/2026).
+    False anche quando l'utente si corregge («anzi no, in Immagini»), dice due posti di fila («in Giappone in Viaggi»), o c'e' una cosa da lasciare o da tenere a parte che nessuna regola copre (27/12/2026)."""
     testo = str(chiesto or "")[:6000]
-    if eccezione_oscura(testo):
+    if eccezione_oscura(testo) or _non_capita(testo):
         return False
     if any(nome_a_meta(testo, m) for m in _DOVE.finditer(testo)):   # «le immagini in Immagini scaricate»: il nome della cartella e' piu' lungo
         return False
@@ -974,6 +1108,8 @@ def da_rimettere(stato: dict) -> list[tuple[str, dict]]:
     mancano, _altrove, toccati = fuori_posto(stato)
     if not o:
         return []
+    if not o.get("con_regole"):   # le regole non si sono capite tutte: quelli rimasti fuori non li sposta l'app (27/12/2026)
+        mancano = {}
     dette, adesso, per = {liscio(n) for n in in_quale_cartella._dette(o["chiesto"], "")}, o.get("nuovo_nome") or {}, {}
     for f, c in o["va_in"].items():
         li = o["dove"].get(f)
