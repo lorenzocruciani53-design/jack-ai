@@ -664,6 +664,9 @@ def fermo(stato: dict, nome: str, a: dict, chiesto) -> str:
     elenco, chi = elenco_visto._elenco(stato, nome, a), (str(a.get("mano") or ""), _piano(bottone))
     if not elenco or any(_DEI_FILE.match(v[1]) for v in elenco.values()) or _porta_altrove(elenco, a):
         return ""
+    from . import piu_persone   # solo qui: serve soltanto adesso
+    if di_ognuno := piu_persone.fermo(stato, nome, a, elenco, bottone):   # tre iscritti in un modulo solo: che cosa manca a ognuno
+        return di_ognuno
     toccati, detto, chiesto = stato.get("toccati_pc") or set(), _piano(chiesto), _senza_pulsanti(stato, chiesto)
     spunte, via, storte = _caselle_da_sistemare(stato, nome, a, elenco, toccati, detto)
     dette = stato.setdefault("caselle_ridette", {}).setdefault(chi, [])
