@@ -68,6 +68,23 @@ for che, righe, attese in (("una nota fra parentesi in fondo alle righe", NOTE, 
 giusta = {"formato": "word", "titolo": "Lettera", "sezioni": [{"titolo": "", "testo": CORPO("Già scaduti:\n- " + VOCE(*CF.SETTE[0]) + "\n\nIn scadenza entro il 31 marzo 2027:\n- " + VOCE(*CF.SETTE[1]) + "\n- " + VOCE(*CF.SETTE[2]))}]}
 ver(Q.nella_lettera(stato(CF.ATTESTATI, CF.ATTESTATI_CHIESTO, "Attestati"), CF.ATTESTATI_CHIESTO, a := copy.deepcopy(giusta), OGGI) == "" and a == giusta, "due elenchini giusti coi loro titoletti: passa, e non si tocca")
 ver(E._voce("1. Marco Bruni – primo soccorso (12/02/2027)", OGGI)["giorno"].year == 2027 and E._voce("- Denis Galli – lavori in quota – 06/11/2026 (già scaduto);", OGGI)["fondo"] == ";", "la data fra parentesi resta la data; dopo la nota il punto e virgola resta")
+# ---- «rifare entro marzo i corsi già scaduti», «…e quelli che scadono entro il 31/03»: alla lettera giusta l'app non toglie e non chiede righe (27/12/2026)
+BASE = ("Nei Documenti c'è la cartella Attestati, con i corsi sulla sicurezza dei miei operai. Bisogna aprirli. {}Scrivimi una lettera in Word per il Centro Formazione Verdolini dove chiedo di rifare {}: "
+        "per ognuno scrivi chi è, che corso è e quando scade. La firmo io, Nadia Ferri.")
+for quali, voci in (("entro marzo i corsi già scaduti", GIUSTE[:1]), ("al più presto, comunque entro febbraio, i corsi che sono scaduti", GIUSTE[:1]), ("i corsi già scaduti e quelli che scadono entro il 31/03", GIUSTE), ("i corsi scaduti o che scadono entro 100 gg", GIUSTE),
+                    ("i corsi già scaduti e quelli che scadono nei prossimi tre mesi", GIUSTE), ("the courses that have expired or expire before the end of March", GIUSTE)):
+    for prima in ("", "Dimmi quali corsi sono scaduti. "):
+        chiesto = BASE.format(prima, quali)
+        s = stato(CF.ATTESTATI, chiesto, "Attestati")
+        a = CF.lettera_acero(*voci)
+        ver(Q.nella_lettera(s, chiesto, a, OGGI) == "" and Q.nella_lettera(s, chiesto, a, OGGI) == "" and testo(a) == testo(CF.lettera_acero(*voci)), f"«{prima}…{quali}»: la lettera giusta passa, e nemmeno alla seconda l'app le tocca l'elenco", (testo(a), Q.del_documento(chiesto, "lettera", OGGI)))
+        in_fondo = U.verita({**s, "creati_qui": {"x Lettera richiesta rifacimento corsi": 1}}, "Ho scritto la lettera.")
+        ver(not in_fondo, f"«{prima}…{quali}»: e in fondo alla risposta non si dice che mancano righe", in_fondo)
+# chi conta le righe (una_riga_ognuno.py): con un limite che non si sa leggere non dice «li vuole tutti», e nemmeno «solo gli scaduti»
+for frase, quali in (("Fammi un foglio Excel con i corsi scaduti o che scadono entro 100 gg.", (False, None)), ("Fammi un foglio Excel con i corsi che scadono entro il 15.", (False, None)),
+                     ("Fammi un foglio Excel con i corsi scaduti.", (True, {"scaduti": True, "entro": None, "validi": False})), ("Fammi un foglio Excel con i corsi che scadono entro il mese prossimo.", (True, {"scaduti": False, "entro": CF.G(31, 1, 2027), "validi": False})),
+                     ("Fammi un foglio Excel con tutti i corsi.", (True, None))):
+    ver(U._tutti_o_quali(frase, OGGI) == quali, f"quali vuole nel foglio: «{frase}»", U._tutti_o_quali(frase, OGGI))
 
 # ---- altri mestieri, altri modi di scrivere l'elenco. (che cosa sono, la richiesta, i documenti: [chi, che cosa, quando], come sono scritti, com'e' fatta una riga, scritta giusta)
 D = lambda quando: "/".join(quando.split("/"))  # noqa: E731

@@ -25,6 +25,22 @@ _VALIDI = re.compile(r"\b(?:ancora|tuttora)\s(?:valid[ie]|buon[ie]|in corso|in v
 _GLI_ALTRI = re.compile(r"\b(?:gli|le|agli|alle|degli|delle|dagli|dalle)\saltr[ie]\b|\b(?:quell[ie]|i|le)\s(?:che\s(?:rest|riman|avanz)\w{2,5}|rimanenti|restanti)\b|\bil resto\b|\bthe (?:others|other ones|rest|remaining)\b|\bdie (?:anderen|restlichen)\b|\bles autres\b|\bl[oa]s (?:demás|otr[oa]s)\b|\b[oa]s outr[oa]s\b", _I)
 _DA_QUANTO = re.compile(r"\bscadut[oaie]\sda\b|\b(?:expired|overdue)\s(?:for|by|since)\b|\bseit\b[^.;\n]{0,30}\babgelaufen", _I)   # «scaduti da più di 30 giorni»: e' un altro conto
 _ENTRO = re.compile(r"\b(?:entro(?:\se\snon\soltre)?|prima della fine|by|before|within|bis|avant|antes)\s(?:(?:il|lo|la|i|le|gli|the|zum|le|el|del|di|prossim[ioae]|next)\s|l['’]\s?|fine\s){0,3}(?P<q>[^.;:!?\n]{2,60})", _I)
+# «Rifare entro marzo i corsi gia' scaduti»: «entro» li' dice entro quando si fa, non quali scadenze contano, e la lettera giusta veniva fermata perche' ci mancavano i corsi di febbraio e di marzo (27/12/2026).
+# E' il limite delle scadenze solo se sta attaccato alla loro parola («che scadono entro», «in scadenza entro», «scaduti o entro»), o se quella viene subito dopo il giorno («entro marzo scadono»).
+# In tedesco, francese, spagnolo e portoghese («bis», «avant», «antes») resta com'era.
+_DELLE_SCADENZE = re.compile(r"(?:\bscad(?:e|ono|ere|enza|enze|ranno|r[àa])(?:\s(?!(?:e|ed|ma|poi)\b)[^\W\d_]{1,12}){0,2}|\bexpir(?:e|es|ing|y)(?:\s(?!(?:and|but|then)\b)[^\W\d_]{1,12}){0,2}|\bscadut[oaie]\s(?:o|e|ed|oppure)(?:\s(?:quell[ie]|anche))?|\bexpired\s(?:or|and)(?:\s(?:those|the ones))?)\s{1,2}\(?\Z", _I)
+_SCADE_DOPO = re.compile(r"[^.;:!?\n,]{0,40}?\s(?:scad(?:e|ono|ranno|r[àa])|expires?)\b", _I)   # «quali polizze entro marzo scadono»
+_SCADUTI_ENTRO = re.compile(r"\b(?:scadut[oaie]|expired)\s{1,2}\Z", _I)   # «i corsi scaduti entro gennaio»: da rifare entro allora, o quelli che per allora saranno scaduti? Non si sa
+# «I corsi gia' scaduti e quelli che scadono prima di aprile», «scaduti o in scadenza»: oltre agli scaduti ne vuole altri. Se fino a quando non si sa leggere, non sono «solo gli scaduti»: e' un dubbio, e si tace.
+# «Per ognuno scrivi che corso e' e quando scade» non e' un altro gruppo.
+_E_QUELLI_CHE = re.compile(r"\b(?:e|ed|o|oppure|anche|pure|poi|più|piu['’]?|and|or|also|plus|then)\s(?:(?:poi|anche|pure|quell[ie]|qual[ie]|chi|i|gli|le|those|the ones|which)\s){0,2}(?:(?:che|that|which|who)\s)?"
+                           r"(?:(?:sta|stanno|è|e['’]|sono)\s(?:per\sscadere|in\sscadenza)|scad(?:e|ono|ranno|r[àa])|in\sscadenza|expir(?:e|es|ing)|(?:is|are)\s(?:due|expiring|about\sto\sexpire)|due\s(?:by|on|before|within|in)|about\sto\sexpire)\b", _I)
+# Lo stesso a rovescio: «i corsi che scadono prima di aprile e quelli gia' scaduti». «Dimmi quando scade la polizza e butta i preventivi scaduti» no: li' gli scaduti sono un'altra cosa
+_E_GLI_SCADUTI = re.compile(r"\b(?:scad(?:e|ono|ere|ranno|r[àa])|in\sscadenza|expir(?:e|es|ing))\b[^.;:!?\n]{0,60}?\b(?:e|ed|o|oppure|più|piu['’]?|oltre\sa|and|or|plus)\s(?:(?:anche|pure|di|a|quell[ie]|i|gli|le|che|sono|those|the\sones|that|have|are|already)\s){0,4}"
+                            r"(?:gi[àa]['’]?\s)?(?:scadut[ie]|expired)\b", _I)
+_PROSSIMO = re.compile(r"\b(?:prossim[oa]|next)\b", _I)   # «entro il prossimo mese» non e' la fine di questo mese
+_MESE_O_ANNO = re.compile(r"(?:quest[oa]\s|quest['’]\s?|del\s|dell['’]\s?|this\s)?(?P<che>mese|month|anno|year)\b"   # «entro il mese prossimo», «entro questo mese o il prossimo», «entro l'anno che viene»
+                          r"(?P<poi>(?:\s(?:o|e|od|ed|oppure|il|quello|anche)){0,3}\s(?:prossimo|venturo|seguente|entrante|successivo|dopo|che\s(?:viene|verra)))?")
 _QUANTI = {"un": 1, "una": 1, "uno": 1, "due": 2, "tre": 3, "quattro": 4, "cinque": 5, "sei": 6, "dieci": 10, "quindici": 15, "trenta": 30, "sessanta": 60, "novanta": 90, "one": 1, "two": 2, "three": 3, "six": 6}
 _TEMPO = re.compile(r"(?:prossim[ie]\s|next\s)?(?P<n>\d{1,3}|[a-z]{2,9})\s(?:prossim[ie]\s)?(?P<che>giorn[oi]|settiman[ae]|mes[ei]|ann[oi]|days?|weeks?|months?|years?)\b", _I)
 _SCRITTA = re.compile(r"\b(?:valid[oaie]?(?:tà)?\s(?:fino\s)?(?:al\b|a\b)|valid[oaie]\s\w{0,12}\s?fino|fino al\b|scad(?:e|enza|rà|ono)\b|da (?:rinnovare|rifare|pagare|saldare) entro|entro il\b|valid (?:until|to)|expir(?:es|y|ation)|due (?:date|by|on)|g[üu]ltig bis|"
@@ -47,8 +63,14 @@ _ANCHE_SCADUTI = re.compile(r"\b(?:anche|pure|compres[oaie]|inclus[oaie]|sia|inc
 
 
 def limite(chiesto, oggi: datetime.date | None = None) -> dict | None:
-    """{"scaduti": vuole anche quelli gia' scaduti, "entro": il giorno, o None, "validi": quelli che non lo sono ancora}. None = di scadenze entro un giorno non parla."""
-    oggi, fuori, validi, chiesto = oggi or datetime.date.today(), None, False, str(chiesto or "")[:6000]
+    """{"scaduti": vuole anche quelli gia' scaduti, "entro": il giorno, o None, "validi": quelli che non lo sono ancora}. None = di scadenze entro un giorno non parla, o c'e' un limite che qui non si sa leggere."""
+    return _letto(chiesto, oggi)[0]
+
+
+def _letto(chiesto, oggi: datetime.date | None = None) -> tuple[dict | None, bool]:
+    """(quello che torna limite(), c'e' un limite che non si sa leggere). «I corsi gia' scaduti e quelli che scadono entro il 31/03» diventava «solo gli scaduti»: la lettera giusta, con tre corsi, veniva fermata, e alla seconda
+    l'app le toglieva due righe (27/12/2026). Col dubbio non si dice niente, e non si va a prendere la condizione da un'altra frase."""
+    oggi, fuori, validi, chiesto, dubbio = oggi or datetime.date.today(), None, False, str(chiesto or "")[:6000], False
     tutti = bool(_ANCHE_SCADUTI.search(chiesto))
     if _VALIDI.search(chiesto):
         validi, chiesto = True, _VALIDI.sub(" ", chiesto)   # «non scaduti» non e' «scaduti»
@@ -58,27 +80,40 @@ def limite(chiesto, oggi: datetime.date | None = None) -> dict | None:
             continue
         fuori = fuori or {"scaduti": False, "entro": None}
         fuori["scaduti"] = fuori["scaduti"] or bool(_GIA.search(frase))
+        dubbio = dubbio or bool(_E_QUELLI_CHE.search(frase) or _E_GLI_SCADUTI.search(frase))
         for m in _ENTRO.finditer(frase):
-            q, giorno = liscio(m["q"]), None
+            prima, inglese = frase[max(0, m.start() - 80):m.start()], m[0][:1] in "bBwW"
+            if not re.match(r"(?:bis|avant|antes)\b", m[0], _I) and not _DELLE_SCADENZE.search(prima) and not _SCADE_DOPO.match(frase[m.start("q"):m.start("q") + 90]) and not (inglese and re.search(r"\bdue\s{1,2}\Z", prima, _I)):
+                dubbio = dubbio or bool(_SCADUTI_ENTRO.search(prima))
+                continue
+            q, giorno, dopo = liscio(m["q"]), None, bool(_PROSSIMO.search(m[0][:m.start("q") - m.start()]))
             if _date := numeri_in_ordine._date(m["q"][:40], oggi):
                 giorno = _date[0][1] if _date[0][0] < 14 else None
-            elif t := _TEMPO.match(q):
+            elif (t := _TEMPO.match(q)) and not re.match(r"(?:quest[oa]|this)\s(?:mese|anno|month|year)\b", q):   # «questo mese» non e' un numero di mesi: e' il mese di adesso, piu' sotto
                 n = int(t["n"]) if t["n"].isdigit() else _QUANTI.get(t["n"], 0)
                 giorno = None if not n else oggi + datetime.timedelta(days=n * (7 if t["che"][0] in "sw" else 1)) if t["che"][0] in "gdsw" else _piu_mesi(oggi, n * (12 if t["che"][0] in "ay" else 1))
             elif mese := next((n for p in re.findall(r"[^\W\d_]+", re.sub(r"\A(?:il\s|the\s)?(?:mese|month)\s(?:di|of)\s", "", q))[:1] if (n := date_campo._che_mese(p))), 0):
                 anno = re.search(r"\b20\d\d\b", q[:30])
                 giorno = _fine_mese(int(anno[0]) if anno else oggi.year + (mese < oggi.month), mese)
-            elif re.match(r"(?:quest[oa]\s|del\s|this\s)?(?:mese|month)\b", q):
-                giorno = _fine_mese(oggi.year, oggi.month)
-            elif re.match(r"(?:quest['o]\s?|dell['’]\s?|this\s)?(?:anno|year)\b", q):
-                giorno = datetime.date(oggi.year, 12, 31)
+            elif x := _MESE_O_ANNO.match(q):
+                dopo, mesi = dopo or bool(x["poi"]), 12 if x["che"][0] in "ay" else 1
+                if dopo and re.match(r"before\b", m[0], _I) or (x["poi"] or "").endswith("dopo"):   # «before next month»: prima che cominci, o entro la sua fine? «Entro il mese dopo»: dopo che cosa?
+                    giorno = None
+                elif dopo and re.match(r"within\b", m[0], _I):   # «within the next month»: un mese da oggi
+                    giorno = _piu_mesi(oggi, mesi)
+                else:
+                    uno = _piu_mesi(oggi.replace(day=1), mesi * dopo)
+                    giorno = _fine_mese(uno.year, uno.month if mesi == 1 else 12)
             if giorno:
                 fuori["entro"] = giorno
                 break
+            dubbio = True   # «che scadono entro il 15»: un limite c'e', e qui non si sa leggere
     solo_scaduti = re.search(r"\bscadut[ie]\b|\b(?:have|has|are|is) expired\b|\bexpired (?:ones|quotes|offers|certificates|contracts|policies|courses)\b", chiesto, _I)   # «la fattura scaduta» e' una, e la sa lui
+    if fuori and dubbio and not fuori["entro"] and not validi and not tutti:   # con «validi» o «tutti» il dubbio non toglie niente: restano com'erano
+        return None, True
     if fuori and (fuori["entro"] or fuori["scaduti"] and solo_scaduti) and not _DA_QUANTO.search(chiesto):
-        return {**fuori, "validi": validi or tutti and not fuori["entro"]}
-    return {"scaduti": False, "entro": None, "validi": True} if validi else None
+        return {**fuori, "validi": validi or tutti and not fuori["entro"]}, False
+    return ({"scaduti": False, "entro": None, "validi": True} if validi else None), False
 
 
 def in_tutto(chiesto, oggi: datetime.date | None = None) -> dict | None:
@@ -88,17 +123,48 @@ def in_tutto(chiesto, oggi: datetime.date | None = None) -> dict | None:
 
 
 def del_documento(chiesto, che: str, oggi: datetime.date | None = None) -> tuple[dict | None, bool]:
-    """(quali ci vanno in quel documento, l'ha detto proprio li'). che: «foglio» o «lettera». None = non mette condizioni, o non si capisce."""
+    """(quali ci vanno in quel documento, l'ha detto proprio li'). che: «foglio» o «lettera». None = non mette condizioni, o non si capisce. Se una condizione c'e' ma il limite non si sa leggere («e quelli che
+    scadono entro il 31/03»): (tutti, False), cioe' «forse vale e forse no»: qui nessuno toglie o pretende niente, e chi conta le righe (una_riga_ognuno.py) non dice che li vuole tutti."""
     sue, prima = di_quale_documento.di(chiesto, che)
-    if v := limite(sue, oggi):
-        return v, True
+    v, dubbio = _letto(sue, oggi)
+    if v or dubbio:
+        return (v, True) if v else ({"scaduti": True, "entro": None, "validi": True}, False)
     if sue and _GLI_ALTRI.search(sue):   # «Quelli scaduti spostali. Con gli altri fammi un foglio»
         detta = next((v for _g, t in reversed(di_quale_documento.pezzi(chiesto)) if t not in sue and (v := limite(t, oggi))), None)
         return ({"scaduti": detta["validi"], "entro": None, "validi": not detta["validi"]}, True) if detta and not detta["entro"] and detta["scaduti"] != detta["validi"] else (None, False)
     for g, t in prima:
-        if v := limite(t, oggi):
-            return (v, di_quale_documento.rimanda(sue)) if g not in ("foglio", "lettera") or di_quale_documento.rimanda(sue) else (None, False)
+        v, dubbio = _letto(t, oggi)
+        if (v or dubbio) and g in ("foglio", "lettera") and not di_quale_documento.rimanda(sue):
+            return None, False
+        if v or dubbio:
+            return (v, di_quale_documento.rimanda(sue)) if v else ({"scaduti": True, "entro": None, "validi": True}, False)
     return None, False
+
+
+_TRA_COLONNE = re.compile(r"\s{2,300}|\t|\s?\|\s?")
+# «Consegna entro il 20/12/2026», «Il montaggio sara' eseguito entro il…»: e' quando arriva la porta, non fino a quando vale il preventivo
+_UN_LAVORO = re.compile(r"\b(?:consegn[ae]|montaggio|posa|installazione|spedizione|fornitura|(?:fine|inizio|termine|ultimazione|esecuzione)\s(?:dei\s)?lavori)\b(?:[,:]?\s[^\W\d_]{1,12}){0,3}[,:]?\s{0,2}\Z", _I)
+# «Scadenza polizza», «Scade il», «Scadenza (gg/mm/aaaa)»: e' ancora il suo nome. «Scadenza trenta giorni», «Scadenza data fattura», «Scadenza non prevista» no: li' e' gia' scritto quando
+_SOLO_NOME = re.compile(r"(?!.{0,40}\b(?:giorn[oi]|mes[ei]|settiman[ae]|ann[oi]|days?|weeks?|months?|years?|data|fine|vista|non|nessun[ao]|mai)\b)(?:[^\W\d_]{1,20}(?:\s[^\W\d_]{1,20}){0,2})?\s?(?:\([^\d():;]{1,14}\))?", _I)
+
+
+def _sotto(riga: str, m: re.Match, sotto: str, oggi: datetime.date) -> list[datetime.date]:
+    """«Scadenza», e la data sta nella riga sotto. Prendeva la prima data di quella riga: con «Data fattura   Scadenza» e sotto «20/12/2026   20/01/2027» era il giorno della fattura, e due fatture che scadono a gennaio
+    finivano fra quelle «gia' scadute, contate dal computer» (27/12/2026). Vale la data sotto alla sua colonna, o la sola di quella riga; e niente se accanto alla parola c'e' gia' scritto altro («Scadenza: 30 gg data
+    fattura», «valida fino al termine dei lavori»), a meno che sia ancora il suo nome: finisce coi due punti («Scadenza della polizza:»), o sono poche parole e sotto c'e' la data e basta («Scadenza polizza»)."""
+    prima, dopo = _TRA_COLONNE.split(riga[:m.start()].lstrip()), _TRA_COLONNE.split(riga[m.end():].rstrip())
+    accanto = dopo[0].strip()
+    senza_punti = bool(re.search(r"[^\W_]", accanto)) and not re.fullmatch(r"[^\d:.;]{1,40}:", accanto)
+    if senza_punti and not (re.match(r"scad|expir|due\b|ablauf|vencim", m[0], _I) and _SOLO_NOME.fullmatch(accanto)):
+        return []
+    sotto = sotto[:300].strip()
+    colonne = _TRA_COLONNE.split(sotto)
+    alla_pari = len(colonne) == len(prima) + len(dopo) - 1 > 1
+    cella = colonne[len(prima) - 1] if alla_pari else sotto
+    date = numeri_in_ordine._date(cella, oggi)
+    if senza_punti and not (date and date[0][0] < 4 and len(cella.strip()) <= 24):
+        return []
+    return [date[0][1]] if len({g for _da, g, _f in date}) == 1 and (alla_pari or date[0][0] < 60) else []
 
 
 def di(testo, oggi: datetime.date | None = None) -> datetime.date | None:
@@ -106,10 +172,13 @@ def di(testo, oggi: datetime.date | None = None) -> datetime.date | None:
     oggi, trovate = oggi or datetime.date.today(), set()
     righe = str(testo or "").splitlines()[:400]
     for i, riga in enumerate(righe):
-        if m := _SCRITTA.search(riga[:300]):
-            date = [g for da, g, _f in numeri_in_ordine._date(riga[:300], oggi) if da >= m.start()]
+        riga = riga[:300]
+        if m := next((x for x in _SCRITTA.finditer(riga) if not (x[0][:5].lower() == "entro" and _UN_LAVORO.search(riga[:x.start()]))), None):
+            date = [g for da, g, _f in numeri_in_ordine._date(riga, oggi) if da >= m.start()]
             if not date and i + 1 < len(righe):   # «Scadenza» e sotto la data
-                date = [g for _da, g, _f in numeri_in_ordine._date(righe[i + 1][:60], oggi)]
+                date = _sotto(riga, m, righe[i + 1], oggi)
+                if date and i + 2 < len(righe) and len(righe[i + 2].strip()) <= 20 and {g for _da, g, _f in numeri_in_ordine._date(righe[i + 2], oggi)} - set(date):
+                    date = []   # «Data fattura», «Scadenza», e sotto due date, una per riga: quale delle due non si sa
             trovate.update(date[:1])
     return trovate.pop() if len(trovate) == 1 else None
 
@@ -276,10 +345,25 @@ def righe_di_troppo(stato: dict, chiesto, a: dict, oggi: datetime.date | None = 
     return {**a, "righe": resto}, f" (Fra le righe che avevi mandato {'ce n' + chr(39) + 'era una' if len(via) == 1 else 'ce n' + chr(39) + 'erano'} di {quali}: in questo foglio l'utente vuole solo {_come_dirlo(v)}, e non l'ho aggiunta.)", ""
 
 
+_APPOSTA = re.compile(r"\bscadut[oa]\b|\brinnov\w{1,8}|\bprorog\w{1,8}|\bval(?:e|gono)\sancora\b|\bexpired\b|\brenew\w{0,5}|\bextend\w{0,5}", _I)
+
+
+def _lo_vuole_lui(stato: dict, chiesto, suo: str) -> bool:
+    """«Poi scrivi una lettera alla Belsole per chiedere se rinnova il preventivo scaduto alle stesse condizioni»: la lettera giusta veniva fermata, con l'ordine di rifarla per un'altra ditta (27/12/2026).
+    Nelle parole della lettera c'e' il nome scritto in cima a quel documento, che gli altri non hanno, o dice apposta che e' scaduto, da rinnovare, da prorogare: e' quello che ha chiesto."""
+    sue = _VALIDI.sub(" ", di_quale_documento.di(chiesto, "lettera")[0][:3000])   # «il preventivo non scaduto» non e' «scaduto»
+    if _APPOSTA.search(sue):
+        return True
+    letti = stato.get("documenti_letti") or {}
+    parole = lambda t: set(re.findall(r"[^\W\d_]{5,}", liscio(t)))  # noqa: E731
+    in_cima = parole("\n".join(str(letti.get(suo) or "")[:6000].splitlines()[:2]))
+    return bool(in_cima & parole(sue) and in_cima & parole(sue) - {p for d, t in letti.items() if d != suo for p in parole(str(t)[:6000])})
+
+
 def per_uno_scaduto(stato: dict, chiesto, argomenti: dict, oggi: datetime.date | None = None) -> str:
     """«Con quelli ancora validi… poi la lettera per la ditta che fra queste costa meno»: e la lettera accettava il preventivo piu' basso di tutti, scaduto da un mese e appena spostato fra gli scaduti
     (26/12/2026, con un'AI vera). Di chi parla una lettera lo dicono i suoi numeri: il numero del preventivo, il prezzo, il telefono, che stanno in un documento solo. Se parla di uno solo, e quello e'
-    scaduto, non si crea: una volta. "" = va bene, o non si sa."""
+    scaduto, non si crea: una volta. Tace se quella ditta l'ha detta l'utente (_lo_vuole_lui). "" = va bene, o non si sa."""
     oggi, sue = oggi or datetime.date.today(), stato.get("scadenze_lette") or {}
     if stato.get("scaduto_detto") or len(sue) < 2 or str(argomenti.get("formato") or "").strip().lower().lstrip(".") not in _TESTO:
         return ""
@@ -288,7 +372,7 @@ def per_uno_scaduto(stato: dict, chiesto, argomenti: dict, oggi: datetime.date |
         return ""
     letti = [d for d in (stato.get("documenti_letti") or {}) if d in sue]
     suo = _parla_di(stato, json.dumps([argomenti.get(k) for k in ("sezioni", "testo", "tabella")], ensure_ascii=False).replace("\\n", "\n").replace('"', "\n"), oggi)
-    if not suo or sue[suo] >= oggi or not (buoni := [d for d, g in sue.items() if g >= oggi and d in letti]):
+    if not suo or sue[suo] >= oggi or not (buoni := [d for d, g in sue.items() if g >= oggi and d in letti]) or _lo_vuole_lui(stato, chiesto, suo):
         return ""
     stato["scaduto_detto"] = True
     return (f"NON CREATA: questa lettera parla di «{_corto(suo)}», che e' scaduto il {_bella(sue[suo])}, e l'utente la vuole per uno di quelli ancora validi: {', '.join(f'«{_corto(d)}»' for d in buoni[:20])}. "

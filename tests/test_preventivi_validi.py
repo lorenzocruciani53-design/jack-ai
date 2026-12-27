@@ -79,6 +79,24 @@ for storto in ("1.490,00 " * 4000, "30/11/2026 " * 3000, "9" * 30000, "1 " * 150
     E._suoi_valori(storto, OGGI), T.solo_nomi([storto[:39], storto[40:79]]), E.per_uno_scaduto(letti(), CF.PORTONCINO, {"formato": "word", "titolo": "x", "sezioni": [{"titolo": "", "testo": storto}]}, OGGI)
     ver(time.process_time() - t < 1.5, f"testi storti: {storto[:14]!r}", time.process_time() - t)
 
+# ---- la ditta col preventivo scaduto l'ha detta lui, o dello scaduto parla apposta: la lettera passa (27/12/2026). Veniva fermata, con l'ordine di rifarla per un'altra ditta
+RINNOVO = {"formato": "word", "titolo": "Lettera Belsole", "sezioni": [{"titolo": "", "testo": (
+    "Spett.le Portoncini Belsole,\n\nil vostro preventivo n. 57 per il portoncino blindato color ciliegio (1.490,00 euro, montaggio e IVA compresi) è scaduto il 30 novembre 2026.\nVi chiedo se potete rinnovarlo alle stesse condizioni.\n\nCordiali saluti\nEttore Salvi")}]}
+INIZIO = "Nei Documenti c'è la cartella Portoncino, coi preventivi per la porta nuova. Quelli scaduti spostali in una cartella Scaduti. Con quelli ancora validi fammi un foglio Excel con la ditta, il prezzo e fino a quando vale. "
+for fine_ in ("Poi scrivi una lettera in Word alla Belsole per chiedere se rinnova il preventivo scaduto alle stesse condizioni.", "Poi scrivi una lettera in Word alla Belsole: il loro preventivo era il più basso ma è scaduto, chiedi se me lo rinnovano.",
+              "Infine una lettera a Portoncini Belsole in cui chiedo di prorogare la loro offerta.", "Poi una lettera alla ditta Belsole: le chiedo se l'offerta di ottobre vale ancora, visto che costava meno delle altre.",
+              "Poi una lettera in Word per la Belsole, che fra queste costava meno: le dico che accetto lo stesso il preventivo.", "Poi scrivi a quelle ditte una lettera in Word per chiedere se il preventivo di ottobre lo rinnovano."):
+    chiesto = INIZIO + fine_
+    for lettera in (RINNOVO, BELSOLE):
+        ver(E.per_uno_scaduto(letti(chiesto), chiesto, lettera, OGGI) == "", f"zitto, quella ditta l'ha voluta lui: «{fine_[:80]}»", E.per_uno_scaduto(letti(chiesto), chiesto, lettera, OGGI))
+for fine_ in ("Poi scrivimi la lettera in Word per la ditta che fra queste costa meno: le dico che accetto il preventivo.", "Poi scrivi una lettera in Word alla ditta col preventivo non scaduto che costa meno, per dire che accetto.",
+              "Poi scrivi a quelle ditte una lettera in Word, la stessa per tutte: accetto il preventivo più basso."):
+    chiesto = INIZIO + fine_
+    no = E.per_uno_scaduto(letti(chiesto), chiesto, BELSOLE, OGGI)
+    ver("NON CREATA" in no and "offerta_ottobre.pdf" in no, f"si ferma ancora: «{fine_[:80]}»", (no, E.del_documento(chiesto, "lettera", OGGI)))
+ver(E.del_documento(INIZIO + "Poi scrivi una lettera in Word alle ditte per dire che ho scelto.", "lettera", OGGI) == (None, False), "«alle ditte»: «alle» e' una preposizione, e da sola non porta nella lettera la condizione del foglio",
+    E.del_documento(INIZIO + "Poi scrivi una lettera in Word alle ditte per dire che ho scelto.", "lettera", OGGI))
+
 # ---- «quelli scaduti spostali in Scaduti»: e ci mette anche quelli validi (27/12/2026)
 SPOSTA = {"azione": "sposta", "cartella": "Documenti/Portoncino", "in": "Scaduti"}
 s = letti()
@@ -116,6 +134,16 @@ for nome, chiesto, azione, arg in (
     fuori = E.nello_spostamento(st, chiesto, azione, arg, OGGI)
     ver(fuori == (arg, "", ""), f"zitto: {nome}", fuori)
 ver(E.nello_spostamento({}, CF.PORTONCINO, "sposta", {**SPOSTA, "file": ["allegato.pdf"]}, OGGI)[2] == "", "zitto: le scadenze non le ha lette nessuno")
+# un limite che non si sa leggere non e' «solo gli scaduti»; e «entro il mese prossimo» non e' la fine di questo mese
+for nome, chiesto in (("fino a quando non si sa leggere", "Nei Documenti c'è la cartella Portoncino, coi preventivi. Quelli scaduti e quelli che scadono entro il 15 spostali in una cartella Da rifare."),
+                      ("«scaduti entro», che puo' voler dire due cose", "Nei Documenti c'è la cartella Portoncino, coi preventivi. Quelli scaduti entro febbraio spostali in una cartella Da rifare.")):
+    arg = {**SPOSTA, "in": "Da rifare", "file": ["allegato.pdf", "offerta_ottobre.pdf"]}
+    fuori = E.nello_spostamento(letti(), chiesto, "sposta", arg, OGGI)
+    ver(fuori == (arg, "", ""), f"zitto: {nome}", fuori)
+DOPO = "Nei Documenti c'è la cartella Portoncino, coi preventivi. Quelli che scadono entro il mese prossimo spostali in una cartella Da rinnovare."
+a, nota, no = E.nello_spostamento(letti(), DOPO, "sposta", {**SPOSTA, "in": "Da rinnovare", "file": ["allegato.pdf", "PREV_88.pdf"]}, CF.G(20, 1, 2027))
+ver("NON SPOSTATI" in no and "entro il 28/02/2027" in no and "«allegato.pdf» (scade il 31/03/2027)" in no and "PREV_88.pdf" in no.split("Quelli giusti")[-1] and "preventivo.pdf" in no.split("Quelli giusti")[-1],
+    "«entro il mese prossimo», detto il 20 gennaio: quelli di fine febbraio ci vanno, quello di fine marzo no", no)
 
 # ---- la riga del preventivo scaduto, aggiunta dopo che il foglio era nato giusto
 BELSOLE_RIGA = {"Ditta": "Serramenti Belsole", "Prezzo finito": "1490,00", "Valido fino": "30/11/2026"}
