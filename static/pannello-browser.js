@@ -549,7 +549,7 @@ window.PannelloCode = (function () {
       const nuova = qui && !qui.righe.length && !campoT.value ? qui : null; // se stai gia' scrivendo un comando la scheda davanti resta tua
       const persi = attivita.filter((a) => a.accesa && a.di === "utente" && a.secondi > (Date.now() - entrato) / 1000 && !terminali.some((t) => t.n === a.n));
       for (const a of persi.reverse()) {
-        const [, cartella = "", comando = a.comando] = a.comando.match(/^cd(?: \/d)? "([^"]+)" && (.+)$/s) || [];
+        const [, cartella = a.cartella || "", comando = a.comando] = a.comando.match(/^cd(?: \/d)? "([^"]+)" && (.+)$/s) || []; // un Jack di prima lascia la cartella nel comando
         const t = Object.assign(nuova && !nuova.n ? nuova : nuovoTerminale(false), dove(), { n: a.n, comando: a.comando, cartella, coda: true, righe: [["ingresso", "› " + comando]] });
         segui(t);
       }

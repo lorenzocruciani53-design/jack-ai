@@ -70,6 +70,36 @@ try:
     r = usa("avvia", comando=f'{CD} "{via}" && {DOVE}', di="utente")
     finche(lambda: not usa("leggi", numero=r["n"])["accesa"])
     ver(usa("leggi", numero=r["n"])["codice"] not in (0, None), "una cartella che non c'e' mai stata: risponde la shell", r)
+    sotto = casa / "sotto"
+    sotto.mkdir(exist_ok=True)
+
+    def scrive(comando, **a):
+        n = usa("avvia", comando=comando, di="utente", **a)["n"]
+        finche(lambda: not usa("leggi", numero=n)["accesa"], 30)
+        return usa("leggi", numero=n)
+    r = scrive(f'{CD} "{sotto}" && {PY} -c "import os; print(os.getcwd())"')
+    ver(r["testo"].strip() == str(sotto) and r["comando"].startswith(PY) and r["cartella"] == str(sotto), "parte dalla cartella della scheda, e nell'elenco si legge il comando com'era scritto", r)
+    r = scrive(f'{CD} "{sotto}" && {CD} ".." && {DOVE}')
+    ver(r["testo"].strip() == str(casa), "un altro «cd» parte da li'", r)
+    n = usa("avvia", comando=f'{CD} "{sotto}" && {PY} "{casa / "server.py"}"', di="utente")["n"]
+    attivita.ferma_in(casa)
+    finche(lambda: not usa("leggi", numero=n)["accesa"])
+    ver(usa("leggi", numero=n)["fermata"], "resta un programma della cartella della sessione: quando quella sparisce si ferma")
+    n = usa("avvia", comando=PY.strip('"') if " " not in PY else "python", di="utente")["n"]
+    usa("scrivi", numero=n, testo="print(20 + 22)")
+    finche(lambda: "42" in usa("leggi", numero=n)["testo"])
+    r = usa("leggi", numero=n)
+    ver("42" in r["testo"] and r["accesa"], "«python» da solo risponde a ogni riga", r)
+    usa("scrivi", numero=n, testo="exit()")
+    finche(lambda: not usa("leggi", numero=n)["accesa"])
+    ver(not usa("leggi", numero=n)["accesa"], "e si chiude")
+    if WIN:
+        r = scrive(f'{CD} "{casa}" && Get-ChildItem -Name')
+        ver(r["codice"] == 0 and "server.py" in r["testo"] and r["secondi"] < 25, "i comandi di PowerShell vanno, anche dopo un «cd», e finiscono da soli", r)
+        strade, os.environ["PATH"] = os.environ["PATH"], os.path.join(os.environ["SystemRoot"], "System32")
+        r = scrive("ls -la")
+        os.environ["PATH"] = strade
+        ver(r["codice"] and "su Windows si usa dir" in r["testo"], "di un comando che su Windows non c'e' si dice quello giusto", r)
 
     # I divieti: un controllo finto che dice di no, e un comando che comunque non farebbe niente.
     chiesti, vero = [], pc_strumenti._mai_sul_pc
@@ -83,9 +113,11 @@ try:
     usa("ferma", numero=acceso)
     chiesti.clear()
     prima = len(attivita._TUTTE)
+    dopo_cd = f'{CD} "{casa}" && echo ciao'
     r = usa("avvia", comando="echo ciao")
+    r2 = usa("avvia", comando=dopo_cd)
     pc_strumenti._mai_sul_pc = vero
-    ver(r.get("errore") == "Vietato." and chiesti == ["echo ciao"] and len(attivita._TUTTE) == prima, "un comando vietato non parte", r)
+    ver(r.get("errore") == r2.get("errore") == "Vietato." and chiesti == ["echo ciao", dopo_cd] and len(attivita._TUTTE) == prima, "un comando vietato non parte, e il controllo lo vede intero", (r, chiesti))
 
     # «Stop» mentre parte: si ferma; dopo, il segno del comando non la tocca piu'.
     r = usa("avvia", comando=f"{PY} server.py", segno="s1", attesa=15)
@@ -127,9 +159,10 @@ finally:
     attivita.ferma_tutte()
     for f in ("server.py", "chiede.py", "lungo.py"):
         (casa / f).unlink(missing_ok=True)
-    try:
-        casa.rmdir()
-    except OSError:
-        pass
+    for c in (casa / "sotto", casa):
+        try:
+            c.rmdir()
+        except OSError:
+            pass
 print("TUTTO OK" if ok else "QUALCOSA NON VA")
 sys.exit(0 if ok else 1)

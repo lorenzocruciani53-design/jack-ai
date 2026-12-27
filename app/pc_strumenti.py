@@ -1072,7 +1072,7 @@ _DI_WINDOWS = {"ls": "dir", "cat": "type", "pwd": "cd", "grep": "findstr", "whic
 def _come_si_dice_qui(testo: str, errori: str) -> str:
     """«ls» in cmd.exe non c'e': chi l'ha chiesto riceve subito quello giusto, e non prova a caso."""
     parola = (re.match(r"\s*+([\w-]+)", testo) or [""] * 2)[1].lower()
-    return f"\n(Qui «{parola}» non c'e': su Windows si usa {_DI_WINDOWS[parola]}.)" if os.name == "nt" and parola in _DI_WINDOWS and f'"{parola}"' in errori.lower().replace("'", '"') else ""
+    return f"\n(Qui «{parola}» non c'è: su Windows si usa {_DI_WINDOWS[parola]}.)" if os.name == "nt" and parola in _DI_WINDOWS and f'"{parola}"' in errori.lower().replace("'", '"') else ""
 
 
 def _ha_senso(testo: str) -> int:

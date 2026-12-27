@@ -33,16 +33,31 @@ RACCOLTA = 0.12          # appena ne arriva una si aspetta questo: molte righe i
 _SEGNI = re.compile(r"\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\)|[@-Z\\-_])")
 _MEZZO = re.compile(r"(?:\x1b(?:\[[0-?]*[ -/]*|\][^\x07\x1b]{0,200}\x1b?)?|\r)\Z")   # un colore, o l'a capo di Windows, arrivati a meta': aspettano il pezzo dopo
 _INDIRIZZO = re.compile(r"https?://(?:localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1?\])(?::\d+)?[^\s\"'<>)\]]*", re.I)
-_CON_CARTELLA = re.compile(r'cd(?: /d)? "([^"]+)" && (?!(?:cd|pwd)$)')   # quella della scheda, che il Terminale mette davanti a ogni comando
+# La cartella della scheda, che il Terminale mette davanti a ogni comando (le sue domande, «cd … && cd», le fa la shell).
+_CON_CARTELLA = re.compile(r'cd(?: /d)? "(' + (r"[A-Za-z]:\\" if os.name == "nt" else "/") + r'[^"]*)" && (?!(?:cd|pwd)$)')
+_ASPETTANO = re.compile(r"(?:\S*[\\/])?(?:python(?:3(?:\.\d+)?)?|py|node)(?:\.exe)?", re.I)   # da soli, senza un terminale vero, leggono tutto e poi eseguono: con «-i» rispondono riga per riga
 
 _TUTTE: dict[int, "Attivita"] = {}
 _NUMERI = itertools.count(1)
 _LOCK = threading.Lock()
 
 
+def _da_dove(radice: Path, comando: str, di: str) -> tuple[Path, str]:
+    """La cartella della scheda diventa quella da cui il programma parte: «Get-ChildItem» si riconosce per quello che e' anche dopo un «cd», e
+    nell'elenco si legge «npm run dev» e non «cd /d … && npm run dev»."""
+    m = _CON_CARTELLA.match(comando)
+    if m and os.path.isdir(m[1]):
+        return Path(m[1]), comando[m.end():]
+    if m and di == "utente":   # se no anche «cd ..» risponderebbe per sempre che non la trova
+        raise ErrorePC(f"La cartella {m[1]} non c'è più: adesso sei in quella della sessione.")
+    return radice, comando
+
+
 class Attivita:
     def __init__(self, radice: Path, comando: str, chat: str, di: str, segno: str = "") -> None:
-        self.n, self.radice, self.comando, self.chat, self.di = next(_NUMERI), radice, comando, chat, di   # di: "jack" o "utente"
+        dove, solo = _da_dove(radice, comando, di)
+        self.n, self.radice, self.comando, self.chat, self.di = next(_NUMERI), radice, solo, chat, di   # di: "jack" o "utente"
+        self.cartella = "" if dove == radice else str(dove)
         self.inizio, self.fine, self.codice, self.fermata = time.time(), 0.0, None, False
         self.testo, self.tolti, self.mezzo = "", 0, ""   # «tolti»: caratteri dell'inizio gia' buttati
         self.indirizzo = ""                     # http://localhost:3000, se lo dice: il browser del pannello ci va da solo
@@ -55,8 +70,9 @@ class Attivita:
                                         | pc_strumenti._PARTE_FERMO)
         else:
             opzioni["start_new_session"] = True
+        da_lanciare, nella_shell = pc_strumenti._per_il_terminale(solo + " -i" if _ASPETTANO.fullmatch(solo) else solo)
         try:
-            self.p = subprocess.Popen(comando, shell=True, cwd=str(radice), env=ambiente, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+            self.p = subprocess.Popen(da_lanciare, shell=nella_shell, cwd=str(dove), env=ambiente, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                       stderr=subprocess.STDOUT, bufsize=0, **opzioni)
         except OSError as exc:
             raise ErrorePC(f"Il comando non parte: {exc}") from None
@@ -74,6 +90,8 @@ class Attivita:
             pass
         self._aggiungi(a_testo.decode(b"", True), True)
         codice = self.p.wait()
+        if codice:
+            self._aggiungi(pc_strumenti._come_si_dice_qui(self.comando, self.testo[-2000:])[1:], True)
         if gruppo := pc_strumenti._PROCESSI.pop(self.p, (0, ""))[0]:
             import ctypes
             ctypes.WinDLL("kernel32").CloseHandle(ctypes.c_void_p(gruppo))
@@ -117,7 +135,7 @@ class Attivita:
 
     def scheda(self) -> dict:
         ultima = next((r.strip() for r in reversed(self.testo[-2000:].splitlines()) if r.strip()), "")
-        return {"n": self.n, "comando": self.comando[:300], "di": self.di, "accesa": self.accesa, "codice": self.codice, "fermata": self.fermata,
+        return {"n": self.n, "comando": self.comando[:300], "cartella": self.cartella, "di": self.di, "accesa": self.accesa, "codice": self.codice, "fermata": self.fermata,
                 "secondi": round((self.fine or time.time()) - self.inizio), "ultima": ultima[:200], "indirizzo": self.indirizzo}
 
     def da_sola(self) -> None:
@@ -160,8 +178,6 @@ def avvia(radice: Path, comando: str, chat: str, di: str = "jack", git_ok: bool 
     pc_strumenti._mai_sul_pc(comando, radice)
     if not git_ok:
         pc_strumenti._programmi_di_git(radice, comando)
-    if di == "utente" and (m := _CON_CARTELLA.match(comando)) and os.path.isabs(m[1]) and not os.path.isdir(m[1]):
-        raise ErrorePC(f"La cartella {m[1]} non c'è più: adesso sei in quella della sessione.")   # se no anche «cd ..» risponderebbe per sempre che non la trova
     with _LOCK:
         if sum(x.accesa for x in _TUTTE.values()) >= MAX_ACCESE:
             raise ErrorePC(f"Su questo PC ci sono già {MAX_ACCESE} programmi accesi in sottofondo: fermane qualcuno.")

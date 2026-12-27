@@ -42,13 +42,15 @@ function avvia(b) {
     p.dove = x;
     resto = resto.slice(m[0].length);
   }
+  const sua = !PC.vecchio && b.comando.match(/^cd \/d "([a-z]:[^"]*)" && (?!cd$)(.+)$/i); // la cartella della scheda, tolta dal comando
+  if (sua) Object.assign(p, { cartella: sua[1], comando: sua[2] });
   PC.prog[p.n] = p;
   if (!p.accesa) return p;
   if (FA[resto]) FA[resto](p);
   else setTimeout(() => { p.dice(resto === "cd" ? p.dove + "\n" : resto === "dir" ? `qui ${p.dove}\n` : /^echo /.test(resto) ? resto.slice(5) + "\n" : `non conosco ${resto}\n`); p.finisce(/^(cd|dir|echo .*)$/.test(resto) ? 0 : 1); }, 80);
   return p;
 }
-const scheda = (p) => ({ n: p.n, comando: p.comando, di: p.di, accesa: p.accesa, codice: p.codice, fermata: p.fermata, secondi: Math.round((Date.now() - p.nato) / 1000), ultima: "", indirizzo: p.indirizzo });
+const scheda = (p) => ({ n: p.n, comando: p.comando, cartella: p.cartella, di: p.di, accesa: p.accesa, codice: p.codice, fermata: p.fermata, secondi: Math.round((Date.now() - p.nato) / 1000), ultima: "", indirizzo: p.indirizzo });
 S.su["/api/code/editor"] = async (init) => {
   const b = JSON.parse(init.body);
   if (!b.azione.startsWith("attivita_")) return J({ ok: true, voci: [], file: [], testo: "" });
@@ -207,6 +209,12 @@ await apri("attivita");
 await pausa(4000);
 await apri("terminale");
 ver(schedeT().length === 1, "una scheda chiusa non torna", schedeT().length);
+stop.click();
+await libero();
+PC.vecchio = true;
+scrivi("zitto");
+await finche(() => !stop.hidden);
+PC.vecchio = false;
 for (let i = 3; i < 13; i++) { await entra("s" + i, "X" + i); scrivi("echo passo"); await pausa(300); }
 campoT.value = "gi";
 await entra("s1", "C");
@@ -214,6 +222,11 @@ ver(await finche(() => schedeT().length === 2), "se intanto stai scrivendo un co
 await pausa(200);
 ver(stop.hidden && !scritto() && schedeT()[1].classList.contains("accesa"), "la scheda davanti resta la tua", scritto());
 campoT.value = "";
+schedeT()[1].click();
+ver(scritto() === "› zitto", "anche acceso da un Jack di prima", scritto());
+stop.click();
+await libero();
+ver(segno.textContent === "sotto ›", "e resta nella sua cartella", segno.textContent);
 await entra("s1", null);
 await entra("s1", "N"); // la chat nasce adesso
 scrivi("zitto");
