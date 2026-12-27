@@ -407,7 +407,7 @@ function svuotaCodaMessaggi() {
     return;
   }
   prossimoVocale = prossimo.vocale || false;
-  inviaMessaggio(prossimo.testo, prossimo.files);
+  inviaMessaggio(prossimo.testo, prossimo.files, null, "", null, true);
 }
 
 // Un programma in sottofondo di questa chat e' finito (veglia.py): Jack riparte da solo. Il server lo da' a una pagina sola, una
@@ -1151,7 +1151,8 @@ function animaPartenza(riga) {
 
 // righeTolte: in una riscrittura, le righe che rimandaMessaggio ha appena tolto dallo schermo (il messaggio e
 // quello che lo seguiva): se la riscrittura non parte nemmeno, tornano al loro posto.
-async function inviaMessaggio(testo, files, troncaDa, testoOriginale, righeTolte) {
+// dallaFila: era scritto da prima. Il riquadro che mostra dove cliccare, appena comparso, resta li'.
+async function inviaMessaggio(testo, files, troncaDa, testoOriginale, righeTolte, dallaFila = false) {
   // Accetta sia la vecchia firma (un singolo File) sia la nuova (lista di File), cosi'
   // da non rompere i vecchi chiamanti ("Continua", riscrivi, coda).
   const lista = Array.isArray(files) ? files : (files ? [files] : []);
@@ -1165,6 +1166,7 @@ async function inviaMessaggio(testo, files, troncaDa, testoOriginale, righeTolte
     return;
   }
   if (!riscrittura && window.JackTemporanee?.sente(testo) && !lista.length) return; // «questo non ricordarlo»
+  if (!dallaFila) window.GuidaJack?.siParlaDAltro();
   inviandoOra = true;
   mosseChat++;
   lasciaChatDiPrima();

@@ -22,7 +22,7 @@ os.environ.update(DATI_LOCALI="", SUPABASE_URL="", SUPABASE_KEY="", OPENROUTER_A
                   CLOUDFLARE_API_TOKEN="", ANTHROPIC_API_KEY="", MISTRAL_API_KEY="", OPENAI_API_KEY="", XAI_API_KEY="", BREVO_API_KEY="", RESEND_API_KEY="", SMTP_HOST="",
                   STRIPE_SECRET_KEY="", RENDER_EXTERNAL_URL="", SITE_URL="", JACK_PERSONALE="", JACK_SENZA_CORNICE="1", SECRET_KEY="prova-guida-jack")
 sys.path[:0] = [str(RADICE), str(RADICE / "tests")]
-from app import config, guida, guida_pulsanti, preferenze  # noqa: E402
+from app import config, guida, guida_pulsanti, pagamenti, piani, preferenze, storage, team_pagamenti, temporanee  # noqa: E402
 
 assert not config.SUPABASE_URL and not config.DATI_LOCALI, "mai i dati veri"
 ko = fatti = 0
@@ -218,12 +218,705 @@ come chiedo il permesso della fotocamera in javascript?
 dove gestisco i permessi degli utenti nel codice?
 come faccio a creare una cartella con node?"""
 
+# Le frasi che nominano Jack (27/12/2026): il posto giusto, o niente. «Come faccio una fattura con Jack?» lo vuole usare, non cerca le sue fatture: prima 47 di queste su 112 ricevevano la
+# strada per le Impostazioni, e una portava su «Elimina l'account».
+DI_JACK = """dove cambio la voce di Jack?|voce
+come cambio la tua voce?|voce
+come faccio a cambiarti voce?|voce
+dove scelgo un'altra voce per Jack?|voce
+come metto una voce femminile a Jack?|voce
+come metto la voce maschile su Jack?|voce
+voglio cambiare la voce di Jack, come si fa?|voce
+dove imposto la voce di Jack?|voce
+come cambio voce a Jack?|voce
+come metto il tema scuro su Jack?|tema
+come tolgo il tema scuro da Jack?|tema
+come si mette lo sfondo nero su Jack?|tema
+come attivo la dark mode su Jack?|tema
+dove cambio il tema di Jack?|tema
+come faccio a mettere Jack in modalità scura?|tema
+come cambio il colore di Jack?|colore
+come cambio il colore dei messaggi su Jack?|colore
+come cambio il colore dei miei messaggi in Jack?|colore
+come metto il colore verde su Jack?|colore
+dove scelgo i colori di quest'app?|colore
+come cambio lingua su Jack?|lingua
+dove cambio la lingua di Jack?|lingua
+come cambio la lingua delle risposte di Jack?|lingua
+come cambio la password di Jack?|password
+dove modifico la mia password di Jack?|password
+dove cambio la password del mio account Jack?|password
+come cambio la mail di Jack?|email
+come modifico l'indirizzo email su Jack?|email
+come cambio l'email dell'account Jack?|email
+come cambio la foto del profilo su Jack?|foto del profilo
+dove metto la mia foto su Jack?|foto del profilo
+come tolgo la foto del profilo da Jack?|foto del profilo
+come elimino la foto del profilo in Jack?|foto del profilo
+come disattivo le notifiche di Jack?|notifiche
+come spengo le notifiche di Jack?|notifiche
+dove attivo le notifiche di Jack?|notifiche
+come tolgo gli avvisi di Jack?|notifiche
+come silenzio le notifiche di Jack?|notifiche
+come cancello tutte le notifiche di Jack?|notifiche
+dove cancello la memoria di Jack?|memoria
+come spengo la memoria di Jack?|memoria
+come vedo cosa ricordi di me su Jack?|memoria
+dove vedo cosa sai di me, Jack?|memoria
+come collego Gmail a Jack?|connettori
+come collego il mio Google Calendar a Jack?|connettori
+dove collego le app a Jack?|connettori
+come scollego Spotify da Jack?|scollega un'app
+come collego Notion a Jack?|connettori
+come collego Gmail con Jack?|connettori
+dove vedo quanto ho usato Jack?|uso
+dove vedo quanti messaggi mi restano su Jack?|uso
+dove vedo il mio limite su Jack?|uso
+dove vedo i limiti di Jack?|uso
+dove ricarico il credito di Jack?|credito
+come ricarico il credito su Jack?|credito
+dove vedo il credito di Jack?|credito
+dove segnalo un problema di Jack?|assistenza
+come contatto l'assistenza di Jack?|assistenza
+come segnalo un errore di Jack?|assistenza
+dove trovo l'assistenza di Jack?|assistenza
+come faccio ad avere risposte più brevi da Jack?|risposte
+come metto il PIN su Jack?|pin
+come cambio il pin di Jack?|pin
+dove imposto il pin per le chat di Jack?|pin
+dove vedo i dispositivi collegati a Jack?|dispositivi
+come scollego un dispositivo da Jack?|dispositivi
+dove vedo chi è collegato al mio account Jack?|dispositivi
+come scarico i miei dati da Jack?|scarica i dati
+dove esporto i dati di Jack?|scarica i dati
+dove trovo i miei progetti su Jack?|progetti
+come creo un progetto su Jack?|progetti
+come creo un nuovo progetto in Jack?|progetti
+come mando una foto a Jack?|allegati
+come allego un file su Jack?|allegati
+come carico un pdf su Jack?|allegati
+come ti mando un video?|allegati
+come carico un documento in Jack?|allegati
+dove premo per dettare a Jack?|dettare
+dov'è il microfono di Jack?|dettare
+come parlo con Jack?|a voce
+come parlo a voce con Jack?|a voce
+come faccio a parlare con te?|a voce
+dove premo per parlare con Jack?|a voce
+come apro una nuova chat su Jack?|nuova chat
+dove trovo le chat archiviate su Jack?|chat archiviate
+dove vedo i link condivisi di Jack?|link condivisi
+come cancello tutte le chat di Jack?|elimina tutte le chat
+come elimino tutte le mie chat su Jack?|elimina tutte le chat
+come cancello la cronologia di Jack?|elimina tutte le chat
+dove elimino tutte le chat di Jack?|elimina tutte le chat
+come ritrovo una vecchia chat su Jack?|cerca chat
+come cerco una parola nelle chat di Jack?|cerca chat
+come elimino una chat in Jack?|elimina chat
+come elimino la chat qui?|elimina chat
+come elimino questa chat?|elimina chat
+come elimino questa chat temporanea?|elimina chat
+come archivio una chat su Jack?|archivia chat
+come rinomino una chat su Jack?|rinomina chat
+come cambio il nome a questa chat?|rinomina chat
+come do un titolo a questa chat?|rinomina chat
+come condivido questa chat con un amico?|condividi chat
+come mando questa chat a mia sorella?|condividi chat
+come scarico questa chat in PDF?|scarica chat
+come fisso questa chat in alto?|fissa chat
+come metto il pin a questa chat?|blocca chat
+come proteggo questa chat col pin?|blocca chat
+come elimino il mio account Jack?|elimina account
+come chiudo l'account di Jack?|elimina account
+come cancello la mia iscrizione a Jack?|elimina account
+come posso eliminare definitivamente il mio account Jack?|elimina account
+come faccio a eliminare per sempre l'account di Jack?|elimina account
+come cancello il mio profilo da Jack?|elimina account
+come disdico Jack?|disdici
+come disdico l'abbonamento a Jack?|disdici
+come disdico l'abbonamento con Jack?|disdici
+come annullo il mio abbonamento con Jack?|disdici
+come disdico Jack Plus?|disdici
+come disdico il piano Plus di Jack?|disdici
+come disdico la prova gratuita di Jack?|disdici
+come annullo il rinnovo di Jack?|disdici
+come interrompo l'abbonamento a Jack?|disdici
+dove disdico Jack?|disdici
+come cambio piano su Jack?|piano
+come passo a Pro su Jack?|piano
+come passo da Plus a Pro su Jack?|piano
+dove vedo il mio piano di Jack?|piano
+come mi abbono a Jack?|piano
+dove mi abbono a Jack Plus?|piano
+come attivo Jack Pro?|piano
+dove vedo i piani di Jack?|piano
+dove trovo le fatture di Jack?|fatture
+dove scarico le fatture di Jack?|fatture
+dove vedo le ricevute di Jack?|fatture
+come cambio la carta su Jack?|fatture
+come cambio la carta di credito su Jack?|fatture
+dove cambio il metodo di pagamento di Jack?|fatture
+come tolgo la carta da Jack?|fatture
+come aggiungo una carta su Jack?|fatture
+dove trovo le fatture dell'abbonamento a Jack?|fatture
+dove cambio la carta con cui pago Jack?|fatture
+come esco da Jack?|uscire
+come faccio a uscire dall'account di Jack?|uscire
+come mi disconnetto da Jack?|uscire
+come esco da Jack sugli altri dispositivi?|dispositivi
+come attivo la verifica in due passaggi su Jack?|verifica in due passaggi
+come metto la doppia autenticazione su Jack?|verifica in due passaggi
+dov'è Jack Code?|jack code
+come apro Jack Code?|jack code
+dove trovo Jack Code?|jack code
+come si attiva Jack Code?|jack code
+come scarico Jack sul PC?|scarica l'app
+come installo Jack?|scarica l'app
+come installo l'app di Jack?|scarica l'app
+dove scarico l'app di Jack?|scarica l'app
+come attivo Ehi Jack?|ehi jack
+come faccio a spegnere «Ehi Jack»?|ehi jack
+«Ehi Jack» come si attiva?|ehi jack
+dove si accende Ehi Jack?|ehi jack
+Ehi Jack, dove cambio la voce?|voce
+Ehi Jack, come elimino questa chat?|elimina chat
+Ehi Jack, dove trovo le impostazioni?|impostazioni
+dove sono le impostazioni di Jack?|impostazioni
+dove vedo le novità di Jack?|novita
+come cambio come mi chiami?|come mi chiami
+dove cambio il mio nome su Jack?|come mi chiami
+come ingrandisco il testo su Jack?|dimensione del testo
+come faccio le scritte più grandi su Jack?|dimensione del testo
+come apro una chat temporanea?|chat temporanea
+come faccio una chat che poi si cancella?|chat temporanea
+come trovo una chat di lavoro su Jack?|cerca chat
+mi dici dove si cambia la voce di Jack?|voce
+non riesco a trovare dove cambiare la voce di Jack|voce
+vorrei cambiare la voce di Jack ma non so dove|voce
+come faccio per mettere il tema chiaro su Jack?|tema
+su Jack come si cambia il tema?|tema
+su Jack dove trovo le notifiche?|notifiche
+in Jack dove si cambia la password?|password
+non trovo le impostazioni di Jack|impostazioni
+non trovo dove si disdice Jack|disdici
+dove vado per disdire l'abbonamento di Jack?|disdici
+ma come si fa a disdire Jack?|disdici
+voglio disdire Jack, dove clicco?|disdici
+dove clicco per disdire Jack?|disdici
+dove devo andare per cancellare il mio account Jack?|elimina account
+come si cancella l'account di Jack?|elimina account
+dove si cancella l'account su Jack?|elimina account
+dove cambio la mia carta per pagare Jack?|fatture
+mi serve la fattura di Jack, dove la trovo?|fatture
+dove trovo la ricevuta di Jack di questo mese?|fatture
+come posso avere la fattura di Jack?|fatture
+come passo al piano Pro di Jack?|piano
+come faccio ad abbonarmi a Jack?|piano
+dove si compra Jack Pro?|piano
+come cambio la lingua in inglese su Jack?|lingua
+come tolgo le notifiche di Jack dal telefono?|notifiche
+dove si collega Gmail a Jack?|connettori
+come faccio a collegare Gmail a Jack?|connettori
+come collego il calendario di Google a Jack?|connettori
+come faccio a vedere quanti messaggi mi restano con Jack?|uso
+come vedo quanto mi resta su Jack oggi?|uso
+come metto una foto profilo su Jack?|foto del profilo
+come faccio a mettere la mia foto su Jack?|foto del profilo
+come carico una foto su Jack?|allegati
+come faccio a mandarti una foto?|allegati
+come posso allegare un documento qui?|allegati
+come faccio a parlare a voce con Jack?|a voce
+come si parla con Jack a voce?|a voce
+dove si schiaccia per parlare con te?|a voce
+come si archivia una chat su Jack?|archivia chat
+dove finiscono le chat archiviate di Jack?|chat archiviate
+come trovo una vecchia conversazione su Jack?|cerca chat
+come faccio a cercare nelle chat vecchie di Jack?|cerca chat
+come cancello questa conversazione?|elimina chat
+come faccio a cancellare questa chat?|elimina chat
+come mando questa chat a un amico?|condividi chat
+come salvo questa chat in PDF?|scarica chat
+come blocco questa chat con il pin?|blocca chat
+come cambio il pin su Jack?|pin
+ho dimenticato il pin di Jack, dove lo cambio?|pin
+dove vedo da quali dispositivi sono collegato a Jack?|dispositivi
+come esco da Jack su tutti i dispositivi?|dispositivi
+come mi scollego da Jack?|uscire
+dove si scarica Jack per Windows?|scarica l'app
+come installo Jack sul telefono?|scarica l'app
+dove trovo le ultime novità di Jack?|novita
+come contatto chi ha fatto Jack?|assistenza
+dove posso segnalare un errore di Jack?|assistenza
+dove sta Jack Code?|jack code
+come faccio ad andare su Jack Code?|jack code
+dove imposto come mi chiami?|come mi chiami
+come cambio il mio nome qui?|come mi chiami
+dove cambio la voce?|voce
+come cambio la voce?|voce
+dove si cambia la tua voce?|voce
+voglio cambiarti la voce, come faccio?|voce
+dove scelgo una voce maschile per Jack?|voce
+non trovo dove cambiare voce a Jack|voce
+dove metto il tema scuro in Jack?|tema
+come si mette la modalità scura su Jack?|tema
+come faccio a mettere Jack in modalità notte?|tema
+dove cambio il colore di Jack?|colore
+come faccio a cambiare i colori dell'app di Jack?|colore
+dove cambio la lingua di Jack?|lingua
+dove trovo la memoria di Jack?|memoria
+come cancello la memoria di Jack?|memoria
+dove vedo quello che ricordi di me?|memoria
+come faccio a vedere che cosa sai di me?|memoria
+dove trovo le notifiche di Jack?|notifiche
+come disattivo le notifiche di Jack?|notifiche
+dove trovo i connettori?|connettori
+come si collega Google Drive a Jack?|connettori
+dove trovo la mia chat archiviata su Jack?|chat archiviate
+dove trovo il link condiviso di Jack?|link condivisi
+come elimino tutte le chat di Jack?|elimina tutte le chat
+come faccio a cancellare tutte le chat con Jack?|elimina tutte le chat
+come cancello la cronologia di Jack?|elimina tutte le chat
+come cambio password su Jack?|password
+dove cambio la password dell'account Jack?|password
+come cambio mail su Jack?|email
+come cambio l'indirizzo email di Jack?|email
+come faccio la verifica in due passaggi su Jack?|verifica in due passaggi
+dove attivo la doppia verifica di Jack?|verifica in due passaggi
+come scarico i miei dati da Jack?|scarica i dati
+come elimino l'account di Jack?|elimina account
+come chiudo il mio account Jack?|elimina account
+come faccio l'abbonamento a Jack?|piano
+dove vedo i piani di Jack?|piano
+come faccio a passare a Plus su Jack?|piano
+come disdico il mio abbonamento Jack?|disdici
+come annullo l'abbonamento di Jack?|disdici
+come interrompo il rinnovo automatico di Jack?|disdici
+come disdico Jack Plus?|disdici
+dove vedo il credito di Jack?|credito
+come aggiungo soldi al credito di Jack?|credito
+dove vedo i limiti di Jack?|uso
+dove trovo le impostazioni?|impostazioni
+dove sono le impostazioni di Jack?|impostazioni
+come apro le impostazioni?|impostazioni
+dove inizio una nuova chat?|nuova chat
+come apro una nuova chat con Jack?|nuova chat
+dove trovo la chat temporanea?|chat temporanea
+come faccio una chat temporanea con Jack?|chat temporanea
+come apro una chat in incognito?|chat temporanea
+come rinomino questa chat?|rinomina chat
+come cambio il titolo a questa chat?|rinomina chat
+come scarico questa conversazione?|scarica chat
+come condivido questa chat?|condividi chat
+come fisso questa chat?|fissa chat
+come proteggo questa chat con un pin?|blocca chat
+dove creo un nuovo progetto su Jack?|progetti
+come invio un file qui?|allegati
+dove clicco per allegare un file?|allegati
+come faccio a dettare un messaggio a Jack?|dettare
+dove attivo il microfono su Jack?|dettare
+come ti parlo a voce?|a voce
+come faccio a parlare con te a voce?|a voce
+dove trovo le novità di Jack?|novita
+dove segnalo un problema di Jack?|assistenza
+dove trovo la parola di attivazione Ehi Jack?|ehi jack
+come attivo Ehi Jack?|ehi jack
+come cambio il modo in cui mi chiami?|come mi chiami
+come faccio a cambiare come mi chiami?|come mi chiami
+where do I change your voice?|voce
+how do I delete my Jack account?|elimina account
+how can I change the language of Jack?|lingua
+where are the settings?|impostazioni"""
+CON_JACK = """come elimino l'account Notion da Jack?
+come cancello tutte le foto su Jack?
+come elimino tutte le chat con Verdolini qui?
+come elimino tutte le chat vecchie su Jack?
+come elimino le chat vecchie in Jack?
+come elimino la chat con Marco in Jack?
+come elimino le chat in Jack?
+come condivido la chat con un amico su Jack?
+come disdico un appuntamento con Jack?
+come disdico la palestra con Jack?
+come scrivo una lettera di disdetta con Jack?
+come faccio una fattura con Jack?
+come creo una fattura su Jack?
+come faccio una fattura su Jack?
+come preparo una ricevuta su Jack?
+come mando una fattura con Jack?
+dove carico la fattura su Jack?
+dove trovo la fattura dell'Enel su Jack?
+come faccio il piano di studio con Jack?
+come faccio un piano su Jack?
+come creo un piano alimentare su Jack?
+dove trovo il piano di allenamento su Jack?
+come modifico una mail con Jack?
+come cambio il tono di una mail con Jack?
+come cambio l'oggetto di una mail su Jack?
+come cambio il colore di una foto con Jack?
+come cambio il colore di una foto su Jack?
+come cambio il colore degli occhi in una foto, Jack?
+come metto il colore alle celle, Jack?
+Jack, come cambio il colore delle pareti in una foto?
+come faccio un sito con Jack Code?
+come creo un'app con Jack Code?
+come faccio un gioco con Jack Code?
+come collego il pc a Jack Code?
+come apro un file di Excel con Jack Code?
+come cambio la password del wifi, Jack?
+Jack, come cambio la password del wifi?
+Jack come cambio la voce in un audio?
+Jack, come cambio la foto del profilo di Tinder?
+Jack, come cancello le notifiche di un'app?
+Jack, dove trovo il pin della SIM?
+Jack, come cambio la lingua della lavatrice?
+Jack, come cambio la lingua di un documento?
+Jack, come si cambia il tema di Wordpress?
+Jack, come si allena la memoria?
+Jack, come faccio a uscire dai debiti?
+Jack, come mando un video lungo?
+Jack, come mando una foto a mia madre?
+come mando una foto a mia madre con Jack?
+come allego un file a una mail con Jack?
+come mando un file via mail con Jack?
+Jack, come scarico un documento dall'Agenzia delle Entrate?
+Jack, come apro un progetto in AutoCAD?
+Jack, come creo un progetto di scienze?
+come creo un progetto di casa con Jack?
+Jack, dove vedo il credito residuo?
+Jack, dove vedo i crediti formativi?
+Jack, dove trovo la carta dei vini?
+Jack, come cambio la carta da parati?
+Jack, dove trovo il limite di velocità?
+Jack, come passo a Iliad?
+Jack, come ricarico l'aria condizionata?
+come ricarico il telefono con Jack?
+come contatto l'INPS con Jack?
+Jack, come contatto l'INPS?
+come cambio il pin della carta con Jack?
+come scarico i dati del contatore con Jack?
+come esporto i dati da Excel con Jack?
+come parlo con Jack di un problema?
+Jack, come parlo a voce alta senza rovinarmi la gola?
+Jack, come si detta un testo legale?
+Jack, dove metto il microfono per registrare una chitarra?
+Ehi Jack, dove trovo un idraulico a Milano?
+Ehi Jack, come faccio la carbonara?
+Ehi Jack, come faccio una fattura?
+Ehi Jack, come si apre un barattolo?
+Ehi Jack, dove metto la voce attiva?
+Jack, dove trovo le impostazioni della stampante?
+Jack, come cambio nome al file?
+Jack, come si cambia il nome a una società?
+come rinomino un file con Jack?
+Jack, come scrivo un tema sulla mafia?
+Jack, come faccio un tema scuro in CSS?
+come faccio un tema con Jack?
+come faccio il tema di italiano con Jack?
+come scrivo un tema su Jack lo squartatore?
+come cambio il tema della tesi con Jack?
+Jack, come faccio una modalità scura per il mio sito?
+Jack, dove trovo novità sul bonus?
+Jack, come cambio computer senza perdere i file?
+come scarico i video con Jack?
+come installo un programma con Jack?
+Jack, come installo il programma della stampante?
+Jack, come mi disconnetto dal lavoro?
+come faccio a uscire con una ragazza, Jack?
+Jack, dove posso cambiare i soldi?
+come faccio a cambiare il mio nome all'anagrafe con Jack?
+come tolgo lo sfondo bianco da una foto con Jack?
+come metto lo sfondo bianco a una foto su Jack?
+come cambio lo sfondo nero di una foto, Jack?
+Jack, come faccio due passaggi di stato in Excel?
+Jack, come faccio le scritte grandi su un cartello?
+come faccio un avatar con Jack?
+come creo un avatar su Jack?
+come faccio una foto profilo professionale con Jack?
+Jack, come cambio la mia foto sulla patente?
+Jack, dove vedo chi ha collegato il contatore?
+come faccio un abbonamento per i miei clienti con Jack?
+Jack, come annullo un abbonamento a una rivista?
+Jack, come cambio il piano cottura?
+Jack, come trovo una casa al primo piano?
+Jack, come faccio il passaggio da un piano all'altro?
+come faccio un volantino con Jack?
+come faccio un sito su Jack?
+come faccio a tradurre una lettera con Jack?
+come cambio la voce narrante di un racconto con Jack?
+come trovo le password salvate su Chrome, Jack?
+come cambio la password di un PDF con Jack?
+come metto la password a un file Excel su Jack?
+come scarico una foto da Jack?
+come scarico il volantino che mi ha fatto Jack?
+come salvo un'immagine fatta con Jack?
+come cancello una riga da una tabella, Jack?
+dove trovo il file che mi ha mandato Jack?
+come cambio il nome di un cliente su Jack Team?
+come mando un messaggio WhatsApp con Jack?
+come collego la stampante con Jack?
+come collego il telefono alla TV, Jack?
+come attivo la SIM, Jack?
+come attivo la carta della banca, Jack?
+come blocco un numero, Jack?
+come blocco la carta, Jack?
+Jack, come blocco la carta rubata?
+Jack, dove posso cambiare la carta d'identità?
+Jack, come rinnovo la carta d'identità?
+Jack, come annullo un ordine?
+Jack, come disdico la luce?
+Jack, come disdico il contratto di affitto?
+Jack, come annullo il rinnovo della palestra?
+Jack, come scrivo una disdetta?
+Jack, dove trovo la ricevuta del pagamento della multa?
+Jack, come chiudo un account su una app di incontri?
+Jack, come cancello il mio profilo da un sito?
+Jack, come elimino il mio account?
+Jack, come cambio l'email?
+Jack, come cambio il numero di telefono?
+Jack, come cambio la foto?
+Jack, dove metto le foto delle vacanze?
+Jack, come tolgo le notifiche?
+Jack, come cambio la lingua?
+Jack, come metto il tema scuro?
+Jack, come faccio a uscire?
+Jack, dove sono i miei dispositivi?
+Jack, dove trovo il mio nome utente?
+Jack, dove vedo quanto ho consumato di luce?
+Jack, come vedo quanto mi resta di giga?
+Jack, dove si paga la carta di soggiorno?
+Jack, come passo dal piano gratuito a quello a pagamento di Canva?
+come imparo un piano sonata con Jack?
+come faccio un piano di rientro dai debiti con Jack?
+come organizzo un piano ferie su Jack?
+come scrivo il profilo LinkedIn con Jack?
+come cambio il profilo di un'aletta con Jack?
+come miglioro la foto del profilo con Jack?
+come modifico la foto del profilo con Jack?
+come ritaglio la mia foto con Jack?
+come tolgo una persona da una mia foto con Jack?
+come cambio il font di un documento con Jack?
+come ingrandisco il testo di un volantino con Jack?
+come cambio la lingua di un video con Jack?
+come cambio il colore del logo su Jack?
+come cambio i colori del mio sito con Jack?
+come trovo un avvocato con Jack?
+come parlo con un operatore Tim, Jack?
+Ehi Jack, come disdico Sky?
+Ehi Jack, dove posso cambiare le gomme?
+Ehi Jack, come si cambia una lampadina?
+come cambio la voce del navigatore?
+come cambio voce nel curriculum?
+come registro la voce per un podcast?
+come cambio la password del wifi?
+come cambio la password di Netflix?
+come recupero la password della posta?
+come cambio la mail di Instagram?
+come cambio l'indirizzo email dell'INPS?
+come collego il telefono al computer?
+come collego una stampante al computer?
+come collego Gmail a Outlook?
+come collego il calendario all'iPhone?
+come cancello la memoria del telefono?
+come libero la memoria del PC?
+dove trovo la ricevuta del bonifico?
+come richiedo una ricevuta fiscale?
+come disdico la palestra?
+come disdico Netflix?
+come annullo l'abbonamento a Sky?
+come annullo un volo Ryanair?
+come mi abbono a Spotify?
+dove trovo il piano tariffario di Iliad?
+dove trovo il piano terra dell'ospedale?
+come faccio un piano di allenamento?
+come cambio il colore dei capelli?
+come cambio colore a una cella in Excel?
+come metto il tema scuro su WhatsApp?
+come faccio il tema di italiano?
+come sviluppo il tema dell'amicizia?
+come cambio la lingua del telefono?
+come imparo una lingua nuova?
+dove studio una lingua straniera?
+come tolgo le notifiche di Instagram?
+come silenzio le notifiche sul telefono?
+come esco da un gruppo WhatsApp?
+come esco da una relazione tossica?
+come elimino un account Facebook?
+come elimino il profilo Instagram?
+come cambio la foto del profilo di WhatsApp?
+come faccio una bella foto del profilo?
+come scarico WhatsApp sul computer?
+come scarico un video da YouTube?
+come condivido lo schermo su Zoom?
+come mando un file pesante per email?
+come mando una foto su WhatsApp?
+come carico un video su YouTube?
+come allego un file a una mail?
+come attivo la verifica in due passaggi su Google?
+come cambio il PIN della carta?
+come sblocco il PIN della SIM?
+come cambio il PIN dello SPID?
+come ricarico la Postepay?
+come ricarico il telefono?
+dove vedo il credito del telefono?
+come chiedo un credito d'imposta?
+dove trovo il mio saldo INPS?
+come contatto l'assistenza Amazon?
+come parlo con un operatore Vodafone?
+come archivio una mail?
+come archivio le chat di WhatsApp?
+come cerco una chat su WhatsApp?
+come elimino una chat di Telegram?
+come blocco una chat su WhatsApp?
+come fisso un appuntamento?
+come rinomino un file?
+come esporto i contatti dal telefono?
+dove trovo le impostazioni di Windows?
+dove sono le impostazioni della stampante?
+come apro il terminale su Mac?
+dove trovo i miei progetti di Canva?
+come creo un nuovo progetto in Excel?
+come detto una lettera al computer?
+come trovo il mio nome utente SPID?
+come si chiama mia moglie?
+come cambio il mio nome all'anagrafe?
+dove trovo il codice della carta d'identità?
+come uso il microfono in una videochiamata?
+dove vedo quanto mi resta da pagare?
+come vedo i giga che mi restano?
+dove vedo quanti messaggi ho mandato su WhatsApp?
+how do I change my password on Netflix?
+how do I cancel my Amazon Prime subscription?"""
+CODE_DI_JACK = """come elimino la sessione?|elimina chat
+come elimino questa sessione?|elimina chat
+come rinomino la sessione?|rinomina chat
+come archivio questa sessione?|archivia chat
+dove trovo il terminale di Jack?|terminale
+dove vedo le modifiche ai file?|modifiche
+dove vedo i computer collegati a Jack?|computer
+come cambio la cartella della sessione?|cartella
+dove cambio i permessi di Jack?|permessi
+dove vedo i file della cartella?|file
+dove sono i miei file?|file
+dove vedo le modifiche?|modifiche
+dove trovo il terminale?|terminale
+come apro il terminale?|terminale
+dov'è il browser?|browser
+come apro il browser?|browser
+dove vedo i programmi accesi?|attivita
+dove trovo le attività in background?|attivita
+dove sta il pannello?|pannello
+come apro il pannello?|pannello
+dove cambio i permessi?|permessi
+come faccio a non farti chiedere sempre il permesso?|permessi
+dove scelgo la cartella?|cartella
+come cambio cartella?|cartella
+come collego un altro PC?|computer
+dove vedo i miei PC?|computer
+come rinomino questa sessione?|rinomina chat
+come archivio la sessione?|archivia chat
+come elimino questa sessione?|elimina chat
+come condivido questa sessione?|condividi chat
+come scarico questa sessione?|scarica chat
+come fisso la sessione?|fissa chat
+dove cambio la voce di Jack?|voce
+dove trovo le impostazioni di Jack?|impostazioni
+come metto il tema scuro in Jack?|tema
+dove trovo il mio uso di Jack?|uso
+come esco da Jack?|uscire
+where is the terminal?|terminale
+how do I open the browser?|browser"""
+CON_JACK_CODE = """come elimino le sessioni degli utenti?
+come elimino la sessione utente dal database?
+come cancello le sessioni scadute?
+come condivido la sessione tra due server?
+come cancello tutte le sessioni?
+come elimino tutte le sessioni?
+dove elimino tutte le mie sessioni?
+come cancello le sessioni?
+come rinomino la chat nel database?
+come archivio le conversazioni dei clienti?
+dove salvo la sessione dell'utente?
+come elimino una chat dal mio programma?
+come cambio la cartella dei log?
+come faccio un browser in python?
+come cambio il tema dell'app?
+come metto il tema scuro nel sito?
+dove cambio il colore del pulsante?
+come aggiungo una modalità scura alla pagina?
+come cambio la lingua del sito?
+dove metto la password del database?
+come cripto le password degli utenti?
+come mando le notifiche push agli utenti?
+come aggiungo le notifiche al mio progetto?
+dove salvo la memoria della sessione?
+come libero la memoria in C?
+come collego Google Calendar alla mia app?
+come collego il database al sito?
+come faccio una pagina delle impostazioni?
+dove metto le impostazioni del server?
+come creo una fattura in PDF con Python?
+dove metto il metodo di pagamento Stripe?
+come gestisco l'abbonamento degli utenti?
+come elimino l'account di un utente dal database?
+come faccio eliminare l'account agli utenti?
+come carico una foto sul server?
+come allego un file a una mail con Python?
+come scarico i dati da un'API?
+come esporto i dati in CSV?
+come faccio la verifica in due passaggi nel mio sito?
+come metto un PIN alla mia app?
+come faccio il logout?
+come aggiungo il logout alla pagina?
+come registro la voce dal microfono in JavaScript?
+come uso il microfono nel browser?
+come cambio il browser predefinito?
+come apro un file dal terminale?
+come cambio i permessi di un file?
+come do i permessi di root?
+come cambio i permessi della cartella?
+come cancello una cartella dal terminale?
+come cambio cartella nel terminale?
+come faccio una barra laterale nel sito?
+come faccio un pannello di amministrazione?
+dove vedo le modifiche su GitHub?
+come annullo le modifiche con git?
+come rinomino un file da terminale?
+come elimino le modifiche non salvate?
+come collego il PC al server via SSH?
+come trovo i file grandi nel terminale?
+come faccio partire un programma in background?
+come fermo un programma rimasto in background con PowerShell?
+come apro un nuovo progetto in Visual Studio?
+come condivido la sessione tra due pagine PHP?
+come salvo la chat degli utenti nel database?
+come cancello le chat vecchie dal database?
+come cerco nelle chat dei clienti?
+come faccio una nuova chat nella mia app?
+come metto un limite ai messaggi?
+come cambio l'email nel form?
+dove cambio il nome del progetto?
+come cambio voce nel menu del sito?
+dove aggiungo una voce al menu?
+come faccio l'upgrade di npm?
+dove trovo la documentazione di FastAPI?"""
+# Trovate passando 99.610 frasi raccolte: due cose in una, il verso contrario, una chat che non c'e' piu'.
+CONTRARIE = """Come si fa il pesto? Rinomina questa chat Pesto
+dove cambio la voce? E poi scrivi una mail a Verdolini
+come cambio la voce del menu?
+come tolgo la voce di Jack?
+come spengo il microfono?
+come elimino una chat temporanea?
+come elimino tutti i progetti in Jack?
+dove trovo le chat eliminate in Jack?
+come esco da qui?
+come cancello tutte le modifiche in Jack Code?
+come tolgo la password?"""
+
 
 def frasi() -> None:
-    for righe, code in ((CODE, True), (CHAT, False)):
+    for righe, code in ((CODE, True), (CHAT, False), (DI_JACK, False), (CODE_DI_JACK, True)):
         storte = [(s, nome, p.nome if p else None) for s, nome in (r.split("|") for r in righe.splitlines()) if (p := guida_pulsanti.chiede(s, code)) is None or p.nome != nome]
         ver(not storte, f"{len(righe.splitlines())} domande su dove sta una cosa di Jack, {'in Jack Code' if code else 'nella chat'}", storte)
-    for righe, code in ((NO_CHAT, False), (NO_CODE, True)):
+    for righe, code in ((NO_CHAT, False), (NO_CODE, True), (CON_JACK, False), (CON_JACK_CODE, True), (CONTRARIE, False)):
         storte = [(s, p.nome) for s in righe.splitlines() if (p := guida_pulsanti.chiede(s, code))]
         ver(not storte, f"{len(righe.splitlines())} che ci somigliano e parlano d'altro, {'in Jack Code' if code else 'nella chat'}", storte)
     prima = [{"role": "user", "content": "come silenzio un gruppo su whatsapp?"}, {"role": "assistant", "content": "Apri il gruppo e tocca il nome."}]
@@ -236,7 +929,7 @@ def frasi() -> None:
     ver(not loro, "«nell'app» e «qui» dopo aver parlato dell'app di un altro: risponde l'AI", loro)
     sue = [s for s in ("come disdico l'abbonamento a Jack?", "come elimino il mio account di Jack?", "Jack, dove cambio la tua voce?") if not guida_pulsanti.chiede(s, False, history=detta("ho aperto l'app della mia banca e non capisco niente"))]
     ver(not sue and guida_pulsanti.chiede("dove cambio il tema nell'app", False), "ma chi dice Jack, o non ha parlato d'altro, riceve la risposta giusta", sue)
-    ver(guida_pulsanti.chiede("dove apro il terminale?", True, dal_telefono=True) is None, "dal telefono il pannello del PC non c'e': risponde l'AI")
+    come_sta()
     # il pulsante sotto una risposta su Jack
     strada = "Vai in **Impostazioni › Voce** e scegli quella che ti piace."
     ver(guida_pulsanti.detto(strada).passi == guida_pulsanti._imp("voce") and guida_pulsanti.detto("Impostazioni › Voce oppure Impostazioni › Aspetto") is None and guida_pulsanti.detto("Apri le impostazioni.") is None,
@@ -256,6 +949,67 @@ def frasi() -> None:
     inizio = time.perf_counter()
     guida_pulsanti.chiede(lunga, False)
     ver(time.perf_counter() - inizio < .3, "nemmeno con una frase fatta apposta")
+
+
+def come_sta() -> None:
+    """La strada giusta dipende da chi chiede: dove il pulsante non c'e' Jack lo dice, e non indica niente (27/12/2026)."""
+    di, dette = {p.nome: p for p in guida_pulsanti.POSTI}, set()
+    veri = [(m, n, getattr(m, n)) for m, n in ((storage, "ottieni_conversazione"), (piani, "ammette"), (piani, "dal_team"), (piani, "prova_attiva"), (pagamenti, "stato"), (team_pagamenti, "paga_team"))]
+    conto = lambda ab=None, cliente=False: lambda u, letti=None: {"abbonamento": ab, "cliente": cliente}  # noqa: E731
+    ab = lambda **k: {"piano_ora": "plus", "disdetto": False, "in_prova": False, "rinnovo": "27 gennaio", "termina": "", **k}  # noqa: E731
+
+    def lui(nome, in_code=False, telefono=False, pc=True, chat=None, code=True, team=False, paga=False, prova=None, soldi=None, privata=None):
+        storage.ottieni_conversazione = lambda u, c: {"id": c, **(chat or {})}
+        piani.ammette, piani.dal_team, piani.prova_attiva = lambda u, f: code, lambda u: team, lambda u: prova
+        pagamenti.stato, team_pagamenti.paga_team = soldi or conto(), lambda u: paga
+        segno = temporanee.ADESSO.set(privata)
+        try:
+            p = guida_pulsanti.per_lui(di[nome], "lia", "c1", in_code, telefono, pc)
+        finally:
+            temporanee.ADESSO.reset(segno)
+        dette.add(p.dice)
+        return p, guida_pulsanti.risposta(p, "it")
+    try:
+        for nome in ("terminale", "browser", "modifiche", "file", "attivita", "pannello"):
+            (p, t), (q, _) = lui(nome, in_code=True, telefono=True), lui(nome, in_code=True)
+            ver(not p.passi and "al computer" in t and q == di[nome], f"dal telefono «{nome}»: si dice che sta al computer, senza indicare niente; al computer si indica", t)
+        ver(all(lui(n, in_code=True, telefono=True)[0] == di[n] for n in ("permessi", "computer", "cartella")), "permessi, computer e cartella ci sono anche sul telefono")
+        p, t = lui("cartella", in_code=True, pc=False)
+        ver("prima colleghi il tuo PC" in t and p.passi[-1].dove.startswith('#code-luogo [data-chip="collega"] | '), "senza un PC la cartella non si sceglie: prima si collega", (t, p.passi[-1]))
+        p, t = lui("ehi jack", telefono=True)
+        ver("Solo sul computer" in t and [x.dove for x in p.passi] == ["#btn-voce"], "«Ehi Jack» dal telefono: il pulsante della voce", t)
+        # una chat temporanea, bloccata, fissata
+        for code, voce in ((False, "Chiudi e cancella"), (True, "Butta via")):
+            p, t = lui("elimina chat", in_code=code, privata={"chat": "c1"})
+            ver(voce in t and voce in p.passi[-1].dove, f"una temporanea si elimina con «{voce}»", t)
+        ver(all((r := lui(n, privata={"chat": "c1"}))[0].passi == () and "temporanea" in r[1] for n in ("archivia chat", "rinomina chat", "condividi chat", "scarica chat", "fissa chat", "blocca chat")), "e il resto li' non c'e': lo dice")
+        ver(lui("blocca chat", chat={"locked": True})[0].passi == () and lui("blocca chat")[0] == di["blocca chat"], "gia' bloccata: non le toglie il PIN")
+        ver(lui("fissa chat", chat={"pinned": True})[0].passi == () and lui("fissa chat", chat={"locked": True})[0] == di["fissa chat"], "gia' fissata: non la toglie da li'")
+        ver(not any(v in x.dove for n in ("blocca chat", "fissa chat") for x in di[n].passi for v in ("Rimuovi",)), "e la voce contraria non si indica mai")
+        # l'abbonamento
+        ver(lui("disdici", soldi=conto(ab()))[0] == di["disdici"], "chi e' abbonato trova «Disdici»")
+        p, t = lui("disdici", soldi=conto(ab(disdetto=True, termina="27 gennaio")))
+        ver(not p.passi and "già disdetto" in t and "27 gennaio" in t, "chi ha gia' disdetto lo sa, e non viene portato su «Riattiva»", t)
+        p, t = lui("disdici", soldi=conto(ab(disdetto=True, in_prova=True, termina="2 gennaio")))
+        ver(not p.passi and "la prova gratuita finisce il 2 gennaio" in t, "anche se era in prova", t)
+        p, t = lui("disdici", soldi=conto(ab(disdetto=True, termina="2 gennaio")), paga=True)
+        ver(not p.passi and "Plus non si rinnova più e resta attivo fino al 2 gennaio" in t, "o e' passato al Team", t)
+        p, t = lui("disdici", soldi=conto(ab(in_prova=True)))
+        ver(p.passi == di["disdici"].passi and "prima del 27 gennaio" in t, "abbonato durante la prova: fino a quando non paga niente", t)
+        p, t = lui("disdici", prova={"fino": "2027-01-02T10:00:00+00:00"})
+        ver(not p.passi and "finisce da sola il 2 gennaio" in t, "in prova e basta: non c'e' niente da disdire", t)
+        ver("quello del Team" in lui("disdici", paga=True)[1] and "sei in un Team" in lui("disdici", team=True)[1] and "Non hai abbonamenti attivi" in lui("disdici")[1], "nel Team, o senza niente")
+        ver(lui("fatture", soldi=conto(ab()))[0] == di["fatture"], "le fatture di chi e' abbonato")
+        p, t = lui("fatture", soldi=conto(cliente=True))
+        ver("Fatture e carta" in t and p.passi == guida_pulsanti._imp("assistenza"), "di chi lo era", t)
+        ver("Non hai ancora fatto pagamenti" in lui("fatture")[1] and "quello del Team" in lui("fatture", paga=True)[1], "e di chi non ha mai pagato")
+        p, t = lui("jack code", code=False)
+        ver("dal piano Plus in su" in t and p.passi == guida_pulsanti._imp("abbonamento") and lui("jack code")[0] == di["jack code"], "Jack Code per chi non ce l'ha: i piani", t)
+        ver(set(guida_pulsanti.ALTRIMENTI.values()) - dette == {guida_pulsanti.ALTRIMENTI["comincia"], guida_pulsanti.ALTRIMENTI["poi la cartella"]}, "ogni frase serve a qualcuno", set(guida_pulsanti.ALTRIMENTI.values()) - dette)
+        ver("{}" not in "".join(guida_pulsanti.risposta(p, "it") for p in guida_pulsanti.POSTI), "nessuna frase resta coi buchi")
+    finally:
+        for m, n, f in veri:
+            setattr(m, n, f)
 
 
 # ------------------------------------------------------------------ la pagina

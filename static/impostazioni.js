@@ -159,7 +159,7 @@
   // ================================================================ componenti
   const ui = {
     // Gruppo con titolo sopra, righe in una scheda e nota sotto.
-    // data-gruppo e data-riga: il titolo in italiano anche dove l'app e' tradotta, per la guida che li indica (guida.js, app/guida_jack.py).
+    // data-gruppo e data-riga: il titolo in italiano anche dove l'app e' tradotta, per la guida che li indica (guida.js, app/guida_pulsanti.py).
     gruppo(titolo, righe, nota) {
       return h("section", { class: "imp-gruppo", dataset: { gruppo: titolo || "" } },
         titolo && h("h4", { class: "imp-gruppo-titolo" }, titolo),
@@ -543,6 +543,7 @@
     const riga = (titolo, descr, s) => {
       const r = ui.tocca(titolo, descr, vai);
       r.querySelector(".imp-chevron").before(s);
+      delete r.dataset.riga; // qui e' solo la porta: la riga col suo nome sta in «Privacy e sicurezza», e la guida (guida.js) cerca quella
       return r;
     };
     const due = stato("…");
@@ -2640,7 +2641,7 @@
           pag.carta && !ab.disdetto && h("p", { class: "piani-carta-salvata" }, `Paghi con ${pag.carta}.`),
           h("div", { class: "piani-testa-azioni" },
             ui.bottone("Carta e fatture", apriPortale, ab.insoluto ? "primario" : ""),
-            ab.disdetto && a.paga_team ? null : ab.disdetto ? ui.bottone("Riattiva", riattiva, "primario") : ui.bottone("Disdici", () => chiediDisdetta(ab), "testo")));
+            ab.disdetto && a.paga_team ? null : ab.disdetto ? ui.bottone("Riattiva", riattiva, "primario") : ui.bottone("Disdici", () => chiediDisdetta(ab), "testo", { id: "btn-disdici" })));
       } else if (a.piano_dal_team) {
         testa = h("div", { class: "piani-testa" }, h("span", { class: "piani-etichetta" }, "Il tuo piano"),
           h("strong", {}, "Jack Team"), h("p", {}, FRASE_TEAM(a)));

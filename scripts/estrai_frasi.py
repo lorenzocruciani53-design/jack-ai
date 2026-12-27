@@ -308,7 +308,7 @@ def _guida() -> set[str]:
     import ast
     fuori = {*_tabella("guida.py", "FRASI").values(), *_tabella("guida.py", "DICE").values(), *(_tabella("guida.py", n) for n in ("MOSTRAMI", "RIPRENDI", "NON_ORA", "NESSUNA"))}
     fuori |= {v[1] for v in _tabella("guida_strade.py", "ICONE")}
-    fuori |= {*_tabella("guida_pulsanti.py", "PAROLE").values(), _tabella("guida_pulsanti.py", "SEGUI"), _tabella("guida_pulsanti.py", "VUOI"), "Si cambia da qui"}
+    fuori |= {*_tabella("guida_pulsanti.py", "PAROLE").values(), *_tabella("guida_pulsanti.py", "ALTRIMENTI").values(), _tabella("guida_pulsanti.py", "SEGUI"), _tabella("guida_pulsanti.py", "VUOI"), "Si cambia da qui"}
     albero = ast.parse((RADICE / "app/guida_pulsanti.py").read_text(encoding="utf-8"))
     fisse = {n.targets[0].id: n.value.value for n in albero.body if isinstance(n, ast.Assign) and isinstance(n.value, ast.Constant) and isinstance(n.targets[0], ast.Name)}
 

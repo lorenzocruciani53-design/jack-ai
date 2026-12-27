@@ -996,7 +996,7 @@ function menuConv(conv, spanTitolo, x, y) {
     voci.unshift({ testo: "Apri accanto", icona: IC.accanto, azione: () => window.JackFinestre.accanto(conv) });
   }
   if (window.JackRiassunto) voci.unshift({ testo: "Riassunto", icona: IC.testo, azione: () => window.JackRiassunto.apri(conv, x, y, spanTitolo) });
-  mostraMenu(x, y, voci, { titolo: titoloConv(conv) });
+  mostraMenu(x, y, voci, { titolo: titoloConv(conv), conv: conv.id });
 }
 
 // Crea (o riusa) un link pubblico di sola lettura per questa conversazione e lo mostra.

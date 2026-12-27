@@ -6,6 +6,7 @@ window.GuidaJack = (() => {
   const pausa = (ms) => new Promise((ok) => setTimeout(ok, ms));
   let turno = 0, segno = null, J = null, G = null;
   let passo = null, qui = null; // il passo di adesso, e il suo pulsante
+  let laChat = null; // «come elimino questa chat?»: quale. Il menu di un'altra non vale
 
   // Piu' su o piu' giu' di quello che si vede: ci si arriva scorrendo.
   const lontano = (el) => {
@@ -26,8 +27,15 @@ window.GuidaJack = (() => {
     return x > 0 && x < innerWidth && (lontano(b) || J.arriva(el, x, r.top + r.height / 2));
   };
   const tutti = (dove) => [...document.querySelectorAll(dove)];
-  const cerca = (p) => tutti(p.dove).find(premibile) || null;
   const nelMenu = (p) => !!p && p.dove.includes("#menu-contestuale");
+  // «a | b»: il primo dei due che c'e'. Col menu di un'altra chat aperto «Elimina» eliminerebbe quella.
+  const cerca = (p) => {
+    for (const dove of p.dove.split(" | ")) {
+      const el = tutti(dove).find((x) => premibile(x) && !(laChat && nelMenu(p) && x.closest("#menu-contestuale")?.dataset.conv !== laChat));
+      if (el) return el;
+    }
+    return null;
+  };
 
   const carica = (url) => segno ||= new Promise((ok, no) => {
     if (window.JackSegno) return ok();
@@ -66,11 +74,18 @@ window.GuidaJack = (() => {
     window.dispatchEvent(new Event("jack-guida-stato"));
   }
 
-  async function mostra(d) {
+  async function mostra(d, chat = conversazioneAttivaId) {
     try { d = typeof d === "string" ? JSON.parse(d) : d; } catch { return; }
     if (!d?.passi?.length || d.nel_browser && window.dentroApp()) return;
-    const io = ++turno, passi = d.passi, mia = () => io === turno;
+    const io = ++turno, passi = d.passi, quale = passi.some((x) => x.dove.includes("#titolo-chat")) ? chat : null;
+    const mia = () => {
+      if (io !== turno) return false;
+      if (!quale || quale === conversazioneAttivaId) return true;
+      turno++; finita(); // ha aperto un'altra chat: quei pulsanti adesso sono dell'altra
+      return false;
+    };
     if (G) finita();
+    laChat = quale;
     try { await carica(d.segno); } catch { return; } // la strada a parole e' gia' in chat
     if (!mia()) return;
     G = crea();
@@ -98,7 +113,7 @@ window.GuidaJack = (() => {
     if (!mia()) return;
     if (!q) { // una chat accanto alle altre: i pulsanti stanno nella pagina che la contiene (finestre.js)
       segnala(false);
-      try { if (window.parent !== window) window.parent.GuidaJack?.mostra(d); } catch { /* un'altra pagina */ }
+      try { if (window.parent !== window) window.parent.GuidaJack?.mostra(d, chat); } catch { /* un'altra pagina */ }
       return;
     }
     let primo = q.i;
@@ -126,6 +141,7 @@ window.GuidaJack = (() => {
           if (["chiudi", "tolta", "nuova"].includes(x.che)) return null;
           if (x.che === "fatto") { if (ultimo) { await pausa(700); return null; } return dopo(i); }
           if (x.che === "fallo") return portami({ i, el });
+          if (x.che === "sparito" && p.dove.startsWith("#imp-") && (ultimo || document.getElementById("imp")?.hidden)) return null; // ha chiuso le Impostazioni: ha gia' visto dov'e'
           if (x.che === "sparito" || x.che === "coperto") { // si e' chiuso il menu, o ci si e' aperto sopra qualcosa: si riparte da quello che si vede
             finita(); segnala(true);
             return aspetta(20000, 0);
@@ -200,8 +216,15 @@ window.GuidaJack = (() => {
     return d;
   }
 
-  const guida = { attiva: false, get qui() { return qui; }, mostra, basta: () => { if (guida.attiva) { turno++; finita(); } }, nelSito, ascolta };
+  const basta = () => { if (guida.attiva) { turno++; finita(); } };
+  // Un messaggio nuovo (chat-invio.js): si parla d'altro. In un riquadro accanto agli altri la guida puo' stare nella pagina che lo contiene.
+  const siParlaDAltro = () => { basta(); try { if (window.parent !== window) window.parent.GuidaJack?.basta(); } catch { /* un'altra pagina */ } };
+  const guida = { attiva: false, get qui() { return qui; }, mostra, basta, siParlaDAltro, nelSito, ascolta };
   window.addEventListener("jack-guida", (e) => { mostra(e.detail); });
-  document.getElementById("form-invio")?.addEventListener("submit", guida.basta); // un messaggio nuovo: si parla d'altro
+  // Esc la manda via come la x. Dove Esc chiude gia' qualcosa (un menu, le Impostazioni, «Cerca», una domanda) chiude quello.
+  addEventListener("keydown", (e) => {
+    if (e.key !== "Escape" || !guida.attiva || document.querySelector("#menu-contestuale, dialog[open], .overlay-conferma:not([hidden]), #overlay-cerca:not([hidden]), #imp:not([hidden])")) return;
+    basta();
+  }, true);
   return guida;
 })();

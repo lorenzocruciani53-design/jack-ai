@@ -555,7 +555,7 @@
     voci_.push({ testo: "Quando sparisce", icona: IC_TMP, azione: () => mostraMenu(x, y, Object.entries(DURATE).map(([d, t]) => ({ testo: t, icona: d === v.durata ? IC.controlla : "", scelta: d === v.durata, azione: () => cambiaDurata(v, d) })), { titolo: "Quando sparisce" }) });
     if (!v.padre && !copia) voci_.push({ testo: v.zero ? "Usa quello che sai di me" : "Parti da zero", icona: IC.utente, azione: () => cambiaZero(v, !v.zero) });
     voci_.push({ separatore: true }, { testo: v.padre ? "Chiudi la parentesi" : copia ? "Butta via" : "Chiudi e cancella", icona: IC.cestino, pericolo: true, azione: () => chiudi(v.id) });
-    mostraMenu(x, y, voci_, { titolo: conv.title });
+    mostraMenu(x, y, voci_, { titolo: conv.title, conv: conv.id });
   }
 
   const btn = document.getElementById("btn-temporanea"), pillola = document.getElementById("pill-temporanea");

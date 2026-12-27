@@ -3252,12 +3252,12 @@ async def chat_completion(
     ripresa = tappe.riprende(rimaste, chiesto, {*tappe.PULSANTI, *(lingue.tr(prefs.get("lingua_app") or "it", p) for p in tappe.PULSANTI)})   # «continua»: da dove si era fermato
     # «Dove cambio la voce?», «come apro il terminale?»: la strada si sa gia', e i pulsanti si indicano nella pagina di Jack (guida_pulsanti.py).
     posto = None if domanda is not None or image_data_url or video_frames or ripresa or _IN_LAVORO.get() or _MANO.get() else guida_pulsanti.capita(
-        chiesto, history, bool(luogo_pc or progetto_codice), bool((luogo_pc or {}).get("telefono")), prefs.get("lingua_app") or "it")
+        chiesto, history, bool(luogo_pc or progetto_codice), prefs.get("lingua_app") or "it")
     if posto:
         for lettura in (lettura_app, significato):
             if lettura:
                 lettura.cancel()
-        return guida_chat.nel_posto(posto, chiesto, prefs, vocale)
+        return await guida_chat.nel_posto(posto, chiesto, prefs, vocale, username, conv_id_corrente, bool(luogo_pc or progetto_codice), bool(luogo_pc))
     # «Dove clicco?», «guidami a cambiare la password su Netflix»: in Jack Code glielo si fa vedere nella pagina vera (guida_chat.py, 27/12/2026). Se invece vuole una
     # spiegazione («come si fa a…»), da qui in poi si risponde come in una chat normale: cercando sul web, e senza toccare il suo computer.
     guidata = guida_chat.Esito()

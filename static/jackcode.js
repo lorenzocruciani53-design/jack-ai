@@ -994,6 +994,7 @@
     luogoEl.innerHTML = "";
     const chipPc = el("button", "code-chip");
     chipPc.type = "button";
+    chipPc.dataset.chip = "pc"; // i nomi per la guida (guida_pulsanti.py): l'ordine cambia, con un PC e senza
     if (l.id === "browser") {
       chipPc.innerHTML = `${IC.browser}<span>Nel browser</span>${IC.giu}`;
       chipPc.dataset.tip = "I file stanno su Jack e li provi con «Avvia»";
@@ -1007,6 +1008,7 @@
       const c = cartellaDi(l);
       const chipC = el("button", "code-chip" + (c ? "" : " code-chip-tenue"));
       chipC.type = "button";
+      chipC.dataset.chip = "cartella";
       chipC.innerHTML = `${IC.cartella}<span>${c ? esc(nomeCartella(c)) : "Nessuna cartella"}</span>${IC.giu}`;
       chipC.dataset.tip = c || "Facoltativa: Jack tiene i file della sessione in uno spazio suo. Tocca per lavorare in una tua cartella.";
       chipC.addEventListener("click", () => {
@@ -1045,6 +1047,7 @@
     if (!pcs.some((p) => !p.questo) && !(locale && online?.configurato)) {
       const collega = el("button", "code-chip code-chip-tenue", `${IC.piu}<span>${locale ? "Collega al telefono" : etichettaCollega()}</span>`);
       collega.type = "button";
+      collega.dataset.chip = "collega";
       collega.addEventListener("click", apriCollega);
       luogoEl.appendChild(collega);
     }

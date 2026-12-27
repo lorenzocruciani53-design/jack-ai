@@ -371,10 +371,14 @@ def col_pulsante(stato: dict, testo: str) -> str:
 
 
 # ------------------------------------------------------------------ dentro Jack
-def nel_posto(posto: "guida_pulsanti.Posto", chiesto: str, prefs: dict, vocale: bool) -> dict:
+async def nel_posto(posto: "guida_pulsanti.Posto", chiesto: str, prefs: dict, vocale: bool, utente: str, chat: str, in_code: bool, su_un_pc: bool) -> dict:
     """«Dove cambio la voce?»: la strada a parole, e nella pagina il riquadro sui pulsanti (static/guida.js), nella lingua in cui sono scritti."""
     ar = _ar()
-    if not vocale:
+    try:
+        posto = await asyncio.to_thread(guida_pulsanti.per_lui, posto, utente, chat, in_code, DAL_TELEFONO.get(), su_un_pc)
+    except Exception as exc:  # noqa: BLE001 - un conto che non si legge: resta la strada di tutti, che dove il pulsante non c'e' si ferma prima
+        print(f"[guida_chat] com'e' messo chi chiede «{posto.nome}»: {exc!r}")
+    if not vocale and posto.passi:
         ar._evento("guida-jack", guida_pulsanti.da_mostrare(posto, prefs.get("lingua_app") or "it"))
     detto = guida_pulsanti.risposta(posto, quale_lingua(chiesto, prefs), vocale)
     ar._evento("testo", detto)

@@ -211,11 +211,12 @@ function trascinaPerChiudere(foglio, chiudi) {
 }
 
 // Menu a comparsa. Col mouse si apre dove hai premuto; sul telefono sale dal basso come un foglio, con le voci comode
-// da toccare e in cima (opz.titolo) il nome della cosa di cui si parla.
-function mostraMenu(x, y, voci, { titolo = "" } = {}) {
+// da toccare e in cima (opz.titolo) il nome della cosa di cui si parla. opz.conv: di quale chat e' (guida.js).
+function mostraMenu(x, y, voci, { titolo = "", conv = "" } = {}) {
   chiudiMenu();
   const m = document.createElement("div");
   m.id = "menu-contestuale";
+  if (conv) m.dataset.conv = conv;
   menuPiu.hidden = true; // un menu alla volta
   const foglio = isMobile();
   m.className = "menu-popup" + (foglio ? " foglio" : "");
