@@ -310,6 +310,9 @@ ver(r["quanti"] == 0 and (DOC / "diario.txt").read_text(encoding="utf-8").count(
 r = fai(azione="annulla")
 ver(r["ok"] and (DOC / "diario.txt").read_bytes() == DIARIO.encode() and "diario.txt" not in cestino, "annulla toglie solo quella riga, e il file resta al suo posto", (r, cestino))
 aggiunge("diario.txt", DIARIO.replace("\n", "\r\n").encode("cp1252"), RIGA, (DIARIO + RIGA + "\n").replace("\n", "\r\n").encode("cp1252"), "un file di Windows di una volta: le sue lettere e i suoi a capo")
+DEL_PROMPT = "Così è finita\r\nchiuso di lunedì\r\n".encode("cp850")   # l'uscita di un comando salvata in un file: «ì» li' e' un byte che negli accenti di Windows non c'e'
+aggiunge("diario.txt", DEL_PROMPT, "5 € di resto", DEL_PROMPT + "5 € di resto\r\n".encode("cp1252"), "un file con gli accenti del Prompt dei comandi resta com'era")
+aggiunge("diario.txt", DEL_PROMPT, RIGA, RIGA.encode() + b"\r\n" + DEL_PROMPT, "anche con la riga in cima", in_cima=True)
 aggiunge("diario.txt", "uno\ndue".encode(), "tre\nquattro", "uno\ndue\ntre\nquattro".encode(), "senza l'a capo alla fine, non lo si aggiunge")
 aggiunge("diario.txt", b"\xff\xfe" + "uno\r\n".encode("utf-16-le"), "è", b"\xff\xfe" + "uno\r\nè\r\n".encode("utf-16-le"), "un file in UTF-16")
 aggiunge("diario.txt", b"\xef\xbb\xbfuno\n", "due", b"\xef\xbb\xbfuno\ndue\n", "un file col segno all'inizio (BOM)")

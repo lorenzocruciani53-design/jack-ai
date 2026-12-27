@@ -130,6 +130,20 @@ try:
     r = chiedi("scrivi", "editor:chat-a", percorso="clienti.csv", contenuto="città;€ 5 😀\n", vista=r["impronta"])
     ver(r["ok"] and (QUI / "clienti.csv").read_bytes() == "città;€ 5 😀\r\n".encode("utf-8"), "se ci scrivi una faccina passa agli accenti di oggi, senza punti interrogativi", (QUI / "clienti.csv").read_bytes())
 
+    # Un .bat del Prompt dei comandi: «ì» li' e' il byte 8D, che negli accenti di Windows non c'e'. La pagina lo legge col suo numero.
+    di_windows = lambda dati: "".join(chr(b) if b in (0x81, 0x8d, 0x8f, 0x90, 0x9d) else bytes([b]).decode("cp1252") for b in dati)
+    for nome, scritto in (("avvisa.bat", "echo Così è finita\r\necho chiuso di lunedì\r\n".encode("cp850")), ("tutti.txt", bytes(range(32, 256)) + b"\r\n")):
+        metti(nome, scritto)
+        d = chiedi("grezzo", percorso=nome)
+        letto = di_windows(base64.b64decode(d["b64"])).replace("\r\n", "\n")
+        r = chiedi("scrivi", "editor:chat-a", percorso=nome, contenuto=letto + "pause\n", vista=d["impronta"], base=letto)
+        ver(r["ok"] and (QUI / nome).read_bytes() == scritto + b"pause\r\n", f"{nome} salvato dall'editor resta byte per byte com'era, con la riga in piu'", (QUI / nome).read_bytes())
+        chiedi("leggi", percorso=nome)
+        r = chiedi("modifica", percorso=nome, vecchio="pause", nuovo="pausa")
+        ver(r["ok"] and (QUI / nome).read_bytes() == scritto + b"pausa\r\n", f"{nome} cambiato da Jack anche", (QUI / nome).read_bytes())
+    r = chiedi("scrivi", "editor:chat-a", percorso="avvisa.bat", contenuto="echo Così ✓\n", vista=chiedi("grezzo", percorso="avvisa.bat")["impronta"])
+    ver(r["ok"] and (QUI / "avvisa.bat").read_bytes() == "echo Così ✓\r\n".encode("utf-8"), "un segno che negli accenti di Windows non c'e' lo fa passare a quelli di oggi", (QUI / "avvisa.bat").read_bytes())
+
     # ------------------------------------------------------------ F11: quello che cambiano i comandi
     metti("vecchio.js", "uno\ndue\n")
     metti("altro.js", "a\n")

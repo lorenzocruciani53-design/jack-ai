@@ -358,16 +358,29 @@ def voci(radice: Path, percorso: str = "") -> list[dict]:
     return out
 
 
+def _senza_accento(e: UnicodeError):
+    """Cinque byte negli accenti di Windows non ci sono, ma i .bat del Prompt dei comandi ne sono pieni («ì» e' 8D): passano col loro numero,
+    come nella pagina (decodifica in jackcode.js), e tornano com'erano. Un carattere nuovo che non ci sta no."""
+    c = e.object[e.start:e.start + 1]
+    if isinstance(e, UnicodeDecodeError):
+        return c.decode("latin-1"), e.start + 1
+    if c in "\x81\x8d\x8f\x90\x9d":
+        return c.encode("latin-1"), e.start + 1
+    raise e
+
+
+codecs.register_error("jack-senza-accento", _senza_accento)
+
+
 def _testo_e_forma(dati: bytes, nome: str) -> tuple[str, str]:
     """(testo con gli a capo che ha, codifica) di un file: riscrivendolo si tengono gli uni e l'altra."""
     if b"\x00" in dati[:8000]:
         raise ErrorePC(f"{nome} non e' un file di testo.")
-    for codifica in ("utf-8-sig" if dati.startswith(codecs.BOM_UTF8) else "utf-8", "cp1252"):
-        try:
-            return dati.decode(codifica), codifica
-        except UnicodeDecodeError:
-            continue
-    return dati.decode("latin-1"), "latin-1"
+    codifica = "utf-8-sig" if dati.startswith(codecs.BOM_UTF8) else "utf-8"
+    try:
+        return dati.decode(codifica), codifica
+    except UnicodeDecodeError:
+        return dati.decode("cp1252", "jack-senza-accento"), "cp1252"
 
 
 def _testo_di(p: Path) -> str:
@@ -650,7 +663,7 @@ def _scrivi_atomico(p: Path, dati: bytes, prima: bytes | None) -> bool:
 def _in_byte(testo: str, codifica: str) -> bytes:
     """Il testo nella codifica che il file aveva gia'; se un carattere nuovo non ci sta, tutto in UTF-8."""
     try:
-        return testo.encode(codifica)
+        return testo.encode(codifica, "jack-senza-accento")
     except UnicodeEncodeError:
         return testo.encode("utf-8")
 
