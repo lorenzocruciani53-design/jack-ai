@@ -475,6 +475,30 @@ def _se_ne_parla(chi: str, testo: str) -> bool:
     return False
 
 
+# «Si certifica che il sig. …»: quel foglio parla di lui, e il nome scritto in cima e' di chi lo firma (27/12/2026: tre certificati medici rinominati col nome del medico)
+_CON_LA_MAIUSCOLA = r"(?:[A-ZÀ-Ý][^\W\d_]{1,20}(?:['’][^\W\d_]{2,20})?|[A-ZÀ-Ý]['’][^\W\d_]{2,20})"
+_CERTIFICA = re.compile(r"\b(?i:(?P<v>(?:si\s{1,3})?(?:certific(?:a|o|ano|hiamo|asi)|attest(?:a|o|ano|iamo|asi))|si\s{1,3}dichiara)\s{1,3}che\s{1,3}(?:(?:il|la|lo)[\s/]{1,3}|l['’]\s{0,2}){0,2})"
+                        r"(?P<t>(?i:(?:sig\.?(?:ra|na)?\.?|signor[ae]?|signorina|dott(?:or(?:e|essa))?\.?(?:ssa)?\.?|prof(?:essor(?:e|essa))?\.?(?:ssa)?\.?|dr\.?|ing\.?|avv\.?|geom\.?|rag\.?|arch\.?|paziente|dipendente|lavorat(?:ore|rice)|alunn[oa]|student(?:e|essa)|minore|bambin[oa])[\s/]{1,3}){0,2})"
+                        rf"(?P<n>{_CON_LA_MAIUSCOLA}(?: (?:(?:de|di|del|della|dello|dei|degli|lo|la|li|da|dal) )?{_CON_LA_MAIUSCOLA}){{0,3}})")
+_DA_SE = re.compile(r"(?i)si\s.{1,14}|certific(?:o|hiamo|asi)|attest(?:o|iamo|asi)")   # «si certifica che», «certifico che»: «un documento attesta che Carlo Magno…» lo scrive anche un ragazzo in un tema
+_CHI_FIRMA = re.compile(r"\b(?:medic|dott|doctor|docent|prof|insegnant|maestr|teacher|responsabil|firma|referent|datore|titolar|preside|dirigent|legale|specialist|pediatr|dentist|notai|avvocat)")   # «col cognome del medico»: vuole proprio quello in cima
+
+
+def _certificato(testo) -> str:
+    """«Si certifica che la sig.ra Ada Neri, nata a…»: di chi parla quel certificato. "" = non lo dice. Senza «sig.» davanti vale solo un nome e un cognome, con un nome di battesimo."""
+    for m in itertools.islice(_CERTIFICA.finditer(str(testo or "")[:20_000]), 8):
+        chi = _di_persona(m["n"]) or ("" if " " in m["n"] else m["n"])
+        if chi and (m["t"] or " " in chi and _DA_SE.fullmatch(m["v"]) and not _NON_PERSONA.search(chi) and any(map(_conosciuto, chi.split()))):
+            return chi
+    return ""
+
+
+def _lo_stesso(a: str, b: str) -> bool:
+    """«Ada Neri» e «NERI ADA MARIA» sono la stessa persona."""
+    una, altra = set(liscio(a).split()), set(liscio(b).split())
+    return una <= altra or altra <= una
+
+
 def _persone(testo, ruolo: list[str]) -> list[dict]:
     """Di chi e' quel documento: [{"nome", "ordine", "punti"}], il primo e' quello che si vede meglio."""
     righe, fuori = _righe(testo), []
@@ -512,6 +536,8 @@ def _persone(testo, ruolo: list[str]) -> list[dict]:
         return []
     if radici and not any(x["punti"] == 5 for x in fuori) and any(r.startswith(_DUE_PARTI) for r in radici):   # «il cognome dell'inquilino», e li' dentro c'e' solo il padrone di casa
         return []
+    if fuori and (meglio := max(x["punti"] for x in fuori)) < 3 and not _CHI_FIRMA.search(" ".join(ruolo)) and (lui := _certificato(testo)) and not any(_lo_stesso(lui, x["nome"]) for x in fuori if x["punti"] == meglio):
+        fuori.append({"nome": lui, "ordine": "", "punti": meglio})   # in cima chi firma, e sotto «si certifica che il sig. …»: sono due, e quale vuole l'utente non lo dice un'etichetta. «Il cognome del medico» resta quello in cima
     visti = {}
     for x in sorted(fuori, key=lambda x: -x["punti"]):   # la stessa persona, scritta nei due modi: vale l'etichetta che dice l'ordine
         chiave = tuple(sorted(liscio(x["nome"]).split()))
@@ -715,6 +741,9 @@ _FAMIGLIE = (("fattura", r"fattur\w+|ricevut\w+|scontrin\w+|bollett[ae]\b|boll[a
              ("contratto", r"contratt\w*|contracts?\b|vertr[aä]g\w*|contrats?\b"), ("verbale", r"verbal[ei]\b|minutes\b"), ("curriculum", r"curricul\w*|cv\b|resumes?\b|lebensl\w+"), ("busta paga", r"bust[ae] paga|cedolin\w*|payslips?\b|lohnabrechnung\w*"),
              ("certificazione", r"certificazion[ei]\b|attestat\w*|diplom\w*"), ("polizza", r"polizz[ae]\b"), ("tema", r"tem[ai]\b|essays?\b"))
 _COMINCIA = re.compile(r"(?m)\A[^\w\n]{0,6}(?:" + "|".join(f"(?P<f{i}>{r})" for i, (_n, r) in enumerate(_FAMIGLIE)) + ")")
+# un listino in mezzo alle fatture: una famiglia sua non ce l'ha, ma in cima dice da se' che cos'e' (27/12/2026: rinominato «Edil Nord srl 2026-01-02» come una fattura). Parole poche: un «Avviso di pagamento» e' una bolletta, una «Lettera di assunzione» un contratto
+_ALTRA_COSA = re.compile(r"[^\w\n]{0,6}(?P<g>listin[oi]|appunt[oi]|promemoria|catalog(?:o|hi)|elenc(?:o|hi)|estratt[oi] conto|circolar[ei]|manual[ei]|istruzioni|price list)(?![^\W_])")
+_TITOLO_LIBERO = {i for i, (n, _r) in enumerate(_FAMIGLIE) if n in ("tema", "verbale")}   # un tema puo' intitolarsi «Elenco delle cose che amo», e un verbale «Appunti della riunione»
 _LASCIA = re.compile(r"\b(?:tranne|eccetto|esclus[oaie]|a parte|all['’]infuori|non (?:toccare|rinominare|cambiare)|lascia(?:re)?(?: stare| perdere| com['’]\S{1,3})?|senza (?:toccare|rinominare|cambiare)|except|but not|leave|außer|sauf|excepto|menos|exceto)\b(?:[^.;:!?\n]|\.(?=\w)){0,80}|"
                      r"(?:[^.;:!?,\n]|\.(?=\w)){1,60}\s(?:lascial[aeio]|lasciamel[aeio]|non (?:toccarl|rinominarl|cambiarl)[aeio])\b", _I)
 
@@ -748,14 +777,22 @@ def _lasciati(chiesto: str, file: list[str]) -> tuple[set[str], set[int]]:
     return {f for f in file if pezzi and (liscio(f) in pezzi or len(re.findall(r"[^\W_]+", _gambo(f)[0])) > 1 and re.search(rf"(?<!\w){re.escape(liscio(_gambo(f)[0]))}(?!\w)", pezzi))}, _famiglie(pezzi) if pezzi else set()
 
 
+@functools.lru_cache(maxsize=8)
+def _senza_i_lasciati(chiesto: str) -> str:
+    """La richiesta senza «tranne i listini» e «i contratti lasciali»: quello che resta e' cio' che vuole rinominare. Si rifa' per ogni file: una volta sola."""
+    return liscio(_LASCIA.sub(" ", chiesto[:2000]) + chiesto[2000:])
+
+
 def _un_altro_genere(chiesto: str, da_lasciare: set[int], testo: str) -> str:
-    """«Preventivo n. 12», e l'utente ha detto «le fatture»: la riga che lo dice."""
-    volute = _famiglie(liscio(chiesto)) - da_lasciare
-    for r in _righe(testo)[:4]:
+    """«Preventivo n. 12», e l'utente ha detto «le fatture»: la riga che lo dice. Anche «Listino prezzi» e «Appunti della riunione», che in cima dicono da se' di essere un'altra cosa."""
+    volute, altro = _famiglie(liscio(chiesto)) - da_lasciare, ""
+    for n, r in enumerate(_righe(testo)[:4]):
         if m := _COMINCIA.match(liscio(r)):
             suo = next(int(k[1:]) for k, v in m.groupdict().items() if v)
             return "" if suo in volute or not volute and suo not in da_lasciare else r[:80]
-    return ""
+        if n < 2 and not altro and volute and not volute & _TITOLO_LIBERO and (m := _ALTRA_COSA.match(liscio(r))) and not _RIGA.match(r) and not r.rstrip().endswith((":", ",", ";")) and not _E_UNA_DITTA.search(r) and not re.search(rf"\b{m['g'][:5]}", _senza_i_lasciati(chiesto)):
+            altro = r[:80]   # un titolo, non «Elenco dei lavori:» in mezzo a una fattura. E se i listini li nomina anche lui («fatture e listini») qui non si decide niente: «tranne i listini» invece li lascia
+    return altro   # «Fattura n. 5» una riga sotto vince: li' «Catalogo Verde» e' il nome di chi la manda
 
 
 def _pulito(v: str) -> str:
@@ -1127,6 +1164,7 @@ async def prepara(stato: dict, chiesto, cartella: str, file: list[str], chiedi) 
     for _giro in range(2):   # di chi e', e poi qual e' il cognome
         scelte.update(_dette_da_lui(chiesto, fatto["dubbi"]))
         nuovi = [d for d in fatto["dubbi"] if (d["file"], d["quale"]) not in scelte and (_li(cartella), d["file"], d["quale"]) not in chieste]
+        nuovi = [d for d in nuovi if not (d["quale"] == "di chi" and _certificato(testi.get(d["file"])))]   # in un certificato chi l'ha scritto e a chi e' intestato sono due persone, e la domanda chiede proprio quello: un'AI svelta direbbe il medico. Si chiede all'utente
         vale = [d for d in nuovi if d["quale"].startswith(_VALE)]
         gruppi = [g for g in ([d for d in nuovi if d not in vale][:20], *(vale[i:i + 8] for i in range(0, len(vale) if len(vale) <= 24 else 0, 8))) if g]
         nuovi = [d for g in gruppi for d in g]
