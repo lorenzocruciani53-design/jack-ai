@@ -64,7 +64,7 @@ dividili ordine posto cartella cartelle sono stanno sta sia sul sulla suo sua su
 alle die der das den mir meine meinen alles leg verschiebe ordner und les des mes tous toutes mets deplace dossier los las mis todos todas pon mueve carpeta os as meus minhas todos coloca move pasta mi me ma ed solo proprio direttamente ci gia
 que qui dont whose which who vont van vao kommen gehen goes should separa separami smista smistami suddividi suddividimi raggruppa raggruppami archivia archiviami infila ordina ordinami sort split divide separate group organize
 cosas coisas choses sachen dinge things stuff altri altre altro altra other others otra otras otro otros outro outra outros outras autres andere anderen
-quanto riguarda relativi relative dentro ecco allora ok grazie favore piacere scarica scaricati desktop scrivania mettimeli mettimele sistema sistemami riordina riordinami organizza raccogli raccogliere vorrei fammi crea creami cui""").split())
+quanto riguarda relativi relative dentro ecco allora ok grazie favore piacere scarica scaricati desktop scrivania nei nello negli nelle dal dallo dalla dai dagli dalle sui sullo sugli sulle coi col mettimeli mettimele sistema sistemami riordina riordinami organizza raccogli raccogliere vorrei fammi crea creami cui document documents dokument dokumente documentos these those ones ceux celles from""").split())
 _TIPI = (
     (r"foto|fotograf|immagin|photo|pictur|imag|bild|screenshot|schermat|scatt", "jpg jpeg png heic heif gif bmp tif tiff webp raw cr2 nef dng"),
     (r"video|filmat|film|movie|clip", "mp4 mov avi mkv wmv webm m4v mpg mpeg 3gp"),
@@ -111,7 +111,8 @@ def _di_un_tipo(p: str) -> bool:
 # «in Foto, che c'è già,»: non e' una cosa da mettere da nessuna parte.
 _GIA_C_E = re.compile(r"(?i)[,(]?\s?\b(?:che (?:gi[aà] )?(?:c['’](?:è|e['’]?)|esiste|ho|abbiamo|trovi)(?: gi[aà])?(?!\s{1,3}(?:scritt|la parola|la scritta))|gi[aà] (?:esistente|pronta|fatta)|(?:that|which) (?:already )?(?:exists?|is there|I have)(?: already)?|(?:die )?(?:es )?schon gibt|qui existe déjà|que ya existe|que já existe)(?!\w)\)?,?")
 _CREA_CON = re.compile(rf"(?i)\b{_CARTELLA}\s{{1,3}}(?:{_CHIAMATA}\s{{1,3}})?(?:[«\"“„]\s*+(?P<a>[^\s»\"”“][^»\"”“\n]{{0,59}}?)\s*+[»\"”“]|(?P<b>{_NOME})),?\s{{1,3}}(?:con(?: dentro)?|per|dove (?:ci )?(?:mett\w+|va|vanno)|in cui (?:mett\w+|va|vanno)|ci (?:va|vanno|metti)|with|for|where)\s{{1,3}}(?P<che>[^\s.;:!?][^.;:!?\n]{{2,160}})")
-_DOCUMENTI = re.compile(r"(?i)\b(?:documenti|documents|dokumente|documentos)\b")
+_DOCUMENTI = re.compile(r"(?i)(?<!\bnei )(?<!\bnei miei )(?<!\bdai )(?<!\bdai miei )(?<!\bcartella )(?<!\bin )(?<!\bin my )(?<!\bin den )(?<!\bdans )(?<!\bdans mes )(?<!\ben )(?<!\ben mis )\b(?:documenti|documents|dokumente|documentos)\b")   # «che sta nei Documenti» e' un posto
+_DICE_DOVE = re.compile(r"(?i)(?<!\w)(?:è|e['’]|sta|stanno|sono|si trova(?:no)?|c['’]è|is|are)\s(?:nei|nel|nell[ao]|sul|sull[ao]|dentro|in|on)\s[\w'’]++(?:\s[\w'’]++)?,?\s*$")
 
 
 # «Per ogni opera fai un file di testo dentro la cartella Cartellini», «scrivi che cosa manca in mancanti.txt, nella cartella Mostra»: li' ci va una cosa da scrivere, non quelle che ci sono gia'. L'app proponeva di
@@ -129,6 +130,10 @@ _SI_MUOVE = re.compile(r"(?i)\b(?:va|vanno|vad\w+|andr\w+|(?:ri)?mett\w*|spost\w
 _STA_LI = re.compile(r"(?i)(?<!\w)(?:è|e['’]|sta|stanno|sono|si trova(?:no)?|c['’]è|trovi|is|are|ist|sind|est|sont|está|están|estão)(?!\w)(?:(?!\b(?:va\b|vanno|spost\w*|mett\w*|move|put)\b)[^;!?\n]){0,80}\.(?:txt|docx?|xlsx?|pdf|md|csv|ods|odt|pptx?|jpe?g|png|zip)\b")
 
 
+# «Mettimi la fattura Bellini in Pagate. È nei Documenti, in Fatture»: dove sta adesso. Diventava «nei Documenti» in Fatture, e un file solo sembrava una cartella da dividere (26/12/2026)
+_NEL = r"(?:nei|nel|nell[ao]|nelle|negli|sul|sull[ao]|dentro|in|on|inside)\s(?:(?:i|il|la|my|the|miei|mio|mia)\s)?"
+_DOVE_SONO = re.compile(rf"(?i)^\W{{0,6}}(?:(?:(?:adesso|ora|per ora|now)\s)?(?:è|e['’]|sta|stanno|sono|si trova(?:no)?|c['’]è|ci sono|l['’]ho|l[aei] ho|l[aeio] trovi|it['’]?s|it is|they are|they['’]re)\s(?:tutt\w\s)?"
+                        rf"(?:{_NEL}(?:[\w'’-]++\s?){{1,3}}?(?:,\s?(?:(?:nella|la|dentro la|in)\s)?(?:cartella|folder)\s[\w'’-]++(?:\s[\w'’-]++)?){{0,2}})?,?|{_NEL}(?:cartella\s)?[\w'’-]++,)\s*$")   # e «Nei Documenti, in Clienti, …»
 # «Le cartelle nuove falle dentro Uncinetto»: li' ci vanno le cartelle, non i file
 _CI_FA_LE_CARTELLE = re.compile(r"\bcartelle\b(?: \w+){0,3}? (?:falle|fai|fare|farle|crea\w*|mettile|metti|vanno|vorrei|voglio|stiano|stanno)\b[^,;:]*$|\b(?:fai|fam+i|fare|crea\w*|metti|mettimi|voglio|vorrei) (?:\w+ ){0,3}?cartelle\b[^,;:]*$|\b(?:falle|farle|creale|crearle)\b[^,;:]*$")
 
@@ -171,13 +176,13 @@ def regole(chiesto) -> list[dict]:
 
 @functools.lru_cache(maxsize=32)   # per una richiesta si rileggono una decina di volte
 def _regole(chiesto: str) -> tuple[dict, ...]:
-    from . import cose_insieme, passa_davanti   # solo qui: si appoggiano a questo
+    from . import cose_insieme, passa_davanti, solo_quelle   # solo qui: si appoggiano a questo
     testo, detto_anche = passa_davanti.tolti(chiesto)
     testo, fuori, fine = _GIA_C_E.sub(lambda m: " " * len(m[0]), testo), [], 0
     intero, gia = testo, [a for _da, a, *_x in cose_insieme.spartite(testo)]
     for da, a, *_x in cose_insieme.spartite(testo):   # «dividi le foto in Belle e Brutte»: sono due cartelle, e ci pensa l'elenco qui sotto (26/12/2026)
         testo = testo[:da] + " " * (a - da) + testo[a:]
-    trovati, avanzo = list(_DOVE.finditer(testo)), ""
+    trovati, avanzo, di_che = list(_DOVE.finditer(testo)), "", None
     for i, m in enumerate(trovati):
         nome = " ".join((m["a"] or m["b"] or "").split()).strip(" .,'’")
         prima = testo[fine:m.start()]
@@ -191,7 +196,9 @@ def _regole(chiesto: str) -> tuple[dict, ...]:
         if (finite := [*(x for x in gia if x <= m.start()), *([trovati[i - 1].end()] if i and _vera(trovati[i - 1]) else [])]) and e_un_posto(testo, max(finite), m):
             fine = m.end()
             continue
+        dietro, segue = testo[m.end():trovati[i + 1].start() if i + 1 < len(trovati) else m.end() + 260], (trovati[i + 1]["a"] or trovati[i + 1]["b"]) if i + 1 < len(trovati) else ""
         if _al_contrario(testo, trovati, i):   # «in Foto le foto, in Disegni i dwg»: che cosa ci va sta dopo
+            dietro, segue = "", ""
             che = re.split(r"[.;:!?\n]", testo[m.end():trovati[i + 1].start() if i + 1 < len(trovati) else m.end() + 200])[0]
             if avanzo and not che.strip(" ,"):   # «…in Carte i pdf, e tutto quello di Nocera in Nocera»: l'ultima l'ha detta nell'altro verso
                 che, avanzo = avanzo, ""
@@ -200,7 +207,7 @@ def _regole(chiesto: str) -> tuple[dict, ...]:
             prima = che
         if not _parole(che) and not i:   # «Nella cartella Cantieri mettimi le foto in Foto»: Cantieri e' quella da dividere, e non e' una parola da cercare nei nomi (26/12/2026)
             fine = m.end()
-        if not che.strip() or _SCRIVE.search(che) or _STA_LI.search(che):
+        if not che.strip() or _SCRIVE.search(che) or _STA_LI.search(che) or _DOVE_SONO.search(che):
             continue
         if fine and che == testo[fine:m.start()]:   # segue la cartella di prima, senza un punto in mezzo
             che = cose_insieme.senza_la_coda(che)
@@ -208,7 +215,10 @@ def _regole(chiesto: str) -> tuple[dict, ...]:
         if _CI_FA_LE_CARTELLE.search(liscio(che)) or _CREA_QUESTE.search(che):   # li' ci vanno le cartelle. «Schema nuovo.pdf» diventava roba da mettere in Lana, cioe' dov'era gia', e nelle chiamate non c'era (26/12/2026)
             continue
         if r := _regola(nome, che, prima, " ".join([testo[m.end():m.end() + 60].split(".")[0], *(x for a, x in detto_anche if m.start() - len(che) <= a <= m.end() + 60)])):
-            fuori.append(r)
+            poi = solo_quelle.dopo(dietro, segue, che, r) or ((x := re.search(r"\w[^,(]{0,200}[,(]", che)) and solo_quelle.dopo(che[x.end():], "", che[:x.end()], r)) or {}   # «…in Fatture, ma solo quelle del 2025» (27/12/2026)
+            detto_di = solo_quelle.di_che(che, prima[:len(prima) - len(che)] if prima.endswith(che) else "", di_che, r)
+            di_che = solo_quelle.la_testa(che) or detto_di.pop("di_che", None) or di_che
+            fuori.append({**r, **poi, **detto_di, "stringe": list(dict.fromkeys([*r["stringe"], *poi.get("stringe", ()), *detto_di.get("stringe", ())]))})
     for m in _CREA_CON.finditer(testo):   # «crea una cartella Nocera con tutto quello che riguarda Nocera»
         nome = " ".join((m["a"] or m["b"] or "").split()).strip(" .,'’")
         che = m["che"][:d.start()] if (d := _DOVE.search(m["che"])) else m["che"]
@@ -239,6 +249,10 @@ def _spiegata(che: str) -> tuple[set[str], list[str]]:
 _RACCONTA = re.compile(r"(?i)^\W{0,4}(?:(?:qui|qua|lì|li|dentro|allora|poi)\s)?(?:(?:ci|ne|io|noi|i)\s)?(?:ho|abbiamo|c['’]è|c['’]erano|sono|stanno|tengo|teniamo|butto|buttiamo|trovi|trova|have|there are|there is)\b[^;:]{0,200},\s{0,3}(?=(?:mett|spost|infil|port|raccogl|put|move)\w*\s)")
 
 
+# «Vorrei che le foto andassero in Foto»: si cercavano le foto con scritto «andassero» (26/12/2026)
+_VERSO = re.compile(r"and(?:ass|rebb|ran)\w+|finis[sc]\w+|finir\w+|vad(?:a|ano)|stiano|stessero|venis\w+|fossero|dov(?:rebb|ran)\w+|dev(?:e|ono)")
+
+
 def _regola(nome: str, che: str, prima: str, dopo: str) -> dict | None:
     """Una regola: in quella cartella, che cosa ci va. None = non si capisce."""
     che = _RACCONTA.sub("", che)
@@ -249,13 +263,13 @@ def _regola(nome: str, che: str, prima: str, dopo: str) -> dict | None:
     insieme = [] if tutto or _CIOE.search(che) else cose_insieme.voci(che)
     che = che if tutto or insieme else cose_insieme.solo_la_cosa(che) or che
     nomi_propri = {_radice(p) for p in re.findall(r"(?<=[^\W_]\s)[A-ZÀ-Ý][\w'’]{2,}|(?<=^\s)[A-ZÀ-Ý][\w'’]{2,}", " " + che) if liscio(p) not in _VUOTE}
-    parole, del_nome = _parole(che), _parole(nome)
+    parole, del_nome = [p for p in _parole(che) if not _VERSO.fullmatch(p)], _parole(nome)
     if _IL_RESTO.search(che):
         quali, di_prima = cose_insieme.quali_altri(che)
         if not quali:
             return {"in": nome, "parole": [], "nome": [], "tutte": False, "tipo": set(), "tutto": False, "resto": True, "stringe": [], "detto": prima.strip(" ,"), "quali": di_prima}
         return {**(_regola(nome, quali, prima, dopo) or {}), "altri": True}   # «le altre foto in Foto»: le foto, e non anche i PDF (26/12/2026)
-    if not parole and not del_nome and not _DOCUMENTI.search(che):   # «i documenti in Documenti scaricati»
+    if not parole and not _DOCUMENTI.search(che) and (not del_nome or _DICE_DOVE.search(che)):   # «i documenti in Documenti scaricati». «Nel file, che sta nei Documenti dentro Nonno, ho cancellato…»: li' non ci va niente
         return None
     detti_col_nome = {} if tutto else passa_davanti.col_nome(che)
     if detti_col_nome:   # «quelli con scritto bozza»: cercava la parola «scritto» nei nomi dei file (26/12/2026)
@@ -280,25 +294,131 @@ def _regola(nome: str, che: str, prima: str, dopo: str) -> dict | None:
     if not scelte and not tipo and not spiegati:
         scelte = [_radice(p) for p in del_nome if not _di_un_tipo(p)]
     stringe = [] if tutto or spiegati or sue else _che_stringe(che, scelte)
+    if not del_nome and _DI_CHI & set(liscio(nome).split()) & set(re.findall(r"[^\W\d_]+", liscio(che))):   # «le mie fatture in Mie»: quali sono le sue dal nome non si vede
+        stringe.append(_MAI)
     return {"in": nome, "parole": list(dict.fromkeys(scelte)), "nome": [_radice(p) for p in del_nome if not _di_un_tipo(p)], "tipo": tipo, "tutto": tutto, "resto": False, "detto": " ".join(prima.split()).strip(" ,.")[-160:],
-            "stringe": stringe, "di_chi": [s for s in stringe if s in nomi_propri]}
+            "stringe": stringe, **({} if tutto or spiegati or sue else _solo_quella(che, scelte, stringe))}
+
+
+# «La fattura Bellini in Pagate» e' una sola, e «le fatture Bellini» sono quelle col suo nome: di «fattura Marchetti febbraio.txt» non ha detto niente, e finiva nelle Pagate anche lei (26/12/2026)
+_UNA_SOLA = re.compile(r"(?i)(?<!\w)(?:(?:la|il|lo|quest[oa]|quel|quell[oa])\s|(?:l|quest|quell|dell|all)['’]\s?)(?P<x>[^\W\d_]{3,})")
+
+
+# «matrimonio 3.jpg» puo' essere del matrimonio di Elena, «fattura Marchetti.pdf» non e' di Bellini: quello che nel nome non dice di chi e'
+_NON_DICE = frozenset("copia nuovo nuova nuove nuovi vecchio vecchia ultimo ultima finale definitivo definitiva versione bozza scan scansione firmato firmata pagato pagata originale prova varie vari pagina parte numero anno mese copy final version draft signed paid scanned page part number".split()) | {liscio(m) for m in nomi_da_esempio._MESI}
+
+
+# «La musica», «la posta Verdolini»: sono tante
+_TANTE_COSE = frozenset("music post corrispondenz contabilit documentazion modulistic pubblicit grafic merc spes burocrazi amministrazion bibliografi rassegn part seri raccolt material".split())
+_ALTRO_DISCORSO = re.compile(r"(?i)[,;:(]|(?<!\w)(?:e|ed|che|and|which|that)(?!\w)")
+
+
+def _solo_quella(che: str, scelte: list[str], stringe: list[str]) -> dict:
+    """{"solo_di": le parole che deve avere, nel nome o scritte dentro, "una": e' una sola}. {} = una regola per tutte."""
+    for m in _UNA_SOLA.finditer(che):
+        chi = liscio(m["x"])
+        if (_radice(chi) in scelte or not scelte and _di_un_tipo(chi)) and _radice(chi) not in _TANTE_COSE:
+            coda = _IL_VERBO.sub(" ", _ALTRO_DISCORSO.split(che[m.end():], maxsplit=1)[0])   # «la fattura Bellini», e non «che ho pagato ieri»
+            di = [*(_radice(p) for p in _parole(coda) if not _di_un_tipo(p)), *re.findall(r"(?<![\w.,/-])\d{1,6}(?![\w])", coda)]
+            if di:
+                return {"solo_di": list(dict.fromkeys(di)), "una": True}
+    propri = {_radice(liscio(p)) for p in re.findall(r"(?<=[^\W_]\s)[A-ZÀ-Ý][\w'’]{2,}", che.strip())} - {"jack"}   # non la prima parola: li' la maiuscola non dice niente
+    di = [p for p in stringe if p in propri] if _MAI not in stringe else []
+    return {"solo_di": di, "una": False} if di else {}
+
+
+@functools.lru_cache(maxsize=1024)   # con tante regole e tanti file si rifaceva migliaia di volte lo stesso conto
+def _pezzi(nome: str) -> tuple[str, tuple[str, ...]]:
+    """«Fattura 12_Bellini.pdf» -> («fattura 12_bellini», (fattura, bellini))."""
+    intero = liscio(nome.rpartition(".")[0] or nome)
+    return intero, tuple(re.findall(r"[^\W\d_]+", intero))
+
+
+def _proprio_quella(regola: dict, nome: str, testo: str) -> bool:
+    (intero, pezzi), scritte = _pezzi(nome), re.findall(r"[^\W_]+", liscio(testo)[:3000])
+    numeri = {n.lstrip("0") for n in [*re.findall(r"\d+", intero), *scritte]}
+    return all(q.lstrip("0") in numeri if q.isdigit() else _ha(pezzi, intero, q) or any(s.startswith(q) for s in scritte) for q in regola["solo_di"])
+
+
+def _di_un_altro(regola: dict, nome: str) -> bool:
+    sue = (*regola["parole"], *regola["nome"], *regola["stringe"])
+    return any(p not in _NON_DICE and not _di_un_tipo(p) and not any(p.startswith(r) for r in sue) for p in re.findall(r"[^\W\d_]{4,}", liscio(nome.rpartition(".")[0] or nome)))
+
+
+def _non_quelle(regole_: list[dict], file: list[str], testi: dict, cartella: set[str]) -> tuple[dict[int, set[str]], dict[int, set[str]]]:
+    """Per ogni regola che dice di chi: (i file di cui non parla, quelli che non si sa se sono loro). cartella: le parole di quella da dividere, «le foto della cartella Mare»."""
+    no, forse = {}, {}
+    for i, r in enumerate(regole_):
+        if di := [q for q in r.get("solo_di") or () if q not in cartella]:
+            simili = [f for f in file if _livello(r, f, str(testi.get(f) or ""))]
+            sue = [f for f in simili if _proprio_quella({**r, "solo_di": di}, f, str(testi.get(f) or ""))]
+            if not r["una"]:
+                no[i] = {f for f in simili if f not in sue and _di_un_altro(r, f)}
+            else:
+                no[i] = {f for f in simili if f not in sue} if sue else set()
+                forse[i] = set(simili) if not sue else set(sue) if len({liscio(f.rpartition(".")[0]) for f in sue}) > 1 else set()   # «la fattura Bellini», e ce ne sono due
+        if (suoi := {q for q in r["stringe"] if _UN_ANNO.fullmatch(q)}) and _MAI not in r["stringe"] and not suoi <= cartella:   # «le fatture del 2025»: «fattura 2024 Orsini.pdf» no
+            no[i] = no.get(i, set()) | {f for f in file if (a := _anni(liscio(f.rpartition(".")[0]))) and not a & suoi}
+    return no, forse
 
 
 # Quello che sta prima di «le bolle», in «mi servirebbe che le bolle finissero in Bolle»
 _METTERE = (r"(?:vorre\w+|vogli\w+|serv\w+|piacer\w+|dovr\w+|potre\w+|puoi|può|puo|che|dove|(?:ri)?mett\w*|spost\w+|divid\w+|suddivid\w+|separ\w+|smist\w+|sistem\w+|(?:ri)?ordin\w+|organizz\w+|raggrupp\w+|raccogl\w+|archiv\w+|infil\w+|port\w+|fa(?:i|mmi|re)?|crea\w*|"
             r"and\w{3,}|va|vanno|vad\w+|finis\w+|dev\w+|st(?:iano|essero)|put|move|sort|split|leg\w*|mets|pon|coloca)")
-_PREAMBOLO = re.compile(rf"(?i)^.*\b{_METTERE}\b")
+_PREAMBOLO, _IL_VERBO = re.compile(rf"(?i)^.*\b{_METTERE}\b"), re.compile(rf"(?i)\b{_METTERE}\b")
+
+
+_LO_METTE = re.compile(r"(?i)\b(?:(?:ri)?mett(?:i|er)?(?:l[aeio]|mel[aeio]|cel[aeio])\w{0,2}|(?:spost|infil|port|archiv|sistem|raccogl|butt|trasfer|lasci)\w*l[aeio]|va|vanno|vada|vadano|and(?:ass|rebb|r)\w+|finis\w+|st(?:iano|essero)|l[aeio] (?:voglio|vorrei|volevo|vogliamo|metti|sposti|puoi)|dev(?:e|ono)|dovr\w+)\b")
+# «Le fatture non pagate», «senza data», «una fattura», «qualche foto»: quali sono dal nome non si vede mai
+_MAI = "?"
+_AL_CONTRARIO = re.compile(r"(?i)(?<!\w)(?:non|senza|mai|not|without|never|un(?:paid|signed|read|used)|nicht|ohne|nie|pas|sans|jamais|no|sin|nunca|n[ãa]o|sem|ancora da|still to)(?!\w)(?! (?:ti|le|vi|mi|ci) (?:dispiac|scoccia|spiac|serv|va)| (?:e['’]|è) un problema| sono in ordine| si (?:cap|trov)| ci (?:cap|trov)| (?:trov|riesc|so)\w*(?! (?:di chi|cosa|che)))")
+_QUALCUNA = frozenset("un uno una qualche alcuni alcune certi certe qualcuno qualcuna meta mezza mezzo parte a an one some few several half ein eine einen einige quelques certains certaines algunos algunas unos unas alguns algumas uns umas".split())
+_DI_CHI = frozenset("mio mia miei mie tuo tua tuoi tue suo sua suoi sue nostro nostra nostri nostre vostro vostra vostri vostre my mine our ours meine unsere mes nos mis meus minhas".split())
+_ARTICOLO = frozenset("i gli le the les die los las os as dei degli delle tutti tutte all".split())
+
+
+def _numeri_detti(pezzo: str) -> list[str]:
+    """«Le fatture del 2025», «la bolla 12». Non «le 12 fatture»: e' quante sono."""
+    parole = re.findall(r"[^\W_]+(?:[./-]\d+)*", liscio(pezzo))
+    return [p for i, p in enumerate(parole) if re.fullmatch(r"\d{1,6}", p) and (re.fullmatch(r"(?:19|20)\d\d", p) or not i or parole[i - 1] not in _ARTICOLO)]
+
+
+# «Le foto con me», «dove ci sono i bambini», «di prima del 2020», «dal 2019 al 2021»: neanche queste (27/12/2026)
+_CHI_SA = re.compile(r"(?i)(?<!\w)(?:(?:con|with|mit|avec|com) (?:me|te|noi|voi|lui|lei|loro|us|him|her|them|mir|uns|moi|nous)|conmigo|comigo|connosco|(?:dove|in cui|(?:nelle|nei|sulle|sui) quali|where) (?:ci |si |mi |c['’]|there |i )(?:sono|[èe]['’]?|siamo|ved\w+|are|am)"
+                     r"|(?:prima|dopo|fino|oltre|entro|successiv\w|precedent\w|antecedent\w|posterior\w|before|after|since|until|older|newer|vor|nach|bis|seit|avant|apr[èe]s|depuis|jusqu|antes|despu[ée]s|depois|hasta|at[ée]|desde|tra|fra|between|zwischen|entre|dal|dall['’])[^,;:\d]{1,20}\d{1,4})(?!\w)")
+_UN_ANNO = re.compile(r"(?:19|20)\d\d")
+
+
+@functools.lru_cache(maxsize=1024)
+def _anni(testo: str) -> frozenset[str]:
+    """Anche in «IMG_20240811.jpg» e in «202403 luce.pdf»."""
+    return frozenset(re.findall(r"(?<!\d)(?:19|20)\d\d(?=\d{4}(?!\d)|\d\d(?!\d)|(?!\d))", testo))
+
+
+def _non_si_vede(pezzo: str) -> bool:
+    return bool(_AL_CONTRARIO.search(pezzo) or _CHI_SA.search(pezzo))
 
 
 def _che_stringe(che: str, scelte: list[str]) -> list[str]:
     """«I contratti firmati in Archivio»: «firmati». Se nel nome del file non c'e', quel contratto puo' anche non esserlo, e non si sposta senza averlo guardato (26/12/2026)."""
-    fuori = []
+    fuori, la_cosa = [], lambda p: _radice(p) in scelte or _di_un_tipo(p)
     for pezzo in re.split(r",|\b(?:e|ed|o|oppure|and|or|und|oder|et|ou|y)\b", che):
-        parole = _parole(_PREAMBOLO.sub(" ", pezzo))
+        dopo = _PREAMBOLO.sub(" ", pezzo)   # «mi servirebbe che le bolle finissero», «la fattura Bellini mettila», «le fatture che mi hai fatto vedere»: tolto il verbo la cosa deve restare. «Bellini» si perdeva, e tutte le fatture sembravano sicure (26/12/2026)
+        if not any(map(la_cosa, _parole(dopo))):   # «le scarpine le voglio per conto loro»: quello che viene dopo dice come, non quali
+            dopo = _IL_VERBO.sub(" ", next((p for p in (pezzo[:m.start()] for m in _LO_METTE.finditer(pezzo)) if any(map(la_cosa, _parole(p)))), pezzo))
+        parole = _parole(dopo)
         radici = [_radice(p) for p in parole if not _di_un_tipo(p)]
         if set(radici) & set(scelte) or len(radici) < len(parole):
-            fuori += [r for r in radici if r not in scelte]
+            tutte = re.findall(r"[^\W_]+", liscio(dopo))
+            fuori += [*(r for r in radici if r not in scelte), *_numeri_detti(dopo)]
+            fuori += [_MAI] if _non_si_vede(dopo) or any(p in _QUALCUNA and any(map(la_cosa, tutte[i + 1:i + 3])) for i, p in enumerate(tutte)) else []
+    fuori += sorted(_anni(che)) if any(map(_UN_ANNO.fullmatch, fuori)) else []   # «del 2024 e del 2025»: va bene uno dei due
     return list(dict.fromkeys(fuori))
+
+
+def _ha_numero(intero: str, n: str) -> bool:
+    """«2025» in «fattura 2025 Orsini», e in «IMG_20250811»."""
+    return any(x.lstrip("0") == n.lstrip("0") or len(n) == 4 and len(x) in (6, 8) and x.startswith(n) for x in re.findall(r"\d+", intero))
 
 
 _MISTA = re.compile(r"(?i)\s?,?\s{1,3}(?:(?:e|ed|ma|mentre|and|but|while)\s{1,3})?(?=(?:tutt[oiae]\s|quello che|ciò che|everything|anything|il resto|the rest))")
@@ -424,14 +544,13 @@ def _quasi(p: str, radice: str) -> bool:
 
 def _ha(pezzi: list[str], intero: str, radice: str) -> bool:
     """C'e' quella parola? Anche abbreviata col punto: «ric. 118 Leone.pdf», «cert. medico». E «rosa», quando ha detto «le rose»."""
-    return any(p.startswith(radice) or _quasi(p, radice) for p in pezzi) or any(len(x) >= 3 and radice.startswith(x) for x in re.findall(r"(?<!\w)([^\W\d_]{3,6})\.(?=\s)", intero))
+    return any(p.startswith(radice) or _quasi(p, radice) for p in pezzi) or any(len(x) >= 3 and radice.startswith(x) for x in (re.findall(r"(?<!\w)([^\W\d_]{3,6})\.(?=\s)", intero) if "." in intero else ()))
 
 
 def _livello(regola: dict, nome: str, testo: str) -> int:
     """Quanto quel file e' di quella cartella: 4 = «tutto quello che riguarda…», 3 = dal nome, 2 = dal tipo, 1 = da quello che c'e' scritto, 0 = no."""
-    senza, _punto, est = nome.rpartition(".")
-    intero, dentro = liscio(senza or nome), liscio(testo)
-    pezzi, scritte = re.findall(r"[^\W\d_]+", intero), re.findall(r"[^\W\d_]+", dentro[:900])
+    (intero, pezzi), est, dentro = _pezzi(nome), nome.rpartition(".")[2], liscio(testo)
+    scritte = re.findall(r"[^\W\d_]+", dentro[:900])
     parole, tipo_giusto = regola["parole"], est.lower() in regola["tipo"]
     if regola["tutto"]:
         if est.lower() in ("xls", "xlsx", "xlsm", "ods", "csv"):   # le ore di tutti i cantieri, con una riga anche per Nocera, non sono «di Nocera»: conta come comincia
@@ -456,24 +575,15 @@ def _livello(regola: dict, nome: str, testo: str) -> int:
 
 def _giusta(regola: dict, nome: str, cartella: set[str]) -> bool:
     """La parola c'e' davvero, e non e' solo l'inizio di un'altra: «i conti in Conti», e «contratto Verdolini.pdf». E c'e' tutto quello che ha detto: «i contratti firmati». cartella: le parole di quella da dividere, «le foto del cantiere» in Cantiere."""
-    intero = liscio(nome.rpartition(".")[0] or nome)
+    intero, pezzi = _pezzi(nome)
+    if regola.get("incerta") or regola.get("come") and nome.rpartition(".")[2].lower() not in regola["come"] or (suoi := _anni(intero)) and (di_lei := _anni(regola["in"])) and not suoi & di_lei:   # «le fatture in Fatture 2025», e «fattura 2024 Orsini.pdf»
+        return False
     if regola.get("insieme"):
         from . import cose_insieme
-        return cose_insieme.di_sicuro(regola["insieme"], re.findall(r"[^\W\d_]+", intero), intero)
-    pezzi, quali = re.findall(r"[^\W\d_]+", intero), () if regola.get("nel_nome") else (*regola["parole"], *regola["nome"])
-    return (not any(p.startswith(r) for r in quali for p in pezzi) or any(p.startswith(r) and len(p) - len(r) <= 3 for r in quali for p in pezzi)) and all(r in cartella or _ha(pezzi, intero, r) for r in regola["stringe"])
-
-
-def _di_un_altro(regola: dict, nome: str, testo: str, cartella: set[str]) -> bool:
-    """«La fattura Bellini in Pagate», e «fattura Marchetti febbraio.txt»: Bellini non c'e' nel nome e nemmeno dentro. Non e' la sua, e resta dov'e': prima finiva fra quelle «da guardare», poi nelle chiamate pronte, e la
-    spostava l'app (27/12/2026). Finche' non e' stata aperta non e' di nessuno: cosi' viene aperta, e se dentro c'e' scritto Bellini entra.
-    Vale per i nomi propri. «I contratti firmati»: firmato puo' esserlo anche senza che ci sia scritto, e si continua a chiedere."""
-    chi = [s for s in regola.get("di_chi") or () if s not in cartella]
-    if not chi:
-        return False
-    intero = liscio(nome.rpartition(".")[0] or nome)
-    pezzi, scritte = re.findall(r"[^\W\d_]+", intero), set(re.findall(r"[^\W\d_]+", liscio(testo[:20_000])))
-    return any(not _ha(pezzi, intero, s) and not any(p.startswith(s) for p in scritte) for s in chi)
+        return cose_insieme.di_sicuro(regola["insieme"], pezzi, intero)
+    quali = () if regola.get("nel_nome") else (*regola["parole"], *regola["nome"])
+    return (not any(p.startswith(r) for r in quali for p in pezzi) or any(p.startswith(r) and len(p) - len(r) <= 3 for r in quali for p in pezzi)) and all(
+        r in cartella or (any(_ha_numero(intero, q) for q in (regola["stringe"] if _UN_ANNO.fullmatch(r) else [r]) if q.isdigit() and (len(q) == 4) == (len(r) == 4)) if r.isdigit() else r != _MAI and _ha(pezzi, intero, r)) for r in regola["stringe"])
 
 
 def _nel_resto(resto: dict, nome: str) -> bool:
@@ -500,13 +610,16 @@ def dividi(chiesto, file: list[str], testi: dict | None = None, cartella: str = 
     """{"piano": {cartella: [file]}, "fermi": quelli che non vuole toccati, "dubbi": {file: [cartelle]}, "fuori": che non c'entrano con niente, "sicuri": quelli che vanno bene per una cartella sola, "deboli": nel piano ci sono, ma la
     regola dice anche qualcosa che dal nome non si vede}. cartella: quella da dividere, che fra quelle dove mettere le cose non c'e' («le ho salvate nella cartella Lisbona»)."""
     testi, no, regole_ = testi or {}, _non_toccare(chiesto), [r for r in regole(chiesto) if not (cartella and _e_questa(chiesto, cartella, r["in"]))]
-    from . import da_lasciare
+    from . import da_lasciare, passa_davanti
+    eccezioni = {liscio(e["in"]) for e in passa_davanti.eccezioni(chiesto) if e["in"]} if any(r.get("per") for r in regole_) else ()
+    regole_ = [{**r, "incerta": False} if r.get("per") and liscio(r["per"]) in eccezioni else r for r in regole_]   # «quelle del furgone tutte in Furgone, qualsiasi cosa siano»: quali sono lo sa gia' passa_davanti.py
     tipi, frasi, lasciare = _fermi_per_tipo(chiesto), _frasi_ferme(chiesto), da_lasciare.cose(chiesto)
     piano, fermi, dubbi, fuori, sicuri, dal_tipo = {r["in"]: [] for r in regole_}, [], {}, [], [], []
-    a_parte, sue = _detti_a_parte(chiesto, cartella) if cartella else [], {_radice(p) for p in _parole(re.sub(r"[\\/]", " ", cartella))}
+    a_parte, sue = _detti_a_parte(chiesto, cartella) if cartella else [], {_radice(p) for p in _parole(re.sub(r"[\\/]", " ", cartella))} | set(re.findall(r"\d+", cartella))
     regole_ = [{**r, "parole": []} if r["tipo"] and not r["tutto"] and set(r["parole"]) <= sue else r for r in regole_]   # «le foto del cantiere in Foto», nella cartella Cantiere: tutte, e non quelle con scritto «cantiere»
     resto, prima_di_tutte = next((r for r in regole_ if r["resto"]), None), {f: c for f, c in davanti(chiesto, file).items() if not (cartella and _e_questa(chiesto, cartella, c))}
     contesi, forse, altri = forse_davanti(chiesto, file) | da_lasciare.incerti(lasciare, file), [], {r["in"]: r["si_vede"] for r in regole_ if r.get("altri")}
+    non_lei, chissa = _non_quelle(regole_, file, testi, sue)
     for f in file:
         if _fermo(f, no, tipi, frasi, lasciare):
             fermi.append(f)
@@ -515,10 +628,15 @@ def dividi(chiesto, file: list[str], testi: dict | None = None, cartella: str = 
             piano.setdefault(prima_di_tutte[f], []).append(f)
             sicuri.append(f)
             continue
-        voti = {r["in"]: 0 if _di_un_altro(r, f, str(testi.get(f) or ""), sue) else _livello(r, f, str(testi.get(f) or "")) for r in regole_ if not r["resto"]}
+        voti: dict[str, int] = {}
+        for i, r in enumerate(regole_):   # due regole per la stessa cartella: conta la migliore
+            if not r["resto"] and f not in non_lei.get(i, ()):
+                voti[r["in"]] = max(voti.get(r["in"], 0), _livello(r, f, str(testi.get(f) or "")))
         meglio = max(voti.values(), default=0)
         dove = [c for c, v in voti.items() if v == meglio] if meglio else []
-        if len(dove) == 1:
+        if len(dove) == 1 and any(r["in"] == dove[0] and f in chissa.get(i, ()) for i, r in enumerate(regole_)):
+            dubbi[f] = dove
+        elif len(dove) == 1:
             piano[dove[0]].append(f)
             if dove[0] in altri:   # «le altre foto in Foto», dopo «quelle di Anna in Anna»: «IMG_2.jpg» potrebbe essere di Anna
                 sicuri += [f] if altri[dove[0]] and not _nominato(f, a_parte) else []
@@ -535,7 +653,8 @@ def dividi(chiesto, file: list[str], testi: dict | None = None, cartella: str = 
         else:
             fuori.append(f)
     a_parole = [r["tipo"] for r in regole_ if r["parole"] and not r["tutto"] and not r.get("proprio")]   # «gli attestati in Attestati, i PDF in Carte»: potrebbe essere un attestato anche «corso.pdf». «Le cose da neonato in Neonato, le foto in Foto»: e «scarpine.jpg»?
-    sicuri = [f for f in sicuri if f not in contesi and not (f in dal_tipo and any(not t or f.rpartition(".")[2].lower() in t for t in a_parole))]
+    da_vedere = {f for r in regole_ if r.get("incerta") for f in piano[r["in"]]}   # «le foto in Foto, quelle sfocate buttale»
+    sicuri = [f for f in sicuri if f not in contesi and f not in da_vedere and not (f in dal_tipo and any(not t or f.rpartition(".")[2].lower() in t for t in a_parole))]
     deboli = [f for c, ff in piano.items() for f in ff if f not in sicuri and (f in dal_tipo or f in forse or not any(r["in"] == c and _giusta(r, f, sue) for r in regole_) or _nominato(f, a_parte))]
     return {"piano": {c: ff for c, ff in piano.items() if ff}, "fermi": fermi, "dubbi": dubbi, "fuori": fuori, "sicuri": sicuri, "deboli": deboli}
 
@@ -686,6 +805,12 @@ def _mossi(o: dict, a: dict) -> list[str]:
     return list(dict.fromkeys(fuori))
 
 
+def _del_tipo(o: dict, a: dict) -> list[str]:
+    """«foto», per mese: il PC le prende tutte, anche quella che l'utente ha detto di lasciare li' (26/12/2026)."""
+    tipi = {e for t in _file(a) for r, ee in _TIPI if re.match(r, liscio(t)) for e in ee.split()}
+    return [f for f in _mossi(o, {**a, "file": ["*"]}) if f.rpartition(".")[2].lower() in tipi] if tipi else []
+
+
 def con_l_arrivo(stato: dict, azione: str, a: dict) -> dict:
     """«sposta» le foto, con la sola «cartella»: Foto. Quei file li ha visti nella cartella di sopra: Foto e' dove devono andare, non dove stanno (la stessa chiamata sbagliata quattro volte, 24/12/2026)."""
     detti, sua = _file(a), str(a.get("cartella") or "").strip()
@@ -719,8 +844,9 @@ def prima(stato: dict, a: dict) -> str:
     if not o or not o.get("con_regole") or not o.get("va_in"):
         return ""
     mossi, arrivo = _mossi(o, a), _ultima(str(a.get("in") or ""))
+    presi = mossi or _del_tipo(o, a)
     storti = {f: o["va_in"][f] for f in [*mossi, *_ripresi(o, a)] if f in o["va_in"] and (a.get("per") or _ultima(o["va_in"][f]) != arrivo)}
-    fermi, firma = [f for f in mossi if f in o["fermi"] or f in o.get("restano", ())], json.dumps([sorted(mossi or storti), arrivo], ensure_ascii=False)
+    fermi, firma = [f for f in presi if f in o["fermi"] or f in o.get("restano", ())], json.dumps([sorted(presi or storti), arrivo], ensure_ascii=False)
     if not (storti or fermi) or firma in o.setdefault("ripensati", []):
         return ""
     o["ripensati"].append(firma)
@@ -780,6 +906,8 @@ def segna(stato: dict, azione: str, a: dict, esito: dict) -> None:
         return
     if azione == "annulla":
         o["dove"], o["nuovo_nome"] = {}, {}
+    elif azione == "sposta" and a.get("per") and int(esito.get("quanti") or 0):   # divisi dal PC, uno per uno: dire «sono nella cartella sbagliata» faceva spostare di nuovo le foto, e diventavano «DSC_0412 (2).jpg» (26/12/2026)
+        stato.pop("in_ordine", None)
     elif azione == "sposta" and int(esito.get("quanti") or 0):
         nomi, nuovi, li = _com_erano(esito), o.setdefault("nuovo_nome", {}), str(esito.get("in") or "")
         torna = {n: f for f, n in nuovi.items()}   # gia' spostata una volta, e li' le era toccato un nome nuovo

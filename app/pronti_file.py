@@ -463,6 +463,9 @@ def sistema(stato: dict, azione: str, a: dict, chiesto) -> str:
         if not a.get("per"):
             if _altro_lavoro(testo, _dove_i_gruppi(testo), a) or _gia_partito(stato, "gruppi", {"sposta", "copia"}):
                 return ""
+            if (stato.get("in_ordine") or {}).get("decisa"):   # dove va ognuno e' gia' deciso, e «in giugno» va bene: con «per» al posto suo ogni spostamento tornava indietro, e non si muoveva niente (26/12/2026)
+                stato.setdefault("pronti_partiti", set()).add("gruppi")
+                return ""
             _metti_per(a, g, testo)
         stato.setdefault("pronti_partiti", set()).add("gruppi")
         return ""

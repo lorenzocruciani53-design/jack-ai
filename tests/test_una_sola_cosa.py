@@ -26,11 +26,14 @@ for frase, quante, vuole in (
 DUE = "Metti la fattura Bellini in Pagate e il preventivo Rossi in Lavori."
 FILE = ["fattura Bellini gennaio.txt", "fattura Marchetti febbraio.txt", "preventivo Rossi.txt", "preventivo Conti.txt", "scansione 12.txt"]
 r = {x["in"]: x for x in O.regole(DUE)}
-ver(r["Pagate"].get("di_chi") == ["bellin"] and r["Lavori"].get("di_chi") == ["ross"], "il nome proprio e' quello che stringe", {c: x.get("di_chi") for c, x in r.items()})
-ver(not any(x.get("di_chi") for x in O.regole("Metti i contratti firmati in Archivio e le bollette pagate in Casa.")), "«firmati», «pagate»: non sono nomi, e si continua a guardare dentro")
+ver(r["Pagate"].get("solo_di") == ["bellin"] and r["Pagate"].get("una") and r["Lavori"].get("solo_di") == ["ross"], "il nome proprio e' quello che stringe, e «la fattura» e' una", {c: (x.get("solo_di"), x.get("una")) for c, x in r.items()})
+ver(not any(x.get("solo_di") for x in O.regole("Metti i contratti firmati in Archivio e le bollette pagate in Casa.")), "«firmati», «pagate»: non sono nomi, e si continua a guardare dentro")
 letti = {f: f"{f}\nGentile cliente, in allegato il documento.\n" for f in FILE}
 d = O.dividi(DUE, FILE, {**letti, "scansione 12.txt": "Fattura n. 12\nSpett. Bellini Rosa\n"})
-ver(d["piano"].get("Pagate") == ["fattura Bellini gennaio.txt", "scansione 12.txt"] and d["piano"].get("Lavori") == ["preventivo Rossi.txt"], "aperti: quelli di un altro restano fuori, e quello che dentro dice Bellini entra", d["piano"])
+ver("Pagate" not in d["piano"] and set(d["dubbi"]) == {"fattura Bellini gennaio.txt", "scansione 12.txt"} and d["piano"].get("Lavori") == ["preventivo Rossi.txt"],
+    "aperti: di Bellini ce ne sono due, quella col nome e quella che lo dice dentro. Ha detto «la fattura»: non si sceglie, si chiede", (d["piano"], d["dubbi"]))
+una = O.dividi(DUE, FILE, letti)
+ver(una["piano"].get("Pagate") == ["fattura Bellini gennaio.txt"] and "scansione 12.txt" in una["fuori"], "aperti, e di Bellini ce n'e' una sola: va in Pagate", (una["piano"], una["fuori"]))
 ver({"fattura Marchetti febbraio.txt", "preventivo Conti.txt"} <= set(d["fuori"]), "e di quelli si dice che restano dove sono", d["fuori"])
 d = O.dividi(DUE, FILE)
 ver("fattura Marchetti febbraio.txt" not in d["sicuri"] and "preventivo Conti.txt" not in d["sicuri"] and "fattura Bellini gennaio.txt" in d["sicuri"], "non ancora aperti: non sono sicuri, e l'app da sola non li sposta", d["sicuri"])

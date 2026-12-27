@@ -117,8 +117,22 @@ def voci(che: str) -> list[dict]:
     return fuori if all(v["parole"] or v["tipo"] for v in fuori) and any(v["parole"] for v in fuori) else []
 
 
+# «…in Foto, però non quelle di Anna, e i PDF in Carte»: per Carte conta «i PDF», e si cercavano i PDF con scritto «Anna» (27/12/2026)
+_ANCORA_DI_PRIMA = re.compile(r"(?i)\s{0,3},?\s{0,3}(?:(?:e|ed|ma|per[òo]|and|but|et|mais|pero|aber)\s{1,3})?(?:(?P<si>(?:(?:solo|soltanto|solamente|only)\s{1,3})?(?:se|if)|(?:solo|soltanto|solamente|only)\s{1,3}(?:quell[ei]|those|the ones)|non|not|purch[ée])|quell[ei]|those)\b(?P<x>[^,;:]{0,120}),"
+                              r"(?:\s{1,3}(?:e|ed|ma|mentre|and|but|while|und|et|y))?\s{1,3}(?=(?:il|lo|la|i|gli|le|the|die|der|das|les|las|los|os|as)\s|l['’])")
+_UNA_FRASE = re.compile(r"(?i)(?<!\w)(?:no|sono|è|vanno|va|restano|resta|are|stay|go|\w{2,}[aei]rl[aeio])(?!\w)")
+
+
 def senza_la_coda(che: str) -> str:
     """«…in Foto in ordine di data e i pdf in Carte»: per Carte conta «i pdf», e «data» era una parola da cercare nei PDF."""
+    from . import da_lasciare
+    che = str(che or "")
+    for _volta in range(4):   # «quelle sfocate buttale, i PDF»; non «quelle di Anna, le più belle»
+        if not (d := _ANCORA_DI_PRIMA.match(che)) or not (d["si"] or _UNA_FRASE.search(d["x"]) or any(map(da_lasciare._CON_LE.fullmatch, liscio(d["x"]).split()))):
+            break
+        che = che[d.end():]
+    if re.match(r"(?i)\s{0,3}(?:poi|invece|mentre|anche|per[òo])\s{1,3}(?:(?:il|lo|la|i|gli|le|the)\s|l['’])", che):   # «…poi le fatture, i contratti e le bollette in Casa»: tutte e tre
+        return che
     m = re.match(r"\s{0,3}([^\W\d_]{1,12})\b[^,;:]{0,80}?(?:,|\s(?:e|ed|ma|mentre|and|but|while|und|et|y)\s)\s{0,3}(?=(?:il|lo|la|i|gli|le|l['’]|quell\w{1,2}|the|die|der|das|les|las|los|os|as)(?!\w))", str(che or ""), re.I)
     return che[m.end():] if m and (liscio(m[1]) in _CHIUDE or liscio(m[1]) in _CHE or liscio(m[1]) in in_ordine._DOPO_IL_NOME) else che
 
@@ -158,12 +172,13 @@ def quali_altri(che: str) -> tuple[str, str]:
 def gli_altri(regole: list[dict]) -> None:
     """Di «il resto in Varie» dice fin dove vale (regola["solo"]: None = di tutto), e se si vede da fuori (regola["si_vede"]). «Le bollette della luce in Luce, le altre in Varie» metteva subito in Varie anche il contratto dell'affitto,
     e la bolletta che nel nome la luce non ce l'ha; «dividi le foto in Mare e le altre in Varie» metteva tutte le foto in Mare (26/12/2026)."""
+    cose: dict[int, dict] = {}   # con tante regole si rileggevano ogni volta tutte
     for i, r in enumerate(regole):
         if not r["resto"] and not r.get("altri"):
             continue
         teste, prima = [], [x for x in regole[:i] if not x["resto"]]
         for x in prima:
-            c = _cosa(re.split(r"[;:!?\n]|\.(?=\s|$)", x["detto"])[-1])
+            c = cose[id(x)] = cose.get(id(x)) or _cosa(re.split(r"[;:!?\n]|\.(?=\s|$)", x["detto"])[-1])
             for v in [{"parole": [], "tipo": x["tipo"]}] if x["tipo"] else [{**v, "parole": v["parole"][:1]} for v in x.get("insieme") or ()] or ([_voce(c["parole"][:1])] if c["parole"] and c["inizio"] != "quelle" else []):
                 teste += [v] if v not in teste else []
         r["solo"] = teste if r.get("quali") == "le altre" or r.get("quali") and len(teste) == 1 else None

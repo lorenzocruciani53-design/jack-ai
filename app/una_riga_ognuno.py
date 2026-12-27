@@ -20,8 +20,10 @@ import re
 
 from . import di_quale_documento, documenti, entro_quando, nessuno_fuori, numeri_in_ordine, ordine_chiesto
 from .di_chi_e import _FOGLI, _NON_NOMI
-from .in_quale_cartella import _MESI, _NOMI, _PRIMA_IL_COGNOME
+from .in_quale_cartella import _NOMI, _PRIMA_IL_COGNOME
 from .quale_riga import liscio
+
+_MESI = "gennaio febbraio marzo aprile maggio giugno luglio agosto settembre ottobre novembre dicembre".split()   # stavano in in_quale_cartella, che adesso li prende da nomi_da_esempio
 
 _I = re.IGNORECASE
 QUANTI, RIGHE, COLONNE = 40, 120, 12
