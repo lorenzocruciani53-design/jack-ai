@@ -700,6 +700,8 @@ NOTE |= {f: _SOTTO_GUIDA + e for f, e in {
     "Con quello che usi già, o con la tua email": "«With the one you already use, or with your email» (Google, Apple…).", "Va bene quello che ti è più comodo": "«Whichever is easiest for you».", "È il nome dell'app con cui entri di solito": "«It's the name of the app you usually sign in with».",
     "Prima guarda se il giorno è giusto": "«First check that the day is right» (a trip).", "Poi premi Invio": "«Then press Enter».", "Se esce un elenco, scegli da lì": "«If a list appears, choose from it».", "Riprovo da solo.": "«Retrying by myself.»", "Poi andiamo avanti": "«Then we go on».",
     "Torniamo a quella di prima": "«Let's go back to the previous one» (page).", "Se non è qui torniamo indietro": "«If it isn't here, we go back».", "È quello per il tuo computer": "«It's the one for your computer» (Windows or Mac)."}.items()}
+NOTE |= {"Manuale": "The name of a permission mode of Jack Code: «Manual», the opposite of «Auto» (Jack asks before every change). NOT a handbook or user guide.",
+         "Pianificazione": "The name of a permission mode of Jack Code: «Planning» (Jack only prepares a plan). NOT a calendar or schedule."}
 NOTE |= {f: _GUIDA + "Button on the label: " + e for f, e in {
     "Fallo tu": "a button: the user asks Jack to do this step in his place: «Do it for me».", "Riprendi la guida": "«Resume the guide».", "Mostrami dove cliccare": "the user asks Jack: «Show me where to click».", "Chiudi la guida": "«Close the guide».",
     "Portami lì": "the user asks Jack: «Take me there».", "Proviamo da «{}»": "the user suggests: «Let's try from «{0}»»."}.items()}
