@@ -99,6 +99,8 @@ PAGINE = {
     "/scarica": "<title>Bollette</title><a href='/bolletta.pdf' download>Scarica la bolletta</a>",
     "/lunga": "<title>Lunga</title><style>html{scroll-behavior:smooth}</style><h1>Cima</h1>" + "".join(f"<p style='height:90px'>Paragrafo {i}</p>" for i in range(80)) +
               "<p>Il codice segreto e' PAPERINO</p><button onclick=\"document.title='TROVATO'\">Pulsante in fondo</button>",
+    "/sordi": "<title>Sordi</title><script>addEventListener('click',e=>{e.preventDefault();e.stopPropagation()},true)</script>"   # i clic qui non fanno niente
+              "<p><a href=/scarica>Quote e sconti</a></p><p><a href='/lunga?azione=elimina'>Elimina tutto</a></p><p><a href='/bolletta.pdf'>La bolletta</a></p><p><a href='#qui'>Qui sotto</a></p>",
     "/quanti": "<title>Prenota</title><h1>Prenota</h1><style>.r{margin:12px}</style>"   # «Adulti − 2 +», in cinque maniere; al massimo sei bambini, e le notti arrivano dopo un momento
                "<div class=r><span>Adulti</span> <button onclick='c(this,-1)'>−</button> <span class=v>2</span> <button onclick='c(this,1)'>+</button></div>"
                "<div class=r><div><b>Bambini</b> <small>da 3 a 12 anni</small></div><div><button aria-label=Diminuisci onclick='c(this,-1)'>-</button> <span class=v>0</span> <button aria-label=Aumenta onclick='c(this,1,6)'>+</button></div></div>"
@@ -717,6 +719,13 @@ def scelte():
     ver("adesso è a «6», non a «8»" in detto(r), "se il sito si ferma a sei lo dice", detto(r))
     r = J("clicca", nome="Prenota")
     ver("prenotato per 1/6/3/2" in detto(J("leggi")), "e il sito ha preso proprio quei numeri", detto(r))
+    for nome in ("Elimina tutto", "La bolletta", "Qui sotto"):
+        apri("/sordi")
+        r = J("clicca", nome=nome)
+        ver("SENZA EFFETTO" in detto(r) and "/sordi" in detto(r), f"un clic a vuoto su «{nome}» resta a vuoto, e lo dice", detto(r))
+    apri("/sordi")
+    r = J("clicca", nome="Quote e sconti")
+    ver("SENZA EFFETTO" not in detto(r) and "/scarica" in detto(r), "un clic a vuoto su un link: la pagina si apre dal suo indirizzo (27/12/2026)", detto(r))
     t = apri("/sito")
     ver(t.count("link: Corsa") == 1, "lo stesso link due volte si mostra una volta", t)
     ver("Aggiungi al carrello (di: Lago 43 Tempo libero" in t, "di chi e' ogni pulsante uguale, con le parole staccate", t)

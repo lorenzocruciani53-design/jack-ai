@@ -40,7 +40,7 @@ import time
 from contextlib import contextmanager
 from contextvars import ContextVar, copy_context
 from pathlib import Path
-from urllib.parse import quote_plus
+from urllib.parse import quote_plus, urlsplit
 
 from . import avvisi, cornice, gesti_delicati, insieme, mano, pannello, parole_pc, pc_pagina, ricordo, turno_schermo
 from .pc_pagina import chiama, piano
@@ -1244,9 +1244,27 @@ def _fai(m: dict, nome: str, a: dict, gesto, secondi: float = ATTESA_GESTO) -> d
     altro = gesto() or {}
     _assesta(m, secondi, segni["inizio"], float(altro.get("almeno") or 0))
     if not any(altro.get(k) for k in ("niente", "note", "cambiato")) and _ancora_niente(m, segni, 0):
-        if not _ancora_niente(m, segni):
+        if not _ancora_niente(m, segni) or nome == "clicca" and not altro.get("gia") and _dal_suo_indirizzo(m, a, segni["prima"]):
             _assesta(m, secondi, segni["inizio"])
     return _com_e_andata(m, nome, a, segni, altro)
+
+
+def _dal_suo_indirizzo(m: dict, a: dict, prima: dict) -> bool:
+    """Il clic su un link non ha mosso niente (la pagina era appena nata, o lo copriva qualcosa di invisibile): se porta a un'altra pagina dello stesso sito la si apre dal suo indirizzo (27/12/2026: «Quote e sconti»
+    premuto a vuoto, e un'AI vera e' andata avanti coi tasti). Mai per quello che manda, compra o elimina, ne' per un file."""
+    e = a.get("_elemento") or {}
+    va, qui = str(e.get("va") or ""), str(prima.get("url") or "")
+    if e.get("t") != "link" or e.get("dove") or a.get("doppio") or str(a.get("tasto") or "").lower().startswith("destr") or not 8 < len(va) < 200 or "spent" in str(e.get("s") or ""):
+        return False
+    dove, ora = urlsplit(va), urlsplit(qui)
+    if (dove.scheme, dove.netloc) != (ora.scheme, ora.netloc) or (dove.path, dove.query) == (ora.path, ora.query) or re.search(r"\.(?!html?$|php$|aspx?$|jsp$)[a-z0-9]{2,5}$", dove.path.lower()) or \
+            _MAI_DA_SOLO.search(f"{e.get('n') or ''} {dove.path} {dove.query}"):
+        return False
+    return not _cdp("Page.navigate", {"url": va}, m["sessione"], 40).get("errorText")
+
+
+_MAI_DA_SOLO = re.compile(r"(?i)pag(?:a|amento)\b|\bpay|checkout|compra|acquist|\bbuy|ordin[ae]\b|\border|conferm|confirm|invia|\bsend|elimin|delete|remov|rimuov|cancel|annull|disdi|logout|log-out|esci\b|sign-?out|unsubscribe|disiscri|kauf|bezahl|lösch|abmeld|"
+                         r"achet|payer|supprim|déconn|elimin|borrar|pagar|salir|excluir|sair")
 
 
 def _novita(m: dict, riquadri: list) -> dict:
