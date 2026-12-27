@@ -861,6 +861,12 @@ def _aggiorna_frecce() -> None:
 def _tieni_frecce() -> None:
     """La cornice dimentica le frecce dopo 3 secondi senza notizie: finche' ci sono mani al lavoro si ripetono."""
     while any(time.time() - m["ultimo"] < VIVE or m["scala"] != 1 for m in list(_MANI.values())):
+        for m in list(_MANI.values()):
+            if m.get("dove") and m.get("punta") and time.time() - m["ultimo"] < VIVE:   # l'utente puo' aver spostato la finestra, cambiato scheda, o messo Word davanti
+                mira = m["mira"]
+                qui = pannello.dove(m["target"])
+                if m["mira"] is mira:   # intanto Jack non ha fatto un altro gesto
+                    m["punta"] = _sullo_schermo(qui, mira)
         _aggiorna_frecce()
         for m in list(_MANI.values()):
             if not m.get("dove") and m["scala"] != 1 and _viva(m) and not _STATO["cdp"].pagina(m["sessione"])["al_lavoro"]:
@@ -870,11 +876,16 @@ def _tieni_frecce() -> None:
     _FRECCE_ACCESE["filo"] = None
 
 
+def _sullo_schermo(qui: dict | None, mira: tuple) -> tuple | None:
+    """Un punto della pagina, nei pixel dello schermo. Se la scheda non si vede (None) niente freccia: indicherebbe un'altra cosa."""
+    return (int(qui["x"] + mira[0] * qui["dpr"]), int(qui["y"] + mira[1] * qui["dpr"])) if qui else None
+
+
 def _punta(m: dict, x: float, y: float) -> None:
     """La freccia della mano sul punto (x, y) della pagina: da coordinate della pagina a quelle dello schermo."""
-    if m.get("dove"):  # dove sta il pannello lo sa la finestra di Jack; se non si vede, niente freccia
-        qui = pannello.posto(m["target"])
-        m["punta"] = (int(qui["x"] + x * qui["dpr"]), int(qui["y"] + y * qui["dpr"])) if qui else None
+    if m.get("dove"):  # dove sta il pannello lo sa la finestra di Jack
+        qui, m["mira"] = pannello.posto(m["target"]), (x, y)
+        m["punta"] = _sullo_schermo(qui, m["mira"])
         m["ultimo"] = time.time()
         _aggiorna_frecce()
         _accendi_frecce()

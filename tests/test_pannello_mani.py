@@ -452,6 +452,30 @@ def quando_tocca_a_lui() -> None:
     ver("Scheda della mano 1 chiusa" in fai("chiudi")["testo"], "chiude una scheda, non una finestra")
 
 
+def dove_indica_la_freccia() -> None:
+    def adesso(giusta) -> bool:
+        fine = time.time() + 10   # si riguarda ogni secondo
+        while not giusta(m["punta"]) and time.time() < fine:
+            time.sleep(0.05)
+        return giusta(m["punta"])
+    fai("apri", url=sito + "/modulo")
+    fai("clicca", nome="Avanti")
+    m, posto = b._MANI["A/m1"], f.posto
+    prima = m["punta"]
+    f.chieste.clear()
+    try:
+        f.posto = {**posto, "x": posto["x"] + 300, "y": posto["y"] + 40}
+        ver(prima and adesso(lambda p: p == (prima[0] + 300, prima[1] + 40)), "spostata la finestra di Jack, la freccia la segue", (prima, m["punta"]))
+        sua = f.apri(sito + "/posta")
+        ver(adesso(lambda p: p is None), "l'utente guarda un'altra scheda: niente freccia sopra le sue cose", m["punta"])
+        ver(set(f.chieste) == {"dove"}, "mentre Jack pensa si chiede soltanto dov'e' la pagina", f.chieste)
+        f.davanti = m["target"]
+        fai("clicca", nome="Avanti")
+        ver(m["punta"] and f.davanti != sua, "al gesto dopo la freccia torna", m["punta"])
+    finally:
+        f.posto = posto
+
+
 def finito_il_lavoro() -> None:
     come = "document.visibilityState + ' ' + document.hasFocus()"
     sua = f.apri(sito + "/posta")
@@ -506,7 +530,7 @@ def in_tanti() -> None:
     ver(not m.get("di_prima"), "la guida accesa resta dov'e'", m)
 
 
-PROVE = (carte_e_codici, chiusa_a_meta_lavoro, chiusa_fra_due_richieste, accesso_che_si_chiude, quella_che_ha_davanti, dopo_che_l_ha_usata, di_chi_e_la_scheda_nata, mentre_ci_scrive, il_secondo_sito_si_vede, quando_tocca_a_lui, finito_il_lavoro, in_tanti)
+PROVE = (carte_e_codici, chiusa_a_meta_lavoro, chiusa_fra_due_richieste, accesso_che_si_chiude, quella_che_ha_davanti, dopo_che_l_ha_usata, di_chi_e_la_scheda_nata, mentre_ci_scrive, il_secondo_sito_si_vede, quando_tocca_a_lui, dove_indica_la_freccia, finito_il_lavoro, in_tanti)
 
 eseguibile = b.trova_browser()
 if not eseguibile:
