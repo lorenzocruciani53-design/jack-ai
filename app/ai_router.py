@@ -7638,7 +7638,7 @@ async def _esegui_browser(stato: dict, pc: dict, nome: str, argomenti: dict, mod
     finale, c_era = nome == "pc_browser_clicca" and not file and ha_risposto.finale(elemento), dict(elenco_visto._elenco(stato, nome, argomenti))
 
     async def pagina() -> list[str]:
-        letta = await _chiedi_schermo(stato, pc["id"], "browser_leggi", {"mano": argomenti.get("mano") or 1})
+        letta = await _chiedi_schermo(stato, pc["id"], "browser_leggi", {"mano": argomenti.get("mano") or 1, "per": "clicca"})   # non e' Jack che guarda: accompagna il clic, e va dove va lui
         return ha_risposto.righe(letta.get("testo")) if letta.get("ok") and not letta.get("pdf") else []
     prima = await pagina() if finale else []
     esito = await _chiedi_schermo(stato, pc["id"], _AZIONI_SCHERMO[nome], a,

@@ -710,7 +710,7 @@ def _mano(nome: str, crea: bool = False, etichetta: str = "", attesa: float = 30
     if crea or azione == "guida":
         _PERSE.pop(_chiave(nome), None)
     elif _DOVE.get() and (saputo := _PERSE.get(_chiave(nome))) is not None and not (saputo and azione in _GUARDANO):
-        _PERSE[_chiave(nome)] = True
+        _PERSE[_chiave(nome)] = saputo or bool(azione)   # senza azione lo chiede il server per conto suo, e all'AI non lo dice
         raise ErroreBrowser("La scheda dove lavoravi non c'è più (l'ha chiusa l'utente, o il sito): non ho toccato niente. Se serve riaprila con pc_browser_apri; per lavorare in quella che "
                             "l'utente ha davanti guardala prima con pc_browser_elementi.")
     if _DOVE.get() and (m := _nel_pannello(nome, numero, crea, etichetta)):
@@ -2779,6 +2779,9 @@ def _esegui(azione: str, a: dict) -> dict:
             return {"ok": True, "browser": bool(trova_browser() or os.environ.get("JACK_BROWSER_WS") or pannello.ospita(insieme.chat_adesso())),
                     "mani": [m["nome"] for m in _di_questa_chat() if _viva(m)]}
         chi, guida = nome_mano(a.get("mano")), nome == "guida"   # nella guida lavora l'utente: niente cornice, non si aspetta che lasci il mouse, e le finestrelle della pagina sono sue
+        # Prima di «Invia» o «Conferma» il server legge la pagina per conto suo: non e' l'utente che chiede di guardare, e la scheda la sceglie il clic che viene dopo. Prima quel clic finiva nella
+        # posta dell'utente. Un server di prima non lo dice, ma e' l'unica lettura senza «parole» (27/12/2026).
+        accompagna = nome == "leggi" and ("per" in a or "parole" not in a)
         if not guida:
             cornice.azione("pannello" if _DOVE.get() else "browser")
         if nome == "apri":
@@ -2788,8 +2791,8 @@ def _esegui(azione: str, a: dict) -> dict:
             m = _mano(chi, crea=True, etichetta=" ".join(str(a.get("etichetta") or "").split()),
                       attesa=min(30.0, float(a.get("attesa_turno") or 30)))
         else:
-            m = _mano(chi, azione=nome)
-            if m.pop("di_prima", False):
+            m = _mano(chi, azione="" if accompagna else nome)
+            if not accompagna and m.pop("di_prima", False):
                 m = _riprende(m, nome)
             if guida:
                 m["ultimo"] = time.time()

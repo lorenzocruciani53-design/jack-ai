@@ -1,9 +1,11 @@
 """Le mani di Jack nel Browser accanto alla chat (app/pc_browser.py, app/pannello.py). Funzioni vere e pagine vere: le schede stanno in un Chrome o Edge
 senza finestra, e al posto della finestra di Jack risponde Finestra, come farebbe desktop/schede_browser.py. L'utente usa le stesse schede per conto suo, con
 un filo tutto suo: ne apre, ne chiude, ci scrive."""
-import http.server, itertools, json, os, pathlib, shutil, subprocess, sys, tempfile, threading, time
+import asyncio, http.server, itertools, json, os, pathlib, shutil, subprocess, sys, tempfile, threading, time
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 os.environ.update(SECRET_KEY="t", JACK_SENZA_CORNICE="1", JACK_PC_DATI=tempfile.mkdtemp(prefix="jack_mani_"))
+os.environ.update(DATI_LOCALI="", SUPABASE_URL="", SUPABASE_KEY="", OPENROUTER_API_KEY="", GROQ_API_KEY="", NVIDIA_NIM_API_KEY="", GOOGLE_API_KEY="", CLOUDFLARE_ACCOUNT_ID="", CLOUDFLARE_API_TOKEN="",
+                  CLOUDFLARE_API_KEY="", ANTHROPIC_API_KEY="", R2_ACCOUNT_ID="")   # una prova passa dalle funzioni del server
 from websockets.sync.client import connect  # noqa: E402
 from app import come_la_vuole, dove_app, insieme, mano, pannello, pc_browser as b, pc_pagina as p, pc_schermo, sistema  # noqa: E402
 
@@ -163,6 +165,8 @@ PAGINE = {
     "/foto": """<title>Foto</title><h1>La tua foto</h1><input type="file" aria-label="Foto"><button onclick="window.open('/accesso')">Leggi le regole</button><button onclick="confirm('Sicuro?')">Elimina</button>
         <button onclick="confirm('Al posto di quella di adesso?') && document.querySelector('[type=file]').click()">Cambia</button>""",
     "/negozio": """<title>Negozio</title><meta name="viewport" content="width=device-width"><h1>Negozio</h1><input aria-label="Cerca"><button onclick="document.body.append('Aperto')">Menu</button><button onclick="window.open('/accesso')">Regole</button>""",
+    "/tavolo": """<title>Tavolo</title><h1>Il tuo tavolo</h1><input aria-label="Citta"><button onclick="document.body.append('Tavolo prenotato')">Conferma</button>""",
+    "/ferie": """<title>Ferie di Verdolini</title><h1>Ferie</h1><input aria-label="Dal"><button onclick="document.body.append('Ferie mandate')">Conferma</button>""",
     "/disegno": """<title>Disegno</title><h1>Disegno</h1><script>fatto = 0; onbeforeunload = (e) => { if (fatto) e.preventDefault(); }</script>""",
 }
 
@@ -184,10 +188,31 @@ class Muto(list):
     def append(self, x): pass
 
 
-def fai(che, /, **a) -> dict:
+def arriva(azione: str, a: dict) -> dict:
     if c := b._STATO.get("cdp_pannello"):
         c.nate = Muto()
-    return b.esegui(f"browser_{che}", a)
+    return b.esegui(azione, a)
+
+
+def fai(che, /, **a) -> dict:
+    """Un gesto chiesto dall'AI: il server ci mette sempre le parole della richiesta."""
+    return arriva(f"browser_{che}", {"parole": [], **a} if che in ("apri", "clicca", "elementi", "leggi") else a)
+
+
+def dal_server(chiesto: str):
+    """Una richiesta nuova, dalle funzioni vere del server: al PC arriva anche quello che aggiunge lui. Ritorna come si usa uno strumento."""
+    from app import ai_router, collegamento_pc, ragionamento
+
+    async def chiedi(_utente, _pc, azione, a=None, attesa=0, **_):
+        return await asyncio.to_thread(arriva if azione.startswith("browser_") else pc_schermo.esegui, azione, dict(a or {}))
+
+    async def si(*a, **k): return ""
+    async def niente(*a, **k): return None
+    ai_router._conferma_messaggio, collegamento_pc.consenti, collegamento_pc.chiedi = si, niente, chiedi
+    stato = {"username": "marta", "conv_id": "A", "chi": insieme.Chi(chat="A"), "modo": "auto", "messages": [], "media": [], "passi": [], "prefs": {}, "chiesto": chiesto, "user_message": chiesto, "sul_pc": True,
+             "quaderno": ragionamento.Quaderno(chiesto), "pc_utente": [{"id": "pc1", "nome": "PC1", "acceso": True, "versione": "24", "sistema": "Windows"}], "luogo_pc": {"pc": "pc1", "tipo": "sessione"},
+             "chieste": frozenset(), "chieste_pc": frozenset({"apri"}), "nomi_attivi": set()}
+    return lambda strumento, **a: asyncio.run(ai_router._esegui_schermo(stato, strumento, {"mano": 1, **a}))
 
 
 def nuova_richiesta() -> None:
@@ -257,6 +282,32 @@ def chiusa_fra_due_richieste() -> None:
     f.js("location.reload()")
     r = fai("clicca", nome="Accedi")
     ver(r["ok"] and "Benvenuto" in f.js("document.body.innerText"), "e anche se quella di Jack l'ha chiusa prima di chiederlo", r)
+
+
+def conferma_detta_in_chat() -> None:
+    """Prima di un pulsante che manda o conferma il server legge la pagina per conto suo: non e' l'utente che chiede di guardare quella che ha davanti."""
+    def prenota() -> tuple:
+        da_capo()
+        sua, usa = f.apri(sito + "/ferie"), dal_server("Prenota un tavolo a Lisbona")
+        usa("pc_browser_apri", url=sito + "/tavolo")
+        usa("pc_browser_scrivi", nome="Citta", testo="Lisbona")
+        return usa, sua, f.davanti
+    testo = "document.body.innerText"
+    _usa, sua, mia = prenota()
+    f.davanti = sua
+    r = dal_server("sì, conferma")("pc_browser_clicca", nome="Conferma")
+    ver("Tavolo prenotato" in f.js(testo, mia) and "mandate" not in f.js(testo, sua) and f.davanti == mia, "«sì, conferma»: conferma il tavolo, non le ferie che l'utente ha davanti", (r, f.js(testo, mia), f.js(testo, sua)))
+    _usa, sua, mia = prenota()
+    f.davanti = sua
+    nuova_richiesta()
+    letta, r = arriva("browser_leggi", {"mano": 1}), fai("clicca", nome="Conferma")
+    ver("Tavolo" in letta["testo"] and "Tavolo prenotato" in f.js(testo, mia) and "mandate" not in f.js(testo, sua), "e anche con un server di prima, che di quella lettura non dice il perche'", (letta, r))
+    usa, sua, mia = prenota()
+    f.chiudi(mia)
+    dette = [usa("pc_browser_clicca", nome="Conferma") for _ in range(2)]
+    ver(all("non c'è più" in r for r in dette) and "mandate" not in f.js(testo, sua), "chiusa la scheda di Jack, nemmeno il secondo «Conferma» va in quella dell'utente", dette)
+    r = [usa("pc_browser_elementi"), usa("pc_browser_clicca", nome="Conferma")]
+    ver("Ferie di Verdolini" in r[0] and "Ferie mandate" in f.js(testo, sua), "se invece vuole proprio quella, prima la guarda", r)
 
 
 def accesso_che_si_chiude() -> None:
@@ -559,7 +610,7 @@ def in_tanti() -> None:
     ver(not m.get("di_prima"), "la guida accesa resta dov'e'", m)
 
 
-PROVE = (carte_e_codici, chiusa_a_meta_lavoro, chiusa_fra_due_richieste, accesso_che_si_chiude, quella_che_ha_davanti, dopo_che_l_ha_usata, di_chi_e_la_scheda_nata, mentre_ci_scrive, il_secondo_sito_si_vede, quando_tocca_a_lui, dove_indica_la_freccia, come_sul_telefono, finito_il_lavoro, in_tanti)
+PROVE = (carte_e_codici, chiusa_a_meta_lavoro, chiusa_fra_due_richieste, conferma_detta_in_chat, accesso_che_si_chiude, quella_che_ha_davanti, dopo_che_l_ha_usata, di_chi_e_la_scheda_nata, mentre_ci_scrive, il_secondo_sito_si_vede, quando_tocca_a_lui, dove_indica_la_freccia, come_sul_telefono, finito_il_lavoro, in_tanti)
 
 eseguibile = b.trova_browser()
 if not eseguibile:
