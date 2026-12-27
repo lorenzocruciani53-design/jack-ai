@@ -246,6 +246,12 @@ async def apre(stato, nome, a):
     return "Errore: Quel comando non c'e' piu': la finestra e' cambiata, chiama di nuovo pc_elementi."
 esito = _asy.run(PP.esegui(finestra("registra il gioco nuovo", "16. pulsante: Nuovo gioco...\n17. pulsante: Apri scheda...", "schermo"), {"dove": "schermo", "passi": [{"fai": "clicca", "nome": "Nuovo gioco..."}, {"fai": "clicca", "nome": "Apri scheda..."}]}, apre))
 ver("La finestra che c'e' adesso" in esito and "campo di testo: Copie" in esito, "la finestra nuova si vede anche se la fila si ferma", esito[:700])
+# ---- «Manda la lettura del contatore» e' il link che porta al modulo: non e' partito niente (AI vera, 27/12/2026)
+from app import ha_risposto as HR  # noqa: E402
+MODULO = ("Browser di Jack, mano 1: «Acquedotto» (https://a.test/l) (CONTROLLO: adesso sei su «Acquedotto» (https://a.test/l).).\n1. link: Home\n5. campo di testo: Codice utenza\n6. campo di testo: Intestatario\n9. pulsante: Invia")
+ver(HR.solo_aperta("link", MODULO), "il link apre il modulo: non e' un invio")
+ver(not HR.solo_aperta("pulsante", MODULO) and not HR.solo_aperta("link", MODULO.replace("adesso sei su «", "la pagina e' cambiata «")) and not HR.solo_aperta("link", "adesso sei su «Fatto».\n1. link: Home\nMessaggio inviato")
+    and not HR.solo_aperta("link", MODULO.replace("Codice utenza", "Codice utenza (contiene «1»)")), "un pulsante, o una pagina senza modulo vuoto, resta com'era")
 t0 = time.time()
 for lungo in ("Si attesta che " * 4000, "ha frequentato il corso di " * 3000, "{\"a\"" * 9000, "1. Corso per 12/02/2027\n" * 3000):
     U._carta("x.pdf", lungo, OGGI)

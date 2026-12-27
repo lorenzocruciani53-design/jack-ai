@@ -8165,7 +8165,10 @@ async def _esegui_browser(stato: dict, pc: dict, nome: str, argomenti: dict, mod
             stato.pop("rifiutato", None), stato.pop("senza_conferma", None)
         quanti_nel_modulo.spedito(stato, argomenti, elemento, c_era, nuove)   # «Posti prenotati»: per quante persone? A confrontarlo e' fine_lavoro.la_verita
         gia_concluso.spedito(stato, argomenti, elemento, c_era, nuove, adesso)   # e a un «sì» dopo non si prenota un'altra volta
-    if manda:
+    if manda and not manda_a and not scritti.get(chi) and ha_risposto.solo_aperta(elenco_visto._di_chi(c_era, argomenti, False)[1], testo):   # «Manda la lettura del contatore» era il link che porta al modulo: non e' partito niente
+        ha_risposto.segna_conferma(stato, chi, "", "", None)
+        testo = "Aperta la pagina col modulo: non e' ancora partito niente. Riempilo, e poi premi il suo pulsante.\n" + testo
+    elif manda:
         ha_risposto.segna_conferma(stato, chi, "", "", None)
         stato["mandato_davvero"] = True  # confermato dall'utente e partito (prima mancava: «l'ho mandato» era «falso»)
         mandato = scritti.pop(chi, "")

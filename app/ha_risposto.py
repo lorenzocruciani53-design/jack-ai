@@ -417,6 +417,16 @@ def si_alla_fila(stato: dict, fila: dict) -> None:
     stato["fila_da_mandare"].update(si=True, altro=fila["altro"])
 
 
+_PAGINA_NUOVA = re.compile(r"adesso sei su «")
+_CAMPO_VUOTO = re.compile(r"(?m)^\s{0,3}\d{1,4}\. (?:campo di testo|area di testo|menu a tendina): (?![^\n]{0,300}\(contiene «)[^\n]{1,300}$")
+
+
+def solo_aperta(tipo: str, esito: str) -> bool:
+    """Premuto un link, e adesso c'e' un'altra pagina con un modulo ancora vuoto: si e' solo aperta, non e' stato mandato niente (AI vera, 27/12/2026)."""
+    e = str(esito or "")[:40_000]
+    return tipo == "link" and bool(_PAGINA_NUOVA.search(e[:2000])) and len(_CAMPO_VUOTO.findall(e)) >= 2
+
+
 def segna_conferma(stato: dict, mano, sito: str, bottone: str, modulo: dict | None) -> None:
     """Dopo il «si'» dell'utente; None = e' partito, e il prossimo si chiede da capo."""
     tutti = stato.setdefault("moduli_confermati", {})
