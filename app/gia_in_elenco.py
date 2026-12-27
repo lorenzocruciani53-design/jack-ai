@@ -119,6 +119,8 @@ def detto(gia: list[tuple[dict, str]], nome, elenco: dict | None = None, dove: s
             fuori += f" In «{fatta[0]}» l'app ha gia' messo {fatta[1]}, comprese quelle che arrivano: se nell'elenco si legge {fatta[1]} e' a posto, e non si aggiunge altro."
             continue
         fuori += quante(stato, titolo, riga) if stato else ""
+        if not pronta and any(v[0] == "campo di testo" and liscio(str(v[2] or "")).strip() == liscio(titolo).strip() for v in (elenco or {}).values()):
+            pronta = ' con {"dove": "schermo", "passi": []}'   # la sua scheda e' gia' aperta: manca solo il numero
         _da_ritoccare(stato, titolo, riga, pronta)
     return fuori
 

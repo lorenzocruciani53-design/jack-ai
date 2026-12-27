@@ -459,6 +459,12 @@ ver("diventa" not in d_ and "e' a posto" in d_ and G.adesso(s3_) is None, "gia' 
 O.elenco_visto.segna(s3_, "PC1", "schermo_elementi", {}, {"ok": True, "testo": "Adesso, finestra «Scheda n. 2» (usa questi numeri con pc_clicca_elemento):\n1. campo di testo: Titolo (contiene «Pirati a merenda»)\n2. campo di testo: Copie (contiene «3»)\n3. pulsante: Salva"})
 ver(G.fermo(s3_, "pc_scrivi_testo", {"nome": "Copie", "numero": 2, "testo": "2"}).startswith("NON SCRITTO: in «Copie» c'e' gia' 3") and G.fermo(s3_, "pc_scrivi_testo", {"nome": "Copie", "numero": 2, "testo": "3"}) == "", "ne' riscritte sbagliate")
 ver(G.adesso(_subito("Mettili nel catalogo")) is None, "se non ha detto che uno c'era gia', no")
+s3_ = _subito("Mettili nel catalogo")
+s3_["chiesto"] = "Mettili nel catalogo, uno ce l'avevamo già"
+O.elenco_visto.segna(s3_, "PC1", "schermo_elementi", {}, {"ok": True, "testo": "Adesso, finestra «Scheda n. 2» (usa questi numeri con pc_clicca_elemento):\n1. campo di testo: Titolo (contiene «Pirati a merenda»)\n2. campo di testo: Copie (contiene «1»)\n3. pulsante: Salva"})
+G.detto([({"Titolo": "Pirati a Merenda", "Copie": "3"}, "2 | Pirati a merenda | 1")], lambda r: r["Titolo"], O.elenco_visto._elenco(s3_, "pc_clicca_elemento", {}), stato=s3_)
+fai_ = G.adesso(s3_)
+ver(fai_ and fai_[1]["passi"] == [{"fai": "scrivi", "nome": "Copie", "testo": "3", "sostituisci": True}], "la sua scheda e' gia' davanti: ci scrive solo il numero", fai_)
 r_ = [{"Titolo": "Il Mulino Matto", "Giocatori, minimo": "1", "Giocatori, massimo": "2"}]
 CS.solo_per({1: ("campo di testo", "Giocatori, minimo", ""), 2: ("campo di testo", "Giocatori, massimo", "")}, r_, {"a": LETTERA})
 ver(r_[0]["Giocatori, minimo"] == "2", "«solo per due»: anche il minimo e' due", r_)
