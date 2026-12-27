@@ -428,7 +428,7 @@ window.PannelloCode = (function () {
     // Quello che scrivi si fa in ordine, anche se scrivi in fretta. Un comando appena partito ha 2 secondi per finire: se finisce, la riga dopo e' un
     // altro comando, e parte dalla cartella giusta; se resta acceso, e' una risposta per lui. E se finisce senza averla letta («npm run dev» scritto
     // mentre «npm install» lavora) era un comando anche quella: quante sono lo dice il PC.
-    const risponde = (t) => t.n && !t.finito && !(Date.now() - t.partito < 2000);
+    const risponde = (t) => t.n && !t.finito && !fermando.has(t.n) && !(Date.now() - t.partito < 2000);
     async function gira(t) {
       if (t.gira) return;
       t.gira = true;
@@ -544,6 +544,7 @@ window.PannelloCode = (function () {
       disegnaA();
       const r = await editor("attivita_ferma", { numero: n }, di).catch(() => null), frase = r?.ok ? "" : await perche(r);
       fermando.delete(n);
+      if (r?.ok) terminali.forEach((t) => { if (t.n === n) t.finito = true; }); // sta finendo: la riga scritta adesso e' gia' il comando dopo
       if (frase && !/non c'è più/.test(frase)) avviso(frase);
       disegnaT();
       disegnaA();
