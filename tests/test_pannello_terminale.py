@@ -64,6 +64,7 @@ S.su["/api/code/editor"] = async (init) => {
   if (!b.azione.startsWith("attivita_")) return J({ ok: true, voci: [], file: [], testo: "" });
   PC.chieste.push(b);
   await pausa(20);
+  if (PC.senzaRete) throw new TypeError("Failed to fetch");
   if (PC.giu) return J({ error: PC.giu }, PC.stato);
   if (b.azione === "attivita_elenco") return J({ ok: true, attivita: Object.values(PC.prog).filter((p) => p.chat === b.chat).map(scheda) });
   const sua = b.azione === "attivita_avvia" && b.comando.match(/^cd \/d "([a-z]:[^"]*)" && (?!cd$)/i)?.[1];
@@ -149,6 +150,10 @@ scrivi("zitto");
 await finche(() => !stop.hidden);
 delete PC.prog[2];
 ver(await finche(() => stop.hidden, 20000) && scritto().includes("non c'è più"), "un programma che non c'e' piu': finito", scritto().slice(-200));
+PC.senzaRete = true;
+scrivi("dir");
+ver(await finche(() => scritto().endsWith("› dirConnessione assente: riprova.")) && stop.hidden, "un comando senza rete: lo dice", scritto().slice(-100));
+PC.senzaRete = false;
 
 // ---- «Vedi le scritte» e la x
 const diJack = avvia({ comando: "npm run dev", chat: "A", progetto: "s1", di: "jack" });
