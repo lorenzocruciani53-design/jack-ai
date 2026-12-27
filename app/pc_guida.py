@@ -48,12 +48,13 @@ _GUIDA_JS = r"""((J) => {
          font: 400 14px/1.42 system-ui, -apple-system, "Segoe UI Variable Text", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; }
     .velo, .segno, .dardo, .nuvola { position: absolute; left: 0; top: 0; }
     /* quello che non si vede aspetta nell'angolo in alto: rimasto dov'era allargherebbe la pagina, o la terrebbe lunga (la barra di scorrimento compare, sul telefono si rimpicciolisce tutto) */
-    .velo:not(.su), .segno:not(.su), .dardo:not(.su), .nuvola:not(.su, .libera) { translate: 0 0 !important; }
+    .velo:not(.su), .segno:not(.su), .dardo:not(.su), .nuvola:not(.su, .libera) { translate: 12px 12px !important; }
+    .velo:not(.su), .segno:not(.su) { width: 0 !important; height: 0 !important; }
     .vuoto :is(.velo, .segno, .dardo, .nuvola) { display: none; }
-    .velo { opacity: 0; box-shadow: 0 0 0 150vmax #070b16; transition: opacity .9s ease, translate 0s .9s; }
+    .velo { opacity: 0; box-shadow: 0 0 0 150vmax #070b16; transition: opacity .9s ease, translate 0s .9s, width 0s .9s, height 0s .9s; }
     .velo.su { opacity: .2; transition: opacity .5s ease .35s; }
     .chiara .velo.su { opacity: .4; }
-    .segno { opacity: 0; transition: opacity .18s ease, translate 0s .18s; }
+    .segno { opacity: 0; transition: opacity .18s ease, translate 0s .18s, width 0s .18s, height 0s .18s; }
     .segno.su { opacity: 1; transition: opacity .18s ease; }
     .anello { position: absolute; inset: 0; border: 3px solid var(--jack-r); border-radius: inherit;
               box-shadow: 0 0 0 1.5px #ffffffeb, 0 0 0 2.5px #0b10203d, 0 0 0 7px color-mix(in srgb, var(--jack-r) 24%, transparent), 0 10px 30px color-mix(in srgb, var(--jack-r) 30%, transparent); }
@@ -375,7 +376,8 @@ _GUIDA_JS = r"""((J) => {
     p.onda.animate([{ opacity: .75, transform: "none" }, { opacity: 0, transform: "scale(var(--jack-ox, 1.1), var(--jack-oy, 1.3))" }], { duration: 1150, delay: dopo, iterations: volte, easing: "cubic-bezier(.2, .7, .3, 1)" });
     if (g.verso) { const via = `translate(${(g.verso[0] * -7).toFixed(1)}px, ${(g.verso[1] * -7).toFixed(1)}px)`; p.dardo.animate([{ transform: "none" }, { transform: via }, { transform: "none" }], { duration: 620, delay: dopo, iterations: 2, easing: "ease-in-out" }); }
   };
-  const quanto_c_e = (a, quanto) => [LARGO() - a.x - a.w, innerHeight - a.y - a.h].map((x) => Math.max(0, Math.min(quanto, x - 4)));   // fino al bordo della pagina, e non oltre
+  // Fino al bordo della pagina, e non oltre: quello destro, o il sinistro se si scrive da destra a sinistra (li' la pagina si allarga verso sinistra).
+  const quanto_c_e = (a, quanto) => [getComputedStyle(document.body || document.documentElement).direction === "rtl" ? a.x : LARGO() - a.x - a.w, innerHeight - a.y - a.h].map((x) => Math.max(0, Math.min(quanto, x - 4)));
   const posa = (a) => {
     for (const x of [p.velo, p.segno]) Object.assign(x.style, { translate: `${a.x + g.sx}px ${a.y + g.sy}px`, width: a.w + "px", height: a.h + "px", borderRadius: a.r + "px" });
     const [ex, ey] = quanto_c_e(a, 14); p.segno.lastChild.style.right = -Math.min(11, ex + 3) + "px";
@@ -397,7 +399,7 @@ _GUIDA_JS = r"""((J) => {
     p.tutto.style.setProperty("--jack-r", staccato(a));
     p.segno.classList.add("su"); p.velo.classList.add("su");
     const [ax, ay] = quanto_c_e(a, 28);
-    if (!calmo) p.segno.animate([{ opacity: 0, scale: `${(a.w + 2 * ax) / a.w} ${(a.h + 2 * ay) / a.h}` }, { opacity: 1, offset: .45 }, { opacity: 1, scale: "1 1" }], { duration: 340, easing: "cubic-bezier(.2, .8, .25, 1)" });
+    if (!calmo) p.segno.animate([{ opacity: 0, scale: `${(a.w + 6 + 2 * ax) / (a.w + 6)} ${(a.h + 6 + 2 * ay) / (a.h + 6)}` }, { opacity: 1, offset: .45 }, { opacity: 1, scale: "1 1" }], { duration: 340, easing: "cubic-bezier(.2, .8, .25, 1)" });
     g.nuvola = ora + (calmo ? 0 : 140); g.velo = g.nuvola + 2600;
     nascondiPillola();
   };

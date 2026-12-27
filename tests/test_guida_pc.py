@@ -67,6 +67,10 @@ PAGINE = {
     # due pulsanti ai due lati: la nuvoletta passa da una scritta corta a una lunga
     "bordo.html": facile("Il bordo", '<button id="a">Vai</button><button id="b">Salva</button>', 'window.larghe=new Set();const g=()=>{larghe.add(document.scrollingElement.scrollWidth-document.documentElement.clientWidth);requestAnimationFrame(g)};g();'
                          'q("a").onclick=()=>{document.title="Il bordo, dopo"};', "body{min-height:1500px}button{position:absolute}#a{right:20px;top:300px}#b{left:30px;top:200px}"),
+    # un pulsante piccolo nell'angolo: il cerchio che arriva e l'onda che si allarga restano nella finestra, nei due versi di scrittura
+    **{nome: facile(titolo, f'<button aria-label="{b}">+</button>', 'window.misure=new Set();const g=()=>{const s=document.scrollingElement,d=document.documentElement;misure.add((s.scrollWidth-d.clientWidth)+"x"+(s.scrollHeight-d.clientHeight));requestAnimationFrame(g)};g();',
+                    f"button{{position:absolute;{dove};bottom:39px;width:20px;height:20px;padding:0}}", testa)
+       for nome, titolo, b, dove, testa in (("angolo.html", "L'angolo", "Aggiungi", "right:39px", '<html lang="it">'), ("angolo-ar.html", "الزاوية", "إضافة", "left:10px", '<html lang="ar" dir="rtl">'))},
     "aste.html": facile("Le aste", "".join(f'<div class="riga"><b>Vaso {n}</b><span class="t">Scade tra 00:59:{40 + i}</span><button>Rilancia</button></div>' for i, n in enumerate(("rosso", "verde", "blu"))),
                         'let c=59;setInterval(()=>{c--;document.querySelectorAll(".t").forEach((x,i)=>{x.textContent="Scade tra 00:58:"+String((c+i+60)%60).padStart(2,"0")})},400);'
                         'document.querySelectorAll("button").forEach((b,i)=>b.onclick=()=>{document.title="Rilancio "+["rosso","verde","blu"][i]});', ".riga{display:flex;gap:20px;height:50px;width:620px}.riga b{flex:1}"),
@@ -883,6 +887,9 @@ async def misure(u, apri):
     r = await apri("bordo.html"); r = await passo(u, r, "Vai", chi=lambda: u.clicca("Vai")); r = await jackA("guida", che="vedi")
     await passo(u, r, "Salva", perche="Così quello che hai scritto resta anche dopo, e lo ritrovi domani", secondi=2); larghe = await u.js("[...larghe]")
     ver(max(larghe) <= 0, "da una scritta corta a una lunga, vicino al bordo: la pagina non si allarga nemmeno per un attimo", larghe)
+    for pagina, nome in (("angolo.html", "Aggiungi"), ("angolo-ar.html", "إضافة")):
+        await passo(u, await apri(pagina), nome, secondi=3); misure = await u.js("[...misure]")
+        ver(misure == ["0x0"], f"{pagina}: il cerchio che si allarga non fa comparire le barre di scorrimento", misure)
     r = await apri("larga.html"); tutti = str(r["pagina"]["voci"]) + str(r["pagina"].get("lontane"))
     ver("Ultimo" in tutti and "Foto lontana" not in tutti and "Dentro il cassetto" not in tutti, "una pagina piu' larga della finestra: c'e' quello che si raggiunge scorrendo di lato, non le foto tagliate ne' un cassetto messo di fianco", tutti)
     async def preme(nome): await asyncio.sleep(1); s = await u.segno(); W = await u.js("innerWidth"); await u.foto("41-larga"); ver(s and s[0] > 0 and s[0] + s[2] < W + 4, f"«{nome}»: ci si arriva scorrendo di lato, e si vede", [s, W]); await u.clicca(nome)
