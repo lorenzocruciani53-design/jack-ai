@@ -891,6 +891,10 @@ def la_verita(stato: dict, risposta: str) -> str:
         if vero := quanti_nel_modulo.verita(stato, risposta):
             return risposta.rstrip() + "\n\n" + vero
     from . import rimaste_fuori
+    if "altre righe" in detti and stato.get("da_registrare"):   # «Tina Morelli: 2 tende» dice di piu' di «Tina Morelli»
+        from . import da_riga_a_campi
+        if vero := da_riga_a_campi.verita(stato, risposta, estranei.intera(stato)):
+            return risposta.rstrip() + "\n\n" + vero
     if (stato.get(rimaste_fuori.CHIAVE) or stato.get("da_registrare")) and (vero := rimaste_fuori.verita(stato, risposta)):   # tre schede su cinque, e «le ho messe tutte»
         return risposta.rstrip() + "\n\n" + vero
     if "solo guardato" in detti and _racconta(stato, risposta):   # non ha cambiato niente: detto questo, il resto non serve

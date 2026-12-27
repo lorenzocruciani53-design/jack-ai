@@ -377,6 +377,8 @@ def segna(stato: dict, nome: str, a: dict, testo: str) -> None:
         return
     chi = pc_pagina.nome_pulito(elenco_visto._senza_tipo(a.get("nome")))
     stato.setdefault("toccati_pc", set()).add(_piano(chi))
+    if nome == "pc_browser_scrivi" and str(a.get("testo") or "").strip() and elenco_visto.tipo(stato, "browser", a.get("mano"), a) != "menu a tendina":
+        stato["scritto_nei_siti"] = True   # «In quanti siete?» scelto dal menu non e' ancora un modulo riempito (modulo_vuoto.a_lui)
     stato["scritti_pc"] = [*(stato.get("scritti_pc") or [])[-199:], (str(a.get("testo") or "") if nome in _SCRIVE else chi)[:4000]]
 
 

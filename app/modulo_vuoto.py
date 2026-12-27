@@ -101,12 +101,20 @@ def in_tre_e_avanti(stato: dict) -> tuple[str, dict] | None:
     return "pc_passi", {"dove": "browser", **a, "passi": [{"fai": "scrivi", "nome": cosa[0]["nome"], "testo": cosa[0]["testo"]}, {"fai": "clicca", "nome": avanti[0]}]}
 
 
+def _gia_premuto(stato: dict) -> bool:
+    """Un pulsante che manda, in una delle pagine viste, l'ha gia' premuto: «La prenotazione e' confermata, codice TV-4821». A rimandarlo indietro prenoterebbe due volte."""
+    from . import fine_lavoro, ha_risposto, pc_pagina   # solo qui: si appoggiano a questo
+    premuti = set(stato.get("premuti") or ())
+    return bool(premuti) and any(v["t"] == "pulsante" and pc_pagina.corto(v["n"]) in premuti and (ha_risposto.finale(v["n"]) or fine_lavoro._CHIUDE.search(pc_pagina.nome_pulito(v["n"])))
+                                 for pagine in (stato.get("pagine_link") or {}).values() for p in pagine.values() for v in p["voci"].values())
+
+
 def a_lui(stato: dict, risposta) -> str:
     """Il modulo lo lascia riempire all'utente, che gliel'ha chiesto. "" = va bene."""
-    if not isinstance(risposta, str) or not stato.get("pagine_link") or any(stato.get(k) for k in ("mandato_davvero", "moduli_spediti", "rifiutato", "senza_conferma", "detto_no")):
+    if not isinstance(risposta, str) or not stato.get("pagine_link") or any(stato.get(k) for k in ("mandato_davvero", "moduli_spediti", "rifiutato", "senza_conferma", "detto_no", "schermo_fermato")) or _gia_premuto(stato):
         return ""
     chiesto, testo = liscio(str(estranei.intera(stato) or "")[:6000]).replace("’", "'"), liscio(risposta[:12_000]).replace("’", "'")
-    if not _L_HA_CHIESTO.search(chiesto) or _COME.search(chiesto) or not (_TOCCA_A_LUI.search(testo) or _CHIEDE_SE_FARLO.search(testo) or not stato.get("scritti_pc") and not _NON_SI_PUO.search(testo)):
+    if not _L_HA_CHIESTO.search(chiesto) or _COME.search(chiesto) or not (_TOCCA_A_LUI.search(testo) or _CHIEDE_SE_FARLO.search(testo) or not stato.get("scritto_nei_siti") and not _NON_SI_PUO.search(testo)):
         return ""
     from . import ultimo_clic
     if ultimo_clic._CHIEDE_UN_DATO.search(risposta[:6000]) or not (qui := _il_suo_modulo(stato)):

@@ -284,6 +284,7 @@ for perche, s_, r_ in (("lo dice lui che non e' mandato", al_modulo(), "Non ho a
     ver(MV.manca(s_, r_) == "" and MV.verita(s_, r_) == "", f"zitto se {perche}", MV.manca(s_, r_))
 # ---- «devi scegliere 3 e confermare», «vuoi che completi l'iscrizione?»: il modulo l'aveva chiesto a Jack (AI vera, 27/12/2026)
 from app import al_posto_suo as APS  # noqa: E402
+from app.pc_pagina import corto as MV_corto  # noqa: E402
 def col_modulo(chiesto=ISCRIVI, qui="https://cammina.test/quote", campi=(("menu a tendina", "In quanti siete?"),), **k):
     chi = ("browser", "PC1", "1")
     voci = {7: {"i": 7, "t": "pulsante", "n": "Avanti", "g": ""}}
@@ -298,9 +299,19 @@ s_ = col_modulo(qui="https://cammina.test/iscriviti")
 n_ = FL.manca(s_, "Il totale è 18,90 €. Vuoi che completi l'iscrizione ora o preferisci farlo domani?")
 ver(n_ and s_["da_guardare"] == ("pc_browser_elementi", {"mano": 1}), "chiede il permesso che ha gia': il modulo e' davanti", n_)
 for perche, s_, r_ in (("voleva sapere come si fa", col_modulo("Come mi iscrivo su cammina.test? Dimmi come si fa a iscriversi"), A_TE), ("manca un dato", col_modulo(), "Mi serve il tuo numero di telefono: poi devi confermare tu?"), ("e' gia' partito", col_modulo(moduli_spediti=[1]), A_TE),
-                       ("ha detto di no", col_modulo(detto_no=True), A_TE), ("nessun modulo visto", col_modulo(campi=()), A_TE), ("ha finito", col_modulo(scritti_pc=["3"]), "Fatto: siete iscritti in tre, numero 4417."),
+                       ("ha detto di no", col_modulo(detto_no=True), A_TE), ("nessun modulo visto", col_modulo(campi=()), A_TE), ("ha finito", col_modulo(scritto_nei_siti=True), "Fatto: siete iscritti in tre, numero 4417."),
                        ("non si puo' proprio", col_modulo(), "Le iscrizioni sono chiuse dal 10 gennaio: non posso iscrivervi.")):
     ver(MV.a_lui(s_, r_) == "", f"zitto se {perche}", MV.a_lui(s_, r_))
+from app import dato_rimasto as DR  # noqa: E402
+s_ = col_modulo()
+DR.segna(s_, "pc_browser_clicca", {"mano": 1, "nome": "Iscriviti"}, "Cliccato.")
+SE_VUOI = "Ho letto tutto. 1. apriamo il modulo 2. scegliamo 3. Se mi dai l'ok, sistemo io."
+ver(MV.a_lui(s_, SE_VUOI) != "", "ha solo cliccato i link: il modulo e' ancora da riempire")
+DR.segna(s_, "pc_browser_scrivi", {"mano": 1, "nome": "Telefono", "testo": "3335550134"}, "Scritto.")
+ver(MV.a_lui(s_, SE_VUOI) == "", "ha gia' cominciato a scrivere: ci pensano gli altri controlli")
+s_ = col_modulo(premuti={MV_corto("Prenota")})
+next(iter(s_["pagine_link"].values()))["https://cammina.test/iscriviti"]["voci"][8] = {"i": 8, "t": "pulsante", "n": "Prenota", "g": ""}
+ver(MV.a_lui(s_, "La prenotazione è confermata, codice TV-4821. Se vuoi puoi confermare anche per telefono.") == "", "ha gia' premuto «Prenota»: a rimandarlo prenoterebbe due volte")
 QUANTI = "1. link: Quote e sconti\n6. menu a tendina: In quanti siete? (contiene «1») (si sceglie tra: 2, 3, 4)\n7. pulsante: Avanti"
 def in_tre(chiesto=ISCRIVI, righe=QUANTI, **k):
     return {**finestra(chiesto, righe, "browser"), "sul_pc": True, "nomi_attivi": "pc_passi pc_browser_clicca", **k}
