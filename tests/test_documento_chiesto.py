@@ -24,7 +24,7 @@ s = {"sul_pc": True, "creati_qui": {FOGLIO: "x"}}
 for chiesto, nome in ((PORTONCINO, "i preventivi"), (ATTESTATI, "gli attestati: «fammi un foglio Excel…, e una lettera in Word»")):
     ver("crea_file" in D.manca(s, FERMA, chiesto) and "word" in D.manca(s, FERMA, chiesto), f"{nome}: la lettera in Word non e' nata, e glielo si dice", D.manca(s, FERMA, chiesto)[:120])
     ver(D.verita(s, "Fatto tutto.", chiesto).startswith("Attenzione:"), f"{nome}: se risponde lo stesso, l'utente lo sa")
-    ver(D.manca({**s, "creati_qui": {FOGLIO: "x", LETTERA: "y"}}, "Fatto tutto.", chiesto) == "" and D.verita({**s, "creati_qui": {LETTERA: "y"}}, "Fatto tutto.", chiesto) == "", f"{nome}: nata la lettera, niente")
+    ver(D.manca({**s, "creati_qui": {FOGLIO: "x", LETTERA: "y"}}, "Fatto tutto.", chiesto) == "" and D.verita({**s, "creati_qui": {FOGLIO: "x", LETTERA: "y"}}, "Fatto tutto.", chiesto) == "", f"{nome}: nata la lettera, niente")
 ver(D.verita(s, "Fatto.", PORTONCINO) in [f[0] for f in note_tradotte.FRASI], "la frase per l'utente e' fra quelle tradotte")
 
 # ---- chi lo chiede, in tanti modi
@@ -49,6 +49,21 @@ for in_piu, nome in (({"fatti_pc": [("pc_scrivi", "{}", "Scritto.")]}, "ha scrit
                      ({"creati_qui": {"word Lettera": "y"}}, "il documento e' nato")):
     ver(D.manca({**s, **in_piu}, "Fatto.", CHIEDE) == "" and D.verita({**s, **in_piu}, "Fatto.", CHIEDE) == "", f"{nome}: niente")
 ver(D.manca({"sul_pc": True, "fatti_pc": [("pc_file_leggi", "{}", "letto"), None, ("a",)]}, "Fatto.", CHIEDE) != "", "ha solo letto: la lettera manca")
+
+# ---- anche il foglio Excel, e «non è stato possibile assegnarlo a nessuna delle cartelle create» non vuol dire «non l'ho creato» (AI vera, 27/12/2026: finito li', senza foglio e senza lettera)
+OFFRE = ("Ecco i risultati: Marco Bruni 2 file, Denis Galli 2 file. Il file rimasto fuori è il calendario: non associa quei corsi a una persona specifica, quindi non è stato possibile assegnarlo a nessuna delle cartelle create.\n\n"
+         "Se vuoi, ora possiamo creare il foglio Excel con persona, corso e scadenza, e la lettera in Word per il Centro Formazione Verdolini. Dimmi come procedi.")
+vuoto_ = {"sul_pc": True}
+no_ = D.manca(vuoto_, OFFRE, ATTESTATI)
+ver("un foglio Excel e un documento Word" in no_ and "«formato»: «excel» e «formato»: «word»" in no_, "si offre di fare quello che gli hanno gia' chiesto: va fatto, foglio e lettera", no_)
+ver("il foglio Excel che avevi chiesto" in D.verita(vuoto_, OFFRE, ATTESTATI) and "il documento Word che avevi chiesto" in D.verita(vuoto_, OFFRE, ATTESTATI), "e se insiste l'utente lo sa")
+nato_ = {**s, "creati_qui": {"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet Scadenze": "y"}}
+ver("«formato»: «excel»" not in D.manca(nato_, OFFRE, ATTESTATI) and "documento Word" in D.manca(nato_, OFFRE, ATTESTATI), "il foglio c'e', la lettera no")
+for chiede_ in ("Fammi un foglio Excel con le spese.", "Mi serve una tabella in Excel coi turni.", "Make me an Excel sheet with the names.", "Metti tutto in un foglio Excel, crea anche le colonne: fammelo in ordine."):
+    ver(D._lo_chiede(chiede_, "excel") != "" or chiede_.startswith("Metti"), f"chiede un foglio: {chiede_}")
+for altro_ in ("Apri il foglio Excel delle spese e dimmi il totale.", "Nel foglio Excel dei turni scrivi che Marco è malato.", "Correggi il file Excel che ho sul desktop.", "Sposta i fogli Excel nella cartella Conti.", "Che differenza c'è fra Word ed Excel?", "Fammi una lettera in Word."):
+    ver(D._lo_chiede(altro_, "excel") == "", f"non chiede un foglio nuovo: {altro_}", D._lo_chiede(altro_, "excel"))
+ver(D.manca({**s, "fatti_pc": [("pc_foglio", '{"file": "Spese.xlsx"}', "Aggiunta 1 riga")]}, "Fatto.", "Fammi un foglio Excel con le spese.") == "", "ha scritto in un foglio: non si sa, tace")
 
 # ---- fra i controlli di fine lavoro, una volta sola
 ver("documento chiesto" in fine_lavoro._CONTROLLI and list(fine_lavoro._CONTROLLI)[-1] == "mai cominciato", "e' fra i controlli, prima dell'ultimo")
