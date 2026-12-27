@@ -16,7 +16,7 @@ import functools
 import json
 import re
 
-from . import nomi_da_esempio, numeri_in_ordine, scritte_foto
+from . import nomi_da_esempio, numeri_in_ordine, scritte_foto, venduti_a_prezzo
 from .quale_riga import liscio
 
 _RIORDINA = re.compile(
@@ -912,6 +912,7 @@ def con_queste(stato: dict, chiesto, testo: str, va_in: dict[str, str], dubbi: d
     restano = [*fermi, *restano]
     return ("\n\nDIVISI DALL'APP, file per file, con le parole dell'utente. Falle tutte insieme, cosi' come sono:\n" + "\n".join(_chiamata(chiesto, cartella, c, ff) for c, ff in piano.items())
             + (f"\nRestano dove sono, da quello che ha detto: {_virgolette(restano)}." if restano else "")
+            + venduti_a_prezzo.per_cartella(piano, testi, chiesto)
             + (f"\nDi questi non si capisce dove vanno: {'; '.join(f'«{f}»' + (f' ({' o '.join(c)})' if c else '') + (f' (dentro: «{_inizio(testi[f])}»)' if testi.get(f) else '') for f, c in list(non_so.items())[:12])}. "
                "Se non lo capisci nemmeno tu lasciali li', e alla fine dillo." if non_so else ""))
 

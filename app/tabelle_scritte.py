@@ -105,7 +105,19 @@ def _aperto(dato):
             except (ValueError, RecursionError):   # mille parentesi una dentro l'altra
                 continue
             return letto if isinstance(letto, (list, dict)) and letto and (isinstance(letto, dict) or any(isinstance(x, (list, dict)) for x in letto)) else dato
+        return _aperto(dritta) if (dritta := _raddrizzata(dato)) else dato
     return dato
+
+
+_UNA_RIGA_IN_PIU = re.compile(r"\]\s{0,20}\]\s{0,20},\s{0,20}\[")
+
+
+def _raddrizzata(dato: str) -> str:
+    """«[{"nome": "Foglio1", "righe": [["Negozio", "Importo"]], ["Rossi", 12], ["Verdi", 8]]}]»: l'elenco delle righe chiuso dopo la prima. Rifiutato, e rifacendolo l'AI ha cambiato un numero giusto (27/12/2026)."""
+    if '"righe"' not in dato[:2000] or not _UNA_RIGA_IN_PIU.search(dato[:200_000]):
+        return ""
+    prima = _UNA_RIGA_IN_PIU.sub("], [", dato, count=1)
+    return prima if prima.count("[") == prima.count("]") else ""
 
 
 _E_UN_ELENCO = re.compile(r"\s{0,20}(?:\[\s{0,20})?\{\s{0,20}\"[^\"\n]{1,40}\"\s{0,4}:")   # «[{"titolo":»: e' un elenco di parti, non un testo che comincia con una parentesi

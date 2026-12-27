@@ -8508,6 +8508,8 @@ async def _esegui_chiamata(stato: dict, call: dict) -> None:
         esito_pc = await _esegui_pc(stato, nome, argomenti)
         if stato.get("sul_pc") and (suo := strumento_giusto.fra_i_suoi(nome, argomenti, esito_pc, stato["nomi_attivi"])):   # non e' nella cartella di Jack Code: e' uno dei file dell'utente
             return await _esegui_chiamata(stato, {**call, "function": {"name": suo[0], "arguments": json.dumps(suo[1], ensure_ascii=False)}})
+        if "crea_file" in stato["nomi_attivi"] and (intero := copie_inutili.da_completare(stato, nome, argomenti, esito_pc)):   # il Word nato a meta', e adesso il testo intero
+            return await _esegui_chiamata(stato, {**call, "function": {"name": "crea_file", "arguments": json.dumps(intero, ensure_ascii=False)}})
         if "crea_file" in stato["nomi_attivi"] and (nuovo := pronti_fogli.tutto_nuovo(nome, argomenti, esito_pc, estranei.intera(stato), stato.get("fogli_visti"))):   # le righe ci sono, il foglio non ancora: si fa adesso
             return await _esegui_chiamata(stato, {**call, "function": {"name": "crea_file", "arguments": json.dumps(nuovo, ensure_ascii=False)}})
         if stato.get("sul_pc") and (nuove := pronti_fogli.da_aggiungere(nome, argomenti, esito_pc, estranei.intera(stato))) and not ragionamento.fallito(nome, detto := await _esegui_pc(stato, nome, nuove)):   # «compila», e quelle righe non c'erano

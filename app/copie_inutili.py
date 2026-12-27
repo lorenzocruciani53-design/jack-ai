@@ -227,6 +227,19 @@ def _titoli_diversi(uno: str, altro: str, foglio: bool, chiesto="") -> bool:
     return any(bool(a - b) and bool(b - a) for a, b in (numeri, parole))
 
 
+def _cambia_solo_il_titolo(uno: str, altro: str, prima: set[str], adesso: set[str], chiesto) -> bool:
+    """«Candidatura affitto signora Moro», poi «Casa - lettera per signora Moro»: tre Word della stessa lettera (27/12/2026). Ci vuole di piu' di un numero in comune: quasi lo stesso testo, o due cifre e la
+    stessa persona. E se le due cose le ha dette tutte e due l'utente («la disdetta e la richiesta di rimborso»), sono due."""
+    if bool(_UN_ALTRO.search(uno[:200])) != bool(_UN_ALTRO.search(altro[:200])) or re.findall(r"\d+", uno[:200]) != re.findall(r"\d+", altro[:200]):
+        return False
+    una, altra = ({p[:5] for p in re.findall(r"[^\W\d_]{3,}", liscio(re.sub(r"_|(?<=[a-zà-ý])(?=[A-ZÀ-Ý])|\.docx?\Z", " ", t[:200]))) if p not in _QUALUNQUE} for t in (uno, altro))   # «lettera_MariaRossi.docx»
+    dette = {p[:5] for p in re.findall(r"[^\W\d_]{3,}", liscio(str(chiesto or "")[:6000]))}
+    if not dette or (una - altra) & dette and (altra - una) & dette or di_un_altro(prima, adesso) or _dice_di_chi(una - altra, chiesto) and _dice_di_chi(altra - una, chiesto):
+        return False
+    lunghe = {r for r in prima if len(r) > 39}
+    return bool(lunghe) and _quasi_uguali(lunghe, adesso) or bool(_destinatari(prima) & _destinatari(adesso)) and len(_valori("\n".join(prima)) & _valori("\n".join(adesso))) > 1
+
+
 # «…e poi fammela anche in inglese», «fammene anche una più breve», «una formale, l'altra alla mano», «e traducila»: ne vuole due, e la seconda non e' la prima rifatta. Stessa ditta e stesso numero di
 # preventivo: quella in inglese prendeva il posto di quella in italiano, e all'utente ne restava una (27/12/2026). Prima si guarda che cosa c'e' scritto dentro, poi che cosa ha chiesto lui:
 # - in un'altra lingua, e lui ha nominato una lingua o una traduzione: sono due;  - nella stessa lingua: sono due solo se ne ha chiesta piu' d'una. «Scrivimi anche la lettera in inglese», rifatta, e' una sola.
@@ -268,7 +281,7 @@ def quale(stato: dict, tipo: str, argomenti: dict, uno: bool, chiesto="") -> str
         return chiave
     for k in reversed(list(creati)):
         vecchio = "" if k == f"{tipo} None" else k[len(tipo) + 1:]
-        if k.startswith(f"{tipo} ") and not _titoli_diversi(vecchio, titolo, foglio, chiesto) and _lo_stesso(stato, creati[k], adesso, foglio, chiesto, False) and not _altra_versione(stato, chiesto, creati[k], adesso):
+        if k.startswith(f"{tipo} ") and (not _titoli_diversi(vecchio, titolo, foglio, chiesto) or not foglio and _cambia_solo_il_titolo(vecchio, titolo, creati[k], adesso, chiesto)) and _lo_stesso(stato, creati[k], adesso, foglio, chiesto, False) and not _altra_versione(stato, chiesto, creati[k], adesso):
             argomenti["titolo"] = vecchio
             for note in ("righe_senza_posto", "righe_di_troppo"):   # chi manca nel foglio (una_riga_ognuno.py): vale quello di adesso, col nome di prima
                 fuori = stato.get(note) or {}
@@ -288,6 +301,18 @@ def rifatto(stato: dict, quale: str, argomenti: dict, uno: bool = True, chiesto=
     if uno and prima and quale not in (stato.get("fogli_da_rifare") or {}) and _altra_versione(stato, chiesto, prima, adesso):   # «…e fammela anche in inglese»: restano tutte e due
         return False
     return uno and bool(prima) and _lo_stesso(stato, prima, adesso, any(x in quale[:90] for x in _E_UN_FOGLIO), chiesto, True)
+
+
+def da_completare(stato: dict, nome: str, a: dict, esito) -> dict | None:
+    """Ha creato un Word a meta', e adesso scrive il testo intero con pc_file_cambia senza dire quale file: e' quello. Cinque volte «Di' il nome del file», e poi altri due Word (27/12/2026)."""
+    testo, word = str(a.get("testo") or ""), [k for k in stato.get("creati_qui") or {} if "wordprocessing" in k or "msword" in k]
+    if nome != "pc_file_cambia" or len(word) != 1 or not str(esito).startswith("Errore") or len(testo) < 200 or any(a.get(k) for k in ("file", "cerca", "nomi", "in", "cartella", "dati")):
+        return None
+    prima, adesso = stato["creati_qui"][word[0]], _righe(testo)
+    titolo = word[0].split(" ", 1)[1] if " " in word[0] else ""
+    if not prima or di_un_altro(prima, adesso) or not _quasi_uguali({r for r in prima if r != _testo(titolo)} or prima, adesso):
+        return None
+    return {"formato": "word", "titolo": "" if titolo == "None" else titolo, "sezioni": [{"titolo": "", "testo": testo}]}
 
 
 def in_due_versioni(stato: dict, tipo: str, chiesto) -> bool:

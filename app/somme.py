@@ -13,7 +13,7 @@ import itertools
 import re
 from collections import Counter
 
-from . import conta_righe, conti_giusti, date_campo, quale_media
+from . import conta_righe, conti_giusti, date_campo, quale_media, venduti_a_prezzo
 
 _I = re.IGNORECASE
 _VUOLE = re.compile(r"\bquant[oaie]\b|\btotal\w*|\bsomm[aei]\w{0,4}\b|\bin tutto\b|\bcomplessiv\w*|\bmedi[ao]\b|\briepilog\w*|\bresocont\w*|\bbilanci\w*|\banalizz\w*|\bstatistic\w*|\breport\b|\bhow (?:much|many)\b|\bsum(?:mar\w+)?\b|"
@@ -348,9 +348,10 @@ def nota(testo: str, dati: bytes, nome: str, chiesto: str) -> str:
                 pezzi.append(("", conti))
     except Exception:  # noqa: BLE001 - i conti in piu' sono un aiuto: il testo del file si legge lo stesso
         return ""
+    a_pezzi = venduti_a_prezzo.nota(testo)   # quanti venduti per il prezzo di uno
     if not pezzi:
-        return riga_per_riga(testo)
-    return ("\n\nCONTI GIA' FATTI da Jack su tutto il file, esatti (per un totale usa questi, senza rifarlo a mente; rispondi con una frase normale, solo col numero che ha chiesto):\n"
+        return a_pezzi or riga_per_riga(testo)
+    return a_pezzi + ("\n\nCONTI GIA' FATTI da Jack su tutto il file, esatti (per un totale usa questi, senza rifarlo a mente; rispondi con una frase normale, solo col numero che ha chiesto):\n"
             + "\n".join(f"- {f'[{foglio}] ' if foglio else ''}{c}" for foglio, conti in pezzi for c in conti)[:3500])
 
 
@@ -405,6 +406,8 @@ def riga_per_riga(testo) -> str:
     if not (trovate := _righe_con_misura(testo)) or len(trovate[1]) > 40:
         return ""
     misura, righe = trovate
+    if misura in ("€", "$", "£") and venduti_a_prezzo.solo_prezzi(r for r, _nn in righe):   # «a 38,00 euro l'uno»: la somma dei prezzi di un pezzo solo non dice niente
+        return ""
     return (f"\n\nI NUMERI DI OGNI RIGA, gia' letti da Jack:\n{_dette(misura, righe)}\nTutte insieme fanno {_tondo(sum(sum(nn) for _r, nn in righe))} {misura}. Se all'utente ne servono solo alcune, scegli quali e somma "
             "quelle con calcola, scrivendole una per una; se c'e' un prezzo, moltiplica li'. Non farlo a mente.")
 
