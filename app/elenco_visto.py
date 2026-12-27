@@ -771,6 +771,25 @@ def si_perde(stato: dict, nome: str, a: dict) -> str:
                    ". Usa pc_scrivi_testo con «al_posto_di» = la riga vicina, intera, com'e' adesso, e «testo» = quella riga e la parte nuova al suo posto (un a capo si scrive \\n): il resto non si tocca.")
 
 
+_APRE_LA_SCHEDA = re.compile(r"(?i)^\W{0,3}(?:nuov[oaie]|aggiungi|apri|modifica|new|add|open|edit)\b[^\n]{0,40}$")
+
+
+def su_una_riga(stato: dict, nome: str, a: dict) -> str:
+    """«Scrivi 2» in «4 | Pirati in Cantina | 2 - 4»: una riga di una tabella che si guarda non e' un campo. Le lettere sceglievano un'altra riga, e la fila tornava «FATTI 7 GESTI SU 7» per venti giri
+    (27/12/2026, con un'AI vera). "" = si scrive."""
+    if nome != "pc_scrivi_testo" or not str(a.get("testo") or "").strip():
+        return ""
+    elenco = _elenco(stato, nome, a)
+    detto = _intero(a.get("numero")) or _intero(a.get("nome"))
+    tipo, suo = _di_chi(elenco, a, True)[1:3]
+    if not tipo and detto in elenco and str(a.get("nome") or "").strip() in ("", str(detto)):
+        tipo, suo = elenco[detto][:2]
+    if tipo != "voce di elenco" or suo.count(" | ") < 2:
+        return ""
+    apre = list(dict.fromkeys(v[1] for v in elenco.values() if v[0] in ("pulsante", "voce di menu") and _APRE_LA_SCHEDA.search(str(v[1] or "").strip())))[:3]
+    return f"NON SCRITTO: «{suo[:60]}» e' una riga dell'elenco, non un campo: li' non si scrive." + (f" I campi stanno nella scheda, e si apre con {' o '.join(f'«{x[:40]}»' for x in apre)}." if apre else " Per cambiarla apri la sua scheda (doppio clic), poi leggi i campi con pc_elementi.")
+
+
 def gia_li(stato: dict, nome: str, a: dict) -> str:
     """Il secondo clic di fila nello stesso campo, o un clic su una tendina di una pagina che ha gia' la sua voce: quello che si risponde al posto di farlo. "" = si clicca."""
     if nome not in _CLICCA or a.get("doppio") or a.get("serie") or str(a.get("tasto") or "").lower()[:5] in ("destr", "right"):

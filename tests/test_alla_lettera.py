@@ -110,6 +110,21 @@ def campo(chiesto, tipo, nome, dentro, testo, strumento="pc_scrivi_testo", azion
     return "fermo" if no else "al posto" if a.get("sostituisci") else "in cima" if a.get("in_cima") else "in fondo"
 
 
+def in_tabella(davanti, **a):
+    s = {"pc_id": "PC1", "chiesto": "Aggiungi i giochi", "user_message": "Aggiungi i giochi"}
+    V.segna(s, "PC1", "schermo_elementi", {}, {"ok": True, "testo": davanti})
+    n, a = V.intendi(s, "pc_scrivi_testo", a)
+    return V.su_una_riga(s, n, V.dove_scrivere(s, n, a))
+
+
+GIOCHI = "Finestra «Ludoteca - Catalogo giochi»:\n(Tabella, colonne: N. | Titolo | Giocatori)\n4. voce di elenco: 4 | Pirati in Cantina | 2 - 4 | 7+\n14. campo di testo: Cerca un titolo\n15. pulsante: Cerca\n16. pulsante: Nuovo gioco..."
+no = in_tabella(GIOCHI, nome="4", testo="2")
+ver("NON SCRITTO" in no and "«Nuovo gioco...»" in no, "una riga della tabella non e' un campo, e dice quale pulsante apre la scheda (27/12/2026)", no)
+ver("NON SCRITTO" in in_tabella(GIOCHI, numero=4, nome="4 | Pirati in Cantina | 2 - 4 | 7+", testo="2"), "anche detta col suo nome")
+ver(not in_tabella(GIOCHI, numero=14, nome="Cerca un titolo", testo="La Torre"), "nel campo si scrive")
+ver(not in_tabella("Finestra «Forme»:\n4. voce di elenco: Triangolo\n5. campo di testo: Nome", numero=4, nome="Triangolo", testo="x"), "una voce che non e' una riga di tabella resta com'era")
+
+
 LUNGA = "Chiama la mattina, preferisce il telefono alla mail, e a Natale"   # nell'elenco se ne vedono solo 60 lettere: il resto nessuno l'ha letto
 tutti([("Correggi le note di Anna: va chiamata la mattina, non la sera", "campo di testo", "Note", "chiamare la sera", "chiamare la mattina", "al posto"),
        ("Correggi le note di Anna: ha cambiato mail", "area di testo", "Note", LUNGA, "ha cambiato mail", "in fondo"),

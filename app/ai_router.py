@@ -7312,7 +7312,7 @@ async def _esegui_schermo(stato: dict, nome: str, argomenti: dict) -> str:
     if trovata:
         tornato += trovata
         argomenti = elenco_visto.dove_scrivere(stato, nome, {k: v for k, v in argomenti.items() if k != "numero"})
-    if gia := elenco_visto.gia_li(stato, nome, argomenti) or elenco_visto.si_perde(stato, nome, argomenti):
+    if gia := elenco_visto.gia_li(stato, nome, argomenti) or elenco_visto.su_una_riga(stato, nome, argomenti) or elenco_visto.si_perde(stato, nome, argomenti):
         return gia
     if no := vietato.fermo(stato, nome, argomenti, estranei.chiesto(stato), estranei.intera(stato)) or ora_giusta.fermo(stato, nome, argomenti, estranei.chiesto(stato), estranei.intera(stato)):   # quello che ha detto di non fare; un'altra ora
         return no
