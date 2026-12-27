@@ -202,6 +202,15 @@ ver(va("", "clicca") == ("pannello", True), "e un clic va dove si stava lavorand
 qui[0] = "about:blank"
 ver(va("file:///C:/segreto.txt") == ("pannello", True), "un indirizzo che non si apre non sposta niente", dove_apre[-1])
 
+# ---- tenuta una sessione temporanea, le sue schede passano a quella che resta: Jack riprende da li'
+una_mano("pannello")   # la mano della sessione che non c'e' piu'
+insieme.ADESSO.set(insieme.Chi("b"))
+pb._DOVE.set("pannello")
+pb._collegati_a_quello_acceso, pb._attacca = lambda: True, lambda t: "S2"
+m = pb._nel_pannello("m1", 1, False, "") or {}
+ver(m.get("target") == a.schede[-1] and m["chat"] == "b", "«guarda questa pagina» prende la scheda dove lavorava la sessione di prima", m)
+ver(not pb._nel_pannello("m2", 2, False, ""), "ma due mani della stessa sessione non stanno nella stessa scheda")
+
 shutil.rmtree(TMP, ignore_errors=True)
 print("TUTTO OK" if ok else "QUALCOSA NON VA")
 sys.stdout.flush()

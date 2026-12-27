@@ -581,7 +581,8 @@ def _nel_pannello(nome: str, numero: int, crea: bool, etichetta: str) -> dict | 
             return m
         chat = insieme.chat_adesso()
         bersaglio = pannello.scheda_nuova(chat) if crea else pannello.scheda_davanti(chat)
-        if bersaglio and not any(m["target"] == bersaglio and _viva(m) for m in _MANI.values()):
+        # La mano di un'altra chat li' non conta: tenendo una sessione temporanea le schede sono passate a questa.
+        if bersaglio and not any(m["target"] == bersaglio and m["chat"] == chat and _viva(m) for m in _MANI.values()):
             try:
                 if _collegati_a_quello_acceso():
                     m = _MANI[_chiave(nome)] = _mano_nuova(nome, numero, bersaglio, _attacca(bersaglio), etichetta)
