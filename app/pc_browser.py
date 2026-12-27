@@ -217,7 +217,10 @@ class _Cdp:
         elif metodo == "Page.javascriptDialogOpening":
             self._domanda(p, sessione)
         elif metodo == "Page.javascriptDialogClosed":
-            self.pagina(sessione)["domanda"] = None
+            pag = self.pagina(sessione)
+            if chiesta := pag["domanda"]:   # l'ha letta e chiusa l'utente: che cosa diceva, e che cosa ha risposto
+                pag["risposte"] = [*(pag.get("risposte") or [])[-5:], (time.monotonic(), chiesta["tipo"], chiesta["testo"], bool(p.get("result")))]
+            pag["domanda"] = None
         elif metodo == "Page.fileChooserOpened":
             self.pagina(sessione)["file"] = p
         elif metodo == "Network.requestWillBeSent":
@@ -230,7 +233,7 @@ class _Cdp:
             if tipo in ("Document", "XHR", "Fetch", "Script") and not _STATISTICHE.search(indirizzo[:300]):
                 pag = self.pagina(sessione)
                 pag["in_volo"][p.get("requestId")] = (time.monotonic(), tipo == "Document" and p.get("frameId") in (pag["target"], None),
-                                                      tipo, p.get("loaderId"))
+                                                      tipo, p.get("loaderId"), str((p.get("request") or {}).get("method") or "GET").upper())
                 pag["partite"] += 1
         elif metodo == "Page.frameNavigated":
             quadro = p.get("frame") or {}
@@ -706,7 +709,7 @@ def _disponi() -> None:
     vede lavorare. Con una mano sola la finestra resta dove la mette il browser. Quelle di un'altra chat ci stanno accanto
     se sta lavorando adesso; se no restano dove sono."""
     chat, adesso, ordine = insieme.chat_adesso(), time.time(), list(dict.fromkeys(m["chat"] for m in _MANI.values()))
-    mani = sorted((m for m in _MANI.values() if not m.get("dove") and _viva(m) and (m["chat"] == chat or adesso - m["ultimo"] < VIVE)),
+    mani = sorted((m for m in _MANI.values() if not m.get("dove") and not m.get("guidata") and not m.get("dell_utente") and _viva(m) and (m["chat"] == chat or adesso - m["ultimo"] < VIVE)),   # quella dove sta lavorando l'utente non si sposta
                   key=lambda m: (ordine.index(m["chat"]), m["numero"]))
     if len(mani) < 2:
         return

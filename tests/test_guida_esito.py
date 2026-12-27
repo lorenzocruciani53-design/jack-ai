@@ -81,6 +81,9 @@ creare una playlist: Playlist creata
 attivare il wifi calling: Servizio attivato
 rinnovare la tessera: La tessera è stata rinnovata
 pagare il bollo: Pagamento effettuato
+pagare l'ordine: Pagamento effettuato | Pagamento riuscito | Il pagamento è andato a buon fine | Pagamento accettato | Ordine inoltrato | Pagato | Il tuo ordine è stato preso in carico | Payment received | Order placed | Payment successful | Pago realizado | Paiement effectué | Zahlung erfolgreich | Transazione autorizzata
+ordinare le scarpe: Pagamento completato | Ordine ricevuto | Grazie per il tuo acquisto | Thank you for your order | Paiement accepté
+mandare un reclamo: Reclamo inoltrato | Message received
 fare un bonifico: Bonifico eseguito
 cambiare lingua: Impostazioni aggiornate
 condividere un documento: Il documento è stato condiviso
@@ -106,6 +109,9 @@ attivare la verifica in due passaggi: Numero confermato | Ti abbiamo inviato un 
 prenotare un tavolo: Tavolo già prenotato | Prenotazione annullata | Hai 5 minuti per completare la prenotazione
 fare un reso: Il reso deve essere inviato entro 30 giorni | Articolo consegnato | Reso annullato
 segnalare un problema: Grazie per aver scelto Verdolini
+pagare l'ordine: Pagamento non completato | Il pagamento non è stato completato | Pagamento annullato | Pagamento rifiutato | Ordine annullato | Payment cancelled | La tua carta è stata rifiutata | Il pagamento non è andato a buon fine | Pagamento in sospeso | Pagamento in elaborazione | Se il pagamento è andato a buon fine riceverai una mail
+cambiare la foto del profilo: Pagamento ricevuto | Il tuo ordine è stato inoltrato | Ordine pagato
+scrivere al venditore: Message not sent | Messaggio non inviato
 """
 male = [x for x in coppie(FATTA) if not E.dice_fatto(x[1], x[0])]
 ver(not male, f"{len(coppie(FATTA))} conferme riconosciute", male)
@@ -116,6 +122,9 @@ POSTA = """Ti abbiamo inviato un'email per confermare la disdetta | Ti abbiamo i
 NIENTE_POSTA = """Scrivi qui la tua email | Per la tua sicurezza ti è stato inviato un avviso via email | Email aggiornata | Non abbiamo inviato nessuna email | Riceverai la ricevuta via email | Email o password errata"""
 ver(all(E.nella_posta([x]) for x in POSTA.split(" | ")) and not any(E.nella_posta([x]) for x in NIENTE_POSTA.split(" | ")), "l'ultimo passo è nella posta")
 ver(all(E.dice_no(x, "bloccare la carta") for x in ("La carta non è stata bloccata", "Operazione non riuscita", "Qualcosa è andato storto", "Your card could not be blocked", "Non è stato possibile completare l'operazione"))
+    and all(E.dice_no(x, "pagare l'ordine") for x in ("Pagamento rifiutato", "Pagamento annullato", "La tua carta è stata rifiutata", "Payment declined", "Transazione negata", "Il pagamento non è andato a buon fine", "Fondi insufficienti", "Sessione scaduta", "Paiement refusé", "Pagamento non completato"))
+    and not any(E.dice_no(x, "pagare l'ordine") for x in ("Pagamento riuscito", "Ordine confermato", "Pagamento in elaborazione", "Ordine annullato? Riprova da qui", "Se il pagamento viene rifiutato riprova"))
+    and not E.dice_no("Ordine annullato", "annullare l'ordine") and not E.dice_no("Cookie rifiutati", "rifiutare i cookie") and E.dice_no("Message not sent", "scrivere al venditore")
     and not any(E.dice_no(x, "disdire l'abbonamento") for x in ("Non riceverai più le nostre email", "Se l'operazione non è riuscita chiamaci", "Vuoi disdire?", "La tua carta è attiva")), "il sito dice che non è andata")
 SI = {"disdire l'abbonamento": "Conferma la disdetta=0 Sì, disdici=0 Continua con la disdetta=0 No grazie, disdici=0 Yes, cancel=0 Cancel subscription=0 Voglio disdire=0 Procedi comunque=1 Procedi=1 Sì, sono sicura=1 Continua=2 "
       "Mantieni l'abbonamento=- Resta con noi=- Continua ad ascoltare=- Sì, voglio restare=- Continua con Google=- Accetta lo sconto=- Conferma e mantieni il piano=- Cancel=- Annulla=- Keep my plan=- No, voglio restare=- Continua gli acquisti=-",
@@ -178,6 +187,27 @@ s, fine = prova(conto([], cambi=["la pagina avvisa: «Benvenuta Marta»"]), "p",
 ver("Benvenuta" not in fine.testo and not fine.nella_pagina, "«Benvenuta Marta» non c'entra con la disdetta", fine)
 s, fine = prova(conto([], nome="Tema scuro", titolo="Aspetto"), "p", "mettere il tema scuro")
 ver(fine.testo == "Fatto: hai premuto «Tema scuro».", "il tema scuro si vede da sé", fine)
+# Il clic e' partito e il sito non ha ancora risposto: chi ripreme paga due volte.
+CASSA = {"p": {"titolo": "Cassa", "capo": "Il tuo ordine", "titoli": ["Totale 49,90 €"], "voci": [*MENU, puls("Paga ora")], "va": {"Paga ora": "p", "*": ("pagato", ["adesso sei su «Verdolini» (https://www.verdolini.it/pagato)"])}},
+         "pagato": {"titolo": "Verdolini", "capo": "Pagamento ricevuto", "voci": []}, "no": {"titolo": "Verdolini", "capo": "Pagamento rifiutato", "voci": [*MENU, puls("Torna alla cassa")]}}
+s, fine = prova(CASSA, "p", "pagare l'ordine", ai=[scegli("Paga ora")] * 4, utente={1: {"esito": "fatto", "vuoto": True, "lavora": True}})
+ver([(a["fai"], a["testo"], a.get("perche"), a.get("aspetta")) for a in s.visti[1:]] == [("tu", "Il sito sta ancora lavorando", "Aspetta, e non premere di nuovo", True)] and s.visti[1]["avanti"] == "Avanti" and fine.testo == "Fatto: il sito dice «Pagamento ricevuto»." and len(s.chieste) == 1,
+    "«Paga ora», e la banca ci mette tanto: si aspetta, e poi si legge la risposta nella pagina nuova", (s.visti[1:], fine))
+s, fine = prova({**CASSA, "p": {**CASSA["p"], "va": {"Paga ora": "p", "*": ("no", [])}}}, "p", "pagare l'ordine", ai=[scegli("Paga ora")] * 4, utente={1: {"esito": "fatto", "vuoto": True, "lavora": True}})
+ver(fine.testo.startswith("Qui il sito dice «Pagamento rifiutato», quindi non è ancora fatta") and not fine.bene, "la banca ci ha messo tanto, e ha detto di no", fine)
+s, fine = prova(CASSA, "p", "pagare l'ordine", ai=[scegli("Paga ora")] * 4)
+ver(s.grandi()[1:] == ["Non vedo ancora la risposta del sito"] and s.visti[1]["perche"] == "Prima di premere ancora, guarda se è già fatto" and "Riprova" not in str(s.visti) and s.visti[1]["avanti"] and "fallo" not in s.visti[1] and fine.testo == "I passi sono finiti. Qui non vedo la conferma: controlla tu.",
+    "«Paga ora», e non cambia niente: mai «Riprova»", (s.visti[1:], fine))
+s, fine = prova(CASSA, "p", "pagare l'ordine", ai=[scegli("Paga ora")] * 4, utente={2: {"esito": "fatto", "vuoto": True, "detto": True}})
+ver(len(s.visti) == 2 and fine.testo.startswith("I passi sono finiti"), "dice lui che è andata: non gli si fa premere ancora", (s.grandi(), fine))
+s, fine = prova(conto([], nome="Tema scuro", titolo="Aspetto") | {"p": {"titolo": "Aspetto", "voci": [*MENU, puls("Tema scuro")]}}, "p", "mettere il tema scuro")
+ver(s.grandi()[1:2] == ["Non è cambiato niente. Riprova"], "un pulsante innocuo invece si riprova", s.grandi())
+s, fine = prova(CASSA, "p", "pagare l'ordine", ai=[scegli("Paga ora")] * 4, utente={1: {"esito": "fatto", "vuoto": True, "annullato": "Confermi il pagamento di 49,90 €?"}})
+ver(len(s.visti) == 1 and fine.testo == "Va bene, mi fermo qui." and fine.riprende, "il sito chiede «Sei sicuro?», e lui dice di no: ci si ferma", (s.grandi(), fine))
+s, fine = prova({**CASSA, "p": {**CASSA["p"], "va": {"Paga ora": ("pagato", ["adesso sei su «Verdolini» (https://www.verdolini.it/pagato)"])}}, "pagato": {**CASSA["pagato"], "capo": "A presto"}}, "p", "pagare l'ordine", ai=[scegli("Paga ora")] * 4)
+ver("vuota" not in fine.testo and "Ricaricala" not in fine.testo and fine.testo.startswith("I passi sono finiti"), "una pagina senza pulsanti, dopo aver pagato: mai «Ricaricala»", fine)
+s, fine = prova({"p": {"titolo": "Posta", "capo": "In arrivo", "voci": [*MENU, *(puls("Elimina", g=f"{x} Oggetto") for x in ("Verdolini", "Azzurrini", "Rossini"))], "va": {"Elimina": "p"}}}, "p", "eliminare la mail di Azzurrini")
+ver(s.visti[0]["perche"] == "vicino a «Azzurrini Oggetto» · Questo non si annulla" and s.visti[0]["numero"] == 5, "«Elimina»: si dice anche di quale riga", s.visti[:1])
 CINQUE = {f"s{i}": {"titolo": "Crea il tuo annuncio", "capo": f"Passo {i}", "url": "https://www.verdolini.it/nuovo", "stessa": i > 1, "voci": [*MENU, puls(x), puls("Avanti")], "va": {"Avanti": f"s{i + 1}"}} for i, x in enumerate(("Categoria", "Foto", "Prezzo", "Dove", "Contatti"), 1)}
 s, fine = prova({**CINQUE, "s6": {"titolo": "Crea il tuo annuncio", "url": "https://www.verdolini.it/nuovo", "stessa": True, "voci": [*MENU, puls("Pubblica annuncio")], "va": {"Pubblica annuncio": ("s6", ["la pagina avvisa: «Annuncio pubblicato»"])}}}, "s1", "pubblicare un annuncio", ai=[scegli("Avanti")] * 8)
 ver(s.grandi() == ["Clicca «Avanti»"] * 5 + ["Clicca «Pubblica annuncio»"] and fine.testo.startswith("Fatto"), "cinque schermate allo stesso indirizzo, tutte con «Avanti»: non è girare in tondo", (s.grandi(), fine))

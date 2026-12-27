@@ -360,9 +360,11 @@ _BASE_JS = r"""(() => {
       const v = { i: numero(el), t, n, v: valore(el, t), s: stato(el, t), p: el.type === "password", c: el === attivo || !!attivo && dentroA.get(el) === attivo,
                   x: cx, y: cy, w: r.width, h: r.height, vista };
       const uguali = gruppi.get(t + "|" + n);
-      if (uguali.length > 1 && uguali.length <= 80 && !(el.href && uguali.every((u) => u.el.href === el.href))) {
+      if (uguali.length > 1 && !(el.href && uguali.every((u) => u.el.href === el.href))) {
+        // Quante ce ne sono sotto a ogni pezzo: contate una volta sola, cosi' anche con mille righe si sa di chi e' ogni «Elimina».
+        if (!uguali.quanti) { uguali.quanti = new Map(); for (const u of uguali) for (let x = su(u.el), i = 0; x && i < 12; x = su(x), i++) uguali.quanti.set(x, (uguali.quanti.get(x) || 0) + 1); }
         let scheda = null;
-        for (let x = su(el), i = 0; x && i < 12; x = su(x), i++) { if (uguali.some((u) => u !== e && x.contains(u.el))) break; scheda = x; }
+        for (let x = su(el), i = 0; x && i < 12; x = su(x), i++) { if (uguali.quanti.get(x) > 1) break; scheda = x; }
         const fila = scheda && el.closest("tr,[role=row]");   // in una tabella conta la sua riga: con tutta la tabella veniva «Link Type Windows Size» (7-zip.org, 27/12/2026)
         const s = scheda ? fila && fila !== scheda && scheda.contains(fila) && diChi(fila, n) || diChi(scheda, n) : "";
         if (s) v.g = s;

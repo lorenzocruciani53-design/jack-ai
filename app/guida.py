@@ -724,6 +724,7 @@ class Passo:
     url: str = ""
     davanti: str = ""        # il riquadro dove stava: «Elimina» nella pagina e «Elimina» nella domanda di dopo sono due pulsanti
     schermo: int = 0         # la schermata: allo stesso indirizzo ce ne possono essere cinque, tutte con «Avanti»
+    aspetta: bool = False    # il sito non ha ancora risposto al clic di prima: si aspetta e basta
 
     @property
     def chiave(self) -> tuple:
@@ -771,7 +772,7 @@ FRASI = {
     "cifra": "Controlla la cifra: se va bene, paghi tu", "può pagare": "Controlla bene: qui può partire un pagamento", "leggi prima": "Leggi che cosa chiede, e premi solo se ti va bene", "sicuro": "Premi solo se sei sicuro", "non si annulla": "Questo non si annulla", "parte": "Quando premi, parte davvero",
     "scegli la lingua": "Scegli la lingua", "scegli la valuta": "Scegli la valuta", "scegli il tema": "Scegli il tema", "scegli quello": "Scegli quello che vuoi",
     "proviamo": "Proviamo da «{}»", "se no": "Se non è qui torniamo indietro", "apri": "Apri «{}»", "dentro c'è": "Dentro c'è «{}»", "come entri": "Scegli come entrare", "come entri sotto": "Quello che hai: SPID o carta d'identità", "come entri con": "Con quello che usi già, o con la tua email", "serve account": "Qui serve un account", "serve account sotto": "Se ce l'hai entra, se no creane uno", "scegli la regione": "Scegli la tua regione", "chi spid": "Scegli chi ti ha dato lo SPID", "chi spid sotto": "È il nome dell'app con cui entri di solito",
-    "a vuoto": "Non è cambiato niente. Riprova", "o io": "Oppure premi «{}»", "altrove": "Sei finito in «{}», nessun problema", "altrove senza": "Sei in un'altra pagina, nessun problema",
+    "a vuoto": "Non è cambiato niente. Riprova", "o io": "Oppure premi «{}»", "lavora": "Il sito sta ancora lavorando", "lavora sotto": "Aspetta, e non premere di nuovo", "non risponde": "Non vedo ancora la risposta del sito", "non risponde sotto": "Prima di premere ancora, guarda se è già fatto", "altrove": "Sei finito in «{}», nessun problema", "altrove senza": "Sei in un'altra pagina, nessun problema",
     "indietro": "Torna indietro", "pagina rotta": "Questa pagina adesso non funziona", "pagina rotta sotto": "Torniamo a quella di prima", "copre": "Copre quello che ci serve", "per il suo pc": "È quello per il tuo computer", "riapri": "Riapri «{}»", "chiuso": "Il menu si è chiuso", "manca": "Manca questo", "da correggere": "Questo è da correggere", "nella riga": "vicino a «{}»", "sotto a": "in «{}»", "vuol dire": "vuol dire {}",
     "scegli il file": "Scegli il file, poi premi «Apri»", "se si apre": "Se si apre una finestra, scegli il file e premi «Apri»",
     "da dove parti": "Scrivi qui da dove parti", "scegli da li": "Se esce un elenco, scegli da lì", "il giorno": "Prima guarda se il giorno è giusto", "accanto": "Clicca «{}» accanto al tuo",
@@ -990,7 +991,7 @@ def _vuole(obiettivo: str) -> tuple[set[str], set[str]]:
 def parole_utili(obiettivo: str) -> list[str] | None:
     """Che cosa vuole, in parole: i riquadri di pubblicita' che non ne parlano il PC li chiude da se'. None = non chiuderne: chi disdice ne trova uno con uno sconto, ed e' un passo della disdetta."""
     una = strade.strada(obiettivo) if obiettivo else None
-    if not obiettivo or una and (una.delicata or una.nome in ("newsletter", "notifiche")):
+    if not obiettivo or una and (una.delicata or una.nome in ("newsletter", "notifiche", "registrarsi", "scaricare")):   # chi si iscrive o scarica trova proprio lì il passo dopo
         return None
     return [p for p in re.findall(r"[^\W\d_]{4,}", obiettivo) if piano(p) not in _VERBI and piano(p) not in _VUOTE][:8]
 
@@ -1360,17 +1361,25 @@ class Guida:
     def _solo_un_esempio(v: dict) -> bool:
         return bool(v.get("es")) and (bool(v.get("l")) and piano(v.get("l")) != piano(v.get("n")) or any(_UN_ESEMPIO.search(x) for x in nomi(v)))   # due letture diverse: la scritta si batte da sola
 
+    def di_quale(self, v: dict) -> str:
+        """«vicino a «Verdolini»»: quale, fra tante uguali. "" se e' una sola, o se niente lo dice."""
+        uguali = [x for _n, x in self.vista.voci if nomi(x)[:1] == nomi(v)[:1]] if v.get("g") else []
+        if len(uguali) < 2:
+            return ""
+        riga = str(v["g"])
+        for suo in sorted({letto(v), str(v.get("n") or "")} - {""}, key=len, reverse=True):   # «Carta d'identita' Prenota appuntamento»: il pulsante lo sa gia'
+            riga = re.sub(rf"(?i)(?<!\w){re.escape(suo)}(?!\w)", " ", riga)
+        riga = " ".join(riga.split()).strip(" ·|,;:–—-")
+        if len(riga) > 1 and (len(str(v["g"])) < 60 or not v.get("dove") or sum(1 for x in uguali if x.get("dove") == v["dove"]) > 1):   # un pezzo intero di pagina non dice dove: meglio «in alto a destra»
+            return self.d("nella riga", corto(riga, 34))
+        return ""
+
     def sotto(self, v: dict, motivo: str = "") -> str:
         """La riga piccola: quale fra tante uguali, che cosa vuol dire, perche', o da che parte sta."""
         if v.get("sopra") and self._solo_un_esempio(v) and not self._lo_dice_sopra(v):
             return corto(v["sopra"], 60)
-        if v.get("g") and sum(1 for _n, x in self.vista.voci if nomi(x)[:1] == nomi(v)[:1]) > 1:
-            riga = str(v["g"])
-            for suo in sorted({letto(v), str(v.get("n") or "")} - {""}, key=len, reverse=True):   # «Carta d'identita' Prenota appuntamento»: il pulsante lo sa gia'
-                riga = re.sub(rf"(?i)(?<!\w){re.escape(suo)}(?!\w)", " ", riga)
-            riga = " ".join(riga.split()).strip(" ·|,;:–—-")
-            if len(riga) > 1 and (len(str(v["g"])) < 60 or not v.get("dove") or sum(1 for _n, x in self.vista.voci if nomi(x)[:1] == nomi(v)[:1] and x.get("dove") == v["dove"]) > 1):   # un pezzo intero di pagina non dice dove: meglio «in alto a destra»
-                return self.d("nella riga", corto(riga, 34))
+        if riga := self.di_quale(v):
+            return riga
         if self.lingua == "it" and not v.get("icona") and (vuol_dire := strade.in_italiano(letto(v))):
             return self.d("vuol dire", vuol_dire)
         if motivo:
@@ -1395,7 +1404,9 @@ class Guida:
         elif rischio == "paga" and si_paga_qui(v, self.vista):
             p.testo, p.perche, p.solo_tu = self.d("cifra" if si_sa_quanto(v, self.vista) else "può pagare"), self.vista.casa, True
         elif rischio == "elimina":
-            p.testo, p.perche, p.solo_tu = self.frase(v, fai), self.d("sicuro" if self.strada and self.strada.delicata or any(_SI_RIATTIVA.search(x) for x in nomi(v)) else "non si annulla"), True
+            riga = self.di_quale(v)   # «Elimina», ma di chi
+            avviso = self.d("sicuro" if self.strada and self.strada.delicata or any(_SI_RIATTIVA.search(x) for x in nomi(v)) else "non si annulla")
+            p.testo, p.perche, p.solo_tu = self.frase(v, fai), f"{riga} · {avviso}" if riga else avviso, True
         elif rischio == "impegna" and fai == "spunta":
             p.testo, p.perche, p.solo_tu = self.d("rileggi"), "", True
         elif rischio == "impegna":
@@ -1546,6 +1557,8 @@ class Guida:
             meglio = max(punti := [self.somiglia(v) for _n, v in trovati])   # «Tema chiaro» e «Tema scuro»: quello che ha detto lui
             trovati = [x for x, p in zip(trovati, punti) if p >= meglio - .05]
             uguali = {tuple(nomi(v)[:1]) for _n, v in trovati}
+            if len(uguali) == 1 and len(trovati) > 3 and not any(v.get("g") or v.get("sez") or v.get("va") for _n, v in trovati):   # venti «Modifica», e niente che dica di che cosa: non si tira a indovinare
+                return None
             if len(uguali) == 1 and len({v.get("g") or "" for _n, v in trovati}) > 1:   # «Prenota appuntamento» in tre riquadri: quello che si chiama «Carta d'identita'»
                 righe = [nella_riga(self.obiettivo, v, marchio(self.vista.casa)) for _n, v in trovati]
                 alta, *altre = sorted(righe, reverse=True)
@@ -2233,6 +2246,10 @@ class Guida:
         """Lo sceglie un'AI; il codice controlla. Dopo due risposte che non tornano si chiede all'utente."""
         if vista.disegnata and len(vista.voci) < 4:
             return Fine(self.dice("disegnata"), ai=True)
+        if not any(si_puo(v) for _n, v in vista.voci) and self.fatti[self.da_qui:] and (self.fatti[-1].solo_tu or self._non_si_rifa(self.fatti[-1])) and (vista.capo or self.lette):   # «Pagamento ricevuto», e basta: ricaricarla potrebbe pagare di nuovo
+            if vista.capo and vista.capo not in self.lette:
+                self.lette = [*self.lette, vista.capo]
+            return self._che_dice(vista, None) or self._finita()
         if not any(si_puo(v) for _n, v in vista.voci):   # senza niente da scegliere un'AI s'inventa un pulsante
             return Fine(self.dice("vuota", self.mani.tr(RIPRENDI)), riprende=True)
         detti, rifiuto, riguardata, _volta = [], "", False, -1
@@ -2547,9 +2564,11 @@ class Guida:
     def _che_dice(self, vista: Vista, cambi: list[str] | None) -> Fine | None:
         """Quello che la pagina ha scritto dopo il clic: che e' fatta, che l'ultimo passo e' nella posta, o che non e' andata."""
         if cambi is not None:
-            cera = set((self.vista_prima if vista is self.vista else self.vista).avvisi)   # un avviso che c'era gia' prima del clic non parla del clic
-            nuovi = [a for a in vista.avvisi if a not in cera]
-            self.lette, self.avvisata = guida_esito.righe_lette(cambi, nuovi), guida_esito.righe_lette([c for c in cambi if c.startswith(("la pagina avvisa", "e' comparso", "si e' aperto"))], nuovi)
+            prima = self.vista_prima if vista is self.vista else self.vista
+            nuovi = [a for a in vista.avvisi if a not in set(prima.avvisi)]   # un avviso che c'era gia' prima del clic non parla del clic
+            c_era = {piano(x) for x in (prima.capo, *prima.titoli)}   # «Pagamento effettuato», scritto grande nella pagina dopo
+            grandi = [x for x in dict.fromkeys((vista.capo, *vista.titoli[:2])) if x and piano(x) not in c_era and not strade.E_ACCESSO.search(piano(x))]
+            self.lette, self.avvisata = [*(letto := guida_esito.righe_lette(cambi, nuovi)), *(x for x in grandi if x not in letto)], guida_esito.righe_lette([c for c in cambi if c.startswith(("la pagina avvisa", "e' comparso", "si e' aperto"))], nuovi)
         vuole, chiaro = self.vuole(), piano(self.obiettivo)
         for riga in [] if any(guida_esito.DICE_DI_NO.search(piano(r)) for r in self.lette) else self.lette:
             if guida_esito.dice_fatto(riga, vuole) and not (_NEL_CARRELLO.search(piano(riga)) and _DA_COMPRARE.search(chiaro) and "carrello" not in chiaro):   # un acquisto non finisce nel carrello
@@ -2604,7 +2623,7 @@ class Guida:
     def per_il_pc(self, p: Passo, quale: int) -> dict:
         return {k: v for k, v in {
             "numero": p.numero, "numeri": list(p.numeri) or None, "nome": p.nome, "fai": p.fai, "testo": p.testo, "perche": p.perche, "valore": p.valore, "invio": p.invio, "passo": self.d("passo", quale),
-            "fallo": p.fallo, "avanti": self.d("avanti") if p.avanti else "", "tinta": TUA if p.solo_tu else "", "robot": p.robot}.items() if v}
+            "fallo": p.fallo, "avanti": self.d("avanti") if p.avanti else "", "tinta": TUA if p.solo_tu else "", "robot": p.robot, "aspetta": p.aspetta}.items() if v}
 
     async def mostra(self, passi: list[Passo]) -> tuple[Passo, dict]:
         """Fa vedere il primo e aspetta che lo faccia. Gli altri li ha gia' il PC, che li fa vedere da se' appena si puo'."""
@@ -2743,11 +2762,30 @@ class Guida:
             if r.get("altra"):
                 self.prima_url = p.url or self.prima_url
             return vista
+        if p.aspetta and self.aspettato:   # adesso il sito ha risposto: e' la risposta al passo di prima
+            p, self.aspettato = self.aspettato, None
+            if not cambi and not r.get("altra"):
+                self._segna(p, r)
+                return self._finita() if self._non_si_rifa(p) else vista
         # Fatto davvero: prima si guarda se il sito si lamenta, poi se si e' arrivati.
         self.sbagliato, avvisi = "", [x for c in [*cambi, *(f"«{a}»" for a in vista.avvisi)] for x in re.findall(r"«([^«»]{4,200})»", c)]
         self.lamento = next((a for a in avvisi if guida_esito.ERRORE.search(piano(a)) and len(a) <= 160), "")
         if r.get("file") is False and any(n == p.numero for n, _v in vista.voci) and self.gia.get(p.chiave, 0) < 2:   # ha chiuso la finestra senza scegliere: il passo e' ancora quello
             self.scelta_pronta = [p]
+            return vista
+        if r.get("annullato") is not None:   # il sito ha chiesto «Sei sicuro?» con la sua finestrella, e lui ha detto di no
+            return Fine(self.dice("fermo"), riprende=True)
+        if r.get("lavora"):   # il clic e' partito, e il sito non ha ancora risposto: chi ripreme «Paga ora» paga due volte
+            self.aspettato = p
+            self.scelta_pronta = [Passo(fai="tu", testo=self.d("lavora"), perche=self.d("lavora sotto"), avanti=True, aspetta=True, cosa=p.cosa, url=vista.url, schermo=vista.schermo)]
+            return vista
+        if r.get("vuoto") and self._non_si_rifa(p):   # pagare, mandare, eliminare: mai «Riprova»
+            if r.get("detto") or self.a_vuoto and self.a_vuoto.chiave == p.chiave or not any(n == p.numero for n, _v in vista.voci):
+                self.a_vuoto = None
+                self._segna(p, r)
+                return self._finita()
+            self.a_vuoto = p
+            self.scelta_pronta = [replace(p, testo=self.d("non risponde"), perche=self.d("non risponde sotto"), fallo="", avanti=True)]
             return vista
         if r.get("vuoto"):
             if self.a_vuoto and self.a_vuoto.chiave == p.chiave:   # due volte a vuoto: da qui non si passa
@@ -2810,6 +2848,11 @@ class Guida:
         self.dopo = vista
         return self.arrivata(vista, cambi) or vista
 
+    def _non_si_rifa(self, p: Passo) -> bool:
+        """Premendolo due volte si paga, si manda o si elimina due volte."""
+        return p.fai in ("clicca", "doppio") and (p.cosa in ("manda", "conferma") or pericolo(self.vista.di(p.numero), self.vista) in rischi.GRAVI)
+
+    aspettato: Passo | None = None   # il passo a cui il sito non ha ancora risposto
     scelta_pronta: list | None = None
     dopo: Vista | None = None    # la pagina come l'ha lasciata l'ultimo passo
     guaio: tuple | None = None   # il pulsante di cui ha detto «non succede niente»

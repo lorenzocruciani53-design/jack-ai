@@ -19,18 +19,18 @@ ERRORE = re.compile(r"\b(?:errat\w*|sbagliat\w*|non (?:e |sono )?(?:corrett\w*|v
 # Chi voleva togliere legge «disdetto», «eliminato»; chi voleva mettere o cambiare legge «salvato», «aggiunto». L'uno non vale per l'altro.
 _TOLTO = ("disdett|annullat|cancellat|eliminat|tolt|rimoss|disattivat|disabilitat|scollegat|disconness|disiscritt|chius|interrott|sospes|revocat|spent|bloccat|terminat|cessat|svuotat|nascost|silenziat")
 _MESSO = ("aggiornat|modificat|cambiat|salvat|attivat|riattivat|abilitat|completat|confermat|pubblicat|registrat|inviat|mandat|aggiunt|creat|collegat|scaricat|prenotat|iscritt|ricevut|impostat|reimpostat|"
-          "spostat|anticipat|posticipat|riprogrammat|caricat|rinnovat|sbloccat|effettuat|eseguit|accettat|archiviat|ripristinat|recuperat|condivis")
+          "spostat|anticipat|posticipat|riprogrammat|caricat|rinnovat|sbloccat|effettuat|eseguit|accettat|archiviat|ripristinat|recuperat|condivis|riuscit|inoltrat|pagat|approvat|autorizzat")
 _REMOVED = "deleted|removed|cancell?ed|disabled|deactivated|closed|blocked|unsubscribed|unfollowed|terminated|ended|revoked|disconnected|unlinked"
-_SAVED = "saved|updated|changed|created|enabled|completed?|confirmed|subscribed|published|added|sent|submitted|activated|uploaded|booked|rescheduled|renewed|connected|registered"
+_SAVED = "saved|updated|changed|created|enabled|completed?|confirmed|subscribed|published|added|sent|submitted|activated|uploaded|booked|rescheduled|renewed|connected|registered|received|placed|paid|approved|accepted"
 _ALTRE_TOLTO = (r"eliminad[oa]|cancelad[oa]|desactivad[oa]|anulad[oa]|bloquead[oa]|supprimee?s?|annulee?s?|resiliee?s?|desactivee?s?|bloquee?s?|geloscht|gekundigt|storniert|deaktiviert|gesperrt|entfernt|excluid[oa]|desativad[oa]|removid[oa]")
-_ALTRE_MESSO = (r"guardad[oa]|actualizad[oa]|cread[oa]|enregistree?s?|mis a jour|gespeichert|aktualisiert|geandert|erfolgreich|salv[oa]|atualizad[oa]|criad[oa]|enviad[oa]|envoyee?s?|gesendet|activad[oa]|ativad[oa]|aktiviert")
+_ALTRE_MESSO = (r"guardad[oa]|actualizad[oa]|cread[oa]|enregistree?s?|mis a jour|gespeichert|aktualisiert|geandert|erfolgreich|salv[oa]|atualizad[oa]|criad[oa]|enviad[oa]|envoyee?s?|gesendet|activad[oa]|ativad[oa]|aktiviert|realizad[oa]|pagad[oa]|recibid[oa]|recebid[oa]|confirmad[oa]|aceptad[oa]|effectuee?s?|confirmee?s?|recue?s?|validee?s?|acceptee?s?|bestatigt|bezahlt")
 PARTICIPIO, DONE = f"{_TOLTO}|{_MESSO}", f"{_REMOVED}|{_SAVED}"
 _INTANTO = r"(?:(?:gia|ora|adesso|appena|correttamente|definitivamente|stat[oaie]) ){0,2}"
 # La pagina dice che e' fatta: «Password aggiornata», «Modifiche salvate», «Saved!». Non un invito («Registrati»), il titolo di un elenco («Articoli salvati», «Dispositivi collegati»), una data («Aggiornato il 3 marzo»).
 RIUSCITO = re.compile(
     rf"\b(?:{PARTICIPIO})[oa]\b(?! (?:il|al|alle|nel|da|dal|oggi|ieri|\d))|\b(?:e|sono|sei|hai|ho|abbiamo|stat[oaie]|correttamente) {_INTANTO}(?:{PARTICIPIO})[oaie]\b|"
     rf"^(?:le |i )?(?:tue |tuoi )?(?:modifiche|impostazioni|preferenze|informazioni|scelte|notifiche|credenziali|dati) (?:\w+ ){{0,3}}(?:{PARTICIPIO})[ei]\b|"
-    r"\baggiunt[oaie] (?:al|allo|alla|ai|alle|nel|nella|nei) (?:tu[aoe]i? |mi[aoe]i? )?(?:carrello|cestino|borsa|preferiti|lista|rubrica|playlist|libreria|calendario|wishlist)\b|\bpres[oa] in carico\b|\bcon successo\b|\boperazione (?:riuscita|completata|conclusa)\b|\bgrazie (?:per|di|mille)\b|\bbenvenut\w\b|\btutto (?:fatto|pronto|a posto)\b|"
+    r"\baggiunt[oaie] (?:al|allo|alla|ai|alle|nel|nella|nei) (?:tu[aoe]i? |mi[aoe]i? )?(?:carrello|cestino|borsa|preferiti|lista|rubrica|playlist|libreria|calendario|wishlist)\b|\bpres[oa] in carico\b|\bandat[oa] a buon fine\b|\bcon successo\b|\boperazione (?:riuscita|completata|conclusa)\b|\bgrazie (?:per|di|mille)\b|\bbenvenut\w\b|\btutto (?:fatto|pronto|a posto)\b|"
     rf"\b(?:has|have|was|were|been|is|are|now|you're|you've|successfully) (?:\w+ ){{0,2}}(?:{DONE})\b|^(?!last |recently |date )(?:[\w']+ ){{0,3}}(?:{DONE})\W*$|\bsuccess(?:fully|ful)?\b|you're all set|\bthank you\b|\ball done\b|"
     rf"\b(?:{_ALTRE_MESSO}|{_ALTRE_TOLTO})\b", _I)
 _DICE_TOLTO = re.compile(rf"\b(?:{_TOLTO})[oaie]\b|\b(?:{_REMOVED})\b|\b(?:{_ALTRE_TOLTO})\b")
@@ -76,6 +76,8 @@ _LE_PREFERENZE = re.compile(r"\b(?:preferenz\w+|scelt\w+|impostazion\w+|settings
 _DI_PREFERENZE = re.compile(r"\b(?:notific\w*|newsletter|e-?mail|mail|sms|messagg\w+|pubblicit\w+|cookies?|comunicazion\w+|avvis\w+|promozion\w+|tracci\w+|privacy|impostazion\w+|preferenz\w+|notifications?|marketing)\b")
 _VUOLE_ENTRARE = re.compile(r"\b(?:acced|entrar|log ?in|sign|registr|iscri|account|profilo|abbon|join|newsletter|colleg|connett|subscri|seguir)\w*")
 _VUOLE_MANDARE = re.compile(r"\b(?:invi|mand|sped|send|condivid|inoltr|contatt|scriv|rispond|segnal|candid|richied|chied|recuper|reimpost|dimenticat)\w*|\bpassword dimenticata\b")
+_IL_PAGAMENTO = re.compile(r"\b(?:pagament\w+|payments?|pago|paiement|zahlung|transazion\w+|transaction|addebit\w+)\b")   # per chi compra, il pagamento e' la stessa cosa dell'ordine
+_COMPRA_O_PAGA = re.compile(r"\b(?:pag(?:are|arl[aoie]|armi|o|a|hi)|sald(?:are|arl[ao]|o)|compr\w*|acquist\w*|ordin(?:are|arl[aoie]|o|a)|prenot\w*|abbon\w*|rinnov\w*|ricaric\w*|bonific\w*|carrell\w*|dona\w*|pay|buy|order|book|checkout)\b")
 _VUOLE_ORDINARE = re.compile(r"\b(?:ordin|compr|acquist|pag|order|buy|carrell|checkout|prenot|book)\w*")
 
 
@@ -88,6 +90,8 @@ def _di_un_altra_cosa(p: str, o: str) -> bool:
     """La pagina parla di una cosa, lui ne voleva un'altra."""
     if re.match(r"(?:scolleg|disconnett)", o):   # «scollegare il vecchio telefono»: e' un dispositivo, non un numero
         o = re.sub(r"\b(?:telefon\w+|cellular\w+|smartphone|computer|pc|tablet|televisor\w|tv|console)\b", "dispositivo", o)
+    if _IL_PAGAMENTO.search(p) and _COMPRA_O_PAGA.search(o) and not leva(o):
+        return False
     sue = {nome for nome, r in _COSE if r.search(o)}
     dette = {nome for nome, r in _COSE if r.search(p)} - (set() if leva(o) else {"account"})   # «Profilo aggiornato» va bene per chi ha cambiato il nome
     return bool(sue and dette and not sue & dette)
@@ -118,7 +122,7 @@ def _c_entra(p: str, m: re.Match, o: str) -> bool:
         return False
     if re.search(r"\b(?:accesso|login|autenticazione|log ?in|sign ?in)\b", p) and not _VUOLE_ENTRARE.search(o):
         return False
-    return not (_UN_ORDINE.search(p) and re.search(r"confermat|completat|ricevut|effettuat|confirmed|completed", parola) and not _VUOLE_ORDINARE.search(o))
+    return not ((_UN_ORDINE.search(p) or _IL_PAGAMENTO.search(p) or re.search(r"pagat|paid|bezahlt", parola)) and re.search(r"confermat|completat|ricevut|effettuat|riuscit|pagat|inoltrat|approvat|confirmed|completed|received|placed|paid|approved|bezahlt|erfolgreich", parola) and not _VUOLE_ORDINARE.search(o))
 
 
 def dice_fatto(riga, obiettivo="") -> bool:
@@ -185,12 +189,17 @@ def una_frase(righe: list[str], avvisi: list[str], obiettivo) -> str:
 
 
 _NON_ANDATA = re.compile(rf"\bnon (?:e|sono|sei|siamo|abbiamo|hai) (?:ancora )?(?:stat[oaie] )?(?:possibile|riuscit[oaie]|(?:{PARTICIPIO})[oaie])\b|\b(?:operazione|richiesta|procedura) (?:non riuscita|fallita|rifiutata|respinta|negata)\b|\bimpossibile \w+|\b(?:has|have|was|were|could|can|is)(?: not|n't) (?:been |be )?(?:{DONE}|completed|processed)\b|"
-                         r"\bcannot be \w+ed\b|\b(?:qualcosa e andato storto|something went wrong|an error occurred|si e verificato un (?:errore|problema)|errore (?:del server|imprevisto|generico|interno))\b|\b(?:operation|request|payment) failed\b")
+                         r"\bcannot be \w+ed\b|\b(?:qualcosa e andato storto|something went wrong|an error occurred|si e verificato un (?:errore|problema)|errore (?:del server|imprevisto|generico|interno))\b|\b(?:operation|request|payment|transaction|order) failed\b|"
+                         rf"\bnon (?:{PARTICIPIO})[oaie]\b|\bnot (?:{DONE}|completed|processed)\b|\bnon (?:e |sono |siamo )?andat[oaie] a buon fine\b|\bsessione scaduta\b|\bsession (?:has )?expired\b|\b(?:fondi|credito|saldo|disponibilita|plafond) (?:e |sono )?insufficient[ei]\b|\binsufficient (?:funds|balance|credit)\b")
+# Un pagamento, una carta, una richiesta respinti. «Cookie rifiutati» invece e' quello che voleva.
+_RESPINTA = re.compile(r"\b(?:pagament\w+|cart[ae]|transazion\w+|operazion\w+|autorizzazion\w+|ordin[ei]|richiest[ae]|bonific\w+|domanda|addebit\w+|prenotazion\w+|payments?|cards?|transactions?|orders?|requests?|pago|tarjeta|paiement|carte|zahlung|karte|booking)\b.{0,24}?\b(?:rifiutat\w|respint\w|negat\w|fallit\w|declined|refused|rejected|denied|rechazad\w|refusee?|echouee?|abgelehnt|fehlgeschlagen|recusad\w)\b")
+# «Pagamento annullato», per chi pagava: non e' andata. Per chi annullava, si'.
+_ANNULLATO = re.compile(r"\b(?:pagament\w+|transazion\w+|operazion\w+|ordin[ei]|acquist[oi]|bonific\w+|prenotazion\w+|payments?|transactions?|orders?|purchase|booking|pedido|commande|bestellung)\b.{0,24}?\b(?:annullat\w|cancellat\w|interrott\w|cancell?ed|aborted|cancelad\w|annulee?|storniert|scadut\w)\b")
 
 
 def dice_no(riga, obiettivo="") -> bool:
     """Quella riga dice che non e' andata? «La carta non e' stata bloccata», «Operazione non riuscita»."""
-    return any(_NON_ANDATA.search(p := piano(pezzo)) and "?" not in pezzo and not re.search(r"\b(?:se|if|quando|when)\b", p) and not (leva(obiettivo) and _NON_PIU.search(p)) for pezzo in re.split(r"[.!;\n]+\s+|(?<=\?)\s+", str(riga or "")))
+    return any((_NON_ANDATA.search(p := piano(pezzo)) or _RESPINTA.search(p) and "rifiut" not in piano(obiettivo) or _ANNULLATO.search(p) and _COMPRA_O_PAGA.search(piano(obiettivo)) and not leva(obiettivo)) and "?" not in pezzo and not re.search(r"\b(?:se|if|quando|when)\b", p) and not (leva(obiettivo) and _NON_PIU.search(p)) for pezzo in re.split(r"[.!;\n]+\s+|(?<=\?)\s+", str(riga or "")))
 
 
 # ------------------------------------------------------------------ il pulsante che dice di si'
