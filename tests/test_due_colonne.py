@@ -291,4 +291,63 @@ ver((passato := time.process_time() - t0) < 3 and "NON sono uguali" in e, "veloc
 for x in (None, 5, "", [], {"a": 1}):
     ver(D.vuole(x) == "" and D.a_mente(s, x, x) == "" and D.a_mente({}, CHIESTO, "Tornano tutte.") == "", f"senza niente non fa niente: {x!r}")
 ver(D.confronta({}, "x.xlsx", [], {}, None, CHIESTO) == "" and D.confronta({}, "x.xlsx", [("F", [], [])], {"righe": "x"}, "", CHIESTO) == "", "un foglio vuoto")
+# Due elenchi uno accanto all'altro, o una tabella sola con un'altra colonna di nomi in mezzo («Sostituto», «Avversario»). La prima correzione taceva anche su sette tabelle normali: a deciderlo e' il nome della colonna (27/12/2026)
+A = "Riempimi la colonna «Arrivati» con la bolla e dimmi quali articoli non tornano."
+DUE_ELENCHI = [
+    # (nome, atteso: "tace" o un pezzo dell'elenco giusto, chiesto, testa, righe, scritta)
+    ("AFF nomi scritti diversi, SENZA colonna vuota", "tace", A, ["Ordinato", "Ordinati", "Arrivato", "Arrivati"], [["Viti", 100, "Dadi M8", 50], ["Dadi", 50, "Viti 4x40", 100], ["Rondelle", 30, "Rondelle zincate", 30]], "Arrivati"),
+    ("AFF a specchio (nome, numero, numero, nome)", "tace", A, ["Ordinato", "Ordinati", "Arrivati", "Arrivato"], [["Viti", 100, 50, "Dadi"], ["Dadi", 50, 100, "Viti"], ["Rondelle", 30, 30, "Rondelle"]], "Arrivati"),
+    ("AFF a specchio con colonna vuota", "tace", A, ["Ordinato", "Ordinati", "", "Arrivati", "Arrivato"], [["Viti", 100, None, 50, "Dadi"], ["Dadi", 50, None, 100, "Viti"], ["Rondelle", 30, None, 30, "Rondelle"]], "Arrivati"),
+    ("AFF singolare/plurale (Vite/Viti), senza colonna vuota", "tace", A, ["Ordinato", "Ordinati", "Arrivato", "Arrivati"], [["Vite", 100, "Dadi", 50], ["Dado", 50, "Viti", 100], ["Rondella", 30, "Rondelle", 30]], "Arrivati"),
+    ("AFF sei articoli, a destra in ordine alfabetico", "tace", A, ["Ordinato", "Ordinati", "", "Arrivato", "Arrivati"], [["Viti", 100, None, "Bulloni", 20], ["Dadi", 50, None, "Chiodi", 70], ["Rondelle", 30, None, "Dadi", 50], ["Bulloni", 20, None, "Rondelle", 30], ["Tasselli", 10, None, "Tasselli", 10], ["Chiodi", 70, None, "Viti", 100]], "Arrivati"),
+    ("AFF a destra manca un articolo in mezzo (scalati di uno)", "tace", A, ["Ordinato", "Ordinati", "", "Arrivato", "Arrivati"], [["Viti", 100, None, "Viti", 100], ["Dadi", 50, None, "Rondelle", 30], ["Rondelle", 30, None, "Tasselli", 10], ["Tasselli", 10, None, None, None]], "Arrivati"),
+    ("AFF coi codici al posto dei nomi", "tace", A, ["Codice", "Ordinati", "", "Codice articolo", "Arrivati"], [[101, 100, None, 102, 50], [102, 50, None, 101, 100], [103, 30, None, 103, 30]], "Arrivati"),
+    ("AFF coi codici scritti come testo (A-101)", "tace", A, ["Sigla", "Ordinati", "", "Sigla bolla", "Arrivati"], [["A-101", 100, None, "A-102", 50], ["A-102", 50, None, "A-101", 100], ["A-103", 30, None, "A-103", 30]], "Arrivati"),
+    ("AFF stessa intestazione due volte (Articolo … Articolo)", "tace", A, ["Articolo", "Ordinati", "", "Articolo", "Arrivati"], [["Viti", 100, None, "Dadi", 50], ["Dadi", 50, None, "Viti", 100], ["Rondelle", 30, None, "Rondelle", 30]], "Arrivati"),
+    ("AFF due colonne vuote in mezzo", "tace", A, ["Ordinato", "Ordinati", "", "", "Arrivato", "Arrivati"], [["Viti", 100, None, None, "Dadi", 50], ["Dadi", 50, None, None, "Viti", 100], ["Rondelle", 30, None, None, "Rondelle", 30]], "Arrivati"),
+    ("AFF con descrizione e nome (due colonne di parole per parte)", "tace", A, ["Ordinato", "Misura", "Ordinati", "Arrivato", "Misura bolla", "Arrivati"], [["Viti", "4x40", 100, "Dadi", "M8", 50], ["Dadi", "M8", 50, "Viti", "4x40", 100], ["Rondelle", "larghe", 30, "Rondelle", "larghe", 30]], "Arrivati"),
+    ("AFF un solo scambio in fondo a dieci righe", "tace", A, ["Ordinato", "Ordinati", "Arrivato", "Arrivati"], [[f"Pezzo {chr(65 + k)}", 10 + k, f"Pezzo {chr(65 + k)}", 10 + k] for k in range(8)] + [["Viti", 100, "Dadi", 50], ["Dadi", 50, "Viti", 100]], "Arrivati"),
+    ("AFF destra tutta diversa (nessun nome in comune), senza colonna vuota", "tace", A, ["Ordinato", "Ordinati", "Arrivato", "Arrivati"], [["Viti", 100, "Chiodi", 100], ["Dadi", 50, "Tasselli", 40], ["Rondelle", 30, "Ganci", 30]], "Arrivati"),
+    # tabelle sole: devono continuare a parlare
+    ("SOLA cliente presentato da un altro, TUTTE piene", "Rossetti (20 e 40", "Riempi Pagato e dimmi chi non ha pagato tutto", ["Cliente", "Dovuto", "Presentato da", "Pagato"], [["Verdolini", 30, "Rossetti", 30], ["Rossetti", 40, "Fontana", 20], ["Fontana", 90, "Verdolini", 90]], "Pagato"),
+    ("SOLA sostituto in mezzo, tutte piene", "Giulia (76,5 e 80", "Inserisci le ore fatte e dimmi chi ne ha fatte meno di quelle del contratto", ["Dipendente", "Ore da contratto", "Sostituto", "Ore fatte"], [["Giulia", 80, "Marco", 76.5], ["Marco", 40, "Sara", 40], ["Sara", 60, "Marco", 60]], "Ore fatte"),
+    ("SOLA voce di spesa con la categoria in mezzo (una voce si chiama come una categoria)", "Casa (250 e 200", "Riempi Consuntivo e dimmi quali voci non tornano col preventivo", ["Voce", "Preventivo", "Categoria", "Consuntivo"], [["Affitto", 800, "Casa", 800], ["Casa", 200, "Casa", 250], ["Luce", 90, "Bollette", 90], ["Bollette", 60, "Bollette", 60]], "Consuntivo"),
+    ("SOLA reparto con il responsabile in mezzo (nessun nome in comune)", "Ferramenta (38 e 40", "Riempi Contati e dimmi quali reparti non tornano", ["Reparto", "Giacenza", "Responsabile", "Contati"], [["Ferramenta", 40, "Verdolini", 38], ["Colori", 22, "Rossetti", 22], ["Giardino", 12, "Fontana", 12]], "Contati"),
+    ("SOLA colonna vuota senza nome prima della nota", "Dadi (40 e 50", A, ["Articolo", "Ordinati", "", "Fornitore", "Arrivati"], [["Viti", 100, None, "Ferramenta Lupi", 100], ["Dadi", 50, None, "Ferramenta Lupi", 40], ["Rondelle", 30, None, "Bulloneria Sud", 30]], "Arrivati"),
+    ("SOLA squadre con l'avversario in mezzo", "Leoni (2 e 3", "Riempi Gol fatti e dimmi quali squadre non tornano coi gol previsti", ["Squadra", "Gol previsti", "Avversario", "Gol fatti"], [["Leoni", 3, "Tigri", 2], ["Tigri", 1, "Leoni", 1], ["Orsi", 2, "Lupi", 2], ["Lupi", 0, "Orsi", 0]], "Gol fatti"),
+    ("SOLA cognome, quota, nome, versato (un cognome e' anche un nome)", "Marino (30 e 50", "Riempi Versato e dimmi chi ha versato meno della quota", ["Cognome", "Quota", "Nome", "Versato"], [["Bruno", 50, "Marino", 50], ["Marino", 50, "Luca", 30], ["Verdolini", 50, "Bruno", 50]], "Versato"),
+    ("SOLA articolo con l'articolo sostitutivo in mezzo (uno dell'elenco)", "Dadi (40 e 50", A, ["Articolo", "Ordinati", "Sostituibile con", "Arrivati"], [["Viti", 100, "Chiodi", 100], ["Dadi", 50, "Viti", 40], ["Chiodi", 30, "Viti", 30]], "Arrivati"),
+    ("SOLA note piene dopo il secondo numero", "Dadi (40 e 50", A, ["Articolo", "Ordinati", "Scaffale", "Arrivati", "Note"], [["Viti", 100, "A1", 100, "ok"], ["Dadi", 50, "A2", 40, "mancano"], ["Rondelle", 30, "B1", 30, "ok"]], "Arrivati"),
+    ("SOLA stato in mezzo e nota in fondo che dicono le stesse parole", "Dadi (40 e 50", A, ["Articolo", "Ordinati", "Stato", "Arrivati", "Nota"], [["Viti", 100, "completo", 100, "completo"], ["Dadi", 50, "parziale", 40, "da sollecitare"], ["Rondelle", 30, "completo", 30, "parziale"]], "Arrivati"),
+    ("SOLA partenza, km, arrivo, km (citta' che si ripetono)", "Fondi (105 e 98", "Segna i km del contachilometri e dimmi quali viaggi non tornano", ["Da", "Km dichiarati", "A", "Km contachilometri"], [["Latina", 70, "Fondi", 70], ["Fondi", 98, "Terracina", 105], ["Terracina", 50, "Latina", 50]], "Km contachilometri"),
+]
+for nome, atteso, chiesto, testa, righe, scritta in DUE_ELENCHI:
+    if "responsabile" not in nome:
+        e = confronta(chiesto, testa, righe, scritta)[1]
+        ver(e == "" if atteso == "tace" else atteso in e, f"{nome}: {'si tace' if atteso == 'tace' else 'si confronta'}", e)
+DUE_SPUNTE = [
+    ("soci: «Tesserato» prima della quota e «Ricevuta» fra quota e versato", "Riempi Versato e dimmi chi ha versato meno della quota", ["Socio", "Tesserato", "Quota", "Ricevuta", "Versato"],
+     [["Verdolini", "sì", 50, "sì", 50], ["Rossetti", "sì", 50, "no", 30], ["Fontana", "no", 50, "no", 50], ["Marino", "sì", 50, "sì", 50]], "Versato"),
+    ("ordine: «Urgente» fra i due numeri e «Controllato» in fondo", "Riempimi la colonna «Arrivati» con la bolla e dimmi quali articoli non tornano.", ["Articolo", "Ordinati", "Urgente", "Arrivati", "Controllato"],
+     [["Viti", 100, "no", 100, "sì"], ["Dadi", 50, "sì", 40, "sì"], ["Rondelle", 30, "no", 30, "no"]], "Arrivati"),
+    ("clienti: «Fattura» e «Sollecito»", "Riempi Pagato e dimmi chi non ha pagato tutto", ["Cliente", "Dovuto", "Fattura", "Pagato", "Sollecito"],
+     [["Verdolini", 30, "ok", 30, "no"], ["Rossetti", 40, "ok", 20, "ok"], ["Fontana", 90, "no", 90, "no"]], "Pagato"),
+    ("lo stesso, ma le due spunte dicono sempre la stessa cosa", "Riempi Pagato e dimmi chi non ha pagato tutto", ["Cliente", "Dovuto", "Fattura", "Pagato", "Sollecito"],
+     [["Verdolini", 30, "ok", 30, "ok"], ["Rossetti", 40, "ok", 20, "ok"], ["Fontana", 90, "no", 90, "no"]], "Pagato"),
+    ("lo stesso, con la seconda spunta vuota in una riga", "Riempi Pagato e dimmi chi non ha pagato tutto", ["Cliente", "Dovuto", "Fattura", "Pagato", "Sollecito"],
+     [["Verdolini", 30, "ok", 30, None], ["Rossetti", 40, "ok", 20, "ok"], ["Fontana", 90, "no", 90, "no"]], "Pagato"),
+    ("macchinette: «Zona» fra i due numeri e «Zona di carico» in fondo", "Riempimi la colonna «Dovevano esserci» e dimmi quali macchinette non tornano coi soldi trovati", ["Macchinetta", "Trovati", "Zona", "Dovevano esserci", "Zona di carico"],
+     [["Cartiera", 112.2, "Nord", 112.2, "Nord"], ["Mercato", 113.3, "Centro", 103.3, "Nord"], ["Ospedale", 203, "Sud", 213, "Sud"]], "Dovevano esserci"),
+    ("turni: «Reparto» fra le ore e «Reparto di ieri» in fondo", "Inserisci le ore fatte e dimmi chi ne ha fatte meno di quelle del contratto", ["Dipendente", "Ore da contratto", "Reparto", "Ore fatte", "Reparto di ieri"],
+     [["Giulia", 80, "Cassa", 76.5, "Banco"], ["Marco", 40, "Banco", 40, "Banco"], ["Sara", 60, "Magazzino", 60, "Cassa"]], "Ore fatte"),
+]
+for nome, chiesto, testa, righe, scritta in DUE_SPUNTE:
+    ver("riga per riga" in confronta(chiesto, testa, righe, scritta)[1], f"due colonne di sì e no: si confronta lo stesso: {nome}")
+# «A, B e C invece non tornano»: l'elenco va preso tutto
+sei = ["Articolo", "Ordinati", "Arrivati"], [["Viti", 100, 100], ["Dadi", 50, 40], ["Bulloni", 20, 25], ["Tasselli", 10, 8], ["Rondelle", 30, 30], ["Chiodi", 5, 5]]
+for detta, giusta in (("Viti, Rondelle e Chiodi tornano. Dadi, Bulloni e Tasselli invece non tornano.", True), ("Viti, Rondelle e Chiodi tornano, Dadi, Bulloni e Tasselli, invece, no.", True), ("Tornano Viti, Rondelle e Chiodi, i Dadi, i Bulloni e i Tasselli invece no.", True),
+                      ("Viti, Rondelle and Chiodi match. Dadi, Bulloni and Tasselli however do not match.", True), ("Dadi, Bulloni e Tasselli però non tornano; Viti, Rondelle e Chiodi sono a posto.", True),
+                      ("Dadi, Bulloni e Tasselli tornano. Viti, Rondelle e Chiodi invece non tornano.", False), ("Viti, Rondelle e Dadi tornano. Bulloni, Tasselli e Chiodi invece no.", False)):
+    s, _e = confronta(A, *sei, "Arrivati")
+    ver((D.a_mente(s, A, detta) == "") is giusta, f"{'giusta: passa' if giusta else 'sbagliata: torna indietro'}: {detta[:80]}")
 fine()

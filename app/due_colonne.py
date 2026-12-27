@@ -178,6 +178,23 @@ def _in_tutto(tutte: list[tuple], i: int, j: int) -> bool:
             and all(x is None or abs(x - sum(t[n] for t in tutte[:-1] if t[n] is not None)) < 0.01 for n, x in enumerate(suoi, 1)))
 
 
+# Il nome della seconda colonna di nomi dice se comincia un altro elenco («Articolo | Ordinati | Articolo | Arrivati», «Ordinato | Ordinati | Arrivato | Arrivati», o niente) o se racconta della stessa riga:
+# «Sostituto», «Avversario», «Presentato da», «Categoria», «Urgente», «A». Senza guardarlo, sette tabelle normali su dieci non venivano piu' confrontate (27/12/2026).
+_LE_COSE = re.compile(r"(?:articol|prodott|nom[ei]\b|nominativ|client|voc[ei]\b|descrizion|merc[ei]|material|oggett|ricamb|pezz[oi]\b|soci[oa]?\b|person|dipendent|macchin|codic|cod\b|item|product|name|artikel|produit|producto|produto|articul)")
+
+
+_DA_UNA_PARTE = re.compile(r"(?:ordinat|arrivat|consegnat|ricevut|previst|trovat|attes[oai]|spedit|richiest|fatturat|ordered|received|delivered|bestellt|geliefert)")   # «Ordinato | … | Arrivato», coi nomi sotto a tutti e due
+_SIGLA = re.compile(r"(?:codic|cod\b|sigl|matricol|sku\b|code\b)")
+
+
+def _un_altro_elenco(testa: list[str], k: int, h: int, i: int, j: int) -> int:
+    """0 = no. 2 = si', e lo dice il suo nome: anche coi nomi scritti in un altro modo («Dadi M8») sono due elenchi. 1 = forse: decidono i nomi."""
+    una, altra = liscio(testa[k]), liscio(testa[h])
+    if altra and una == altra or una != altra and _DA_UNA_PARTE.match(una) and _DA_UNA_PARTE.match(altra) or _SIGLA.match(una) and _SIGLA.match(altra) or any(len(altra) > 4 and liscio(testa[n])[:max(4, len(altra) - 2)] == altra[:max(4, len(altra) - 2)] for n in (i, j)):
+        return 2
+    return int(not altra or "cognome" not in una and bool(_LE_COSE.match(una) and _LE_COSE.match(altra)))   # «Arrivato» accanto ad «Arrivati»
+
+
 def _affiancati(tutte: list[tuple], testa: list[str], i: int, j: int) -> bool:
     """Due elenchi uno accanto all'altro («Ordinato | Ordinati |  | Arrivato | Arrivati»): ogni numero ha accanto il suo nome, e riga per riga i nomi delle due parti non sono gli stessi (27/12/2026).
     Si vede da un nome che sta in tutte e due le colonne, o dalla colonna vuota che le separa. Cognome e nome, partenza e arrivo stanno dalla stessa parte dei numeri: quella e' una tabella sola.
@@ -189,17 +206,21 @@ def _affiancati(tutte: list[tuple], testa: list[str], i: int, j: int) -> bool:
         """Le prime colonne di parole fra queste, coi nomi lisci riga per riga. «12 pz» e' un numero, non un nome."""
         fuori = {}
         for k in colonne:
-            if len(fuori) < 4 and any(nn := [liscio(_scritto(v)) if isinstance(v := r[k], str) and re.search(r"[^\W\d_]{2}", v) and (v[:1].isalpha() or not _letture(v)) else "" for r in righe]):
+            if len(fuori) < 4 and any(nn := [liscio(_scritto(v)) if (v := r[k]) not in (None, "") and _SIGLA.match(liscio(testa[k])) or isinstance(v, str) and re.search(r"[^\W\d_]{2}", v) and (v[:1].isalpha() or not _letture(v)) else "" for r in righe]):
                 fuori[k] = nn
         return fuori
 
-    if not (dentro := nomi(range(lo + 1, hi))):   # fra i due numeri non c'e' una colonna di nomi: e' una tabella sola
+    dentro, prima, dopo_ = nomi(range(lo + 1, hi)), nomi(range(lo - 1, -1, -1)), nomi(range(hi + 1, len(testa)))
+    if any(_un_altro_elenco(testa, k, h, i, j) == 2 and any(x and y and x != y for x, y in zip(a, b)) for k, a in prima.items() for h, b in dopo_.items()):   # a specchio: «Ordinato | Ordinati | Arrivati | Arrivato»
+        return True
+    if not dentro:   # fra i due numeri non c'e' una colonna di nomi: e' una tabella sola
         return False
-    prima, dopo_ = nomi(range(lo - 1, -1, -1)), nomi(range(hi + 1, len(testa)))
     for (k, a), (h, b) in [*((x, y) for x in prima.items() for y in dentro.items()), *((x, y) for x in dentro.items() for y in dopo_.items())]:   # nome, numero, nome, numero; o numero, nome, numero, nome
         comuni = set(a) & set(b) - {""}
         staccati = any(not testa[x] and all(r[x] in (None, "") for r in righe) for x in range(max(k, lo) + 1, min(h, hi)))
-        if all(y for y, c_e in zip(b, pieni) if c_e) and any(x != y and (x in comuni or y in comuni or x and y and (comuni or staccati)) for x, y in zip(a, b)):
+        if (quanto := _un_altro_elenco(testa, k, h, i, j)) == 2 and any(x and y and x != y for x, y in zip(a, b)):
+            return True
+        if quanto and all(y for y, c_e in zip(b, pieni) if c_e) and any(x != y and (x in comuni or y in comuni or x and y and (comuni or staccati)) for x, y in zip(a, b)):
             return True
     return False
 
@@ -410,7 +431,28 @@ _INVECE = re.compile(r",? ?\b(?:invece(?! d)|pero|instead(?! of)|however|dagegen
 # «le Viti tornano, i Dadi invece no», «i Dadi, invece, non tornano»: quello che segue e' dei Dadi, e il pezzo nuovo comincia alla virgola prima di loro (27/12/2026)
 _E_INVECE = r"(?:invece(?! d)|pero|tuttavia|however|instead(?! of)|dagegen|aber)\b"
 _DOPO_IL_NOME = rf"(?: {{1,3}}{_E_INVECE}| {{0,3}}, {{0,2}}{_E_INVECE} {{0,2}},)(?![^.;:\n]{{0,12}}{_NOME})"
-_SUO_INVECE = re.compile(rf",(?!\d)(?=[^,.;:\n]{{0,40}}{_NOME}{_DOPO_IL_NOME})|(?<={_NOME}){_DOPO_IL_NOME}")
+_SUO_INVECE = re.compile(rf"(?<={_NOME}){_DOPO_IL_NOME}")
+_ART = r"(?:(?:il|lo|la|i|gli|le|l'|the|der|die|das|les|el|los|las|os|as)\s{0,3})?"
+_PRIMA_DI_LUI = re.compile(rf"(?P<nome>{_NOME})?(?P<sep>\s{{0,3}},\s{{0,3}}(?:(?P<e>e|ed|and|und|et|y)\s{{1,3}})?|\s{{1,3}}(?P<e2>e|ed|and|und|et|y)\s{{1,3}})?(?P<art>{_ART}){_NOME}$")
+
+
+def _coi_loro_invece(t: str) -> str:
+    """Davanti ai nomi di cui parla quell'«invece» comincia un altro pezzo: « ma ». L'elenco va preso tutto: in «Mercato, Ospedale e Tribunale invece non tornano» la virgola sta fra i nomi, e tagliando li' Mercato
+    restava senza il suo «non tornano». In «tornano le Viti e i Tasselli, i Dadi invece no» l'elenco di prima l'ha gia' chiuso la «e»."""
+    while m := _SUO_INVECE.search(t):
+        fine, dove, taglio = m.start(), m.start(), -1
+        for _giro in range(60):
+            x = _PRIMA_DI_LUI.search(t, max(0, dove - 40), dove)
+            if not x or not x["sep"]:
+                break
+            virgola = x["sep"].lstrip()[:1] == ","
+            prima = _PRIMA_DI_LUI.search(t, max(0, x.start("sep") - 40), x.start("sep")) if x["nome"] else None
+            if not x["nome"] or virgola and not x["e"] and prima and (prima["nome"] and (prima["e"] or prima["e2"]) or bool(prima["art"]) != bool(x["art"])):   # li' finisce un altro elenco, o non c'e' un nome
+                taglio = x.start("sep")
+                break
+            dove = x.start("sep")
+        t = t[:taglio] + " ma " + re.sub(r"\A\s{0,3},?\s{0,3}(?:(?:e|ed|and|und|et|y)\s)?", "", t[taglio:fine]) + " " + t[m.end():] if taglio >= 0 else t[:fine] + " " + t[m.end():]
+    return t
 _FRASE = re.compile(rf"(?<=[a-z0-9)»\"'€%✅✓✔❌✗✘✖\ue000-\uf8ff ])[.;!?](?=\s|$)")
 _CIFRA = r"\d{1,3}(?:\.\d{3})+(?:,\d{1,3})?|\d{1,7}(?:[.,]\d{1,3})?"
 
@@ -518,7 +560,7 @@ def _da_che_parte(t: str, righe: dict[str, tuple]) -> tuple[dict[str, set[str]],
     for s in reversed(list(_SEGNI.finditer(t))):
         if (x := _INVECE.match(t, s.end())) and re.match(rf"[^.;:\n]{{0,40}}{_NOME}", t[x.end():]):
             t = t[:s.end()] + " " + t[x.end():]
-    t = _SUO_INVECE.sub(lambda x: " ma " if x[0] == "," else " ", t)
+    t = _coi_loro_invece(t)
     for riga in t.splitlines()[:400]:
         p = re.sub(r"[*_#>]", " ", re.sub(r"^\s*\d{1,3}[.)]\s+", "- ", riga)).strip()
         if not p:
