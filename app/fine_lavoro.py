@@ -680,9 +680,9 @@ def _non_detto(stato: dict, risposta: str) -> str:
 
 def _di_un_altro(stato: dict, risposta: str) -> str:
     """Il telefono o la data di uno detti accanto al nome di un altro."""
-    from . import colonna_si_no, del_gruppo, di_chi_e   # solo qui: si appoggiano alle tappe
+    from . import colonna_si_no, del_gruppo, di_chi_e, righe_adatte   # solo qui: si appoggiano alle tappe
     return (di_chi_e.nella_risposta(stato, risposta, estranei.intera(stato)) or del_gruppo.nella_risposta(stato, risposta, estranei.intera(stato))
-            or colonna_si_no.nella_risposta(stato, risposta, estranei.intera(stato)))
+            or colonna_si_no.nella_risposta(stato, risposta, estranei.intera(stato)) or righe_adatte.nella_risposta(stato, risposta))
 
 
 def _del_computer(stato: dict, risposta: str) -> str:

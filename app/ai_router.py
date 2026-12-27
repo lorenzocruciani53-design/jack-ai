@@ -110,6 +110,7 @@ from . import la_sua_riga  # «la signora Conti, quella con la Panda»: qual e' 
 from . import quale_file  # «la pratica Marchetti», e di Marchetti ce ne sono due: lo chiede l'app
 from . import una_sola_riga  # «21.00» c'e' in cinque righe, e l'utente parla di una: cambia solo quella
 from . import sotto_quale_scheda  # «Vita (cm)» sta sotto «Misure», e davanti c'e' «Lavoro»
+from . import righe_adatte  # «almeno due camere, non piu' di 600 euro, spese comprese»: quali righe no lo sa il codice
 from . import colonna_si_no  # «solo le cose aperte a tutti», e nel foglio c'e' la colonna «Aperto a tutti»
 from . import apre_e_sceglie  # clicca il menu «Capo», e nella spiegazione c'e' scritto «scegli Camicia»
 from . import scelta_vecchia  # «cambialo con quello da 10», e conferma la pagina con «8 anni» ancora scelto
@@ -5754,7 +5755,7 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
             dentro_i_documenti.segna(stato, uno, {suo: esito.get("parole", "")}, {suo} if esito.get("a_meta") else ())
             prezzi, uno = _righe_intere({str(esito.get("nome") or "il documento"): esito}), uno + _le_ore(stato, esito)
             totali_insieme.segna(stato, estranei.intera(stato), {str(esito.get("dove") or ""): "" if esito.get("a_meta") else esito.get("parole", "")})
-            uno += colonna_si_no.nota(stato, estranei.intera(stato), {suo: esito.get("parole", "")})
+            uno += colonna_si_no.nota(stato, estranei.intera(stato), {suo: esito.get("parole", "")}) + righe_adatte.nota(stato, estranei.intera(stato), {} if esito.get("a_meta") else {suo: esito.get("parole", "")})
             mai_aperti.vuoto(stato, suo, esito.get("parole"))
             per_riga = await _un_file_per_riga(stato, pc, {} if esito.get("a_meta") else {suo: esito.get("parole", "")})
             quale_versione.segna(stato, dove := str(esito.get("dove") or ""), esito.pop("parole", ""), esito.get("quando"))
@@ -5801,10 +5802,10 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
         return no
     if azione in ("foglio", "cambia_testo", "sposta_righe") and (no := quale_dei_due.nel_file(stato, a, estranei.chiesto(stato), estranei.intera(stato))):   # «segna che Conti ha pagato», e nel foglio ci sono Conti Sara e Conti Paolo
         return no
-    if azione in ("foglio", "scrivi") and (no := di_chi_e.nel_file(stato, a, estranei.intera(stato)) or del_gruppo.nel_file(stato, a, estranei.intera(stato)) or azione == "scrivi" and colonna_si_no.nel_file(stato, a, estranei.intera(stato))):   # il telefono di uno sulla riga di un altro, o uno che non c'entra
+    if azione in ("foglio", "scrivi") and (no := di_chi_e.nel_file(stato, a, estranei.intera(stato)) or del_gruppo.nel_file(stato, a, estranei.intera(stato)) or azione == "scrivi" and (colonna_si_no.nel_file(stato, a, estranei.intera(stato)) or righe_adatte.nel_file(stato, a, estranei.intera(stato)))):   # il telefono di uno sulla riga di un altro, o uno che non c'entra
         return no
     if azione == "scrivi" and "dati" not in a and not pronto:   # i gazebo tolti, gli orari in fila, il telefono accanto al nome: lo sa anche l'AI, cosi' non li rimette
-        in_piu = colonna_si_no.tolte(stato) + ordine_chiesto.nel_documento(a, estranei.intera(stato)) + nessuno_fuori.col_recapito(stato, a, estranei.intera(stato)) + in_piu
+        in_piu = colonna_si_no.tolte(stato) + righe_adatte.tolte(stato) + ordine_chiesto.nel_documento(a, estranei.intera(stato)) + nessuno_fuori.col_recapito(stato, a, estranei.intera(stato)) + in_piu
     da_vedere = False
     if azione == "foglio" and a.get("che") == "togli":   # se ne va solo la riga che ha detto lui: «Marco Grassi, quello delle cinque», e poi nessun'altra (25/12/2026)
         no, da_vedere = await riga_nominata.prima(stato, a, lambda x: collegamento_pc.chiedi(utente, pc["id"], "file_pc", x, attesa=40))
@@ -6300,7 +6301,7 @@ async def _leggi_documenti(stato: dict, esito: dict, argomenti: dict, pc: dict |
         dentro_i_documenti.segna(stato, pezzo, interi, {str(d.get("dove") or "") for d in tutti if d.get("a_meta")})
     chiesto = estranei.intera(stato)
     return ((f"{len(pezzi)} documenti, letti adesso uno per uno:\n\n" if len(pezzi) > 1 else "") + "\n\n".join(pezzi) + (f"\n\nNON letti {len(no)}: " + " ".join(no) if no else "") + "\n"
-            + colonna_si_no.nota(stato, chiesto, interi) + giorno_per_giorno.nota(stato, chiesto) + ora_nella_riga.nota(stato, [str(d.get("dove") or "") for d in tutti], documento_detto.parole_sue(stato)) + dentro_i_documenti.in_ordine_di_data(chiesto, dentro_i_documenti.di_questi(stato, [str(d.get("dove") or "") for d in tutti])) + quale_versione.nota(stato, chiesto, str(tutti[-1].get("dove") or "") if tutti else "") + per_codice.nota(stato, chiesto)
+            + colonna_si_no.nota(stato, chiesto, interi) + righe_adatte.nota(stato, chiesto, {k: v for k, v in interi.items() if k not in {str(d.get("dove") or "") for d in tutti if d.get("a_meta")}}) + giorno_per_giorno.nota(stato, chiesto) + ora_nella_riga.nota(stato, [str(d.get("dove") or "") for d in tutti], documento_detto.parole_sue(stato)) + dentro_i_documenti.in_ordine_di_data(chiesto, dentro_i_documenti.di_questi(stato, [str(d.get("dove") or "") for d in tutti])) + quale_versione.nota(stato, chiesto, str(tutti[-1].get("dove") or "") if tutti else "") + per_codice.nota(stato, chiesto)
              + quanto_in_tutto.aggiungi(stato, chiesto, _righe_intere({str(d.get("nome") or f"documento {i}"): d for i, d in enumerate(tutti, 1)}))).rstrip("\n") + totali_insieme.insieme(stato) + ore_contate.insieme(stato, chiesto) + await _pezzi_e_prezzi(stato) + entro_quando.segna(stato, chiesto, list(interi.items())) + await _un_file_per_riga(stato, pc, {str(d.get("dove") or ""): d.get("parole", "") for d in tutti if not d.get("a_meta")}) + estranei.RICORDA
 
 
@@ -8819,9 +8820,9 @@ async def _esegui_chiamata(stato: dict, call: dict) -> None:
         tolto += sue
         argomenti, col_nome, no = col_suo_nome.davanti(stato, argomenti, estranei.intera(stato))   # «un liceo per riga», e nella riga il liceo non c'era
         tolto += col_nome
-        if no := no or di_chi_e.nel_file(stato, argomenti, estranei.intera(stato)) or del_gruppo.nel_file(stato, argomenti, estranei.intera(stato)) or colonna_si_no.nel_file(stato, argomenti, estranei.intera(stato)):
+        if no := no or di_chi_e.nel_file(stato, argomenti, estranei.intera(stato)) or del_gruppo.nel_file(stato, argomenti, estranei.intera(stato)) or colonna_si_no.nel_file(stato, argomenti, estranei.intera(stato)) or righe_adatte.nel_file(stato, argomenti, estranei.intera(stato)):
             return risposta(no)
-        tolto += colonna_si_no.tolte(stato) + ordine_chiesto.nel_documento(argomenti, estranei.intera(stato))
+        tolto += colonna_si_no.tolte(stato) + righe_adatte.tolte(stato) + ordine_chiesto.nel_documento(argomenti, estranei.intera(stato))
         argomenti, per_esteso = nomi_colonne.nel_foglio(argomenti, estranei.intera(stato))   # «prezzo_finan» (26/12/2026)
         tolto += per_esteso
         try:
