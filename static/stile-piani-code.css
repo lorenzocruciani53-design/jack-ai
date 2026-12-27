@@ -550,6 +550,8 @@ html[data-animazioni="off"] .code-finestra-sfondo .pannello-conferma { animation
 .pd-anche { padding: 8px 12px; border-bottom: 1px solid var(--bordo); color: var(--muto); font-size: 0.84em; line-height: 1.45; }
 .pp-file.eliminato .pp-file-nome { color: var(--muto); text-decoration: line-through; }
 .pp-numeri { flex: none; display: flex; gap: 6px; }
+.pp-file.pp-tolto { background: var(--bg-tenue); cursor: default; }
+.pp-tolto .pd-annulla .icona { transform: scaleX(-1); }
 .pp-diff { flex: 1; min-height: 0; display: flex; flex-direction: column; animation: code-entra 0.2s ease-out; }
 .pp-diff[hidden] { display: none; }
 .pd-testa { display: flex; align-items: center; gap: 8px; padding: 6px 10px 6px 6px; border-bottom: 1px solid var(--bordo); font-size: 0.86em; }

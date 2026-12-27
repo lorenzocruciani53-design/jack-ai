@@ -839,6 +839,115 @@ await pausa(60);
 ver(su() === 0 && pos() === "Riga 1, col 1", "chiuso e riaperto, dall'inizio", [su(), pos()]);
 '''
 
+# ---------------------------------------------------------------- F7: «Annulla», e ripensarci
+ANNULLA = r'''
+const elenco = pan.querySelector(".pp-elenco"), domanda = () => finestra()?.textContent || "", riga = () => elenco.querySelector(".pp-tolto");
+const nomi = () => [...elenco.querySelectorAll(".pp-file:not(.pp-tolto) .pp-file-nome")].map((x) => x.textContent).join(" ");
+const rispondi = async (si) => { const f = finestra(); f.querySelector(si ? ".btn-confermo" : ".btn-annulla").click(); await finche(() => finestra() !== f); await pausa(60); };
+const annulla = async (nome) => {
+  await finche(() => nomi().split(" ").includes(nome));
+  [...elenco.querySelectorAll(".pp-file:not(.pp-tolto)")].find((b) => b.title === nome).click();
+  await finche(() => pan.querySelector(".pd-annulla") && !pan.querySelector(".pp-diff").hidden);
+  pan.querySelector(".pp-diff .pd-annulla").click();
+  return finche(finestra);
+};
+const NO = (d) => J({ error: "l'ha cambiato anche qualcun altro", conflitto: "cambiato", da: "qualcuno", ...d }, 409);
+let mandate = [], no = null, vecchio = false, copie = {};
+PC.fai = (b) => {
+  mandate.push(b.azione + (b.forza ? "!" : ""));
+  if (b.azione === "riporta") {
+    if (no && !b.forza) return NO(no);
+    copie[b.percorso] = PC.disco.s1[b.percorso];
+    PC.mod.s1 = PC.mod.s1.filter((x) => x !== b.percorso);
+    if (PC.come?.[b.percorso]?.stato === "nuovo") delete PC.disco.s1[b.percorso]; else PC.disco.s1[b.percorso] = "com'era\n";
+    return J({ ok: true, percorso: b.percorso, esito: "tornato com'era all'inizio della sessione", ...(vecchio ? {} : { rimettibile: true }) });
+  }
+  if (no) return NO({ ...no, error: "Intanto " + b.percorso + " è cambiato: non l'ho toccato." });
+  PC.disco.s1[b.percorso] = copie[b.percorso];
+  PC.mod.s1 = [b.percorso, ...PC.mod.s1];
+  return J({ ok: true, percorso: b.percorso });
+};
+await vai("A");
+await menu("File");
+await apriFile("app.js");
+vista("modifiche").click();
+
+no = { anche: [], fuori: true };
+await annulla("app.js");
+ver(/com'era all'inizio/.test(domanda()) && !/altr/.test(domanda()), "la prima domanda e' quella di sempre", domanda());
+await rispondi(true);
+ver(await finche(finestra) && /un altro programma/.test(domanda()) && !/altre chat/.test(domanda()), "se l'ha cambiato un altro programma lo dice, e chiede di nuovo", domanda());
+await rispondi(false);
+ver(mandate.join(" ") === "riporta" && casella.value.startsWith("uno"), "ripensandoci non si tocca niente", mandate);
+
+mandate = [];
+await annulla("app.js");
+await rispondi(true);
+await finche(finestra);
+await rispondi(true);
+ver(await finche(riga) && mandate.join(" ") === "riporta riporta!" && nomi() === "stile.css", "confermando si torna indietro", [mandate, nomi()]);
+ver(riga() === elenco.firstElementChild && riga().textContent.includes("app.js") && casella.value === "com'era\n", "e in cima all'elenco c'e' come ripensarci", elenco.textContent);
+await vai("B");
+ver(await finche(() => nomi() === "main.py") && !riga(), "in un'altra sessione no", elenco.textContent);
+await vai("A");
+await finche(riga);
+no = null; mandate = [];
+riga().querySelector("button").click();
+ver(await finche(() => !riga() && nomi() === "app.js stile.css") && mandate.join(" ") === "rimetti" && await finche(() => casella.value === "uno\ndue\ntre\n"), "«Rimetti» lo rimette, anche nella scheda aperta", [mandate, nomi(), casella.value]);
+
+// Un'altra chat che gia' si sapeva: una domanda sola. Una arrivata adesso: si dice adesso. Tutt'e due le cose: si dicono tutt'e due.
+PC.come = { "app.js": { anche: ["la chat «Colori»"] } };
+await JackCode.caricaPc(); pan.querySelector(".pp-ricarica").click();
+await finche(() => elenco.querySelector(".pp-anche"));
+no = { anche: ["la chat «Colori»"], fuori: false }; mandate = [];
+await annulla("app.js");
+ver(/altre chat/.test(domanda()), "un'altra chat che gia' si sapeva e' nella prima domanda", domanda());
+await rispondi(true);
+ver(await finche(riga) && !finestra() && mandate.join(" ") === "riporta riporta!", "e non la si chiede due volte", [mandate, domanda()]);
+PC.come = null; no = null;
+riga().querySelector("button").click();
+await finche(() => nomi().startsWith("app.js"));
+no = { anche: ["la chat «Colori»"], fuori: true }; mandate = [];
+await annulla("app.js");
+await rispondi(true);
+await finche(finestra);
+const seconda = domanda();
+await rispondi(true);
+await finche(finestra);
+ver(/altre chat/.test(seconda) && /un altro programma/.test(domanda()), "una chat e un programma arrivati adesso: si dicono tutt'e due", [seconda, domanda()]);
+await rispondi(true);
+await finche(riga);
+
+// Poi il file cambia ancora: non c'e' piu' niente da rimettere.
+daSolo("jack-file-pc", { azione: "modifica_file", percorso: "stile.css" });
+await pausa(700);
+ver(riga(), "Jack cambia un altro file: si puo' ancora");
+daSolo("jack-file-pc", { azione: "modifica_file", percorso: "app.js" });
+ver(await finche(() => !riga()), "cambia lo stesso: non piu'");
+no = null;
+await annulla("stile.css");
+await rispondi(true);
+await finche(riga);
+no = { da: "un comando" }; mandate = [];
+riga().querySelector("button").click();
+ver(await finche(() => uno("#avviso")?.textContent.includes("Intanto stile.css è cambiato")) && await finche(() => !riga()), "se l'ha cambiato altro il PC non lo tocca, e lo dice", [mandate, uno("#avviso")?.textContent]);
+
+// Un file creato da Jack, e un Jack.exe di prima.
+PC.disco.s1["nuovo.js"] = "a\n"; PC.mod.s1 = ["nuovo.js", "altro.js"]; PC.come = { "nuovo.js": { stato: "nuovo" } }; no = null;
+PC.disco.s1["altro.js"] = "b\n";
+pan.querySelector(".pp-ricarica").click();
+await annulla("nuovo.js");
+await rispondi(true);
+ver(await finche(riga) && riga().textContent.includes("tolto") && nomi() === "altro.js", "un file nuovo tolto si rimette allo stesso modo", elenco.textContent);
+vecchio = true; no = { da: "la chat «Colori»" }; mandate = [];
+await annulla("altro.js");
+await rispondi(true);
+await finche(finestra);
+ver(/altre chat/.test(domanda()), "con un Jack di prima la domanda e' quella di prima", domanda());
+await rispondi(true);
+ver(await finche(() => !nomi()) && !riga() && mandate.join(" ") === "riporta riporta!", "e «Rimetti» non c'e'", [mandate, elenco.textContent]);
+'''
+
 # ---------------------------------------------------------------- F4, F9: «Esegui»
 ESEGUI = r'''
 const lanciati = () => PC.chieste.filter((x) => x.azione === "attivita_avvia").map((x) => x.comando), pulsanti = () => [".ec-esegui", ".ec-finestra"].map((x) => !pan.querySelector(x).hidden);
@@ -860,7 +969,7 @@ ver(JSON.stringify(await esegui("gioco.pyw")) === '["python3 \\"gioco.pyw\\"",fa
 ver(JSON.stringify(await esegui("server.js")) === '["node \\"server.js\\"",false]', "gli altri come prima", lanciati());
 '''
 
-GRUPPI = [("non salvati", NON_SALVATI), ("usate", USATE), ("anteprima", ANTEPRIMA), ("tastiera", TASTIERA), ("modifiche", MODIFICHE), ("numeri", NUMERI), ("spento", SPENTO), ("seguita", SEGUITA), ("posto", POSTO), ("esegui", ESEGUI)]
+GRUPPI = [("non salvati", NON_SALVATI), ("usate", USATE), ("anteprima", ANTEPRIMA), ("tastiera", TASTIERA), ("modifiche", MODIFICHE), ("numeri", NUMERI), ("spento", SPENTO), ("seguita", SEGUITA), ("posto", POSTO), ("annulla", ANNULLA), ("esegui", ESEGUI)]
 ok = True
 for nome, scenari in GRUPPI:
     if len(sys.argv) > 1 and sys.argv[1] not in nome:

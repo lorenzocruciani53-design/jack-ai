@@ -710,7 +710,7 @@ async def code_anteprima_file(gettone: str, request: Request, percorso: str = ""
 
 @router.post("/api/code/modifiche")
 async def api_code_modifiche(request: Request):
-    """I file che Jack ha cambiato in questa sessione (azione "modifiche", "differenze" o "riporta")."""
+    """I file che Jack ha cambiato in questa sessione (azione "modifiche", "differenze", "riporta" o "rimetti")."""
     user, errore = _utente_code(request)
     if errore:
         return errore
@@ -720,7 +720,7 @@ async def api_code_modifiche(request: Request):
         return trovato
     _, luogo = trovato
     azione = str(body.get("azione") or "modifiche")
-    if azione not in ("modifiche", "differenze", "riporta"):
+    if azione not in ("modifiche", "differenze", "riporta", "rimetti"):
         return JSONResponse({"error": "Azione non valida."}, status_code=400)
     try:
         da = max(0.0, float(body.get("da") or 0))
@@ -878,7 +878,7 @@ def _da_editor(body: dict) -> dict:
     return {**dati, "forza": body.get("forza") is True}
 
 
-_CONFLITTO = ("conflitto", "da", "quando", "chat", "testo", "impronta", "scontri")
+_CONFLITTO = ("conflitto", "da", "quando", "chat", "testo", "impronta", "scontri", "anche", "fuori")
 
 
 def _esito_pc(esito: dict, vecchio: str = "") -> dict | JSONResponse:

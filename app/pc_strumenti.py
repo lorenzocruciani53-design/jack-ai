@@ -465,10 +465,10 @@ _SCRIVE_REGISTRO = threading.Lock()
 
 
 def _annota(radice: Path, percorso: str, copia: str | None, azione: str, chi: insieme.Chi | None = None,
-            segno: str | None = None, toglie: list | None = None) -> None:
+            segno: str | None = None, toglie: list | None = None, **altro) -> None:
     """Una riga del registro. segno: l'impronta del file dopo l'azione ("" = non c'e' piu'); toglie: per «annulla», le
     azioni annullate."""
-    voce = {"id": secrets.token_hex(4), "t": time.time(), "percorso": percorso, "copia": copia, "azione": azione}
+    voce = {"id": secrets.token_hex(4), "t": time.time(), "percorso": percorso, "copia": copia, "azione": azione, **altro}
     if chi:
         voce.update(chat=chi.chat, titolo=chi.titolo)
     if segno is not None:
@@ -794,7 +794,10 @@ def _id(voce: dict):
 def _ancora_valide(voci: list[dict]) -> list[dict]:
     """Le azioni che nessuno ha ancora annullato, dalla piu' vecchia."""
     valide: list[dict] = []
+    ripensati = {v["rimette"] for v in voci if v.get("rimette")}
     for v in voci:
+        if _id(v) in ripensati:
+            continue
         if v.get("azione") in ("crea", "riscrivi", "modifica", "elimina"):
             valide.append(v)
         elif isinstance(v.get("toglie"), list):
@@ -843,8 +846,8 @@ def ripristina(radice: Path, percorso: str, chi: insieme.Chi | None = None, forz
             else "tornato com'era prima", **di_altri}
 
 
-def _torna(radice: Path, p: Path, rel: str, voce: dict, tolte: list, chi: insieme.Chi | None) -> None:
-    """Riporta il file a com'era prima di quell'azione (la versione di adesso finisce tra le copie)."""
+def _torna(radice: Path, p: Path, rel: str, voce: dict, tolte: list, chi: insieme.Chi | None) -> str | None:
+    """Riporta il file a com'era prima di quell'azione. Ritorna la copia della versione di adesso."""
     if voce["azione"] == "crea":
         copia_corrente = _copia(radice, p, sposta=True) if p.exists() else None
     else:
@@ -859,6 +862,7 @@ def _torna(radice: Path, p: Path, rel: str, voce: dict, tolte: list, chi: insiem
     if chi:
         _VISTI.dimentica(chi.chat, _nome(p))  # com'e' adesso non l'ha letto: prima di riscriverlo deve guardarlo
     _annota(radice, rel, copia_corrente, "annulla", chi, _segno_di(p), tolte)
+    return copia_corrente
 
 
 # ------------------------------------------------------------------ anteprima e modifiche
@@ -993,25 +997,59 @@ def differenze(radice: Path, percorso: str, da: float = 0.0, chi: insieme.Chi | 
     return {"percorso": rel, "piu": piu, "meno": meno, "righe": righe[2:3002], **anche}
 
 
+def _da_fuori(radice: Path, p: Path, rel: str, chi: insieme.Chi | None) -> dict:
+    """Chi ha portato il file a una versione che il registro di questa cartella non conosce: un altro programma, o una
+    chat aperta su un'altra cartella. {} = nessuno (o un registro di prima, che non segnava le versioni)."""
+    adesso, segni = _segno_di(p), [v.get("segno") for v in _voci_registro(radice) if v["percorso"] == rel]
+    return _chi_e_stato(radice, p, adesso, chi) if adesso and segni[-1] is not None and adesso not in segni else {}
+
+
 def riporta(radice: Path, percorso: str, da: float = 0.0, chi: insieme.Chi | None = None, forza: bool = False) -> dict:
     """Annulla TUTTE le modifiche di questa sessione a un file da `da` in poi: torna com'era prima (se l'aveva creato
-    Jack, lo toglie). Il file di adesso finisce tra le copie, come sempre. Se intanto ci ha lavorato anche un'altra chat
-    non si tocca niente, a meno di forza (l'utente l'ha visto e va bene cosi')."""
+    Jack, lo toglie). Il file di adesso finisce tra le copie, come sempre. Se intanto ci hanno lavorato altre chat («anche»)
+    o un altro programma («fuori») non si tocca niente, a meno di forza (l'utente l'ha visto e va bene cosi')."""
     p = risolvi(radice, percorso, deve_esistere=False)
     rel = _relativo(radice, p)
     with _lucchetto(p):
         voci, altre = _della_sessione(radice, da, chi, rel).get(rel) or ([], [])
         if not voci:
             raise ErrorePC(f"Jack non ha cambiato {rel} in questa sessione.")
-        if altre and not forza:
-            nomi = " e ".join(_nomi(altre))
-            raise ErrorePC(f"{rel} l'ha cambiato anche {nomi}: tornando indietro si perdono anche quelle modifiche.",
-                           conflitto="cambiato", da=nomi)
+        if not forza:
+            nomi, altro = _nomi(altre), _da_fuori(radice, p, rel, chi)
+            fuori = bool(altro) and not altro["chat"]
+            if altro and not fuori and altro["da"] not in nomi:
+                nomi.append(altro["da"])
+            if nomi or fuori:
+                da = " e ".join([*nomi, altro["da"]] if fuori else nomi)
+                raise ErrorePC(f"{rel} l'ha cambiato anche {da}: tornando indietro si perdono anche quelle modifiche.",
+                               conflitto="cambiato", da=da, anche=nomi, fuori=fuori)
         prima = voci[0]
         utente = insieme.Chi(insieme.editor_di(chi.chat)) if chi else None  # lo fa lui, dal pannello «Modifiche»
-        _torna(radice, p, rel, prima, [_id(v) for v in _voci_registro(radice, float(prima["t"])) if v["percorso"] == rel], utente)
+        copia = _torna(radice, p, rel, prima, [_id(v) for v in _voci_registro(radice, float(prima["t"])) if v["percorso"] == rel], utente)
     return {"percorso": rel, "esito": "tolto (l'aveva creato Jack)" if prima.get("azione") == "crea"
-            else "tornato com'era all'inizio della sessione"}
+            else "tornato com'era all'inizio della sessione", "rimettibile": bool(copia and utente)}
+
+
+def rimetti(radice: Path, percorso: str, chi: insieme.Chi | None = None) -> dict:
+    """L'utente ci ha ripensato: rimette quello che ha appena tolto con «Annulla» dal pannello, se il file e' ancora come
+    l'ha lasciato. Non e' un passo di ripristina: quello, richiamato, torna ancora piu' indietro."""
+    p = risolvi(radice, percorso, deve_esistere=False)
+    rel = _relativo(radice, p)
+    with _lucchetto(p):
+        voci = [v for v in _voci_registro(radice) if v["percorso"] == rel]
+        ultima = voci[-1] if voci else {}
+        if ultima.get("azione") != "annulla" or not insieme.e_editor(ultima.get("chat") or "") or ultima.get("segno") != _segno_di(p):
+            raise ErrorePC(f"Intanto {rel} è cambiato: non l'ho toccato.", conflitto="cambiato")
+        if not ultima.get("copia") or not Path(ultima["copia"]).is_file():
+            raise ErrorePC(f"La copia di {rel} non c'è più.")
+        prima, adesso = p.read_bytes() if p.exists() else None, _copia(radice, p)
+        if not _scrivi_atomico(p, Path(ultima["copia"]).read_bytes(), prima):
+            raise ErrorePC(f"{rel} è cambiato proprio adesso: riprova.")
+        # Per il registro e' come se quell'«annulla» non ci fosse mai stato. Anche il segno e' quello di prima: se il file l'aveva
+        # cambiato un altro programma, il prossimo «Annulla» lo chiede di nuovo.
+        _annota(radice, rel, adesso, "rimetti", insieme.Chi(insieme.editor_di(chi.chat)) if chi else None,
+                voci[-2].get("segno") if len(voci) > 1 else None, [], rimette=_id(ultima))
+    return {"percorso": rel}
 
 
 # ------------------------------------------------------------------ comandi
@@ -1561,6 +1599,8 @@ def _esegui(azione: str, a: dict, chi: insieme.Chi | None) -> dict:
             return {"ok": True, **differenze(radice, percorso, float(a.get("da") or 0), chi)}
         if azione == "riporta":
             return {"ok": True, **riporta(radice, percorso, float(a.get("da") or 0), chi, bool(a.get("forza")))}
+        if azione == "rimetti":
+            return {"ok": True, **rimetti(radice, percorso, chi)}
         if azione == "comando":
             return {"ok": True, "testo": comando(radice, str(a.get("comando") or ""), int(a.get("secondi") or 60),
                                                  str(a.get("ingresso") or ""), str(a.get("segno") or ""), bool(a.get("git_ok")))}
