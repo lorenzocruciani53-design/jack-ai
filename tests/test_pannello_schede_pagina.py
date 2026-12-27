@@ -15,6 +15,7 @@ S.chat.vecchia = [{ role: "user", content: "ciao", created_at: adesso() }];
 S.su["/api/code/pc"] = () => J({ pc: [{ id: "p1", nome: "PC", acceso: true, versione: "24", copia: true }] });
 S.su["/api/code/modifiche"] = () => J({ file: [] });
 S.su["/api/code/editor"] = () => J({ ok: true, attivita: [], voci: [], file: [], testo: "" });
+IDBFactory.prototype.open = () => { throw new Error(); };   // le sessioni temporanee restano in questa pagina: il disco non segue l'orologio della prova, che corre
 let nate = 0;
 S.su["/api/code/sessioni"] = () => { const p = { id: "s" + ++nate, name: "Nata", tipo: "codice", code: "sessione", luogo }; progettiS.push(p); return J(p); };
 S.su["/api/conversations"] = (init) => {
@@ -31,6 +32,7 @@ const sue = (chat) => Object.values(W.schede).filter((x) => x.chat === chat);
 const nasce = (chat, x = {}) => { const n = ++W.n; W.schede[n] = { n, chat, titolo: "", url: "", icona: "", carica: false, errore: "", indietro: false, avanti: false, jack: false }; W.scelta[chat] = n; dice(n, x); return n; };
 window.pywebview = { api: { collega_pc: 1, stato_pc: async () => ({ pc_id: "p1", configurato: true, stato: "collegato", utente: "" }), browser: async (c) => {
   W.chiesti.push(c);
+  await null;   // il programma risponde, e dice le novita', sempre dopo: mai nel mezzo di quello che sta facendo la pagina
   if (c.fai === "posto") W.posto = c;   // dove sta adesso il motore: w 0 = tolto
   if (c.fai === "sessione") {
     if (c.da && W.scelta[c.da]) { sue(c.da).forEach((x) => { x.chat = c.chat; }); W.scelta[c.chat] = W.scelta[c.da]; delete W.scelta[c.da]; }
