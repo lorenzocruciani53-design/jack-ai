@@ -230,8 +230,14 @@ window.PannelloCode = (function () {
     const riposti = new Map(); // le schede delle ultime sessioni lasciate: tornando si ritrovano com'erano
     // Prima del primo messaggio la chat non c'e' ancora: i programmi stanno sotto il nome della sessione, e ogni terminale si ricorda il suo.
     const dove = () => ({ progetto: sessione().id, chat: chat() || "sessione-" + sessione().id });
-    // di: la scheda che lo chiede, con la sua sessione anche se intanto ne hai aperta un'altra.
-    const editor = (azione, dati = {}, di = dove()) => api("/api/code/editor", { json: { progetto: di.progetto, chat: di.chat, azione, ...dati } });
+    // di: la scheda che lo chiede, con la sua sessione anche se intanto ne hai aperta un'altra. Una risposta interrotta a meta' e' come il filo che
+    // cade: si legge tutta qui, cosi' chi l'ha chiesta riprova invece di fermarsi per sempre.
+    const editor = async (azione, dati = {}, di = dove()) => {
+      const r = await api("/api/code/editor", { json: { progetto: di.progetto, chat: di.chat, azione, ...dati } });
+      if (!r.ok) return r;
+      const d = await r.json();
+      return { ok: true, status: r.status, json: () => d };
+    };
     const perche = (r) => (r?.status ? erroreDa(r) : "Connessione assente: riprova.");
     const attendi = (ms) => new Promise((v) => setTimeout(v, ms));
     // Come un comando lascia la sua scheda: l'ambiente attivato, e la cartella se si e' spostato.

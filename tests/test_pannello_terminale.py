@@ -182,6 +182,18 @@ await pausa(8000);
 PC.stato = 400; PC.giu = "";
 const primaDi = righe().at(-1);
 ver(await finche(() => righe().at(-1) > primaDi + 5, 40000) && difila(righe()) && !stop.hidden, "lo stesso se e' il server a ripartire");
+const interaT = S.su["/api/code/editor"];
+let interrotte = 0;
+S.su["/api/code/editor"] = async (init) => { // la risposta comincia, e il filo cade prima della fine
+  const r = await interaT(init);
+  if (JSON.parse(init.body).azione !== "attivita_leggi" || interrotte > 1) return r;
+  interrotte++;
+  return { ok: true, status: 200, json: async () => { throw new TypeError("network error"); } };
+};
+await finche(() => interrotte === 2, 20000);
+const aMeta = righe().at(-1);
+ver(await finche(() => righe().at(-1) > aMeta + 5, 20000) && difila(righe()) && !stop.hidden, "una risposta interrotta a meta' non ferma la lettura", [interrotte, righe().slice(-3)]);
+S.su["/api/code/editor"] = interaT;
 PC.prog[1].comando = "altro"; // Jack sul PC e' ripartito: i numeri ricominciano e l'1 adesso e' un altro programma
 PC.prog[1].testo += "roba d'altri\n";
 ver(await finche(() => stop.hidden) && !scritto().includes("roba d'altri"), "un altro programma con lo stesso numero non si attacca alla scheda", scritto().slice(-200));
