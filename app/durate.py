@@ -64,7 +64,7 @@ def correggi(campi: dict, documenti: dict) -> list[str]:
     return fatte
 
 
-def nei_passi(passi: list[dict], documenti: dict) -> list[str]:
+def nei_passi(passi: list[dict], documenti: dict, detto: str = "") -> list[str]:
     """Una fila che riempie una scheda sola: gli stessi conti."""
     campi, dove, fatte = {}, {}, []
     for p in passi:
@@ -72,7 +72,8 @@ def nei_passi(passi: list[dict], documenti: dict) -> list[str]:
             campi.setdefault(str(p["nome"]), p["testo"])
             dove.setdefault(str(p["nome"]), p)
     prima = dict(campi)
-    fatte = correggi(campi, documenti) if len(campi) > 1 else []
+    from . import numeri_del_documento   # solo qui: si appoggia a questo
+    fatte = correggi(campi, documenti) + numeri_del_documento.correggi(campi, documenti, detto) if len(campi) > 1 else []
     for k, v in campi.items():
         if v != prima[k]:
             dove[k]["testo"] = v

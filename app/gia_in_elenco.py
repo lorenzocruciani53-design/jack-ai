@@ -17,6 +17,7 @@ from .quale_riga import liscio
 _AVVISA = re.compile(r"\bgia\b|\bdoppi\w*|\bdoppion\w*|\bdue volte\b|\balready\b|\btwice\b|\bduplicat\w*|\bschon\b|\bdoppelt\w*|\bdeja\b|\bya (?:esta|lo|la|tenemos|hay)\b|\bduplicad\w*|\bja (?:esta|temos|existe|tinhamos)\b")
 _CASELLA = re.compile(r"\b(?:manc\w+|incomplet\w*|missing|incomplete|fehl\w*|unvollstandig\w*|manqu\w+|falta\w*|faltan\w*)\b")
 _MANCA = re.compile(r"\b(?:manca|mancano|mancante|mancanti|missing|fehlt|fehlen|manque|manquent|falta|faltan|faltam)\b")
+_MAI_DOPPIA = re.compile(r"\bnon (?:(?:mi|ci|me ne|ne|gli|le) )?(?:far\w*|fare|crear\w*|aggiunger\w*|metter\w*|registrar\w*|voglio|servono?|voglio avere)\b[^.!?\n]{0,20}\b(?:un'altra|un altro|altr[aeio]|due|doppi\w*|second[ao]|nuov[ao])\b")   # «se è così non fargli un'altra scheda»
 _NIENTE = re.compile(r"\b(?:non|niente|nulla|nessun\w*|not|nothing|none|no|nicht|nichts|kein\w*|rien|ne|nada|nao)\b")
 
 
@@ -34,6 +35,23 @@ def manca(righe: list[dict]) -> list[str]:
                     r[k] = "sì"
                     fatte.append(f"«{k[:40]}» = sì per «{str(next(iter(r.values())))[:50]}»: nella stessa scheda c'e' scritto «{nota.strip()[:90]}»")
                     break
+    return fatte
+
+
+def con_la_casella(elenco: dict, righe: list[dict], documenti: dict) -> list[str]:
+    """Come manca_nel_documento, quando l'AI la casella «Mancano dei pezzi» non l'ha nemmeno nominata: la scheda restava indietro, con «Manca un gufo blu» scritto nelle note (AI vera, 27/12/2026)."""
+    caselle = [v[1] for v in elenco.values() if v[0] == "casella" and v[1] and _CASELLA.search(liscio(v[1])[:80])]
+    if len(caselle) != 1:
+        return []
+    fatte = []
+    for r in righe:
+        if any(_CASELLA.search(liscio(str(k))[:80]) for k in r):
+            continue
+        r[caselle[0]] = "no"
+        if sue := manca([r]) or manca_nel_documento([r], documenti):
+            fatte += sue
+        else:
+            del r[caselle[0]]
     return fatte
 
 
@@ -64,10 +82,12 @@ def c_e_gia(stato: dict, elenco: dict, righe: list[dict]) -> list[tuple[dict, st
         if "|" in riga:
             for cella in riga.split("|")[:3]:
                 viste.setdefault(liscio(cella).strip(), []).append(" ".join(riga.split()))
+    mai = bool(_MAI_DOPPIA.search(liscio(estranei.intera(stato) or "")[:6000]))   # detto chiaro: rimandata uguale non diventa una scheda doppia (AI vera, 27/12/2026: «Pirati a Merenda» tre volte)
+    aperta = {liscio(str(v[2] or "")).strip() for v in elenco.values() if v[0] == "campo di testo"} if not _SCHEDA_NUOVA.search(liscio((stato.get("titoli_pc") or [""])[-1])) else set()   # la sua scheda e' gia' davanti: si sta cambiando quella
     gia, fuori = stato.setdefault("dette_gia_in_elenco", set()), []   # chi non arriva a dirlo lo disdice con non_detto()
     for r in righe:
         nome = liscio(str(next((v for k, v in r.items() if k.lower() != "riga" and isinstance(v, str) and v.strip()), ""))).strip()
-        if len(re.findall(r"[a-z]", nome)) >= 4 and len(trovate := viste.get(nome, [])) == 1 and nome not in gia:
+        if len(re.findall(r"[a-z]", nome)) >= 4 and (trovate := viste.get(nome, [])) and (len(trovate) == 1 and nome not in gia or mai and nome not in aperta):
             gia.add(nome)
             fuori.append((r, trovate[0]))
     return fuori

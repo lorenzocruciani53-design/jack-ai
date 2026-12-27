@@ -11,7 +11,7 @@ from __future__ import annotations
 import json
 import re
 
-from . import campi_della_scheda, col_suo_nome, come_nel_foglio, del_gruppo, durate, elenco_visto, estranei, fine_lavoro, gia_in_elenco, ha_risposto, passi_pc, pc_pagina, quanto_in_tutto, rimaste_fuori
+from . import campi_della_scheda, col_suo_nome, come_nel_foglio, del_gruppo, durate, elenco_visto, estranei, fine_lavoro, gia_in_elenco, ha_risposto, numeri_del_documento, passi_pc, pc_pagina, quanto_in_tutto, rimaste_fuori
 from .quale_riga import liscio
 
 NOME = "pc_ognuno"
@@ -505,7 +505,9 @@ async def _compila(stato: dict, a: dict, dove: str, uno, dico) -> str:
         return ("Errore: non ho registrato niente. " + (f"Nel modulo davanti non c'e' {', '.join(f'«{m[:40]}»' for m in mancano[:5])}. " if mancano else f"Non c'e' il pulsante «{pulsante[:40]}». ")
                 + (f"I campi sono: {', '.join(f'«{c[:40]}»' for c in campi[:25])}. " if campi else "Qui non ci sono campi: apri prima il modulo, o metti in «apri» il pulsante che lo apre. ") + (f"I pulsanti: {', '.join(f'«{b[:40]}»' for b in bottoni[:15])}." if bottoni else ""))
     campi_della_scheda.solo_per(elenco, da_fare, stato.get("documenti_letti") or {}, estranei.intera(stato))
-    messe = gia_in_elenco.manca(da_fare) + gia_in_elenco.manca_nel_documento(da_fare, stato.get("documenti_letti") or {}) + [x for r in da_fare for x in durate.correggi(r, stato.get("documenti_letti") or {})]
+    messe = gia_in_elenco.con_la_casella(elenco, da_fare, stato.get("documenti_letti") or {}) + [x for r in da_fare for x in numeri_del_documento.correggi(r, stato.get("documenti_letti") or {}, estranei.intera(stato))]
+    nomi = list(dict.fromkeys([*nomi, *(k for r in da_fare for k in r if k.lower() != "riga")]))
+    messe += gia_in_elenco.manca(da_fare) + gia_in_elenco.manca_nel_documento(da_fare, stato.get("documenti_letti") or {}) + [x for r in da_fare for x in durate.correggi(r, stato.get("documenti_letti") or {})]
     corrette = come_nel_foglio.correggi(stato, da_fare, lambda k: _campo(elenco, k), estranei.intera(stato))
     fuori: list[tuple[dict, str]] = []
     for r in da_fare:   # una voce che nella tendina non c'e' si scopre adesso, non alla quarta riga

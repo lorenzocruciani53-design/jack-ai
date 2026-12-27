@@ -514,6 +514,59 @@ ver(RF_.nota(s3_, "Fatto, ci sono tutti.") == "" and RF_.verita(s3_, "Fatto.") =
 r_ = [{"Titolo": "Il Mulino Matto", "Giocatori, minimo": "1", "Giocatori, massimo": "2"}]
 CS.solo_per({1: ("campo di testo", "Giocatori, minimo", ""), 2: ("campo di testo", "Giocatori, massimo", "")}, r_, {"a": LETTERA})
 ver(r_[0]["Giocatori, minimo"] == "2", "«solo per due»: anche il minimo e' due", r_)
+# ---------------------------------------------------------------- la ludoteca del 27/12/2026: un «no» dell'app contato per un sì, i numeri di un altro gioco, la scheda doppia
+from app import numeri_del_documento as ND, ragionamento as RA, tabelle as TB  # noqa: E402
+ver(RA.fallito("pc_clicca_elemento", "NON SALVATO ANCORA: di «Gufi» il documento dice che manca qualcosa") and RA.fallito("pc_clicca_elemento", "NON SALVATO: «Gufi» c'e' gia'"), "«NON SALVATO» e' un no")
+q_ = RA.Quaderno("x")
+q_.registra("pc_clicca_elemento", {"nome": "Salva"}, "NON SALVATO ANCORA: manca la spunta")
+ver(not q_.gia_fallito("pc_clicca_elemento", {"nome": "Salva"}), "messa la spunta, «Salva» si ripreme")
+class ConUnNo(Ludoteca):
+    async def uno(self, stato, nome, a):
+        if nome == "pc_clicca_elemento" and a.get("nome") == "Salva" and self.dentro["Titolo"] == "Gufi" and self.aperta:
+            return "NON SALVATO ANCORA: di «Gufi» il documento dice che manca qualcosa, e la casella non e' spuntata."
+        return await super().uno(stato, nome, a)
+L_, s_ = ConUnNo(False), {"pc_id": "PC1", "chiesto": "Metti i giochi nel catalogo"}
+r_ = asyncio.run(O.esegui(s_, {"dove": "schermo", "fai": "compila", "pulsante": "Salva", "righe": [{"Titolo": "Nebbia", "Scaffale": "D"}, {"Titolo": "Gufi", "Scaffale": "D"}, {"Titolo": "Mulino", "Scaffale": "D"}]}, L_.uno))
+ver(L_.giochi[1:] == ["Nebbia | D | 1"] and "REGISTRATE 1 RIGHE SU 3, POI FERMO («Gufi" in r_, "una riga che l'app non ha salvato non e' registrata", (L_.giochi, r_[:300]))
+DOC_ = {"l": "La Volpe Smemorata. Da 3 a 8 giocatori, dai 10 anni. Un'ora e mezza.\nLa Torre dei Gufi. Da 2 a 4 giocatori, dai 6 anni. Manca un gufo blu, ma si gioca lo stesso.\nIsole di Nebbia. Si gioca da 2 a 5, dagli 8 anni in su."}
+def _numeri(detto="", **altro):
+    r = {"Titolo": "La Volpe Smemorata", "Giocatori, minimo": "2", "Giocatori, massimo": "4", "Età minima (anni)": "8", "Copie": "1", **altro}
+    ND.correggi(r, DOC_, detto)
+    return [r[k] for k in ("Giocatori, minimo", "Giocatori, massimo", "Età minima (anni)", "Copie")]
+ver(_numeri() == ["3", "8", "10", "1"], "giocatori ed eta' sono quelli della sua riga", _numeri())
+ver(_numeri(Titolo="Isole di Nebbia") == ["2", "5", "8", "1"], "«si gioca da 2 a 5, dagli 8 anni in su»", _numeri(Titolo="Isole di Nebbia"))
+ver(_numeri(Titolo="Un gioco mai visto") == ["2", "4", "8", "1"] and _numeri("mettilo per 4 al massimo")[1] == "4", "di una voce che non c'e', o di un numero detto dall'utente, non si tocca niente")
+ver(ND.correggi({"Nome": "Corso Nuoto", "Partecipanti, minimo": "4"}, {"a": "Corso Nuoto. Da 6 a 10 anni, da 5 a 12 partecipanti, da 3 a 4 volte"}) == [], "due forchette: zitto")
+MA_ = {1: ("campo di testo", "Titolo", ""), 2: ("casella", "Mancano dei pezzi", "non spuntata")}
+r_ = [{"Titolo": "La Torre dei Gufi", "Copie": "1"}, {"Titolo": "Isole di Nebbia", "Copie": "1"}, {"Titolo": "Altro", "Note": "Manca un dado"}]
+G.con_la_casella(MA_, r_, DOC_)
+ver([x.get("Mancano dei pezzi") for x in r_] == ["sì", None, "sì"], "la casella che l'AI non ha nominato la mette l'app, solo dove manca qualcosa", r_)
+NO_ = "Mettili nel catalogo. Uno mi sa che ce l'avevamo già: se è così non fargli un'altra scheda, aggiungi solo le copie"
+for chi_, quante_ in ((NO_, [1, 1, 1]), ("Mettili nel catalogo, uno ce l'avevamo già", [1, 0, 0])):
+    s_, _d = _confronta(chi_, "Una riga.")
+    e_ = O.elenco_visto._elenco(s_, "pc_clicca_elemento", {})
+    ver([len(G.c_e_gia(s_, e_, [{"Titolo": "Pirati a Merenda"}])) for _ in range(3)] == quante_, f"rimandata uguale: {chi_[-40:]}")
+s_, e_ = _confronta(NO_, "x")[0], {**e_, 40: ("campo di testo", "Titolo", "Pirati a merenda")}
+ver([len(G.c_e_gia(s_, e_, [{"Titolo": "Pirati a Merenda"}])) for _ in range(2)] == [1, 0], "la sua scheda e' aperta: si cambia")
+def _riga(celle, larga=True):
+    x, fuori_ = 0, [{"n": celle[0], "t": "ListItem", "z": (0, 0, 800, 20)}]
+    for n_, c_ in enumerate(celle):
+        fuori_.append({"n": c_, "t": "Text", "z": (0, 0, 800, 20) if larga and not n_ else (x, 0, x + 90, 20)})
+        x += 100
+    return [t for t, _z in TB._senza_doppi(fuori_[1:])]
+for c_ in (["11", "Isole di Fuoco", "2 - 5", "1", "Completo"], ["1", "Il Gatto", "A", "1", "Completo"], ["12", "Domino", "2", "1"]):
+    ver(_riga(c_) == c_ and _riga(c_, False) == c_, f"nessuna casella si perde: {c_[0]}", _riga(c_))
+ver(TB._senza_doppi([{"n": "Mario Rossi", "t": "DataItem", "z": (0, 0, 100, 20)}, {"n": "Mario Rossi", "t": "Text", "z": (5, 2, 90, 18)}, {"n": "Rossi", "t": "Text", "z": (50, 2, 90, 18)}, {"n": "Roma", "t": "DataItem", "z": (100, 0, 200, 20)}])
+    == [("Mario Rossi", (0, 0, 100, 20)), ("Roma", (100, 0, 200, 20))], "la casella di una pagina e la scritta che ha dentro: una volta sola")
+# ogni «NON …» che l'app puo' rispondere o e' riconosciuto come un no, o sta qui sotto perche' vuol dire un'altra cosa
+import pathlib  # noqa: E402
+ALTRO_ = ("NON ANCORA MANDATO", "NON ANCORA STAMPATO", "NON C'E'", "NON CAMBIATA", "NON E' FINITA", "NON E' VERO", "NON ERA APERTO", "NON GUARDATO", "NON HO FATTO UN FILE NUOVO", "NON MENTIRE", "NON MOSTRATO", "NON RIAPERTA", "NON SERVE", "NON TROVATO")
+nuovi_ = set()
+for f_ in pathlib.Path(O.__file__).parent.glob("*.py"):
+    for m_ in re.finditer(r"""(?:return \(?|= \(?|else )f?["'](NON [A-Z' ]{3,40}[^"'\n]{0,60})""", f_.read_text(encoding="utf-8")):
+        if not m_[1].startswith(ALTRO_) and not RA.fallito("pc_clicca_elemento", m_[1] + " parole" * 60):
+            nuovi_.add((f_.name, m_[1][:60]))
+ver(not nuovi_, "ogni «NON …» dell'app e' riconosciuto come un no", sorted(nuovi_))
 TRE = [{"Titolo": "Nebbia", "Scaffale": "D"}, {"Titolo": "VOLPE", "Scaffale": "D"}, {"Titolo": "Gufi", "Scaffale": "D"}]
 for detto_, giusti in (("Metti i giochi nel catalogo, uno mi sa che ce l'avevamo già", ["Nebbia | D | 1", "Gufi | D | 1"]), ("Metti i giochi nel catalogo", ["Nebbia | D | 1", "VOLPE | D | 1", "Gufi | D | 1"])):
     L_, s_ = Ludoteca(False), {"pc_id": "PC1", "chiesto": detto_, "user_message": detto_}
