@@ -22,6 +22,7 @@
     // File gia' scelti da allegare o messaggi in coda: ricaricando andrebbero persi.
     if (typeof fileInAttesa !== "undefined" && fileInAttesa.length) return false;
     if (typeof codaMessaggi !== "undefined" && codaMessaggi.length) return false;
+    if (window.PannelloCode?.aspetta?.()) return false; // lo stesso per i comandi in fila nel Terminale di Jack Code
     const b = document.body.classList;
     if (b.contains("scrivendo") || b.contains("voce-attiva") || b.contains("trascinando")) return false;
     // La lavagna aperta (dentro puo' esserci testo cambiato), un messaggio che stai correggendo, una chat che rinomini.

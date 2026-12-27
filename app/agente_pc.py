@@ -433,6 +433,8 @@ async def collegati(server: str, codice: str, fermo: threading.Event | None = No
             await asyncio.sleep(1)
 
     ritrova_browser()
+    if os.name != "nt":
+        threading.Thread(target=pc_strumenti.leggi_strade, daemon=True, name="jack-strade").start()
 
     async def rispondi(ws, dati: dict) -> None:
         if in_pausa():

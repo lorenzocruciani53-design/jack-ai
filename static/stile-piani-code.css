@@ -738,8 +738,11 @@ body.app-code.code-home #btn-nuova-chat-header { display: none; }
 .pt-stop { flex: none; height: 28px; padding: 0 12px; border: 1px solid var(--bordo); border-radius: 999px; background: none; color: var(--testo); font: inherit; font-size: 0.82em; cursor: pointer; }
 .pt-stop:hover { background: var(--bg-tenue); }
 .pt-stop[hidden] { display: none; }
+.pt-stop:disabled { opacity: 0.5; cursor: default; }
 .pt-uscita { cursor: text; }
+.pt-fila { color: var(--accento); font-weight: 600; opacity: 0.5; }
 .pt .pt-riga { padding: 9px 12px; }
+.pt .pt-riga > span { max-width: 60%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* ---- Attivita' in background */
 .pa { gap: 6px; padding: 10px; overflow: auto; }
@@ -750,7 +753,7 @@ body.app-code.code-home #btn-nuova-chat-header { display: none; }
 .pa-testi { flex: 1; min-width: 0; }
 .pa-nome, .pa-ultima { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--font-codice); }
 .pa-nome { font-size: 0.85em; font-weight: 600; }
-.pa-sotto { margin-top: 2px; color: var(--muto); font-size: 0.8em; }
+.pa-sotto { margin-top: 2px; color: var(--muto); font-size: 0.8em; overflow-wrap: anywhere; }
 .pa-ultima { margin-top: 5px; color: var(--muto); font-size: 0.78em; }
 .pa-azioni { flex: none; display: flex; }
 html[data-animazioni="off"] :is(.pb-casa, .pb-scheda.carica .pb-icona::after) { animation: none; }

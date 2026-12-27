@@ -153,6 +153,9 @@ async def prove():
     ver("Errore" in await ai_router._esegui_pc(st, "mostra_sezione", {"sezione": "x"}) and len(visti) == 1, "una sezione che non c'e'")
     st["luogo_pc"]["telefono"] = True
     ver("telefono" in await ai_router._esegui_pc(st, "mostra_sezione", {"sezione": "file"}) and len(visti) == 1, "al telefono lo racconta")
+    due = [ai_router._detto_acceso({"n": n, "comando": "npm run dev", "cartella": d, "accesa": True, "secondi": 5}) for n, d in ((3, ""), (4, "C:\\prova\\sotto"))]
+    ver(due == ["Programma 3 (npm run dev): acceso, da 5 secondi.", "Programma 4 (npm run dev, nella cartella C:\\prova\\sotto): acceso, da 5 secondi."],
+        "due programmi uguali in cartelle diverse Jack li distingue", due)
     return c
 
 for t, atteso in {"Fammi vedere che cosa hai cambiato nei file": "modifiche", "mostrami le modifiche": "modifiche", "ok, apri il terminale": "terminale",
