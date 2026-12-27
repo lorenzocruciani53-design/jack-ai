@@ -659,7 +659,7 @@ window.PannelloCode = (function () {
         terminali.forEach((t) => { if (!t.gira && !t.passi.length) t.giro = null; }); // chi ha ancora da fare va avanti da solo
         const suoi = riposti.get(adesso);
         riposti.delete(adesso);
-        if (/\/./.test(prima || "") && terminali.some((t) => t.righe.length)) riposti.set(prima, { terminali, qui });
+        if (/\/./.test(prima || "") && terminali.some((t) => t.righe.length || t.storia.length || t.n)) riposti.set(prima, { terminali, qui }); // vuota per «cls» ha sempre la sua cartella
         if (riposti.size > 8) riposti.delete(riposti.keys().next().value);
         terminali = suoi?.terminali || [];
         qui = null;
