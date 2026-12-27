@@ -32,6 +32,7 @@ const FA = { // quello che fa ogni programma: p.dice scrive, p.finisce lo chiude
   "lungo": (p) => { p.dice(Array.from({ length: 4000 }, (_, i) => `riga ${i + 1}\n`).join("")); p.finisce(0); },
   "enorme": (p) => { p.dice(Array.from({ length: 40000 }, (_, i) => `riga ${i + 1}\n`).join("")); p.finisce(0); },
   "dove": (p) => { p.dice(`python ${p.amb.nome || "del PC"}, porta ${p.amb.PORT || "solita"}\n`); p.finisce(0); },
+  "source installa.sh": (p) => { p.dice("passo 1\n"); setTimeout(() => { if (!p.accesa) return; p.dice("passo 2\n"); p.ambiente = (PC.ambienti[p.scheda] ||= {}).nome = "dati"; p.qui = "C:\\prova\\sotto"; p.finisce(0); }, 30000); }, // prepara la scheda, con calma
   "barra": (p) => { let i = 0; p.dice("scarico\n"); p.giro = setInterval(() => { p.dice(`\r${i += 10}% ###`); if (i === 100) { p.dice("\r100%\nfatto\n"); p.finisce(0); } }, 200); },
 };
 function avvia(b) {
@@ -58,7 +59,7 @@ function avvia(b) {
   return p;
 }
 const cambia = (amb, riga) => { const m = riga.match(/^set (\w+)=(.*)$/); if (m) amb[m[1]] = m[2]; else if (/activate/.test(riga)) amb.nome = riga === "deactivate" ? "" : ".venv"; return amb; };
-const scheda = (p) => ({ n: p.n, comando: p.comando, cartella: p.cartella, ...(!PC.vecchio && { scheda: p.scheda, ambiente: p.ambiente ?? null }), di: p.di, accesa: p.accesa, codice: p.codice, fermata: p.fermata, secondi: Math.round((Date.now() - p.nato) / 1000), ultima: "", indirizzo: p.indirizzo });
+const scheda = (p) => ({ n: p.n, comando: p.comando, cartella: p.cartella, ...(!PC.vecchio && { scheda: p.scheda, ambiente: p.ambiente ?? null, qui: p.qui || "" }), di: p.di, accesa: p.accesa, codice: p.codice, fermata: p.fermata, secondi: Math.round((Date.now() - p.nato) / 1000), ultima: "", indirizzo: p.indirizzo });
 S.su["/api/code/editor"] = async (init) => {
   const b = JSON.parse(init.body);
   if (!b.azione.startsWith("attivita_")) return J({ ok: true, voci: [], file: [], testo: "" });
@@ -71,8 +72,11 @@ S.su["/api/code/editor"] = async (init) => {
   if (sua && !PC.cartelle.has(sua)) return J({ error: `La cartella ${sua} non c'è più: adesso sei in quella della sessione.` }, 400);
   if (b.azione === "attivita_avvia" && !PC.vecchio) {
     if (b.pronta && !PC.ambienti[b.scheda]) return J({ error: "Jack sul PC è ripartito e ha perso quello che avevi attivato in questa scheda: attivalo di nuovo, poi ripeti il comando." }, 400);
-    const male = /manca/.test(b.comando);
-    if (b.prepara) return J({ ok: true, n: 0, accesa: false, codice: Number(male), testo: male ? "Impossibile trovare il percorso specificato.\n" : "", ambiente: (male ? PC.ambienti[b.scheda] || {} : cambia(PC.ambienti[b.scheda] ||= {}, b.comando.replace(/^cd \/d "[^"]*" && /, ""))).nome || "" });
+    const male = /manca/.test(b.comando), solo = b.comando.replace(/^cd \/d "[^"]*" && /, "");
+    if (b.prepara && !FA[solo]) {
+      const amb = male ? PC.ambienti[b.scheda] : cambia(PC.ambienti[b.scheda] ||= {}, solo);
+      return J({ ok: true, n: 0, accesa: false, codice: Number(male), testo: male ? "Impossibile trovare il percorso specificato.\n" : "", scheda: b.scheda, ambiente: amb ? amb.nome || "" : null, qui: "" });
+    }
   }
   if (b.azione === "attivita_avvia") { const p = avvia(b); return J({ ok: true, ...scheda(p), testo: p.testo, da: 0, a: p.testo.length }); }
   const p = PC.prog[b.numero];
@@ -563,6 +567,17 @@ const sbagliate = [];
 for (const r of siPrepara) if (await riconosce(r) !== true) sbagliate.push(r);
 for (const r of noPrepara) if (await riconosce(r) !== false) sbagliate.push(r);
 ver(!sbagliate.length, "si riconosce chi prepara le variabili, e non chi gli assomiglia", sbagliate);
+await entra("s1", "T5n");
+["manca\\Scripts\\activate", "dove"].forEach(scrivi);
+ver(await finche(() => scritto().endsWith("python del PC, porta solita\n")) && !uscita.querySelector(".info") && !scritto().includes("attivalo di nuovo"), "in una scheda nuova un'attivazione che non riesce non ferma i comandi dopo", scritto());
+await libero();
+scrivi("source installa.sh");
+ver(await finche(() => scritto().endsWith("passo 1\n")) && !stop.hidden && segno.textContent === "›", "«source installa.sh» si legge mentre lavora, e si puo' fermare", scritto());
+await pausa(25000);
+ver(!stop.hidden && await finche(() => stop.hidden, 8000) && scritto().endsWith("passo 2\n") && segno.textContent === "(dati) sotto ›", "dura quanto serve, e alla fine la scheda resta come l'ha lasciata", [scritto(), segno.textContent]);
+scrivi("dove");
+ver(await finche(() => scritto().endsWith("python dati, porta solita\n")) && comandi().at(-1) === 'cd /d "C:\\prova\\sotto" && dove', "anche per i comandi dopo", comandi().at(-1));
+await libero();
 PC.vecchio = true;
 await entra("s2", "T5v");
 scrivi("set PORT=5000 && dove");

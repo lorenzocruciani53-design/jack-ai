@@ -201,10 +201,38 @@ try:
         ver(dice("sys.prefix.endswith('.venv'), os.environ['PORT']", "ps")["testo"].strip() == "True 5000", "e «$env:PORT = …»")
     r = prepara("deactivate")
     ver(r["codice"] == 0 and r["ambiente"] == "" and dice("sys.prefix.endswith('.venv'), os.environ['PORT']")["testo"].strip() == "False 4000", "«deactivate» toglie l'ambiente e basta", r)
-    lento, attivita.PREPARA = attivita.PREPARA, 1.0
-    inizio, r = time.time(), prepara(f"{PY} server.py")
-    attivita.PREPARA = lento
-    ver(time.time() - inizio < 8 and r["codice"] and "Fermato dopo 1 secondi" in r["testo"], "quello che non finisce si ferma", r)
+    ver(prepara(("nonce\\Scripts\\activate" if WIN else ". nonce/bin/activate"), "nuova")["ambiente"] is None and prepara(f"set OS={os.environ['OS']}" if WIN else "export PATH", "nuova")["ambiente"] is None,
+        "se non riesce, o non cambia niente, in una scheda nuova non c'e' niente di preparato")
+    # «source installa.sh»: puo' lavorare per minuti e fare domande. E' un programma come gli altri, e alla fine lascia le sue variabili.
+    (casa / "installa.bat").write_text("@echo off\necho passo 1\nset /p NOME=Nome? \nset FATTO=%NOME%\ncd sotto\n")
+    (casa / "installa.sh").write_text("echo passo 1\nprintf 'Nome? '\nread NOME\nexport FATTO=$NOME\ncd sotto\n")
+    INSTALLA = ".\\installa.bat" if WIN else ". ./installa.sh"
+    inizio, r = time.time(), prepara(INSTALLA, "lunga")
+    n = r["n"]
+    ver(n and r["accesa"] and "passo 1" in r["testo"] and time.time() - inizio < 8 and n in [x["n"] for x in usa("elenco", "V")["attivita"]], "quello che dura si vede come ogni programma, e non si ferma da solo", r)
+    usa("scrivi", "V", numero=n, testo="Verdolini")
+    finche(lambda: not usa("leggi", "V", numero=n)["accesa"])
+    r = usa("leggi", "V", numero=n)
+    ver(r["codice"] == 0 and r["qui"] == str(sotto) and r["ambiente"] == "" and r["testo"].replace("\n", "") == "passo 1Nome? ", "gli si risponde, e delle sue variabili non si legge niente", r)
+    ver(dice("os.environ['FATTO']", "lunga")["testo"].strip() == "Verdolini", "ma ai comandi dopo valgono")
+    n = prepara(INSTALLA, "ferma")["n"]
+    usa("ferma", "V", numero=n)
+    finche(lambda: not usa("leggi", "V", numero=n)["accesa"])
+    r = usa("leggi", "V", numero=n)
+    ver(r["fermata"] and r["ambiente"] is None and ("V", "ferma") not in attivita._SCHEDE, "e si ferma con «Ferma»", r)
+    subito, attivita.SUBITO = attivita.SUBITO, 0
+    r = prepara(SET.format("CHIAVE", "segreta"), "lenta")
+    attivita.SUBITO = subito
+    finche(lambda: not usa("leggi", "V", numero=r["n"])["accesa"])
+    ver(r["n"] and "segreta" not in str(usa("elenco", "V")) + str(usa("leggi", "V", numero=r["n"])) and attivita._SCHEDE["V", "lenta"]["CHIAVE"] == "segreta", "su un PC lento anche «set» compare, ma non il valore", r)
+    # Il segno dopo cui ci sono le variabili arriva a pezzi, e il programma che resta acceso dopo si legge.
+    x = attivita._TUTTE[r["n"]]
+    x.segno, x.dopo, letti = "jackabc\n", "", []
+    for pezzo in ("ciao ja", "ck", " e ja", "cka", "bc\n" + str(casa), "\nCHIAVE=segreta\nja", "ckabc\nsono ", "acceso"):
+        letti.append(x._fin_qui(pezzo))
+    ver("".join(letti) == "ciao jack e sono acceso" and letti[0] == "ciao ", "anche se il segno arriva a pezzi", letti)
+    x.segno = "jackabc\n"
+    ver([x._fin_qui("finisce in ja"), x._fin_qui("", True)] == ["finisce in ", "ja"], "e chi finisce allo stesso modo si legge intero")
     attivita._SCHEDE.clear()
     r = usa("avvia", "V", comando="echo x", di="utente", scheda="s", pronta=True)
     ver("attivalo di nuovo" in r.get("errore", "") and usa("avvia", "V", comando="echo x", di="utente", scheda="s").get("ok"), "Jack sul PC e' ripartito: lo dice, invece di usare il Python sbagliato", r)

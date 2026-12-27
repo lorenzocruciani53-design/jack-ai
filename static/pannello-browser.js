@@ -234,6 +234,8 @@ window.PannelloCode = (function () {
     const editor = (azione, dati = {}, di = dove()) => api("/api/code/editor", { json: { progetto: di.progetto, chat: di.chat, azione, ...dati } });
     const perche = (r) => (r?.status ? erroreDa(r) : "Connessione assente: riprova.");
     const attendi = (ms) => new Promise((v) => setTimeout(v, ms));
+    // Come un comando lascia la sua scheda: l'ambiente attivato, e la cartella se si e' spostato.
+    const segna = (t, d) => { if (d.scheda === t.scheda) Object.assign(t, { ambiente: d.ambiente }, d.qui && { cartella: d.qui }); };
     const inFila = el("div", "pt-fila"); // in fondo alle scritte: le righe che aspettano il loro turno
 
     function nuovoTerminale(davanti = true) {
@@ -318,6 +320,7 @@ window.PannelloCode = (function () {
         const d = await r.json();
         // Jack sul PC e' ripartito e i numeri ricominciano da 1: questo adesso e' un altro programma.
         if (d.comando !== t.comando || d.a < t.da) { scriviT(t, "errore", "Quell'attività non c'è più."); t.n = 0; break; }
+        segna(t, d);
         if (detto) scriviT(t, "info", "Ricollegato.");
         attesa = 1000;
         detto = false;
@@ -384,10 +387,11 @@ window.PannelloCode = (function () {
         return false;
       }
       const d = await r.json();
-      if (soloAmbiente && d.ambiente == null) { // un Jack sul PC di prima: vale solo per la sua riga, e quello che c'era dopo si fa li' insieme
+      segna(t, d);
+      if (soloAmbiente && d.ambiente === undefined) { // un Jack sul PC di prima: vale solo per la sua riga, e quello che c'era dopo si fa li' insieme
         if (t.passi.length) { t.passi = [[comando, ...t.passi].join(" && ")]; return true; }
         scriviT(t, "info", "Con il Jack che c'è su questo PC vale solo per questa riga: scrivi qui accanto il comando che ti serve, con «&&» in mezzo.");
-      } else if (soloAmbiente) { t.ambiente = d.ambiente; disegnaT(); }
+      } else if (soloAmbiente) disegnaT();
       if (va) {
         let x = d;
         for (let i = 0; i < 10 && x.accesa; i++) {

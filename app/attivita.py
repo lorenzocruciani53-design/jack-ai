@@ -29,7 +29,7 @@ MAX_ACCESE = 12          # per tutto il PC
 MAX_FINITE = 12          # ricordate per chat
 ATTESA = 8.0             # secondi al massimo ad aspettare scritte nuove
 RACCOLTA = 0.12          # appena ne arriva una si aspetta questo: molte righe insieme fanno una risposta sola
-PREPARA = 20.0           # secondi al massimo per «activate» e simili
+SUBITO = 2.0             # secondi ad aspettare «activate» e simili: chi ci mette di piu' si vede e si ferma come ogni programma
 MAX_SCHEDE = 60          # schede del Terminale di cui si ricordano le variabili
 
 # Colori e spostamenti del cursore: il pannello mostra testo semplice.
@@ -69,42 +69,50 @@ def _variabili(comando: str, radice: Path) -> dict:
             **pc_git.ambiente(comando, radice)}
 
 
-def _come_parte(comando: str, poi: str = "") -> tuple:
-    """Come si lancia: (il comando, con la shell?). poi: se va bene, dopo questo segno dice le variabili come le ha lasciate, una per riga."""
+def _come_parte(comando: str, segno: str = "") -> tuple:
+    """Come si lancia: (il comando, con la shell?). segno: se va bene, fra due di questi dice in che cartella e' e le variabili come le ha
+    lasciate, una per riga."""
     if _ASPETTANO.fullmatch(comando):
         comando += " -i"
     if os.name != "nt":
         for forma, in_sh in _IN_SH:
             comando = re.sub(forma, lambda _: in_sh, comando)
-        coda = " && echo {} && {{ /usr/bin/env -0 2>/dev/null || /usr/bin/env; }}"
-    elif pc_strumenti._PER_POWERSHELL.match(comando):
-        coda = "; if ($?) {{ '{}'; Get-ChildItem env: | ForEach-Object {{ $_.Name + '=' + $_.Value }} }}"
+        coda = " && echo {0} && pwd && {{ /usr/bin/env -0 2>/dev/null || /usr/bin/env; }} && echo {0}"
+    elif pc_strumenti._PER_POWERSHELL.match(comando):   # a capo: se sbaglia, nel suo errore si legge solo la riga scritta
+        coda = "\nif ($?) {{ '{0}'; (Get-Location).ProviderPath; Get-ChildItem env: | ForEach-Object {{ $_.Name + '=' + $_.Value }}; '{0}' }}"
     else:
         if m := _ATTIVA.fullmatch(comando):
             comando = '"' + (m[1] or m[2]).replace("/", "\\") + '.bat"'
-        coda = '&&chcp 65001>nul&&echo {}&&"%ComSpec%" /d /c set'
-    return pc_strumenti._per_il_terminale(comando + (coda.format(poi) if poi else ""))
+        coda = '&&chcp 65001>nul&&echo {0}&&cd&&"%ComSpec%" /d /c set&&echo {0}'
+    return pc_strumenti._per_il_terminale(comando + (coda.format(segno) if segno else ""))
 
 
 class Attivita:
-    def __init__(self, radice: Path, comando: str, chat: str, di: str, segno: str = "", scheda: str = "", poi: str = "") -> None:
+    """prepara: «activate», «set PORT=4000», «export X=…», «source installa.sh»: preparano la scheda per i comandi dopo. Ogni riga del Terminale e' un
+    processo nuovo: si guarda come questa lascia cartella e variabili, e si tengono per la sua scheda."""
+
+    def __init__(self, radice: Path, comando: str, chat: str, di: str, segno: str = "", scheda: str = "", prepara: bool = False) -> None:
         dove, solo = _da_dove(radice, comando, di)
-        self.n, self.radice, self.comando, self.chat, self.di = next(_NUMERI), radice, solo, chat, di   # di: "jack" o "utente"
+        self.n, self.radice, self.chat, self.di = next(_NUMERI), radice, chat, di   # di: "jack" o "utente"
+        self.comando = re.sub(r"=.*", "=…", solo, flags=re.S) if prepara else solo   # il valore puo' essere una chiave
         self.cartella = "" if dove == radice else str(dove)
+        self.qui = ""                           # dove si e' spostata la scheda, se si e' spostata
+        self.segno, self.dopo = "jack" + secrets.token_hex(8) + ("\r\n" if os.name == "nt" else "\n") if prepara else "", ""
         self.inizio, self.fine, self.codice, self.fermata = time.time(), 0.0, None, False
         self.testo, self.tolti, self.mezzo = "", 0, ""   # «tolti»: caratteri dell'inizio gia' buttati
         self.indirizzo = ""                     # http://localhost:3000, se lo dice: il browser del pannello ci va da solo
         self.novita = threading.Condition()
         preparate = _SCHEDE.get((chat, scheda))
         self.sua = {"scheda": scheda, "ambiente": None if preparate is None else _nome(preparate)} if scheda else {}
-        ambiente = {n: v for n, v in {**_variabili(comando, radice), **(preparate or {})}.items() if v is not None}
+        self.base = _variabili(comando, radice)
+        ambiente = {n: v for n, v in {**self.base, **(preparate or {})}.items() if v is not None}
         opzioni: dict = {}
         if os.name == "nt":
             opzioni["creationflags"] = (getattr(subprocess, "CREATE_NO_WINDOW", 0) | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0x200)
                                         | pc_strumenti._PARTE_FERMO)
         else:
             opzioni["start_new_session"] = True
-        da_lanciare, nella_shell = _come_parte(solo, poi)
+        da_lanciare, nella_shell = _come_parte(solo, self.segno.strip())
         self.suo, nostro = os.pipe()            # il capo da cui legge lui resta anche qui: alla fine si sa che cosa non ha letto
         self.entrata, self.penna, self.lunghe, self.non_lette = open(nostro, "wb", buffering=0), threading.Lock(), [], 0
         try:
@@ -123,10 +131,10 @@ class Attivita:
         a_testo = pc_strumenti.ManMano()
         try:
             while pezzo := self.p.stdout.read(65536):
-                self._aggiungi(a_testo.decode(pezzo))
+                self._aggiungi(self._fin_qui(a_testo.decode(pezzo)))
         except (OSError, ValueError):
             pass
-        self._aggiungi(a_testo.decode(b"", True), True)
+        self._aggiungi(self._fin_qui(a_testo.decode(b"", True), True), True)
         codice = self.p.wait()
         if codice:
             self._aggiungi(pc_strumenti._come_si_dice_qui(self.comando, self.testo[-2000:])[1:], True)
@@ -137,6 +145,40 @@ class Attivita:
         with self.novita:
             self.codice, self.fine = codice, time.time()
             self.novita.notify_all()
+
+    def _fin_qui(self, pezzo: str, ultimo: bool = False) -> str:
+        """Quello che si puo' leggere: di chi prepara la scheda non quello che sta fra i due segni, dove ci possono essere chiavi."""
+        if not self.segno:
+            return pezzo
+        prima, *altri = (self.dopo + pezzo).split(self.segno, 2)
+        if len(altri) == 2:
+            self.segno = self.dopo = ""
+            self._tieni(altri[0])
+            return prima + altri[1]
+        if altri:
+            self.dopo = self.segno + altri[0]
+            return prima
+        # Il segno arrivato a meta' aspetta il pezzo dopo.
+        meta = 0 if ultimo else next(n for n in range(min(len(prima), len(self.segno)), -1, -1) if self.segno.startswith(prima[len(prima) - n:]))
+        self.dopo = prima[len(prima) - meta:]
+        return prima[:len(prima) - meta]
+
+    def _tieni(self, stato: str) -> None:
+        """Come resta la scheda: la cartella, e le variabili diverse da quelle di un terminale nuovo (None = tolta)."""
+        dove, _, resto = stato.replace("\r\n", "\n").partition("\n")
+        if os.path.isdir(dove) and Path(dove) != Path(self.cartella or self.radice):
+            self.qui = dove
+        nomi = str.upper if os.name == "nt" else str
+        adesso = {nomi(n): v for n, c_e, v in (r.partition("=") for r in resto.split("\0" if "\0" in resto else "\n")) if n and c_e}
+        prima, chiave = {nomi(n): v for n, v in self.base.items()}, (self.chat, self.sua["scheda"])
+        diverse = {n: adesso.get(n) for n in prima.keys() | adesso.keys()
+                   if n not in _DELLA_SHELL and adesso.get(n) != prima.get(n) and "\n" not in prima.get(n, "")}
+        _SCHEDE.pop(chiave, None)
+        if diverse:
+            _SCHEDE[chiave] = diverse
+        for vecchia in list(_SCHEDE)[:-MAX_SCHEDE]:
+            del _SCHEDE[vecchia]
+        self.sua["ambiente"] = _nome(diverse) if diverse else None
 
     def _avanzo(self) -> None:
         """Quante delle ultime righe scritte il programma non ha letto: in un terminale vero sono i comandi dopo («npm run dev» scritto mentre
@@ -187,7 +229,7 @@ class Attivita:
     def scheda(self) -> dict:
         ultima = next((r.strip() for r in reversed(self.testo[-2000:].splitlines()) if r.strip()), "")
         return {"n": self.n, "comando": self.comando[:300], "cartella": self.cartella, "di": self.di, "accesa": self.accesa, "codice": self.codice, "fermata": self.fermata,
-                "secondi": round((self.fine or time.time()) - self.inizio), "ultima": ultima[:200], "indirizzo": self.indirizzo, **self.sua}
+                "secondi": round((self.fine or time.time()) - self.inizio), "ultima": ultima[:200], "indirizzo": self.indirizzo, "qui": self.qui, **self.sua}
 
     def da_sola(self) -> None:
         """Partita: da adesso «Stop» in chat non la tocca piu', si ferma dal pannello."""
@@ -230,30 +272,6 @@ def _nome(variabili: dict) -> str:
     return re.split(r"[\\/]", (variabili.get("VIRTUAL_ENV") or "").rstrip("\\/"))[-1] or variabili.get("CONDA_DEFAULT_ENV") or ""
 
 
-def _prepara(radice: Path, comando: str, chat: str, scheda: str) -> dict:
-    """«activate», «set PORT=4000», «export X=…»: non sono programmi, preparano quelli dopo. Ogni riga del Terminale e' un processo nuovo: si guarda
-    come questa lascia le variabili, e si tengono per la sua scheda. Fra le attivita' non compare."""
-    segno = "jack" + secrets.token_hex(8)
-    x = Attivita(radice, comando, chat, "utente", scheda=scheda, poi=segno)
-    x.entrata.close()
-    with x.novita:
-        x.novita.wait_for(lambda: not x.accesa, PREPARA)
-    x.ferma()
-    detto, _, dopo = x.testo.partition(segno + "\n")
-    nomi = str.upper if os.name == "nt" else str
-    adesso = {nomi(n): v for n, c_e, v in (r.partition("=") for r in dopo.split("\0" if "\0" in dopo else "\n")) if n and c_e}
-    if adesso:
-        prima = {nomi(n): v for n, v in _variabili(comando, radice).items()}
-        _SCHEDE.pop((chat, scheda), None)
-        _SCHEDE[chat, scheda] = {n: adesso.get(n) for n in prima.keys() | adesso.keys()
-                                 if n not in _DELLA_SHELL and adesso.get(n) != prima.get(n) and "\n" not in prima.get(n, "")}
-        for vecchia in list(_SCHEDE)[:-MAX_SCHEDE]:
-            del _SCHEDE[vecchia]
-    if x.fermata:
-        detto = f"{detto.rstrip()}\nFermato dopo {PREPARA:.0f} secondi (non finiva)."
-    return {"ok": True, "n": 0, "accesa": False, "codice": 1 if x.fermata else x.codice, "testo": detto[-MAX_PEZZO:], "ambiente": _nome(_SCHEDE.get((chat, scheda), {}))}
-
-
 def _controllato(radice: Path, comando: str, git_ok: bool) -> str:
     comando = (comando or "").strip()
     if not comando:
@@ -264,15 +282,21 @@ def _controllato(radice: Path, comando: str, git_ok: bool) -> str:
     return comando
 
 
-def avvia(radice: Path, comando: str, chat: str, di: str = "jack", git_ok: bool = False, segno: str = "", scheda: str = "") -> Attivita:
+def avvia(radice: Path, comando: str, chat: str, di: str = "jack", git_ok: bool = False, segno: str = "", scheda: str = "", prepara: bool = False) -> Attivita:
     comando = _controllato(radice, comando, git_ok)
     with _LOCK:
-        if sum(x.accesa for x in _TUTTE.values()) >= MAX_ACCESE:
+        if not prepara and sum(x.accesa for x in _TUTTE.values()) >= MAX_ACCESE:
             raise ErrorePC(f"Su questo PC ci sono già {MAX_ACCESE} programmi accesi in sottofondo: fermane qualcuno.")
-        x = Attivita(radice, comando, chat, di, segno, scheda)
-        _TUTTE[x.n] = x
+        x = Attivita(radice, comando, chat, di, segno, scheda, prepara)
+        if not prepara:
+            _TUTTE[x.n] = x
         for vecchia in [y for y in _di(chat) if not y.accesa][:-MAX_FINITE]:
             _TUTTE.pop(vecchia.n, None)
+    if prepara:   # «activate» fra le attivita' non compare. «source installa.sh» si': lavora per minuti, e intanto lo si legge e lo si ferma
+        with x.novita:
+            x.novita.wait_for(lambda: not x.accesa, SUBITO)
+        if x.accesa or len(x.testo) > MAX_PEZZO:
+            _TUTTE[x.n] = x
     return x
 
 
@@ -286,15 +310,13 @@ def esegui(azione: str, a: dict, radice: Path) -> dict:
         comando, git_ok, scheda = str(a.get("comando") or ""), bool(a.get("git_ok")), str(a.get("scheda") or "")[:40] if a.get("di") == "utente" else ""
         if a.get("pronta") and scheda and (chat, scheda) not in _SCHEDE:   # senza dirlo, «pip install» finirebbe nel Python sbagliato
             raise ErrorePC("Jack sul PC è ripartito e ha perso quello che avevi attivato in questa scheda: attivalo di nuovo, poi ripeti il comando.")
-        if a.get("prepara") and scheda:
-            return _prepara(radice, _controllato(radice, comando, git_ok), chat, scheda)
-        x = avvia(radice, comando, chat, "utente" if a.get("di") == "utente" else "jack", git_ok, str(a.get("segno") or ""), scheda)
+        x = avvia(radice, comando, chat, "utente" if a.get("di") == "utente" else "jack", git_ok, str(a.get("segno") or ""), scheda, bool(a.get("prepara") and scheda))
         # Chi ha chiesto vede subito com'e' partito: un server dice il suo indirizzo, uno script sbagliato il suo errore.
         fine = time.monotonic() + max(0.0, min(float(a.get("attesa") or 0), 20))
         while time.monotonic() < fine and x.accesa and not x.indirizzo:
             time.sleep(0.1)
         x.da_sola()
-        return {"ok": True, **x.leggi(0, 0, x.di == "jack")}
+        return {"ok": True, **x.leggi(0, 0, x.di == "jack"), "n": x.n if x.n in _TUTTE else 0}
     if nome == "elenco":
         return {"ok": True, "attivita": [x.scheda() for x in _di(chat)]}
     x = _quale(a, chat)
