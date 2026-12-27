@@ -217,7 +217,10 @@ class _Cdp:
         elif metodo == "Page.javascriptDialogOpening":
             self._domanda(p, sessione)
         elif metodo == "Page.javascriptDialogClosed":
-            self.pagina(sessione)["domanda"] = None
+            pag = self.pagina(sessione)
+            pag["domanda"] = None
+            if not pag["al_lavoro"] and pag.pop("prende_file", False):   # ha risposto l'utente (vedi _libera_i_file)
+                self.zitto("Page.setInterceptFileChooserDialog", {"enabled": False}, sessione)
         elif metodo == "Page.fileChooserOpened":
             self.pagina(sessione)["file"] = p
         elif metodo == "Network.requestWillBeSent":
@@ -2129,6 +2132,7 @@ def _clicca(m: dict, a: dict) -> dict:
         # Il file si chiede a Jack, non con la finestra di Windows (che da qui non si vede). Solo adesso: se clicca l'utente, si apre la sua.
         try:
             _cdp("Page.setInterceptFileChooserDialog", {"enabled": True}, m["sessione"], 5)
+            _STATO["cdp"].pagina(m["sessione"])["prende_file"] = True
         except Domanda:
             raise
         except ErroreBrowser:
@@ -2139,14 +2143,7 @@ def _clicca(m: dict, a: dict) -> dict:
                 _clic(m, info["x"], info["y"], doppio, destro)
         return {"ignoto": bool(info.get("tela")), "gia": info.get("t") in ("campo di testo", "area di testo") or "aperta" in str(info.get("s") or "")
                 or info.get("s") == "scelta"}
-    try:
-        esito = _fai(m, "clicca", a, gesto)
-    finally:
-        try:
-            if not _STATO["cdp"].pagina(m["sessione"])["domanda"]:
-                _cdp("Page.setInterceptFileChooserDialog", {"enabled": False}, m["sessione"], 5)
-        except ErroreBrowser:
-            pass
+    esito = _fai(m, "clicca", a, gesto)
     cornice.esito(segno, 2 if esito["riscontro"]["a_vuoto"] else 1)
     if info.get("t") == "pulsante" and info.get("n") and esito["riscontro"]["effetto"] == "cambiato":
         m.setdefault("premuti", {})[pc_pagina.corto(info["n"])] = time.time()
@@ -2154,6 +2151,17 @@ def _clicca(m: dict, a: dict) -> dict:
 
 
 _SCARICALO = re.compile(r"(?i)^(?:download|scaric|salva\b|save(?! to)|herunterlad|speicher|t[ée]l[ée]charg|enregistr|descarg|guardar\b|baixar|transferir|下载|下載|ダウンロード|保存|다운로드|저장|скачать|завантаж|pobierz|indir|تنزيل|הורד|डाउनलोड|ดาวน์โหลด|tải)")
+
+
+def _libera_i_file(sessione: str) -> None:
+    """Finito il clic di Jack, «Carica foto» premuto dall'utente apre di nuovo la sua finestra: anche se intanto si lavora in un'altra scheda, e con una domanda aperta appena si chiude."""
+    pag = _STATO["cdp"].pagina(sessione)
+    if pag.get("prende_file") and not pag["domanda"]:
+        pag["prende_file"] = False
+        try:
+            _cdp("Page.setInterceptFileChooserDialog", {"enabled": False}, sessione, 5)
+        except ErroreBrowser:
+            pass
 
 
 def _scarica_pdf(m: dict) -> bool:
@@ -2779,6 +2787,8 @@ def _esegui(azione: str, a: dict) -> dict:
         if nome == "chiudi":
             chiudi([m])
             return {"ok": True, "testo": f"{'Scheda' if m['dove'] else 'Finestra'} della mano {m['numero']} chiusa."}
+        if m.pop("riposa", False):
+            _crede_attiva(m, True)
         _a_misura(m)
         _in_fila(m, a.get("serie"))
         # Da qui a fine azione gli avvisi della pagina li chiude Jack; dopo, se li apre l'utente, sono suoi.
@@ -2803,6 +2813,8 @@ def _esegui(azione: str, a: dict) -> dict:
                 if _STATO["cdp"]:
                     pag = _STATO["cdp"].pagina(sessione)
                     pag["al_lavoro"] = max(0, pag["al_lavoro"] - 1)
+            for sessione in _sessioni(m) if _STATO["cdp"] else ():
+                _libera_i_file(sessione)
     except Fermato:
         return {"ok": False, "fermato": True, "errore": "FERMATO: l'utente ha premuto «Ferma» sul PC. Non toccare più "
                 "niente: digli dove sei arrivato e chiedi come vuole proseguire."}
@@ -2873,6 +2885,20 @@ def da_capo() -> None:
         mie = [m for m in _di_questa_chat() if m.get("dove")]
         if len(mie) == 1 and not mie[0].get("guidata"):   # con piu' mani insieme, o con la guida accesa, ognuno sa gia' dov'e'
             mie[0]["di_prima"] = True
+
+
+def riposa() -> None:
+    """Finita la risposta le schede del pannello restano collegate (i numeri, «indietro»), ma non si credono piu' quella attiva: se no un sito segna come letti i messaggi arrivati
+    mentre l'utente guardava altro, e non avvisa (27/12/2026). Si riaccende al primo gesto della richiesta dopo."""
+    for m in _di_questa_chat():
+        if m.get("dove") and not m.get("guidata") and _viva(m):
+            m["riposa"] = True
+            _crede_attiva(m, False)
+
+
+def _crede_attiva(m: dict, si: bool) -> None:
+    for sessione in _sessioni(m):
+        _loop().call_soon_threadsafe(_STATO["cdp_pannello"].zitto, "Emulation.setFocusEmulationEnabled", {"enabled": si}, sessione)
 
 
 def via_la_guida() -> None:

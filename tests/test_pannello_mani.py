@@ -103,8 +103,9 @@ class Finestra:
         return {"ok": True}
 
     # ---- quello che fa l'utente
-    def apri(self, url: str) -> str:
-        self.davanti = self.manda("Target.createTarget", url=url, newWindow=True)["targetId"]
+    def apri(self, url: str, accanto: bool = False) -> str:
+        """«accanto»: nella stessa finestra di quella davanti, che cosi' sa di essere nascosta. In finestre diverse un browser senza schermo le crede tutte davanti."""
+        self.davanti = self.manda("Target.createTarget", url=url, newWindow=not accanto)["targetId"]
         self.schede.append(self.davanti)
         if url != "about:blank":
             self.attende(url)
@@ -159,6 +160,8 @@ PAGINE = {
         <script>toccata = 0; for (const t of ["pointerdown", "keydown", "input", "wheel"]) addEventListener(t, () => toccata++, true)</script>""",
     "/entra": """<title>Entra</title><h1>Entra</h1><input type="password" aria-label="Password"><textarea aria-label="Lettera"></textarea><button onclick="confirm('Sicuro?')">Elimina</button>""",
     "/robot": """<title>Controllo</title><h1>Verifica di essere umano</h1><button>Riprova</button>""",
+    "/foto": """<title>Foto</title><h1>La tua foto</h1><input type="file" aria-label="Foto"><button onclick="window.open('/accesso')">Leggi le regole</button><button onclick="confirm('Sicuro?')">Elimina</button>
+        <button onclick="confirm('Al posto di quella di adesso?') && document.querySelector('[type=file]').click()">Cambia</button>""",
     "/disegno": """<title>Disegno</title><h1>Disegno</h1><script>fatto = 0; onbeforeunload = (e) => { if (fatto) e.preventDefault(); }</script>""",
 }
 
@@ -449,6 +452,45 @@ def quando_tocca_a_lui() -> None:
     ver("Scheda della mano 1 chiusa" in fai("chiudi")["testo"], "chiude una scheda, non una finestra")
 
 
+def finito_il_lavoro() -> None:
+    come = "document.visibilityState + ' ' + document.hasFocus()"
+    sua = f.apri(sito + "/posta")
+    fai("leggi")
+    f.apri(sito + "/modulo", accanto=True)   # intanto l'utente guarda altro
+    prima = f.js(come, sua)
+    assert pc_schermo.esegui("schermo_fine", {})["ok"]
+    fine = time.time() + 10
+    while f.js(come, sua) != "hidden false" and time.time() < fine:
+        time.sleep(0.05)
+    ver(prima == "visible true" and f.js(come, sua) == "hidden false", "finita la risposta, la pagina dell'utente non si crede piu' quella che ha davanti", (prima, f.js(come, sua)))
+    f.davanti = sua
+    nuova_richiesta()
+    f.js("document.querySelector('button').addEventListener('click', () => attiva = document.hasFocus())", sua)
+    ver(fai("clicca", nome="Avanti")["ok"] and f.js("attiva", sua), "e al primo gesto della richiesta dopo si', se no certi campi non si aprono", f.js("attiva", sua))
+    da_capo()
+
+    def se_la_tiene_jack() -> bool:
+        """L'utente preme «Carica foto»: si apre la sua finestra, o la scelta del file arriva a Jack?"""
+        pag["file"] = None
+        f.js("document.querySelector('[type=file]').click()", mia)
+        time.sleep(0.5)
+        return bool(pag["file"])
+    fai("apri", url=sito + "/foto")
+    mia, sessione = f.davanti, b._MANI["A/m1"]["sessione"]
+    pag = b._STATO["cdp_pannello"].pagina(sessione)
+    f.manda("Page.enable", f.nella(mia))
+    r = fai("clicca", nome="Leggi le regole")
+    ver("«Accesso»" in r["testo"] and not se_la_tiene_jack(), "dopo un clic di Jack che ha aperto un'altra scheda «Carica foto» funziona ancora", r)
+    fai("tasti", tasti="indietro")
+    r = fai("clicca", nome="Elimina")
+    f.manda("Page.handleJavaScriptDialog", f.nella(mia), accept=False)
+    time.sleep(0.5)
+    ver("Sicuro?" in r["testo"] and not se_la_tiene_jack(), "e anche se alla domanda aperta dal clic di Jack risponde l'utente", r)
+    fai("clicca", nome="Cambia")
+    r = fai("clicca", nome="OK")
+    ver("chiede un file del PC" in r["testo"] and not se_la_tiene_jack(), "se risponde Jack, il file che la pagina chiede subito dopo lo sa lui; poi basta", r)
+
+
 def in_tanti() -> None:
     fai("apri", url=sito + "/modulo", mano=1)
     fai("apri", url=sito + "/accesso", mano=2)
@@ -464,7 +506,7 @@ def in_tanti() -> None:
     ver(not m.get("di_prima"), "la guida accesa resta dov'e'", m)
 
 
-PROVE = (carte_e_codici, chiusa_a_meta_lavoro, chiusa_fra_due_richieste, accesso_che_si_chiude, quella_che_ha_davanti, dopo_che_l_ha_usata, di_chi_e_la_scheda_nata, mentre_ci_scrive, il_secondo_sito_si_vede, quando_tocca_a_lui, in_tanti)
+PROVE = (carte_e_codici, chiusa_a_meta_lavoro, chiusa_fra_due_richieste, accesso_che_si_chiude, quella_che_ha_davanti, dopo_che_l_ha_usata, di_chi_e_la_scheda_nata, mentre_ci_scrive, il_secondo_sito_si_vede, quando_tocca_a_lui, finito_il_lavoro, in_tanti)
 
 eseguibile = b.trova_browser()
 if not eseguibile:
