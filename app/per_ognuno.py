@@ -422,6 +422,11 @@ def _apre_il_nuovo(elenco: dict, nomi: list[str], pulsante: str) -> str:
 
 async def _compila(stato: dict, a: dict, dove: str, uno, dico) -> str:
     righe, pulsante, apri = _record(a), pc_pagina.nome_pulito(str(a.get("pulsante") or "")), str(a.get("apri") or "").strip()
+    if righe and not pulsante:   # nel modulo davanti di pulsanti che registrano ce n'e' uno solo: chiederglielo costava una domanda all'AI (27/12/2026)
+        from . import ha_risposto   # solo qui: serve soltanto adesso
+        davanti = elenco_visto._elenco(stato, "pc_browser_clicca" if dove == "browser" else "pc_clicca_elemento", a)
+        soli = list(dict.fromkeys(v[1] for v in davanti.values() if v[0] == "pulsante" and v[1] and ha_risposto.finale(v[1]))) if any(_campo(davanti, k) for r in righe for k in r) else []
+        pulsante = pc_pagina.nome_pulito(soli[0]) if len(soli) == 1 else ""
     if not righe or not pulsante:
         return ("Errore: per registrare servono «righe» (una per volta, coi nomi dei campi come si leggono: [{\"Nome\": \"Anna\", \"Metri\": \"12\"}, …]) e «pulsante» (quello che registra). Non ho fatto niente." + _di_nuovo(stato, pulsante))
     if any(str(v).strip() in (PUNTINI, "...", "gg/mm/aaaa", "sì o no") for r in righe for v in r.values()):

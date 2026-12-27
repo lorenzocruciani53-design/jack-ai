@@ -389,6 +389,19 @@ ver("ho aperto io la scheda «Bambini»" in rm_ and "Riva Matteo | 2A" in rm_ an
 M_.aperta = "Bambini"
 rm_ = asyncio.run(O.esegui(sm_, {"dove": "schermo", "fai": "compila", "pulsante": "Salva scheda", "righe": [{"Cognome e nome": "Riva Matteo", "Classe": "2A", "Dieta": "Senza uova"}]}, M_.uno))
 ver(rm_.startswith("NON REGISTRATO NIENTE") and '"fai": "clicca", "numero": 1' in rm_ and '{"fai": "spunta", "nome": "Senza uova"}' in rm_, "un bambino che c'e' gia' non si registra: i gesti per cambiarlo sono pronti", rm_)
+async def _un_pulsante(altri=""):
+    s = {"pc_id": "PC1", "chiesto": "Registra la lettura", "finestra_vista": "Acqua"}
+    t = "Adesso, finestra «Acqua» (usa questi numeri con pc_clicca_elemento):\n1. campo di testo: Interno\n2. campo di testo: Metri cubi\n3. pulsante: Registra lettura\n4. pulsante: Annulla" + altri
+    O.elenco_visto.segna(s, "PC1", "schermo_elementi", {}, {"ok": True, "testo": t})
+    fatti = []
+    async def uno(st, nome, a):
+        fatti.append(a.get("nome"))
+        return "Fatto.\n\n" + t
+    return await O.esegui(s, {"dove": "schermo", "fai": "compila", "righe": [{"Interno": "3", "Metri cubi": "12"}]}, uno), fatti
+r_, f_ = asyncio.run(_un_pulsante())
+ver("servono «righe»" not in r_ and "Registra lettura" in f_, "un pulsante solo che registra: non lo chiede all'AI", (r_[:300], f_))
+r_, f_ = asyncio.run(_un_pulsante("\n5. pulsante: Salva"))
+ver("servono «righe»" in r_ and not f_, "due pulsanti che registrano: lo chiede", (r_[:300], f_))
 from app import documenti_suoi as DS  # noqa: E402
 VA = "Sistema la sua scheda nel programma della mensa"
 ver(DS._solo_da_leggere(sm_, "cambia_testo", {"file": ["Mensa scolastica - Cucina"]}, VA) == "" and DS._solo_da_leggere(sm_, "cambia_testo", {"file": ["Documenti/dieta.docx"]}, VA).startswith("NON CAMBIATO"), "il programma aperto non e' un documento; la lettera si'")
