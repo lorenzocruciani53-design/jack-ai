@@ -19,6 +19,7 @@ from .quale_riga import liscio
 
 MASSIMO = 80       # di piu' non si chiede file per file
 INSIEME = 40       # quanti in una domanda
+A_GRUPPI = 14      # e quanti quando le cartelle le ha gia' nominate l'utente: con 24 file insieme un'AI piccola ne sbagliava tre (la mensa in «Casa»), e i nomi qui non possono venire diversi da un gruppo all'altro (27/12/2026)
 TEMPO = 28
 RESTA = "RESTA"
 _NON_SO = "?"
@@ -227,13 +228,36 @@ def _dette(chiesto, cartella: str) -> list[str]:
     return [n for i, n in enumerate(tutte) if liscio(n) != ultima and liscio(n) not in map(liscio, tutte[:i])][:12]
 
 
+_DATA_INTERA = re.compile(r"(?<!\d)(?:\d{1,2}[/.-]\d{1,2}[/.-]((?:19|20)\d\d)|((?:19|20)\d\d)-\d\d-\d\d|\d{1,2}[°º]? (?:gen|feb|mar|apr|mag|giu|lug|ago|set|ott|nov|dic)[a-z]{0,7} ((?:19|20)\d\d))(?!\d)", re.I)
+
+
+def anno_di(testo) -> str:
+    """L'anno di un documento, dalle date intere che ci sono scritte: «Ricevuta del 03/12/2025». "" = non si vede, o sono di anni diversi. «Anno scolastico 2025/2026» non e' una data."""
+    anni = {next(filter(None, m)) for m in _DATA_INTERA.findall(str(testo or "")[:6000])}
+    return anni.pop() if len(anni) == 1 else ""
+
+
+def contro_l_anno(chiesto, dette: dict[str, str], testi: dict | None) -> dict[str, list[str]]:
+    """«Quelle del 2025 in Vecchie»: un documento di un altro anno messo in Vecchie, o uno del 2025 messo altrove, si riguarda. {file: [le due cartelle fra cui scegliere]}. Non decide: l'eccezione potrebbe valere solo per alcune cose."""
+    regole = [(r["in"], anni) for r in in_ordine.regole(chiesto) if (anni := {x for x in r.get("stringe") or () if in_ordine._UN_ANNO.fullmatch(x)})]
+    if len(regole) != 1:
+        return {}
+    (li, anni), fuori = regole[0], {}
+    for f, c in dette.items():
+        anno = anno_di((testi or {}).get(f))
+        if anno and c not in (RESTA, _NON_SO) and (anno in anni) != (liscio(c) == liscio(li)):
+            fuori[f] = list(dict.fromkeys([c, li]))
+    return fuori
+
+
 def domanda(chiesto, cartella: str, file: list[str], elenco: str = "", testi: dict | None = None, fra: dict | None = None) -> list[dict]:
     """I messaggi per l'AI. fra: {file: [cartelle]} quando si tratta solo di scegliere fra due."""
     sa, testi, la, dette = fatti(elenco), testi or {}, _dove_si_puo(chiesto, elenco), _dette(chiesto, cartella)
-    righe = []
+    righe, con_l_anno = [], bool(in_ordine._UN_ANNO.search(str(chiesto or "")))
     for i, f in enumerate(file, 1):
         peso, quando = sa.get(f, ("", ""))
-        righe.append(f"{i}. {f}" + (f" ({', '.join(x for x in (peso, quando) if x)})" if peso or quando else "") + (f" — dentro c'e' scritto: «{_breve(testi[f], 260)}»" if testi.get(f) else "")
+        anno = anno_di(testi.get(f)) if con_l_anno else ""
+        righe.append(f"{i}. {f}" + (f" ({', '.join(x for x in (peso, quando) if x)})" if peso or quando else "") + (f" — e' del {anno}" if anno else "") + (f" — dentro c'e' scritto: «{_breve(testi[f], 260)}»" if testi.get(f) else "")
                      + (f" — scegli fra: {' / '.join(fra[f])}" if fra and fra.get(f) else ""))
     return [{"role": "system", "content": _COSA_FARE},
             {"role": "user", "content": f"L'UTENTE HA CHIESTO:\n{_breve(chiesto, 3000)}\n\nLA CARTELLA: {cartella}" + (f"\nCARTELLE CHE CI SONO GIA' LI' DENTRO: {', '.join(la)}" if la else "") + (f"\nCARTELLE CHE HA NOMINATO L'UTENTE: {', '.join(dette)}" if len(dette) > 1 else "") + f"\n\nI FILE ({len(file)}):\n" + "\n".join(righe)
@@ -508,7 +532,9 @@ async def dividi(stato: dict, chiesto, elenco: str, testi: dict, leggi, chiedi) 
     stato["da_dividere"]["sicuri"] = [f for f in sue if f in certe or f not in chi_sa]
     if not file:
         return sue, {}
-    a_pezzi = lambda x: [x[i:i + INSIEME] for i in range(0, len(x), INSIEME)]  # noqa: E731
+    quanti = A_GRUPPI if len(_dette(chiesto, cartella)) >= 2 and not _PER_OGNI.search(vuole_fare._piatta(str(chiesto or "")[:6000])) else INSIEME
+    quanti = -(-len(file) // -(-len(file) // quanti))   # 16 file: due domande da otto, non una da quattordici e una da due
+    a_pezzi = lambda x: [x[i:i + quanti] for i in range(0, len(x), quanti)]  # noqa: E731
     domande = [(x, False) for x in a_pezzi(file)] + [(x[::-1], True) for x in a_pezzi([f for f in file if f not in una])]   # dove le parole dicono gia' la loro, basta un parere
     da_quando = time.monotonic()
     risposte = await asyncio.gather(*(di(x, altra=a) for x, a in domande))
@@ -532,6 +558,9 @@ async def dividi(stato: dict, chiesto, elenco: str, testi: dict, leggi, chiedi) 
             una_.update({f: altra[f] for f in x if f in altra and f not in una})
     seconda.update({f: c for f, c in una.items() if f in file})
     sicuri, no = d_accordo(prima, seconda)
+    for f, due in contro_l_anno(chiesto, sicuri, testi).items():   # erano d'accordo, ma l'anno scritto dentro dice un'altra cosa
+        no[f] = due
+        sicuri.pop(f)
     no = {f: c for f, c in no.items() if f in file} | {f: [] for f in file if f not in sicuri and f not in no}
     if no and sicuri and len(no) <= INSIEME:
         testi.update(await leggi([f for f in no if f not in testi]))

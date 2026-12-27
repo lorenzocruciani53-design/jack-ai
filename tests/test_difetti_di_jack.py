@@ -41,4 +41,36 @@ for coda, posto in ((" Firmala Anna Riva, e mettila sul desktop.", "Desktop"), (
     ver(d[0] == posto, f"«{coda.strip()}»: {posto}", d)
 DUE = TAPPA + " Poi fammi una relazione in Word e mettila sul desktop."
 ver(nella_cartella.dove({"richiesta_intera": DUE}, TAPPA)[0] == "Documenti", "due documenti: il posto dell'altro non e' il suo", nella_cartella.dove({"richiesta_intera": DUE}, TAPPA))
+
+# ---- «quelle del 2024 in Archivio»: l'anno lo guarda il programma (in_quale_cartella.py)
+import asyncio  # noqa: E402
+
+from app import in_quale_cartella as Q  # noqa: E402
+
+ORTO = "Nella cartella Orto dividi le ricevute: i semi e le piante in Verde, gli attrezzi in Ferro. Qualcuna è del 2024, che ho già pagato: mettile in Archivio."
+ver(Q.anno_di("Ricevuta n. 7 del 03/12/2024, scadenza 5 gennaio 2024") == "2024", "l'anno di un documento", Q.anno_di("Ricevuta n. 7 del 03/12/2024, scadenza 5 gennaio 2024"))
+ver(Q.anno_di("Anno scolastico 2024/2025. Ricevuta del 10/02/2025") == "2025" and Q.anno_di("dal 01/02/2024 al 03/04/2025") == "" and Q.anno_di("modello 2024") == "", "un anno scolastico non e' una data, e due anni diversi non dicono niente")
+CARTE = {"zappa.txt": "Ricevuta del 04/05/2024. Zappa", "semi.txt": "Ricevuta del 04/05/2025. Semi di zucca", "rosa.txt": "Ricevuta del 01/03/2025. Una rosa", "tubo.txt": "Un tubo"}
+v = Q.contro_l_anno(ORTO, {"zappa.txt": "Ferro", "semi.txt": "Archivio", "rosa.txt": "Verde", "tubo.txt": "Archivio"}, CARTE)
+ver(v == {"zappa.txt": ["Ferro", "Archivio"], "semi.txt": ["Archivio", "Archivio"]} or set(v) == {"zappa.txt", "semi.txt"}, "si riguardano solo quelle contro l'anno", v)
+ver(Q.contro_l_anno("Dividi le ricevute: i semi in Verde, gli attrezzi in Ferro", {"zappa.txt": "Ferro"}, CARTE) == {}, "senza un anno detto da lui non si tocca niente")
+testo = Q.domanda(ORTO, "Documenti/Orto", list(CARTE), "", CARTE)[1]["content"]
+ver("zappa.txt — e' del 2024" in testo and "rosa.txt — e' del 2025" in testo and "tubo.txt — e'" not in testo, "nella domanda c'e' scritto di che anno e'", testo[-700:])
+
+# ---- tanti file: meno per volta, se le cartelle le ha gia' dette lui
+def gruppi(chiesto, n):
+    quanti = []
+
+    async def chiedi(m, _g, _a):
+        righe = [r for r in m[1]["content"].split("\n") if r[:1].isdigit()]
+        quanti.append(len(righe))
+        return "\n".join(f"{i} = {'Verde' if i % 2 else 'Ferro'}" for i in range(1, len(righe) + 1))
+
+    async def leggi(_q):
+        return {}
+    elenco = f"Documenti/Orto (C:/Users/x/Documents/Orto): 0 cartelle, {n} file.\n" + "\n".join(f"- cosa{i:02}.txt — 100 byte, 01/02/2025 10:00" for i in range(n))
+    asyncio.run(Q.dividi({}, chiesto, elenco, {}, leggi, chiedi))
+    return quanti
+ver(gruppi(ORTO, 24)[:4] == [12, 12, 12, 12], "ventiquattro file: due gruppi da dodici, due volte", gruppi(ORTO, 24))
+ver(gruppi("Nella cartella Orto fai una cartella per ogni cliente e dividi i file", 24)[0] == 24, "una cartella per ogni cliente: tutti insieme, se no i nomi vengono diversi", gruppi("Nella cartella Orto fai una cartella per ogni cliente e dividi i file", 24))
 fine()
