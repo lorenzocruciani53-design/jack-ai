@@ -205,8 +205,24 @@ def o_la_fa_vedere(stato: dict, testo: str) -> str:
             + _resta(o)) if per else ""
 
 
+_LE_CARTELLE = re.compile(r"\b(?:spost|met+|port|trasfer|copi|mov|put)\w*\s(?:\w+\s){0,4}?(?:cartelle|folders)\b", re.I)
+
+
+def _le_porta_via(stato: dict, a: dict) -> str:
+    """Le cartelle appena riempite sono al loro posto: provando con un'AI vera (27/12/2026) aveva diviso tutto bene, e poi ha portato le cinque cartelle fuori da quella dell'utente."""
+    o = stato.get("in_ordine") or {}
+    file = a.get("file") if isinstance(a.get("file"), list) else [a.get("file")]
+    nuove = {liscio(re.split(r"[\\/]", str(c).rstrip("/\\"))[-1]) for c in (o.get("dove") or {}).values()} | {liscio(re.split(r"[\\/]", str((o.get("va_in") or {}).get(f, "")).rstrip("/\\"))[-1]) for f in o.get("dove") or ()}
+    nomi = [liscio(re.split(r"[\\/]", str(f or "").rstrip("/\\"))[-1]) for f in file]
+    if a.get("azione") not in ("sposta", "cestina") or not nomi or not nomi[0] or not set(nomi) <= nuove - {""} or _LE_CARTELLE.search(estranei.intera(stato)):
+        return ""
+    return f"NON SPOSTATO: queste cartelle le ha appena riempite l'app, e stanno dove le vuole l'utente, dentro «{o['cartella']}». Non spostarle. Il lavoro sui file e' finito: rispondi all'utente quanti file ci sono in ogni cartella, e quali sono rimasti fuori."
+
+
 def ferma(stato: dict, a: dict) -> str:
     """«sposta», e l'utente voleva vederla prima. Rifatta uguale passa. "" = si puo'."""
+    if no := _le_porta_via(stato, a):
+        return no
     if not la_vuole_adesso.aspetta(stato):
         return ""
     firma = json.dumps([a.get("file"), a.get("cartella"), a.get("in"), a.get("per")], ensure_ascii=False, default=str)[:600]

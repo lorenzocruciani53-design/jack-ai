@@ -14,7 +14,7 @@ import asyncio
 import re
 import time
 
-from . import cose_insieme, da_lasciare, fatto_lingue, in_italiano, in_ordine, messaggi_lingue, nomi_da_esempio, vuole_fare
+from . import cose_insieme, da_lasciare, di_che_parla, fatto_lingue, in_italiano, in_ordine, messaggi_lingue, nomi_da_esempio, vuole_fare
 from .quale_riga import liscio
 
 MASSIMO = 80       # di piu' non si chiede file per file
@@ -558,6 +558,9 @@ async def dividi(stato: dict, chiesto, elenco: str, testi: dict, leggi, chiedi) 
             una_.update({f: altra[f] for f in x if f in altra and f not in una})
     seconda.update({f: c for f, c in una.items() if f in file})
     sicuri, no = d_accordo(prima, seconda)
+    for f, c in di_che_parla.corregge(chiesto, testi, sicuri, no).items():   # «Corso di nuoto» fra le spese mediche: che il nuoto e' uno sport lo sa il codice
+        sicuri[f] = c
+        no.pop(f, None)
     for f, due in contro_l_anno(chiesto, sicuri, testi).items():   # erano d'accordo, ma l'anno scritto dentro dice un'altra cosa
         no[f] = due
         sicuri.pop(f)
