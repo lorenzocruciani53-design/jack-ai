@@ -257,11 +257,26 @@ _E_DA_PAGARE = ("«{corto}» e' qui davanti a te e non l'ha premuto nessuno: il 
                 "Rispondi dicendo che cosa hai preparato, quanto costa se la pagina lo dice, e che per finire deve premere lui «{corto}».")
 
 
+_CHIEDE_IL_PERMESSO = re.compile(r"(?i)\b(?:vuoi\s{1,3}che|procedo|posso\s{1,3}(?:proced|inser|mett|mand|invi)\w*|va\s{1,3}bene\s{1,3}(?:se|così|cosi)|confermi|shall\s{1,3}i|do\s{1,3}you\s{1,3}want\s{1,3}me|soll\s{1,3}ich|quieres\s{1,3}que|veux-tu\s{1,3}que)\b[^?\n]{0,200}\?\W*\Z")
+
+
+def dato_gia_detto(risposta, chiesto) -> bool:
+    """«Hai fornito il tuo numero, 333 5550134: vuoi che lo inserisca e mandi il modulo?»: l'ha gia' chiesto lui, e il dato l'ha gia' dato. Non e' una domanda, e' un passo saltato (AI vera, 27/12/2026)."""
+    if not isinstance(risposta, str) or not isinstance(chiesto, str) or not _CHIEDE_IL_PERMESSO.search(risposta.strip()[-500:]):
+        return False
+    sue = re.sub(r"[ .\-/]", "", chiesto[:6000])
+    return any(len(n) >= 6 and n in sue for n in (re.sub(r"\D", "", x) for x in re.findall(r"\d[\d .\-/]{4,20}\d", risposta[-1500:])))
+
+
+def _domanda(risposta, chiesto) -> bool:
+    return bool(azioni_pc.domanda_vera(risposta)) and not dato_gia_detto(risposta, chiesto)
+
+
 def quale(stato: dict, risposta, chiesto) -> str:
     """Il pulsante che sta lasciando all'utente, o che si e' dimenticato in fondo. "" = va bene cosi'."""
     if not stato.get("sul_pc") or _fermo(stato):
         return ""
-    if not isinstance(risposta, str) or not isinstance(chiesto, str) or not mai_salvato._da_salvare(chiesto) or azioni_pc.domanda_vera(risposta):
+    if not isinstance(risposta, str) or not isinstance(chiesto, str) or not mai_salvato._da_salvare(chiesto) or _domanda(risposta, chiesto):
         return ""
     chi, elenco = _davanti(stato)
     if not elenco or not _ci_ha_lavorato(stato) or any(v[0] in ("campo di testo", "area di testo") and _PASSWORD.search(v[1]) for v in elenco.values()):

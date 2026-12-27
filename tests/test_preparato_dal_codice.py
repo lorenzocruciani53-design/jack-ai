@@ -103,6 +103,12 @@ if TA.attive(giro):
     ver(giro["tappe"]["letti"] == [], "dopo averli spostati l'elenco di prima non vale piu'", giro["tappe"]["letti"])
 else:
     ver(False, "tappe finte non riconosciute")
+
+from app import ultimo_clic as UC  # noqa: E402
+SUA = "Iscrivimi alla corsa. Il telefono è il mio, 333 5550134."
+ver(UC.dato_gia_detto("Manca il telefono. Hai già dato il tuo numero, 333 5550134: vuoi che proceda inserendolo e mandando il modulo?", SUA), "chiede il permesso per un dato che ha gia'")
+for risposta, perche in (("Qual è il tuo numero di telefono?", "un dato che manca"), ("Vuoi che usi il 333 9990000?", "un altro numero"), ("Ho messo il 333 5550134 e ho mandato il modulo.", "nessuna domanda"), ("Vuoi il giro corto o quello lungo?", "una scelta")):
+    ver(not UC.dato_gia_detto(risposta, SUA), f"questa resta: {perche}")
 t0 = time.time()
 for lungo in ("Si attesta che " * 4000, "ha frequentato il corso di " * 3000, "{\"a\"" * 9000, "1. Corso per 12/02/2027\n" * 3000):
     U._carta("x.pdf", lungo, OGGI)
