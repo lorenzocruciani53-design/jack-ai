@@ -4,6 +4,8 @@ La divisione sicura la fa l'app da sola (divisa_dall_app.py), e per questo la ri
 - la_ordina():            chiede a Jack di spostarli: «me li dividi per cliente?», «le foto vanno in Foto». Non «le foto stanno in Foto», «ho messo», «come faccio a mettere», «i file poi li metto io»;
 - vuole_vederla_prima():  «fammi vedere prima come li divideresti», «proponimi una divisione», «aspetta il mio ok»;
 - aspetta():              la stessa cosa, guardando anche i messaggi di prima: dopo un suo «sì, procedi» si fa;
+- lascia_stare():         ha detto di no: «…anzi no, lascia stare», e dopo una proposta «ok grazie, ci penso»;
+- non_adesso():           le regole le ha dette, ma a Jack non ha chiesto di farlo adesso: «lo faccio domani, tu intanto dimmi quanti sono», «…anzi no, lascia stare», «ok grazie, ci penso». Niente chiamate pronte;
 - subito():               si puo' spostare senza che decida l'AI: l'ha ordinato, non vuole vederla prima, e non c'e' un'altra cosa da fare prima su quei file (rinominarli, copiarli, buttare i doppioni);
 - le_sue_parole():        da dove si prendono le regole dopo un «sì, procedi».
 Solo regole, in sei lingue. Nel dubbio la risposta e' no: si fa come prima, e gli spostamenti li fa l'AI. Sta sul server: vale per ogni computer."""
@@ -21,7 +23,7 @@ _CHE_TU = r"(?:tu |li |le |lo |la |me li |me le |ci |mi |qualcosa )*(?:spost|muo
 _UN_ORDINE = r"(?:met+i|spost[ai]|dividi|suddividi|separa|smista|sistem[ai]|ordina|riordina|organizz[ai]|raggruppa|archivia|crea|fai|falle|fallo)(?:mi|ci|l[aeio]|mel[aeio])?\b"
 # «prima», quando vuol dire «prima di farlo»: non «prima di cena», «prima del 2020», «prima che arrivi Marco», «prima metti le foto»
 _PRIMA = rf"prima(?! (?:d[ae]l\w{{0,2}}|dell'\w+|dei|degli|al\w{{0,2}}|di (?!(?:\w+ )?{_FARLO}\b)|che (?!{_CHE_TU})|(?:pero |di tutto )?{_UN_ORDINE}))\b"
-_FAMMI_VEDERE = (r"(?:(?:fam+i|fam+el[aeio]|fac+i|fatemi|fateci|lascia(?:mi|ci)|voglio|vorrei|vogliamo|vorremmo|volevo|posso|preferisco|preferirei|preferiremmo|mi piacerebbe) (?:[\w']+ ){0,2}?(?:veder|guardar|saper|controllar|approvar|confermar|decider|dare un'occhiata|legger)\w*|"
+_FAMMI_VEDERE = (r"(?:(?:fam+i|fam+el[aeio]|fac+i|fatemi|fateci|lascia(?:mi|ci)|voglio|vorrei|vogliamo|vorremmo|volevo|posso|preferisco|preferirei|preferiremmo|mi piacerebbe|(?:me l[aeio]|ce l[aeio]|mi|ci) (?:fai|faresti|fate|puoi fare?|potresti fare?)) (?:[\w']+ ){0,2}?(?:veder|guardar|saper|controllar|approvar|confermar|decider|dare un'occhiata|legger|capir|valutar)\w*|simula(?:mi|mel[aeio])?|"
                  r"dim+i|dim+el[aeio]|dic+i|ditemi|mostra(?:mi|ci|temi|mel[aeio])|elenca(?:mi|ci|mel[aeio])|scrivi(?:mi|ci|mel[aeio])|manda(?:mi|ci|mel[aeio])|av+isa(?:mi|ci)|av+erti(?:mi|ci)|chiedi(?:mi|ci|mel[aeio]|cel[aeio])?|chiedetemi|conferma(?:mi|ci)|illustra(?:mi|ci)|"
                  r"presenta(?:mi|ci)|descrivi(?:mi|ci)|spiega(?:mi|ci)|consulta(?:mi|ci)|(?:fam+i|fac+i|preparami) (?:un |una |l')?(?:elenco|lista|schema|anteprima|bozza))")
 _LA_DIVISIONE = r"(?:come|dove|(?:che|quali|quante) (?:soto|sotto)?cartelle|che cosa|cosa|la (?:sud+)?divisione|la suddivisione|la struttura|lo schema|il piano|la proposta|la bozza|l'anteprima|i nomi delle cartelle|il risultato)"
@@ -49,6 +51,17 @@ _PRIMA_LA_VEDE = [(_c, re.compile(_r)) for _c, _r in (
              r"organizzazione|sistemazione|cartelle|criterio|piano)\b"),
     (_FORTE, r"\b(?:(?:fam+i|fac+i|preparami|dam+i|mi (?:fai|dai|prepari|fa)) (?:solo |prima |soltanto )?(?:una |un'|un |delle |qualche )?(?:idea|idee|propost[ae]|anteprima|bozza|piano|ipotesi|simulazione)|(?:mi (?:serve|servirebbe|basta)|voglio|vorrei|solo|soltanto) (?:solo |prima )?(?:una |un'|un )?"
              r"(?:proposta|anteprima|simulazione))" + _DELLA_DIVISIONE),
+    # «Ancora non toccare niente», «non voglio che sposti niente adesso», «per ora niente spostamenti»: l'app li spostava lo stesso (27/12/2026). Di una cosa sola («per ora non toccare la cartella Mercatino») no: quella resta ferma, e il resto si divide
+    (_FORTE, r"\b(?:ancora|per (?:ora|adesso|il momento)|al momento|intanto|adesso|ora) non (?:(?:li|le|lo|la|mi|ci|devi|dovete|deve) ){0,2}(?:(?:spostar|muover|toccar|cominciar|iniziar|metter|far)(?:e|l[aeio]|ne)|spostate|muovete|toccate|cominciate|iniziate|mettete|fate|tocchi|sposti|faccia)"
+             r"(?: (?:niente|nulla|nessun\w?|file|i|gli|le|li|di|quest\w)){0,3}?(?=\s{0,3}$|[,:])"),
+    (_FORTE, rf"\bnon (?:voglio|vorrei|vogliamo|vorremmo) che {_CHE_TU}\w*(?: (?:niente|nulla|qualcosa|nessun\w?|file|i|gli|le|li|di|quest\w|ancora|adesso|ora|subito|per ora|per adesso)){{0,4}}?(?=\s{0,3}$|[,:])"),
+    (_FORTE, r"\bniente spostament[oi]\b(?! (?:fuori|da|dal\w{0,2}|di quel\w*|che|del\w{0,2}|dei|in)\b)|\bsenza (?:spostar|muover|toccar|far)(?:e|l[aeio])(?: (?:niente|nulla))? (?:davvero|veramente|sul serio|per davvero)\b|\bper finta\b"),
+    # «poi decido io se farlo», «guarda e dimmi, poi ci penso». Non «e poi decido io se buttare i video», «ai video poi ci penso»: quelli parlano di un'altra cosa, o di una parte sola
+    (_FORTE, r"\bpoi (?:decido|decidiamo|valuto|valutiamo|scelgo)(?: io| noi)?(?: se (?:farl[aeio]|fare|proced\w+|spostarl[aeio]|dividerl[aeio]|andare avanti|va bene|mi va)\b|(?=\s{0,3}$|,))|"
+             r"(?:^|[,:] ?)(?:e |ma )?(?:poi|dopo) (?:ci penso(?! io)|ci pensiamo|ne (?:ri)?parliamo|ti faccio sapere|(?:vediamo|ti dico|ti dico io)(?=\s{0,3}$))"),
+    (_FORTE, r"\b(?:guarda\w{0,4}|controlla\w{0,4}|leggi\w{0,4}|dim+i\w{0,4}|da(?:i|cci|mmi) un'occhiata) (?:[\w']+ ){0,4}?e basta\b|"
+             r"\b(?:guarda\w{0,4}|controlla\w{0,4}|dim+i\w{0,4}),? (?:ma |e |pero )?non (?:fare|farl[aeio]|spostare|toccare|muovere)(?: (?:niente|nulla))?(?=\s{0,3}$|[,:])"),
+    (_DEBOLE, r"\b(?:fam+i|fac+i|preparami|dam+i|mostrami|scrivimi) prima (?:un |una |un'|l'|il |la |lo )?(?:elenco|lista|schema|anteprima|bozza|riepilogo|riassunto|prospetto|quadro|piano|proposta)\b"),
     # inglese
     (_FORTE, r"\b(?:show|tell|give|send) (?:me|us) (?:[\w']+ ){0,8}?(?:first|before (?:you|moving|doing|touching|changing|anything|sorting))\b|\bbefore (?:you )?(?:mov|do|touch|chang|start|sort|put|mak)\w*(?: [\w']+){0,4},? (?:please |just )?(?:show|tell|ask|let|give|check with) (?:me|us)\b|"
              r"\blet (?:me|us) (?:see|check|review|approve|confirm|look|have a look)\b(?: [\w']+){0,8}? (?:first|before)\b|\b(?:ask|check with|consult) (?:me|us) (?:first|before)\b|\b(?:do not|don't|dont) (?:actually |really )?(?:move|touch|do|change|start)(?: (?:anything|them|any|files?|it|of|nothing|the)){0,3} "
@@ -68,6 +81,12 @@ _PRIMA_LA_VEDE = [(_c, re.compile(_r)) for _c, _r in (
     (_FORTE, r"\bmostr(?:a|e|ar)(?:-me)? (?:[\w']+ ){0,8}?(?:primeiro|antes de (?:mover|fazer|mexer|comecar)\w*)\b|\bprimeiro,? (?:me )?(?:mostr|pergunt)\w*|\bantes de (?:mover|fazer|mexer|comecar)\w*(?: [\w']+){0,4},? (?:me )?(?:mostr|diga|diz|pergunt|avis)\w*|\bme pergunt\w+ (?:primeiro|antes|se)\b|"
              r"\bcomo (?:voce )?(?:os |as |o |a )?(?:dividir|organizar|separar|classificar|agrupar|far)ia\b|\b(?:me )?(?:proponha|sugira|sugere)\b|\bnao (?:mov\w+|mex\w+|fac\w+) nada (?:ainda|ate|sem|por enquanto)\b|\besper\w* (?:o )?meu (?:ok|sinal)\b|\bsem mover nada\b"),
 )]
+# «Non c'e' bisogno che mi chiedi conferma», «non serve che aspetti il mio ok»: e' il contrario, e si parte subito (27/12/2026)
+_NON_SERVE = re.compile(r"\b(?:non c'e (?:alcun |nessun |piu )?bisogno|non (?:serve|occorre|e necessario|devi|dovete|deve|voglio|vorrei)|inutile|no need to|you (?:don't|do not|needn't) (?:need|have) to)(?: che| di| a)?(?: tu)?(?: (?:mi|me|ci|me l[aeio]|ce l[aeio]|l[aeio]))? $")
+# «Non chiedermi conferma», «fai pure senza aspettare il mio ok». Non «perche' non mi chiedi prima?», ne' «non farlo senza chiedermi conferma»
+_NON_CHIEDERE = re.compile(r"(?<!perche )(?<!come mai )(?<!se )\b(?P<x>non|senza|don't|do not|without)(?: (?:mi|me|ci|stare a))? $")
+_CHIEDERE = re.compile(r"chied|domand|conferm|av+is|av+ert|aspett|attend|ask|check|wait")
+_GIA_NEGATO = re.compile(r"\b(?:non|mai|niente|nulla|nessun\w?|never|don't|do not|nothing)\b")
 # «Se hai dubbi chiedimi prima»: vale per i dubbi, e quelli si dicono comunque
 _NEL_DUBBIO = re.compile(r"\b(?:nel dubbio|in caso|(?:se|quando|dove|qualora|per (?:quell\w|cio)) (?:[\w']+ ){0,3}?(?:dub+\w+|non(?! ti (?:di)?spiace| e'? un problema| ti scoccia)|qualc\w+|qualche|incert\w+|chiar\w+|sai)|(?:if|when|where) (?:[\w']+ ){0,3}?(?:doubt|unsure|not|don't|sure|unclear|something)|in doubt|im zweifel|falls|wenn|"
                          r"en cas de doute|si tu (?:ne|n'|as)|en caso de duda|si (?:no|tienes|hay)|em caso de duvida|se (?:tiver|houver))\b[^.;!?]{0,60}$")
@@ -79,6 +98,14 @@ _COME_FARESTI_TU = re.compile(rf"\b{_UN_ORDINE}(?: [\w']+){{0,4}} ?$")   # «div
 _FRA_VIRGOLETTE = re.compile(r"«[^»\n]{0,200}»|“[^”\n]{0,200}”|\"[^\"\n]{0,200}\"")
 
 
+def _al_contrario(davanti: str, trovato: str) -> bool:
+    """Davanti c'e' «non c'e' bisogno che», «non serve che», o un «non», un «senza» attaccati a «chiedere», «aspettare»."""
+    if _NON_SERVE.search(davanti):
+        return True
+    no = _NON_CHIEDERE.search(davanti)
+    return bool(no and _CHIEDERE.match(trovato) and not (no["x"] in ("senza", "without") and _GIA_NEGATO.search(davanti[:no.start()])))
+
+
 def vuole_vederla_prima(chiesto) -> bool:
     """Vuole sapere come verrebbe, e decidere lui: «come li divideresti?», «fammi vedere prima», «non spostare ancora niente»."""
     testo = liscio(_FRA_VIRGOLETTE.sub(" ", str(chiesto or "")[:6000])).replace("’", "'")
@@ -87,7 +114,7 @@ def vuole_vederla_prima(chiesto) -> bool:
         for quanto, segno in _PRIMA_LA_VEDE if len(frase) > 5 else ():
             for m in segno.finditer(frase):
                 davanti, dopo = frase[:m.start()], frase[m.end():]
-                if _NEL_DUBBIO.search(davanti) or _UN_NUMERO.match(dopo) or _ALLA_FINE.search(davanti) or _COME_FARESTI_TU.search(davanti) and re.match(r"come|dove|how", m[0]):
+                if _al_contrario(davanti, m[0]) or _NEL_DUBBIO.search(davanti) or _UN_NUMERO.match(dopo) or _ALLA_FINE.search(davanti) or _COME_FARESTI_TU.search(davanti) and re.match(r"come|dove|how", m[0]):
                     continue
                 if quanto == _FORTE or not _POI_FALLO.search(dopo):
                     return True
@@ -96,6 +123,22 @@ def vuole_vederla_prima(chiesto) -> bool:
 
 _VIA_LIBERA = re.compile(r"^\W*(?:(?:jack|allora|dai|e|ma|anzi)\W+)*(?:ok\w*|si'?|certo|cert\w+|esatt\w+|giust\w+|va (?:bene|benissimo)|bene|benissimo|benone|perfett\w+|ottim\w+|d'accordo|conferm\w+|approv\w+|proced\w+|vai|fal(?:lo|le|li|la)|fai|facci|spost\w+|divid\w+|met+i\w*|mi (?:va|piace)|cosi|via libera|"
                          r"yes|yep|yeah|sure|go|do it|please do|looks? good|great|fine|perfect|ja|gut|mach\w*|passt|einverstanden|oui|vas-y|d'accord|parfait|fais\w*|vale|adelante|hazlo|claro|perfecto|sim|pode|faz\w*|beleza|perfeito)(?!\w)")
+# «Ok grazie, ci penso», «va bene, ti faccio sapere», «perfetto, lo facciamo un'altra volta», «sì ma non adesso»: comincia come un si', e rimanda (27/12/2026). «Si', pensaci tu» e' il via
+_RIMANDA = (r"\b(?:(?<!non )ci (?:penso|pensiamo|pensero|devo pensare|dobbiamo pensare|voglio pensare|rifletto|devo riflettere)|(?:devo|dobbiamo|voglio|preferisco|fam+i|lasciami) (?:pensarci|pensare|rifletterci|riflettere)|fam+ici (?:pensare|riflettere)|"
+            r"ti (?:faccio|facciamo|faro) sapere|(?:ti|te l[aeo]) (?:dico|diro|confermo|scrivo) (?:io|poi|dopo|domani|piu tardi|quando)|poi (?:ti |te l[aeo] )?(?:dico|faccio sapere|confermo|vediamo|decido|decidiamo|ci penso)|un'?altra volta|un altro (?:giorno|momento)|"
+            r"(?<!perche )(?<!come mai )non (?:ora|adesso|oggi|subito)|piu (?:tardi|avanti)|ne (?:ri)?parliamo|per (?:ora|adesso|il momento|oggi) (?:no|niente|basta|lascia\w*|va bene cosi|ferm\w+)|"
+            r"(?:l[aeio] |li )?(?:faccio|facciamo|sistemo|sistemiamo|sposto|spostiamo) (?:io|noi|dopo|poi|con calma))\b|"
+            r"(?<!di )(?<!del )(?<!per )(?<!entro )\b(?:domani|dopodomani|stasera)(?: (?:mattina|pomeriggio|sera))?\W{0,3}$")
+_HA_RIMANDATO = re.compile(_RIMANDA)
+# …o non e' sicuro: «ok, forse», «boh», «ok, un attimo», «vediamo». Qui l'app non fa niente da sola
+_NON_E_UN_VIA = re.compile(_RIMANDA + r"|\b(?:non ancora|vedremo|forse|non (?:so|saprei)|boh|mah|un (?:attimo|momento|secondo|minuto)|aspett\w+|attend\w+|con calma)\b|\bvediamo(?: poi| dopo)?\W{0,3}$")
+# «…anzi no, lascia stare», «come non detto.», «Fermo.»: ha detto di no. «Le note lasciale stare», «per i video lascia stare», «lascia stare i PDF» parlano di una cosa sola; «anzi no, in Immagini» e «anzi no, le note lasciale li'» correggono
+_LASCIA_STARE = (r"\banzi,? (?:no|niente|nulla)(?:,? aspetta)?\s{0,3}(?:$|[.!?…\n])|\bcome non detto\s{0,3}(?:$|[.!?…\n])|\b(?:ho cambiato idea|ci ho ripensato)\s{0,3}(?:$|[.!?…\n])|"
+                 r"(?:^|[,.;:!?…\n-]\s{0,3})(?:(?:anzi|no|ma|pero|dai|ok|scusa|allora|guarda|senti|aspetta|va bene|niente|jack),? ){0,4}(?:lascia(?:mo)? (?:stare|perdere)(?! (?:tutt[aeio] )?(?:l[aeio]|il|i|gli|un[ao]?|quel|quei|quegli|quell\w+|quest\w+|solo|soltanto)\b)|"
+                 r"lascia tutto (?:com'e|cosi|dov'e)|ferm[oai](?! restando)\s{0,3}(?:$|[,.!?…\n])|(?:fermati|stop|non (?:farl[aeio]|(?:fare|toccare|spostare|muovere) (?:piu )?(?:niente|nulla)))\s{0,3}(?:$|[,.!?…\n]))")
+_HA_DETTO_NO = re.compile(_LASCIA_STARE)
+# …o si corregge: «in Foto, anzi in Immagini», «ripensandoci mettile in Immagini», «come non detto: mettile in Immagini». Qui l'app non fa niente da sola
+_CI_RIPENSA = re.compile(_LASCIA_STARE + r"|\w[ ,;:.!?…-]{1,5}anzi\b|\b(?:come non detto|ripensandoci|pensandoci (?:bene|meglio)|a pensarci bene|ho cambiato idea|ci ho ripensato)\b")
 
 
 # ---- l'ha chiesto davvero
@@ -118,6 +161,8 @@ _VAI = (
     # «le voglio per conto loro», «le voglio in una cartella Neonato»
     re.compile(r"\bl[aeio] (?:voglio|vorrei|volevo|vogliamo|vorremmo) (?:\w+ ){0,4}?(?:in|nella|nel|dentro|insieme|separat\w|per conto loro|divis\w)\b"),
 )
+# Detto proprio a Jack: «metti», «me li dividi», «puoi spostare». Non «devo mettere», «bisogna dividere», «la segretaria deve spostare»
+_A_JACK = (*_VAI[:3], re.compile(rf"\b(?:puoi|potresti|potete|riesci a|riusciresti a|devi|dovresti|(?:ti|vi) (?:chiedo|chiederei|prego|pregherei) di|provvedi a|aiutami a|mi aiuti a|ti dispiace|ti dispiacerebbe) (?:da )?{_IN_MEZZO}{_SPOSTARE}"))
 _ALTROVE = {
     "en": (r"(?:^|[,:(–-] ?|\b(?:please|and|then|now|also|just|jack|so|ok|okay|kindly) )(?:put|move|sort|split|divide|organi[sz]e|group|file|separate|arrange|tidy|place|transfer|drop|gather|collect|make (?:me )?(?:a|one|two|three|four|\d+) (?:sub)?folders?|create (?:a|one|two|three|four|\d+) (?:sub)?folders?)\b",
            r"\b(?:(?:can|could|would|will) you|i(?:'d| would) like you to|i (?:want|need) you to|help me(?: to)?|i(?:'d| would) like to|i want to|i need to|please) (?:please |just |also |kindly )?(?:put|move|sort|split|divide|organi[sz]e|group|file|separate|arrange|tidy|place|transfer|gather|collect|make|create)\b"),
@@ -136,6 +181,19 @@ _DEVONO_STARE = re.compile(r"\b(?:va|vanno|vada|vadano|andrebber?o?|andass?ero|a
 # «I file li sposto io», «poi li metto dentro io», «ci penso io»
 _LO_FA_LUI = re.compile(r"\b(?:(?:l[aeio]|ce l[aeio]|me l[aeio]|ci) )?(?:met+o|sposto|divido|sistemo|separo|smisto|riordino|ordino|faccio|penso|archivio|metteremo|spostero|mettero|divido|dividero|faro|sistemero|pensero) (?:poi |dentro |tutto |da |tutt[ie] |dopo |con calma |anche )*(?:io|noi|da solo|da sola|da me|a mano)\b|"
                          r"\b(?:i|we)(?:'ll| will|'m going to| can| want to)? (?:move|sort|put|do) (?:them|it|that|the files|the rest) (?:in )?(?:myself|ourselves|by hand|later)\b|\b(?:ich|je|yo|eu) [\w' ]{1,30} (?:selbst|moi-meme|yo mismo|eu mesmo)\b")
+# «Metti le foto in Foto, il resto lo sistemo io»: di suo c'e' solo il resto, e l'ordine resta
+_SOLO_IL_RESTO = re.compile(r"\b(?:(?:tutto )?il resto|gli altri|le altre|tutti gli altri|tutte le altre|il rimanente|quell[oi] che (?:resta|restano|rimane|rimangono|avanza|avanzano))\b[^.,;:!?\n]{0,25}$")
+# «Devo metterle in ordine, lo faccio domani con calma», «la segretaria lunedi' deve mettere…», «come faccio a…?», «tu intanto dimmi quanti sono»: lo fara' lui, o un altro, o piu' tardi (27/12/2026)
+_PIU_TARDI = (r"(?:domani|dopodomani|stasera|stanotte|piu tardi|dopo|con calma|un altro giorno|un'?altra volta|la settimana prossima|il mese prossimo|nel fine settimana|nel weekend|appena posso|prima o poi|uno di questi giorni|"
+              r"quando (?:ho|avro|abbiamo|avremo|trovo) (?:un po' di |un attimo di )?(?:tempo|un attimo|un momento|voglia)|lunedi|martedi|mercoledi|giovedi|venerdi|sabato|domenica)")
+_LO_FA_DOPO = re.compile(rf"\b(?:l[aeio] |ci |me ne )?(?:faccio|faro|facciamo|faremo|metto|mettero|sposto|spostero|sistemo|sistemero|divido|dividero|riordino|riordinero|penso|pensero|occupo|occupero) (?:io |noi )?{_PIU_TARDI}\b|"
+                         rf"\b{_PIU_TARDI},? (?:[\w']+ ){{0,2}}?(?:devo|dovro|dobbiamo|dovremo|voglio|vorrei|deve|devono|dovra|dovranno|l[aeio] faccio|l[aeio] sistemo|ci penso|mettero|spostero|dividero|sistemero|faro)\b|"
+                         r"\bcome (?:faccio|si fa|si fanno|posso fare|devo fare|potrei fare)\b|"
+                         r"\b(?:segretari[ao]|colleg(?:a|hi|he)|figli[oae]?|moglie|marito|sorella|fratello|mamma|papa|madre|padre|commercialista|capo|titolare|soci[oa]?|dipendent[ei]|assistente|stagista|ragazz[oaie]|tecnico|impiegat[oaie]|nipote)(?: [\w']+){0,2} (?:deve|devono|dovrebbe|dovrebbero|dovra|dovranno|puo|potrebbe)\b|"
+                         r"\b(?:intanto|nel frattempo|per (?:ora|adesso|il momento)) (?:tu )?(?:dim+i|dim+el[aeio]|fam+i sapere|conta(?:mi|l[ei])?|guarda|controlla|ricorda(?:mi|mel[aeio])|segna(?:ti|mi|mel[aeio])|scrivi(?:mi|mel[aeio])|elenca(?:mi)?|mostra(?:mi)?|leggi(?:mi)?)\b")
+# «Secondo te ha senso…?», «che ne pensi?», «stavo pensando di…», «non so se…»: chiede un parere, o ci sta ancora pensando. «Dividile come ti sembra giusto», «mettile dove secondo te stanno meglio» sono ordini
+_UN_PARERE = re.compile(r"(?<!come )(?<!dove )(?<!quello )\b(?:secondo (?:te|voi|lei)|che (?:ne )?(?:pensi|dici|dite|pensate)\b(?! tu\b)|tu che (?:dici|ne pensi|faresti)|(?:ha|avrebbe) senso|conviene|(?:e|sarebbe) una buona idea|ti sembra (?:giusto|sensato|corretto|il caso|una buona idea)|"
+                        r"faccio bene|(?:cosa|che cosa|che) (?:mi |ci )?consigli|st(?:o|avo) pensando (?:di|che|se)|pensavo (?:di|che|se)|mi chiedevo se|mi domando se|non so se|sono indecis\w)\b")
 # Quello che c'e' davanti a un verbo che non e' un ordine: «come metti», «se dividi», «chi sposta», «non spostarli», «mia sorella divide»
 _NON_E_UN_ORDINE = re.compile(r"\b(?:non|not|nicht|ne|no|nao|senza|mai|come|how|se|if|chi|che cosa|cosa|quando|perche|when|why|who|ha|hanno|aveva|wie|wenn|warum|comment|quand|pourquoi|como|cuando|quando|porque) (?:[\w']+ )?$")
 # «Preparami un promemoria: foto in Foto, PDF in Carte»: e' una cosa da scrivere
@@ -146,13 +204,17 @@ def la_ordina(chiesto) -> bool:
     """Ha chiesto a Jack di spostarli: «metti le foto in Foto», «me li dividi per cliente?», «le foto vanno in Foto, i PDF in Carte». Non «ho messo le foto in Foto», «come faccio a mettere…», «i file poi li metto io»."""
     scritto = _FRA_VIRGOLETTE.sub(" X ", str(chiesto or "")[:6000])
     tutto = liscio(scritto).replace("’", "'")
-    if _LO_FA_LUI.search(tutto):
+    lui = list(_LO_FA_LUI.finditer(tutto))
+    if any(not _SOLO_IL_RESTO.search(tutto[max(0, m.start() - 60):m.start()]) for m in lui) or _UN_PARERE.search(tutto) or _CI_RIPENSA.search(tutto):
         return False
+    a_jack = _A_JACK if lui or _LO_FA_DOPO.search(tutto) else _VAI   # «il resto lo sistemo io», «lo faccio domani»: resta un ordine solo se a Jack dice «metti…», «puoi mettere…»
     lingua = fatto_lingue.lingua(scritto)
     for frase in re.split(r"[.;!?\n]+", tutto)[:60]:
         frase = " ".join(frase.split())[:900]
-        if any(not _NON_E_UN_ORDINE.search(frase[:m.start()] + " ") for r in (*_ALTROVE.get(lingua, ()), *_VAI) for m in r.finditer(frase)):   # «dividi i download per tipo» sembra inglese, e «dividi» lo dice solo lui
+        if any(not _NON_E_UN_ORDINE.search(frase[:m.start()] + " ") for r in (*_ALTROVE.get(lingua, ()), *a_jack) for m in r.finditer(frase)):   # «dividi i download per tipo» sembra inglese, e «dividi» lo dice solo lui
             return True
+    if a_jack is not _VAI:
+        return False
     pezzi = [f for f in re.split(r"(?<=[.;!?\n])\s++", scritto)[:60] if f.strip()]
     if any(vuole_fare.solo_sapere(f) for f in pezzi):   # «da noi le foto vanno in Foto. Trovami il preventivo»: racconta come fanno, e vuole un'altra cosa
         return False
@@ -169,14 +231,27 @@ def le_sue_parole(stato: dict) -> str:
     return sue if in_ordine.vuole(sue) or in_quale_cartella.vuole(sue) else estranei.intera(stato)
 
 
-def aspetta(stato: dict) -> bool:
-    """Adesso si sposta, o prima vuole vedere? Dopo «fammi vedere prima come li divideresti», un «sì, procedi» e' il via."""
+def _da_il_via(detto) -> bool:
+    """«Si', procedi», «ok grazie». Non «ok, forse», «ok anzi aspetta»."""
+    piatto = liscio(detto)
+    return bool(_VIA_LIBERA.match(piatto)) and not (_NON_E_UN_VIA.search(piatto) or _CI_RIPENSA.search(piatto))
+
+
+def lascia_stare(stato: dict) -> bool:
+    """Ha detto di no: «…anzi no, lascia stare», «come non detto», «fermo»; e dopo una proposta «ok grazie, ci penso», «va bene, ti faccio sapere». Qui non si sposta niente, nemmeno se ci prova l'AI (27/12/2026)."""
     detto = stato.get("richiesta_intera") or estranei._richiesta(stato)
-    if vuole_vederla_prima(detto):
+    piatto = liscio(_FRA_VIRGOLETTE.sub(" ", str(detto or "")[:6000])).replace("’", "'")
+    return bool(_HA_DETTO_NO.search(piatto)) or not stato.get("richiesta_intera") and estranei._un_seguito(detto) and bool(_HA_RIMANDATO.search(piatto))
+
+
+def aspetta(stato: dict) -> bool:
+    """Adesso si sposta, o prima vuole vedere? Dopo «fammi vedere prima come li divideresti», un «sì, procedi» e' il via. «Ok grazie, ci penso» e «anzi no, lascia stare» no."""
+    detto = stato.get("richiesta_intera") or estranei._richiesta(stato)
+    if vuole_vederla_prima(detto) or lascia_stare(stato):
         return True
     if stato.get("richiesta_intera") or not estranei._un_seguito(detto):
         return False
-    return vuole_vederla_prima(estranei._richiesta_vera(stato.get("detti_prima") or [])) and not _VIA_LIBERA.match(liscio(detto))
+    return vuole_vederla_prima(estranei._richiesta_vera(stato.get("detti_prima") or [])) and not _da_il_via(detto)
 
 
 # «Rinominale con la data e poi dividile», «fanne una copia», «butta i doppioni e dividi gli altri»: prima c'e' da fare un'altra cosa su quei file, o vanno copiati e non spostati
@@ -191,14 +266,31 @@ def divide(chiesto) -> bool:
     return in_quale_cartella.vuole(chiesto) or bool(pronti_file.gruppi(chiesto)) and not in_quale_cartella._solo_le_cartelle(str(chiesto)) or fatto_lingue.lingua(chiesto) not in ("", "it") and in_ordine.vuole(chiesto) and len(in_ordine.regole(chiesto)) >= 2
 
 
+def non_adesso(stato: dict) -> bool:
+    """Le regole le ha dette, ma a Jack non ha chiesto di farlo adesso: «devo metterle in ordine, lo faccio domani», «come faccio a…?», «secondo te ha senso?», «…anzi no, lascia stare»; e dopo una proposta «ok grazie, ci penso», «e le note?».
+    L'app allora non sposta niente da sola, e sotto l'elenco non mette chiamate pronte: ogni chiamata pronta e' anche una promessa, e l'app la farebbe quando l'AI risponde senza averla fatta (27/12/2026)."""
+    detto = estranei._richiesta(stato)
+    if not stato.get("richiesta_intera") and estranei._un_seguito(detto):
+        piatto = liscio(detto)
+        dopo_altro = any(c[0] == "user" for c in stato.get("detti_prima") or [])   # un primo messaggio corto («sposta solo le foto in Foto») non risponde a niente
+        if dopo_altro and _A_META.search(piatto) or _NON_E_UN_VIA.search(piatto) or _CI_RIPENSA.search(piatto):   # «annulla», «no, rimettili com'erano», «sì ma le foto no», «ok, ti faccio sapere»
+            return True
+        if la_ordina(detto) or _VIA_LIBERA.match(piatto):   # «sì, procedi»: adesso lo chiede
+            return False
+        if vuole_fare.solo_sapere(detto):   # «e le note dove vanno?», «quanti sono in tutto?». «Quella sul desktop», detto a Jack che l'aveva chiesto, lascia l'ordine di prima
+            return True
+    return not la_ordina(estranei.chiesto_da_lui(stato))
+
+
 def subito(stato: dict, cartelle: list[str]) -> bool:
     """L'ha chiesto lui, con questo messaggio o dicendo di si', e non c'e' altro da fare prima. cartelle: come si chiamano quelle dove vanno («Da buttare» non chiede di buttare niente)."""
     sue, detto = estranei.chiesto_da_lui(stato), estranei._richiesta(stato)
-    if not stato.get("richiesta_intera") and estranei._un_seguito(detto) and (_A_META.search(liscio(detto)) or not la_ordina(detto) and not _VIA_LIBERA.match(liscio(detto))):   # «annulla», «e le note?», «no, rimettili com'erano»
+    seguito = not stato.get("richiesta_intera") and estranei._un_seguito(detto)
+    if non_adesso(stato) or seguito and (_A_META.search(liscio(detto)) or not la_ordina(detto) and not _VIA_LIBERA.match(liscio(detto))):   # «annulla», «e le note?», «no, rimettili com'erano», «ok grazie, ci penso»
         return False
     senza = liscio(sue[:6000])
     for c in cartelle:
         senza = senza.replace(liscio(c), " ")
     if _PRIMA_ALTRO.search(senza) and "rinomina" not in (stato.get("fatto_ai_file") or ()):
         return False
-    return divide(sue) and la_ordina(sue) and not aspetta(stato) and not estranei.solo_leggere(stato)
+    return divide(sue) and (not seguito or la_ordina(sue)) and not aspetta(stato) and not estranei.solo_leggere(stato)   # dopo un «sì, procedi» conta anche la richiesta di prima: se non era un ordine decide l'AI
