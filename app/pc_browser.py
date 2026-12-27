@@ -895,7 +895,8 @@ def _punta(m: dict, x: float, y: float) -> None:
         scala = m["scala"]
         bordo = max(0, (g["ow"] - g["iw"] * scala) / 2)
         sopra = max(0, g["oh"] - g["ih"] * scala - bordo)
-        m["punta"] = (int((g["sx"] + bordo + x * scala) * g["dpr"]), int((g["sy"] + sopra + y * scala) * g["dpr"])) if m["sessione"] not in m.get("strette", ()) else None   # larga come un telefono dice di stare dove non e'
+        qui = (int((g["sx"] + bordo + x * scala) * g["dpr"]), int((g["sy"] + sopra + y * scala) * g["dpr"]))
+        m["punta"] = None if m["sessione"] in m.get("strette", ()) else qui   # larga come un telefono, la pagina dice di stare dove non e'
     except (ErroreBrowser, KeyError, TypeError):
         return
     m["ultimo"] = time.time()
@@ -1330,7 +1331,8 @@ def _segna(m: dict) -> dict:
             continue
     pag["http"], pag["file"] = 0, None
     m["sospeso"] = {"prima": prima, "riquadri": riquadri, "dietro": len(m["dietro"]), "nate": len(cdp.nate), "scaricati": set(cdp.scaricati),
-                    "detti": len(pag["detti"]), "partite": pag["partite"], "pag": pag, "inizio": time.monotonic(), "quando": time.time(), "cookie": cookie}   # «quando» si confronta con l'ora della finestra di Jack
+                    "detti": len(pag["detti"]), "partite": pag["partite"], "pag": pag, "inizio": time.monotonic(), "cookie": cookie,
+                    "quando": time.time()}   # si confronta con l'ora della finestra di Jack
     return m["sospeso"]
 
 
