@@ -6,6 +6,8 @@ import re
 
 from app import guida as G, lingue
 
+G.RIGUARDA = .05   # meno di 16 millesimi per Windows e' subito
+
 
 def cosa(t, n, s="", **altro):
     return {"t": t, "n": n, "s": s, **altro}
@@ -31,13 +33,13 @@ class Sito:
         self.scrive, self.dette, self.parola = dict(scrive or {}), [], None
         self.pagine, self.adesso, self.risposte, self.utente, self.apre = pagine, inizio, list(ai), dict(utente or {}), apri
         self.visti, self.usati, self.chieste, self.aperti, self.fatti, self.riempiti, self.righe = [], [], [], [], [], set(), []
-        self.ora, self.poi, self.spuntate, self.dopo = None, [], set(), {}
+        self.ora, self.poi, self.spuntate, self.dopo, self.lette = None, [], set(), {}, {}
 
     # la pagina com'e' adesso
     def pagina(self):
         p = self.pagine[self.adesso]
         voci = {}
-        for i, v in enumerate(p["voci"], 1):
+        for i, v in enumerate([*p["voci"], *(p.get("tardi", ()) if self.lette.get(self.adesso, 0) > 1 else ())], 1):   # tardi: le voci che arrivano dopo, quando la pagina si riguarda
             v = dict(v)
             if (self.adesso, v["n"]) in self.riempiti:
                 v["s"] = ", ".join(x for x in (v["s"].replace("obbligatorio", "").strip(", "), "gia' riempito") if x)
@@ -59,6 +61,7 @@ class Sito:
         await asyncio.sleep(0)
         self.usati.append((che, a))
         if che == "vedi":
+            self.lette[self.adesso] = self.lette.get(self.adesso, 0) + 1
             return {"ok": True, "esito": "vista", "pagina": self.pagina()} if self.adesso else {"ok": False, "errore": "La finestra della mano 1 non è aperta"}
         if che == "detto":
             self.parola = a["parola"]

@@ -47,6 +47,9 @@ def ver(ok, che, visto=""):
 
 
 PAGINE = {
+    "scarica.html": r"""<!doctype html><html lang="it"><head><meta charset="utf-8"><title>Scarica il programma</title>
+<style nonce="x">body{margin:40px;font:16px/1.5 Arial,sans-serif}a{display:inline-block;padding:10px 16px;margin:0 10px 10px 0;border:1px solid #888}</style></head><body><h1>Scarica il programma</h1>
+<a href="/dati/windows.zip" target="_blank" rel="noopener noreferrer">Per Windows</a><a href="/dati/mac.zip" target="_blank" rel="opener">Per Mac</a><a href="/dati/manuale.zip">Il manuale</a><a href="#niente">Non fa niente</a></body></html>""",
     "file.html": r"""<!doctype html><html lang="it"><head><meta charset="utf-8"><title>Traduttore</title>
 <style nonce="x">body{margin:40px;font:16px/1.5 Arial,sans-serif}input{display:none}button{font:15px Arial;padding:10px 16px;margin:0 10px 10px 0}</style></head><body>
 <h1>Traduci un documento</h1><p id="p">Trascina qui il file</p><button id="b1">Seleziona dal dispositivo</button><button id="b2">Carica una foto</button><input type="file" id="f">
@@ -134,6 +137,12 @@ document.getElementById("apre").addEventListener("pointerenter",()=>{clearTimeou
 class Sito(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
         pagina = PAGINE.get(self.path.split("?")[0].strip("/"))
+        if self.path.startswith("/dati/"):   # un file da scaricare
+            self.send_response(200)
+            self.send_header("Content-Type", "application/zip")
+            self.send_header("Content-Disposition", f'attachment; filename="{self.path[6:]}"')
+            self.end_headers()
+            return self.wfile.write(b"PK")
         self.send_response(200 if pagina else 404)
         self.send_header("Content-Type", "text/html; charset=utf-8")
         self.send_header("Content-Security-Policy", REGOLE)
@@ -497,6 +506,18 @@ async def lunga(u, apri):
     ver(r["esito"] == "fatto" and r["pagina"]["titolo"] == "Prenota la visita", "e la guida ci porta: dodici schermi piu' giu', un clic", r)
 
 
+async def scarica(u, apri):
+    """Un file che si scarica: nella stessa scheda, o da una scheda che si apre e che il browser chiude subito (whatsapp.com)."""
+    r = await apri("scarica.html")
+    await jackA("apri", url=r["pagina"]["url"].split("?")[0] + "?altra", mano=90)   # con piu' mani aperte bisogna sapere di chi e' il file
+    for nome, atteso in (("Per Windows", "windows.zip"), ("Per Mac", "mac.zip"), ("Il manuale", "manuale.zip"), ("Per Windows", "windows")):
+        x = await passo(u, r, nome, chi=lambda nome=nome: u.clicca(nome))
+        ver(x["esito"] == "fatto" and str(x.get("scaricato") or "").startswith(atteso) and not x.get("vuoto") and x["pagina"]["titolo"] == "Scarica il programma", f"«{nome}»: si sta scaricando {atteso}, e la pagina resta questa", x)
+        r = await jackA("guida", che="vedi", col_testo=True)
+    x = await passo(u, r, "Non fa niente", chi=lambda: u.clicca("Non fa niente"))
+    ver(x["esito"] == "fatto" and not x.get("scaricato"), "e quelli di prima non si ridicono", x)
+
+
 async def file(u, apri):
     """Il clic apre la finestra del computer per scegliere un file (qui la prende al volo la prova): il passo aspetta che sia scelto, e non dice che non e' cambiato niente."""
     r = await apri("file.html")
@@ -552,8 +573,8 @@ async def file(u, apri):
     ver(x["esito"] == "fatto" and x.get("file") is True and "Avvia" in x["pagina"]["elenco"], "e quando torna si va avanti", x)
 
 
-PARTI = {"clic": clic, "altrove": altrove, "campi": campi, "riquadro": riquadro, "fila": fila, "righe": righe, "chat": chat, "elenchi": elenchi, "lunga": lunga, "file": file, "stop": stop}
-INSIEME = (("clic", "altrove"), ("campi", "riquadro"), ("fila", "righe"), ("chat", "elenchi"), ("file", "lunga"), ("stop",))   # due alla volta; lo Stop ferma tutte le mani, e sta da solo
+PARTI = {"clic": clic, "altrove": altrove, "campi": campi, "riquadro": riquadro, "fila": fila, "righe": righe, "chat": chat, "elenchi": elenchi, "lunga": lunga, "file": file, "scarica": scarica, "stop": stop}
+INSIEME = (("clic", "altrove"), ("campi", "riquadro"), ("fila", "righe"), ("chat", "elenchi"), ("file", "lunga"), ("scarica",), ("stop",))   # due alla volta; lo Stop ferma tutte le mani, e sta da solo
 
 
 async def prove(quali: list[str]):

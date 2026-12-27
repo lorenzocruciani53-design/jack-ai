@@ -13,6 +13,8 @@ import re
 import time
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field, replace
+from difflib import SequenceMatcher
+from functools import lru_cache
 from urllib.parse import urlsplit
 
 from . import conoscenti, gesti_delicati, pc_pagina
@@ -24,6 +26,7 @@ PAZIENZA = 600       # secondi fermi sullo stesso passo: poi si mette in pausa, 
 RICORDA = 1800       # secondi: per quanto si puo' riprendere una guida interrotta
 MASSIMO = 25         # passi: piu' lunga di cosi' non e' una guida
 TENTATIVI = 5        # quante volte di fila si puo' andare a tentativi
+RIGUARDA = .9        # secondi: mentre l'AI pensa si riguarda la pagina, se intanto e' arrivato altro
 _I = re.IGNORECASE
 
 # ------------------------------------------------------------------ capire la richiesta
@@ -407,6 +410,27 @@ def casa(url: str) -> str:
     return ".".join(pezzi[-3:] if len(pezzi[-1]) == 2 and pezzi[-2] in ("co", "com", "gov", "org", "net", "edu", "ac", "gob", "gouv") else pezzi[-2:])
 
 
+def marchio(dove: str) -> str:
+    """Il nome del sito senza il resto: «python» di python.org, «aci» di aci.gov.it. "" = troppo corto per riconoscerlo fra le altre parole."""
+    nome = re.sub(r"\W|_", "", dove.split(".")[0]) if "." in dove else ""
+    return nome if len(nome) > 2 and not nome.isdigit() else ""
+
+
+@lru_cache(4096)
+def senza_marchio(testo: str, suo: str) -> str:
+    """Su un sito il suo nome sta dappertutto e non dice niente: «scaricare Python» su python.org vuol dire «scaricare», e la guida inseguiva «The Python Network» (27/12/2026).
+    «I piani di Spotify» sono «i piani», «Agenzia Entrate» scritto staccato e' lo stesso nome."""
+    if not suo or suo not in re.sub(r"\W|_", "", piano(testo)):
+        return testo
+    parole, resto, i = testo.split(), [], 0
+    while i < len(parole):
+        quante = next((k for k in (3, 2, 1) if i + k <= len(parole) and re.fullmatch(suo + r"(?:tm|it|com|org|net|eu)?", re.sub(r"^\w{1,5}'|\W|_", "", piano(" ".join(parole[i:i + k]))))), 0)
+        if not quante:
+            resto.append(parole[i])
+        i += quante or 1
+    return " ".join(resto)
+
+
 def nomi(v: dict) -> list[str]:
     """Come si chiama una cosa: la scritta che si legge, e il nome che ha nel codice."""
     return list(dict.fromkeys(x for x in (piano(v.get("l")), piano(v.get("n"))) if x))
@@ -737,10 +761,16 @@ _VERBI = set("cambiare modificare vedere trovare aprire creare fare mettere aggi
              "change edit view see find open create make add remove delete download upload enable disable set manage search go new all get start save send".split())
 
 
+# Quello che scrive un sito inglese, e che l'utente chiama in italiano: «scaricare» e' «Download».
+_VERBI_INGLESI = {"change": "cambiare", "edit": "modificare", "view": "vedere", "see": "vedere", "find": "trovare", "create": "creare", "add": "aggiungere", "remove": "togliere", "delete": "eliminare", "download": "scaricare",
+                  "downloads": "scaricare", "upload": "caricare", "enable": "attivare", "disable": "disattivare", "manage": "gestire", "search": "cercare", "save": "salvare", "send": "inviare"}
+
+
 def _radici(testo: str) -> tuple[set[str], set[str]]:
     """Le parole che contano, accorciate («fatture» e «fattura» sono la stessa): (cose, verbi)."""
     cose, verbi = set(), set()
     for p in re.findall(r"[^\W_]{2,}", piano(testo)):
+        p = _VERBI_INGLESI.get(p, p)
         if p in _VUOTE or p.isdigit():
             continue
         r = p[:max(4, len(p) - 1)][:7] if len(p) > 4 else p
@@ -778,19 +808,24 @@ def ne_parla(vista: Vista, obiettivo: str) -> bool:
     return any(re.search(rf"\b{re.escape(c)}", dette) for c in cose)
 
 
-def somiglia(obiettivo: str, v: dict) -> float:
-    """Quanto il nome di una cosa dice proprio l'obiettivo: 1 = ci sono tutte le sue parole."""
-    cose, verbi = _vuole(obiettivo)
+def somiglia(obiettivo: str, v: dict, suo: str = "") -> float:
+    """Quanto il nome di una cosa dice proprio l'obiettivo: 1 = ci sono tutte le sue parole. suo: il nome del sito, che non conta (vedi senza_marchio)."""
+    cose, verbi = _vuole(senza_marchio(obiettivo, suo))
     numeri, meglio = set(re.findall(r"\d+", piano(obiettivo))), 0.0
     for nome in [*nomi(v), strade.in_italiano(letto(v) or v.get("n"))]:
+        nome = senza_marchio(nome, suo)
         if not nome or len(nome.split()) > 7:
             continue
         sue, fa = _radici(nome)
+        if not cose:   # resta solo il gesto: «Download», «Scarica per Windows»
+            meglio = max(meglio, 1 - .25 * len(sue) if _stesso_verbo(verbi, fa) else 0)
+            continue
         comuni = {c for c in cose if any(c == s or min(len(c), len(s)) >= 5 and (c.startswith(s[:5]) and s.startswith(c[:5])) for s in sue)}
         if not comuni:
             continue
         estranee = len(sue) - len(comuni)
-        punti = (len(comuni) + .5 * _stesso_verbo(verbi, fa)) / (len(cose) + (.5 if verbi and fa else 0)) - .25 * max(0, estranee)
+        gesto = _stesso_verbo(verbi, fa)
+        punti = (len(comuni) + .5 * gesto) / (len(cose) + (.5 if verbi and fa else 0)) - .25 * max(0, estranee) + .1 * gesto   # «Scarica la bolletta» prima di «Bolletta»
         if numeri and (suoi := set(re.findall(r"\d+", nome))):   # «la Lago 43», e non la 41
             punti += .2 if numeri & suoi else -.5
         meglio = max(meglio, punti)
@@ -803,15 +838,15 @@ _LO_FA_UN_PULSANTE = re.compile(r"\b(?:scaric|stamp|invi(?:a|o)|mand(?:a|o)|salv
 
 def _il_marchio(v: dict, vista: Vista) -> bool:
     """La scritta in cima col nome del sito: porta alla prima pagina."""
-    marchio, tutto = vista.casa.split(".")[-2:][0] if "." in vista.casa else "", re.sub(r"\W|_", "", vista.casa)
-    return len(marchio) > 2 and any(re.sub(r"\W|_", "", re.sub(r"\b(?:home ?page|home|logo|vai|torna|alla|di|pagina|iniziale|principale|go|to|back)\b", "", x)) in (marchio, tutto) for x in nomi(v))
+    suo, tutto = marchio(vista.casa), re.sub(r"\W|_", "", vista.casa)
+    return bool(suo) and any(re.sub(r"\W|_", "", re.sub(r"\b(?:home ?page|home|logo|vai|torna|alla|di|pagina|iniziale|principale|go|to|back)\b", "", x)) in (suo, suo + "tm", tutto) for x in nomi(v))   # «python™» letto diventa «pythontm»
 
 
-def nella_riga(obiettivo: str, v: dict) -> float:
+def nella_riga(obiettivo: str, v: dict, suo: str = "") -> float:
     """Quanto lo dice insieme alla riga dove sta: «Scarica» accanto a «Fattura di marzo». Qui le parole in piu' non contano."""
     if not v.get("g"):
-        return somiglia(obiettivo, v)
-    (cose, verbi), tutto = _vuole(obiettivo), f"{v['g']} {v.get('n') or ''} {v.get('l') or ''}"
+        return somiglia(obiettivo, v, suo)
+    (cose, verbi), tutto = _vuole(senza_marchio(obiettivo, suo)), f"{v['g']} {v.get('n') or ''} {v.get('l') or ''}"
     sue, fa = _radici(tutto)
     comuni = {c for c in cose if any(c == s or min(len(c), len(s)) >= 5 and c[:5] == s[:5] for s in sue)}
     numeri, suoi = set(re.findall(r"\d+", piano(obiettivo))), set(re.findall(r"\d+", tutto))
@@ -1188,11 +1223,11 @@ class Guida:
     def _una(self, trovati: list[tuple[int, dict]]) -> tuple[int, dict] | None:
         """Una sola fra quelle trovate. Lo stesso nome in righe diverse («Modifica», «Modifica»…) non si tira a indovinare."""
         if len(trovati) > 1:
-            meglio = max(punti := [somiglia(self.obiettivo, v) for _n, v in trovati])   # «Tema chiaro» e «Tema scuro»: quello che ha detto lui
+            meglio = max(punti := [self.somiglia(v) for _n, v in trovati])   # «Tema chiaro» e «Tema scuro»: quello che ha detto lui
             trovati = [x for x, p in zip(trovati, punti) if p >= meglio - .05]
             uguali = {tuple(nomi(v)[:1]) for _n, v in trovati}
             if len(uguali) == 1 and len({v.get("g") or "" for _n, v in trovati}) > 1:   # «Prenota appuntamento» in tre riquadri: quello che si chiama «Carta d'identita'»
-                righe = [nella_riga(self.obiettivo, v) for _n, v in trovati]
+                righe = [nella_riga(self.obiettivo, v, marchio(self.vista.casa)) for _n, v in trovati]
                 alta, *altre = sorted(righe, reverse=True)
                 return trovati[righe.index(alta)] if alta >= .6 and altre[0] <= alta - .2 else None
             trovati = sorted(trovati, key=lambda x: (_scorrendo(x[1]), min(len(n) for n in nomi(x[1]) or [""]), "in alto" not in str(x[1].get("dove"))))
@@ -1245,14 +1280,20 @@ class Guida:
         p.testo = self.d("scegli", self._chi(v)) if not v.get("icona") else p.testo
         return p
 
+    def somiglia(self, v: dict, vista: Vista | None = None) -> float:
+        """Quanto quella cosa e' proprio quello che vuole, sul sito dove si trova."""
+        return somiglia(self.obiettivo, v, marchio((vista or self.vista).casa))
+
     def _e_il_sito(self, v: dict, vista: Vista) -> bool:
         """Il marchio in cima, che porta alla prima pagina: su python.org «scaricare Python» non e' premere «Python»."""
         return _il_marchio(v, vista) and bool(_radici(self.obiettivo)[1])
 
     def dal_nome(self, vista: Vista, almeno: float = .75, lontane: bool = False) -> tuple[int, dict] | None:
         """La cosa che si chiama proprio come quello che si cerca: «vedere le bollette» → «Bollette»."""
-        punti = [(somiglia(self.obiettivo, v), n, v) for n, v in (vista.lontane if lontane else vista.voci) if self._buona(n, v, vista) and not self._gia_premuta(v) and not self._e_il_sito(v, vista)]
-        punti = [x for x in punti if x[0] >= almeno] or [(p, n, v) for x, n, v in punti if v.get("g") and (x > 0 or _stesso_verbo(_vuole(self.obiettivo)[1], _radici(letto(v) or v.get("n"))[1])) and (p := nella_riga(self.obiettivo, v)) >= almeno]   # «Scarica» nella riga «Fattura di marzo»
+        punti = [(self.somiglia(v, vista), n, v) for n, v in (vista.lontane if lontane else vista.voci) if self._buona(n, v, vista) and not self._gia_premuta(v) and not self._e_il_sito(v, vista)]
+        fa, suo = _LO_FA_UN_PULSANTE.search(piano(self.obiettivo)), marchio(vista.casa)   # «inviare un pacco»: «Traccia un pacco» lo nomina soltanto. O e' proprio lui («Bollette»), o dice che cosa fa
+        proprio = [x for x in punti if x[0] >= (.95 if fa and not _LO_FA_UN_PULSANTE.search(" ".join([*nomi(x[2]), strade.in_italiano(letto(x[2]) or x[2].get("n"))])) else almeno)]
+        punti = proprio or [(p, n, v) for x, n, v in punti if v.get("g") and (x > 0 or _stesso_verbo(_vuole(self.obiettivo)[1], _radici(letto(v) or v.get("n"))[1])) and (p := nella_riga(self.obiettivo, v, suo)) >= almeno]   # «Scarica» nella riga «Fattura di marzo»
         if not punti:
             return None
         meglio = max(x[0] for x in punti)
@@ -1388,7 +1429,7 @@ class Guida:
             if len(nome) > 60 or v.get("t") not in _SI_CLICCA or not si_puo(v) or "aperto" in _stati(v) or self._gia_premuta({"n": nome}) or self.non_chiesto({"t": "voce di menu", "n": nome}, vista) or (vista.url, piano(v.get("n")), "clicca") in self.vani:
                 continue
             quanto = next((i for i, livello in enumerate(self.strada.livelli) if livello.match(piano(nome))), 9) if self.strada else 9
-            punti = somiglia(self.obiettivo, {"n": nome})
+            punti = self.somiglia({"n": nome}, vista)
             if quanto and punti >= (.95 if prima_di < 9 else .75):
                 quanto = 0
             if quanto < prima_di:
@@ -1522,7 +1563,7 @@ class Guida:
         for r in detti:
             if (trovata := self._trovata(r, vista)) and self._buona(*trovata, vista):
                 scelte.append(self._chiamata(trovata[1]))
-        punti = sorted(((somiglia(self.obiettivo, v) + .3 * any(strade.PORTA.match(x) for x in nomi(v)), -i, v) for i, (n, v) in enumerate(vista.voci) if self._buona(n, v, vista) and (letto(v) or strade.icona(v.get("n"))) and len(letto(v).split()) <= 5), key=lambda x: x[:2], reverse=True)
+        punti = sorted(((self.somiglia(v, vista) + .3 * any(strade.PORTA.match(x) for x in nomi(v)), -i, v) for i, (n, v) in enumerate(vista.voci) if self._buona(n, v, vista) and (letto(v) or strade.icona(v.get("n"))) and len(letto(v).split()) <= 5), key=lambda x: x[:2], reverse=True)
         scelte += [self._chiamata(v) for p, _i, v in punti if p > .2]
         return list(dict.fromkeys(scelte))[:3]
 
@@ -1537,11 +1578,16 @@ class Guida:
         uguale = lambda x: any(_stesso(y, nome) for y in (str(x.get("n") or ""), str(x.get("l") or ""), senza_numeri(str(x.get("n") or ""))) if y)  # noqa: E731
         if v and nome and uguale(v):
             return numero, v
-        col_nome = [(n, x) for n, x in vista.voci if nome and uguale(x)]
-        return col_nome[0] if len(col_nome) == 1 else None
+        for elenco in (vista.voci, vista.lontane):
+            if col_nome := [(n, x) for n, x in elenco if nome and uguale(x)]:
+                return col_nome[0] if len(col_nome) == 1 else None
+        quanto = lambda x: max((SequenceMatcher(None, piano(nome), y).ratio() for y in nomi(x)), default=0)  # noqa: E731
+        if v and len(nome) > 3 and (suo := quanto(v)) >= .8 and all(quanto(x) < suo for n, x in vista.voci if n != numero):   # «4. Accesi >»: il numero e' quello di «Accedi >», e le ha sbagliato una lettera (aci.it, 27/12/2026)
+            return numero, v
+        return None
 
     def _domanda(self, vista: Vista, rifiuto: str = "") -> list[dict]:
-        righe = elenco_per_ai(vista, vuole=self.obiettivo)
+        righe = elenco_per_ai(vista, vuole=senza_marchio(self.obiettivo, marchio(vista.casa)))
         fatti = "; ".join(p.testo for p in self.fatti[-6:]) or "niente"
         solito = f"\nDI SOLITO PASSA DA: {self.strada.via}" if self.strada and self.strada.via else ""
         fuori = "\nNOTA: nella pagina c'è un pulsante per accedere, quindi forse non è ancora entrata." if _DEL_SUO_CONTO.search(self.obiettivo) and self.fuori(vista) else ""
@@ -1560,9 +1606,27 @@ class Guida:
             return Fine(self.dice("disegnata"), ai=True)
         if not any(si_puo(v) for _n, v in vista.voci):   # senza niente da scegliere un'AI s'inventa un pulsante
             return Fine(self.dice("vuota", self.mani.tr(RIPRENDI)), riprende=True)
-        detti, rifiuto = [], ""
-        for _volta in range(2):
-            r = leggi_scelta(await self._chiedi(self._domanda(vista, rifiuto)))
+        detti, rifiuto, riguardata, _volta = [], "", False, -1
+        while _volta < 1:
+            nuova, lavoro = None, asyncio.ensure_future(self._chiedi(self._domanda(vista, rifiuto)))
+            try:
+                if not riguardata:
+                    riguardata, nuova = True, await self._intanto(lavoro, vista)
+                if isinstance(nuova, Fine):
+                    return nuova
+                if nuova:
+                    self.vista, prima = nuova, vista
+                    if (passi := self.dal_codice(nuova)) and (isinstance(passi, Fine) or not self._si_gira_in_tondo(passi[0])):
+                        return passi
+                    vista = nuova
+                    if nuova.url != prima.url:   # l'AI stava guardando quella di prima
+                        continue
+                r = leggi_scelta(await lavoro)
+            finally:
+                lavoro.cancel()
+            if nuova and not (r and self._trovata(r, vista)):   # quello che cerca puo' essere fra le cose arrivate adesso
+                continue
+            _volta += 1
             if r is None:
                 if detti:
                     break
@@ -1583,6 +1647,8 @@ class Guida:
                 rifiuto = "Il numero e il nome che hai scritto prima non sono della stessa riga: copiali uguali dall'elenco." if r.get("numero") not in (0, "0", None) else "Guarda meglio: scegli quella che ci va più vicino."
                 continue
             n, v = trovata
+            if len(detti) > 1 and detti[0].get("numero") in (0, "0"):   # la prima volta ha detto «qui non c'e'»: quello che sceglie adesso e' un tentativo, e si dice
+                r = {**r, "sicuro": False}
             if rischio := self.non_chiesto(v, vista):
                 if rischio == "paga" and _volta:
                     return Fine(self.dice("si paga", self._chi(v)), riprende=True)
@@ -1619,6 +1685,19 @@ class Guida:
         qui = {pc_pagina.corto(x) for _n, y in vista.voci for x in nomi(y)}
         self.suggeriti = [" ".join(x.split())[:60] for x in (r.get("poi") if isinstance(r.get("poi"), list) else []) if isinstance(x, str) and 1 < len(x.strip()) <= 60 and pc_pagina.corto(x) not in qui and not strade.MANDA_IL_MODULO.match(piano(x))][:2]
         return [p]
+
+    async def _intanto(self, lavoro: asyncio.Future, vista: Vista) -> Vista | Fine | None:
+        """Mentre l'AI ci pensa si riguarda la pagina: certi siti finiscono di arrivare dopo, e «Le mie prenotazioni» non c'era ancora (ryanair.com, 27/12/2026). None = e' quella di prima."""
+        inizio = time.monotonic()
+        await asyncio.wait({lavoro}, timeout=RIGUARDA)
+        if lavoro.done() and (lavoro.cancelled() or lavoro.exception() or (r := leggi_scelta(lavoro.result())) and self._trovata(r, vista)):
+            return None
+        await asyncio.sleep(max(0, inizio + RIGUARDA - time.monotonic()))
+        nuova = await self.guarda()
+        if isinstance(nuova, Fine) or nuova.url != vista.url:
+            return nuova
+        c_era = {x for _n, v in (*vista.voci, *vista.lontane) for x in nomi(v)}
+        return nuova if any(si_puo(v) and nomi(v) and not c_era & set(nomi(v)) for _n, v in (*nuova.voci, *nuova.lontane)) else None
 
     async def _chiedi(self, messaggi: list[dict]) -> str:
         """L'AI, e nella pagina «Guardo la pagina…» se ci mette piu' di un attimo."""
@@ -1716,7 +1795,7 @@ class Guida:
         if ultimo and ultimo.fai == "clicca" and ultimo.cosa in ("strada", "ai") and not ultimo.tentativo and not self.vede and self._era_quello(ultimo, vista):
             return self.bene(self.dice("premuto", m[1] if (m := re.search(r"«(.+)»", ultimo.testo)) else corto(ultimo.nome)))
         if self.vede and not self._da_togliere(vista) and (self.fatti or urlsplit(vista.url).path.strip("/")):   # nel titolo di una prima pagina c'e' scritto di tutto: «Le notizie di politica, cronaca, sport»
-            cose, _v = _vuole(self.senza_verbo)
+            cose, _v = _vuole(senza_marchio(self.senza_verbo, marchio(vista.casa)))
             if cose and any(cose <= (sue := _radici(x)[0]) and len(sue) <= len(cose) + 2 for x in (re.split(r"\s+[|·–—-]\s+", vista.titolo)[0], vista.capo) if x):
                 return self.bene(self.dice("ecco", self._titolo(vista, ultimo)))
         if detto_dall_ai and self.vede and (self.fatti or ne_parla(vista, self.obiettivo)):
@@ -1729,7 +1808,7 @@ class Guida:
         """Ha premuto proprio quello che cercava («Tema scuro»), e la pagina e' la stessa senza niente di nuovo da scegliere o da riempire: e' fatta. Senza questa regola su YouTube l'AI rimetteva il tema chiaro."""
         if _il_marchio({"n": p.nome}, vista) or _LO_FA_UN_PULSANTE.search(piano(self.obiettivo)) and not _LO_FA_UN_PULSANTE.search(piano(p.nome)):   # «scaricare Python», e ha premuto «Python» (python.org, 27/12/2026)
             return False
-        if vista.url != p.url or vista.davanti or somiglia(self.obiettivo, {"n": p.nome}) < .75 or _DA_SCEGLIERE.match(self.obiettivo) or {"chiuso", "aperto"} & set(_stati(self.vista.di(p.numero))):   # «cambiare la lingua»: premere «Lingua: Italiano» non basta
+        if vista.url != p.url or vista.davanti or self.somiglia({"n": p.nome}, vista) < .75 or _DA_SCEGLIERE.match(self.obiettivo) or {"chiuso", "aperto"} & set(_stati(self.vista.di(p.numero))):   # «cambiare la lingua»: premere «Lingua: Italiano» non basta
             return False
         prima = {x for _n, v in self.vista.voci for x in nomi(v)}
         nuove = [v for _n, v in vista.voci if si_puo(v) and not prima & set(nomi(v))]

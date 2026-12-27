@@ -789,6 +789,14 @@ def _indirizzo(url) -> str:
     return _senza_chiavi(f"{pezzi.scheme}://{pezzi.hostname or ''}{pezzi.path}{dopo}" if pezzi.hostname else str(url or "").split("?")[0].split("#")[0])[:200]
 
 
+_TARGHETTA = re.compile(r"(?i)scaric|download|disponibile|available|get it|app ?store|google play|microsoft store")
+
+
+def _targhetta(e: dict) -> bool:
+    """«Scaricalo da Microsoft Store» e' un'immagine larga con la scritta dentro: «Clicca l'icona per scaricare» non le somiglia."""
+    return float(e.get("w") or 0) >= max(90, 2.2 * float(e.get("h") or 0)) and bool(_TARGHETTA.search(str(e.get("n") or "")))
+
+
 def _come_si_vede(b, m: dict, scelti: list[dict]) -> dict[int, dict | None]:
     """Di ogni cosa: la scritta che si legge davvero, se e' diversa dal nome («Open user menu» sta scritto nel codice, sullo schermo c'e' una faccina), e che cosa va in un campo."""
     gruppi: dict = {}
@@ -812,7 +820,7 @@ def _come_si_vede(b, m: dict, scelti: list[dict]) -> dict[int, dict | None]:
                 fuori[id(e)] = None
                 continue
             letta, detto = _liscio(d.get("l")), _liscio(e.get("n"))
-            fuori[id(e)] = {**({} if letta == detto or len(letta) > 55 and detto.startswith(letta) else {"l": d["l"]} if letta else {} if e.get("t") in _CHE_SI_FA else {"icona": True}),
+            fuori[id(e)] = {**({} if letta == detto or len(letta) > 55 and detto.startswith(letta) else {"l": d["l"]} if letta else {} if e.get("t") in _CHE_SI_FA or _targhetta(e) else {"icona": True}),
                             **{k: str(d[k]) for k in ("a", "ty", "sopra") if d.get(k)}, **({"es": True} if d.get("es") else {})}
     return fuori
 
@@ -1397,8 +1405,8 @@ def _com_e_adesso(b, m: dict, a: dict, qui: dict, che: dict) -> dict:
             novita, dice = b._finche_lavora(m, segni["riquadri"], b._novita(m, segni["riquadri"]), {})
             if dice:
                 note.append(f"il sito sta ancora lavorando («{dice}»)")
-        if scaricato := [s["nome"] for g, s in list(b._STATO["cdp"].scaricati.items()) if g not in segni["scaricati"] and s.get("di") in (None, m.get("quadro"), m.get("target"), *(d[0] for d in m.get("dietro") or []))]:   # partito: non si aspetta che finisca
-            detto["scaricato"] = str(scaricato[-1])[:80]
+        if scaricato := b._scaricati_da(m, segni["scaricati"]):   # partito: non si aspetta che finisca
+            detto["scaricato"] = str(b._STATO["cdp"].scaricati[scaricato[-1]]["nome"])[:80]
             note.append(f"si sta scaricando «{detto['scaricato']}»")
         b._niente_cookie(m)
         dati = b._leggi_pagina(m)

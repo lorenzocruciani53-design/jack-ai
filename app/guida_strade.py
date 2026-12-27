@@ -204,6 +204,9 @@ _CREA = r"(?:crea(?:re)?|nuov[oa]|genera(?:te)?|new|create|add|aggiungi|generer|
 _NON_PER_PAGARE = (r" (?:d'? ?|di |dell[ao'] ?|del |dei |delle )?(?:identita|imbarco|soggiorno|circolazione|docente|cultura|giovani|servizi|merito|studente|esercito|credito cooperativo|regione|stagionale)\b| (?:fedelta|geografica|sanitaria|acquisti|intestata|regalo|igienica|verde|vantaggi|"
                    r"soci[oa]?|punti|studenti|giovani|famiglia|dedicata|elettronica|nazionale|europea|bianca|stagnella|forno|da parati|velina|sim)\b")
 
+# «Le spese di spedizione», «l'indirizzo di spedizione»: non e' seguire un pacco, ne' spedirlo.
+_NON_IL_PREZZO = r"^(?!.*\b(?:cost[aoi]\w*|prezz\w+|tariff\w+|spese|indirizz\w+)\b).*?"
+
 STRADE = (
     Strada("password dimenticata", r"(?:dimenticat|non (?:mi )?ricord|pers[oa]|recuper|reimpost|resett|forgot|reset|olvid|oubli|vergess|esquec).{0,30}(?:password|contrasena|mot de passe|passwort|senha)|(?:password|contrasena|passwort|senha).{0,20}(?:dimenticat|persa|forgot|olvidad|vergess)",
            r"(?:hai |ho )?(?:dimenticat[oa]|scordat[oa]|smarrit[oa]).{0,24}|password dimenticata.{0,3}|recupera(?: la)? password|reimposta(?: la)? password|non ricordi.{0,24}|(?:i )?forgot(?: (?:your|my))? (?:password|details).{0,3}|forgot.{0,14}|"
@@ -246,10 +249,12 @@ STRADE = (
            r"(?:cerca|segui|monitora|controlla)(?: il)?(?: tuo)? treno|(?:live )?train (?:status|running information)|arrivi e partenze|partenze e arrivi", r"(?:informazioni|info)(?: (?:e|di|sul|per) .{3,24})?|in viaggio", accesso=False),
     Strada("mettere un annuncio", r"\b(?:mett|inser|pubblic|cre|aggiung|post|far)\w* (?:un |il mio |l'|dei )?(?:nuov[oi] )?annunci?o?\b|\bmett\w+ in vendita\b|\bvendere (?:un[oa']?|il mio|la mia|i miei|le mie|dei|delle|degli|qualcosa)\b(?!.{0,12}\b(?:azion|titol|quot|crypto|bitcoin|cas[ae]\b))|\bpost an ad\b",
            r"(?:pubblica|inserisci|crea|metti|aggiungi|nuovo)(?: (?:un |il tuo |il |l')?(?:nuovo )?)?annuncio(?: (?:gratis|gratuit\w+|ora|subito|online))?|(?:inizia|comincia)(?: (?:ora|subito|a vendere))?|metti in vendita|post (?:an |your )?ad|start selling", r"vend(?:i|ere|ilo)(?: .{2,20})?|sell(?: .{2,20})?", accesso=False),
-    Strada("spedizione", r"\b(?:segu|tracci|rintracci|cerc|controll|vede|trov|sapere)\w* .{0,22}\b(?:spedizion\w+|pacc(?:o|hi|hetto)|raccomandata|lettera)\b|\btrack(?:ing)?\b|\bdov.{0,3}(?:e|sta|si trova) (?:il |la )?(?:mi[oa] )?(?:pacco|spedizione)|codice (?:di )?spedizione",
+    Strada("spedire", rf"{_NON_IL_PREZZO}(?:\b(?:sped(?:ire|isc\w+)|(?:invi|mand)(?:are|o))\b.{{0,22}}\b(?:pacc(?:o|hi|hetto)|raccomandata|lettera|busta)\b|\bfare una spedizione\b|\bprenot\w+ (?:il |un )?(?:ritiro|corriere)\b)",
+           r"sped(?:isci|ire)(?: .{2,24})?|(?:invia|manda) (?:un |una )?(?:pacco|raccomandata|lettera)(?: .{2,20})?|(?:nuova|crea (?:una )?) ?spedizione|prenota (?:il |un )?ritiro|ship(?: now| a package)?|send (?:a )?(?:parcel|package)", r"spedizioni?|pacchi|servizi", accesso=False),
+    Strada("spedizione", rf"{_NON_IL_PREZZO}(?:\b(?:segu|tracci|rintracci|cerc|controll|vede|trov|sapere)\w* .{{0,22}}\b(?:spedizion\w+|pacc(?:o|hi|hetto)|raccomandata|lettera)\b|\btrack(?:ing)?\b|\bdov.{{0,3}}(?:e|sta|si trova) (?:il |la )?(?:mi[oa] )?(?:pacco|spedizione)|codice (?:di )?spedizione)",
            r"(?:cerca|segui|traccia|rintraccia|trova|controlla)(?: (?:la |il |le |una |un |i )?(?:tua |tuo |tue |tuoi |mia |mio )?(?:spedizion[ei]|pacc(?:o|hi)|ordine|consegn[ae]))(?: .{2,24})?|(?:ricerca|tracciamento|tracciatura|stato)(?: (?:della |delle |di )?)?spedizion[ei]|"
            r"track(?: (?:your |a |my |an )?(?:package|parcel|shipment|order|item))|tracking|dove (?:e|si trova) (?:il )?(?:mio |tuo )?(?:pacco|ordine)", _ORDINI, r"spedizioni?|spedire(?: .{2,16})?", accesso=False),
-    Strada("ordini", r"\b(?:ordin[ei]|orders?|acquisti|spedizion\w+|pacc\w+|consegn\w+|tracking|pedidos?|commandes?|bestellung\w*)\b", r"(?:traccia|segui|track)(?: .{2,24})?", _ORDINI, _ACCOUNT),
+    Strada("ordini", rf"{_NON_IL_PREZZO}\b(?:ordin[ei]|orders?|acquisti|spedizion\w+|pacc\w+|consegn\w+|tracking|pedidos?|commandes?|bestellung\w*)\b", r"(?:traccia|segui|track)(?: .{2,24})?", _ORDINI, _ACCOUNT),
     Strada("email", r"\b(?:e-?mail|indirizzo (?:di )?(?:posta|e-?mail)|correo|courriel)\b",
            rf"{_CAMBIA}(?: (?:l'?|il |la |your |the |my |indirizzo )*)?(?:e-?mail|email address|indirizzo e-?mail|correo)|e-?mail(?: address)?|indirizzo e-?mail", r"(?:informazioni|dati|info) (?:personali|di contatto|account)|personal (?:info(?:rmation)?|details)|contact info(?:rmation)?|dettagli (?:dell')?account|account details",
            _SICUREZZA, _IMPOSTAZIONI, _ACCOUNT),
@@ -284,7 +289,7 @@ STRADE = (
            r"(?:contattaci|contatti|contatta(?: .{2,20})?|contact(?: us| support)?|chatta con (?:noi|un operatore)|chat(?: .{2,14})?|parla con .{2,20}|chiamaci|scrivici|invia (?:una )?richiesta|contacto|nous contacter|kontakt|contato)",
            r"(?:centro |vai all'?)?(?:assistenza|aiuto|supporto)(?: (?:clienti|e .{3,14}))?|(?:serve|hai bisogno di) aiuto.{0,3}|help(?: cent(?:er|re))?|(?:customer )?(?:support|service)|servizio clienti|ayuda|aide|hilfe|ajuda|faq", accesso=False),
     Strada("carrello", r"\b(?:carrello|cart|basket|carrito|panier|warenkorb|carrinho)\b", r"(?:aggiungi al |vai al |il mio |go to |view |add to )?(?:carrello|cart|basket|carrito|panier|warenkorb|carrinho)(?: .{1,14})?", accesso=False),
-    Strada("scaricare", r"\b(?:scaric\w+|download|descargar|telecharger|herunterladen|baixar)\b", r"(?:scarica|download|descargar|telecharger|herunterladen|baixar)(?: .{2,30})?", r"(?:scarica(?:menti)?|downloads?|app)(?: .{2,14})?", accesso=False),
+    Strada("scaricare", r"\b(?:scaric\w+|download|descargar|telecharger|herunterladen|baixar)\b", r"(?:scarica|downloads?|descargar|telecharger|herunterladen|baixar)(?: .{2,30})?", r"(?:scarica(?:menti)?|app)(?: .{2,14})?", accesso=False),
     Strada("prenotare", r"\b(?:prenot\w+|book|booking|reserv\w+|buchen)\b", r"(?:prenota|book|reserve|reservar|buchen|reserver)(?: .{2,24})?|prenotazioni|verifica disponibilita|cerca disponibilita", accesso=False),
     Strada("condividere", r"\b(?:condivid\w+|share|compartir|partager|teilen|compartilhar)\b", r"(?:condividi|share|compartir|partager|teilen|freigeben|compartilhar)(?: .{2,20})?", accesso=False),
 )

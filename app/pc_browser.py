@@ -1185,11 +1185,18 @@ def _rispondi(m: dict, si: bool, testo: str | None = None) -> None:
 
 # ------------------------------------------------------------------ un gesto, e se ha funzionato
 
+def _scaricati_da(m: dict, gia: set) -> list[str]:
+    """Gli scaricamenti partiti da questa pagina dopo «gia». Anche dalla scheda che apre apposta e che il browser chiude subito: whatsapp.com
+    fa cosi', e chi cliccava si sentiva dire «Non è cambiato niente. Riprova» mentre il file arrivava ogni volta (27/12/2026)."""
+    cdp = _STATO["cdp"]
+    mie = {m["target"], m.get("quadro") or m["target"], *(d[0] for d in m["dietro"])}
+    figlie = {n["target"] for n in list(cdp.nate) if n["di"] in mie}
+    return [g for g, s in list(cdp.scaricati.items()) if g not in gia and (s["di"] in (None, *mie, *figlie) or len(_MANI) == 1)]
+
+
 def _scarichi(m: dict, gia: set, aspetta: bool = True) -> list[str]:
     """Gli scaricamenti partiti da questa pagina dopo il gesto: si aspetta che finiscano, se fanno presto."""
-    cdp = _STATO["cdp"]
-    miei = [g for g, s in list(cdp.scaricati.items()) if g not in gia and s["di"] in (None, m["quadro"], m["target"], *(d[0] for d in m["dietro"]))
-            or g not in gia and len(_MANI) == 1]
+    cdp, miei = _STATO["cdp"], _scaricati_da(m, gia)
     fine = time.time() + (ATTESA_SCARICO if aspetta else 0)
     while any(cdp.scaricati[g]["stato"] == "inProgress" for g in miei) and time.time() < fine and not cornice.fermato():
         time.sleep(0.1)

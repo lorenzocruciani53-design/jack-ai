@@ -812,6 +812,43 @@ s, fine = prova({"casa": {"titolo": "Verdolini", "voci": [puls("Menu", "chiuso")
                   "voci": [puls("Menu", "aperto"), link("Reclami", d=True)], "va": {"Menu": "casa"}}}, "casa", "vedere i reclami", [], utente={2: {"esito": "coperto"}})
 ver(s.grandi()[:3] == ["Apri «Menu»", "Clicca «Reclami»", "Clicca «Menu»"] and s.visti[2]["perche"] == "Copre quello che ci serve", "un menu che copre si richiude col suo pulsante", s.grandi())
 
+# La pagina stava ancora arrivando: l'AI diceva «qui non c'e'», e la guida la costringeva a tirare a indovinare (ryanair.com, 27/12/2026).
+NIENTE = {"numero": 0, "nome": "", "perche": "non è nell'elenco"}
+VOLI = {"casa": {"titolo": "Voli Verdolini", "url": "https://www.verdolini.it/", "voci": [puls("Pianifica", "chiuso"), link("Domande frequenti"), link("Assistenza")], "tardi": [link("Le mie prenotazioni", dove="più giù")], "va": {"Le mie prenotazioni": "mie"}},
+        "mie": {"titolo": "Le mie prenotazioni", "voci": [puls("Check-in")], "va": {"Check-in": "volo"}}, "volo": {"titolo": "Check-in", "capo": "Fai il check-in", "voci": [campo("Codice di prenotazione")]}}
+s, fine = prova(VOLI, "casa", "fare il check-in", [NIENTE, scegli("Pianifica")], utente={3: CHIUDI})
+ver(s.grandi()[:2] == ["Clicca «Le mie prenotazioni»", "Clicca «Check-in»"] and all("pagina «Check-in»" in m[1]["content"] for m in s.chieste[1:]), "arriva mentre l'AI pensa: si va lì, senza indovinare", (s.grandi(), s.chieste[1:2]))
+s, fine = prova(VOLI, "casa", "fare il check-in", [scegli("Assistenza")])
+ver(s.grandi()[:1] == ["Clicca «Assistenza»"], "se l'AI ha già scelto bene non si aspetta altro", s.grandi())
+s, fine = prova({**VOLI, "casa": {**VOLI["casa"], "tardi": [link("Il mio viaggio nel mondo")], "va": {"Il mio viaggio nel mondo": "mie"}}}, "casa", "fare il check-in", [NIENTE, scegli("Il mio viaggio nel mondo")])
+ver(s.grandi()[:1] == ["Clicca «Il mio viaggio nel mondo»"] and "Il mio viaggio" in s.chieste[1][1]["content"] and "Guarda meglio" not in s.chieste[1][1]["content"], "arrivano cose nuove: glielo si richiede con l'elenco di adesso, senza forzarla", (s.grandi(), s.chieste[1:2]))
+s, fine = prova({**VOLI, "casa": {**VOLI["casa"], "tardi": [], "va": {}}}, "casa", "fare il check-in", [NIENTE, scegli("Pianifica")])
+ver(s.grandi()[:1] == ["Proviamo da «Pianifica»"] and "Guarda meglio" in s.chieste[1][1]["content"], "non è arrivato niente: quello che sceglie dopo un «non c'è» si dice che è un tentativo", s.grandi())
+s, fine = prova({"casa": {"titolo": "Verdolini", "url": "https://www.verdolini.it/", "voci": [link("Entra nel sito"), link("Note")], "tardi": [link("Fatture")], "va": {"Fatture": "f"}}, "f": {"titolo": "Fatture", "voci": [link("Marzo")]}}, "casa", "vedere le fatture", [NIENTE])
+ver(s.grandi() == ["Clicca «Fatture»"] and fine.bene, "e se la trova il codice, la guida finisce da sola", (s.grandi(), fine))
+
+BOLLO = G.Vista({"url": "https://www.verdolini.it/bollo", "voci": {4: link("Accedi >"), 5: link("Accessi"), 6: link("Note legali"), 7: link("Note legali"), 8: puls("Elimina")}, "lontane": {1001: giu("Domande e risposte")}})
+ver([(G.Guida._trovata({"numero": n, "nome": x}, BOLLO) or (0,))[0] for n, x in ((4, "Accesi >"), (6, "Accesi >"), (4, "Accessi"), (8, "Illumina"), (6, "Note legale"), (0, "Domande e risposte"), (9, "Domande e risposte"), (4, ""))] == [4, 0, 5, 0, 0, 1001, 1001, 0],
+    "l'AI sbaglia una lettera: vale se il numero è quello, e se nessun'altra riga le somiglia di più", [(G.Guida._trovata({"numero": n, "nome": x}, BOLLO) or (0,))[0] for n, x in ((4, "Accesi >"), (6, "Accesi >"), (4, "Accessi"), (8, "Illumina"), (6, "Note legale"), (0, "Domande e risposte"), (9, "Domande e risposte"), (4, ""))])
+
+# Su un sito il suo nome sta dappertutto: «scaricare Python» su python.org seguiva «Python 3.15.3», «The Python Network», il marchio… (27/12/2026).
+ver([G.marchio(x) for x in ("verdolini.org", "aci.gov.it", "bbc.co.uk", "tg.it", "127.0.0.1", "")] == ["verdolini", "aci", "bbc", "", "", ""], "il nome del sito")
+ver([G.senza_marchio(t, "verdolini") for t in ("scaricare Verdolini per Windows", "i piani di Verdolini", "Verdolini™", "l'offerta Verdolini.it di Natale", "Verdolino", "verdo lini gratis")]
+    == ["scaricare per Windows", "i piani di", "", "l'offerta di Natale", "Verdolino", "gratis"], "senza il nome del sito", [G.senza_marchio(t, "verdolini") for t in ("Verdolini™", "l'offerta Verdolini.it di Natale")])
+PROGRAMMA = {"casa": {"titolo": "Verdolini", "url": "https://www.verdolini.org/", "voci": [link("Verdolini", qui=True), link("The Verdolini Network"), link("verdolini™", icona=True), link("Verdolini 3.15.3"), link("Verdolini Software Foundation"), link("Dona")],
+                      "lontane": [giu("Verdolini 3.14"), giu("Downloads"), giu("Documentazione")], "va": {"Downloads": "scaricare", "*": "altra"}},
+             "scaricare": {"titolo": "Download Verdolini", "url": "https://www.verdolini.org/downloads/", "voci": [link("verdolini™", icona=True), link("Verdolini 3.14.11"), link("Download Verdolini 3.15.3"), link("Download the documentation")]},
+             "altra": {"titolo": "Verdolini 3.15.3", "url": "https://www.verdolini.org/rilascio/3153/", "voci": [link("verdolini™", icona=True), link("The Verdolini Network")]}}
+s, fine = prova(PROGRAMMA, "casa", "scaricare Verdolini", [], utente={2: {"scaricato": "verdolini-3.15.3.exe"}})
+ver(s.grandi() == ["Clicca «Downloads»", "Clicca «Download Verdolini 3.15.3»"] and fine.bene and "verdolini-3.15.3.exe" in fine.testo and not s.chieste, "scaricare un programma dal suo sito: due clic, senza AI e senza girare a vuoto", (s.grandi(), fine, s.chieste[:1]))
+s, fine = prova({**PROGRAMMA, "casa": {**PROGRAMMA["casa"], "lontane": [giu("Documentazione")]}}, "casa", "scaricare Verdolini", [scegli("Verdolini 3.15.3")])
+ver(len(s.chieste) >= 1, "e se nessun pulsante dice «scarica», lo sceglie l'AI", (s.grandi(), fine))
+s, fine = prova({"casa": {"titolo": "Verdolini Musica", "url": "https://www.verdolini.it/", "voci": [link("Verdolini"), link("Novità Verdolini"), link("Traccia un pacco Verdolini"), link("Concerti")], "va": {"Concerti": "piani"}},
+                  "piani": {"titolo": "Concerti", "url": "https://www.verdolini.it/concerti", "capo": "Concerti", "voci": [link("Milano")]}}, "casa", "vedere i concerti di Verdolini", [])
+ver(s.grandi() == ["Clicca «Concerti»"] and fine.bene and not s.chieste, "«i concerti di Verdolini» sul suo sito sono «Concerti»", (s.grandi(), fine))
+s, fine = prova({"casa": {"titolo": "Verdolini", "url": "https://www.verdolini.it/", "voci": [link("Traccia un pacco"), link("Pacco ordinario"), link("Invia"), link("Servizi")]}}, "casa", "inviare un pacco", [scegli("Servizi")])
+ver(s.grandi()[:1] not in (["Clicca «Traccia un pacco»"], ["Clicca «Pacco ordinario»"]), "«inviare un pacco» non è «Traccia un pacco»", s.grandi())
+
 # I pulsanti sotto la risposta: la chat ne vuole almeno due, e in ogni lingua devono voler dire la stessa cosa.
 blocco = s.g.risposta(G.Fine("Va bene.", riprende=True)).split("```scelta\n")[-1]
 ver(blocco == "- Riprendi la guida\n- Non ora\n```", "a metà: riprendi, o non ora", blocco)

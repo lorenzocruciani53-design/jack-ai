@@ -105,6 +105,13 @@ class Browser:
 
     async def __aenter__(self):
         self._cartella = pathlib.Path(tempfile.mkdtemp(prefix="jack-pilota-"))
+        # Quello che una pagina fa scaricare resta col profilo, che si butta. Senza dirglielo finisce nella cartella Download di chi lancia
+        # le prove: il 27/12/2026 ce n'erano quindici, tutti di qui.
+        self.scaricati = self._cartella / "scaricati"
+        self.scaricati.mkdir()
+        (self._cartella / "Default").mkdir()
+        (self._cartella / "Default" / "Preferences").write_text(json.dumps(
+            {"download": {"default_directory": str(self.scaricati), "prompt_for_download": False}, "savefile": {"default_directory": str(self.scaricati)}}), encoding="utf-8")
         self._processo = subprocess.Popen([
             pagina_vera.trova_browser(), "--headless=new", "--disable-gpu", "--no-first-run", "--disable-extensions", "--disable-sync",
             "--disable-background-networking", "--disable-component-update", "--disable-default-apps", "--mute-audio", "--lang=it-IT", "--accept-lang=it-IT",
