@@ -51,7 +51,7 @@ S.su["/api/code/editor"] = async (init) => {
   }
   if (b.azione === "attivita_avvia" && b.comando.includes("dormi")) return J({ ok: true, n: 5, comando: PC.dorme = b.comando });
   if (b.azione === "attivita_avvia" && PC.genera) { PC.genera(); return J({ ok: true, n: 7, accesa: true, comando: PC.dorme = b.comando }); }
-  if (b.azione === "attivita_leggi" && b.numero === 7) return J({ ok: true, n: 7, comando: PC.dorme, accesa: false, codice: 0, testo: "", da: 0, a: 0 });
+  if (b.azione === "attivita_leggi" && b.numero === 7) return J({ ok: true, n: 7, comando: PC.dorme, accesa: !!PC.lento, codice: 0, testo: "", da: 0, a: 0 });
   if (b.azione === "attivita_leggi" && b.numero === 5) return J({ ok: true, n: 5, comando: PC.dorme, accesa: true, testo: "", da: 0, a: 0 });
   if (b.azione === "attivita_avvia") return J({ ok: true, n: 0, accesa: false, codice: 0, testo: "fatto " + b.comando, ...usata(b.comando.split(" ")[0]) });
   if (b.azione === "attivita_elenco") return J({ ok: true, attivita: [] });
@@ -1001,7 +1001,7 @@ ver(!casella.readOnly && statoFile() === "Salvato", "e togliendo le righe in piu
 # ---------------------------------------------------------------- F4, F9: «Esegui»
 ESEGUI = r'''
 const lanciati = () => PC.chieste.filter((x) => x.azione === "attivita_avvia").map((x) => x.comando), pulsanti = () => [".ec-esegui", ".ec-finestra"].map((x) => !pan.querySelector(x).hidden);
-const esegui = async (p) => { const n = lanciati().length; await menu("File"); await apriFile(p); const [avvia, finestra] = pulsanti(); pan.querySelector(".ec-esegui").click(); await finche(() => lanciati().length > n); return [lanciati().at(-1), finestra]; };
+const esegui = async (p) => { const n = lanciati().length; await menu("File"); await apriFile(p); const [avvia, finestra] = pulsanti(); pan.querySelector(".ec-esegui").click(); await finche(() => lanciati().length > n); await pausa(150); return [lanciati().at(-1), finestra]; };
 
 // ---- il comando giusto per quel computer
 PC.disco.s1["gioco.pyw"] = PC.disco.s1["tris.py"] = "print(1)\n";
@@ -1163,6 +1163,16 @@ PC.genera = () => { PC.mod.s1 = ["app.js"]; };
 pan.querySelector(".pt-riga input").value = "python pulisci.py";
 pan.querySelector(".pt-riga").requestSubmit();
 ver(await finche(() => conto() === "1"), "finito un tuo programma il numero delle modifiche si aggiorna", conto());
+PC.lento = true;
+prima = chieste("attivita_leggi");
+pan.querySelector(".pt-riga input").value = "python lento.py";
+pan.querySelector(".pt-riga").requestSubmit();
+await finche(() => chieste("attivita_leggi") > prima);
+await menu("File");
+await finche(() => conto() === "1");
+PC.mod.s1 = ["app.js", "esito.csv"];
+PC.lento = false;
+ver(await finche(() => albero().includes("esito.csv")) && conto() === "2", "anche se finisce mentre guardi File: l'elenco si rilegge da solo", [albero(), conto()]);
 PC.genera = null;
 
 // ---- una pagina nata da un comando non si apre da sola
