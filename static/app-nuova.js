@@ -24,8 +24,9 @@
     if (typeof codaMessaggi !== "undefined" && codaMessaggi.length) return false;
     const b = document.body.classList;
     if (b.contains("scrivendo") || b.contains("voce-attiva") || b.contains("trascinando")) return false;
-    // La lavagna aperta (dentro puo' esserci testo cambiato), un file non salvato in Jack Code, un messaggio che correggi, una chat che rinomini.
-    if (b.contains("lavagna-aperta") || b.contains("file-da-salvare") || document.querySelector("#messaggi .in-modifica, .input-rinomina")) return false;
+    if (b.contains("file-da-salvare")) return false; // un file non salvato in Jack Code (jackcode.js)
+    // La lavagna aperta (dentro puo' esserci testo cambiato), un messaggio che stai correggendo, una chat che rinomini.
+    if (b.contains("lavagna-aperta") || document.querySelector("#messaggi .in-modifica, .input-rinomina")) return false;
     if (document.getElementById("input-messaggio")?.value.trim()) return false;
     if (window.JackFinestre?.liberi() === false) return false; // lo stesso nelle chat accanto a questa (finestre.js)
     const imp = document.getElementById("imp");
