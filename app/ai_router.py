@@ -5329,6 +5329,10 @@ async def _esegui_sistema(stato: dict, nome: str, argomenti: dict) -> str:
             aperta = f" Li' dentro ho aperto io «{altra[1]['nome']}»." if altra[1].get("nome") and not vista.startswith(("Errore", "NON ", "FERMATO", "PAUSA", "L'utente NON")) else ""
             return (f"{esito}\n(«{programma[:80]}» non e' un file: e' un programma aperto, e quello che l'utente vuole sta li' dentro. Si lavora con pc_clicca_elemento e pc_scrivi_testo, coi numeri qui sotto; "
                     f"niente strumenti dei file.{aperta})\n\n{vista}")
+        if str(argomenti.get("azione") or "") == "cerca" and "Nessun file con «" in esito and (altra := al_posto_suo.dove_sta_lui(stato)):   # cercato fra i file, e sta nel programma aperto
+            vista = await _esegui_schermo(stato, altra[0], {**altra[1], **({"pc": argomenti["pc"]} if argomenti.get("pc") else {})})
+            if not vista.startswith(("Errore", "NON ", "FERMATO", "PAUSA", "L'utente NON")):
+                return f"{esito}\n(Sta nel programma aperto, non fra i file: li' dentro ho aperto io «{altra[1]['nome']}».)\n\n{vista}"
         return esito + riga_aperta.non_e_un_file(stato, argomenti, esito, estranei.intera(stato))
     pc = _pc_scelto(stato, argomenti.get("pc"))
     if isinstance(pc, str):
@@ -7469,6 +7473,10 @@ async def _esegui_schermo(stato: dict, nome: str, argomenti: dict) -> str:
         vista = await _un_gesto(stato, pc, altra[0], altra[1], modo)
         if not vista.startswith(("Errore", "NON ", "FERMATO", "PAUSA", "L'utente NON")):
             esito = f"Nella scheda che era aperta non c'e' niente con «{str(argomenti['cerca'])[:60]}». Questa finestra ne ha altre: ho aperto io «{altra[1]['nome']}».\n{vista}"
+    elif nome == "pc_finestre" and argomenti.get("porta_davanti") and not esito.startswith(("Errore", "NON ", "FERMATO", "PAUSA", "L'utente NON")) and (altra := al_posto_suo.dove_sta_lui(stato)):   # «Matteo Riva», e la scheda «Bambini» e' chiusa
+        vista = await _un_gesto(stato, pc, altra[0], altra[1], modo)
+        if not vista.startswith(("Errore", "NON ", "FERMATO", "PAUSA", "L'utente NON")):
+            esito = f"{esito.split(chr(10), 1)[0]} Li' dentro ho aperto io «{altra[1]['nome']}»: chi cerca l'utente sta in quell'elenco, non fra i file.\n{vista}"
     elif nome == "pc_elementi" and argomenti.get("cerca"):
         esito += await cartella_aperta.fra_i_file(esito, argomenti["cerca"], estranei.intera(stato), lambda a: _esegui_file(stato, "pc_file_leggi", {**a, "pc": pc["nome"]}))
     tornato += prima_la_riga.segna(stato, nome, argomenti, esito)

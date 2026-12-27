@@ -128,6 +128,27 @@ NEG = {"C/1.pdf": "CASA VERDOLINI - Oggetti per la casa\nResoconto del 20 dicemb
 VUOLE = "Fammi un foglio Excel con il totale che mi deve dare ciascuno"
 ver(DD.mancano({"documenti_letti": NEG}, VUOLE, "Negozio | Credito\nCasa Verdolini | 356,65\nEmporio Tufo | 177,60\nGalleria Levante | 130,20") == "", "una riga per negozio, con tre resoconti dello stesso: ci sono tutti")
 ver("5.txt" in DD.mancano({"documenti_letti": NEG}, VUOLE, "Negozio | Credito\nCasa Verdolini | 356,65\nEmporio Tufo | 177,60 euro"), "se un negozio manca davvero, lo dice", DD.mancano({"documenti_letti": NEG}, VUOLE, "Negozio | Credito\nCasa Verdolini | 356,65\nEmporio Tufo | 177,60 euro"))
+# ---- chi cerca l'utente sta nella scheda chiusa; il campo e poi il dato (AI vera, 27/12/2026)
+from app import al_posto_suo as AP, elenco_visto as EV, passi_pc as PP  # noqa: E402
+
+
+def finestra(chiesto, righe, dove="schermo"):
+    s = {"pc_id": "PC1", "chiesto": chiesto, "richiesta_intera": chiesto}
+    testa = "Adesso, finestra «Mensa» (usa questi numeri con pc_clicca_elemento):\n" if dove == "schermo" else "Browser di Jack, mano 1: «C» (https://c.test/i). Usa questi numeri con pc_browser_clicca (mano 1):\n"
+    EV.segna(s, "PC1", dove + "_elementi", {} if dove == "schermo" else {"mano": 1}, {"ok": True, "testo": testa + righe})
+    return s
+SCHEDE = "1. voce di elenco: 1A | 19\n2. scheda: Presenze di oggi (aperta)\n3. scheda: Menu della settimana\n4. scheda: Bambini"
+MATTEO = "La mamma di Matteo Riva, quello di seconda A, ci ha detto che abbiamo sbagliato la dieta. Sistema la sua scheda nel programma della mensa"
+ver(AP.dove_sta_lui(finestra(MATTEO, SCHEDE)) == ("pc_clicca_elemento", {"nome": "Bambini"}), "Matteo sta in «Bambini»", AP.dove_sta_lui(finestra(MATTEO, SCHEDE)))
+ver(AP.dove_sta_lui(finestra(MATTEO, SCHEDE.replace("1A | 19", "Riva Matteo | 2A"))) is None, "se la sua riga e' gia' li' non si apre niente")
+ver(AP.dove_sta_lui(finestra("Quanti sono presenti in 1A?", SCHEDE)) is None, "senza una persona non si apre niente")
+MODULO = "6. campo di testo: Nome e cognome\n7. campo di testo: Età\n8. pulsante: Avanti"
+IO = "Iscrivimi: Renzo Baldi, 71 anni"
+unisci = lambda passi: PP._campo_e_poi_dato(finestra(IO, MODULO, "browser"), "browser", None, passi)  # noqa: E731
+ver(unisci([{"fai": "clicca", "nome": "Nome e cognome"}, {"fai": "testo", "testo": "Renzo Baldi"}, {"fai": "clicca", "nome": "Età"}, {"fai": "clicca", "nome": "71"}, {"fai": "clicca", "nome": "Avanti"}])
+    == [{"fai": "scrivi", "nome": "Nome e cognome", "testo": "Renzo Baldi"}, {"fai": "scrivi", "nome": "Età", "testo": "71"}, {"fai": "clicca", "nome": "Avanti"}], "il campo e poi il dato sono un gesto solo")
+ver(unisci([{"fai": "clicca", "nome": "Nome e cognome"}, {"fai": "clicca", "nome": "Avanti"}])[1] == {"fai": "clicca", "nome": "Avanti"}, "un pulsante resta un clic")
+ver(unisci([{"fai": "clicca", "nome": "Nome e cognome"}, {"fai": "clicca", "nome": "Conferma"}])[1]["fai"] == "clicca", "quello che l'utente non ha detto non si scrive")
 t0 = time.time()
 for lungo in ("Si attesta che " * 4000, "ha frequentato il corso di " * 3000, "{\"a\"" * 9000, "1. Corso per 12/02/2027\n" * 3000):
     U._carta("x.pdf", lungo, OGGI)

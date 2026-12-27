@@ -141,6 +141,16 @@ def scheda_da_aprire(stato: dict) -> tuple[str, dict] | None:
     return ("pc_clicca_elemento", {"nome": chiuse[0]}) if len(chiuse) == 1 else None
 
 
+def dove_sta_lui(stato: dict) -> tuple[str, dict] | None:
+    """«La mamma di Matteo Riva…», davanti ci sono le presenze per classe, e la scheda «Bambini» e' chiusa: si apre quella. Un'AI ha portato davanti la finestra, poi Matteo l'ha cercato fra i file (27/12/2026)."""
+    chi = dove_guardare(stato)
+    if not chi or chi[0] != "pc_clicca_elemento" or chi[1].get("nome") not in elenco_visto.schede_chiuse(stato) or not _DI_PERSONE.fullmatch(str(chi[1]["nome"]).strip()) or not (m := _UNA_PERSONA.search(str(estranei.intera(stato) or "")[:6000])):
+        return None
+    nome = [liscio(p) for p in re.findall(r"[A-ZÀ-Þ][a-zà-ÿ'’]{2,20}", m[0])][-2:]
+    righe = [liscio(str(v[1])) for v in ((stato.get("elenchi_pc") or {}).get(stato.get("elenco_davanti")) or {}).values()]
+    return None if any(all(p in r for p in nome) for r in righe) else chi
+
+
 def _modulo_davanti(stato: dict) -> bool:
     """Quello che ha davanti e' gia' un modulo da riempire: non serve cercarne un altro."""
     tipi = [v[0] for v in ((stato.get("elenchi_pc") or {}).get(stato.get("elenco_davanti")) or {}).values()]

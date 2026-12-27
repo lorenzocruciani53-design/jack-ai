@@ -171,6 +171,23 @@ def _chiavi(passo: dict) -> dict:
     return passo if all(k in _NOTE for k in passo) else strumento_giusto.chiavi(passo, _NOTE)
 
 
+def _campo_e_poi_dato(stato: dict, dove: str, mano, passi: list[dict]) -> list[dict]:
+    """«clicca «Nome e cognome»» e poi {"fai": "testo", "testo": "Renzo Baldi"}, o «clicca «Renzo Baldi»» che nella pagina non c'e': sono un gesto solo, scrivere Renzo Baldi in quel campo (AI vera, 27/12/2026)."""
+    fuori: list[dict] = []
+    for p in passi:
+        prima, che = fuori[-1] if fuori else {}, str(p.get("fai") or "").strip().lower()
+        se_campo = prima.get("fai") == "clicca" and not prima.get("testo") and str(prima.get("nome") or "").strip() and elenco_visto.tipo(stato, dove, mano, prima) in ("campo di testo", "area di testo")
+        dato = str(p.get("testo") or "") if che in ("testo", "text", "type", "inserisci") and not p.get("nome") and not p.get("numero") else ""
+        if not dato and se_campo and che == "clicca" and not p.get("numero") and not p.get("testo") and (nome := str(p.get("nome") or "").strip()) and not re.match(r"[a-z' ]{3,24}: ", nome) and not elenco_visto.tipo(stato, dove, mano, p) \
+                and pc_pagina.piano(nome) in pc_pagina.piano(str(estranei.intera(stato) or "")[:6000]):
+            dato = nome
+        if se_campo and dato:
+            fuori[-1] = {**prima, "fai": "scrivi", "testo": dato}
+        else:
+            fuori.append(p)
+    return fuori
+
+
 def _e_una_scelta(passo: dict, chiesto) -> bool:
     """«scrivi, nome: Azienda», senza testo: se di «azienda» ha parlato l'utente e' un pallino da scegliere, non un campo da lasciare vuoto. Saltandolo, un cliente e' stato salvato
     come privato (24/12/2026). Se invece e' proprio un campo di testo, un clic non cambia niente."""
@@ -345,6 +362,7 @@ async def esegui(stato: dict, argomenti: dict, uno, etichetta=None) -> str:
         return f"Errore: al massimo {MASSIMO} gesti alla volta. Non ho fatto niente: dammi i primi {MASSIMO}."
     dove, quaderno, passi = _dove(argomenti), stato.get("quaderno"), [_chiavi(p) for p in passi]
     gesto = "pc_browser_scrivi" if dove == "browser" else "pc_scrivi_testo"
+    passi = _campo_e_poi_dato(stato, dove, argomenti.get("mano"), passi)
     from . import piu_persone   # solo qui: si appoggia a questo
     for prima, p in zip(passi, passi[1:]):   # «clicca 13, Cerca un titolo» e poi «scrivi, 13»: e' lo stesso campo. Senza il nome, quando i numeri cambiavano non si riconosceva piu', e i titoli cercati finivano uno attaccato all'altro (27/12/2026)
         if p.get("fai") == "scrivi" and prima.get("fai") == "clicca" and p.get("numero") and p.get("numero") == prima.get("numero") and str(prima.get("nome") or "").strip() and not str(p.get("nome") or "").strip():
