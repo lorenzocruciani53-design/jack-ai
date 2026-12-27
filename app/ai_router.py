@@ -33,7 +33,7 @@ from . import azioni_pc, citazioni, conoscenti, emergenze, formato, misura, pc_v
 # «Chiamami», «svegliami»...: l'utente vuole che il telefono squilli (vedi crea_promemoria).
 _CHIEDE_CHIAMATA = re.compile(r"\b(?:chiamami|richiamami|svegliami|telefonami|fammi uno squillo)\b", re.IGNORECASE)
 from . import elimina_chat
-from . import righe_numerate
+from . import cerca_nel_programma, righe_numerate
 from . import disegni_chat  # i disegni in Paint: la qualita' che vuole l'utente e la proposta di salvarli
 from . import dove_disegnare  # «in GIMP», «su Krita», «sulla lavagna»: in quale programma va fatto il disegno
 from . import dove_rompe  # i file in cui un programma si e' rotto, letti insieme alle sue scritte
@@ -7394,6 +7394,7 @@ async def _esegui_schermo(stato: dict, nome: str, argomenti: dict) -> str:
     esito, appena_prima = await campi_spenti.sblocca(stato, nome, argomenti, esito, la_sua_riga.parole(stato), lambda n, a: _un_gesto(stato, pc, n, a, modo))
     davanti = appena_prima if appena_prima is not None else davanti
     esito = ha_risposto.del_programma(stato, nome, argomenti, gia_scritto.sistema(nome, argomenti, davanti, elenco_visto._elenco(stato, nome, argomenti), esito))
+    esito = await cerca_nel_programma.fai(stato, nome, argomenti, esito, lambda n, a: _un_gesto(stato, pc, n, a, modo))   # «Il Mulino Matto» non si vede, e c'e' la casella «Cerca un titolo»
     esito = await modulo_a_posto.dopo_il_no(stato, nome, argomenti, esito, estranei.detto_da_lui(stato), lambda n, a: _un_gesto(stato, pc, n, a, modo))   # «la targa senza spazi, manca il civico»: li corregge l'app, e ripreme
     gia_concluso.premuto(stato, nome, argomenti, esito, da_salvare, scelte_prima)
     scelta_vecchia.segna(stato, nome, argomenti, esito)
