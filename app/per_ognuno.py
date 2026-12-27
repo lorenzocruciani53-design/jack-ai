@@ -88,6 +88,8 @@ def _dette(voci: list[dict], dette: list[str], tipi) -> tuple[list[dict], list[s
     for d in dette:
         voluto = _pulito(re.sub(r"^\s*\d{1,4}\.\s+(?:[a-z ]{3,16}:\s+)?", "", d))
         trovate = _con_la_cella(buone, voluto) or pc_pagina.con_nome(buone, voluto) or [v for v in buone if v["g"] and pc_pagina.con_nome([{"n": v["g"]}], voluto)]
+        if not trovate and len(sue := set(liscio(voluto).split())) >= 2:   # «Matteo Riva», e la riga e' «Riva Matteo | 2A»
+            trovate = [v for v in buone if " | " in v["n"] and set(liscio(v["n"].split(" | ")[0]).split()) == sue]
         scelte += trovate if len(dette) == 1 else trovate[:1]
         if not trovate:
             mancano.append(d)

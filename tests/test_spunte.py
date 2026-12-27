@@ -83,9 +83,10 @@ ver("Attenzione" not in r["reply"], "adesso e' vero: niente da aggiungere", r["r
 r, v = jack(Mensa(), CHIESTO, GUARDA, [("pc_elementi", {"cerca": "Matteo Riva"})], RIGA, [("pc_passi", {"dove": "schermo", "passi": [{"fai": "clicca", "nome": x} for x in ("Senza uova", "Senza latte", "Salva scheda")]})],
             "Fatto: nella scheda di Matteo Riva ho tolto «Senza uova» e messo «Senza latte».")
 ver(FATTI == [GIUSTA] and not any("NON PREMUTO" in d for d in detti(v)) and len(v) == 5, "fatto bene: una volta sola, senza fermate", (FATTI, len(v)))
-ver(any(d.startswith("Nella scheda che era aperta non c'e' niente con «Matteo Riva»") and "Riva Matteo | 2A" in d for d in detti(v)), "pc_elementi con «cerca»: apre «Bambini» e la fa vedere", detti(v)[1][:300])
+ver("ho aperto io «Bambini»" in detti(v)[0] and "Riva Matteo | 2A" in detti(v)[0], "portata davanti la finestra, «Bambini» e' gia' aperta", detti(v)[0][:300])
+ver(detti(v)[1].startswith("«Matteo Riva» qui e' scritto cosi'") and "Riva Matteo | 2A" in detti(v)[1] and "Riva Martina" not in detti(v)[1], "pc_elementi con «cerca»: lo trova anche scritto al contrario", detti(v)[1][:300])
 r, v = jack(Mensa(), CHIESTO, GUARDA, "Non riesco a trovare Matteo Riva nei dati della mensa. Hai altre indicazioni su dove cercare?", RIGA, UOVA, "Vuoi altro?")
-ver(detti(v)[1].startswith("Cliccato «Bambini»") and "Riva Matteo | 2A" in detti(v)[1], "«non lo trovo, hai altre indicazioni?»: prima si apre l'altra scheda", detti(v)[1][:300])
+ver("ho aperto io «Bambini»" in detti(v)[0] and "Riva Matteo | 2A" in detti(v)[0], "«non lo trovo, hai altre indicazioni?»: ce l'ha gia' davanti", detti(v)[0][:300])
 ver("Attenzione: «Salva scheda» non l'ho premuto" in r["reply"] and not FATTI, "e se poi si ferma a meta' l'utente lo sa", r["reply"])
 
 # ---- l'AI insiste e la chiamata pronta non si puo' fare (il programma si e' chiuso): resta la verita' in fondo

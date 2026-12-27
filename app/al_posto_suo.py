@@ -146,9 +146,15 @@ def dove_sta_lui(stato: dict) -> tuple[str, dict] | None:
     chi = dove_guardare(stato)
     if not chi or chi[0] != "pc_clicca_elemento" or chi[1].get("nome") not in elenco_visto.schede_chiuse(stato) or not _DI_PERSONE.fullmatch(str(chi[1]["nome"]).strip()) or not (m := _UNA_PERSONA.search(str(estranei.intera(stato) or "")[:6000])):
         return None
-    nome = [liscio(p) for p in re.findall(r"[A-ZÀ-Þ][a-zà-ÿ'’]{2,20}", m[0])][-2:]
-    righe = [liscio(str(v[1])) for v in ((stato.get("elenchi_pc") or {}).get(stato.get("elenco_davanti")) or {}).values()]
-    return None if any(all(p in r for p in nome) for r in righe) else chi
+    return None if e_qui(stato, " ".join(re.findall(r"[A-ZÀ-Þ][a-zà-ÿ'’]{2,20}", m[0])[-2:])) else chi
+
+
+def e_qui(stato: dict, chi) -> list[str]:
+    """Le righe dell'elenco davanti dove c'e' scritto lui, anche al contrario: «Matteo Riva» e «3. Riva Matteo | 2A». Con «Bambini» gia' aperta e lui dentro, l'app apriva un'altra scheda per cercarlo (27/12/2026)."""
+    parole = set(re.findall(r"[^\W\d_]{2,}", liscio(str(chi or "")[:120])))
+    if len(parole) < 2:
+        return []
+    return [f"{n}. {v[0]}: {v[1]}" for n, v in ((stato.get("elenchi_pc") or {}).get(stato.get("elenco_davanti")) or {}).items() if v[0] in ("riga", "voce di elenco", "voce") and parole <= set(re.findall(r"[^\W\d_]{2,}", liscio(str(v[1])[:400])))]
 
 
 def _modulo_davanti(stato: dict) -> bool:

@@ -7473,6 +7473,8 @@ async def _esegui_schermo(stato: dict, nome: str, argomenti: dict) -> str:
     spunte.segna(stato, da_salvare, esito)   # com'erano le caselle quando ha salvato: «spuntata Senza latte», e non l'aveva toccata
     if nome == "pc_elementi" and argomenti.get("cerca") and "non c'e' niente con «" in esito and (qui := quello_che_ha_gia.si_chiama(stato, nome, argomenti, argomenti["cerca"]))[0]:   # «Modifica» qui e' «Apri la scheda»
         esito = f"{esito}\n(Qui si chiama «{qui[1]}», il numero {qui[0]}: scegli la riga, poi premi quello.)"
+    elif nome == "pc_elementi" and "non c'e' niente con «" in esito and (sue := al_posto_suo.e_qui(stato, argomenti.get("cerca"))):   # «Matteo Riva», e qui e' «Riva Matteo»
+        esito = f"«{str(argomenti['cerca'])[:60]}» qui e' scritto cosi' (scegli col numero):\n" + "\n".join(sue[:12])
     elif nome == "pc_elementi" and argomenti.get("cerca") and "non c'e' niente con «" in esito and (altra := al_posto_suo.scheda_da_aprire(stato)):   # «Matteo» non e' nella scheda aperta: c'e' «Bambini», chiusa
         vista = await _un_gesto(stato, pc, altra[0], altra[1], modo)
         if not vista.startswith(("Errore", "NON ", "FERMATO", "PAUSA", "L'utente NON")):
