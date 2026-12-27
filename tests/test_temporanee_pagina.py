@@ -142,6 +142,13 @@ async def main():
         chk("un file allegato si puo' riaprire dal dispositivo", await s.finche("document.querySelector('#messaggi a.allegato-file[href^=\"blob:\"]') && !inviandoOra", 20) or
             await s.finche("[...JackTemporanee.voci.values()].some((v) => v.messaggi.length === 8)", 5) and await s.valuta(f"apriConversazione('{tid}').then(() => !!document.querySelector('#messaggi a.allegato-file[href^=\"blob:\"]'))"),
             await s.valuta("document.getElementById('messaggi').innerHTML.slice(-1500)"))
+        # Il link c'e' gia' dall'anteprima di chi scrive: prima di farlo dimenticare al server si aspetta la copia salvata qui.
+        copia = f"""(async () => {{ const b = await new Promise((ok) => {{ const r = indexedDB.open('jack-temporanee'); r.onsuccess = () => ok(r.result); }});
+            const n = await new Promise((ok) => {{ const r = b.transaction('file').objectStore('file').index('chat').count('{tid}'); r.onsuccess = () => ok(r.result); }}); b.close(); return n === 1; }})()"""
+        fine = time.monotonic() + 20
+        while not (salvato := await s.valuta(copia)) and time.monotonic() < fine:   # finche() non aspetta le risposte che arrivano dopo
+            await asyncio.sleep(0.05)
+        chk("il file si salva sul dispositivo", salvato is True, salvato)
         temporanee._FILE.clear()
         chk("e Jack lo rilegge anche dopo che il server l'ha dimenticato", await scrivi("Rileggilo") and len(temporanee._FILE) == 1, len(temporanee._FILE))
 
