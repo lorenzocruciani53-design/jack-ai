@@ -312,10 +312,10 @@ class Utente:
             await asyncio.sleep(1.5)
             await self.filo.manda("Target.createTarget", {"url": await self.js("[...document.links].find((a)=>a.innerText.trim()===%s).href" % json.dumps(scritta)), "background": True})
 
-    async def segno(self):
-        """Dove si vede il riquadro colorato della guida, come lo misura il browser; None = nella pagina non c'e'."""
+    async def segno(self, quale="segno"):
+        """Dove si vede il riquadro colorato della guida (o la nuvoletta), come lo misura il browser; None = nella pagina non c'e'."""
         def cerca(n):
-            if "segno" in dict(zip(n.get("attributes", [])[::2], n.get("attributes", [])[1::2])).get("class", "").split():
+            if quale in dict(zip(n.get("attributes", [])[::2], n.get("attributes", [])[1::2])).get("class", "").split():
                 return n["nodeId"]
             return next((x for f in [*(n.get("children") or []), *(n.get("shadowRoots") or [])] if (x := cerca(f))), None)
         nodo = cerca((await self.manda("DOM.getDocument", {"depth": -1, "pierce": True}))["root"])
@@ -522,7 +522,10 @@ async def righe(u, apri):
     m0 = m.get("guida")
     t = asyncio.create_task(jackA("guida", che="passo", numero=quale(r, "Elimina", "Lago 44"), nome="Elimina", testo="Clicca «Elimina», accanto a «Lago 44»", parole=PAROLE, secondi=9, fallo="Fallo tu"))
     while not (m.get("guida") and m["guida"] is not m0): await asyncio.sleep(.05)
-    await asyncio.sleep(1.2); await scorre(); r = await t
+    await asyncio.sleep(1.2)
+    x, y, w, h = await u.segno("nuvola"); (a, b_) = await u.js("[...document.querySelectorAll('b')].filter((e)=>e.textContent==='Lago 44').map((e)=>{const i=document.createRange();i.selectNodeContents(e);const r=i.getBoundingClientRect();return [[r.left,r.top],[r.right,r.bottom]]})[0]")
+    ver(b_[0] <= x or a[0] >= x + w or b_[1] <= y or a[1] >= y + h, "la nuvoletta non copre il nome della riga, che serve per riconoscerla", ((x, y, w, h), a, b_))
+    await scorre(); r = await t
     ver(r["esito"] == "sparito", "la riga non c'e' piu': il riquadro non resta su quella dopo", r)
     t0 = time.time(); r2 = await jackA("guida", che="passo", numero=numero(r, "Ricevi le notizie"), nome="Ricevi le notizie", fai="spunta", testo="Spunta «Ricevi le notizie»", parole=PAROLE, secondi=6)
     ver(r2["esito"] == "fatto" and r2.get("gia"), f"casella gia' spuntata: non si chiede ({time.time()-t0:.1f}s)", r2)

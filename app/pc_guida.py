@@ -293,10 +293,11 @@ _GUIDA_JS = r"""((J) => {
     for (let i = 0; i < 6; i++) for (let j = 0; j < 4; j++) { const e = J.colpito(x + w * (i + .5) / 6, y + alto * (j + .5) / 4); if (e) visti.add(e); }
     for (const e of visti) {
       if (e.closest && e.closest(PREME)) { quanto += 1500; continue; }
+      const vale = g.scheda && g.scheda.contains(e) ? 6 : 1;   // «Elimina», accanto a «Lago 44»: il nome della riga serve per riconoscerla
       for (const n of e.childNodes) {
         if (n.nodeType !== 3 || !n.data.trim()) continue;
         const riga = document.createRange(); riga.selectNodeContents(n);
-        for (const r of riga.getClientRects()) quanto += Math.max(0, Math.min(r.right, x + w) - Math.max(r.left, x)) * Math.max(0, Math.min(r.bottom, y + alto) - Math.max(r.top, y));
+        for (const r of riga.getClientRects()) quanto += vale * Math.max(0, Math.min(r.right, x + w) - Math.max(r.left, x)) * Math.max(0, Math.min(r.bottom, y + alto) - Math.max(r.top, y));
       }
     }
     return quanto;

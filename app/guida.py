@@ -625,6 +625,8 @@ _SALVA_LA_SCELTA = re.compile(r"^(?:(?:salva|applica|conferma|aggiorna|imposta|u
 _ADESSO = {"attivo", "sei qui", "scelta", "aperta", "spuntata"}   # in un elenco di cose fra cui scegliere, quella di adesso
 _UN_ESEMPIO = re.compile(r"^(?:es|e\.g|ad es|esempio|example|ex|z\. ?b|p\. ?ej)\b[.:]?|\S\s+\S*\d\S*\s+\S|@(?:esempio|example|email|mail)\b")
 # «Accedi con Google · Accedi con Apple · e-mail», oppure «Iscriviti gratis · Effettua il login»: con che cosa lo sceglie lui.
+_DI_CHI_RICEVE = re.compile(r"\bdestinatari\w*|\brecipient\w*|\b(?:invia|manda|spedisci|inoltra|condividi|send|share)\b.{0,30}\b(?:a|to)$|\b(?:e-?mail|mail|indirizzo|address) (?:de\w+[ '’]|di |of )?(?:(?:un|tuo|tuoi|your|a) )?(?:amic[oaie]|friend|collega|colleague)\w*|\b(?:friend|colleague)'?s'? e-?mail\b")   # «Invia un'e-mail a»: non e' la sua (wetransfer.com, 27/12/2026)
+_CON_QUALCUNO = re.compile(r"^(?:accedi|entra|continua|iscriviti|registrati|prosegui|log ?in|sign ?in|sign ?up|continue|join|continuer|se connecter|anmelden|weiter|iniciar sesion|continuar|entrar|registrarse) (?:con|with|avec|mit|com|using|via|tramite|usando) \S.{0,24}$")
 _CON_CHI = re.compile(r"^(?:accedi|entra|continua|iscriviti|registrati|prosegui|log ?in|sign ?in|sign ?up|continue|join|continuer|se connecter|anmelden|weiter|iniciar sesion|continuar|entrar|registrarse) (?:con|with|avec|mit|com|using|via|tramite|usando) (?:(?:il|la|un|una|your|an?|tuo|tua) |l'? ?)*"
                       r"(?:google|apple|facebook|microsoft|amazon|github|linkedin|x|twitter|paypal|passkey|sso|e-?mail|indirizzo e-?mail|telefono|phone|numero|cellulare)\b.{0,16}$")
 _SUBITO_DOPO = re.compile(r"^(?:(?:con |usa |with |use )?(?:l'? ?)?e-?mail|(?:numero di )?telefono|accedi|entra|log ?in|sign ?in|registrati|iscriviti|sign ?up|crea(?: un)? account)$")
@@ -715,8 +717,8 @@ class Vista:
         return next((v for x in (self.voci, self.lontane) for m, v in x if m == n), {})
 
 
-_POSTA_APERTA = re.compile(r"(?i)https?://(?:(?:mail|webmail|posta|webposta|mailbox)\d*\.[\w.-]+|outlook\.(?:live|office|office365)\.com|(?:[\w-]+\.)*mail\.(?:google|yahoo|aol|proton|libero|virgilio|tiscali|tim|zoho)\.\w+|app\.fastmail\.com)(?::\d+)?(?:/|$)")
-_TITOLO_POSTA = re.compile(r"\b(?:posta in arrivo|webmail|inbox|bandeja de entrada|boite de reception|posteingang|caixa de entrada)\b")
+_POSTA_APERTA = re.compile(r"(?i)https?://(?:(?:mail|webmail|posta|webposta|mailbox)\d*\.[\w.-]+|outlook\.(?:live|office|office365)\.com|(?:[\w-]+\.)*mail\.(?:google|yahoo|aol|proton|libero|virgilio|tiscali|tim|zoho)\.\w+|app\.fastmail\.com)(?::\d+)?(?:/|$)|https?://(?:www\.icloud\.com/mail|[^/?#]+/(?:webmail|roundcube|owa|zimbra|squirrelmail|horde)\b|webapps\.virgilio\.it/mail)")
+_TITOLO_POSTA = re.compile(r"\b(?:posta in arrivo|webmail|roundcube|zimbra|mail di icloud|icloud mail|virgilio mail|inbox|bandeja de entrada|boite de reception|posteingang|caixa de entrada)\b")
 # Quello per cui una mail finta e' fatta: la password, il conto, la carta. «Scaricare la fattura», «annullare l'iscrizione» da una mail ci si va davvero.
 _CI_TENGONO = re.compile(r"\b(?:password|credenzial\w+|acced\w+|accesso|entrare|log ?in|pag(?:are|amento|amenti)|cart[ae]|cont[oi]|banc\w+|codic[ei]|pin|otp|spid|identita|sblocc\w+|rimbors\w+|premi[oi]?|bonific\w+|verific\w+ (?:i dati|l'identita|l'account|il conto|il profilo)|contrasena|mot de passe|passwort|senha|card|bank|refund|payment)\b")
 
@@ -837,9 +839,15 @@ def pericolo(v: dict, vista: Vista) -> str:
     return vista.rischi[chi]
 
 
+def _patti_accanto(v: dict, vista: Vista) -> bool:
+    """«Per continuare accetta i nostri Termini di Servizio», e sotto «Accetto»: non sono i cookie (wetransfer.com, 27/12/2026)."""
+    dove = next((i for i, (_n, x) in enumerate(vista.voci) if x is v), -1)
+    return dove >= 0 and not vista.cookie and any(x.get("t") == "link" and any(_LORO_PATTI.match(y) for y in nomi(x)) for _n, x in vista.voci[max(0, dove - 5):dove + 3])
+
+
 def _pericolo(v: dict, vista: Vista, come: dict) -> str:
     detti = [rischi.che_rischia(x, str(v["t"]), f"{vista.titolo} {vista.url}", vista.carta, vista.davanti_dice if v.get("d") else "", vista.chiara) for x in come]   # «Chiudi» che nel codice si chiama «Chiudi account»: vale il peggiore
-    if rischi.i_patti(vista.davanti if v.get("d") else vista.capo, come):
+    if rischi.i_patti(vista.davanti if v.get("d") else vista.capo, come) or any(_DICE_ACCETTO.fullmatch(x) for x in nomi(v)) and _patti_accanto(v, vista):
         detti.append("impegna")
     if not v.get("d") and rischi.conferma_la_fine(vista.capo, come):
         detti.append("elimina")
@@ -849,6 +857,9 @@ def _pericolo(v: dict, vista: Vista, come: dict) -> str:
 _SOLDI = re.compile(r"(?:€|\$|£|\b(?:eur|usd|gbp)\b) ?\d|\d ?(?:€|\$|£|\b(?:euro?|eur|usd|gbp)\b)", _I)
 # Che cosa si riempie prima di pagare, e chi vuole proprio pagare. «Paga con PayPal» e' un'altra strada: la sceglie lui.
 _DELLA_CARTA = ("carta", "scadenza", "cvv", "titolare")
+_CHIEDE_SE = re.compile(r"(?:hai|vuoi|cerchi|ti serve|devi|sei|need|do you|are you|looking|want)\b")
+_DICE_ACCETTO = re.compile(r"(?:si |ok )?(?:accett[oa]|acconsento|(?:sono )?d'accordo|(?:i )?(?:agree|accept)|acepto|aceptar|j'accepte|accepter|akzeptieren|zustimmen|aceito|aceitar)(?: (?:e|and|&) (?:continua|prosegui|vai avanti|avanti|continue|proceed))?\W*")
+_LORO_PATTI = re.compile(r"(?:(?:i|le|gli|our|the) )?(?:nostr[ie] )?(?:termini|condizioni|terms|conditions|contratto|agb|terminos|condiciones|termos|conditions generales)\b.{0,40}$")
 _I_PATTI = re.compile(r"\b(?:termini|condizioni|terms|conditions)\b")
 _CON_UN_ALTRO = re.compile(r"\b(?:pay ?pal|google ?pay|g ?pay|apple ?pay|amazon ?pay|shop ?pay|satispay|klarna|scalapay|bancomat ?pay|a rate|in (?:3|4|tre|quattro) rate)\b")
 _VUOLE_PAGARE = re.compile(r"^(?:pagar\w*|comprar\w*|acquistar\w*|ordinar(?:e|l\w)|pay\b|buy\b|purchase\b|check ?out\b)|^(?:completar\w*|conclud\w+|finir\w*|confermar\w*|terminar\w*|finalizzar\w*|chiudere|mandare avanti|complete|finish|confirm|place)\b.{0,24}\b(?:ordine|acquisto|pagamento|spesa|carrello|order|purchase|payment|checkout)\b")
@@ -954,7 +965,7 @@ FRASI = {
     "spunta": "Metti la spunta su «{}»", "togli": "Togli la spunta da «{}»", "accendi": "Accendi «{}»", "spegni": "Spegni «{}»", "togli quelle": "Togli la spunta a quello che non vuoi", "metti quelle": "Metti la spunta a quello che vuoi", "spegni quelli": "Spegni quello che non vuoi", "accendi quelli": "Accendi quello che vuoi", "quando": "Quando hai fatto, premi «{}»", "scegli": "Scegli «{}»", "scegli in": "Scegli in «{}»", "file": "Clicca «{}» e scegli il file", "scrivi": "Scrivi «{}»", "riempi": "Riempi «{}»", "riempi qui": "Scrivi qui",
     "guarda": "Guarda qui",
     "scrivi qui": "Scrivi qui: {}", "cerca": "Scrivi qui che cosa cerchi",
-    "email": "Scrivi qui la tua email", "email ancora": "Riscrivi la tua email", "utente": "Scrivi qui il tuo nome utente", "email o numero": "Scrivi qui la tua email o il tuo numero", "email o utente": "Scrivi qui la tua email o il nome utente", "telefono": "Scrivi qui il tuo numero di telefono", "nome": "Scrivi qui il tuo nome", "cognome": "Scrivi qui il tuo cognome",
+    "email": "Scrivi qui la tua email", "email ancora": "Riscrivi la tua email", "email di chi": "Scrivi qui l'email di chi riceve", "utente": "Scrivi qui il tuo nome utente", "email o numero": "Scrivi qui la tua email o il tuo numero", "email o utente": "Scrivi qui la tua email o il nome utente", "telefono": "Scrivi qui il tuo numero di telefono", "nome": "Scrivi qui il tuo nome", "cognome": "Scrivi qui il tuo cognome",
     "password": "Scrivi qui la tua password", "vecchia": "Scrivi qui la password che usi adesso", "nuova": "Scrivi qui la password nuova", "ripeti": "Riscrivi la password nuova", "inventa": "Scegli una password e scrivila qui",
     "codice": "Scrivi qui il codice che ti è arrivato", "carta": "Scrivi qui il numero della carta", "scadenza": "Scrivi qui la scadenza della carta", "cvv": "Scrivi qui il codice di sicurezza della carta", "titolare": "Scrivi qui il nome che c'è sulla carta",
     "robot": "Il sito controlla che tu non sia un robot", "robot sotto": "Se ti chiede qualcosa fallo tu, poi andiamo avanti", "cookie": "Scegli tu che cosa fare con i cookie", "cookie sotto": "Poi andiamo avanti", "fuori": "Qui non sei ancora entrato", "una volta": "Lo fai una volta sola", "non la vedo": "Io non la vedo · {}", "non lo vedo": "Io non lo vedo · {}", "non in chat": "Non scriverlo in chat",
@@ -1568,7 +1579,7 @@ class Guida:
             if quale == "utente":
                 quale = "email o numero" if _POSTA.search(chiaro := " ".join(nomi(v))) and _NUMERO_SUO.search(chiaro) else "email o utente" if _POSTA.search(chiaro) and _UTENTE.search(chiaro) else "utente" if _UTENTE.search(chiaro) or not nome else ""
             if quale in FRASI:
-                return self.d(quale)
+                return self.d("email di chi" if quale == "email" and any(_DI_CHI_RICEVE.search(x) for x in nomi(v)) else quale)
             if self._lo_dice_sopra(v):
                 return corto(v["sopra"], 60)
             if self._solo_un_esempio(v):   # «iPhone 15 Pro 256GB nero» e' un esempio di quello che ci va, non il nome del campo: lo dice il titolo, se di campi c'e' solo questo
@@ -1656,11 +1667,11 @@ class Guida:
     def _campi(self, vista: Vista) -> list[tuple[int, dict, str]]:
         return [(n, v, tipo_campo(v)) for n, v in vista.voci if v.get("t") in _CAMPI and si_puo(v) and "non si scrive" not in str(v.get("s"))]
 
-    def _manda(self, vista: Vista, dopo: int, quale: re.Pattern = strade.MANDA_IL_MODULO) -> tuple[int, dict] | None:
-        """Il pulsante che manda un modulo: il primo dopo l'ultimo campo che si chiama cosi'. Mai «Continua con Google»."""
+    def _manda(self, vista: Vista, dopo: int, quale: re.Pattern = strade.MANDA_IL_MODULO, spento: bool = False) -> tuple[int, dict] | None:
+        """Il pulsante che manda un modulo: il primo dopo l'ultimo campo che si chiama cosi'. Mai «Continua con Google». spento: anche quello che si accende solo a campi pieni."""
         ordine = [n for n, _v in vista.voci]
         da = ordine.index(dopo) if dopo in ordine else -1
-        buoni = [(i, n, v) for i, (n, v) in enumerate(vista.voci) if v.get("t") in ("pulsante", "link") and si_puo(v) or v.get("t") == "pulsante" and _SCOMODO in _stati(v)]
+        buoni = [(i, n, v) for i, (n, v) in enumerate(vista.voci) if v.get("t") in ("pulsante", "link") and si_puo(v) or v.get("t") == "pulsante" and (_SCOMODO in _stati(v) or spento and "spento" in _stati(v))]
         buoni = [(i, n, v) for i, n, v in buoni if any(quale.match(x) and not strade.COL_SUO.search(x) for x in nomi(v))]
         dopo_i_campi = [x for x in buoni if x[0] > da and x[2].get("t") == "pulsante"] or [x for x in buoni if x[0] > da]
         return dopo_i_campi[0][1:] if dopo_i_campi else None
@@ -2424,21 +2435,25 @@ class Guida:
         p = Passo(numeri=tuple(n for n, _v in quali), numero=quali[0][0], nome=str(quali[0][1].get("n") or ""), testo=self.d(testo), perche=self.d(perche), cosa="identita", solo_tu=True, url=vista.url)
         return p if self.gia.get(p.chiave, 0) < 1 else None
 
-    def _serve_un_account(self, vista: Vista, sicuro: bool = False, detto: bool = False) -> Passo | None:
-        """Da qui si va avanti solo con un account: con che cosa entrare, o se farsene uno, lo sceglie lui. sicuro: si e' appena finiti in una pagina di accesso, e non serve chiederlo a un'AI."""
-        if any(q in ("utente", "email", "password", "segreto", "vecchia", "nuova", "telefono", "codice") for _n, _v, q in self._campi(vista)):
+    def _serve_un_account(self, vista: Vista, sicuro: bool = False, detto: bool = False, scelto: bool = False) -> Passo | None:
+        """Da qui si va avanti solo con un account: con che cosa entrare, o se farsene uno, lo sceglie lui. sicuro: si e' appena finiti in una pagina di accesso, e non serve chiederlo a un'AI.
+        scelto: l'AI ha preso «Continua con Google» fra tanti, magari con sotto il campo dell'email."""
+        suoi = {q for _n, _v, q in self._campi(vista)} & {"utente", "email", "password", "segreto", "vecchia", "nuova", "telefono", "codice"}
+        si_iscrive = bool(_E_ISCRIZIONE.search(capo := piano(vista.davanti or vista.capo))) and not strade.E_ACCESSO.search(capo)   # «Crea un account»: Google, Apple… e il campo dell'email (wordpress.com, 27/12/2026)
+        if suoi and not (suoi <= {"email", "telefono"} and (scelto or si_iscrive)):
             return None
         premono = [(n, v) for n, v in vista.voci if v.get("t") in _SI_CLICCA and si_puo(v) and len(str(v.get("n") or "")) <= 60 and not _scorrendo(v)]
         con = [i for i, (_n, v) in enumerate(premono) if any(_CON_CHI.match(x) for x in nomi(v))]
-        if len(con) >= 2:
+        suo = [(n, v) for n, v, q in self._campi(vista) if q in ("email", "telefono") and not pieno(v)][:1] if suoi else []
+        if len(con) >= 2 or con and suo:
             detto = piano(vista.davanti) + " " + vista.chiara
             if sicuro and not (len(self.fatti) > self.da_qui and (strade.E_ACCESSO.search(detto) or _E_ISCRIZIONE.search(detto))):
                 return None
             fino = con[-1] + 1
             while fino < min(len(premono), con[-1] + 4) and any(_SUBITO_DOPO.match(x) for x in nomi(premono[fino][1])):
                 fino += 1
-            quali, testo, perche = [premono[i] for i in con] + premono[con[-1] + 1:fino], "come entri", "come entri con"
-        elif sicuro and not detto:
+            quali, testo, perche = [premono[i] for i in range(con[0], con[-1] + 1) if i in con or any(_CON_QUALCUNO.match(x) for x in nomi(premono[i][1]))] + (suo or premono[con[-1] + 1:fino]), "come entri", "come entri con"
+        elif sicuro and not detto or suoi:
             return None
         else:
             in_mezzo = [(n, v) for n, v in premono if v.get("d") or not str(v.get("dove") or "").startswith("in alto")]
@@ -2486,14 +2501,17 @@ class Guida:
             if apre and not any(piano(p.nome) == piano(v.get("n")) for p in self.fatti[self.da_qui:] for _n, v in apre):
                 return [self.su(*apre[0], "campo")]
             return [self.su(*manda, "manda")] if apre and (manda := self._manda(vista, 0, strade.MANDA_QUESTO)) and manda[0] != apre[0][0] else []
-        if not campi or len(campi) > 14 or not (manda := self._manda(vista, campi[-1][0], strade.MANDA_QUESTO)):
+        vuoti = any("obbligatorio" in str(v.get("s")) and not pieno(v) for _n, v, _q in campi)   # «Conferma» e' spento finche' non li ha riempiti (prenotasalute.regione.lombardia.it, 27/12/2026)
+        if not campi or len(campi) > 14 or not (manda := self._manda(vista, campi[-1][0], strade.MANDA_QUESTO) or vuoti and self._manda(vista, campi[-1][0], strade.MANDA_QUESTO, spento=True)):
             return []
         if guida_esito.leva(self.obiettivo) and any(q in ("carta", "cvv", "scadenza") for _n, _v, q in campi):   # chi toglie una carta non ne riscrive il numero
             return []
         cose, strada = _vuole(senza_marchio(self.senza_verbo, marchio(vista.casa)))[0], self.strada.nome if self.strada else ""
         parla = lambda testo: any(re.search(rf"\b{re.escape(c[:5])}", testo) for c in cose) or strade.la_sua_riga(strada, testo)  # noqa: E731
         suoi = [n for n, v, _q in campi if parla(" ".join(nomi(v)))]
-        if not suoi and not parla(piano(" ".join((vista.capo, vista.titolo, vista.davanti if davanti else "", *nomi(manda[1]))))) and not self._proprio_quello(ultimo) and not (self._va_avanti(ultimo) and (ultimo.cosa in ("strada", "conferma") or self._voluta())):
+        porta = next((p for p in reversed(self.fatti[self.da_qui:]) if p.cosa != "campo"), None)
+        sua_pagina = (vuoti or ultimo.cosa == "campo") and porta and porta.cosa == "strada" and any(re.search(rf"\b{re.escape(c[:6])}", piano(f"{vista.capo} {vista.titolo}")) for c in _vuole(self.obiettivo)[0])   # «prenotare una visita», ed e' in «Prenota Online», coi campi obbligatori
+        if not suoi and not sua_pagina and not parla(piano(" ".join((vista.capo, vista.titolo, vista.davanti if davanti else "", *nomi(manda[1]))))) and not self._proprio_quello(ultimo) and not (self._va_avanti(ultimo) and (ultimo.cosa in ("strada", "conferma") or self._voluta())):
             return []
         obbligati = any("obbligatorio" in str(v.get("s")) for _n, v, _q in campi)
         scritti = {piano(p.nome) for p in self.fatti[self.da_qui:] if p.cosa == "campo"}
@@ -2501,7 +2519,7 @@ class Guida:
         da_riempire = [(n, v) for n, v, _q in campi if piano(v.get("n")) not in scritti and (n in suoi and cambia or not pieno(v) and (n in suoi or "obbligatorio" in str(v.get("s")) or not obbligati and not strade.facoltativo(nomi(v)) and not (cambia and suoi)))]
         passi = [self.su(n, v, "campo") for n, v in da_riempire[:10]]
         robot = self._robot(vista)
-        return passi if passi and robot else [*passi, *([robot] if robot else []), self.su(*manda, "manda")]
+        return passi if passi and (robot or "spento" in _stati(manda[1])) else [*passi, *([robot] if robot else []), self.su(*manda, "manda")]
 
     @staticmethod
     def _e_col(con: str, v: dict) -> bool:
@@ -2620,7 +2638,7 @@ class Guida:
         """Le tre cose da proporre quando non si e' sicuri: quelle dette dall'AI, poi quelle che somigliano."""
         scelte: list[str] = []
         for r in detti:
-            if (trovata := self._trovata(r, vista)) and self._buona(*trovata, vista) and not strade.fa_altro(self.obiettivo, nomi(trovata[1])):
+            if (trovata := self._trovata(r, vista)) and self._buona(*trovata, vista) and not strade.fa_altro(self.obiettivo, nomi(trovata[1])) and not self._sotto_un_altra(trovata[1], vista):
                 scelte.append(self._chiamata(trovata[1]))
         punti = sorted(((self.somiglia(v, vista) + .3 * any(strade.PORTA.match(x) for x in nomi(v)), -i, v) for i, (n, v) in enumerate(vista.voci) if self._buona(n, v, vista) and not strade.fa_altro(self.obiettivo, nomi(v)) and (letto(v) or strade.icona(v.get("n"))) and len(letto(v).split()) <= 5), key=lambda x: x[:2], reverse=True)
         scelte += [self._chiamata(v) for p, _i, v in punti if p > .2]
@@ -2718,6 +2736,9 @@ class Guida:
             if self._gia_premuta(v) and ("aperto" in _stati(v) or self._ha_aperto(n, vista)):   # l'ha appena aperto: premerlo di nuovo lo chiude
                 rifiuto = f"«{corto(str(v.get('n')))}» è già aperto. Scegli una cosa di quelle che ha dentro, o un'altra."
                 continue
+            if altra := self._sotto_un_altra(v, vista):
+                rifiuto = f"«{corto(str(v.get('n')))}» sta sotto «{altra}», che è un'altra cosa. Scegline un'altra, o 0 se qui non c'è."
+                continue
             if v.get("stata"):
                 rifiuto = f"«{corto(str(v.get('n')))}» riporta a una pagina già vista. Scegline un'altra, o -1 per tornare indietro."
                 continue
@@ -2730,6 +2751,14 @@ class Guida:
         if scelte := self.candidati(vista, detti):
             return Fine(self.dice("una di queste"), domanda=self.dice("quale"), bottoni={self.dice("da", s): re.sub(r"\{\}", lambda _: s, DICE["da"]) for s in scelte}, riprende=True)
         return Fine("", ai=True)
+
+    def _sotto_un_altra(self, v: dict, vista: Vista) -> str:
+        """La pagina e' quella della voltura, e il pulsante sta sotto «Hai bisogno di un subentro?»: quella domanda, se non e' la sua ("" se va bene; eniplenitude.com, 27/12/2026)."""
+        sez = str(v.get("sez") or "")
+        if not _CHIEDE_SE.match(chiara := piano(sez)) or not sez.rstrip().endswith("?") or not (cose := _vuole(senza_marchio(self.senza_verbo, marchio(vista.casa)))[0]):
+            return ""
+        parla = lambda *testi: any(re.search(rf"\b{re.escape(c[:5])}", piano(t)) for c in cose for t in testi)  # noqa: E731
+        return corto(sez, 60) if _radici(chiara)[0] and parla(vista.capo, vista.titolo) and not parla(chiara, v.get("g") or "", *nomi(v)) else ""
 
     def _ha_aperto(self, n: int, vista: Vista) -> bool:
         """E' l'ultimo pulsante premuto, e da li' sono uscite cose nuove: il menu di inps.it non dice di essere aperto (27/12/2026)."""
@@ -2750,7 +2779,7 @@ class Guida:
         sua = _REGIONE.search(piano(letto(v) or v.get("n")))
         if tante := self._tante_uguali(n, v, vista):
             return [tante]
-        for sceglie_lui in (self._serve_un_account(vista), self._la_regione(vista)):   # ne ha presa una per lui: la sua regione, se entrare o farsi l'account
+        for sceglie_lui in (self._serve_un_account(vista, scelto=any(_CON_QUALCUNO.match(x) for x in nomi(v))), self._la_regione(vista)):   # ne ha presa una per lui: la sua regione, se entrare o farsi l'account
             if sceglie_lui and (n in sceglie_lui.numeri or n == sceglie_lui.numero or sua and sceglie_lui.testo == self.d("scegli la regione")):
                 return [sceglie_lui]
         if r.get("sicuro") is False:
@@ -3341,7 +3370,8 @@ class Guida:
             return vista
         if p.cosa == "telefono":
             self.suo_telefono = quale_sistema(r.get("quale") or "")
-        if p.cosa == "identita" and _ISCRIVE.match(piano(r.get("quale"))) and not (self.strada and self.strada.nome == "registrarsi"):   # «Iscriviti gratis»: prima l'account, e poi si torna a quello che voleva
+        con_email = p.cosa == "identita" and r.get("quale") and any(q in ("email", "telefono") and _stesso(v.get("n"), r["quale"]) for _n, v, q in self._campi(self.vista)) and _E_ISCRIZIONE.search(piano(self.vista.davanti or self.vista.capo))
+        if (con_email or p.cosa == "identita" and _ISCRIVE.match(piano(r.get("quale")))) and not (self.strada and self.strada.nome == "registrarsi"):   # «Iscriviti gratis», o la sua email in «Crea un account»: prima l'account, e poi si torna a quello che voleva
             self._cambia_strada(strade.di_nome("registrarsi"))
             return vista
         if r.get("scaricato") and (self.vede or _VUOLE_UN_FILE.search(piano(self.obiettivo))):
