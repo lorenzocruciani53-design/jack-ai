@@ -465,6 +465,13 @@ O.elenco_visto.segna(s3_, "PC1", "schermo_elementi", {}, {"ok": True, "testo": "
 G.detto([({"Titolo": "Pirati a Merenda", "Copie": "3"}, "2 | Pirati a merenda | 1")], lambda r: r["Titolo"], O.elenco_visto._elenco(s3_, "pc_clicca_elemento", {}), stato=s3_)
 fai_ = G.adesso(s3_)
 ver(fai_ and fai_[1]["passi"] == [{"fai": "scrivi", "nome": "Copie", "testo": "3", "sostituisci": True}], "la sua scheda e' gia' davanti: ci scrive solo il numero", fai_)
+s3_ = _subito("Mettili nel catalogo, uno ce l'avevamo già")
+async def _niente(*_x):
+    return "Finestra «Ludoteca». Per cliccare usa pc_clicca_elemento con numero e nome.\n(Tabella, colonne: N. | Titolo | Copie)\n1. voce di elenco: 1 | Volpe | 4\n2. voce di elenco: 2 | Pirati a merenda | 1\n3. voce di elenco: 3 | Gatti | 2\n8. pulsante: Nuovo gioco..."
+r_ = asyncio.run(O.esegui(s3_, {"dove": "schermo", "fai": "leggi", "voci": ["Isole di Nebbia", "Il Mulino Matto"]}, _niente))
+ver(r_.startswith("GIA' CONTROLLATO") and '"numero": 8' in r_ and "compila" in r_, "cerca quelli che l'app ha gia' cercato: li registra e basta", r_)
+r_ = asyncio.run(O.esegui(s3_, {"dove": "schermo", "fai": "leggi", "voci": ["Un altro gioco"]}, _niente))
+ver(not r_.startswith("GIA' CONTROLLATO"), "un altro titolo si cerca", r_)
 r_ = [{"Titolo": "Il Mulino Matto", "Giocatori, minimo": "1", "Giocatori, massimo": "2"}]
 CS.solo_per({1: ("campo di testo", "Giocatori, minimo", ""), 2: ("campo di testo", "Giocatori, massimo", "")}, r_, {"a": LETTERA})
 ver(r_[0]["Giocatori, minimo"] == "2", "«solo per due»: anche il minimo e' due", r_)

@@ -279,6 +279,8 @@ async def _leggi_programma(stato: dict, a: dict, uno, dico) -> str:
             scelte, mancano = _dette(voci, dette, ("riga", "voce di elenco", "voce", "scheda", "link", "pulsante"))
             if not scelte:
                 return f"Nella scheda che era aperta non c'e' {', '.join(f'«{m[:60]}»' for m in mancano[:4])}. Questa finestra ne ha altre: ho aperto io «{altra[1]['nome']}».\n{r}"
+    if not scelte and (gia := gia_in_elenco.gia_cercati(stato, mancano)):
+        return gia
     if not scelte:
         return "Errore: " + (f"in questa finestra non c'e' {', '.join(f'«{m[:60]}»' for m in mancano[:4])}." if mancano else "in questa finestra non c'e' un elenco.") + " Metti in «voci» le righe, le schede o le voci da aprire, coi nomi dell'elenco che hai davanti." + (f" {altrove}" if mancano and (altrove := _fine._dove_altro(stato)) else "")
     lette, no = [], []

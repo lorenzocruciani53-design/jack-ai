@@ -182,10 +182,22 @@ def confronto(stato: dict) -> str:
         if _AVVISA.search(detto):   # se non l'ha detto lui che uno c'era gia', che cosa farne lo decide l'AI
             _da_ritoccare(stato, t, r, pronta)
     mancano = [t for t in titoli if t not in ci_sono]
+    stato["da_registrare"] = (mancano, nuovo[0] if len(nuovo) == 1 else None)
     fuori += f"\n- Non ci sono: {', '.join(f'«{t}»' for t in mancano)}."
     if len(nuovo) == 1:
         fuori += f" Per registrarli apri il modulo una volta sola, {json.dumps({'numero': nuovo[0][0], 'nome': nuovo[0][1]}, ensure_ascii=False)} con pc_clicca_elemento: poi una chiamata sola di pc_ognuno li registra tutti."
     return fuori + ")"
+
+
+def gia_cercati(stato: dict, voci: list[str]) -> str:
+    """Li cerca nell'elenco per vedere se ci sono, e il confronto l'ha gia' fatto l'app: cinque domande buttate (AI vera, 27/12/2026). "" = non sono quelli."""
+    mancano, nuovo = stato.get("da_registrare") or ((), None)
+    sue = {liscio(m).strip() for m in mancano}
+    if not voci or not sue or not all(liscio(str(v)).strip() in sue for v in voci):
+        return ""
+    apri = f"apri il modulo, pc_clicca_elemento con {json.dumps({'numero': nuovo[0], 'nome': nuovo[1]}, ensure_ascii=False)}, e poi " if nuovo else ""
+    return (f"GIA' CONTROLLATO: {', '.join(f'«{str(v)[:60]}»' for v in voci[:12])}: nell'elenco non ci sono ancora, non cercarli piu'. Vanno registrati adesso: {apri}una chiamata sola di pc_ognuno con «fai»: «compila» e una riga per ognuno, "
+            "coi nomi dei campi del modulo e i dati del documento che hai letto.")
 
 
 _COPIE = re.compile(r"\b(?:copie|copia|pezzi|quantita|scatole|giacenza|esemplari|copies|quantity|qty|stock|exemplare|exemplaires|copias|cantidad|unidades)\b")

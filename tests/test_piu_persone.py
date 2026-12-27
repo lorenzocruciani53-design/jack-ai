@@ -171,6 +171,10 @@ m_, nota_, _s = _da_mandare(CORTO, *TRE_)
 ver(m_ == [("scrivi", 12, "Nina Baldi"), ("clicca", 20, "scelta: Giro corto, 4 km"), ("scrivi", 22, "Da 6 a 13 anni: 5,00 €")] and "Persona 3, «Giro corto, 4 km»" in nota_, "cognome di Nina, giro e quota di Elio", (m_, nota_))
 ver(not [x for x in _da_mandare(CORTO.replace("Facciamo il giro corto, tutti e tre.", ""), *TRE_)[0] if x[0] == "clicca"] and not [x for x in _da_mandare(CORTO.replace("Facciamo il", "Non facciamo il"), *TRE_)[0] if x[0] == "clicca"], "il giro non detto, o detto per dire di no, non si sceglie")
 ver(_da_mandare(CORTO, *(dict(nome=f"{n} Baldi", eta=e, corto=True, quota=q, taglia="L") for n, e, q in (("Renzo", "71", "Da 70 anni in su: 6,00 €"), ("Nina", "9", "Da 6 a 13 anni: 5,00 €"))))[:2] == ([], ""), "tutto a posto: non tocca niente")
+s_ = _da_mandare(CORTO, *TRE_)[2]
+k_ = next(iter(s_["dove_pc"]))
+ver(P._di_piu({"dove_pc": {k_: "https://c.test/iscriviti"}, "moduli_di_piu": {k_: "https://c.test/iscriviti?quanti=3"}}, k_) and not P._di_piu({"dove_pc": {k_: "https://c.test/quote"}, "moduli_di_piu": {k_: "https://c.test/iscriviti?quanti=3"}}, k_)
+    and not P._di_piu({}, k_), "rifiutato, l'indirizzo perde la domanda in fondo: e' lo stesso modulo")
 st_ = pagina(*TRE_)
 st_["chiesto"] = CORTO
 ver(asyncio.run(P.mette_lui(st_, "pc_browser_clicca", {**A, "nome": "Abbiamo letto il regolamento"}, rilegge)) == "", "una casella non e' l'invio")

@@ -163,11 +163,17 @@ def genitore_giusto(nome, testo, chiesto) -> str:
     return f"{m[2]} {tutti[1]}"
 
 
+def _di_piu(stato: dict, chi: tuple) -> str:
+    """L'indirizzo del modulo di piu' persone che ha davanti, senza la domanda in fondo: rifiutato, «/iscriviti?quanti=3» diventa «/iscriviti», ed e' lo stesso. "" = non e' quello."""
+    qui, suo = (str((stato.get(k) or {}).get(chi) or "").split("?")[0].split("#")[0] for k in ("dove_pc", "moduli_di_piu"))
+    return qui if qui == suo else ""
+
+
 async def tutta_la_pagina(stato: dict, nome: str, a: dict, fai) -> None:
     """Riempito il modulo, la pagina e' scorsa in giu' e dell'elenco resta l'ultima persona: prima di mandarlo si rilegge intero, da soli. Alle altre due mancavano il giro e la quota, e nessuno lo diceva (AI vera, 27/12/2026)."""
     chi = elenco_visto._chiave(nome, str(stato.get("pc_id") or ""), a)
     if nome != "pc_browser_clicca" or not fine_lavoro._CHIUDE.search(pc_pagina.nome_pulito(elenco_visto._senza_tipo(str(a.get("nome") or "")))) \
-            or not (dove := (stato.get("dove_pc") or {}).get(chi)) or (stato.get("moduli_di_piu") or {}).get(chi) != dove:
+            or not _di_piu(stato, chi):
         return
     prima = (stato.get("elenchi_pc") or {}).get(chi)
     await fai("pc_browser_elementi", {"mano": a.get("mano") or 1, "tutta": True, "spiegazione": "Rileggo il modulo prima di mandarlo"})
@@ -179,7 +185,7 @@ async def mette_lui(stato: dict, nome: str, a: dict, fai) -> str:
     """Sta per mandare il modulo di piu' persone: quello che manca a ognuna e che si sa per certo (il giro detto dall'utente, la quota dell'eta', il cognome, la taglia) lo mette l'app. Glielo si diceva, e un'AI ha premuto
     di nuovo «Invia» senza il giro di Elio (27/12/2026). Quello che non si sa resta a fermo()."""
     chi = elenco_visto._chiave(nome, str(stato.get("pc_id") or ""), a)
-    if nome != "pc_browser_clicca" or not fine_lavoro._CHIUDE.search(pc_pagina.nome_pulito(elenco_visto._senza_tipo(str(a.get("nome") or "")))) or not (dove := (stato.get("dove_pc") or {}).get(chi)) or (stato.get("moduli_di_piu") or {}).get(chi) != dove:
+    if nome != "pc_browser_clicca" or not fine_lavoro._CHIUDE.search(pc_pagina.nome_pulito(elenco_visto._senza_tipo(str(a.get("nome") or "")))) or not (dove := _di_piu(stato, chi)):
         return ""
     chiesto, elenco = str(estranei.intera(stato) or "")[:6000], elenco_visto._elenco(stato, nome, a)
     gia, fatte = stato.setdefault("messi_a_ognuno", set()), []
