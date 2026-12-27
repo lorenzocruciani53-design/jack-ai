@@ -8,6 +8,7 @@ I link di ogni pagina vista restano a mente, coi loro numeri:
 Se nella pagina davanti c'e' un modulo con qualcosa di scritto non la si lascia. Solo regole, in sei lingue. Sta sul server: vale per ogni computer."""
 from __future__ import annotations
 
+import difflib
 import json
 import re
 from urllib.parse import unquote, urlsplit
@@ -159,7 +160,24 @@ def _altrove(stato: dict, chi: tuple, a: dict) -> tuple[str, dict, dict] | None:
         voce = next((v for v in p["voci"].values() if detto in (pc_pagina.corto(v["n"]), pc_pagina.corto(f"{v['n']} {v['g']}"))), None) or next(({"t": t, "n": n, "g": "", "i": 0} for t, n in p.get("campi") or () if pc_pagina.corto(n) == detto), None)
         if voce:
             trovate.setdefault(pagina.split("?")[0].split("#")[0], (pagina, p, voce))   # la stessa pagina, con e senza codice nell'indirizzo: quella vista per ultima
-    return next(iter(trovate.values())) if len(trovate) == 1 else None
+    return next(iter(trovate.values())) if len(trovate) == 1 else None if trovate else _quasi(stato, chi, a, detto, elenco)
+
+
+_TIPO_DETTO = re.compile(r"(?i)\s*(?:\d{1,3}\.\s*)?(menu a tendina|campo di testo|area di testo|casella|scelta)\s*:")
+
+
+def _quasi(stato: dict, chi: tuple, a: dict, detto: str, elenco: dict) -> tuple[str, dict, dict] | None:
+    """«menu a tendina: In quanti sono?», e nella pagina di prima c'e' «In quanti siete?»: e' quello, detto a memoria. Rifiutato, l'AI ci ha riprovato e si e' persa (AI vera, 27/12/2026).
+    Solo se dice che campo e', ed e' l'unico di quel tipo che gli somiglia fra le pagine viste."""
+    m = _TIPO_DETTO.match(str(a.get("nome") or ""))
+    if not m or len(detto) < 8:
+        return None
+    tipo = m[1].lower()
+    simile = lambda n: len(n) >= 8 and n[:4] == detto[:4] and difflib.SequenceMatcher(None, n, detto).ratio() >= (0.7 if n[:8] == detto[:8] else 0.78)  # noqa: E731
+    if any(v[0] == tipo and simile(pc_pagina.corto(v[1])) for v in elenco.values()):
+        return None
+    trovati = {pagina.split("?")[0].split("#")[0] + "|" + pc_pagina.corto(n): (pagina, p, {"t": t, "n": n, "g": "", "i": 0}) for pagina, p in reversed(_altre(stato, chi)) for t, n in p.get("campi") or () if t == tipo and simile(pc_pagina.corto(n))}
+    return next(iter(trovati.values())) if len(trovati) == 1 else None
 
 
 _AVANTI = re.compile(r"\W*(?:avanti|continua|prosegui|next|continue|weiter|suivant|continuer|siguiente|continuar|proximo|avancar)\W*")

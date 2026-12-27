@@ -140,6 +140,10 @@ ver(c and c[0] == CASA + "/iscriviti" and c[1] == {"mano": 1, "nome": "In quanti
 c = E.dove(q, "pc_browser_scrivi", {"mano": 1, "nome": "campo di testo: Cognome", "testo": "Bassi"})
 ver(c and c[0] == CASA + "/iscriviti" and c[1]["testo"] == "Bassi" and "numero" not in c[1], "il campo, col testo da scrivere", c)
 ver(E.dove(q, "pc_browser_clicca", {"mano": 1, "nome": "Novità per email"}) is None and E.dove(q, "pc_browser_clicca", {"mano": 1, "nome": "Invia l'iscrizione"}) is None, "una casella o l'invio da soli: no")
+# detto a memoria, quasi giusto (AI vera, 27/12/2026)
+c = E.dove(q, "pc_browser_clicca", {"mano": 1, "nome": "menu a tendina: In quanti sono? (contiene «1») (si sceglie tra: 2, 3, 4)", "voce": "3"})
+ver(c and c[0] == CASA + "/iscriviti" and c[1]["nome"] == "In quanti siete?", "«In quanti sono?» e' «In quanti siete?»", c)
+ver(E.dove(q, "pc_browser_clicca", {"mano": 1, "nome": "In quanti sono?"}) is None and E.dove(q, "pc_browser_clicca", {"mano": 1, "nome": "menu a tendina: In che giorno venite?"}) is None, "senza dire che campo e', o se non gli somiglia: no")
 # «Avanti» del modulo lasciato per guardare le quote: ci torna il server, cosi' «In quanti siete?» viene controllato prima (AI vera, 27/12/2026)
 AVANTI = {**{k: v for k, v in MODULO.items() if k < 8}, 7: "pulsante: Avanti"}
 w = vista(("/iscriviti", AVANTI), ("/quote", QUOTE))
