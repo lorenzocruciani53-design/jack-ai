@@ -37,6 +37,7 @@ LONTANE = 240      # e quante di quelle molto piu' in giu' (o piu' in su): le ce
 TESTO = 1500       # e quanto del suo testo
 A_VUOTO = 2.5      # secondi dal clic: solo dopo si dice che non e' cambiato niente
 ANCORA_IN_VOLO, CHIESTA_E_BASTA = 15.0, 5.0  # secondi dal clic: finche' il sito non ha risposto a quello che gli ha mandato lui si aspetta; meno, se la pagina ha solo chiesto qualcosa
+SE_NE_VA = 2.5     # secondi: quanto si aspetta che se ne vada da solo quello che copre, se non ha niente da premere
 PARTE_ENTRO = 6.0  # secondi: quanto si aspetta un file che la pagina dice di mandare da sola
 
 _GUIDA_JS = r"""((J) => {
@@ -110,6 +111,7 @@ _GUIDA_JS = r"""((J) => {
   let coda = [], dette = 0, sveglia = null, viva = 0;   // quello che e' successo, per chi lo aspetta: ogni notizia ha il suo numero
   let controllata = 0, davanti = 0, mossa = 0;          // l'ultimo controllo; quante cose del sito stanno sopra a tutto; l'ultimo scorrimento
   let non_sente = false, zoom = 1;
+  let sepolta = null;                                   // quello che un'altra cosa ha coperto: dice se adesso ci si arriva di nuovo
 
   // Niente innerHTML e niente <style>: certi siti li vietano (Content-Security-Policy, Trusted Types).
   const su_di = (e) => e.assignedSlot || e.parentElement || (e.getRootNode && e.getRootNode().host) || null;
@@ -401,7 +403,7 @@ _GUIDA_JS = r"""((J) => {
     if (g.libero) { if (!g.fatto) mostraNuvola(true); return; }
     const r = dove();
     if (!r) return;
-    const la = inVista(r) && !g.tagliato, si = la && !ci_lavora();
+    const la = inVista(r) && !g.tagliato, si = la && !g.nascosta && !ci_lavora();
     if (!g.atterrato) {   // si aspetta che la pagina abbia finito di scorrere fin li'
       g.fermi = g.era && Math.abs(r.x - g.era.x) < .6 && Math.abs(r.y - g.era.y) < .6 ? g.fermi + 1 : 0; g.era = r;
       if (si && (g.fermi >= 2 || ora - g.nato > 1500)) atterra(r, ora);
@@ -455,20 +457,27 @@ _GUIDA_JS = r"""((J) => {
     const q = J.diQui(el); return !q.t || q.t !== o.t || senza_numeri(q.n) === senza_numeri(o.n) || !!o.l && senza_numeri(q.n) === senza_numeri(o.l);
   };
   const rinnova = () => { const nuovo = lo_stesso(g.o, g.qui); if (nuovo) { g.els = [nuovo]; g.campo = scrivibile(nuovo); g.scheda = la_scheda(g.o, nuovo); g.via = 0; } return nuovo; };
+  const ci_arrivo = (el, b, x, y) => J.arriva(el, x, y) || !!b && J.arriva(b, x, y);
+  const riappare = () => { g.coperta = 0; g.nascosta = false; if (g.detta) { g.detta = false; dice({ che: "scoperto" }); } };
   // Ogni quarto di secondo: la cosa da indicare c'e' ancora? La copre qualcosa? L'indirizzo e' cambiato? Un campo l'ha riempito il gestore delle password?
   const controlla = (ora) => {
     if (location.href !== g.url) {   // certe pagine lunghe, scorrendo, riscrivono la parte dopo «#»: e' la stessa pagina. «#/…» invece e' un'altra
       const scorrendo = location.href.split("#")[0] === g.url.split("#")[0] && !/#!?\//.test(location.href + g.url) && !g.premuto;
       g.url = location.href; if (!scorrendo) dice({ che: "indirizzo" });
     }
+    if (g.libero && !g.fatto && sepolta) {   // «Copre quello che ci serve»: quando non copre piu' si va avanti da soli
+      g.scoperta = sepolta() ? g.scoperta || ora : 0;
+      if (g.scoperta && ora - g.scoperta > 450) { sepolta = null; fatto({ detto: true }); }
+    }
     if (g.fatto || g.libero) return;
     if (g.visto && ora - g.battuto > 9000) batti(1);
     if (g.fisso) {
       const r = dove(), x = r && r.x + r.w / 2, y = r && r.y + r.h / 2;
-      if (!r || !inVista(r) || g.o.fai === "tu" || J.arriva(g.quadro, x, y)) { g.coperta = 0; return; }
+      if (!r || !inVista(r) || g.o.fai === "tu" || J.arriva(g.quadro, x, y)) return void riappare();
       g.coperta = g.coperta || ora;
-      const c = ora - g.coperta > 700 && !g.detta && J.coperchio(x, y);
-      if (c) { g.detta = true; dice({ che: "coperto", quali: J.dentroDi(c), da: String(c.getAttribute("aria-label") || c.innerText || "").replace(/\s+/g, " ").trim().slice(0, 80) }); }
+      const c = ora - g.coperta > 200 && J.coperchio(x, y), q = g.quadro, s = q.getBoundingClientRect();
+      if (c) g.nascosta = true;
+      if (c && ora - g.coperta > 700 && !g.detta) { g.detta = true; sepolta = () => { const t = q.getBoundingClientRect(); return J.arriva(q, t.left + x - s.left, t.top + y - s.top); }; dice({ che: "coperto", quali: J.dentroDi(c), da: String(c.getAttribute("aria-label") || c.innerText || "").replace(/\s+/g, " ").trim().slice(0, 80) }); }
       return;
     }
     if (!g.els.some(visto) || !e_lui()) {
@@ -483,8 +492,9 @@ _GUIDA_JS = r"""((J) => {
     const r = dove();
     if (!r || !inVista(r) || g.els.length > 1) return;
     const x = r.x + r.w / 2, y = r.y + r.h / 2, el = g.els[0], b = visto(el);
-    if (x < 0 || y < 0 || x > innerWidth || y > innerHeight || J.arriva(el, x, y) || b && J.arriva(b, x, y)) { g.coperta = 0; g.tagliato = false; return; }
+    if (x < 0 || y < 0 || x > innerWidth || y > innerHeight || ci_arrivo(el, b, x, y)) { g.tagliato = false; return void riappare(); }
     g.coperta = g.coperta || ora;
+    if (ora - g.coperta > 200) g.nascosta = true;   // mai un cerchio sopra la pubblicita' scesa proprio li' (giallozafferano.it, 27/12/2026)
     if (ora - g.coperta < 700 || g.detta) return;
     // Fuori dal pezzo di pagina che scorre (un elenco, un menu lungo): lo si porta sotto gli occhi. Se no c'e' qualcosa davanti: lo dice a Jack.
     for (let e = b && b.parentElement; e && e !== document.body; e = e.parentElement) {
@@ -497,6 +507,7 @@ _GUIDA_JS = r"""((J) => {
     }
     if (!g.scansata && striscia(r)) { g.scansata = true; portalo(); g.coperta = ora; return; }   // arrivata dopo
     const c = J.coperchio(x, y);
+    sepolta = () => { const v = visto(el), t = v && unRettangolo(v); return !!t && inVista(t) && ci_arrivo(el, v, t.x + t.w / 2, t.y + t.h / 2); };
     g.detta = true; dice({ che: "coperto", quali: c ? J.dentroDi(c) : [], da: String(c && (c.getAttribute("aria-label") || c.innerText) || "").replace(/\s+/g, " ").trim().slice(0, 80) });
   };
   const mostraPillola = (figli, alta, preme) => {
@@ -661,7 +672,7 @@ _GUIDA_JS = r"""((J) => {
     if (!nuovo) return { ok: false };
     stampa = false; crea(); colori(o); via_tutto(); nascondiPillola(); p.tutto.classList.toggle("chiara", sito_scuro());
     viva = performance.now() + VIVA; coda = [];
-    g = nuovo; g.becco = h("i", "becco"); scegliendo = null;
+    g = nuovo; g.becco = h("i", "becco"); scegliendo = null; if (!g.libero || o.fai !== "guarda") sepolta = null;
     if (g.els.length === 1) g.o = { ...o, l: leggibile(g.els[0]) };   // e' il nome che gli si dice: vale anche se quello dichiarato cambia quando il pezzo si disegna
     inCima(true);
     const chiudi = bottone("", "x", () => { dice({ che: "chiudi" }); togli(); });
@@ -1026,7 +1037,7 @@ def pagina(b, m: dict, parole=(), nuovi: set | None = None, dati: dict | None = 
     davanti = " ".join([str(dati.get("davanti") or ""), *(str(e.get("n") or "") for e in dati.get("elementi") or [] if e.get("d"))]) if dati.get("davanti") else ""
     return {"titolo": str(dati.get("titolo") or "")[:120], "capo": capo, "titoli": [str(t)[:90] for t in titoli[:5]], "url": _indirizzo(dati.get("url")), "davanti": dati.get("davanti") or "", "davanti_dice": dati.get("davanti_dice") or "", "avvisi": dati.get("avvisi") or [], "verifica": int(dati.get("verifica") or 0),
             "carta": rischi.alla_carta(dati), "trappola": bool(dati.get("trappola")), "coperte": sum(1 for e in dati.get("elementi") or [] if e.get("sotto")), "chiuse": [[str(nome)[:60], quale[i], *([_indirizzo(porta)] if porta and "?" not in porta else [])] for nome, i, porta in chiuse if i in quale],   # le voci dei menu chiusi, il numero del pulsante che li apre, e la pagina dove portano
-            "robot": bool(dati.get("robot")), "robot_dice": " ".join(robot.split())[:200], "cookie": bool(davanti and _COOKIE.search(davanti)), "pc": _computer(),
+            "robot": bool(dati.get("robot")), "robot_dice": " ".join(re.sub(r"(?<=[^\W_])[ \t]*\n\s*", ". ", robot.strip()[:900]).split())[:200], "cookie": bool(davanti and _COOKIE.search(davanti)), "pc": _computer(),
             "elenco": "\n".join(righe), "altri": altri, "voci": voci, "lontane": laggiu, "testo": testo, "tela": bool(dati.get("tela")), "pdf": bool(dati.get("pdf"))}
 
 
@@ -1411,7 +1422,7 @@ def _pulisci(b, m: dict, qui: dict | None) -> None:
 
 def _aspetta(b, m: dict, qui: dict) -> dict:
     """Finche' non succede qualcosa che conta. «che»: fatto, altrove, fallo, chiudi, sparito, coperto, chiusa, tolta, altra (la guida e' finita, o fa vedere un'altra cosa)."""
-    altrove, da_quando, fine = None, 0.0, time.time() + 86400
+    altrove, da_quando, fine, coperto, coperto_da = None, 0.0, time.time() + 86400, None, 0.0
     while True:
         if m.get("guida") is not qui:
             return {"che": "altra"}
@@ -1456,7 +1467,11 @@ def _aspetta(b, m: dict, qui: dict) -> dict:
                 if b._niente_cookie(m) or _toglie_lui(b, m, qui["a"]):   # l'avviso dei cookie arrivato in ritardo, o una newsletter: li toglie Jack, e la guida resta dov'era
                     b._js(m, chiama("scoperta"), 5)
                 else:
-                    return {"che": "coperto", "da": str(x.get("da") or ""), "quali": x.get("quali") or []}
+                    coperto, coperto_da = {"che": "coperto", "da": str(x.get("da") or ""), "quali": x.get("quali") or []}, time.time()
+            elif che == "scoperto":
+                coperto = None
+        if coperto and time.time() - coperto_da > (0.4 if coperto["quali"] else SE_NE_VA):   # una pubblicita' che scende, e dopo un momento se ne va: il cerchio torna da solo
+            return coperto
         if altrove and time.time() - da_quando > 1.0:   # ha cliccato un'altra cosa: se la pagina e' cambiata si ricomincia da li', se no la guida resta e si fa rivedere
             if _con_pazienza(b, m, lambda: _cambiata(b, m, qui), fine):
                 return {"che": "altrove", "n": altrove}

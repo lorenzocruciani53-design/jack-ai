@@ -244,6 +244,15 @@ s, fine = su_un_sito({"a": {"titolo": "Ricarica", "voci": [*MENU, campo("Numero"
 ver([x["nome"] for x in s.visti[:2]] == ["Numero", "Paga 25 €"], "lo sconto e le note non sono obbligatori: non si chiedono", s.grandi())
 s, fine = su_un_sito({"a": {"titolo": "Verdolini - Grazie", "capo": "Verdolini", "voci": []}}, "a", "caricare il curriculum")
 ver(fine.ai and not fine.testo, "una pagina che si legge e non ha niente da premere («Abbiamo chiuso») non è vuota: ne parla Jack", fine)
+NOTIZIE = [{**link("Leggi tutto"), "g": "Servizi del Documento Unico: ripristinata la continuità operativa"}, {**link("Leggi tutto"), "g": "Aggiornamento sui servizi telematici del Documento Unico"}]
+PATENTI = {"titolo": "Il portale di chi guida - Home", "titoli": ["Patente di guida", "News per i conducenti"], "voci": [*MENU, link("Saldo punti patente"), *NOTIZIE], "va": {"Saldo punti patente": "b"}}
+s, fine = su_un_sito({"a": PATENTI, "b": {"titolo": "Saldo punti patente", "voci": MENU}}, "a", "vedere i punti della patente")
+ver(s.grandi() == ["Clicca «Saldo punti patente»"] and fine.bene, "la pagina parla di patente, ma i «Leggi tutto» delle notizie non sono patenti fra cui scegliere: c'è «Saldo punti patente»", (s.grandi(), fine))
+EVENTI = {"titolo": "Organizza i tuoi eventi", "voci": [*MENU, puls("Tipi di evento", "chiuso"), puls("Inizia")], "chiuse": {"Tipi di evento": ["Eventi online", "Eventi musicali"]}, "va": {"Inizia": "b"}}
+s, fine = su_un_sito({"a": EVENTI, "b": {"titolo": "Il tuo evento", "voci": [*MENU, campo("Titolo dell'evento")]}}, "a", "creare un evento", ai=[scegli("Inizia"), scegli("Titolo dell'evento")])
+ver(s.grandi()[:1] == ["Clicca «Inizia»"], "nel menu chiuso c'è «Eventi online», che un evento non lo crea: non si apre", s.grandi())
+s, fine = su_un_sito({"a": {**EVENTI, "chiuse": {"Tipi di evento": ["Crea un evento", "Eventi musicali"]}}, "b": {"titolo": "Il tuo evento", "voci": MENU}}, "a", "creare un evento", ai=[scegli("Inizia")] * 9)
+ver(s.grandi()[:1] == ["Apri «Tipi di evento»"], "…ma se dentro c'è «Crea un evento» sì", s.grandi())
 
 print(f"\n{giuste} su {fatte}")
 sys.exit(giuste != fatte)

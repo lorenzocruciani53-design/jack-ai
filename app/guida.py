@@ -2063,11 +2063,14 @@ class Guida:
         """Il marchio in cima, che porta alla prima pagina: su python.org «scaricare Python» non e' premere «Python»."""
         return _il_marchio(v, vista) and bool(_radici(self.obiettivo)[1])
 
+    def _quanto_serve(self, v: dict, almeno: float) -> float:
+        """«Inviare un pacco»: «Traccia un pacco» lo nomina soltanto. O e' proprio lui («Bollette»), o dice che cosa fa."""
+        return .95 if _LO_FA_UN_PULSANTE.search(piano(self.obiettivo)) and not _LO_DICE.search(" ".join([*nomi(v), strade.in_italiano(letto(v) or v.get("n"))])) else almeno
+
     def dal_nome(self, vista: Vista, almeno: float = .75, lontane: bool = False) -> tuple[int, dict] | None:
         """La cosa che si chiama proprio come quello che si cerca: «vedere le bollette» → «Bollette»."""
         punti = [(self.somiglia(v, vista), n, v) for n, v in (vista.lontane if lontane else vista.voci) if self._buona(n, v, vista) and not self._gia_premuta(v) and not self._e_il_sito(v, vista)]
-        fa, suo = _LO_FA_UN_PULSANTE.search(piano(self.obiettivo)), marchio(vista.casa)   # «inviare un pacco»: «Traccia un pacco» lo nomina soltanto. O e' proprio lui («Bollette»), o dice che cosa fa
-        proprio = [x for x in punti if x[0] >= (.95 if fa and not _LO_DICE.search(" ".join([*nomi(x[2]), strade.in_italiano(letto(x[2]) or x[2].get("n"))])) else almeno)]
+        suo, proprio = marchio(vista.casa), [x for x in punti if x[0] >= self._quanto_serve(x[2], almeno)]
         punti = proprio or [(p, n, v) for x, n, v in punti if v.get("g") and piano(v["g"]) not in nomi(v) and (x > 0 or _stesso_verbo(_vuole(self.obiettivo)[1], _radici(letto(v) or v.get("n"))[1])) and (p := nella_riga(self.obiettivo, v, suo)) >= almeno]   # «Scarica» nella riga «Fattura di marzo»
         if not punti:
             return None
@@ -2318,7 +2321,9 @@ class Guida:
         meglio = max((p for p, _n, _v in punti), default=0)
         sue = [(n, v) for p, n, v in punti if meglio and p == meglio]
         if not sue and len({nomi(v)[0] for _n, v in righe}) == 1 and any(any(c[:5] == s[:5] for s in _radici(x)[0]) for c in cose for x in (vista.capo, vista.titolo, *vista.titoli, vista.davanti) if x):   # «Dispositivi collegati»: ogni riga e' un dispositivo
-            sue = righe
+            suoi = {n for n, _v in righe}   # ma se fuori dalle righe c'e' «Saldo punti patente», i «Leggi tutto» delle notizie non c'entrano (ilportaledellautomobilista.it, 27/12/2026)
+            detta = len(cose) > 1 and any(n not in suoi and v.get("t") in _SI_CLICCA and self._buona(n, v, vista) and all(any(c[:5] == s[:5] for s in _radici(x)[0]) for c in cose) for n, v in vista.voci for x in nomi(v))
+            sue = [] if detta else righe
         if not sue or len({nomi(v)[0] for _n, v in sue}) > 1 and len({v["g"] for _n, v in sue}) == 1:   # «Modifica» e «Gestisci» nella stessa riga
             sue = sue[:1]
         lunghi = {x for x in numeri if len(x) > 2}   # «la carta che finisce con 5555», e la riga dice 4242: non e' lei
@@ -2423,7 +2428,7 @@ class Guida:
             if not quanto and self.strada.nome in _DICE_CHE_COSA and _dice_altro({"n": nome}, self.obiettivo):
                 quanto = 9
             punti = self.somiglia({"n": nome}, vista)
-            if quanto and punti >= (.95 if prima_di < 9 else .75):
+            if quanto and punti >= self._quanto_serve({"n": nome}, .95 if prima_di < 9 else .75):
                 quanto = 0
             if quanto < prima_di:
                 valore = not self._e_il_valore({"n": nome}) and bool(self.strada and self.strada.nome == "lingua" and strade.UNA_LINGUA.fullmatch(piano(nome)))   # nel menu delle lingue: prima la sua

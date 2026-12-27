@@ -67,6 +67,8 @@ PAGINE = {
     "ordini.html": facile("Gli ordini", "".join(f'<div class="riga"><b>Ordine {n}</b><button>Annulla</button></div>' for n in (4037, 4038, 4039)),
                           'setTimeout(()=>{document.querySelector(".riga").remove()},1500);', ".riga{display:flex;gap:20px;height:50px;width:620px}.riga b{flex:1}"),
     "relazione.html": facile("La relazione", '<div id="doc" contenteditable="true" role="textbox" aria-multiline="true" aria-label="Testo della relazione">' + "".join(f"<p>Capoverso {i}: la riunione ha deciso di rifare il tetto.</p>" for i in range(3000)) + "</div>"),
+    "spot.html": facile("Il ricettario", '<button id="c">Cerca la ricetta</button><div id="s"><p>Prezzi scontati fino al 50%</p></div>', 'spot=(si)=>{q("s").style.display=si?"block":"none"};q("c").onclick=()=>{document.title="Trovata"};',
+                        "#s{display:none;position:fixed;left:0;top:0;width:100%;height:240px;background:#fc0;z-index:9}"),
     "velo.html": facile("Accedi ai servizi", '<button>Entra</button><div id="v"></div>', 'setTimeout(()=>q("v").remove(),4000);', "#v{position:fixed;inset:0;background:rgba(255,255,255,.6)}"),
     "velo-fermo.html": facile("Accedi ai servizi", '<button>Entra</button><div id="v"></div>', "", "#v{position:fixed;inset:0;background:rgba(255,255,255,.6)}"),
     "larga.html": facile("Il vecchio portale", '<div id="l"><button>Primo</button><button id="u">Ultimo</button></div><div id="striscia"><span>Foto 1</span><button>Foto lontana</button></div><div id="cassetto"><button>Dentro il cassetto</button></div>',
@@ -326,6 +328,13 @@ class Utente:
         except RuntimeError:
             return None
         return r and [round(r[0]), round(r[1]), round(r[4] - r[0]), round(r[5] - r[1])]
+
+    async def si_vede(self, quale="segno"):
+        """Quel pezzo della guida c'e', e in questo momento si vede?"""
+        def cerca(n):
+            classi = dict(zip(n.get("attributes", [])[::2], n.get("attributes", [])[1::2])).get("class", "").split()
+            return classi if quale in classi else next((x for f in [*(n.get("children") or []), *(n.get("shadowRoots") or [])] if (x := cerca(f))), None)
+        return "su" in (cerca((await self.manda("DOM.getDocument", {"depth": -1, "pierce": True}))["root"]) or [])
 
     async def scrivi(self, testo):
         await self.manda("Input.insertText", {"text": testo})
@@ -700,6 +709,17 @@ async def striscia(u, apri):
     segnate = [v["n"] for v in x["pagina"]["voci"].values() if v.get("d")]
     ver(x["esito"] == "coperto" and segnate == ["Nascondi per 7 giorni"] and "Dona oggi" in x["pagina"]["davanti"], "la pagina non scorre: si sa qual e' il pulsante della striscia, e non «Chiudi il menu» in cima", (x.get("esito"), segnate, x["pagina"]["davanti"]))
     ver(x["pagina"]["pc"][0] in ("windows", "mac", "linux"), "e che computer e'", x["pagina"]["pc"])
+    r, visti = await apri("spot.html"), []
+    async def scende():
+        visti.append(await u.si_vede()); await u.js("spot(true)"); await asyncio.sleep(1.1); visti.append(await u.si_vede()); await u.foto("57-spot")
+        await u.js("spot(false)"); await asyncio.sleep(1); visti.append(await u.si_vede()); await u.foto("58-spot-via"); await u.clicca("Cerca la ricetta")
+    x = await passo(u, r, "Cerca la ricetta", chi=scende)
+    ver(x["esito"] == "fatto" and visti == [True, False, True], "una pubblicità scende sopra il pulsante: il cerchio non le resta disegnato sopra, e torna da solo quando se ne va (giallozafferano.it)", (x.get("esito"), visti))
+    r = await apri("spot.html"); x = await passo(u, r, "Cerca la ricetta", chi=lambda: u.js("spot(true)"))
+    ver(x["esito"] == "coperto", "se resta li' si dice", x.get("esito"))
+    t = asyncio.create_task(jackA("guida", che="passo", testo="Copre quello che ci serve", fai="guarda", avanti="Avanti", parole=PAROLE, secondi=12)); await asyncio.sleep(2)
+    ferma, t0 = not t.done(), time.time(); await u.js("spot(false)"); x = await t
+    ver(ferma and x["esito"] == "fatto" and time.time() - t0 < 6, f"e quando la chiude lui si va avanti da soli, senza premere «Avanti» ({time.time() - t0:.1f}s)", (ferma, x.get("esito")))
 
 
 async def scarica(u, apri):
