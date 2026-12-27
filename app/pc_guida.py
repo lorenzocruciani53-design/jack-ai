@@ -826,13 +826,20 @@ _GUIDA_JS = r"""((J) => {
   };
   // Si accende e si spegne, e non ha una spunta: lo dice lui, o si chiama cosi' nel codice del sito.
   const interruttore = (el) => el.getAttribute("role") === "switch" || el.type === "checkbox" && (el.hasAttribute("switch") || /(?:^|[-_ ])(?:switch|toggle|slider)(?:$|[-_ ])/i.test([el, el.parentElement, el.nextElementSibling].map((e) => e && e.getAttribute("class") || "").join(" ")));
+  // Un pulsante che compare solo usando la tastiera: col mouse ci si passa attraverso, e non c'e' disegnato niente (apple.com, 27/12/2026).
+  const invisibile = (el) => {
+    if (leggibile(el) || getComputedStyle(el).pointerEvents !== "none") return false;
+    const s = getComputedStyle(el), b = J.bersaglio(el);
+    if (b !== el || s.backgroundImage !== "none" || !/^rgba\(.*, 0\)$|^transparent$/.test(s.backgroundColor) || parseFloat(s.borderTopWidth) > 0) return false;
+    return ![...el.querySelectorAll("*")].some((x) => x.matches("svg,img,canvas,i,span,div") && x.checkVisibility && x.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true }) && x.getBoundingClientRect().width > 1);
+  };
   const dettagli = (quali) => {
     const fuori = {};
     for (const i of quali) {
       const el = J.vivo(i); if (!el) continue;
       const bottone = el.tagName === "INPUT" && ["button", "submit", "reset"].includes(el.type), campo = !bottone && (["INPUT", "TEXTAREA", "SELECT"].includes(el.tagName) || el.isContentEditable);
       const a = campo && String(el.getAttribute("autocomplete") || "").trim().split(/\s+/).pop();
-      fuori[i] = { ...(J.schiacciata(el) || lontana(el) ? { chiusa: 1 } : {}), l: bottone ? corta(el.value) : campo ? corta([...(el.labels || [])].map(leggibile).join(" ")) || corta(el.placeholder) : leggibile(el), ...(campo ? { ty: el.type || "" } : {}),
+      fuori[i] = { ...(J.schiacciata(el) || lontana(el) || invisibile(el) ? { chiusa: 1 } : {}), l: bottone ? corta(el.value) : campo ? corta([...(el.labels || [])].map(leggibile).join(" ")) || corta(el.placeholder) : leggibile(el), ...(campo ? { ty: el.type || "" } : {}),
         ...(campo && el.placeholder && !(el.labels || []).length && !el.getAttribute("aria-label") && !el.getAttribute("aria-labelledby") ? { es: 1, sopra: corta(J.accanto(el, 7)).slice(0, 80) } : {}),   // si chiama solo come l'esempio che ha dentro
         ...(a && !["on", "off"].includes(a) ? { a: a.slice(0, 40) } : {}), ...(interruttore(el) ? { leva: 1 } : {}) };
       const b = !campo && !fuori[i].l && J.bersaglio(el), r = b && unRettangolo(b); if (r && r.w > 70 && r.h > 70) fuori[i].im = 1;   // senza scritte, e grande: non e' un'icona
@@ -1039,6 +1046,8 @@ def pagina(b, m: dict, parole=(), nuovi: set | None = None, dati: dict | None = 
             v["s"] = ", ".join(x for x in v["s"].split(", ") if x != "sei qui")
     try:
         testo = pc_pagina.estratto(b._testo_pagina(m), dati.get("elementi") or [], parole or (), TESTO) if col_testo else ""
+        if not testo and len(voci) <= 6:   # quasi vuota: e' un avviso («La pagina è stata bloccata»), e quello che c'e' scritto dice perche'
+            testo = str(b._testo_pagina(m) or "").strip()[:600]
         capo, titoli = str(b._js(m, chiama("capo"), 6) or ""), b._js(m, chiama("titoli"), 6) or []
         chiuse = b._js(m, pc_pagina.chiama("chiusi", {"parole": [str(p)[:30] for p in voci_utili or ()][:60]}), 8) or []
         robot = str(b._js(m, pc_pagina.chiama("testo"), 6, dati["robot"]) or "") if dati.get("robot") else ""

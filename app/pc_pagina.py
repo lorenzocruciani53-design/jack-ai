@@ -718,8 +718,9 @@ _BASE_JS = r"""(() => {
   };
 
   // L'avviso dei cookie: si dice di no da soli, con la scelta che lascia meno tracce. Mai «Accetta»: se un «no» non c'e' si lascia li'.
-  const NO = /^(?:@COOKIE_NO@)[\s.!»>→✕×]*$/i;
-  const cookie = () => {
+  const NO = /^(?:[x×✕✖]\s+)?(?:@COOKIE_NO@)[\s.!»>→✕×]*$/i;
+  const sottoMano = (p) => { const r = siVede(p), q = r && colpito(r.left + r.width / 2, r.top + r.height / 2); return !!q && (dentro(p, q) || dentro(q, p)); };
+  const cookie = (altro) => {   // altro: solo se c'e' un secondo avviso sopra quello a cui si e' appena risposto
     // Un avviso fatto di componenti uno dentro l'altro: da fuori il suo testo e' vuoto (iliad.it, 27/12/2026).
     const suo = (e) => {
       if ((e.innerText || "").trim().length > 40) return e.innerText.slice(0, 3000);
@@ -732,8 +733,10 @@ _BASE_JS = r"""(() => {
     const parla = (e) => /@PARLA_DI_COOKIE@/i.test(suo(e));
     const pulsanti = [];
     ogni(document, (el) => { if (el.matches("button,a,[role=button],input[type=button],input[type=submit]") && NO.test(scritta(el) || piano(el.value || attr(el, "aria-label")))) pulsanti.push(el); });
-    for (const p of pulsanti) {
-      if (!siVede(p)) continue;
+    // Risposto di no, il sito ne apre un altro sopra («Accetta cookie strettamente necessari»): il primo e' ancora li' sotto, e si continuava a premere quello (mediasetinfinity.mediaset.it, 27/12/2026).
+    const prima = globalThis.__jackNo && globalThis.__jackNo.deref(), libero = new Map(pulsanti.map((p) => [p, sottoMano(p)]));
+    for (const p of pulsanti.sort((a, b) => libero.get(b) - libero.get(a))) {
+      if (!siVede(p) || altro && (p === prima || !libero.get(p))) continue;
       for (let e = su(p), i = 0; e && e !== document.documentElement && i < 14; e = su(e), i++) {
         const segno = (attr(e, "id") + " " + attr(e, "class") + " " + attr(e, "aria-label") + " " + attr(e, "role")).toLowerCase(), s = getComputedStyle(e);
         const intero = e === document.body && self !== top;  // un riquadro intero che parla solo di cookie
@@ -742,20 +745,24 @@ _BASE_JS = r"""(() => {
         }
       }
     }
+    if (altro) return "";
     // «Chiudendo il banner restano solo i cookie tecnici»: la X vuol dire no, ed e' il sito a dirlo (Comune di Milano). Nei vecchi avvisi chiudere vuol dire si': quelli restano li'.
+    // Certe X sono solo disegnate: che cosa fanno lo dice il codice della pagina (intesasanpaolo.com, 27/12/2026).
+    const laX = (el) => { const n = piano(attr(el, "aria-label") || el.innerText || el.title); return n ? /^(?:x|×|✕|✖|(?:chiudi|close|cerrar|fermer|schließen|fechar)(?: .{0,30})?)$/i.test(n) : /(?:^|[-_ ])(?:close|chiudi|cerrar|fermer|dismiss)(?:$|[-_ ])/i.test(attr(el, "id") + " " + attr(el, "class")); };
+    const NON_ACCETTI = /(?:\b(?:non|not|without|senza|no)|n['’]t) (?:\S+ )?(?:(?:acconsent|accett|accord|autorizz)\w*|(?:prest|d)\w* (?:il |alcun )?(?:tuo )?consenso|consent\w*|accept\w*|agree\w*)/gi;
     ogni(document, (el) => {
-      if (globalThis.__jackX || !el.matches("button,a,[role=button]") || !/^(?:x|×|✕|✖|(?:chiudi|close|cerrar|fermer|schließen|fechar)(?: .{0,30})?)$/i.test(piano(attr(el, "aria-label") || el.innerText || el.title)) || !siVede(el)) return;
+      if (globalThis.__jackX || !el.matches("button,a,[role=button]") || !laX(el) || !siVede(el)) return;
       for (let e = su(el), i = 0; e && e !== document.body && i < 8; e = su(e), i++) {
-        const frasi = suo(e).split(/(?<=[.!?])\s+|\n/).filter((f) => /\b(?:chiud\w+|clos(?:e|ing)|(?:sulla|la|su) ["«“]?[x×✕]\b)/i.test(f));
-        if (parla(e) && frasi.some((f) => /tecnic|necessar|senza (?:accettare|cookie|altri|tracciament)|in assenza di|rifiut|without accepting|essential/i.test(f)) && !frasi.some((f) => /acconsent|accett(?:i|a|erai|ate)\b|presti|agree|you accept|you consent/i.test(f))) { globalThis.__jackX = el; return; }
+        const frasi = suo(e).split(/(?<=[.!?])\s+|\n/).filter((f) => /\b(?:chiu[ds]\w+|clos(?:e|ing)|(?:sulla|la|su) [\["«“]?[x×✕]\b)/i.test(f)), dice = frasi.map((f) => f.replace(NON_ACCETTI, " "));
+        if (parla(e) && frasi.some((f, i) => dice[i] !== f || /tecnic|necessar|senza (?:accettare|cookie|altri|tracciament)|in assenza di|rifiut|without accepting|essential/i.test(f)) && !dice.some((f) => /acconsent|accett(?:i|a|erai|ate)\b|presti|agree|you accept|you consent/i.test(f))) { globalThis.__jackX = el; return; }
       }
     });
     const x = globalThis.__jackX; globalThis.__jackX = null;
-    if (x) { globalThis.__jackNo = new WeakRef(x); x.click(); return piano(attr(x, "aria-label") || x.innerText || x.title); }
+    if (x) { globalThis.__jackNo = new WeakRef(x); x.click(); return piano(attr(x, "aria-label") || x.innerText || x.title) || "×"; }
     return "";
   };
   // L'avviso a cui si e' risposto c'e' ancora? (certi siti lo tolgono dopo un secondo, altri ricaricano la pagina)
-  const cookieVia = () => { const p = globalThis.__jackNo && globalThis.__jackNo.deref(); return !p || !p.isConnected || !siVede(p); };
+  const cookieVia = () => { const p = globalThis.__jackNo && globalThis.__jackNo.deref(); if (!p || !p.isConnected || !siVede(p)) return true; if (!sottoMano(p)) cookie(true); return false; };
   return { chiusi, schiacciata, diChi, accanto, elementi, testo, sorveglia, quiete, punto, cambi, novita, vivo, vai, sotto, diQui, campo, campoDi, attivo, seleziona, infondo, imposta, scegli, scorso, cookie, cookieVia, pdf, bersaglio, colpito, arriva, coperchio, davantiA, dentroDi, diLato };
 })()""".replace("@COOKIE_NO@", avvisi.COOKIE_NO).replace("@PARLA_DI_COOKIE@", avvisi.PARLA_DI_COOKIE)
 
