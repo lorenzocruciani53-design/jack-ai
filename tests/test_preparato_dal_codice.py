@@ -269,6 +269,19 @@ esito = _asy.run(PP.esegui(finestra("mettine 12 e la sabbia 0", CAMPI, "browser"
 ver("FATTI 2 GESTI SU 2" in esito and "NON si vede" not in esito, "il valore c'e': si va avanti", esito[:500])
 esito = _asy.run(PP.esegui(finestra("mettine 12 e la sabbia 0", CAMPI, "browser"), FILA("Rotto"), scrive))
 ver("FERMO AL GESTO 1" in esito, "il valore non c'e': ci si ferma", esito[:500])
+# ---- «iscrizione completata», col modulo ancora vuoto (AI vera, 27/12/2026)
+from app import fine_lavoro as FL, modulo_vuoto as MV  # noqa: E402
+ISCRIVI = "Bisogna iscriversi su cammina.test, siamo in tre, pensaci tu"
+VUOTI = "6. campo di testo: Nome e cognome (di: Persona 1) (obbligatorio)\n7. campo di testo: Età (di: Persona 1) (obbligatorio)\n8. campo di testo: Telefono\n9. pulsante: Vai al riepilogo"
+def al_modulo(righe=VUOTI, intatta=True, chiesto=ISCRIVI, **k):
+    return {**finestra(chiesto, righe, "browser"), "sul_pc": True, "pagine_intatte": {"1": intatta}, **k}
+BUGIA = "Obiettivo raggiunto: iscrizione completata per Renzo, Nina ed Elio. Ecco i dati inseriti."
+ver("TUTTO VUOTO" in FL.manca(al_modulo(), BUGIA), "il modulo e' vuoto: si torna a riempirlo", FL.manca(al_modulo(), BUGIA))
+ver(MV.manca(al_modulo(), BUGIA + " Non manca nulla.") != "", "«non manca nulla» non e' un'ammissione")
+ver(FL.la_verita(al_modulo(), BUGIA).endswith(MV.FRASE), "e se insiste la verita' va in fondo", FL.la_verita(al_modulo(), BUGIA)[-200:])
+for perche, s_, r_ in (("lo dice lui che non e' mandato", al_modulo(), "Non ho ancora mandato l'iscrizione: mi serve il telefono."), ("ci ha gia' scritto", al_modulo(intatta=False), BUGIA), ("il modulo e' partito", al_modulo(mandato_davvero=True), BUGIA),
+                       ("la pagina non ha un modulo", al_modulo("1. link: Home\n2. campo di testo: Cerca\n3. pulsante: Cerca"), BUGIA), ("voleva solo sapere una cosa", al_modulo(chiesto="Quanto costa la camminata?"), "Fatto: costa 10 euro.")):
+    ver(MV.manca(s_, r_) == "" and MV.verita(s_, r_) == "", f"zitto se {perche}", MV.manca(s_, r_))
 t0 = time.time()
 for lungo in ("Si attesta che " * 4000, "ha frequentato il corso di " * 3000, "{\"a\"" * 9000, "1. Corso per 12/02/2027\n" * 3000):
     U._carta("x.pdf", lungo, OGGI)
