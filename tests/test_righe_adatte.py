@@ -64,6 +64,12 @@ ver(R.scelte("Trovami quelli sotto i 600 euro", DUE, OGGI) == {}, "due prezzi, e
 ver(R.scelte("Cerca casa a Gaeta o a Formia, con almeno due camere", CASE, OGGI)["via"].keys() == {"Via San Rocco 40"}, "due paesi: il posto non conta, le camere si'")
 ver("Via Firenze 8" not in R.scelte("Abita a Gaeta e cerca casa con almeno due camere", CASE, OGGI)["via"], "abita a Gaeta, ma non la cerca li'")
 
+AUTO = "Modello | Posti | Prezzo | Stato\nPanda bianca | 5 | 8.900 | disponibile\nYaris rossa | 5 | 12.500 | disponibile\nDoblo blu | 7 | 9.800 | venduto\nZafira nera | 7 | 11.000 | disponibile"
+for frase, giusti in (("Un cliente cerca un'auto con almeno 7 posti sotto i 12.000 euro: scrivigli una mail", ["Zafira"]), ("Quali auto vendute costano più di 9.000 euro?", ["Yaris", "Doblo", "Zafira"]),
+                      ("Vuole spendere al massimo 10.000 euro, ma può arrivare a 12.000 per una automatica. Quali propongo?", None), ("Scarta quelle con meno di 6 posti e scrivi al cliente", None), ("Togli dal foglio quelle sopra i 9.000 euro", None),
+                      ("Un volantino con tutte le auto, sotto i 10.000 euro scrivi OCCASIONE", None), ("Scrivi al cliente che la Panda costa meno di 9.000 euro", None)):
+    ver(chi(frase, AUTO) == giusti, f"«{frase}» → {giusti}", chi(frase, AUTO))
+
 VOCE = {101: "Via dei Cappuccini 14: 2 camere, 550 euro", 103: "Via delle Ginestre 27: 2 camere, 625 euro", 104: "Via del Faro 5: 3 camere, 595 euro", 107: "Via dei Pescatori 9: 2 camere, 555 euro", 109: "Via Garibaldi 71: 2 camere, 570 euro"}
 stato = {}
 n = R.nota(stato, MORO, {"Documenti/affitti.xlsx": CASE}, OGGI)

@@ -35,7 +35,7 @@ _FORSE = re.compile(r"\b(?:se possibile|possibilmente|preferibil\w+|magari|circa
 # «chi ha speso piu' di 100 euro ha lo sconto», «se e' meno di 3 lo cambio», «da piu' di due anni»: una regola, un consiglio o una durata, non quali righe vuole
 _UNA_REGOLA = re.compile(r"\b(?:se|qualora|quando|if|when|unless|scont\w+|discount\w*|gratis|gratuit\w+|free|omaggi\w*|rincar\w+|aument\w+|alz\w+|abbass\w+|applic\w+|spedizion\w+|shipping|raise|increase|lower|apply|evidenzi\w+|color\w+|segn\w+|sottoline\w+|in rosso|in verde|in giallo|highlight\w*|mark|flag|colou?r)\b")
 _DURATA = re.compile(r"\b(?:da|per|for|since|ogni|entro|within|every|di)\s\Z")
-_TUTTE = re.compile(r"\b(?:tutt[ei](?!\s(?:e due|e tre|quell[ei]|libere?|disponibil\w)\b)|ogni|ciascun[oa]?|gli altri|le altre|il resto|i rimanenti|le rimanenti|quell[ei] che no|accanto|a parte|due (?:fogli|elenchi|liste|tabelle|gruppi)|all (?!in\b|included)|each|every|the (?:others|rest|remaining)|next to)\b")
+_TUTTE = re.compile(r"\b(?:tutt[ei](?!\s(?:e due|e tre|quell[ei]|libere?|disponibil\w)\b)|ogni|ciascun[oa]?|(?:a?gli|degli) altri|(?:al)?le altre|scart\w+|togl\w+|tolt\w+|elimin\w+|cancell\w+|rimuov\w+|esclu\w+|remove|delete|exclud\w+|discard|(?:puo|posso|possono|possiamo) (?:arrivare|salire)|al limite|eccezion\w+|le altre|il resto|i rimanenti|le rimanenti|quell[ei] che no|accanto|a parte|due (?:fogli|elenchi|liste|tabelle|gruppi)|all (?!in\b|included)|each|every|the (?:others|rest|remaining)|next to)\b")
 _CERCA = re.compile(r"\b(?:cerc\w+|trov\w+|vuole|vorrebbe|vorrei|vogli\w+|serv\w+|scegl\w+|seleziona\w*|solo|soltanto|quali|quell[ei]|chi|che (?:vanno|fanno|costano|hanno|vadano)|adatt[eio]|propon\w+|consigli\w+|puo spendere|posso spendere|"
                     r"look\w* for|find|want\w*|need\w*|only|which|those|who|suitable|choose|pick|select)\b")
 _NON_LI = re.compile(r"\b(?:abit\w+|viv\w+|sta|stanno|risied\w+|nat[oa]|lavor\w+|arriv\w+|vien\w+|vicin\w+|dintorni|zona|pressi|fuori|lontan\w+|tranne|non|anche|o|oppure|meglio|lives?|living|works?|from|near|around|outside|not|except|or)\b(?:\s[\w']+){0,2}\s\Z")
@@ -194,6 +194,7 @@ def scelte(chiesto, testo: str, oggi: datetime.date | None = None) -> dict:
         posto = _il_posto(detto, testa, righe, frasi)
         liberi = [k for k, x in enumerate(testa) if _LIBERO.search(liscio(x))]
         entro = _dal_giorno(detto, oggi) if len(liberi) == 1 else None
+        stati = [k for k, x in enumerate(testa) if re.search(r"\b(?:stato|status|situazione|disponibilita'?)(?!\w)", liscio(x))] if re.search(r"\b(?:cerc\w+|vuole|vorrebbe|propon\w+|look\w* for|wants)\b", detto) and not set(re.findall(r"[\w']+", detto)) & _PRESA - {"no"} else []
         restano, via = [], {}
         for r in righe:
             perche, note = [], []
@@ -209,6 +210,8 @@ def scelte(chiesto, testo: str, oggi: datetime.date | None = None) -> dict:
                     perche.append(scritto)
             if posto and r[posto[0]].strip() and liscio(r[posto[0]]) != posto[1]:
                 perche.append(f"{testa[posto[0]]}: {r[posto[0]]}")
+            if len(stati) == 1 and (set(re.findall(r"[\w']+", liscio(r[stati[0]]))) & _PRESA - {"no"}):   # «cerca un'auto sotto i 12.000», e quella e' venduta
+                perche.append(f"{testa[stati[0]]}: {r[stati[0]]}")
             if entro and (c := r[liberi[0]].strip()):
                 g = _giorno(c, oggi)
                 if g and g > entro or not g and set(re.findall(r"[\w']+", liscio(c))) & _PRESA:
