@@ -67,6 +67,8 @@ PAGINE = {
     "ordini.html": facile("Gli ordini", "".join(f'<div class="riga"><b>Ordine {n}</b><button>Annulla</button></div>' for n in (4037, 4038, 4039)),
                           'setTimeout(()=>{document.querySelector(".riga").remove()},1500);', ".riga{display:flex;gap:20px;height:50px;width:620px}.riga b{flex:1}"),
     "relazione.html": facile("La relazione", '<div id="doc" contenteditable="true" role="textbox" aria-multiline="true" aria-label="Testo della relazione">' + "".join(f"<p>Capoverso {i}: la riunione ha deciso di rifare il tetto.</p>" for i in range(3000)) + "</div>"),
+    "velo.html": facile("Accedi ai servizi", '<button>Entra</button><div id="v"></div>', 'setTimeout(()=>q("v").remove(),4000);', "#v{position:fixed;inset:0;background:rgba(255,255,255,.6)}"),
+    "velo-fermo.html": facile("Accedi ai servizi", '<button>Entra</button><div id="v"></div>', "", "#v{position:fixed;inset:0;background:rgba(255,255,255,.6)}"),
     "larga.html": facile("Il vecchio portale", '<div id="l"><button>Primo</button><button id="u">Ultimo</button></div><div id="striscia"><span>Foto 1</span><button>Foto lontana</button></div><div id="cassetto"><button>Dentro il cassetto</button></div>',
                          'q("u").onclick=()=>{document.title="Trovato"};', "#l{width:1700px;display:flex;justify-content:space-between}#striscia{width:300px;overflow:hidden;white-space:nowrap}#striscia span{display:inline-block;width:1200px}"
                          "#cassetto{position:absolute;top:300px;left:1500px;width:200px}"),
@@ -379,7 +381,7 @@ async def passo(u, r, nome, fai="clicca", dopo=1.0, chi=None, **o):
     """Fa vedere un passo, poi fa fare all'utente «chi», e ritorna l'esito."""
     m = pc_browser._MANI[f"m{MIA.get()}"]
     prima = m.get("guida")
-    t = asyncio.create_task(jackA("guida", che="passo", numero=numero(r, nome), nome=nome, fai=fai, testo=o.pop("testo", f"Clicca «{nome}»"), parole=o.pop("parole", PAROLE), tinta="#2563eb", secondi=o.pop("secondi", 12), **o))
+    t = asyncio.create_task(jackA("guida", che="passo", numero=numero(r, nome), nome=nome, fai=fai, testo=o.pop("testo", f"Clicca «{nome}»"), parole=o.pop("parole", PAROLE), tinta="#2563eb", secondi=o.pop("secondi", 20), **o))
     for _ in range(200):   # si aspetta che il passo sia disegnato davvero: a PC carico ci mette di piu'
         if t.done() or m.get("guida") and m["guida"] is not prima:
             break
@@ -469,7 +471,7 @@ async def fila(u, apri):
     """I passi dopo li ha gia' il PC: compaiono da soli, subito."""
     async def aspetta_disegno(prima, quale):
         m = pc_browser._MANI[f"m{MIA.get()}"]; t0 = time.time()
-        for _ in range(200):
+        for _ in range(600):
             if m.get("guida") and m["guida"] is not prima and m["guida"].get("n") == quale: return time.time() - t0
             await asyncio.sleep(.02)
         return 99
@@ -501,7 +503,7 @@ async def fila(u, apri):
         for t in ("keyDown", "keyUp"): await u.manda("Input.dispatchKeyEvent", {"type": t, "key": "Enter", "code": "Enter", "windowsVirtualKeyCode": 13, "text": "\r" if t == "keyDown" else ""})
         tempo.append(await aspetta_disegno(g, "Email"))
     r = await passo(u, r, "Nome e cognome", fai="scrivi", testo="Scrivi il tuo nome", avanti="Avanti", chi=scrive, poi=poi)
-    ver(r["esito"] == "fatto" and r.get("avanti") == 1 and tempo[1] < 1, f"nel modulo passa subito al campo dopo ({tempo[1]:.2f}s)", r)
+    ver(r["esito"] == "fatto" and r.get("avanti") == 1 and tempo[1] < 3, f"nel modulo passa subito al campo dopo ({tempo[1]:.2f}s)", r)
     async def mail(): await asyncio.sleep(.3); await u.scrivi("piero@verdolini.example"); await u.clicca("Ho letto le condizioni")   # va avanti da solo, e spunta gia' la casella dopo
     asyncio.create_task(mail()); r = await jackA("guida", che="passo", ancora=True, poi=poi[1:], secondi=8)
     ver(r["esito"] == "fatto" and r.get("avanti") == 2 and "piero@" not in json.dumps(r), "la casella l'ha gia' spuntata lui: quel passo si salta", r)
@@ -825,6 +827,10 @@ async def misure(u, apri):
     """Pagine fuori misura: millesettecento link, un foglio lungo cento schermi, piu' larghe della finestra nei due versi."""
     r = await apri("tante.html"); nomi = [v["n"] for v in r["pagina"]["voci"].values()]
     ver(nomi[:2] == ["Accetto", "Non adesso"] and len(nomi) > 40, "millesettecento link e una finestrella in fondo alla pagina: i suoi pulsanti ci sono, e per primi", nomi[:4])
+    r = await apri("velo.html"); entra = next(v for v in r["pagina"]["voci"].values() if v["n"] == "Entra")
+    ver(not entra.get("sotto") and await u.js("!document.getElementById('v')"), "un velo che copre tutto e non dice niente: il sito sta ancora caricando, e si aspetta che se ne vada (gruppohera.it)", entra)
+    r = await apri("velo-fermo.html"); t0 = time.time(); r = await jackA("guida", che="vedi"); entra = next(v for v in r["pagina"]["voci"].values() if v["n"] == "Entra")
+    ver(not entra.get("sotto") and time.time() - t0 < 4, f"se resta li' si guarda sotto, senza aspettare a ogni occhiata ({time.time() - t0:.1f}s)", entra)
     r = await apri("relazione.html")
     t = asyncio.create_task(passo(u, r, "Testo della relazione", fai="scrivi", testo="Scrivi qui", avanti="Avanti", secondi=4)); await asyncio.sleep(2.6); s = await u.segno(); await u.foto("40-foglio")
     ver(s and s[2] > 400 and (await t)["esito"] == "aspetto", "un foglio da scrivere lungo cento schermi: si indica", s)

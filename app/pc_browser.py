@@ -1901,8 +1901,9 @@ def _paga(m: dict, vero: str, nomi=(), tipo: str = "") -> None:
     dove = f"{vista.get('titolo') or ''} {re.sub(r'^[a-z]+://', '', str(vista.get('url') or '')).split('/')[0]}"
     paga = vero if pc_pagina.PAGA.search(vero) else next((n for n in (vero, *nomi) if gesti_delicati.paga(str(n)[:90], dove, tipo, gesti_delicati.IL_BROWSER_DI_JACK)
                                                           or gesti_delicati.dice_di_pagare(str(n)[:90])), "")
-    if not paga and rischi.alla_carta(vista):   # accanto al numero della carta «Conferma» e «Continua» pagano (27/12/2026)
-        paga = next((str(n) for n in (vero, *nomi) if n and rischi.che_rischia(n, tipo or "pulsante", dove, True) == "paga"), "")
+    carta = not paga and rischi.alla_carta(vista)   # accanto al numero della carta «Conferma» e «Continua» pagano (27/12/2026); sotto a «Carta di credito · PayPal» da scegliere, «Conferma»
+    if carta or not paga and rischi.si_sceglie_come_pagare(vista.get("elementi") or [], dove):
+        paga = next((str(n) for n in (vero, *nomi) if n and rischi.che_rischia(n, tipo or "pulsante", dove, carta, cassa=None if carta else f"{dove} checkout") == "paga"), "")
     if paga:
         _all_utente(m)
         raise ErroreBrowser(f"NON CLICCATO: «{paga[:60]}» paga o compra, e Jack non lo fa mai. Di' all'utente che è tutto pronto {_dove_sta(m)} "

@@ -63,6 +63,20 @@ for ob, atteso in (("scaricare VLC a 32 bit", "VLC win32"), ("scaricare VLC", "V
 s, fine = scarica("scaricare VLC portable", link("VLC installer 64 bit", file="exe"), link("VLC portable 64 bit", file="exe"))
 ver(s.grandi() == ["Clicca «VLC portable 64 bit»"], "«VLC portable»", (s.grandi(), fine))
 
+# ---- «Download» del menu e quello della tabella, un riquadro intero per ogni sistema (7-zip.org, audacityteam.org, 27/12/2026)
+MENU_7 = [link("Home", g="7z Format LZMA SDK Download FAQ"), link("7z Format"), link("Download", g="Home 7z Format LZMA SDK FAQ Support")]
+s, fine = scarica("scaricare 7-Zip", *MENU_7, link("Download", g=".exe 64-bit x64 1.6 MB", file="exe"), link("Download", g=".exe 32-bit x86 1.3 MB", file="exe"), link("Download", g=".exe 64-bit ARM64 1.5 MB", file="exe"), titolo="7-Zip", url="https://www.7-zip.org/")
+ver(len(s.visti) == 1 and s.visti[0]["numero"] == 5 and not s.chieste, "7-Zip: il file per il suo computer, e non il «Download» del menu che ha accanto «7z Format»", (s.visti, fine))
+s = Sito({"a": {"titolo": "7-Zip", "url": "https://www.7-zip.org/", "voci": MENU_7, "va": {"Download": "b"}, "pc": ["windows", ""]},
+          "b": {"titolo": "Download", "url": "https://www.7-zip.org/download.html", "voci": [link("Home"), link("Download", g=".exe 64-bit Windows x64 7-Zip installer for Windows", file="exe"), link("Download", g=".tar.xz 64-bit Linux x86-64", file="xz"), link("Download p7zip")], "va": {}, "scarica": {"Download": "7z"}, "pc": ["windows", ""]}}, "a")
+fine = s.guida(G.Richiesta("guida", "scaricare 7-Zip", se_aperta=True))
+ver([x["numero"] for x in s.visti] == [3, 2], "premuto «Download» nel menu, il file di dopo si chiama uguale e non è già premuto", (s.visti, fine))
+AUDACITY = [link("Audacity 4"), link("Downloads", "sei qui"), link("Your system Windows x86_64 and ARM64 installers Download for Windows →", l="Windows"), link("macOS Universal DMG installer Download for macOS →", l="macOS"), link("Linux AppImage x86_64 Download for Linux →", l="Linux"), link("Link to Windows")]
+s, fine = scarica("scaricare Audacity", *AUDACITY, titolo="Download Audacity | Windows, macOS and Linux", url="https://www.audacityteam.org/download/")
+ver(len(s.visti) == 1 and s.visti[0]["numero"] == 4 and s.visti[0]["perche"] == "È quello per il tuo computer" and not s.chieste, "Audacity: il riquadro di Windows, e non «Audacity 4» del menu", (s.visti, fine))
+s, fine = scarica("scaricare Audacity", *AUDACITY, pc=("mac", ""), titolo="Download Audacity | Windows, macOS and Linux", url="https://www.audacityteam.org/download/")
+ver(len(s.visti) == 1 and s.visti[0]["numero"] == 5, "…e su un Mac quello per il Mac", (s.visti, fine))
+
 # ---- il telefono
 s = Sito({"a": {"titolo": "Scarica", "url": "https://www.verdolini.it/scarica", "voci": [link(ANDROID), link(IPHONE), link(WIN)], "pc": ["windows", ""], "va": {}},
           "b": {"titolo": "Verdolini", "url": "https://www.verdolini.it/telefono", "voci": [link("Scarica dall'App Store"), link("Scarica da Google Play"), link("Scarica per Windows")], "pc": ["windows", ""], "va": {"*": "c"}}, "c": {"titolo": "Verdolini", "voci": []}}, "a",

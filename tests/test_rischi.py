@@ -13,6 +13,7 @@ for _n in ("SUPABASE_URL", "SUPABASE_KEY", "DATI_LOCALI"):
 os.environ["JACK_SENZA_CORNICE"] = "1"
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 
+from app import rischi  # noqa: E402
 from app.rischi import alla_carta, alla_cassa, casa, che_rischia, ci_si_fida, conferma_la_fine, della_carta, di_un_altro, riquadro_di_chi_incassa  # noqa: E402
 
 sbagli = fatte = 0
@@ -129,6 +130,18 @@ for nome in ("Conferma", "Conferma prenotazione", "Conferma la prenotazione", "C
 for nome in ("Prenota una visita", "Le mie prenotazioni", "Continua", "Modifica la prenotazione"):
     ver(che_rischia(nome, "pulsante", CUP) == "", f"«{nome}» al CUP: una cosa qualunque", che_rischia(nome, "pulsante", CUP))
 ver(che_rischia("Completa la prenotazione", "pulsante", "Hotel Verdolini https://hotel.verdolini.it/prenota", carta=True) == "paga", "in albergo, accanto alla carta, paga")
+
+# «RICARICA ADESSO 25€» e' un pulsante, anche se nel codice della pagina e' un link. E due modi di pagare fra cui scegliere fanno una cassa (27/12/2026).
+for nome, atteso in {"RICARICA ADESSO 25€": "paga", "Ricarica ora 10 €": "paga", "Dona ora 10€": "paga", "Compra subito 9,99 €": "paga", "Ricarica da 5 €": "", "Ricarica online": "", "Ricarica adesso": "", "Scopri ora da 9,99€": "", "Solo ora 9,99€ al mese": "", "Fibra a 25€": "",
+                     "Come fare adesso una ricarica da 25€ sul telefono": ""}.items():
+    ver(che_rischia(nome, "link", "Verdolini https://www.verdolini.it/") == atteso, f"il link «{nome}»: {atteso or 'una cosa qualunque'}", che_rischia(nome, "link", "Verdolini https://www.verdolini.it/"))
+MODI = [{"t": "scelta", "n": "Carta di Credito"}, {"t": "scelta", "n": "Paypal"}]
+RICARICA = "Ricarica online il tuo credito https://www.verdolini.it/ricarica"
+ver(rischi.si_sceglie_come_pagare(MODI, RICARICA) and not rischi.si_sceglie_come_pagare(MODI[:1], RICARICA) and not rischi.si_sceglie_come_pagare([{"t": "link", "n": "PayPal"}, {"t": "link", "n": "Satispay"}], RICARICA)
+    and not rischi.si_sceglie_come_pagare([{"t": "scelta", "n": "Uomo"}, {"t": "scelta", "n": "Donna"}], RICARICA) and not rischi.si_sceglie_come_pagare(MODI, "I miei metodi di pagamento https://www.verdolini.it/account"), "due modi di pagare fra cui scegliere: è una cassa; i link in fondo e i propri metodi di pagamento no")
+ver(rischi.nella_pagina({"titolo": "Ricarica", "url": "https://www.verdolini.it/ricarica", "elementi": MODI}, ["Conferma"], "pulsante") == "paga" and rischi.nella_pagina({"titolo": "Ricarica", "url": "https://www.verdolini.it/ricarica", "elementi": MODI}, ["Continua"], "pulsante") == "tuo"
+    and rischi.nella_pagina({"titolo": "Ricarica", "url": "https://www.verdolini.it/ricarica"}, ["Conferma"], "pulsante") == "tuo" and rischi.nella_pagina({"titolo": "Ricarica", "url": "https://www.verdolini.it/ricarica"}, ["Continua"], "pulsante") == "",
+    "sotto a quella scelta «Conferma» paga, e «Continua» lo preme l'utente")
 
 print(f"{fatte - sbagli} su {fatte}" + ("" if sbagli else "  OK"))
 sys.exit(1 if sbagli else 0)

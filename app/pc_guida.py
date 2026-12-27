@@ -1088,9 +1088,10 @@ def _computer() -> list[str]:
 
 
 def _non_vuota(b, m: dict, dati: dict, secondi: float = 6.0) -> dict:
-    """Una pagina appena aperta a volte e' ancora bianca: si aspetta che ci sia qualcosa da toccare (l'accesso di ikea.com, 27/12/2026)."""
-    fine = time.time() + secondi
-    while not (dati.get("elementi") or dati.get("tela") or dati.get("pdf") or dati.get("verifica")) and time.time() < fine and b._viva(m):
+    """Una pagina appena aperta a volte e' ancora bianca: si aspetta che ci sia qualcosa da toccare (l'accesso di ikea.com, 27/12/2026). Lo stesso se un velo copre tutto e non dice niente:
+    il sito sta ancora caricando (gruppohera.it, 27/12/2026). Se resta li', non si finge che la pagina sia vuota: si guarda sotto."""
+    fine, velata = time.time() + secondi, lambda x: (visti := [e for e in x.get("elementi") or [] if e.get("vista")]) and all(e.get("sotto") for e in visti) and not any(e.get("d") for e in x["elementi"]) and not x.get("verifica")
+    while (velata(dati) and m.get("velo") != dati.get("url") if dati.get("elementi") else not (dati.get("tela") or dati.get("pdf") or dati.get("verifica"))) and time.time() < fine and b._viva(m):
         if cornice.fermato():
             raise b.Fermato()
         time.sleep(0.3)
@@ -1100,6 +1101,11 @@ def _non_vuota(b, m: dict, dati: dict, secondi: float = 6.0) -> dict:
             raise
         except b.ErroreBrowser:   # sta cambiando pagina proprio adesso
             continue
+    if velata(dati):
+        m["velo"] = dati.get("url")   # aspettato una volta: non sei secondi a ogni occhiata
+        if not dati.get("davanti"):
+            for e in dati["elementi"]:
+                e.pop("sotto", None)
     return dati
 
 

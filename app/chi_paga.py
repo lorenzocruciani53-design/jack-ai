@@ -71,6 +71,8 @@ _VERBO_E_ALTRO = re.compile(rf"(?i){_IN_TESTA}(?:paga|acquista|compra)(?:l[oaie]
 _IN_MEZZO = re.compile(r"(?i)\b(?:e|ed|and|und|et|y)\W+(?:paga|acquista|compra|buy|pay|payer|pagar)\b")   # «Prenota e paga»
 _DONA = re.compile(rf"(?i){_IN_TESTA}(?:dona|donare|donate|fai una donazione|make a donation)(?!\w)")
 _RICARICA = re.compile(r"(?i)^(?:ricarica|top[ -]?up|recharge|recargar)\b")   # con una cifra e' una ricarica, senza e' la pagina
+# «RICARICA ADESSO 25€»: un pulsante che nel codice della pagina e' un link (27/12/2026). «Ricarica da 5 €» porta solo a scegliere.
+_ADESSO, _DA_TANTO = re.compile(r"(?i)\b(?:adesso|ora|subito|now|jetzt|maintenant|ahora|agora)\b"), re.compile(r"(?i)\b(?:da|a partire|from|ab|des|desde)\b")
 # Dopo il verbo solo queste parole: allora il pulsante dice «paga», e non «paga il bollo dell'auto».
 _CHIUDE = re.compile(
     r"(?i)(?:[\W\d_]|(?<!\w)(?:ora|adesso|subito|qui|now|today|jetzt|maintenant|ahora|agora|in|a|per|con|mit|avec|with|via|tramite|usando|using|by|il|lo|la|i|gli|le|the|my|your|"
@@ -165,6 +167,8 @@ def _questa_paga(nome: str, finestra: str, tipo: str, chi: str | None) -> bool:
         return False
     parole = len(nome.split())
     if _stretto(nome) or _PAGA.search(nome) and (tipo not in _LINK or parole <= 5):
+        return True
+    if tipo in _LINK and parole <= 5 and _ADESSO.search(nome) and _IMPORTO.search(nome) and not _DA_TANTO.search(nome) and (_RICARICA.match(nome) or _DONA.match(nome) or _VERBO_E_ALTRO.match(nome)):
         return True
     if tipo in _LINK or _una_lista(finestra, chi):
         return False
