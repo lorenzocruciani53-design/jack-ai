@@ -408,6 +408,8 @@ def _scorda_mani() -> None:
     """Le mani del motore di adesso non ci sono piu' (si e' spento): quelle dell'altro restano."""
     for k in [k for k, m in _MANI.items() if m.get("dove", "") == _DOVE.get()]:
         _MANI.pop(k, None)
+    if _DOVE.get():
+        _LIBERE.clear()
 
 
 def _collegati_a_quello_acceso() -> _Cdp | None:
@@ -564,6 +566,10 @@ def _chiave(nome: str) -> str:
     return f"{chat}/{nome}" if chat else nome
 
 
+def _di_nessuna_mano() -> list[dict]:
+    return [x for n in range(1, MASSIMO_MANI + 1) for x in _LIBERE.get(_chiave(f"m{n}"), ())]
+
+
 def _di_questa_chat() -> list[dict]:
     chat = insieme.chat_adesso()
     return sorted((m for m in list(_MANI.values()) if m["chat"] == chat), key=lambda m: m["numero"])
@@ -621,8 +627,8 @@ def _aperta(nome: str, etichetta: str = "") -> dict | None:
         m = _MANI.get(_chiave(nome))
         if m and not _viva(m):
             _MANI.pop(_chiave(nome), None)
-            if m.get("prima"):
-                _stacca(m["prima"])
+            if m["altre"]:
+                _LIBERE[_chiave(nome)] = _tiene(m["altre"])
             if m.get("dove") and not m.get("guidata"):   # la guida lo dice da se'
                 _PERSE[_chiave(nome)] = False
             return None
@@ -644,6 +650,7 @@ class _Coprirebbe(ErroreBrowser):
 def _mano_nuova(nome: str, numero: int, bersaglio: str, sessione: str, etichetta: str) -> dict:
     return {"nome": nome, "chat": insieme.chat_adesso(), "numero": numero, "target": bersaglio, "sessione": sessione, "dove": _DOVE.get(),
             "quadro": bersaglio, "mondi": {}, "dietro": [],  # le pagine di prima, se se n'e' aperta un'altra: (bersaglio, sessione, e' dell'utente?)
+            "altre": [],   # nel pannello: le schede dove lavorava prima, l'ultima davanti
             "elementi": [], "vista": None, "sospeso": None, "al_lavoro": [], "scala": 1, "misura": None, "colore": _colore(numero), "etichetta": (etichetta or f"Mano {numero}")[:24],
             "punta": None, "ultimo": time.time(), "fermo": threading.Lock()}
 
@@ -659,7 +666,11 @@ def _nel_pannello(nome: str, numero: int, crea: bool, etichetta: str) -> dict | 
         if bersaglio and not any(m["target"] == bersaglio and _viva(m) for m in _MANI.values()):
             try:
                 if _collegati_a_quello_acceso():
+                    libere = _LIBERE.pop(_chiave(nome), [])
+                    if sua := next((x for x in libere if _viva(x) and x["target"] == bersaglio), None):   # l'aveva aperta Jack
+                        return _passa(sua, libere)
                     m = _MANI[_chiave(nome)] = _mano_nuova(nome, numero, bersaglio, _attacca(bersaglio), etichetta)
+                    m["altre"] = _tiene(libere)
                     m["dell_utente"] = not crea   # la sua pagina: Jack la guarda e ci lavora, ma non la chiude e non la porta altrove
                     if crea:   # per una scheda nuova il pannello si apre da solo
                         _MOSTRATE.add(chat)
@@ -674,8 +685,8 @@ def _nel_pannello(nome: str, numero: int, crea: bool, etichetta: str) -> dict | 
 
 
 def _sessioni(m: dict) -> list[str]:
-    """Le schede a cui questa mano e' attaccata: la sua, quelle da cui viene, e quella della richiesta di prima."""
-    return [m["sessione"], *(d[1] for d in m["dietro"]), *(_sessioni(m["prima"]) if m.get("prima") else [])]
+    """Le schede a cui questa mano e' attaccata: la sua, quelle da cui viene, e quelle dove lavorava prima."""
+    return [m["sessione"], *(d[1] for d in m["dietro"]), *(s for x in m["altre"] for s in _sessioni(x))]
 
 
 def _sgancia(sessione: str) -> None:
@@ -701,8 +712,57 @@ def _lascia(m: dict) -> None:
 
 # ---- da una richiesta all'altra la mano tiene la sua scheda, ma intanto l'utente puo' averne messa davanti un'altra, o aver usato proprio quella (27/12/2026)
 
+_LIBERE: dict[str, list[dict]] = {}   # se quella dove stava la mano si e' chiusa: le altre di Jack, ancora da usare. Lasciate li' ce n'era una in piu' a ogni sito
+
+
 class _Trattiene(Exception):
     """La pagina di prima ha chiesto «vuoi uscire senza salvare?»: si resta, e il sito nuovo si apre in un'altra scheda."""
+
+
+def _tiene(schede: list[dict], lei: dict | None = None) -> list[dict]:
+    """Delle schede dove una mano lavorava prima si tengono quelle di Jack, e «lei». Quelle dell'utente si lasciano come sono."""
+    restano = [x for x in schede if x is lei or _viva(x) and not x.get("dell_utente")]
+    for x in schede:
+        x["altre"] = []
+        if not any(x is y for y in restano):
+            _stacca(x)
+    return restano
+
+
+def _passa(x: dict, schede: list[dict], lei: dict | None = None) -> dict:
+    """La mano adesso lavora nella scheda «x». «schede»: quelle dove stava, l'ultima davanti."""
+    x.update(altre=_tiene([y for y in schede if y is not x], lei), riposa=True, ultimo=time.time())
+    with _LOCK:
+        _MANI[_chiave(x["nome"])] = x
+        _PERSE.pop(_chiave(x["nome"]), None)
+    return x
+
+
+def _libera(x: dict) -> bool:
+    """Una scheda di Jack che l'utente non ha usato: ci si puo' aprire un altro sito, o chiuderla. Una che ha usato da qui in poi e' sua."""
+    if x["dove"] and _viva(x) and not x.get("dell_utente"):
+        x["dell_utente"] = _l_ha_usata(x)
+    return _viva(x) and not x.get("dell_utente")
+
+
+def _per_aprire(chi: str) -> None:
+    """La scheda dove aprire un sito: l'ultima di Jack che l'utente non ha usato, anche se adesso guardava una pagina sua. Se non c'e' la mano resta senza, e _mano ne fa una nuova."""
+    m = _aperta(chi)
+    if m and m.get("guidata"):
+        return _prima()
+    schede = [m, *m["altre"]] if m else _LIBERE.pop(_chiave(chi), []) if _DOVE.get() else []
+    # Una pagina dopo l'altra nella sua scheda, che puo' stare dietro: quella che l'utente ha davanti non cambia, e si aspetta solo se sta scrivendo proprio li'. Prima bastava che ne usasse
+    # un'altra, e dopo un minuto e mezzo Jack si arrendeva (27/12/2026).
+    li = bool(m and m["dove"] and not m.get("dell_utente") and m["chat"] in _MOSTRATE)
+    _prima(m if li else None)
+    scelta = next((x for x in schede if _libera(x)), None)
+    if li and scelta is not m:
+        _prima()
+    if not scelta:
+        _MANI.pop(_chiave(chi), None)
+        _tiene(schede)
+    elif scelta is not m:
+        _passa(scelta, schede)
 
 
 def _l_ha_usata(m: dict) -> bool:
@@ -744,22 +804,20 @@ def _riprende(m: dict, azione: str) -> dict:
         _prima()   # la sua pagina gli sparisce da davanti: non mentre ci sta scrivendo
         pannello.mostra(m["target"])
         return m
-    with _LOCK:
-        chiave, ancora = next(k for k, v in _MANI.items() if v is m), m.get("prima")
-        del _MANI[chiave]
-        if ancora and ancora["target"] == davanti and _viva(ancora):   # e' tornato lui su quella di prima: coi suoi numeri
-            nuova = _MANI[chiave] = m.pop("prima")
-        elif not (nuova := _nel_pannello(m["nome"], m["numero"], False, "")):   # e' di un'altra mano, o non si lascia prendere
-            _MANI[chiave] = m
-            return m
-    if m.get("prima"):
-        _stacca(m.pop("prima"))
+    chiave, schede = _chiave(m["nome"]), [m, *m["altre"]]
+    nuova = next((x for x in schede if _viva(x) and x["target"] == davanti), None)   # e' tornato lui su una di prima: coi suoi numeri
+    if not nuova:
+        with _LOCK:
+            del _MANI[chiave]
+            if not (nuova := _nel_pannello(m["nome"], m["numero"], False, "")):   # e' di un'altra mano, o non si lascia prendere
+                _MANI[chiave] = m
+                return m
+    _passa(nuova, schede, m)
     try:   # da qui in poi «indietro» e' della pagina; prima di qui, si torna alla nostra
         nuova["inizio"] = int(_cdp("Page.getNavigationHistory", {}, nuova["sessione"], 10).get("currentIndex") or 0)
         era = _js(m, "/*jack:finestra*/({titolo: document.title, url: location.href})", 5) or {}
     except ErroreBrowser:
         era = {}
-    nuova["prima"] = m
     if azione != "guida":
         nuova["nota"] = (f"(E' la pagina che l'utente ha davanti adesso. Quella dove lavoravi prima, «{str(era.get('titolo') or m['etichetta'])[:60]}», {str(era.get('url') or '')[:120]} "
                          "e' rimasta aperta: se parlava di quella, ci torni con pc_browser_tasti «indietro».)")
@@ -767,11 +825,7 @@ def _riprende(m: dict, azione: str) -> dict:
 
 
 def _torna_a_prima(m: dict) -> dict:
-    prima = m.pop("prima")
-    with _LOCK:
-        _MANI[next(k for k, v in _MANI.items() if v is m)] = prima
-    _stacca(m)
-    prima["ultimo"] = time.time()
+    prima = _passa(m["altre"][0], [m, *m["altre"]])
     pannello.mostra(prima["target"])
     return {"ok": True, "testo": _elenco(prima, dopo=True, note="(CONTROLLO: sei tornato alla scheda di prima. Quella che aveva davanti l'utente e' rimasta aperta.)")}
 
@@ -2554,7 +2608,7 @@ def _vai_indietro(m: dict, passi: int) -> dict:
         _assesta(m, 4)
         return {"ok": True, "testo": _elenco(m, dopo=True, note="(CONTROLLO: sei tornato alla scheda di prima; l'altra la usa l'utente, ed e' rimasta aperta.)" if sua else
                                              "(CONTROLLO: ho chiuso la scheda e sei tornato a quella di prima.)")}
-    if passi < 0 and m.get("prima") and qui <= m.get("inizio", 0) and _viva(m["prima"]):
+    if passi < 0 and m["altre"] and qui <= m.get("inizio", 0) and _viva(m["altre"][0]):
         return _torna_a_prima(m)
     if not 0 <= qui + passi < len(voci) or str(voci[qui + passi].get("url")) == "about:blank":
         raise ErroreBrowser("Non c'è una pagina " + ("precedente" if passi < 0 else "successiva") + ": usa pc_browser_apri con l'indirizzo.")
@@ -2860,9 +2914,7 @@ def _esegui(azione: str, a: dict) -> dict:
         if not guida:
             cornice.azione("pannello" if _DOVE.get() else "browser")
         if nome == "apri":
-            _prima()
-            if (sua := _MANI.get(_chiave(chi))) and _viva(sua) and (sua.get("dell_utente") or sua["dove"] and not sua.get("guidata") and _l_ha_usata(sua)):
-                _lascia(sua)
+            _per_aprire(chi)
             m = _mano(chi, crea=True, etichetta=" ".join(str(a.get("etichetta") or "").split()),
                       attesa=min(30.0, float(a.get("attesa_turno") or 30)))
             m.pop("di_prima", None)
@@ -2874,7 +2926,7 @@ def _esegui(azione: str, a: dict) -> dict:
                 m["ultimo"] = time.time()
             else:
                 _prima(m)
-        if nome == "chiudi" and (m.get("dell_utente") or m["dove"] and _l_ha_usata(m)):
+        if nome == "chiudi" and not _libera(m):
             _lascia(m)
             return {"ok": True, "testo": "Quella scheda la usa l'utente: l'ho lasciata aperta."}
         if nome == "chiudi":
@@ -2917,7 +2969,7 @@ def _esegui(azione: str, a: dict) -> dict:
     except mano.Occupato:
         return {"ok": False, "errore": "L'utente sta usando il PC e non l'ha lasciato: chiedigli se puoi continuare."}
     except _Trattiene:
-        _lascia(m)
+        _STATO["cdp"].pagina(m["sessione"])["usata"] = True
         return _esegui(azione, a)
     except _Coprirebbe as exc:
         return {"ok": False, "occupato": exc.chi, "errore": str(exc)}
@@ -2940,8 +2992,11 @@ def chiudi(mani: list[dict]) -> None:
                 _chiudi_scheda(bersaglio)
             except ErroreBrowser:
                 pass
-        for sessione in [*(s for _t, s, sua in schede if sua), *(s for m in mani if m.get("prima") for s in _sessioni(m["prima"]))]:
+        for sessione in [s for _t, s, sua in schede if sua]:
             _sgancia(sessione)
+        for m in mani:
+            if m["altre"]:
+                _LIBERE[_chiave(m["nome"])] = _tiene(m["altre"])
         _aggiorna_frecce()
     if not _DOVE.get():
         _spegni_se_vuoto()
@@ -2972,14 +3027,11 @@ def da_capo() -> None:
     with _LOCK:
         _MOSTRATE.discard(insieme.chat_adesso())
         for n in range(1, MASSIMO_MANI + 1):
+            _aperta(f"m{n}")
             _PERSE.pop(_chiave(f"m{n}"), None)
-        for k in [k for k, m in _MANI.items() if m["chat"] == insieme.chat_adesso() and m.get("dove") and not _viva(m)]:
-            if prima := _MANI.pop(k).get("prima"):
-                _stacca(prima)
         mie = [m for m in _di_questa_chat() if m.get("dove")]
-        for m in mie:   # il primo sito che apre qui non porta via una pagina con qualcosa di non salvato, qualunque cosa faccia prima
-            for x in (m, m.get("prima") or {}):
-                x["resta"] = not x.get("guidata")
+        for x in (*(x for m in mie for x in (m, *m["altre"])), *_di_nessuna_mano()):   # il primo sito che apre qui non porta via una pagina con qualcosa di non salvato, qualunque cosa faccia prima
+            x["resta"] = not x.get("guidata")
         if len(mie) == 1 and not mie[0].get("guidata"):   # con piu' mani insieme, o con la guida accesa, ognuno sa gia' dov'e'
             mie[0]["di_prima"] = True
 
@@ -2987,14 +3039,14 @@ def da_capo() -> None:
 def riposa() -> None:
     """Finita la risposta le schede del pannello restano collegate (i numeri, «indietro»), ma non si credono piu' quella attiva: se no un sito segna come letti i messaggi arrivati
     mentre l'utente guardava altro, e non avvisa (27/12/2026). Si riaccende al primo gesto della richiesta dopo. E la freccia non serve piu': non si chiede piu' dove sta la pagina."""
-    for m in _di_questa_chat():
+    for m in (*_di_questa_chat(), *_di_nessuna_mano()):
         if m.get("dove") and not m.get("guidata") and _viva(m):
             m.update(riposa=True, mira=None, punta=None)
             _crede_attiva(m, False)
 
 
 def _crede_attiva(m: dict, si: bool) -> None:
-    for sessione in _sessioni(m):
+    for sessione in _sessioni({**m, "altre": []} if si else m):
         _loop().call_soon_threadsafe(_STATO["cdp_pannello"].zitto, "Emulation.setFocusEmulationEnabled", {"enabled": si}, sessione)
 
 

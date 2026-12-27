@@ -497,6 +497,47 @@ def nessuno_l_ha_usata() -> None:
         ver(poi["ok"] and f.schede == [mia] and arrivata in (da, "/posta"), f"Jack {che}: il sito dopo si apre li'", (arrivata, f.schede, r))
 
 
+def le_schede_non_si_ammucchiano() -> None:
+    """Guardare una pagina dell'utente e poi aprire un sito: sempre nella stessa scheda di Jack."""
+    sua, quante = f.apri(sito + "/posta"), []
+    for un_altra_richiesta in (False, True, False, True):
+        f.davanti = sua
+        nuova_richiesta()
+        letta = fai("leggi")
+        if un_altra_richiesta:
+            nuova_richiesta()
+        r = fai("apri", url=sito + "/accesso")
+        quante.append(len(f.schede))
+    ver(quante == [2, 2, 2, 2] and "Posta di Verdolini" in letta["testo"] and "«Accesso»" in r["testo"] and f.davanti != sua, "guarda la pagina dell'utente e poi apre un sito, quattro volte: la scheda di Jack e' una", (quante, r))
+    mia = f.davanti
+    f.chiudi(sua)
+    for a_meta in (False, True):
+        sua = f.apri(sito + "/posta")
+        nuova_richiesta()
+        fai("elementi")
+        f.chiudi(sua)
+        dette = [] if a_meta else [nuova_richiesta()]
+        if a_meta:
+            dette = [fai("clicca", nome="Accedi")]
+        r = fai("apri", url=sito + "/modulo")
+        ver(r["ok"] and f.schede == [mia] and (not a_meta or "non c'è più" in dette[0]["errore"]), f"e se l'utente ha chiuso la pagina che gli aveva fatto guardare{', a meta richiesta' if a_meta else ''}", (dette, r, f.schede))
+    f.chiudi(f.apri(sito + "/posta"))
+    sua = f.apri(sito + "/posta")
+    nuova_richiesta()
+    fai("elementi")
+    f.chiudi(sua)
+    nuova_richiesta()
+    r = fai("leggi")
+    ver("Prenotazione" in r["testo"].split("\n")[0] and f.davanti == mia and not b._MANI["A/m1"].get("dell_utente"), "chiusa la sua, davanti resta quella di Jack: la riconosce", r)
+    una, due = f.apri(sito + "/posta"), f.apri(sito + "/ferie")
+    for x in (una, due, una, mia, due):
+        f.davanti = x
+        nuova_richiesta()
+        fai("elementi")
+    r = fai("apri", url=sito + "/accesso")
+    ver(f.schede == [mia, una, due] and [f.js("location.pathname", x) for x in f.schede] == ["/accesso", "/posta", "/ferie"], "e girando fra due pagine dell'utente", (r, f.schede))
+
+
 def di_chi_e_la_scheda_nata() -> None:
     fai("apri", url=sito + "/modulo")
     mia = f.davanti
@@ -568,7 +609,17 @@ def mentre_ci_scrive() -> None:
             r = fai(che, **altro)
             filo.join()
             ver(r["ok"] and rimasta == [True] and f.davanti != sua, f"«{che}»: la pagina dove sta scrivendo non gli sparisce da davanti, e poi si va avanti", (r, rimasta, f.davanti == sua))
-        sempre[0], mano.ATTESA, m = True, 2, b._MANI["A/m1"]
+        f.scrive = False
+        nuova_richiesta()
+        fai("apri", url=sito + "/modulo")
+        mia = f.davanti
+        f.davanti = sua
+        f.scrive, sempre[0], mano.ATTESA = True, True, 2
+        dette = [fai("apri", url=sito + x) for x in ("/accesso", "/ferie", "/modulo")]
+        f.davanti = mia
+        dette.append(fai("apri", url=sito + "/accesso"))
+        ver([r["ok"] for r in dette] == [True, True, True, False] and "non l'ha lasciato" in dette[3]["errore"], "una pagina dopo l'altra nella scheda di Jack, che sta dietro: non aspetta chi ne usa un'altra; se scrive li' si'", dette)
+        m = b._MANI["A/m1"]
         dette = [fai("scorri", direzione="giu")]
         f.scrive = False
         dette.append(fai("scorri", direzione="su"))
@@ -727,7 +778,7 @@ def in_tanti() -> None:
     ver(not m.get("di_prima"), "la guida accesa resta dov'e'", m)
 
 
-PROVE = (carte_e_codici, chiusa_a_meta_lavoro, chiusa_fra_due_richieste, conferma_detta_in_chat, accesso_che_si_chiude, quella_che_ha_davanti, dopo_che_l_ha_usata, cambia_da_sola, nessuno_l_ha_usata, di_chi_e_la_scheda_nata, mentre_ci_scrive, il_secondo_sito_si_vede, quando_tocca_a_lui, dove_indica_la_freccia, come_sul_telefono, finito_il_lavoro, in_tanti)
+PROVE = (carte_e_codici, chiusa_a_meta_lavoro, chiusa_fra_due_richieste, conferma_detta_in_chat, accesso_che_si_chiude, quella_che_ha_davanti, dopo_che_l_ha_usata, cambia_da_sola, nessuno_l_ha_usata, le_schede_non_si_ammucchiano, di_chi_e_la_scheda_nata, mentre_ci_scrive, il_secondo_sito_si_vede, quando_tocca_a_lui, dove_indica_la_freccia, come_sul_telefono, finito_il_lavoro, in_tanti)
 
 eseguibile = b.trova_browser()
 if not eseguibile:
