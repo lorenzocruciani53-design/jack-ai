@@ -2601,7 +2601,7 @@ def _coi_passi(m: dict, a: dict, e: dict, testo: str) -> dict:
     chi, dove = str(e.get("n") or "")[:50], e.get("dove")
     detto = re.fullmatch(r"\D{0,3}(\d{1,3})(?:\s+[^\W\d_]{2,14})?", testo.strip())
     if not detto:
-        raise ErroreBrowser(f"«{chi}» è un numero che si cambia coi suoi «+» e «−»: in «testo» metti solo il numero.")
+        raise ErroreBrowser(f"«{chi}» è un numero che si cambia coi suoi «+» e «−»: rifai pc_browser_scrivi, e in «testo» metti solo il numero.")
     voluto = int(detto[1])
     a["_elemento"] = e
     _niente_cookie(m)

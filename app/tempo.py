@@ -620,7 +620,7 @@ def calcola(espressione: str, adesso: datetime | None = None) -> str | None:
                 else:
                     raise ValueError(pezzo)
                 continue
-            m = _TERMINE.match(" ".join(pezzo.split()))
+            m = _TERMINE.match(" ".join(pezzo.split())[:160])
             if not m or not base:
                 raise ValueError(pezzo)
             n, u = segno * _prodotto(m["n"]) * _prodotto(m["n2"] or "1"), m["u"].lower()
