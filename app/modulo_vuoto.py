@@ -76,6 +76,31 @@ def _il_suo_modulo(stato: dict) -> tuple[str, str] | None:
     return None
 
 
+def in_tre_e_avanti(stato: dict) -> tuple[str, dict] | None:
+    """Davanti c'e' solo «In quanti siete?» e «Avanti», e l'utente ha detto «siamo in tre, pensaci tu»: scegliere 3 e andare avanti non manda niente, e lo fa l'app. L'AI si fermava qui a raccontare come si fa,
+    tre volte su quattro (27/12/2026). Se c'e' da guardare prima come si paga meno, si aspetta che l'abbia guardato."""
+    chi = stato.get("elenco_davanti") or ("", "", "")
+    if chi[0] != "browser" or stato.get("quanti_scelti") or stato.get("rifiutato"):
+        return None
+    chiesto = str(estranei.intera(stato) or "")[:6000]
+    piano = liscio(chiesto).replace("’", "'")
+    if not _L_HA_CHIESTO.search(piano) or _COME.search(piano):
+        return None
+    from . import modulo_a_posto, sconto_chiesto   # solo qui: si appoggiano a questo
+    elenco = (stato.get("elenchi_pc") or {}).get(chi) or {}
+    avanti = [v[1] for v in elenco.values() if v[0] == "pulsante" and re.fullmatch(r"\W*(?:avanti|continua|prosegui|next|continue|weiter|siguiente|suivant|seguinte|continuar|continuer)\W*", liscio(v[1] or ""))]
+    campi = [v for v in elenco.values() if v[0] in (*_CAMPI, "menu a tendina", "casella", "scelta")]
+    if len(avanti) != 1 or len(campi) != 1:
+        return None
+    if stato.get("sconto_detto") and not any(sconto_chiesto._NE_PARLA.search(liscio(p.get("da") or "")) for p in ((stato.get("pagine_link") or {}).get(chi) or {}).values()):
+        return None
+    a = {"mano": int(chi[2]) if str(chi[2]).isdigit() else 1}
+    if not (cosa := modulo_a_posto.in_quanti(stato, "pc_browser_clicca", a, elenco, chiesto)):
+        return None
+    stato["quanti_scelti"] = True
+    return "pc_passi", {"dove": "browser", **a, "passi": [{"fai": "scrivi", "nome": cosa[0]["nome"], "testo": cosa[0]["testo"]}, {"fai": "clicca", "nome": avanti[0]}]}
+
+
 def a_lui(stato: dict, risposta) -> str:
     """Il modulo lo lascia riempire all'utente, che gliel'ha chiesto. "" = va bene."""
     if not isinstance(risposta, str) or not stato.get("pagine_link") or any(stato.get(k) for k in ("mandato_davvero", "moduli_spediti", "rifiutato", "senza_conferma", "detto_no")):

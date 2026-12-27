@@ -220,6 +220,10 @@ def subito(stato: dict) -> tuple[str, dict] | None:
     from . import gia_in_elenco, nomi_da_dentro, pezzi_per_prezzo   # solo qui: si appoggiano a questo
     if "pc_passi" in str(stato.get("nomi_attivi") or "") and (ritocca := gia_in_elenco.adesso(stato)):
         return ritocca
+    if "pc_passi" in str(stato.get("nomi_attivi") or "") and (stato.get("elenco_davanti") or ("",))[0] == "browser":
+        from . import modulo_vuoto   # solo qui: si appoggia a questo
+        if scelti := modulo_vuoto.in_tre_e_avanti(stato):
+            return scelti
     if stato.get("fila_di_ognuno"):   # il modulo di piu' persone, vuoto, e l'utente ha detto tutto di tutti (27/12/2026)
         from . import piu_persone
         return piu_persone.adesso(stato)

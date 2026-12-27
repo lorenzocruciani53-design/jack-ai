@@ -301,6 +301,18 @@ for perche, s_, r_ in (("voleva sapere come si fa", col_modulo("Come mi iscrivo 
                        ("ha detto di no", col_modulo(detto_no=True), A_TE), ("nessun modulo visto", col_modulo(campi=()), A_TE), ("ha finito", col_modulo(scritti_pc=["3"]), "Fatto: siete iscritti in tre, numero 4417."),
                        ("non si puo' proprio", col_modulo(), "Le iscrizioni sono chiuse dal 10 gennaio: non posso iscrivervi.")):
     ver(MV.a_lui(s_, r_) == "", f"zitto se {perche}", MV.a_lui(s_, r_))
+QUANTI = "1. link: Quote e sconti\n6. menu a tendina: In quanti siete? (contiene «1») (si sceglie tra: 2, 3, 4)\n7. pulsante: Avanti"
+def in_tre(chiesto=ISCRIVI, righe=QUANTI, **k):
+    return {**finestra(chiesto, righe, "browser"), "sul_pc": True, "nomi_attivi": "pc_passi pc_browser_clicca", **k}
+s_ = in_tre()
+fai_ = APS.subito(s_)
+ver(fai_ and fai_[0] == "pc_passi" and [(p["nome"], p.get("testo")) for p in fai_[1]["passi"]] == [("In quanti siete?", "3"), ("Avanti", None)], "«siamo in tre»: sceglie 3 e va avanti l'app", fai_)
+ver(MV.in_tre_e_avanti(s_) is None, "una volta sola")
+for perche, s_ in (("non ha detto in quanti", in_tre("Bisogna iscriversi su cammina.test, pensaci tu")), ("voleva sapere come si fa", in_tre("Siamo in tre: come faccio a iscrivermi?")), ("prima c'e' da guardare lo sconto", in_tre(sconto_detto=True)),
+                   ("ci sono altri campi", in_tre(righe=QUANTI + "\n8. campo di testo: Telefono")), ("il pulsante manda", in_tre(righe=QUANTI.replace("Avanti", "Iscriviti")))):
+    ver(MV.in_tre_e_avanti(s_) is None, f"non va avanti se {perche}")
+chi_ = in_tre()["elenco_davanti"]
+ver(MV.in_tre_e_avanti(in_tre(sconto_detto=True, pagine_link={chi_: {"https://cammina.test/quote": {"titolo": "", "voci": {}, "da": "Quote e sconti", "campi": []}}})), "guardate le quote, va avanti")
 # ---- «signora Ilaria Moro» e «signora Moro»: la stessa lettera, rifatta con un altro titolo (AI vera, 27/12/2026)
 import datetime as _dt  # noqa: E402
 
