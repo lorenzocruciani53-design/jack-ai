@@ -293,12 +293,15 @@ window.PannelloCode = (function () {
       mostraRiga(tipo, testo);
       if (!tipo && uscita.lastElementChild.firstChild.length > 200000) scegliT(t);
     }
-    // Legge le scritte di un programma finche' va: una richiesta aperta alla volta, che torna appena c'e' qualcosa. Ferma se non si guarda.
+    // Legge le scritte di un programma finche' va: una richiesta aperta alla volta, che torna appena c'e' qualcosa. Ferma se non si guarda; se pero'
+    // guardi un'altra sezione, per dieci minuti controlla con calma se ha finito: puo' aver cambiato i file che hai davanti (jackcode.js).
     async function segui(t) {
-      const id = sessioneT;
+      const id = sessioneT, da = Date.now();
+      let letto = 0;
       while (t.vivo && t.n && sessioneT === id) {
-        if (!visibileT(t)) { await new Promise((v) => setTimeout(v, 600)); continue; }
+        if (!visibileT(t) && !(visto && !document.hidden && Date.now() - da < 600000 && Date.now() - letto > 3000)) { await new Promise((v) => setTimeout(v, 600)); continue; }
         const r = await editor("attivita_leggi", { numero: t.n, chat: t.chat, da: t.da, attesa: 8 }).catch(() => null);
+        letto = Date.now();
         if (!r || r.status === 0) { await new Promise((v) => setTimeout(v, 2000)); continue; }
         if (!r.ok) { scriviT(t, "errore", await erroreDa(r)); t.n = 0; break; }
         const d = await r.json();
@@ -373,6 +376,8 @@ window.PannelloCode = (function () {
     });
     stop.addEventListener("click", () => { if (qui?.n) editor("attivita_ferma", { numero: qui.n, chat: qui.chat }); });
     uscita.addEventListener("click", () => { if (!String(getSelection())) campoT.focus({ preventScroll: true }); });
+    let ultime = true; // si vedono le ultime righe: allora si vedono anche tornando da un'altra sezione, dove intanto ne arrivano altre (vista)
+    uscita.addEventListener("scroll", () => { if (uscita.clientHeight) ultime = uscita.scrollHeight - uscita.scrollTop - uscita.clientHeight < 40; }, { passive: true }); // nascosta misura zero
 
     // ------------------------------------------------------------------ Attivita' in background
     const vistaA = pannello.querySelector(".pa");
@@ -445,7 +450,7 @@ window.PannelloCode = (function () {
       vista(v, aperto, tu) { // la vista davanti ("" = pannello chiuso). tu: vedi nuovoTerminale
         visto = aperto ? v : "";
         mostra(visto === "anteprima");
-        if (visto === "terminale") { if (!terminali.length) nuovoTerminale(); disegnaT(); if (tu) setTimeout(() => campoT.focus({ preventScroll: true }), 0); }
+        if (visto === "terminale") { if (!terminali.length) nuovoTerminale(); disegnaT(); if (ultime) uscita.scrollTop = uscita.scrollHeight; if (tu) setTimeout(() => campoT.focus({ preventScroll: true }), 0); }
         if (visto === "attivita") caricaAttivita();
       },
       cambiata() { // un'altra sessione o un'altra chat

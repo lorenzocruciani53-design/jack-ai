@@ -51,7 +51,7 @@ S.su["/api/code/editor"] = async (init) => {
   }
   if (b.azione === "attivita_avvia" && b.comando.includes("dormi")) return J({ ok: true, n: 5, comando: PC.dorme = b.comando });
   if (b.azione === "attivita_avvia" && PC.genera) { PC.genera(); return J({ ok: true, n: 7, accesa: true, comando: PC.dorme = b.comando }); }
-  if (b.azione === "attivita_leggi" && b.numero === 7) return J({ ok: true, n: 7, comando: PC.dorme, accesa: !!PC.lento, codice: 0, testo: "", da: 0, a: 0 });
+  if (b.azione === "attivita_leggi" && b.numero === 7) { const testo = PC.scrive || ""; PC.scrive = ""; return J({ ok: true, n: 7, comando: PC.dorme, accesa: !!PC.lento, codice: 0, testo, da: b.da, a: b.da + testo.length }); }
   if (b.azione === "attivita_leggi" && b.numero === 5) return J({ ok: true, n: 5, comando: PC.dorme, accesa: true, testo: "", da: 0, a: 0 });
   if (b.azione === "attivita_avvia") return J({ ok: true, n: 0, accesa: false, codice: 0, testo: "fatto " + b.comando, ...usata(b.comando.split(" ")[0]) });
   if (b.azione === "attivita_elenco") return J({ ok: true, attivita: [] });
@@ -1169,10 +1169,19 @@ pan.querySelector(".pt-riga input").value = "python lento.py";
 pan.querySelector(".pt-riga").requestSubmit();
 await finche(() => chieste("attivita_leggi") > prima);
 await menu("File");
-await finche(() => conto() === "1");
+await pausa(600); // l'elenco letto entrando e' gia' arrivato
+PC.scrive = "riga\n".repeat(200);
+await finche(() => !PC.scrive);
 PC.mod.s1 = ["app.js", "esito.csv"];
 PC.lento = false;
 ver(await finche(() => albero().includes("esito.csv")) && conto() === "2", "anche se finisce mentre guardi File: l'elenco si rilegge da solo", [albero(), conto()]);
+await menu("Terminale");
+const scritte = pan.querySelector(".pt-uscita"), fondo = () => scritte.scrollHeight - scritte.scrollTop - scritte.clientHeight;
+ver(await finche(() => scritte.scrollHeight > 1000 && fondo() < 40), "e tornando nel Terminale si vedono le ultime righe, arrivate intanto", [scritte.scrollHeight, fondo()]);
+scritte.scrollTop = 200;
+await pausa(100);
+await menu("File"); await menu("Terminale");
+ver(scritte.scrollTop === 200, "chi stava rileggendo piu' su resta dov'era", scritte.scrollTop);
 PC.genera = null;
 
 // ---- una pagina nata da un comando non si apre da sola
