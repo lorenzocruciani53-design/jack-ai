@@ -93,6 +93,27 @@ def _di_ognuno(elenco: dict, crude: dict, voci: dict) -> list[tuple[str, list[st
     return fuori
 
 
+def _pronti(nome: str, a: dict, elenco: dict, voci: dict, ognuno: list) -> tuple[str, str]:
+    """(che cosa c'e' nei menu', la fila dei gesti da completare)."""
+    nel_menu = {elenco[g["numero"]][1]: voci.get(pc_pagina.piano(g["nome"])) or [] for _c, _m, gesti in ognuno for g in gesti if g.get("testo") == "…" and elenco[g["numero"]][0] == "menu a tendina"}
+    passi = {"dove": "browser" if nome.startswith("pc_browser_") else "schermo", **({"mano": a.get("mano") or 1} if nome.startswith("pc_browser_") else {}), "passi": [g for _c, _m, gesti in ognuno for g in gesti][:40]}
+    return "".join(f" In «{k[:50]}» si sceglie tra: {', '.join(str(x)[:40] for x in v[:16])}." for k, v in list(nel_menu.items())[:3]), json.dumps(passi, ensure_ascii=False)[:5000]
+
+
+def appena_aperto(stato: dict, nome: str, a: dict, esito: str) -> str:
+    """Il modulo di piu' persone e' appena comparso, tutto vuoto: la fila da completare arriva subito e non solo quando si prova a mandarlo (AI vera, 27/12/2026: davanti a diciotto caselle vuote ha risposto «ho finito»). "" = niente."""
+    if nome not in ("pc_browser_clicca", "pc_browser_apri", "pc_browser_scrivi", "pc_browser_elementi", "pc_clicca", "pc_elementi") or not isinstance(esito, str) or esito.count("(di: ") < 4 or stato.get("piu_persone_dette"):
+        return ""
+    elenco, crude, voci = elenco_visto._elenco(stato, nome, a), elenco_visto.crude(stato, nome, a), elenco_visto.scelte(stato, nome, a)
+    ognuno = _di_ognuno(elenco, crude, voci)
+    if len(ognuno) < 2 or any(len(gesti) < 2 for _c, _m, gesti in ognuno) or any(elenco[n][0] in _CAMPI and elenco[n][2] for _c, nn in gruppi(elenco, crude) for n in nn):
+        return ""
+    stato["piu_persone_dette"] = True
+    menu, passi = _pronti(nome, a, elenco, voci, ognuno)
+    return (f"\n(Questo modulo e' per {len(ognuno)} persone, e ognuna ha le sue caselle, tutte ancora vuote.{menu} Si riempie in una fila sola, coi dati che ha detto l'utente al posto dei puntini; dove si sceglie fra due, metti quella giusta: "
+            f"pc_passi con {passi}\nQuello che l'utente non ha detto non inventarlo: chiediglielo. Guarda poi anche le altre domande della pagina, sotto alle persone.)")
+
+
 def fermo(stato: dict, nome: str, a: dict, elenco: dict, bottone: str) -> str:
     """Si sta per mandare il modulo di piu' persone: che cosa manca a ognuna. "" = niente, o l'ha gia' sentito e non e' cambiato niente."""
     crude, voci = elenco_visto.crude(stato, nome, a), elenco_visto.scelte(stato, nome, a)
@@ -104,9 +125,8 @@ def fermo(stato: dict, nome: str, a: dict, elenco: dict, bottone: str) -> str:
     if detto in gia or len(gia) >= QUANTI:
         return ""
     gia.append(detto)
-    nel_menu = {elenco[g["numero"]][1]: voci.get(pc_pagina.piano(g["nome"])) or [] for _c, _m, gesti in ognuno for g in gesti if g.get("testo") == "…" and elenco[g["numero"]][0] == "menu a tendina"}
-    passi = {"dove": "browser" if nome.startswith("pc_browser_") else "schermo", **({"mano": a.get("mano") or 1} if nome.startswith("pc_browser_") else {}), "passi": [g for _c, _m, gesti in ognuno for g in gesti][:40]}
+    menu, passi = _pronti(nome, a, elenco, voci, ognuno)
     return (f"NON PREMUTO: prima controlla. «{bottone[:40]}» non e' ancora partito: questo modulo e' per piu' persone, e a qualcuna manca qualcosa. {detto[:2500]}."
-            + "".join(f" In «{k[:50]}» si sceglie tra: {', '.join(str(x)[:40] for x in v[:16])}." for k, v in list(nel_menu.items())[:3])
-            + f" Riempi tutto in una fila sola, coi dati che ha detto l'utente al posto dei puntini (dove si sceglie fra due, metti quella giusta): pc_passi con {json.dumps(passi, ensure_ascii=False)[:5000]}\n"
+            + menu
+            + f" Riempi tutto in una fila sola, coi dati che ha detto l'utente al posto dei puntini (dove si sceglie fra due, metti quella giusta): pc_passi con {passi}\n"
               f"Quello che l'utente non ha detto non inventarlo: chiediglielo. Poi premi di nuovo «{bottone[:40]}».")

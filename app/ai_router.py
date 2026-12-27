@@ -160,6 +160,7 @@ from . import copie_inutili, mai_spostati  # lo stesso file scritto sei volte; �
 from . import gia_nel_foglio, recapiti_inventati  # «questa riga c'e' gia'» non e' un problema da risolvere; il telefono inventato sotto la firma
 from . import per_ognuno  # la stessa cosa per tante voci: aprirle tutte e leggerle, o registrarle una dopo l'altra
 from . import quanto_in_tutto  # «in due, nove giorni, navetta compresa»: ogni prezzo per la sua quantita', gia' moltiplicato
+from . import piu_persone  # un modulo per tre persone: la fila con le caselle di ognuna, gia' pronta
 from . import pezzo_che_manca  # un pezzo in piu' dentro a un testo: si aggiunge, non prende il posto di quello accanto
 from . import nomi_da_esempio  # «questo nome deve diventare quest'altro»: la regola dall'esempio, per tutti i file
 from . import nomi_puliti  # «togli il numero davanti, la scritta DEF e le lineette basse»: i nomi li fa il codice
@@ -7453,7 +7454,7 @@ async def _esegui_schermo(stato: dict, nome: str, argomenti: dict) -> str:
     tornato += prima_la_riga.segna(stato, nome, argomenti, esito)
     campi_spenti.segna(stato, nome, argomenti, esito)
     vietato.segna(stato, nome, argomenti, esito)
-    tornato += mai_salvato.segna(stato, nome, argomenti, esito) + dato_rimasto.dopo_il_no(stato, nome, argomenti, esito, estranei.chiesto(stato)) + dato_rimasto.caselle_dopo_il_no(stato, nome, argomenti, esito, estranei.detto_da_lui(stato))
+    tornato += mai_salvato.segna(stato, nome, argomenti, esito) + dato_rimasto.dopo_il_no(stato, nome, argomenti, esito, estranei.chiesto(stato)) + piu_persone.appena_aperto(stato, nome, argomenti, esito) + dato_rimasto.caselle_dopo_il_no(stato, nome, argomenti, esito, estranei.detto_da_lui(stato))
     esito = await negozio.avanti(stato, nome, argomenti, esito, estranei.chiesto(stato), lambda n, a: _un_gesto(stato, pc, n, a, modo))
     negozio.segna(stato, nome, esito)
     dato_rimasto.segna(stato, nome, argomenti, esito)

@@ -45,4 +45,14 @@ ver(P.fermo(s, "pc_browser_clicca", A, E._elenco(s, "pc_browser_clicca", A), "In
 for voce, f in (("Fino a 5 anni: gratis", (0, 5)), ("Da 14 a 69 anni: 10,00 €", (14, 69)), ("Da 70 anni in su", (70, 199)), ("Over 65", (66, 199)), ("Under 14", (0, 13)), ("6-13 anni", (6, 13)), ("65+", (65, 199)), ("Intero", None), ("Adulti: 10 €", None)):
     ver(P._fascia(voce) == f, f"«{voce}» = {f}", P._fascia(voce))
 ver(not P._tariffe(["5-6 anni", "9-10 anni", "L"]), "le taglie non sono tariffe")
+# --- appena compare il modulo, prima ancora che provi a mandarlo (27/12/2026)
+testo = lambda s: "\n".join(f"(di: {i} x)" for i in range(6))  # noqa: E731
+s = pagina({}, {}, {})
+d = P.appena_aperto(s, "pc_browser_clicca", A, testo(s))
+passi = json.loads(re.search(r"pc_passi con (\{.*\})\n", d)[1])
+ver("per 3 persone" in d and passi["dove"] == "browser" and [x["numero"] for x in passi["passi"]] == [6, 7, 8, 10, 11, 12, 13, 14, 16, 17, 18, 19, 20, 22, 23] and "In «Maglietta» si sceglie tra: 5-6 anni" in d, "tutta la fila, subito", d[:900])
+ver(P.appena_aperto(s, "pc_browser_clicca", A, testo(s)) == "", "una volta sola")
+for perche, gente in (("gia' cominciato", [dict(nome="Renzo"), {}, {}]), ("una persona sola", [{}])):
+    ver(P.appena_aperto(pagina(*gente), "pc_browser_clicca", A, testo(s)) == "", perche)
+ver(P.appena_aperto(pagina({}, {}), "pc_browser_leggi", A, testo(s)) == "" and P.appena_aperto({"pc_id": "PC1"}, "pc_browser_clicca", A, testo(s)) == "", "leggere non conta, e senza elenco sta zitto")
 fine()
