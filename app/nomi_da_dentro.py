@@ -13,6 +13,7 @@ solo una parola che sta in quel documento. Vengono prima l'esempio «X deve dive
 from __future__ import annotations
 
 import asyncio
+import collections
 import datetime
 import functools
 import itertools
@@ -277,7 +278,9 @@ def _forma(c: str) -> dict | None:
         return None
     di_piu = [*davanti, *pezzi, *fondo]
     fatta, ex = None, ""
-    for m in (*((s,) if (s := _SUBITO_DOPO.match(dopo)) else ()), *_DOPO_ESEMPIO.finditer(c)):
+    di_la = c[c.find(frase) + len(frase):] if frase and frase in c and not dopo.strip(" ,.)") else ""   # «…e la data della fattura? tipo Rossi 28-11-2026.»: l'esempio e' la frase dopo
+    di_la = _frasi(di_la.lstrip(" .!?;\n"))[:1]
+    for m in (*((s,) if (s := _SUBITO_DOPO.match(dopo) or di_la and _SUBITO_DOPO.match(di_la[0])) else ()), *_DOPO_ESEMPIO.finditer(c)):
         x = _fin_dove(m["x"]).strip()
         if x and re.search(r"[A-ZÀ-Ý\d]", x) and (fatta := _dall_esempio(x, di_piu)):
             ex = x
@@ -889,6 +892,31 @@ def _eccezione(f: dict, testo: str, senza_nome: bool) -> str:
     return ""
 
 
+# «Solo quelle che mi arrivano, quelle che faccio io lasciale stare» (27/12/2026): in una fattura elettronica si legge chi l'ha fatta, e l'utente e' il cliente di quasi tutte le altre
+_LE_MIE_NO = re.compile(r"\b(?:quelle|fatture|solo|soltanto)\b[^.;!?\n]{0,30}\bche (?:mi (?:arriv|mand|fann|invi)\w{1,5}|ricev\w{1,4}|ci (?:arriv|mand)\w{1,5})\b|\bnon (?:toccare |rinominare |cambiare )?(?:quelle|le fatture) (?:che (?:faccio|emetto|mando|ho fatto)|mie|emesse)\b|"
+                        r"\b(?:quelle|fatture) (?:che (?:faccio|emetto|mando|ho (?:fatto|emesso))(?: io)?|emesse da me|mie)\b[^.;!?\n]{0,20}\b(?:lascia\w{0,4}|no\b|non )", _I)
+_CHI_FA, _CHI_RICEVE = (re.compile(rf"(?m)^{k} \([^)\n]{{1,30}}\): (?P<n>[^\n]{{1,300}})$") for k in ("Fornitore", "Cliente"))
+_IL_SUO_NUMERO = re.compile(r"(?m)^[^\n|]{3,60} n\. (?P<n>[^\n]{1,40}?) del \d\d/\d\d/\d{4}$")
+
+
+def _fatte_da_lui(chiesto: str, testi: dict[str, str]) -> set[str]:
+    """Le fatture elettroniche che ha fatto l'utente, quando ha detto di lasciarle stare. Vuoto = non si capisce chi e' lui."""
+    if not _LE_MIE_NO.search(chiesto.replace("’", "'")):
+        return set()
+    chi = lambda m: liscio(p[0]) if m and (p := re.findall(r"P\. IVA \w+|C\.F\. \w+", m["n"])) else liscio(m["n"].split(" - ")[0]) if m else ""  # noqa: E731
+    due = {x: (chi(_CHI_FA.search(t[:2000])), chi(_CHI_RICEVE.search(t[:2000]))) for x, t in testi.items() if t.startswith("Fattura elettronica\n")}
+    clienti = collections.Counter(c for _f, c in due.values() if c)
+    lui, quante = clienti.most_common(1)[0] if clienti else ("", 0)
+    return {x for x, (f, _c) in due.items() if f == lui} if quante >= 2 and quante * 2 > len(due) else set()
+
+
+def _col_suo_numero(f: dict, gruppo: list[str], testi: dict, nome: str) -> dict[str, str]:
+    """Due fatture dello stesso fornitore e dello stesso giorno: ognuna col suo numero, che sta scritto dentro."""
+    numeri = {x: _pulito(m["n"]) for x in gruppo if testi[x].startswith("Fattura elettronica\n") and len(m_ := list(_IL_SUO_NUMERO.finditer(testi[x][:4000]))) == 1 and (m := m_[0])}
+    segno = f["segni"][-1] if f["segni"] and f["segni"][-1].strip() in ("_", "-") and " " not in f["segni"][-1] else " "
+    return {x: _lettere(f, f"{nome}{segno}n. {n}" if segno == " " else f"{nome}{segno}n{n}") for x, n in numeri.items()} if len({liscio(n) for n in numeri.values()}) == len(gruppo) else {}
+
+
 def componi(f: dict, file: list[str], testi: dict[str, str], chiesto="", scelte: dict | None = None) -> dict:
     """{"nomi": {file: nuovo}, "gia": [file che si chiamano gia' cosi'], "restano": {file: (perche', detto)}, "dubbi": [{"file", "quale", "fra"}], "vale": si e' capita almeno meta' dei documenti}."""
     chiesto, scelte = str(chiesto or "")[:6000], scelte or {}
@@ -896,6 +924,7 @@ def componi(f: dict, file: list[str], testi: dict[str, str], chiesto="", scelte:
     for parola in (f["esempio"], *(x["testo"] for x in f["pezzi"] if x["che"] == "fisso")):   # «es. FATTURA 2026-03-14 Verdolini», «la parola preventivo» non vogliono dire «le fatture», «i preventivi»
         senza_esempio = senza_esempio.replace(parola, " ") if parola else senza_esempio
     gambi, restano, dubbi, incerti, aggiunte = {}, {}, [], {}, {}
+    da_lasciare = da_lasciare | _fatte_da_lui(chiesto, {x: str(testi[x]) for x in file if x in testi})
     for x in file:
         if x in da_lasciare:
             restano[x] = ("detto", "l'ha detto l'utente")
@@ -969,6 +998,8 @@ def _in_piu(si: list[dict]) -> set[str]:
 def _distinti(f: dict, gruppo: list[str], testi: dict, nome: str, scelte: dict) -> tuple[dict[str, str], str, list[dict]]:
     """({file: nome} con la scritta dell'utente, perche' no, che cosa chiedere): «a quello con la data piu' recente aggiungi bis»."""
     elenco, regola = ", ".join(f"«{x}»" for x in gruppo), f["doppi"]
+    if not regola and (coi_numeri := _col_suo_numero(f, gruppo, testi, nome)):
+        return coi_numeri, "", []
     if not regola:
         return {}, f"{elenco} prenderebbero lo stesso nome, «{nome}», e l'utente non ha detto come distinguerli", []
     date, chiedere = {}, []
@@ -1254,6 +1285,9 @@ def sistema(stato: dict, a: dict, chiesto="") -> tuple[dict, str, str]:
             suoi[x] = n   # le regole non l'hanno trovato, lei si', e sono parole che li' dentro ci sono
         else:
             tolti.append(x)
+    esempio = {p for p in _parole_del_nome(fatto["forma"]["esempio"]) if not p.isdigit()} - {p for n in fatto["nomi"].values() for p in _parole_del_nome(n)} if fatto["forma"]["esempio"] else set()
+    if esempio and len(storti) > 1 and len(storti) == sum(x in fatto["nomi"] for x in file) and all(esempio & _parole_del_nome(n) and x in fatto["nomi"] for x, n in storti):   # «tipo Rossi 28-11-2026», e ha scritto Rossi su tutte (27/12/2026): i nomi giusti ci sono gia', non serve rifare la domanda
+        storti = []
     chiave = json.dumps(storti, ensure_ascii=False)
     if storti and chiave not in stato.setdefault("nomi_ripensati", set()):
         stato["nomi_ripensati"].add(chiave)
