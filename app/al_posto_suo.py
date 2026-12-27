@@ -438,13 +438,18 @@ _DICE_MESSI = re.compile(r"\b(?:inserit|registrat|aggiunt|riportat|compilat|segn
 _SCRIVONO = re.compile(r"scrivi|passi|ognuno|foglio|cambia|comando|crea_|modifica_|messaggio|impostazioni|testo|tasti")
 
 
+# «Nel foglio c'e' 127, ma la scheda dell'albero 9 dice 131», «la 12 e' vuota»: racconta com'e', non dice di averli messi. Rimandata indietro, un'AI ha preso quel 127 e l'ha scritto nella riga 12, che era da misurare (27/12/2026).
+_COM_E = re.compile(r"\b(?:c['’\s]\s?(?:è|e'|e’|era)|c['’]erano|ci sono|ce n['’]è|differen\w+|divers[oaie]|invece|vuot[oaie]|manca\w*|dice|there (?:is|was|are)|differ\w*|instead|empty|missing|says)\b|\bè (?:già )?\d", _I)
+
+
 def mai_scritti(stato: dict, risposta) -> list[str]:
     """I numeri che dice di aver inserito, letti in un foglio o in una pagina, e che nessuno strumento ha scritto. [] = va bene."""
     chiesto = estranei.intera(stato)
     if not isinstance(risposta, str) or not isinstance(chiesto, str) or not _METTERCI.search(chiesto) or not (m := _DICE_MESSI.search(risposta)) or re.search(r"\bnon\b[^.!?\n]{0,40}$", risposta[:m.start()]):
         return []
     fatti = stato.get("fatti_pc") or ()
-    numeri = list(dict.fromkeys(re.findall(r"(?<![\w.,/:-])\d{3,7}(?:[.,]\d{1,2})?(?![\w/:-])", risposta[:8000])))
+    detta = "\n".join(f for f in re.split(r"\n|(?<=[.!?;])\s", risposta[:8000]) if not _COM_E.search(f) or _DICE_MESSI.search(f))
+    numeri = list(dict.fromkeys(re.findall(r"(?<![\w.,/:-])\d{3,7}(?:[.,]\d{1,2})?(?![\w/:-])", detta)))
     letti = " ".join(str(t) for t in stato.get("letti_pc") or ())
     numeri = [n for n in numeri if n in letti and n not in chiesto and not re.fullmatch(r"(?:19|20)\d\d", n)]
     if len(numeri) < 2 or stato.get("media"):

@@ -104,6 +104,12 @@ async def guarda(stato: dict, a: dict, chiesto, chiedi) -> tuple[dict, str, str]
     letti = stato.get("documenti_letti") or {}
     if a["che"] == "compila":   # «compila» con dieci righe che nel foglio non ci sono ancora: se le schede col loro numero le ha gia' lette, si aggiungono (27/12/2026)
         nuove = [r for r in righe if _n(r[k]) not in c_e or not all(righe_vuote._vuota(v) for c, v in r.items() if str(c) != k)]
+        righe, tolte = schede_numerate.inventati(righe, k, _n, c_e, letti, chiesto)
+        if tolte:
+            detto = f"{'; '.join(tolte[:MASSIMO])}. Quella casella resta vuota: e' da misurare, e all'utente si dice cosi'."
+            if all(righe_vuote._vuota(v) or str(c_e.get(_n(r[k]), {}).get(str(c)) or "").strip() for r in righe for c, v in r.items() if str(c) != k):
+                return a, "", f"NON SCRITTO: {detto} Nel foglio non c'e' altro da riempire: rispondi all'utente."
+            return {**a, "righe": righe}, f"\n(Non ho scritto {detto})", ""
         if any(_n(r[k]) in c_e for r in nuove) or not nuove or not schede_numerate.a_posto(nuove, k, _n, c_e, letti, chiesto)[1]:
             return a, "", ""
         righe, a = nuove, {**{c: v for c, v in a.items() if c != "solo_vuote"}, "che": "aggiungi", "righe": nuove}

@@ -156,6 +156,30 @@ def a_posto(righe: list[dict], k: str, numero, c_e: dict, documenti: dict, chies
     return (sorted(fuori, key=lambda r: numero(r.get(k)) or 0), dette) if dette else (righe, [])
 
 
+def inventati(righe: list[dict], k: str, numero, c_e: dict, documenti: dict, chiesto) -> tuple[list[dict], list[str]]:
+    """(le righe senza quello che la loro scheda non dice, che cosa e' stato tolto). La circonferenza della 12 nessuno l'ha misurata, e un'AI ci ha messo il 127 della 9 (27/12/2026). Si guardano solo le righe del foglio con la
+    loro scheda, le caselle ancora vuote e le misure; un numero detto dall'utente resta."""
+    colonne = list(dict.fromkeys([*(c for r in c_e.values() for c in r)]))
+    lette = schede(documenti, colonne, chiesto, solo_numeri := di_numeri(c_e))
+    if len(lette) < 2:
+        return righe, []
+    loro, misure = {c.strip().lower(): c for c in colonne}, {c for c, (_r, u) in _colonne(colonne, solo_numeri).items() if u}
+    fuori, tolte = [], []
+    for r in righe:
+        n, nuova = numero(r.get(k)), dict(r)
+        for suo, v in r.items() if n in c_e and n in lette else ():
+            c, scritto = loro.get(str(suo).strip().lower()), str(v if v is not None else "").strip()
+            if str(suo) == k or c not in misure or not re.search(r"\d", scritto) or c in lette[n][0] or str(c_e[n].get(c) or "").strip():
+                continue
+            cifre = re.search(r"\d+", scritto)[0]
+            if any(re.search(rf"(?<!\d){cifre}(?!\d)", str(t)) for t in (lette[n][1], chiesto or "")):
+                continue
+            nuova[suo] = ""
+            tolte.append(f"«{c}» della {n}: in «{lette[n][2]}» non c'e', e {scritto[:20]} non e' suo")
+        fuori.append(nuova)
+    return (fuori, tolte) if tolte else (righe, [])
+
+
 def diverse(c_e: dict, documenti: dict, chiesto) -> list[str]:
     """«Quelli che ci sono gia' non toccarli», e la scheda del 9 dice un'altra misura: si lascia, ma si dice."""
     colonne = list(dict.fromkeys(c for r in c_e.values() for c in r))

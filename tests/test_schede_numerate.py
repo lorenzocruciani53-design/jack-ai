@@ -57,6 +57,16 @@ for che, righe in (("compila", [R(n) for n in range(1, 13)]), ("aggiungi", [R(n)
     detto = [str(m.get("content")) for v in volte for m in v if m.get("role") == "tool"]
     ver(dentro() == ATTESO, f"«{che}» con le righe vuote: in un colpo solo ci sono tutte, giuste", (dentro(), [d[:500] for d in detto]))
     ver(any("nel foglio «Pescaggio (cm)» e' 90" in d and "non ci sono i numeri 3, 6, 10, 12" in d for d in detto), "e gli dice che cosa resta", [d[-900:] for d in detto])
+# ---- la misura che nessuno ha preso, inventata col numero di un'altra scheda (AI vera, 27/12/2026)
+DOPO = {**C_E, **{n: dict(zip(C, v)) for n, v in GIUSTE.items()}}
+I = lambda r, chi=CHI: S.inventati(r, "N.", N._n, DOPO, SCHEDE, chi)  # noqa: E731, E741
+r_, t_ = I([R(9, "", "", "104", ""), R(5, "", "", "91", "")])
+ver(r_[0]["Pescaggio (cm)"] == "" and r_[1]["Pescaggio (cm)"] == "91" and len(t_) == 1 and "«Pescaggio (cm)» della 9" in t_[0], "il pescaggio della 9 non lo dice nessuno: resta vuoto", (r_, t_))
+ver(I([R(9, "", "", "140", "")], CHI + " Il pescaggio della 9 è 140.")[1] == [] and I([R(3, "Nora", "7", "88", "buono")])[1] == [], "detto dall'utente, o una riga senza scheda: si scrive")
+nuovo()
+testo, volte = H.jack(CHI, [("pc_foglio", {**F, "che": "compila", "righe": [R(n) for n in range(1, 13)]}), ("pc_foglio", {**F, "che": "compila", "righe": [R(9, "", "", "104", "")], "solo_vuote": True})], "Ho messo le barche nel foglio. Resta da misurare il pescaggio della 9, e le barche 3, 6, 10 e 12.")
+detto = [str(m.get("content")) for v in volte for m in v if m.get("role") == "tool"]
+ver(dentro() == ATTESO and any("NON SCRITTO" in d and "resta vuota" in d for d in detto), "nel foglio vero la casella resta vuota", (dentro(), [d[-400:] for d in detto]))
 t0 = time.time()
 for lungo in ("Barca 4\n" * 4000, "Numero 8: " + "x, " * 9000, "a" * 30000, "Barca " * 6000):
     S.schede({"x.txt": lungo}, C, CHI)
