@@ -320,14 +320,24 @@ def nella_lettera(stato: dict, chiesto, argomenti: dict, oggi: datetime.date | N
     giusto = elenco_nella_lettera.guarda(stato, str(chiesto or ""), argomenti, dentro, v, oggi) if si_puo else None
     storte = giusto["storte"] if giusto else []
     manca += giusto["mancano"] if giusto else []
+    quante_giuste = stato.setdefault("lettere_giuste", set())
     if not troppe and not manca and not storte:
+        quante_giuste.add(titolo)
         if titolo in stato.get("lettere_sbagliate", ()):   # rifatta giusta
             for note in ("righe_senza_posto", "righe_di_troppo"):
                 (stato.get(note) or {}).pop(titolo, None)
         return ""
+    nata = any(str(n).lower().startswith(titolo.lower()) for n in stato.get("messi_sul_pc") or ())   # giusta, e creata davvero: puo' averla fermata un altro controllo
+    if nata and titolo in quante_giuste and titolo not in stato.setdefault("lettere_gia_dette", set()):   # la prima era giusta, e una tappa dopo l'AI ne ha rifatta una sbagliata, accanto (27/12/2026, con un'AI vera)
+        stato["lettere_gia_dette"].add(titolo)
+        return (f"NON CREATO: «{titolo}» l'hai gia' scritta in questa risposta, con le scadenze giuste, ed e' gia' al suo posto. Questa invece le ha sbagliate: non rifarla."
+                + (f" Manca {', '.join(f'{_corto(d)}, {_bella(g)}' for d, g in manca[:6])}." if manca else "") + (f" Non ci va {', '.join(f'{_corto(d)}, {_bella(g)}' for d, g in troppe[:6])}." if troppe else "")
+                + " Se hai finito, rispondi all'utente.")
     if stato.get("scadenze_dette"):
         if si_puo:
             elenco_nella_lettera.sistema(stato, titolo, giusto, manca, troppe)
+            if giusto:
+                quante_giuste.add(titolo)
         return ""
     stato["scadenze_dette"] = True
     chi = lambda d: f" ({x})" if (x := (giusto or {}).get("chi", {}).get(d) or elenco_nella_lettera.chi_e(stato, d)) else ""  # noqa: E731

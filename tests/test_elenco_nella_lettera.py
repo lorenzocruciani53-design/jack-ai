@@ -244,4 +244,14 @@ r, volte = C.jack(TESTO, metti(CF.ATTESTATI, "Attestati"), scrivi(testo(lettera(
 ver(scritta() == [testo(lettera("\n".join(f"- {v}" for v in GIUSTE)))] and "Attenzione" not in r["reply"] and any("L'ho corretto io" in str(m.get("content")) for m in volte[-1]), "un file di testo: la mette a posto l'app", (scritta(), r["reply"][:300]))
 r, volte = C.jack(TESTO, metti(CF.ATTESTATI, "Attestati"), scrivi(testo(prosa)), scrivi(testo(prosa)), "Ho scritto la lettera.")
 ver(len(scritta()) == 1 and "Attenzione: in «lettera.txt» queste righe non ci sono: " in r["reply"], "un file di testo, in prosa: si dice in fondo, col nome del file", r["reply"][-500:])
+
+# ---- la lettera giusta c'e' gia': rifatta sbagliata una tappa dopo, nasceva accanto col «(2)» (27/12/2026, con un'AI vera)
+_s = stato(CF.ATTESTATI, CF.ATTESTATI_CHIESTO, "Attestati")
+_t = str(CF.lettera_acero(*GIUSTE).get("titolo") or "la lettera")
+ver(Q.nella_lettera(_s, CF.ATTESTATI_CHIESTO, CF.lettera_acero(*GIUSTE), OGGI) == "", "la prima e' giusta")
+ver("gia' scritta" not in Q.nella_lettera({**_s, "lettere_giuste": {_t}}, CF.ATTESTATI_CHIESTO, CF.lettera_acero(*BRINI), OGGI), "se poi non e' nata, non si dice che c'e' gia'")
+_s["messi_sul_pc"] = {_t.lower() + ".docx": "Documenti/Attestati/x.docx"}
+_no = Q.nella_lettera(_s, CF.ATTESTATI_CHIESTO, CF.lettera_acero(*BRINI), OGGI)
+ver("NON CREATO" in _no and "gia' scritta" in _no, "la seconda, sbagliata, non nasce", _no)
+
 C.fine()
