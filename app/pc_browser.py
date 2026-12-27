@@ -876,7 +876,8 @@ def _mano(nome: str, crea: bool = False, etichetta: str = "", attesa: float = 30
         _PERSE.pop(_chiave(nome), None)
     elif _DOVE.get() and (saputo := _PERSE.get(_chiave(nome))) is not None and not (saputo and azione in _GUARDANO):
         _PERSE[_chiave(nome)] = saputo or bool(azione)   # senza azione lo chiede il server per conto suo, e all'AI non lo dice
-        raise ErroreBrowser("La scheda dove lavoravi non c'è più (l'ha chiusa l'utente, o il sito): non ho toccato niente. Se serve riaprila con pc_browser_apri; per lavorare in quella che "
+        # Comincia cosi' perche' il server lasci rifare lo stesso gesto dopo aver guardato (ragionamento.Quaderno).
+        raise ErroreBrowser("Non ho toccato niente: la scheda dove lavoravi non c'è più (l'ha chiusa l'utente, o il sito). Se serve riaprila con pc_browser_apri; per lavorare in quella che "
                             "l'utente ha davanti guardala prima con pc_browser_elementi.")
     if _DOVE.get() and (m := _nel_pannello(nome, numero, crea, etichetta)):
         _PERSE.pop(_chiave(nome), None)
@@ -2641,7 +2642,7 @@ def _vai_indietro(m: dict, passi: int) -> dict:
     voci, qui = storia.get("entries") or [], int(storia.get("currentIndex") or 0)
     niente_prima = passi < 0 and all(str(v.get("url")) == "about:blank" for v in voci[:qui])
     if niente_prima and m["dietro"]:
-        lasciata, sessione, sua = m["target"], m["sessione"], m.get("dell_utente")
+        lasciata, sessione, sua = m["target"], m["sessione"], not _libera(m)
         _guarda_pagina(m, *m["dietro"].pop())
         if not sua:
             _chiudi_scheda(lasciata)
@@ -2970,12 +2971,8 @@ def _esegui(azione: str, a: dict) -> dict:
                 m["ultimo"] = time.time()
             else:
                 _prima(m)
-        if nome == "chiudi" and not _libera(m):
-            _lascia(m)
-            return {"ok": True, "testo": "Quella scheda la usa l'utente: l'ho lasciata aperta."}
         if nome == "chiudi":
-            chiudi([m])
-            return {"ok": True, "testo": f"{'Scheda' if m['dove'] else 'Finestra'} della mano {m['numero']} chiusa."}
+            return {"ok": True, "testo": _chiude(m)}
         if m.pop("riposa", False):
             _crede_attiva(m, True)
         _a_misura(m)
@@ -3023,6 +3020,29 @@ def _esegui(azione: str, a: dict) -> dict:
         return {"ok": False, "errore": str(exc)}
     except Exception as exc:  # noqa: BLE001 - un browser che non risponde non deve far cadere Jack
         return {"ok": False, "errore": f"Problema col browser di Jack ({exc.__class__.__name__}): riprova."}
+
+
+def _chiude(m: dict) -> str:
+    """Si chiude solo quello che ha aperto Jack e che l'utente non usa, e si dice sempre quale: con «Scheda della mano 1 chiusa» chi aveva detto «chiudi questa» credeva chiusa la sua. Se la mano
+    guardava una pagina dell'utente torna su quella di Jack: lasciata li', non la chiudeva piu' nessuno (27/12/2026)."""
+    titolo, resta = _pagina(m["target"])[0], "la usa l'utente: l'ho lasciata aperta."
+    if not _libera(m):
+        nostra = next((x for x in m["altre"] if _libera(x)), None)
+        if not nostra:
+            _lascia(m)
+            return f"NON CHIUSO: «{titolo}» {resta}"
+        _passa(nostra, [m, *m["altre"]])
+        return f"NON CHIUSO: «{titolo}» {resta} Quella che avevo aperto io, «{_pagina(nostra['target'])[0]}», c'è ancora: per chiuderla rifai questa stessa chiamata."
+    if not m["dove"]:
+        chiudi([m])
+        return f"Finestra della mano {m['numero']} chiusa."
+    # Con lei si chiudono quelle da cui viene, se l'utente intanto non ci e' tornato.
+    m["dietro"] = [(t, s, sua or _l_ha_usata({**m, "target": t, "sessione": s, "quadro": t, "mondi": {}})) for t, s, sua in m["dietro"]]
+    davanti = pannello.scheda_davanti(m["chat"])
+    nostre = {t for x in _di_questa_chat() for y in (x, *x["altre"]) for t, _s, sua in ((y["target"], "", y.get("dell_utente")), *y["dietro"]) if not sua}
+    altra = f" Quella davanti, «{_pagina(davanti)[0]}», {resta}" if davanti and davanti not in nostre else ""
+    chiudi([m])
+    return f"Chiusa «{titolo}», che avevo aperto io.{altra}"
 
 
 def chiudi(mani: list[dict]) -> None:

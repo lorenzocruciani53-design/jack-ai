@@ -7,7 +7,7 @@ os.environ.update(SECRET_KEY="t", JACK_SENZA_CORNICE="1", JACK_PC_DATI=tempfile.
 os.environ.update(DATI_LOCALI="", SUPABASE_URL="", SUPABASE_KEY="", OPENROUTER_API_KEY="", GROQ_API_KEY="", NVIDIA_NIM_API_KEY="", GOOGLE_API_KEY="", CLOUDFLARE_ACCOUNT_ID="", CLOUDFLARE_API_TOKEN="",
                   CLOUDFLARE_API_KEY="", ANTHROPIC_API_KEY="", R2_ACCOUNT_ID="")   # una prova passa dalle funzioni del server
 from websockets.sync.client import connect  # noqa: E402
-from app import come_la_vuole, dove_app, insieme, mano, pannello, pc_browser as b, pc_pagina as p, pc_schermo, sistema  # noqa: E402
+from app import come_la_vuole, dove_app, insieme, mano, pannello, pc_browser as b, pc_pagina as p, pc_schermo, ragionamento, sistema  # noqa: E402
 
 ok = True
 
@@ -224,7 +224,7 @@ def fai(che, /, **a) -> dict:
 
 def dal_server(chiesto: str):
     """Una richiesta nuova, dalle funzioni vere del server: al PC arriva anche quello che aggiunge lui. Ritorna come si usa uno strumento."""
-    from app import ai_router, collegamento_pc, ragionamento
+    from app import ai_router, collegamento_pc
 
     async def chiedi(_utente, _pc, azione, a=None, attesa=0, **_):
         return await asyncio.to_thread(arriva if azione.startswith("browser_") else pc_schermo.esegui, azione, dict(a or {}))
@@ -236,6 +236,12 @@ def dal_server(chiesto: str):
              "quaderno": ragionamento.Quaderno(chiesto), "pc_utente": [{"id": "pc1", "nome": "PC1", "acceso": True, "versione": "24", "sistema": "Windows"}], "luogo_pc": {"pc": "pc1", "tipo": "sessione"},
              "chieste": frozenset(), "chieste_pc": frozenset({"apri"}), "nomi_attivi": set()}
     return lambda strumento, **a: asyncio.run(ai_router._esegui_schermo(stato, strumento, {"mano": 1, **a}))
+
+
+def si_puo_rifare(r: dict) -> bool:
+    """Dopo aver guardato, lo stesso gesto e' quello giusto: il server non deve dire «hai gia' provato»."""
+    q = ragionamento.Quaderno("clicca Accedi")
+    return bool(q.registra("pc_browser_clicca", {"nome": "Accedi"}, f"Errore: {r['errore']}")) and not q.gia_fallito("pc_browser_clicca", {"nome": "Accedi"})
 
 
 def nuova_richiesta() -> None:
@@ -278,7 +284,7 @@ def chiusa_a_meta_lavoro() -> None:
     fai("apri", url=sito + "/modulo")
     f.chiudi(f.davanti)
     dette = [fai(che, **a) for che, a in GESTI]
-    ver(f.davanti == posta and f.js("toccata") == 0 and not any(r["ok"] for r in dette) and all("non c'è più" in r["errore"] for r in dette),
+    ver(f.davanti == posta and f.js("toccata") == 0 and not any(r["ok"] for r in dette) and all("non c'è più" in r["errore"] and si_puo_rifare(r) for r in dette),
         "chiusa la scheda di Jack, i suoi gesti non vanno in quella dell'utente", (f.js("toccata"), dette))
     r = fai("elementi")
     ver(r["ok"] and "Posta di Verdolini" in r["testo"] and fai("clicca", nome="Accedi")["ok"] and "Benvenuto" in f.js("document.body.innerText"), "se ci vuole lavorare prima la guarda, e poi puo'", r)
@@ -287,7 +293,7 @@ def chiusa_a_meta_lavoro() -> None:
     fai("apri", url=sito + "/modulo")
     f.chiudi(f.davanti)
     r, poi = fai("elementi"), fai("leggi")
-    ver(not r["ok"] and "non ho toccato niente" in r["errore"] and poi["ok"] and "Posta di Verdolini" in poi["testo"], "la prima volta lo dice anche a chi voleva solo guardare", (r, poi))
+    ver(not r["ok"] and "Non ho toccato niente" in r["errore"] and poi["ok"] and "Posta di Verdolini" in poi["testo"], "la prima volta lo dice anche a chi voleva solo guardare", (r, poi))
     da_capo()
     fai("apri", url=sito + "/modulo")
     f.chiudi(f.davanti)
@@ -393,7 +399,7 @@ def un_gesto_detto_subito() -> None:
     for che, a in (("clicca", {"nome": "Accedi"}), ("clicca", {"nome": "Accedi", "numero": 2}), ("scrivi", {"nome": "Cerca nella posta", "testo": "bolletta"}), ("copia", {"nome": "Accedi"})):
         nuova_richiesta()
         r = fai(che, **a)
-        ver(not r["ok"] and f"non c'è «{a['nome']}»" in r["errore"] and "«Posta di Verdolini»" in r["errore"] and "pc_browser_elementi" in r["errore"] and f.davanti == sua and f.js("toccata", sua) == 0,
+        ver(not r["ok"] and f"non c'è «{a['nome']}»" in r["errore"] and "«Posta di Verdolini»" in r["errore"] and "pc_browser_elementi" in r["errore"] and si_puo_rifare(r) and f.davanti == sua and f.js("toccata", sua) == 0,
             f"{che} «{a['nome']}», che nella scheda di Jack non c'e': non tocca niente, non la mette davanti e dice dov'e' l'utente", (r, f.davanti == sua))
     r = [fai("elementi"), fai("clicca", nome="Accedi")]
     ver("Posta di Verdolini" in r[0]["testo"] and r[1]["ok"] and "Benvenuto" in f.js("document.body.innerText", sua), "la guarda, e clicca li'", r)
@@ -533,6 +539,37 @@ def dopo_che_l_ha_usata() -> None:
     fai("elementi")
     r = fai("chiudi")
     ver(len(f.schede) == 1 and "lasciata aperta" in r["testo"], "nemmeno se prima la guarda", r)
+
+
+def chiude_solo_le_sue() -> None:
+    """«Chiudi questa», «chiudi la pagina che avevi aperto»: si chiude quella di Jack, e si dice sempre quale."""
+    fai("apri", url=sito + "/modulo")
+    mia, sua = f.davanti, f.apri(sito + "/posta")
+    nuova_richiesta()
+    r = fai("chiudi")
+    ver(f.schede == [sua] and "Chiusa «Prenotazione»" in r["testo"] and "«Posta di Verdolini», la usa l'utente" in r["testo"], "detto davanti alla pagina dell'utente chiude la sua, e dice quale delle due", (r, f.schede))
+    nuova_richiesta()
+    r = fai("chiudi")
+    ver(f.schede == [sua] and r["testo"].startswith("NON CHIUSO: «Posta di Verdolini»") and "rifai" not in r["testo"], "se non ne ha aperte, non ne chiude", r)
+    fai("apri", url=sito + "/modulo")
+    f.davanti = sua
+    nuova_richiesta()
+    fai("elementi")
+    quaderno, r = ragionamento.Quaderno("chiudi la pagina che avevi aperto"), fai("chiudi")
+    non_fatto = quaderno.registra("pc_browser_chiudi", {"mano": 1}, r["testo"])
+    ver(len(f.schede) == 2 and r["testo"].startswith("NON CHIUSO: «Posta di Verdolini»") and "«Prenotazione», c'è ancora" in r["testo"] and non_fatto and not quaderno.gia_fallito("pc_browser_chiudi", {"mano": 1}),
+        "se prima guarda quella dell'utente: non la chiude, il server lo conta non fatto, e Jack sa come chiudere la sua", (r, non_fatto))
+    r = fai("chiudi")
+    ver(f.schede == [sua] and f.davanti == sua and "Chiusa «Prenotazione»" in r["testo"], "e la chiude", (r, f.schede))
+    for che, gesto, indietro, restano, detto in (("non l'ha toccata nessuno", lambda mia, nata: None, False, [], "Chiusa «Accesso»"), ("l'utente e' tornato in quella di prima e ci ha scritto", lambda mia, nata: f.batte("Ciao", "[aria-label=Note]", mia), False, ["/modulo"], "Chiusa «Accesso»"),
+                                                 ("l'utente ci ha scritto, e Jack torna indietro", lambda mia, nata: f.tasto("a", 65, "a"), True, ["/modulo", "/accesso"], "l'altra la usa l'utente")):
+        da_capo()
+        fai("apri", url=sito + "/modulo")
+        mia = f.davanti
+        fai("clicca", nome="Entra col tuo account")
+        gesto(mia, f.davanti)
+        r = fai("tasti", tasti="indietro") if indietro else fai("chiudi")
+        ver([f.js("location.pathname", x) for x in f.schede] == restano and detto in r["testo"], f"una scheda nata da un clic: {che}", (r, f.schede))
 
 
 def cambia_da_sola() -> None:
@@ -756,7 +793,8 @@ def quando_tocca_a_lui() -> None:
         r = fai(che, **altro)
         testo = r.get("errore") or r.get("testo") or ""
         ver(detto in testo and "nel Browser accanto alla chat" in testo and "finestra della mano" not in testo and f.davanti == mia, f"«{detto}»: lo manda dove sta davvero, e gliela mette davanti", (r, f.davanti == mia))
-    ver("Scheda della mano 1 chiusa" in fai("chiudi")["testo"], "chiude una scheda, non una finestra")
+    r = fai("chiudi")["testo"]
+    ver("Chiusa «Controllo»" in r and "inestra" not in r and "avanti" not in r, "chiude una scheda, non una finestra, e dice quale", r)
 
 
 def dove_indica_la_freccia() -> None:
@@ -865,7 +903,7 @@ def in_tanti() -> None:
     ver(not m.get("di_prima"), "la guida accesa resta dov'e'", m)
 
 
-PROVE = (carte_e_codici, chiusa_a_meta_lavoro, chiusa_fra_due_richieste, conferma_detta_in_chat, accesso_che_si_chiude, quella_che_ha_davanti, un_gesto_detto_subito, indietro_e_della_pagina, dopo_che_l_ha_usata, cambia_da_sola, nessuno_l_ha_usata, le_schede_non_si_ammucchiano, di_chi_e_la_scheda_nata, mentre_ci_scrive, il_secondo_sito_si_vede, quando_tocca_a_lui, dove_indica_la_freccia, come_sul_telefono, finito_il_lavoro, in_tanti)
+PROVE = (carte_e_codici, chiusa_a_meta_lavoro, chiusa_fra_due_richieste, conferma_detta_in_chat, accesso_che_si_chiude, quella_che_ha_davanti, un_gesto_detto_subito, indietro_e_della_pagina, dopo_che_l_ha_usata, cambia_da_sola, nessuno_l_ha_usata, chiude_solo_le_sue, le_schede_non_si_ammucchiano, di_chi_e_la_scheda_nata, mentre_ci_scrive, il_secondo_sito_si_vede, quando_tocca_a_lui, dove_indica_la_freccia, come_sul_telefono, finito_il_lavoro, in_tanti)
 
 eseguibile = b.trova_browser()
 if not eseguibile:
