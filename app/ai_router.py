@@ -6446,9 +6446,10 @@ _CASELLA = parole_pc.CASELLA
 
 
 def _chat_sul_pc(stato: dict) -> dict:
-    """Come dire al PC di che chat e' una richiesta."""
+    """Come dire al PC di che chat e' una richiesta, e se arriva dal telefono: da li' si guarda lo schermo, e un sito fuori vista non si vedrebbe (pannello.py)."""
     chi = stato.get("chi") or (insieme.Chi(stato["conv_id"]) if stato.get("conv_id") else None)
-    return chi.argomenti if chi else {}
+    dal_telefono = {"telefono": True} if (stato.get("luogo_pc") or {}).get("telefono") else {}
+    return {**chi.argomenti, **dal_telefono} if chi else {}
 
 
 def _usa_schermo(stato: dict, pc_id: str) -> None:

@@ -57,6 +57,12 @@ asyncio.run(con_eventi(R._esegui_schermo(stato("a"), "pc_clicca", {"x": 1, "y": 
 pc, azione, a, attesa = chieste[-1]
 ver(azione == "schermo_clicca" and a["chat"] == "a" and a["titolo"] == "Titolo a" and 5 <= a["entro"] < attesa,
     "il gesto dice la chat e non comincia tardi", chieste[-1])
+for telefono in (True, False):   # dal telefono si guarda lo schermo: il PC deve saperlo, per aprire un sito dove si vede
+    s = stato("a")
+    s["luogo_pc"]["telefono"] = telefono
+    asyncio.run(R._chiedi_schermo(s, "pc1", "browser_apri", {"url": "verdolini.it"}))
+    a = chieste[-1][2]
+    ver(insieme.chi_da(a) == ("a", "Titolo a", telefono) and ("telefono" in a) == telefono, "e dice se si chiede dal telefono" if telefono else "da un computer niente di nuovo", a)
 ver([t for t, _ in eventi] == ["schermo-pc"], "schermo libero: nessun avviso, solo lo schermo da guardare", eventi)
 
 # --- il mouse serve a un'altra chat

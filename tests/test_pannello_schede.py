@@ -581,7 +581,16 @@ s, d = nuove("a")
 ver(si_ospita(s, "a") and not si_ospita(s, "mai vista"), "la sessione aperta si', una mai vista qui no")
 da = altrove(s, d)
 ver(si_ospita(s, "a", fermo=30.0), "Jack ci lavora anche se intanto l'utente guarda un'altra sessione")
-ver(not si_ospita(s, "a", fermo=3600.0) and si_ospita(s, "b", fermo=3600.0), "chi non tocca il PC da un'ora chiede dal telefono: come prima, solo quella aperta")
+ver(not si_ospita(s, "a", fermo=3600.0) and si_ospita(s, "b", fermo=3600.0), "da un'ora nessuno tocca il PC, l'utente sara' altrove: solo quella aperta")
+TELEFONO = {"fermo": 1e6, "telefono": True}
+ver(si_ospita(s, "b", **TELEFONO) and not si_ospita(s, "a", **TELEFONO), "chiesto dal telefono, dove si guarda lo schermo: solo quella aperta, che si vede")
+s.finestra.native.WindowState = "Minimized"
+ver(not si_ospita(s, "b", **TELEFONO) and si_ospita(s, "b", fermo=3600.0), "ma non con la finestra di Jack ridotta a icona")
+s.finestra.native.WindowState = "Normal"
+u.stili.clear()
+u.sopra = lambda x, y: 9
+ver(not si_ospita(s, "b", **TELEFONO), "e nemmeno se davanti c'e' un altro programma")
+u.sopra = lambda x, y: 1
 sua = s.rispondi({"fai": "nuova", "chat": "a"})["bersaglio"]
 x = next(iter(s.schede.values()))
 ver(sua and sua == x["bersaglio"] and s.scelta == {"a": x["n"]} and x["v"].Left == sb.FUORI and x["v"].Visible, "la scheda nasce fuori vista, e sveglia", s.scelta)

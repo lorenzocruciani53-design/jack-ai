@@ -13,7 +13,7 @@ import types
 RADICE = pathlib.Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(RADICE))
 os.environ.update(SECRET_KEY="t", JACK_SENZA_CORNICE="1", JACK_PC_DATI=tempfile.mkdtemp(prefix="jack_canale_pc_"))
-from app import mano, pannello  # noqa: E402
+from app import cornice, insieme, mano, pannello  # noqa: E402
 
 ok = True
 
@@ -76,6 +76,21 @@ mano._fermo_da = lambda: 42.0
 a = Finestra("a")
 ver(pannello.ospita("a") and a.chieste[-1] == {"fai": "ospita", "chat": "a", "fermo": 42.0}, "si dice anche da quanto nessuno tocca il PC", a.chieste)
 ver(not pannello.ospita("altra"), "una sessione che non ha: no")
+
+
+def lontano(**detto):
+    """Quello che la finestra sa di dov'e' l'utente, quando la richiesta arriva dal server."""
+    segno = insieme.ADESSO.set(insieme.chi_da({"chat": "a", "titolo": "Prova", **detto}))
+    pannello.ospita("a")
+    insieme.ADESSO.reset(segno)
+    return a.chieste[-1].get("telefono", False), a.chieste[-1]["fermo"]
+
+
+ver(lontano(telefono=True) > (True, 300), "dal telefono: l'utente non e' qui, anche se Jack ha appena mosso il mouse", a.chieste[-1])
+ver(lontano() == lontano(telefono="si") == (False, 42.0), "se no vale l'orologio: puo' chiedere da un altro computer, o da un Jack online di prima", a.chieste[-2:])
+remoto, cornice._remoto_ora = cornice._remoto_ora, lambda: True
+ver(lontano() > (True, 300), "ha chiesto dal PC, ma adesso segue lo schermo dal telefono", a.chieste[-1])
+cornice._remoto_ora = remoto
 sua = pannello.scheda_nuova("a")
 ver(sua == a.schede[-1] and pannello.scheda_davanti("a") == sua and pannello.posto(sua)["dpr"] == 1.25 and pannello.figlia(sua, 5.0) == "figlia", "fa quello che le si chiede")
 ver(a.chieste[-1]["dal"] == 5.0 and tutto("mai vista") == NIENTE, "di una scheda che non ha: niente")
@@ -118,7 +133,7 @@ ver((pannello.dove(sua), pannello.scrive_l_utente(sua), pannello.figlia(sua), pa
     "quello che non sa fare: come se non ci fosse")
 
 # ---- le mani di Jack: fuori vista la pagina si ferma due minuti dopo l'ultimo gesto, e guardarla o scorrerla aspettava mezzo minuto per dire che e' bloccata
-from app import insieme, pc_browser as pb  # noqa: E402
+from app import pc_browser as pb  # noqa: E402
 
 insieme.ADESSO.set(insieme.Chi("a"))
 suo = types.SimpleNamespace(chiuso=False, chiuse=set(), scaricati={}, pagina=lambda s: {"al_lavoro": 0, "domanda": None, "detti": [], "errori": []})
@@ -149,6 +164,29 @@ pb.cornice.passo, pb.cornice.esito, pb.pc_pagina.si_trova = lambda *x, **k: 0, l
 r = pb._col_motore("browser_aspetta", {"testo": "Pronto", "secondi": 600})
 ver("dopo 30" in r.get("testo", "") and 5 <= len(a.chieste) <= 10 and all(x["fai"] == "lavora" for x in a.chieste), "un'attesa di cinque minuti: ogni tanto, se no dopo due la pagina si addormenta e la scritta non arriva piu'", (r, a.chieste))
 pb.time = time
+
+# ---- un sito nuovo si apre dove l'utente lo vede, anche quando Jack stava gia' lavorando in una scheda di quella sessione
+qui, staccate, dove_apre = ["https://www.verdolini.it/carrello"], [], []
+pb._cdp = lambda metodo, p=None, *x, **k: staccate.append(p["sessionId"]) or {} if metodo == "Target.detachFromTarget" else {"targetInfo": {"url": qui[0]}}
+pb._esegui = lambda azione, a: dove_apre.append((pb._DOVE.get(), pb._chiave("m1") in pb._MANI)) or {"ok": True}
+
+
+def va(indirizzo, nome="apri"):
+    """(dove ci va, la mano tiene la sua scheda?)"""
+    una_mano("pannello")
+    pb._col_motore("browser_" + nome, {"url": indirizzo})
+    return dove_apre[-1]
+
+
+ver(va("https://altro.it/") == ("pannello", True), "la sessione si vede: la scheda che ha va bene", dove_apre)
+a.aperta, a.viste = "b", ()   # adesso sta in un riquadro accanto, o la richiesta arriva dal telefono
+ver(va("https://altro.it/") == ("", False) and staccate == ["S"], "non si vede piu': un altro sito si apre in una finestra a parte", (dove_apre, staccate))
+ver(a.schede and not [x for x in a.chieste if isinstance(x, dict) and x["fai"] == "chiudi"], "e quella scheda resta li', con quello che c'era")
+ver(va("orari treni") == ("", False), "anche una ricerca")
+ver(va("verdolini.it/ordini") == va("https://conto.verdolini.it/") == ("pannello", True), "nello stesso sito si continua dove l'utente e' gia' entrato", dove_apre[-2:])
+ver(va("", "clicca") == ("pannello", True), "e un clic va dove si stava lavorando")
+qui[0] = "about:blank"
+ver(va("file:///C:/segreto.txt") == ("pannello", True), "un indirizzo che non si apre non sposta niente", dove_apre[-1])
 
 shutil.rmtree(TMP, ignore_errors=True)
 print("TUTTO OK" if ok else "QUALCOSA NON VA")

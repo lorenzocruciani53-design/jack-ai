@@ -86,7 +86,7 @@ def chiedi(cosa: dict, attesa: float = ATTESA) -> dict | None:
     """Chiede una cosa alle finestre di Jack: vale la risposta di quella che ha la scheda, o la sessione. None = non ce n'e', o non rispondono."""
     canali, detta = _canali(), None
     if len(canali) > 1 and cosa.get("fai") in ("nuova", "davanti"):   # una scheda sola, nella finestra dove la sessione si vede adesso
-        si = [(c, r) for c, r in _tutte(canali, {"fai": "ospita", "chat": cosa.get("chat")}, 2) if r and r.get("si")]
+        si = [(c, r) for c, r in _tutte(canali, {"fai": "ospita", "chat": cosa.get("chat"), **_da_dove()}, 2) if r and r.get("si")]
         canali = [c for c, r in sorted(si, key=lambda x: not x[1].get("aperta", True))][:1]
     for _, r in _tutte(canali, cosa, attesa):
         if r and any(r.values()):
@@ -95,13 +95,20 @@ def chiedi(cosa: dict, attesa: float = ATTESA) -> dict | None:
     return detta
 
 
+def _da_dove() -> dict:
+    """Quello che la finestra di Jack deve sapere di dov'e' l'utente. Se chiede dal telefono, o segue lo schermo da li', non e' davanti al PC. Se no vale da
+    quanto nessuno tocca mouse e tastiera: puo' chiedere da un altro computer, e un Jack online di prima non dice nemmeno se e' al telefono."""
+    from . import cornice, insieme, mano
+    chi = insieme.ADESSO.get()
+    return {"fermo": 1e6, "telefono": True} if chi and chi.telefono or cornice._remoto_ora() else {"fermo": mano._fermo_da()}
+
+
 def ospita(chat: str) -> bool:
-    """La finestra di Jack puo' far vedere il browser di quella sessione? Se e' quella aperta, o se l'utente c'e' gia' stato e adesso guarda altro:
-    ma solo se e' davanti al PC (da quanto non lo tocca lo dice mano.py). Dal telefono no, li' si guarda lo schermo."""
+    """La finestra di Jack puo' far vedere il browser di quella sessione? Se e' quella aperta, o se l'utente c'e' gia' stato e adesso guarda altro.
+    Dal telefono si guarda lo schermo: solo se li' si vede davvero."""
     if not chat or not _canali():
         return False
-    from . import mano
-    return bool((chiedi({"fai": "ospita", "chat": chat, "fermo": mano._fermo_da()}, 2) or {}).get("si"))
+    return bool((chiedi({"fai": "ospita", "chat": chat, **_da_dove()}, 2) or {}).get("si"))
 
 
 def scheda_nuova(chat: str) -> str:

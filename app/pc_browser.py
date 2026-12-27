@@ -40,7 +40,7 @@ import time
 from contextlib import contextmanager
 from contextvars import ContextVar, copy_context
 from pathlib import Path
-from urllib.parse import quote_plus
+from urllib.parse import quote_plus, urlsplit
 
 from . import avvisi, cornice, gesti_delicati, insieme, mano, pannello, parole_pc, pc_guida, pc_pagina, ricordo, turno_schermo
 from .pc_pagina import chiama, piano
@@ -2588,6 +2588,24 @@ def _tutto_senza_copiati(x):
     return {k: _tutto_senza_copiati(y) for k, y in x.items()} if isinstance(x, dict) else x
 
 
+def _si_sposta(m: dict, a: dict) -> bool:
+    """Un altro sito, ma la scheda di questa mano adesso non si vede (la sessione sta in un riquadro accanto, o si chiede dal telefono): la lascia com'e', e il
+    sito si apre in una finestra a parte. Nello stesso sito no: li' l'utente e' gia' entrato, o ha riempito il carrello."""
+    def sito(indirizzo: str) -> list[str]:
+        return (urlsplit(indirizzo).hostname or "").split(".")[-2:]
+    segno = _DOVE.set(m["dove"])
+    try:
+        nuovo = sito(_indirizzo(str(a.get("url") or a.get("cosa") or "")))
+        if nuovo == sito(str(_cdp("Target.getTargetInfo", {"targetId": m["target"]}, attesa=5)["targetInfo"]["url"])):
+            return False
+        _lascia(m)
+        return True
+    except (ErroreBrowser, KeyError, ValueError):
+        return False
+    finally:
+        _DOVE.reset(segno)
+
+
 def _col_motore(azione: str, a: dict) -> dict:
     """Azioni «browser_*» (vedi pc_strumenti.esegui): ritorna {"ok": ...}. Prima sceglie il motore: quello dove c'e' gia' la mano,
     o il pannello di Jack Code se la finestra di Jack ha aperta questa sessione."""
@@ -2595,6 +2613,8 @@ def _col_motore(azione: str, a: dict) -> dict:
     gia = _MANI.get(_chiave(nome_mano(a.get("mano"))))
     if gia and _viva(gia):
         dove = gia.get("dove", "")
+        if dove and nome == "apri" and not pannello.ospita(chat) and _si_sposta(gia, a):
+            dove = ""
     else:
         dove = "pannello" if nome not in ("fine", "stato") and pannello.ospita(chat) else ""
     segno = _DOVE.set(dove)

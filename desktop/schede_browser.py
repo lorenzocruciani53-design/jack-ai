@@ -30,7 +30,7 @@ from urllib.parse import quote_plus
 FUORI = -20000          # una scheda che non si vede ma lavora sta qui: nascosta davvero, il motore smetterebbe di disegnarla
 LAVORO = 120            # secondi: per tanto una scheda usata da Jack resta sveglia anche se non si vede
 MASSIMO = 20            # schede in una sessione, e motori svegli in tutto
-VICINO = 300            # secondi: chi non tocca il PC da piu' tempo di cosi' chiede dal telefono
+VICINO = 300            # secondi: chi non tocca il PC da piu' tempo di cosi' probabilmente non e' li'
 _CORNICE = 0x08080088   # lo stile delle finestre di app/cornice.py (a strati, sempre sopra, senza fuoco): stanno sopra a tutto apposta
 _SITO = re.compile(r"(?i)^https?://[^\s]+$")
 _CERCA = "https://www.google.com/search?q="
@@ -458,21 +458,28 @@ class Schede:
             self.dillo({"che": "apri", "chat": s["chat"]})
 
     def _dove(self, s: dict) -> dict:
-        """Dove si vede la pagina, per la freccia di Jack: i pixel veri dello schermo, che sono quelli della cornice. {} = non e' la scheda davanti,
-        la finestra e' ridotta a icona, o nel mezzo ce n'e' un'altra: li' la freccia indicherebbe quella."""
-        v, casa, u, r = s["v"], self.finestra.native, _windows(), W.RECT()
-        if v.Left < 0 or not v.Visible or not v.Width or str(casa.WindowState) == "Minimized":
+        """Dove si vede la pagina, per la freccia di Jack. {} = non e' la scheda davanti, o non si vede: li' la freccia indicherebbe un'altra cosa."""
+        v = s["v"]
+        if v.Left < 0 or not v.Visible or not v.Width or not (r := self._in_vista(v)):
             return {}
+        w = r.right - r.left
+        return {"x": r.left, "y": r.top, "w": w, "h": r.bottom - r.top, "dpr": w / v.Width * self.scala * v.ZoomFactor}
+
+    def _in_vista(self, cosa) -> W.RECT | None:
+        """Dove sta sullo schermo, nei pixel veri: quelli della cornice. None = la finestra e' ridotta a icona, o nel mezzo ce n'e' un'altra."""
+        casa, u, r = self.finestra.native, _windows(), W.RECT()
+        if str(casa.WindowState) == "Minimized":
+            return None
         with _pixel_veri():
-            u.GetWindowRect(v.Handle.ToInt64(), ctypes.byref(r))
+            u.GetWindowRect(cosa.Handle.ToInt64(), ctypes.byref(r))
             w, h = r.right - r.left, r.bottom - r.top
             for a, b in ((0.5, 0.5), (0.2, 0.8), (0.8, 0.8)):   # dove c'e' la scheda della cornice si guarda un po' piu' in la'
                 sopra = u.GetAncestor(u.WindowFromPoint(W.POINT(int(r.left + w * a), int(r.top + h * b))), 2)
                 if sopra == casa.Handle.ToInt64():
                     break
                 if not sopra or u.GetWindowLongW(sopra, -20) & _CORNICE != _CORNICE:
-                    return {}
-        return {"x": r.left, "y": r.top, "w": w, "h": h, "dpr": w / v.Width * self.scala * v.ZoomFactor}
+                    return None
+        return r
 
     def _scrive(self, s: dict) -> bool:
         """L'utente ha la tastiera proprio in quella pagina? Non basta che Jack sia davanti: di solito scrive in chat, e li' Jack va avanti."""
@@ -729,10 +736,12 @@ class Schede:
 
     def rispondi(self, c: dict) -> dict:
         fai, chat = c.get("fai"), str(c.get("chat") or "")
-        if fai == "ospita":   # chi chiede dal telefono guarda lo schermo del PC: li' una scheda fuori vista non si vedrebbe
-            si = self._ospita(chat)
-            aperta = si and chat == self.chat   # con due finestre di Jack si sceglie quella dove la sessione si vede adesso
-            return {"si": aperta or si and float(c.get("fermo") or 0) < VICINO, "aperta": aperta}
+        if fai == "ospita":
+            aperta = chat == self.chat
+            si = self._ospita(chat) and (aperta or float(c.get("fermo") or 0) < VICINO)
+            if si and c.get("telefono"):   # guarda lo schermo del PC da li': non basta che la sessione sia aperta, Jack dev'essere in vista
+                si = bool(self._fa(lambda: self._in_vista(self.finestra.native)))
+            return {"si": si, "aperta": si and aperta}   # con due finestre di Jack si sceglie quella dove la sessione si vede adesso
         if fai == "nuova" and self._ospita(chat):
             s = self._fa(lambda: self._nuova(chat, davanti=not self._guida(chat), jack=True))
             s["pronta"].wait(10)
