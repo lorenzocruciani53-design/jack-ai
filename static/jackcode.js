@@ -2196,7 +2196,11 @@
     let d;
     try { d = JSON.parse(e.detail); } catch { return; }
     if (!sessione) return;
-    if (d.cambiati) d.cambiati.forEach(([percorso, azione]) => fileDiJack({ percorso, azione })); else qualcosaCambiato();
+    if (!d.cambiati) { qualcosaCambiato(); return; }
+    for (const [percorso, azione, ora] of d.cambiati) {
+      if (sessioneEd === sessione.id && fileEd.has(percorso)) fileEd.get(percorso).ora = ora;
+      fileDiJack({ percorso, azione });
+    }
   });
   function fileDiJack(d) {
     const p = String(d.percorso || "");
@@ -2255,7 +2259,7 @@
   const btnFinestra = vistaCodice.querySelector(".ec-finestra");
   let cartelleEd = new Map();     // cartella -> voci
   let aperteEd = new Set([""]);    // cartelle aperte nell'albero
-  let fileEd = new Map();          // percorso -> {testo, salvato, impronta, sparito, chat} (impronta: la versione che hai aperto; sparito: sul PC non c'e' piu'; chat: dove ci hai scritto)
+  let fileEd = new Map();          // percorso -> {testo, salvato, impronta (la versione che hai aperto), sparito (sul PC non c'e' piu'), ora (ha un altro nome), chat (dove l'hai aperto, o ci hai scritto)}
   let ordineEd = [];               // schede aperte
   let postiEd = new Map();         // percorso -> dov'eri: [testo, inizio e fine della selezione, scorrimento]
   let scorsoEd = [0, 0];           // lo scorrimento della casella: con File nascosto lei non lo dice e non lo cambia, si rimette quando torna davanti
@@ -2266,14 +2270,16 @@
   let consegnatoEd = false;        // il non salvato di questo riquadro non e' piu' suo: l'ha preso la pagina che va al suo posto, o hai scelto di perderlo
   const nonSalvato = (f) => !!f && f.testo !== f.salvato;
   const sporco = (p) => nonSalvato(fileEd.get(p));
+  const perso = (f) => !!f?.sparito && !f.ora;            // tolto da un comando, o da te: il suo testo c'e' solo qui
+  const soloQui = (f) => nonSalvato(f) || perso(f);
   const chiamaEditor = (azione, extra = {}) => api("/api/code/editor", { json: { progetto: sessione.id, azione, ...extra } });
 
-  // Le schede delle altre sessioni: cambiando sessione si mettono da parte, e tornando si ritrovano. Dei file non salvati c'e' il testo, con lo
-  // stesso oggetto (un salvataggio che stava andando finisce li'); gli altri si rileggono.
+  // Le schede delle altre sessioni: cambiando sessione si mettono da parte cosi' come sono (un salvataggio che stava andando finisce li'), e tornando si
+  // ritrovano subito. Quelle salvate si rileggono quando le guardi, come sempre.
   const daParteEd = new Map();     // sessione -> {file, ordine, attivo, aperte, posti}
   function mettiDaParteEd() {
     ricordaPostoEd();
-    if (sessioneEd && ordineEd.length) daParteEd.set(sessioneEd, { file: new Map([...fileEd].filter(([, f]) => nonSalvato(f))), ordine: ordineEd, attivo: attivoEd, aperte: aperteEd, posti: postiEd });
+    if (sessioneEd && ordineEd.length) daParteEd.set(sessioneEd, { file: fileEd, ordine: ordineEd, attivo: attivoEd, aperte: aperteEd, posti: postiEd });
   }
   // La casella e' una sola: cambiandole il testo il cursore andrebbe in fondo e la vista in cima.
   function ricordaPostoEd() {
@@ -2282,10 +2288,10 @@
   }
   const segnaScorsoEd = () => { if (aperto() && vista === "codice") scorsoEd = [edTesto.scrollTop, edTesto.scrollLeft]; };
   const scorriEd = (dove) => { [edTesto.scrollTop, edTesto.scrollLeft] = scorsoEd = dove; sincronizzaEd(); };
-  // Qualcosa di scritto e non salvato, qui o in un'altra sessione. Quelle eliminate non contano: la domanda tornerebbe per sempre.
-  // di: solo quello scritto in quella chat, o in una che non c'e' piu' (senno' non lo terrebbe nessuno).
+  // Qualcosa che c'e' solo qui, in questa sessione o in un'altra. Quelle eliminate non contano: la domanda tornerebbe per sempre.
+  // di: solo quello di quella chat, o di una che non c'e' piu' (senno' non lo terrebbe nessuno).
   const daSalvareEd = (di) => !consegnatoEd && [[sessioneEd, fileEd], ...[...daParteEd].map(([id, x]) => [id, x.file])].some(([id, file]) => (!di || di.project_id === id)
-    && [...file.values()].some((f) => nonSalvato(f) && (!di || f.chat === di.id || !conversazioni.some((c) => c.id === f.chat))) && conversazioni.some((c) => c.project_id === id));
+    && [...file.values()].some((f) => soloQui(f) && (!di || f.chat === di.id || !conversazioni.some((c) => c.id === f.chat))) && conversazioni.some((c) => c.project_id === id));
   // La pagina non si ricarica da sola (app-nuova.js, finestre.js) finche' c'e' qualcosa da salvare.
   const segnaDaSalvare = () => document.body.classList.toggle("file-da-salvare", daSalvareEd());
   // Una sessione senza messaggi con qualcosa da salvare non e' vuota (chatUsata in chat-base.js): il menu si ridisegna quando comincia, e quando smette.
@@ -2303,10 +2309,10 @@
     mostraFileEd(mie.attivo);
     if (mie.attivo && !attivoEd) apriFileEd(mie.attivo, false);
   }
-  // Un riquadro diventa la pagina (finestre.js): porta con se' le sue schede e quello che non hai salvato.
+  // Un riquadro diventa la pagina (finestre.js): porta con se' le sue schede e quello che c'e' solo qui.
   function portaViaEd() {
     mettiDaParteEd();
-    return [...daParteEd].map(([id, x]) => [id, { file: [...x.file], ordine: x.ordine, attivo: x.attivo, aperte: [...x.aperte] }]);
+    return [...daParteEd].map(([id, x]) => [id, { file: [...x.file].filter(([, f]) => soloQui(f)), ordine: x.ordine, attivo: x.attivo, aperte: [...x.aperte] }]);
   }
   function rimettiEd(dati) {
     if (!dati?.length) return;
@@ -2490,7 +2496,7 @@
     if (!fileEd.has(p)) {
       const letto = await leggiFileEd(p);
       if (!letto) return;
-      if (!fileEd.has(p)) fileEd.set(p, letto); // chiesto due volte di fila: vale la prima, ci stai magari gia' scrivendo
+      if (!fileEd.has(p)) fileEd.set(p, { ...letto, chat: conversazioneAttivaId }); // chiesto due volte di fila: vale la prima, ci stai magari gia' scrivendo
     } else ricaricaFileEd(p);
     if (!ordineEd.includes(p)) ordineEd.push(p);
     mostraFileEd(p);
@@ -2509,7 +2515,8 @@
     if (letto.testo !== undefined && !nonSalvato(f)) { Object.assign(f, letto); testoNuovoEd(p, letto.testo); }
     if (!!era === f.sparito) return;
     disegnaAlbero();
-    if (p === attivoEd) statoEd();
+    if (p === attivoEd) statoEd(); else segnaDaSalvare();
+    nelMenuEd();
   }
   // Il file aperto e' cambiato: il testo nuovo al posto del vecchio, con il cursore dov'era.
   function testoNuovoEd(p, testo) {
@@ -2586,8 +2593,9 @@
   }
 
   async function chiudiFileEd(p, senzaChiedere) {
-    if (!senzaChiedere && sporco(p) && !(await window.chiediConferma({ titolo: `Chiudere ${p.split("/").pop()}?`,
-      testo: "Ha modifiche non salvate: se lo chiudi adesso le perdi.", ok: "Chiudi senza salvare", pericolo: true }))) return;
+    const f = fileEd.get(p);
+    if (!senzaChiedere && soloQui(f) && !(await window.chiediConferma({ titolo: `Chiudere ${p.split("/").pop()}?`, ok: "Chiudi senza salvare", pericolo: true,
+      testo: perso(f) ? "Sul PC non c'è più: se lo chiudi adesso lo perdi." : "Ha modifiche non salvate: se lo chiudi adesso le perdi." }))) return;
     ordineEd = ordineEd.filter((x) => x !== p);
     fileEd.delete(p);
     postiEd.delete(p);
@@ -2595,7 +2603,7 @@
     if (attivoEd !== p) { segnaDaSalvare(); disegnaSchedeEd(); return; }
     const accanto = ordineEd.at(-1) || "";
     mostraFileEd(accanto);
-    if (accanto && !attivoEd) apriFileEd(accanto, false); // era fra quelle messe da parte: il testo si rilegge
+    if (accanto && !attivoEd) apriFileEd(accanto, false); // una che Jack ha aperto dietro, mai guardata: il testo si legge adesso
   }
 
   function coloraEd() {

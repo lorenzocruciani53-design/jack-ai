@@ -1136,10 +1136,10 @@ await apriFile("app.js");
 PC.disco.s1["main.js"] = PC.disco.s1["app.js"]; delete PC.disco.s1["app.js"];
 PC.mod.s1 = ["app.js", "main.js", "stile.css"];
 PC.come = { "app.js": { ...comandi, stato: "eliminato", ora: "main.js" }, "main.js": { ...comandi, stato: "spostato", era: "app.js" } };
-comando(["app.js", "sparito"], ["main.js", "nato"]);
+comando(["app.js", "sparito", "main.js"], ["main.js", "nato"]);
 ver(await finche(() => statoFile().startsWith("Non c'è più")) && schede() === "stile.css app.js!" && casella.value === "uno\ndue\ntre\n", "la scheda del file che non c'e' piu' resta, col suo testo, e lo dice", [statoFile(), schede(), casella.value]);
 ver(await finche(() => albero().includes("main.js")) && !albero().includes("app.js") && conto() === "3", "nell'elenco c'e' il nome nuovo e non quello vecchio", [albero(), conto()]);
-ver(!chiediDiUscire(), "non e' una modifica da salvare");
+ver(!chiediDiUscire(), "ha solo cambiato nome: non c'e' niente da salvare");
 batti("mia\n");
 ver(schede() === "stile.css app.js*!" && statoFile().startsWith("Non c'è più") && chiediDiUscire(), "se ci scrivi si', e resta detto", [schede(), statoFile()]);
 salva();
@@ -1193,6 +1193,19 @@ delete PC.disco.s1["app.js"];
 PC.come["app.js"] = { stato: "eliminato", quando: 9 };
 window.dispatchEvent(new Event("jack-seguita"));
 ver(await finche(() => schede() === "stile.css!"), "uno eliminato da Jack si chiude: con «Annulla» torna", schede());
+
+// ---- tolto da un comando il testo c'e' solo qui: non si perde cambiando sessione, ne' chiudendo
+ver(document.body.classList.contains("file-da-salvare") && chiediDiUscire(), "la pagina non si ricarica da sola, e chiudendola si chiede");
+await vai("B");
+await finche(() => albero().includes("main.py"));
+ver(chiediDiUscire(), "anche da un'altra sessione");
+await vai("A");
+ver(await finche(() => schede() === "stile.css!" && statoFile().startsWith("Non c'è più")) && casella.value === "body{}\n", "e tornando c'e' ancora, col suo testo", [schede(), statoFile(), casella.value]);
+const chiudiStile = async (si) => { pan.querySelector(".ec-scheda.attiva .ec-scheda-x").click(); await finche(finestra); const domanda = finestra()?.textContent; finestra()?.querySelector(si ? ".btn-confermo" : ".btn-annulla").click(); await pausa(100); return domanda; };
+const domanda = await chiudiStile(false);
+ver(/Sul PC non c'è più: se lo chiudi adesso lo perdi/.test(domanda) && schede() === "stile.css!", "chiudendo la scheda si chiede, e con Annulla resta", [domanda, schede()]);
+await chiudiStile(true);
+ver(!schede() && !chiediDiUscire() && !document.body.classList.contains("file-da-salvare"), "confermando si chiude, e non c'e' piu' niente da salvare", schede());
 PC.disco.s1["app.js"] = "uno\n";
 PC.come["app.js"] = {};
 
@@ -1201,6 +1214,7 @@ PC.disco.s1["risultato.csv"] = "x\n";
 PC.mod.s1 = ["app.js", "risultato.csv"];
 vista("codice").click();
 ver(await finche(() => albero().includes("risultato.csv")), "rientrando in File c'e'", albero());
+await apriFile("app.js");
 await pausa(600); // la rilettura per l'ultimo file cambiato arriva un attimo dopo: non e' di questo conto
 prima = chieste("modifiche");
 const letti = chieste("apri");

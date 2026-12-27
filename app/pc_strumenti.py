@@ -1004,8 +1004,8 @@ def modifiche(radice: Path, da: float = 0.0, chi: insieme.Chi | None = None, sue
             voce["piu"], voce["meno"], _ = _conta(base, adesso)
         if voci[0].get("azione") in _DAI_COMANDI:
             voce["comando"] = True
-        if voci[-1].get("azione") == "sparito":
-            voce["sparito"] = True   # la scheda aperta in File non si chiude: e' l'unica copia
+        if voce["stato"] == "eliminato" and voci[-1].get("azione") != "elimina":
+            voce["sparito"] = True   # non l'ha eliminato Jack, che ne tiene una copia: la scheda aperta in File non si chiude, e' l'unica
         if altre:
             voce["anche"] = _nomi(altre)
         esito.append((all(v.get("azione") in _DAI_COMANDI for v in voci), -float(voce["quando"] or 0), voce))
@@ -1140,7 +1140,8 @@ class DaUnComando:
             self.prima = _foto(radice)
 
     def fine(self, segna: bool = True) -> list[list[str]] | None:
-        """[[percorso, «nato» | «cambiato» | «sparito»]] di quelli segnati; None = non si sa. segna: no, se non e' nemmeno partito."""
+        """[[percorso, «nato» | «cambiato» | «sparito»]] di quelli segnati (di uno che ha cambiato nome, in fondo, quello nuovo); None = non si sa.
+        segna: no, se non e' nemmeno partito."""
         with _CHI_GUARDA, contextlib.suppress(ValueError):
             _GUARDANO.remove(self)
         if self.legge or not segna:
@@ -1184,7 +1185,7 @@ class DaUnComando:
                 for p, rel, segno in nuovi:
                     come = "nato" if p not in prima else "cambiato" if p in dopo else "sparito"
                     _annota(self.radice, rel, None, come, self.chi, segno, [], **nomi[rel])
-                    fatti.append([rel, come])
+                    fatti.append([rel, come, *([nomi[rel]["ora"]] if nomi[rel].get("ora") else [])])
                 return fatti
         _annota(self.radice, "", None, "comando", self.chi, None, [])  # nell'elenco si dice che puo' mancarne qualcuno
         return None
