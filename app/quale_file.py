@@ -187,6 +187,12 @@ def da_cercare(azione: str, a: dict, errore, chiesto) -> dict | None:
     return {"azione": "cerca", "cartella": sopra, "cerca": nome}
 
 
+def dove_cercarlo(cartella: str) -> list[str]:
+    """Li', e poi nella cartella sopra: mai in tutto «Documenti»."""
+    sopra = cartella.rpartition("/")[0]
+    return [cartella, *([sopra] if "/" in sopra else [])]
+
+
 def tra_questi(stato: dict, a: dict, trovati, chiesto, tutto) -> str:
     """Quello che c'e' con quel nome: due pratiche, e l'utente ha detto una = la domanda, gia' pronta; una sola = il suo nome intero. "" = non si sa."""
     cerco = da_cercare("sposta", a, "non esiste", tutto)
@@ -205,7 +211,8 @@ def tra_questi(stato: dict, a: dict, trovati, chiesto, tutto) -> str:
         voci = suoi   # «quella di Luisa»
     chiama = lambda x, v: f"«file»: [\"{v}\"], «cartella»: \"{x}\""  # noqa: E731
     if len(voci) == 1:
-        return f"NON FATTO: «{cerco['cerca']}» da solo non c'e', c'e' «{voci[0][1]}». Rifai la stessa chiamata con {chiama(*voci[0])}."
+        dove_sta = f"«{voci[0][1]}» non sta li', sta in {voci[0][0]}" if liscio(voci[0][1]) == liscio(cerco["cerca"]) else f"«{cerco['cerca']}» da solo non c'e', c'e' «{voci[0][1]}»"
+        return f"NON FATTO: {dove_sta}. Rifai la stessa chiamata con {chiama(*voci[0])}."
     comuni = sue & dette - _GENERICHE
     if not comuni or not _uno_solo(tutto, comuni):
         return ""

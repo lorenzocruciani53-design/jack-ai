@@ -142,7 +142,7 @@ for chiesto in ("Dalla pratica Bellini sposta la relazione fra le chiuse.", "Apr
     ver((P / "Aperte" / "Bellini Rosa" / "note.txt").exists(), f"vuole solo quel foglio: {chiesto}", com_e())
 
 # «sposta «Marchetti»», che non esiste: l'AI vera provava una cartella dopo l'altra, otto volte (27/12/2026)
-for file, da in (("Marchetti", "Documenti/Pratiche/Aperte"), ("Marchetti", "Documenti/Pratiche"), ("Documenti/Pratiche/Marchetti", "Documenti/Pratiche"), ("Aperte/Marchetti", "Documenti/Pratiche")):
+for file, da in (("Marchetti", "Documenti/Pratiche/Aperte"), ("Marchetti", "Documenti/Pratiche"), ("Documenti/Pratiche/Marchetti", "Documenti/Pratiche"), ("Aperte/Marchetti", "Documenti/Pratiche"), ("Marchetti", "Documenti/Pratiche/Chiuse"), ("Marchetti", "Documenti/Pratiche/Pratiche")):
     casa()
     prima = com_e()
     r, v = jack(CHIEDE, sposta(file, da), "Non la trovo.")
@@ -151,6 +151,9 @@ for chiesto, nome, giusta in (("La pratica Bellini è finita: spostala fra quell
     casa()
     r, v = jack(chiesto, sposta(nome), sposta(giusta), "Fatto.")
     ver(any(f"c'e' «{giusta}»" in str(m.get("content")) for m in v[-1]) and f"Pratiche/Chiuse/{giusta}" in com_e(), f"ce n'è una: le dice il nome intero ({giusta})", (com_e(), r["reply"][:200]))
+casa()
+r, v = jack("La pratica di Marchetti Luisa è finita: spostala fra quelle chiuse. Sta nei Documenti, in Pratiche.", sposta("Marchetti Luisa", "Documenti/Pratiche"), sposta("Marchetti Luisa"), "Fatto.")
+ver(any("«Marchetti Luisa» non sta li', sta in Documenti/Pratiche/Aperte" in str(m.get("content")) for m in v[-1]) and "Pratiche/Chiuse/Marchetti Luisa" in com_e(), "il nome è giusto e la cartella no: dice dove sta", com_e())
 casa()
 r, v = jack("La pratica Marchetti, quella delle finestre, è finita: spostala fra quelle chiuse. Sta nei Documenti, in Pratiche.", sposta("Marchetti"), "Guardo.")
 ver("Quale" not in r["reply"] and any("ce ne sono 2" in str(m.get("content")) for m in v[-1]), "ha detto altro per farla riconoscere: non chiede, dice di guardare dentro", r["reply"][:200])

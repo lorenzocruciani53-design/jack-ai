@@ -5563,8 +5563,11 @@ async def _quale_di_questi(stato: dict, pc: dict, azione: str, a: dict, esito: d
     """Quel nome non c'e': l'app cerca chi ce l'ha dentro al suo, e se sono due chiede quale (27/12/2026)."""
     if not (cerco := quale_file.da_cercare(azione, a, esito.get("errore"), estranei.intera(stato))):
         return ""
-    trovati = await collegamento_pc.chiedi(stato["username"], pc["id"], "file_pc", cerco, attesa=40)
-    return quale_file.tra_questi(stato, a, trovati.get("testo"), estranei.chiesto(stato), estranei.intera(stato)) if trovati.get("ok") else ""
+    for dove in quale_file.dove_cercarlo(cerco["cartella"]):   # l'aveva cercata in «Pratiche/Chiuse», e sta in «Pratiche/Aperte»
+        trovati = await collegamento_pc.chiedi(stato["username"], pc["id"], "file_pc", {**cerco, "cartella": dove}, attesa=40)
+        if trovati.get("ok") and (detto := quale_file.tra_questi(stato, a, trovati.get("testo"), estranei.chiesto(stato), estranei.intera(stato))):
+            return detto
+    return ""
 
 
 async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = False, suoi: dict | None = None) -> str:
