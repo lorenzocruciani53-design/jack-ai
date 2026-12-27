@@ -19,8 +19,14 @@ import re
 from . import come_la_vuole, date_campo, elenco_visto, pc_pagina
 
 _NEGA = re.compile(r"(?i)\b(?:non|nessun\w?|no|not|never|cannot|nicht|kein\w{0,2}|nie|ne|pas|sin|n[aã]o|nunca|jamais|senza|niente|nulla|nothing|nichts|impossibile|unable|failed|errore|error|fehler)\b|n['’]t\b|\bn['’]")
+# «Prenotazione effettuata», «Il tuo tavolo è riservato», «Numero prenotazione: 5521»: non erano una conferma, e a «Rigenera» il tavolo veniva prenotato un'altra volta (27/12/2026). Solo parole legate alla
+# cosa fatta: «Area riservata», «Questo tavolo è riservato», «Inserisci il numero di prenotazione» e «Ti aspettiamo in negozio» stanno anche nelle pagine che non confermano niente.
+_COSA_FATTA = (r"(?:prenotazione|iscrizione|registrazione|richiesta|domanda|candidatura|adesione|operazione)\s(?:(?:è|e['’])\sstata\s)?(?:effettuat|eseguit|presentat|inoltrat|trasmess)a\b|appuntamento\s(?:(?:è|e['’])\sstato\s)?fissato\b|"
+               r"(?:tu[oae]|tuoi|vostr[oaie]|su[oae]|suoi)\s(?:tavol[oi]|post[oi]|camer[ae]|camp[oi]|stanz[ae]|ombrellon[ei])\s(?:è|e['’]|sono)\s(?:stat[oaie]\s)?riservat[oaie]\b|your\s(?:table|room|seat|spot|place)s?\s(?:is|are|has\sbeen|have\sbeen)\sreserved\b|"
+               r"(?:(?:numero|codice|n\.|nr\.?|n°|riferimento)\s(?:di\s|della\s|d['’])?(?:prenotazione|ordine|pratica|richiesta|iscrizione|conferma)\s?:?|(?:booking|reservation|confirmation)\s(?:number|reference|code)\s?:?|(?:prenotazione|pratica|richiesta|iscrizione)\s(?:n\.?|nr\.?|n°|numero))"
+               r"\s?#?(?=[a-z-]{0,8}\d)[\w/-]{1,20}(?=\s{0,2}(?:[.!·|,;()–—\n-]|$))")
 _ACCETTATO = re.compile(r"(?i)\b(?:salvat|registrat|inviat|confermat|completat|ricevut|aggiunt|prenotat|spedit|inserit|aggiornat|modificat|grazie|a buon fine|riuscit|success|saved|sent|thank|received|confirmed|added|submitted|registered|"
-                        r"booked|updated|completed|gespeichert|gesendet|danke|erhalten|erfolgreich|guardad|enviad|gracias|recibid|enregistr|envoy|merci|reçu|salv[ao]\b|obrigad|recebid)")
+                        r"booked|updated|completed|gespeichert|gesendet|danke|erhalten|erfolgreich|guardad|enviad|gracias|recibid|enregistr|envoy|merci|reçu|salv[ao]\b|obrigad|recebid|" + _COSA_FATTA + ")")
 # «Non abbiamo cambiato niente: ne hai segnati 8» (25/12/2026): non l'ha preso, e Jack andava avanti.
 _SI_LAMENTA = re.compile(r"(?i)\b(?:non|niente|nessun\w?|nulla|nothing|not)\b[^.!?\n«»]{0,25}\b(?:cambiat|modificat|salvat|registrat|changed|saved)\w*|\b(?:hai|avete|è stato) superat|\bal massimo \d|\btropp[eiao]\b|\btoo (?:many|long|short)\b|obbligator|\bmancant|\bmanca(?:no)?\b|non (?:è |e' |sono )?(?:valid|corrett|riconosciut|trovat)|\berrore\b|\berrat[oaie]\b|dev(?:e|ono) (?:essere|avere|contenere|cominciare|iniziare)|"
                          r"\bdevi (?:inserire|scegliere|selezionare|compilare|accettare|scrivere)|\bcorregg|\bcontrolla (?:i|il|la|le|lo|che|di)\b|\briprova\b|\brequired\b|\bmissing\b|\binvalid\b|must (?:be|have|contain)|"
@@ -33,9 +39,17 @@ C_E_GIA = re.compile(
     r"\b(?:bereits|schon) (?:vergeben|belegt|vorhanden|registriert|gebucht|besetzt|verwendet|reserviert|angemeldet|eine?n?\b)|\bexistiert (?:bereits|schon)|"
     r"\bd[ée]j[àa] (?:pris|occup|r[ée]serv|enregistr|utilis|inscrit|une?\b)|\bexiste d[ée]j[àa]|"
     r"\bya (?:existe|est[áa] (?:ocupad|reservad|registrad|en uso|inscrit)|tiene un|hay un|ha sido (?:reservad|usad))|\bj[áa] (?:existe|est[áa] (?:ocupad|reservad|regist|em uso|inscrit)|tem um|h[áa] um|foi (?:reservad|usad)))(?![^.!?\n]{0,80}\?)")
-_CHIEDE_PRIMA = re.compile(r"(?i)^\W*(?:scriv(?:i|ere|ete)\b|digit(?:a|are|ate)\b|mett(?:i|ere|ete)\b|write|type|selezion(?:a|are|ate|i)|inserisc[ia]\w*|inserire|scegli\w*|compila\w*|indica(?:re)?|specifica(?:re)?|completa(?:re)? (?:il|la|i|le|tutt\w)|bisogna|occorre|prima (?:devi|bisogna|di)|nessun\w* .{1,40}selezionat\w*|"
+_CHIEDE_PRIMA = re.compile(r"(?i)^\W*(?:scriv(?:i|ere|ete)\b|digit(?:a|are|ate)\b|mett(?:i|ere|ete)\b|write|type|selezion(?:a|are|ate|i)|inserisc[ia]\w*|inserire|scegli\w*|compila\w*|indica(?:re)?|specifica(?:re)?|completa(?:re)? (?:il|la|i|le|tutt\w)|(?:registrati|accedi|iscriviti|entra) per (?:complet|conferm|conclud|continu|proced|prenot|termin)\w{1,8}|bisogna|occorre|prima (?:devi|bisogna|di)|nessun\w* .{1,40}selezionat\w*|"
                            r"please|select|enter|choose|fill|specify|you (?:must|need)|no .{1,40} selected|bitte|wählen|veuillez|sélectionnez|choisissez|seleccion\w+|elija|introduzca|selecione|escolha|informe)\b")
-_FINALE = re.compile(r"(?i)^(?:prend(?:i|ere|iamo)\s(?:(?:il|la|quest[oa]|un|una)\s|l['’]|quest['’]|un['’])?(?:appuntament|prenotazion|post[oi]\b|turn[oi]\b|bigliett)|prenot|conferm|invi|mand|registr|salv|iscriv|ordin|richied|aggiung|procedi|inseris|aggiorn|applica|book|reserv|confirm|submit|send|save|register|sign up|order|request|add|update|apply|envi|"
+# «Riserva il tavolo», «Completa la prenotazione», «Fissa appuntamento», «Inoltra la domanda», «Chiedi preventivo»: mandano via il lavoro come «Prenota» e «Invia», e la risposta della pagina non veniva letta (27/12/2026).
+# Solo col nome intero: «Completa il profilo», «Riserva naturale» e «Fissa in alto» no, e «Completa l'ordine» paga. Le stesse parole le legge mai_salvato._PARTE: l'app non li preme mai senza il si' dell'utente
+# (ultimo_clic.fa_partire); per questo con una parola da filtro nel nome («… di ricerca»), che li' vale come un filtro da premere e basta, restano com'erano.
+PARTONO_ANCHE = (r"(?:riserva(?:re)?\s(?:(?:ora|adesso|subito|qui|online|il|lo|la|i|gli|le|un|uno|una)\b|(?:l|un)['’])|fiss(?:a|are|iamo)\s(?:(?:il|lo|la|un|uno|una)\s|(?:l|un)['’]\s?)?(?:appuntament|visit|incontr|colloqui|consulenz|sopralluog)|"
+                 r"(?:(?:complet|finalizz)(?:a|are|iamo)|conclud(?:i|ere|iamo))\s(?:(?:la|il)\s|l['’]\s?)?(?:(?:tua|mia|sua)\s)?(?:prenotazion|iscrizion|richiest|domand|candidatur|adesion)|"
+                 r"(?:inoltr(?:a|are|iamo)|present(?:a|are|iamo)|trasmett(?:i|ere|iamo)|spedi(?:sci|re|amo))\s(?:(?:la|il|una|un)\s|l['’]\s?)?(?:(?:tua|mia|sua)\s)?(?:domand|richiest|candidatur|pratic|istanz|segnalazion|modul|reclam)|"
+                 r"chied(?:i|ere|iamo)\s(?:(?:il|un|una)\s|(?:l|un)['’]\s?)?(?:preventiv|appuntament|sopralluog|consulenz)|mi\siscrivo\b|complete\s(?:the\s|your\s|my\s)?(?:booking|reservation)|jetzt\s(?:buchen|reservieren))"
+                 r"(?!.{0,200}\b(?:price|range|filt(?:er|r)\w{0,6}|search|results|sort|ricerca|risultati)\b)")
+_FINALE = re.compile(r"(?i)^(?:" + PARTONO_ANCHE + r"|prend(?:i|ere|iamo)\s(?:(?:il|la|quest[oa]|un|una)\s|l['’]|quest['’]|un['’])?(?:appuntament|prenotazion|post[oi]\b|turn[oi]\b|bigliett)|prenot|conferm|invi|mand|registr|salv|iscriv|ordin|richied|aggiung|procedi|inseris|aggiorn|applica|book|reserv|confirm|submit|send|save|register|sign up|order|request|add|update|apply|envi|"
                      r"guard(?!(?:a|i|o|are|iamo|ate)\b)|solicit|pedir|réserv|envoy|enregistr|valid|buch|bestät|absend|send|speicher|bestell|reservier)")
 _CERCA = re.compile(r"(?i)^(?:cerca|trova|vai|filtra|search|find|go|filter|suchen|finden|buscar|rechercher|chercher|pesquisar)\b")
 _CAMPI = ("campo di testo", "area di testo")
@@ -54,10 +68,37 @@ def _frase(testo: str, dove: int) -> str:
     return re.split(r"[.!?;:\n«»]", testo[max(0, dove - 60):dove])[-1]
 
 
+# «Spiacenti, per la data inserita non ci sono posti disponibili», «Grazie, ma per questa data siamo al completo», «Posti esauriti», «Prenotazione rifiutata»: e' un no, senza la parola «errore» e anche con
+# una parola buona nella stessa frase: passavano per accettate, e a chi riprovava si rispondeva «è già fatto» (27/12/2026). «Lo staff al completo vi aspetta» e «posti quasi esauriti» non lo sono.
+_DICE_DI_NO = re.compile(
+    r"(?i)\b(?:siamo|è|e['’]|sono|risulta|tutto)\s(?:gi[àa]\s|ormai\s|tutto\s)?al\scompleto\b|(?<!quasi\s)\b(?:esaurit[oaie]|sold\sout|fully\sbooked|ausgebucht)\b|"
+    r"\bnon\s(?:ci\ssono|c['’]\s?(?:è|e['’])|abbiamo|restano|sono\srimast[ie])\s(?:pi(?:ù|u['’]?)\s|altr[ie]\s)?(?:post[oi]|tavol[oi]|camer[ae]|stanz[ae]|bigliett[oi]|turn[oi]|orari|date|disponibilit[àa])\b|"
+    r"\bnessun[oa]?\s(?:disponibilit[àa]|(?:post[oi]|tavol[oi]|camer[ae]|stanz[ae]|bigliett[oi]|turn[oi]|orari[o]?|dat[ae])\s(?:\w{1,12}\s){0,2}?(?:liber[oaie]|disponibil[ei]))\b|"
+    r"\bnon\s(?:è|e['’]|sono|risulta(?:no)?)\s(?:pi(?:ù|u['’]?)\s|al\smomento\s)?disponibil[ei]\b|\b(?:tavol[oi]|post[oi]|camer[ae]|camp[oi]|stanz[ae]|sal[ae]|dat[ae]|orari[oi]?|turn[oi]|giorn[oi])\s(?:\w{1,14}\s)?non\s(?:pi(?:ù|u['’]?)\s)?disponibil[ei]\b|"
+    r"(?<!hai\s)(?<!ho\s)(?<!ha\s)\b(?:rifiutat|respint)[oa]\b|\bno\s(?:availability|(?:tables?|seats?|rooms?|slots?|places?)\s(?:available|left))\b|\b(?:is|are)\s(?:not|no\slonger)\savailable\b|\bnicht\s(?:mehr\s)?verfügbar\b")
+_SE = re.compile(r"(?i)\b(?:se|qualora|quando|finch[eé]|(?:nel|in)\scaso|if|when|unless|in\scase|falls|wenn)\b")   # «Richiesta inviata. Se la data non è disponibile ti proponiamo un'altra»: e' un'ipotesi, non un no
+_INVITA = re.compile(r"(?i)registrati\s(?:per|o|oppure|qui|ora|adesso|subito|gratis|gratuitamente)\b")   # «Registrati per completare la prenotazione»: e' un invito, non «dati registrati»
+
+
+def _no_detti(t: str) -> list[int]:
+    """Dove quel testo dice di no davvero."""
+    return [m.start() for m in _DICE_DI_NO.finditer(t) if not _SE.search(_frase(t, m.start()))]
+
+
+def dice_di_no(testo) -> bool:
+    """«Posti esauriti», «Siamo al completo», «Nessun tavolo libero», «Prenotazione rifiutata»: la pagina dice che non si puo'."""
+    return bool(_no_detti(str(testo or "")[:4000]))
+
+
 def accettato(testo) -> bool:
-    """«Richiesta inviata», «saved»: si'. «Non è stata inviata», «was not sent»: no."""
+    """«Richiesta inviata», «saved»: si'. «Non è stata inviata», «was not sent»: no. E nemmeno «Richiesta ricevuta, ma il tavolo non è disponibile», «Grazie per la richiesta. Purtroppo siamo al completo» (un no
+    li' accanto) o l'invito «Registrati per completare la prenotazione»."""
     t = str(testo or "")[:4000]
-    return any(not _NEGA.search(p) and not _GIA.search(p) for p in (_frase(t, m.start()) for m in _ACCETTATO.finditer(t)))
+    buone = [m for m, p in ((m, _frase(t, m.start())) for m in _ACCETTATO.finditer(t)) if not _NEGA.search(p) and not _GIA.search(p) and not (not p.strip() and _INVITA.match(t, m.start()))]
+    if not buone:
+        return False
+    no = _no_detti(t)
+    return any(not any(m.start() - 80 <= dove <= m.end() + 200 for dove in no) for m in buone)
 
 
 def si_lamenta(testo) -> bool:
@@ -118,8 +159,9 @@ def della_pagina(bottone: str, esito: str, prima: list[str], dopo: list[str], el
     nuove = [r for r in dopo if r not in c_era and len(r) > 2]
     restano = _ancora_li(bottone, elenco_prima, elenco_dopo)
     dette = [*(a for a in avvisi if not any(a[:40] in r for r in nuove)), *nuove]
-    lamenti = [r for r in dette if si_lamenta(r) or restano and come_la_vuole.correzioni([r], elenco_dopo)[0]]   # «La targa va scritta tutta attaccata», e li' ci sono gli spazi: e' un no anche senza la parola «errore» (26/12/2026)
-    if any(accettato(r) for r in dette) and not (restano and lamenti):
+    presa = any(accettato(r) for r in dette)   # con una conferma accanto, «20:30 | Esaurita» e' l'elenco degli orari e non la risposta
+    lamenti = [r for r in dette if si_lamenta(r) or not presa and dice_di_no(r) or restano and come_la_vuole.correzioni([r], elenco_dopo)[0]]   # «La targa va scritta tutta attaccata», e li' ci sono gli spazi: e' un no anche senza la parola «errore» (26/12/2026)
+    if presa and not (restano and lamenti):
         return "", []
     ancora = [r for r in gia_dette if r in dopo and r not in dette]   # e' ancora scritto li': «il codice deve avere 8 cifre» non era piu' una riga nuova, e Jack non lo rileggeva (25/12/2026)
     if lamenti and (restano or not nuove or len(lamenti) * 2 >= len(nuove)):

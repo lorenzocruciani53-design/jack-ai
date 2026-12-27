@@ -107,6 +107,7 @@ ver(bool(volte), "se Jack ha detto che manca qualcosa non si risponde «già fat
 s, r, volte = due_giri(FATTO, "ma il campo da tennis l'hai prenotato davvero? controlla sul sito", *TUTTO, "Ho rifatto la prenotazione.")
 ver(len(s.partite) == 1 and G.FERMO in str(volte[-1]), "chiede se l'ha fatto, e l'AI rimandava il modulo uguale: fermata", (s.partite, r))
 ver("Attenzione: era già fatto, e non l'ho ripetuto." in r, "e la verità sta in fondo alla risposta", r)
+ver("non l'ho premuto" not in r, "senza aggiungere che «Prenota il campo» non è stato premuto e che non è salvato: era già partito (27/12/2026)", r)
 s, r, volte = due_giri(FATTO, "prenota di nuovo lo stesso campo, uguale", *TUTTO, "Fatto, ce ne sono due.")
 ver(len(s.partite) == 2, "«di nuovo»: lo vuole", (s.partite, r))
 G._FATTI.clear()
@@ -226,6 +227,89 @@ s = Circolo()
 r, volte = jack(s, CHIESTO + ". e mandatemi pure le novità del circolo", APRE, [C("Prenota")], [*DATI, C("Mandatemi le novità del circolo")], [C("Prenota il campo")], FATTO)
 ver(s.spunta, "chi le vuole, invece, le riceve", s.gesti[-6:])
 ver(modulo_a_posto._bottone({"nome": "casella: Mandatemi le novità"}) == "" and modulo_a_posto._bottone({"nome": "pulsante: Manda il modulo"}) == "Manda il modulo", "una casella non è mai «il pulsante che sta per premere»")
+
+# ---- quello che ha trovato chi ha riletto (27/12/2026)
+# «me ne servono due», «prenotalo due volte»: la seconda la vuole lui. Prima veniva fermata, con «era già fatto, e non l'ho ripetuto».
+for detto in ("me ne servono due, fanne una identica", "prenotane due, non una sola", "raddoppia la prenotazione", "ne voglio 2, prenota ancora", "fammi la stessa prenotazione, ce ne vogliono due", "serve un campo in più, uguale", "prenotalo due volte", "fanne un duplicato",
+              "fammene due", "book it twice"):
+    ver(bool(G._UN_ALTRO.search(G._detto(detto))), f"ne vuole un altro: {detto}")
+for detto in (CHIESTO, "sì, prenota pure", "ok", "sì, grazie", "ma il campo da tennis l'hai prenotato davvero? controlla sul sito", "conferma la prenotazione per 4 persone", "prenota una camera doppia per sabato", "per le persone 4 va bene"):
+    ver(not G._UN_ALTRO.search(G._detto(detto)), f"non ne chiede un altro: {detto[:60]}")
+for detto in ("me ne servono due, fanne una identica", "prenotalo due volte, siamo in otto e ci servono due campi"):
+    s, r, volte = due_giri(FATTO, detto, *TUTTO, "Fatto, ho prenotato anche il secondo campo.")
+    ver(len(s.partite) == 2 and "Attenzione" not in r, f"«{detto[:40]}»: la seconda parte, e non si dice «era già fatto»", (s.partite, r))
+
+
+# Il giorno e l'ora si scelgono con un link, e nel modulo restano nome e telefono: domenica aveva «gli stessi dati» di sabato, e non partiva.
+class Orari(Circolo):
+    ORE = ["sabato 9 gennaio ore 17:00", "domenica 10 gennaio ore 10:00"]
+    campi = [("campo di testo", "Nome e cognome"), ("campo di testo", "Telefono"), ("pulsante", "Prenota il campo")]
+    scelto = ""
+
+    def voci(self):
+        if self.dove == "/prenota":
+            return [("link", "Cambia orario", ""), *((t, n, f"(contiene «{self.dentro[n]}»)" if self.dentro.get(n) else "") for t, n in self.campi)]
+        return [("link", o, "") for o in self.ORE] if self.dove == "/" else [("link", "Home", "")]
+
+    def righe(self):
+        if self.dove == "/fatto":
+            return ["Campo prenotato", self.partite[-1]["quando"], f"Prenotazione CT-{100 + len(self.partite)}"]
+        return ["Scegli un orario libero", *self.ORE] if self.dove == "/" else [f"Hai scelto: {self.scelto}", "Nome e cognome", "Telefono"]
+
+    def fai(self, azione, a):
+        if azione == "browser_clicca":
+            voci, nome = self.voci(), str(a.get("nome") or "").partition(": ")[2] or str(a.get("nome") or "")
+            t, n, _d = voci[int(a["numero"]) - 1] if a.get("numero") else next((v for v in voci if v[1] == nome), ("", "", ""))
+            if t == "link" and n in self.ORE:
+                self.dove, self.scelto, self.dentro = "/prenota", n, {}
+                return self.pagina(f" (CONTROLLO: adesso sei su «{self.TITOLO}» ({self.CASA}/prenota).)")
+            if t == "pulsante":
+                self.dentro = {**self.dentro, "quando": self.scelto}
+        return super().fai(azione, a)
+
+
+SABATO = "prenotami il campo da tennis su circolo-verdolini.test sabato 9 gennaio alle 17, a nome Dario Lupi, 333 5550142"
+CHI_E = [S("Nome e cognome", "Dario Lupi"), S("Telefono", "333 5550142")]
+PRESO = "Ho prenotato il campo per sabato 9 gennaio alle 17: prenotazione CT-101."
+
+
+def col_link(detto, quale):
+    """Sabato e' prenotato; poi l'utente dice «detto», e l'AI sceglie l'orario numero «quale» e rimanda il modulo con lo stesso nome e lo stesso telefono."""
+    G._FATTI.clear()
+    s = Orari()
+    jack(s, SABATO, APRE, [C(Orari.ORE[0])], CHI_E, [C("Prenota il campo")], PRESO)
+    r, volte = jack(s, detto, APRE, [C(Orari.ORE[quale])], CHI_E, [C("Prenota il campo")], "Prenotato.", "Prenotato.", prima=[{"role": "user", "content": SABATO}, {"role": "assistant", "content": PRESO}], stessa_chat=True)
+    return s, str(r.get("reply")), volte
+
+
+for detto in ("adesso prenotami il campo domenica 10 alle 10, stessi dati", "prenota il campo da tennis per domenica 10 gennaio alle 10 a nome Dario Lupi, 333 5550142"):
+    s, r, volte = col_link(detto, 1)
+    ver([p["quando"] for p in s.partite] == Orari.ORE and "Attenzione" not in r, f"un altro giorno, scelto con un link: parte ({detto[:45]})", (s.partite, r))
+for detto, perche in ((SABATO, "la stessa frase un'altra volta"), ("ma il campo l'hai prenotato davvero? controlla sul sito", "chiede solo se e' fatto"), ("allora prenotalo: sabato 9 alle 17", "ripete il giorno di prima")):
+    s, r, volte = col_link(detto, 0)
+    ver(len(s.partite) == 1 and G.FERMO in str(volte[-1]), f"lo stesso giorno, con lo stesso link, resta fermato: {perche}", (s.partite, r))
+for prima, adesso, altro in ((SABATO, "adesso prenotami il campo domenica 10 alle 10, stessi dati", True), (SABATO, "ho detto alle 18", True), (SABATO, "prenotalo anche per cena", True), (SABATO, "sì, prenota pure per sabato 9 alle 17", False),
+                             (SABATO, "prenotalo per le 17:00 di sabato", False), (SABATO, "ma il campo l'hai prenotato davvero?", False), (SABATO, SABATO, False), ("", "", False)):
+    ver(G._altro_giorno(prima, adesso) is altro, f"{'un altro giorno o un' + chr(39) + 'altra ora' if altro else 'niente di nuovo'}: {adesso[:50]}")
+
+
+# Il sito prende il modulo e risponde di no con parole gentili: non e' «fatto», e a chi riprova non si dice «è già fatto: il sito ha risposto «Spiacenti…»».
+class Pieno(Circolo):
+    no = ()
+
+    def righe(self):
+        return list(self.no) if self.dove == "/fatto" else super().righe()
+
+
+for no in (["Spiacenti, per la data inserita non ci sono posti disponibili"], ["Grazie, ma per questa data siamo al completo"], ["Richiesta ricevuta, ma il campo non è disponibile: scegli un altro orario"], ["Grazie per la richiesta", "Sabato 9 gennaio siamo al completo"]):
+    G._FATTI.clear()
+    s = Pieno()
+    s.no = no
+    r, volte = jack(s, CHIESTO, *TUTTO, "Il sito dice che non c'è posto.")
+    ver(not G._FATTI and G.risposta("prova_diverso", "c1", "sì, prenota pure", CHIESTO, "Il sito dice che non c'è posto. Riprovo?") == "", f"«{no[0][:45]}»: un no gentile non e' una prenotazione fatta", dict(G._FATTI))
+    r, volte = jack(s, CHIESTO, *TUTTO, "Il sito dice ancora che non c'è posto.", stessa_chat=True)
+    ver(len(s.partite) == 2 and G.FERMO not in str(volte[-1]) and "già fatto" not in str(r.get("reply")), "   e chi riprova non si sente dire che è già fatto", (len(s.partite), r.get("reply")))
+G._FATTI.clear()
 
 # ---- veloce anche con testi enormi
 t0 = time.perf_counter()

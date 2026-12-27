@@ -82,7 +82,7 @@ def _righe(dice) -> list[str]:
 
 def spedito(stato: dict, a: dict, bottone: str, elenco: dict, nuove: list[str], adesso: dict) -> None:
     """Il sito ha preso il modulo («Posti prenotati»). elenco: la pagina prima di premere; adesso: quella dopo."""
-    if not any(ha_risposto.accettato(r) for r in nuove) or ha_risposto.di_contorno(stato, bottone):
+    if not any(ha_risposto.accettato(r) for r in nuove) or any(ha_risposto.dice_di_no(r) for r in nuove) or ha_risposto.di_contorno(stato, bottone):   # «Grazie» e, sotto, «Siamo al completo»: nel dubbio non e' fatto
         return
     _segna(stato, {"quando": time.time(), "turno": _turno(stato), "detto": _detto(estranei._richiesta(stato)), "dove": quanti_nel_modulo._sito(stato, a), "bottone": bottone[:80], "dice": _righe(nuove), "valori": _valori(elenco),
                    "ancora": any(v[0] == "pulsante" and v[1] and ha_risposto.finale(v[1]) and not ha_risposto.di_contorno(stato, v[1]) for v in adesso.values())})
@@ -128,6 +128,8 @@ def _da_il_via(detto) -> bool:
 
 
 _UN_ALTRO = re.compile(r"\b(?:altr[oaie]|un altr[oa]|anche|pure (?:per|il|la|a)|di nuovo|nuov[oaie]|second[oaie]|ancora un\w{0,2}|rif[aà]\w{0,8}|rimand\w{0,8}|ripet\w{0,8}|riprov\w{0,8}|ripren\w{0,8}|un['’ ]?altra volta|la stessa cosa|lo stesso|poi|dopo|prossim\w{1,3}|successiv\w{1,3}|"
+                       r"(?:due|tre|\d) volte|identic[oaie]|ugual[ei]|duplic\w{0,6}|raddoppi\w{0,6}|(?:ne|ce ne|me ne) (?:voglio|vogliamo|vogliono|serv\w{1,6}|occorr\w{1,6}) (?:due|tre|\d)|"   # «me ne servono due, fanne una identica», «prenotalo due volte» (27/12/2026)
+                       r"(?:prenota|ordina|prendi|manda|invia|iscrivi|registra|aggiungi|metti|riserva|fan|famme)ne (?:due|tre|\d)|twice|"
                        r"rest(?:o|a|ante|anti|ano)|rimanent\w{1,2}|another|again|one more|new|second|next|other|also|too|rest|noch|nochmal\w{0,2}|neue\w?|weitere\w?|andere\w?|zweite\w?|auch|encore|autre\w?|nouve(?:au|lle)\w?|deuxième|aussi|"
                        r"otr[oa]s?|de nuevo|nuev[oa]s?|segund[oa]|también|outr[oa]s?|de novo|nov[oa]s?|também)\b", re.I)
 _NON_FINITO = re.compile(r"\b(?:non (?:riesco|posso|ci riesco)\b|can't|cannot|unable to|kann (?:es |das |ich )?nicht|ne (?:peux|parviens)|no (?:puedo|consigo)|não (?:posso|consigo)|non (?:sono|ci sono) riuscit\w|non (?:ho|è stato) (?:potuto|possibile)|manca(?:no)?\b|resta(?:no)? da|devo ancora|non ancora|couldn't|could not|still (?:need|have) to|missing|noch nicht|fehlt|pas encore|il manque|todavía no|falta(?:n)?|ainda não)", re.I)
@@ -221,6 +223,17 @@ def _uguale(r: dict, adesso: dict, almeno: int) -> bool:
     return len(pieni) >= min(almeno, max(1, sum(not c.startswith(_SI) for c in r["valori"]))) and all(r["valori"][c] == adesso[c] for c in comuni)
 
 
+# «Adesso prenotami il campo domenica 10 alle 10», dopo quello di sabato: il giorno si sceglie con un link, nel modulo restano nome e telefono, e sembravano «gli stessi dati» (27/12/2026).
+_QUANDO = re.compile(r"\d{1,12}|\b(?:lunedi|martedi|mercoledi|giovedi|venerdi|sabato|domenica|oggi|domani|dopodomani|stamattina|stasera|stanotte|mattina|pomeriggio|sera|pranzo|cena|"
+                     r"monday|tuesday|wednesday|thursday|friday|saturday|sunday|today|tomorrow|tonight|morning|afternoon|evening|lunch|dinner)\b")
+
+
+def _altro_giorno(prima: str, adesso: str) -> bool:
+    """Adesso nomina un giorno, un'ora o un numero che nella richiesta di quella volta non c'era: e' un'altra prenotazione, anche se i campi del modulo sono gli stessi."""
+    dice = lambda t: {x.lstrip("0") for x in _QUANDO.findall(pc_pagina.piano(t))} - {""}   # noqa: E731
+    return bool(dice(adesso) - dice(prima))
+
+
 def fermo(stato: dict, nome: str, a: dict) -> str:
     """Sta per premere «Prenota i posti», e quella prenotazione l'ha gia' fatta. "" = si preme."""
     if nome not in ("pc_browser_clicca", "pc_clicca_elemento") or a.get("testo") or not ha_risposto.finale(a.get("nome")) or stato.get("modo") == "piano" or not (fatti := _di(_chat(stato))):
@@ -240,7 +253,7 @@ def fermo(stato: dict, nome: str, a: dict) -> str:
         return ""
     if si and (gia := a_posto(_chat(stato), detto, suo, ultima)) and suoi[-1] in gia:
         r = suoi[-1]
-    elif not (r := next((r for r in reversed(suoi) if r["turno"] != turno and (sito or uguale(r)) and _uguale(r, adesso, 1 if uguale(r) else 3)
+    elif not (r := next((r for r in reversed(suoi) if r["turno"] != turno and (sito or uguale(r)) and _uguale(r, adesso, 1 if uguale(r) else 3) and (uguale(r) or not _altro_giorno(r["detto"], _detto(detto)))
                          or r["turno"] == turno and sito and not r["ancora"] and not re.match(r"(?:aggiung|add)", bottone) and _uguale(r, adesso, 3)), None)):
         return ""
     stato["gia_concluso"] = r

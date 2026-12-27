@@ -267,6 +267,29 @@ for t, lamento in (("Non abbiamo cambiato niente: ne hai segnati 8", True), ("Ni
                    ("Modifiche salvate", False), ("Prenotazione confermata", False)):
     ver(bool(ha_risposto.si_lamenta(t)) == lamento, f"{'si lamenta' if lamento else 'va bene'}: «{t}»")
 ver(not ha_risposto.accettato("Niente è stato salvato") and ha_risposto.accettato("La scheda è stata salvata"), "«Niente è stato salvato» non e' una conferma")
+# ---- quel pulsante l'ha fermato l'app, perche' con questi dati era gia' partito (gia_concluso.fermo): «non l'ho premuto, quindi non è ancora salvato» era falso (27/12/2026)
+from app import gia_concluso  # noqa: E402
+
+TAVOLO = {1: ("campo di testo", "Giorno", "09/01/2027"), 2: ("campo di testo", "Nome e cognome", "Dario Lupi"), 3: ("pulsante", "Prenota il tavolo", "")}
+PRENOTA = "prenotami un tavolo sul sito trattoria-verdolini.test per sabato 9 gennaio, a nome Dario Lupi"
+PARTITO = {"bottone": "Prenota il tavolo", "valori": gia_concluso._valori(TAVOLO), "dice": ["Tavolo prenotato"]}
+
+
+def riempito(elenco=TAVOLO, **altro):
+    return {"da_salvare": {("browser", "p", "1"): {"dove": "Trattoria Verdolini", "bottone": "Prenota il tavolo", "cambi": {"Giorno": ("", "09/01/2027", "campo di testo")}, "elenco": elenco}}, **altro}
+
+
+ver("non l'ho premuto" in M.verita(riempito(), "Ho prenotato.", PRENOTA) and "non l'hai premuto" in M.manca(riempito(), "Ho prenotato.", PRENOTA), "un modulo riempito e non mandato: si dice", M.verita(riempito(), "Ho prenotato.", PRENOTA))
+ver(M.verita(riempito(gia_concluso=PARTITO), "Ho prenotato.", PRENOTA) == "" and M.manca(riempito(gia_concluso=PARTITO), "Ho prenotato.", PRENOTA) == "", "l'app l'ha fermato perche' era gia' partito cosi': non c'e' niente da salvare",
+    M.verita(riempito(gia_concluso=PARTITO), "Ho prenotato.", PRENOTA))
+ver("non l'ho premuto" in M.verita(riempito({**TAVOLO, 1: ("campo di testo", "Giorno", "10/01/2027")}, gia_concluso=PARTITO), "Ho prenotato.", PRENOTA), "ma se dopo ha cambiato il giorno, quello nuovo non e' partito: si dice")
+ver("non l'ho premuto" in M.verita(riempito(gia_concluso={**PARTITO, "bottone": "Salva"}), "Ho prenotato.", PRENOTA), "e se quello fermato era un altro pulsante, questo resta da premere")
+for strano in (True, {"bottone": "Prenota il tavolo"}, {"bottone": None, "valori": {}}, {"valori": []}):
+    ver("non l'ho premuto" in M.verita(riempito(gia_concluso=strano), "Ho prenotato.", PRENOTA), f"qualunque cosa ci sia scritta li', non si rompe: {strano}")
+# I pulsanti che mandano via il lavoro con un altro nome: fanno partire qualcosa, come «Prenota» (ultimo_clic.fa_partire: in un sito si apre la conferma dell'utente, in un programma l'app non li preme)
+for n, si in (("Riserva il tavolo", True), ("Completa la prenotazione", True), ("Fissa appuntamento", True), ("Inoltra la domanda", True), ("Chiedi preventivo", True), ("Prenota il tavolo", True), ("Salva", False), ("Completa il profilo", False), ("Completa l'ordine", False),
+              ("Riserva naturale", False), ("Conferma", False)):
+    ver(bool(M._PARTE.match(n)) is si, f"«{n}»: {'fa partire qualcosa' if si else 'non e' + chr(39) + ' di quelli che partono'}")
 # qualunque cosa arrivi
 for a in ({}, {"nome": None}, {"nome": 5, "testo": ["x"]}, {"tasti": {"a": 1}}, {"numero": "x"}, None):
     for n in ("pc_clicca_elemento", "pc_browser_scrivi", "pc_premi_tasti", "pc_scrivi_testo", "pc_clicca", "pc_guarda"):
