@@ -711,7 +711,7 @@ try:
     fissate = lambda t, *nomi: ("pip install --quiet --require-hashes" in t and "-r desktop/librerie.txt" in t  # noqa: E731
                                 and all(re.search(rf"(?mi)^{p}==\d", librerie) for p in nomi))
     w, m, l, a = flussi["windows"], flussi["mac"], flussi["linux"], flussi["android"]
-    difese = ("pc_guardia", "gesti_delicati", "chi_paga", "parole_pc", "pc_git", "pacchetti_noti", "permessi_code", "pc_pagina", "pc_browser")
+    difese = ("pc_guardia", "gesti_delicati", "chi_paga", "rischi", "parole_pc", "pc_git", "pacchetti_noti", "permessi_code", "pc_pagina", "pc_browser")
     ver(all(f'- "app/{x}.py"' in t for t in (w, m, l) for x in difese), "le build ripartono anche quando cambia solo una difesa del PC",
         [(n, x) for n, t in flussi.items() if n != "android" for x in difese if f'- "app/{x}.py"' not in t])
     ver(w.index("Compila Jack.exe") < w.index('-ArgumentList "--prova"') < w.index("Firma Jack.exe") < w.index(PUBBLICA)

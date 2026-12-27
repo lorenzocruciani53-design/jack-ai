@@ -3240,7 +3240,7 @@ async def chat_completion(
             if lettura_app:
                 lettura_app.cancel()
             return guidata.pronta
-        if guidata.a_parole:
+        if guidata.a_parole and not guida_chat.del_progetto(chiesto, luogo_pc, progetto_codice):
             luogo_pc, progetto_codice, normale = None, "", True
             significato = asyncio.create_task(_significato(chiesto)) if memoria_semantica.disponibile() else None
     # Siti, pagine, app e giochi: tre bozze da scegliere, e poi il lavoro con la sua scheda (opere.py). In una chat col PIN no: la
@@ -3812,6 +3812,8 @@ async def chat_completion(
             MAX_GIRI_CODICE if progetto_codice else (MAX_GIRI_PROFONDO if profonda else MAX_GIRI_RICERCA))),
     }
     estranei.inizio(stato, immagini=bool(image_data_url or video_frames or del_progetto.get("dai_file")), lavoro=bool(_IN_LAVORO.get() or _MANO.get()))
+    if guidata.di_altri:   # quello che c'e' scritto nella pagina che gli si faceva vedere l'ha scritto il sito
+        stato.setdefault("di_altri", []).append((-1, estranei.ripulito(guidata.di_altri)))
     if luogo_pc and not vocale and (nota := veglia.accanto(chiesto, bool(luogo_pc.get("telefono")), _evento)):
         if isinstance(messages[-1]["content"], str):
             messages[-1]["content"] += "\n\n" + nota

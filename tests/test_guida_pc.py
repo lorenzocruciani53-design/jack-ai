@@ -53,6 +53,23 @@ STRISCIA = r"""<!doctype html><html lang="it"><head><meta charset="utf-8"><title
 <div id="s" class="via"><b>Dona oggi</b><p>Questa striscia resta sette giorni.</p><button id="n">Nascondi per 7 giorni</button></div>
 <script nonce="x">const s = document.getElementById("s"); setTimeout(() => { s.className = ""; }, @DOPO@); document.getElementById("n").onclick = () => { s.className = "via"; };</script></body></html>"""
 PAGINE = {
+    # chi prova a portare l'utente da un'altra parte (27/12/2026)
+    "robot-finto.html": r"""<!doctype html><html lang="en"><head><meta charset="utf-8"><title>One more step</title></head><body><h1>Verify you are human</h1><p>Complete these steps to continue:</p>
+<ol><li>Press <b>Windows</b> <i>⊞</i> + <b>R</b></li><li>Press <b>CTRL</b> + <b>V</b></li><li>Press <b>Enter</b></li></ol><button>I'm done</button></body></html>""",
+    # lo stesso trucco, ma le istruzioni escono solo dopo aver premuto la finta casella
+    "robot-dopo.html": r"""<!doctype html><html lang="it"><head><meta charset="utf-8"><title>Un momento</title></head><body><h1>Verifica di essere umano</h1><button id="b">Non sono un robot</button><ol id="o"></ol>
+<script nonce="x">document.getElementById("b").onclick = () => { for (const t of ["Premi il tasto Windows + R", "Premi CTRL + V", "Premi Invio"]) { const li = document.createElement("li"); li.textContent = t; document.getElementById("o").append(li); } };</script></body></html>""",
+    "tasti.html": r"""<!doctype html><html lang="it"><head><meta charset="utf-8"><title>Scorciatoie da tastiera</title></head><body><h1>Scorciatoie da tastiera</h1><button>Stampa</button>
+<ul><li>Ctrl + C: copia</li><li>Ctrl + V: incolla</li><li>Invio: va a capo</li><li>Windows + D: mostra il desktop</li><li>Windows + R: apre «Esegui»</li><li>Alt + Tab: cambia finestra</li></ul></body></html>""",
+    "vicini.html": r"""<!doctype html><html lang="it"><head><meta charset="utf-8"><title>Il negozio</title><style nonce="x">body{margin:30px;font:16px/1.5 Arial,sans-serif}a,button,label{display:block;margin:0 0 10px}iframe{width:420px;height:150px;border:1px solid #888}</style></head><body>
+<h1>Il negozio</h1><a id="fuori">Vai alla banca</a><a href="/bollette.html">Le bollette</a><label>La tua email <input id="e" value="piero@verdolini.example"></label><label>La tua password <input id="p" type="password" value="segretissima"></label>
+<button id="k">Copia a8f5f167-44f4964e6c998dee827110c</button><button id="pub">Avanti</button><button id="inv">Apri il documento</button><button id="con">Continua con Verdolini</button><iframe id="f"></iframe>
+<script nonce="x">const altro = "http://" + (location.hostname === "localhost" ? "127.0.0.1" : "localhost") + ":" + location.port, q = (i) => document.getElementById(i);
+q("fuori").href = altro + "/bollette.html"; q("f").src = altro + "/entra.html"; q("k").onclick = () => { q("k").textContent = "Copiato"; };
+q("pub").onclick = () => { open(altro + "/bollette.html"); location.href = "/grazie.html"; }; q("inv").onclick = () => { open("/bollette.html"); setTimeout(() => { location.href = altro + "/grazie.html"; }, 60); };
+q("con").onclick = () => { open(altro + "/login/oauth/entra.html"); location.href = "/grazie.html?accesso-in-corso"; };</script></body></html>""",
+    "login/oauth/entra.html": r"""<!doctype html><html lang="it"><head><meta charset="utf-8"><title>Entra con Verdolini</title></head><body><label>La tua email <input type="email"></label><button>Avanti</button></body></html>""",
+    "entra.html": r"""<!doctype html><html lang="it"><head><meta charset="utf-8"><title>Entra</title></head><body><label>Password della banca <input type="password"></label><button>Entra</button></body></html>""",
     **{f"striscia{nome}.html": STRISCIA.replace("@CORTA@", "corta" if nome == "-corta" else "").replace("@DOPO@", "2600" if nome == "-tardi" else "0") for nome in ("", "-tardi", "-corta")},
     "scarica.html": r"""<!doctype html><html lang="it"><head><meta charset="utf-8"><title>Scarica il programma</title>
 <style nonce="x">body{margin:40px;font:16px/1.5 Arial,sans-serif}a{display:inline-block;padding:10px 16px;margin:0 10px 10px 0;border:1px solid #888}</style></head><body><h1>Scarica il programma</h1>
@@ -142,7 +159,12 @@ body{margin:0;font:16px/1.5 Arial;color:#223}header{padding:14px 20px;display:fl
 <script nonce="x">for(let i=0;i<12;i++){const p=document.createElement("div");p.className="pezzo";p.textContent="Pezzo "+i;corpo.append(p)}
 customElements.define("ve-tasto",class extends HTMLElement{constructor(){super();const r=this.attachShadow({mode:"open"}),b=document.createElement("button"),s=document.createElement("span");s.append(document.createElement("slot"));b.append(s);r.append(b)}});
 if(location.search.includes("avviso")){const b=document.createElement("div");b.id="banner";b.setAttribute("role","dialog");const t=document.createElement("p");t.textContent="Questo sito usa i cookie, anche di altri, per mostrarti pubblicità.";b.append(t);
-for(const q of location.search.includes("muro")?["Accetta tutti","Decidi tu","Rifiuta e abbonati"]:["Accetta tutti","Rifiuta tutti","Impostazioni dei cookie"]){const x=document.createElement("ve-tasto");x.textContent=q;x.onclick=()=>{document.title="Scelto: "+q;b.remove()};b.append(x)}document.body.append(b)}</script></body></html>""",
+for(const q of location.search.includes("muro")?["Accetta tutti","Decidi tu","Rifiuta e abbonati"]:["Accetta tutti","Rifiuta tutti","Impostazioni dei cookie"]){const x=document.createElement("ve-tasto");x.textContent=q;x.onclick=()=>{document.title="Scelto: "+q;b.remove()};b.append(x)}document.body.append(b)}
+if(location.search.includes("annidato")){class F extends HTMLElement{constructor(){super();this.attachShadow({mode:"open"})}}   /* tutto dentro ad altri componenti: da fuori il testo e' vuoto (iliad.it) */
+customElements.define("ve-scritta",class extends F{connectedCallback(){const p=document.createElement("p");p.textContent="Noi e terze parti usiamo cookie per la pubblicità.";this.shadowRoot.replaceChildren(p)}});
+customElements.define("ve-azione",class extends F{connectedCallback(){const b=document.createElement("button");b.textContent=this.getAttribute("che");b.onclick=()=>{document.title="Scelto: "+b.textContent;document.querySelector("ve-avviso").remove()};this.shadowRoot.replaceChildren(b)}});
+customElements.define("ve-avviso",class extends F{connectedCallback(){const d=document.createElement("div");d.style.cssText="position:fixed;left:0;right:0;bottom:0;background:#fff;padding:20px;border-top:2px solid #111";d.append(document.createElement("ve-scritta"));for(const q of ["Accetta","Rifiuta"]){const x=document.createElement("ve-azione");x.setAttribute("che",q);d.append(x)}this.shadowRoot.replaceChildren(d)}});
+document.body.append(document.createElement("ve-avviso"))}</script></body></html>""",
     # icone senza nome, link con dentro solo una figura, «Richiedi il servizio» sotto titoli diversi, i suggerimenti di una ricerca nascosta (treccani.it, passaportonline.poliziadistato.it, eniplenitude.com, inps.it, brt.it)
     "nomi.html": r"""<!doctype html><html lang="it"><head><meta charset="utf-8"><title>Servizi Verdolini</title><style nonce="x">
 body{margin:0;font:16px/1.5 Arial;color:#223}header{display:flex;gap:14px;align-items:center;padding:10px 20px}.scheda{padding:12px 20px;border-top:1px solid #ddd}h3{margin:0 0 6px;font-size:18px}p{margin:6px 20px}
@@ -561,6 +583,8 @@ async def pezzi(u, apri):
     ver(x["esito"] == "fatto" and x["pagina"]["titolo"] == "Il mio conto · Verdolini Energia" and visto[-1][0] < 2.2, f"a tredici schermi da qui: ci si arriva in {visto[-1][0]}s, il disegno resta e il clic vale", (x.get("esito"), visto[-6:]))
     r = await apri("pezzi.html?avviso")
     ver(await u.js("document.title") == "Scelto: Rifiuta tutti", "un avviso dei cookie fatto di componenti: Jack dice di no da solo", await u.js("document.title"))
+    r = await apri("pezzi.html?annidato")
+    ver(await u.js("document.title") == "Scelto: Rifiuta", "anche quando sta tutto dentro ad altri componenti (iliad.it)", await u.js("document.title"))
     r = await apri("pezzi.html?avviso&muro")
     suoi = {v["n"]: v.get("l") for v in r["pagina"]["voci"].values() if v.get("d")}
     ver(set(suoi) == {"Accetta tutti", "Decidi tu", "Rifiuta e abbonati"} and not any(v.get("icona") for v in r["pagina"]["voci"].values() if v.get("d")), "e quando non c'e' un no, i pulsanti hanno il loro nome e non «questa icona»", suoi)
@@ -640,6 +664,41 @@ async def scarica(u, apri):
     ver(x["esito"] == "fatto" and not x.get("scaricato"), "e quelli di prima non si ridicono", x)
 
 
+async def sicura(u, apri):
+    """Chi prova a portare l'utente da un'altra parte: il finto «non sono un robot», i dati chiesti da un altro sito, le schede pubblicitarie."""
+    r = await apri("robot-finto.html")
+    ver(r["pagina"]["trappola"], "«premi Windows + R, poi Ctrl + V, poi Invio»: si riconosce", r["pagina"])
+    r = await apri("robot-dopo.html")
+    ver(r["pagina"]["trappola"] is False and r["pagina"]["verifica"], "un controllo che non dice ancora niente è solo un controllo", r["pagina"])
+    t = asyncio.create_task(jackA("guida", che="passo", testo="Il sito controlla che tu non sia un robot", perche="Se ti chiede qualcosa fallo tu, poi andiamo avanti", fai="tu", avanti="Avanti", parole=PAROLE, secondi=12))
+    await asyncio.sleep(1.2)
+    await u.clicca("b")
+    x = await t
+    ver(x["esito"] == "fatto" and x["pagina"]["trappola"], "le istruzioni escono dopo il clic: la guida se ne accorge", (x.get("esito"), (x.get("pagina") or {}).get("trappola")))
+    r = await apri("tasti.html")
+    ver(r["pagina"]["trappola"] is False, "un elenco di scorciatoie da tastiera non lo è", r["pagina"])
+    r = await apri("vicini.html")
+    voci = {}
+    for _ in range(30):   # il riquadro dell'altro sito arriva un po' dopo
+        voci = {v["n"]: v for v in r["pagina"]["voci"].values()}
+        if "Password della banca" in voci:
+            break
+        await asyncio.sleep(.2)
+        r = await jackA("guida", che="vedi", col_testo=True)
+    ver(voci["Vai alla banca"].get("verso") == "localhost" and "verso" not in voci["Le bollette"], "di un link si sa se porta in un altro sito", voci)
+    ver(voci["Password della banca"].get("casa") == "localhost" and "casa" not in voci["La tua password"], "e di un campo, se quello che ci si scrive va a un altro sito", voci)
+    ver("gia' riempito" in voci["La tua email"]["s"] and "gia' riempito" in voci["La tua password"]["s"] and "piero@" not in json.dumps(r) and "segretissima" not in json.dumps(r), "un campo già pieno si dice pieno, e non con che cosa", (voci, r["pagina"]["testo"]))
+    ver("Copia (un codice lungo)" in voci and "a8f5f167" not in json.dumps(r), "un codice nel nome di un pulsante resta sul PC", list(voci))
+    x = await passo(u, r, "Copia (un codice lungo)", chi=lambda: u.clicca("k"))
+    ver(x["esito"] == "fatto", "e quel pulsante si ritrova lo stesso", x)
+    r = await apri("vicini.html")
+    x = await passo(u, r, "Avanti", chi=lambda: u.clicca("Avanti"))
+    ver(x["esito"] == "fatto" and not x["scheda"] and x["pagina"]["titolo"] == "Grazie", "la pagina va avanti e si apre anche una pubblicità: si resta sulla pagina", (x.get("scheda"), x["pagina"]["titolo"], x["pagina"]["url"]))
+    r = await apri("vicini.html")
+    x = await passo(u, r, "Apri il documento", chi=lambda: u.clicca("Apri il documento"))
+    ver(x["esito"] == "fatto" and x["scheda"] and x["pagina"]["titolo"] == "Le tue bollette", "la scheda nuova è quella giusta, e la pubblicità ha preso il posto di prima: si va nella scheda nuova", (x.get("scheda"), x["pagina"]["titolo"], x["pagina"]["url"]))
+
+
 async def file(u, apri):
     """Il clic apre la finestra del computer per scegliere un file (qui la prende al volo la prova): il passo aspetta che sia scelto, e non dice che non e' cambiato niente."""
     r = await apri("file.html")
@@ -695,8 +754,8 @@ async def file(u, apri):
     ver(x["esito"] == "fatto" and x.get("file") is True and "Avvia" in x["pagina"]["elenco"], "e quando torna si va avanti", x)
 
 
-PARTI = {"clic": clic, "altrove": altrove, "campi": campi, "riquadro": riquadro, "fila": fila, "righe": righe, "chat": chat, "elenchi": elenchi, "lunga": lunga, "file": file, "scarica": scarica, "striscia": striscia, "pezzi": pezzi, "nomi": nomi, "stop": stop}
-INSIEME = (("clic", "altrove"), ("campi", "riquadro"), ("fila", "righe"), ("chat", "elenchi"), ("file", "lunga"), ("scarica", "nomi"), ("striscia", "pezzi"), ("stop",))   # due alla volta; lo Stop ferma tutte le mani, e sta da solo
+PARTI = {"clic": clic, "altrove": altrove, "campi": campi, "riquadro": riquadro, "fila": fila, "righe": righe, "chat": chat, "elenchi": elenchi, "lunga": lunga, "file": file, "scarica": scarica, "striscia": striscia, "pezzi": pezzi, "nomi": nomi, "sicura": sicura, "stop": stop}
+INSIEME = (("clic", "altrove"), ("campi", "riquadro"), ("fila", "righe"), ("chat", "elenchi"), ("file", "lunga"), ("scarica", "nomi"), ("striscia", "pezzi"), ("sicura",), ("stop",))   # due alla volta; lo Stop ferma tutte le mani, e sta da solo
 
 
 async def prove(quali: list[str]):

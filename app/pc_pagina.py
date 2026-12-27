@@ -151,7 +151,7 @@ _BASE_JS = r"""(() => {
   const tipo = (el) => {
     const t = el.tagName.toLowerCase(), r = attr(el, "role").toLowerCase(), ty = (el.type || "").toLowerCase();
     if (t === "a" || t === "area" || r === "link") return r === "button" ? "pulsante" : r === "tab" ? "scheda" : r === "menuitem" ? "voce di menu" : "link";
-    if (t === "select" || (r === "combobox" && t !== "input")) return "menu a tendina";
+    if (t === "select" || (r === "combobox" && t !== "input" && t !== "textarea")) return "menu a tendina";   // la casella di Google e' una «textarea» che suggerisce: ci si scrive, e quello che c'e' scritto e' suo
     if (t === "textarea" || el.isContentEditable || r === "textbox" || (r === "searchbox" && t !== "input")) return "area di testo";
     if (t === "input") {
       if (ty === "checkbox") return r === "button" || attr(el, "aria-haspopup") ? "pulsante" : "casella";   // il menu di Wikipedia e' una casella nascosta che fa da pulsante
@@ -224,6 +224,7 @@ _BASE_JS = r"""(() => {
     if (a("aria-current") && a("aria-current") !== "false") s.push("sei qui");
     return s.join(", ");
   };
+  const daSolo = (el) => { try { return el.matches(":autofill"); } catch { return false; } };   // riempito dal browser: finche' l'utente non tocca la pagina il valore non lo dice
   const valore = (el, t) => {
     if (el.type === "password") return "";
     if (el.tagName === "SELECT") return piano([...el.selectedOptions].map((o) => o.label || o.text).join(", ")).slice(0, 60);
@@ -316,7 +317,8 @@ _BASE_JS = r"""(() => {
       const r = b.getBoundingClientRect();
       if (r.bottom <= cima || r.top > fondo || (!cerca && (r.right <= 0 || r.left >= W)) || intera && lassu(b, r)) return;
       visti.add(el);
-      const quale = t || tipo(el);
+      let quale = t || tipo(el);
+      if (o.tutta && quale === "menu a tendina" && (el.tagName === "TEXTAREA" || el.isContentEditable)) quale = "area di testo";   // la casella di Google: ci si scrive, non si apre
       scelti.push({ el, b, r, t: quale, n: nome(el, quale) });
     };
     const forse = [];
@@ -361,9 +363,11 @@ _BASE_JS = r"""(() => {
       if (uguali.length > 1 && uguali.length <= 80 && !(el.href && uguali.every((u) => u.el.href === el.href))) {
         let scheda = null;
         for (let x = su(el), i = 0; x && i < 12; x = su(x), i++) { if (uguali.some((u) => u !== e && x.contains(u.el))) break; scheda = x; }
-        const s = scheda ? diChi(scheda, n) : "";
+        const fila = scheda && el.closest("tr,[role=row]");   // in una tabella conta la sua riga: con tutta la tabella veniva «Link Type Windows Size» (7-zip.org, 27/12/2026)
+        const s = scheda ? fila && fila !== scheda && scheda.contains(fila) && diChi(fila, n) || diChi(scheda, n) : "";
         if (s) v.g = s;
       }
+      if (o.tutta && !v.v && CAMPI.includes(t) && (v.p && el.value || daSolo(el))) v.pieno = 1;   // la password c'e' gia', o l'ha messa il browser: si dice solo questo
       if (o.tutta && el.href && uguali.length > 1 && uguali.length < 9) v.letta = !!scritta(el);
       if (o.tutta && !v.g && (t === "link" || t === "pulsante") && GENERICO.test(senza(scritta(el) || n)) && (v.sez = sezione(el, r)) === "") delete v.sez;
       const c = costa.get(el);
@@ -373,14 +377,15 @@ _BASE_JS = r"""(() => {
       if (vista && !arriva(b, cx, cy)) { const c = davantiA(cx, cy, el); if (c) { v.sotto = 1; coprono.set(c, (coprono.get(c) || 0) + 1); } }
       out.push(v);
     }
-    let davanti = "";
+    let davanti = "", dice = "";
     if (fuoco || coprono.size || avanti && out.some((x) => x.sotto)) {   // un cassetto grande dentro una barra piccola: al centro dello schermo sembra che non ci sia niente davanti (spotify.com, 27/12/2026)
       const q = fuoco || (coprono.size ? [...coprono].sort((a, z) => z[1] - a[1])[0][0] : avanti), tit = q.querySelector("h1,h2,h3,h4,[role=heading]");
       davanti = (piano(attr(q, "aria-label")) || piano(perId(q, attr(q, "aria-labelledby") || "-")) || piano(tit && tit.innerText) || piano(q.innerText)).slice(0, 90);
+      dice = piano(q.innerText).slice(0, 500);
       for (const x of out) if (dentro(q, vivo(x.i))) x.d = 1;
     }
     const avvisi = [...document.querySelectorAll("[role=alert],[role=status],[aria-live=assertive]")].filter(siVede).map((x) => piano(x.innerText).slice(0, 160)).filter((x) => x.length > 2).slice(0, 4);
-    return { titolo: document.title, url: location.href, parte, caricando: document.readyState !== "complete", verifica: verifica(), risolta: risolta(), elementi: out, davanti, avvisi,
+    return { titolo: document.title, url: location.href, parte, caricando: document.readyState !== "complete", verifica: verifica(), risolta: risolta(), trappola: trappola(avanti), elementi: out, davanti, davanti_dice: dice, avvisi,
              tela: tela(), pdf: pdf(), y: Math.round(scrollY), alto: Math.round((document.scrollingElement || document.documentElement).scrollHeight), H, W };
   };
 
@@ -483,6 +488,16 @@ _BASE_JS = r"""(() => {
       if (!/size=invisible/.test(f.src)) { const r = siVede(f); if (r && r.width > 100 && r.height > 40 && r.top < innerHeight * 3) return 1; }
     return 0;
   };
+  // Il finto «non sono un robot»: fa premere Windows + R e poi incollare. Quello che si incolla l'ha preparato la pagina, ed e' un virus. Nessun controllo vero tocca la tastiera del computer.
+  const APRE_I_COMANDI = /(?:\bwin(?:dows)?\b|⊞|⌘|\bcommand\b)[^a-z0-9]{0,12}(?:(?:key|tasto|button|logo|e|and|then)\b[^a-z0-9]{0,12}){0,3}(?:r|x|space|spazio)\b/, INCOLLA = /(?:\b(?:ctrl|control|cmd|command)\b|⌘)[^a-z0-9]{0,12}v\b/;
+  const I_COMANDI = /\b(?:powershell|terminale?|prompt dei comandi|command prompt|cmd\.exe|run dialog|finestra esegui|mshta)\b/, SI_FINGE_ROBOT = /\brobot\b|\bhuman\b|\buman[oi]\b|captcha|cloudflare|\bmensch\b|\bhumain\b|\bhumano\b/;
+  const trappola = (avanti) => [document.body, avanti].some((x) => {
+    const scritto = x ? x.innerText || "" : "";
+    if (scritto.length < 20 || scritto.length > 6000) return false;   // una pagina vera ha molto altro da dire
+    const t = senza(scritto), apre = APRE_I_COMANDI.exec(t), dopo = apre ? t.slice(apre.index, apre.index + 700) : "", incolla = INCOLLA.exec(dopo);
+    // Apri i comandi, incolla, premi Invio, in quest'ordine e una cosa dopo l'altra: un elenco di scorciatoie non e' fatto cosi'.
+    return t.length < 4000 && (incolla && /\b(?:enter|invio|return|entree|eingabe\w*|intro|ok)\b/.test(dopo.slice(incolla.index, incolla.index + 300)) || SI_FINGE_ROBOT.test(t) && I_COMANDI.test(t) && /\bincoll|\bpaste\b|\bpega\b|\bcolle[rz]?\b|\beinfug/.test(t));
+  });
   // Fatto quel controllo, il sito mette la risposta in un campo nascosto del modulo.
   const risolta = () => [...document.querySelectorAll('[name="cf-turnstile-response"],[name="g-recaptcha-response"],[name="h-captcha-response"]')].some((e) => e.value);
   // Un disegno, una mappa, un gioco: dentro non ci sono pulsanti da leggere.
@@ -637,7 +652,16 @@ _BASE_JS = r"""(() => {
   // L'avviso dei cookie: si dice di no da soli, con la scelta che lascia meno tracce. Mai «Accetta»: se un «no» non c'e' si lascia li'.
   const NO = /^(?:@COOKIE_NO@)[\s.!»>→✕×]*$/i;
   const cookie = () => {
-    const parla = (e) => /@PARLA_DI_COOKIE@/i.test((e.innerText || "").slice(0, 3000));
+    // Un avviso fatto di componenti uno dentro l'altro: da fuori il suo testo e' vuoto (iliad.it, 27/12/2026).
+    const suo = (e) => {
+      if ((e.innerText || "").trim().length > 40) return e.innerText.slice(0, 3000);
+      let t = "";
+      const giu = (x) => { for (const y of x.childNodes) { if (t.length > 3000) return; if (y.nodeType === 3) t += y.data + " "; else if (y.nodeType === 1 && !/^(?:STYLE|SCRIPT|TEMPLATE|NOSCRIPT)$/.test(y.tagName)) { if (y.shadowRoot) giu(y.shadowRoot); giu(y); } } };
+      if (e.shadowRoot) giu(e.shadowRoot);
+      giu(e);
+      return t;
+    };
+    const parla = (e) => /@PARLA_DI_COOKIE@/i.test(suo(e));
     const pulsanti = [];
     ogni(document, (el) => { if (el.matches("button,a,[role=button],input[type=button],input[type=submit]") && NO.test(scritta(el) || piano(el.value || attr(el, "aria-label")))) pulsanti.push(el); });
     for (const p of pulsanti) {
@@ -654,7 +678,7 @@ _BASE_JS = r"""(() => {
     ogni(document, (el) => {
       if (globalThis.__jackX || !el.matches("button,a,[role=button]") || !/^(?:x|×|✕|✖|(?:chiudi|close|cerrar|fermer|schließen|fechar)(?: .{0,30})?)$/i.test(piano(attr(el, "aria-label") || el.innerText || el.title)) || !siVede(el)) return;
       for (let e = su(el), i = 0; e && e !== document.body && i < 8; e = su(e), i++) {
-        const frasi = (e.innerText || "").slice(0, 3000).split(/(?<=[.!?])\s+|\n/).filter((f) => /\b(?:chiud\w+|clos(?:e|ing)|(?:sulla|la|su) ["«“]?[x×✕]\b)/i.test(f));
+        const frasi = suo(e).split(/(?<=[.!?])\s+|\n/).filter((f) => /\b(?:chiud\w+|clos(?:e|ing)|(?:sulla|la|su) ["«“]?[x×✕]\b)/i.test(f));
         if (parla(e) && frasi.some((f) => /tecnic|necessar|senza (?:accettare|cookie|altri|tracciament)|in assenza di|rifiut|without accepting|essential/i.test(f)) && !frasi.some((f) => /acconsent|accett(?:i|a|erai|ate)\b|presti|agree|you accept|you consent/i.test(f))) { globalThis.__jackX = el; return; }
       }
     });
@@ -1218,6 +1242,11 @@ _CON_NOME = re.compile(r"\b(?:nome|copia|modello|as|copy|template|unter|kopie|so
 def distrugge(nome) -> bool:
     """«Elimina», «Svuota il cestino», «Disdici»: un pulsante cosi' lo preme l'utente."""
     return bool(_DISTRUGGE.search(corto(nome)))
+
+
+def comincia_col_togliere(nome) -> bool:
+    """«Elimina metodo di pagamento», «Annulla ordine»: la prima parola dice che toglie, qualunque cosa venga dopo."""
+    return bool(re.match(r"(?:annull|chiud|disattiv|revoc|cancel|close|kundig|stornier|annuler|anular)\w*\b", n := corto(nome)) or _DISTRUGGE.match(n))
 
 
 def un_altra_azione(nome, voluto, tipo="") -> bool:

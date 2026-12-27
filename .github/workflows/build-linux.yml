@@ -90,6 +90,7 @@ on:
       - "app/pc_guardia.py"
       - "app/gesti_delicati.py"
       - "app/chi_paga.py"
+      - "app/rischi.py"
       - "app/pc_git.py"
       - "app/pacchetti_noti.py"
       - "static/icons/app/atomo-512.png"

@@ -26,7 +26,7 @@ import zlib
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from . import avvisi, cornice, gesti_delicati, pc_pagina
+from . import avvisi, cornice, pc_pagina, rischi
 
 VIVA = 15          # secondi: se nessuno chiede piu' niente la guida si toglie da sola (Jack chiuso, rete caduta). Mai un riquadro dimenticato in una pagina
 GIRO = 1.5         # secondi: ogni quanto si torna dalla pagina senza novita'
@@ -91,6 +91,7 @@ _GUIDA_JS = r"""((J) => {
     .pillola.preme { pointer-events: auto; cursor: pointer; }
     .pillola.preme:hover { background: color-mix(in srgb, var(--jack-b) 88%, var(--jack-t)); }
     .pillola > span { overflow: hidden; text-overflow: ellipsis; }
+    .pillola.guai { height: auto; min-height: 40px; width: max-content; padding: 9px 18px 9px 12px; white-space: normal; box-shadow: 0 0 0 1.5px var(--jack-a), 0 10px 34px #0006; }
     .orbita { position: relative; width: 18px; height: 18px; flex: none; border: 1.5px solid color-mix(in srgb, var(--jack-t) 28%, transparent); border-radius: 50%; animation: gira 1.3s linear infinite; }
     .orbita::after { content: ""; position: absolute; left: 50%; top: -3.5px; width: 6px; height: 6px; margin-left: -3px; border-radius: 50%; background: var(--jack-a); box-shadow: 0 0 0 1px #fff8; }
     .ok { width: 20px; height: 20px; flex: none; border-radius: 50%; background: var(--jack-a); display: grid; place-items: center; }
@@ -99,7 +100,7 @@ _GUIDA_JS = r"""((J) => {
     .calmo .orbita { animation: none; } .calmo :is(.velo, .segno, .dardo, .nuvola, .pillola, .bollo) { transition: none !important; }
     @media (forced-colors: active) { .anello { border-color: Highlight; outline: 2px solid CanvasText; } .nuvola, .pillola { border: 1px solid CanvasText; } }
     @media print { .g { display: none; } }`;
-  const SVG = "http://www.w3.org/2000/svg", SPUNTA = "M2.6 6.4L5 8.8L9.6 3.6", ICS = "M2.5 2.5L9.5 9.5M9.5 2.5L2.5 9.5";
+  const SVG = "http://www.w3.org/2000/svg", SPUNTA = "M2.6 6.4L5 8.8L9.6 3.6", ATTENTO = "M6 2.6V6.9M6 9.3V9.4", ICS = "M2.5 2.5L9.5 9.5M9.5 2.5L2.5 9.5";
   const VERSO = { su: "M6 10V2M2.5 5.5L6 2L9.5 5.5", giu: "M6 2V10M2.5 6.5L6 10L9.5 6.5", destra: "M2 6H10M6.5 2.5L10 6L6.5 9.5", sinistra: "M10 6H2M5.5 2.5L2 6L5.5 9.5" };
   const PREME = "a[href],button,input,select,textarea,summary,[role=button],[role=link],[role=menuitem],[role=option],[role=tab]";
   const calmo = !!J.calmo || matchMedia("(prefers-reduced-motion: reduce)").matches;   // J.calmo: «Animazioni» spente nelle impostazioni di Jack (static/guida.js)
@@ -149,7 +150,7 @@ _GUIDA_JS = r"""((J) => {
       p.tutto.addEventListener(t, (e) => { if (t === "mousedown" && !e.target.closest(".valore span")) e.preventDefault(); e.stopPropagation(); }, t === "wheel" || t.startsWith("touch") ? { passive: true } : false);
     radice.append(p.tutto);
     ascolti(true);
-    addEventListener("pagehide", togli, { once: true });
+    addEventListener("pagehide", andata);
   };
 
   // ---- sopra a tutto: anche ai menu e alle finestrelle che il sito apre dopo
@@ -178,6 +179,7 @@ _GUIDA_JS = r"""((J) => {
     dice({ che: "tolta" });
     return true;
   };
+  const andata = (e) => { if (e.isTrusted) togli(); };   // la pagina se ne va davvero: un sito che lo grida da solo, di continuo, non la fa sparire
 
   // ---- dove sta la cosa da indicare
   // Un link con dentro solo un'immagine e' alto come una riga di testo: il disegno finiva su una striscia vuota in mezzo alla figura (passaportonline.poliziadistato.it, 27/12/2026).
@@ -467,7 +469,7 @@ _GUIDA_JS = r"""((J) => {
     g.detta = true; dice({ che: "coperto", quali: c ? J.dentroDi(c) : [], da: String(c && (c.getAttribute("aria-label") || c.innerText) || "").replace(/\s+/g, " ").trim().slice(0, 80) });
   };
   const mostraPillola = (figli, alta, preme) => {
-    p.pillola.replaceChildren(...figli);
+    p.pillola.replaceChildren(...figli); p.pillola.classList.remove("guai");
     p.pillola.classList.toggle("alta", !!alta); p.pillola.classList.toggle("preme", !!preme); p.pillola.onclick = preme || null;
     p.pillola.classList.add("su");
   };
@@ -589,7 +591,7 @@ _GUIDA_JS = r"""((J) => {
     if (t === "click" && !mio && fai !== "tu" && !g.fisso) {
       const q = J.diQui(e.composedPath()[0]);
       if (fai === "scrivi" && (campoPieno() || q && q.t === "voce di elenco")) {   // ha finito di scrivere e va avanti da solo, o ha scelto uno dei suggerimenti
-        const io = g; return void setTimeout(() => { if (g === io && campoPieno()) fatto(q && q.t === "voce di elenco" ? { quale: String(q.n || "").slice(0, 80) } : {}); }, 60);
+        const io = g; return void setTimeout(() => { if (g === io && campoPieno()) fatto(); }, 60);   // quale, resta qui: puo' essere il suo indirizzo di casa
       }
       if (q && q.t) { J.sorveglia(); dice({ che: "altrove", n: q.p ? "" : String(q.n || "").slice(0, 80), t: q.t }); }
     }
@@ -666,11 +668,12 @@ _GUIDA_JS = r"""((J) => {
   // «Guardo la pagina…», mentre Jack decide il passo dopo; con «ok» e' la fine, e dopo un po' se ne va da sola.
   const attesa = (o) => {
     crea(); colori(o); via_tutto(); p.tutto.classList.toggle("chiara", sito_scuro());
-    viva = performance.now() + (o.ok ? 3600 : o.dura || 45000);
+    viva = performance.now() + (o.guai ? 30000 : o.ok ? 3600 : o.dura || 45000);
     g = null; coda = [];
     ospite.style.setProperty("position", "absolute", "important");
     inCima();
-    mostraPillola([o.ok ? h("div", "ok", segno(SPUNTA, 12, 2, "var(--jack-s)")) : h("div", "orbita"), h("span", "", o.testo)]);
+    mostraPillola([o.ok || o.guai ? h("div", "ok", segno(o.guai ? ATTENTO : SPUNTA, 12, 2, "var(--jack-s)")) : h("div", "orbita"), h("span", "", o.testo)]);
+    p.pillola.classList.toggle("guai", !!o.guai);
     parti();
     return true;
   };
@@ -716,7 +719,7 @@ _GUIDA_JS = r"""((J) => {
       if (r.width <= 2 || r.height <= 2 || s.visibility === "hidden" || Math.abs(r.left - casa.left) > 2500 || Math.abs(r.top - casa.top) > 4000 || DISEGNI.test(s.fontFamily.split(",")[0]) || nascosto(sua)) continue;
       let b = sua; while (b !== el && su_di(b) && /^(?:inline|contents)/.test(getComputedStyle(b).display)) b = su_di(b);
       if (b !== blocco) { blocco = b; righe.push({ t: "", grande: 0 }); }
-      const q = righe[righe.length - 1]; q.t += (r.top >= q.sotto - 3 ? " " : "") + n.data; q.sotto = r.bottom; q.grande = Math.max(q.grande, parseFloat(s.fontSize) * (+s.fontWeight >= 600 ? 1.12 : 1));
+      const q = righe[righe.length - 1]; q.t += (r.top >= q.sotto - 3 || r.left > q.destra + 2 ? " " : "") + n.data; q.sotto = r.bottom; q.destra = r.right; q.grande = Math.max(q.grande, parseFloat(s.fontSize) * (+s.fontWeight >= 600 ? 1.12 : 1));
     }
     const tutte = righe.map((x) => ({ ...x, t: corta(x.t) })).filter((x) => x.t), intera = corta(tutte.map((x) => x.t).join(" "));
     // Una scheda intera (titolo, due righe di spiegazione, la data) si chiama come la sua riga piu' grande.
@@ -804,25 +807,53 @@ def che_si_fa(e: dict, chiesto: str) -> str:
 
 def _senza_valori(e: dict) -> dict:
     """Quello che l'utente ha scritto in un campo non serve a dirgli dove cliccare: resta sul suo PC."""
-    if not e.get("v") or e.get("t") not in ("campo di testo", "area di testo"):
+    if not (e.get("v") or e.get("pieno")) or e.get("t") not in ("campo di testo", "area di testo"):
         return e
     return {**e, "v": "", "s": ", ".join(x for x in (e.get("s"), "gia' riempito") if x)}
 
 
 _COOKIE = re.compile(rf"(?i){avvisi.PARLA_DI_COOKIE}")
 # Una pagina «Crea la tua chiave» la chiave la mostra: per scegliere il passo dopo non serve, e non deve uscire dal PC. (Quelle note le toglie gia' pc_browser.)
-_LUNGA = re.compile(r"(?<![\w/@.-])(?=[\w-]*\d)(?=[\w-]*[A-Za-z])[\w-]{20,}(?![\w@-])")
+_LUNGA = re.compile(r"(?<![\w@.-])[\w-]{20,}(?![\w@-])")
+_CIFRE_DI_CARTA = re.compile(r"(?<![\w.-])\d{4}([ -]?)(?:\d{4}\1\d{4}\1\d{1,7}|\d{6}\1\d{5})(?![\w-])")
+_CODICE_CORTO = re.compile(r"(?i)\b((?:codice(?: (?:di (?:verifica|sicurezza|accesso|conferma)|otp|monouso|temporaneo|sms))?|otp|(?:verification|security|one-time) code|passcode|pin)\b(?: e'| è| is)?\W{1,4})\d{4,8}(?!\w)")
+_UN_LINK = re.compile(r"https?://[^\s«»\"<>]+")
+CODICE = "(un codice lungo)"
+COPERTO = re.compile(r"\((?:un codice lungo|una carta|nascosto)\)")   # il server quel nome non l'ha visto intero
 
 
-def _senza_chiavi(testo: str) -> str:
-    return _LUNGA.sub("(un codice lungo)", testo)
+def _e_un_codice(parola: str) -> bool:
+    """«come-cambiare-la-password-2024» e' fatta di parole, «a8f5f167-44f4964e6c99» no."""
+    if not re.search(r"\d", parola):
+        return sum(a.islower() and b.isupper() for a, b in zip(parola, parola[1:])) > 4   # «kQwZpLrXvBnTmYsDaGh»
+    return parola.isdigit() or any(len(p) > 7 and re.search(r"\d", p) and re.search(r"[A-Za-z]", p) for p in re.split(r"[-_]+", parola))
+
+
+def _e_una_carta(cifre: str) -> bool:
+    cifre = re.sub(r"\D", "", cifre)
+    return sum(sum(divmod(int(c) * (1 + i % 2), 10)) for i, c in enumerate(reversed(cifre))) % 10 == 0
+
+
+def _senza_codici(testo: str) -> str:
+    testo = _LUNGA.sub(lambda x: CODICE if _e_un_codice(x[0]) else x[0], testo)
+    return _CODICE_CORTO.sub(r"\1(nascosto)", _CIFRE_DI_CARTA.sub(lambda x: "(una carta)" if _e_una_carta(x[0]) else x[0], testo))
 
 
 def _indirizzo(url) -> str:
     """L'indirizzo senza quello che viene dopo «?»: li' un sito ci mette anche codici di accesso. Resta la parte dopo «#» quando e' una pagina («#/impostazioni»)."""
     pezzi = urlsplit(str(url or "")[:2000])
     dopo = "#" + pezzi.fragment.split("?")[0] if pezzi.fragment.startswith(("/", "!/")) else ""
-    return _senza_chiavi(f"{pezzi.scheme}://{pezzi.hostname or ''}{pezzi.path}{dopo}" if pezzi.hostname else str(url or "").split("?")[0].split("#")[0])[:200]
+    return _senza_codici(f"{pezzi.scheme}://{pezzi.hostname or ''}{pezzi.path}{dopo}" if pezzi.hostname else str(url or "").split("?")[0].split("#")[0])[:200]
+
+
+def _senza_chiavi(testo: str) -> str:
+    """Una scritta della pagina come puo' uscire dal PC: senza chiavi, carte e codici, e degli indirizzi solo dove portano."""
+    return _senza_codici(_UN_LINK.sub(lambda x: _indirizzo(x[0]), testo))
+
+
+def _senza_segreti(x):
+    """Tutto quello che il PC risponde al server passa di qui, qualunque cosa sia: i nomi, i titoli, gli avvisi, che cosa e' cambiato."""
+    return _senza_chiavi(x) if isinstance(x, str) else {k: _senza_segreti(v) for k, v in x.items()} if isinstance(x, dict) else [_senza_segreti(v) for v in x] if isinstance(x, (list, tuple)) else x
 
 
 _TARGHETTA = re.compile(r"(?i)scaric|download|disponibile|available|get it|app ?store|google play|microsoft store")
@@ -855,14 +886,11 @@ def _come_si_vede(b, m: dict, scelti: list[dict]) -> dict[int, dict | None]:
             if d.get("chiusa"):   # sta in una tendina schiacciata a zero: ha le sue misure, ma non la vede nessuno
                 fuori[id(e)] = None
                 continue
+            e.update({k: str(d[k]) for k in ("l", "a", "ty") if d.get(k)})   # restano anche qui: un attimo prima di «Fallo tu» si riguarda che cosa fa quel pulsante
             letta, detto = _liscio(d.get("l")), _liscio(e.get("n"))
             fuori[id(e)] = {**({} if letta == detto or len(letta) > 55 and detto.startswith(letta) else {"l": d["l"]} if letta else {} if e.get("t") in _CHE_SI_FA or _targhetta(e) else {"icona": True, **({"im": True} if d.get("im") else {})}),
                             **{k: str(d[k]) for k in ("a", "ty", "sopra") if d.get(k)}, **({"es": True} if d.get("es") else {})}
     return fuori
-
-
-def _del_sito(url: str) -> list[str]:
-    return (urlsplit(url).hostname or "").split(".")[-2:]
 
 
 def _pagina_di(va) -> str:
@@ -873,7 +901,7 @@ def _da_dove_si_passa(m: dict, dati: dict, scelti: list[dict]) -> tuple[set[int]
     """(i link che riportano a una pagina da cui la guida e' gia' passata, dove porta ogni link che si vede: indirizzo -> elemento). Chi torna indietro da solo accorcia la strada: da li'
     lo stesso link va bene di nuovo. Dopo un accesso, o venendo da un altro sito (lo SPID, Google), si ricomincia: il pulsante di prima adesso puo' essere quello giusto."""
     qui, strada = _pagina_di(dati.get("url")), m.setdefault("passate", [])
-    if strada and _del_sito(strada[-1]) != _del_sito(qui) or any(e.get("p") for e in dati.get("elementi") or []):
+    if strada and rischi.casa(strada[-1]) != rischi.casa(qui) or any(e.get("p") for e in dati.get("elementi") or []):
         strada.clear()
     if qui in strada:
         del strada[strada.index(qui) + 1:]
@@ -926,11 +954,12 @@ def pagina(b, m: dict, parole=(), nuovi: set | None = None, dati: dict | None = 
     numero = {e.get("i"): n for n, e in zip(numeri, scelti) if not e.get("dove")}
     pari = lambda e: {"pari": n} if e.get("va") and not e.get("dove") and (n := numero.get(porta.get(str(e["va"])))) else {}  # noqa: E731
     sotto = lambda e: {"g": e["g"]} if e.get("g") else {"sez": str(e["sez"])} if e.get("sez") else {}  # noqa: E731
-    laggiu = {str(n): {"t": e.get("t"), "n": str(e.get("n") or "")[:90], "s": e.get("s") or "", **sotto(e), **({"qui": True} if e.get("qui") else {}), **({"d": True} if e.get("d") else {}), **stato(e), **pari(e), **_programma(e, str(dati.get("url") or "")), **visti.get(id(e), {}), "dove": _da_che_parte(e, alto, largo)}
+    di_chi = lambda e: {**({"casa": c} if e.get("dove") and (c := rischi.di_un_altro(e["dove"].get("url"), dati.get("url"))) else {}), **({"verso": c} if (c := rischi.di_un_altro(e.get("va"), dati.get("url"))) else {})}  # noqa: E731 - il sito del riquadro in cui sta un campo, e quello dove porta un link, se non sono quello della pagina
+    laggiu = {str(n): {"t": e.get("t"), "n": str(e.get("n") or "")[:90], "s": _senza_valori(e).get("s") or "", **sotto(e), **di_chi(e), **({"qui": True} if e.get("qui") else {}), **({"d": True} if e.get("d") else {}), **stato(e), **pari(e), **_programma(e, str(dati.get("url") or "")), **visti.get(id(e), {}), "dove": _da_che_parte(e, alto, largo)}
               for n, e in zip(numeri[len(scelti):], lontane)}
     for n, e in zip(numeri, scelti):
         righe.append(pc_pagina.riga(n, _senza_valori(e), bool(nuovi) and pc_pagina.firma(e) in nuovi, quanto))
-        voci[str(n)] = {"t": e.get("t"), "n": str(e.get("n") or "")[:90], "s": e.get("s") or "", **sotto(e), **({"p": True} if e.get("p") else {}), **({"sotto": True} if e.get("sotto") else {}), **({"d": True} if e.get("d") else {}), **({"qui": True} if e.get("qui") else {}),
+        voci[str(n)] = {"t": e.get("t"), "n": str(e.get("n") or "")[:90], "s": _senza_valori(e).get("s") or "", **sotto(e), **di_chi(e), **({"p": True} if e.get("p") else {}), **({"sotto": True} if e.get("sotto") else {}), **({"d": True} if e.get("d") else {}), **({"qui": True} if e.get("qui") else {}),
                         **({"robot": True} if e.get("dove") and b._ROBOT.search(str(e["dove"].get("url") or "")) else {}),
                         **stato(e), **_programma(e, str(dati.get("url") or "")), **({"o": e["o"][:40]} if e.get("o") else {}), **({"v": str(e["v"])[:60]} if e.get("v") and e.get("t") == "menu a tendina" else {}), **visti.get(id(e), {}), "dove": _da_che_parte(e, alto, largo)}
     if len(tutti_qui := [v for v in voci.values() if "sei qui" in v["s"]]) > 3:   # detto di tutti non dice niente (le lingue di duolingo.com, 27/12/2026)
@@ -945,12 +974,13 @@ def pagina(b, m: dict, parole=(), nuovi: set | None = None, dati: dict | None = 
         raise
     except b.ErroreBrowser:
         testo, capo, titoli, chiuse, robot = "", "", [], [], ""
+    dati["capo"] = capo
     quale = {e.get("i"): n for n, e in zip(numeri, m["elementi"]) if not e.get("dove")}
     davanti = " ".join([str(dati.get("davanti") or ""), *(str(e.get("n") or "") for e in dati.get("elementi") or [] if e.get("d"))]) if dati.get("davanti") else ""
-    return {"titolo": str(dati.get("titolo") or "")[:120], "capo": _senza_chiavi(capo), "titoli": [_senza_chiavi(str(t))[:90] for t in titoli[:5]], "url": _indirizzo(dati.get("url")), "davanti": dati.get("davanti") or "", "avvisi": dati.get("avvisi") or [], "verifica": int(dati.get("verifica") or 0),
-            "coperte": sum(1 for e in dati.get("elementi") or [] if e.get("sotto")), "chiuse": [[_senza_chiavi(str(nome))[:60], quale[i], *([_indirizzo(porta)] if porta and "?" not in porta else [])] for nome, i, porta in chiuse if i in quale],   # le voci dei menu chiusi, il numero del pulsante che li apre, e la pagina dove portano
+    return {"titolo": str(dati.get("titolo") or "")[:120], "capo": capo, "titoli": [str(t)[:90] for t in titoli[:5]], "url": _indirizzo(dati.get("url")), "davanti": dati.get("davanti") or "", "davanti_dice": dati.get("davanti_dice") or "", "avvisi": dati.get("avvisi") or [], "verifica": int(dati.get("verifica") or 0),
+            "carta": rischi.alla_carta(dati), "trappola": bool(dati.get("trappola")), "coperte": sum(1 for e in dati.get("elementi") or [] if e.get("sotto")), "chiuse": [[str(nome)[:60], quale[i], *([_indirizzo(porta)] if porta and "?" not in porta else [])] for nome, i, porta in chiuse if i in quale],   # le voci dei menu chiusi, il numero del pulsante che li apre, e la pagina dove portano
             "robot": bool(dati.get("robot")), "robot_dice": " ".join(robot.split())[:200], "cookie": bool(davanti and _COOKIE.search(davanti)), "pc": _computer(),
-            "elenco": _senza_chiavi("\n".join(righe)), "altri": altri, "voci": voci, "lontane": laggiu, "testo": _senza_chiavi(testo), "tela": bool(dati.get("tela")), "pdf": bool(dati.get("pdf"))}
+            "elenco": "\n".join(righe), "altri": altri, "voci": voci, "lontane": laggiu, "testo": testo, "tela": bool(dati.get("tela")), "pdf": bool(dati.get("pdf"))}
 
 
 def _che_copre(m: dict, vista: dict, che: dict) -> None:
@@ -1092,7 +1122,7 @@ def _trovati(b, m: dict, a: dict) -> list[dict]:
         return [e for n in numeri[:300] if (e := b._mostrati(m).get(int(n)))]
     if not numeri and not a.get("nome"):
         return []
-    return [b._quale(m, {"numero": numeri[0] if numeri else None, "nome": a.get("nome")})]
+    return [b._quale(m, {"numero": numeri[0] if numeri else None, "nome": None if numeri and COPERTO.search(str(a.get("nome"))) else a.get("nome")})]
 
 
 def _prepara(b, m: dict, a: dict) -> tuple[dict, dict | None]:
@@ -1136,10 +1166,10 @@ def _tinta() -> str:
 
 
 def _suo(vista: dict | None, e: dict | None) -> bool:
-    """Il gesto dev'essere dell'utente: pagare, comprare, mandare, eliminare."""
-    vista, n = vista or {}, str((e or {}).get("n") or "")[:90]
-    dove = f"{vista.get('titolo') or ''} {vista.get('url') or ''}"
-    return bool(n and (pc_pagina.PAGA.search(n) or pc_pagina.MANDA.search(n) or pc_pagina.distrugge(n) or gesti_delicati.paga(n, dove, str((e or {}).get("t") or ""), gesti_delicati.IL_BROWSER_DI_JACK) or gesti_delicati.dice_di_pagare(n)))
+    """Il gesto dev'essere dell'utente: pagare, comprare, mandare, eliminare, accettare. Lo decide anche il server: qui si guarda la pagina vera, com'e' adesso."""
+    e = e or {}
+    che = rischi.nella_pagina(vista or {}, (e.get("n"), e.get("l")), str(e.get("t") or ""), bool(e.get("d")))
+    return bool(che) and not (che == "impegna" and "spuntata" in str(e.get("s") or "").split(", "))   # togliere un consenso gia' dato no
 
 
 def _davanti(b, m: dict) -> None:
@@ -1383,7 +1413,7 @@ def _cambiata(b, m: dict, qui: dict, quante: int = 3) -> bool:
     except b.ErroreBrowser:
         return True
     prima = qui["segni"]["prima"]
-    if dati.get("url") != prima.get("url") or b._riquadro(dati) != b._riquadro(prima) or qui["a"].get("robot") and not dati.get("verifica"):
+    if dati.get("url") != prima.get("url") or b._riquadro(dati) != b._riquadro(prima) or qui["a"].get("robot") and not dati.get("verifica") or dati.get("trappola") and not prima.get("trappola"):   # il finto controllo dice che cosa fare solo dopo il clic
         return True
     di_prima = {pc_pagina.firma(e) for e in prima.get("elementi") or []}
     nuovi = [e for e in dati.get("elementi") or [] if pc_pagina.firma(e) not in di_prima]
@@ -1509,7 +1539,7 @@ def _com_e_adesso(b, m: dict, a: dict, qui: dict, che: dict) -> dict:
         quando = segni["inizio"] = qui["premuto"] or time.monotonic() - 0.2
         if che["che"] != "coperto":
             b._assesta(m, 1.5 if leggero else b.ATTESA_GESTO, quando)
-        scheda, novita = b._segue_scheda(m, segni["nate"]), {}
+        scheda, novita = b._segue_scheda(m, segni["nate"], str(segni["prima"].get("url") or "")), {}
         if not scheda and not leggero:
             novita, dice = b._finche_lavora(m, segni["riquadri"], b._novita(m, segni["riquadri"]), {})
             if dice:
@@ -1542,7 +1572,7 @@ def _com_e_adesso(b, m: dict, a: dict, qui: dict, che: dict) -> dict:
             _che_copre(m, vista, che)
     except _Scaduta:
         return {"ok": True, "esito": che["che"], "cambi": ["la pagina aspetta una risposta nella sua finestrella"], "altra": False, "pagina": None}
-    cambi = [c for c in [*note, *d["cambi"]] if " ora contiene «" not in c][:6]   # quello che ha scritto resta sul suo PC
+    cambi = [c for c in [*note, *d["cambi"]] if " ora contiene «" not in c and not (leggero and c.startswith("comparsi "))][:6]   # quello che ha scritto resta sul suo PC, coi suggerimenti usciti mentre scriveva
     niente = not (altra or cambi or avanti or nuovi)
     vuoto = che["che"] == "fatto" and qui["fai"] in ("clicca", "doppio", "destro") and niente and "file" not in che   # ha cliccato giusto, e non si e' mosso niente
     non_si_sa = "file" in che and che["file"] is None   # la finestra dei file si e' chiusa: se l'ha scelto lo dice la pagina
@@ -1570,6 +1600,10 @@ def via_tutte(b, mani: list[dict]) -> None:
 
 
 def esegui(b, m: dict, a: dict) -> dict:
+    return _senza_segreti(_esegui(b, m, a))
+
+
+def _esegui(b, m: dict, a: dict) -> dict:
     """L'azione «browser_guida»: vedi (com'e' la pagina), passo (fa vedere e aspetta), attesa («Guardo la pagina…»), fine (si toglie; con «testo» lo dice)."""
     che = str(a.get("che") or "vedi")
     if cornice.fermato() and che != "fine":
@@ -1608,7 +1642,7 @@ def esegui(b, m: dict, a: dict) -> dict:
         m["guidata"], m["dell_utente"] = False, bool(m.get("dell_utente")) if a.get("di_jack") else True   # dentro a un lavoro di Jack la pagina torna com'era: sua, se l'aveva aperta lui
     try:
         if a.get("testo"):
-            b._js(m, chiama("attesa", {"testo": str(a["testo"])[:120], "ok": che == "fine", "tinta": _tinta()}), 8)
+            b._js(m, chiama("attesa", {"testo": str(a["testo"])[:120], "ok": che == "fine", "guai": bool(a.get("guai")), "tinta": str(a.get("tinta") or "") or _tinta()}), 8)
         else:
             b._js(m, chiama("togli"), 8)
     except b.Domanda:   # la pagina aspetta una risposta: il disegno se ne va da solo

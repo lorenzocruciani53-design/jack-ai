@@ -54,7 +54,18 @@ show me where to click to change my password on Netflix|change my password|Netfl
 muéstrame dónde hacer clic para cambiar la contraseña de Netflix|cambiar la contraseña|Netflix
 montre-moi où cliquer pour changer le mot de passe sur Netflix|changer le mot de passe|Netflix
 zeig mir, wo ich klicken muss, um mein Passwort bei Netflix zu ändern|Passwort|Netflix
-me mostra onde clicar para mudar a senha da Netflix|mudar a senha|Netflix"""
+me mostra onde clicar para mudar a senha da Netflix|mudar a senha|Netflix
+vorrei che mi guidassi a cambiare la password di Netflix|cambiare la password|Netflix
+mi puoi guidare a cambiare la foto su Facebook?|cambiare la foto|Facebook
+fammi vedere i passaggi per cambiare la password di Netflix|cambiare la password|Netflix
+senti Jack, mi devi far vedere dove si va a cliccare per disdire Spotify|disdire|Spotify
+guidami a togliere da Netflix il profilo di mio figlio|il profilo di mio figlio|Netflix
+guidami a cercare su Subito una bici usata|cercare una bici usata|Subito
+guidami a pagare su Poste Italiane il bollettino della scuola|il bollettino della scuola|Poste Italiane
+guidami a cambiare la password di Facebook, quella di Gmail l'ho già cambiata|cambiare la password|Facebook
+guidami a disdire Netflix così faccio Disney Plus|disdire|Netflix
+guidami a togliere PayPal da Netflix|togliere paypal|Netflix
+mio figlio mi ha scritto su WhatsApp che devo cambiare la password di Netflix, guidami|cambiare la password|Netflix"""
 SE_C_E_UNA_PAGINA = """dove clicco?|
 quale pulsante devo premere per salvare?|salvare
 dove clicco per esportare i dati?|esportare i dati
@@ -128,7 +139,37 @@ come mai quando premo il pulsante non succede niente?
 seguimi su Instagram
 dove vado in vacanza?
 non trovo le chiavi di casa
-fammi vedere le bollette di Enel che ho nella cartella"""
+fammi vedere le bollette di Enel che ho nella cartella
+fammi vedere dove hai messo la chiave di OpenRouter
+mostrami come hai collegato Supabase
+come si fa a mettere il login con Google nel mio sito
+come posso collegare il mio sito a Instagram
+come si fa a mandare le notifiche con Telegram dal mio bot
+fammi vedere come si collega la mia app a Stripe
+come faccio a mettere il pulsante di PayPal nella pagina
+fammi vedere come si fa una chiamata API a OpenAI
+dove clicca di solito la gente su Instagram
+che tasti premo per copiare e incollare
+su che tasto devo cliccare per spegnere il pc
+dove devo premere per fermare il sangue dal naso
+guidami a scrivere una mail a Netflix per chiedere il rimborso
+guidami a scrivere un post per Instagram
+guidami a risparmiare su Amazon
+guidami a diventare famoso su TikTok
+guidami a preparare un colloquio con Google
+guidami a capire come funziona Spotify
+guidami a collegare la Xbox al wifi
+guidami alla scoperta di Roma
+guidami attraverso la storia romana
+guidami all'Ikea più vicina
+come faccio ad avere più follower su Instagram
+fammi vedere come sta andando il bitcoin
+fammi vedere un esempio di mail per disdire Sky
+mostrami il link che hai trovato
+non capisco come mai Render non fa il deploy
+se clicco su accetta su Facebook cosa succede
+vai su Amazon e trovami una lavatrice sotto i 400 euro
+non so come dirglielo"""
 
 
 def la_frase(testo, modo, obiettivo, sito, se_aperta):
@@ -160,6 +201,12 @@ for t, giusta in (("fatto", "fatto"), ("ok fatto", "fatto"), ("e adesso?", "fatt
                   ("aspetta che prendo il telefono", "aspetta"), ("un attimo, devo trovare la carta", "aspetta"), ("aspetta, che cosa vuol dire workspace?", ""), ("devo pagare?", ""), ("devo cercare un volo per domani, e poi un albergo vicino al mare con la piscina", ""), ("basta", "basta"), ("ferma la guida", "basta"),
                   ("ma devo pagare?", ""), ("che cosa vuol dire workspace?", ""), ("aggiungi un pulsante alla pagina", "")):
     ver(G.parola(t) == giusta, f"mentre la segue scrive «{t}»: {giusta or 'è una domanda'}", G.parola(t))
+# Le stesse parole come le dice la gente: con un «ok» davanti, un «grazie» in fondo, il nome di Jack in mezzo.
+DETTE = {"fatto": "ok fatto|fatto grazie|ecco fatto jack|e adesso|sì ho cliccato|ok e ora?|l'ho premuto", "basta": "ok basta|basta grazie|basta così grazie|no lascia stare|lascia perdere", "indietro": "ok torna indietro|no torna indietro|jack torna indietro per favore",
+         "fallo": "fallo tu per favore|no dai fallo tu|ok fallo tu", "trova": "non lo vedo|ma dov'è|io non lo trovo|scusa ma non lo vedo|jack non trovo il pulsante", "aspetta": "aspetta un attimo|un secondo jack|aspetta che cerco gli occhiali|fermati un secondo",
+         "guaio": "non succede niente|ho cliccato ma non succede niente|non funziona|non va", "novita": "è cambiata la pagina|si è aperta un'altra cosa|mi è uscita un'altra pagina"}
+diverse = [(t, G.parola(t), che) for che, frasi in DETTE.items() for t in frasi.split("|") if G.parola(t) != che]
+ver(not diverse, f"mentre la segue, dette come le dice la gente: {sum(len(f.split('|')) for f in DETTE.values())} modi", diverse)
 
 UTENTE = ("lorenzo", "c1")
 G.sospendi(UTENTE, "sito", G.chiede("guidami a cambiare la password"))
@@ -219,6 +266,17 @@ fine = s.guida(G.Richiesta("guida", "accedere", se_aperta=True))
 ver(s.grandi() == ["Scrivi qui la tua email", "Scrivi qui la tua password", "Clicca «Accedi»", "Il sito non l'ha accettata. Riprova.", "Clicca «Accedi»"] and s.visti[3]["perche"] == "Il sito dice: «Email o password errata»" and s.visti[3]["tinta"],
     "password sbagliata: lo dice, e si riprova da lì", (s.grandi(), s.visti[3:4]))
 ver(fine.testo == "Fatto: sei dentro.", "e alla seconda si entra", fine)
+
+# Lo stesso, su un sito che la password rifiutata la lascia nel campo: non e' entrato.
+def la_lascia(sito):
+    sito.prove = getattr(sito, "prove", 0) + 1
+    return ("accesso", ["la pagina avvisa: «Email o password errata»"]) if sito.prove == 1 else "dentro"
+
+
+for titolo in ("Accedi", "Verdolini Energia"):
+    s = Sito({**NEGOZIO, "accesso": {**NEGOZIO["accesso"], "titolo": titolo, "url": "https://www.verdolini.it/conto", "va": {"Accedi": la_lascia}}}, "accesso")
+    fine = s.guida(G.Richiesta("guida", "accedere", se_aperta=True))
+    ver(s.grandi() == ["Scrivi qui la tua email", "Scrivi qui la tua password", "Clicca «Accedi»", "Il sito non l'ha accettata. Riprova.", "Clicca «Accedi»"] and fine.testo == "Fatto: sei dentro.", f"password rifiutata e rimasta nel campo (pagina «{titolo}»): si riscrive, e «sei dentro» solo dopo", (s.grandi(), fine))
 
 # Un campo da correggere, dopo aver mandato il modulo.
 def da_correggere(sito):
@@ -710,6 +768,23 @@ s, fine = prova({"p": {"titolo": "Verdolini", "voci": [campo("Aggiungi un commen
 ver(s.grandi() == ["Clicca «Leggi tutti»"], "chi vuole vedere i commenti non deve scriverne uno", s.grandi())
 ver(G.elenco_per_ai(G.Vista({"voci": {"1": cosa("scheda", "Alloggi Alloggi")}}))[0][1] == "1. Alloggi (scheda)", "una scritta doppia si legge una volta")
 
+# Il pulsante che fa il contrario di quello che vuole non si propone nemmeno (subito.it, fascicolosanitario.gov.it, 27/12/2026).
+for voleva, davanti, contrario in (("cancellare un annuncio", ("Promuovi annuncio", "Altro"), "Promuovi annuncio"), ("disdire la visita", ("Prenota visita", "Contatti"), "Prenota visita"), ("togliere la foto", ("Condividi foto", "Altre opzioni"), "Condividi foto"),
+                                    ("disattivare le notifiche", ("Attiva le notifiche", "Aiuto"), "Attiva le notifiche"), ("eliminare il documento", ("Firma documento", "Archivio"), "Firma documento")):
+    s, fine = prova({"p": {"titolo": "Verdolini", "voci": [puls(x) for x in davanti]}}, "p", voleva, [scegli(contrario), scegli(contrario)], utente={1: CHIUDI})
+    ver(not any(contrario in x for x in (*s.grandi(), *(fine.bottoni or {}).values())), f"«{voleva}»: mai «{contrario}»", (s.grandi(), fine))
+ver(not S.contrario("disdire una visita", ["prenota o disdici una visita"]) and not S.contrario("cambiare la carta", ["aggiungi una carta"]) and not S.contrario("aggiungere un indirizzo", ["aggiungi"]), "«Prenota o disdici» va bene per chi disdice, «Aggiungi una carta» per chi la cambia")
+# Preme «I miei ordini» e si apre l'accesso: non e' arrivato.
+s, fine = prova({"casa": {"titolo": "Verdolini", "url": "https://www.verdolini.it/", "voci": [link("I miei ordini"), link("Offerte")], "va": {"I miei ordini": "accesso"}},
+                 "accesso": {"titolo": "Login e Accesso | Verdolini", "capo": "Login", "url": "https://www.verdolini.it/login", "voci": [campo("Email", a="email"), campo("Password", p=True, a="current-password"), puls("Accedi")], "va": {"Accedi": "ordini"}},
+                 "ordini": {"titolo": "I miei ordini", "url": "https://www.verdolini.it/ordini", "voci": [link("Aiuto")]}}, "casa", "vedere i miei ordini")
+ver(s.grandi() == ["Clicca «I miei ordini»", "Scrivi qui la tua email", "Scrivi qui la tua password", "Clicca «Accedi»"] and fine.testo == "Ecco: sei in «I miei ordini».", "davanti all'accesso non dice «Ecco»: ci fa entrare", (s.grandi(), fine))
+# «Termini e condizioni», e sotto solo «Avanti»: e' un consenso.
+s, fine = prova({"p": {"titolo": "Accesso", "davanti": "Termini e condizioni", "voci": [puls("Avanti", d=1)]}}, "p", "calcolare il bollo", [scegli("Avanti"), scegli("Avanti")], utente={1: CHIUDI})
+ver(not s.visti or s.visti[0].get("tinta") == G.TUA and "fallo" not in s.visti[0] and s.visti[0]["perche"] == G.FRASI["leggi prima"], "«Avanti» sotto i termini: lo legge e lo preme lui", s.visti)
+s, fine = prova({"p": {"titolo": "Verdolini", "davanti": "We value your privacy", "cookie": True, "voci": [puls("Consent", d=1), puls("Do not consent", d=1), puls("Manage options", d=1)]}}, "p", "scaricare il manuale", utente={1: CHIUDI})
+ver(s.visti and s.visti[0]["testo"] == G.FRASI["cookie"] and s.visti[0]["perche"] == "«Do not consent» vuol dire rifiuta", "i cookie in inglese: si dice qual è il «no»", s.visti)
+
 ver([G.casa(u) for u in ("https://www.netflix.com/it/login", "https://conto.verdolini.it/x", "https://netflix.com.accesso-sicuro.xyz/login", "https://shop.verdolini.co.uk/", "http://localhost:3000/a")] ==
     ["netflix.com", "verdolini.it", "accesso-sicuro.xyz", "verdolini.co.uk", "localhost"], "il nome del sito è quello vero, anche quando finge", [G.casa(u) for u in ("https://netflix.com.accesso-sicuro.xyz/login",)])
 ver("(email)" in G.senza_numeri("Ciao piero@verdolini.it") and "123456" not in G.senza_numeri("Ordine 123456 IT60X0542811101000000123456"), "email e numeri lunghi non vanno all'AI")
@@ -743,6 +818,20 @@ ver(s.dette == ["Da quello che leggo no: è solo la password. Guarda"] and fine.
 ver(s.g.risposta(fine).startswith("**ma devo pagare?**\nDa quello che leggo no"), "e la domanda con la risposta resta in cima a quella finale", s.g.risposta(fine)[:200])
 s, fine = scritto("ma devo pagare?", ai=[""])
 ver(s.dette == ["Da qui non lo so dire con sicurezza."], "l'AI non risponde: lo si dice, senza inventare", s.dette)
+s, fine = scritto("ok non succede niente")
+ver(s.dette == ["Riguardo la pagina."] and fine.bene and s.grandi().count("Clicca «Cambia password»") == 2, "«non succede niente»: riguarda la pagina, e lo rifà vedere", (s.dette, s.grandi()))
+s, fine = scritto("mi è uscita un'altra pagina")
+ver(s.dette == ["Riguardo la pagina."] and fine.bene, "«mi è uscita un'altra pagina»: riguarda", (s.dette, fine))
+s, fine = scritto("non me la ricordo", passo=2, inizio="accesso")
+ver(s.dette == ["Nessun problema: la recuperiamo."] and "Clicca «Password dimenticata?»" in s.grandi(), "«non me la ricordo» davanti alla password: si recupera", (s.dette, s.grandi()))
+s, fine = scritto("no, guidami a vedere le fatture")
+ver(s.dette == [None] and s.g.altra_cosa and fine.testo == "Va bene, passiamo a quello.", "chiede di essere guidato a un'altra cosa: questa si chiude, e la frase parte subito dopo", (s.dette, fine))
+s, fine = scritto("guidami a cambiare la password")
+ver(s.dette and s.dette[0].startswith(("È ", "Te l'ho")) and fine.bene, "chiede di nuovo la stessa: glielo si rimette davanti", s.dette)
+s, fine = scritto("secondo me costa troppo", ai=["È la pagina della password: qui non si paga."])
+ver(s.dette == ["È la pagina della password: qui non si paga."] and fine.bene, "una cosa che non si capisce: risponde l'AI, la guida resta", s.dette)
+s, fine = scritto("poi mettila nel progetto")
+ver(s.dette == [None] and fine.bene, "un lavoro per dopo: aspetta il suo turno", s.dette)
 s, fine = scritto("aggiungi un pulsante rosso alla mia pagina")
 ver(s.dette == [None] and fine.bene, "una richiesta di altro: aspetta il suo turno", s.dette)
 

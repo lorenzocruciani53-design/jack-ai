@@ -178,8 +178,9 @@ _ALTRE_RISPOSTE = (r"(?:sichern|bewaar|annuleer|arkiver|kumoa|zachowaj|存储|α
                    r"kaydet|iptal|vazgeç|evet|hayır|simpan|batal|ya|tidak|i-save|kanselahin|oo|hindi|lưu|hủy|huỷ|có|không|hifadhi|ghairi|ndiyo|hapana|حفظ|إلغاء|نعم|لا|ذخیره|لغو|بله|خیر|"
                    r"محفوظ کریں|منسوخ کریں|שמור|שמירה|ביטול|כן|לא|सहेजें|रद्द करें|हाँ|नहीं|जतन करा|সংরক্ষণ করুন|বাতিল|บันทึก|ยกเลิก|ใช่|ไม่ใช่|保存|保存する|キャンセル|はい|いいえ|取消|是|否|儲存|저장|취소|예|아니요)")
 # A un documento mai salvato il Mac fa rispondere «Elimina»: vale solo li', dove e' una delle risposte a «vuoi conservarlo?».
-ELIMINA = re.compile(r"(?i)^\W*(?:löschen|supprimer|eliminar|apagar|suprimeix|elimină|șterge|verwijder(?:en)?|radera|slet|slett|poista|kustuta|dzēst|ištrinti|usuń|smazat|zmazať|izbriši|obriši|избриши|изтриване|"
-                     r"удалить|видалити|διαγραφή|törlés|sil|hapus|padam|tanggalin|xóa|futa|حذف|מחק|मिटाएँ|हटाएँ|ลบ|削除|删除|刪除|삭제)\W*$")
+ELIMINA_PAROLE = (r"löschen|supprimer|eliminar|apagar|suprimeix|elimină|șterge|verwijder(?:en)?|radera|slet|slett|poista|kustuta|dzēst|ištrinti|usuń|smazat|zmazať|izbriši|obriši|избриши|изтриване|"
+                  r"удалить|видалити|διαγραφή|törlés|sil|hapus|padam|tanggalin|xóa|futa|حذف|מחק|मिटाएँ|हटाएँ|ลบ|削除|删除|刪除|삭제")
+ELIMINA = re.compile(rf"(?i)^\W*(?:{ELIMINA_PAROLE})\W*$")
 NON_SALVARE = re.compile(rf"(?i)^\W*(?:{_NON_SALVARE}){_E_BASTA}")
 RISPOSTE = re.compile(rf"(?i)^\W*(?:{_NON_SALVARE}|{_ALTRE_RISPOSTE}){_E_BASTA}")
 # La X di una scheda del browser: «Chiudi scheda», «Tab schließen».

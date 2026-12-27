@@ -228,6 +228,14 @@ def frasi() -> None:
         ver(not storte, f"{len(righe.splitlines())} che ci somigliano e parlano d'altro, {'in Jack Code' if code else 'nella chat'}", storte)
     prima = [{"role": "user", "content": "come silenzio un gruppo su whatsapp?"}, {"role": "assistant", "content": "Apri il gruppo e tocca il nome."}]
     ver(not any(guida_pulsanti.chiede(s, False, history=prima) for s in ("come apro una nuova chat?", "dove trovo le impostazioni?", "dove cambio la voce?", "come allego un file?")), "dopo aver parlato di WhatsApp, le impostazioni sono quelle di WhatsApp")
+    # «Nell'app» e «qui», quando si parlava dell'app di un altro: usciva «Disdici» di Jack a chi chiedeva della palestra (27/12/2026).
+    detta = lambda x: [{"role": "user", "content": x}, {"role": "assistant", "content": "Dimmi che cosa ti serve."}]  # noqa: E731
+    loro = [(x, s) for x, domande in (("mi sono iscritta in palestra e mi hanno fatto scaricare la loro app", ("dove vedo il mio abbonamento nell'app", "come disdico l'abbonamento nell'app", "come faccio a uscire dall'account nell'app", "come elimino l'account nell'app")),
+                                      ("ho aperto l'app della mia banca e non capisco niente", ("dove cambio il pin qui", "ok e dove trovo le ricevute nell'app")), ("come silenzio un gruppo su whatsapp?", ("e dove trovo le notifiche nell'app", "dove cambio la lingua qui")))
+            for s in domande if guida_pulsanti.chiede(s, False, history=detta(x))]
+    ver(not loro, "«nell'app» e «qui» dopo aver parlato dell'app di un altro: risponde l'AI", loro)
+    sue = [s for s in ("come disdico l'abbonamento a Jack?", "come elimino il mio account di Jack?", "Jack, dove cambio la tua voce?") if not guida_pulsanti.chiede(s, False, history=detta("ho aperto l'app della mia banca e non capisco niente"))]
+    ver(not sue and guida_pulsanti.chiede("dove cambio il tema nell'app", False), "ma chi dice Jack, o non ha parlato d'altro, riceve la risposta giusta", sue)
     ver(guida_pulsanti.chiede("dove apro il terminale?", True, dal_telefono=True) is None, "dal telefono il pannello del PC non c'e': risponde l'AI")
     # il pulsante sotto una risposta su Jack
     strada = "Vai in **Impostazioni › Voce** e scegli quella che ti piace."

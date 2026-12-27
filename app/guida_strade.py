@@ -10,6 +10,8 @@ import functools
 import re
 import unicodedata
 
+from . import rischi
+
 _I = re.IGNORECASE
 
 
@@ -67,7 +69,7 @@ _SITI = {
     "nintendo": ("Nintendo", "https://accounts.nintendo.com/"), "roblox": ("Roblox", "https://www.roblox.com/"),
     # comprare e mangiare
     "amazon prime|amazon": ("Amazon", "https://www.amazon.it/"), "ebay": ("eBay", "https://www.ebay.it/"),
-    "subito\\.it|subito it": ("Subito", "https://www.subito.it/"), "vinted": ("Vinted", "https://www.vinted.it/"),
+    "subito\\.it|subito it|su subito|di subito": ("Subito", "https://www.subito.it/"), "vinted": ("Vinted", "https://www.vinted.it/"),
     "zalando": ("Zalando", "https://www.zalando.it/"), "ikea": ("IKEA", "https://www.ikea.com/it/it/"),
     "media ?world": ("MediaWorld", "https://www.mediaworld.it/"), "unieuro": ("Unieuro", "https://www.unieuro.it/"),
     "aliexpress|ali express": ("AliExpress", "https://it.aliexpress.com/"), "temu": ("Temu", "https://www.temu.com/it"),
@@ -76,7 +78,23 @@ _SITI = {
     # soldi
     "paypal|pay pal": ("PayPal", "https://www.paypal.com/it/home"), "stripe": ("Stripe", "https://dashboard.stripe.com/"),
     "revolut": ("Revolut", "https://app.revolut.com/"), "satispay": ("Satispay", "https://www.satispay.com/it-it/"), "klarna": ("Klarna", "https://www.klarna.com/it/"),
-    "poste italiane|poste ?pay|sito delle poste": ("Poste Italiane", "https://www.poste.it/"),
+    "poste italiane|poste ?pay|sito delle poste|poste": ("Poste Italiane", "https://www.poste.it/"), "poste ?mobile": ("PosteMobile", "https://www.postemobile.it/"),
+    # banche, carte, investimenti (aperti e controllati uno per uno il 27/12/2026: cercandoli su internet, in cima c'e' anche chi si finge loro)
+    "intesa san ?paolo|banca intesa": ("Intesa Sanpaolo", "https://www.intesasanpaolo.com/"), "uni ?credit": ("UniCredit", "https://www.unicredit.it/"), "banco bpm|bpm": ("Banco BPM", "https://www.bancobpm.it/"),
+    "bper(?: banca)?": ("BPER Banca", "https://www.bper.it/"), "credem": ("Credem", "https://www.credem.it/"), "banca mediolanum|mediolanum": ("Banca Mediolanum", "https://www.bancamediolanum.it/"),
+    "banca fineco|fineco(?: ?bank)?": ("Fineco", "https://it.finecobank.com/"), "banca sella|sella": ("Banca Sella", "https://www.sella.it/"), "bnl": ("BNL", "https://bnl.it/"),
+    "ing direct|banca ing|conto arancio|ing(?!\\.)": ("ING", "https://www.ing.it/"), "banca mps|mps|monte dei paschi(?: di siena)?": ("Monte dei Paschi", "https://www.mps.it/"), "cr[eé]dit agricole": ("Crédit Agricole", "https://www.credit-agricole.it/"),
+    "mediobanca premier|che ?banca": ("Mediobanca Premier", "https://www.mediobancapremier.com/"), "widiba": ("Widiba", "https://www.widiba.it/"), "banca etica": ("Banca Etica", "https://www.bancaetica.it/"), "deutsche bank": ("Deutsche Bank", "https://www.deutsche-bank.it/"),
+    "hype": ("HYPE", "https://www.hype.it/"), "n26": ("N26", "https://n26.com/it-it"), "isy ?bank": ("isybank", "https://www.isybank.com/it/"), "wise": ("Wise", "https://wise.com/it"), "western union": ("Western Union", "https://www.westernunion.com/it/it/home.html"),
+    "american express|amex": ("American Express", "https://www.americanexpress.com/it-it/"), "nexi": ("Nexi", "https://www.nexi.it/it"), "compass": ("Compass", "https://www.compass.it/"), "findomestic": ("Findomestic", "https://www.findomestic.it/"),
+    "agos": ("Agos", "https://www.agos.it/"), "scala ?pay": ("Scalapay", "https://www.scalapay.com/"), "telepass": ("Telepass", "https://www.telepass.com/it/privati"),
+    "coinbase": ("Coinbase", "https://www.coinbase.com/it"), "binance": ("Binance", "https://www.binance.com/"), "kraken": ("Kraken", "https://www.kraken.com/"), "bit ?panda": ("Bitpanda", "https://www.bitpanda.com/it"), "trade republic": ("Trade Republic", "https://traderepublic.com/it-it"),
+    "e ?toro": ("eToro", "https://www.etoro.com/"), "de ?giro": ("DEGIRO", "https://www.degiro.it/"), "directa": ("Directa", "https://www.directa.it/"), "money ?farm": ("Moneyfarm", "https://www.moneyfarm.com/it/"), "scalable(?: capital)?": ("Scalable Capital", "https://it.scalable.capital/"),
+    # assicurazioni
+    "unipol(?: ?sai)?": ("Unipol", "https://www.unipol.it/"), "assicurazioni generali|generali assicurazioni|generali": ("Generali", "https://www.generali.it/"), "allianz": ("Allianz", "https://www.allianz.it/"), "genertel": ("Genertel", "https://www.genertel.it/"),
+    "zurich connect": ("Zurich Connect", "https://www.zurich.it/zurich-connect"), "prima assicurazioni|prima\\.it": ("Prima Assicurazioni", "https://www.prima.it/"), "axa": ("AXA", "https://www.axa.it/"), "conte assicurazioni|conte\\.it": ("ConTe.it", "https://www.conte.it/"), "verti": ("Verti", "https://www.verti.it/"),
+    # corrieri
+    "brt|bartolini": ("BRT", "https://www.brt.it/"), "gls": ("GLS", "https://gls-group.com/IT/it/home/"), "dhl": ("DHL", "https://www.dhl.com/"), "ups": ("UPS", "https://www.ups.com/"), "fed ?ex": ("FedEx", "https://www.fedex.com/"),
     # luce, gas, telefono
     "enel(?: energia)?": ("Enel", "https://www.enel.it/"), "plenitude|eni plenitude": ("Plenitude", "https://eniplenitude.com/"),
     "edison": ("Edison", "https://edison.it/"), "windtre|wind ?tre|wind 3": ("WINDTRE", "https://www.windtre.it/"),
@@ -89,7 +107,10 @@ _SITI = {
     "airbnb": ("Airbnb", "https://www.airbnb.it/"), "tripadvisor": ("Tripadvisor", "https://www.tripadvisor.it/"),
     "blablacar|bla bla car": ("BlaBlaCar", "https://www.blablacar.it/"), "the ?fork": ("TheFork", "https://www.thefork.it/"),
     # Stato
-    "inps": ("INPS", "https://www.inps.it/"), "agenzia delle entrate": ("Agenzia delle Entrate", "https://www.agenziaentrate.gov.it/"),
+    "inps": ("INPS", "https://www.inps.it/"), "agenzia (?:delle )?entrate": ("Agenzia delle Entrate", "https://www.agenziaentrate.gov.it/"),
+    "agenzia (?:delle )?entrate[ -]*riscossione|riscossione|equitalia": ("Agenzia Entrate-Riscossione", "https://www.agenziaentrateriscossione.gov.it/"), "inail": ("INAIL", "https://www.inail.it/"), "noi ?pa": ("NoiPA", "https://noipa.mef.gov.it/"), "pago ?pa": ("pagoPA", "https://www.pagopa.gov.it/"),
+    "anpr|anagrafe nazionale": ("Anagrafe nazionale", "https://www.anagrafenazionale.interno.it/"), "app io|io app": ("IO", "https://ioapp.it/"), "fascicolo sanitario(?: elettronico)?": ("Fascicolo Sanitario", "https://www.fascicolosanitario.gov.it/"),
+    "portale dell['’] ?automobilista": ("Portale dell'Automobilista", "https://www.ilportaledellautomobilista.it/"), "agenda passaport[oi]": ("Agenda Passaporto", "https://passaportonline.poliziadistato.it/"), "agenda cie": ("Agenda CIE", "https://www.prenotazionicie.interno.gov.it/"),
     # lavoro, scuola, file
     "canva": ("Canva", "https://www.canva.com/"), "figma": ("Figma", "https://www.figma.com/"), "notion": ("Notion", "https://www.notion.so/"),
     "trello": ("Trello", "https://trello.com/"), "asana": ("Asana", "https://app.asana.com/"), "dropbox": ("Dropbox", "https://www.dropbox.com/"),
@@ -140,8 +161,9 @@ def da_scaricare(testo) -> tuple[str, str] | None:
 
 
 # Nomi che sono anche parole di tutti i giorni: valgono solo dopo «su», «di», «sul sito di»…
-_ANCHE_PAROLE = re.compile(r"(?i)^(?:render|sky|tim|notion|threads|slack|zoom|azure|steam|edison|italo|groq|claude|gemini|mistral|resend|drive|railway|aruba|google|microsoft|insta)$")
-_PRIMA = r"(?:(?:su|di|da|in|con|per|a|on|in|at|for|from|of|en|sur|bei|auf|no|na|do|da)\s+(?:il\s+|la\s+|un\s+)?|(?:sul|nel|del|dal|al)\s+(?:sito\s+(?:di\s+)?)?|(?:sito|account|profilo|abbonamento)\s+(?:di\s+)?|d['’]|\bsull['’]|dell['’])"
+_ANCHE_PAROLE = re.compile(r"(?i)^(?:render|sky|tim|notion|threads|slack|zoom|azure|steam|edison|italo|groq|claude|gemini|mistral|resend|drive|railway|aruba|google|microsoft|insta|"
+                           r"poste|bpm|sella|ing\(.*|mps|hype|wise|compass|kraken|e \?toro|directa|scalable.*|generali|axa|verti|ups|gls|riscossione|agos)$")
+_PRIMA = r"(?:(?:su|di|da|in|con|per|a|on|in|at|for|from|of|en|sur|bei|auf|no|na|do|da)\s+(?:il\s+|la\s+|un\s+)?|(?:sul|nel|del|dal|al)\s+(?:sito\s+(?:di\s+)?)?|(?:sulle|nelle|delle|dalle|alle)\s+|(?:sito|account|profilo|abbonamento)\s+(?:di\s+)?|d['’]|\bsull['’]|\b[dn]ell['’]|\b[ad]all['’]|(?<=\bdisdire\s)|(?<=\bdisdico\s)|(?<=\bdisdice\s))"
 
 
 _SU = re.compile(r"(?i)\s*(?:su|sul|nel|on|at|en|sur|bei|auf|no|na)\b|\s*sull['’]")
@@ -154,9 +176,25 @@ def _elenco() -> list[tuple[re.Pattern, str, str]]:
     for modi, (nome, url) in _SITI.items():
         for modo in modi.split("|"):
             corpo = modo.replace(" ", r"\s+") if "?" not in modo else modo
-            davanti = _PRIMA if _ANCHE_PAROLE.match(modo) else r"(?:\b(?:sul|nel|del|dal|al)\s+sito\s+(?:di\s+)?|\b(?:su|di|da|in|con|per|a|on|in|at|for|of|en|sur|bei|auf)\s+|\bd['’]|\b)"
+            davanti = _PRIMA if _ANCHE_PAROLE.match(modo) else r"(?:\b(?:sul|nel|del|dal|al)\s+sito\s+(?:(?:web|internet|ufficiale)\s+)?(?:di\s+|del\s+|della\s+|dello\s+|dei\s+|delle\s+|dell['’]\s*)?|\b(?:all|dall|nell|dell|sull)['’]\s*|\b(?:su|di|da|in|con|per|a|on|in|at|for|of|en|sur|bei|auf)\s+|\bd['’]|\b)"
             voci.append((re.compile(rf"(?<![\w.@/-]){davanti}(?P<nome>{corpo})(?![\w@-]|\.\w)", _I), nome, url))
     return sorted(voci, key=lambda v: -len(v[0].pattern))   # «Google Drive» prima di «Google»
+
+
+# Quello che viene dopo queste parole dice il perche', o con che cosa naviga: non dove andare.
+_CONTORNO_DOPO = re.compile(r"(?i)\b(?:perch[eé]|cos[iì]|ma\s+non|che\s+(?:uso|ho|adesso|ora|l'ho)|me\s+l[oa']?\s*ha|come\s+abbiamo\s+fatto|collegat[oa]\s+a|le\s+ho\s+cercate)\b")
+_CONTORNO_PRIMA = re.compile(r"(?i)\b(?:ho\s+(?:visto|letto|sentito|fatto|cambiato)|mi\s+ha\s+(?:scritto|mandato|detto)|che\s+ho\s+(?:comprato|messo|fatto))\b[^,.]{0,24}$")
+_E_QUELLA = re.compile(r"(?i)(?:[,;.]|\b(?:e|ma|mentre|poi))\s*(?:anche\s+|poi\s+)?quell[aoei]\s+(?:di|d'|su|del|della|dell'|dello)?\s*$")   # «…di Facebook, quella di Gmail l'ho gia' cambiata», «…e quella di Gmail»: si comincia dalla prima
+
+
+def _di_contorno(t: str, trovati: list) -> list:
+    """Due siti nella frase: «disdire Netflix perche' ho fatto Prime Video» si fa su Netflix, «la password di Instagram su Google» e' quella di Instagram."""
+    if len({x[3] for x in trovati}) < 2:
+        return trovati
+    dopo = m.start() if (m := _CONTORNO_DOPO.search(t)) else len(t) + 1
+    c_e_prima = any(x[5][0] < dopo for x in trovati)
+    primo = min(x[5][0] for x in trovati)
+    return [x for x in trovati if not (x[5][0] >= dopo and c_e_prima) and not _CONTORNO_PRIMA.search(t[:x[5][0]]) and not (x[5][0] > primo and _E_QUELLA.search(t[:x[5][0]])) and not re.match(r"(?i)\s*su\s+google$", t[slice(*x[5])])] or trovati
 
 
 def sito(testo) -> tuple[str, str, tuple[int, int]] | None:
@@ -166,7 +204,7 @@ def sito(testo) -> tuple[str, str, tuple[int, int]] | None:
     trovati = [(2 if _SU.match(m[0]) else 0 if _CON.search(t[:m.end("nome") - len(m["nome"])]) else 1, m.end(), len(m["nome"]), nome, url, m.span()) for r, nome, url in _elenco() for m in r.finditer(t)]
     if not trovati:
         return None
-    *_, nome, url, dove = max(trovati)
+    *_, nome, url, dove = max(_di_contorno(t, trovati))
     return nome, url, dove
 
 
@@ -183,6 +221,85 @@ def di_chi(url) -> str:
     """Il nome del sito di un indirizzo, se e' uno di questi."""
     casa = lambda u: re.sub(r"(?i)^https?://(?:www\.)?", "", str(u)).split("/")[0].split(":")[0].lower()  # noqa: E731
     return next((nome for nome, u in _SITI.values() if casa(u) == casa(url)), "")
+
+
+# ------------------------------------------------------------------ chi si spaccia per un altro
+_SERIE = frozenset("com it org net eu edu gov int".split())
+_REGALATE = frozenset("tk ml ga cf gq pw cc ws to la nu su cx io ai me co tv".split())   # hanno due lettere come un Paese, ma le prende chiunque (o sono di moda fra chi programma: per una banca non contano)
+_ESCA = re.compile(r"log-?in|sign-?in|acced|access|entra|area-?(?:client|riserv)|client[ei]|secur|sicur|verific|verify|support|assist|account|help|rimbors|refund|premi|promo|offert|bonus|conferm|aggiorn|sblocc|blocc|avvis|alert|sms|conto|carta|pagament|(?:^|-)(?:it|online|web|info|app|id)(?:-|$)")
+_SOLDI_E_STATO = re.compile(r"\b(?:banc\w+|bank\w*|poste\w*|cart[ae]|cont[oi]|credit\w*|pay\w*|pagament\w+|assicura\w+|insurance|inps|inail|agenzia|entrate|ministero|comune|regione|questura|spid|finanz\w+|prestit\w+|invest\w+|crypto\w*|trading|wallet)\b")
+# Indirizzi veri che non si chiamano come il sito principale.
+_ANCHE_LORO = frozenset("""posteitaliane.it postepay.it postemobile.it posteassicura.it unipolsai.it microsoftonline.com microsoft365.com amazonaws.com amazoncognito.com media-amazon.com amazonpay.com googleusercontent.com paypal-community.com paypal.me
+paypalobjects.com intesasanpaoloassicurazioni.com intesasanpaoloprivatebanking.it intesasanpaoloprivatebanking.com unicreditgroup.eu bnpparibas.it vodafone.com netflixstudios.com aruba.it arubapec.it facebookmail.com instagram-brand.com""".split())
+
+
+def _seria(fine: str) -> bool:
+    ultima = fine.rsplit(".", 1)[-1]
+    return ultima in _SERIE or len(ultima) == 2 and ultima not in _REGALATE
+
+
+def _spezza(url) -> tuple[str, str, bool]:
+    """«https://accesso.poste-it.web.app/x» → («poste-it», «web.app», True): il nome scelto da chi l'ha fatto, quello che viene dopo, e se li' dentro un sito se lo fa chiunque."""
+    dove = rischi.casa(url)
+    nome, _, fine = dove.partition(".")
+    if "/" in dove:   # sites.google.com/view/poste
+        return dove.rsplit("/", 1)[-1], dove.split("/")[0], True
+    if nome in rischi.ENTI and fine.count("."):   # comune.latina.it
+        altro, _, fine = fine.partition(".")
+        nome = f"{nome}{altro}"
+    return nome, fine, fine in rischi.DI_TUTTI
+
+
+def sito_buono(url, nome) -> bool:
+    """Quel sito, uscito da una ricerca, e' di chi ha nominato l'utente? Nel suo indirizzo ci sono solo parole del nome («bancaverdolini.it»), e finisce come quelli seri. «bancaverdolini.online»,
+    «banca-verdolini-clienti.com», «bancaverdolini.altervista.org» no: con una password o dei soldi di mezzo, nel dubbio si chiede."""
+    etichetta, fine, di_tutti = _spezza(url)
+    parole = sorted({p for p in re.findall(r"[a-z0-9]{2,}", piano(str(nome).removesuffix(" sito ufficiale"))) if p not in ("il", "lo", "la", "le", "gli", "di", "da", "del", "dei", "della", "delle", "dello", "degli", "al", "in", "su", "spa", "srl")}, key=len, reverse=True)
+    resto, trovate = etichetta.replace("-", ""), 0
+    for p in parole:
+        if p in resto:
+            resto, trovate = resto.replace(p, " ", 1), trovate + 1
+    return bool(parole) and not di_tutti and _seria(fine) and 2 * trovate >= len(parole) and "".join(resto.split()) in ("", "it", "italia", "spa", "srl", "gruppo", "group")
+
+
+def delicato(testo) -> bool:
+    """Si parla di soldi, o di un ente: li' un sito sbagliato costa caro."""
+    return bool(_SOLDI_E_STATO.search(piano(testo)))
+
+
+@functools.lru_cache(maxsize=1)
+def _marchi() -> tuple[dict, list]:
+    """Il nome dentro l'indirizzo -> come si scrive; e i nomi di banche, poste e uffici, come li mette un titolo."""
+    di, titoli, soldi = {}, [], False
+    for modi, (nome, url) in _SITI.items():
+        etichetta = _spezza(url)[0]
+        if len(etichetta) > 3 and etichetta not in ("office", "wordpress", "render", "notion", "trello", "steam", "sella", "conte", "prima", "wise", "compass", "render", "slack", "zoom", "live", "verti", "directa", "generali"):
+            di.setdefault(etichetta, nome)
+        if delicato(f"{modi} {nome}") or nome in ("Intesa Sanpaolo", "UniCredit", "Fineco", "Nexi", "BPER Banca", "Credem", "INPS", "ING", "BNL", "American Express", "HYPE", "N26", "Widiba", "Revolut", "Satispay", "Coinbase", "Binance"):
+            titoli.append((piano(nome), nome))
+    return di, titoli
+
+
+def finge(url, *titoli) -> str:
+    """Quella pagina si presenta come un sito che si conosce, e il suo indirizzo non e' il loro: di chi porta il nome. "" = niente di strano. Si guarda prima di far scrivere una password o una carta."""
+    ospite, (etichetta, fine, di_tutti) = rischi.casa(url), _spezza(url)
+    if not ospite or ospite in _ANCHE_LORO or re.fullmatch(r"[\d.]+|localhost|.*\.(?:localhost|local|test)", ospite) or rischi.ci_si_fida(ospite):
+        return ""
+    marchi, dei_soldi = _marchi()
+    veri = {rischi.casa(u) for _n, u in _SITI.values()}
+    if ospite in veri:
+        return ""
+    if "xn--" in ospite:   # «рoste.it» con una lettera di un altro alfabeto
+        return next((" ".join(str(t).split())[:40] for t in titoli if str(t or "").strip()), ospite)
+    intero = piano(re.sub(r"(?i)^https?://", "", str(url))).split("/")[0].split("@")[-1]
+    for marchio, nome in marchi.items():
+        pezzi = etichetta.split("-")
+        dentro = marchio in pezzi or len(marchio) > 5 and (etichetta.startswith(marchio) or etichetta.endswith(marchio))
+        if etichetta == marchio and _seria(fine) and not di_tutti:   # amazon.de, ikea.fr
+            return ""
+        if re.search(rf"(?:^|\.){marchio}\.(?:it|com|org|net|eu)\.", intero) or dentro and (di_tutti or not _seria(fine) or _ESCA.search(etichetta.replace(marchio, "-"))):
+            return nome
+    return next((nome for t in titoli for detto, nome in dei_soldi if re.match(rf"{re.escape(detto)}\b", piano(t))), "")
 
 
 # ------------------------------------------------------------------ le strade di solito
@@ -239,6 +356,46 @@ _NON_PER_PAGARE = (r" (?:d'? ?|di |dell[ao'] ?|del |dei |delle )?(?:identita|imb
 # «Le spese di spedizione», «l'indirizzo di spedizione»: non e' seguire un pacco, ne' spedirlo.
 _NON_IL_PREZZO = r"^(?!.*\b(?:cost[aoi]\w*|prezz\w+|tariff\w+|spese|indirizz\w+)\b).*?"
 
+# Chi vuole togliere non preme «Aggiungi», chi vuole disdire non preme «Abbonati», chi deve spostare un appuntamento non ne prenota un altro.
+_DISFA = r"(?:cancell|elimin|togli|toglier|rimuov|annull|disd|disattiv|disabilit|scolleg|smett|interromp|disiscriv|remov|delet|cancel|unsubscrib|disabl|turn off)\w*"
+_TOGLIE = re.compile(rf"(?:non (?:voglio|vorrei) (?:piu )?\w+|{_DISFA})\b")
+_CAMBIA_QUELLO = re.compile(r"(?:spost|rimand|anticip|posticip|modific|cambi|chang|reschedul)\w*\b.{0,30}\b(?:appuntament|prenotazion|visit|vol[oi]\b|viaggi|bigliett|annunc|post\b|ordin|booking|reservation|appointment|flight)")
+_FA_NUOVO = re.compile(r"(?:vai alla pagina: )?(?:\+ ?)?(?:aggiung\w*|inserisci|inserimento|crea|nuov[oa]|promuov\w*|prenota|acquista(?: di nuovo)?|compra|condividi|pubblica|firma|segui|abbonati|iscriviti|registrati|attiva|abilita|add|new|create|book|buy|share|promote|subscribe|join|enable)\b")
+_ANCHE_TOGLIERE = re.compile(rf"\b(?:{_DISFA}|gestis\w+|gestione|modific\w+|manag\w+|edit|spost\w+)\b")
+
+
+# I gesti, a gruppi: chi vuole vedere un documento non lo vuole firmare.
+_GESTI = tuple(re.compile(rf"\b(?:{x})") for x in (
+    r"(?:elimin|cancell|rimuov|togl|annull|disdi|disdet|disattiv|disiscriv|chiud|delet|remov|cancel\b|clos)\w*",
+    r"(?:cambi|modific|aggiorn|caric|aggiung|inseri|sostitu|mett|impost|rinomin|cre[ao]\b|creare|nuov[oa]|pubblic|chang|edit|updat|upload|add\b|new\b)\w*",
+    r"(?:scaric|esport|salv|stamp|copi[ao]|ottien|ottener|download|export|save|print)\w*",
+    r"(?:invi|mand|sped|condivid|inoltr|trasmett|send|share|forward)\w*",
+    r"(?:firm|sign\b(?! ?(?:in|up|out)))\w*",
+    r"(?:compr|acquist|ordina\b|ordinare|pag[ao]\b|pagare|pagament|prenota\b|prenotare|rinnov|ricaric|promuov|buy\b|pay\b|book\b|order now)\w*",
+    r"(?:blocc|sblocc|segnal|sospend|block|report)\w*"))
+
+
+def fa_altro(obiettivo, nomi: list[str]) -> bool:
+    """Un pulsante che comincia con un gesto diverso da quello che vuole: non si propone nemmeno per provare."""
+    o = piano(obiettivo)
+    vuole = {i for i, r in enumerate(_GESTI) if r.search(o)}
+    fa = [{i for i, r in enumerate(_GESTI) if r.match(re.sub(r"^(?:vai alla pagina: |\+ ?)", "", n))} for n in nomi if n]
+    return bool(fa) and all(fa) and not any(x & vuole for x in fa)
+
+
+def contrario(obiettivo, nomi: list[str]) -> bool:
+    """Quel pulsante fa il contrario di quello che vuole? «Promuovi annuncio» per chi lo vuole cancellare (subito.it, 27/12/2026). «Prenota o disdici» no."""
+    o = piano(obiettivo)
+    if not (_TOGLIE.match(o) or _CAMBIA_QUELLO.match(o)):
+        return False
+    return any(_FA_NUOVO.match(n) and not _ANCHE_TOGLIERE.search(n) for n in nomi)
+
+
+# Disdire, spostare o rivedere una prenotazione: e' gia' presa, e «Prenota» ne farebbe un'altra.
+_GIA_PRESA = (r"(?:annull|cancell|disd|elimin|modific|spost|cambi|rimand|anticip|posticip|cancel|chang|reschedul)\w*\b.{0,34}\b(?:prenotazion[ei]|appuntament[oi]|visit[ae]\b(?! (?:a|al|alla|guidata))|camera|soggiorno|vol[oi]|viaggi[oi]?|bookings?|reservations?|appointments?|flight|trip)\b|"
+              r"\b(?:ved[eo]|controll|gest|trov|recuper|manag|view|see|find)\w* (?:la |il |le |i |una |my |the )?(?:mi[oa] |miei |mie )?(?:prenotazion[ei]|appuntamento|bookings?|reservations?|appointments?)\b|"
+              r"\b(?:le mie|i miei|la mia|il mio|my) (?:prenotazion[ei]|appuntament[oi]|viagg[oi]|bookings?|reservations?|trips?|appointments?)\b")
+
 STRADE = (
     Strada("password dimenticata", r"(?:dimenticat|non (?:mi )?ricord|pers[oa]|recuper|reimpost|resett|forgot|reset|olvid|oubli|vergess|esquec).{0,30}(?:password|contrasena|mot de passe|passwort|senha)|(?:password|contrasena|passwort|senha).{0,20}(?:dimenticat|persa|forgot|olvidad|vergess)",
            r"(?:hai |ho )?(?:dimenticat[oa]|scordat[oa]|smarrit[oa]).{0,24}|password dimenticata.{0,3}|recupera(?: la)? password|reimposta(?: la)? password|non ricordi.{0,24}|(?:i )?forgot(?: (?:your|my))? (?:password|details).{0,3}|forgot.{0,14}|"
@@ -257,7 +414,7 @@ STRADE = (
     Strada("foto del profilo", r"(?:foto|immagine|picture|photo|avatar|imagen|image|bild)\b.{0,14}\b(?:profil\w*|account|perfil)|\bavatar\b|profile (?:picture|photo)",
            r"(?:cambia|modifica|aggiungi|carica|aggiorna|change|update|edit|upload|add)(?: (?:la |una |your |the )*)?(?:foto|immagine|avatar|photo|picture|image)(?: (?:del )?(?:profilo|profile))?",
            r"(?:modifica|edit|personalizza|customi[sz]e)(?: (?:il |your |tuo )*)?(?:profilo|profile)|(?:informazioni|info) personali|personal info(?:rmation)?", _ACCOUNT, _IMPOSTAZIONI),
-    Strada("elimina account", r"(?:elimin|cancell|chiud|disattiv|delet|clos|deactivat|remov|borr|supprim|losch|exclu)\w*.{0,24}\b(?:account|profilo|conto|cuenta|compte|konto|conta|iscrizione)\b|^(?:cancellar|eliminar|toglier)(?:mi|si|ci)$",
+    Strada("elimina account", r"(?:elimin|cancell|chiud|disattiv|delet|clos|deactivat|remov|borr|supprim|losch|exclu)\w*.{0,24}\b(?:account|profilo|conto|cuenta|compte|konto|conta|iscrizione(?! (?:alla|dalla|a|al) ))\b|^(?:cancellar|eliminar|toglier)(?:mi|si|ci)$",
            r"(?:elimina|cancella|chiudi|disattiva|delete|close|deactivate|remove)(?: (?:definitivamente |il |l'?|my |your |the |tuo |mio )*)?(?:account|profilo|profile|conto).{0,24}|(?:disattivazione|eliminazione|chiusura) (?:o eliminazione |dell'?)?account|account ownership and control",
            r"(?:dati|data) (?:e|&|and) privacy|privacy(?: (?:e|&|and) (?:dati|data|sicurezza|security))?|(?:informazioni|dati) personali|personal (?:info|details).{0,14}|gestione (?:dell')?account|account management|advanced|avanzate", _IMPOSTAZIONI, _ACCOUNT, delicata=True),
     Strada("disdici abbonamento", r"\bdisd(?:ire|ico|ice|irl[aoei]|etta|ici)\b(?!.{0,16}\b(?:prenotazion|appuntament|ordin|visit|volo|hotel|camera|viaggi|corso|lezion|incontr|riunion|booking|appointment))|(?:disdi|annull|cancell|termin|interromp|sospend|disattiv|cancel|stop|unsubscrib|resili|kundig)\w*.{0,34}\b(?:abbonament\w*|rinnovo|piano|prova gratuita|prime|subscription|membership|plan|trial|suscripcion|abonnement|abo|assinatura)\b",
@@ -271,7 +428,7 @@ STRADE = (
     Strada("bollo auto", r"^(?!.*\b(?:fattur|ricevut|rimbors|esenzion|esent|restitu)).*?(?:\bbollo\b(?=.{0,20}\b(?:auto|macchina|moto|scooter|furgone|camper|veicolo|aci)\b)|\b(?:calcol|pag|verific|controll|rinnov|vede|sapere)\w*(?: (?:quanto|se|il|del|dell'|importo|di|costa|ho|pagato|scaduto|l'))* bollo\b(?! (?:virtual|su|sul|per|telematic))|\btass[ae] automobilistic[ahe]+\b)",
            r"bollo\.aci\.it|bollonet(?:\W.{2,40})?|(?:calcol[ao]?|calcolare|paga|pagare|pagamento|verifica|controlla|rinnova)(?: (?:e|o) (?:calcol[ao]?|calcolare|paga|pagare|pagamento|verifica))?(?: (?:il|del|dell'|la|tuo|importo|l'importo|online|della))* ?(?:bollo|tassa automobilistica)(?: .{2,30})?",
            r"bollo(?: auto(?:mobil\w+)?)?(?: (?:e|online) ?.{0,24})?|tass[ae] automobilistic[ahe]+", r"aci gov(?:\W.{2,40})?|servizi(?: (?:online|per (?:i |il tuo )?veicol[oi]))?", accesso=False),
-    Strada("fatture", r"\b(?:fattur\w+|bollett\w+|ricevut\w+|invoices?|receipts?|bills?|facturas?|factures?|rechnung\w*|faturas?)\b",
+    Strada("fatture", r"^(?!(?:emett|cre(?:are|a|o)\b|fare\b|compil|scriv)\w* .{0,14}\bfattur|.*\bdetra[zi]\w*).*?\b(?:fattur\w+|bollett\w+|ricevut\w+|invoices?|receipts?|bills?|facturas?|factures?|rechnung\w*|faturas?)\b",
            r"(?:le (?:mie|tue) |i (?:miei|tuoi) |my |your |vedi (?:le |tutte le )?|vai alle )?(?:fatture|bollette|ricevute|bollette e pagamenti|fatture e pagamenti|invoices|receipts|bills|billing history|payment history|documenti(?: fiscali)?|storico (?:pagamenti|fatture|bollette)|"
            r"cronologia (?:pagamenti|fatturazione|acquisti)|facturas|factures|rechnungen|faturas)(?: (?:e|&|and) .{3,20})?", _PAGAMENTI, _ORDINI, _ACCOUNT, _IMPOSTAZIONI),
     Strada("reso o rimborso", r"\b(?:reso|resi|restitu\w+|rimbors\w+|return|refund|devol\w+|rembours\w+|rucksend\w*|reembols\w+)\b",
@@ -293,17 +450,19 @@ STRADE = (
     Strada("spedizione", rf"{_NON_IL_PREZZO}(?:\b(?:segu|tracci|rintracci|cerc|controll|vede|trov|sapere)\w* .{{0,22}}\b(?:spedizion\w+|pacc(?:o|hi|hetto)|raccomandata|lettera)\b|\btrack(?:ing)?\b|\bdov.{{0,3}}(?:e|sta|si trova) (?:il |la )?(?:mi[oa] )?(?:pacco|spedizione)|codice (?:di )?spedizione)",
            r"(?:cerca|segui|traccia|rintraccia|trova|controlla)(?: (?:la |il |le |una |un |i )?(?:tua |tuo |tue |tuoi |mia |mio )?(?:spedizion[ei]|pacc(?:o|hi)|ordine|consegn[ae]))(?: .{2,24})?|(?:ricerca|tracciamento|tracciatura|stato)(?: (?:della |delle |di )?)?spedizion[ei]|"
            r"track(?: (?:your |a |my |an )?(?:package|parcel|shipment|order|item))|tracking|dove (?:e|si trova) (?:il )?(?:mio |tuo )?(?:pacco|ordine)", _ORDINI, r"spedizioni?|spedire(?: .{2,16})?", accesso=False),
-    Strada("ordini", rf"{_NON_IL_PREZZO}\b(?:ordin[ei]|orders?|acquisti|spedizion\w+|pacc\w+|consegn\w+|tracking|pedidos?|commandes?|bestellung\w*)\b", r"(?:traccia|segui|track)(?: .{2,24})?", _ORDINI, _ACCOUNT),
-    Strada("email", r"\b(?:e-?mail|indirizzo (?:di )?(?:posta|e-?mail)|correo|courriel)\b",
+    Strada("annullare un ordine", r"\b(?:annull|cancell|disd|elimin|cancel)\w*\b.{0,24}\b(?:ordin[ei]|acquist[oi]|orders?)\b",
+           r"(?:annulla|cancella|elimina|richiedi (?:l')?annullamento|cancel)(?: (?:l'|gli |il |un |questo |your |the |my )?(?:ordin[ei]|articol[oi]|acquist[oi]|orders?|items?))?(?: .{2,20})?|annullamento (?:dell')?ordine", _ORDINI, _ACCOUNT, delicata=True),
+    Strada("ordini", rf"{_NON_IL_PREZZO}\b(?:ordin[ei]|orders?|acquisti|spedizion\w+|pacc\w+|consegn\w+|tracking|pedidos?|commandes?|bestellung\w*)\b", r"(?:traccia|segui|track)(?!.* (?:su|on|@) ?(?:x|twitter|facebook|instagram|youtube|pinterest|tiktok|linkedin|threads|whatsapp|telegram)\b)(?!(?:ci|teci)\b)(?: .{2,24})?", _ORDINI, _ACCOUNT),
+    Strada("email", r"^(?!.*\b(?:mand|invi|scriv|cerc|legg|recuper|archivi|inoltr|rispond|stamp|filtr|organizz|cartell|etichett|spam|pubblicitari|promozional|allegat|mittent|blocc|elimin|cancell|send|reply|write|read|search|forward)\w*).*?\b(?:(?:e-?)?mail|indirizzo (?:di )?(?:posta|e-?mail)|correo|courriel)\b",
            rf"{_CAMBIA}(?: (?:l'?|il |la |your |the |my |indirizzo )*)?(?:e-?mail|email address|indirizzo e-?mail|correo)|e-?mail(?: address)?|indirizzo e-?mail", r"(?:informazioni|dati|info) (?:personali|di contatto|account)|personal (?:info(?:rmation)?|details)|contact info(?:rmation)?|dettagli (?:dell')?account|account details",
            _SICUREZZA, _IMPOSTAZIONI, _ACCOUNT),
-    Strada("numero di telefono", r"\b(?:numero (?:di |del )?(?:mio )?(?:telefono|cellulare)|(?<!\bsul )(?<!\bdal )(?<!\bper il )(?<!\bun )(?<!\bnel )(?<!\bcol )(?:telefono|cellulare)|(?<!\bon the )(?<!\bon my )(?<!\ba )phone(?: number)?|telefon\w*(?<!telefono)|telefone)\b",
+    Strada("numero di telefono", r"^(?!.*\b(?:ricaric|piano|offert|tariff|credito|bollett|segreteri|sim\b|vend|compr|acquist|traffic|appuntament|chiam|parl|ripar|assistenza|dal telefono|sul telefono)\w*).*?\b(?:numero (?:di |del )?(?:mio )?(?:telefono|cellulare)|(?<!\bsul )(?<!\bdal )(?<!\bper il )(?<!\bun )(?<!\bnel )(?<!\bcol )(?:telefono|cellulare)|(?<!\bon the )(?<!\bon my )(?<!\ba )phone(?: number)?|telefon\w*(?<!telefono)|telefone)\b",
            rf"(?:{_CAMBIA}|{_AGGIUNGI})(?: (?:il |un |your |a |the |my |numero )*)?(?:telefono|cellulare|phone(?: number)?|numero(?: di telefono)?)|telefono|(?:numero (?:di )?)?(?:telefono|cellulare)|phone(?: number)?s?|mobile", r"(?:informazioni|dati|info) (?:personali|di contatto|account)|personal (?:info(?:rmation)?|details)|contact info(?:rmation)?",
            _SICUREZZA, _IMPOSTAZIONI, _ACCOUNT),
-    Strada("indirizzo di casa", r"\b(?:indirizz\w+|address(?:es)?|direccion\w*|adresse\w*|enderec\w+)\b", rf"(?:{_AGGIUNGI}|{_CAMBIA})(?: (?:un |l'?|il |your |an |the |my )*)?(?:indirizzo|address)(?: .{{2,20}})?", r"(?:i (?:miei|tuoi) |my |your )?(?:indirizzi|addresses|rubrica(?: indirizzi)?|address book)(?: .{2,20})?|(?:dati|informazioni) personali",
+    Strada("indirizzo di casa", r"^(?!(?:trov|cerc|sape|ved|scopr)\w*).*?\b(?:indirizz\w+(?! (?:(?:del |della |dell'|dello )(?!casa|consegna|spedizione|residenza|fatturazione|domicilio|account)|di un|ip\b|web\b|internet\b))|address(?:es)?|direccion\w*|adresse\w*|enderec\w+)\b", rf"(?:{_AGGIUNGI}|{_CAMBIA})(?: (?:un |l'?|il |your |an |the |my )*)?(?:indirizzo|address)(?: .{{2,20}})?", r"(?:i (?:miei|tuoi) |my |your )?(?:indirizzi|addresses|rubrica(?: indirizzi)?|address book)(?: .{2,20})?|(?:dati|informazioni) personali",
            _ACCOUNT, _IMPOSTAZIONI),
     Strada("notifiche", r"\b(?:notific\w+|notification\w*|avvisi|benachrichtigung\w*|notificac\w+)\b", r"(?:impostazioni (?:delle )?)?notifiche(?: (?:e|&) .{3,20})?|notifications?(?: settings| preferences)?|notificaciones|benachrichtigungen|notificacoes", _IMPOSTAZIONI, _ACCOUNT),
-    Strada("newsletter", r"\b(?:newsletter|disiscriv\w+|unsubscrib\w+|(?:e-?mail|posta|messaggi)(?: \w+)? (?:pubblicitari\w|promozional\w)|pubblicit\w+ (?:via|per|nella|sulla) (?:e-?mail|posta)|comunicazioni commerciali|marketing)\b",
+    Strada("newsletter", r"\b(?:newsletter|disiscriv\w+|unsubscrib\w+|(?:(?:e-?)?mail|posta|messaggi)(?: \w+)? (?:pubblicitari\w|promozional\w)|pubblicit\w+ (?:via|per|nella|sulla) (?:e-?mail|posta)|comunicazioni commerciali|marketing)\b",
            r"(?:disiscriviti|annulla (?:l'?)?iscrizione|cancella iscrizione|unsubscribe(?: .{2,20})?|(?:gestisci |le tue )?(?:preferenze|preferences)(?: di)? (?:comunicazione|email|e-mail|marketing)|email preferences|communication preferences|comunicazioni(?: .{3,20})?|newsletter)",
            r"notifiche|notifications", _IMPOSTAZIONI, _ACCOUNT, accesso=False),
     Strada("dispositivi collegati", r"\b(?:dispositiv\w+ (?:collegat|conness|attiv)\w*|tutti i dispositiv\w+|sessioni|devices?|sessions?|chi (?:usa|e' entrato))\b",
@@ -314,21 +473,24 @@ STRADE = (
     Strada("prezzi", r"^(?:vedere |sapere |trovare |confrontare )?(?:quanto costa(?:no)?(?: (?:l'?)?abbonamento)?|(?:i |le |gli )?(?:prezzi|piani|tariffe|abbonamenti|costi)|pricing|(?:the )?(?:prices|plans))$",
            r"(?:vedi |scopri |guarda |confronta |visualizza |consulta |esplora |see |view |compare |explore )?(?:i |le |gli |tutti i |tutte le |our |all )?(?:nostri |nostre )?(?:prezzi|piani|tariffe|abbonamenti|pricing|plans?|precios|planes|tarifs|preise|precos)(?: (?:e|&|and|per) .{3,18})?|(?:plans?|piani) (?:&|and|e) (?:pricing|prezzi)|premium",
            accesso=False),
-    Strada("lingua", r"\b(?:lingua|language|idioma|langue|sprache)\b|^(?:mett|cambi|pass|impost)\w* (?!.*(?:sottotitol|audio|doppiagg)).{0,24}\bin (?:inglese|italiano|francese|tedesco|spagnolo|portoghese)\b", r"(?:cambia |scegli |seleziona |imposta |change |select |choose )?(?:la |your )?(?:(?:site|app|display) )?(?:lingua|language|idioma|langue|sprache)(?: (?:del |dell'?|of )?(?:sito|site|app|attuale|corrente|current|di visualizzazione|dell'interfaccia))?(?: ?[:(–-] ?.{2,24}| (?:e|&|and|di|/) .{3,24})?|(?:italiano|english|deutsch|francais|espanol|portugues)(?: ?\(?[a-z]{2}\)?)?|it|en", r"(?:lingua e area geografica|language (?:&|and) region|display|aspetto)", _IMPOSTAZIONI, _ACCOUNT, accesso=False),
+    Strada("lingua", r"^(?!.*(?:sottotitol|audio|doppiagg|subtitle)).*?\b(?:lingua|language|idioma|langue|sprache)\b|^(?:mett|cambi|pass|impost)\w* (?!.*(?:sottotitol|audio|doppiagg)).{0,24}\bin (?:inglese|italiano|francese|tedesco|spagnolo|portoghese)\b", r"(?:cambia |scegli |seleziona |imposta |change |select |choose )?(?:la |your )?(?:(?:site|app|display) )?(?:lingua|language|idioma|langue|sprache)(?: (?:del |dell'?|of )?(?:sito|site|app|attuale|corrente|current|di visualizzazione|dell'interfaccia))?(?: ?[:(–-] ?.{2,24}| (?:e|&|and|di|/) .{3,24})?|(?:italiano|english|deutsch|francais|espanol|portugues)(?: ?\(?[a-z]{2}\)?)?|it|en", r"(?:lingua e area geografica|language (?:&|and) region|display|aspetto)", _IMPOSTAZIONI, _ACCOUNT, accesso=False),
     Strada("tema scuro", r"\b(?:tema|modalita (?:scura|notte|chiara)|dark ?mode|theme|sfondo (?:scuro|nero)|aspetto)\b", r"(?:attiva (?:il |la )?|passa a(?:l|lla)? |usa (?:il |la )?|imposta (?:il |la )?)?(?:tema|aspetto|appearance|theme|dark(?: mode| theme)?|light(?: mode| theme)?|modalita (?:scura|chiara|notte)|scuro)(?::? .{2,24})?|toggle (?:theme|dark mode)", r"display(?: .{3,20})?|generali|general", _IMPOSTAZIONI, _ACCOUNT, accesso=False),
     Strada("scarica i dati", r"(?:scaric|esport|download|export)\w*.{0,20}\b(?:(?:i (?:miei|propri) )?dati|copia dei dati|my data|account data)\b", r"(?:scarica|esporta|richiedi|download|export|request)(?: (?:i |una copia (?:dei )?|your |a copy of (?:your )?)*)(?:tuoi )?(?:dati|data|informazioni|information)(?: .{2,20})?",
            r"(?:dati|data) (?:e|&|and) privacy|privacy(?: (?:e|&|and) .{3,14})?|le tue informazioni.{0,14}", _IMPOSTAZIONI, _ACCOUNT),
     Strada("privacy", r"\bprivacy\b|chi (?:puo vedere|vede)", r"privacy(?: (?:e|&|and) .{3,14})?|impostazioni (?:sulla |della )?privacy|privacy settings", _IMPOSTAZIONI, _ACCOUNT),
-    Strada("registrarsi", r"\b(?:registr(?!o\b|i\b|azion[ei] (?:audio|video|vocal|dell))\w+|iscriv\w+|iscrizione|creare? (?:un |il |l'?)?(?:nuovo )?(?:account|profilo|utenza)|creazione (?:dell'?|di un )?account|(?:aprire|fare|farmi|farsi|farci) (?:un |il |l')?(?:nuovo )?(?:account|conto|profilo)|non (?:ho|abbiamo) (?:ancora |piu )?(?:un |l')?(?:account|profilo)|non sono (?:ancora )?(?:registrat|iscritt)\w*|sign ?up|register|create an account|(?:don't|do not) have an account|no tengo (?:una )?cuenta|pas de compte|registo(?! de)|registar\w*|s'inscrire|registrieren)\b",
+    Strada("registrarsi", r"\b(?:registr(?!o\b|i\b|azion[ei] (?:audio|video|vocal|dell)|(?:are|a|o) (?:un[ao']?|il|la|lo|l'|le|i|gli|mi[oa]|quest\w)(?!\w| ?(?:nuov[oa] |mi[oa] |altr[oa] )?(?:account|profilo|utente|utenza)))\w+|iscriv\w+|iscrizione|creare? (?:un |il |l'?)?(?:nuovo )?(?:account|profilo|utenza)|creazione (?:dell'?|di un )?account|(?:aprire|fare|farmi|farsi|farci) (?:un |il |l')?(?:nuovo )?(?:account|conto|profilo)|non (?:ho|abbiamo) (?:ancora |piu )?(?:un |l')?(?:account|profilo)|non sono (?:ancora )?(?:registrat|iscritt)\w*|sign ?up|register|create an account|(?:don't|do not) have an account|no tengo (?:una )?cuenta|pas de compte|registo(?! de)|registar\w*|s'inscrire|registrieren)\b",
            r"(?:registrati|iscriviti|registrazione|crea(?: (?:un |il tuo )?(?:nuovo )?)?(?:account|profilo)|non hai (?:un |ancora un )?account.{0,20}|apri (?:un |il )?(?:conto|account)|nuovo (?:cliente|utente).{0,14}|sign ?up(?: .{2,20})?|register(?: now)?|create (?:an |your |new )?account|"
            r"join(?: .{2,14})?|get started(?: .{2,14})?|start (?:for free|free trial|now)|inizia(?: (?:ora|gratis|subito))?|prova gratis|crear cuenta|registrarse|s'inscrire|creer un compte|registrieren|konto erstellen|cadastr\w+|criar conta)(?: (?:gratis|free|ora|now))?", accesso=False),
-    Strada("uscire", r"\b(?:uscire|esco|disconnett\w+|scolleg\w+|log ?out|sign ?out|cerrar sesion|deconnexion|abmelden|sair)\b", r"(?:esci|disconnetti(?:ti)?|log ?out|sign ?out|cerrar sesion|(?:se )?deconnexion|se deconnecter|abmelden|sair|terminar sessao)(?: .{2,20})?", _ACCOUNT, _IMPOSTAZIONI),
+    Strada("uscire", r"\b(?:uscire|esco|disconnett\w+|scolleg(?:armi|arsi|arci|ati)\b|scollegare (?:il mio |l'|il )?(?:account|profilo)\b|log ?out|sign ?out|cerrar sesion|deconnexion|abmelden|sair)\b", r"(?:esci|disconnetti(?:ti)?|log ?out|sign ?out|cerrar sesion|(?:se )?deconnexion|se deconnecter|abmelden|sair|terminar sessao)(?: .{2,20})?", _ACCOUNT, _IMPOSTAZIONI),
     Strada("entrare", r"\b(?:entrare|entro|acced\w+|fare (?:il )?login|log ?in|sign ?in|loggar\w+|iniciar sesion|se connecter|anmelden|einloggen)\b", accesso=True),
-    Strada("assistenza", r"\b(?:assistenza|servizio clienti|supporto|parlare con (?:un )?(?:operatore|qualcuno|una persona)|operatore|contatt\w+|help ?desk|customer service|support|soporte|kundenservice)\b",
+    Strada("assistenza", r"\b(?:assistenza|servizio clienti|supporto|parlare con (?:un )?(?:operatore|qualcuno|una persona)|operatore|contatt(?:are|arl[oaie]|arvi)\b(?! (?:un[oa']?|il|la|l'|lo|i|gli)? ?(?:vendit|host|propriet|acquirent|compratore|inserzionist|recruiter|person))|help ?desk|customer service|support|soporte|kundenservice)\b",
            r"(?:contattaci|contatti|contatta(?: .{2,20})?|contact(?: us| support)?|chatta con (?:noi|un operatore)|chat(?: .{2,14})?|parla con .{2,20}|chiamaci|scrivici|invia (?:una )?richiesta|contacto|nous contacter|kontakt|contato)",
            r"(?:centro |vai all'?)?(?:assistenza|aiuto|supporto)(?: (?:clienti|e .{3,14}))?|(?:serve|hai bisogno di) aiuto.{0,3}|help(?: cent(?:er|re))?|(?:customer )?(?:support|service)|servizio clienti|ayuda|aide|hilfe|ajuda|faq", accesso=False),
     Strada("carrello", r"\b(?:carrello|cart|basket|carrito|panier|warenkorb|carrinho)\b", r"(?:aggiungi al |vai al |il mio |go to |view |add to )?(?:carrello|cart|basket|carrito|panier|warenkorb|carrinho)(?: .{1,14})?", accesso=False),
     Strada("scaricare", r"\b(?:scaric\w+|install(?:a\w*|i|o|ing)?|download|descargar|telecharger|herunterladen|baixar)\b", r"(?:scarica|downloads?|descargar|telecharger|herunterladen|baixar|installa(?! app)|install|aggiungi a chrome|add to chrome|ottieni(?: l'app)?|get (?:the )?app)(?: .{2,30})?", r"(?:scarica(?:menti)?|app|installa app)(?: .{2,14})?", accesso=False),
+    Strada("prenotazioni", rf"\b{_GIA_PRESA}",
+           r"(?:disdici|annulla|cancella|modifica|sposta|cambia|gestisci|rimanda|cancel|manage|change|modify)(?: (?:e|o|/) (?:disdici|annulla|cancella|modifica|sposta|gestisci))?(?: (?:la |il |l'|le |i |un |una |your |my |the )?(?:tua |tue |tuo |tuoi |mia |mie )?(?:prenotazion[ei]|appuntament[oi]|visit[ae]|viaggi[oi]?|vol[oi]|bigliett[oi]|soggiorn[oi]|bookings?|reservations?|trips?|appointments?|flights?))(?: .{2,24})?",
+           r"(?:(?:le|i) (?:mie|tue|miei|tuoi) |my |your )?(?:prenotazioni|appuntamenti|viaggi|visite|biglietti|soggiorni|bookings|reservations|trips|appointments)(?: (?:e|&|and) .{3,20})?|(?:recupera|cerca|trova|vedi|visualizza)(?: (?:la |il |le )?(?:tua |tuo |tue |mia )?)(?:prenotazion[ei]|appuntament[oi]|visit[ae])(?: .{2,20})?", _ACCOUNT, delicata=True),
     Strada("prenotare", r"\b(?:prenot\w+|book|booking|reserv\w+|buchen)\b", r"(?:prenota|book|reserve|reservar|buchen|reserver)(?: .{2,24})?|prenotazioni|verifica disponibilita|cerca disponibilita", accesso=False),
     Strada("condividere", r"\b(?:condivid\w+|share|compartir|partager|teilen|compartilhar)\b", r"(?:condividi|share|compartir|partager|teilen|freigeben|compartilhar)(?: .{2,20})?", accesso=False),
 )
@@ -438,7 +600,7 @@ _INGLESE = {
     "create project": "crea un progetto", "add": "aggiungi", "back": "indietro", "close": "chiudi", "more": "altro", "learn more": "per saperne di più", "get started": "inizia", "overview": "panoramica", "services": "servizi", "environment": "impostazioni del programma", "environment variables": "variabili del programma",
     "deploy": "metti online", "manual deploy": "metti online a mano", "logs": "registro", "domains": "indirizzi del sito", "custom domains": "indirizzi tuoi", "manage": "gestisci", "manage account": "gestisci l'account", "change password": "cambia la password", "change plan": "cambia piano", "update password": "aggiorna la password",
     "forgot password": "password dimenticata", "forgot password?": "password dimenticata", "log out": "esci", "logout": "esci", "sign out": "esci", "addresses": "indirizzi", "wish list": "lista dei desideri", "track package": "segui il pacco", "verify": "verifica", "skip": "salta", "skip for now": "salta per ora", "allow": "consenti",
-    "accept": "accetta", "decline": "rifiuta", "enable": "attiva", "disable": "disattiva", "copy": "copia", "share": "condividi", "export": "esporta", "import": "importa", "view all": "vedi tutto", "see all": "vedi tutto", "show more": "mostra altro", "details": "dettagli", "history": "cronologia", "activity": "attività",
+    "accept": "accetta", "decline": "rifiuta", "reject": "rifiuta", "reject all": "rifiuta tutto", "do not consent": "rifiuta", "do not accept": "rifiuta", "necessary only": "solo quelli indispensabili", "only necessary": "solo quelli indispensabili", "accept all": "accetta tutto", "consent": "accetta", "manage options": "scegli tu quali", "enable": "attiva", "disable": "disattiva", "copy": "copia", "share": "condividi", "export": "esporta", "import": "importa", "view all": "vedi tutto", "see all": "vedi tutto", "show more": "mostra altro", "details": "dettagli", "history": "cronologia", "activity": "attività",
     "personal info": "informazioni personali", "data & privacy": "dati e privacy", "devices": "dispositivi", "sessions": "accessi aperti", "two-factor authentication": "verifica in due passaggi", "2-step verification": "verifica in due passaggi", "enable 2fa": "attiva la verifica in due passaggi", "public": "pubblico",
     "private": "privato", "repositories": "archivi dei progetti", "new repository": "nuovo progetto", "pull requests": "modifiche proposte", "issues": "segnalazioni", "branch": "ramo", "advanced": "avanzate", "finish": "fine", "done": "fatto", "try again": "riprova", "resend code": "rimanda il codice", "publish": "pubblica",
     "customers": "clienti", "products": "prodotti", "payments": "pagamenti", "reports": "resoconti", "home": "pagina iniziale", "menu": "menu", "email address": "indirizzo email", "username": "nome utente", "first name": "nome", "last name": "cognome", "full name": "nome e cognome", "phone number": "numero di telefono",

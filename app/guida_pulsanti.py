@@ -190,6 +190,7 @@ _COME = re.compile(rf"\bcome (?:(?:si|faccio|posso|devo|potrei|dovrei|fai|puoi|e
                    r"|\bhow (?:do|can) i\b|\bhow to\b")
 _CHIEDE_COME = re.compile(r"\bcome\b|\bhow\b|\bnon so come\b|\bmodo (?:di|per)\b")   # dove Jack lo puo' fare da se' («voglio eliminare questa chat») non si indica: si fa
 _NOMINATO = re.compile(r"\b(?:quest'app|questa app|quest'applicazione|la tua app|tue impostazioni|this app|(?:di|in|su|con|a|per|da) jack|jack code)\b|\b(?:nell'app|dell'app|sull'app)\W*$")
+_JACK = re.compile(r"\b(?:(?:di|in|su|con|a|per|da) jack|jack code|tu[aoe]|tuoi)\b")   # «la tua voce»: parla con lui
 _QUI = re.compile(r"\b(?:qui|qua)(?: dentro| sopra| sotto)?\W*$")
 # La stessa domanda su un'altra cosa: un sito, un telefono, Windows, un programma.
 _D_ALTRI = re.compile(r"\b(?:whats ?app|telegram|instagram|facebook|messenger|tik ?tok|youtube|netflix|spotify|amazon|discord|slack|teams|zoom|skype|chat ?gpt|claude|gemini|copilot|cursor|vs ?code|visual studio|github|gitlab|render|supabase|vercel|"
@@ -203,10 +204,14 @@ _DI_CONTORNO = re.compile(r"\b(?:dove|dov'e|come|quale|quali|che|cosa|si|mi|ti|l
                           r"cominciare|metto|mettere|attivo|attivare|accendo|accendere|uso|usare|parlo|parlare|a voce|voce|non|riesco|pulsante|tasto|bottone|menu|punto|parte|sezione|guidami|mostrami|fammi|jack|where|how|do|i|can|the|my|to|is|are|your|find)\b|\W")
 
 
+# «La loro app», «l'app della palestra», «il sito del comune»: di qualcun altro, anche se il nome non lo conosce nessuno.
+_DI_ALTRA_APP = re.compile(r"\b(?:app|applicazione|programma|sito|portale|registro|gestionale)(?: (?:ufficiale|nuova|nuovo))? (?:(?:del|dell|della|dello|dei|degli|delle)\b|dell'|(?:di|su|che|per|chiamat[ao]) (?!jack\b))|\b(?:loro|sua|suo|vostra|vostro|un'altra|un altro|quell'|quella|quel) ?(?:app|applicazione|programma|sito|portale|gestionale)\b")
+
+
 def _altrove(history: list[dict] | None) -> bool:
-    """Negli ultimi messaggi si parlava di un'altra cosa (il telefono, WhatsApp): «dove sono le impostazioni?» e' di quella."""
+    """Negli ultimi messaggi si parlava di un'altra cosa (il telefono, WhatsApp, l'app della palestra): «dove sono le impostazioni?» e' di quella."""
     ultimi = [m["content"] for m in (history or []) if isinstance(m.get("content"), str)][-4:]
-    return any(_D_ALTRI.search(piano(x[:1500])) for x in ultimi)
+    return any(_D_ALTRI.search(t := piano(x[:1500])) or _DI_ALTRA_APP.search(t) for x in ultimi)
 
 
 def chiede(testo, in_code: bool, dal_telefono: bool = False, history: list[dict] | None = None) -> Posto | None:
@@ -219,7 +224,8 @@ def chiede(testo, in_code: bool, dal_telefono: bool = False, history: list[dict]
     dove, come = _DOVE.search(t), _COME.search(t)
     if not (dove or come):
         return None
-    nominato = bool(_NOMINATO.search(t)) or not in_code and bool(_QUI.search(t)) or parla_di_jack.di_lui(testo)
+    # «Nell'app» e «qui» sono di Jack solo se non si stava parlando dell'app di un altro: a chi chiedeva della palestra usciva «Disdici» di Jack (27/12/2026).
+    nominato = parla_di_jack.di_lui(testo) or bool(_JACK.search(t)) or (bool(_NOMINATO.search(t)) or not in_code and bool(_QUI.search(t))) and not _altrove(history)
     corta, intera = _CODA.sub("", _TESTA.sub("", t)), re.sub(r"\W+$", "", t)   # «Impostazioni di Jack» → «impostazioni»; ma «Ehi Jack» finisce col suo nome
     for p in POSTI:
         frase = next((x for x in (corta, intera) if re.search(p.chiede, x)), None)
