@@ -53,6 +53,23 @@ _BASE_JS = r"""(() => {
     } else { const s = getComputedStyle(el); if (s.visibility === "hidden" || s.display === "none" || +s.opacity === 0) return null; }
     return r;
   };
+  // Una pagina piu' larga della finestra (i siti vecchi, nel pannello stretto): da dove a dove si arriva scorrendo di lato. null = non si scorre: ci sta tutta, o il sito taglia quello che avanza.
+  const diLato = () => {
+    const d = document.scrollingElement || document.documentElement, avanza = d.scrollWidth - d.clientWidth;
+    if (avanza < 3 || [document.documentElement, document.body].some((e) => e && /hidden|clip/.test(getComputedStyle(e).overflowX))) return null;
+    return getComputedStyle(d).direction === "rtl" ? [-avanza, d.clientWidth] : [0, d.scrollWidth];
+  };
+  // Le foto dopo di una striscia, un cassetto chiuso messo di fianco: larga o no la pagina, li' scorrendo non si arriva.
+  const diFianco = (el, r, lati) => {
+    const x = r.left + r.width / 2 + scrollX;
+    if (!lati || x < lati[0] || x > lati[1]) return false;
+    for (let e = el; e && e !== document.body && e !== document.documentElement; e = su(e)) {
+      const s = getComputedStyle(e), q = e.getBoundingClientRect(), fuori = q.left >= innerWidth || q.right <= 0;
+      if (s.position === "fixed" || fuori && (s.position === "absolute" || s.transform !== "none" || (s.translate || "none") !== "none")) return false;
+      if (e !== el && s.overflowX !== "visible" && (r.left >= q.right - 1 || r.right <= q.left + 1)) return false;
+    }
+    return true;
+  };
   // Le caselle disegnate a mano nascondono quella vera: si guarda (e si clicca) la loro etichetta.
   const bersaglio = (el) => {
     if (siVede(el)) return el;
@@ -306,7 +323,7 @@ _BASE_JS = r"""(() => {
 
   const elementi = (o) => {
     // tutta: per la guida, anche quello che sta dieci schermi piu' giu' o gia' passato: una pagina stretta e' una colonna sola, e lunghissima (inps.it, 27/12/2026)
-    const W = innerWidth, H = innerHeight, cerca = o.cerca ? senza(o.cerca) : "", intera = !!(cerca || o.tutta), fondo = intera ? Infinity : H * 3, cima = intera ? -Infinity : 0;
+    const W = innerWidth, H = innerHeight, cerca = o.cerca ? senza(o.cerca) : "", intera = !!(cerca || o.tutta), fondo = intera ? Infinity : H * 3, cima = intera ? -Infinity : 0, lati = o.tutta ? diLato() : null;
     const scelti = [], visti = new Set(), scorrono = new Map();
     // Sopra la cima della pagina non si arriva nemmeno scorrendo: i «Salta al contenuto» che compaiono solo con la tastiera, le barre nascoste. Dentro un riquadro che scorre si'.
     const scorre = (x) => { if (!x || x === document.body || x === document.documentElement) return null; if (!scorrono.has(x)) scorrono.set(x, x.scrollTop > 0 ? true : getComputedStyle(x).position === "fixed" ? false : scorre(su(x))); return scorrono.get(x); };
@@ -316,17 +333,25 @@ _BASE_JS = r"""(() => {
       if (el.tabIndex < 0 && attr(el, "aria-hidden") === "true" && ["INPUT", "SELECT", "TEXTAREA"].includes(el.tagName)) return;   // messo li' per chi riempie i moduli da solo: una persona non lo vede (la password nascosta di Booking, 27/12/2026)
       const b = bersaglio(el); if (!b) return;
       const r = b.getBoundingClientRect();
-      if (r.bottom <= cima || r.top > fondo || (!cerca && (r.right <= 0 || r.left >= W)) || intera && lassu(b, r)) return;
+      if (r.bottom <= cima || r.top > fondo || (!cerca && (r.right <= 0 || r.left >= W) && !(lati && diFianco(b, r, lati))) || intera && lassu(b, r)) return;
       visti.add(el);
       let quale = t || tipo(el);
       if (o.tutta && quale === "menu a tendina" && (el.tagName === "TEXTAREA" || el.isContentEditable)) quale = "area di testo";   // la casella di Google: ci si scrive, non si apre
       scelti.push({ el, b, r, t: quale, n: nome(el, quale) });
     };
-    const forse = [];
+    const forse = [], presi = [];
     ogni(document, (el) => {
-      if (el.matches(SEL)) { if (el.tagName !== "VIDEO" || el.getBoundingClientRect().width > 120) metti(el); }
+      if (el.matches(SEL)) { if (el.tagName !== "VIDEO" || el.getBoundingClientRect().width > 120) presi.push(el); }
       else if (el.childElementCount < 12 && !(el instanceof SVGElement && el.tagName !== "svg") && !["SCRIPT", "STYLE", "BR", "OPTION", "HEAD", "META", "LINK", "IFRAME", "CANVAS"].includes(el.tagName)) forse.push(el);
     });
+    // Piu' di mille cose, e se ne tengono 1500: prima quelle del riquadro davanti (sta quasi sempre in fondo alla pagina) e quelle che si vedono adesso, poi le altre.
+    if (presi.length > 1500) {
+      const q = coperchio(W / 2, H / 2), posto = new Map(presi.map((el, i) => [el, i]));
+      const adesso = new Set(presi.filter((el) => { if (q && dentro(q, el)) return true; const r = el.getBoundingClientRect(); return r.width > 0 && r.bottom > 0 && r.top < H && r.right > 0 && r.left < W; }));
+      for (const el of adesso) metti(el);
+      for (const el of presi) if (!adesso.has(el)) metti(el);
+      scelti.sort((a, z) => posto.get(a.el) - posto.get(z.el));
+    } else for (const el of presi) metti(el);
     // Pulsanti fatti con un semplice riquadro (<div>): si riconoscono dalla manina del mouse.
     if (forse.length < 20000) for (const el of forse) {
       const r = el.getBoundingClientRect();
@@ -691,7 +716,7 @@ _BASE_JS = r"""(() => {
   };
   // L'avviso a cui si e' risposto c'e' ancora? (certi siti lo tolgono dopo un secondo, altri ricaricano la pagina)
   const cookieVia = () => { const p = globalThis.__jackNo && globalThis.__jackNo.deref(); return !p || !p.isConnected || !siVede(p); };
-  return { chiusi, schiacciata, diChi, accanto, elementi, testo, sorveglia, quiete, punto, cambi, novita, vivo, vai, sotto, diQui, campo, campoDi, attivo, seleziona, infondo, imposta, scegli, scorso, cookie, cookieVia, pdf, bersaglio, colpito, arriva, coperchio, davantiA, dentroDi };
+  return { chiusi, schiacciata, diChi, accanto, elementi, testo, sorveglia, quiete, punto, cambi, novita, vivo, vai, sotto, diQui, campo, campoDi, attivo, seleziona, infondo, imposta, scegli, scorso, cookie, cookieVia, pdf, bersaglio, colpito, arriva, coperchio, davantiA, dentroDi, diLato };
 })()""".replace("@COOKIE_NO@", avvisi.COOKIE_NO).replace("@PARLA_DI_COOKIE@", avvisi.PARLA_DI_COOKIE)
 
 

@@ -249,6 +249,19 @@ ver(s.dette == [None] and len(s.visti) == 3, "un lavoro per Jack aspetta il suo 
 s = Sito(NEGOZIO, "abbonamento", mentre={1: "il tecnico della banca al telefono mi dice di premere qui"}, ai=[scegli("Passa a Pro")] * 3)
 fine = s.guida(G.Richiesta("guida", "mettere la cornice", se_aperta=True))
 ver(not s.visti and fine.guai and "truffa" in fine.testo, "una truffa raccontata mentre l'AI ci pensa ferma tutto", (s.grandi(), fine))
+# ------------------------------------------------------------------ quando davanti alla pagina si apre una finestra
+RICEVUTE = {"ricevute": {"url": "https://www.verdolini.example/ricevute", "titolo": "Le ricevute", "voci": [puls("Stampa la ricevuta"), puls("Elimina la ricevuta"), link("Aiuto")], "va": {"Elimina la ricevuta": ("fatto", ["la pagina avvisa: «Ricevuta eliminata»"])}},
+            "fatto": {"url": "https://www.verdolini.example/ricevute", "titolo": "Le ricevute", "voci": [link("Aiuto")], "va": {}, "stessa": True}}
+s = Sito(RICEVUTE, "ricevute", utente={1: {"esito": "fatto", "stampa": True, "pagina": None, "cambi": ["si e' aperta la finestra per stampare"]}})
+fine = s.guida(G.Richiesta("guida", "stampare la ricevuta", se_aperta=True))
+ver(fine.bene and "finestra per stampare" in fine.testo and s.letture == 1, "si e' aperta la finestra per stampare: finita, senza aspettare una pagina che sta ferma", (fine, s.letture, s.grandi()))
+s = Sito(RICEVUTE, "ricevute", utente={1: {"esito": "aspetto", "domanda": {"testo": "Vuoi davvero eliminare la ricevuta?", "tipo": "confirm"}}})
+fine = s.guida(G.Richiesta("guida", "eliminare la ricevuta", se_aperta=True))
+ver(fine.bene and "Il sito ti chiede «Vuoi davvero eliminare la ricevuta?»: rispondi tu" in s.righe and len(s.visti) == 2 and s.visti[1]["ancora"], "«Sei sicuro?» con la finestrella del sito: la chat dice che tocca a lui, e il passo aspetta", (fine, s.righe))
+s = Sito(RICEVUTE, "ricevute", utente={1: {"esito": "aspetto", "domanda": {"testo": "La sessione sta per scadere", "tipo": "alert"}}, 2: {"esito": "aspetto", "domanda": {"testo": "", "tipo": "beforeunload"}}})
+fine = s.guida(G.Richiesta("guida", "eliminare la ricevuta", se_aperta=True))
+ver(fine.bene and "Il sito dice «La sessione sta per scadere»: premi «OK»" in s.righe and "Rispondi tu nella finestrella che si è aperta" in s.righe, "un avviso con solo «OK», e una finestrella senza niente scritto", s.righe)
+
 SENZA = "non ho un account | non ho l'account | non ho account | non ho ancora un profilo | non ce l'ho un account | non ho mai fatto un account | l'account non ce l'ho | non sono registrato | non mi sono mai iscritta | ma io non ho nessun account | I don't have an account"
 CON = "non ho trovato il mio profilo | non ho la password dell'account | non ho problemi con l'account | non ho capito dov'è il profilo | non ho più accesso all'account | non ho voglia di cambiare account | non ho il codice dell'account"
 male = [x for x in SENZA.split(" | ") if not G._SENZA_ACCOUNT.search(G.piano(x))] + [x for x in CON.split(" | ") if G._SENZA_ACCOUNT.search(G.piano(x))]

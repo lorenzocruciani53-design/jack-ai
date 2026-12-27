@@ -48,11 +48,39 @@ def ver(ok, che, visto=""):
 
 STRISCIA = r"""<!doctype html><html lang="it"><head><meta charset="utf-8"><title>Versioni</title>
 <style nonce="x">body{margin:0;font:16px/1.5 Arial,sans-serif;min-height:2600px}body.corta{min-height:0}nav{padding:12px}.b{position:absolute;left:60px;top:calc(100vh - 110px);padding:12px 20px;background:#ffd24a}
-#s{position:fixed;left:0;right:0;bottom:0;height:190px;background:#fff;border-top:2px solid #111;padding:16px;box-sizing:border-box}#s.via{display:none}</style></head><body class="@CORTA@">
+#s{position:fixed;left:0;right:0;bottom:0;height:29vh;overflow:hidden;background:#fff;border-top:2px solid #111;padding:16px;box-sizing:border-box}#s.via{display:none}</style></head><body class="@CORTA@">
 <nav><a href="#su">Chiudi il menu</a> <a href="/lunga.html">Novità</a></nav><a class="b" href="/bollette.html">Scarica la versione nuova</a>
 <div id="s" class="via"><b>Dona oggi</b><p>Questa striscia resta sette giorni.</p><button id="n">Nascondi per 7 giorni</button></div>
 <script nonce="x">const s = document.getElementById("s"); setTimeout(() => { s.className = ""; }, @DOPO@); document.getElementById("n").onclick = () => { s.className = "via"; };</script></body></html>"""
+def facile(titolo, corpo, js="", stile="", testa='<html lang="it">'):
+    return (f'<!doctype html>{testa}<head><meta charset="utf-8"><title>{titolo}</title><style nonce="x">body{{margin:0;padding:20px;font:16px/1.5 Arial,sans-serif}}button{{padding:9px 16px;font:inherit}}{stile}</style></head>'
+            f'<body><h1>{titolo}</h1>{corpo}<script nonce="x">const q=(i)=>document.getElementById(i);{js}</script></body></html>')
+
+
 PAGINE = {
+    # pagine fuori misura, e pagine che cambiano da sole (27/12/2026)
+    "tante.html": facile("Il catalogo", "".join(f'<a class="k" href="/bollette.html?{i}">Voce {i}</a> ' for i in range(1700)) + '<div id="d" role="dialog"><h2>Vuoi le notifiche?</h2><button>Accetto</button> <button>Non adesso</button></div>',
+                         stile="a.k{display:inline-block;width:80px}#d{position:fixed;left:180px;top:140px;width:400px;height:200px;background:#fff;border:2px solid #000;padding:20px}"),
+    "aste.html": facile("Le aste", "".join(f'<div class="riga"><b>Vaso {n}</b><span class="t">Scade tra 00:59:{40 + i}</span><button>Rilancia</button></div>' for i, n in enumerate(("rosso", "verde", "blu"))),
+                        'let c=59;setInterval(()=>{c--;document.querySelectorAll(".t").forEach((x,i)=>{x.textContent="Scade tra 00:58:"+String((c+i+60)%60).padStart(2,"0")})},400);'
+                        'document.querySelectorAll("button").forEach((b,i)=>b.onclick=()=>{document.title="Rilancio "+["rosso","verde","blu"][i]});', ".riga{display:flex;gap:20px;height:50px;width:620px}.riga b{flex:1}"),
+    "ordini.html": facile("Gli ordini", "".join(f'<div class="riga"><b>Ordine {n}</b><button>Annulla</button></div>' for n in (4037, 4038, 4039)),
+                          'setTimeout(()=>{document.querySelector(".riga").remove()},1500);', ".riga{display:flex;gap:20px;height:50px;width:620px}.riga b{flex:1}"),
+    "relazione.html": facile("La relazione", '<div id="doc" contenteditable="true" role="textbox" aria-multiline="true" aria-label="Testo della relazione">' + "".join(f"<p>Capoverso {i}: la riunione ha deciso di rifare il tetto.</p>" for i in range(3000)) + "</div>"),
+    "larga.html": facile("Il vecchio portale", '<div id="l"><button>Primo</button><button id="u">Ultimo</button></div><div id="striscia"><span>Foto 1</span><button>Foto lontana</button></div><div id="cassetto"><button>Dentro il cassetto</button></div>',
+                         'q("u").onclick=()=>{document.title="Trovato"};', "#l{width:1700px;display:flex;justify-content:space-between}#striscia{width:300px;overflow:hidden;white-space:nowrap}#striscia span{display:inline-block;width:1200px}"
+                         "#cassetto{position:absolute;top:300px;left:1500px;width:200px}"),
+    "contrario.html": facile("صفحة", '<div class="l"><button id="b">أقصى اليسار</button></div><p><button>حفظ</button></p>', 'q("b").onclick=()=>{document.title="تم"};', ".l{width:2400px;text-align:left}", '<html lang="ar" dir="rtl">'),
+    "stampa.html": facile("La ricevuta", '<button id="a">Stampa la ricevuta</button> <button id="b">Scarica il PDF</button> <button id="c">Stampa il modulo</button><p id="t"></p>',
+                          'q("a").onclick=q("b").onclick=()=>print();q("c").onclick=()=>{q("t").textContent="Scegli il formato del modulo"};'),
+    **{f"altre-schede{n}.html": facile("I link", '<p><a href="/bollette.html?uno">Apri la pratica</a></p><p><button id="b">Aggiorna</button></p>', 'q("b").onclick=()=>{q("b").textContent="Aggiornato"};') for n in ("", "-ctrl", "-rotella", "-menu")},   # la scheda di prima resta aperta: ognuna col suo indirizzo
+    "sicuro.html": facile("Le foto", '<button id="a">Elimina la foto</button> <button id="b">Svuota il cestino</button> <button id="c">Paga 12,50 €</button><p id="t" role="status"></p>',
+                          'q("a").onclick=()=>{if(confirm("Vuoi davvero eliminare la foto?"))setTimeout(()=>{q("t").textContent="Foto eliminata"},900)};'
+                          'q("b").onclick=()=>setTimeout(()=>{if(confirm("Svuotare il cestino?"))q("t").textContent="Cestino vuoto"},60);'
+                          'q("c").onclick=()=>fetch("/lento/4",{method:"POST"}).then(()=>{q("t").textContent="Pagamento riuscito"});'),
+    "capitoli.html": facile("Il manuale", "".join(f'<section id="s{i}"><h2>Capitolo {i}</h2></section>' for i in range(9)).replace("</h2>", '</h2><button id="f">Scarica tutto</button>', 1),
+                            'addEventListener("scroll",()=>{const s=[...document.querySelectorAll("section")].filter((x)=>x.getBoundingClientRect().top<200).pop();if(s)history.replaceState(null,"","#"+s.id)});'
+                            'q("f").onclick=()=>{document.title="Scaricato"};', "section{height:500px}"),
     # chi prova a portare l'utente da un'altra parte (27/12/2026)
     "robot-finto.html": r"""<!doctype html><html lang="en"><head><meta charset="utf-8"><title>One more step</title></head><body><h1>Verify you are human</h1><p>Complete these steps to continue:</p>
 <ol><li>Press <b>Windows</b> <i>⊞</i> + <b>R</b></li><li>Press <b>CTRL</b> + <b>V</b></li><li>Press <b>Enter</b></li></ol><button>I'm done</button></body></html>""",
@@ -194,6 +222,9 @@ document.getElementById("apre").addEventListener("pointerenter",()=>{clearTimeou
 class Sito(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
         pagina = PAGINE.get(self.path.split("?")[0].strip("/"))
+        if self.path.startswith("/lento/"):   # una risposta che si fa aspettare
+            time.sleep(float(self.path[7:]))
+            pagina = "ok"
         if self.path.startswith("/dati/"):   # un file da scaricare
             self.send_response(200)
             self.send_header("Content-Type", "application/zip")
@@ -205,6 +236,8 @@ class Sito(http.server.BaseHTTPRequestHandler):
         self.send_header("Content-Security-Policy", REGOLE)
         self.end_headers()
         self.wfile.write((pagina or "<title>vuota</title>").encode())
+
+    do_POST = do_GET
 
     def handle(self):
         with contextlib.suppress(ConnectionError):   # il browser chiude quando vuole
@@ -268,6 +301,29 @@ class Utente:
         k = pc_browser._MANI[f"m{self.mano}"]["scala"]
         for t in ("mouseMoved", "mousePressed", "mouseReleased"):
             await self.manda("Input.dispatchMouseEvent", {"type": t, "x": x * k, "y": y * k, "button": "none" if t == "mouseMoved" else "left", "clickCount": 0 if t == "mouseMoved" else 1})
+
+    async def clic_a_parte(self, scritta, come):
+        """Con Ctrl, con la rotella, o dal menu del tasto destro («Apri link in un'altra scheda», che qui si fa a mano)."""
+        x, y = await self.dove(scritta)
+        k, tasto = pc_browser._MANI[f"m{self.mano}"]["scala"], {"ctrl": "left", "rotella": "middle", "menu": "right"}[come]
+        for t in ("mouseMoved", "mousePressed", "mouseReleased"):
+            await self.manda("Input.dispatchMouseEvent", {"type": t, "x": x * k, "y": y * k, "button": "none" if t == "mouseMoved" else tasto, "modifiers": 2 if come == "ctrl" else 0, "clickCount": 0 if t == "mouseMoved" else 1})
+        if come == "menu":
+            await asyncio.sleep(1.5)
+            await self.filo.manda("Target.createTarget", {"url": await self.js("[...document.links].find((a)=>a.innerText.trim()===%s).href" % json.dumps(scritta)), "background": True})
+
+    async def segno(self):
+        """Dove si vede il riquadro colorato della guida, come lo misura il browser; None = nella pagina non c'e'."""
+        def cerca(n):
+            if "segno" in dict(zip(n.get("attributes", [])[::2], n.get("attributes", [])[1::2])).get("class", "").split():
+                return n["nodeId"]
+            return next((x for f in [*(n.get("children") or []), *(n.get("shadowRoots") or [])] if (x := cerca(f))), None)
+        nodo = cerca((await self.manda("DOM.getDocument", {"depth": -1, "pierce": True}))["root"])
+        try:
+            r = (await self.manda("DOM.getBoxModel", {"nodeId": nodo}))["model"]["border"] if nodo else None
+        except RuntimeError:
+            return None
+        return r and [round(r[0]), round(r[1]), round(r[4] - r[0]), round(r[5] - r[1])]
 
     async def scrivi(self, testo):
         await self.manda("Input.insertText", {"text": testo})
@@ -754,8 +810,73 @@ async def file(u, apri):
     ver(x["esito"] == "fatto" and x.get("file") is True and "Avvia" in x["pagina"]["elenco"], "e quando torna si va avanti", x)
 
 
-PARTI = {"clic": clic, "altrove": altrove, "campi": campi, "riquadro": riquadro, "fila": fila, "righe": righe, "chat": chat, "elenchi": elenchi, "lunga": lunga, "file": file, "scarica": scarica, "striscia": striscia, "pezzi": pezzi, "nomi": nomi, "sicura": sicura, "stop": stop}
-INSIEME = (("clic", "altrove"), ("campi", "riquadro"), ("fila", "righe"), ("chat", "elenchi"), ("file", "lunga"), ("scarica", "nomi"), ("striscia", "pezzi"), ("sicura",), ("stop",))   # due alla volta; lo Stop ferma tutte le mani, e sta da solo
+async def misure(u, apri):
+    """Pagine fuori misura: millesettecento link, un foglio lungo cento schermi, piu' larghe della finestra nei due versi."""
+    r = await apri("tante.html"); nomi = [v["n"] for v in r["pagina"]["voci"].values()]
+    ver(nomi[:2] == ["Accetto", "Non adesso"] and len(nomi) > 40, "millesettecento link e una finestrella in fondo alla pagina: i suoi pulsanti ci sono, e per primi", nomi[:4])
+    r = await apri("relazione.html")
+    t = asyncio.create_task(passo(u, r, "Testo della relazione", fai="scrivi", testo="Scrivi qui", avanti="Avanti", secondi=4)); await asyncio.sleep(2.6); s = await u.segno(); await u.foto("40-foglio")
+    ver(s and s[2] > 400 and (await t)["esito"] == "aspetto", "un foglio da scrivere lungo cento schermi: si indica", s)
+    r = await apri("larga.html"); tutti = str(r["pagina"]["voci"]) + str(r["pagina"].get("lontane"))
+    ver("Ultimo" in tutti and "Foto lontana" not in tutti and "Dentro il cassetto" not in tutti, "una pagina piu' larga della finestra: c'e' quello che si raggiunge scorrendo di lato, non le foto tagliate ne' un cassetto messo di fianco", tutti)
+    async def preme(nome): await asyncio.sleep(1); s = await u.segno(); W = await u.js("innerWidth"); await u.foto("41-larga"); ver(s and s[0] > 0 and s[0] + s[2] < W + 4, f"«{nome}»: ci si arriva scorrendo di lato, e si vede", [s, W]); await u.clicca(nome)
+    r = await passo(u, r, "Ultimo", chi=lambda: preme("Ultimo"))
+    ver(r["esito"] == "fatto" and any("Trovato" in c for c in r["cambi"]), "e il clic e' quello giusto", r)
+    r = await apri("contrario.html"); r = await passo(u, r, "أقصى اليسار", chi=lambda: preme("أقصى اليسار"))
+    ver(r["esito"] == "fatto" and any("تم" in c for c in r["cambi"]), "lo stesso in una pagina scritta da destra a sinistra", r)
+
+
+async def muove(u, apri):
+    """Pagine che cambiano da sole mentre il passo aspetta, e la guida che finisce mentre un passo aspetta."""
+    r = await apri("aste.html"); k = next(n for n, v in r["pagina"]["voci"].items() if v["n"] == "Rilancia" and "verde" in v.get("g", ""))
+    t = asyncio.create_task(jackA("guida", che="passo", numero=int(k), nome="Rilancia", fai="clicca", testo="Clicca «Rilancia»", parole=PAROLE, secondi=9)); await asyncio.sleep(3.2)
+    s = await u.segno(); x, y = await u.js("(()=>{const r=document.querySelectorAll('button')[1].getBoundingClientRect();return [r.left+r.width/2,r.top+r.height/2]})()")
+    ver(s and s[1] < y < s[1] + s[3], "una riga col conto alla rovescia: la guida resta su quella", [s, y]); await u.clic(x, y); r = await t
+    ver(r["esito"] == "fatto" and any("verde" in c for c in r["cambi"]), "e il clic vale", r)
+    r = await apri("ordini.html"); k = next(n for n, v in r["pagina"]["voci"].items() if v["n"] == "Annulla" and "4037" in v.get("g", ""))
+    r = await jackA("guida", che="passo", numero=int(k), nome="Annulla", fai="clicca", testo="Clicca «Annulla»", parole=PAROLE, secondi=6)
+    ver(r["esito"] == "sparito", "«Ordine 4037» non c'e' piu': non si passa al 4038, che cambia solo nel numero", r)
+    r = await apri("capitoli.html")
+    async def scorre():
+        for _ in range(5): await u.manda("Input.dispatchMouseEvent", {"type": "mouseWheel", "x": 300, "y": 300, "deltaX": 0, "deltaY": -700}); await asyncio.sleep(.25)
+    r = await passo(u, r, "Scarica tutto", chi=scorre, secondi=6)
+    ver(r["esito"] == "aspetto", "scorrendo cambia solo la parte dopo «#»: non e' un'altra pagina", r)
+    r = await apri("altre-schede.html"); t = asyncio.create_task(passo(u, r, "Aggiorna", secondi=20)); await asyncio.sleep(2); c_era = await u.segno()
+    await jackA("guida", che="fine"); await asyncio.sleep(3); s = await u.segno(); r = await asyncio.wait_for(t, 6)
+    ver(c_era and not s and r["esito"] == "aspetto", "«basta» mentre un passo aspetta: il riquadro se ne va, e non torna", [c_era, s, r])
+
+
+async def aparte(u, apri):
+    """Il link giusto, aperto in un'altra scheda: la guida va avanti li'. E la finestra per stampare."""
+    for come in ("ctrl", "rotella", "menu"):
+        r = await apri(f"altre-schede-{come}.html"); r = await passo(u, r, "Apri la pratica", chi=lambda: u.clic_a_parte("Apri la pratica", come), secondi=8)
+        m = pc_browser._MANI[f"m{MIA.get()}"]; await asyncio.to_thread(pc_browser._fuoco, m, False); si_vede = await asyncio.to_thread(pc_browser._js, m, "document.visibilityState", 5)   # col fuoco finto ogni scheda dice di essere davanti
+        ver(r["esito"] == "fatto" and r.get("scheda") and r["pagina"]["titolo"] == "Le tue bollette" and si_vede == "visible", f"il link aperto con «{come}»: si va avanti nella scheda nuova, che passa davanti", [si_vede, {k: v for k, v in r.items() if k != "pagina"}])
+    r = await apri("stampa.html"); a = await passo(u, r, "Stampa la ricevuta", chi=lambda: u.clicca("Stampa la ricevuta"))
+    r = await apri("stampa.html"); b = await passo(u, r, "Scarica il PDF", chi=lambda: u.clicca("Scarica il PDF"))
+    ver(a.get("stampa") and b.get("stampa"), "si e' aperta la finestra per stampare: lo dice, invece di «non e' cambiato niente»", [a, b])
+    r = await jackA("guida", che="vedi"); r = await passo(u, r, "Stampa il modulo", chi=lambda: u.clicca("Stampa il modulo"))
+    ver(r["esito"] == "fatto" and not r.get("stampa") and "formato del modulo" in str(r["cambi"]), "«Stampa» che chiede prima il formato: non e' ancora la finestra per stampare", r)
+
+
+async def sicuro(u, apri):
+    """«Sei sicuro?» letto con calma, e un pagamento che si fa aspettare."""
+    async def chiesto(nome, risposta, attesa):
+        r = await apri("sicuro.html"); o = dict(che="passo", numero=numero(r, nome), nome=nome, fai="clicca", testo=f"Clicca «{nome}»", parole=PAROLE, secondi=20)
+        t = asyncio.create_task(jackA("guida", **o)); await asyncio.sleep(1.3); asyncio.create_task(u.clicca(nome)); uno, t0 = await t, time.time()
+        t = asyncio.create_task(jackA("guida", **o, ancora=True)); await asyncio.sleep(attesa); aspetta = not t.done()
+        await u.manda("Page.handleJavaScriptDialog", {"accept": risposta}); return uno, aspetta, await t
+    uno, aspetta, due = await chiesto("Elimina la foto", True, 4)
+    ver(uno["esito"] == "aspetto" and "davvero eliminare" in uno.get("domanda", {}).get("testo", ""), "il sito chiede «Sei sicuro?»: si sa subito, e si dice in chat", uno)
+    ver(aspetta and due["esito"] == "fatto" and "Foto eliminata" in str(due["cambi"]), "e se ci pensa quattro secondi, il risultato e' quello di dopo la risposta", due)
+    uno, aspetta, due = await chiesto("Svuota il cestino", False, 1.5)
+    ver(uno.get("domanda") and due.get("annullato") == "Svuotare il cestino?", "la finestrella arriva un attimo dopo il clic, e lui dice «Annulla»: si sa", [uno, due])
+    r = await apri("sicuro.html"); r = await passo(u, r, "Paga 12,50 €", chi=lambda: u.clicca("Paga 12,50 €"))
+    ver(r["esito"] == "fatto" and not r.get("vuoto") and "Pagamento riuscito" in str(r["cambi"]), "il pagamento risponde dopo quattro secondi: non si dice mai «non e' cambiato niente»", r)
+
+
+PARTI = {"misure": misure, "muove": muove, "aparte": aparte, "sicuro": sicuro, "clic": clic, "altrove": altrove, "campi": campi, "riquadro": riquadro, "fila": fila, "righe": righe, "chat": chat, "elenchi": elenchi, "lunga": lunga, "file": file, "scarica": scarica, "striscia": striscia, "pezzi": pezzi, "nomi": nomi, "sicura": sicura, "stop": stop}
+INSIEME = (("misure", "muove"), ("aparte", "sicuro"), ("clic", "altrove"), ("campi", "riquadro"), ("fila", "righe"), ("chat", "elenchi"), ("file", "lunga"), ("scarica", "nomi"), ("striscia", "pezzi"), ("sicura",), ("stop",))   # due alla volta; lo Stop ferma tutte le mani, e sta da solo
 
 
 async def prove(quali: list[str]):

@@ -126,7 +126,7 @@ _GUIDA_JS = r"""((J) => {
     for (const c of ["sotto", "sopra"]) for (const q of ["asta", "cima"]) { const t = document.createElementNS(SVG, "path"); t.setAttribute("class", c + " " + q); s.append(t); }
     return s;
   };
-  const SENTE = ["pointerdown", "click", "dblclick", "contextmenu", "input", "change", "keydown", "focusout", "pointerover", "scroll", "toggle", "fullscreenchange", "resize", "cancel", "focus"];
+  const SENTE = ["pointerdown", "click", "dblclick", "contextmenu", "input", "change", "keydown", "focusout", "pointerover", "scroll", "toggle", "fullscreenchange", "resize", "cancel", "focus", "auxclick", "beforeprint"];
   const ascolti = (si) => {
     if (si === sente) return;
     sente = si;
@@ -433,16 +433,18 @@ _GUIDA_JS = r"""((J) => {
   // tante uguali, accanto alle stesse parole. Il posto non basta: tolta una riga da un elenco, al suo posto c'e' quella dopo.
   const lo_stesso = (o, qui) => {
     if (!o.n) return null;
-    const quali = J.elementi({ cerca: o.n }).elementi.filter((e) => e.t === o.t && e.n === o.n && (!o.g || e.g === o.g));
+    const quali = J.elementi({ cerca: o.n }).elementi.filter((e) => e.t === o.t && e.n === o.n && (!o.g || stessa_riga(e.g, o)));
     const uno = quali.length === 1 ? quali[0] : quali.find((e) => qui && Math.hypot(e.x - qui.x, e.y - qui.y) < 12);
     return uno ? J.vivo(uno.i) : null;
   };
-  // La riga (la scheda) che dice di che cosa e' quel pulsante, quando ce ne sono tanti uguali.
-  const la_scheda = (o, el) => { if (o.g) for (let x = su_di(el), i = 0; x && i < 12; x = su_di(x), i++) if (x.nodeType === 1 && J.diChi(x, o.n) === o.g) return x; return null; };
   const senza_numeri = (s) => String(s || "").replace(/-?\d+/g, "").trim();
+  // gn: la riga si riconosce anche senza i numeri, che cambiano da soli («Vaso verde · Scade tra 00:59:41»). Le righe lunghe sono tagliate, e coi numeri si sposta il taglio.
+  const stessa_riga = (a, o) => { if (a === o.g) return true; if (!o.gn) return false; const x = senza_numeri(a), y = senza_numeri(o.g), q = Math.max(String(a || "").length, o.g.length) >= 68 ? Math.min(x.length, y.length) - 4 : 0; return q > 12 ? x.slice(0, q) === y.slice(0, q) : x === y; };
+  // La riga (la scheda) che dice di che cosa e' quel pulsante, quando ce ne sono tanti uguali.
+  const la_scheda = (o, el) => { if (o.g) for (let x = su_di(el), i = 0; x && i < 12; x = su_di(x), i++) if (x.nodeType === 1 && stessa_riga(J.diChi(x, o.n), o)) return x; return null; };
   // Accanto a un campo le scritte cambiano mentre lui scrive («12/100», «Campo obbligatorio»): li' conta come comincia la riga. Per un pulsante dev'essere proprio quella: «Elimina» della riga sotto elimina un'altra cosa.
   const UN_CLIC = ["clicca", "doppio", "destro"];
-  const sua_riga = (ora, o) => ora === o.g || !UN_CLIC.includes(o.fai) && String(o.g).split(" ").slice(0, 4).every((w) => String(ora).split(" ").includes(w));
+  const sua_riga = (ora, o) => stessa_riga(ora, o) || !UN_CLIC.includes(o.fai) && String(o.g).split(" ").slice(0, 4).every((w) => String(ora).split(" ").includes(w));
   // Il pezzo c'e' ancora, ma e' ancora lui? Gli elenchi lunghi riusano gli stessi pezzi per altre righe.
   const e_lui = () => {
     const el = g.els[0], o = g.o;
@@ -559,15 +561,20 @@ _GUIDA_JS = r"""((J) => {
   };
   const conFile = (testo) => {
     if (!g || !g.fatto) return false;
-    if (!scegliendo && g.guardava && !document.hasFocus()) scegliendo = window;
+    const porta = g.els[0] && g.els[0].closest && g.els[0].closest("a[href]");   // un link porta altrove («mailto:» apre la posta): non e' la finestra dei file
+    if (!scegliendo && g.guardava && !document.hasFocus() && document.visibilityState === "visible" && !(porta && !/^(?:#|javascript:)/i.test(porta.getAttribute("href").trim()))) scegliendo = window;
     if (!scegliendo) return false;
     viva = performance.now() + 45000;
     if (p) { mostraPillola([h("div", "orbita"), h("span", "", testo)]); parti(); }
     return true;
   };
-  let riposo = 0;
+  // Con Ctrl, con Maiuscole, con la rotella o dal menu del tasto destro il link si apre in un'altra scheda, e la pagina di prima resta com'e'.
+  const suoLink = (e) => (e.composedPath().find((x) => x.tagName === "A" && /^https?:/.test(x.href)) || {}).href || "";
+  const aParte = (e) => e.button === 1 || e.ctrlKey || e.metaKey || e.shiftKey ? suoLink(e) : "";
+  let riposo = 0, stampa = false;
   const ascolta = (e) => {
     const t = e.type;
+    if (t === "beforeprint") return void (stampa = true);
     if (delFile(e) || t === "cancel" || t === "focus") return;
     if (p) parti();
     if (t === "resize") return;
@@ -586,10 +593,11 @@ _GUIDA_JS = r"""((J) => {
     if (g.els.length === 1 && !g.els[0].isConnected) rinnova();   // rifatto proprio adesso: il clic cade su quello nuovo
     const mio = !g.fisso && !g.libero && suo(e), fai = g.o.fai;
     if (p && (t === "input" || t === "pointerdown")) viaVelo();
-    if (mio && t === "pointerdown" && e.button === (fai === "destro" ? 2 : 0) && !["scrivi", "guarda", "passa"].includes(fai)) premuto();
-    if (mio && fai === "clicca" && t === "click") {   // di un gruppo: quale ha scelto
+    if (mio && t === "pointerdown" && (e.button === (fai === "destro" ? 2 : 0) || e.button === 1 && fai === "clicca" && aParte(e)) && !["scrivi", "guarda", "passa"].includes(fai)) premuto();
+    if (mio && fai === "clicca" && t === "contextmenu" && suoLink(e)) return void dice({ che: "menu", va: suoLink(e) });
+    if (mio && fai === "clicca" && (t === "click" || t === "auxclick" && e.button === 1 && aParte(e))) {   // di un gruppo: quale ha scelto
       const via = e.composedPath(), sua = g.els.length > 1 && (g.els.find((el) => via.includes(el) || via.includes(visto(el))) || via[0]);
-      return void fatto({ quale: sua ? String((J.diQui(sua) || {}).n || "").slice(0, 80) : undefined });
+      return void fatto({ quale: sua ? String((J.diQui(sua) || {}).n || "").slice(0, 80) : undefined, fuori: aParte(e) || undefined });
     }
     if (mio && fai === "doppio" && t === "dblclick" || mio && fai === "destro" && t === "contextmenu") return void fatto();
     if (mio && fai === "passa" && t === "pointerover") return void setTimeout(() => fatto(), 350);
@@ -650,7 +658,7 @@ _GUIDA_JS = r"""((J) => {
   const mostra = (o) => {
     const nuovo = passo(o);
     if (!nuovo) return { ok: false };
-    crea(); colori(o); via_tutto(); nascondiPillola(); p.tutto.classList.toggle("chiara", sito_scuro());
+    stampa = false; crea(); colori(o); via_tutto(); nascondiPillola(); p.tutto.classList.toggle("chiara", sito_scuro());
     viva = performance.now() + VIVA; coda = [];
     g = nuovo; g.becco = h("i", "becco"); scegliendo = null;
     if (g.els.length === 1) g.o = { ...o, l: leggibile(g.els[0]) };   // e' il nome che gli si dice: vale anche se quello dichiarato cambia quando il pezzo si disegna
@@ -779,7 +787,7 @@ _GUIDA_JS = r"""((J) => {
   // Un cassetto scivolato fuori dallo schermo, di lato: ha le sue misure, e non ci si arriva nemmeno scorrendo (lidl.it, 27/12/2026). Lo stesso per il pulsante in fondo a una
   // barra ferma piu' larga della finestra: se ne vede un pezzetto, e basta (ryanair.com).
   const lontana = (el) => {
-    const r = el.getBoundingClientRect(), d = document.scrollingElement || document.documentElement, mezzo = r.left + r.width / 2;
+    const r = el.getBoundingClientRect(), mezzo = r.left + r.width / 2;
     if (mezzo > 1 && mezzo < LARGO() - 1) return false;
     for (let e = el; e && e !== document.body && e !== document.documentElement; e = su_di(e)) {
       if (e.nodeType !== 1) continue;
@@ -787,7 +795,8 @@ _GUIDA_JS = r"""((J) => {
       if (e !== el && /auto|scroll/.test(s.overflowX) && e.scrollWidth > e.clientWidth + 4) return false;
       if (s.position === "fixed") return true;
     }
-    return r.right + scrollX <= 1 || r.left + scrollX >= Math.max(d.scrollWidth, LARGO()) - 1;
+    const [da, a] = J.diLato() || [0, LARGO()];   // scritta da destra a sinistra, una pagina larga va avanti verso sinistra
+    return r.right + scrollX <= da + 1 || r.left + scrollX >= Math.max(a, LARGO()) - 1;
   };
   // Si accende e si spegne, e non ha una spunta: lo dice lui, o si chiama cosi' nel codice del sito.
   const interruttore = (el) => el.getAttribute("role") === "switch" || el.type === "checkbox" && (el.hasAttribute("switch") || /(?:^|[-_ ])(?:switch|toggle|slider)(?:$|[-_ ])/i.test([el, el.parentElement, el.nextElementSibling].map((e) => e && e.getAttribute("class") || "").join(" ")));
@@ -808,7 +817,7 @@ _GUIDA_JS = r"""((J) => {
   const zitta = (si) => { if (ospite) ospite.style.setProperty("visibility", si ? "hidden" : "visible", "important"); return !!ospite; };
   const scoperta = () => { if (g) { g.detta = false; g.coperta = 0; } return !!g; };   // quello che la copriva se n'e' andato
   const sorda = (si) => { non_sente = !!si; return true; };   // mentre chiude un riquadro Jack: quel clic non e' dell'utente
-  return { mostra, sento, posto, segui, richiamo, trova, attesa, aspetta, togli, zitta, scoperta, dettagli, capo, titoli, sorda, conFile };
+  return { mostra, sento, posto, segui, richiamo, trova, attesa, aspetta, togli, zitta, scoperta, dettagli, capo, titoli, sorda, conFile, stampava: () => stampa };
 })""".replace("@VIVA@", str(VIVA))
 _NOME = f"globalThis.__jackGuida{zlib.crc32(_GUIDA_JS.encode()):x}"   # cambia col codice: una pagina aperta da prima non tiene quello vecchio
 
@@ -954,7 +963,10 @@ def _vicine_e_lontane(dati: dict, nuovi: set | None, premuta=None) -> tuple[list
     """Quelle attorno a dove sta guardando, e in cima alla pagina; quante ne restano fuori; e i pulsanti e i link lontani, che si cercano solo per nome. premuta: l'ultima che ha premuto c'e'
     sempre, perche' un menu da trecento voci si richiude da li'."""
     tutte, alto, scorso = dati.get("elementi") or [], float(dati.get("H") or 0) or 1, float(dati.get("y") or 0)
-    y = lambda e: float(e.get("y") or 0)  # noqa: E731
+
+    def y(e: dict) -> float:   # di un foglio lungo cento schermi conta il pezzo piu' vicino, non il centro
+        centro, mezza = float(e.get("y") or 0), float(e.get("h") or 0) / 2
+        return centro if mezza * 2 <= alto else min(max(alto / 2, centro - mezza), centro + mezza)
     vicine = [e for e in tutte if e.get("d") or e.get("vista") or e.get("dove") or -alto < y(e) < 3 * alto or y(e) + scorso < alto]
     si_legge = {(e.get("t"), _liscio(e.get("n")), e.get("va")): y(e) for e in vicine if e.get("letta")}   # la figura e sotto «Cittadini», con lo stesso indirizzo: si indica quella che si puo' nominare
     vicine = [e for e in vicine if e.get("letta") is not False or abs(si_legge.get((e.get("t"), _liscio(e.get("n")), e.get("va")), 9e9) - y(e)) > .8 * alto]
@@ -1177,6 +1189,13 @@ def _trovati(b, m: dict, a: dict) -> list[dict]:
     return [b._quale(m, {"numero": numeri[0] if numeri else None, "nome": None if numeri and COPERTO.search(str(a.get("nome"))) else a.get("nome")})]
 
 
+def _anche_senza_numeri(m: dict, e: dict) -> bool:
+    """«Vaso verde · Scade tra 00:59:41» cambia ogni secondo, e tolti i numeri e' ancora l'unica riga cosi'. Di «Ordine 4037» e «Ordine 4038» resta solo «Ordine»: li' i numeri contano."""
+    senza = lambda x: re.sub(r"-?\d+", "", str(x or "")).strip()  # noqa: E731
+    mia = senza(e.get("g"))
+    return bool(re.search(r"\d", str(e.get("g"))) and re.search(r"[^\W\d_]{3}", mia)) and sum(x.get("t") == e.get("t") and x.get("n") == e.get("n") and senza(x.get("g")) == mia for x in (m.get("vista") or {}).get("elementi") or []) == 1
+
+
 def _prepara(b, m: dict, a: dict) -> tuple[dict, dict | None]:
     """Che cosa disegnare, e in quale riquadro sta (None = nella pagina)."""
     els, o = _trovati(b, m, a), {"tinta": _tinta(), **{k: a[k] for k in _DA_DIRE if a.get(k)}}
@@ -1201,7 +1220,7 @@ def _prepara(b, m: dict, a: dict) -> tuple[dict, dict | None]:
     dove = {(x.get("dove") or {}).get("id") for x in els}
     if len(dove) > 1:   # meta' in un riquadro e meta' fuori: si indica la prima
         els = els[:1]
-    return {**o, "i": [x["i"] for x in els] if len(els) > 1 else e["i"], "n": e.get("n") or "", "t": e.get("t") or "", **({"g": e["g"]} if e.get("g") else {})}, e.get("dove")
+    return {**o, "i": [x["i"] for x in els] if len(els) > 1 else e["i"], "n": e.get("n") or "", "t": e.get("t") or "", **({"g": e["g"], "gn": _anche_senza_numeri(m, e)} if e.get("g") else {})}, e.get("dove")
 
 
 def _tinta() -> str:
@@ -1241,6 +1260,7 @@ def _davanti(b, m: dict) -> None:
 
 def _fai_vedere(b, m: dict, a: dict, fine: float) -> dict:
     """Disegna il passo nella pagina e ritorna quello che serve per seguirlo."""
+    b._fuoco(m, False)
     o, dove = _con_pazienza(b, m, lambda: _prepara(b, m, a), fine)
     if _suo(m.get("vista"), next((x for x in m["elementi"] if x.get("i") == o.get("i")), None)):
         o.pop("fallo", None)   # «Fallo tu» li' non c'e'
@@ -1287,44 +1307,71 @@ def _ascolta(b, m: dict, qui: dict) -> None:
     threading.Thread(target=contextvars.copy_context().run, args=(giro,), daemon=True, name="jack-guida").start()
 
 
+def _la_domanda(b, m: dict) -> dict | None:
+    """La finestrella OK / Annulla che il sito ha aperto: di che tipo e', e che cosa dice."""
+    d = b._STATO["cdp"].pagina(m["sessione"])["domanda"]
+    return {"testo": str(d.get("testo") or "")[:200], "tipo": str(d.get("tipo") or "")} if d else None
+
+
+def _sta_chiedendo(b, m: dict, qui: dict) -> dict | None:
+    """Il sito ha aperto una finestrella mentre il passo aspetta: si dice una volta sola, e solo se e' li' da un secondo (chi risponde subito non ha bisogno di niente)."""
+    d = b._STATO["cdp"].pagina(m["sessione"])["domanda"]
+    if not d or qui.get("detta") is d:
+        return None
+    if qui.get("aperta") is not d:
+        qui["aperta"], qui["aperta_da"] = d, time.time()
+        return None
+    if time.time() - qui["aperta_da"] < 1:
+        return None
+    qui["detta"] = d
+    return _la_domanda(b, m)
+
+
 def mostra(b, m: dict, a: dict) -> dict:
     """Fa vedere un passo e aspetta che l'utente lo faccia (al massimo PASSO secondi: poi il server richiede lo stesso passo, con «ancora»)."""
     fine = time.time() + max(3.0, min(120.0, float(a.get("secondi") or PASSO)))
-    qui = m.get("guida") if a.get("ancora") else None
+    qui, paziente = m.get("guida") if a.get("ancora") else None, fine if a.get("ancora") else time.time() + 1.5   # con una finestrella del sito aperta, la prima volta si torna subito a dirlo in chat
     if qui and a.get("poi") is not None:
         qui["a"] = {**qui["a"], "poi": a["poi"]}
     try:
-        if not qui and (gia := _con_pazienza(b, m, lambda: _era_gia_fatto(b, m, a, fine), fine)):
+        if not qui and (gia := _con_pazienza(b, m, lambda: _era_gia_fatto(b, m, a, paziente), paziente)):
             return gia
         for volta in range(2):
-            qui = qui or _fai_vedere(b, m, a, fine)
+            qui = qui or _fai_vedere(b, m, a, paziente)
             qui["chiesto"] = time.time() + PASSO
             while not qui["successo"].wait(max(0.0, min(0.3, fine - time.time()))) and time.time() < fine:
                 if cornice.fermato():
                     raise b.Fermato()
+                if chiede := _sta_chiedendo(b, m, qui):
+                    return {"ok": True, "esito": "aspetto", "domanda": chiede}
             che = qui["che"]
             if not che:
                 return {"ok": True, "esito": "aspetto"}
             if che["che"] == "fermato":
                 raise b.Fermato()
+            if che["che"] == "altra" or che["che"] in ("tolta", "persa") and m.get("guida") is not qui:   # «basta»: rimesso, il riquadro restava nella pagina piu' di un minuto
+                return {"ok": True, "esito": "aspetto"}
             if che["che"] not in ("tolta", "persa") or volta or not b._viva(m):
                 break
             a, qui = qui["a"], None   # la rete e' caduta per un po', e il disegno se n'era andato da solo: si rimette
     except _Scaduta:
-        return {"ok": True, "esito": "aspetto"}
+        return {"ok": True, "esito": "aspetto", "domanda": _la_domanda(b, m)}
     except b.Fermato:
         _pulisci(b, m, m.get("guida"))
         m["guida"] = None
         raise
-    if che["che"] == "fatto" and not che.get("nuova") and _apre_un_file(b, m, qui):
+    if che["che"] == "fatto" and not che.get("nuova") and not che.get("fuori") and _apre_un_file(b, m, qui):
         return {"ok": True, "esito": "aspetto", "file": True}
     m["guida"] = None
     if che["che"] in ("chiudi", "fallo", "chiusa", "tolta", "persa"):
         if che["che"] != "fallo":
             _pulisci(b, m, qui)
         return {"ok": True, "esito": "chiusa" if che["che"] in ("tolta", "persa") else che["che"]}
-    r = _com_e_adesso(b, m, qui["a"], qui, che)
-    if r.get("vuoto") and _apre_un_file(b, m, qui):   # il sito ci ha messo un attimo ad aprirla
+    r = _com_e_adesso(b, m, qui["a"], qui, che, max(fine, time.time() + 8) if che.get("chiede") else time.time() + 1.2)
+    if r.get("domanda"):   # «Sei sicuro?»: il passo finisce quando ha risposto. Subito si dice in chat che tocca a lui, e poi si aspetta
+        che["chiede"], m["guida"] = True, qui
+        return {"ok": True, "esito": "aspetto", "domanda": r["domanda"]}
+    if r.get("vuoto") and not che.get("fuori") and _apre_un_file(b, m, qui):   # il sito ci ha messo un attimo ad aprirla
         return {"ok": True, "esito": "aspetto", "file": True}
     return r
 
@@ -1353,10 +1400,12 @@ def _pulisci(b, m: dict, qui: dict | None) -> None:
 
 
 def _aspetta(b, m: dict, qui: dict) -> dict:
-    """Finche' non succede qualcosa che conta. «che»: fatto, altrove, fallo, chiudi, sparito, coperto, chiusa, tolta."""
+    """Finche' non succede qualcosa che conta. «che»: fatto, altrove, fallo, chiudi, sparito, coperto, chiusa, tolta, altra (la guida e' finita, o fa vedere un'altra cosa)."""
     altrove, da_quando, fine = None, 0.0, time.time() + 86400
     while True:
-        if m.get("guida") is not qui or time.time() - qui["chiesto"] > VIVA + 10:   # il server va avanti con altro, o non chiede piu'
+        if m.get("guida") is not qui:
+            return {"che": "altra"}
+        if time.time() - qui["chiesto"] > VIVA + 10:   # il server non chiede piu'
             return {"che": "tolta"}
         if cornice.fermato():
             raise b.Fermato()
@@ -1365,6 +1414,8 @@ def _aspetta(b, m: dict, qui: dict) -> dict:
         m["ultimo"] = time.time()
         if (qui["premuto"] or altrove) and _e_nata_una_scheda(b, m, qui):   # il suo clic ha aperto una scheda nuova: si va avanti li'
             return {"che": "altrove", "n": altrove} if altrove else {"che": "fatto"}
+        if qui.get("a_parte") and _aperta_a_parte(b, m, qui, *qui["a_parte"]):   # «Apri link in un'altra scheda», dal menu del tasto destro
+            return {"che": "fatto", "fuori": qui["a_parte"][0]}
         try:
             notizie = _con_pazienza(b, m, lambda: _senti(b, m, qui), fine)
         except b.ErroreBrowser:   # una scheda lasciata dietro si addormenta, una pagina pesante non risponde subito: finche' c'e' si aspetta
@@ -1377,6 +1428,8 @@ def _aspetta(b, m: dict, qui: dict) -> dict:
             che = x.get("che")
             if che == "premuto":
                 qui["premuto"] = time.monotonic()
+            elif che == "menu":
+                qui["a_parte"] = (str(x.get("va") or ""), time.monotonic())
             elif che in ("fatto", "fallo", "chiudi", "tolta"):
                 return x
             elif che == "scelto":
@@ -1425,6 +1478,32 @@ def _e_nata_una_scheda(b, m: dict, qui: dict) -> bool:
         cdp.nate.append({"target": nata, "di": m["target"]})
         return True
     return False
+
+
+def _aperta_a_parte(b, m: dict, qui: dict, link: str, dal: float, attesa: float = 0) -> bool:
+    """Un link aperto con Ctrl, con la rotella o dal menu del tasto destro: la scheda non dice da chi e' nata. E' quella comparsa subito dopo, con l'indirizzo del link. attesa: ha premuto adesso, arriva."""
+    cdp, fine, piano = b._STATO["cdp"], time.time() + attesa, lambda x: str(x).split("#")[0].rstrip("/")  # noqa: E731
+    while True:
+        if _e_nata_una_scheda(b, m, qui):
+            return True
+        nuove = [t for quando, t in cdp.sole if quando > dal - 1 and t not in cdp.chiuse and t != m["target"]]
+        porta = {t: _dove_porta(b, t) for t in nuove}
+        sua = next((t for t in nuove if piano(porta[t]) == piano(link)), "") or next((t for t in nuove if porta[t].startswith("http") and not rischi.di_un_altro(porta[t], link)), "")
+        if not sua and attesa and time.time() >= fine and len(nuove) == 1:   # il link portava a un altro sito, e quello a un altro ancora
+            sua = nuove[0]
+        if sua:
+            cdp.nate.append({"target": sua, "di": m["target"]})
+            return True
+        if time.time() >= fine or not b._viva(m):
+            return False
+        time.sleep(0.1)
+
+
+def _dove_porta(b, target: str) -> str:
+    try:
+        return str((b._cdp("Target.getTargetInfo", {"targetId": target}, "", 5).get("targetInfo") or {}).get("url") or "")
+    except b.ErroreBrowser:
+        return ""
 
 
 def _senti(b, m: dict, qui: dict) -> list[dict]:
@@ -1593,13 +1672,51 @@ def _subito(b, m: dict, a: dict, qui: dict, poi: list[dict], che: dict) -> int:
     return 0
 
 
-def _com_e_adesso(b, m: dict, a: dict, qui: dict, che: dict) -> dict:
-    """Dopo il gesto: si aspetta che la pagina abbia finito, e si dice che cosa e' cambiato e che cosa c'e' adesso."""
+_STAMPA = re.compile(r"\b(?:stamp|print|druck|imprim)\w*", re.I)
+
+
+def _sta_stampando(b, m: dict, qui: dict) -> bool:
+    """Il suo clic ha aperto la finestra del computer per stampare. Finche' e' aperta la pagina e' ferma e non risponde: lo stesso se l'ha aperta una scheda nuova, fatta apposta per la stampa."""
+    mute, risponde, fine = 0, False, time.time() + 6
+    while time.time() < fine and b._viva(m) and not cornice.fermato():
+        nata = _e_nata_una_scheda(b, m, qui) and b._STATO["cdp"].nate[-1]["target"]
+        try:
+            if nata:
+                sessione = b._cdp("Target.attachToTarget", {"targetId": nata, "flatten": True}, attesa=4)["sessionId"]
+                try:
+                    b._cdp("Runtime.evaluate", {"expression": "1"}, sessione, 1.5)
+                finally:
+                    b._cdp("Target.detachFromTarget", {"sessionId": sessione}, attesa=4)
+                return False
+            if b._js(m, chiama("stampava"), 1.5):
+                return True
+            if risponde:
+                return False
+            risponde = True   # se la finestra si apre, si apre adesso
+            time.sleep(0.35)
+        except b.Domanda:
+            return False
+        except b.ErroreBrowser:
+            mute, risponde = mute + 1, False
+            if mute > 2:   # quattro secondi e mezzo di silenzio dopo «Stampa»
+                return True
+    return False
+
+
+def _com_e_adesso(b, m: dict, a: dict, qui: dict, che: dict, entro: float = 0) -> dict:
+    """Dopo il gesto: si aspetta che la pagina abbia finito, e si dice che cosa e' cambiato e che cosa c'e' adesso. entro: fin quando si aspetta che risponda a una finestrella del sito."""
+    stampa = {"ok": True, "esito": "fatto", "altra": False, "cambi": ["si e' aperta la finestra per stampare"], "stampa": True, "pagina": None}
+    if che["che"] == "fatto" and qui["fai"] == "clicca" and not qui["quadro"] and "stampa" not in che and _STAMPA.search(f"{qui.get('n')} {qui['a'].get('nome')}"):
+        che["stampa"] = _sta_stampando(b, m, qui)
+        if che["stampa"]:
+            return stampa
     dal, m["premuta"] = che.setdefault("dal", time.monotonic()), qui.get("i")
     detto: dict = {}
-    segni, fine, note, poi = qui["segni"], time.time() + 60, [], [p for p in a.get("poi") or [] if isinstance(p, dict) and p.get("nome")] if che["che"] == "fatto" else []
+    segni, fine, note, poi = qui["segni"], entro or time.time() + 60, [], [p for p in a.get("poi") or [] if isinstance(p, dict) and p.get("nome")] if che["che"] == "fatto" else []
     leggero = che["che"] == "fatto" and qui["fai"] in ("scrivi", "guarda") and not che.get("nuova") and che.get("tasto") != "Enter"
 
+    if che.get("fuori"):
+        _aperta_a_parte(b, m, qui, str(che["fuori"]), qui["premuto"] or time.monotonic() - 1, 2.5)
     if qui["quadro"] or b._STATO["cdp"].nate[segni["nate"]:]:   # si va avanti in un'altra scheda: in quella di prima non resta niente
         _pulisci(b, m, qui)
     try:
@@ -1611,10 +1728,12 @@ def _com_e_adesso(b, m: dict, a: dict, qui: dict, che: dict) -> dict:
         if avanti:   # il passo dopo si vede gia': qui si racconta soltanto com'e' la pagina
             dati = b._leggi_pagina(m)
             return {"dati": dati, "cambi": pc_pagina.differenze(segni["prima"], dati, {}), "scheda": False}
-        quando = segni["inizio"] = qui["premuto"] or time.monotonic() - 0.2
+        quando = segni["inizio"] = max([qui["premuto"] or time.monotonic() - 0.2, *(x[0] for x in segni["pag"].get("risposte") or [])])   # se ha letto «Sei sicuro?» con calma, il sito comincia da quando ha risposto
         if che["che"] != "coperto":
             b._assesta(m, 1.5 if leggero else b.ATTESA_GESTO, quando)
         scheda, novita = b._segue_scheda(m, segni["nate"], str(segni["prima"].get("url") or "")), {}
+        if scheda and che.get("fuori"):   # aperta con Ctrl o con la rotella resta dietro: il passo dopo si disegnerebbe dove lui non guarda
+            _davanti(b, m)
         if not scheda and not leggero:
             novita, dice = b._finche_lavora(m, segni["riquadri"], b._novita(m, segni["riquadri"]), {})
             if dice:
@@ -1648,24 +1767,31 @@ def _com_e_adesso(b, m: dict, a: dict, qui: dict, che: dict) -> dict:
         if che["che"] == "coperto":
             _che_copre(m, vista, che)
     except _Scaduta:
-        return {"ok": True, "esito": che["che"], "cambi": ["la pagina aspetta una risposta nella sua finestrella"], "altra": False, "pagina": None}
+        return {"ok": True, "esito": che["che"], "cambi": ["la pagina aspetta una risposta nella sua finestrella"], "altra": False, "pagina": None, "domanda": _la_domanda(b, m) or {"testo": "", "tipo": ""}}
     cambi = [c for c in [*note, *d["cambi"]] if " ora contiene «" not in c and not (leggero and c.startswith("comparsi "))][:6]   # quello che ha scritto resta sul suo PC, coi suggerimenti usciti mentre scriveva
     dal_clic = qui["premuto"] or dal
     finestrelle = [x for x in segni["pag"].get("risposte") or [] if x[0] >= dal_clic - 0.05]   # quello che il sito ha detto con una finestrella, e che cosa ha risposto lui
+    dal = max([dal, *(x[0] for x in finestrelle)])
     if detti := [f"la pagina avvisa: «{testo[:160]}»" for _q, tipo, testo, _si in finestrelle if tipo == "alert" and testo]:
         cambi = [*detti, *cambi][:6]
     annullato = next((testo for _q, tipo, testo, si in finestrelle if tipo in ("confirm", "prompt") and not si), None)   # «Sei sicuro?», e lui: «Annulla»
     niente = not (altra or cambi or avanti or nuovi)
     vuoto = che["che"] == "fatto" and qui["fai"] in ("clicca", "doppio", "destro") and niente and "file" not in che   # ha cliccato giusto, e non si e' mosso niente
+    if vuoto and not qui["quadro"]:   # «Scarica il PDF», e il sito apre la finestra per stampare
+        try:
+            if b._js(m, chiama("stampava"), 4):
+                return stampa
+        except b.ErroreBrowser:
+            pass
     non_si_sa = "file" in che and che["file"] is None   # la finestra dei file si e' chiusa: se l'ha scelto lo dice la pagina
     m["sospeso"] = None
     lavora = vuoto and annullato is None and _in_volo(b, qui, dal_clic, 60)   # il suo clic ha mandato qualcosa, e il sito non ha ancora risposto: «Riprova» farebbe pagare due volte
     if lavora and time.monotonic() - dal < ANCORA_IN_VOLO and not cornice.fermato():
         time.sleep(0.3)
-        return _com_e_adesso(b, m, a, qui, che)
+        return _com_e_adesso(b, m, a, qui, che, entro)
     if annullato is None and (vuoto or non_si_sa and niente) and time.monotonic() - dal < A_VUOTO and not cornice.fermato():   # un menu che si apre piano, o solo col mouse sopra (duolingo.com, 27/12/2026): prima di dire «non e' cambiato niente» si guarda ancora
         time.sleep(0.3)
-        return _com_e_adesso(b, m, a, qui, che)
+        return _com_e_adesso(b, m, a, qui, che, entro)
     if non_si_sa:
         che["file"] = not niente
     if altra:

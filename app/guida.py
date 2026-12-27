@@ -961,6 +961,7 @@ FRASI = {
     "proviamo": "Proviamo da «{}»", "se no": "Se non è qui torniamo indietro", "apri": "Apri «{}»", "dentro c'è": "Dentro c'è «{}»", "come entri": "Scegli come entrare", "come entri sotto": "Quello che hai: SPID o carta d'identità", "come entri con": "Con quello che usi già, o con la tua email", "serve account": "Qui serve un account", "serve account sotto": "Se ce l'hai entra, se no creane uno", "scegli la regione": "Scegli la tua regione", "chi spid": "Scegli chi ti ha dato lo SPID", "chi spid sotto": "È il nome dell'app con cui entri di solito",
     "a vuoto": "Non è cambiato niente. Riprova", "o io": "Oppure premi «{}»", "lavora": "Il sito sta ancora lavorando", "lavora sotto": "Aspetta, e non premere di nuovo", "non risponde": "Non vedo ancora la risposta del sito", "non risponde sotto": "Prima di premere ancora, guarda se è già fatto", "altrove": "Sei finito in «{}», nessun problema", "altrove senza": "Sei in un'altra pagina, nessun problema",
     "indietro": "Torna indietro", "pagina rotta": "Questa pagina adesso non funziona", "pagina rotta sotto": "Torniamo a quella di prima", "copre": "Copre quello che ci serve", "per il suo pc": "È quello per il tuo computer", "riapri": "Riapri «{}»", "chiuso": "Il menu si è chiuso", "manca": "Manca questo", "da correggere": "Questo è da correggere", "nella riga": "vicino a «{}»", "sotto a": "in «{}»", "vuol dire": "vuol dire {}",
+    "ti chiede": "Il sito ti chiede «{}»: rispondi tu", "ti dice": "Il sito dice «{}»: premi «OK»", "rispondi tu": "Rispondi tu nella finestrella che si è aperta",
     "scegli il file": "Scegli il file, poi premi «Apri»", "se si apre": "Se si apre una finestra, scegli il file e premi «Apri»",
     "da dove parti": "Scrivi qui da dove parti", "scegli da li": "Se esce un elenco, scegli da lì", "il giorno": "Prima guarda se il giorno è giusto", "accanto": "Clicca «{}» accanto al tuo",
     "leggi e avanti": "Leggi che cosa dice, poi vai avanti", "invio": "Poi premi Invio", "fallo": "Fallo tu", "avanti": "Avanti", "chiudi": "Chiudi", "copia": "Copia", "copiato": "Copiato", "passo": "Passo {}", "guardo": "Guardo la pagina…",
@@ -1007,6 +1008,7 @@ DICE = {
     "uscito": "Fatto: sei uscito dal tuo account.", "gia uscito": "Sei già fuori: qui non c'è nessun account aperto.",
     "gia tutte": "Qui è già come vuoi: non c'è niente da cambiare.", "gia cosi": "Qui è già come vuoi: il pulsante che vedi è «{}».", "cambiato in": "Fatto: adesso il pulsante è «{}».", "caselle": "Fatto: le scelte sono quelle che vedi nella pagina.",
     "premuto": "Fatto: hai premuto «{}».", "scelto": "Fatto: hai scelto «{}».", "scaricato": "Fatto: «{}» si sta scaricando. Lo trovi nella cartella Download.",
+    "stampa": "Si è aperta la finestra per stampare: scegli la stampante, o «Salva come PDF», e premi «Stampa».",
     "parte da solo": "Il sito dice che il file arriva da solo, fra qualche secondo: lo trovi nella cartella Download.", "se non arriva": "Se non lo vedi, lì c'è «{}».",
     "bloccato": "Qui il sito non ci fa entrare: al posto della pagina c'è scritto «{}». Riprova fra qualche minuto; se lo fa ancora, aprilo nel browser che usi di solito.",
     "solo telefono": "Questa app c'è solo per il telefono: cercala da lì, su App Store o Google Play.",
@@ -3093,6 +3095,8 @@ class Guida:
             if r.get("ok") and r.get("esito") == "aspetto":
                 if r.get("file"):   # la finestra del computer sta davanti alla pagina: che cosa fare lo dice la chat
                     self.mani.dire(self.d("scegli il file"))
+                if chiede := r.get("domanda"):   # «Sei sicuro?», con la finestrella del sito: risponde lui
+                    self.mani.dire(self.d("ti dice" if chiede.get("tipo") == "alert" else "ti chiede", corto(str(chiede["testo"]), 90)) if chiede.get("testo") else self.d("rispondi tu"))
                 if time.monotonic() - self.da_quando > PAZIENZA:
                     return p, {"ok": True, "esito": "tardi"}
                 ancora = True
@@ -3187,6 +3191,9 @@ class Guida:
                     self.vani.add(p.chiave)
                 return vista
             r, esito = {"altra": vista.url != p.url}, "fatto"   # da qui e' come se l'avesse premuto lui: il sito puo' lamentarsi, o essere arrivati
+        if r.get("stampa"):   # finche' la finestra per stampare e' aperta la pagina e' ferma: da li' in poi tocca a lui
+            self._segna(p, r)
+            return self.bene(self.dice("stampa"))
         if not vista:
             vista = await self._riguarda()
             if isinstance(vista, Fine):

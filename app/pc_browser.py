@@ -158,6 +158,7 @@ class _Cdp:
         self.pagine: dict[str, dict] = {}    # per ogni sessione, che cosa sta succedendo in quella pagina
         self.padri: dict[str, str] = {}      # la sessione di un riquadro -> quella della pagina che lo contiene
         self.nate: list[dict] = []           # pagine aperte da altre pagine: {"target", "di"}
+        self.sole: list[tuple] = []          # pagine che non dicono da chi sono nate (un link aperto con Ctrl o con la rotella): (quando, target)
         self.scaricati: dict[str, dict] = {}
         self._compiti: set = set()
         self.lettore = asyncio.ensure_future(self._leggi())
@@ -208,6 +209,8 @@ class _Cdp:
             if info.get("type") == "page":
                 if info.get("openerId"):
                     self.nate.append({"target": info["targetId"], "di": info["openerId"]})
+                else:
+                    self.sole = [*self.sole[-30:], (time.monotonic(), info["targetId"])]
         elif metodo == "Target.attachedToTarget":
             info, sua = p.get("targetInfo") or {}, str(p.get("sessionId") or "")
             if info.get("type") == "iframe" and sessione:  # un riquadro di un altro sito: ha una sessione sua
@@ -546,6 +549,20 @@ def _attacca(target: str) -> str:
         except ErroreBrowser:  # un browser che non lo sa fare: si va avanti senza
             pass
     return sessione
+
+
+def _fuoco(m: dict, finto: bool) -> None:
+    """Quando lavora Jack la pagina si crede sempre quella attiva. Nella guida no, perche' li' lavora l'utente: se perde il fuoco vuol dire che gli si e' aperta la finestra per scegliere un file."""
+    vere = m.setdefault("fuoco_vero", set())
+    if finto == (m["sessione"] not in vere):
+        return
+    try:
+        _cdp("Emulation.setFocusEmulationEnabled", {"enabled": finto}, m["sessione"], 5)
+        vere.discard(m["sessione"]) if finto else vere.add(m["sessione"])
+    except Domanda:
+        raise
+    except ErroreBrowser:   # un browser che non lo sa fare
+        pass
 
 
 def _aperta(nome: str, etichetta: str = "") -> dict | None:
@@ -2691,6 +2708,7 @@ _GESTI = {"clicca": _clicca, "scrivi": _scrivi, "tasti": _tasti, "scorri": _scor
 def _azione(nome: str, m: dict, a: dict) -> dict:
     if nome == "guida":
         return pc_guida.esegui(sys.modules[__name__], m, a)
+    _fuoco(m, True)
     m["gesto_mio"] = True   # se era a meta' di una guida («Fallo tu»), dopo la pagina torna all'utente (pc_guida.esegui)
     pag = _STATO["cdp"].pagina(m["sessione"])
     if pag["domanda"] and pag["domanda"]["tipo"] == "alert":  # rimasta li' da prima: c'e' solo «OK»
