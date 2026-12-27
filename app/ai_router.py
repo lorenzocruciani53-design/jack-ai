@@ -8955,6 +8955,8 @@ async def _esegui_chiamata(stato: dict, call: dict) -> None:
         if no := entro_quando.nella_lettera(stato, estranei.intera(stato), argomenti):
             lettera_di_prima.tieni(stato, argomenti)   # la seconda volta l'elenco lo sistema l'app: se arriva vuota, vale questa
             return risposta(no)
+        if no := cerca_nel_sito.mai_lette(stato, argomenti):
+            return risposta(no)
         if no := chi_costa_meno.a_chi(stato, argomenti) or entro_quando.per_uno_scaduto(stato, estranei.intera(stato), argomenti):
             return risposta(no)
         argomenti, sue, no = una_riga_ognuno.nel_foglio(stato, estranei.intera(stato), argomenti)   # sette attestati letti, e cinque righe (26/12/2026)
