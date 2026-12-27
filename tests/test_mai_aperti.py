@@ -53,8 +53,7 @@ ver(not dentro_i_documenti.serve(VERA) and "LI HO GIA' APERTI IO" not in strumen
 
 porta()
 CHIESTE.clear()
-# in una chat nuova: dal 27/12 questa richiesta non va piu' a tappe (la frase che dice solo dove stanno le cose sta con la prima cosa da fare), e in una chat che quei file li ha gia' letti l'app li riapre tutti prima che l'AI cominci
-r, volte = jack(VERA, [("pc_file_leggi", {"azione": "leggi", "file": [f"Documenti/Portoncino/{n}"]}) for n in NOMI[:7]], "Il meno caro è la Scansione Ditta Sarti, 1.430 euro.", chat="c2")
+r, volte = jack(VERA, [("pc_file_leggi", {"azione": "leggi", "file": [f"Documenti/Portoncino/{n}"]}) for n in NOMI[:7]], "Il meno caro è la Scansione Ditta Sarti, 1.430 euro.")
 ver(sorted(re.split(r"[\\/]", str(f))[-1] for f in letti_dal_pc()) == sorted(NOMI) and "Scansione Ditta Sarti" in " ".join(strumenti(volte[-1])) and "Attenzione: quest" not in r["reply"], "sette in un colpo solo: l'ottavo dopo l'ultimo, e nessuno due volte", (letti_dal_pc(), r["reply"]))
 
 porta()

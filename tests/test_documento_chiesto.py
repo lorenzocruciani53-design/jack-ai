@@ -53,28 +53,16 @@ ver(D.manca({"sul_pc": True, "fatti_pc": [("pc_file_leggi", "{}", "letto"), None
 # ---- fra i controlli di fine lavoro, una volta sola
 ver("documento chiesto" in fine_lavoro._CONTROLLI and list(fine_lavoro._CONTROLLI)[-1] == "mai cominciato", "e' fra i controlli, prima dell'ultimo")
 
-# ---- la lettera e' una tappa sua: prima stava col foglio, e fatto il foglio l'AI si fermava
-t = tappe.dividi(PORTONCINO)
-ver(len(t) == 3 and t[0].startswith("Nei Documenti c'è la cartella Portoncino") and t[0].endswith("sempre lì dentro.") and t[1].startswith("Con quelli ancora validi fammi un foglio Excel") and "lettera" not in t[1]
-    and t[2].startswith("Scrivimi la lettera in Word") and t[2].endswith("Firmato Ettore Salvi."), "i preventivi: la frase che dice dove stanno sta con la prima cosa da fare; foglio e lettera in due tappe", t)
-t = tappe.dividi(ATTESTATI)
-ver(len(t) == 3 and t[0].startswith("Nei Documenti c'è la cartella Attestati") and t[0].endswith("e spostaci dentro i suoi.") and t[1].startswith("Sempre dentro Attestati, fammi un foglio Excel") and "lettera" not in t[1]
-    and t[2].startswith("Una lettera in Word per il Centro Formazione Verdolini") and t[2].endswith("della Falegnameria Ferri."), "gli attestati: «fammi un foglio Excel…, e una lettera in Word…» sono due tappe", t)
+# ---- le tappe restano quelle di prima. La lettera come tappa a parte, provata la notte del 27/12/2026 con un'AI vera, e' stata tolta: nel lavoro degli attestati i documenti aperti nella prima tappa
+# non arrivavano alle tappe dopo, e il foglio usciva con cinque righe su sette. Si riprova solo insieme a un modo di portare i documenti letti da una tappa all'altra.
 ver("".join(tappe.pezzi(ATTESTATI)) == ATTESTATI and "".join(tappe.pezzi(PORTONCINO)) == PORTONCINO, "rimessi in fila i pezzi danno la richiesta com'era")
-ver(D.manca(s, FERMA, t[2]) != "" and D.manca({**s, "creati_qui": {LETTERA: "y"}}, "Fatto.", t[2]) == "", "la tappa «Una lettera in Word per…», senza verbo: la lettera va fatta lo stesso")
-# un participio dopo «ha» non e' un ordine; un ordine vero dopo un punto si'
-for frase, quanti in (("ognuno li ha chiamati come gli pareva", 0), ("li ho salvati nella cartella", 0), ("i file sono stati spostati ieri", 0), ("Chiamati un taxi", 1), ("Li ho letti. Salvati il numero", 1), ("spostali in Scaduti", 1)):
-    ver(len(list(tappe._comandi(frase, True))) == quanti, f"«{frase}»: {quanti} ordini", [m[0] for m in tappe._comandi(frase, True)])
-# quello che non e' solo contesto resta una cosa da fare
-for chiesto, nome in (("Nella cartella Fatture ci sono trenta PDF e mi serve un unico PDF con tutti. Poi mandalo a Marco per mail. Infine cancella gli originali dal desktop.", "«mi serve un unico PDF» e' un lavoro"),
-                      ("Sul desktop ho la cartella Gita. Rinomina i moduli col cognome. Poi fammi un foglio Excel con chi ha pagato. Infine scrivi una lettera in Word per chi manca.", "contesto, poi tre lavori")):
-    ver(len(tappe.dividi(chiesto)) == 3, nome, tappe.dividi(chiesto))
+LETTERA_SOLA = "U" + ATTESTATI[ATTESTATI.index("una lettera in Word") + 1:]
+ver(D.manca(s, FERMA, LETTERA_SOLA) != "" and D.manca({**s, "creati_qui": {LETTERA: "y"}}, "Fatto.", LETTERA_SOLA) == "", "«Una lettera in Word per…», senza verbo: la lettera va fatta lo stesso")
+ver(len(tappe.dividi("Nella cartella Fatture ci sono trenta PDF e mi serve un unico PDF con tutti. Poi mandalo a Marco per mail. Infine cancella gli originali dal desktop.")) == 3, "«mi serve un unico PDF» e' un lavoro")
 ver(len(tappe.dividi("Fammi un foglio Excel con nome, telefono, e una nota per ognuno. Poi stampalo. Infine chiudi tutto.")) in (0, 3) and not any(x.lower().startswith("una nota") for x in tappe.dividi("Fammi un foglio Excel con nome, telefono, e una nota per ognuno. Poi stampalo. Infine chiudi tutto.")),
     "«…, e una nota» e' una colonna del foglio, non un altro documento")
 for chiesto, quante, nome in (("Apri la lettera a Rossi che ho sul desktop. Cambia la data con quella di oggi. Togli il secondo capoverso. Scrivi in fondo alla lettera che aspetto una risposta entro venerdì. Salvala.", 0, "ritocchi alla stessa lettera: un lavoro solo"),
-                              ("Apri verbale.docx sul desktop. Cambia la data. Togli il punto 4. Scrivi il nome del presidente in fondo. Salva come verbale definitivo.", 0, "«scrivi il nome» in un documento aperto resta un ritocco"),
-                              ("Nella cartella Soci fammi un foglio Excel con nome e telefono di tutti. Poi scrivi una lettera in Word per chi non ha pagato la quota. Infine stampa il foglio.", 3, "foglio, lettera, stampa: tre tappe"),
-                              ("Nella cartella Soci fammi un foglio Excel con nome e telefono di tutti, e una lettera in Word per chi non ha pagato la quota. Infine stampa il foglio.", 3, "foglio e lettera nella stessa frase, poi stampa: tre tappe")):
+                              ("Apri verbale.docx sul desktop. Cambia la data. Togli il punto 4. Scrivi il nome del presidente in fondo. Salva come verbale definitivo.", 0, "«scrivi il nome» in un documento aperto resta un ritocco")):
     ver(len(tappe.dividi(chiesto)) == quante, nome, tappe.dividi(chiesto))
 
 # ---- qualunque cosa arrivi, e in fretta
