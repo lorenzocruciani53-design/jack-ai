@@ -118,6 +118,16 @@ for casella, detto, voglio in (
 for casella, detto, voglio in (("Trasporto", "Il signor Verdi il trasporto non lo vuole più", True), ("Newsletter", "togli la newsletter dalla scheda di Anna", True), ("Trasporto", "aggiungi il trasporto per Verdi", False),
                                ("Mensa", "la mensa va bene, togli solo il trasporto", False), ("Trasporto", "la mensa va bene, togli solo il trasporto", True), ("Colazione inclusa", "senza colazione", False)):
     ver(S.non_la_vuole(casella, detto) is voglio, f"via «{casella}» · «{detto}» -> {voglio}")
+# «togli la colazione e aggiungi la culla» (27/12/2026): il «togli» arrivava fino alla culla, il clic giusto dell'AI tornava rovesciato e «Salva» restava fermo
+for casella, detto, voglio in (("Culla", "togli la colazione e aggiungi la culla", False), ("Colazione", "togli la colazione e aggiungi la culla", True), ("Parcheggio", "senza colazione e con il parcheggio", False), ("Colazione", "senza colazione e con il parcheggio", True),
+                               ("Parcheggio", "non voglio la colazione e aggiungi il parcheggio", False), ("Culla", "leva il parcheggio e metti la culla", False), ("Parcheggio", "leva il parcheggio e metti la culla", True), ("Culla", "elimina la colazione e tieni la culla", False),
+                               ("Culla", "togli la colazione poi aggiungi la culla", False), ("Culla", "la signora non vuole la colazione e vuole la culla", False), ("Culla", "non le serve la colazione e le serve la culla", False), ("Parking", "remove breakfast and add the parking", False),
+                               ("Aggiungi la culla", "togli la colazione e aggiungi la culla", False),
+                               # com'era: una «e» che unisce due cose da togliere
+                               ("Culla", "togli la colazione e la culla", True), ("Culla", "togli la colazione e anche la culla", True), ("Parcheggio", "senza colazione e parcheggio", True), ("Culla", "non voglio la colazione e nemmeno la culla", True),
+                               ("Culla", "aggiungi la colazione e togli la culla", True), ("Colazione", "aggiungi la colazione e togli la culla", False), ("Parcheggio", "non voglio la colazione e voglio togliere anche il parcheggio", True),
+                               ("Olive", "non la voglio con funghi e con olive", True), ("Conferme via email", "togli la colazione e le conferme via email", True), ("Parking", "remove breakfast and the parking", True)):
+    ver(S.non_la_vuole(casella, detto) is voglio, f"via «{casella}» · «{detto}» -> {voglio}")
 
 # ---- 4b. «le novità non mandarmele, per carità» (26/12/2026, il treno storico): la spunta l'aveva gia' messa il sito, e nessuno la toglieva; e dove non c'era, l'app diceva di metterla
 from app import dato_rimasto as _D  # noqa: E402
@@ -135,6 +145,9 @@ for detto in ("", "siamo in tre", "il pranzo non mi interessa", "non voglio post
     ver(not S.di_pubblicita(NOVITA, TRENO + detto) and not _D._da_spuntare({5: ("casella", NOVITA, "non spuntata")}, set(), d) and not _D._da_togliere({5: ("casella", NOVITA, "spuntata")}, set(), d),
         f"non ne ha parlato («treno storico» e' il treno, non le novita'): «{detto}»", _D._da_spuntare({5: ("casella", NOVITA, "non spuntata")}, set(), d))
 ver(_D._da_spuntare({5: ("casella", "Prenoto anche il pranzo sul treno storico", "non spuntata")}, set(), _D._piano(TRENO + "col pranzo")) == ["Prenoto anche il pranzo sul treno storico"], "le altre caselle come prima")
+DUE = {7: ("casella", "Colazione", "spuntata"), 8: ("casella", "Culla", "spuntata")}
+for detto, via in (("togli la colazione e aggiungi la culla", ["Colazione"]), ("senza colazione e con la culla", ["Colazione"]), ("elimina la colazione e tieni la culla", ["Colazione"]), ("togli la colazione e la culla", ["Colazione", "Culla"])):
+    ver(_D._da_togliere(DUE, set(), _D._piano(detto)) == via, f"da togliere: «{detto}» -> {via}", _D._da_togliere(DUE, set(), _D._piano(detto)))
 
 # ---- 5. come lo dice la risposta
 NOMI = ["senza latte", "senza uova", "senza frutta secca", "trasporto", "newsletter"]
@@ -155,7 +168,7 @@ ver(len(O._dette(BIMBI, ["2A"], ("voce di elenco",))[0]) == 2 and len(O._dette(B
 for strano in (None, 3, "", [], "Senza"):
     S.la_vuole(strano, strano), S.non_la_vuole(strano, strano), S.dette(strano, []), S.manca({}, strano, strano), S.verita({}, strano), S.di_che(strano), S.segna({}, None, strano)
 t0 = time.time()
-for testo in ("non puo latte, " * 2000, "senza " * 4000, "latte " * 5000, "spuntata " * 3000 + "senza latte", "da senza latte a " * 2000, "a" * 9000, "non lo la li " * 2000):
+for testo in ("non puo latte, " * 2000, "senza " * 4000, "latte " * 5000, "spuntata " * 3000 + "senza latte", "da senza latte a " * 2000, "a" * 9000, "non lo la li " * 2000, "togli e con " * 3000, "e poi anche aggiungi " * 2000, "con a e " * 4000):
     S.la_vuole("Senza latte", testo), S.non_la_vuole("Trasporto latte", testo), S.dette(testo, NOMI)
 for testo in ("novita non mi " * 2000, "novita " * 4000, "niente e di le " * 2000, "non mi ci " * 3000, "le novita per email " * 2000):
     S.di_pubblicita(NOVITA, testo), S.pubblicita_non_chiesta(NOVITA, testo)

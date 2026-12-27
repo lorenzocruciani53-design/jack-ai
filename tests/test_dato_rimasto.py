@@ -367,6 +367,20 @@ for lungo in ("non " * 2000 + "culla", "tre " * 2500 + "notti", "notti " * 1500,
     D._la_vuole("Culla in camera", lungo[:8000]), D._conta_detta("Notti", lungo[:8000])
 ver(time.time() - t0 < 1.5, "con testi enormi resta svelto", f"{time.time() - t0:.1f} s")
 
+# ---- «togli la colazione e aggiungi la culla» (27/12/2026: il «togli» arrivava fino alla culla; il clic giusto dell'AI tornava rovesciato, e «Salva» restava fermo)
+CULLA = LOCANDA.replace("Culla in camera", "Culla")
+SCAMBIATE = CULLA.replace("Colazione (spuntata)", "Colazione (non spuntata)").replace("Culla (non spuntata)", "Culla (spuntata)")
+for chiesto in ("Alla signora Grassi togli la colazione e aggiungi la culla. Sistema la sua prenotazione.", "La Grassi viene senza colazione e con la culla: sistema la sua prenotazione.", "Grassi: elimina la colazione e tieni la culla"):
+    ver(V.intendi(locanda(chiesto, CULLA), "pc_clicca_elemento", {"numero": 8, "nome": "Culla"})[1].get("acceso") is not False, f"il clic sulla culla resta com'e': «{chiesto}»")
+    ver(V.intendi(locanda(chiesto, CULLA), "pc_clicca_elemento", {"numero": 7, "nome": "Colazione"})[1].get("acceso") is False, "quello sulla colazione puo' solo toglierla")
+    r = D.fermo(locanda(chiesto, SCAMBIATE), "pc_clicca_elemento", {"numero": 10, "nome": "Salva"}, chiesto)
+    ver(r == "", "colazione tolta e culla messa: «Salva» parte", r)
+    r = D.fermo(locanda(chiesto, CULLA), "pc_clicca_elemento", {"numero": 10, "nome": "Salva"}, chiesto)
+    ver(r.startswith(D.PRIMA) and "l'utente non le vuole: «Colazione»" in r, "finche' la colazione e' spuntata, no", r)
+chiesto = "Alla signora Grassi togli la colazione e la culla. Sistema la sua prenotazione."
+r = D.fermo(locanda(chiesto, SCAMBIATE), "pc_clicca_elemento", {"numero": 10, "nome": "Salva"}, chiesto)
+ver(V.intendi(locanda(chiesto, CULLA), "pc_clicca_elemento", {"numero": 8, "nome": "Culla"})[1].get("acceso") is False and r.startswith(D.PRIMA) and "l'utente non le vuole: «Culla»" in r, "«togli la colazione e la culla»: tutte e due, come prima", r)
+
 # ---- detto a voce, coi ripensamenti: «la camera diciamo la quattro, no, la quattro l'ho promessa, mettili nella sei» (25/12/2026: ha messo la 7, e una culla che non voleva nessuno)
 NUOVA = ("Cliccato «Nuova prenotazione».\n\nAdesso, finestra «Nuova prenotazione» (usa questi numeri con pc_clicca_elemento):\n1. campo di testo: Nome [cursore qui]\n2. campo di testo: Telefono\n"
          "3. menu a tendina: Camera (si sceglie tra: 1 - Singola, 2 - Doppia, 3 - Doppia con balcone, 4 - Tripla con balcone, 5 - Doppia, 6 - Tripla, 7 - Familiare)\n4. campo di testo: Arrivo (una data) (contiene «25/12/2026»)\n"

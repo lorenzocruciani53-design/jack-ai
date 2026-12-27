@@ -13,7 +13,11 @@ from . import pc_pagina, si_puo_avere
 
 _DICE_DI_NO = re.compile(r"^(?:senza|niente|no|without|sin|sans|ohne|sem)\s+(?P<x>[^\n]{3,60})$")
 _LIBERO = re.compile(r"^(?P<x>[^\n]{3,40}?)[ -]?(?:free|frei)$")
-_PEZZI = re.compile(r"[.;:!?\n()«»\"]+|,|\b(?:ma|pero|invece|mentre|bensi|but|instead|aber|sondern|mais|sino)\b")
+_PEZZI = re.compile(r"[.;:!?\n()«»\"]+|,|\b(?:ma|pero|invece|mentre|bensi|but|instead|aber|sondern|mais|sino)\b|"
+                    # «togli la colazione e aggiungi la culla», «senza colazione e con il parcheggio»: dopo quella «e» comincia una cosa che vuole. «Togli la colazione e la culla» resta un pezzo solo
+                    r"\b(?:e|ed|poi|and|then)\s(?:(?:poi|anche|also)\s){0,2}(?=(?:con|(?:(?:mi|ci|le|gli|ti|vi)\s)?(?:aggiung\w{0,8}|mett\w{0,8}|tien\w{0,8}|serv[eo]\w{0,3})|lascia\w{0,6}(?!\s(?:perdere|stare|fuori|via)\b)|conferm\w{0,8}|inclu\w{0,8}|"
+                    r"inserisc\w{0,8}|(?:spunta|attiva|seleziona)(?:re|mi|la|lo)?|scegli\w{0,4}|prend\w{0,6}|vuol[ei]?|vogli\w{0,6}|vorre\w{0,6}|add|with|keep|include|tick|check|select)\b)")
+_CON_E_CON = re.compile(r"\b(con|with)\s([^.;:!?\n,]{1,30}?\s)(?:e|ed|and)\s(?=(?:con|with)\b)")   # «non la voglio con funghi e con olive»: quella «e» unisce due cose che non vuole, non ne apre una che vuole
 
 
 def _radici(cosa: str) -> list[str]:
@@ -77,7 +81,7 @@ def non_la_vuole(nome, detto) -> bool:
     radici = _radici(pc_pagina.piano(nome))
     if not radici or not isinstance(detto, str) or not any(len(r) >= 4 for r in radici):
         return False
-    for p in (p.strip() for p in _PEZZI.split(pc_pagina.piano(detto[:4000])) if p):
+    for p in (p.strip() for p in _PEZZI.split(_CON_E_CON.sub(r"\1 \2", pc_pagina.piano(detto[:4000]))) if p):
         posti = [m.start() for r in radici for m in [re.search(rf"(?<!\w){re.escape(r)}", p)] if m]
         if len(posti) == len(radici) and (_TOGLILA.search(p[:min(posti)]) or re.search(r"^\w*\s(?:\w+\s)?non (?:(?:lo|la|li|le|ne) )(?:vuole|vogliono|voglio|vuol)\b", p[max(posti):])):
             return True

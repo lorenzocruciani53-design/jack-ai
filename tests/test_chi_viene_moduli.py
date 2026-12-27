@@ -420,9 +420,9 @@ class Trattoria(Treno):
         return [] if self.dentro.get("Nome") else ["Scrivi il nome."]
 
 
-def tavolo(per, scrive="2", sito=None, chiesto="", altro=()):
+def tavolo(per, scrive="2", sito=None, chiesto="", altro=(), ora="20:00"):
     s = sito or Trattoria()
-    s, r, detto = prova([("pc_browser_apri", {"mano": 1, "url": s.CASA + "/"})], [C("Prenota un tavolo")], [S("Giorno", "9/1/2027"), S("Ora", "20:00"), S(s.voce, scrive), *(S(*x) for x in altro), S("Nome", "Dario Lupi"), S("Telefono", "333 5550142")], [C("Prenota")], "Fatto, è prenotato.",
+    s, r, detto = prova([("pc_browser_apri", {"mano": 1, "url": s.CASA + "/"})], [C("Prenota un tavolo")], [S("Giorno", "9/1/2027"), S("Ora", ora), S(s.voce, scrive), *(S(*x) for x in altro), S("Nome", "Dario Lupi"), S("Telefono", "333 5550142")], [C("Prenota")], "Fatto, è prenotato.",
                         sito=s, chiesto=chiesto or f"Prenota un tavolo alla Trattoria Verdolini (trattoria-verdolini.test) sabato 9 gennaio alle 20 {per}, a nome Dario Lupi, 333 5550142.")
     return [d.get(s.voce) for d in s.partite], r, s, detto
 
@@ -452,5 +452,10 @@ n, r, s, detto = tavolo("", "1", Trattoria("Ospiti", altri=("Camere",)), CAMERA.
 ver("una camera per due: «Ospiti» 2, «Camere» resta 1", n == ["2"] and s.partite[0]["Camere"] == "1", (s.partite, detto[-500:]))
 n, r, s, detto = tavolo("", "3", Trattoria("Adulti", altri=("Bambini", "Età dei bambini")), CAMERA.format("io, mio marito e la bimba di 5 anni"), [("Bambini", "1"), ("Età dei bambini", "5")])
 ver("la bimba contata due volte: 2 adulti e 1 bambina", [(d["Adulti"], d["Bambini"], d["Età dei bambini"]) for d in s.partite] == [("2", "1", "5")], (s.partite, detto[-700:]))
+# ---- «per 20.30 per 4»: le 20.30 sono l'ora (27/12/2026: l'AI scriveva 4 e l'app lo cambiava in 20). «Siamo Luca Sara e io»: tre detti a voce, o nome e cognome? Non si sa, e resta quello che ha scritto l'AI (l'app lo cambiava in 2)
+ALLE = "Prenotami un tavolo alla Trattoria Verdolini (trattoria-verdolini.test) per sabato 9 gennaio, {}, a nome Dario Lupi, 333 5550142."
+for per, scrive, voluto in (("per 20.30 per 4", "4", "4"), ("per 20.30 per 4", "2", "4"), ("per 20.30", "2", "2"), ("per 20.30, siamo Luca Sara e io", "3", "3"), ("per 20.30, siamo Luca, Sara e io", "2", "3")):
+    n, r, s, detto = tavolo("", scrive, chiesto=ALLE.format(per), ora="20:30")
+    ver(f"«{per}», l'AI scrive {scrive}: in «Persone» va {voluto}", n == [voluto] and s.premuto == 1 and "Attenzione: nel modulo" not in r, (n, s.premuto, r[-300:], detto[-700:]))
 
 esci()

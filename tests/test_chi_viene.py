@@ -202,6 +202,34 @@ NO = [
 for frase in NO:
     ver(f"tace: «{str(frase)[-90:]}»", chi_viene.persone(frase) is None, str(quanti(frase)))
 
+# ------------------------------------------------------------------ un'ora non e' un numero di persone, e una fila detta senza virgole non si conta al ribasso (27/12/2026: «per 20.30 per 4» diventava 20 persone, «siamo Luca Sara e io» due)
+for frase, voluto in (
+    ("prenotami un tavolo per sabato 9 gennaio, per 20.30 per 4, a nome Dario Lupi, 333 5550142", (0, [], 4)), ("prenota un tavolo per 20:30 per quattro", (0, [], 4)), ("tavolo per 12.30 x 5", (0, [], 5)), ("prenota per sabato 9 per 4", (0, [], 4)),
+    ("un tavolo per le 20.30 per 4", (0, [], 4)), ("un tavolo sabato 20:30 per 4", (0, [], 4)), ("a table for 8.30 for 4", (0, [], 4)), ("prenota per 13.00 per 6 da Verdolini", (0, [], 6)),
+    # com'era: il numero detto prima dell'ora
+    ("prenota per 4 per 20.30", (0, [], 4)), ("prenota per 4 alle 20.30", (0, [], 4)), ("un tavolo per 2 per le 21.15", (0, [], 2)),
+    # la fila senza virgole: i parenti si contano tutti, e dopo «due adulti» un bambino e' uno in piu'
+    ("siamo io mia moglie mio figlio e mia suocera", (3, [], 1)), ("siamo io mio marito mia figlia mio figlio", (2, [], 2)), ("siamo io mia moglie nostro figlio e la nonna", (3, [], 1)), ("due adulti un bambino", (2, [None], 0)),
+    ("due adulti una bambina di 3 anni", (2, [3], 0)), ("siamo due adulti un ragazzo di 15 anni e una bambina di 8", (2, [15, 8], 0)), ("tre adulti un neonato", (3, [0], 0)), ("un adulto un bambino", (1, [None], 0)),
+    # com'era: «il figlio mio», nome e cognome dopo la «e» o fra le virgole, e dopo la fila una cosa che non e' una persona
+    ("siamo io e il figlio mio", (1, [], 1)), ("siamo io, l'amico mio e sua moglie", (3, [], 0)), ("2 adulti 1 bambino", (2, [None], 0)), ("2 adulti 2 notti", (2, [], 0)), ("due adulti una camera doppia", (2, [], 0)),
+    ("siamo io e mia moglie una camera matrimoniale", (2, [], 0)), ("siamo io e Marta Verdolini", (1, [], 1)), ("io e Maria Grazia", (1, [], 1)), ("vengo con Marta Verdolini", (1, [], 1)), ("siamo io, Marta Verdolini e Luca Lupi", (1, [], 2)),
+    ("siamo Marta Verdolini, Luca Lupi e io", (1, [], 2)), ("siamo Luca, Sara, Piero e io", (1, [], 3)), ("siamo io mia moglie Marta e Luca", (2, [], 1)), ("siamo io e mio figlio Luca", (1, [], 1)), ("siamo io e Marta Verdolini e Luca Lupi", (1, [], 2)),
+    ("siamo io e Luca Sara", (1, [], 1)),
+):
+    ver(f"chi viene: «{frase[-90:]}»", quanti(frase) == voluto, f"{quanti(frase)} invece di {voluto}")
+for frase in (
+    # un'ora, un prezzo, un'offerta: in quanti sono non l'ha detto nessuno
+    "prenotami un tavolo per 20.30 a nome Verdolini", "prenota un tavolo da Verdolini per 20:30", "prenota da Verdolini per 21.00, a nome Lupi", "prenota per 20,30 un tavolo", "prenota il campo per 18.30", "prenota il taxi per 5.45", "book for 7.30",
+    "prenota il campo per 1,5 ore", "fai 12.50 per 3", "fai 2 per 12.50 per 3", "quanto fa 12,50 per 3", "calcola 3 per 20.30 per 4", "prenota per 12.50 per 3", "prenota per 20,30 per 4", "prenota il 12 per 2", "c'è l'offerta del sabato 3 per 2",
+    # due letture: tre persone dette a voce, o nome e cognome?
+    "siamo Luca Sara e io", "siamo Luca Sara Piero e io", "saremo Marta Tobia Zoe e io", "veniamo Marta Tobia e io", "siamo Marta Verdolini e io", "vengono con me Luca Sara e Piero", "prenota per Luca Sara e me", "mio figlio Luca Sara e io",
+    "siamo io e Luca Sara e Piero", "siamo io e mio fratello Piero Sara e Luca",
+    # dopo la fila ce n'e' un altro, e non si sa se e' uno in piu'
+    "siamo io mia moglie un amico e mio fratello", "siamo io mia moglie i bambini e i nonni", "siamo due adulti un uomo e una donna", "vengo con mia figlia una bambina di 6 anni", "2 adulti 1 ridotto", "2 adulti, 1 senior", "2 adulti + 1 ridotto", "due adulti uno studente",
+):
+    ver(f"tace: «{frase[-90:]}»", chi_viene.persone(frase) is None, str(quanti(frase)))
+
 # ------------------------------------------------------------------ come i siti scrivono le fasce d'eta'
 S = chi_viene.PER_SEMPRE
 BIGLIETTI = "Bambini fino a 3 anni: gratis, in braccio, non si prenotano. Ragazzi da 4 a 12 anni: 8 euro. Dai 13 anni in su: adulti, 16 euro."
