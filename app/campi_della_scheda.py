@@ -38,6 +38,10 @@ def _due(elenco: dict, nome: str) -> tuple[str, str] | None:
     return (minimo[0], massimo[0]) if len(minimo) == len(massimo) == 1 and minimo != massimo else None
 
 
+def _senza_segni(nome) -> str:
+    return " ".join(re.findall(r"\w+", liscio(str(nome))))
+
+
 def adatta(elenco: dict, righe: list[dict], campo) -> None:
     """Cambia le righe sul posto. campo(nome) = il campo della scheda con quel nome ({"n": …}), o None. Quello che non si riconosce resta com'era, e lo dice chi registra."""
     for r in righe:
@@ -48,6 +52,8 @@ def adatta(elenco: dict, righe: list[dict], campo) -> None:
                 nuova[coppia[0]], nuova[coppia[1]] = m[1], m[m.lastindex]
                 continue
             c = campo(k)
+            if not c and len(uguali := [x[1] for x in elenco.values() if x[0] in _CAMPI and x[1] and _senza_segni(x[1]) == _senza_segni(k)]) == 1 and uguali[0] not in r:   # «Giocatori minimo», e il campo e' «Giocatori, minimo»
+                k, c = uguali[0], campo(uguali[0])
             if c and c.get("t") in ("campo di testo", "cursore") and _VUOLE_UN_NUMERO.search(liscio(c["n"])) and (m := _CON_UNITA.fullmatch(t)):
                 nuova[k] = m[1]
                 continue

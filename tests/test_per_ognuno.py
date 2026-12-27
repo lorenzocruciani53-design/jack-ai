@@ -434,6 +434,9 @@ F_ = E(("campo di testo", "Titolo", ""), ("campo di testo", "Giocatori", ""), ("
 r_ = [{"Titolo": "Nebbia", "Giocatori": "2 - 5", "Stato": "Completo", "Note": "8+"}]
 CS.adatta(F_, r_, lambda k: O._campo(F_, k))
 ver(r_ == [{"Titolo": "Nebbia", "Giocatori": "2 - 5", "Stato": "Completo", "Note": "8+"}], "se i campi si chiamano cosi' non cambia niente", r_)
+F_, r_ = E(("campo di testo", "Titolo", ""), ("campo di testo", "Giocatori, minimo", ""), ("campo di testo", "Giocatori, massimo", "")), [{"Titolo": "Nebbia", "Giocatori minimo": "2", "Giocatori massimo": "5"}]
+CS.adatta(F_, r_, lambda k: O._campo(F_, k))
+ver(r_ == [{"Titolo": "Nebbia", "Giocatori, minimo": "2", "Giocatori, massimo": "5"}], "la virgola che manca non conta", r_)
 ver(CS.torna({"titoli_pc": ["B"], "righe_delle_finestre": {(("schermo", ""), "A"): ["x | y"], (("schermo", ""), "C"): ["z | y"]}}) == "", "due finestre possibili: non indovina")
 
 print(f"\n{sum(esiti)}/{len(esiti)}", "TUTTO OK" if all(esiti) else "QUALCOSA NON VA")
