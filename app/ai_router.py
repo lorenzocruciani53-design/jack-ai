@@ -71,6 +71,7 @@ from . import ultime_novita  # «cosa c'e' di nuovo in Jack?»: le novita' vere,
 from . import progetti_soli  # il progetto di cui si parla si ricontrolla da solo, dopo
 from . import progetti_vivi  # file, memoria e cose trovate del progetto in cui sta la chat
 from . import opere  # siti, pagine, app e giochi: tre bozze, e il lavoro si paga solo se piace
+from . import guida_pulsanti  # «dove cambio la voce?»: la strada nei pulsanti di Jack, col riquadro nella pagina
 from . import guida_chat  # «dove clicco?», «guidami»: in Jack Code glielo si fa vedere nella pagina vera, col riquadro sul pulsante
 from . import a_fondo as risposta_a_fondo  # sotto una domanda difficile: «Vuoi che ci ragioni a fondo?», a prezzo fisso
 from . import riassunto_chat as chat_lunghe  # le chat lunghe, e se dentro ci sono documenti o foto di chi scrive
@@ -3222,6 +3223,14 @@ async def chat_completion(
     # Una chat temporanea e' privata come una col PIN, ma non apre le cose chiuse col PIN: quelle vogliono il PIN.
     apre_chiuse = conv_protetta and not temporanee.ADESSO.get()
     ripresa = tappe.riprende(rimaste, chiesto, {*tappe.PULSANTI, *(lingue.tr(prefs.get("lingua_app") or "it", p) for p in tappe.PULSANTI)})   # «continua»: da dove si era fermato
+    # «Dove cambio la voce?», «come apro il terminale?»: la strada si sa gia', e i pulsanti si indicano nella pagina di Jack (guida_pulsanti.py).
+    posto = None if domanda is not None or image_data_url or video_frames or ripresa or _IN_LAVORO.get() or _MANO.get() else guida_pulsanti.capita(
+        chiesto, history, bool(luogo_pc or progetto_codice), bool((luogo_pc or {}).get("telefono")))
+    if posto:
+        for lettura in (lettura_app, significato):
+            if lettura:
+                lettura.cancel()
+        return guida_chat.nel_posto(posto, chiesto, prefs, vocale)
     # «Dove clicco?», «guidami a cambiare la password su Netflix»: in Jack Code glielo si fa vedere nella pagina vera (guida_chat.py, 27/12/2026). Se invece vuole una
     # spiegazione («come si fa a…»), da qui in poi si risponde come in una chat normale: cercando sul web, e senza toccare il suo computer.
     guidata = guida_chat.Esito()
@@ -8638,7 +8647,7 @@ def _chiudi(stato: dict, testo: str) -> dict:
     content = opere.RE_BLOCCO.sub("", content).rstrip() if stato.get("in_fondo") else content  # se l'AI ha provato a scriverla da se'
     allegati_pronti += "".join(f"\n\n{b}" for b in stato.get("in_fondo") or [])
     content = passo_dopo.con_i_media(content, allegati_pronti)
-    content = guida_chat.col_pulsante(stato, content) if stato.get("offri_guida") else risposta_a_fondo.aggiungi(stato, passo_dopo.aggiungi(stato, content))
+    content = da_vedere if (da_vedere := guida_chat.col_pulsante(stato, content)) != content else risposta_a_fondo.aggiungi(stato, passo_dopo.aggiungi(stato, content))
     return {"reply": content, "passi": list(stato.get("passi", [])), "fonti": list(stato.get("fonti", [])), "rileggi": None if voce else _da_rileggere(stato, content),
             "bozze": "" if voce else _con_le_bozze(stato, content),
             "azioni": azioni_per_registro(stato), "ricevute": ricevute_della_risposta(stato),

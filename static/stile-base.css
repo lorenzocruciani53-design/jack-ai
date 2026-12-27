@@ -224,7 +224,7 @@ a.voce-sidebar { text-decoration: none; }
   font: inherit; color: var(--testo);
 }
 .azioni-conversazione { display: none; gap: 2px; flex-shrink: 0; }
-.voce-conversazione:hover .azioni-conversazione { display: flex; }
+.voce-conversazione:hover .azioni-conversazione, .guida-attiva .voce-conversazione.attiva .azioni-conversazione { display: flex; }
 .azioni-conversazione button {
   display: inline-flex; padding: 3px; border: none; border-radius: 6px;
   background: none; color: var(--muto); cursor: pointer;

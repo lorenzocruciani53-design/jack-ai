@@ -9,10 +9,10 @@ from __future__ import annotations
 import asyncio
 import re
 import sys
-from contextvars import ContextVar
+from contextvars import ContextVar, copy_context
 from dataclasses import dataclass, replace
 
-from . import collegamento_pc, guida, lavoro_pc, lingue, passo_dopo, ragionamento, voce
+from . import collegamento_pc, guida, guida_pulsanti, lavoro_pc, lingue, passo_dopo, ragionamento, voce
 from . import guida_strade as strade
 
 DAL_TELEFONO: ContextVar[bool] = ContextVar("jack_guida_dal_telefono", default=False)   # da dove scrive (rotte_chat.py): sul telefono la pagina del PC non ce l'ha davanti
@@ -78,6 +78,7 @@ _A_PAROLE = ("\n\nNOTA DELL'APP: l'utente vuole farlo da solo e chiede dove clic
 _PERCHE_NO = {
     "telefono": "Adesso scrive dal telefono, e la pagina del computer non ce l'ha davanti. Chiudi con una riga: se te lo chiede dal computer, in Jack Code, glielo fai vedere nella pagina vera.",
     "spento": "Il suo computer adesso non e' collegato a Jack. Chiudi con una riga: con Jack aperto sul computer glielo fai vedere nella pagina vera.",
+    "quale": "Ha piu' computer accesi, e questa sessione non ne ha scelto uno. Chiudi con una riga: scegliendo il computer sotto la casella, in Jack Code, glielo fai vedere nella pagina vera.",
     "vecchio": "Jack sul suo computer si deve ancora aggiornare. Chiudi con una riga: chiudendo e riaprendo Jack sul computer si aggiorna, e poi glielo fai vedere nella pagina vera.",
 }
 _COME_SI_FA = ("\n\nNOTA DELL'APP: chiede come si fa, non di farlo al posto suo. Spiegaglielo in pochi passi numerati, coi nomi dei pulsanti fra «». Non aprire siti e non cliccare tu. Sotto la tua risposta "
@@ -90,7 +91,7 @@ def _dove(stato: dict) -> tuple[dict | None, str]:
         return None, "telefono"
     pc = _ar()._pc_scelto(stato, None)
     if isinstance(pc, str):
-        return None, "spento"
+        return None, "quale" if "piu' PC accesi" in pc else "spento"
     return (pc, "") if collegamento_pc.sa_guidare(pc) else (None, "vecchio")
 
 
@@ -100,6 +101,15 @@ def _ar():
 
 
 # ------------------------------------------------------------------ le mani
+# «Assistenza-poste.com», «inps-rimborsi.it»: chi si finge un ente ne porta il nome, e in piu' una di queste parole. Su un sito cosi', trovato con una ricerca, non si guida nessuno.
+_SI_FINGE = re.compile(r"(?i)log-?in|sign-?in|acced|access[oi]|area-?(?:client|riserv)|secur|sicur|verific|verify|support|assist|account|help|rimbors|refund|premi|promo|offert|bonus|conferm|aggiorn")
+
+
+def _si_finge(sito: str, cerca: str) -> bool:
+    dominio, detto = re.sub(r"(?i)^https?://|[/?#].*$", "", sito), strade.piano(cerca)
+    return any(m[0].lower() not in detto for m in _SI_FINGE.finditer(dominio))
+
+
 def _andata(detto: str) -> str:
     """Dalla risposta di uno strumento: "" = fatto, «fermato», o «no»."""
     return "fermato" if detto.startswith("FERMATO") else "no" if re.match(r"(?:Errore|NON |PAUSA|SENZA EFFETTO|L'utente NON)", detto) else ""
@@ -122,7 +132,7 @@ def _mani(stato: dict, pc: dict, modo: str, lingua: str) -> "guida.Mani":
         detto = await gesto("pc_browser_apri", {"url": dove})
         if cerca and detto not in ("no", "fermato"):   # nei risultati ci sono anche siti che si fingono quello giusto: si entra solo se l'indirizzo porta il suo nome
             sito = lavoro_pc.sito_tra_i_risultati(detto, cerca)
-            detto = await gesto("pc_browser_apri", {"url": sito}) if sito else "quale"
+            detto = await gesto("pc_browser_apri", {"url": sito}) if sito and not _si_finge(sito, cerca) else "quale"
         return detto if detto in ("no", "fermato", "quale") else ""
 
     async def fallo(p: "guida.Passo") -> str:
@@ -207,6 +217,7 @@ async def _via(mani: "guida.Mani") -> None:
 async def _fino_in_fondo(stato: dict, chiave: tuple, r: "guida.Richiesta", mani: "guida.Mani", lingua: str, modo: str, pagina: dict | None, prima: "guida.Guida | None") -> Esito:
     ar = _ar()
     g = guida.Guida(mani, r, lingua, chiave, piano_solo=modo == "piano", gia_vista=pagina, prima=prima)
+    g.contesto = copy_context()   # quello che scrive intanto arriva con un'altra richiesta: la risposta usa la stessa AI, e le stesse regole sulla privacy, di questa
     ar._passo(stato, g.dice("seguila"))
     ar._evento("guida", "1")   # la pagina di Jack lo sa: quello che si scrive adesso puo' essere per la guida (scritto)
     try:
@@ -241,14 +252,29 @@ def _da_qui(g: "guida.Guida") -> str:
 
 
 def col_pulsante(stato: dict, testo: str) -> str:
-    """In fondo a «come si fa a…» il pulsante per vederlo nella pagina, se la risposta non chiude gia' con una domanda o dei pulsanti."""
+    """In fondo a «come si fa a…» il pulsante per vederlo nella pagina, se la risposta non chiude gia' con una domanda o dei pulsanti. E in fondo a una risposta su Jack che
+    dice «Impostazioni › Voce», quello per farselo indicare."""
     r = stato.get("offri_guida")
-    if not r or not testo.strip() or passo_dopo.ha_pulsanti(testo) or testo.rstrip().endswith("?"):
+    if not testo.strip() or passo_dopo.ha_pulsanti(testo) or testo.rstrip().endswith("?"):
+        return testo
+    if not r and not (stato.get("pulsanti") and guida_pulsanti.detto(testo) and guida_pulsanti.su_jack(stato.get("chiesto"))):
         return testo
     lingua = quale_lingua(str(stato.get("chiesto") or ""), stato.get("prefs") or {})
     si, no = lingue.tr(lingua, guida.MOSTRAMI), lingue.tr(lingua, passo_dopo.NO)
-    guida.sospendi((stato["username"], stato["conv_id"]), "offerta", replace(r, modo="guida"), pulsanti={si: guida.MOSTRAMI})
-    return f"{testo.rstrip()}\n\n```scelta\n{lingue.tr(lingua, guida.DICE['vuoi vederlo'])}\n- {si}\n- {no}\n```"
+    if r:
+        guida.sospendi((stato["username"], stato["conv_id"]), "offerta", replace(r, modo="guida"), pulsanti={si: guida.MOSTRAMI})
+    return f"{testo.rstrip()}\n\n```scelta\n{lingue.tr(lingua, guida.DICE['vuoi vederlo'] if r else guida_pulsanti.VUOI)}\n- {si}\n- {no}\n```"
+
+
+# ------------------------------------------------------------------ dentro Jack
+def nel_posto(posto: "guida_pulsanti.Posto", chiesto: str, prefs: dict, vocale: bool) -> dict:
+    """«Dove cambio la voce?»: la strada a parole, e nella pagina il riquadro sui pulsanti (static/guida.js), nella lingua in cui sono scritti."""
+    ar = _ar()
+    if not vocale:
+        ar._evento("guida-jack", guida_pulsanti.da_mostrare(posto, prefs.get("lingua_app") or "it"))
+    detto = guida_pulsanti.risposta(posto, quale_lingua(chiesto, prefs), vocale)
+    ar._evento("testo", detto)
+    return {"reply": detto, "passi": [], "fonti": [], "azioni": []}
 
 
 # ------------------------------------------------------------------ quello che si scrive intanto
@@ -262,5 +288,5 @@ async def scritto(utente: str, conv_id: str, testo) -> dict:
     if not g or not isinstance(testo, str) or not testo.strip() or len(testo) > 300:
         return {"preso": False}
     quante = len(g.domande)
-    detto = await g.detto(testo)
+    detto = await asyncio.create_task(g.detto(testo), context=g.contesto)
     return {"preso": False} if detto is None else {"preso": True, "detto": detto, "domanda": len(g.domande) > quante}

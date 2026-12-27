@@ -89,13 +89,13 @@ _GUIDA_JS = r"""((J) => {
     .ok { width: 20px; height: 20px; flex: none; border-radius: 50%; background: var(--a); display: grid; place-items: center; }
     @keyframes gira { to { transform: rotate(360deg); } }
     .g.scorre .segno, .g.scorre .dardo, .g.scorre .nuvola, .g.scorre .velo { opacity: 0; transition: opacity .1s ease; }
-    @media (prefers-reduced-motion: reduce) { .orbita { animation: none; } .velo, .segno, .dardo, .nuvola, .pillola, .bollo { transition: none !important; } }
+    .calmo .orbita { animation: none; } .calmo :is(.velo, .segno, .dardo, .nuvola, .pillola, .bollo) { transition: none !important; }
     @media (forced-colors: active) { .anello { border-color: Highlight; outline: 2px solid CanvasText; } .nuvola, .pillola { border: 1px solid CanvasText; } }
     @media print { .g { display: none; } }`;
   const SVG = "http://www.w3.org/2000/svg", SPUNTA = "M2.6 6.4L5 8.8L9.6 3.6", ICS = "M2.5 2.5L9.5 9.5M9.5 2.5L2.5 9.5";
   const VERSO = { su: "M6 10V2M2.5 5.5L6 2L9.5 5.5", giu: "M6 2V10M2.5 6.5L6 10L9.5 6.5", destra: "M2 6H10M6.5 2.5L10 6L6.5 9.5", sinistra: "M10 6H2M5.5 2.5L2 6L5.5 9.5" };
   const PREME = "a[href],button,input,select,textarea,summary,[role=button],[role=link],[role=menuitem],[role=option],[role=tab]";
-  const calmo = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const calmo = !!J.calmo || matchMedia("(prefers-reduced-motion: reduce)").matches;   // J.calmo: «Animazioni» spente nelle impostazioni di Jack (static/guida.js)
   let ospite = null, p = null;                          // il pezzo chiuso nella pagina, e le sue parti
   let g = null, giro = 0, pausa = 0, svelto = 0, sente = false;   // il passo che si vede adesso; il disegno: a ogni fotogramma finche' qualcosa si muove, poi piano
   let coda = [], dette = 0, sveglia = null, viva = 0;   // quello che e' successo, per chi lo aspetta: ogni notizia ha il suo numero
@@ -135,7 +135,7 @@ _GUIDA_JS = r"""((J) => {
     p.segno = h("div", "segno", h("div", "anello"), p.onda, h("div", "bollo", segno(SPUNTA, 13, 2, "var(--s)")));
     p.pillola.setAttribute("role", "status");
     for (const x of [p.nuvola, p.pillola]) x.dir = "auto";
-    p.tutto = h("div", "g", p.velo, p.segno, p.dardo, p.nuvola, p.pillola);
+    p.tutto = h("div", calmo ? "g calmo" : "g", p.velo, p.segno, p.dardo, p.nuvola, p.pillola);
     // Un clic sui nostri pulsanti non toglie il cursore dal campo dove sta scrivendo, e il sito non lo sente («clic fuori»: chiudeva il menu aperto).
     for (const t of ["pointerdown", "mousedown", "pointerup", "mouseup", "click", "dblclick", "touchstart", "touchend", "keydown", "keyup", "focusin", "wheel"])
       p.tutto.addEventListener(t, (e) => { if (t === "mousedown" && !e.target.closest(".valore span")) e.preventDefault(); e.stopPropagation(); }, t === "wheel" || t.startsWith("touch") ? { passive: true } : false);

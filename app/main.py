@@ -18,7 +18,7 @@ from starlette.datastructures import MutableHeaders
 from starlette.exceptions import HTTPException as ErroreHttp
 from starlette.requests import HTTPConnection
 
-from . import agente_pc, ai_router, argini, backup, collegamento_pc, config, crediti, lavori, moduli, proattivo, promemoria, push, quotidiano, storage, temporanee
+from . import agente_pc, ai_router, argini, backup, collegamento_pc, config, crediti, guida_pulsanti, lavori, moduli, proattivo, promemoria, push, quotidiano, storage, temporanee
 
 # Nomi ripresi qui perche' i test li leggono (o li cambiano) da main.
 from . import neuroni, preferenze, regole_pagine, team_tavoli, trasloco, voce  # noqa: F401
@@ -36,6 +36,14 @@ from .web_comune import _indirizzo_client, _pagina, scalda_sessione
 # scalda_sessione: prima di ogni rotta il controllo della sessione si fa in un thread, cosi' le rotte async che
 # chiamano _require_user trovano la risposta gia' in memoria e non rileggono il database nel ciclo di tutti.
 app = FastAPI(title="Jack", docs_url=None, redoc_url=None, openapi_url=None, dependencies=[Depends(scalda_sessione)])
+
+@app.get(guida_pulsanti.SEGNO, include_in_schema=False)
+def disegno_della_guida():
+    """Il riquadro con la freccia, lo stesso che Jack disegna nei siti (pc_guida.py), per i suoi pulsanti: lo chiede static/guida.js. Sta tra i file di static ma lo scrive
+    il server, quindi viene prima della cartella."""
+    return Response(guida_pulsanti.segno(), media_type="text/javascript; charset=utf-8")
+
+
 app.mount("/static", StaticFiles(directory=STATIC), name="static")
 
 

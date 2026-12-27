@@ -372,7 +372,7 @@
     || (typeof inviandoOra !== "undefined" && inviandoOra) || !!document.getElementById("input-messaggio")?.value.trim()
     || (daUnaNotifica && performance.now() < 8000)
     || Date.now() - ultimoTocco < 4000);
-  window.jackOccupato = () => occupato() || !!$("#novita"); // cosi' aspetta anche la domanda sulle notifiche (impostazioni.js)
+  window.jackOccupato = () => occupato() || !!$("#novita") || !!window.GuidaJack?.attiva; // cosi' aspetta anche la domanda sulle notifiche (impostazioni.js)
   let ultimoTocco = 0;
   for (const tipo of ["pointerdown", "keydown"]) addEventListener(tipo, () => { ultimoTocco = Date.now(); }, true);
   // Toccata una notifica («/chat?c=…») prima si vede perche' Jack ti ha chiamato (attese.js), il giro dopo.

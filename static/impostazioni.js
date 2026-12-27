@@ -159,8 +159,9 @@
   // ================================================================ componenti
   const ui = {
     // Gruppo con titolo sopra, righe in una scheda e nota sotto.
+    // data-gruppo e data-riga: il titolo in italiano anche dove l'app e' tradotta, per la guida che li indica (guida.js, app/guida_jack.py).
     gruppo(titolo, righe, nota) {
-      return h("section", { class: "imp-gruppo" },
+      return h("section", { class: "imp-gruppo", dataset: { gruppo: titolo || "" } },
         titolo && h("h4", { class: "imp-gruppo-titolo" }, titolo),
         h("div", { class: "imp-scheda" }, righe),
         nota && h("p", { class: "imp-nota" }, nota));
@@ -173,17 +174,17 @@
     },
 
     riga(titolo, descr, ...controlli) {
-      return h("div", { class: "imp-riga" }, ui.testo(titolo, descr), controlli);
+      return h("div", { class: "imp-riga", dataset: { riga: titolo } }, ui.testo(titolo, descr), controlli);
     },
 
     // Titolo sopra, controllo sotto a tutta larghezza.
     colonna(titolo, descr, ...controlli) {
-      return h("div", { class: "imp-riga imp-colonna" }, titolo && ui.testo(titolo, descr), controlli);
+      return h("div", { class: "imp-riga imp-colonna", dataset: { riga: titolo || "" } }, titolo && ui.testo(titolo, descr), controlli);
     },
 
     // Riga che si tocca tutta (apre qualcosa).
     tocca(titolo, descr, azione, opz = {}) {
-      return h("button", { type: "button", class: "imp-riga imp-tocca" + (opz.pericolo ? " imp-pericolo" : ""), onclick: azione },
+      return h("button", { type: "button", class: "imp-riga imp-tocca" + (opz.pericolo ? " imp-pericolo" : ""), dataset: { riga: titolo }, onclick: azione },
         opz.prima, ui.testo(titolo, descr), h("span", { class: "imp-chevron", html: IC.freccia }));
     },
 
@@ -197,7 +198,7 @@
         try { ok = await cambia(nuovo); } finally { input.disabled = false; }
         if (ok === false) input.checked = !nuovo;
       });
-      return h("label", { class: "imp-riga imp-tocca" }, ui.testo(titolo, descr), input);
+      return h("label", { class: "imp-riga imp-tocca", dataset: { riga: titolo } }, ui.testo(titolo, descr), input);
     },
 
     // Scelta a segmenti: [[valore, etichetta], ...]. cambia(valore) -> false per annullare.
@@ -1219,7 +1220,7 @@
           ui.interruttore("Ricorda tra una chat e l'altra", "Si segna da solo le cose importanti che racconti di te.", d.memoria, pref("memoria")),
           ui.interruttore("Rileggi le chat passate", "Può cercare nelle conversazioni di prima, mai in quelle protette dal PIN.", d.cerca_chat, pref("cerca_chat")),
         ]),
-        h("section", { class: "imp-gruppo" }, h("h4", { class: "imp-gruppo-titolo imp-mem-titolo" }, "Cosa ricorda di te", conta), scheda,
+        h("section", { class: "imp-gruppo", dataset: { gruppo: "Cosa ricorda di te" } }, h("h4", { class: "imp-gruppo-titolo imp-mem-titolo" }, "Cosa ricorda di te", conta), scheda,
           h("p", { class: "imp-nota" }, "Tocca un ricordo per correggerlo, la × per farglielo dimenticare.")),
         nuovoRicordo(carica),
         h("div", { class: "imp-azioni" }, btnCancella));
@@ -1312,11 +1313,11 @@
         : h("p", { class: "imp-vuoto" }, "Nessun link attivo. Dal menu ⋯ di una chat scegli «Condividi»."));
     }
 
-    const gruppoLink = h("section", { class: "imp-gruppo", hidden: true }, h("h4", { class: "imp-gruppo-titolo" }, "Link condivisi"),
+    const gruppoLink = h("section", { class: "imp-gruppo", dataset: { gruppo: "Link condivisi" }, hidden: true }, h("h4", { class: "imp-gruppo-titolo" }, "Link condivisi"),
       h("div", { class: "imp-scheda" }, condivise, revocaTutti),
       h("p", { class: "imp-nota" }, "Chi ha il link vede la chat in sola lettura. Revocandolo smette di funzionare."));
     el.append(
-      h("section", { class: "imp-gruppo" }, h("h4", { class: "imp-gruppo-titolo" }, "Chat archiviate"), h("div", { class: "imp-scheda" }, archiviate),
+      h("section", { class: "imp-gruppo", dataset: { gruppo: "Chat archiviate" } }, h("h4", { class: "imp-gruppo-titolo" }, "Chat archiviate"), h("div", { class: "imp-scheda" }, archiviate),
         h("p", { class: "imp-nota" }, "Restano intere e Jack può ancora rileggerle. «Riprendi» la rimette nell'elenco.")),
       gruppoLink);
     disegnaArchiviate();

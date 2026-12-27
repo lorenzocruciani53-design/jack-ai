@@ -1300,6 +1300,8 @@ async function inviaMessaggio(testo, files, troncaDa, testoOriginale, righeTolte
       window.dispatchEvent(new CustomEvent("jack-editor", { detail: e.d })); // apri un file nell'editor di Jack Code
     } else if (e.t === "sezione") {
       window.dispatchEvent(new CustomEvent("jack-sezione", { detail: e.d })); // Jack Code: apri una sezione del pannello
+    } else if (e.t === "guida-jack") {
+      window.dispatchEvent(new CustomEvent("jack-guida", { detail: e.d })); // «dove cambio la voce?»: il riquadro sui pulsanti (guida.js)
     } else if (e.t === "attivita") {
       window.dispatchEvent(new CustomEvent("jack-attivita", { detail: e.d })); // Jack Code: un programma acceso in background
     } else if (e.t === "consenso") {

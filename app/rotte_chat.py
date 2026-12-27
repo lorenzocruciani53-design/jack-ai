@@ -11,7 +11,7 @@ from collections import Counter
 from fastapi import APIRouter, BackgroundTasks, File, Form, Request, UploadFile
 from fastapi.responses import JSONResponse, StreamingResponse
 
-from . import ai_router, allegati, argini, attachments, attese, auth, campi, collegamento_pc, crediti, credito, diretta, immagini, opere, pagamenti, parole_sue, piani, preferenze, push, registro_ai, riassunto_chat, rilettura, riparte, sono_io, storage, team, users, temporanee
+from . import ai_router, allegati, argini, attachments, attese, auth, campi, collegamento_pc, crediti, credito, diretta, guida_chat, immagini, opere, pagamenti, parole_sue, piani, preferenze, push, registro_ai, riassunto_chat, rilettura, riparte, sono_io, storage, team, users, temporanee
 from . import titolo_chat as nomi
 from .rotte_conversazioni import _ERRORE_PIN, _bloccata_e_chiusa, _e_codice
 from .web_comune import _IN_CORSO, _LAVORI_IN_CORSO, _TESTI_IN_CORSO, _corpo_json, _require_user, _sse
@@ -306,6 +306,16 @@ async def api_chat_veloce(request: Request):
             or await ai_router.accelera_schermo(user, chat)}
 
 
+@router.post("/api/chat/guida")
+async def api_chat_guida(request: Request):
+    """Quello che si scrive mentre Jack fa vedere dove cliccare: «fatto», «non lo trovo», una domanda. {"preso": false} = non era per la guida: il messaggio si accoda, come sempre."""
+    user = _require_user(request)
+    if not user:
+        return JSONResponse({"error": "non autenticato"}, status_code=401)
+    body = await _corpo_json(request)
+    return await guida_chat.scritto(user, str(body.get("conv_id") or ""), body.get("testo"))
+
+
 @router.get("/api/diretta")
 async def api_diretta(request: Request, pagina: str = ""):
     """Le chat in diretta su tutti i dispositivi (diretta.py): ogni pagina aperta tiene questa connessione."""
@@ -330,6 +340,7 @@ def api_chat_in_corso(request: Request, conv: str = ""):
     if in_corso:
         risposta.update(diretta.istantanea(user, conv) or {})
         risposta["secondi"] = round(time.time() - _IN_CORSO.get(user, {}).get(conv, time.time()), 1)  # da quanto ci lavora
+        risposta["guida"] = guida_chat.in_corso(user, conv)  # nella pagina c'e' il riquadro «clicca qui»: quello che si scrive puo' essere per lei
         risposta["attese"] = attese.di(user, conv)  # permessi e scelte che aspettano: la scheda torna a chi riapre la chat
     return risposta
 
@@ -648,6 +659,7 @@ async def _chat_core_interno(request, background_tasks, conversation_id, message
     conv_protetta = conv_protetta or privata is not None   # solo AI che non addestrano, niente testo agli altri dispositivi
     if ctx.get("da_solo"):  # in Code i messaggi non aspettano: qui ci si arriva solo se intanto la chat e' stata spostata in un progetto
         progetto_codice, luogo_pc = "", None
+    guida_chat.DAL_TELEFONO.set(bool(ctx.get("telefono")))   # anche dove la sessione non ha ancora scelto un PC
 
     # Modifica di un messaggio / rigenerazione: "tronca_da" è la posizione del messaggio
     # dell'utente da sostituire. Quel messaggio e tutto ciò che lo segue verranno

@@ -240,6 +240,7 @@ function mostraMenu(x, y, voci, { titolo = "" } = {}) {
     b.innerHTML = v.icona || "";
     const s = document.createElement("span");
     s.textContent = v.testo;
+    b.dataset.voce = v.testo; // il nome in italiano anche dove l'app e' tradotta: la guida (guida.js) la trova cosi'
     b.appendChild(s);
     b.addEventListener("click", () => {
       chiudiMenu();
