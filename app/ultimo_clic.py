@@ -253,6 +253,10 @@ def fatto_certo(stato: dict) -> str:
     return f"nella pagina davanti c'e' scritto «{parole[:160]}», e «{bottone[:60]}» non e' stato premuto: non e' ancora confermato, quindi non e' finito.{prima}"
 
 
+_E_DA_PAGARE = ("«{corto}» e' qui davanti a te e non l'ha premuto nessuno: il lavoro non e' fatto. Premerlo fa pagare: tu non lo premi, lo preme l'utente. "
+                "Rispondi dicendo che cosa hai preparato, quanto costa se la pagina lo dice, e che per finire deve premere lui «{corto}».")
+
+
 def quale(stato: dict, risposta, chiesto) -> str:
     """Il pulsante che sta lasciando all'utente, o che si e' dimenticato in fondo. "" = va bene cosi'."""
     if not stato.get("sul_pc") or _fermo(stato):
@@ -271,10 +275,14 @@ def quale(stato: dict, risposta, chiesto) -> str:
 
 def nota(stato: dict, risposta, chiesto) -> str:
     """Prima di rispondere, detto a Jack. "" = va bene."""
+    if isinstance(risposta, str) and stato.get("sul_pc") and (suo := _lasciato_a_lui(stato)):   # l'ha provato a premere, e li' si paga: non l'ha premuto nessuno, e «Fatto» non si dice
+        return "" if lasciato(risposta, suo) or azioni_pc.domanda_vera(risposta) else _E_DA_PAGARE.format(corto=suo[:60])
     if not (voluto := quale(stato, risposta, chiesto)):
         return ""
     stato["ultimo_clic"] = voluto
     (dove, _pc, mano), corto = _davanti(stato)[0], voluto[:60]
+    if dove == "browser" and _addebita(stato, *_davanti(stato), voluto):   # «Conferma» sotto «Totale da pagare… addebitato sulla carta»: non gli si dice «premilo adesso» (27/12/2026)
+        return "" if lasciato(risposta, voluto) else _E_DA_PAGARE.format(corto=corto)
     come = f"pc_browser_clicca con mano = {mano or 1} e nome = «{corto}»" if dove == "browser" else f"pc_clicca_elemento con nome = «{corto}»"
     detto = f" La pagina lo dice: «{parole[:120]}»." if (parole := in_sospeso(stato)[1]) else ""
     if manca := _da_riempire(stato, _davanti(stato)[0]):   # accettare un regolamento non lo decide Jack
@@ -312,18 +320,49 @@ def fa_partire(bottone: str) -> bool:
     return not _FILTRA.search(n) and bool(mai_salvato._PARTE.match(n) or _PARTE_ANCHE.match(n) or _ACCOUNT.match(n))
 
 
+def _addebita(stato: dict, chi: tuple, elenco: dict, bottone: str) -> bool:
+    """Premere quel pulsante fa pagare: porta un importo, e' «Ordina», la pagina chiede la carta o una password, o dice che addebita. Quello lo preme l'utente, sempre: ne' l'app da sola ne' con un «si'»."""
+    from . import chi_paga, permessi_pc   # solo qui: servono solo a questo
+    dove = f"{(stato.get('titoli_pc') or [''])[-1]} {(stato.get('dove_pc') or {}).get(chi) or ''}"
+    return bool(_PRENDE_LUI.match(bottone) or chi_paga._IMPORTO.search(bottone) or permessi_pc.non_paga(bottone, dove, chi_paga.IL_BROWSER_DI_JACK)
+                or any(_DATI_PER_PAGARE.search(v[1]) or _PASSWORD.search(v[1]) for v in elenco.values() if v[0] != "link")
+                or any(_SI_PAGA_ADESSO.search(pc_pagina.piano(r[:300])) for r in _scritte(stato, chi)))
+
+
+# Qui il clic non parte nemmeno se lo fa l'AI: solo i segni certi. «Accettiamo Visa» in fondo a una pagina, o «Totale da pagare» di un ordine che si paga alla consegna, non dicono che si paga adesso
+_ADDEBITA_ORA = re.compile(r"\b(?:addebit\w{1,8}|(?:da|si) paga(?:re)? (?:ora|adesso|subito)|pagamento (?:immediato|anticipato)|(?:will be|be) charged|belastet|debite|se cargara|sera (?:cobrad|debitad)\w{0,3}|(?:total|amount) (?:due|to pay) (?:now|today))\b")
+_CHIUDE_IL_CONTO = re.compile(r"(?i)^\W{0,3}(?:conferm|procedi|complet|conclud|invia|prenot|iscriv|acquist|ordin|compr|pag[ah]|ok\b|s[iì]\b|confirm|complete|place|submit|book|buy|pay|order|check ?out|bestell|kauf|bezahl|finaliz)")
+
+
+def paga_davvero(stato: dict, mano, bottone) -> str:
+    """Perche' quel clic nel browser di Jack non si fa. "" = si puo'. Il nome «Conferma» non dice che paga, ma sopra c'e' scritto «L'importo verra' addebitato sulla carta Visa che termina con…»:
+    l'AI lo premeva, e il pagamento partiva (27/12/2026). Vale anche per un pulsante che porta l'importo («Conferma 45 €»). «Torna indietro», «Togli», un link del menu: quelli si premono."""
+    from . import chi_paga   # solo qui
+    chi, elenco = _davanti(stato)
+    nome = " ".join(str(bottone or "").split())[:200]
+    if chi[:1] != ("browser",) or str(chi[2] or 1) != str(mano or 1) or not _CHIUDE_IL_CONTO.match(nome):
+        return ""
+    if chi_paga._IMPORTO.search(nome):
+        return "porta l'importo da pagare"
+    riga = next((r for r in _scritte(stato, chi) if _ADDEBITA_ORA.search(pc_pagina.piano(r[:300]))), "")
+    return f"la pagina dice «{' '.join(riga.split())[:140]}»" if riga else ""
+
+
+def _lasciato_a_lui(stato: dict) -> str:
+    """Il pulsante che l'app non ha fatto premere perche' li' si paga, se e' ancora davanti: a chi risponde «Fatto» va detto che non e' stato premuto."""
+    voluto, (chi, elenco) = str(stato.get("paga_lui") or ""), _davanti(stato)
+    return voluto if voluto and chi[:1] == ("browser",) and any(v[0] != "link" and pc_pagina.corto(voluto) == pc_pagina.corto(v[1]) for v in elenco.values()) else ""   # anche «Completa», che fra i pulsanti finali non c'e'
+
+
 def col_si(stato: dict, mano, bottone: str, risposta="") -> tuple[str, dict] | None:
     """«Prenota», «Richiedi», «Iscriviti»: non si preme di nascosto e non si lascia li'. Lo stesso clic, con a chi va: cosi' si apre la conferma di sempre, con tutto il modulo, e il «si'» lo da' l'utente.
     None = non si sa di che sito e', paga, il modulo e' ancora da finire, o la risposta chiede un dato all'utente: resta tutto com'era."""
-    from . import chi_paga, modulo_a_posto, permessi_pc   # solo qui: servono solo a questo
+    from . import modulo_a_posto   # solo qui: serve solo a questo
     chi, elenco = _davanti(stato)
     sito = str((stato.get("browser_dove") or {}).get(str(mano or 1)) or "")
     if not sito or chi[:1] != ("browser",) or str(chi[2] or 1) != str(mano or 1) or chiede_un_dato(risposta) or _da_riempire(stato, chi):
         return None
-    dove = f"{(stato.get('titoli_pc') or [''])[-1]} {(stato.get('dove_pc') or {}).get(chi) or ''}"
-    if _PRENDE_LUI.match(bottone) or chi_paga._IMPORTO.search(bottone) or permessi_pc.non_paga(bottone, dove, chi_paga.IL_BROWSER_DI_JACK) or any(_DATI_PER_PAGARE.search(v[1]) or _PASSWORD.search(v[1]) for v in elenco.values() if v[0] != "link"):
-        return None
-    if any(_SI_PAGA_ADESSO.search(pc_pagina.piano(r[:300])) for r in _scritte(stato, chi)):
+    if _addebita(stato, chi, elenco, bottone):
         return None
     campi = [v for v in elenco.values() if v[0] in ("campo di testo", "area di testo") and not ha_risposto._e_un_filtro(v[1])]
     if any(v[0] == "menu a tendina" and modulo_a_posto._SEGNAPOSTO.fullmatch(v[2] or "") and not _FACOLTATIVO.search(v[1]) for v in elenco.values()):   # «Dove salite: Scegli»: un modulo a meta' non si fa confermare
@@ -355,7 +394,7 @@ def premilo(stato: dict, risposta, chiesto, gia_detto: bool) -> tuple[str, dict]
     (dove, _pc, mano), elenco = _davanti(stato)
     if dove != "browser":   # i pulsanti di un programma non sono quelli di un sito: li' «Conferma prenotazione» la registra e basta
         return None if mai_salvato._PARTE.match(voluto) and not parole_pc.MANDA.search(voluto) else ("pc_clicca_elemento", {"nome": voluto, "spiegazione": "Premo l'ultimo pulsante"})
-    if _da_riempire(stato, _davanti(stato)[0]):
+    if _da_riempire(stato, _davanti(stato)[0]) or _addebita(stato, _davanti(stato)[0], elenco, voluto):   # il «Conferma» di un riepilogo che addebita la carta lo premeva l'app, senza chiedere (27/12/2026)
         return None
     pieno = any(v[0] in ("campo di testo", "area di testo") and v[2] and not ha_risposto._e_un_filtro(v[1]) for v in elenco.values()) and not ha_risposto._SALVA.match(voluto) and in_sospeso(stato)[0] == voluto and not lasciato(risposta, voluto)
     if (fa_partire(voluto) or pieno) and not parole_pc.MANDA.search(voluto):   # quelli di MANDA la conferma la chiedono gia' da soli. pieno: «Conferma» sotto un modulo riempito, e non in fondo a un riepilogo
@@ -380,5 +419,5 @@ def sta_per_premerlo(stato: dict, risposta) -> bool:
 
 def verita(stato: dict, risposta, chiesto) -> str:
     """Gliel'hanno detto, e la risposta non dice che manca."""
-    voluto = quale(stato, risposta, chiesto)
+    voluto = quale(stato, risposta, chiesto) or isinstance(risposta, str) and _lasciato_a_lui(stato)
     return f"Attenzione: «{voluto[:60]}» non l'ho premuto, quindi quello che ho cambiato non è ancora salvato." if voluto and not lasciato(risposta, voluto) else ""

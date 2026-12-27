@@ -274,6 +274,28 @@ ver(r == {"Appuntamento": "SC-2071, Lidia Moretti", "Vengo": "sabato 23 gennaio 
 ver(U.riepilogo(pagina("Sabato 23 gennaio, ore 9", "Camino e stufa a pellet", "Controlla e conferma"), 1, "Conferma") == {"Sabato 23 gennaio, ore 9": "", "Camino e stufa a pellet": ""}, "anche senza i due punti")
 ver(U.riepilogo(pagina(*RIGHE), 1, "Torna indietro") == {} and U.riepilogo(pagina("Scegli il giorno", fatti=APERTA), 1, "Conferma") == {} and U.riepilogo(pagina(*RIGHE), 2, "Conferma") == {}, "per un altro pulsante, un'altra pagina o un'altra mano niente")
 
+# ---- una pagina che addebita la carta: «Conferma» non lo preme l'app e non lo preme l'AI (27/12/2026). Resta all'utente, e «Fatto» non si dice
+NUOTO = "iscrivimi al corso di nuoto del martedì sul sito palestra-verdolini.test, a nome Dario Lupi"
+ADDEBITA = ("Riepilogo", "Corso di nuoto, martedì ore 19", "Totale da pagare: 45,00 €", "L'importo verrà addebitato sulla carta Visa che termina con 4411")
+for righe, bottone, perche in ((ADDEBITA, "Conferma", "la pagina dice che addebita la carta"), (("Riepilogo", "Corso di nuoto", "Pagamento con la carta salvata •••• 4411"), "Conferma 45 €", "il pulsante porta l'importo"),
+                               (("Riepilogo", "You will be charged 45.00 today"), "Confirm", "in inglese"), (("Riepilogo", "Pagamento immediato alla conferma"), "Conferma iscrizione", "pagamento immediato"),
+                               (("Riepilogo", "Da pagare adesso: 45,00 €"), "Completa", "da pagare adesso")):
+    for risposta in (f"È tutto pronto: per completare clicca «{bottone}».", "Fatto: ti ho iscritto al corso di nuoto del martedì."):
+        s = pagina(*righe, voci=P("Torna indietro", bottone), chiesto=NUOTO)
+        detto = U.nota(s, risposta, NUOTO)
+        ver(U.premilo(s, risposta, NUOTO, True) is None and "Premilo adesso" not in detto, f"{perche}: «{bottone}» non lo preme l'app («{risposta[:22]}…»)", (U.premilo(s, risposta, NUOTO, True), detto[:120]))
+    s = pagina(*righe, voci=P("Torna indietro", bottone), chiesto=NUOTO)
+    ver(bool(U.paga_davvero(s, 1, bottone)) and U.paga_davvero(s, 1, "Torna indietro") == "" and U.paga_davvero(s, 2, bottone) == "", f"{perche}: nemmeno l'AI preme «{bottone}»; «Torna indietro» si'", U.paga_davvero(s, 1, bottone))
+    s["paga_lui"] = bottone
+    ver("lo preme l'utente" in U.nota(s, "Fatto: ti ho iscritto.", NUOTO) and U.nota(s, f"È tutto pronto: per finire premi tu «{bottone}».", NUOTO) == "" and bottone in U.verita(s, "Fatto: ti ho iscritto.", NUOTO)
+        and U.verita(s, f"Ho preparato tutto: per pagare premi tu «{bottone}».", NUOTO) == "", f"{perche}: a «Fatto» si dice che «{bottone}» non e' stato premuto; a chi lo lascia all'utente niente")
+# dove non si paga adesso il pulsante si preme come sempre
+for righe, bottone in ((("Riepilogo", "Corso di nuoto", "Costo: 45,00 €, da pagare in palestra"), "Conferma"), (("Riepilogo", "Corso di nuoto, martedì ore 19"), "Conferma iscrizione"), (("Il tavolo resta tenuto per venti minuti.",), "Conferma"),
+                       (("Riepilogo", "Totale da pagare alla consegna: 45,00 €"), "Conferma"), (("Riepilogo", "Accettiamo Visa e Mastercard in negozio"), "Conferma")):
+    s = pagina(*righe, voci=P("Torna indietro", bottone), chiesto=NUOTO)
+    ver(U.paga_davvero(s, 1, bottone) == "", f"«{righe[-1][:40]}»: l'AI «{bottone}» lo puo' premere", U.paga_davvero(s, 1, bottone))
+ver(U.paga_davvero({}, 1, "Conferma") == "" and U.paga_davvero({"sul_pc": True}, None, None) == "" and U._lasciato_a_lui({}) == "" and U._lasciato_a_lui({"paga_lui": "Conferma"}) == "", "stato vuoto: niente")
+
 # ---- qualunque cosa arrivi, e in fretta
 for x in ({}, {"sul_pc": True}, {"elenco_davanti": CHI}, {"elenco_davanti": CHI, "elenchi_pc": {CHI: {1: ("pulsante", "Conferma", "")}}, "letti_pc": [None, 5, ""], "dove_pc": {CHI: None}, "fatti_pc": [None, ("a",), ("a", None, None)]}):
     ver(U.in_sospeso(x) == ("", "") and U.fatto_certo(x) == "" and U.riepilogo(x, 1, "Conferma") == {} and U.col_si(x, 1, "Prenota") is None, f"stato a meta' ({', '.join(x) or 'vuoto'}): niente")
