@@ -770,8 +770,8 @@ ver([(x := G.strade.strada(t)) and x.nome for t in ("rinnovare la carta d'identi
     [None, "check-in", None, "metodo di pagamento", "metodo di pagamento", "bloccare la carta"], "non tutte le carte servono a pagare", [(x := G.strade.strada(t)) and x.nome for t in ("rinnovare la carta d'identità", "la carta d'imbarco", "attivare la carta fedeltà")])
 s, fine = prova(NEGOZIO, "fatture", "scaricare la fattura di marzo", utente={1: CHIUDI})
 ver(s.grandi() == ["Clicca «Scarica»"] and s.visti[0]["numero"] == 1 and not s.chieste, "«Scarica» nella riga della fattura di marzo, e non in quella di aprile", s.visti)
-s, fine = prova(NEGOZIO, "fatture", "scaricare una fattura", [scegli("Scarica")], utente={1: CHIUDI})
-ver(len(s.chieste) == 1, "se non ha detto quale, non si tira a indovinare", (s.visti, len(s.chieste)))
+s, fine = prova(NEGOZIO, "fatture", "scaricare una fattura", utente={1: CHIUDI})
+ver(s.grandi() == ["Scegli quello che vuoi"] and len(s.visti[0]["numeri"]) == 2 and not s.chieste, "se non ha detto quale, si cerchiano tutte e sceglie lui", (s.visti, len(s.chieste)))
 
 # «Cambiare la lingua»: premere «Lingua: Italiano» apre la scelta, non è la fine. E dopo aver solo aperto il menu dell'account niente è una conferma.
 s, fine = prova({"casa": {"titolo": "Corsi", "voci": [puls("Lingua sito: Italiano"), link("Accedi")], "va": {"Lingua sito: Italiano": ("casa", ["la pagina è cambiata"])}}}, "casa", "cambiare la lingua", utente={2: CHIUDI}, ai=[scegli("Accedi")])
@@ -1032,9 +1032,11 @@ ver(s.grandi()[:1] not in (["Clicca «Traccia un pacco»"], ["Clicca «Pacco ord
 GIRO = {"casa": {"titolo": "Verdolini Traduce", "voci": [link("Traduzione di documenti"), link("Tariffe")], "va": {"Traduzione di documenti": "vetrina"}},
         "vetrina": {"titolo": "Traduzione di documenti", "voci": [puls("Scegli la lingua della traduzione di documenti", l="inglese"), link("Prova la traduzione di file"), link("Contatta l'ufficio vendite")], "va": {"Prova la traduzione di file": "strumento"}},
         "strumento": {"titolo": "Verdolini Traduce", "voci": [link("Traduzione di documenti", stata=True), link("Traduci testo"), puls("Seleziona dal dispositivo")]}}
-s, fine = prova(GIRO, "casa", "tradurre un documento", [scegli("Traduzione di documenti"), scegli("Seleziona dal dispositivo")], utente={3: CHIUDI})
-ver(s.grandi() == ["Clicca «Traduzione di documenti»", "Clicca «Prova la traduzione di file»", "Clicca «Seleziona dal dispositivo»"] and "riporta a una pagina già vista" in s.chieste[-1][1]["content"],
-    "«file» e «documento» sono la stessa cosa, e il link che riporta alla vetrina non si segue nemmeno se lo dice l'AI", (s.grandi(), [x[1]["content"][-300:] for x in s.chieste]))
+s, fine = prova(GIRO, "casa", "tradurre un documento", utente={3: CHIUDI})
+ver(s.grandi() == ["Clicca «Traduzione di documenti»", "Clicca «Prova la traduzione di file»", "Clicca «Seleziona dal dispositivo»"] and not s.chieste, "«file» e «documento» sono la stessa cosa, e si arriva da soli al pulsante che prende il file", (s.grandi(), len(s.chieste)))
+s, fine = prova({**GIRO, "strumento": {**GIRO["strumento"], "voci": [*GIRO["strumento"]["voci"][:2], puls("Parti da qui")]}}, "casa", "tradurre un documento", [scegli("Traduzione di documenti"), scegli("Parti da qui")], utente={3: CHIUDI})
+ver(s.grandi() == ["Clicca «Traduzione di documenti»", "Clicca «Prova la traduzione di file»", "Clicca «Parti da qui»"] and "riporta a una pagina già vista" in s.chieste[-1][1]["content"],
+    "il link che riporta alla vetrina non si segue nemmeno se lo dice l'AI", (s.grandi(), [x[1]["content"][-300:] for x in s.chieste]))
 s, fine = prova({"p": {"titolo": "Verdolini", "voci": [puls("Scegli la destinazione", l="inglese"), link("Prova il traduttore vocale")], "va": {"Scegli la destinazione": "q"}},
                  "q": {"titolo": "Verdolini", "url": "https://www.verdolini.it/p", "stessa": True, "voci": [puls("Scegli la destinazione", "aperto", l="inglese"), link("Prova il traduttore vocale")]}}, "p", "parlare in spagnolo", [scegli("Scegli la destinazione"), scegli("Scegli la destinazione"), scegli("Prova il traduttore vocale")], utente={2: CHIUDI})
 ver(s.grandi() == ["Clicca «inglese»", "Clicca «Prova il traduttore vocale»"] and "è già aperto" in s.chieste[-1][1]["content"], "un menu appena aperto non si preme di nuovo: si chiuderebbe", (s.grandi(), len(s.chieste)))

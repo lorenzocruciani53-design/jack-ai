@@ -93,6 +93,12 @@ async def prove():
             await s.valuta(f"document.body.innerHTML = `<div class='banner' style='position: fixed; bottom: 0'><p>${{{frase!r}}}</p><button>Accetta tutti</button><button>Impostazioni</button><button aria-label='Chiudi' onclick='window.premuto = 1; this.closest(\"div\").remove()'>×</button></div>`; window.premuto = 0")
             detto = await s.valuta(pc_pagina.chiama("cookie"))
             ver(bool(await s.valuta("window.premuto")) == preme and bool(detto) == preme, ("la X vuol dire no: " if preme else "la X non vuol dire no: ") + frase[:60], detto)
+        await s.valuta("""document.body.innerHTML = `<button role="switch" aria-checked="true">Rinnovo automatico</button><label><input type="checkbox" role="switch"> Tema scuro</label><label class="switch"><input type="checkbox" aria-label="Backup" checked><span class="slider"></span></label>
+            <label class="riga"><input type="checkbox" class="toggle-input"> Avvisi</label><label class="riga"><input type="checkbox"> Accetto le condizioni</label><div class="slider"><label><input type="checkbox"> Taglia 42</label></div>`""")
+        letta = await s.valuta(pc_pagina.chiama("elementi", {}))
+        com_e = await s.valuta(pc_guida.chiama("dettagli", [e["i"] for e in letta["elementi"]]))
+        leve = {e["n"]: bool((com_e.get(str(e["i"])) or {}).get("leva")) for e in letta["elementi"]}
+        ver(leve == {"Rinnovo automatico": True, "Tema scuro": True, "Backup": True, "Avvisi": True, "Accetto le condizioni": False, "Taglia 42": False}, "un interruttore si riconosce, e una casella con la spunta resta una casella", leve)
         await s.valuta("""document.body.innerHTML = Array.from({length: 1500}, (_, i) => `<div class="blocco"><button aria-expanded="false">Apri ${i}</button><ul class="via menu"><li><a href="#${i}">Voce ${i}</a></li></ul></div>`).join('')""")
         quanto = await s.valuta(f"(() => {{ const J = {pc_pagina.IN_PAGINA}, t = performance.now(), n = J.chiusi().length; return [n, performance.now() - t]; }})()")
         ver(quanto[0] == 200 and quanto[1] < 1500, "una pagina con 1.500 menu: se ne leggono 200, in un attimo", quanto)

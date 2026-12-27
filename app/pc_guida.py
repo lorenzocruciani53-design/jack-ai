@@ -757,6 +757,8 @@ _GUIDA_JS = r"""((J) => {
     }
     return r.right + scrollX <= 1 || r.left + scrollX >= Math.max(d.scrollWidth, LARGO()) - 1;
   };
+  // Si accende e si spegne, e non ha una spunta: lo dice lui, o si chiama cosi' nel codice del sito.
+  const interruttore = (el) => el.getAttribute("role") === "switch" || el.type === "checkbox" && (el.hasAttribute("switch") || /(?:^|[-_ ])(?:switch|toggle|slider)(?:$|[-_ ])/i.test([el, el.parentElement, el.nextElementSibling].map((e) => e && e.getAttribute("class") || "").join(" ")));
   const dettagli = (quali) => {
     const fuori = {};
     for (const i of quali) {
@@ -765,7 +767,7 @@ _GUIDA_JS = r"""((J) => {
       const a = campo && String(el.getAttribute("autocomplete") || "").trim().split(/\s+/).pop();
       fuori[i] = { ...(J.schiacciata(el) || lontana(el) ? { chiusa: 1 } : {}), l: bottone ? corta(el.value) : campo ? corta([...(el.labels || [])].map(leggibile).join(" ")) || corta(el.placeholder) : leggibile(el), ...(campo ? { ty: el.type || "" } : {}),
         ...(campo && el.placeholder && !(el.labels || []).length && !el.getAttribute("aria-label") && !el.getAttribute("aria-labelledby") ? { es: 1, sopra: corta(J.accanto(el, 7)).slice(0, 80) } : {}),   // si chiama solo come l'esempio che ha dentro
-        ...(a && !["on", "off"].includes(a) ? { a: a.slice(0, 40) } : {}) };
+        ...(a && !["on", "off"].includes(a) ? { a: a.slice(0, 40) } : {}), ...(interruttore(el) ? { leva: 1 } : {}) };
       const b = !campo && !fuori[i].l && J.bersaglio(el), r = b && unRettangolo(b); if (r && r.w > 70 && r.h > 70) fuori[i].im = 1;   // senza scritte, e grande: non e' un'icona
     }
     return fuori;
@@ -889,7 +891,7 @@ def _come_si_vede(b, m: dict, scelti: list[dict]) -> dict[int, dict | None]:
             e.update({k: str(d[k]) for k in ("l", "a", "ty") if d.get(k)})   # restano anche qui: un attimo prima di «Fallo tu» si riguarda che cosa fa quel pulsante
             letta, detto = _liscio(d.get("l")), _liscio(e.get("n"))
             fuori[id(e)] = {**({} if letta == detto or len(letta) > 55 and detto.startswith(letta) else {"l": d["l"]} if letta else {} if e.get("t") in _CHE_SI_FA or _targhetta(e) else {"icona": True, **({"im": True} if d.get("im") else {})}),
-                            **{k: str(d[k]) for k in ("a", "ty", "sopra") if d.get(k)}, **({"es": True} if d.get("es") else {})}
+                            **{k: str(d[k]) for k in ("a", "ty", "sopra") if d.get(k)}, **({"es": True} if d.get("es") else {}), **({"leva": True} if d.get("leva") else {})}
     return fuori
 
 

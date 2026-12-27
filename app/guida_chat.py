@@ -12,7 +12,7 @@ import sys
 from contextvars import ContextVar, copy_context
 from dataclasses import dataclass, replace
 
-from . import collegamento_pc, estranei, guida, guida_pulsanti, lavoro_pc, lingue, passo_dopo, ragionamento, rischi, truffe, voce
+from . import collegamento_pc, estranei, guida, guida_pulsanti, lavoro_pc, lingue, passo_dopo, pc_pagina, ragionamento, rischi, truffe, voce
 from . import guida_strade as strade
 
 DAL_TELEFONO: ContextVar[bool] = ContextVar("jack_guida_dal_telefono", default=False)   # da dove scrive (rotte_chat.py): sul telefono la pagina del PC non ce l'ha davanti
@@ -183,7 +183,7 @@ def _mani(stato: dict, pc: dict, modo: str, lingua: str, mano: int = 1, di_jack:
         return detto if detto in ("no", "fermato", "quale") else ""
 
     async def fallo(p: "guida.Passo") -> str:
-        detto = await gesto("pc_browser_clicca", {"numero": p.numero, "nome": "" if _COPERTO.search(p.nome) else p.nome, **({"acceso": True} if p.fai == "spunta" else {})})
+        detto = await gesto("pc_browser_clicca", {"numero": p.numero, "nome": "" if _COPERTO.search(p.nome) else p.nome, **({"acceso": pc_pagina.si_o_no(p.valore) is not False} if p.fai == "spunta" else {})})
         return detto if detto in ("no", "fermato") else ""
 
     async def ai(messaggi: list[dict]) -> str:

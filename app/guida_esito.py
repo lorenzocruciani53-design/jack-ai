@@ -86,6 +86,8 @@ def leva(obiettivo) -> bool:
 
 def _di_un_altra_cosa(p: str, o: str) -> bool:
     """La pagina parla di una cosa, lui ne voleva un'altra."""
+    if re.match(r"(?:scolleg|disconnett)", o):   # «scollegare il vecchio telefono»: e' un dispositivo, non un numero
+        o = re.sub(r"\b(?:telefon\w+|cellular\w+|smartphone|computer|pc|tablet|televisor\w|tv|console)\b", "dispositivo", o)
     sue = {nome for nome, r in _COSE if r.search(o)}
     dette = {nome for nome, r in _COSE if r.search(p)} - (set() if leva(o) else {"account"})   # «Profilo aggiornato» va bene per chi ha cambiato il nome
     return bool(sue and dette and not sue & dette)
@@ -127,6 +129,9 @@ def dice_fatto(riga, obiettivo="") -> bool:
     return any(_lo_dice(frase, o) for frase in re.split(r"[.!;:\n]+\s+|(?<=\?)\s+", str(riga or "")))
 
 
+_DA_TUTTI = re.compile(r"\b(?:tutt[ie]|all)\b")
+
+
 def _lo_dice(frase: str, o: str) -> bool:
     for i, pezzo in enumerate(pezzi := re.split(r",\s+", frase)):
         p = piano(pezzo)
@@ -138,6 +143,8 @@ def _lo_dice(frase: str, o: str) -> bool:
             return not o or bool(_DICE_TOLTO.search(p)) == leva(o)
         if ERRORE.search(re.sub(r"\bbloccat\w*", " ", p) if re.search(r"\bblocc", o) else p) and not _BENE_DAVVERO.search(p):
             continue
+        if _DA_TUTTI.search(o) and (tolti := re.fullmatch(rf"(?:\w+ ){{1,3}}(?:{_TOLTO})[ie]", p)) and any(w[:5] in o for w in tolti[0].split()[:-1] if len(w) > 4):   # «Dispositivi scollegati», per chi esce da tutti
+            return True
         for m in RIUSCITO.finditer(p):
             prima, dopo = p[:m.end()], p[m.end():]
             if _FORSE.search(prima) or _NON_E.search(prima) or _SOLO_POI.search(dopo) or _E_UN_NOME.search(prima) or o and not leva(o) and re.search(r"\bgia\b", prima):   # «Email gia' registrata»: da un altro
@@ -212,6 +219,8 @@ def dice_si(nomi: list[str], obiettivo, altri_no: bool = True) -> int | None:
 
     altri_no: accanto c'e' anche il pulsante per lasciar stare; senza, «Cancella» da solo potrebbe essere «annulla»."""
     o, meglio = piano(obiettivo), None
+    if any(strade.ESCI.match(n) for n in nomi) and (una := strade.strada(o)) and una.nome == "uscire":   # «Vuoi uscire?»: «Esci»
+        return 0
     toglie, gesto = leva(o), (o.split() or [""])[0][:5]
     for n in nomi:
         n = re.sub(r"^(?:no,? (?:grazie|thanks)|no thank you)\b[ ,!:]+(?=\w)", "", n)   # «No grazie, disdici»: il no e' allo sconto

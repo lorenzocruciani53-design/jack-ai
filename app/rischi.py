@@ -142,6 +142,7 @@ _SI_TORNA = re.compile(r"^(?:indietro|torna|annulla|modifica|cambia|togli|chiudi
 
 _ARTICOLI = r"(?:(?:il|lo|la|i|gli|le|un|una|uno|tuo|tua|tuoi|mio|mia|questo|questa|suo|sua|del|della|di|my|your|the|this|an|a|mon|ma|mes|votre|le|mein|dein|ihr|das|den|die|mi|tu|su|el|o|seu|sua|meu|minha|definitivamente|attuale|corrente|current|vecchio|vecchia|account)\s+)"
 _COSA_SUA = (r"(?:account|conto|profilo|utenza|abbonament[oi]|iscrizion[ei]|contratt[oi]|fornitur[ae]|servizio|ordin[ei]|prenotazion[ei]|polizz[ae]|domiciliazion[ei]|mandato|linea|sim|adesion[ei]|consens[oi]|autorizzazion[ei]|pagament[oi]|bonific[oi]|pratica|domanda|appuntament[oi]|"
+             r"vol[oi]|visit[ae](?! guidat)|viaggi[oi]?|bigliett[oi]|soggiorn[oi]|spedizion[ei]|consegn[ae]|ritir[oi]|annunci[oi]?|candidatur[ae]|partecipazion[ei]|flights?|trips?|tickets?|stay|delivery|shipment|"
              r"subscriptions?|memberships?|plan|piano|bookings?|reservations?|orders?|contracts?|profile|appointments?|payments?|transfer|"
              r"konto|abo|abonnement|vertrag|bestellung|buchung|mitgliedschaft|compte|commande|reservation|contrat|cuenta|suscripcion|pedido|reserva|contrato|conta|assinatura|encomenda|konta|hesab\w*)")
 _FINISCE = (r"(?:chiud(?:i|ere)|disattiv(?:a|are)|annull(?:a|are)|termin(?:a|are)|revoc(?:a|are)|sospend(?:i|ere)|cess(?:a|are)|reced(?:i|ere)|interromp(?:i|ere)|abbandon(?:a|are)|lascia|risolvi|"
@@ -149,6 +150,10 @@ _FINISCE = (r"(?:chiud(?:i|ere)|disattiv(?:a|are)|annull(?:a|are)|termin(?:a|are
             r"cerrar|desactivar|anular|cancelar|encerrar|fechar|rescindir|desativar|opzeggen|annuleren)")
 _CHIUDE_COSA_SUA = re.compile(rf"\b{_FINISCE}\s+{_ARTICOLI}{{0,3}}(?:l'|dall'|dal\s+|dalla\s+)?{_COSA_SUA}(?!\w)|\b{_COSA_SUA}\s+(?:{_FINISCE}|verwijderen|sluiten|loschen|entfernen)\s*$")
 _PER_SEMPRE = re.compile(rf"\b{_FINISCE}\b.*\b(?:definitivamente|per sempre|permanently|forever|for good|endgultig|definitivement|permanentemente)\b|\b(?:definitivamente|permanently|permanentemente)\s+{_FINISCE}(?!\w)")
+# «Blocca la carta», «Esci dal gruppo», «Ritira la candidatura», «Ripristina le impostazioni di fabbrica»: tornare com'era prima non dipende piu' da lui.
+_NON_TORNA = re.compile(r"\b(?:blocc|sospend|disattiv|chiud|annull|block|freeze|lock|cancel|deactivate)\w*\s+(?:definitivamente |subito )?(?:(?:la|il|le|the|my|your|questa|tua|mia|this)\s+)*(?:cart[ae]|bancomat|(?:credit |debit )?card)\b(?! (?:regalo|fedelta))|"
+                        r"\b(?:lasci(?:a|are)|abbandon(?:a|are)|esci da(?:l|lla|ll')|uscire da(?:l|lla|ll')|leave|quit)\s*(?:(?:il|la|lo|questo|questa|this|the)\s+|l')?(?:grupp[oi]|canale|server|team|squadra|organizzazione|famiglia|comunita|group|channel|organi[sz]ation|workspace|family|community)\b|"
+                        r"\britir(?:a|are)\s+(?:(?:la|il|tua|tuo|mia)\s+|l')*(?:candidatura|domanda|annuncio|offerta|richiesta|consenso|adesione|proposta)\b|\brinunc(?:ia|iare)\s+(?:al|alla|all')|\b(?:ripristin|reset)\w*\b.{0,24}\b(?:di fabbrica|predefinit\w|inizial\w|factory|defaults?)\b|\bfactory reset\b")
 _CONFERMA_LA_FINE = re.compile(r"\b(?:conferm\w*|confirm\w*|bestatig\w*|procedi con|proceed with)\s+(?:(?:la|il|lo|the|my|your|con la|die|das)\s+|l')?(?:chiusura|disattivazion\w*|cancellazion\w*|eliminazion\w*|disdetta|recesso|revoca|rimozion\w*|annullament\w*|cessazion\w*|sospension\w*|"
                                r"deletion|cancell?ation|closure|deactivation|removal|termination|kundigung|loschung|suppression|resiliation|baja|eliminacion|cancelamento|exclusao)\b")
 # «Chiudi il menu dell'account», «Annulla le modifiche al profilo»: sono solo finestre e modifiche.
@@ -206,7 +211,7 @@ def _paga_dovunque(n: str, tipo: str, dove: str) -> bool:
 
 
 def _finisce(p: str, letta: str) -> bool:
-    return bool(pc_pagina.distrugge(p) or not _SOLO_FINESTRE.search(p) and (_CHIUDE_COSA_SUA.search(p) or _PER_SEMPRE.search(p)) or _CONFERMA_LA_FINE.search(p) or _ELIMINA_ALTROVE.search(letta))
+    return bool(pc_pagina.distrugge(p) or not _SOLO_FINESTRE.search(p) and (_CHIUDE_COSA_SUA.search(p) or _PER_SEMPRE.search(p) or _NON_TORNA.search(p)) or _CONFERMA_LA_FINE.search(p) or _ELIMINA_ALTROVE.search(letta))
 
 
 def nella_pagina(vista: dict, nomi, tipo: str, davanti: bool = False) -> str:
@@ -215,6 +220,8 @@ def nella_pagina(vista: dict, nomi, tipo: str, davanti: bool = False) -> str:
     detti = [che_rischia(n, tipo, dove, alla_carta(vista), f"{vista.get('davanti') or ''}. {vista.get('davanti_dice') or ''}" if davanti else "", f"{dove} {vista.get('capo') or ''}") for n in nomi if n]
     if i_patti(vista.get("davanti") if davanti else vista.get("capo"), nomi):
         detti.append("impegna")
+    if not davanti and conferma_la_fine(vista.get("capo"), nomi):
+        detti.append("elimina")
     return min(detti, key=(*GRAVI, "impegna", "tuo", "").index, default="")
 
 
@@ -227,6 +234,12 @@ _E_AVANTI = re.compile(r"\W*(?:avanti|continua|prosegui|procedi|ok(?:ay)?|va ben
 def i_patti(titolo, nomi) -> bool:
     """Il riquadro o la pagina si chiama «Termini e condizioni», e il pulsante e' «Avanti»: andando avanti li accetta."""
     return bool(_PATTI.match(piano(str(titolo or "")[:120]))) and any(_E_AVANTI.fullmatch(piano(n)) for n in nomi if n)
+
+
+def conferma_la_fine(titolo, nomi) -> bool:
+    """La pagina si chiama «Annulla prenotazione», e il pulsante e' «Continua»: e' quello che annulla."""
+    p = piano(str(titolo or "")[:80])
+    return bool(p) and len(p.split()) <= 7 and not re.match(r"(?:come|dove|quando|perche|how|why|when)\b", p) and _finisce(p, str(titolo)) and any(_RISPONDE_SI.match(piano(n)) for n in nomi if n)
 
 
 def che_rischia(nome, tipo: str = "pulsante", pagina: str = "", carta: bool = False, davanti: str = "", cassa: str | None = None) -> str:
