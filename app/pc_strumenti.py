@@ -1093,14 +1093,14 @@ def ambiente_utente() -> dict:
             a[nome] = os.path.expandvars(v[-1])
         return a.get(nome, m[0])
 
-    strade = [v for v in a.get("PATH", "").split(";") if v]
-    ci_sono = {os.path.normcase(v.strip(' "').rstrip("\\/")) for v in strade}
-    for v in ";".join(_dal_registro("Path")).split(";"):   # solo quelle che mancano, in fondo: chi c'era resta il primo
-        v = re.sub(r"%([^%]+)%", aperta, v.strip(' "'))
-        if os.path.isabs(v) and (segno := os.path.normcase(v.rstrip("\\/"))) not in ci_sono:
-            ci_sono.add(segno)
-            strade.append(v)
-    a["PATH"] = ";".join(strade)
+    # Nell'ordine delle impostazioni, e in fondo quelle che ha solo Jack: se no davanti a un Python appena installato resta il segnaposto del
+    # Microsoft Store.
+    dalle_impostazioni = [re.sub(r"%([^%]+)%", aperta, v.strip(' "')) for v in ";".join(_dal_registro("Path")).split(";")]
+    strade: dict[str, str] = {}
+    for v in [v for v in dalle_impostazioni if os.path.isabs(v)] + a.get("PATH", "").split(";"):
+        if v:
+            strade.setdefault(os.path.normcase(v.strip(' "').rstrip("\\/")), v)
+    a["PATH"] = ";".join(strade.values())
     return a
 
 

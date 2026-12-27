@@ -131,18 +131,22 @@ try:
         ver(r["codice"] and "su Windows si usa dir" in r["testo"], "di un comando che su Windows non c'e' si dice quello giusto", r)
 
     # Le variabili di un terminale aperto adesso, e non quelle di quando si e' acceso il computer.
-    nuovi = casa / "nuovi"
+    nuovi, segnaposto = casa / "nuovi", casa / "segnaposto"
     nuovi.mkdir(exist_ok=True)
     if WIN:
+        segnaposto.mkdir(exist_ok=True)
         (nuovi / "appenamesso.cmd").write_text("@echo arrivo da %JACK_NUOVI%\n")
         (nuovi / "where.cmd").write_text("@echo quello sbagliato\n")
-        impostazioni = {"Path": [r"%SystemRoot%\system32;%JACK_CHI_LO_SA%\x;relativa", f"%JACK_NUOVI%;{nuovi}\\"], "JACK_NUOVI": [str(nuovi)]}
+        (segnaposto / "appenamesso.cmd").write_text("@echo Non e' stato trovato: installalo dal Microsoft Store & exit /b 9009\n")
+        impostazioni = {"Path": [r"%SystemRoot%\system32;%JACK_CHI_LO_SA%\x;relativa", f"%JACK_NUOVI%;{nuovi}\\;{segnaposto}"], "JACK_NUOVI": [str(nuovi)]}
         registro, pc_strumenti._dal_registro = pc_strumenti._dal_registro, lambda n: impostazioni.get(n, [])
+        strade, os.environ["PATH"] = os.environ["PATH"], f"{segnaposto};C:\\solo-di-jack;" + os.environ["PATH"]
         r, jack, altro = scrive("appenamesso"), pc_strumenti.comando(casa, "appenamesso"), scrive("where where")
-        sue, prima = pc_strumenti.ambiente_utente()["PATH"].split(";"), [v for v in os.environ["PATH"].split(";") if v]
-        pc_strumenti._dal_registro = registro
+        sue = [v.lower() for v in pc_strumenti.ambiente_utente()["PATH"].split(";")]
+        os.environ["PATH"], pc_strumenti._dal_registro = strade, registro
         ver(r["testo"].strip() == f"arrivo da {nuovi}" and str(nuovi) in jack, "un programma appena installato si trova subito, senza riaprire Jack: nel Terminale e nei comandi di Jack", (r, jack))
-        ver(sue[:len(prima)] == prima and sue[len(prima):] == [str(nuovi)] and "sbagliato" not in altro["testo"], "in fondo, una volta sola: chi c'era prima resta il primo", sue[len(prima):])
+        ver(sue[:4] == [os.path.expandvars(r"%SystemRoot%\system32").lower(), str(nuovi).lower(), str(segnaposto).lower(), "c:\\solo-di-jack"] and len(set(sue)) == len(sue) and "sbagliato" not in altro["testo"],
+            "nell'ordine di un terminale aperto adesso: il segnaposto del Microsoft Store non gli resta davanti, e quello che ha solo Jack va in fondo", sue[:6])
     else:
         guscio = casa / "guscio.sh"   # la shell dell'utente, che dice anche altro
         guscio.write_text(f"#!/bin/sh\necho Benvenuto\nPATH='{nuovi}':$PATH; export PATH\n/bin/sh -c \"$2\"\necho Ciao\n")
@@ -273,13 +277,6 @@ try:
     ver(time.time() - inizio < 2, "e mille ritorni a capo di fila non fermano niente", time.time() - inizio)
 finally:
     attivita.ferma_tutte()
-    for f in ("server.py", "chiede.py", "lavora.py", "basta", "lungo.py", "guscio.sh", "nuovi/appenamesso", "nuovi/appenamesso.cmd", "nuovi/where.cmd"):
-        (casa / f).unlink(missing_ok=True)
-    shutil.rmtree(casa / ".venv", ignore_errors=True)
-    for c in (casa / "sotto", casa / "nuovi", casa):
-        try:
-            c.rmdir()
-        except OSError:
-            pass
+    shutil.rmtree(casa, ignore_errors=True)
 print("TUTTO OK" if ok else "QUALCOSA NON VA")
 sys.exit(0 if ok else 1)
