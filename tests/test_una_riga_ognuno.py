@@ -301,4 +301,11 @@ ver("in «doc-4471.pdf» non c'e' scritto «09/10/2030» ma «18/03/2027»" in n
 ver(not due_volte(CF.ATTESTATI, CF.ATTESTATI_CHIESTO.replace("la scadenza", "il giorno del corso"), [["Persona", "Corso", "Giorno del corso"], ["Marco Bruni", "primo soccorso", "12/02/2024"], ["Michela Bruni", "antincendio", "09/10/2025"], ["Denis Galli", "lavori in quota", "06/11/2021"],
                                                                                                     ["Marco Bruni", "uso del carrello elevatore", "20/05/2023"], ["Michela Bruni", "primo soccorso", "18/03/2024"], ["Denis Galli", "antincendio", "14/06/2022"], ["Teresa Orsini", "primo soccorso", "21/01/2025"]], "Attestati")[0],
     "una colonna che non si chiama «Scadenza» resta com'e': il giorno del corso")
+# «Carrello elevatore» a Denis Galli, che ha fatto lavori in quota: il controllo lo ridava com'era, «con queste righe, senza cambiarle» (AI vera, 27/12/2026)
+scambiato = [CF.TESTA_ACERO, *[["Denis Galli", "Carrello elevatore", "06/11/2026"] if r[1] == "lavori in quota" else list(r) for r in CF.SETTE]]
+for quali in (scambiato, [r for r in scambiato if r[1] != "uso del carrello elevatore"]):
+    no, righe, nota, s = due_volte(CF.ATTESTATI, CF.ATTESTATI_CHIESTO, quali, "Attestati")
+    ver([(r[0], r[1].lower(), r[2]) for r in righe] == [(r[0], r[1].lower(), r[2]) for r in [CF.TESTA_ACERO, *CF.SETTE]] and "non c'e' scritto «Carrello elevatore» ma «" in no, "il corso di un altro: torna quello del suo attestato", (no, righe))
+corto = [CF.TESTA_ACERO, *[["Marco Bruni", "carrello", "20/05/2028"] if "carrello" in r[1] else list(r) for r in CF.SETTE]]
+ver(due_volte(CF.ATTESTATI, CF.ATTESTATI_CHIESTO, corto, "Attestati")[0] == "", "«carrello» per «uso del carrello elevatore» e' un riassunto, e resta")
 C.fine()

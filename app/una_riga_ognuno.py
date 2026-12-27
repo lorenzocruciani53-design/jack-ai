@@ -430,13 +430,17 @@ def guarda(stato: dict, chiesto: str, righe: list[list], cima: int, fine: int, o
     if che == "lettera":   # quelle che nella lettera sono gia' giuste, e quelle che si leggono con certezza
         return {**{carte[k]["dove"]: [str(dati[i][j]) for j in conta] for i, k in di_chi.items() if all(_ci_sta(celle[i][j], carte[k]) for j in conta)},
                 **{c["dove"]: [str(scritta(k, j)) for j in conta] for k, c in enumerate(carte) if len(prese[k]) == len(conta)}}
+    def di_un_altro(i, j, k):   # Denis Galli, 06/11/2026, «Carrello elevatore»: nel suo attestato c'e' «Lavori in quota», e il carrello e' di Marco (AI vera, 27/12/2026). «Uso carrello» per «Uso del carrello elevatore» invece e' un riassunto
+        sue_ = set(re.findall(r"[^\W\d_]{4,}", liscio(str(dati[i][j]))))
+        parole = lambda n: set(re.findall(r"[^\W\d_]{4,}", liscio(str(prese[n][j][1]))))  # noqa: E731
+        return bool(sue_) and not sue_ & parole(k) and any(n != k and j in prese[n] and sue_ <= parole(n) for n in range(len(carte)))
     storte, sue = [], collections.defaultdict(list)
     for i, k in di_chi.items():
         for j in sapute:
             if j not in prese[k] or celle[i][j][0] in ("", "conto"):
                 continue
             un_nome = tipo[j] == "testo" and all(p[:1].isupper() for p in re.findall(r"[^\W\d_]{3,}", str(dati[i][j])) if liscio(p) not in _LEGANO)
-            if j in di_nome and celle[i][j][0] == "giorno" and celle[i][j][1] != prese[k][j][0] or tipo[j] == celle[i][j][0] and (tipo[j] == "giorno" or un_nome) and not _ci_sta(celle[i][j], carte[k]) and max(posti[j].values()) >= 2 and not (   # un importo no: «1.200 più IVA» l'ha contato l'AI, e nel documento non c'e'
+            if j in di_nome and celle[i][j][0] == "giorno" and celle[i][j][1] != prese[k][j][0] or tipo[j] == celle[i][j][0] and (tipo[j] == "giorno" or un_nome or di_un_altro(i, j, k)) and not _ci_sta(celle[i][j], carte[k]) and max(posti[j].values()) >= 2 and not (   # un importo no: «1.200 più IVA» l'ha contato l'AI, e nel documento non c'e'
                     un_nome and _pari(celle[i][j], {"testo": prese[k][j][1], "parole": None}) == 1):
                 storte.append((k, dati[i][j], scritta(k, j)))
                 dati[i][j] = storte[-1][2]
