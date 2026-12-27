@@ -164,6 +164,19 @@ ver(E.gia_dentro(o, 1, CAMBIA) == "Cambia l'ordine" and not E.gia_dentro(o, 1, {
 gesti.clear()
 esito = asyncio.run(PP.esegui(o, {"dove": "browser", "mano": 1, "passi": [CAMBIA, {"fai": "scrivi", "nome": "Cemento grigio", "testo": "12"}]}, uno))
 ver([g[0] for g in gesti] == ["pc_browser_scrivi"] and "l'avevi gia' aperto" in esito, "la fila va avanti col resto", (gesti, esito[:300]))
+# ---- cercato e non trovato: l'elenco intero, una volta per pagina (27/12/2026)
+def cerca(s, esito, elenco, a=None):
+    chiamate = []
+
+    async def gesto(n, aa):
+        chiamate.append(aa)
+        return elenco
+    return asyncio.run(E.tutto_l_elenco(s, "pc_browser_elementi", a or {"mano": 1, "cerca": "data"}, esito, gesto)), chiamate
+VUOTA, ELENCO = "Browser di Jack\nNon c'è niente con «data» in tutta la pagina", "Usa questi numeri:\n1. link: Home\n2. menu a tendina: Giorno"
+detto, chiamate = cerca(o, VUOTA, ELENCO)
+ver("2. menu a tendina: Giorno" in detto and chiamate == [{"mano": 1, "tutta": True}], "l'elenco intero arriva da solo", (detto, chiamate))
+ver(cerca(o, VUOTA, ELENCO) == ("", []), "una volta sola per pagina")
+ver(cerca(vista(("/a", QUOTE)), "3. link: Data", ELENCO) == ("", []) and cerca(vista(("/a", QUOTE)), VUOTA, "\n".join(f"{n}. link: x" for n in range(1, 90)))[0] == "", "trovato, o troppo lungo: niente")
 t0 = time.process_time()
 grande = vista(("/tutto", {n: f"link: Attrezzo da giardino numero {n}" for n in range(1, 1500)}), ("/altra", {1: "link: Home"}))
 for _ in range(5):

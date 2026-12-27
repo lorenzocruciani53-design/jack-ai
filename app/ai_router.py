@@ -7477,6 +7477,8 @@ async def _esegui_schermo(stato: dict, nome: str, argomenti: dict) -> str:
         vista = await _un_gesto(stato, pc, altra[0], altra[1], modo)
         if not vista.startswith(("Errore", "NON ", "FERMATO", "PAUSA", "L'utente NON")):
             esito = f"Nella scheda che era aperta non c'e' niente con «{str(argomenti['cerca'])[:60]}». Questa finestra ne ha altre: ho aperto io «{altra[1]['nome']}».\n{vista}"
+    elif intero := await elenco_di_prima.tutto_l_elenco(stato, nome, argomenti, esito, lambda n, a: _un_gesto(stato, pc, n, a, modo)):   # cercato e non trovato: l'elenco intero, una volta
+        esito += intero
     elif nome == "pc_finestre" and argomenti.get("porta_davanti") and not esito.startswith(("Errore", "NON ", "FERMATO", "PAUSA", "L'utente NON")) and (altra := al_posto_suo.dove_sta_lui(stato)):   # «Matteo Riva», e la scheda «Bambini» e' chiusa
         vista = await _un_gesto(stato, pc, altra[0], altra[1], modo)
         if not vista.startswith(("Errore", "NON ", "FERMATO", "PAUSA", "L'utente NON")):

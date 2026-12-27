@@ -242,6 +242,25 @@ def _dall_indirizzo(stato: dict, chi: tuple, a: dict) -> tuple[str, dict, str] |
     return None
 
 
+_NON_TROVATO = re.compile(r"Nessun pulsante, link o campo con «|Non c'è niente con «")
+IN_TUTTO = 60   # voci: oltre, l'elenco intero costa piu' di una domanda
+
+
+async def tutto_l_elenco(stato: dict, nome: str, a: dict, esito: str, gesto) -> str:
+    """Ha cercato «data consegna» in un modulo che non ha mai letto intero, e non c'e': l'elenco glielo da' l'app, una volta per pagina. Un'AI ci ha fatto sei ricerche di fila (27/12/2026)."""
+    if nome != "pc_browser_elementi" or not isinstance(a, dict) or not a.get("cerca") or a.get("serie") or not _NON_TROVATO.search(esito[:1500]):
+        return ""
+    pagina = (stato.get("dove_pc") or {}).get(_chi(stato, a)) or ""
+    viste = stato.setdefault("viste_intere", set())
+    if not pagina or pagina in viste:
+        return ""
+    viste.add(pagina)
+    intero = await gesto(nome, {k: v for k, v in a.items() if k in ("mano", "pc")} | {"tutta": True})
+    if intero.startswith(("Errore", "NON ", "FERMATO", "PAUSA", "L'utente NON")) or not 1 <= len(re.findall(r"(?m)^\d{1,3}\. ", intero)) <= IN_TUTTO:
+        return ""
+    return f"\n\nQuello che c'e' in questa pagina, tutto: scegli da qui.\n{intero[:9000]}"
+
+
 def nota(stato: dict, nome: str, a: dict, esito: str) -> str:
     """La pagina non c'e', e l'indirizzo se l'era inventato: dove sono i link veri di quel sito."""
     if isinstance(a, dict) and nome in ("pc_browser_clicca", "pc_browser_scrivi"):
