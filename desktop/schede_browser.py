@@ -169,7 +169,7 @@ class Schede:
         p.AdditionalBrowserArguments = ("--remote-debugging-port=0 --remote-debugging-address=127.0.0.1 "
                                         "--disable-features=Translate,ElasticOverscroll")
         v.CreationProperties = p
-        s.update(v=v, bersaglio="", guasto="", spenta=False)
+        s.update(v=v, bersaglio="", guasto="", spenta=False, scarica=[])
         s["pronta"].clear()
         rinvio = ospite.GetDeferral() if ospite is not None else None
 

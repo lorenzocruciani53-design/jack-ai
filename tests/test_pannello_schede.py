@@ -645,6 +645,20 @@ da = altrove(s, d, "s6")
 s.comando(POSTO)
 ver(davanti["v"].CoreWebView2.andato == ["https://due6.it/"] and not davanti["spenta"] and not davanti["guasto"], "tornandoci riparte dallo stesso indirizzo", davanti["v"].CoreWebView2)
 
+# un file si stava scaricando quando il motore e' caduto: lui dice per sempre che sta arrivando
+s, d = nuove("s0")
+persa = apri(s, "https://file.it/")
+persa["v"].CoreWebView2.DownloadStarting(None, types.SimpleNamespace(DownloadOperation=types.SimpleNamespace(State="InProgress")))
+persa["v"].cade("BrowserProcessExited")
+s.comando({"fai": "ricarica", "n": persa["n"]})
+for k in range(sb.MASSIMO):
+    altrove(s, d, f"s{k % 4}")
+    apri(s, f"https://uno{k}.it/")
+altrove(s, d, "ultima")
+vecchia(*s.schede.values())
+s._alleggerisci()
+ver(all(map(dorme, s.schede.values())), "un file perso col motore non tiene sveglia la sua scheda per sempre", [x["url"] for x in s.schede.values() if not dorme(x)])
+
 # in una sessione sola
 s, d = nuove()
 for k in range(sb.MASSIMO):
