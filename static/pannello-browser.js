@@ -220,7 +220,7 @@ window.PannelloCode = (function () {
       const [, , scade, p] = diAnteprima(s.url);
       chiedi(scade * 1000 > Date.now() + 60000 ? { fai: "ricarica", n: s.n } : { fai: "vai", n: s.n, url: radice + p, quieta: true });
     });
-    window.addEventListener("jack-invio-finito", () => { perTe = 0; });
+    for (const e of ["jack-invio-finito", "jack-seguita"]) window.addEventListener(e, () => { perTe = 0; });
 
     // ---- la scheda vuota: le pagine della sessione e i programmi accesi
     let pagineCasa = [];
@@ -466,6 +466,7 @@ window.PannelloCode = (function () {
       pagine(elenco) { pagineCasa = elenco; disegnaCasa(); },
       ricarica: () => chiedi({ fai: "ricarica", n: davanti }),
       rinfresca,
+      sito: () => visibile && !!attiva()?.url && !diAnteprima(attiva().url)[1], // davanti c'e' un sito, non una pagina di questa sessione
       // Jack ti fa vedere una pagina: passa davanti se l'hai chiesta tu, o la prima volta. Poi la rimostra a ogni modifica: si rinfresca, e se intanto
       // guardi un sito resta davanti quello.
       async pagina(radice, p, chiesta) {

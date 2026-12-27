@@ -1707,12 +1707,16 @@
   // sezione non te la cambia sotto le dita, e un pannello che avevi chiuso la prossima volta si trova chiuso. true: adesso e' davanti.
   function apriSezione(v, tu) {
     if (!COMPUTER || mobile() || riquadroStretto()) return false;
-    if (!tu && v !== vista && scriviQui()) { novita.add(v); disegnaViste(); return false; }
+    if (!tu && v !== vista && (scriviQui() || (laSegue() && pan.sito()))) { novita.add(v); disegnaViste(); return false; }
     mostraVista(v, tu);
     if (!aperto()) mostraPannello(true, localStorage.getItem("jack_code_pannello") !== "0", tu);
     return true;
   }
   const scriviQui = () => document.hasFocus() && pannello.contains(document.activeElement) && document.activeElement.matches("input, textarea");
+  // La risposta l'hai chiesta dal telefono o da un'altra finestra, o eri andato in un'altra sessione: arriva dalla diretta (diretta.js). Il pannello la
+  // segue, ma qui stai magari facendo altro: un sito che guardi non si copre, e un pannello che hai chiuso resta chiuso.
+  const laSegue = () => !!chatSeguita && chatSeguita === conversazioneAttivaId;
+  const daSolo = () => haScritto || laSegue();
   pannello.addEventListener("mostra-vista", ({ detail: d }) => apriSezione(d.vista || d, d.tu)); // solo il nome: e' Jack
   pannello.addEventListener("conta-attivita", (e) => { if (e.detail === accese) return; accese = e.detail; disegnaViste(); });
 
@@ -1933,7 +1937,7 @@
     if (!pagine.includes(pagina)) pagina = pagine[0] || "";
     pan.pagine(pagine.map((p) => ({ nome: p, url: location.origin + base + encodeURI(p) })));
     if (pan.vero()) { // le schede ci sono gia': davanti ci va solo quella che Jack ti fa vedere
-      if (mostra !== null) mostraPagina(pagina, mostra); else if (vecchia) pan.rinfresca(location.origin + base);
+      if (mostra || (mostra === false && !(laSegue() && pan.sito()))) mostraPagina(pagina, mostra); else if (vecchia) pan.rinfresca(location.origin + base);
       return;
     }
     if (!pagina) {
@@ -2116,29 +2120,45 @@
   // riapre, resta il segno sul pulsante, e la trovi davanti quando lo riapri. Se non ha cambiato niente gliel'hai chiesta tu.
   function faVedere(p) {
     pagina = p;
-    daVedere = !haScritto;
-    if (mobile() || riquadroStretto() || (chiusoDaTe && haScritto)) btnPannello.classList.add("novita-file");
+    daVedere = !daSolo();
+    if (mobile() || riquadroStretto() || (chiusoDaTe && daSolo())) btnPannello.classList.add("novita-file");
     else apriSezione("anteprima");
   }
   window.addEventListener("jack-invio-finito", () => { haScritto = false; });
+  // Finita una risposta che arrivava dalla diretta. Quello che Jack ha cambiato mentre eri altrove qui non l'ha detto nessuno: si chiede adesso al PC,
+  // e vale come detto adesso. Col pannello chiuso si rilegge aprendolo.
+  window.addEventListener("jack-seguita", async () => {
+    haScritto = false;
+    if (!sessione) return;
+    if (!aperto()) { contateDi = ""; cartelleEd = new Map(); baseQuando = 0; cambiata = true; return; }
+    const prima = new Map(modificheViste.map((f) => [f.percorso, f.quando]));
+    if (!(await leggiModifiche(true))) return;
+    const ora = new Map(modificheViste.map((f) => [f.percorso, f]));
+    for (const p of new Set([...prima.keys(), ...ora.keys()])) {
+      if (ora.get(p)?.quando !== prima.get(p)) fileDiJack({ percorso: p, azione: ora.get(p)?.stato === "eliminato" ? "elimina_file" : "" });
+    }
+    haScritto = false;
+  });
 
   // Jack ha cambiato un file: l'anteprima si aggiorna da sola; una pagina nuova si apre da sola, se non ce n'e' gia' una.
   window.addEventListener("jack-file-pc", (e) => {
-    if (!sessione) return;
     let d;
     try { d = JSON.parse(e.detail); } catch { return; }
+    if (sessione) fileDiJack(d);
+  });
+  function fileDiJack(d) {
     const p = String(d.percorso || "");
     const via = d.azione === "elimina_file", html = /\.html?$/i.test(p) && !via;
     haScritto = true;
     fileCambiatoEd(p, via, true);
-    if (aperto() && vista === "modifiche") modifichePresto(p); else contaAnche(p);
+    if (aperto() && (vista === "modifiche" || laSegue())) modifichePresto(p); else contaAnche(p); // seguendo, il numero giusto lo sa solo il PC
     if (!WEB.test(p) || !COMPUTER) return;
     if (via) pagine = pagine.filter((x) => x !== p);
     if (html && d.nuovo && (!aperto() || (vista === "anteprima" && !pagine.includes(pagina)))) { faVedere(p); return; }
     if (html && !pagine.includes(p)) pagine = [...pagine, p];
     if (!aperto()) btnPannello.classList.add("novita-file");
     ricaricaPresto();
-  });
+  }
   // Jack chiede di mostrare una pagina (strumento mostra_anteprima).
   window.addEventListener("jack-anteprima", (e) => {
     if (!sessione || !COMPUTER) return;
@@ -2654,7 +2674,8 @@
     try { if (typeof d === "string") d = JSON.parse(d); } catch { return; }
     const v = { modifiche: "modifiche", terminale: "terminale", attivita: "attivita", browser: "anteprima", file: "codice" }[d?.sezione];
     if (!v || !sessione) return;
-    if (v === "terminale" && d.numero && COMPUTER && !mobile() && !riquadroStretto() && !scriviQui()) pan.mostraProgramma(Number(d.numero));
+    if (chiusoDaTe && laSegue()) btnPannello.classList.add("novita-file");
+    else if (v === "terminale" && d.numero && COMPUTER && !mobile() && !riquadroStretto() && !scriviQui()) pan.mostraProgramma(Number(d.numero));
     else apriSezione(v);
   });
   // Jack apre un file nell'editor (strumento mostra_nell_editor): al computer si apre da solo.
@@ -2666,7 +2687,7 @@
     if (!p) return;
     if (mobile()) { btnPannello.classList.add("novita-file"); return; }
     const scrivi = document.activeElement === edTesto && scriviQui();
-    if ((chiusoDaTe && haScritto) || riquadroStretto()) btnPannello.classList.add("novita-file"); // un programma nuovo lo apre da solo: come faVedere
+    if ((chiusoDaTe && daSolo()) || riquadroStretto()) btnPannello.classList.add("novita-file"); // un programma nuovo lo apre da solo: come faVedere
     else if (apriSezione("codice")) await caricaEditor(true);
     if (!sessione || attivoEd === p) return;
     if (sessioneEd !== sessione.id) azzeraEditor();

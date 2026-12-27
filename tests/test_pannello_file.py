@@ -603,6 +603,160 @@ await pausa(200);
 ver(!pan.querySelector(".pp-diff").hidden && chieste() === prima, "e finche' resta acceso non si rilegge niente", chieste() - prima);
 '''
 
+# ---------------------------------------------------------------- F8: una risposta chiesta dal telefono, o ripresa tornando nella sessione
+SEGUITA = r'''
+const cornice = pan.querySelector(".pp-anteprima iframe"), segno = () => uno("#btn-pannello-pc").classList.contains("novita-file"), conto = () => vista("modifiche").querySelector(".pp-conta")?.textContent || "";
+const elenco = pan.querySelector(".pp-elenco"), diff = pan.querySelector(".pp-diff"), leggo = (p) => !diff.hidden && diff.querySelector(".pd-nome").textContent === p, chatIn = uno("#input-messaggio");
+const novita = (v) => !!vista(v).closest(".novita"), chieste = () => PC.chieste.length, riga = (role, content) => ({ role, content, created_at: new Date().toISOString() });
+let ora = 100, invii = 0;
+window.addEventListener("jack-invio-finito", () => invii++);
+S.arriva({ t: "pronto", in_corso: [], attese: [] });
+const comincia = async (c, testo) => { S.inCorso[c] = { in_corso: true, testo, parziale: "", g: 0, n: 0, passi: [] }; S.arriva({ t: "inizio", c, u: testo }); if (c === conversazioneAttivaId) await finche(() => inviandoOra && chatSeguita === c); };
+const succede = (c, t, d) => S.arriva({ t, c, d: JSON.stringify(d) });
+const suPc = (p, testo, x = {}) => { PC.disco.s1[p] = testo; PC.come = { ...PC.come, [p]: { quando: ++ora, ...x } }; if (!PC.mod.s1.includes(p)) PC.mod.s1 = [...PC.mod.s1, p]; };
+const cambia = (p, testo, x) => { suPc(p, testo, x); succede("A", "file-pc", { azione: "scrivi_file", percorso: p, nuovo: x?.stato === "nuovo" }); };
+const finisce = async (c) => { S.chat[c] = [...S.chat[c], riga("user", S.inCorso[c].testo), riga("assistant", "Fatto.")]; delete S.inCorso[c]; S.arriva({ t: "fine", c, nuova: true }); await finche(() => !inviandoOra && !chatSeguita); await pausa(900); };
+
+// ---- il PC e' aperto su quella sessione, e scrivi dal telefono
+await vai("A");
+await menu("Modifiche");
+await finche(() => elenco.querySelector(".pp-file"));
+elenco.querySelector(".pp-file").click();
+await finche(() => leggo("app.js"));
+await comincia("A", "fammi il sito");
+for (const p of ["menu.css", "orari.js", "foto.js"]) cambia(p, "x\n", { stato: "nuovo" });
+ver(await finche(() => conto() === "5") && leggo("app.js"), "il numero segue i file che cambia, e il confronto resta", [conto(), diff.hidden]);
+await finisce("A");
+ver(conto() === "5" && leggo("app.js") && elenco.textContent.includes("orari.js"), "anche quando finisce", [conto(), diff.hidden]);
+ver(uno("#messaggi").textContent.includes("Fatto.") && !invii, "la risposta e' in chat, e per la voce e la coda non e' un invio di questa pagina", invii);
+
+await menu("File");
+await apriFile("app.js");
+await comincia("A", "cambia app.js");
+cambia("app.js", "nuovo\n");
+ver(await finche(() => casella.value === "nuovo\n") && statoFile() === "Salvato", "l'editor mostra il testo nuovo", casella.value);
+chatIn.focus();
+suPc("tris.py", "print('tris')\n");
+succede("A", "editor", { percorso: "tris.py" });
+ver(await finche(() => schede() === "app.js tris.py!") && document.activeElement === chatIn, "un file che Jack apre si apre, senza prendersi la tastiera", [schede(), document.activeElement?.id]);
+succede("A", "sezione", { sezione: "modifiche", numero: 0 });
+ver(await finche(() => davanti("modifiche")), "e una sezione anche");
+await finisce("A");
+
+await menu("Browser");
+await finche(() => cornice.src.includes("/index.html?v="));
+await comincia("A", "colori");
+let prima = cornice.src;
+cambia("stile.css", "body{color:red}\n");
+ver(await finche(() => cornice.src !== prima), "l'anteprima si ricarica");
+await pausa(600);
+prima = cornice.src;
+await finisce("A");
+ver(cornice.src === prima, "una volta sola: alla fine non si ricarica di nuovo");
+prima = [cornice.src, chieste()];
+await comincia("A", "ciao");
+await finisce("A");
+ver(cornice.src === prima[0] && chieste() - prima[1] === 1, "due chiacchiere: una richiesta al PC e l'anteprima resta ferma", chieste() - prima[1]);
+
+// ---- quello che e' successo mentre non ascoltavi
+await comincia("A", "rifai tutto");
+suPc("app.js", "tutto nuovo\n"); suPc("chi-siamo.html", "<p>noi</p>\n", { stato: "nuovo" }); suPc("stile.css", "body{color:blue}\n");
+await finisce("A");
+ver(cornice.src !== prima[0] && conto() === "7", "gli avvisi persi si recuperano alla fine: l'anteprima e il numero", [cornice.src === prima[0], conto()]);
+await menu("File");
+ver(await finche(() => albero().includes("chi-siamo.html")), "l'elenco dei file", albero());
+await apriFile("app.js");
+ver(await finche(() => casella.value === "tutto nuovo\n"), "e l'editor", casella.value);
+await menu("Modifiche");
+await finche(() => elenco.querySelector(".pp-file"));
+elenco.querySelector(".pp-file").click();
+await finche(() => leggo("app.js"));
+await comincia("A", "ancora");
+suPc("app.js", "terza volta\n");
+await finisce("A");
+ver(leggo("app.js") && diff.textContent.includes("terza volta"), "il confronto che leggi si rifa' li' dov'e'", diff.textContent);
+S.arriva({ t: "pronto", in_corso: [], attese: [] });
+suPc("ultimo.js", "x\n");
+S.chat.A = [...S.chat.A, riga("user", "dal telefono"), riga("assistant", "Fatto anche questo.")];
+S.arriva({ t: "pronto", in_corso: [], attese: [] });
+ver(await finche(() => conto() === "8") && leggo("app.js"), "anche una risposta finita mentre il collegamento mancava", conto());
+
+// ---- vai in un'altra sessione mentre Jack lavora, e torni
+await comincia("A", "lavoro lungo");
+await vai("B");
+ver(!inviandoOra && await finche(() => conto() === "1"), "andando in un'altra sessione la pagina e' subito libera, e il pannello e' il suo", [inviandoOra, conto()]);
+cambia("lontano.js", "x\n");
+succede("A", "sezione", { sezione: "terminale", numero: 0 });
+await pausa(600);
+ver(conto() === "1" && davanti("modifiche"), "le cose di un'altra sessione qui non entrano", [conto(), davanti("modifiche")]);
+Object.assign(S.inCorso.A, { parziale: "Intanto ho", n: 1 });
+await vai("A");
+ver(await finche(() => inviandoOra && uno("#messaggi").textContent.includes("Intanto ho")), "tornando subito la risposta continua sotto i tuoi occhi", uno("#messaggi").textContent.slice(-60));
+ver(await finche(() => conto() === "9"), "e il numero e' quello giusto", conto());
+cambia("vicino.js", "x\n");
+ver(await finche(() => conto() === "10"), "e continua a salire", conto());
+await finisce("A");
+
+// ---- il pannello che hai chiuso resta chiuso
+await menu("Browser");
+pan.querySelector(".pp-chiudi").click();
+await comincia("A", "apri le modifiche");
+succede("A", "sezione", { sezione: "modifiche", numero: 0 });
+succede("A", "editor", { percorso: "tris.py" });
+succede("A", "anteprima", { percorso: "chi-siamo.html" });
+await pausa(500);
+ver(pan.hidden && segno(), "chiuso da te, resta chiuso col segno", [pan.hidden, segno()]);
+suPc("a-pannello-chiuso.js", "x\n");
+await finisce("A");
+await menu("Browser");
+ver(await finche(() => cornice.src.includes("/chi-siamo.html?v=")) && await finche(() => conto() === "11"), "riaprendolo c'e' tutto", [cornice.src, conto()]);
+await vai("B"); await vai("A");
+pan.querySelector(".pp-chiudi").click();
+await vai("B"); await vai("A"); // entrandoci di nuovo non l'hai chiuso tu, adesso
+await comincia("A", "fammi vedere il gioco");
+succede("A", "editor", { percorso: "tris.py" });
+ver(await finche(() => davanti("codice") && schede().includes("tris.py!")), "se non l'hai chiuso tu si apre", [pan.hidden, schede()]);
+await finisce("A");
+
+// ---- la risposta dopo, scritta da qui, riparte pulita
+pan.querySelector(".pp-chiudi").click();
+chatIn.value = "mostrami la pagina";
+uno("#form-invio").requestSubmit();
+await finche(() => S.manda && inviandoOra);
+S.manda({ t: "anteprima", d: JSON.stringify({ percorso: "index.html" }) });
+ver(await finche(() => davanti("anteprima") && cornice.src.includes("/index.html?v=")), "chiesta da qui si apre anche se il pannello era chiuso", pan.hidden);
+S.finisci("Eccola.");
+await finche(() => !inviandoOra);
+
+// ---- nel programma per Windows, con un sito nel Browser
+let W = { schede: {}, n: 0 }, chatW = "";
+const sue = () => Object.values(W.schede).filter((x) => x.chat === chatW), messa = () => sue().find((x) => x.davanti);
+window.pywebview = { api: { collega_pc: 1, stato_pc: async () => ({ pc_id: "p1", configurato: true, stato: "collegato", utente: "" }), browser: async (c) => {
+  if (c.fai === "sessione") { chatW = c.chat; return { ok: true, davanti: messa()?.n || 0 }; }
+  const porta = (n) => { for (const x of sue()) x.davanti = x.n === n; };
+  if (c.fai === "nuova") { const n = ++W.n; W.schede[n] = { n, chat: chatW, titolo: "", url: c.url || "", icona: "", carica: false, errore: "", davanti: true }; porta(n); window.jackBrowser({ che: "scheda", ...W.schede[n] }); return { ok: true, n }; }
+  if (c.fai === "scegli") porta(c.n);
+  if (c.fai === "vai") { W.schede[c.n].url = c.url; window.jackBrowser({ che: "scheda", ...W.schede[c.n] }); }
+  return { ok: true };
+} } };
+window.dispatchEvent(new Event("pywebviewready"));
+await finche(() => pan.classList.contains("browser-vero") && chatW === "A");
+await window.pywebview.api.browser({ fai: "nuova", url: "https://esempio.it/orari" });
+await finche(() => pan.querySelector(".pb-scheda"));
+await comincia("A", "crea la galleria e aprila");
+cambia("galleria.html", "<p>foto</p>\n", { stato: "nuovo" });
+succede("A", "editor", { percorso: "tris.py" });
+succede("A", "sezione", { sezione: "terminale", numero: 0 });
+succede("A", "anteprima", { percorso: "galleria.html" });
+await pausa(800);
+ver(davanti("anteprima") && messa().url === "https://esempio.it/orari", "il sito che guardi resta davanti", [messa().url, JackCode.stato().vista]);
+ver(novita("codice") && novita("terminale"), "con un segno sulle altre sezioni");
+await finisce("A");
+ver(davanti("anteprima") && messa().url === "https://esempio.it/orari", "anche alla fine", [messa().url, JackCode.stato().vista]);
+await menu("File");
+ver(!novita("codice") && schede().includes("tris.py!"), "andandoci c'e' quello che voleva mostrarti", schede());
+'''
+
 # ---------------------------------------------------------------- F4, F9: «Esegui»
 ESEGUI = r'''
 const lanciati = () => PC.chieste.filter((x) => x.azione === "attivita_avvia").map((x) => x.comando), pulsanti = () => [".ec-esegui", ".ec-finestra"].map((x) => !pan.querySelector(x).hidden);
@@ -624,7 +778,7 @@ ver(JSON.stringify(await esegui("gioco.pyw")) === '["python3 \\"gioco.pyw\\"",fa
 ver(JSON.stringify(await esegui("server.js")) === '["node \\"server.js\\"",false]', "gli altri come prima", lanciati());
 '''
 
-GRUPPI = [("non salvati", NON_SALVATI), ("usate", USATE), ("anteprima", ANTEPRIMA), ("tastiera", TASTIERA), ("modifiche", MODIFICHE), ("numeri", NUMERI), ("spento", SPENTO), ("esegui", ESEGUI)]
+GRUPPI = [("non salvati", NON_SALVATI), ("usate", USATE), ("anteprima", ANTEPRIMA), ("tastiera", TASTIERA), ("modifiche", MODIFICHE), ("numeri", NUMERI), ("spento", SPENTO), ("seguita", SEGUITA), ("esegui", ESEGUI)]
 ok = True
 for nome, scenari in GRUPPI:
     if len(sys.argv) > 1 and sys.argv[1] not in nome:

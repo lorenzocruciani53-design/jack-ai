@@ -44,6 +44,7 @@ def chk(nome, condizione, extra=""):
 
 
 PEZZI = ["Ciao ", "dal ", "PC ", "e dal ", "telefono!"]
+PANNELLO: list[tuple[str, str]] = []  # quello che succede nel pannello di Jack Code mentre Jack risponde
 LENTO = {"pausa": 0.05}
 
 
@@ -52,9 +53,12 @@ async def modello_finto(messages, model, tools=None, **k):
     ultimo = str(messages[-1].get("content") or "")
     if "Titolo" in str(messages[0].get("content") or "")[:400] or "titolo" in ultimo[:200].lower():
         return {"choices": [{"message": {"content": "Chat di prova"}}]}
-    for p in PEZZI:
+    for i, p in enumerate(PEZZI):
         ai_router._evento("testo", p)
         await asyncio.sleep(LENTO["pausa"])
+        if i == len(PEZZI) - 2:
+            for tipo, dato in PANNELLO:
+                ai_router._evento(tipo, dato)
     return {"choices": [{"message": {"content": "".join(PEZZI)}}]}
 
 
@@ -190,6 +194,29 @@ time.sleep(0.3)
 m = c.get(f"/api/conversations/{conv}/messages").json()["messages"]
 chk("la risposta e' salvata lo stesso", len(m) == 6 and m[-1]["content"] == "".join(PEZZI), [x["content"] for x in m])
 
+# ---------------------------------------------------------------- il pannello di Jack Code: file cambiati, pagine e sezioni da aprire
+PANNELLO[:] = [("file-pc", '{"percorso": "index.html"}'), ("anteprima", '{"percorso": "index.html"}'), ("editor", '{"percorso": "app.py"}'),
+               ("sezione", '{"sezione": "modifiche"}'), ("attivita", '{"numero": 3}')]
+suoi = [t for t, _ in PANNELLO]
+del_pannello = lambda eventi: [(e["t"], e["d"]) for e in eventi if e["t"] in suoi and e.get("c") == conv]  # noqa: E731
+da_a, da_b = len(a.eventi), len(b.eventi)
+ev = invia("fammi il sito", conv)
+b.aspetta("fine", conv, dopo=da_b)
+chk("la pagina che ha scritto li riceve dalla sua risposta", [(e["t"], e["d"]) for e in ev if e["t"] in suoi] == PANNELLO, ev)
+chk("gli altri dispositivi in diretta", del_pannello(b.eventi[da_b:]) == PANNELLO, b.tipi(conv))
+a.aspetta("fine", conv, dopo=da_a)
+chk("e a lei non arrivano due volte", not del_pannello(a.eventi[da_a:]), a.eventi[da_a:])
+da_a = len(a.eventi)
+LENTO["pausa"] = 0.3
+with c.stream("POST", "/api/chat", data={"message": "e la galleria", "conversation_id": conv, "stream": "1", "pagina": "A"}) as r:
+    for riga in r.iter_lines():
+        if riga.startswith("data:") and json.loads(riga[5:])["t"] == "testo":
+            break  # passata a un'altra sessione
+a.aspetta("fine", conv, 15, da_a)
+chk("se se ne va e torna, anche lei in diretta", del_pannello(a.eventi[da_a:]) == PANNELLO, a.tipi(conv)[-12:])
+LENTO["pausa"] = 0.05
+time.sleep(0.3)
+
 # ---------------------------------------------------------------- riscrittura: gli altri ripartono da quel messaggio
 n_prima = len(b.eventi)
 invia("seconda domanda, riscritta", conv, tronca_da="2", tronca_testo="seconda domanda")
@@ -211,6 +238,7 @@ if ev[-1]["d"]["status"] == 200:
         [e["t"] for e in nuovi] == ["inizio", "fine"] and "u" not in nuovi[0], nuovi)
 else:
     chk("chat col PIN chiusa: non parte niente in diretta", not nuovi, nuovi)
+PANNELLO.clear()
 
 # ---------------------------------------------------------------- elenco: eliminata o rinominata altrove
 n_prima = len(b.eventi)

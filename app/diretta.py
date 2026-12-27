@@ -12,6 +12,8 @@ Eventi (campo "t", la chat in "c"):
 - reset  {g}: il testo scritto finora si cancella (Jack riparte)
 - stato  {d}: «Cerco sul web…»
 - schermo {d}: Jack ha cominciato a usare lo schermo di un PC, che si puo' guardare dal vivo (rotte_schermo.py)
+- file-pc, anteprima, editor, sezione, attivita {d}: il pannello di Jack Code (jackcode.js), come li riceve chi ha scritto. Non si
+         ricordano: chi arriva a meta' alla fine chiede al PC che cosa e' cambiato
 - fine   {nuova}: la risposta e' salvata (o fermata): chi mostra la chat la rilegge
 - lavora {c}: solo alla pagina che ha scritto, per il segno nel menu (stato-chat.js)
 - vista {c}: la chat finita e' stata aperta da qualche parte, il segno «ha finito» si toglie
@@ -32,6 +34,7 @@ DURATA = 15 * 60  # poi la connessione si chiude e la pagina si ricollega da sol
 MAX_PAGINE = 12  # pagine aperte per utente: oltre, si stacca la piu' vecchia
 CODA = 400  # eventi in attesa per pagina: una pagina che non legge piu' viene staccata (ricollegandosi si rimette in pari)
 MAX_PASSI = 40
+DEL_PANNELLO = ("file-pc", "anteprima", "editor", "sezione", "attivita")
 
 
 class Pagina:
@@ -142,7 +145,8 @@ def inizio(utente: str, chat: str, testo: str, *, pagina: str = "", privata: boo
 
 
 def pezzo(utente: str, chat: str, tipo: str, dato: str = "") -> None:
-    """Un evento della risposta in corso (testo, reset, stato, schermo-pc): lo si ricorda per chi arriva dopo e lo si manda."""
+    """Un evento della risposta in corso (testo, reset, stato, schermo-pc): lo si ricorda per chi arriva dopo e lo si manda.
+    Quelli del pannello di Jack Code si mandano e basta."""
     r = _RISPOSTE.get((utente, chat))
     if not r:
         return
@@ -166,6 +170,8 @@ def pezzo(utente: str, chat: str, tipo: str, dato: str = "") -> None:
         r["schermo"] = dato
         if not r["privata"]:
             _manda(utente, {"t": "schermo", "c": chat, "d": dato}, r["pagina"])
+    elif tipo in DEL_PANNELLO and not r["privata"]:
+        _manda(utente, {"t": tipo, "c": chat, "d": dato}, r["pagina"])
 
 
 def staccata(utente: str, chat: str) -> None:
