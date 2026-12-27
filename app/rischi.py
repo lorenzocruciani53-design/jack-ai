@@ -252,6 +252,57 @@ def nella_pagina(vista: dict, nomi, tipo: str, davanti: bool = False) -> str:
     return min(detti, key=(*GRAVI, "impegna", "tuo", "").index, default="")
 
 
+# Quello che non torna piu' (27/12/2026): prima di premerlo nel browser di Jack si chiede all'utente. «Elimina» da solo di solito mette nel cestino, e l'utente l'ha gia' chiesto: per quello no.
+_ACCOUNT = r"(?:account|profil[oi]|conto|utenza|identita digitale|profile|konto|benutzerkonto|nutzerkonto|kundenkonto|compte|cuenta|perfil|conta|rekening)"
+_NON_QUELLO = r"(?!\w)(?!\s+(?:collegat|salvat|suggerit|recent|linked|saved|connected|pubblicitar|di prova|demo)\w*)"
+_VIA_L_ACCOUNT = re.compile(rf"\b(?:{_FINISCE}|(?:elimin|cancell|rimuov|chiusur|disattivazion|delet|remov|eras|clos|losch|entfern|supprim|effac|borr|exclu|apag|verwijder|usun)\w*)\s+(?:di\s+|of\s+)?{_ARTICOLI}{{0,3}}(?:l'|dell'|del\s+|de\s+|du\s+)?{_ACCOUNT}{_NON_QUELLO}|"
+                            rf"\b{_ACCOUNT}\s+(?:loschen|schliessen|kundigen|entfernen|deaktivieren|verwijderen|sluiten|opzeggen)(?!\w)|\bdelete my (?:data|info)\b")
+_ACCOUNT_ALTROVE = re.compile(r"(?i)аккаунт|учетн|учётн|акаунт|обліков|профил|アカウント|退会|账号|账户|帐号|帐户|帳號|帳戶|注销|註銷|계정|탈퇴|חשבון|حساب|บัญชี|खात[ाे]|λογαριασμ|hesab|tài khoản|\bfiók|\bkont[ao]\b|\búčet|\bcont\b|\btil[ii]|\bkonton?\b")
+_NON_SI_RECUPERA = re.compile(r"\b(?:definitivamente|definitiv[aoei]|per sempre|irreversibil\w*|irrecuperabil\w*|irrevocabil\w*|"
+                              r"non (?:si |li |le |lo |la )?(?:puo|puoi|possono|potra|potrai|potranno|potrete|sara (?:piu )?possibile|e (?:piu )?possibile) (?:\w+ ){0,4}?(?:annullar?\w*|annullat\w|recuper\w+|ripristin\w+|tornare indietro|ripensarci)|"
+                              r"non (?:e|sono) (?:reversibil\w|recuperabil\w)|perderai (?:tutt\w|l'accesso|i |le |gli )|(?:andranno|andra|verranno|verra) pers\w|"
+                              r"permanently|permanent|forever|for good|irreversible|irrevocabl\w|(?:can ?not|can'?t|won'?t|will not) (?:\w+ ){0,3}?(?:undo|undone|recover\w*|restored?|reversed)|no undo|lose (?:all|access)|"
+                              r"endgultig\w*|unwiderruflich\w*|dauerhaft|fur immer|nicht (?:mehr )?(?:\w+ )?(?:ruckgangig|wiederhergestellt|wiederherstellen|widerrufen)|"
+                              r"definitivement|irrevocablement|pour toujours|ne (?:peut|pourra|pourrez|peuvent|pourront) (?:\w+ ){0,3}?(?:annul|recuper|restaur|revenir)\w*|"
+                              r"permanentemente|para siempre|no (?:se )?(?:puede|podra|podras|pueden|podran) (?:\w+ ){0,2}?(?:deshac|recuper|restaur|revert)\w*|"
+                              r"irreversivel|para sempre|nao (?:pode|podera|podem|sera possivel|e possivel) (?:\w+ ){0,3}?(?:desfeit|desfaz|recuper|restaur|revert)\w*|"
+                              r"definitief|voorgoed|voor altijd|niet ongedaan)(?!\w)")
+_IL_CESTINO = re.compile(r"\b(?:cestino|trash|bin|recycle bin|recentemente eliminati|eliminati di recente|recently deleted|papierkorb|corbeille|papelera|lixeira|prullenbak)\b")
+_SVUOTA = re.compile(r"\b(?:svuot|empty|leer|vide|vaci|esvazi|leeg)\w*")
+_NE_SPIEGA = re.compile(r"\W*(?:come|dove|quando|perche|cosa|che cosa|posso|si puo|how|where|when|why|what|can i|wie|wo|warum|comment|pourquoi|como|donde|por que)\b(?! se )")
+_DISDICE = re.compile(r"\b(?:disdi|disdett|recess|resili|kundig|rescind|terminate|baja\b)\w*")
+
+
+def puo_finire(nomi, tipo: str = "") -> bool:
+    """Un pulsante che elimina o disdice, o il «Sì» a una domanda: solo per questi si rilegge la pagina prima di premere."""
+    if str(tipo or "").strip().lower() in _CASELLE:   # una spunta da sola non elimina niente
+        return False
+    letti = [(n, piano(n).replace("ß", "ss")) for n in (str(x or "")[:120] for x in nomi) if n]
+    return any(_finisce(p, n) or _DISDICE.search(p) or _RISPONDE_SI.match(p) or re.match(rf"(?:{_FINISCE})(?!\w)", p) for n, p in letti)
+
+
+def per_sempre(vista: dict, nomi, tipo: str = "pulsante", davanti: bool = False) -> str:
+    """Che cosa si perde premendolo: "account" (l'account se ne va), "sempre" (e' scritto che non si torna indietro, o si svuota il cestino), "altro" (disdice, annulla un ordine, blocca una carta);
+    "" = niente, o qualcosa che si riprende."""
+    nomi = [str(n)[:120] for n in nomi if n and not _NE_SPIEGA.match(piano(n))]
+    if not puo_finire(nomi, tipo):
+        return ""
+    if davanti and all(_VIA_DI_FUGA.match(p := piano(n)) and len(p.split()) == 1 for n in nomi):   # «Annulla», «Chiudi»: esce dalla domanda
+        return ""
+    if nella_pagina(vista, nomi, tipo, davanti) != "elimina" and not any(_DISDICE.search(piano(n)) for n in nomi):
+        return ""
+    capo, chiesto = str(vista.get("capo") or "")[:120], f"{vista.get('davanti') or ''}. {vista.get('davanti_dice') or ''}"[:700] if davanti else ""
+    if not davanti and conferma_la_fine(capo, nomi):
+        chiesto = capo
+    detto, crudo = piano(" . ".join((*nomi, chiesto))).replace("ß", "ss"), " . ".join((*nomi, chiesto))
+    if _VIA_L_ACCOUNT.search(detto) or _ELIMINA_ALTROVE.search(crudo) and _ACCOUNT_ALTROVE.search(crudo):
+        return "account"
+    nel_cestino = _IL_CESTINO.search(piano(f"{str(vista.get('titolo') or '')[:60]} . {capo}"))
+    if _NON_SI_RECUPERA.search(detto) or _IL_CESTINO.search(detto) and _SVUOTA.search(detto) or nel_cestino and (_SVUOTA.search(detto) or pc_pagina.distrugge(detto)):
+        return "sempre"
+    return "altro" if any(f.search(detto) for f in (_CHIUDE_COSA_SUA, _NON_TORNA, _CONFERMA_LA_FINE, _DISDICE)) and "newsletter" not in detto else ""
+
+
 # Davanti c'e' «Termini e condizioni», e sotto solo «Avanti»: premerlo e' accettare (aci.it, 27/12/2026).
 _PATTI = re.compile(r"^\W*(?:(?:accett\w*|legg\w*|prima di (?:continuare|iniziare)|aggiornamento de\w*|nuov[ie]|i nostri|le nostre|our|updated?|new|accept|review) (?:i |le |gli |il |la |the |our |to )?)?"
                     r"(?:termini|condizioni(?! (?:meteo|del (?:mare|tempo|traffico)))|termini,|contratto|informativa(?: sul(?:la|l')?)?(?: privacy| trattamento)?|privacy(?: policy)?|consenso|terms|user agreement|license agreement|licenza d'uso|conditions generales|nutzungsbedingungen|terminos|termos)\b")

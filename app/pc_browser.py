@@ -91,6 +91,14 @@ class Domanda(ErroreBrowser):
     """La pagina ha aperto una finestrella (OK / Annulla): finche' non le si risponde non fa altro."""
 
 
+class DaChiedere(ErroreBrowser):
+    """Quello che si perde per sempre lo decide l'utente (27/12/2026): il server glielo chiede e rimanda lo stesso gesto con «comando_ok» (permessi_pc.dopo)."""
+
+    def __init__(self, che: str, sito: str, nome: str, domanda: str = ""):
+        super().__init__(f"NON CLICCATO: «{nome[:60]}» poi non si puo' annullare. Chiedi prima all'utente se e' proprio quello che vuole.")
+        self.in_piu = {"permesso": "elimina", "che": che, "dove": sito, "riga": nome[:120], "domanda": " ".join(domanda.split())[:300]}
+
+
 # Riquadri di pubblicita': solo rumore.
 # Statistiche e pubblicita': il sito le chiama di continuo, e con la pagina che serve non c'entrano. Non si aspettano.
 _STATISTICHE = re.compile(r"(?i)^(data|blob|chrome-extension):|google-?analytics|googletagmanager|googlesyndication|doubleclick|adservice|gstatic\.com/(cast|cv)|"
@@ -1525,6 +1533,10 @@ def _rispondi(m: dict, si: bool, testo: str | None = None) -> None:
         _all_utente(m)
         raise ErroreBrowser(f"NON CONFERMATO: «{d['testo'][:120]}» paga o compra, e Jack non lo fa mai. Di' all'utente che quella conferma "
                             f"la da' lui, {_dove_sta(m)}.")
+    if si and d.get("tipo") not in ("alert", "beforeunload") and not m.get("si_elimina"):
+        qui = str((m.get("vista") or {}).get("url") or "")
+        if che := rischi.per_sempre({"davanti": str(d.get("testo") or ""), "url": qui}, ("OK",), "pulsante", True):
+            raise DaChiedere(che, _sito_di(qui), "OK", str(d.get("testo") or ""))
     _cdp("Page.handleJavaScriptDialog", {"accept": si, **({"promptText": testo} if testo is not None else {})}, m["sessione"], 10)
     pag["domanda"] = None
 
@@ -1922,6 +1934,21 @@ def _permesso(vero: str, detto: str, m: dict, confermato: bool, nomi=(), tipo: s
     if pc_pagina.MANDA.search(vero) and not confermato and not pc_pagina.MANDA.search(str(detto or "")):
         raise ErroreBrowser(f"NON CLICCATO: quel pulsante manda qualcosa («{vero[:60]}»). Rifallo col suo nome intero e con «manda_a» (a chi): "
                             "l'app chiede la conferma all'utente.")
+    if not confermato:
+        _per_sempre(m, (vero, *nomi), tipo)
+
+
+def _per_sempre(m: dict, nomi, tipo: str = "") -> None:
+    """«Elimina definitivamente», «Chiudi account», «Sì» sotto a «Vuoi eliminare l'account?»: prima il si' dell'utente. La pagina si rilegge: la domanda puo' essersi aperta dopo l'ultima volta."""
+    if m.get("si_elimina") or not rischi.puo_finire(nomi, tipo):
+        return
+    vista = _leggi_pagina(m)
+    if che := rischi.per_sempre(vista, nomi, tipo or "pulsante", bool(vista.get("davanti"))):
+        raise DaChiedere(che, _sito_di(vista.get("url")), next((str(n) for n in nomi if n), ""), f"{vista.get('davanti_dice') or vista.get('davanti') or ''}" if vista.get("davanti") else "")
+
+
+def _sito_di(url) -> str:
+    return re.sub(r"(?i)^(?:[a-z]+://)?(?:www\.)?", "", str(url or "")).split("/")[0].split("?")[0][:80]
 
 
 def _torna_dove_era(m: dict, a: dict) -> dict | None:
@@ -2219,6 +2246,13 @@ _NON_SI_APRE = (("NAME_NOT_RESOLVED", "l'indirizzo non esiste (forse e' scritto 
 _PIENO = (429, 502, 503, 504)   # «troppe richieste», «torna tra poco»: quasi sempre passa in qualche secondo
 
 
+def _con_o_senza_www(url: str) -> str:
+    """Lo stesso indirizzo con «www.» davanti, o senza: certi siti rispondono solo in uno dei due modi (normattiva.it e sda.it, 27/12/2026). "" = non e' il caso."""
+    if not (m := re.match(r"(https?://)([\w-]+(?:\.[\w-]+)*\.[a-z]{2,24})(?=[/?#]|$)(.*)$", url, re.I | re.S)) or m[2].lower().endswith((".localhost", ".local", ".test", ".internal")):
+        return ""
+    return m[1] + (m[2][4:] if m[2].lower().startswith("www.") else "www." + m[2]) + m[3]
+
+
 def _riprova(m: dict, pag: dict, dove: str) -> None:
     """Il sito e' pieno, e una persona aspetterebbe un attimo e ricaricherebbe: anche Jack. Prima si arrendeva, e andava a cercare la risposta su un altro sito (24/12/2026)."""
     for pausa in (2.5, 5.0):
@@ -2260,6 +2294,9 @@ def _apri(m: dict, a: dict) -> dict:
         if pag.pop("trattiene", False):
             cornice.esito(segno, 1)
             raise _Trattiene()
+        if any(x in str(esito.get("errorText") or "") for x in ("NAME_NOT_RESOLVED", "CONNECTION_REFUSED", "CERT_COMMON_NAME")) and (altro := _con_o_senza_www(dove)):
+            if not (con_altro := _cdp("Page.navigate", {"url": altro}, m["sessione"], 40)).get("errorText"):
+                esito, dove = con_altro, altro
         pag["resta"], errore = False, str(esito.get("errorText") or "")
         if errore and "ABORTED" not in errore:
             cornice.esito(segno, 2)
@@ -2834,6 +2871,8 @@ def _non_manda(campo: dict, a: dict, m: dict, spazio: bool = False) -> None:
         _paga(m, "", (nome, *(campo.get("nomi") or ())), "pulsante")
     if t not in _SI_PREME and campo.get("preme") and not spazio:
         _paga(m, str(campo["preme"][0]), campo["preme"], "pulsante")
+        if not a.get("confermato"):
+            _per_sempre(m, campo["preme"], "pulsante")
     lettera = campo.get("lettera") and any(pc_pagina.MANDA.search(str(n)) for n in campo.get("preme") or ())
     if (t == "area di testo" and parole_pc.MESSAGGIO.search(nome) or lettera and not spazio) and not a.get("confermato"):
         raise ErroreBrowser(f"NON MANDATO: Invio in «{nome[:60]}» manderebbe il messaggio. Il testo è scritto; per mandarlo rifai l'azione con «manda_a» (a "
@@ -3103,6 +3142,7 @@ def _azione(nome: str, m: dict, a: dict) -> dict:
         return pc_guida.esegui(sys.modules[__name__], m, a)
     _fuoco(m, True)
     m["gesto_mio"] = True   # se era a meta' di una guida («Fallo tu»), dopo la pagina torna all'utente (pc_guida.esegui)
+    m["si_elimina"] = bool(a.get("comando_ok"))   # il si' dell'utente vale per questo gesto: per gli altri lo tiene il server
     pag = _STATO["cdp"].pagina(m["sessione"])
     if pag["domanda"] and pag["domanda"]["tipo"] == "alert":  # rimasta li' da prima: c'e' solo «OK»
         pag["detti"].append(pag["domanda"]["testo"])
@@ -3261,7 +3301,7 @@ def _esegui(azione: str, a: dict) -> dict:
             ricordo.non_c_e(a["nome"], m.get("vista"))
         if str(exc) == _CHIUSA:
             return {"ok": False, "errore": "La scheda dove lavoravi si è chiusa proprio adesso (l'ha chiusa l'utente, o il sito): guarda dove sei con pc_browser_elementi, e se serve riaprila con pc_browser_apri."}
-        return {"ok": False, "errore": str(exc)}
+        return {"ok": False, "errore": str(exc), **getattr(exc, "in_piu", {})}
     except Exception as exc:  # noqa: BLE001 - un browser che non risponde non deve far cadere Jack
         return {"ok": False, "errore": f"Problema col browser di Jack ({exc.__class__.__name__}): riprova."}
 

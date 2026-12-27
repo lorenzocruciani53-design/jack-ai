@@ -62,6 +62,9 @@ def nella_pagina(e):
             "leggi": {"titolo": "Voli economici", "url": "https://voli.example/"}, "testo": "Roma-Londra 39 €", "cookie": "", "pdf": False}.get(che)
 
 
+non_apre = {}   # {indirizzo: l'errore del browser}
+
+
 def risposta(m):
     metodo, p = m["method"], m.get("params") or {}
     if metodo == "Target.createTarget":
@@ -77,6 +80,8 @@ def risposta(m):
         return {"windowId": int(p["targetId"][1:]), "bounds": {}}
     if metodo == "Runtime.evaluate":
         return {"result": {"value": nella_pagina(p["expression"])}}
+    if metodo == "Page.navigate" and p["url"] in non_apre:
+        return {"errorText": non_apre[p["url"]]}
     if metodo == "Page.createIsolatedWorld":
         return {"executionContextId": 7}
     if metodo == "Input.insertText" and pagina["attivo"] is not None:
@@ -137,6 +142,20 @@ e = pc_browser.esegui("browser_apri", {"mano": 1, "url": "voli economici Roma Lo
 ver("duckduckgo.com/?q=voli+economici" in [c for c in comandi if c[0] == "Page.navigate"][-1][1]["url"],
     "parole invece di un indirizzo: una ricerca")
 ver(sum(1 for c in comandi if c[0] == "Target.createTarget") == 1, "la stessa mano riusa la sua finestra")
+
+# --- un sito che risponde solo con «www.» davanti, o solo senza (27/12/2026)
+for scritto, errore, giusto in (("https://pacchi.example/dove?n=1", "net::ERR_NAME_NOT_RESOLVED", "https://www.pacchi.example/dove?n=1"), ("https://www.leggi.example", "net::ERR_CERT_COMMON_NAME_INVALID", "https://leggi.example")):
+    non_apre[scritto] = errore
+    e = pc_browser.esegui("browser_apri", {"mano": 1, "url": scritto})
+    ver(e.get("ok") and [c[1]["url"] for c in comandi if c[0] == "Page.navigate"][-2:] == [scritto, giusto], f"{scritto} non si apre: si prova {giusto}", e)
+non_apre.update({"https://chiuso.example": "net::ERR_NAME_NOT_RESOLVED", "https://www.chiuso.example": "net::ERR_NAME_NOT_RESOLVED", "https://spento.example": "net::ERR_INTERNET_DISCONNECTED"})
+e = pc_browser.esegui("browser_apri", {"mano": 1, "url": "https://chiuso.example"})
+ver(not e.get("ok") and "www.chiuso" not in e["errore"], "se non c'e' nemmeno cosi', si dice quello che si era cercato", e)
+prima = len(comandi)
+ver(not pc_browser.esegui("browser_apri", {"mano": 1, "url": "https://spento.example"}).get("ok") and sum(c[0] == "Page.navigate" for c in comandi[prima:]) == 1, "senza internet non si riprova per niente")
+ver([pc_browser._con_o_senza_www(u) for u in ("http://127.0.0.1:8000/", "http://localhost:3000", "https://jack.localhost/", "about:blank", "https://1.2.3.4/", "file:///c:/a.b")] == [""] * 6, "gli indirizzi di casa restano come sono")
+non_apre.clear()
+pc_browser.esegui("browser_apri", {"mano": 1, "url": "voli.example"})
 
 # --- clicca: dentro la pagina, mai col cursore vero
 ELEMENTI[0]["v"] = "Roma"   # nella casella c'e' gia' qualcosa: con la casella vuota «Cerca» si prova qui sotto

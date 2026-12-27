@@ -58,6 +58,10 @@ FRASI = {
     "file-modifica": ("Modifico il file {}?", "Modifica"),
     "file-elimina": ("Elimino il file {}?", "Elimina"),
     "file-ripristina": ("Riporto {} com'era prima?", "Ripristina"),
+    # nei siti: quello che poi non si riprende (permessi_pc._per_sempre)
+    "sito-account": ("Chiudo il tuo account su {}?", "Elimina l'account"),   # «Chiudi», da solo, si scambia per «chiudi questo riquadro»
+    "sito-sempre": ("Elimino per sempre su {}?", "Elimina"),
+    "sito-altro": ("Premo {} su {}?", "Premi"),
     # i messaggi e le app collegate
     "messaggio": ("Mando questo messaggio?", "Manda"),
     "messaggio-a": ("Mando questo a {}?", "Manda"),
@@ -115,6 +119,7 @@ RISCHI = {
     "controlla-windows": "Può durare parecchi minuti.",
     "chat": "Non si può annullare.", "chat-code": "Non si può annullare.", "chat-titolo": "Non si può annullare.", "chat-una": "Non si può annullare.",
     "usa": "Può cancellare o cambiare cose nell'app.",
+    "sito-account": "Non si può annullare.", "sito-sempre": "Non si può annullare.", "sito-altro": "Non si può annullare.",
 }
 PERICOLOSO = "Comando pericoloso: può cancellare o cambiare molte cose."
 
@@ -389,6 +394,9 @@ def _che(d: dict) -> tuple | None:
         if strumento and d.get("dove"):
             return "usa", strumento[1], str(d["dove"])
         return (_CON_APP[azione],) if azione in _CON_APP else None if azione else ("app",)
+    if tipo == "sito":
+        che = f"sito-{d.get('che')}"
+        return (che, f"«{testo}»", str(d.get("dove") or "")) if che == "sito-altro" else (che if che in FRASI else "sito-sempre", str(d.get("dove") or ""))
     if tipo == "elimina":
         quante, cosa = int(d.get("quante") or 0), str(d.get("cosa") or "")
         if quante == 1:
@@ -421,6 +429,8 @@ def _sotto(d: dict, che: tuple) -> str:
     tipo, testo = d.get("tipo"), str(d.get("comando") or "")
     if tipo in ("schermo", "accendi", "elimina") or tipo == "sistema" and che[0] != "impostazione":
         return ""
+    if tipo == "sito":   # il pulsante vero, e la domanda che fa il sito
+        return "\n".join(x for x in ("" if che[0] == "sito-altro" else f"«{testo}»", str(d.get("domanda") or "")) if x)
     if tipo == "file" and che[0] != "file":
         percorso = testo.partition(f"{next(c for c in _SUI_FILE if testo.startswith(c + ' '))} ")[2]
         return "" if f"«{percorso}»" == che[1] else percorso
