@@ -1280,6 +1280,7 @@
               const r = await chiama(`/api/conversations/${c.id}`, { method: "DELETE" });
               if (!r.ok) return avviso(r.errore);
               conversazioni = conversazioni.filter((x) => x.id !== c.id);
+              chatVia([c.id]);
               disegnaArchiviate();
             },
           }))))
@@ -2118,8 +2119,10 @@
           },
         });
         if (!ok || !esito) return;
+        const prima = conversazioni;
         conversazioneAttivaId = null;
         await caricaElencoConversazioni();
+        chatVia(prima.filter((c) => !conversazioni.some((x) => x.id === c.id)).map((c) => c.id));
         await apriLaPrimaDisponibile();
         avviso(`Chat eliminate: ${esito.eliminate}.` + (esito.saltate ? ` ${esito.saltate} protette dal PIN non sono state toccate.` : ""));
       }, "pericolo")),

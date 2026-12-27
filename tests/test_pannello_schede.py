@@ -470,5 +470,65 @@ s.comando({"fai": "chiudi", "n": x["n"]})
 dopo = s.rispondi({"fai": "nuova", "chat": "c"})["bersaglio"]
 ver(s.schede[s.scelta["c"]]["bersaglio"] == dopo, "chiusa la sua pagina, la guida e' finita")
 
+# ---------------------------------------------------------------- mentre Jack pensa l'utente apre un'altra sessione, o la Chat
+def si_ospita(s, chat, **c):
+    return s.rispondi({"fai": "ospita", "chat": chat, **c})["si"]
+
+
+def altrove(s, d, chat="b"):
+    """L'utente va in un'altra sessione; ritorna da dove cominciano le notizie."""
+    s.comando({"fai": "sessione", "chat": chat, "mostra": True})
+    return len(d)
+
+
+s, d = nuove("a")
+ver(si_ospita(s, "a") and not si_ospita(s, "mai vista"), "la sessione aperta si', una mai vista qui no")
+da = altrove(s, d)
+ver(si_ospita(s, "a", fermo=30.0), "Jack ci lavora anche se intanto l'utente guarda un'altra sessione")
+ver(not si_ospita(s, "a", fermo=3600.0) and si_ospita(s, "b", fermo=3600.0), "chi non tocca il PC da un'ora chiede dal telefono: come prima, solo quella aperta")
+sua = s.rispondi({"fai": "nuova", "chat": "a"})["bersaglio"]
+x = next(iter(s.schede.values()))
+ver(sua and sua == x["bersaglio"] and s.scelta == {"a": x["n"]} and x["v"].Left == sb.FUORI and x["v"].Visible, "la scheda nasce fuori vista, e sveglia", s.scelta)
+ver(not [e for e in d[da:] if e["che"] == "apri"], "e il pannello non si apre sull'altra sessione", d[da:])
+s.pagina_nuova()
+s.finestra.native.webview.CoreWebView2.ContentLoading(None, None)
+ver(si_ospita(s, "a") and mani(s, "lavora", x)["ok"], "nemmeno la Chat la ferma")
+da = altrove(s, d, "a")
+s.comando(POSTO)
+ver([e["che"] for e in d[da - 2:da]].count("apri") == 1 and x["v"].Left == 500, "tornando nella sessione si trova il pannello aperto dove lavora Jack", d[da - 3:])
+altrove(s, d)
+da = altrove(s, d, "a")
+ver(d[da - 1]["che"] == "scheda", "una volta sola: se poi l'utente lo chiude resta chiuso", d[da - 1])
+altrove(s, d)
+mani(s, "mostra", x)
+s.comando({"fai": "sessione", "chat": "a", "mostra": False})
+ver(d[-1]["che"] == "scheda", "nella finestra stretta il pannello non c'e'", d[-1])
+altrove(s, d, "a")
+ver(d[-1] == {"che": "apri", "chat": "a"}, "si apre appena c'e' posto", d[-1])
+altrove(s, d)
+mani(s, "mostra", x)
+mani(s, "chiudi", x)
+da = altrove(s, d, "a")
+ver(not [e for e in d[-2:] if e["che"] == "apri"], "se intanto Jack ha finito e chiuso, non si apre niente", d[-2:])
+s.comando({"fai": "sessione", "chat": "nuova", "mostra": True})
+s.comando({"fai": "sessione", "chat": "b", "mostra": True})
+ver(not si_ospita(s, "nuova"), "la bozza non e' una sessione")
+
+# ---------------------------------------------------------------- le sessioni cancellate
+s, d = nuove("a")
+apri(s, "https://verdolini.it/"), apri(s, "https://altro.it/")
+altrove(s, d)
+resta = apri(s, "https://terzo.it/")
+s.comando({"fai": "dimentica", "chat": ["a", "mai vista"]})
+ver(list(s.schede) == [resta["n"]] and s.scelta == {"b": resta["n"]} and not si_ospita(s, "a"), "le loro pagine si chiudono, le altre restano", s.scelta)
+
+# ---------------------------------------------------------------- la tastiera
+fuoco = []
+resta["v"].Focus = lambda: fuoco.append(1)
+s.comando({"fai": "vai", "n": resta["n"], "url": "https://terzo.it/due", "quieta": True})
+ver(not fuoco, "l'anteprima che si aggiorna non ruba la tastiera a chi scrive in chat")
+s.comando({"fai": "vai", "n": resta["n"], "url": "https://terzo.it/tre"})
+ver(fuoco == [1], "un indirizzo scritto dall'utente si': adesso legge la pagina")
+
 print("TUTTO OK" if ok else "QUALCOSA NON VA")
 sys.exit(0 if ok else 1)

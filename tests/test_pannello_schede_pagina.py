@@ -36,6 +36,7 @@ window.pywebview = { api: { collega_pc: 1, stato_pc: async () => ({ pc_id: "p1",
     if (c.da && W.scelta[c.da]) { sue(c.da).forEach((x) => { x.chat = c.chat; }); W.scelta[c.chat] = W.scelta[c.da]; delete W.scelta[c.da]; }
     W.chat = c.chat;
     sue(c.chat).forEach((x) => dice(x.n));
+    if (W.daAprire === c.chat && c.mostra) { W.daAprire = ""; window.jackBrowser({ che: "apri", chat: c.chat }); }   // ci ha lavorato Jack mentre l'utente era altrove
     return { ok: true, davanti: W.scelta[c.chat] || 0 };
   }
   if (c.fai === "nuova") return { ok: true, n: nasce(W.chat, { url: c.url || "" }) };
@@ -150,6 +151,38 @@ ver(await finche(() => siVede(nota)) && !siVede(aprila), "una finestra vuota: ap
 dice(qui, { fermata: "" });
 window.jackBrowser({ che: "avviso", chat: "nuova", testo: "Ci sono già 20 schede aperte: chiudine qualcuna." });
 ver(await finche(() => document.body.textContent.includes("Ci sono già 20 schede aperte: chiudine qualcuna.")), "un link che non si puo' aprire lo dice");
+
+// ---- si torna in una sessione dove intanto Jack ha aperto un sito: il pannello si apre, anche se era chiuso
+await apriConversazione("vecchia");
+await finche(() => ultimo("sessione").chat === "vecchia");
+if (!pan.hidden) pan.querySelector(".pp-chiudi").click();
+await inCasa();
+pan.querySelector(".pp-chiudi").click();
+nasce("vecchia", { url: "https://ordini.it/" });
+await pausa(60);
+ver(pan.hidden, "nell'altra sessione non cambia niente");
+W.daAprire = "vecchia";
+await apriConversazione("vecchia");
+ver(await finche(() => !pan.hidden && campo.value === "https://ordini.it/"), "tornando si vede dove ha lavorato", [pan.hidden, campo.value]);
+await pausa(300);
+ver(!pan.hidden, "e resta aperto");
+
+// ---- una sessione cancellata: le sue pagine si chiudono, ma solo se il server l'ha cancellata davvero
+window.confermaDecidi = window.chiediConferma = async () => true;
+S.su["/api/conversations/nata1"] = () => J({ detail: "Riprova." }, 503);
+await eliminaConversazione("nata1");
+ver(!ultimo("dimentica") && conversazioni.some((c) => c.id === "nata1"), "non riuscita: la sessione torna in elenco, con le sue pagine", ultimo("dimentica"));
+S.su["/api/conversations/nata1"] = () => J({ ok: true });
+await eliminaConversazione("nata1");
+ver(String(ultimo("dimentica")?.chat) === "nata1", "riuscita: si chiudono", ultimo("dimentica"));
+const tmp = conversazioni.find((c) => c.temporanea).id;
+await JackTemporanee.chiudi(tmp);
+ver(String(ultimo("dimentica").chat) === tmp, "e quelle di una sessione temporanea quando sparisce", ultimo("dimentica"));
+progetti.push({ id: "orto", name: "Orto", tipo: "codice" });
+conversazioni.push(...["o1", "o2"].map((id) => ({ id, title: id, project_id: "orto", updated_at: adesso() })));
+S.su["/api/projects/orto"] = () => J({ ok: true });
+await eliminaProgetto(progetti.at(-1), true);
+ver(String(ultimo("dimentica").chat) === "o1,o2", "e quelle di un progetto cancellato con le sue chat", ultimo("dimentica"));
 '''
 
 righe = pagina_vera.prova(SCENARI, miei=("pannello-browser.js", "jackcode.js", "chat-messaggi.js"), code=True)

@@ -64,10 +64,12 @@ def chiedi(cosa: dict, attesa: float = ATTESA) -> dict | None:
 
 
 def ospita(chat: str) -> bool:
-    """La finestra di Jack ha aperta la sessione di quella chat, e puo' mostrarne il browser?"""
+    """La finestra di Jack puo' far vedere il browser di quella sessione? Se e' quella aperta, o se l'utente c'e' gia' stato e adesso guarda altro:
+    ma solo se e' davanti al PC (da quanto non lo tocca lo dice mano.py). Dal telefono no, li' si guarda lo schermo."""
     if not chat or not _canale().exists():
         return False
-    return bool((chiedi({"fai": "ospita", "chat": chat}, 2) or {}).get("si"))
+    from . import mano
+    return bool((chiedi({"fai": "ospita", "chat": chat, "fermo": mano._fermo_da()}, 2) or {}).get("si"))
 
 
 def scheda_nuova(chat: str) -> str:

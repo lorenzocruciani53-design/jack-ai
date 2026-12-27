@@ -84,6 +84,9 @@ window.PannelloCode = (function () {
       disegna();
     };
 
+    // Una sessione cancellata non la riapre piu' nessuno: le sue pagine si chiudono.
+    window.addEventListener("jack-chat-via", (e) => chiedi({ fai: "dimentica", chat: e.detail }));
+
     // Le schede si aggiornano sul posto: rifarle a ogni notizia (il titolo, il caricamento) farebbe perdere il clic fatto in quell'istante.
     const pezzi = new Map();
     const piu = el("button", "icona-azione pb-piu", IC.piu);

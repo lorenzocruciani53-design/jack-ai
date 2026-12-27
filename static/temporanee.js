@@ -230,6 +230,7 @@
     const v = voci.get(id) || await leggiVoce(id);
     if (conCopia && v?.copia) buttaCopia(v);
     voci.delete(id);
+    chatVia([id]);
     buttaChiave(id);
     for (const f of v ? fileDella(v) : []) { const u = indirizzi.get(f.url); if (u) { indirizzi.delete(f.url); URL.revokeObjectURL(u); } }
     conversazioni = conversazioni.filter((c) => c.id !== id);

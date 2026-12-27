@@ -29,6 +29,7 @@ from urllib.parse import quote_plus
 FUORI = -20000          # una scheda che non si vede ma lavora sta qui: nascosta davvero, il motore smetterebbe di disegnarla
 LAVORO = 120            # secondi: per tanto una scheda usata da Jack resta sveglia anche se non si vede
 MASSIMO = 20
+VICINO = 300            # secondi: chi non tocca il PC da piu' tempo di cosi' chiede dal telefono
 _CORNICE = 0x08080088   # lo stile delle finestre di app/cornice.py (a strati, sempre sopra, senza fuoco): stanno sopra a tutto apposta
 _SITO = re.compile(r"(?i)^https?://[^\s]+$")
 _CERCA = "https://www.google.com/search?q="
@@ -89,6 +90,7 @@ class Schede:
         self.posto: tuple | None = None       # dove sta il riquadro (pixel veri); None = nascosto
         self.coperto = False                  # un menu di Jack ci sta sopra: si vede la foto al posto della scheda
         self.scala = 1.0                      # quanto e' ingrandito lo schermo
+        self.viste: set[str] = set()          # le sessioni gia' viste in questa finestra: Jack ci lavora anche mentre l'utente guarda altro
         self.guide: dict[str, float] = {}     # le sessioni dove l'utente segue una guida di Jack («clicca qui»), e da quando non se ne sa piu' niente
         threading.Thread(target=self._riposa, daemon=True, name="jack-schede").start()
 
@@ -359,6 +361,12 @@ class Schede:
         self._disponi()
         self._stato(s)
 
+    def _apri(self, s: dict) -> None:
+        """Il pannello si apre da solo sulla scheda dove lavora Jack: adesso, o quando l'utente torna in quella sessione."""
+        s["apri"] = s["chat"] != self.chat or not self.mostra
+        if not s["apri"]:
+            self.dillo({"che": "apri", "chat": s["chat"]})
+
     def _dove(self, s: dict) -> dict:
         """Dove si vede la pagina, per la freccia di Jack: i pixel veri dello schermo, che sono quelli della cornice. {} = non e' la scheda davanti,
         la finestra e' ridotta a icona, o nel mezzo ce n'e' un'altra: li' la freccia indicherebbe quella."""
@@ -430,6 +438,8 @@ class Schede:
             return {"ok": True, "foto": self._foto(n)}
         if fai == "svuota":
             return {"ok": self._svuota()}
+        if fai == "dimentica":
+            return self._fa(lambda: self._dimentica([str(x) for x in c.get("chat") or []]))
         s = self.schede.get(n)
         if not s or s["chat"] != self.chat:
             return {"ok": False}
@@ -447,7 +457,8 @@ class Schede:
         elif fai == "vai":
             self._vai(s, indirizzo(c.get("url")))
             self._viva(s)
-            s["v"].Focus()
+            if not c.get("quieta"):   # l'anteprima che si apre mentre l'utente scrive in chat: la tastiera resta li'
+                s["v"].Focus()
         elif fai == "ricarica" and s["spenta"]:
             self._viva(s)
         elif not m:
@@ -509,11 +520,22 @@ class Schede:
                     s["chat"] = chat
             self.scelta[chat] = self.scelta.pop(da)
         self.chat, self.mostra = chat, mostra
+        if mostra and chat != "nuova":
+            self.viste.add(chat)
         self._disponi()
-        for s in list(self.schede.values()):
-            if s["chat"] == chat:
-                self._stato(s)
+        sue = [s for s in self.schede.values() if s["chat"] == chat]
+        for s in sue:
+            self._stato(s)
+        if mostra and [s for s in sue if s.pop("apri", False)]:   # ci ha lavorato Jack mentre l'utente era altrove
+            self.dillo({"che": "apri", "chat": chat})
         return {"ok": True, "davanti": self.scelta.get(chat, 0)}
+
+    def _dimentica(self, chat: list[str]) -> dict:
+        """Sessioni cancellate: le loro pagine non le riaprirebbe piu' nessuno, con dentro gli accessi dell'utente."""
+        self.viste.difference_update(chat)
+        for n in [n for n, s in self.schede.items() if s["chat"] in chat]:
+            self._chiudi(n)
+        return {"ok": True}
 
     def _posto(self, c: dict) -> dict:
         """Il riquadro nella pagina, in pixel suoi; «dpr» li fa diventare quelli dello schermo."""
@@ -549,14 +571,18 @@ class Schede:
             return ""
 
     # ---- quello che chiedono le mani di Jack (app/pannello.py)
+    def _ospita(self, chat: str) -> bool:
+        """La sessione aperta, o una gia' vista qui: intanto l'utente e' andato a guardare altro, e tornando trova tutto al suo posto."""
+        return bool(chat) and (self.mostra if chat == self.chat else chat in self.viste)
+
     def rispondi(self, c: dict) -> dict:
         fai, chat = c.get("fai"), str(c.get("chat") or "")
-        if fai == "ospita":
-            return {"si": bool(chat) and chat == self.chat and self.mostra}
-        if fai == "nuova" and chat and chat == self.chat and self.mostra:
+        if fai == "ospita":   # chi chiede dal telefono guarda lo schermo del PC: li' una scheda fuori vista non si vedrebbe
+            return {"si": self._ospita(chat) and (chat == self.chat or float(c.get("fermo") or 0) < VICINO)}
+        if fai == "nuova" and self._ospita(chat):
             s = self._fa(lambda: self._nuova(chat, davanti=not self._guida(chat), jack=True))
             s["pronta"].wait(10)
-            self.dillo({"che": "apri", "chat": chat})   # il pannello si apre da solo sulla scheda dove lavora Jack
+            self._apri(s)
             return {"bersaglio": s["bersaglio"]}
         if fai == "fine_guida":
             return {"ok": bool(self.guide.pop(chat, None))}
@@ -577,8 +603,7 @@ class Schede:
             elif self._guida(s["chat"]) and self.scelta.get(s["chat"]) != s["n"]:
                 return {"ok": False}
             self._fa(lambda: self._davanti(s))
-            if s["chat"] == self.chat and self.mostra:
-                self.dillo({"che": "apri", "chat": s["chat"]})
+            self._apri(s)
             return {"ok": True}
         if s and fai == "figlia":   # il clic di Jack ha aperto una scheda? Si dice una volta sola. Una nata prima di «dal» l'ha aperta l'utente: e' sua
             nata, quando = s.pop("figlia", None) or (None, 0.0)
