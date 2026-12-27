@@ -90,6 +90,15 @@ def in_tre_e_avanti(stato: dict) -> tuple[str, dict] | None:
     elenco = (stato.get("elenchi_pc") or {}).get(chi) or {}
     avanti = [v[1] for v in elenco.values() if v[0] == "pulsante" and re.fullmatch(r"\W*(?:avanti|continua|prosegui|next|continue|weiter|siguiente|suivant|seguinte|continuar|continuer)\W*", liscio(v[1] or ""))]
     campi = [v for v in elenco.values() if v[0] in (*_CAMPI, "menu a tendina", "casella", "scelta")]
+    if not campi and stato.get("sconto_detto") and not stato.get("tornato_al_modulo"):   # ha letto le quote, e il modulo e' una pagina indietro: ci torna l'app (l'AI qui si fermava a raccontare)
+        pagine = (stato.get("pagine_link") or {}).get(chi) or {}
+        qui, letto = pagine.get((stato.get("dove_pc") or {}).get(chi) or "") or {}, liscio(str((stato.get("letti_pc") or [""])[-1])[:20_000])
+        dietro = _il_suo_modulo(stato)
+        if dietro and dietro[0] == str(chi[2]) and sconto_chiesto._NE_PARLA.search(liscio(qui.get("da") or "")) and sconto_chiesto._CAMPO_CODICE.search(letto):
+            suoi = pagine.get(dietro[1], {}).get("campi") or []
+            if len(suoi) == 1 and modulo_a_posto._IN_QUANTI.match(suoi[0][1] or ""):
+                stato["tornato_al_modulo"] = True
+                return "pc_browser_apri", {"mano": int(chi[2]) if str(chi[2]).isdigit() else 1, "url": dietro[1]}
     if len(avanti) != 1 or len(campi) != 1:
         return None
     if stato.get("sconto_detto") and not any(sconto_chiesto._NE_PARLA.search(liscio(p.get("da") or "")) for p in ((stato.get("pagine_link") or {}).get(chi) or {}).values()):

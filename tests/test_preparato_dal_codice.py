@@ -324,6 +324,16 @@ for perche, s_ in (("non ha detto in quanti", in_tre("Bisogna iscriversi su camm
     ver(MV.in_tre_e_avanti(s_) is None, f"non va avanti se {perche}")
 chi_ = in_tre()["elenco_davanti"]
 ver(MV.in_tre_e_avanti(in_tre(sconto_detto=True, pagine_link={chi_: {"https://cammina.test/quote": {"titolo": "", "voci": {}, "da": "Quote e sconti", "campi": []}}})), "guardate le quote, va avanti")
+def alle_quote(**k):
+    s = in_tre(righe="1. link: Quote e sconti\n5. link: Iscriviti", sconto_detto=True, letti_pc=["In tre o piu' con un modulo solo si paga meno: scrivere INSIEME27 nella casella del codice sconto."])
+    c = s["elenco_davanti"]
+    s["dove_pc"] = {c: "https://cammina.test/quote"}
+    s["pagine_link"] = {c: {"https://cammina.test/iscriviti": {"titolo": "", "voci": {7: {"i": 7, "t": "pulsante", "n": "Avanti", "g": ""}}, "da": "Iscriviti", "campi": [("menu a tendina", "In quanti siete?")]},
+                            "https://cammina.test/quote": {"titolo": "", "voci": {}, "da": "Quote e sconti", "campi": []}}}
+    return {**s, **k}
+s_ = alle_quote()
+ver(APS.subito(s_) == ("pc_browser_apri", {"mano": 1, "url": "https://cammina.test/iscriviti"}) and MV.in_tre_e_avanti(s_) is None, "lette le quote, al modulo ci torna l'app, una volta")
+ver(MV.in_tre_e_avanti(alle_quote(letti_pc=["Quote"])) is None, "se del codice non ha ancora letto niente, no")
 # ---- «Ci sono dei minorenni: scrivi il nome di un genitore»: chi e' l'utente l'ha detto, e lo scrive l'app (AI vera, 27/12/2026)
 from app import modulo_a_posto as MAP  # noqa: E402
 MARCO = "Iscrivici alla camminata, pensaci tu: siamo in tre, tutti Baldi, io e i bambini di mio figlio Marco."
