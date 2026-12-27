@@ -282,7 +282,7 @@ _VALORI = re.compile(r"(?<![\w.,])\d{1,3}(?:[.' ]\d{3})+(?:,\d{1,2})?(?![\w]|[.,
 def _suoi_valori(testo: str, oggi: datetime.date) -> set:
     """I numeri e i giorni scritti in un testo: «1.490,00» e «1490» sono lo stesso; un anno da solo non dice niente."""
     righe = str(testo or "")[:20_000].splitlines()[:600]
-    numeri = {n for r in righe for m in _VALORI.finditer(r[:400]) if len(n := re.sub(r",\d{1,2}\Z", "", m[0]).translate({46: None, 39: None, 32: None}).lstrip("0")) >= 2 and not re.fullmatch(r"(?:19|20)\d\d", n)}
+    numeri = {n for r in righe for m in _VALORI.finditer(r[:400]) if len(n := re.sub(r",\d{1,2}\Z", "", m[0]).translate({46: None, 39: None, 32: None}).lstrip("0")) >= 2 and not (re.fullmatch(r"(?:19|20)\d\d", n) and m[0].isdigit())}   # «1.930,00» e' un prezzo, non l'anno 1930: la riga scaduta passava (27/12/2026)
     return numeri | {g for r in righe for _da, g, _f in numeri_in_ordine._date(r, oggi)}
 
 

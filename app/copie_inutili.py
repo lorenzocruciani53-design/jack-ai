@@ -211,6 +211,9 @@ _MESI_E_GIORNI = frozenset(p[:5] for p in "gennaio febbraio marzo aprile maggio 
 _NOME_IN_MEZZO = re.compile(r"(?<=[^\W_][ ,(«\"“])[A-ZÀ-Ý][^\W\d_]{2,30}")
 
 
+_NOME_INTERO = re.compile(r"(?<=[a-zà-ÿ,(] )[A-ZÀ-Ý][a-zà-ÿ]{2,20} [A-ZÀ-Ý][a-zà-ÿ]{2,20}\b")
+
+
 def _dice_di_chi(parole: set[str], chiesto) -> bool:
     """«gennaio», «Anna»: una parola che dice di quale parla, non come si chiama il foglio."""
     return bool(parole & _MESI_E_GIORNI) or bool(parole & {liscio(n)[:5] for n in _NOME_IN_MEZZO.findall(str(chiesto or "")[:6000])})
@@ -234,6 +237,10 @@ def _cambia_solo_il_titolo(uno: str, altro: str, prima: set[str], adesso: set[st
         return False
     una, altra = ({p[:5] for p in re.findall(r"[^\W\d_]{3,}", liscio(re.sub(r"_|(?<=[a-zà-ý])(?=[A-ZÀ-Ý])|\.docx?\Z", " ", t[:200]))) if p not in _QUALUNQUE} for t in (uno, altro))   # «lettera_MariaRossi.docx»
     dette = {p[:5] for p in re.findall(r"[^\W\d_]{3,}", liscio(str(chiesto or "")[:6000]))}
+    for intero in _NOME_INTERO.findall(str(chiesto or "")[:6000]):   # «signora Ilaria Moro» e «signora Moro» sono la stessa persona: due lettere uguali (27/12/2026)
+        pezzi = {p[:5] for p in liscio(intero).split()}
+        if pezzi & una & altra:
+            una, altra = una - (pezzi - altra), altra - (pezzi - una)
     if not dette or (una - altra) & dette and (altra - una) & dette or di_un_altro(prima, adesso) or _dice_di_chi(una - altra, chiesto) and _dice_di_chi(altra - una, chiesto):
         return False
     lunghe = {r for r in prima if len(r) > 39}

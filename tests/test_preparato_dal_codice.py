@@ -282,6 +282,29 @@ ver(FL.la_verita(al_modulo(), BUGIA).endswith(MV.FRASE), "e se insiste la verita
 for perche, s_, r_ in (("lo dice lui che non e' mandato", al_modulo(), "Non ho ancora mandato l'iscrizione: mi serve il telefono."), ("ci ha gia' scritto", al_modulo(intatta=False), BUGIA), ("il modulo e' partito", al_modulo(mandato_davvero=True), BUGIA),
                        ("la pagina non ha un modulo", al_modulo("1. link: Home\n2. campo di testo: Cerca\n3. pulsante: Cerca"), BUGIA), ("voleva solo sapere una cosa", al_modulo(chiesto="Quanto costa la camminata?"), "Fatto: costa 10 euro.")):
     ver(MV.manca(s_, r_) == "" and MV.verita(s_, r_) == "", f"zitto se {perche}", MV.manca(s_, r_))
+# ---- «signora Ilaria Moro» e «signora Moro»: la stessa lettera, rifatta con un altro titolo (AI vera, 27/12/2026)
+import datetime as _dt  # noqa: E402
+
+from app import copie_inutili as CI, entro_quando as EQ, gia_nel_foglio as GF  # noqa: E402
+WORD = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+MORO = "Ha chiamato la signora Ilaria Moro: cerca casa in affitto, massimo 600 euro. Preparale una lettera in Word con le case."
+CASE = "Gentile signora Moro, le propongo queste case.\nVia dei Cappuccini 14, 2 camere, 550 euro al mese in tutto\nVia del Faro 5, 3 camere, 595 euro al mese in tutto\nPer vederle mi chiami in agenzia."
+def lettere(chiesto, *due):
+    s = {"chiesto": chiesto}
+    return [CI.rifatto(s, CI.quale(s, WORD, a, True, chiesto), a, True, chiesto) for a in ({"titolo": t, "sezioni": [{"titolo": "", "testo": x}]} for t, x in due)]
+ver(lettere(MORO, ("Lettera per signora Ilaria Moro", CASE), ("Lettera case in affitto per signora Moro", "Oggetto: case in affitto\n" + CASE)) == [False, True], "la seconda prende il posto della prima")
+ver(lettere("Scrivi alla palestra di Ilaria Moro la disdetta, e poi la richiesta di rimborso di 550 euro", ("Disdetta palestra Moro", CASE), ("Rimborso palestra Moro", "Chiedo il rimborso di 550 euro.\nIl contratto e' il 595.")) == [False, False], "due lettere diverse restano due")
+# ---- «1.930,00» non e' l'anno 1930: la riga del preventivo scaduto non entra; e la riga coi nomi delle colonne nemmeno
+D_ = _dt.date
+CARTE = {f"Documenti/{n}.pdf": f"{ditta}\nPreventivo n. {num}\nTotale: {prezzo} euro\nValido fino al {fino}" for n, ditta, num, prezzo, fino in (("a", "PORTE VERDOLINI", 305, "1.930,00", "15/10/2026"), ("b", "ACQUACHIARA", 640, "1.620,00", "31/03/2027"), ("c", "VERDALBA", 118, "1.780,00", "28/02/2027"))}
+s_ = {"documenti_letti": CARTE, "scadenze_lette": {"Documenti/a.pdf": D_(2026, 10, 15), "Documenti/b.pdf": D_(2027, 3, 31), "Documenti/c.pdf": D_(2027, 2, 28)}}
+VALIDI = "Con quelli ancora validi fammi un foglio Excel con la ditta, il prezzo e fino a quando vale"
+a_, _n, no_ = EQ.righe_di_troppo(s_, VALIDI, {"che": "aggiungi", "righe": [["PORTE VERDOLINI", "1.930,00", "15/10/2026"], ["ACQUACHIARA", "1.620,00", "31/03/2027"]]}, D_(2026, 12, 27))
+ver(len(a_["righe"]) == 1 and a_["righe"][0][0] == "ACQUACHIARA", "la riga scaduta resta fuori anche se il prezzo somiglia a un anno", (a_, no_))
+s_ = {"scritti_davvero": [{"file": "preventivi_portoncino", "testo": "Ditta | Prezzo finito | Scadenza\nVerdalba | 1.780,00 | 28/02/2027", "nuovo": True}]}
+RIGHE = [["ditta", "prezzo_finito", "scadenza"], ["Acquachiara", "1.620,00", "31/03/2027"]]
+nuove = lambda righe, **k: GF.prima(s_, {"che": "aggiungi", "file": "Documenti/Preventivi_portoncino.xlsx", "righe": righe, **k}, VALIDI)["righe"]  # noqa: E731
+ver(nuove(RIGHE) == RIGHE[1:] and nuove(RIGHE[1:] * 2) == RIGHE[1:] * 2 and nuove([["Rossi", "da sentire", "marzo"], *RIGHE[1:]]) == [["Rossi", "da sentire", "marzo"], *RIGHE[1:]], "i nomi delle colonne non sono una riga", nuove(RIGHE))
 t0 = time.time()
 for lungo in ("Si attesta che " * 4000, "ha frequentato il corso di " * 3000, "{\"a\"" * 9000, "1. Corso per 12/02/2027\n" * 3000):
     U._carta("x.pdf", lungo, OGGI)
