@@ -262,6 +262,12 @@ try:
     usa("ferma", "R", numero=n)
     r = finisce(n)
     ver(r["fermata"] and str(casa) not in r["testo"], "e «Ferma» ferma tutta la riga", r)
+    attivita.MAX_ACCESE, tetto = 0, attivita.MAX_ACCESE
+    r, r2 = riga(SET.format("PORT", "5000"), (DOVE_SONO, False), scheda="r4b", prepara=True), riga(SET.format("PORT", "5000"), scheda="r4b", prepara=True)
+    attivita.MAX_ACCESE = tetto
+    ver("programmi accesi in sottofondo" in r.get("errore", "") and r2["codice"] == 0, "troppi programmi accesi: anche dopo «set», ma «set» da solo si puo'", (r, r2))
+    r = finisce(riga(f"{PY} -c \"print(1)\"", ("echo \0", False), scheda="r4c")["n"])
+    ver(r["codice"] == 1 and r["testo"].startswith("1\nIl comando non parte"), "un passo che non puo' partire: lo dice, e non resta acceso per sempre", r)
     vero, prima = pc_strumenti._mai_sul_pc, len(attivita._TUTTE)
 
     def non_li(testo, radice):

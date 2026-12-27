@@ -131,7 +131,7 @@ class Attivita:
         try:
             self.p = subprocess.Popen(da_lanciare, shell=nella_shell, cwd=str(dove), env=ambiente, stdin=self.suo, stdout=subprocess.PIPE,
                                       stderr=subprocess.STDOUT, bufsize=0, **opzioni)
-        except OSError as exc:
+        except (OSError, ValueError) as exc:
             raise ErrorePC(f"Il comando non parte: {exc}") from None
         # Nel suo gruppo, come pc_strumenti.comando: fermandola si chiude anche quello che ha avviato.
         pc_strumenti._PROCESSI[self.p] = (pc_strumenti._in_gruppo(self.p) if os.name == "nt" else 0, segno or f"attivita-{self.n}")
@@ -322,7 +322,7 @@ def avvia(radice: Path, comando: str, chat: str, di: str = "jack", git_ok: bool 
     if passi:   # la riga intera, prima di cominciarla
         _controllato(radice, " && ".join([comando, *(c for c, _ in passi)]), git_ok)
     with _LOCK:
-        if not prepara and sum(x.accesa for x in _TUTTE.values()) >= MAX_ACCESE:
+        if not (prepara and all(p for _, p in passi)) and sum(x.accesa for x in _TUTTE.values()) >= MAX_ACCESE:
             raise ErrorePC(f"Su questo PC ci sono già {MAX_ACCESE} programmi accesi in sottofondo: fermane qualcuno.")
         x = Attivita(radice, comando, chat, di, segno, scheda, prepara, passi)
         if not prepara:
