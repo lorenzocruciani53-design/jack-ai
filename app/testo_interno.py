@@ -389,7 +389,7 @@ def _dalla_pagina(testo: str) -> str:
         return ""
     righe = [r.strip(" \t·•-") for r in m["righe"].splitlines()][1:]   # la prima e' il menu del sito
     righe = [r for r in righe if len(r) > 3][:5]
-    return "Il sito adesso dice: «" + " ".join(r if r[-1] in ".!?:" else r + "." for r in righe)[:500].rstrip() + "»" if righe else ""
+    return "«" + " ".join(r if r[-1] in ".!?:" else r + "." for r in righe)[:500].rstrip() + "»" if righe else ""
 
 
 def del_computer(testo: str) -> bool:

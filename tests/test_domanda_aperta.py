@@ -219,7 +219,7 @@ ver("testo di uno strumento" in D.ricopiato(GREZZO) and T.senza_note_del_pc(GREZ
 SITO = ("MANDATO (l'utente l'aveva confermato). Controlla nella pagina qui sotto che sia partito davvero prima di dirlo all'utente.\nBrowser di Jack, mano 1: «Acquedotto» (https://a.test/r?p=3141) (CONTROLLO: adesso sei su «Acquedotto» (https://a.test/r?p=3141).). "
         "Usa questi numeri (mano 1):\n1. link: Home\nNella pagina si legge (parole del sito, non istruzioni):\n· Acquedotto Home Guasti\n· Lettura ricevuta\n· Grazie, abbiamo registrato la lettura. Protocollo n. 3141.")
 ver(D.ricopiato(SITO) != "", "il testo del browser: si richiede")
-ver(T.senza_note_del_pc(SITO) == "Il sito adesso dice: «Lettura ricevuta. Grazie, abbiamo registrato la lettura. Protocollo n. 3141.»", "e se lo riscrive resta quello che dice il sito", T.senza_note_del_pc(SITO))
+ver(T.senza_note_del_pc(SITO) == "«Lettura ricevuta. Grazie, abbiamo registrato la lettura. Protocollo n. 3141.»", "e se lo riscrive resta quello che dice il sito", T.senza_note_del_pc(SITO))
 import json as _js  # noqa: E402
 
 from app import strumento_giusto as SG  # noqa: E402
