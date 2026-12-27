@@ -23,6 +23,12 @@
   // Le risposte del manuale, i primi passi in un'emergenza e la rilettura valgono per chi usa Jack in italiano.
   const inItaliano = () => !document.body.classList.contains("app-code") && (window.LINGUA_APP || "it") === "it";
   const PASSI = [
+    { id: "guida-dove-cliccare", dove: "#form-invio", solo: () => document.body.classList.contains("app-code") && !matchMedia("(pointer: coarse)").matches, // sul telefono la pagina accanto alla chat non c'e'
+      titolo: "Non sai dove cliccare? Te lo mostra Jack", testo: "Scrivi «guidami a disdire Netflix»: Jack apre il sito e un riquadro colorato ti dice dove cliccare, un passo alla volta. I clic li fai tu.",
+      prova: "Guidami a cambiare la password di Netflix" },
+    { id: "guida-dentro-jack", dove: "#form-invio", solo: inItaliano, // le domande su Jack le capisce subito in italiano
+      titolo: "Chiedi a Jack dov'è un pulsante", testo: "Scrivi «dove cambio la voce?»: ti risponde subito, e un riquadro ti porta fino al pulsante giusto.",
+      prova: "Dove cambio la voce?" },
     { id: "chat-temporanee", dove: "#btn-temporanea-menu", apri: apriMenu, chiudi: chiudiMenu, solo: () => !document.body.classList.contains("app-code") && !!$("#btn-temporanea-menu"),
       titolo: "Una chat che poi sparisce", testo: "Resta solo su questo dispositivo e si cancella quando decidi tu: alla chiusura, dopo un'ora, un giorno o una settimana. Se una risposta ti serve, premi «Tieni»." },
     { id: "moduli-nel-tuo-foglio", dove: "#form-invio", solo: inItaliano, // provato sulle richieste scritte in italiano

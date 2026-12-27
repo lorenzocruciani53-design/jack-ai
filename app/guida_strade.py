@@ -268,7 +268,7 @@ STRADE = (
            r"prezzi in .{2,24}|(?:cambia (?:la )?|scegli (?:la )?|seleziona (?:la )?(?:tua )?)?valuta(?::? ?.{2,24})?|(?:change |select (?:your )?)?currency(?::? ?.{2,24})?|(?:eur|usd|gbp|chf|jpy)(?: ?[€$£¥])?|[€$£¥]|euro|moneda|devise|wahrung",
            r"(?:lingua|paese|regione|language|country)(?: .{1,24})?|(?:italiano|english|it|en) ?[|/·-] ?(?:eur|usd|gbp|€|\$|£)", accesso=False),
     Strada("prezzi", r"^(?:vedere |sapere |trovare |confrontare )?(?:quanto costa(?:no)?(?: (?:l'?)?abbonamento)?|(?:i |le |gli )?(?:prezzi|piani|tariffe|abbonamenti|costi)|pricing|(?:the )?(?:prices|plans))$",
-           r"(?:vedi |scopri |guarda |confronta |see |view |compare )?(?:i |le |gli |tutti i |our |all )?(?:nostri )?(?:prezzi|piani|tariffe|abbonamenti|pricing|plans?|precios|planes|tarifs|preise|precos)(?: (?:e|&|and|per) .{3,18})?|(?:plans?|piani) (?:&|and|e) (?:pricing|prezzi)|premium",
+           r"(?:vedi |scopri |guarda |confronta |visualizza |consulta |esplora |see |view |compare |explore )?(?:i |le |gli |tutti i |tutte le |our |all )?(?:nostri |nostre )?(?:prezzi|piani|tariffe|abbonamenti|pricing|plans?|precios|planes|tarifs|preise|precos)(?: (?:e|&|and|per) .{3,18})?|(?:plans?|piani) (?:&|and|e) (?:pricing|prezzi)|premium",
            accesso=False),
     Strada("lingua", r"\b(?:lingua|language|idioma|langue|sprache)\b|^(?:mett|cambi|pass|impost)\w* (?!.*(?:sottotitol|audio|doppiagg)).{0,24}\bin (?:inglese|italiano|francese|tedesco|spagnolo|portoghese)\b", r"(?:cambia |scegli |seleziona |imposta |change |select |choose )?(?:la |your )?(?:(?:site|app|display) )?(?:lingua|language|idioma|langue|sprache)(?: (?:del |dell'?|of )?(?:sito|site|app|attuale|corrente|current|di visualizzazione|dell'interfaccia))?(?: ?[:(–-] ?.{2,24}| (?:e|&|and|di|/) .{3,24})?|(?:italiano|english|deutsch|francais|espanol|portugues)(?: ?\(?[a-z]{2}\)?)?|it|en", r"(?:lingua e area geografica|language (?:&|and) region|display|aspetto)", _IMPOSTAZIONI, _ACCOUNT, accesso=False),
     Strada("tema scuro", r"\b(?:tema|modalita (?:scura|notte|chiara)|dark ?mode|theme|sfondo (?:scuro|nero)|aspetto)\b", r"(?:attiva (?:il |la )?|passa a(?:l|lla)? |usa (?:il |la )?|imposta (?:il |la )?)?(?:tema|aspetto|appearance|theme|dark(?: mode| theme)?|light(?: mode| theme)?|modalita (?:scura|chiara|notte)|scuro)(?::? .{2,24})?|toggle (?:theme|dark mode)", r"display(?: .{3,20})?|generali|general", _IMPOSTAZIONI, _ACCOUNT, accesso=False),
@@ -288,6 +288,15 @@ STRADE = (
     Strada("prenotare", r"\b(?:prenot\w+|book|booking|reserv\w+|buchen)\b", r"(?:prenota|book|reserve|reservar|buchen|reserver)(?: .{2,24})?|prenotazioni|verifica disponibilita|cerca disponibilita", accesso=False),
     Strada("condividere", r"\b(?:condivid\w+|share|compartir|partager|teilen|compartilhar)\b", r"(?:condividi|share|compartir|partager|teilen|freigeben|compartilhar)(?: .{2,20})?", accesso=False),
 )
+
+_SOLO_VERBI = frozenset(re.findall(r"[a-z]{4,}", " ".join((_CAMBIA, _AGGIUNGI, _CREA, _DAVANTI)))) | {"cambia", "attiva", "disattiva", "abilita", "scegli", "vedi", "scopri", "guarda", "tutti", "tutte", "nostri", "nostre", "select", "choose", "confronta", "visualizza", "consulta", "esplora", "compare", "explore", "degli", "della", "serve", "invia", "options", "votre"}
+
+
+def parole_dei_menu(s: Strada | None) -> list[str]:
+    """Come si chiamano le porte di quella strada, dalla piu' vicina: servono al PC per trovarle nei menu chiusi di un sito che ha mille voci (inps.it, 27/12/2026)."""
+    return list(dict.fromkeys(p for x in (s.livelli if s else ()) for p in re.findall(r"[a-z]{5,}", x.pattern.removeprefix(f"^{_DAVANTI}")) if p not in _SOLO_VERBI))
+
+
 def di_nome(nome: str) -> Strada:
     return next(s for s in STRADE if s.nome == nome)
 

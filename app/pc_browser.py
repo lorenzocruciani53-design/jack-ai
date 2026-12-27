@@ -885,12 +885,13 @@ def _da_spuntare(r: dict, elementi: list[dict]) -> bool:
 
 def _leggi_pagina(m: dict, cerca: str = "", riquadri: list | None = None) -> dict:
     """Pulsanti, campi e avvisi della pagina e dei suoi riquadri. «dove» dice in quale riquadro sta ognuno."""
-    dati, robot = _js(m, chiama("elementi", {"cerca": cerca})) or {}, []   # robot: per ogni «non sono un robot» della pagina il suo riquadro, o None se non c'e' niente da fare
+    quali = {"cerca": cerca, **({"tutta": True} if m.get("guidata") else {})}   # la guida legge la pagina intera
+    dati, robot = _js(m, chiama("elementi", quali)) or {}, []   # robot: per ogni «non sono un robot» della pagina il suo riquadro, o None se non c'e' niente da fare
     dati["elementi"] = list(dati.get("elementi") or [])
     alto, largo = float(dati.get("H") or 0) or 1e9, float(dati.get("W") or 0) or 1e9
     for r in (riquadri if riquadri is not None else _riquadri(m))[1:]:
         try:
-            suoi = _js(m, chiama("elementi", {"cerca": cerca}), 8, r) or {}
+            suoi = _js(m, chiama("elementi", quali), 8, r) or {}
             qui = r["padre"]["padre"] is None and r["y"] >= 0 and r["y"] + r["h"] / 2 < alto and _js(
                 m, chiama("sotto", r["x"] + r["w"] / 2, r["y"] + r["h"] / 2)) or {"riquadro": True}
             sotto = not qui.get("riquadro")

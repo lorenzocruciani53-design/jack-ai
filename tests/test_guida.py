@@ -605,6 +605,20 @@ s, fine = prova(CARICA, "casa", "tradurre un documento", [scegli("Seleziona dal 
 ver(s.grandi() == ["Clicca «Seleziona dal dispositivo»"] * 2 and len(s.chieste) == 1, "chiusa senza scegliere: il passo è ancora quello, senza chiederlo di nuovo all'AI", (s.grandi(), len(s.chieste)))
 ver([x for x in ("Carica foto", "Scegli un file dal computer", "Sfoglia…", "Upload", "Allega il tuo CV", "Browse files") if not G._APRE_I_FILE.search(S.piano(x))] == [] and not any(G._APRE_I_FILE.search(S.piano(x)) for x in ("Carica altri risultati", "Scegli il piano", "Seleziona tutto", "Scarica il file", "Importante", "Le mie foto")),
     "quali pulsanti aprono la finestra dei file")
+# L'elenco delle lingue si apre gia' passandoci sopra: lui sceglie subito, e la guida non dice che ha sbagliato (duolingo.com, 27/12/2026).
+DUO = {"casa": {"titolo": "Impara una lingua", "voci": [puls("Lingua sito: Italiano", "chiuso"), puls("Inizia"), puls("Ho già un account")]}, "ceca": {"titolo": "Nauč se jazyk", "voci": [puls("Jazyk stránek: Čeština", "chiuso"), puls("Začít")]}}
+s, fine = prova(DUO, "casa", "cambiare la lingua", utente={1: {"esito": "altrove", "n": "Čeština", "altra": True, "va": "ceca"}})
+ver(fine.bene and "Čeština" in fine.testo and len(s.visti) == 1, "ha scelto la lingua dall'elenco che si è aperto da solo", (fine, s.grandi()))
+s, fine = prova(DUO, "casa", "mettere il sito in inglese", utente={1: {"esito": "altrove", "n": "Čeština", "altra": True, "va": "ceca"}, 2: {"esito": "chiudi"}})
+ver(not fine.bene and "Čeština" not in fine.testo, "voleva l'inglese e ha premuto un'altra lingua: non è finita", (fine, s.grandi()))
+# Ha scritto che cosa cerca, e la pagina e' ancora quella: adesso si indica la lente (giallozafferano.it, 27/12/2026).
+RICETTE = {"casa": {"titolo": "Ricette di cucina", "voci": [link("Ricette"), campo("Cerca una ricetta", ty="search"), puls("cerca (icona)", icona=True), puls("Accedi")], "va": {"cerca (icona)": "trovate"}},
+           "trovate": {"titolo": "Carbonara: 12 risultati", "voci": [link("Spaghetti alla carbonara"), link("Ricette")]}}
+s, fine = prova(RICETTE, "casa", "cercare la carbonara", [])
+ver(s.grandi()[:2] == ["Scrivi «carbonara»", "Clicca l'icona per cercare"] and s.adesso == "trovate" and not s.chieste, "scritto, e la pagina non si muove: la lente, senza AI", (s.grandi(), s.adesso, len(s.chieste)))
+ver(fine.bene and "Carbonara: 12 risultati" in fine.testo, "voleva cercare: davanti ai risultati è finita, e sceglie lui", fine)
+s, fine = prova({**RICETTE, "casa": {**RICETTE["casa"], "va": {"Cerca una ricetta": "trovate"}}}, "casa", "cercare la carbonara", [])
+ver(s.grandi() == ["Scrivi «carbonara»"] and fine.bene and not s.chieste, "con Invio che basta la lente non si indica", (s.grandi(), fine))
 # Il menu del sito c'e' in ogni pagina: la voce che porta a una pagina gia' vista non si riapre (deepl.com, 27/12/2026).
 DOPPIO = {"casa": {"titolo": "Verdolini", "url": "https://verdolini.test/", "voci": [puls("Soluzioni", "chiuso"), link("Prezzi")], "chiuse": {"Soluzioni": [("Traduzione di documenti", "https://verdolini.test/documenti")]}, "va": {"Soluzioni": "aperto"}},
           "aperto": {"titolo": "Verdolini", "url": "https://verdolini.test/", "voci": [puls("Soluzioni", "aperto"), link("Traduzione di documenti"), link("Prezzi")], "va": {"Traduzione di documenti": "racconta"}},
@@ -758,6 +772,45 @@ ver(s2.aperti == ["https://www.verdolini.it/cambio"] and fine.bene and s2.visti[
 s = Sito(NEGOZIO, "account")
 fine = s.guida(G.Richiesta("riprendi", "cambiare la password"), prima=prima, gia_vista=s.pagina())
 ver(not s.aperti and fine.bene and s.visti[0]["testo"] == "Clicca «Sicurezza»", "e se la pagina c'è ancora si parte da quella che ha davanti", (s.aperti, s.grandi()))
+
+# Un sito largo come il pannello e' una colonna lunghissima, e quasi tutto sta nei menu (27/12/2026, larghezza 640: inps.it, spotify.com, python.org, fascicolosanitario.gov.it).
+giu = lambda n, **k: link(n, dove="più giù", **k)  # noqa: E731
+LUNGA = {"casa": {"titolo": "Portale Verdolini", "voci": [puls("Menu", "chiuso"), link("Accedi", dove="in alto a destra")], "lontane": [giu("Assegno unico"), giu("Lavora con noi"), giu("Domanda di invalidità")], "chiuse": {"Menu": ["Servizi", "Pensioni"]},
+                  "va": {"Domanda di invalidità": "domanda", "Menu": "aperto"}}, "aperto": {"titolo": "Portale Verdolini", "url": "https://www.verdolini.it/casa", "voci": [puls("Menu", "aperto"), link("Servizi"), link("Pensioni")]},
+         "domanda": {"titolo": "Domanda di invalidità", "capo": "Domanda di invalidità", "voci": [puls("Presenta la domanda")]}}
+s, fine = prova(LUNGA, "casa", "vedere la domanda di invalidità", [])
+ver(s.grandi() == ["Clicca «Domanda di invalidità»"] and fine.bene and not s.chieste, "la cosa giusta sta dieci schermi più giù: un clic solo, senza chiedere a nessuno", (s.grandi(), fine))
+s, fine = prova(LUNGA, "casa", "capire se l'assegno unico spetta ai nonni", [scegli("Assegno unico")])
+ver(any("Assegno unico (link, più giù)" in m[1]["content"] and "Lavora con noi" not in m[1]["content"] for m in s.chieste) and s.grandi()[:1] == ["Clicca «Assegno unico»"], "all'AI si dicono solo le lontane che ne parlano", (s.chieste[:1], s.grandi()))
+s, fine = prova({**LUNGA, "casa": {**LUNGA["casa"], "davanti": "Novità", "coperte": 3, "voci": [link("Scopri le novità", d=True), puls("Menu", "chiuso", sotto=True)]}}, "casa", "vedere la domanda di invalidità", [])
+ver("Clicca «Domanda di invalidità»" not in s.grandi(), "con un riquadro davanti quelle lontane non si indicano", s.grandi())
+s, fine = prova({**LUNGA, "casa": {**LUNGA["casa"], "davanti": "Menu", "coperte": 3, "voci": [link("Pensioni", d=True), puls("Menu", "aperto")], "lontane": [giu("Domanda di invalidità", d=True)]}}, "casa", "vedere la domanda di invalidità", [])
+ver(s.grandi() == ["Clicca «Domanda di invalidità»"] and fine.bene, "ma quelle in fondo a un cassetto aperto sì", (s.grandi(), fine))
+usati = [a for che, a in s.usati if che in ("vedi", "passo")]
+ver(usati and all("invalidita" in a["voci_utili"] for a in usati), "al PC si dicono le parole da cercare nei menu chiusi", usati[:1])
+s, fine = prova({"casa": {"titolo": "Verdolini Musica", "voci": [link("Salta al contenuto", dove="in alto a sinistra"), link("Visualizza tutti i piani"), puls("Menu", "chiuso")], "chiuse": {"Menu": ["Premium"]}, "va": {"Visualizza tutti i piani": "piani"}},
+                  "piani": {"titolo": "I piani", "voci": [link("Individuale")]}}, "casa", "vedere i prezzi", [])
+ver(s.grandi() == ["Clicca «Visualizza tutti i piani»"] and fine.bene, "i prezzi: il pulsante che si vede, prima del menu", (s.grandi(), fine))
+ver(G._chiude(link("Salta al contenuto")) is None and G._chiude(puls("Salta per ora")) == 1, "«Salta al contenuto» non chiude niente")
+SERPE = {"casa": {"titolo": "Verdolini", "url": "https://www.verdolini.it/", "voci": [link("Verdolini", qui=True), link("Novità", qui=True), link("Documenti"), puls("Menu", "chiuso")], "va": {"Verdolini": ("casa", ["il titolo ora e' «Verdolini»"])}}}
+s, fine = prova(SERPE, "casa", "scaricare verdolini", [scegli("Verdolini"), scegli("Verdolini"), scegli("Documenti")])
+ver("Clicca «Verdolini»" not in s.grandi() and not fine.bene and "Verdolini (link" not in s.chieste[0][1]["content"].split("ELENCO")[1], "il marchio, che porta alla pagina dove si è già, non si propone e non è mai «Fatto»", (s.grandi(), fine, s.chieste[:1]))
+s, fine = prova({**SERPE, "casa": {**SERPE["casa"], "voci": [link("Rapporto annuale"), puls("Menu", "chiuso")], "va": {"Rapporto annuale": ("casa", ["il titolo ora e' «Verdolini»"])}}}, "casa", "scaricare il rapporto annuale", [])
+ver(s.grandi()[:1] == ["Clicca «Rapporto annuale»"] and "premuto" not in fine.testo, "«scaricare il rapporto», e ha premuto un nome che non lo dice: non è «Fatto»", (s.grandi(), fine))
+s, fine = prova({**SERPE, "casa": {**SERPE["casa"], "voci": [link("Scarica il rapporto annuale"), puls("Menu", "chiuso")], "va": {"Scarica il rapporto annuale": ("casa", ["il titolo ora e' «Verdolini»"])}}}, "casa", "scaricare il rapporto annuale", [])
+ver(fine.bene and "premuto" in fine.testo, "e se lo dice, sì", fine)
+s, fine = prova({"accesso": {"titolo": "Accedi al fascicolo", "url": "https://www.verdolini.it/accesso", "voci": [link("Accedi", qui=True, dove="in alto a destra"), link("Domande frequenti"), link("Entra con la tessera")], "va": {"Entra con la tessera": "dentro"}},
+                  "dentro": {"titolo": "I tuoi referti", "voci": [link("Referti")]}}, "accesso", "vedere i referti", [scegli("Entra con la tessera")])
+ver("Clicca «Accedi»" not in s.grandi() and "Clicca «Entra con la tessera»" in s.grandi(), "«Accedi» che riporta alla stessa pagina non si preme di nuovo", (s.grandi(), fine))
+ROTTA = {"casa": {"titolo": "Portale", "voci": [link("Assegno unico"), link("Assegno unico per i figli"), puls("Menu", "chiuso")], "va": {"Assegno unico": "rotta", "Assegno unico per i figli": "buona"}},
+         "rotta": {"titolo": "Portale - 404", "capo": "Pagina non disponibile", "voci": [puls("Menu", "chiuso"), *(link(f"Sezione {i}") for i in range(12))]}, "buona": {"titolo": "Assegno unico", "voci": [puls("Presenta la domanda")]}}
+s, fine = prova(ROTTA, "casa", "vedere l'assegno unico", [scegli("Assegno unico per i figli")], utente={2: {"esito": "fallo"}})
+ver(s.grandi()[:2] == ["Clicca «Assegno unico»", "Questa pagina adesso non funziona"] and s.visti[1]["fallo"] == "Torna indietro" and s.grandi()[2:3] != ["Clicca «Assegno unico»"], "la pagina non c'è: lo dice, si torna indietro e non ci si ripassa", (s.grandi(), fine))
+s, fine = prova({**ROTTA, "casa": {**ROTTA["casa"], "va": {"*": "rotta"}}}, "casa", "vedere l'assegno unico", [scegli("Assegno unico per i figli")], utente={2: {"esito": "fallo"}})
+ver(not fine.bene and "«Pagina non disponibile»" in fine.testo and len(s.visti) == 3, "due volte: è il sito che non va, e si ferma dicendolo", (s.grandi(), fine))
+s, fine = prova({"casa": {"titolo": "Verdolini", "voci": [puls("Menu", "chiuso"), link("Offerte")], "chiuse": {"Menu": ["Reclami"]}, "va": {"Menu": "aperto"}}, "aperto": {"titolo": "Verdolini", "url": "https://www.verdolini.it/casa", "stessa": True, "davanti": "Menu", "coperte": 4,
+                  "voci": [puls("Menu", "aperto"), link("Reclami", d=True)], "va": {"Menu": "casa"}}}, "casa", "vedere i reclami", [], utente={2: {"esito": "coperto"}})
+ver(s.grandi()[:3] == ["Apri «Menu»", "Clicca «Reclami»", "Clicca «Menu»"] and s.visti[2]["perche"] == "Copre quello che ci serve", "un menu che copre si richiude col suo pulsante", s.grandi())
 
 # I pulsanti sotto la risposta: la chat ne vuole almeno due, e in ogni lingua devono voler dire la stessa cosa.
 blocco = s.g.risposta(G.Fine("Va bene.", riprende=True)).split("```scelta\n")[-1]

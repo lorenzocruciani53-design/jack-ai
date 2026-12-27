@@ -1,6 +1,6 @@
 """La guida sul PC, dalla richiesta del server fino al clic dell'utente (app/pc_guida.py dentro app/pc_browser.py): un browser vero senza finestra, pagine finte ma difficili, e un «utente» che clicca
 da un altro collegamento. Che cosa deve reggere: pagine nuove, schede nuove, finestrelle OK/Annulla, righe che cambiano posto, pagine che si ridisegnano, riquadri di altri siti, moduli, password (mai
-lette), regole severe sul codice (CSP), la finestra per scegliere un file, lo Stop.   python tests/test_guida_pc.py [clic altrove campi riquadro fila righe chat elenchi file stop]   FOTO_GUIDA=<cartella> salva le foto."""
+lette), regole severe sul codice (CSP), la finestra per scegliere un file, lo Stop.   python tests/test_guida_pc.py [clic altrove campi riquadro fila righe chat elenchi lunga file stop]   FOTO_GUIDA=<cartella> salva le foto."""
 import asyncio
 import base64
 import contextlib
@@ -9,6 +9,7 @@ import http.server
 import json
 import os
 import pathlib
+import re
 import sys
 import tempfile
 import threading
@@ -100,6 +101,20 @@ const disegna=()=>{const e=document.getElementById("e");if(!e.children.length)fo
 disegna();window.scorri=()=>{da++;disegna()};window.togli=()=>{nomi.splice(1,1);disegna()};
 let c=300,fermo=0;window.ferma=(x)=>{fermo=x};setInterval(()=>{if(!fermo)document.getElementById("conta").textContent="Invia di nuovo ("+(--c)+")"},300);
 </script></html>""",
+    # una pagina stretta e lunghissima: il link giusto a dodici schermi da qui, il cassetto grande dentro una barra piccola, trecento voci nei menu, una tendina che non dice di esserlo, una barra che esce dallo schermo
+    "lunga.html": r"""<!doctype html><html lang="it"><head><meta charset="utf-8"><title>Portale Verdolini</title><style nonce="x">
+@property --a{syntax:"<percentage>";inherits:false;initial-value:0%}@property --b{syntax:"<percentage>";inherits:false;initial-value:0%}
+body{margin:0;font:16px/1.5 Arial;color:#223;background:#fff}#salta{position:absolute;top:-60px;left:8px}
+header{position:sticky;top:0;height:60px;display:flex;gap:20px;align-items:center;padding:0 16px;background:#eef;z-index:9}
+#cassetto{position:fixed;left:0;right:0;top:60px;bottom:0;background:#fff;overflow:auto;padding:12px 20px;display:none}#cassetto.su{display:block}#cassetto a{display:block;padding:3px 0}
+#tendina{display:none}#tendina.su{display:block}#barra{position:fixed;left:0;bottom:0;width:1600px;height:44px;background:#dde;z-index:8}#barra button{position:absolute;left:870px;top:6px;width:140px;height:32px}
+main{padding:20px}section{height:760px;border-bottom:1px solid #ddd}</style></head><body>
+<a id="salta" href="#main">Salta al contenuto</a>
+<header><a id="casa">Verdolini</a><button id="apre">Menu</button><a id="ancora">Vai ai prezzi</a><div id="cassetto"><button id="usati">Servizi usati di frequente Apri</button><div id="tendina"><a href="/conto.html">Congedo parentale</a><a href="/conto.html?b">Estratto conto</a></div><nav id="voci"></nav></div></header>
+<main id="main"><h1>Benvenuti</h1><p><a href="/bollette.html">Notizie</a> <a href="/bollette.html?2">Comunicati</a></p><div id="corpo"></div><p><a href="/modulo.html">Domanda di invalidità</a></p><section></section></main><div id="barra"><button>Carrello</button></div>
+<script nonce="x">casa.href=location.href;ancora.href=location.href+"#main";for(let i=0;i<14;i++)corpo.append(document.createElement("section"));
+for(let i=0;i<300;i++){const a=document.createElement("a");a.href="/x"+i;a.textContent=i===290?"Bonus psicologo":"Sezione numero "+i;voci.append(a)}
+apre.onclick=()=>cassetto.classList.toggle("su");usati.onclick=()=>tendina.classList.toggle("su")</script></body></html>""",
     "rifa.html": r"""<!doctype html><html lang="it"><head><meta charset="utf-8"><title>Si ridisegna</title><style nonce="x">body{margin:0;font:15px Arial;padding:30px}button{padding:9px 14px;margin:6px}#lista{height:160px;overflow:auto;border:1px solid #ccc;width:260px;margin-top:30px}#lista p{margin:10px}</style></head>
 <body><div id="r"></div><div id="lista"></div><script nonce="x">const r=document.getElementById("r");function d(n){r.replaceChildren();for(const t of ["Uno","Salva la scelta","Tre"]){const b=document.createElement("button");b.textContent=t;b.onclick=()=>{document.title="premuto "+t};r.append(b)}r.append(" giro "+n)}let n=0;d(0);setInterval(()=>d(++n),400);
 for(let i=0;i<30;i++){const p=document.createElement("p"),a=document.createElement("a");a.href="#v"+i;a.textContent="Voce numero "+i;p.append(a);lista.append(p)}</script></body></html>""",
@@ -457,6 +472,31 @@ async def elenchi(u, apri):
     ver(r["esito"] == "fatto" and r.get("quale") and await u.js("document.title") == f"scelto {r['quale']}", "e si sa quale ha scelto", r.get("quale"))
 
 
+async def lunga(u, apri):
+    r = await apri("lunga.html"); p = r["pagina"]
+    nomi = lambda x: {v["n"]: v for v in x.values()}  # noqa: E731
+    voci, giu = nomi(p["voci"]), nomi(p["lontane"])
+    ver("Domanda di invalidità" not in voci and giu.get("Domanda di invalidità", {}).get("dove") == "più giù", "un link a dodici schermi da qui c'e', fra quelli lontani", list(giu))
+    ver("Salta al contenuto" not in voci and "Salta al contenuto" not in giu, "un link sopra la cima della pagina, che non vede nessuno, no", list(voci))
+    ver("Carrello" not in voci and "Carrello" not in giu, "e nemmeno un pulsante in una barra che esce di lato", list(voci))
+    ver(voci["Verdolini"].get("qui") is True and "qui" not in voci["Vai ai prezzi"] and "qui" not in voci["Notizie"], "si sa quale link riporta alla stessa pagina; uno che porta a un punto della pagina no", voci)
+    t = time.time()
+    chiuse = (await jackA("guida", che="vedi", voci_utili=["psicologo", "congedo"]))["pagina"]["chiuse"]
+    ver([x[0] for x in chiuse[:2]] in (["Bonus psicologo", "Congedo parentale"], ["Congedo parentale", "Bonus psicologo"]) and chiuse[0][1] == numero(r, "Menu"), f"fra trecento voci dei menu, prima quelle che si cercano ({time.time() - t:.1f}s)", chiuse[:3])
+    r = await passo(u, r, "Menu", chi=lambda: u.clicca("apre")); p, voci = r["pagina"], nomi(r["pagina"]["voci"])
+    await u.foto("50-cassetto")
+    ver(p["coperte"] and p["davanti"] and "Notizie" not in voci and "Servizi usati di frequente Apri" in voci and "Menu" in voci, "un cassetto grande dentro una barra piccola copre quello che ha sotto", (p["coperte"], p["davanti"], list(voci)[:12]))
+    ver(nomi(p["lontane"]).get("Bonus psicologo", {}).get("d") is True, "l'ultima di trecento voci, in fondo al cassetto, si trova per nome", list(nomi(p["lontane"]))[-3:])
+    chiuse = (await jackA("guida", che="vedi", voci_utili=["congedo"]))["pagina"]["chiuse"]
+    ver(chiuse[:1] and chiuse[0][:2] == ["Congedo parentale", numero(r, "Servizi usati di frequente Apri")], "una tendina che non dice di essere chiusa: la voce, e il pulsante che la apre", chiuse[:3])
+    r = await passo(u, r, "Menu", chi=lambda: u.clicca("apre"))
+    lontano = next(int(n) for n, v in r["pagina"]["lontane"].items() if v["n"] == "Domanda di invalidità")
+    r["pagina"]["voci"][str(lontano)] = r["pagina"]["lontane"][str(lontano)]
+    async def ci_va(): await asyncio.sleep(1.2); await u.foto("51-lontano"); await u.clicca("Domanda di invalidità")
+    r = await passo(u, r, "Domanda di invalidità", chi=ci_va)
+    ver(r["esito"] == "fatto" and r["pagina"]["titolo"] == "Prenota la visita", "e la guida ci porta: dodici schermi piu' giu', un clic", r)
+
+
 async def file(u, apri):
     """Il clic apre la finestra del computer per scegliere un file (qui la prende al volo la prova): il passo aspetta che sia scelto, e non dice che non e' cambiato niente."""
     r = await apri("file.html")
@@ -512,8 +552,8 @@ async def file(u, apri):
     ver(x["esito"] == "fatto" and x.get("file") is True and "Avvia" in x["pagina"]["elenco"], "e quando torna si va avanti", x)
 
 
-PARTI = {"clic": clic, "altrove": altrove, "campi": campi, "riquadro": riquadro, "fila": fila, "righe": righe, "chat": chat, "elenchi": elenchi, "file": file, "stop": stop}
-INSIEME = (("clic", "altrove"), ("campi", "riquadro"), ("fila", "righe"), ("chat", "elenchi"), ("file",), ("stop",))   # due alla volta; lo Stop ferma tutte le mani, e sta da solo
+PARTI = {"clic": clic, "altrove": altrove, "campi": campi, "riquadro": riquadro, "fila": fila, "righe": righe, "chat": chat, "elenchi": elenchi, "lunga": lunga, "file": file, "stop": stop}
+INSIEME = (("clic", "altrove"), ("campi", "riquadro"), ("fila", "righe"), ("chat", "elenchi"), ("file", "lunga"), ("stop",))   # due alla volta; lo Stop ferma tutte le mani, e sta da solo
 
 
 async def prove(quali: list[str]):
@@ -531,7 +571,9 @@ async def prove(quali: list[str]):
                 r = await jackA("apri", url=f"http://127.0.0.1:{srv.server_address[1]}/{pagina}?m{mano}")
                 assert r["ok"], r
                 await u.segui(f"{pagina}?m{mano}")
-                return await jackA("guida", che="vedi", col_testo=True)
+                r = await jackA("guida", che="vedi", col_testo=True)
+                assert r.get("ok"), r
+                return r
             try:
                 await PARTI[nome](u, apri)
             except BaseException as e:  # noqa: BLE001 (una parte che cade non ferma le altre)
@@ -545,6 +587,8 @@ async def prove(quali: list[str]):
     srv.shutdown()
 
 
+altrui = sorted(set(re.findall(r"(?<![\w-])--(?!jack-)[a-zA-Z][\w-]*", pc_guida._GUIDA_JS)))
+ver(not altrui, "le variabili di colore hanno un nome solo di Jack: un sito che ha registrato «--b» faceva la nuvoletta trasparente (fascicolosanitario.gov.it, 27/12/2026)", altrui)
 asyncio.run(prove(sys.argv[1:] or list(PARTI)))
 print(f"\n{sum(esiti)} su {len(esiti)}")
 sys.exit(0 if all(esiti) else 1)

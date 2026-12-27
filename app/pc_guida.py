@@ -29,6 +29,8 @@ VIVA = 15          # secondi: se nessuno chiede piu' niente la guida si toglie d
 GIRO = 1.5         # secondi: ogni quanto si torna dalla pagina senza novita'
 PASSO = 45         # secondi per una richiesta: poi il server richiede lo stesso passo («ancora»)
 MASSIMO_VOCI = 80  # quante cose della pagina si dicono a chi sceglie il passo
+_LONTANE = ("link", "pulsante", "scheda", "voce di menu", "voce di elenco", "voce")
+LONTANE = 240      # e quante di quelle molto piu' in giu' (o piu' in su): le cerca per nome il codice, all'AI non si dicono
 TESTO = 1500       # e quanto del suo testo
 A_VUOTO = 2.5      # secondi dal clic: solo dopo si dice che non e' cambiato niente
 
@@ -44,50 +46,50 @@ _GUIDA_JS = r"""((J) => {
     .chiara .velo.su { opacity: .4; }
     .segno { opacity: 0; transition: opacity .18s ease; }
     .segno.su { opacity: 1; }
-    .anello { position: absolute; inset: 0; border: 3px solid var(--r); border-radius: inherit;
-              box-shadow: 0 0 0 1.5px #ffffffeb, 0 0 0 2.5px #0b10203d, 0 0 0 7px color-mix(in srgb, var(--r) 24%, transparent), 0 10px 30px color-mix(in srgb, var(--r) 30%, transparent); }
-    .onda { position: absolute; inset: -3px; border: 2.5px solid var(--r); border-radius: inherit; opacity: 0; }
-    .bollo { position: absolute; right: -11px; top: -11px; width: 24px; height: 24px; border-radius: 50%; background: var(--a); transform: scale(0);
+    .anello { position: absolute; inset: 0; border: 3px solid var(--jack-r); border-radius: inherit;
+              box-shadow: 0 0 0 1.5px #ffffffeb, 0 0 0 2.5px #0b10203d, 0 0 0 7px color-mix(in srgb, var(--jack-r) 24%, transparent), 0 10px 30px color-mix(in srgb, var(--jack-r) 30%, transparent); }
+    .onda { position: absolute; inset: -3px; border: 2.5px solid var(--jack-r); border-radius: inherit; opacity: 0; }
+    .bollo { position: absolute; right: -11px; top: -11px; width: 24px; height: 24px; border-radius: 50%; background: var(--jack-a); transform: scale(0);
              display: grid; place-items: center; box-shadow: 0 0 0 2px #fff, 0 3px 10px #0004; transition: transform .28s cubic-bezier(.3, 1.6, .5, 1); }
     .segno.fatto .bollo { transform: none; }
     .dardo { width: 1px; height: 1px; overflow: visible; opacity: 0; transition: opacity .15s ease; }
     .dardo.su { opacity: 1; }
     .dardo path { fill: none; stroke-linecap: round; stroke-linejoin: round; }
     .dardo .sotto { stroke: #fff; stroke-width: 8; }
-    .dardo .sopra { stroke: var(--d); stroke-width: 3.5; }
-    .nuvola, .pillola { --b: #15171e; --t: #fff; --t2: #c9cdd8; --t3: #a9afbe; --c: #ffffff1c; --c2: #ffffff30; --o: #ffffff24; color: var(--t); background: var(--b); }
-    .chiara .nuvola, .chiara .pillola { --b: #fff; --t: #14161c; --t2: #4b5162; --t3: #667085; --c: #0b10200f; --c2: #0b10201f; --o: #0b102024; }
+    .dardo .sopra { stroke: var(--jack-d); stroke-width: 3.5; }
+    .nuvola, .pillola { --jack-b: #15171e; --jack-t: #fff; --jack-t2: #c9cdd8; --jack-t3: #a9afbe; --jack-c: #ffffff1c; --jack-c2: #ffffff30; --jack-o: #ffffff24; color: var(--jack-t); background: var(--jack-b); }
+    .chiara .nuvola, .chiara .pillola { --jack-b: #fff; --jack-t: #14161c; --jack-t2: #4b5162; --jack-t3: #667085; --jack-c: #0b10200f; --jack-c2: #0b10201f; --jack-o: #0b102024; }
     .nuvola { width: max-content; max-width: min(330px, calc(100vw - 24px)); padding: 13px 15px; border-radius: 15px; opacity: 0; visibility: hidden;
-              box-shadow: 0 0 0 1px var(--o), 0 12px 38px #0007; pointer-events: none; transition: opacity .14s ease, visibility 0s .14s; }
+              box-shadow: 0 0 0 1px var(--jack-o), 0 12px 38px #0007; pointer-events: none; transition: opacity .14s ease, visibility 0s .14s; }
     .nuvola.su { opacity: 1; visibility: visible; pointer-events: auto; transition: opacity .2s ease; }
     .nuvola.libera { position: fixed; left: 50%; top: auto; bottom: 24px; translate: -50% 0; }
-    .becco { position: absolute; width: 13px; height: 13px; background: var(--b); transform: rotate(45deg); }
+    .becco { position: absolute; width: 13px; height: 13px; background: var(--jack-b); transform: rotate(45deg); }
     .capo { display: flex; align-items: flex-start; gap: 10px; }
     .testo { flex: 1; min-width: 0; font-size: 17px; line-height: 1.35; font-weight: 600; overflow-wrap: anywhere; }
-    .perche { margin-top: 4px; font-size: 14.5px; line-height: 1.42; color: var(--t2); overflow-wrap: anywhere; }
-    .valore { display: flex; align-items: center; gap: 8px; margin-top: 9px; padding: 6px 6px 6px 10px; border-radius: 9px; background: var(--c); font-size: 14.5px; font-weight: 500; }
+    .perche { margin-top: 4px; font-size: 14.5px; line-height: 1.42; color: var(--jack-t2); overflow-wrap: anywhere; }
+    .valore { display: flex; align-items: center; gap: 8px; margin-top: 9px; padding: 6px 6px 6px 10px; border-radius: 9px; background: var(--jack-c); font-size: 14.5px; font-weight: 500; }
     .valore span { flex: 1; min-width: 0; max-height: 84px; overflow: auto; overflow-wrap: anywhere; user-select: all; -webkit-user-select: all; cursor: text; }
     .giu { display: flex; align-items: center; gap: 7px; margin-top: 11px; }
-    .conto { flex: 1; margin-inline-end: 14px; font-size: 13.5px; color: var(--t3); white-space: nowrap; }
+    .conto { flex: 1; margin-inline-end: 14px; font-size: 13.5px; color: var(--jack-t3); white-space: nowrap; }
     button { all: unset; box-sizing: border-box; cursor: pointer; border-radius: 9px; padding: 0 14px; height: 34px; font: inherit; font-size: 14px; font-weight: 600;
-             line-height: 34px; white-space: nowrap; color: var(--t); background: var(--c); transition: background .15s ease; }
-    button:hover { background: var(--c2); }
-    button:focus-visible { outline: 2px solid var(--t); outline-offset: 1px; }
-    button.pieno { background: var(--a); color: var(--s); }
-    button.pieno:hover { background: color-mix(in srgb, var(--a) 86%, #fff); }
-    button.x { flex: none; width: 30px; height: 30px; margin: -4px -7px 0 0; padding: 0; display: grid; place-items: center; background: none; color: var(--t3); }
-    button.x:hover { background: var(--c); color: var(--t); }
+             line-height: 34px; white-space: nowrap; color: var(--jack-t); background: var(--jack-c); transition: background .15s ease; }
+    button:hover { background: var(--jack-c2); }
+    button:focus-visible { outline: 2px solid var(--jack-t); outline-offset: 1px; }
+    button.pieno { background: var(--jack-a); color: var(--jack-s); }
+    button.pieno:hover { background: color-mix(in srgb, var(--jack-a) 86%, #fff); }
+    button.x { flex: none; width: 30px; height: 30px; margin: -4px -7px 0 0; padding: 0; display: grid; place-items: center; background: none; color: var(--jack-t3); }
+    button.x:hover { background: var(--jack-c); color: var(--jack-t); }
     .pillola { position: fixed; left: 50%; bottom: 22px; display: flex; align-items: center; gap: 10px; max-width: calc(100vw - 24px); height: 40px; padding: 0 16px 0 12px; border-radius: 20px;
-               font-size: 14px; font-weight: 500; white-space: nowrap; box-shadow: 0 0 0 1px var(--o), 0 10px 34px #0006; opacity: 0; visibility: hidden; transform: translate(-50%, 10px);
+               font-size: 14px; font-weight: 500; white-space: nowrap; box-shadow: 0 0 0 1px var(--jack-o), 0 10px 34px #0006; opacity: 0; visibility: hidden; transform: translate(-50%, 10px);
                transition: opacity .2s ease, transform .3s cubic-bezier(.2, .9, .3, 1), visibility 0s .2s; }
     .pillola.alta { bottom: auto; top: 22px; }
     .pillola.su { opacity: 1; visibility: visible; transform: translate(-50%, 0); transition: opacity .2s ease, transform .3s cubic-bezier(.2, .9, .3, 1); }
     .pillola.preme { pointer-events: auto; cursor: pointer; }
-    .pillola.preme:hover { background: color-mix(in srgb, var(--b) 88%, var(--t)); }
+    .pillola.preme:hover { background: color-mix(in srgb, var(--jack-b) 88%, var(--jack-t)); }
     .pillola > span { overflow: hidden; text-overflow: ellipsis; }
-    .orbita { position: relative; width: 18px; height: 18px; flex: none; border: 1.5px solid color-mix(in srgb, var(--t) 28%, transparent); border-radius: 50%; animation: gira 1.3s linear infinite; }
-    .orbita::after { content: ""; position: absolute; left: 50%; top: -3.5px; width: 6px; height: 6px; margin-left: -3px; border-radius: 50%; background: var(--a); box-shadow: 0 0 0 1px #fff8; }
-    .ok { width: 20px; height: 20px; flex: none; border-radius: 50%; background: var(--a); display: grid; place-items: center; }
+    .orbita { position: relative; width: 18px; height: 18px; flex: none; border: 1.5px solid color-mix(in srgb, var(--jack-t) 28%, transparent); border-radius: 50%; animation: gira 1.3s linear infinite; }
+    .orbita::after { content: ""; position: absolute; left: 50%; top: -3.5px; width: 6px; height: 6px; margin-left: -3px; border-radius: 50%; background: var(--jack-a); box-shadow: 0 0 0 1px #fff8; }
+    .ok { width: 20px; height: 20px; flex: none; border-radius: 50%; background: var(--jack-a); display: grid; place-items: center; }
     @keyframes gira { to { transform: rotate(360deg); } }
     .g.scorre .segno, .g.scorre .dardo, .g.scorre .nuvola, .g.scorre .velo { opacity: 0; transition: opacity .1s ease; }
     .calmo .orbita { animation: none; } .calmo :is(.velo, .segno, .dardo, .nuvola, .pillola, .bollo) { transition: none !important; }
@@ -134,7 +136,7 @@ _GUIDA_JS = r"""((J) => {
     foglio.replaceSync(STILE);
     radice.adoptedStyleSheets = [foglio];
     p = { velo: h("div", "velo"), onda: h("div", "onda"), dardo: frecciona(), nuvola: h("div", "nuvola"), pillola: h("div", "pillola") };
-    p.segno = h("div", "segno", h("div", "anello"), p.onda, h("div", "bollo", segno(SPUNTA, 13, 2, "var(--s)")));
+    p.segno = h("div", "segno", h("div", "anello"), p.onda, h("div", "bollo", segno(SPUNTA, 13, 2, "var(--jack-s)")));
     p.pillola.setAttribute("role", "status");
     for (const x of [p.nuvola, p.pillola]) x.dir = "auto";
     p.tutto = h("div", calmo ? "g calmo" : "g", p.velo, p.segno, p.dardo, p.nuvola, p.pillola);
@@ -329,12 +331,12 @@ _GUIDA_JS = r"""((J) => {
   const batti = (volte, dopo = 0) => {
     if (calmo || !g || g.fatto) return;
     g.battuto = performance.now() + dopo;
-    p.onda.animate([{ opacity: .75, transform: "none" }, { opacity: 0, transform: "scale(var(--ox, 1.1), var(--oy, 1.3))" }], { duration: 1150, delay: dopo, iterations: volte, easing: "cubic-bezier(.2, .7, .3, 1)" });
+    p.onda.animate([{ opacity: .75, transform: "none" }, { opacity: 0, transform: "scale(var(--jack-ox, 1.1), var(--jack-oy, 1.3))" }], { duration: 1150, delay: dopo, iterations: volte, easing: "cubic-bezier(.2, .7, .3, 1)" });
     if (g.verso) { const via = `translate(${(g.verso[0] * -7).toFixed(1)}px, ${(g.verso[1] * -7).toFixed(1)}px)`; p.dardo.animate([{ transform: "none" }, { transform: via }, { transform: "none" }], { duration: 620, delay: dopo, iterations: 2, easing: "ease-in-out" }); }
   };
   const posa = (a) => {
     for (const x of [p.velo, p.segno]) Object.assign(x.style, { translate: `${a.x + g.sx}px ${a.y + g.sy}px`, width: a.w + "px", height: a.h + "px", borderRadius: a.r + "px" });
-    p.segno.style.setProperty("--ox", (a.w + 34) / (a.w + 6)); p.segno.style.setProperty("--oy", (a.h + 34) / (a.h + 6));
+    p.segno.style.setProperty("--jack-ox", (a.w + 34) / (a.w + 6)); p.segno.style.setProperty("--jack-oy", (a.h + 34) / (a.h + 6));
   };
   const viaVelo = () => { if (g && g.velo) { g.velo = 0; p.velo.classList.remove("su"); } };
   const atterra = (r, ora) => {   // la pagina e' ferma: il riquadro si stringe attorno alla cosa, la nuvoletta dice che cosa fare, e la freccia va da lei a li'
@@ -344,7 +346,7 @@ _GUIDA_JS = r"""((J) => {
     ospite.style.setProperty("position", g.incollato ? "fixed" : "absolute", "important");
     g.sx = g.incollato ? 0 : scrollX; g.sy = g.incollato ? 0 : scrollY;
     posa(a);
-    p.tutto.style.setProperty("--r", staccato(a));
+    p.tutto.style.setProperty("--jack-r", staccato(a));
     p.segno.classList.add("su"); p.velo.classList.add("su");
     if (!calmo) p.segno.animate([{ opacity: 0, scale: `${(a.w + 56) / a.w} ${(a.h + 56) / a.h}` }, { opacity: 1, offset: .45 }, { opacity: 1, scale: "1 1" }], { duration: 340, easing: "cubic-bezier(.2, .8, .25, 1)" });
     g.nuvola = ora + (calmo ? 0 : 140); g.velo = g.nuvola + 2600;
@@ -573,7 +575,7 @@ _GUIDA_JS = r"""((J) => {
   // ---- quello che chiede Jack
   const bottone = (scritta, classe, fai) => { const b = h("button", classe, scritta); b.type = "button"; b.addEventListener("click", (e) => { if (e.isTrusted) fai(); }); return b; };
   const BLU = "#2563eb";
-  const colori = (o) => { const c = rgb(o.tinta || BLU) || [37, 99, 235], s = p.tutto.style; s.setProperty("--a", `rgb(${c.join(" ")})`); s.setProperty("--r", `rgb(${c.join(" ")})`); s.setProperty("--d", contro(c, 1)); s.setProperty("--s", luce(c) > .4 ? "#14161c" : "#fff"); };
+  const colori = (o) => { const c = rgb(o.tinta || BLU) || [37, 99, 235], s = p.tutto.style; s.setProperty("--jack-a", `rgb(${c.join(" ")})`); s.setProperty("--jack-r", `rgb(${c.join(" ")})`); s.setProperty("--jack-d", contro(c, 1)); s.setProperty("--jack-s", luce(c) > .4 ? "#14161c" : "#fff"); };
   const parti = () => { svelto = performance.now() + 700; if (pausa) { clearTimeout(pausa); pausa = 0; } if (!giro) giro = requestAnimationFrame(disegna); };
   const via_tutto = () => {   // si toglie il passo di prima
     for (const x of [p.nuvola, p.segno, p.dardo, p.velo]) x.classList.remove("su");
@@ -644,7 +646,7 @@ _GUIDA_JS = r"""((J) => {
     g = null; coda = [];
     ospite.style.setProperty("position", "absolute", "important");
     inCima();
-    mostraPillola([o.ok ? h("div", "ok", segno(SPUNTA, 12, 2, "var(--s)")) : h("div", "orbita"), h("span", "", o.testo)]);
+    mostraPillola([o.ok ? h("div", "ok", segno(SPUNTA, 12, 2, "var(--jack-s)")) : h("div", "orbita"), h("span", "", o.testo)]);
     parti();
     return true;
   };
@@ -704,10 +706,11 @@ _GUIDA_JS = r"""((J) => {
     }
     return out;
   };
-  // Un cassetto scivolato fuori dallo schermo, di lato: ha le sue misure, e non ci si arriva nemmeno scorrendo (lidl.it, 27/12/2026).
+  // Un cassetto scivolato fuori dallo schermo, di lato: ha le sue misure, e non ci si arriva nemmeno scorrendo (lidl.it, 27/12/2026). Lo stesso per il pulsante in fondo a una
+  // barra ferma piu' larga della finestra: se ne vede un pezzetto, e basta (ryanair.com).
   const lontana = (el) => {
-    const r = el.getBoundingClientRect(), d = document.scrollingElement || document.documentElement;
-    if (r.right > 1 && r.left < LARGO() - 1) return false;
+    const r = el.getBoundingClientRect(), d = document.scrollingElement || document.documentElement, mezzo = r.left + r.width / 2;
+    if (mezzo > 1 && mezzo < LARGO() - 1) return false;
     for (let e = el; e && e !== document.body && e !== document.documentElement; e = su_di(e)) {
       if (e.nodeType !== 1) continue;
       const s = getComputedStyle(e);
@@ -814,18 +817,42 @@ def _come_si_vede(b, m: dict, scelti: list[dict]) -> dict[int, dict | None]:
     return fuori
 
 
-def pagina(b, m: dict, parole=(), nuovi: set | None = None, dati: dict | None = None, col_testo: bool = True) -> dict:
+def _vicine_e_lontane(dati: dict, nuovi: set | None, premuta=None) -> tuple[list[dict], int, list[dict]]:
+    """Quelle attorno a dove sta guardando, e in cima alla pagina; quante ne restano fuori; e i pulsanti e i link lontani, che si cercano solo per nome. premuta: l'ultima che ha premuto c'e'
+    sempre, perche' un menu da trecento voci si richiude da li'."""
+    tutte, alto, scorso = dati.get("elementi") or [], float(dati.get("H") or 0) or 1, float(dati.get("y") or 0)
+    y = lambda e: float(e.get("y") or 0)  # noqa: E731
+    vicine = [e for e in tutte if e.get("d") or e.get("vista") or e.get("dove") or -alto < y(e) < 3 * alto or y(e) + scorso < alto]
+    scelti, altri = pc_pagina.ordina(vicine, nuovi, MASSIMO_VOCI)
+    if (sua := next((e for e in vicine if premuta is not None and e.get("i") == premuta and not e.get("dove") and not e.get("sotto")), None)) and sua not in scelti:
+        scelti[-1] = sua
+    presi, gia, lontane = {id(e) for e in scelti}, {(e.get("t"), _liscio(e.get("n")), e.get("va") or "") for e in scelti}, []
+    for e in sorted(tutte, key=lambda e: abs(y(e))):
+        chi = (e.get("t"), _liscio(e.get("n")), e.get("va") or "")
+        if id(e) in presi or e.get("sotto") or e.get("t") not in _LONTANE or not 2 <= len(chi[1]) <= 60 or chi in gia:
+            continue
+        gia.add(chi)
+        lontane.append(e)
+        if len(lontane) >= LONTANE:
+            break
+    return scelti, altri, lontane
+
+
+def pagina(b, m: dict, parole=(), nuovi: set | None = None, dati: dict | None = None, col_testo: bool = True, voci_utili=()) -> dict:
     """Che cosa c'e' nella pagina adesso: le cose da toccare, numerate, e le righe di testo che servono (solo se chi sceglie il passo le chiede)."""
     dati = _non_vuota(b, m, dati or b._leggi_pagina(m))
     m["vista"] = dati
-    scelti, altri = pc_pagina.ordina(dati.get("elementi") or [], nuovi, MASSIMO_VOCI)
-    visti = _come_si_vede(b, m, scelti)
-    m["elementi"] = scelti = [e for e in scelti if visti.get(id(e), {}) is not None]
-    numeri, quanto = b._numera(m, dati, scelti), pc_pagina.quanto_dire(scelti)
+    scelti, altri, lontane = _vicine_e_lontane(dati, nuovi, m.get("premuta"))
+    visti = _come_si_vede(b, m, [*scelti, *lontane])
+    scelti, lontane = ([e for e in x if visti.get(id(e), {}) is not None] for x in (scelti, lontane))
+    m["elementi"] = [*scelti, *lontane]
+    numeri, quanto = b._numera(m, dati, [*scelti, *lontane]), pc_pagina.quanto_dire(scelti)
     righe, voci, alto, largo = [], {}, float(dati.get("H") or 0) or 1, float(dati.get("W") or 0) or 1
+    laggiu = {str(n): {"t": e.get("t"), "n": str(e.get("n") or "")[:90], "s": e.get("s") or "", **({"g": e["g"]} if e.get("g") else {}), **({"qui": True} if e.get("qui") else {}), **({"d": True} if e.get("d") else {}), **visti.get(id(e), {}), "dove": _da_che_parte(e, alto, largo)}
+              for n, e in zip(numeri[len(scelti):], lontane)}
     for n, e in zip(numeri, scelti):
         righe.append(pc_pagina.riga(n, _senza_valori(e), bool(nuovi) and pc_pagina.firma(e) in nuovi, quanto))
-        voci[str(n)] = {"t": e.get("t"), "n": str(e.get("n") or "")[:90], "s": e.get("s") or "", **({"g": e["g"]} if e.get("g") else {}), **({"p": True} if e.get("p") else {}), **({"sotto": True} if e.get("sotto") else {}), **({"d": True} if e.get("d") else {}),
+        voci[str(n)] = {"t": e.get("t"), "n": str(e.get("n") or "")[:90], "s": e.get("s") or "", **({"g": e["g"]} if e.get("g") else {}), **({"p": True} if e.get("p") else {}), **({"sotto": True} if e.get("sotto") else {}), **({"d": True} if e.get("d") else {}), **({"qui": True} if e.get("qui") else {}),
                         **({"robot": True} if e.get("dove") and b._ROBOT.search(str(e["dove"].get("url") or "")) else {}),
                         **({"o": e["o"][:40]} if e.get("o") else {}), **({"v": str(e["v"])[:60]} if e.get("v") and e.get("t") == "menu a tendina" else {}), **visti.get(id(e), {}), "dove": _da_che_parte(e, alto, largo)}
     if len(tutti_qui := [v for v in voci.values() if "sei qui" in v["s"]]) > 3:   # detto di tutti non dice niente (le lingue di duolingo.com, 27/12/2026)
@@ -834,18 +861,18 @@ def pagina(b, m: dict, parole=(), nuovi: set | None = None, dati: dict | None = 
     try:
         testo = pc_pagina.estratto(b._testo_pagina(m), dati.get("elementi") or [], parole or (), TESTO) if col_testo else ""
         capo, titoli = str(b._js(m, chiama("capo"), 6) or ""), b._js(m, chiama("titoli"), 6) or []
-        chiuse = b._js(m, pc_pagina.chiama("chiusi"), 8) or []
+        chiuse = b._js(m, pc_pagina.chiama("chiusi", {"parole": [str(p)[:30] for p in voci_utili or ()][:60]}), 8) or []
         robot = str(b._js(m, pc_pagina.chiama("testo"), 6, dati["robot"]) or "") if dati.get("robot") else ""
     except b.Domanda:
         raise
     except b.ErroreBrowser:
         testo, capo, titoli, chiuse, robot = "", "", [], [], ""
-    quale = {e.get("i"): n for n, e in zip(numeri, scelti) if not e.get("dove")}
+    quale = {e.get("i"): n for n, e in zip(numeri, m["elementi"]) if not e.get("dove")}
     davanti = " ".join([str(dati.get("davanti") or ""), *(str(e.get("n") or "") for e in dati.get("elementi") or [] if e.get("d"))]) if dati.get("davanti") else ""
     return {"titolo": str(dati.get("titolo") or "")[:120], "capo": _senza_chiavi(capo), "titoli": [_senza_chiavi(str(t))[:90] for t in titoli[:5]], "url": _indirizzo(dati.get("url")), "davanti": dati.get("davanti") or "", "avvisi": dati.get("avvisi") or [], "verifica": int(dati.get("verifica") or 0),
             "coperte": sum(1 for e in dati.get("elementi") or [] if e.get("sotto")), "chiuse": [[_senza_chiavi(str(nome))[:60], quale[i], *([_indirizzo(porta)] if porta and "?" not in porta else [])] for nome, i, porta in chiuse if i in quale],   # le voci dei menu chiusi, il numero del pulsante che li apre, e la pagina dove portano
             "robot": bool(dati.get("robot")), "robot_dice": " ".join(robot.split())[:200], "cookie": bool(davanti and _COOKIE.search(davanti)),
-            "elenco": _senza_chiavi("\n".join(righe)), "altri": altri, "voci": voci, "testo": _senza_chiavi(testo), "tela": bool(dati.get("tela")), "pdf": bool(dati.get("pdf"))}
+            "elenco": _senza_chiavi("\n".join(righe)), "altri": altri, "voci": voci, "lontane": laggiu, "testo": _senza_chiavi(testo), "tela": bool(dati.get("tela")), "pdf": bool(dati.get("pdf"))}
 
 
 def _non_vuota(b, m: dict, dati: dict, secondi: float = 6.0) -> dict:
@@ -878,7 +905,7 @@ def _sgombra(b, m: dict, a: dict, dati: dict | None = None) -> str:
 def _da_che_parte(e: dict, alto: float, largo: float) -> str:
     """«in alto a destra»: com'e' che una persona lo cercherebbe con gli occhi. "" = in mezzo, o piu' giu' nella pagina."""
     if not e.get("vista"):
-        return "più giù" if float(e.get("y") or 0) > alto else ""
+        return "più giù" if float(e.get("y") or 0) > alto else "più su" if float(e.get("y") or 0) < 0 else ""
     x, y = float(e.get("x") or 0) / largo, float(e.get("y") or 0) / alto
     su, lato = "in alto" if y < .2 else "in basso" if y > .82 else "", "a sinistra" if x < .25 else "a destra" if x > .75 else ""
     return f"{su} {lato}".strip() if su or lato else ""
@@ -1251,7 +1278,7 @@ def _cambiata(b, m: dict, qui: dict, quante: int = 3) -> bool:
 # ------------------------------------------------------------------ il passo dopo, gia' scritto
 # Il server manda anche i passi che vengono dopo («poi»). Appena la loro cosa compare si fanno vedere da qui: niente viaggi, niente attese dell'AI.
 
-_COMUNI = ("parole", "parole_utili", "col_testo")
+_COMUNI = ("parole", "parole_utili", "voci_utili", "col_testo")
 
 
 def _liscio(testo) -> str:
@@ -1288,7 +1315,7 @@ def _era_gia_fatto(b, m: dict, a: dict, fine: float) -> dict | None:
     poi = [p for p in a.get("poi") or [] if isinstance(p, dict) and p.get("nome")]
     dati = b._leggi_pagina(m) if poi else None
     avanti = _avanti(b, m, a, poi, dati, fine) if poi else 0
-    return {"ok": True, "esito": "fatto", "gia": True, "altra": False, "scheda": False, "cambi": [], "pagina": pagina(b, m, a.get("parole_utili") or (), dati=dati, col_testo=bool(a.get("col_testo"))), **({"avanti": avanti} if avanti else {})}
+    return {"ok": True, "esito": "fatto", "gia": True, "altra": False, "scheda": False, "cambi": [], "pagina": pagina(b, m, a.get("parole_utili") or (), dati=dati, col_testo=bool(a.get("col_testo")), voci_utili=a.get("voci_utili")), **({"avanti": avanti} if avanti else {})}
 
 
 def _avanti(b, m: dict, a: dict, poi: list[dict], dati: dict, fine: float, solo: dict | None = None) -> int:
@@ -1346,7 +1373,7 @@ def _subito(b, m: dict, a: dict, qui: dict, poi: list[dict], che: dict) -> int:
 
 def _com_e_adesso(b, m: dict, a: dict, qui: dict, che: dict) -> dict:
     """Dopo il gesto: si aspetta che la pagina abbia finito, e si dice che cosa e' cambiato e che cosa c'e' adesso."""
-    dal = che.setdefault("dal", time.monotonic())
+    dal, m["premuta"] = che.setdefault("dal", time.monotonic()), qui.get("i")
     detto: dict = {}
     segni, fine, note, poi = qui["segni"], time.time() + 60, [], [p for p in a.get("poi") or [] if isinstance(p, dict) and p.get("nome")] if che["che"] == "fatto" else []
     leggero = che["che"] == "fatto" and qui["fai"] in ("scrivi", "guarda") and not che.get("nuova") and che.get("tasto") != "Enter"
@@ -1385,7 +1412,7 @@ def _com_e_adesso(b, m: dict, a: dict, qui: dict, che: dict) -> dict:
         altra = d["scheda"] or prima.get("url") != dati.get("url")
         if poi and not avanti:
             avanti = _con_pazienza(b, m, lambda: _avanti(b, m, a, poi, dati, fine), fine)
-        vista = _con_pazienza(b, m, lambda: pagina(b, m, a.get("parole_utili") or (), None if altra or len(nuovi) > 30 else nuovi, dati, bool(a.get("col_testo"))), fine)
+        vista = _con_pazienza(b, m, lambda: pagina(b, m, a.get("parole_utili") or (), None if altra or len(nuovi) > 30 else nuovi, dati, bool(a.get("col_testo")), a.get("voci_utili")), fine)
     except _Scaduta:
         return {"ok": True, "esito": che["che"], "cambi": ["la pagina aspetta una risposta nella sua finestrella"], "altra": False, "pagina": None}
     cambi = [c for c in [*note, *d["cambi"]] if " ora contiene «" not in c][:6]   # quello che ha scritto resta sul suo PC
@@ -1433,7 +1460,7 @@ def esegui(b, m: dict, a: dict) -> dict:
         if not passo:
             _con_pazienza(b, m, lambda: b._niente_cookie(m), fine)
             _con_pazienza(b, m, lambda: _sgombra(b, m, a), fine)
-        letta = _con_pazienza(b, m, lambda: pagina(b, m, a.get("parole_utili") or (), col_testo=bool(a.get("col_testo"))), fine)
+        letta = _con_pazienza(b, m, lambda: pagina(b, m, a.get("parole_utili") or (), col_testo=bool(a.get("col_testo")), voci_utili=a.get("voci_utili")), fine)
         if passo:   # una domanda scritta mentre un passo aspetta: si legge e basta, i numeri restano quelli del passo
             m["vista"], m["elementi"], m["mostrati"] = prima
         return {"ok": True, "esito": "vista", "pagina": letta, "dell_utente": bool(m.get("dell_utente"))}

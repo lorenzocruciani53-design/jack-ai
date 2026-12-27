@@ -75,9 +75,16 @@ _BASE_JS = r"""(() => {
     const p = su(el);
     if (!p || !dentro(p, h)) return false;
     // Il segnaposto sopra la casella lascia passare il clic; un riquadro davanti a tutto, messo nello stesso posto della pagina, no.
-    const c = coperchio(x, y);
-    if (c && !dentro(c, el) && (grande(c) || finestra(c))) return false;
+    if (davantiA(x, y, el)) return false;
     return !(h.closest && h.closest(SEL) && !dentro(h.closest(SEL), el));
+  };
+  // Che cosa c'e' davanti a lui in quel punto: il blocco grande che galleggia e non lo contiene. Il piu' esterno di tutti non basta: un menu a cassetto sta dentro una barra
+  // piccola (spotify.com, 27/12/2026), o nello stesso contenitore di tutta la pagina.
+  const davantiA = (x, y, el) => {
+    let t = null;
+    for (let e = colpito(x, y); e && e !== document.body && e !== document.documentElement && !dentro(e, el); e = su(e))
+      if ((/^(?:fixed|absolute|sticky)$/.test(getComputedStyle(e).position) || attr(e, "role").includes("dialog") || e.tagName === "DIALOG") && (grande(e) || finestra(e))) t = e;
+    return t;
   };
   // Che cosa copre quel punto: il blocco piu' esterno che galleggia sopra la pagina.
   const coperchio = (x, y) => {
@@ -276,14 +283,18 @@ _BASE_JS = r"""(() => {
   const diChi = (scheda, n) => piano(scritto(scheda).replace(n, "")).slice(0, 70);
 
   const elementi = (o) => {
-    const W = innerWidth, H = innerHeight, cerca = o.cerca ? senza(o.cerca) : "", fondo = cerca ? Infinity : H * 3, cima = cerca ? -Infinity : 0;
-    const scelti = [], visti = new Set();
+    // tutta: per la guida, anche quello che sta dieci schermi piu' giu' o gia' passato: una pagina stretta e' una colonna sola, e lunghissima (inps.it, 27/12/2026)
+    const W = innerWidth, H = innerHeight, cerca = o.cerca ? senza(o.cerca) : "", intera = !!(cerca || o.tutta), fondo = intera ? Infinity : H * 3, cima = intera ? -Infinity : 0;
+    const scelti = [], visti = new Set(), scorrono = new Map();
+    // Sopra la cima della pagina non si arriva nemmeno scorrendo: i «Salta al contenuto» che compaiono solo con la tastiera, le barre nascoste. Dentro un riquadro che scorre si'.
+    const scorre = (x) => { if (!x || x === document.body || x === document.documentElement) return null; if (!scorrono.has(x)) scorrono.set(x, x.scrollTop > 0 ? true : getComputedStyle(x).position === "fixed" ? false : scorre(su(x))); return scorrono.get(x); };
+    const lassu = (b, r) => { if (r.bottom > 1) return false; const s = scorre(b); return s === false || s === null && r.bottom + scrollY <= 1; };
     const metti = (el, t) => {
       if (visti.has(el) || scelti.length >= 1500) return;
       if (el.tabIndex < 0 && attr(el, "aria-hidden") === "true" && ["INPUT", "SELECT", "TEXTAREA"].includes(el.tagName)) return;   // messo li' per chi riempie i moduli da solo: una persona non lo vede (la password nascosta di Booking, 27/12/2026)
       const b = bersaglio(el); if (!b) return;
       const r = b.getBoundingClientRect();
-      if (r.bottom <= cima || r.top > fondo || (!cerca && (r.right <= 0 || r.left >= W))) return;
+      if (r.bottom <= cima || r.top > fondo || (!cerca && (r.right <= 0 || r.left >= W)) || intera && lassu(b, r)) return;
       visti.add(el);
       const quale = t || tipo(el);
       scelti.push({ el, b, r, t: quale, n: nome(el, quale) });
@@ -320,7 +331,7 @@ _BASE_JS = r"""(() => {
     const c = coperchio(W / 2, H / 2) || [...document.querySelectorAll("dialog[open],[role=dialog],[role=alertdialog],[aria-modal=true]")].find((d) => siVede(d));
     const avanti = c && (grande(c) || finestra(c)) ? c : null;
     const fuoco = avanti && (avanti.matches(DIALOGO) ? avanti : [...avanti.querySelectorAll(DIALOGO)].find((d) => siVede(d)));
-    const out = [], costa = quantoCosta(scelti);
+    const out = [], costa = quantoCosta(scelti), coprono = new Map();
     for (const e of lista) {
       const { el, b, r, t, n } = e, cx = r.left + r.width / 2, cy = r.top + r.height / 2;
       const vista = r.top >= -2 && r.bottom <= H + 2 && r.left >= -2 && r.right <= W + 2;
@@ -336,13 +347,13 @@ _BASE_JS = r"""(() => {
       const c = costa.get(el);
       if (c) v.e = [[...new Set(c.ora)].slice(0, 3).join(" / "), c.prima.length ? "prima " + c.prima[0] : ""].filter(Boolean).join(", ");
       if (el.tagName === "SELECT") v.o = [...el.options].slice(0, 40).map((x) => piano(x.label || x.text)).filter(Boolean);
-      if (el.href && /^https?:/.test(el.href)) { v.va = el.href.slice(0, 200); if (cerca) v.u = v.va; }
-      if (vista && !arriva(b, cx, cy)) { const c = coperchio(cx, cy); if (c && (grande(c) || finestra(c)) && !dentro(c, el)) v.sotto = 1; }
+      if (el.href && /^https?:/.test(el.href)) { v.va = el.href.slice(0, 200); if (cerca) v.u = v.va; if (el.tagName === "A" && attr(el, "href") && !el.hash && siamoQui(el)) v.qui = 1; }
+      if (vista && !arriva(b, cx, cy)) { const c = davantiA(cx, cy, el); if (c) { v.sotto = 1; coprono.set(c, (coprono.get(c) || 0) + 1); } }
       out.push(v);
     }
     let davanti = "";
-    if (avanti && (fuoco || out.some((x) => x.sotto))) {
-      const q = fuoco || avanti, tit = q.querySelector("h1,h2,h3,h4,[role=heading]");
+    if (fuoco || coprono.size || avanti && out.some((x) => x.sotto)) {   // un cassetto grande dentro una barra piccola: al centro dello schermo sembra che non ci sia niente davanti (spotify.com, 27/12/2026)
+      const q = fuoco || (coprono.size ? [...coprono].sort((a, z) => z[1] - a[1])[0][0] : avanti), tit = q.querySelector("h1,h2,h3,h4,[role=heading]");
       davanti = (piano(attr(q, "aria-label")) || piano(perId(q, attr(q, "aria-labelledby") || "-")) || piano(tit && tit.innerText) || piano(q.innerText)).slice(0, 90);
       for (const x of out) if (dentro(q, vivo(x.i))) x.d = 1;
     }
@@ -376,7 +387,8 @@ _BASE_JS = r"""(() => {
   const pulita = (x) => x.origin + x.pathname.replace(/\/$/, "") + x.search, paginaDopo = (x) => /^#!?\//.test(x.hash) ? x.hash : "";
   const siamoQui = (a) => pulita(a) === pulita(location) && paginaDopo(a) === paginaDopo(location);
   const chiusi = (o) => {
-    const W = document.documentElement.clientWidth || innerWidth, out = [], gia = new Set(), sa = new Map(), tagliate = new Map(), viste = new Map(), quanti = (o && o.quanti) || 200;
+    const W = document.documentElement.clientWidth || innerWidth, out = [], gia = new Set(), sa = new Map(), tagliate = new Map(), viste = new Map(), quanti = (o && o.quanti) || 200,
+      parole = ((o && o.parole) || []).map((p) => senza(p).slice(0, 5)).filter((p) => p.length > 3), prime = [];   // un sito grande ha mille voci nei menu (inps.it): quelle che parlano di quello che si cerca vengono prima di tutte
     const inVista = (el) => {
       if (!viste.has(el)) { const r = siVede(el); viste.set(el, !!r && r.right > 1 && r.left < W - 1 && !schiacciata(el, tagliate)); }   // un menu fuori dallo schermo, di lato, e' chiuso
       return viste.get(el);
@@ -385,6 +397,9 @@ _BASE_JS = r"""(() => {
     for (const el of document.querySelectorAll("[aria-controls],[aria-owns],[popovertarget],[data-target],[data-bs-target],a[href^='#'],label[for]"))
       for (const a of ["aria-controls", "aria-owns", "popovertarget", "data-target", "data-bs-target", "href", "for"]) for (const id of attr(el, a).replace(/#/g, "").split(/\s+/)) if (id) apre.has(id) ? apre.get(id).push(el) : apre.set(id, [el]);
     const chiuso = (el) => attr(el, "aria-expanded") === "false" || el.tagName === "SUMMARY" || !!attr(el, "aria-haspopup") && attr(el, "aria-haspopup") !== "false" && attr(el, "aria-expanded") !== "true";
+    // Lo dice solo la scritta o il disegnino («Servizi usati di frequente ⌄»): un pulsante, o un link che non porta da nessuna parte.
+    const siApre = (el) => (el.tagName !== "A" || /^(?:$|#$|javascript:)/i.test(attr(el, "href"))) && !/^(?:INPUT|SELECT)$/.test(el.tagName) &&
+      (/(?:^|\s)(?:apri|mostra|espandi|open|expand|show more)(?:\s|$)|[▾▼⌄+]$/i.test(piano([attr(el, "aria-label"), el.title, el.textContent].join(" "))) || !!el.querySelector("[class*=chevron-down],[class*=arrow-down],[class*=angle-down],[class*=caret-down],[class*=fa-plus],[class*=expand]") || /accordion|collaps|expand/i.test(attr(el, "class")));
     const vero = (el) => el.tagName === "LABEL" && el.control ? el.control : el;   // una casella nascosta che apre un menu si preme sulla sua etichetta
     const buono = (el, via) => { const v = el && vero(el), b = v && !dentro(via, v) && (inVista(v) ? v : bersaglio(v)); return !!b && inVista(b); };
     const uno = (x, via) => {
@@ -410,7 +425,7 @@ _BASE_JS = r"""(() => {
       for (let x = via, giri = 0; !q && x && x !== document.body && giri < 2; x = su(x), giri++) {   // il pulsante sta subito prima del suo menu: nella stessa voce d'elenco, o dice lui di essere chiuso
         let p = x.previousElementSibling; while (p && !inVista(p)) p = p.previousElementSibling;
         const y = p && uno(p, via);
-        if (y && (chiuso(y) && menu(via) || casa && casa.tagName === "LI" && su(p) === casa)) q = y;
+        if (y && ((chiuso(y) || siApre(y)) && menu(via) || siApre(y) && x === via || casa && casa.tagName === "LI" && su(p) === casa)) q = y;
         if (p || x === casa) break;
       }
       if (!q && hamburger() && !dentro(via, hamburger()) && (via.matches("nav,[role=navigation]") || via.querySelector("nav,[role=navigation]") || /menu|nav|drawer|offcanvas/i.test(attr(via, "class") + " " + via.id)) && via.querySelectorAll("a[href],button").length > 3) q = hamburger();
@@ -419,17 +434,19 @@ _BASE_JS = r"""(() => {
     };
     let guardati = 0;
     ogni(document, (el) => {
-      if (out.length >= quanti || guardati > 2000 || !el.matches(SEL) || el.matches("input,select,textarea,video,[role=option]") || inVista(el)) return;
+      if (guardati > 4000 || !el.matches(SEL) || el.matches("input,select,textarea,video,[role=option]") || out.length >= quanti && !parole.length || inVista(el)) return;
       const n = piano(attr(el, "aria-label") || el.textContent || el.title).slice(0, 80);
       if (n.length < 2 || n.length > 60 || el.closest("template,noscript")) return;
+      const serve = parole.length && parole.some((p) => senza(n).includes(p));
+      if (!serve && (out.length >= quanti || guardati > 2000)) return;
       guardati++;
       const a = el.closest("a[href]"), porta = a && /^https?:$/.test(a.protocol) && !/^#(?!!?\/)/.test(attr(a, "href")) ? a : null;
       if (porta && siamoQui(porta)) return;   // porta dove si e' gia': aprire il menu per tornarci non serve (deepl.com, 27/12/2026)
       const q = cerca(el), k = q && numero(q) + "|" + n;
       if (!q || q === el || gia.has(k)) return;
-      gia.add(k); out.push([n, numero(q), porta ? porta.href.slice(0, 500) : ""]);
+      gia.add(k); (serve && prime.length < 60 ? prime : out).push([n, numero(q), porta ? porta.href.slice(0, 500) : ""]);
     });
-    return out;
+    return [...prime, ...out.slice(0, quanti)];
   };
 
   // «Non sono un robot»: 2 = la pagina intera e' un controllo, 1 = c'e' una casella da spuntare in un modulo. Il distintivo invisibile
