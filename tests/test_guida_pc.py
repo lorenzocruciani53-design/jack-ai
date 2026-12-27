@@ -61,6 +61,12 @@ PAGINE = {
     # pagine fuori misura, e pagine che cambiano da sole (27/12/2026)
     "tante.html": facile("Il catalogo", "".join(f'<a class="k" href="/bollette.html?{i}">Voce {i}</a> ' for i in range(1700)) + '<div id="d" role="dialog"><h2>Vuoi le notifiche?</h2><button>Accetto</button> <button>Non adesso</button></div>',
                          stile="a.k{display:inline-block;width:80px}#d{position:fixed;left:180px;top:140px;width:400px;height:200px;background:#fff;border:2px solid #000;padding:20px}"),
+    # dopo il clic cambia tutto senza ricaricare, e da lunga diventa corta
+    "corta.html": facile("Il modulo", '<div class="l"></div><button id="a">Avanti</button>', 'const f=(n,s)=>{const e=document.createElement(n);e.textContent=s;return e};window.alte=[];'
+                         'q("a").onclick=()=>{document.body.replaceChildren(f("h1","Ultimo passo"),f("button","Continua"));let n=0;const g=()=>{alte.push(document.scrollingElement.scrollHeight);if(++n<40)requestAnimationFrame(g)};requestAnimationFrame(g)};', ".l{height:4300px}"),
+    # due pulsanti ai due lati: la nuvoletta passa da una scritta corta a una lunga
+    "bordo.html": facile("Il bordo", '<button id="a">Vai</button><button id="b">Salva</button>', 'window.larghe=new Set();const g=()=>{larghe.add(document.scrollingElement.scrollWidth-document.documentElement.clientWidth);requestAnimationFrame(g)};g();'
+                         'q("a").onclick=()=>{document.title="Il bordo, dopo"};', "body{min-height:1500px}button{position:absolute}#a{right:20px;top:300px}#b{left:30px;top:200px}"),
     "aste.html": facile("Le aste", "".join(f'<div class="riga"><b>Vaso {n}</b><span class="t">Scade tra 00:59:{40 + i}</span><button>Rilancia</button></div>' for i, n in enumerate(("rosso", "verde", "blu"))),
                         'let c=59;setInterval(()=>{c--;document.querySelectorAll(".t").forEach((x,i)=>{x.textContent="Scade tra 00:58:"+String((c+i+60)%60).padStart(2,"0")})},400);'
                         'document.querySelectorAll("button").forEach((b,i)=>b.onclick=()=>{document.title="Rilancio "+["rosso","verde","blu"][i]});', ".riga{display:flex;gap:20px;height:50px;width:620px}.riga b{flex:1}"),
@@ -871,6 +877,12 @@ async def misure(u, apri):
     r = await apri("relazione.html")
     t = asyncio.create_task(passo(u, r, "Testo della relazione", fai="scrivi", testo="Scrivi qui", avanti="Avanti", secondi=4)); await asyncio.sleep(2.6); s = await u.segno(); await u.foto("40-foglio")
     ver(s and s[2] > 400 and (await t)["esito"] == "aspetto", "un foglio da scrivere lungo cento schermi: si indica", s)
+    r = await apri("corta.html"); await u.js("scrollTo(0, 9000)"); await asyncio.sleep(.3); giu = await u.js("scrollY"); r = await jackA("guida", che="vedi"); r = await passo(u, r, "Avanti", chi=lambda: u.clicca("Avanti"))
+    alte, W = await u.js("alte"), await u.js("innerHeight")
+    ver(giu > 3000 and r["esito"] == "fatto" and sum(x > W for x in alte) <= 2 and await u.js("scrollY") == 0, "una pagina lunga che dopo il clic diventa corta, senza ricaricare: il segno rimasto in fondo non la tiene lunga e bianca", [alte[:12], W])
+    r = await apri("bordo.html"); r = await passo(u, r, "Vai", chi=lambda: u.clicca("Vai")); r = await jackA("guida", che="vedi")
+    await passo(u, r, "Salva", perche="Così quello che hai scritto resta anche dopo, e lo ritrovi domani", secondi=2); larghe = await u.js("[...larghe]")
+    ver(max(larghe) <= 0, "da una scritta corta a una lunga, vicino al bordo: la pagina non si allarga nemmeno per un attimo", larghe)
     r = await apri("larga.html"); tutti = str(r["pagina"]["voci"]) + str(r["pagina"].get("lontane"))
     ver("Ultimo" in tutti and "Foto lontana" not in tutti and "Dentro il cassetto" not in tutti, "una pagina piu' larga della finestra: c'e' quello che si raggiunge scorrendo di lato, non le foto tagliate ne' un cassetto messo di fianco", tutti)
     async def preme(nome): await asyncio.sleep(1); s = await u.segno(); W = await u.js("innerWidth"); await u.foto("41-larga"); ver(s and s[0] > 0 and s[0] + s[2] < W + 4, f"«{nome}»: ci si arriva scorrendo di lato, e si vede", [s, W]); await u.clicca(nome)

@@ -1028,7 +1028,8 @@ FINTI = r"""(() => {
     const d = await r.json();
     return J({ ...d, pagamenti: { ...d.pagamenti, abbonamento } }); // uno abbonato: «Disdici» e «Carta e fatture» compaiono solo cosi'
   };
-  window.__detti = [];
+  window.__detti = []; window.__misure = [];
+  (function giro() { const m = innerWidth + "x" + innerHeight; if (window.__misure.at(-1) !== m) window.__misure.push(m); requestAnimationFrame(giro); })();
 })()"""
 # Il disegno e' quello vero; in piu' si tiene quello che dice, e dove.
 PRONTA = """(async () => {
@@ -1058,8 +1059,8 @@ class Pagina:
 
     async def clic(self, x, y):
         if self.dito:
-            # tutti e due insieme: aspettando la risposta al primo, su un computer lento diventa una pressione lunga, e non preme niente
-            await asyncio.gather(self.s.manda("Input.dispatchTouchEvent", type="touchStart", touchPoints=[{"x": x, "y": y}]), self.s.manda("Input.dispatchTouchEvent", type="touchEnd", touchPoints=[]))
+            await self.s.manda("Input.dispatchTouchEvent", type="touchStart", touchPoints=[{"x": x, "y": y}])
+            await self.s.manda("Input.dispatchTouchEvent", type="touchEnd", touchPoints=[])
             return
         for tipo in ("mouseMoved", "mousePressed", "mouseReleased"):
             await self.s.manda("Input.dispatchMouseEvent", type=tipo, x=x, y=y, button="none" if tipo == "mouseMoved" else "left", clickCount=0 if tipo == "mouseMoved" else 1)
@@ -1122,7 +1123,7 @@ async def percorsi(b, server, dito: bool, code: bool, solo=None, s=None) -> None
     pronta = await s.valuta(PRONTA % json.dumps(f"{guida_pulsanti.SEGNO}?v={guida_pulsanti.impronta()}"))
     ver(pronta == "ok", f"la pagina e' pronta ({'telefono' if dito else 'computer'}{', Jack Code' if code else ''})", (pronta, s.errori))
     pag, di_fila = Pagina(s, dito), 0
-    await s.valuta(f"window.__conv = {json.dumps('' if code else server['conv'])}")
+    await s.valuta(f"window.__conv = {json.dumps('' if code else server['conv'])}; window.__misure.length = 0")
     for p in guida_pulsanti.POSTI:
         if p.dove == ("chat" if code else "code") or code and p.dove != "code" or solo and p.nome not in solo:
             continue
@@ -1138,6 +1139,8 @@ async def percorsi(b, server, dito: bool, code: bool, solo=None, s=None) -> None
             continue
         visti, guasto = await pag.percorri(p, foto=f"{'t' if dito else 'c'}-{p.nome.replace(' ', '-').replace(chr(39), '')}" if FOTO else "")
         di_fila = di_fila + 1 if guasto else 0
+        if dito and (strane := [m for m in await s.valuta("window.__misure.splice(0)") if m != "390x844"]):   # uno che sporge, sul telefono fa rimpicciolire tutta la pagina
+            guasto = guasto or f"la pagina e' diventata piu' larga dello schermo: {strane}"
         ver(not guasto, f"{'telefono' if dito else 'computer'}: {p.nome} · " + " → ".join(t for t, _, _ in visti), f"{guasto} | {visti} | {s.errori[-2:]}")
     ver(not s.errori, "nessun errore nella pagina", s.errori[:4])
 
