@@ -82,6 +82,26 @@ def _fa(nome: str, si: re.Pattern, no: re.Pattern) -> int:
     return 1 if a and (not b or a.end() > b.end()) else -1
 
 
+# «Non rinnovare», «smettere di pagare», «evitare di condividere»: il gesto che non vuole (27/12/2026: a chi non voleva rinnovare l'abbonamento si indicava «Rinnova abbonamento»).
+_NON_VUOLE = re.compile(r"\b(?:non(?! (?:riesc|riusc|so\b|poss|puo|trov|capisc|ved|funzion|mi (?:fa|lascia)|ho\b))|evit(?:are|o|a)(?: di)?|smett(?:ere|o|i)(?: di)?|senza|not|stop|don'?t|avoid|without) (?:(?:voglio|vorrei|devo|mi|ci|si|piu|far|fare|to|want|more|be) )*"
+                        r"(?P<v>\w{2,}?)(?:ar(?:e|mi|ci|si|l[oaei])|er(?:e|mi|ci|si|l[oaei])|ir(?:e|mi|ci|si|l[oaei])|ing|e)?\b")
+_SE_C_E_NON_E_FATTO = re.compile(r"(?:condivid|pubblic|invi|mand|sped|shar|publish|send|post)")   # se c'e' ancora «Pubblica il post», il post non e' pubblicato
+
+
+def non_lo_vuole(obiettivo, nomi: list[str]) -> str:
+    """Il gesto di quel pulsante, se e' proprio quello che ha detto di non volere."""
+    return next((m["v"] for m in _NON_VUOLE.finditer(piano(obiettivo)) for n in nomi if re.match(rf"{re.escape(m['v'])}(?:a|i|e|are|ere|ire|at[oaie]|it[oaie]|ut[oaie])?\b", piano(n))), "")
+
+
+def non_vuole(testo) -> str:
+    """I gesti che ha detto di non fare, cosi' come li ha detti: «guidami a compilarla senza inviarla» → «senza inviarla»."""
+    return ", ".join(m[0] for m in _NON_VUOLE.finditer(piano(testo)))[:200]
+
+
+def solo_quello_che_vuole(testo) -> str:
+    return _NON_VUOLE.sub(" ", piano(testo))
+
+
 def opposto(obiettivo, nomi: list[str]) -> bool | None:
     """Quel pulsante disfa quello che vuole? None = no. True = si', e vuol dire che adesso e' gia' come vuole lui («Disattiva…», per chi vuole attivare). False = si', ma com'e' adesso non lo dice («Elimina indirizzo», per chi ne vuole aggiungere uno)."""
     o = piano(obiettivo)
@@ -89,6 +109,8 @@ def opposto(obiettivo, nomi: list[str]) -> bool | None:
         vuole = _vuole(o, si, no) or (-1 if not quale and _SI_SPEGNE.search(o) else 0)
         if vuole and any((fa := _fa(piano(n), si, no)) and fa != vuole for n in nomi if n):
             return gia
+    if gesto := non_lo_vuole(obiettivo, nomi):
+        return bool(_SE_C_E_NON_E_FATTO.match(gesto))
     return None
 
 

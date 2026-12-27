@@ -35,10 +35,10 @@ _I = re.IGNORECASE
 # ------------------------------------------------------------------ capire la richiesta
 _CLICCA = r"(?:(?:va\s+a\s+)?clicc(?!a\s+(?:la|il|chi)\b)\w*|prem(?:o|ere|i|iamo|uto)|schiacci\w*|tocc(?:o|a|are|hi)|pigi\w*|vado|andare)"
 _COSA = r"(?:pulsant[ei]|tast[oi]|botton[ei]|icon[ae]|voce|link|men[uù]|casell[ae]|scheda)"
-_FAMMI = (r"(?:(?:puoi|potresti|riesci a|mi puoi|vorrei che|voglio che)\s+(?:mi\s+)?)?(?:fammi\s+(?:un\s+po'\s+)?vedere|fai(?:mi)?\s+vedere|mi\s+fai\s+vedere|mi\s+faresti\s+vedere|farmi\s+vedere|(?:mi\s+)?facessi\s+vedere|(?:mi\s+)?(?:devi|dovresti)\s+far(?:mi)?\s+vedere|"
+_FAMMI = (r"(?:(?:puoi|potresti|riesci a|mi puoi|vorrei che|voglio che)\s+(?:mi\s+)?)?(?:fammi\s+(?:(?:un\s+po'|solo|soltanto|bene|almeno)\s+)?vedere|fai(?:mi)?\s+vedere|mi\s+fai\s+vedere|mi\s+faresti\s+vedere|farmi\s+vedere|(?:mi\s+)?facessi\s+vedere|(?:mi\s+)?(?:devi|dovresti)\s+far(?:mi)?\s+vedere|"
           r"mostra(?:mi|melo|rmi)?|mi\s+mostr(?:i|assi|are)|indica(?:mi|rmi)|mi\s+indich(?:i|assi)|segna(?:mi|rmi)|mi\s+segn(?:i|assi)|evidenzia(?:mi|rmi)?|mi\s+evidenzi)")
 _DIMMI = r"(?:dimmi|mi\s+dici|dirmi|spiegami|mi\s+spieghi)"   # a parole; vuole vederlo solo se parla di cliccare
-_INTANTO = r"(?:\s+(?:tu|un\s+po'|bene|esattamente|esatto|proprio|per\s+favore|per\s+piacere|passo\s+(?:per\s+|dopo\s+|a\s+)?passo|jack|qui|qua|sullo\s+schermo|sul\s+(?:browser|sito|computer|pc)|(?:qui\s+)?(?:su|nel)lla\s+pagina|con\s+(?:la|una)\s+freccia))*"
+_INTANTO = r"(?:\s+(?:tu|un\s+po'|bene|solo|soltanto|solamente|almeno|semplicemente|di\s+nuovo|ancora|subito|esattamente|esatto|proprio|per\s+favore|per\s+piacere|passo\s+(?:per\s+|dopo\s+|a\s+)?passo|jack|qui|qua|sullo\s+schermo|sul\s+(?:browser|sito|computer|pc)|(?:qui\s+)?(?:su|nel)lla\s+pagina|con\s+(?:la|una)\s+freccia))*"
 _PASSO = r"(?:passo\s+(?:per\s+|dopo\s+|a\s+)?passo|passaggio\s+(?:per|dopo)\s+passaggio|clic\s+(?:per|dopo)\s+clic)"
 # Chiede proprio di vedere dove: «guidami», «dove clicco», «quale pulsante», «mostrami dove cliccare».
 _FORTE = [re.compile(r, _I) for r in (
@@ -111,7 +111,7 @@ _CODA = re.compile(r"(?:\W+|(?<!\w-)(?<!log )(?<!sign )(?<!check )\b(?:per favor
 _SFOGO = re.compile(r"(?i)\b(?:(?:ma|che|perch[eé]|e|tanto)\s+)?(?:io\s+)?(?:non\s+(?:ci|ne)\s+(?:capisco|sto\s+capendo|ho\s+capito|riesco)(?:\s+(?:niente|nulla|proprio|pi[uù]))*|non\s+sono\s+(?:capace|pratic\w+|bravo|brava|esperto|esperta)|sono\s+(?:negat\w|imbranat\w|pers\w)|mi\s+sono\s+pers\w|"
                     r"non\s+so\s+(?:proprio\s+)?(?:come|dove)\s+(?:si\s+fa|si\s+trova|fare|farlo|andare|sta|cliccare|guardare|mettere\s+le\s+mani)|non\s+l[oa]\s+trovo|a\s+far(?:lo|melo))\b")
 # «…e poi mettila nel progetto»: la seconda parte e' un lavoro per Jack. «…e poi l'email»: e' un'altra cosa da farsi mostrare.
-_POI = re.compile(r"(?i)(?:\s*[,;.]\s*(?:e\s+)?|\s+e\s+|\s+)(?:poi|dopo|dopodich[eé]|quindi|infine|alla\s+fine|and\s+then|then|y\s+luego|et\s+ensuite|und\s+dann|e\s+depois)\s*,?\s+(?P<resto>(?:[^.!?\n]|\.(?=\w)){3,300})")
+_POI = re.compile(r"(?i)(?:(?:\s*[,;.]\s*(?:e\s+)?|\s+e\s+|\s+)(?:poi|dopo|dopodich[eé]|quindi|infine|alla\s+fine|and\s+then|then|y\s+luego|et\s+ensuite|und\s+dann|e\s+depois)\s*,?\s+|\s*,?\s+e\s+(?=(?:mett|scriv|salv|incoll|aggiung|copi|us|mand|inser|colleg|apr)\w{1,3}(?:me)?l[aoei]\b|(?:dimmi|spiegami|scrivimi|riassumimi)\b(?!\s+(?:dove|quale|cosa|che\s+cosa|su)\s+(?:devo\s+)?(?:clicc|prem|schiacc|tocc))))(?P<resto>(?:[^.!?\n]|\.(?=\w)){3,300})")
 _PER_JACK = re.compile(r"(?i)^(?:tu\s+|me\s+l[aoei]\s+|mi\s+|la\s+|lo\s+)?(?:mett(?:i|il|im|et)\w*|aggiung\w+|scriv(?:i|il|im)\w*|cre(?:a|al|am)\w*|fai|fall[ao]|fammi\s+(?!vedere)\w+|sistem\w+|configur\w+|colleg(?:a|al)\w*|us(?:a|al)\w*|incoll\w+|dimmi|spieg\w+|riassum\w+|controll\w+|salv(?:a|al)\w*|mand(?:a|al)\w*|"
                        r"apri(?!re)\w*|modific(?:a|al)\w*|prov(?:a|al)\w*|lanci\w+|install\w+|pubblic(?:a|al)\w*|copi(?:a|al)\w*|legg(?:i|il|im)\w*|traduc\w+|gener\w+|impost(?:a|al)\w*|corregg\w+|verific\w+|continu\w+|add|put|paste|write|create|use|tell|explain|check|save|send)\b")
 _QUI = re.compile(r"\b(?:qui|qua|questa pagina|questo sito|in questa schermata|here|this page|aqu[ií]|ici|hier|aqui)\b", _I)
@@ -158,11 +158,18 @@ class Richiesta:
     seconda: str = ""       # «…e poi l'email»: un'altra cosa da far vedere, subito dopo
     forse: bool = False     # «fammi vedere come si fa il login»: lo direbbe anche di un programma che sta scrivendo
     se_ne_parla: bool = False  # «mostrami come si prenota una visita»: solo se la pagina davanti parla di quello
+    mai: str = ""           # «senza pagare», «non inviare niente»: quello che ha detto di non fare
     sue: str = ""           # le parole dell'utente, quando l'obiettivo l'ha scritto un'AI: pagare, eliminare e mandare valgono solo se l'ha detto lui
 
 
 def _via(testo: str, *pezzi: tuple[int, int]) -> str:
-    for da, a in sorted(pezzi, reverse=True):
+    uniti: list[tuple[int, int]] = []
+    for da, a in sorted(pezzi):   # «mostrami dove clicco per» e «dove clicco»: tolti uno dopo l'altro si portavano via anche le lettere che seguono
+        if uniti and da < uniti[-1][1]:
+            uniti[-1] = (uniti[-1][0], max(a, uniti[-1][1]))
+        else:
+            uniti.append((da, a))
+    for da, a in reversed(uniti):
         testo = testo[:da] + "  " + testo[a:]
     return testo
 
@@ -171,9 +178,18 @@ def _via(testo: str, *pezzi: tuple[int, int]) -> str:
 _ANTEFATTO = re.compile(r"(?i)^.{0,80}?\b(?:ho\s+(?:visto|letto|sentito|saputo)|(?:mi|ci)\s+(?:lo\s+)?(?:ha|hanno)\s+(?:scritto|detto|mandato)|mi\s+[eè]\s+arrivat\w)\b.{0,60}?\bche\s+(?=(?:devo|posso|si\s+pu[oò]|bisogna|dovrei|si\s+deve)\b)")
 
 
+_PROVATO = re.compile(r"(?i)^.{0,40}?\bho\s+(?:gi[aà]\s+)?provato\s+a\s+(?=\w+(?:are|ere|ire|rre|rmi|rlo|rla)\b)|\b(?:il\s+sito|la\s+pagina|qui)\s+(?:mi\s+)?(?:dice|chiede|scrive|dicono)\s*(?::|di\b|che\s+devo\b)\s*|\s*,?\s*\b(?:e|ma|per[oò])\s+(?:non\s+(?:va|funziona|succede\s+(?:niente|nulla)|ci\s+(?:riesco|sono\s+riuscit\w))|mi\s+d[aà]\s+(?:un\s+)?errore)\b[^.!?;]*")
+
+
+# «Guarda lo schermo e dimmi dove clicco»: guardare non e' quello che vuole fare.
+_GUARDA_QUI = re.compile(r"(?i)\b(?:guard|legg|controll|osserv|ved)(?:a|i|are|ere)\s+(?:bene\s+)?(?:qui|qua|(?:la|questa|lo|questo|il|al|alla)\s+(?:mio\s+)?(?:pagina|schermo|schermata|sito|finestra|browser)|insieme(?:\s+a\s+me)?)\b(?:\s+e\b)?")
+_PREMESSA = re.compile(r"(?i)^\W*(?:(?:ciao|jack|scusa|senti|allora)\W+)*(?:ti\s+scrivo\s+perch[eé]|ho\s+un\s+(?:piccolo\s+)?problema\s*[:,]?|il\s+problema\s+[eè]\s+che|vorrei\s+capire|volevo\s+chiederti|(?:mi\s+)?(?:puoi\s+)?aiut(?:ami|armi|i)(?=\s+a\b)|sto\s+provando\s+a|cerco\s+di)\s*(?:a\s+)?|\bnon\s+(?:trovo|vedo|capisco|so)\s+(?:pi[uù]\s+)?(?:come|dove)\s+(?:si\s+(?:fa\s+a\s+)?|devo\s+|posso\s+)?(?=\w+(?:are|ere|ire|rre|rsi|rmi|a|e|o)\b)")
+
+
 def pulito(testo: str) -> str:
     """L'obiettivo senza «per favore», «devo», «passo passo» e le parole rimaste appese."""
-    pezzi = [p for p in re.split(r"\s{2,}|[!?;\n]+\s*|\.+(?=[\s.!?;]|$|[A-ZÀ-Ý][a-zà-ý])\s*", _SFOGO.sub("  ", _ANTEFATTO.sub("", testo))) if len(re.findall(r"\w", p)) > 2]   # il punto di «Python 3.12» non finisce la frase
+    testo = _PREMESSA.sub("", _GUARDA_QUI.sub(" ", _PROVATO.sub(" ", testo)))
+    pezzi = [p for p in re.split(r"\s{2,}|[!?;\n]+\s*|:\s+|\.+(?=[\s.!?;]|$|[A-ZÀ-Ý][a-zà-ý])\s*", _SFOGO.sub("  ", _ANTEFATTO.sub("", testo))) if len(re.findall(r"\w", p)) > 2]   # il punto di «Python 3.12» non finisce la frase
     detti = [_CODA.sub("", _TESTA.sub("", p)).strip(" ,.;:!?«»\"") for p in pezzi]
     detti = [d for d in detti if len(re.findall(r"\w", d)) > 2]
     return " ".join(max(detti, key=lambda d: (bool(strade.strada(d)), bool(_DI_SITO.search(d)), len(d)), default="").split())[:200]
@@ -196,7 +212,7 @@ def _dove(testo: str) -> tuple[str, str, str, tuple[int, int] | None]:
         return *s, "", None
     if s := strade.sito(testo):
         return s[0], s[1], "", s[2]
-    if (m := _SITO_SENZA_NOME.search(testo)) and (chi := " ".join((m["chi"] or m["nome"] or "").split())) and not _e_una_partenza(testo, m, chi) and not re.match(r"(?i)(?:internet|google|web|questo|quest[ao]|qui|jack|windows|mac|android|chrome|edge|firefox|safari|lunedi|martedi|gennaio|natale)\b", chi):
+    if (m := _SITO_SENZA_NOME.search(testo)) and (chi := " ".join((m["chi"] or m["nome"] or "").split())) and not _e_una_partenza(testo, m, chi) and not re.search(r"(?i)\b(?:(?:clicc|prem|schiacc|tocc|pigi|vad|seleziona)\w*|tasto|pulsante|bottone|voce|scheda|menu)\s*$", testo[:m.start()]) and not re.match(r"(?i)(?:internet|google|web|questo|quest[ao]|qui|jack|windows|mac|android|chrome|edge|firefox|safari|lunedi|martedi|gennaio|natale)\b", chi):
         return chi, "", f"{chi} sito ufficiale", m.span()
     return "", "", "", None
 
@@ -211,6 +227,85 @@ def sito_di(detto: str) -> tuple[str, str, str]:
 _IMPRECA = re.compile(r"(?i)\b(dove|come|cosa|che|quale)\s+(?:cavolo|diavolo|diamine|cazzo|cacchio|accidenti|caspita|minchia|mannaggia)\b")
 _SU_CHE_COSA = re.compile(r"(?i)\b(?:(?:sul|nel|per il|per l'|on my|for)\s*(?:mi[oa]\s+)?|per\s+)(?:telefono|telefonino|cellulare|smartphone|tablet|phone|android|iphone|ipad|mac(?:book)?|windows|linux|computer|pc)\b")
 _SOLO_DOVE = re.compile(rf"(?i)\b{_FAMMI}{_INTANTO}\s+dove(?:\s+(?:sta|[eè]|sono|si\s+trova))?\W*$")   # «devo disdire Netflix, mi fai vedere dove?»
+
+
+# Due cose in un messaggio. «Sistema il bug del carrello. Dove trovo la chiave API su Stripe?»: il lavoro per Jack non deve sparire (27/12/2026).
+_LA_CHIEDE = r"(?:guid|accompagn|mostra|indicami|segnami|fammi\s+(?:solo\s+)?vedere|farmi\s+vedere|(?:dimmi\s+|spiegami\s+)?(?:dove\b|quale\s+(?:pulsante|bottone|tasto))|mi\s+(?:serve|fai|mostri|guidi|dici)\b)"
+_LO = r"(?:(?:me|te|ce|glie)?l[oaei]|mi|ci|gli|ne|ti)?"
+_STACCO = re.compile(rf"(?i)[.!?;]+\s+|\s*,\s*(?:(?:e\s+poi|e\s+intanto|e|ma|poi|intanto)\s+)?(?=(?:{_LA_CHIEDE}|(?:(?:aggiust|sistem|modific|cambi|ripar|mand|elimin|cancell|controll|salv|prepar|riordin|cre|aggiorn|install)a|(?:corregg|risolv|scriv|traduc|riassum|mett|aggiung)i)(?:l[oaie]|mi)?\b))|\s+(?:e\s+poi|e\s+dopo|e\s+intanto|e\s+nel\s+frattempo|poi|intanto|nel\s+frattempo)\s+|\s+e\s+(?={_LA_CHIEDE})")
+_DA_JACK = re.compile(rf"""(?ix)^\W*(?:(?:e|ma|poi|dopo|intanto|nel\ frattempo|prima|per\ favore|per\ piacere|jack|ora|adesso|ok|okay|ciao|ehi|senti|allora|anche|tu|pero)\W+)*
+    (?!dimmi|spieg|mostra|guid|accompagn|aiut|aspett|ascolt|fammi\ (?:vedere|capire|sapere|una\ guida|da\ guida)|fai\ (?:presto|attenzione|piano|con\ calma|in\ fretta|veloce|pure|conto|una\ guida|come)|metti(?:amo)?\ (?:che|caso|una\ freccia)|us[ai]\ (?:il|la|pure)\ (?:tuo\ |mio\ )?(?:browser|pc|computer|mouse|schermo)
+       |(?:apri|vai|entra|torna|passa)\b(?!.{{0,16}}\b(?:file|cartell\w+|progett\w+|terminale|document\w+|excel|word|codice)\b)|(?:legg|guard|controll|osserv)\w*\ (?:bene\ )?(?:insieme|con\ me|qui|(?:la|questa|lo|questo|il)\ (?:pagina|schermo|schermata|sito|finestra|browser)\b)|prova\ a\ (?:far|mostr|guid|spieg|dir)|scriv\w+\ (?:poco|piano|in\ breve|semplice))
+    (?:(?:aggiust|sistem|cambi|modific|cre|us|incoll|controll|salv|mand|prov|lanci|install|pubblic|copi|gener|impost|verific|configur|colleg|scaric|ripar|aggiorn|elimin|cancell|rinomin|spost|cerc|trov|prepar|riavvi|ferm|avvi|complet|disegn|calcol|organizz|analizz|annull|prenot|compr|ordin|stamp|chiam|invi|alleg|inizi|continu|guard|disattiv|attiv|carich|not|segn|ricord|avvis|riordin|archivi|monitor|programm|svilupp|implement|duplic|confront|cont|valut|sintetizz|evidenzi|collaud|svuot|ritocc)a{_LO}\b
+      |(?:mett|aggiung|scriv|riassum|legg|corregg|traduc|risolv|chiud|rispond|finisc|esegu|costruisc|sostituisc|sping|converti|inserisc|unisc|pulisc|distribuisc|rilegg|divid|spegn|accend|estend|estra|rived|rimett|descriv|raccogl|prend)i{_LO}\b|(?:togli|scegli|apri|fai|da'|dai){_LO}\b|fa(?:ll[oaei]|mmi)\b|da(?:mmi|gli)\b
+      |mi\ (?:prepari|scrivi|fai(?!\ (?:vedere|capire|una\ guida|da\ guida))|mandi|crei|sistemi|correggi|traduci|riassumi|aggiungi|togli|cerchi|trovi|controlli|salvi|cambi|metti)\b
+      |(?:mi\ )?(?:puoi|potresti|riesci\ a|sapresti|devi|dovresti|vuoi)\ (?!dir|spieg|mostr|aiut|guid|accompagn|far(?:mi|ci)?\ (?:vedere|capire|sapere)|essere|venire)\w{{2,}}(?:[aei]re|rre|[aei]r(?:mi|ci|gli|lo|la|li|le|melo|mela|meli|mele)|r(?:mi|lo|la|li|le))\b
+      |(?:vorrei|mi\ piacerebbe|avrei\ bisogno|ho\ bisogno|mi\ servirebbe|voglio)\ che\ (?:tu\ )?(?:mi\ )?(?!mostr|guid|aiut|spieg|dic|facessi\ (?:vedere|capire)|faccia\ (?:vedere|capire))\w+(?:ssi|a|i)\b
+      |(?:fix|add|put|paste|write|create|make|check|save|send|remove|change|update|rename|translate|summari[sz]e|build|run|deploy|refactor)\ (?:the|a|an|my|this|it|that|all|me)\b)""")
+_LO_STESSO = re.compile(r"(?i)(?P<verbo>\w*[aeir]r)(?:ce|me|te)?l[oaei]\b")   # «cambiarla»: quello di cui ha appena parlato
+_LO_FA_LUI = re.compile(r"(?i)^\W*(?:(?:e|ma|poi|intanto|jack|ora|adesso|ok|allora)\W+)*(?:mi\s+)?(?:cre|scriv|fa[ilm]?|prepar|disegn|programm|svilupp|sistem|aggiust|corregg|traduc|riassum|cerc|trov|calcol|mett|aggiung|costru|gener|ordin|riordin)\w*\b")   # si fa sul computer, o nel progetto: non e' un pulsante di un sito
+
+
+def _spezza(t: str, detti: list) -> tuple[tuple[int, int], list[tuple[int, int]]]:
+    """Il messaggio a pezzi: quello dove chiede la guida, e gli altri."""
+    da, pezzi, inizio = min(x[0] for x in detti), [], 0
+    for fine, dopo in [*(m.span() for m in _STACCO.finditer(t)), (len(t), len(t))]:
+        if t[inizio:fine].strip():
+            pezzi.append((inizio, fine))
+        inizio = dopo
+    qui = next((p for p in pezzi if da < p[1]), pezzi[-1])
+    return qui, [p for p in pezzi if p != qui]
+
+
+def _senza_guida(t: str, qui: tuple[int, int], detti: list, posto=None) -> str:
+    """Quello che resta di quel pezzo, senza le parole che chiedono la guida e senza il sito."""
+    resto = _via(t[qui[0]:qui[1]], *((max(a, qui[0]) - qui[0], min(b, qui[1]) - qui[0]) for a, b in dict.fromkeys([*detti, *([posto] if posto else [])]) if a < qui[1] and b > qui[0]))
+    if not posto and (li := _dove(resto)[3]):
+        resto = _via(resto, li)
+    return pulito(resto)
+
+
+def _nella_sua_frase(t: str, detti: list, posto, tutto: str) -> str:
+    """«Ho creato l'account. Dove clicco per scegliere il piano?»: vuole scegliere il piano. «Voglio disdire Netflix. Mi guidi con calma?»: vuole disdire. tutto: quello che si capisce dal messaggio intero."""
+    qui, altri = _spezza(t, detti)
+    if not altri or not (sua := _all_infinito(_senza_guida(t, qui, detti, posto))):
+        return tutto
+    if m := _LO_STESSO.fullmatch(sua):   # «disdirlo»: che cosa, l'ha detto prima
+        prima = pulito(_via(t[:qui[0]], *([posto] if posto and posto[1] <= qui[0] else [])))
+        cosa = re.search(r"(?i).*\b(?P<cosa>(?:(?:il|lo|la|i|gli|le|un|uno|una|quest[oaei])\s|(?:l|un|quest)').+)$", prima)   # l'ultima che ha nominato: «la banca mi ha mandato la carta nuova»
+        return f"{m['verbo']}e {cosa['cosa']}" if cosa and piano(m["verbo"]) != "far" else tutto
+    detta = [bool(strade.strada(x) or _DI_SITO.search(x) or _INFINITO.match(x) or _SI_FA_LI.match(x)) for x in (sua, tutto)]
+    return sua if detta[0] or not detta[1] else tutto
+
+
+def _c_e_un_lavoro(t: str, detti: list) -> bool:
+    """Oltre alla guida c'e' un lavoro per Jack? Allora ci pensa l'AI, che ha tutti gli strumenti, anche quello che mostra dove cliccare."""
+    qui, pezzi = _spezza(t, detti)
+    da = min(x[0] for x in detti)
+    fino = m.start() if (m := _POI.search(t, qui[0] + 1)) and m.start("resto") > da and _PER_JACK.match(m["resto"].strip()) else len(t)   # «… e poi mettila nel progetto»: quello lo fa gia' dopo la guida
+    altri = [t[a:b] for a, b in pezzi if a < fino]
+    ordini = [x for x in altri if _DA_JACK.match(x)]
+    if not ordini:
+        return False
+    sua, prima = _senza_guida(t, qui, detti), "  ".join(altri)
+    if not sua:   # «Cambia la password su Netflix, fammi vedere dove clicco»: e' la stessa cosa. «Sistema il menu e poi guidami su Netlify» no
+        return not (strade.strada(pulito(prima)) or _DI_SITO.search(prima) or strade.sito(prima))
+    return not (len(altri) == 1 and _LO_STESSO.match(sua) and (strade.sito(prima) or not _LO_FA_LUI.match(prima)))
+
+
+_LO_DEVE_FARE = re.compile(r"(?i)\W*(?:(?:io|ciao|jack|senti|ok|allora|prima|adesso|ora|poi|e|ma)\W+)*(?:devo|dovrei|vorrei|voglio|volevo|mi\s+serv\w+|ho\s+bisogno|bisogna|come|(?:to\s+)?\w{3,}(?:are|ere|ire|rre|rmi|rsi|rlo|rla)\b|i\s+(?:want|need|have)\s+to)")
+
+
+def _la_seconda(t: str, m: re.Match) -> tuple[str, str, bool]:
+    """Le parole che chiedono la guida stanno solo dopo «poi». «Ho cambiato la password, poi dove clicco per disdire?»: la prima l'ha gia' fatta. «Voglio cambiare la password e poi dove clicco per disdire?»: si comincia dalla prima. (La frase da guardare, quello che viene dopo, se si comincia dalla prima.)"""
+    prima, dopo = t[:m.start()], m["resto"].strip()
+    voluta = re.split(r"[,;.:!?]\s+", prima)[-1]
+    una, ancora = strade.strada(pulito(voluta)), pulito(_via(dopo, *dict.fromkeys(x.span() for r in _FORTE for x in r.finditer(dopo))))
+    if una and una.nome != "entrare" and _LO_DEVE_FARE.match(voluta) and strade.strada(ancora) not in (None, una):
+        li = _dove(prima)
+        return f"{voluta}{'' if _dove(voluta)[1] or not (li[1] and li[3]) else ' ' + prima[li[3][0]:li[3][1]].strip()} {t[m.end():]}", ancora, True
+    qui, li = _dove(dopo), _dove(prima)
+    return f"{dopo}{'' if qui[1] or qui[2] or not (li[1] and li[3]) else ' ' + prima[li[3][0]:li[3][1]].strip()}{t[m.end():]}", "", False
 
 
 def chiede(testo, fidati: bool = False) -> Richiesta | None:
@@ -237,17 +332,29 @@ def chiede(testo, fidati: bool = False) -> Richiesta | None:
         return None
     poi = seconda = ""
     detti = forti or medie or [come.span()]
-    if (m := _POI.search(t)) and (prima := pulito(_via(t[:m.start()], *dict.fromkeys(x for x in detti if x[1] <= m.start())))):   # nella prima parte c'e' gia' che cosa vuole vedere
+    if _c_e_un_lavoro(t, detti):
+        return None
+    if (m := _POI.search(t)) and min(x[1] for x in detti) > m.start("resto"):
+        t, seconda, dalla_prima = _la_seconda(t, m)
+        forti, medie = [m.span() for r in _FORTE for m in r.finditer(t)] if forti else [], [m.span() for r in _MEDIA for m in r.finditer(t)] if medie else []
+        come = None if forti or medie or dalla_prima else _COME_SI_FA.search(t)
+        if dalla_prima:
+            forti = [(0, 0)]
+        if not (forti or medie or come):
+            return None
+    elif m and (prima := pulito(_via(t[:m.start()], *dict.fromkeys(x for x in detti if x[1] <= m.start())))):   # nella prima parte c'e' gia' che cosa vuole vedere
         dopo, una = m["resto"].strip(), strade.strada(prima)
-        if _PER_JACK.match(dopo):
+        if _PER_JACK.match(dopo) or (li := _dove(dopo)[1]) and (qui := _dove(t[:m.start()])[1]) and casa(li) != casa(qui):   # «disdire Netflix e poi l'account Spotify»: un sito alla volta
             poi, t = dopo, f"{t[:m.start()]} {t[m.end():]}"
-        elif una and una.nome != "entrare" and (ancora := pulito(dopo)) and strade.strada(ancora) not in (None, una):
+        elif una and una.nome != "entrare" and (ancora := pulito(_via(dopo, *dict.fromkeys(x.span() for r in _FORTE for x in r.finditer(dopo))))) and strade.strada(ancora) not in (None, una):
             seconda, t = ancora, f"{t[:m.start()]} {t[m.end():]}"
         forti, medie = [m.span() for r in _FORTE for m in r.finditer(t)] if forti else [], [m.span() for r in _MEDIA for m in r.finditer(t)] if medie else []
     r = _capita(t, forti, medie, come, fidati)
     if r and r.url:
         r = replace(r, url=strade.casa_giusta(r.url, r.obiettivo))
-    return replace(r, poi=poi, seconda=seconda) if r and (poi or seconda) and r.modo == "guida" else r
+    if not r or r.modo != "guida":
+        return r
+    return replace(r, poi=poi, seconda=seconda, mai=guida_versi.non_vuole(testo))
 
 
 # «Dove guardo il volantino», «come mi iscrivo»: l'obiettivo si dice sempre con l'infinito.
@@ -321,6 +428,8 @@ def _capita(t: str, forti: list, medie: list, come, fidati: bool = False) -> Ric
         ob = _all_infinito(pulito(_via(t, *dict.fromkeys(pezzi), *([posto] if posto else []))))
     if (in_che := _IN_UNA_LINGUA.search(t)) and not strade.strada(ob):   # «mettere Netflix in inglese»: tolto il sito restava «mettere»
         ob = f"cambiare la lingua {in_che['in']}"
+    if forti:
+        ob = _nella_sua_frase(t, pezzi, posto, ob)
     conosciuta, di_sito = strade.strada(ob), bool(_DI_SITO.search(ob))
     if conosciuta and conosciuta.nome == "scaricare" and (su := _SU_CHE_COSA.search(t)) and not _SU_CHE_COSA.search(ob):   # «l'app di Verdolini sul telefono»: tolto il sito, si perdeva
         ob = f"{ob} {su[0]}"
@@ -344,7 +453,7 @@ def _capita(t: str, forti: list, medie: list, come, fidati: bool = False) -> Ric
         return Richiesta("guida", ob, nome, "", cerca)
     if medie:
         return Richiesta("guida", ob, se_aperta=True, forse=True, se_ne_parla=not (certa or _QUI.search(t))) if certa or li or _QUI.search(t) else None
-    chiama_solo = re.search(r"(?i)guid|accompagn|segui|aiut", t[pezzi[0][0]:pezzi[0][1]])
+    chiama_solo = pezzi[0] == (0, 0) or re.search(r"(?i)guid|accompagn|segui|aiut", t[pezzi[0][0]:pezzi[0][1]])
     if not chiama_solo:   # «dove clicco?», «quale pulsante premo per salvare?»: parla di quello che ha davanti. «Mostrami la scheda del cliente Rossi» forse no
         return Richiesta("guida" if ob else "cosa", ob, se_aperta=True, forse=bool(ob) and not re.search(r"(?i)clicc|prem|schiacc|tocc|pigi|click|press|tap|puls[oa]|clic\b|klick|dr[uü]ck|appuy", t))
     if certa and not _DEL_SUO.search(t):
@@ -1715,8 +1824,10 @@ class Guida:
     def non_chiesto(self, v: dict, vista: Vista) -> str:
         """Fa una cosa che l'utente non ha detto di volere? paga, elimina, manda; "" = va bene."""
         rischio = pericolo(v, vista)
-        detto = self.r.sue or self.obiettivo
-        if rischio in rischi.GRAVI and not _L_HA_CHIESTO[rischio].search(detto) or rischio == "elimina" and strade.altra_cosa(detto, nomi(v)):
+        if self.r.mai and (guida_versi.non_lo_vuole(self.r.mai, nomi(v)) or rischio in rischi.GRAVI and _L_HA_CHIESTO[rischio].search(self.r.mai)):   # «senza pagare», «non inviare niente»
+            return rischio or "mai"
+        detto = guida_versi.solo_quello_che_vuole(self.r.sue or self.obiettivo)   # «smettere di pagare»: pagare non l'ha chiesto
+        if rischio in rischi.GRAVI and not _L_HA_CHIESTO[rischio].search(detto) and not (rischio == "elimina" and self.strada and self.strada.nome == "disdici abbonamento" and any(self.strada.livelli[0].match(x) for x in nomi(v))) or rischio == "elimina" and strade.altra_cosa(detto, nomi(v)):
             return rischio
         return "paga" if any(_PIANO_A_PAGAMENTO.match(x) for x in nomi(v)) and not _VUOLE_UN_PIANO.search(detto) else ""
 
