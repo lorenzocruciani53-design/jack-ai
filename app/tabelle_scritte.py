@@ -325,6 +325,30 @@ def _a_giri(pezzi: list[dict]) -> list[dict]:
     return giri if all(len(g) > 1 for g in giri) or len(giri) > 2 and sum(len(g) > 1 for g in giri) >= len(giri) - 1 else []
 
 
+_VOCE_IN_FILA = re.compile(r"(?:\A|(?<=[.;,\n])\s{1,4})[-•*]{0,2}\s{0,3}(?P<k>[^\W\d_][^:.;,\n]{1,40}?)\*{0,2}:\*{0,2}\s{1,3}")
+
+
+def _voci_in_fila(pezzi: list[dict]) -> list[dict]:
+    """«Argo» e sotto «Peso: 34 kg. Gatti: No, li rincorre.», tutto su una riga: le stesse voci in ogni parte vanno a capo. La prima parte puo' essere una presentazione.
+    Cinque cani messi in un foglio diviso alle virgole, e di chi fosse ogni peso non c'era scritto (AI vera, 27/12/2026). [] = non e' cosi'."""
+    for quali in (pezzi, pezzi[1:]):
+        if len(quali) < 2 or not all(p["titolo"].strip() and len(p["testo"]) <= 600 for p in quali):
+            continue
+        nomi = [[m["k"].strip().lower() for m in _VOCE_IN_FILA.finditer(p["testo"])] for p in quali]
+        sempre = set(nomi[0]).intersection(*nomi)
+        if len(sempre) < 2 or any(n.count(k) > 1 for n in nomi for k in sempre):
+            continue
+        fuori = []
+        for p in quali:
+            tagli = [m for m in _VOCE_IN_FILA.finditer(p["testo"]) if m["k"].strip().lower() in sempre]
+            if p["testo"][:tagli[0].start()].strip():
+                break   # prima c'e' una frase, e non si butta via
+            fuori.append({**p, "testo": "\n".join(f"{m['k'].strip()}: {' '.join(p['testo'][m.end():b.start() if b else len(p['testo'])].split()).rstrip('.;, ')}" for m, b in zip(tagli, [*tagli[1:], None]))})
+        if len(fuori) == len(quali):
+            return fuori
+    return []
+
+
 def _col_titolo(pezzi: list[dict]) -> list[dict]:
     """Una sezione per ogni persona o cosa: «Sonia Ferri», e sotto «Telefono: …», «Lavoro: …». Il titolo e' un dato anche lui, e va nella prima colonna: senza, non si sapeva di chi erano i telefoni."""
     schede = [_schede(p["testo"]) for p in pezzi]
@@ -340,7 +364,7 @@ def _col_titolo(pezzi: list[dict]) -> list[dict]:
 def dalle_parti(dato, titolo: str = "") -> list[dict]:
     """I fogli di un Excel il cui contenuto e' arrivato come parti di un testo: le tabelle che ci sono, o una scheda per riga, o una voce per riga."""
     pezzi = parti(dato)
-    if una := _a_giri(pezzi) or _col_titolo(pezzi):   # prima di cercare le tabelle scritte: in «Importo: 132,75» la virgola non divide due colonne
+    if una := _a_giri(pezzi) or _col_titolo(pezzi) or _col_titolo(_voci_in_fila(pezzi)):   # prima di cercare le tabelle scritte: in «Importo: 132,75» la virgola non divide due colonne
         return [{"nome": titolo, "righe": righe(una)}]
     lette = [(p, dal_testo(p["testo"])) for p in pezzi]
     if any(r is None for _p, r in lette):

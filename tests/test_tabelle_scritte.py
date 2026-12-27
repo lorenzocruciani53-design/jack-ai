@@ -366,5 +366,12 @@ chk("le caselle in fila tornano righe", T.righe(FILA) == GIUSTA and T.fogli([{"n
 chk("anche una lista di caselle per ogni riga", T.righe([FILA[:3], FILA[3:]]) == GIUSTA, T.righe([FILA[:3], FILA[3:]]))
 chk("un giro solo resta una tabella di due colonne", T.righe([{"Campo": "Nome", "Valore": "Ada"}, {"Campo": "Nata", "Valore": "1980"}]) == [["Campo", "Valore"], ["Nome", "Ada"], ["Nata", "1980"]])
 chk("nomi ripetuti a caso: resta com'era", T.righe([{"campo": x, "valore": 1} for x in ("a", "a", "a")]) == [["campo", "valore"], ["a", 1], ["a", 1], ["a", 1]])
+# cinque cani, ognuno in una parte con le voci in fila: nel foglio non c'era piu' scritto di chi fosse il peso (AI vera, 27/12/2026)
+CANI = (("Argo", "Peso: 34 kg. Gatti: No, li rincorre."), ("Birba", "Peso: 8 kg. Gatti: Sì, è cresciuta con due gatti."), ("Luna", "Peso: 19,5 kg. Gatti: Non lo sappiamo: non l'abbiamo ancora provata."))
+VOLUTE = [["Voce", "Peso", "Gatti"], ["Argo", "34 kg", "No, li rincorre"], ["Birba", "8 kg", "Sì, è cresciuta con due gatti"], ["Luna", "19,5 kg", "Non lo sappiamo: non l'abbiamo ancora provata"]]
+chk("un cane per parte con le voci in fila: una riga per cane, col suo nome", T.dalle_parti(_sezioni(*CANI))[0]["righe"] == VOLUTE, T.dalle_parti(_sezioni(*CANI)))
+chk("anche con una presentazione prima", T.dalle_parti(_sezioni(("Cani al canile", "Dati richiesti: peso attuale e compatibilità coi gatti"), *CANI))[0]["righe"] == VOLUTE, T.dalle_parti(_sezioni(("Cani al canile", "Dati richiesti: peso"), *CANI)))
+chk("se prima delle voci c'e' una frase non si perde", T._voci_in_fila(_sezioni(("Argo", "Buono. Peso: 34 kg. Gatti: no."), ("Birba", "Peso: 8 kg. Gatti: si'."))) == [])
+chk("voci diverse in ogni parte: resta com'era", T._voci_in_fila(_sezioni(("Argo", "Peso: 34 kg. Gatti: no."), ("Birba", "Colore: nero. Casa: Latina."))) == [])
 print("TUTTO OK" if ok else "CI SONO FALLIMENTI")
 sys.exit(0 if ok else 1)
