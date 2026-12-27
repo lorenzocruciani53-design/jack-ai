@@ -259,8 +259,10 @@ for detto, voluto in (("i PDF in PDF e le foto in Foto.", {"PDF": ["bolletta.pdf
     d = O.dividi(ROBA + detto, MISTI, {}, "Desktop/Roba")
     ver(d["piano"] == voluto and O.capite(ROBA + detto), f"una cartella col nome del tipo: «{detto}»", d["piano"])
 for detto, voluti in (("converti relazione.docx in PDF", []), ("Converti i documenti Word in PDF e mettili in Carte.", ["Carte"]), ("Salva i PDF in PDF e le foto in Foto.", ["Foto"]), ("Le scansioni in PDF mettile in Scansioni e le foto in Foto.", ["Scansioni", "Foto"]),
-                      ("Le foto in JPG vanno in Foto e quelle in PNG in Grafica.", ["Foto", "Grafica"]), ("Metti le ricevute in Ricevute, anche quelle vecchie, e le bolle in Bolle, anche quelle in PDF.", ["Ricevute", "Bolle"]), ("Fammi una lettera in Word e mettila in Lettere.", [])):
+                      ("Le foto in JPG vanno in Foto e quelle in PNG in Grafica.", ["Foto", "Grafica"]), ("Metti le ricevute in Ricevute, anche quelle vecchie, e le bolle in Bolle, anche quelle in PDF.", ["Ricevute", "Bolle"]), ("Fammi una lettera in Word e mettila in Lettere.", []),
+                      ("Le foto in PNG che ho ritoccato mettile in Grafica e i PDF in Carte.", ["Grafica", "Carte"])):
     ver([r["in"] for r in O.regole(detto)] == voluti and O.capite(detto), f"un formato non e' una cartella: «{detto}»", O.regole(detto))
+ver("png" in O.regole("Le foto in PNG che ho ritoccato mettile in Grafica e i PDF in Carte.")[0]["tipo"], "e quelle in PNG restano immagini: non «tutto quello che ha ritoccato»", O.regole("Le foto in PNG che ho ritoccato mettile in Grafica e i PDF in Carte."))
 
 # «i file di testo in Carte»: sono i txt. Si cercava «testo» nei nomi, e restavano dov'erano
 TESTI = ["appunti.txt", "lista spesa.txt", "mare.jpg", "relazione.docx"]

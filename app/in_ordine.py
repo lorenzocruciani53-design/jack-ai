@@ -186,7 +186,7 @@ def _forse_cartella(nome: str, che: str, poi: str | None) -> bool:
     if not _FORSE_UNA_CARTELLA.match(nome) or _CAMBIA_FORMATO.search(che) or not _parole(che):
         return False
     coda = che.rsplit(",", 1)[-1]
-    return liscio(nome) in _parole(coda) or nome in re.findall(r"\d{4}", coda) or poi is not None and bool(_parole(poi)) and not _RIPRENDE.match(poi.lstrip(" ,"))
+    return liscio(nome) in _parole(coda) or nome in re.findall(r"\d{4}", coda) or poi is not None and bool(re.match(r"(?i)\s{0,3}(?:[,;]|(?:e|ed|poi|and)\s)", poi) and _parole(poi)) and not _RIPRENDE.match(poi.lstrip(" ,"))   # «le foto in PNG che ho ritoccato mettile in Grafica»: li' e' il formato, e la cosa continua
 
 
 def regole(chiesto) -> list[dict]:
