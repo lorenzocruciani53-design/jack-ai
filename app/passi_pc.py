@@ -50,6 +50,7 @@ _ALTRE_CHIAVI = {"text": "testo", "valore": "testo", "value": "testo", "contenut
 _OVUNQUE = ("al_posto_di", "finestra", "salva")   # una parola cambiata in tutto il testo aperto (parole_aperte.py): valgono solo con «al_posto_di»
 _NON_IN_UNA_PAGINA = "«al_posto_di» vale solo per un testo aperto in un programma del computer (dove = schermo), non per una pagina"   # lo legge solo l'AI
 _NOTE = dict.fromkeys((*_CHIAVI, "fai", "azione", "cosa", "url", "al_posto_di"))
+_ASPETTATO = re.compile(r"[ ;.,]{0,3}«[^»\n]{0,200}», che ti aspettavi, NON si vede(?:: guarda cosa c'e' adesso prima del prossimo passo)?(?:, e se sei nel posto sbagliato torna indietro \(esc\) e prova un'altra strada)?")
 # «NON si vede» quello che ci si aspettava; la pagina vuole qualcosa dall'utente; un avviso chiede OK o Annulla.
 _NON_TORNA = re.compile(r"(?m)che ti aspettavi, NON si vede|TOCCA ALL'UTENTE|ha aperto una finestrella e aspetta una risposta|\(NON ANCORA:|^PAUSA|"
                         r"ATTENZIONE: il campo|forse non e' finito in un campo")
@@ -450,6 +451,8 @@ async def esegui(stato: dict, argomenti: dict, uno, etichetta=None) -> str:
             if _TENDINA not in testo and not any(n == nome and pc_pagina.piano(b.get("nome")) == pc_pagina.piano(a.get("nome")) for n, b in chiamate[i:]):
                 chiamate.append((nome, {k: v for k, v in a.items() if k != "numero"}))   # si preme in fondo, coi campi pieni
             continue
+        if a.get("mi_aspetto") and str(a.get("testo") or "").strip() and f"contiene «{str(a['testo']).strip()}»" in testo:   # «12» nel campo c'e': si aspettava «Quantità: 12», parole che la pagina non usa, e la fila si fermava al primo gesto (27/12/2026)
+            testo = _ASPETTATO.sub("", testo)
         motivo = quaderno.registra(nome, a, testo, "") if quaderno else ragionamento.fallito(nome, testo)
         tenuti = stato.setdefault("gesti_di_fila", [])   # com'e' andato ogni gesto, con le sue parole: di una fila intera resta solo il riassunto (quale_dei_due._gesti)
         tenuti.append((nome, json.dumps({k: v for k, v in a.items() if k not in ("serie", "pc", "mano", "spiegazione")}, ensure_ascii=False, default=str)[:400], str(testo)[:1300]))

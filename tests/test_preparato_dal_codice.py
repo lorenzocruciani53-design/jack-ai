@@ -252,6 +252,15 @@ MODULO = ("Browser di Jack, mano 1: «Acquedotto» (https://a.test/l) (CONTROLLO
 ver(HR.solo_aperta("link", MODULO), "il link apre il modulo: non e' un invio")
 ver(not HR.solo_aperta("pulsante", MODULO) and not HR.solo_aperta("link", MODULO.replace("adesso sei su «", "la pagina e' cambiata «")) and not HR.solo_aperta("link", "adesso sei su «Fatto».\n1. link: Home\nMessaggio inviato")
     and not HR.solo_aperta("link", MODULO.replace("Codice utenza", "Codice utenza (contiene «1»)")), "un pulsante, o una pagina senza modulo vuoto, resta com'era")
+# ---- il campo contiene proprio quello che ha scritto: «Quantità: 12», che si aspettava, non ferma la fila (AI vera, 27/12/2026)
+async def scrive(stato, nome, a):
+    return f"Browser di Jack, mano 1: «C» (https://c.test/i) (CONTROLLO: il campo contiene «{a['testo'] if a['nome'] != 'Rotto' else ''}». «{a.get('mi_aspetto')}», che ti aspettavi, NON si vede: guarda cosa c'e' adesso prima del prossimo passo.)."
+FILA = lambda primo: {"dove": "browser", "mano": 1, "passi": [{"fai": "scrivi", "nome": primo, "testo": "12", "mi_aspetto": "Quantità: 12"}, {"fai": "scrivi", "nome": "Sabbia", "testo": "0", "mi_aspetto": "Quantità: 0"}]}  # noqa: E731
+CAMPI = "5. campo di testo: Cemento grigio\n6. campo di testo: Sabbia\n7. campo di testo: Rotto"
+esito = _asy.run(PP.esegui(finestra("mettine 12 e la sabbia 0", CAMPI, "browser"), FILA("Cemento grigio"), scrive))
+ver("FATTI 2 GESTI SU 2" in esito and "NON si vede" not in esito, "il valore c'e': si va avanti", esito[:500])
+esito = _asy.run(PP.esegui(finestra("mettine 12 e la sabbia 0", CAMPI, "browser"), FILA("Rotto"), scrive))
+ver("FERMO AL GESTO 1" in esito, "il valore non c'e': ci si ferma", esito[:500])
 t0 = time.time()
 for lungo in ("Si attesta che " * 4000, "ha frequentato il corso di " * 3000, "{\"a\"" * 9000, "1. Corso per 12/02/2027\n" * 3000):
     U._carta("x.pdf", lungo, OGGI)
