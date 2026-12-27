@@ -98,6 +98,17 @@ def _casella(v) -> tuple:
     return ("testo", p) if (p := _parole(v)) else ("", None)
 
 
+# Chi e, e che corso, scritti in due modi: «Partecipante: Bruni Marco / Corso: antincendio» e «Si attesta che MARCO BRUNI / ha frequentato il corso di PRIMO SOCCORSO (12 ore)». Con un modo solo nel foglio, dell'altro l'app
+# sapeva solo dire che mancava, e un'AI vera non l'ha rimesso (27/12/2026)
+_DUE_MODI = {
+    "persona": re.compile(r"(?im)^(?:partecipante|nominativo|nome e cognome|cognome e nome|corsista|participant|attendee|teilnehmer(?:in)?)\s?:\s{0,3}(?P<x>[^\n:]{3,60})$|"
+                          r"\b(?:si (?:attesta|certifica|dichiara) che|this is to certify that|this certifies that|hiermit wird bescheinigt, dass|se certifica que|nous certifions que)\s{1,3}(?:(?:il|la|lo)\s)?(?:sig(?:\.ra|\.na|nora?|\.)?\s{1,2}|mr\.?\s|mrs\.?\s|ms\.?\s|herr\s|frau\s)?"
+                          r"(?P<y>[^\W\d_][\w'’.-]{1,30}(?:[ ][^\W\d_][\w'’.-]{1,30}){1,3})(?=\s*(?:\n|,|$|\bha\s|\bhas\s))"),
+    "corso": re.compile(r"(?im)^(?:corso|titolo del corso|course|kurs|curso)\s?:\s{0,3}(?P<x>[^\n:]{3,90})$|"
+                        r"\b(?:ha (?:frequentato|superato|completato|seguito)(?: con (?:profitto|esito positivo))?|has (?:attended|completed))\s{1,3}(?:il|the)\s(?:corso|course)(?: di formazione)?(?:\s(?:di|su|in|per|on|of))?\s{1,3}[«\"“]?(?P<y>[^\n»\"”:]{3,90})"),
+}
+
+
 def _carta(dove: str, testo: str, oggi: datetime.date) -> dict:
     """Un documento letto, coi posti in cui puo' stare una colonna: {posto: {"testo", "giorni", "numeri"}}. Un posto che c'e' due volte, con due cose diverse, non vale."""
     righe = [" ".join(r.split())[:300] for r in str(testo or "")[:20_000].splitlines() if r.strip()][:80]
@@ -128,6 +139,10 @@ def _carta(dove: str, testo: str, oggi: datetime.date) -> dict:
         if 0 < len(pezzi) <= 4 and not numeri and not giorni and i + 1 < len(righe) and not re.search(r":\s?\S", r):   # «Scadenza», e sotto la data
             sotto = righe[i + 1]
             campo(("sotto", " ".join(p for _a, p in pezzi), True), sotto, (g for _da, g, _f in numeri_in_ordine._date(sotto, oggi)), (round(numeri_in_ordine._valore(m[0]), 2) for m in itertools.islice(_NUMERI.finditer(sotto), 30)))
+    tutto = "\n".join(righe)[:8000]
+    for posto, come in _DUE_MODI.items():
+        for m in itertools.islice(come.finditer(tutto), 6):
+            campo((posto,), m["x"] or m["y"])
     for posto in doppi:
         campi.pop(posto, None)
     if g := entro_quando.di(testo, oggi):
@@ -235,7 +250,7 @@ def _da_dove(j: int, coppie: list[tuple[list, dict]]) -> dict[tuple, int]:
         for posto, campo in carta["campi"].items():
             if (esito := _pari(celle[j], campo)) is not None:
                 voti.setdefault(posto, [0, 0, 0, 0])[3 if inventata and not esito else esito] += 1
-    solo_uno = lambda p: p[0] in ("scadenza", "totale") or p[0] in ("dopo", "sotto") and (p[2] or " " in p[1])  # noqa: E731 - una riga sola basta se il posto ha un nome: «Partecipante:», «ha frequentato il corso»
+    solo_uno = lambda p: p[0] in ("scadenza", "totale", *_DUE_MODI) or p[0] in ("dopo", "sotto") and (p[2] or " " in p[1])  # noqa: E731 - una riga sola basta se il posto ha un nome: «Partecipante:», «ha frequentato il corso»
     return {p: si for p, (no, parte, si, strane) in voti.items() if si and no * 3 <= si and strane < max(2, si + parte) and (si + parte >= 2 or not no and not strane and solo_uno(p))}
 
 
@@ -351,6 +366,7 @@ _NOME_E_COGNOME = re.compile(r"\b[A-ZÀ-Þ][\w'’]{1,24}(?:[ \t]{1,3}[A-ZÀ-Þ]
 def _d_altro(carta: dict, messe: list[dict], chiesto: str) -> bool:
     """Parla d'altro: una cosa che l'utente ha nominato («portoncino») sta in tutti quelli messi, e in questo no."""
     detti = {p[:6] for p in re.findall(r"[^\W\d_]{5,}", liscio(_NOME_E_COGNOME.sub(" ", chiesto[:6000])))}   # «firmato Ettore Salvi» no: e' un nome, non la cosa di cui si parla
+    detti -= {m[:6] for m in _TEMPI.split("|")}   # «entro la fine di marzo»: un attestato senza «marzo» sembrava parlare d'altro (27/12/2026)
     di = lambda c: {p[:6] for r in c["insiemi"] for p in r if len(p) >= 5}  # noqa: E731
     return bool(len(messe) > 1 and detti & set.intersection(*map(di, messe)) - di(carta))
 

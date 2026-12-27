@@ -1,0 +1,81 @@
+"""Quello che l'app mette a posto da sola, senza rimandarlo all'AI: ogni cosa che non deve rifare e' una domanda in meno da pagare (27/12/2026, dagli errori di un'AI vera)."""
+import copy
+import datetime
+import json
+import time
+
+import casa_finta as H  # noqa: F401, I001 - per prima: vuota le chiavi
+from casa_finta import fine, ver
+
+from app import elenco_nella_lettera as E, entro_quando as Q, in_ordine as O, non_chiesto as N, strumento_giusto as S, tabelle_scritte as T, una_riga_ognuno as U
+
+OGGI = datetime.date(2026, 12, 27)
+INIZIO = "CENTRO VERDOLINI\nVia dei Mille 1 - Tel. 0773 555021\nAttestato di frequenza n. {}\n"
+UNO = INIZIO + "Partecipante: {}\nCorso: {}\nData del corso: 3 marzo 2022\nValido fino al {}"
+DUE = INIZIO + "Si attesta che {}\nha frequentato il corso di {} (8 ore)\nRilasciato il 04/05/2021\nScadenza: {}"
+CARTE = {f"Documenti/Corsi/{n}": t for n, t in (
+    ("a.pdf", UNO.format(1219, "Rossi Mario", "uso del carrello elevatore", "20 maggio 2028")), ("b.pdf", UNO.format(1367, "Verdi Lucia", "antincendio", "14 giugno 2027")),
+    ("c.pdf", DUE.format(1330, "LUCIA VERDI", "LAVORI IN QUOTA", "06/11/2026")), ("d.pdf", UNO.format(1256, "Neri Ada", "primo soccorso", "18 marzo 2027")),
+    ("e.pdf", DUE.format(1293, "ADA NERI", "ANTINCENDIO", "09/10/2030")), ("f.pdf", DUE.format(1182, "MARIO ROSSI", "PRIMO SOCCORSO", "12/02/2027")))}
+CHIESTO = ("Nei Documenti c'è la cartella Corsi. Fammi un foglio Excel con la persona, il corso e la scadenza, in ordine dalla scadenza più vecchia alla più lontana, e una lettera in Word per il Centro Verdolini "
+           "dove chiedo di rifare i corsi già scaduti e quelli che scadono entro la fine di marzo 2027: per ognuno scrivi chi è, che corso è e quando scade.")
+TUTTE = [["Lucia Verdi", "lavori in quota", "06/11/2026"], ["Mario Rossi", "primo soccorso", "12/02/2027"], ["Ada Neri", "primo soccorso", "18/03/2027"], ["Lucia Verdi", "antincendio", "14/06/2027"],
+         ["Mario Rossi", "uso del carrello elevatore", "20/05/2028"], ["Ada Neri", "antincendio", "09/10/2030"]]
+
+
+def stato():
+    s = {"documenti_letti": dict(CARTE), "messages": []}
+    Q.segna(s, CHIESTO, list(CARTE.items()), OGGI)
+    return s
+
+
+# --- il foglio scritto una casella alla volta, con tre righe su sei
+caselle = [{"titolo": k, "testo": v} for r in (TUTTE[2], TUTTE[3], TUTTE[4]) for k, v in zip(("Persona", "Corso", "Scadenza"), r)]
+foglio = lambda: T.sistemati({"formato": "excel", "titolo": "Corsi", "righe": json.dumps(caselle, ensure_ascii=False)}, True)  # noqa: E731
+ver(foglio()["fogli"][0]["righe"][:2] == [["Persona", "Corso", "Scadenza"], TUTTE[2]], "«titolo: Persona, testo: Ada Neri»: e' una tabella con tre colonne", foglio())
+due = [{"titolo": "Dune", "testo": "bello"}, {"titolo": "Emma", "testo": "così così"}, {"titolo": "Dune", "testo": "riletto"}]
+ver(T.righe(due) == [["titolo", "testo"], *[list(r.values()) for r in due]], "due colonne vere che si chiamano cosi' restano due colonne", T.righe(due))
+s = stato()
+no = U.nel_foglio(s, CHIESTO, foglio(), OGGI)[2]
+ver(all(str(json.dumps(r, ensure_ascii=False)) in no for r in TUTTE), "le righe che mancano sono gia' scritte, anche di quelli «Si attesta che…»", no)
+a, detto, no = U.nel_foglio(s, CHIESTO, foglio(), OGGI)
+ver(not no and a["fogli"][0]["righe"][1:] == TUTTE, "la seconda volta le mette l'app, tutte e in ordine", a.get("fogli"))
+
+# --- la lettera a frasi
+FRASI = "1. Corso di primo soccorso per Ada Neri - Scadenza: 18/03/2027\n2. Corso di antincendio per Lucia Verdi - Scadenza: 14/06/2027 (da valutare)"
+GIUSTE = ["1. Corso di lavori in quota per Lucia Verdi - Scadenza: 06/11/2026", "2. Corso di primo soccorso per Mario Rossi - Scadenza: 12/02/2027", "3. Corso di primo soccorso per Ada Neri - Scadenza: 18/03/2027"]
+lettera = lambda elenco: {"formato": "word", "titolo": "Lettera", "sezioni": [{"titolo": "", "testo": f"Spett.le Centro Verdolini,\nvi chiedo di rifare:\n\n{elenco}\n\nCordiali saluti"}]}  # noqa: E731
+no = Q.nella_lettera(s, CHIESTO, lettera(FRASI), OGGI)
+ver(all(r in no for r in GIUSTE), "l'elenco giusto e' scritto con la sua frase", no)
+a = lettera(FRASI)
+ver(Q.nella_lettera(s, CHIESTO, a, OGGI) == "" and a["sezioni"][0]["testo"].split("\n")[3:6] == GIUSTE and "14/06/2027" not in a["sezioni"][0]["testo"] and a["sezioni"][0]["testo"].endswith("\n\nCordiali saluti"), "la seconda volta lo mette a posto l'app", a)
+s2 = {**stato(), "righe_dei_documenti": s["righe_dei_documenti"]}
+ver(Q.nella_lettera(s2, CHIESTO, lettera("\n".join(GIUSTE)), OGGI) == "", "quella giusta passa subito")
+s2 = {**stato(), "righe_dei_documenti": s["righe_dei_documenti"]}
+Q.nella_lettera(s2, CHIESTO, a := lettera("1. Corso di primo soccorso per Ada Neri - Scadenza: 18/03/2027\n2. Corso di vela per Pippo Bianchi - Scadenza: 12/02/2027"), OGGI)
+Q.nella_lettera(s2, CHIESTO, a, OGGI)
+ver(a["sezioni"][0]["testo"].split("\n")[3:6] == GIUSTE, "la data giusta con un nome inventato: la riga si rifa'", a)
+prima = copy.deepcopy(misto := lettera(FRASI.replace("\n2.", "\nE poi, a parte:\n2.")))
+E.guarda(s2, CHIESTO, misto, [(d, g) for d, g in s2["scadenze_lette"].items()][:1], {"scaduti": True, "entro": None}, OGGI)
+ver(misto == prima, "altro in mezzo all'elenco: non si tocca")
+
+# --- una virgoletta di troppo
+ver(S._scritto('[{"N."": "7", "Specie": "tiglio", "Note": ""}]') == [{"N.": "7", "Specie": "tiglio", "Note": ""}], "«{\"N.\"\": \"7\"}» si legge lo stesso")
+ver(S._scritto('[{"N.\\"": "7", "Specie": "tiglio"}]') is not None and S._scritto('{"x": "dice \\"ciao\\"", "y": ""}') == {"x": 'dice "ciao"', "y": ""}, "quello scritto bene resta com'e'")
+
+# --- le finestre
+DUE_PDF = {"affianca": ["a.pdf", "c.pdf"]}
+ver(N.finestre(DUE_PDF, CHIESTO) != "" and N.finestre({"porta_davanti": "Excel"}, CHIESTO) == "", "nessuno ha chiesto di affiancarle: restano dove sono")
+for chiesto in ("Metti il blocco note a sinistra e la calcolatrice a destra", "Voglio vedere i due preventivi uno accanto all'altro", "Affiancami Word ed Excel", "Put Word and Excel side by side", "Confronta i due file e fammeli vedere", ""):
+    ver(N.finestre(DUE_PDF, chiesto) == "", f"queste si': {chiesto}")
+
+# --- da spostare «dentro» a un file
+o = {"in_ordine": {"file": ["calendario.pdf", "a.pdf"], "dove": {}, "va_in": {"calendario.pdf": "calendario.pdf", "a.pdf": "Mario Rossi"}, "fermi": []}}
+ver(O.fuori_posto(o)[0] == {"Mario Rossi": ["a.pdf"]}, "un file non e' una cartella", O.fuori_posto(o))
+t0 = time.time()
+for lungo in ("Si attesta che " * 4000, "ha frequentato il corso di " * 3000, "{\"a\"" * 9000, "1. Corso per 12/02/2027\n" * 3000):
+    U._carta("x.pdf", lungo, OGGI)
+    S._VIRGOLETTA_IN_PIU.sub("", lungo)
+    E.guarda(s2, CHIESTO, lettera(lungo), list(s2["scadenze_lette"].items()), {"scaduti": True, "entro": None}, OGGI)
+ver(time.time() - t0 < 5, "con testi enormi resta svelto", f"{time.time() - t0:.1f} s")
+fine()

@@ -292,8 +292,8 @@ ver("La riga «Michela Bruni | primo soccorso | 2030-10-09» mescola due documen
 ver(sorted(map(tuple, righe[1:])) == sorted((p, c, f"{g[6:]}-{g[3:5]}-{g[:2]}") for p, c, g in CF.SETTE) and [r[2] for r in righe[1:]] == sorted(r[2] for r in righe[1:]), "la seconda volta le sette righe giuste, in ordine di scadenza", righe)
 ALTRO_MODO = [CF.TESTA_ACERO, ["Bruni Marco", "uso del carrello elevatore", "2028-05-20"], ["Galli Denis", "antincendio", "2027-06-14"], ["Bruni Michela", "primo soccorso", "2027-03-18"], ["Orsini Teresa", "primo soccorso", "2028-01-21"]]
 no, righe, nota, s = due_volte(CF.ATTESTATI, CF.ATTESTATI_CHIESTO, ALTRO_MODO, "Attestati")
-ver(all(x in no for x in ("«scan0021.pdf»", "«IMG_0098.pdf»", "«corso.pdf»", "Si attesta che MARCO BRUNI", "In tutto sono 7")) and "calendario" not in no, "gli attestati scritti nell'altro modo mancano, e si dice che cosa c'e' scritto", no)
-ver(righe == ALTRO_MODO, "le loro righe le scrive l'AI: l'app non le sa leggere, e la seconda volta non inventa", righe)
+ver(all(x in no for x in ("«scan0021.pdf»", "«IMG_0098.pdf»", "«corso.pdf»", "Marco Bruni | primo soccorso | 2027-02-12")) and "calendario" not in no, "gli attestati scritti nell'altro modo mancano, e la loro riga e' gia' scritta", no)
+ver(len(righe) == 8 and {(tuple(sorted(r[0].split())), r[1], r[2]) for r in righe[1:]} == {(tuple(sorted(p.split())), c, f"{g[6:]}-{g[3:5]}-{g[:2]}") for p, c, g in CF.SETTE}, "la seconda volta li mette l'app: «Si attesta che… ha frequentato il corso di…» lo sa leggere (27/12/2026)", righe)
 una_gia = [CF.TESTA_ACERO, ["Michela Bruni", "antincendio", "09/10/2030"], ["Michela Bruni", "primo soccorso", "09/10/2030"], ["Marco Bruni", "uso del carrello elevatore", "20/05/2028"], ["Teresa Orsini", "primo soccorso", "21/01/2028"],
            ["Denis Galli", "antincendio", "14/06/2027"], ["Denis Galli", "lavori in quota", "06/11/2026"], ["Marco Bruni", "primo soccorso", "12/02/2027"]]
 no, righe, nota, s = due_volte(CF.ATTESTATI, CF.ATTESTATI_CHIESTO, una_gia, "Attestati")

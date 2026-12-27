@@ -7298,6 +7298,8 @@ async def _esegui_schermo(stato: dict, nome: str, argomenti: dict) -> str:
     if nome == guida_chat.NOME:   # gli fa vedere dove cliccare, e i clic li fa lui: del permesso per mouse e tastiera non c'e' bisogno
         return await guida_chat.dal_lavoro(stato, argomenti, modo)
     al_posto = nome == "pc_finestre" and bool(argomenti.get("affianca") or argomenti.get("metti"))
+    if al_posto and (no := non_chiesto.finestre(argomenti, estranei.intera(stato))):
+        return no
     if modo == "piano" and (nome not in _SCHERMO_LEGGE or al_posto):
         return permessi_code.motivo_blocco(modo, "normale")
     if al_posto and (vecchio := _troppo_vecchio(pc)):

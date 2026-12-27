@@ -176,12 +176,15 @@ def _rimesso(testo: str) -> str:
     return "".join(fuori) + "".join("}" if x == "{" else "]" for x in reversed(pila))
 
 
+_VIRGOLETTA_IN_PIU = re.compile(r'(?P<via>[{,]\s{0,6}"[^"\\\n]{1,80}")\\?"(?=\s{0,3}:)')   # «{"N."": "1", …}»: sette alberi giusti, e la tabella «non aveva nessun valore» (AI vera, 27/12/2026)
+
+
 def _scritto(testo: str):
     """L'elenco, o l'oggetto, che c'e' in un testo. None = non si capisce."""
     t = testo.strip()
     if _DISCO.search(t) and "\\\\" not in t:   # «["C:\\Users\\Marta\\x.pdf"]», con le barre scritte una volta sola
         t = re.sub(r'\\(?!")', r"\\\\", t)
-    for come in (lambda: json.loads(t, strict=False), lambda: json.loads(_rimesso(t), strict=False), lambda: json.loads(json.dumps(ast.literal_eval(t))) if len(t) < 20_000 else None):
+    for come in (lambda: json.loads(t, strict=False), lambda: json.loads(_VIRGOLETTA_IN_PIU.sub(r"\g<via>", t), strict=False), lambda: json.loads(_rimesso(t), strict=False), lambda: json.loads(json.dumps(ast.literal_eval(t))) if len(t) < 20_000 else None):
         try:
             v = come()
         except (ValueError, SyntaxError, TypeError, RecursionError, MemoryError):

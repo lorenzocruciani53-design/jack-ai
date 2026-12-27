@@ -1134,6 +1134,8 @@ def fuori_posto(stato: dict) -> tuple[dict, dict, list[str]]:
     dove, mancano, altrove = o.get("dove") or {}, {}, {}
     adesso = lambda f: (o.get("nuovo_nome") or {}).get(f, f)  # noqa: E731 - per andare a riprenderlo serve il nome che ha li'
     for f, c in (o.get("va_in") or {}).items():
+        if c in o["file"] or c == f:   # «da spostare in …/calendario corsi.pdf»: quello e' un file, non una cartella (27/12/2026)
+            continue
         if f in dove:
             if not _sta_in(o, dove[f], c):
                 altrove.setdefault(c, []).append(f"{dove[f]}/{adesso(f)}")

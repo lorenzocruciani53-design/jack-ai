@@ -496,6 +496,17 @@ _VUOTO = re.compile(r"(?i)\b(?:vuot[oaie]|in bianco|da (?:compilare|riempire|com
                     r"vac[ií][oa]s?|plantilla|para rellenar|vazi[oa]s?|em branco|para preencher)\b|\b(?:lo|la|li|le) (?:compilo|riempio|completo) io\b")
 
 
+_LE_FINESTRE = re.compile(r"(?i)\b(?:affianc\w*|fianco|accanto|accostat?\w*|vicin[aeio]|insieme|sinistra|destra|met[aà]|schermo|monitor|finestr\w*|dispon\w*|dispost\w*|sovrappost\w*|sopra|sotto|in alto|in basso|angol\w*|confront\w*|"
+                          r"side by side|next to|split|left|right|half|screen|window\w*|compar\w*|arrange|tile|links|rechts|nebeneinander|fenster|gauche|droite|fen[eê]tre\w*|izquierda|derecha|ventana\w*|esquerda|direita|janela\w*)\b")
+
+
+def finestre(argomenti: dict, chiesto) -> str:
+    """Nove domande su ventotto spese ad affiancare due PDF che nessuno voleva vedere, a lavoro gia' finito (AI vera, 27/12/2026). "" = l'ha chiesto, o non si sa."""
+    if not (argomenti.get("affianca") or argomenti.get("metti")) or not str(chiesto or "").strip() or _LE_FINESTRE.search(str(chiesto)[:6000]):
+        return ""
+    return ("Le finestre restano dove sono: l'utente non ha chiesto di sistemarle, e per lavorare non serve. Se di quello che ha chiesto manca ancora qualcosa fallo adesso con gli altri strumenti; se e' tutto fatto, rispondi all'utente.")
+
+
 def foglio_vuoto(chiesto) -> bool:
     """«Fammi un foglio vuoto con le colonne data e ore, lo riempio io»: solo allora i nomi delle colonne bastano."""
     return bool(_VUOTO.search(str(chiesto or "")[:6000]))

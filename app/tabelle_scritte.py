@@ -133,6 +133,8 @@ def _una_casella(d) -> tuple[str, object] | None:
         return None
     sue = {str(k).strip().lower(): v for k, v in d.items()}
     n, v = next((k for k in _NOME_CASELLA if k in sue), None), next((k for k in _IN_CASELLA if k in sue), None)
+    if not n and set(sue) == {"titolo", "testo"}:   # {"titolo": "Persona", "testo": "Ada Neri"}: scritte come le sezioni di un Word
+        n, v = "titolo", "testo"
     return (str(sue[n]).strip(), sue[v]) if n and v and isinstance(sue[n], str) and sue[n].strip() and not isinstance(sue[v], (list, dict)) else None
 
 
@@ -154,6 +156,8 @@ def _da_caselle(dato: list) -> list[list] | None:
         if len(giri) < 2:
             return None
     if any(len({n for n, _v in g}) != len(g) for g in giri) or max(map(len, giri)) < 2:
+        return None
+    if isinstance(dato[0], dict) and {str(k).strip().lower() for k in dato[0]} == {"titolo", "testo"} and len({tuple(n for n, _v in g) for g in giri}) > 1:   # «titolo» e «testo» possono essere anche due colonne vere: qui sono caselle solo se ogni giro ha le stesse
         return None
     nomi = list(dict.fromkeys(n for g in giri for n, _v in g))
     return [nomi, *[[dict(g).get(n, "") for n in nomi] for g in giri[:MAX_RIGHE]]]
