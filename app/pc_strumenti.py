@@ -1044,6 +1044,66 @@ def _programmi_di_git(radice: Path, testo: str) -> None:
                        + "). Chiedi all'utente se li conosce.", git_avvia=trovati)
 
 
+_STRADE: dict = {}   # Mac e Linux: dove cerca i programmi la shell dell'utente
+
+
+def leggi_strade() -> None:
+    """Mac e Linux: dove stanno npm e python (Homebrew, nvm...) lo sa la shell dell'utente. Glielo si chiede quando Jack si collega, in un filo a parte:
+    con certe configurazioni ci mette secondi. I suoi file possono scrivere di tutto: contano solo le parole fra i due segni."""
+    segno = "jack" + secrets.token_hex(8)
+    try:
+        p = subprocess.Popen([os.environ.get("SHELL") or "/bin/sh", "-ilc", f"echo {segno}; /usr/bin/printenv PATH; echo {segno}"], env=ambiente_utente(),
+                             stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, start_new_session=True)
+        detto = p.communicate(timeout=5)[0]
+    except subprocess.TimeoutExpired as exc:
+        detto = exc.output or b""
+        _uccidi_albero(p)
+    except OSError:
+        return
+    pezzi = detto.decode("utf-8", "replace").split(segno)
+    if len(pezzi) == 3 and pezzi[1].strip():
+        _STRADE["utente"] = pezzi[1].strip()
+
+
+def _dal_registro(nome: str) -> list[str]:
+    """Una variabile com'e' adesso nelle impostazioni di Windows: quella di tutti, poi quella dell'utente."""
+    import winreg
+    trovate = []
+    for radice, dove in ((winreg.HKEY_LOCAL_MACHINE, r"SYSTEM\CurrentControlSet\Control\Session Manager\Environment"), (winreg.HKEY_CURRENT_USER, "Environment")):
+        with contextlib.suppress(OSError), winreg.OpenKey(radice, dove) as k:
+            trovate.append(str(winreg.QueryValueEx(k, nome)[0]))
+    return trovate
+
+
+def ambiente_utente() -> dict:
+    """Le variabili con cui parte un programma dell'utente. Jack in sottofondo ha quelle di quando si e' acceso il computer: senza quello che e' stato
+    installato dopo e, sul Mac, senza npm e python di Homebrew. Qui trova i programmi dove li trova un terminale aperto adesso."""
+    if os.name != "nt":
+        from . import linux_programmi
+        mac = sys.platform == "darwin"
+        a = dict(os.environ) if mac else linux_programmi.ambiente()
+        strade = [_STRADE.get("utente", ""), a.get("PATH", ""), "/opt/homebrew/bin:/usr/local/bin" if mac else ""]
+        a["PATH"] = ":".join(dict.fromkeys(v for v in ":".join(strade).split(":") if v.startswith("/")))   # mai la cartella in cui si e'
+        return a
+    a = dict(os.environ)
+
+    def aperta(m: re.Match) -> str:   # «%NVM_HOME%»: se e' nuova anche lei, al programma serve pure da sola
+        nome = m[1].upper()
+        if nome not in a and (v := _dal_registro(nome)):
+            a[nome] = os.path.expandvars(v[-1])
+        return a.get(nome, m[0])
+
+    strade = [v for v in a.get("PATH", "").split(";") if v]
+    ci_sono = {os.path.normcase(v.strip(' "').rstrip("\\/")) for v in strade}
+    for v in ";".join(_dal_registro("Path")).split(";"):   # solo quelle che mancano, in fondo: chi c'era resta il primo
+        v = re.sub(r"%([^%]+)%", aperta, v.strip(' "'))
+        if os.path.isabs(v) and (segno := os.path.normcase(v.rstrip("\\/"))) not in ci_sono:
+            ci_sono.add(segno)
+            strade.append(v)
+    a["PATH"] = ";".join(strade)
+    return a
+
+
 # Un comando scritto per PowerShell («Get-ChildItem», «$x = …»): in cmd.exe, dove partono gli altri, non esiste.
 _PER_POWERSHELL = re.compile(r"\s{0,20}+\(?\s{0,9}+(?:(?:Get|Test|Set|New|Remove|Copy|Move|Rename|Clear|Add|Select|Sort|Where|ForEach|Measure|Group|Start|Stop|Restart|Resume|Suspend|Wait|Invoke|Import|Export|Out|Write|"
                              r"Read|Convert|ConvertTo|ConvertFrom|Compare|Compress|Expand|Resolve|Join|Split|Format|Update|Find|Install|Uninstall|Enable|Disable|Register|Unregister|Mount|Dismount|Unblock|Show|Search|"
@@ -1147,7 +1207,7 @@ def comando(radice: Path, testo: str, secondi: int = 60, ingresso: str = "", seg
     opzioni: dict = {}
     if os.name == "nt":
         opzioni["creationflags"] = getattr(subprocess, "CREATE_NO_WINDOW", 0)
-    ambiente = {**os.environ, "PYTHONIOENCODING": "utf-8", "PYTHONUTF8": "1", "NO_COLOR": "1", "CI": "1", **pc_git.ambiente(testo, radice), **_solo_da_fuori(testo)}
+    ambiente = {**ambiente_utente(), "PYTHONIOENCODING": "utf-8", "PYTHONUTF8": "1", "NO_COLOR": "1", "CI": "1", **pc_git.ambiente(testo, radice), **_solo_da_fuori(testo)}
     inizio = time.time()
     try:
         # «ingresso»: le risposte che l'utente scriverebbe (per provare davvero un programma che chiede input).
@@ -1255,7 +1315,7 @@ def avvia(radice: Path, testo: str, git_ok: bool = False) -> str:
     _mai_sul_pc(testo, radice)
     if not git_ok:
         _programmi_di_git(radice, testo)
-    ambiente = {**os.environ, "PYTHONIOENCODING": "utf-8", "PYTHONUTF8": "1", **pc_git.ambiente(testo, radice)}
+    ambiente = {**ambiente_utente(), "PYTHONIOENCODING": "utf-8", "PYTHONUTF8": "1", **pc_git.ambiente(testo, radice)}
     if os.name == "nt":
         # Una finestra del terminale che resta aperta alla fine, per leggere errori e risultati.
         subprocess.Popen(f'cmd /k "{testo}"', cwd=str(radice), env=ambiente,

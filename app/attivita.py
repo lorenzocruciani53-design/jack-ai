@@ -62,7 +62,7 @@ class Attivita:
         self.testo, self.tolti, self.mezzo = "", 0, ""   # «tolti»: caratteri dell'inizio gia' buttati
         self.indirizzo = ""                     # http://localhost:3000, se lo dice: il browser del pannello ci va da solo
         self.novita = threading.Condition()
-        ambiente = {**os.environ, "PYTHONIOENCODING": "utf-8", "PYTHONUTF8": "1", "PYTHONUNBUFFERED": "1", "NO_COLOR": "1", "BROWSER": "none",
+        ambiente = {**pc_strumenti.ambiente_utente(), "PYTHONIOENCODING": "utf-8", "PYTHONUTF8": "1", "PYTHONUNBUFFERED": "1", "NO_COLOR": "1", "BROWSER": "none",
                     **pc_git.ambiente(comando, radice)}
         opzioni: dict = {}
         if os.name == "nt":

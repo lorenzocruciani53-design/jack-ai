@@ -5,6 +5,7 @@ import pathlib
 import sys
 import tempfile
 import time
+import types
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 casa = pathlib.Path.home() / "jack-prova-attivita"
@@ -96,10 +97,46 @@ try:
     if WIN:
         r = scrive(f'{CD} "{casa}" && Get-ChildItem -Name')
         ver(r["codice"] == 0 and "server.py" in r["testo"] and r["secondi"] < 25, "i comandi di PowerShell vanno, anche dopo un «cd», e finiscono da soli", r)
-        strade, os.environ["PATH"] = os.environ["PATH"], os.path.join(os.environ["SystemRoot"], "System32")
+        (strade, os.environ["PATH"]), (registro, pc_strumenti._dal_registro) = (os.environ["PATH"], os.path.join(os.environ["SystemRoot"], "System32")), (pc_strumenti._dal_registro, lambda n: [])
         r = scrive("ls -la")
-        os.environ["PATH"] = strade
+        os.environ["PATH"], pc_strumenti._dal_registro = strade, registro
         ver(r["codice"] and "su Windows si usa dir" in r["testo"], "di un comando che su Windows non c'e' si dice quello giusto", r)
+
+    # Le variabili di un terminale aperto adesso, e non quelle di quando si e' acceso il computer.
+    nuovi = casa / "nuovi"
+    nuovi.mkdir(exist_ok=True)
+    if WIN:
+        (nuovi / "appenamesso.cmd").write_text("@echo arrivo da %JACK_NUOVI%\n")
+        (nuovi / "where.cmd").write_text("@echo quello sbagliato\n")
+        impostazioni = {"Path": [r"%SystemRoot%\system32;%JACK_CHI_LO_SA%\x;relativa", f"%JACK_NUOVI%;{nuovi}\\"], "JACK_NUOVI": [str(nuovi)]}
+        registro, pc_strumenti._dal_registro = pc_strumenti._dal_registro, lambda n: impostazioni.get(n, [])
+        r, jack, altro = scrive("appenamesso"), pc_strumenti.comando(casa, "appenamesso"), scrive("where where")
+        sue, prima = pc_strumenti.ambiente_utente()["PATH"].split(";"), [v for v in os.environ["PATH"].split(";") if v]
+        pc_strumenti._dal_registro = registro
+        ver(r["testo"].strip() == f"arrivo da {nuovi}" and str(nuovi) in jack, "un programma appena installato si trova subito, senza riaprire Jack: nel Terminale e nei comandi di Jack", (r, jack))
+        ver(sue[:len(prima)] == prima and sue[len(prima):] == [str(nuovi)] and "sbagliato" not in altro["testo"], "in fondo, una volta sola: chi c'era prima resta il primo", sue[len(prima):])
+    else:
+        guscio = casa / "guscio.sh"   # la shell dell'utente, che dice anche altro
+        guscio.write_text(f"#!/bin/sh\necho Benvenuto\nPATH='{nuovi}':$PATH; export PATH\n/bin/sh -c \"$2\"\necho Ciao\n")
+        (nuovi / "appenamesso").write_text("#!/bin/sh\necho arrivo da fuori\n")
+        for f in (guscio, nuovi / "appenamesso"):
+            f.chmod(0o755)
+        shell, os.environ["SHELL"] = os.environ.get("SHELL"), str(guscio)
+        pc_strumenti.leggi_strade()
+        ver(scrive("appenamesso")["testo"] == "arrivo da fuori\n" and "da fuori" in pc_strumenti.comando(casa, "appenamesso"), "i programmi si trovano dove li trova la shell dell'utente", pc_strumenti._STRADE)
+        guscio.write_text("#!/bin/sh\nsleep 60\n")
+        inizio = time.time()
+        pc_strumenti.leggi_strade()
+        ver(time.time() - inizio < 10 and str(nuovi) in pc_strumenti._STRADE["utente"], "e una shell che non risponde non ferma niente", time.time() - inizio)
+        pc_strumenti._STRADE.clear()
+        os.environ.pop("SHELL") if shell is None else os.environ.update(SHELL=shell)
+    finto = types.SimpleNamespace(name="posix", environ={"PATH": "/usr/bin:/bin"})
+    veri = pc_strumenti.os, pc_strumenti.sys
+    pc_strumenti.os, pc_strumenti.sys = finto, types.SimpleNamespace(platform="darwin")
+    solo, pc_strumenti._STRADE["utente"] = pc_strumenti.ambiente_utente()["PATH"], "/Users/lia/.nvm/bin:node_modules/.bin:/opt/homebrew/bin:/usr/bin"
+    con = pc_strumenti.ambiente_utente()["PATH"]
+    (pc_strumenti.os, pc_strumenti.sys), _ = veri, pc_strumenti._STRADE.clear()
+    ver(solo == "/usr/bin:/bin:/opt/homebrew/bin:/usr/local/bin" and con == "/Users/lia/.nvm/bin:/opt/homebrew/bin:/usr/bin:/bin:/usr/local/bin", "sul Mac anche Homebrew, e nell'ordine dell'utente", (solo, con))
 
     # I divieti: un controllo finto che dice di no, e un comando che comunque non farebbe niente.
     chiesti, vero = [], pc_strumenti._mai_sul_pc
@@ -157,9 +194,9 @@ try:
     ver(x.testo == "averde\nbc\n10%\r30%\r40%\r50%\r", "i segni divisi fra due pezzi non restano scritti, e di una barra resta com'e' adesso", repr(x.testo))
 finally:
     attivita.ferma_tutte()
-    for f in ("server.py", "chiede.py", "lungo.py"):
+    for f in ("server.py", "chiede.py", "lungo.py", "guscio.sh", "nuovi/appenamesso", "nuovi/appenamesso.cmd", "nuovi/where.cmd"):
         (casa / f).unlink(missing_ok=True)
-    for c in (casa / "sotto", casa):
+    for c in (casa / "sotto", casa / "nuovi", casa):
         try:
             c.rmdir()
         except OSError:
