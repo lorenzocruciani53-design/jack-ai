@@ -140,6 +140,14 @@ ver(c and c[0] == CASA + "/iscriviti" and c[1] == {"mano": 1, "nome": "In quanti
 c = E.dove(q, "pc_browser_scrivi", {"mano": 1, "nome": "campo di testo: Cognome", "testo": "Bassi"})
 ver(c and c[0] == CASA + "/iscriviti" and c[1]["testo"] == "Bassi" and "numero" not in c[1], "il campo, col testo da scrivere", c)
 ver(E.dove(q, "pc_browser_clicca", {"mano": 1, "nome": "Novità per email"}) is None and E.dove(q, "pc_browser_clicca", {"mano": 1, "nome": "Invia l'iscrizione"}) is None, "una casella o l'invio da soli: no")
+# «Avanti» del modulo lasciato per guardare le quote: ci torna il server, cosi' «In quanti siete?» viene controllato prima (AI vera, 27/12/2026)
+AVANTI = {**{k: v for k, v in MODULO.items() if k < 8}, 7: "pulsante: Avanti"}
+w = vista(("/iscriviti", AVANTI), ("/quote", QUOTE))
+c = E.dove(w, "pc_browser_clicca", {"mano": 1, "nome": "Avanti"})
+ver(c and c[0] == CASA + "/iscriviti" and c[1]["nome"] == "Avanti", "«Avanti» torna al suo modulo", c)
+w["premuti"] = {E.pc_pagina.corto("Avanti")}
+ver(E.dove(w, "pc_browser_clicca", {"mano": 1, "nome": "Avanti"}) is None, "gia' premuto: non si ricomincia")
+ver(E.dove(vista(("/risultati", {1: "link: Cosa", 2: "pulsante: Avanti"}), ("/quote", QUOTE)), "pc_browser_clicca", {"mano": 1, "nome": "Avanti"}) is None, "«Avanti» di un elenco, senza campi: no")
 ver(E.torna(q, None, {"fai": "scrivi", "nome": "Cognome", "testo": "Bassi"})[0] == CASA + "/iscriviti" and E.torna(q, 1, {"nome": "Iscriviti"}) is None and E.torna(q, 1, {"nome": "Boh"}) is None, "una fila torna alla pagina del suo primo gesto")
 pieno = vista(("/iscriviti", MODULO), ("/ordina", {1: "campo di testo: Nome (contiene «Rita Bassi»)", 2: "pulsante: Invia"}), scritti=["Rita Bassi"])
 ver(E.torna(pieno, 1, {"nome": "Cognome"}) is None and E.dove(pieno, "pc_browser_scrivi", {"mano": 1, "nome": "Cognome", "testo": "x"}) is None, "con un modulo a meta' davanti no")

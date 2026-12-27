@@ -162,13 +162,24 @@ def _altrove(stato: dict, chi: tuple, a: dict) -> tuple[str, dict, dict] | None:
     return next(iter(trovate.values())) if len(trovate) == 1 else None
 
 
+_AVANTI = re.compile(r"\W*(?:avanti|continua|prosegui|next|continue|weiter|suivant|continuer|siguiente|continuar|proximo|avancar)\W*")
+
+
+def _solo_avanti(stato: dict, p: dict, nome: str) -> bool:
+    """«Avanti» del modulo lasciato un attimo per guardare le quote. Il PC ci tornava da solo e lo premeva, senza passare dai controlli: «In quanti siete?» era ancora 1, e l'iscrizione usciva per una persona su tre
+    (AI vera, 27/12/2026). Solo se quella pagina ha qualcosa da riempire, e se non l'ha gia' premuto: il passo dopo si perderebbe."""
+    if not _AVANTI.fullmatch(liscio(nome)) or not any(t in _SI_RIEMPIE for t, _n in p.get("campi") or ()):
+        return False
+    return pc_pagina.corto(nome) not in (stato.get("premuti") or ())
+
+
 def _dal_nome(stato: dict, chi: tuple, a: dict) -> tuple[str, dict, str] | None:
     """«sabato 9 gennaio» cliccato mentre davanti c'e' il riepilogo: sta nella pagina del giorno, vista due gesti fa (26/12/2026). Si torna li' da soli solo per un link o una scelta: un pulsante che
     salva, o una casella che col secondo clic si toglie, no."""
     if any(a.get(k) for k in ("testo", "voce", "x")) or not (trovata := _altrove(stato, chi, a)):
         return None
     pagina, p, voce = trovata
-    if voce["t"] not in ("link", "scelta"):
+    if voce["t"] not in ("link", "scelta") and not (voce["t"] == "pulsante" and _solo_avanti(stato, p, voce["n"])):
         return None
     return pagina, voce, f"«{voce['n'][:60]}» non era in questa pagina: sta in «{p['da'] or p['titolo'] or pagina}», e ci sono tornato io"
 
