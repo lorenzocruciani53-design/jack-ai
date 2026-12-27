@@ -1649,10 +1649,10 @@
   btnPannello.hidden = true;
   document.querySelector("header .header-azioni")?.prepend(btnPannello);
 
-  const pan = window.PannelloCode.crea({ pannello, sessione: () => sessione, nasci: async (nome) => {
+  const pan = window.PannelloCode.crea({ pannello, sessione: () => sessione, nasci: async (comando) => {
     if (luogoAttuale().id === "browser" && pcScelto !== "browser") await caricaPc(); // l'elenco dei PC magari sta ancora arrivando
     if (luogoAttuale().id === "browser") { avviso("Il terminale lavora su un computer: collegane uno."); return false; }
-    return sessioneDaPannello(nome, "terminale");
+    return sessioneDaPannello(comando.slice(0, 60), "terminale");
   }, chat: () => conversazioneAttivaId,
     puoMostrare: () => COMPUTER && !!(sessione || home) && !mobile() && !riquadroStretto(), api, erroreDa, IC, avviso: (t) => avviso(t), esc, el });
   const cornice = pannello.querySelector("iframe");
