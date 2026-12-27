@@ -116,11 +116,19 @@ def _italiano(testo: str) -> bool:
 _TANTO_FA = re.compile(r"(?i)\b(?:ann[oi]|mes[ei]|giorn[oi]|settiman[ae]|or[ae]|minut[oi]|second[oi]|decenni|secoli|tempo|poco)\s{1,3}$")   # «una fattura di due anni fa»
 
 
+# «Ognuno li ha chiamati come gli pareva», «li ho salvati li'»: un participio dopo «ha», non un ordine. La frase che racconta dove stanno le cose diventava una tappa da sola: l'AI ci faceva dentro
+# tutto il lavoro, e poi lo rifaceva nelle tappe dopo (tre lettere al posto di una, AI vera, 27/12/2026)
+_AUSILIARE = re.compile(r"(?i)(?<![^\W_])(?:ho|hai|ha|abbiamo|avete|hanno|[eè]|sono|sei|siamo|siete|era|erano|avev[oiae]\w{0,3}|vien[ei]|vengono|stat[oaie])\s{1,3}(?:(?:gi[aà]|mai|sempre|appena|ancora|tutt[ioae])\s{1,3})?$")
+_PARTICIPIO = re.compile(r"(?i)[aiu]t[oaie]$")
+
+
 def _comandi(testo: str, italiano: bool | None = None):
-    """Dove comincia ogni cosa da fare. «La stampa», «in download», «non cancellare» non lo sono."""
+    """Dove comincia ogni cosa da fare. «La stampa», «in download», «non cancellare», «li ha chiamati» non lo sono."""
     italiano = _italiano(testo) if italiano is None else italiano
     for m in _COMANDO.finditer(testo):
         if m["altra"] and italiano or _NON_COMANDA.search(testo[max(0, m.start() - 14):m.start()]):
+            continue
+        if _PARTICIPIO.search(m[0]) and _AUSILIARE.search(testo[max(0, m.start() - 24):m.start()]):
             continue
         dopo = testo[m.end():m.end() + 40]
         if m[0].lower() == "fa" and _TANTO_FA.search(testo[max(0, m.start() - 14):m.start()]):
@@ -159,10 +167,36 @@ def _coperto(testo: str) -> str:
 _TROVALO = re.compile(rf"(?i)^(?:[\s,.;:]|{_LEGA}[\s,])*(?:(?:trov|cerc|recuper|prend|apr|guard|legg)[aei](?:me)?l[oaie]\b|(?:find|look\s+for|get|open)\s+(?:it|them)\b|b[uú]scal[oa]s?\b|encu[eé]ntral[oa]s?\b|(?:cherche|trouve|prends)[- ]l(?:e|a|es)\b|(?:such|find)\w*\s+(?:ihn|sie|es)\b|(?:procure|encontre)[- ][oa]s?\b)")
 
 
+# «Nei Documenti c'è la cartella Attestati, con i corsi dei miei operai. I file hanno nomi che non dicono niente, bisogna aprirli.»: dice dove stanno le cose, non e' una cosa da fare. Sta con la prima
+_CONTESTO = re.compile(r"(?i)^\W{0,6}(?:nei|nel|nella|nelle|negli|sul|sulla|sui|dentro|in)\s[^.!?\n]{2,90}?(?<![^\W_])(?:c['’]\s?[eè]|ci\s{1,3}sono|ho|abbiamo|trovi|sta|stanno|tengo|teniamo)(?![^\W_])")
+_UNA_COSA = re.compile(r"(?i)(?<![^\W_])(?:mi\s{1,3}serv\w{1,4}|ho\s{1,3}bisogno|vorrei|voglio|i\s{1,3}need|i\s{1,3}want)(?![^\W_])")
+# «fammi un foglio Excel con…, e una lettera in Word per il Centro…»: due documenti in una frase sola, due cose da fare
+_UN_DOC = (r"\s{1,3}(?:e|ed|and)\s{1,3}(?:poi\s{1,3}|anche\s{1,3}|then\s{1,3}|also\s{1,3})?(?:un['’]\s?|un[ao]?\s{1,3}|l['’]\s?|l[ae]\s{1,3}|il\s{1,3}|an?\s{1,3}|the\s{1,3})"
+           r"(?:[^\W\d_]{2,14}\s{1,3}){1,2}?(?:in\s{1,3}|di\s{1,3}|con\s{1,3})?(?:word|excel|pdf|powerpoint)(?![\w-])")
+_E_UN_DOCUMENTO = re.compile(r"(?i)(?<=,)" + _UN_DOC)
+_COMINCIA_UN_DOCUMENTO = re.compile(r"(?i)" + _UN_DOC)   # il pezzo tagliato li': e' una cosa da fare anche senza verbo
+_UN_DOCUMENTO_PRIMA = re.compile(r"(?i)(?<![^\W_])(?:word|excel|pdf|powerpoint|fogli[oa]|tabell[ae]|presentazion[ei]|letter[ae]|document[oi]|sheet|spreadsheet|letter|document)(?![^\W_])")
+
+
+def _solo_contesto(fetta: str, italiano: bool | None = None) -> bool:
+    """La fetta dice soltanto dove stanno le cose."""
+    return len(fetta) <= 600 and bool(_CONTESTO.match(fetta)) and not _UNA_COSA.search(fetta) and not any(_comandi(_coperto(fetta), italiano))
+
+
+def _altri_documenti(testo: str, italiano: bool | None = None) -> set[int]:
+    """Dove, nella stessa frase di un «fammi un foglio Excel…», comincia un altro documento da fare."""
+    fuori = set()
+    for m in _E_UN_DOCUMENTO.finditer(testo):
+        prima = re.split(r"[.!?;\n]", testo[max(0, m.start() - _QUANTO_PRIMA):m.start()])[-1]
+        if _UN_DOCUMENTO_PRIMA.search(prima) and any(_comandi(prima, italiano)):
+            fuori.add(m.start())
+    return fuori
+
+
 def pezzi(chiesto: str) -> list[str]:
     """La richiesta tagliata dove comincia un'altra cosa da fare. Rimessi in fila danno la richiesta com'era: niente si perde e niente si aggiunge."""
     testo, it = _coperto(chiesto), _italiano(chiesto)
-    tagli = {m.start() for m in _VOCE.finditer(testo)} | set(_numeri_in_riga(testo))
+    tagli = {m.start() for m in _VOCE.finditer(testo)} | set(_numeri_in_riga(testo)) | _altri_documenti(testo, it)
     for m in _comandi(testo, it):
         da = max(0, m.start() - _QUANTO_PRIMA)   # quello che conta sta li' vicino: guardare ogni volta dall'inizio, in un testo lungo, costava quasi un secondo
         prima = testo[da:m.start()]
@@ -179,7 +213,8 @@ def pezzi(chiesto: str) -> list[str]:
     fette = [chiesto[a:b] for a, b in zip([0, *punti], [*punti, len(chiesto)])]
     uniti: list[str] = []
     for fetta in fette:   # un pezzo senza niente da fare sta con quello di prima (o con quello dopo, se e' l'inizio)
-        if uniti and (_MODIFICA.match(fetta) or not _parla(uniti[-1], it) or _TROVALO.match(fetta) and not _VOCE.match(uniti[-1].lstrip("\n")) and not any(_comandi(_coperto(uniti[-1]), it))):
+        if uniti and (_MODIFICA.match(fetta) or not _parla(uniti[-1], it) or len(uniti) == 1 and _solo_contesto(uniti[0], it)
+                      or _TROVALO.match(fetta) and not _VOCE.match(uniti[-1].lstrip("\n")) and not any(_comandi(_coperto(uniti[-1]), it))):
             uniti[-1] += fetta
         else:
             uniti.append(fetta)
@@ -238,7 +273,7 @@ _VUOLE = re.compile(r"(?i)\b(?:ho\s+bisogno|mi\s+serv\w+|vorrei|voglio|dev[eio]\
 
 def _parla(fetta: str, italiano: bool | None = None) -> bool:
     """Dentro c'e' almeno una cosa da fare, o una voce di un elenco."""
-    return bool(_VOCE.match(fetta.lstrip("\n")) or _PER_OGNUNO.search(fetta) or any(_comandi(_coperto(fetta), italiano)) or len(fetta) > 60 and _VUOLE.search(fetta))
+    return bool(_VOCE.match(fetta.lstrip("\n")) or _PER_OGNUNO.search(fetta) or _COMINCIA_UN_DOCUMENTO.match(fetta) or any(_comandi(_coperto(fetta), italiano)) or len(fetta) > 60 and _VUOLE.search(fetta))
 
 
 # Quello che non e' una tappa da solo. Aprire e prendere stanno con quello che si fa dopo; salvare, chiudere, dare il nome e dire com'e' andata stanno con quello che si e' fatto prima.
@@ -270,6 +305,17 @@ _SE_MANCA = re.compile(r"(?i)^(?:ma\s+)?(?:se|dove|quando|if|where|si|wenn|falls
 
 
 _IL_PRONOME = re.compile(r"(?i)(?!salva|chiudi)\w{3,}(?<!g)l[oaie]\b")
+# «Fammi un foglio Excel coi preventivi validi… Poi scrivimi la lettera in Word per la ditta che costa meno»: la lettera e' un altro documento, non un ritocco del foglio. Stavano nella stessa tappa, e fatto
+# il foglio la lettera non nasceva (AI vera, 27/12/2026). «Apri la lettera a Rossi, cambia la data e scrivi in fondo…» resta un ritocco: di lettera si parlava gia'.
+_UN_ALTRO_DOCUMENTO = re.compile(rf"(?i)^(?:[\s,.;:]|{_LEGA}[\s,])*(?:scrivi|write|escribe|schreib\w{{0,2}}|[ée]cris|escreva){_CLITICI}\s{{1,3}}(?:anche\s{{1,3}})?(?:un['’]\s?|un[ao]?\s{{1,3}}|l['’]\s?|l[ae]\s{{1,3}}|il\s{{1,3}}|lo\s{{1,3}}|the\s{{1,3}}|an?\s{{1,3}}|eine?[nr]?\s{{1,3}}|une?\s{{1,3}})"
+                                 rf"(?:[^\W\d_]{{2,14}}\s{{1,3}}){{0,2}}?(?P<cosa>letter\w{{0,3}}|e-?mail|mail|messaggi\w|document\w{{0,2}}|fogli\w|tabell\w{{1,2}}|presentazion\w|relazion\w|riassunt\w|verbal\w|elenc\w|list\w|volantin\w|contratt\w|"
+                                 rf"preventiv\w|sheet|spreadsheet|presentation|report|summary|brief|carta|hoja|dokument\w{{0,2}}|lettre)(?![\w-])")
+
+
+def _altro_documento(fetta: str, fin_qui: str) -> bool:
+    """La fetta chiede di scrivere un documento di cui nel gruppo aperto non si era ancora parlato."""
+    m = _UN_ALTRO_DOCUMENTO.match(fetta)
+    return bool(m) and m["cosa"][:5].lower() not in fin_qui.lower()
 
 
 def _dal_comando(fetta: str, italiano: bool | None = None) -> str:
@@ -288,7 +334,7 @@ def raggruppa(fette: list[str]) -> list[list[int]]:
         comando, detta = _dal_comando(fetta, it), _a_posto(fetta)
         con_prima = bool(_CON_PRIMA.match(fetta)) and not _IN_FONDO.search(fetta) or bool(k and not voce and (
             _A_CONDIZIONE.match(detta) or _SE_MANCA.match(detta) or _DOVE_LO_METTE.match(detta) and (_FA_USCIRE.match(_dal_comando(fette[k - 1], it)) or _VUOLE.search(fette[k - 1]))))
-        ritocco = documento and bool(_RITOCCA.match(fetta)) and not _DA_UN_ALTRA_PARTE.search(fetta)
+        ritocco = documento and bool(_RITOCCA.match(fetta)) and not _DA_UN_ALTRA_PARTE.search(fetta) and not (gruppi and _altro_documento(fetta, "".join(fette[j] for j in gruppi[-1])))
         if len(gruppi) > 1 and _SALVA.match(fetta) and _IL_PRONOME.match(_dal_comando(fette[gruppi[-1][0]], it)) and not any(_SALVA.match(fette[j]) for j in gruppi[-2]):
             gruppi[-2:] = [[*gruppi[-2], *gruppi[-1]]]   # «inserisci il cliente…, iscrivilo alla newsletter, e salva»: e' lo stesso modulo
         if gruppi and (in_uno if voce else aperto or con_prima or ritocco):
