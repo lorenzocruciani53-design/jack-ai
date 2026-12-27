@@ -410,6 +410,17 @@ s_, d_ = _scheda("La Torre dei Gufi")
 ver(d_.startswith("NON SALVATO ANCORA") and '"spunta"' in d_ and G.fermo(s_, "pc_clicca_elemento", {"nome": "Salva", "numero": 3}) == "", "a mano: manca un gufo blu, e la spunta e' pronta; una volta sola", d_)
 for t_, k_ in (("Isole di Nebbia", {}), ("La Torre dei Gufi", {"spunta": "spuntata"}), ("Pirati a Merenda", {"finestra": "Pirati a merenda"}), ("Pirati a Merenda", {"chiesto": "Mettili nel catalogo"})):
     ver(_scheda(t_, **k_)[1] == "", f"si salva: {t_} {k_}", _scheda(t_, **k_)[1])
+PORTA = LETTERA.replace("Due scatole complete", "Di questo vi porto due scatole")
+s_ = {"pc_id": "PC1", "chiesto": "Mettili nel catalogo, uno ce l'avevamo già: aggiungi le copie", "documenti_letti": {"Documenti/lettera.docx": PORTA}}
+O.elenco_visto.segna(s_, "PC1", "schermo_elementi", {}, {"ok": True, "testo": "Adesso, finestra «Ludoteca» (usa questi numeri con pc_clicca_elemento):\n(Tabella, colonne: N. | Titolo | Copie)\n1. voce di elenco: 1 | Volpe | 4\n2. voce di elenco: 2 | Pirati a merenda | 1\n3. voce di elenco: 3 | Gatti | 2"})
+ver("diventa 3" in G.confronto(s_), "le copie: una che c'era piu' due")
+O.elenco_visto.segna(s_, "PC1", "schermo_elementi", {}, {"ok": True, "testo": "Adesso, finestra «Scheda n. 7» (usa questi numeri con pc_clicca_elemento):\n1. campo di testo: Titolo (contiene «Pirati a merenda»)\n2. campo di testo: Copie (contiene «1»)\n3. pulsante: Salva"})
+d_ = G.fermo(s_, "pc_scrivi_testo", {"nome": "Copie", "numero": 2, "testo": "2"})
+ver(d_.startswith("NON SCRITTO") and '"testo": "3"' in d_ and G.fermo(s_, "pc_scrivi_testo", {"nome": "Copie", "numero": 2, "testo": "2"}) == "" and G.fermo(s_, "pc_scrivi_testo", {"nome": "Copie", "numero": 2, "testo": "3"}) == "", "scrive solo quelle nuove: glielo dice una volta", d_)
+from app import campi_della_scheda as CS  # noqa: E402
+r_ = [{"Titolo": "Il Mulino Matto", "Giocatori, minimo": "1", "Giocatori, massimo": "2"}]
+CS.solo_per({1: ("campo di testo", "Giocatori, minimo", ""), 2: ("campo di testo", "Giocatori, massimo", "")}, r_, {"a": LETTERA})
+ver(r_[0]["Giocatori, minimo"] == "2", "«solo per due»: anche il minimo e' due", r_)
 TRE = [{"Titolo": "Nebbia", "Scaffale": "D"}, {"Titolo": "VOLPE", "Scaffale": "D"}, {"Titolo": "Gufi", "Scaffale": "D"}]
 for detto_, giusti in (("Metti i giochi nel catalogo, uno mi sa che ce l'avevamo già", ["Nebbia | D | 1", "Gufi | D | 1"]), ("Metti i giochi nel catalogo", ["Nebbia | D | 1", "VOLPE | D | 1", "Gufi | D | 1"])):
     L_, s_ = Ludoteca(False), {"pc_id": "PC1", "chiesto": detto_, "user_message": detto_}

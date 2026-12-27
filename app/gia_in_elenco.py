@@ -92,12 +92,14 @@ def per_cambiarla(elenco: dict, riga: str, dove: str = "schermo") -> str:
     return 'pc_passi con ' + json.dumps({"dove": dove, "passi": [{"fai": "clicca", "numero": n, "nome": piatta[:80]}, {"fai": "clicca", "numero": bottoni[0][0], "nome": bottoni[0][1]}]}, ensure_ascii=False)
 
 
-def detto(gia: list[tuple[dict, str]], nome, elenco: dict | None = None, dove: str = "schermo") -> str:
+def detto(gia: list[tuple[dict, str]], nome, elenco: dict | None = None, dove: str = "schermo", stato: dict | None = None) -> str:
     fuori = ""
     for r, riga in gia:
         pronta = per_cambiarla(elenco or {}, riga, dove)
         fuori += (f"\n- NON registrata: «{nome(r)[:120]}», perche' nell'elenco c'e' gia': «{riga[:160]}». Apri quella riga{f' ({pronta})' if pronta else ''}, leggi la sua scheda e cambia solo quello che cambia "
                   "(se si contano le copie o i pezzi: quelli che c'erano piu' questi), poi salva.")
+        titolo = str(next((v for k, v in r.items() if k.lower() != "riga" and isinstance(v, str) and v.strip()), ""))
+        fuori += quante(stato, titolo, riga) if stato else ""
     return fuori
 
 
@@ -131,12 +133,52 @@ def confronto(stato: dict) -> str:
     fuori = f"\n\n(CONFRONTATI DA JACK, il documento e le {len(righe)} righe che si vedono in «{str(chi[1])[:60]}»: non cercarli uno per uno."
     for t, r in ci_sono.items():
         pronta = per_cambiarla(elenco, r)
-        fuori += f"\n- «{t}» c'e' gia': «{r[:160]}»." + (f" La sua scheda si apre cosi': {pronta}" if pronta else "")
+        fuori += f"\n- «{t}» c'e' gia': «{r[:160]}»." + quante(stato, t, r) + (f" La sua scheda si apre cosi': {pronta}" if pronta else "")
     mancano = [t for t in titoli if t not in ci_sono]
     fuori += f"\n- Non ci sono: {', '.join(f'«{t}»' for t in mancano)}."
     if len(nuovo) == 1:
         fuori += f" Per registrarli apri il modulo una volta sola, {json.dumps({'numero': nuovo[0][0], 'nome': nuovo[0][1]}, ensure_ascii=False)} con pc_clicca_elemento: poi una chiamata sola di pc_ognuno li registra tutti."
     return fuori + ")"
+
+
+_COPIE = re.compile(r"\b(?:copie|copia|pezzi|quantita|scatole|giacenza|esemplari|copies|quantity|qty|stock|exemplare|exemplaires|copias|cantidad|unidades)\b")
+_NE_ARRIVANO = re.compile(r"\b(\w{1,12}) (?:scatole|copie|pezzi|confezioni|esemplari|copies|boxes|exemplare|exemplaires|copias|cajas)\b")
+
+
+def _ne_arrivano(stato: dict, titolo: str) -> int:
+    """«Pirati a Merenda. Di questo vi porto due scatole»: 2. 0 = non lo dice, o non e' chiaro."""
+    from .durate import _n   # solo qui
+    chi = liscio(titolo).strip()
+    detti = {n for t in list((stato.get("documenti_letti") or {}).values())[:60] for r in str(t or "")[:40_000].splitlines() if len(r) < 1500 and liscio(r).lstrip(" -•*0123456789.)").startswith(chi)
+             for m in _NE_ARRIVANO.finditer(liscio(r)) if (n := _n(m[1]))}
+    return next(iter(detti)) if len(chi) >= 4 and len(detti) == 1 else 0
+
+
+def quante(stato: dict, titolo: str, riga: str) -> str:
+    """Quelle che c'erano piu' quelle che arrivano: l'AI ci ha scritto «2», ed erano 1 piu' 2 (27/12/2026)."""
+    celle, n = [c.strip() for c in riga.split("|")], _ne_arrivano(stato, titolo)
+    for k, righe in (stato.get("righe_delle_finestre") or {}).items():
+        colonne = [c.strip() for c in str((stato.get("colonne_delle_finestre") or {}).get(k) or "").split("|")]
+        if n and len(colonne) == len(celle) and any(" ".join(r.split()) == " ".join(riga.split()) for r in righe):
+            for c, v in zip(colonne, celle):
+                if _COPIE.search(liscio(c)) and v.isdigit():
+                    return f" In «{c}» ce n'e' {v} e ne arrivano {n}: diventa {int(v) + n}."
+    return ""
+
+
+def _scrive_solo_le_nuove(stato: dict, chiave: str, a: dict) -> str:
+    """Nella scheda che c'era gia', al posto di quante sono in tutto, scrive solo quelle arrivate. Una volta."""
+    if not _COPIE.search(liscio(chiave)) or not _AVVISA.search(liscio(estranei.intera(stato) or "")[:6000]) or _SCHEDA_NUOVA.search(liscio((stato.get("titoli_pc") or [""])[-1])):
+        return ""
+    elenco = elenco_visto._elenco(stato, "pc_scrivi_testo", a)
+    titolo = next((str(v[2]) for v in elenco.values() if v[0] == "campo di testo" and v[2] and re.search(r"[a-z]{3}", liscio(str(v[2])))), "")
+    c_e = next((str(v[2]).strip() for v in elenco.values() if v[0] in ("campo di testo", "cursore") and pc_pagina.corto(v[1]) == chiave), "")
+    n = _ne_arrivano(stato, titolo) if titolo and c_e.isdigit() and int(c_e) else 0
+    if not n or str(a.get("testo") or "").strip() != str(n) or (titolo, n) in stato.setdefault("somme_dette", set()):
+        return ""
+    stato["somme_dette"].add((titolo, n))
+    return (f"NON SCRITTO: {n} sono quelle che arrivano adesso, e in «{str(a.get('nome'))[:40]}» ce n'era gia' {c_e}: in tutto sono {int(c_e) + n}. Gia' pronto: pc_scrivi_testo con "
+            + json.dumps({k: v for k, v in a.items() if k in ("numero", "nome", "pc")} | {"testo": str(int(c_e) + n), "sostituisci": True}, ensure_ascii=False))
 
 
 _SALVA = re.compile(r"(?:registr|salva|aggiung|inseri|crea\b|memorizz|conferm|ok\b|save|add\b|insert|create|record|speicher|hinzuf|eintrag|enregistr|ajout|guard|anad|agreg|adicion)")
@@ -149,6 +191,8 @@ def fermo(stato: dict, nome: str, a: dict) -> str:
         return ""
     chiave, scritti = pc_pagina.corto(elenco_visto._senza_tipo(a.get("nome"))), stato.setdefault("scritti_nella_scheda", {})
     if nome == "pc_scrivi_testo":
+        if chiave and (no := _scrive_solo_le_nuove(stato, chiave, a)):
+            return no
         if chiave and str(a.get("testo") or "").strip():
             scritti[chiave] = str(a["testo"])[:300]
         return ""

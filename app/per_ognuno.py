@@ -463,7 +463,7 @@ async def _compila(stato: dict, a: dict, dove: str, uno, dico) -> str:
     gia_c_e = gia_in_elenco.c_e_gia(stato, elenco, da_fare)   # «uno ce l'avevamo già», e nell'elenco davanti c'e' la sua riga
     da_fare = [r for r in da_fare if not any(r is x for x, _p in gia_c_e)]
     if gia_c_e and not da_fare:
-        return "NON REGISTRATO NIENTE." + gia_in_elenco.detto(gia_c_e, _detta, elenco, dove) + f"\n\n{prima[max(0, prima.rfind('Adesso')):][:6000]}"
+        return "NON REGISTRATO NIENTE." + gia_in_elenco.detto(gia_c_e, _detta, elenco, dove, stato=stato) + f"\n\n{prima[max(0, prima.rfind('Adesso')):][:6000]}"
     righe = [r for r in righe if not any(r is x for x, _p in gia_c_e)]
     scelte = elenco_visto.scelte(stato, clicca, base)
     nomi = list(dict.fromkeys(k for r in righe for k in r if k.lower() != "riga"))
@@ -513,7 +513,7 @@ async def _compila(stato: dict, a: dict, dove: str, uno, dico) -> str:
             fatto = testa + come_nel_foglio.nota(corrette) + (f"\n\n{coda}" if coda else "")
         if messe or gia_c_e:
             testa, _, coda = fatto.partition("\n\n")
-            fatto = testa + "".join(f"\n(Ho messo io {x}.)" for x in messe) + gia_in_elenco.detto(gia_c_e, _detta, elenco_visto._elenco(stato, clicca, base), dove) + (f"\n\n{coda}" if coda else "")
+            fatto = testa + "".join(f"\n(Ho messo io {x}.)" for x in messe) + gia_in_elenco.detto(gia_c_e, _detta, elenco_visto._elenco(stato, clicca, base), dove, stato=stato) + (f"\n\n{coda}" if coda else "")
         if not fuori or stato.get("schermo_fermato"):
             return fatto
         detta = "\n".join(f"- NON registrata: «{_detta(r)}», perche' {p[:900]}." for r, p in fuori)

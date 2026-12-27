@@ -85,8 +85,8 @@ def solo_per(elenco: dict, righe: list[dict], documenti: dict, chiesto="") -> No
             if not coppia or k not in coppia:
                 continue
             altro = coppia[1] if k == coppia[0] else coppia[0]
-            if str(r.get(altro) or "").strip():
+            if str(r.get(altro) or "").strip() not in ("", "0", "1"):
                 continue
             detti = {_n(m[1]) for t in testi for riga in t.splitlines() if len(riga) < 1500 and nome in liscio(riga) for m in _SOLO_PER.finditer(liscio(riga))}
-            if detti == {int(str(r[k]).strip())}:
+            if detti == {int(str(r[k]).strip())}:   # anche se nell'altro ha messo «1»: «solo per due» e' da 2 a 2 (27/12/2026)
                 r[altro] = str(r[k]).strip()

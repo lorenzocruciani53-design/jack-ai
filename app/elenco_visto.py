@@ -93,6 +93,8 @@ def segna(stato: dict, pc: str, azione: str, a: dict | None, esito: dict) -> Non
         viste = stato.setdefault("righe_delle_finestre", {})
         viste.pop(k := (chi, (titolo["t"] or "")[:200]), None)
         viste[k] = tabella
+        if colonne := re.search(r"\(Tabella, colonne: ([^\n]{1,600})\)", testo):
+            stato.setdefault("colonne_delle_finestre", {})[k] = colonne[1]
         while len(viste) > 6:
             del viste[next(iter(viste))]
     if chi[0] == "schermo" and not a_meta:
