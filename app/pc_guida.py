@@ -23,7 +23,7 @@ import zlib
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from . import cornice, gesti_delicati, pc_pagina
+from . import avvisi, cornice, gesti_delicati, pc_pagina
 
 VIVA = 15          # secondi: se nessuno chiede piu' niente la guida si toglie da sola (Jack chiuso, rete caduta). Mai un riquadro dimenticato in una pagina
 GIRO = 1.5         # secondi: ogni quanto si torna dalla pagina senza novita'
@@ -100,6 +100,7 @@ _GUIDA_JS = r"""((J) => {
   let g = null, giro = 0, pausa = 0, svelto = 0, sente = false;   // il passo che si vede adesso; il disegno: a ogni fotogramma finche' qualcosa si muove, poi piano
   let coda = [], dette = 0, sveglia = null, viva = 0;   // quello che e' successo, per chi lo aspetta: ogni notizia ha il suo numero
   let controllata = 0, davanti = 0, mossa = 0;          // l'ultimo controllo; quante cose del sito stanno sopra a tutto; l'ultimo scorrimento
+  let non_sente = false;
 
   // Niente innerHTML e niente <style>: certi siti li vietano (Content-Security-Policy, Trusted Types).
   const su_di = (e) => e.assignedSlot || e.parentElement || (e.getRootNode && e.getRootNode().host) || null;
@@ -201,6 +202,8 @@ _GUIDA_JS = r"""((J) => {
     if (r.h > H * .8) { y = Math.max(y, 4); y2 = Math.min(y2, H - 4); }
     return { x, y, w: Math.max(8, x2 - x), h: Math.max(8, y2 - y), r: Math.min(g.curva + MARGINE, (y2 - y) / 2, 40) };
   };
+  // «Non sono un robot»: quando ci clicca si aprono le figure da scegliere, spesso proprio li' sopra. Finche' lavora in un riquadro del sito il disegno non c'e'.
+  const ci_lavora = () => { const a = g.fisso && g.o.fai === "tu" && document.activeElement; return !!a && (a.tagName === "IFRAME" || a === g.quadro.getRootNode().host); };
   const inVista = (r) => r.x + r.w / 2 > 0 && r.x + r.w / 2 < innerWidth && r.y + r.h > 12 && r.y < innerHeight - 12;
   // Una barra incollata in alto non scorre con la pagina: li' ci si incolla allo schermo, altrove alla pagina. Cosi' scorrendo il riquadro non balla.
   const incollato = (el) => { for (let e = el; e && e !== document.documentElement; e = su_di(e)) if (getComputedStyle(e).position === "fixed") return true; return false; };
@@ -349,11 +352,11 @@ _GUIDA_JS = r"""((J) => {
     if (g.libero) { if (!g.fatto) mostraNuvola(true); return; }
     const r = dove();
     if (!r) return;
-    const si = inVista(r) && !g.tagliato;
+    const la = inVista(r) && !g.tagliato, si = la && !ci_lavora();
     if (!g.atterrato) {   // si aspetta che la pagina abbia finito di scorrere fin li'
       g.fermi = g.era && Math.abs(r.x - g.era.x) < .6 && Math.abs(r.y - g.era.y) < .6 ? g.fermi + 1 : 0; g.era = r;
       if (si && (g.fermi >= 2 || ora - g.nato > 1500)) atterra(r, ora);
-      else if (!si && ora - g.nato > 1700) fuoriVista(r);
+      else if (!la && ora - g.nato > 1700) fuoriVista(r);
       return;
     }
     if (g.velo && ora > g.velo) viaVelo();   // ha fatto vedere dove guardare: adesso la pagina torna chiara
@@ -364,7 +367,7 @@ _GUIDA_JS = r"""((J) => {
       p.segno.classList.toggle("su", si); p.velo.classList.toggle("su", si && !!g.velo);
       if (si) nascondiPillola(); else mostraNuvola(false);
     }
-    if (!si) { if (!g.fatto) fuoriVista(r); return; }
+    if (!si) { if (!g.fatto && !la) fuoriVista(r); return; }
     g.qui = { x: r.x + r.w / 2, y: r.y + r.h / 2 };
     const a = attorno(r), chiave = [a.x + nx, a.y + ny, a.w, a.h].map((n) => n.toFixed(1)).join(" ");
     if (chiave !== g.chiave) { if (g.chiave) g.cambiata = ora; g.chiave = chiave; svelto = ora + 700; posa(a); }
@@ -495,7 +498,7 @@ _GUIDA_JS = r"""((J) => {
       riposo = setTimeout(() => { riposo = 0; if (p) p.tutto.classList.remove("scorre"); else dice({ che: "ferma" }); }, 140);
       return;
     }
-    if (!g || g.fatto || g.preso || !e.isTrusted || ospite && e.composedPath().includes(ospite)) return;
+    if (!g || g.fatto || g.preso || non_sente || !e.isTrusted || ospite && e.composedPath().includes(ospite)) return;
     // Esc chiude la guida, ma solo se non serve al sito: niente finestrelle sue aperte, e non si sta scrivendo.
     if (t === "keydown" && e.key === "Escape" && p && davanti < 2 && casa() === document.documentElement && [document.body, document.documentElement, null].includes(document.activeElement)) { dice({ che: "chiudi" }); return void togli(); }
     if (g.els.length === 1 && !g.els[0].isConnected) rinnova();   // rifatto proprio adesso: il clic cade su quello nuovo
@@ -552,7 +555,7 @@ _GUIDA_JS = r"""((J) => {
     const chiesti = o.i == null ? [] : [].concat(o.i), els = chiesti.map((i) => J.vivo(i)).filter(Boolean);
     if (chiesti.length === 1 && !o.fisso && !els.length) els.push(...[lo_stesso(o)].filter(Boolean));
     if (chiesti.length && !o.fisso && !els.length) return null;
-    return { o, els: o.fisso ? [] : els, fisso: o.fisso || null, quadro: o.fisso ? globalThis.__jackQuadro : null, libero: !chiesti.length, url: location.href, nato: performance.now(), lato: "", sx: 0, sy: 0, fermi: 0,
+    return { o, els: o.fisso ? [] : els, fisso: o.fisso || null, quadro: o.fisso ? globalThis.__jackQuadro : null, libero: !chiesti.length && !o.fisso, url: location.href, nato: performance.now(), lato: "", sx: 0, sy: 0, fermi: 0,
              campo: els.length === 1 && !o.fisso ? scrivibile(els[0]) : null, scheda: els.length === 1 && !o.fisso ? la_scheda(o, els[0]) : null, curva: els.length === 1 && !o.fisso ? curva(visto(els[0]) || els[0]) : 6 };
   };
   const mostra = (o) => {
@@ -627,17 +630,42 @@ _GUIDA_JS = r"""((J) => {
     sveglia = () => { clearTimeout(t); sveglia = null; ok(coda); };
   });
   // Per dire le cose come si vedono: quello che si legge davvero sul pulsante (il nome dichiarato a volte e' in un'altra lingua, o non si vede), e che cosa va in un campo.
-  const dettagli = (quali) => {
-    const fuori = {}, corta = (s) => String(s || "").replace(/[\s\u00a0\u200b]+/g, " ").trim().slice(0, 60);
-    const leggibile = (el) => {
-      const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT); let s = "";
-      for (let n = w.nextNode(), i = 0; n && i < 60 && s.length < 80; n = w.nextNode(), i++) {
-        const sua = n.data.trim() && n.parentElement; if (!sua) continue;
-        const r = sua.getBoundingClientRect(), st = getComputedStyle(sua);   // le scritte per chi non vede sono larghe un punto; certe icone sono lettere di un carattere a disegni
-        if (r.width > 2 && r.height > 2 && st.visibility !== "hidden" && st.opacity !== "0" && !/icon|symbol|awesome|glyph/i.test(st.fontFamily)) s += " " + n.data;
+  const corta = (s) => String(s || "").replace(/[\s\u00a0\u200b\ue000-\uf8ff]+/g, " ").trim().slice(0, 60);
+  const DISEGNI = /icons\b|\bicon|[-_ ]icon|symbol|awesome|glyph|mdl2|fontello|icomoon/i, UN_PUNTO = /^rect\((?:[01]px,? ?){4}\)$/;   // i caratteri fatti di disegni; un ritaglio di un punto
+  const leggibile = (el) => {
+    const casa = el.getBoundingClientRect(), gia = new Map(), righe = [], w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    // Le scritte per chi ascolta la pagina stanno in un pezzo largo un punto, tagliato via o trasparente: loro hanno le loro misure lo stesso, quindi si guarda fino al pulsante (ikea.com, 27/12/2026).
+    const nascosto = (x) => {
+      if (!gia.has(x)) {
+        const s = getComputedStyle(x), r = x.getBoundingClientRect();
+        gia.set(x, s.opacity === "0" || s.overflowX !== "visible" && (r.width <= 2 || r.height <= 2) || s.position === "absolute" && UN_PUNTO.test(s.clip) || /^inset\((?:50|100)%/.test(s.clipPath) || x !== el && !!x.parentElement && nascosto(x.parentElement));
       }
-      return corta(s);
+      return gia.get(x);
     };
+    for (let n = w.nextNode(), i = 0, blocco = null; n && i < 80 && righe.length < 12; n = w.nextNode(), i++) {
+      const sua = n.data.trim() && n.parentElement; if (!sua || ["STYLE", "SCRIPT", "NOSCRIPT"].includes(sua.tagName)) continue;
+      const s = getComputedStyle(sua), suo = document.createRange(); suo.selectNodeContents(n);
+      const r = suo.getBoundingClientRect();
+      if (r.width <= 2 || r.height <= 2 || s.visibility === "hidden" || Math.abs(r.left - casa.left) > 2500 || Math.abs(r.top - casa.top) > 4000 || DISEGNI.test(s.fontFamily.split(",")[0]) || nascosto(sua)) continue;
+      let b = sua; while (b !== el && b.parentElement && /^(?:inline|contents)/.test(getComputedStyle(b).display)) b = b.parentElement;
+      if (b !== blocco) { blocco = b; righe.push({ t: "", grande: 0 }); }
+      const q = righe[righe.length - 1]; q.t += n.data; q.grande = Math.max(q.grande, parseFloat(s.fontSize) * (+s.fontWeight >= 600 ? 1.12 : 1));
+    }
+    const tutte = righe.map((x) => ({ ...x, t: corta(x.t) })).filter((x) => x.t), intera = corta(tutte.map((x) => x.t).join(" "));
+    // Una scheda intera (titolo, due righe di spiegazione, la data) si chiama come la sua riga piu' grande.
+    const nomi = intera.length > 42 && tutte.length > 1 ? tutte.filter((x) => /\p{L}{3}/u.test(x.t)).sort((a, c) => c.grande - a.grande) : [];
+    return nomi.length ? nomi[0].t : intera;
+  };
+  // Il titolo grande della pagina: dice dove si e' meglio di quello della scheda («IKEA»).
+  const capo = () => {
+    for (const quali of ["h1,[role=heading][aria-level='1']", "h2"]) for (const x of [...document.querySelectorAll(quali)].slice(0, 8)) {
+      const r = x.getBoundingClientRect(), t = r.width > 2 && r.height > 2 && r.bottom > 0 && r.top < innerHeight && J.bersaglio(x) ? leggibile(x) : "";
+      if (t.length > 2) return t;
+    }
+    return "";
+  };
+  const dettagli = (quali) => {
+    const fuori = {};
     for (const i of quali) {
       const el = J.vivo(i); if (!el) continue;
       const bottone = el.tagName === "INPUT" && ["button", "submit", "reset"].includes(el.type), campo = !bottone && (["INPUT", "TEXTAREA", "SELECT"].includes(el.tagName) || el.isContentEditable);
@@ -649,7 +677,8 @@ _GUIDA_JS = r"""((J) => {
   // Mentre Jack fotografa la pagina per se', la guida non c'e'.
   const zitta = (si) => { if (ospite) ospite.style.setProperty("visibility", si ? "hidden" : "visible", "important"); return !!ospite; };
   const scoperta = () => { if (g) { g.detta = false; g.coperta = 0; } return !!g; };   // quello che la copriva se n'e' andato
-  return { mostra, sento, posto, segui, richiamo, trova, attesa, aspetta, togli, zitta, scoperta, dettagli };
+  const sorda = (si) => { non_sente = !!si; return true; };   // mentre chiude un riquadro Jack: quel clic non e' dell'utente
+  return { mostra, sento, posto, segui, richiamo, trova, attesa, aspetta, togli, zitta, scoperta, dettagli, capo, sorda };
 })""".replace("@VIVA@", str(VIVA))
 _NOME = f"globalThis.__jackGuida{zlib.crc32(_GUIDA_JS.encode()):x}"   # cambia col codice: una pagina aperta da prima non tiene quello vecchio
 
@@ -687,6 +716,7 @@ def _senza_valori(e: dict) -> dict:
     return {**e, "v": "", "s": ", ".join(x for x in (e.get("s"), "gia' riempito") if x)}
 
 
+_COOKIE = re.compile(rf"(?i){avvisi.PARLA_DI_COOKIE}")
 # Una pagina «Crea la tua chiave» la chiave la mostra: per scegliere il passo dopo non serve, e non deve uscire dal PC. (Quelle note le toglie gia' pc_browser.)
 _LUNGA = re.compile(r"(?<![\w/@.-])(?=[\w-]*\d)(?=[\w-]*[A-Za-z])[\w-]{20,}(?![\w@-])")
 
@@ -722,14 +752,14 @@ def _come_si_vede(b, m: dict, scelti: list[dict]) -> dict[int, dict]:
             if not isinstance(d, dict):
                 continue
             letta, detto = _liscio(d.get("l")), _liscio(e.get("n"))
-            fuori[id(e)] = {**({} if letta == detto or letta and detto.startswith(letta) and len(letta) > 24 else {"l": d["l"]} if letta else {} if e.get("t") in _CHE_SI_FA else {"icona": True}),
+            fuori[id(e)] = {**({} if letta == detto or len(letta) > 55 and detto.startswith(letta) else {"l": d["l"]} if letta else {} if e.get("t") in _CHE_SI_FA else {"icona": True}),
                             **{k: str(d[k]) for k in ("a", "ty") if d.get(k)}}
     return fuori
 
 
 def pagina(b, m: dict, parole=(), nuovi: set | None = None, dati: dict | None = None, col_testo: bool = True) -> dict:
     """Che cosa c'e' nella pagina adesso: le cose da toccare, numerate, e le righe di testo che servono (solo se chi sceglie il passo le chiede)."""
-    dati = dati or b._leggi_pagina(m)
+    dati = _non_vuota(b, m, dati or b._leggi_pagina(m))
     m["vista"] = dati
     scelti, altri = pc_pagina.ordina(dati.get("elementi") or [], nuovi, MASSIMO_VOCI)
     m["elementi"] = scelti
@@ -737,16 +767,47 @@ def pagina(b, m: dict, parole=(), nuovi: set | None = None, dati: dict | None = 
     righe, voci, alto, largo, visti = [], {}, float(dati.get("H") or 0) or 1, float(dati.get("W") or 0) or 1, _come_si_vede(b, m, scelti)
     for n, e in zip(numeri, scelti):
         righe.append(pc_pagina.riga(n, _senza_valori(e), bool(nuovi) and pc_pagina.firma(e) in nuovi, quanto))
-        voci[str(n)] = {"t": e.get("t"), "n": str(e.get("n") or "")[:90], "s": e.get("s") or "", **({"g": e["g"]} if e.get("g") else {}), **({"p": True} if e.get("p") else {}), **({"sotto": True} if e.get("sotto") else {}),
+        voci[str(n)] = {"t": e.get("t"), "n": str(e.get("n") or "")[:90], "s": e.get("s") or "", **({"g": e["g"]} if e.get("g") else {}), **({"p": True} if e.get("p") else {}), **({"sotto": True} if e.get("sotto") else {}), **({"d": True} if e.get("d") else {}),
+                        **({"robot": True} if e.get("dove") and b._ROBOT.search(str(e["dove"].get("url") or "")) else {}),
                         **({"o": e["o"][:40]} if e.get("o") else {}), **({"v": str(e["v"])[:60]} if e.get("v") and e.get("t") == "menu a tendina" else {}), **visti.get(id(e), {}), "dove": _da_che_parte(e, alto, largo)}
     try:
         testo = pc_pagina.estratto(b._testo_pagina(m), dati.get("elementi") or [], parole or (), TESTO) if col_testo else ""
+        capo = str(b._js(m, chiama("capo"), 6) or "")
     except b.Domanda:
         raise
     except b.ErroreBrowser:
-        testo = ""
-    return {"titolo": str(dati.get("titolo") or "")[:120], "url": _indirizzo(dati.get("url")), "davanti": dati.get("davanti") or "", "avvisi": dati.get("avvisi") or [], "verifica": int(dati.get("verifica") or 0),
+        testo = capo = ""
+    davanti = " ".join([str(dati.get("davanti") or ""), *(str(e.get("n") or "") for e in dati.get("elementi") or [] if e.get("d"))]) if dati.get("davanti") else ""
+    return {"titolo": str(dati.get("titolo") or "")[:120], "capo": _senza_chiavi(capo), "url": _indirizzo(dati.get("url")), "davanti": dati.get("davanti") or "", "avvisi": dati.get("avvisi") or [], "verifica": int(dati.get("verifica") or 0),
+            "robot": bool(dati.get("robot")), "cookie": bool(davanti and _COOKIE.search(davanti)),
             "elenco": _senza_chiavi("\n".join(righe)), "altri": altri, "voci": voci, "testo": _senza_chiavi(testo), "tela": bool(dati.get("tela")), "pdf": bool(dati.get("pdf"))}
+
+
+def _non_vuota(b, m: dict, dati: dict, secondi: float = 6.0) -> dict:
+    """Una pagina appena aperta a volte e' ancora bianca: si aspetta che ci sia qualcosa da toccare (l'accesso di ikea.com, 27/12/2026)."""
+    fine = time.time() + secondi
+    while not (dati.get("elementi") or dati.get("tela") or dati.get("pdf") or dati.get("verifica")) and time.time() < fine and b._viva(m):
+        if cornice.fermato():
+            raise b.Fermato()
+        time.sleep(0.3)
+        try:
+            dati = b._leggi_pagina(m)
+        except b.Domanda:
+            raise
+        except b.ErroreBrowser:   # sta cambiando pagina proprio adesso
+            continue
+    return dati
+
+
+def _sgombra(b, m: dict, a: dict, dati: dict | None = None) -> str:
+    """I riquadri che un sito mette davanti senza che c'entrino (newsletter, sconti, «scarica l'app»): li chiude Jack, come l'avviso dei cookie. Solo se il server ha detto che cosa vuole
+    l'utente («parole_utili»), e mai se intanto ha scritto qualcosa: se quel pulsante portasse altrove, tornando indietro lo perderebbe. Ritorna che cosa ha chiuso."""
+    if a.get("parole_utili") is None:
+        return ""
+    dati = dati or b._leggi_pagina(m)
+    if any(e.get("t") in ("campo di testo", "area di testo") and e.get("v") and not e.get("d") for e in dati.get("elementi") or []):
+        return ""
+    return b._via_il_riquadro(m, dati, a["parole_utili"])[1]
 
 
 def _da_che_parte(e: dict, alto: float, largo: float) -> str:
@@ -893,6 +954,8 @@ def _fai_vedere(b, m: dict, a: dict, fine: float) -> dict:
     if _suo(m.get("vista"), next((x for x in m["elementi"] if x.get("i") == o.get("i")), None)):
         o.pop("fallo", None)   # «Fallo tu» li' non c'e'
     segni, dentro = _con_pazienza(b, m, lambda: b._segna(m), fine), 0
+    if a.get("robot") and (suo := (m.get("vista") or {}).get("robot")) and (qui := _con_pazienza(b, m, lambda: _il_riquadro(b, m, suo), fine)):
+        o["fisso"] = _spostato({"x": 0, "y": 0, "w": qui["w"], "h": qui["h"]}, qui)
     quadro = _con_pazienza(b, m, lambda: _il_riquadro(b, m, dove), fine) if dove else None
     if dove and not quadro:
         raise b.ErroreBrowser("La pagina è cambiata: quel riquadro non c'è più.")
@@ -1010,7 +1073,7 @@ def _aspetta(b, m: dict, qui: dict) -> dict:
             elif che == "sparito":
                 return {"che": "sparito", **({"n": altrove} if altrove else {})}
             elif che == "coperto":
-                if b._niente_cookie(m):   # l'avviso dei cookie arrivato in ritardo: lo toglie Jack, e la guida resta dov'era
+                if b._niente_cookie(m) or _toglie_lui(b, m, qui["a"]):   # l'avviso dei cookie arrivato in ritardo, o una newsletter: li toglie Jack, e la guida resta dov'era
                     b._js(m, chiama("scoperta"), 5)
                 else:
                     return {"che": "coperto", "da": str(x.get("da") or "")}
@@ -1019,10 +1082,22 @@ def _aspetta(b, m: dict, qui: dict) -> dict:
                 return {"che": "altrove", "n": altrove}
             altrove = None
             b._js(m, chiama("richiamo"), 5)
-        elif qui["fai"] == "tu" and time.time() - qui["guardata"] > 2.5:   # il telefono, «non sono un robot», un accesso: il sito va avanti da solo, a volte senza cambiare indirizzo
+        elif qui["fai"] == "tu" and time.time() - qui["guardata"] > (1.2 if qui["a"].get("robot") else 2.5):   # il telefono, «non sono un robot», un accesso: il sito va avanti da solo, a volte senza cambiare indirizzo
             qui["guardata"] = time.time()
             if _con_pazienza(b, m, lambda: _cambiata(b, m, qui, 6), fine):
                 return {"che": "fatto"}
+
+
+def _toglie_lui(b, m: dict, a: dict) -> str:
+    """Chiude un riquadro mentre un passo aspetta: quel clic e' di Jack, e la guida non lo deve prendere per uno dell'utente."""
+    try:
+        b._js(m, chiama("sorda", True), 5)
+        return _sgombra(b, m, a)
+    finally:
+        try:
+            b._js(m, chiama("sorda", False), 5)
+        except b.ErroreBrowser:
+            pass
 
 
 def _e_nata_una_scheda(b, m: dict, qui: dict) -> bool:
@@ -1078,7 +1153,7 @@ def _cambiata(b, m: dict, qui: dict, quante: int = 3) -> bool:
     except b.ErroreBrowser:
         return True
     prima = qui["segni"]["prima"]
-    if dati.get("url") != prima.get("url") or b._riquadro(dati) != b._riquadro(prima):
+    if dati.get("url") != prima.get("url") or b._riquadro(dati) != b._riquadro(prima) or qui["a"].get("robot") and not dati.get("verifica"):
         return True
     di_prima = {pc_pagina.firma(e) for e in prima.get("elementi") or []}
     nuovi = [e for e in dati.get("elementi") or [] if pc_pagina.firma(e) not in di_prima]
@@ -1210,6 +1285,8 @@ def _com_e_adesso(b, m: dict, a: dict, qui: dict, che: dict) -> dict:
         note.extend(b._scarichi(m, segni["scaricati"], aspetta=not leggero))
         b._niente_cookie(m)
         dati = b._leggi_pagina(m)
+        if not leggero and _sgombra(b, m, a, dati):
+            dati = b._leggi_pagina(m)
         return {"dati": dati, "cambi": pc_pagina.differenze(None if scheda else segni["prima"], dati, novita), "scheda": bool(scheda)}
     try:
         d = _con_pazienza(b, m, dopo, fine)
@@ -1258,6 +1335,7 @@ def esegui(b, m: dict, a: dict) -> dict:
         prima = (m.get("vista"), m.get("elementi"), m.get("mostrati"))
         if not passo:
             _con_pazienza(b, m, lambda: b._niente_cookie(m), fine)
+            _con_pazienza(b, m, lambda: _sgombra(b, m, a), fine)
         letta = _con_pazienza(b, m, lambda: pagina(b, m, a.get("parole_utili") or (), col_testo=bool(a.get("col_testo"))), fine)
         if passo:   # una domanda scritta mentre un passo aspetta: si legge e basta, i numeri restano quelli del passo
             m["vista"], m["elementi"], m["mostrati"] = prima

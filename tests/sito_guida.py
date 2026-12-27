@@ -44,6 +44,7 @@ class Sito:
                 v["s"] = "spuntata"
             voci[str(i)] = v
         return {"titolo": p.get("titolo", self.adesso), "url": p.get("url", f"https://www.verdolini.it/{self.adesso}"), "davanti": p.get("davanti", ""), "avvisi": p.get("avvisi", []), "verifica": p.get("verifica", 0),
+                "capo": p.get("capo", ""), "robot": p.get("robot", False), "cookie": p.get("cookie", False),
                 "elenco": "", "altri": 0, "voci": voci, "testo": "", "tela": p.get("tela", False), "pdf": False}
 
     def _nome(self, a):

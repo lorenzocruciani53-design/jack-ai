@@ -45,7 +45,7 @@ NO = re.compile(rf"(?i)^\W*(?:{_NO})\W*$")
 
 # «No» all'avviso dei cookie. Senza segni strani: la stessa scritta va anche nella pagina (JavaScript), dentro pc_pagina.py.
 COOKIE_NO = (
-    r"rifiut[ao](?: tutt[oi]| tutti i cookie| i cookie| tutto e (?:chiudi|continua)| e (?:chiudi|continua)| (?:i cookie )?(?:non necessari|facoltativi|opzionali))?|non accett(?:o|are)|"
+    r"rifiut[ao](?: tutt[oi]| tutti i cookie| i cookie| tutto e (?:chiudi|continua)| e (?:chiudi|continua)| (?:i )?(?:cookie )?(?:non (?:necessari|tecnici|essenziali|indispensabili|obbligatori)|facoltativi|opzionali|di profilazione|di terze parti))?|non accett(?:o|are)|"
     r"continua senza accettare|chiudi e (?:rifiuta|continua senza accettare)|(?:usa |accetta |consenti )?(?:solo|soltanto) (?:i )?(?:cookie )?(?:strettamente )?(?:essenziali|necessari|tecnici|indispensabili)(?: cookie)?|"
     r"(?:usa|accetta|consenti) (?:solo )?(?:i )?(?:cookie )?(?:strettamente )?(?:essenziali|necessari|tecnici|indispensabili)|(?:no|no,) grazie|no thanks|no, thanks|"
     r"(?:reject|decline|deny|refuse)(?: all)?(?: optional| non-essential| additional)?(?: cookies)?|(?:accept |allow |use )?only (?:strictly )?(?:necessary|essential|required)(?: cookies)?|"

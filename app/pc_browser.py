@@ -793,16 +793,35 @@ def _accendi_frecce() -> None:
 
 # ------------------------------------------------------------------ leggere la pagina
 
-def _posto_riquadro(sessione: str, quadro: str) -> tuple | None:
-    """Dove sta un riquadro dentro la pagina che lo contiene: (x, y, largo, alto). None = non si vede."""
+def _posto_riquadro(m: dict, padre: dict, quadro: str) -> tuple | None:
+    """Dove sta un riquadro dentro la pagina che lo contiene: (x, y, largo, alto). None = non si vede: troppo piccolo, o tenuto nascosto dal sito."""
     try:
-        nodo = _cdp("DOM.getFrameOwner", {"frameId": quadro}, sessione, 5).get("backendNodeId")
-        q = (_cdp("DOM.getBoxModel", {"backendNodeId": nodo}, sessione, 5).get("model") or {}).get("content") if nodo else None
+        nodo = _cdp("DOM.getFrameOwner", {"frameId": quadro}, padre["sessione"], 5).get("backendNodeId")
+        q = (_cdp("DOM.getBoxModel", {"backendNodeId": nodo}, padre["sessione"], 5).get("model") or {}).get("content") if nodo else None
     except Domanda:
         raise
     except ErroreBrowser:
         return None
-    return (q[0], q[1], q[4] - q[0], q[5] - q[1]) if q and len(q) == 8 else None
+    if not q or len(q) != 8 or q[4] - q[0] < 60 or q[5] - q[1] < 24 or _di_un_riquadro(m, padre, nodo, _NASCOSTO) is True:
+        return None
+    return q[0], q[1], q[4] - q[0], q[5] - q[1]
+
+
+# Un riquadro nascosto ha le sue misure lo stesso, e da dentro non sa di esserlo: i «non sono un robot» che lavorano di nascosto su mezzo web sembravano da fare (netflix.com, 27/12/2026).
+_NASCOSTO = "function() { return !!this.checkVisibility && !this.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true, opacityProperty: true, visibilityProperty: true }); }"
+
+
+def _di_un_riquadro(m: dict, padre: dict, nodo: int, funzione: str):
+    """Una domanda sull'elemento che tiene un riquadro, fatta nella pagina che lo contiene. None = non si sa."""
+    try:
+        mondo = _mondo(m, padre["sessione"], padre["id"])
+        chi = _cdp("DOM.resolveNode", {"backendNodeId": nodo, **({"executionContextId": mondo} if mondo else {})}, padre["sessione"], 5)["object"]["objectId"]
+        return (_cdp("Runtime.callFunctionOn", {"objectId": chi, "functionDeclaration": funzione, "returnByValue": True}, padre["sessione"], 5).get("result") or {}).get("value")
+    except Domanda:
+        raise
+    except (ErroreBrowser, KeyError):   # la pagina e' appena cambiata: il mondo di prima non vale piu'
+        m["mondi"].pop((padre["sessione"], padre["id"]), None)
+        return None
 
 
 def _riquadri(m: dict) -> list[dict]:
@@ -812,10 +831,10 @@ def _riquadri(m: dict) -> list[dict]:
     def aggiungi(sessione: str, quadro: str, indirizzo: str, padre: dict, x: float, y: float) -> dict | None:
         if len(tutti) > MASSIMO_RIQUADRI or _PUBBLICITA.search(indirizzo):
             return None
-        posto = _posto_riquadro(padre["sessione"], quadro)
-        if not posto or posto[2] < 60 or posto[3] < 24:
+        posto = _posto_riquadro(m, padre, quadro)
+        if not posto:
             return None
-        r = {"sessione": sessione, "id": quadro, "x": x + posto[0], "y": y + posto[1], "w": posto[2], "h": posto[3], "padre": padre}
+        r = {"sessione": sessione, "id": quadro, "x": x + posto[0], "y": y + posto[1], "w": posto[2], "h": posto[3], "padre": padre, "url": indirizzo}
         tutti.append(r)
         return r
 
@@ -854,9 +873,19 @@ def _riquadri(m: dict) -> list[dict]:
     return tutti
 
 
+# I «non sono un robot» piu' usati: chi li fa si legge nell'indirizzo del riquadro. Quello che lavora di nascosto («size=invisible») e' il distintivo in un angolo di mezzo web: non c'e' niente da fare.
+_ROBOT = re.compile(r"(?i)^https?://[^/]*(?:recaptcha|hcaptcha|challenges\.cloudflare|captcha-delivery|arkoselabs|funcaptcha|geetest)|^https?://[^/]+/recaptcha/")
+
+
+def _da_spuntare(r: dict, elementi: list[dict]) -> bool:
+    """Un «non sono un robot» che aspetta l'utente: in vista, grande abbastanza, e non gia' spuntato."""
+    return (r["w"] > 100 and r["h"] > 40 and r["x"] + r["w"] > 0 and r["y"] + r["h"] > 0 and "size=invisible" not in str(r.get("url") or "")
+            and not any(e.get("t") == "casella" and pc_pagina.acceso(e) for e in elementi))
+
+
 def _leggi_pagina(m: dict, cerca: str = "", riquadri: list | None = None) -> dict:
     """Pulsanti, campi e avvisi della pagina e dei suoi riquadri. «dove» dice in quale riquadro sta ognuno."""
-    dati = _js(m, chiama("elementi", {"cerca": cerca})) or {}
+    dati, robot = _js(m, chiama("elementi", {"cerca": cerca})) or {}, []   # robot: per ogni «non sono un robot» della pagina il suo riquadro, o None se non c'e' niente da fare
     dati["elementi"] = list(dati.get("elementi") or [])
     alto, largo = float(dati.get("H") or 0) or 1e9, float(dati.get("W") or 0) or 1e9
     for r in (riquadri if riquadri is not None else _riquadri(m))[1:]:
@@ -879,8 +908,14 @@ def _leggi_pagina(m: dict, cerca: str = "", riquadri: list | None = None) -> dic
                 e["d"] = 1
             dati["elementi"].append({**e, "dove": r})
         dati["avvisi"] = [*(dati.get("avvisi") or []), *(suoi.get("avvisi") or [])][:5]
-        dati["verifica"] = max(int(dati.get("verifica") or 0), int(suoi.get("verifica") or 0) and 1)
+        if _ROBOT.search(str(r.get("url") or "")):   # da dentro direbbe sempre di si': lo decide come si vede da fuori
+            robot.append(r if not dati.get("risolta") and _da_spuntare(r, suoi.get("elementi") or []) else None)
+        else:
+            dati["verifica"] = max(int(dati.get("verifica") or 0), int(suoi.get("verifica") or 0) and 1)
         dati["davanti"] = dati.get("davanti") or suoi.get("davanti")
+    if robot and int(dati.get("verifica") or 0) < 2:
+        dati["verifica"] = int(any(robot))
+    dati["robot"] = next(filter(None, robot), None)   # il riquadro del «non sono un robot»: la guida lo fa vedere
     return dati
 
 

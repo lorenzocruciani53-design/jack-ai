@@ -309,7 +309,7 @@ ver(s.grandi() == ["Scrivi qui il numero della carta", "Scrivi qui il codice di 
 ROBOT = {"robot": {"titolo": "Un momento", "verifica": 1, "voci": [], "va": {"*": "account"}}, **NEGOZIO}
 s = Sito(ROBOT, "robot", utente={2: {"esito": "chiudi"}})
 s.guida(G.Richiesta("guida", "cambiare la password", se_aperta=True))
-ver(s.visti[0]["testo"] == "Questa la fai tu" and s.visti[0]["fai"] == "tu" and s.grandi()[1] == "Clicca «Sicurezza»", "«Non sono un robot» lo fa lui, e poi si va avanti da soli", s.grandi())
+ver(s.visti[0]["testo"] == "Il sito controlla che tu non sia un robot" and s.visti[0]["fai"] == "tu" and s.visti[0]["tinta"] and s.grandi()[1] == "Clicca «Sicurezza»", "«Non sono un robot» lo fa lui, e poi si va avanti da soli", s.grandi())
 CODICE = {"codice": {"titolo": "Verifica", "url": "https://www.verdolini.it/login/codice", "voci": [campo("Codice di verifica", a="one-time-code"), puls("Continua")], "va": {"Continua": "account"}}, **NEGOZIO}
 s = Sito(CODICE, "codice", utente={3: {"esito": "chiudi"}})
 s.guida(G.Richiesta("guida", "cambiare la password", se_aperta=True))
@@ -339,6 +339,112 @@ RIGHE = {"righe": {"titolo": "Bici", "voci": [puls("Modifica", g="Lago 41"), pul
 s = Sito(RIGHE, "righe", ai=[{"numero": 2, "nome": "Modifica", "perche": "Apre la scheda"}], utente={1: {"esito": "chiudi"}})
 s.guida(G.Richiesta("guida", "cambiare il prezzo della Lago 43", se_aperta=True))
 ver(s.visti[0]["numero"] == 2 and s.visti[0]["perche"] == "nella riga «Lago 43»", "tante uguali: si dice in quale riga", s.visti)
+
+
+# ------------------------------------------------------------------ gli errori visti sui siti veri (27/12/2026)
+def prova(pagine, inizio, obiettivo, ai=(), **altro):
+    sito = Sito(pagine, inizio, ai=ai, **altro)
+    return sito, sito.guida(G.Richiesta("guida", obiettivo, se_aperta=True))
+
+
+CHIUDI = {"esito": "chiudi"}
+# «Non sono un robot»
+LOGIN = {**NEGOZIO, "accesso": {**NEGOZIO["accesso"], "verifica": 1, "robot": True, "voci": [*NEGOZIO["accesso"]["voci"], cosa("casella", "Non sono un robot", "non spuntata", robot=True)], "va": {"*": "accesso", "Accedi": "dentro"}}}
+s, fine = prova(LOGIN, "accesso", "accedere")
+ver(s.grandi() == ["Scrivi qui la tua email", "Scrivi qui la tua password", "Il sito controlla che tu non sia un robot", "Clicca «Accedi»"] and s.visti[2].get("robot") and "fallo" not in s.visti[2] and fine.bene, "in un modulo il «non sono un robot» viene dopo i campi e prima del pulsante, una volta sola", (s.grandi(), fine))
+s, fine = prova({"p": {"titolo": "Verdolini", "verifica": 1, "robot": True, "tela": True, "voci": [link("Informativa")], "va": {"*": "account"}}, **NEGOZIO}, "p", "vedere le fatture")
+ver(s.grandi() == ["Il sito controlla che tu non sia un robot", "Clicca «Fatture»"] and fine.bene, "la pagina ha solo quel controllo: si fa vedere, e non si dice che è una mappa", (s.grandi(), fine))
+s, fine = prova({**NEGOZIO, "account": {**NEGOZIO["account"], "verifica": 1}}, "account", "vedere le fatture")
+ver(s.grandi() == ["Clicca «Fatture»"], "un «non sono un robot» in fondo a una pagina che non serve: non si chiede di farlo", s.grandi())
+s, fine = prova({"p": {"titolo": "Verifica", "verifica": 2, "voci": [link("Aiuto")], "va": {"*": "p"}}}, "p", "vedere le fatture", utente={2: {"esito": "fatto", "detto": True}})
+ver(s.grandi() == ["Il sito controlla che tu non sia un robot"] * 2, "la pagina intera può chiederlo due volte, poi non si insiste", s.grandi())
+
+# L'AI dice «finito» e quale premere: è l'ultimo clic, non la fine.
+ENCI = {"casa": {"titolo": "Enciclopedia", "voci": [link("Pagina principale"), link("Ultime modifiche"), link("Una voce a caso")], "va": {"Ultime modifiche": "ultime"}}, "ultime": {"titolo": "Registro - Enciclopedia", "voci": [link("Pagina principale")]}}
+s, fine = prova(ENCI, "casa", "la pagina con le cose cambiate da poco", [scegli("Ultime modifiche", finito=True)])
+ver(s.grandi() == ["Clicca «Ultime modifiche»"] and fine.testo == "Ecco: sei in «Registro»." and len(s.chieste) == 1, "l'AI dice «finito» e indica un pulsante: si fa vedere, e si finisce lì", (s.grandi(), fine))
+s, fine = prova(ENCI, "ultime", "cambiare le ultime voci", [{"numero": 0, "nome": "", "finito": True}, {"numero": 0, "nome": ""}])
+ver(not fine.bene, "«finito» senza aver fatto niente non vale", fine)
+
+# I passi che l'AI immagina per dopo.
+VETRINA = {"casa": {"titolo": "Mercatino", "voci": [link("Vendi"), link("Motori"), link("Market"), link("Accedi", dove="in alto a destra")], "va": {"Vendi": "vendere", "Motori": "motori"}},
+           "vendere": {"titolo": "Mercatino", "voci": [link("Vendi"), link("Motori"), link("I vantaggi"), link("Scrivi un annuncio chiaro"), link("Inizia ora")], "va": {"Inizia ora": "modulo"}},
+           "motori": {"titolo": "Motori", "voci": [link("Vendi")]}, "modulo": {"titolo": "Nuovo annuncio", "voci": [campo("Titolo dell'annuncio", "obbligatorio")]}}
+s, fine = prova(VETRINA, "casa", "mettere un annuncio", utente={3: CHIUDI}, ai=[scegli("Titolo dell'annuncio")])
+ver(s.grandi()[:2] == ["Clicca «Vendi»", "Clicca «Inizia ora»"] and len(s.chieste) <= 1, "mettere un annuncio: «Vendi», poi «Inizia ora», e non di nuovo il «Vendi» che c'è in cima a ogni pagina", (s.grandi(), len(s.chieste)))
+s, fine = prova(CONSOLE, "casa", "invitare Piero", [scegli("Workspace", poi=["Models", "Members", "Docs API"]), scegli("Invite")], utente={3: CHIUDI})
+ver(s.grandi() == ["Clicca «Workspace»", "Clicca «Members»", "Clicca «Invite»"] and len(s.chieste) == 2 and not any(a.get("poi") for a in s.visti), "quello che l'AI si aspetta dopo vale solo se compare davvero, e quello che c'è già in pagina non è «dopo»", (s.grandi(), len(s.chieste), s.g.suggeriti))
+s, fine = prova({**CONSOLE, "spazio": {**CONSOLE["spazio"], "voci": [link("Members"), link("Invite people"), link("Billing")]}}, "casa", "vedere le fatture", [scegli("Workspace", poi=["Members"])], utente={2: CHIUDI})
+ver(s.grandi() == ["Clicca «Workspace»", "Clicca «Billing»"], "e se il codice sa già dove andare, quello che aveva immaginato l'AI non conta", s.grandi())
+
+# «Accedi» in cima a una pagina non manda nessun modulo.
+VOLI = {"casa": {"titolo": "Voli", "voci": [link("Accedi", dove="in alto a destra"), campo("Da dove parti?", "obbligatorio"), campo("Dove vai?", "obbligatorio"), puls("Cerca"), link("Le mie prenotazioni")], "va": {"Le mie prenotazioni": "mie", "Accedi": "mie"}},
+        "mie": {"titolo": "Le mie prenotazioni", "voci": [campo("Codice prenotazione", "obbligatorio"), campo("Email", a="email"), puls("Trova")]}}
+s, fine = prova(VOLI, "casa", "aiutarmi col bagaglio", [scegli("Accedi")], utente={1: CHIUDI})
+ver(s.grandi() == ["Clicca «Accedi»"] and s.g.fatti == [], "«Accedi» in cima alla pagina: non si chiede prima di riempire i campi di un altro modulo", s.grandi())
+s, fine = prova(VOLI, "casa", "fare il check-in", utente={2: CHIUDI}, ai=[scegli("Codice prenotazione")])
+ver(s.grandi() == ["Clicca «Le mie prenotazioni»", "Riempi «Codice prenotazione»"], "il check-in passa dalle prenotazioni", s.grandi())
+ver([G.chiede(x).obiettivo for x in ("guidami a fare il check-in su ryanair.com", "guidami a fare il check in su ryanair.com", "guidami su github.com a fare il sign in")] == ["fare il check-in", "fare il check in", "fare il sign in"], "«check-in» resta intero",
+    [G.chiede(x).obiettivo for x in ("guidami a fare il check-in su ryanair.com", "guidami su github.com a fare il sign in")])
+
+# Come si chiama quello che va in un campo.
+def frase_di(nome, **altro):
+    s = Sito({"p": {"titolo": "Verdolini", "voci": [campo(nome, **altro)]}}, "p", utente={1: CHIUDI}, ai=[scegli(nome)])
+    s.guida(G.Richiesta("guida", "seguire il pacco", se_aperta=True))
+    return s.visti[0]["testo"]
+
+
+CAMPI = {("Inserisci il codice spedizione", ""): "Scrivi qui: codice spedizione", ("Codice fiscale", ""): "Riempi «Codice fiscale»", ("Codice sconto", ""): "Riempi «Codice sconto»", ("Codice di verifica", ""): "Scrivi qui il codice che ti è arrivato",
+         ("Inserisci il codice ricevuto via SMS", ""): "Scrivi qui il codice che ti è arrivato", ("Inserisci il numero di cellulare o l'indirizzo e-mail", "username"): "Scrivi qui la tua email o il tuo numero", ("Email o nome utente", "username"): "Scrivi qui la tua email o il nome utente",
+         ("Da dove parti?", ""): "Scrivi qui: Da dove parti?", ("Cerca prodotti e marche", ""): "Scrivi qui che cosa cerchi", ("Nome del cane", ""): "Riempi «Nome del cane»", ("Username", "username"): "Scrivi qui il tuo nome utente"}
+detti = {k: frase_di(k[0], **({"a": k[1]} if k[1] else {})) for k in CAMPI}
+ver(detti == CAMPI, "di ogni campo si dice che cosa ci va, e un codice qualunque non è quello dell'SMS", {k: v for k, v in detti.items() if v != CAMPI[k]})
+s, fine = prova({"p": {"titolo": "Cassa", "voci": [campo("Numero della carta"), campo("Codice di sicurezza"), puls("Avanti")]}}, "p", "aggiungere la carta", utente={2: CHIUDI}, ai=[scegli("Numero della carta"), scegli("Codice di sicurezza")])
+ver(s.grandi() == ["Scrivi qui il numero della carta", "Scrivi qui il codice di sicurezza della carta"], "accanto al numero della carta, il codice di sicurezza è quello scritto dietro", s.grandi())
+
+# Quello che sta davanti alla pagina.
+GENIO = {"casa": {"titolo": "Alberghi", "davanti": "Finestra in cui ti offriamo sconti dal 10% se accedi", "voci": [puls("Ignora le informazioni", d=True), link("Accedi o registrati", d=True), puls("Euro", sotto=True), puls("Lingua: Italiano", sotto=True)], "va": {"Ignora le informazioni": "libera"}},
+         "libera": {"titolo": "Alberghi", "voci": [puls("Euro"), puls("Lingua: Italiano")], "va": {}}}
+s, fine = prova(GENIO, "casa", "cambiare la valuta", ai=[scegli("Euro")], utente={2: CHIUDI})
+ver(s.grandi() == ["Clicca «Ignora le informazioni»", "Clicca «Euro»"] and s.visti[0]["perche"] == "Copre quello che ci serve", "uno sconto davanti a tutto: prima si chiude, e non si va ad «Accedi»", s.grandi())
+CONFERMA = {"casa": {"titolo": "Conto", "voci": [link("Limiti")], "va": {"Limiti": "chiede"}},
+            "chiede": {"titolo": "Conto", "stessa": True, "url": "https://www.verdolini.it/casa", "davanti": "Prima di continuare", "voci": [puls("Continua", d=True), puls("Annulla", d=True), link("Limiti", sotto=True)]}}
+s, fine = prova(CONFERMA, "casa", "alzare il massimo della carta", ai=[scegli("Limiti"), scegli("Continua")], utente={2: CHIUDI})
+ver(s.grandi() == ["Clicca «Limiti»", "Clicca «Continua»"], "la finestrella uscita dal suo clic è il passo dopo: non si chiude", s.grandi())
+MURO = {"casa": {"titolo": "Notizie", "cookie": True, "davanti": "Il rispetto della tua privacy è la nostra priorità", "voci": [puls("Gestisci opzioni", d=True), puls("Rifiuta e abbonati", d=True), puls("Accetta", d=True), link("Meteo", sotto=True)], "va": {"*": "libera"}},
+        "libera": {"titolo": "Notizie", "voci": [link("Meteo"), link("Sport")], "va": {"Meteo": "meteo"}}, "meteo": {"titolo": "Meteo", "voci": [link("Sport")]}}
+s, fine = prova(MURO, "casa", "vedere il meteo")
+ver(s.grandi() == ["Scegli tu che cosa fare con i cookie", "Clicca «Meteo»"] and s.visti[0]["numeri"] == [1, 2, 3] and s.visti[0]["tinta"] and "fallo" not in s.visti[0] and [p.testo for p in s.g.fatti] == ["Clicca «Meteo»"], "i cookie senza un «no» gratis: sceglie lui, e poi si va avanti", (s.visti[0], s.grandi()))
+s, fine = prova({"casa": {"titolo": "Accesso", "cookie": True, "davanti": "Accedi. Leggi la privacy", "voci": [campo("Email", a="email", d=True), puls("Continua", d=True)], "va": {"Continua": "casa"}}}, "casa", "accedere", utente={1: CHIUDI})
+ver(s.grandi() == ["Scrivi qui la tua email"], "un accesso con «privacy» scritto in fondo non è un avviso dei cookie", s.grandi())
+
+# Pagine che non fanno entrare, o vuote.
+s, fine = prova({"p": {"titolo": "Access Denied", "voci": []}}, "p", "vedere i treni in ritardo")
+ver(not s.visti and "«Access Denied»" in fine.testo and fine.riprende and not s.chieste, "il sito non fa entrare: si dice, senza chiedere a un'AI", fine)
+s, fine = prova({"p": {"titolo": "Verdolini", "voci": []}}, "p", "restituire un mobile")
+ver(not s.visti and not s.chieste and "rimasta vuota" in fine.testo, "una pagina vuota: nessuna AI a inventarsi pulsanti", fine)
+s, fine = prova({"p": {"titolo": "404 Not Found", "voci": [link(f"Voce {i}") for i in range(12)]}}, "p", "vedere la voce 3", utente={1: CHIUDI}, ai=[scegli("Voce 3")])
+ver(s.grandi() == ["Clicca «Voce 3»"], "ma se intorno c'è il sito, da lì si può ripartire", (s.grandi(), fine))
+
+# Un accesso che prima chiede solo chi sei; e dove si è arrivati, detto con le parole giuste.
+s, fine = prova({"p": {"titolo": "Mobili", "capo": "Accedi o iscriviti", "url": "https://conti.verdolini.it/x", "voci": [campo("E-mail o numero di cellulare", "obbligatorio"), puls("Continua"), link("Aiuto")], "va": {"Continua": "accesso"}}, **NEGOZIO}, "p", "vedere gli ordini", utente={4: CHIUDI})
+ver(s.grandi() == ["Scrivi qui la tua email o il tuo numero", "Clicca «Continua»", "Scrivi qui la tua email", "Scrivi qui la tua password"] and not s.chieste, "un accesso in due pagine: lo dice il titolo grande", (s.grandi(), len(s.chieste)))
+ENTE = {"casa": {"titolo": "Portale", "voci": [link("Cedolino della pensione"), link("Notizie")], "va": {"Cedolino della pensione": "x"}}, "x": {"titolo": "Portale", "voci": [link("Notizie")]}}
+s, fine = prova(ENTE, "casa", "vedere il cedolino della pensione")
+ver(fine.testo == "Ecco: sei in «Cedolino della pensione».", "il titolo della pagina non lo dice: si usa la scritta che ha premuto", fine)
+s, fine = prova(ENTE, "casa", "la pagina del cedolino", [scegli("Cedolino della pensione")])
+ver(s.grandi() == ["Clicca «Cedolino della pensione»"] and fine.testo == "Ecco: sei in «Cedolino della pensione».", "«dove trovo il cedolino»: arrivati lì, è finita", (s.grandi(), fine))
+
+# Due voci simili: quella che ha detto lui. E un elenco pieno di doppioni non ruba il posto alle cose che contano.
+TEMA = {"menu": {"titolo": "Video", "voci": [cosa("voce di menu", "Aspetto: tema dispositivo"), cosa("voce di menu", "Lingua: Italiano")], "va": {"Aspetto: tema dispositivo": "temi"}},
+        "temi": {"titolo": "Video", "stessa": True, "voci": [cosa("voce di menu", "Tema chiaro"), cosa("voce di menu", "Tema scuro"), cosa("voce di menu", "Usa il tema del dispositivo")], "va": {"Tema scuro": "fatto", "Tema chiaro": "fatto"}}, "fatto": {"titolo": "Video", "voci": [link("Home")]}}
+for quale in ("Tema scuro", "Tema chiaro"):
+    s, fine = prova(TEMA, "menu", f"mettere il {quale.lower()}", utente={3: CHIUDI})
+    ver(s.grandi()[:2] == ["Clicca «Aspetto: tema dispositivo»", f"Clicca «{quale}»"], f"«{quale}», e non l'altro", s.grandi())
+tanti = G.Vista({"titolo": "x", "voci": {str(i): puls("Aggiungi ai preferiti", g=f"annuncio {i}") if i < 40 else link(f"Sezione {i}") for i in range(1, 60)}})
+righe = [r for _n, r in G.elenco_per_ai(tanti)]
+ver(sum("Aggiungi ai preferiti" in r for r in righe) == 3 and sum("Sezione" in r for r in righe) == 20, "venti pulsanti uguali: all'AI ne bastano tre", righe[:5])
+ver("[si legge" not in G.elenco_per_ai(G.Vista({"voci": {"1": link("Dichiarazione precompilata Consulta e invia la tua", l="Dichiarazione precompilata")}}))[0][1], "la scritta grande di una scheda non si ripete all'AI")
 
 ver([G.casa(u) for u in ("https://www.netflix.com/it/login", "https://conto.verdolini.it/x", "https://netflix.com.accesso-sicuro.xyz/login", "https://shop.verdolini.co.uk/", "http://localhost:3000/a")] ==
     ["netflix.com", "verdolini.it", "accesso-sicuro.xyz", "verdolini.co.uk", "localhost"], "il nome del sito è quello vero, anche quando finge", [G.casa(u) for u in ("https://netflix.com.accesso-sicuro.xyz/login",)])

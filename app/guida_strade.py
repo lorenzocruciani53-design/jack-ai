@@ -163,12 +163,15 @@ PORTA = re.compile(rf"^{_DAVANTI}(?:{_ACCOUNT}|{_IMPOSTAZIONI})$")
 _PORTE = {_ACCOUNT: "nome o foto dell'account", _IMPOSTAZIONI: "impostazioni", _SICUREZZA: "sicurezza", _PAGAMENTI: "pagamenti e fatture", _PIANO: "abbonamento", _ORDINI: "ordini"}
 
 
+_DA_VEDERE = frozenset(("fatture", "ordini", "notifiche", "dispositivi collegati", "privacy", "assistenza", "carrello", "treni in ritardo", "lingua"))   # dette senza un verbo («le fatture») basta arrivarci davanti
+
+
 class Strada:
     """chiede: come si riconosce nella richiesta. livelli: dal piu' vicino al piu' lontano. accesso: bisogna essere entrati. via: la strada a parole, per l'AI."""
-    __slots__ = ("nome", "chiede", "livelli", "accesso", "delicata", "via")
+    __slots__ = ("nome", "chiede", "livelli", "accesso", "delicata", "da_vedere", "via")
 
     def __init__(self, nome: str, chiede: str, *livelli: str, accesso: bool = True, delicata: bool = False):
-        self.nome, self.accesso, self.delicata = nome, accesso, delicata
+        self.nome, self.accesso, self.delicata, self.da_vedere = nome, accesso, delicata, nome in _DA_VEDERE
         self.chiede = re.compile(chiede)
         self.livelli = tuple(re.compile(rf"^{_DAVANTI}(?:{x})$") for x in livelli)
         self.via = " → ".join([detta for x in reversed(livelli) if (detta := _PORTE.get(x))] + [nome]) if livelli else ""
@@ -208,6 +211,14 @@ STRADE = (
            r"cronologia (?:pagamenti|fatturazione|acquisti)|facturas|factures|rechnungen|faturas)(?: (?:e|&|and) .{3,20})?", _PAGAMENTI, _ORDINI, _ACCOUNT, _IMPOSTAZIONI),
     Strada("reso o rimborso", r"\b(?:reso|resi|restitu\w+|rimbors\w+|return|refund|devol\w+|rembours\w+|rucksend\w*|reembols\w+)\b",
            r"(?:(?:effettua|richiedi|fai|avvia|inizia)(?: (?:un |il )?)?(?:reso|rimborso)|restituisci(?: .{2,30})?|return(?: (?:or replace )?items?)?|(?:request|get) (?:a )?refund|reso o sostituzione.{0,20})", _ORDINI, _ACCOUNT, r"assistenza|aiuto|help|support|servizio clienti"),
+    Strada("check-in", r"\bcheck-?\s?in\b|cart[ae] d'imbarco|boarding pass",
+           r"(?:fai(?: il)? |effettua(?: il)? |vai al |inizia(?: il)? )?(?:online |web )?check-?\s?in(?: online| ora| now)?|(?:scarica (?:la |le )?|le (?:mie|tue) )?cart[ae] d'imbarco|boarding pass(?:es)?",
+           r"(?:i (?:miei|tuoi) |le (?:mie|tue) |my |your |gestisci (?:la |le |il )?(?:tua |tue |tuo )?|manage )?(?:viaggi|viaggio|prenotazion[ei]|voli|trips?|bookings?|reservations?|flights?)", accesso=False),
+    Strada("treni in ritardo", r"\btren[oi]\b.{0,30}\b(?:ritard|tempo reale)|\britard\w*.{0,30}\btren[oi]\b|\binfotraffico\b|circolazione (?:dei treni|ferroviaria)|\btrain\b.{0,14}\b(?:status|delay\w*)",
+           r"infotraffico|infomobilita|viaggiatreno|circolazione(?: (?:ferroviaria|dei treni|treni))?(?: .{2,20})?|(?:stato|andamento|situazione) (?:del(?:la)? |dei )?(?:treno|treni|circolazione)|(?:ritardi|treni) (?:dei treni|in tempo reale)|"
+           r"(?:cerca|segui|monitora|controlla)(?: il)?(?: tuo)? treno|(?:live )?train (?:status|running information)|arrivi e partenze|partenze e arrivi", r"(?:informazioni|info)(?: (?:e|di|sul|per) .{3,24})?|in viaggio", accesso=False),
+    Strada("mettere un annuncio", r"\b(?:mett|inser|pubblic|cre|aggiung|post|far)\w* (?:un |il mio |l'|dei )?(?:nuov[oi] )?annunci?o?\b|\bmett\w+ in vendita\b|\bvendere (?:un[oa']?|il mio|la mia|i miei|le mie|dei|delle|degli|qualcosa)\b(?!.{0,12}\b(?:azion|titol|quot|crypto|bitcoin|cas[ae]\b))|\bpost an ad\b",
+           r"(?:pubblica|inserisci|crea|metti|aggiungi|nuovo)(?: (?:un |il tuo |il |l')?(?:nuovo )?)?annuncio(?: (?:gratis|gratuit\w+|ora|subito|online))?|(?:inizia|comincia)(?: (?:ora|subito|a vendere))?|metti in vendita|post (?:an |your )?ad|start selling", r"vend(?:i|ere|ilo)(?: .{2,20})?|sell(?: .{2,20})?", accesso=False),
     Strada("ordini", r"\b(?:ordin[ei]|orders?|acquisti|spedizion\w+|pacc\w+|consegn\w+|tracking|pedidos?|commandes?|bestellung\w*)\b", r"(?:traccia|segui|track)(?: .{2,24})?", _ORDINI, _ACCOUNT),
     Strada("email", r"\b(?:e-?mail|indirizzo (?:di )?(?:posta|e-?mail)|correo|courriel)\b",
            rf"{_CAMBIA}(?: (?:l'?|il |la |your |the |my |indirizzo )*)?(?:e-?mail|email address|indirizzo e-?mail|correo)|e-?mail(?: address)?|indirizzo e-?mail", r"(?:informazioni|dati|info) (?:personali|di contatto|account)|personal (?:info(?:rmation)?|details)|contact info(?:rmation)?|dettagli (?:dell')?account|account details",
@@ -224,7 +235,7 @@ STRADE = (
     Strada("dispositivi collegati", r"\b(?:dispositiv\w+ (?:collegat|conness|attiv)\w*|tutti i dispositiv\w+|sessioni|devices?|sessions?|chi (?:usa|e' entrato))\b",
            r"(?:esci|disconnetti|scollega|sign out|log out)(?: (?:da |of |from )?(?:tutti|all).{0,24})", r"(?:i (?:miei|tuoi) |my |your |gestisci (?:i )?|manage )?(?:dispositivi|devices|sessioni(?: attive)?|(?:active )?sessions)(?: .{3,24})?|dove hai effettuato l'?accesso|where you're logged in|accesso (?:e dispositivi)", _SICUREZZA, _IMPOSTAZIONI, _ACCOUNT),
     Strada("lingua", r"\b(?:lingua|language|idioma|langue|sprache)\b", r"(?:cambia |scegli |seleziona |change |select )?(?:la )?(?:lingua|language|idioma|langue|sprache)(?: (?:e|&|and|di|/) .{3,24})?|(?:italiano|english|deutsch|francais|espanol|portugues)(?: ?\(?[a-z]{2}\)?)?|it|en", r"(?:lingua e area geografica|language (?:&|and) region|display|aspetto)", _IMPOSTAZIONI, _ACCOUNT, accesso=False),
-    Strada("tema scuro", r"\b(?:tema|modalita (?:scura|notte|chiara)|dark ?mode|theme|sfondo (?:scuro|nero)|aspetto)\b", r"(?:tema|aspetto|appearance|theme|dark(?: mode| theme)?|modalita (?:scura|notte)|scuro)(?: .{2,20})?|toggle (?:theme|dark mode)", r"display(?: .{3,20})?|generali|general", _IMPOSTAZIONI, _ACCOUNT, accesso=False),
+    Strada("tema scuro", r"\b(?:tema|modalita (?:scura|notte|chiara)|dark ?mode|theme|sfondo (?:scuro|nero)|aspetto)\b", r"(?:attiva (?:il |la )?|passa a(?:l|lla)? |usa (?:il |la )?|imposta (?:il |la )?)?(?:tema|aspetto|appearance|theme|dark(?: mode| theme)?|light(?: mode| theme)?|modalita (?:scura|chiara|notte)|scuro)(?::? .{2,24})?|toggle (?:theme|dark mode)", r"display(?: .{3,20})?|generali|general", _IMPOSTAZIONI, _ACCOUNT, accesso=False),
     Strada("scarica i dati", r"(?:scaric|esport|download|export)\w*.{0,20}\b(?:(?:i (?:miei|propri) )?dati|copia dei dati|my data|account data)\b", r"(?:scarica|esporta|richiedi|download|export|request)(?: (?:i |una copia (?:dei )?|your |a copy of (?:your )?)*)(?:tuoi )?(?:dati|data|informazioni|information)(?: .{2,20})?",
            r"(?:dati|data) (?:e|&|and) privacy|privacy(?: (?:e|&|and) .{3,14})?|le tue informazioni.{0,14}", _IMPOSTAZIONI, _ACCOUNT),
     Strada("privacy", r"\bprivacy\b|chi (?:puo vedere|vede)", r"privacy(?: (?:e|&|and) .{3,14})?|impostazioni (?:sulla |della )?privacy|privacy settings", _IMPOSTAZIONI, _ACCOUNT),
@@ -312,7 +323,7 @@ def in_italiano(nome) -> str:
 ICONE = (
     (r"impostazion|settings?|preferen|gear|\bcog\b|ajustes|einstellung|parametres", "Clicca l'icona delle impostazioni"),
     (r"notific|\bbell\b|avvisi|alerts?", "Clicca l'icona delle notifiche"),
-    (r"account|profil|\buser|utente|avatar|perfil|konto|compte", "Clicca l'icona del tuo account"),
+    (r"account|profil|\buser|utente|avatar|perfil|konto|compte|\baccedi\b|\b(?:log|sign) ?in\b", "Clicca l'icona del tuo account"),
     (r"carrello|\bcart\b|basket|\bbag\b|panier|carrito", "Clicca l'icona del carrello"),
     (r"^(?:cerca|search|ricerca|buscar|suche|recherche)|lente|magnif", "Clicca l'icona per cercare"),
     (r"\bmenu\b|hamburger|navigation|navigazione|sidebar|barra laterale", "Clicca l'icona del menu"),

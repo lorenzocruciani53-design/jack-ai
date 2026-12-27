@@ -137,7 +137,7 @@ _BASE_JS = r"""(() => {
     if (t === "select" || (r === "combobox" && t !== "input")) return "menu a tendina";
     if (t === "textarea" || el.isContentEditable || r === "textbox" || (r === "searchbox" && t !== "input")) return "area di testo";
     if (t === "input") {
-      if (ty === "checkbox") return "casella";
+      if (ty === "checkbox") return r === "button" || attr(el, "aria-haspopup") ? "pulsante" : "casella";   // il menu di Wikipedia e' una casella nascosta che fa da pulsante
       if (ty === "radio") return "scelta";
       if (ty === "file") return "campo file";
       if (ty === "range") return "cursore";
@@ -162,6 +162,7 @@ _BASE_JS = r"""(() => {
     if (!n) n = icona(el);
     if (!n && el.href) { try { const u = new URL(el.href); n = "va a " + (decodeURIComponent(u.pathname).split("/").filter(Boolean).pop() || u.hostname); } catch { } }
     if (!n && el.name) n = piano(el.name);
+    if (n.includes("&")) n = n.replace(/&(?:quot|apos|amp|nbsp|#39|#x27|#34);/g, (x) => ({ "&quot;": '"', "&amp;": "&", "&nbsp;": " ", "&#34;": '"' })[x] || "'");   // certi siti scrivono i segni due volte
     return n.slice(0, 90);
   };
   // Tutto quello che un pulsante dice di se': il nome dichiarato e quello che si legge possono essere diversi.
@@ -194,6 +195,7 @@ _BASE_JS = r"""(() => {
     else if (t === "video") s.push(el.paused ? "fermo" : "in riproduzione");
     if (a("aria-pressed") === "true") s.push("attivo");
     if (a("aria-expanded") === "true") s.push("aperto"); else if (a("aria-expanded") === "false" && t !== "campo di testo") s.push("chiuso");
+    else if (t === "pulsante" && el.type === "checkbox") s.push(el.checked ? "aperto" : "chiuso");
     if (el.tagName === "SUMMARY") s.push(el.parentElement && el.parentElement.open ? "aperto" : "chiuso");
     if (el.disabled || a("aria-disabled") === "true" || (el.matches && el.matches("fieldset[disabled] *"))) s.push("spento");
     if (el.readOnly && t === "campo di testo") s.push("non si scrive");
@@ -278,6 +280,7 @@ _BASE_JS = r"""(() => {
     const scelti = [], visti = new Set();
     const metti = (el, t) => {
       if (visti.has(el) || scelti.length >= 1500) return;
+      if (el.tabIndex < 0 && attr(el, "aria-hidden") === "true" && ["INPUT", "SELECT", "TEXTAREA"].includes(el.tagName)) return;   // messo li' per chi riempie i moduli da solo: una persona non lo vede (la password nascosta di Booking, 27/12/2026)
       const b = bersaglio(el); if (!b) return;
       const r = b.getBoundingClientRect();
       if (r.bottom <= cima || r.top > fondo || (!cerca && (r.right <= 0 || r.left >= W))) return;
@@ -344,7 +347,7 @@ _BASE_JS = r"""(() => {
       for (const x of out) if (dentro(q, vivo(x.i))) x.d = 1;
     }
     const avvisi = [...document.querySelectorAll("[role=alert],[role=status],[aria-live=assertive]")].filter(siVede).map((x) => piano(x.innerText).slice(0, 160)).filter((x) => x.length > 2).slice(0, 4);
-    return { titolo: document.title, url: location.href, parte, caricando: document.readyState !== "complete", verifica: verifica(), elementi: out, davanti, avvisi,
+    return { titolo: document.title, url: location.href, parte, caricando: document.readyState !== "complete", verifica: verifica(), risolta: risolta(), elementi: out, davanti, avvisi,
              tela: tela(), pdf: pdf(), y: Math.round(scrollY), alto: Math.round((document.scrollingElement || document.documentElement).scrollHeight), H, W };
   };
 
@@ -352,12 +355,15 @@ _BASE_JS = r"""(() => {
   // che quasi ogni sito ha in un angolo non conta: prima bastava quello, e Jack si fermava per niente.
   const verifica = () => {
     const testa = document.title + " " + (document.body ? document.body.innerText.slice(0, 400) : "");
-    if (/\/sorry\/|captcha/i.test(location.pathname) || document.querySelector("#challenge-form,#challenge-stage") ||
+    // La pagina di Cloudflare prima del sito cambia titolo in ogni lingua («Ci siamo quasi…»): si riconosce dal suo programma.
+    if (/\/sorry\/|captcha/i.test(location.pathname) || document.querySelector('#challenge-form,#challenge-stage,#px-captcha,.px-captcha,script[src*="orchestrate/chl_page"]') ||
         /just a moment|verifica (che tu sia umano|di essere umano)|verify you are (a )?human|non sono un robot|are you a robot|confirm you.?re not a robot|bots use duckduckgo/i.test(testa)) return 2;
     for (const f of document.querySelectorAll('iframe[src*="recaptcha"],iframe[src*="hcaptcha"],iframe[src*="challenges.cloudflare"]'))
       if (!/size=invisible/.test(f.src)) { const r = siVede(f); if (r && r.width > 100 && r.height > 40 && r.top < innerHeight * 3) return 1; }
     return 0;
   };
+  // Fatto quel controllo, il sito mette la risposta in un campo nascosto del modulo.
+  const risolta = () => [...document.querySelectorAll('[name="cf-turnstile-response"],[name="g-recaptcha-response"],[name="h-captcha-response"]')].some((e) => e.value);
   // Un disegno, una mappa, un gioco: dentro non ci sono pulsanti da leggere.
   const tela = () => [...document.querySelectorAll("canvas,embed,object")].some((x) => { const r = siVede(x); return r && r.width * r.height > innerWidth * innerHeight * 0.25; });
   const pdf = () => document.contentType === "application/pdf" || !!document.querySelector('body > embed[type="application/pdf"]');
@@ -615,7 +621,7 @@ def staccato(testo: str, c_e: str, righe: bool = False) -> str:
 
 
 # Le funzioni di Jack in questa pagina: si creano una volta sola. Il numero cambia quando cambiano, se no in una pagina gia' aperta restavano quelle di prima.
-IN_PAGINA = f"globalThis.__jack26 || (globalThis.__jack26 = {_BASE_JS})"
+IN_PAGINA = f"globalThis.__jack28 || (globalThis.__jack28 = {_BASE_JS})"
 
 
 def chiama(che: str, *argomenti) -> str:
@@ -843,6 +849,11 @@ _NON_RICHIESTO = re.compile(r"(?i)newsletter|iscri[vz]|abbonat|subscri|sign ?up|
                             r"notific|benachrichtig|уведомл|bildirim|powiadom|通知|sondaggi|survey|umfrage|enqu[êe]te|encuesta|pesquisa|feedback|anket|опрос|"
                             r"pubblicit|advert|sponsor|werbung|publicit|anuncio|реклам|reklam|free trial|prova gratuita|gratis testen|essai gratuit")
 _TOGLIE_DI_MEZZO = re.compile(r"(?i)^(?:[x×✕✖⨯✗✘]|minimi[sz]e|minimizza|riduci|collapse|comprimi|nascondi|hide|dismiss|ausblenden|masquer|réduire|ocultar|minimizar|recolher)$")
+
+
+def non_richiesto(testo) -> bool:
+    """Donazioni, newsletter, sconti, «scarica l'app»: quello che un sito mette davanti senza che nessuno l'abbia chiesto."""
+    return bool(_NON_RICHIESTO.search(str(testo or "")))
 
 
 def da_chiudere(dati: dict, parole=(), gia=()) -> dict | None:
