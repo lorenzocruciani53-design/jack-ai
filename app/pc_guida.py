@@ -1347,7 +1347,7 @@ def mostra(b, m: dict, a: dict) -> dict:
             che = qui["che"]
             if not che:
                 return {"ok": True, "esito": "aspetto"}
-            if che["che"] == "fermato":
+            if che["che"] == "fermato" or cornice.fermato():   # «Ferma» toglie la guida dalla pagina, e chi ascoltava puo' accorgersi prima di quello
                 raise b.Fermato()
             if che["che"] == "altra" or che["che"] in ("tolta", "persa") and m.get("guida") is not qui:   # «basta»: rimesso, il riquadro restava nella pagina piu' di un minuto
                 return {"ok": True, "esito": "aspetto"}
@@ -1849,7 +1849,7 @@ def _esegui(b, m: dict, a: dict) -> dict:
         return {"ok": True, "esito": "vista", "pagina": letta, "dell_utente": bool(m.get("dell_utente"))}
     if che == "detto":   # scritto in chat mentre il passo aspetta: «fatto», «fallo tu», «basta», «torna indietro»
         qui, parola = m.get("guida"), str(a.get("parola") or "")
-        if not qui or qui["successo"].is_set() or parola not in ("fatto", "fallo", "chiudi", "altrove"):
+        if not qui or qui["successo"].is_set() or parola not in ("fatto", "fallo", "chiudi", "altrove") or parola == "fallo" and not (qui.get("a") or {}).get("fallo"):
             return {"ok": True, "esito": "niente"}
         qui["che"] = {"che": parola}
         qui["successo"].set()

@@ -31,6 +31,7 @@ ai_router.ricerca_profonda.subito = niente_rete  # «le ultime notizie sulla Fer
 async def serve_un_ai(*_a, **_k):
     return None
 ai_router._senza_ai = serve_un_ai  # meteo e promemoria li farebbe il programma (subito.py): qui si guarda che cosa arriva alle AI
+ai_router.guida_pulsanti.capita = lambda *_a, **_k: None  # e «come disdico l'abbonamento di Jack?» la guida coi pulsanti
 
 
 def richiesta_vera(frase: str) -> tuple[list, list]:

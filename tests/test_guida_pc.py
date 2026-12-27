@@ -753,6 +753,14 @@ async def sicura(u, apri):
     r = await apri("vicini.html")
     x = await passo(u, r, "Apri il documento", chi=lambda: u.clicca("Apri il documento"))
     ver(x["esito"] == "fatto" and x["scheda"] and x["pagina"]["titolo"] == "Le tue bollette", "la scheda nuova è quella giusta, e la pubblicità ha preso il posto di prima: si va nella scheda nuova", (x.get("scheda"), x["pagina"]["titolo"], x["pagina"]["url"]))
+    r = await apri("vicini.html")   # chiudere un conto, pagare: quel passo non ha «Fallo tu», e scriverlo in chat non lo aggiunge
+    t = asyncio.create_task(passo(u, r, "Le bollette"))
+    await asyncio.sleep(1.5)
+    no = await jackA("guida", che="detto", parola="fallo")
+    await asyncio.sleep(.3)
+    ferma, si = t.done(), await jackA("guida", che="detto", parola="chiudi")
+    x = await t
+    ver(no["esito"] == "niente" and not ferma and si["esito"] == "detto" and x["esito"] == "chiudi", "un passo senza «Fallo tu» non lo fa Jack nemmeno se glielo dicono", (no, ferma, si, x))
 
 
 async def file(u, apri):

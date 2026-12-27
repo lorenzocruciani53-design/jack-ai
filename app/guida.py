@@ -3199,6 +3199,8 @@ class Guida:
             return Fine(self.dice("altra cosa" if self.altra_cosa else "fermo"), riprende=True)
         if esito == "chiusa":   # la finestrella dell'accesso si chiude da sola: si torna a quella di prima
             return await self._riguarda()
+        if esito == "fallo" and not p.fallo:   # quel pulsante non c'era: pagare, chiudere un conto, firmare lo fa sempre lui, chiunque lo chieda
+            return await self._riguarda()
         if esito == "fallo":
             if p.cosa == "indietro":
                 self.da_qui = len(self.fatti)
