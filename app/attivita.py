@@ -19,7 +19,7 @@ import threading
 import time
 from pathlib import Path
 
-from . import insieme, pc_git, pc_strumenti
+from . import insieme, pc_strumenti
 from .pc_strumenti import ErrorePC
 
 MAX_TESTO = 200_000      # caratteri tenuti per attivita'
@@ -45,8 +45,7 @@ class Attivita:
         self.testo, self.tolti = "", 0          # «tolti»: caratteri dell'inizio gia' buttati
         self.indirizzo = ""                     # http://localhost:3000, se lo dice: il browser del pannello ci va da solo
         self.novita = threading.Condition()
-        ambiente = {**os.environ, "PYTHONIOENCODING": "utf-8", "PYTHONUTF8": "1", "PYTHONUNBUFFERED": "1", "NO_COLOR": "1", "BROWSER": "none",
-                    **pc_git.ambiente(comando, radice)}
+        ambiente = {**pc_strumenti.ambiente_dei_programmi(comando, radice), "PYTHONUNBUFFERED": "1", "NO_COLOR": "1", "BROWSER": "none"}
         opzioni: dict = {}
         if os.name == "nt":
             opzioni["creationflags"] = (getattr(subprocess, "CREATE_NO_WINDOW", 0) | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0x200)

@@ -442,7 +442,28 @@ await finche(() => JackCode.stato().sessione?.id === "s3" && pan.querySelector("
 ver(await finche(() => dove() === "terminale"), "il primo comando dalla schermata iniziale", dove());
 '''
 
-GRUPPI = [("non salvati", NON_SALVATI), ("usate", USATE), ("anteprima", ANTEPRIMA), ("tastiera", TASTIERA)]
+# ---------------------------------------------------------------- F4, F9: «Esegui»
+ESEGUI = r'''
+const lanciati = () => PC.chieste.filter((x) => x.azione === "attivita_avvia").map((x) => x.comando), pulsanti = () => [".ec-esegui", ".ec-finestra"].map((x) => !pan.querySelector(x).hidden);
+const esegui = async (p) => { const n = lanciati().length; await menu("File"); await apriFile(p); const [avvia, finestra] = pulsanti(); pan.querySelector(".ec-esegui").click(); await finche(() => lanciati().length > n); return [lanciati().at(-1), finestra]; };
+
+// ---- il comando giusto per quel computer
+PC.disco.s1["gioco.pyw"] = PC.disco.s1["tris.py"] = "print(1)\n";
+PC.disco.s4 = { "tris.py": "print(1)\n", "gioco.pyw": "print(1)\n", "server.js": "1\n", "index.html": "<h1>ciao</h1>\n" };
+PC.mod.s1 = ["tris.py", "gioco.pyw"]; PC.mod.s4 = Object.keys(PC.disco.s4);
+PROGETTI.push({ id: "s4", name: "mac", tipo: "codice", code: "cartella", luogo: posto("/Users/verdolini/gioco") });
+S.elenco.push({ ...S.elenco[0], id: "D", project_id: "s4", title: "Sul Mac" });
+await ricaricaElenco();
+await vai("A");
+ver(JSON.stringify(await esegui("tris.py")) === '["python \\"tris.py\\"",true]', "Windows: python, e il pulsante per aprirlo in una finestra", lanciati());
+ver(JSON.stringify(await esegui("gioco.pyw")) === '["pythonw \\"gioco.pyw\\"",true]', "Windows: pythonw", lanciati());
+await vai("D");
+ver(JSON.stringify(await esegui("tris.py")) === '["python3 \\"tris.py\\"",false]', "Mac e Linux: python3, senza il pulsante della finestra", lanciati());
+ver(JSON.stringify(await esegui("gioco.pyw")) === '["python3 \\"gioco.pyw\\"",false]', "anche per i .pyw", lanciati());
+ver(JSON.stringify(await esegui("server.js")) === '["node \\"server.js\\"",false]', "gli altri come prima", lanciati());
+'''
+
+GRUPPI = [("non salvati", NON_SALVATI), ("usate", USATE), ("anteprima", ANTEPRIMA), ("tastiera", TASTIERA), ("esegui", ESEGUI)]
 ok = True
 for nome, scenari in GRUPPI:
     if len(sys.argv) > 1 and sys.argv[1] not in nome:

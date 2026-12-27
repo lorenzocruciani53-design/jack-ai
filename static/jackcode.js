@@ -2380,7 +2380,7 @@
     edVuoto.hidden = !!attivoEd;
     const cmd = attivoEd ? comandoPer(attivoEd) : "";
     btnEsegui.hidden = !cmd;
-    btnFinestra.hidden = !cmd || cmd === "anteprima";
+    btnFinestra.hidden = !cmd || cmd === "anteprima" || !suWindows(); // altrove una finestra per le scritte non c'e', e quelle dei giochi si aprono lo stesso
     if (attivoEd) {
       edTesto.value = fileEd.get(attivoEd).testo;
       edTesto.scrollTop = edTesto.scrollLeft = 0;
@@ -2540,13 +2540,14 @@
     if (!consegnatoEd && daSalvareEd()) { e.preventDefault(); e.returnValue = ""; }
   });
 
-  // Come si avvia un file, dall'estensione. Le pagine web si aprono nell'Anteprima.
+  // Come si avvia un file, dall'estensione. Le pagine web si aprono nell'Anteprima. Su Mac e Linux «python» di solito non c'e': c'e' «python3».
+  const suWindows = () => /\\|^[a-z]:/i.test(sessione?.luogo?.cartella || "");
   function comandoPer(p) {
-    const win = /\\|^[a-z]:/i.test(sessione?.luogo?.cartella || "");
+    const win = suWindows();
     const q = `"${win ? p.replace(/\//g, "\\") : p}"`;
     const est = (p.split(".").pop() || "").toLowerCase();
     return ({
-      py: `python ${q}`, pyw: `pythonw ${q}`, js: `node ${q}`, mjs: `node ${q}`, cjs: `node ${q}`, ts: `npx --yes tsx ${q}`,
+      py: `python${win ? "" : "3"} ${q}`, pyw: `python${win ? "w" : "3"} ${q}`, js: `node ${q}`, mjs: `node ${q}`, cjs: `node ${q}`, ts: `npx --yes tsx ${q}`,
       bat: q, cmd: q, ps1: `powershell -NoProfile -ExecutionPolicy Bypass -File ${q}`, sh: `bash ${q}`, rb: `ruby ${q}`,
       php: `php ${q}`, go: `go run ${q}`, java: `java ${q}`, lua: `lua ${q}`, r: `Rscript ${q}`, html: "anteprima", htm: "anteprima",
     })[est] || "";
