@@ -297,6 +297,7 @@ ALTRIMENTI = {
     "cartella": "La cartella è quella di un computer. In una **Nuova sessione**, sotto la casella: prima colleghi il tuo PC, poi scegli la cartella. Se non la scegli, i file li tengo in uno spazio mio.",
     "comincia": "Comincia da qui", "poi la cartella": "Collegato il computer, accanto compare la cartella.",
     "chiudi temporanea": "È una chat temporanea: dai tre puntini accanto al suo nome, **Chiudi e cancella**.",
+    "chiudi parentesi": "È una parentesi: dai tre puntini accanto al suo nome, **Chiudi la parentesi**. Quello di cui avete parlato qui non resta.",
     "butta temporanea": "È una sessione temporanea: dai tre puntini accanto al suo nome, **Butta via**. Prima, da lì, puoi tenere quello che ti serve.",
     "temporanea": "È temporanea, e lì quella voce non c'è. Se vuoi tenerla, dai tre puntini accanto al suo nome scegli «Tieni»: poi ha le stesse voci delle altre.",
     "bloccata": "Questa chat è già bloccata col PIN. Per togliere il blocco: dai tre puntini accanto al suo nome, **Rimuovi il blocco PIN**.",
@@ -327,8 +328,9 @@ def per_lui(p: Posto, utente: str, chat: str, in_code: bool, dal_telefono: bool,
     if p.nome == "ehi jack" and dal_telefono:
         return invece("ehi jack dal telefono", Passo("#btn-voce", "Parliamo da qui", "Come al telefono.", porta=False))
     if AZIONI in p.passi:
-        if temporanee.ADESSO.get():
-            return invece("butta temporanea" if in_code else "chiudi temporanea", MENU, AZIONI, Passo(_voce("Chiudi e cancella", "Chiudi la parentesi", "Butta via"), porta=False)) if p.nome == "elimina chat" else invece("temporanea")
+        if lei := temporanee.ADESSO.get():
+            come, voce = ("chiudi parentesi", "Chiudi la parentesi") if lei.get("padre") else ("butta temporanea", "Butta via") if lei.get("copia") else ("chiudi temporanea", "Chiudi e cancella")
+            return invece(come, MENU, AZIONI, Passo(_voce(voce), porta=False)) if p.nome == "elimina chat" else invece("temporanea")
         if p.nome in ("fissa chat", "blocca chat") and utente and chat:
             lei = storage.ottieni_conversazione(utente, chat) or {}
             if lei.get("pinned" if p.nome == "fissa chat" else "locked"):

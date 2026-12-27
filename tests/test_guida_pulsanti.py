@@ -3,7 +3,8 @@
 - ogni posto percorso nella pagina vera, coi clic veri del mouse, al computer e sul telefono: ogni passo indica un pulsante che si vede e si puo' premere;
 - «Portami lì», il menu che si richiude, un messaggio nuovo, la guida chiusa con la x;
 - quello che si scrive o si dice in chat mentre il riquadro e' in un sito: «fatto», «non lo trovo», una domanda.
-Uso: python tests/test_guida_pulsanti.py [frasi] [computer] [code] [telefono] [strade] [parole]     (senza niente: tutto)"""
+- i casi storti: il menu di un'altra chat, la chat cambiata, le Impostazioni chiuse, Esc, una risposta pronta, una chat temporanea, chi non ha un PC.
+Uso: python tests/test_guida_pulsanti.py [frasi] [computer] [code] [telefono] [strade] [casi] [parole]     (senza niente: tutto)"""
 import asyncio
 import json
 import os
@@ -26,7 +27,7 @@ from app import config, guida, guida_pulsanti, pagamenti, piani, preferenze, sto
 
 assert not config.SUPABASE_URL and not config.DATI_LOCALI, "mai i dati veri"
 ko = fatti = 0
-PARTI = [a for a in sys.argv[1:] if not a.startswith("-")] or ["frasi", "computer", "code", "telefono", "strade", "parole"]
+PARTI = [a for a in sys.argv[1:] if not a.startswith("-")] or ["frasi", "computer", "code", "telefono", "strade", "casi", "parole"]
 FOTO = os.environ.get("FOTO_GUIDA")
 
 
@@ -979,8 +980,8 @@ def come_sta() -> None:
         p, t = lui("ehi jack", telefono=True)
         ver("Solo sul computer" in t and [x.dove for x in p.passi] == ["#btn-voce"], "«Ehi Jack» dal telefono: il pulsante della voce", t)
         # una chat temporanea, bloccata, fissata
-        for code, voce in ((False, "Chiudi e cancella"), (True, "Butta via")):
-            p, t = lui("elimina chat", in_code=code, privata={"chat": "c1"})
+        for code, voce, com_e in ((False, "Chiudi e cancella", {}), (True, "Chiudi e cancella", {}), (True, "Butta via", {"copia": True}), (False, "Chiudi la parentesi", {"padre": "c0"})):
+            p, t = lui("elimina chat", in_code=code, privata={"chat": "c1", **com_e})
             ver(voce in t and voce in p.passi[-1].dove, f"una temporanea si elimina con «{voce}»", t)
         ver(all((r := lui(n, privata={"chat": "c1"}))[0].passi == () and "temporanea" in r[1] for n in ("archivia chat", "rinomina chat", "condividi chat", "scarica chat", "fissa chat", "blocca chat")), "e il resto li' non c'e': lo dice")
         ver(lui("blocca chat", chat={"locked": True})[0].passi == () and lui("blocca chat")[0] == di["blocca chat"], "gia' bloccata: non le toglie il PIN")
@@ -1238,6 +1239,127 @@ async def strade(b, server, s=None) -> None:
     ver(not s.errori, "nessun errore nella pagina", s.errori[:4])
 
 
+ATTIVA = "window.GuidaJack.attiva"
+SEGNO_SU = "!!document.querySelector('[popover=manual]:popover-open')"
+TRE_PUNTINI = "(() => { const v = [...document.querySelectorAll('.voce-conversazione')].find((x) => x.dataset.id === %s); v.querySelector('.btn-altro').click(); })()"
+
+
+async def casi(b, server) -> None:
+    """Quello che va storto: ogni caso qui una volta indicava il pulsante sbagliato, o restava acceso (27/12/2026)."""
+    from app import auth
+    conv, altra = server["conv"], storage.crea_conversazione("lia")["id"]
+    for chi, x in (("user", "Rileggi il contratto della casa"), ("assistant", "Ecco i tre punti da guardare.")):
+        storage.salva_messaggio(altra, chi, x)
+    storage.aggiorna_titolo_automatico(altra, "Contratto della casa")
+    di = {p.nome: p for p in guida_pulsanti.POSTI}
+    entrata = {auth.COOKIE_NAME: auth.create_session_token("lia", "questo")}
+    pronta = "typeof statoAccount !== 'undefined' && statoAccount.username && window.GuidaJack"
+    segno = PRONTA % json.dumps(f"{guida_pulsanti.SEGNO}?v={guida_pulsanti.impronta()}")
+
+    async def nuova(via, mia=""):
+        s = await b.scheda()
+        await s.manda("Page.addScriptToEvaluateOnNewDocument", source=FINTI)
+        await s.apri(server["indirizzo"] + via, entrata, 1.2, pronta)
+        await s.valuta(segno)
+        await s.valuta(f"window.__conv = {json.dumps(mia)}")
+        return s, Pagina(s, False)
+
+    async def tasto(s, nome, codice):
+        for tipo in ("rawKeyDown", "keyUp"):
+            await s.manda("Input.dispatchKeyEvent", type=tipo, key=nome, code=nome, windowsVirtualKeyCode=codice)
+
+    async def daccapo(s, pag, p):
+        await s.valuta(CHIUDI)
+        await pag.chiedi(p)
+        return await pag.indicato()
+
+    # da pagina appena aperta le Impostazioni partono da Account, che ha una riga con lo stesso nome: e' solo la porta
+    s, pag = await nuova(f"/chat?c={conv}", conv)
+    for nome in ("verifica in due passaggi", "pin"):
+        await s.valuta(CHIUDI)
+        visti, guasto = await pag.percorri(di[nome])
+        dove = await s.valuta("document.querySelector('#imp-nav [aria-current]')?.dataset.sezione")
+        ver(not guasto and dove == "privacy", f"«{nome}» si cambia in Privacy e sicurezza, e si arriva li'", (guasto, dove, visti))
+
+    # il menu di un'altra chat: li' «Elimina» eliminerebbe quella
+    await daccapo(s, pag, di["elimina chat"])
+    await s.valuta(TRE_PUNTINI % json.dumps(altra))
+    await asyncio.sleep(1.2)
+    com_e = await s.valuta(f"({{ menu: document.getElementById('menu-contestuale')?.dataset.conv, attiva: {ATTIVA}, li: !!window.GuidaJack.qui?.closest('#menu-contestuale'), detto: window.__detti.at(-1)?.testo }})")
+    ver(com_e.get("menu") == altra and com_e["attiva"] and not com_e.get("li") and "Elimina" not in com_e["detto"], "nel menu di un'altra chat non indica «Elimina»", com_e)
+    await s.valuta("chiudiMenu()")
+    await s.finche(ATTIVA + " && window.GuidaJack.qui && !document.getElementById('menu-contestuale')", 4)
+    await s.valuta(TRE_PUNTINI % json.dumps(conv))
+    ver(await s.finche("window.__detti.at(-1)?.testo === 'Clicca «Elimina»' && window.GuidaJack.qui?.closest('#menu-contestuale')", 5), "nel suo si'", await s.valuta("window.__detti.map((x) => x.testo)"))
+    await daccapo(s, pag, di["elimina chat"])
+    await s.valuta(f"apriConversazione({json.dumps(altra)})")
+    ver(await s.finche(f"!{ATTIVA} && !{SEGNO_SU}", 5), "aperta un'altra chat il riquadro se ne va", await s.valuta("window.__detti.map((x) => x.testo)"))
+    await daccapo(s, pag, di["voce"])
+    await s.valuta(f"apriConversazione({json.dumps(altra)})")
+    await asyncio.sleep(1)
+    ver(await s.valuta(ATTIVA), "ma quello che non parla di una chat resta")
+
+    # le Impostazioni chiuse quando ci si e' arrivati: ha gia' visto dov'e'
+    await s.valuta(CHIUDI)
+    visti, guasto = await pag.percorri(di["voce"])
+    quanti = await s.valuta("window.__detti.length")
+    await s.valuta("document.querySelector('#imp [data-imp-chiudi]').click()")
+    ver(not guasto and await s.finche(f"!{ATTIVA} && !{SEGNO_SU}", 5) and await s.valuta("window.__detti.length") == quanti, "chiuse le Impostazioni non ricomincia da capo", (guasto, await s.valuta("window.__detti.map((x) => x.testo)")))
+
+    # Esc: dalla casella la manda via; con un menu aperto chiude il menu, e il riquadro torna su quello che lo riapre
+    await daccapo(s, pag, di["voce"])
+    await s.valuta("document.getElementById('input-messaggio').focus()")
+    await tasto(s, "Escape", 27)
+    ver(await s.finche(f"!{ATTIVA} && !{SEGNO_SU}", 3), "Esc la manda via")
+    d = await daccapo(s, pag, di["tema"])
+    await asyncio.sleep(.4)
+    d = await s.valuta(DOVE) or d
+    await pag.clic(d["x"], d["y"])
+    await s.finche("window.__detti.at(-1)?.testo === 'Clicca «Impostazioni»'", 5)
+    await tasto(s, "Escape", 27)
+    ver(await s.finche(f"!document.getElementById('menu-contestuale') && {ATTIVA} && window.__detti.at(-1)?.testo === 'Clicca «Lia»'", 6), "con un menu aperto Esc chiude quello", await s.valuta("window.__detti.map((x) => x.testo)"))
+
+    # un messaggio che non passa dalla casella; e uno che era gia' in fila, scritto prima
+    await daccapo(s, pag, di["voce"])
+    await s.valuta("window.mandaRispostaRapida('grazie')")
+    ver(await s.finche(f"!{ATTIVA}", 3), "toccata una risposta pronta, si parla d'altro")
+    await s.finche("!inviandoOra", 12)
+    await daccapo(s, pag, di["voce"])
+    await s.valuta("codaMessaggi.push({ testo: 'grazie', files: [], chat: conversazioneAttivaId }), svuotaCodaMessaggi()")
+    await asyncio.sleep(.6)
+    ver(await s.valuta("[inviandoOra || codaMessaggi.length === 0, " + ATTIVA + "]") == [True, True], "un messaggio che era gia' in fila non la chiude")
+    await s.finche("!inviandoOra", 12)
+
+    # «Disdici» ha un nome suo: accanto c'e' «Carta e fatture», e l'ordine cambia
+    await s.valuta(CHIUDI)
+    visti, guasto = await pag.percorri(di["disdici"])
+    ver(not guasto and await s.valuta("window.GuidaJack.qui?.id") == "btn-disdici", "«Disdici» e' proprio lui", (guasto, visti))
+    ver(not s.errori, "nessun errore nella pagina", s.errori[:4])
+
+    # una chat temporanea: nel suo menu «Elimina» non c'e'
+    await s.valuta(CHIUDI)
+    await s.valuta("document.getElementById('btn-nuova-chat').click()")
+    await s.finche("document.body.classList.contains('chat-vuota') && !document.getElementById('btn-temporanea').hidden", 5)
+    await s.valuta("document.getElementById('btn-temporanea').click()")
+    await s.finche("JackTemporanee.e(conversazioneAttivaId)", 5)
+    await s.valuta("inviaMessaggio('grazie', []); 1")
+    await s.finche("!inviandoOra && document.querySelectorAll('#messaggi .riga.jack').length", 15)
+    quale = temporanee.ADESSO.set({"chat": "x"})
+    try:
+        p = guida_pulsanti.per_lui(di["elimina chat"], "lia", "x", False, False, False)
+    finally:
+        temporanee.ADESSO.reset(quale)
+    await s.valuta("window.__conv = ''")
+    visti, guasto = await pag.percorri(p)
+    ver(not guasto and visti[-1][1] == "Chiudi e cancella", "una temporanea si chiude da «Chiudi e cancella»", (guasto, visti, s.errori[-2:]))
+
+    # senza un PC la cartella non c'e' ancora: prima si collega
+    s, pag = await nuova("/code")
+    visti, guasto = await pag.percorri(guida_pulsanti.per_lui(di["cartella"], "lia", "", True, False, False))
+    ver(not guasto and "Collega" in visti[-1][1] and await s.valuta("window.GuidaJack.qui?.dataset.chip") == "collega", "senza un PC la cartella comincia da «Collega»", (guasto, visti, s.errori[-2:]))
+    ver(not s.errori, "nessun errore nella pagina, in Jack Code", s.errori[:4])
+
+
 class Finta:
     """Una guida in corso in un sito, senza sito: capisce le parole come quella vera (guida.py)."""
     def __init__(self):
@@ -1366,6 +1488,8 @@ async def nel_browser(solo) -> None:
             await percorsi(b, server, True, False, solo)
         if "strade" in PARTI:
             await strade(b, server)
+        if "casi" in PARTI:
+            await casi(b, server)
         if "parole" in PARTI:
             await parole(b, server)
 
