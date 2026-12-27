@@ -37,6 +37,8 @@ n = U.nota(s, LASCIA, SPOSTA)
 ver("«Conferma» e' qui davanti a te" in n and "pc_browser_clicca con mano = 1" in n and s["ultimo_clic"] == "Conferma", "gli si dice di premerlo", n)
 ver(U.premilo(s, LASCIA, SPOSTA, False) is None, "la prima volta non lo preme l'app")
 ver(U.premilo(s, LASCIA, SPOSTA, True) == ("pc_browser_clicca", {"mano": 1, "nome": "Conferma", "spiegazione": "Premo l'ultimo pulsante"}), "la seconda si'", U.premilo(s, LASCIA, SPOSTA, True))
+s2_ = davanti(*P("Torna indietro", "Avanti"))
+ver((U.premilo(s2_, "Adesso clicca il pulsante **Avanti**.", SPOSTA, False) or ("", {}))[1].get("nome") == "Avanti", "«Avanti» non manda via niente: lo preme subito", U.premilo(s2_, "Adesso clicca il pulsante **Avanti**.", SPOSTA, False))
 ver(U.premilo(s, "Ecco, l'appuntamento è a posto.", SPOSTA, True) is not None, "anche se la seconda volta non lo nomina piu'")
 
 # ---- dove non si preme

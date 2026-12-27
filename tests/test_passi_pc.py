@@ -302,6 +302,10 @@ def due_(passi, risposte):
 
 f_, d_ = due_([{"fai": "clicca", "nome": "Zona"}, {"fai": "scegli", "nome": "Zona", "testo": "Zona B"}, {"fai": "scrivi", "nome": "Targa", "testo": "GU 482 KL"}], {"Zona": [_TENDINA, "Scelto «Zona B» in «Zona»."]})
 ver([x[1] for x in f_] == ["Zona", "Zona", "Targa"] and d_.startswith("FATTI 3 GESTI SU 3") and "non serviva" in d_, "«clicca Zona» e poi «scegli Zona B»: si va avanti", (f_, d_))
+f_, d_ = due_([{"fai": "clicca", "nome": "Avanti"}, {"fai": "compila", "voci": [{"Nome": "Lidia"}]}], {"Avanti": "Aperta la pagina dopo."})
+ver([x[1] for x in f_] == ["Avanti"] and "Ho premuto solo «Avanti»" in d_ and "compila" in d_, "«Avanti» giusto e il resto no: va avanti, e fa vedere i campi veri (27/12/2026)", (f_, d_))
+f_, d_ = due_([{"fai": "clicca", "nome": "Prenota"}, {"fai": "compila", "voci": []}], {})
+ver(not f_ and d_.startswith("Errore: non capisco"), "un altro pulsante no: non fa niente", (f_, d_))
 f_, d_ = due_([{"fai": "clicca", "nome": "3. menu a tendina: Zona"}, {"fai": "scegli", "nome": "Zona", "testo": "Zona B"}], {"3. menu a tendina: Zona": _TENDINA})
 ver(len(f_) == 2 and d_.startswith("FATTI 2"), "anche se il nome e' la riga dell'elenco", (f_, d_))
 f_, d_ = due_([{"fai": "clicca", "nome": "Zona"}, {"fai": "scrivi", "nome": "Targa", "testo": "GU 482 KL"}], {"Zona": _TENDINA})

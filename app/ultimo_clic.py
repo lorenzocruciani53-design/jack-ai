@@ -402,10 +402,13 @@ def riepilogo(stato: dict, mano, bottone: str) -> dict:
     return dict(list((fuori if len(fuori) > 1 else {**fuori, **dopo}).items())[:14])
 
 
+_VA_AVANTI = re.compile(r"(?i)(?:avanti|next|weiter|siguiente|suivant|seguinte)\W{0,3}")
+
+
 def premilo(stato: dict, risposta, chiesto, gia_detto: bool) -> tuple[str, dict] | None:
     """Gliel'hanno detto e ha risposto lo stesso senza premerlo: lo preme l'app. Quello che prenota o manda solo dove poi il «si'» lo da' l'utente."""
-    if not gia_detto or not (voluto := quale(stato, risposta, chiesto) or _ancora_li(stato, chiesto)):
-        return None
+    if not (voluto := quale(stato, risposta, chiesto) or _ancora_li(stato, chiesto)) or not gia_detto and not _VA_AVANTI.fullmatch(voluto.strip()):
+        return None   # «Avanti» non manda via niente: lo preme subito, senza chiederlo prima a lei (27/12/2026)
     (dove, _pc, mano), elenco = _davanti(stato)
     if dove != "browser":   # i pulsanti di un programma non sono quelli di un sito: li' «Conferma prenotazione» la registra e basta
         return None if mai_salvato._PARTE.match(voluto) and not parole_pc.MANDA.search(voluto) else ("pc_clicca_elemento", {"nome": voluto, "spiegazione": "Premo l'ultimo pulsante"})

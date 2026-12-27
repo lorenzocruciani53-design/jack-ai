@@ -88,6 +88,9 @@ GESTI = {"type": "array", "minItems": 1, "maxItems": MASSIMO, "items": {"type": 
     "mi_aspetto": {"type": "string", "description": "la scritta che deve comparire: se non c'e' ci si ferma li'"}}, "required": ["fai"]}}
 
 
+_AVANTI = re.compile(r"(?i)(?:avanti|continua|prosegui|next|continue|weiter|siguiente|continuar|suivant|continuer|seguinte|avançar)\W{0,3}")
+
+
 def _dove(argomenti: dict) -> str:
     dove = str(argomenti.get("dove") or "").lower()
     if dove.startswith(("b", "si", "w", "pag")):  # browser, sito, web, pagina
@@ -406,10 +409,15 @@ async def esegui(stato: dict, argomenti: dict, uno, etichetta=None) -> str:
     salto = f"\n(Lasciati com'erano, perche' in «testo» non c'era niente da scriverci: {', '.join(f'«{v}»' for v in vuoti)}.)" if vuoti else ""
     salto += tornato + "".join(f"\n(Ho messo io {x}.)" for x in minuti)
     passi = [p for p in passi if not _niente_da_scrivere(p) and not _gia_lo_fa(p)] or passi
+    chiamate = []
     try:
-        chiamate = [chiamata(p, dove, argomenti.get("mano"), str(argomenti.get("pc") or "")) for p in passi]
+        for p in passi:
+            chiamate.append(chiamata(p, dove, argomenti.get("mano"), str(argomenti.get("pc") or "")))
     except ValueError as exc:
-        return f"Errore: {exc}. Non ho fatto niente: correggi e rifai."
+        if not (len(chiamate) == 1 and chiamate[0][0] == "pc_browser_clicca" and _AVANTI.fullmatch(str(chiamate[0][1].get("nome") or "").strip())):
+            return f"Errore: {exc}. Non ho fatto niente: correggi e rifai."
+        # «Avanti», e poi un gesto che non esiste: il primo era giusto, e i campi veri si vedono solo dopo. Buttata via tutta la fila, un'AI si e' messa a raccontare che cosa avrebbe premuto (27/12/2026).
+        salto += f"\n(Ho premuto solo «{chiamate[0][1]['nome']}». Il resto della fila non l'ho fatto: {exc}. I campi veri sono quelli che vedi adesso: rifai la fila coi loro nomi, «scrivi» per ognuno.)"
     # «clicca, nome: 5, testo: Mario»: e' la riga 5 dell'elenco che ha davanti adesso, e vuole scriverci (elenco_visto.py).
     chiamate = _intese(stato, chiamate)
     if letti := [i for i, c in enumerate(chiamate[:-1]) if _gia_letto(stato, c, chiamate[i + 1])]:
