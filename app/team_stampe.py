@@ -361,7 +361,7 @@ def pronta(chiesto, username: str) -> str:
     piatta = team_accanto.piatto(chiesto)
     if not _VUOLE.search(piatta) or _DA_SCRIVERE.search(piatta):
         return ""
-    t = team.di(username)
+    t = team.con_jack(username)
     if not t or not team.attivo(t):
         return ""
     cercate = {p for p in team_accanto.radici(piatta) if p not in {team_accanto.radice(x) for x in _PAROLE_MIE}}

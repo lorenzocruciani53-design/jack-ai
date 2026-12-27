@@ -111,6 +111,8 @@ async def api_team_azione(request: Request):
                                     str(body.get("modulo") or ""), str(body.get("livello") or ""))
         elif azione == "ruolo":
             await asyncio.to_thread(team.cambia_ruolo, user, str(body.get("persona") or ""), str(body.get("ruolo") or ""))
+        elif azione == "tipo":
+            await asyncio.to_thread(team.cambia_tipo, user, str(body.get("tipo") or ""))
         elif azione == "profilo":
             await asyncio.to_thread(team.cambia_profilo, user, str(body.get("testo") or ""))
         elif azione == "azienda":

@@ -69,15 +69,16 @@ def giro(seme, scelte):
         if sum(a_pagamento) > tetto:
             return f"seme {seme}: {sum(a_pagamento)} crediti in una settimana, il piano piu' alto ne ha {tetto}"
         for fine in {f for _, f, _, _ in presi}:
-            nelle_ore = sum(n for _, f, _, n in presi if f == fine)
-            if nelle_ore > max(C[p]["batteria"] for _, p in avuti):
+            # La scorta del Team non ha ore: quello che si usa li' lo ferma la settimana, qui sopra.
+            nelle_ore = sum(n for _, f, p, n in presi if f == fine and p != "plus_team")
+            if nelle_ore > max([C[p]["batteria"] for _, p in avuti if p != "plus_team"], default=0):
                 return f"seme {seme}: {nelle_ore} crediti nelle stesse sei ore"
     return ""
 
 
-male = [g for g in (giro(s, ["plus", "plus_potenziato", "pro", "max"]) for s in range(400)) if g]
+male = [g for g in (giro(s, ["plus", "plus_team", "plus_potenziato", "pro", "max"]) for s in range(400)) if g]
 chk("400 storie di cambi di piano a caso: mai piu' uso del piano piu' alto", not male, male[:3])
-male = [g for g in (giro(s, ["gratis", "plus", "plus_potenziato"]) for s in range(400, 800)) if g]
+male = [g for g in (giro(s, ["gratis", "plus", "plus_team", "plus_potenziato"]) for s in range(400, 800)) if g]
 chk("altre 400, passando anche da Gratis", not male, male[:3])
 
 # ================================================================ i casi veri
@@ -91,6 +92,14 @@ chk("ridato: l'uso di prima torna tutto", s["settimana_usati"] == 2100 and round
 for _ in range(20):
     passa(d, "plus"); s = passa(d, "plus_potenziato")
 chk("venti volte avanti e indietro: non cambia niente", s["settimana_usati"] == 2100 and round(s["batteria_usata"]) == 600, s)
+ORA[0], t = LUNEDI, {"_team": "t"}
+usa(t, "plus_team", 1500); s = passa(t, "plus_potenziato")
+chk("dalla scorta al posto potenziato: meta' delle ore libera, la settimana conta tutta", s["batteria_usata"] == 450 and s["settimana_usati"] == 1500, s)
+usa(t, "plus_potenziato", 5000)
+for via in ("plus_team", "gratis", "plus_team"):
+    passa(t, via); s = passa(t, "plus_potenziato")
+    chk(f"finite le ore, passare da {via} e tornare non le ricarica", s["batteria_usata"] >= 900, s)
+ORA[0] = LUNEDI + 14 * 3600
 passa(d, "plus"); ORA[0] += 7 * 3600
 s = passa(d, "plus_potenziato")
 chk("intanto sono ripartite le ore: ripartono anche dopo, la settimana no", s["batteria_usata"] == 0 and s["settimana_usati"] == 2100, s)
@@ -99,21 +108,21 @@ s = passa(d, "plus_potenziato")
 chk("settimana nuova: si riparte da zero", s["settimana_usati"] == 0 and s["batteria_usata"] == 0 and "alto" not in s, s)
 
 ORA[0], d = LUNEDI, {}
-abbonato(d, "sub_1", "max"); usa(d, "max", 2000)
+abbonato(d, "sub_1", "max"); usa(d, "max", 3400)
 abbonato(d, "sub_1", "plus"); s = passa(d, "plus")
-chk("da Max a Plus: la stessa percentuale", s["settimana_usati"] == 300, s)
+chk("da Max a Plus: la stessa percentuale", s["settimana_usati"] == 360, s)
 usa(d, "plus", 100)
 abbonato(d, "sub_1", "max"); s = passa(d, "max")
-chk("di nuovo Max con lo stesso abbonamento: conta quello che ha usato davvero", s["settimana_usati"] == 2000, s)  # le ore di Plus erano gia' piene
+chk("di nuovo Max con lo stesso abbonamento: conta quello che ha usato davvero", s["settimana_usati"] == 3500, s)
 
 ORA[0], d = LUNEDI, {}
-s = usa(d, "plus", 300) and passa(d, "gratis")
+s = usa(d, "plus", 360) and passa(d, "gratis")
 chk("prova finita: Gratis alla stessa percentuale", s["settimana_usati"] == 70, s)
 abbonato(d, "sub_2", "plus"); s = passa(d, "plus")
 chk("poi si abbona: ha pagato, ricomincia da quello che si vede", s["settimana_usati"] == 70 and "alto" not in s, s)
 
 ORA[0], d = LUNEDI, {}
-abbonato(d, "sub_3", "pro"); usa(d, "pro", 1100); ORA[0] += 7 * 3600; usa(d, "pro", 1100)
+abbonato(d, "sub_3", "pro"); usa(d, "pro", 1700); ORA[0] += 7 * 3600; usa(d, "pro", 1700)
 d["_abbonamento"]["stato"] = "canceled"; s = passa(d, "gratis")
 chk("abbonamento finito: torna a Gratis", s["settimana_usati"] == 140, s)
 nuovo = {**d, "_crediti": dict(s)}
@@ -121,7 +130,7 @@ abbonato(nuovo, "sub_4", "pro"); s = passa(nuovo, "pro")
 chk("un abbonamento nuovo, pagato: limiti suoi", s["settimana_usati"] == 140, s)
 crediti.segna_reso(d)
 abbonato(d, "sub_5", "pro"); s = passa(d, "pro")
-chk("ma se di quello di prima ha riavuto i soldi: l'uso della settimana resta", s["settimana_usati"] == 2200, s)
+chk("ma se di quello di prima ha riavuto i soldi: l'uso della settimana resta", s["settimana_usati"] == 3400, s)
 d["_abbonamento"]["stato"] = "canceled"; passa(d, "gratis"); ORA[0] += 7 * 86400
 abbonato(d, "sub_6", "pro"); s = passa(d, "pro")
 chk("la settimana dopo riparte per tutti", s["settimana_usati"] == 0, s)

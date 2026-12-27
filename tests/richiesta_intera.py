@@ -2,6 +2,7 @@
 
     r, volte = jack(Sito(), "Prenotami...", [("pc_browser_apri", {...})], "Fatto.")      # volte[-1] = quello che ha visto l'AI l'ultima volta
 """
+import datetime
 import os
 import pathlib
 import re  # noqa: F401
@@ -27,6 +28,39 @@ esiti = []
 def ver(c, nome, extra=""):
     esiti.append(bool(c))
     print(("OK   " if c else "FAIL ") + nome + ("" if c else f"   -> {str(extra)[:1800]}"), flush=True)
+
+
+_DATA, _DATA_ORA = datetime.date, datetime.datetime
+
+
+def oggi_e(anno: int = 0, mese: int = 1, giorno: int = 1) -> None:
+    """Per Jack oggi e' quel giorno (senza niente: quello vero). Una prova con delle date scritte deve reggere anche a Capodanno, e quando quelle date sono passate (26/12/2026)."""
+    if not anno:
+        datetime.date, datetime.datetime = _DATA, _DATA_ORA
+        return
+
+    class Comincia(type):
+        def __instancecheck__(cls, x):
+            return isinstance(x, cls.vera)
+
+    class Data(_DATA, metaclass=Comincia):
+        vera = _DATA
+
+        @classmethod
+        def today(cls):
+            return _DATA(anno, mese, giorno)
+
+    class DataOra(_DATA_ORA, metaclass=Comincia):
+        vera = _DATA_ORA
+
+        @classmethod
+        def now(cls, tz=None):
+            return _DATA_ORA.combine(_DATA(anno, mese, giorno), _DATA_ORA.now(tz).time(), tzinfo=tz)
+
+        @classmethod
+        def today(cls):
+            return cls.now()
+    datetime.date, datetime.datetime = Data, DataOra
 
 
 ARRIVATI, FATTI = [], []

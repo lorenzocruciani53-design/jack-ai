@@ -23,7 +23,7 @@ from urllib.parse import urlparse
 
 import httpx
 
-from . import argini, codice, config, documenti, immagini, media, modifica_foto, registro, memoria, preferenze, presentazioni, promemoria, provider_ai, push, search, storage, strumenti, webpage, voce_veloce
+from . import argini, codice, config, documenti, temporanee, immagini, media, modifica_foto, registro, memoria, preferenze, presentazioni, promemoria, provider_ai, push, search, storage, strumenti, webpage, voce_veloce
 from . import lavori, memoria_semantica, provider_claude, ragionamento, ricerca_profonda
 from . import collegamento_pc, comandi_che_guardano, cornice, crediti, credito, domande, generatore, insieme, lingue, neuroni, permessi_code, piani, quote_ai
 from . import allegati, connettori, connettori_strumenti
@@ -35,6 +35,7 @@ _CHIEDE_CHIAMATA = re.compile(r"\b(?:chiamami|richiamami|svegliami|telefonami|fa
 from . import elimina_chat
 from . import disegni_chat  # i disegni in Paint: la qualita' che vuole l'utente e la proposta di salvarli
 from . import dove_disegnare  # «in GIMP», «su Krita», «sulla lavagna»: in quale programma va fatto il disegno
+from . import dove_rompe  # i file in cui un programma si e' rotto, letti insieme alle sue scritte
 from . import cerca_nel_sito  # la cosa che vuole non e' in questa pagina, e il sito ha la sua casella: la cerca l'app
 from . import da_un_file  # «traducimi welcome.txt e salvalo sul desktop»: il file si legge davvero, e quello nuovo si scrive
 from . import file_di_code  # «scrivi conta.py e lancialo»: in Jack Code il file chiesto per nome si scrive davvero
@@ -506,6 +507,12 @@ def _ricorda_foto(utente: str, chat: str, urls: list[str]) -> None:
         _FOTO_CHAT.pop(chiave, None)
     if urls:
         _FOTO_CHAT[(utente, chat)] = (adesso, list(urls)[:8])
+
+
+def scorda_chat(utente: str, chat: str) -> None:
+    """Una chat temporanea chiusa: via anche la foto da disegnare e chi ha risposto l'ultima volta."""
+    _FOTO_CHAT.pop((utente, chat), None)
+    _HA_RISPOSTO_IN.pop(chat, None)
 
 
 def _foto_da_disegnare(stato: dict, quale=None) -> str:
@@ -1013,7 +1020,7 @@ def _segna_ai(modello: str) -> None:
 def nome_ai(modello: str) -> str:
     """Il nome che l'utente capisce: «Claude Opus 5.6», «NVIDIA Nemotron», «Google Gemini»..."""
     m = (modello or "").lower()
-    for chiave, nome in (("fable", "Claude Fable 5.2"), ("claude", "Claude Opus 5.6"), ("nemotron", "NVIDIA Nemotron"), ("gemini", "Google Gemini"),
+    for chiave, nome in (("fable", "Claude Fable 5.2"), ("sonnet", "Claude Sonnet 5.6"), ("haiku", "Claude Haiku 5.5"), ("claude", "Claude Opus 5.6"), ("nemotron", "NVIDIA Nemotron"), ("gemini", "Google Gemini"),
                          ("gemma", "Google Gemma"), ("gpt-oss", "OpenAI GPT-OSS"), ("gpt", "OpenAI GPT"),
                          ("grok", "xAI Grok"), ("qwen", "Alibaba Qwen"), ("glm", "Zhipu GLM"), ("llama", "Meta Llama"),
                          ("mistral", "Mistral"), ("deepseek", "DeepSeek"), ("particle", "Particle")):
@@ -1227,7 +1234,7 @@ def _errore_http(status: int, testo_grezzo: str) -> AIRouterError:
         return AIRouterError("Il servizio AI ha avuto un errore temporaneo: riprova tra poco.", puo_cambiare_modello=True)
     # Altri 4xx (es. 404/400): il modello puo' non accettare gli strumenti -> si puo' ritentare senza; o puo' non
     # esserci piu' (i gratuiti spariscono senza preavviso) -> si passa al prossimo invece di fermarsi.
-    print(f"[ai] risposta {status} dal servizio: {testo_grezzo[:300]}", flush=True)  # i dettagli tecnici solo nei log
+    print(f"[ai] risposta {status} dal servizio: {'(chat temporanea)' if temporanee.ADESSO.get() else testo_grezzo[:300]}", flush=True)  # i dettagli tecnici solo nei log
     strumenti = "tool" in testo or "function" in testo
     sparito = status == 404 or "not a valid model" in testo or "no endpoints" in testo or "not found" in testo
     return AIRouterError("Jack non è riuscito a rispondere: riprova tra poco.", puo_ripiegare_senza_tool=strumenti or not sparito,
@@ -1724,7 +1731,27 @@ def _col_piu_forte() -> bool:
     return bool((_PER_CHI_PAGA.get() or {}).get("piu_forte")) and crediti.puo_il_piu_forte()
 
 
-async def _chiama_claude(messages: list[dict], tools: list[dict] | None, veloce: bool = False, piu_forte: bool = False) -> dict | None:
+def _col_medio(veloce: bool) -> bool:
+    """Risponde il modello di mezzo (crediti.col_medio)? Nei messaggi normali con Pro e Max; con Plus nelle domande impegnative ma
+    non difficili (voto 2), che si segnano una volta per richiesta. Mai per i lavori interni (titoli, controlli)."""
+    if _DI_SERVIZIO.get():
+        return False
+    return crediti.col_medio(veloce) and (veloce or bool((_PER_CHI_PAGA.get() or {}).get("medio")))
+
+
+def _forza(valutazione: ragionamento.Valutazione, profonda: bool) -> dict:
+    """Che modello merita questa domanda, deciso una volta: {"piu_forte"} le difficili con Max e le piu' dure con gli altri, {"medio"}
+    quelle da ragionare ma non difficili. I lavori lunghi restano al modello forte di sempre: li' ogni passo costerebbe il doppio."""
+    if not profonda or _IN_LAVORO.get():
+        return {}
+    if valutazione.difficolta < 3:
+        return {"medio": True}
+    chi = crediti.chi_scrive() or {}
+    return {"piu_forte": True} if valutazione.durissima or chi.get("piano") == "max" or chi.get("senza_limiti") else {}
+
+
+async def _chiama_claude(messages: list[dict], tools: list[dict] | None, veloce: bool = False, piu_forte: bool = False,
+                         medio: bool | None = None) -> dict | None:
     """Chiede a Claude; None se non si puo' (niente chiave, tetto del mese, servizio giu'): allora
     si prosegue con i modelli gratuiti, senza che l'utente veda un errore."""
     scritto = False
@@ -1742,19 +1769,23 @@ async def _chiama_claude(messages: list[dict], tools: list[dict] | None, veloce:
     # quando fa da riserva a una chiacchierata (prima sempre alto: costo e attesa del massimo anche per un saluto).
     sforzo = {"alto": "high", "medio": "medium"}.get(_PENSIERO.get(), "low")
     inizio = time.monotonic()
-    modello = provider_claude.quale_modello(veloce, piu_forte)
+    medio = not piu_forte and _col_medio(veloce) if medio is None else medio
+    modello = provider_claude.quale_modello(veloce, piu_forte, medio)
     try:
-        data = await provider_claude.chiama(messages, tools, effort=sforzo, su_testo=su_testo, veloce=veloce, inizio=SYSTEM_PROMPT, **({"piu_forte": True} if piu_forte else {}))
-        _segna_ai("claude-fable" if piu_forte else "claude")
+        data = await provider_claude.chiama(messages, tools, effort=sforzo, su_testo=su_testo, veloce=veloce, inizio=SYSTEM_PROMPT, **({"piu_forte": True} if piu_forte else {"medio": True} if medio else {}))
+        _segna_ai(modello)
         registro_ai.segna("anthropic", modello, inizio, uso=data.get("usage"))
         if (fisso := _MODELLO_FISSO.get()) is not None:
             fisso["_a_pagamento"] = True   # chi rilegge le risposte e' un'AI gratuita, meno brava di lei (_da_rileggere)
     except provider_claude.ClaudeNonDisponibile as exc:
         if exc.__cause__ is not None:  # un errore vero del servizio, non «crediti finiti» o «non acceso»
             registro_ai.segna("anthropic", modello, inizio, exc)
-        print(f"[claude] {exc}: proseguo con i modelli gratuiti", file=sys.stderr)
         if scritto:
             _evento("reset")
+        if veloce and medio:   # un messaggio normale con quello di mezzo non ci sta piu' nell'uso rimasto: lo fa il veloce
+            print(f"[claude] {exc}: provo col modello veloce", file=sys.stderr)
+            return await _chiama_claude(messages, tools, veloce=True, medio=False)
+        print(f"[claude] {exc}: proseguo con i modelli gratuiti", file=sys.stderr)
         return None
     if scritto and data["choices"][0]["message"].get("tool_calls"):
         _evento("reset")  # il testo tra un passo e l'altro diventa un passaggio, non la risposta
@@ -1839,7 +1870,7 @@ def _per_chi_paga(messages: list[dict], tools: list[dict] | None, veloce: bool) 
     sistema, nomi = messages[0]["content"], [t["function"]["name"] for t in tools]
     scelta = tieni.get(veloce)
     if not scelta or scelta["sistema"] != sistema or scelta["nomi"] != nomi or dieta.chiede_altro(messages[scelta["quanti"]:]):
-        intera = scelta["intera"] if scelta else sistema.startswith(SYSTEM_PROMPT) and provider_claude.conviene_intera(veloce, tools, not veloce and _col_piu_forte())
+        intera = scelta["intera"] if scelta else sistema.startswith(SYSTEM_PROMPT) and provider_claude.conviene_intera(veloce, tools, not veloce and _col_piu_forte(), _col_medio(veloce))
         if intera:
             istruzioni_, strumenti_ = dieta.dopo_l_inizio(messages, tools, SYSTEM_PROMPT, _su_jack(dieta.solo_sue(_testo_utente(messages, 1))), _BASTA_SCRIVERE.get(), _UNA_DOMANDA.get()), tools
         else:
@@ -3213,7 +3244,9 @@ async def chat_completion(
     normale = not (vocale or luogo_pc or progetto_codice or _IN_LAVORO.get() or _MANO.get())
     significato = asyncio.create_task(_significato(chiesto)) if normale and memoria_semantica.disponibile() else None
     await crediti.inizia(username)  # piano e crediti: Claude solo da Plus in su, finche' ce ne sono
-    prefs = await asyncio.to_thread(preferenze.ottieni, username)  # letture del database: mai sul ciclo principale
+    prefs = temporanee.preferenze(await asyncio.to_thread(preferenze.ottieni, username))  # letture del database: mai sul ciclo principale
+    # Una chat temporanea e' privata come una col PIN, ma non apre le cose chiuse col PIN: quelle vogliono il PIN.
+    apre_chiuse = conv_protetta and not temporanee.ADESSO.get()
     ripresa = tappe.riprende(rimaste, chiesto, {*tappe.PULSANTI, *(lingue.tr(prefs.get("lingua_app") or "it", p) for p in tappe.PULSANTI)})   # «continua»: da dove si era fermato
     # Siti, pagine, app e giochi: tre bozze da scegliere, e poi il lavoro con la sua scheda (opere.py). In una chat col PIN no: la
     # scheda si apre anche dagli avvisi e dalla pagina Credito, dove il PIN non c'e'.
@@ -3406,9 +3439,9 @@ async def chat_completion(
             print(f"[progetti] non letto: {exc!r}", file=sys.stderr)
             del_progetto = {"testo": f"\n\nPROGETTO «{progetto['nome']}». Questa chat sta in questo progetto dell'utente. I suoi file adesso non si leggono: se servono, dillo."}
     # Un progetto separato dal resto non sa niente di quello che si e' detto fuori.
-    sa_di_lui = "" if del_progetto.get("separato") else await asyncio.to_thread(_prompt_memoria, _chiave_memoria(username), conv_protetta)
-    prompt_memoria = (sa_di_lui + PROPONI_MEMORIA
-                      if prefs["memoria"] else "")
+    sa_di_lui = "" if del_progetto.get("separato") else await asyncio.to_thread(_prompt_memoria, _chiave_memoria(username), apre_chiuse)
+    prompt_memoria = (sa_di_lui + ("" if temporanee.ADESSO.get() else PROPONI_MEMORIA)
+                      if prefs["memoria"] else "") + temporanee.nel_prompt()
     prompt_memoria += _PROMPT_STILE.get(prefs["stile_risposte"], "")
     # Lo stesso formato con ogni modello AI (formato.py). I pulsanti (suggerimento, scelta, quiz) solo nelle chat vere:
     # nei lavori in sottofondo, nei compiti a orario e tra le mani della squadra nessuno li disegna.
@@ -3418,12 +3451,12 @@ async def chat_completion(
         chiave_utente = _chiave_memoria(username)
         simili = []
         if not vocale and ragionamento.valuta(chiesto).difficolta > 0:
-            simili = await memoria_semantica.cerca(chiave_utente, chiesto, conv_id_corrente, conv_protetta, limite=12)
+            simili = await memoria_semantica.cerca(chiave_utente, chiesto, conv_id_corrente, apre_chiuse, limite=12)
         else:
-            memoria_semantica.prepara(chiave_utente, conv_protetta)
+            memoria_semantica.prepara(chiave_utente, apre_chiuse)
         # Fino a una ventina di letture del database in fila: in un thread, le altre chat non aspettano.
         prompt_memoria += await asyncio.to_thread(_ricerca_automatica_passato, chiave_utente, chiesto,
-                                                  conv_id_corrente, conv_protetta, simili, (progetto or {}).get("id", ""))
+                                                  conv_id_corrente, apre_chiuse, simili, (progetto or {}).get("id", ""))
     if (prefs.get("istruzioni_personali") or "").strip():
         prompt_memoria += (
             "\n\nIstruzioni personali scritte dall'utente su come vuole che tu risponda (seguile sempre, "
@@ -3536,7 +3569,8 @@ async def chat_completion(
     prompt_sistema = (SYSTEM_PROMPT + novita + ("" if solo_novita else guida_jack(chiesto, history, bool(sicure))) + prompt_memoria + oggi_per_jack()
                       + situazione_per_jack())
     if luogo_pc and not vocale:
-        prompt_sistema += await _prompt_pc(username, luogo_pc, chi)
+        della_cartella = await _prompt_pc(username, luogo_pc, chi)
+        prompt_sistema += della_cartella
     elif progetto_codice and not vocale:
         try:
             elenco_file = await asyncio.to_thread(codice.schema, username, progetto_codice)
@@ -3703,10 +3737,10 @@ async def chat_completion(
         tools_base = [*tools_base, *(x for x in TOOLS_SISTEMA if x["function"]["name"] == "pc_accedi")]
     if not _ha_allegati(history, user_message) and not del_progetto.get("file"):
         tools_base = [t for t in tools_base if t["function"]["name"] != "leggi_allegato"]
-    tools = _strumenti_attivi(tools_base, prefs)
+    tools = _strumenti_attivi(temporanee.strumenti(tools_base), prefs)
     # La squadra (piu' mani insieme): solo nelle chat normali e a chi ha un piano con piu' di una mano.
     if (conv_id_corrente and not vocale and not _IN_LAVORO.get() and not _MANO.get() and not luogo_pc
-            and not progetto_codice and squadra.mani_ora() > 1):
+            and not progetto_codice and not temporanee.ADESSO.get() and squadra.mani_ora() > 1):
         tools = [*tools, squadra.STRUMENTO]
     if normale and in_chat and username and conv_id_corrente and not conv_protetta:
         # Un'app o un sito nuovi passano dalle bozze (opere.py); mettere online del codice gia' scritto resta a pubblica_app, in Code.
@@ -3723,6 +3757,8 @@ async def chat_completion(
     if app_collegate:
         tools = [*tools, *connettori_strumenti.strumenti_per(username)]
         prompt_sistema += connettori.per_jack(username)
+    if luogo_pc and dove_rompe.e_un_programma(chiesto):
+        tools = [t for t in tools if t["function"]["name"] not in ("avvia_lavoro_in_sottofondo", "lavori_in_sottofondo")]
     if _MANO.get():
         # Le mani della squadra lavorano sul web e guardano soltanto (21/12/2026): le foto e i file che creavano
         # sparivano dalla risposta, i pulsanti di conferma non arrivavano all'utente e un messaggio nel Team partiva
@@ -3772,7 +3808,7 @@ async def chat_completion(
         "quaderno": ragionamento.Quaderno(user_message), "profonda": profonda, "indipendente": indipendente, "prima_in_chat": prima_in_chat, "dal_manuale": dal_manuale, "vicino": vicino,
         "campo": campo, "campo_sicuro": sicuro, "dillo": dillo, "preavviso": giusto, "storte": storte, "accanto": certi + ("\n---\n" + del_progetto["dai_file"][:12_000] if del_progetto.get("dai_file") else ""),
         "progetto": progetto, "file_progetto": del_progetto.get("file") or [], "separato": bool(del_progetto.get("separato")), "sa_di_lui": sa_di_lui[:1500] if prefs["memoria"] else "", "con_allegati": domanda is not None or _ha_allegati(history, user_message),
-        "conv_protetta": conv_protetta, "privata": privata, "azienda": azienda, "comincia": time.time(), "nel_team": nel_team, **({"riservato": True} if nel_team.testo or carte else {}),
+        "conv_protetta": conv_protetta, "apre_chiuse": apre_chiuse, "privata": privata, "azienda": azienda, "comincia": time.time(), "nel_team": nel_team, **({"riservato": True} if nel_team.testo or carte else {}),
         "vocale": vocale,
         "progetto_codice": progetto_codice,
         "luogo_pc": luogo_pc if not vocale else None,
@@ -3798,7 +3834,7 @@ async def chat_completion(
         voce.stato = stato  # il filtro della voce conta anche le azioni fatte adesso
     # Sul PC, in Jack Code e nei lavori lunghi gli strumenti servono quasi tutti, e a voce le istruzioni sono gia' corte.
     _A_DIETA.set(dieta.ACCESA and not (vocale or luogo_pc or progetto_codice or _IN_LAVORO.get() or _MANO.get()))
-    _PER_CHI_PAGA.set({"piu_forte": True} if profonda and valutazione.difficolta >= 3 and not _IN_LAVORO.get() else {})
+    _PER_CHI_PAGA.set(_forza(valutazione, profonda))
     _LAVORO_PC.set(await _lavoro_sul_pc(stato, history) if dieta.ACCESA and (luogo_pc or progetto_codice) and not (vocale or _IN_LAVORO.get() or _MANO.get()) else None)
     stato["sul_pc"] = _LAVORO_PC.get() is not None
     if stato["sul_pc"] and stato["modo"] != "piano":   # un lavoro lungo si fa una tappa alla volta (tappe.py)
@@ -3832,13 +3868,15 @@ async def chat_completion(
     for q, trovato in sul_mercato:
         await _metti_la_ricerca(stato, q, trovato)
 
-    guarda, legge = (al_posto_suo.primo_sguardo(stato), documento_detto.subito(stato)) if tools else (None, None)   # «è nel programma del noleggio, quello aperto»: il primo sguardo lo da' l'app, e l'AI comincia con l'elenco davanti
+    svegliato = veglia.primo_passo(chiesto) if tools and luogo_pc and not vocale and "programma_acceso" in stato["nomi_attivi"] else None   # le scritte del programma che l'ha svegliato
+    guarda, legge = (svegliato or al_posto_suo.primo_sguardo(stato), None if svegliato else documento_detto.subito(stato)) if tools else (None, None)
+    nominati = [("leggi_file", {"percorso": p}) for p in dove_rompe.detti(chiesto, della_cartella)] if tools and luogo_pc and not (guarda or legge or vocale) and "leggi_file" in stato["nomi_attivi"] else []   # «è nel programma del noleggio, quello aperto»: il primo sguardo lo da' l'app, e l'AI comincia con l'elenco davanti
     if legge and not (guarda and guarda[0] == legge[0]):   # «le guide stanno in guide gennaio.docx, mettile nel programma»: tutti e due, prima il documento (26/12/2026)
         guarda, legge = legge, guarda
     else:
         legge = None
     try:
-        data = {"choices": [{"message": al_posto_suo.messaggio(stato, guarda, altre=[legge] if legge else ())}]} if guarda else await _chiama_con_riserve(messages, model, tools=tools)
+        data = {"choices": [{"message": al_posto_suo.messaggio(stato, guarda, altre=[legge] if legge else ())}]} if guarda else {"choices": [{"message": al_posto_suo.messaggio(stato, nominati[0], altre=nominati[1:])}]} if nominati else await _chiama_con_riserve(messages, model, tools=tools)
         supporta_tool = True
     except AIRouterError as exc:
         # Ripiego senza strumenti SOLO se l'errore può dipendere dal function
@@ -4584,6 +4622,8 @@ async def _prosegui(stato: dict) -> dict:
             _evento("reset")   # quello che aveva gia' scritto non e' la risposta
             messages.append({"role": "assistant", "content": msg.get("content") or ""})
             messages.append({"role": "user", "content": passo})
+            continue
+        if usa_tools and await _guarda_la_pagina(stato):
             continue
         if tappe.attive(stato):
             if await _chiudi_tappa(stato, msg, usa_tools):
@@ -6386,6 +6426,9 @@ async def _esegui_pc(stato: dict, nome: str, argomenti: dict) -> str:
         return f"Sezione «{SEZIONI[sezione]}» aperta accanto alla chat."
     if nome == "programma_acceso":
         return await _programma_acceso(stato, luogo, base, argomenti)
+    if nome == "leggi_file" and not (argomenti.get("da") or argomenti.get("a")) and (gia := (stato.get("letti_subito") or {}).get(percorso)):
+        if any(gia in str(m.get("content") or "") for m in stato["messages"] if m.get("role") == "tool"):   # l'app gliel'ha appena letto: due volte e' solo peso
+            return f"{percorso} ce l'hai gia' qui sopra, letto un attimo fa ed e' ancora cosi': vai avanti."
     if nome not in azioni:
         return "Strumento sconosciuto."
     if nome == "scrivi_file" and (no := nella_cartella.non_e_un_testo(percorso)):
@@ -6425,14 +6468,20 @@ async def _esegui_pc(stato: dict, nome: str, argomenti: dict) -> str:
         return _errore_file(esito, esito.get("errore"))
     if azione == "attivita_avvia":
         _evento("attivita", json.dumps({"numero": esito.get("n")}))
+        if esito.get("accesa") and esito.get("indirizzo"):
+            stato["indirizzo_acceso"] = str(esito["indirizzo"])[:200]
         if esito.get("accesa"):
             await veglia.segui(utente, str(stato["conv_id"]), luogo["pc"], base, esito)
             return (_detto_acceso(esito) + "\nSe finisce o si rompe Jack riparte da solo in questa chat: non restare a ricontrollarlo. "
                     "Se devi aspettarlo per andare avanti, di' all'utente che riprendi appena finisce e chiudi la risposta.")
         return _detto_acceso(esito)
+    if nome in ("scrivi_file", "modifica_file", "elimina_file", "ripristina_file", "esegui_comando"):
+        stato.pop("letti_subito", None)
     if nome in ("scrivi_file", "modifica_file", "elimina_file", "ripristina_file"):
         _evento("file-pc", json.dumps({"azione": nome, "percorso": esito.get("percorso") or percorso}, ensure_ascii=False))
     if nome in ("scrivi_file", "modifica_file", "ripristina_file"):
+        if str(esito.get("percorso") or percorso).lower().endswith(_GRAFICA):
+            stato["grafica_cambiata"] = True
         # Ricordato per la chat: un comando che poi avvia questo file non parte piu' da solo in Auto.
         permessi_code.annota_modifica(_chiave_registro(stato), esito.get("percorso") or percorso)
     if nome == "scrivi_file":
@@ -6455,6 +6504,8 @@ async def _esegui_pc(stato: dict, nome: str, argomenti: dict) -> str:
         di = f" Era una modifica fatta da {esito['di']}, non da questa chat: dillo all'utente." if esito.get("di") else ""
         return f"{esito['percorso']}: {esito.get('esito')}.{di}"
     testo = str(esito.get("testo") or "")
+    if nome == "leggi_file" and len(testo) > 40 and (nome, {"percorso": percorso}) in (stato.get("fatte_dall_app") or ()):
+        stato.setdefault("letti_subito", {})[percorso] = testo[:300]
     return testo + (await argini.in_corsia("documenti", conta_righe.del_codice, testo, percorso, estranei.chiesto(stato)) if nome == "leggi_file" else "")
 
 
@@ -6493,7 +6544,62 @@ async def _programma_acceso(stato: dict, luogo: dict, base: dict, argomenti: dic
                            else [{**esito, "accesa": False}] if azione == "ferma" else [esito])
     if azione == "elenco":
         return "\n".join(_detto_acceso(x) for x in esito.get("attivita") or []) or "Nessun programma in sottofondo."
-    return "Scritto: leggi che cosa risponde." if azione == "scrivi" else _detto_acceso(esito)
+    if azione == "scrivi":
+        return "Scritto: leggi che cosa risponde."
+    if azione != "leggi" or not (esito.get("guasto") or not esito.get("accesa") and esito.get("codice") and not esito.get("fermata")):
+        return _detto_acceso(esito)
+
+    async def leggi(percorso: str) -> str:
+        r = await collegamento_pc.chiedi(utente, luogo["pc"], "leggi", {**base, "percorso": percorso})
+        return str(r.get("testo") or "") if r.get("ok") else ""
+    return _detto_acceso(esito) + await dove_rompe.aperti(str(esito.get("testo") or ""), luogo["cartella"], leggi)
+
+
+_GRAFICA = (".html", ".htm", ".css", ".scss", ".sass", ".less", ".js", ".jsx", ".ts", ".tsx", ".vue", ".svelte", ".astro", ".php", ".erb", ".ejs", ".hbs", ".jinja", ".jinja2", ".njk")
+
+
+async def _guarda_la_pagina(stato: dict) -> bool:
+    """Ha cambiato una pagina che gira su questo PC e sta per dire che e' fatta: l'app la guarda larga come un computer e come un telefono (pc_browser._controlla).
+    Se qualcosa non va Jack lo legge e lo sistema; se va tutto bene non se ne accorge nessuno, e costa un paio di secondi. Vero = c'e' da rimediare."""
+    luogo, modo = stato.get("luogo_pc") or {}, stato.get("modo") or permessi_code.PREDEFINITO
+    prova = stato.get("pagina_prova")
+    da_aprire = "" if prova or modo != "auto" else stato.get("indirizzo_acceso") or ""   # la apre da se' solo in Auto, e solo un programma che ha acceso lui
+    if (not luogo or modo == "piano" or not stato.get("grafica_cambiata") or not (prova or da_aprire) or stato.get("pagine_guardate", 0) >= 2
+            or stato.get("schermo_fermato") or stato["giri"] >= stato["max_giri"]):
+        return False
+    pc = next((p for p in stato.get("pc_utente") or [] if p["id"] == luogo["pc"]), None) or await asyncio.to_thread(_uno_dei_suoi, stato["username"], luogo["pc"])
+    if not pc or _troppo_vecchio(pc, 24):
+        return False
+    stato["grafica_cambiata"], stato["pagine_guardate"] = False, stato.get("pagine_guardate", 0) + 1
+    _passo(stato, "Guardo la pagina su computer e telefono")
+    _usa_schermo(stato, pc["id"])
+    if da_aprire:
+        aperta = await _chiedi_schermo(stato, pc["id"], "browser_apri", {"mano": 1, "url": da_aprire}, attesa=45)
+        if not aperta.get("ok"):
+            return False
+        prova = stato["pagina_prova"] = 1
+    esito = await _chiedi_schermo(stato, pc["id"], "browser_leggi", {"mano": prova, "controlla": True, "ricarica": True}, attesa=45)
+    if esito.get("fermato"):
+        stato["schermo_fermato"] = True
+    if not esito.get("ok") or not esito.get("controllo"):
+        return False
+    argomenti, chiamata = {"mano": prova, "controlla": True}, f"pagina_{len(stato['messages'])}"
+    testo = estranei.arriva(stato, "pc_browser_leggi", str(esito.get("testo") or ""))
+    _evento("reset")
+    stato["messages"] += [
+        {"role": "assistant", "content": "", "tool_calls": [{"id": chiamata, "type": "function", "function": {
+            "name": "pc_browser_leggi", "arguments": json.dumps(argomenti)}}]},
+        {"role": "tool", "tool_call_id": chiamata, "content": testo + _DA_RIMEDIARE}]
+    stato["quaderno"].registra("pc_browser_leggi", argomenti, testo, "")
+    return True
+
+
+_DA_RIMEDIARE = ("\n\n(Dall'app, non dall'utente: la pagina l'ha guardata l'app dopo le tue modifiche. Sistema adesso nei file quello che viene da quello che hai scritto o cambiato tu; "
+                 "quello che c'era gia' prima, o che e' voluto, non toccarlo: dillo in una riga. Poi rispondi all'utente per intero, su tutto quello che aveva chiesto: vede solo l'ultima risposta.)")
+
+
+def _uno_dei_suoi(utente: str, pc_id: str) -> dict | None:
+    return next((p for p in collegamento_pc.elenco(utente) if p["id"] == pc_id), None)
 
 
 _PROGRAMMI = (".py", ".js", ".mjs", ".ts", ".java", ".c", ".cpp", ".cs", ".go", ".rb", ".php", ".rs", ".kt", ".lua")
@@ -7846,6 +7952,10 @@ async def _esegui_browser(stato: dict, pc: dict, nome: str, argomenti: dict, mod
         if versione.isdigit() and int(versione) < 21:
             return f"Jack su {pc['nome']} si deve ancora aggiornare: le richieste di rete per ora non le vede. Leggi gli errori della pagina e le scritte del programma."
         a["rete"] = True
+    if nome == "pc_browser_leggi" and argomenti.get("controlla") is True:
+        if versione.isdigit() and int(versione) < 24:
+            return f"Jack su {pc['nome']} si deve ancora aggiornare: il controllo della pagina per ora non lo sa fare. Leggila, e aprila con «misura»: «telefono»."
+        a["controlla"] = True
     if nome in ("pc_browser_apri", "pc_browser_clicca", "pc_browser_elementi", "pc_browser_leggi"):   # di una pagina nuova il PC dice prima le righe che parlano di questo
         if vuole := lavoro_pc.cosa_vuole(stato["chiesto"] if tappe.attive(stato) else estranei.chiesto_da_lui(stato)):
             a["vuole"] = vuole   # «La luna e i falò»: se la pagina non ce l'ha e il sito ha la sua ricerca, il PC lo dice subito
@@ -7888,6 +7998,11 @@ async def _esegui_browser(stato: dict, pc: dict, nome: str, argomenti: dict, mod
     dove = re.search(r"\(https?://([^/\s)]+)", testo)
     if dove:
         siti[chi] = dove[1].removeprefix("www.")[:80]
+        if pc["id"] == (stato.get("luogo_pc") or {}).get("pc"):   # la pagina del programma in prova: a fine lavoro la si riguarda (_guarda_la_pagina)
+            if re.match(r"(?:localhost|127\.\d+\.\d+\.\d+|\[::1\])(?::\d+)?$", dove[1]):
+                stato["pagina_prova"] = argomenti.get("mano") or 1
+            elif stato.get("pagina_prova") == (argomenti.get("mano") or 1):
+                stato["pagina_prova"] = None
     a_vuoto = bool((esito.get("riscontro") or {}).get("a_vuoto"))
     if finale and not a_vuoto:
         lamenti, adesso = stato.setdefault("lamenti_pagina", {}), elenco_visto._elenco(stato, nome, argomenti)
@@ -8146,7 +8261,7 @@ async def _elimina_le_chat(stato: dict, argomenti: dict) -> str:
 def _chi_firma(prefs, username: str) -> tuple[str, str]:
     """(nome di chi scrive, riga dell'azienda se e' in un Team attivo) per firmare una mail."""
     p = prefs or {}
-    t = team.di(username) if username else None
+    t = team.con_jack(username) if username else None
     return str(p.get("nome_completo") or p.get("nome_preferito") or ""), team_stampe.chi_siamo(t) if t and team.attivo(t) else ""
 
 
@@ -8361,7 +8476,7 @@ async def _esegui_chiamata(stato: dict, call: dict) -> None:
     elif nome == "ricorda_informazione" and username:
         testo_fatto = (argomenti.get("testo") or "").strip()[:300]
         chiave = _chiave_memoria(username)
-        chiave = _chiave_protetta(chiave) if stato.get("conv_protetta") else chiave
+        chiave = _chiave_protetta(chiave) if stato.get("apre_chiuse") else chiave
         # Le letture e le scritture del database vanno in un thread (come nel resto del file): fatte qui
         # fermerebbero per qualche decimo di secondo le risposte di tutti gli altri.
         if not testo_fatto:
@@ -8402,7 +8517,7 @@ async def _esegui_chiamata(stato: dict, call: dict) -> None:
                 _ricevuta(stato, f"Tolt{'o 1 ricordo' if len(via) == 1 else f'i {len(via)} ricordi'} da questo progetto")
     elif nome == "elenca_informazioni_salvate" and username:
         elenco_fatti = await asyncio.to_thread(memoria.elenca_fatti, _chiave_memoria(username))
-        if stato.get("conv_protetta"):
+        if stato.get("apre_chiuse"):
             elenco_fatti = elenco_fatti + await asyncio.to_thread(memoria.elenca_fatti, _chiave_protetta(_chiave_memoria(username)))
         risposta(
             "\n".join(f"- {f['testo']}" for f in elenco_fatti)
@@ -8418,7 +8533,7 @@ async def _esegui_chiamata(stato: dict, call: dict) -> None:
                      "chiedilo all'utente.")
         else:
             rimossi = await asyncio.to_thread(memoria.dimentica_fatto, _chiave_memoria(username), indizio)
-            if stato.get("conv_protetta"):
+            if stato.get("apre_chiuse"):
                 rimossi += await asyncio.to_thread(memoria.dimentica_fatto, _chiave_protetta(_chiave_memoria(username)), indizio)
             risposta(f"Rimossi {len(rimossi)} fatti dal profilo." if rimossi else "Non ho trovato nulla da dimenticare con questo indizio.")
             if rimossi:
@@ -8427,14 +8542,14 @@ async def _esegui_chiamata(stato: dict, call: dict) -> None:
         query_ricerca = (argomenti.get("query") or "").strip()
         risultati_ricerca = (
             await asyncio.to_thread(storage.cerca_messaggi, username, query_ricerca, 60,
-                                    includi_bloccate=bool(stato.get("conv_protetta")))
+                                    includi_bloccate=bool(stato.get("apre_chiuse")))
             if query_ricerca else []
         )
         if query_ricerca:
             # Anche per significato: «palestra» trova «iscritto al fitness». Prima quelli per parola esatta.
             visti_ricerca = {(r["conversation_id"], r["estratto"][:80]) for r in risultati_ricerca}
             esatti = len(risultati_ricerca)
-            for r in await memoria_semantica.cerca(username, query_ricerca, "", bool(stato.get("conv_protetta")),
+            for r in await memoria_semantica.cerca(username, query_ricerca, "", bool(stato.get("apre_chiuse")),
                                                    limite=20, attesa=3):
                 if (r["conversation_id"], r["estratto"][:80]) not in visti_ricerca and True:
                     risultati_ricerca.append(r)

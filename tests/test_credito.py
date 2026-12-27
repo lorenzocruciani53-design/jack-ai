@@ -96,10 +96,10 @@ chk("dopo una settimana si'", credito.scaduti("gina") == ["t1"] and credito.stat
 # --- Chi ha un piano: compreso, finche' ha uso della settimana.
 preferenze.aggiorna_interni("paolo", lambda d: d.__setitem__("_abbonamento", {"piano": "plus", "stato": "active", "fine": (datetime.now(timezone.utc) + timedelta(days=3650)).isoformat()}))
 o = credito.offerta("paolo", "sito")
-chk("Plus: compreso, circa il 15% della settimana", o["come"] == "piano" and o["percento"] == round(100 * 220 / 1500), o)
+chk("Plus: compreso, circa il 12% della settimana", o["come"] == "piano" and o["percento"] == round(100 * 220 / crediti.CREDITI["plus"]["settimana"]), o)
 o = credito.offerta("paolo", "app")
 chk("Plus: un'app non ci sta nella batteria delle ore, si paga", o["come"] == "paga" and o["prezzo"] == 600, o)
-preferenze.aggiorna_interni("paolo", lambda d: d.__setitem__("_crediti", {**crediti._stato(d, "plus"), "settimana_usati": 1500}))
+preferenze.aggiorna_interni("paolo", lambda d: d.__setitem__("_crediti", {**crediti._stato(d, "plus"), "settimana_usati": crediti.CREDITI["plus"]["settimana"]}))
 chk("Plus finito: si paga come tutti", credito.offerta("paolo", "sito")["come"] == "paga")
 preferenze.aggiorna_interni("paolo", lambda d: d.__setitem__("_crediti", {**crediti._stato(d, "plus"), "settimana_usati": 900, "batteria_usata": 250.0}))
 chk("non gli piace: l'uso torna", credito.no_dal_piano("paolo", 220) and preferenze.interni("paolo")["_crediti"]["settimana_usati"] == 680, crediti.stato("paolo"))

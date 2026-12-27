@@ -86,12 +86,14 @@ def _sostituzioni_vendita() -> dict[str, str]:
     listino = (f"una domanda difficile, a cui Jack risponde di nuovo ragionandoci a fondo, {e(l['domanda'])}, una ricerca approfondita su molte fonti {e(l['ricerca'])}, una pagina web (volantino, invito, menu) {e(l['pagina'])}, un sito completo {e(l['sito'])}, un'app o un gioco {e(l['app'])}, "
                f"ogni modifica dopo la prima {e(l['modifica'])}")
     sola = crediti.ricarica({})
+    continua = ", ".join(f"{e(c)} per {pagamenti._numero(q)} crediti con {piani.NOMI[p]}" for p, (c, q) in credito.CONTINUA.items())
+    finisci = f"{e(credito.FINISCI_PARTE)} per ogni parte che manca, più {e(credito.FINISCI_UNIONE)} per unirle se il lavoro è diviso in parti"
     v = pagamenti.venditore()
     from . import team_pagamenti
     team = "".join(f"<li>Jack Team fino a {p} persone: <strong>{pagamenti._euro(c)} al mese</strong> oppure "
                    f"{pagamenti._euro(c * team_pagamenti.MESI_ANNO)} all'anno</li>" for p, c in sorted(team_pagamenti.TEAM_FASCE.items()))
     return {"{{VENDITORE}}": _blocco_venditore(), "{{PREZZI}}": prezzi, "{{CREDITI}}": testo, "{{FASCE_TEAM}}": team,
-            "{{LISTINO}}": listino, "{{SITO_VIVO}}": e(l["vivo"]), "{{NO_AL_MESE}}": str(credito.NO_AL_MESE),
+            "{{LISTINO}}": listino, "{{CONTINUA}}": continua, "{{FINISCI}}": finisci, "{{SITO_VIVO}}": e(l["vivo"]), "{{NO_AL_MESE}}": str(credito.NO_AL_MESE),
             "{{SOGLIA}}": e(int(sola["soglia"]) // credito.UNITA), "{{RICARICA}}": e(int(sola["euro"]) * 100),
             "{{GIORNI_PROVA}}": str(piani.GIORNI_PROVA), "{{INDIRIZZO}}": html.escape(v["indirizzo"] or "________")}
 
@@ -109,7 +111,9 @@ def _sostituzioni_crediti() -> dict[str, str]:
                     f"al giorno{settimana} (solo modelli gratuiti: 1 credito per "
                     f"messaggio; dopo i primi {n(crediti.SOGLIA_RISERVE_GRATIS)} messaggi del giorno rispondono i modelli "
                     "gratuiti di riserva, con risposte che possono essere più semplici)</li>")
-        return (f"<li>Jack {piani.NOMI[p]}: <strong>{n(c['batteria'])} crediti</strong> ogni {crediti.ORE_BATTERIA} ore "
+        if not crediti.conta_ore(c):
+            return f"<li>Jack {piani.NOMI[p]}: <strong>{n(c['settimana'])} crediti</strong> a settimana, senza limite a ore</li>"
+        return (f"<li>Jack {piani.NOMI[p]}: <strong>{n(c['batteria'])} crediti</strong> ogni {c['ore']} ore "
                 f"e <strong>{n(c['settimana'])}</strong> a settimana"
                 + (f", al massimo <strong>{n(c['giorno'])}</strong> al giorno" if c.get("giorno") else "") + "</li>")
 
@@ -120,7 +124,7 @@ def _sostituzioni_crediti() -> dict[str, str]:
     # Le foto top usano crediti (21/12/2026: prima i Termini dicevano che nessuna foto ne usa).
     foto_top = (f" Fanno eccezione le foto di qualità top (da Plus in su): usano {n(piani.crediti_foto_top())} crediti "
                 "l'una e, finiti i crediti, escono in qualità standard." if piani.foto_qualita_attive() else "")
-    return {"{{ORE_BATTERIA}}": str(crediti.ORE_BATTERIA), "{{CREDITI_PIANI}}": piani_html,
+    return {"{{CREDITI_PIANI}}": piani_html,
             "{{CREDITI_TEAM}}": team,
             "{{E_VIDEO}}": " e video" if video else "", "{{E_VIDEO_CREATI}}": " e video creati" if video else " create",
             "{{I_VIDEO}}": ", i video" if video else "", "{{FOTO_TOP}}": foto_top}
@@ -172,6 +176,7 @@ def _pagina_legale(nome: str) -> HTMLResponse:
                  .replace("{{GIORNI_PROVA_TEAM}}", str(team.GIORNI_PROVA))
                  .replace("{{POTENZIATO}}", f"{pagamenti._euro(team_pagamenti.prezzo_potenziato('mese'))} al mese oppure "
                           f"{pagamenti._euro(team_pagamenti.prezzo_potenziato('anno'))} all'anno")
+                 .replace("{{PLUS_TEAM}}", pagamenti._numero(crediti.CREDITI["plus_team"]["settimana"]))
                  .replace("{{LIMITE_PREDEFINITO}}", "un quarto"))
     pagina = (STATIC / "legale" / "pagina.html").read_text(encoding="utf-8")
     pagina = (pagina.replace("{{TITOLO}}", _PAGINE_LEGALI[nome]).replace("{{CORPO}}", corpo)

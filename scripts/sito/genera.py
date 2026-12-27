@@ -336,7 +336,10 @@ f += sezione("Ogni giorno", "E poi fa anche questo.", "", None, griglia(
   ("Ti avvisa lui", "«Avvisami se il volo scende sotto 80 €»: controlla da solo e ti scrive quando succede."),
   ("Ti chiede, se gli serve", "Se mentre lavora ha bisogno di una scelta o di un sì, ti arriva una notifica: tocchi la risposta e lui va avanti."),
   ("Ti dice a che punto è", "Tieni premuta una chat nell'elenco: leggi cosa hai chiesto, cosa è stato fatto e cosa aspetta da te. Senza aprirla."),
-  ("Ti interroga", "Gli dici l'argomento e ti fa un quiz: rispondi toccando, e alla fine ripassi solo gli errori.")),
+  ("Ti interroga", "Gli dici l'argomento e ti fa un quiz: rispondi toccando, e alla fine ripassi solo gli errori."),
+  ("Chat che spariscono", "Restano solo sul tuo dispositivo e si cancellano quando decidi tu. Se una risposta ti serve, tieni solo quella."),
+  ("Una parentesi privata", "A metà di una chat normale puoi dirgli una cosa da non ricordare, e poi riprendere da dove eravate."),
+  ("Prova su una copia", "In Jack Code lavora su una copia del progetto: alla fine applichi le modifiche o butti via tutto.")),
   ("Come si fa? Le risposte veloci", "/scopri/aiuto"), id_="anche")
 
 # ═════════════ TEAM ═════════════
@@ -352,7 +355,7 @@ t = '''<section class="testata-pag">
 t += sezione("Come si parte", "Si parte in quattro passi.", "", None,
   '<div class="passi4">' + passo4(1, "Crei il Team", "Dici a Jack che lavoro fate: idraulici, studio, ristorante, cantiere… Ci sono 57 settori, e Jack prepara le schede giuste per il vostro.")
   + passo4(2, "Inviti le persone", "Scrivi la loro email. Ricevono l'invito nel loro Jack e toccano «Accetta». Niente link da girare, niente password da dare.")
-  + passo4(3, "Dai i ruoli", "In azienda: titolare, amministratori e dipendenti. Tra soci: soci e chi paga. Per ogni scheda scegli chi gestisce, chi usa e chi non vede.")
+  + passo4(3, "Dai i ruoli", "In azienda: titolare, amministratori e dipendenti. Tra soci: soci e chi paga. Siete soci con dipendenti? Si può: i soci votano, i dipendenti vedono solo quello che decidete. Per ogni scheda scegli chi gestisce, chi usa e chi non vede.")
   + passo4(4, "Lavorate", "Ognuno scrive a Jack dal telefono o dal computer. Jack fa da collega a tutti, con i permessi di chi gli parla.") + '</div>', id_="come")
 t += f'''<section class="riga-f entra" id="chat">
   <div>
@@ -396,8 +399,8 @@ t += sezione("Per il tuo lavoro", "Jack, mestiere per mestiere.", "", "Cosa chie
 t += sezione("Fiducia", "Le regole sono chiare.", "", None,
   '<div class="fiducia-g">' + scheda("Jack non fa la spia", "Jack ha gli stessi permessi di chi gli parla. Dove leggono più persone vale il permesso più basso. L'uso diviso si vede senza nomi.")
   + scheda("I dati sono vostri", "I dati del Team non servono ad addestrare modelli di IA. Esporti tutto quando vuoi: Excel, PDF, fatture, verbali e chat, anche a Team fermo.")
-  + scheda("Il Team non resta senza capo", "Se il titolare se ne va, diventa titolare la persona con il ruolo più alto. Il Team è dell'azienda, non di una persona.") + '</div>', id_="fiducia")
-t += sezione("Prezzi", "Un prezzo per tutto il Team.", "", "Non si paga a persona. Ognuno ha Jack con le funzioni di Plus, e l'uso arriva da una scorta in comune che si ricarica ogni lunedì. Jack Code si accende tra i moduli del Team.",
+  + scheda("Il Team non resta senza capo", "Se chi decide elimina il suo account, prende il suo posto un amministratore. Il Team è dell'azienda, non di una persona.") + '</div>', id_="fiducia")
+t += sezione("Prezzi", "Un prezzo per tutto il Team.", "", "Non si paga a persona. Ognuno ha Jack con le funzioni di Plus, senza limite a ore: l'uso arriva da una scorta in comune che si ricarica ogni lunedì. Jack Code si accende tra i moduli del Team.",
   '<div class="periodo" data-periodo><button type="button" aria-pressed="true" data-p="m">Mensile</button><button type="button" aria-pressed="false" data-p="a">Annuale <span>2 mesi gratis</span></button></div>'
   '<div class="tre">'
   '<div class="piano-breve evid"><h3>Fino a 5 persone</h3><div class="prezzo" data-m="49 € <small>/ mese</small>" data-a="490 € <small>/ anno</small>">49 € <small>/ mese</small></div><p>Per la piccola ditta o lo studio. Una scorta comune per tutti.</p>' + prova("Prova 14 giorni gratis", dove="/team", miei="Prova 14 giorni gratis") + '</div>'
@@ -411,6 +414,7 @@ t += sezione("Prezzi", "Un prezzo per tutto il Team.", "", "Non si paga a person
 t += sezione("Domande", "Domande su Jack Team", "", None, '<div class="domande">'
   '<details><summary>Chi entra nel Team deve pagare?</summary><p>No. Ognuno si fa un account Jack (gratis) e accetta l\'invito. Finché è nel Team ha Jack con le funzioni di Plus, comprese nel prezzo del Team.</p></details>'
   '<details><summary>Nel Team c\'è anche Jack Code?</summary><p>Sì. Chi gestisce il Team lo accende in Impostazioni del Team, tra i moduli: da lì ognuno può far lavorare Jack sul proprio computer.</p></details>'
+  '<details><summary>Siamo soci e abbiamo dipendenti: va bene?</summary><p>Sì. Scegli «Soci con dipendenti»: i soci sono alla pari e votano le decisioni, i dipendenti vedono e usano solo quello che permettete voi. Il prezzo è lo stesso: conta quante persone siete, non il ruolo.</p></details>'
   '<details><summary>Cos\'è il posto potenziato?</summary><p>Un posto in più per chi lavora tanto: 49 € al mese a persona, con 2,5 volte l\'uso di Plus tutto suo. Gli altri continuano a usare la scorta comune, che di base dà a ognuno al massimo un quarto, così nessuno la finisce a tutti. Si dà quando il Team è attivo e pagato.</p></details>'
   '<details><summary>Posso invitare clienti o persone di altre aziende?</summary><p>Oggi nelle chat e nei gruppi ci sono solo le persone del Team. Ai clienti mandi i preventivi con un link: li accettano online, senza bisogno di Jack.</p></details>'
   '<details><summary>Le fatture vanno allo SDI da sole?</summary><p>Jack prepara la fattura elettronica (il file XML) pronta da caricare nel programma che usi già o da mandare al commercialista. L\'invio diretto allo SDI arriverà più avanti.</p></details>'
@@ -452,19 +456,19 @@ p = '''<section class="testata-pag">
     ("profondo", "<b>Ragionamento profondo</b> per le domande difficili, col nostro modello più potente"),
     "<b>Jack Code</b>: lavora sul tuo computer, nei tuoi file",
     "<b>Usa il tuo PC</b> anche dal telefono: Paint, schermo, mouse e tastiera", "<b>Squadra di Jack</b>: 4 mani che lavorano insieme",
-    ("profondo", "Risposte di tutti i giorni più brave di Gratis"), "Fino a 1.500 messaggi a settimana, tutti al meglio", "100 foto al giorno<!--TOP--><span>, e le <b>foto top</b> col modello migliore</span><!--/TOP-->",
+    ("profondo", "Risposte di tutti i giorni più brave di Gratis"), "Fino a 1.800 messaggi a settimana, tutti al meglio", "100 foto al giorno<!--TOP--><span>, e le <b>foto top</b> col modello migliore</span><!--/TOP-->",
     "Fino a 3 lavori in sottofondo insieme", "200 file al giorno, audio fino a 1 ora e 25 GB per i tuoi file", "Siti, app e giochi compresi, e un sito sempre online"], "Prova 7 giorni gratis", "Tutto di Gratis, e in più:", "7 giorni gratis, senza carta", badge="Il più completo per iniziare") \
   + card("Pro", M("100 €"), A("1.000 €", "83,33 €"), "Per tutto il giorno", False, [
-    "<b>3,7 volte l'uso di Plus</b>: Jack Code dalla mattina alla sera", ("profondo", "Ragiona a fondo più spesso, anche sulle domande a metà tra facili e difficili"), "Fino a 5 lavori in sottofondo insieme e la squadra di Jack con 10 mani", "300 foto al giorno<!--TOP--><span>, e molte più foto top</span><!--/TOP-->",
+    "<b>4,7 volte l'uso di Plus</b>: Jack Code dalla mattina alla sera", "Il limite delle ore riparte ogni 4 ore, non ogni 6", ("profondo", "Ragiona a fondo più spesso, anche sulle domande a metà tra facili e difficili"), "Fino a 5 lavori in sottofondo insieme e la squadra di Jack con 10 mani", "300 foto al giorno<!--TOP--><span>, e molte più foto top</span><!--/TOP-->",
     "Legge documenti lunghi in un colpo solo: una volta e mezzo Plus", "500 file al giorno e 50 GB per i tuoi file",
-    "Siti, app e giochi compresi: quasi quattro volte quelli di Plus"], o_se("vendita", "Scegli Pro", "Inizia gratis"), "Tutto di Plus, e in più:", "Le funzioni di Plus, più uso") \
+    "Siti, app e giochi compresi: più di quattro volte quelli di Plus"], o_se("vendita", "Scegli Pro", "Inizia gratis"), "Tutto di Plus, e in più:", "Le funzioni di Plus, più uso") \
   + card("Max", M("200 €"), A("2.000 €", "166,67 €"), "Per chi non si ferma mai", False, [
-    "<b>6,7 volte l'uso di Plus</b>, quasi il doppio di Pro", ("profondo", "Ragiona a fondo appena una domanda chiede di pensare"), "Fino a 8 lavori in sottofondo insieme e la squadra di Jack con 20 mani", "1.000 foto al giorno<!--TOP--><span>, e ancora più foto top</span><!--/TOP-->",
+    "<b>9,4 volte l'uso di Plus</b>, il doppio di Pro", "Nessun limite a ore: conta solo quello della settimana", ("profondo", "Ragiona a fondo appena una domanda chiede di pensare"), "Fino a 8 lavori in sottofondo insieme e la squadra di Jack con 20 mani", "1.000 foto al giorno<!--TOP--><span>, e ancora più foto top</span><!--/TOP-->",
     "Legge i documenti più lunghi: il doppio di Plus", "1.000 file al giorno e 100 GB per i tuoi file",
     "Fai lavorare Jack in sottofondo tutto il giorno"], o_se("vendita", "Scegli Max", "Inizia gratis"), "Tutto di Pro, e in più:", "Il massimo dell'uso") + '''  </div>
   <div class="piani tre-p" data-vede="team" hidden>
 ''' + card("Team 5", M("49 €"), A("490 €", "40,83 €"), "Fino a 5 persone", True, [
-    "Ognuno ha Jack con le funzioni di Plus", "Jack Code, da accendere tra i moduli", "Uso da una scorta comune, al massimo un quarto a testa", "Chat di tutto il Team, gruppi e chat a due", "Tavoli: i vostri Jack discutono e decidono",
+    "Ognuno ha Jack con le funzioni di Plus", "Jack Code, da accendere tra i moduli", "Nessun limite a ore: l'uso viene da una scorta comune, al massimo un quarto a testa", "Chat di tutto il Team, gruppi e chat a due", "Tavoli: i vostri Jack discutono e decidono",
     "Preventivi accettati online e fatture elettroniche", "Clienti e schede per il vostro settore"], "Prova 14 giorni gratis", nota="Per tutti, non a persona", badge="Per la piccola ditta", miei=("Prova 14 giorni gratis", "/team")) \
   + card("Team 15", M("99 €"), A("990 €", "82,50 €"), "Fino a 15 persone", False, ["Tutto di Team 5", "Il doppio della scorta comune"], "Prova 14 giorni gratis", nota="Per tutti, non a persona", miei=("Prova 14 giorni gratis", "/team")) \
   + card("Team 50", M("199 €"), A("1.990 €", "165,83 €"), "Fino a 50 persone", False, ["Tutto di Team 5", "Quattro volte la scorta comune"], "Prova 14 giorni gratis", nota="Per tutti, non a persona", miei=("Prova 14 giorni gratis", "/team")) \
@@ -489,12 +493,12 @@ def g(nome):
     return f'<tr class="gruppo-t"><th colspan="5">{nome}</th></tr>'
 p += sezione("Confronta", "Tutto, piano per piano.", "", None,
   '<div class="tabella-box"><table class="tabella"><thead><tr><th></th><th>Gratis</th><th>Plus</th><th>Pro</th><th>Max</th></tr></thead><tbody>'
-  + g("Quanto puoi usarlo") + r("Messaggi a settimana", "350", "1.500", "3,7 volte Plus", "6,7 volte Plus")
+  + g("Quanto puoi usarlo") + r("Messaggi a settimana", "350", "1.800", "4,7 volte Plus", "9,4 volte Plus") + r("Limite a ore", "Nessuno", "Ogni 6 ore", "Ogni 4 ore", "Nessuno")
   + se("profondo", r("Ragionamento profondo", N, S, S, S))
   + g("Parlare con Jack") + r("Chat e voce, 8 voci", S, S, S, S) + r("Ricerca sul web", S, S, S, S)
   + r("Legge file, foto, audio e video", S, S, S, S) + r("Memoria", S, S, S, S) + r("Promemoria e chiamate", S, S, S, S)
   + g("Creare") + r("Foto al giorno", "20", "100", "300", "1.000")
-  + se("top", r("Foto top, col modello migliore", N, "Con l'uso del piano", "3,7 volte Plus", "6,7 volte Plus")) + r("Allegati al giorno", "20", "200", "500", "1.000")
+  + se("top", r("Foto top, col modello migliore", N, "Con l'uso del piano", "4,7 volte Plus", "9,4 volte Plus")) + r("Allegati al giorno", "20", "200", "500", "1.000")
   + r("Siti, app e giochi, con tre bozze", o_se("vendita", "A prezzo fisso", "Gratis per ora"), S, S, S) + r("Un sito sempre online", o_se("vendita", "A prezzo fisso", "Gratis per ora"), S, S, S)
   + r("Audio lunghi fino a", "10 minuti", "1 ora", "1 ora", "1 ora") + r("Spazio per i tuoi file", "1 GB", "25 GB", "50 GB", "100 GB")
   + g("Sul tuo computer") + r("Jack Code", N, S, S, S) + r("Usa il PC: Paint, schermo, mouse e tastiera", N, S, S, S)
@@ -505,9 +509,9 @@ p += sezione("Domande", "Domande frequenti", "", None, '<div class="domande">'
   '<details><summary>Devo mettere la carta per la prova?</summary><p>No. I 7 giorni di Plus partono da soli la prima volta che usi Jack e finiscono da soli: poi torni a Gratis, senza addebiti.</p></details>'
   '<details><summary>Pro e Max hanno funzioni in più di Plus?</summary><p>Le funzioni sono le stesse, da Jack Code al tuo PC. Con Pro e Max puoi usarle molto di più ogni giorno, con più foto, più file e più spazio.</p></details>'
   '<!--TOP--><details><summary>Cosa sono le foto top?</summary><p>Da Plus in su, le foto che chiedi a Jack le crea uno dei generatori di immagini migliori che ci sono. Non hanno un numero fisso: consumano l\'uso del tuo piano, quindi con Pro e Max ne fai molte di più. Quando l\'uso finisce, e con Gratis o durante la prova, le foto sono in qualità standard, sempre gratis.</p></details><!--/TOP-->'
-  '<details><summary>Come funzionano i limiti d\'uso?</summary><p><span>Con Gratis fino a 50 messaggi al giorno. Da Plus in su i limiti sono due: uno di poche ore, che si ricarica da solo in 6 ore, e uno della settimana, che riparte lunedì.</span> <span>In Impostazioni › Piano vedi a che punto sei.</span>'
+  '<details><summary>Come funzionano i limiti d\'uso?</summary><p><span>Con Gratis fino a 50 messaggi al giorno. Plus e Pro hanno due limiti: uno di poche ore (6 con Plus, 4 con Pro), che si ricarica da solo, e uno della settimana, che riparte lunedì. Max ha solo quello della settimana.</span> <span>In Impostazioni › Piano vedi a che punto sei.</span>'
   + se("profondo", " <span>Un ragionamento profondo consuma più di una risposta normale.</span>") + '</p></details>'
-  '<details><summary>Cosa succede quando finisce?</summary><p>Jack si ferma finché il limite riparte: quello di queste ore dopo 6 ore, quello della settimana lunedì, quello di Gratis a mezzanotte. Se hai scritto qualcosa, puoi chiedergli di risponderti appena riparte. I lavori lunghi vanno in pausa e riprendono da soli.</p></details>'
+  '<details><summary>Cosa succede quando finisce?</summary><p>Jack si ferma finché il limite riparte: quello delle ore dopo 6 ore con Plus e 4 con Pro, quello della settimana lunedì, quello di Gratis a mezzanotte. Se hai scritto qualcosa, puoi chiedergli di risponderti appena riparte. I lavori lunghi vanno in pausa e riprendono da soli. Se non vuoi aspettare, con Plus, Pro e Max puoi continuare subito usando il credito: vedi il prezzo prima.</p></details>'
   '<details><summary>Quanto costa un sito o un\'app?</summary><p><span>Le bozze sono sempre gratis, e da Plus in su il lavoro finito è compreso nel piano.</span> '
   + o_se("vendita", "Con Gratis il prezzo è fisso e lo vedi prima: 3 € un sito, 6 € un\'app o un gioco. Lo paghi solo se ti piace.",
          "Per ora sono gratis per tutti, anche finiti.") + '</p></details>'

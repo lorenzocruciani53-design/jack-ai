@@ -30,11 +30,16 @@ chk("dopo un riavvio la spesa del mese c'e' ancora", abs(provider_claude.spesa()
 
 config.ANTHROPIC_API_KEY = "finta"
 crediti._UTENTE.set({"username": "chi-paga", "piano": "plus", "claude": True, "non_pagante": False})
-provider_claude._conta(uso)  # 8 dollari su 10: oltre il 60%
+provider_claude._conta(uso)  # 8 dollari su 10
 chk("chi paga lo usa fino al tetto", provider_claude.disponibile())
 crediti._UTENTE.set({"username": "in-prova", "piano": "plus", "claude": True, "non_pagante": True})
-chk("chi e' in prova si ferma al 60% del tetto", not provider_claude.disponibile())
-provider_claude._conta(uso)  # 12 dollari: oltre il tetto
+chk("chi e' in prova ha il suo tetto, a parte", provider_claude.disponibile() and provider_claude.tetto_prove() == 10)
+for _ in range(3):
+    provider_claude._conta(uso)  # 12 dollari di prove
+chk("finito quello, le prove si fermano", not provider_claude.disponibile())
+crediti._UTENTE.set({"username": "chi-paga", "piano": "plus", "claude": True, "non_pagante": False})
+chk("e a chi paga non hanno tolto niente", provider_claude.disponibile() and provider_claude.spesa()["paganti"] == 8, provider_claude.spesa())
+provider_claude._conta(uso)  # 12 dollari di chi paga: oltre il tetto
 crediti._UTENTE.set({"username": "chi-paga", "piano": "plus", "claude": True, "non_pagante": False})
 chk("oltre il tetto nessuno", not provider_claude.disponibile())
 # Fine della prova: l'uso resta nella stessa percentuale, non blocca Gratis fino a lunedi'.

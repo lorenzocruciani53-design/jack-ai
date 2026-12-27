@@ -129,7 +129,7 @@ def elenco(username: str) -> dict:
     uscita.sort(key=lambda c: (c["id"] != "tutti", c["id"] == "bacheca"))  # stabile: «Tutto il Team» in cima
     # chi si occupa solo del pagamento non ha chat: niente elenco di persone a cui scrivere
     persone = [u for u in t["membri"] if u != username and _in_chat(t, u)] if _in_chat(t, username) else []
-    return {"conversazioni": uscita, "puo_creare_gruppi": puo_creare_gruppi(t, username),
+    return {"conversazioni": uscita, "puo_creare_gruppi": puo_creare_gruppi(t, username), "jack_in_privato": bool(persone or _in_chat(t, username)) and team.jack_in_privato(t),
             "persone": [{"id": u, "nome": team.nome_di(u)} for u in persone]}
 
 
@@ -150,7 +150,7 @@ def _vista_conv(t: dict, c: dict, username: str, letto: int, silenziata: bool) -
 def crea_gruppo(username: str, nome: str, persone: list[str]) -> dict:
     t = _team(username)
     if not puo_creare_gruppi(t, username):
-        raise ValueError("I gruppi li apre il titolare.")
+        raise ValueError("I gruppi li apre chi gestisce il Team.")
     if not team.attivo(t):
         raise ValueError("Il Team è fermo: chi si occupa del pagamento può farlo ripartire.")
     nome = " ".join(str(nome or "").split())[:60]

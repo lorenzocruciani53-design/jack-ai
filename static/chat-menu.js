@@ -385,9 +385,11 @@ function renderizzaConversazioni(forza = false) {
   const perProgetto = new Map();
   const libere = [];
   const chatBloccateSciolte = [];
+  const temporanee = [];
   for (const c of conversazioni) {
     // La chat appena aperta e ancora vuota non va in elenco (comparira' col primo messaggio).
     if ((c.id === conversazioneAttivaId && numMessaggi === 0 && !inviandoOra) || window.JackFinestre?.vuota(c.id)) continue;
+    if (c.temporanea) { if (chatDiCodice(c) === APP_CODE) temporanee.push(c); continue; }
     if (c.archived) continue; // le archiviate stanno in Impostazioni > Chat
     if (chatDiCodice(c)) continue; // le sessioni di Jack Code stanno nella sua app (/code)
     if (c.project_id && idProgetti.has(c.project_id)) {
@@ -434,6 +436,8 @@ function renderizzaConversazioni(forza = false) {
     ...libere.filter((c) => c.pinned).map((c) => nodoConv(c)),
   ];
   sezione("Fissati", fissati, " fissati"); // la puntina sulle righe non serve: lo dice gia' il titolo
+
+  sezione("Temporanee", temporanee.map((c) => nodoConv(c)), " temporanee"); // solo su questo dispositivo
 
   // Chat: divise per giorno (Oggi, Ieri, Ultimi 7 giorni, ...).
   const daMostrare = libere.filter((c) => !c.pinned);
@@ -768,6 +772,7 @@ titoloChatEl?.addEventListener("click", () => {
 function aggiornaBriciola() {
   const conv = conversazioni.find((c) => c.id === conversazioneAttivaId);
   aggiornaTitoloChat(conv);
+  window.JackTemporanee?.vesti();
   const p = !APP_CODE && conv?.project_id ? progettiNormali().find((x) => x.id === conv.project_id) : null;
   briciolaProgettoEl.hidden = !p;
   document.body.classList.toggle("in-progetto", !!p);
@@ -830,6 +835,13 @@ function nodoConv(conv) {
   titolo.className = "titolo-conv";
   titolo.textContent = titoloConv(conv);
   voce.appendChild(titolo);
+  if (conv.temporanea) {
+    const resta = document.createElement("span");
+    resta.className = "tmp-resta";
+    resta.dataset.tmpResta = conv.id;
+    resta.textContent = window.JackTemporanee.resta(conv.id);
+    voce.appendChild(resta);
+  }
 
   const azioni = document.createElement("div");
   azioni.className = "azioni-conversazione";
@@ -845,11 +857,11 @@ function nodoConv(conv) {
   voce.addEventListener("click", (e) => {
     const c = attuale();
     // Ctrl (o Comando) + clic: accanto a quella che stai guardando, come i link in una scheda nuova.
-    if ((e.ctrlKey || e.metaKey) && window.JackFinestre && !c.nascosta && !c.protetta) window.JackFinestre.accanto(c);
+    if ((e.ctrlKey || e.metaKey) && window.JackFinestre && !c.nascosta && !c.protetta && !c.temporanea) window.JackFinestre.accanto(c);
     else apriDaElenco(c);
   });
   // Trascinata sulla pagina si apre li' dove la lasci (finestre.js); solo col mouse, col dito l'elenco scorre.
-  voce.draggable = !!window.JackFinestre && !conv.nascosta && !conv.protetta && window.matchMedia("(pointer: fine)").matches;
+  voce.draggable = !!window.JackFinestre && !conv.nascosta && !conv.protetta && !conv.temporanea && window.matchMedia("(pointer: fine)").matches;
   // Tenuta premuta (dito o mouse): la scheda con a che punto e' (riassunto.js). Il tasto destro apre il menu, come sempre.
   window.JackRiassunto?.tieni(voce, (x, y) => window.JackRiassunto.apri(attuale(), x, y, titolo));
   voce.addEventListener("contextmenu", (e) => {
@@ -949,6 +961,7 @@ window.addEventListener("jack-account", (e) => {
 // --- Menu di chat e progetti ---
 
 function menuConv(conv, spanTitolo, x, y) {
+  if (conv.temporanea) return window.JackTemporanee.menu(conv, x, y);
   if (conv.nascosta) {
     mostraMenu(x, y, [{ testo: "Sblocca con il PIN", icona: IC.sblocca, azione: () => chiediPin() }]);
     return;

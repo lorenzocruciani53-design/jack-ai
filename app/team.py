@@ -5,12 +5,15 @@ Il record del Team sta nell'archivio dei file (tabella media), intestato a «tea
 una persona: se chi l'ha creato cancella l'account, il Team non sparisce con lui. Ogni persona ricorda in quale
 Team e' nelle sue preferenze interne («_team»).
 
-Due tipi:
+Tre tipi:
 - «soci»: tutti uguali (ruolo «socio»); le decisioni dei Tavoli si votano. Puo' esserci un «pagante» (per esempio
   il commercialista) che vede solo pagamento e dati dell'azienda.
 - «azienda»: un «titolare», eventuali «amministratori» che gestiscono come lui (tranne pagamento e permessi), e i
   «dipendenti», che in ogni modulo hanno il livello scritto nel catalogo (gestisce | usa | niente), cambiabile dal
   titolare persona per persona.
+- «misto» (soci con dipendenti, 26/12/2026): i soci sono tutti alla pari e votano come in «soci», e insieme fanno quello che in
+  «azienda» fa il titolare (ruoli e permessi). Amministratori e dipendenti come in «azienda»: non votano e non vedono i consigli.
+Chi ha gia' un Team ci passa senza rifarlo (cambia_tipo).
 
 Le tre regole (dal progetto):
 1. Jack ha esattamente i permessi del suo padrone: mai uno di piu'.
@@ -38,8 +41,11 @@ from datetime import datetime, timedelta, timezone
 
 from . import argini, email_limiti, media, preferenze, team_catalogo, team_mestieri, users
 
-TIPI = ("soci", "azienda")
-RUOLI = {"soci": ("socio", "pagante"), "azienda": ("titolare", "amministratore", "dipendente")}
+TIPI = ("soci", "azienda", "misto")
+RUOLI = {"soci": ("socio", "pagante"), "azienda": ("titolare", "amministratore", "dipendente"),
+         "misto": ("socio", "amministratore", "dipendente", "pagante")}
+NOMI_TIPI = {"soci": "soci", "azienda": "azienda", "misto": "soci con dipendenti"}
+PASSAGGI = {"soci": ("misto",), "azienda": ("misto",), "misto": ("soci", "azienda")}  # da che tipo a quale (cambia_tipo)
 NOMI_RUOLI = {"socio": "Socio", "pagante": "Si occupa del pagamento", "titolare": "Titolare",
               "amministratore": "Amministratore", "dipendente": "Dipendente"}
 LIVELLI = ("niente", "usa", "gestisce")  # in ordine: il minimo e' il primo
@@ -168,6 +174,19 @@ def di(username: str) -> dict | None:
     return team if team and username in team.get("membri", {}) else None
 
 
+def jack_in_privato(team: dict | None) -> bool:
+    """Le chat private con Jack (temporanee.py) possono usare i dati del Team? Lo decide chi lo gestisce; quello che ci si scrive non lo legge comunque."""
+    return bool(team) and bool(team.get("impostazioni", {}).get("jack_in_privato", True))
+
+
+def con_jack(username: str) -> dict | None:
+    """Il Team per quello che Jack legge e scrive da una chat: in una chat temporanea non c'e', se chi lo gestisce non vuole."""
+    from . import temporanee
+
+    team = di(username)
+    return None if team and temporanee.ADESSO.get() and not jack_in_privato(team) else team
+
+
 def nome_di(username: str) -> str:
     """Il nome con cui gli altri del Team vedono la persona."""
     try:
@@ -260,7 +279,7 @@ def crea(username: str, nome: str, tipo: str, settore: str, azienda: dict | None
     if di(username):
         raise ValueError("Sei già in un Team.")
     if tipo not in TIPI:
-        raise ValueError("Scegli se siete soci o un'azienda con dipendenti.")
+        raise ValueError("Scegli se siete soci, un'azienda con dipendenti o soci con dipendenti.")
     if settore not in team_catalogo.SETTORI:
         raise ValueError("Settore sconosciuto.")
     nome = " ".join(str(nome or "").split())[:60]
@@ -275,7 +294,7 @@ def crea(username: str, nome: str, tipo: str, settore: str, azienda: dict | None
         "id": tid, "nome": nome, "tipo": tipo, "settore": settore,
         "descrizione": " ".join(str(descrizione or "").split())[:400],
         "moduli": scelti, "creato": ora.isoformat(), "creato_da": username, "pagante": username,
-        "membri": {username: {"ruolo": "socio" if tipo == "soci" else "titolare", "profilo": "",
+        "membri": {username: {"ruolo": "titolare" if tipo == "azienda" else "socio", "profilo": "",
                               "permessi": {}, "entrato": ora.isoformat()}},
         "impostazioni": {"voto": "maggioranza", "orario": {"dalle": 8, "alle": 19, "giorni": [0, 1, 2, 3, 4]},
                          "dipendenti_aprono_gruppi": False, "dipendenti_aprono_tavoli": False},
@@ -498,9 +517,25 @@ def rispondi_invito(username: str, tid: str, iid: str, accetta: bool) -> dict | 
     return vista(username) if accetta else None
 
 
+def tra_soci(team: dict) -> bool:
+    """Decidono i soci, alla pari e votando (con o senza dipendenti)? Se no decide il titolare."""
+    return team["tipo"] != "azienda"
+
+
+def _capo(team: dict) -> str:
+    """Il ruolo di chi decide."""
+    return "socio" if tra_soci(team) else "titolare"
+
+
+def da_i_permessi(team: dict | None, username: str) -> bool:
+    """Decide ruoli e permessi delle persone: il titolare, o un socio dove ci sono anche dipendenti."""
+    r = ruolo(team, username)
+    return r == "titolare" or (r == "socio" and team["tipo"] == "misto")
+
+
 def _restano_capi(team: dict, senza: str) -> bool:
     """Senza quella persona, resta qualcuno che decide (un socio, o il titolare)?"""
-    capo = "socio" if team["tipo"] == "soci" else "titolare"
+    capo = _capo(team)
     return any(info["ruolo"] == capo for u, info in team["membri"].items() if u != senza)
 
 
@@ -510,7 +545,7 @@ def nomina_capo_se_manca(team: dict) -> str:
     Un dipendente, o chi si occupa solo del pagamento, NON viene mai promosso da solo: vedrebbe fatture e margini e
     potrebbe cambiare l'IBAN senza che nessuno l'abbia deciso. In quel caso il Team resta senza chi decide: ognuno
     continua con i permessi che aveva, e la pagina lo dice (vista: «senza_capo»)."""
-    capo = "socio" if team["tipo"] == "soci" else "titolare"
+    capo = _capo(team)
     membri = team.get("membri") or {}
     if not membri or any(info.get("ruolo") == capo for info in membri.values()):
         return ""
@@ -542,7 +577,7 @@ def _togli_membro(tid: str, persona: str, chi: str, cosa: str) -> dict:
             if len(t["membri"]) <= 1:
                 raise ValueError("Sei l'ultima persona del Team: per chiuderlo scrivi all'assistenza di Jack.")
         elif not _restano_capi(t, persona):
-            raise ValueError("Il Team resterebbe senza " + ("soci." if t["tipo"] == "soci" else "titolare."))
+            raise ValueError("Il Team resterebbe senza " + ("soci." if tra_soci(t) else "titolare."))
         _posto_di(t, persona)
         del t["membri"][persona]
         _annota(t, chi, cosa)
@@ -694,7 +729,9 @@ def imposta(username: str, impostazioni: dict) -> dict:
             if not nome:
                 raise ValueError("Il Team deve avere un nome.")
             t["nome"] = nome
-        if impostazioni.get("voto") in ("maggioranza", "tutti"):
+        if impostazioni.get("voto") in ("maggioranza", "tutti") and impostazioni["voto"] != imp["voto"]:
+            if ruolo(t, username) not in ("socio", "titolare"):  # un amministratore non cambia come votano i soci
+                raise ValueError("Come si decide nei Tavoli lo scelgono i soci.")
             imp["voto"] = impostazioni["voto"]
         orario = impostazioni.get("orario")
         if isinstance(orario, dict):
@@ -706,7 +743,7 @@ def imposta(username: str, impostazioni: dict) -> dict:
             if not (0 <= dalle < alle <= 24) or not giorni:
                 raise ValueError("Orario di lavoro non valido.")
             imp["orario"] = {"dalle": dalle, "alle": alle, "giorni": giorni}
-        for k in ("dipendenti_aprono_gruppi", "dipendenti_aprono_tavoli"):
+        for k in ("dipendenti_aprono_gruppi", "dipendenti_aprono_tavoli", "jack_in_privato"):
             if k in impostazioni:
                 imp[k] = bool(impostazioni[k])
         if "limite_persona" in impostazioni:  # crediti a settimana per persona dal monte del Team (0 = nessun limite)
@@ -741,10 +778,10 @@ def cambia_moduli(username: str, accendi: list[str] | None = None, spegni: list[
 
 
 def cambia_permesso(username: str, persona: str, modulo: str, nuovo: str) -> dict:
-    """Il titolare cambia cosa puo' fare un dipendente in un modulo («" = torna quello di base)."""
+    """Il titolare (o un socio) cambia cosa puo' fare un dipendente in un modulo («" = torna quello di base)."""
     team = di(username)
-    if not team or ruolo(team, username) != "titolare":
-        raise ValueError("Solo il titolare cambia i permessi delle persone.")
+    if not da_i_permessi(team, username):
+        raise ValueError("Solo il titolare o un socio cambia i permessi delle persone.")
     if ruolo(team, persona) != "dipendente":
         raise ValueError("I permessi su misura valgono per i dipendenti.")
     if modulo not in team_catalogo.MODULI or (nuovo and nuovo not in LIVELLI):
@@ -761,17 +798,66 @@ def cambia_permesso(username: str, persona: str, modulo: str, nuovo: str) -> dic
 
 
 def cambia_ruolo(username: str, persona: str, nuovo: str) -> dict:
-    """Nel tipo azienda: il titolare nomina o toglie un amministratore."""
+    """Il titolare nomina o toglie un amministratore. Tra soci con dipendenti lo fa ogni socio, che puo' anche far diventare
+    socio qualcuno; un socio non torna dipendente per mano di un altro: sono alla pari."""
     team = di(username)
-    if not team or ruolo(team, username) != "titolare":
-        raise ValueError("Solo il titolare cambia i ruoli.")
-    if persona == username or nuovo not in ("amministratore", "dipendente") or ruolo(team, persona) not in ("amministratore", "dipendente"):
-        raise ValueError("Cambio di ruolo non valido.")
+    if not da_i_permessi(team, username):
+        raise ValueError("Solo il titolare o un socio cambia i ruoli.")
+    possibili = ("amministratore", "dipendente") + (("socio",) if team["tipo"] == "misto" else ())
+
+    def fai(t):  # si riguarda qui, sotto la serratura: intanto un altro socio puo' aver cambiato lo stesso ruolo
+        if persona == username or nuovo not in possibili or ruolo(t, persona) not in ("amministratore", "dipendente"):
+            raise ValueError("Cambio di ruolo non valido.")
+        t["membri"][persona]["ruolo"] = nuovo
+        if nuovo == "socio":
+            t["membri"][persona]["permessi"] = {}
+        _annota(t, username, f"ha reso {nome_di(persona)} {NOMI_RUOLI[nuovo].lower()}")
+    team = cambia(team["id"], fai)
+    if nuovo == "socio":  # un voto in piu' cambia le decisioni di tutti: gli altri soci lo sanno subito
+        _avvisa_soci(team, {username, persona}, f"{nome_di(username)} ha reso {nome_di(persona)} socio del Team: da adesso i voti sono uno in più.")
+    return team
+
+
+def _avvisa_soci(team: dict, tranne: set[str], testo: str) -> None:
+    from . import push
+    for u in [u for u in team["membri"] if ruolo(team, u) == "socio" and u not in tranne]:
+        try:
+            push.manda(u, "Team", testo, url="/team#persone")
+        except Exception as exc:  # noqa: BLE001
+            print(f"[team] avviso ai soci: {exc}")
+
+
+def cambia_tipo(username: str, nuovo: str) -> dict:
+    """Il Team passa a «soci con dipendenti» (e, se ancora si puo', torna com'era) tenendo persone, dati e abbonamento.
+    Lo fa chi decide. Il titolare diventa socio; tornando ad «azienda» l'unico socio diventa titolare. Mai se qualcuno resterebbe
+    con un ruolo che nel tipo nuovo non c'e'. Gli inviti in attesa con un ruolo che non c'e' piu' si tolgono."""
+    team = di(username)
+    if not team or ruolo(team, username) != _capo(team):
+        raise ValueError("Come è fatto il Team lo cambia solo il titolare o un socio.")
+    tolti: list[str] = []
 
     def fai(t):
-        t["membri"][persona]["ruolo"] = nuovo
-        _annota(t, username, f"ha reso {nome_di(persona)} {NOMI_RUOLI[nuovo].lower()}")
-    return cambia(team["id"], fai)
+        if ruolo(t, username) != _capo(t) or nuovo not in PASSAGGI[t["tipo"]]:
+            raise ValueError("Questo cambio non si può fare.")
+        soci = [u for u in t["membri"] if ruolo(t, u) == "socio"]
+        if nuovo == "azienda" and len(soci) > 1:
+            raise ValueError("Un'azienda ha un solo titolare, e voi siete più soci.")
+        cambio = {"socio": "titolare"} if nuovo == "azienda" else {"titolare": "socio"}
+        ruoli = {u: cambio.get(info["ruolo"], info["ruolo"]) for u, info in t["membri"].items()}
+        if any(r not in RUOLI[nuovo] for r in ruoli.values()):
+            raise ValueError("Nel Team ci sono ancora dipendenti o amministratori: tra soli soci non ci sono." if nuovo == "soci"
+                             else "Nel Team c'è chi si occupa solo del pagamento: in un'azienda questo ruolo non c'è.")
+        for u, r in ruoli.items():
+            t["membri"][u]["ruolo"] = r
+        t["tipo"] = nuovo
+        tolti[:] = [i["email"] for i in t.get("inviti", []) if i["ruolo"] not in RUOLI[nuovo]]
+        t["inviti"] = [i for i in t.get("inviti", []) if i["ruolo"] in RUOLI[nuovo]]
+        _annota(t, username, f"ha cambiato il Team in «{NOMI_TIPI[nuovo]}»")
+    team = cambia(team["id"], fai)
+    for email in tolti:
+        _segna_nell_indice(email, team["id"], togli=True)
+    _avvisa_soci(team, {username}, f"{nome_di(username)} ha cambiato il Team «{team['nome']}» in «{NOMI_TIPI[nuovo]}».")
+    return team
 
 
 def cambia_profilo(username: str, testo: str) -> dict:
@@ -909,7 +995,7 @@ def vista(username: str) -> dict | None:
     for u, info in team["membri"].items():
         voce = {"id": u, "nome": nome_di(u), "ruolo": info["ruolo"], "nome_ruolo": NOMI_RUOLI[info["ruolo"]],
                 "profilo": info.get("profilo", ""), "io": u == username}
-        if r == "titolare" and info["ruolo"] == "dipendente":
+        if da_i_permessi(team, username) and info["ruolo"] == "dipendente":
             voce["permessi"] = info.get("permessi", {})
         membri.append(voce)
     azienda = team.get("azienda", {})
@@ -917,7 +1003,7 @@ def vista(username: str) -> dict | None:
         "id": team["id"], "nome": team["nome"], "tipo": team["tipo"],
         "settore": team["settore"], "nome_settore": team_catalogo.SETTORI.get(team["settore"], {}).get("nome", ""),
         "io": {"id": username, "ruolo": r, "nome_ruolo": NOMI_RUOLI.get(r, ""), "gestisce": gestisce, "soldi": soldi,
-               "titolare": r == "titolare"},
+               "titolare": r == "titolare", "da_i_permessi": da_i_permessi(team, username), "decide": r == _capo(team)},
         "moduli": moduli, "membri": membri,
         "attivo": attivo(team), "in_prova": in_prova(team), "prova_fino": team.get("prova_fino"),
         "senza_capo": not _restano_capi(team, ""),
@@ -929,7 +1015,7 @@ def vista(username: str) -> dict | None:
         "iva": dict(zip(("aliquota", "natura"), team_mestieri.iva_di_partenza(team["settore"], azienda.get("regime", "ordinario")))),
     }
     if gestisce or soldi:
-        v["impostazioni"] = team["impostazioni"]
+        v["impostazioni"] = {**team["impostazioni"], "jack_in_privato": jack_in_privato(team)}
         v["azienda"] = azienda
         v["tutti_i_moduli"] = team["moduli"]
         v["consigliati"] = [m for m in team_catalogo.moduli_del_settore(team["settore"]) if m not in team["moduli"]]
@@ -952,13 +1038,13 @@ def vista(username: str) -> dict | None:
 
 def per_jack(username: str) -> str:
     """Le righe per le istruzioni di Jack: in che Team e' la persona, con che ruolo e che moduli puo' usare."""
-    team = di(username)
+    team = con_jack(username)
     if not team or not attivo(team):
         return ""
     r = ruolo(team, username)
     usabili = [f"{team_catalogo.nome_modulo(m, team['settore'])} ({livello(team, username, m)})" for m in team["moduli"]
                if m in team_catalogo.MODULI and livello(team, username, m) != "niente"]
-    righe = [f"\nL'utente fa parte del Team «{team['nome']}» ({'soci' if team['tipo'] == 'soci' else 'azienda'}, "
+    righe = [f"\nL'utente fa parte del Team «{team['nome']}» ({NOMI_TIPI[team['tipo']]}, "
              f"settore {team_catalogo.SETTORI.get(team['settore'], {}).get('nome', 'altro')}) "
              f"con il ruolo {NOMI_RUOLI.get(r, r).lower()}, {len(team['membri'])} persone."]
     if usabili:

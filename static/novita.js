@@ -23,6 +23,8 @@
   // Le risposte del manuale, i primi passi in un'emergenza e la rilettura valgono per chi usa Jack in italiano.
   const inItaliano = () => !document.body.classList.contains("app-code") && (window.LINGUA_APP || "it") === "it";
   const PASSI = [
+    { id: "chat-temporanee", dove: "#btn-temporanea-menu", apri: apriMenu, chiudi: chiudiMenu, solo: () => !document.body.classList.contains("app-code") && !!$("#btn-temporanea-menu"),
+      titolo: "Una chat che poi sparisce", testo: "Resta solo su questo dispositivo e si cancella quando decidi tu: alla chiusura, dopo un'ora, un giorno o una settimana. Se una risposta ti serve, premi «Tieni»." },
     { id: "moduli-nel-tuo-foglio", dove: "#form-invio", solo: inItaliano, // provato sulle richieste scritte in italiano
       titolo: "Moduli e ricevute nel tuo foglio, da soli", testo: "Di' a Jack in quale cartella del PC sono e in che foglio vanno: li legge tutti e scrive una riga per ognuno. Poi dai un'occhiata tu, perché nei lavori lunghi può ancora sbagliare.",
       prova: "Leggi le ricevute nella cartella Ricevute sul desktop e riportale in spese.xlsx, una riga per ognuna" },
@@ -125,7 +127,7 @@
     { id: "esci-da-tutti-anche-pc", dove: '[data-sezione="privacy"]', apri: apriSezione("privacy"), chiudi: chiudiImpostazioni,
       titolo: "Account più protetto", testo: "«Esci da tutti gli altri dispositivi» ora stacca anche i PC collegati: per ricollegarli tocca «Collega» su ognuno. Il link che conferma una nuova email non fa più entrare: dopo, accedi tu. Chi entra solo con Google o Apple, per le cose delicate rientra prima." },
     { id: "piani-cosa-ce-in-piu", dove: '[data-sezione="abbonamento"]', apri: apriSezione("abbonamento"), chiudi: chiudiImpostazioni, solo: () => !document.body.classList.contains("app-code"),
-      titolo: "Cosa c'è in più in ogni piano", testo: "In Impostazioni › Piano ogni piano ti dice cosa ha in più di quello sotto: quanto uso in più (per esempio 3,7 volte quello di Plus), quante foto e file, e le funzioni nuove come Jack Code." },
+      titolo: "Cosa c'è in più in ogni piano", testo: "In Impostazioni › Piano ogni piano ti dice cosa ha in più di quello sotto: quanto uso in più (per esempio 4,7 volte quello di Plus), quante foto e file, e le funzioni nuove come Jack Code." },
     { id: "team-resoconto", dove: '[data-sezione="abbonamento"]', apri: apriSezione("abbonamento"), chiudi: chiudiImpostazioni, solo: () => !document.body.classList.contains("app-code"),
       titolo: "Il resoconto del mese", testo: "Il primo del mese il Team ha il suo resoconto: fatturato, incassato, quanto è rientrato dopo i solleciti, preventivi accettati, il lavoro nei moduli e le decisioni dei Tavoli. Solo numeri veri; il tempo risparmiato è una stima e lo dice. In Impostazioni, «Esporta tutto» scarica i vostri dati in un archivio." },
     { id: "team-pagamento", dove: '[data-sezione="abbonamento"]', apri: apriSezione("abbonamento"), chiudi: chiudiImpostazioni, solo: () => !document.body.classList.contains("app-code"),
@@ -137,7 +139,7 @@
     { id: "jack-team", dove: '[data-sezione="abbonamento"]', apri: apriSezione("abbonamento"), chiudi: chiudiImpostazioni, solo: () => !document.body.classList.contains("app-code"),
       titolo: "Jack Team", testo: "Per chi lavora con soci o dipendenti: un Team con i moduli del vostro mestiere già pronti (tra 57 settori, dagli elettricisti ai ristoranti). Preventivi col vostro logo che il cliente accetta da un link, fatture in PDF col QR del bonifico e il file per la fattura elettronica, e i solleciti pronti da mandare. Il titolare decide chi vede cosa: per esempio, le fatture solo lui. 14 giorni di prova gratuita: si crea da qui." },
     { id: "uso-in-percentuale", dove: '[data-sezione="abbonamento"]', apri: apriSezione("abbonamento"), chiudi: chiudiImpostazioni,
-      titolo: "Il tuo uso, in percentuale", testo: "Niente più numeri di crediti: in Impostazioni › Piano vedi a che punto sei, in percentuale, per queste ore e per la settimana. I piani si confrontano tra loro («3,7 volte l'uso di Plus»). Come si misura nel dettaglio è nei Termini di servizio." },
+      titolo: "Il tuo uso, in percentuale", testo: "Niente più numeri di crediti: in Impostazioni › Piano vedi a che punto sei, in percentuale, per queste ore e per la settimana. I piani si confrontano tra loro («4,7 volte l'uso di Plus»). Come si misura nel dettaglio è nei Termini di servizio." },
     { id: "dipinge-in-paint", dove: "#form-invio", solo: () => document.body.classList.contains("app-code"),
       titolo: "Jack dipinge in Paint", testo: "Sui PC Windows: manda una foto e scrivi «disegnala in Paint», oppure descrivi cosa vuoi («dipingimi in Paint un faro sul mare in tempesta, a olio»): Jack crea l'opera, te la mostra e la dipinge col mouse in un foglio nuovo di Paint, colore per colore. Ci mette circa dieci minuti: intanto non toccare il mouse (Esc lo ferma). Per foto piene di particolari chiedi «al massimo dettaglio»: ci vuole da mezz'ora a due ore." },
     { id: "casella-pulita", dove: "#form-invio",
@@ -314,6 +316,8 @@
       titolo: "Jack può sbagliare", testo: "Sotto la casella ora c'è un promemoria: Jack è un'intelligenza artificiale e a volte sbaglia. Prima di mandare preventivi, fatture o cose importanti, dai sempre un'occhiata." },
     { id: "team-posto-potenziato", dove: '[data-sezione="abbonamento"]', apri: apriSezione("abbonamento"), chiudi: chiudiImpostazioni, solo: () => !document.body.classList.contains("app-code"),
       titolo: "Posto potenziato nel Team", testo: "Chi nel Team usa Jack tutto il giorno può avere un posto potenziato: 49 € al mese in più, 2,5 volte l'uso di Plus tutto suo. Gli altri usano la scorta comune, al massimo un quarto a testa (il titolare lo cambia). Lo trovi in Team › Impostazioni › Pagamento." },
+    { id: "team-soci-dipendenti", dove: '[data-sezione="abbonamento"]', apri: apriSezione("abbonamento"), chiudi: chiudiImpostazioni, solo: () => !document.body.classList.contains("app-code"),
+      titolo: "Soci con dipendenti nel Team", testo: "I soci votano e vedono tutto, i dipendenti solo quello che decidete voi. Se avete già un Team, si cambia in Team › Impostazioni › Chi siete." },
     { id: "foto-piu-belle", dove: "#input-messaggio",
       titolo: "Foto più belle", testo: "Le foto che chiedi a Jack ora sono più belle, e restano gratis: prova con «fammi una foto di…»." },
   ];

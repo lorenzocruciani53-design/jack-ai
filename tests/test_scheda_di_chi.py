@@ -51,6 +51,11 @@ s = Sartoria()
 r, v = jack(s, "Nel programma della sartoria, di vita Olga Ferrero è 78: correggi la scheda.", GUARDA, VITA, "Fatto.")
 ver(not [x for x in FATTI if x[1] == "Vita (cm)"] and "Gonna" in r["reply"] and "Cappotto" in r["reply"] and "Quale" in r["reply"], "se ne ha due e non ha detto quale, lo chiede", (r["reply"], FATTI))
 
+# parla di due persone, e davanti c'e' quella di un'altra ancora: non si sceglie, si dice (il 26/12/2026 qui cadeva per un nome usato prima di averlo)
+s = Sartoria()
+r, v = jack(s, "Correggi la vita di Olga Ferrero e quella di Renzo Pavan: 78 tutte e due.", GUARDA, VITA, "Quale apro per prima?")
+ver(not [x for x in FATTI if x[1] == "Vita (cm)"] and any("prima apri la scheda giusta" in x and "Olga Ferrero" in x and "Renzo Pavan" in x for x in visti(v)), "due persone, e la scheda e' di un'altra: non scrive e dice quale aprire", (FATTI, visti(v)[-2:]))
+
 # non c'e': non si scrive niente
 s = Sartoria()
 r, v = jack(s, "Nella scheda di Tullio Mancini metti vita 78.", GUARDA, VITA, "Non ho trovato la scheda di Tullio Mancini.")

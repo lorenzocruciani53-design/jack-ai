@@ -76,6 +76,9 @@ body:has(> .voce-schermo:not([hidden])) .avviso { bottom: calc(196px + env(safe-
 .limite .limite-aspetta, .barra-inferiore:has(#input-messaggio:not(:placeholder-shown), #allegato-anteprima:not([hidden])) .limite:has(.limite-aspetta) .limite-piani { display: none; }
 .barra-inferiore:has(#input-messaggio:not(:placeholder-shown), #allegato-anteprima:not([hidden])) .limite .limite-aspetta { display: block; }
 
+.limite.compra .scheda-testo { flex-basis: 200px; }
+.limite-dice { text-wrap: pretty; overflow-wrap: anywhere; }
+
 /* Il messaggio che aspetta: l'orbita respira piano finche' Jack non risponde. */
 .riga-attesa .scheda-orbita { color: var(--accento); }
 .scheda-orbita path { fill: none; stroke: color-mix(in srgb, var(--testo) 22%, transparent); stroke-width: 1.5; }
@@ -92,7 +95,7 @@ body:has(> .voce-schermo:not([hidden])) .avviso { bottom: calc(196px + env(safe-
   .limite .uso-piccola { width: 40px; }
   .limite .limite-tra { display: none; }
   .limite .limite-piani { padding-inline: 12px; }
-  .limite .limite-aspetta { flex: 1 0 100%; min-height: 44px; }
+  .limite .limite-aspetta, .limite.compra .pieno { flex: 1 0 100%; min-height: 44px; }
 }
 
 /* ---- le finestre dell'app: conferme, password, PIN, progetto… */

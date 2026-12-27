@@ -21,7 +21,7 @@ window.JackFianco = (() => {
     return null;
   }
 
-  const affiancabile = (c) => c && !c.nascosta && !c.protetta && !c.locked && !c.archived;
+  const affiancabile = (c) => c && !c.nascosta && !c.protetta && !c.locked && !c.archived && !c.temporanea;
 
   function passata(id) {
     clearTimeout(attesa);

@@ -48,6 +48,13 @@
         h("span", { class: "tm-chat-voce-nome" }, h("span", { testo: c.nome }), c.silenziata ? h("span", { class: "tm-muto", title: "Silenziata", testo: " · muta" }) : null),
         h("span", { class: "tm-chat-voce-anteprima", testo: c.anteprima || (c.tipo === "bacheca" ? "Quello che succede nei moduli" : "Nessun messaggio") })),
       c.non_letti ? h("span", { class: "tm-chat-contatore", testo: c.non_letti > 99 ? "99+" : String(c.non_letti) }) : null));
+    // Una chat temporanea (temporanee.js): sta su questo dispositivo, nel Team non passa e qui non se ne sa niente.
+    if (st.elenco.jack_in_privato) {
+      voci.unshift(h("a", { class: "tm-chat-voce", href: "/chat?privata=1" },
+        h("span", { class: "tm-chat-avatar jack", "aria-hidden": "true", testo: "J" }),
+        h("span", { class: "tm-chat-voce-testo" }, h("span", { class: "tm-chat-voce-nome" }, h("span", { testo: "Jack, in privato" })),
+          h("span", { class: "tm-chat-voce-anteprima", testo: "Il Team non la legge, e poi sparisce" }))));
+    }
     const nuovo = h("details", { class: "tm-altro tm-chat-nuova" }, h("summary", { class: "tm-bottone-leggero", testo: "Nuova chat" }),
       h("div", { class: "tm-altro-menu" },
         persone.map((p) => h("button", { type: "button", testo: p.nome, onclick: async () => {

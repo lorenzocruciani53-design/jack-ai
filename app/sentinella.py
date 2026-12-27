@@ -249,8 +249,9 @@ def _controlla_tetto() -> None:
         s = provider_claude.spesa()
     except Exception:  # noqa: BLE001
         return
-    if s["dollari"] >= s["tetto"]:
-        imposta("tetto", f"Raggiunto il tetto di spesa del mese: {s['dollari']:.2f} $ su {s['tetto']:.0f} $. "
+    paganti = s.get("paganti", s["dollari"])
+    if paganti >= s["tetto"]:
+        imposta("tetto", f"Raggiunto il tetto di spesa del mese: {paganti:.2f} $ su {s['tetto']:.0f} $. "
                          "Fino al mese prossimo Jack usa solo i modelli gratuiti (anche per chi paga).")
     else:
         imposta("tetto", "")

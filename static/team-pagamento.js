@@ -104,7 +104,7 @@
     const quota = m.settimana ? Math.min(100, Math.round((m.usati / m.settimana) * 100)) : 0;
     const parte = (n) => (m.settimana ? `${Math.round((n / m.settimana) * 100)}%` : "0%");
     parti.push(h("h2", { testo: "Uso del Team" }),
-      h("p", { class: "tm-muto", testo: "Ognuno ha Jack con le funzioni di Plus, e quello che Jack usa si prende da una scorta in comune che riparte ogni lunedì. Chi ha un posto potenziato o un suo piano usa il suo." }),
+      h("p", { class: "tm-muto", testo: "Ognuno ha Jack con le funzioni di Plus, senza limite a ore. Quello che Jack usa si prende da una scorta in comune che riparte ogni lunedì. Chi ha un posto potenziato o un suo piano usa il suo." }),
       h("div", { class: "tm-monte", role: "progressbar", "aria-valuenow": String(quota), "aria-valuemin": "0", "aria-valuemax": "100" },
         h("div", { class: "tm-monte-pieno" + (quota >= 80 ? " quasi" : ""), style: `width:${quota}%` })),
       h("p", { class: "tm-piccolo", testo: `${quota}% usato questa settimana` + (m.extra ? " · più l'uso extra comprato" : "") }));

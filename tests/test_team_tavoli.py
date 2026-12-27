@@ -113,7 +113,7 @@ ver(x["stato"] == "discussione" and x["giri_previsti"] == 1, "un intervento dopo
 # --- azienda: decide il titolare, gli altri danno un parere
 az = team.crea("capo", "Rossi Impianti", "azienda", "caldaie")
 team._aggiungi_membro(az["id"], "luca", "dipendente")
-ver("titolare" in errore(V.apri, "luca", "Cambiamo fornitore di caldaie?", ["capo"]), "il dipendente non apre Tavoli (di base)")
+ver("chi gestisce il Team" in errore(V.apri, "luca", "Cambiamo fornitore di caldaie?", ["capo"]), "il dipendente non apre Tavoli (di base)")
 team.imposta("capo", {"dipendenti_aprono_tavoli": True})
 y = V.apri("luca", "Cambiamo fornitore di caldaie?", ["capo"], giri=1)
 asyncio.run(V.esegui_giri(az["id"], y["id"]))

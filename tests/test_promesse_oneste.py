@@ -74,7 +74,7 @@ for acceso in (False, True):
     chk("la tabella dei piani ha i numeri dell'app", all(righe.get(k) == v for k, v in vere.items()), {k: (righe.get(k), v) for k, v in vere.items() if righe.get(k) != v})
     t = pulito(piani_html)
     gratis = crediti.CREDITI["gratis"]
-    attese = (f"Fino a {gratis['giorno']} messaggi al giorno, i primi {crediti.SOGLIA_RISERVE_GRATIS} al meglio", f"si ricarica da solo in {crediti.ORE_BATTERIA} ore",
+    attese = (f"Fino a {gratis['giorno']} messaggi al giorno, i primi {crediti.SOGLIA_RISERVE_GRATIS} al meglio", f"uno di poche ore ({crediti.CREDITI['plus']['ore']} con Plus, {crediti.CREDITI['pro']['ore']} con Pro), che si ricarica da solo",
               f"{credito.euro(credito.LISTINO['sito'])} un sito, {credito.euro(credito.LISTINO['app'])} un'app" if acceso else "Per ora sono gratis per tutti", f"primi {piani.GIORNI_PROVA} giorni" if acceso else f"provi Plus gratis per {piani.GIORNI_PROVA} giorni", f"{len(voce.VOCI)} voci",
               f"{squadra.MANI['plus']} mani", f"{squadra.MANI['pro']} mani", f"{squadra.MANI['max']} mani", *(f"{piani.PREZZI[x] // 100} €" for x in piani.ORDINE))
     chk("e anche le frasi: messaggi, ore, prezzi dei lavori, prova, voci, mani e prezzi", all(x in t for x in attese), [x for x in attese if x not in t])

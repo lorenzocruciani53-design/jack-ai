@@ -8,7 +8,7 @@ import sys
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse, RedirectResponse, Response, StreamingResponse
 
-from . import allegati, archivio, argini, media, piani, progetti_vivi, storage
+from . import allegati, archivio, argini, media, piani, progetti_vivi, storage, temporanee
 from .web_comune import _corpo_json, _require_user
 
 router = APIRouter()
@@ -36,7 +36,10 @@ def serve_media(request: Request, nome: str):
         return JSONResponse({"error": f"Il file {exc}"}, status_code=503)
     if not trovato:
         return JSONResponse({"error": "media non trovato"}, status_code=404)
-    return risposta_media(request, *trovato)
+    risposta = risposta_media(request, *trovato)
+    if temporanee.e_un_file(nome.split(".")[0]):   # chat temporanea: il browser non se ne tiene una copia per conto suo
+        risposta.headers["Cache-Control"] = "no-store"
+    return risposta
 
 
 def risposta_media(request: Request, content_type: str, file: argini.SulDisco) -> Response:

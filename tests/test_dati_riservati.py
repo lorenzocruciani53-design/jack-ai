@@ -84,9 +84,9 @@ ver(p["riservato"] is True and p["web"], "chat col PIN: solo chi non addestra, e
 ver(visto(allegati=True)["riservato"] is True, "un documento in questa chat")
 ver(visto(history=[{"role": "user", "content": "![referto.pdf](/media/x.pdf) che dice?"}, {"role": "assistant", "content": "Dice questo."}])["riservato"] is True, "un documento mandato prima")
 ver(visto(history=[{"role": "user", "content": "![Vocale 7s.weba](/media/x.weba)"}, {"role": "assistant", "content": "Va bene."}])["riservato"] is False, "un vocale e' un messaggio, non un documento")
-# Il modello piu' forte: solo dal piano Max in su, mai nei lavori col loro prezzo
+# Il modello piu' forte: mai per Gratis, ne' nei lavori col loro prezzo. Quanto, piano per piano: test_modelli_per_piano.py
 from app import crediti, provider_claude
-for chi, atteso in (({"piano": "max"}, True), ({"piano": "pro"}, False), ({"piano": "plus"}, False), ({"piano": "gratis"}, False), ({"piano": "gratis", "senza_limiti": True}, True), ({"piano": "max", "prezzo": True}, False), (None, False)):
+for chi, atteso in (({"piano": "max"}, True), ({"piano": "pro"}, True), ({"piano": "plus"}, True), ({"piano": "plus", "non_pagante": True}, False), ({"piano": "gratis"}, False), ({"piano": "gratis", "senza_limiti": True}, True), ({"piano": "max", "prezzo": True}, False), (None, False)):
     segno = crediti._UTENTE.set(chi)
     ver(crediti.puo_il_piu_forte() is atteso, f"il modello piu' forte: {chi}")
     crediti._UTENTE.reset(segno)

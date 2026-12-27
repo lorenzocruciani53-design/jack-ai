@@ -88,7 +88,7 @@ C.modifica("luca", "tutti", 2, None)
 ver(C.leggi("anna", "tutti")["messaggi"][-1]["cancellato"] and C.leggi("anna", "tutti")["messaggi"][-1]["testo"] == "", "cancellato: il testo sparisce")
 
 # --- gruppi e chat a due
-ver("titolare" in errore(C.crea_gruppo, "luca", "Furgone", ["anna"]), "il dipendente non apre gruppi")
+ver("chi gestisce il Team" in errore(C.crea_gruppo, "luca", "Furgone", ["anna"]), "il dipendente non apre gruppi")
 g = C.crea_gruppo("capo", "Cantiere Verdi", ["luca"])
 ver(g["tipo"] == "gruppo" and {x["id"] for x in g["membri"]} == {"capo", "luca"}, "gruppo creato", g)
 C.manda("capo", g["id"], "Materiale arrivato")

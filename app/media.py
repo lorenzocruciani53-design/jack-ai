@@ -33,7 +33,7 @@ from datetime import datetime, timezone
 
 import httpx
 
-from . import archivio, argini, config, persistenza_locale
+from . import archivio, argini, config, persistenza_locale, temporanee
 
 ESTENSIONE = {
     "image/jpeg": "jpg",
@@ -296,6 +296,8 @@ def estensione_per(tipo: str) -> str:
 def proprietario_ok(nome: str, username: str) -> bool:
     """Il file e' di questo utente? (Un indirizzo /media/ incollato da qualcun altro non vale.)"""
     media_id, _ = _parti(nome)
+    if temporanee.e_un_file(media_id):
+        return bool(temporanee.file(media_id, username))
     m = _RE_ID_ARCHIVIO.match(media_id)
     if m:
         return hmac.compare_digest(m.group(2), codice_utente(username))
@@ -326,6 +328,11 @@ def indirizzo_lettura(nome: str, scarica_nome: str = "") -> str | None:
 # ---------------------------------------------------------------- salvare e leggere
 def salva_media(username: str, content_type: str, dati: bytes) -> str:
     """Salva un media e ritorna il percorso con cui mostrarlo, es. /media/<id>.jpg."""
+    if temporanee.ADESSO.get():   # di una chat temporanea: solo in memoria, per pochi minuti
+        try:
+            return f"/media/{temporanee.metti_file(username, content_type, dati)}.{ESTENSIONE.get(content_type, 'bin')}"
+        except temporanee.Troppo as exc:
+            raise argini.TroppoGrande(str(exc)) from exc
     if archivio.attivo():
         url, chiave = nuovo_nel_archivio(username, content_type)
         archivio.carica(chiave, dati, content_type)
@@ -340,6 +347,8 @@ def salva_media(username: str, content_type: str, dati: bytes) -> str:
 def ottieni_media(nome: str, username: str | None = None) -> tuple[str, bytes] | None:
     """Dato il nome del file servito (es. '<id>.jpg'), ritorna (content_type, bytes). Con `username`, solo
     se il file e' suo (None altrimenti, come se non ci fosse)."""
+    if username is not None and (suo := temporanee.file(_parti(nome)[0], username)):
+        return suo["tipo"], suo["dati"]
     chiave = chiave_di(nome)
     if chiave:
         if username is not None and not proprietario_ok(nome, username):
@@ -381,6 +390,10 @@ def _tieni_ultimo(username: str, aperto: _Aperto | None) -> None:
 def apri_media(nome: str, username: str) -> tuple[str, argini.SulDisco] | None:
     """Come ottieni_media, per mandare un file del database a chi lo guarda: (tipo, file sul disco)."""
     media_id = _parti(nome)[0]
+    if suo := temporanee.file(media_id, username):
+        aperto = _Aperto(username)
+        aperto.write(suo["dati"])
+        return suo["tipo"], aperto
     aperto = _IN_USO.get((username, media_id))
     if not aperto:
         _tieni_ultimo(username, None)   # prima il suo posto sul disco
@@ -476,6 +489,9 @@ def salva_archivio(di: str, media_id: str, dati: dict) -> None:
 
 def salva_testo(username: str, nome: str, testo: str) -> None:
     """Il testo di un allegato (contenuto, trascrizione), accanto al file."""
+    if temporanee.e_un_file(_parti(nome)[0]):
+        temporanee.testo_del_file(_parti(nome)[0], testo)
+        return
     dati = testo.encode("utf-8")
     chiave = chiave_di(nome)
     if chiave:
@@ -489,6 +505,8 @@ def salva_testo(username: str, nome: str, testo: str) -> None:
 
 
 def leggi_testo(nome: str) -> str | None:
+    if temporanee.e_un_file(_parti(nome)[0]):
+        return temporanee.testo_del_file(_parti(nome)[0])
     chiave = chiave_di(nome)
     if chiave:
         dati = archivio.scarica(chiave + ".txt")
@@ -542,6 +560,8 @@ def elimina_media(username: str, indirizzi: list[str]) -> int:
     nel_database: list[str] = []
     for url in dict.fromkeys(indirizzi):
         if not proprietario_ok(url, username):
+            continue
+        if temporanee.togli_file(username, _parti(url)[0]):
             continue
         chiave = chiave_di(url)
         if chiave:

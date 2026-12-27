@@ -6,6 +6,8 @@ src = open(pathlib.Path(__file__).with_name("richiesta_intera.py"), encoding="ut
 exec(compile(src, "richiesta_intera.py", "exec"))   # l'AI finta e il PC finto: jack(), visti(), ver(), esci()
 from app import dato_rimasto, elenco_visto, riga_aperta, scambi, spunte  # noqa: E402
 
+oggi_e(2026, 12, 26)   # le date del sito finto sono di gennaio 2027
+
 GIORNI = ["giovedì 7 gennaio", "venerdì 8 gennaio", "sabato 9 gennaio", "martedì 12 gennaio"]
 VERDURE = ["Arance", "Broccoli", "Carote", "Cavolo nero", "Finocchi", "Insalata", "Mele", "Pere"]
 CHIESTO = ("ciao, la prossima cassetta dell'orto arriva giovedi ma giovedi non c'è nessuno in casa, falla arrivare sabato. e al posto dei finocchi fammi mettere le arance che i finocchi qui non li mangia nessuno. "
@@ -135,6 +137,12 @@ r, v = jack(s, CHIESTO, APRI, clicca("link: Cambia il giorno"), clicca("link: To
             clicca("pulsante: Salva i prodotti", numero=15), clicca("pulsante: Salva i prodotti", numero=2), "Ecco.")
 d = visti(v)
 ver(any("ora e' scelta" in x and "ci sono tornato io" in x for x in d) and s.giorno == GIORNI[2], "la scelta sta in un'altra pagina: ci torna l'app, e la clicca", [x[:300] for x in d][3:5])
+for giorno in ((2026, 12, 26), (2026, 12, 31), (2027, 1, 1), (2027, 1, 3)):   # il 31 dicembre «sabato» e' il 2, che il sito non offre: Jack rifiutava il 9 e indicava il giovedi' da cui l'utente va via
+    oggi_e(*giorno)
+    s = Cassetta()
+    r, v = jack(s, CHIESTO, APRI, clicca("link: Cambia il giorno"), clicca("scelta: sabato 9 gennaio"), SALVA_GIORNO, "Ecco.")
+    ver(s.giorno == GIORNI[2] and not any(x.startswith("NON CLICCATO") for x in visti(v)), f"da giovedi' a sabato, chiesto il {giorno[2]}/{giorno[1]}: prende il sabato", (s.giorno, [x[:300] for x in visti(v)]))
+oggi_e(2026, 12, 26)
 ver(sum("«Salva i prodotti» non e' in questa pagina: e' un pulsante di «Cambia i prodotti»" in x and "clicca «Cambia i prodotti» (numero 2)" in x for x in d) >= 2 and s.messi != GIUSTI, "un pulsante che salva non lo preme da solo: dice dove sta", [x[-400:] for x in d][-1:])
 
 

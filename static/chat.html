@@ -22,6 +22,7 @@
 <link rel="stylesheet" href="/static/progetti.css" />
 <link rel="stylesheet" href="/static/stato-chat.css" />
 <link rel="stylesheet" href="/static/fianco.css" />
+<link rel="stylesheet" href="/static/temporanee.css" />
 <link rel="stylesheet" href="/static/uso.css" />
 <link rel="stylesheet" href="/static/opera.css" />
 <link rel="stylesheet" href="/static/credito.css" />
@@ -132,6 +133,10 @@
         <button type="button" id="btn-pannello-code" class="icona-azione" title="Mostra il codice" hidden>
           <svg viewBox="0 0 24 24" class="icona"><polyline points="8 7 3 12 8 17"/><polyline points="16 7 21 12 16 17"/><line x1="13.5" y1="5" x2="10.5" y2="19"/></svg>
         </button>
+        <button type="button" id="pill-temporanea" class="pill-temporanea" title="Chat temporanea" aria-haspopup="menu" hidden><svg viewBox="0 0 24 24" class="icona" aria-hidden="true"><path d="M9.2 20.3A9 9 0 0 1 4 16M3.1 11.8a9 9 0 0 1 2-5.4M8.3 3.8a9 9 0 0 1 7.4 0M18.9 6.4a9 9 0 0 1 2 5.4M20 16a9 9 0 0 1-5.2 4.3"/><path d="M12 8v4.3l2.6 1.6"/></svg><span></span></button>
+        <button type="button" id="btn-temporanea" class="icona-azione" title="Chat temporanea" aria-label="Chat temporanea">
+          <svg viewBox="0 0 24 24" class="icona"><path d="M9.2 20.3A9 9 0 0 1 4 16M3.1 11.8a9 9 0 0 1 2-5.4M8.3 3.8a9 9 0 0 1 7.4 0M18.9 6.4a9 9 0 0 1 2 5.4M20 16a9 9 0 0 1-5.2 4.3"/><path d="M12 8v4.3l2.6 1.6"/></svg>
+        </button>
         <button type="button" id="btn-nuova-chat-header" class="icona-azione" title="Nuova chat">
           <svg viewBox="0 0 24 24" class="icona"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
         </button>
@@ -163,6 +168,9 @@
               <svg viewBox="0 0 24 24" class="icona"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="4" fill="currentColor"/></svg><span>Registra un video</span>
             </button>
             <div class="menu-separatore"></div>
+            <button type="button" class="voce-menu" id="piu-parentesi" hidden>
+              <svg viewBox="0 0 24 24" class="icona"><path d="M9.2 20.3A9 9 0 0 1 4 16M3.1 11.8a9 9 0 0 1 2-5.4M8.3 3.8a9 9 0 0 1 7.4 0M18.9 6.4a9 9 0 0 1 2 5.4M20 16a9 9 0 0 1-5.2 4.3"/><path d="M12 8v4.3l2.6 1.6"/></svg><span>Parentesi privata</span>
+            </button>
             <button type="button" class="voce-menu" id="piu-microfono">
               <svg viewBox="0 0 24 24" class="icona"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/></svg><span>Impostazioni del microfono</span>
             </button>
@@ -319,6 +327,7 @@
   <script src="/static/progetti.js"></script>
   <script src="/static/chat-messaggi.js"></script>
   <script src="/static/chat-invio.js"></script>
+  <script src="/static/temporanee.js"></script>
   <script src="/static/schermo.js"></script>
   <script src="/static/limite.js"></script>
   <script src="/static/passaggio.js"></script>

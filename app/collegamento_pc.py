@@ -734,7 +734,7 @@ def elenco(utente: str, dati: dict | None = None) -> list[dict]:
         # «alias»: il nome con cui lo vedono gli altri dispositivi (PC1...), cosi' «PC1» funziona anche qui.
         # Qui non va mai in pausa: «Scollega» vale per gli altri dispositivi, non per chi ci sta davanti.
         voci.append({"id": mio or QUESTO_PC, "nome": "Questo PC", "acceso": True, "questo": True, "pausa": False,
-                     "sistema": pc_strumenti.info()["sistema"], "alias": (conosciuti.get(mio) or {}).get("nome") or ""})
+                     "sistema": pc_strumenti.info()["sistema"], "copia": _numero_versione(pc_strumenti.VERSIONE) >= VERSIONE_COPIA, "alias": (conosciuti.get(mio) or {}).get("nome") or ""})
     for pc_id, v in conosciuti.items():
         if pc_id == mio:
             continue  # e' questo computer: c'e' gia' «Questo PC», sempre acceso
@@ -745,6 +745,7 @@ def elenco(utente: str, dati: dict | None = None) -> list[dict]:
                      "pausa": pausa, "in_linea": pc_id in accesi, "da_ricollegare": rifare,
                      "torna": pc_id not in accesi and not (rifare or pausa) and _sta_tornando(utente, pc_id, v.get("visto")),
                      "sistema": v.get("sistema") or "", "visto": v.get("visto"), "versione": v.get("versione") or "",
+                     "copia": _numero_versione(v.get("versione")) >= VERSIONE_COPIA,
                      # col cavo di rete: da spento si puo' accendere da lontano (sveglia)
                      "accendibile": bool(pc_rete.con_cavo(v.get("rete"))),
                      # «Accesso da lontano» collegato: si puo' entrare in Windows col PIN (vedi entra)
@@ -833,6 +834,7 @@ ATTESA_SVEGLIA = 180       # secondi: un PC fisso si accende e collega Jack in 1
 ATTESA_DOPO_ACCESSO = 25   # acceso alla schermata di accesso: un attimo per chi entra da solo, poi lo si dice
 VERSIONE_SVEGLIA = 9       # da qui il programma sul PC sa mandare il segnale (pc_strumenti.VERSIONE)
 VERSIONE_ATTIVITA = 20     # da qui i programmi in sottofondo e il Terminale che si legge mentre lavora (app/attivita.py)
+VERSIONE_COPIA = 23        # da qui la sessione temporanea su una copia della cartella (l'azione «copia_crea»)
 VERSIONE_VIVO = 17         # e da qui lo schermo dal vivo, un pezzo alla volta (app/pc_vivo.py)
 RETE_DA_RISCRIVERE = 7 * 86400  # le schede di rete uguali a quelle salvate si riscrivono al massimo una volta a settimana
 
@@ -1190,6 +1192,31 @@ def leggi_anteprima(gettone: str) -> tuple[str, str] | None:
         return None
     giusta = firma_anteprima(utente, progetto_id, scade).rsplit(".", 1)[1]
     return (utente, progetto_id) if hmac.compare_digest(giusta, firma) else None
+
+
+def sa_copiare(utente: str, pc_id: str) -> bool:
+    agente = _AGENTI.get(utente, {}).get(pc_id)
+    versione = pc_strumenti.VERSIONE if pc_id == QUESTO_PC or e_questo(pc_id) else agente and agente.versione
+    return not versione or _numero_versione(versione) >= VERSIONE_COPIA   # spento: lo dice «chiedi», col suo avviso
+
+
+# Le sessioni temporanee di Jack Code: il loro progetto e' una copia, e se ne va con loro. {progetto: {"origine", "nata", "usata"}}
+TEMPORANEE = "_code_temporanee"
+VECCHIA_TEMPORANEA = 8 * 86400
+
+
+def temporanea(utente: str, progetto_id: str) -> dict | None:
+    voce = (preferenze.interni(utente).get(TEMPORANEE) or {}).get(progetto_id)
+    return voce if isinstance(voce, dict) else None
+
+
+def segna_temporanea(utente: str, progetto_id: str, voce: dict | None) -> None:
+    """None: non lo e' piu'."""
+    def aggiorna(dati: dict) -> None:
+        tutte = {k: v for k, v in (dati.get(TEMPORANEE) or {}).items() if k != progetto_id}
+        dati[TEMPORANEE] = {**tutte, **({progetto_id: voce} if voce else {})}
+
+    preferenze.aggiorna_interni(utente, aggiorna)
 
 
 def imposta_luogo(utente: str, progetto_id: str, pc_id: str, cartella: str, tipo: str = "") -> None:

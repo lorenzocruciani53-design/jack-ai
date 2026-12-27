@@ -52,7 +52,7 @@ FASCE_IN_VENDITA = set(TEAM_FASCE)
 MESI_ANNO = 10                                     # l'anno costa 10 mesi
 MONTE = {5: 5000, 15: 10000, 50: 20000}            # crediti a settimana del monte, per fascia
 MONTE_PROVA = 2000                                 # in prova: un assaggio
-VERSIONE_CONDIZIONI_TEAM = "2026-12-24"  # le condizioni del Team (/condizioni-team) che chi paga ha accettato
+VERSIONE_CONDIZIONI_TEAM = "2026-12-26"  # le condizioni del Team (/condizioni-team) che chi paga ha accettato
 POTENZIATO = 4900                                  # centesimi al mese per un posto potenziato (l'anno: 10 mesi)
 LIMITE_PREDEFINITO = 0.25                          # senza un limite scelto: un quarto della scorta a persona
 PACCHETTI_TEAM = (25, 50, 100)                     # euro: crediti in piu' per il Team (crediti.crediti_per_euro)
@@ -729,6 +729,21 @@ def in_prova(tid: str) -> bool:
     """Il Team e' ancora in prova (anche quella gestita da Stripe)? Chi ha Jack solo da lui non ha ancora pagato niente."""
     t = team.leggi(tid)
     return bool(t) and (team.in_prova(t) or (t.get("abbonamento") or {}).get("stato") == "trialing")
+
+
+def chi_paga(tid: str) -> str:
+    """Chi paga l'abbonamento del Team («» se nessuno lo ha ancora pagato)."""
+    ab = (team.leggi(tid) or {}).get("abbonamento") or {}
+    return str(ab.get("chi") or "") if ab.get("stato") in ("active", "past_due") else ""
+
+
+def col_team_pagato(username: str) -> bool:
+    """Ha Jack solo dal suo Team, e il Team e' pagato (non in prova)? Allora puo' comprarsi altro uso col suo credito."""
+    from . import piani
+    if not username or piani._piano_proprio(username) != "gratis":
+        return False
+    t = team.di(username)
+    return bool(t and team.attivo(t) and (t.get("abbonamento") or {}).get("stato") in ("active", "past_due"))
 
 
 def dal_monte(username: str) -> str:

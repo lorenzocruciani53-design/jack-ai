@@ -112,7 +112,7 @@ def _permesso(username: str, minimo: str = "usa") -> tuple[dict, str]:
     liv = team.livello(t, username, MODULO)
     if team.LIVELLI.index(liv) < team.LIVELLI.index(minimo):
         raise ValueError("Preventivi e fatture non sono tra i tuoi moduli." if liv == "niente"
-                         else "Le fatture le gestisce il titolare.")
+                         else "Le fatture le fa chi gestisce il Team.")
     return t, liv
 
 
@@ -391,7 +391,7 @@ def crea(username: str, tipo: str, entrata: dict) -> dict:
     if tipo not in TIPI:
         raise ValueError("Tipo di documento sconosciuto.")
     if tipo != "preventivo" and liv != "gestisce":
-        raise ValueError("Le fatture le gestisce il titolare.")
+        raise ValueError("Le fatture le fa chi gestisce il Team.")
     _serve_attivo(t)
     oggi = _oggi()
     doc = {"id": uuid.uuid4().hex[:12], "tipo": tipo, "stato": "bozza", "numero": 0, "anno": oggi.year,

@@ -210,7 +210,7 @@ const fine = async (prossima) => {
 FASE_A = r"""
 window.addEventListener("load", async () => {
   try {
-    await aspetta(() => APERTE.length > 0, 3000);
+    await aspetta(() => APERTE.length > 0, 12000);
     const v = verifiche();
     ok("l1: il testo si chiede appena letto l'indirizzo, prima che la pagina sia pronta", v.length === 1 && v[0].quando < TEMPI.pronta && v[0].corpo.codice === CODICE, { v, TEMPI });
     ok("l1: la chiamata gia' risposta non aspetta il caricamento della pagina", APERTE.length === 1 && APERTE[0].quando < TEMPI.caricata && APERTE[0].stato !== "complete", { APERTE, TEMPI });

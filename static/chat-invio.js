@@ -1164,6 +1164,7 @@ async function inviaMessaggio(testo, files, troncaDa, testoOriginale, righeTolte
     window.JackCode?.inviaDaCapo?.();
     return;
   }
+  if (!riscrittura && window.JackTemporanee?.sente(testo) && !lista.length) return; // «questo non ricordarlo»
   inviandoOra = true;
   mosseChat++;
   lasciaChatDiPrima();
@@ -1237,14 +1238,15 @@ async function inviaMessaggio(testo, files, troncaDa, testoOriginale, righeTolte
   }
   const idInvio = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
   corpo.append("id_invio", idInvio);
-  if (!riscrittura) corpo.append("aspetta", window.JackLimite.aspetta()); // finito il limite, o AI tutte piene: il messaggio aspetta (limite.js)
+  const temporanea = window.JackTemporanee?.e(conversazioneAttivaId) || (!conversazioneAttivaId && !!chatNascente?.temporanea);
+  if (!riscrittura && !temporanea) corpo.append("aspetta", window.JackLimite.aspetta()); // finito il limite, o AI tutte piene: il messaggio aspetta (limite.js)
   if (window.JACK_PAGINA) corpo.append("pagina", window.JACK_PAGINA); // gli altri dispositivi la vedono in diretta
   let riaggancia = false;
   let riuscito = false; // Jack ha risposto davvero (serve alla fine, per sapere se la chat va ricaricata)
   let rispostaDetta = false; // a voce «jack-risposta» e' gia' partito appena arrivata la fine (conv-l6)
   const riferimenti = lista.filter((f) => !(f instanceof Blob)).map((f) => ({ url: f.url, nome: f.nome }));
   const daCaricare = lista.filter((f) => f instanceof Blob);
-  const usaArchivio = daCaricare.length > 0 && !!(await caricaLimitiAllegati())?.archivio;
+  const usaArchivio = daCaricare.length > 0 && !temporanea && !!(await caricaLimitiAllegati())?.archivio;
   if (!usaArchivio) {
     for (const f of daCaricare) corpo.append("file", f);
     if (riferimenti.length) corpo.append("allegati", JSON.stringify(riferimenti));
@@ -1366,6 +1368,7 @@ async function inviaMessaggio(testo, files, troncaDa, testoOriginale, righeTolte
       dati = await r.json().catch(() => ({ error: r.status >= 500 ? "Jack ha avuto un problema: riprova tra poco." : "Risposta non valida: riprova." }));
       if (esito < 400 && dati.reply === undefined && !dati.in_attesa) esito = 502;
     }
+    if (dati?.temporanea) await window.JackTemporanee.ricevi(dati.conversation_id, dati.temporanea); // da adesso c'e' solo qui
     if (lasciata) return;
     if (dati?.in_attesa) {
       // Il messaggio resta nella chat e Jack risponde da solo appena puo': si rilegge la chat, che lo mostra cosi'.

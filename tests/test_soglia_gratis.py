@@ -43,7 +43,7 @@ def manda(nome, n):
 g = crediti.CREDITI["gratis"]
 chk("Gratis: 50 al giorno", g["giorno"] == 50, g)
 chk("…conta solo il giorno: ne' le poche ore ne' la settimana fermano prima", not crediti.conta_ore(g) and not crediti.conta_settimana(g), g)
-chk("…chi paga ha le ore e la settimana", all(crediti.conta_ore(crediti.CREDITI[p]) and crediti.conta_settimana(crediti.CREDITI[p]) for p in ("plus", "pro", "max")))
+chk("…chi paga ha le ore (tranne con Max) e la settimana", all(crediti.conta_ore(crediti.CREDITI[p]) is (p != "max") and crediti.conta_settimana(crediti.CREDITI[p]) for p in ("plus", "pro", "max")))
 chk("…e coi numeri di prima (300 e 1.000) la settimana contava", crediti.conta_settimana({"batteria": 300, "giorno": 300, "settimana": 1000}))
 chk("…e il Plus ha ancora piu' uso a settimana", crediti.CREDITI["plus"]["settimana"] > g["settimana"])
 chk("soglia del modello principale: 20", crediti.SOGLIA_RISERVE_GRATIS == 20)

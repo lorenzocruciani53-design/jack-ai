@@ -48,42 +48,42 @@ async def claude(nome, costo, tipo="chat"):
 asyncio.run(claude("ugo", 0.239))  # 239 crediti + nessun messaggio: 80% di 300 con quello sotto
 crediti.prenota_messaggio("ugo")
 ADESSO[0] += 3600  # un'ora dopo: niente ritmo recente, la batteria si e' un po' ricaricata
-metti("ugo", batteria_usata=245)
+metti("ugo", batteria_usata=294)
 a = crediti.avvisi("ugo")
 chk("batteria all'82%: avviso con quando e' piena", len(a) == 1 and "82%" in a[0]["testo"] and "torna a 0% alle" in a[0]["testo"] and "credit" not in a[0]["testo"] and a[0]["tipo"] == "crediti", a)
 chk("non si ripete al messaggio dopo", crediti.avvisi("ugo") == [])
-metti("ugo", batteria_usata=60)
+metti("ugo", batteria_usata=72)
 crediti.avvisi("ugo")
-metti("ugo", batteria_usata=250)
+metti("ugo", batteria_usata=300)
 chk("si riarma dopo che la batteria e' scesa sotto il 40%", len(crediti.avvisi("ugo")) == 1)
 
 # --- Batteria che a questo ritmo finisce entro mezz'ora (anche se e' solo a meta').
 metti("ugo", batteria_usata=0, ultimi=[], avviso_batteria=False)
-asyncio.run(claude("ugo", 0.170))
+asyncio.run(claude("ugo", 0.204))
 a = crediti.avvisi("ugo")
-chk("170 crediti in pochi minuti: «tra circa 23 minuti», e quando riparte", len(a) == 1 and "57%" in a[0]["testo"] and "tra circa 23 minuti" in a[0]["testo"]
+chk("204 crediti in pochi minuti: «tra circa 23 minuti», e quando riparte", len(a) == 1 and "57%" in a[0]["testo"] and "tra circa 23 minuti" in a[0]["testo"]
     and "alle 19:00" in a[0]["testo"], a)
 metti("ugo", batteria_usata=0, ultimi=[], avviso_batteria=False)
-asyncio.run(claude("ugo", 0.140))
-chk("140 crediti, meno di meta': nessun avviso", crediti.avvisi("ugo") == [])
+asyncio.run(claude("ugo", 0.168))
+chk("168 crediti, meno di meta': nessun avviso", crediti.avvisi("ugo") == [])
 
 # --- Settimana: previsione del giorno in cui finiscono.
-metti("ugo", batteria_usata=0, ultimi=[], settimana_usati=750, avviso_settimana=0)
+metti("ugo", batteria_usata=0, ultimi=[], settimana_usati=900, avviso_settimana=0)
 a = crediti.avvisi("ugo")
 chk("50% a meta' settimana: a questo ritmo finiscono sabato", len(a) == 1 and "50%" in a[0]["testo"] and "sabato" in a[0]["testo"] and "semplic" not in a[0]["testo"], a)
 chk("il 50% non si ripete", crediti.avvisi("ugo") == [])
-metti("ugo", settimana_usati=1125)
+metti("ugo", settimana_usati=1350)
 a = crediti.avvisi("ugo")
 chk("75%: finiscono domani", len(a) == 1 and "75%" in a[0]["testo"] and "domani" in a[0]["testo"], a)
-metti("ugo", settimana_usati=1360)
+metti("ugo", settimana_usati=1632)
 a = crediti.avvisi("ugo")
 chk("90%: avviso, e non promette che poi si continua", len(a) == 1 and "90%" in a[0]["testo"] and "semplic" not in a[0]["testo"], a)
 chk("stato: la previsione si vede anche nella pagina Piano", "A questo ritmo finisce" in crediti.stato("ugo")["previsione"], crediti.stato("ugo"))
-metti("rita", settimana_usati=400, avviso_settimana=0)
+metti("rita", settimana_usati=480, avviso_settimana=0)
 chk("al 26% a meta' settimana nessun avviso", crediti.avvisi("rita") == [])
 chk("e la pagina dice che arriva a lunedi'", crediti.stato("rita")["previsione"] == "A questo ritmo arrivi tranquillo a lunedì.")
 ADESSO[0] = datetime(2030, 3, 16, 12, 0, tzinfo=piani._fuso()).timestamp()  # sabato
-metti("rita", settimana_usati=760, avviso_settimana=0, batteria_usata=0, ultimi=[])
+metti("rita", settimana_usati=912, avviso_settimana=0, batteria_usata=0, ultimi=[])
 chk("al 50% di sabato si arriva a lunedi': nessun avviso", crediti.avvisi("rita") == [])
 ADESSO[0] = datetime(2030, 3, 13, 12, 0, tzinfo=piani._fuso()).timestamp()
 
@@ -199,7 +199,7 @@ chk("anche chi ha Gratis ricarica il credito", r.status_code == 200 and "url" in
 async def finta_chat(history, msg, **k):
     return {"reply": "ok"}
 ai_router.chat_completion = finta_chat
-metti("ugo", settimana_usati=1124, avviso_settimana=50, batteria_usata=0, ultimi=[])
+metti("ugo", settimana_usati=1349, avviso_settimana=50, batteria_usata=0, ultimi=[])
 r = c.post("/api/chat", data={"message": "dimmi una cosa"})
 avvisi = r.json().get("avvisi") or []
 chk("la risposta porta l'avviso del 75%", r.status_code == 200 and any("75%" in a["testo"] for a in avvisi), r.text[:400])

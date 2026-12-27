@@ -83,7 +83,7 @@ dopo = crediti.stato("mara")
 chk("pagata: 20 crediti in meno, e si vede tra i consumi", prima - dopo["settimana_rimasti"] == 20
     and any(v["voce"] == "Foto top" for v in dopo["per_tipo"]), (prima, dopo["settimana_rimasti"], dopo["per_tipo"]))
 regola_max = crediti.CREDITI["max"]
-preferenze.aggiorna_interni("mara", lambda d: d.__setitem__(crediti._CHIAVE, {**d[crediti._CHIAVE], "batteria_usata": regola_max["batteria"] - 10}))
+preferenze.aggiorna_interni("mara", lambda d: d.__setitem__(crediti._CHIAVE, {**d[crediti._CHIAVE], "settimana_usati": regola_max["settimana"] - 10}))
 f = piani.prenota_foto("mara")
 chk("crediti quasi finiti: foto standard, gratis, e Jack lo dice", f["qualita"] == "standard" and not f["crediti"] and "standard" in f["nota"], f)
 chk("l'avviso una volta al giorno", not piani.prenota_foto("mara")["nota"])

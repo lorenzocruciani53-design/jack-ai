@@ -235,7 +235,8 @@ async def quella_giusta(stato: dict, nome: str, a: dict, chiesto, gesto) -> tupl
     persona = sue[0] if len(sue) == 1 else loro[0] if len(loro) == 1 else ""
     if not persona:
         gia = stato.setdefault("schede_rifiutate", {})
-        gia[prima := _chiave(s)] = gia.get(prima, 0) + 1
+        prima = _chiave(s)
+        gia[prima] = gia.get(prima, 0) + 1
         return "", "" if sue or gia[prima] > INSISTE else _no(stato, fa, s, f"L'utente parla di {', '.join(f'«{p}»' for p in loro[:5])}: prima apri la scheda giusta" + (f", scrivendo il nome in «{_nome_di(stato, nome, a, s.cerca)}»." if s.cerca else "."))
     if sue and not s.cerca and int((s.quale or "1 di 99").split(" di ")[1]) > 15:   # e' gia' una delle sue: per sapere se ne ha un'altra non si girano cento schede
         return "", ""

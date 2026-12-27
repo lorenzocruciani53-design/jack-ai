@@ -58,6 +58,7 @@ def _elenco_chat(user: str, sbloccato: bool) -> dict:
     luoghi = interni.get("_code_luoghi") or {}
     di_codice = set(interni.get("_code_progetti") or [])
     nominati = set(interni.get("_code_nominati") or [])
+    temporanei = interni.get(collegamento_pc.TEMPORANEE) or {}
     convs = []
     for c in tutte:
         if c.get("title") == quotidiano.TITOLO_CHIAMATA:  # la chat di una chiamata in corso: temporanea, non si vede
@@ -81,6 +82,9 @@ def _elenco_chat(user: str, sbloccato: bool) -> dict:
         if voce["tipo"] == "codice":
             voce["code"] = (luogo.get("tipo") or "cartella") if luogo else (
                 "progetto" if p["id"] in nominati else "sessione")
+        if p["id"] in temporanei:   # la copia di una sessione temporanea: la vede solo il dispositivo che ha la sua chat
+            voce["temporaneo"] = True
+            voce["copia"] = bool((temporanei[p["id"]] or {}).get("origine"))
         progetti.append(voce)
     return {
         "conversations": convs,

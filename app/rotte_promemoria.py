@@ -1,6 +1,8 @@
 """Lavori in corso e promemoria."""
 from __future__ import annotations
 
+import asyncio
+
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 
@@ -29,6 +31,16 @@ def api_ferma_lavoro(lid: str, request: Request):
     if not lavori.ferma(user, lid):
         return JSONResponse({"error": "lavoro non trovato o già finito"}, status_code=404)
     return {"ok": True}
+
+
+@router.post("/api/lavori/{lid}/finisci")
+async def api_finisci_lavoro(lid: str, request: Request):
+    """«Finiscilo adesso»: un lavoro fermo perche' e' finito il limite riparte subito, col credito (static/limite.js)."""
+    user = await asyncio.to_thread(_require_user, request)
+    if not user:
+        return JSONResponse({"error": "non autenticato"}, status_code=401)
+    esito = await lavori.finisci_adesso(user, lid[:20])
+    return esito if esito["ok"] else JSONResponse({"error": "", **esito}, status_code=409)
 
 
 @router.get("/api/promemoria/futuri")

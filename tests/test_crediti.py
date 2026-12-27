@@ -134,15 +134,15 @@ chk("a limite finito nessun avviso in piu': lo dice la scheda", not [a for a in 
 ADESSO[0] += 24 * 3600
 chk("il giorno dopo e' ancora ferma la settimana", manda("paolo", 1)[0] == 0 and crediti.stato("paolo")["fermo"]["quale"] == "settimana")
 ADESSO[0] -= 24 * 3600
-preferenze.aggiorna_interni("paolo", lambda d: d["_crediti"].update(settimana_usati=100, batteria_usata=299, batteria_fine=ADESSO[0] + 3600))
+preferenze.aggiorna_interni("paolo", lambda d: d["_crediti"].update(settimana_usati=100, batteria_usata=359, batteria_fine=ADESSO[0] + 3600))
 chk("finite le ore: riparte quando finiscono le sei ore", manda("paolo", 5)[0] == 1 and crediti.fermo("paolo") == ("ore", ADESSO[0] + 3600), crediti.fermo("paolo"))
 async def chi_e(nome):
     await crediti.inizia(nome)
     return crediti.chi_scrive()
 chi = asyncio.run(chi_e("paolo"))
-chk("a limite appena finito la risposta gia' cominciata arriva in fondo", chi["fermo"] and chi["claude"] and chi["disponibili"] == 0 and 0 < chi["in_fondo"] <= 45, chi)
+chk("a limite appena finito la risposta gia' cominciata arriva in fondo", chi["fermo"] and chi["claude"] and chi["disponibili"] == 0 and 0 < chi["in_fondo"] <= 54, chi)
 ADESSO[0] += 3601
-chk("alla fine delle sei ore si scrive di nuovo", manda("paolo", 1)[0] == 1 and crediti.fermo("paolo") is None and crediti.stato("paolo")["batteria_rimasti"] == 299)
+chk("alla fine delle sei ore si scrive di nuovo", manda("paolo", 1)[0] == 1 and crediti.fermo("paolo") is None and crediti.stato("paolo")["batteria_rimasti"] == 359)
 ADESSO[0] -= 3601
 
 # I messaggi che non contano: saluti (non all'infinito) e il primo «Rigenera» di ogni risposta. A limite finito ci si ferma lo stesso.
@@ -175,10 +175,10 @@ except crediti.Esauriti as exc:
 preferenze.aggiorna_interni("pietro", lambda d: d["_crediti"].update(batteria_usata=0, batteria_fine=0))
 
 # Max: niente piano sopra da proporre.
-preferenze.aggiorna_interni("mara", lambda d: d.__setitem__("_crediti", {"settimana": crediti._settimana(), "settimana_usati": 10000, "batteria_usata": 0, "batteria_ora": ADESSO[0], "giorno": crediti._oggi()}))
+preferenze.aggiorna_interni("mara", lambda d: d.__setitem__("_crediti", {"settimana": crediti._settimana(), "settimana_usati": 17000, "batteria_usata": 0, "batteria_ora": ADESSO[0], "giorno": crediti._oggi()}))
 fatti, errore = manda("mara", 1)
 chk("Max finito: si dice solo quando riparte", fatti == 0 and "lunedì" in errore and "passare" not in errore and "uso extra" not in errore, errore)
-chk("Max: 2000 nella batteria, 10000 a settimana", crediti.CREDITI["max"] == {"batteria": 2000, "settimana": 10000})
+chk("Max: 17000 a settimana, senza ore", crediti.CREDITI["max"] == {"batteria": 17000, "settimana": 17000, "ore": 0})
 
 # Amministratore: mai fermato.
 chk("amministratore: 3000 messaggi senza fermarsi", manda("capo", 3000)[0] == 3000)
@@ -213,15 +213,15 @@ chk("pietro (Pro) scrive", r.status_code == 200 and r.json().get("reply") == "ok
 prima = settimana_usati("pietro")
 r = c.post("/api/chat", data={"message": "rompi"})
 chk("Jack non risponde: credito restituito", r.status_code == 502 and settimana_usati("pietro") == prima, (r.status_code, settimana_usati("pietro"), prima))
-preferenze.aggiorna_interni("pietro", lambda d: d["_crediti"].update(settimana_usati=5500, semplici=50))
+preferenze.aggiorna_interni("pietro", lambda d: d["_crediti"].update(settimana_usati=8500, semplici=50))
 r = c.post("/api/chat", data={"message": "ancora"})
 chk("crediti finiti: 429 col messaggio e il segnale per la chat", r.status_code == 429 and r.json().get("crediti_finiti") and "lunedì" in r.json()["error"]
     and r.json()["quale"] == "settimana" and r.json()["riparte_ts"] > 0, r.text[:300])
 chk("crediti finiti: Jack non viene nemmeno chiamato", risposte.count("ancora") == 0)
 a = c.get("/api/whoami").json()
 cr = a.get("crediti", {})
-chk("whoami: barre, extra e regole", cr.get("settimana_rimasti") == 0 and cr.get("piani", {}).get("plus", {}).get("settimana") == 1500
-    and cr.get("ore_batteria") == 6 and len(cr.get("pacchetti", [])) == 3 and "extra" in cr, cr)
+chk("whoami: barre, extra e regole", cr.get("settimana_rimasti") == 0 and cr.get("piani", {}).get("plus", {}).get("settimana") == 1800
+    and cr.get("ore_batteria") == 4 and len(cr.get("pacchetti", [])) == 3 and "extra" in cr, cr)
 
 print("\nTUTTO OK" if ok else "\nCI SONO ERRORI")
 sys.exit(0 if ok else 1)

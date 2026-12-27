@@ -81,6 +81,8 @@ window.JackUso = (() => {
     return `A questo ritmo finisce ${tra < 2 ? new Intl.RelativeTimeFormat(lingua(), { numeric: "auto" }).format(tra, "day") : quando.toLocaleDateString(lingua(), { weekday: "long" })}.`;
   }
 
+  const inPiu = (c) => c.in_piu > 0 && `Ti resta il ${c.in_piu}% dell'uso in più che hai comprato.`; // «Continua subito» (limite.js)
+
   // ---- i limiti che contano nel tuo piano, dal piu' importante: { tipo, nome, quota, ts, quando, tra, nota, avviso }.
   // Con Gratis il giorno; da Plus in su la settimana e le ultime ore; per tutti le foto. La nota si legge in Impostazioni (nel
   // riquadro solo se avvisa di qualcosa).
@@ -91,7 +93,7 @@ window.JackUso = (() => {
       voci.push({ tipo: "tutti", nome: "Risposte gratis di tutti, oggi", quota: g.percento / 100, ts, quando: tornaAZero(ts), tra: traQuanto(ts), nota: g.restano > 0 && `Ne restano circa ${new Intl.NumberFormat(lingua()).format(g.restano)}`, avviso: true });
     }
     if (r && !c.senza_limiti) {
-      if (c.conta_settimana) voci.push({ tipo: "settimana", nome: "Questa settimana", quota: quota(r.settimana - c.settimana_rimasti, r.settimana), ...lunedi(c), nota: previsione(c), avviso: !!c.settimana_finisce_ts });
+      if (c.conta_settimana) voci.push({ tipo: "settimana", nome: "Questa settimana", quota: quota(r.settimana - c.settimana_rimasti, r.settimana), ...lunedi(c), nota: inPiu(c) || previsione(c), avviso: !!c.settimana_finisce_ts || c.in_piu > 0 });
       if (c.conta_ore) voci.push({ tipo: "ore", nome: "Ultime ore", quota: quota(r.batteria - c.batteria_rimasti, r.batteria), ...ore(c) });
       if (r.giorno) voci.push({ tipo: "giorno", nome: "Oggi", quota: quota(r.giorno - c.giorno_rimasti, r.giorno), ...mezzanotte(c),
         nota: piano === "gratis" && c.soglia_riserve < r.giorno ? `Fino al ${cento(c.soglia_riserve / r.giorno)}% hai le risposte migliori, poi un po' più semplici.` : "" });

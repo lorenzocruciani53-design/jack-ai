@@ -76,7 +76,7 @@ ver("l'IVA può essere" in errore(F.crea, "capo", "preventivo", {"righe": [{"des
 team.cambia_permesso("capo", "garzone", "fatture", "usa")
 pg = F.crea("garzone", "preventivo", {"righe": righe})
 ver(pg["numero"] == 2, "il dipendente con «usa» fa preventivi")
-ver("le gestisce il titolare" in errore(F.crea, "garzone", "fattura", {}), "ma non fatture")
+ver("le fa chi gestisce il Team" in errore(F.crea, "garzone", "fattura", {}), "ma non fatture")
 
 # --- pagina per il cliente
 link = F.link_cliente("capo", p["id"])
@@ -382,7 +382,7 @@ ver(presi.get("amount") == 1020.0, "QR del preventivo con ritenuta: l'importo ch
 # --- numerazione: si riparte dall'ultima fattura fatta fuori da Jack, mai indietro
 ver("non torna indietro" in errore(F.imposta_numerazione, "capo", 0), "non si torna sotto le fatture già emesse con Jack")
 ver("per esempio 37" in errore(F.imposta_numerazione, "capo", "trentasette"), "numero non valido")
-ver("titolare" in errore(F.imposta_numerazione, "garzone", 500), "la numerazione la cambia il titolare")
+ver("chi gestisce il Team" in errore(F.imposta_numerazione, "garzone", 500), "la numerazione la cambia chi gestisce il Team")
 ver(F.imposta_numerazione("capo", 500)["prossimo"] == 501, "si riparte dalla 501")
 ver(F.elenco("capo")["riassunto"]["prossimo_numero"] == 501, "l'elenco dice qual è la prossima")
 f5 = F.crea("capo", "fattura", {"righe": righe_c})

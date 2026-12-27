@@ -1061,14 +1061,14 @@
 
     // --- I tasti per aprirne una --- (in Jack Code no: accanto alla sessione c'e' il pannello, Lorenzo 26/12/2026)
     const nome = "Apri una chat accanto", conTasti = APP !== "code";
-    const nuovaChat = conTasti && perId("btn-nuova-chat");
+    const nuovaChat = perId("btn-nuova-chat");
     if (nuovaChat) {
       const riga = document.createElement("div");
       riga.className = "riga-nuova-chat";
       nuovaChat.before(riga);
-      const b = tasto(ICONE.accanto, nome, nuova);
-      b.id = "btn-accanto";
-      riga.append(nuovaChat, b);
+      const b = conTasti && tasto(ICONE.accanto, nome, nuova);
+      if (b) b.id = "btn-accanto";
+      riga.append(nuovaChat, ...[window.JackTemporanee?.tastoMenu(), b].filter(Boolean));
     }
     const inAlto = tasto(ICONE.accanto, nome, nuova, "icona-azione rq-accanto-in-alto");
     if (TEAM) document.querySelector(".tm-testata .rq-tasti").before(inAlto);
