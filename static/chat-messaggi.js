@@ -223,6 +223,7 @@ async function scartaVuotaAttiva(dopoId) {
   if (!conv) return;
   conversazioni = conversazioni.filter((c) => c.id !== id);
   conversazioneAttivaId = null;
+  window.JACK_CHAT_SCARTATA = id; // le pagine aperte li' tornano alla schermata iniziale di Jack Code (pannello-browser.js)
   try {
     // Il server elimina solo se e' davvero vuota e Jack non ci sta lavorando.
     await fetch(`/api/conversations/${id}?solo_vuota=1`, { method: "DELETE" });

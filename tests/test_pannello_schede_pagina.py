@@ -1,5 +1,5 @@
 """Le schede del Browser di Jack Code nella pagina vera (static/pannello-browser.js), col programma per Windows finto presente dall'inizio:
-la bozza che passa alla sessione che nasce, e solo a lei. La finestra vera e' in test_pannello_schede.py."""
+la bozza che passa alla sessione che nasce, e solo a lei; e a chi vanno quando la sessione sparisce. La finestra vera e' in test_pannello_schede.py."""
 import pathlib
 import sys
 
@@ -16,11 +16,11 @@ S.su["/api/code/pc"] = () => J({ pc: [{ id: "p1", nome: "PC", acceso: true, vers
 S.su["/api/code/modifiche"] = () => J({ file: [] });
 S.su["/api/code/editor"] = () => J({ ok: true, attivita: [], voci: [], file: [], testo: "" });
 IDBFactory.prototype.open = () => { throw new Error(); };   // le sessioni temporanee restano in questa pagina: il disco non segue l'orologio della prova, che corre
-let nate = 0;
+let nate = 0, chatNate = 0;
 S.su["/api/code/sessioni"] = () => { const p = { id: "s" + ++nate, name: "Nata", tipo: "codice", code: "sessione", luogo }; progettiS.push(p); return J(p); };
 S.su["/api/conversations"] = (init) => {
   if (init.method !== "POST") return J({ conversations: S.elenco, projects: progettiS, pin_impostato: false, sbloccato: false });
-  const c = { id: "nata" + nate, title: "Nuova chat", project_id: JSON.parse(init.body).project_id, updated_at: adesso() };
+  const c = { id: "nata" + ++chatNate, title: "Nuova chat", project_id: JSON.parse(init.body).project_id, updated_at: adesso() };
   S.elenco = [c, ...S.elenco];
   return J(c);
 };
@@ -29,13 +29,15 @@ S.su["/api/conversations"] = (init) => {
 const W = window.W = { chiesti: [], schede: {}, scelta: {}, chat: "", n: 0, posto: {} };
 const dice = (n, x = {}) => { const s = Object.assign(W.schede[n], x); window.jackBrowser({ che: "scheda", ...s, davanti: W.scelta[s.chat] === s.n }); };
 const sue = (chat) => Object.values(W.schede).filter((x) => x.chat === chat);
+const passa = (da, a) => { if (da === a || !W.scelta[da]) return; sue(da).forEach((x) => { x.chat = a; }); W.scelta[a] = W.scelta[da]; delete W.scelta[da]; };
+const via = (n) => { const s = W.schede[n]; delete W.schede[n]; W.scelta[s.chat] = sue(s.chat).at(-1)?.n || 0; window.jackBrowser({ che: "chiusa", n, chat: s.chat, davanti: W.scelta[s.chat] }); };
 const nasce = (chat, x = {}) => { const n = ++W.n; W.schede[n] = { n, chat, titolo: "", url: "", icona: "", carica: false, errore: "", indietro: false, avanti: false, jack: false }; W.scelta[chat] = n; dice(n, x); return n; };
 window.pywebview = { api: { collega_pc: 1, stato_pc: async () => ({ pc_id: "p1", configurato: true, stato: "collegato", utente: "" }), browser: async (c) => {
   W.chiesti.push(c);
   await null;   // il programma risponde, e dice le novita', sempre dopo: mai nel mezzo di quello che sta facendo la pagina
   if (c.fai === "posto") W.posto = c;   // dove sta adesso il motore: w 0 = tolto
   if (c.fai === "sessione") {
-    if (c.da && W.scelta[c.da]) { sue(c.da).forEach((x) => { x.chat = c.chat; }); W.scelta[c.chat] = W.scelta[c.da]; delete W.scelta[c.da]; }
+    if (c.da) passa(c.da, c.chat);
     W.chat = c.chat;
     sue(c.chat).forEach((x) => dice(x.n));
     if (W.daAprire === c.chat && c.mostra) { W.daAprire = ""; window.jackBrowser({ che: "apri", chat: c.chat }); }   // ci ha lavorato Jack mentre l'utente era altrove
@@ -44,7 +46,8 @@ window.pywebview = { api: { collega_pc: 1, stato_pc: async () => ({ pc_id: "p1",
   if (c.fai === "nuova") return { ok: true, n: nasce(W.chat, { url: c.url || "" }) };
   if (c.fai === "vai") dice(c.n, { url: c.url });
   if (c.fai === "scegli") { W.scelta[W.chat] = c.n; dice(c.n); }
-  if (c.fai === "chiudi") { const s = W.schede[c.n]; delete W.schede[c.n]; W.scelta[s.chat] = sue(s.chat).at(-1)?.n || 0; window.jackBrowser({ che: "chiusa", n: c.n, chat: s.chat, davanti: W.scelta[s.chat] }); }
+  if (c.fai === "chiudi") via(c.n);
+  if (c.fai === "dimentica") c.chat.flatMap(sue).forEach((x) => via(x.n));
   if (c.fai === "foto") return { ok: true, foto: "" };
   return { ok: true };
 } } };
@@ -97,6 +100,46 @@ pan.querySelector(".pt-riga input").value = "echo ciao";
 pan.querySelector(".pt-riga").requestSubmit();
 await finche(() => ultimo("sessione").chat.startsWith("nata"));
 ver(passata(ultimo("sessione").chat) && sue(ultimo("sessione").chat).length === 1, "e per quella che nasce da un comando nel terminale", ultimo("sessione"));
+
+// ---- la sessione che se le e' prese resta vuota (il messaggio non parte, o ci si ripensa) e si scarta da sola: tornano dov'erano, vive
+const risponde = S.su["/api/chat"], casella = uno("#input-messaggio");
+const rifiutato = async () => {
+  S.su["/api/chat"] = () => J({ error: "Hai finito i messaggi di oggi.", crediti_finiti: true, quale: "giorno", riparte_ts: Date.now() / 1000 + 7200 }, 429);
+  casella.value = "che cosa c'è qui?"; uno("#form-invio").requestSubmit();
+  await finche(() => ultimo("sessione").chat !== "nuova" && !inviandoOra && casella.value);
+  S.su["/api/chat"] = risponde; casella.value = "";
+  await pausa(50);
+  return ultimo("sessione").chat;
+};
+await inCasa();
+const mia = nasce("nuova", { url: "https://verdolini.it/", titolo: "Verdolini" }), siRitrova = () => finche(() => W.schede[mia]?.chat === "nuova" && !!uno(`.pb-scheda[data-n="${mia}"]`), 2000), doveSta = () => [W.schede[mia], strisce().length];
+let vuota = await rifiutato();
+ver(passata(vuota) && W.schede[mia].chat === vuota && strisce().length, "limite finito al primo messaggio: la sessione e' nata, col sito", [vuota, doveSta()]);
+await inCasa();
+ver(await siRitrova(), "tornando alla schermata iniziale il sito c'e' ancora", doveSta());
+vuota = await rifiutato();
+await apriConversazione("vecchia");
+await finche(() => ultimo("sessione").chat === "vecchia");
+await pausa(50);
+ver(W.schede[mia]?.chat === "nuova" && !strisce().length, "andando in un'altra sessione non se lo prende lei", doveSta());
+await inCasa();
+ver(await siRitrova(), "e lo si ritrova tornando", doveSta());
+await nuovaConversazione("s0");
+await finche(() => ultimo("sessione").chat.startsWith("nata"));
+ver(W.schede[mia].chat === conversazioneAttivaId, "col «+» di un progetto passa alla sessione nuova", doveSta());
+await nuovaConversazione("s1");
+await finche(() => ultimo("sessione").chat === conversazioneAttivaId && W.schede[mia].chat === conversazioneAttivaId, 2000);
+ver(W.schede[mia].chat === conversazioneAttivaId && strisce().length, "ci si ripensa, un altro «+»: segue", [conversazioneAttivaId, doveSta()]);
+await apriConversazione("vecchia");
+await finche(() => ultimo("sessione").chat === "vecchia");
+await inCasa();
+ver(await siRitrova(), "ci si ripensa e basta: torna nella schermata iniziale", doveSta());
+await JackCode.temporanea();
+vuota = await rifiutato();
+ver(vuota.startsWith("tmp-") && W.schede[mia].chat === vuota, "una sessione temporanea che non parte", [vuota, doveSta()]);
+await inCasa();
+ver(await siRitrova(), "vale anche per lei", [doveSta(), W.chiesti.slice(-4)]);
+sue("nuova").forEach((x) => via(x.n));
 
 // ---- le finestre dei siti: un documento preparato da loro, e una finestra vuota che riempiono loro
 const voci = () => { pan.querySelector('[data-fai="altro"]').click(); const t = uno("#menu-contestuale").textContent; chiudiMenu(); return t; };

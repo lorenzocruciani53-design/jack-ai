@@ -48,19 +48,26 @@ window.PannelloCode = (function () {
     const attiva = () => schede.get(davanti);
 
     // Prima del primo messaggio la sessione non ha ancora un nome: le schede aperte li' passano a quella che nasce. Il segno vale una
-    // volta: riaperta dal menu, quella sessione non deve prendersi le schede della bozza dopo.
+    // volta: riaperta dal menu, quella sessione non deve prendersi le schede della bozza dopo. Se poi resta vuota e si scarta da sola (il
+    // messaggio non e' partito, ci hai ripensato) tornano alla bozza: nessuno le ritroverebbe piu', vive, coi tuoi accessi dentro.
     async function cambiaChat() {
-      const nuova = chat() || "nuova", mostra = puoMostrare(), nata = window.JACK_CHAT_NATA;
-      window.JACK_CHAT_NATA = "";
+      const nuova = chat() || "nuova", mostra = puoMostrare(), nata = window.JACK_CHAT_NATA, scartata = window.JACK_CHAT_SCARTATA;
+      window.JACK_CHAT_NATA = window.JACK_CHAT_SCARTATA = "";
       if (!vero) return;
       if (nuova === chatAdesso) {
         if (mostra !== mostrabile) { mostrabile = mostra; await chiedi({ fai: "sessione", chat: nuova, mostra }); }
         return;
       }
       mostrabile = mostra;
-      const prima = chatAdesso, conosciuta = (typeof conversazioni !== "undefined" ? conversazioni : []).some((c) => c.id === nuova);
+      const conosciuta = nuova === "nuova" || (typeof conversazioni !== "undefined" ? conversazioni : []).some((c) => c.id === nuova);
+      let prima = chatAdesso;
       chatAdesso = nuova;
-      const r = await chiedi({ fai: "sessione", chat: nuova, mostra, da: prima === "nuova" && (nata === nuova || !conosciuta) ? prima : "" });
+      if (scartata && scartata === prima) {
+        await chiedi({ fai: "sessione", chat: "nuova", da: prima, mostra: false });
+        if (chatAdesso !== nuova) return;
+        prima = "nuova";
+      }
+      const r = await chiedi({ fai: "sessione", chat: nuova, mostra: mostrabile, da: prima === "nuova" && (nata === nuova || !conosciuta) ? prima : "" });
       if (chatAdesso !== nuova) return;
       davanti = r.davanti || 0;
       disegna();
