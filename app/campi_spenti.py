@@ -83,11 +83,12 @@ async def sblocca(stato: dict, nome: str, a: dict, esito: str, chiesto, gesto) -
         return gia, None
     clicca, detto = "pc_browser_clicca" if nome.startswith("pc_browser_") else "pc_clicca_elemento", pc_pagina.corto(m[1])
     elenco, spenti = elenco_visto._elenco(stato, nome, a), elenco_visto.spenti(stato, nome, a)
-    if not _tutta_spenta(elenco, spenti) or not (pulsante := _che_sblocca(elenco, spenti))[0]:
+    if not _tutta_spenta(elenco, spenti):
         return esito, None
+    pulsante = _che_sblocca(elenco, spenti)   # (0, "") = nessun «Modifica»: in tanti programmi la scheda si accende scegliendo la riga. Qui si fermava, e la dieta di Matteo Riva non l'ha cambiata nessuno (AI vera, 27/12/2026)
     suoi = [v[1] for v in elenco.values() if v[0] in _SI_CAMBIANO and pc_pagina.corto(v[1]) == detto]
     if not suoi:
-        if ha_risposto._SALVA.match(m[1].strip()):
+        if pulsante[0] and ha_risposto._SALVA.match(m[1].strip()):
             esito += f"\n(Dall'app: «{m[1]}» si accende solo dopo «{pulsante[1]}» e dopo aver cambiato qualcosa: adesso qui non c'e' niente da salvare.)"
         return esito, None
     righe, base = _righe(stato, nome, a, elenco), {k: v for k, v in a.items() if k in ("mano", "pc")}
@@ -96,14 +97,15 @@ async def sblocca(stato: dict, nome: str, a: dict, esito: str, chiesto, gesto) -
         sue = (la_sua_riga.quali(righe, chiesto) or [n for n in (la_sua_riga.dalla_descrizione(righe, chiesto),) if n]) if isinstance(chiesto, str) else []
         if len(sue) != 1:
             quali = " Puo' essere: " + "; ".join(f"«{la_sua_riga._bella(righe[n])}»" for n in sue[:6]) + "." if sue else ""
-            return esito + (f"\n(Dall'app: questa scheda si cambia cosi': prima clicca nell'elenco la riga di cui parla l'utente, poi «{pulsante[1]}», poi scrivi.{quali})"), None
+            poi = f"poi «{pulsante[1]}», " if pulsante[0] else ""
+            return esito + (f"\n(Dall'app: questa scheda si cambia cosi': prima clicca nell'elenco la riga di cui parla l'utente, {poi}poi scrivi.{quali})" if pulsante[0] or quali else ""), None
         riga = 0 if _aperta(elenco, righe[sue[0]]) else sue[0]
     in_fila, fatto = {"serie": a["serie"]} if a.get("serie") else {}, ""
     if riga:
         sua = la_sua_riga._bella(righe[riga])
         vista = await gesto(clicca, {**base, **in_fila, **({} if in_fila else {"numero": riga}), "nome": elenco[riga][1], "spiegazione": "Scelgo la riga giusta"})
         if vista.startswith(_NON_ANDATO) or la_sua_riga._chiede_una_riga(vista):
-            return esito + f"\n(Dall'app: prima clicca «{sua}» nell'elenco, poi «{pulsante[1]}», poi scrivi.)", None
+            return esito + f"\n(Dall'app: prima clicca «{sua}» nell'elenco, " + (f"poi «{pulsante[1]}», " if pulsante[0] else "") + "poi scrivi.)", None
         stato["riga_scelta"], fatto = (chi, pc_pagina.corto(elenco[riga][1])), f"ho scelto io «{sua}» nell'elenco e "
         elenco, spenti = elenco_visto._elenco(stato, nome, a), elenco_visto.spenti(stato, nome, a)
         pulsante = _che_sblocca(elenco, spenti)
@@ -111,6 +113,8 @@ async def sblocca(stato: dict, nome: str, a: dict, esito: str, chiesto, gesto) -
             pulsante, fatto = (0, ""), f"ho scelto io «{sua}» nell'elenco"
         elif not pulsante[0]:
             return f"{esito}\n(Dall'app: ho scelto «{sua}» nell'elenco, ma i campi sono ancora spenti.)\n\n{vista}", None
+    if not pulsante[0] and not fatto:   # la riga e' gia' scelta, e un pulsante che apre la scheda non c'e'
+        return esito, None
     if pulsante[0]:
         vista = await gesto(clicca, {**base, **in_fila, **({} if in_fila else {"numero": pulsante[0]}), "nome": pulsante[1], "spiegazione": "Apro la scheda per cambiarla"})
         if vista.startswith(_NON_ANDATO) or la_sua_riga._chiede_una_riga(vista):
