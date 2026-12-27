@@ -833,9 +833,16 @@ await pausa(100);
 ver(su() === 0 && pos() === "Riga 1, col 1" && casella.value.startsWith("print 1"), "un file aperto dietro si trova dall'inizio", [su(), pos()]);
 await tocca("app.js");
 ver(su() === laggiu && riga() === "altra 100", "e quello di prima dov'era", [su(), riga()]);
+casella.scrollTop = 700; // e subito via, prima che il browser dica che e' cambiato
 vista("modifiche").click(); vista("codice").click();
-await pausa(100);
-ver(su() === laggiu, "anche cambiando sezione", su());
+ver(su() === 700, "anche cambiando sezione", su());
+casella.scrollTop = 500;
+await menu("File");
+await menu("File");
+ver(su() === 500 && colori() === "translate(0px,-500px)", "e chiudendo e riaprendo il pannello", [su(), colori()]);
+casella.scrollTop = 900;
+await vai("A"); await vai("B");
+ver(await finche(() => casella.value.startsWith("altra 1") && su() === 900), "o passando un attimo in un'altra sessione", su());
 pan.querySelector(".ec-scheda.attiva .ec-scheda-x").click();
 await apriFile("app.js");
 await pausa(60);

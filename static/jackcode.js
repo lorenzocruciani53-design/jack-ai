@@ -1730,6 +1730,7 @@
     tornera = false;
     chiusoDaTe = !si && ricorda;
     if (si && (!COMPUTER || (!sessione && !home))) si = false;
+    segnaScorsoEd();
     pannello.hidden = !si;
     document.body.classList.toggle("con-anteprima", si);
     btnPannello.classList.toggle("attiva", si);
@@ -1737,7 +1738,7 @@
     if (ricorda && !mobile() && !riquadroStretto()) localStorage.setItem("jack_code_pannello", si ? "1" : "0");
     if (si && vista === "codice" && mobile()) { mostraVista("anteprima"); return; }
     pan.vista(vista, si, tu);
-    if (si) { disegnaViste(); misuraPannello(); carica(); }
+    if (si) { disegnaViste(); misuraPannello(); scorriEd(scorsoEd); carica(); }
   }
   const carica = () => {
     if (!sessione) {
@@ -1748,7 +1749,7 @@
       albero.innerHTML = `<div class="ec-nota">Qui compaiono i file della sessione.</div>`;
       return;
     }
-    if (vista === "anteprima") caricaAnteprima(); else if (vista === "modifiche") caricaModifiche(); else if (vista === "codice") { scorriEd(scorsoEd); caricaEditor(); }
+    if (vista === "anteprima") caricaAnteprima(); else if (vista === "modifiche") caricaModifiche(); else if (vista === "codice") caricaEditor();
     contaModifiche();
   };
   // Il numero sulla linguetta Modifiche si chiede una volta per chat, col pannello aperto e il PC acceso; poi lo aggiornano i file che cambiano.
@@ -1792,6 +1793,7 @@
   });
   function mostraVista(v, tu) {
     if (v === "codice" && mobile()) v = "anteprima";  // l'editor c'e' solo al computer
+    segnaScorsoEd();
     vista = v;
     novita.delete(v);
     if (!viste.includes(v)) viste = Object.keys(VISTE).filter((x) => x === v || viste.includes(x));
@@ -1802,7 +1804,7 @@
     pannello.classList.toggle("largo", v === "codice");
     misuraPannello();
     pan.vista(v, aperto(), tu);
-    if (aperto()) carica();
+    if (aperto()) { scorriEd(scorsoEd); carica(); }
   }
   pannello.querySelector(".pp-ricarica").addEventListener("click", () => {
     if (vista === "anteprima") { baseQuando = 0; caricaAnteprima(true); } else if (vista === "modifiche") caricaModifiche(); else if (vista === "codice") { cartelleEd = new Map(); caricaEditor(true); }
@@ -2234,7 +2236,7 @@
   let fileEd = new Map();          // percorso -> {testo, salvato, impronta} (impronta: la versione che hai aperto)
   let ordineEd = [];               // schede aperte
   let postiEd = new Map();         // percorso -> dov'eri: [testo, inizio e fine della selezione, scorrimento]
-  let scorsoEd = [0, 0];           // lo scorrimento della casella: con File non davanti lei non lo dice, e non lo cambia
+  let scorsoEd = [0, 0];           // lo scorrimento della casella: con File nascosto lei non lo dice e non lo cambia, si rimette quando torna davanti
   const novitaEd = new Set();      // quelle che ha aperto Jack mentre scrivevi in un'altra
   let attivoEd = "";
   let sessioneEd = null;
@@ -2256,7 +2258,7 @@
     if (fileEd.has(attivoEd)) postiEd.set(attivoEd, [edTesto.value, edTesto.selectionStart, edTesto.selectionEnd, scorsoEd]);
   }
   const segnaScorsoEd = () => { if (aperto() && vista === "codice") scorsoEd = [edTesto.scrollTop, edTesto.scrollLeft]; };
-  const scorriEd = (dove) => { [edTesto.scrollTop, edTesto.scrollLeft] = scorsoEd = dove; };
+  const scorriEd = (dove) => { [edTesto.scrollTop, edTesto.scrollLeft] = scorsoEd = dove; sincronizzaEd(); };
   // Qualcosa di scritto e non salvato, qui o in un'altra sessione. Quelle eliminate non contano: la domanda tornerebbe per sempre.
   const daSalvareEd = () => [[sessioneEd, fileEd], ...[...daParteEd].map(([id, x]) => [id, x.file])]
     .some(([id, file]) => [...file.values()].some(nonSalvato) && conversazioni.some((c) => c.project_id === id));
@@ -2647,7 +2649,7 @@
     statoEd();
     if (eraPulito === sporco(attivoEd)) { disegnaSchedeEd(); disegnaAlbero(); }
   });
-  edTesto.addEventListener("scroll", () => { segnaScorsoEd(); sincronizzaEd(); }, { passive: true });
+  edTesto.addEventListener("scroll", sincronizzaEd, { passive: true });
   for (const ev of ["keyup", "click"]) edTesto.addEventListener(ev, statoEd);
   edTesto.addEventListener("keydown", (e) => {
     if (!attivoEd || e.isComposing) return;
