@@ -432,5 +432,60 @@ for lungo in ("non " * 3000 + "inviata", "salvat" * 3000, "«" * 5000, "a" * 200
     H.accettato(lungo), H.si_lamenta(lungo), H.della_pagina("Invia", lungo, [], [lungo], {}, {}), H._nudo("+39 " + lungo), H.di_contorno({"user_message": lungo * 5}, "Iscriviti " + lungo)
 ver(time.time() - t0 < 1.5, "con testi enormi resta svelto", f"{time.time() - t0:.1f} s")
 
+# Quello che un sito scrive dopo il pulsante (27/12/2026)
+for frase in (
+        'Prenotazione effettuata',
+        'Appuntamento fissato per lunedì',
+        'Il tuo tavolo è riservato',
+        'Numero prenotazione: 5521',
+        'La tua richiesta è stata inoltrata',
+        'Ordine n. 4471 ricevuto',
+        'Abbiamo ricevuto la tua domanda',
+        'Prenotazione confermata. Se la data non è più disponibile ti avvisiamo',
+        'Sei iscritto al corso',
+        'Ti sei iscritto',
+        'Iscrizione avvenuta con successo',
+        'Il tuo posto è assicurato',
+        'Hai prenotato il campo per sabato',
+        'Your booking is confirmed',
+        'Booking reference: AB12',
+        'Merci, votre réservation est enregistrée',
+        'Codice prenotazione TV-101',
+        'Pratica n. 2026/118 presentata',
+        'La prenotazione è andata a buon fine',
+):
+    ver(H.accettato(frase), f"e' una conferma: «{frase}»")
+for frase in (
+        'Spiacenti, per la data inserita non ci sono posti disponibili',
+        'Grazie, ma siamo al completo',
+        'Posti esauriti',
+        'Prenotazione rifiutata',
+        'Registrati per completare la prenotazione',
+        'Prenotazione non effettuata',
+        'Inserisci il numero di prenotazione',
+        'La prenotazione non è andata a buon fine',
+        'Area riservata',
+        'Questo tavolo è riservato',
+        'Nessun tavolo libero',
+        'La richiesta non può essere inviata',
+        "Grazie per l'interesse: le iscrizioni sono chiuse",
+        'Le prenotazioni sono chiuse',
+        'Il campo è già occupato',
+        'Data non prenotabile',
+        'Sessione scaduta, accedi di nuovo',
+        'Conferma la prenotazione cliccando il link nella email',
+        'Richiesta in attesa: manca il pagamento',
+        'Per confermare la prenotazione versa la caparra',
+        'La prenotazione verrà confermata solo dopo il pagamento',
+        'Orario non più disponibile',
+        'Prenotazione annullata',
+        'Prenotazione scaduta',
+        'Prenotazione da confermare',
+        'Impossibile completare la prenotazione',
+):
+    ver(not H.accettato(frase), f"non e' una conferma: «{frase}»")
+for bottone, si in {'Riserva il tavolo': True, 'Completa la prenotazione': True, 'Fissa appuntamento': True, 'Inoltra la domanda': True, 'Chiedi preventivo': True, 'Prenota': True, 'Prenota ora': True, 'Completa il profilo': False, 'Fissa in alto': False, 'Riserva naturale': False, 'Area riservata': False, 'Cerca': False, "Completa l'ordine": False, 'Fissa un incontro': True, 'Candidati ora': True, 'Partecipa': True, 'Iscrivimi': True, 'Book now': True, 'Reserve a table': True, 'Avanti': False, 'Annulla prenotazione': False, 'Vedi prenotazioni': False, 'Le mie prenotazioni': False, 'Prenotazioni': False, 'Ordina per prezzo': False, 'Registri': False, 'Mandati': False}.items():
+    ver(bool(H.finale(bottone)) is si, f"«{bottone}» {'manda via il lavoro' if si else 'non manda via niente'}")
+
 print(f"\n{sum(esiti)}/{len(esiti)}", "TUTTO OK" if all(esiti) else "QUALCOSA NON VA")
 sys.exit(0 if all(esiti) else 1)

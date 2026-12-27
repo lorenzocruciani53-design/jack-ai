@@ -224,13 +224,15 @@ def _uguale(r: dict, adesso: dict, almeno: int) -> bool:
 
 
 # «Adesso prenotami il campo domenica 10 alle 10», dopo quello di sabato: il giorno si sceglie con un link, nel modulo restano nome e telefono, e sembravano «gli stessi dati» (27/12/2026).
-_QUANDO = re.compile(r"\d{1,12}|\b(?:lunedi|martedi|mercoledi|giovedi|venerdi|sabato|domenica|oggi|domani|dopodomani|stamattina|stasera|stanotte|mattina|pomeriggio|sera|pranzo|cena|"
-                     r"monday|tuesday|wednesday|thursday|friday|saturday|sunday|today|tomorrow|tonight|morning|afternoon|evening|lunch|dinner)\b")
+# I numeri contano solo se sono un giorno o un'ora: «sì, prenota per 4 persone», dopo «siamo in quattro», e «conferma per sabato sera» sono la stessa prenotazione, e prenderle per un'altra ne faceva partire due.
+_GIORNO = r"lunedi|martedi|mercoledi|giovedi|venerdi|sabato|domenica|monday|tuesday|wednesday|thursday|friday|saturday|sunday"
+_MESE = r"genn|febb|marz|apri|magg|giug|lugl|agos|sett|otto|nove|dice|janu|marc|may|june|july|augu|octo|dece"
+_QUANDO = re.compile(rf"\b({_GIORNO}|oggi|domani|dopodomani|stamattina|stasera|stanotte|pranzo|cena|lunch|dinner|today|tomorrow|tonight)\b|\b(?:alle|ore|all['’]|dalle|at|il|{_GIORNO})\s?(\d{{1,2}})\b(?! (?:person|post|ospit|adult|bambin|bigliett|people))|\b(\d{{1,2}})(?=[/:.]\d|\s(?:{_MESE}))")
 
 
 def _altro_giorno(prima: str, adesso: str) -> bool:
     """Adesso nomina un giorno, un'ora o un numero che nella richiesta di quella volta non c'era: e' un'altra prenotazione, anche se i campi del modulo sono gli stessi."""
-    dice = lambda t: {x.lstrip("0") for x in _QUANDO.findall(pc_pagina.piano(t))} - {""}   # noqa: E731
+    dice = lambda t: {y.lstrip("0") for x in _QUANDO.findall(pc_pagina.piano(t)) for y in x} - {""}   # noqa: E731
     return bool(dice(adesso) - dice(prima))
 
 

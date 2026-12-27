@@ -317,4 +317,6 @@ for brutto in ("sì " * 5000, "a" * 20000, "?" * 20000, "tutto " * 4000 + "?", "
     G.solo_un_si(brutto), G._ultima_domanda(brutto), G._VA_BENE.search(brutto[-400:]), G._finito(brutto), G._UN_ALTRO.search(brutto[:4000])
 ver(time.perf_counter() - t0 < 1.0, "veloce", time.perf_counter() - t0)
 _ = R
+for prima_, adesso_, altro in (("prenota un tavolo per sabato 9 gennaio alle 20:30 per quattro","sì, prenota per 4 persone",0),("prenota sabato 9 alle 20:30","conferma per sabato sera",0),("prenota sabato 9 alle 17","adesso prenotami il campo domenica 10 alle 10",1),("prenota sabato alle 17","prenota sabato alle 18",1),("prenota il 9 gennaio","prenota il 10 gennaio",1),("prenota il 9/1 alle 20.30","ok vai, il 9 gennaio alle 20:30",0),("prenota il campo sabato","fallo per domani",1)):
+    ver(G._altro_giorno(prima_, adesso_) is bool(altro), f"{'un altro giorno' if altro else 'la stessa prenotazione'}: «{adesso_}»")
 esci()
