@@ -589,7 +589,7 @@
       const mostraInfo = (g) => {
         const msg = g.messaggi === 1 ? "1 messaggio" : `${g.messaggi} messaggi`;
         info.replaceChildren(
-          h("div", { class: "imp-uso-info-testa" }, h("strong", {}, giornoLungo(g.data)), h("span", {}, `${durata(g.secondi)} · ${msg}`)),
+          h("div", { class: "imp-uso-info-testa" }, h("strong", {}, giornoLungo(g.data)), h("span", {}, durata(g.secondi), " · ", msg)),   // tre pezzi: uniti, in un'altra lingua restavano in italiano
           g.chat.length
             ? h("div", { class: "imp-uso-chat" }, g.chat.map((t) => h("span", {}, t)))
             : h("p", { class: "imp-descr" }, g.messaggi ? "Solo chat protette dal PIN." : "Nessuna chat quel giorno."));
