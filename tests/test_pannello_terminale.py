@@ -769,6 +769,12 @@ ver(await finche(() => sito() === "localhost:5173", 12000), "il sito compare nel
 await pausa(3500);
 const daPronto = await elenchi(18000);
 ver(daPronto <= 1, "e poi si ricontrolla di rado", daPronto);
+const rifatti = [];
+new MutationObserver((m) => rifatti.push(...m)).observe(pan.querySelector(".pb-voci"), { childList: true });
+const giriB = await elenchi(65000);
+ver(giriB >= 3 && !rifatti.length, "finche' non cambia niente i pulsanti restano quelli: il clic non si perde", [giriB, rifatti.length]);
+PC.prog[PC.n].finisce(0);
+ver(await finche(() => sito() === "", 25000), "ma il sito che si spegne se ne va", sito());
 '''
 
 righe = pagina_vera.prova(SCENARI, secondi=15000, miei=("pannello-browser.js", "jackcode.js", "chat-invio.js"), code=True)

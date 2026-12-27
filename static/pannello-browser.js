@@ -210,11 +210,13 @@ window.PannelloCode = (function () {
     }
 
     // ---- la scheda vuota: le pagine della sessione e i programmi accesi
-    let pagineCasa = [];
+    let pagineCasa = [], disegnataCasa = "";
     function disegnaCasa() {
       const accesi = attivita.filter((a) => a.accesa && a.indirizzo);
       const voci = [...accesi.map((a) => [IC.play, a.indirizzo.replace(/^https?:\/\//, "").replace(/\/$/, ""), a.indirizzo]), ...pagineCasa.map((p) => [IC.file, p.nome, p.url])];
-      const lista = casa.querySelector(".pb-voci");
+      const lista = casa.querySelector(".pb-voci"), adesso = JSON.stringify(voci);
+      if (adesso === disegnataCasa) return; // l'elenco si rilegge ogni pochi secondi: rifarli uguali perderebbe il clic di quell'istante
+      disegnataCasa = adesso;
       lista.replaceChildren(...voci.slice(0, 8).map(([icona, nome, url]) => {
         const b = el("button", "pb-voce", `${icona}<span data-no-traduci>${esc(nome)}</span>`);
         b.type = "button";
