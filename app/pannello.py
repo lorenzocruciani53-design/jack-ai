@@ -93,9 +93,14 @@ def dove(bersaglio: str) -> dict | None:
     return r if r.get("dpr") else None
 
 
-def mostra(bersaglio: str) -> bool:
-    """Porta quella scheda davanti nella sua sessione, e apre il pannello se la sessione e' quella che l'utente ha davanti."""
-    return bool((chiedi({"fai": "mostra", "bersaglio": bersaglio}, 5) or {}).get("ok"))
+def mostra(bersaglio: str, guida: bool = False) -> bool:
+    """Porta quella scheda davanti nella sua sessione, e apre il pannello se la sessione e' quella che l'utente ha davanti. «guida»: l'utente ci
+    segue una guida, e fino a fine_guida niente gli passa davanti da solo (altre mani di Jack, finestre dei siti)."""
+    return bool((chiedi({"fai": "mostra", "bersaglio": bersaglio, "guida": guida}, 5) or {}).get("ok"))
+
+
+def fine_guida(chat: str) -> None:
+    chiedi({"fai": "fine_guida", "chat": chat}, 2)
 
 
 def scrive_l_utente(bersaglio: str) -> bool:

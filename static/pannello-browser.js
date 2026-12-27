@@ -16,6 +16,19 @@ window.PannelloCode = (function () {
     guasto.hidden = true;
     guasto.querySelector("button").addEventListener("click", () => chiedi({ fai: "ricarica", n: davanti }));
     area.appendChild(guasto);
+    // una finestra che il sito voleva aprire senza un clic: il programma la ferma, e qui si puo' aprire lo stesso
+    const nota = el("div", "pb-nota", `<span>Ho fermato una finestra che si apriva da sola.</span><button type="button" class="pb-voce">Aprila</button><button type="button" class="icona-azione" aria-label="Chiudi">${IC.x}</button>`);
+    const quale = (s) => `${s.n} ${s.url} ${s.fermata}`;
+    let zitta = "";
+    nota.hidden = true;
+    nota.addEventListener("click", (e) => {
+      const b = e.target.closest("button"), s = attiva();
+      if (!b || !s) return;
+      if (b.matches(".pb-voce")) chiedi({ fai: "aprila", n: s.n });
+      zitta = quale(s);
+      disegna();
+    });
+    barra.after(nota);
     let vero = false;            // il programma ha il browser dentro
     let schede = new Map();      // numero -> notizie dal programma
     let davanti = 0, visibile = false, chatAdesso = "", mostrabile = false, coperto = false, mandato = "", mandando = false, fotoDi = 0, fotoQuando = 0;
@@ -65,6 +78,8 @@ window.PannelloCode = (function () {
         pannello.dispatchEvent(new CustomEvent("mostra-vista", { detail: "anteprima" })); // Jack ci sta lavorando: si vede
       } else if (e.che === "tasto" && e.chat === chatAdesso) {
         if (e.tasto === "t") nuovaScheda(); else { campo.focus(); campo.select(); }
+      } else if (e.che === "avviso" && e.chat === chatAdesso) {
+        avviso(e.testo);
       }
       disegna();
     };
@@ -123,6 +138,8 @@ window.PannelloCode = (function () {
         guasto.querySelector(".pp-vuoto-titolo").textContent = s?.guasto || "";
         casa.hidden = !vuota || !guasto.hidden;
         area.classList.toggle("vuota", vuota);
+        nota.hidden = !s?.fermata || zitta === quale(s);
+        nota.querySelector(".pb-voce").hidden = s?.fermata === "about:blank"; // l'avrebbe riempita il sito: aprirla adesso non mostra niente
         posto();
       }, 15);
     }

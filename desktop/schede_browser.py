@@ -89,6 +89,7 @@ class Schede:
         self.posto: tuple | None = None       # dove sta il riquadro (pixel veri); None = nascosto
         self.coperto = False                  # un menu di Jack ci sta sopra: si vede la foto al posto della scheda
         self.scala = 1.0                      # quanto e' ingrandito lo schermo
+        self.guide: dict[str, float] = {}     # le sessioni dove l'utente segue una guida di Jack («clicca qui»), e da quando non se ne sa piu' niente
         threading.Thread(target=self._riposa, daemon=True, name="jack-schede").start()
 
     # ---- il filo della finestra
@@ -137,7 +138,7 @@ class Schede:
             raise ValueError(f"Ci sono già {MASSIMO} schede aperte: chiudine qualcuna.")
         s = {"n": next(self.numeri), "v": None, "chat": chat, "titolo": "", "url": url, "icona": "", "carica": url not in ("", "about:blank"),
              "pronta": threading.Event(), "bersaglio": "", "sua": jack, "jack": time.time() if jack else 0.0, "guasto": "", "spenta": False, "va": "",
-             "madre": madre}
+             "madre": madre, "fermata": ""}
         self.schede[s["n"]] = s
         self._accendi(s, ospite)
         if davanti or chat not in self.scelta:
@@ -247,15 +248,22 @@ class Schede:
 
     def _altra(self, s: dict, r) -> None:
         """Un sito vuole una scheda sua: si apre accanto. Una finestrella di accesso (Google, GitHub) resta legata alla sua pagina, e cosi' un
-        documento preparato da lei (blob:, le bollette e gli estratti conto): fuori di li' non esiste."""
+        documento preparato da lei (blob:, le bollette e gli estratti conto): fuori di li' non esiste. Senza un clic (la pubblicita') non si apre:
+        si dice, e decide l'utente. Dove lavora Jack si', che un clic fatto da lui per script non conta come un gesto."""
         u = str(r.Uri or "")
         if not (u in ("", "about:blank") or _SITO.match(u) or u.startswith("blob:")):
             r.Handled = True
             return
+        if not r.IsUserInitiated and (self._guida(s["chat"]) or time.time() - s["jack"] >= LAVORO):
+            r.Handled = True
+            if not s["fermata"]:   # una volta per pagina
+                self._segna(s, fermata=u or "about:blank")
+            return
         try:
             s["figlia"] = self._nuova(s["chat"], u, ospite=r, jack=time.time() - s["jack"] < LAVORO, madre=s["n"]), time.time()
-        except ValueError:
+        except ValueError as exc:
             r.Handled = True
+            self.dillo({"che": "avviso", "chat": s["chat"], "testo": str(exc)})
 
     def _parte(self, s: dict, r) -> None:
         u = str(r.Uri or "")
@@ -264,7 +272,11 @@ class Schede:
             return
         if s["va"] and u != "about:blank":   # la pagina di prima, fermata, ha appena rimesso il suo indirizzo
             s["url"], s["va"] = s["va"], ""
-        self._segna(s, carica=u != "about:blank", guasto="")
+        self._segna(s, carica=u != "about:blank", guasto="", fermata="")
+
+    def _guida(self, chat: str) -> bool:
+        """L'utente sta seguendo una guida in quella sessione: finche' dura, davanti ci passa solo quello che apre lui."""
+        return time.time() - self.guide.get(chat, 0) < LAVORO
 
     def _vai(self, s: dict, url: str) -> None:
         """Va a quell'indirizzo, e lo si vede subito: il sito puo' metterci secondi, e fino ad allora il motore dice ancora quello di prima."""
@@ -291,7 +303,7 @@ class Schede:
             return
         m = s["v"].CoreWebView2
         self.dillo({"che": "scheda", "n": s["n"], "chat": s["chat"], "titolo": s["titolo"][:200], "url": "" if self._bianca(s) else s["url"][:2000],
-                    "icona": s["icona"] if s["icona"].startswith("https://") else "", "carica": s["carica"], "guasto": s["guasto"],
+                    "icona": s["icona"] if s["icona"].startswith("https://") else "", "carica": s["carica"], "guasto": s["guasto"], "fermata": s["fermata"],
                     "indietro": bool(m and m.CanGoBack), "avanti": bool(m and m.CanGoForward),
                     "davanti": self.scelta.get(s["chat"]) == s["n"], "jack": bool(s["jack"]) and time.time() - s["jack"] < LAVORO})
 
@@ -305,10 +317,14 @@ class Schede:
         s["v"].Dispose()
         sue = [k for k, x in self.schede.items() if x["chat"] == s["chat"]]
         if self.scelta.get(s["chat"]) == n:
-            if sue:
-                self.scelta[s["chat"]] = next((k for k in reversed(sue) if k < n), sue[0])
+            if s["madre"] in sue:   # dalla finestrella di un accesso si torna alla pagina che l'ha aperta
+                self.scelta[s["chat"]] = s["madre"]
             else:
-                self.scelta.pop(s["chat"], None)
+                self.guide.pop(s["chat"], None)   # chiusa la sua pagina, la guida e' finita
+                if sue:
+                    self.scelta[s["chat"]] = next((k for k in reversed(sue) if k < n), sue[0])
+                else:
+                    self.scelta.pop(s["chat"], None)
         self.dillo({"che": "chiusa", "n": n, "chat": s["chat"], "davanti": self.scelta.get(s["chat"], 0)})
         self._disponi()
 
@@ -371,6 +387,8 @@ class Schede:
     def _lavora(self, s: dict) -> dict:
         """Jack la sta usando: resta sveglia, e si dice dov'e'."""
         s["jack"] = time.time()
+        if self._guida(s["chat"]):
+            self.guide[s["chat"]] = s["jack"]
         self._disponi()
         self._stato(s)
         return {"ok": True, **self._dove(s)}
@@ -442,6 +460,9 @@ class Schede:
             m.Reload()
         elif fai == "ferma":
             m.Stop()
+        elif fai == "aprila" and s["fermata"]:   # la riapre il sito stesso, col permesso dell'utente: cosi' un accesso sa ancora a chi rispondere
+            m.CallDevToolsProtocolMethodAsync("Runtime.evaluate", json.dumps({"expression": f"window.open({json.dumps(s['fermata'])})", "userGesture": True}))
+            self._segna(s, fermata="")
         else:
             return {"ok": False}
         return {"ok": True}
@@ -533,10 +554,12 @@ class Schede:
         if fai == "ospita":
             return {"si": bool(chat) and chat == self.chat and self.mostra}
         if fai == "nuova" and chat and chat == self.chat and self.mostra:
-            s = self._fa(lambda: self._nuova(chat, davanti=True, jack=True))
+            s = self._fa(lambda: self._nuova(chat, davanti=not self._guida(chat), jack=True))
             s["pronta"].wait(10)
             self.dillo({"che": "apri", "chat": chat})   # il pannello si apre da solo sulla scheda dove lavora Jack
             return {"bersaglio": s["bersaglio"]}
+        if fai == "fine_guida":
+            return {"ok": bool(self.guide.pop(chat, None))}
         if fai == "davanti":
             s = self.schede.get(self.scelta.get(chat, 0))
             if not s or self._bianca(s):
@@ -549,6 +572,10 @@ class Schede:
             self._fa(lambda: self._chiudi(s["n"]))
             return {"ok": True}
         if s and fai == "mostra":   # l'utente la deve vedere: la guida gli indica dove cliccare, o adesso tocca a lui
+            if c.get("guida"):
+                self.guide[s["chat"]] = time.time()
+            elif self._guida(s["chat"]) and self.scelta.get(s["chat"]) != s["n"]:
+                return {"ok": False}
             self._fa(lambda: self._davanti(s))
             if s["chat"] == self.chat and self.mostra:
                 self.dillo({"che": "apri", "chat": s["chat"]})

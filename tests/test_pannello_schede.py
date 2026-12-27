@@ -62,7 +62,7 @@ class Motore:
     def __init__(self):
         self.Settings, self.Source, self.DocumentTitle, self.FaviconUri = types.SimpleNamespace(), "about:blank", "", ""
         self.CanGoBack = self.CanGoForward = False
-        self.andato, self.finite = [], 0
+        self.andato, self.finite, self.detti = [], 0, []
         self.nome = f"T{next(Motore.nomi)}"
         self.Profile = types.SimpleNamespace(ClearBrowsingDataAsync=lambda: Motore.pulite.append(self.andato[-1]) or Subito())
         for e in ("NewWindowRequested", "WindowCloseRequested", "DocumentTitleChanged", "SourceChanged", "HistoryChanged", "FaviconChanged",
@@ -93,7 +93,8 @@ class Motore:
         self.andato.append("RICARICA")
         coda.append(lambda: self.NavigationStarting(self, types.SimpleNamespace(Uri=self.Source, Cancel=False)))
 
-    def CallDevToolsProtocolMethodAsync(self, *_):
+    def CallDevToolsProtocolMethodAsync(self, nome, cosa):
+        self.detti.append((nome, json.loads(cosa)))
         return Subito(json.dumps({"targetInfo": {"targetId": self.nome}}))
 
 
@@ -411,6 +412,63 @@ ver(d[-1]["guasto"] == "Il browser non è partito" and not d[-1]["carica"] and x
 Vista.acceso = True
 s.comando({"fai": "ricarica", "n": x["n"]})
 ver(x["v"].CoreWebView2 and x["v"].CoreWebView2.andato == ["https://verdolini.it"] and not d[-1]["guasto"], "«Ricarica» riprova, con l'indirizzo che si era scritto", d[-1])
+
+# ---------------------------------------------------------------- le finestre che un sito apre da solo, e la strada del ritorno
+s, d = nuove()
+x = apri(s, "https://verdolini.it/")
+da = len(d)
+r = chiede(s, x, "https://pubblicita.it/", IsUserInitiated=False)
+ver(r.Handled and r.NewWindow is None and len(s.schede) == 1 and d[-1]["fermata"] == "https://pubblicita.it/", "senza un clic non si apre: lo si dice alla pagina", d[da:])
+da = len(d)
+chiede(s, x, "https://pubblicita.it/2", IsUserInitiated=False)
+ver(not d[da:], "una volta per pagina")
+s.comando({"fai": "aprila", "n": x["n"]})
+ver(x["v"].CoreWebView2.detti[-1] == ("Runtime.evaluate", {"expression": 'window.open("https://pubblicita.it/")', "userGesture": True}) and not d[-1]["fermata"],
+    "«Aprila» la fa riaprire al sito, col permesso", x["v"].CoreWebView2.detti[-1])
+chiede(s, x, "", IsUserInitiated=False)
+ver(d[-1]["fermata"] == "about:blank", "una finestra vuota: si dice lo stesso")
+s.comando({"fai": "vai", "n": x["n"], "url": "https://verdolini.it/altro"})
+ver(not d[-1]["fermata"], "e cambiando pagina il messaggio se ne va")
+mani(s, "lavora", x)
+chiede(s, x, "https://verdolini.it/fattura", IsUserInitiated=False)
+ver(len(s.schede) == 2, "dove lavora Jack si apre: un suo clic per script non conta come un gesto")
+
+s, d = nuove()
+uno, due = apri(s, "https://verdolini.it/"), apri(s, "https://altro.it/")
+s.comando({"fai": "scegli", "n": uno["n"]})
+chiede(s, uno, "https://accesso.it/")
+tre = s.scelta["c"]
+s.schede[tre]["v"].CoreWebView2.WindowCloseRequested(None, None)
+ver(tre not in s.schede and s.scelta["c"] == uno["n"], "chiusa la finestrella di un accesso si torna alla pagina da cui si era partiti", s.scelta)
+chiede(s, uno, "https://accesso.it/")
+tre = s.scelta["c"]
+s.comando({"fai": "scegli", "n": due["n"]})
+s.comando({"fai": "chiudi", "n": tre})
+ver(s.scelta["c"] == due["n"], "se intanto l'utente e' andato altrove, resta li'")
+
+# ---------------------------------------------------------------- l'utente segue una guida: davanti ci passa solo quello che apre lui
+s, d = nuove()
+x = apri(s, "https://verdolini.it/profilo")
+mani(s, "mostra", x, guida=True)
+mani(s, "lavora", x)
+chiede(s, x, "https://pubblicita.it/", IsUserInitiated=False)
+ver(len(s.schede) == 1 and d[-1]["fermata"], "una finestra che si apre da sola no, anche se Jack tiene sveglia la pagina")
+altra = s.rispondi({"fai": "nuova", "chat": "c"})["bersaglio"]
+ver(altra and s.scelta["c"] == x["n"], "un'altra mano di Jack lavora dietro", s.scelta)
+ver(not s.rispondi({"fai": "mostra", "bersaglio": altra})["ok"] and s.scelta["c"] == x["n"], "e non si porta davanti")
+chiede(s, x, "https://verdolini.it/accesso")
+nata = s.schede[s.scelta["c"]]
+ver(nata["url"] == "https://verdolini.it/accesso" and mani(s, "figlia", x) == {"bersaglio": nata["bersaglio"]}, "quello che apre lui si', e la guida lo segue")
+mani(s, "lavora", nata)
+s.comando({"fai": "chiudi", "n": nata["n"]})
+chiede(s, x, "https://pubblicita.it/", IsUserInitiated=False)
+ver(s.scelta["c"] == x["n"], "chiusa, si torna alla pagina della guida, che continua")
+s.rispondi({"fai": "fine_guida", "chat": "c"})
+ver(s.rispondi({"fai": "mostra", "bersaglio": altra})["ok"] and s.schede[s.scelta["c"]]["bersaglio"] == altra, "finita la guida, Jack si vede di nuovo dove lavora")
+mani(s, "mostra", x, guida=True)
+s.comando({"fai": "chiudi", "n": x["n"]})
+dopo = s.rispondi({"fai": "nuova", "chat": "c"})["bersaglio"]
+ver(s.schede[s.scelta["c"]]["bersaglio"] == dopo, "chiusa la sua pagina, la guida e' finita")
 
 print("TUTTO OK" if ok else "QUALCOSA NON VA")
 sys.exit(0 if ok else 1)

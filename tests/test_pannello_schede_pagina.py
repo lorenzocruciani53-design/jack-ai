@@ -126,6 +126,30 @@ dice(qui, { guasto: "", carica: true });
 ver(await finche(() => W.posto.w > 0) && !detto(), "e torna la pagina", [W.posto, detto()]);
 dice(await nasce("nuova", { guasto: "Il browser non è partito" }));
 ver(await finche(() => detto().includes("Il browser non è partito")) && pan.querySelector(".pb-casa").hidden, "vale anche per una scheda ancora vuota, al posto della schermata iniziale", detto());
+
+// ---- una finestra che il sito voleva aprire da solo: si dice sopra la pagina, e la si puo' aprire
+const nota = pan.querySelector(".pb-nota"), aprila = nota.querySelector(".pb-voce"), siVede = (x) => !!x.offsetHeight;
+W.scelta.nuova = qui;
+dice(qui, { url: "https://verdolini.it/", fermata: "" });
+await finche(() => W.posto.w > 0);
+const alto = W.posto.y;
+ver(!siVede(nota), "di solito non c'e' niente da dire");
+dice(qui, { fermata: "https://pubblicita.it/" });
+ver(await finche(() => siVede(nota)) && siVede(aprila) && await finche(() => W.posto.y > alto), "si dice, e il sito le fa posto", [W.posto.y, alto]);
+aprila.click();
+ver(ultimo("aprila")?.n === qui && await finche(() => !siVede(nota)), "«Aprila» lo chiede al programma, e il messaggio se ne va", W.chiesti.at(-1));
+dice(qui, { url: "https://verdolini.it/listino", fermata: "https://pubblicita.it/" });
+await finche(() => siVede(nota));
+nota.querySelector('[aria-label="Chiudi"]').click();
+await finche(() => !siVede(nota));
+dice(qui, { titolo: "Listino" });
+await pausa(60);
+ver(!siVede(nota), "chiuso, non torna a ogni notizia di quella pagina");
+dice(qui, { url: "https://verdolini.it/ricevute", fermata: "about:blank" });
+ver(await finche(() => siVede(nota)) && !siVede(aprila), "una finestra vuota: aprirla adesso non servirebbe");
+dice(qui, { fermata: "" });
+window.jackBrowser({ che: "avviso", chat: "nuova", testo: "Ci sono già 20 schede aperte: chiudine qualcuna." });
+ver(await finche(() => document.body.textContent.includes("Ci sono già 20 schede aperte: chiudine qualcuna.")), "un link che non si puo' aprire lo dice");
 '''
 
 righe = pagina_vera.prova(SCENARI, miei=("pannello-browser.js", "jackcode.js", "chat-messaggi.js"), code=True)
