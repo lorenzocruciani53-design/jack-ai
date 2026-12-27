@@ -219,6 +219,28 @@ ver(G.riprendi(UTENTE, "no lascia stare") is None and G.riprendi(UTENTE, "Netfli
 G.sospendi(UTENTE, "cosa", G.Richiesta("cosa", se_aperta=True))
 ver((r := G.riprendi(UTENTE, "cambiare la foto del profilo")) and r.modo == "guida" and r.obiettivo == "cambiare la foto del profilo", "«Che cosa vuoi fare?» «cambiare la foto del profilo»", r)
 ver(G.riprendi(("altro", "c9"), "Riprendi la guida").modo == "riprendi", "«Riprendi la guida» senza niente da riprendere: si dice")
+# «Su quale sito?»: che cosa e' una risposta, e che cosa no.
+SITO_NO = "ok|grazie|grazie mille|ciao|sì|non lo so|boh|più corta|continua|aspetta un attimo|che ore sono|traduci in inglese|scrivimi una poesia|un altro esempio|in inglese|correggi il codice|aggiungi un pulsante rosso|va bene così|nessuno|aprilo tu|sul mio sito|la banca|a dopo|buonanotte|perfetto|ho cambiato idea|dimmi una barzelletta|bravo|sei gentilissimo|sono stanco|il mio comune|cancella tutto|si grazie|ok ciao|elimina questa chat|quanto fa 12 per 7"
+SITO_SI = "Netflix|netflix grazie|è Netflix|poste|palestra girasole|verdolini.it|sul sito della palestra Girasole|credo Netflix|quello dell'Enel|localhost:3000|Banca Verdolini|Verdolini|su booking|Netflix, quello americano"
+SITO_QUI = "questo|quello aperto|in quello aperto|quello che ho davanti|l'ho aperto|fatto|ce l'ho davanti|questa pagina|qui|eccolo|la pagina che ho aperta|è già aperto"
+
+
+def alla_domanda(frase, aspetta="sito", prima="guidami a cambiare la password"):
+    G.sospendi(("u", "sito"), aspetta, G.chiede(prima))
+    return G.riprendi(("u", "sito"), frase)
+
+
+ver(not (male := [x for x in SITO_NO.split("|") if alla_domanda(x)]), "dopo «Su quale sito?», «grazie mille» e «traduci in inglese» non sono il nome di un sito", male)
+ver(not (male := [x for x in SITO_SI.split("|") if not (r := alla_domanda(x)) or not (r.url or r.cerca) or r.obiettivo != "cambiare la password"]), "un sito conosciuto, un indirizzo, un nome mai sentito: sì", male)
+ver(not (male := [x for x in SITO_QUI.split("|") if not (r := alla_domanda(x)) or r.url or r.cerca or r.sito or r.se_aperta]), "«questo», «l'ho aperto»: la pagina che ha davanti", male)
+alla_domanda("dimmi invece la differenza fra let e const")
+ver(not G.in_sospeso(("u", "sito")) and not G.riprendi(("u", "sito"), "Verdolini"), "ha parlato d'altro: la domanda non vale più")
+alla_domanda("aspetta un attimo")
+ver(G.in_sospeso(("u", "sito")) == "sito" and G.riprendi(("u", "sito"), "Netflix").sito == "Netflix", "«aspetta un attimo», e poi il nome")
+SCOPO_NO = "ok|grazie mille|raccontami una storia|correggere il codice|creare una pagina di login|sistemare il bug del carrello|scrivimi una mail|aggiungi un pulsante|non lo so"
+SCOPO_SI = "cambiare la password|voglio cambiare la foto|la password|disdire|creare un account|cercare un volo per Parigi|vorrei togliere la carta|scrivere una mail a Marta"
+ver(not (male := [x for x in SCOPO_NO.split("|") if alla_domanda(x, "cosa", "dove clicco?")] + [x for x in SCOPO_SI.split("|") if not alla_domanda(x, "cosa", "dove clicco?")]), "«Che cosa vuoi fare in questa pagina?»: le risposte, e i lavori per Jack", male)
+G.dimentica(("u", "sito"))
 
 
 # La strada intera, senza nessuna AI: accesso, menu, impostazioni, modulo, conferma.

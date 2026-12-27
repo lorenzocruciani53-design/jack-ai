@@ -64,6 +64,12 @@ def capita(chiave: tuple, chiesto: str, history: list[dict]) -> "guida.Richiesta
     return r
 
 
+def _offerto(history: list[dict], r: "guida.Richiesta", chiesto: str) -> bool:
+    """Quel pulsante c'era davvero, sotto una risposta di Jack?"""
+    sue = _detti(history, "assistant")
+    return any(guida.RIPRENDI in x for x in sue[-8:]) if r.modo == "riprendi" else f"- {' '.join(chiesto.split())}" in "".join(sue[-1:])
+
+
 def _capita(chiave: tuple, chiesto: str, history: list[dict]) -> "guida.Richiesta | None":
     """Che cosa chiede, anche quando risponde a una domanda di Jack («su Netflix») o a un pulsante, e anche se intanto il server e' ripartito e non se la ricorda."""
     mia = (_detti(history, "assistant") or [""])[-1].strip()
@@ -71,9 +77,11 @@ def _capita(chiave: tuple, chiesto: str, history: list[dict]) -> "guida.Richiest
         aspetta = "sito" if mia == guida.DICE["sito"] else "cosa" if re.fullmatch(guida.come_regola("cosa") + "|" + guida.come_regola("cosa su"), mia) else ""
         if aspetta and (prima := next((r for d in _detti(history, "user")[-1:] if (r := guida.chiede(d))), None)):
             guida.sospendi(chiave, aspetta, prima)
+    if (f"- {guida.RIPRENDI}" in mia or guida.in_sospeso(chiave) == "guida") and guida.E_PRONTO.match(guida.piano(chiesto)):   # sotto la risposta c'e' «Riprendi la guida», e lui scrive «continua», «l'ho aperto»
+        chiesto = guida.RIPRENDI
     r = guida.riprendi(chiave, chiesto) or guida.chiede(chiesto)
-    if not r:
-        return None
+    if not r or r.modo in ("riprendi", "proviamo") and not guida.di_prima(chiave) and not r.obiettivo and chiesto.strip() != guida.RIPRENDI and not _offerto(history, r, chiesto):
+        return None   # «continua la guida», e la guida e' un testo che stavano scrivendo; «proviamo con «Arial»»
     if r.modo in ("riprendi", "proviamo") and not r.obiettivo and not r.sito or r.modo == "guida" and not r.obiettivo and not r.url and not r.cerca:
         prima = _di_prima(history)
         return replace(prima, modo=r.modo, nome=r.nome, se_aperta=False) if prima else r

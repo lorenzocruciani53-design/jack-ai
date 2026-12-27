@@ -29,8 +29,9 @@ class Sito:
     """Pagine fatte di cose da toccare, e un utente che fa quello che gli si indica (o altro: «utente» dice che cosa, passo per passo).
     scrive: {passo: [quello che scrive in chat mentre quel passo aspetta]}; le risposte finiscono in «dette»."""
 
-    def __init__(self, pagine, inizio, ai=(), utente=None, apri="", scrive=None):
-        self.scrive, self.dette, self.parola = dict(scrive or {}), [], None
+    def __init__(self, pagine, inizio, ai=(), utente=None, apri="", scrive=None, mentre=None, mentre_apre=""):
+        self.scrive, self.dette, self.parola, self.aspetta = dict(scrive or {}), [], None, False
+        self.mentre, self.mentre_apre = dict(mentre or {}), mentre_apre   # quello che scrive mentre l'AI pensa alla scelta n (da 1), o mentre si apre il sito: nella pagina non c'e' un passo che aspetta
         self.pagine, self.adesso, self.risposte, self.utente, self.apre = pagine, inizio, list(ai), dict(utente or {}), apri
         self.visti, self.usati, self.chieste, self.aperti, self.fatti, self.riempiti, self.righe = [], [], [], [], [], set(), []
         self.ora, self.poi, self.spuntate, self.dopo, self.lette = None, [], set(), {}, {}
@@ -64,14 +65,18 @@ class Sito:
             self.lette[self.adesso] = self.lette.get(self.adesso, 0) + 1
             return {"ok": True, "esito": "vista", "pagina": self.pagina()} if self.adesso else {"ok": False, "errore": "La finestra della mano 1 non è aperta"}
         if che == "detto":
+            if not self.aspetta:
+                return {"ok": True, "esito": "niente"}
             self.parola = a["parola"]
         if che != "passo":
             return {"ok": True, "esito": che}
         if a.get("ancora"):
             a, self.ora = self.ora or a, None
         self.visti.append(a)
+        self.aspetta = True
         for frase in self.scrive.pop(len(self.visti), ()):   # il passo aspetta, e intanto lui scrive in chat
             self.dette.append(await self.g.detto(frase))
+        self.aspetta = False
         if self.parola and (parola := self.parola) and not (setattr(self, "parola", None)) and parola != "fatto":
             return {"ok": True, "esito": parola, "altra": False, "cambi": [], "pagina": self.pagina()}
         return self._fa(a, len(self.visti))
@@ -119,6 +124,10 @@ class Sito:
 
     async def apri(self, dove):
         self.aperti.append(dove)
+        if self.mentre_apre:
+            frase, self.mentre_apre = self.mentre_apre, ""
+            self.dette.append(await self.g.detto(frase))
+            await asyncio.sleep(.05)
         if self.apre and dove not in self.pagine:
             self.adesso = self.apre
         else:
@@ -132,6 +141,9 @@ class Sito:
 
     async def ai(self, messaggi):
         self.chieste.append(messaggi)
+        if frase := self.mentre.pop(len(self.chieste), None):
+            self.dette.append(await self.g.detto(frase))
+            await asyncio.sleep(.05)
         r = self.risposte.pop(0) if self.risposte else ""
         r = r(messaggi[1]["content"]) if callable(r) else r
         return r if isinstance(r, str) else json.dumps(r, ensure_ascii=False)

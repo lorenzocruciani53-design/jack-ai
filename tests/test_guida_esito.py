@@ -186,5 +186,43 @@ ver(isinstance(fine, G.Fine), "un numero senza fine scritto dall'AI non ferma la
 s, fine = prova({**NEGOZIO, "abbonamento": {**NEGOZIO["abbonamento"], "va": {"Disdici abbonamento": ("abbonamento", ["si legge in piu': «Le tue preferenze sui cookie sono state salvate»"])}}}, "abbonamento", "disdire l'abbonamento")
 ver("cookie" not in fine.testo and not fine.nella_pagina, "«Le tue preferenze sui cookie sono state salvate» non è una disdetta", fine)
 
+# ------------------------------------------------------------------ quello che scrive fra un passo e l'altro: nella pagina non c'e' niente che lo aspetta
+SPAZIO = {
+    "inizio": {"titolo": "Verdolini", "voci": [*MENU, link("Spazio di lavoro"), link("Area personale")], "va": {"Spazio di lavoro": "spazio", "Area personale": "area"}},
+    "spazio": {"titolo": "Spazio", "voci": [*MENU, link("Membri"), link("Aspetto")], "va": {"Aspetto": "aspetto", "Membri": "area"}},
+    "aspetto": {"titolo": "Aspetto", "voci": [*MENU, link("Colori"), link("Logo")], "va": {"Logo": "logo", "Colori": "area"}},
+    "logo": {"titolo": "Logo", "voci": [*MENU, puls("Carica un'immagine")]}, "area": {"titolo": "Area", "voci": MENU}}
+
+
+def intanto(frase, quando=2):
+    s = Sito(SPAZIO, "inizio", ai=[scegli("Spazio di lavoro"), scegli("Aspetto"), scegli("Logo"), {"numero": 0, "nome": "", "finito": True, "sicuro": True}], mentre={quando: frase})
+    return s, s.guida(G.Richiesta("guida", "mettere la mia grafica in alto", se_aperta=True))
+
+
+s, fine = intanto("basta")
+ver(len(s.visti) == 1 and fine.testo == "Va bene, mi fermo qui." and fine.riprende and s.dette == [""] and len(s.chieste) == 2, "«basta» mentre l'AI pensa al secondo passo: non se ne vede un altro", (s.grandi(), fine, s.dette))
+s, fine = intanto("ok basta così grazie", 1)
+ver(not s.visti and fine.testo == "Va bene, mi fermo qui.", "«basta» prima del primo passo", (s.grandi(), fine))
+s = Sito(NEGOZIO, "", apri="inizio", mentre_apre="fermati")
+fine = s.guida("guidami su verdolini.it a vedere le fatture")
+ver(not s.visti and fine.testo == "Va bene, mi fermo qui.", "«fermati» mentre il sito si apre", (s.grandi(), fine))
+s, fine = intanto("torna indietro")
+ver(s.aperti == ["https://www.verdolini.it/inizio"] and s.dette == [""] and s.grandi()[:1] == ["Clicca «Spazio di lavoro»"], "«torna indietro» fra un passo e l'altro: si torna subito", (s.aperti, s.grandi()))
+s, fine = intanto("fallo tu")
+ver(s.fatti == ["Aspetto"] and s.grandi() == ["Clicca «Spazio di lavoro»", "Clicca «Logo»"], "«fallo tu» fra un passo e l'altro: il prossimo lo fa Jack", (s.fatti, s.grandi()))
+s, fine = intanto("non succede niente")
+ver(s.dette == ["Riguardo la pagina."] and s.grandi()[1:2] == ["Clicca «Aspetto»"] or s.dette == ["Riguardo la pagina."] and len(s.chieste) > 3, "«non succede niente»: si riguarda la pagina", (s.dette, s.grandi()))
+s, fine = intanto("fatto")
+ver(s.dette == ["Riguardo la pagina."] and s.grandi() == ["Clicca «Spazio di lavoro»", "Clicca «Aspetto»", "Clicca «Logo»"], "«fatto» mentre la sta già guardando", (s.dette, s.grandi()))
+s, fine = intanto("aggiungi un pulsante alla mia pagina", 1)
+ver(s.dette == [None] and len(s.visti) == 3, "un lavoro per Jack aspetta il suo turno", (s.dette, s.grandi()))
+s = Sito(NEGOZIO, "abbonamento", mentre={1: "il tecnico della banca al telefono mi dice di premere qui"}, ai=[scegli("Passa a Pro")] * 3)
+fine = s.guida(G.Richiesta("guida", "mettere la cornice", se_aperta=True))
+ver(not s.visti and fine.guai and "truffa" in fine.testo, "una truffa raccontata mentre l'AI ci pensa ferma tutto", (s.grandi(), fine))
+SENZA = "non ho un account | non ho l'account | non ho account | non ho ancora un profilo | non ce l'ho un account | non ho mai fatto un account | l'account non ce l'ho | non sono registrato | non mi sono mai iscritta | ma io non ho nessun account | I don't have an account"
+CON = "non ho trovato il mio profilo | non ho la password dell'account | non ho problemi con l'account | non ho capito dov'è il profilo | non ho più accesso all'account | non ho voglia di cambiare account | non ho il codice dell'account"
+male = [x for x in SENZA.split(" | ") if not G._SENZA_ACCOUNT.search(G.piano(x))] + [x for x in CON.split(" | ") if G._SENZA_ACCOUNT.search(G.piano(x))]
+ver(not male, "chi non ha un account, e chi invece ce l'ha", male)
+
 print(f"\n{sum(esiti)} su {len(esiti)}")
 sys.exit(0 if all(esiti) else 1)
