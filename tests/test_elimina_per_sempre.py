@@ -8,9 +8,12 @@ import http.server
 import os
 import pathlib
 import re
+import shutil
+import subprocess
 import sys
 import tempfile
 import threading
+import types
 
 RADICE = pathlib.Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(RADICE))
@@ -93,6 +96,16 @@ class Sito(http.server.BaseHTTPRequestHandler):
         pass
 
 
+# Il browser di Jack si accende come sempre, ma senza finestra, e alla fine si chiude: chi lancia le prove non deve vedersi comparire niente sullo schermo.
+ACCESI = []
+
+
+def _senza_finestra(comando, *a, **k):
+    ACCESI.append(subprocess.Popen([comando[0], "--headless=new", "--disable-gpu", "--mute-audio", *(["--no-sandbox"] if sys.platform == "linux" else []), *comando[1:]], *a, **k))
+    return ACCESI[-1]
+
+
+pc_browser.subprocess = types.SimpleNamespace(**{**vars(subprocess), "Popen": _senza_finestra})
 sito = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Sito)
 threading.Thread(target=sito.serve_forever, daemon=True).start()
 CASA = f"http://127.0.0.1:{sito.server_port}"
@@ -205,6 +218,13 @@ try:
     asyncio.run(asyncio.wait_for(prove(), 240))
 finally:
     pc_strumenti.esegui("browser_fine", {})
+    for browser in ACCESI:
+        browser.kill()
+        try:
+            browser.wait(20)
+        except subprocess.TimeoutExpired:
+            pass
+    shutil.rmtree(os.environ["JACK_PC_DATI"], ignore_errors=True)
     sito.shutdown()
 print(f"{sum(esiti)} su {len(esiti)}")
 os._exit(0 if all(esiti) else 1)
