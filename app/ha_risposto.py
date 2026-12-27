@@ -69,13 +69,15 @@ def _frase(testo: str, dove: int) -> str:
 
 
 # «Spiacenti, per la data inserita non ci sono posti disponibili», «Grazie, ma per questa data siamo al completo», «Posti esauriti», «Prenotazione rifiutata»: e' un no, senza la parola «errore» e anche con
-# una parola buona nella stessa frase: passavano per accettate, e a chi riprovava si rispondeva «è già fatto» (27/12/2026). «Lo staff al completo vi aspetta» e «posti quasi esauriti» non lo sono.
+# una parola buona nella stessa frase: passavano per accettate, e a chi riprovava si rispondeva «è già fatto» (27/12/2026). «Lo staff al completo vi aspetta» e «posti quasi esauriti» non lo sono, e
+# «non è disponibile» conta solo detto di un tavolo, di un posto, di una data: sotto «Messaggio inviato», «Marta non è disponibile fino a lunedì» non e' un no.
 _DICE_DI_NO = re.compile(
     r"(?i)\b(?:siamo|è|e['’]|sono|risulta|tutto)\s(?:gi[àa]\s|ormai\s|tutto\s)?al\scompleto\b|(?<!quasi\s)\b(?:esaurit[oaie]|sold\sout|fully\sbooked|ausgebucht)\b|"
     r"\bnon\s(?:ci\ssono|c['’]\s?(?:è|e['’])|abbiamo|restano|sono\srimast[ie])\s(?:pi(?:ù|u['’]?)\s|altr[ie]\s)?(?:post[oi]|tavol[oi]|camer[ae]|stanz[ae]|bigliett[oi]|turn[oi]|orari|date|disponibilit[àa])\b|"
     r"\bnessun[oa]?\s(?:disponibilit[àa]|(?:post[oi]|tavol[oi]|camer[ae]|stanz[ae]|bigliett[oi]|turn[oi]|orari[o]?|dat[ae])\s(?:\w{1,12}\s){0,2}?(?:liber[oaie]|disponibil[ei]))\b|"
-    r"\bnon\s(?:è|e['’]|sono|risulta(?:no)?)\s(?:pi(?:ù|u['’]?)\s|al\smomento\s)?disponibil[ei]\b|\b(?:tavol[oi]|post[oi]|camer[ae]|camp[oi]|stanz[ae]|sal[ae]|dat[ae]|orari[oi]?|turn[oi]|giorn[oi])\s(?:\w{1,14}\s)?non\s(?:pi(?:ù|u['’]?)\s)?disponibil[ei]\b|"
-    r"(?<!hai\s)(?<!ho\s)(?<!ha\s)\b(?:rifiutat|respint)[oa]\b|\bno\s(?:availability|(?:tables?|seats?|rooms?|slots?|places?)\s(?:available|left))\b|\b(?:is|are)\s(?:not|no\slonger)\savailable\b|\bnicht\s(?:mehr\s)?verfügbar\b")
+    r"\b(?:tavol[oi]|post[oi]|camer[ae]|camp[oi]|stanz[ae]|sal[ae]|dat[ae]|orari[oi]?|turn[oi]|giorn[oi]|appuntament[oi]|prenotazion[ei])\s(?:\w{1,14}\s){0,3}?non\s(?:(?:è|e['’]|sono|risulta(?:no)?)\s)?(?:pi(?:ù|u['’]?)\s|al\smomento\s)?disponibil[ei]\b|"
+    r"(?<!hai\s)(?<!ho\s)(?<!ha\s)\b(?:rifiutat|respint)[oa]\b|\bno\s(?:availability|(?:tables?|seats?|rooms?|slots?|places?)\s(?:available|left))\b|"
+    r"\b(?:tables?|rooms?|seats?|slots?|dates?|times?|bookings?|reservations?|appointments?)\s(?:\w{1,14}\s){0,2}?(?:is|are)\s(?:not|no\slonger)\savailable\b|\b(?:tisch|zimmer|platz|plätze|termin|datum)\w{0,2}\s(?:\w{1,14}\s){0,2}?nicht\s(?:mehr\s)?verfügbar\b")
 _SE = re.compile(r"(?i)\b(?:se|qualora|quando|finch[eé]|(?:nel|in)\scaso|if|when|unless|in\scase|falls|wenn)\b")   # «Richiesta inviata. Se la data non è disponibile ti proponiamo un'altra»: e' un'ipotesi, non un no
 _INVITA = re.compile(r"(?i)registrati\s(?:per|o|oppure|qui|ora|adesso|subito|gratis|gratuitamente)\b")   # «Registrati per completare la prenotazione»: e' un invito, non «dati registrati»
 

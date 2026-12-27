@@ -51,6 +51,11 @@ for t in ("Lo staff al completo vi aspetta", "Posti quasi esauriti", "Hai rifiut
     ver(not H.dice_di_no(t), f"«{t}»: non dice di no")
 for t in ("Richiesta inviata. Se la data non è disponibile ti proponiamo un'altra", "Prenotazione confermata. Qualora il tavolo non sia più disponibile ti avvisiamo", "Grazie! Quando i posti sono esauriti chiudiamo le iscrizioni"):
     ver(H.accettato(t) and not H.dice_di_no(t), f"«{t}»: un'ipotesi non e' un no, e la conferma resta", (H.accettato(t), H.dice_di_no(t)))
+for t in ("Messaggio inviato. Marta non è disponibile fino a lunedì", "Salvato. La versione precedente non è più disponibile", "Message sent. Anna is not available until Monday", "Profilo aggiornato: l'anteprima non è al momento disponibile"):
+    ver(H.accettato(t) and not H.dice_di_no(t), f"«{t}»: «non è disponibile» detto di altro non e' un no", (H.accettato(t), H.dice_di_no(t)))
+for t in ("Il tavolo non è disponibile", "La data scelta non è più disponibile", "Il servizio di prenotazione non è al momento disponibile", "Data non disponibile", "Sala non più disponibile", "Orario non disponibile", "The selected time slot is no longer available",
+          "Der Termin ist nicht mehr verfügbar"):
+    ver(H.dice_di_no(t), f"«{t}»: e' un no")
 ver(not H.accettato("Registrati per completare la prenotazione") and H.si_lamenta("Registrati per completare la prenotazione") and H.si_lamenta("Accedi per continuare"), "«Registrati per completare la prenotazione»: chiede un altro passo")
 ver(not H.si_lamenta("Registrati per ricevere le offerte") and not H.si_lamenta("Accedi"), "«Registrati per ricevere le offerte» resta la pubblicita' che e'")
 
