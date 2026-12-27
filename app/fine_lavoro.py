@@ -71,7 +71,10 @@ _TOCCA_A_LUI = re.compile(r"(?i)\b(?:pag(?:a|h|ament)\w*|acquist\w*|compr(?:a|ar
 def _pulito(a: dict) -> str:
     """«pulsante: Invia l'iscrizione», «29. pulsante: Invia l'iscrizione» e «Invia l'iscrizione» sono lo stesso pulsante. Col tipo davanti, come lo scrive l'app nei gesti pronti, premerlo non contava: iscritti, e gliela
     faceva rifare (AI vera, 27/12/2026)."""
-    return pc_pagina.nome_pulito(elenco_visto._senza_tipo(_COL_NUMERO.sub("", str(a.get("nome") or ""))))
+    nome = str(a.get("nome") or "")
+    if elenco_visto.si_spunta(nome):   # «casella: Confermo di aver letto…» comincia come un pulsante che chiude, e non lo e'
+        return pc_pagina.nome_pulito(_COL_NUMERO.sub("", nome))
+    return pc_pagina.nome_pulito(elenco_visto._senza_tipo(_COL_NUMERO.sub("", nome)))
 
 
 def comincia_fila(stato: dict, chiamate: list[tuple[str, dict]]) -> None:
