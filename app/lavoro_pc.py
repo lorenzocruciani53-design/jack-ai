@@ -859,9 +859,13 @@ def accanto() -> str:
             "«clicca Accedi», «compila il modulo») non aprirla di nuovo: pc_browser_elementi e pc_browser_leggi guardano gia' li', poi clicchi e scrivi li'.]") if (vista := GUARDATA.get()) else ""
 
 
-# «Questo modulo», «la pagina che ho aperto», «nel browser»: non «il modulo delle ferie» o «la scheda di Rossi», che stanno nei programmi.
-_LA_PAGINA = re.compile(r"\bquest[aoi]\s(?:pagin[ae]|sit[oi]|sched[ae]|modul[oi]|articol[oi]|form)\b|\b(?:pagina|sito|scheda|modulo|articolo)\s(?:che (?:ho|vedo|sto|c['’]è)|(?:è |già )?apert[ao]|davanti|(?:qui )?accanto)\b|\bbrowser\b|"
-                        r"\bthis (?:page|site|website|tab|form|article)\b|\bdiese[srn]? (?:seite|formular|artikel)\b|\bcet(?:te)? (?:page|article)\b|\bce (?:site|formulaire)\b|\best[ae] (?:página|pagina|sitio|site|formulario|formulário|artículo|artigo)\b", _I)
+# «Questo modulo», «la pagina che ho aperto», «nel browser»: non «il modulo delle ferie» o «la scheda di Rossi», che stanno nei programmi, e nemmeno «apri il browser» o «nel browser Chrome».
+_QUESTO_SITO = (r"\bquest[aoi]\s(?:pagin[ae]|sit[oi]|articol[oi])\b|\bthis (?:page|site|website|article)\b|\bdiese[srn]? (?:seite|artikel)\b|\bcet(?:te)? (?:page|article)\b|\bce site\b|"
+                r"\best[ae] (?:página|pagina|sitio|site|artículo|artigo)\b")
+_LA_PAGINA = re.compile(_QUESTO_SITO + r"|\bquest[aoi]\s(?:sched[ae]|modul[oi]|form)\b|\b(?:pagina|sito|scheda|modulo|articolo)\s(?:che (?:ho|vedo|sto|c['’]è)|(?:è |già )?apert[ao]|davanti|(?:qui )?accanto)\b|"
+                        r"\b(?:n?el|sul|dal|im|dans le|no|(?:in|on|from) (?:the|my)) (?:mio )?browser\b(?! (?:chrome|google|edge|firefox|opera|safari|brave|vivaldi)\b)|\bbrowser (?:qui )?accanto\b|"
+                        r"\bthis (?:tab|form)\b|\bdiese[srn]? formular\b|\bce formulaire\b|\best[ae] (?:formulario|formulário)\b", _I)
+_UNA_PAGINA = re.compile(r"(?:quest[aeoi]|this|diese\w?|cet(?:te)?|ce|est[ae]|pagin[ae]|sit[oi]|sched[ae]|modul[oi]|articol[oi]|form|browser|page|website|tab)\b", _I)
 _UN_GESTO = re.compile(r"\b(?:clicc\w+|prem[ie]\w*|spunt[ai]\w*|scorr\w+|compil\w+|riemp\w+|click|press|fill|scroll|klick\w*|cliqu\w+|clic|clica\w*)\b", _I)
 _GUARDALA = "Comincia da qui: pc_browser_elementi con {\"mano\": 1}, senza aprire niente: ti da' quello che c'e' nella pagina che l'utente ha davanti accanto alla chat, coi numeri da usare."
 
@@ -930,7 +934,8 @@ def _con_le_finestre(messages: list[dict], aperte: list[str], coi_file: bool = F
     return messages
 
 
-_PROGRAMMA_NOMINATO = re.compile(r"(?i)\b(?:nel|nello|nella|nell['’]|sul|sullo|sulla|sull['’]|dal|dallo|dalla|dall['’]|col|con|in|on|im|in the|on the|from the|en el|dans le)\s*(?:programma\s+)?(?:il\s+|lo\s+|la\s+|the\s+)?(?P<chi>[^\W\d_][\w'’ ]{2,40})")
+# Da ogni parola, anche dentro a un'altra: in «nella scheda aperta in Excel» il programma e' il secondo.
+_PROGRAMMA_NOMINATO = re.compile(r"(?i)\b(?=(?:nel|nello|nella|nell['’]|sul|sullo|sulla|sull['’]|dal|dallo|dalla|dall['’]|col|con|in|on|im|in the|on the|from the|en el|dans le)\s*(?:(?:programma|browser)\s+)?(?:il\s+|lo\s+|la\s+|the\s+)?(?P<chi>[^\W\d_][\w'’ ]{2,40}))")
 
 
 def coi_file(chiesto) -> str:
@@ -961,13 +966,18 @@ def primo_passo(chiesto, aperte=(), nominato: str = "", fogli: dict | None = Non
         return f'Comincia da qui: pc_browser_apri con {json.dumps({"cosa": m[0].rstrip(".,;:!?)")}, ensure_ascii=False)}.'
     if sito := sito_chiesto(chiesto):
         return f'Comincia da qui: pc_browser_apri con {json.dumps({"url": sito}, ensure_ascii=False)}.'
-    if GUARDATA.get() and _LA_PAGINA.search(chiesto):   # prima delle finestre: «il modulo» assomiglia al titolo di una qualunque
+    detti = [m["chi"] for m in _PROGRAMMA_NOMINATO.finditer(chiesto)]
+
+    def nominata(f: str, detti: list[str]) -> int:
+        nomi = [pc_chiudi.pulisci(d) for d in detti]
+        nomi += [" ".join(n.split()[:k]) for n in nomi for k in (3, 2, 1) if len(n.split()) > k]
+        return max([3 * pc_chiudi._somiglia(n, f) for n in nomi if n and n not in _PAROLE_COMUNI] or [0])
+    finestre = [str(f).lstrip("» ").strip() for f in aperte or () if str(f).strip()]
+    # La pagina prima delle finestre: «il modulo» assomiglia al titolo di una qualunque. Ma «il modulo aperto in Word» sta in Word (27/12/2026); «copia questa pagina in Word» comincia dalla pagina.
+    if GUARDATA.get() and _LA_PAGINA.search(chiesto) and (re.search(_QUESTO_SITO, chiesto, _I) or not nominato and not any(nominata(f, [d for d in detti if not _UNA_PAGINA.match(d)]) for f in finestre)):
         return _GUARDALA
     parole = {p for p in re.findall(r"[^\W\d_]{4,}", chiesto.lower()) if p not in _PAROLE_COMUNI}
-    nomi = [pc_chiudi.pulisci(m["chi"]) for m in _PROGRAMMA_NOMINATO.finditer(chiesto)]
-    nomi += [" ".join(n.split()[:k]) for n in nomi for k in (3, 2, 1) if len(n.split()) > k]
-    quante = lambda f: max([3 * pc_chiudi._somiglia(n, f) for n in nomi if n and n not in _PAROLE_COMUNI] or [0]) + sum(p in str(f).lower() for p in parole)  # noqa: E731
-    finestre = [str(f).lstrip("» ").strip() for f in aperte or () if str(f).strip()]
+    quante = lambda f: nominata(f, detti) + sum(p in str(f).lower() for p in parole)  # noqa: E731
     if finestre and (migliore := max(finestre, key=quante)) and quante(migliore):
         return (f'Quel programma e\' gia\' aperto: comincia con pc_finestre con {json.dumps({"porta_davanti": migliore}, ensure_ascii=False)}, e ricevi l\'elenco di quello che c\'e\' dentro, coi numeri da usare.')
     if nominato:

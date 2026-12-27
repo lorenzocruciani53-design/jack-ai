@@ -29,6 +29,14 @@ for vista in ("", VISTA):
             ver("pc_browser_elementi" not in primo and not L.accanto() and ("prezzo" in t or "pc_browser_leggi" not in nomi(t)), f"senza, come prima: «{t}»", primo)
     for t, dove in (("nel gestionale apri la scheda di Rossi", "Fatture - Gestionale"), ("apri la calcolatrice", "Calcolatrice"), ("compila il modulo delle ferie", "Modulo ferie - Word"), ("vai su trattoria-verdolini.it", "trattoria-verdolini.it")):
         ver(dove in L.primo_passo(t, APERTE), f"un'altra cosa resta dov'e' (pagina davanti: {bool(vista)}): «{t}»", L.primo_passo(t, APERTE))
+APERTE += ["Listino.xlsx - Excel", "Posta - Google Chrome", "Esercizi di inglese - Blocco note"]
+for t, dove in (("compila il modulo aperto in Word", "Modulo ferie - Word"), ("nella scheda aperta in Excel metti il totale", "Listino.xlsx - Excel"), ("compila questo modulo in Word", "Modulo ferie - Word"),
+                ("compila il modulo che ho aperto nel gestionale", "Fatture - Gestionale"), ("nel browser Chrome clicca Accedi", "Posta - Google Chrome"), ("fill in this form in Word", "Modulo ferie - Word")):
+    ver("pc_finestre" in (primo := L.primo_passo(t, APERTE)) and dove in primo, f"con la pagina davanti, ma dice in che programma: «{t}»", primo)
+for t in ("copia questa pagina in Word", "metti i prezzi di questo sito in Excel", "riassumi questa pagina in inglese", "scrivi il mio nome nel modulo aperto accanto", "cosa c'è scritto nel browser?", "nella pagina aperta clicca Accedi"):
+    ver("pc_browser_elementi" in (primo := L.primo_passo(t, APERTE)) and "senza aprire" in primo, f"e questa parla della pagina: «{t}»", primo)
+ver(L.primo_passo("apri il browser Chrome", APERTE[:4], "Chrome").startswith("Comincia da qui: pc_apri") and "pc_finestre" in L.primo_passo("chiudi il browser", APERTE[:4]), "aprire o chiudere il browser non e' guardare la pagina",
+    [L.primo_passo("apri il browser Chrome", APERTE[:4], "Chrome"), L.primo_passo("chiudi il browser", APERTE[:4])])
 ver("pc_elementi" not in L.primo_passo("metti in ordine i miei appunti", APERTE[:1]), "la finestra davanti e' Jack: non si parte da li'", L.primo_passo("metti in ordine i miei appunti", APERTE[:1]))
 
 
