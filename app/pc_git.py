@@ -87,10 +87,15 @@ def _impostore(testo: str, radice: Path) -> bool:
     return any(os.path.isfile(os.path.join(c, n + e)) for c in cartelle(testo, radice) for n in nomi for e in finali)
 
 
+def _dell_utente() -> dict:
+    from . import pc_strumenti   # qui, e non in cima: e' lui che carica questo file
+    return pc_strumenti.ambiente_utente()
+
+
 def _git() -> str:
-    """Il git installato: solo tra i programmi del PC, mai nella cartella da cui si parte."""
+    """Il git installato: solo tra i programmi del PC, mai nella cartella da cui si parte. Si cerca dove lo cerchera' il comando."""
     nome = "git.exe" if os.name == "nt" else "git"
-    return next((os.path.join(c, nome) for c in os.environ.get("PATH", "").split(os.pathsep)
+    return next((os.path.join(c, nome) for c in _dell_utente().get("PATH", "").split(os.pathsep)
                  if os.path.isabs(c) and os.path.isfile(os.path.join(c, nome))), "")
 
 
@@ -123,7 +128,7 @@ def _depositi(cartella: Path) -> list[tuple[Path, Path, Path]]:
 
 def _leggi(git: str, progetto: Path, argomenti: list[str]) -> list[str]:
     r = subprocess.run([git, *argomenti], cwd=str(progetto), capture_output=True, timeout=15, stdin=subprocess.DEVNULL,
-                       env={**os.environ, **ambiente("", progetto)}, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+                       env={**_dell_utente(), **ambiente("", progetto)}, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
     return r.stdout.decode("utf-8", "replace").split("\0")
 
 

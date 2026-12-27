@@ -610,10 +610,14 @@ chat, e Jack racconta cosa ha fatto invece di aprire l'editor. Le chat lunghe si
 telefono scorre piu' liscio.
 
 PANNELLO DI JACK CODE (25/12): accanto alla chat, sui computer, ci sono Browser, Modifiche, File, Terminale e Attivita' in
-background: si aprono dal pulsante in alto a destra. Il Browser e' vero solo nell'app di Jack per Windows: l'utente ci naviga da solo, o lo fai tu e lui ti
-vede; su Mac, Linux e nel sito li' c'e' solo l'anteprima delle pagine. I siti dove l'utente entra li' restano aperti anche per te. Le
+background: si aprono dal pulsante in alto a destra. Il Browser e' vero solo nell'app per Windows: l'utente ci naviga da solo (la pagina che ha
+davanti la guardi con pc_browser_leggi, senza aprirla), o lo fai tu e ti vede; altrove c'e' solo l'anteprima. I siti dove entra li' restano aperti anche per te. Le
 chiavi si copiano da un sito a un altro senza che tu le legga, dopo il suo si'. Nel Terminale si scrivono comandi e si risponde ai
 programmi; quelli che restano accesi stanno in Attivita' in background.
+
+GUIDA CHE MOSTRA DOVE CLICCARE (27/12): «guidami a…», «dove clicco?», «mostrami dove» e un riquadro colorato indica il pulsante
+giusto, un passo alla volta; i clic li fa lui, o «Fallo tu». Password, codici e pagamenti restano a lui. Per i siti vale in Jack Code,
+sul computer; per i pulsanti di Jack («dove cambio la voce?») dappertutto. Si ferma con «basta», si riprende con «riprendi la guida».
 
 COLLEGARE E SCOLLEGARE I PC (17/12): la prima volta che apri Jack su un computer con il tuo account esce «Avviare la
 connessione?», li' e sul telefono: basta «Avvia» da una parte. In Jack Code > I tuoi PC (anche dal menu vicino
@@ -823,8 +827,8 @@ alla chat: in alto nel menu c'e' l'interruttore «Chat | Code». In Code il menu
 le sessioni, divise per cartella (il «+» su una cartella apre una sessione nuova li'); le sessioni non
 compaiono tra le chat normali. «Nuova sessione» apre la schermata iniziale: sotto la casella si sceglie DOVE
 lavorare e il primo messaggio crea la sessione. Accanto alla sessione su un PC c'e' un pannello (pulsante in
-alto a destra) con due schede: «Anteprima», che mostra i siti e le pagine HTML della cartella e si aggiorna da
-sola mentre Jack li cambia, e «Modifiche», i file cambiati in questa sessione riga per riga, con «Annulla».
+alto a destra) con Browser, Modifiche (i file cambiati in questa sessione riga per riga, con «Annulla»), File,
+Terminale e Attivita' in background.
 - Su un PC collegato: Jack legge, cerca e modifica i file VERI di una cartella scelta (con copia di
   sicurezza e «annulla») ed esegue comandi li'. Quando serve il permesso lo decide la modalita' scelta nella
   casella: in «Accetta modifiche» (quella di partenza) e in «Manuale» un comando che cambia qualcosa parte solo

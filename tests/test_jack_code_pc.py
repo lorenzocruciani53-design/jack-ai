@@ -263,6 +263,7 @@ try:
             asyncio.create_task(rispondi_sempre())
             out["sempre"] = await ai_router._esegui_pc(stato, "esegui_comando", {"comando": f'{guscio} "echo uno"', "perche": "prova"})
             out["poi"] = await ai_router._esegui_pc(stato, "esegui_comando", {"comando": f'{guscio} "echo due"', "perche": "prova"})
+            out["crea"] = await ai_router._esegui_pc(stato, "esegui_comando", {"comando": f'{guscio} "echo tre > da-un-comando.txt"', "perche": "prova"})
             return out
 
         out = asyncio.run(prova_strumenti())
@@ -274,7 +275,8 @@ try:
         consensi = [json.loads(d) for t, d in eventi if t == "consenso"]
         chk("in chat arriva la richiesta di permesso col comando", len(consensi) == 2 and consensi[0]["comando"] == f'{guscio} "echo segreto"'
             and consensi[0]["pc"] == "Questo PC", consensi)
-        chk("in chat si sa quale file e' cambiato", any(t == "file-pc" and "nota.txt" in d for t, d in eventi))
+        chk("in chat si sa quale file e' cambiato, e se e' nuovo", [json.loads(d) for t, d in eventi if t == "file-pc"] == [{"azione": "scrivi_file", "percorso": "nota.txt", "nuovo": True}], eventi)
+        chk("e quali ne ha cambiati un comando", [json.loads(d) for t, d in eventi if t == "comando-pc"] == [{"cambiati": [["da-un-comando.txt", "nato"]]}], eventi)
         prompt = asyncio.run(ai_router._prompt_pc("gianluca.neroni", luogo))
         chk("istruzioni per Jack con cartella e file", "JACK CODE SUL PC" in prompt and "nota.txt" in prompt and str(LAVORO.resolve()) in prompt)
     finally:

@@ -163,7 +163,11 @@ for percorso, massimo in (("/api/team/file", 15), ("/api/team/importa/m/s", 20),
 mandati: list = []
 
 
+visti: list = []
+
+
 async def chiedi_finto(user, pc, azione, a, attesa=0):
+    visti.append(a)
     mandati.append(a.get("comando"))
     return {"ok": True, "uscita": ""}
 
@@ -181,6 +185,41 @@ ver(r.status_code == 400 and not mandati, "editor: «rm -rf /» non arriva al PC
 r = asyncio.run(una("POST", "/api/code/editor", json={"progetto": "p1", "azione": "comando", "comando": "npm test"},
                     headers=dentro("ada")))
 ver(r.status_code == 200 and mandati == ["npm test"], "editor: un comando normale parte come prima", r.status_code, mandati)
+# Un comando lungo: intero o niente (prima ne partivano i primi 2.000 caratteri), e i divieti guardano anche il fondo
+vero_sa, collegamento_pc.sa_attivita = collegamento_pc.sa_attivita, lambda user, pc: True
+lungo = "echo " + "x" * 5000
+for azione in ("comando", "attivita_avvia"):
+    corpo = {"progetto": "p1", "chat": "a", "azione": azione}
+    mandati.clear()
+    r = asyncio.run(una("POST", "/api/code/editor", json={**corpo, "comando": lungo}, headers=dentro("ada")))
+    ver(r.status_code == 200 and mandati == [lungo], f"{azione}: un comando lungo parte intero", r.status_code, [len(x) for x in mandati])
+    mandati.clear()
+    r = asyncio.run(una("POST", "/api/code/editor", json={**corpo, "comando": "echo " + "x" * 8000}, headers=dentro("ada")))
+    ver(r.status_code == 400 and not mandati and "troppo lungo" in r.json()["error"], f"{azione}: troppo lungo si dice, non si taglia", r.text[:120])
+    r = asyncio.run(una("POST", "/api/code/editor", json={**corpo, "comando": lungo + " && format c: /q"}, headers=dentro("ada")))
+    ver(r.status_code == 400 and not mandati and "cancellerebbe" in r.json()["error"], f"{azione}: il divieto vale anche in fondo a un comando lungo", r.text[:120])
+r = asyncio.run(una("POST", "/api/code/editor", json={"progetto": "p1", "chat": "a", "azione": "attivita_scrivi", "numero": 1, "testo": "x" * 4001},
+                    headers=dentro("ada")))
+ver(r.status_code == 400 and not mandati and "troppo lungo" in r.json()["error"], "e nemmeno quello scritto a un programma arriva a pezzi", r.text[:120])
+collegamento_pc.sa_attivita = vero_sa
+r = asyncio.run(una("POST", "/api/code/editor", json={"progetto": "p1", "chat": "a", "azione": "attivita_leggi", "numero": 3, "da": 5, "coda": True}, headers=dentro("ada")))
+ver(r.status_code == 200 and visti[-1]["coda"] is True and visti[-1]["da"] == 5, "chi apre le scritte di un programma acceso da tempo chiede le ultime", visti[-1])
+corpo = {"progetto": "p1", "chat": "a", "azione": "attivita_avvia", "comando": "set PORT=4000"}
+asyncio.run(una("POST", "/api/code/editor", json={**corpo, "scheda": "s" * 50, "prepara": True, "pronta": True}, headers=dentro("ada")))
+con = visti[-1]
+asyncio.run(una("POST", "/api/code/editor", json={**corpo, "prepara": "si"}, headers=dentro("ada")))
+ver((con["scheda"], con["prepara"], con["pronta"]) == ("s" * 40, True, True) and (visti[-1]["scheda"], visti[-1]["prepara"], visti[-1]["pronta"]) == ("", False, False),
+    "«set PORT=4000» arriva al PC con la sua scheda; da una pagina di prima e' un comando come gli altri", (con, visti[-1]))
+# Una riga in piu' passi: li prende tutti il PC, e i divieti la guardano intera
+corpo["comando"] = "npm install"
+asyncio.run(una("POST", "/api/code/editor", json={**corpo, "passi": [{"comando": 'cd /d "sito"', "prepara": True}, {"comando": "npm start"}, "x"]}, headers=dentro("ada")))
+con = visti[-1]
+asyncio.run(una("POST", "/api/code/editor", json={**corpo, "passi": 7}, headers=dentro("ada")))
+ver(con["comando"] == "npm install" and con["passi"] == [{"comando": 'cd /d "sito"', "prepara": True}, {"comando": "npm start", "prepara": False}] and visti[-1]["passi"] == [],
+    "il resto della riga arriva al PC insieme al primo comando", (con, visti[-1]))
+mandati.clear()
+r = asyncio.run(una("POST", "/api/code/editor", json={**corpo, "passi": [{"comando": 'cd /d "C:\\"', "prepara": True}, {"comando": "format c: /q"}]}, headers=dentro("ada")))
+ver(r.status_code == 400 and not mandati and "cancellerebbe" in r.json()["error"], "e un passo vietato ferma tutta la riga prima che parta", r.text[:120])
 piani.ammette, collegamento_pc.luogo, collegamento_pc.chiedi = vero_ammette, vero_luogo, vero_chiedi
 
 # ------------------------------------------------------------------ 6. lavori: «Ferma»

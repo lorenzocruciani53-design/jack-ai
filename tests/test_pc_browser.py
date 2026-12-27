@@ -340,7 +340,7 @@ for app in ("windows", "mac"):
 
 # --- il server: niente clic che paga, conferma prima di mandare, versione vecchia
 os.environ.setdefault("SECRET_KEY", "t")
-from app import ai_router, collegamento_pc
+from app import ai_router, collegamento_pc, guida_chat
 ver(pc_pagina.MANDA.pattern == ai_router._PULSANTE_INVIO.pattern, "server e PC riconoscono gli stessi pulsanti che mandano (quelli che pagano: test_gesti_delicati)")
 chieste, consensi, dal_pc = [], [], {}
 async def chiedi_finto(utente, pc_id, azione, a, attesa=0):
@@ -398,6 +398,28 @@ r = srv("pc_browser_apri", {"url": "example.com"}, pc={"id": "pc1", "nome": "PC 
 ver("versione vecchia" in r and len(chieste) == n_prima, "PC con la versione di prima: lo dice, senza provarci")
 ver(all(n in ai_router._SCHERMO_LEGGE for n in ("pc_browser_elementi", "pc_browser_leggi"))
     and ai_router._AZIONI_SCHERMO["pc_browser_leggi"] == "browser_leggi", "gli strumenti del server portano al PC")
+# Quello che l'AI puo' dire a questi strumenti arriva fino al PC: «come si vede su un telefono» si perdeva per strada, e la pagina larga passava per quella del telefono (27/12/2026).
+async def niente_foto(*a, **k): return ""
+vera, ai_router._descrivi_schermo = ai_router._descrivi_schermo, niente_foto
+stato.update(chiave_copiata={"da": "sito", "lungo": 20}, browser_dove={"3": "sito.example"})
+per_il_server, finte, perse = {"spiegazione", "manda_a", "domanda", "pc"}, {"string": "prova", "integer": 3, "boolean": True}, {}
+for s in ai_router.TOOLS_BROWSER:
+    nome, voci = s["function"]["name"], s["function"]["parameters"]["properties"]
+    if nome == guida_chat.NOME:   # la guida «clicca qui»: al PC ci pensa lei, un passo alla volta (test_guida_chat.py)
+        continue
+    dette = {k: (v.get("enum") or [finte[v["type"]]])[-1] for k, v in voci.items() if k not in per_il_server}
+    chieste.clear()
+    srv(nome, dette, pc={**pc, "versione": pc_strumenti.VERSIONE})
+    arrivate = next((a for azione, a in chieste if azione == ai_router._AZIONI_SCHERMO[nome]), {})
+    if manca := [k for k in dette if k not in arrivate]:
+        perse[nome] = manca
+ver(len(ai_router.TOOLS_BROWSER) > 9 and not perse, "nessuna voce degli strumenti del browser si perde prima del PC", perse)
+chieste.clear()
+r = srv("pc_browser_apri", {"url": "negozio.example", "misura": "telefono"}, pc={**pc, "versione": "23"})
+ver("si aggiorna" in r and not chieste, "un Jack di prima la stringe ma non la riallarga piu': lo dice, e non la stringe", (r, chieste))
+srv("pc_browser_apri", {"url": "negozio.example", "misura": "computer"}, pc={**pc, "versione": "23"})
+ver(chieste and "misura" not in chieste[0][1], "e una pagina larga la apre come sempre", chieste)
+ai_router._descrivi_schermo = vera
 
 # --- le chiamate di fila al browser con mani diverse partono insieme; gli invii no
 def chiamata(i, strumento, **a):

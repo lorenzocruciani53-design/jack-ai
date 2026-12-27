@@ -96,6 +96,8 @@ ver([bool(W.INVIA_A.match(n)) for n in ("Invia a", "Send to", "Senden an", "Envi
 # Le caselle
 ver([n for n in ("Password", "Passwort:", "Contraseña", "Clave", "Mot de passe", "Senha", "Hasło", "Пароль", "Şifre", "パスワード", "密码", "비밀번호", "كلمة المرور", "סיסמה", "Parolă", "Lozinka", "PIN", "CVV",
                  "Numero di carta", "Card number") if not W.SEGRETO.search(n)] == [], "le password e le carte si riconoscono dalla scritta")
+ver([n for n in ("Numero carta d'identità", "Numero della carta d’identità", "Numero di carta di identita", "Numero carta d'imbarco", "Numero carta fedeltà", "Numero carta di soggiorno", "ID card number",
+                 "Numéro de carte d'identité", "Número de tarjeta de embarque", "Número do cartão de cidadão") if W.SEGRETO.search(n)] == [], "un documento, l'imbarco e la carta fedelta' no")
 ver([n for n in ("Parola", "Parola chiave", "Parole da cercare", "Palabra clave", "Nome", "Spinta", "Opinione", "Indirizzo", "Numero carta fedeltà", "Email", "Numero civico", "Pineta") if W.SEGRETO.search(n)] == [],
     "e le parole qualunque restano campi qualunque", [n for n in ("Parola", "Parola chiave", "Palabra clave", "Numero carta fedeltà") if W.SEGRETO.search(n)])
 CERCHE = ("Cerca o avvia una nuova chat", "Search", "Suchen", "Rechercher", "Buscar", "Pesquisar", "Zoeken", "Szukaj", "Поиск", "Ara", "検索", "搜索", "검색", "بحث", "חיפוש", "Nome file:", "Dateiname:", "Barra degli indirizzi")

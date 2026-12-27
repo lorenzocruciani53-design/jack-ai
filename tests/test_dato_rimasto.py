@@ -168,6 +168,10 @@ for detto in ({"url": "https://altro-sito.test/Corsa"}, {"url": "https://scarpe-
               {"cosa": "Cerca"}, {"url": "https://scarpe-verdolini.test/prodotto-7"}, {"cosa": ""}, {"url": "https://scarpe-verdolini.test/corsa?pagina=2"}, {"cosa": "Corsa", "mano": 2}):
     ver(V.intendi(s, "pc_browser_apri", detto) == ("pc_browser_apri", detto), f"resta com'era: {detto}", V.intendi(s, "pc_browser_apri", detto))
 ver(V.intendi({}, "pc_browser_apri", {"cosa": "Corsa"}) == ("pc_browser_apri", {"cosa": "Corsa"}), "senza una pagina davanti cerca su internet, come prima")
+s["letti_pc"] = ["Browser di Jack, mano 1: «Scarpe Verdolini» (https://scarpe-verdolini.test/)\n(E' la pagina che l'utente ha davanti adesso. Quella dove lavoravi prima, «Corsa», https://scarpe-verdolini.test/corsa/ e' rimasta aperta: se parlava di quella…)"]
+for detto in ({"url": "https://scarpe-verdolini.test/corsa/"}, {"url": "https://scarpe-verdolini.test/corsa"}, {"url": "scarpe-verdolini.test/corsa"}):
+    ver(V.intendi(s, "pc_browser_apri", detto) == ("pc_browser_apri", detto), f"la scheda di prima, detta dal PC col suo indirizzo: ci torna, e non clicca in quella dell'utente ({detto['url']})", V.intendi(s, "pc_browser_apri", detto))
+ver(V.intendi(s, "pc_browser_apri", {"url": "https://scarpe-verdolini.test/tempo-libero"})[0] == "pc_browser_clicca", "gli altri indirizzi restano un clic")
 
 # --- che cosa ci va lo dice gia' la spiegazione
 WIKI = "Apri Wikipedia nel browser, cerca Sabaudia e dimmi quanti abitanti ha."

@@ -37,6 +37,10 @@ _MEDIA = re.compile(r"!\[media\]\([^)]*\)|\[📎[^\]]*\]\([^)]*\)")
 _CODA = re.compile(r"\n*(```(?:scelta|scelte|opzioni)[^\n]*\n(?:(?!```).)*```)\s*\Z", re.S)
 
 
+def ha_pulsanti(testo: str) -> bool:
+    return bool(_PULSANTI.search(testo))
+
+
 def italiano(prefs: dict | None) -> bool:
     prefs = prefs or {}
     return prefs.get("lingua") in (None, "", "it") and prefs.get("lingua_app") in (None, "", "it")

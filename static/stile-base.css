@@ -224,7 +224,7 @@ a.voce-sidebar { text-decoration: none; }
   font: inherit; color: var(--testo);
 }
 .azioni-conversazione { display: none; gap: 2px; flex-shrink: 0; }
-.voce-conversazione:hover .azioni-conversazione { display: flex; }
+.voce-conversazione:hover .azioni-conversazione, .guida-attiva .voce-conversazione.attiva .azioni-conversazione { display: flex; }
 .azioni-conversazione button {
   display: inline-flex; padding: 3px; border: none; border-radius: 6px;
   background: none; color: var(--muto); cursor: pointer;
@@ -320,7 +320,7 @@ header .marchio { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .titolo-chat:hover { background: var(--bg-tenue); }
 body.chat-vuota .titolo-chat { display: none; }
 body.con-titolo:not(.chat-vuota) header .marchio { display: none; }
-.header-azioni { display: flex; align-items: center; gap: 6px; margin-left: auto; }
+.header-azioni { display: flex; align-items: center; gap: 6px; margin-inline-start: auto; }
 body.chat-vuota .header-azioni { display: none; }
 body.code-sessione.chat-vuota .header-azioni { display: flex; }
 @media (min-width: 761px) {

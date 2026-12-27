@@ -129,12 +129,12 @@
       ...(TEAM ? {} : {
         apri: (id) => { window.JackCode?.esciHome?.(); return apriConversazione(id); },
         nuova: (progetto) => nuovaConversazione(progetto),
-        // Quello che stavi scrivendo: se la chat passa alla pagina principale, passa anche lui.
-        bozza: () => ({ testo: inputEl.value, file: fileInAttesa.map((f) => f.file) }),
+        // Quello che stavi scrivendo (e in Code i file non salvati): se la chat passa alla pagina principale, passa anche lui.
+        bozza: () => ({ testo: inputEl.value, file: fileInAttesa.map((f) => f.file), editor: window.JackCode?.portaVia?.() }),
         // Ricaricando la pagina adesso, qui si perderebbe qualcosa?
         libero: () => !inviandoOra && !fileInAttesa.length && !codaMessaggi.length && !inputEl.value.trim()
-          && !document.body.matches(".scrivendo, .voce-attiva, .trascinando, .lavagna-aperta")
-          && ![...document.querySelectorAll("#messaggi .in-modifica, .overlay-conferma, .imp-foglio, dialog[open], .code-editor-aperto")]
+          && !document.body.matches(".scrivendo, .voce-attiva, .trascinando, .lavagna-aperta, .file-da-salvare")
+          && ![...document.querySelectorAll("#messaggi .in-modifica, .overlay-conferma, .imp-foglio, dialog[open]")]
             .some((el) => !el.hidden && el.getClientRects().length),
       }),
     };
@@ -146,7 +146,7 @@
     return {
       id,
       titolo: c?.title || "",
-      vuota: numMessaggi === 0 && !inviandoOra && (!id || chatDaContare !== id),
+      vuota: numMessaggi === 0 && !inviandoOra && !chatUsata(c) && (!id || chatDaContare !== id),
       lavora: /stop|occupato/.test(perId("btn-invia").className),
       privata: !!(c && (c.locked || c.protetta || c.nascosta)),
     };
@@ -189,6 +189,7 @@
     // L'elenco qui non si vede: niente lavoro, solo il titolo in alto e (in Code) la sessione aperta.
     window.renderizzaConversazioni = () => {
       segnalaProgettoAttivo();
+      window.JackCode?.cambiata?.();
       aggiornaBriciola();
       segnala();
     };
@@ -291,7 +292,18 @@
     const radiceDi = (p) => { try { return p.qui ? radice : p.pronta ? p.telaio.contentDocument.documentElement : null; } catch { return null; } };
     const appDi = (conv) => conv.app || (!TEAM && chatDiCodice(conv) ? "code" : "chat");
 
+    // Il Browser di Jack Code sta solo nella pagina, non nei riquadri: il programma deve sapere quali sessioni sono qui, se no Jack ci aprirebbe i siti
+    // in una scheda che non si vede da nessuna parte. Una notizia alla volta: due insieme potrebbero arrivare al contrario.
+    let dette = "", detta = Promise.resolve();
+    function diceAlProgramma() {
+      const quali = tutti().filter((p) => !p.qui && p.id).map((p) => p.id);
+      if (quali.join() === dette) return;
+      dette = quali.join();
+      detta = detta.then(() => alProgramma({ fai: "accanto", chat: quali }));
+    }
+
     function salva() {
+      diceAlProgramma();
       try {
         const come = larghe || colonne, insieme = tutti(come); // com'erano prima che la finestra si stringesse
         if (!acceso) { sessionStorage.removeItem(chiave(APP)); return; }
@@ -772,7 +784,8 @@
     // E' rimasta una chat sola, in una cornice: torna a essere la pagina, tale e quale (con quello che stavi scrivendo).
     async function restaSolo(p) {
       if (p.app !== APP || TEAM) { diventa(p); return; }
-      const { testo = "", file = [] } = comandi(p)?.bozza?.() || {};
+      const { testo = "", file = [], editor } = comandi(p)?.bozza?.() || {};
+      window.JackCode?.rimetti?.(editor); // prima di aprire la sua sessione: la trova gia' con le sue schede
       disponi();
       const id = p.id;
       // Sotto si prepara la chat vera, a pagina intera; la cornice resta davanti finche' non c'e'.
@@ -795,12 +808,13 @@
     }
     // Resta solo roba dell'altra app (o del Team non ne resta): la pagina diventa quella.
     function diventa(p) {
-      const testo = comandi(p)?.bozza?.().testo;
+      const { testo, editor } = comandi(p)?.bozza?.() || {};
       try {
         sessionStorage.removeItem(chiave(APP));
         sessionStorage.removeItem(chiave(p.app));
         if (testo) sessionStorage.setItem("jack-bozza", testo);
-      } catch { /* si perde solo quello che stavi scrivendo */ }
+        if (editor?.length) { sessionStorage.setItem("jack-editor", JSON.stringify(editor)); p.telaio.contentWindow.JackCode.consegnato(); }
+      } catch { /* si perde solo quello che stavi scrivendo; per i file non salvati chiede il browser */ }
       location.href = `/${p.app}${p.id ? `?c=${encodeURIComponent(p.id)}` : ""}`;
     }
     // La pagina principale serve (i progetti, l'area protetta, una chat aperta da un avviso): se l'avevi chiusa torna.
@@ -966,7 +980,17 @@
         else if (altra || battezzata) renderizzaConversazioni(true);
       },
       davanti: (w) => attiva(di(w)),
-      chiudi: (w, eliminata) => chiudi(di(w), eliminata),
+      chiudi: async (w, eliminata) => {
+        const p = di(w);
+        // I file non salvati se ne vanno col riquadro. La pagina principale no: resta sotto, com'e'.
+        if (!eliminata && p && !p.qui && w.JackCode?.daSalvare?.()) {
+          if (!(await w.chiediConferma({ titolo: "Chiudere questa sessione?",
+            testo: "Ha modifiche non salvate: se la chiudi adesso le perdi.", ok: "Chiudi senza salvare", pericolo: true }))) return false;
+          w.JackCode.consegnato();
+          w.renderizzaConversazioni(); // se c'erano solo quelle adesso e' una sessione vuota (stato, qui sopra), e non resta nell'elenco
+        }
+        return chiudi(p, eliminata);
+      },
       ingrandisci(w) {
         const p = di(w);
         if (!acceso || !p) return;

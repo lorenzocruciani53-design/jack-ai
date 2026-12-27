@@ -141,8 +141,20 @@ async function caricaElencoConversazioni(insieme = false) {
   }
   if (!dati) return;
   await window.JackTemporanee?.pronte;
+  const prima = conversazioni;
   applicaElenco(dati);
-  if (!RIQUADRO) salvaElencoInCache(dati);
+  if (RIQUADRO) return;
+  salvaElencoInCache(dati);
+  sparite(prima);
+}
+
+// Cancellate altrove (dal telefono, a parole, in un'altra finestra): si chiudono anche le loro pagine aperte nel Browser di Jack Code. Un elenco chiesto un
+// attimo prima puo' non avere ancora la sessione appena nata: prima di chiudere si domanda al server se c'e'.
+async function sparite(prima) {
+  const ci = new Set(conversazioni.map((c) => c.id)), via = prima.filter((c) => !ci.has(c.id));
+  if (!via.length) return;
+  const aperte = (await alProgramma({ fai: "aperte" }))?.chat || [];
+  for (const { id } of via) if (aperte.includes(id) && (await fetch(`/api/conversations/${id}/messages`).catch(() => null))?.status === 404) chatVia([id]);
 }
 
 function applicaElenco(dati) {
@@ -220,15 +232,30 @@ async function scartaVuotaAttiva(dopoId) {
   // (toccando in fretta una chat dopo l'altra, quella che stava ancora arrivando sembrava vuota e spariva dal menu)
   if (!id || id === dopoId || numMessaggi !== 0 || inviandoOra || id === chatDaContare) return;
   const conv = conversazioni.find((c) => c.id === id);
-  if (!conv) return;
+  if (!conv || chatUsata(conv)) return;
   conversazioni = conversazioni.filter((c) => c.id !== id);
   conversazioneAttivaId = null;
+  window.JACK_CHAT_SCARTATA = id; // le pagine aperte li' tornano alla schermata iniziale di Jack Code (pannello-browser.js)
   try {
     // Il server elimina solo se e' davvero vuota e Jack non ci sta lavorando.
     await fetch(`/api/conversations/${id}?solo_vuota=1`, { method: "DELETE" });
   } catch {
     /* se non riesce resta una chat vuota: nessun danno */
   }
+}
+
+// Una sessione di Jack Code dove hai salvato un file o acceso un programma non e' vuota, anche se a Jack non hai scritto niente: resta nel
+// menu, col nome che le da' il server («usata»). manda: la richiesta. Il segno si mette prima della risposta: intanto puoi aprirne un'altra.
+async function usaSessione(chat, manda) {
+  const c = conversazioni.find((x) => x.id === chat && !x.usata);
+  if (!c || (chat === conversazioneAttivaId && numMessaggi)) return manda();
+  c.usata = true;
+  const r = await manda(), nome = r.ok && (await r.clone().json().catch(() => ({}))).usata;
+  if (!nome && !(r.ok && c.temporanea)) { c.usata = false; return r; }
+  if (c.temporanea) window.JackTemporanee.usata(chat);
+  Object.assign(conversazioni.find((x) => x.id === chat) || c, { usata: true, ...(nome ? { title: nome } : {}) }); // l'elenco puo' essere stato riletto
+  renderizzaConversazioni();
+  return r;
 }
 
 // La chat non si e' potuta caricare (rete assente): un messaggio chiaro e il tasto «Riprova».
@@ -456,14 +483,15 @@ async function nuovaConversazione(projectId) {
   const protetta = modoProtetto && (!progetto || !!progetti.find((p) => p.id === progetto)?.locked);
   areaProtettaEl.hidden = true;
   chiudiPaginaProgetti();
-  // Una chat nuova che si sta gia' creando nello stesso posto: basta quella.
-  if (chatNascente && chatNascente.dove === `${progetto}|${protetta}`) {
+  // Una chat nuova che si sta gia' creando nello stesso posto: basta quella, se e' ancora quella che hai davanti (con la rete lenta, passato
+  // intanto a una chat temporanea, «Nuova chat» non faceva niente: 27/12/2026).
+  if (chatNascente && !conversazioneAttivaId && chatNascente.dove === `${progetto}|${protetta}`) {
     if (isMobile()) chiudiSidebar();
     inputEl.focus();
     return chatNascente.arrivo;
   }
   // Se la chat aperta è ancora vuota (e nel posto giusto) si riusa, senza riempire l'elenco di chat vuote.
-  if (attiva && !attiva.temporanea && numMessaggi === 0 && chatDaContare !== attiva.id && (attiva.project_id || null) === progetto && !!attiva.protetta === protetta) {
+  if (attiva && !attiva.temporanea && !chatUsata(attiva) && numMessaggi === 0 && chatDaContare !== attiva.id && (attiva.project_id || null) === progetto && !!attiva.protetta === protetta) {
     if (isMobile()) chiudiSidebar();
     inputEl.focus();
     return;
@@ -517,7 +545,8 @@ async function nuovaConversazione(projectId) {
 }
 // {dove, obbligata, arrivo: la promessa del suo id, attesa: c'e' un messaggio che la aspetta, perche: se non e' nata, il motivo}
 let chatNascente = null;
-// Una chat appena creata sul server entra nell'elenco. qui: e' quella che hai davanti.
+// Una chat appena creata sul server entra nell'elenco. qui: e' quella che hai davanti. JACK_CHAT_NATA: il pannello di Jack Code le
+// passa le schede aperte prima che nascesse (pannello-browser.js).
 function accogliChat(conv, progetto, protetta, qui) {
   conversazioni.unshift({ ...conv, project_id: progetto, pinned: false, locked: !!conv.locked, protetta, nascosta: false });
   if (progetto) {
@@ -525,7 +554,7 @@ function accogliChat(conv, progetto, protetta, qui) {
     salvaProgettiAperti();
     impostaGruppoProgetti(true, true);
   }
-  if (qui) conversazioneAttivaId = conv.id;
+  if (qui) conversazioneAttivaId = window.JACK_CHAT_NATA = conv.id;
   renderizzaConversazioni();
   return conv.id;
 }
@@ -545,7 +574,7 @@ function nasceChat(prepara, seNo, temporanea = false) {
       const progetto = await prepara();
       if (temporanea) {
         nata = window.JackTemporanee.nasce({ progetto }).id;
-        if (seq === aperturaSeq && conversazioneAttivaId === null) conversazioneAttivaId = nata;
+        if (seq === aperturaSeq && conversazioneAttivaId === null) conversazioneAttivaId = window.JACK_CHAT_NATA = nata;
         renderizzaConversazioni();
       } else {
         const r = await api("/api/conversations", { json: { project_id: progetto } });

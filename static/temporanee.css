@@ -9,11 +9,11 @@
 /* Nella chat vuota in alto resta solo questo tasto; col menu aperto (computer) ce n'e' uno accanto a «Nuova chat», e la riga in alto
    compare solo per dire quanto manca. */
 body.chat-vuota .header-azioni { display: flex; }
-body.chat-vuota .header-azioni > :not(#btn-temporanea) { display: none; }
+body.chat-vuota .header-azioni > :not([id="btn-temporanea"]) { display: none; } /* non :not(#…): peserebbe piu' delle due righe che riaccendono i tasti di Jack Code */
 /* L'icona sta solo dove la chat deve ancora cominciare: iniziata una conversazione se ne va col primo messaggio, senza aspettare niente. */
 :is(body:not(.chat-vuota), body.modo-protetto) .header-azioni > #btn-temporanea { display: none; }
 :is(#btn-temporanea, #btn-temporanea-menu)[aria-pressed="true"] { background: var(--bg-tenue); color: var(--accento); }
-body.code-sessione.chat-vuota .header-azioni > :not([hidden]) { display: inline-flex; }
+:is(body.code-sessione, html.computer body.code-home).chat-vuota .header-azioni > :not([hidden]) { display: inline-flex; }
 :is(#btn-temporanea, #btn-temporanea-menu)[hidden] { display: none !important; }
 @media (min-width: 761px) {
   body.in-temporanea:not(.chat-vuota) .sidebar:not(.chiusa) ~ .area-principale header { display: flex; }

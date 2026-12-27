@@ -84,5 +84,7 @@ async def muta(*_a, **_k): return {}
 ai_router._chiama_muta, ai_router.provider_ai.testo_risposta = muta, lambda _r: "- [500,500] pulsante OK"
 t = asyncio.run(ai_router._descrivi_schermo({"larghezza": 1280, "altezza": 720, "nota": "schermo 2 di 2", "finestre": []}))
 ver("schermo 2 di 2" in t and "[640,360]" in t, "la nota arriva a chi lavora", t)
+t = asyncio.run(ai_router._descrivi_schermo({"larghezza": 1280, "altezza": 720, "nota": "(E' la pagina che l'utente ha davanti adesso.)"}, pagina="1"))
+ver(t.startswith("PAGINA della mano 1") and "ha davanti adesso" in t, "anche con la foto di una pagina del browser", t)
 print("TUTTO OK" if ok else "QUALCOSA NON VA")
 sys.exit(0 if ok else 1)

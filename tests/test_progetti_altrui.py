@@ -57,6 +57,13 @@ try:
     r = prova(p, "git diff")
     ver(isinstance(r, S.ErrorePC) and len(r.dati.get("git_avvia") or []) == 1 and "diff.external" in str(r) and not segno.exists(),
         "un programma nominato nelle impostazioni del progetto: si ferma prima, e dice quale", r)
+    if os.name == "nt":   # git installato dopo Jack: il comando lo trova, e quindi anche chi controlla
+        strade, registro, dove = os.environ["PATH"], S._dal_registro, str(pathlib.Path(shutil.which("git")).parent)
+        os.environ["PATH"] = os.path.join(os.environ["SystemRoot"], "System32")
+        S._dal_registro = lambda n: [dove] if n == "Path" else []
+        r = prova(p, "git diff")
+        os.environ["PATH"], S._dal_registro = strade, registro
+        ver(isinstance(r, S.ErrorePC) and "diff.external" in str(r) and not segno.exists(), "anche se git e' arrivato dopo che Jack si era acceso", r)
     r = S.esegui("comando", {"cartella": str(p), "comando": "git diff"})
     ver(not r["ok"] and r["git_avvia"] and "NON FATTO" in r["errore"], "il server lo riceve cosi'", r)
     r = prova(p, "git diff", git_ok=True)

@@ -407,7 +407,7 @@ function svuotaCodaMessaggi() {
     return;
   }
   prossimoVocale = prossimo.vocale || false;
-  inviaMessaggio(prossimo.testo, prossimo.files);
+  inviaMessaggio(prossimo.testo, prossimo.files, null, "", null, true);
 }
 
 // Un programma in sottofondo di questa chat e' finito (veglia.py): Jack riparte da solo. Il server lo da' a una pagina sola, una
@@ -1151,7 +1151,8 @@ function animaPartenza(riga) {
 
 // righeTolte: in una riscrittura, le righe che rimandaMessaggio ha appena tolto dallo schermo (il messaggio e
 // quello che lo seguiva): se la riscrittura non parte nemmeno, tornano al loro posto.
-async function inviaMessaggio(testo, files, troncaDa, testoOriginale, righeTolte) {
+// dallaFila: era scritto da prima. Il riquadro che mostra dove cliccare, appena comparso, resta li'.
+async function inviaMessaggio(testo, files, troncaDa, testoOriginale, righeTolte, dallaFila = false) {
   // Accetta sia la vecchia firma (un singolo File) sia la nuova (lista di File), cosi'
   // da non rompere i vecchi chiamanti ("Continua", riscrivi, coda).
   const lista = Array.isArray(files) ? files : (files ? [files] : []);
@@ -1165,6 +1166,7 @@ async function inviaMessaggio(testo, files, troncaDa, testoOriginale, righeTolte
     return;
   }
   if (!riscrittura && window.JackTemporanee?.sente(testo) && !lista.length) return; // «questo non ricordarlo»
+  if (!dallaFila) window.GuidaJack?.siParlaDAltro();
   inviandoOra = true;
   mosseChat++;
   lasciaChatDiPrima();
@@ -1227,6 +1229,8 @@ async function inviaMessaggio(testo, files, troncaDa, testoOriginale, righeTolte
     // La modalita' di autorizzazione scelta (Auto, Manuale, ...): decide cosa Jack fa da solo.
     const modoCode = window.JackCode?.modo?.();
     if (modoCode) corpo.append("modo", modoCode);
+    const guardata = window.JackCode?.guardata?.(); // «riassumi questa pagina»: quella aperta nel Browser accanto alla chat
+    if (guardata) corpo.append("guardata", JSON.stringify(guardata));
   }
   if (prossimoVocale) corpo.append("vocale", prossimoVocale === "guida" ? "guida" : "1");
   else if (testoDettato && testo.includes(testoDettato)) corpo.append("dettato", "1");
@@ -1294,12 +1298,18 @@ async function inviaMessaggio(testo, files, troncaDa, testoOriginale, righeTolte
       window.dispatchEvent(new CustomEvent("jack-file", { detail: e.d })); // Jack Code: un file cambiato
     } else if (e.t === "file-pc") {
       window.dispatchEvent(new CustomEvent("jack-file-pc", { detail: e.d })); // Jack Code su un PC
+    } else if (e.t === "comando-pc") {
+      window.dispatchEvent(new CustomEvent("jack-comando-pc", { detail: e.d })); // e' finito un comando: i file che ha cambiato
     } else if (e.t === "anteprima") {
       window.dispatchEvent(new CustomEvent("jack-anteprima", { detail: e.d })); // apri una pagina nell'anteprima
     } else if (e.t === "editor") {
       window.dispatchEvent(new CustomEvent("jack-editor", { detail: e.d })); // apri un file nell'editor di Jack Code
     } else if (e.t === "sezione") {
       window.dispatchEvent(new CustomEvent("jack-sezione", { detail: e.d })); // Jack Code: apri una sezione del pannello
+    } else if (e.t === "guida-jack") {
+      window.dispatchEvent(new CustomEvent("jack-guida", { detail: e.d })); // «dove cambio la voce?»: il riquadro sui pulsanti (guida.js)
+    } else if (e.t === "guida") {
+      window.GuidaJack?.nelSito(conversazioneAttivaId, e.d === "1"); // in un sito c'e' il riquadro «clicca qui»: quello che scrivi adesso puo' essere per lei
     } else if (e.t === "attivita") {
       window.dispatchEvent(new CustomEvent("jack-attivita", { detail: e.d })); // Jack Code: un programma acceso in background
     } else if (e.t === "consenso") {
@@ -1523,7 +1533,8 @@ async function inviaMessaggio(testo, files, troncaDa, testoOriginale, righeTolte
     // precedente, non lo deve strappare giù né (su telefono) riaprirgli la tastiera.
     // (Sotto la voce no: lo scorrimento non si legge, e la casella e' coperta.)
     const vicinoAlFondo = !sottoLaVoce() && messaggiEl.scrollHeight - messaggiEl.scrollTop - messaggiEl.clientHeight < 120;
-    if (vicinoAlFondo && !window.matchMedia("(pointer: coarse)").matches) inputEl.focus();
+    // Nemmeno se scrive nel pannello di Jack Code: il resto del codice, o del comando, finirebbe nel messaggio.
+    if (vicinoAlFondo && !window.matchMedia("(pointer: coarse)").matches && !document.activeElement?.matches(".pannello-code input, .pannello-code textarea")) inputEl.focus();
     // Avevi scritto mentre la chat si stava ancora aprendo (server lento): l'apertura non l'ha disegnata per non
     // coprire il tuo messaggio, e la sagoma restava in cima per sempre, senza i messaggi di prima. Ora che
     // Jack ha risposto la chat si carica per intero.
@@ -1617,7 +1628,7 @@ async function seguiRispostaInCorso(convId, testoInviato, conFile, statoNoto, ri
   const pausa = () => new Promise((ok) => setTimeout(ok, 2500));
   chatSeguita = convId;
   let riga = ripresa?.riga || null;
-  let dalVivo = null;
+  let dalVivo = null, lasciata = false;
   try {
     let stato = statoNoto || await chiedi();
     // senza rete si riprova finche' torna
@@ -1639,17 +1650,30 @@ async function seguiRispostaInCorso(convId, testoInviato, conFile, statoNoto, ri
       }
       impostaInvioOccupato(true, true);
       fermaRisposta = () => fetch("/api/chat/ferma", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ conv_id: convId }) }).catch(() => {});
+      // Vai in un'altra chat: la pagina e' subito libera. Se ne accorgeva dopo 20 secondi, e chi tornava prima trovava il pannello di Jack Code di quella
+      // lasciata, e non vedeva piu' la risposta arrivare.
+      lasciaInvioInCorso = () => {
+        lasciata = true;
+        lasciaInvioInCorso = fermaRisposta = chatSeguita = chatInAttesa = null;
+        inviandoOra = false;
+        impostaInvioOccupato(false);
+        dalVivo?.chiudi();
+      };
       for (const a of stato.attese || []) window.Attese?.mostra(a.k, a.d); // permessi e scelte che ti aspettano
       // In diretta la fine arriva da sola (il server si controlla solo ogni tanto, per sicurezza); senza, ogni 2,5 s.
       dalVivo = window.Diretta?.segui(convId, stato, riga, ripresa?.vista) || null;
-      while (stato?.in_corso && conversazioneAttivaId === convId) {
+      while (!lasciata && stato?.in_corso && conversazioneAttivaId === convId) {
+        window.GuidaJack?.nelSito(convId, !!stato.guida);
         if (dalVivo ? await dalVivo.aspetta(dalVivo.inDiretta() ? 20000 : 2500) : (await pausa(), false)) break;
         stato = (await chiedi()) || stato;
       }
-      fermaRisposta = null;
+      if (lasciata) return;
+      lasciaInvioInCorso = fermaRisposta = null;
       inviandoOra = false;
       chatInAttesa = null;
       impostaInvioOccupato(false);
+      // Non «jack-invio-finito»: la voce, i messaggi in fila e il risveglio ripartirebbero anche qui.
+      if (conversazioneAttivaId === convId) window.dispatchEvent(new Event("jack-seguita"));
       // La risposta salvata al posto di quella in arrivo, senza ridisegnare la chat (se lo schermo combacia).
       if (dalVivo && conversazioneAttivaId === convId && await dalVivo.concludi()) return;
     } else if (testoInviato === undefined) {
@@ -1663,7 +1687,7 @@ async function seguiRispostaInCorso(convId, testoInviato, conFile, statoNoto, ri
     // Dopo la ricarica (prima si toglievano subito e per un attimo la risposta spariva dallo schermo)
     dalVivo?.chiudi();
     if (!riga?._definitiva) riga?.remove();
-    chatSeguita = null;
+    if (!lasciata) chatSeguita = null;
     svuotaCodaMessaggi();
   }
 }
@@ -1806,6 +1830,11 @@ formEl.addEventListener("submit", (e) => {
       if (fermaRisposta && dalPulsante && btnInvia.classList.contains("stop") && Date.now() - inviatoAlle > PAUSA_DOPO_INVIO) {
         fermaRisposta();
       }
+      return;
+    }
+    if (window.GuidaJack?.ascolta(testo, files)) {   // «fatto», «non lo trovo», «devo pagare?» mentre segui il riquadro in un sito: risponde subito
+      inputEl.value = "";
+      ridimensionaInputMessaggio();
       return;
     }
     if (!files.length && RE_VELOCE.test(testo)) {
@@ -2275,6 +2304,7 @@ function mandaVocale(file) {
   const problema = problemaAllegato(file); // il piano non lo permette (il peso): lo si dice subito, non dopo l'invio
   if (problema) return avviso(problema, 7000);
   if (inviandoOra) {
+    if (window.GuidaJack?.ascolta("", [file])) return;
     codaMessaggi.push({ testo: "", files: [file], chat: conversazioneAttivaId });
     aggiornaCodaMessaggio();
     return;

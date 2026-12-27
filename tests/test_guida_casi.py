@@ -1,0 +1,215 @@
+"""La guida nei casi trovati da chi l'ha provata per romperla (27/12/2026): interruttori col nome al contrario, uscire da un gruppo, due carte fra cui scegliere, tre campi «Password»,
+l'accesso scaduto, il finto tecnico detto due messaggi prima, le risposte a «Su quale sito?». Con pagine finte e un'AI finta: non consuma niente.   python tests/test_guida_casi.py [parola]"""
+import os
+import pathlib
+import subprocess
+import sys
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+sys.path[:0] = [str(ROOT), str(ROOT / "tests")]
+for nome in ("SUPABASE_URL", "SUPABASE_KEY", "GOOGLE_API_KEY", "GROQ_API_KEY", "OPENROUTER_API_KEY", "NVIDIA_NIM_API_KEY", "CLOUDFLARE_API_TOKEN"):
+    os.environ[nome] = ""
+
+from app import guida as G, guida_versi, rischi, truffe  # noqa: E402
+from sito_guida import MENU, Sito, campo, cosa, link, puls, scegli  # noqa: E402
+
+fatte, giuste, SOLO = 0, 0, " ".join(sys.argv[1:])
+
+
+def ver(si, cosa_, visto=""):
+    global fatte, giuste
+    if SOLO and SOLO not in cosa_:
+        return
+    fatte, giuste = fatte + 1, giuste + bool(si)
+    print(("OK   " if si else "FAIL ") + cosa_ + ("" if si else f"   -> {str(visto)[:900]}"))
+
+
+def pag(titolo, voci, va=None, **k):
+    return {"titolo": f"{titolo} · Verdolini", "capo": titolo, "url": k.pop("url", "https://www.verdolini.it/" + titolo.lower().replace(" ", "-")), "voci": [*MENU, *voci], "va": va or {}, **k}
+
+
+def giro(frase, pagine, inizio="a", ai=(), **altro):
+    """Dalla frase detta in chat fino alla fine: (sito, fine)."""
+    r = G.chiede(frase)
+    s = Sito(pagine, inizio, ai=ai, **altro)
+    return s, s.guida(r if r and r.obiettivo else G.Richiesta("guida", frase, se_aperta=True))
+
+
+# ------------------------------------------------------------------ interruttori: come si chiamano, e come devono finire
+def spunta(nome, accesa, frase):
+    """(i passi mostrati, com'e' la casella alla fine, come si chiude la guida)."""
+    s, fine = giro(frase, {"a": pag("Impostazioni", [cosa("casella", nome, "spuntata" if accesa else "non spuntata")])}, ai=[scegli(nome)] * 3)
+    return s.grandi(), next(v for v in s.pagina()["voci"].values() if v["n"] == nome)["s"], fine
+
+
+for frase, nome, prima, dopo in (
+        ("dove clicco per disattivare il rinnovo automatico?", "Rinnovo automatico", True, False), ("dove clicco per attivare il tema scuro?", "Tema scuro", False, True),
+        ("dove clicco per nascondere il profilo?", "Profilo privato", False, True), ("dove clicco per togliere la pubblicità?", "Senza pubblicità", False, True),
+        ("dove clicco per disattivare le notifiche?", "Silenzia notifiche", False, True), ("dove clicco per disattivare le notifiche?", "Notifiche in pausa", False, True),
+        ("dove clicco per disattivare l'audio?", "Audio spento", False, True), ("dove clicco per bloccare la carta?", "Carta bloccata", False, True),
+        ("dove clicco per sospendere la carta?", "Carta attiva", True, False), ("dove clicco per disattivare il commento?", "Commenti disattivati", False, True),
+        ("dove clicco per disattivare il profilo privato?", "Profilo privato", True, False)):
+    passi, alla_fine, fine = spunta(nome, prima, frase)
+    ver(passi == [f"{'Metti la spunta su' if dopo else 'Togli la spunta da'} «{nome}»"] and alla_fine == ("spuntata" if dopo else "non spuntata") and fine.bene, f"«{frase}» con la casella «{nome}»", (passi, alla_fine, fine))
+passi, alla_fine, fine = spunta("Rinnovo automatico", False, "dove clicco per disattivare il rinnovo automatico?")
+ver(not passi and "già come vuoi" in fine.testo, "il rinnovo è già spento: lo dice, e non fa toccare niente", (passi, fine))
+
+for frase, nome in (("dove clicco per disattivare le notifiche push?", "Attiva/disattiva notifiche push"), ("dove clicco per disattivare la verifica in due passaggi?", "Attiva o disattiva la verifica in due passaggi"),
+                    ("dove clicco per sbloccare la carta di credito?", "Blocca/sblocca carta di credito"), ("dove clicco per rimuovere un dispositivo?", "Aggiungi o rimuovi dispositivo"),
+                    ("dove clicco per disattivare la verifica in due passaggi?", "Attivazione verifica in due passaggi"), ("turn off two-step verification dove clicco?", "Turn on or off two-step verification")):
+    s, fine = giro(frase, {"a": pag("Impostazioni", [puls(nome)], {nome: "b"}), "b": pag("Fatto", [])})
+    ver(s.visti and s.visti[0]["nome"] == nome, f"«{nome}» fa tutt'e due le cose: si preme", (s.grandi(), fine))
+for frase, nome in (("guidami ad attivare la verifica in due passaggi", "Disattiva la verifica in due passaggi"), ("dove clicco per disattivare il rinnovo automatico?", "Attiva rinnovo automatico")):
+    s, fine = giro(frase, {"a": pag("Impostazioni", [puls(nome)], {nome: "b"}), "b": pag("Fatto", [])})
+    ver(not s.visti and "già come vuoi" in fine.testo, f"«{nome}» farebbe il contrario: non si preme", (s.grandi(), fine))
+
+# ------------------------------------------------------------------ uscire da un gruppo non è uscire dall'account
+GRUPPO = {"a": pag("Gruppo Cena", [link("Membri"), puls("Esci dal gruppo"), link("Esci")], {"Esci dal gruppo": "casa", "Esci": "fuori"}), "casa": pag("I tuoi gruppi", [link("Gruppi"), link("Esci")], {"Gruppi": "casa"}),
+          "fuori": pag("Accedi", [campo("Email"), campo("Password", p=True, a="current-password"), puls("Accedi")])}
+for frase in ("dove clicco per uscire dal gruppo?", "dove clicco per uscire dal gruppo Cena?", "dove clicco per abbandonare il gruppo?"):
+    s, fine = giro(frase, GRUPPO, ai=['{"numero": 0}'] * 4)
+    ver(s.grandi() == ["Clicca «Esci dal gruppo»"] and s.visti[0]["tinta"] == G.TUA and not s.visti[0].get("fallo") and fine.bene, f"«{frase}»: un clic solo, e lo fa lui", (s.grandi(), fine))
+s, fine = giro("dove clicco per uscire?", {**GRUPPO, "a": pag("Gruppo Cena", [puls("Esci dal gruppo"), link("Esci")], {"Esci dal gruppo": "casa", "Esci": "fuori"})})
+ver(s.grandi() == ["Clicca «Esci»"], "«uscire» e basta: dall'account", (s.grandi(), fine))
+
+# ------------------------------------------------------------------ più d'una fra cui scegliere: sceglie lui
+CARTE = {"a": pag("Le tue carte", [puls("Rimuovi Visa che finisce con 4242"), puls("Rimuovi Mastercard che finisce con 1111"), puls("Aggiungi una carta")], {"*": ("a", ["la pagina avvisa: «Carta rimossa»"]), "Rimuovi Visa che finisce con 4242": ("a", ["la pagina avvisa: «Carta rimossa»"])})}
+for frase in ("dove clicco per togliere una carta?", "dove clicco per rimuovere una carta di credito?"):
+    s, fine = giro(frase, CARTE)
+    ver(s.grandi()[:1] == ["Scegli quello che vuoi"] and len(s.visti[0]["numeri"]) == 2 and not s.visti[0].get("fallo"), f"«{frase}»: due carte, un riquadro attorno a tutte e due", (s.grandi(), s.visti[:1]))
+s, fine = giro("guidami a rimuovere la Visa", CARTE)
+ver(s.visti[0]["nome"] == "Rimuovi Visa che finisce con 4242" and s.visti[0]["tinta"] == G.TUA and "Carta rimossa" in fine.testo, "«rimuovere la Visa»: quella, e nient'altro", (s.grandi(), fine))
+
+# ------------------------------------------------------------------ password: tre campi uguali, l'email rifiutata, l'accesso scaduto
+TRE = {"a": pag("Cambia password", [campo("Password", p=True), campo("Password", p=True), campo("Password", p=True), puls("Salva")], {"Salva": ("b", ["la pagina avvisa: «Password aggiornata»"])}), "b": pag("Sicurezza", [link("Esci")])}
+s, fine = giro("dove clicco per cambiare la password?", TRE)
+ver(len({x["numero"] for x in s.visti}) == 4 and [("adesso" in x["testo"], "nuova" in x["testo"]) for x in s.visti[:3]] == [(True, False), (False, True), (False, True)] and "Password aggiornata" in fine.testo, "tre campi tutti «Password»: quella di adesso, la nuova, la nuova un'altra volta", (s.grandi(), fine))
+VOLO = {"a": pag("Chi parte", [x for _i in range(3) for x in (campo("Nome", "obbligatorio"), campo("Cognome", "obbligatorio"))] + [puls("Continua")], {"Continua": "b"}), "b": pag("Scegli il posto", [puls("Posto 12A"), puls("Posto 12B")])}
+
+
+def il_primo_vuoto(domanda):
+    """L'AI che guarda l'elenco: il primo campo ancora da riempire, e poi «Continua»."""
+    righe = [x.split(". ", 1) for x in domanda.split("ELENCO")[-1].splitlines() if x.split(".")[0].isdigit()]
+    n, nome = next(((n, x) for n, x in righe if "campo di testo" in x and "riempito" not in x), next(((n, x) for n, x in righe if x.startswith("Continua")), (0, "")))
+    return {"numero": int(n), "nome": nome.split(" (")[0].split(" [")[0], "perche": "", "poi": [], "sicuro": True}
+
+
+s, fine = giro("guidami a compilare i dati dei passeggeri", VOLO, ai=[il_primo_vuoto] * 9, utente={8: {"esito": "basta"}})
+ver([x["numero"] for x in s.visti[:7]] == [4, 5, 6, 7, 8, 9, 10], "tre passeggeri, «Nome» e «Cognome» tre volte: si riempiono tutti, in ordine", (s.grandi(), [x["numero"] for x in s.visti], fine))
+ACCESSO = lambda voci, va, **k: pag("Accedi", voci, va, url="https://www.verdolini.it/accedi", **k)
+DUE = {"a": ACCESSO([campo("Email"), puls("Avanti")], {"Avanti": ("no", ["la pagina avvisa: «Non troviamo nessun account con questa email»"])}), "no": ACCESSO([campo("Email"), puls("Avanti")], {"Avanti": "due"}, stessa=True, avvisi=["Non troviamo nessun account con questa email"]),
+       "due": {**ACCESSO([campo("Password", p=True, a="current-password"), puls("Accedi")], {"Accedi": "dentro"}), "url": "https://id.verdolini.it/v2"}, "dentro": pag("Il mio conto", [link("Fatture"), link("Esci")])}
+s, fine = giro("guidami ad accedere", DUE)
+ver(s.grandi() == ["Scrivi qui la tua email", "Clicca «Avanti»", "Il sito non l'ha accettata. Riprova.", "Clicca «Avanti»", "Scrivi qui la tua password", "Clicca «Accedi»"] and fine.testo == "Fatto: sei dentro.", "l'email rifiutata, poi la password: «non l'ha accettata» si dice solo dell'email", (s.grandi(), fine))
+SCADUTA = {"a": pag("Verdolini", [link("Fatture"), link("Esci")], {"Fatture": "scaduta"}), "scaduta": pag("Sessione scaduta", [link("Esci"), puls("Accedi di nuovo")], {"Accedi di nuovo": "entra"}),
+           "entra": ACCESSO([campo("Email"), campo("Password", p=True, a="current-password"), puls("Accedi")], {"Accedi": "fatture"}), "fatture": pag("Le tue fatture", [link("Esci")])}
+s, fine = giro("dove clicco per vedere le fatture?", SCADUTA)
+ver(s.grandi()[:2] == ["Clicca «Fatture»", "Clicca «Accedi di nuovo»"] and fine.testo == "Ecco: sei in «Le tue fatture».", "sessione scaduta, e nel menu c'è ancora «Esci»: si rientra, e si arriva alle fatture", (s.grandi(), fine))
+
+# ------------------------------------------------------------------ paga, ordina, o ne parla soltanto
+male = [n for n in ("Conferma i dati di pagamento e ordina", "Conferma e ordina", "Paga ora", "Ordina e paga") if rischi.che_rischia(n, "pulsante") != "paga"]
+ver(not male, "«Conferma i dati di pagamento e ordina» paga", male)
+male = [n for n in ("Preferenze di pagamento", "Sistema di pagamento", "Scadenza di pagamento", "Piani di pagamento", "Frequenza di pagamento", "Filtra e ordina", "Metodi di pagamento") if rischi.che_rischia(n, "pulsante") == "paga"]
+ver(not male, "«Preferenze di pagamento», «Filtra e ordina»: non pagano", male)
+
+# ------------------------------------------------------------------ il finto tecnico, anche detto prima
+ver(truffe.truffa("Un signore al telefono dice che il mio PC è infetto") and truffe.ancora(["Un signore al telefono dice che il mio PC è infetto"], "guidami a scaricare AnyDesk", "scaricare AnyDesk", ""), "il PC «infetto» detto al telefono, e poi AnyDesk: ci si ferma")
+ver(not truffe.truffa("L'assistenza di Netflix mi ha detto di cambiare la password, dove clicco?") and truffe.truffa("Uno dell'assistenza mi dice al telefono di cambiare la password della banca, dove clicco?"), "l'assistenza che consiglia di cambiare la password sì, al telefono no")
+
+# ------------------------------------------------------------------ la risposta a «Su quale sito?»
+CHIESTO = G.Richiesta("guida", "cambiare la password")
+male = [x for x in ("Marta ha risposto?", "È urgente", "Nel progetto usa Stripe per i pagamenti", "scrivi a Marta che Netflix non va", "Correggi il bug nel carrello", "Lascia perdere", "Domani ho una riunione alle nove") if G._il_sito(CHIESTO, x)]
+ver(not male, "«Marta ha risposto?», «È urgente», un lavoro per Jack: non sono siti", male)
+male = [x for x in ("Netflix", "su Spotify", "è Instagram", "Poste Italiane", "Sul sito dell'INPS", "netflix.com", "Netflix per favore") if not (r := G._il_sito(CHIESTO, x)) or not (r.url or r.cerca or r.sito)]
+ver(not male, "«Netflix», «su Spotify», «è Instagram»: sì", male)
+
+# ------------------------------------------------------------------ il server non carica i dizionari di tutte le lingue (60 MB) al primo messaggio
+codice = "from app import guida_pulsanti, lingue\nfor x in ('ciao', 'dove cambio la voce?', 'Mostramelo'):\n    guida_pulsanti.capita(x, [{'role': 'assistant', 'content': 'Si cambia dalle impostazioni.'}], False, lingua='de')\nprint(lingue._dizionario.cache_info().currsize)"
+quante = subprocess.run([sys.executable, "-c", codice], capture_output=True, text=True, cwd=ROOT, env={**os.environ, "PYTHONIOENCODING": "utf-8"})
+ver(quante.stdout.strip().isdigit() and int(quante.stdout) <= 2, "al primo messaggio si legge solo la lingua di chi scrive", (quante.stdout, quante.stderr[-400:]))
+
+# ------------------------------------------------------------------ davanti alla cassa: prima la carta, poi si paga. Senza chiedere a nessuna AI
+def della_carta(n, a, s=""):
+    return {"n": n, "l": n, "t": "campo di testo", "a": a, "s": s}
+
+
+CARTA = [della_carta("Numero della carta", "cc-number"), della_carta("Scadenza (MM/AA)", "cc-exp"), della_carta("CVV", "cc-csc"), della_carta("Titolare", "cc-name")]
+PATTI = cosa("casella", "Accetto le condizioni di vendita", "non spuntata")
+
+
+def alla_cassa(che, voci, ai=()):
+    pagine = {"cassa": {"url": "https://www.verdolini.example/checkout", "titolo": "Pagamento - Verdolini", "carta": True, "voci": voci, "va": {"Paga 49,90 €": ("fatto", ["adesso sei su «Ordine confermato»"]), "Paga con PayPal": ("fatto", ["adesso sei su «Ordine confermato»"])}},
+              "fatto": {"url": "https://www.verdolini.example/grazie", "titolo": "Ordine confermato", "voci": [link("Home")], "va": {}}}
+    s = Sito(pagine, "cassa", ai=list(ai))
+    return s, s.guida(G.Richiesta("guida", che, se_aperta=True))
+
+
+for che in ("pagare l'ordine", "finire l'ordine", "completare l'acquisto", "confermare il pagamento", "comprarlo"):
+    s, fine = alla_cassa(che, [campo("Codice sconto"), puls("Applica"), *CARTA, PATTI, puls("Paga 49,90 €"), puls("Paga con PayPal")])
+    ver([x["nome"] for x in s.visti] == ["Numero della carta", "Scadenza (MM/AA)", "CVV", "Titolare", "Accetto le condizioni di vendita", "Paga 49,90 €"] and all(x["tinta"] == G.TUA and not x.get("fallo") for x in s.visti) and not s.chieste and fine.bene,
+        f"«{che}» alla cassa: la carta, le condizioni e poi si paga; lo sconto no", (s.grandi(), len(s.chieste), fine))
+s, fine = alla_cassa("pagare l'ordine", [della_carta("Numero della carta", "cc-number", "gia' riempito"), della_carta("Scadenza (MM/AA)", "cc-exp", "gia' riempito"), della_carta("CVV", "cc-csc"), puls("Paga 49,90 €")])
+ver([x["nome"] for x in s.visti] == ["CVV", "Paga 49,90 €"], "la carta l'ha gia' scritta il browser: manca solo il codice dietro", s.grandi())
+s, fine = alla_cassa("pagare con PayPal", [*CARTA, puls("Paga 49,90 €"), puls("Paga con PayPal")])
+ver([x["nome"] for x in s.visti] == ["Paga con PayPal"], "chi paga con PayPal non scrive la carta", s.grandi())
+s, fine = alla_cassa("pagare con PayPal", [cosa("scelta", "Carta di credito", "spuntata"), cosa("scelta", "PayPal", "non spuntata"), *CARTA, puls("Paga 49,90 €")])
+ver(s.visti and s.visti[0]["nome"] == "PayPal", "PayPal e' una scelta da spuntare: prima quella", s.grandi())
+s, fine = alla_cassa("pagare con Google Pay", [*CARTA, puls("Paga 49,90 €"), puls("Paga con PayPal"), puls("G Pay")])
+ver(s.visti and s.visti[0]["nome"] == "G Pay", "«Google Pay» si legge anche «G Pay»", s.grandi())
+s, fine = alla_cassa("pagare l'ordine", [*CARTA, puls("Paga 49,90 €"), puls("Paga in 3 rate")])
+ver(s.visti and s.visti[0]["nome"] == "Numero della carta", "le rate sono un'altra strada: la sceglie lui", s.grandi())
+s, fine = alla_cassa("mettere il codice sconto", [campo("Codice sconto"), puls("Applica"), *CARTA, puls("Paga 49,90 €")])
+ver([x["nome"] for x in s.visti][:2] == ["Codice sconto", "Applica"] and "Paga 49,90 €" not in [x["nome"] for x in s.visti], "chi vuole mettere lo sconto non paga", s.grandi())
+
+
+# ------------------------------------------------------------------ «Accetto» accanto ai «Termini», l'email di chi riceve, come iscriversi (wetransfer.com, wordpress.com, eniplenitude.com, 27/12/2026)
+def su_un_sito(pagine, inizio, che, ai=(), **altro):
+    s = Sito({nome: {"url": f"https://www.verdolini.example/{nome}", "va": {}, **pagina} for nome, pagina in pagine.items()}, inizio, ai=list(ai), **altro)
+    return s, s.guida(G.Richiesta("guida", che, se_aperta=True))
+
+
+s, fine = su_un_sito({"a": {"titolo": "Invia file grandi", "capo": "Ci sei quasi", "voci": [*MENU, link("Termini di Servizio"), link("Informativa sulla privacy"), puls("Accetto")], "va": {"Accetto": "b"}},
+                 "b": {"titolo": "Invia file grandi", "voci": [*MENU, puls("Aggiungi file"), campo("Invia un'e-mail a"), campo("La tua e-mail"), puls("Trasferisci")]}}, "a", "mandare un file grande",
+                ai=[{"numero": 4, "nome": "Accetto", "perche": "Accetta i cookie e sblocca l'invio", "sicuro": True}, scegli("Invia un'e-mail a")])
+ver(s.visti and s.visti[0]["nome"] == "Accetto" and s.visti[0].get("tinta") == G.TUA and not s.visti[0].get("fallo") and "cookie" not in str(s.visti[0].get("perche")) and "Leggi" in s.visti[0]["perche"], "«Accetto» accanto a «Termini di Servizio»: li legge e li accetta lui, e non si dice che sono i cookie", s.visti[:1])
+ver(any(x["testo"] == "Scrivi qui l'email di chi riceve" for x in s.visti), "«Invia un'e-mail a» vuole l'email dell'altro, non la sua", [x["testo"] for x in s.visti])
+for nome, giusta in (("Email del destinatario", "Scrivi qui l'email di chi riceve"), ("Send to", "Riempi «Send to»"), ("Email dell'amico", "Scrivi qui l'email di chi riceve"), ("La tua email", "Scrivi qui la tua email"), ("E-mail a cui inviare il codice", "Scrivi qui la tua email"),
+                     ("La tua e-mail di lavoro", "Scrivi qui la tua email"), ("Indirizzo email", "Scrivi qui la tua email")):
+    s, fine = su_un_sito({"a": {"titolo": "Verdolini", "voci": [*MENU, campo(nome), puls("Avanti")]}}, "a", "mandare una cartolina", ai=[scegli(nome)])
+    ver(s.visti and s.visti[0]["testo"] == giusta, f"«{nome}» → {giusta}", [x["testo"] for x in s.visti])
+CON = [puls(f"Continua con {x}") for x in ("Google", "Apple", "Verdolini", "GitHub")]
+for ai in ([], [scegli("Continua con Google")]):
+    s, fine = su_un_sito({"p": {"titolo": "Verdolini siti", "voci": [*MENU, puls("Inizia ora")], "va": {"Inizia ora": "a"}},
+                     "a": {"titolo": "Crea un sito", "capo": "Crea un account", "voci": [link("Verdolini"), link("Termini di servizio"), *CON, campo("Indirizzo e-mail"), puls("Continua", s="spento"), link("Accedi")]}}, "p", "creare un sito", ai=[scegli("Inizia ora"), *ai])
+    con = next((x for x in s.visti if x.get("numeri")), {})
+    ver(con.get("testo") == "Scegli come entrare" and con.get("numeri") == [3, 4, 5, 6, 7] and not con.get("fallo") and all("Scegli come entrare" in x[-1]["content"] for x in s.chieste[1:]), "«Crea un account», con Google, Apple e l'email: come iscriversi lo sceglie lui, e non si chiede nemmeno all'AI", (s.grandi(), len(s.chieste)))
+s, fine = su_un_sito({"a": {"titolo": "Crea un sito", "capo": "Benvenuto", "voci": [link("Verdolini"), *CON, campo("Indirizzo e-mail"), puls("Avanti")]}}, "a", "creare un sito", ai=[scegli("Continua con Google")])
+ver(s.visti and s.visti[0].get("numeri") == [2, 3, 4, 5, 6], "e se lo sceglie l'AI, si indicano tutti lo stesso", s.visti[:1])
+s, fine = su_un_sito({"a": {"titolo": "Crea un sito", "capo": "Benvenuto", "voci": [link("Verdolini"), puls("Continua con Google"), campo("Indirizzo e-mail"), puls("Avanti")]}}, "a", "creare un sito", ai=[scegli("Continua con Google")])
+ver(s.visti and s.visti[0].get("numeri") == [2, 3], "Google o l'email: anche con due strade sole sceglie lui", s.visti[:1])
+s = Sito({"a": {"url": "https://www.verdolini.example/a", "titolo": "Crea un sito", "capo": "Crea un account", "voci": [link("Verdolini"), *CON, campo("Indirizzo e-mail"), puls("Continua"), link("Accedi")], "va": {"Continua": "b"}},
+          "b": {"url": "https://www.verdolini.example/b", "titolo": "Che nome vuoi dare al sito?", "voci": [link("Verdolini"), campo("Nome del sito", a=""), puls("Crea il sito")], "va": {}}}, "a", ai=[scegli("Crea il sito")], utente={1: {"esito": "fatto", "quale": "Indirizzo e-mail"}})
+fine = s.guida(G.Richiesta("guida", "creare un sito", se_aperta=True))
+ver([x["testo"] for x in s.visti[:3]] == ["Scegli come entrare", "Scrivi qui la tua email", "Clicca «Continua»"], "ha scelto l'email: si va avanti con quella", [x["testo"] for x in s.visti])
+for ricetta in ("Prenota senza ricetta", ""):
+    dati = [cosa("campo di testo", x, "obbligatorio") for x in ("Codice Fiscale", "Ultime 5 cifre della tessera sanitaria", "Codice identificativo")]
+    s, fine = su_un_sito({"a": {"titolo": "Prenotazioni", "voci": [*MENU, link("Prenota online")], "va": {"Prenota online": "b"}},
+                          "b": {"titolo": "Portale prenotazioni - Prenota online", "voci": [*MENU, *([puls(ricetta)] if ricetta else []), *dati, puls("Conferma", s="spento"), link("Privacy")]},
+                          "c": {"titolo": "Portale prenotazioni - Prenota online", "voci": [*MENU, *([puls(ricetta)] if ricetta else []), *[{**x, "s": "obbligatorio, gia' riempito"} for x in dati], puls("Conferma"), link("Privacy")], "va": {"Conferma": "d"}},
+                          "d": {"titolo": "Scegli la visita", "voci": [*MENU, link("Cardiologia"), link("Oculistica")]}}, "a", "prenotare una visita", ai=[scegli("Prenota online"), scegli(ricetta or "Privacy")], utente={4: {"va": "c", "esito": "fatto"}})
+    ver([x["nome"] for x in s.visti[:5]] == ["Prenota online", "Codice Fiscale", "Ultime 5 cifre della tessera sanitaria", "Codice identificativo", "Conferma"], "«Conferma» è ancora spento: prima i campi obbligatori, e «senza ricetta» non lo sceglie un'AI per lui", s.grandi())
+VOLTURA = {"titolo": "Voltura luce e gas", "capo": "Richiedi la voltura online", "voci": [*MENU, link("Richiedi il servizio", sez="Hai bisogno di un subentro?"), link("Vai alla pagina", sez="Vuoi la voltura per un decesso?"), puls("Chiama")]}
+s, fine = su_un_sito({"a": VOLTURA}, "a", "fare la voltura", ai=[scegli("Richiedi il servizio"), {"numero": 0}])
+ver(not any(x["nome"] == "Richiedi il servizio" for x in s.visti) and len(s.chieste) == 2 and "subentro" in s.chieste[1][-1]["content"], "sotto «Hai bisogno di un subentro?» non c'è la voltura: l'AI ci ripensa", (s.visti, len(s.chieste), fine))
+s, fine = su_un_sito({"a": VOLTURA}, "a", "fare la voltura per un decesso", ai=[scegli("Vai alla pagina")])
+ver(s.visti and s.visti[0]["nome"] == "Vai alla pagina", "e sotto la domanda che parla della sua cosa sì", s.visti[:1])
+s, fine = su_un_sito({"a": VOLTURA}, "a", "fare la voltura", ai=[scegli("Vai alla pagina"), scegli("Chiama")])
+ver(s.visti and s.visti[0]["nome"] == "Chiama" and "decesso" in s.chieste[1][-1]["content"], "«Vuoi la voltura per un decesso?»: quel caso lui non l'ha detto, e l'AI ci ripensa", (s.visti[:1], len(s.chieste)))
+PASSAPORTO = {"titolo": "Passaporto", "voci": [*MENU, link("Passaporto per minorenni"), link("Smarrimento o furto"), link("Prenota l'appuntamento")]}
+for che, voce, passa in (("rinnovare il passaporto", "Passaporto per minorenni", False), ("fare il passaporto a mio figlio", "Passaporto per minorenni", True), ("rinnovare il passaporto", "Smarrimento o furto", False),
+                         ("rifare il passaporto, me l'hanno rubato", "Smarrimento o furto", True)):
+    s, fine = su_un_sito({"a": PASSAPORTO}, "a", che, ai=[scegli(voce), scegli("Prenota l'appuntamento")])
+    ver(s.visti and s.visti[0]["nome"] == (voce if passa else "Prenota l'appuntamento"), f"«{che}» e l'AI sceglie «{voce}»: {'e\' il suo caso' if passa else 'non l\'ha detto'}", s.visti[:1])
+
+print(f"\n{giuste} su {fatte}")
+sys.exit(giuste != fatte)

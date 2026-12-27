@@ -745,9 +745,8 @@ _MANO_BROWSER = {"type": "integer", "description": "quale mano (1, 2, 3...): ogn
                  "freccia colorata. Per piu' siti INSIEME usa mani diverse e chiama gli strumenti delle mani nello "
                  "stesso passaggio: lavorano in parallelo. Senza: 1."}
 TOOLS_BROWSER = [
-    _strumento("pc_browser_apri", "Apre un sito (o una ricerca, se scrivi parole) nel BROWSER DI JACK sul PC: una finestra "
-               "sua, con un profilo suo, che Jack comanda da dentro SENZA muovere il mouse dell'utente, che intanto puo' "
-               "continuare a lavorare. E' il modo migliore per cercare, leggere, confrontare e compilare moduli sui siti, "
+    _strumento("pc_browser_apri", "Apre un sito (o una ricerca, se scrivi parole) nel BROWSER DI JACK sul PC, con un profilo suo e "
+               "SENZA muovere il mouse dell'utente. E' il modo migliore per cercare, leggere, confrontare e compilare moduli sui siti, "
                "anche piu' siti insieme (una mano per sito, finestre affiancate). Ti risponde con l'elenco numerato di "
                "link, pulsanti e campi della pagina; all'avviso dei cookie ha gia' detto di no. Gli accessi (Gmail, Amazon...) li fa l'utente la prima volta in "
                "quella finestra, poi restano; per le app e i siti dove l'utente e' gia' dentro nel suo browser (WhatsApp "
@@ -759,11 +758,11 @@ TOOLS_BROWSER = [
                            "pagina che stai scrivendo su un telefono"},
                 "etichetta": {"type": "string", "description": "facoltativo: il nome breve sulla freccia (es. «Ryanair»)"},
                 "mi_aspetto": _MI_ASPETTO, "spiegazione": _SPIEGA}, ["url"]),
-    _strumento("pc_browser_elementi", "Rilegge link, pulsanti e campi della pagina di una mano (numerati, col loro stato: spuntata, "
-               "spento, contiene…); con «cerca» solo quelli che contengono quel testo, in tutta la pagina anche piu' giu'.",
+    _strumento("pc_browser_elementi", "Rilegge link, pulsanti e campi della pagina di una mano o, se non ne hai aperte, di quella che l'utente ha "
+               "davanti nel Browser accanto alla chat (numerati, col loro stato: spuntata, spento, contiene…): poi clicchi e scrivi li'. Con «cerca» "
+               "solo quelli che contengono quel testo, in tutta la pagina anche piu' giu'.",
                {"mano": _MANO_BROWSER, "cerca": {"type": "string"}}, []),
-    _strumento("pc_browser_leggi", "Il TESTO della pagina di una mano (prezzi, articoli, risultati, tabelle, PDF): per leggere "
-               "e confrontare.",
+    _strumento("pc_browser_leggi", "Il TESTO della pagina di una mano, o di quella che ha davanti l'utente (prezzi, articoli, risultati, tabelle, PDF).",
                {"mano": _MANO_BROWSER, "cerca": {"type": "string", "description": "facoltativo: solo i punti della pagina che ne parlano "
                 "(piu' veloce, su una pagina lunga)"},
                 "parte": {"type": "integer", "description": "facoltativo: 2, 3... per il seguito di una pagina lunga"},
@@ -801,6 +800,10 @@ TOOLS_BROWSER = [
     _strumento("pc_browser_guarda", "LENTA (circa 20 secondi): la foto della pagina di una mano, descritta da un altro modello, coi punti "
                "[x,y] da dare a pc_browser_clicca. Solo per quello che non e' scritto: mappe, grafici, disegni, giochi, immagini.",
                {"mano": _MANO_BROWSER, "domanda": {"type": "string", "description": "cosa vuoi sapere di preciso"}}, []),
+    _strumento("pc_mostra_dove", "Fa VEDERE all'utente dove cliccare, nella pagina del browser di Jack: un riquadro sul pulsante giusto, un passo alla volta; i clic li fa lui. Quando vuole "
+               "farlo o impararlo lui, o quando il passo dopo puo' farlo solo lui (entrare col suo account). Una chiamata per tutto: poi ricevi com'e' andata e la pagina di adesso.",
+               {"obiettivo": {"type": "string", "description": "che cosa deve riuscire a fare, es. «cambiare la password»"},
+                "url": {"type": "string", "description": "facoltativo: il sito, se non e' gia' aperto"}, "mano": _MANO_BROWSER}, ["obiettivo"]),
     _strumento("pc_browser_chiudi", "Chiude la finestra di una mano quando ha finito (chiuse tutte, il browser di Jack "
                "si chiude).", {"mano": _MANO_BROWSER}, []),
 ]
@@ -972,7 +975,7 @@ _SCRIVONO_PC = {"scrivi_file": "Crea o riscrive", "modifica_file": "Modifica", "
 _SCRIVONO_CODICE = {"scrivi_file_progetto": "Crea o riscrive", "modifica_file_progetto": "Modifica",
                     "elimina_file_progetto": "Elimina"}
 _SCHERMO_LEGGE = {"pc_guarda_schermo", "pc_leggi_schermo", "pc_finestra_leggi", "pc_elementi", "pc_finestre", "pc_foto_schermo", "pc_browser_elementi",
-                  "pc_browser_leggi", "pc_browser_guarda", "pc_aspetta", "pc_browser_aspetta"}
+                  "pc_browser_leggi", "pc_browser_guarda", "pc_aspetta", "pc_browser_aspetta", "pc_mostra_dove"}   # pc_mostra_dove: i clic li fa l'utente
 _COSE_SISTEMA = {"luminosita": "Luminosità", "volume": "Volume", "muto": "Audio muto", "blocca": "Blocca il PC",
                  "spegni_schermo": "Spegni lo schermo", "batteria": "Batteria", "tema": "Tema", "sfondo": "Sfondo",
                  "schermo_si_spegne": "Spegnimento dello schermo", "pc_si_sospende": "Sospensione", "avvio": "Avvio automatico",

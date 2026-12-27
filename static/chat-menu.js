@@ -377,6 +377,7 @@ function renderizzaConversazioni(forza = false) {
     // Il menu di Jack Code (sessioni divise per cartella) lo disegna jackcode.js.
     window.disegnaMenuCode?.(el);
     segnalaProgettoAttivo();
+    window.JackCode?.cambiata?.();
     aggiornaBriciola();
     window.JackFinestre?.segna();
     return;
@@ -388,7 +389,7 @@ function renderizzaConversazioni(forza = false) {
   const temporanee = [];
   for (const c of conversazioni) {
     // La chat appena aperta e ancora vuota non va in elenco (comparira' col primo messaggio).
-    if ((c.id === conversazioneAttivaId && numMessaggi === 0 && !inviandoOra) || window.JackFinestre?.vuota(c.id)) continue;
+    if ((c.id === conversazioneAttivaId && numMessaggi === 0 && !inviandoOra && !chatUsata(c)) || window.JackFinestre?.vuota(c.id)) continue;
     if (c.temporanea) { if (chatDiCodice(c) === APP_CODE) temporanee.push(c); continue; }
     if (c.archived) continue; // le archiviate stanno in Impostazioni > Chat
     if (chatDiCodice(c)) continue; // le sessioni di Jack Code stanno nella sua app (/code)
@@ -996,7 +997,7 @@ function menuConv(conv, spanTitolo, x, y) {
     voci.unshift({ testo: "Apri accanto", icona: IC.accanto, azione: () => window.JackFinestre.accanto(conv) });
   }
   if (window.JackRiassunto) voci.unshift({ testo: "Riassunto", icona: IC.testo, azione: () => window.JackRiassunto.apri(conv, x, y, spanTitolo) });
-  mostraMenu(x, y, voci, { titolo: titoloConv(conv) });
+  mostraMenu(x, y, voci, { titolo: titoloConv(conv), conv: conv.id });
 }
 
 // Crea (o riusa) un link pubblico di sola lettura per questa conversazione e lo mostra.
@@ -1175,8 +1176,10 @@ async function eliminaProgetto(p, conChat) {
     renderizzaConversazioni();
     avviso(await erroreDa(r));
     await ricaricaElenco();
-  }
+  } else if (conChat) chatVia(prima.conversazioni.filter((c) => c.project_id === p.id).map((c) => c.id));
 }
+// Cancellate davvero: le loro pagine aperte nel Browser di Jack Code non le riaprirebbe piu' nessuno, e il programma le chiude. O passano alla chat «a».
+const chatVia = (chat, a = "") => alProgramma({ fai: "dimentica", chat, a });
 
 // Il nome nuovo si vede subito; se il server non lo salva torna quello di prima, con il motivo.
 async function salvaNuovoTitolo(id, conv, nuovoTitolo) {
@@ -1287,5 +1290,6 @@ async function eliminaConversazione(convId) {
     avviso(await erroreDa(r));
     return;
   }
+  chatVia([convId]);
   if (!window.JackFinestre?.tolta(convId) && eraAttiva) await apriLaPrimaDisponibile();
 }

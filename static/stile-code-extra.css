@@ -270,7 +270,7 @@
 .ec-vuoto-azioni .icona { width: 15px; height: 15px; }
 .ec-vuoto .ec-nuovo { margin-top: 0; }
 .ec-riga > span { color: var(--accento); font-weight: 700; }
-.ec-out { animation: riga-esce 0.18s ease-out; }
+.ec-out.nuova { animation: riga-esce 0.18s ease-out; }
 @keyframes riga-esce { from { opacity: 0; transform: translateY(3px); } }
 .pp-schede button { transition: background 0.18s, color 0.18s, box-shadow 0.18s; }
 

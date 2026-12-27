@@ -242,7 +242,7 @@ ver(ordine(avvio[i_avvio:], "const r = await api(`/api/conversations/${ancora.id
 
 # --- L'invio: le ricariche che chiede lui si fanno, e una riscrittura mai partita rimette tutto a posto ---
 invio = blocco("chat-invio.js", "async function inviaMessaggio(") or ""
-ver("async function inviaMessaggio(testo, files, troncaDa, testoOriginale, righeTolte) {" in SRC["chat-invio.js"], "inviaMessaggio riceve le righe tolte dalla riscrittura")
+ver("async function inviaMessaggio(testo, files, troncaDa, testoOriginale, righeTolte, dallaFila = false) {" in SRC["chat-invio.js"], "inviaMessaggio riceve le righe tolte dalla riscrittura")
 ricariche = re.findall(r"apriConversazione\(conversazioneAttivaId([^)]*)\)", invio)
 ver(len(ricariche) >= 4 and all(x == ", true" for x in ricariche), "ogni ricarica chiesta dall'invio dice che e' sua (prima non veniva fatta)", ricariche)
 torna = blocco("chat-invio.js", "const tornaComEra = async (") or ""

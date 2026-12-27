@@ -56,6 +56,8 @@ let progetti = [];
 const APP_CODE = document.body.classList.contains("app-code");
 const progettoDiCodice = (id) => !!id && progetti.some((p) => p.id === id && p.tipo === "codice");
 const chatDiCodice = (c) => !!c && progettoDiCodice(c.project_id);
+// Senza messaggi, ma non vuota: una sessione dove hai salvato un file o acceso un programma (usaSessione), o scritto in un file e non ancora salvato.
+const chatUsata = (c) => !!c && (!!c.usata || !!window.JackCode?.daSalvare?.(c));
 function apriHomeCode() {
   if (window.JackCode) window.JackCode.apriHome();
   else setTimeout(apriHomeCode, 30);
@@ -211,11 +213,12 @@ function trascinaPerChiudere(foglio, chiudi) {
 }
 
 // Menu a comparsa. Col mouse si apre dove hai premuto; sul telefono sale dal basso come un foglio, con le voci comode
-// da toccare e in cima (opz.titolo) il nome della cosa di cui si parla.
-function mostraMenu(x, y, voci, { titolo = "" } = {}) {
+// da toccare e in cima (opz.titolo) il nome della cosa di cui si parla. opz.conv: di quale chat e' (guida.js).
+function mostraMenu(x, y, voci, { titolo = "", conv = "" } = {}) {
   chiudiMenu();
   const m = document.createElement("div");
   m.id = "menu-contestuale";
+  if (conv) m.dataset.conv = conv;
   menuPiu.hidden = true; // un menu alla volta
   const foglio = isMobile();
   m.className = "menu-popup" + (foglio ? " foglio" : "");
@@ -240,6 +243,7 @@ function mostraMenu(x, y, voci, { titolo = "" } = {}) {
     b.innerHTML = v.icona || "";
     const s = document.createElement("span");
     s.textContent = v.testo;
+    b.dataset.voce = v.testo; // il nome in italiano anche dove l'app e' tradotta: la guida (guida.js) la trova cosi'
     b.appendChild(s);
     b.addEventListener("click", () => {
       chiudiMenu();

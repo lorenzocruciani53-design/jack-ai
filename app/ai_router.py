@@ -73,6 +73,8 @@ from . import ultime_novita  # «cosa c'e' di nuovo in Jack?»: le novita' vere,
 from . import progetti_soli  # il progetto di cui si parla si ricontrolla da solo, dopo
 from . import progetti_vivi  # file, memoria e cose trovate del progetto in cui sta la chat
 from . import opere  # siti, pagine, app e giochi: tre bozze, e il lavoro si paga solo se piace
+from . import guida_pulsanti  # «dove cambio la voce?»: la strada nei pulsanti di Jack, col riquadro nella pagina
+from . import guida_chat  # «dove clicco?», «guidami»: in Jack Code glielo si fa vedere nella pagina vera, col riquadro sul pulsante
 from . import a_fondo as risposta_a_fondo  # sotto una domanda difficile: «Vuoi che ci ragioni a fondo?», a prezzo fisso
 from . import riassunto_chat as chat_lunghe  # le chat lunghe, e se dentro ci sono documenti o foto di chi scrive
 from . import file_promesso, team_stampe  # il file promesso e non fatto; le schede del Team in PDF
@@ -1126,7 +1128,7 @@ def _etichetta_passo(nome: str, argomenti: dict) -> str:
                     "pc_browser_scrivi": f"Scrivo «{corto(argomenti.get('testo'), 40)}»",
                     "pc_browser_copia": "Copio la chiave", "pc_browser_incolla": "Incollo la chiave",
                     "pc_browser_tasti": f"Premo {corto(argomenti.get('tasti'), 30)}", "pc_browser_scorri": "Scorro",
-                    "pc_browser_chiudi": "Chiudo la finestra", "pc_browser_guarda": "Guardo la pagina",
+                    "pc_browser_chiudi": "Chiudo la finestra", "pc_browser_guarda": "Guardo la pagina", "pc_mostra_dove": "Ti faccio vedere dove cliccare",
                     "pc_aspetta": f"Aspetto «{corto(argomenti.get('testo'), 40)}»", "pc_browser_aspetta": f"Aspetto «{corto(argomenti.get('testo'), 40)}»",
                     "pc_passi": "Faccio più passaggi di fila", "pc_ognuno": "Faccio più passaggi di fila",
                     "pc_chiudi": f"Chiudo {corto(argomenti.get('cosa'), 50)}",
@@ -3251,6 +3253,26 @@ async def chat_completion(
     # Una chat temporanea e' privata come una col PIN, ma non apre le cose chiuse col PIN: quelle vogliono il PIN.
     apre_chiuse = conv_protetta and not temporanee.ADESSO.get()
     ripresa = tappe.riprende(rimaste, chiesto, {*tappe.PULSANTI, *(lingue.tr(prefs.get("lingua_app") or "it", p) for p in tappe.PULSANTI)})   # «continua»: da dove si era fermato
+    # «Dove cambio la voce?», «come apro il terminale?»: la strada si sa gia', e i pulsanti si indicano nella pagina di Jack (guida_pulsanti.py).
+    posto = None if domanda is not None or image_data_url or video_frames or ripresa or _IN_LAVORO.get() or _MANO.get() else guida_pulsanti.capita(
+        chiesto, history, bool(luogo_pc or progetto_codice), prefs.get("lingua_app") or "it")
+    if posto:
+        for lettura in (lettura_app, significato):
+            if lettura:
+                lettura.cancel()
+        return await guida_chat.nel_posto(posto, chiesto, prefs, vocale, username, conv_id_corrente, bool(luogo_pc or progetto_codice), bool(luogo_pc))
+    # «Dove clicco?», «guidami a cambiare la password su Netflix»: in Jack Code glielo si fa vedere nella pagina vera (guida_chat.py, 27/12/2026). Se invece vuole una
+    # spiegazione («come si fa a…»), da qui in poi si risponde come in una chat normale: cercando sul web, e senza toccare il suo computer.
+    guidata = guida_chat.Esito()
+    if (luogo_pc or progetto_codice) and domanda is None and not (image_data_url or video_frames or vocale or ripresa or _IN_LAVORO.get() or _MANO.get()):
+        guidata = await guida_chat.rispondi(chiesto, history, username, conv_id_corrente, luogo_pc, prefs, permessi_code.valido(modo_code), _questa_chat(conv_id_corrente, titolo_chat, chiesto, conv_protetta))
+        if guidata.pronta:
+            if lettura_app:
+                lettura_app.cancel()
+            return guidata.pronta
+        if guidata.a_parole and not guida_chat.del_progetto(chiesto, luogo_pc, progetto_codice):
+            luogo_pc, progetto_codice, normale = None, "", True
+            significato = asyncio.create_task(_significato(chiesto)) if memoria_semantica.disponibile() else None
     # Siti, pagine, app e giochi: tre bozze da scegliere, e poi il lavoro con la sua scheda (opere.py). In una chat col PIN no: la
     # scheda si apre anche dagli avvisi e dalla pagina Credito, dove il PIN non c'e'.
     if normale and username and conv_id_corrente and not conv_protetta and domanda is None and not image_data_url and not video_frames:
@@ -3301,7 +3323,7 @@ async def chat_completion(
     previsioni, cielo_visto = asyncio.create_task(cielo.guarda(guarda, adesso_da_lui.date())) if guarda else None, ""
     # I conti gia' fatti (lettere di una parola, date e ore) vanno accanto alla domanda: in fondo a istruzioni lunghe si ignoravano.
     certi = ragionamento.fatti_certi(chiesto, adesso_da_lui) if isinstance(user_message, str) and isinstance(chiesto, str) and not conti_comuni.gioco_dei_giorni(chiesto) else ""
-    certi += _RITARDO.get() if isinstance(user_message, str) else ""
+    certi += (_RITARDO.get() if isinstance(user_message, str) else "") + guidata.nota
     # Il prezzo al chilo, la benzina, la rata del mutuo, i voti, le equazioni: li fa il programma, l'AI li spiega (conti_comuni.py, 24/12/2026).
     if isinstance(user_message, str) and domanda is None and not (sul_suo or luogo_pc or progetto_codice or _IN_LAVORO.get() or _MANO.get()):
         certi += conti_comuni.accanto(chiesto, history)
@@ -3449,7 +3471,7 @@ async def chat_completion(
     # Lo stesso formato con ogni modello AI (formato.py). I pulsanti (suggerimento, scelta, quiz) solo nelle chat vere:
     # nei lavori in sottofondo, nei compiti a orario e tra le mani della squadra nessuno li disegna.
     in_chat = crediti.TIPO.get() in ("chat", "code") and not _IN_LAVORO.get() and not _MANO.get()
-    prompt_memoria += formato.istruzioni(vocale, pulsanti=in_chat, quiz=formato.vuole_un_quiz(chiesto, history))
+    prompt_memoria += formato.istruzioni(vocale, pulsanti=in_chat and not guidata.offri, quiz=formato.vuole_un_quiz(chiesto, history))
     if prefs.get("cerca_chat", True):
         chiave_utente = _chiave_memoria(username)
         simili = []
@@ -3822,14 +3844,18 @@ async def chat_completion(
         # Sul PC, in Jack Code e per un'azione sul PC no: li' i testi stanno nei file e nelle app vere.
         "solo_testo": (testo_in_chat.NO if luogo_pc or progetto_codice or chieste_pc or sul_fatto.get("pagamento") in pagamenti_detti.ORDINI else
                        testo_in_chat.solo_testo(chiesto, history)),
-        "media": [], "coda": [], "giri": 0,
+        "offri_guida": guidata.offri, "media": [], "coda": [], "giri": 0,
         "max_giri": MAX_GIRI_LAVORO if _IN_LAVORO.get() else (MAX_GIRI_PC if luogo_pc else (
             MAX_GIRI_CODICE if progetto_codice else (MAX_GIRI_PROFONDO if profonda else MAX_GIRI_RICERCA))),
     }
     estranei.inizio(stato, immagini=bool(image_data_url or video_frames or del_progetto.get("dai_file")), lavoro=bool(_IN_LAVORO.get() or _MANO.get()))
+    if guidata.di_altri:   # quello che c'e' scritto nella pagina che gli si faceva vedere l'ha scritto il sito
+        stato.setdefault("di_altri", []).append((-1, estranei.ripulito(guidata.di_altri)))
     if luogo_pc and not vocale and (nota := veglia.accanto(chiesto, bool(luogo_pc.get("telefono")), _evento)):
         if isinstance(messages[-1]["content"], str):
             messages[-1]["content"] += "\n\n" + nota
+    if luogo_pc and not (vocale or _IN_LAVORO.get() or _MANO.get()) and (nota := lavoro_pc.accanto()) and isinstance(messages[-1]["content"], str):
+        messages[-1]["content"] += "\n\n" + nota
     if cielo.guardato(cielo_visto):   # guardato davvero: tra i passi si vede, e «ho controllato le previsioni» e' vero
         stato["passi"] = [_etichetta_passo("meteo", {"luogo": guarda.luogo})]
         stato["quaderno"].registra("meteo", {"luogo": guarda.luogo}, cielo_visto, "")
@@ -6520,6 +6546,9 @@ async def _esegui_pc(stato: dict, nome: str, argomenti: dict) -> str:
     esito = await permessi_pc.comando(stato, _autorizza, dove, luogo["pc"], azione, {**base, **a})
     if not esito.get("ok"):
         return _errore_file(esito, esito.get("errore"))
+    if nome == "esegui_comando" and esito.get("cambiati") != [] and not esito.get("accesa"):
+        # I file che ha cambiato, per File e Modifiche. None: non si sa (un Jack sul PC di prima non lo dice), e la pagina rilegge.
+        _evento("comando-pc", json.dumps({"cambiati": esito.get("cambiati")}, ensure_ascii=False))
     if azione == "attivita_avvia":
         _evento("attivita", json.dumps({"numero": esito.get("n")}))
         if esito.get("accesa") and esito.get("indirizzo"):
@@ -6532,7 +6561,7 @@ async def _esegui_pc(stato: dict, nome: str, argomenti: dict) -> str:
     if nome in ("scrivi_file", "modifica_file", "elimina_file", "ripristina_file", "esegui_comando"):
         stato.pop("letti_subito", None)
     if nome in ("scrivi_file", "modifica_file", "elimina_file", "ripristina_file"):
-        _evento("file-pc", json.dumps({"azione": nome, "percorso": esito.get("percorso") or percorso}, ensure_ascii=False))
+        _evento("file-pc", json.dumps({"azione": nome, "percorso": esito.get("percorso") or percorso, "nuovo": bool(esito.get("nuovo"))}, ensure_ascii=False))
     if nome in ("scrivi_file", "modifica_file", "ripristina_file"):
         if str(esito.get("percorso") or percorso).lower().endswith(_GRAFICA):
             stato["grafica_cambiata"] = True
@@ -6569,7 +6598,8 @@ SEZIONI = {"modifiche": "Modifiche", "terminale": "Terminale", "attivita": "Atti
 def _detto_acceso(e: dict) -> str:
     """Com'e' un programma in sottofondo, per Jack."""
     come = "acceso" if e.get("accesa") else "fermato" if e.get("fermata") else f"finito con codice {e.get('codice')}"
-    righe = [f"Programma {e.get('n')} ({str(e.get('comando') or '')[:120]}): {come}, da {e.get('secondi')} secondi."]
+    dove = f", nella cartella {e['cartella']}" if e.get("cartella") else ""   # se no due «npm run dev» sono uguali
+    righe = [f"Programma {e.get('n')} ({str(e.get('comando') or '')[:120]}{dove}): {come}, da {e.get('secondi')} secondi."]
     if e.get("accesa") and e.get("indirizzo"):
         righe.append(f"Risponde su {e['indirizzo']}: per provarlo aprilo con pc_browser_apri.")
     if testo := str(e.get("testo") or "").strip():
@@ -6751,9 +6781,9 @@ async def _descrivi_schermo(dati: dict, domanda: str = "", pagina: str = "", sta
             return f"[{round(x0 + min(x, 1000) * largo / 1000)},{round(y0 + min(y, 1000) * alto / 1000)}]"
 
         descrizione = re.sub(r"\[\s*(\d+(?:\.\d+)?)\s*,\s*(\d+(?:\.\d+)?)\s*\]", in_pixel, descrizione)
+    nota = f"{dati['nota']}\n" if dati.get("nota") else ""  # di che schermo e' (o di che pagina), o che c'e' davanti il lavoro di un'altra chat
     if pagina:
-        return f"PAGINA della mano {pagina} ({w}x{h}): i punti [x,y] si cliccano con pc_browser_clicca (mano {pagina}, x e y, e in «nome» che cos'e').\n{descrizione}"
-    nota = f"{dati['nota']}\n" if dati.get("nota") else ""  # di che schermo e', o che c'e' davanti il lavoro di un'altra chat
+        return f"PAGINA della mano {pagina} ({w}x{h}): i punti [x,y] si cliccano con pc_browser_clicca (mano {pagina}, x e y, e in «nome» che cos'e').\n{nota}{descrizione}"
     return (f"SCHERMO ({w}x{h}; usa queste coordinate con pc_clicca/pc_scorri).\n{nota}"
             f"Finestre aperte (» = in primo piano):\n{finestre}\n\n{descrizione}"
             + (f"\n\nSCRITTE (lette dal PC: per queste i punti sono esatti, meglio di quelli sopra):\n{scritte}" if scritte else ""))
@@ -6814,9 +6844,10 @@ _CASELLA = parole_pc.CASELLA
 
 
 def _chat_sul_pc(stato: dict) -> dict:
-    """Come dire al PC di che chat e' una richiesta."""
+    """Come dire al PC di che chat e' una richiesta, e se arriva dal telefono: da li' si guarda lo schermo, e un sito fuori vista non si vedrebbe (pannello.py)."""
     chi = stato.get("chi") or (insieme.Chi(stato["conv_id"]) if stato.get("conv_id") else None)
-    return chi.argomenti if chi else {}
+    dal_telefono = {"telefono": True} if (stato.get("luogo_pc") or {}).get("telefono") else {}
+    return {**chi.argomenti, **dal_telefono} if chi else {}
 
 
 def _usa_schermo(stato: dict, pc_id: str) -> None:
@@ -7261,6 +7292,8 @@ async def _esegui_schermo(stato: dict, nome: str, argomenti: dict) -> str:
     if stato.get("schermo_fermato"):
         return "FERMATO: l'utente ti ha fermato sul PC. Non toccare piu' niente in questa risposta."
     modo = stato.get("modo") or permessi_code.PREDEFINITO
+    if nome == guida_chat.NOME:   # gli fa vedere dove cliccare, e i clic li fa lui: del permesso per mouse e tastiera non c'e' bisogno
+        return await guida_chat.dal_lavoro(stato, argomenti, modo)
     al_posto = nome == "pc_finestre" and bool(argomenti.get("affianca") or argomenti.get("metti"))
     if modo == "piano" and (nome not in _SCHERMO_LEGGE or al_posto):
         return permessi_code.motivo_blocco(modo, "normale")
@@ -7953,10 +7986,10 @@ async def _esegui_browser(stato: dict, pc: dict, nome: str, argomenti: dict, mod
         return "LASCIATA APERTA: l'utente ha chiesto di aprirla, e vuole vederla. Va bene cosi': se hai finito, rispondi."
     if nome == "pc_browser_clicca" and permessi_pc.non_paga(argomenti.get("nome"), chi=gesti_delicati.IL_BROWSER_DI_JACK):
         return (f"NON CLICCATO: «{elemento}» paga o compra, e Jack non lo fa mai. Di' all'utente che e' tutto pronto "
-                f"nella finestra della mano {argomenti.get('mano') or 1} e che il clic per pagare lo fa lui.")
+                "nella pagina aperta nel browser di Jack e che il clic per pagare lo fa lui.")
     if nome == "pc_browser_clicca" and (paga := ultimo_clic.paga_davvero(stato, argomenti.get("mano"), elemento)):   # «Conferma», e sopra «verra' addebitato sulla carta»: per nome non paga, ma li' si' (27/12/2026)
         stato["paga_lui"] = elemento
-        return (f"NON CLICCATO: «{elemento[:60]}» qui fa pagare ({paga}), e Jack non paga mai. Di' all'utente che e' tutto pronto nella finestra della mano {argomenti.get('mano') or 1}, "
+        return (f"NON CLICCATO: «{elemento[:60]}» qui fa pagare ({paga}), e Jack non paga mai. Di' all'utente che e' tutto pronto nella pagina aperta nel browser di Jack, "
                 "quanto costa se la pagina lo dice, e che quel clic lo fa lui. Non dire che e' fatto.")
     chi = str(argomenti.get("mano") or 1)
     scritti, siti = stato.setdefault("browser_scritto", {}), stato.setdefault("browser_dove", {})
@@ -8002,7 +8035,7 @@ async def _esegui_browser(stato: dict, pc: dict, nome: str, argomenti: dict, mod
             ha_risposto.segna_conferma(stato, chi, siti.get(chi, ""), elemento, modulo)
     a = {k: v for k, v in argomenti.items() if k in ("mano", "url", "etichetta", "cerca", "numero", "testo", "invio",
                                                      "sostituisci", "tasti", "direzione", "quantita", "mi_aspetto", "x", "y", "doppio",
-                                                     "parte", "tasto", "serie", "sparisce", "secondi", "acceso", "voce", "in_cima")}
+                                                     "parte", "tasto", "serie", "sparisce", "secondi", "acceso", "voce", "in_cima", "misura")}
     if nome == "pc_browser_leggi" and argomenti.get("rete") is True:
         if versione.isdigit() and int(versione) < 21:
             return f"Jack su {pc['nome']} si deve ancora aggiornare: le richieste di rete per ora non le vede. Leggi gli errori della pagina e le scritte del programma."
@@ -8011,6 +8044,8 @@ async def _esegui_browser(stato: dict, pc: dict, nome: str, argomenti: dict, mod
         if versione.isdigit() and int(versione) < 24:
             return f"Jack su {pc['nome']} si deve ancora aggiornare: il controllo della pagina per ora non lo sa fare. Leggila, e aprila con «misura»: «telefono»."
         a["controlla"] = True
+    if a.get("misura") and (vecchio := _troppo_vecchio(pc, 25)) and a.pop("misura") != "computer":   # quello di prima la stringe, ma poi non la riallarga piu'
+        return f"{vecchio} Senza «misura» la pagina si apre, larga come sul computer."
     if nome in ("pc_browser_apri", "pc_browser_clicca", "pc_browser_elementi", "pc_browser_leggi"):   # di una pagina nuova il PC dice prima le righe che parlano di questo
         if vuole := lavoro_pc.cosa_vuole(stato["chiesto"] if tappe.attive(stato) else estranei.chiesto_da_lui(stato)):
             a["vuole"] = vuole   # «La luna e i falò»: se la pagina non ce l'ha e il sito ha la sua ricerca, il PC lo dice subito
@@ -8030,7 +8065,7 @@ async def _esegui_browser(stato: dict, pc: dict, nome: str, argomenti: dict, mod
     finale, c_era = nome == "pc_browser_clicca" and not file and ha_risposto.finale(elemento), dict(elenco_visto._elenco(stato, nome, argomenti))
 
     async def pagina() -> list[str]:
-        letta = await _chiedi_schermo(stato, pc["id"], "browser_leggi", {"mano": argomenti.get("mano") or 1})
+        letta = await _chiedi_schermo(stato, pc["id"], "browser_leggi", {"mano": argomenti.get("mano") or 1, "per": "clicca"})   # non e' Jack che guarda: accompagna il clic, e va dove va lui
         return ha_risposto.righe(letta.get("testo")) if letta.get("ok") and not letta.get("pdf") else []
     prima = await pagina() if finale else []
     esito = await _chiedi_schermo(stato, pc["id"], _AZIONI_SCHERMO[nome], a,
@@ -8306,7 +8341,9 @@ async def _elimina_le_chat(stato: dict, argomenti: dict) -> str:
     if not await collegamento_pc.chiedi_consenso(username, chiave, lambda d: _evento("consenso", d), dettagli):
         return ("L'utente NON ha premuto «Elimina»: nessuna chat e' stata eliminata. Non riprovare se non te lo chiede "
                 "di nuovo.")
+    sessioni = await asyncio.to_thread(collegamento_pc.sessioni_di, username, lista)
     fatte = await asyncio.to_thread(elimina_chat.elimina, username, [c["id"] for c in lista])
+    asyncio.create_task(collegamento_pc.eliminate(username, sessioni))  # senza aspettare i PC
     _evento("chat-eliminate", str(fatte))  # la pagina ricarica l'elenco delle chat
     if fatte < len(lista):
         nota = f" {len(lista) - fatte} non c'erano piu' (forse gia' eliminate).{nota}"
@@ -9058,7 +9095,8 @@ def _chiudi(stato: dict, testo: str) -> dict:
             allegati_pronti += f"\n\n![media]({percorso})"
     content = opere.RE_BLOCCO.sub("", content).rstrip() if stato.get("in_fondo") else content  # se l'AI ha provato a scriverla da se'
     allegati_pronti += "".join(f"\n\n{b}" for b in stato.get("in_fondo") or [])
-    content = risposta_a_fondo.aggiungi(stato, passo_dopo.aggiungi(stato, passo_dopo.con_i_media(content, allegati_pronti)))
+    content = passo_dopo.con_i_media(content, allegati_pronti)
+    content = da_vedere if (da_vedere := guida_chat.col_pulsante(stato, content)) != content else risposta_a_fondo.aggiungi(stato, passo_dopo.aggiungi(stato, content))
     return {"reply": content, "passi": list(stato.get("passi", [])), "fonti": list(stato.get("fonti", [])), "rileggi": None if voce else _da_rileggere(stato, content),
             "bozze": "" if voce else _con_le_bozze(stato, content),
             "azioni": azioni_per_registro(stato), "ricevute": ricevute_della_risposta(stato),

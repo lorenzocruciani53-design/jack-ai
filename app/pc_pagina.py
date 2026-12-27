@@ -12,13 +12,14 @@ Il collegamento col browser, le mani e i gesti stanno in pc_browser.py. Solo lib
 from __future__ import annotations
 
 import difflib
+import functools
 import json
 import re
 import unicodedata
 from collections import Counter
 
 from . import avvisi, date_campo
-from .parole_pc import CARICA, CHIUDE, FORSE_LAVORA, LAVORA, MANDA, PAGA, PAGA_PULSANTE  # noqa: F401
+from .parole_pc import CARICA, CHIUDE, FORSE_LAVORA, LAVORA, MANDA, PAGA, PAGA_PULSANTE, SEGRETO  # noqa: F401
 
 MASSIMO_ELEMENTI = 60
 MASSIMO_DOPO = 35         # dopo un'azione l'elenco e' piu' corto
@@ -52,6 +53,23 @@ _BASE_JS = r"""(() => {
     } else { const s = getComputedStyle(el); if (s.visibility === "hidden" || s.display === "none" || +s.opacity === 0) return null; }
     return r;
   };
+  // Una pagina piu' larga della finestra (i siti vecchi, nel pannello stretto): da dove a dove si arriva scorrendo di lato. null = non si scorre: ci sta tutta, o il sito taglia quello che avanza.
+  const diLato = () => {
+    const d = document.scrollingElement || document.documentElement, avanza = d.scrollWidth - d.clientWidth;
+    if (avanza < 3 || [document.documentElement, document.body].some((e) => e && /hidden|clip/.test(getComputedStyle(e).overflowX))) return null;
+    return getComputedStyle(d).direction === "rtl" ? [-avanza, d.clientWidth] : [0, d.scrollWidth];
+  };
+  // Le foto dopo di una striscia, un cassetto chiuso messo di fianco: larga o no la pagina, li' scorrendo non si arriva.
+  const diFianco = (el, r, lati) => {
+    const x = r.left + r.width / 2 + scrollX;
+    if (!lati || x < lati[0] || x > lati[1]) return false;
+    for (let e = el; e && e !== document.body && e !== document.documentElement; e = su(e)) {
+      const s = getComputedStyle(e), q = e.getBoundingClientRect(), fuori = q.left >= innerWidth || q.right <= 0;
+      if (s.position === "fixed" || fuori && (s.position === "absolute" || s.transform !== "none" || (s.translate || "none") !== "none")) return false;
+      if (e !== el && s.overflowX !== "visible" && (r.left >= q.right - 1 || r.right <= q.left + 1)) return false;
+    }
+    return true;
+  };
   // Le caselle disegnate a mano nascondono quella vera: si guarda (e si clicca) la loro etichetta.
   const bersaglio = (el) => {
     if (siVede(el)) return el;
@@ -62,6 +80,8 @@ _BASE_JS = r"""(() => {
   };
   const colpito = (x, y) => {
     let el = document.elementFromPoint(x, y);
+    const mia = globalThis.__jackOspite;   // la guida di Jack (pc_guida.py) sta sopra a tutto, e non e' una cosa del sito
+    if (el && el === mia) el = document.elementsFromPoint(x, y).find((e) => e !== mia) || null;
     while (el && el.shadowRoot) { const d = el.shadowRoot.elementFromPoint(x, y); if (!d || d === el) break; el = d; }
     return el;
   };
@@ -73,9 +93,18 @@ _BASE_JS = r"""(() => {
     const p = su(el);
     if (!p || !dentro(p, h)) return false;
     // Il segnaposto sopra la casella lascia passare il clic; un riquadro davanti a tutto, messo nello stesso posto della pagina, no.
-    const c = coperchio(x, y);
-    if (c && !dentro(c, el) && (grande(c) || finestra(c))) return false;
+    if (davantiA(x, y, el) || incollatoSopra(h, el)) return false;
     return !(h.closest && h.closest(SEL) && !dentro(h.closest(SEL), el));
+  };
+  // Una striscia incollata allo schermo (le donazioni, un avviso in fondo) prende lei il clic, anche se e' piccola e li' non ha pulsanti (python.org, 27/12/2026).
+  const incollatoSopra = (h, el) => { for (let e = h; e && e !== document.body && e !== document.documentElement && !dentro(e, el); e = su(e)) if (/^(?:fixed|sticky)$/.test(getComputedStyle(e).position)) return true; return false; };
+  // Che cosa c'e' davanti a lui in quel punto: il blocco grande che galleggia e non lo contiene. Il piu' esterno di tutti non basta: un menu a cassetto sta dentro una barra
+  // piccola (spotify.com, 27/12/2026), o nello stesso contenitore di tutta la pagina.
+  const davantiA = (x, y, el) => {
+    let t = null;
+    for (let e = colpito(x, y); e && e !== document.body && e !== document.documentElement && !dentro(e, el); e = su(e))
+      if ((/^(?:fixed|absolute|sticky)$/.test(getComputedStyle(e).position) || attr(e, "role").includes("dialog") || e.tagName === "DIALOG") && (grande(e) || finestra(e))) t = e;
+    return t;
   };
   // Che cosa copre quel punto: il blocco piu' esterno che galleggia sopra la pagina.
   const coperchio = (x, y) => {
@@ -86,6 +115,7 @@ _BASE_JS = r"""(() => {
     }
     return trovato;
   };
+  const dentroDi = (c) => (globalThis.__jackVivi || []).flatMap((r, k) => { const el = r.deref(); return el && el.isConnected && dentro(c, el) ? [parte + k] : []; });   // i numeri delle cose che ha dentro
   const grande = (e) => { const r = e.getBoundingClientRect(); return r.width * r.height > innerWidth * innerHeight * 0.35; };
   const finestra = (e) => !!(e.closest && (e.closest("dialog,[role=dialog],[role=alertdialog],[aria-modal=true]") || (e.querySelector && e.querySelector("dialog,[role=dialog],[role=alertdialog],[aria-modal=true]"))));
 
@@ -98,31 +128,38 @@ _BASE_JS = r"""(() => {
     [/filter/, "filtri"], [/sort/, "ordina"], [/calendar|date/, "calendario"], [/help|info|question/, "informazioni"], [/copy|clone/, "copia"],
     [/refresh|reload/, "ricarica"], [/fullscreen|expand|maxim/, "ingrandisci"], [/more|dots|ellipsis|kebab|overflow/, "altro"], [/eye|visib/, "mostra"],
     [/chevron-?down|caret|arrow-?down/, "apri"], [/location|marker|\bpin\b|\bmap/, "posizione"], [/home/, "inizio"], [/mail|envelope/, "posta"],
-    [/phone|call/, "telefono"], [/facebook/, "Facebook"], [/instagram/, "Instagram"], [/whatsapp/, "WhatsApp"], [/youtube/, "YouTube"]];
+    [/phone|call/, "telefono"], [/twitter|\bx\.com\b/, "X"], [/facebook/, "Facebook"], [/instagram/, "Instagram"], [/whatsapp/, "WhatsApp"], [/youtube/, "YouTube"]];
+  const altrove = (el) => { try { const u = new URL(el.href); return el.tagName === "A" && /^http/.test(u.protocol) && !siamoQui(u) ? u : null; } catch { return null; } };   // la pagina dove porta un link, se non e' questa
   const icona = (el) => {
-    const pezzi = [el, ...[...el.querySelectorAll("svg,i,use,span,img")].slice(0, 4)].map((x) =>
-      [attr(x, "data-icon"), attr(x, "data-testid"), attr(x, "class"), attr(x, "id"), attr(x, "href"), attr(x, "xlink:href"), attr(x, "src").split("/").pop()].join(" "));
-    const s = pezzi.join(" ").replace(/([a-z])([A-Z])/g, "$1 $2").replace(/_/g, " ").toLowerCase();
-    const c = ICONE.find(([r]) => r.test(s));
+    const pezzi = [el, ...[...el.querySelectorAll("svg,i,use,span,img")].slice(0, 4)], leggi = (x) => x.join(" ").replace(/([a-z])([A-Z])/g, "$1 $2").replace(/_/g, " ").toLowerCase();
+    // Dove porta un link dice che cos'e' («/carrello»). Che chiude no: nell'indirizzo di una pubblicita' c'era «close», e passava per la × (treccani.it, 27/12/2026).
+    const meta = (x) => { const u = altrove(x), h = (attr(x, "href") || attr(x, "xlink:href")).split("?")[0]; return u ? (u.host === location.host ? u.pathname : u.hostname) : h.includes("#") ? h.split("#").pop() : h.split("/").pop(); };
+    const s = leggi(pezzi.map((x) => [attr(x, "data-icon"), attr(x, "data-testid"), attr(x, "class"), attr(x, "id"), attr(x, "src").split(/[?#]/)[0].split("/").pop()].join(" "))) + " " + leggi(pezzi.map(meta));
+    const r = el.getBoundingClientRect(), chiude = !altrove(el) && !(r.width > 170 && r.height > 120);
+    const c = ICONE.find(([q, n]) => q.test(s) && (n !== "chiudi" || chiude));
     return c ? c[1] + " (icona)" : "";
   };
   const perId = (el, ids) => ids.split(/\s+/).map((i) => { try { return el.getRootNode().getElementById(i) || document.getElementById(i); } catch { return null; } })
     .filter(Boolean).map((x) => x.innerText || x.textContent).join(" ");
   // La scritta accanto a un campo senza nome («Quantita'» prima di una casella vuota).
-  const accanto = (el) => {
-    for (let x = el, i = 0; x && i < 4; x = su(x), i++) {
+  const TITOLO = "h1,h2,h3,h4,h5,h6,legend,label,[role=heading]";
+  const accanto = (el, quanti = 4) => {
+    for (let x = el, i = 0; x && i < quanti; x = su(x), i++) {
       for (let p = x.previousElementSibling; p; p = p.previousElementSibling) {
         const s = piano(p.innerText);
+        if (s && i > 3) { const q = p.matches(TITOLO) ? p : p.querySelector(TITOLO); if (!q || piano(q.innerText) !== s) return ""; }   // cosi' lontano, solo un titolo (subito.it, 27/12/2026)
         if (s) { if (s.length <= 80 && !p.matches(SEL) && !p.querySelector("input,select,textarea")) return s; return ""; }
       }
-      const t = x.parentNode ? [...x.parentNode.childNodes].filter((n) => n.nodeType === 3).map((n) => piano(n.data)).find(Boolean) : "";
+      const t = x.parentNode && i < 4 ? [...x.parentNode.childNodes].filter((n) => n.nodeType === 3).map((n) => piano(n.data)).find(Boolean) : "";
       if (t && t.length <= 80) return t;
     }
     return "";
   };
   // La scritta di un pulsante fatto a componente sta fuori dal suo pezzo di pagina, e ci arriva con uno <slot>.
   const scritta = (el) => piano(el.innerText) || piano(!el.querySelectorAll ? "" : [...el.querySelectorAll("slot")].flatMap((s) => s.assignedNodes({ flatten: true }))
-    .map((n) => (n.nodeType === 1 ? n.innerText || n.textContent : n.nodeType === 3 ? n.data : "")).join(" "));
+    .map((n) => (n.nodeType === 1 ? n.innerText || n.textContent : n.nodeType === 3 ? n.data : "")).join(" ")) || (nonDisegnato(el) ? piano(el.textContent) : "");
+  // Un pezzo lontano che il browser non ha ancora disegnato (content-visibility: il fondo di subito.it, 27/12/2026): le sue scritte ci sono, e innerText non le dice.
+  const nonDisegnato = (el) => { try { return !!piano(el.textContent) && el.checkVisibility() && !el.checkVisibility({ contentVisibilityAuto: true }); } catch { return false; } };
   // Il componente che lo contiene: a volte il nome lo dice solo lui.
   const ospite = (el) => {
     const h = el.getRootNode() instanceof ShadowRoot ? el.getRootNode().host : null, s = h ? piano(attr(h, "aria-label") || attr(h, "label") || h.title || h.innerText) : "";
@@ -132,10 +169,10 @@ _BASE_JS = r"""(() => {
   const tipo = (el) => {
     const t = el.tagName.toLowerCase(), r = attr(el, "role").toLowerCase(), ty = (el.type || "").toLowerCase();
     if (t === "a" || t === "area" || r === "link") return r === "button" ? "pulsante" : r === "tab" ? "scheda" : r === "menuitem" ? "voce di menu" : "link";
-    if (t === "select" || (r === "combobox" && t !== "input")) return "menu a tendina";
+    if (t === "select" || (r === "combobox" && t !== "input" && t !== "textarea")) return "menu a tendina";   // la casella di Google e' una «textarea» che suggerisce: ci si scrive, e quello che c'e' scritto e' suo
     if (t === "textarea" || el.isContentEditable || r === "textbox" || (r === "searchbox" && t !== "input")) return "area di testo";
     if (t === "input") {
-      if (ty === "checkbox") return "casella";
+      if (ty === "checkbox") return r === "button" || attr(el, "aria-haspopup") ? "pulsante" : "casella";   // il menu di Wikipedia e' una casella nascosta che fa da pulsante
       if (ty === "radio") return "scelta";
       if (ty === "file") return "campo file";
       if (ty === "range") return "cursore";
@@ -160,6 +197,7 @@ _BASE_JS = r"""(() => {
     if (!n) n = icona(el);
     if (!n && el.href) { try { const u = new URL(el.href); n = "va a " + (decodeURIComponent(u.pathname).split("/").filter(Boolean).pop() || u.hostname); } catch { } }
     if (!n && el.name) n = piano(el.name);
+    if (n.includes("&")) n = n.replace(/&(?:quot|apos|amp|nbsp|#39|#x27|#34);/g, (x) => ({ "&quot;": '"', "&amp;": "&", "&nbsp;": " ", "&#34;": '"' })[x] || "'");   // certi siti scrivono i segni due volte
     return n.slice(0, 90);
   };
   // Tutto quello che un pulsante dice di se': il nome dichiarato e quello che si legge possono essere diversi.
@@ -192,6 +230,7 @@ _BASE_JS = r"""(() => {
     else if (t === "video") s.push(el.paused ? "fermo" : "in riproduzione");
     if (a("aria-pressed") === "true") s.push("attivo");
     if (a("aria-expanded") === "true") s.push("aperto"); else if (a("aria-expanded") === "false" && t !== "campo di testo") s.push("chiuso");
+    else if (t === "pulsante" && el.type === "checkbox") s.push(el.checked ? "aperto" : "chiuso");
     if (el.tagName === "SUMMARY") s.push(el.parentElement && el.parentElement.open ? "aperto" : "chiuso");
     if (el.disabled || a("aria-disabled") === "true" || (el.matches && el.matches("fieldset[disabled] *"))) s.push("spento");
     if (el.readOnly && t === "campo di testo") s.push("non si scrive");
@@ -203,6 +242,7 @@ _BASE_JS = r"""(() => {
     if (a("aria-current") && a("aria-current") !== "false") s.push("sei qui");
     return s.join(", ");
   };
+  const daSolo = (el) => { try { return el.matches(":autofill"); } catch { return false; } };   // riempito dal browser: finche' l'utente non tocca la pagina il valore non lo dice
   const valore = (el, t) => {
     if (el.type === "password") return "";
     if (el.tagName === "SELECT") return piano([...el.selectedOptions].map((o) => o.label || o.text).join(", ")).slice(0, 60);
@@ -210,6 +250,21 @@ _BASE_JS = r"""(() => {
     if (t === "cursore") return piano(el.value || attr(el, "aria-valuetext") || attr(el, "aria-valuenow"));
     if (!CAMPI.includes(t)) return "";
     return piano("value" in el && el.tagName !== "BUTTON" ? el.value : el.innerText).slice(0, 60);
+  };
+  // La carta e il codice arrivato per SMS: quasi sempre lo dice il sito, perche' il browser li sappia riempire da solo. Se no il nome che il campo ha nella pagina («otp»), o le caselle da
+  // una cifra messe in fila allo stesso modo. Un menu ancora su «Mese» non ha niente da nascondere: sembrava gia' scelto.
+  const inFila = (el) => {
+    for (let x = su(el), cosi = ":scope > input", i = 0; x && i < 4; x = su(x), cosi = cosi.replace("input", "* > input"), i++) {
+      const n = [...x.querySelectorAll(cosi)].filter((y) => y.maxLength === 1).length;
+      if (n > 3) return n < 9;
+    }
+    return false;
+  };
+  const segreto = (el) => {
+    const v = String(el.value || "");
+    if (el.tagName === "SELECT" && (!v || el.selectedOptions[0]?.disabled || !el.selectedIndex && !(parseInt(v) > 0))) return false;
+    return /\bcc-|one-time-code/i.test(attr(el, "autocomplete")) || el.maxLength === 1 && /^\d$/.test(v) && inFila(el) ||
+      /^(\d|(\d[ -]?){4,8})$/.test(v) && /2fa(?![\da-f]{2})|(^|[^a-z])(otp|sms|mfa)/i.test(`${attr(el, "name")} ${attr(el, "id")}`.replace(/([a-z])([A-Z])/g, "$1 $2"));
   };
   // Ogni elemento ha il suo numero per sempre: quelli dell'ultimo elenco valgono anche se nel frattempo si e' riletta la pagina.
   // Ogni pagina parte da un numero a caso: quello di una pagina di prima qui non trova niente, invece di trovare un'altra cosa.
@@ -298,24 +353,58 @@ _BASE_JS = r"""(() => {
     return n.length > 2 ? { val, piu, meno, n: n.slice(0, 80) } : null;
   };
   const quanti = (i) => { const el = vivo(i), v = el && quantiSono(el); return v === undefined ? null : v; };
+  // Dieci pulsanti «Aggiungi al carrello»: accanto a ognuno si dice di che cosa e'. Le parole di pezzi diversi vanno staccate («CorsaTempo libero»).
+  const scritto = (x) => {
+    const giro = document.createTreeWalker(x, NodeFilter.SHOW_TEXT), pezzi = [];
+    for (let q = giro.nextNode(), lungo = 0; q && lungo < 200; q = giro.nextNode()) {
+      const s = piano(q.data), p = q.parentElement;
+      if (s && p && !["SCRIPT", "STYLE", "NOSCRIPT", "TEMPLATE", "OPTION"].includes(p.tagName) && siVede(p)) { pezzi.push(s); lungo += s.length + 1; }
+    }
+    return pezzi.join(" ");
+  };
+  // «Scopri di piu'», «Richiedi il servizio»: di che cosa, lo dice il titolo che ha sopra nel suo riquadro (eniplenitude.com, 27/12/2026).
+  const GENERICO = new RegExp("^(?:(?:scopri(?:ne)?|leggi|vedi|mostra|saperne)(?: di)? piu|approfondisci|(?:vedi |mostra )?(?:i )?dettagli\\w*|(?:maggiori |piu |ulteriori )?informazioni|richiedi(?: (?:il servizio|ora|subito|online|informazioni))?|vai(?: (?:al servizio|alla pagina|al sito|alla scheda|qui))?|" +
+    "accedi(?: al servizio)?|inizia(?: (?:ora|subito))?|continua|prosegui|avanti|apri|attiva(?: (?:ora|subito))?|(?:clicca )?qui|procedi|compila|prenota(?: ora)?|scarica|scopri(?: (?:ora|come|l'offerta))?|(?:learn|read|see|view|show|find out) more|more(?: info)?|details|get started|start(?: now)?|apply(?: now)?|next|open|click here|go)[ ›»→>]*$");
+  const sezione = (el, r) => {
+    for (let x = su(el), i = 0; x && x !== document.body && i < 8; x = su(x), i++) {
+      const q = [...x.querySelectorAll("h1,h2,h3,h4,h5,h6,[role=heading]")].filter((t) => !el.contains(t) && t.compareDocumentPosition(el) & 4 && siVede(t)).pop();
+      if (q) return r.top - q.getBoundingClientRect().bottom < innerHeight * 1.2 ? piano(q.innerText).slice(0, 70) : "";
+    }
+    return "";
+  };
+  const diChi = (scheda, n) => piano(scritto(scheda).replace(n, "")).slice(0, 70);
 
   const elementi = (o) => {
-    const W = innerWidth, H = innerHeight, cerca = o.cerca ? senza(o.cerca) : "", fondo = cerca ? Infinity : H * 3, cima = cerca ? -Infinity : 0;
-    const scelti = [], visti = new Set();
+    // tutta: per la guida, anche quello che sta dieci schermi piu' giu' o gia' passato: una pagina stretta e' una colonna sola, e lunghissima (inps.it, 27/12/2026)
+    const W = innerWidth, H = innerHeight, cerca = o.cerca ? senza(o.cerca) : "", intera = !!(cerca || o.tutta), fondo = intera ? Infinity : H * 3, cima = intera ? -Infinity : 0, lati = o.tutta ? diLato() : null;
+    const scelti = [], visti = new Set(), scorrono = new Map();
+    // Sopra la cima della pagina non si arriva nemmeno scorrendo: i «Salta al contenuto» che compaiono solo con la tastiera, le barre nascoste. Dentro un riquadro che scorre si'.
+    const scorre = (x) => { if (!x || x === document.body || x === document.documentElement) return null; if (!scorrono.has(x)) scorrono.set(x, x.scrollTop > 0 ? true : getComputedStyle(x).position === "fixed" ? false : scorre(su(x))); return scorrono.get(x); };
+    const lassu = (b, r) => { if (r.bottom > 1) return false; const s = scorre(b); return s === false || s === null && r.bottom + scrollY <= 1; };
     const metti = (el, t) => {
       if (visti.has(el) || scelti.length >= 1500) return;
+      if (el.tabIndex < 0 && attr(el, "aria-hidden") === "true" && ["INPUT", "SELECT", "TEXTAREA"].includes(el.tagName)) return;   // messo li' per chi riempie i moduli da solo: una persona non lo vede (la password nascosta di Booking, 27/12/2026)
       const b = bersaglio(el); if (!b) return;
       const r = b.getBoundingClientRect();
-      if (r.bottom <= cima || r.top > fondo || (!cerca && (r.right <= 0 || r.left >= W))) return;
+      if (r.bottom <= cima || r.top > fondo || (!cerca && (r.right <= 0 || r.left >= W) && !(lati && diFianco(b, r, lati))) || intera && lassu(b, r)) return;
       visti.add(el);
-      const quale = t || tipo(el);
+      let quale = t || tipo(el);
+      if (o.tutta && quale === "menu a tendina" && (el.tagName === "TEXTAREA" || el.isContentEditable)) quale = "area di testo";   // la casella di Google: ci si scrive, non si apre
       scelti.push({ el, b, r, t: quale, n: nome(el, quale) });
     };
-    const forse = [];
+    const forse = [], presi = [];
     ogni(document, (el) => {
-      if (el.matches(SEL)) { if (el.tagName !== "VIDEO" || el.getBoundingClientRect().width > 120) metti(el); }
+      if (el.matches(SEL)) { if (el.tagName !== "VIDEO" || el.getBoundingClientRect().width > 120) presi.push(el); }
       else if (el.childElementCount < 12 && !(el instanceof SVGElement && el.tagName !== "svg") && !["SCRIPT", "STYLE", "BR", "OPTION", "HEAD", "META", "LINK", "IFRAME", "CANVAS"].includes(el.tagName)) forse.push(el);
     });
+    // Piu' di mille cose, e se ne tengono 1500: prima quelle del riquadro davanti (sta quasi sempre in fondo alla pagina) e quelle che si vedono adesso, poi le altre.
+    if (presi.length > 1500) {
+      const q = coperchio(W / 2, H / 2), posto = new Map(presi.map((el, i) => [el, i]));
+      const adesso = new Set(presi.filter((el) => { if (q && dentro(q, el)) return true; const r = el.getBoundingClientRect(); return r.width > 0 && r.bottom > 0 && r.top < H && r.right > 0 && r.left < W; }));
+      for (const el of adesso) metti(el);
+      for (const el of presi) if (!adesso.has(el)) metti(el);
+      scelti.sort((a, z) => posto.get(a.el) - posto.get(z.el));
+    } else for (const el of presi) metti(el);
     // Pulsanti fatti con un semplice riquadro (<div>): si riconoscono dalla manina del mouse.
     if (forse.length < 20000) for (const el of forse) {
       const r = el.getBoundingClientRect();
@@ -343,15 +432,6 @@ _BASE_JS = r"""(() => {
     const unici = doppi.size ? scelti.filter((e) => !doppi.has(e)) : scelti, dentroA = new Map([...doppi].map(([via, resta]) => [resta.el, via.el]));
     let lista = unici;
     if (cerca) lista = unici.filter((e) => senza(e.n).includes(cerca) || senza(valore(e.el, e.t)).includes(cerca));
-    // Dieci pulsanti «Aggiungi al carrello»: accanto a ognuno si dice di che cosa e'. Le parole di pezzi diversi vanno staccate («CorsaTempo libero»).
-    const scritto = (x) => {
-      const giro = document.createTreeWalker(x, NodeFilter.SHOW_TEXT), pezzi = [];
-      for (let q = giro.nextNode(), lungo = 0; q && lungo < 200; q = giro.nextNode()) {
-        const s = piano(q.data), p = q.parentElement;
-        if (s && p && !["SCRIPT", "STYLE", "NOSCRIPT", "TEMPLATE", "OPTION"].includes(p.tagName) && siVede(p)) { pezzi.push(s); lungo += s.length + 1; }
-      }
-      return pezzi.join(" ");
-    };
     const gruppi = new Map();
     for (const e of unici) { const k = e.t + "|" + e.n; gruppi.has(k) ? gruppi.get(k).push(e) : gruppi.set(k, [e]); }
     const attivo = (() => { let a = document.activeElement; while (a && a.shadowRoot && a.shadowRoot.activeElement) a = a.shadowRoot.activeElement; return a; })();
@@ -360,48 +440,157 @@ _BASE_JS = r"""(() => {
     const c = coperchio(W / 2, H / 2) || [...document.querySelectorAll("dialog[open],[role=dialog],[role=alertdialog],[aria-modal=true]")].find((d) => siVede(d));
     const avanti = c && (grande(c) || finestra(c)) ? c : null;
     const fuoco = avanti && (avanti.matches(DIALOGO) ? avanti : [...avanti.querySelectorAll(DIALOGO)].find((d) => siVede(d)));
-    const out = [], costa = quantoCosta(scelti);
+    const out = [], costa = quantoCosta(scelti), coprono = new Map();
     for (const e of lista) {
       const { el, b, r, t, n } = e, cx = r.left + r.width / 2, cy = r.top + r.height / 2;
       const vista = r.top >= -2 && r.bottom <= H + 2 && r.left >= -2 && r.right <= W + 2;
       const v = { i: numero(el), t, n, v: valore(el, t), s: stato(el, t), p: el.type === "password", c: el === attivo || !!attivo && dentroA.get(el) === attivo,
                   x: cx, y: cy, w: r.width, h: r.height, vista };
       if (passi.has(el)) { v.pm = passi.get(el); v.v = String(quantiSono(el)); v.s = v.s.split(", ").filter((x) => x && x !== "non si scrive").join(", "); }
+      if (v.v && segreto(el)) v.segreto = 1;
       const uguali = gruppi.get(t + "|" + n);
-      if (uguali.length > 1 && uguali.length <= 80 && !(el.href && uguali.every((u) => u.el.href === el.href))) {
+      if (uguali.length > 1 && !(el.href && uguali.every((u) => u.el.href === el.href))) {
+        // Quante ce ne sono sotto a ogni pezzo: contate una volta sola, cosi' anche con mille righe si sa di chi e' ogni «Elimina».
+        if (!uguali.quanti) { uguali.quanti = new Map(); for (const u of uguali) for (let x = su(u.el), i = 0; x && i < 12; x = su(x), i++) uguali.quanti.set(x, (uguali.quanti.get(x) || 0) + 1); }
         let scheda = null;
-        for (let x = su(el), i = 0; x && i < 12; x = su(x), i++) { if (uguali.some((u) => u !== e && x.contains(u.el))) break; scheda = x; }
-        const s = scheda ? piano(scritto(scheda).replace(n, "")) : "";
-        if (s) v.g = s.slice(0, 70);
+        for (let x = su(el), i = 0; x && i < 12; x = su(x), i++) { if (uguali.quanti.get(x) > 1) break; scheda = x; }
+        const fila = scheda && el.closest("tr,[role=row]");   // in una tabella conta la sua riga: con tutta la tabella veniva «Link Type Windows Size» (7-zip.org, 27/12/2026)
+        const s = scheda ? fila && fila !== scheda && scheda.contains(fila) && diChi(fila, n) || diChi(scheda, n) : "";
+        if (s) v.g = s;
       }
+      if (o.tutta && !v.v && CAMPI.includes(t) && (v.p && el.value || daSolo(el))) v.pieno = 1;   // la password c'e' gia', o l'ha messa il browser: si dice solo questo
+      if (o.tutta && el.href && uguali.length > 1 && uguali.length < 9) v.letta = !!scritta(el);
+      if (o.tutta && !v.g && (t === "link" || t === "pulsante") && GENERICO.test(senza(scritta(el) || n)) && (v.sez = sezione(el, r)) === "") delete v.sez;
       const c = costa.get(el);
       if (c) v.e = [[...new Set(c.ora)].slice(0, 3).join(" / "), c.prima.length ? "prima " + c.prima[0] : ""].filter(Boolean).join(", ");
       if (el.tagName === "SELECT") v.o = [...el.options].slice(0, 40).map((x) => piano(x.label || x.text)).filter(Boolean);
-      if (el.href && /^https?:/.test(el.href)) { v.va = el.href.slice(0, 200); if (cerca) v.u = v.va; }
-      if (vista && !arriva(b, cx, cy)) { const c = coperchio(cx, cy); if (c && (grande(c) || finestra(c)) && !dentro(c, el)) v.sotto = 1; }
+      if (el.href && /^https?:/.test(el.href)) { v.va = el.href.slice(0, 200); if (cerca) v.u = v.va; if (el.tagName === "A" && attr(el, "href") && !attr(el, "href").includes("#") && siamoQui(el)) v.qui = 1; }
+      if (vista && !arriva(b, cx, cy)) { const c = davantiA(cx, cy, el); if (c) { v.sotto = 1; coprono.set(c, (coprono.get(c) || 0) + 1); } }
       out.push(v);
     }
-    let davanti = "";
-    if (avanti && (fuoco || out.some((x) => x.sotto))) {
-      const q = fuoco || avanti, tit = q.querySelector("h1,h2,h3,h4,[role=heading]");
+    let davanti = "", dice = "";
+    if (fuoco || coprono.size || avanti && out.some((x) => x.sotto)) {   // un cassetto grande dentro una barra piccola: al centro dello schermo sembra che non ci sia niente davanti (spotify.com, 27/12/2026)
+      const q = fuoco || (coprono.size ? [...coprono].sort((a, z) => z[1] - a[1])[0][0] : avanti), tit = q.querySelector("h1,h2,h3,h4,[role=heading]");
       davanti = (piano(attr(q, "aria-label")) || piano(perId(q, attr(q, "aria-labelledby") || "-")) || piano(tit && tit.innerText) || piano(q.innerText)).slice(0, 90);
+      dice = piano(q.innerText).slice(0, 500);
       for (const x of out) if (dentro(q, vivo(x.i))) x.d = 1;
     }
     const avvisi = [...document.querySelectorAll("[role=alert],[role=status],[aria-live=assertive]")].filter(siVede).map((x) => piano(x.innerText).slice(0, 160)).filter((x) => x.length > 2).slice(0, 4);
-    return { titolo: document.title, url: location.href, parte, caricando: document.readyState !== "complete", verifica: verifica(), elementi: out, davanti, avvisi,
+    return { titolo: document.title, url: location.href, parte, caricando: document.readyState !== "complete", verifica: verifica(), risolta: risolta(), trappola: trappola(avanti), elementi: out, davanti, davanti_dice: dice, avvisi,
              tela: tela(), pdf: pdf(), y: Math.round(scrollY), alto: Math.round((document.scrollingElement || document.documentElement).scrollHeight), H, W };
+  };
+
+  // Una voce in una tendina schiacciata a zero (max-height: 0) ha le sue misure, ma non la vede nessuno. Ritorna il blocco che la taglia. visti: quello che si e' gia' guardato, quando sono tante.
+  const taglia = (x, visti) => {
+    if (!x || x === document.body || x === document.documentElement) return null;
+    if (visti.has(x)) return visti.get(x);
+    const s = getComputedStyle(x), r = x.getBoundingClientRect();
+    let v = null;
+    if ((r.height < 2 || r.width < 2) && /hidden|clip|auto|scroll/.test(s.overflowX + s.overflowY)) v = x;
+    else if (s.position !== "fixed") v = taglia(appeso(x, s), visti);
+    visti.set(x, v);
+    return v;
+  };
+  // Il blocco che lo taglierebbe: quello sopra; se e' staccato dal suo posto, quello a cui e' appeso.
+  const appeso = (x, s) => {
+    let p = su(x);
+    if (s.position === "absolute") while (p && p !== document.body) { const q = getComputedStyle(p); if (q.position !== "static" || q.transform !== "none") break; p = su(p); }
+    return p;
+  };
+  const schiacciata = (el, visti) => { const s = getComputedStyle(el); return s.position === "fixed" ? null : taglia(appeso(el, s), visti || new Map()); };
+  // Quello che c'e' e adesso non si vede: le voci di un menu chiuso, ognuna col pulsante che lo apre (le «Ultime modifiche» di Wikipedia, 27/12/2026). Vale quando lo dichiara il sito, o quando
+  // pulsante e menu stanno attaccati: a sentire «quello piu' vicino», su INPS il menu delle lingue apriva le pensioni. Meglio non dirla che mandare a premere un'altra cosa.
+  const PREME = "a[href],button,summary,[role=button],[role=tab],[role=menuitem],[aria-expanded],[aria-haspopup]", UN_MENU = /menu|nav|drop|flyout|drawer|offcanvas|sidebar|collaps|accord|panel|popover|submenu/i;
+  const IL_MENU = /^(?:apri |mostra |open |toggle |show )?(?:il |the |main )?(?:menu|navigazione|navigation|hamburger)(?: (?:principale|di navigazione|navigation|menu|\(icona\)))*$/i;
+  const pulita = (x) => x.origin + x.pathname.replace(/\/$/, "") + x.search, paginaDopo = (x) => /^#!?\//.test(x.hash) ? x.hash : "";
+  const siamoQui = (a) => pulita(a) === pulita(location) && paginaDopo(a) === paginaDopo(location);
+  const chiusi = (o) => {
+    const W = document.documentElement.clientWidth || innerWidth, out = [], gia = new Set(), sa = new Map(), tagliate = new Map(), viste = new Map(), quanti = (o && o.quanti) || 200,
+      parole = ((o && o.parole) || []).map((p) => senza(p).slice(0, 5)).filter((p) => p.length > 3), prime = [];   // un sito grande ha mille voci nei menu (inps.it): quelle che parlano di quello che si cerca vengono prima di tutte
+    const inVista = (el) => {
+      if (!viste.has(el)) { const r = siVede(el); viste.set(el, !!r && r.right > 1 && r.left < W - 1 && !schiacciata(el, tagliate)); }   // un menu fuori dallo schermo, di lato, e' chiuso
+      return viste.get(el);
+    };
+    const apre = new Map();   // id di un pezzo di pagina → i pulsanti che dicono di aprirlo
+    for (const el of document.querySelectorAll("[aria-controls],[aria-owns],[popovertarget],[data-target],[data-bs-target],a[href^='#'],label[for]"))
+      for (const a of ["aria-controls", "aria-owns", "popovertarget", "data-target", "data-bs-target", "href", "for"]) for (const id of attr(el, a).replace(/#/g, "").split(/\s+/)) if (id) apre.has(id) ? apre.get(id).push(el) : apre.set(id, [el]);
+    const chiuso = (el) => attr(el, "aria-expanded") === "false" || el.tagName === "SUMMARY" || !!attr(el, "aria-haspopup") && attr(el, "aria-haspopup") !== "false" && attr(el, "aria-expanded") !== "true";
+    // Lo dice solo la scritta o il disegnino («Servizi usati di frequente ⌄»): un pulsante, o un link che non porta da nessuna parte.
+    const siApre = (el) => (el.tagName !== "A" || /^(?:$|#$|javascript:)/i.test(attr(el, "href"))) && !/^(?:INPUT|SELECT)$/.test(el.tagName) &&
+      (/(?:^|\s)(?:apri|mostra|espandi|open|expand|show more)(?:\s|$)|[▾▼⌄+]$/i.test(piano([attr(el, "aria-label"), el.title, el.textContent].join(" "))) || !!el.querySelector("[class*=chevron-down],[class*=arrow-down],[class*=angle-down],[class*=caret-down],[class*=fa-plus],[class*=expand]") || /accordion|collaps|expand/i.test(attr(el, "class")));
+    const vero = (el) => el.tagName === "LABEL" && el.control ? el.control : el;   // una casella nascosta che apre un menu si preme sulla sua etichetta
+    const buono = (el, via) => { const v = el && vero(el), b = v && !dentro(via, v) && (inVista(v) ? v : bersaglio(v)); return !!b && inVista(b); };
+    const uno = (x, via) => {
+      const tutti = [...new Set([...(x.matches(PREME + ",label[for]") ? [x] : []), ...x.querySelectorAll(PREME + ",label[for]")].map(vero))].filter((y) => !/^(?:INPUT|SELECT|TEXTAREA)$/.test(y.tagName) || /checkbox|radio|button/.test(y.type)).filter((y) => buono(y, via));
+      return tutti.length === 1 ? tutti[0] : tutti.filter(chiuso).length === 1 ? tutti.find(chiuso) : null;
+    };
+    let principale; const generico = new Set();   // il pulsante del menu di tutto il sito, se ce n'e' uno solo; e i pezzi che si pensa apra lui perche' non lo dice nessun altro
+    const hamburger = () => {
+      if (principale === undefined) { const t = [...document.querySelectorAll(PREME + ",label[for]")].filter((x) => IL_MENU.test(senza(nome(vero(x), tipo(vero(x))))) && buono(x, x.ownerDocument.createElement("i")) && x.getBoundingClientRect().top + scrollY < 200); principale = new Set(t.map(vero)).size === 1 ? t[0] : null; }
+      return principale;
+    };
+    const cerca = (el) => {
+      let via = el, casa = su(el);
+      while (casa && casa !== document.body && !inVista(casa)) { via = casa; casa = su(casa); }   // il pezzo nascosto piu' in alto, e il primo che si vede sopra di lui
+      const suo = () => sa.get(via) === principale && generico.has(via) && el.closest("form,search,[role=search]") ? null : sa.get(via);   // «Assegno unico» era fra i suggerimenti della ricerca, che sul telefono non c'e': aprire il menu non lo faceva comparire (inps.it, 27/12/2026)
+      if (sa.has(via)) return suo();
+      let q = null;
+      for (let x = el; x && !q; x = x === via ? null : su(x)) {
+        if (x.id) q = (apre.get(x.id) || []).find((y) => buono(y, via)) || null;
+        for (const id of q ? [] : attr(x, "aria-labelledby").split(/\s+/)) { const y = id && document.getElementById(id), p = y && (y.matches(PREME) ? y : y.closest(PREME)); if (p && buono(p, via)) { q = p; break; } }
+      }
+      if (!q && casa && casa.tagName === "DETAILS") q = [...casa.children].find((y) => y.tagName === "SUMMARY" && buono(y, via)) || null;
+      const menu = (x) => UN_MENU.test([attr(x, "class"), x.id, attr(x, "role")].join(" ")) || /^(?:UL|NAV)$/.test(x.tagName);
+      for (let x = via, giri = 0; !q && x && x !== document.body && giri < 2; x = su(x), giri++) {   // il pulsante sta subito prima del suo menu: nella stessa voce d'elenco, o dice lui di essere chiuso
+        let p = x.previousElementSibling; while (p && !inVista(p)) p = p.previousElementSibling;
+        const y = p && uno(p, via);
+        if (y && ((chiuso(y) || siApre(y)) && menu(via) || siApre(y) && x === via || casa && casa.tagName === "LI" && su(p) === casa)) q = y;
+        if (p || x === casa) break;
+      }
+      if (!q && hamburger() && !dentro(via, hamburger()) && (via.matches("nav,[role=navigation]") || via.querySelector("nav,[role=navigation]") || /menu|nav|drawer|offcanvas/i.test(attr(via, "class") + " " + via.id)) && via.querySelectorAll("a[href],button").length > 3) { q = hamburger(); generico.add(via); }
+      sa.set(via, q = q && vero(q));
+      return suo();
+    };
+    let guardati = 0;
+    ogni(document, (el) => {
+      if (guardati > 4000 || !el.matches(SEL) || el.matches("input,select,textarea,video,[role=option]") || out.length >= quanti && !parole.length || inVista(el)) return;
+      const n = piano(attr(el, "aria-label") || el.textContent || el.title).slice(0, 80);
+      if (n.length < 2 || n.length > 60 || el.closest("template,noscript")) return;
+      const serve = parole.length && parole.some((p) => senza(n).includes(p));
+      if (!serve && (out.length >= quanti || guardati > 2000)) return;
+      guardati++;
+      const a = el.closest("a[href]"), porta = a && /^https?:$/.test(a.protocol) && !/^#(?!!?\/)/.test(attr(a, "href")) ? a : null;
+      if (porta && siamoQui(porta)) return;   // porta dove si e' gia': aprire il menu per tornarci non serve (deepl.com, 27/12/2026)
+      const q = cerca(el), k = q && numero(q) + "|" + n;
+      if (!q || q === el || gia.has(k)) return;
+      gia.add(k); (serve && prime.length < 60 ? prime : out).push([n, numero(q), porta ? porta.href.slice(0, 500) : ""]);
+    });
+    return [...prime, ...out.slice(0, quanti)];
   };
 
   // «Non sono un robot»: 2 = la pagina intera e' un controllo, 1 = c'e' una casella da spuntare in un modulo. Il distintivo invisibile
   // che quasi ogni sito ha in un angolo non conta: prima bastava quello, e Jack si fermava per niente.
   const verifica = () => {
     const testa = document.title + " " + (document.body ? document.body.innerText.slice(0, 400) : "");
-    if (/\/sorry\/|captcha/i.test(location.pathname) || document.querySelector("#challenge-form,#challenge-stage") ||
+    // La pagina di Cloudflare prima del sito cambia titolo in ogni lingua («Ci siamo quasi…»): si riconosce dal suo programma.
+    if (/\/sorry\/|captcha/i.test(location.pathname) || document.querySelector('#challenge-form,#challenge-stage,#px-captcha,.px-captcha,script[src*="orchestrate/chl_page"]') ||
         /just a moment|verifica (che tu sia umano|di essere umano)|verify you are (a )?human|non sono un robot|are you a robot|confirm you.?re not a robot|bots use duckduckgo/i.test(testa)) return 2;
     for (const f of document.querySelectorAll('iframe[src*="recaptcha"],iframe[src*="hcaptcha"],iframe[src*="challenges.cloudflare"]'))
       if (!/size=invisible/.test(f.src)) { const r = siVede(f); if (r && r.width > 100 && r.height > 40 && r.top < innerHeight * 3) return 1; }
     return 0;
   };
+  // Il finto «non sono un robot»: fa premere Windows + R e poi incollare. Quello che si incolla l'ha preparato la pagina, ed e' un virus. Nessun controllo vero tocca la tastiera del computer.
+  const APRE_I_COMANDI = /(?:\bwin(?:dows)?\b|⊞|⌘|\bcommand\b)[^a-z0-9]{0,12}(?:(?:key|tasto|button|logo|e|and|then)\b[^a-z0-9]{0,12}){0,3}(?:r|x|space|spazio)\b/, INCOLLA = /(?:\b(?:ctrl|control|cmd|command)\b|⌘)[^a-z0-9]{0,12}v\b/;
+  const I_COMANDI = /\b(?:powershell|terminale?|prompt dei comandi|command prompt|cmd\.exe|run dialog|finestra esegui|mshta)\b/, SI_FINGE_ROBOT = /\brobot\b|\bhuman\b|\buman[oi]\b|captcha|cloudflare|\bmensch\b|\bhumain\b|\bhumano\b/;
+  const trappola = (avanti) => [document.body, avanti].some((x) => {
+    const scritto = x ? x.innerText || "" : "";
+    if (scritto.length < 20 || scritto.length > 6000) return false;   // una pagina vera ha molto altro da dire
+    const t = senza(scritto), apre = APRE_I_COMANDI.exec(t), dopo = apre ? t.slice(apre.index, apre.index + 700) : "", incolla = INCOLLA.exec(dopo);
+    // Apri i comandi, incolla, premi Invio, in quest'ordine e una cosa dopo l'altra: un elenco di scorciatoie non e' fatto cosi'.
+    return t.length < 4000 && (incolla && /\b(?:enter|invio|return|entree|eingabe\w*|intro|ok)\b/.test(dopo.slice(incolla.index, incolla.index + 300)) || SI_FINGE_ROBOT.test(t) && I_COMANDI.test(t) && /\bincoll|\bpaste\b|\bpega\b|\bcolle[rz]?\b|\beinfug/.test(t));
+  });
+  // Fatto quel controllo, il sito mette la risposta in un campo nascosto del modulo.
+  const risolta = () => [...document.querySelectorAll('[name="cf-turnstile-response"],[name="g-recaptcha-response"],[name="h-captcha-response"]')].some((e) => e.value);
   // Un disegno, una mappa, un gioco: dentro non ci sono pulsanti da leggere.
   const tela = () => [...document.querySelectorAll("canvas,embed,object")].some((x) => { const r = siVede(x); return r && r.width * r.height > innerWidth * innerHeight * 0.25; });
   const pdf = () => document.contentType === "application/pdf" || !!document.querySelector('body > embed[type="application/pdf"]');
@@ -423,7 +612,9 @@ _BASE_JS = r"""(() => {
     if (globalThis.__jackOcchio) globalThis.__jackOcchio.disconnect();
     const s = globalThis.__jackS = { n: 0, figli: 0, ultimo: performance.now(), testi: [], righe: new Set(righe()), y: scrollY, gira: gira() };
     const o = globalThis.__jackOcchio = new MutationObserver((l) => {
+      const mia = globalThis.__jackOspite;
       for (const m of l) {
+        if (mia && (m.target === mia || m.type === "childList" && [...m.addedNodes, ...m.removedNodes].every((x) => x === mia))) continue;
         s.n++; if (m.type === "childList") s.figli++;
         if (m.type !== "attributes" || m.attributeName !== "style") s.ultimo = performance.now();
         if (s.testi.length < 40) for (const x of m.addedNodes) { const t = piano(x.nodeType === 3 ? x.data : x.nodeType === 1 && !["SCRIPT", "STYLE"].includes(x.tagName) ? x.innerText : ""); if (t.length > 2) s.testi.push(t.slice(0, 200)); }
@@ -509,7 +700,7 @@ _BASE_JS = r"""(() => {
     return { c: scrivibile(a), chiuso: a.tagName.includes("-") && !a.shadowRoot, p: a.type === "password", tipo: (a.type || "").toLowerCase(), t, n: nome(a, t), nomi: nomi(a), riquadro: a.tagName === "IFRAME",
              preme: b ? nomi(b) : [], lettera: !!b && [...a.form.elements].some((e) => e.tagName === "TEXTAREA" && siVede(e)),
              v: a.type === "password" ? "" : String("value" in a ? a.value : a.innerText || "").slice(0, 2000), coda: a.type === "password" ? "" : String("value" in a ? a.value : a.innerText || "").slice(-300), max: a.maxLength > 0 ? a.maxLength : 0,
-             errore: a.validationMessage ? sbaglio(a) : "", dal: attr(a, "min"), al: attr(a, "max"),
+             segreto: segreto(a), errore: a.validationMessage ? sbaglio(a) : "", dal: attr(a, "min"), al: attr(a, "max"),
              suggerisce: attr(a, "role") === "combobox" || !!attr(a, "aria-autocomplete") || !!attr(a, "aria-controls") || a.autocomplete === "off" || a.type === "search" };
   };
   const seleziona = () => {
@@ -552,24 +743,43 @@ _BASE_JS = r"""(() => {
   // L'avviso dei cookie: si dice di no da soli, con la scelta che lascia meno tracce. Mai «Accetta»: se un «no» non c'e' si lascia li'.
   const NO = /^(?:@COOKIE_NO@)[\s.!»>→✕×]*$/i;
   const cookie = () => {
-    const parla = (e) => /@PARLA_DI_COOKIE@/i.test((e.innerText || "").slice(0, 3000));
+    // Un avviso fatto di componenti uno dentro l'altro: da fuori il suo testo e' vuoto (iliad.it, 27/12/2026).
+    const suo = (e) => {
+      if ((e.innerText || "").trim().length > 40) return e.innerText.slice(0, 3000);
+      let t = "";
+      const giu = (x) => { for (const y of x.childNodes) { if (t.length > 3000) return; if (y.nodeType === 3) t += y.data + " "; else if (y.nodeType === 1 && !/^(?:STYLE|SCRIPT|TEMPLATE|NOSCRIPT)$/.test(y.tagName)) { if (y.shadowRoot) giu(y.shadowRoot); giu(y); } } };
+      if (e.shadowRoot) giu(e.shadowRoot);
+      giu(e);
+      return t;
+    };
+    const parla = (e) => /@PARLA_DI_COOKIE@/i.test(suo(e));
     const pulsanti = [];
-    ogni(document, (el) => { if (el.matches("button,a,[role=button],input[type=button],input[type=submit]") && NO.test(piano(el.innerText || el.value || attr(el, "aria-label")))) pulsanti.push(el); });
+    ogni(document, (el) => { if (el.matches("button,a,[role=button],input[type=button],input[type=submit]") && NO.test(scritta(el) || piano(el.value || attr(el, "aria-label")))) pulsanti.push(el); });
     for (const p of pulsanti) {
       if (!siVede(p)) continue;
       for (let e = su(p), i = 0; e && e !== document.documentElement && i < 14; e = su(e), i++) {
         const segno = (attr(e, "id") + " " + attr(e, "class") + " " + attr(e, "aria-label") + " " + attr(e, "role")).toLowerCase(), s = getComputedStyle(e);
         const intero = e === document.body && self !== top;  // un riquadro intero che parla solo di cookie
         if ((/cookie|consent|gdpr|\bcmp|privacy|didomi|onetrust|iubenda|usercentrics|dialog/.test(segno) || s.position === "fixed" || s.position === "sticky" || intero) && parla(e)) {
-          const n = piano(p.innerText || p.value || attr(p, "aria-label")); globalThis.__jackNo = new WeakRef(p); p.click(); return n;
+          const n = scritta(p) || piano(p.value || attr(p, "aria-label")); globalThis.__jackNo = new WeakRef(p); p.click(); return n;
         }
       }
     }
+    // «Chiudendo il banner restano solo i cookie tecnici»: la X vuol dire no, ed e' il sito a dirlo (Comune di Milano). Nei vecchi avvisi chiudere vuol dire si': quelli restano li'.
+    ogni(document, (el) => {
+      if (globalThis.__jackX || !el.matches("button,a,[role=button]") || !/^(?:x|×|✕|✖|(?:chiudi|close|cerrar|fermer|schließen|fechar)(?: .{0,30})?)$/i.test(piano(attr(el, "aria-label") || el.innerText || el.title)) || !siVede(el)) return;
+      for (let e = su(el), i = 0; e && e !== document.body && i < 8; e = su(e), i++) {
+        const frasi = suo(e).split(/(?<=[.!?])\s+|\n/).filter((f) => /\b(?:chiud\w+|clos(?:e|ing)|(?:sulla|la|su) ["«“]?[x×✕]\b)/i.test(f));
+        if (parla(e) && frasi.some((f) => /tecnic|necessar|senza (?:accettare|cookie|altri|tracciament)|in assenza di|rifiut|without accepting|essential/i.test(f)) && !frasi.some((f) => /acconsent|accett(?:i|a|erai|ate)\b|presti|agree|you accept|you consent/i.test(f))) { globalThis.__jackX = el; return; }
+      }
+    });
+    const x = globalThis.__jackX; globalThis.__jackX = null;
+    if (x) { globalThis.__jackNo = new WeakRef(x); x.click(); return piano(attr(x, "aria-label") || x.innerText || x.title); }
     return "";
   };
   // L'avviso a cui si e' risposto c'e' ancora? (certi siti lo tolgono dopo un secondo, altri ricaricano la pagina)
   const cookieVia = () => { const p = globalThis.__jackNo && globalThis.__jackNo.deref(); return !p || !p.isConnected || !siVede(p); };
-  return { elementi, quanti, testo, sorveglia, quiete, punto, cambi, novita, vivo, vai, sotto, diQui, campo, campoDi, attivo, seleziona, infondo, imposta, scegli, scorso, cookie, cookieVia, pdf };
+  return { chiusi, schiacciata, diChi, accanto, elementi, quanti, testo, sorveglia, quiete, punto, cambi, novita, vivo, vai, sotto, diQui, campo, campoDi, attivo, seleziona, infondo, imposta, scegli, scorso, cookie, cookieVia, pdf, bersaglio, colpito, arriva, coperchio, davantiA, dentroDi, diLato };
 })()""".replace("@COOKIE_NO@", avvisi.COOKIE_NO).replace("@PARLA_DI_COOKIE@", avvisi.PARLA_DI_COOKIE)
 
 
@@ -656,15 +866,19 @@ def staccato(testo: str, c_e: str, righe: bool = False) -> str:
     return " " + testo if not testo[:1].isdigit() and (" " in c_e.strip() or " " in testo.strip()) and re.search(r"[\d%€$£°)\]»\"”'’]$", ultima) else testo
 
 
+# Le funzioni di Jack in questa pagina: si creano una volta sola. Il numero cambia quando cambiano, se no in una pagina gia' aperta restavano quelle di prima.
+IN_PAGINA = f"globalThis.__jack28 || (globalThis.__jack28 = {_BASE_JS})"
+
+
 def chiama(che: str, *argomenti) -> str:
     """Una funzione di _BASE_JS da eseguire nella pagina. Il segno /*jack:…*/ serve a riconoscerla (e alle prove)."""
-    return (f"/*jack:{che}*/(() => {{ const J = globalThis.__jack25 || (globalThis.__jack25 = {_BASE_JS}); "
+    return (f"/*jack:{che}*/(() => {{ const J = {IN_PAGINA}; "
             f"return J.{che}({', '.join(json.dumps(a, ensure_ascii=False) for a in argomenti)}); }})()")
 
 
 def su_questo(che: str, quale: str) -> str:
     """Come «chiama», ma su un pezzo di pagina dato dal browser («this»), per Runtime.callFunctionOn. quale: come si passa da quello all'elemento."""
-    return f"function() {{ const J = globalThis.__jack25 || (globalThis.__jack25 = {_BASE_JS}), el = {quale}; return el ? J.{che}(el) : null; }}"
+    return f"function() {{ const J = {IN_PAGINA}, el = {quale}; return el ? J.{che}(el) : null; }}"
 
 
 # ------------------------------------------------------------------ dall'elenco della pagina al testo per Jack
@@ -675,9 +889,20 @@ def visibile(testo) -> str:
     return t if t.isascii() else "".join(c for c in t if unicodedata.category(c) != "Cf")
 
 
+def _senza_accenti(t: str) -> str:
+    return "".join(c for c in unicodedata.normalize("NFKD", t) if not unicodedata.combining(c))
+
+
+_ricordati = functools.lru_cache(maxsize=4096)(_senza_accenti)
+
+
+def senza_accenti(t: str) -> str:
+    """Gli stessi nomi si rileggono migliaia di volte per scegliere un passo (27/12/2026: su una pagina grande il server restava fermo piu' di un secondo): quelli corti si tengono."""
+    return t if t.isascii() else _ricordati(t) if len(t) < 300 else _senza_accenti(t)
+
+
 def piano(testo) -> str:
-    t = unicodedata.normalize("NFKD", visibile(testo)).lower()
-    return " ".join("".join(c for c in t if not unicodedata.combining(c)).split())
+    return " ".join(senza_accenti(visibile(testo)).lower().split())
 
 
 def nome_pulito(nome) -> str:
@@ -716,6 +941,29 @@ def si_sceglie(voci, dentro="", quanto: int = 220) -> str:
     return " (si sceglie tra: " + ", ".join(dette) + (f" e altre {len(voci) - len(dette)}" if len(voci) > len(dette) else "") + ")" if dette else ""
 
 
+# Il numero della carta, il CVV e i codici per SMS li scrive l'utente nella pagina dove lavora Jack, e finivano nell'elenco che va all'AI (27/12/2026). Il valore vero resta sul PC, dove
+# serve ai confronti: qui si decide solo che cosa se ne dice. Non sono password: un PIN dettato in chat Jack deve poterlo scrivere.
+NASCOSTO = "già scritto, nascosto"
+_CODICE_ARRIVATO = re.compile(r"(?i)\bcod\w*\b.{0,30}\bsms\b|\bsms\b.{0,30}\bcod|\bcodice (?:di |per la )?(?:verifica|autorizza\w+|temporaneo|usa e getta)\b|\b(?:verification|security|authentication|one[- ]time|login) (?:code|pass)|"
+                              r"(?:best[äa]tigungs|verifizierungs|sicherheits)code|\bcode de (?:v[ée]rification|s[ée]curit[ée])|\bc[óo]digo de (?:verifica|seguri|segurança)")
+# Questi nomi li hanno anche il codice di una prenotazione o di uno sconto: valgono solo con dentro da quattro a otto cifre, e nient'altro.
+_FORSE_ARRIVATO = re.compile(r"(?i)\b(?:inseri(?:sci|re)|digitar?e?|immett(?:i|ere)|scriv(?:i|ere)) (?:qui )?(?:il )?(?:tuo )?codice\b(?=\W*$|\W+(?:che (?:hai|ti|abbiamo|è)|qui)\b)|\bcodice (?:a |di )?\d cifre\b|"
+                             r"\bcodice (?:di conferma|(?:di |d['’])accesso|(?:appena )?(?:ricevuto|arrivato|inviato|mandato))\b|\benter (?:the |your )?code\b(?=\W*$|\W+(?:we|you|sent|from|here)\b)|"
+                             r"\bconfirmation code\b|\b\d[- ]digit code\b|\bcode (?:de confirmation|re[çc]u|à \d chiffres)\b|\bc[óo]digo de (?:confirma|\d d[íi]gitos)|\b\d-stellige\w? code\b")
+_UNA_CARTA = re.compile(r"4(?:\d{12}|\d{15}|\d{18})|(?:5[0-8]|2[2-7]|35|6\d)\d{14}|3[47]\d{13}|3(?:0[0-5]|[689]\d)\d{11}")   # come cominciano e quanto sono lunghe: un IMEI o un ordine non lo sono
+
+
+def _e_una_carta(valore: str) -> bool:
+    cifre = re.sub(r"[\s.-]", "", valore)
+    return bool(_UNA_CARTA.fullmatch(cifre)) and sum(sum(divmod(int(c) * (1 + i % 2), 10)) for i, c in enumerate(reversed(cifre))) % 10 == 0
+
+
+def detto(e: dict) -> str:
+    """Quello che c'e' in un campo come lo si puo' dire: carte e codici no, si dice solo che c'e' qualcosa."""
+    v, n = str(e.get("v") or ""), str(e.get("n") or "")
+    return NASCOSTO if v and (e.get("segreto") or SEGRETO.search(n) or _CODICE_ARRIVATO.search(n) or re.fullmatch(r"(?:\d[ -]?){4,8}", v) and _FORSE_ARRIVATO.search(n) or _e_una_carta(v)) else v
+
+
 def riga(numero: int, e: dict, nuovo: bool = False, quanto: int = 220) -> str:
     r = f"{numero}. {e.get('t')}: {e.get('n') or '(senza nome)'}"
     if e.get("g"):
@@ -724,9 +972,9 @@ def riga(numero: int, e: dict, nuovo: bool = False, quanto: int = 220) -> str:
         r += f" (costa {e['e']})"
     if e.get("s"):
         r += f" ({e['s']})"
-    if e.get("v"):
-        r += f" (contiene «{e['v']}»)"
-    r += si_sceglie(e.get("o"), e.get("v"), quanto)
+    if dentro := detto(e):
+        r += f" (contiene «{dentro}»)"
+    r += si_sceglie(e.get("o"), dentro, quanto)
     if e.get("u"):
         r += f" → {e['u']}"
     return r + (" [password]" if e.get("p") else "") + (" [cursore qui]" if e.get("c") else "") + (" [nuovo]" if nuovo else "")
@@ -902,7 +1150,12 @@ _NON_RICHIESTO = re.compile(r"(?i)newsletter|iscri[vz]|abbonat|subscri|sign ?up|
                             r"scaric\w* (?:la |l['’]|la nostra |l['’]a)?app|\b(?:our|the|nostra|unsere|notre|nuestra|nosso) app\b|\bapp\b.{0,30}(?:gratis|free|download|scaric|install)|(?:download|get|install)\b.{0,20}\bapp\b|"
                             r"notific|benachrichtig|уведомл|bildirim|powiadom|通知|sondaggi|survey|umfrage|enqu[êe]te|encuesta|pesquisa|feedback|anket|опрос|"
                             r"pubblicit|advert|sponsor|werbung|publicit|anuncio|реклам|reklam|free trial|prova gratuita|gratis testen|essai gratuit")
-_TOGLIE_DI_MEZZO = re.compile(r"(?i)^(?:[x×✕✖⨯✗✘]|minimi[sz]e|minimizza|riduci|collapse|comprimi|nascondi|hide|dismiss|ausblenden|masquer|réduire|ocultar|minimizar|recolher)$")
+_TOGLIE_DI_MEZZO = re.compile(r"(?i)^(?:[x×✕✖⨯✗✘]|minimi[sz]e|minimizza|riduci|collapse|comprimi|nascondi|hide|dismiss(?: .{2,40})?|ignora(?: .{2,50})?|ignore(?: .{2,40})?|ausblenden|masquer|réduire|ocultar|minimizar|recolher)$")
+
+
+def non_richiesto(testo) -> bool:
+    """Donazioni, newsletter, sconti, «scarica l'app»: quello che un sito mette davanti senza che nessuno l'abbia chiesto."""
+    return bool(_NON_RICHIESTO.search(str(testo or "")))
 
 
 def da_chiudere(dati: dict, parole=(), gia=()) -> dict | None:
@@ -987,14 +1240,14 @@ def differenze(prima: dict | None, dopo: dict, novita: dict | None = None) -> li
     for e in a:
         da.setdefault(firma(e), []).append((e.get("s") or "", e.get("v") or ""))
     for e in b:
-        a_.setdefault(firma(e), []).append((e.get("s") or "", e.get("v") or ""))
+        a_.setdefault(firma(e), []).append((e.get("s") or "", e.get("v") or "", detto(e)))
     for k in da.keys() & a_.keys():
         if len(da[k]) != len(a_[k]):
             continue
-        for (s0, v0), (s1, v1) in zip(da[k], a_[k]):
+        for (s0, v0), (s1, v1, si_dice) in zip(da[k], a_[k]):
             chi = f"«{str(k[1])[:50] or 'senza nome'}»" + (f" (di: {k[2][:40]})" if k[2] else "")
             if v0 != v1:
-                out.append(f"{chi} ora " + (f"contiene «{v1}»" if v1 else "e' vuoto"))
+                out.append(f"{chi} ora " + (f"contiene «{si_dice}»" if v1 else "e' vuoto"))
             if s0 != s1:
                 out.append(f"{chi} ora e' {s1 or 'come normale'}")
     ca, cb = Counter(firma(e) for e in a), Counter(firma(e) for e in b)
@@ -1131,6 +1384,16 @@ _ALTRO = re.compile(r"\b(?:tutt[oaie]|ogni|chiunque|all|every\w*|alles?|allen|je
                     r"annull\w*|disattiv\w*|sospend\w*|cancel\w*|undo|abort|disable|stop|abbrech\w*|ruckgangig|desactiv\w*|desativ\w*|anula\w*)\b")
 _SALVA = re.compile(r"(?:salva|save|speichern|enregistrer|guardar|salvar)")
 _CON_NOME = re.compile(r"\b(?:nome|copia|modello|as|copy|template|unter|kopie|sous|copie|como)\b")
+
+
+def distrugge(nome) -> bool:
+    """«Elimina», «Svuota il cestino», «Disdici»: un pulsante cosi' lo preme l'utente."""
+    return bool(_DISTRUGGE.search(corto(nome)))
+
+
+def comincia_col_togliere(nome) -> bool:
+    """«Elimina metodo di pagamento», «Annulla ordine»: la prima parola dice che toglie, qualunque cosa venga dopo."""
+    return bool(re.match(r"(?:annull|chiud|disattiv|revoc|cancel|close|kundig|stornier|annuler|anular)\w*\b", n := corto(nome)) or _DISTRUGGE.match(n))
 
 
 def un_altra_azione(nome, voluto, tipo="") -> bool:

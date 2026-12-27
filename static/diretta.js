@@ -108,15 +108,16 @@
 
   function gestisci(e) {
     window.StatoChat?.arriva(e); // il segno nel menu: al lavoro, finita, tocca a te
-    if (madre && inviandoOra && e.c === conversazioneAttivaId && !["fine", "attesa-chiusa", "opera", "corretta"].includes(e.t)) return; // la risposta che questa pagina sta gia' ricevendo
+    if (madre && inviandoOra && chatSeguita !== e.c && e.c === conversazioneAttivaId && !["fine", "attesa-chiusa", "opera", "corretta"].includes(e.t)) return; // la risposta che questa pagina sta gia' ricevendo
     switch (e.t) {
       case "pronto": return suPronto(e);
       case "inizio": return suInizio(e);
       case "testo": case "reset": case "stato": case "schermo": return suPezzo(e);
+      case "file-pc": case "comando-pc": case "anteprima": case "editor": case "sezione": case "attivita": return suPannello(e);
       case "fine": return suFine(e);
       case "corretta": return suCorretta(e); // Jack ha riletto una sua risposta e c'era un errore
       case "elenco": return elencoPresto();
-      case "risveglio": return risvegliaJack(e.c); // un programma in sottofondo e' finito (veglia.py)
+      case "risveglio": window.dispatchEvent(new Event("jack-attivita")); return risvegliaJack(e.c); // un programma in sottofondo e' finito (veglia.py)
       case "attesa": return window.Attese?.arriva(e); // Jack ha bisogno di te: un permesso, il PIN, una scelta (attese.js)
       case "attesa-chiusa": return window.Attese?.chiusa(e);
       case "opera": return window.JackOpera?.arriva(e); // un sito o un'app: finito, cambiato, o qualcuno ha prenotato (opera.js)
@@ -164,6 +165,13 @@
     recenti = recenti.filter((x) => adesso - x.quando < 15000).slice(-400);
     // Una risposta nella chat aperta qui che non si sta seguendo (connessione arrivata a meta'): si comincia.
     if (e.c === conversazioneAttivaId && !inviandoOra && chatSeguita !== e.c) seguiRispostaInCorso(e.c);
+  }
+
+  // Il pannello di Jack Code: gli stessi avvisi che dal suo invio ha gia' la pagina che ha scritto (chat-invio.js).
+  function suPannello(e) {
+    if (e.c !== conversazioneAttivaId || (inviandoOra && chatSeguita !== e.c)) return;
+    if (chatSeguita !== e.c) seguiRispostaInCorso(e.c);
+    window.dispatchEvent(new CustomEvent("jack-" + e.t, { detail: e.d }));
   }
 
   function suFine(e) {
@@ -215,7 +223,9 @@
     const msgs = dati.messages || [];
     const ultima = Array.from(messaggiEl.querySelectorAll(".riga[data-indice]")).pop();
     const uguale = msgs.length === numMessaggi && (!msgs.length || Number(ultima?.dataset.indice) === msgs.length - 1);
-    if (!uguale) apriConversazione(conv);
+    if (uguale) return;
+    apriConversazione(conv);
+    window.dispatchEvent(new Event("jack-seguita")); // e il pannello di Jack Code si rimette in pari
   }
 
   // --- La risposta seguita in diretta (la usa seguiRispostaInCorso in chat-invio.js) ---------------------------
@@ -336,6 +346,7 @@
       }),
       concludi: () => concludi(h),
       chiudi: () => {
+        finisci(h); // chi aspettava riparte adesso
         if (seguita === h) seguita = null;
         if (h.vista.riga && !h.vista.riga._definitiva) h.vista.riga.remove();
       },

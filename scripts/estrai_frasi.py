@@ -264,6 +264,9 @@ def frasi() -> list[str]:
     # I nomi delle due chat che ogni Team ha da subito: li scrive il server (app/team_chat.py).
     for s in ("Tutto il Team", "Bacheca"):
         aggiungi(s)
+    # La guida che mostra dove cliccare: le nuvolette nei siti e che cosa dice Jack in chat (guida.py), le icone (guida_strade.py), i posti di Jack (guida_pulsanti.py).
+    for s in _guida():
+        aggiungi(s)
     # Le risposte del PC che nominano uno strumento («usa pc_finestre») le legge solo il modello, mai l'utente.
     return sorted(s for s in trovate if not re.search(r"\bpc_[a-z]+|\besegui_comando\b", s))
 
@@ -301,6 +304,25 @@ def _accesso(codice: str) -> set[str]:
     return fuori
 
 
+def _guida() -> set[str]:
+    import ast
+    fuori = {*_tabella("guida.py", "FRASI").values(), *_tabella("guida.py", "DICE").values(), *(_tabella("guida.py", n) for n in ("MOSTRAMI", "RIPRENDI", "NON_ORA", "NESSUNA"))}
+    fuori |= {v[1] for v in _tabella("guida_strade.py", "ICONE")}
+    fuori |= {*_tabella("guida_pulsanti.py", "PAROLE").values(), *_tabella("guida_pulsanti.py", "ALTRIMENTI").values(), _tabella("guida_pulsanti.py", "SEGUI"), _tabella("guida_pulsanti.py", "VUOI"), "Si cambia da qui"}
+    albero = ast.parse((RADICE / "app/guida_pulsanti.py").read_text(encoding="utf-8"))
+    fisse = {n.targets[0].id: n.value.value for n in albero.body if isinstance(n, ast.Assign) and isinstance(n.value, ast.Constant) and isinstance(n.targets[0], ast.Name)}
+
+    def testo(n) -> str:   # "…" oppure _SUE + "…"
+        if isinstance(n, ast.BinOp):
+            return testo(n.left) + testo(n.right)
+        return fisse.get(n.id, "") if isinstance(n, ast.Name) else n.value if isinstance(n, ast.Constant) and isinstance(n.value, str) else ""
+    quali = {"Posto": (2,), "Passo": (1, 2), "_in": (1, 2), "_riga": (1, 2), "_gruppo": (1,), "_azione": ()}
+    for n in ast.walk(albero):
+        if isinstance(n, ast.Call) and (posti := quali.get(getattr(n.func, "id", ""))) is not None:
+            fuori |= {testo(a) for i, a in enumerate(n.args) if i in posti} | {testo(k.value) for k in n.keywords if k.arg in ("testo", "perche", "dice")}
+    return {s for s in fuori if s}
+
+
 def _domande(codice: str) -> set[str]:
     """Le domande coi pulsanti che Jack fa mentre lavora (attese.py: la qualita' di un disegno): titolo, nota e risposte."""
     import ast
@@ -321,6 +343,8 @@ def _tabella(file: str, nome: str) -> dict:
     for n in ast.parse((RADICE / "app" / file).read_text(encoding="utf-8")).body:
         if isinstance(n, ast.Assign) and any(getattr(t, "id", "") == nome for t in n.targets):
             return ast.literal_eval(n.value)
+        if isinstance(n, ast.Assign) and isinstance(n.value, ast.Tuple) and nome in (insieme := [getattr(x, "id", "") for t in n.targets if isinstance(t, ast.Tuple) for x in t.elts]):   # A, B = "…", "…"
+            return ast.literal_eval(n.value.elts[insieme.index(nome)])
     raise SystemExit(f"{nome} non c'e' piu' in app/{file}: aggiorna scripts/estrai_frasi.py")
 
 
