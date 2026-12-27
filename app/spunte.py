@@ -201,6 +201,9 @@ def cambiate(stato: dict, chi: tuple, elenco: dict, detto, nominate) -> list[str
 _AL_POSTO = re.compile(r"\b(?:invece (?:di|del\w{0,2}|che)|al posto (?:di|del\w{0,2})|prima (?:era\w*|c'era\w*|aveva)|instead of|rather than|statt|anstatt|anstelle|au lieu d\w{0,2}|en (?:vez|lugar) de|em vez d\w)\b[^()\n]{0,200}")
 
 
+_AL_POSTO_DI = re.compile(r"\s{0,3}[(,:-]{0,2}\s{0,3}(?:al posto d|invece d|instead of\b|anstelle\b|statt\b|anstatt\b|au lieu d|en (?:vez|lugar) de|em vez d)")
+
+
 def _com_era(frase: str, posti: list) -> list:
     """«Senza latte, Senza frutta secca (invece di Senza uova, Senza frutta secca)»: la seconda «Senza frutta secca» racconta com'era, e la frutta secca c'e' ancora. Presa per tolta, l'app l'ha fatta togliere davvero (AI vera, 27/12/2026)."""
     vecchi = [m.span() for m in _AL_POSTO.finditer(frase)]
@@ -222,6 +225,9 @@ def dette(risposta, nomi) -> dict[str, bool]:
         ultima, usato = None, 0
         for i, (da, a, n) in enumerate(posti):
             prima, dopo = frase[max(usato, posti[i - 1][1] if i else 0):da], frase[a:posti[i + 1][0] if i + 1 < len(posti) else len(frase)]
+            if _AL_POSTO_DI.match(dopo):   # «Senza latte (al posto di Senza uova)»: c'e' lei
+                fuori[n] = ultima = True
+                continue
             if (m := _COM_E.match(dopo)) and not (i + 1 < len(posti) and _E_POI.match(dopo[m.end():])):   # «Senza latte spuntata e Senza uova non spuntata»: lo dice subito dopo il nome
                 fuori[n] = ultima = bool(m["si"]) != bool(m["non"])
                 usato = a + m.end()

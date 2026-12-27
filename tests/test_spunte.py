@@ -249,6 +249,8 @@ DIETE = ["senza latte", "senza uova", "senza frutta secca", "senza glutine"]
 for detto in ('la dieta ora è "Senza latte, Senza frutta secca" (invece di "Senza uova, Senza frutta secca").', "Adesso ha «Senza latte» e «Senza frutta secca» al posto di «Senza uova» e «Senza frutta secca».", "It now has Senza latte, Senza frutta secca instead of Senza uova, Senza frutta secca"):
     d_ = S.dette(detto, DIETE)
     ver(d_.get("senza frutta secca") is not False and d_.get("senza uova") is False, f"la frutta secca c'e' ancora: «{detto[:60]}»", d_)
+d_ = S.dette('La scheda ora mostra "Senza latte" (al posto di "Senza uova") e "Senza frutta secca" è spuntata.', DIETE)
+ver(d_ == {"senza latte": True, "senza uova": False, "senza frutta secca": True}, "«Senza latte (al posto di Senza uova)»: c'e' il latte, non le uova", d_)
 giusta = {"spunte_salvate": [{"senza latte": ("Senza latte", True), "senza uova": ("Senza uova", False), "senza frutta secca": ("Senza frutta secca", True)}]}
 ver(S.manca(giusta, 'Ho sistemato la scheda: la dieta ora è "Senza latte, Senza frutta secca" (invece di "Senza uova, Senza frutta secca").', RIVA) == "", "la scheda e' giusta: non si dice niente")
 EL_ = {1: ("casella", "Senza latte", "spuntata"), 2: ("casella", "Senza uova", "spuntata"), 3: ("casella", "Senza frutta secca", "spuntata"), 4: ("pulsante", "Salva scheda", "")}
