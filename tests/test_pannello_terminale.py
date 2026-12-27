@@ -93,7 +93,14 @@ uno("#novita")?.remove();
 document.documentElement.dataset.animazioni = "off";
 const pan = uno("#pannello-pc"), campoT = pan.querySelector(".pt-riga input"), uscita = pan.querySelector(".pt-uscita"), stop = pan.querySelector(".pt-stop"), segno = pan.querySelector(".pt-riga span");
 const entra = async (id, chat) => { conversazioneAttivaId = chat; window.dispatchEvent(new CustomEvent("jack-progetto", { detail: { id, nome: id, luogo: { pc: "p1", pc_nome: "PC", cartella: DI[id], tipo: "cartella" } } })); renderizzaConversazioni(); await pausa(150); };
-const apri = async (v) => { pan.dispatchEvent(new CustomEvent("mostra-vista", { detail: v })); await pausa(150); };
+const apri = async (v) => { // dal menu delle sezioni, come chi usa Jack
+  if (pan.hidden || !pan.querySelector(`.selezionato [data-vista="${v}"]`)) {
+    uno("#btn-pannello-pc").click();
+    await finche(() => uno("#menu-contestuale .voce-menu"));
+    tutti("#menu-contestuale .voce-menu").find((b) => b.textContent.trim() === { terminale: "Terminale", attivita: "Attività in background", anteprima: "Browser" }[v]).click();
+  }
+  await pausa(150);
+};
 const scrivi = (t) => { campoT.value = t; pan.querySelector(".pt-riga").requestSubmit(); };
 const scritto = () => uscita.textContent, quante = (s, che = scritto()) => che.split(s).length - 1;
 const libero = async () => { await pausa(100); return finche(() => stop.hidden, 15000); };
