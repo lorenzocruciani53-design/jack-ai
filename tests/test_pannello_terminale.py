@@ -649,6 +649,21 @@ for (const [come, fai] of [["finisce da solo", (n) => { PC.prog[n].finisce(0); S
   ver(await finche(() => conta() === "", 2000) && era === "1", `un programma di Jack: ${come}, e il numero scende`, [era, conta()]);
 }
 
+// Due siti uguali da cartelle diverse: si sa quale si ferma
+await entra("s1", "T14");
+await apri("terminale");
+scrivi("cd sotto && npm run dev");
+await finche(() => !stop.hidden);
+pan.querySelector(".pt-schede > .icona-azione").click();
+scrivi("npm run dev");
+await finche(() => !stop.hidden);
+await apri("attivita");
+await pausa(500);
+const sottoNome = [...pan.querySelectorAll(".pa-voce")].filter((x) => x.querySelector(".pa-nome").textContent === "npm run dev").map((x) => x.querySelector(".pa-sotto").textContent.replace(/\d+ s/, "N s"));
+ver(sottoNome.join("|") === "In corso · N s|In corso · N s · sotto", "due «npm run dev» accesi in cartelle diverse si distinguono", sottoNome);
+Object.values(PC.prog).filter((p) => p.chat === "T14").forEach((p) => p.accesa && p.finisce(0));
+await apri("terminale");
+
 // ---- comandi che scrivono molto, e barre che avanzano
 await entra("s1", "T11");
 inputEl.focus();

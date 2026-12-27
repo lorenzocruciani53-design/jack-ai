@@ -6256,7 +6256,8 @@ SEZIONI = {"modifiche": "Modifiche", "terminale": "Terminale", "attivita": "Atti
 def _detto_acceso(e: dict) -> str:
     """Com'e' un programma in sottofondo, per Jack."""
     come = "acceso" if e.get("accesa") else "fermato" if e.get("fermata") else f"finito con codice {e.get('codice')}"
-    righe = [f"Programma {e.get('n')} ({str(e.get('comando') or '')[:120]}): {come}, da {e.get('secondi')} secondi."]
+    dove = f", nella cartella {e['cartella']}" if e.get("cartella") else ""   # se no due «npm run dev» sono uguali
+    righe = [f"Programma {e.get('n')} ({str(e.get('comando') or '')[:120]}{dove}): {come}, da {e.get('secondi')} secondi."]
     if e.get("accesa") and e.get("indirizzo"):
         righe.append(f"Risponde su {e['indirizzo']}: per provarlo aprilo con pc_browser_apri.")
     if testo := str(e.get("testo") or "").strip():

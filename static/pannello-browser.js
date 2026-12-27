@@ -564,12 +564,13 @@ window.PannelloCode = (function () {
     window.addEventListener("jack-invio-finito", () => { if (attivita.some((a) => a.accesa)) caricaAttivita(); }); // Jack puo' averne fermato uno
     // Si vede subito che si sta fermando: col PC lontano la risposta arriva anche dopo 15 secondi. E se non riesce si dice perche'.
     async function ferma(n, di) {
+      const sue = terminali.filter((t) => t.n === n); // intanto puoi passare a un'altra sessione, magari su un altro PC coi suoi numeri
       fermando.add(n);
       disegnaT();
       disegnaA();
       const r = await editor("attivita_ferma", { numero: n }, di).catch(() => null), frase = r?.ok ? "" : await perche(r);
       fermando.delete(n);
-      if (r?.ok) terminali.forEach((t) => { if (t.n === n) t.finito = true; }); // sta finendo: la riga scritta adesso e' gia' il comando dopo
+      if (r?.ok) sue.forEach((t) => { if (t.n === n) t.finito = true; }); // sta finendo: la riga scritta adesso e' gia' il comando dopo
       if (frase && !/non c'è più/.test(frase)) avviso(frase);
       disegnaT();
       disegnaA();
@@ -590,7 +591,7 @@ window.PannelloCode = (function () {
       vistaA.replaceChildren(...attivita.map((a) => {
         const stato = a.accesa ? "accesa" : a.fermata ? "fermata" : a.codice ? "errore" : "finita";
         const b = el("div", `pa-voce ${stato}`, `<span class="pa-punto"></span><div class="pa-testi"><div class="pa-nome" data-no-traduci>${esc(a.comando)}</div>
-          <div class="pa-sotto"><span>${a.accesa && fermando.has(a.n) ? "Si sta fermando" : { accesa: "In corso", fermata: "Fermato", errore: "Finito con un errore", finita: "Finito" }[stato]}</span> · <span data-no-traduci>${durata(a.secondi)}</span></div>
+          <div class="pa-sotto"><span>${a.accesa && fermando.has(a.n) ? "Si sta fermando" : { accesa: "In corso", fermata: "Fermato", errore: "Finito con un errore", finita: "Finito" }[stato]}</span> · <span data-no-traduci>${durata(a.secondi)}</span>${a.cartella ? ` · <span data-no-traduci title="${esc(a.cartella)}">${esc(a.cartella.split(/[\\/]/).filter(Boolean).at(-1))}</span>` : ""}</div>
           ${a.ultima ? `<div class="pa-ultima" data-no-traduci>${esc(a.ultima)}</div>` : ""}</div><div class="pa-azioni"></div>`);
         const azioni = b.querySelector(".pa-azioni"), metti = (icona, tip, fai) => {
           const x = el("button", "icona-azione", icona);

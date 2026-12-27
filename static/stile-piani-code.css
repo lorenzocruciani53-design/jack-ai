@@ -747,7 +747,7 @@ body.app-code.code-home #btn-nuova-chat-header { display: none; }
 .pa-testi { flex: 1; min-width: 0; }
 .pa-nome, .pa-ultima { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--font-codice); }
 .pa-nome { font-size: 0.85em; font-weight: 600; }
-.pa-sotto { margin-top: 2px; color: var(--muto); font-size: 0.8em; }
+.pa-sotto { margin-top: 2px; color: var(--muto); font-size: 0.8em; overflow-wrap: anywhere; }
 .pa-ultima { margin-top: 5px; color: var(--muto); font-size: 0.78em; }
 .pa-azioni { flex: none; display: flex; }
 html[data-animazioni="off"] :is(.pb-casa, .pb-scheda.carica .pb-icona::after) { animation: none; }
