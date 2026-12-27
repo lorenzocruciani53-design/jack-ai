@@ -4,7 +4,7 @@ import time
 import casa_finta as H  # noqa: F401, I001 - per prima: vuota le chiavi
 from casa_finta import fine, ver
 
-from app import al_posto_suo as A, mai_cominciato as M
+from app import al_posto_suo as A, guida as D, mai_cominciato as M
 
 
 def stato(chiesto: str, **altro) -> dict:
@@ -25,6 +25,14 @@ for chiesto in ("Spiegami come ci si iscrive su camminata-verdolini.test", "Come
 ver(M.spiega(stato(PENSACI, sul_pc=False), PASSI) == "", "col PC spento spiegare e' l'aiuto giusto")
 ver(M.spiega(stato(PENSACI, fatti_pc=[("pc_browser_apri", "{}", "Aperto")]), PASSI) == "", "ha gia' lavorato sul computer: parlano gli altri controlli")
 ver(M.spiega(stato(PENSACI), "Vi ho cercato le quote: 12 € a testa.\n1. Renzo\n2. Nina\n3. Elio") == "", "un elenco qualsiasi non e' una spiegazione")
+ver(M.spiega(stato(PENSACI, pagamento="paga"), PASSI) != "", "«si paga meno in tre» non e' un pagamento da fare")
+ver(M.spiega(stato("Pagami la bolletta su camminata-verdolini.test", pagamento="paga"), PASSI) == "", "i pagamenti li fa l'utente: i passi sono l'aiuto giusto")
+
+# --- e la guida «clicca qui» non parte, se lo deve fare Jack
+for chiesto in (PENSACI, "Devo prenotare su camminata-verdolini.test, come si fa? Fallo tu.", "Come mi iscrivo su camminata-verdolini.test? Pensaci tu."):
+    ver(D.chiede(chiesto) is None, f"lo deve fare Jack: {chiesto[:60]}", D.chiede(chiesto))
+for chiesto in ("Come si fa a disdire Netflix?", "Come mi iscrivo su camminata-verdolini.test?", "Guidami su Netflix per cambiare la password", "Non farlo tu, fammi vedere dove clicco per disdire Netflix", "Come si fa a disdire Netflix? Voglio farlo io, non pensarci tu"):
+    ver(D.chiede(chiesto) is not None, f"qui la guida serve: {chiesto}")
 t0 = time.time()
 for lungo in ("1. apri " * 9000, "1. \n" * 20000, "- poi " * 9000, " " * 60000, "1. a b c d " * 8000):
     M.spiega(stato(PENSACI), lungo), M.spiega(stato(lungo), PASSI)

@@ -14,7 +14,7 @@ from __future__ import annotations
 import json
 import re
 
-from . import al_posto_suo, azioni_pc, controllo_finale, elenco_visto, estranei, fatto_lingue, in_italiano, la_sua_riga, lavoro_pc, non_trovato, pc_pagina, quello_giusto, vuole_fare
+from . import al_posto_suo, azioni_pc, controllo_finale, elenco_visto, estranei, fatto_lingue, guida, in_italiano, la_sua_riga, lavoro_pc, non_trovato, pc_pagina, quello_giusto, vuole_fare
 from .quale_riga import liscio
 
 _I = re.IGNORECASE
@@ -270,14 +270,17 @@ _VUOLE_IMPARARE = re.compile(r"\b(?:spiega\w{0,4}|insegna\w{0,4}|guidami|mostram
                              r"lo faccio io|faccio (?:da solo|da sola|io)|voglio farlo io|explain|teach|show me how|how (?:do|can|to)|step by step|erkl[äa]r\w{0,3}|zeig mir|wie (?:kann|mache)|explique\w{0,3}|comment (?:faire|puis)|expl[ií]ca\w{0,3}|c[oó]mo (?:puedo|se hace|hago)|como (?:posso|fa[çc]o))\b", _I)
 
 
+_DA_PAGARE = re.compile(r"(?<!\bsi )\b(?:paga(?:mi|re|la|lo|li|le|rmi|rla|rlo)?|compra\w{0,5}|acquista\w{0,5}|ordina\w{0,4}|bonific\w{1,4}|disdi\w{0,5}|ricarica\w{0,4}|versa\w{0,4})\b", _I)   # questi li fa l'utente: qui i passi sono l'aiuto giusto
+
+
 def spiega(stato: dict, risposta) -> str:
     """«Ecco come fare per iscrivervi: 1. Apri il browser…», a chi ha detto «io mi ci perdo, pensaci tu» (27/12/2026). Il computer e' li', e non ha toccato niente. Due volte al massimo; se c'e' un sito lo apre l'app."""
-    if not isinstance(risposta, str) or not stato.get("sul_pc") or stato.get("spiega_e_basta", 0) >= 2 or any(stato.get(k) for k in ("schermo_fermato", "detto_no", "concluso", "pagamento", "programma_che_manca")) or stato.get("modo") == "piano":
+    if not isinstance(risposta, str) or not stato.get("sul_pc") or stato.get("spiega_e_basta", 0) >= 2 or any(stato.get(k) for k in ("schermo_fermato", "detto_no", "concluso", "programma_che_manca")) or stato.get("modo") == "piano":
         return ""
     if len(_UN_PASSO.findall(risposta[:6000])) < 3 or not _mai_toccato_niente(stato) or _consegna(stato, risposta):
         return ""
     chiesto = estranei.chiesto(stato)
-    if not (frase := vuole(chiesto)) or _VUOLE_IMPARARE.search(chiesto[:3000]):
+    if not (frase := vuole(chiesto)) or _VUOLE_IMPARARE.search(chiesto[:3000]) and not guida.lo_vuole_fatto(chiesto[:3000]) or stato.get("pagamento") and _DA_PAGARE.search(chiesto[:3000]):
         return ""
     stato["spiega_e_basta"] = stato.get("spiega_e_basta", 0) + 1
     primo = ""
