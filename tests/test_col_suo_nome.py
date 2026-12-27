@@ -124,4 +124,76 @@ ver(not altra.get("voci_lette"), "una pagina che non si chiama come il link prem
 pulita()
 r, volte = jack(CANI, [("pc_foglio", {"file": "Documenti/Canile.xlsx", "che": "aggiungi", "righe": SENZA_NOME})], "Fatto: il foglio Canile.xlsx è nei Documenti.")
 ver((DOC / "Canile.xlsx").is_file() and "Foglio Excel creato" in str(volte[1][-1]["content"]), "in una chat intera: il foglio che non c'era nasce al primo colpo", ([p.name for p in DOC.iterdir()], str(volte[1][-1]["content"])[:300]))
+
+# ---- «Metti questi due in un Excel dei soci che ho sul desktop»: quel foglio c'e' gia'. L'AI lo chiamava «soci.xlsx», il PC non lo trovava, e accanto a «elenco soci.xlsx» ne nasceva un altro coi due nomi (27/12/2026)
+for frase in ("Metti questi due in un Excel dei soci che ho sul desktop: Verdolini Dino 333 5550104, Verdolini Elsa 333 5550105.", "segna le ore di oggi in un file Excel, quello dei turni",
+              "inserisci le spese di oggi in un foglio excel chiamato spese 2026 che sta nei documenti", "metti i numeri di telefono in una tabella Excel che mi ha mandato Verdolini", "mettili in un Excel che si trova nei documenti",
+              "mettili in un Excel, quello che ho sul desktop", "Inserisci Verdolini Dino e Verdolini Elsa in un foglio Excel che si chiama soci.xlsx, è sul desktop.", "metti tutto in un foglio Excel, soci.xlsx, che ho sul desktop",
+              "copia la tabella in un Excel di mia moglie, sta sul desktop", "segnami la spesa di oggi in un Excel, il solito", "inseriscili in una tabella excel: quella dei soci", "mettili in un Excel dei soci che ho già",
+              "copiale in un foglio Excel della palestra che c'è sul desktop", "segnale in un file excel delle presenze che abbiamo sul computer", "mettili in un Excel che mi hai fatto ieri",
+              "put these names into an Excel file called members.xlsx that is on my desktop", "mettili in un Excel, che ho sul desktop", "mettili in un foglio Excel, soci.xlsx, sta sul desktop",
+              "mettili in un Excel dei turni che ho nella cartella Lavoro", "Segna questi due nuovi soci in un file Excel, quello dei soci, sta sul desktop: Verdolini Dino 333 5550104."):
+    ver(not C.da_creare(frase), f"quel foglio c'e' gia', anche con «che ho» piu' in la': «{frase[:70]}»")
+for frase in ("Metti in un Excel le spese che ho fatto a dicembre", "Mettimi in un foglio Excel tutti i clienti che abbiamo", "metti in un Excel quello che c'è scritto in questi PDF", "Mettimi in un foglio Excel nomi e telefoni che trovi nei documenti",
+              "metti in un Excel i dati che mi ha mandato Verdolini", "raccogli in un foglio Excel dei dati che trovi nei PDF della cartella Fatture", "metti in un Excel dei file che ho sul desktop",
+              "Mettimi tutto in un foglio Excel, una riga per ogni socio che ho in rubrica", "mettili in un Excel, chiamalo soci", "metti questi nomi in un Excel dei clienti che ho perso", "metti questi nomi in un Excel dei soci che hanno pagato",
+              "mettili in un Excel che poi mando a Verdolini", "Mettimi tutto in un foglio Excel, è urgente", "Mettimi tutto in un foglio Excel, sta tutto nei PDF della cartella Fatture", "metti le presenze in un excel dei turni",
+              "metti anche in un Excel dei dati che trovi nei PDF", "metti questi in un Excel dei progetti che ho in mente",
+              # «che» per dire «perche'», «quello che ho scritto», e le cose che sul desktop ci stanno di loro (i file, le fatture): di un foglio suo non parlano
+              "Mettimi tutto in un foglio Excel, che ho fretta", "mettili in un Excel, che è urgente", "Mettimi tutto in un Excel, che sta arrivando il commercialista", "Mettimi tutto in un Excel, quello che ho scritto qui sopra",
+              "mettili in un Excel dei soci che ho già contattato", "metti questi in un Excel dei clienti che mi hanno pagato", "metti i dati in un Excel che mi hanno chiesto in banca", "metti i nomi in un Excel dei file che ho sul desktop",
+              "metti i totali in un Excel delle fatture che ho nei documenti", "Mettimi tutto in un Excel, è nella cartella Fatture", "mettili in un Excel chiamato soci, che ho fretta", "mettimi tutto in un Excel, che ho nel pomeriggio una riunione",
+              "Metti i due nuovi in un Excel dei soci che ho sul desktop. Poi mettimi tutto in un foglio Excel nuovo, un socio per riga"):
+    ver(C.da_creare(frase), f"li' «che ho» parla d'altro, o non dice che c'e': ne vuole uno nuovo: «{frase[:70]}»")
+DUE = [{"Nome": "Verdolini Dino", "Telefono": "333 5550104"}, {"Nome": "Verdolini Elsa", "Telefono": "333 5550105"}]
+METTILI, VUOTA = "Mettili in un Excel sul desktop: Verdolini Dino 333 5550104, Verdolini Elsa 333 5550105.", "Errore: «Desktop/soci.xlsx» non c'e' in Desktop: li' non c'e' niente."
+for file, esito, chiesto, visti, si, come in (
+        ("Desktop/soci.xlsx", VUOTA, METTILI, None, True, "la cartella e' vuota"),
+        ("Desktop/soci.xlsx", "Errore: «Desktop/soci.xlsx» non c'e' in Desktop: li' ci sono: Foto/, appunti.txt, Elenco Soci 2026.xlsx, zeta.pdf.", METTILI, None, False, "li' c'e' «Elenco Soci 2026.xlsx»"),
+        ("Desktop/soci.xlsx", "Errore: «Desktop/soci.xlsx» non c'e' in Desktop: li' ci sono: a.txt, b.txt, socio.xls e altri 7.", METTILI, None, False, "li' c'e' «socio.xls»"),
+        ("Desktop/soci.xlsx", "Errore: «Desktop/soci.xlsx» non c'e' in Desktop: li' ci sono: soci.docx, soci/, turni.xlsx, elenco.xlsx, dati.csv.", METTILI, None, True, "li' ci sono un Word, una cartella e fogli d'altro"),
+        ("Desktop/soci di Verdolino.xlsx", "Errore: «Desktop/soci di Verdolino.xlsx» non c'e' in Desktop: li' ci sono: elenco soci.xlsx.", "Prendi i soci da elenco soci.xlsx, sul desktop, e mettimi quelli di Verdolino in un Excel sul desktop.", None, True,
+         "quello l'ha nominato lui: e' da li' che si prendono i dati"),
+        ("Desktop/soci di Verdolino.xlsx", "Errore: «Desktop/soci di Verdolino.xlsx» non c'e' in Desktop: li' ci sono: elenco soci.xlsx.", "Mettimi quelli di Verdolino in un Excel sul desktop.", {"Desktop/elenco soci.xlsx": "x"}, True, "quello l'ha gia' guardato"),
+        ("Desktop/soci di Verdolino.xlsx", "Errore: «Desktop/soci di Verdolino.xlsx» non c'e' in Desktop: li' ci sono: elenco soci.xlsx.", "Mettimi quelli di Verdolino in un Excel sul desktop.", None, False, "li' c'e' «elenco soci.xlsx», mai nominato ne' guardato"),
+        ("Desktop/soci.xlsx", VUOTA, METTILI, {"Documenti/soci.xlsx": "x"}, False, "ne ha uno con quel nome nei Documenti"),
+        ("Desktop/soci.xlsx", VUOTA, METTILI, {"C:\\Users\\Marta\\Documenti\\Soci.xlsm": "x"}, False, "ne ha uno con quel nome, scritto intero"),
+        ("Desktop/soci.xlsx", VUOTA, METTILI, {"Documenti/turni.xlsx": "x"}, True, "ha guardato un altro foglio")):
+    ver(bool(P.tutto_nuovo("pc_foglio", {"file": file, "che": "aggiungi", "righe": DUE}, esito, chiesto, visti)) is si, f"{'il foglio nuovo si fa' if si else 'non se ne fa un altro'}: {come}")
+SCRITTO = {"azione": "scrivi", "file": "Desktop/soci.xlsx", "testo": "Nome, Telefono\nVerdolini Dino, 333 5550104\nVerdolini Elsa, 333 5550105"}
+ver(P.tutto_nuovo("pc_file_cambia", SCRITTO, "NON SCRITTO: un foglio Excel non e' un file di testo: x", METTILI) and P.tutto_nuovo("pc_file_cambia", SCRITTO, "NON SCRITTO: un foglio Excel non e' un file di testo: x", METTILI, {"Documenti/soci.xlsx": "x"}) is None,
+    "scritto come testo dentro a un .xlsx: si fa, ma non se ne ha gia' uno con quel nome")
+
+
+def soci(dove):
+    w = openpyxl.Workbook()
+    for riga in (["Nome", "Telefono"], ["Verdolini Ada", "333 5550101"], ["Verdolini Bruno", "333 5550102"], ["Verdolini Carla", "333 5550103"]):
+        w.active.append(riga)
+    w.save(dove)
+
+
+def visto(volte):
+    return [str(m["content"]) for m in volte[-1] if m["role"] == "tool"]
+
+
+pulita()
+soci(SC / "elenco soci.xlsx")
+r, v = jack("Metti questi due in un Excel dei soci che ho sul desktop: Verdolini Dino 333 5550104, Verdolini Elsa 333 5550105.", [("pc_foglio", {"file": "Desktop/soci.xlsx", "che": "aggiungi", "righe": DUE})],
+            [("pc_foglio", {"file": "Desktop/elenco soci.xlsx", "che": "aggiungi", "righe": DUE})], "Fatto: i due nuovi soci sono nell'elenco.")
+ver(sorted(p.name for p in SC.iterdir()) == ["elenco soci.xlsx"] and visto(v)[:1] and visto(v)[0].startswith("Errore: «Desktop/soci.xlsx» non c'e'") and "elenco soci.xlsx" in visto(v)[0],
+    "in una chat intera: accanto al suo non ne nasce un altro, e l'AI vede che cosa c'e' li'", ([p.name for p in SC.iterdir()], visto(v)))
+ver(len(celle(SC / "elenco soci.xlsx")) == 6 and len(visto(v)) == 2 and "Aggiunte 2 righe" in visto(v)[1], "e rifatta sul foglio vero le due righe entrano, senza rifiuti", (celle(SC / "elenco soci.xlsx"), visto(v)))
+# «…in un foglio Excel che si chiama soci.xlsx, è sul desktop», e sta nei Documenti: tre regole si rimandavano la palla (crea, «non e' nuovo: compila», «non le trovo: aggiungi»), e le righe non entravano mai
+pulita()
+soci(DOC / "soci.xlsx")
+r, v = jack("Inserisci Verdolini Dino 333 5550104 e Verdolini Elsa 333 5550105 in un foglio Excel che si chiama soci.xlsx, è sul desktop.", [("pc_foglio", {"file": "Desktop/soci.xlsx", "che": "aggiungi", "righe": DUE})],
+            [("pc_foglio", {"file": "Documenti/soci.xlsx", "che": "aggiungi", "righe": DUE})], "Fatto: i due nuovi soci sono nel foglio.")
+ver(visto(v)[:1] and visto(v)[0].startswith("Errore: «Desktop/soci.xlsx» non c'e'") and not list(SC.glob("*.xlsx")), "«che si chiama soci.xlsx», e sta altrove: l'AI vede l'errore del PC e basta", visto(v))
+ver(len(celle(DOC / "soci.xlsx")) == 6 and len(v) == 3, "e rifatta sul foglio vero le due righe entrano al primo colpo", (celle(DOC / "soci.xlsx"), len(v), visto(v)))
+pulita()
+soci(DOC / "soci.xlsx")
+NUOVO_SOCIO = "Segna il nuovo socio in un foglio Excel, soci.xlsx: Verdolini Dino 333 5550104."
+r, v = jack(NUOVO_SOCIO, [("pc_foglio", {"file": "Desktop/soci.xlsx", "che": "aggiungi", "righe": DUE[:1]})], "Non trovo quel foglio sul desktop.")
+ver(C.da_creare(NUOVO_SOCIO) and visto(v)[:1] and visto(v)[0].startswith("Errore: «Desktop/soci.xlsx» non c'e'") and not list(SC.glob("*.xlsx")) and len(celle(DOC / "soci.xlsx")) == 4,
+    "detto in un altro modo («il nuovo socio»): con un «soci.xlsx» suo gia' guardato non se ne fa un altro, e non parte il giro", (C.da_creare(NUOVO_SOCIO), visto(v), [p.name for p in SC.iterdir()]))
 fine()

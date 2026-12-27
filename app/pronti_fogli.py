@@ -94,11 +94,26 @@ _DENTRO = (  # il cambiamento va fatto li' dentro: «aggiungi a cassa.xlsx», «
 
 # «Errore: Documenti/Preventivi.xlsx: la colonna «prezzo» non c'e'»: il file c'e' eccome. Fatto da capo con la riga nuova e basta, le altre se ne andavano (26/12/2026)
 _NON_C_E = re.compile(r"\AErrore: (?![^\n«»]{1,300}\.[a-z]{2,5}: )[^\n]{0,300}\bnon (?:c'e'|esiste\b|lo trovo\b|trovo\b)", re.I)
+_QUALUNQUE = frozenset("foglio fogli excel file elenco tabella lista dati nuovo nuova copia documento sheet list table data new copy".split())   # in un nome non dicono di che cosa e'
 
 
-def tutto_nuovo(nome: str, a: dict, esito, chiesto) -> dict | None:
+def _di_che(nome) -> set[str]:
+    """Le parole che dicono di che cosa e' un file: «elenco soci.xlsx» → soci. «Turni» e «turno» sono la stessa."""
+    return {p[:-1] if len(p) > 4 else p for p in re.findall(r"[^\W\d_]{3,40}", liscio(str(nome)[:300])) if p not in _QUALUNQUE}
+
+
+def _uno_simile(esito: str, titolo: str, chiesto: str, visti) -> bool:
+    """Il PC ha detto che cosa c'e' in quella cartella, e li' c'e' un foglio della stessa cosa: «elenco soci.xlsx», quando l'AI ha scritto «soci.xlsx». Uno che l'utente ha nominato, o gia' guardato in questa
+    chat, non conta: e' quello da cui si prendono i dati per il foglio nuovo."""
+    sue = _di_che(titolo)
+    li = re.sub(r" e altri \d{1,6}\.?\s{0,9}\Z", "", esito[:4000].partition(" ci sono: ")[2].strip()).rstrip(".")
+    noti = "\n".join(liscio(x) for x in (chiesto[:6000], *map(str, visti or ())))
+    return bool(sue) and any(n.lower().endswith((*TIPI, ".xls", ".ods", ".csv")) and sue & _di_che(n.rpartition(".")[0]) and liscio(n) not in noti for n in li.split(", "))
+
+
+def tutto_nuovo(nome: str, a: dict, esito, chiesto, visti=()) -> dict | None:
     """Voleva aggiungere le righe a un foglio che non c'e' ancora, o l'ha scritto come testo: con le righe gia' in mano il foglio nuovo si fa subito, senza un altro giro (26/12/2026: tredici
-    domande per arrivarci). Gli argomenti di crea_file. None = no, o le righe non sono complete."""
+    domande per arrivarci). Gli argomenti di crea_file. None = no, o le righe non sono complete. visti: i fogli dell'utente gia' guardati in questa chat."""
     from . import nella_cartella, tabelle_scritte   # solo qui: si appoggiano a questo
     chiesto, esito = str(chiesto or ""), str(esito or "")
     file = a.get("file")
@@ -107,8 +122,11 @@ def tutto_nuovo(nome: str, a: dict, esito, chiesto) -> dict | None:
     titolo = re.sub(r"\.[A-Za-z]{2,5}\Z", "", solo).strip()
     if not titolo or not nella_cartella.da_creare(chiesto) or nella_cartella.formato(solo) not in ("excel", ""):
         return None
+    # «soci.xlsx» sul desktop non c'e', ma l'utente ne ha uno nei Documenti, o li' accanto c'e' «elenco soci.xlsx»: un altro sarebbe un doppione, e le righe finirebbero li' (27/12/2026). L'AI vede l'errore del PC.
+    if any(liscio(re.sub(r"\.[A-Za-z]{2,5}\Z", "", re.split(r"[\\/]", str(v))[-1]).strip()) == liscio(titolo) for v in visti or ()):
+        return None
     if nome == NOME and _NON_C_E.match(esito) and a.get("che") in ("aggiungi", "compila", None, "") and isinstance(a.get("righe"), list):
-        if liscio(solo) in liscio(chiesto) and not re.search(r"\bchiam\w*|\bnuov[oa]\b|\bcall(?:ed)?\b|\bname\w*|\bnew\b", chiesto, re.I):   # «aggiungile a soci.xlsx», e soci.xlsx non si trova: non se ne inventa un altro
+        if liscio(solo) in liscio(chiesto) and not re.search(r"\bchiam\w*|\bnuov[oa]\b|\bcall(?:ed)?\b|\bname\w*|\bnew\b", chiesto, re.I) or _uno_simile(esito, titolo, chiesto, visti):   # «aggiungile a soci.xlsx», e soci.xlsx non si trova: non se ne inventa un altro
             return None
         righe = tabelle_scritte.righe(a["righe"])
     elif nome == "pc_file_cambia" and esito.startswith("NON SCRITTO: un foglio Excel non e' un file di testo"):
