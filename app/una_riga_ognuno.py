@@ -460,6 +460,12 @@ def guarda(stato: dict, chiesto: str, righe: list[list], cima: int, fine: int, o
     note = [cima_di(carte[k]) for k in diversi]
     simili += [k for k in range(len(carte)) if k not in simili and k not in diversi and prese[k] and any(len(cima_di(carte[k]) & t) >= 3 for t in note)]
     miste = {i: ks for i, ks in miste.items() if all(k in simili for k in ks)}
+    # «Denis Galli | uso del carrello elevatore | 06/11/2028»: il nome e' di uno, il corso di un altro, la data di nessuno. Passava per «forse e' una di queste tre», le tre non le segnalava, e la riga tornava indietro fra quelle giuste (AI vera, 27/12/2026)
+    for i, ks in incerte.items() if len(sapute) >= 3 else ():
+        piene = [j for j in sapute if celle[i][j][0] in ("giorno", "numero", "testo")]
+        inventata = any(celle[i][j][0] in ("giorno", "numero") and celle[i][j][0] == tipo[j] and not any(_ci_sta(celle[i][j], c) for c in carte) for j in piene)
+        if i not in miste and len(piene) >= 3 and inventata and not any(sum(_ci_sta(celle[i][j], c) for j in piene) > 1 for c in carte) and (suoi := [k for k in ks if k in simili and k not in diversi]) and len(suoi) <= 4:
+            miste[i] = suoi
     forse = {k for i, ks in incerte.items() if i not in miste for k in ks}
     quando = {k: g for k in range(len(carte)) if (g := next(iter(carte[k]["campi"].get(("scadenza",), {}).get("giorni") or ()), None))}
     voluti = {d for d, _g in entro_quando.voluti(quando, v, oggi)} if v else set(range(len(carte)))
@@ -526,7 +532,7 @@ def _racconta(g: dict) -> str:
     if g["storte"]:
         pezzi.append("; ".join(f"in «{c['nome']}» non c'e' scritto «{str(prima)[:60]}» ma «{str(dopo)[:60]}»" for c, prima, dopo in g["storte"][:8]))
     if g.get("miste"):
-        pezzi.append("; ".join(f"la riga «{riga}» mescola due documenti, {' e '.join(f'«{n}»' for n in nomi)}: ognuno ha la sua riga" for riga, nomi in g["miste"][:6]))
+        pezzi.append("; ".join(f"la riga «{riga}» " + (f"mescola due documenti, {' e '.join(f'«{n}»' for n in nomi)}: ognuno ha la sua riga" if len(nomi) == 2 else "non e' di nessun documento: toglila") for riga, nomi in g["miste"][:6]))
     return ". ".join(p[:1].upper() + p[1:] for p in pezzi)
 
 

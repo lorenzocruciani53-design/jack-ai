@@ -370,6 +370,16 @@ for perche, x_ in (("lo vuole", col_pranzo("Iscrivici in tre, e il pranzo sì"))
     ver(x_[1] == [], f"la casella resta com'e' se {perche}", x_[1])
 SPU.segna(s_, s_["elenchi_pc"][s_["elenco_davanti"]], "MANDATO. Iscrizione ricevuta, numero 141.")
 ver(SPU.smentite(s_, "Iscrizione completata.\n- **Pranzo**: escluso (vi aspetta sua moglie)") == [(PRANZO, False)] and SPU.smentite(s_, "Iscrizione completata. Il pranzo è alle 12:30.") == [], "«pranzo: escluso», e non e' vero: non passa", SPU.smentite(s_, "- **Pranzo**: escluso"))
+# ---- una riga inventata, che somiglia un po' a tre attestati: l'app diceva che ne mancava uno solo, e ne mancavano tre (AI vera, 27/12/2026)
+import carte_finte as CF  # noqa: E402
+from app import una_riga_ognuno as UR  # noqa: E402
+_carte = {f"Documenti/Attestati/{n}.pdf": f"CENTRO FORMAZIONE VERDOLINI\nVia dei Mille 14\nAttestato di frequenza n. {i}\nPartecipante: {p.split()[1]} {p.split()[0]}\nCorso: {c}\nValido fino al {s}" for i, (n, (p, c, s)) in enumerate(zip("abcdefg", CF.SETTE), 1201)}
+_carte["Documenti/Attestati/calendario.pdf"] = "CENTRO FORMAZIONE VERDOLINI\nCalendario dei corsi 2027\nPrimo soccorso: 9 febbraio\nCarrello elevatore: 20 aprile"
+_cinque = [["Marco Bruni", "primo soccorso", "12/02/2027"], ["Teresa Orsini", "primo soccorso", "21/01/2028"], ["Denis Galli", "uso del carrello elevatore", "06/11/2028"], ["Michela Bruni", "antincendio", "09/10/2030"]]
+_g = UR.guarda({"documenti_letti": _carte}, CF.ATTESTATI_CHIESTO, [CF.TESTA_ACERO, *_cinque], 0, 5, CF.OGGI) or {}
+ver(len(_g.get("manca", [])) == 4 and len(_g.get("righe", [])) == 7 and "06/11/2028" not in str(_g.get("righe")) and _g.get("certo"), "attestati: una riga che non e' di nessuno va via, e arrivano tutte quelle che mancano", (_g.get("righe"), _g.get("miste")))
+ver(sorted(map(tuple, _g.get("righe", []))) == sorted(map(tuple, CF.SETTE)), "attestati: le righe sono le sette giuste", _g.get("righe"))
+
 # ---- «signora Ilaria Moro» e «signora Moro»: la stessa lettera, rifatta con un altro titolo (AI vera, 27/12/2026)
 import datetime as _dt  # noqa: E402
 
