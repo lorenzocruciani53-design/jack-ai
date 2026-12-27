@@ -65,11 +65,11 @@ class Motore:
         self.Settings, self.Source, self.DocumentTitle, self.FaviconUri = types.SimpleNamespace(), "about:blank", "", ""
         self.CanGoBack = self.CanGoForward = False
         self.andato, self.finite, self.detti, self.disegni = [], 0, [], []
-        self.IsSuspended = self.IsDocumentPlayingAudio = False
+        self.IsSuspended = self.IsDocumentPlayingAudio = self.ContainsFullScreenElement = False
         self.nome = f"T{next(Motore.nomi)}"
         self.Profile = types.SimpleNamespace(ClearBrowsingDataAsync=lambda: Motore.pulite.append(self.andato[-1]) or Subito())
         for e in ("NewWindowRequested", "WindowCloseRequested", "DocumentTitleChanged", "SourceChanged", "HistoryChanged", "FaviconChanged",
-                  "NavigationStarting", "ContentLoading", "NavigationCompleted", "ProcessFailed", "DownloadStarting"):
+                  "NavigationStarting", "ContentLoading", "NavigationCompleted", "ProcessFailed", "DownloadStarting", "ContainsFullScreenElementChanged"):
             setattr(self, e, Evento())
 
     def Navigate(self, u):
@@ -109,6 +109,15 @@ class Motore:
         self.disegni.append(attesa := types.SimpleNamespace(uri=self.FaviconUri))
         attesa.ContinueWith = lambda f: setattr(attesa, "arriva", lambda b: f(types.SimpleNamespace(Result=types.SimpleNamespace(CopyTo=lambda x: x.write(b)))))
         return attesa
+
+    def intero(self, si):
+        """Un video chiede tutto lo schermo, o lo lascia (Esc)."""
+        self.ContainsFullScreenElement = si
+        gira(lambda: self.ContainsFullScreenElementChanged(self, None))
+
+    def ExecuteScriptAsync(self, cosa):
+        assert cosa == "document.exitFullscreen()"
+        coda.append(lambda: self.intero(False))
 
     def sito_con(self, icona):
         self.FaviconUri = icona
@@ -192,6 +201,9 @@ def modulo(nome, **cose):
 
 modulo("System", Action=Generica, String=str)
 modulo("System.Drawing", Rectangle=Rettangolo, Point=lambda x, y: (x, y))
+modulo("System.Windows")
+modulo("System.Windows.Forms", FormBorderStyle=types.SimpleNamespace(**{"None": "None"}), FormWindowState=types.SimpleNamespace(Normal="Normal", Maximized="Maximized"),
+       Screen=types.SimpleNamespace(FromControl=lambda _: types.SimpleNamespace(Bounds=Rettangolo(0, 0, 1920, 1080))))
 modulo("System.Threading")
 modulo("System.Threading.Tasks", Task=Generica)
 modulo("System.IO", Stream=None, MemoryStream=type("MemoryStream", (io.BytesIO,), {"Length": property(lambda f: len(f.getvalue())), "ToArray": io.BytesIO.getvalue}))
@@ -242,11 +254,17 @@ class Schermo:
         return figlio == padre * 10   # il motore disegna in una finestra dentro la sua
 
 
+class Casa(types.SimpleNamespace):
+    """La finestra di Jack."""
+    ClientRectangle = property(lambda self: Rettangolo(0, 0, *self.Bounds[2:]))
+
+
 def finestra():
     pagina = Vista()
     pagina.accendi()
-    nativa = types.SimpleNamespace(BeginInvoke=gira, webview=pagina, WindowState="Normal", Handle=types.SimpleNamespace(ToInt64=lambda: 1),
-                                   Controls=types.SimpleNamespace(Add=lambda v: None, Remove=lambda v: None))
+    nativa = Casa(BeginInvoke=gira, webview=pagina, WindowState="Normal", Handle=types.SimpleNamespace(ToInt64=lambda: 1), FormBorderStyle="Sizable",
+                  Bounds=Rettangolo(60, 40, 1200, 820), RestoreBounds=Rettangolo(1, 1, 1, 1),
+                  Controls=types.SimpleNamespace(Add=lambda v: None, Remove=lambda v: None))
     return types.SimpleNamespace(native=nativa, events=types.SimpleNamespace(closed=threading.Event()))
 
 
@@ -661,6 +679,49 @@ ver(d[-1]["icona"] == "", "e nemmeno quella del sito di prima, se arriva tardi",
 m.sito_con("https://verdolini.it/enorme.png")
 m.disegni[-1].arriva(b"x" * 40_000)
 ver(d[-1]["icona"] == "", "una enorme non viaggia a ogni notizia", len(d[-1]["icona"]))
+
+# ---------------------------------------------------------------- un video a schermo intero
+schermo = Schermo()
+sb._windows = lambda: schermo
+NORMALE, TUTTO = ("Normal", "Sizable", (60, 40, 1200, 820)), ("Normal", "None", (0, 0, 1920, 1080))
+
+
+def com_e(s):
+    return s.finestra.native.WindowState, s.finestra.native.FormBorderStyle, s.finestra.native.Bounds
+
+
+s, d = nuove()
+altra, x = apri(s, "https://altro.it/"), apri(s, "https://video.it/")
+nel_posto = x["v"].Bounds
+x["v"].CoreWebView2.intero(True)
+ver(com_e(s) == TUTTO and x["v"].Bounds == (0, 0, 1920, 1080), "riempie lo schermo, non solo il riquadro del pannello", (com_e(s), x["v"].Bounds))
+s.comando({**POSTO, "w": 900, "coperto": True})   # la finestra si e' allargata, e la pagina di Jack lo dice subito
+ver(x["v"].Bounds == (0, 0, 1920, 1080), "e ci resta finche' dura", x["v"].Bounds)
+s.comando(POSTO)
+x["v"].CoreWebView2.intero(False)
+ver(com_e(s) == NORMALE and x["v"].Bounds == nel_posto, "con Esc torna tutto com'era", (com_e(s), x["v"].Bounds))
+s.finestra.native.WindowState, s.finestra.native.Bounds, s.finestra.native.RestoreBounds = "Maximized", Rettangolo(-8, -8, 1936, 1048), Rettangolo(60, 40, 1200, 820)
+x["v"].CoreWebView2.intero(True)
+prima = com_e(s)
+x["v"].CoreWebView2.intero(False)
+ver(prima == TUTTO and com_e(s) == ("Maximized", *NORMALE[1:]), "se era ingrandita torna ingrandita, e sa ancora quanto era grande prima", (prima, com_e(s)))
+s.finestra.native.WindowState = "Normal"
+altra["v"].CoreWebView2.intero(True)
+ver(com_e(s) == NORMALE, "una scheda nascosta, dove clicca Jack, non si prende lo schermo", com_e(s))
+schermo.davanti = 99
+x["v"].CoreWebView2.intero(True)
+ver(com_e(s) == NORMALE, "e nemmeno se l'utente sta usando un altro programma", com_e(s))
+schermo.davanti = 1
+for detto, via in (("si passa a un'altra scheda", lambda: s.comando({"fai": "scegli", "n": altra["n"]})), ("si passa a un'altra sessione", lambda: s.comando({"fai": "sessione", "chat": "z", "mostra": True})),
+                   ("Jack cambia pagina", lambda: s.finestra.native.webview.CoreWebView2.ContentLoading(None, None)), ("la pagina si blocca", lambda: x["v"].cade("RenderProcessExited")),
+                   ("si chiude la scheda", lambda: s.comando({"fai": "chiudi", "n": x["n"]}))):
+    s.comando({"fai": "sessione", "chat": "c", "mostra": True})
+    s.comando(POSTO)
+    x = apri(s, "https://video.it/")
+    x["v"].CoreWebView2.intero(True)
+    prima = com_e(s)
+    via()
+    ver(prima == TUTTO and com_e(s) == NORMALE and not s.intero, f"{detto}: Jack non resta a schermo intero vuoto", (prima, com_e(s)))
 
 # ---------------------------------------------------------------- la tastiera
 def tasti(s):

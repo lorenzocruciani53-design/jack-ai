@@ -93,6 +93,8 @@ class Schede:
         self.scala = 1.0                      # quanto e' ingrandito lo schermo
         self.viste: set[str] = set()          # le sessioni gia' viste in questa finestra: Jack ci lavora anche mentre l'utente guarda altro
         self.guide: dict[str, float] = {}     # le sessioni dove l'utente segue una guida di Jack («clicca qui»), e da quando non se ne sa piu' niente
+        self.intero = 0                       # la scheda che adesso ha tutto lo schermo (un video)
+        self.prima: tuple = ()                # e com'era la finestra di Jack
         threading.Thread(target=self._riposa, daemon=True, name="jack-schede").start()
 
     # ---- il filo della finestra
@@ -212,6 +214,7 @@ class Schede:
             m.NavigationCompleted += lambda _, __: self._segna(s, carica=False, url=str(m.Source or ""))
             m.ProcessFailed += lambda _, r: self._caduta(s, str(r.ProcessFailedKind))
             m.DownloadStarting += lambda _, r: s["scarica"].append(r.DownloadOperation)
+            m.ContainsFullScreenElementChanged += lambda _, __: self._dopo(lambda: self._video(s))
             if rinvio is not None:
                 ospite.NewWindow = m
                 ospite.Handled = True
@@ -234,6 +237,8 @@ class Schede:
         elif pezzo != "RenderProcessExited":
             return
         self._segna(s, carica=False, guasto="La pagina si è bloccata")
+        if self.intero:
+            self._disponi()
 
     def _viva(self, s: dict) -> None:
         """La scheda serve adesso: se dormiva si sveglia, e se il suo motore non c'e' piu' ne ha uno nuovo, che torna allo stesso indirizzo."""
@@ -370,7 +375,11 @@ class Schede:
 
     def _disponi(self) -> None:
         from System.Drawing import Rectangle
-        qui = self.scelta.get(self.chat) if self.posto and not self.coperto else None
+        qui = self.scelta.get(self.chat)
+        if self.intero and (self.intero != qui or self.schede[qui]["guasto"]):   # chiusa, caduta, un'altra scheda, un'altra sessione
+            self._intero(0)
+        if not self.intero and (self.coperto or not self.posto):
+            qui = None
         for n, s in list(self.schede.items()):
             v = s["v"]
             if n == qui:
@@ -378,7 +387,7 @@ class Schede:
                     self._viva(s)
                     return
                 s["usata"] = time.time()
-                dove = Rectangle(*self.posto)
+                dove = self.finestra.native.ClientRectangle if self.intero else Rectangle(*self.posto)
                 if v.Bounds != dove:
                     v.Bounds = dove
                 if not v.Visible:
@@ -391,6 +400,32 @@ class Schede:
                 sveglia = not s["pronta"].is_set() or time.time() - s["jack"] < LAVORO or (n == self.scelta.get(self.chat) and self.posto)
                 if v.Visible != bool(sveglia):
                     v.Visible = bool(sveglia)
+
+    def _video(self, s: dict) -> None:
+        """Un video a schermo intero riempirebbe solo il riquadro: si allarga tutta la finestra di Jack. Ma soltanto per la pagina che l'utente
+        ha davanti: una di Jack, nascosta o dietro a un altro programma, non gli prende lo schermo."""
+        si = s["v"].CoreWebView2.ContainsFullScreenElement
+        if si and not self.intero and s["v"].Left >= 0 and _windows().GetForegroundWindow() == self.finestra.native.Handle.ToInt64():
+            self._intero(s["n"])
+        elif not si and self.intero == s["n"]:
+            self._intero(0)
+        self._disponi()
+
+    def _intero(self, n: int) -> None:
+        """La finestra di Jack prende tutto lo schermo per quella scheda; con 0 torna com'era."""
+        from System.Windows.Forms import FormBorderStyle, FormWindowState, Screen
+        casa, s, self.intero = self.finestra.native, self.schede.get(self.intero), n
+        if n:
+            schermo, stato = Screen.FromControl(casa).Bounds, casa.WindowState
+            self.prima = stato, casa.FormBorderStyle, casa.RestoreBounds if str(stato) == "Maximized" else casa.Bounds
+            casa.WindowState = FormWindowState.Normal   # ingrandita lascerebbe in vista la barra di Windows
+            casa.FormBorderStyle, casa.Bounds = getattr(FormBorderStyle, "None"), schermo
+            return
+        stato, casa.FormBorderStyle, casa.Bounds = self.prima
+        if str(casa.WindowState) != "Minimized":   # il video e' finito mentre l'utente faceva altro: non gli si apre davanti
+            casa.WindowState = stato
+        if s and (m := s["v"].CoreWebView2) and m.ContainsFullScreenElement:   # se n'e' andato l'utente, non lei: tornandoci si ritrova la pagina
+            m.ExecuteScriptAsync("document.exitFullscreen()")
 
     def _davanti(self, s: dict) -> None:
         self.scelta[s["chat"]] = s["n"]
