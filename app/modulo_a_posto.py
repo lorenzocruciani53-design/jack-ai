@@ -65,6 +65,16 @@ def voci_dette(stato: dict, nome: str, a: dict, elenco: dict, chiesto) -> list[d
 _IN_QUANTI = re.compile(r"(?i)^\W{0,3}(?:in\s)?quant[ie]\s(?:siete|persone|partecipanti|iscritti|sarete|venite)\b.{0,30}$|^\W{0,3}how many (?:of you|people|participants)\b.{0,30}$")
 
 
+def sceglie_quanti(stato: dict, nome: str, a: dict, chiesto) -> tuple[str, dict]:
+    """Un clic sul menu «In quanti siete?» non lo apre, e per scegliere ci voleva un'altra domanda all'AI: se il numero l'ha detto l'utente lo sceglie subito (AI vera, 27/12/2026)."""
+    if nome != "pc_browser_clicca" or not isinstance(a, dict) or any(a.get(k) for k in ("testo", "voce", "x", "serie", "doppio", "tasto")):
+        return nome, a
+    elenco = elenco_visto._elenco(stato, nome, a)
+    numero, tipo, _suo, _dentro = elenco_visto._di_chi(elenco, a, True)
+    cose = in_quanti(stato, nome, a, elenco, chiesto) if tipo == "menu a tendina" else []
+    return ("pc_browser_scrivi", {**a, **cose[0]}) if cose and cose[0]["numero"] == numero else (nome, a)
+
+
 def in_quanti(stato: dict, nome: str, a: dict, elenco: dict, chiesto) -> list[dict]:
     """«Siamo in tre», e «In quanti siete?» e' ancora 1: con «Avanti» usciva il modulo per una persona sola (AI vera, 27/12/2026)."""
     from . import quanto_in_tutto   # solo qui: serve soltanto adesso

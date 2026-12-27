@@ -305,6 +305,13 @@ s_ = {"scritti_davvero": [{"file": "preventivi_portoncino", "testo": "Ditta | Pr
 RIGHE = [["ditta", "prezzo_finito", "scadenza"], ["Acquachiara", "1.620,00", "31/03/2027"]]
 nuove = lambda righe, **k: GF.prima(s_, {"che": "aggiungi", "file": "Documenti/Preventivi_portoncino.xlsx", "righe": righe, **k}, VALIDI)["righe"]  # noqa: E731
 ver(nuove(RIGHE) == RIGHE[1:] and nuove(RIGHE[1:] * 2) == RIGHE[1:] * 2 and nuove([["Rossi", "da sentire", "marzo"], *RIGHE[1:]]) == [["Rossi", "da sentire", "marzo"], *RIGHE[1:]], "i nomi delle colonne non sono una riga", nuove(RIGHE))
+# ---- clicca il menu «In quanti siete?»: la voce la sceglie l'app (AI vera, 27/12/2026)
+from app import elenco_visto as EV_, modulo_a_posto as MP_  # noqa: E402
+q_ = {"pc_id": "", "chiesto": "Siamo in tre, io e i bambini"}
+EV_.segna(q_, "", "browser_elementi", {}, {"ok": True, "testo": "Browser di Jack, mano 1: «Camminata» (https://camminata.test/iscriviti). Usa questi numeri con pc_browser_clicca (mano 1):\n5. link: Iscriviti\n6. menu a tendina: In quanti siete? (contiene «1») (si sceglie tra: 2, 3, 4)\n7. pulsante: Avanti"})
+sc_ = lambda chiesto, **a: MP_.sceglie_quanti(q_, "pc_browser_clicca", {"mano": 1, **a}, chiesto)  # noqa: E731
+ver(sc_("Siamo in tre, io e i bambini", numero=6, nome="In quanti siete?") == ("pc_browser_scrivi", {"mano": 1, "numero": 6, "nome": "In quanti siete?", "testo": "3"}), "sceglie 3", sc_("Siamo in tre, io e i bambini", numero=6, nome="In quanti siete?"))
+ver(all(sc_(t, **a)[0] == "pc_browser_clicca" for t, a in (("Iscrivimi", {"numero": 6, "nome": "In quanti siete?"}), ("Siamo in tre", {"numero": 7, "nome": "Avanti"}), ("Siamo in tre", {"numero": 5, "nome": "Iscriviti"}))), "se non l'ha detto, o e' un altro, si clicca e basta")
 t0 = time.time()
 for lungo in ("Si attesta che " * 4000, "ha frequentato il corso di " * 3000, "{\"a\"" * 9000, "1. Corso per 12/02/2027\n" * 3000):
     U._carta("x.pdf", lungo, OGGI)

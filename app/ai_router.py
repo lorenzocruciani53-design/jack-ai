@@ -7375,6 +7375,7 @@ async def _esegui_schermo(stato: dict, nome: str, argomenti: dict) -> str:
         if di_chi.startswith("NON FATTO"):
             return di_chi
         tornato += di_chi
+    nome, argomenti = modulo_a_posto.sceglie_quanti(stato, nome, argomenti, estranei.intera(stato))   # clicca «In quanti siete?», e l'utente ha detto «siamo in tre»
     if gia := elenco_visto.gia_li(stato, nome, argomenti):
         return gia
     trovata, no = await scheda_di_chi.quella_giusta(stato, nome, argomenti, la_sua_riga.parole(stato), lambda n, a: _un_gesto(stato, pc, n, a, modo))   # davanti c'e' la scheda di Berta, e parla di Olga: la cerca l'app
