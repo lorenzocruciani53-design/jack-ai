@@ -101,7 +101,7 @@ S.su["/api/code/editor"] = async (init) => {
   if (b.azione === "attivita_scrivi") { if (p.muore) p.finisce(0); if (!p.accesa) return J({ error: "Quel programma è già finito." }, 400); if (p.legge) p.legge(b.testo); else p.non_lette = (p.non_lette || 0) + 1; return J({ ok: true }); }
   for (const fine = Date.now() + b.attesa * 1000; p.testo.length <= b.da && p.accesa && Date.now() < fine && !PC.giu;) await pausa(50);
   if (PC.giu) return J({ error: PC.giu }, PC.stato);
-  const tutto = p.testo.length, da = Math.max(b.da || 0, b.coda || PC.vecchio ? tutto - 24000 : 0), testo = p.testo.slice(da, da + 24000); // un Jack di prima manda sempre e solo le ultime
+  const tutto = p.testo.length, da = Math.max(Math.min(b.da || 0, tutto), b.coda || PC.vecchio ? tutto - 24000 : 0), testo = p.testo.slice(da, da + 24000); // un Jack di prima manda sempre e solo le ultime
   return J({ ok: true, ...scheda(p), testo, da, a: da + testo.length, ...(!PC.vecchio && { resta: tutto - da - testo.length, non_lette: p.accesa ? 0 : p.non_lette || 0 }) });
 };
 const chieste = (azione) => PC.chieste.filter((b) => b.azione === "attivita_" + azione);
@@ -236,6 +236,27 @@ await pausa(300);
 ver(schedeT().length === 1 && !stop.hidden, "un programma tuo riapre la sua scheda, senza farne un'altra", schedeT().length);
 stop.click();
 ver(await libero() && scritto().includes("Fermato."), "e «Ferma» lo ferma");
+// Jack sul PC riparte e i numeri ricominciano: quello di prima e quello di adesso hanno lo stesso
+const riparte = (n) => { PC.n = n - 1; delete PC.prog[n]; };
+const diPrima = avvia({ comando: "zitto", chat: "A", progetto: "s1", di: "jack" });
+diPrima.dice("x".repeat(5000) + "\n");
+const guarda = async (n) => { await apri("attivita"); await finche(() => tasto(n, "Vedi le scritte"), 4000); tasto(n, "Vedi le scritte").click(); await pausa(1500); };
+await guarda(diPrima.n);
+riparte(diPrima.n);
+const diAdesso = avvia({ comando: "zitto", chat: "A", progetto: "s1", di: "jack" });
+diAdesso.dice("ciao\n");
+await finche(() => stop.hidden, 20000);
+await guarda(diAdesso.n);
+ver(diAdesso.n === diPrima.n && !stop.hidden && scritto() === "ciao\n", "un programma nuovo col numero di uno di prima: «Vedi le scritte» mostra le sue", [diAdesso.n, diPrima.n, scritto().slice(-60)]);
+diAdesso.finisce(0);
+await libero();
+riparte(diAdesso.n);
+scrivi("zitto");
+await finche(() => !stop.hidden);
+const mioDopo = PC.prog[PC.n];
+schedeT().at(-1).querySelector("i").click();
+ver(mioDopo.n === diAdesso.n && await finche(() => !mioDopo.accesa, 2000), "e la x spegne il tuo, anche se ha il numero di quello di Jack che stavi guardando li'", [mioDopo.n, diAdesso.n]);
+while (schedeT().length > 1) schedeT().at(-1).querySelector("i").click();
 
 // ---- un'altra sessione e ritorno
 await entra("s2", "B");

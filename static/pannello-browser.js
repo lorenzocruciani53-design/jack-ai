@@ -241,6 +241,8 @@ window.PannelloCode = (function () {
     const perche = (r) => (r?.status ? erroreDa(r) : "Connessione assente: riprova.");
     const attendi = (ms) => new Promise((v) => setTimeout(v, ms));
     // Come un comando lascia la sua scheda: l'ambiente attivato, e la cartella se si e' spostato.
+    // Quel numero non e' piu' suo: «Vedi le scritte» di chi ce l'ha adesso apre un'altra scheda.
+    const sparita = (t, frase) => { scriviT(t, "errore", frase); Object.assign(t, { n: 0, aggancio: 0 }); };
     const segna = (t, d) => { if (d.scheda === t.scheda) Object.assign(t, { ambiente: d.ambiente }, d.qui && { cartella: d.qui }); };
     const inFila = el("div", "pt-fila"); // in fondo alle scritte: le righe che aspettano il loro turno
 
@@ -318,14 +320,14 @@ window.PannelloCode = (function () {
         letto = Date.now();
         if (!r?.ok) {
           const frase = await perche(r);
-          if ([401, 402, 404].includes(r?.status) || /non c'è più/.test(frase)) { scriviT(t, "errore", frase); t.n = 0; break; }
+          if ([401, 402, 404].includes(r?.status) || /non c'è più/.test(frase)) { sparita(t, frase); break; }
           if (attesa > 1000 && !detto) { detto = true; scriviT(t, "info", r?.status === 400 ? frase + " Riprovo da solo." : "Collegamento perso. Riprovo da solo."); }
           await attendi(attesa = Math.min(attesa * 2, 30000));
           continue;
         }
         const d = await r.json();
         // Jack sul PC e' ripartito e i numeri ricominciano da 1: questo adesso e' un altro programma.
-        if (d.comando !== t.comando || d.a < t.da) { scriviT(t, "errore", "Quell'attività non c'è più."); t.n = 0; break; }
+        if (d.comando !== t.comando || d.a < t.da) { sparita(t, "Quell'attività non c'è più."); break; }
         segna(t, d);
         if (detto) scriviT(t, "info", "Ricollegato.");
         attesa = 1000;
@@ -418,7 +420,7 @@ window.PannelloCode = (function () {
         return !d.codice;
       }
       if (t.chiusa) { ferma(d.n, t); return false; }
-      Object.assign(t, { n: d.n, comando: d.comando, da: 0, partito: Date.now(), finito: false, segno: "", dette: [], detta: 0 });
+      Object.assign(t, { n: d.n, comando: d.comando, da: 0, partito: Date.now(), finito: false, segno: "", dette: [], detta: 0, aggancio: 0 });
       disegnaT();
       segui(t);
       return true;
