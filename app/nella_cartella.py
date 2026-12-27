@@ -40,30 +40,34 @@ _NEL_PROGRAMMA = re.compile(r"\b(?:apri\w*|open|öffne|ouvre|abre|abra)\b[^.!?\n
                             r"\bgi[aà] apert|\besport|\bexport|\bconvert|\btrasform", _I)
 # «Metti questi due in un Excel dei soci che ho sul desktop», «in un file Excel, quello dei turni», «in un foglio Excel che si chiama soci.xlsx»: c'e' gia' anche cosi', con «che ho» piu' in la' (27/12/2026: accanto
 # al suo ne nasceva un altro, e i due nomi finivano li'). «Metti in un Excel le spese che ho fatto» resta nuovo: li' «che ho» parla delle spese.
+# Sul serio c'e' gia' solo se la frase finisce li': «che ho sul desktop.» si', «che ho sul desktop troppa roba sparsa» no; «quello dei turni» si', «quella del gas 80 euro, quella della luce 120» no.
 _PAROLA = r"[\w'’-]{1,24}"
 _LI = (r"(?:(?:(?:su|ne)(?:l|llo|lla|i|gli|lle)\s|(?:su|ne)ll['’]|(?:in|su|dentro)\s(?:(?:il|la|i|le)\s)?)(?:(?:mi[oae]|miei|nostr[oaie])\s)?"   # dove stanno i file: «sul desktop», «nei miei documenti», «su OneDrive»
-       r"(?:desktop|scrivania|documenti|download|scaricati|cartell[ae]|computer|pc|portatile|chiavett[ae]|disco|drive|onedrive|dropbox|cloud|archivio|server|mac)\b)")   # «in mente», «nel pomeriggio» no
-_HA_LI = rf"(?:(?:gi[aà]\s)?{_LI}|gi[aà](?=\s?(?:[.,;:!?)\n]|\Z)))"   # «che ho sul desktop», «che ho gia'»; «che ho gia' pagato», «che ho fretta» no
-_CHE_LI = rf"(?:che|dove)\s(?:(?:ho|hai|abbiamo|c['’](?:è|e')|sta|stanno|trovi|tengo|è|e'|si\strova)\s{_HA_LI}|si\schiama\b)"
-_AVUTO = r"che\s(?:mi|ci|ti|gli|le|vi)\s(?:ho|hai|ha|abbiamo|avete|hanno|avev\w{1,3})\s(?:mandat|inviat|dat|passat|lasciat|girat|fatt|preparat|creat|condivis|spedit|inoltrat)[oaie]\b"   # «che mi ha mandato…»; «che mi ha chiesto…» no
-_STA_LI = rf",\s(?:sta|si\strova|è|e')\s(?:gi[aà]\s)?{_LI}"
-_C_E_GIA = re.compile(   # subito dopo «Excel», o dopo il nome del file: «chiamato spese 2026 che sta nei documenti», «, soci.xlsx, che ho sul desktop»
-    rf"(?:,?\s(?:(?:chiamat[oa]|di\snome|called|named)\s[«\"“]?{_PAROLA}(?:\s{_PAROLA}){{0,2}}(?:\.xls[xm]?)?|[«\"“]?{_PAROLA}(?:\s{_PAROLA}){{0,2}}\.xls[xm]?)[»\"”]?)?"
-    rf"(?:,?\s(?:{_CHE_LI}|{_AVUTO}|(?:that|which)\s(?:is|i\s(?:have|keep)|we\s(?:have|keep))\s(?:already\s)?(?:on|in)\s(?:my|the|our)\s)|"   # «, che ho fretta», «, che è urgente» no: li' «che» vuol dire «perche'»
-    rf"[,:(]\s?(?:quell[oa]\s(?:d(?:i|el|ello|ella|ei|egli|elle)\b|dell['’]|{_CHE_LI}|che\s(?:uso|usiamo)\b|solit[oa]\b)|(?:il|la)\ssolit[oa]\b|the\sone\b))|"   # «, quello che ho scritto qui sopra» no
-    rf",?\s[«\"“]?{_PAROLA}(?:\s{_PAROLA}){{0,2}}\.xls[xm]?[»\"”]?{_STA_LI}", _I)   # «, soci.xlsx, sta sul desktop». Senza il nome no: «mettimi tutto in un Excel, è nella cartella Fatture» parla delle fatture
-# Con «dei soci», «di mia moglie» in mezzo vale solo se dice dove sta, e se la cosa da metterci l'ha gia' detta («questi due», «mettili»): «metti in un Excel dei dati che trovi nei PDF» ne vuole uno nuovo.
-# «Dei file che ho sul desktop», «delle fatture che ho nei documenti» no: li' sul desktop ci sono i file, e ne vuole l'elenco.
-_DEI_SUOI = re.compile(r"\s(?:d(?:i|el|ello|ella|ei|egli|elle)\s|dell['’])(?:(?:mi[oae]|miei|tu[oa]|su[oa]|nostr[oa])\s)?"
-                       r"(?!(?:files?|foto\w{0,7}|immagini|pdf|documenti|cartelle|video|scontrini|fatture|ricevute|bollette|preventivi|contratti|curricul\w{1,2}|lettere|verbali|allegati|scansioni|schermate|appunti|note|e?mail|messaggi|dati|cose|nomi|numeri)\b)"
-                       rf"[^\W\d_]{{2,20}}(?:,?\s{_CHE_LI}|{_STA_LI})", _I)
+       r"(?:cartella\s[\w'’-]{1,24}|desktop|scrivania|documenti|download|scaricati|cartell[ae]|computer|pc|portatile|chiavett[ae]|disco|drive|onedrive|dropbox|cloud|archivio|server|mac)\b|(?:on|in)\s(?:my|the|our)\s(?:desktop|documents|downloads|computer|laptop|pc|folder|drive|cloud|server|stick)\b)")
+_FINE = r"(?=\s{0,3}(?:[.:;!?)\n]|,\s|\Z))"
+_STA = r"(?:(?:ho|hai|abbiamo|sta|trovi|tengo|è|e'|si\strova|is|i\shave|we\shave)|c['’](?:è|e'))\s(?:gi[aà]\s|already\s)?"
+_CHE_LI = rf"(?:che|dove|that|which)\s(?:{_STA}{_LI}|(?:ho|abbiamo|c['’](?:è|e'))\sgi[aà]){_FINE}"
+_IL_NOME = rf"(?:,?\s(?:che\ssi\schiama|chiamat[oa]|di\snome|called|named)\s[«\"“]?{_PAROLA}(?:\s{_PAROLA}){{0,2}}?(?:\.xls[xm]?)?|,?\s[«\"“]?{_PAROLA}(?:\s{_PAROLA}){{0,2}}?\.xls[xm]?)[»\"”]?"
+_C_E_GIA = re.compile(   # subito dopo «Excel»
+    rf"\s{_CHE_LI}|\sdi\s(?:mi[oa]|nostr[oa])\s[^\W\d_]{{2,20}},?\s(?:che\s)?(?:sta|è|e'|si\strova)\s{_LI}{_FINE}|{_IL_NOME},?\s(?:{_CHE_LI}|(?:lo\strovi|{_STA.rstrip()})\s{{0,2}}{_LI}{_FINE})|"
+    rf"\sche\s(?:mi|ci|ti|gli|le|vi)\s(?:ho|hai|ha|abbiamo|avete|hanno|avev\w{{1,3}})\s(?:mandat|inviat|dat|passat|lasciat|girat|fatt|preparat|creat|condivis|spedit|inoltrat)[oaie](?:\s(?-i:[A-ZÀ-Ý])[\w'’-]{{1,24}}|\s(?:ieri|oggi|stamattina|prima)){{0,2}}{_FINE}|"
+    rf"[,:(]\s?(?:quell[oa]\sd(?:i|el|ello|ella|ei|egli|elle|ell['’])\s?{_PAROLA}|(?:quell[oa]\s)?(?:il\s|la\s)?solit[oa]|the\s(?:usual\sone|one\s(?:on|in)\s(?:my|the|our)\s\w{{2,12}}))(?=\s{{0,3}}(?:[.;!?)\n]|\Z|,\s(?:è|e'|sta|lo\strovi|si\strova)\s{_LI}))", _I)
+# Con la virgola, «mettili in un Excel, che ho sul desktop», «quello che ho sul desktop»: solo se la cosa da metterci l'ha gia' detta. «Mettimi tutto in un Excel, quello che trovi nella cartella Fatture» parla delle fatture
+_CON_LA_VIRGOLA = re.compile(rf",\s(?:quell[oa]\s)?{_CHE_LI}", _I)
+# «Metti questi due in un Excel dei soci che ho sul desktop». «Elenca i titoli in un Excel dei libri che ho nella cartella Biblioteca» no: li' ci sono i libri
+_DEI_SUOI = re.compile(rf"\s(?:d(?:i|el|ello|ella|ei|egli|elle)\s|dell['’])(?:(?:mi[oae]|miei|tu[oa]|su[oa]|nostr[oa])\s)?[^\W\d_]{{2,20}}(?:\s[^\W\d_]{{2,20}})??(?:,?\s{_CHE_LI}|,\s{_STA}{_LI}{_FINE})", _I)
+# Con «mettili» non si sa se «che ho sul desktop» parla del foglio o di quello che c'e' dentro. Un socio, un turno e un'ora non stanno in una cartella: e' il foglio. Le canzoni, i programmi e i progetti si'
+_NON_E_UN_FILE = re.compile(r"\s(?:d(?:i|el|ello|ella|ei|egli|elle)\s|dell['’])(?:mi[oae]\s|nostr[oa]\s)?(?:(?:soci[oa]?|turn[oi]|or[ae]|orari|presenze|assenze|ferie|clienti|client[ei]|iscritt[ie]|dipendenti|spese|scadenze|punteggi|vot[io]|telefoni|indirizzi|conti|incassi|consumi)\b|"
+                            rf"[^\W\d_]{{2,20}}(?:\s[^\W\d_]{{2,20}})?,?\s(?:(?:che|dove)\s)?(?:c['’](?:è|e')|sta|è|e')\s|[^\W\d_]{{2,20}}\sche\s(?:ho|abbiamo)\sgi[aà]{_FINE})", _I)
+_GIA_DETTA = re.compile(r"\bquest[oaie]\b|\bthese\b|\bthis\b", _I)
 _CON_LA_COSA = re.compile(r"[^\W\d_]{2,14}[aeir](?:m[ie]|c[ie]|t[ie]|glie)?l[oaie]\b", _I)   # «mettili», «copiale», «scrivimeli»: la cosa sta gia' nel verbo. «Raccogli» no
-_NON_E_LA_COSA = re.compile(r"\b(?:anche|pure|poi|ora|adesso|subito|intanto|per (?:favore|piacere|cortesia))\b", _I)   # «metti anche in un Excel dei dati che…»: la cosa viene dopo
 
 
 def _c_e_gia(t: str, m: re.Match) -> bool:
     """Quel «in un Excel» parla di un foglio che l'utente ha gia'."""
-    return bool(_C_E_GIA.match(t, m.end()) or (_NON_E_LA_COSA.sub("", m["cosa"]).strip() or _CON_LA_COSA.match(m.group())) and _DEI_SUOI.match(t, m.end()))
+    detta = bool(_GIA_DETTA.search(m["cosa"]))
+    return bool(_C_E_GIA.match(t, m.end()) or (detta or _CON_LA_COSA.match(m.group())) and _CON_LA_VIRGOLA.match(t, m.end())
+                or (detta or _CON_LA_COSA.match(m.group()) and _NON_E_UN_FILE.match(t, m.end())) and _DEI_SUOI.match(t, m.end()))
 
 
 def da_creare(chiesto) -> bool:
