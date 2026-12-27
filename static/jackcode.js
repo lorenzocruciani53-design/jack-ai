@@ -1999,9 +1999,11 @@
     const r = await chiediModifiche(), errore = r.ok ? "" : await erroreDa(r), d = r.ok ? await r.json() : {};
     if (sessione?.id !== id || conversazioneAttivaId !== chat) return null;
     if (errore) { contateDi = ""; return errore; }
-    if (giro > disegnatoMod) { disegnatoMod = giro; modificheViste = d.file || []; nonTutte = !!d.mancano; aggiornaConta(); }
+    if (giro > disegnatoMod) { disegnatoMod = giro; modificheViste = d.file || []; nonTutte = d.mancano; aggiornaConta(); chiudiEliminatiEd(); }
     return "";
   }
+  // Di quello che elimina, Jack tiene una copia. Un Jack.exe di prima, che non dice nemmeno se ne manca qualcuno, non lo distingue da uno tolto da altri.
+  const eliminatoDaJack = (f) => f.stato === "eliminato" && !f.sparito && nonTutte !== undefined;
   // Rilegge elenco e numero senza cambiare quello che hai davanti. dietro: non l'hai chiesto tu, e se il PC non risponde resta com'era.
   async function leggiModifiche(dietro) {
     const errore = await modificheOra();
@@ -2180,7 +2182,7 @@
     const ora = new Map(modificheViste.map((f) => [f.percorso, f]));
     for (const p of new Set([...prima.keys(), ...ora.keys()])) {
       const f = ora.get(p);
-      if (f?.quando !== prima.get(p)) fileDiJack({ percorso: p, azione: f?.stato !== "eliminato" ? "" : f.sparito ? "sparito" : "elimina_file" });
+      if (f?.quando !== prima.get(p)) fileDiJack({ percorso: p, azione: f?.stato !== "eliminato" ? "" : eliminatoDaJack(f) ? "elimina_file" : "sparito" });
     }
     haScritto = false;
   });
@@ -2263,8 +2265,9 @@
   let ordineEd = [];               // schede aperte
   let postiEd = new Map();         // percorso -> dov'eri: [testo, inizio e fine della selezione, scorrimento]
   let scorsoEd = [0, 0];           // lo scorrimento della casella: con File nascosto lei non lo dice e non lo cambia, si rimette quando torna davanti
-  const novitaEd = new Set();      // quelle che ha aperto Jack mentre scrivevi in un'altra
+  const novitaEd = new Set();      // quelle arrivate mentre scrivevi in un'altra
   let attivoEd = "";
+  let volutoEd = "";               // il file scelto per ultimo: uno che arriva dal PC piu' tardi non gli passa davanti
   let sessioneEd = null;
   let timerColoriEd = 0, timerAlberoEd = 0;
   let consegnatoEd = false;        // il non salvato di questo riquadro non e' piu' suo: l'ha preso la pagina che va al suo posto, o hai scelto di perderlo
@@ -2279,7 +2282,7 @@
   const daParteEd = new Map();     // sessione -> {file, ordine, attivo, aperte, posti}
   function mettiDaParteEd() {
     ricordaPostoEd();
-    if (sessioneEd && ordineEd.length) daParteEd.set(sessioneEd, { file: fileEd, ordine: ordineEd, attivo: attivoEd, aperte: aperteEd, posti: postiEd });
+    if (sessioneEd && ordineEd.length) daParteEd.set(sessioneEd, { file: fileEd, ordine: ordineEd, attivo: attivoEd || volutoEd, aperte: aperteEd, posti: postiEd });
   }
   // La casella e' una sola: cambiandole il testo il cursore andrebbe in fondo e la vista in cima.
   function ricordaPostoEd() {
@@ -2306,9 +2309,12 @@
     attivoEd = "";
     novitaEd.clear();
     albero.innerHTML = "";
-    mostraFileEd(mie.attivo);
-    if (mie.attivo && !attivoEd) apriFileEd(mie.attivo, false);
+    mostraFileEd(volutoEd = mie.attivo);
+    chiudiEliminatiEd();
+    apriVolutoEd();
   }
+  // Quello che era davanti, se il suo testo qui non c'e' ancora: viene da un riquadro, o il PC non rispondeva.
+  const apriVolutoEd = () => { if (!attivoEd && ordineEd.includes(volutoEd)) apriFileEd(volutoEd, false); };
   // Un riquadro diventa la pagina (finestre.js): porta con se' le sue schede e quello che c'e' solo qui.
   function portaViaEd() {
     mettiDaParteEd();
@@ -2320,6 +2326,7 @@
     for (const [id, x] of dati) {
       const mie = daParteEd.get(id) || { file: new Map(), ordine: [], aperte: [] };
       for (const [p, f] of x.file) {
+        if (nonSalvato(mie.file.get(p)) && !nonSalvato(f)) continue; // di la' non c'e' piu' sul PC e basta: qui ci hai scritto
         if (nonSalvato(mie.file.get(p)) && mie.file.get(p).testo !== f.testo) avviso(`${p.split("/").pop()} era cambiato in due riquadri: ho tenuto le modifiche di quello rimasto aperto.`, 8000);
         mie.file.set(p, { ...f });
       }
@@ -2373,7 +2380,9 @@
       aperteEd.delete(c);
     }
     albero.classList.remove("in-caricamento");
-    if (cartelleEd.has("")) disegnaAlbero();
+    if (!cartelleEd.has("")) return;
+    disegnaAlbero();
+    apriVolutoEd();
   }
 
   function disegnaAlbero() {
@@ -2456,9 +2465,7 @@
     if (!sessione && !(await sessioneDaPannello(p.replace(/\.[^./]+$/, ""), "codice"))) return;
     if (fileEd.has(p)) { apriFileEd(p); return; }
     fileEd.set(p, { testo: "", salvato: null, impronta: "", chat: conversazioneAttivaId });
-    if (!ordineEd.includes(p)) ordineEd.push(p);
-    mostraFileEd(p);
-    edTesto.focus({ preventScroll: true });
+    apriFileEd(p);
     salvaEd(p).then(ridisegnaAlberoPresto);
   }
 
@@ -2475,32 +2482,38 @@
   const troppoGrande = (testo) => testo.length > 2e6 / 3 && new Blob([testo]).size > 2e6;
 
   // vista: la versione che hai gia' aperto. Se e' ancora quella, o il file non c'e' piu', ritorna solo «sparito».
+  // null: non si aprira' (non c'e' piu', o non e' di testo). undefined: adesso no (il PC non risponde, o hai aperto un'altra sessione).
   async function leggiFileEd(p, vista) {
     const id = sessione.id;
     const r = await chiamaEditor("apri", { percorso: p, vista });
-    if (sessione?.id !== id) return undefined;
+    if (sessione?.id !== id || sessioneEd !== id) return undefined;
     if (!r.ok) {
-      const errore = await erroreDa(r);
+      const errore = await erroreDa(r), via = / non esiste\.$/.test(errore); // risolvi in pc_strumenti.py
       if (!vista) avviso(errore);
-      return vista && / non esiste\.$/.test(errore) ? { sparito: true } : undefined; // risolvi in pc_strumenti.py
+      return !via ? undefined : vista ? { sparito: true } : null;
     }
     const d = await r.json();
     if (d.uguale) return { sparito: false };
     const testo = decodifica(d.b64);
-    if (testo === null) { avviso("Questo file non è di testo: non si apre nell'editor."); return undefined; }
+    if (testo === null) { avviso("Questo file non è di testo: non si apre nell'editor."); return null; }
     return { testo, salvato: testo, impronta: d.impronta, sparito: false };
   }
 
   async function apriFileEd(p, fuoco = true) {
     if (!sessione) return;
+    const nuova = !ordineEd.includes(p), cursore = document.activeElement;
+    volutoEd = p;
     if (!fileEd.has(p)) {
       const letto = await leggiFileEd(p);
-      if (!letto) return;
+      if (letto === null) { if (!nuova) chiudiFileEd(p, true); ridisegnaAlberoPresto(); }
+      if (!letto || !(nuova || ordineEd.includes(p))) return; // la scheda intanto l'hai chiusa
       if (!fileEd.has(p)) fileEd.set(p, { ...letto, chat: conversazioneAttivaId }); // chiesto due volte di fila: vale la prima, ci stai magari gia' scrivendo
     } else ricaricaFileEd(p);
     if (!ordineEd.includes(p)) ordineEd.push(p);
+    // Intanto ne hai aperto un altro, o ti sei rimesso a scrivere in quello che hai davanti: la casella e' una sola, e non si cambia sotto le dita.
+    if (volutoEd !== p) { if (nuova) novitaEd.add(p); disegnaSchedeEd(); return; }
     mostraFileEd(p);
-    if (fuoco) edTesto.focus({ preventScroll: true });
+    if (fuoco && (document.activeElement === cursore || !document.activeElement?.matches("input, textarea"))) edTesto.focus({ preventScroll: true }); // non se intanto scrivi a Jack
   }
 
   // Un file aperto si rilegge quando lo guardi: intanto puo' averlo cambiato Jack, un'altra chat o un altro programma.
@@ -2592,6 +2605,12 @@
     schedeEd.querySelector(".attiva")?.scrollIntoView({ block: "nearest", inline: "nearest" });
   }
 
+  // I file che Jack ha eliminato mentre eri in un'altra sessione: la scheda si chiude, come quando lo fa sotto i tuoi occhi (con «Annulla» tornano).
+  function chiudiEliminatiEd() {
+    if (sessioneEd !== sessione?.id) return;
+    for (const f of modificheViste) if (eliminatoDaJack(f) && ordineEd.includes(f.percorso) && !sporco(f.percorso)) chiudiFileEd(f.percorso, true);
+  }
+
   async function chiudiFileEd(p, senzaChiedere) {
     const f = fileEd.get(p);
     if (!senzaChiedere && soloQui(f) && !(await window.chiediConferma({ titolo: `Chiudere ${p.split("/").pop()}?`, ok: "Chiudi senza salvare", pericolo: true,
@@ -2600,7 +2619,7 @@
     fileEd.delete(p);
     postiEd.delete(p);
     nelMenuEd();
-    if (attivoEd !== p) { segnaDaSalvare(); disegnaSchedeEd(); return; }
+    if (attivoEd && attivoEd !== p) { segnaDaSalvare(); disegnaSchedeEd(); return; }
     const accanto = ordineEd.at(-1) || "";
     mostraFileEd(accanto);
     if (accanto && !attivoEd) apriFileEd(accanto, false); // una che Jack ha aperto dietro, mai guardata: il testo si legge adesso
@@ -2702,6 +2721,7 @@
     statoEd();
     if (eraPulito === sporco(attivoEd)) { disegnaSchedeEd(); disegnaAlbero(); nelMenuEd(); }
   });
+  for (const ev of ["focus", "input"]) edTesto.addEventListener(ev, () => { volutoEd = attivoEd; });
   edTesto.addEventListener("scroll", sincronizzaEd, { passive: true });
   for (const ev of ["keyup", "click"]) edTesto.addEventListener(ev, statoEd);
   edTesto.addEventListener("keydown", (e) => {
@@ -2787,8 +2807,8 @@
     const scrivi = document.activeElement === edTesto && scriviQui();
     if ((chiusoDaTe && daSolo()) || riquadroStretto()) btnPannello.classList.add("novita-file"); // un programma nuovo lo apre da solo: come faVedere
     else apriSezione("codice");
-    if (attivoEd === p && sessioneEd === sessione.id) return;
     if (sessioneEd !== sessione.id) azzeraEditor();
+    if (attivoEd === p) { volutoEd = p; return; }
     if (!attivoEd || !scrivi) { apriFileEd(p, false); return; }
     // La casella e' una sola per tutti i file: se ci stai scrivendo il testo non cambia sotto le dita, e quello nuovo e' una scheda in piu'.
     if (!ordineEd.includes(p)) ordineEd.push(p);

@@ -25,7 +25,7 @@ S.su["/api/code/modifiche"] = async (init) => {
   const adesso = ((PC.modDi?.[b.chat]) || PC.mod[b.progetto] || []).map(voce); // quello che c'e' quando il PC guarda, anche se poi la risposta tarda
   await pausa(PC.passa);
   if (!PC.acceso) return spento();
-  if (azione === "modifiche") return J({ ok: true, file: adesso, mancano: PC.mancano });
+  if (azione === "modifiche") return J({ ok: true, file: adesso, mancano: PC.vecchio ? undefined : !!PC.mancano }); // vecchio: un Jack.exe di prima
   if (azione === "differenze") return J({ ok: true, ...voce(b.percorso), righe: PC.righe?.(b.percorso) || ["@@ -1,1 +1,1 @@", "-prima", "+" + (PC.disco[b.progetto][b.percorso] || "").split("\n")[0]] });
   return PC.fai ? PC.fai(b) : J({ ok: true, esito: "tornato com'era" });
 };
@@ -907,6 +907,142 @@ await pausa(60);
 ver(su() === 0 && pos() === "Riga 1, col 1", "chiuso e riaperto, dall'inizio", [su(), pos()]);
 '''
 
+# ---------------------------------------------------------------- un file che arriva tardi dal PC, o che non arriva
+TARDI = r'''
+const voceDi = (p) => [...pan.querySelectorAll(".ec-voce")].find((b) => b.title === p), schedaDi = (p) => [...pan.querySelectorAll(".ec-scheda")].find((s) => s.title === p);
+const lento = {}, editorVero = S.su["/api/code/editor"]; // quanto ci mette in piu' un certo file
+S.su["/api/code/editor"] = async (init) => { const b = JSON.parse(init.body); if (b.azione === "apri" && lento[b.percorso]) await pausa(lento[b.percorso]); return editorVero(init); };
+Object.assign(PC.disco.s1, { "a.js": "a\n", "b.js": "b\n", "c.js": "c\n", "d.js": "d\n", "e.js": "e\n", "f.js": "f\n" });
+PC.mod.s1 = ["app.js", "stile.css", "a.js", "b.js", "c.js", "d.js", "e.js", "f.js"];
+await vai("A");
+await menu("File");
+await apriFile("app.js");
+
+// ---- Jack apre un file, e intanto cominci a scrivere in quello che hai davanti
+uno("#input-messaggio").focus();
+lento["stile.css"] = 500;
+daSolo("jack-editor", { percorso: "stile.css" });
+await pausa(100);
+casella.focus();
+batti("comincia ");
+ver(await finche(() => schede().includes("stile.css")), "il file aperto da Jack arriva mentre scrivi in un altro", schede());
+batti("e finisce\n");
+ver(schede() === "app.js*! stile.css" && casella.value === "uno\ndue\ntre\ncomincia e finisce\n" && document.activeElement === casella, "e davanti resta il tuo", [schede(), casella.value]);
+ver(schedaDi("stile.css").classList.contains("novita"), "l'altro e' una scheda in piu', col segno");
+schedaDi("stile.css").click();
+ver(schede() === "app.js* stile.css!" && casella.value === "body{}\n" && !schedaDi("stile.css").classList.contains("novita"), "che si apre subito, quando la tocchi", [schede(), casella.value]);
+
+// ---- ne tocchi uno nell'elenco e ci ripensi
+schedaDi("app.js").click();
+lento["a.js"] = 500;
+voceDi("a.js").click();
+await pausa(100);
+casella.focus();
+batti("ancora\n");
+ver(await finche(() => schede().includes("a.js")) && schede() === "app.js*! stile.css a.js" && casella.value.endsWith("ancora\n"), "un file toccato nell'elenco, se intanto torni a scrivere, non ti passa davanti", [schede(), casella.value]);
+
+// ---- due di fila: davanti va l'ultimo, anche se arriva prima
+lento["b.js"] = 500;
+voceDi("b.js").click();
+await pausa(50);
+voceDi("c.js").click();
+ver(await finche(() => schede().includes("c.js!")) && await finche(() => schede().includes("b.js")) && schede().endsWith("c.js! b.js") && casella.value === "c\n", "di due toccati di fila resta davanti l'ultimo", [schede(), casella.value]);
+lento["d.js"] = 300;
+voceDi("d.js").click(); voceDi("d.js").click();
+ver(await finche(() => schede().includes("d.js!")) && casella.value === "d\n", "uno toccato due volte si apre", schede());
+
+// ---- intanto torni a scrivere a Jack, o chiudi la scheda che si stava aprendo
+schedaDi("c.js").click();
+lento["e.js"] = 400;
+voceDi("e.js").click();
+await pausa(50);
+uno("#input-messaggio").focus();
+ver(await finche(() => schede().includes("e.js!")) && document.activeElement === uno("#input-messaggio"), "se intanto scrivi a Jack il file si apre, e il cursore resta nella chat", [schede(), document.activeElement?.id]);
+schedaDi("e.js").querySelector(".ec-scheda-x").click();
+schedaDi("c.js").click();
+casella.focus();
+daSolo("jack-editor", { percorso: "e.js" });
+await finche(() => schedaDi("e.js"));
+schedaDi("e.js").click();
+await pausa(50);
+schedaDi("e.js").querySelector(".ec-scheda-x").click();
+await pausa(600);
+ver(!schedaDi("e.js") && schede().includes("c.js!"), "una scheda chiusa prima che il file arrivi resta chiusa", schede());
+schedaDi("d.js").click();
+
+// ---- torni in una sessione: quello che avevi davanti c'e' subito, anche col PC lento, e se intanto cambi scheda non torna davanti
+await vai("B");
+await finche(() => albero().includes("main.py"));
+PC.passa = 600;
+vai("A");
+ver(await finche(() => schede().includes("d.js!") && casella.value === "d\n", 400), "tornando in una sessione il file davanti c'e' subito", [schede(), casella.value]);
+await finche(() => JackCode.stato().sessione?.id === "s1");
+schedaDi("app.js").click();
+batti("qui\n");
+await pausa(1500);
+batti("e qui\n");
+ver(schede().startsWith("app.js*!") && casella.value.endsWith("ancora\nqui\ne qui\n"), "e se ne tocchi un altro resta davanti quello", [schede(), casella.value]);
+PC.passa = 5;
+
+// ---- il PC spento quando torni, e poi riacceso
+const giro = async (acceso) => { PC.acceso = acceso; await pausa(320); await JackCode.caricaPc(); };
+schedaDi("stile.css").click();
+await vai("B");
+await finche(() => albero().includes("main.py"));
+await giro(false);
+await vai("A");
+await pausa(300);
+ver(schede().includes("stile.css!") && casella.value === "body{}\n", "col PC spento quello che avevi davanti si legge lo stesso", [schede(), casella.value]);
+JackCode.rimetti([["s1", { file: [], ordine: ["app.js", "e.js"], attivo: "e.js", aperte: [""] }]]); // da un riquadro: i testi salvati si rileggono
+await pausa(300);
+ver(schedaDi("e.js") && !schede().includes("!"), "(uno mai letto no)", schede());
+await giro(true);
+ver(await finche(() => schede().includes("e.js!")) && casella.value === "e\n", "e quando il PC torna si apre da solo", [schede(), casella.value]);
+
+// ---- un file che intanto non c'e' piu'
+schedaDi("app.js").click();
+batti("via\n"); // Jack ne apre uno mentre scrivi: una scheda in piu', col testo da leggere
+daSolo("jack-editor", { percorso: "f.js" });
+await finche(() => schedaDi("f.js"));
+delete PC.disco.s1["f.js"];
+PC.mod.s1 = PC.mod.s1.filter((x) => x !== "f.js");
+schedaDi("f.js").click();
+ver(await finche(() => !schedaDi("f.js")) && /non esiste/.test(uno("#avviso").textContent) && schede().includes("app.js*!"), "se non c'e' piu' prima che tu l'abbia guardato la scheda se ne va, e lo dice", [schede(), uno("#avviso")?.textContent]);
+ver(await finche(() => !voceDi("f.js")), "anche dall'elenco", albero());
+schedaDi("stile.css").click();
+await vai("B");
+await finche(() => albero().includes("main.py"));
+delete PC.disco.s1["stile.css"];
+PC.come = { "stile.css": { stato: "eliminato", piu: 0, meno: 1 } };
+uno("#avviso").textContent = "";
+await vai("A");
+ver(await finche(() => !schedaDi("stile.css")) && schede().includes("!") && !uno("#avviso").textContent, "uno eliminato da Jack mentre eri altrove si chiude, e davanti c'e' quello accanto", [schede(), uno("#avviso").textContent]);
+schedaDi("c.js").click();
+await vai("B");
+await finche(() => albero().includes("main.py"));
+delete PC.disco.s1["c.js"];
+PC.come["c.js"] = { stato: "eliminato", sparito: true };
+await vai("A");
+await pausa(500);
+ver(schede().includes("c.js!") && casella.value === "c\n" && statoFile().startsWith("Non c'è più"), "uno tolto da altri resta, col suo testo", [schede(), statoFile()]);
+await vai("B");
+await menu("Modifiche");
+delete PC.disco.s1["b.js"]; delete PC.disco.s1["d.js"];
+PC.come["b.js"] = PC.come["d.js"] = { stato: "eliminato" };
+PC.vecchio = true;
+await vai("A");
+await menu("File");
+await pausa(300);
+ver(schedaDi("b.js") && schedaDi("d.js"), "se il Jack.exe e' di prima non si sa chi l'ha tolto: la scheda resta", schede());
+PC.vecchio = false;
+await vai("B");
+await menu("Modifiche");
+await vai("A");
+await finche(() => vista("modifiche").textContent.includes("5") || pan.querySelector(".pp-file"));
+await menu("File");
+ver(await finche(() => !schedaDi("b.js") && !schedaDi("d.js")) && schede().includes("c.js!"), "se no si chiude anche entrando in File dopo", schede());
+'''
+
 # ---------------------------------------------------------------- F7: «Annulla», e ripensarci
 ANNULLA = r'''
 const elenco = pan.querySelector(".pp-elenco"), domanda = () => finestra()?.textContent || "", riga = () => elenco.querySelector(".pp-tolto");
@@ -1135,7 +1271,7 @@ await apriFile("stile.css");
 await apriFile("app.js");
 PC.disco.s1["main.js"] = PC.disco.s1["app.js"]; delete PC.disco.s1["app.js"];
 PC.mod.s1 = ["app.js", "main.js", "stile.css"];
-PC.come = { "app.js": { ...comandi, stato: "eliminato", ora: "main.js" }, "main.js": { ...comandi, stato: "spostato", era: "app.js" } };
+PC.come = { "app.js": { ...comandi, stato: "eliminato", sparito: true, ora: "main.js" }, "main.js": { ...comandi, stato: "spostato", era: "app.js" } };
 comando(["app.js", "sparito", "main.js"], ["main.js", "nato"]);
 ver(await finche(() => statoFile().startsWith("Non c'è più")) && schede() === "stile.css app.js!" && casella.value === "uno\ndue\ntre\n", "la scheda del file che non c'e' piu' resta, col suo testo, e lo dice", [statoFile(), schede(), casella.value]);
 ver(await finche(() => albero().includes("main.js")) && !albero().includes("app.js") && conto() === "3", "nell'elenco c'e' il nome nuovo e non quello vecchio", [albero(), conto()]);
@@ -1277,7 +1413,7 @@ S.arriva({ t: "risveglio", c: conversazioneAttivaId });
 ver(await finche(() => albero().includes("registro.txt")), "e quando finisce un programma che Jack aveva lasciato acceso", albero());
 '''
 
-GRUPPI = [("non salvati", NON_SALVATI), ("usate", USATE), ("mai toccate", MAI_USATE), ("anteprima", ANTEPRIMA), ("tastiera", TASTIERA), ("modifiche", MODIFICHE), ("numeri", NUMERI), ("spento", SPENTO), ("seguita", SEGUITA), ("posto", POSTO), ("annulla", ANNULLA), ("vecchi", VECCHI), ("esegui", ESEGUI), ("comandi", COMANDI)]
+GRUPPI = [("non salvati", NON_SALVATI), ("usate", USATE), ("mai toccate", MAI_USATE), ("anteprima", ANTEPRIMA), ("tastiera", TASTIERA), ("modifiche", MODIFICHE), ("numeri", NUMERI), ("spento", SPENTO), ("seguita", SEGUITA), ("posto", POSTO), ("tardi", TARDI), ("annulla", ANNULLA), ("vecchi", VECCHI), ("esegui", ESEGUI), ("comandi", COMANDI)]
 ok = True
 for nome, scenari in GRUPPI:
     if len(sys.argv) > 1 and sys.argv[1] not in nome:
