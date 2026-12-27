@@ -538,6 +538,7 @@ _DEI_COOKIE = re.compile(r"\b(?:accett\w*|accept\w*|agree|consent\w*|acconsent\w
 # Quello che riguarda il suo conto: li' «Accedi» c'entra.
 # Lo SPID e la carta d'identita' elettronica: quale ha, e chi gliel'ha dato, lo sa solo l'utente.
 _IDENTITA = {"spid": re.compile(r"\bspid\b"), "cie": re.compile(r"\bcie\b|carta d'?identita elettronica"), "cns": re.compile(r"\bcns\b|carta nazionale (?:dei )?servizi"), "eidas": re.compile(r"\beidas\b"), "altro": re.compile(r"^(?:credenziali|fisconline|entratel)\b")}
+_NE_PARLA = re.compile(r"(?:approfondi|scopri|maggiori info|piu info|informazioni|info\b|(?:che )?cos\W?\s?e\b|come (?:attiva|richied|otten|funziona|si\b|fare)|non hai|richied|hai bisogno|aiuto|serve aiuto|learn|more info|what)")   # «Approfondisci SPID», accanto a «Entra con SPID», lo spiega e basta (unica.istruzione.gov.it, 27/12/2026)
 _CHI_DA_LO_SPID = re.compile(r"\b(?:poste ?id|poste ?italiane|aruba|infocert|intesi|lepida|namirial|sielte|spid ?italia|register|tim|teamsystem|etna ?id|infocamere)\b")
 _VUOLE_UN_FILE = re.compile(r"\b(?:scaric\w*|download\w*|install\w*|esport\w*|export\w*|stamp\w*|salvare|avere|prendere|ottenere|descarg\w*|telecharg\w*|herunterlad\w*|baixar)\b")
 _PORTA_UN_FILE = re.compile(r"^(?!(?:scaric|stamp|vede|legg|esport|download|elimin|togl|rimuov|cancell)\w*).*\b(?:foto|immagin\w+|avatar|document\w*|file|cv|curriculum|allegat\w*|ricevut\w+|certificat\w+|video|photo|picture|image|document|attachment)\b")
@@ -2467,11 +2468,11 @@ class Guida:
             return None
         premono = [(n, v, " ".join(nomi(v))) for n, v in vista.voci if v.get("t") in _SI_CLICCA and si_puo(v) and len(str(v.get("n") or "")) <= 60]
         chi = [(n, v) for n, v, detto in premono if _CHI_DA_LO_SPID.search(detto)]
-        modi = {quale: (n, v) for quale, regola in _IDENTITA.items() for n, v, detto in reversed(premono) if regola.search(detto)}
+        modi = {quale: (n, v) for quale, regola in _IDENTITA.items() for n, v, detto in reversed(premono) if regola.search(detto) and not _NE_PARLA.match(detto)}
         if len(chi) >= 3 and any("spid" in x for x in (vista.chiara, piano(vista.davanti), *(detto for _n, _v, detto in premono))):
             quali, testo, perche = chi, "chi spid", "chi spid sotto"
         elif len(modi) >= 2 and "spid" in modi and (strade.E_ACCESSO.search(vista.chiara) or any(_ENTRA_CON.search(detto) for *_x, detto in premono)):
-            quali, testo, perche = sorted(modi.values(), key=lambda x: x[0]), "come entri", "come entri sotto"
+            quali, testo, perche = sorted(dict(modi.values()).items()), "come entri", "come entri sotto"
         else:
             return None
         p = Passo(numeri=tuple(n for n, _v in quali), numero=quali[0][0], nome=str(quali[0][1].get("n") or ""), testo=self.d(testo), perche=self.d(perche), cosa="identita", solo_tu=True, url=vista.url)

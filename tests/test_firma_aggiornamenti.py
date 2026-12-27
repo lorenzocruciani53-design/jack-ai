@@ -20,6 +20,7 @@ RADICE = pathlib.Path(__file__).resolve().parents[1]
 PROVA = pathlib.Path(tempfile.mkdtemp(prefix="jack_firme_prova_"))
 os.environ.update(SUPABASE_URL="", SUPABASE_KEY="", SECRET_KEY="t", JACK_PC_DATI=str(PROVA / "pc"), JACK_INDIRIZZO="http://127.0.0.1:9")
 sys.path[:0] = [str(RADICE), str(RADICE / "scripts"), str(RADICE / "desktop")]
+import httpx
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
@@ -94,7 +95,7 @@ def giro(windows: list[dict], mac: list[dict], linux: list[dict] | None = None) 
     return fa.main(), [x.removeprefix("https://finto/") for x in scaricati if "finto" in x]
 
 
-rete, scaricati, spinti = {}, [], {}
+rete, scaricati, spinti, in_arrivo = {}, [], {}, set()
 chiave = Ed25519PrivateKey.generate()
 pem = chiave.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption())
 fa.apri = lambda nome: {"jack-aggiornamenti-firma.pem": pem}[nome]  # la cassaforte vera (scripts/cassaforte.py) ha la sua prova
@@ -104,6 +105,8 @@ vera_dei_pc = fa.chiave_dei_pc()
 
 def scarica(indirizzo: str) -> bytes:
     scaricati.append(indirizzo)
+    if indirizzo in in_arrivo:
+        raise httpx.HTTPStatusError("404", request=httpx.Request("GET", indirizzo), response=httpx.Response(404))
     return rete[indirizzo]
 
 
@@ -175,6 +178,11 @@ for perche, w, m, manca in (
 esito, _ = giro([pubblicato("Jack.exe", exe)], mac_pubblicati(VECCHIA))
 ver(esito == 1 and set(spinti) == {"ramo", fa.FLUSSO, "Jack.exe.firma", "versione.txt"},
     "Mac: la versione scritta accanto non e' quella del pacchetto (GitHub sta pubblicando): si aspetta", set(spinti))
+nuovo = pubblicato("Jack.exe", exe)
+in_arrivo.add(nuovo["browser_download_url"])
+esito, _ = giro([nuovo], mac_pubblicati())
+in_arrivo.clear()
+ver(esito == 1 and "Jack.exe.firma" not in spinti and "Jack-Mac-Apple.zip.firma" in spinti, "GitHub sta ancora caricando Jack.exe (404): gli altri si firmano lo stesso", esito, set(spinti))
 # ------------------------------------------------------------------ Linux: file da quasi 200 MB, si firmano senza prenderli
 tutti = ([pubblicato("Jack.exe", exe), pubblicato("Jack.exe.firma", firme["Jack.exe.firma"]), pubblicato("versione.txt", BUONA.encode())],
          mac_pubblicati() + [pubblicato(n, v) for n, v in firme.items() if "Mac" in n])

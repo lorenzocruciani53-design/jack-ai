@@ -170,8 +170,8 @@ def main() -> int:
         for rilascio, nome, file_versione in PACCHETTI:
             try:
                 files = firma_uno(privata, rilasci[rilascio], nome, file_versione, Path(t))
-            except NonFirmo as exc:
-                print(f"{nome}: non lo firmo, {exc}.")
+            except (NonFirmo, httpx.HTTPError) as exc:   # 404: GitHub sta ancora caricando quel pacchetto. Gli altri si firmano lo stesso
+                print(f"{nome}: non lo firmo, {exc if isinstance(exc, NonFirmo) else 'GitHub non me lo da ancora: riprova tra un minuto'}.")
                 saltati += 1
                 continue
             if files is None:
