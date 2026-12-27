@@ -2039,7 +2039,7 @@
   }
   // Jack cambia dei file mentre guardi Modifiche: l'elenco si aggiorna dietro. Il confronto che stai leggendo resta li', e si rifa' solo se e' suo.
   function modifichePresto(p) {
-    if (tolto?.percorso === p) tolto = null;
+    if (tolto?.percorso === p && tolto.chat === conversazioneAttivaId) tolto = null;
     cambiatiMod.add(p);
     clearTimeout(timerMod);
     timerMod = setTimeout(async () => {
@@ -2061,7 +2061,7 @@
     disegnaViste();
   }
   function contaAnche(p) { // un file cambiato adesso, da Jack o da te nell'editor
-    if (tolto?.percorso === p) tolto = null;
+    if (tolto?.percorso === p && tolto.chat === conversazioneAttivaId) tolto = null;
     if (modificheViste.some((f) => f.percorso === p)) return;
     modificheViste = [...modificheViste, { percorso: p }];
     aggiornaConta();
@@ -2116,6 +2116,11 @@
     corpo.scrollTo(lato, su);
   }
 
+  // La sessione di adesso. Se mentre il PC lavora ne apri un'altra, quello che resta da fare o da chiedere non e' suo.
+  function ancoraQui() {
+    const id = sessione?.id, chat = conversazioneAttivaId;
+    return () => sessione?.id === id && conversazioneAttivaId === chat;
+  }
   async function riporta(f) {
     const testo = f.stato === "nuovo" ? (f.comando ? `Togliere ${f.percorso}? L'ha creato un comando in questa sessione.` : `Togliere ${f.percorso}? L'ha creato Jack in questa sessione.`)
       : f.comando ? `Riportare ${f.percorso} com'era prima che ci scrivesse Jack?` : `Riportare ${f.percorso} com'era all'inizio della sessione?`;
@@ -2123,20 +2128,21 @@
     const fuori = "Dopo Jack l'ha cambiato anche un altro programma: si perdono anche quelle modifiche. La versione di adesso resta tra le copie di Jack.";
     const chiedi = (perche) => window.chiediConferma({ titolo: testo, pericolo: !!perche, ok: f.stato === "nuovo" ? "Togli" : "Riporta",
       testo: perche || "La versione di adesso resta tra le copie di Jack." });
-    const chat = conversazioneAttivaId, manda = (forza) => chiediModifiche({ azione: "riporta", percorso: f.percorso, forza });
-    if (!(await chiedi(f.anche && altre))) return;
+    const chat = conversazioneAttivaId, qui = ancoraQui(), manda = (forza) => chiediModifiche({ azione: "riporta", percorso: f.percorso, forza });
+    if (!(await chiedi(f.anche && altre)) || !qui()) return;
     let r = await manda(false);
-    const no = r.status === 409 ? await r.clone().json().catch(() => ({})) : {};
+    const no = r.status === 409 && qui() ? await r.clone().json().catch(() => ({})) : {};
     if (no.conflitto) { // ci ha messo mano qualcun altro: si chiede ancora, ma solo per quello che non hai gia' letto
       if (!f.anche && (no.anche?.length ?? 1) && !(await chiedi(altre))) return;
       if (no.fuori && !(await chiedi(fuori))) return;
+      if (!qui()) return;
       r = await manda(true);
     }
     if (!r.ok) { avviso(await erroreDa(r)); return; }
     const d = await r.json(), nuovo = f.stato === "nuovo";
     avviso(`${f.percorso}: ${d.esito || "fatto"}.`);
     tolto = d.rimettibile ? { chat, percorso: f.percorso, nuovo } : null;
-    await cambiatoQui(f.percorso, nuovo);
+    if (qui()) await cambiatoQui(f.percorso, nuovo);
   }
   async function cambiatoQui(p, via) {
     fileCambiatoEd(p, via, true);
@@ -2153,11 +2159,11 @@
     elencoMod.prepend(riga);
   }
   async function rimetti(p) {
-    const r = await chiediModifiche({ azione: "rimetti", percorso: p });
+    const qui = ancoraQui(), r = await chiediModifiche({ azione: "rimetti", percorso: p });
     if (r.ok || r.status === 409) tolto = null; // 409: intanto e' cambiato, e non c'e' piu' niente da rimettere
-    if (r.ok) { await cambiatoQui(p); return; }
-    avviso(await erroreDa(r));
-    await caricaModifiche();
+    if (!r.ok) avviso(await erroreDa(r));
+    if (!qui()) return;
+    if (r.ok) await cambiatoQui(p); else await caricaModifiche();
   }
 
   // L'anteprima si rinfresca dov'e'. Se non la stai guardando lo fa quando ci torni.

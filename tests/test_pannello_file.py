@@ -1183,6 +1183,57 @@ no = { da: "un comando" }; mandate = [];
 riga().querySelector("button").click();
 ver(await finche(() => uno("#avviso")?.textContent.includes("Intanto stile.css è cambiato")) && await finche(() => !riga()), "se l'ha cambiato altro il PC non lo tocca, e lo dice", [mandate, uno("#avviso")?.textContent]);
 
+// ---- il PC ci mette un po', e intanto apri un'altra sessione dove c'e' un file con lo stesso nome
+const conCalma = async () => { // conferma, e se ne va in B prima che il PC risponda
+  PC.passa = 500;
+  finestra().querySelector(".btn-confermo").click();
+  await pausa(80);
+  PC.passa = 5;
+  await vai("B");
+};
+no = null;
+PC.disco.s1["app.js"] = "uno\n";
+PC.mod.s1 = ["app.js", "stile.css"];
+PC.mod.s2 = ["app.js", "main.py"];
+await vai("B");
+await menu("File");
+await apriFile("app.js");
+await vai("A");
+await menu("Modifiche");
+no = { anche: [], fuori: true }; mandate = []; PC.chieste = [];
+await annulla("app.js");
+await conCalma();
+await pausa(1000);
+const mandati = () => PC.chieste.filter((x) => x.azione === "riporta").map((x) => x.progetto + (x.forza ? "!" : "")).join(" ");
+ver(!finestra() && mandati() === "s1", "la domanda di una sessione non esce in un'altra, e il file di quella non si tocca", [domanda(), mandati()]);
+finestra()?.querySelector(".btn-annulla").click();
+await vai("A");
+no = null;
+PC.come = { "app.js": { stato: "nuovo" } };
+pan.querySelector(".pp-ricarica").click();
+await finche(() => elenco.querySelector(".pp-file.nuovo"));
+await annulla("app.js");
+await conCalma();
+await menu("File");
+await finche(() => schede() === "app.js!");
+await pausa(1000);
+ver(schede() === "app.js!" && casella.value === "altro\n", "tolto di la': la scheda con lo stesso nome di qui resta", [schede(), casella.value]);
+await vai("A");
+await menu("Modifiche");
+ver(await finche(riga) && riga().textContent.includes("app.js"), "e tornando c'e' ancora come ripensarci", elenco.textContent);
+PC.passa = 500;
+riga().querySelector("button").click();
+await pausa(80);
+PC.passa = 5;
+await vai("B");
+await finche(() => [...elenco.querySelectorAll(".pp-file")].some((b) => b.title === "main.py"));
+[...elenco.querySelectorAll(".pp-file")].find((b) => b.title === "main.py").click();
+await finche(() => !pan.querySelector(".pp-diff").hidden);
+await pausa(1000);
+ver(!pan.querySelector(".pp-diff").hidden && PC.disco.s1["app.js"] !== undefined, "«Rimetti» che finisce dopo non chiude quello che leggi qui", [PC.disco.s1]);
+PC.mod.s2 = ["main.py"];
+await vai("A");
+
 // Un file creato da Jack, e un Jack.exe di prima.
 PC.disco.s1["nuovo.js"] = "a\n"; PC.mod.s1 = ["nuovo.js", "altro.js"]; PC.come = { "nuovo.js": { stato: "nuovo" } }; no = null;
 PC.disco.s1["altro.js"] = "b\n";
