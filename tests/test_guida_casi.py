@@ -203,6 +203,13 @@ s, fine = su_un_sito({"a": VOLTURA}, "a", "fare la voltura", ai=[scegli("Richied
 ver(not any(x["nome"] == "Richiedi il servizio" for x in s.visti) and len(s.chieste) == 2 and "subentro" in s.chieste[1][-1]["content"], "sotto «Hai bisogno di un subentro?» non c'è la voltura: l'AI ci ripensa", (s.visti, len(s.chieste), fine))
 s, fine = su_un_sito({"a": VOLTURA}, "a", "fare la voltura per un decesso", ai=[scegli("Vai alla pagina")])
 ver(s.visti and s.visti[0]["nome"] == "Vai alla pagina", "e sotto la domanda che parla della sua cosa sì", s.visti[:1])
+s, fine = su_un_sito({"a": VOLTURA}, "a", "fare la voltura", ai=[scegli("Vai alla pagina"), scegli("Chiama")])
+ver(s.visti and s.visti[0]["nome"] == "Chiama" and "decesso" in s.chieste[1][-1]["content"], "«Vuoi la voltura per un decesso?»: quel caso lui non l'ha detto, e l'AI ci ripensa", (s.visti[:1], len(s.chieste)))
+PASSAPORTO = {"titolo": "Passaporto", "voci": [*MENU, link("Passaporto per minorenni"), link("Smarrimento o furto"), link("Prenota l'appuntamento")]}
+for che, voce, passa in (("rinnovare il passaporto", "Passaporto per minorenni", False), ("fare il passaporto a mio figlio", "Passaporto per minorenni", True), ("rinnovare il passaporto", "Smarrimento o furto", False),
+                         ("rifare il passaporto, me l'hanno rubato", "Smarrimento o furto", True)):
+    s, fine = su_un_sito({"a": PASSAPORTO}, "a", che, ai=[scegli(voce), scegli("Prenota l'appuntamento")])
+    ver(s.visti and s.visti[0]["nome"] == (voce if passa else "Prenota l'appuntamento"), f"«{che}» e l'AI sceglie «{voce}»: {'e\' il suo caso' if passa else 'non l\'ha detto'}", s.visti[:1])
 
 print(f"\n{giuste} su {fatte}")
 sys.exit(giuste != fatte)

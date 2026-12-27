@@ -857,6 +857,13 @@ def _pericolo(v: dict, vista: Vista, come: dict) -> str:
 _SOLDI = re.compile(r"(?:€|\$|£|\b(?:eur|usd|gbp)\b) ?\d|\d ?(?:€|\$|£|\b(?:euro?|eur|usd|gbp)\b)", _I)
 # Che cosa si riempie prima di pagare, e chi vuole proprio pagare. «Paga con PayPal» e' un'altra strada: la sceglie lui.
 _DELLA_CARTA = ("carta", "scadenza", "cvv", "titolare")
+# Un caso particolare che ha nominato solo il sito: «Voltura mortis causa», «Hai bisogno di una voltura a causa di un decesso?», «Passaporto per minorenni». Accanto, come lo direbbe lui (eniplenitude.com, 27/12/2026).
+_CASI = tuple((re.compile(rf"\b(?:{x})"), re.compile(rf"\b(?:{x}|{suo})")) for x, suo in (
+    (r"decess[oi]\b|mortis\b|mort[eoi]\b|defunt[oai]\b|ered[ei]\b|eredita|succession[ei]\b|lutto\b|vedov[oa]\b|death\b|deceased\b|died\b|bereave|todesfall|verstorben|deces\b|defuncion|falleci|obito\b", r"mort|decedut|mancat[oa]\b|scompars|dead\b|passed away"),
+    (r"furto\b|rubat[oai]\b|smarri|stolen\b|theft\b|por robo\b|robad[oa]\b|gestohlen|diebstahl", r"rub|pers[oaie]\b|perdut|trov|lost\b|robo\b"),
+    (r"minorenn[ei]\b|(?:per|di|dei|del) minor[ei]\b|minors\b|menores de edad\b|minderjahrig", r"minor|figli|bambin|neonat|ragazz|nipot|ann[oi]\b|child|kid|son\b|daughter\b|hij[oa]"),
+    (r"delegat[oai]\b|(?:con|per) delega\b|per conto (?:di|d|terzi|altrui)\b|tutor[ei]\b|rappresentante legale|on behalf\b", r"deleg|(?:per|a|di|al?la?|del|della) (?:mi[oa]|nome|mamma|papa|nonn[oa])\b|for my\b"),
+    (r"divorzi|divorce", r"separa|ex\b|matrimoni")))
 _CHIEDE_SE = re.compile(r"(?:hai|vuoi|cerchi|ti serve|devi|sei|need|do you|are you|looking|want)\b")
 _DICE_ACCETTO = re.compile(r"(?:si |ok )?(?:accett[oa]|acconsento|(?:sono )?d'accordo|(?:i )?(?:agree|accept)|acepto|aceptar|j'accepte|accepter|akzeptieren|zustimmen|aceito|aceitar)(?: (?:e|and|&) (?:continua|prosegui|vai avanti|avanti|continue|proceed))?\W*")
 _LORO_PATTI = re.compile(r"(?:(?:i|le|gli|our|the) )?(?:nostr[ie] )?(?:termini|condizioni|terms|conditions|contratto|agb|terminos|condiciones|termos|conditions generales)\b.{0,40}$")
@@ -2740,6 +2747,9 @@ class Guida:
             if altra := self._sotto_un_altra(v, vista):
                 rifiuto = f"«{corto(str(v.get('n')))}» sta sotto «{altra}», che è un'altra cosa. Scegline un'altra, o 0 se qui non c'è."
                 continue
+            if caso := self._un_caso(v, vista):
+                rifiuto = f"«{corto(str(v.get('n')))}» è per un caso particolare che la persona non ha detto («{caso}»). Scegline un'altra, o 0 se qui non c'è."
+                continue
             if v.get("stata"):
                 rifiuto = f"«{corto(str(v.get('n')))}» riporta a una pagina già vista. Scegline un'altra, o -1 per tornare indietro."
                 continue
@@ -2760,6 +2770,14 @@ class Guida:
             return ""
         parla = lambda *testi: any(re.search(rf"\b{re.escape(c[:5])}", piano(t)) for c in cose for t in testi)  # noqa: E731
         return corto(sez, 60) if _radici(chiara)[0] and parla(vista.capo, vista.titolo) and not parla(chiara, v.get("g") or "", *nomi(v)) else ""
+
+    def _un_caso(self, v: dict, vista: Vista) -> str:
+        """Il caso particolare di cui parla solo quella voce ("" = nessuno, o l'ha detto lui, o ci sta gia' dentro, o li' ce n'e' un elenco)."""
+        detto, qui = piano(f"{self.r.obiettivo} {self.vuole()} {self.r.sue}"), piano(f"{vista.titolo} {vista.capo} {vista.davanti}")
+        for testo in (letto(v), str(v.get("n") or ""), str(v.get("sez") or "")):
+            if not self.strada and "," not in testo and any(c.search(piano(testo)) and not suo.search(detto) and not c.search(qui) for c, suo in _CASI):
+                return corto(senza_numeri(testo), 60)
+        return ""
 
     def _ha_aperto(self, n: int, vista: Vista) -> bool:
         """E' l'ultimo pulsante premuto, e da li' sono uscite cose nuove: il menu di inps.it non dice di essere aperto (27/12/2026)."""
