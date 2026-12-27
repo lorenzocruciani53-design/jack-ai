@@ -299,7 +299,7 @@
   // ---- Aprirne una -------------------------------------------------------------------------------------------------------------
   const titoloDa = (t) => { const s = String(t || "").replace(/\s+/g, " ").trim(); return s.length > 48 ? s.slice(0, 47) + "…" : s || "Chat temporanea"; };
   const comeConv = (v) => ({ id: v.id, title: v.titolo || "Chat temporanea", updated_at: new Date(v.quando).toISOString(), created_at: new Date(v.creata).toISOString(),
-    project_id: v.progetto || null, pinned: false, locked: false, protetta: false, nascosta: false, archived: false, temporanea: true });
+    project_id: v.progetto || null, pinned: false, locked: false, protetta: false, nascosta: false, archived: false, temporanea: true, usata: !!v.usata });
   const elenco = () => [...voci.values()].sort((a, b) => b.quando - a.quando).map(comeConv);
   function nasce({ padre = "", titolo = "", progetto = "" } = {}) {
     const n = crypto.getRandomValues(new Uint8Array(16));
@@ -633,6 +633,7 @@
   window.JackTemporanee = {
     e, nasce, apriVuota, icona: IC_TMP, pronte, elenco, tastoMenu, ricevi, menu, chiudi, nuova, vesti, parentesi, ridisegnata, pulsanteTieni, voci,
     indirizzo: (url) => indirizzi.get(url) || url,
+    usata: (id) => { const v = voci.get(id); if (v) { v.usata = true; salva(v); } }, // usaSessione, in chat-messaggi.js
     resta: (id) => { const v = voci.get(id); return v ? quantoResta(v) : ""; },
     daRiaprire: () => { const id = leggi(sessionStorage, "jack-tmp-aperta", ""); return id && (leggi(sessionStorage, DI_QUI, {})[id] || leggi(localStorage, DEL_TEMPO, {})[id]) ? id : null; },
     // «Questo non ricordarlo: …» scritto in una chat normale. true: si e' aperta la parentesi e non c'e' altro da mandare.

@@ -6492,6 +6492,9 @@ async def _esegui_pc(stato: dict, nome: str, argomenti: dict) -> str:
     esito = await permessi_pc.comando(stato, _autorizza, dove, luogo["pc"], azione, {**base, **a})
     if not esito.get("ok"):
         return _errore_file(esito, esito.get("errore"))
+    if nome == "esegui_comando" and esito.get("cambiati") != [] and not esito.get("accesa"):
+        # I file che ha cambiato, per File e Modifiche. None: non si sa (un Jack sul PC di prima non lo dice), e la pagina rilegge.
+        _evento("comando-pc", json.dumps({"cambiati": esito.get("cambiati")}, ensure_ascii=False))
     if azione == "attivita_avvia":
         _evento("attivita", json.dumps({"numero": esito.get("n")}))
         if esito.get("accesa") and esito.get("indirizzo"):
@@ -6504,7 +6507,7 @@ async def _esegui_pc(stato: dict, nome: str, argomenti: dict) -> str:
     if nome in ("scrivi_file", "modifica_file", "elimina_file", "ripristina_file", "esegui_comando"):
         stato.pop("letti_subito", None)
     if nome in ("scrivi_file", "modifica_file", "elimina_file", "ripristina_file"):
-        _evento("file-pc", json.dumps({"azione": nome, "percorso": esito.get("percorso") or percorso}, ensure_ascii=False))
+        _evento("file-pc", json.dumps({"azione": nome, "percorso": esito.get("percorso") or percorso, "nuovo": bool(esito.get("nuovo"))}, ensure_ascii=False))
     if nome in ("scrivi_file", "modifica_file", "ripristina_file"):
         if str(esito.get("percorso") or percorso).lower().endswith(_GRAFICA):
             stato["grafica_cambiata"] = True
@@ -8283,7 +8286,9 @@ async def _elimina_le_chat(stato: dict, argomenti: dict) -> str:
     if not await collegamento_pc.chiedi_consenso(username, chiave, lambda d: _evento("consenso", d), dettagli):
         return ("L'utente NON ha premuto «Elimina»: nessuna chat e' stata eliminata. Non riprovare se non te lo chiede "
                 "di nuovo.")
+    sessioni = await asyncio.to_thread(collegamento_pc.sessioni_di, username, lista)
     fatte = await asyncio.to_thread(elimina_chat.elimina, username, [c["id"] for c in lista])
+    asyncio.create_task(collegamento_pc.eliminate(username, sessioni))  # senza aspettare i PC
     _evento("chat-eliminate", str(fatte))  # la pagina ricarica l'elenco delle chat
     if fatte < len(lista):
         nota = f" {len(lista) - fatte} non c'erano piu' (forse gia' eliminate).{nota}"

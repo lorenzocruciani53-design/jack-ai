@@ -215,7 +215,7 @@ def _eventi(utente: str, ctx: dict):
                 segnati.append((dato, time.perf_counter()))
         if ctx.get("coda") is not None:
             ctx["coda"].put_nowait((tipo, dato))
-        if ctx.get("diretta") and tipo in ("testo", "reset", "stato", "schermo-pc"):
+        if ctx.get("diretta") and tipo in ("testo", "reset", "stato", "schermo-pc", *diretta.DEL_PANNELLO):
             diretta.pezzo(utente, ctx["diretta"], tipo, dato)
         elif ctx.get("diretta") and tipo in _ASPETTANO:  # Jack ha bisogno dell'utente: anche sugli altri dispositivi (attese.py)
             attese.apri(utente, ctx["diretta"], tipo, dato, url=_indirizzo(ctx), privata=bool(ctx.get("protetta")))

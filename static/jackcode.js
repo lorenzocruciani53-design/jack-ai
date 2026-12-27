@@ -797,6 +797,7 @@
       online = d.online || null;
     } catch { return; }
     mostraPc();
+    pcTornato();
     const nuovo = inAttesa.find((x) => !x.rimandata);
     if (nuovo) domandaDalTelefono(nuovo);
   }
@@ -821,6 +822,9 @@
   // Che cos'e' una sessione (dal server): "sessione" (nessuna cartella), "progetto", "cartella".
   const tipoCode = (p) => p.code || (p.luogo ? (p.luogo.tipo || "cartella") : "sessione");
 
+  // Aperta e ancora mai usata: nel menu comparira' col primo messaggio, il primo file o il primo comando.
+  const appenaAperta = (c) => c.id === conversazioneAttivaId && numMessaggi === 0 && !inviandoOra && !chatUsata(c);
+
   // Il menu di Code, come quello della chat ma senza blocchi: «Nessuna cartella» (le sessioni
   // normali), poi le cartelle scelte da te, poi i Progetti.
   window.disegnaMenuCode = function (nav) {
@@ -828,8 +832,7 @@
     const libere = [], cartelleG = [], progettiG = [];
     for (const p of (typeof progetti !== "undefined" ? progetti : [])) {
       if (p.tipo !== "codice" || p.locked || p.nascosto || p.temporaneo) continue;
-      const chat = tutte.filter((c) => c.project_id === p.id && !c.archived && !c.nascosta
-        && !(c.id === conversazioneAttivaId && numMessaggi === 0 && !inviandoOra) && !window.JackFinestre?.vuota(c.id));
+      const chat = tutte.filter((c) => c.project_id === p.id && !c.archived && !c.nascosta && !appenaAperta(c) && !window.JackFinestre?.vuota(c.id));
       chat.sort((a, b) => String(b.updated_at || "").localeCompare(String(a.updated_at || "")));
       const tipo = tipoCode(p);
       if (tipo === "progetto") progettiG.push({ p, chat });
@@ -837,7 +840,7 @@
       else if (tipo === "cartella") cartelleG.push({ p, chat });
       else libere.push(...chat);
     }
-    const temporanee = tutte.filter((c) => c.temporanea && chatDiCodice(c) && !(c.id === conversazioneAttivaId && numMessaggi === 0 && !inviandoOra));
+    const temporanee = tutte.filter((c) => c.temporanea && chatDiCodice(c) && !appenaAperta(c));
     if (temporanee.length) {
       const s = el("div", "sezione-lista temporanee", '<div class="sezione-titolo">Temporanee</div>');
       s.append(...temporanee.map((c) => nodoConv(c)));
@@ -914,7 +917,6 @@
     const sez = sezioneApribile("Nessuna cartella", "jack_code_sez_libere", "Nuova sessione", () => nuovaDaMenu(null), nodiL);
     sez.classList.add("code-sessioni");
     nav.appendChild(sez);
-    sessioneCambiata();
   };
 
   function nuovoProgettoCode() {
@@ -1652,12 +1654,14 @@
   btnPannello.hidden = true;
   document.querySelector("header .header-azioni")?.prepend(btnPannello);
 
+  // Salvare un file o accendere un programma: da li' la sessione conta, anche senza messaggi (usaSessione).
+  const apiCode = (url, opzioni) => (["salva", "avvia", "attivita_avvia"].includes(opzioni.json?.azione) ? usaSessione(opzioni.json.chat, () => api(url, opzioni)) : api(url, opzioni));
   const pan = window.PannelloCode.crea({ pannello, sessione: () => sessione, nasci: async (comando) => {
     if (luogoAttuale().id === "browser" && pcScelto !== "browser") await caricaPc(); // l'elenco dei PC magari sta ancora arrivando
     if (luogoAttuale().id === "browser") { avviso("Il terminale lavora su un computer: collegane uno."); return false; }
     return sessioneDaPannello(comando.slice(0, 60), "terminale");
   }, chat: () => conversazioneAttivaId,
-    puoMostrare: () => COMPUTER && !!(sessione || home) && !mobile() && !riquadroStretto(), api, erroreDa, IC, avviso: (t) => avviso(t), esc, el });
+    puoMostrare: () => COMPUTER && !!(sessione || home) && !mobile() && !riquadroStretto(), api: apiCode, erroreDa, IC, avviso: (t) => avviso(t), esc, el });
   const cornice = pannello.querySelector("iframe");
   const ricordi = window.tieniRicordi(cornice);
   const vuoto = pannello.querySelector(".pp-vuoto");
@@ -1666,7 +1670,17 @@
   const diffEl = pannello.querySelector(".pp-diff");
   let vista = "anteprima";
   let base = "", baseQuando = 0, pagine = [], pagina = "";
+  let daVedere = null;      // «pagina» va messa davanti appena si puo': true se l'hai chiesta ("tua": con «Esegui»), false se la mostra Jack da solo
+  let scelta = "";          // la pagina che hai scelto tu: nella cornice quella che Jack rimostra dopo ogni modifica non prende il suo posto
+  const nate = new Set();   // le pagine appena create, che non ti ha ancora fatto vedere: queste si'
+  let cambiata = false;     // e' cambiato un file da quando l'anteprima e' stata caricata
+  let chiusoDaTe = false;   // il pannello, in questa sessione
+  let haScritto = false;    // Jack, in questa risposta: quello che apre lo apre da solo, non perche' gliel'hai chiesto
   let modificheViste = [];
+  let contateDi = "";       // la chat di cui si sa gia' quante modifiche ci sono
+  let nonTutte = false;     // qualche comando ha cambiato file che il PC non ha potuto seguire (DaUnComando in pc_strumenti.py)
+  const fallite = new Set(); // le sezioni che il PC, spento, non ha potuto riempire
+  let pcCera = false;
   let ultimaConv = null;
   let timerRicarica = 0;
   const WEB = /\.(html?|css|m?js|json|svg|png|jpe?g|gif|webp|avif|ico|woff2?|ttf)$/i;
@@ -1677,12 +1691,13 @@
   let viste = leggi("jack_code_viste", null);
   viste = Array.isArray(viste) && viste.some((v) => VISTE[v]) ? viste.filter((v) => VISTE[v]) : ["anteprima", "modifiche", "codice", "terminale"];
   let accese = 0;
+  const novita = new Set(); // le sezioni dove Jack ha messo qualcosa mentre scrivevi in un'altra
   const schedePan = pannello.querySelector(".pp-schede");
   // Ci sono sempre tutte, anche prima di scrivere a Jack: nasconderne qualcuna li' sembrava averle tolte (26/12/2026).
   function disegnaViste() {
     localStorage.setItem("jack_code_viste", JSON.stringify(viste));
     schedePan.replaceChildren(...viste.map((v) => {
-      const b = el("div", "pp-scheda-vista" + (v === vista ? " selezionato" : ""), `<button type="button" role="tab" aria-selected="${v === vista}" data-vista="${v}" title="${VISTE[v][0]}">${VISTE[v][1]}<span>${VISTE[v][0]}</span></button>${
+      const b = el("div", "pp-scheda-vista" + (v === vista ? " selezionato" : "") + (novita.has(v) ? " novita" : ""), `<button type="button" role="tab" aria-selected="${v === vista}" data-vista="${v}" title="${VISTE[v][0]}">${VISTE[v][1]}<span>${VISTE[v][0]}</span></button>${
         viste.length > 1 ? `<button type="button" class="pp-togli" data-togli="${v}" aria-label="Chiudi ${VISTE[v][0]}">${IC.x}</button>` : ""}`);
       const n = v === "modifiche" ? modificheViste.length : v === "attivita" ? accese : 0;
       if (n) b.firstChild.appendChild(el("span", "pp-conta", String(n)));
@@ -1692,10 +1707,25 @@
   }
   pannello.querySelector(".pp-piu-viste").addEventListener("click", (e) => {
     const r = e.currentTarget.getBoundingClientRect();
-    mostraMenu(r.left, r.bottom + 6, Object.keys(VISTE).filter((v) => !viste.includes(v)).map((v) => ({ icona: VISTE[v][1], testo: VISTE[v][0], azione: () => mostraVista(v) })));
+    mostraMenu(r.left, r.bottom + 6, Object.keys(VISTE).filter((v) => !viste.includes(v)).map((v) => ({ icona: VISTE[v][1], testo: VISTE[v][0], azione: () => mostraVista(v, true) })));
   });
-  pannello.addEventListener("mostra-vista", (e) => { if (!COMPUTER || mobile() || riquadroStretto()) return; mostraVista(e.detail); if (!aperto()) mostraPannello(true); });
+  // Una sezione che si apre senza passare dal menu. tu: l'hai chiesto con un clic. Se e' Jack il cursore resta dov'e'; se stai scrivendo in un'altra
+  // sezione non te la cambia sotto le dita, e un pannello che avevi chiuso la prossima volta si trova chiuso. true: adesso e' davanti.
+  function apriSezione(v, tu) {
+    if (!COMPUTER || mobile() || riquadroStretto()) return false;
+    if (!tu && v !== vista && (scriviQui() || (laSegue() && pan.sito()))) { novita.add(v); disegnaViste(); return false; }
+    mostraVista(v, tu);
+    if (!aperto()) mostraPannello(true, localStorage.getItem("jack_code_pannello") !== "0", tu);
+    return true;
+  }
+  const scriviQui = () => document.hasFocus() && pannello.contains(document.activeElement) && document.activeElement.matches("input, textarea");
+  // La risposta l'hai chiesta dal telefono o da un'altra finestra, o eri andato in un'altra sessione: arriva dalla diretta (diretta.js). Il pannello la
+  // segue, ma qui stai magari facendo altro: un sito che guardi non si copre, e un pannello che hai chiuso resta chiuso.
+  const laSegue = () => !!chatSeguita && chatSeguita === conversazioneAttivaId;
+  const daSolo = () => haScritto || laSegue();
+  pannello.addEventListener("mostra-vista", ({ detail: d }) => apriSezione(d.vista || d, d.tu)); // solo il nome: e' Jack
   pannello.addEventListener("conta-attivita", (e) => { if (e.detail === accese) return; accese = e.detail; disegnaViste(); });
+  window.addEventListener("jack-attivita", (e) => { if (!e.detail) qualcosaCambiato(); }); // e' finito un programma, tuo o di Jack; col numero, ne ha acceso uno
 
   const aperto = () => !pannello.hidden;
   // Un pulsante solo, al computer: apre il menu delle sezioni (26/12/2026: «Editor» accanto a un altro pulsante erano troppi).
@@ -1703,37 +1733,52 @@
     btnPannello.hidden = !COMPUTER || !(home || sessione);
   }
   let tornera = false; // l'ha chiuso un riquadro diventato stretto, non tu
-  function mostraPannello(si, ricorda = true) {
+  function mostraPannello(si, ricorda = true, tu = false) {
     tornera = false;
+    chiusoDaTe = !si && ricorda;
     if (si && (!COMPUTER || (!sessione && !home))) si = false;
+    segnaScorsoEd();
     pannello.hidden = !si;
     document.body.classList.toggle("con-anteprima", si);
     btnPannello.classList.toggle("attiva", si);
     btnPannello.classList.remove("novita-file");
     if (ricorda && !mobile() && !riquadroStretto()) localStorage.setItem("jack_code_pannello", si ? "1" : "0");
     if (si && vista === "codice" && mobile()) { mostraVista("anteprima"); return; }
-    pan.vista(vista, si);
-    if (si) { disegnaViste(); misuraPannello(); carica(); }
+    pan.vista(vista, si, tu);
+    if (si) { disegnaViste(); misuraPannello(); scorriEd(scorsoEd); carica(); }
   }
   const carica = () => {
     if (!sessione) {
       if (vista === "anteprima") mostraVuoto("Ancora nessuna pagina", "Chiedi a Jack di creare un sito o una pagina web: la vedi qui mentre la costruisce.");
-      if (vista === "modifiche") nessunaModifica();
+      if (vista === "modifiche") { chiudiDiff(); nessunaModifica(); }
       if (vista !== "codice") return;
       azzeraEditor();
       albero.innerHTML = `<div class="ec-nota">Qui compaiono i file della sessione.</div>`;
       return;
     }
-    return vista === "anteprima" ? caricaAnteprima() : vista === "modifiche" ? caricaModifiche() : vista === "codice" ? caricaEditor() : null;
+    if (vista === "anteprima") caricaAnteprima(); else if (vista === "modifiche") caricaModifiche(); else if (vista === "codice") caricaEditor();
+    contaModifiche();
   };
+  // Il numero sulla linguetta Modifiche si chiede una volta per chat, col pannello aperto e il PC acceso; poi lo aggiornano i file che cambiano.
+  const pcAcceso = () => pcs.some((p) => p.id === sessione?.luogo.pc && p.acceso);
+  function contaModifiche() {
+    if (sessione && aperto() && contateDi !== conversazioneAttivaId && pcAcceso()) leggiModifiche(true);
+  }
+  // Il PC della sessione e' tornato: si riprova quello che non aveva potuto dire. Solo quello, o ogni 15 secondi si chiuderebbe il confronto che leggi.
+  function pcTornato() {
+    const c = pcAcceso(), torna = c && !pcCera;
+    pcCera = c;
+    if (!torna || !aperto()) return;
+    if (fallite.has(vista)) carica(); else contaModifiche();
+  }
   btnPannello.addEventListener("click", () => {
     const r = btnPannello.getBoundingClientRect();
     mostraMenu(r.right - 220, r.bottom + 6, Object.keys(VISTE).map((v) => {
       const qui = aperto() && vista === v;
       return { icona: VISTE[v][1], testo: VISTE[v][0], scelta: qui, azione: () => { // quella aperta si richiude
         if (qui) { mostraPannello(false); return; }
-        mostraVista(v);
-        if (!aperto()) mostraPannello(true);
+        mostraVista(v, true);
+        if (!aperto()) mostraPannello(true, true, true);
       } };
     }));
   });
@@ -1751,11 +1796,13 @@
       return;
     }
     const b = e.target.closest("button[data-vista]");
-    if (b) mostraVista(b.dataset.vista);
+    if (b) mostraVista(b.dataset.vista, true);
   });
-  function mostraVista(v) {
+  function mostraVista(v, tu) {
     if (v === "codice" && mobile()) v = "anteprima";  // l'editor c'e' solo al computer
+    segnaScorsoEd();
     vista = v;
+    novita.delete(v);
     if (!viste.includes(v)) viste = Object.keys(VISTE).filter((x) => x === v || viste.includes(x));
     disegnaViste();
     for (const [k, x] of Object.entries(VISTE)) pannello.querySelector(x[2]).hidden = k !== v;
@@ -1763,11 +1810,11 @@
     pannello.querySelector(".pp-fuori").hidden = v !== "anteprima" || pan.vero();
     pannello.classList.toggle("largo", v === "codice");
     misuraPannello();
-    pan.vista(v, aperto());
-    if (aperto()) carica();
+    pan.vista(v, aperto(), tu);
+    if (aperto()) { scorriEd(scorsoEd); carica(); }
   }
   pannello.querySelector(".pp-ricarica").addEventListener("click", () => {
-    if (vista === "anteprima") { baseQuando = 0; caricaAnteprima(true); } else if (vista === "modifiche") caricaModifiche(); else if (vista === "codice") caricaEditor(true);
+    if (vista === "anteprima") { baseQuando = 0; caricaAnteprima(true); } else if (vista === "modifiche") caricaModifiche(); else if (vista === "codice") { cartelleEd = new Map(); caricaEditor(); }
   });
 
   // Larghezza del pannello: si trascina il bordo sinistro (una per l'editor, una per il resto).
@@ -1821,12 +1868,25 @@
     if (base && pagina) window.open(base + encodeURI(pagina), "_blank", "noopener");
   });
 
+  // Un'altra chat: il numero, l'elenco dei file e i segni di prima non sono i suoi. Le schede dell'editor restano, sono della cartella.
+  function daCapoPannello() {
+    ultimaConv = conversazioneAttivaId;
+    chiusoDaTe = haScritto = false;
+    modificheViste = []; contateDi = ""; nonTutte = false;
+    cartelleEd = new Map();
+    novita.clear(); fallite.clear();
+    pcCera = pcAcceso();
+    chiudiDiff();
+    disegnaViste();
+    pan.cambiata();
+  }
   function entraPannello() {
-    base = ""; baseQuando = 0; pagine = []; pagina = ""; modificheViste = [];
+    base = ""; baseQuando = 0; pagine = []; pagina = scelta = "";
+    daVedere = null; cambiata = false;
+    nate.clear();
     cornice.hidden = true;
     cornice.removeAttribute("src");
-    diffEl.hidden = true;
-    pan.cambiata();
+    daCapoPannello();
     pan.pagine([]);
     aggiornaBtnPannello();
     btnPannello.classList.remove("novita-file");
@@ -1846,11 +1906,11 @@
   const chiediModifiche = (extra = {}) => api("/api/code/modifiche",
     { json: { progetto: sessione.id, da: inizioSessione(), chat: conversazioneAttivaId, ...extra } });
   function sessioneCambiata() {
+    segnaDaSalvare(); // una sessione eliminata non ha piu' niente da salvare
     if (conversazioneAttivaId === ultimaConv) return;
-    ultimaConv = conversazioneAttivaId;
-    pan.cambiata();
+    daCapoPannello();
     controllaIgnora();
-    if (sessione && aperto() && vista === "modifiche") caricaModifiche();
+    if (sessione && aperto() && vista !== "anteprima") carica(); else contaModifiche();
   }
 
   function mostraVuoto(titolo, testo) {
@@ -1867,9 +1927,10 @@
       const r = await api("/api/code/anteprima", { json: { progetto: id } });
       pannello.classList.remove("in-caricamento");
       if (sessione?.id !== id) return;
+      base = ""; baseQuando = 0;
+      fallite.add("anteprima");
       if (!r.ok) { mostraVuoto("Anteprima non disponibile", await erroreDa(r)); return; }
       const d = await r.json();
-      base = d.base; baseQuando = Date.now(); pagine = d.pagine || [];
       if (!d.acceso) {
         const nome = sessione.luogo.pc_nome || "Il PC";
         const pc = pcs.find((x) => x.id === sessione.luogo.pc);
@@ -1877,10 +1938,18 @@
         else mostraVuoto(`${nome} non risponde`, "Accendilo con Jack aperto per vedere l'anteprima dei siti.");
         return;
       }
+      fallite.delete("anteprima");
+      base = d.base; baseQuando = Date.now(); pagine = d.pagine || [];
     }
+    const mostra = daVedere, vecchia = cambiata;
+    daVedere = null; cambiata = false;
+    if (mostra !== null && !pagine.includes(pagina)) pagine = [...pagine, pagina]; // appena nata, o .htm
     if (!pagine.includes(pagina)) pagina = pagine[0] || "";
     pan.pagine(pagine.map((p) => ({ nome: p, url: location.origin + base + encodeURI(p) })));
-    if (pan.vero()) return; // le schede ci sono gia'; una pagina nuova la apre mostraPagina
+    if (pan.vero()) { // le schede ci sono gia': davanti ci va solo quella che Jack ti fa vedere
+      if (mostra || (mostra === false && !(laSegue() && pan.sito()))) mostraPagina(pagina, mostra); else if (vecchia) pan.rinfresca(location.origin + base);
+      return;
+    }
     if (!pagina) {
       btnPagina.hidden = true;
       mostraVuoto("Ancora nessuna pagina", "Chiedi a Jack di creare un sito o una pagina web: la vedi qui mentre la costruisce.");
@@ -1888,10 +1957,11 @@
     }
     mostraPagina(pagina);
   }
-  function mostraPagina(p) {
+  function mostraPagina(p, chiesta) {
     pagina = p;
+    const nata = nate.delete(p);
     if (sessione) localStorage.setItem("jack_code_pagina_" + sessione.id, p);
-    if (pan.vero()) { pan.pagina(location.origin + base + encodeURI(p)); return; }
+    if (pan.vero()) { pan.pagina(location.origin + base, encodeURI(p), chiesta, nata); return; }
     btnPagina.hidden = false;
     btnPagina.querySelector("span").textContent = p;
     vuoto.hidden = true;
@@ -1902,33 +1972,56 @@
   }
   btnPagina.addEventListener("click", () => {
     const r = btnPagina.getBoundingClientRect();
-    const voci = pagine.map((p) => ({ icona: IC.file, testo: p, azione: () => mostraPagina(p) }));
+    const voci = pagine.map((p) => ({ icona: IC.file, testo: p, azione: () => { scelta = p; mostraPagina(p); } }));
     if (!voci.length) return;
     mostraMenu(r.left, r.bottom + 6, voci);
   });
 
-  function nessunaModifica() {
+  let letto = "", giroDiff = 0;                        // il file del confronto aperto; «giro»: una risposta arrivata tardi non copre quella dopo
+  let giroMod = 0, disegnatoMod = 0, timerMod = 0;
+  let tolto = null;                                    // {chat, percorso, nuovo}: appena fatto «Annulla». Finche' il file resta cosi' si rimette da qui
+  const cambiatiMod = new Set();
+  function chiudiDiff() { // davanti torna l'elenco
+    letto = "";
+    giroDiff++;
     diffEl.hidden = true;
     elencoMod.hidden = false;
+  }
+  function nessunaModifica() {
     elencoMod.innerHTML = `<div class="pp-vuoto"><div class="pp-vuoto-icona">${IC.file}</div><div class="pp-vuoto-titolo">Nessuna modifica</div>
         <div class="pp-vuoto-testo">Quando Jack cambia un file in questa sessione lo trovi qui, con le righe aggiunte e tolte.</div></div>`;
   }
+  // Aprendo la sezione, con Ricarica, dopo «Annulla» e cambiando chat si riparte dall'elenco.
   async function caricaModifiche() {
     if (!sessione) return;
-    const id = sessione.id;
-    diffEl.hidden = true;
-    elencoMod.hidden = false;
+    chiudiDiff();
     pannello.classList.add("in-caricamento");
-    const r = await chiediModifiche();
+    await leggiModifiche();
     pannello.classList.remove("in-caricamento");
-    if (sessione?.id !== id) return;
-    if (!r.ok) { elencoMod.innerHTML = `<div class="pp-vuoto"><div class="pp-vuoto-testo">${esc(await erroreDa(r))}</div></div>`; return; }
-    modificheViste = (await r.json()).file || [];
-    aggiornaConta();
-    elencoMod.innerHTML = "";
-    if (!modificheViste.length) { nessunaModifica(); return; }
+  }
+  // Che cosa e' cambiato in questa chat: aggiorna il numero e ritorna "" (o perche' il PC non l'ha detto). null: intanto ne hai aperta un'altra.
+  async function modificheOra() {
+    const id = sessione.id, chat = conversazioneAttivaId, giro = ++giroMod;
+    contateDi = chat;
+    const r = await chiediModifiche(), errore = r.ok ? "" : await erroreDa(r), d = r.ok ? await r.json() : {};
+    if (sessione?.id !== id || conversazioneAttivaId !== chat) return null;
+    if (errore) { contateDi = ""; return errore; }
+    if (giro > disegnatoMod) { disegnatoMod = giro; modificheViste = d.file || []; nonTutte = d.mancano; aggiornaConta(); chiudiEliminatiEd(); }
+    return "";
+  }
+  // Di quello che elimina, Jack tiene una copia. Un Jack.exe di prima, che non dice nemmeno se ne manca qualcuno, non lo distingue da uno tolto da altri.
+  const eliminatoDaJack = (f) => f.stato === "eliminato" && !f.sparito && nonTutte !== undefined;
+  // Rilegge elenco e numero senza cambiare quello che hai davanti. dietro: non l'hai chiesto tu, e se il PC non risponde resta com'era.
+  async function leggiModifiche(dietro) {
+    const errore = await modificheOra();
+    if (errore === null || (dietro && errore)) return false;
+    fallite[errore ? "add" : "delete"]("modifiche");
+    if (errore) { elencoMod.innerHTML = `<div class="pp-vuoto"><div class="pp-vuoto-testo">${esc(errore)}</div></div>`; return false; }
+    const manca = nonTutte ? [el("div", "ec-nota", "Può mancare qualche file cambiato da un comando.")] : [];
+    if (!modificheViste.length) { nessunaModifica(); elencoMod.append(...manca); offriRimetti(); return true; }
     const tot = modificheViste.reduce((s, f) => [s[0] + (f.piu || 0), s[1] + (f.meno || 0)], [0, 0]);
-    elencoMod.appendChild(el("div", "pp-riassunto", `${modificheViste.length} ${modificheViste.length === 1 ? "file cambiato" : "file cambiati"}
+    const nuovo = document.createDocumentFragment();
+    nuovo.appendChild(el("div", "pp-riassunto", `${modificheViste.length} ${modificheViste.length === 1 ? "file cambiato" : "file cambiati"}
       <span class="pp-piu">+${tot[0]}</span><span class="pp-meno">−${tot[1]}</span>`));
     for (const f of modificheViste) {
       const cartellaFile = f.percorso.includes("/") ? f.percorso.slice(0, f.percorso.lastIndexOf("/")) : "";
@@ -1941,30 +2034,61 @@
       b.type = "button";
       b.title = f.percorso;
       b.addEventListener("click", () => apriDiff(f));
-      elencoMod.appendChild(b);
+      nuovo.appendChild(b);
     }
+    elencoMod.replaceChildren(nuovo, ...manca);
+    offriRimetti();
+    return true;
+  }
+  // Jack cambia dei file mentre guardi Modifiche: l'elenco si aggiorna dietro. Il confronto che stai leggendo resta li', e si rifa' solo se e' suo.
+  function modifichePresto(p) {
+    if (tolto?.percorso === p && tolto.chat === conversazioneAttivaId) tolto = null;
+    cambiatiMod.add(p);
+    clearTimeout(timerMod);
+    timerMod = setTimeout(async () => {
+      const suoi = [...cambiatiMod];
+      cambiatiMod.clear();
+      if (!sessione || !(await leggiModifiche(true)) || !suoi.some((x) => letto === x || letto.startsWith(x + "/"))) return;
+      const f = modificheViste.find((x) => x.percorso === letto);
+      if (f) apriDiff(f, true);
+      else chiudiDiff(); // e' tornato com'era all'inizio
+    }, 400);
+  }
+  // E' finito un programma, e non si sa che cosa ha cambiato: si rilegge quello che hai davanti, il resto quando lo apri.
+  function qualcosaCambiato() {
+    contateDi = "";
+    if (!sessione || !aperto()) return;
+    if (vista === "codice") ridisegnaAlberoPresto(); else if (letto) modifichePresto(letto); else contaModifiche();
   }
   function aggiornaConta() {
     disegnaViste();
   }
+  function contaAnche(p) { // un file cambiato adesso, da Jack o da te nell'editor
+    if (tolto?.percorso === p && tolto.chat === conversazioneAttivaId) tolto = null;
+    if (modificheViste.some((f) => f.percorso === p)) return;
+    modificheViste = [...modificheViste, { percorso: p }];
+    aggiornaConta();
+  }
 
-  async function apriDiff(f) {
+  async function apriDiff(f, dietro) { // dietro: e' gia' aperto, e resta alla riga che stai leggendo
     if (!sessione) return;
-    const id = sessione.id;
+    const giro = ++giroDiff;
     const r = await chiediModifiche({ azione: "differenze", percorso: f.percorso });
-    if (sessione?.id !== id) return;
-    if (!r.ok) { avviso(await erroreDa(r)); return; }
+    if (giro !== giroDiff) return; // intanto ne hai aperto un altro, o sei tornato all'elenco
+    if (!r.ok) { if (!dietro) avviso(await erroreDa(r)); return; }
     const d = await r.json();
+    const { scrollTop: su, scrollLeft: lato } = (dietro && diffEl.querySelector(".pd-corpo")) || { scrollTop: 0, scrollLeft: 0 };
+    letto = f.percorso;
     elencoMod.hidden = true;
     diffEl.hidden = false;
     diffEl.innerHTML = `<div class="pd-testa">
         <button type="button" class="icona-azione pd-indietro" data-tip="Tutte le modifiche">${IC.indietro}</button>
         <span class="pd-nome" title="${esc(d.percorso)}">${esc(d.percorso)}</span>
         ${d.binario ? "" : `<span class="pp-piu">+${d.piu}</span><span class="pp-meno">−${d.meno}</span>`}
-        <button type="button" class="pd-annulla">${IC.annulla}<span>Annulla</span></button>
+        ${d.comando ? "" : `<button type="button" class="pd-annulla">${IC.annulla}<span>Annulla</span></button>`}
       </div><div class="pd-corpo"></div>`;
-    diffEl.querySelector(".pd-indietro").addEventListener("click", () => { diffEl.hidden = true; elencoMod.hidden = false; });
-    diffEl.querySelector(".pd-annulla").addEventListener("click", () => riporta({ ...f, anche: d.anche }));
+    diffEl.querySelector(".pd-indietro").addEventListener("click", chiudiDiff);
+    diffEl.querySelector(".pd-annulla")?.addEventListener("click", () => riporta({ ...f, anche: d.anche }));
     const corpo = diffEl.querySelector(".pd-corpo");
     if (d.anche) {
       const titoli = d.anche.map((n) => /^la chat («.*»)$/.exec(n)?.[1]).filter(Boolean).join(", ");  // i titoli non si traducono
@@ -1972,7 +2096,11 @@
         : "Ci hanno lavorato anche altre chat: qui vedi tutte le modifiche insieme.")));
     }
     if (d.binario) {
-      const nota = d.cartella ? "Cartella eliminata: con «Annulla» torna al suo posto, con dentro tutto." : "File troppo grande o non di testo: niente confronto riga per riga.";
+      const nota = d.cartella ? "Cartella eliminata: con «Annulla» torna al suo posto, con dentro tutto."
+        : d.era ? `Prima era ${esc(d.era)}: per rimetterlo lì chiedilo a Jack.`
+        : d.ora ? `Adesso è ${esc(d.ora)}.`
+        : d.comando ? (f.stato === "eliminato" ? "L'ha tolto un comando, e una copia non c'è." : "L'ha cambiato un comando: com'era prima non si sa.")
+        : "File troppo grande o non di testo: niente confronto riga per riga.";
       corpo.innerHTML = `<div class="pp-vuoto"><div class="pp-vuoto-testo">${nota}</div></div>`;
       return;
     }
@@ -1988,74 +2116,129 @@
       else righe.push(`<div class="pd-riga"><span class="pd-n">${vecchia++}</span><span class="pd-n">${nuova++}</span><code>${testo}</code></div>`);
     }
     corpo.innerHTML = righe.join("");
+    corpo.scrollTo(lato, su);
   }
 
+  // La sessione di adesso. Se mentre il PC lavora ne apri un'altra, quello che resta da fare o da chiedere non e' suo.
+  function ancoraQui() {
+    const id = sessione?.id, chat = conversazioneAttivaId;
+    return () => sessione?.id === id && conversazioneAttivaId === chat;
+  }
   async function riporta(f) {
-    const testo = f.stato === "nuovo" ? `Togliere ${f.percorso}? L'ha creato Jack in questa sessione.` : `Riportare ${f.percorso} com'era all'inizio della sessione?`;
-    const chiedi = (anche) => window.chiediConferma({ titolo: testo, pericolo: anche, ok: f.stato === "nuovo" ? "Togli" : "Riporta",
-      testo: anche ? "Ci hanno lavorato anche altre chat: si perdono anche le loro modifiche. La versione di adesso resta tra le copie di Jack."
-        : "La versione di adesso resta tra le copie di Jack." });
-    const manda = (forza) => chiediModifiche({ azione: "riporta", percorso: f.percorso, forza });
-    if (!(await chiedi(!!f.anche))) return;
-    let r = await manda(!!f.anche);
-    if (r.status === 409) { // un'altra chat ci ha messo mano proprio adesso
-      if (!(await chiedi(true))) return;
+    const testo = f.stato === "nuovo" ? (f.comando ? `Togliere ${f.percorso}? L'ha creato un comando in questa sessione.` : `Togliere ${f.percorso}? L'ha creato Jack in questa sessione.`)
+      : f.comando ? `Riportare ${f.percorso} com'era prima che ci scrivesse Jack?` : `Riportare ${f.percorso} com'era all'inizio della sessione?`;
+    const altre = "Ci hanno lavorato anche altre chat: si perdono anche le loro modifiche. La versione di adesso resta tra le copie di Jack.";
+    const fuori = "Dopo Jack l'ha cambiato anche un altro programma: si perdono anche quelle modifiche. La versione di adesso resta tra le copie di Jack.";
+    const chiedi = (perche) => window.chiediConferma({ titolo: testo, pericolo: !!perche, ok: f.stato === "nuovo" ? "Togli" : "Riporta",
+      testo: perche || "La versione di adesso resta tra le copie di Jack." });
+    const chat = conversazioneAttivaId, qui = ancoraQui(), manda = (forza) => chiediModifiche({ azione: "riporta", percorso: f.percorso, forza });
+    if (!(await chiedi(f.anche && altre)) || !qui()) return;
+    let r = await manda(false);
+    const no = r.status === 409 && qui() ? await r.clone().json().catch(() => ({})) : {};
+    if (no.conflitto) { // ci ha messo mano qualcun altro: si chiede ancora, ma solo per quello che non hai gia' letto
+      if (!f.anche && (no.anche?.length ?? 1) && !(await chiedi(altre))) return;
+      if (no.fuori && !(await chiedi(fuori))) return;
+      if (!qui()) return;
       r = await manda(true);
     }
     if (!r.ok) { avviso(await erroreDa(r)); return; }
-    avviso(`${f.percorso}: ${(await r.json()).esito || "fatto"}.`);
-    fileCambiatoEd(f.percorso, f.stato === "nuovo", true);
+    const d = await r.json(), nuovo = f.stato === "nuovo";
+    avviso(`${f.percorso}: ${d.esito || "fatto"}.`);
+    tolto = d.rimettibile ? { chat, percorso: f.percorso, nuovo } : null;
+    if (qui()) await cambiatoQui(f.percorso, nuovo);
+  }
+  async function cambiatoQui(p, via) {
+    fileCambiatoEd(p, via, true);
     await caricaModifiche();
-    if (WEB.test(f.percorso)) ricaricaPresto();
+    if (WEB.test(p)) ricaricaPresto();
+  }
+  function offriRimetti() {
+    if (tolto?.chat !== conversazioneAttivaId) return;
+    const p = tolto.percorso, riga = el("div", "pp-file pp-tolto", `${IC.file}<span class="pp-file-nome">${esc(p.split("/").pop())}</span>
+      <span class="pp-file-dove">${tolto.nuovo ? "tolto" : "modifiche annullate"}</span>
+      <button type="button" class="pd-annulla">${IC.annulla}<span>Rimetti</span></button>`);
+    riga.title = p;
+    riga.querySelector("button").addEventListener("click", () => rimetti(p), { once: true });
+    elencoMod.prepend(riga);
+  }
+  async function rimetti(p) {
+    const qui = ancoraQui(), r = await chiediModifiche({ azione: "rimetti", percorso: p });
+    if (r.ok || r.status === 409) tolto = null; // 409: intanto e' cambiato, e non c'e' piu' niente da rimettere
+    if (!r.ok) avviso(await erroreDa(r));
+    if (!qui()) return;
+    if (r.ok) await cambiatoQui(p); else await caricaModifiche();
   }
 
-  function ricaricaPresto(nuovaPagina) {
+  // L'anteprima si rinfresca dov'e'. Se non la stai guardando lo fa quando ci torni.
+  function ricaricaPresto() {
+    cambiata = true;
     clearTimeout(timerRicarica);
-    timerRicarica = setTimeout(async () => {
-      if (!sessione) return;
-      if (nuovaPagina && !pagine.includes(nuovaPagina)) { pagine = [...pagine, nuovaPagina]; }
-      if (nuovaPagina) pagina = nuovaPagina;
-      if (aperto() && vista === "anteprima") {
-        mostraAppenaPuo();
-      }
-    }, 350);
+    timerRicarica = setTimeout(() => { if (cambiata && aperto() && vista === "anteprima") caricaAnteprima(); }, 350);
   }
-
-  // Jack ha cambiato un file: l'anteprima si aggiorna da sola; una pagina nuova si apre da sola.
-  window.addEventListener("jack-file-pc", (e) => {
+  // Jack ti fa vedere una pagina. Dopo aver cambiato dei file lo fa ogni volta (glielo dicono le sue istruzioni): un pannello che hai chiuso tu non si
+  // riapre, resta il segno sul pulsante, e la trovi davanti quando lo riapri. Se non ha cambiato niente gliel'hai chiesta tu.
+  function faVedere(p) {
+    daVedere = !daSolo();
+    if (daVedere || nate.has(p)) scelta = "";
+    pagina = !pan.vero() && pagine.includes(scelta) ? scelta : p; // nel programma la pagina che guardi la sa la scheda (pan.pagina)
+    if (mobile() || riquadroStretto() || (chiusoDaTe && daSolo())) btnPannello.classList.add("novita-file");
+    else apriSezione("anteprima");
+  }
+  window.addEventListener("jack-invio-finito", () => { haScritto = false; });
+  // Finita una risposta che arrivava dalla diretta. Quello che Jack ha cambiato mentre eri altrove qui non l'ha detto nessuno: si chiede adesso al PC,
+  // e vale come detto adesso. Col pannello chiuso si rilegge aprendolo.
+  window.addEventListener("jack-seguita", async () => {
+    haScritto = false;
     if (!sessione) return;
+    if (!aperto()) { contateDi = ""; cartelleEd = new Map(); baseQuando = 0; cambiata = true; return; }
+    const prima = new Map(modificheViste.map((f) => [f.percorso, f.quando]));
+    if (!(await leggiModifiche(true))) return;
+    const ora = new Map(modificheViste.map((f) => [f.percorso, f]));
+    for (const p of new Set([...prima.keys(), ...ora.keys()])) {
+      const f = ora.get(p);
+      if (f?.quando !== prima.get(p)) fileDiJack({ percorso: p, azione: f?.stato !== "eliminato" ? "" : eliminatoDaJack(f) ? "elimina_file" : "sparito" });
+    }
+    haScritto = false;
+  });
+
+  // Jack ha cambiato un file: l'anteprima si aggiorna da sola; una pagina nuova si apre da sola, se non ce n'e' gia' una.
+  window.addEventListener("jack-file-pc", (e) => {
     let d;
     try { d = JSON.parse(e.detail); } catch { return; }
-    const p = String(d.percorso || "");
-    const html = /\.html?$/i.test(p) && d.azione !== "elimina_file";
-    fileCambiatoEd(p, d.azione === "elimina_file", true);
-    if (aperto() && vista === "modifiche") caricaModifiche();
-    else { modificheViste = modificheViste.some((f) => f.percorso === p) ? modificheViste : [...modificheViste, { percorso: p }]; aggiornaConta(); }
-    if (!WEB.test(p) || !COMPUTER) return;
-    if (html && !pagine.includes(p)) pagine = [...pagine, p];
-    if (html && !aperto() && !mobile() && !riquadroStretto()) { pagina = p; mostraVista("anteprima"); mostraPannello(true); mostraAppenaPuo(); return; }
-    if (!aperto()) btnPannello.classList.add("novita-file");
-    ricaricaPresto(html && (!pagina || !pagine.includes(pagina)) ? p : null);
+    if (sessione) fileDiJack(d);
   });
+  // Un suo comando e' finito, e il PC dice quali file ha cambiato. Uno tolto cosi' non ha una copia: se e' aperto la scheda resta, e lo dice.
+  window.addEventListener("jack-comando-pc", (e) => {
+    let d;
+    try { d = JSON.parse(e.detail); } catch { return; }
+    if (!sessione) return;
+    if (!d.cambiati) { qualcosaCambiato(); return; }
+    for (const [percorso, azione, ora] of d.cambiati) {
+      if (sessioneEd === sessione.id && fileEd.has(percorso)) fileEd.get(percorso).ora = ora;
+      fileDiJack({ percorso, azione });
+    }
+  });
+  function fileDiJack(d) {
+    const p = String(d.percorso || "");
+    const via = d.azione === "elimina_file" || d.azione === "sparito", html = /\.html?$/i.test(p) && !via;
+    haScritto = true;
+    fileCambiatoEd(p, d.azione === "elimina_file", true);
+    if (aperto() && (vista === "modifiche" || laSegue())) modifichePresto(p); else contaAnche(p); // seguendo, il numero giusto lo sa solo il PC
+    if (!WEB.test(p) || !COMPUTER) return;
+    if (via) pagine = pagine.filter((x) => x !== p);
+    if (html && (d.nuovo || d.azione === "nato")) nate.add(p);
+    if (html && d.nuovo && (!aperto() || (vista === "anteprima" && !pagine.includes(pagina)))) { faVedere(p); return; }
+    if (html && !pagine.includes(p)) pagine = [...pagine, p];
+    if (!aperto()) btnPannello.classList.add("novita-file");
+    ricaricaPresto();
+  }
   // Jack chiede di mostrare una pagina (strumento mostra_anteprima).
   window.addEventListener("jack-anteprima", (e) => {
     if (!sessione || !COMPUTER) return;
     let d;
     try { d = JSON.parse(e.detail); } catch { return; }
-    pagina = String(d.percorso || "index.html");
-    if (!pagine.includes(pagina)) pagine = [...pagine, pagina];
-    if (vista !== "anteprima") mostraVista("anteprima");
-    if (!aperto()) {
-      if (mobile() || riquadroStretto()) { btnPannello.classList.add("novita-file"); return; }
-      mostraPannello(true);
-    }
-    mostraAppenaPuo();
+    faVedere(String(d.percorso || "index.html"));
   });
-  async function mostraAppenaPuo() {
-    const p = pagina;
-    if (!base) await caricaAnteprima();
-    if (base && (pan.vero() || pagina !== p)) mostraPagina(p); else if (base) mostraPagina(pagina);
-  }
 
   // ------------------------------------------------------------------ Editor (al computer): file, codice, terminale
   const ED = window.JackEditor;
@@ -2093,31 +2276,94 @@
   const btnFinestra = vistaCodice.querySelector(".ec-finestra");
   let cartelleEd = new Map();     // cartella -> voci
   let aperteEd = new Set([""]);    // cartelle aperte nell'albero
-  let fileEd = new Map();          // percorso -> {testo, salvato, impronta} (impronta: la versione che hai aperto)
+  let fileEd = new Map();          // percorso -> {testo, salvato, impronta (la versione che hai aperto), sparito (sul PC non c'e' piu'), ora (ha un altro nome), chat (dove l'hai aperto, o ci hai scritto)}
   let ordineEd = [];               // schede aperte
+  let postiEd = new Map();         // percorso -> dov'eri: [testo, inizio e fine della selezione, scorrimento]
+  let scorsoEd = [0, 0];           // lo scorrimento della casella: con File nascosto lei non lo dice e non lo cambia, si rimette quando torna davanti
+  const novitaEd = new Set();      // quelle arrivate mentre scrivevi in un'altra
   let attivoEd = "";
+  let volutoEd = "";               // il file scelto per ultimo: uno che arriva dal PC piu' tardi non gli passa davanti
   let sessioneEd = null;
   let timerColoriEd = 0, timerAlberoEd = 0;
-  const sporco = (p) => { const f = fileEd.get(p); return !!f && f.testo !== f.salvato; };
+  let consegnatoEd = false;        // il non salvato di questo riquadro non e' piu' suo: l'ha preso la pagina che va al suo posto, o hai scelto di perderlo
+  const nonSalvato = (f) => !!f && f.testo !== f.salvato;
+  const sporco = (p) => nonSalvato(fileEd.get(p));
+  const perso = (f) => !!f?.sparito && !f.ora;            // tolto da un comando, o da te: il suo testo c'e' solo qui
+  const soloQui = (f) => nonSalvato(f) || perso(f);
   const chiamaEditor = (azione, extra = {}) => api("/api/code/editor", { json: { progetto: sessione.id, azione, ...extra } });
 
+  // Le schede delle altre sessioni: cambiando sessione si mettono da parte cosi' come sono (un salvataggio che stava andando finisce li'), e tornando si
+  // ritrovano subito. Quelle salvate si rileggono quando le guardi, come sempre.
+  const daParteEd = new Map();     // sessione -> {file, ordine, attivo, aperte, posti}
+  function mettiDaParteEd() {
+    ricordaPostoEd();
+    if (sessioneEd && ordineEd.length) daParteEd.set(sessioneEd, { file: fileEd, ordine: ordineEd, attivo: attivoEd || volutoEd, aperte: aperteEd, posti: postiEd });
+  }
+  // La casella e' una sola: cambiandole il testo il cursore andrebbe in fondo e la vista in cima.
+  function ricordaPostoEd() {
+    segnaScorsoEd();
+    if (fileEd.has(attivoEd)) postiEd.set(attivoEd, [edTesto.value, edTesto.selectionStart, edTesto.selectionEnd, scorsoEd]);
+  }
+  const segnaScorsoEd = () => { if (aperto() && vista === "codice") scorsoEd = [edTesto.scrollTop, edTesto.scrollLeft]; };
+  const scorriEd = (dove) => { [edTesto.scrollTop, edTesto.scrollLeft] = scorsoEd = dove; sincronizzaEd(); };
+  // Qualcosa che c'e' solo qui, in questa sessione o in un'altra. Quelle eliminate non contano: la domanda tornerebbe per sempre.
+  // di: solo quello di quella chat, o di una che non c'e' piu' (senno' non lo terrebbe nessuno).
+  const daSalvareEd = (di) => !consegnatoEd && [[sessioneEd, fileEd], ...[...daParteEd].map(([id, x]) => [id, x.file])].some(([id, file]) => (!di || di.project_id === id)
+    && [...file.values()].some((f) => soloQui(f) && (!di || f.chat === di.id || !conversazioni.some((c) => c.id === f.chat))) && conversazioni.some((c) => c.project_id === id));
+  // La pagina non si ricarica da sola (app-nuova.js, finestre.js) finche' c'e' qualcosa da salvare.
+  const segnaDaSalvare = () => document.body.classList.toggle("file-da-salvare", daSalvareEd());
+  // Una sessione senza messaggi con qualcosa da salvare non e' vuota (chatUsata in chat-base.js): il menu si ridisegna quando comincia, e quando smette.
+  const nelMenuEd = () => { if (conversazioneAttivaId && numMessaggi === 0) renderizzaConversazioni(); };
+
   function azzeraEditor() {
-    cartelleEd = new Map(); aperteEd = new Set([""]); fileEd = new Map(); ordineEd = []; attivoEd = "";
+    mettiDaParteEd();
     sessioneEd = sessione?.id || null;
+    const mie = daParteEd.get(sessioneEd) || { file: new Map(), ordine: [], attivo: "", aperte: new Set([""]) };
+    daParteEd.delete(sessioneEd);
+    fileEd = mie.file; ordineEd = mie.ordine; aperteEd = mie.aperte; postiEd = mie.posti || new Map(); cartelleEd = new Map();
+    attivoEd = "";
+    novitaEd.clear();
     albero.innerHTML = "";
-    mostraFileEd("");
+    mostraFileEd(volutoEd = mie.attivo);
+    chiudiEliminatiEd();
+    apriVolutoEd();
+  }
+  // Quello che era davanti, se il suo testo qui non c'e' ancora: viene da un riquadro, o il PC non rispondeva.
+  const apriVolutoEd = () => { if (!attivoEd && ordineEd.includes(volutoEd)) apriFileEd(volutoEd, false); };
+  // Un riquadro diventa la pagina (finestre.js): porta con se' le sue schede e quello che c'e' solo qui.
+  function portaViaEd() {
+    mettiDaParteEd();
+    return [...daParteEd].map(([id, x]) => [id, { file: [...x.file].filter(([, f]) => soloQui(f)), ordine: x.ordine, attivo: x.attivo, aperte: [...x.aperte] }]);
+  }
+  function rimettiEd(dati) {
+    if (!dati?.length) return;
+    mettiDaParteEd();
+    for (const [id, x] of dati) {
+      const mie = daParteEd.get(id) || { file: new Map(), ordine: [], aperte: [] };
+      for (const [p, f] of x.file) {
+        if (nonSalvato(mie.file.get(p)) && !nonSalvato(f)) continue; // di la' non c'e' piu' sul PC e basta: qui ci hai scritto
+        if (nonSalvato(mie.file.get(p)) && mie.file.get(p).testo !== f.testo) avviso(`${p.split("/").pop()} era cambiato in due riquadri: ho tenuto le modifiche di quello rimasto aperto.`, 8000);
+        mie.file.set(p, { ...f });
+      }
+      daParteEd.set(id, { file: mie.file, ordine: [...new Set([...mie.ordine, ...x.ordine])], attivo: x.attivo, aperte: new Set([...mie.aperte, ...x.aperte]) });
+    }
+    sessioneEd = null; // si riprende da li', anche se la sessione e' questa
+    azzeraEditor();
+    if (aperto() && vista === "codice") carica();
   }
 
   async function caricaCartellaEd(percorso) {
     const id = sessione?.id;
     const r = await chiamaEditor("voci", { percorso });
     if (sessione?.id !== id) return false;
-    if (!r.ok) {
-      if (!percorso) albero.innerHTML = `<div class="ec-nota">${esc(await erroreDa(r))}</div>`;
-      return false;
-    }
+    if (!r.ok) { if (!percorso) alberoFallito(await erroreDa(r)); return false; }
     cartelleEd.set(percorso, (await r.json()).voci || []);
     return true;
+  }
+  // Un elenco che c'era gia' resta, se il PC sparisce mentre lo si rilegge da soli.
+  function alberoFallito(errore) {
+    fallite.add("codice");
+    if (!cartelleEd.has("")) albero.innerHTML = `<div class="ec-nota">${esc(errore)}</div>`;
   }
 
   // Nell'editor non si girano le cartelle del computer: ci sono solo i file della sessione.
@@ -2125,29 +2371,33 @@
   // - in una cartella scelta da te: i file che Jack ha creato o cambiato qui, e quelli che hai aperto o creato.
   const inCartellaTua = () => (sessione?.luogo?.tipo || "cartella") === "cartella";
   async function caricaFileSessione() {
-    const id = sessione.id;
-    const r = await chiediModifiche();
-    if (sessione?.id !== id) return false;
-    const cambiati = r.ok ? ((await r.json()).file || []).filter((f) => f.stato !== "eliminato").map((f) => f.percorso) : [];
+    const errore = await modificheOra();
+    if (errore) alberoFallito(errore);
+    if (errore !== "") return;
+    const cambiati = modificheViste.filter((f) => f.stato !== "eliminato").map((f) => f.percorso);
     const tutti = [...new Set([...cambiati, ...ordineEd])].sort((a, b) => a.localeCompare(b));
     cartelleEd.set("", tutti.map((x) => ({ nome: x, percorso: x, cartella: false })));
-    return true;
   }
 
-  async function caricaEditor(ricarica) {
+  // Ogni volta che entri in File, e quando cambia qualcosa mentre ci sei: l'elenco e il file davanti (le altre schede quando le tocchi). Dei file li
+  // crea e li toglie anche un comando di Jack, o un tuo programma.
+  async function caricaEditor() {
     if (!sessione) return;
-    if (sessioneEd !== sessione.id) azzeraEditor();
-    if (ricarica || !cartelleEd.has("")) {
-      albero.classList.add("in-caricamento");
-      if (inCartellaTua()) await caricaFileSessione();
-      else for (const c of [...aperteEd]) {
-        if (!(await caricaCartellaEd(c)) && c) aperteEd.delete(c);
-      }
-      albero.classList.remove("in-caricamento");
-      if (!cartelleEd.has("")) return;
+    const id = sessione.id;
+    if (sessioneEd !== id) azzeraEditor();
+    ricaricaFileEd(attivoEd);
+    if (!cartelleEd.has("")) albero.classList.add("in-caricamento");
+    fallite.delete("codice");
+    if (inCartellaTua()) await caricaFileSessione();
+    else for (const c of [...aperteEd]) {
+      if (await caricaCartellaEd(c)) continue;
+      if (!c || sessione?.id !== id) break; // il PC non risponde: le cartelle aperte restano segnate per quando torna
+      aperteEd.delete(c);
     }
+    albero.classList.remove("in-caricamento");
+    if (!cartelleEd.has("")) return;
     disegnaAlbero();
-    for (const p of ricarica ? ordineEd : [attivoEd]) ricaricaFileEd(p);
+    apriVolutoEd();
   }
 
   function disegnaAlbero() {
@@ -2163,6 +2413,7 @@
     frammento.appendChild(testa);
     const giro = (cartella, livello) => {
       for (const v of cartelleEd.get(cartella) || []) {
+        if (fileEd.get(v.percorso)?.sparito) continue;
         const b = el("button", "ec-voce" + (v.ignorata ? " ignorata" : "") + (v.percorso === attivoEd ? " attivo" : "") + (sporco(v.percorso) ? " sporco" : ""));
         b.type = "button";
         b.title = v.percorso;
@@ -2194,7 +2445,7 @@
     if (!(cartelleEd.get("") || []).length) frammento.appendChild(el("div", "ec-nota", "Ancora nessun file: crealo con + o chiedi a Jack."));
     albero.replaceChildren(frammento);
   }
-  const ridisegnaAlberoPresto = () => { clearTimeout(timerAlberoEd); timerAlberoEd = setTimeout(() => caricaEditor(true), 400); };
+  const ridisegnaAlberoPresto = () => { clearTimeout(timerAlberoEd); timerAlberoEd = setTimeout(() => { if (aperto() && vista === "codice") carica(); }, 400); };
 
   // Dalla schermata iniziale «Nuovo file» e il primo comando nel Terminale fanno nascere la sessione, sul PC e nella cartella scelti.
   async function sessioneDaPannello(nome, v) {
@@ -2213,8 +2464,8 @@
       esciHome();
       if (scritto && !input.value) { input.value = scritto; input.dispatchEvent(new Event("input", { bubbles: true })); }
       if (!sessione) return false; // nel browser: i file li gestisce il pannello del browser
-      mostraVista(v);
-      if (!aperto()) mostraPannello(true);
+      mostraVista(v, true);
+      if (!aperto()) mostraPannello(true, true, true);
       return true;
     } finally {
       creando = false;
@@ -2227,55 +2478,73 @@
     const p = String(nome || "").trim().replace(/\\/g, "/").replace(/^\/+/, "");
     if (!p) return;
     if (!sessione && !(await sessioneDaPannello(p.replace(/\.[^./]+$/, ""), "codice"))) return;
-    if (fileEd.has(p)) { mostraFileEd(p); return; }
-    fileEd.set(p, { testo: "", salvato: null, impronta: "" });
-    if (!ordineEd.includes(p)) ordineEd.push(p);
-    mostraFileEd(p);
+    if (fileEd.has(p)) { apriFileEd(p); return; }
+    fileEd.set(p, { testo: "", salvato: null, impronta: "", chat: conversazioneAttivaId });
+    apriFileEd(p);
     salvaEd(p).then(ridisegnaAlberoPresto);
   }
 
+  // Come sul PC (_testo_e_forma in pc_strumenti.py): se non e' UTF-8 ha gli accenti di una volta di Windows (un CSV di Excel, un .bat), e
+  // salvandolo il PC glieli lascia. Con uno zero fra i byte non e' un testo.
   function decodifica(b64) {
     const byte = Uint8Array.from(atob(b64 || ""), (c) => c.charCodeAt(0));
+    if (byte.includes(0)) return null;
     let testo;
-    try { testo = new TextDecoder("utf-8", { fatal: true }).decode(byte); } catch { return null; }
-    return testo.includes("\u0000") ? null : testo.replace(/\r\n/g, "\n");
+    try { testo = new TextDecoder("utf-8", { fatal: true }).decode(byte); } catch { testo = new TextDecoder("windows-1252").decode(byte); }
+    return testo.replace(/\r\n/g, "\n");
   }
+  // Oltre i due milioni di byte il PC non salva (MAX_SCRITTURA): un file cosi' si legge e basta. Si contano solo se il testo e' gia' lungo.
+  const troppoGrande = (testo) => testo.length > 2e6 / 3 && new Blob([testo]).size > 2e6;
 
-  // vista: la versione che hai gia' aperto. Se e' ancora quella (o il file non c'e' piu') non c'e' niente da rileggere.
+  // vista: la versione che hai gia' aperto. Se e' ancora quella, o il file non c'e' piu', ritorna solo «sparito».
+  // null: non si aprira' (non c'e' piu', o non e' di testo). undefined: adesso no (il PC non risponde, o hai aperto un'altra sessione).
   async function leggiFileEd(p, vista) {
     const id = sessione.id;
     const r = await chiamaEditor("apri", { percorso: p, vista });
-    if (sessione?.id !== id) return undefined;
-    if (!r.ok) { if (!vista) avviso(await erroreDa(r)); return undefined; }
+    if (sessione?.id !== id || sessioneEd !== id) return undefined;
+    if (!r.ok) {
+      const errore = await erroreDa(r), via = / non esiste\.$/.test(errore); // risolvi in pc_strumenti.py
+      if (!vista) avviso(errore);
+      return !via ? undefined : vista ? { sparito: true } : null;
+    }
     const d = await r.json();
-    if (d.uguale) return undefined;
+    if (d.uguale) return { sparito: false };
     const testo = decodifica(d.b64);
-    if (testo === null) { avviso("Questo file non è di testo: non si apre nell'editor."); return undefined; }
-    return { testo, salvato: testo, impronta: d.impronta };
+    if (testo === null) { avviso("Questo file non è di testo: non si apre nell'editor."); return null; }
+    return { testo, salvato: testo, impronta: d.impronta, sparito: false };
   }
 
-  async function apriFileEd(p) {
+  async function apriFileEd(p, fuoco = true) {
     if (!sessione) return;
+    const nuova = !ordineEd.includes(p), cursore = document.activeElement;
+    volutoEd = p;
     if (!fileEd.has(p)) {
       const letto = await leggiFileEd(p);
-      if (!letto) return;
-      fileEd.set(p, letto);
+      if (letto === null) { if (!nuova) chiudiFileEd(p, true); ridisegnaAlberoPresto(); }
+      if (!letto || !(nuova || ordineEd.includes(p))) return; // la scheda intanto l'hai chiusa
+      if (!fileEd.has(p)) fileEd.set(p, { ...letto, chat: conversazioneAttivaId }); // chiesto due volte di fila: vale la prima, ci stai magari gia' scrivendo
     } else ricaricaFileEd(p);
     if (!ordineEd.includes(p)) ordineEd.push(p);
+    // Intanto ne hai aperto un altro, o ti sei rimesso a scrivere in quello che hai davanti: la casella e' una sola, e non si cambia sotto le dita.
+    if (volutoEd !== p) { if (nuova) novitaEd.add(p); disegnaSchedeEd(); return; }
     mostraFileEd(p);
-    edTesto.focus({ preventScroll: true });
+    if (fuoco && (document.activeElement === cursore || !document.activeElement?.matches("input, textarea"))) edTesto.focus({ preventScroll: true }); // non se intanto scrivi a Jack
   }
 
   // Un file aperto si rilegge quando lo guardi: intanto puo' averlo cambiato Jack, un'altra chat o un altro programma.
   async function ricaricaFileEd(p) {
-    const f = fileEd.get(p);
-    if (!f || sporco(p)) return;
-    const vista = f.impronta;
+    const f = fileEd.get(p), vista = f?.impronta;
+    if (!vista) return;
     const letto = await leggiFileEd(p, vista);
-    // Mentre lo leggeva ci hai scritto, o l'hai salvato: resta la tua, che e' piu' nuova.
-    if (!letto || fileEd.get(p) !== f || sporco(p) || f.impronta !== vista) return;
-    Object.assign(f, letto);
-    testoNuovoEd(p, letto.testo);
+    if (!letto || fileEd.get(p) !== f || f.impronta !== vista) return;
+    const era = f.sparito;
+    f.sparito = letto.sparito;
+    // Se ci hai scritto resta la tua, che e' piu' nuova: quella del PC si unisce salvando.
+    if (letto.testo !== undefined && !nonSalvato(f)) { Object.assign(f, letto); testoNuovoEd(p, letto.testo); }
+    if (!!era === f.sparito) return;
+    disegnaAlbero();
+    if (p === attivoEd) statoEd(); else segnaDaSalvare();
+    nelMenuEd();
   }
   // Il file aperto e' cambiato: il testo nuovo al posto del vecchio, con il cursore dov'era.
   function testoNuovoEd(p, testo) {
@@ -2302,23 +2571,29 @@
   function fileCambiatoEd(p, eliminato, qui) {
     if (qui) dilloAlleAltre(p, eliminato);
     if (!sessione || sessioneEd !== sessione.id) return;
-    if (fileEd.has(p) && !sporco(p)) {
+    if (ordineEd.includes(p) && !sporco(p)) {
       if (eliminato) chiudiFileEd(p, true);
       else ricaricaFileEd(p);
     }
-    if (cartelleEd.size) ridisegnaAlberoPresto();
+    ridisegnaAlberoPresto();
   }
 
   function mostraFileEd(p) {
+    const prima = attivoEd;
+    ricordaPostoEd();
     attivoEd = p && fileEd.has(p) ? p : "";
+    novitaEd.delete(p);
     edBox.hidden = !attivoEd;
     edVuoto.hidden = !!attivoEd;
     const cmd = attivoEd ? comandoPer(attivoEd) : "";
     btnEsegui.hidden = !cmd;
-    btnFinestra.hidden = !cmd || cmd === "anteprima";
-    if (attivoEd) {
-      edTesto.value = fileEd.get(attivoEd).testo;
-      edTesto.scrollTop = edTesto.scrollLeft = 0;
+    btnFinestra.hidden = !cmd || cmd === "anteprima" || !suWindows(); // altrove una finestra per le scritte non c'e', e quelle dei giochi si aprono lo stesso
+    const testo = fileEd.get(attivoEd)?.testo;
+    if (attivoEd && (attivoEd !== prima || edTesto.value !== testo)) { // quello che hai gia' davanti resta dov'e'
+      const [era, da, a, scorso] = postiEd.get(attivoEd) || ["", 0, 0, [0, 0]];
+      edTesto.value = testo;
+      edTesto.setSelectionRange(ED.segui(era, testo, da), ED.segui(era, testo, a));
+      scorriEd(scorso);
       coloraEd();
     }
     statoEd();
@@ -2329,7 +2604,7 @@
   function disegnaSchedeEd() {
     schedeEd.innerHTML = "";
     for (const p of ordineEd) {
-      const s = el("div", "ec-scheda" + (p === attivoEd ? " attiva" : "") + (sporco(p) ? " sporca" : ""));
+      const s = el("div", "ec-scheda" + (p === attivoEd ? " attiva" : "") + (sporco(p) ? " sporca" : "") + (novitaEd.has(p) ? " novita" : ""));
       s.setAttribute("role", "tab");
       s.title = p;
       s.innerHTML = `${segnoFile(p.split("/").pop())}<span class="ec-scheda-nome">${esc(p.split("/").pop())}</span>`;
@@ -2338,26 +2613,38 @@
       x.setAttribute("aria-label", "Chiudi " + p);
       x.addEventListener("click", (e) => { e.stopPropagation(); chiudiFileEd(p); });
       s.appendChild(x);
-      s.addEventListener("click", () => { mostraFileEd(p); ricaricaFileEd(p); });
+      s.addEventListener("click", () => apriFileEd(p));
       s.addEventListener("auxclick", (e) => { if (e.button === 1) chiudiFileEd(p); });
       schedeEd.appendChild(s);
     }
     schedeEd.querySelector(".attiva")?.scrollIntoView({ block: "nearest", inline: "nearest" });
   }
 
+  // I file che Jack ha eliminato mentre eri in un'altra sessione: la scheda si chiude, come quando lo fa sotto i tuoi occhi (con «Annulla» tornano).
+  function chiudiEliminatiEd() {
+    if (sessioneEd !== sessione?.id) return;
+    for (const f of modificheViste) if (eliminatoDaJack(f) && ordineEd.includes(f.percorso) && !sporco(f.percorso)) chiudiFileEd(f.percorso, true);
+  }
+
   async function chiudiFileEd(p, senzaChiedere) {
-    if (!senzaChiedere && sporco(p) && !(await window.chiediConferma({ titolo: `Chiudere ${p.split("/").pop()}?`,
-      testo: "Ha modifiche non salvate: se lo chiudi adesso le perdi.", ok: "Chiudi senza salvare", pericolo: true }))) return;
+    const f = fileEd.get(p);
+    if (!senzaChiedere && soloQui(f) && !(await window.chiediConferma({ titolo: `Chiudere ${p.split("/").pop()}?`, ok: "Chiudi senza salvare", pericolo: true,
+      testo: perso(f) ? "Sul PC non c'è più: se lo chiudi adesso lo perdi." : "Ha modifiche non salvate: se lo chiudi adesso le perdi." }))) return;
     ordineEd = ordineEd.filter((x) => x !== p);
     fileEd.delete(p);
-    if (attivoEd === p) mostraFileEd(ordineEd.at(-1) || "");
-    else disegnaSchedeEd();
+    postiEd.delete(p);
+    nelMenuEd();
+    if (attivoEd && attivoEd !== p) { segnaDaSalvare(); disegnaSchedeEd(); return; }
+    const accanto = ordineEd.at(-1) || "";
+    mostraFileEd(accanto);
+    if (accanto && !attivoEd) apriFileEd(accanto, false); // una che Jack ha aperto dietro, mai guardata: il testo si legge adesso
   }
 
   function coloraEd() {
     if (!attivoEd) return;
     const t = edTesto.value;
-    edColori.innerHTML = ED && t.length < 400_000 ? ED.evidenzia(t, ED.lingua(attivoEd.split("/").pop())) : esc(t) + "\n";
+    if (ED) ED.dipingi(edColori, t, ED.lingua(attivoEd.split("/").pop()));
+    else edColori.textContent = t + "\n";
     const n = t.split("\n").length;
     if (edRighe.dataset.n !== String(n)) {
       edRighe.dataset.n = String(n);
@@ -2371,6 +2658,7 @@
     edRighe.style.transform = `translateY(${-edTesto.scrollTop}px)`;
   }
   function statoEd() {
+    segnaDaSalvare();
     const pos = vistaCodice.querySelector(".ec-pos");
     const lingua = vistaCodice.querySelector(".ec-lingua");
     const salvato = vistaCodice.querySelector(".ec-salvato");
@@ -2380,26 +2668,32 @@
       pos.textContent = `Riga ${r}, col ${c}`;
       lingua.textContent = ED.ETICHETTE?.[ED.lingua(attivoEd.split("/").pop())] || "";
     }
-    salvato.textContent = sporco(attivoEd) ? "Non salvato · Ctrl+S" : "Salvato";
-    salvato.classList.toggle("da-salvare", sporco(attivoEd));
+    const mio = sporco(attivoEd), grande = troppoGrande(edTesto.value), sparito = !!fileEd.get(attivoEd)?.sparito;
+    edTesto.readOnly = grande && !mio;
+    salvato.textContent = grande ? (mio ? "Troppo grande: così non si salva" : "Troppo grande: si può solo leggere")
+      : sparito ? "Non c'è più · Ctrl+S per rimetterlo" : mio ? "Non salvato · Ctrl+S" : "Salvato";
+    salvato.classList.toggle("da-salvare", mio || sparito);
   }
 
   // Un salvataggio alla volta per file: se ne arriva un altro intanto, riparte alla fine con il testo nuovo.
   const salvataggi = new Map();
   function salvaEd(p = attivoEd) {
+    const f = fileEd.get(p);
+    if (!f || !sessione) return Promise.resolve(true);
+    // La sessione di adesso: se intanto ne apri un'altra, il file resta di questa.
+    const dove = { progetto: sessione.id, azione: "salva", percorso: p, chat: conversazioneAttivaId };
     const prima = salvataggi.get(p) || Promise.resolve(true);
-    const ora = prima.then(() => salvaOra(p));
+    const ora = prima.then(() => salvaOra(p, f, dove));
     salvataggi.set(p, ora);
     ora.finally(() => { if (salvataggi.get(p) === ora) salvataggi.delete(p); });
     return ora;
   }
-  async function salvaOra(p) {
-    const f = fileEd.get(p);
-    if (!f || !sessione || f.testo === f.salvato) return true;
-    // La sessione di adesso: se intanto ne apri un'altra, il file resta di questa.
-    const dove = { progetto: sessione.id, azione: "salva", percorso: p, chat: conversazioneAttivaId };
-    const e = await ED.salva(f, p, (dati) => api("/api/code/editor", { json: { ...dove, ...dati } }));
+  async function salvaOra(p, f, dove) {
+    if (!nonSalvato(f) && !f.sparito) return true;
+    const e = await ED.salva(f, p, (dati) => apiCode("/api/code/editor", { json: { ...dove, ...dati } }));
+    if (e.ok && f.sparito) { f.sparito = false; ridisegnaAlberoPresto(); }
     if (fileEd.get(p) !== f) { // hai aperto un'altra sessione, o chiuso il file
+      segnaDaSalvare();
       if (e.errore) avviso(`${p.split("/").pop()} non salvato: ${e.errore}`);
       return !!e.ok;
     }
@@ -2414,6 +2708,7 @@
       return false;
     }
     dilloAlleAltre(p);
+    if (dove.chat === conversazioneAttivaId) contaAnche(p);
     if (e.testo !== undefined) testoNuovoEd(p, e.testo);
     if (p === attivoEd) statoEd();
     disegnaSchedeEd();
@@ -2423,7 +2718,7 @@
   }
 
   function applicaEd(r) {
-    if (!r) return;
+    if (!r || edTesto.readOnly) return;
     edTesto.setSelectionRange(r.da, r.a);
     let fatto = false;
     try { fatto = document.execCommand("insertText", false, r.inserisci); } catch { /* si ripiega sotto */ }
@@ -2434,13 +2729,15 @@
 
   edTesto.addEventListener("input", () => {
     if (!attivoEd) return;
-    const eraPulito = !sporco(attivoEd);
-    fileEd.get(attivoEd).testo = edTesto.value;
+    const f = fileEd.get(attivoEd), eraPulito = !nonSalvato(f);
+    f.testo = edTesto.value;
+    f.chat = conversazioneAttivaId;
     cancelAnimationFrame(timerColoriEd);
     timerColoriEd = requestAnimationFrame(coloraEd);
     statoEd();
-    if (eraPulito === sporco(attivoEd)) { disegnaSchedeEd(); disegnaAlbero(); }
+    if (eraPulito === sporco(attivoEd)) { disegnaSchedeEd(); disegnaAlbero(); nelMenuEd(); }
   });
+  for (const ev of ["focus", "input"]) edTesto.addEventListener(ev, () => { volutoEd = attivoEd; });
   edTesto.addEventListener("scroll", sincronizzaEd, { passive: true });
   for (const ev of ["keyup", "click"]) edTesto.addEventListener(ev, statoEd);
   edTesto.addEventListener("keydown", (e) => {
@@ -2465,17 +2762,16 @@
     if (e.defaultPrevented) return;
     if (vista === "codice" && aperto() && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") { e.preventDefault(); salvaEd(); }
   });
-  window.addEventListener("beforeunload", (e) => {
-    if ([...fileEd.keys()].some(sporco)) { e.preventDefault(); e.returnValue = ""; }
-  });
+  window.addEventListener("beforeunload", (e) => { if (daSalvareEd()) { e.preventDefault(); e.returnValue = ""; } });
 
-  // Come si avvia un file, dall'estensione. Le pagine web si aprono nell'Anteprima.
+  // Come si avvia un file, dall'estensione. Le pagine web si aprono nell'Anteprima. Su Mac e Linux «python» di solito non c'e': c'e' «python3».
+  const suWindows = () => /\\|^[a-z]:/i.test(sessione?.luogo?.cartella || "");
   function comandoPer(p) {
-    const win = /\\|^[a-z]:/i.test(sessione?.luogo?.cartella || "");
+    const win = suWindows();
     const q = `"${win ? p.replace(/\//g, "\\") : p}"`;
     const est = (p.split(".").pop() || "").toLowerCase();
     return ({
-      py: `python ${q}`, pyw: `pythonw ${q}`, js: `node ${q}`, mjs: `node ${q}`, cjs: `node ${q}`, ts: `npx --yes tsx ${q}`,
+      py: `python${win ? "" : "3"} ${q}`, pyw: `python${win ? "w" : "3"} ${q}`, js: `node ${q}`, mjs: `node ${q}`, cjs: `node ${q}`, ts: `npx --yes tsx ${q}`,
       bat: q, cmd: q, ps1: `powershell -NoProfile -ExecutionPolicy Bypass -File ${q}`, sh: `bash ${q}`, rb: `ruby ${q}`,
       php: `php ${q}`, go: `go run ${q}`, java: `java ${q}`, lua: `lua ${q}`, r: `Rscript ${q}`, html: "anteprima", htm: "anteprima",
     })[est] || "";
@@ -2483,14 +2779,14 @@
 
   async function eseguiEd(inFinestra) {
     if (!attivoEd) return;
-    const cmd = comandoPer(attivoEd);
+    const p = attivoEd, id = sessione.id, cmd = comandoPer(p);
     if (!cmd) { avviso("Questo tipo di file non si avvia da qui: usa il Terminale."); return; }
-    if (!(await salvaEd())) return;
+    // Anche gli altri file: il programma, o la pagina, puo' usarli. Uno alla volta; se uno non si salva ci si ferma.
+    for (const x of ordineEd.filter(sporco)) if (!(await salvaEd(x)) || sessione?.id !== id) return;
     if (cmd === "anteprima") {
-      if (!pagine.includes(attivoEd)) pagine = [...pagine, attivoEd];
-      pagina = attivoEd;
+      pagina = scelta = p;
+      daVedere = "tua";
       mostraVista("anteprima");
-      mostraAppenaPuo();
       return;
     }
     lancia(inFinestra ? "avvia" : "comando", cmd);
@@ -2501,8 +2797,8 @@
   // Il programma va nel Terminale, dove gli si puo' anche rispondere. «In una finestra»: i giochi e i programmi con finestre loro.
   async function lancia(azione, comando) {
     if (!sessione) return;
-    if (azione === "comando") { mostraVista("terminale"); pan.lancia(comando); return; }
-    const r = await chiamaEditor(azione, { comando }).catch(() => null);
+    if (azione === "comando") { mostraVista("terminale", true); pan.lancia(comando); return; }
+    const r = await apiCode("/api/code/editor", { json: { progetto: sessione.id, azione, comando, chat: conversazioneAttivaId } }).catch(() => null);
     avviso(!r || r.status === 0 ? "Connessione assente: riprova." : r.ok ? `Aperto in una finestra su ${sessione.luogo.pc_nome || "PC"}.` : await erroreDa(r));
   }
 
@@ -2512,8 +2808,9 @@
     try { if (typeof d === "string") d = JSON.parse(d); } catch { return; }
     const v = { modifiche: "modifiche", terminale: "terminale", attivita: "attivita", browser: "anteprima", file: "codice" }[d?.sezione];
     if (!v || !sessione) return;
-    if (v === "terminale" && d.numero && COMPUTER && !mobile() && !riquadroStretto()) pan.mostraProgramma(Number(d.numero));
-    else pannello.dispatchEvent(new CustomEvent("mostra-vista", { detail: v }));
+    if (chiusoDaTe && laSegue()) btnPannello.classList.add("novita-file");
+    else if (v === "terminale" && d.numero && COMPUTER && !mobile() && !riquadroStretto() && !scriviQui()) pan.mostraProgramma(Number(d.numero));
+    else apriSezione(v);
   });
   // Jack apre un file nell'editor (strumento mostra_nell_editor): al computer si apre da solo.
   window.addEventListener("jack-editor", async (e) => {
@@ -2523,11 +2820,16 @@
     const p = String(d.percorso || "").replace(/^\/+/, "");
     if (!p) return;
     if (mobile()) { btnPannello.classList.add("novita-file"); return; }
-    mostraVista("codice");
-    if (!aperto()) mostraPannello(true);
-    await caricaEditor(true);
-    if (fileEd.has(p) && !sporco(p)) await ricaricaFileEd(p);
-    await apriFileEd(p);
+    const scrivi = document.activeElement === edTesto && scriviQui();
+    if ((chiusoDaTe && daSolo()) || riquadroStretto()) btnPannello.classList.add("novita-file"); // un programma nuovo lo apre da solo: come faVedere
+    else apriSezione("codice");
+    if (sessioneEd !== sessione.id) azzeraEditor();
+    if (attivoEd === p) { volutoEd = p; return; }
+    if (!attivoEd || !scrivi) { apriFileEd(p, false); return; }
+    // La casella e' una sola per tutti i file: se ci stai scrivendo il testo non cambia sotto le dita, e quello nuovo e' una scheda in piu'.
+    if (!ordineEd.includes(p)) ordineEd.push(p);
+    novitaEd.add(p);
+    disegnaSchedeEd();
   });
 
   // ------------------------------------------------------------------ lo schermo di un PC: una tendina in cima alla chat
@@ -2750,10 +3052,17 @@
       await window.JackTemporanee.apriVuota({ progetto: nuovo.id });
     },
     inviaDaCapo: () => { if (!home) entraHome(); form.requestSubmit(); },
+    cambiata: sessioneCambiata,
+    // Per i riquadri accanto (finestre.js): i file non salvati di quello che si chiude. daSalvare(c): quelli di una chat sola (chatUsata).
+    daSalvare: daSalvareEd, portaVia: portaViaEd, rimetti: rimettiEd, consegnato: () => { consegnatoEd = true; },
     stato: () => ({ home, pcs, sessione, luogo: luogoAttuale(), pannello: aperto(), vista, pagina }),
   };
   // Il menu puo' essere stato disegnato prima che questo file fosse pronto: si ridisegna.
   if (typeof renderizzaConversazioni === "function") renderizzaConversazioni();
+  // Quello che avevi aperto nell'editor di un riquadro diventato questa pagina.
+  try {
+    if (!RIQUADRO) { rimettiEd(JSON.parse(sessionStorage.getItem("jack-editor"))); sessionStorage.removeItem("jack-editor"); }
+  } catch { /* senza memoria non c'e' niente da riprendere */ }
   // La schermata iniziale non ha bisogno del server: c'e' gia' al primo sguardo (chat-avvio.js dice se va aperta).
   if (window.JACK_HOME_SUBITO) apriHome();
 })();

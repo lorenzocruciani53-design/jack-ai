@@ -98,9 +98,20 @@ chk("la scheda dice quante e quali, in rosso e senza «Sempre in questa chat»",
     d["tipo"] == "elimina" and d["rischio"] == "pericoloso" and d["quante"] == 2
     and set(d["titoli"]) == {"Chat vespa", "Chat paint"} and "#pericoloso" in chiave, (chiave, d))
 
+fermate, vero_eliminate = [], collegamento_pc.eliminate
+
+
+async def eliminate_finto(utente, sessioni):
+    fermate.extend(sessioni)
+
+
+collegamento_pc.eliminate = eliminate_finto
+collegamento_pc.imposta_luogo(U, storage.ottieni_conversazione(U, ids["vespa"])["project_id"], "pc1", "C:\\vespa")
 esito, schede, eventi = strumento({"quali": "jack_code"}, True, ids["questa"])
+collegamento_pc.eliminate = vero_eliminate
 chk("l'utente preme «Elimina»: le sessioni di Code spariscono davvero",
     rimaste() == prima - {"Chat vespa", "Chat paint"}, rimaste())
+chk("e si fermano i programmi rimasti accesi li'", sorted(fermate) == sorted((ids[x], "pc1", "C:\\vespa") for x in ("vespa", "paint")), fermate)
 chk("restano la chat in cui si parla, quella col PIN e tutte le chat normali",
     {"Chat questa", "Chat pin", "Chat ricetta", "Chat vespa normale", "Chat viaggio"} <= rimaste(), rimaste())
 chk("Jack sa cosa e' successo davvero (e cosa e' rimasto)",

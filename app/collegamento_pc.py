@@ -33,7 +33,7 @@ import re
 import secrets
 import time
 
-from . import attese, config, domande, pc_rete, pc_strumenti, preferenze, sono_io, storage, users
+from . import attese, config, domande, pc_rete, pc_strumenti, preferenze, sono_io, storage, temporanee, users
 
 QUESTO_PC = "questo-pc"
 ATTESA = 150          # secondi per una risposta del PC (un comando arriva a 120)
@@ -1143,6 +1143,69 @@ def segna_nominato(utente: str, progetto_id: str) -> None:
         dati["_code_nominati"] = (nominati + [progetto_id])[-500:]
 
     preferenze.aggiorna_interni(utente, aggiorna)
+
+
+# Le sessioni dove l'utente ha salvato un file o acceso un programma senza scrivere niente a Jack: per la pulizia delle chat vuote non sono
+# vuote (rotte_conversazioni.py). Stanno accanto ai luoghi perche' l'elenco delle chat li legge gia'.
+USATE = "_code_usate"
+_GUARDATE: set[str] = set()   # a ogni salvataggio non si torna al database
+
+
+def usata(utente: str, chat: str) -> bool:
+    return chat in (preferenze.interni(utente).get(USATE) or [])
+
+
+def segna_usata(utente: str, progetto_id: str, chat: str, nome: str) -> str:
+    """Da adesso quella chat non e' piu' vuota. Ritorna il nome che ha nel menu, '' se non c'e' niente da segnare (ha gia' dei messaggi, sta solo
+    sul dispositivo, non e' di quel progetto). Il nome non si blocca: col primo messaggio lo riscrive Jack."""
+    if chat in _GUARDATE or temporanee.e_temporanea(chat):
+        return ""
+    conv = storage.ottieni_conversazione(utente, chat)
+    if not conv or conv.get("project_id") != progetto_id:
+        return ""
+    titolo = ""
+    if not storage.messaggi(chat, 1):
+        def aggiorna(dati: dict) -> None:
+            dati[USATE] = [*(x for x in dati.get(USATE) or [] if x != chat), chat][-500:]
+
+        preferenze.aggiorna_interni(utente, aggiorna)
+        titolo = str(conv.get("title") or "")
+        if titolo in ("", "Nuova chat"):
+            titolo = nome
+            storage.aggiorna_titolo_automatico(chat, nome)
+    if len(_GUARDATE) > 5000:
+        _GUARDATE.clear()
+    _GUARDATE.add(chat)
+    return titolo
+
+
+def sessioni_di(utente: str, chat: list[dict]) -> list[tuple[str, str, str]]:
+    """(chat, PC, cartella) di quelle che lavorano su un PC. Si chiede PRIMA di eliminarle: dopo non si sa piu' dov'erano (vedi eliminate)."""
+    luoghi = preferenze.interni(utente).get("_code_luoghi") or {}
+    return [(c["id"], v["pc"], v["cartella"]) for c in chat
+            if isinstance(v := luoghi.get(c.get("project_id")), dict) and v.get("pc") and v.get("cartella")]
+
+
+async def eliminate(utente: str, sessioni: list[tuple[str, str, str]]) -> None:
+    """Quelle chat non ci sono piu': si fermano i programmi rimasti accesi li' (attivita.py). Da un'altra chat non si vedono, quindi nessuno
+    potrebbe piu' farlo, e terrebbero occupata la loro porta. Col PC spento niente: «ferma» lo aspetterebbe, e poi manderebbe un avviso."""
+    if not sessioni:
+        return
+
+    def aggiorna(dati: dict) -> None:
+        via = {chat for chat, _, _ in sessioni}
+        if via & set(dati.get(USATE) or []):
+            dati[USATE] = [x for x in dati[USATE] if x not in via]
+
+    await asyncio.to_thread(preferenze.aggiorna_interni, utente, aggiorna)
+    for chat, pc, cartella in sessioni:
+        if not collegato(utente, pc) or not sa_attivita(utente, pc):
+            continue
+        base = {"cartella": cartella, "chat": chat}
+        esito = await chiedi(utente, pc, "attivita_elenco", base, attesa=15)
+        for x in esito.get("attivita") or []:
+            if x.get("accesa") and collegato(utente, pc):
+                await chiedi(utente, pc, "attivita_ferma", {**base, "numero": x.get("n")}, attesa=15)
 
 
 def migra_questo_pc(utente: str) -> None:

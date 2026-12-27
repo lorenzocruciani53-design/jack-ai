@@ -30,6 +30,7 @@ window.PannelloCode = (function () {
     let vero = false;            // il programma ha il browser dentro
     let schede = new Map();      // numero -> notizie dal programma
     let davanti = 0, visibile = false, chatAdesso = "", mostrabile = false, coperto = false, mandato = "", mandando = false, fotoDi = 0, fotoQuando = 0;
+    let perTe = 0;               // il sito che ti ha messo davanti Jack (la guida, o dove lavora): fino a fine risposta l'anteprima non lo copre
 
     const ponte = () => window.pywebview?.api?.browser;
     const chiedi = async (c) => { try { return (await ponte()?.(c)) || { ok: false }; } catch { return { ok: false }; } };
@@ -80,6 +81,7 @@ window.PannelloCode = (function () {
         schede.delete(e.n);
         if (e.chat === chatAdesso) davanti = e.davanti;
       } else if (e.che === "apri" && e.chat === chatAdesso) {
+        perTe = davanti;
         pannello.dispatchEvent(new CustomEvent("mostra-vista", { detail: "anteprima" })); // Jack ci sta lavorando: si vede
       } else if (e.che === "tasto" && e.chat === chatAdesso) {
         if (e.tasto === "t") nuovaScheda(); else { campo.focus(); campo.select(); }
@@ -259,6 +261,19 @@ window.PannelloCode = (function () {
       disegna();
     }
 
+    // ---- l'anteprima: le pagine che Jack scrive. Le sue schede si riconoscono dal progetto: il resto dell'indirizzo cambia a ogni ingresso
+    // nella sessione, e scade dopo quattro ore.
+    const messe = new Map();     // scheda -> la pagina che ci ha messo Jack: se ce n'e' un'altra ci sei andato tu
+    const diAnteprima = (url) => (url.startsWith(location.origin) && /\/code\/anteprima\/[^/.]+\.([^/.]+)\.(\d+)\.[^/.]+\/([^?#]*)/.exec(url)) || [];
+    const anteprime = () => mie().filter((s) => diAnteprima(s.url)[1] === sessione().id);
+    const sito = () => visibile && !!attiva()?.url && !diAnteprima(attiva().url)[1]; // davanti c'e' un sito, non una pagina di questa sessione
+    // Si ricaricano dove sono, senza passare davanti a quello che guardi. radice: l'indirizzo di adesso, per una che sta per scadere.
+    const rinfresca = (radice) => anteprime().forEach((s) => {
+      const [, , scade, p] = diAnteprima(s.url);
+      chiedi(scade * 1000 > Date.now() + 60000 ? { fai: "ricarica", n: s.n } : { fai: "vai", n: s.n, url: radice + p, quieta: true });
+    });
+    for (const e of ["jack-invio-finito", "jack-seguita"]) window.addEventListener(e, () => { perTe = 0; });
+
     // ---- la scheda vuota: le pagine della sessione e i programmi accesi
     let pagineCasa = [], disegnataCasa = "";
     function disegnaCasa() {
@@ -298,35 +313,36 @@ window.PannelloCode = (function () {
     const segna = (t, d) => { if (d.scheda === t.scheda) Object.assign(t, { ambiente: d.ambiente }, d.qui && { cartella: d.qui }); };
     const inFila = el("div", "pt-fila"); // in fondo alle scritte: le righe che aspettano il loro turno
 
-    function nuovoTerminale(davanti = true) {
+    // tu: l'hai aperto con un clic, e il cursore ci va. Se no resta dov'e': stai magari scrivendo a Jack, e il resto della frase diventerebbe un comando.
+    function nuovoTerminale(tu, dietro) {
       const t = { id: ++contaT, nome: "Terminale" + (terminali.length ? " " + contaT : ""), righe: [], cartella: "", pila: [], n: 0, da: 0, storia: [], pos: 0, fila: [], passi: [], dette: [], nonLette: 0,
         scheda: Date.now().toString(36) + contaT, ambiente: null }; // le variabili preparate qui («activate», «set PORT=4000») le tiene il PC, sotto questo nome; null = nessuna
       terminali.push(t);
-      if (davanti) scegliT(t); else disegnaT();
+      if (dietro) disegnaT(); else scegliT(t, tu);
       return t;
     }
     const nodoRiga = ([tipo, testo]) => { const r = el("div", "ec-out" + (tipo ? " " + tipo : "")); r.append(testo); return r; };
-    function scegliT(t) {
+    function scegliT(t, tu) {
       qui = t;
       uscita.replaceChildren(...t.righe.map(nodoRiga), inFila);
       uscita.scrollTop = uscita.scrollHeight;
       disegnaFila();
       disegnaT();
-      if (visto === "terminale") campoT.focus({ preventScroll: true });
+      if (tu && visto === "terminale") campoT.focus({ preventScroll: true });
     }
     function disegnaT() {
       schedeT.replaceChildren(...terminali.map((t) => {
         const b = el("button", "pt-scheda" + (t === qui ? " selezionata" : "") + (t.n ? " accesa" : ""), `<span data-no-traduci>${esc(t.nome)}</span><i aria-label="Chiudi">${IC.x}</i>`);
         b.type = "button";
         b.addEventListener("click", (e) => {
-          if (!e.target.closest("i")) { scegliT(t); return; }
+          if (!e.target.closest("i")) { scegliT(t, true); return; }
           if (t.n && t.n !== t.aggancio) ferma(t.n, t); // uno di Jack aperto solo per guardarlo resta acceso
           Object.assign(t, { giro: null, chiusa: true, fila: [], passi: [] });
           terminali = terminali.filter((x) => x !== t);
-          if (qui === t) { if (terminali.length) scegliT(terminali.at(-1)); else nuovoTerminale(); } else disegnaT();
+          if (qui === t) { if (terminali.length) scegliT(terminali.at(-1), true); else nuovoTerminale(true); } else disegnaT();
         });
         return b;
-      }), Object.assign(el("button", "icona-azione", IC.piu), { type: "button", title: "Nuovo terminale", onclick: () => nuovoTerminale() }));
+      }), Object.assign(el("button", "icona-azione", IC.piu), { type: "button", title: "Nuovo terminale", onclick: () => nuovoTerminale(true) }));
       segnoT.textContent = qui?.n ? "›" : (qui?.ambiente ? `(${qui.ambiente}) ` : "") + (qui?.cartella.split(/[\\/]/).filter(Boolean).at(-1) || "") + " ›";
       stop.hidden = !qui?.n;
       stop.disabled = fermando.has(qui?.n);
@@ -361,13 +377,14 @@ window.PannelloCode = (function () {
     }
     const FRESCA = 600000; // dieci minuti: per tanto una riga scritta a un programma puo' essere il comando dopo (vedi gira)
     // Legge le scritte di un programma finche' va: una richiesta aperta alla volta, che torna appena c'e' qualcosa. Se non si guarda sta ferma; se pero'
-    // da poco gli hai scritto una riga puo' essere il comando dopo (vedi gira): per dieci minuti, con calma, controlla se ha finito.
+    // da poco gli hai scritto una riga (puo' essere il comando dopo: vedi gira), o guardi un'altra sezione (puo' aver cambiato i file che hai davanti:
+    // jackcode.js), per dieci minuti, con calma, controlla se ha finito.
     // Se cade il filo col PC il programma e' ancora acceso: si riprova da soli, sempre piu' di rado, e lo si dice solo se dura.
     async function segui(t) {
-      const giro = t.giro = {}; // la scheda si chiude, o si mette via: questo giro finisce
+      const giro = t.giro = {}, da = Date.now(); // la scheda si chiude, o si mette via: questo giro finisce
       let attesa = 1000, detto = false, bene = false, letto = 0;
       while (t.giro === giro && t.n) {
-        if (!visibileT(t) && !t.fila.length && !t.passi.length && !(Date.now() - t.detta < FRESCA && Date.now() - letto > 3000)) { await attendi(600); continue; }
+        if (!visibileT(t) && !t.fila.length && !t.passi.length && !(Date.now() - Math.max(t.detta || 0, visto && !document.hidden ? da : 0) < FRESCA && Date.now() - letto > 3000)) { await attendi(600); continue; }
         const r = await editor("attivita_leggi", { numero: t.n, da: t.da, attesa: 8, coda: !!t.coda }, t).catch(() => null);
         if (t.giro !== giro) return;
         letto = Date.now();
@@ -397,7 +414,7 @@ window.PannelloCode = (function () {
           t.bene = bene = !d.codice && !d.fermata;
           if (d.fermata) scriviT(t, "info", "Fermato."); else if (d.codice) scriviT(t, "errore", `Finito con codice ${d.codice}.`);
           else if (t.win && /^\$\w+\s*=[^;]*$/.test(copri(t.comando))) scriviT(t, "info", "Vale solo per questa riga: scrivi qui accanto il comando che ti serve, con «;» in mezzo.");
-          caricaAttivita();
+          window.dispatchEvent(new Event("jack-attivita")); // lo sanno le Attivita', e anche File e Modifiche (jackcode.js): puo' aver cambiato dei file
         }
       }
       if (t.giro !== giro) return;
@@ -584,6 +601,8 @@ window.PannelloCode = (function () {
       ferma(qui.n, qui);
     });
     uscita.addEventListener("click", () => { if (!String(getSelection())) campoT.focus({ preventScroll: true }); });
+    let ultime = true; // si vedono le ultime righe: allora si vedono anche tornando da un'altra sezione, dove intanto ne arrivano altre (vista)
+    uscita.addEventListener("scroll", () => { if (uscita.clientHeight) ultime = uscita.scrollHeight - uscita.scrollTop - uscita.clientHeight < 40; }, { passive: true }); // nascosta misura zero
 
     // ------------------------------------------------------------------ Attivita' in background
     const vistaA = pannello.querySelector(".pa"), fermando = new Set();
@@ -651,7 +670,7 @@ window.PannelloCode = (function () {
           azioni.appendChild(x);
         };
         if (a.accesa && a.indirizzo) metti(IC.browser, "Apri nel browser", () => apriIndirizzo(a.indirizzo));
-        metti(IC.terminale, "Vedi le scritte", () => aggancia(a));
+        metti(IC.terminale, "Vedi le scritte", () => aggancia(a, true));
         if (a.accesa && !fermando.has(a.n)) metti(IC.x, "Ferma", () => ferma(a.n));
         return b;
       }));
@@ -664,13 +683,13 @@ window.PannelloCode = (function () {
       const persi = attivita.filter((a) => a.accesa && a.di === "utente" && a.secondi > (Date.now() - entrato) / 1000 && !terminali.some((t) => t.n === a.n));
       for (const a of persi.reverse()) {
         const [, cartella = a.cartella || "", comando = a.comando] = a.comando.match(/^cd(?: \/d)? "([^"]+)" && (.+)$/s) || []; // un Jack di prima lascia la cartella nel comando
-        const t = Object.assign(nuova && !nuova.n ? nuova : nuovoTerminale(false), dove(), { n: a.n, comando: a.comando, cartella, coda: true, righe: [["ingresso", "› " + comando]] });
+        const t = Object.assign(nuova && !nuova.n ? nuova : nuovoTerminale(false, true), dove(), { n: a.n, comando: a.comando, cartella, coda: true, righe: [["ingresso", "› " + comando]] });
         if (a.scheda) Object.assign(t, { scheda: a.scheda, ambiente: a.ambiente });
         segui(t);
       }
       if (persi.length && (nuova || !qui)) scegliT(terminali.at(-1)); else disegnaT();
     }
-    function aggancia(a) {
+    function aggancia(a, tu) {
       let t = terminali.find((x) => x.comando === a.comando && (x.n || x.aggancio) === a.n);
       if (!t || (a.accesa && !t.n)) {
         t ||= Object.assign(nuovoTerminale(), dove(), { nome: a.comando.slice(0, 28), aggancio: a.n, comando: a.comando, coda: true });
@@ -678,11 +697,11 @@ window.PannelloCode = (function () {
         segui(t);
       }
       scegliT(t);
-      pannello.dispatchEvent(new CustomEvent("mostra-vista", { detail: "terminale" }));
+      pannello.dispatchEvent(new CustomEvent("mostra-vista", { detail: { vista: "terminale", tu } }));
     }
     async function apriIndirizzo(url) {
       if (!(await prova())) { window.open(url, "_blank", "noopener"); return; }
-      pannello.dispatchEvent(new CustomEvent("mostra-vista", { detail: "anteprima" }));
+      pannello.dispatchEvent(new CustomEvent("mostra-vista", { detail: { vista: "anteprima", tu: true } }));
       const gia = mie().find((s) => s.url.startsWith(url));
       if (gia) { davanti = gia.n; await chiedi({ fai: "scegli", n: gia.n }); disegna(); } else await nuovaScheda(url);
     }
@@ -706,10 +725,10 @@ window.PannelloCode = (function () {
         if (a) aggancia(a); else pannello.dispatchEvent(new CustomEvent("mostra-vista", { detail: "terminale" }));
       },
       prova,
-      vista(v, aperto) { // la vista davanti ("" = pannello chiuso)
+      vista(v, aperto, tu) { // la vista davanti ("" = pannello chiuso). tu: vedi nuovoTerminale
         visto = aperto ? v : "";
         mostra(visto === "anteprima");
-        if (visto === "terminale") { if (!terminali.length) nuovoTerminale(); disegnaT(); setTimeout(() => campoT.focus({ preventScroll: true }), 0); }
+        if (visto === "terminale") { if (!terminali.length) nuovoTerminale(); disegnaT(); if (ultime) uscita.scrollTop = uscita.scrollHeight; if (tu) setTimeout(() => campoT.focus({ preventScroll: true }), 0); }
         if (visto && (fraQuanto() || terminali.some((t) => t.n))) caricaAttivita();
       },
       cambiata() { // un'altra sessione o un'altra chat
@@ -737,15 +756,32 @@ window.PannelloCode = (function () {
         caricaAttivita();
       },
       pagine(elenco) { pagineCasa = elenco; disegnaCasa(); },
-      async pagina(url) { // una pagina che Jack ha scritto: si aggiorna nella sua scheda, o se ne apre una
-        const radice = url.replace(/[^/]*$/, ""), gia = mie().find((s) => s.url.startsWith(radice.split("/").slice(0, 6).join("/")));
-        if (!gia) { await nuovaScheda(url); return; }
-        davanti = gia.n;
-        await chiedi({ fai: "scegli", n: gia.n });
-        await chiedi({ fai: "vai", n: gia.n, url });
-      },
       ricarica: () => chiedi({ fai: "ricarica", n: davanti }),
-      lancia,
+      rinfresca,
+      sito,
+      // Jack ti fa vedere una pagina: passa davanti se l'hai chiesta tu, o la prima volta. Poi la rimostra a ogni modifica: si rinfresca, e se intanto
+      // guardi un sito resta davanti quello. Un'altra pagina prende il posto di quella che c'era, ma se ci sei andato tu (coi link, o con «Esegui»:
+      // chiesta "tua") ci resti. Una appena nata la trovi lo stesso.
+      async pagina(radice, p, chiesta, nata) {
+        const sue = anteprime(), gia = sue.find((s) => diAnteprima(s.url)[3] === p), s = gia || sue.find((x) => x.n === davanti) || sue[0], tua = !!s && messe.get(s.n) !== diAnteprima(s.url)[3];
+        if (!chiesta && (gia || (tua && !nata) || (perTe && perTe === davanti) || document.activeElement === campo)) { rinfresca(radice); return; }
+        const n = s?.n || (await nuovaScheda(radice + p));
+        messe.set(n, chiesta === "tua" ? "" : p);
+        if (!s) return;
+        if (chiesta || !sito()) {
+          davanti = n;
+          disegna();
+          await chiedi({ fai: "scegli", n });
+        }
+        if (gia) rinfresca(radice); else await chiedi({ fai: "vai", n, url: radice + p, quieta: true });
+      },
+      // «Esegui» nell'editor: il percorso del file parte dalla cartella della sessione, quindi serve un terminale libero rimasto li' (meglio quello
+      // davanti), o uno nuovo. Quello in cui sei andato altrove resta dov'e'.
+      lancia(comando) {
+        const libero = (t) => t && !t.n && !t.gira && !t.cartella && !t.aggancio, t = libero(qui) ? qui : terminali.find(libero);
+        if (t) scegliT(t, true);
+        lancia(comando, t || nuovoTerminale(true));
+      },
       libero: () => !qui?.n,
     };
   }

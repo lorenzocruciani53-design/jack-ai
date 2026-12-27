@@ -56,6 +56,8 @@ let progetti = [];
 const APP_CODE = document.body.classList.contains("app-code");
 const progettoDiCodice = (id) => !!id && progetti.some((p) => p.id === id && p.tipo === "codice");
 const chatDiCodice = (c) => !!c && progettoDiCodice(c.project_id);
+// Senza messaggi, ma non vuota: una sessione dove hai salvato un file o acceso un programma (usaSessione), o scritto in un file e non ancora salvato.
+const chatUsata = (c) => !!c && (!!c.usata || !!window.JackCode?.daSalvare?.(c));
 function apriHomeCode() {
   if (window.JackCode) window.JackCode.apriHome();
   else setTimeout(apriHomeCode, 30);

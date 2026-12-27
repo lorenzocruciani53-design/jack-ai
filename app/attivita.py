@@ -107,9 +107,11 @@ class Attivita:
         self.comando = " && ".join(re.sub(r"=.*", "=…", c, flags=re.S) if p else c for c, p in righe)   # il valore puo' essere una chiave
         self.qui = ""                           # dove si e' spostata la scheda, se si e' spostata
         self.inizio, self.fine, self.codice, self.fermata = time.time(), 0.0, None, False
+        self.sparisce = False                   # la sua cartella se ne sta andando (ferma_in): dei suoi file non si segna niente
         self.testo, self.tolti, self.mezzo = "", 0, ""   # «tolti»: caratteri dell'inizio gia' buttati
         self.indirizzo = ""                     # http://localhost:3000, se lo dice: il browser del pannello ci va da solo
         self.guasti, self.rotto, self.guasto_t, self.guasto_riga, self.meta_riga = 0, False, 0.0, "", ""
+        self.cambia = pc_strumenti.DaUnComando(radice, " && ".join([comando, *(c for c, _ in passi)]), insieme.Chi(insieme.editor_di(chat)) if di == "utente" else insieme.ADESSO.get() or insieme.Chi(chat))
         self.novita = threading.Condition()
         self.sua = {"scheda": scheda, "ambiente": None} if scheda else {}
         self.suo, nostro = os.pipe()            # il capo da cui legge lui resta anche qui: alla fine si sa che cosa non ha letto
@@ -117,6 +119,7 @@ class Attivita:
         try:
             self._parte(comando, prepara, segno)
         except ErrorePC:
+            self.cambia.fine(False)
             self.entrata.close()
             os.close(self.suo)
             raise
@@ -168,6 +171,7 @@ class Attivita:
                 pc_strumenti._uccidi_albero(self.p)
             codice = self._leggi()
         self._avanzo()
+        self.cambia.fine(not self.sparisce)   # prima di dire che ha finito: File e Modifiche si rileggono subito dopo
         with self.novita:
             self.codice, self.fine = codice, time.time()
             self.novita.notify_all()
@@ -413,6 +417,7 @@ def ferma_in(cartella: Path) -> None:
     """Quello che gira in questa cartella: sta per sparire (copia_pc.py)."""
     for x in list(_TUTTE.values()):
         if x.radice == cartella and x.accesa:
+            x.sparisce = True
             x.ferma()
 
 

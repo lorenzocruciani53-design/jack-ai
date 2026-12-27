@@ -25,6 +25,7 @@
     if (window.PannelloCode?.aspetta?.()) return false; // lo stesso per i comandi in fila nel Terminale di Jack Code
     const b = document.body.classList;
     if (b.contains("scrivendo") || b.contains("voce-attiva") || b.contains("trascinando")) return false;
+    if (b.contains("file-da-salvare")) return false; // un file non salvato in Jack Code (jackcode.js)
     // La lavagna aperta (dentro puo' esserci testo cambiato), un messaggio che stai correggendo, una chat che rinomini.
     if (b.contains("lavagna-aperta") || document.querySelector("#messaggi .in-modifica, .input-rinomina")) return false;
     if (document.getElementById("input-messaggio")?.value.trim()) return false;
@@ -33,7 +34,7 @@
     if (imp && !imp.hidden) return false;
     // Finestre e fogli aperti (alcuni stanno sempre nella pagina, nascosti: contano solo quelli che si vedono). Anche
     // una chiamata che squilla: ricaricando sparirebbe.
-    const aperti = document.querySelectorAll(".overlay-conferma, .imp-foglio, .novita, .chiamata, dialog[open], .code-editor-aperto");
+    const aperti = document.querySelectorAll(".overlay-conferma, .imp-foglio, .novita, .chiamata, dialog[open]");
     if ([...aperti].some((el) => !el.hidden && el.getClientRects().length)) return false;
     const attivo = document.activeElement;
     if (attivo && /^(INPUT|TEXTAREA)$/.test(attivo.tagName) && attivo.value) return false;

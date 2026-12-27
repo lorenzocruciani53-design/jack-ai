@@ -232,7 +232,7 @@ async function scartaVuotaAttiva(dopoId) {
   // (toccando in fretta una chat dopo l'altra, quella che stava ancora arrivando sembrava vuota e spariva dal menu)
   if (!id || id === dopoId || numMessaggi !== 0 || inviandoOra || id === chatDaContare) return;
   const conv = conversazioni.find((c) => c.id === id);
-  if (!conv) return;
+  if (!conv || chatUsata(conv)) return;
   conversazioni = conversazioni.filter((c) => c.id !== id);
   conversazioneAttivaId = null;
   window.JACK_CHAT_SCARTATA = id; // le pagine aperte li' tornano alla schermata iniziale di Jack Code (pannello-browser.js)
@@ -242,6 +242,20 @@ async function scartaVuotaAttiva(dopoId) {
   } catch {
     /* se non riesce resta una chat vuota: nessun danno */
   }
+}
+
+// Una sessione di Jack Code dove hai salvato un file o acceso un programma non e' vuota, anche se a Jack non hai scritto niente: resta nel
+// menu, col nome che le da' il server («usata»). manda: la richiesta. Il segno si mette prima della risposta: intanto puoi aprirne un'altra.
+async function usaSessione(chat, manda) {
+  const c = conversazioni.find((x) => x.id === chat && !x.usata);
+  if (!c || (chat === conversazioneAttivaId && numMessaggi)) return manda();
+  c.usata = true;
+  const r = await manda(), nome = r.ok && (await r.clone().json().catch(() => ({}))).usata;
+  if (!nome && !(r.ok && c.temporanea)) { c.usata = false; return r; }
+  if (c.temporanea) window.JackTemporanee.usata(chat);
+  Object.assign(conversazioni.find((x) => x.id === chat) || c, { usata: true, ...(nome ? { title: nome } : {}) }); // l'elenco puo' essere stato riletto
+  renderizzaConversazioni();
+  return r;
 }
 
 // La chat non si e' potuta caricare (rete assente): un messaggio chiaro e il tasto «Riprova».
@@ -476,7 +490,7 @@ async function nuovaConversazione(projectId) {
     return chatNascente.arrivo;
   }
   // Se la chat aperta è ancora vuota (e nel posto giusto) si riusa, senza riempire l'elenco di chat vuote.
-  if (attiva && !attiva.temporanea && numMessaggi === 0 && chatDaContare !== attiva.id && (attiva.project_id || null) === progetto && !!attiva.protetta === protetta) {
+  if (attiva && !attiva.temporanea && !chatUsata(attiva) && numMessaggi === 0 && chatDaContare !== attiva.id && (attiva.project_id || null) === progetto && !!attiva.protetta === protetta) {
     if (isMobile()) chiudiSidebar();
     inputEl.focus();
     return;

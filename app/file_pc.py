@@ -1999,7 +1999,7 @@ def _aggiungi(p: Path, testo: str, a: dict) -> dict:
     finisce = vecchio.endswith(("\n", "\r"))
     coda = ("" if finisce or not vecchio else capo) + nuovo.replace("\n", capo) + (capo if finisce or not vecchio else "")
     try:
-        dopo = prima + coda.encode(come)
+        dopo = prima + coda.encode(come, "jack-senza-accento")
     except UnicodeEncodeError:   # un file vecchio, e una lettera che il suo alfabeto non ha: diventa UTF-8, con le stesse parole
         dopo = (vecchio + coda).encode("utf-8")
     stesso_alfabeto = dopo.startswith(prima)
@@ -2014,7 +2014,7 @@ def _aggiungi(p: Path, testo: str, a: dict) -> dict:
                                         "lascia togliere: dillo all'utente, e che il resto e' com'era.")) from exc
     if p.read_bytes() != dopo:
         raise Errore(f"Ho scritto in {bella(p)}, ma rileggendolo non torna: aprilo e guarda com'e'.")
-    _segna({"che": "aggiunta", "coppie": [], "nuove": [], "detto": f"aggiunto in fondo a {bella(p)}", "aggiunto": [str(p), nuovo], "coda": base64.b64encode(coda.encode(come if stesso_alfabeto else "utf-8")).decode(),
+    _segna({"che": "aggiunta", "coppie": [], "nuove": [], "detto": f"aggiunto in fondo a {bella(p)}", "aggiunto": [str(p), nuovo], "coda": base64.b64encode(coda.encode(come if stesso_alfabeto else "utf-8", "jack-senza-accento")).decode(),
             **({} if stesso_alfabeto else {"vecchio": prima, "dopo": hashlib.sha256(dopo).hexdigest()})})
     fine = [r for r in (vecchio + coda).splitlines() if r.strip()][-3:]
     quante = len(lisce(nuovo))
@@ -2049,7 +2049,7 @@ def _in_mezzo(p: Path, prima: bytes, vecchio: str, come: str, nuovo: str, a: dic
         return _anteprima("Aggiungere", [p], altro=f"{_posto_detto(a)} «{p.name}» in {bella(p.parent)}: «{nuovo[:400]}»")
     testo, segno = vecchio[:dove] + che + vecchio[dove:], prima[:3] if prima.startswith(codecs.BOM_UTF8) else prima[:2] if prima[:2] in (codecs.BOM_UTF16_LE, codecs.BOM_UTF16_BE) else b""
     try:
-        dopo = segno + testo.lstrip("\ufeff").encode(come)
+        dopo = segno + testo.lstrip("\ufeff").encode(come, "jack-senza-accento")   # c'e' in pc_strumenti
     except UnicodeEncodeError:
         dopo = testo.encode("utf-8")
     _rimetti_al_suo_posto(p, prima, dopo, f"aggiunto {_posto_detto(a)} {bella(p)}", nuovo)

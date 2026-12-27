@@ -250,8 +250,15 @@ try:
     chk("«Modifiche»: solo quelle di questa chat", "app.py" in f and "solo_b.txt" not in f and f["index.html"].get("anche") == ["la chat «Colori nuovi»"], f)
     r = mod(azione="riporta", percorso="index.html")
     chk("«Annulla» che cancellerebbe anche altro: si chiede", r.status_code == 409 and "in blu" in testo("index.html"), r.text)
+    chk("e la pagina sa che cosa", r.json().get("anche") == ["la chat «Colori nuovi»"] and r.json().get("fuori") is False, r.text)
+    com_era = testo("index.html")
     r = mod(azione="riporta", percorso="index.html", forza=True)
     chk("confermato: si torna indietro", r.status_code == 200 and "in blu" not in testo("index.html"), r.text)
+    r = mod(azione="rimetti", percorso="index.html")
+    chk("ripensandoci si rimette", r.status_code == 200 and testo("index.html") == com_era, r.text)
+    r = mod(azione="rimetti", percorso="index.html")
+    chk("una volta sola", r.status_code == 409 and testo("index.html") == com_era, r.text)
+    mod(azione="riporta", percorso="index.html", forza=True)
 
     # ------------------------------------------------------------ sul PC c'e' ancora il Jack di prima
     VECCHIO = True

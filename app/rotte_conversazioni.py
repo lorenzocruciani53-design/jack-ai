@@ -59,13 +59,15 @@ def _elenco_chat(user: str, sbloccato: bool) -> dict:
     di_codice = set(interni.get("_code_progetti") or [])
     nominati = set(interni.get("_code_nominati") or [])
     temporanei = interni.get(collegamento_pc.TEMPORANEE) or {}
+    usate = set(interni.get(collegamento_pc.USATE) or [])
     convs = []
     for c in tutte:
         if c.get("title") == quotidiano.TITOLO_CHIAMATA:  # la chat di una chiamata in corso: temporanea, non si vede
             continue
         protetta = c["id"] in protette
         nascosta = protetta and not sbloccato
-        convs.append({**c, "protetta": protetta, "nascosta": nascosta, "title": "" if nascosta else c["title"]})
+        convs.append({**c, "protetta": protetta, "nascosta": nascosta, "title": "" if nascosta else c["title"],
+                      **({"usata": True} if c["id"] in usate else {})})
     progetti = []
     for p in progetti_raw:
         nascosto = bool(p.get("locked")) and not sbloccato
@@ -357,16 +359,19 @@ def api_delete_conversation(request: Request, conv_id: str, background_tasks: Ba
     user = _require_user(request)
     if not user:
         return JSONResponse({"error": "non autenticato"}, status_code=401)
-    if not storage.ottieni_conversazione(user, conv_id):
+    conv = storage.ottieni_conversazione(user, conv_id)
+    if not conv:
         return JSONResponse({"error": "conversazione non trovata"}, status_code=404)
     if _bloccata_e_chiusa(request, user, conv_id):
         return JSONResponse(_ERRORE_PIN, status_code=423)
-    # La pulizia automatica delle chat vuote non tocca mai quelle piene o con Jack al lavoro.
-    if solo_vuota and (conv_id in _IN_CORSO.get(user, {}) or storage.messaggi(conv_id)):
+    # La pulizia automatica delle chat vuote non tocca mai quelle piene, con Jack al lavoro, o dove l'utente ha usato File o il Terminale.
+    if solo_vuota and (conv_id in _IN_CORSO.get(user, {}) or storage.messaggi(conv_id) or collegamento_pc.usata(user, conv_id)):
         return {"ok": False}
     indirizzi = _file_delle_chat([conv_id])
+    sessioni = [] if solo_vuota else collegamento_pc.sessioni_di(user, [conv])
     storage.elimina_conversazione(user, conv_id)
     background_tasks.add_task(_cancella_file, user, indirizzi)
+    background_tasks.add_task(collegamento_pc.eliminate, user, sessioni)
     if not solo_vuota:
         diretta.elenco(user)  # sparisce subito anche dagli altri dispositivi
     return {"ok": True}
@@ -456,11 +461,13 @@ def api_delete_project(request: Request, pid: str, background_tasks: BackgroundT
         return JSONResponse({"error": "progetto non trovato"}, status_code=404)
     if p.get("locked") and not auth.pin_sbloccato(request, user):
         return JSONResponse(_ERRORE_PIN, status_code=423)
-    indirizzi = []
-    if chat == "elimina":
-        indirizzi = _file_delle_chat([c["id"] for c in storage.elenca_conversazioni(user) if c.get("project_id") == pid])
+    sue = [c for c in storage.elenca_conversazioni(user) if c.get("project_id") == pid]
+    indirizzi = _file_delle_chat([c["id"] for c in sue]) if chat == "elimina" else []
+    # Anche spostate: senza il progetto le chat non hanno piu' la cartella, ne' un Terminale. «sessione-…»: vedi mia() in pannello-browser.js.
+    sessioni = collegamento_pc.sessioni_di(user, [*sue, {"id": f"sessione-{pid}", "project_id": pid}])
     storage.elimina_progetto(user, pid, elimina_chat=(chat == "elimina"))
     background_tasks.add_task(_cancella_file, user, indirizzi)
+    background_tasks.add_task(collegamento_pc.eliminate, user, sessioni)
     if _e_codice(user, p):
         codice.elimina_progetto(user, pid)  # con Supabase ci pensa gia' la cascata
     else:
