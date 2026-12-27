@@ -98,9 +98,20 @@ def _dei_letti(stato: dict) -> str:
 _LI_DENTRO = re.compile(r"\bsempre\s{1,3}(?:dentro|nella|nello|in|lì|li|là)\b|\b(?:lì|li|là) dentro\b|\bnella stessa cartella\b|\bc['’][eè]\s{1,3}(?:la|una) cartella\b", _I)
 
 
+_METTILO = re.compile(r"\b(?:mett(?:il[oa]|imel[oa]|etel[oa]|erl[oa])|salv(?:al[oa]|amel[oa]|atel[oa]|arl[oa])|lasci(?:al[oa]|amel[oa])|put\s{1,3}it|save\s{1,3}it|leave\s{1,3}it)\b(?P<dove>[^.;:!?\n]{1,80})", _I)
+
+
+def _mettilo_li(chiesto: str, intera: str) -> str:
+    """«Preparale una lettera… Firma Tiziana Leoni, e mettila sul desktop»: diviso in tappe, il posto finiva in un'altra e la lettera nei Documenti (27/12/2026). Solo se il documento da fare e' uno."""
+    if not intera or intera == chiesto or len(_UNA_LETTERA.findall(intera[:6000])) > 1 or piu_d_uno(intera):
+        return ""
+    posti = {p for m in _METTILO.finditer(intera[:6000]) if (p := lavoro_pc.cartella_chiesta("salvala" + m["dove"]))}
+    return posti.pop() if len(posti) == 1 else ""
+
+
 def dove(stato: dict, chiesto: str, detta="") -> list[str]:
     """Le cartelle in cui provare, dalla piu' giusta: quella che ha detto l'utente, quella che ha capito l'AI, quella scelta per la sessione, quella dei file letti, i Documenti."""
-    luogo, sua, detta = stato.get("luogo_pc") or {}, lavoro_pc.cartella_chiesta(chiesto), str(detta or "").strip().strip("\"'«»").rstrip("\\/")
+    luogo, sua, detta = stato.get("luogo_pc") or {}, _mettilo_li(chiesto, str(stato.get("richiesta_intera") or "")) or lavoro_pc.cartella_chiesta(chiesto), str(detta or "").strip().strip("\"'«»").rstrip("\\/")
     if sua and not detta.lower().startswith(sua.lower() + "/"):   # «nei Documenti»: vale piu' di quella dell'AI, se non e' una li' dentro
         detta = sua
     scelta = str(luogo.get("cartella") or "") if luogo.get("tipo") != "sessione" else ""   # senza tipo: una cartella scelta da lui

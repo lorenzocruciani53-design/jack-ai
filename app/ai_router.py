@@ -4876,6 +4876,27 @@ def _nome_pc(testo) -> str:
     return re.sub(r"[\s_\-'«»\"]+", "", str(testo or "").lower())
 
 
+_UN_PC_QUALUNQUE = {"", "pc", "computer", "ilpc", "ilcomputer", "mypc", "thepc", "thiscomputer", "thispc", "default", "windows", "mac", "linux", "desktop", "laptop", "portatile", "browser", "jack",
+                    "none", "null", "locale", "local", "localhost", "utente", "user", "principale", "attuale", "current"}
+
+
+def _intende_quello(stato: dict, voluto: str, pcs: list) -> dict | None:
+    """«1» invece di «PC1», «computer», «il PC»: l'AI ha scritto male il nome. Il 27/12/2026 per un «1», con un PC solo e acceso, ha risposto «non sono connesso a un PC» e ha lasciato a meta' un ordine su un sito.
+    Un nome che non c'e' ma che ha detto l'utente («sul PC dell'ufficio») resta senza risposta: su un altro computer non si va mai per somiglianza."""
+    numero = re.fullmatch(r"(?:pc|computer|n|numero)?0*(\d{1,3})", voluto)
+    if numero:
+        suoi = [x for x in pcs if re.fullmatch(rf"(?:pc|computer)0*{numero[1]}", _nome_pc(x.get("nome")))]
+        if len(suoi) == 1:
+            return suoi[0]
+    if len(pcs) != 1:
+        return None
+    detta = estranei.intera(stato)
+    detta = detta if isinstance(detta, str) else ""
+    if numero:
+        return None if re.search(rf"(?i)\b(?:pc|computer|portatile)\s{{0,3}}(?:n\W{{0,3}}|numero\s{{1,3}})?0*{numero[1]}\b", detta[:20_000]) else pcs[0]
+    return pcs[0] if voluto in _UN_PC_QUALUNQUE else None
+
+
 def _pc_scelto(stato: dict, richiesto) -> dict | str:
     """Il PC su cui agire: quello chiesto per nome, se no quello della sessione, se no l'unico acceso.
     Una stringa = il motivo per cui non si puo' (da dire a Jack)."""
@@ -4889,9 +4910,10 @@ def _pc_scelto(stato: dict, richiesto) -> dict | str:
                     voluto in ("questo", "questopc", "ilmiopc") and x.get("questo")):
                 p = x
                 break
+        p = p or _intende_quello(stato, voluto, pcs)
         if not p:
             nomi = ", ".join(x["nome"] + (f" ({x['alias']})" if x.get("alias") else "") for x in pcs) or "nessuno"
-            return f"Non trovo il PC «{richiesto}». I PC dell'utente: {nomi}."
+            return f"Non trovo il PC «{richiesto}». I PC dell'utente: {nomi}." + (f" Se non ha chiesto un altro computer, rifai la stessa chiamata con «pc»: «{pcs[0]['nome']}»." if len(pcs) == 1 else "")
     elif luogo.get("pc"):
         p = next((x for x in pcs if x["id"] == luogo["pc"]), None) or {
             "id": luogo["pc"], "nome": luogo.get("pc_nome") or "PC", "acceso": True}
@@ -5550,7 +5572,7 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
             in_piu = " (Era il contrario dell'ultimo cambio: ho rimesso il file com'era prima, cosi' le parole che c'erano gia' non sono cambiate.)"
         if azione == "cambia_testo" and riga_in_casella.da_guardare(a, estranei.intera(stato)) and (no := await riga_in_casella.fermo(stato, a, estranei.intera(stato), lambda x: collegamento_pc.chiedi(utente, pc["id"], "file_pc", x, attesa=40))):
             return no   # una riga intera scritta dentro a una casella (26/12/2026): prima della domanda all'utente
-        if azione == "cambia_testo" and (no := cambi_di_parole.numeri(estranei.intera(stato), a)):
+        if azione == "cambia_testo" and (no := cambi_di_parole.numeri(estranei.intera(stato), a, (stato.get("messi_sul_pc") or {}).values())):
             return no
         if azione == "cambia_testo":
             a, solo_li, no = una_sola_riga.stringi(stato, a, estranei.intera(stato), bool(_troppo_vecchio(pc, 22)))

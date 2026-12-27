@@ -50,9 +50,17 @@ _QUANDO = re.compile(r"\b(?:(?:luned|marted|mercoled|gioved|venerd)[iì]|sabato|
 _SETTIMANA = re.compile(r"(?:luned|marted|mercoled|gioved|venerd)[iì]|sabato|domenica|(?:mon|tues|wednes|thurs|fri|satur|sun)day", _I)
 
 
+# «Il pranzo no, che a mezzogiorno ci aspetta mia moglie», «sbrigati che alle 5 devo uscire»: e' l'ora di un'altra cosa, detta per spiegare. Fermava «Iscriviti» a una gara delle 9:30 (27/12/2026)
+_ORA_DI_ALTRO = re.compile(
+    r"\b(?:che|perch[eé]|siccome|tanto|visto\s{1,3}che|dato\s{1,3}che|because|since|as)\s{1,3}(?:poi\s{1,3}|io\s{1,3}|noi\s{1,3})?"
+    r"(?:a\s{1,3}mezzogiorno|at\s{1,3}noon|(?:per\s{1,3})?(?:alle|all['’]|at)\s{0,3}(?:[01]?\d|2[0-4]|una|due|tre|quattro|cinque|sei|sette|otto|nove|dieci|undici|dodici)(?:[:.,][0-5]\d|\s{1,3}e\s{1,3}(?:mezz[ao]|un\s{1,3}quarto|\d{1,2}))?)"
+    r"\s{1,3}(?:(?:ci|mi|vi|gi[aà]|we|i)\s{1,3}){0,2}(?:aspett\w{1,5}|dev[oe]|dobbiamo|esco|usciamo|part[oe]|partiamo|lavor[oa]|lavoriamo|mangiamo|pranziamo|ceniamo|stacco|attacco|vado|andiamo|torn[oa]|torniamo|arriva\w{0,3}|vien[ei]|vengono|"
+    r"viene|have|must|leave|work|need)\b", _I)
+
+
 def ore_dette(testo) -> dict[tuple[int, int], str]:
     """Le ore precise dette da una persona: {(ora su dodici, minuti): com'e' scritta}. «Alle quattro e mezza», «le 16», «16:30». Le quattro del pomeriggio e le 16 sono la stessa cosa."""
-    t = _ALL_ORA.sub(lambda m: f"{m[1]} {_A_PAROLE[m[2].lower()]}", str(testo or "")[:4000])
+    t = _ALL_ORA.sub(lambda m: f"{m[1]} {_A_PAROLE[m[2].lower()]}", _ORA_DI_ALTRO.sub(" ", str(testo or "")[:4000]))
     t = re.sub(r"(?i)\b(?:a|per|di)\s{1,3}mezzogiorno\b|\bat noon\b", "alle 12", conti_detti.cifre(t))
     fuori, resto = {}, list(t)
     for m in _ORA.finditer(t):
