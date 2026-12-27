@@ -33,7 +33,7 @@ PAGINA = f"""<!doctype html><html lang="it"><meta charset="utf-8"><title>Menu</t
 .chiuso {{ max-height: 0; overflow: hidden }} .fermo {{ position: fixed; right: 10px; bottom: 10px }}</style>
 <header class="testa">
   <button id="panino" aria-label="Menu"><svg width="20" height="20"></svg></button>
-  <div><button aria-controls="m1" aria-expanded="false">Prodotti</button><div id="m1" hidden><a href="#a">Conti</a> <a href="#b">Carte</a></div></div>
+  <div><button aria-controls="m1" aria-expanded="false">Prodotti</button><div id="m1" hidden><a href="#a">Conti</a> <a href="#b">Carte</a> <a href="/">La pagina di adesso</a> <a href="/mutui/">Mutui</a> <a href="/#/polizze">Polizze</a> <a href="#">Leasing</a></div></div>
   <details><summary>Edizioni</summary><a href="#c">Bologna</a></details>
   <div class="vector-dropdown"><input type="checkbox" id="c1" role="button" aria-haspopup="true" class="nascosta" aria-label="Strumenti"><label for="c1">Strumenti</label><div class="dropdown-content"><a href="#d">Ultime modifiche</a></div></div>
   <ul style="display: flex; gap: 20px"><li><a href="#e">Chi siamo</a><ul class="via">{voci("Sostenibilità", "Lavora con noi")}</ul></li></ul>
@@ -69,13 +69,14 @@ async def prove():
         s = await b.scheda()
         await s.apri(f"http://127.0.0.1:{srv.server_address[1]}/")
         trovati = await s.valuta(pc_pagina.chiama("chiusi"))
-        chi = {}
-        for nome, i in trovati or []:
+        chi, porta = {}, {nome: dove.split("/", 3)[-1] for nome, _i, dove in trovati or []}
+        for nome, i, _dove in trovati or []:
             chi[nome] = await s.valuta(f"(() => {{ const e = ({pc_pagina.IN_PAGINA}).vivo({i}); return e && (e.getAttribute('aria-label') || e.textContent.trim()); }})()")
-        giusti = {"Conti": "Prodotti", "Carte": "Prodotti", "Bologna": "Edizioni", "Ultime modifiche": "Strumenti", "Sostenibilità": "Chi siamo", "Lavora con noi": "Chi siamo", "Deutsch": "Lingua", "English": "ITA",
+        giusti = {"Conti": "Prodotti", "Carte": "Prodotti", "Mutui": "Prodotti", "Polizze": "Prodotti", "Leasing": "Prodotti", "Bologna": "Edizioni", "Ultime modifiche": "Strumenti", "Sostenibilità": "Chi siamo", "Lavora con noi": "Chi siamo", "Deutsch": "Lingua", "English": "ITA",
                   "Novità": "Menu", "Negozi": "Menu", "Lavori in corso": "Menu", "Buoni regalo": "Menu", "Chiedi il reso": "Come si restituisce?"}
         ver(all(chi.get(n) == da for n, da in giusti.items()), "di ogni voce nascosta si sa quale pulsante la fa comparire", {n: chi.get(n) for n, da in giusti.items() if chi.get(n) != da})
         ver(not set(chi) - set(giusti), "e quando non è sicuro non lo dice: né la voce accanto ad «Aiuto», né le pensioni sotto al menu delle lingue", {n: chi[n] for n in set(chi) - set(giusti)})
+        ver("La pagina di adesso" not in chi and porta["Mutui"] == "mutui/" and porta["Polizze"] == "#/polizze" and not porta["Conti"] and not porta["Leasing"], "una voce che porta dove si è già non si propone; delle altre si sa dove portano", porta)
         letta = await s.valuta(pc_pagina.chiama("elementi", {}))
         numeri = {e["n"]: e["i"] for e in letta["elementi"]}
         com_e = await s.valuta(pc_guida.chiama("dettagli", list(numeri.values())))

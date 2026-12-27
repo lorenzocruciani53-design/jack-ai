@@ -60,7 +60,10 @@ class Prova:
         async def modello(messages, model, tools=None, **k):
             self.volte.append([dict(m) for m in messages])
             self.strumenti.append([t["function"]["name"] for t in tools or []])
-            return {"choices": [{"message": {"role": "assistant", "content": coda.pop(0) if coda else "Ecco."}}]}
+            ora = coda.pop(0) if coda else "Ecco."
+            if isinstance(ora, dict):   # l'AI chiama lo strumento della guida
+                return {"choices": [{"message": {"role": "assistant", "content": "", "tool_calls": [{"id": f"t{len(self.volte)}", "type": "function", "function": {"name": C.NOME, "arguments": json.dumps(ora)}}]}}]}
+            return {"choices": [{"message": {"role": "assistant", "content": ora}}]}
 
         async def riga(messaggi, *a, **k):
             return await self.sito.ai(messaggi)
@@ -84,6 +87,10 @@ class Prova:
 
     def chiesto_all_ai(self):
         return "\n".join(str(m["content"]) for m in self.volte[-1] if m["role"] == "user") if self.volte else ""
+
+    def all_ai(self):
+        """Che cosa ha ricevuto l'AI dopo la guida."""
+        return "\n".join(str(m["content"]) for v in self.volte for m in v if m["role"] == "tool")
 
     def azioni(self):
         return [a if a != "browser_guida" else x["che"] for a, x in self.al_pc]
@@ -206,6 +213,25 @@ ver(p.sito.dette[0].startswith(("È ", "Te l'ho")) and p.sito.dette[1] == "No, q
 async def fuori():
     return [await C.scritto("prova", "c12", x) for x in ("fatto", "ma devo pagare?", None, "x" * 400)]
 ver(asyncio.run(fuori()) == [{"preso": False}] * 4 and not C.in_corso("prova", "c12"), "finita la guida, quello che scrive torna a essere un messaggio normale")
+
+# ------------------------------------------------------------------ la fa partire l'AI, mentre lavora (pc_mostra_dove)
+FRASE = "Apri verdolini.it. Lì la password la vorrei diversa, però premo io."
+ver(G.chiede(FRASE) is None, "una frase che il codice da solo non riconosce", G.chiede(FRASE))
+p = Prova(FRASE, chat="c14", modo="chiedi", detto=[{"obiettivo": "cambiare la password", "url": "verdolini.it"}, "La password adesso è quella nuova."])
+ver(C.NOME in p.strumenti[0], "fra gli strumenti c'è anche quello per far vedere dove cliccare", p.strumenti[0])
+ver(p.visti()[:3] == ["Clicca «Accedi»", "Scrivi qui la tua email", "Scrivi qui la tua password"] and "consenso" not in [t for t, _d in p.eventi], "la guida parte, e senza chiedere il permesso: i clic li fa lui", (p.visti(), p.eventi[:8]))
+ver("MOSTRATO ALL'UTENTE, fino in fondo" in p.all_ai() and "Clicca «Salva»" in p.all_ai() and "LA PAGINA ADESSO" in p.all_ai() and p.testo.startswith("La password adesso è quella nuova."), "all'AI torna com'è andata, e la pagina di adesso", (p.all_ai()[-600:], p.testo))
+ver([d for t, d in p.eventi if t == "guida"] == ["1", ""] and [a for a in p.al_pc if a[0] == "browser_guida" and a[1]["che"] == "fine"][-1][1].get("di_jack"), "quello che scrive intanto va alla guida; finita, la pagina torna a Jack", p.al_pc[-3:])
+p = Prova(FRASE, chat="c15", inizio="account", detto=[{"obiettivo": "cambiare la password"}, "Quando vuoi riprendiamo."], utente={2: {"esito": "chiudi"}})
+ver("NON FINITO" in p.all_ai() and "Non riaprirla da solo" in p.all_ai() and len(p.visti()) == 2, "se la chiude, l'AI lo sa e non la riapre", (p.all_ai()[-400:], p.visti()))
+p = Prova(FRASE, chat="c16", inizio="account", detto=[{"obiettivo": "cambiare la password"}, "Mi fermo."], utente={2: {"ok": False, "fermato": True}})
+ver("FERMATO" in p.all_ai() and "LA PAGINA ADESSO" not in p.all_ai(), "«Ferma» premuto sul PC: l'AI non tocca più niente", p.all_ai()[-300:])
+p = Prova(FRASE, chat="c17", luogo={**LUOGO, "telefono": True}, detto=[{"obiettivo": "cambiare la password", "url": "verdolini.it"}, "Dal computer te lo faccio vedere."])
+ver("NON MOSTRATO" in p.all_ai() and "telefono" in p.all_ai() and not p.visti(), "dal telefono: l'AI lo spiega a parole", p.all_ai()[-400:])
+p = Prova("Su verdolini.it sistemami il profilo, premo io.", chat="c18", inizio="account", detto=[{"obiettivo": "eliminare l'account"}, "Di quello non ne avevi parlato."], ai=['{"numero": 0}'] * 4)
+ver(not any("limina" in x for x in p.visti()), "un'AI che si sbaglia non fa premere «Elimina account» a chi non l'ha chiesto", p.visti())
+ver([G.sito_di(x)[1:] for x in ("https://www.verdolini.it/dentro", "verdolini.it", "INPS", "la trattoria Verdolini", "")] == [("https://www.verdolini.it/dentro", ""), ("https://verdolini.it", ""), ("https://www.inps.it/", ""), ("", "la trattoria Verdolini sito ufficiale"), ("", "")],
+    "il sito scritto dall'AI: un indirizzo, un nome conosciuto, o da cercare", [G.sito_di(x) for x in ("https://www.verdolini.it/dentro", "verdolini.it", "INPS", "la trattoria Verdolini", "")])
 
 p = Prova("guidami a cambiare la password e poi scrivimi una mail per avvisare Marta Verdolini", inizio="account", chat="c13", detto=["Ecco la mail."])
 ver(p.testo.startswith("Ecco la mail.") and "APPENA FATTO" in p.chiesto_all_ai() and "avvisare Marta" in p.chiesto_all_ai().split("Adesso fai il resto")[-1], "«…e poi scrivimi una mail»: finita la guida va avanti l'AI", (p.testo[:80], p.chiesto_all_ai()[-500:]))

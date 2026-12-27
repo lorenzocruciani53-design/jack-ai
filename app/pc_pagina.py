@@ -373,6 +373,8 @@ _BASE_JS = r"""(() => {
   // pulsante e menu stanno attaccati: a sentire «quello piu' vicino», su INPS il menu delle lingue apriva le pensioni. Meglio non dirla che mandare a premere un'altra cosa.
   const PREME = "a[href],button,summary,[role=button],[role=tab],[role=menuitem],[aria-expanded],[aria-haspopup]", UN_MENU = /menu|nav|drop|flyout|drawer|offcanvas|sidebar|collaps|accord|panel|popover|submenu/i;
   const IL_MENU = /^(?:apri |mostra |open |toggle |show )?(?:il |the |main )?(?:menu|navigazione|navigation|hamburger)(?: (?:principale|di navigazione|navigation|menu|\(icona\)))*$/i;
+  const pulita = (x) => x.origin + x.pathname.replace(/\/$/, "") + x.search, paginaDopo = (x) => /^#!?\//.test(x.hash) ? x.hash : "";
+  const siamoQui = (a) => pulita(a) === pulita(location) && paginaDopo(a) === paginaDopo(location);
   const chiusi = (o) => {
     const W = document.documentElement.clientWidth || innerWidth, out = [], gia = new Set(), sa = new Map(), tagliate = new Map(), viste = new Map(), quanti = (o && o.quanti) || 200;
     const inVista = (el) => {
@@ -421,9 +423,11 @@ _BASE_JS = r"""(() => {
       const n = piano(attr(el, "aria-label") || el.textContent || el.title).slice(0, 80);
       if (n.length < 2 || n.length > 60 || el.closest("template,noscript")) return;
       guardati++;
+      const a = el.closest("a[href]"), porta = a && /^https?:$/.test(a.protocol) && !/^#(?!!?\/)/.test(attr(a, "href")) ? a : null;
+      if (porta && siamoQui(porta)) return;   // porta dove si e' gia': aprire il menu per tornarci non serve (deepl.com, 27/12/2026)
       const q = cerca(el), k = q && numero(q) + "|" + n;
       if (!q || q === el || gia.has(k)) return;
-      gia.add(k); out.push([n, numero(q)]);
+      gia.add(k); out.push([n, numero(q), porta ? porta.href.slice(0, 500) : ""]);
     });
     return out;
   };

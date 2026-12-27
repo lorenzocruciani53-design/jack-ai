@@ -1103,7 +1103,7 @@ def _etichetta_passo(nome: str, argomenti: dict) -> str:
                     "pc_browser_scrivi": f"Scrivo «{corto(argomenti.get('testo'), 40)}»",
                     "pc_browser_copia": "Copio la chiave", "pc_browser_incolla": "Incollo la chiave",
                     "pc_browser_tasti": f"Premo {corto(argomenti.get('tasti'), 30)}", "pc_browser_scorri": "Scorro",
-                    "pc_browser_chiudi": "Chiudo la finestra", "pc_browser_guarda": "Guardo la pagina",
+                    "pc_browser_chiudi": "Chiudo la finestra", "pc_browser_guarda": "Guardo la pagina", "pc_mostra_dove": "Ti faccio vedere dove cliccare",
                     "pc_aspetta": f"Aspetto «{corto(argomenti.get('testo'), 40)}»", "pc_browser_aspetta": f"Aspetto «{corto(argomenti.get('testo'), 40)}»",
                     "pc_passi": "Faccio più passaggi di fila", "pc_ognuno": "Faccio più passaggi di fila",
                     "pc_chiudi": f"Chiudo {corto(argomenti.get('cosa'), 50)}",
@@ -6912,6 +6912,8 @@ async def _esegui_schermo(stato: dict, nome: str, argomenti: dict) -> str:
     if stato.get("schermo_fermato"):
         return "FERMATO: l'utente ti ha fermato sul PC. Non toccare piu' niente in questa risposta."
     modo = stato.get("modo") or permessi_code.PREDEFINITO
+    if nome == guida_chat.NOME:   # gli fa vedere dove cliccare, e i clic li fa lui: del permesso per mouse e tastiera non c'e' bisogno
+        return await guida_chat.dal_lavoro(stato, argomenti, modo)
     al_posto = nome == "pc_finestre" and bool(argomenti.get("affianca") or argomenti.get("metti"))
     if modo == "piano" and (nome not in _SCHERMO_LEGGE or al_posto):
         return permessi_code.motivo_blocco(modo, "normale")

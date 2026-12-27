@@ -12,7 +12,7 @@ import sys
 from contextvars import ContextVar, copy_context
 from dataclasses import dataclass, replace
 
-from . import collegamento_pc, guida, guida_pulsanti, lavoro_pc, lingue, passo_dopo, ragionamento, voce
+from . import collegamento_pc, estranei, guida, guida_pulsanti, lavoro_pc, lingue, passo_dopo, ragionamento, voce
 from . import guida_strade as strade
 
 DAL_TELEFONO: ContextVar[bool] = ContextVar("jack_guida_dal_telefono", default=False)   # da dove scrive (rotte_chat.py): sul telefono la pagina del PC non ce l'ha davanti
@@ -85,11 +85,11 @@ _COME_SI_FA = ("\n\nNOTA DELL'APP: chiede come si fa, non di farlo al posto suo.
                "l'app mette da sola il pulsante per farglielo vedere nella pagina: non parlarne.")
 
 
-def _dove(stato: dict) -> tuple[dict | None, str]:
+def _dove(stato: dict, quale=None) -> tuple[dict | None, str]:
     """Il PC su cui farla vedere, o il motivo per cui no."""
     if DAL_TELEFONO.get() or (stato.get("luogo_pc") or {}).get("telefono"):
         return None, "telefono"
-    pc = _ar()._pc_scelto(stato, None)
+    pc = _ar()._pc_scelto(stato, quale)
     if isinstance(pc, str):
         return None, "quale" if "piu' PC accesi" in pc else "spento"
     return (pc, "") if collegamento_pc.sa_guidare(pc) else (None, "vecchio")
@@ -115,14 +115,15 @@ def _andata(detto: str) -> str:
     return "fermato" if detto.startswith("FERMATO") else "no" if re.match(r"(?:Errore|NON |PAUSA|SENZA EFFETTO|L'utente NON)", detto) else ""
 
 
-def _mani(stato: dict, pc: dict, modo: str, lingua: str) -> "guida.Mani":
+def _mani(stato: dict, pc: dict, modo: str, lingua: str, mano: int = 1, di_jack: bool = False) -> "guida.Mani":
+    """di_jack: la guida sta dentro a un lavoro, e finita quella la pagina torna a Jack."""
     ar = _ar()
 
     async def usa(che: str, **a) -> dict:
-        return await ar._chiedi_schermo(stato, pc["id"], "browser_guida", {"che": che, "mano": 1, **a}, attesa=guida.SPICCHIO + 20 if che == "passo" else 60)
+        return await ar._chiedi_schermo(stato, pc["id"], "browser_guida", {"che": che, "mano": mano, **({"di_jack": True} if di_jack and che == "fine" else {}), **a}, attesa=guida.SPICCHIO + 20 if che == "passo" else 60)
 
     async def gesto(nome: str, a: dict) -> str:
-        detto = await ar._esegui_browser(stato, pc, nome, {"mano": 1, **a}, modo)
+        detto = await ar._esegui_browser(stato, pc, nome, {"mano": mano, **a}, modo)
         if (come := _andata(detto)) == "no":
             print(f"[guida] {nome}: {detto[:160]}", file=sys.stderr)
         return come or detto
@@ -207,6 +208,56 @@ async def rispondi(chiesto, history: list[dict], username: str, conv_id: str, lu
     if len([p for p in stato["pc_utente"] if not p.get("pausa")]) > 1:
         ar._passo(stato, dice("guarda li", pc["nome"]))
     return await _fino_in_fondo(stato, chiave, r, mani, lingua, modo, pagina, prima)
+
+
+async def dal_lavoro(stato: dict, argomenti: dict, modo: str) -> str:
+    """pc_mostra_dove: l'ha deciso l'AI mentre lavora (vuole impararlo lui, o il passo dopo puo' farlo solo lui). La guida e' la stessa; a lei torna com'e' andata, e la pagina di adesso."""
+    ar, scopo = _ar(), guida.pulito(str(argomenti.get("obiettivo") or "")[:400])
+    if not scopo:
+        return "Errore: manca «obiettivo», che cosa deve riuscire a fare l'utente nella pagina."
+    pc, perche = _dove(stato, argomenti.get("pc"))
+    if not pc:
+        return "NON MOSTRATO." + _A_PAROLE.format(_PERCHE_NO[perche]).replace("\n\nNOTA DELL'APP:", "")
+    chiave, lingua = (stato["username"], stato.get("conv_id") or ""), quale_lingua(str(stato.get("chiesto") or stato.get("user_message") or ""), stato.get("prefs") or {})
+    mano = max(1, min(20, int(argomenti["mano"]))) if str(argomenti.get("mano") or "").isdigit() else 1
+    sito, url, cerca = guida.sito_di(str(argomenti.get("url") or ""))
+    r = guida.Richiesta("guida", scopo, sito, url, cerca, sue=estranei.intera(stato))
+    mani = _mani(stato, pc, modo, lingua, mano, di_jack=True)
+    await ar._al_via(stato, pc["id"], attesa=15)
+    ar._usa_schermo(stato, pc["id"])
+    visto = await mani.usa("vedi", parole_utili=guida.parole_utili(scopo))
+    if visto.get("fermato"):
+        stato["schermo_fermato"] = True
+        return "FERMATO: l'utente ti ha fermato sul PC."
+    pagina = visto.get("pagina") if visto.get("ok") else None
+    if not re.match(r"(?i)https?:", guida.Vista(pagina).url):
+        pagina = None
+    if not pagina and not (url or cerca):
+        await _via(mani)
+        return "NON MOSTRATO: nel browser di Jack non c'e' nessuna pagina aperta. Metti in «url» il sito dove si fa."
+    g = guida.Guida(mani, r, lingua, chiave, piano_solo=modo == "piano", gia_vista=pagina)
+    g.contesto = copy_context()
+    ar._passo(stato, g.dice("seguila"))
+    ar._evento("guida", "1")
+    try:
+        fine = await g.fai()
+    except guida.Fermata:
+        stato["schermo_fermato"] = True
+        return "FERMATO: l'utente ti ha fermato sul PC mentre gli facevi vedere dove cliccare. Non toccare piu' niente in questa risposta."
+    finally:
+        ar._evento("guida", "")
+    fatti = "; ".join(guida.senza_numeri(p.testo) for p in g.fatti[-10:])
+    detto = f"I clic li ha fatti lui: {fatti}." if fatti else "Non ha ancora cliccato niente."
+    if fine.bene:
+        testo = f"MOSTRATO ALL'UTENTE, fino in fondo. {detto} {fine.testo} Non rifare questi passi e non rispiegarglieli: se manca altro di quello che ha chiesto vai avanti tu da qui, se no rispondigli in una riga."
+    elif fine.domanda:
+        testo = f"NON FINITO: {detto} Il prossimo pulsante non e' sicuro. Chiedi all'utente quale di questi: {'; '.join(fine.bottoni.values())}."
+    elif fine.ai:
+        testo = f"NON FINITO: {detto} Il pulsante giusto in questa pagina non c'e'. Aiutalo tu a parole da qui, coi nomi che vedi nella pagina, senza inventarne."
+    else:
+        testo = f"NON FINITO: {detto} {fine.testo or 'Ha chiuso la guida.'} Non riaprirla da solo: digli in una riga a che punto siete, e chiedigli come vuole andare avanti."
+    adesso = await ar._esegui_schermo(stato, "pc_browser_elementi", {"mano": mano, **({"pc": argomenti["pc"]} if argomenti.get("pc") else {})}) if not stato.get("schermo_fermato") else ""
+    return " ".join(testo.split()) + (f"\n\nLA PAGINA ADESSO:\n{adesso}" if adesso and not adesso.startswith(("Errore", "FERMATO", "L'utente NON", "NON ")) else "")
 
 
 async def _via(mani: "guida.Mani") -> None:

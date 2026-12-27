@@ -1,6 +1,6 @@
 """La guida sul PC, dalla richiesta del server fino al clic dell'utente (app/pc_guida.py dentro app/pc_browser.py): un browser vero senza finestra, pagine finte ma difficili, e un «utente» che clicca
 da un altro collegamento. Che cosa deve reggere: pagine nuove, schede nuove, finestrelle OK/Annulla, righe che cambiano posto, pagine che si ridisegnano, riquadri di altri siti, moduli, password (mai
-lette), regole severe sul codice (CSP), lo Stop.   python tests/test_guida_pc.py [clic altrove campi riquadro fila righe chat stop]   FOTO_GUIDA=<cartella> salva le foto."""
+lette), regole severe sul codice (CSP), la finestra per scegliere un file, lo Stop.   python tests/test_guida_pc.py [clic altrove campi riquadro fila righe chat elenchi file stop]   FOTO_GUIDA=<cartella> salva le foto."""
 import asyncio
 import base64
 import contextlib
@@ -46,6 +46,15 @@ def ver(ok, che, visto=""):
 
 
 PAGINE = {
+    "file.html": r"""<!doctype html><html lang="it"><head><meta charset="utf-8"><title>Traduttore</title>
+<style nonce="x">body{margin:40px;font:16px/1.5 Arial,sans-serif}input{display:none}button{font:15px Arial;padding:10px 16px;margin:0 10px 10px 0}</style></head><body>
+<h1>Traduci un documento</h1><p id="p">Trascina qui il file</p><button id="b1">Seleziona dal dispositivo</button><button id="b2">Carica una foto</button><input type="file" id="f">
+<script nonce="x">
+const detto = (e) => { document.getElementById("p").textContent = "Pronto: " + e.target.files[0].name; const b = document.createElement("button"); b.textContent = "Avvia"; document.body.append(b); };
+f.onchange = detto;
+b1.onclick = () => { window.ultimo = f; setTimeout(() => f.click(), 60); };
+b2.onclick = () => { const x = document.createElement("input"); x.type = "file"; x.onchange = detto; window.ultimo = x; x.click(); };
+</script></body></html>""",
     "conto.html": r"""<!doctype html><html lang="it"><head><meta charset="utf-8"><title>Il mio conto · Verdolini Energia</title>
 <style nonce="x">
 body{margin:0;font:15px/1.5 Arial,sans-serif;color:#1d2433;background:#f6f7f9}
@@ -83,13 +92,13 @@ dialog::backdrop{background:#000a}.l{display:flex;gap:8px;align-items:center}</s
 <body><label>La tua email<input id="m" type="email"></label><button id="i">Iscriviti</button><div></div><button id="g">Regolamento</button><script nonce="x">i.onclick=()=>{document.body.append("Grazie!")}</script></body></html>""",
     "elenco.html": r"""<!doctype html><html lang="it"><meta charset="utf-8"><title>Le tue liste</title>
 <style nonce="x">body{font:16px Arial;margin:0;padding:24px;background:#fff;color:#222}.riga{display:flex;align-items:center;gap:20px;border-bottom:1px solid #ddd;height:52px;width:520px}.riga b{flex:1}button{padding:8px 14px}</style>
-<h1>Le tue liste</h1><div id="e"></div><p><label><input type="checkbox" id="n" checked> Ricevi le notizie</label></p><button id="muto">Aggiorna</button><button id="conta">Invia di nuovo (30)</button>
+<h1>Le tue liste</h1><div id="e"></div><p><label><input type="checkbox" id="n" checked> Ricevi le notizie</label></p><button id="muto">Aggiorna</button><button id="conta">Invia di nuovo (300)</button>
 <script nonce="x">
 const nomi=["Lago 43","Lago 44","Bosco 7","Mare 12"];let da=0;
 const disegna=()=>{const e=document.getElementById("e");if(!e.children.length)for(let i=0;i<3;i++){const r=document.createElement("div");r.className="riga";const b=document.createElement("b"),q=document.createElement("button");q.textContent="Elimina";r.append(b,q);e.append(r)}
  [...e.children].forEach((r,i)=>{r.querySelector("b").textContent=nomi[da+i]||"";r.style.visibility=nomi[da+i]?"":"hidden"})};
 disegna();window.scorri=()=>{da++;disegna()};window.togli=()=>{nomi.splice(1,1);disegna()};
-let c=30,fermo=0;window.ferma=(x)=>{fermo=x};setInterval(()=>{if(!fermo)document.getElementById("conta").textContent="Invia di nuovo ("+(--c)+")"},300);
+let c=300,fermo=0;window.ferma=(x)=>{fermo=x};setInterval(()=>{if(!fermo)document.getElementById("conta").textContent="Invia di nuovo ("+(--c)+")"},300);
 </script></html>""",
     "rifa.html": r"""<!doctype html><html lang="it"><head><meta charset="utf-8"><title>Si ridisegna</title><style nonce="x">body{margin:0;font:15px Arial;padding:30px}button{padding:9px 14px;margin:6px}#lista{height:160px;overflow:auto;border:1px solid #ccc;width:260px;margin-top:30px}#lista p{margin:10px}</style></head>
 <body><div id="r"></div><div id="lista"></div><script nonce="x">const r=document.getElementById("r");function d(n){r.replaceChildren();for(const t of ["Uno","Salva la scelta","Tre"]){const b=document.createElement("button");b.textContent=t;b.onclick=()=>{document.title="premuto "+t};r.append(b)}r.append(" giro "+n)}let n=0;d(0);setInterval(()=>d(++n),400);
@@ -233,7 +242,7 @@ async def passo(u, r, nome, fai="clicca", dopo=1.0, chi=None, **o):
     """Fa vedere un passo, poi fa fare all'utente «chi», e ritorna l'esito."""
     m = pc_browser._MANI[f"m{MIA.get()}"]
     prima = m.get("guida")
-    t = asyncio.create_task(jackA("guida", che="passo", numero=numero(r, nome), nome=nome, fai=fai, testo=o.pop("testo", f"Clicca «{nome}»"), parole=PAROLE, tinta="#2563eb", secondi=o.pop("secondi", 12), **o))
+    t = asyncio.create_task(jackA("guida", che="passo", numero=numero(r, nome), nome=nome, fai=fai, testo=o.pop("testo", f"Clicca «{nome}»"), parole=o.pop("parole", PAROLE), tinta="#2563eb", secondi=o.pop("secondi", 12), **o))
     for _ in range(200):   # si aspetta che il passo sia disegnato davvero: a PC carico ci mette di piu'
         if t.done() or m.get("guida") and m["guida"] is not prima:
             break
@@ -448,8 +457,63 @@ async def elenchi(u, apri):
     ver(r["esito"] == "fatto" and r.get("quale") and await u.js("document.title") == f"scelto {r['quale']}", "e si sa quale ha scelto", r.get("quale"))
 
 
-PARTI = {"clic": clic, "altrove": altrove, "campi": campi, "riquadro": riquadro, "fila": fila, "righe": righe, "chat": chat, "elenchi": elenchi, "stop": stop}
-INSIEME = (("clic", "altrove"), ("campi", "riquadro"), ("fila", "righe"), ("chat", "elenchi"), ("stop",))   # due alla volta; lo Stop ferma tutte le mani, e sta da solo
+async def file(u, apri):
+    """Il clic apre la finestra del computer per scegliere un file (qui la prende al volo la prova): il passo aspetta che sia scelto, e non dice che non e' cambiato niente."""
+    r = await apri("file.html")
+    await u.manda("Page.setInterceptFileChooserDialog", {"enabled": True})
+    scelto = pathlib.Path(tempfile.mkdtemp(prefix="jack-guida-")) / "tesi.docx"
+    scelto.write_text("prova", encoding="utf-8")
+
+    async def lo_sceglie():
+        o = await u.manda("Runtime.evaluate", {"expression": "ultimo"})
+        await u.manda("DOM.setFileInputFiles", {"files": [str(scelto)], "objectId": o["result"]["objectId"]})
+
+    async def aspetta_e(nome, che):
+        """La seconda richiesta, come la fa il server: lo stesso passo, «ancora»."""
+        t = asyncio.create_task(jackA("guida", che="passo", numero=numero(r, nome), nome=nome, fai="clicca", testo=f"Clicca «{nome}»", parole={**PAROLE, "file": "Scegli il file, poi premi «Apri»"}, secondi=9, ancora=True))
+        await asyncio.sleep(1)
+        await che()
+        return await t
+
+    parole = {**PAROLE, "file": "Scegli il file, poi premi «Apri»"}
+    x = await passo(u, r, "Seleziona dal dispositivo", chi=lambda: u.clicca("Seleziona dal dispositivo"), parole=parole)
+    ver(x["esito"] == "aspetto" and x.get("file") and not x.get("vuoto"), "la finestra dei file si e' aperta: si aspetta", x)
+    await u.foto("50-file")
+    x = await aspetta_e("Seleziona dal dispositivo", lambda: u.js("ultimo.dispatchEvent(new Event('cancel', { bubbles: true })) && 1"))
+    ver(x["esito"] == "fatto" and x.get("file") is False and not x.get("vuoto"), "chiusa senza scegliere: lo si sa", x)
+    r = await jackA("guida", che="vedi", col_testo=True)
+    x = await passo(u, r, "Seleziona dal dispositivo", chi=lambda: u.clicca("Seleziona dal dispositivo"), parole=parole)
+    x = await aspetta_e("Seleziona dal dispositivo", lo_sceglie)
+    ver(x["esito"] == "fatto" and x.get("file") is True and "Avvia" in x["pagina"]["elenco"], "scelto il file: si va avanti con la pagina nuova", x)
+    # il campo non sta nella pagina: si vede solo che la pagina ha perso il fuoco, e poi l'ha ripreso
+    r = await apri("file.html")
+    await u.manda("Page.setInterceptFileChooserDialog", {"enabled": True})
+    m = pc_browser._MANI[f"m{MIA.get()}"]
+
+    async def fuoco(c_e):
+        """Senza finestra il fuoco non si perde mai: si finge nel mondo a parte dove sta la guida."""
+        await asyncio.to_thread(pc_browser._js, m, f"document.hasFocus = () => {c_e}", 6)
+
+    async def clicca_e_si_apre():
+        await u.clicca("Carica una foto"); await asyncio.sleep(.3); await fuoco("false")
+
+    async def lo_sceglie_e_si_chiude():
+        await lo_sceglie(); await si_chiude()
+    x = await passo(u, r, "Carica una foto", chi=clicca_e_si_apre, parole=parole)
+    ver(x["esito"] == "aspetto" and x.get("file") and not x.get("vuoto"), "il campo non sta nella pagina: la finestra si vede da come la pagina perde il fuoco", x)
+
+    async def si_chiude():
+        await fuoco("true"); await u.js("window.dispatchEvent(new Event('focus')) && 1")
+    x = await aspetta_e("Carica una foto", si_chiude)
+    ver(x["esito"] == "fatto" and x.get("file") is False and not x.get("vuoto"), "torna e non e' cambiato niente: non l'ha scelto", x)
+    r = await jackA("guida", che="vedi", col_testo=True)
+    x = await passo(u, r, "Carica una foto", chi=clicca_e_si_apre, parole=parole)
+    x = await aspetta_e("Carica una foto", lo_sceglie_e_si_chiude)
+    ver(x["esito"] == "fatto" and x.get("file") is True and "Avvia" in x["pagina"]["elenco"], "e quando torna si va avanti", x)
+
+
+PARTI = {"clic": clic, "altrove": altrove, "campi": campi, "riquadro": riquadro, "fila": fila, "righe": righe, "chat": chat, "elenchi": elenchi, "file": file, "stop": stop}
+INSIEME = (("clic", "altrove"), ("campi", "riquadro"), ("fila", "righe"), ("chat", "elenchi"), ("file",), ("stop",))   # due alla volta; lo Stop ferma tutte le mani, e sta da solo
 
 
 async def prove(quali: list[str]):

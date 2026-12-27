@@ -118,7 +118,7 @@ _GUIDA_JS = r"""((J) => {
     for (const c of ["sotto", "sopra"]) for (const q of ["asta", "cima"]) { const t = document.createElementNS(SVG, "path"); t.setAttribute("class", c + " " + q); s.append(t); }
     return s;
   };
-  const SENTE = ["pointerdown", "click", "dblclick", "contextmenu", "input", "change", "keydown", "focusout", "pointerover", "scroll", "toggle", "fullscreenchange", "resize"];
+  const SENTE = ["pointerdown", "click", "dblclick", "contextmenu", "input", "change", "keydown", "focusout", "pointerover", "scroll", "toggle", "fullscreenchange", "resize", "cancel", "focus"];
   const ascolti = (si) => {
     if (si === sente) return;
     sente = si;
@@ -399,7 +399,7 @@ _GUIDA_JS = r"""((J) => {
   };
   // La riga (la scheda) che dice di che cosa e' quel pulsante, quando ce ne sono tanti uguali.
   const la_scheda = (o, el) => { if (o.g) for (let x = su_di(el), i = 0; x && i < 12; x = su_di(x), i++) if (x.nodeType === 1 && J.diChi(x, o.n) === o.g) return x; return null; };
-  const senza_numeri = (s) => String(s || "").replace(/\d+/g, "").trim();
+  const senza_numeri = (s) => String(s || "").replace(/-?\d+/g, "").trim();
   // Il pezzo c'e' ancora, ma e' ancora lui? Gli elenchi lunghi riusano gli stessi pezzi per altre righe.
   const e_lui = () => {
     const el = g.els[0], o = g.o;
@@ -482,7 +482,7 @@ _GUIDA_JS = r"""((J) => {
   };
   const fatto = (altro) => {
     if (!g || g.fatto) return;
-    g.fatto = true;
+    g.fatto = true; g.guardava = document.hasFocus();
     if (p) { p.segno.classList.add("fatto"); mostraNuvola(false); viaVelo(); }
     dice({ che: "fatto", ...altro });
   };
@@ -492,9 +492,28 @@ _GUIDA_JS = r"""((J) => {
     p.segno.classList.add("fatto"); const io = g;
     setTimeout(() => { if (g === io && !g.fatto && p) p.segno.classList.remove("fatto"); }, 900);
   };
+  // Il suo clic ha aperto la finestra del computer per scegliere un file: il passo finisce quando l'ha scelto, o ci rinuncia. Il campo file quasi sempre e' nascosto dietro a un pulsante,
+  // e certi siti non lo mettono nemmeno nella pagina: allora si vede solo che la pagina ha perso il fuoco, e poi l'ha ripreso (deepl.com, 27/12/2026).
+  let scegliendo = null;
+  const delFile = (e) => {
+    const t = e.type;
+    if (t === "click" && g && g.fatto && g.o.fai === "clicca" && e.target.tagName === "INPUT" && e.target.type === "file") { scegliendo = e.target; return true; }
+    if (!scegliendo || !(e.target === scegliendo && (t === "change" || t === "cancel") || scegliendo === window && t === "focus" && (e.target === window || e.target === document))) return false;
+    dice({ che: "scelto", si: t === "focus" ? null : t === "change" }); scegliendo = null; nascondiPillola();
+    return true;
+  };
+  const conFile = (testo) => {
+    if (!g || !g.fatto) return false;
+    if (!scegliendo && g.guardava && !document.hasFocus()) scegliendo = window;
+    if (!scegliendo) return false;
+    viva = performance.now() + 45000;
+    if (p) { mostraPillola([h("div", "orbita"), h("span", "", testo)]); parti(); }
+    return true;
+  };
   let riposo = 0;
   const ascolta = (e) => {
     const t = e.type;
+    if (delFile(e) || t === "cancel" || t === "focus") return;
     if (p) parti();
     if (t === "resize") return;
     if (t === "toggle" || t === "fullscreenchange") { if (e.target !== ospite && ospite) queueMicrotask(() => { if (ospite) inCima(true); }); return; }
@@ -574,7 +593,7 @@ _GUIDA_JS = r"""((J) => {
     if (!nuovo) return { ok: false };
     crea(); colori(o); via_tutto(); nascondiPillola(); p.tutto.classList.toggle("chiara", sito_scuro());
     viva = performance.now() + VIVA; coda = [];
-    g = nuovo; g.becco = h("i", "becco");
+    g = nuovo; g.becco = h("i", "becco"); scegliendo = null;
     inCima(true);
     const chiudi = bottone("", "x", () => { dice({ che: "chiudi" }); togli(); });
     chiudi.append(segno(ICS, 12, 1.7)); chiudi.setAttribute("aria-label", o.parole.chiudi); chiudi.title = o.parole.chiudi;
@@ -713,7 +732,7 @@ _GUIDA_JS = r"""((J) => {
   const zitta = (si) => { if (ospite) ospite.style.setProperty("visibility", si ? "hidden" : "visible", "important"); return !!ospite; };
   const scoperta = () => { if (g) { g.detta = false; g.coperta = 0; } return !!g; };   // quello che la copriva se n'e' andato
   const sorda = (si) => { non_sente = !!si; return true; };   // mentre chiude un riquadro Jack: quel clic non e' dell'utente
-  return { mostra, sento, posto, segui, richiamo, trova, attesa, aspetta, togli, zitta, scoperta, dettagli, capo, titoli, sorda };
+  return { mostra, sento, posto, segui, richiamo, trova, attesa, aspetta, togli, zitta, scoperta, dettagli, capo, titoli, sorda, conFile };
 })""".replace("@VIVA@", str(VIVA))
 _NOME = f"globalThis.__jackGuida{zlib.crc32(_GUIDA_JS.encode()):x}"   # cambia col codice: una pagina aperta da prima non tiene quello vecchio
 
@@ -824,7 +843,7 @@ def pagina(b, m: dict, parole=(), nuovi: set | None = None, dati: dict | None = 
     quale = {e.get("i"): n for n, e in zip(numeri, scelti) if not e.get("dove")}
     davanti = " ".join([str(dati.get("davanti") or ""), *(str(e.get("n") or "") for e in dati.get("elementi") or [] if e.get("d"))]) if dati.get("davanti") else ""
     return {"titolo": str(dati.get("titolo") or "")[:120], "capo": _senza_chiavi(capo), "titoli": [_senza_chiavi(str(t))[:90] for t in titoli[:5]], "url": _indirizzo(dati.get("url")), "davanti": dati.get("davanti") or "", "avvisi": dati.get("avvisi") or [], "verifica": int(dati.get("verifica") or 0),
-            "coperte": sum(1 for e in dati.get("elementi") or [] if e.get("sotto")), "chiuse": [[_senza_chiavi(str(nome))[:60], quale[i]] for nome, i in chiuse if i in quale],   # le voci dei menu chiusi, e il numero del pulsante che li apre
+            "coperte": sum(1 for e in dati.get("elementi") or [] if e.get("sotto")), "chiuse": [[_senza_chiavi(str(nome))[:60], quale[i], *([_indirizzo(porta)] if porta and "?" not in porta else [])] for nome, i, porta in chiuse if i in quale],   # le voci dei menu chiusi, il numero del pulsante che li apre, e la pagina dove portano
             "robot": bool(dati.get("robot")), "robot_dice": " ".join(robot.split())[:200], "cookie": bool(davanti and _COOKIE.search(davanti)),
             "elenco": _senza_chiavi("\n".join(righe)), "altri": altri, "voci": voci, "testo": _senza_chiavi(testo), "tela": bool(dati.get("tela")), "pdf": bool(dati.get("pdf"))}
 
@@ -1066,12 +1085,31 @@ def mostra(b, m: dict, a: dict) -> dict:
         _pulisci(b, m, m.get("guida"))
         m["guida"] = None
         raise
+    if che["che"] == "fatto" and not che.get("nuova") and _apre_un_file(b, m, qui):
+        return {"ok": True, "esito": "aspetto", "file": True}
     m["guida"] = None
     if che["che"] in ("chiudi", "fallo", "chiusa", "tolta", "persa"):
         if che["che"] != "fallo":
             _pulisci(b, m, qui)
         return {"ok": True, "esito": "chiusa" if che["che"] in ("tolta", "persa") else che["che"]}
-    return _com_e_adesso(b, m, qui["a"], qui, che)
+    r = _com_e_adesso(b, m, qui["a"], qui, che)
+    if r.get("vuoto") and _apre_un_file(b, m, qui):   # il sito ci ha messo un attimo ad aprirla
+        return {"ok": True, "esito": "aspetto", "file": True}
+    return r
+
+
+def _apre_un_file(b, m: dict, qui: dict) -> bool:
+    """Il suo clic ha aperto la finestra del computer per scegliere un file. Il passo non e' finito: si ricomincia ad ascoltare, finche' l'ha scelto o l'ha chiusa."""
+    if qui["fai"] != "clicca" or qui["quadro"] or qui.get("file") or not b._viva(m):
+        return False
+    try:
+        if not b._js(m, chiama("conFile", str((qui["a"].get("parole") or {}).get("file") or "")[:120]), 4):
+            return False
+    except b.ErroreBrowser:   # sta gia' cambiando pagina
+        return False
+    qui["file"], qui["che"], qui["successo"], qui["chiesto"], m["guida"] = True, None, threading.Event(), time.time() + PASSO, qui
+    _ascolta(b, m, qui)
+    return True
 
 
 def _pulisci(b, m: dict, qui: dict | None) -> None:
@@ -1110,6 +1148,8 @@ def _aspetta(b, m: dict, qui: dict) -> dict:
                 qui["premuto"] = time.monotonic()
             elif che in ("fatto", "fallo", "chiudi", "tolta"):
                 return x
+            elif che == "scelto":
+                return {"che": "fatto", "file": x.get("si")}
             elif che == "nuova":   # la pagina e' cambiata: se aveva premuto la cosa giusta e' stato quel clic; se stava entrando nel sito e' andato avanti
                 return {"che": "fatto" if qui["premuto"] or qui["fai"] == "tu" else "altrove", "nuova": True, **({"n": altrove} if altrove else {})}
             elif che == "indirizzo":
@@ -1349,15 +1389,19 @@ def _com_e_adesso(b, m: dict, a: dict, qui: dict, che: dict) -> dict:
     except _Scaduta:
         return {"ok": True, "esito": che["che"], "cambi": ["la pagina aspetta una risposta nella sua finestrella"], "altra": False, "pagina": None}
     cambi = [c for c in [*note, *d["cambi"]] if " ora contiene «" not in c][:6]   # quello che ha scritto resta sul suo PC
-    vuoto = che["che"] == "fatto" and qui["fai"] in ("clicca", "doppio", "destro") and not (altra or cambi or avanti or nuovi)   # ha cliccato giusto, e non si e' mosso niente
+    niente = not (altra or cambi or avanti or nuovi)
+    vuoto = che["che"] == "fatto" and qui["fai"] in ("clicca", "doppio", "destro") and niente and "file" not in che   # ha cliccato giusto, e non si e' mosso niente
+    non_si_sa = "file" in che and che["file"] is None   # la finestra dei file si e' chiusa: se l'ha scelto lo dice la pagina
     m["sospeso"] = None
-    if vuoto and time.monotonic() - dal < A_VUOTO and not cornice.fermato():   # un menu che si apre piano, o solo col mouse sopra (duolingo.com, 27/12/2026): prima di dire «non e' cambiato niente» si guarda ancora
+    if (vuoto or non_si_sa and niente) and time.monotonic() - dal < A_VUOTO and not cornice.fermato():   # un menu che si apre piano, o solo col mouse sopra (duolingo.com, 27/12/2026): prima di dire «non e' cambiato niente» si guarda ancora
         time.sleep(0.3)
         return _com_e_adesso(b, m, a, qui, che)
+    if non_si_sa:
+        che["file"] = not niente
     if altra:
         b._da_ricordare(m, prima, dati.get("url"))
     return {"ok": True, "esito": che["che"], "altra": altra, "scheda": d["scheda"], "cambi": cambi, "pagina": vista, **detto, **({"avanti": avanti} if avanti else {}), **({"vuoto": True} if vuoto else {}),
-            **{k: che[k] for k in ("n", "da", "giusto", "tasto", "quale", "detto") if che.get(k) is not None}}
+            **{k: che[k] for k in ("n", "da", "giusto", "tasto", "quale", "detto", "file") if che.get(k) is not None}}
 
 
 def via_tutte(b, mani: list[dict]) -> None:
@@ -1404,7 +1448,7 @@ def esegui(b, m: dict, a: dict) -> dict:
         return {"ok": True, "esito": "trova" if m.get("guida") and b._js(m, chiama("trova"), 8) else "niente"}
     m["guida"] = None
     if che == "fine":   # da qui quella pagina e' dell'utente: Jack non la chiude, e per aprire un altro sito ne usa una nuova
-        m["guidata"], m["dell_utente"] = False, True
+        m["guidata"], m["dell_utente"] = False, bool(m.get("dell_utente")) if a.get("di_jack") else True   # dentro a un lavoro di Jack la pagina torna com'era: sua, se l'aveva aperta lui
     try:
         if a.get("testo"):
             b._js(m, chiama("attesa", {"testo": str(a["testo"])[:120], "ok": che == "fine", "tinta": _tinta()}), 8)

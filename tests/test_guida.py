@@ -34,7 +34,11 @@ Guidami passo passo a creare una chiave API su OpenRouter|creare una chiave API|
 mi guidi a disdire Amazon Prime?|disdire|Amazon
 puoi guidarmi a scaricare la bolletta di Enel|scaricare la bolletta|Enel
 fammi vedere dove devo cliccare per disdire l'abbonamento su Prime Video|disdire l'abbonamento|Prime Video
-mostrami come si cambia la foto profilo su Instagram|cambia la foto profilo|Instagram
+mostrami come si cambia la foto profilo su Instagram|cambiare la foto profilo|Instagram
+guidami a cercare la ricetta della carbonara su giallozafferano.it|cercare la ricetta della carbonara|giallozafferano.it
+fammi vedere dove calcolo il bollo auto su aci.it|calcolare il bollo auto|aci.it
+fammi vedere dove si paga il bollo auto sul sito dell'ACI|pagare il bollo auto|ACI
+mostrami dove si sceglie la lingua su Netflix|scegliere la lingua|Netflix
 su GitHub non trovo il pulsante per creare un repository|creare un repository|GitHub
 fammi una guida su come attivare la verifica in due passaggi su Google|attivare la verifica in due passaggi|Google
 Devo creare una chiave API su OpenRouter, mi guidi passo passo?|creare una chiave API|OpenRouter
@@ -61,7 +65,10 @@ mi guidi ad aggiungere un collaboratore?|aggiungere un collaboratore
 guidami|"""
 COL_PULSANTE = """come si fa a cambiare la password di Netflix?|cambiare la password|Netflix
 dove trovo le fatture su Enel?|fatture|Enel
-dimmi come si cambia la password su Netflix|cambia la password|Netflix
+dimmi come si cambia la password su Netflix|cambiare la password|Netflix
+come disdico Netflix|disdire|Netflix
+vorrei sapere come si disdice Amazon Prime|disdire|Amazon
+come mi cancello da Facebook|cancellarmi|Facebook
 how do I change my password on Netflix?|change my password|Netflix"""
 MAI = """guidami a casa
 guidami verso il mare
@@ -69,6 +76,9 @@ mi guidi alla stazione?
 fammi vedere lo schermo
 fammi vedere le modifiche
 mostrami come si fa la carbonara
+guidami a cambiare la gomma della macchina
+mostrami dove si mette il sale nella lavastoviglie
+guidami a creare un componente React come su stripe.com
 dove devo andare per la carta d'identità?
 scrivimi una guida su come usare Netflix
 fammi una guida per i clienti su come registrarsi al sito
@@ -583,6 +593,27 @@ s, fine = prova({**WIKI, "casa": {**WIKI["casa"], "voci": [*WIKI["casa"]["voci"]
 ver(s.grandi() == ["Clicca «Ultime modifiche»"], "se quella voce si vede già, il menu non serve", s.grandi())
 s, fine = prova(WIKI, "casa", "vedere le ultime modifiche", utente={1: {"esito": "altrove", "n": "Ultime modifiche", "altra": True, "va": "ultime"}})
 ver(s.grandi() == ["Clicca l'icona del menu"] and fine.testo == "Ecco: sei in «Ultime modifiche».", "il menu si apre passandoci sopra, e la voce l'ha già premuta: è arrivato", (s.grandi(), fine))
+s, fine = prova({"casa": {"titolo": "Subito", "titoli": ["Scrivi l'oggetto del tuo annuncio", "Oppure scegli tra tutte le categorie"], "voci": [campo("iPhone 15 Pro 256GB nero", es=True, l="Bicicletta gravel"), link("Motori")]}}, "casa", "mettere un annuncio", [scegli("iPhone 15 Pro 256GB nero")])
+ver(s.grandi()[0] == "Scrivi l'oggetto del tuo annuncio", "un campo solo, con dentro un esempio: che cosa scrivere lo dice il titolo della pagina", s.grandi())
+# Un pulsante che apre la finestra del computer per scegliere un file: si aspetta che lo scelga (deepl.com, 27/12/2026).
+CARICA = {"casa": {"titolo": "Traduttore", "voci": [puls("Seleziona dal dispositivo"), link("Prezzi")]}, "caricato": {"titolo": "Traduttore", "voci": [cosa("testo", "tesi.docx"), puls("Scarica la traduzione"), link("Prezzi")]}}
+s, fine = prova(CARICA, "casa", "tradurre un documento", [scegli("Seleziona dal dispositivo"), {"numero": 0, "nome": "", "finito": True}],
+                utente={1: {"esito": "aspetto", "file": True}, 2: {"esito": "fatto", "file": True, "va": "caricato", "cambi": ["si legge in piu': «tesi.docx»"]}})
+ver(s.visti[0]["perche"] == "Se si apre una finestra, scegli il file e premi «Apri»" and not s.visti[0].get("fallo"), "prima del clic si dice della finestra, e «Fallo tu» non c'è: il file lo sa lui", s.visti[0])
+ver("Scegli il file, poi premi «Apri»" in s.righe and "Non è cambiato niente. Riprova" not in s.grandi(), "mentre sceglie si aspetta, e in chat c'è scritto che cosa fare", (s.righe, s.grandi()))
+s, fine = prova(CARICA, "casa", "tradurre un documento", [scegli("Seleziona dal dispositivo")] * 3, utente={1: {"esito": "fatto", "file": False}, 2: {"esito": "chiudi"}})
+ver(s.grandi() == ["Clicca «Seleziona dal dispositivo»"] * 2 and len(s.chieste) == 1, "chiusa senza scegliere: il passo è ancora quello, senza chiederlo di nuovo all'AI", (s.grandi(), len(s.chieste)))
+ver([x for x in ("Carica foto", "Scegli un file dal computer", "Sfoglia…", "Upload", "Allega il tuo CV", "Browse files") if not G._APRE_I_FILE.search(S.piano(x))] == [] and not any(G._APRE_I_FILE.search(S.piano(x)) for x in ("Carica altri risultati", "Scegli il piano", "Seleziona tutto", "Scarica il file", "Importante", "Le mie foto")),
+    "quali pulsanti aprono la finestra dei file")
+# Il menu del sito c'e' in ogni pagina: la voce che porta a una pagina gia' vista non si riapre (deepl.com, 27/12/2026).
+DOPPIO = {"casa": {"titolo": "Verdolini", "url": "https://verdolini.test/", "voci": [puls("Soluzioni", "chiuso"), link("Prezzi")], "chiuse": {"Soluzioni": [("Traduzione di documenti", "https://verdolini.test/documenti")]}, "va": {"Soluzioni": "aperto"}},
+          "aperto": {"titolo": "Verdolini", "url": "https://verdolini.test/", "voci": [puls("Soluzioni", "aperto"), link("Traduzione di documenti"), link("Prezzi")], "va": {"Traduzione di documenti": "racconta"}},
+          "racconta": {"titolo": "Documenti", "url": "https://verdolini.test/documenti", "voci": [puls("Soluzioni", "chiuso"), link("Prova subito"), link("Prezzi")], "va": {"Prova subito": "attrezzo"}},
+          "attrezzo": {"titolo": "Verdolini", "url": "https://verdolini.test/attrezzo", "voci": [puls("Soluzioni", "chiuso"), link("Traduci file", "sei qui"), puls("Scegli un file dal computer"), link("Prezzi")],
+                       "chiuse": {"Soluzioni": [("Traduzione di documenti", "https://verdolini.test/documenti")]}}}
+s, fine = prova(DOPPIO, "casa", "tradurre un documento", [scegli("Prova subito"), scegli("Scegli un file dal computer")])
+ver(s.grandi()[:4] == ["Apri «Soluzioni»", "Clicca «Traduzione di documenti»", "Clicca «Prova subito»", "Clicca «Scegli un file dal computer»"] and not any("Apri" in x for x in s.grandi()[4:]), "un menu non si riapre per tornare a una pagina già vista", s.grandi())
+ver("È GIÀ IN: «Traduci file»" in (letto := s.chieste[-1][-1]["content"]) and ". Traduci file" not in letto, "la voce dove si è già si dice all'AI, ma non è fra quelle da scegliere", letto[-700:])
 CASSETTO = {"casa": {"titolo": "Negozio", "voci": [puls("Menu", "chiuso"), puls("Paga ora")], "chiuse": {"Menu": ["Elimina account", "Paga le bollette", "Aiuto"]}}}
 s, fine = prova(CASSETTO, "casa", "vedere come funziona", [{"numero": 1, "nome": "Elimina account"}, scegli("Menu")], utente={1: CHIUDI})
 ver(s.grandi() == ["Clicca «Menu»"] and "Elimina" not in str(s.visti), "una voce pericolosa che non ha chiesto non si propone nemmeno da dentro un menu", (s.grandi(), s.visti))
