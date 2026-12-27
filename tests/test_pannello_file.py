@@ -43,10 +43,13 @@ S.su["/api/code/editor"] = async (init) => {
   // Come il server: usata la prima volta senza messaggi, la sessione ha un nome (segna_usata in app/collegamento_pc.py).
   const usata = (nome) => { const c = S.elenco.find((x) => x.id === b.chat); return !c || c.usata || S.chat[c.id]?.length ? {} : (Object.assign(c, { usata: true, title: nome }), { usata: nome }); };
   if (b.azione === "salva") {
+    if (PC.nonSalva === b.percorso) return J({ error: "Windows non mi da' il permesso su questo file." }, 400);
     if (b.vista === "" && b.percorso in disco) return J({ error: "C'è già.", conflitto: "esiste" }, 409);
     disco[b.percorso] = b.contenuto;
     return J({ ok: true, impronta: impronta(b.contenuto), nuovo: true, ...usata(b.percorso.split("/").pop()) });
   }
+  if (b.azione === "attivita_avvia" && b.comando.includes("dormi")) return J({ ok: true, n: 5, comando: PC.dorme = b.comando });
+  if (b.azione === "attivita_leggi" && b.numero === 5) return J({ ok: true, n: 5, comando: PC.dorme, accesa: true, testo: "", da: 0, a: 0 });
   if (b.azione === "attivita_avvia") return J({ ok: true, n: 0, accesa: false, codice: 0, testo: "fatto " + b.comando, ...usata(b.comando.split(" ")[0]) });
   if (b.azione === "attivita_elenco") return J({ ok: true, attivita: [] });
   return J({ ok: true, testo: "" });
@@ -967,6 +970,52 @@ await vai("D");
 ver(JSON.stringify(await esegui("tris.py")) === '["python3 \\"tris.py\\"",false]', "Mac e Linux: python3, senza il pulsante della finestra", lanciati());
 ver(JSON.stringify(await esegui("gioco.pyw")) === '["python3 \\"gioco.pyw\\"",false]', "anche per i .pyw", lanciati());
 ver(JSON.stringify(await esegui("server.js")) === '["node \\"server.js\\"",false]', "gli altri come prima", lanciati());
+
+// ---- prima salva tutto quello che hai cambiato
+const fatte = () => PC.chieste.filter((x) => /^(salva|attivita_avvia)$/.test(x.azione)).map((x) => x.percorso || x.comando).join(" ");
+PC.disco.s1["utili.py"] = "x = 1\n"; PC.disco.s1["note.py"] = "1\n"; PC.disco.s1["index.html"] = "<h1>ciao</h1>\n"; PC.disco.s1["stile.css"] = "body{}\n";
+PC.mod.s1 = ["tris.py", "utili.py", "note.py", "index.html", "stile.css"];
+await vai("A");
+await menu("File");
+pan.querySelector(".pp-ricarica").click();
+await apriFile("utili.py"); batti("x = 2\n");
+await apriFile("note.py"); batti("2\n");
+await apriFile("tris.py"); batti("print(2)\n");
+PC.chieste = [];
+pan.querySelector(".ec-esegui").click();
+await finche(() => lanciati().length);
+ver(fatte() === 'tris.py utili.py note.py python "tris.py"' && !schede().includes("*"), "«Esegui» salva anche gli altri file cambiati, e poi parte", [fatte(), schede()]);
+await menu("File");
+await apriFile("utili.py"); batti("x = 3\n");
+await apriFile("note.py"); batti("3\n");
+await apriFile("tris.py");
+PC.chieste = []; PC.nonSalva = "utili.py";
+pan.querySelector(".ec-esegui").click();
+ver(await finche(() => uno("#avviso")?.textContent.includes("tili.py non salvato")) && (await pausa(200), !lanciati().length) && davanti("codice") && schede().includes("utili.py*"), "se uno non si salva lo dice e non parte niente", [fatte(), schede(), uno("#avviso")?.textContent]);
+PC.nonSalva = "";
+await apriFile("stile.css"); batti("h1{}\n");
+await apriFile("index.html");
+PC.chieste = [];
+pan.querySelector(".ec-esegui").click();
+ver(await finche(() => davanti("anteprima")) && fatte() === "utili.py note.py stile.css" && !schede().includes("*"), "vale anche per una pagina", [fatte(), schede()]);
+
+// ---- dalla cartella della sessione
+const terminali = () => [...pan.querySelectorAll(".pt-scheda")], campoT = pan.querySelector(".pt-riga input"), davantiT = () => terminali().findIndex((x) => x.classList.contains("selezionata"));
+const scriviT = async (c) => { const n = lanciati().length; campoT.value = c; pan.querySelector(".pt-riga").dispatchEvent(new Event("submit", { cancelable: true })); await finche(() => lanciati().length > n); await pausa(150); return lanciati().at(-1); };
+await menu("Terminale");
+await finche(() => terminali().length);
+while (terminali().length > 1) { terminali()[0].querySelector("i").click(); await pausa(30); }
+await scriviT("cd sotto");
+const dovSei = await scriviT("dir");
+ver(/^cd \/d ".+" && dir$/.test(dovSei), "(nel Terminale sei andato in un'altra cartella)", dovSei);
+ver((await esegui("tris.py"))[0] === 'python "tris.py"' && terminali().length === 2 && davantiT() === 1, "«Esegui» parte lo stesso da quella della sessione, in un altro terminale", [lanciati().at(-1), terminali().length, davantiT()]);
+ver(document.activeElement === campoT, "col cursore li'");
+ver((await esegui("tris.py"))[0] === 'python "tris.py"' && terminali().length === 2, "e la volta dopo nello stesso", terminali().length);
+terminali()[0].click();
+ver((await scriviT("dir")) === dovSei, "quello di prima e' rimasto dov'era", lanciati().at(-1));
+ver((await esegui("tris.py"))[0] === 'python "tris.py"' && terminali().length === 2 && davantiT() === 1, "da li' torna in quello libero", [terminali().length, davantiT()]);
+await scriviT("dormi");
+ver((await esegui("tris.py"))[0] === 'python "tris.py"' && terminali().length === 3 && davantiT() === 2, "se li' c'e' un programma acceso, in uno nuovo", [terminali().length, davantiT()]);
 '''
 
 GRUPPI = [("non salvati", NON_SALVATI), ("usate", USATE), ("anteprima", ANTEPRIMA), ("tastiera", TASTIERA), ("modifiche", MODIFICHE), ("numeri", NUMERI), ("spento", SPENTO), ("seguita", SEGUITA), ("posto", POSTO), ("annulla", ANNULLA), ("esegui", ESEGUI)]

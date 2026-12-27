@@ -2691,11 +2691,12 @@
 
   async function eseguiEd(inFinestra) {
     if (!attivoEd) return;
-    const cmd = comandoPer(attivoEd);
+    const p = attivoEd, id = sessione.id, cmd = comandoPer(p);
     if (!cmd) { avviso("Questo tipo di file non si avvia da qui: usa il Terminale."); return; }
-    if (!(await salvaEd())) return;
+    // Anche gli altri file: il programma, o la pagina, puo' usarli. Uno alla volta; se uno non si salva ci si ferma.
+    for (const x of ordineEd.filter(sporco)) if (!(await salvaEd(x)) || sessione?.id !== id) return;
     if (cmd === "anteprima") {
-      pagina = attivoEd;
+      pagina = p;
       daVedere = true;
       mostraVista("anteprima");
       return;

@@ -478,7 +478,13 @@ window.PannelloCode = (function () {
         await chiedi({ fai: "scegli", n: s.n });
         if (gia) rinfresca(radice); else await chiedi({ fai: "vai", n: s.n, url: radice + p, quieta: true });
       },
-      lancia,
+      // «Esegui» nell'editor: il percorso del file parte dalla cartella della sessione, quindi serve un terminale libero rimasto li' (meglio quello
+      // davanti), o uno nuovo. Quello in cui sei andato altrove resta dov'e'.
+      lancia(comando) {
+        const libero = (t) => t && !t.n && !t.gira && !t.cartella && !t.aggancio, t = libero(qui) ? qui : terminali.find(libero);
+        if (t) scegliT(t, true);
+        lancia(comando, t || nuovoTerminale(true));
+      },
       libero: () => !qui?.n,
     };
   }
