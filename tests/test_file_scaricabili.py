@@ -69,5 +69,17 @@ chk("pulsanti di download giusti", "[📎 Scarica il documento Word](/media/abc.
 chk("lo strumento e' offerto a Jack", any(t["function"]["name"] == "crea_file" for t in ai_router.TOOLS)
     if hasattr(ai_router, "TOOLS") else True)
 
+
+# Poche parole in fila sotto «tabella»: in un Word, in un PDF e in un file di testo sono un elenco, una voce per riga. Erano finite su una riga sola, come i nomi di quattro colonne vuote (27/12/2026)
+VOCI = ["Pane", "Latte", "Uova", "Burro"]
+d = docx.Document(io.BytesIO(file_di(chiama({"formato": "word", "titolo": "Lista", "tabella": VOCI})[0])[1]))
+chk("Word: una lista di parole e' un elenco, una voce per riga", [[c.text for c in r.cells] for r in d.tables[0].rows] == [[v] for v in VOCI], [[c.text for c in r.cells] for r in d.tables[0].rows])
+chk("PDF: una voce per riga", documenti._testi_pdf("Lista", None, VOCI)[2] == [[v] for v in VOCI] and file_di(chiama({"formato": "pdf", "titolo": "Lista", "tabella": VOCI})[0])[1][:4] == b"%PDF", documenti._testi_pdf("Lista", None, VOCI)[2])
+chk("testo: una voce per riga", file_di(chiama({"formato": "testo", "titolo": "Lista", "tabella": VOCI})[0])[1].decode("utf-8-sig").split("\r\n")[-5:-1] == VOCI, file_di(chiama({"formato": "testo", "titolo": "Lista", "tabella": VOCI})[0])[1])
+d = docx.Document(io.BytesIO(file_di(chiama({"formato": "word", "titolo": "Lista", "tabella": [VOCI, ["1", "2", "6", "1"]]})[0])[1]))
+chk("Word: una riga scritta come riga resta una riga", [[c.text for c in r.cells] for r in d.tables[0].rows] == [VOCI, ["1", "2", "6", "1"]], [[c.text for c in r.cells] for r in d.tables[0].rows])
+stato, esito = chiama({"formato": "excel", "titolo": "Lista", "tabella": VOCI})
+chk("Excel: le stesse parole possono essere i nomi delle colonne, e una volta si chiede", not stato["media"] and esito.startswith("NON CREATO ANCORA") and "questa volta passa" in esito, esito)
+
 print("tutto ok" if ok else "QUALCOSA NON VA")
 sys.exit(0 if ok else 1)

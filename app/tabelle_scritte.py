@@ -111,14 +111,15 @@ def _aperto(dato):
 _E_UN_ELENCO = re.compile(r"\s{0,20}(?:\[\s{0,20})?\{\s{0,20}\"[^\"\n]{1,40}\"\s{0,4}:")   # «[{"titolo":»: e' un elenco di parti, non un testo che comincia con una parentesi
 
 
-def righe(dato) -> list[list]:
-    """Le righe di una tabella: liste, testo coi separatori, o un oggetto per ogni riga («{"Data": …, "Negozio": …}»)."""
+def righe(dato, in_fila: bool = True) -> list[list]:
+    """Le righe di una tabella: liste, testo coi separatori, o un oggetto per ogni riga («{"Data": …, "Negozio": …}»). in_fila: poche parole corte scritte in fila sono i nomi delle colonne (solo_nomi), una riga
+    sola; se no una voce per riga, come in un Word o in un PDF, dove una lista e' un elenco («Pane», «Latte», «Uova» erano finiti su una riga sola di una tabella; 27/12/2026)."""
     dato = _aperto(dato)
     if isinstance(dato, str):
         return dal_testo(dato) or []
     if isinstance(dato, dict):
         dentro = None if _per_colonna(dato) else _contenuto(dato)
-        if dentro is not None and (trovate := righe(dentro)):
+        if dentro is not None and (trovate := righe(dentro, in_fila)):
             return trovate
         if dato and all(isinstance(v, list) and not any(isinstance(x, (list, dict)) for x in v) for v in dato.values()):   # una lista per ogni colonna
             lungo = min(MAX_RIGHE, max(map(len, dato.values())))
@@ -131,7 +132,7 @@ def righe(dato) -> list[list]:
         return [nomi, *[[r.get(k, "") for k in nomi] for r in dato[:MAX_RIGHE]]]
     if all(isinstance(r, str) for r in dato):
         trovate = dal_testo("\n".join(dato))
-        return [] if trovate is None else trovate or ([list(dato)] if solo_nomi(dato) else [[r] for r in dato])
+        return [] if trovate is None else trovate or ([list(dato)] if in_fila and solo_nomi(dato) else [[r] for r in dato])
     return [r for r in dato if isinstance(r, list)]
 
 
@@ -142,7 +143,56 @@ def solo_nomi(dato) -> bool:
             and len({r.strip().lower() for r in dato}) == len(dato))
 
 
-def fogli(dato) -> list[dict]:
+_TRA_DUE_VOCI = r"\s{0,3}(?:[,;]\s{0,3}(?:(?:e|ed|o|and|or|und|et|y)\s{1,3})?|\n\s{0,3}(?:[-•*]\s{0,3})?|(?:e|ed|o|and|or|und|et|y)\s{1,3})"
+_PARLA_DI_COLONNE = re.compile(r"\b(?:colonn[ae]|intestazion[ei]|camp[oi]|columns?|headers?|headings?|fields?|spalten?|colonnes?|columnas?|colunas?)\b", _I)
+# Parole che di solito sono il nome di una colonna, non una voce: «nome, cognome e telefono» lo dice anche chi vuole tre colonne
+_DA_COLONNA = re.compile(r"\b(?:nom[ei]|cognom\w|nominativ\w|dat[ae]|giorn[oi]|mes[ei]|ann[oi]|or[ae]|orari\w?|import\w|prezz\w|cost[oi]|total\w|quantit\w|descrizion\w|not[ae]|telefon\w{0,3}|cellular\w|e-?mail|indirizz\w|citt[aà]|"
+                         r"provinc\w{1,2}|ditt[ae]|aziend\w|negozi\w?|fornitor\w|client\w|categori\w|tip[oi]|stat[oi]|scadenz\w|valid\w{1,3}|codic\w|numer\w|articol\w|prodott\w|cors[oi]|person\w|et[aà]|ruol\w|iva|scont\w|sald\w|"
+                         r"pagat\w|titol\w|autor\w|marc[ah]\w?|modell\w|targ[ah]\w?|misur\w|pes[oi]|unit[aà]|valor\w|luog\w{1,2}|"
+                         r"names?|surname|dates?|days?|months?|years?|times?|hours?|amounts?|prices?|costs?|totals?|quantity|qty|description|notes?|phones?|address|city|company|shop|store|supplier|customers?|category|"
+                         r"types?|status|due|codes?|numbers?|items?|products?|age|role|vat|discount|balance|paid|title|author|brand|model|weight|value|datum|preis|betrag|menge|prix|montant|fecha|precio|nombre)\b", _I)
+
+
+def gia_dette(voci, chiesto) -> bool:
+    """Le voci scritte in fila stanno gia' nella richiesta, una dopo l'altra («…con gli invitati alla cena: Anna, Marco, Luca e Sara»), anche con un titolo sopra: sono un elenco, non i nomi delle colonne.
+    Se la richiesta parla di colonne, o una voce e' una parola da colonna («nome», «prezzo»), non si sa: False."""
+    c = str(chiesto or "")[:6000]
+    if not isinstance(voci, list) or not 2 <= len(voci) <= 12 or not all(isinstance(v, str) and 0 < len(v.strip()) <= 40 for v in voci):
+        return False
+    for sue in (voci, voci[1:]):
+        if len(sue) > 1 and not any(_DA_COLONNA.search(v) for v in sue) and _in_vista(sue, c):
+            return True
+    return False
+
+
+def _in_vista(voci, c: str) -> bool:
+    """Dopo i due punti o su righe loro («con gli invitati: Anna, Marco»), fra parentesi, o tutte con la maiuscola: sono voci. «Con squadra, vittorie e sconfitte: Verdalba 7 e 2» sono colonne."""
+    m = re.search(_TRA_DUE_VOCI.join(rf"(?<!\w)(?:(?:il|lo|la|i|gli|le)\s{{1,2}}|l['’])?{re.escape(v.strip())}(?!\w)" for v in voci), c, _I)
+    if not m or _PARLA_DI_COLONNE.search(c[:m.start()]) or _PARLA_DI_COLONNE.search(c[m.end():m.end() + 25]) and not re.search(r"\bcolonna vuota", c, _I):   # «…e accanto una colonna vuota per segnare chi viene»: quelle di prima sono le voci
+        return False
+    return bool(re.search(r"(?:^|[:\n(])\s{0,3}(?:[-•*]\s{0,3})?$", c[:m.start()])) or all(re.search(rf"(?<!\w){re.escape(v.strip()[:1].upper() + v.strip()[1:])}(?!\w)", m[0]) for v in voci)
+
+
+def parla_di_colonne(voci, chiesto) -> bool:
+    """La richiesta dice «colonne», o almeno una di queste e' una parola da colonna: scritte in fila sono i nomi delle colonne."""
+    return bool(_PARLA_DI_COLONNE.search(str(chiesto or "")[:6000])) or isinstance(voci, list) and any(isinstance(v, str) and _DA_COLONNA.search(v[:60]) for v in voci[:12])
+
+
+def elenchi_in_fila(argomenti: dict, chiesto) -> dict:
+    """«righe»: ["Anna", "Marco", "Luca"], e nella richiesta c'e' «gli invitati: Anna, Marco e Luca»: una voce per riga, in ogni foglio e in ogni tipo di file, prima che qualcuno le prenda per tre colonne."""
+    if not isinstance(argomenti, dict):
+        return argomenti
+    una = lambda voci: [[v] for v in voci] if isinstance(voci, list) and all(isinstance(v, str) for v in voci) and gia_dette(voci, chiesto) else None  # noqa: E731
+    fuori = dict(argomenti)
+    if sue := una(_aperto(fuori.get("tabella"))):
+        fuori["tabella"] = sue
+    suoi = _aperto(fuori.get("fogli"))
+    if isinstance(suoi, list) and any(isinstance(f, dict) and una(_aperto(f.get("righe"))) for f in suoi):
+        fuori["fogli"] = [{**f, "righe": una(_aperto(f.get("righe"))) or f.get("righe")} if isinstance(f, dict) else f for f in suoi]
+    return fuori
+
+
+def fogli(dato, in_fila: bool = True) -> list[dict]:
     """[{"nome", "righe"}], qualunque cosa ci sia al posto di «fogli»."""
     dato = _aperto(dato)
     if isinstance(dato, str):
@@ -160,9 +210,10 @@ def fogli(dato) -> list[dict]:
             continue
         f = {k: _aperto(v) for k, v in f.items()}   # «righe»: "[[\"Persona\", \"Corso\"], …]", scritte come testo: tornava «servono le righe» (26/12/2026)
         colonne = {k: v for k, v in f.items() if k not in _NOMI}
-        sue, testa = righe(colonne if _per_colonna(colonne) else _contenuto(f)), next((f[k] for k in _COLONNE if _pieno(f.get(k))), None)
+        testa = next((f[k] for k in _COLONNE if _pieno(f.get(k))), None)
         if isinstance(testa, str):
             testa = next((_spezza(testa, s) for s in ("\t", "|", ";", ",") if s in testa), [testa])
+        sue = righe(colonne if _per_colonna(colonne) else _contenuto(f), in_fila and not (isinstance(testa, list) and len(testa) == 1))   # «colonne»: ["Invitati"], e le voci in fila: la colonna e' una, le voci stanno sotto
         if isinstance(testa, list) and [str(x) for x in testa] != [str(x) for x in (sue[:1] or [[]])[0]]:
             sue = [testa, *sue]
         if sue:
@@ -286,9 +337,9 @@ _DI_CREA_FILE = {"formato", "titolo", "sezioni", "tabella", "fogli", "in", "cart
 _CHE_COSA_C_E = {*_TESTI, *_PUNTI, *_RIGHE, *_COLONNE, "sezione", "sections", "section"}
 
 
-def sistemati(argomenti: dict, excel: bool) -> dict:
+def sistemati(argomenti: dict, excel: bool, in_fila: bool | None = None) -> dict:
     """I dati di crea_file, col contenuto rimesso al posto giusto se era sotto un altro nome («contenuto», «testo», «dati», «colonne»). Solo quei nomi, o una tabella vera sotto un nome
-    qualunque: con «lingua: italiano» e «stile: formale», e il contenuto dimenticato, usciva una lettera con scritto «italiano, formale» (25/12/2026). Cosi' invece l'AI si accorge che manca."""
+    qualunque: con «lingua: italiano» e «stile: formale», e il contenuto dimenticato, usciva una lettera con scritto «italiano, formale» (25/12/2026). Cosi' invece l'AI si accorge che manca. in_fila: come in righe(); se non si dice, vale solo per un Excel."""
     a = {k: v if k in ("titolo", "formato", "spiegazione", "file", "nome", "cartella", "in") else _coi_capi(_aperto(v)) for k, v in argomenti.items()}
     if excel and _pieno(a.get("sezioni")) and not _pieno(a.get("fogli")) and not _pieno(a.get("tabella")) and (suoi := dalle_parti(a["sezioni"], str(a.get("titolo") or ""))):
         return {**{k: v for k, v in a.items() if k != "sezioni"}, "fogli": suoi}   # le righe scritte come testo («Persona;Corso;Scadenza»): per controllarle e metterle in ordine servono come righe (26/12/2026)
@@ -300,7 +351,7 @@ def sistemati(argomenti: dict, excel: bool) -> dict:
         if suoi and (excel or len(suoi) == 1):
             return {**a, "fogli": suoi} if excel else {**a, "tabella": suoi[0]["righe"]}
     if excel or _pieno(a.get("tabella")):
-        suoi = fogli([{"nome": str(a.get("titolo") or ""), **altri, **({"righe": a["tabella"]} if _pieno(a.get("tabella")) else {})}])
+        suoi = fogli([{"nome": str(a.get("titolo") or ""), **altri, **({"righe": a["tabella"]} if _pieno(a.get("tabella")) else {})}], excel if in_fila is None else in_fila)
         return {**a, "fogli": suoi} if excel and suoi else {**a, "tabella": suoi[0]["righe"]} if suoi else {**a, "sezioni": parti(list(altri.values()))}
     sue = [x for v in altri.values() if isinstance(v, list) and any(isinstance(y, dict) for y in v) for x in parti(v)]   # «contenuto»: [{"titolo": …, "testo": …}]
     resto = {k: v for k, v in altri.items() if not (isinstance(v, list) and any(isinstance(y, dict) for y in v))}

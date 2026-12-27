@@ -8792,7 +8792,10 @@ async def _esegui_chiamata(stato: dict, call: dict) -> None:
             return risposta(no)
         if documenti.SINONIMI.get(che := str(argomenti.get("formato") or "").strip().lower().lstrip("."), che) == "excel" and (no := tabelle_scritte.colonne_storte(argomenti, len(stato.get("documenti_letti") or {}) >= 3)):
             return risposta(no)   # il foglio dei documenti letti con le colonne lunghe diverse, o un elenco rimasto a meta' (27/12/2026)
-        argomenti = tabelle_scritte.sistemati(argomenti, documenti.SINONIMI.get(che, che) == "excel")
+        in_colonna = tabelle_scritte.parla_di_colonne(argomenti.get("tabella"), estranei.intera(stato))   # in un Word, «le colonne Nome, Cognome e Telefono»: una riga coi tre nomi, non tre righe
+        argomenti = tabelle_scritte.sistemati(crudi := tabelle_scritte.elenchi_in_fila(argomenti, estranei.intera(stato)), documenti.SINONIMI.get(che, che) == "excel", True if in_colonna else None)
+        if in_colonna and tabelle_scritte.solo_nomi(argomenti.get("tabella")):
+            argomenti = {**argomenti, "tabella": [argomenti["tabella"]]}
         argomenti, di_prima, no = lettera_di_prima.al_posto(stato, argomenti)   # al posto della lettera fermata un attimo prima, parentesi e virgolette: non nasce un Word con dentro quelle
         if no:
             return risposta(no)
@@ -8800,7 +8803,9 @@ async def _esegui_chiamata(stato: dict, call: dict) -> None:
         if documenti.SINONIMI.get(che, che) == "excel" and stato.get("fogli_visti") and (suo := pronti_fogli.al_suo_posto(estranei.intera(stato), argomenti.get("fogli"), stato["fogli_visti"])):
             return risposta(pronti_fogli.E_IL_SUO + await _esegui_sistema(stato, pronti_fogli.NOME, suo))
         if documenti.SINONIMI.get(che, che) == "excel" and documenti.solo_i_nomi(argomenti) and estranei.mai_chiesto(stato, lambda sue: "" if non_chiesto.foglio_vuoto(sue) else "si"):
-            return risposta("NON CREATO: ci sono i nomi delle colonne e sotto nessuna riga. " + tabelle_scritte.COME_SI_FA)
+            argomenti, no = documenti.elenco_o_nomi(stato, argomenti, crudi, estranei.intera(stato))   # «righe»: ["Pane", "Latte", "Uova"]: un elenco, non i nomi di tre colonne (27/12/2026)
+            if no or documenti.solo_i_nomi(argomenti):
+                return risposta(no or "NON CREATO: ci sono i nomi delle colonne e sotto nessuna riga. " + tabelle_scritte.COME_SI_FA)
         if no := ore_contate.nel_foglio(stato, estranei.intera(stato), argomenti):
             return risposta(no)
         if no := entro_quando.nella_lettera(stato, estranei.intera(stato), argomenti):

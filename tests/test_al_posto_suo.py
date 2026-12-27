@@ -354,6 +354,16 @@ for voci, chiesto, giusta in (("Nuovo contatore..., Azzera tutti i contatori", "
     chi = A.dove_guardare(s, chiesto)
     ver((chi[1]["nome"] if chi else "") == giusta, f"«{chiesto}» con {voci}: {giusta or 'niente, lo decide l AI'}", chi)
 
+# ---- cercare da soli in tutto il computer solo se un file e' andato perso: «non so cosa scrivere nella lettera per la nonna» metteva davanti all'AI una lettera che nessuno aveva chiesto di leggere (27/12/2026)
+DAI_FILE = {"sul_pc": False, "nomi_attivi": {"pc_file_leggi"}, "luogo_pc": {"pc": "PC1", "tipo": "sessione"}}
+for detta in ("Non so cosa scrivere nella lettera per la nonna, dimmi tu qualche idea.", "Non so quanto costa un notaio per un contratto di affitto, dimmi tu.", "Non mi ricordo come si fa una tabella in Word, dimmi i passaggi.",
+              "Ho scritto una lettera al condominio ma non so se va bene, dimmi tu."):
+    ver(A.primo_sguardo({**DAI_FILE, "chiesto": detta, "user_message": detta}) is None and A.primo_sguardo({**DAI_FILE, "sul_pc": True, "nomi_attivi": {"pc_file_leggi", "pc_finestre"}, "chiesto": detta, "user_message": detta}) is None,
+        f"«{detta[:50]}»: non parte nessuna ricerca", A.primo_sguardo({**DAI_FILE, "chiesto": detta, "user_message": detta}))
+PRESTATO = "Scusi il disturbo, ho prestato il trapano a qualcuno e non mi ricordo più a chi. L'avevo segnato al computer, in un foglio che sta nei Documenti dove scrivo tutto quello che presto. Me lo trova?"
+ver(A.primo_sguardo({**DAI_FILE, "chiesto": PRESTATO, "user_message": PRESTATO}) == ("pc_file_leggi", {"azione": "cerca", "cerca": "prestato trapano"}), "l'aveva segnato in un foglio: si cerca, senza i saluti fra le parole",
+    A.primo_sguardo({**DAI_FILE, "chiesto": PRESTATO, "user_message": PRESTATO}))
+
 t0 = time.time()
 for lungo in ("pc_foglio {" * 9000, "a" * 60000, "«" * 30000, "nuovo " * 9000, "1284 " * 9000):
     A.pronte(lungo), A._FA_QUALCOSA.match(lungo), A._APERTO.search(lungo[:4000]), A.mai_scritti({"user_message": METTI, "chiesto": METTI, "letti_pc": [lungo] * 40}, "ho inserito " + lungo)

@@ -108,14 +108,14 @@ def _titolo(testo: str, chiesto: str) -> tuple[str, str]:
 _IN_CODICE = re.compile(r"```[a-z_]*[ \t]*\n?\s*(\{.*?\})\s*(?:```|\Z)", re.S)
 
 
-def _chiamata_scritta(risposta: str, formato: str) -> tuple[str, bytes, str, str] | None:
+def _chiamata_scritta(risposta: str, formato: str, chiesto="") -> tuple[str, bytes, str, str] | None:
     """La chiamata a crea_file scritta nella risposta come codice, invece che fatta: il file e' quello."""
     for m in _IN_CODICE.finditer(risposta):
         try:
             a = json.loads(re.sub(r'"(?:texto|text|content|contenuto)"\s*:', '"testo":', m[1]), strict=False)
             if not isinstance(a, dict) or not any(a.get(k) for k in ("sezioni", "fogli", "tabella")):
                 continue
-            a = tabelle_scritte.sistemati(a, formato == "excel")
+            a = tabelle_scritte.sistemati(tabelle_scritte.elenchi_in_fila(a, chiesto), formato == "excel")
             tipo, dati, che = documenti.crea(formato, str(a.get("titolo") or ""), a.get("sezioni"), a.get("fogli"), a.get("tabella"))
         except (ValueError, TypeError, AttributeError):
             continue
@@ -129,7 +129,7 @@ def dal_testo(chiesto, risposta) -> tuple[str, bytes, str, str] | None:
     formato = formato_chiesto(chiesto)
     if not formato or not isinstance(risposta, str):
         return None
-    if scritta := _chiamata_scritta(risposta, formato):
+    if scritta := _chiamata_scritta(risposta, formato, chiesto):
         return scritta
     testo = _il_documento(risposta)
     if _NE_PARLA.search(testo):

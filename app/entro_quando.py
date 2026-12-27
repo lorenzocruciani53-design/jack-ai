@@ -122,6 +122,8 @@ def _letto(chiesto, oggi: datetime.date | None = None) -> tuple[dict | None, boo
             if giorno:
                 fuori["entro"] = giorno
                 break
+            if re.match(r"by\b", m[0], _I) and not re.search(r"\d|\b(?:end|day|week|month|year|quarter|today|tonight|tomorrow|then|now|spring|summer|autumn|winter|christmas|easter|\w{3,6}day)\b", q[:40]):   # «with price and expiry date, sorted by price»: non e' un giorno
+                continue
             dubbio = True   # «che scadono entro il 15»: un limite c'e', e qui non si sa leggere
     solo_scaduti = re.search(r"\bscadut[ie]\b|\b(?:have|has|are|is) expired\b|\bexpired (?:ones|quotes|offers|certificates|contracts|policies|courses)\b", chiesto, _I)   # «la fattura scaduta» e' una, e la sa lui
     if fuori and dubbio and not fuori["entro"] and not validi and not tutti:   # con «validi» o «tutti» il dubbio non toglie niente: restano com'erano
