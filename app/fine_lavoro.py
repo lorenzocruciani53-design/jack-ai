@@ -792,7 +792,12 @@ def _il_passo_dopo(stato: dict, risposta: str) -> str:
     return mai_cominciato.nota(stato, risposta, solo_col_passo=True)
 
 
-_CONTROLLI = {"domanda aperta": _domanda_aperta, "ricopiato": _ricopiato, "mai aperti": _mai_aperti, "del computer": _del_computer, "impostazione": _impostazione, "mai salvato": _mai_salvato, "ultimo clic": _ultimo_clic, "mai scritti": _mai_scritti, "un giorno": _giorno_mai_messo, "spunte": _spunte, "un file per riga": _un_file_per_riga, "da aprire": _da_aprire, "appunti": _appunti, "pezzi e prezzi": _pezzi_e_prezzi, "un numero": _un_numero, "altre righe": _altre_righe, "un ordine": _un_ordine, "di un altro": _di_un_altro, "quella giusta": _quella_giusta, "la sua riga": _la_sua_riga, "in ordine": _in_ordine, "mai spostati": _mai_spostati, "nomi puliti": _nomi_puliti, "nomi veri": _nomi_veri, "versione": _versione, "era li'": _era_li, "tutte": _tutte, "altro posto": _altro_posto, "nel foglio": _nel_foglio, "nessuno fuori": _nessuno_fuori, "il passo dopo": _il_passo_dopo, "cerca ancora": _cerca_ancora, "mai aperto": _mai_aperto, "dove": _dove, "non cambiato": _non_cambiato, "disegno": _disegno, "file": _dei_file, "mai nato": _mai_nato, "fallita": _fallita, "rifiutato": _si_e_lamentato, "senza conferma": _senza_conferma, "sito": _non_cercato, "quando": _quando, "scheda": _altra_scheda, "ce l'ha": _ce_l_ha, "a meta'": _a_meta, "pulsante": _pulsante, "numero": _numero, "prezzo": _prezzo, "taglia": _taglia, "non detto": _non_detto, "strumento": _strumento, "aperto": _aperto, "a persona": _a_persona, "due colonne": _due_colonne, "somma": _a_mente, "bastano": _bastano,
+def _restano_fuori(stato: dict, risposta: str) -> str:
+    from . import rimaste_fuori   # solo qui: si appoggia a questo
+    return rimaste_fuori.nota(stato, risposta)
+
+
+_CONTROLLI = {"restano fuori": _restano_fuori, "domanda aperta": _domanda_aperta, "ricopiato": _ricopiato, "mai aperti": _mai_aperti, "del computer": _del_computer, "impostazione": _impostazione, "mai salvato": _mai_salvato, "ultimo clic": _ultimo_clic, "mai scritti": _mai_scritti, "un giorno": _giorno_mai_messo, "spunte": _spunte, "un file per riga": _un_file_per_riga, "da aprire": _da_aprire, "appunti": _appunti, "pezzi e prezzi": _pezzi_e_prezzi, "un numero": _un_numero, "altre righe": _altre_righe, "un ordine": _un_ordine, "di un altro": _di_un_altro, "quella giusta": _quella_giusta, "la sua riga": _la_sua_riga, "in ordine": _in_ordine, "mai spostati": _mai_spostati, "nomi puliti": _nomi_puliti, "nomi veri": _nomi_veri, "versione": _versione, "era li'": _era_li, "tutte": _tutte, "altro posto": _altro_posto, "nel foglio": _nel_foglio, "nessuno fuori": _nessuno_fuori, "il passo dopo": _il_passo_dopo, "cerca ancora": _cerca_ancora, "mai aperto": _mai_aperto, "dove": _dove, "non cambiato": _non_cambiato, "disegno": _disegno, "file": _dei_file, "mai nato": _mai_nato, "fallita": _fallita, "rifiutato": _si_e_lamentato, "senza conferma": _senza_conferma, "sito": _non_cercato, "quando": _quando, "scheda": _altra_scheda, "ce l'ha": _ce_l_ha, "a meta'": _a_meta, "pulsante": _pulsante, "numero": _numero, "prezzo": _prezzo, "taglia": _taglia, "non detto": _non_detto, "strumento": _strumento, "aperto": _aperto, "a persona": _a_persona, "due colonne": _due_colonne, "somma": _a_mente, "bastano": _bastano,
               "documento chiesto": _documento_chiesto, "mai cominciato": _mai_cominciato}   # per ultimo: gli altri sanno dire meglio che cosa manca
 
 
@@ -862,6 +867,9 @@ def la_verita(stato: dict, risposta: str) -> str:
         from . import quanti_nel_modulo   # solo qui: si appoggia a tante altre
         if vero := quanti_nel_modulo.verita(stato, risposta):
             return risposta.rstrip() + "\n\n" + vero
+    from . import rimaste_fuori
+    if stato.get(rimaste_fuori.CHIAVE) and (vero := rimaste_fuori.verita(stato, risposta)):   # tre schede su cinque, e «le ho messe tutte»
+        return risposta.rstrip() + "\n\n" + vero
     if "solo guardato" in detti and _racconta(stato, risposta):   # non ha cambiato niente: detto questo, il resto non serve
         return risposta.rstrip() + "\n\nAttenzione: ho solo guardato. Sul computer non ho cambiato niente."
     if stato.get("file_per_riga"):

@@ -64,13 +64,19 @@ def c_e_gia(stato: dict, elenco: dict, righe: list[dict]) -> list[tuple[dict, st
         if "|" in riga:
             for cella in riga.split("|")[:3]:
                 viste.setdefault(liscio(cella).strip(), []).append(" ".join(riga.split()))
-    gia, fuori = stato.setdefault("dette_gia_in_elenco", set()), []
+    gia, fuori = stato.setdefault("dette_gia_in_elenco", set()), []   # chi non arriva a dirlo lo disdice con non_detto()
     for r in righe:
         nome = liscio(str(next((v for k, v in r.items() if k.lower() != "riga" and isinstance(v, str) and v.strip()), ""))).strip()
         if len(re.findall(r"[a-z]", nome)) >= 4 and len(trovate := viste.get(nome, [])) == 1 and nome not in gia:
             gia.add(nome)
             fuori.append((r, trovate[0]))
     return fuori
+
+
+def non_detto(stato: dict, gia: list[tuple[dict, str]]) -> None:
+    """La chiamata e' tornata indietro per un altro motivo, e che quella scheda c'era gia' l'AI non l'ha letto: la prossima volta si dice ancora (27/12/2026: «Pirati a merenda» registrato doppio)."""
+    for r, _riga in gia:
+        stato.get("dette_gia_in_elenco", set()).discard(liscio(str(next((v for k, v in r.items() if k.lower() != "riga" and isinstance(v, str) and v.strip()), ""))).strip())
 
 
 _APRE_LA_SCHEDA = re.compile(r"(?:apri|modifica|dettagli|scheda|edit|open|details?|bearbeiten|offnen|modifier|ouvrir|editar|abrir)\b(?!.*\b(?:nuov\w*|file|new|neu\w*|nouv\w*|nuev\w*|nov\w*)\b)")

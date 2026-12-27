@@ -11,6 +11,10 @@ from . import fatto_lingue, quale_fatto, voce
 LINGUE = ("en", "de", "fr", "es", "pt")
 # {} = il valore, nello stesso ordine in tutte le lingue. Le virgolette le mette la lingua: «…» “…” „…“.
 FRASI = (
+    ("Attenzione: queste schede non le ho registrate: {}.",
+     "Note: I didn't register these entries: {}.", "Achtung: Diese Einträge habe ich nicht gespeichert: {}.",
+     "Attention : je n'ai pas enregistré ces fiches : {}.", "Atención: estas fichas no las he registrado: {}.",
+     "Atenção: não registei estas fichas: {}."),
     ("Attenzione: sul computer non l'ho ancora cambiato, è rimasto com'era.",
      "Note: I haven't changed it on the computer yet, it's still as it was.", "Achtung: Auf dem Computer habe ich es noch nicht geändert, es ist wie vorher.",
      "Attention : je ne l'ai pas encore changé sur l'ordinateur, il est resté comme avant.", "Atención: en el ordenador todavía no lo he cambiado, sigue como estaba.",

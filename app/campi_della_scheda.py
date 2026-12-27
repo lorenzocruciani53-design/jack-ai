@@ -66,3 +66,27 @@ def adatta(elenco: dict, righe: list[dict], campo) -> None:
             nuova[k] = v
         r.clear()
         r.update(nuova)
+
+
+_SOLO_PER = re.compile(r"\b(?:solo|soltanto|solamente|esattamente|giusto|only|nur|just) (?:per|in|for|fur) (\w{1,12})\b")
+
+
+def solo_per(elenco: dict, righe: list[dict], documenti: dict, chiesto="") -> None:
+    """«È solo per due»: il minimo e il massimo sono lo stesso numero. L'AI ha scritto il minimo, il massimo l'ha lasciato vuoto, e il programma non l'ha preso (27/12/2026)."""
+    from .durate import _n   # solo qui
+    testi = [str(t or "")[:40_000] for t in [*list((documenti or {}).values())[:60], chiesto]]
+    for r in righe:
+        nome = liscio(str(next((v for k, v in r.items() if k.lower() != "riga" and isinstance(v, str) and v.strip()), ""))).strip()
+        if len(nome) < 4:
+            continue
+        for k in [k for k, v in r.items() if str(v if v is not None else "").strip().isdigit()]:
+            testa = re.split(r"\W*\b(?:min|max|mass)\w*", liscio(str(k)))[0].strip(" ,(")
+            coppia = _due(elenco, testa) if len(testa) >= 3 and testa != liscio(str(k)) else None
+            if not coppia or k not in coppia:
+                continue
+            altro = coppia[1] if k == coppia[0] else coppia[0]
+            if str(r.get(altro) or "").strip():
+                continue
+            detti = {_n(m[1]) for t in testi for riga in t.splitlines() if len(riga) < 1500 and nome in liscio(riga) for m in _SOLO_PER.finditer(liscio(riga))}
+            if detti == {int(str(r[k]).strip())}:
+                r[altro] = str(r[k]).strip()

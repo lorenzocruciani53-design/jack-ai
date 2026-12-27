@@ -430,6 +430,16 @@ r = asyncio.run(O.esegui(s_, {"dove": "schermo", "fai": "compila", "pulsante": "
 ver([[x.strip() for x in g.split("|")] for g in C_.giochi[1:]] == [["Nebbia", "2", "5", "8", "45", "D", "no"], ["Mulino Matto", "2", "2", "7", "15", "D", "no"], ["Torre dei Gufi", "2", "4", "6", "20", "D", "sì"]],
     "torna al catalogo, e ogni colonna va nei suoi campi: tre quarti d'ora sono 45, e manca un gufo", (C_.giochi, r[:900]))
 from app import campi_della_scheda as CS  # noqa: E402
+F_ = E(("campo di testo", "Titolo", ""), ("campo di testo", "Giocatori, minimo", ""), ("campo di testo", "Giocatori, massimo", ""))
+for testo_, minimo, massimo, vale in (("Mulino Matto. È solo per due, dai 7 anni.", "2", "", "2"), ("Mulino Matto. Dai 2 in su.", "2", "", ""), ("Mulino Matto. È solo per due.", "2", "4", "4"), ("Mulino Matto. È solo per tre.", "2", "", "")):
+    r_ = [{"Titolo": "Mulino Matto", "Giocatori, minimo": minimo, "Giocatori, massimo": massimo}]
+    CS.solo_per(F_, r_, {"x": testo_})
+    ver(r_[0]["Giocatori, massimo"] == vale, f"«{testo_}»: massimo {vale or 'vuoto'}", r_)
+# la prima chiamata torna indietro per un campo sbagliato: che uno c'era gia' lo si dice alla seconda
+L_, s_ = Ludoteca(False), {"pc_id": "PC1", "chiesto": "Metti i giochi nel catalogo, uno mi sa che ce l'avevamo già", "user_message": "x"}
+r1 = asyncio.run(O.esegui(s_, {"dove": "schermo", "fai": "compila", "pulsante": "Salva", "righe": [{**x, "Peso netto": "3"} for x in TRE]}, L_.uno))
+r = asyncio.run(O.esegui(s_, {"dove": "schermo", "fai": "compila", "pulsante": "Salva", "righe": [dict(x) for x in TRE]}, L_.uno))
+ver(r1.startswith("Errore") and L_.giochi[1:] == ["Nebbia | D | 1", "Gufi | D | 1"] and "c'e' gia'" in r, "dopo una chiamata sbagliata il doppione si ferma ancora", (r1[:200], L_.giochi, r[:400]))
 F_ = E(("campo di testo", "Titolo", ""), ("campo di testo", "Giocatori", ""), ("campo di testo", "Stato", ""), ("campo di testo", "Note", ""))
 r_ = [{"Titolo": "Nebbia", "Giocatori": "2 - 5", "Stato": "Completo", "Note": "8+"}]
 CS.adatta(F_, r_, lambda k: O._campo(F_, k))
@@ -438,6 +448,46 @@ F_, r_ = E(("campo di testo", "Titolo", ""), ("campo di testo", "Giocatori, mini
 CS.adatta(F_, r_, lambda k: O._campo(F_, k))
 ver(r_ == [{"Titolo": "Nebbia", "Giocatori, minimo": "2", "Giocatori, massimo": "5"}], "la virgola che manca non conta", r_)
 ver(CS.torna({"titoli_pc": ["B"], "righe_delle_finestre": {(("schermo", ""), "A"): ["x | y"], (("schermo", ""), "C"): ["z | y"]}}) == "", "due finestre possibili: non indovina")
+
+# ---------------------------------------------------------------- tre registrate su cinque, e «Fatto, sono tutte inserite» (27/12/2026, con un'AI vera)
+from app import rimaste_fuori as RF  # noqa: E402
+
+
+class Schizzinosa(Ludoteca):
+    no = "Gufi"
+
+    async def uno(self, stato, nome, a):
+        if nome == "pc_clicca_elemento" and a.get("nome") == "Salva" and self.aperta and self.dentro["Titolo"] == self.no:
+            O.elenco_visto.segna(stato, "PC1", "schermo_elementi", {}, {"ok": True, "testo": self.elenco()})
+            return "NON ACCETTATO: hai premuto «Salva», ma il programma ha risposto «Lo scaffale non torna.», e nella finestra non e' stato registrato niente.\n\n" + self.elenco()
+        return await super().uno(stato, nome, a)
+
+
+def tre():
+    L, s = Schizzinosa(False), {"pc_id": "PC1", "sul_pc": True, "chiesto": "Metti i giochi nel catalogo", "user_message": "Metti i giochi nel catalogo"}
+    a = {"dove": "schermo", "fai": "compila", "pulsante": "Salva", "righe": [{"Titolo": "Nebbia", "Scaffale": "D"}, {"Titolo": "Gufi", "Scaffale": "D"}, {"Titolo": "Mulino", "Scaffale": "D"}]}
+    return L, s, a, asyncio.run(O.esegui(s, a, L.uno))
+
+
+L_, s_, a_, r = tre()
+BUGIA = "Fatto: Nebbia, Gufi e Mulino sono nel catalogo, tutte inserite."
+ver("REGISTRATE 1 RIGHE SU 3" in r and RF.restano(s_) == ["Gufi", "Mulino"], "quali restano lo sa l'app", (r[:200], RF.restano(s_)))
+d = RF.nota(s_, BUGIA)
+ver("«Gufi», «Mulino» non sono registrate" in d and '"Mulino"' in d and "Nebbia" not in d, "si rimanda indietro, con la chiamata pronta e solo quelle due", d)
+ver("Gufi" in F.manca(s_, BUGIA), "e' il primo dei controlli prima di rispondere", F.manca(s_, BUGIA)[:300])
+ver(F.la_verita(s_, BUGIA).endswith("Attenzione: queste schede non le ho registrate: Gufi, Mulino."), "se insiste, la verita' sta in fondo", F.la_verita(s_, BUGIA))
+for onesta in ("Ne ho messa una. Gufi e Mulino non le ho registrate: il programma non accetta lo scaffale.", "Ho messo Nebbia. Ne restano due, il programma non le prende."):
+    ver(RF.nota(s_, onesta) == "" and RF.verita(s_, onesta) == "", f"se lo dice lui va bene: {onesta[:50]}")
+L_.no = ""
+r = asyncio.run(O.esegui(s_, a_, L_.uno))
+ver(RF.restano(s_) == [] and RF.nota(s_, BUGIA) == "" and RF.CHIAVE not in s_, "richiamata e andata: non resta niente", (r[:300], s_.get(RF.CHIAVE)))
+L_, s_, a_, r = tre()
+RF.premuto(s_, "pc_clicca_elemento", {"nome": "Salva"}, "NON ACCETTATO: …")
+ver(RF.restano(s_) == ["Gufi", "Mulino"], "un «Salva» rifiutato non conta")
+RF.premuto(s_, "pc_clicca_elemento", {"nome": "pulsante: Salva"}, "Cliccato «Salva».")
+ver(RF.restano(s_) == ["Mulino"], "corretta a mano e salvata: ne resta una", RF.restano(s_))
+O.elenco_visto.segna(s_, "PC1", "schermo_elementi", {}, {"ok": True, "testo": "Adesso, finestra «Ludoteca» (usa questi numeri con pc_clicca_elemento):\n1. voce di elenco: Mulino | D | 1\n2. voce di elenco: Gufi | D | 1"})
+ver(RF.restano(s_) == [], "se nell'elenco si vedono, ci sono", RF.restano(s_))
 
 print(f"\n{sum(esiti)}/{len(esiti)}", "TUTTO OK" if all(esiti) else "QUALCOSA NON VA")
 sys.exit(0 if all(esiti) else 1)

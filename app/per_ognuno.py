@@ -11,7 +11,7 @@ from __future__ import annotations
 import json
 import re
 
-from . import campi_della_scheda, col_suo_nome, come_nel_foglio, del_gruppo, durate, elenco_visto, estranei, fine_lavoro, gia_in_elenco, ha_risposto, passi_pc, pc_pagina, quanto_in_tutto
+from . import campi_della_scheda, col_suo_nome, come_nel_foglio, del_gruppo, durate, elenco_visto, estranei, fine_lavoro, gia_in_elenco, ha_risposto, passi_pc, pc_pagina, quanto_in_tutto, rimaste_fuori
 from .quale_riga import liscio
 
 NOME = "pc_ognuno"
@@ -471,8 +471,10 @@ async def _compila(stato: dict, a: dict, dove: str, uno, dico) -> str:
     if mancano or not pc_pagina.con_nome([{"n": v[1]} for v in elenco.values() if v[0] in ("pulsante", "link", "voce di menu")], pulsante):
         campi = [v[1] for v in elenco.values() if v[0] in ("campo di testo", "area di testo", "menu a tendina", "casella", "scelta") and v[1]]
         bottoni = [v[1] for v in elenco.values() if v[0] == "pulsante" and v[1]]
+        gia_in_elenco.non_detto(stato, gia_c_e)
         return ("Errore: non ho registrato niente. " + (f"Nel modulo davanti non c'e' {', '.join(f'«{m[:40]}»' for m in mancano[:5])}. " if mancano else f"Non c'e' il pulsante «{pulsante[:40]}». ")
                 + (f"I campi sono: {', '.join(f'«{c[:40]}»' for c in campi[:25])}. " if campi else "Qui non ci sono campi: apri prima il modulo, o metti in «apri» il pulsante che lo apre. ") + (f"I pulsanti: {', '.join(f'«{b[:40]}»' for b in bottoni[:15])}." if bottoni else ""))
+    campi_della_scheda.solo_per(elenco, da_fare, stato.get("documenti_letti") or {}, estranei.intera(stato))
     messe = gia_in_elenco.manca(da_fare) + gia_in_elenco.manca_nel_documento(da_fare, stato.get("documenti_letti") or {}) + [x for r in da_fare for x in durate.correggi(r, stato.get("documenti_letti") or {})]
     corrette = come_nel_foglio.correggi(stato, da_fare, lambda k: _campo(elenco, k), estranei.intera(stato))
     fuori: list[tuple[dict, str]] = []
@@ -486,6 +488,7 @@ async def _compila(stato: dict, a: dict, dove: str, uno, dico) -> str:
                     break
                 r[k] = vera
     if len(fuori) * 2 >= len(da_fare) or len(fuori) > 3:
+        gia_in_elenco.non_detto(stato, gia_c_e)
         return f"Errore: non ho registrato niente. {fuori[0][1][0].upper()}{fuori[0][1][1:]}. Correggi quella riga e rifai la chiamata con tutte."
     if len(rifatte := [r for r in da_fare if firma(r) in gia]) == len(da_fare):   # «Silvia Conti» era gia' diventata «Conti Silvia»: e' la stessa riga
         return f"REGISTRATE 0 RIGHE: {'l’avevi' if len(righe) == 1 else f'tutte e {len(righe)} le avevi'} gia' registrat{'a' if len(righe) == 1 else 'e'} prima in questo lavoro, e non le ho rifatte: " + "; ".join(_detta(r) for r in righe)[:1500] + "."
@@ -564,10 +567,12 @@ async def _una_per_una(stato, a, dove, uno, dico, base, clicca, righe, da_fare, 
             elenco = elenco_visto._elenco(stato, clicca, base) or elenco
             continue
         if not bene:
+            rimaste_fuori.segna(stato, dove, pulsante, da_fare[n:])
             return ((f"REGISTRATE {len(fatte)} RIGHE SU {len(da_fare)}, POI FERMO" if fatte else "NON REGISTRATO NIENTE: FERMO ALLA PRIMA RIGA") + f" («{_detta(r)}»)."
                     + (f" Gia' fatte, non rifarle: {'; '.join(fatte)}." if fatte else "") + f" Restano {len(da_fare) - len(fatte) - len(di_prima)}. Correggi e richiama pc_ognuno con le stesse righe: quelle gia' registrate le salta da solo.\nCom'e' andata: {risposta}")
         gia.update((firme[id(r)], firma(r)))
         fatte.append(_detta(r))
+        rimaste_fuori.registrata(stato, r)
         if not risposta:
             dubbi.append(_detta(r))
         elenco = elenco_visto._elenco(stato, clicca, base) or elenco

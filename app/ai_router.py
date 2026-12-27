@@ -161,6 +161,7 @@ from . import gia_nel_foglio, recapiti_inventati  # «questa riga c'e' gia'» no
 from . import per_ognuno  # la stessa cosa per tante voci: aprirle tutte e leggerle, o registrarle una dopo l'altra
 from . import quanto_in_tutto  # «in due, nove giorni, navetta compresa»: ogni prezzo per la sua quantita', gia' moltiplicato
 from . import gia_in_elenco  # la riga che c'e' gia' si apre e si cambia, non si riscrive
+from . import rimaste_fuori  # tre schede registrate su cinque: quali mancano lo sa l'app
 from . import sconto_chiesto  # «in tre si paga meno, guarda tu sul sito»
 from . import piu_persone  # un modulo per tre persone: la fila con le caselle di ognuna, gia' pronta
 from . import pezzo_che_manca  # un pezzo in piu' dentro a un testo: si aggiunge, non prende il posto di quello accanto
@@ -7466,7 +7467,7 @@ async def _esegui_schermo(stato: dict, nome: str, argomenti: dict) -> str:
     tornato += prima_la_riga.segna(stato, nome, argomenti, esito)
     campi_spenti.segna(stato, nome, argomenti, esito)
     vietato.segna(stato, nome, argomenti, esito)
-    tornato += mai_salvato.segna(stato, nome, argomenti, esito) + dato_rimasto.dopo_il_no(stato, nome, argomenti, esito, estranei.chiesto(stato)) + gia_in_elenco.come_si_cambia(stato, nome, argomenti, esito) + sconto_chiesto.nota(stato, nome, argomenti, esito) + piu_persone.appena_aperto(stato, nome, argomenti, esito) + dato_rimasto.caselle_dopo_il_no(stato, nome, argomenti, esito, estranei.detto_da_lui(stato))
+    tornato += mai_salvato.segna(stato, nome, argomenti, esito) + dato_rimasto.dopo_il_no(stato, nome, argomenti, esito, estranei.chiesto(stato)) + gia_in_elenco.come_si_cambia(stato, nome, argomenti, esito) + (rimaste_fuori.premuto(stato, nome, argomenti, esito) or "") + sconto_chiesto.nota(stato, nome, argomenti, esito) + piu_persone.appena_aperto(stato, nome, argomenti, esito) + dato_rimasto.caselle_dopo_il_no(stato, nome, argomenti, esito, estranei.detto_da_lui(stato))
     esito = await negozio.avanti(stato, nome, argomenti, esito, estranei.chiesto(stato), lambda n, a: _un_gesto(stato, pc, n, a, modo))
     negozio.segna(stato, nome, esito)
     dato_rimasto.segna(stato, nome, argomenti, esito)
