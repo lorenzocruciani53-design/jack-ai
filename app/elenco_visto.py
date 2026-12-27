@@ -89,6 +89,12 @@ def segna(stato: dict, pc: str, azione: str, a: dict | None, esito: dict) -> Non
         sopra[chi] = int(su[1] or su[2]) if su else 0
     spenti_qui[chi] = (spenti_qui.get(chi) or set()) - set(nuovo) | grigi if insieme else grigi
     tutti[chi] = {**prima, **nuovo} if insieme else nuovo
+    if titolo and not a_meta and (tabella := [v[1] for v in nuovo.values() if v[0] in ("voce di elenco", "riga") and "|" in v[1]][:400]):   # si apre «Nuovo gioco» e l'elenco dei giochi, dietro, non si vedeva piu' (27/12/2026)
+        viste = stato.setdefault("tabelle_viste", {})
+        viste.pop(k := (chi, (titolo["t"] or "")[:200]), None)
+        viste[k] = tabella
+        while len(viste) > 6:
+            del viste[next(iter(viste))]
     if chi[0] == "schermo" and not a_meta:
         from . import sotto_quale_scheda   # solo qui: si appoggia a questo
         sotto_quale_scheda.segna(stato, nuovo)

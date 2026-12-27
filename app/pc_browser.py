@@ -1584,7 +1584,7 @@ def _segue_scheda(m: dict, gia: int, di_prima: str = "") -> str:
     """Il clic ha aperto una scheda nuova: si lavora in quella, e si ricorda da dove si veniva. di_prima: l'indirizzo della pagina quando si e' premuto."""
     cdp, mie = _STATO["cdp"], {m["target"], *(d[0] for d in m["dietro"])}
     nuove = [n for n in cdp.nate[gia:] if n["di"] in mie and n["target"] not in cdp.chiuse]
-    if not nuove and m.get("dove") and (nata := pannello.figlia(m["target"], (m["sospeso"] or {}).get("quando", 0))):  # nel pannello lo sa la finestra
+    if not nuove and m.get("dove") and (nata := m.pop("nata", "") or pannello.figlia(m["target"], (m["sospeso"] or {}).get("quando", 0))):  # nel pannello lo sa la finestra
         nuove = [{"target": nata}]
     if nuove and di_prima:
         nuove = _senza_pubblicita(m, nuove, di_prima)
@@ -1667,13 +1667,16 @@ def _dal_suo_indirizzo(m: dict, a: dict, prima: dict) -> bool:
     premuto a vuoto, e un'AI vera e' andata avanti coi tasti). Mai per quello che manda, compra o elimina, ne' per un file."""
     e = a.get("_elemento") or {}
     va, qui = str(e.get("va") or ""), str(prima.get("url") or "")
-    if e.get("fuori") or m.get("dove") and pannello.figlia(m["target"], (m["sospeso"] or {}).get("quando", 0)):   # si e' aperto in un'altra scheda: aprirlo anche qui porta via la pagina da cui si veniva
+    if e.get("fuori"):   # si apre in un'altra scheda: aprirlo anche qui porta via la pagina da cui si veniva
         return False
     if e.get("t") != "link" or e.get("dove") or a.get("doppio") or str(a.get("tasto") or "").lower().startswith("destr") or not 8 < len(va) < 200 or "spent" in str(e.get("s") or ""):
         return False
     dove, ora = urlsplit(va), urlsplit(qui)
     if (dove.scheme, dove.netloc) != (ora.scheme, ora.netloc) or (dove.path, dove.query) == (ora.path, ora.query) or re.search(r"\.(?!html?$|php$|aspx?$|jsp$)[a-z0-9]{2,5}$", dove.path.lower()) or \
             _MAI_DA_SOLO.search(f"{e.get('n') or ''} {dove.path} {dove.query}"):
+        return False
+    if m.get("dove") and (nata := pannello.figlia(m["target"], (m["sospeso"] or {}).get("quando", 0))):   # la finestra di Jack lo dice una volta sola: si tiene da parte per _segue_scheda
+        m["nata"] = nata
         return False
     return not _cdp("Page.navigate", {"url": va}, m["sessione"], 40).get("errorText")
 

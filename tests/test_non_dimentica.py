@@ -6,7 +6,7 @@ import time
 import casa_finta as H  # noqa: F401, I001 - per prima: vuota le chiavi
 from casa_finta import fine, ver
 
-from app import gia_in_elenco as G, in_quale_cartella as Q, tappe as T, una_riga_ognuno as U
+from app import elenco_visto as E, gia_in_elenco as G, in_quale_cartella as Q, tappe as T, una_riga_ognuno as U
 
 OGGI = datetime.date(2026, 12, 27)
 CORSI = (("Rossi Mario", "carrello elevatore", "20 maggio 2028"), ("Verdi Lucia", "antincendio", "14 giugno 2027"), ("Rossi Mario", "primo soccorso", "12 febbraio 2027"), ("Neri Ada", "primo soccorso", "21 gennaio 2028"))
@@ -53,7 +53,10 @@ for nomi in (["Mario Rossi", "Lucia Verdi"], ["Foto mare", "Mare foto"], ["2025"
 
 # --- l'elenco sta nella finestra dietro
 GIOCHI = {1: ("voce di elenco", "7 | Pirati a merenda | 2 - 6 | 5+ | B | 1"), 2: ("voce di elenco", "8 | Treni | 2 - 5 | 8+ | C | 1")}
-s = {"chiesto": "Mettili nel catalogo. Uno mi sa che ce l'avevamo già.", "messages": [], "elenchi_pc": {("schermo", "Catalogo", ""): GIOCHI, ("schermo", "Nuovo gioco", ""): (modulo := {1: ("campo di testo", "Titolo")})}}
+s, modulo = {"chiesto": "Mettili nel catalogo. Uno mi sa che ce l'avevamo già.", "messages": []}, {1: ("campo di testo", "Titolo", "")}
+# come arriva davvero dal PC: prima l'elenco, poi «Nuovo gioco» gli si apre davanti e ne prende il posto
+E.segna(s, "", "schermo_finestre", {"porta_davanti": "Catalogo"}, {"ok": True, "testo": "Ora e' davanti «Catalogo».\n\nAdesso, finestra «Catalogo» (usa questi numeri con pc_clicca_elemento):\n" + "\n".join(f"{n}. {v[0]}: {v[1]}" for n, v in GIOCHI.items())})
+E.segna(s, "", "schermo_clicca_elemento", {"nome": "Nuovo gioco..."}, {"ok": True, "testo": "Cliccato «Nuovo gioco...».\n\nAdesso, finestra «Nuovo gioco» (usa questi numeri con pc_clicca_elemento):\n1. campo di testo: Titolo [cursore qui]\n2. pulsante: Salva"})
 ver(len(G.c_e_gia(s, modulo, [{"Titolo": "Pirati a Merenda"}, {"Titolo": "Il Mulino Matto"}])) == 1, "il modulo e' gia' aperto, e la riga sta nell'elenco dietro")
 s.pop("dette_gia_in_elenco")
 ver(len(G.c_e_gia(s, GIOCHI, [{"Titolo": "Pirati a Merenda"}])) == 1, "come prima, con l'elenco davanti")
