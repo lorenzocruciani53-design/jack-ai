@@ -61,6 +61,26 @@ def _nei_letti(stato: dict, n: int, k: str) -> tuple[str, str]:
     return "", ""
 
 
+def _riempi(stato: dict, righe: list, k: str) -> tuple[list, list[str]]:
+    """«12 | platano | (vuoto) | (vuoto) | buono», e in «albero 12.txt» c'e' «altezza 15 m»: la casella col suo numero la riempie l'app (27/12/2026, un'AI vera aveva lasciato vuota anche quella, insieme alla circonferenza che
+    davvero non c'era). Solo un numero, sotto lo stesso nome e con la stessa unita', scritto una volta sola nel documento di quella riga."""
+    fuori, dette = [], []
+    for r in righe:
+        nuova = dict(r)
+        if any(righe_vuote._vuota(v) for c, v in r.items() if str(c) != k) and any(not righe_vuote._vuota(v) for c, v in r.items() if str(c) != k):
+            nome, testo = _nei_letti(stato, _n(r[k]), k)
+            for c, v in r.items() if nome else ():
+                m = re.fullmatch(r"\s*([^()\[\]]{3,40}?)\s*(?:[(\[]\s*([^()\[\]]{1,8}?)\s*[)\]])?\s*", str(c))
+                if str(c) == k or not righe_vuote._vuota(v) or not m:
+                    continue
+                trovati = {x["v"] for x in re.finditer(rf"(?i)(?:^| · ){re.escape(m[1])}\s{{0,3}}[:=]?\s{{0,3}}(?P<v>\d{{1,7}}(?:[.,]\d{{1,3}})?)\s{{0,3}}(?P<u>[^\s·]{{0,8}})(?= · |$)", testo) if x["u"].lower().strip(".") == (m[2] or "").lower().strip(".")}
+                if len(trovati) == 1:
+                    nuova[c] = trovati.pop()
+                    dette.append(f"«{c}» della {_n(r[k])} = {nuova[c]}, da «{nome}»")
+        fuori.append(nuova)
+    return fuori, dette
+
+
 async def guarda(stato: dict, a: dict, chiesto, chiedi) -> tuple[dict, str, str]:
     """(la chiamata da fare, una riga per l'esito, perche' non si scrive)."""
     stato.pop("numerate_in_attesa", None)
@@ -74,6 +94,9 @@ async def guarda(stato: dict, a: dict, chiesto, chiedi) -> tuple[dict, str, str]
             c_e = await argini.in_corsia("documenti", _foglio, dati, a, k)
     if not c_e:
         return a, "", ""
+    righe, messe = _riempi(stato, righe, k)
+    if messe:
+        a = {**a, "righe": righe}
     piene, doppie, vuote = [], [], []
     for r in righe:
         solo = all(righe_vuote._vuota(v) for c, v in r.items() if str(c) != k)
@@ -89,7 +112,7 @@ async def guarda(stato: dict, a: dict, chiesto, chiedi) -> tuple[dict, str, str]
             return a, "", ""   # tutte vuote: ci pensa righe_vuote.py, o le vuole cosi'
         return a, "", (f"NON SCRITTO: in «{nome}» {', '.join(str(_n(r[k])) for r in doppie[:MASSIMO])} ci sono gia'" + (f", e di {', '.join(str(_n(r[k])) for r in vuote[:MASSIMO])} non c'e' nessun dato" if vuote else "")
                        + ". Non c'e' altro da aggiungere: vai avanti, e nella risposta di' come sta il foglio." + _elenco(_manca(nome, c_e, [], k, chiesto)))
-    nota = ""
+    nota = f"\n(Ho messo io, letto nei documenti: {'; '.join(messe[:MASSIMO])}.)" if messe else ""
     if doppie:
         nota += f"\n(Non ho riaggiunto {', '.join(str(_n(r[k])) for r in doppie[:MASSIMO])}: c'erano gia', e sono rimasti com'erano.)"
     if vuote:
