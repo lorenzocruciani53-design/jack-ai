@@ -69,6 +69,12 @@ ver(N.finestre(DUE_PDF, CHIESTO) != "" and N.finestre({"porta_davanti": "Excel"}
 for chiesto in ("Metti il blocco note a sinistra e la calcolatrice a destra", "Voglio vedere i due preventivi uno accanto all'altro", "Affiancami Word ed Excel", "Put Word and Excel side by side", "Confronta i due file e fammeli vedere", ""):
     ver(N.finestre(DUE_PDF, chiesto) == "", f"queste si': {chiesto}")
 
+# --- lo scaffale e' quello del catalogo
+GIOCHI = "Una mamma ci ha regalato cinque giochi e nei Documenti c'è la lettera. Me li metti nel catalogo della ludoteca? È il programma che ho aperto. Quelli nuovi stanno nello scaffale D."
+ver(N.sui_file("crea_cartella", {"cartella": "Desktop/Scaffale D"}, GIOCHI) != "", "niente cartella «Scaffale D» sul Desktop")
+for chiesto, nome in (("Crea una cartella Scaffale D sul desktop e mettici i file dei giochi", "Scaffale D"), ("Registra le fatture nel gestionale e poi sistemale per anno", "2026"), ("Metti le foto della gita in una cartella Gita", "Gita"), ("Esporta dal programma l'elenco e spostalo in Scuola", "Scuola")):
+    ver(N.sui_file("crea_cartella", {"cartella": f"Documenti/{nome}"}, chiesto) == "", f"questa si': {chiesto}", N.sui_file("crea_cartella", {"cartella": f"Documenti/{nome}"}, chiesto))
+
 # --- da spostare «dentro» a un file
 o = {"in_ordine": {"file": ["calendario.pdf", "a.pdf"], "dove": {}, "va_in": {"calendario.pdf": "calendario.pdf", "a.pdf": "Mario Rossi"}, "fermi": []}}
 ver(O.fuori_posto(o)[0] == {"Mario Rossi": ["a.pdf"]}, "un file non e' una cartella", O.fuori_posto(o))

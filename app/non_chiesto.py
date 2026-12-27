@@ -87,6 +87,11 @@ _DA_UN_PROGRAMMA = re.compile(r"\b(?:dal|dallo|dalla|dall'|da|from|aus|vom|von|d
                               r"|gestional\w*|programm\w*|contabilit\w*|magazzin\w*|registro|agenda|rubrica|software|app\b|sito|banca|excel|foglio)", _I)
 
 
+# «Mettili nel catalogo, è il programma che ho aperto. Quelli nuovi stanno nello scaffale D»: e sul Desktop nasceva una cartella «Scaffale D» (AI vera, 27/12/2026)
+_IN_UN_PROGRAMMA = re.compile(r"\b(?:nel|nello|nella|nell['’]|sul|al|in|into|to the|im|in das|dans|en el|en la|no|na)\s{0,2}(?:(?:il|la|the|mio|mia|my|nostro|nostra|our|suo|sua)\s+){0,2}(?:programma|gestionale|catalogo|registro|agenda|rubrica|anagrafica|software|database|catalog(?:ue)?|register)\b|"
+                              r"\b(?:programma|gestionale|app|software|program) (?:che )?(?:ho|c['’]è|che vedi|i have|is) (?:aperto|davanti|open)\b", _I)
+
+
 def in_serie(chiesto) -> str:
     """«… in Sardegna 1, Sardegna 2 e così via» -> «Sardegna {n}». "" = non ha detto cosi'."""
     m = re.search(r"(?P<n>[^\W\d_][^\n,;:«»\"“”]{0,60}?)[ _-]?1\b[^\n]{1,12}?(?P=n)(?P<s>[ _-]?)2\b", chiesto if isinstance(chiesto, str) else "")
@@ -240,6 +245,8 @@ def sui_file(azione: str, argomenti: dict, chiesto, fatte=()) -> str:
     if azione == "crea_cartella" and not _PARLA_DI_FILE.search(chiesto) and not lavoro_pc._SPOSTA.search(chiesto) and not _RAGGRUPPA.search(chiesto):
         return ("NON FATTO: l'utente non ha parlato di cartelle ne' di file, e questa cartella non gli serve. Quello che ha chiesto si fa nel programma o nella pagina che ha davanti: "
                 "leggila (pc_elementi, o pc_browser_elementi) e vai avanti da li'.")
+    if azione == "crea_cartella" and _IN_UN_PROGRAMMA.search(chiesto) and not _CARTELLA.search(chiesto) and not _RAGGRUPPA.search(chiesto) and not _CARTELLE_NUOVE.search(chiesto):
+        return (f"NON FATTO: l'utente non ha chiesto cartelle: «{_nome_nuovo(argomenti)[:60]}» va scritto nel programma di cui parla, nella casella giusta. Leggilo con pc_elementi e vai avanti da li'.")
     if azione == "comprimi" and not lavoro_pc._ZIP.search(chiesto) and not _PER_LO_ZIP.search(_ARRIVATI.sub(" ", chiesto)) and not (_IN_UN_FILE.search(chiesto) and not _FA_UN_DOCUMENTO.search(chiesto)):
         return ("NON FATTO: l'utente non ha chiesto uno zip, e uno zip in piu' e' solo disordine. Per sapere che cosa c'e' scritto in un file: pc_file_leggi, azione «leggi», col suo percorso; per un foglio Excel: "
                 "pc_foglio con «che»: «guarda». Se e' gia' tutto fatto, rispondigli.")
