@@ -841,11 +841,12 @@ def ripristina(radice: Path, percorso: str, chi: insieme.Chi | None = None, forz
     with _lucchetto(p):
         voci = [v for v in _voci_registro(radice) if v["percorso"] == rel]
         valide = _ancora_valide(voci)
+        if not valide:
+            raise ErrorePC(f"Non c'e' altro da annullare in {rel}." if voci else
+                           f"Non ho copie di {rel}: Jack non l'ha mai modificato.")
         di_jack = [v for v in valide if v["azione"] in _DI_JACK]
         if not di_jack:
-            raise ErrorePC(f"{rel} l'ha cambiato un comando, e una copia di prima non c'e': rimettilo a posto con un altro comando." if valide else
-                           f"Non c'e' altro da annullare in {rel}." if voci else
-                           f"Non ho copie di {rel}: Jack non l'ha mai modificato.")
+            raise ErrorePC(f"{rel} l'ha cambiato un comando, e una copia di prima non c'e': rimettilo a posto con un altro comando.")
         mie = [v for v in di_jack if chi and v.get("chat") == chi.chat]
         ultima = mie[-1] if mie else di_jack[-1]
         if chi and not forza and (altro := _toccato_dopo(radice, p, voci, valide, ultima, chi)):
