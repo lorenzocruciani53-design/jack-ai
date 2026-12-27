@@ -751,8 +751,8 @@ def _a_misura(m: dict) -> None:
     normale: si riguarda a ogni gesto e ogni secondo.
 
     Quale scheda e' rimpicciolita si ricorda scheda per scheda: tornando a quella di prima Jack la credeva grande, e ogni clic cadeva di fianco (24/12/2026).
-    Nel pannello la pagina resta grande come l'ha messa l'utente: la sta usando anche lui."""
-    if m.get("dove"):
+    Nel pannello la pagina resta grande come l'ha messa l'utente: la sta usando anche lui. E se la si vuole stretta come un telefono, resta stretta."""
+    if m.get("dove") or m.get("stretta") == m["sessione"]:
         return
     try:
         f = _cdp("Browser.getWindowForTarget", {"targetId": m["target"]}, attesa=10).get("bounds") or {}
@@ -896,7 +896,7 @@ def _punta(m: dict, x: float, y: float) -> None:
         scala = m["scala"]
         bordo = max(0, (g["ow"] - g["iw"] * scala) / 2)
         sopra = max(0, g["oh"] - g["ih"] * scala - bordo)
-        m["punta"] = (int((g["sx"] + bordo + x * scala) * g["dpr"]), int((g["sy"] + sopra + y * scala) * g["dpr"]))
+        m["punta"] = (int((g["sx"] + bordo + x * scala) * g["dpr"]), int((g["sy"] + sopra + y * scala) * g["dpr"])) if m.get("stretta") != m["sessione"] else None   # larga come un telefono dice di stare dove non e'
     except (ErroreBrowser, KeyError, TypeError):
         return
     m["ultimo"] = time.time()
@@ -1812,17 +1812,17 @@ def _rete(m: dict) -> str:
 
 
 def _misura(m: dict, quale: str) -> str:
-    """La pagina come su un telefono o un tablet; «computer» la rimette com'era."""
+    """La pagina come su un telefono o un tablet, finche' ci si lavora; il sito aperto dopo, o «computer», torna com'era."""
     quale = quale.strip().lower()
-    if quale not in (*_MISURE, "computer"):
-        return ""
-    if quale == "computer":
-        _cdp("Emulation.clearDeviceMetricsOverride", {}, m["sessione"], 10)
-        m["misura"] = None
+    if quale not in _MISURE:
+        if quale == "computer" or m.get("stretta") == m["sessione"]:
+            _cdp("Emulation.clearDeviceMetricsOverride", {}, m["sessione"], 10)
+            m["misura"] = m["stretta"] = None
+            _a_misura(m)
         return ""
     w, h = _MISURE[quale]
     _cdp("Emulation.setDeviceMetricsOverride", {"width": w, "height": h, "deviceScaleFactor": 0, "mobile": True}, m["sessione"], 10)
-    m["scala"] = 1
+    m["scala"], m["stretta"] = 1, m["sessione"]
     return f"la pagina e' larga come su un {quale}"
 
 

@@ -162,6 +162,7 @@ PAGINE = {
     "/robot": """<title>Controllo</title><h1>Verifica di essere umano</h1><button>Riprova</button>""",
     "/foto": """<title>Foto</title><h1>La tua foto</h1><input type="file" aria-label="Foto"><button onclick="window.open('/accesso')">Leggi le regole</button><button onclick="confirm('Sicuro?')">Elimina</button>
         <button onclick="confirm('Al posto di quella di adesso?') && document.querySelector('[type=file]').click()">Cambia</button>""",
+    "/negozio": """<title>Negozio</title><meta name="viewport" content="width=device-width"><h1>Negozio</h1><input aria-label="Cerca"><button onclick="document.body.append('Aperto')">Menu</button>""",
     "/disegno": """<title>Disegno</title><h1>Disegno</h1><script>fatto = 0; onbeforeunload = (e) => { if (fatto) e.preventDefault(); }</script>""",
 }
 
@@ -476,6 +477,21 @@ def dove_indica_la_freccia() -> None:
         f.posto = posto
 
 
+def come_sul_telefono() -> None:
+    fai("apri", url=sito + "/negozio")
+    mia, larga = f.davanti, f.js("innerWidth")
+    r = fai("apri", url=sito + "/negozio", misura="telefono")
+    fai("clicca", nome="Menu")
+    ver("larga come su un telefono" in r["testo"] and f.js("innerWidth", mia) == 375 and larga > 375, "«aprilo come su un telefono»: e' larga cosi', e ci resta mentre Jack la prova", (r, f.js("innerWidth", mia), larga))
+    fai("apri", url=sito + "/negozio")
+    ver(f.js("innerWidth", mia) == larga, "il sito aperto dopo torna largo", (f.js("innerWidth", mia), larga))
+    fai("apri", url=sito + "/negozio", misura="telefono")
+    f.batte("Ciao", "input", mia)
+    nuova_richiesta()
+    fai("apri", url=sito + "/posta")
+    ver(f.davanti != mia and f.js("innerWidth", mia) == larga, "e anche quella che resta all'utente, se Jack la lascia", (f.js("innerWidth", mia), larga))
+
+
 def finito_il_lavoro() -> None:
     come = "document.visibilityState + ' ' + document.hasFocus()"
     sua = f.apri(sito + "/posta")
@@ -530,7 +546,7 @@ def in_tanti() -> None:
     ver(not m.get("di_prima"), "la guida accesa resta dov'e'", m)
 
 
-PROVE = (carte_e_codici, chiusa_a_meta_lavoro, chiusa_fra_due_richieste, accesso_che_si_chiude, quella_che_ha_davanti, dopo_che_l_ha_usata, di_chi_e_la_scheda_nata, mentre_ci_scrive, il_secondo_sito_si_vede, quando_tocca_a_lui, dove_indica_la_freccia, finito_il_lavoro, in_tanti)
+PROVE = (carte_e_codici, chiusa_a_meta_lavoro, chiusa_fra_due_richieste, accesso_che_si_chiude, quella_che_ha_davanti, dopo_che_l_ha_usata, di_chi_e_la_scheda_nata, mentre_ci_scrive, il_secondo_sito_si_vede, quando_tocca_a_lui, dove_indica_la_freccia, come_sul_telefono, finito_il_lavoro, in_tanti)
 
 eseguibile = b.trova_browser()
 if not eseguibile:
