@@ -65,6 +65,17 @@ for che, righe, attese in (("una nota fra parentesi in fondo alle righe", NOTE, 
         a = fatta()
         ver(Q.nella_lettera(s, CF.ATTESTATI_CHIESTO, a, OGGI) == "" and isinstance(a["sezioni"], list) and a["sezioni"][0]["testo"] == CORPO("\n".join(attese)) and not U.verita(s, "Fatto."),
             f"{che}, {come}: la seconda volta la mette a posto l'app, tutta", a["sezioni"] if isinstance(a["sezioni"], str) else a["sezioni"][0]["testo"])
+# tre date giuste, e accanto a ognuna la persona e il corso di un altro attestato (AI vera, 27/12/2026: passava)
+ALTRI = lambda chi, corso, quando: f"   - {chi}: corso {corso}, scadenza {quando}"  # noqa: E731
+MISTA = ("1. Corso già scaduto:\n" + ALTRI("Marco Bruni", "uso del carrello elevatore", "06/11/2026") + "\n\n2. Corsi in scadenza entro il 31/03/2027:\n" + ALTRI("Denis Galli", "antincendio", "18/03/2027") + "\n" + ALTRI("Michela Bruni", "primo soccorso", "12/02/2027"))
+s = stato(CF.ATTESTATI, CF.ATTESTATI_CHIESTO, "Attestati")
+for _ in range(2):
+    U.nel_foglio(s, CF.ATTESTATI_CHIESTO, copy.deepcopy(CF.FOGLIO_ACERO), OGGI)
+fatta = lambda: {"formato": "word", "titolo": "Lettera", "sezioni": [{"titolo": "", "testo": CORPO(MISTA)}]}  # noqa: E731
+no = Q.nella_lettera(s, CF.ATTESTATI_CHIESTO, fatta(), OGGI)
+ver(no.startswith("NON CREATO ANCORA") and "ma «Denis Galli – lavori in quota»" in no and "ma «Marco Bruni – primo soccorso»" in no, "date giuste accanto a persone sbagliate: si ferma", no)
+a = fatta()
+ver(Q.nella_lettera(s, CF.ATTESTATI_CHIESTO, a, OGGI) == "" and testo(a) == CORPO("1. Corso già scaduto:\n" + ALTRI(*CF.SETTE[0]) + "\n\n2. Corsi in scadenza entro il 31/03/2027:\n" + ALTRI(*CF.SETTE[1]) + "\n" + ALTRI(*CF.SETTE[2])), "e la seconda volta la mette a posto l'app", testo(a))
 giusta = {"formato": "word", "titolo": "Lettera", "sezioni": [{"titolo": "", "testo": CORPO("Già scaduti:\n- " + VOCE(*CF.SETTE[0]) + "\n\nIn scadenza entro il 31 marzo 2027:\n- " + VOCE(*CF.SETTE[1]) + "\n- " + VOCE(*CF.SETTE[2]))}]}
 ver(Q.nella_lettera(stato(CF.ATTESTATI, CF.ATTESTATI_CHIESTO, "Attestati"), CF.ATTESTATI_CHIESTO, a := copy.deepcopy(giusta), OGGI) == "" and a == giusta, "due elenchini giusti coi loro titoletti: passa, e non si tocca")
 ver(E._voce("1. Marco Bruni – primo soccorso (12/02/2027)", OGGI)["giorno"].year == 2027 and E._voce("- Denis Galli – lavori in quota – 06/11/2026 (già scaduto);", OGGI)["fondo"] == ";", "la data fra parentesi resta la data; dopo la nota il punto e virgola resta")

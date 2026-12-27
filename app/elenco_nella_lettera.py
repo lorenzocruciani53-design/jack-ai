@@ -147,6 +147,8 @@ def _dal_foglio(sapute: dict, e: dict, dentro: list, testi: dict) -> dict | None
     colonne = []
     for j in range(len(e["quali"])):
         voti = collections.Counter(c for v, d in zip(e["voci"], di_chi) if d for c, x in enumerate(sapute[d][0]) if _come(v["celle"][j], x))
+        if not voti:   # tre date giuste accanto a tre persone sbagliate: di che colonna e' lo dice il foglio intero, dove quel nome c'e' (AI vera, 27/12/2026: la lettera chiedeva i corsi di un altro)
+            voti = collections.Counter(c for v in e["voci"] for c in {c for caselle, _g in sapute.values() for c, x in enumerate(caselle) if _come(v["celle"][j], x)})
         if not voti or len(voti) > 1 and voti.most_common(2)[0][1] == voti.most_common(2)[1][1] or (c := voti.most_common(1)[0][0]) in colonne:
             return None   # non si capisce che cosa c'e' in quel posto
         colonne.append(c)
