@@ -282,7 +282,7 @@ ver(no("Quittung Firma Verdolini Bezahlt Kopie.docx", s=s).startswith("NON RINOM
 s = {**prova}
 ver(no("2024-03-07 Beleg.docx", s=s).startswith("NON RINOMINATO") and no("2024-03-07 Beleg.docx", s=s) == "", "e con la data vera pure")
 
-# ---- un certificato: in cima chi lo firma, sotto «si certifica che il sig. …». Tre certificati medici avevano preso il nome del medico (27/12/2026): sono due persone, e l'app da sola non sceglie
+# ---- un certificato: in cima chi lo firma, sotto «si certifica che il sig. …». Tre certificati medici avevano preso il nome del medico (27/12/2026): in un certificato il nome e' quello di cui parla. Se non e' sicuro si chiede
 def carte(file):
     pulita()
     d = DOC / "Carte"
@@ -298,16 +298,23 @@ DIPENDENTI = "Nei Documenti, nella cartella Carte, ci sono i certificati medici 
 SENZA_DIRLO = "Nei Documenti, nella cartella Carte, ci sono i certificati medici. Rinominali con cognome, nome e data."
 MALATI = {"scan001.txt": certificato("Si certifica che il sig. Ugo Bruni, nato a Fondi il 02/03/1980"), "scan002.txt": certificato("Si certifica che la sig.ra Ada Neri, nata a Fondi il 05/06/1975", "15/01/2026"),
           "scan003.txt": certificato("Si certifica che il sig. Elia Bonetti, nato a Fondi il 07/08/1990", "20/01/2026")}
+COI_LORO = {"scan001.txt": "Bruni Ugo 2026-01-12.txt", "scan002.txt": "Neri Ada 2026-01-15.txt", "scan003.txt": "Bonetti Elia 2026-01-20.txt"}
 for c in (DIPENDENTI, SENZA_DIRLO):
     r = N.componi(N.forma(c), list(MALATI), MALATI, c)
-    ver(not r["nomi"] and not r["vale"] and all(k == "dubbio" and "«Piero Verdolini»" in p for k, p in r["restano"].values()) and "«Ugo Bruni»" in r["restano"]["scan001.txt"][1], "tre certificati col medico in cima, nessun nome dato per certo: …" + c[-48:], r)
+    ver(r["nomi"] == COI_LORO, "tre certificati col medico in cima: il nome e' quello del malato: …" + c[-48:], r)
 DUE_PERSONE = [certificato(x) for x in ("SI CERTIFICA CHE IL SIG. BRUNI UGO NATO A FONDI IL 02/03/1980", "Si certifica che il/la Sig./Sig.ra Ugo Bruni nato/a a Fondi il 02/03/1980", "Certifico che Ugo Bruni, nato a Fondi il 02/03/1980", "Con la presente si attesta che il paziente Ugo Bruni",
                                         "Si certifica che il sig. Bruni e' stato visitato oggi e", "Si dichiara che la sig.ra Anna De Luca si e' presentata oggi in questo studio e")]
 DUE_PERSONE += ["CERTIFICATO MEDICO\nIl sottoscritto Piero Verdolini, medico chirurgo, certifica che il sig. Ugo Bruni, nato a Fondi il 02/03/1980, necessita di riposo.\nFondi, 12/01/2026",
                 "Maria Verdolini\nDirigente scolastica\n\nSi attesta che l'alunno Marco Bruni, nato a Fondi il 3/4/2012, frequenta la classe 2A.\nFondi, 12/01/2026"]
 in_carte = lambda c, t: N.componi(N.forma(c), ["a.txt"], {"a.txt": t}, c)  # noqa: E731
-male = [(t, in_carte(SENZA_DIRLO, t)["nomi"]) for t in DUE_PERSONE if in_carte(SENZA_DIRLO, t)["nomi"] or in_carte(SENZA_DIRLO, t)["restano"]["a.txt"][0] != "dubbio"]
-ver(not male, f"{len(DUE_PERSONE)} modi di scrivere un certificato per un altro: resta col suo nome, e si chiede", male)
+male = [(t, r) for t in DUE_PERSONE for r in [in_carte(SENZA_DIRLO, t)] if "Verdolini" in str(r["nomi"]) or r["restano"] and r["restano"]["a.txt"][0] != "dubbio"]
+ver(not male and sum(bool(in_carte(SENZA_DIRLO, t)["nomi"]) for t in DUE_PERSONE) >= 5, f"{len(DUE_PERSONE)} modi di scrivere un certificato per un altro: il nome giusto, o si chiede; mai quello del medico", male or [in_carte(SENZA_DIRLO, t) for t in DUE_PERSONE])
+for frase in ("Certifico di aver visitato in data odierna il sig. Ugo Bruni", "Si certifica che in data odierna il sig. Ugo Bruni", "Si certifica che l'atleta Ugo Bruni", "Visitato il sig. Ugo Bruni, si certifica che lo stesso", "Si certifica che il mio assistito sig. Ugo Bruni",
+              "Il sig. Ugo Bruni", "Si certifica che il paz. Ugo Bruni", "Dichiaro che il sig. Ugo Bruni", "Si rilascia al sig. Ugo Bruni", "SI CERTIFICA CHE IL SIG. UGO BRUNI NECESSITA DI CURE", "This is to certify that Mr. Ugo Bruni"):
+    ver(in_carte(SENZA_DIRLO, certificato(frase))["nomi"] == {"a.txt": "Bruni Ugo 2026-01-12.txt"}, f"il malato, non il medico: «{frase[:60]}»", in_carte(SENZA_DIRLO, certificato(frase)))
+for frase in ("Si certifica che Wladimir Kowalski, nato a Varsavia il 02/03/1980", "Si certifica che il sig. U. Bruni"):
+    ver("Verdolini" not in str(in_carte(SENZA_DIRLO, certificato(frase))["nomi"]), f"non sicuro: si chiede: «{frase[:60]}»", in_carte(SENZA_DIRLO, certificato(frase)))
+ver("Bruni" not in str(in_carte("Rinomina i certificati con cognome e nome di chi ha firmato.", MALATI["scan001.txt"])["nomi"]), "«di chi ha firmato» non e' il malato")
 SI_SA = [("Rinomina i certificati con cognome e nome del medico e la data", MALATI["scan001.txt"], "Verdolini Piero 2026-01-12"), (SENZA_DIRLO, certificato("Paziente: Ada Lovo\nSi certifica che la sig.ra Ada Lovo"), "Lovo Ada 2026-01-12"),
          (SENZA_DIRLO, "Teresa Molinari\nvia Roma 3\n\nSi attesta che la sig.ra Teresa Molinari, nata a Fondi il 3/4/1990, ha frequentato il corso di cucina.\nFondi, 12/01/2026", "Molinari Teresa 2026-01-12"),
          ("Rinomina i curriculum con cognome e nome", "Piero Verdolini\nMedico di medicina generale\nvia Roma 3\nEsperienze: guardia medica", "Verdolini Piero"),
@@ -319,19 +326,19 @@ d = carte(MALATI)
 risponde("A", "A")   # «chi l'ha scritto?»: un'AI svelta direbbe il medico, tutte e due le volte
 s = stato(DIPENDENTI)
 r = leggi(s, azione="elenca", cartella="Documenti/Carte")
-ver(not DOMANDE and not s.get("da_fare_lei") and "I NOMI NUOVI" not in r, "sotto l'elenco niente chiamata pronta e niente promessa, e all'AI svelta non si domanda", (DOMANDE, s.get("da_fare_lei"), r[-600:]))
-d = carte({"scan001.txt": MALATI["scan001.txt"], "visita1.txt": "CERTIFICATO MEDICO\nPaziente: Ada Neri\nFondi, 15/01/2026", "visita2.txt": "CERTIFICATO MEDICO\nPaziente: Elia Bonetti\nFondi, 20/01/2026"})
+ver(not DOMANDE and [dict(zip(c[1]["file"], c[1]["nomi"])) for c in s.get("da_fare_lei") or []] == [COI_LORO], "sotto l'elenco la chiamata pronta coi malati, e all'AI svelta non si domanda", (DOMANDE, s.get("da_fare_lei"), r[-600:]))
+d = carte({"scan001.txt": MALATI["scan001.txt"].replace("il sig. Ugo Bruni", "il sig. U. Bruni"), "visita1.txt": "CERTIFICATO MEDICO\nPaziente: Ada Neri\nFondi, 15/01/2026", "visita2.txt": "CERTIFICATO MEDICO\nPaziente: Elia Bonetti\nFondi, 20/01/2026"})
 risponde("A", "A")
 s = stato(DIPENDENTI)
 r = leggi(s, azione="elenca", cartella="Documenti/Carte")
 promessi = [dict(zip(c[1]["file"], c[1]["nomi"])) for c in s.get("da_fare_lei") or []]
-ver(promessi == [{"visita1.txt": "Neri Ada 2026-01-15.txt", "visita2.txt": "Bonetti Elia 2026-01-20.txt"}] and not DOMANDE and "chiedi all'utente" in r and "di «scan001.txt» non si capisce di chi e' fra «Piero Verdolini», «Ugo Bruni»" in r,
+ver(promessi == [{"visita1.txt": "Neri Ada 2026-01-15.txt", "visita2.txt": "Bonetti Elia 2026-01-20.txt"}] and not DOMANDE and "chiedi all'utente" in r and "di «scan001.txt» non si capisce di chi e' fra «Piero Verdolini», «U" in r,
     "in mezzo a due che si capiscono: quelli si rinominano, e di quello si chiede all'utente", (promessi, DOMANDE, r[-900:]))
 r = usa(s, azione="rinomina", cartella="Documenti/Carte", file=["visita1.txt", "visita2.txt", "scan001.txt"], nomi=["Neri Ada 2026-01-15", "Bonetti Elia 2026-01-20", "Verdolini Piero 2026-01-12"])
 ver(nomi(d) == ["Bonetti Elia 2026-01-20.txt", "Neri Ada 2026-01-15.txt", "scan001.txt"] and "chiedi all'utente" in r, "e se il nome del medico ce lo mette l'AI, quel file resta com'e'", (nomi(d), r))
 d = carte(MALATI)
 r, volte = jack(DIPENDENTI, [("pc_file_leggi", {"azione": "elenca", "cartella": "Documenti/Carte"})], "Fatto.")
-ver(nomi(d) == sorted(MALATI), "l'AI guarda la cartella e dice solo «Fatto»: l'app non li rinomina da sola", (nomi(d), r))
+ver(nomi(d) == sorted(COI_LORO.values()), "l'AI guarda la cartella e dice solo «Fatto»: li rinomina l'app, coi nomi dei malati", (nomi(d), r))
 
 # ---- «rinomina le fatture»: un listino e gli appunti di una riunione dicono in cima di essere un'altra cosa, e avevano preso il nome di una fattura (27/12/2026)
 fattura = lambda n, chi, del_: f"Fattura n. {n} del {del_}\nFornitore: {chi}\nCliente: Idraulica Verdolini\nTotale: 120,00 euro\n"  # noqa: E731
