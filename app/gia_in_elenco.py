@@ -116,7 +116,19 @@ def detto(gia: list[tuple[dict, str]], nome, elenco: dict | None = None, dove: s
                   "(se si contano le copie o i pezzi: quelli che c'erano piu' questi), poi salva.")
         titolo = str(next((v for k, v in r.items() if k.lower() != "riga" and isinstance(v, str) and v.strip()), ""))
         fuori += quante(stato, titolo, riga) if stato else ""
+        if stato is not None and pronta and (c := _di_quante(stato, titolo, riga)):
+            stato.setdefault("da_ritoccare", []).append((titolo[:80], json.loads(pronta.partition(" con ")[2]), c[0], c[1], c[1] + c[2]))
     return fuori
+
+
+def adesso(stato: dict) -> tuple[str, dict] | None:
+    """La scheda che c'era gia', con le copie da aggiornare: la apre l'app e ci scrive il numero, e resta da salvare. L'AI rispondeva «portate a 3 copie» senza averla aperta (27/12/2026)."""
+    if not (tutte := stato.get("da_ritoccare")):
+        return None
+    titolo, fila, colonna, era, diventa = tutte.pop(0)
+    stato["nota_dopo"] = (f"(Controllo automatico di Jack, non dell'utente) L'app ha aperto la scheda di «{titolo}», che c'era gia', e in «{colonna}» ha messo {diventa} (erano {era}). Se qui sopra si vede, non cambiare altro in quella scheda "
+                          "e salvala adesso col suo pulsante; se non e' andata, falla tu. Finche' non e' salvata non e' fatto.")
+    return "pc_passi", {**fila, "passi": [*fila["passi"], {"fai": "scrivi", "nome": colonna, "testo": str(diventa), "sostituisci": True}]}
 
 
 _VOCE = re.compile(r"(?:(?:[-•*]|\d{1,3}[.)])[ \t]{0,4})?([A-ZÀ-Ý][^\n.:;|]{2,50})[.:][ \t]{1,4}(?=\S)[^\n]{15}")
@@ -172,14 +184,20 @@ def _ne_arrivano(stato: dict, titolo: str) -> int:
 
 def quante(stato: dict, titolo: str, riga: str) -> str:
     """Quelle che c'erano piu' quelle che arrivano: l'AI ci ha scritto «2», ed erano 1 piu' 2 (27/12/2026)."""
+    c = _di_quante(stato, titolo, riga)
+    return f" In «{c[0]}» ce n'e' {c[1]} e ne arrivano {c[2]}: diventa {c[1] + c[2]}." if c else ""
+
+
+def _di_quante(stato: dict, titolo: str, riga: str) -> tuple[str, int, int] | None:
+    """(la colonna, quante ce n'e', quante ne arrivano)."""
     celle, n = [c.strip() for c in riga.split("|")], _ne_arrivano(stato, titolo)
     for k, righe in (stato.get("righe_delle_finestre") or {}).items():
         colonne = [c.strip() for c in str((stato.get("colonne_delle_finestre") or {}).get(k) or "").split("|")]
         if n and len(colonne) == len(celle) and any(" ".join(r.split()) == " ".join(riga.split()) for r in righe):
             for c, v in zip(colonne, celle):
                 if _COPIE.search(liscio(c)) and v.isdigit():
-                    return f" In «{c}» ce n'e' {v} e ne arrivano {n}: diventa {int(v) + n}."
-    return ""
+                    return c, int(v), n
+    return None
 
 
 def _scrive_solo_le_nuove(stato: dict, chiave: str, a: dict) -> str:

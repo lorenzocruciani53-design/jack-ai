@@ -430,6 +430,16 @@ PORTA = LETTERA.replace("Due scatole complete", "Di questo vi porto due scatole"
 s_ = {"pc_id": "PC1", "chiesto": "Mettili nel catalogo, uno ce l'avevamo già: aggiungi le copie", "documenti_letti": {"Documenti/lettera.docx": PORTA}}
 O.elenco_visto.segna(s_, "PC1", "schermo_elementi", {}, {"ok": True, "testo": "Adesso, finestra «Ludoteca» (usa questi numeri con pc_clicca_elemento):\n(Tabella, colonne: N. | Titolo | Copie)\n1. voce di elenco: 1 | Volpe | 4\n2. voce di elenco: 2 | Pirati a merenda | 1\n3. voce di elenco: 3 | Gatti | 2"})
 ver("diventa 3" in G.confronto(s_), "le copie: una che c'era piu' due")
+# le copie di quella che c'era gia' le mette l'app: l'AI diceva «portate a 3» senza aver aperto la scheda (AI vera, 27/12/2026)
+s2_ = {"pc_id": "PC1", "sul_pc": True, "nomi_attivi": "pc_passi pc_ognuno", "chiesto": "Mettili nel catalogo, uno ce l'avevamo già", "documenti_letti": {"Documenti/lettera.docx": PORTA}}
+O.elenco_visto.segna(s2_, "PC1", "schermo_elementi", {}, {"ok": True, "testo": "Adesso, finestra «Ludoteca» (usa questi numeri con pc_clicca_elemento):\n(Tabella, colonne: N. | Titolo | Copie)\n1. voce di elenco: 1 | Volpe | 4\n2. voce di elenco: 2 | Pirati a merenda | 1\n8. pulsante: Nuovo gioco...\n9. pulsante: Apri scheda..."})
+d_ = G.detto([({"Titolo": "Pirati a Merenda", "Copie": "3"}, "2 | Pirati a merenda | 1")], lambda r: r["Titolo"], O.elenco_visto._elenco(s2_, "pc_clicca_elemento", {}), stato=s2_)
+fai_ = G.adesso(s2_)
+ver("diventa 3" in d_ and fai_ and fai_[0] == "pc_passi" and [(p["fai"], p["nome"], p.get("testo")) for p in fai_[1]["passi"]] == [("clicca", "2 | Pirati a merenda | 1", None), ("clicca", "Apri scheda...", None), ("scrivi", "Copie", "3")]
+    and "Finche' non e' salvata" in s2_["nota_dopo"], "la scheda che c'era gia': aperta dall'app, con le copie giuste", fai_)
+ver(G.adesso(s2_) is None, "una volta sola")
+G.detto([({"Titolo": "Volpe"}, "1 | Volpe | 4")], lambda r: r["Titolo"], O.elenco_visto._elenco(s2_, "pc_clicca_elemento", {}), stato=s2_)
+ver(G.adesso(s2_) is None, "se la lettera non dice quante, la apre l'AI e guarda")
 O.elenco_visto.segna(s_, "PC1", "schermo_elementi", {}, {"ok": True, "testo": "Adesso, finestra «Scheda n. 7» (usa questi numeri con pc_clicca_elemento):\n1. campo di testo: Titolo (contiene «Pirati a merenda»)\n2. campo di testo: Copie (contiene «1»)\n3. pulsante: Salva"})
 d_ = G.fermo(s_, "pc_scrivi_testo", {"nome": "Copie", "numero": 2, "testo": "2"})
 ver(d_.startswith("NON SCRITTO") and '"testo": "3"' in d_ and G.fermo(s_, "pc_scrivi_testo", {"nome": "Copie", "numero": 2, "testo": "2"}) == "" and G.fermo(s_, "pc_scrivi_testo", {"nome": "Copie", "numero": 2, "testo": "3"}) == "", "scrive solo quelle nuove: glielo dice una volta", d_)
