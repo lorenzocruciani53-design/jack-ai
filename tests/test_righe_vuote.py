@@ -40,4 +40,15 @@ ver(V.dove({}, "pc_foglio", {**A, "righe": PIENE}, CHI) == "", "righe piene: si 
 ver(V.dove({}, "pc_foglio", {**A, "righe": VUOTE[:1]}, CHI) == "", "una riga sola: si scrive")
 for t in ("Aggiungi al foglio soci.xlsx dieci righe vuote, da 11 a 20", CHI + " Quelle senza scheda lasciale vuote, le righe vuote le riempio io", "Nel foglio dei turni aggiungi i giorni da lunedì a venerdì, i nomi li metto io"):
     ver(V.dove({}, "pc_foglio", A, t) == "", f"le vuole cosi': {t[-50:]}")
+# ---- le schede sono in una cartella dentro quella (27/12/2026, con un'AI vera: le righe erano rimaste vuote)
+nuovo()
+(li / "Schede").mkdir()
+for n in (3, 4):
+    (li / f"scheda posto {n}.txt").rename(li / "Schede" / f"scheda posto {n}.txt")
+_r, volte = H.jack(CHI.replace("lì accanto", "lì accanto, in Schede"), [("pc_foglio", {"file": F["file"], "che": "guarda"})], [("pc_foglio", {**F, "righe": VUOTE})], [("pc_foglio", {**F, "righe": PIENE})], "Ho aggiunto le due barche.")
+detto = [str(m.get("content")) for v in volte for m in v if m.get("role") == "tool"]
+ver(any("NON SCRITTO ANCORA" in d and "Gabbianella" in d and "Libeccio" in d for d in detto), "le schede in una cartella accanto si aprono lo stesso", [d[:500] for d in detto])
+DUE = "Documenti/Barche: 2 cartelle, 1 file.\n- Foto/\n- Schede/\n- Vecchie/ (vuota)\n- barche.xlsx — 5 KB"
+for t, che in (("sono in Schede", "B/Schede"), ("sono lì accanto", ""), ("in Foto e in Schede", "")):
+    ver(V.dentro("B", DUE, t) == che, f"due cartelle, «{t}»: {che or 'non si sa'}", V.dentro("B", DUE, t))
 H.fine()

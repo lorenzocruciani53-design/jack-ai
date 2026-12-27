@@ -45,6 +45,16 @@ def dove(stato: dict, nome: str, a: dict, chiesto) -> str:
     return li
 
 
+_UNA_CARTELLA = re.compile(r"(?m)^- ([^\n/]{1,80})/(?! \(vuota\))")
+
+
+def dentro(li: str, testo: str, chiesto) -> str:
+    """«Le schede degli altri sono li' accanto, in Schede»: accanto al foglio c'e' solo la cartella. Quella che ha detto lui; se non ne ha detta nessuna, l'unica. "" = non si sa quale."""
+    tutte, detto = _UNA_CARTELLA.findall(str(testo or "")[:20_000])[:200], liscio(str(chiesto or "")[:6000])
+    sue = [c for c in tutte if re.search(rf"(?<!\w){re.escape(liscio(c))}(?!\w)", detto)]
+    return f"{li}/{(sue or tutte)[0]}" if len(sue or tutte) == 1 else ""
+
+
 def quali(stato: dict, li: str, a: dict) -> list[str]:
     suo = liscio(_foglio(a)[1])
     c = stato[mai_aperti.CHIAVE][li]

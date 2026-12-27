@@ -201,7 +201,9 @@ def subito(stato: dict) -> tuple[str, dict] | None:
     if _tocca_adesso(stato, ("pc_file_cambia", {"azione": "sposta"})) and (divisi := divisa_dall_app.adesso(stato)):   # la cartella e' gia' divisa, e quelli sicuri si spostano adesso: messaggio() li prende tutti da qui (26/12/2026)
         stato["da_fare_lei"], stato["divisi_adesso"] = [*(c for c in stato.get("da_fare_lei") or [] if not _sposta(c)), *divisi], divisi
         return divisi[0]
-    from . import pezzi_per_prezzo   # solo qui: si appoggia a questo
+    from . import nomi_da_dentro, pezzi_per_prezzo   # solo qui: si appoggiano a questo
+    if _tocca_adesso(stato, ("pc_file_cambia", {"azione": "rinomina"})) and (nomi := nomi_da_dentro.adesso(stato)):   # letti i documenti, i nomi li ha gia' composti l'app: li mette adesso (27/12/2026)
+        return nomi
     fai = _pagine_dell_elenco(stato) or _i_documenti(stato) or _il_foglio(stato) or pezzi_per_prezzo.da_leggere(stato, estranei.chiesto(stato))
     return None if not fai or fai in stato.setdefault("fatte_dall_app", []) else fai
 

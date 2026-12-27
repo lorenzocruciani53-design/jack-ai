@@ -1150,6 +1150,24 @@ def promesse(fatto: dict) -> list[tuple[str, dict]]:
     return [("pc_file_cambia", _chiamata(fatto))] if fatto["vale"] and fatto["nomi"] and not (fatto["solo"] or fatto["da_vedere"] or fatto.get("prima")) else []
 
 
+_UN_ALTRO_LAVORO = re.compile(r"\b(?:copi[ae]\w{0,3}|duplica\w{0,3}|original[ei]|backup|cop(?:y|ies)|kopie\w?)\b", _I)
+
+
+def adesso(stato: dict) -> tuple[str, dict] | None:
+    """La cartella e' letta e i nomi sono composti: li mette l'app, senza richiederlo all'AI. Provando con un'AI vera (27/12/2026): ha scritto «ecco i nuovi nomi che ho dato», e non aveva rinominato niente."""
+    from . import la_vuole_adesso   # solo qui: si appoggia a in_ordine, come questo
+    chiesto, detto = estranei.chiesto_da_lui(stato), estranei._richiesta(stato)
+    if "pc_file_cambia" not in str(stato.get("nomi_attivi") or "") or not stato.get("nomi_di_dentro") or "rinomina" in (stato.get("fatto_ai_file") or ()) or not forma(chiesto) or not e_solo_questo(chiesto) or _UN_ALTRO_LAVORO.search(chiesto):
+        return None
+    if estranei.solo_leggere(stato) or la_vuole_adesso.aspetta(stato) or not stato.get("richiesta_intera") and estranei._un_seguito(detto) and not forma(detto) and not la_vuole_adesso._VIA_LIBERA.match(liscio(detto)):
+        return None
+    for fatto in stato["nomi_di_dentro"].values():
+        if (fai := promesse(fatto)) and _e_questa(chiesto, fatto["cartella"], fatto["forma"]) and not fatto.get("messi"):
+            fatto["messi"] = True
+            return fai[0]
+    return None
+
+
 _DELLA = re.compile(r"\s(?:(?:d(?:i|el|ella|ello|ei|egli|elle|al|alla)|of|from|vom?|der|du|des?)\s{1,3}|dell['’]\s{0,2})(?:(?:classe|mese|anno|ditta|cliente|class|month|year|klasse)\s{1,3}(?:d(?:i|el)\s{1,3})?)?(?P<x>[^\W_][^\s,.;:!?()«»\"]{1,24})", _I)
 
 
