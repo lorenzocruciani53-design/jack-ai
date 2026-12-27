@@ -24,7 +24,7 @@ RESTA = "RESTA"
 _NON_SO = "?"
 
 _COSE = re.compile(r"\b(?:file|cartel\w|fot[oi]\w*|imagin\w|document\w|pdf|word|excel|scansion\w|modul[oi]|ricevut\w|scontrin\w|fat[ut]+r\w|contrat\w|bolet\w|video|audio|registrazion\w|spartit\w|verbal\w|disegn\w|relazion\w|tesi|curriculum|desktop|scaricat\w|download|"
-                   r"scrivania|compit\w|ricet\w|map[ae]|model\w|schem\w|lavor\w|atestat\w|certificat\w|preventiv\w|leter\w|apunti|dispens\w|libr\w|ebok|brani|canzon\w|roba|carte|allegat\w|bol[ae]|esami|refert\w|ordini|pratiche|locandin\w|volantin\w|slide|present\w+|elaborat\w|progeti)\b")
+                   r"scrivania|resocont\w|rendicont\w|sched[ae]|perizi\w|compit\w|ricet\w|map[ae]|model\w|schem\w|lavor\w|atestat\w|certificat\w|preventiv\w|leter\w|apunti|dispens\w|libr\w|ebok|brani|canzon\w|roba|carte|allegat\w|bol[ae]|esami|refert\w|ordini|pratiche|locandin\w|volantin\w|slide|present\w+|elaborat\w|progeti)\b")
 _CRITERIO = r"(?:an[on]\w*|mes[ei]|stagion\w|tip[oi]|gener[ei]|client\w|fornitor\w|person\w|paes[ei]|cit\w*|class[ei]|clas[ei]|materi\w|argoment\w|autor\w|dat[ae]|giorn\w|progeto|progeti|cantier\w|categori\w|nome|cognome|famili\w|squadr\w|event\w|viagi\w|fase|fasi|formato|lingu\w|temi|tema|repart\w|allievo|alliev\w|alunn\w|corso|corsi|"
 _CRITERIO += r"dipendent\w|operai\w|soci\w?|stanz\w|cas[ae]|condomin\w|animal\w|paziente|pazienti|artista|artisti|album|strument\w|colore|colori|misura|dimension\w|grandeza|spesa|spese|voce|voci|figli\w|citta)"
 _CARTELLE_PER = re.compile(rf"\b(?:soto)?cartel\w,? (?:\w+ ){{0,3}}?(?:per|a) (?:ogni|ognun\w|ciascun\w|{_CRITERIO})\b|\b(?:una|uno) (?:cartela )?(?:divers\w |separat\w |nuov\w )?(?:per|a) (?:ogni|ognun\w|ciascun\w)\b|\bper (?:ogni|ciascun\w|ognun\w) (?:\w+ ){{1,3}}?(?:una|la sua|una sua) (?:soto)?cartela\b")
@@ -79,10 +79,15 @@ _MISCHIATI = re.compile(r"(?i)\b(?:mischiat\w|mescolat\w|insieme|mucchio|confusi
 _UN_FILE_NUOVO = re.compile(r"(?i)\b(?:fai|fam+i|crea\w*|prepara\w*|scriv\w*) (?:\w+ ){0,3}?(?:un|uno|una) (?:file|document\w|fogli\w|lettera|testo|cartellin\w)\b")
 
 
+# «Una cartella per ogni negozio, coi suoi resoconti»: non le vuole vuote (27/12/2026)
+_COL_SUO_DENTRO = re.compile(r"(?i)\bcartell\w{1,5} (?:per|a) (?:ogni|ognun\w|ciascun\w)\b[^.;:!?\n]{0,60}?(?:\bco(?:i|n i|n le|n gli|lle|gli) (?:suoi|sue|propri|proprie)\b|\bcon (?:dentro|tutt[iaeo])\b)")
+_LI_METTE_LUI = re.compile(r"(?i)\bl[ie] (?:metto|sposto|sistemo|divido|infilo) (?:poi |dopo )?(?:io|da sol[oa])\b")
+
+
 def _solo_le_cartelle(chiesto: str) -> bool:
-    if _UN_FILE_NUOVO.search(chiesto[:6000]) and not _LI_MUOVE.search(chiesto[:6000]):
+    if _LI_METTE_LUI.search(chiesto[:6000]) or _UN_FILE_NUOVO.search(chiesto[:6000]) and not _LI_MUOVE.search(chiesto[:6000]):
         return True
-    if _MISCHIATI.search(chiesto[:6000]):
+    if _MISCHIATI.search(chiesto[:6000]) or _COL_SUO_DENTRO.search(chiesto[:6000]):
         return False
     senza = re.sub(r"(?i)\bmett?i(?:mi|ci)? (?:dentro |(?:\w+ ){0,4}?(?<!\bin )(?<!\bdentro ))(?:una|un'altra|due|tre|\d{1,2}) (?:sotto)?cartell[ae]\b|"
                    r"\bmett?i(?:mi|ci)? (?:la|il|lo|un|una|quest[oa]|quel|quell[oa]) (?:\w+ ){1,2}?(?:in|dentro) (?:una|un'altra) (?:sotto)?cartella\b(?! (?:per|a) (?:ogni|ciascun|ognun))", " ", chiesto[:6000])
