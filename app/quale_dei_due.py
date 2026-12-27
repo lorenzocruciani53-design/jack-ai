@@ -15,7 +15,7 @@ from __future__ import annotations
 import difflib
 import re
 
-from . import conti_detti, controllo_finale, date_campo, elenco_visto, guarda_sul_sito, pc_pagina, quando_detto
+from . import alle_italiano, conti_detti, controllo_finale, date_campo, elenco_visto, guarda_sul_sito, pc_pagina, quando_detto
 from .quale_riga import liscio
 
 _I = re.IGNORECASE
@@ -224,7 +224,7 @@ def _dice_quale(chiesto: str, tutto: str, nome: set[str], stessa: bool) -> bool:
     if stessa:
         return bool(_TUTTI.search(liscio(chiesto[:4000])) or _QUALE_LO_DICE.search(liscio(chiesto[:4000])) or
                     re.search(r"\b(?:gli|i|le|dei|degli|delle|the|die|les|los|las|os|as)\s{1,3}\w{3,20}(?:\s{1,3}\w{3,20}){0,2}\s{1,3}(?:di|del|della|dei|of|von|vom|de|do|da)\b", chiesto, _I))   # «segna consegnati gli ordini di Rossi»: tutti
-    testo = re.sub(r"\s+", " ", liscio(tutto[:4000]))
+    testo = re.sub(r"\s+", " ", alle_italiano.senza(liscio(tutto[:4000])))
     # «Tutti i licei della zona», e nell'elenco c'e' scritto «Liceo»: li vuole tutti (25/12/2026)
     forme = "|".join(re.escape(p[:-1]) + r"\w{1,2}" for p in sorted(nome) if len(p) >= 5)
     if forme and re.search(rf"\b(?:tutt[ie]|ogni|ciascun\w?|all|every|each|alle|jede\w?|tous|toutes|chaque|todos|todas|cada)(?: (?:i|gli|le|the|die|les|los|las|os|as))? (?:\w{{2,14}} )?(?:{forme})\b", testo):

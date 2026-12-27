@@ -12,7 +12,7 @@ from __future__ import annotations
 import json
 import re
 
-from . import nomi_da_esempio, scritte_foto
+from . import alle_italiano, nomi_da_esempio, scritte_foto
 from .quale_riga import liscio
 
 QUANTI, _TESTO, _SI = 12, 6000, re.IGNORECASE
@@ -256,7 +256,7 @@ def mancano(stato: dict, chiesto, scritto: str) -> str:
     insieme = _senza_riassunti(list({t: (d, t) for d, t in max(per_cartella.values(), key=len, default=[])}.values()))   # lo stesso documento letto due volte conta una volta
     if not 3 <= len(insieme) <= QUANTI or not isinstance(scritto, str) or len(scritto) < 20 or not _TABELLA.search(c):
         return ""
-    if not _TUTTI.search(c) and not any(_CIFRE.get(p) == len(insieme) or p == str(len(insieme)) for p in re.findall(r"\w+", c.lower())):
+    if not _TUTTI.search(alle_italiano.senza(c)) and not any(_CIFRE.get(p) == len(insieme) or p == str(len(insieme)) for p in re.findall(r"\w+", c.lower())):
         return ""
     # nel foglio «2030-10-09», nel documento «09/10/2030»: diceva che due attestati mancavano, e c'erano. Il foglio finito e' stato rifatto cinque volte (27/12/2026)
     girate = " ".join(f"{m[3]}/{m[2]}/{m[1]}" for m in re.finditer(r"(?<!\d)((?:19|20)\d\d)-(\d\d)-(\d\d)(?!\d)", scritto[:200_000])) + " " + " ".join(

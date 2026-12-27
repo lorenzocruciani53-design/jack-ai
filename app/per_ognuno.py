@@ -11,7 +11,7 @@ from __future__ import annotations
 import json
 import re
 
-from . import campi_della_scheda, col_suo_nome, come_nel_foglio, del_gruppo, durate, elenco_visto, estranei, fine_lavoro, gia_in_elenco, ha_risposto, numeri_del_documento, passi_pc, pc_pagina, quanto_in_tutto, rimaste_fuori
+from . import alle_italiano, campi_della_scheda, col_suo_nome, come_nel_foglio, del_gruppo, durate, elenco_visto, estranei, fine_lavoro, gia_in_elenco, ha_risposto, numeri_del_documento, passi_pc, pc_pagina, quanto_in_tutto, rimaste_fuori
 from .quale_riga import liscio
 
 NOME = "pc_ognuno"
@@ -338,7 +338,7 @@ def pronta(stato: dict, chiesto, esito) -> str:
     """Sotto a un modulo, quando le cose da metterci sono tante: la chiamata che le registra tutte, coi nomi veri dei campi. Una per una un'AI ha registrato solo quella da saltare, e si e' fermata li'
     (25/12/2026). Una volta per modulo."""
     detto, elenco = liscio(str(chiesto or ""))[:3000], (stato.get("elenchi_pc") or {}).get(stato.get("elenco_davanti")) or {}
-    if not elenco or not _TANTE.search(detto) or not _METTE.search(detto) or str(esito).startswith(_NON_ANDATO):
+    if not elenco or not _TANTE.search(alle_italiano.senza(detto)) or not _METTE.search(detto) or str(esito).startswith(_NON_ANDATO):
         return ""
     campi = {v[1]: v[0] for v in elenco.values() if v[0] in ("campo di testo", "area di testo", "menu a tendina", "casella") and 1 < len(v[1]) <= 60 and not _NON_DATI.search(liscio(v[1]))}
     pulsanti = [v[1] for v in elenco.values() if v[0] == "pulsante" and _REGISTRA.match(liscio(v[1]))]

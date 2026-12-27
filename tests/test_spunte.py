@@ -241,4 +241,28 @@ for casella, frase, via in (
         ('Conferma via sms', 'togli la newsletter e conferma via sms', False),
 ):
     ver(S.non_la_vuole(casella, frase) is via, f"«{casella}» {'non la vuole' if via else 'non e da togliere'}: «{frase}»")
+
+# la scheda era giusta e salvata: letta male la frase finale, l'app ha fatto togliere «Senza frutta secca» a un bambino (AI vera, 27/12/2026)
+from app import alle_italiano as A  # noqa: E402
+RIVA = "La mamma di Matteo Riva, quello di seconda A, ci ha detto che abbiamo sbagliato la dieta: non è allergico alle uova, è il latte che non può prendere. Sistema la sua scheda nel programma della mensa, il resto va bene così."
+DIETE = ["senza latte", "senza uova", "senza frutta secca", "senza glutine"]
+for detto in ('la dieta ora è "Senza latte, Senza frutta secca" (invece di "Senza uova, Senza frutta secca").', "Adesso ha «Senza latte» e «Senza frutta secca» al posto di «Senza uova» e «Senza frutta secca».", "It now has Senza latte, Senza frutta secca instead of Senza uova, Senza frutta secca"):
+    d_ = S.dette(detto, DIETE)
+    ver(d_.get("senza frutta secca") is not False and d_.get("senza uova") is False, f"la frutta secca c'e' ancora: «{detto[:60]}»", d_)
+giusta = {"spunte_salvate": [{"senza latte": ("Senza latte", True), "senza uova": ("Senza uova", False), "senza frutta secca": ("Senza frutta secca", True)}]}
+ver(S.manca(giusta, 'Ho sistemato la scheda: la dieta ora è "Senza latte, Senza frutta secca" (invece di "Senza uova, Senza frutta secca").', RIVA) == "", "la scheda e' giusta: non si dice niente")
+EL_ = {1: ("casella", "Senza latte", "spuntata"), 2: ("casella", "Senza uova", "spuntata"), 3: ("casella", "Senza frutta secca", "spuntata"), 4: ("pulsante", "Salva scheda", "")}
+chi_ = ("schermo", "", "Mensa")
+st_ = {**giusta, "elenchi_pc": {chi_: EL_}, "elenco_davanti": chi_}
+no_ = S.manca(st_, "Ho tolto «Senza frutta secca».", RIVA)
+ver("NON cambiarla" in no_ and "pc_passi" not in no_ and not st_.get("da_fare_lei"), "l'utente non ne ha parlato: nessuna chiamata pronta per toglierla", no_)
+uova_ = {**st_, "spunte_salvate": [{"senza uova": ("Senza uova", True)}]}
+ver("pc_passi" in S.manca(uova_, "Ho tolto «Senza uova».", RIVA), "delle uova invece si': la chiamata resta", S.manca(uova_, "Ho tolto «Senza uova».", RIVA))
+# e «Salva» con la frutta secca tolta si ferma: «alle uova» veniva letto come il tedesco «alle», tutte
+d_ = _D._piano(RIVA)
+ora_ = {**EL_, 2: ("casella", "Senza uova", "non spuntata"), 3: ("casella", "Senza frutta secca", "non spuntata")}
+ver(S.cambiate({"caselle_com_erano": {chi_: {"senza latte": False, "senza uova": True, "senza frutta secca": True}}}, chi_, ora_, d_, {"Senza latte", "Senza uova"}) == ["Senza frutta secca"], "tolta una casella di cui non ha parlato: si ferma prima di salvare")
+for detto, resta in (("non è allergico alle uova", False), ("manda tutto alle nove, che poi esco", False), ("il pane all'aglio", False), ("Bitte alle Dateien umbenennen und speichern", True), ("rename all files", True), ("alle Fotos", True), ("mark all of them", True), ("the album, all in order", True)):
+    ver(bool(__import__("re").search(r"\b(?:all|alle)\b", A.senza(detto))) is resta, f"«{detto}»: {'tutte' if resta else 'non vuol dire tutte'}", A.senza(detto))
+ver(A.senza(None) == "" and A.senza("a" * 50000 + " alle " * 9000), "niente e testi enormi")
 esci()

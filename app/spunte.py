@@ -9,7 +9,7 @@ from __future__ import annotations
 import json
 import re
 
-from . import pc_pagina, si_puo_avere
+from . import alle_italiano, pc_pagina, si_puo_avere
 
 _DICE_DI_NO = re.compile(r"^(?:senza|niente|no|without|sin|sans|ohne|sem)\s+(?P<x>[^\n]{3,60})$")
 _LIBERO = re.compile(r"^(?P<x>[^\n]{3,40}?)[ -]?(?:free|frei)$")
@@ -188,7 +188,7 @@ def cambiate(stato: dict, chi: tuple, elenco: dict, detto, nominate) -> list[str
     """Le caselle che non sono piu' com'erano, e di cui l'utente non ha parlato: provando a farne tornare sette Jack ha tolto la zucca e messo i broccoli (26/12/2026).
     [] = tutto come prima, o la richiesta riguarda anche le altre («tutte tranne…», «scegli tu»), o di caselle non parla per niente."""
     erano = (stato.get("caselle_com_erano") or {}).get(chi) or {}
-    if not erano or not isinstance(detto, str) or not nominate or _TANTE.search(_UGUALE.sub(" ", detto)):
+    if not erano or not isinstance(detto, str) or not nominate or _TANTE.search(alle_italiano.senza(_UGUALE.sub(" ", detto))):
         return []
     fuori = []
     for n, (nome, si) in _caselle(elenco).items():
@@ -196,6 +196,16 @@ def cambiate(stato: dict, chi: tuple, elenco: dict, detto, nominate) -> list[str
             continue
         fuori.append(nome)
     return fuori
+
+
+_AL_POSTO = re.compile(r"\b(?:invece (?:di|del\w{0,2}|che)|al posto (?:di|del\w{0,2})|prima (?:era\w*|c'era\w*|aveva)|instead of|rather than|statt|anstatt|anstelle|au lieu d\w{0,2}|en (?:vez|lugar) de|em vez d\w)\b[^()\n]{0,200}")
+
+
+def _com_era(frase: str, posti: list) -> list:
+    """«Senza latte, Senza frutta secca (invece di Senza uova, Senza frutta secca)»: la seconda «Senza frutta secca» racconta com'era, e la frutta secca c'e' ancora. Presa per tolta, l'app l'ha fatta togliere davvero (AI vera, 27/12/2026)."""
+    vecchi = [m.span() for m in _AL_POSTO.finditer(frase)]
+    era = [p for p in posti if any(da <= p[0] < a for da, a in vecchi)]
+    return [p for p in posti if p not in era or not any(q[2] == p[2] and q not in era for q in posti)] if era else posti
 
 
 def dette(risposta, nomi) -> dict[str, bool]:
@@ -208,7 +218,7 @@ def dette(risposta, nomi) -> dict[str, bool]:
             posti += [(m.start(), m.end(), n) for m in re.finditer(rf"(?<!\w){re.escape(n)}(?!\w)", frase) if not any(da < m.end() and m.start() < a for da, a, _n in posti)]
         if not posti or _NON_FATTA.search(frase):
             continue
-        posti.sort()
+        posti = _com_era(frase, sorted(posti))
         ultima, usato = None, 0
         for i, (da, a, n) in enumerate(posti):
             prima, dopo = frase[max(usato, posti[i - 1][1] if i else 0):da], frase[a:posti[i + 1][0] if i + 1 < len(posti) else len(frase)]
@@ -267,14 +277,23 @@ def rimettile(stato: dict, quali: list[tuple[str, bool]]) -> dict | None:
             "passi": [*({"fai": "clicca", "nome": f"{tipi.get(n, 'casella')}: {n}"} for n in storte), {"fai": "clicca", "nome": f"pulsante: {bottone}"}]}
 
 
+def _ne_ha_parlato(nome, chiesto) -> bool:
+    from . import dato_rimasto   # solo qui: si appoggia a questo
+    detto = pc_pagina.piano(chiesto[:6000]) if isinstance(chiesto, str) else ""
+    return dato_rimasto._nominata(nome, detto) or di_pubblicita(nome, detto) or la_vuole(nome, chiesto) is not None
+
+
 def manca(stato: dict, risposta, chiesto) -> str:
     """Prima di rispondere: dice di aver spuntato (o tolto) una casella, e non e' cosi'. "" = e' vero, o non se ne parla."""
     if not (no := smentite(stato, risposta)[:4]):
         return ""
     storie = ", ".join(f"«{n[:50]}» " + ("non e' spuntata, e tu stai per dire che lo e'" if come else "e' ancora spuntata, e tu stai per dire di averla tolta") for n, come in no)
-    a = rimettile(stato, no)
-    if a and all((la_vuole(n, chiesto) if di_che(n) else None) in (None, come) for n, come in no):
-        if all(la_vuole(n, chiesto) is come for n, come in no):   # l'ha chiesto lui, proprio cosi': se l'AI non lo fa, lo fa l'app
+    sue = [(n, come) for n, come in no if _ne_ha_parlato(n, chiesto)]
+    if not sue:   # nessuno gliel'ha chiesto: la chiamata pronta la farebbe cambiare davvero
+        return f"NON E' VERO, l'ho riletto adesso: {storie}. L'utente di questo non ha parlato: NON cambiarla, lasciala com'e'. Rispondi di nuovo, dicendo com'e' davvero."
+    a = rimettile(stato, sue)
+    if a and all((la_vuole(n, chiesto) if di_che(n) else None) in (None, come) for n, come in sue):
+        if all(la_vuole(n, chiesto) is come for n, come in sue):   # l'ha chiesto lui, proprio cosi': se l'AI non lo fa, lo fa l'app
             from . import al_posto_suo   # solo qui: si appoggia a questo
             al_posto_suo.promessa(stato, [("pc_passi", a)], righe=True)
         return f"NON E' VERO, l'ho riletto adesso: {storie}. Mettila a posto ora: pc_passi con {json.dumps(a, ensure_ascii=False)}. Se l'utente non l'ha chiesto, lasciala com'e' e di' com'e' davvero."
