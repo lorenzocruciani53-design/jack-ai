@@ -1058,8 +1058,8 @@ class Pagina:
 
     async def clic(self, x, y):
         if self.dito:
-            await self.s.manda("Input.dispatchTouchEvent", type="touchStart", touchPoints=[{"x": x, "y": y}])
-            await self.s.manda("Input.dispatchTouchEvent", type="touchEnd", touchPoints=[])
+            # tutti e due insieme: aspettando la risposta al primo, su un computer lento diventa una pressione lunga, e non preme niente
+            await asyncio.gather(self.s.manda("Input.dispatchTouchEvent", type="touchStart", touchPoints=[{"x": x, "y": y}]), self.s.manda("Input.dispatchTouchEvent", type="touchEnd", touchPoints=[]))
             return
         for tipo in ("mouseMoved", "mousePressed", "mouseReleased"):
             await self.s.manda("Input.dispatchMouseEvent", type=tipo, x=x, y=y, button="none" if tipo == "mouseMoved" else "left", clickCount=0 if tipo == "mouseMoved" else 1)

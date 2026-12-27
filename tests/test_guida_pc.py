@@ -305,11 +305,11 @@ class Utente:
             await self.manda("Input.dispatchMouseEvent", {"type": t, "x": x * k, "y": y * k, "button": "none" if t == "mouseMoved" else "left", "clickCount": 0 if t == "mouseMoved" else 1})
 
     async def clic_a_parte(self, scritta, come):
-        """Con Ctrl, con la rotella, o dal menu del tasto destro («Apri link in un'altra scheda», che qui si fa a mano)."""
+        """Con Ctrl (sul Mac Comando), con la rotella, o dal menu del tasto destro («Apri link in un'altra scheda», che qui si fa a mano)."""
         x, y = await self.dove(scritta)
         k, tasto = pc_browser._MANI[f"m{self.mano}"]["scala"], {"ctrl": "left", "rotella": "middle", "menu": "right"}[come]
         for t in ("mouseMoved", "mousePressed", "mouseReleased"):
-            await self.manda("Input.dispatchMouseEvent", {"type": t, "x": x * k, "y": y * k, "button": "none" if t == "mouseMoved" else tasto, "modifiers": 2 if come == "ctrl" else 0, "clickCount": 0 if t == "mouseMoved" else 1})
+            await self.manda("Input.dispatchMouseEvent", {"type": t, "x": x * k, "y": y * k, "button": "none" if t == "mouseMoved" else tasto, "modifiers": (4 if sys.platform == "darwin" else 2) if come == "ctrl" else 0, "clickCount": 0 if t == "mouseMoved" else 1})
         if come == "menu":
             await asyncio.sleep(1.5)
             await self.filo.manda("Target.createTarget", {"url": await self.js("[...document.links].find((a)=>a.innerText.trim()===%s).href" % json.dumps(scritta)), "background": True})
