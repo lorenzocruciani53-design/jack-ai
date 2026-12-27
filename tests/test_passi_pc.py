@@ -489,6 +489,9 @@ ver(_E.intendi(st, "pc_browser_clicca", {"mano": 1, "nome": "3", "numero": 6}) =
 ver(_E.intendi(st, "pc_browser_clicca", {"mano": 1, "nome": "3"})[1].get("nome") == "Quote e sconti", "«3» senza la voce resta la voce 3 dell'elenco", _E.intendi(st, "pc_browser_clicca", {"mano": 1, "nome": "3"}))
 ver(_E.intendi(st, "pc_browser_clicca", {"mano": 1, "nome": "9", "numero": 6})[0] == "pc_browser_clicca", "una voce che non c'e' non si sceglie")
 
+ver(_E.intendi(davanti_(MODULO_), "pc_browser_clicca", {"mano": 1, "nome": "In quanti siete?", "numero": 6, "spiegazione": "Sceglie 3 dalla tendina"})[1].get("testo") == "3", "«sceglie 3 dalla tendina»: la sceglie", _E.intendi(davanti_(MODULO_), "pc_browser_clicca", {"mano": 1, "nome": "In quanti siete?", "numero": 6, "spiegazione": "Sceglie 3 dalla tendina"}))
+ver(_E.intendi(davanti_(MODULO_), "pc_browser_clicca", {"mano": 1, "nome": "In quanti siete?", "numero": 6, "spiegazione": "Scelgo fra 2 e 3"})[0] == "pc_browser_clicca", "due voci nominate: non si indovina")
+
 # «clicca 13, Cerca un titolo», «scrivi 13», senza il nome: e' lo stesso campo, anche se i numeri intanto sono cambiati (27/12/2026)
 import asyncio as _aio  # noqa: E402
 from app import passi_pc as _P  # noqa: E402

@@ -597,6 +597,12 @@ def intendi(stato: dict, nome: str, argomenti: dict, dopo: dict | None = None) -
             a.pop("mi_aspetto", None)
         if tipo == "menu a tendina" and not testo and dopo and suo:   # «clicca Corso», e subito dopo «clicca Ceramica»: la tendina si apre solo per sceglierla
             testo = next((x for x in scelte(stato, nome, a).get(pc_pagina.piano(suo)) or [] if pc_pagina.piano(x) == pc_pagina.piano(dopo.get("nome")) != ""), "")
+        if tipo == "menu a tendina" and not testo and suo:   # «Sceglie 3 dalla tendina»: la voce l'ha detta spiegando il clic (27/12/2026)
+            spiega = f" {pc_pagina.piano(re.sub(r'[^\w]+', ' ', str(a.get('spiegazione') or '')[:200]))} "
+            nel_nome = f" {pc_pagina.piano(re.sub(r'[^\w]+', ' ', suo))} "
+            dette = [x for x in scelte(stato, nome, a).get(pc_pagina.piano(suo)) or [] if (p := pc_pagina.piano(re.sub(r"[^\w]+", " ", x)).strip()) and f" {p} " in spiega and f" {p} " not in nel_nome]
+            if len(dette) == 1 and re.search(r" (?:sceg\w*|selezion\w*|imposto?|mett\w*|choose|select|pick|set|wahl\w*|choisi\w*|elij\w*|escolh\w*) ", spiega):
+                testo = dette[0]
         if tipo in SI_SCRIVE and testo and pc_pagina.piano(testo) != pc_pagina.piano(suo):
             a = {k: v for k, v in a.items() if k not in ("doppio", "tasto", "acceso", "voce")}
             a["testo"] = testo if tipo != "menu a tendina" else pc_pagina.voce_detta([*(scelte(stato, nome, a).get(pc_pagina.piano(suo)) or []), dentro], testo, suo) or testo
