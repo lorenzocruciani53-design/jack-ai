@@ -18,7 +18,7 @@ import itertools
 import json
 import re
 
-from . import di_quale_documento, documenti, entro_quando, nessuno_fuori, numeri_in_ordine, ordine_chiesto
+from . import di_quale_documento, documenti, entro_quando, nessuno_fuori, numeri_in_ordine, ordine_chiesto, tabelle_scritte
 from .di_chi_e import _FOGLI, _NON_NOMI
 from .in_quale_cartella import _NOMI, _PRIMA_IL_COGNOME
 from .quale_riga import liscio
@@ -514,9 +514,36 @@ def _titolo(argomenti: dict) -> str:
     return str(argomenti.get("titolo") or "Foglio")[:80]
 
 
+_CALCOLA = re.compile(r"\b(?:calcol\w*|promemoria|avvis\w*|ricorda\w*|(?:giorn[oi]|settiman[ae]|mes[ei]|ann[oi]) (?:prima|dopo)|turni|rate|appuntament\w*|remind\w*)\b", re.I)
+
+
+def date_mai_lette(stato: dict, chiesto: str, argomenti: dict, oggi: datetime.date) -> str:
+    """Sette attestati letti, e nel foglio sette scadenze che non stavano in nessuno: se le era inventate (27/12/2026). Se la maggior parte delle date non e' ne' nei documenti ne' nella richiesta non si crea, e
+    gli si rimette davanti che cosa c'e' scritto. Due volte al massimo; chi deve calcolarle («un promemoria un mese prima») no."""
+    letti = _letti(stato)
+    if len(letti) < 3 or stato.get("date_mai_lette", 0) >= 2 or _CALCOLA.search(chiesto[:6000]):
+        return ""
+    solo = lambda t: {g for r in str(t)[:60_000].splitlines()[:600] for _da, g, _f in numeri_in_ordine._date(r, oggi)}  # noqa: E731
+    scritto = [str(argomenti.get("testo") or ""), *(" ".join(str(c) for c in r) for _n, rr in documenti._i_fogli("", copy.deepcopy(argomenti.get("fogli")), copy.deepcopy(argomenti.get("tabella")), None) for r in rr),
+               *(str(p.get("testo") or "") for p in tabelle_scritte.parti(argomenti.get("sezioni"))[:60])]
+    dette = solo("\n".join(scritto)) - {oggi}
+    if len(dette) < 3:
+        return ""
+    vere = solo(chiesto).union(*(solo(t) for _d, t in letti), *({g} for _d, t in letti if (g := entro_quando.di(t, oggi))))
+    false = sorted(dette - vere)
+    if len(vere) < 2 or len(false) * 2 < len(dette) or len(false) < 2:
+        return ""
+    stato["date_mai_lette"] = stato.get("date_mai_lette", 0) + 1
+    testi = "\n".join(f"- «{re.split(r'[\\/]', d)[-1]}»: {' / '.join(' '.join(r.split()) for r in t.splitlines() if r.strip())[:420]}" for d, t in letti[:20])
+    return (f"NON CREATO: {len(false)} date su {len(dette)} non sono scritte in nessuno dei documenti letti (per esempio {', '.join(g.strftime('%d/%m/%Y') for g in false[:3])}). Non si inventa niente: rifai la chiamata "
+            f"copiando persone, corsi, importi e date da qui.\n{testi}")
+
+
 def nel_foglio(stato: dict, chiesto, argomenti: dict, oggi: datetime.date | None = None) -> tuple[dict, str, str]:
     """Prima di creare un Excel: (gli argomenti, la nota per l'AI, perche' non si crea ancora)."""
     chiesto, oggi = str(chiesto or ""), oggi or datetime.date.today()
+    if no := date_mai_lette(stato, chiesto, argomenti, oggi):
+        return argomenti, "", no
     if len(stato.get("documenti_letti") or {}) < 3 or documenti.SINONIMI.get(che := str(argomenti.get("formato") or "").strip().lower().lstrip("."), che) != "excel":
         return argomenti, stato.pop("nota_della_lettera", ""), ""
     fogli = [(n, r) for n, r in documenti._i_fogli(str(argomenti.get("titolo") or ""), copy.deepcopy(argomenti.get("fogli")), copy.deepcopy(argomenti.get("tabella")), argomenti.get("sezioni"))]

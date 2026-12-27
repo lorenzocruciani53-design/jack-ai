@@ -391,6 +391,31 @@ def _come_persona(parole: tuple, chiesto_piatto: str, modi: dict[str, int], per_
     return scelto if noti[0] != prima_il_cognome else " ".join([parti[-1], *parti[:-1]] if noti[-1] else [*parti[1:], parti[0]])
 
 
+def una_per_persona(stato: dict, chiesto, a: dict) -> tuple[dict, str]:
+    """(gli argomenti, la nota). «Bruni Marco» e «Marco Bruni», una cartella per ogni persona: sui documenti il nome era scritto in due modi, e le cartelle sono diventate sette invece di quattro (27/12/2026).
+    Quello che poi va in quella tolta va nell'altra."""
+    azione, stesse, chi = a.get("azione"), stato.setdefault("stessa_cartella", {}), lambda n: tuple(sorted(_parole(str(n))))
+    if azione == "crea_cartella" and isinstance(a.get("nomi"), list) and 2 <= len(a["nomi"]) <= 200 and all(isinstance(n, str) for n in a["nomi"]):
+        gruppi: dict[tuple, dict[str, int]] = {}
+        for n in a["nomi"]:
+            if 2 <= len(n.split()) <= 3 and "/" not in n and "\\" not in n:
+                gruppi.setdefault(chi(n), {}).setdefault(" ".join(n.split()), 1)
+        piatta, tolte = liscio(str(chiesto or "")[:6000]), []
+        for k, modi in gruppi.items():
+            if len(modi) > 1 and any(liscio(p) in _NOMI for p in k):
+                resta = _come_persona(k, piatta, modi, True)
+                tolte += [(n, resta) for n in modi if n != resta]
+        if tolte:
+            stesse.update({liscio(n): r for n, r in tolte})
+            nuovi = list(dict.fromkeys(stesse.get(liscio(" ".join(n.split())), n) for n in a["nomi"]))
+            return {**a, "nomi": nuovi}, " (" + "; ".join(f"«{n}» e «{r}» sono la stessa persona: ho fatto solo «{r}»" for n, r in tolte[:12]) + ". I suoi file vanno tutti li'.)"
+    elif azione in ("sposta", "copia") and stesse and isinstance(a.get("in"), str):
+        davanti, barra, ultima = a["in"].replace("\\", "/").rstrip("/").rpartition("/")
+        if r := stesse.get(liscio(" ".join(ultima.split()))):
+            return {**a, "in": davanti + barra + r}, ""
+    return a, ""
+
+
 def controllate(chiesto, dette: dict[str, str], elenco: str = "", testi: dict | None = None) -> dict[str, str]:
     """Le stesse, con i nomi che non si sa da dove vengono cambiati in «?», e lo stesso nome scritto sempre uguale («bruni marco» e «Marco Bruni»)."""
     from . import divisa_dall_app

@@ -5623,6 +5623,9 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
         if azione == "rinomina" and isinstance(a.get("nomi"), list):
             coppie = [da_non_scrivere.nomi_giusti(stato, str(n)) for n in a["nomi"]]
             a["nomi"], in_piu = [n for n, _ in coppie], "".join(dict.fromkeys(nota for _, nota in coppie))
+        if azione in ("crea_cartella", "sposta", "copia"):
+            a, una_sola = in_quale_cartella.una_per_persona(stato, estranei.intera(stato), a)
+            in_piu += una_sola
         if azione == "scrivi":   # «lettera affitto.txt», letta nei Documenti: senza cartella il testo nuovo finiva sul Desktop, e la lettera restava com'era (24/12/2026)
             if isinstance(a.get("file"), (str, list)) and copie_inutili._uno(a):
                 a["file"] = [copie_inutili.nome_pulito(copie_inutili._uno(a))]

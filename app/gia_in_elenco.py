@@ -41,7 +41,12 @@ def c_e_gia(stato: dict, elenco: dict, righe: list[dict]) -> list[tuple[dict, st
     if not righe or not _AVVISA.search(liscio(estranei.intera(stato) or "")[:6000]):
         return []
     viste: dict[str, list[str]] = {}
-    for v in elenco.values():
+    tutti = [elenco, *(e for chi, e in (stato.get("elenchi_pc") or {}).items() if e is not elenco and chi and chi[0] in ("schermo", "browser"))]   # il modulo era gia' aperto, e l'elenco stava nella finestra dietro: li ha registrati tutti e cinque (27/12/2026)
+    viste_gia = set()
+    for v in [v for e in tutti for v in e.values()]:
+        if str(v[1]) in viste_gia:
+            continue
+        viste_gia.add(str(v[1]))
         if v[0] in ("voce di elenco", "riga") and "|" in str(v[1] or ""):
             for cella in str(v[1]).split("|")[:3]:
                 viste.setdefault(liscio(cella).strip(), []).append(" ".join(str(v[1]).split()))
