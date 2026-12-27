@@ -213,8 +213,21 @@ _BASE_JS = r"""(() => {
     if (!CAMPI.includes(t)) return "";
     return piano("value" in el && el.tagName !== "BUTTON" ? el.value : el.innerText).slice(0, 60);
   };
-  // La carta e il codice arrivato per SMS: quasi sempre lo dice il sito, perche' il browser li sappia riempire da solo.
-  const segreto = (el) => /\bcc-|one-time-code/i.test(attr(el, "autocomplete"));
+  // La carta e il codice arrivato per SMS: quasi sempre lo dice il sito, perche' il browser li sappia riempire da solo. Se no il nome che il campo ha nella pagina («otp»), o le caselle da
+  // una cifra messe in fila allo stesso modo. Un menu ancora su «Mese» non ha niente da nascondere: sembrava gia' scelto.
+  const inFila = (el) => {
+    for (let x = su(el), cosi = ":scope > input", i = 0; x && i < 4; x = su(x), cosi = cosi.replace("input", "* > input"), i++) {
+      const n = [...x.querySelectorAll(cosi)].filter((y) => y.maxLength === 1).length;
+      if (n > 3) return n < 9;
+    }
+    return false;
+  };
+  const segreto = (el) => {
+    const v = String(el.value || "");
+    if (el.tagName === "SELECT" && (!v || el.selectedOptions[0]?.disabled || !el.selectedIndex && !(parseInt(v) > 0))) return false;
+    return /\bcc-|one-time-code/i.test(attr(el, "autocomplete")) || el.maxLength === 1 && /^\d$/.test(v) && inFila(el) ||
+      /^(\d|(\d[ -]?){4,8})$/.test(v) && /2fa(?![\da-f]{2})|(^|[^a-z])(otp|sms|mfa)/i.test(`${attr(el, "name")} ${attr(el, "id")}`.replace(/([a-z])([A-Z])/g, "$1 $2"));
+  };
   // Ogni elemento ha il suo numero per sempre: quelli dell'ultimo elenco valgono anche se nel frattempo si e' riletta la pagina.
   // Ogni pagina parte da un numero a caso: quello di una pagina di prima qui non trova niente, invece di trovare un'altra cosa.
   const parte = globalThis.__jackParte || (globalThis.__jackParte = 1e6 * (1 + Math.floor(Math.random() * 1e8)));
@@ -686,6 +699,10 @@ def si_sceglie(voci, dentro="", quanto: int = 220) -> str:
 NASCOSTO = "già scritto, nascosto"
 _CODICE_ARRIVATO = re.compile(r"(?i)\bcod\w*\b.{0,30}\bsms\b|\bsms\b.{0,30}\bcod|\bcodice (?:di |per la )?(?:verifica|autorizza\w+|temporaneo|usa e getta)\b|\b(?:verification|security|authentication|one[- ]time|login) (?:code|pass)|"
                               r"(?:best[äa]tigungs|verifizierungs|sicherheits)code|\bcode de (?:v[ée]rification|s[ée]curit[ée])|\bc[óo]digo de (?:verifica|seguri|segurança)")
+# Questi nomi li hanno anche il codice di una prenotazione o di uno sconto: valgono solo con dentro da quattro a otto cifre, e nient'altro.
+_FORSE_ARRIVATO = re.compile(r"(?i)\b(?:inseri(?:sci|re)|digitar?e?|immett(?:i|ere)|scriv(?:i|ere)) (?:qui )?(?:il )?(?:tuo )?codice\b(?=\W*$|\W+(?:che (?:hai|ti|abbiamo|è)|qui)\b)|\bcodice (?:a |di )?\d cifre\b|"
+                             r"\bcodice (?:di conferma|(?:di |d['’])accesso|(?:appena )?(?:ricevuto|arrivato|inviato|mandato))\b|\benter (?:the |your )?code\b(?=\W*$|\W+(?:we|you|sent|from|here)\b)|"
+                             r"\bconfirmation code\b|\b\d[- ]digit code\b|\bcode (?:de confirmation|re[çc]u|à \d chiffres)\b|\bc[óo]digo de (?:confirma|\d d[íi]gitos)|\b\d-stellige\w? code\b")
 _UNA_CARTA = re.compile(r"4(?:\d{12}|\d{15}|\d{18})|(?:5[0-8]|2[2-7]|35|6\d)\d{14}|3[47]\d{13}|3(?:0[0-5]|[689]\d)\d{11}")   # come cominciano e quanto sono lunghe: un IMEI o un ordine non lo sono
 
 
@@ -697,7 +714,7 @@ def _e_una_carta(valore: str) -> bool:
 def detto(e: dict) -> str:
     """Quello che c'e' in un campo come lo si puo' dire: carte e codici no, si dice solo che c'e' qualcosa."""
     v, n = str(e.get("v") or ""), str(e.get("n") or "")
-    return NASCOSTO if v and (e.get("segreto") or SEGRETO.search(n) or _CODICE_ARRIVATO.search(n) or _e_una_carta(v)) else v
+    return NASCOSTO if v and (e.get("segreto") or SEGRETO.search(n) or _CODICE_ARRIVATO.search(n) or re.fullmatch(r"(?:\d[ -]?){4,8}", v) and _FORSE_ARRIVATO.search(n) or _e_una_carta(v)) else v
 
 
 def riga(numero: int, e: dict, nuovo: bool = False, quanto: int = 220) -> str:

@@ -190,11 +190,13 @@ APRE_O_CHIUDE = re.compile(rf"(?i)^(?:\W*|open|apri|drop down button|öffnen|ouv
 
 # ------------------------------------------------------------------ caselle e attese
 
-# In italiano «Parola» e «Parola chiave» sono parole qualunque, e cosi' «palabra clave» in spagnolo.
+# In italiano «Parola» e «Parola chiave» sono parole qualunque, e cosi' «palabra clave» in spagnolo. Una carta e' quella della banca: non la fedelta', il documento o l'imbarco.
+_NON_DI_BANCA = r"(?! (?:d\w{0,3}['’ ]? ?)?(?:fedelt|identi|imbarco|soggiorno|circolazione|fid[eé]li|embar[qc]|s[ée]jour|cidad))"
 SEGRETO = re.compile(r"(?i)password|passwort|kennwort|parola d['’ ]?ordine|contrase[nñ]a|contrasenya|(?<!palabra )(?<!palabras )\bclave\b|mot de passe|\bsenha\b|palavra.passe|wachtwoord|has[lł]o\b|"
                      r"\bparolă\b|\bparool\b|парол|пароль|şifre|sifre|lösenord|adgangskode|passord|salasana|\bheslo\b|jelszó|slaptažod|\bgeslo\b|lozink|zaporka|лозинк|κωδικ|密码|密碼|パスワード|비밀번호|"
                      r"كلمة (?:المرور|السر)|رمز عبور|گذرواژه|پاس ورڈ|סיסמ|mật khẩu|kata (?:sandi|laluan)|nenosiri|รหัสผ่าน|पासवर्ड|পাসওয়ার্ড|\b(?:pin|puk|otp|cvv2?|cvc2?)\b|"
-                     r"codice (?:di sicurezza|segreto|dispositivo)|numero (?:della |di )?carta(?! fedelt)|card number|kartennummer|numéro de carte|número de (?:la )?tarjeta|número do cartão")
+                     r"codice (?:di sicurezza|segreto|dispositivo)|numero (?:della |di )?carta" + _NON_DI_BANCA + r"|(?<!\bid )(?<!identity )(?<!loyalty )card number|kartennummer|numéro de carte" + _NON_DI_BANCA +
+                     r"|número de (?:la )?tarjeta" + _NON_DI_BANCA + "|número do cartão" + _NON_DI_BANCA)
 # Caselle dove Invio manda qualcosa a qualcuno.
 MESSAGGIO = re.compile(r"(?i)messagg|message|rispond|reply|commento|comment|scrivi (?:a|qualcosa)|a cosa stai pensando|what'?s on your mind|chat|nachricht|antwort|kommentar|mensaje|respond|"
                        r"mensagem|comentário|répond|bericht|reactie|wiadomo[śs]|odpowied|komentarz|сообщени|ответ|коммент|повідомлен|відпов|mesaj|yanıt|yorum|meddelande|\bsvara?\b|besked|"

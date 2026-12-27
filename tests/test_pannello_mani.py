@@ -24,10 +24,12 @@ def campo(nome, valore, **altro):
 
 
 for e in (campo("Numero carta", "4111 1111 1111 1111"), campo("CVV", "123"), campo("Codice ricevuto per SMS", "482913"), campo("Verification code", "482913"),
-          campo("Campo 7", "482913", segreto=1), campo("Dati per il saldo", "5555-5555-5555-4444")):
+          campo("Campo 7", "482913", segreto=1), campo("Dati per il saldo", "5555-5555-5555-4444"), campo("Inserisci il codice", "482913"), campo("Codice a 6 cifre", "482 913"), campo("Codice di conferma", "4829"),
+          campo("Inserisci il codice che ti abbiamo mandato al 333", "482913"), campo("Enter code", "482913"), campo("Enter the 6-digit code", "482-913"), campo("Inserire codice", "482913"), campo("Codice d'accesso", "482913")):
     r = p.riga(3, e)
     ver(e["v"] not in r and f"(contiene «{p.NASCOSTO}»)" in r and p.nome_pulito(r.split(": ", 1)[1]) == e["n"], f"«{e['n']}»: nell'elenco non c'e' quello che ha scritto l'utente", r)
-for e in (campo("IMEI", "356938035643809"), campo("Numero ordine", "8412345678901234567"), campo("Telefono", "333 1234567"), campo("Codice postale", "20121"), campo("Codice sconto", "NATALE10"), campo("Note", "4111 1111")):
+for e in (campo("IMEI", "356938035643809"), campo("Numero ordine", "8412345678901234567"), campo("Telefono", "333 1234567"), campo("Codice postale", "20121"), campo("Codice sconto", "NATALE10"), campo("Note", "4111 1111"),
+          campo("Codice di conferma", "K7X2PQ"), campo("Inserisci il codice", "NATALE10"), campo("Inserisci il codice postale", "20121"), campo("Inserisci il codice che trovi in bolletta", "482913"), campo("Codice", "482913"), campo("Numero carta d'identità", "CA12345AB")):
     ver(f"(contiene «{e['v']}»)" in p.riga(3, e), f"«{e['n']}»: si legge ancora", p.riga(3, e))
 r = p.riga(3, {"t": "menu a tendina", "n": "Mese", "v": "04", "o": ["01", "02", "03", "04"], "segreto": 1})
 ver(p.NASCOSTO in r and all(m in r for m in ("01", "02", "03", "04")), "un menu della carta non dice la voce scelta, nemmeno perche' manca dalle altre", r)
@@ -165,6 +167,9 @@ PAGINE = {
     "/pagamento": """<title>Saldo</title><h1>Saldo del viaggio</h1>
         <input aria-label="Campo A" autocomplete="cc-number" value="4111 1111 1111 1111"><input aria-label="CVV" value="123"><input aria-label="Campo C" autocomplete="one-time-code" value="482913">
         <input aria-label="PIN prenotazione"><input aria-label="Nome" value="Verdolini"><select aria-label="Mese" autocomplete="cc-exp-month"><option>01<option>02<option selected>03</select><button>Paga ora</button>""",
+    "/codice": """<title>Codice</title><h1>Ti abbiamo mandato un SMS</h1><input aria-label="Codice" name="userOtp" value="482913"><input aria-label="Codice cliente" id="footprint" value="771204">
+        <div>""" + "".join(f'<span><input aria-label="Cifra {n}" maxlength="1" value="{n + 2}" size="1"></span>' for n in range(1, 7)) + """</div><input aria-label="Piano" maxlength="1" value="3">
+        <select aria-label="Mese" autocomplete="cc-exp-month"><option>Mese<option>01<option>02</select><select aria-label="Anno" autocomplete="cc-exp-year"><option value="" disabled selected>Scegli<option>27<option>28</select>""",
     "/modulo": """<title>Prenotazione</title><h1>Prenota un tavolo</h1><input aria-label="Citta"><input aria-label="Note"><button onclick="document.body.append('Passo due')">Avanti</button>
         <a href="/accesso" target="_blank" rel="opener">Entra col tuo account</a><button onclick="setTimeout(() => window.open('/accesso'), 900)">Entra con la banca</button>""",
     "/accesso": """<title>Accesso</title><h1>Accesso</h1><p>Conferma che sei tu per tornare alla prenotazione.</p><button onclick="window.close()">Conferma</button>""",
@@ -264,6 +269,16 @@ def carte_e_codici() -> None:
     f.apri(sito + "/pagamento")
     r = fai("elementi")["testo"]
     ver(not any(x in r for x in ("4111", "123»", "482913", "«03»")) and r.count(p.NASCOSTO) == 4 and "Verdolini" in r, "pagina vera: numero, CVV, codice per SMS e scadenza non arrivano all'AI", r)
+    f.va(sito + "/codice")
+    r = fai("elementi")["testo"]
+    ver(all(x in r for x in (f"Codice (contiene «{p.NASCOSTO}»)", f"Cifra 1 (contiene «{p.NASCOSTO}»)", f"Cifra 6 (contiene «{p.NASCOSTO}»)", "Codice cliente (contiene «771204»)", "Piano (contiene «3»)")),
+        "il codice per SMS si riconosce dal nome che il campo ha nella pagina, e dalle caselle da una cifra in fila", r)
+    ver("Mese (contiene «Mese») (si sceglie tra: 01, 02)" in r and "Anno (contiene «Scegli»)" in r, "un menu della carta ancora da scegliere si vede che e' da scegliere", r)
+    fai("scrivi", nome="Mese", testo="02")
+    r = fai("elementi")["testo"]
+    ver(f"Mese (contiene «{p.NASCOSTO}»)" in r and f.js("document.querySelector('[aria-label=Mese]').value") == "02", "e scelto si nasconde", r)
+    f.va(sito + "/pagamento")
+    fai("elementi")
     r = fai("scrivi", nome="PIN prenotazione", testo="4821")
     ver(r["ok"] and f.js("document.querySelector('[aria-label^=PIN]').value") == "4821" and "4821" not in r["testo"] and r["riscontro"]["effetto"] == "cambiato", "un PIN detto in chat lo scrive ancora, e vede che c'e'", r)
     vista, vera = [], b._fotografa
