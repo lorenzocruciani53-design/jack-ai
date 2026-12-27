@@ -243,12 +243,47 @@ def anno_di(testo) -> str:
     return anni.pop() if len(anni) == 1 else ""
 
 
+def _dell_anno(chiesto) -> tuple[str, set[str]] | None:
+    """«Quelle del 2025 in Vecchie»: («Vecchie», {"2025"}). None = non c'e' una regola cosi', o ce n'e' piu' d'una."""
+    regole = [(r["in"], anni) for r in in_ordine.regole(chiesto) if (anni := {x for x in r.get("stringe") or () if in_ordine._UN_ANNO.fullmatch(x)})]
+    return regole[0] if len(regole) == 1 else None
+
+
+def l_anno_decide(chiesto, no: dict[str, list[str]], testi: dict | None) -> dict[str, str]:
+    """Una lettura dice «Vecchie» e l'altra «Salute», e il documento e' proprio del 2025: con l'anno scritto dentro i pareri per Vecchie sono due (27/12/2026, la fattura del dentista era finita in Salute)."""
+    if not (d := _dell_anno(chiesto)):
+        return {}
+    return {f: d[0] for f, dette in no.items() if any(liscio(c) == liscio(d[0]) for c in dette) and anno_di((testi or {}).get(f)) in d[1]}
+
+
+_INTESTATO = re.compile(r"(?im)\bintestat[oaie](?: a)?[ \t]{0,3}:[ \t]{0,4}([^\n]{2,80})")
+
+
+def intestate(chiesto, file: list[str], testi: dict | None) -> dict[str, str]:
+    """«Quelle intestate a mio marito in una cartella Tommaso», e dentro c'e' «Intestata a: Tommaso Rinaldi»: non c'e' niente da chiedere (27/12/2026, la gita del figlio pagata da lui era finita fra le cose dei ragazzi).
+    Solo se il nome della cartella e' quello dell'intestatario, e «quelle» sono tutte. Se vale anche l'eccezione dell'anno non si sa quale vince: decide chi legge."""
+    regole = in_ordine.regole(chiesto)
+    sue = [r for r in regole if not r.get("tutto") and not r.get("resto") and any(p.startswith("intestat") for p in (*(r.get("parole") or ()), *(r.get("stringe") or ())))]
+    if len(sue) != 1 or not (nome := set(_parole(sue[0]["in"]))):
+        return {}
+    r, anno, fuori = sue[0], _dell_anno(chiesto), {}
+    altrui = {p for x in regole if x is not r for p in (*(x.get("parole") or ()), *(x.get("stringe") or ())) if len(p) > 2}
+    solo = {p for p in (*(r.get("parole") or ()), *(r.get("stringe") or ())) if p in altrui and not p.startswith("intestat")}   # «le fatture in Fatture, quelle intestate a Marta in Marta»: sono fatture
+    if len([x for x in regole if x is not r and not x.get("resto")]) >= 2 and re.match(r"\W{0,4}(?:per[oò]'?|ma|invece|tranne)\b", str(r["detto"]), re.I):   # «le spese in Salute, la scuola in Ragazzi. Però quelle intestate a…»: e' un'eccezione a tutte
+        solo = set()
+    for f in file:
+        testo = str((testi or {}).get(f) or "")[:6000]
+        chi = {tuple(_parole(x)) for x in _INTESTATO.findall(testo)}
+        if len(chi) == 1 and nome <= set(chi.pop()) and not (anno and anno_di(testo) in anno[1]) and (not solo or any(p in liscio(f"{f} {testo}") for p in solo)):
+            fuori[f] = r["in"]
+    return fuori
+
+
 def contro_l_anno(chiesto, dette: dict[str, str], testi: dict | None) -> dict[str, list[str]]:
     """«Quelle del 2025 in Vecchie»: un documento di un altro anno messo in Vecchie, o uno del 2025 messo altrove, si riguarda. {file: [le due cartelle fra cui scegliere]}. Non decide: l'eccezione potrebbe valere solo per alcune cose."""
-    regole = [(r["in"], anni) for r in in_ordine.regole(chiesto) if (anni := {x for x in r.get("stringe") or () if in_ordine._UN_ANNO.fullmatch(x)})]
-    if len(regole) != 1:
+    if not (d := _dell_anno(chiesto)):
         return {}
-    (li, anni), fuori = regole[0], {}
+    (li, anni), fuori = d, {}
     for f, c in dette.items():
         anno = anno_di((testi or {}).get(f))
         if anno and c not in (RESTA, _NON_SO) and (anno in anni) != (liscio(c) == liscio(li)):
@@ -545,7 +580,7 @@ async def dividi(stato: dict, chiesto, elenco: str, testi: dict, leggi, chiedi) 
     certe = {**{f: o["va_in"][f] for f in o.get("sicuri") or [] if f in o["va_in"]}, **{f: RESTA for f in o.get("fermi") or []}}   # «le foto in Foto»: di quelle non c'e' niente da chiedere
     una = {f: c for f, c in (o.get("va_in") or {}).items() if f not in (o.get("deboli") or ())}   # quello che si e' capito dalle parole e' gia' un parere
     scritte = scritto_dentro(chiesto, file, testi, elenco)
-    sue = {**certe, **scritte, **in_ordine.davanti(chiesto, file)}   # «le scarpine in Neonato, che siano schemi o foto non importa»: queste non si chiedono (26/12/2026)
+    sue = {**certe, **intestate(chiesto, [f for f in file if f not in certe], testi), **scritte, **in_ordine.davanti(chiesto, file)}   # «le scarpine in Neonato, che siano schemi o foto non importa»: queste non si chiedono (26/12/2026)
     chi_sa = in_ordine.forse_davanti(chiesto, file) | da_lasciare.incerti(da_lasciare.cose(chiesto), file)   # «quelli importanti lasciali lì»: due letture d'accordo non bastano
     file = [f for f in file if f not in sue]
     stato["da_dividere"]["sicuri"] = [f for f in sue if f in certe or f not in chi_sa]
@@ -577,7 +612,7 @@ async def dividi(stato: dict, chiesto, elenco: str, testi: dict, leggi, chiedi) 
             una_.update({f: altra[f] for f in x if f in altra and f not in una})
     seconda.update({f: c for f, c in una.items() if f in file})
     sicuri, no = d_accordo(prima, seconda)
-    for f, c in {**col_nome_scritto(chiesto, no, testi), **di_che_parla.corregge(chiesto, testi, sicuri, no)}.items():   # «Corso di nuoto» fra le spese mediche: che il nuoto e' uno sport lo sa il codice
+    for f, c in {**col_nome_scritto(chiesto, no, testi), **di_che_parla.corregge(chiesto, testi, sicuri, no), **l_anno_decide(chiesto, no, testi)}.items():   # «Corso di nuoto» fra le spese mediche: che il nuoto e' uno sport lo sa il codice
         sicuri[f] = c
         no.pop(f, None)
     for f, due in contro_l_anno(chiesto, sicuri, testi).items():   # erano d'accordo, ma l'anno scritto dentro dice un'altra cosa

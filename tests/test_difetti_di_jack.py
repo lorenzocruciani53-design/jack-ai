@@ -54,6 +54,14 @@ CARTE = {"zappa.txt": "Ricevuta del 04/05/2024. Zappa", "semi.txt": "Ricevuta de
 v = Q.contro_l_anno(ORTO, {"zappa.txt": "Ferro", "semi.txt": "Archivio", "rosa.txt": "Verde", "tubo.txt": "Archivio"}, CARTE)
 ver(v == {"zappa.txt": ["Ferro", "Archivio"], "semi.txt": ["Archivio", "Archivio"]} or set(v) == {"zappa.txt", "semi.txt"}, "si riguardano solo quelle contro l'anno", v)
 ver(Q.contro_l_anno("Dividi le ricevute: i semi in Verde, gli attrezzi in Ferro", {"zappa.txt": "Ferro"}, CARTE) == {}, "senza un anno detto da lui non si tocca niente")
+# le eccezioni che stanno scritte dentro al documento: l'intestatario e l'anno (27/12/2026, con un'AI vera: 22 ricevute giuste su 24)
+MIE = "Le spese mediche in Salute, la scuola dei ragazzi in Ragazzi. Però quelle intestate a mia sorella tienile da parte, in una cartella Marta. E ce n'è qualcuna del 2025: mettile in Vecchie."
+SUE = {"gita.pdf": "Istituto comprensivo\nRicevuta del 20/04/2026\nGita di Ugo Neri\nIntestata a: Marta Verdolini", "denti.pdf": "Studio dentistico\nFattura del 03/12/2025\nIntestata a: Ada Neri",
+       "tosse.pdf": "Farmacia Via Marta 3\nScontrino del 02/02/2026\nIntestato a: Ada Neri", "vecchia.pdf": "Farmacia\nScontrino del 02/02/2025\nIntestato a: Marta Verdolini"}
+ver(Q.intestate(MIE, list(SUE), SUE) == {"gita.pdf": "Marta"}, "l'intestatario lo legge il codice; se vale anche l'anno non decide lui", Q.intestate(MIE, list(SUE), SUE))
+ver(Q.l_anno_decide(MIE, {"denti.pdf": ["Salute", "Vecchie"], "tosse.pdf": ["Salute", "Vecchie"], "gita.pdf": ["Ragazzi", "Marta"]}, SUE) == {"denti.pdf": "Vecchie"}, "fra due letture diverse vale l'anno scritto dentro")
+ver(Q.intestate("Le bollette in Casa, le fatture in Studio, quelle intestate a Marta in Marta", ["b.pdf"], {"b.pdf": "Bolletta\nIntestata a: Marta Verdolini"}) == {}, "«quelle» sono le fatture: una bolletta no")
+ver(Q.intestate("Le spese mediche in Salute, la scuola in Ragazzi", list(SUE), SUE) == {}, "senza quella regola non si tocca niente")
 testo = Q.domanda(ORTO, "Documenti/Orto", list(CARTE), "", CARTE)[1]["content"]
 ver("zappa.txt — e' del 2024" in testo and "rosa.txt — e' del 2025" in testo and "tubo.txt — e'" not in testo, "nella domanda c'e' scritto di che anno e'", testo[-700:])
 
