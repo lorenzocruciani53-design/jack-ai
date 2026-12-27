@@ -242,10 +242,11 @@ window.PannelloCode = (function () {
       if (davanti) scegliT(t); else disegnaT();
       return t;
     }
+    const nodoRiga = ([tipo, testo]) => { const r = el("div", "ec-out" + (tipo ? " " + tipo : "")); r.append(testo); return r; };
     function scegliT(t) {
       qui = t;
-      uscita.replaceChildren(inFila);
-      for (const [tipo, testo] of t.righe) mostraRiga(tipo, testo);
+      uscita.replaceChildren(...t.righe.map(nodoRiga), inFila);
+      uscita.scrollTop = uscita.scrollHeight;
       disegnaFila();
       disegnaT();
       if (visto === "terminale") campoT.focus({ preventScroll: true });
@@ -269,28 +270,31 @@ window.PannelloCode = (function () {
       campoT.placeholder = qui?.n ? "Scrivi al programma" : "Comando";
     }
     const inFondo = () => uscita.scrollHeight - uscita.scrollTop - uscita.clientHeight < 40;
-    function mostraRiga(tipo, testo) {
-      const ultima = inFila.previousElementSibling, giu = inFondo();
-      if (!tipo && ultima && ultima.className === "ec-out") ultima.firstChild.appendData(testo);
-      else {
-        const r = el("div", "ec-out" + (tipo ? " " + tipo : ""));
-        r.appendChild(document.createTextNode(testo));
-        inFila.before(r);
-      }
-      if (giu) uscita.scrollTop = uscita.scrollHeight;
-    }
     function disegnaFila() {
       const giu = inFondo();
       inFila.replaceChildren(...(qui?.fila || []).filter((r) => !r.scritta).map((r) => el("div", "", esc(r.testo))));
       if (giu) uscita.scrollTop = uscita.scrollHeight;
     }
+    // Una barra che avanza («12%», «13%»…) torna all'inizio della riga e la riscrive: si vede solo com'e' adesso.
+    const riscritta = (s) => (s.includes("\r") ? s.split("\n").map((r) => r.slice(r.lastIndexOf("\r", r.length - 2) + 1)).join("\n") : s);
+    // Quello che scrive un programma sta in pezzi da qualche migliaio di lettere, divisi a un a capo: allungare sempre lo stesso testo rallentava
+    // la pagina a ogni riga. Le scritte piu' vecchie si lasciano andare.
     function scriviT(t, tipo, testo) {
-      const u = t.righe.at(-1);
-      if (!tipo && u && !u[0]) u[1] = (u[1] + testo).slice(-120000); else t.righe.push([tipo, testo]);
-      if (t.righe.length > 400) t.righe.splice(0, 100);
-      if (t !== qui) return;
-      mostraRiga(tipo, testo);
-      if (!tipo && inFila.previousElementSibling.firstChild.length > 200000) scegliT(t);
+      const qua = t === qui, giu = qua && inFondo();
+      while (testo) {
+        let u = t.righe.at(-1);
+        if (tipo || !u || u[0] || (u[1].length > 8000 && (u[1].endsWith("\n") || u[1].length > 40000))) {
+          const segue = !tipo && u && !u[0];
+          t.righe.push(u = [tipo, ""]);
+          if (qua) { inFila.before(nodoRiga(u)); if (!segue) inFila.previousElementSibling.classList.add("nuova"); }
+          for (let n = t.righe.reduce((s, r) => s + r[1].length, 0); n > 200000 || t.righe.length > 400;) { n -= t.righe.shift()[1].length; if (qua) uscita.firstElementChild.remove(); }
+        }
+        const pezzo = tipo ? testo : testo.slice(0, testo.indexOf("\n", 8000) + 1 || testo.length), prima = u[1];
+        testo = testo.slice(pezzo.length);
+        u[1] = riscritta(prima + pezzo);
+        if (qua) { const n = inFila.previousElementSibling.firstChild; if (u[1].length === prima.length + pezzo.length) n.appendData(pezzo); else n.data = u[1]; }
+      }
+      if (giu) uscita.scrollTop = uscita.scrollHeight;
     }
     // Legge le scritte di un programma finche' va: una richiesta aperta alla volta, che torna appena c'e' qualcosa. Ferma se non si guarda.
     // Se cade il filo col PC il programma e' ancora acceso: si riprova da soli, sempre piu' di rado, e lo si dice solo se dura.
@@ -299,7 +303,7 @@ window.PannelloCode = (function () {
       let attesa = 1000, detto = false, bene = false;
       while (t.giro === giro && t.n) {
         if (!visibileT(t) && !t.fila.length && !t.passi.length) { await attendi(600); continue; }
-        const r = await editor("attivita_leggi", { numero: t.n, da: t.da, attesa: 8 }, t).catch(() => null);
+        const r = await editor("attivita_leggi", { numero: t.n, da: t.da, attesa: 8, coda: !!t.coda }, t).catch(() => null);
         if (t.giro !== giro) return;
         if (!r?.ok) {
           const frase = await perche(r);
@@ -317,9 +321,10 @@ window.PannelloCode = (function () {
         if (d.da > t.da) scriviT(t, "info", "…");
         if (d.testo) scriviT(t, "", d.testo);
         t.da = d.a;
+        t.coda = false;
         const segno = d.accesa && (d.indirizzo || d.secondi > 1); // resta acceso, o e' un sito e ha detto dove sta: lo sanno anche le Attivita' e il Browser
         if (segno && segno !== t.segno) { t.segno = segno; caricaAttivita(); }
-        if (!d.accesa && !d.testo) {
+        if (!d.accesa && !(d.resta ?? d.testo.length)) { // un Jack di prima non dice quanto resta: e' finito quando non arriva piu' niente
           t.n = 0;
           bene = !d.codice && !d.fermata;
           if (d.fermata) scriviT(t, "info", "Fermato."); else if (d.codice) scriviT(t, "errore", `Finito con codice ${d.codice}.`);
@@ -545,7 +550,7 @@ window.PannelloCode = (function () {
       const persi = attivita.filter((a) => a.accesa && a.di === "utente" && a.secondi > (Date.now() - entrato) / 1000 && !terminali.some((t) => t.n === a.n));
       for (const a of persi.reverse()) {
         const [, cartella = "", comando = a.comando] = a.comando.match(/^cd(?: \/d)? "([^"]+)" && (.+)$/s) || [];
-        const t = Object.assign(nuova && !nuova.n ? nuova : nuovoTerminale(false), dove(), { n: a.n, comando: a.comando, cartella, righe: [["ingresso", "› " + comando]] });
+        const t = Object.assign(nuova && !nuova.n ? nuova : nuovoTerminale(false), dove(), { n: a.n, comando: a.comando, cartella, coda: true, righe: [["ingresso", "› " + comando]] });
         segui(t);
       }
       if (persi.length && (nuova || !qui)) scegliT(terminali.at(-1)); else disegnaT();
@@ -553,7 +558,7 @@ window.PannelloCode = (function () {
     function aggancia(a) {
       let t = terminali.find((x) => x.comando === a.comando && (x.n || x.aggancio) === a.n);
       if (!t || (a.accesa && !t.n)) {
-        t ||= Object.assign(nuovoTerminale(), dove(), { nome: a.comando.slice(0, 28), aggancio: a.n, comando: a.comando });
+        t ||= Object.assign(nuovoTerminale(), dove(), { nome: a.comando.slice(0, 28), aggancio: a.n, comando: a.comando, coda: true });
         t.n = a.n;
         segui(t);
       }

@@ -99,9 +99,33 @@ try:
     attivita._TUTTE[m]._aggiungi("a" * 300_000)
     ver(len(attivita._TUTTE[m].testo) == attivita.MAX_TESTO and len(usa("leggi", numero=m)["testo"]) == attivita.MAX_PEZZO,
         "le scritte infinite non riempiono la memoria")
+
+    # Le scritte lunghe: tutte, un pezzo alla volta. Chi arriva quando ce ne sono gia' tante prende le ultime.
+    (casa / "lungo.py").write_text("print('inizio')\nfor i in range(9000): print('riga numero', i)\n")
+    n = usa("avvia", comando=f"{PY} lungo.py", di="utente")["n"]
+    tutto, da, volte = "", 0, 0
+    while volte < 60:
+        r = usa("leggi", numero=n, da=da, attesa=8)
+        ver(r["da"] == da, "nessun salto", (r["da"], da)) if r["da"] != da else None
+        tutto, da, volte = tutto + r["testo"], r["a"], volte + 1
+        if not r["accesa"] and not r["resta"]:
+            break
+    vero = "inizio\n" + "".join(f"riga numero {i}\n" for i in range(9000))
+    ver(tutto == vero and volte < 40, "di un comando che scrive molto si legge tutto, dall'inizio", (len(tutto), len(vero), volte))
+    r, jack = usa("leggi", numero=n, da=0, coda=True), usa("leggi", numero=n, da=0, di="jack")
+    ver(r["testo"] == jack["testo"] == vero[-attivita.MAX_PEZZO:] and r["da"] == len(vero) - attivita.MAX_PEZZO and r["resta"] == 0,
+        "chi arriva dopo, e Jack, leggono subito le ultime righe", (r["da"], r["a"], r["resta"]))
+
+    # Un colore, un a capo o una barra che avanza arrivano a pezzi.
+    x = attivita._TUTTE[n]
+    x.testo = ""
+    for pezzo in ("a\x1b", "[3", "2mverde\x1b[0", "m\r", "\nb\x1b]0;titolo", "\x1b", "\\c\r", "\n", "10%\r20%\r30%", "\r40%\r", "50%", "\r"):
+        x._aggiungi(pezzo)
+    x._aggiungi("", True)
+    ver(x.testo == "averde\nbc\n10%\r30%\r40%\r50%\r", "i segni divisi fra due pezzi non restano scritti, e di una barra resta com'e' adesso", repr(x.testo))
 finally:
     attivita.ferma_tutte()
-    for f in ("server.py", "chiede.py"):
+    for f in ("server.py", "chiede.py", "lungo.py"):
         (casa / f).unlink(missing_ok=True)
     try:
         casa.rmdir()

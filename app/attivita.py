@@ -31,6 +31,7 @@ RACCOLTA = 0.12          # appena ne arriva una si aspetta questo: molte righe i
 
 # Colori e spostamenti del cursore: il pannello mostra testo semplice.
 _SEGNI = re.compile(r"\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\)|[@-Z\\-_])")
+_MEZZO = re.compile(r"(?:\x1b(?:\[[0-?]*[ -/]*|\][^\x07\x1b]{0,200}\x1b?)?|\r)\Z")   # un colore, o l'a capo di Windows, arrivati a meta': aspettano il pezzo dopo
 _INDIRIZZO = re.compile(r"https?://(?:localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1?\])(?::\d+)?[^\s\"'<>)\]]*", re.I)
 _CON_CARTELLA = re.compile(r'cd(?: /d)? "([^"]+)" && (?!(?:cd|pwd)$)')   # quella della scheda, che il Terminale mette davanti a ogni comando
 
@@ -43,7 +44,7 @@ class Attivita:
     def __init__(self, radice: Path, comando: str, chat: str, di: str, segno: str = "") -> None:
         self.n, self.radice, self.comando, self.chat, self.di = next(_NUMERI), radice, comando, chat, di   # di: "jack" o "utente"
         self.inizio, self.fine, self.codice, self.fermata = time.time(), 0.0, None, False
-        self.testo, self.tolti = "", 0          # «tolti»: caratteri dell'inizio gia' buttati
+        self.testo, self.tolti, self.mezzo = "", 0, ""   # «tolti»: caratteri dell'inizio gia' buttati
         self.indirizzo = ""                     # http://localhost:3000, se lo dice: il browser del pannello ci va da solo
         self.novita = threading.Condition()
         ambiente = {**os.environ, "PYTHONIOENCODING": "utf-8", "PYTHONUTF8": "1", "PYTHONUNBUFFERED": "1", "NO_COLOR": "1", "BROWSER": "none",
@@ -71,7 +72,7 @@ class Attivita:
                 self._aggiungi(a_testo.decode(pezzo))
         except (OSError, ValueError):
             pass
-        self._aggiungi(a_testo.decode(b"", True))
+        self._aggiungi(a_testo.decode(b"", True), True)
         codice = self.p.wait()
         if gruppo := pc_strumenti._PROCESSI.pop(self.p, (0, ""))[0]:
             import ctypes
@@ -80,8 +81,11 @@ class Attivita:
             self.codice, self.fine = codice, time.time()
             self.novita.notify_all()
 
-    def _aggiungi(self, pezzo: str) -> None:
-        pezzo = _SEGNI.sub("", pezzo).replace("\r\n", "\n")
+    def _aggiungi(self, pezzo: str, ultimo: bool = False) -> None:
+        pezzo = self.mezzo + pezzo
+        self.mezzo = "" if ultimo or not (m := _MEZZO.search(pezzo)) else m[0]
+        pezzo = _SEGNI.sub("", pezzo[:len(pezzo) - len(self.mezzo)]).replace("\r\n", "\n")
+        pezzo = re.sub(r"\r[^\r\n]*(?=\r)", "", pezzo)   # una barra che avanza riscrive la sua riga: basta com'e' adesso
         if not pezzo:
             return
         with self.novita:
@@ -96,19 +100,20 @@ class Attivita:
     def accesa(self) -> bool:
         return self.codice is None
 
-    def leggi(self, da: int, attesa: float) -> dict:
+    def leggi(self, da: int, attesa: float, coda: bool = False) -> dict:
+        """Le scritte da qui in poi, un pezzo alla volta («resta»: quante ce ne sono ancora). coda: chi arriva adesso vuole le ultime, non tutte."""
         fine = time.monotonic() + max(0.0, min(attesa, ATTESA))
         with self.novita:
             while self.tolti + len(self.testo) <= da and self.accesa and (resta := fine - time.monotonic()) > 0:
                 self.novita.wait(resta)
-        if attesa and self.accesa:
+        if attesa and self.accesa and self.tolti + len(self.testo) - da < MAX_PEZZO:
             time.sleep(RACCOLTA)
         with self.novita:
             tutto = self.tolti + len(self.testo)
-            da = max(self.tolti, min(max(0, da), tutto))
-            if tutto - da > MAX_PEZZO:   # restati indietro: contano le ultime righe
-                da = tutto - MAX_PEZZO
-            return {**self.scheda(), "testo": self.testo[da - self.tolti:], "da": da, "a": tutto}
+            da = max(self.tolti, min(max(0, da), tutto), tutto - MAX_PEZZO if coda else 0)
+            testo = self.testo[da - self.tolti:][:MAX_PEZZO]
+            a = da + len(testo)
+            return {**self.scheda(), "testo": testo, "da": da, "a": a, "resta": tutto - a}
 
     def scheda(self) -> dict:
         ultima = next((r.strip() for r in reversed(self.testo[-2000:].splitlines()) if r.strip()), "")
@@ -180,12 +185,12 @@ def esegui(azione: str, a: dict, radice: Path) -> dict:
         while time.monotonic() < fine and x.accesa and not x.indirizzo:
             time.sleep(0.1)
         x.da_sola()
-        return {"ok": True, **x.leggi(0, 0)}
+        return {"ok": True, **x.leggi(0, 0, x.di == "jack")}
     if nome == "elenco":
         return {"ok": True, "attivita": [x.scheda() for x in _di(chat)]}
     x = _quale(a, chat)
     if nome == "leggi":
-        return {"ok": True, **x.leggi(int(a.get("da") or 0), float(a.get("attesa") or 0))}
+        return {"ok": True, **x.leggi(int(a.get("da") or 0), float(a.get("attesa") or 0), a.get("di") == "jack" or bool(a.get("coda")))}
     if a.get("di") == "jack" and x.di == "utente" and nome in ("scrivi", "ferma"):
         raise ErrorePC(str("Quel programma l'ha acceso l'utente nel suo Terminale: non è tuo. Se serve, chiedigli di farlo lui."))
     if nome == "scrivi":

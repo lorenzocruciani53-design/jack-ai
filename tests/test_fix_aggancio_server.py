@@ -163,7 +163,11 @@ for percorso, massimo in (("/api/team/file", 15), ("/api/team/importa/m/s", 20),
 mandati: list = []
 
 
+visti: list = []
+
+
 async def chiedi_finto(user, pc, azione, a, attesa=0):
+    visti.append(a)
     mandati.append(a.get("comando"))
     return {"ok": True, "uscita": ""}
 
@@ -198,6 +202,8 @@ r = asyncio.run(una("POST", "/api/code/editor", json={"progetto": "p1", "chat": 
                     headers=dentro("ada")))
 ver(r.status_code == 400 and not mandati and "troppo lungo" in r.json()["error"], "e nemmeno quello scritto a un programma arriva a pezzi", r.text[:120])
 collegamento_pc.sa_attivita = vero_sa
+r = asyncio.run(una("POST", "/api/code/editor", json={"progetto": "p1", "chat": "a", "azione": "attivita_leggi", "numero": 3, "da": 5, "coda": True}, headers=dentro("ada")))
+ver(r.status_code == 200 and visti[-1]["coda"] is True and visti[-1]["da"] == 5, "chi apre le scritte di un programma acceso da tempo chiede le ultime", visti[-1])
 piani.ammette, collegamento_pc.luogo, collegamento_pc.chiedi = vero_ammette, vero_luogo, vero_chiedi
 
 # ------------------------------------------------------------------ 6. lavori: «Ferma»

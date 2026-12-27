@@ -27,6 +27,9 @@ const FA = { // quello che fa ogni programma: p.dice scrive, p.finisce lo chiude
   "sbaglia": (p) => { p.dice("male\n"); p.finisce(3); },
   "lento": (p) => { setTimeout(() => { p.dice("fatto\n"); p.finisce(0); }, 5000); },
   "muore": (p) => { p.muore = true; }, // finisce proprio mentre gli si scrive
+  "lungo": (p) => { p.dice(Array.from({ length: 4000 }, (_, i) => `riga ${i + 1}\n`).join("")); p.finisce(0); },
+  "enorme": (p) => { p.dice(Array.from({ length: 40000 }, (_, i) => `riga ${i + 1}\n`).join("")); p.finisce(0); },
+  "barra": (p) => { let i = 0; p.dice("scarico\n"); p.giro = setInterval(() => { p.dice(`\r${i += 10}% ###`); if (i === 100) { p.dice("\r100%\nfatto\n"); p.finisce(0); } }, 200); },
 };
 function avvia(b) {
   const p = { n: ++PC.n, comando: b.comando, chat: b.chat, di: b.di || "utente", accesa: true, codice: null, fermata: false, nato: Date.now(), testo: "", indirizzo: "", dove: DI[b.progetto] };
@@ -62,7 +65,8 @@ S.su["/api/code/editor"] = async (init) => {
   if (b.azione === "attivita_scrivi") { if (p.muore) p.finisce(0); if (!p.accesa) return J({ error: "Quel programma è già finito." }, 400); p.legge?.(b.testo); return J({ ok: true }); }
   for (const fine = Date.now() + b.attesa * 1000; p.testo.length <= b.da && p.accesa && Date.now() < fine && !PC.giu;) await pausa(50);
   if (PC.giu) return J({ error: PC.giu }, PC.stato);
-  return J({ ok: true, ...scheda(p), testo: p.testo.slice(b.da), da: b.da, a: p.testo.length });
+  const tutto = p.testo.length, da = Math.max(b.da || 0, b.coda || PC.vecchio ? tutto - 24000 : 0), testo = p.testo.slice(da, da + 24000); // un Jack di prima manda sempre e solo le ultime
+  return J({ ok: true, ...scheda(p), testo, da, a: da + testo.length, ...(!PC.vecchio && { resta: tutto - da - testo.length }) });
 };
 const chieste = (azione) => PC.chieste.filter((b) => b.azione === "attivita_" + azione);
 
@@ -392,11 +396,50 @@ for (const [come, fai] of [["finisce da solo", (n) => { PC.prog[n].finisce(0); S
   ver(await finche(() => conta() === "", 2000) && era === "1", `un programma di Jack: ${come}, e il numero scende`, [era, conta()]);
 }
 
+// ---- comandi che scrivono molto, e barre che avanzano
+await entra("s1", "T11");
+inputEl.focus();
+scrivi("lungo");
+await libero();
+ver(righe().length === 4000 && difila(righe()) && righe()[0] === 1, "di un comando che scrive 4.000 righe si vedono tutte", [righe().length, righe()[0]]);
+ver(chieste("leggi").filter((b) => b.chat === "T11").length === 2 && uscita.scrollTop + uscita.clientHeight > uscita.scrollHeight - 5, "in due letture, e si resta in fondo", chieste("leggi").filter((b) => b.chat === "T11").length);
+scrivi("enorme");
+await libero();
+const lungoCosi = scritto(), pezziT = uscita.children.length;
+ver(lungoCosi.length < 220000 && lungoCosi.length > 150000 && lungoCosi.endsWith("riga 40000\n") && difila(righe()), "di mezzo milione di lettere restano le ultime, senza buchi", [lungoCosi.length, lungoCosi.slice(-40)]);
+ver(pezziT > 15 && [...uscita.children].every((x) => x.textContent.length < 25000), "a pezzi piccoli, che la pagina disegna in fretta", pezziT);
+ver(document.activeElement === inputEl, "e chi scriveva a Jack non perde il cursore", document.activeElement?.className);
+schedeT().at(-1).nextElementSibling.click();
+schedeT()[0].click();
+ver(scritto() === lungoCosi && uscita.children.length === pezziT && !uscita.querySelector(".nuova"), "cambiando scheda e tornando e' tutto li'");
+scrivi("cls");
+scrivi("barra");
+await finche(() => /% ###/.test(scritto()), 3000);
+await pausa(700);
+ver((scritto().match(/%/g) || []).length === 1, "una barra che avanza resta una riga sola", scritto());
+await libero();
+ver(scritto().endsWith("scarico\n100%\nfatto\n"), "e alla fine si vede com'e' finita", scritto());
+PC.vecchio = true;
+scrivi("lungo");
+await libero();
+ver(scritto().includes("…") && righe().at(-1) === 4000 && stop.hidden, "con un Jack di prima sul PC: le ultime, come prima");
+PC.vecchio = false;
+const ampio = avvia({ comando: "zitto", chat: "T11", di: "jack", progetto: "s1" });
+ampio.dice(Array.from({ length: 9000 }, (_, i) => `riga ${i + 1}\n`).join(""));
+await apri("attivita");
+await finche(() => voceA(ampio.n), 4000);
+const lettiPrima = chieste("leggi").length;
+tasto(ampio.n, "Vedi le scritte").click();
+await pausa(1000);
+ver(chieste("leggi").length - lettiPrima <= 2 && scritto().startsWith("…") && righe().at(-1) === 9000 && righe().length > 1500, "«Vedi le scritte» mostra subito le ultime, senza farle scorrere tutte", [chieste("leggi").length - lettiPrima, righe().length]);
+
 // Nel programma per Windows: si accende un sito e si passa subito al Browser, prima che dica dove sta
 window.pywebview = { api: { browser: async () => ({ ok: true, davanti: 0 }) } };
 window.dispatchEvent(new Event("pywebviewready"));
 await pausa(300);
 FA["npm start"] = (p) => { setTimeout(() => { p.indirizzo = "http://localhost:5173/"; }, 6000); };
+await entra("s1", "exe");
+await apri("terminale");
 scrivi("npm start");
 await pausa(300);
 await apri("anteprima");
@@ -406,7 +449,7 @@ const daPronto = await elenchi(18000);
 ver(daPronto <= 1, "e poi si ricontrolla di rado", daPronto);
 '''
 
-righe = pagina_vera.prova(SCENARI, secondi=600, miei=("pannello-browser.js", "jackcode.js", "chat-invio.js"), code=True)
+righe = pagina_vera.prova(SCENARI, secondi=1500, miei=("pannello-browser.js", "jackcode.js", "chat-invio.js"), code=True)
 if righe is None:
     print("SALTATA  nessun browser utilizzabile")
     sys.exit(0)

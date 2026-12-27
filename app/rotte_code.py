@@ -966,7 +966,7 @@ async def api_code_editor(request: Request):
         if len(testo) > 4000:   # il PC tiene i primi 4.000: meglio dirlo che mandarne un pezzo
             return JSONResponse({"error": "Testo troppo lungo: mettilo in un file."}, status_code=400)
         a = {**base, "chat": chat, "numero": _intero(body.get("numero"), 0), "da": max(0, _intero(body.get("da"), 0)),
-             "attesa": max(0, min(_intero(body.get("attesa"), 0), 8)), "testo": testo}
+             "attesa": max(0, min(_intero(body.get("attesa"), 0), 8)), "testo": testo, "coda": body.get("coda") is True}
         if azione == "attivita_avvia":
             comando = await _comando_scritto(body)
             if isinstance(comando, JSONResponse):
