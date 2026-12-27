@@ -196,7 +196,7 @@ def bilanciato(testo):
             continue
         elif c in "\"'`":
             stringa = c
-        elif c == "/" and re.search(r"[=(,:!&|?;{}\[]\s*$|return\s*$", testo[max(0, i - 20):i]):
+        elif c == "/" and re.search(r"[=(,:!&|?;{}\[]\s*$|(?:return|=>)\s*$", testo[max(0, i - 20):i]):
             j = i + 1
             classe = False
             while j < n and (testo[j] != "/" or classe):
