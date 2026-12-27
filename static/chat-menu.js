@@ -377,6 +377,7 @@ function renderizzaConversazioni(forza = false) {
     // Il menu di Jack Code (sessioni divise per cartella) lo disegna jackcode.js.
     window.disegnaMenuCode?.(el);
     segnalaProgettoAttivo();
+    window.JackCode?.cambiata?.();
     aggiornaBriciola();
     window.JackFinestre?.segna();
     return;

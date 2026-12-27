@@ -520,6 +520,89 @@ await pausa(500);
 ver(diff.hidden && !elenco.hidden, "e un confronto arrivato tardi non copre l'elenco");
 '''
 
+# ---------------------------------------------------------------- F12: il numero delle modifiche e l'elenco dei file sono di questa chat
+NUMERI = r'''
+const conto = () => vista("modifiche").querySelector(".pp-conta")?.textContent || "", chieste = () => PC.chieste.filter((x) => x.azione === "modifiche").length;
+const sue = Array.from({ length: 11 }, (_, i) => "f" + i + ".js");
+PC.modDi = { A: sue, A2: ["sua.js"], B: ["main.py"] };
+await vai("B");
+await menu("Terminale");
+ver(await finche(() => conto() === "1"), "aprendo il pannello il numero c'e' subito, anche col Terminale davanti", conto());
+let prima = chieste();
+await vai("A");
+ver(await finche(() => conto() === "11") && davanti("terminale"), "entrando in una sessione", conto());
+await pausa(200);
+ver(chieste() - prima === 1, "con una richiesta sola", chieste() - prima);
+daSolo("jack-file-pc", { azione: "modifica_file", percorso: "f3.js" });
+daSolo("jack-file-pc", { azione: "scrivi_file", percorso: "f11.js", nuovo: true });
+ver(conto() === "12", "Jack ne cambia uno di prima e uno nuovo", conto());
+await vai("A2");
+ver(await finche(() => conto() === "1"), "un'altra chat della stessa cartella ha il suo", conto());
+await menu("File");
+ver(await finche(() => albero().includes("sua.js")), "e i suoi file", albero());
+await vai("A");
+ver(await finche(() => albero().includes("f10.js") && !albero().includes("sua.js")) && conto() === "11", "anche con File davanti", [albero(), conto()]);
+prima = chieste();
+await vai("A2");
+await finche(() => albero().includes("sua.js"));
+await pausa(200);
+ver(conto() === "1" && chieste() - prima === 1, "l'elenco dei file e il numero li da' la stessa richiesta", [conto(), chieste() - prima]);
+await nuovoFile("mio.txt");
+ver(await finche(() => conto() === "2"), "un file che salvi tu conta anche lui", conto());
+pan.querySelector(".pp-chiudi").click();
+prima = chieste();
+await vai("A");
+await pausa(200);
+ver(chieste() === prima, "col pannello chiuso non si chiede niente", chieste() - prima);
+await menu("Terminale");
+ver(await finche(() => conto() === "11"), "e si chiede quando lo apri", conto());
+PC.passa = 300;
+vai("A2");
+await pausa(150);
+await vai("B");
+await pausa(700);
+ver(conto() === "1" && davanti("terminale"), "la risposta di una chat lasciata non conta", conto());
+'''
+
+# ---------------------------------------------------------------- F10: il PC spento, e quando torna
+SPENTO = r'''
+const vuoto = () => pan.querySelector(".pp-foglio .pp-vuoto"), chieste = () => PC.chieste.length;
+const giro = async (acceso = PC.acceso) => { PC.acceso = acceso; await pausa(320); await JackCode.caricaPc(); }; // il giro di controllo, che entro 300 ms non si rifa'
+await giro(false);
+await vai("A");
+await menu("File");
+ver(await finche(() => albero().includes("non è collegato")) && !albero().includes("Ancora nessun file"), "col PC spento File lo dice", albero());
+await menu("Browser");
+ver(await finche(() => vuoto().textContent.includes("PC non risponde")), "e anche il Browser", vuoto().textContent);
+vista("codice").click(); vista("anteprima").click();
+await pausa(300);
+ver(vuoto().textContent.includes("PC non risponde"), "e lo dice ancora tornandoci", vuoto().textContent);
+await giro(true);
+ver(await finche(() => vuoto().hidden && pan.querySelector(".pp-pagina").textContent.includes("index.html")), "il PC torna: la pagina compare da sola", vuoto().textContent);
+vista("codice").click();
+ver(await finche(() => albero().includes("app.js")), "e i file", albero());
+
+await apriFile("app.js");
+await giro(false);
+pan.querySelector(".pp-ricarica").click();
+ver(await finche(() => albero().includes("non è collegato")) && schede() === "app.js!" && casella.value.startsWith("uno"), "con Ricarica si legge che e' spento, e le schede aperte restano", [albero(), schede()]);
+PC.mod.s1 = ["stile.css"];
+await giro(true);
+ver(await finche(() => albero().includes("stile.css") && albero().includes("app.js")), "e torna l'elenco", albero());
+
+await giro(false);
+vista("modifiche").click();
+await finche(() => pan.querySelector(".pp-elenco").textContent.includes("non è collegato"));
+await giro(true);
+ver(await finche(() => pan.querySelector(".pp-file")), "anche in Modifiche");
+pan.querySelector(".pp-file").click();
+await finche(() => !pan.querySelector(".pp-diff").hidden);
+const prima = chieste();
+for (let i = 0; i < 3; i++) await giro();
+await pausa(200);
+ver(!pan.querySelector(".pp-diff").hidden && chieste() === prima, "e finche' resta acceso non si rilegge niente", chieste() - prima);
+'''
+
 # ---------------------------------------------------------------- F4, F9: «Esegui»
 ESEGUI = r'''
 const lanciati = () => PC.chieste.filter((x) => x.azione === "attivita_avvia").map((x) => x.comando), pulsanti = () => [".ec-esegui", ".ec-finestra"].map((x) => !pan.querySelector(x).hidden);
@@ -541,7 +624,7 @@ ver(JSON.stringify(await esegui("gioco.pyw")) === '["python3 \\"gioco.pyw\\"",fa
 ver(JSON.stringify(await esegui("server.js")) === '["node \\"server.js\\"",false]', "gli altri come prima", lanciati());
 '''
 
-GRUPPI = [("non salvati", NON_SALVATI), ("usate", USATE), ("anteprima", ANTEPRIMA), ("tastiera", TASTIERA), ("modifiche", MODIFICHE), ("esegui", ESEGUI)]
+GRUPPI = [("non salvati", NON_SALVATI), ("usate", USATE), ("anteprima", ANTEPRIMA), ("tastiera", TASTIERA), ("modifiche", MODIFICHE), ("numeri", NUMERI), ("spento", SPENTO), ("esegui", ESEGUI)]
 ok = True
 for nome, scenari in GRUPPI:
     if len(sys.argv) > 1 and sys.argv[1] not in nome:

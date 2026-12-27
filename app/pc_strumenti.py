@@ -924,9 +924,8 @@ def _righe(testo: str) -> list[str]:
 
 def _conta(base: str, adesso: str) -> tuple[int, int, list[str]]:
     righe = list(difflib.unified_diff(_righe(base), _righe(adesso), lineterm="", n=3))
-    piu = sum(1 for r in righe if r.startswith("+") and not r.startswith("+++"))
-    meno = sum(1 for r in righe if r.startswith("-") and not r.startswith("---"))
-    return piu, meno, righe
+    # Le prime due sono l'intestazione. Si salta per posizione: anche un commento «-- cosi'» tolto comincia con «---».
+    return sum(r.startswith("+") for r in righe[2:]), sum(r.startswith("-") for r in righe[2:]), righe
 
 
 def _della_sessione(radice: Path, da: float, chi: insieme.Chi | None, rel: str = "") -> dict[str, tuple[list, list]]:

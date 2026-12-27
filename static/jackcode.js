@@ -797,6 +797,7 @@
       online = d.online || null;
     } catch { return; }
     mostraPc();
+    pcTornato();
     const nuovo = inAttesa.find((x) => !x.rimandata);
     if (nuovo) domandaDalTelefono(nuovo);
   }
@@ -916,7 +917,6 @@
     const sez = sezioneApribile("Nessuna cartella", "jack_code_sez_libere", "Nuova sessione", () => nuovaDaMenu(null), nodiL);
     sez.classList.add("code-sessioni");
     nav.appendChild(sez);
-    sessioneCambiata();
   };
 
   function nuovoProgettoCode() {
@@ -1672,6 +1672,9 @@
   let chiusoDaTe = false;   // il pannello, in questa sessione
   let haScritto = false;    // Jack, in questa risposta: quello che apre lo apre da solo, non perche' gliel'hai chiesto
   let modificheViste = [];
+  let contateDi = "";       // la chat di cui si sa gia' quante modifiche ci sono
+  const fallite = new Set(); // le sezioni che il PC, spento, non ha potuto riempire
+  let pcCera = false;
   let ultimaConv = null;
   let timerRicarica = 0;
   const WEB = /\.(html?|css|m?js|json|svg|png|jpe?g|gif|webp|avif|ico|woff2?|ttf)$/i;
@@ -1741,8 +1744,21 @@
       albero.innerHTML = `<div class="ec-nota">Qui compaiono i file della sessione.</div>`;
       return;
     }
-    return vista === "anteprima" ? caricaAnteprima() : vista === "modifiche" ? caricaModifiche() : vista === "codice" ? caricaEditor() : null;
+    if (vista === "anteprima") caricaAnteprima(); else if (vista === "modifiche") caricaModifiche(); else if (vista === "codice") caricaEditor();
+    contaModifiche();
   };
+  // Il numero sulla linguetta Modifiche si chiede una volta per chat, col pannello aperto e il PC acceso; poi lo aggiornano i file che cambiano.
+  const pcAcceso = () => pcs.some((p) => p.id === sessione?.luogo.pc && p.acceso);
+  function contaModifiche() {
+    if (sessione && aperto() && contateDi !== conversazioneAttivaId && pcAcceso()) leggiModifiche(true);
+  }
+  // Il PC della sessione e' tornato: si riprova quello che non aveva potuto dire. Solo quello, o ogni 15 secondi si chiuderebbe il confronto che leggi.
+  function pcTornato() {
+    const c = pcAcceso(), torna = c && !pcCera;
+    pcCera = c;
+    if (!torna || !aperto()) return;
+    if (fallite.has(vista)) carica(); else contaModifiche();
+  }
   btnPannello.addEventListener("click", () => {
     const r = btnPannello.getBoundingClientRect();
     mostraMenu(r.right - 220, r.bottom + 6, Object.keys(VISTE).map((v) => {
@@ -1785,7 +1801,7 @@
     if (aperto()) carica();
   }
   pannello.querySelector(".pp-ricarica").addEventListener("click", () => {
-    if (vista === "anteprima") { baseQuando = 0; caricaAnteprima(true); } else if (vista === "modifiche") caricaModifiche(); else if (vista === "codice") caricaEditor(true);
+    if (vista === "anteprima") { baseQuando = 0; caricaAnteprima(true); } else if (vista === "modifiche") caricaModifiche(); else if (vista === "codice") { cartelleEd = new Map(); caricaEditor(true); }
   });
 
   // Larghezza del pannello: si trascina il bordo sinistro (una per l'editor, una per il resto).
@@ -1839,14 +1855,24 @@
     if (base && pagina) window.open(base + encodeURI(pagina), "_blank", "noopener");
   });
 
+  // Un'altra chat: il numero, l'elenco dei file e i segni di prima non sono i suoi. Le schede dell'editor restano, sono della cartella.
+  function daCapoPannello() {
+    ultimaConv = conversazioneAttivaId;
+    chiusoDaTe = haScritto = false;
+    modificheViste = []; contateDi = "";
+    cartelleEd = new Map();
+    novita.clear(); fallite.clear();
+    pcCera = pcAcceso();
+    chiudiDiff();
+    disegnaViste();
+    pan.cambiata();
+  }
   function entraPannello() {
-    base = ""; baseQuando = 0; pagine = []; pagina = ""; modificheViste = [];
+    base = ""; baseQuando = 0; pagine = []; pagina = "";
     daVedere = null; cambiata = false;
-    novita.clear();
     cornice.hidden = true;
     cornice.removeAttribute("src");
-    chiudiDiff();
-    pan.cambiata();
+    daCapoPannello();
     pan.pagine([]);
     aggiornaBtnPannello();
     btnPannello.classList.remove("novita-file");
@@ -1868,13 +1894,9 @@
   function sessioneCambiata() {
     segnaDaSalvare(); // una sessione eliminata non ha piu' niente da salvare
     if (conversazioneAttivaId === ultimaConv) return;
-    ultimaConv = conversazioneAttivaId;
-    chiusoDaTe = haScritto = false;
-    novita.clear();
-    disegnaViste();
-    pan.cambiata();
+    daCapoPannello();
     controllaIgnora();
-    if (sessione && aperto() && vista === "modifiche") caricaModifiche();
+    if (sessione && aperto() && vista !== "anteprima") carica(); else contaModifiche();
   }
 
   function mostraVuoto(titolo, testo) {
@@ -1891,9 +1913,10 @@
       const r = await api("/api/code/anteprima", { json: { progetto: id } });
       pannello.classList.remove("in-caricamento");
       if (sessione?.id !== id) return;
+      base = ""; baseQuando = 0;
+      fallite.add("anteprima");
       if (!r.ok) { mostraVuoto("Anteprima non disponibile", await erroreDa(r)); return; }
       const d = await r.json();
-      base = d.base; baseQuando = Date.now(); pagine = d.pagine || [];
       if (!d.acceso) {
         const nome = sessione.luogo.pc_nome || "Il PC";
         const pc = pcs.find((x) => x.id === sessione.luogo.pc);
@@ -1901,6 +1924,8 @@
         else mostraVuoto(`${nome} non risponde`, "Accendilo con Jack aperto per vedere l'anteprima dei siti.");
         return;
       }
+      fallite.delete("anteprima");
+      base = d.base; baseQuando = Date.now(); pagine = d.pagine || [];
     }
     const mostra = daVedere, vecchia = cambiata;
     daVedere = null; cambiata = false;
@@ -1958,15 +1983,22 @@
     await leggiModifiche();
     pannello.classList.remove("in-caricamento");
   }
+  // Che cosa e' cambiato in questa chat: aggiorna il numero e ritorna "" (o perche' il PC non l'ha detto). null: intanto ne hai aperta un'altra.
+  async function modificheOra() {
+    const id = sessione.id, chat = conversazioneAttivaId, giro = ++giroMod;
+    contateDi = chat;
+    const r = await chiediModifiche(), errore = r.ok ? "" : await erroreDa(r), file = r.ok ? (await r.json()).file || [] : [];
+    if (sessione?.id !== id || conversazioneAttivaId !== chat) return null;
+    if (errore) { contateDi = ""; return errore; }
+    if (giro > disegnatoMod) { disegnatoMod = giro; modificheViste = file; aggiornaConta(); }
+    return "";
+  }
   // Rilegge elenco e numero senza cambiare quello che hai davanti. dietro: non l'hai chiesto tu, e se il PC non risponde resta com'era.
   async function leggiModifiche(dietro) {
-    const id = sessione.id, chat = conversazioneAttivaId, giro = ++giroMod;
-    const r = await chiediModifiche();
-    if (sessione?.id !== id || conversazioneAttivaId !== chat || giro < disegnatoMod || (dietro && !r.ok)) return false;
-    disegnatoMod = giro;
-    if (!r.ok) { elencoMod.innerHTML = `<div class="pp-vuoto"><div class="pp-vuoto-testo">${esc(await erroreDa(r))}</div></div>`; return false; }
-    modificheViste = (await r.json()).file || [];
-    aggiornaConta();
+    const errore = await modificheOra();
+    if (errore === null || (dietro && errore)) return false;
+    fallite[errore ? "add" : "delete"]("modifiche");
+    if (errore) { elencoMod.innerHTML = `<div class="pp-vuoto"><div class="pp-vuoto-testo">${esc(errore)}</div></div>`; return false; }
     if (!modificheViste.length) { nessunaModifica(); return true; }
     const tot = modificheViste.reduce((s, f) => [s[0] + (f.piu || 0), s[1] + (f.meno || 0)], [0, 0]);
     const nuovo = document.createDocumentFragment();
@@ -2003,6 +2035,11 @@
   }
   function aggiornaConta() {
     disegnaViste();
+  }
+  function contaAnche(p) { // un file cambiato adesso, da Jack o da te nell'editor
+    if (modificheViste.some((f) => f.percorso === p)) return;
+    modificheViste = [...modificheViste, { percorso: p }];
+    aggiornaConta();
   }
 
   async function apriDiff(f, dietro) { // dietro: e' gia' aperto, e resta alla riga che stai leggendo
@@ -2094,8 +2131,7 @@
     const via = d.azione === "elimina_file", html = /\.html?$/i.test(p) && !via;
     haScritto = true;
     fileCambiatoEd(p, via, true);
-    if (aperto() && vista === "modifiche") modifichePresto(p);
-    else { modificheViste = modificheViste.some((f) => f.percorso === p) ? modificheViste : [...modificheViste, { percorso: p }]; aggiornaConta(); }
+    if (aperto() && vista === "modifiche") modifichePresto(p); else contaAnche(p);
     if (!WEB.test(p) || !COMPUTER) return;
     if (via) pagine = pagine.filter((x) => x !== p);
     if (html && d.nuovo && (!aperto() || (vista === "anteprima" && !pagine.includes(pagina)))) { faVedere(p); return; }
@@ -2205,12 +2241,14 @@
     const id = sessione?.id;
     const r = await chiamaEditor("voci", { percorso });
     if (sessione?.id !== id) return false;
-    if (!r.ok) {
-      if (!percorso) albero.innerHTML = `<div class="ec-nota">${esc(await erroreDa(r))}</div>`;
-      return false;
-    }
+    if (!r.ok) { if (!percorso) alberoFallito(await erroreDa(r)); return false; }
     cartelleEd.set(percorso, (await r.json()).voci || []);
     return true;
+  }
+  // Un elenco che c'era gia' resta, se il PC sparisce mentre lo si rilegge da soli.
+  function alberoFallito(errore) {
+    fallite.add("codice");
+    if (!cartelleEd.has("")) albero.innerHTML = `<div class="ec-nota">${esc(errore)}</div>`;
   }
 
   // Nell'editor non si girano le cartelle del computer: ci sono solo i file della sessione.
@@ -2218,23 +2256,25 @@
   // - in una cartella scelta da te: i file che Jack ha creato o cambiato qui, e quelli che hai aperto o creato.
   const inCartellaTua = () => (sessione?.luogo?.tipo || "cartella") === "cartella";
   async function caricaFileSessione() {
-    const id = sessione.id;
-    const r = await chiediModifiche();
-    if (sessione?.id !== id) return false;
-    const cambiati = r.ok ? ((await r.json()).file || []).filter((f) => f.stato !== "eliminato").map((f) => f.percorso) : [];
+    const errore = await modificheOra();
+    if (errore) alberoFallito(errore);
+    if (errore !== "") return;
+    const cambiati = modificheViste.filter((f) => f.stato !== "eliminato").map((f) => f.percorso);
     const tutti = [...new Set([...cambiati, ...ordineEd])].sort((a, b) => a.localeCompare(b));
     cartelleEd.set("", tutti.map((x) => ({ nome: x, percorso: x, cartella: false })));
-    return true;
   }
 
   async function caricaEditor(ricarica) {
     if (!sessione) return;
     if (sessioneEd !== sessione.id) azzeraEditor();
-    if (ricarica || !cartelleEd.has("")) {
+    if (ricarica || fallite.has("codice") || !cartelleEd.has("")) {
       albero.classList.add("in-caricamento");
+      fallite.delete("codice");
       if (inCartellaTua()) await caricaFileSessione();
       else for (const c of [...aperteEd]) {
-        if (!(await caricaCartellaEd(c)) && c) aperteEd.delete(c);
+        if (await caricaCartellaEd(c)) continue;
+        if (!c) break; // il PC non risponde: le cartelle aperte restano segnate per quando torna
+        aperteEd.delete(c);
       }
       albero.classList.remove("in-caricamento");
       if (!cartelleEd.has("")) return;
@@ -2514,6 +2554,7 @@
       return false;
     }
     dilloAlleAltre(p);
+    if (dove.chat === conversazioneAttivaId) contaAnche(p);
     if (e.testo !== undefined) testoNuovoEd(p, e.testo);
     if (p === attivoEd) statoEd();
     disegnaSchedeEd();
@@ -2854,6 +2895,7 @@
       await window.JackTemporanee.apriVuota({ progetto: nuovo.id });
     },
     inviaDaCapo: () => { if (!home) entraHome(); form.requestSubmit(); },
+    cambiata: sessioneCambiata,
     // Per i riquadri accanto (finestre.js): i file non salvati di quello che si chiude.
     daSalvare: daSalvareEd, portaVia: portaViaEd, rimetti: rimettiEd, consegnato: () => { consegnatoEd = true; },
     stato: () => ({ home, pcs, sessione, luogo: luogoAttuale(), pannello: aperto(), vista, pagina }),

@@ -189,6 +189,7 @@
     // L'elenco qui non si vede: niente lavoro, solo il titolo in alto e (in Code) la sessione aperta.
     window.renderizzaConversazioni = () => {
       segnalaProgettoAttivo();
+      window.JackCode?.cambiata?.();
       aggiornaBriciola();
       segnala();
     };

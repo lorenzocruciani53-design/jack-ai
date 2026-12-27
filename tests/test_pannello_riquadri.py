@@ -211,6 +211,20 @@ async def main():
         chk("un riquadro dove hai salvato un file: la sessione resta nel menu, col suo nome", f"{usata} main.py" in await s.valuta(nelMenu), await s.valuta(nelMenu))
         chk("una mai usata sparisce", not storage.ottieni_conversazione(U, mai) and storage.ottieni_conversazione(U, usata))
 
+        # ---- In un riquadro si passa a un'altra chat della stessa cartella: il numero delle modifiche e' il suo
+        con, senza = chat("con", P2), chat("senza", P2)
+        pc_strumenti.esegui("scrivi", {"cartella": str(CASA / "due"), "chat": con, "titolo": "con", "percorso": "nuovo.py", "contenuto": "print(2)\n"})
+        await apri(f"/code?c={UNO}")
+        await s.valuta(f"JackFinestre.accanto(conversazioni.find((c) => c.id === {json.dumps(con)})); 1")
+        await s.finche("f() !== window && f().JackCode?.stato().sessione", 25)
+        await asyncio.sleep(0.8)
+        await s.valuta("menuDi(f(), 'Terminale')")
+        conto = "(f().document.querySelector('#pannello-pc [data-vista=modifiche] .pp-conta')?.textContent || '')"
+        chk("un riquadro sa quante modifiche ha la sua chat", await s.finche(conto + " === '1'"), await s.valuta(conto))
+        for quale, voluto in ((senza, ""), (con, "1")):
+            await s.valuta(f"f().apriConversazione({json.dumps(quale)}).then(() => 1)")
+            chk(f"cambiando chat li' dentro il numero cambia («{voluto}»)", await s.finche(conto + f" === '{voluto}'"), await s.valuta(conto))
+
         # ---- Lo stesso con una sessione temporanea: qui insieme alla chat se ne andrebbe anche la copia dei file
         for usarla in (True, False):
             await s.valuta(f"apriConversazione({json.dumps(DUE)}).then(() => 1)")
