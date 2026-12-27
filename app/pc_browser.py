@@ -745,17 +745,24 @@ def _libera(x: dict) -> bool:
     return _viva(x) and not x.get("dell_utente")
 
 
-def _per_aprire(chi: str) -> None:
-    """La scheda dove aprire un sito: l'ultima di Jack che l'utente non ha usato, anche se adesso guardava una pagina sua. Se non c'e' la mano resta senza, e _mano ne fa una nuova."""
+def _pari(indirizzo: str) -> str:
+    return re.sub(r"(?i)^(?:https?://)?(?:www\.)?", "", indirizzo.strip()[:120]).rstrip("/")
+
+
+def _per_aprire(chi: str, indirizzo: str) -> bool:
+    """La scheda dove aprire un sito: l'ultima di Jack che l'utente non ha usato, anche se adesso guardava una pagina sua. Se non c'e' la mano resta senza, e _mano ne fa una nuova.
+    Vero: quell'indirizzo gliel'ha detto la nota di _riprende, e la scheda di prima va ripresa com'era, senza ricaricarla."""
     m = _aperta(chi)
     if m and m.get("guidata"):
-        return _prima()
+        _prima()
+        return False
     schede = [m, *m["altre"]] if m else _LIBERE.pop(_chiave(chi), []) if _DOVE.get() else []
     # Una pagina dopo l'altra nella sua scheda, che puo' stare dietro: quella che l'utente ha davanti non cambia, e si aspetta solo se sta scrivendo proprio li'. Prima bastava che ne usasse
     # un'altra, e dopo un minuto e mezzo Jack si arrendeva (27/12/2026).
     li = bool(m and m["dove"] and not m.get("dell_utente") and m["chat"] in _MOSTRATE)
     _prima(m if li else None)
-    scelta = next((x for x in schede if _libera(x)), None)
+    detta = next((x for x in schede if x is not m and x.get("detta") and _viva(x) and _pari(x["detta"]) == _pari(indirizzo)), None)
+    scelta = detta or next((x for x in schede if _libera(x)), None)
     if li and scelta is not m:
         _prima()
     if not scelta:
@@ -763,6 +770,7 @@ def _per_aprire(chi: str) -> None:
         _tiene(schede)
     elif scelta is not m:
         _passa(scelta, schede)
+    return bool(detta)
 
 
 def _l_ha_usata(m: dict) -> bool:
@@ -829,7 +837,7 @@ def _riprende(m: dict, azione: str, a: dict) -> dict:
     if not _di_quella_davanti(azione, a):
         if _non_ce_l_ha(m, a):   # «clicca Accedi»: e' un pulsante della sua, e la nostra non gliela si mette davanti per niente
             m["di_prima"], a["_elemento"] = True, None
-            raise ErroreBrowser(f"Non ho toccato niente: nella scheda dove lavoravi non c'è «{str(a.get('nome'))[:60]}». L'utente adesso ha davanti «{_titolo(davanti)}»: "
+            raise ErroreBrowser(f"Non ho toccato niente: nella scheda dove lavoravi non c'è «{str(a.get('nome'))[:60]}». L'utente adesso ha davanti «{_pagina(davanti)[0]}»: "
                                 "se parla di quella, guardala con pc_browser_elementi e poi fallo lì.")
         _prima()   # la sua pagina gli sparisce da davanti: non mentre ci sta scrivendo
         pannello.mostra(m["target"])
@@ -843,21 +851,20 @@ def _riprende(m: dict, azione: str, a: dict) -> dict:
                 _MANI[chiave] = m
                 return m
     _passa(nuova, schede, m)
-    try:   # da qui in poi «indietro» e' della pagina; prima di qui, si torna alla nostra
-        nuova["inizio"] = int(_cdp("Page.getNavigationHistory", {}, nuova["sessione"], 10).get("currentIndex") or 0)
-        era = _js(m, "/*jack:finestra*/({titolo: document.title, url: location.href})", 5) or {}
-    except ErroreBrowser:
-        era = {}
-    if azione != "guida":
-        nuova["nota"] = (f"(E' la pagina che l'utente ha davanti adesso. Quella dove lavoravi prima, «{str(era.get('titolo') or m['etichetta'])[:60]}», {str(era.get('url') or '')[:120]} "
-                         "e' rimasta aperta: se parlava di quella, ci torni con pc_browser_tasti «indietro».)")
+    if azione != "guida":   # col suo indirizzo, e non con «indietro»: quello e' della pagina che l'utente ha davanti. «e' rimasta aperta» lo cerca anche elenco_visto.py
+        titolo, dove = _pagina(m["target"])
+        m["detta"] = (dove or str((m.get("vista") or {}).get("url") or ""))[:120]
+        nuova["nota"] = (f"(E' la pagina che l'utente ha davanti adesso. Quella dove lavoravi prima, «{titolo}», {m['detta']} e' rimasta aperta: "
+                         "se parlava di quella, ci torni com'era con pc_browser_apri e quell'indirizzo.)")
     return nuova
 
 
-def _torna_a_prima(m: dict) -> dict:
-    prima = _passa(m["altre"][0], [m, *m["altre"]])
-    pannello.mostra(prima["target"])
-    return {"ok": True, "testo": _elenco(prima, dopo=True, note="(CONTROLLO: sei tornato alla scheda di prima. Quella che aveva davanti l'utente e' rimasta aperta.)")}
+def _com_era(m: dict) -> dict:
+    """Torna davanti la scheda dove Jack lavorava prima: quello che c'e' scritto resta."""
+    pannello.mostra(m["target"])
+    if _STATO["cdp"].pagina(m["sessione"])["domanda"]:
+        return {"ok": True, "testo": _mostra_domanda(m)}
+    return {"ok": True, "testo": _elenco(m, dopo=True, note="(CONTROLLO: sei tornato alla scheda di prima, com'era. Quella che aveva davanti l'utente e' rimasta aperta.)")}
 
 
 def _mano(nome: str, crea: bool = False, etichetta: str = "", attesa: float = 30, azione: str = "") -> dict:
@@ -2626,12 +2633,14 @@ def _passi(tasti) -> int | None:
 
 
 def _vai_indietro(m: dict, passi: int) -> dict:
-    """Indietro e avanti come coi pulsanti del browser. In una scheda aperta da un clic, indietro la chiude e torna a quella di prima; se il clic era dell'utente la lascia aperta."""
+    """Indietro e avanti come coi pulsanti del browser. In una scheda aperta da un clic, quando non c'e' piu' niente prima, indietro la chiude e torna a quella di prima; se il clic era
+    dell'utente la lascia aperta."""
     if passi == 0:
         return _fai(m, "tasti", {}, lambda: _cdp("Page.reload", {}, m["sessione"]) and None or {"note": ["pagina ricaricata"]}, ATTESA_PAGINA)
     storia = _cdp("Page.getNavigationHistory", {}, m["sessione"], 10)
     voci, qui = storia.get("entries") or [], int(storia.get("currentIndex") or 0)
-    if passi < 0 and m["dietro"] and (qui == 0 or all(str(v.get("url")) == "about:blank" for v in voci[:qui])):
+    niente_prima = passi < 0 and all(str(v.get("url")) == "about:blank" for v in voci[:qui])
+    if niente_prima and m["dietro"]:
         lasciata, sessione, sua = m["target"], m["sessione"], m.get("dell_utente")
         _guarda_pagina(m, *m["dietro"].pop())
         if not sua:
@@ -2643,8 +2652,8 @@ def _vai_indietro(m: dict, passi: int) -> dict:
         _assesta(m, 4)
         return {"ok": True, "testo": _elenco(m, dopo=True, note="(CONTROLLO: sei tornato alla scheda di prima; l'altra la usa l'utente, ed e' rimasta aperta.)" if sua else
                                              "(CONTROLLO: ho chiuso la scheda e sei tornato a quella di prima.)")}
-    if passi < 0 and m["altre"] and qui <= m.get("inizio", 0) and _viva(m["altre"][0]):
-        return _torna_a_prima(m)
+    if niente_prima and m["altre"] and _viva(m["altre"][0]):
+        return _com_era(_passa(m["altre"][0], [m, *m["altre"]]))
     if not 0 <= qui + passi < len(voci) or str(voci[qui + passi].get("url")) == "about:blank":
         raise ErroreBrowser("Non c'è una pagina " + ("precedente" if passi < 0 else "successiva") + ": usa pc_browser_apri con l'indirizzo.")
     return _fai(m, "tasti", {}, lambda: _cdp("Page.navigateToHistoryEntry", {"entryId": voci[qui + passi]["id"]}, m["sessione"]) and None or
@@ -2949,7 +2958,7 @@ def _esegui(azione: str, a: dict) -> dict:
         if not guida:
             cornice.azione("pannello" if _DOVE.get() else "browser")
         if nome == "apri":
-            _per_aprire(chi)
+            com_era = _per_aprire(chi, "" if a.get("misura") else str(a.get("url") or ""))
             m = _mano(chi, crea=True, etichetta=" ".join(str(a.get("etichetta") or "").split()),
                       attesa=min(30.0, float(a.get("attesa_turno") or 30)))
             m.pop("di_prima", None)
@@ -2977,7 +2986,7 @@ def _esegui(azione: str, a: dict) -> dict:
         for sessione in m["al_lavoro"]:
             _STATO["cdp"].pagina(sessione)["al_lavoro"] += 1
         try:
-            r = _apri(m, a) if nome == "apri" else _azione(nome, m, a)
+            r = _azione(nome, m, a) if nome != "apri" else _com_era(m) if com_era else _apri(m, a)
             if r.get("ok") and r.get("testo") and nome != "leggi":
                 r["testo"] += ricordo.racconta(m["vista"])
             if r.get("ok") and r.get("testo"):
@@ -3067,6 +3076,7 @@ def da_capo() -> None:
         mie = [m for m in _di_questa_chat() if m.get("dove")]
         for x in (*(x for m in mie for x in (m, *m["altre"])), *_di_nessuna_mano()):   # il primo sito che apre qui non porta via una pagina con qualcosa di non salvato, qualunque cosa faccia prima
             x["resta"] = not x.get("guidata")
+            x.pop("detta", None)
         if len(mie) == 1 and not mie[0].get("guidata"):   # con piu' mani insieme, o con la guida accesa, ognuno sa gia' dov'e'
             mie[0]["di_prima"] = True
 
@@ -3093,11 +3103,13 @@ def _pagine() -> list[dict]:
     return [t for t in _cdp("Target.getTargets", attesa=10).get("targetInfos") or [] if t.get("type") == "page"]
 
 
-def _titolo(bersaglio: str) -> str:
+def _pagina(bersaglio: str) -> tuple[str, str]:
+    """Titolo e indirizzo di una scheda. Li dice il browser: lei puo' avere una finestrella aperta, o dormire."""
     try:
-        return next((str(t.get("title") or "") for t in _pagine() if t.get("targetId") == bersaglio), "")[:60] or "un'altra pagina"
+        t = next((t for t in _pagine() if t.get("targetId") == bersaglio), {})
     except ErroreBrowser:
-        return "un'altra pagina"
+        t = {}
+    return str(t.get("title") or "")[:60] or "un'altra pagina", str(t.get("url") or "")
 
 
 def _con_le_figlie(bersagli: list[str]) -> list[str]:

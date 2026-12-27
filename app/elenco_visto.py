@@ -197,6 +197,8 @@ def _un_link_della_pagina(stato: dict, a: dict) -> tuple[str, dict] | None:
         m = re.fullmatch(r"(?i)(?:https?://)?([^/\s]+)/([^/?#\s]+)/?", cosa)
         if not m or _casa(m[1]) != _casa((stato.get("dove_pc") or {}).get(_chiave("pc_browser_apri", str(stato.get("pc_id") or ""), a))):
             return None
+        if any(f"{cosa.rstrip('/')} e' rimasta aperta" in str(t).replace("/ e' rimasta", " e' rimasta") for t in (stato.get("letti_pc") or ())[-20:]):
+            return None   # la scheda dove lavorava prima, detta dal PC (pc_browser._riprende): non il link che si chiama uguale nella pagina dell'utente
         cosa = re.sub(r"(?i)\.(?:html?|php|aspx?)$", "", unquote(m[2])).replace("-", " ").replace("_", " ")
     suoi = [(n, v[1]) for n, v in elenco.items() if v[0] == "link" and pc_pagina.corto(v[1]) == pc_pagina.corto(cosa)]
     if not suoi:

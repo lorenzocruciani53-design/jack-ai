@@ -350,11 +350,11 @@ def quella_che_ha_davanti() -> None:
     nuova_richiesta()
     r = fai("elementi")
     testa, nota = r["testo"].split("\n")[:2]
-    ver("Posta di Verdolini" in testa and "«Prenotazione»" in nota and "indietro" in nota and "/modulo" in nota and f.davanti == sua, "«e questa?»: legge quella che l'utente ha davanti adesso, e sa qual era quella di prima", r)
+    ver("Posta di Verdolini" in testa and "«Prenotazione»" in nota and "pc_browser_apri" in nota and "/modulo" in nota and f.davanti == sua, "«e questa?»: legge quella che l'utente ha davanti adesso, e sa qual era quella di prima", r)
     r = fai("elementi")
     ver("Posta di Verdolini" in r["testo"] and "Prenotazione" not in r["testo"], "la nota si dice una volta sola", r)
     r = fai("tasti", tasti="indietro")
-    ver(r["ok"] and "Prenotazione" in r["testo"] and "Lisbona" in r["testo"] and f.davanti == mia and sua in f.schede, "«indietro»: torna alla sua, com'era, e quella dell'utente resta aperta", r)
+    ver(r["ok"] and "Prenotazione" in r["testo"] and "Lisbona" in r["testo"] and f.davanti == mia and sua in f.schede, "«indietro» dove non c'e' niente prima: torna alla sua, com'era, e quella dell'utente resta aperta", r)
     f.davanti = sua
     nuova_richiesta()
     r = fai("clicca", nome="Avanti")
@@ -411,6 +411,51 @@ def un_gesto_detto_subito() -> None:
         if bene and "numero" in a:
             fai("clicca", nome="Annulla")
         ver(r["ok"] is bene and f.davanti == mia and "«Posta di Verdolini»" not in str(r), f"{a}: resta nella scheda di Jack", (r, elenco))
+
+
+def indietro_e_della_pagina() -> None:
+    dove = lambda x: f.js("location.pathname", x)  # noqa: E731
+    lunga = "/modulo?viaggio=" + "lisbona" * 30
+    for che, indirizzo in (("«e questa? torna indietro»", "/modulo"), ("con un indirizzo lungo", lunga)):
+        da_capo()
+        fai("apri", url=sito + indirizzo)
+        fai("scrivi", nome="Citta", testo="Lisbona")
+        mia, sua = f.davanti, f.apri(sito + "/ferie")
+        f.va(sito + "/posta")
+        nuova_richiesta()
+        letta = fai("elementi")
+        r = fai("tasti", tasti="indietro")
+        ver(r["ok"] and "Ferie di Verdolini" in r["testo"] and f.davanti == sua and dove(sua) == "/ferie", f"{che}: indietro nella pagina dell'utente, e non nella scheda di prima", (r, dove(sua)))
+        detto = next(p for p in letta["testo"].split("\n")[1].split() if p.startswith("http"))
+        f.js("window.segno = 1", mia)
+        for scritto in (detto, detto + "/"):
+            r = fai("apri", url=scritto)
+            ver(r["ok"] and "com'era" in r["testo"] and "Lisbona" in r["testo"] and f.davanti == mia and f.js("window.segno", mia) == 1 and f.schede == [mia, sua], "con l'indirizzo che gli e' stato detto torna alla sua, senza ricaricarla", (scritto, r))
+            f.davanti = sua
+            nuova_richiesta()
+            fai("elementi")
+    ver(b._pari("treni-verdolini.test/orari") == b._pari("https://www.treni-verdolini.test/orari/") != b._pari("https://treni-verdolini.test/orari#oggi"), "anche se l'AI lo scrive senza «https://www.»")
+    r = fai("apri", url=sito + "/tavolo")
+    ver(r["ok"] and dove(mia) == "/tavolo" and f.schede == [mia, sua], "un altro indirizzo si apre davvero, sempre li'", (r, dove(mia)))
+    r = fai("apri", url=detto)
+    ver(r["ok"] and dove(mia) == "/modulo" and "com'era" not in r["testo"] and "Lisbona" not in r["testo"], "e poi quello di prima e' una pagina nuova", r)
+    f.js("window.segno = 1", mia)
+    nuova_richiesta()
+    r = fai("apri", url=detto)
+    ver(r["ok"] and "com'era" not in r["testo"] and not f.js("window.segno", mia) and f.schede == [mia, sua], "in un'altra richiesta quell'indirizzo vuol dire aprirlo da capo", r)
+    f.davanti = sua
+    f.va(sito + "/posta")
+    nuova_richiesta()
+    r = fai("tasti", tasti="indietro")
+    ver(r["ok"] and "Ferie di Verdolini" in r["testo"].split("\n")[0] and "«Prenotazione»" in r["testo"] and f.davanti == sua and dove(mia) == "/modulo", "anche detto come prima cosa", r)
+    f.va(sito + "/modulo")
+    r = [fai("elementi"), fai("clicca", nome="Entra col tuo account")]
+    nata = f.davanti
+    f.va(sito + "/posta")
+    r.append(fai("tasti", tasti="indietro"))
+    ver("«Accesso»" in r[2]["testo"] and f.davanti == nata and dove(nata) == "/accesso" and f.schede == [mia, sua, nata], "in una scheda nata da un clic: prima le sue pagine", (r[2], f.schede))
+    r.append(fai("tasti", tasti="indietro"))
+    ver("sei tornato a quella di prima" in r[3]["testo"] and f.davanti == sua and f.schede == [mia, sua], "poi quella del clic, e la nata non resta li'", (r[3], f.schede))
 
 
 def dopo_che_l_ha_usata() -> None:
@@ -820,7 +865,7 @@ def in_tanti() -> None:
     ver(not m.get("di_prima"), "la guida accesa resta dov'e'", m)
 
 
-PROVE = (carte_e_codici, chiusa_a_meta_lavoro, chiusa_fra_due_richieste, conferma_detta_in_chat, accesso_che_si_chiude, quella_che_ha_davanti, un_gesto_detto_subito, dopo_che_l_ha_usata, cambia_da_sola, nessuno_l_ha_usata, le_schede_non_si_ammucchiano, di_chi_e_la_scheda_nata, mentre_ci_scrive, il_secondo_sito_si_vede, quando_tocca_a_lui, dove_indica_la_freccia, come_sul_telefono, finito_il_lavoro, in_tanti)
+PROVE = (carte_e_codici, chiusa_a_meta_lavoro, chiusa_fra_due_richieste, conferma_detta_in_chat, accesso_che_si_chiude, quella_che_ha_davanti, un_gesto_detto_subito, indietro_e_della_pagina, dopo_che_l_ha_usata, cambia_da_sola, nessuno_l_ha_usata, le_schede_non_si_ammucchiano, di_chi_e_la_scheda_nata, mentre_ci_scrive, il_secondo_sito_si_vede, quando_tocca_a_lui, dove_indica_la_freccia, come_sul_telefono, finito_il_lavoro, in_tanti)
 
 eseguibile = b.trova_browser()
 if not eseguibile:
