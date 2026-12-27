@@ -407,9 +407,16 @@ def promemoria(sul_pc, chiesto) -> str:
             + (f" e «file»: [\"{nome}.txt\"], nella cartella di cui parla" if nome else "") + ", una riga per ognuno, col motivo.")
 
 
+# «Mettila sul desktop»: li' il desktop e' un posto dove mettere un file, non lo sfondo da cambiare (27/12/2026, con un'AI vera: «Lo sfondo del desktop e' stato impostato»)
+_IL_POSTO = re.compile(r"\b(?:sul|sulla|nel|nella|dal|dalla|on (?:the|my)|from (?:the|my)|auf (?:dem|den|meinem|meinen)|vom|sur (?:le|mon)|en (?:el|mi)|na|no)\s{1,3}(?:mi[oa]\s{1,3})?(?:desktop|scrivania|escritorio|bureau)\b", _I)
+_SI_GUARDA = re.compile(r"\b(?:foto|immagin|photo|picture|image|bild|imagen|color|sfond)", _I)
+
+
 def impostazione(cosa: str, chiesto, legge: bool = False) -> str:
     """Il rifiuto per un'impostazione del computer di cui l'utente non ha parlato. "" = si puo' cambiare. Se la propone Jack e lui dice «sì», «chiesto» contiene anche la proposta.
     legge: vuole solo leggerla. Uniti due PDF, Jack ha letto quando si spegne lo schermo, e nella risposta l'ha raccontato all'utente (24/12/2026)."""
+    if cosa == "sfondo" and isinstance(chiesto, str) and not _SI_GUARDA.search(chiesto):
+        chiesto = _IL_POSTO.sub(" li' ", chiesto)
     if cosa not in _DI_CHE or not si_capisce(chiesto) or _DI_CHE[cosa].search(chiesto) or legge and _COM_E_MESSO.search(chiesto):
         return ""
     if legge:

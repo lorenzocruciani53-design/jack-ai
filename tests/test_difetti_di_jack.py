@@ -105,4 +105,9 @@ _T = {"a.xlsx": "La Credenza di Ada\nConto vendita", "b.docx": "Cara Livia, abbi
 ver(_Q.col_nome_scritto(_NEGOZI, {"a.xlsx": ["La Credenza di Ada", "Galleria Levante"], "b.docx": ["RESTA", "Casa Verdolini"]}, _T) == {"a.xlsx": "La Credenza di Ada"}, "vale il nome che sta scritto nel documento")
 ver(_Q.col_nome_scritto("Dividi le foto in Mare e Monti", {"a.xlsx": ["La Credenza di Ada", "Mare"]}, _T) == {}, "se le cartelle le ha dette lui no")
 ver("Emporio Tufo" in str(_Q.domanda(_NEGOZI, "Conto vendita", ["b.docx"], "", _T)), "la firma in fondo alla lettera si legge")
+
+# ---- «mettila sul desktop» non e' lo sfondo
+for _t, _si in (("Preparale una lettera in Word con le case che fanno al caso suo, e mettila sul desktop.", False), ("Cambia lo sfondo del desktop", True), ("Metti questa foto sul desktop", True),
+                ("Che bello il desktop di Anna, ne voglio uno cosi'", True), ("Put the letter on my desktop, please", False)):
+    ver((_NC.impostazione("sfondo", _t) == "") == _si and (_NC.impostazione("sfondo", _t, legge=True) == "") == _si, f"lo sfondo {'c entra' if _si else 'non c entra'}: {_t}", _NC.impostazione("sfondo", _t))
 fine()
