@@ -297,15 +297,17 @@ window.PannelloCode = (function () {
       }
       if (giu) uscita.scrollTop = uscita.scrollHeight;
     }
-    // Legge le scritte di un programma finche' va: una richiesta aperta alla volta, che torna appena c'e' qualcosa. Ferma se non si guarda.
+    // Legge le scritte di un programma finche' va: una richiesta aperta alla volta, che torna appena c'e' qualcosa. Se non si guarda sta ferma; se pero'
+    // da poco gli hai scritto una riga puo' essere il comando dopo (vedi gira): per dieci minuti, con calma, controlla se ha finito.
     // Se cade il filo col PC il programma e' ancora acceso: si riprova da soli, sempre piu' di rado, e lo si dice solo se dura.
     async function segui(t) {
       const giro = t.giro = {}; // la scheda si chiude, o si mette via: questo giro finisce
-      let attesa = 1000, detto = false, bene = false;
+      let attesa = 1000, detto = false, bene = false, letto = 0;
       while (t.giro === giro && t.n) {
-        if (!visibileT(t) && !t.fila.length && !t.passi.length && (document.hidden || !t.dette.length)) { await attendi(600); continue; }
+        if (!visibileT(t) && !t.fila.length && !t.passi.length && !(Date.now() - t.detta < 600000 && Date.now() - letto > 3000)) { await attendi(600); continue; }
         const r = await editor("attivita_leggi", { numero: t.n, da: t.da, attesa: 8, coda: !!t.coda }, t).catch(() => null);
         if (t.giro !== giro) return;
+        letto = Date.now();
         if (!r?.ok) {
           const frase = await perche(r);
           if ([401, 402, 404].includes(r?.status) || /non c'è più/.test(frase)) { scriviT(t, "errore", frase); t.n = 0; break; }
@@ -402,7 +404,7 @@ window.PannelloCode = (function () {
         return !d.codice;
       }
       if (t.chiusa) { ferma(d.n, t); return false; }
-      Object.assign(t, { n: d.n, comando: d.comando, da: 0, partito: Date.now(), finito: false, segno: "", dette: [] });
+      Object.assign(t, { n: d.n, comando: d.comando, da: 0, partito: Date.now(), finito: false, segno: "", dette: [], detta: 0 });
       disegnaT();
       segui(t);
       return true;
@@ -430,7 +432,8 @@ window.PannelloCode = (function () {
           if (!r.scritta) scriviT(t, "ingresso", t.n ? r.testo : "› " + comando);
           if (t.n) {
             const x = await editor("attivita_scrivi", { numero: t.n, testo: r.testo }, t).catch(() => null), frase = x?.ok ? "" : await perche(x);
-            if (/già finito/.test(frase)) { t.finito = true; fila.unshift({ ...r, scritta: true }); } else if (frase) scriviT(t, "errore", frase); else t.dette.push({ testo: r.testo });
+            if (/già finito/.test(frase)) { t.finito = true; fila.unshift({ ...r, scritta: true }); } else if (frase) scriviT(t, "errore", frase);
+            else { t.dette.push({ testo: r.testo }); t.detta = Date.now(); }
             continue;
           }
           if (t.storia.at(-1) !== comando) t.storia.push(comando); // solo adesso si sa che era un comando: una risposta puo' essere una password
