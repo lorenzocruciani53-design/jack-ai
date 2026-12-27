@@ -24,6 +24,8 @@ const FA = { // quello che fa ogni programma: p.dice scrive, p.finisce lo chiude
   "npm run dev": (p) => { p.indirizzo = "http://localhost:3000/"; let i = 0; p.giro = setInterval(() => p.dice(`riga ${++i}\n`), 500); },
   "zitto": () => {},
   "chiede": (p) => { p.dice("Come ti chiami? "); p.legge = (t) => { p.dice(`Ciao ${t}\n`); p.finisce(0); }; },
+  "$nome = 'a;b'": (p) => p.finisce(0),
+  "$nome = 'a'; echo $nome": (p) => { p.dice("a\n"); p.finisce(0); },
   "sbaglia": (p) => { p.dice("male\n"); p.finisce(3); },
   "lento": (p) => { setTimeout(() => { p.dice("fatto\n"); p.finisce(0); }, 5000); },
   "muore": (p) => { p.muore = true; }, // finisce proprio mentre gli si scrive
@@ -345,6 +347,20 @@ for (const [t, qua] of [["cd..", "prova ›"], ["cd sotto\\più giù", "più gi�
   await dopo(t);
   ver(segno.textContent === qua, `«${t}» cambia cartella`, segno.textContent);
 }
+// scritto come in PowerShell riusciva in silenzio, e il comando dopo lavorava nella cartella di prima
+await dopo("cd ..");
+for (const [t, qua] of [["Set-Location sotto", "C:\\prova\\sotto"], ["set-location -Path ..", "C:\\prova"], ["Push-Location sotto", "C:\\prova\\sotto"], ["pushd 'più giù'", "C:\\prova\\sotto\\più giù"], ["Pop-Location", "C:\\prova\\sotto"], ["popd", "C:\\prova"],
+  ["chdir sotto && dir", "C:\\prova\\sotto"], ["Set-Location -LiteralPath 'C:\\prova\\sotto\\più giù'", "C:\\prova\\sotto\\più giù"], ["Set-Location \"C:\\prova\\sotto\"", "C:\\prova\\sotto"]]) {
+  await dopo(t);
+  await dopo("dir");
+  ver(scritto().endsWith(`qui ${qua}\n`), `«${t}» cambia cartella anche ai comandi dopo`, scritto().slice(-90));
+}
+ver((await dopo("Set-Location $HOME\\sito")).at(-1) === 'cd /d "%USERPROFILE%\\sito" && cd' && (await dopo('cd "$env:APPDATA\\x"')).at(-1) === 'cd /d "%APPDATA%\\x" && cd', "anche con «$HOME» e «$env:…»", comandi().slice(-2));
+ver((await dopo("dir && pushd .. && dir && popd")).join() === 'cd /d "C:\\prova\\sotto" && dir && pushd .. && dir && popd' && segno.textContent === "sotto ›", "una riga che va e torna la fa tutta la shell", comandi().at(-1));
+await dopo("$nome = 'a;b'");
+ver(scritto().endsWith("con «;» in mezzo.") && quante("Vale solo per questa riga") === 1, "«$nome = …» da solo: dice che vale solo li'", scritto().slice(-120));
+await dopo("$nome = 'a'; echo $nome");
+ver(quante("Vale solo per questa riga") === 1, "insieme al comando che lo usa no", scritto().slice(-120));
 const nSbaglio = comandi().length;
 await dopo("cd nonce && dir");
 ver(comandi().length === nSbaglio + 1 && scritto().includes("Impossibile trovare il percorso") && segno.textContent === "sotto ›", "se la cartella non c'e' il resto non parte", comandi().slice(nSbaglio));
