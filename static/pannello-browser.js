@@ -378,6 +378,8 @@ window.PannelloCode = (function () {
       }
       return fatti;
     }
+    // Il nome della sessione che nasce da un comando: le prime due parole semplici («npm create»). Nel resto puo' esserci una chiave, e il nome si vede.
+    const nomeDi = (riga) => passi(riga).find((p) => !resta(p))?.match(/^(?:\w[\w.-]{0,19}(?:\s+|$)){1,2}/)?.[0].trim() || "Terminale";
     // La cartella in cui va un «cd», e come lo si scrive alla shell di quel PC.
     const verso = (p, t) => p.match(CD) || (t.win ? /^[a-z]:$/i.test(p) && [p, p + "\\"] : p === "cd" && [p, "~"]);
     const entra = (va, t) => (t.win ? `cd /d "${va[1].replace(/^["']|["']$/g, "").replace(/^(?:~|\$HOME)(?=[\\/]|$)/i, "%USERPROFILE%").replace(/\$env:(\w+)/gi, "%$1%")}"` : `cd ${/["'\\~$]/.test(va[1]) ? va[1] : `"${va[1]}"`}`);
@@ -457,7 +459,7 @@ window.PannelloCode = (function () {
           if (!t.n && !comando) continue;
           if (!t.progetto && !sessione()) { // la schermata iniziale: il primo comando fa nascere la sessione, e la scheda diventa sua
             nasce = true;
-            const nata = await nasci(comando).finally(() => { nasce = false; });
+            const nata = await nasci(nomeDi(comando)).finally(() => { nasce = false; });
             campoT.focus({ preventScroll: true }); // la chat nuova l'ha messo nella casella di Jack: il comando dopo sarebbe un messaggio per lui
             if (!nata) { t.fila = []; disegnaFila(); if (!campoT.value) campoT.value = comando; return; }
           }
