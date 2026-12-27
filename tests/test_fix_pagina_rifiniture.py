@@ -185,6 +185,11 @@ for nome in ("markdown.js", "quotidiano.js", "lavori.js", "lavagna.js", "app-nuo
             trovati.append(f"{nome}:{n}")
 ver(not trovati, "nessun nome di altre AI in questi file, nemmeno nei commenti", trovati)
 
+# ---------------------------------------------------------------- niente che i browser di qualche anno fa non leggono
+# «(?<!…)» e «(?<=…)»: Safari prima del 16.4 non li conosce, e non carica tutto il file.
+indietro = [f"{p.name}:{n}" for p in sorted(STATIC.glob("*.js")) for n, riga in enumerate(leggi(p.name).splitlines(), 1) if re.search(r"\(\?<[!=]", riga.split("// ")[0])]
+ver(not indietro, "nessuno script della pagina guarda indietro in una regola: con un Safari di qualche anno fa non partirebbe", indietro)
+
 # ---------------------------------------------------------------- l'indirizzo ripulito dopo una notifica
 quot = leggi("quotidiano.js")
 ver('const resto = p.toString();' in quot and 'location.pathname + (resto ? "?" + resto : "")' in quot and "p.size" not in quot.replace("// non «p.size»", ""),

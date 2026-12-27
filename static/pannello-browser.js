@@ -502,7 +502,7 @@ window.PannelloCode = (function () {
       let meta = ""; // la riga di prima va avanti in questa, e questo ci va in mezzo: finisce con \, && e simili, o ha virgolette o parentesi ancora aperte
       for (const una of testo.split(/\r\n?|\n/)) {
         // copiate con l'inizio del terminale: «$ npm install», «(.venv) PS C:\sito> npm install»; ma «C:\x\python.exe prova.py > log.txt» e' un comando
-        const r = una.trim().replace(/^(?:\([\w.-]+\)\s+)?(?:[$>%]\s+|(?:PS )?[A-Z]:\\(?:[^>]*[^>\s])?(?<!\s[12&*])>\s*)/, "");
+        const r = una.trim().replace(/^(?:\([\w.-]+\)\s+)?(?:[$>%]\s+|(?:PS )?[A-Z]:\\(?![^>]*\s[12&*]?>)[^>]*>\s*)/, "");
         if (!r || (!meta && /^(?:#|::|rem\s)/i.test(r))) continue;
         let tutta = (meta ? righe.pop() + (/^[)\]}]/.test(r) ? " " : meta) : "") + r.replace(/\s[\\^`]$/, "");
         let fuori = copri(tutta.replace(/([a-zà-ÿ])'(?=[a-zà-ÿ])/gi, "$1_")); // l'apostrofo di «it's» non apre niente

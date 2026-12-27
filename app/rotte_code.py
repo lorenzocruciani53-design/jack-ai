@@ -976,7 +976,7 @@ async def api_code_editor(request: Request):
             if isinstance(no, JSONResponse):
                 return no
             a |= {"comando": comando, "passi": passi, "di": "utente", "git_ok": True, "attesa": 0,
-                  "scheda": str(body.get("scheda") or "")[:40], "prepara": body.get("prepara") is True, "pronta": body.get("pronta") is True}   # «activate», «set X=…»: attivita._prepara
+                  "scheda": str(body.get("scheda") or "")[:40], "prepara": body.get("prepara") is True, "pronta": body.get("pronta") is True}   # «activate», «set X=…»: vedi attivita.Attivita
             if not collegamento_pc.sa_attivita(user, luogo["pc"]):   # Jack di prima su quel PC: come una volta, tutto alla fine
                 esito = await collegamento_pc.chiedi(user, luogo["pc"], "comando", {**base, "comando": comando, "secondi": 120, "git_ok": True}, attesa=140)
                 if not esito.get("ok"):
