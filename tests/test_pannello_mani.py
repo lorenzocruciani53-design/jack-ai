@@ -134,6 +134,15 @@ class Finestra:
         while self.js("document.readyState + location.href") != "complete" + url and time.time() < fine:
             time.sleep(0.05)
 
+    def apre_da(self, scheda: str, url: str) -> str:
+        """Un link di quella pagina, aperto in un'altra scheda."""
+        c_erano = list(self.schede)
+        self.js(f"void open({json.dumps(url)})", scheda)
+        while not (nate := [t for t in self.schede if t not in c_erano]):
+            time.sleep(0.02)
+        time.sleep(0.3)
+        return nate[0]
+
     def batte(self, testo: str, campo: str, scheda: str = "") -> None:
         self.js(f"document.querySelector({json.dumps(campo)}).focus()", scheda)
         self.manda("Input.insertText", self.nella(scheda or self.davanti), text=testo)
@@ -144,7 +153,7 @@ PAGINE = {
         <input aria-label="Campo A" autocomplete="cc-number" value="4111 1111 1111 1111"><input aria-label="CVV" value="123"><input aria-label="Campo C" autocomplete="one-time-code" value="482913">
         <input aria-label="PIN prenotazione"><input aria-label="Nome" value="Verdolini"><select aria-label="Mese" autocomplete="cc-exp-month"><option>01<option>02<option selected>03</select>""",
     "/modulo": """<title>Prenotazione</title><h1>Prenota un tavolo</h1><input aria-label="Citta"><input aria-label="Note"><button onclick="document.body.append('Passo due')">Avanti</button>
-        <a href="/accesso" target="_blank" rel="opener">Entra col tuo account</a>""",
+        <a href="/accesso" target="_blank" rel="opener">Entra col tuo account</a><button onclick="setTimeout(() => window.open('/accesso'), 900)">Entra con la banca</button>""",
     "/accesso": """<title>Accesso</title><h1>Accesso</h1><p>Conferma che sei tu per tornare alla prenotazione.</p><button onclick="window.close()">Conferma</button>""",
     "/posta": """<title>Posta di Verdolini</title><h1>Posta</h1><input aria-label="Cerca nella posta" autofocus><button>Avanti</button><button onclick="document.body.append('Benvenuto')">Accedi</button>
         <script>toccata = 0; for (const t of ["pointerdown", "keydown", "input", "wheel"]) addEventListener(t, () => toccata++, true)</script>""",
@@ -165,7 +174,14 @@ class Sito(http.server.BaseHTTPRequestHandler):
         self.wfile.write(corpo)
 
 
+class Muto(list):
+    """Nel pannello vero il motore non dice che una pagina ne ha aperta un'altra: lo sa solo la finestra di Jack."""
+    def append(self, x): pass
+
+
 def fai(che, /, **a) -> dict:
+    if c := b._STATO.get("cdp_pannello"):
+        c.nate = Muto()
     return b.esegui(f"browser_{che}", a)
 
 
@@ -308,6 +324,41 @@ def dopo_che_l_ha_usata() -> None:
     ver(r["ok"] and len(f.schede) == 1 and "lasciata aperta" in r["testo"], "e «chiudi» non gliela chiude", r)
 
 
+def di_chi_e_la_scheda_nata() -> None:
+    fai("apri", url=sito + "/modulo")
+    mia = f.davanti
+    sua = f.apre_da(mia, sito + "/posta")
+    r = fai("clicca", nome="Avanti")
+    ver(r["ok"] and "Passo due" in f.js("document.body.innerText", mia) and "Posta" not in r["testo"], "un link aperto dall'utente dalla pagina di Jack: Jack resta nella sua", r)
+    r = fai("clicca", nome="Entra con la banca")
+    ver("«Accesso»" in r["testo"] and len(f.schede) == 3, "una scheda aperta dal clic di Jack, anche dopo un secondo: si va avanti li'", r)
+    r = fai("tasti", tasti="indietro")
+    ver("ho chiuso la scheda" in r["testo"] and set(f.schede) == {mia, sua}, "«indietro» chiude quella, non quella dell'utente", (r, f.schede))
+    fai("chiudi")
+    ver(f.schede == [sua], "e alla fine nemmeno", f.schede)
+    da_capo()
+    sua = f.apri(sito + "/modulo")
+    fai("clicca", nome="Entra col tuo account")
+    fai("apri", url=sito + "/posta")
+    ver(len(f.schede) == 2, "partito dalla scheda dell'utente, il clic di Jack ne apre una: e' di Jack, e la riusa", f.schede)
+    r = fai("chiudi")
+    ver(r["ok"] and f.schede == [sua] and not b._MANI, "la chiude, e quella dell'utente resta", (r, f.schede))
+    da_capo()
+    fai("apri", url=sito + "/modulo")
+    mia, m = f.davanti, b._MANI["A/m1"]
+    m["guidata"] = True
+    segno = b._DOVE.set("pannello")
+    segni = b._segna(m)
+    sua = f.apre_da(mia, sito + "/accesso")
+    seguita = b._segue_scheda(m, segni["nate"])
+    b._DOVE.reset(segno)
+    m["guidata"] = False
+    r = fai("tasti", tasti="indietro")
+    ver(seguita and f.schede == [mia, sua] and f.davanti == mia and "rimasta aperta" in r["testo"] and "Prenotazione" in r["testo"], "aperta dall'utente seguendo la guida: Jack la segue ma non la chiude", (r, f.schede))
+    r = fai("chiudi")
+    ver(f.schede == [mia, sua] and "lasciata aperta" in r["testo"], "e nemmeno quella da cui l'ha aperta", (r, f.schede))
+
+
 def il_secondo_sito_si_vede() -> None:
     nuova_richiesta()
     fai("apri", url=sito + "/modulo")
@@ -347,7 +398,7 @@ def in_tanti() -> None:
     ver(not m.get("di_prima"), "la guida accesa resta dov'e'", m)
 
 
-PROVE = (carte_e_codici, chiusa_a_meta_lavoro, chiusa_fra_due_richieste, accesso_che_si_chiude, quella_che_ha_davanti, dopo_che_l_ha_usata, il_secondo_sito_si_vede, in_tanti)
+PROVE = (carte_e_codici, chiusa_a_meta_lavoro, chiusa_fra_due_richieste, accesso_che_si_chiude, quella_che_ha_davanti, dopo_che_l_ha_usata, di_chi_e_la_scheda_nata, il_secondo_sito_si_vede, in_tanti)
 
 eseguibile = b.trova_browser()
 if not eseguibile:

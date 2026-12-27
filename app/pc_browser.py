@@ -526,8 +526,8 @@ def _viva(m: dict) -> bool:
     return not chiusa()
 
 
-def _guarda_pagina(m: dict, target: str, sessione: str) -> None:
-    m.update(target=target, sessione=sessione, quadro=target, elementi=[], mostrati=None, vista=None, scala=1, misura=None)
+def _guarda_pagina(m: dict, target: str, sessione: str, dell_utente: bool = False) -> None:
+    m.update(target=target, sessione=sessione, dell_utente=dell_utente, quadro=target, elementi=[], mostrati=None, vista=None, scala=1, misura=None)
     m["mondi"].clear()
 
 
@@ -580,7 +580,7 @@ class _Coprirebbe(ErroreBrowser):
 
 def _mano_nuova(nome: str, numero: int, bersaglio: str, sessione: str, etichetta: str) -> dict:
     return {"nome": nome, "chat": insieme.chat_adesso(), "numero": numero, "target": bersaglio, "sessione": sessione, "dove": _DOVE.get(),
-            "quadro": bersaglio, "mondi": {}, "dietro": [],  # le pagine di prima, se se n'e' aperta un'altra
+            "quadro": bersaglio, "mondi": {}, "dietro": [],  # le pagine di prima, se se n'e' aperta un'altra: (bersaglio, sessione, e' dell'utente?)
             "elementi": [], "vista": None, "sospeso": None, "al_lavoro": [], "scala": 1, "misura": None, "colore": _colore(numero), "etichetta": (etichetta or f"Mano {numero}")[:24],
             "punta": None, "ultimo": time.time(), "fermo": threading.Lock()}
 
@@ -615,13 +615,17 @@ def _sessioni(m: dict) -> list[str]:
     return [m["sessione"], *(d[1] for d in m["dietro"]), *(_sessioni(m["prima"]) if m.get("prima") else [])]
 
 
+def _sgancia(sessione: str) -> None:
+    try:
+        _cdp("Target.detachFromTarget", {"sessionId": sessione}, attesa=5)
+    except ErroreBrowser:
+        pass
+
+
 def _stacca(m: dict) -> None:
     segno = _DOVE.set(m["dove"])
     for sessione in _sessioni(m):
-        try:
-            _cdp("Target.detachFromTarget", {"sessionId": sessione}, attesa=5)
-        except ErroreBrowser:
-            pass
+        _sgancia(sessione)
     _DOVE.reset(segno)
 
 
@@ -1272,7 +1276,7 @@ def _segue_scheda(m: dict, gia: int) -> str:
     """Il clic ha aperto una scheda nuova: si lavora in quella, e si ricorda da dove si veniva."""
     cdp, mie = _STATO["cdp"], {m["target"], *(d[0] for d in m["dietro"])}
     nuove = [n for n in cdp.nate[gia:] if n["di"] in mie and n["target"] not in cdp.chiuse]
-    if not nuove and m.get("dove") and (nata := pannello.figlia(m["target"])):  # nel pannello lo sa la finestra
+    if not nuove and m.get("dove") and (nata := pannello.figlia(m["target"], (m["sospeso"] or {}).get("quando", 0))):  # nel pannello lo sa la finestra
         nuove = [{"target": nata}]
     if not nuove:
         return ""
@@ -1280,9 +1284,10 @@ def _segue_scheda(m: dict, gia: int) -> str:
         sessione = _attacca(nuove[-1]["target"])
     except ErroreBrowser:
         return ""
-    m["dietro"].append((m["target"], m["sessione"]))
-    _guarda_pagina(m, nuove[-1]["target"], sessione)
-    if not m.get("guidata"):   # nella guida le finestrelle della pagina restano dell'utente
+    guidata = bool(m.get("guidata"))   # il clic era dell'utente: sono sue tutte e due
+    m["dietro"].append((m["target"], m["sessione"], guidata or bool(m.get("dell_utente"))))
+    _guarda_pagina(m, nuove[-1]["target"], sessione, guidata)
+    if not guidata:   # nella guida le finestrelle della pagina restano dell'utente
         cdp.pagina(sessione)["al_lavoro"] += 1
         m["al_lavoro"].append(sessione)
     _a_misura(m)
@@ -1304,7 +1309,7 @@ def _segna(m: dict) -> dict:
             continue
     pag["http"], pag["file"] = 0, None
     m["sospeso"] = {"prima": prima, "riquadri": riquadri, "dietro": len(m["dietro"]), "nate": len(cdp.nate), "scaricati": set(cdp.scaricati),
-                    "detti": len(pag["detti"]), "partite": pag["partite"], "pag": pag, "inizio": time.monotonic(), "cookie": cookie}
+                    "detti": len(pag["detti"]), "partite": pag["partite"], "pag": pag, "inizio": time.monotonic(), "quando": time.time(), "cookie": cookie}   # «quando» si confronta con l'ora della finestra di Jack
     return m["sospeso"]
 
 
@@ -2427,17 +2432,23 @@ def _non_manda(campo: dict, a: dict, m: dict, spazio: bool = False) -> None:
 
 
 def _vai_indietro(m: dict, passi: int) -> dict:
-    """Indietro e avanti come coi pulsanti del browser. In una scheda aperta da un clic, indietro la chiude e torna a quella di prima."""
+    """Indietro e avanti come coi pulsanti del browser. In una scheda aperta da un clic, indietro la chiude e torna a quella di prima; se il clic era dell'utente la lascia aperta."""
     if passi == 0:
         return _fai(m, "tasti", {}, lambda: _cdp("Page.reload", {}, m["sessione"]) and None or {"note": ["pagina ricaricata"]}, ATTESA_PAGINA)
     storia = _cdp("Page.getNavigationHistory", {}, m["sessione"], 10)
     voci, qui = storia.get("entries") or [], int(storia.get("currentIndex") or 0)
     if passi < 0 and m["dietro"] and (qui == 0 or all(str(v.get("url")) == "about:blank" for v in voci[:qui])):
-        chiusa = m["target"]
+        lasciata, sessione, sua = m["target"], m["sessione"], m.get("dell_utente")
         _guarda_pagina(m, *m["dietro"].pop())
-        _chiudi_scheda(chiusa)
+        if not sua:
+            _chiudi_scheda(lasciata)
+        else:
+            _sgancia(sessione)
+            if m["dove"]:
+                pannello.mostra(m["target"])
         _assesta(m, 4)
-        return {"ok": True, "testo": _elenco(m, dopo=True, note="(CONTROLLO: ho chiuso la scheda e sei tornato a quella di prima.)")}
+        return {"ok": True, "testo": _elenco(m, dopo=True, note="(CONTROLLO: sei tornato alla scheda di prima; l'altra la usa l'utente, ed e' rimasta aperta.)" if sua else
+                                             "(CONTROLLO: ho chiuso la scheda e sei tornato a quella di prima.)")}
     if passi < 0 and m.get("prima") and qui <= m["inizio"] and _viva(m["prima"]):
         return _torna_a_prima(m)
     if not 0 <= qui + passi < len(voci) or str(voci[qui + passi].get("url")) == "about:blank":
@@ -2791,15 +2802,18 @@ def _esegui(azione: str, a: dict) -> dict:
 
 
 def chiudi(mani: list[dict]) -> None:
-    """Chiude le finestre di queste mani, con quelle aperte dalle loro pagine. Gli accessi ai siti restano nel profilo."""
+    """Chiude le finestre di queste mani, con quelle aperte dalle loro pagine. Le schede dell'utente restano. Gli accessi ai siti restano nel profilo."""
     with _LOCK:
         for m in mani:
             _MANI.pop(next((k for k, v in _MANI.items() if v is m), ""), None)
-        for bersaglio in _con_le_figlie([t for m in mani if _viva(m) for t in (m["target"], *(d[0] for d in m["dietro"]))]):
+        schede = [s for m in mani if _viva(m) for s in ((m["target"], m["sessione"], m.get("dell_utente")), *m["dietro"])]
+        for bersaglio in _con_le_figlie([t for t, _sessione, sua in schede if not sua]):
             try:
                 _chiudi_scheda(bersaglio)
             except ErroreBrowser:
                 pass
+        for sessione in [*(s for _t, s, sua in schede if sua), *(s for m in mani if m.get("prima") for s in _sessioni(m["prima"]))]:
+            _sgancia(sessione)
         _aggiorna_frecce()
     if not _DOVE.get():
         _spegni_se_vuoto()
@@ -2848,7 +2862,9 @@ def _pagine() -> list[dict]:
 
 
 def _con_le_figlie(bersagli: list[str]) -> list[str]:
-    """Quelle finestre, e quelle che le loro pagine hanno aperto da sole (un accesso, un annuncio): prima le figlie."""
+    """Quelle finestre, e quelle che le loro pagine hanno aperto da sole (un accesso, un annuncio): prima le figlie. Nel pannello no: li' le altre le ha aperte l'utente."""
+    if _DOVE.get():
+        return bersagli
     try:
         pagine, tutte = _pagine() if bersagli else [], list(bersagli)
     except ErroreBrowser:
