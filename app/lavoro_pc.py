@@ -968,16 +968,18 @@ def primo_passo(chiesto, aperte=(), nominato: str = "", fogli: dict | None = Non
         return f'Comincia da qui: pc_browser_apri con {json.dumps({"url": sito}, ensure_ascii=False)}.'
     detti = [m["chi"] for m in _PROGRAMMA_NOMINATO.finditer(chiesto)]
 
-    def nominata(f: str, detti: list[str]) -> int:
-        nomi = [pc_chiudi.pulisci(d) for d in detti]
-        nomi += [" ".join(n.split()[:k]) for n in nomi for k in (3, 2, 1) if len(n.split()) > k]
-        return max([3 * pc_chiudi._somiglia(n, f) for n in nomi if n and n not in _PAROLE_COMUNI] or [0])
+    def nomi(detti: list[str]) -> list[str]:
+        interi = [pc_chiudi.pulisci(d) for d in detti]
+        return [n for n in dict.fromkeys(interi + [" ".join(i.split()[:k]) for i in interi for k in (3, 2, 1)]) if n and n not in _PAROLE_COMUNI]
+    nominata = lambda f, chi: max([3 * pc_chiudi._somiglia(n, f) for n in chi] or [0])  # noqa: E731
     finestre = [str(f).lstrip("» ").strip() for f in aperte or () if str(f).strip()]
     # La pagina prima delle finestre: «il modulo» assomiglia al titolo di una qualunque. Ma «il modulo aperto in Word» sta in Word (27/12/2026); «copia questa pagina in Word» comincia dalla pagina.
-    if GUARDATA.get() and _LA_PAGINA.search(chiesto) and (re.search(_QUESTO_SITO, chiesto, _I) or not nominato and not any(nominata(f, [d for d in detti if not _UNA_PAGINA.match(d)]) for f in finestre)):
-        return _GUARDALA
-    parole = {p for p in re.findall(r"[^\W\d_]{4,}", chiesto.lower()) if p not in _PAROLE_COMUNI}
-    quante = lambda f: nominata(f, detti) + sum(p in str(f).lower() for p in parole)  # noqa: E731
+    if GUARDATA.get() and _LA_PAGINA.search(chiesto):
+        programmi_detti = nomi([d for d in detti if not _UNA_PAGINA.match(d)])
+        if re.search(_QUESTO_SITO, chiesto, _I) or not nominato and not any(nominata(f, programmi_detti) for f in finestre):
+            return _GUARDALA
+    parole, chi = {p for p in re.findall(r"[^\W\d_]{4,}", chiesto.lower()) if p not in _PAROLE_COMUNI}, nomi(detti)
+    quante = lambda f: nominata(f, chi) + sum(p in str(f).lower() for p in parole)  # noqa: E731
     if finestre and (migliore := max(finestre, key=quante)) and quante(migliore):
         return (f'Quel programma e\' gia\' aperto: comincia con pc_finestre con {json.dumps({"porta_davanti": migliore}, ensure_ascii=False)}, e ricevi l\'elenco di quello che c\'e\' dentro, coi numeri da usare.')
     if nominato:
