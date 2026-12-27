@@ -701,7 +701,7 @@ NOTE |= {f: _SOTTO_GUIDA + e for f, e in {
     "Prima guarda se il giorno è giusto": "«First check that the day is right» (a trip).", "Poi premi Invio": "«Then press Enter».", "Se esce un elenco, scegli da lì": "«If a list appears, choose from it».", "Riprovo da solo.": "«Retrying by myself.»", "Poi andiamo avanti": "«Then we go on».",
     "Torniamo a quella di prima": "«Let's go back to the previous one» (page).", "Se non è qui torniamo indietro": "«If it isn't here, we go back».", "È quello per il tuo computer": "«It's the one for your computer» (Windows or Mac)."}.items()}
 NOTE |= {f: _GUIDA + "Button on the label: " + e for f, e in {
-    "Fallo tu": "the user asks Jack to do this click: «You do it».", "Riprendi la guida": "«Resume the guide».", "Mostrami dove cliccare": "the user asks Jack: «Show me where to click».", "Chiudi la guida": "«Close the guide».",
+    "Fallo tu": "a button: the user asks Jack to do this step in his place: «Do it for me».", "Riprendi la guida": "«Resume the guide».", "Mostrami dove cliccare": "the user asks Jack: «Show me where to click».", "Chiudi la guida": "«Close the guide».",
     "Portami lì": "the user asks Jack: «Take me there».", "Proviamo da «{}»": "the user suggests: «Let's try from «{0}»»."}.items()}
 NOTE |= {f: _DETTO_GUIDA + e for f, e in {
     "Sono qui": "«I'm here» (he is still waiting).", "Ecco qui": "«Here it is».", "È tutto qui": "«That's all here».", "Va bene, passiamo a quello.": "«OK, let's move on to that.»", "Allora prima facciamo l'account.": "«Then let's create the account first.»", "Nessun problema: la recuperiamo.": "a forgotten password: «No problem: we'll recover it.»",

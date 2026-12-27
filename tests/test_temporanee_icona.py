@@ -136,6 +136,15 @@ async def giro(b, dove, largo, alto, telefono):
     chk(d + "premuta di nuovo: si torna a una chat normale", await s.finche(f"!{E_TMP} && !document.body.classList.contains('in-temporanea') && document.getElementById('btn-temporanea').getAttribute('aria-pressed') === 'false'"))
     chk(d + "e di quella vuota non resta niente", await s.finche("[...JackTemporanee.voci.values()].every((v) => v.messaggi.length)"))
     await foto("4-tornata")
+    # Con la rete lenta la chat normale di un attimo prima sta ancora nascendo: «Nuova chat», premuto da una temporanea, non faceva niente.
+    await s.valuta("window.__rete = window.fetch; window.fetch = (u, o) => /conversations$/.test(u) && o?.method === 'POST' ? new Promise((r) => setTimeout(r, 2500)).then(() => __rete(u, o)) : __rete(u, o); 1")
+    for resta in (E_TMP, f"!{E_TMP}", E_TMP):
+        await s.valuta("document.getElementById('btn-temporanea').click()")
+        await s.finche(resta)
+    await s.valuta("nuovaConversazione(null); 1")
+    chk(d + "con la rete lenta «Nuova chat» riporta subito a una normale", await s.finche(f"!{E_TMP} && !document.body.classList.contains('in-temporanea')", 1.5))
+    await s.valuta("window.fetch = __rete; 1")
+    await s.finche("!chatNascente && !!conversazioneAttivaId")
     await s.valuta("document.getElementById('btn-temporanea').click()")
     await s.finche(E_TMP)
     await s.valuta("nuovaConversazione(null); 1")

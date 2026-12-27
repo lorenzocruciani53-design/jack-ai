@@ -483,8 +483,9 @@ async function nuovaConversazione(projectId) {
   const protetta = modoProtetto && (!progetto || !!progetti.find((p) => p.id === progetto)?.locked);
   areaProtettaEl.hidden = true;
   chiudiPaginaProgetti();
-  // Una chat nuova che si sta gia' creando nello stesso posto: basta quella.
-  if (chatNascente && chatNascente.dove === `${progetto}|${protetta}`) {
+  // Una chat nuova che si sta gia' creando nello stesso posto: basta quella, se e' ancora quella che hai davanti (con la rete lenta, passato
+  // intanto a una chat temporanea, «Nuova chat» non faceva niente: 27/12/2026).
+  if (chatNascente && !conversazioneAttivaId && chatNascente.dove === `${progetto}|${protetta}`) {
     if (isMobile()) chiudiSidebar();
     inputEl.focus();
     return chatNascente.arrivo;

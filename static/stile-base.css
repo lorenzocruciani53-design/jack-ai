@@ -320,7 +320,7 @@ header .marchio { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .titolo-chat:hover { background: var(--bg-tenue); }
 body.chat-vuota .titolo-chat { display: none; }
 body.con-titolo:not(.chat-vuota) header .marchio { display: none; }
-.header-azioni { display: flex; align-items: center; gap: 6px; margin-left: auto; }
+.header-azioni { display: flex; align-items: center; gap: 6px; margin-inline-start: auto; }
 body.chat-vuota .header-azioni { display: none; }
 body.code-sessione.chat-vuota .header-azioni { display: flex; }
 @media (min-width: 761px) {
