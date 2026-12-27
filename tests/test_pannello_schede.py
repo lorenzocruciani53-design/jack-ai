@@ -63,10 +63,11 @@ class Motore:
         self.Settings, self.Source, self.DocumentTitle, self.FaviconUri = types.SimpleNamespace(), "about:blank", "", ""
         self.CanGoBack = self.CanGoForward = False
         self.andato, self.finite, self.detti = [], 0, []
+        self.IsSuspended = self.IsDocumentPlayingAudio = False
         self.nome = f"T{next(Motore.nomi)}"
         self.Profile = types.SimpleNamespace(ClearBrowsingDataAsync=lambda: Motore.pulite.append(self.andato[-1]) or Subito())
         for e in ("NewWindowRequested", "WindowCloseRequested", "DocumentTitleChanged", "SourceChanged", "HistoryChanged", "FaviconChanged",
-                  "NavigationStarting", "ContentLoading", "NavigationCompleted", "ProcessFailed"):
+                  "NavigationStarting", "ContentLoading", "NavigationCompleted", "ProcessFailed", "DownloadStarting"):
             setattr(self, e, Evento())
 
     def Navigate(self, u):
@@ -89,6 +90,14 @@ class Motore:
         self.SourceChanged(self, None)
         self.finita()
 
+    def TrySuspendAsync(self):
+        if self.vista.Visible:
+            raise ValueError("La scheda si vede")
+        self.IsSuspended = True
+
+    def Resume(self):
+        self.IsSuspended = False
+
     def Reload(self):
         self.andato.append("RICARICA")
         coda.append(lambda: self.NavigationStarting(self, types.SimpleNamespace(Uri=self.Source, Cancel=False)))
@@ -104,10 +113,21 @@ class Vista:
 
     def __init__(self):
         Vista.n += 1
-        self.mano, self.CoreWebView2, self.Bounds, self.Visible, self.ZoomFactor = Vista.n, None, Rettangolo(0, 0, 0, 0), True, 1.0
+        self.CoreWebView2 = None
+        self.mano, self.Bounds, self.Visible, self.ZoomFactor = Vista.n, Rettangolo(0, 0, 0, 0), True, 1.0
         self.Handle = types.SimpleNamespace(ToInt64=lambda m=self.mano: m)
         self.DeviceDpi = 96   # dice sempre cosi', in un programma come Jack.exe
         self.CoreWebView2InitializationCompleted, self.KeyDown = Evento(), Evento()
+
+    @property
+    def Visible(self):
+        return self._visibile
+
+    @Visible.setter
+    def Visible(self, si):
+        self._visibile = si
+        if si and self.CoreWebView2:   # quella che si vede e' sveglia
+            self.CoreWebView2.IsSuspended = False
 
     Left, Width = property(lambda self: self.Bounds[0]), property(lambda self: self.Bounds[2])
 
@@ -117,6 +137,8 @@ class Vista:
 
     def accendi(self, bene=True):
         self.CoreWebView2 = Motore() if bene else None
+        if bene:
+            self.CoreWebView2.vista = self
         self.CoreWebView2InitializationCompleted(self, types.SimpleNamespace(IsSuccess=bene))
 
     def cade(self, pezzo):
@@ -132,7 +154,10 @@ class Vista:
     def BringToFront(self):
         pass
 
-    Focus = Dispose = BringToFront
+    def Dispose(self):
+        self.CoreWebView2 = None
+
+    Focus = BringToFront
 
 
 class Generica:
@@ -522,12 +547,93 @@ resta = apri(s, "https://terzo.it/")
 s.comando({"fai": "dimentica", "chat": ["a", "mai vista"]})
 ver(list(s.schede) == [resta["n"]] and s.scelta == {"b": resta["n"]} and not si_ospita(s, "a"), "le loro pagine si chiudono, le altre restano", s.scelta)
 
+# ---------------------------------------------------------------- tante schede, in tante sessioni
+def vecchia(*xx, di=1000):
+    """Passa il tempo: nessuno le guarda e le usa da un po'."""
+    for x in xx:
+        x["usata"] -= di
+        x["jack"] -= di if x["jack"] else 0
+
+
+def dorme(x):
+    return bool(x["v"].CoreWebView2 and x["v"].CoreWebView2.IsSuspended)
+
+
+s, d = nuove("s0")
+for k in range(10):
+    altrove(s, d, f"s{k}")
+    apri(s, f"https://uno{k}.it/"), apri(s, f"https://due{k}.it/")
+altrove(s, d, "decima")
+ver(s.comando({"fai": "nuova", "url": "https://verdolini.it/"}).get("ok"), "venti schede nelle altre sessioni: in questa se ne aprono ancora")
+qui = s.schede[s.scelta["decima"]]
+s.comando(POSTO)
+s._alleggerisci()
+ver(not any(map(dorme, s.schede.values())), "quelle appena lasciate restano sveglie")
+vecchia(*s.schede.values())
+suona, scarica, di_jack, uno0 = (s.schede[s.scelta[k]] for k in ("s1", "s2", "s3", "s0"))
+suona["v"].CoreWebView2.IsDocumentPlayingAudio = True
+scarica["v"].CoreWebView2.DownloadStarting(None, types.SimpleNamespace(DownloadOperation=types.SimpleNamespace(State="InProgress")))
+mani(s, "lavora", di_jack)
+s._alleggerisci()
+ver(not any(map(dorme, (qui, suona, scarica, di_jack))) and sum(map(dorme, s.schede.values())) == 17,
+    "da un po': dormono, tranne quella davanti, chi suona, chi scarica e quella dove lavora Jack", [x["url"] for x in s.schede.values() if dorme(x)])
+scarica["scarica"][0].State = "Completed"
+s._alleggerisci()
+ver(dorme(scarica) and not scarica["scarica"], "finito di scaricare dorme anche quella")
+mani(s, "lavora", uno0)
+ver(not dorme(uno0), "Jack ci lavora: si sveglia")
+altra = next(x for x in s.schede.values() if x["chat"] == "s0" and x is not uno0)
+mani(s, "mostra", altra)
+ver(not dorme(altra), "e se la mette davanti")
+altrove(s, d, "s4")
+prima, davanti = (x for x in s.schede.values() if x["chat"] == "s4")
+ver(not dorme(davanti) and dorme(prima), "tornando in una sessione la scheda davanti e' sveglia", [dorme(prima), dorme(davanti)])
+s.comando({"fai": "ricarica", "n": prima["n"]})
+ver(not dorme(prima) and prima["v"].CoreWebView2.andato[-1] == "RICARICA", "e un'altra quando la si aggiorna")
+s.schede[s.scelta["s5"]]["v"].CoreWebView2.IsSuspended = True
+ver(s.rispondi({"fai": "davanti", "chat": "s5"})["bersaglio"] and not dorme(s.schede[s.scelta["s5"]]), "o quando Jack chiede che cosa c'e' davanti")
+
+# oltre il doppio: l'ultima strada
+altrove(s, d, "decima")
+for k in range(10, 20):
+    altrove(s, d, f"s{k}")
+    apri(s, f"https://uno{k}.it/"), apri(s, f"https://due{k}.it/")
+vecchia(*s.schede.values())
+prima, davanti = (x for x in s.schede.values() if x["chat"] == "s6")
+documento = s.schede[s.scelta["s7"]]
+documento["url"] = "blob:https://due7.it/1"
+vecchia(documento, di=9000), vecchia(davanti, di=8000)
+s._alleggerisci()
+ver([x["n"] for x in s.schede.values() if x["spenta"]] == [davanti["n"]] and davanti["v"].CoreWebView2 is None, "41 motori: si spegne quella che non si guarda da piu' tempo",
+    [x["url"] for x in s.schede.values() if x["spenta"]])
+ver(dorme(documento), "un documento che esiste solo li' non si ritroverebbe: dorme e basta")
+da = altrove(s, d, "s6")
+s.comando(POSTO)
+ver(davanti["v"].CoreWebView2.andato == ["https://due6.it/"] and not davanti["spenta"] and not davanti["guasto"], "tornandoci riparte dallo stesso indirizzo", davanti["v"].CoreWebView2)
+
+# in una sessione sola
+s, d = nuove()
+for k in range(sb.MASSIMO):
+    apri(s, f"https://uno{k}.it/")
+try:
+    detta = s.comando({"fai": "nuova"})
+except ValueError as exc:
+    detta = str(exc)
+ver(detta == "Ci sono già 20 schede aperte: chiudine qualcuna.", "venti schede nella stessa sessione: si dice", detta)
+r = chiede(s, s.schede[s.scelta["c"]], "https://altro.it/")
+ver(r.Handled and d[-1] == {"che": "avviso", "chat": "c", "testo": detta}, "anche quando la voleva aprire un link", d[-1])
+sua = next(iter(s.schede.values()))
+sua.update(sua=True, jack=time.time() - 1000)
+ver(s.comando({"fai": "nuova"}).get("ok") and sua["n"] not in s.schede and len(s.schede) == 20, "se ce n'e' una di Jack che non serve piu', fa posto lei")
+
 # ---------------------------------------------------------------- la tastiera
 fuoco = []
-resta["v"].Focus = lambda: fuoco.append(1)
-s.comando({"fai": "vai", "n": resta["n"], "url": "https://terzo.it/due", "quieta": True})
+s, d = nuove()
+x = apri(s, "https://verdolini.it/")
+x["v"].Focus = lambda: fuoco.append(1)
+s.comando({"fai": "vai", "n": x["n"], "url": "https://verdolini.it/due", "quieta": True})
 ver(not fuoco, "l'anteprima che si aggiorna non ruba la tastiera a chi scrive in chat")
-s.comando({"fai": "vai", "n": resta["n"], "url": "https://terzo.it/tre"})
+s.comando({"fai": "vai", "n": x["n"], "url": "https://verdolini.it/tre"})
 ver(fuoco == [1], "un indirizzo scritto dall'utente si': adesso legge la pagina")
 
 print("TUTTO OK" if ok else "QUALCOSA NON VA")

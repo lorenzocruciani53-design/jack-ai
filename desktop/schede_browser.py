@@ -28,7 +28,7 @@ from urllib.parse import quote_plus
 
 FUORI = -20000          # una scheda che non si vede ma lavora sta qui: nascosta davvero, il motore smetterebbe di disegnarla
 LAVORO = 120            # secondi: per tanto una scheda usata da Jack resta sveglia anche se non si vede
-MASSIMO = 20
+MASSIMO = 20            # schede in una sessione, e motori svegli in tutto
 VICINO = 300            # secondi: chi non tocca il PC da piu' tempo di cosi' chiede dal telefono
 _CORNICE = 0x08080088   # lo stile delle finestre di app/cornice.py (a strati, sempre sopra, senza fuoco): stanno sopra a tutto apposta
 _SITO = re.compile(r"(?i)^https?://[^\s]+$")
@@ -132,15 +132,15 @@ class Schede:
     # ---- una scheda
     def _nuova(self, chat: str, url: str = "", ospite=None, davanti: bool = True, jack: bool = False, madre: int = 0) -> dict:
         """Nel filo della finestra. «ospite»: la richiesta di un sito che apre una scheda sua (target=_blank, accessi); «madre» e' la sua."""
-        if len(self.schede) >= MASSIMO:   # la piu' vecchia aperta da Jack che l'utente non ha mai guardato da vicino
-            davanti_adesso = self.scelta.get(self.chat)
-            if vecchia := next((k for k, x in self.schede.items() if x["sua"] and k != davanti_adesso and time.time() - x["jack"] > LAVORO), None):
-                self._chiudi(vecchia)
-        if len(self.schede) >= MASSIMO:
-            raise ValueError(f"Ci sono già {MASSIMO} schede aperte: chiudine qualcuna.")
+        sue = [x for x in self.schede.values() if x["chat"] == chat]
+        if len(sue) >= MASSIMO:   # fa posto la piu' vecchia aperta da Jack, che l'utente non ha mai guardato da vicino
+            vecchia = next((x for x in sue if x["sua"] and x["n"] != self.scelta.get(chat) and time.time() - x["jack"] > LAVORO), None)
+            if not vecchia:
+                raise ValueError(f"Ci sono già {MASSIMO} schede aperte: chiudine qualcuna.")
+            self._chiudi(vecchia["n"])
         s = {"n": next(self.numeri), "v": None, "chat": chat, "titolo": "", "url": url, "icona": "", "carica": url not in ("", "about:blank"),
              "pronta": threading.Event(), "bersaglio": "", "sua": jack, "jack": time.time() if jack else 0.0, "guasto": "", "spenta": False, "va": "",
-             "madre": madre, "fermata": ""}
+             "madre": madre, "fermata": "", "usata": time.time(), "scarica": []}
         self.schede[s["n"]] = s
         self._accendi(s, ospite)
         if davanti or chat not in self.scelta:
@@ -205,6 +205,7 @@ class Schede:
             # l'indirizzo vero: un file da scaricare o una pagina fermata non cambiano dove si e'
             m.NavigationCompleted += lambda _, __: self._segna(s, carica=False, url=str(m.Source or ""))
             m.ProcessFailed += lambda _, r: self._caduta(s, str(r.ProcessFailedKind))
+            m.DownloadStarting += lambda _, r: s["scarica"].append(r.DownloadOperation)
             if rinvio is not None:
                 ospite.NewWindow = m
                 ospite.Handled = True
@@ -229,11 +230,14 @@ class Schede:
         self._segna(s, carica=False, guasto="La pagina si è bloccata")
 
     def _viva(self, s: dict) -> None:
-        """La scheda serve adesso: se il suo motore era caduto ne ha uno nuovo, che torna allo stesso indirizzo."""
+        """La scheda serve adesso: se dormiva si sveglia, e se il suo motore non c'e' piu' ne ha uno nuovo, che torna allo stesso indirizzo."""
+        s["usata"] = time.time()
         if s["spenta"]:
             self._accendi(s)
             self._disponi()
             self._segna(s, carica=not self._bianca(s))
+        elif (m := s["v"].CoreWebView2) and m.IsSuspended:
+            m.Resume()
 
     def _bersaglio(self, s: dict) -> None:
         """Il nome della scheda per il motore: con quello la trovano le mani di Jack."""
@@ -342,6 +346,10 @@ class Schede:
         for n, s in list(self.schede.items()):
             v = s["v"]
             if n == qui:
+                if s["spenta"] and not s["guasto"]:   # spenta per far posto: riparte appena la si rivede
+                    self._viva(s)
+                    return
+                s["usata"] = time.time()
                 dove = Rectangle(*self.posto)
                 if v.Bounds != dove:
                     v.Bounds = dove
@@ -358,6 +366,7 @@ class Schede:
 
     def _davanti(self, s: dict) -> None:
         self.scelta[s["chat"]] = s["n"]
+        self._viva(s)
         self._disponi()
         self._stato(s)
 
@@ -394,6 +403,7 @@ class Schede:
 
     def _lavora(self, s: dict) -> dict:
         """Jack la sta usando: resta sveglia, e si dice dov'e'."""
+        self._viva(s)
         s["jack"] = time.time()
         if self._guida(s["chat"]):
             self.guide[s["chat"]] = s["jack"]
@@ -401,13 +411,41 @@ class Schede:
         self._stato(s)
         return {"ok": True, **self._dove(s)}
 
+    def _ferma(self, s: dict) -> bool:
+        """Non la guarda e non la usa nessuno da un po', non suona e non sta scaricando niente."""
+        m, s["scarica"] = s["v"].CoreWebView2, [x for x in s["scarica"] if str(x.State) == "InProgress"]
+        return bool(m and not s["v"].Visible and time.time() - max(s["usata"], s["jack"]) > LAVORO and not s["scarica"] and not m.IsDocumentPlayingAudio)
+
+    def _alleggerisci(self) -> None:
+        """Le schede che non servono piu' non disegnano: niente processore per pagine che nessuno guarda. E se in tutto sono piu' di MASSIMO quelle
+        delle altre sessioni dormono: meno memoria, e si svegliano come le si era lasciate. Oltre il doppio si spengono quelle viste da piu' tempo:
+        resta l'indirizzo, ma quello scritto a meta' si perde, ed e' l'ultima strada."""
+        self._disponi()
+        accese = [s for s in self.schede.values() if not s["spenta"]]
+        if len(accese) <= MASSIMO:
+            return
+        troppe = len(accese) - 2 * MASSIMO
+        for s in sorted((s for s in accese if s["chat"] != self.chat and self._ferma(s)), key=lambda s: s["usata"]):
+            if troppe > 0 and _SITO.match(s["url"]):
+                troppe -= 1
+                self._spegni(s)
+            elif not s["v"].CoreWebView2.IsSuspended:
+                with contextlib.suppress(Exception):   # il motore puo' dire di no: resta sveglia
+                    s["v"].CoreWebView2.TrySuspendAsync()
+
+    def _spegni(self, s: dict) -> None:
+        from Microsoft.Web.WebView2.WinForms import WebView2
+        self.finestra.native.Controls.Remove(s["v"])
+        s["v"].Dispose()
+        s.update(v=WebView2(), spenta=True, bersaglio="", carica=False)
+        s["pronta"].clear()
+
     def _riposa(self) -> None:
-        """Le schede che non servono piu' si addormentano: niente processore per pagine che nessuno guarda."""
         while True:
             time.sleep(20)
             if self.schede:
                 try:
-                    self._fa(self._disponi)
+                    self._fa(self._alleggerisci)
                 except Exception:  # noqa: BLE001 - finestra occupata: al prossimo giro. Chiusa: basta
                     if self.finestra.events.closed.is_set():
                         return
@@ -468,6 +506,7 @@ class Schede:
         elif fai == "avanti":
             m.GoForward()
         elif fai == "ricarica":
+            self._viva(s)
             m.Reload()
         elif fai == "ferma":
             m.Stop()
@@ -610,7 +649,10 @@ class Schede:
             if not nata or quando < float(c.get("dal") or 0):
                 return {}
             nata["pronta"].wait(8)
-            return {"bersaglio": nata["bersaglio"]} if nata["n"] in self.schede else {}
+            if nata["n"] not in self.schede:
+                return {}
+            self._fa(lambda: self._viva(nata))
+            return {"bersaglio": nata["bersaglio"]}
         if s and fai == "lavora":
             return self._fa(lambda: self._lavora(s))
         if s and fai == "dove":   # la sola domanda: non tiene sveglia la scheda e non ridisegna la striscia
