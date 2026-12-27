@@ -5772,6 +5772,8 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
         return permessi_code.motivo_blocco(modo, "normale")
     del_foglio = lambda x: collegamento_pc.chiedi(utente, pc["id"], "file_pc", x, attesa=40)  # noqa: E731
     if azione == "foglio":   # «compila» coi nomi delle righe e senza valori, o coi puntini della chiamata pronta (26/12/2026)
+        if not pronto and (no := await _le_schede_accanto(stato, pc, "pc_foglio", a)):   # prima di dirgli «sono vuote»: i dati stanno nelle schede (27/12/2026: «e' gia' tutto scritto», e ne mancavano dieci)
+            return no
         a, senza, no = await valori_mancanti.guarda(stato, a, estranei.intera(stato), del_foglio)
         if no:
             return no
@@ -6178,8 +6180,8 @@ async def _caselle_dette(stato: dict, pc: dict, a: dict, rileggi: bool = False) 
     return restano
 
 
-async def _prima_si_legge(stato: dict, pc: dict | None, nome: str, a: dict) -> str:
-    """Sta per scrivere numeri mai letti da nessuna parte: l'app apre i documenti di cui parla l'utente, e glieli mette davanti (mai_letti.py). "" = si scrive."""
+async def _le_schede_accanto(stato: dict, pc: dict | None, nome: str, a: dict) -> str:
+    """Righe quasi vuote, e documenti li' accanto mai aperti: li apre l'app (righe_vuote.py). "" = si scrive."""
     chiesto = estranei.intera(stato)
     if (vicino := righe_vuote.dove(stato, nome, a, chiesto)) and isinstance(suo := pc or _pc_scelto(stato, a.get("pc")), dict):   # dieci righe col numero e basta, e le schede li' accanto mai aperte
         for _giro in range(2):
@@ -6191,6 +6193,14 @@ async def _prima_si_legge(stato: dict, pc: dict | None, nome: str, a: dict) -> s
             vicino = sotto   # «sono li' accanto, in Schede»: accanto al foglio c'e' solo quella cartella
         if ne and (letti := await _dal_pc(stato, suo, vicino, ne))[0]:
             return righe_vuote.fermo(vicino, await _leggi_documenti(stato, {"documenti": letti[0], "non_letti": letti[1]}, {}), mai_aperti.nota(stato, vicino))
+    return ""
+
+
+async def _prima_si_legge(stato: dict, pc: dict | None, nome: str, a: dict) -> str:
+    """Sta per scrivere numeri mai letti da nessuna parte: l'app apre i documenti di cui parla l'utente, e glieli mette davanti (mai_letti.py). "" = si scrive."""
+    chiesto = estranei.intera(stato)
+    if no := await _le_schede_accanto(stato, pc, nome, a):
+        return no
     if (li := mai_aperti.prima_del_foglio(stato, nome, a)) and isinstance(suo := pc or _pc_scelto(stato, a.get("pc")), dict) and (letti := await _dal_pc(stato, suo, *li))[0]:
         return (f"NON SCRITTO ANCORA: in «{li[0]}» {len(li[1])} non li avevi mai aperti, e ci vogliono tutti. Li ho aperti io:\n\n{await _leggi_documenti(stato, {'documenti': letti[0], 'non_letti': letti[1]}, {})}\n{mai_aperti.nota(stato, li[0])}\n"
                 "Adesso rifai la chiamata, con dentro anche quello che serve di questi.")

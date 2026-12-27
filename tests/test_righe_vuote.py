@@ -48,6 +48,14 @@ for n in (3, 4):
 _r, volte = H.jack(CHI.replace("lì accanto", "lì accanto, in Schede"), [("pc_foglio", {"file": F["file"], "che": "guarda"})], [("pc_foglio", {**F, "righe": VUOTE})], [("pc_foglio", {**F, "righe": PIENE})], "Ho aggiunto le due barche.")
 detto = [str(m.get("content")) for v in volte for m in v if m.get("role") == "tool"]
 ver(any("NON SCRITTO ANCORA" in d and "Gabbianella" in d and "Libeccio" in d for d in detto), "le schede in una cartella accanto si aprono lo stesso", [d[:500] for d in detto])
+# ---- lo stesso con «compila» (27/12/2026, con un'AI vera: «nel foglio e' gia' scritto in tutte le righe», e ne mancavano dieci)
+nuovo()
+K = [{"Posto": str(n), "Nome": "", "Metri": "", "Anno": ""} for n in (3, 4)]
+_r, volte = H.jack(CHI.replace("lì accanto", "lì accanto, in Schede"), [("pc_foglio", {"file": F["file"], "che": "guarda"})], [("pc_foglio", {**F, "che": "compila", "solo_vuote": True, "righe": K})], [("pc_foglio", {**F, "che": "compila", "righe": K})],
+                   [("pc_foglio", {**F, "righe": PIENE})], "Ho aggiunto le due barche.")
+detto = [str(m.get("content")) for v in volte for m in v if m.get("role") == "tool"]
+ver(any("NON SCRITTO ANCORA" in d and "Gabbianella" in d and "Libeccio" in d for d in detto), "anche con «compila» le schede si aprono", [d[:500] for d in detto])
+ver(not any("gia' scritto in tutte le righe" in d for d in detto) and any("aggiungi" in d and "non ci sono ancora" in d or "Qui vanno aggiunte righe nuove" in d for d in detto), "e la seconda volta gli si dice che quelle righe vanno aggiunte", [d[:500] for d in detto])
 DUE = "Documenti/Barche: 2 cartelle, 1 file.\n- Foto/\n- Schede/\n- Vecchie/ (vuota)\n- barche.xlsx — 5 KB"
 for t, che in (("sono in Schede", "B/Schede"), ("sono lì accanto", ""), ("in Foto e in Schede", "")):
     ver(V.dentro("B", DUE, t) == che, f"due cartelle, «{t}»: {che or 'non si sa'}", V.dentro("B", DUE, t))

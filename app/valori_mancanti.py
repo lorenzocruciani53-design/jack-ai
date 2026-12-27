@@ -108,16 +108,18 @@ def _in_attesa(dati: bytes, a: dict, colonne: list[str], chi: str, solo_vuote: b
         if c not in volute and (nomi := _nomi(f, t, c, vuote[:MASSIMO + 1])):
             sua = c
             break
-    sue, viste = set(), {}
+    sue, viste, fuori = set(), {}, []
     for r in (a["righe"] if isinstance(a.get("righe"), list) else [])[:200]:
         if isinstance(r, dict) and r and str(k := _chiave(r)).strip().lower() != "quale" and not _vuoto(r[k]):
             with contextlib.suppress(foglio.Errore):
                 if k not in viste:
                     viste[k] = foglio._Valori(t, foglio._quale_colonna(t, k))
-                sue.update(viste[k].righe(str(r[k])))
+                queste = viste[k].righe(str(r[k]))
+                sue.update(queste)
+                fuori += [] if queste else [str(r[k])[:60]]
     come = {c: t.nomi[c] or foglio.lettera(c) for c in volute[:6]}
     return {"foglio": f.nome, "piu_fogli": sum(not g.nascosto for g in libro.fogli) > 1, "chi": t.nomi.get(sua, ""), "colonne": list(come.values()), "righe": [(n, [x for c, x in come.items() if not conta(r, c)]) for n, r in zip(nomi, vuote)],
-            "quante": len(vuote), "piena": not vuote, "mai": not any(conta(r, c) for r in righe for c in volute), "tocca": any(conta(r, c) for r in (sue or righe) for c in volute)}
+            "quante": len(vuote), "piena": not vuote, "fuori": fuori, "mai": not any(conta(r, c) for r in righe for c in volute), "tocca": any(conta(r, c) for r in (sue or righe) for c in volute)}
 
 
 def _scritta(a: dict, q: dict, righe: list[tuple[str, list[str]]]) -> str:
@@ -203,6 +205,9 @@ def _spiega(stato: dict, a: dict, dati: bytes, nome: str, chiesto) -> str:
         nomi = [r[_chiave(r)] for r in voci if not _vuoto(r[_chiave(r)])]
         svuota = [pronti_fogli._json({"file": a.get("file"), **({"foglio": q["foglio"]} if q["piu_fogli"] or a.get("foglio") else {}), "che": "scrivi", "quale": nomi[0] if len(nomi) == 1 else nomi, "colonna": c, "valore": ""}) for c in q["colonne"]]
         return "NON CAMBIATO: «compila» salta le caselle senza valore, e non svuota niente. Per svuotarle:\n" + "\n".join(f"- {c}" for c in svuota) if nomi else ""
+    if q["piena"] and q["fuori"]:   # «Albero 10» nel foglio non c'e': non e' «gia' scritto in tutte le righe»
+        return (f"NON SCRITTO: nel foglio {len(q['fuori'])} di quelle righe non ci sono ancora ({', '.join(f'«{x}»' for x in q['fuori'][:12])}), e nella chiamata mancano i valori di {dove}. Prendi i valori dai documenti dell'utente (se non li hai aperti: "
+                "pc_file_leggi sulla cartella dove stanno), poi pc_foglio con «che»: «aggiungi» e una riga per ognuna. Quello che nei documenti non c'e' non inventarlo: dillo all'utente.")
     if q["piena"]:
         return f"NON SCRITTO: nella chiamata non c'e' nessun valore, e nel foglio {dove} e' gia' scritto in tutte le righe. Se qualcosa va cambiato rifai la chiamata col valore nuovo; se no dillo all'utente."
     if gia := _gia_pronte(stato, a):
