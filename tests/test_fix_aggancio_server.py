@@ -204,6 +204,12 @@ ver(r.status_code == 400 and not mandati and "troppo lungo" in r.json()["error"]
 collegamento_pc.sa_attivita = vero_sa
 r = asyncio.run(una("POST", "/api/code/editor", json={"progetto": "p1", "chat": "a", "azione": "attivita_leggi", "numero": 3, "da": 5, "coda": True}, headers=dentro("ada")))
 ver(r.status_code == 200 and visti[-1]["coda"] is True and visti[-1]["da"] == 5, "chi apre le scritte di un programma acceso da tempo chiede le ultime", visti[-1])
+corpo = {"progetto": "p1", "chat": "a", "azione": "attivita_avvia", "comando": "set PORT=4000"}
+asyncio.run(una("POST", "/api/code/editor", json={**corpo, "scheda": "s" * 50, "prepara": True, "pronta": True}, headers=dentro("ada")))
+con = visti[-1]
+asyncio.run(una("POST", "/api/code/editor", json={**corpo, "prepara": "si"}, headers=dentro("ada")))
+ver((con["scheda"], con["prepara"], con["pronta"]) == ("s" * 40, True, True) and (visti[-1]["scheda"], visti[-1]["prepara"], visti[-1]["pronta"]) == ("", False, False),
+    "«set PORT=4000» arriva al PC con la sua scheda; da una pagina di prima e' un comando come gli altri", (con, visti[-1]))
 piani.ammette, collegamento_pc.luogo, collegamento_pc.chiedi = vero_ammette, vero_luogo, vero_chiedi
 
 # ------------------------------------------------------------------ 6. lavori: «Ferma»

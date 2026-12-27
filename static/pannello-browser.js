@@ -237,7 +237,8 @@ window.PannelloCode = (function () {
     const inFila = el("div", "pt-fila"); // in fondo alle scritte: le righe che aspettano il loro turno
 
     function nuovoTerminale(davanti = true) {
-      const t = { id: ++contaT, nome: "Terminale" + (terminali.length ? " " + contaT : ""), righe: [], cartella: "", n: 0, da: 0, storia: [], pos: 0, fila: [], passi: [] };
+      const t = { id: ++contaT, nome: "Terminale" + (terminali.length ? " " + contaT : ""), righe: [], cartella: "", n: 0, da: 0, storia: [], pos: 0, fila: [], passi: [],
+        scheda: Date.now().toString(36) + contaT, ambiente: null }; // le variabili preparate qui («activate», «set PORT=4000») le tiene il PC, sotto questo nome; null = nessuna
       terminali.push(t);
       if (davanti) scegliT(t); else disegnaT();
       return t;
@@ -264,7 +265,7 @@ window.PannelloCode = (function () {
         });
         return b;
       }), Object.assign(el("button", "icona-azione", IC.piu), { type: "button", title: "Nuovo terminale", onclick: () => nuovoTerminale() }));
-      segnoT.textContent = qui?.n ? "›" : (qui?.cartella.split(/[\\/]/).filter(Boolean).at(-1) || "") + " ›";
+      segnoT.textContent = qui?.n ? "›" : (qui?.ambiente ? `(${qui.ambiente}) ` : "") + (qui?.cartella.split(/[\\/]/).filter(Boolean).at(-1) || "") + " ›";
       stop.hidden = !qui?.n;
       stop.disabled = fermando.has(qui?.n);
       campoT.placeholder = qui?.n ? "Scrivi al programma" : "Comando";
@@ -339,10 +340,15 @@ window.PannelloCode = (function () {
     const visibileT = (t) => t === qui && visto === "terminale" && !pannello.hidden && !document.hidden;
 
     // Ogni comando e' un processo nuovo: la cartella se la ricorda la scheda. Si riconosce anche attaccata («cd..», «cd\») e, su Windows, «D:» da solo.
-    const CD = /^cd(?:\s*\/d\b)?(?:\s+|(?=[.\\/"]))("[^"]+"|[^&|;<>"]+)$/i, resta = (p) => CD.test(p) || /^[a-z]:$/i.test(p);
+    const CD = /^cd(?:\s*\/d\b)?(?:\s+|(?=[.\\/"]))("[^"]+"|[^&|;<>"]+)$/i;
+    const copri = (s) => s.replace(/"[^"]*"|'[^']*'/g, (x) => "_".repeat(x.length)); // quello che e' fra virgolette non conta
+    // Non sono programmi: cambiano le variabili di quelli dopo, e il PC le tiene per la scheda. Un file qualunque («source env.sh») puo' dare anche altro:
+    // da solo si', insieme ad altri comandi lo fa la shell.
+    const AMBIENTE = /^(?:(?:(?:call|source|[.&])\s+)?(?:"[^"]*activate(?:\.bat|\.ps1)?"|(?:[^\s"]*[\\/])?activate(?:\.bat|\.ps1)?)(?:\s+\S+)?|(?:conda|mamba)\s+(?:de)?activate\b.*|deactivate|set\s+"?[^\s"=/]+=.*|\$env:\w+\s*=.*|(?:export|unset)\s+\w.*)$/i;
+    const prepara = (p, solo) => (AMBIENTE.test(p) || (solo && /^(?:source|\.)\s+\S/.test(p))) && !(/^set\s/i.test(p) ? /[&|<>]/ : /[&|<>;]/).test(copri(p.replace(/^&\s*/, "")));
+    const resta = (p) => CD.test(p) || /^[a-z]:$/i.test(p) || prepara(p);
     // «cd frontend && npm run dev» sono due comandi: la cartella, che resta nella scheda, e poi il resto da li'. Con altri segni in mezzo (||, ;, &,
     // una parentesi) decide la shell, tutta la riga insieme.
-    const copri = (s) => s.replace(/"[^"]*"|'[^']*'/g, (x) => "_".repeat(x.length)); // quello che e' fra virgolette non conta
     function passi(riga) {
       const fuori = copri(riga), fatti = [];
       if (/\|\||[;()^`"]/.test(fuori) || fuori.replace(/&&|>&/g, "").includes("&")) return [riga];
@@ -363,14 +369,22 @@ window.PannelloCode = (function () {
       const prima = t.cartella && !intera ? `cd ${t.win ? "/d " : ""}"${t.cartella}" && ` : "";
       const cosa = !va ? comando : t.win ? `cd /d "${va[1].replace(/^"|"$/g, "").replace(/^~(?=[\\/]|$)/, "%USERPROFILE%")}" && cd`
         : `cd ${/["'\\~$]/.test(va[1]) ? va[1] : `"${va[1]}"`} && pwd`;
-      const r = await editor("attivita_avvia", { comando: prima + cosa }, t).catch(() => null);
+      const soloAmbiente = !va && prepara(comando, true);
+      const r = await editor("attivita_avvia", { comando: prima + cosa, scheda: t.scheda, prepara: soloAmbiente, pronta: t.ambiente !== null }, t).catch(() => null);
       if (!r?.ok) {
         const frase = await perche(r);
-        if (/^La cartella .* non c'è più/.test(frase)) { t.cartella = ""; disegnaT(); }
+        if (/^La cartella .* non c'è più/.test(frase)) t.cartella = "";
+        if (/ha perso quello che avevi attivato/.test(frase)) Object.assign(t, { ambiente: null, fila: [] }); // nemmeno le righe che aspettavano: «pip install» andrebbe nel Python sbagliato
+        disegnaT();
+        if (t === qui) disegnaFila();
         scriviT(t, "errore", frase);
         return false;
       }
       const d = await r.json();
+      if (soloAmbiente && d.ambiente == null) { // un Jack sul PC di prima: vale solo per la sua riga, e quello che c'era dopo si fa li' insieme
+        if (t.passi.length) { t.passi = [[comando, ...t.passi].join(" && ")]; return true; }
+        scriviT(t, "info", "Con il Jack che c'è su questo PC vale solo per questa riga: scrivi qui accanto il comando che ti serve, con «&&» in mezzo.");
+      } else if (soloAmbiente) { t.ambiente = d.ambiente; disegnaT(); }
       if (va) {
         let x = d;
         for (let i = 0; i < 10 && x.accesa; i++) {
@@ -382,8 +396,8 @@ window.PannelloCode = (function () {
         disegnaT();
         return x.codice === 0;
       }
-      if (!d.n) { // un Jack sul PC di prima: il comando e' gia' finito
-        if (d.testo) scriviT(t, d.codice ? "errore" : "", d.testo + "\n");
+      if (!d.n) { // e' gia' finito: preparava le variabili, o sul PC c'e' un Jack di prima
+        if (d.testo) scriviT(t, d.codice ? "errore" : "", d.testo.trimEnd() + "\n"); else if (d.codice) scriviT(t, "errore", `Finito con codice ${d.codice}.`);
         return !d.codice;
       }
       if (t.chiusa) { ferma(d.n, t); return false; }
@@ -551,6 +565,7 @@ window.PannelloCode = (function () {
       for (const a of persi.reverse()) {
         const [, cartella = a.cartella || "", comando = a.comando] = a.comando.match(/^cd(?: \/d)? "([^"]+)" && (.+)$/s) || []; // un Jack di prima lascia la cartella nel comando
         const t = Object.assign(nuova && !nuova.n ? nuova : nuovoTerminale(false), dove(), { n: a.n, comando: a.comando, cartella, coda: true, righe: [["ingresso", "› " + comando]] });
+        if (a.scheda) Object.assign(t, { scheda: a.scheda, ambiente: a.ambiente });
         segui(t);
       }
       if (persi.length && (nuova || !qui)) scegliT(terminali.at(-1)); else disegnaT();

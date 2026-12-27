@@ -2,6 +2,8 @@
 ogni chat le sue. I divieti sono quelli di pc_strumenti: qui si controlla solo che vengano chiesti, con un comando innocuo."""
 import os
 import pathlib
+import shutil
+import subprocess
 import sys
 import tempfile
 import time
@@ -74,10 +76,10 @@ try:
     sotto = casa / "sotto"
     sotto.mkdir(exist_ok=True)
 
-    def scrive(comando, **a):
-        n = usa("avvia", comando=comando, di="utente", **a)["n"]
-        finche(lambda: not usa("leggi", numero=n)["accesa"], 30)
-        return usa("leggi", numero=n)
+    def scrive(comando, chat="A", **a):
+        n = usa("avvia", chat, comando=comando, di="utente", **a)["n"]
+        finche(lambda: not usa("leggi", chat, numero=n)["accesa"], 30)
+        return usa("leggi", chat, numero=n)
     r = scrive(f'{CD} "{sotto}" && {PY} -c "import os; print(os.getcwd())"')
     ver(r["testo"].strip() == str(sotto) and r["comando"].startswith(PY) and r["cartella"] == str(sotto), "parte dalla cartella della scheda, e nell'elenco si legge il comando com'era scritto", r)
     r = scrive(f'{CD} "{sotto}" && {CD} ".." && {DOVE}')
@@ -138,6 +140,45 @@ try:
     (pc_strumenti.os, pc_strumenti.sys), _ = veri, pc_strumenti._STRADE.clear()
     ver(solo == "/usr/bin:/bin:/opt/homebrew/bin:/usr/local/bin" and con == "/Users/lia/.nvm/bin:/opt/homebrew/bin:/usr/bin:/bin:/usr/local/bin", "sul Mac anche Homebrew, e nell'ordine dell'utente", (solo, con))
 
+    # «activate», «set PORT=4000»: valgono anche per i comandi dopo, nella loro scheda.
+    subprocess.run([sys.executable, "-m", "venv", "--without-pip", str(casa / ".venv")], check=True)
+    QUI = str(casa / ".venv")
+
+    def prepara(comando, scheda="s"):
+        return usa("avvia", "V", comando=comando, di="utente", scheda=scheda, prepara=True)
+
+    def dice(cosa, scheda="s"):   # con un «python» che si cerca nel PATH, come fa chi scrive «pip install»
+        return scrive(f'python -c "import os, sys; print({cosa})"', "V", scheda=scheda)
+    ATTIVA, SET = (".venv\\Scripts\\activate", "set {}={}") if WIN else (". .venv/bin/activate", "export {}='{}'")
+    r = prepara(ATTIVA)
+    ver(r.get("ok") and not r["n"] and r["codice"] == 0 and r["ambiente"] == ".venv" and not r["testo"], "«activate» dice quale ambiente e' acceso, e non e' un programma", r)
+    r = dice("sys.prefix")
+    ver(r["testo"].strip().lower() == QUI.lower() and r["ambiente"] == ".venv" and r["scheda"] == "s", "e il «python» del comando dopo e' il suo", r)
+    ver(dice("sys.prefix", "t")["testo"].strip().lower() != QUI.lower() and dice("sys.prefix", "t")["ambiente"] is None, "solo in quella scheda")
+    prepara(SET.format("SALUTO", "perché è così"))
+    prepara(SET.format("PORT", "4000"))
+    r = dice("sys.prefix.endswith('.venv'), ascii(os.environ['SALUTO']), os.environ['PORT']")
+    ver(r["testo"].strip() == "True 'perch\\xe9 \\xe8 cos\\xec' 4000", "«set» si somma a quello di prima, con gli accenti e senza spazi in piu'", r)
+    nell_elenco = str(usa("elenco", "V"))
+    ver("PORT=" not in nell_elenco and "così" not in nell_elenco and "activate" not in nell_elenco, "fra le attivita' non compare, e i valori non si leggono", nell_elenco)
+    r = usa("avvia", "V", comando=f'{PY} -c "import os; print(os.environ.get(\'PORT\'))"', scheda="s", attesa=10)
+    ver(usa("leggi", "V", numero=r["n"], attesa=5)["testo"].strip() == "None", "i programmi di Jack non le hanno", r)
+    r = prepara(("nonce\\Scripts\\activate" if WIN else ". nonce/bin/activate"))
+    ver(r["codice"] and r["testo"].strip() and r["ambiente"] == ".venv" and "jack" not in r["testo"], "se va male si legge perche', e resta com'era", r)
+    if WIN:
+        ver(prepara(".\\.venv\\Scripts\\Activate.ps1", "ps")["ambiente"] == prepara("source .venv/Scripts/activate", "sh")["ambiente"] == ".venv", "anche scritto per PowerShell o per Git Bash")
+        prepara('$env:PORT = "50" + "00"', "ps")
+        ver(dice("sys.prefix.endswith('.venv'), os.environ['PORT']", "ps")["testo"].strip() == "True 5000", "e «$env:PORT = …»")
+    r = prepara("deactivate")
+    ver(r["codice"] == 0 and r["ambiente"] == "" and dice("sys.prefix.endswith('.venv'), os.environ['PORT']")["testo"].strip() == "False 4000", "«deactivate» toglie l'ambiente e basta", r)
+    lento, attivita.PREPARA = attivita.PREPARA, 1.0
+    inizio, r = time.time(), prepara(f"{PY} server.py")
+    attivita.PREPARA = lento
+    ver(time.time() - inizio < 8 and r["codice"] and "Fermato dopo 1 secondi" in r["testo"], "quello che non finisce si ferma", r)
+    attivita._SCHEDE.clear()
+    r = usa("avvia", "V", comando="echo x", di="utente", scheda="s", pronta=True)
+    ver("attivalo di nuovo" in r.get("errore", "") and usa("avvia", "V", comando="echo x", di="utente", scheda="s").get("ok"), "Jack sul PC e' ripartito: lo dice, invece di usare il Python sbagliato", r)
+
     # I divieti: un controllo finto che dice di no, e un comando che comunque non farebbe niente.
     chiesti, vero = [], pc_strumenti._mai_sul_pc
 
@@ -152,9 +193,9 @@ try:
     prima = len(attivita._TUTTE)
     dopo_cd = f'{CD} "{casa}" && echo ciao'
     r = usa("avvia", comando="echo ciao")
-    r2 = usa("avvia", comando=dopo_cd)
+    r2, r3 = usa("avvia", comando=dopo_cd), prepara(dopo_cd)
     pc_strumenti._mai_sul_pc = vero
-    ver(r.get("errore") == r2.get("errore") == "Vietato." and chiesti == ["echo ciao", dopo_cd] and len(attivita._TUTTE) == prima, "un comando vietato non parte, e il controllo lo vede intero", (r, chiesti))
+    ver(r.get("errore") == r2.get("errore") == r3.get("errore") == "Vietato." and chiesti == ["echo ciao", dopo_cd, dopo_cd] and len(attivita._TUTTE) == prima, "un comando vietato non parte, e il controllo lo vede intero", (r, chiesti))
 
     # «Stop» mentre parte: si ferma; dopo, il segno del comando non la tocca piu'.
     r = usa("avvia", comando=f"{PY} server.py", segno="s1", attesa=15)
@@ -196,6 +237,7 @@ finally:
     attivita.ferma_tutte()
     for f in ("server.py", "chiede.py", "lungo.py", "guscio.sh", "nuovi/appenamesso", "nuovi/appenamesso.cmd", "nuovi/where.cmd"):
         (casa / f).unlink(missing_ok=True)
+    shutil.rmtree(casa / ".venv", ignore_errors=True)
     for c in (casa / "sotto", casa / "nuovi", casa):
         try:
             c.rmdir()

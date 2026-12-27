@@ -1107,7 +1107,7 @@ def ambiente_utente() -> dict:
 # Un comando scritto per PowerShell («Get-ChildItem», «$x = …»): in cmd.exe, dove partono gli altri, non esiste.
 _PER_POWERSHELL = re.compile(r"\s{0,20}+\(?\s{0,9}+(?:(?:Get|Test|Set|New|Remove|Copy|Move|Rename|Clear|Add|Select|Sort|Where|ForEach|Measure|Group|Start|Stop|Restart|Resume|Suspend|Wait|Invoke|Import|Export|Out|Write|"
                              r"Read|Convert|ConvertTo|ConvertFrom|Compare|Compress|Expand|Resolve|Join|Split|Format|Update|Find|Install|Uninstall|Enable|Disable|Register|Unregister|Mount|Dismount|Unblock|Show|Search|"
-                             r"Send|Receive|Connect|Disconnect|Push|Pop|Save|Restore|Repair|Reset|Resize|Checkpoint|Tee|Optimize)-[A-Z][A-Za-z]{2,}\b(?![.\\/])|\$\w{1,40}+\s{0,9}+=|\[[A-Z][\w.]{2,60}+\]::)")
+                             r"Send|Receive|Connect|Disconnect|Push|Pop|Save|Restore|Repair|Reset|Resize|Checkpoint|Tee|Optimize)-[A-Z][A-Za-z]{2,}\b(?![.\\/])|\$(?:(?i:env):)?+\w{1,40}+\s{0,9}+=|\[[A-Z][\w.]{2,60}+\]::)")
 
 
 def _per_il_terminale(testo: str):
@@ -1124,7 +1124,7 @@ def _solo_da_fuori(testo: str) -> dict:
     return {"NoDefaultCurrentDirectoryInExePath": "1"} if guarda else {}
 
 
-_DI_WINDOWS = {"ls": "dir", "cat": "type", "pwd": "cd", "grep": "findstr", "which": "where", "cp": "copy", "mv": "move (o ren per cambiare il nome)", "rm": "del", "ps": "tasklist", "kill": "taskkill", "ifconfig": "ipconfig",
+_DI_WINDOWS = {"ls": "dir", "export": "set", "cat": "type", "pwd": "cd", "grep": "findstr", "which": "where", "cp": "copy", "mv": "move (o ren per cambiare il nome)", "rm": "del", "ps": "tasklist", "kill": "taskkill", "ifconfig": "ipconfig",
                "clear": "cls", "uname": "ver", "open": "start", "xdg-open": "start", "touch": "type nul > file", "head": "powershell -Command \"Get-Content file -TotalCount 20\"",
                "tail": "powershell -Command \"Get-Content file -Tail 20\"", "df": "powershell -Command \"Get-PSDrive -PSProvider FileSystem\"", "wc": "powershell -Command \"(Get-Content file).Count\""}
 
