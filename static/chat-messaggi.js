@@ -141,8 +141,20 @@ async function caricaElencoConversazioni(insieme = false) {
   }
   if (!dati) return;
   await window.JackTemporanee?.pronte;
+  const prima = conversazioni;
   applicaElenco(dati);
-  if (!RIQUADRO) salvaElencoInCache(dati);
+  if (RIQUADRO) return;
+  salvaElencoInCache(dati);
+  sparite(prima);
+}
+
+// Cancellate altrove (dal telefono, a parole, in un'altra finestra): si chiudono anche le loro pagine aperte nel Browser di Jack Code. Un elenco chiesto un
+// attimo prima puo' non avere ancora la sessione appena nata: prima di chiudere si domanda al server se c'e'.
+async function sparite(prima) {
+  const ci = new Set(conversazioni.map((c) => c.id)), via = prima.filter((c) => !ci.has(c.id));
+  if (!via.length) return;
+  const aperte = (await alProgramma({ fai: "aperte" }))?.chat || [];
+  for (const { id } of via) if (aperte.includes(id) && (await fetch(`/api/conversations/${id}/messages`).catch(() => null))?.status === 404) chatVia([id]);
 }
 
 function applicaElenco(dati) {
@@ -223,6 +235,7 @@ async function scartaVuotaAttiva(dopoId) {
   if (!conv) return;
   conversazioni = conversazioni.filter((c) => c.id !== id);
   conversazioneAttivaId = null;
+  window.JACK_CHAT_SCARTATA = id; // le pagine aperte li' tornano alla schermata iniziale di Jack Code (pannello-browser.js)
   try {
     // Il server elimina solo se e' davvero vuota e Jack non ci sta lavorando.
     await fetch(`/api/conversations/${id}?solo_vuota=1`, { method: "DELETE" });
@@ -517,7 +530,8 @@ async function nuovaConversazione(projectId) {
 }
 // {dove, obbligata, arrivo: la promessa del suo id, attesa: c'e' un messaggio che la aspetta, perche: se non e' nata, il motivo}
 let chatNascente = null;
-// Una chat appena creata sul server entra nell'elenco. qui: e' quella che hai davanti.
+// Una chat appena creata sul server entra nell'elenco. qui: e' quella che hai davanti. JACK_CHAT_NATA: il pannello di Jack Code le
+// passa le schede aperte prima che nascesse (pannello-browser.js).
 function accogliChat(conv, progetto, protetta, qui) {
   conversazioni.unshift({ ...conv, project_id: progetto, pinned: false, locked: !!conv.locked, protetta, nascosta: false });
   if (progetto) {
@@ -525,7 +539,7 @@ function accogliChat(conv, progetto, protetta, qui) {
     salvaProgettiAperti();
     impostaGruppoProgetti(true, true);
   }
-  if (qui) conversazioneAttivaId = conv.id;
+  if (qui) conversazioneAttivaId = window.JACK_CHAT_NATA = conv.id;
   renderizzaConversazioni();
   return conv.id;
 }
@@ -545,7 +559,7 @@ function nasceChat(prepara, seNo, temporanea = false) {
       const progetto = await prepara();
       if (temporanea) {
         nata = window.JackTemporanee.nasce({ progetto }).id;
-        if (seq === aperturaSeq && conversazioneAttivaId === null) conversazioneAttivaId = nata;
+        if (seq === aperturaSeq && conversazioneAttivaId === null) conversazioneAttivaId = window.JACK_CHAT_NATA = nata;
         renderizzaConversazioni();
       } else {
         const r = await api("/api/conversations", { json: { project_id: progetto } });

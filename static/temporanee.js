@@ -169,7 +169,7 @@
       await Promise.all(fileDella(v).map((f) => prendiFile(v, f))); // prima di disegnare: le foto hanno gia' il loro indirizzo
       return risposta({ messages: v.messaggi });
     }
-    if (metodo === "DELETE") { await butta(v.id); return risposta({ ok: true }); }
+    if (metodo === "DELETE") { await butta(v.id, true, true, /[?&]solo_vuota=1/.test(url) ? null : ""); return risposta({ ok: true }); }
     if (metodo === "PATCH") {
       const corpo = JSON.parse(opzioni.body || "{}");
       if (corpo.title) { v.titolo = String(corpo.title).slice(0, 80); v.nominata = true; await salva(v); }
@@ -226,10 +226,13 @@
     return reteVera("/api/code/temporanea/butta", { method: "POST", keepalive: true, headers: { "Content-Type": "application/json" }, body: JSON.stringify({ progetto: v.progetto }) })
       .then(() => { progetti = progetti.filter((p) => p.id !== v.progetto || !p.temporaneo); }).catch(() => {});
   }
-  async function butta(id, avvisa = true, conCopia = true) {
+  // erede: la chat normale che la continua si tiene le pagine aperte nel Browser di Jack Code; se non c'e' si chiudono. null = una rimasta vuota: tornano da sole
+  // alla schermata iniziale.
+  async function butta(id, avvisa = true, conCopia = true, erede = "") {
     const v = voci.get(id) || await leggiVoce(id);
     if (conCopia && v?.copia) buttaCopia(v);
     voci.delete(id);
+    if (erede !== null) chatVia([id], erede);
     buttaChiave(id);
     for (const f of v ? fileDella(v) : []) { const u = indirizzi.get(f.url); if (u) { indirizzi.delete(f.url); URL.revokeObjectURL(u); } }
     conversazioni = conversazioni.filter((c) => c.id !== id);
@@ -287,7 +290,8 @@
   if (canale) canale.onmessage = async ({ data }) => {
     if (!data?.id || inviandoOra && data.id === conversazioneAttivaId) return;
     const v = await leggiVoce(data.id);
-    if (v) voci.set(v.id, v); else if (voci.delete(data.id) && data.id === conversazioneAttivaId) await lascia({});
+    if (v) voci.set(v.id, v);
+    else if (voci.delete(data.id)) { chatVia([data.id]); if (data.id === conversazioneAttivaId) await lascia({}); }
     conversazioni = [...elenco(), ...conversazioni.filter((c) => !e(c.id))];
     renderizzaConversazioni();
   };
@@ -423,7 +427,7 @@
     if (v.inVolo) await allinea(v);
     const fatto = await tieni(v, v.messaggi, { dove: v.padre, titolo: v.titolo });
     if (!fatto) return;
-    await butta(id);
+    await butta(id, true, true, fatto.id);
     if (id === conversazioneAttivaId) conversazioneAttivaId = null;
     await caricaElencoConversazioni();
     await apriConversazione(fatto.id);
@@ -481,7 +485,7 @@
     if (tieniChat) {
       const tenuta = await tieni(v, v.messaggi, { titolo: v.titolo });
       if (!tenuta) return void salva(v);
-      await butta(id);
+      await butta(id, true, true, tenuta.id);
       if (aperta) conversazioneAttivaId = null;
       await caricaElencoConversazioni();
       await apriConversazione(tenuta.id);

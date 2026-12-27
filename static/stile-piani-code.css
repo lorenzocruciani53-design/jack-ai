@@ -679,13 +679,15 @@ body.app-code.code-home #btn-nuova-chat-header { display: none; }
 .code-nuovo-progetto .campo-pieno { width: 100%; margin: 4px 0 14px; }
 
 /* ---- Il browser nel pannello (pannello-browser.js). Senza il programma nuovo per Windows resta l'anteprima di prima. */
-.pb-schede, .pb-barra, .pb-area { display: none; }
+.pb-schede, .pb-barra, .pb-nota, .pb-area { display: none; }
 .browser-vero .pb-schede { display: flex; }
 .browser-vero .pb-barra { display: flex; }
+.browser-vero .pb-nota:not([hidden]) { display: flex; }
 .browser-vero .pb-area { display: grid; }
 .browser-vero .pp-anteprima > :is(.pp-barra, .pp-foglio) { display: none; }
 .pb-schede { flex: none; align-items: center; gap: 2px; padding: 6px 8px 0; min-width: 0; }
-.pb-scheda { flex: 0 1 190px; min-width: 38px; display: flex; align-items: center; gap: 7px; height: 30px; padding: 0 5px 0 9px; border-radius: 8px; color: var(--muto); font-size: 0.82em; cursor: default; transition: background 0.15s; }
+.pb-fila { display: flex; gap: 2px; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+.pb-scheda { flex: 0 1 auto; width: 190px; min-width: 64px; overflow: hidden; display: flex; align-items: center; gap: 7px; height: 30px; padding: 0 5px 0 9px; border-radius: 8px; color: var(--muto); font-size: 0.82em; cursor: default; transition: background 0.15s; }
 .pb-scheda:hover { background: var(--bg-tenue); }
 .pb-scheda.selezionata { background: var(--bg-sopra); color: var(--testo); }
 .pb-scheda:focus-visible { outline: 2px solid var(--accento); outline-offset: -2px; }
@@ -696,16 +698,20 @@ body.app-code.code-home #btn-nuova-chat-header { display: none; }
 @keyframes pb-gira { to { transform: rotate(1turn); } }
 .pb-scheda.di-jack .pb-nome { color: var(--accento); }
 .pb-nome { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; mask-image: linear-gradient(to left, transparent, #000 14px); }
-.pb-x { flex: none; display: grid; place-items: center; width: 18px; height: 18px; padding: 0; border: 0; border-radius: 5px; background: none; color: var(--muto); cursor: pointer; opacity: 0; }
-.pb-scheda:is(:hover, .selezionata) .pb-x { opacity: 1; }
+.pb-x { flex: none; display: grid; place-items: center; width: 18px; height: 18px; margin-inline-start: -25px; padding: 0; border: 0; border-radius: 5px; background: none; color: var(--muto); cursor: pointer; opacity: 0; pointer-events: none; }
+.pb-scheda:is(:hover, .selezionata) .pb-x { margin-inline-start: 0; opacity: 1; pointer-events: auto; }
 .pb-x:hover { background: var(--bg-tenue); color: var(--testo); }
 .pb-x .icona { width: 11px; height: 11px; }
 .pb-barra { flex: none; align-items: center; gap: 2px; margin: 0; padding: 6px 8px; border-bottom: 1px solid var(--bordo); }
-.pannello-pc :is(.pb-schede, .pb-barra, .pt-testa, .pa) .icona-azione { flex: none; width: 30px; height: 30px; }
-.pannello-pc :is(.pb-schede, .pb-barra, .pt-testa, .pa) .icona-azione .icona { width: 15px; height: 15px; }
+.pannello-pc :is(.pb-schede, .pb-barra, .pb-nota, .pt-testa, .pa) .icona-azione { flex: none; width: 30px; height: 30px; }
+.pannello-pc :is(.pb-schede, .pb-barra, .pb-nota, .pt-testa, .pa) .icona-azione .icona { width: 15px; height: 15px; }
 .pb-barra .icona-azione:disabled { opacity: 0.35; pointer-events: none; }
 .pb-barra input { flex: 1; min-width: 0; height: 32px; margin: 0 4px; padding: 0 13px; border: 1px solid transparent; border-radius: 999px; outline: none; background: var(--bg-tenue); color: var(--testo); font: inherit; font-size: 0.85em; text-overflow: ellipsis; }
 .pb-barra input:focus { border-color: var(--accento); background: var(--bg-input); }
+.pb-nota { flex: none; align-items: center; gap: 8px; padding: 4px 8px 4px 14px; border-bottom: 1px solid var(--bordo); color: var(--muto); font-size: 0.82em; }
+.pb-nota span { flex: 1; min-width: 0; }
+.pb-nota .pb-voce { flex: none; height: 26px; }
+.pb-nota .pb-voce[hidden] { display: none; }
 .pb-area { position: relative; flex: 1; min-height: 0; background: var(--bg); overflow: hidden; }
 .pb-area > * { grid-area: 1 / 1; }
 .pb-area > img { display: none; width: 100%; height: 100%; object-fit: cover; object-position: top left; }

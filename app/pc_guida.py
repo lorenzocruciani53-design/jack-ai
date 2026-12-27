@@ -1247,7 +1247,7 @@ def _suo(vista: dict | None, e: dict | None) -> bool:
 def _davanti(b, m: dict) -> None:
     """In questa finestra adesso lavora l'utente: la pagina a grandezza vera, e davanti. (Rimpicciolita, un clic dentro un riquadro di un altro sito andava perso.)"""
     if m.get("dove"):
-        b.pannello.mostra(m["target"])
+        b.pannello.mostra(m["target"], guida=True)
         return
     try:
         b._all_utente(m)
@@ -1806,6 +1806,8 @@ def via_tutte(b, mani: list[dict]) -> None:
     def via(m: dict, qui: dict | None) -> None:
         b._DOVE.set(m.get("dove", ""))
         _pulisci(b, m, qui)
+        if m.get("dove"):
+            b.pannello.fine_guida(m["chat"])
     for m in mani:
         if m.get("guidata"):
             qui, m["guida"], m["guidata"], m["dell_utente"] = m.get("guida"), None, False, True
@@ -1862,6 +1864,8 @@ def _esegui(b, m: dict, a: dict) -> dict:
         _pulisci(b, m, qui)
     if che == "fine":   # da qui quella pagina e' dell'utente: Jack non la chiude, e per aprire un altro sito ne usa una nuova
         m["guidata"], m["dell_utente"] = False, bool(m.get("dell_utente")) if a.get("di_jack") else True   # dentro a un lavoro di Jack la pagina torna com'era: sua, se l'aveva aperta lui
+        if m.get("dove"):
+            b.pannello.fine_guida(m["chat"])
     try:
         if a.get("testo"):
             b._js(m, chiama("attesa", {"testo": str(a["testo"])[:120], "ok": che == "fine", "guai": bool(a.get("guai")), "tinta": str(a.get("tinta") or "") or _tinta()}), 8)

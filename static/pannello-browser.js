@@ -11,6 +11,22 @@ window.PannelloCode = (function () {
     const area = pannello.querySelector(".pb-area"), foto = area.querySelector("img"), casa = area.querySelector(".pb-casa");
     const strisce = pannello.querySelector(".pb-schede"), barra = pannello.querySelector(".pb-barra"), campo = barra.querySelector("input");
     const tasto = (k) => barra.querySelector(`[data-fai="${k}"]`);
+    // la pagina si e' bloccata, o il motore non e' partito: si dice qui, al suo posto (sotto non si vedrebbe), col modo di ripartire
+    const rotta = el("div", "pb-casa", `<div class="pp-vuoto-icona">${IC.browser}</div><div class="pp-vuoto-titolo"></div><div class="pb-voci"><button type="button" class="pb-voce">${IC.ricarica}<span>Ricarica</span></button></div>`);
+    rotta.hidden = true;
+    rotta.querySelector("button").addEventListener("click", () => chiedi({ fai: "ricarica", n: davanti }));
+    area.appendChild(rotta);
+    // una finestra che il sito voleva aprire senza un clic: il programma la ferma, e qui si puo' aprire lo stesso
+    const nota = el("div", "pb-nota", `<span>Ho fermato una finestra che si apriva da sola.</span><button type="button" class="pb-voce">Aprila</button><button type="button" class="icona-azione" aria-label="Chiudi">${IC.x}</button>`);
+    const quale = (s) => `${s.n} ${s.fermata}`, zitte = new Set(); // quelle chiuse dall'utente: non tornano cambiando scheda, ne' se il sito cambia indirizzo
+    nota.hidden = true;
+    nota.addEventListener("click", (e) => {
+      const b = e.target.closest("button"), s = attiva();
+      if (!b || !s) return;
+      if (b.matches(".pb-voce")) { chiedi({ fai: "aprila", n: s.n }); s.fermata = ""; } else zitte.add(quale(s));
+      disegna();
+    });
+    barra.after(nota);
     let vero = false;            // il programma ha il browser dentro
     let schede = new Map();      // numero -> notizie dal programma
     let davanti = 0, visibile = false, chatAdesso = "", mostrabile = false, coperto = false, mandato = "", mandando = false, fotoDi = 0, fotoQuando = 0;
@@ -29,18 +45,27 @@ window.PannelloCode = (function () {
     const mie = () => [...schede.values()].filter((s) => s.chat === chatAdesso).sort((a, b) => a.n - b.n);
     const attiva = () => schede.get(davanti);
 
-    // Prima del primo messaggio la sessione non ha ancora un nome: le schede aperte li' passano a quella che nasce.
+    // Prima del primo messaggio la sessione non ha ancora un nome: le schede aperte li' passano a quella che nasce. Il segno vale una
+    // volta: riaperta dal menu, quella sessione non deve prendersi le schede della bozza dopo. Se poi resta vuota e si scarta da sola (il
+    // messaggio non e' partito, ci hai ripensato) tornano alla bozza: nessuno le ritroverebbe piu', vive, coi tuoi accessi dentro.
     async function cambiaChat() {
-      const nuova = chat() || "nuova", mostra = puoMostrare();
+      const nuova = chat() || "nuova", mostra = puoMostrare(), nata = window.JACK_CHAT_NATA, scartata = window.JACK_CHAT_SCARTATA;
+      window.JACK_CHAT_NATA = window.JACK_CHAT_SCARTATA = "";
       if (!vero) return;
       if (nuova === chatAdesso) {
         if (mostra !== mostrabile) { mostrabile = mostra; await chiedi({ fai: "sessione", chat: nuova, mostra }); }
         return;
       }
       mostrabile = mostra;
-      const prima = chatAdesso, conosciuta = (typeof conversazioni !== "undefined" ? conversazioni : []).some((c) => c.id === nuova);
+      const conosciuta = nuova === "nuova" || (typeof conversazioni !== "undefined" ? conversazioni : []).some((c) => c.id === nuova);
+      let prima = chatAdesso;
       chatAdesso = nuova;
-      const r = await chiedi({ fai: "sessione", chat: nuova, mostra, da: prima === "nuova" && !conosciuta ? prima : "" });
+      if (scartata && scartata === prima) {
+        await chiedi({ fai: "sessione", chat: "nuova", da: prima, mostra: false });
+        if (chatAdesso !== nuova) return;
+        prima = "nuova";
+      }
+      const r = await chiedi({ fai: "sessione", chat: nuova, mostra: mostrabile, da: prima === "nuova" && (nata === nuova || !conosciuta) ? prima : "" });
       if (chatAdesso !== nuova) return;
       davanti = r.davanti || 0;
       disegna();
@@ -50,7 +75,7 @@ window.PannelloCode = (function () {
       if (e.che === "scheda") {
         schede.set(e.n, e);
         if (e.chat === chatAdesso && e.davanti) davanti = e.n;
-        if (e.n === davanti && !e.carica) setTimeout(scatta, 500);
+        if (e.n === davanti && !e.carica) setTimeout(() => attiva()?.carica || scatta(), 500); // se intanto ne arriva un'altra, quando c'e' lei
       } else if (e.che === "chiusa") {
         schede.delete(e.n);
         if (e.chat === chatAdesso) davanti = e.davanti;
@@ -58,17 +83,21 @@ window.PannelloCode = (function () {
         pannello.dispatchEvent(new CustomEvent("mostra-vista", { detail: "anteprima" })); // Jack ci sta lavorando: si vede
       } else if (e.che === "tasto" && e.chat === chatAdesso) {
         if (e.tasto === "t") nuovaScheda(); else { campo.focus(); campo.select(); }
+      } else if (e.che === "avviso" && e.chat === chatAdesso) {
+        avviso(e.testo);
       }
       disegna();
     };
 
     // Le schede si aggiornano sul posto: rifarle a ogni notizia (il titolo, il caricamento) farebbe perdere il clic fatto in quell'istante.
-    const pezzi = new Map();
+    // Quando sono tante scorrono; il «+» resta sempre a portata.
+    const pezzi = new Map(), fila = el("div", "pb-fila");
+    fila.addEventListener("wheel", (e) => { if (!e.deltaX) fila.scrollLeft += document.dir === "rtl" ? -e.deltaY : e.deltaY; }, { passive: true });
     const piu = el("button", "icona-azione pb-piu", IC.piu);
     piu.type = "button";
     piu.dataset.tip = "Nuova scheda";
     piu.addEventListener("click", () => nuovaScheda());
-    strisce.appendChild(piu);
+    strisce.append(fila, piu);
     function pezzo(x) {
       let b = pezzi.get(x.n);
       if (!b) {
@@ -97,14 +126,19 @@ window.PannelloCode = (function () {
       }
       return b;
     }
-    let daDisegnare = 0;
+    let daDisegnare = 0, inVista = 0;
     function disegna() {
       if (daDisegnare) return;
       daDisegnare = setTimeout(() => {
         daDisegnare = 0;
         const s = attiva(), ora = mie();
         for (const [n, b] of pezzi) if (!ora.some((x) => x.n === n)) { b.remove(); pezzi.delete(n); }
-        for (const x of ora) { const b = pezzo(x); if (b.parentNode !== strisce) strisce.insertBefore(b, piu); }
+        for (const x of ora) { const b = pezzo(x); if (b.parentNode !== fila) fila.append(b); }
+        if (davanti !== inVista && fila.offsetWidth) { // solo quando cambia: a ogni notizia la striscia scapperebbe a chi la scorre
+          inVista = davanti;
+          const f = fila.getBoundingClientRect(), b = pezzi.get(davanti)?.getBoundingClientRect() || f;
+          fila.scrollLeft += Math.min(b.left - f.left, 0) || Math.max(b.right - f.right, 0); // scrollIntoView sposterebbe anche la pagina, mentre il pannello entra
+        }
         tasto("indietro").disabled = !s?.indietro;
         tasto("avanti").disabled = !s?.avanti;
         tasto("ricarica").disabled = !s?.url;
@@ -112,10 +146,12 @@ window.PannelloCode = (function () {
         tasto("ricarica").dataset.tip = s?.carica ? "Ferma" : "Ricarica";
         if (document.activeElement !== campo) campo.value = s?.url || "";
         const vuota = !s?.url && !s?.carica;
-        casa.hidden = !vuota;
+        rotta.hidden = !s?.guasto;
+        rotta.querySelector(".pp-vuoto-titolo").textContent = s?.guasto || "";
+        casa.hidden = !vuota || !rotta.hidden;
         area.classList.toggle("vuota", vuota);
-        if (s?.errore && /^ConnectionAborted|^HostNameNotResolved|^CannotConnect|^Disconnected|si è bloccata|non parte/.test(s.errore)) area.dataset.errore = s.errore;
-        else delete area.dataset.errore;
+        nota.hidden = !s?.fermata || zitte.has(quale(s));
+        nota.querySelector(".pb-voce").hidden = s?.fermata === "about:blank"; // l'avrebbe riempita il sito: aprirla adesso non mostra niente
         posto();
       }, 15);
     }
@@ -131,20 +167,33 @@ window.PannelloCode = (function () {
       if (!url.trim()) return;
       if (attiva()) await chiedi({ fai: "vai", n: davanti, url }); else await nuovaScheda(url);
     }
+    const scegli = (n) => { davanti = n; disegna(); chiedi({ fai: "scegli", n, tasti: true }); }; // «tasti»: la tastiera passa a quella pagina
     strisce.addEventListener("click", (e) => {
       const n = Number(e.target.closest(".pb-scheda")?.dataset.n);
       if (!n) return;
       if (e.target.closest(".pb-x")) { chiedi({ fai: "chiudi", n }); return; }
-      davanti = n;
-      disegna();
-      chiedi({ fai: "scegli", n });
+      scegli(n);
     });
     strisce.addEventListener("auxclick", (e) => { // la rotella chiude, come in ogni browser
       const n = Number(e.target.closest(".pb-scheda")?.dataset.n);
       if (n && e.button === 1) chiedi({ fai: "chiudi", n });
     });
     strisce.addEventListener("keydown", (e) => { if (e.key === "Enter" && e.target.matches(".pb-scheda")) e.target.click(); });
-    barra.addEventListener("submit", (e) => { e.preventDefault(); const u = campo.value; campo.blur(); vai(u); });
+    // un documento preparato da un sito (blob:) vive solo nella sua scheda: Invio sul suo indirizzo lo cercherebbe su Google
+    const fuori = (u) => /^https?:/i.test(u || "");
+    barra.addEventListener("submit", (e) => { e.preventDefault(); const u = campo.value; campo.blur(); if (fuori(u) || u !== attiva()?.url) vai(u); });
+    // I tasti di ogni browser. Col cursore dentro il sito li prende il programma; in chat, o in un'altra casella, restano di chi scrive.
+    document.addEventListener("keydown", (e) => {
+      if (!vero || !visibile || e.altKey || !(e.target === document.body || pannello.contains(e.target))) return;
+      const k = e.key === "F5" ? "r" : e.ctrlKey ? e.key.toLowerCase() : "", ora = mie();
+      if (k === "t") nuovaScheda();
+      else if (k === "w") chiedi({ fai: "chiudi", n: davanti, tasti: true });
+      else if (k === "l") { campo.focus(); campo.select(); }
+      else if (k === "r" && attiva()?.url) chiedi({ fai: "ricarica", n: davanti });
+      else if (k === "tab" && ora.length) scegli(ora.at((ora.findIndex((x) => x.n === davanti) + (e.shiftKey ? -1 : 1)) % ora.length).n);
+      else return;
+      e.preventDefault();
+    });
     campo.addEventListener("focus", () => setTimeout(() => campo.select(), 0));
     campo.addEventListener("keydown", (e) => { if (e.key === "Escape") { campo.value = attiva()?.url || ""; campo.blur(); } });
     barra.addEventListener("click", (e) => {
@@ -156,7 +205,7 @@ window.PannelloCode = (function () {
     function menu(b) {
       const r = b.getBoundingClientRect();
       mostraMenu(r.right - 220, r.bottom + 6, [
-        ...(attiva()?.url ? [{ icona: IC.fuori, testo: "Apri nel tuo browser", azione: () => window.open(attiva().url, "_blank", "noopener") }] : []),
+        ...(fuori(attiva()?.url) ? [{ icona: IC.fuori, testo: "Apri nel tuo browser", azione: () => window.open(attiva().url, "_blank", "noopener") }] : []),
         { icona: IC.cestino, testo: "Esci da tutti i siti", pericolo: true, azione: async () => {
           if (!(await window.chiediConferma({ titolo: "Uscire da tutti i siti?", testo: "Le schede si chiudono e nel browser di Jack dovrai rifare gli accessi. Il tuo browser non cambia.", ok: "Esci", pericolo: true }))) return;
           avviso((await chiedi({ fai: "svuota" })).ok ? "Sei uscito da tutti i siti." : "Non sono riuscito a uscire dai siti: riprova.");
@@ -175,7 +224,7 @@ window.PannelloCode = (function () {
     }
     async function posto() {
       if (!vero) return;
-      const s = attiva(), r = area.getBoundingClientRect(), si = visibile && !!s && !casaAperta() && !document.hidden && r.width >= 60;
+      const s = attiva(), r = area.getBoundingClientRect(), si = visibile && !!s && !casaAperta() && rotta.hidden && !document.hidden && r.width >= 60;
       coperto = si && sopra();
       area.classList.toggle("coperta", coperto && fotoDi === davanti);
       const dove = si ? { x: r.left, y: r.top, w: r.width, h: r.height, dpr: window.devicePixelRatio, coperto } : { w: 0, h: 0 };
@@ -190,13 +239,14 @@ window.PannelloCode = (function () {
     const casaAperta = () => !casa.hidden;
     async function scatta() {
       const s = attiva();
-      if (!vero || !visibile || coperto || !s?.url || (fotoDi === s.n && Date.now() - fotoQuando < 1500)) return;
+      if (!vero || !visibile || coperto || !s?.url || s.guasto || (fotoDi === s.n && Date.now() - fotoQuando < 1500)) return;
       fotoQuando = Date.now();
       const r = await chiedi({ fai: "foto", n: s.n });
       if (r.foto && davanti === s.n) { foto.src = r.foto; fotoDi = s.n; }
     }
     new ResizeObserver(posto).observe(area);
     window.addEventListener("resize", () => { posto(); cambiaChat(); }, { passive: true });
+    window.addEventListener("jack-riquadro", cambiaChat); // un'altra chat accanto: qui il pannello non ci sta piu', o ci sta di nuovo
     new MutationObserver(posto).observe(document.body, { childList: true });
     document.addEventListener("visibilitychange", posto);
     pannello.addEventListener("animationend", posto);

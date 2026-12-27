@@ -1175,8 +1175,10 @@ async function eliminaProgetto(p, conChat) {
     renderizzaConversazioni();
     avviso(await erroreDa(r));
     await ricaricaElenco();
-  }
+  } else if (conChat) chatVia(prima.conversazioni.filter((c) => c.project_id === p.id).map((c) => c.id));
 }
+// Cancellate davvero: le loro pagine aperte nel Browser di Jack Code non le riaprirebbe piu' nessuno, e il programma le chiude. O passano alla chat «a».
+const chatVia = (chat, a = "") => alProgramma({ fai: "dimentica", chat, a });
 
 // Il nome nuovo si vede subito; se il server non lo salva torna quello di prima, con il motivo.
 async function salvaNuovoTitolo(id, conv, nuovoTitolo) {
@@ -1287,5 +1289,6 @@ async function eliminaConversazione(convId) {
     avviso(await erroreDa(r));
     return;
   }
+  chatVia([convId]);
   if (!window.JackFinestre?.tolta(convId) && eraAttiva) await apriLaPrimaDisponibile();
 }

@@ -40,7 +40,7 @@ import time
 from contextlib import contextmanager
 from contextvars import ContextVar, copy_context
 from pathlib import Path
-from urllib.parse import quote_plus
+from urllib.parse import quote_plus, urlsplit
 
 from . import avvisi, cornice, gesti_delicati, insieme, mano, pannello, parole_pc, pc_guida, pc_pagina, ricordo, rischi, turno_schermo
 from .pc_pagina import chiama, piano
@@ -683,7 +683,8 @@ def _nel_pannello(nome: str, numero: int, crea: bool, etichetta: str) -> dict | 
             return m
         chat = insieme.chat_adesso()
         bersaglio = pannello.scheda_nuova(chat) if crea else pannello.scheda_davanti(chat)
-        if bersaglio and not any(m["target"] == bersaglio and _viva(m) for m in _MANI.values()):
+        # La mano di un'altra chat li' non conta: tenendo una sessione temporanea le schede sono passate a questa.
+        if bersaglio and not any(m["target"] == bersaglio and m["chat"] == chat and _viva(m) for m in _MANI.values()):
             try:
                 if _collegati_a_quello_acceso():
                     libere = _LIBERE.pop(_chiave(nome), [])
@@ -3034,7 +3035,7 @@ def _attendi(m: dict, a: dict) -> dict:
     voluta, via = " ".join(str(a.get("testo") or "").split())[:80], bool(a.get("sparisce"))
     secondi = max(1.0, min(600.0, float(a.get("secondi") or 60)))
     segno = cornice.passo(cornice.dice("Aspetto «{}»", voluta) if voluta else cornice.dice("Aspetto un attimo"), dove=m["etichetta"])
-    inizio = time.time()
+    inizio = sveglia = time.time()
     if not voluta:
         time.sleep(min(secondi, 10.0) if a.get("secondi") else 0.3)
         _assesta(m, 5)
@@ -3050,6 +3051,9 @@ def _attendi(m: dict, a: dict) -> dict:
             return {"ok": True, "testo": _elenco(m, dopo=True, note=f"(NON ANCORA: dopo {round(secondi)} secondi «{voluta}» "
                                                  + ("c'e' ancora" if via else "non e' comparso") + ". Guarda com'e' la pagina: aspetta ancora, o cambia strada.)")}
         m["ultimo"] = time.time()
+        if m.get("dove") and time.time() - sveglia > 40:   # addormentata, la scritta non arriverebbe piu'
+            sveglia = time.time()
+            pannello.posto(m["target"])
         time.sleep(0.25 if time.time() - inizio < 5 else 1.0)
     cornice.esito(segno, 1)
     nota = f"(CONTROLLO: «{voluta}» " + ("se n'e' andato" if via else "e' comparso") + f" dopo {time.time() - inizio:.0f} secondi.)" if voluta else ""
@@ -3106,6 +3110,25 @@ def _tutto_senza_copiati(x):
     return {k: _tutto_senza_copiati(y) for k, y in x.items()} if isinstance(x, dict) else x
 
 
+def _si_sposta(m: dict, a: dict) -> bool:
+    """Un altro sito, ma la scheda di questa mano adesso non si vede (la sessione sta in un riquadro accanto, o si chiede dal telefono): la lascia com'e', e il
+    sito si apre in una finestra a parte. Nello stesso sito no: li' l'utente e' gia' entrato, o ha riempito il carrello."""
+    def sito(indirizzo: str) -> str:   # «conto.verdolini.it» sta in «verdolini.it», ma «salute.gov.it» non sta in «gov.it»
+        casa = urlsplit(indirizzo).hostname or ""
+        return (re.search(r"[^.]+(\.(co|com|gov|edu|org|net|ac))?\.[^.\d]+$", casa) or [casa])[0]
+    segno = _DOVE.set(m["dove"])
+    try:
+        nuovo = sito(_indirizzo(str(a.get("url") or a.get("cosa") or "")))
+        if nuovo == sito(str(_cdp("Target.getTargetInfo", {"targetId": m["target"]}, attesa=5)["targetInfo"]["url"])):
+            return False
+        _lascia(m)
+        return True
+    except (ErroreBrowser, KeyError, ValueError):
+        return False
+    finally:
+        _DOVE.reset(segno)
+
+
 def _col_motore(azione: str, a: dict) -> dict:
     """Azioni «browser_*» (vedi pc_strumenti.esegui): ritorna {"ok": ...}. Prima sceglie il motore: quello dove c'e' gia' la mano,
     o il pannello di Jack Code se la finestra di Jack ha aperta questa sessione."""
@@ -3113,6 +3136,8 @@ def _col_motore(azione: str, a: dict) -> dict:
     gia = _MANI.get(_chiave(nome_mano(a.get("mano"))))
     if gia and _viva(gia):
         dove = gia.get("dove", "")
+        if dove and nome == "apri" and not pannello.ospita(chat) and _si_sposta(gia, a):
+            dove = ""
     else:
         dove = "pannello" if nome not in ("fine", "stato") and pannello.ospita(chat) else ""
     segno = _DOVE.set(dove)
@@ -3157,6 +3182,8 @@ def _esegui(azione: str, a: dict) -> dict:
             _crede_attiva(m, True)
         _a_misura(m)
         _in_fila(m, a.get("serie"))
+        if m.get("dove"):   # fuori vista la pagina smette di disegnarsi due minuti dopo l'ultima volta che Jack l'ha usata: guardarla o scorrerla aspetterebbe mezzo minuto per niente
+            pannello.posto(m["target"])
         # Da qui a fine azione gli avvisi della pagina li chiude Jack; dopo, se li apre l'utente, sono suoi.
         m["al_lavoro"] = [] if guida else [m["sessione"]]
         m["parole"], m["vuole"] = a.get("parole") or m.get("parole") or (), str(a.get("vuole") or m.get("vuole") or "")

@@ -29,9 +29,10 @@ MAX_CONFRONTO = 4_000_000  # righe per righe: oltre, il pezzo cambiato conta com
 
 
 class Chi(NamedTuple):
-    """Chi sta lavorando su un file: la chat (id e titolo) o l'editor."""
+    """Chi sta lavorando su un file: la chat (id e titolo) o l'editor. «telefono»: lo chiede da li', e il PC lo vede solo sullo schermo dal vivo."""
     chat: str
     titolo: str = ""
+    telefono: bool = False
 
     @property
     def nome(self) -> str:
@@ -46,7 +47,7 @@ class Chi(NamedTuple):
 def chi_da(a: dict) -> Chi | None:
     """Dagli argomenti di una richiesta. None = non si sa chi e' (un Jack online di prima): nessun controllo in piu'."""
     chat = str(a.get("chat") or "").strip()[:80]
-    return Chi(chat, " ".join(str(a.get("titolo") or "").split())[:60]) if chat else None
+    return Chi(chat, " ".join(str(a.get("titolo") or "").split())[:60], a.get("telefono") is True) if chat else None
 
 
 # Sul PC: la chat che ha chiesto il lavoro di questo filo (ogni richiesta ha il suo). La mette pc_strumenti.esegui.

@@ -291,7 +291,18 @@
     const radiceDi = (p) => { try { return p.qui ? radice : p.pronta ? p.telaio.contentDocument.documentElement : null; } catch { return null; } };
     const appDi = (conv) => conv.app || (!TEAM && chatDiCodice(conv) ? "code" : "chat");
 
+    // Il Browser di Jack Code sta solo nella pagina, non nei riquadri: il programma deve sapere quali sessioni sono qui, se no Jack ci aprirebbe i siti
+    // in una scheda che non si vede da nessuna parte. Una notizia alla volta: due insieme potrebbero arrivare al contrario.
+    let dette = "", detta = Promise.resolve();
+    function diceAlProgramma() {
+      const quali = tutti().filter((p) => !p.qui && p.id).map((p) => p.id);
+      if (quali.join() === dette) return;
+      dette = quali.join();
+      detta = detta.then(() => alProgramma({ fai: "accanto", chat: quali }));
+    }
+
     function salva() {
+      diceAlProgramma();
       try {
         const come = larghe || colonne, insieme = tutti(come); // com'erano prima che la finestra si stringesse
         if (!acceso) { sessionStorage.removeItem(chiave(APP)); return; }
