@@ -17,7 +17,7 @@ for riga in (ROOT / ".env").read_text(encoding="utf-8").splitlines() if (ROOT / 
         os.environ[riga.split("=", 1)[0].strip()] = ""
 os.environ.update(SUPABASE_URL="", SUPABASE_KEY="", JACK_SENZA_CORNICE="1")
 
-from app import guida as G, guida_strade as S  # noqa: E402
+from app import guida as G, guida_esito as E, guida_strade as S  # noqa: E402
 from sito_guida import MENU, NEGOZIO, Sito, campo, cosa, link, puls, scegli  # noqa: E402
 
 esiti = []
@@ -468,9 +468,9 @@ ver(s.grandi()[:2] == ["Clicca «Foto profilo»", "Clicca «Carica una foto»"],
 si = ["Password aggiornata", "Modifiche salvate", "Le tue impostazioni sono state salvate", "Saved!", "Changes saved", "Your order has been cancelled", "Ordine confermato", "Iscrizione completata", "Account creato con successo", "Grazie per l'acquisto", "Abbonamento disdetto", "Settings updated", "Dati salvati",
       "Benvenuto Piero", "Sei iscritto alla newsletter", "You're all set", "Il tuo appuntamento è confermato", "Il file è stato eliminato"]
 no = ["Accedi / Registrati - Verdolini", "Registrati", "Articoli salvati", "Dispositivi collegati", "Ordini annullati", "Recently added", "Last updated", "Aggiornato il 27 dicembre", "Pubblicato il 3 marzo", "Elenco completo", "Nome completo", "Saved items", "Completed orders", "Prezzi aggiornati", "Viaggi confermati e in attesa", "Creato da Verdolini", "Order updates"]
-ver(not [x for x in si if not G._RIUSCITO.search(G.piano(x))] and not [x for x in no if G._RIUSCITO.search(G.piano(x))], "«Modifiche salvate» è una conferma, «Registrati» e «Articoli salvati» no", ([x for x in si if not G._RIUSCITO.search(G.piano(x))], [x for x in no if G._RIUSCITO.search(G.piano(x))]))
-ver(G._righe_lette(["spariti «Ordine confermato»", "comparsi «Articoli salvati», «Iscritto»", "adesso sei su «Accesso completato» (https://x.it/login)", "si legge in piu': «Password aggiornata»"], []) == ["Password aggiornata", "Iscritto"], "i pulsanti comparsi e spariti e il titolo di una pagina d'accesso non sono conferme",
-    G._righe_lette(["spariti «Ordine confermato»", "comparsi «Articoli salvati», «Iscritto»", "adesso sei su «Accesso completato» (https://x.it/login)", "si legge in piu': «Password aggiornata»"], []))
+ver(not [x for x in si if not E.RIUSCITO.search(G.piano(x))] and not [x for x in no if E.RIUSCITO.search(G.piano(x))], "«Modifiche salvate» è una conferma, «Registrati» e «Articoli salvati» no", ([x for x in si if not E.RIUSCITO.search(G.piano(x))], [x for x in no if E.RIUSCITO.search(G.piano(x))]))
+ver(E.righe_lette(["spariti «Ordine confermato»", "comparsi «Articoli salvati», «Iscritto»", "adesso sei su «Accesso completato» (https://x.it/login)", "si legge in piu': «Password aggiornata»"], []) == ["Password aggiornata", "Iscritto"], "i pulsanti comparsi e spariti e il titolo di una pagina d'accesso non sono conferme",
+    E.righe_lette(["spariti «Ordine confermato»", "comparsi «Articoli salvati», «Iscritto»", "adesso sei su «Accesso completato» (https://x.it/login)", "si legge in piu': «Password aggiornata»"], []))
 s, fine = prova({"casa": {"titolo": "Case", "voci": [link("Diventa host"), link("Voli")], "va": {"Diventa host": ("entra", ["adesso sei su «Accedi / Registrati - Case» (https://www.verdolini.it/entra)"])}}, "entra": {"titolo": "Accedi / Registrati - Case", "capo": "Accedi o registrati", "voci": [campo("Numero di telefono o indirizzo email"), puls("Continua")]}},
                 "casa", "affittare casa mia", [scegli("Diventa host")], utente={2: CHIUDI})
 ver(s.grandi() == ["Clicca «Diventa host»", "Scrivi qui la tua email o il tuo numero"], "la pagina «Accedi / Registrati» non vuol dire che è registrato", (s.grandi(), fine))
@@ -1048,8 +1048,8 @@ riesce = ["Password aggiornata", "La tua richiesta è stata inviata. Ti risponde
           "Annuncio pubblicato. Vuoi metterne un altro?", "Fatto! Abbonamento disdetto", "Lettura inviata correttamente", "Account eliminato", "Carta bloccata con successo", "Saved!"]
 non_e_detto = ["Qualcuno potrebbe avere prenotato i posti a sedere poco prima di te", "La prenotazione sarà confermata dopo il pagamento", "Il messaggio non è stato inviato", "Se hai già inviato la richiesta, attendi", "Quando avrai completato l'ordine riceverai una mail", "Il pagamento è confermato solo dopo il controllo", "Hai dimenticato di salvare?",
                "Your message could not be sent", "Not saved", "La modifica verrà salvata", "Someone may have booked it", "Changes will be saved when you leave", "Non hai ancora completato la registrazione", "Errore: non salvato"]
-ver(all(map(G._dice_fatto, riesce)), "queste dicono che è andata", [x for x in riesce if not G._dice_fatto(x)])
-ver(not any(map(G._dice_fatto, non_e_detto)), "queste no", [x for x in non_e_detto if G._dice_fatto(x)])
+ver(all(map(E.dice_fatto, riesce)), "queste dicono che è andata", [x for x in riesce if not E.dice_fatto(x)])
+ver(not any(map(E.dice_fatto, non_e_detto)), "queste no", [x for x in non_e_detto if E.dice_fatto(x)])
 SALVA = {"casa": {"titolo": "Profilo", "avvisi": ["Foto aggiornata"], "voci": [campo("Soprannome", "gia' riempito"), puls("Salva"), link("Aiuto")], "va": {"Salva": ("casa", ["la pagina è cambiata"])}}}
 s, fine = prova(SALVA, "casa", "cambiare il soprannome", [scegli("Salva"), scegli("Aiuto")], utente={2: CHIUDI})
 ver("Foto aggiornata" not in fine.testo, "un avviso che c'era già prima del clic non parla del clic", (s.grandi(), fine))

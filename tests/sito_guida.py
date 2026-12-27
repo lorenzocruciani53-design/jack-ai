@@ -39,7 +39,7 @@ class Sito:
     def pagina(self):
         p = self.pagine[self.adesso]
         voci = {}
-        for i, v in enumerate([*p["voci"], *(p.get("tardi", ()) if self.lette.get(self.adesso, 0) > 1 else ())], 1):   # tardi: le voci che arrivano dopo, quando la pagina si riguarda
+        for i, v in enumerate([*p["voci"], *(p.get("dopo", ()) if self.lette.get(self.adesso) else ()), *(p.get("tardi", ()) if self.lette.get(self.adesso, 0) > 1 else ())], 1):   # le voci che arrivano dopo: «dopo» quando la pagina si riguarda, «tardi» la seconda volta
             v = dict(v)
             if (self.adesso, v["n"]) in self.riempiti:
                 v["s"] = ", ".join(x for x in (v["s"].replace("obbligatorio", "").strip(", "), "gia' riempito") if x)

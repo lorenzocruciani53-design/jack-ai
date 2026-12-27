@@ -14,10 +14,10 @@ import time
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field, replace
 from difflib import SequenceMatcher
-from functools import lru_cache
+from functools import cached_property, lru_cache
 from urllib.parse import urlsplit
 
-from . import conoscenti, pc_pagina, rischi, truffe
+from . import conoscenti, guida_esito, pc_pagina, rischi, truffe
 from . import guida_strade as strade
 from .guida_strade import piano
 from .rischi import casa
@@ -349,51 +349,8 @@ def _capita(t: str, forti: list, medie: list, come, fidati: bool = False) -> Ric
 # ------------------------------------------------------------------ la pagina, vista da qui
 _SI_CLICCA = ("link", "pulsante", "scheda", "voce di menu", "voce di elenco", "voce", "casella", "scelta")
 _CAMPI = ("campo di testo", "area di testo", "menu a tendina", "campo file", "cursore")
-_ERRORE = re.compile(r"\b(?:errat\w*|sbagliat\w*|non (?:e |sono )?(?:corrett\w*|valid\w*|riconosciut\w*|trovat\w*|riuscit\w*|disponibil\w*)|non (?:troviamo|esiste|riconosciamo|e stato possibile|possiamo)|riprova|obbligatori\w*|scadut\w*|bloccat\w*|troppi tentativi|incorrect|invalid|wrong|not (?:found|match|recogni[sz]ed|valid)|"
-                     r"(?:couldn't|could not|can't|cannot|didn't|doesn't)|failed|error|errore|try again|required|expired|too many|incorrect[ao]|no (?:es|coincide)|incorrecte?|falsch|ungultig|fehler|invalid[ao])\b", _I)
-# La pagina dice che e' fatta: «Password aggiornata», «Modifiche salvate», «Saved!». Non un invito («Registrati»), il titolo di un elenco («Articoli salvati», «Dispositivi collegati»), una data («Aggiornato il 3 marzo»).
-_PARTICIPIO = "aggiornat|modificat|cambiat|salvat|eliminat|cancellat|annullat|disdett|disattivat|attivat|abilitat|completat|confermat|pubblicat|registrat|inviat|mandat|aggiunt|creat|rimoss|collegat|scollegat|scaricat|prenotat|iscritt|disiscritt|ricevut|impostat|reimpostat"
-_DONE = "saved|updated|changed|created|deleted|removed|cancell?ed|enabled|disabled|completed?|confirmed|subscribed|unsubscribed|published|added|sent|submitted"
-_RIUSCITO = re.compile(
-    rf"\b(?:{_PARTICIPIO})[oa]\b(?! (?:il|al|alle|nel|da|dal|oggi|ieri|\d))|\b(?:e|sono|sei|hai|ho|abbiamo|stat[oaie]|correttamente) (?:stat[oaie] )?(?:{_PARTICIPIO})[oaie]\b|"
-    rf"^(?:le |i )?(?:tue |tuoi )?(?:modifiche|impostazioni|preferenze|informazioni|scelte|notifiche|credenziali|dati) (?:\w+ ){{0,3}}(?:{_PARTICIPIO})[ei]\b|"
-    r"\baggiunt[oaie] (?:al|allo|alla|ai|alle|nel|nella|nei) (?:tu[aoe]i? |mi[aoe]i? )?(?:carrello|cestino|borsa|preferiti|lista|rubrica|playlist|libreria|calendario|wishlist)\b|\bcon successo\b|\boperazione (?:riuscita|completata)\b|\bgrazie (?:per|di|mille)\b|\bbenvenut\w\b|\btutto (?:fatto|pronto|a posto)\b|"
-    rf"\b(?:has|have|was|were|been|is|are|now|you're|you've|successfully) (?:\w+ ){{0,2}}(?:{_DONE})\b|^(?!last |recently |date )(?:[\w']+ ){{0,3}}(?:{_DONE})\W*$|\bsuccess(?:fully|ful)?\b|you're all set|\bthank you\b|\ball done\b|"
-    r"\b(?:guardad[oa]|actualizad[oa]|cread[oa]|eliminad[oa]|enregistree?s?|mis a jour|supprimee?s?|gespeichert|aktualisiert|geandert|erfolgreich|salv[oa]|atualizad[oa]|criad[oa])\b", _I)
-# Parla di forse, di altri o di dopo: «Qualcuno potrebbe avere prenotato i posti a sedere poco prima di te» non e' una conferma (flixbus.it, 27/12/2026).
-_FORSE = re.compile(r"\b(?:potrebbe\w*|potrest\w+|potrai|potrete|puoi|puo|possono|qualcuno|altri|altre|prima (?:che|di)|se|quando|appena|finche|dopo (?:che|aver\w*|il|la)|devi|deve|dovrai|sara(?:nno)?|verra(?:nno)?|viene|vengono|va|vanno|ancora|"
-                    r"might|may|could|can|must|should|will|someone|others?|if|when|once|unless|until|before|after)\b")
-_NON_E = re.compile(r"\b(?:non|nessun\w*|senza|mai|not|never|no|without|cannot)\b|n't\b")
-_BENE_DAVVERO = re.compile(r"\bcon successo\b|\bcorrettamente\b|\bsuccessfully\b")   # «Carta bloccata con successo»: «bloccata» da sola sembra un errore
-_SOLO_POI = re.compile(r"\b(?:solo (?:se|quando|dopo|una volta)|soltanto (?:se|quando|dopo)|quando|only (?:if|when|after)|once)\b")
-_DICE_DI_NO = re.compile(r"\b(?:non (?:ci sono|c'e|e (?:stat[oa] )?possibile|siamo riuscit\w|abbiamo (?:trovato|potuto)|(?:e |sono )?(?:piu )?disponibil\w+)|siamo spiacenti|ci (?:dis)?spiace|spiacent\w|purtroppo|ops|oops|sorry|unfortunately|esaurit\w|sold out)\b")
 _ENTRARE = re.compile(r"\b(?:entrare|accedere|accesso|log ?in|sign ?in)\b")
 _SOLO_ACCESSO = re.compile(r"^(?:benvenut\w[!., ]*)?(?:effettua (?:il |l')?(?:login|accesso)|(?:pagina di )?(?:login|log in|sign in|accesso)|accedi|entra|autenticazione|identificazione|accedi o (?:registrati|iscriviti|crea).{0,24}|(?:accedi|entra|accesso|log ?in|sign ?in) (?:al|alla|all'|nel|nella|to|con|with|in) ?.{2,40}|(?:chi sei|come vuoi accedere|scegli come (?:accedere|entrare)).{0,12})[!.?]*$")
-_PER_LEGGE = re.compile(r"\b(?:informativ\w|privacy|cookies?|termini|condizioni|policy|terms)\b")
-
-
-def _dice_fatto(riga: str) -> bool:
-    """Quella riga dice che e' andata? Un pezzo alla volta: «Richiesta inviata. Ti risponderemo appena possibile» si'; «qualcuno potrebbe avere prenotato», «sara' confermata», «non e' stata salvata» no."""
-    for pezzo in re.split(r"[.!;:,\n]+\s+|(?<=\?)\s+", riga):
-        p = piano(pezzo)
-        if "?" in pezzo or not (m := _RIUSCITO.search(p)) or _ERRORE.search(p) and not _BENE_DAVVERO.search(p):
-            continue
-        if not (_FORSE.search(p[:m.end()]) or _NON_E.search(p[:m.end()]) or _SOLO_POI.search(p[m.end():])):
-            return True
-    return False
-
-
-_IN_UNA_PAROLA = re.compile(rf"(?:{_PARTICIPIO}|seguit)[oa]|{_DONE}|following", _I)   # il pulsante «Iscriviti» che diventa «Iscritto»
-_CI_SI_LEGGE = re.compile(r"(?:la pagina avvisa|si legge in piu'|e' comparso per un attimo|si e' aperto un riquadro davanti|adesso sei su|il titolo ora e'|il sito sta ancora)")
-
-
-def _righe_lette(cambi: list[str], avvisi: list[str]) -> list[str]:
-    """Quello che la pagina ha scritto di nuovo. I nomi dei pulsanti comparsi e spariti no: «Articoli salvati» e' un link del menu."""
-    fra = lambda c: re.findall(r"«([^«»]{4,200})»", c)  # noqa: E731
-    return [*avvisi, *(r for c in cambi if _CI_SI_LEGGE.match(c) for r in fra(c) if not (c.startswith(("adesso sei su", "il titolo")) and strade.E_ACCESSO.search(piano(r)))), *(r for c in cambi if c.startswith("comparsi ") for r in fra(c) if _IN_UNA_PAROLA.fullmatch(piano(r)))]
-
-
-_SOLO_UN_CODICE = re.compile(r"\b(?:codice|codici|code|codigo|link|verific\w*|verif\w*|sms|scaduto)\b", _I)
 # Dal piu' sicuro: la X, poi «non ora», poi «Annulla»; «OK» solo quando non c'e' altro, perche' davanti a una domanda vuol dire si'.
 _CHIUDONO = [re.compile(rf"^(?:{x})$") for x in (
     r"(?:chiudi|close)(?! .{0,12}\b(?:account|conto|contratto|profilo|pratica|ordine|ticket|abbonamento)\b)(?: .{2,50})?|dismiss(?: .{2,40})?|ignora(?: .{2,50})?|ignore(?: .{2,40})?|nascondi(?: .{2,20})?|hide(?: .{2,20})?|×|✕|✖|x|cerrar|fermer|schliessen|fechar",
@@ -569,6 +526,11 @@ class Vista:
     def chiara(self) -> str:
         """Senza accenti e in piccolo: indirizzo e titoli, per riconoscere un accesso o un'iscrizione."""
         return piano(f"{re.sub(r'[/_.-]+', ' ', self.url)} {self.titolo} {self.capo}")
+
+    @cached_property
+    def schermo(self) -> int:
+        """La schermata com'e': un percorso di cinque schermate allo stesso indirizzo ha ogni volta cose diverse. I numeri no: un conto alla rovescia non fa una schermata nuova."""
+        return hash(tuple(re.sub(r"\d+", "", piano(x)) for x in (self.capo, self.davanti, *(v.get("n") for _n, v in self.voci))))
 
     def di(self, n: int | None) -> dict:
         return next((v for x in (self.voci, self.lontane) for m, v in x if m == n), {})
@@ -751,6 +713,8 @@ class Passo:
     di_mezzo: bool = False   # apre solo la strada (il menu dell'account): quello che compare dopo non e' una conferma
     suo: bool = False        # e' proprio la cosa che voleva («Lingua: Italiano»): quello che si apre dopo e' l'elenco da cui scegliere
     url: str = ""
+    davanti: str = ""        # il riquadro dove stava: «Elimina» nella pagina e «Elimina» nella domanda di dopo sono due pulsanti
+    schermo: int = 0         # la schermata: allo stesso indirizzo ce ne possono essere cinque, tutte con «Avanti»
 
     @property
     def chiave(self) -> tuple:
@@ -768,6 +732,7 @@ class Fine:
     domanda: str = ""
     bottoni: dict = field(default_factory=dict)
     riprende: bool = False   # si puo' riprendere da qui
+    debole: bool = False     # la pagina non l'ha detto chiaro: prima di chiudere si guarda ancora una volta
     ai: bool = False         # non ce l'ha fatta la guida: risponde l'AI, a parole
 
 
@@ -803,7 +768,7 @@ FRASI = {
     "da dove parti": "Scrivi qui da dove parti", "scegli da li": "Se esce un elenco, scegli da lì", "il giorno": "Prima guarda se il giorno è giusto", "accanto": "Clicca «{}» accanto al tuo",
     "invio": "Poi premi Invio", "fallo": "Fallo tu", "avanti": "Avanti", "chiudi": "Chiudi", "copia": "Copia", "copiato": "Copiato", "passo": "Passo {}", "guardo": "Guardo la pagina…",
     "in alto": "in alto", "in basso": "in basso", "a sinistra": "a sinistra", "a destra": "a destra", "in alto a sinistra": "in alto a sinistra", "in alto a destra": "in alto a destra", "in basso a sinistra": "in basso a sinistra", "in basso a destra": "in basso a destra",
-    "ecco": "Ecco qui", "fatto": "Fatto", "porta a": "Porta a «{}»", "fermati": "Fermati: potrebbe essere una truffa", "un trucco": "Non farlo: è un trucco per farti installare un virus",
+    "ecco": "Ecco qui", "fatto": "Fatto", "perché": "Scegli il motivo che vuoi", "porta a": "Porta a «{}»", "fermati": "Fermati: potrebbe essere una truffa", "un trucco": "Non farlo: è un trucco per farti installare un virus",
 }
 # Quelle della chat.
 DICE = {
@@ -828,6 +793,9 @@ DICE = {
     "ecco": "Ecco: sei in «{}».",
     "dentro": "Fatto: sei dentro.",
     "finiti": "I passi sono finiti. Qui non vedo la conferma: controlla tu.",
+    "finiti scrive": "I passi sono finiti. Il sito scrive «{}»: controlla tu se è tutto.",
+    "nella mail": "Il sito scrive «{}». Guarda nella posta: l'ultimo passo potrebbe essere lì.",
+    "non riuscita": "Qui il sito dice «{}», quindi non è ancora fatta. Riprova, e se lo dice di nuovo chiedi a loro.",
     "fermo": "Va bene, mi fermo qui.",
     "chiusa": "La pagina non c'è più, quindi mi fermo qui.",
     "pausa": "Mi sono fermato al passo {}, perché è passato un po'. Quando vuoi riprendiamo.",
@@ -1208,7 +1176,10 @@ class Guida:
         self.a_vuoto: Passo | None = None
         self.scelta_a_mano = richiesta.nome
         self.ora: Passo | None = None
-        self.vista = self.vista_prima = Vista(None)
+        self.vista = self.vista_prima = self.vista_voluta = Vista(None)
+        self.lette: list[str] = []            # quello che la pagina ha scritto di nuovo dopo l'ultimo clic, e fra queste gli avvisi
+        self.avvisata: list[str] = []
+        self.riguardata = -1                  # dopo quanti passi si e' gia' guardato una seconda volta
         self.sbagliato = ""                   # dove e' finito cliccando un'altra cosa
         self.avviso = ""                      # c'e' un pericolo: la guida finisce qui, e gli si dice questo
         self.nella_posta = False              # la pagina di prima era una casella di posta
@@ -1325,7 +1296,7 @@ class Guida:
     # -------------------------------------------------------------- un passo da una cosa della pagina
     def su(self, n: int, v: dict, cosa: str, fai: str = "", motivo: str = "", valore: str = "", **altro) -> Passo:
         fai = fai or {"campo di testo": "scrivi", "area di testo": "scrivi", "menu a tendina": "scegli", "cursore": "scegli", "casella": "spunta", "scelta": "spunta", "campo file": "file"}.get(str(v.get("t")), "clicca")
-        p = Passo(fai=fai, numero=n, nome=str(v.get("n") or ""), testo=self.frase(v, fai, valore), perche=self.sotto(v, motivo), cosa=cosa, valore=valore, url=self.vista.url, **altro)
+        p = Passo(fai=fai, numero=n, nome=str(v.get("n") or ""), testo=self.frase(v, fai, valore), perche=self.sotto(v, motivo), cosa=cosa, valore=valore, url=self.vista.url, davanti=self.vista.davanti if v.get("d") else "", schermo=self.vista.schermo, **altro)
         quale, rischio = tipo_campo(v), pericolo(v, self.vista)
         if rischio == "impegna" and "spuntata" in _stati(v):   # togliere un consenso gia' dato non impegna a niente
             rischio = ""
@@ -1556,8 +1527,8 @@ class Guida:
 
     def _gia_premuta(self, v: dict) -> bool:
         """Ci si e' gia' passati: in cima a ogni pagina di un sito ci sono gli stessi pulsanti. «Continua» e «Avanti» si premono anche due volte."""
-        nome = piano(v.get("n"))
-        return any(p.fai == "clicca" and piano(p.nome) == nome and (p.url == self.vista.url or not strade.MANDA_IL_MODULO.match(nome)) for p in self.fatti[self.da_qui:])
+        nome, davanti = piano(v.get("n")), self.vista.davanti if v.get("d") else ""
+        return any(p.fai == "clicca" and piano(p.nome) == nome and (p.davanti == davanti if p.url == self.vista.url else not strade.MANDA_IL_MODULO.match(nome)) for p in self.fatti[self.da_qui:])
 
     def dalla_strada(self, vista: Vista, lontane: bool = False) -> tuple[int, dict, int] | None:
         """Il pulsante piu' vicino all'obiettivo fra quelli da cui si passa di solito: (numero, cosa, a che punto della strada). lontane: fra quelli a tanti schermi da qui, e solo quello che e' proprio lui."""
@@ -1650,7 +1621,7 @@ class Guida:
             return [identita]
         if (scelta := self._salva_la_scelta(vista)) or (scelta := self._da_scegliere(vista)):
             return [scelta]
-        if passi := self.modulo(vista):
+        if passi := self.modulo(vista) or self._conferma(vista):
             return passi
         if passi := self._il_viaggio(vista) or self._campo_giusto(vista):
             return passi
@@ -1697,6 +1668,63 @@ class Guida:
         """Con questo clic si arriva: se voleva solo vedere, la guida finisce li'."""
         suo = self._per_il_suo(v, self.vista) > 0 and any(self._per_il_suo(x, self.vista) < 0 for _n, x in (*self.vista.voci, *self.vista.lontane))
         return self.su(n, v, "strada", arriva=self.vede, suo=True, motivo=self.d("per il suo pc") if suo and not quale_sistema(self.obiettivo) else "")
+
+    def _proprio_quello(self, p: Passo) -> bool:
+        """Quel pulsante fa proprio la cosa che voleva («Disdici abbonamento»), e non ci porta soltanto («Il mio abbonamento»)."""
+        if p.fai != "clicca" or p.cosa not in ("strada", "ai", "manda") or p.tentativo or p.di_mezzo or self.vede or _DA_SCEGLIERE.match(self.obiettivo) and not p.solo_tu:   # «cambiare la lingua»: premere «Lingua: Italiano» non basta
+            return False
+        if _il_marchio({"n": p.nome}, self.vista) or _LO_FA_UN_PULSANTE.search(piano(self.obiettivo)) and not _LO_FA_UN_PULSANTE.search(piano(p.nome)):   # «scaricare Python», e ha premuto «Python» (python.org, 27/12/2026)
+            return False
+        return self.somiglia({"n": p.nome}) >= .75 or p.solo_tu and bool(self.strada and self.strada.livelli[0].match(piano(p.nome)))
+
+    def _voluta(self) -> Passo | None:
+        """L'ultima cosa premuta, se era proprio quella che voleva. Dopo possono esserci state solo le conferme chieste dal sito."""
+        ultima = next((p for p in reversed(self.fatti[self.da_qui:]) if p.cosa not in ("conferma", "motivo", "campo", "robot")), None)
+        return ultima if ultima and self._proprio_quello(ultima) else None
+
+    def _ne_parla_ancora(self, vista: Vista) -> bool:
+        """La pagina, o il riquadro che ha davanti, parla di quello che voleva: «Vuoi davvero disdire?»."""
+        detto = piano(f"{vista.titolo} {vista.capo} {vista.davanti_dice}")
+        return guida_esito.leva(self.obiettivo) and bool(guida_esito.QUEL_GESTO.search(detto)) or any(re.search(rf"\b{re.escape(c[:5])}", detto) for c in _radici(self.obiettivo)[0])
+
+    def _nuove(self, vista: Vista) -> list[tuple[int, dict]]:
+        """Quello che c'e' adesso, e prima di premere la cosa voluta non c'era: nel riquadro che si e' aperto davanti, nella pagina nuova, o in un pezzo comparso in quella di prima."""
+        prima, davanti = {x for _n, v in self.vista_voluta.voci for x in nomi(v)}, any(v.get("d") for _n, v in vista.voci)
+        return [(n, v) for n, v in vista.voci if not v.get("sotto") and (v.get("d") if davanti else vista.url != self.vista_voluta.url or not prima & set(nomi(v)))]
+
+    def _conferma(self, vista: Vista) -> list[Passo]:
+        """Ha premuto quello che voleva, e il sito chiede se e' sicuro: il pulsante che dice di si' («Conferma la disdetta»), e prima quello che c'e' da scrivere o da spuntare. Mai quello che lascia tutto com'e', ne' lo sconto per restare."""
+        if not (voluta := self._voluta()):
+            return []
+        nuove, ordine = self._nuove(vista), [n for n, _v in vista.voci]
+        premono = [(n, v) for n, v in nuove if v.get("t") in ("pulsante", "link") and len(letto(v)) <= 60 and not self.non_chiesto(v, vista) and not strade.contrario(self.obiettivo, nomi(v))]
+        un_no = any(guida_esito.lascia_stare(nomi(v)) for _n, v in premono)
+        gradi = [(q, n, v) for n, v in premono if (q := guida_esito.dice_si(nomi(v), self.obiettivo, un_no)) is not None]
+        if not gradi or (meglio := min(q for q, _n, _v in gradi)) > 1 and not (un_no or self._ne_parla_ancora(vista)):   # «Continua», in una pagina che non dice di che cosa
+            return []
+        suoi = [(n, v) for q, n, v in gradi if q == meglio]
+        if len({nomi(v)[0] for _n, v in suoi}) > 1:   # «Disattiva» o «Elimina»: quello che aveva gia' scelto
+            suoi = [(n, v) for n, v in suoi if piano(v.get("n")) == piano(voluta.nome)]
+        if not suoi:
+            return []
+        n, v = suoi[-1]
+        prima = [(m, x) for m, x in nuove if si_puo(x) and ordine.index(m) < ordine.index(n)]
+        motivi = [(m, x) for m, x in prima if x.get("t") == "scelta"]
+        passi = [Passo(numeri=tuple(m for m, _x in motivi), numero=motivi[0][0], nome=str(motivi[0][1].get("n") or ""), testo=self.d("perché"), cosa="motivo", url=vista.url, schermo=vista.schermo)] if len(motivi) > 1 and self.fatti[-1].cosa != "motivo" and not any(_ADESSO & set(_stati(x)) for _m, x in motivi) else []
+        for m, x in prima:
+            chiaro = " ".join(nomi(x))
+            if x.get("t") in ("campo di testo", "area di testo") and not pieno(x) and tipo_campo(x) != "cerca" and not guida_esito.FACOLTATIVO.search(chiaro) and ("obbligatorio" in str(x.get("s")) or x["t"] == "campo di testo"):
+                passi.append(self.su(m, x, "campo"))
+            elif x.get("t") == "casella" and "non spuntata" in _stati(x) and ("obbligatorio" in str(x.get("s")) or guida_esito.CONSAPEVOLE.search(chiaro)):
+                p = self.su(m, x, "campo")
+                p.testo, p.perche, p.solo_tu, p.fallo = self.d("rileggi"), "", True, ""
+                passi.append(p)
+        if not passi and not si_puo(v):
+            return []
+        p = self.su(n, v, "conferma", fai="clicca")
+        if voluta.solo_tu:   # e' ancora la stessa cosa: se non si tornava indietro prima, non si torna indietro adesso
+            p.solo_tu, p.fallo, p.perche = True, "", self.d("sicuro")
+        return [*passi, p]
 
     def _elenco(self, vista: Vista) -> list[tuple[int, dict]]:
         """Si e' aperto l'elenco di quello che voleva cambiare: le cose fra cui scegliere. [] = non e' un elenco di scelte."""
@@ -1957,7 +1985,7 @@ class Guida:
         """La cosa che ha detto l'AI: il numero e il nome devono dire la stessa cosa; se il nome e' di un'altra sola, vale il nome."""
         try:
             numero = int(r.get("numero") or 0)
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, OverflowError):
             numero = 0
         nome, v = pc_pagina.nome_pulito(str(r.get("nome") or "")), vista.di(numero)
         uguale = lambda x: any(_stesso(y, nome) for y in (str(x.get("n") or ""), str(x.get("l") or ""), senza_numeri(str(x.get("n") or ""))) if y)  # noqa: E731
@@ -2050,6 +2078,8 @@ class Guida:
                 rifiuto = f"«{corto(str(v.get('n')))}» l'ha già provato e non serve. Scegline un'altra."
                 continue
             return self._scelto(n, v, r, vista, ultimo=bool(manca_un_clic))
+        if (voluta := self._voluta()) and voluta.url == vista.url and not any(v.get("t") in _CAMPI for _n, v in self._nuove(vista)):   # l'ha gia' premuta, e altro da premere non si trova
+            return replace(self._finita(), bene=False, riprende=True) if self._conferma(vista) else self._finita(voluta)   # la conferma c'e', e premendola non succede niente
         if scelte := self.candidati(vista, detti):
             return Fine(self.dice("una di queste"), domanda=self.dice("quale"), bottoni={self.dice("da", s): re.sub(r"\{\}", lambda _: s, DICE["da"]) for s in scelte}, riprende=True)
         return Fine("", ai=True)
@@ -2214,14 +2244,8 @@ class Guida:
         ultimo = self.fatti[-1] if len(self.fatti) > self.da_qui else None
         if any(r.search(piano(x)) for x in (vista.capo, vista.titolo) for r in (_NON_C_E, _NON_SI_ENTRA)):   # «Pagina non disponibile» non e' essere arrivati (inps.it, 27/12/2026)
             return None
-        if ultimo and ultimo.cosa in ("manda", "ai", "strada", "robot", "salva", "una") and not ultimo.tentativo and not ultimo.di_mezzo and not self.vede and da_cercare(self.obiettivo) is None:
-            cera = set() if vista is self.vista else set(self.vista.avvisi)   # un avviso che c'era gia' prima del clic non parla del clic
-            lette, chiaro = _righe_lette(cambi or [], [a for a in vista.avvisi if a not in cera]), piano(self.obiettivo)
-            for riga in [] if any(_DICE_DI_NO.search(piano(r)) for r in lette) else lette:
-                p = piano(riga)
-                if not _dice_fatto(riga) or _SOLO_UN_CODICE.search(p) and not (self.strada and self.strada.nome == "password dimenticata") or _PER_LEGGE.search(p) and not _PER_LEGGE.search(chiaro) or _NEL_CARRELLO.search(p) and _DA_COMPRARE.search(chiaro) and "carrello" not in chiaro:
-                    continue   # «Abbiamo aggiornato l'informativa» non c'entra, e un acquisto non finisce nel carrello
-                return self.bene(self.dice("sito dice", corto(riga, 90).rstrip(" .")))
+        if ultimo and ultimo.cosa in ("manda", "ai", "strada", "robot", "salva", "una", "conferma") and not ultimo.tentativo and not ultimo.di_mezzo and not self.vede and da_cercare(self.obiettivo) is None and (fine := self._che_dice(vista, cambi)):
+            return fine
         scelta = next((p for p in reversed(self.fatti[self.da_qui:][-2:]) if p.cosa == "scelta"), None)
         if scelta and scelta.valore and (ultimo is scelta or ultimo.cosa == "salva") and not self._salva_la_scelta(vista):
             return self.bene(self.dice("scelto", corto(scelta.valore, 40)))
@@ -2237,17 +2261,41 @@ class Guida:
             return self.bene(self.dice("trovato") if elenco else self.dice("ecco", self._titolo(vista, ultimo)))
         if ultimo and ultimo.arriva and vista and not self._da_togliere(vista) and not self._chiede_di_entrare(vista):   # con un cassetto davanti non ci e' ancora arrivato
             return self.bene(self.dice("ecco", self._titolo(vista, ultimo)))
-        if ultimo and ultimo.fai == "clicca" and ultimo.cosa in ("strada", "ai") and not ultimo.tentativo and not self.vede and self._era_quello(ultimo, vista):
-            return self.bene(self.dice("premuto", m[1] if (m := re.search(r"«(.+)»", ultimo.testo)) else corto(ultimo.nome)))
+        if ultimo and (voluta := self._voluta()) and self._non_c_e_altro(voluta, ultimo, vista):
+            return self._finita(voluta)
         if self.vede and not self._da_togliere(vista) and (self.fatti or urlsplit(vista.url).path.strip("/")):   # nel titolo di una prima pagina c'e' scritto di tutto: «Le notizie di politica, cronaca, sport»
             cose, _v = _vuole(senza_marchio(self.senza_verbo, marchio(vista.casa)))
             if cose and any(cose <= (sue := _radici(x)[0]) and len(sue) <= len(cose) + 2 for x in (re.split(r"\s+[|·–—-]\s+", vista.titolo)[0], vista.capo) if x):
                 return self.bene(self.dice("ecco", self._titolo(vista, ultimo)))
         if detto_dall_ai and self.vede and (self.fatti or ne_parla(vista, self.obiettivo)):
             return self.bene(self.dice("ecco", self._titolo(vista, ultimo)))
-        if detto_dall_ai and self.fatti:   # nessuna conferma: nella pagina non si scrive «Fatto»
-            return Fine(self.dice("finiti"), bene=True)
+        return self._finita() if detto_dall_ai and self.fatti else None
+
+    def _che_dice(self, vista: Vista, cambi: list[str] | None) -> Fine | None:
+        """Quello che la pagina ha scritto dopo il clic: che e' fatta, che l'ultimo passo e' nella posta, o che non e' andata."""
+        if cambi is not None:
+            cera = set((self.vista_prima if vista is self.vista else self.vista).avvisi)   # un avviso che c'era gia' prima del clic non parla del clic
+            nuovi = [a for a in vista.avvisi if a not in cera]
+            self.lette, self.avvisata = guida_esito.righe_lette(cambi, nuovi), guida_esito.righe_lette([c for c in cambi if c.startswith(("la pagina avvisa", "e' comparso", "si e' aperto"))], nuovi)
+        vuole, chiaro = self.vuole(), piano(self.obiettivo)
+        for riga in [] if any(guida_esito.DICE_DI_NO.search(piano(r)) for r in self.lette) else self.lette:
+            if guida_esito.dice_fatto(riga, vuole) and not (_NEL_CARRELLO.search(piano(riga)) and _DA_COMPRARE.search(chiaro) and "carrello" not in chiaro):   # un acquisto non finisce nel carrello
+                return self.bene(self.dice("sito dice", corto(riga, 90).rstrip(" .")))
+        if any(q == "codice" and not pieno(v) for _n, v, q in self._campi(vista)) or self.mancano(vista) or self._conferma(vista):
+            return None
+        if posta := guida_esito.nella_posta(self.lette):
+            return Fine(self.dice("nella mail", corto(posta, 90).rstrip(" .")), bene=not self.prima_di_deviare, riprende=bool(self.prima_di_deviare))
+        if no := next((r for r in self.lette if guida_esito.dice_no(r, vuole)), ""):
+            return Fine(self.dice("non riuscita", corto(no, 90).rstrip(" .")), riprende=True)
         return None
+
+    def _finita(self, voluta: Passo | None = None) -> Fine:
+        """Non c'e' altro da premere, ma la pagina non dice chiaro che e' fatta: si ripete quello che scrive, senza «Fatto». Se scrive niente, «Fatto» solo per le cose che si vedono da se' («Tema scuro»)."""
+        if riga := guida_esito.una_frase(self.lette, self.avvisata, self.obiettivo):
+            return Fine(self.dice("finiti scrive", corto(riga, 90).rstrip(" .")), bene=True, debole=True)
+        if voluta and not voluta.solo_tu:
+            return replace(self.bene(self.dice("premuto", m[1] if (m := re.search(r"«(.+)»", voluta.testo)) else corto(voluta.nome))), debole=True)
+        return Fine(self.dice("finiti"), bene=True, debole=True)
 
     def _chiede_di_entrare(self, vista: Vista) -> bool:
         """Ha premuto «I miei ordini» e si e' aperto l'accesso: gli ordini vengono dopo (mediaworld.it, 27/12/2026)."""
@@ -2256,15 +2304,18 @@ class Guida:
         titolo = [piano(x) for x in (vista.capo, re.split(r"\s+[|·–—-]\s+", vista.titolo)[0]) if x]
         return any(_SOLO_ACCESSO.match(x) for x in titolo) or bool(strade.E_ACCESSO.search(piano(" ".join([vista.titolo, vista.capo, vista.url])))) and any(q in ("email", "utente", "telefono", "password") and not pieno(v) for _n, v, q in self._campi(vista))
 
-    def _era_quello(self, p: Passo, vista: Vista) -> bool:
-        """Ha premuto proprio quello che cercava («Tema scuro»), e la pagina e' la stessa senza niente di nuovo da scegliere o da riempire: e' fatta. Senza questa regola su YouTube l'AI rimetteva il tema chiaro."""
-        if _il_marchio({"n": p.nome}, vista) or _LO_FA_UN_PULSANTE.search(piano(self.obiettivo)) and not _LO_FA_UN_PULSANTE.search(piano(p.nome)):   # «scaricare Python», e ha premuto «Python» (python.org, 27/12/2026)
+    def _non_c_e_altro(self, voluta: Passo, ultimo: Passo, vista: Vista) -> bool:
+        """Ha premuto proprio quello che cercava («Tema scuro»), e nella pagina non e' uscito niente da scegliere, da riempire o da confermare: e' finita. Senza questa regola su YouTube l'AI rimetteva il tema chiaro."""
+        davanti = [(n, v) for n, v in vista.voci if v.get("d")] if vista.davanti else []
+        if vista.davanti and not (davanti and all(_chiude(v) is not None or piano(v.get("n")) in ("ok", "okay", "ho capito", "got it") for _n, v in davanti)) or self._conferma(vista):   # «OK» da solo: e' un avviso
             return False
-        if vista.url != p.url or vista.davanti or self.somiglia({"n": p.nome}, vista) < .75 or _DA_SCEGLIERE.match(self.obiettivo) or {"chiuso", "aperto"} & set(_stati(self.vista.di(p.numero))):   # «cambiare la lingua»: premere «Lingua: Italiano» non basta
+        if vista.url != voluta.url:
+            return ultimo.cosa == "conferma" and not self._ne_parla_ancora(vista)   # confermato, e il sito l'ha riportato da un'altra parte
+        if {"chiuso", "aperto"} & set(_stati(self.vista.di(ultimo.numero))):
             return False
         prima = {x for _n, v in self.vista.voci for x in nomi(v)}
         nuove = [v for _n, v in vista.voci if si_puo(v) and not prima & set(nomi(v))]
-        return len(nuove) <= 2 and not any(v.get("t") in _CAMPI for v in nuove)
+        return len(nuove) <= 2 and not any(v.get("t") in _CAMPI or not davanti and guida_esito.lascia_stare(nomi(v)) for v in nuove)   # e' comparso «Annulla»: accanto c'e' una domanda
 
     def _titolo(self, vista: Vista, ultimo: Passo | None) -> str:
         """Dove si e' arrivati, con le parole che dicono quello che cercava: il titolo grande, quello della scheda, o la scritta appena premuta."""
@@ -2309,7 +2360,10 @@ class Guida:
         self.mani.dire(f"{self.d('passo', len(self.fatti) + 1)} · {p.testo}")
 
     def _segna(self, p: Passo, r: dict) -> None:
-        self.gia[p.chiave] = self.gia.get(p.chiave, 0) + 1
+        for chiave in (p.chiave, (*p.chiave, p.schermo)):
+            self.gia[chiave] = self.gia.get(chiave, 0) + 1
+        if p.fai == "clicca" and self._proprio_quello(p):
+            self.vista_voluta = self.vista
         if p.cosa == "robot":
             self.robot_fatti[p.url] = self.robot_fatti.get(p.url, 0) + (2 if r.get("detto") else 1)   # «Avanti»: li' non c'e' niente da fare
         if p.cosa == "scelta":
@@ -2409,13 +2463,13 @@ class Guida:
         if esito == "altrove":
             self.sbagliato = str(r.get("n") or "")
             if self.guaio:   # «mi dice password sbagliata»: quello che si legge nella pagina
-                self.lamento = next((a for a in vista.avvisi if _ERRORE.search(piano(a)) and len(a) <= 160), "")
+                self.lamento = next((a for a in vista.avvisi if guida_esito.ERRORE.search(piano(a)) and len(a) <= 160), "")
             if r.get("altra"):
                 self.prima_url = p.url or self.prima_url
             return vista
         # Fatto davvero: prima si guarda se il sito si lamenta, poi se si e' arrivati.
         self.sbagliato, avvisi = "", [x for c in [*cambi, *(f"«{a}»" for a in vista.avvisi)] for x in re.findall(r"«([^«»]{4,200})»", c)]
-        self.lamento = next((a for a in avvisi if _ERRORE.search(piano(a)) and len(a) <= 160), "")
+        self.lamento = next((a for a in avvisi if guida_esito.ERRORE.search(piano(a)) and len(a) <= 160), "")
         if r.get("file") is False and any(n == p.numero for n, _v in vista.voci) and self.gia.get(p.chiave, 0) < 2:   # ha chiuso la finestra senza scegliere: il passo e' ancora quello
             self.scelta_pronta = [p]
             return vista
@@ -2430,15 +2484,16 @@ class Guida:
                 self.scelta_pronta = [replace(p, testo=self.d("a vuoto"), perche=self.d("o io", p.fallo) if p.fallo else p.perche)]
             return vista
         self.a_vuoto = None
-        if p.cosa in ("entra", "manda") or p.fai == "scrivi" and p.solo_tu and r.get("tasto") == "Enter":
+        manda = p.cosa in ("manda", "conferma")
+        if p.cosa == "entra" or manda or p.fai == "scrivi" and p.solo_tu and r.get("tasto") == "Enter":
             segrete = [v for _n, v, q in self._campi(vista) if q in ("password", "segreto", "vecchia")]
-            ancora_password = any(not pieno(v) for v in segrete) or bool(segrete and self.lamento and p.cosa != "manda")   # molti siti lasciano nel campo quella rifiutata: «gia' riempito» non vuol dire entrato
-            if p.cosa != "manda" and ancora_password and (self.lamento or not r.get("altra")) and self.fatti_di("campo"):
+            ancora_password = any(not pieno(v) for v in segrete) or bool(segrete and self.lamento and not manda)   # molti siti lasciano nel campo quella rifiutata: «gia' riempito» non vuol dire entrato
+            if not manda and ancora_password and (self.lamento or not r.get("altra")) and self.fatti_di("campo"):
                 self.rifiuti += 1
                 self._segna(p, r)
                 del self.fatti[-1:]
                 return vista
-            if p.cosa == "manda" and self.lamento and (r.get("altra") is not True):
+            if manda and self.lamento and r.get("altra") is not True:
                 self.vista = vista
                 di_nuovo = [replace(p, url=vista.url)] if any(n == p.numero for n, _v in vista.voci) else []   # corretto quello, si ripreme lo stesso pulsante
                 if da_mettere := self.mancano(vista):
@@ -2476,9 +2531,11 @@ class Guida:
         if r.get("parte"):   # lo dice il sito, e non si e' ancora visto
             rifa = next((letto(v) or str(v.get("n")) for _n, v in vista.voci if si_puo(v) and any(_RIPARTE.match(x) for x in nomi(v))), "")
             return self.bene(" ".join([self.dice("parte da solo"), *([self.dice("se non arriva", corto(rifa, 40))] if rifa else [])]))
+        self.dopo = vista
         return self.arrivata(vista, cambi) or vista
 
     scelta_pronta: list | None = None
+    dopo: Vista | None = None    # la pagina come l'ha lasciata l'ultimo passo
     guaio: tuple | None = None   # il pulsante di cui ha detto «non succede niente»
     altra_cosa = False           # vuole un'altra guida
 
@@ -2501,6 +2558,8 @@ class Guida:
             vista = await self._si_parte()
             da_capo = True   # quello che vuole potrebbe essere gia' davanti
             while True:
+                if isinstance(vista, Fine) and vista.debole and self.riguardata != len(self.fatti):
+                    self.riguardata, vista = len(self.fatti), await self._ancora_un_attimo(vista)
                 if isinstance(vista, Fine):
                     if not vista.bene or not (ancora := self._e_dopo(vista)):
                         break
@@ -2578,6 +2637,19 @@ class Guida:
         self.da_qui = len(self.fatti)
         return True
 
+    async def _ancora_un_attimo(self, fine: Fine) -> Vista | Fine:
+        """La conferma, o «Sei sicuro?», certe volte arriva un attimo dopo: prima di dire che e' finita si guarda ancora una volta."""
+        prima = self.dopo or self.vista
+        await asyncio.sleep(RIGUARDA)
+        nuova = await self.guarda()
+        if isinstance(nuova, Fine):
+            return fine
+        c_era = {x for _n, v in prima.voci for x in nomi(v)}
+        cambi = [f"la pagina avvisa: «{a}»" for a in nuova.avvisi if a not in prima.avvisi] + ([f"si e' aperto un riquadro davanti: «{nuova.davanti}»"] if nuova.davanti and nuova.davanti != prima.davanti else [])
+        if not cambi and nuova.url == prima.url and not any(si_puo(v) and nomi(v) and not c_era & set(nomi(v)) for _n, v in nuova.voci):
+            return fine
+        return self.arrivata(nuova, cambi) or nuova
+
     async def _da_qui_si_va(self) -> Vista | Fine:
         """La pagina da cui comincia la seconda cosa: questa, o quella di prima se da qui non c'e' una strada."""
         vista, prima = await self.guarda(), self.fatti[-1].url if self.fatti else ""
@@ -2588,7 +2660,7 @@ class Guida:
 
     def _si_gira_in_tondo(self, p: Passo) -> bool:
         """Lo stesso passo nella stessa pagina gia' fatto due volte, o premuto due volte per niente: rifarlo non serve."""
-        return p.cosa not in ("riprova", "robot", "indietro") and (self.gia.get(p.chiave, 0) >= 2 or p.chiave in self.vani)
+        return p.cosa not in ("riprova", "robot", "indietro") and (self.gia.get((*p.chiave, p.schermo), 0) >= 2 or self.gia.get(p.chiave, 0) >= 6 or p.chiave in self.vani)   # cinque schermate di fila con «Avanti» non sono un giro in tondo
 
     async def _via(self, fine: Fine) -> None:
         try:
