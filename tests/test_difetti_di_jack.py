@@ -86,4 +86,11 @@ v = N.senza_vicine(s, {**A, "testo": "Gentile signora Riva,\n\nLe propongo luned
 ver(v["testo"] == "Le propongo lunedì.", "anche quello che sta prima", v)
 for x in ({**A, "testo": "Le propongo lunedì."}, {**A, "testo": "le propongo due giorni.\n\nPer confermare basta telefonare in negozio."}, {**A, "cerca": "non c'e'", "testo": "Cordiali saluti,\nPiero Conti"}):
     ver(N.senza_vicine(s, x) == x, "qui non c'e' niente da togliere", N.senza_vicine(s, x))
+
+# ---- un menu con le taglie: «3-4 anni» non e' una voce numerata, e «XL» resta «XL» (27/12/2026, con un'AI vera)
+from app import pc_pagina as _P  # noqa: E402
+
+_TAGLIE = "3-4 anni, 5-6 anni, 7-8 anni, 9-10 anni, 11-12 anni, S, M, L, XL, XXL".split(", ")
+ver(_P.voci_dette(_P.si_sceglie(_TAGLIE)[len(" (si sceglie tra: "):-1]) == _TAGLIE, "le taglie sono dieci voci", _P.voci_dette(", ".join(_TAGLIE)))
+ver(_P.voci_dette("1 - City uomo, grigia, 2 - City uomo, blu") == ["1 - City uomo, grigia", "2 - City uomo, blu"], "quelle numerate con la virgola restano intere")
 fine()

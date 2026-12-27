@@ -652,7 +652,7 @@ def voci_dette(tra: str) -> list[str]:
     tra = re.sub(r" e altre \d+$", "", str(tra or "").strip())
     if tra.startswith("«"):
         return [v.strip() for v in re.findall(r"«([^«»]+)»", tra)]
-    numerate = re.split(r", (?=\d{1,7} ?[-–:.)] ?\S)", tra) if re.match(r"\d{1,7} ?[-–:.)] ?\S", tra) else []
+    numerate = re.split(r", (?=\d{1,7} ?[-–:.)] ?[^\d\s])", tra) if re.match(r"\d{1,7} ?[-–:.)] ?[^\d\s]", tra) else []   # «9-10 anni, 11-12 anni, S, M, XL» non sono numerate: «XL» diventava «11-12 anni, S, M, XL»
     return [v.strip() for v in (numerate if len(numerate) > 1 and "," in "".join(numerate) else tra.split(", ")) if v.strip()]
 
 
