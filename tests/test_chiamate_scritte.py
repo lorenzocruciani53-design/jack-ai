@@ -10,7 +10,7 @@ import re
 import sys
 import time
 
-from app import chiamate_scritte as C, lavoro_pc, lo_fa_jack as L, testo_interno as I  # noqa: E402
+from app import chiamate_scritte as C, formato, lavoro_pc, lo_fa_jack as L, testo_interno as I, verita as V  # noqa: E402
 
 
 TUTTI = {}   # tutti gli strumenti di Jack, coi dati veri: dovunque stiano nel programma
@@ -163,6 +163,36 @@ for senza in ("```\nfunzione: pc_browser_clicca\nparametri:\n  mano: 1\n  numero
     m = {"role": "assistant", "content": senza}
     I.sistema(m, FILM, T)
     ver(not m.get("tool_calls"), f"senza sapere dove non si preme: {senza[:40]!r}", m)
+
+# ---- all'AI si elenca una trentina di strumenti: uno degli altri, chiamato davvero, parte lo stesso. E allora parte anche se lo scrive (28/12/2026: ricerca_web, cinque volte di fila)
+def nella_richiesta(tutti, che):
+    import contextvars
+
+    def giro():
+        C.ricorda(FILM[0]["content"], [])
+        C.STATO.set({"tools": tutti, "nomi_attivi": {t["function"]["name"] for t in tutti}})
+        return che()
+    return contextvars.copy_context().run(giro)
+
+
+def letto(testo, tools):
+    m = {"role": "assistant", "content": testo}
+    I.sistema(m, FILM, tools)
+    return m
+
+
+POCHI = [t for t in T if t["function"]["name"] not in ("ricerca_web", "meteo")]
+for scritta_cosi in ('```python\nricerca_web(query="che film danno stasera ucicinemas")\n```', "```python\nfunzione: ricerca_web\nparametri:\n  query: che film danno stasera ucicinemas\n```", 'ricerca_web\nquery: che film danno stasera ucicinemas'):
+    m = nella_richiesta(T, lambda: letto(scritta_cosi, POCHI))
+    ver([(c["function"]["name"], json.loads(c["function"]["arguments"]).get("query")) for c in m.get("tool_calls") or ()] == [("ricerca_web", "che film danno stasera ucicinemas")], f"parte anche se non era nell'elenco: {scritta_cosi[:34]!r}", m)
+    m = nella_richiesta(POCHI, lambda: letto(scritta_cosi, POCHI))
+    ver(not m.get("tool_calls") and m.get("chiamata_rotta") == "assente:ricerca_web" and not (m.get("content") or "").strip(), f"se in questa chat non c'e', lo si sa: {scritta_cosi[:34]!r}", m)
+    nota = V._chiamata_rotta({"nomi_attivi": {"pc_browser_apri"}}, m)
+    ver("ricerca_web" in nota and "pc_browser_apri" in nota and "non cambia" in nota, "…e gli si dice con che cosa cercare", nota)
+m = nella_richiesta(T, lambda: letto("```\nfunzione: pc_browser_scrivi\nparametri:\n  numero: 3\n```", T))
+ver(m.get("chiamata_rotta") == "manca:pc_browser_scrivi:testo" and "manca «testo»" in V._chiamata_rotta({}, m), "gli manca un dato: gli si dice quale", m)
+ver(nella_richiesta(T, lambda: letto("pc_browser_apri: ucicinemas.it", [])).get("tool_calls") is None, "senza strumenti non parte niente")
+ver(C.accesi() == {}, "fuori da una richiesta non c'e' niente di acceso")
 
 # ---- gli appunti che l'app mette in coda alla domanda nominano gli strumenti: non ne parla l'utente (28/12/2026: con quelli il controllo si spegneva da solo, e il comando restava in chat)
 RIQUADRO = "```python\nfunzione: pc_browser_apri\nparametri:\n  url: https://www.ucicinemas.it/\n  etichetta: UCI Cinemas\n  mano: 1\n  spiegazione: provo a entrare nel sito\n```"
@@ -330,6 +360,28 @@ CERCA, ALTROVE = scritta("ricerca_web", query="film stasera Cinema Verdolini"), 
 for che, mosse in (("cerca altrove", [APRE, CERCA, ALTROVE]), ("riprova due volte, poi cerca altrove", [APRE, scritta("pc_browser_apri", url="https://www.cinemaverdolini.test/film", mano=1), CERCA, CERCA, ALTROVE]), ("sempre lo stesso comando, poi risponde", [APRE] * 5 + [ALTROVE])):
     r, volte = jack(Chiuso(), "guidami a vedere che film danno stasera su cinemaverdolini.test", *mosse)
     ver(r["reply"].strip() == ALTROVE, f"richiesta intera, il sito non fa entrare: {che}", (r["reply"], FATTI))
+# Il PC ci mette tanto ad accendere il browser: si riprova da soli, senza dire «aprilo tu» (28/12/2026).
+class Lento(Cinema):
+    ritardi = 2
+
+    def fai(self, azione, a):
+        if azione == "browser_apri" and self.ritardi:
+            self.ritardi -= 1
+            return "Errore: Il PC è lento e il browser di Jack non è ancora pronto: riprova tra qualche secondo."
+        return super().fai(azione, a)
+
+
+R.ATTESA_BROWSER_LENTO = 0.01
+sito = Lento()
+r, volte = jack(sito, "guidami a vedere che film danno stasera su cinemaverdolini.test", FILM_, PRONTA)
+ver(r["reply"].strip() == PRONTA and not sito.ritardi and "ancora pronto: riprova" not in str(volte), "il browser del PC e' lento ad accendersi: riprova da solo", (r["reply"], sito.ritardi, FATTI))
+
+# I pulsanti scritti dentro un riquadro di codice tornano pulsanti.
+for prima_riga in ("```python\nscelta: Vuoi che cerchi altro?", "```yaml\nscelta:\nVuoi che cerchi altro?", "```\nscelta\nVuoi che cerchi altro?"):
+    ver(formato.scelta_dal_codice(f"Ecco.\n\n{prima_riga}\n- Sì\n- No, va bene così\n```") == "Ecco.\n\n```scelta\nVuoi che cerchi altro?\n- Sì\n- No, va bene così\n```", f"i pulsanti tornano pulsanti: {prima_riga[:20]!r}",
+        formato.scelta_dal_codice(f"Ecco.\n\n{prima_riga}\n- Sì\n- No, va bene così\n```"))
+for resta in ("```python\nscelta = input()\nprint(scelta)\n```", "```yaml\nscelta: rosso\ncolore: blu\n```", "```scelta\nQuale?\n- A\n- B\n```"):
+    ver(formato.scelta_dal_codice(resta) == resta, f"il codice vero resta codice: {resta[:24]!r}", formato.scelta_dal_codice(resta))
 r, volte = jack(Cinema(), "e i prezzi?", "Interi 8 €, ridotti 6 €.", prima=[{"role": "user", "content": "che film danno?"}, {"role": "assistant", "content": LA_SUA}])
 ver("funzione:" not in str(volte[0]) and "pc_browser_apri" not in str([m for m in volte[0] if m["role"] == "assistant"]), "la risposta sbagliata di prima l'AI non la rilegge", [m for m in volte[0] if m["role"] == "assistant"])
 CODICE = {"sul_pc": True, "nomi_attivi": "pc_browser_apri pc_browser_clicca", "browser_dove": {1: "https://x.test/"}, "chiesto": "che film danno stasera su cinemaverdolini.test?", "user_message": "che film danno stasera su cinemaverdolini.test?"}

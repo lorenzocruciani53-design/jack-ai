@@ -513,7 +513,7 @@ class Filtro:
         self.noti = chiamate_scritte.NOMI | set(_schemi(self.tools))
         self.guarda = bool(risposta or self.tools) and not chiamate_scritte.ne_parla(self.messages) and not self._se_ne_parla()   # anche le chiamate scritte a modo suo («funzione: …»)
         self.tenuto: list[str] = []   # da qui in poi sembra una di quelle: si decide alla fine
-        self.guasta = ""              # "rotta": ce n'era una, e non si puo' fare. "fatta": c'e' solo un passo gia' fatto
+        self.guasta = ""              # "rotta", "manca:…", "assente:…": ce n'era una, e non si puo' fare. "fatta": c'e' solo un passo gia' fatto
         self.inventata = False        # …e tutta la risposta e' quella
         self.partita = False
 
@@ -573,7 +573,7 @@ class Filtro:
         """«funzione: pc_browser_apri / parametri: / cosa: ucicinemas.it» (28/12/2026), e tutte le altre forme."""
         if self.dentro or not self.guarda:
             return []
-        schemi = _schemi(self.tools)
+        schemi = {**chiamate_scritte.accesi(), **_schemi(self.tools)} if self.tools else {}   # anche quelli che non gli sono stati elencati
         testo = "".join(self.mostrato)
         fare, self.guasta = chiamate_scritte.da_fare(testo, schemi, self.messages, [(n, _json(a) or {}) for n, a in _gia_fatte(self.messages)])
         if not fare and not self.guasta and self.tools and (detta := chiamate_scritte.sconosciuta(testo, self.messages)):   # «open_url» non esiste, ma si capisce che e' pc_browser_apri
@@ -737,7 +737,7 @@ def aggiungi(messaggio: dict, f: Filtro, tagliata: bool = False) -> None:
             messaggio["content"] = None
         return
     if f.dentro or f.guasta or tagliata and f.partita:
-        messaggio["chiamata_rotta"] = "fatta" if f.guasta == "fatta" and not tagliata else True
+        messaggio["chiamata_rotta"] = f.guasta if f.guasta not in ("", "rotta") and not tagliata else True
     if f.inventata:
         messaggio["content"] = ""
     if f.guarda and isinstance(messaggio.get("content"), str):

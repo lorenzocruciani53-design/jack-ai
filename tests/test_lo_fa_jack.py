@@ -34,6 +34,22 @@ def st(chiesto, voci=(), dove="", fatti=(), **altro):
     return s
 
 
+# ---- ha trovato un pezzo, e il resto lo lascia a lui: le parole sono di un'AI vera (28/12/2026)
+CINE = ([("link", "Cinema", ""), ("link", "Como", ""), ("link", "Prenota biglietto cinema", ""), ("link", "prenota film", "")], "https://www.cinelandia.it/como")
+STASERA = "guidami a vedere che film danno stasera su cinelandia.it"
+UN_PEZZO = "In programmazione a Cinelandia Como:\n\n- **Salute!** – lunedì 28 alle 14.50, 17.20, 20.00, 22.00\n- **Il faro** – lunedì 28 alle 20.10\n\n"
+for che, coda in (("clicca su… per vedere", "Clicca su **«Prenota biglietto cinema»** o **«prenota film»** per vedere l'elenco completo dei film e gli orari di tutte le sale."), ("vuoi che apra… per vederli", "Vuoi che apro la pagina di prenotazione per vederli tutti insieme?"),
+                  ("li trovi sulla pagina", "Gli orari di proiezione specifici per ogni cinema li trovi sulla pagina del sito."), ("vuoi che continui", "Posso provare ad andare più a fondo nella pagina di prenotazione per trovare gli orari dettagliati. Vuoi che continui?"),
+                  ("devi cliccare per vedere", "Per vedere gli altri film devi cliccare su «prenota film»."), ("continuo?", "Continuo?"), ("in inglese", "Click «prenota film» to see the full list of films.")):
+    ver(bool(L.manca(st(STASERA, *CINE), UN_PEZZO + coda)), f"il resto lo va a prendere lui: {che}")
+for che, coda in (("una in piu', che sceglie lui", "Vuoi che apro uno di questi film per vedere la trama?"), ("quello che gli interessa", "Vuoi che apro il cinema che ti interessa per vedere i prezzi?"), ("se gli interessa", "Se ti interessa, posso aprirti la scheda di Salute! per vedere le recensioni."),
+                  ("non puo' andare oltre", "Non posso proseguire oltre: per prenotare serve il tuo account."), ("niente in coda", ""), ("il telefono", "Per sapere se ci sono posti chiama il cinema allo 031 5550142."), ("da pagare", "Per avere i biglietti devi pagare con la tua carta.")):
+    ver(not L.manca(st(STASERA, *CINE), UN_PEZZO + coda), f"la risposta c'e', e resta: {che}", L.manca(st(STASERA, *CINE), UN_PEZZO + coda)[:200])
+ver(not L.manca(st("prenotami due posti per stasera su cinelandia.it", *CINE), UN_PEZZO + "Il passo dopo è la conferma della prenotazione. Vuoi che continui?"), "prima di prenotare la conferma si aspetta")
+RESIDENZA = ("Per fare il cambio di residenza senza SPID hai due strade.\n\nVuoi che cerchi online se il Comune di Bologna permette l'invio del cambio di residenza senza SPID, oppure preferisci che ti prepari il modulo?")
+ver(bool(L.manca(st("non ho lo SPID qui", detti_prima=[("user", "guidami a fare il cambio di residenza al comune di Bologna"), ("assistant", "Non sono riuscito ad aprire il sito. Aprilo tu nel Browser, e poi tocca «Riprendi la guida».")]), RESIDENZA)),
+    "«Aprilo tu» l'aveva scritto Jack: l'utente non ha detto di voler fare da solo")
+
 # ---- lasciava il lavoro all'utente: si rimanda indietro
 VERE = [
  ("meteo", st("guidami a vedere il meteo di domani a Bologna su 3bmeteo", [("link", "Oggi", ""), ("link", "Domani", ""), ("link", "7 giorni", "")], "3bmeteo.com"), "Ho aperto il meteo di Bologna su 3bmeteo. Per vedere domani, devi solo premere il pulsante **Domani** che c'è nella pagina: per ora mostra oggi (4°/10° con aggiornamento alle 11:11)."),

@@ -3872,6 +3872,7 @@ async def chat_completion(
         "max_giri": MAX_GIRI_LAVORO if _IN_LAVORO.get() else (MAX_GIRI_PC if luogo_pc else (
             MAX_GIRI_CODICE if progetto_codice else (MAX_GIRI_PROFONDO if profonda else MAX_GIRI_RICERCA))),
     }
+    chiamate_scritte.STATO.set(stato)
     estranei.inizio(stato, immagini=bool(image_data_url or video_frames or del_progetto.get("dai_file")), lavoro=bool(_IN_LAVORO.get() or _MANO.get()))
     if isinstance(user_message, str) and len(user_message) < 90 and (tutta := " ".join(lo_fa_jack.le_sue_parole(stato).split())):   # «Obiettivo: fai tu»: e all'AI sembrava di non avere niente da fare (28/12/2026)
         stato["quaderno"].obiettivo = tutta
@@ -6952,6 +6953,10 @@ def _usa_schermo(stato: dict, pc_id: str) -> None:
         usati.add((utente, chat))
 
 
+ATTESA_BROWSER_LENTO = 2.0
+_BROWSER_IN_RITARDO = re.compile(r"(?i)browser di jack (?:non è ancora pronto|di prima si sta ancora chiudendo)")
+
+
 async def _chiedi_schermo(stato: dict, pc_id: str, azione: str, a: dict | None = None, attesa: float = ATTESA_SCHERMO) -> dict:
     """Un gesto sullo schermo (o nel browser di Jack) di un PC a nome di questa chat. Se il mouse serve a un'altra chat si
     aspetta il turno, e l'utente legge chi c'e'. Se il gesto vale come un comando il PC si ferma prima: si chiede, e si ripete."""
@@ -6963,6 +6968,12 @@ async def _chiedi_schermo(stato: dict, pc_id: str, azione: str, a: dict | None =
         titolo = re.search(r"«(.+)»", str(occupato.get("nome") or ""))
         _evento("stato", f"Aspetto che la chat «{titolo.group(1)}» finisca col mouse…" if titolo else
                 "Aspetto che un altro lavoro di Jack finisca col mouse…")
+        esito = await collegamento_pc.chiedi(stato["username"], pc_id, azione, a, attesa=attesa)
+    # «Il PC è lento e il browser di Jack non è ancora pronto: riprova tra qualche secondo»: riprovare tocca a Jack. La guida invece si arrendeva subito, con «Aprilo tu» (28/12/2026).
+    for _volta in range(2):
+        if esito.get("ok") or not azione.startswith("browser_") or not _BROWSER_IN_RITARDO.search(str(esito.get("errore") or "")):
+            break
+        await asyncio.sleep(ATTESA_BROWSER_LENTO)
         esito = await collegamento_pc.chiedi(stato["username"], pc_id, azione, a, attesa=attesa)
     if esito.get("permesso") and not gesto.get("comando_ok"):
         no = await permessi_pc.dopo(stato, _autorizza, stato.get("pc_adesso") or {}, esito, gesto)

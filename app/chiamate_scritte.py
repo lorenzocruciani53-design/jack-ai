@@ -597,6 +597,17 @@ def ricorda(chiesto, history=()) -> None:
     """All'inizio di ogni richiesta."""
     chiesto = chiesto if isinstance(chiesto, str) else ""
     PAROLE_SUE.set((chiesto, "\n".join([*_dette(history)[-3:], chiesto])))
+    STATO.set(None)
+
+
+# La richiesta in corso (lo «stato» di ai_router): all'AI si elenca una trentina di strumenti (dieta.py), ma una chiamata vera a un altro dei suoi parte lo stesso. «ricerca_web(query="che film danno stasera")», scritto come
+# testo, no: con un'AI vera cinque volte di fila, e in fondo «non ho trovato il programma» (28/12/2026).
+STATO: contextvars.ContextVar[dict | None] = contextvars.ContextVar("richiesta_in_corso", default=None)
+
+
+def accesi() -> dict[str, dict]:
+    """Tutti gli strumenti di questa richiesta, coi loro dati: anche quelli che all'AI non sono stati elencati."""
+    return {t["function"]["name"]: t["function"].get("parameters") or {} for t in (STATO.get() or {}).get("tools") or () if isinstance(t, dict) and (t.get("function") or {}).get("name")}
 
 
 def _chiesto(messages) -> str:
@@ -692,8 +703,8 @@ def _tipo(dato: dict, v):
     return v
 
 
-def _pronta(nome: str, dati: dict, schema: dict) -> dict | None:
-    """I dati come li vuole lo strumento. None = ne manca uno che serve."""
+def _coi_suoi_nomi(nome: str, dati: dict, schema: dict) -> tuple[dict, list[str]]:
+    """(i dati come li vuole lo strumento, quelli che servono e mancano)."""
     from .strumento_giusto import argomenti
     suoi, dati = schema.get("properties") or {}, dict(dati)
     if "" in dati:
@@ -703,7 +714,18 @@ def _pronta(nome: str, dati: dict, schema: dict) -> dict | None:
     dati = argomenti({"function": {"name": nome, "parameters": schema}}, {k: _tipo(suoi.get(k) or {}, v) for k, v in dati.items() if v is not None})
     manca = [k for k in schema.get("required") or () if dati.get(k) in (None, "", [], {})]
     # «clicca il numero 20», senza il nome: basta, come in una chiamata vera. Il nome lo mette l'elenco che ha davanti (elenco_visto.intendi). Un'AI vera l'ha ripetuto uguale quattro volte (28/12/2026).
-    return dati if not manca or manca == ["nome"] and "numero" in suoi and isinstance(dati.get("numero"), int) else None
+    return dati, [] if manca == ["nome"] and "numero" in suoi and isinstance(dati.get("numero"), int) else manca
+
+
+def _pronta(nome: str, dati: dict, schema: dict) -> dict | None:
+    """I dati come li vuole lo strumento. None = ne manca uno che serve."""
+    suoi, manca = _coi_suoi_nomi(nome, dati, schema)
+    return None if manca else suoi
+
+
+def _perche(nome: str, dati: dict, schemi: dict[str, dict]) -> str:
+    """Perche' questa non parte: glielo si dice, se no la riscrive uguale."""
+    return f"manca:{nome}:{_coi_suoi_nomi(nome, dati, schemi[nome])[1][0]}" if nome in schemi else f"assente:{nome}"
 
 
 def _uguale(dati: dict) -> str:
@@ -725,18 +747,18 @@ def _copiata(nome: str, dati: dict, messages) -> bool:
 
 
 def da_fare(testo, schemi: dict[str, dict], messages=(), gia_fatte=()) -> tuple[list[tuple[str, dict]], str]:
-    """(le chiamate che partono, com'e' andata con le altre). "rotta" = ce n'era una che non si capisce o non si puo' fare; "fatta" = c'e' solo un passo gia' fatto.
+    """(le chiamate che partono, com'e' andata con le altre). "rotta" = ce n'era una che non si capisce o non si puo' fare («manca:…», «assente:…» se si sa perche'); "fatta" = c'e' solo un passo gia' fatto.
     gia_fatte: [(nome, dati)] di questa richiesta, dall'ultima alla prima."""
     trovate = trova(testo, NOMI | set(schemi))
     if not trovate or ne_parla(messages):
         return [], ""
-    fuori, rotta, gia, mani = [], any(not t.chiamate for t in trovate), False, set()
+    fuori, rotta, gia, mani = [], "rotta" if any(not t.chiamate for t in trovate) else "", False, set()
     resta = togli(testo, NOMI | set(schemi)) or ""
     domanda = bool(re.search(r"\?[\s*_»\")]{0,6}\Z", resta))
     for nome, dati, in_frase in ((*c, t.in_frase) for t in trovate for c in t.chiamate):
         pronta = _pronta(nome, dati, schemi[nome]) if nome in schemi else None
         if pronta is None:
-            rotta = True
+            rotta = rotta or (_perche(nome, dati, schemi) if schemi else "rotta")
             continue
         prima = [i for i, (n, d) in enumerate(gia_fatte) if n == nome and _uguale(_pronta(nome, d, schemi[nome]) or d) == _uguale(pronta)]
         if prima and (nome not in GUARDANO or prima[0] == 0 and resta):   # racconta quello che ha gia' fatto
@@ -746,7 +768,7 @@ def da_fare(testo, schemi: dict[str, dict], messages=(), gia_fatte=()) -> tuple[
             if domanda:   # «Vuoi che lo elimini?»: decide lui
                 continue
             if in_frase or any(k not in (schemi[nome].get("properties") or {}) and k not in _DI_TUTTI for k in pronta) or _copiata(nome, dati, messages):   # cambia qualcosa: o e' chiara del tutto e sua, o si rifa'
-                rotta = True
+                rotta = "rotta"
                 continue
         if _SCHERMO.match(nome):
             mano = (nome.startswith("pc_browser"), pronta.get("mano") or 1)
@@ -754,7 +776,7 @@ def da_fare(testo, schemi: dict[str, dict], messages=(), gia_fatte=()) -> tuple[
                 continue
             mani.add(mano)
         fuori.append((nome, pronta))
-    return fuori[:MASSIMO], "" if fuori else "rotta" if rotta else "fatta" if gia and not resta else ""
+    return fuori[:MASSIMO], "" if fuori else rotta or ("fatta" if gia and not resta else "")
 
 
 # ------------------------------------------------------------------------------------------------ mentre la risposta arriva a pezzi

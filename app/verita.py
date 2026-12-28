@@ -88,6 +88,9 @@ _CHIAMATA_SCRITTA = re.compile(r'(?s)\{\s*"(error|comando|percorso|cosa|name|arg
 _CHIAMATA_NON_PARTITA = ("(Controllo automatico di Jack, non dell'utente) La chiamata allo strumento l'hai scritta come testo "
                          "(o con un errore inventato): non e' partita e non e' successo niente. Falla adesso come chiamata "
                          "vera, con argomenti JSON corretti (in JSON una barra \\ si scrive doppia).")
+_GLI_MANCA = ("(Controllo automatico di Jack, non dell'utente) {nome} non e' partito: manca «{dato}», e non e' successo niente. Rifallo adesso, con quel dato.")
+_QUI_NON_C_E = ("(Controllo automatico di Jack, non dell'utente) In questa chat lo strumento «{nome}» non c'e': non e' partito niente, e a riprovarlo non cambia. Vai avanti adesso con uno di quelli che hai{invece}.")
+_PER_CERCARE = frozenset({"ricerca_web", "ricerca_approfondita", "leggi_pagina_web"})
 _PASSO_GIA_FATTO = ("(Controllo automatico di Jack, non dell'utente) Questo passo l'hai gia' fatto, e com'e' andato e' scritto qui sopra: non rifarlo. "
                     "Se manca ancora qualcosa fai adesso il passo dopo; se hai finito scrivi la risposta per l'utente.")
 
@@ -120,7 +123,12 @@ def _chiamata_rotta(stato: dict, msg: dict) -> str:
     niente, e nella risposta non si vede. Al massimo quattro volte per richiesta."""
     if msg.get("chiamata_rotta") and stato.get("chiamate_rotte", 0) < 4:   # il conto e' suo: in un lavoro lungo un'AI che sbaglia a chiamare lo fa piu' di due volte
         stato["chiamate_rotte"] = stato.get("chiamate_rotte", 0) + 1
-        return _PASSO_GIA_FATTO if msg["chiamata_rotta"] == "fatta" else _CHIAMATA_NON_PARTITA
+        com_e, _, quale = str(msg["chiamata_rotta"]).partition(":")
+        if com_e == "manca":
+            return _GLI_MANCA.format(nome=quale.partition(":")[0], dato=quale.partition(":")[2])
+        if com_e == "assente":
+            return _QUI_NON_C_E.format(nome=quale, invece=": per cercare sul web usa pc_browser_apri, con le parole da cercare in «url»" if quale in _PER_CERCARE and "pc_browser_apri" in (stato.get("nomi_attivi") or ()) else "")
+        return _PASSO_GIA_FATTO if com_e == "fatta" else _CHIAMATA_NON_PARTITA
     if stato.get("spinta_annuncio", 0) >= 2 or not (nota := _ordine_a_se(stato, msg.get("content"))):
         return ""
     stato["spinta_annuncio"] = stato.get("spinta_annuncio", 0) + 1

@@ -85,7 +85,7 @@ def _detto(stato: dict) -> str:
 def _vale(stato: dict) -> bool:
     if not stato.get("sul_pc") or stato.get("schermo_fermato") or stato.get("detto_no") or stato.get("modo") == "piano" or "pc_browser_apri" not in str(stato.get("nomi_attivi") or ""):
         return False
-    chiesto = estranei.chiesto(stato)
+    chiesto = estranei.chiesto_da_lui(stato)   # «Aprilo tu nel Browser», nella risposta di prima, l'aveva scritto Jack (28/12/2026)
     return isinstance(chiesto, str) and not guida.fa_da_se(chiesto) and not _VUOLE_SAPERLO.search(_scelto_da_lui(stato))
 
 
@@ -110,6 +110,9 @@ def _davanti(stato: dict) -> tuple[int, list[tuple[str, str]]]:
     return int(chi[2]) if str(chi[2]).isdigit() else 1, [(str(v[0]), str(v[1])) for v in voci if v[1]]
 
 
+_I_SEGNI = re.compile(r"^(?:il |lo |la |l |i |gli |le |pulsante |tasto |link |voce |scheda |sezione )+|(?: in alto| in basso| nel menu)+$")
+
+
 def _pulsante(stato: dict, frase: str) -> tuple[str, dict] | None:
     """Il pulsante che ha nominato, se nella pagina c'e' ed e' uno solo: premerlo fa solo vedere un'altra cosa."""
     mano, voci = _davanti(stato)
@@ -119,7 +122,7 @@ def _pulsante(stato: dict, frase: str) -> tuple[str, dict] | None:
         chiaro = re.sub(r"[^a-z0-9]+", " ", _liscio(nome)).strip()
         if tipo not in ("link", "pulsante", "scheda", "voce di menu", "voce di elenco") or len(chiaro) < 3 or al_posto_suo._FA_QUALCOSA.match(nome.strip()) or _SOLO_SUO.search(_SENZA.sub(" ", _liscio(nome))):
             continue
-        if chiaro in nominati or len(chiaro) > 5 and f" {chiaro} " in dentro and re.search(rf"\b(?:pulsante|tasto|link|voce|scheda|sezione|menu|button|tab)\W{{1,4}}(?:\w+\W{{1,3}}){{0,2}}{re.escape(chiaro)}\b", dentro.strip()):
+        if any(chiaro == n or len(chiaro) > 5 and _I_SEGNI.sub("", n).strip() == chiaro for n in nominati) or len(chiaro) > 5 and f" {chiaro} " in dentro and re.search(rf"\b(?:pulsante|tasto|link|voce|scheda|sezione|menu|button|tab)\W{{1,4}}(?:\w+\W{{1,3}}){{0,2}}{re.escape(chiaro)}\b", dentro.strip()):
             buoni.setdefault(chiaro, nome)
     return ("pc_browser_clicca", {"mano": mano, "nome": next(iter(buoni.values()))}) if len(buoni) == 1 else None
 
@@ -166,6 +169,24 @@ _QUALCOSA_IN_PIU = re.compile(r"\b(?:dettagl\w+|scheda|trama|trailer|recension\w
 _UN_DATO = re.compile(r"\b\d{1,2}[:.]\d{2}\b|€|\beuro\b", _I)
 
 
+# Voleva sapere una cosa, ne riceve un pezzo, e il resto e' ancora da guardare: «Clicca su «Prenota» per vedere l'elenco completo dei film», «gli orari li trovi sulla pagina del sito», «posso provare ad andare più a fondo.
+# Vuoi che continui?» (Cinelandia, 28/12/2026, con un'AI vera).
+_PER_VEDERE = re.compile(r"\b(?:per|cosi) (?:veder|vedi\b|legger|leggi\b|saper|trovar|conoscer|consultar|controllar|scoprir|visualizzar|avere (?:gli|i|le|la|il|l'|tutt)|vederl|leggerl)\w*|\b(?:to|so you can) (?:see|read|find|check|view|get)\b|\bpara (?:ver|leer|saber|encontrar|consultar)\b|"
+                         r"\bpour (?:voir|lire|savoir|trouver|consulter)\b|\bum\b[^.!?\n]{0,40}\bzu (?:sehen|finden|lesen|erfahren)\b", _I)
+_LI_TROVI = re.compile(r"\b(?:orari|orario|prezz[oi]|tariff[ae]|cost[oi]|elenco|lista|programm\w+|date|disponibilita|indirizz[oi]|film|spettacoli|treni|voli|risultati|tutt[ie]|restant[ei]|altr[ie]|complet[oaie])\b[^.!?\n]{0,80}?\b(?:l[oaie]|li) "
+                       r"(?:trovi|trovate|vedi|leggi|puoi (?:trovare|vedere|leggere|consultare|controllare|verificare))\b[^.!?\n]{0,40}?\b(?:su|sul|nel|nella|sulla|nelle|sulle|nei|sui)\b[^.!?\n]{0,30}", _I)
+_NON_HA_FINITO = re.compile(r"\bvuoi (?:davvero )?che (?:io )?(?:continui|prosegua|vada (?:avanti|piu a fondo|oltre)|approfondisca|(?:ci )?riprovi|insista)\b(?: (?:io|ancora|adesso|ora|a \w+|con la ricerca|la ricerca)){0,3}\s*\?|(?<!non )\b(?:posso|potrei) (?:anche |ancora |provare ad? ){0,2}"
+                            r"(?:andare (?:piu )?(?:a fondo|avanti|oltre)|continuare|proseguire|approfondire)\b|\b(?:continuo|proseguo|riprovo|vado avanti|vado piu a fondo)(?: io)?\s*\?|\b(?:shall i|do you want me to|should i) (?:continue|keep going|go on|dig deeper|try again)\b", _I)
+
+
+# «Vuoi che apro uno di questi annunci per vedere le foto?»: quale, lo sceglie lui. E' un'offerta in piu', dopo una risposta intera.
+_QUALE_LO_SCEGLIE = re.compile(r"\b(?:uno|una|qualcun[oa]|qual(?:e|cuno)|il primo|la prima) (?:di|dei|degli|delle|fra|tra) (?:quest|quell|ess|lor)\w*\b|\b(?:che|se) (?:ti|vi) (?:interess|piac|serv|va)\w*\b|\bche (?:preferisci|vuoi|scegli)\b|\b(?:one|any|either) of (?:these|them|those)\b|\byou(?:'d)? (?:like|prefer|want)\b", _I)
+
+
+def _da_guardare_ancora(stato: dict, f: str) -> bool:
+    return not _QUALE_LO_SCEGLIE.search(f) and bool(_PER_VEDERE.search(f) and (_TOCCA_A_LUI.search(f) or _SI_OFFRE.search(f)) or _LI_TROVI.search(f) or _NON_HA_FINITO.search(f)) and _nel_browser(stato) and _cerca_e_basta(stato)
+
+
 def lasciate(stato: dict, risposta: str) -> list[str]:
     """Le frasi in cui lascia all'utente quello che puo' fare lui. [] = la risposta va bene."""
     piatta = _liscio(risposta[:12_000])
@@ -177,7 +198,7 @@ def lasciate(stato: dict, risposta: str) -> list[str]:
         f = _LA_CARTA.sub(" ", f) if la_carta else f
         if _SOLO_SUO.search(f) or c_e_gia and _LO_SA_LUI.search(f) and _CHIEDE_QUALE.search(f) or coi_dati and _SI_OFFRE.search(f) and _QUALCOSA_IN_PIU.search(f) and not _TOCCA_A_LUI.search(f):
             continue
-        if _TOCCA_A_LUI.search(f) and (a_meta or _SOLO_QUELLO.search(f) or _pulsante(stato, frase)) or a_meta and _SI_OFFRE.search(f):
+        if _TOCCA_A_LUI.search(f) and (a_meta or _SOLO_QUELLO.search(f) or _pulsante(stato, frase)) or a_meta and _SI_OFFRE.search(f) or _da_guardare_ancora(stato, f):
             fuori.append(frase)
     return fuori
 
