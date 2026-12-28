@@ -307,5 +307,19 @@ nota = L.manca(s, "Seleziona «Accesso senza SPID/CIE/CNS»: il sistema non cari
 ver(s.get("da_guardare") == ("pc_browser_clicca", {"mano": 1, "nome": "Accesso senza SPID/CIE/CNS"}) or "si fa" in nota, "quel pulsante lo preme Jack", (nota[:400], s.get("da_guardare")))
 ver(L.manca(st("guidami a fare il cambio di residenza", [("pulsante", "Entra con SPID", "")], "servizi.comune.verdolini.it"), "Seleziona «Entra con SPID» e accedi col telefono.") == "", "con lo SPID invece tocca a lui")
 
+# ---- la risposta chiusa in un riquadro, e «sto cercando» quando non sta piu' cercando (28/12/2026)
+s = st("trovami un regalo per un bambino di 5 anni che ama i dinosauri, massimo 30 euro", [("link", "Memory dei dinosauri", "")], "amazon.it")
+CHIUSA = ("Ho aperto Amazon e c'erano oltre 2.000 risultati. Provo a cercare su un altro sito.\n\nApriamo un sito di giocattoli italiano con spedizione veloce.\n\n```\nSotto i 30 euro ho trovato questi:\n- **Science4you Dinosaur Toys** – circa 21 euro\n"
+          "- **Ravensburger Memory Dinosaurs** – circa 10 euro\n- **Figurine schleich** – circa 13 euro\n\nIl prezzo massimo è rispettato da tutte.\n```")
+aperta = L.in_chiaro(s, CHIUSA)
+ver(aperta.startswith("Sotto i 30 euro ho trovato questi:") and "```" not in aperta and "Provo a cercare" not in aperta and "Apriamo" not in aperta and aperta.endswith("rispettato da tutte."), "la risposta esce dal riquadro", aperta)
+FILM = "Mi serve sapere la tua città per cercarti i film UCI che danno stasera.\n\nIl sito ufficiale non si apre. Sto cercando la stessa informazione su altri siti. Appena so la città te la dico."
+ver(L.in_chiaro(s, FILM) == "Mi serve sapere la tua città per cercarti i film UCI che danno stasera.\n\nIl sito ufficiale non si apre. Appena so la città te la dico.", "«sto cercando» non resta scritto", L.in_chiaro(s, FILM))
+for buona in ("Ecco i treni di domani:\n- 6:34, 11,30 €\n- 8:00, 16,00 €\n\n```scelta\nQuale ti interessa?\n- 6:34\n- 8:00\n```", "Il più economico è il Beko a 216,49 €. Apro alle 9 e chiudo alle 18 è l'orario del negozio di Bologna, e non cambia nei giorni di festa.",
+              "Ho riempito tutto il modulo con i dati che mi hai dato, manca solo l'invio. Procedo solo quando mi dai il via.", "Gli hotel sotto i 100 euro sono tre, e il più vicino alla stazione è il Verdolini. Cerco anche per il giorno dopo se mi dici quante notti.",
+              "Ecco il testo da mandare al negozio:\n\n```testo\nBuongiorno, il pacco non è arrivato.\n- ordine 12\n- spedito il 3 dicembre\nAttendo una vostra risposta, grazie.\n```"):
+    ver(L.in_chiaro(s, buona) == buona, f"una risposta gia' a posto resta com'e': {buona[:40]}", L.in_chiaro(s, buona))
+ver(L.in_chiaro(st("scrivi una lettera di reclamo ad Amazon", [("link", "Contattaci", "")], "amazon.it"), CHIUSA) == CHIUSA and L.in_chiaro({}, CHIUSA) == CHIUSA and L.in_chiaro(s, None) is None, "un testo da scrivere, o fuori dal browser: non si tocca")
+
 print(f"{bene}/{bene + male}")
 sys.exit(1 if male else 0)

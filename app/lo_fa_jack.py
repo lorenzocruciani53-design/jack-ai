@@ -394,6 +394,24 @@ def senza_ripetizioni(testo):
     return "\n".join(righe)
 
 
+# «Provo a cercare su un altro sito. ``` Non sono riuscito a trovare… Le opzioni sono: - **…** ```»: la risposta vera era chiusa in un riquadro da copiare, sotto un passo mai fatto (28/12/2026).
+_UN_RIQUADRO = re.compile(r"(?s)\A(?P<prima>[^`]{0,900}?)\n?[ \t]*```(?:testo|text|markdown|md)?[ \t]*\n(?P<dentro>[^`]{80,12000}?)\n[ \t]*```(?P<dopo>\s*(?:\n[ \t]*```(?:scelta|suggerimenti)\b.{0,2000})?)\Z")
+_PASSO_ANNUNCIATO = re.compile(r"(?im)(?:^|(?<=[.!?:…]\s))(?:(?:ora|adesso|intanto|nel frattempo|ok|bene)[ ,]{1,2})?(?![^.!?…\n]{0,200}\b(?:se|quando|appena|solo|soltanto|dopo|finch[eé]|una volta|dimmi|dici|dai|ogni)\b)(?:provo|riprovo|cerco|cerchiamo|apro|apriamo|controllo|verifico|guardo|leggo|passo a|vado a|procedo|torno (?:su|a|al|alla)|"
+                               r"(?:sto|stiamo) (?:gia |già |ancora )?(?:cercando|controllando|verificando|guardando|aprendo|leggendo|provando))\b[^.!?…\n]{0,200}[.!…]+[ \t]*")
+
+
+def in_chiaro(stato: dict, risposta):
+    """La risposta finale di un lavoro nel browser: fuori dal riquadro se ci si e' chiusa dentro da sola, e senza «sto cercando su altri siti» quando non sta piu' cercando niente."""
+    if not isinstance(risposta, str) or not _nel_browser(stato) or not _vale(stato) or _SI_SCRIVE.search(_liscio(_detto(stato))):
+        return risposta
+    if (m := _UN_RIQUADRO.match(risposta)) and len(_voci(m["dentro"])) >= 2 and (not m["prima"].strip() or _PASSO_ANNUNCIATO.search(m["prima"])):
+        risposta = m["dentro"].strip() + ("\n\n" + m["dopo"].strip() if m["dopo"].strip() else "")
+    if "```" in risposta.replace("```scelta", "").replace("```suggerimenti", "") and risposta.count("```") % 2:
+        return risposta
+    corta = risposta if _aspetta_lui(stato) else _PASSO_ANNUNCIATO.sub("", risposta)   # «Accedi tu, intanto apro gli ordini»: li' va avanti davvero
+    return re.sub(r"\n{3,}", "\n\n", corta).strip() if corta != risposta and len(re.sub(r"(?s)```.*", "", corta).strip()) >= 60 else risposta
+
+
 def _incantata(stato: dict, risposta) -> str:
     """Un'AI piccola s'e' incantata sulla stessa riga («…quindi ho guardato su idealo.it», venti volte: 28/12/2026), e la risposta non c'e'."""
     if not isinstance(risposta, str) or stato.get("incantata") or len(risposta) - len(corta := senza_ripetizioni(risposta)) < 200 or len(_voci(corta)) > 1 or len(corta) > 600:
