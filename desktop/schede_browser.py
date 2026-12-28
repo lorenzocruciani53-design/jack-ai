@@ -32,6 +32,7 @@ FUORI = -20000          # una scheda che non si vede ma lavora sta qui: nascosta
 LAVORO = 120            # secondi: per tanto una scheda usata da Jack resta sveglia anche se non si vede
 MASSIMO = 20            # schede in una sessione, e motori svegli in tutto
 VICINO = 300            # secondi: chi non tocca il PC da piu' tempo di cosi' probabilmente non e' li'
+LARGA, MINIMA = 1200, 800   # la finestra di Jack quando ci deve stare anche il browser, e il meno che serve (sotto i 760 la pagina il pannello non ce l'ha)
 _CORNICE = 0x08080088   # lo stile delle finestre di app/cornice.py (a strati, sempre sopra, senza fuoco): stanno sopra a tutto apposta
 _SITO = re.compile(r"(?i)^https?://[^\s]+$")
 _CERCA = "https://www.google.com/search?q="
@@ -95,6 +96,7 @@ class Schede:
         self.numeri = itertools.count(1)
         self.chat = ""                        # la sessione aperta adesso nella pagina
         self.mostra = False                   # la pagina puo' far vedere il pannello di quella sessione (non sotto un menu: proprio aprirlo)
+        self.stretta = False                  # non puo' solo perche' la finestra di Jack e' stretta
         self.scelta: dict[str, int] = {}      # per ogni sessione, la scheda davanti
         self.posto: tuple | None = None       # dove sta il riquadro (pixel veri); None = nascosto
         self.coperto = False                  # un menu di Jack ci sta sopra: si vede la foto al posto della scheda
@@ -580,7 +582,7 @@ class Schede:
     def comando(self, c: dict) -> dict:
         fai, n = str(c.get("fai") or ""), int(c.get("n") or 0)
         if fai == "sessione":
-            return self._fa(lambda: self._sessione(str(c.get("chat") or "")[:200], str(c.get("da") or "")[:200], bool(c.get("mostra"))))
+            return self._fa(lambda: self._sessione(str(c.get("chat") or "")[:200], str(c.get("da") or "")[:200], bool(c.get("mostra")), bool(c.get("stretta"))))
         if fai == "posto":
             return self._fa(lambda: self._posto(c))
         if fai == "nuova":
@@ -679,10 +681,10 @@ class Schede:
                     s["chat"] = a
             self.scelta[a] = self.scelta.pop(da)
 
-    def _sessione(self, chat: str, da: str = "", mostra: bool = False) -> dict:
+    def _sessione(self, chat: str, da: str = "", mostra: bool = False, stretta: bool = False) -> dict:
         """La sessione aperta nella pagina. «da»: le schede aperte prima che avesse un nome passano a lei."""
         self._passa(da, chat)
-        self.chat, self.mostra = chat, mostra
+        self.chat, self.mostra, self.stretta = chat, mostra, stretta and not mostra
         if mostra and chat != "nuova":
             self.viste.add(chat)
         self._disponi()
@@ -737,6 +739,25 @@ class Schede:
             return ""
 
     # ---- quello che chiedono le mani di Jack (app/pannello.py)
+    def _piu_larga(self) -> bool:
+        from System.Windows.Forms import Screen
+        casa = self.finestra.native
+        area, larga = Screen.FromControl(casa).WorkingArea, round(LARGA * self.scala)
+        larga = min(larga, area.Width)
+        if str(casa.WindowState) != "Normal" or larga <= casa.Width or larga < MINIMA * self.scala:   # ridotta a icona non si tira su; di uno schermo piccolo di piu' non si puo'
+            return False
+        casa.SetBounds(max(area.Left, min(casa.Left, area.Left + area.Width - larga)), casa.Top, larga, casa.Height)
+        return True
+
+    def _allarga(self) -> None:
+        """In una finestra stretta chat e pagina insieme non ci stanno, e Jack lavorava in una finestra a parte, che sembra il Chrome dell'utente. Si allarga quella di Jack, restando dentro allo schermo: poi e' la
+        pagina a dire che il pannello ci sta. Chi lo chiede aspetta due secondi (app/pannello.py)."""
+        self.stretta = False   # una volta: se non basta non si riprova a ogni passo
+        if self._fa(self._piu_larga, 1):
+            fine = time.monotonic() + 1.2
+            while not self.mostra and time.monotonic() < fine:
+                time.sleep(0.03)
+
     def _ospita(self, chat: str) -> bool:
         """La sessione aperta, o una gia' vista qui: intanto l'utente e' andato a guardare altro, e tornando trova tutto al suo posto. Se invece adesso
         ce l'ha in un riquadro accanto no: la sta guardando, e la scheda non la vedrebbe."""
@@ -746,6 +767,8 @@ class Schede:
         fai, chat = c.get("fai"), str(c.get("chat") or "")
         if fai == "ospita":
             aperta = chat == self.chat
+            if aperta and self.stretta and chat != "nuova":
+                self._allarga()
             si = self._ospita(chat) and (aperta or float(c.get("fermo") or 0) < VICINO)
             if si and c.get("telefono"):   # guarda lo schermo del PC da li': non basta che la sessione sia aperta, Jack dev'essere in vista
                 si = bool(self._fa(lambda: self._in_vista(self.finestra.native)))

@@ -1661,7 +1661,7 @@
     if (luogoAttuale().id === "browser") { avviso("Il terminale lavora su un computer: collegane uno."); return false; }
     return sessioneDaPannello(comando.slice(0, 60), "terminale");
   }, chat: () => conversazioneAttivaId,
-    puoMostrare: () => COMPUTER && !!(sessione || home) && !mobile() && !riquadroStretto(), api: apiCode, erroreDa, IC, avviso: (t) => avviso(t), esc, el });
+    puoMostrare: () => COMPUTER && !!(sessione || home) && !mobile() && !riquadroStretto(), stretta: () => COMPUTER && !!(sessione || home) && mobile() && !riquadroStretto(), api: apiCode, erroreDa, IC, avviso: (t) => avviso(t), esc, el });
   const cornice = pannello.querySelector("iframe");
   const ricordi = window.tieniRicordi(cornice);
   const vuoto = pannello.querySelector(".pp-vuoto");

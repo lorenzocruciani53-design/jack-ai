@@ -589,6 +589,39 @@ ver(dice() == {"si": True, "aperta": True, "in_uso": True, "pagina": True}, "e i
 s.comando({"fai": "nuova", "url": ""})
 ver("pagina" not in dice(), "una scheda ancora vuota non lo e'", dice())
 del u.GetWindowThreadProcessId
+# la finestra di Jack e' stretta (meta' schermo): chat e pagina insieme non ci stanno, e Jack lavorava in una finestra a parte che sembra il Chrome dell'utente (28/12/2026)
+casa, finte = s.finestra.native, sys.modules["System.Windows.Forms"].Screen
+prima_screen, finte.FromControl = finte.FromControl, lambda _: types.SimpleNamespace(WorkingArea=types.SimpleNamespace(Left=0, Top=0, Width=1536, Height=816))
+
+
+def stretta(larga, sinistra, risponde=True, **altro):
+    """La finestra larga cosi': la pagina dice che il pannello non ci sta, e quando la finestra cambia lo ridice."""
+    s.comando({"fai": "sessione", "chat": "a", "mostra": False, "stretta": True})
+    mosse = []
+
+    def sposta(x, y, w, h):
+        mosse.append((x, y, w, h))
+        casa.Left, casa.Top, casa.Width, casa.Height = x, y, w, h
+        if risponde:
+            s.comando({"fai": "sessione", "chat": "a", "mostra": w > 760, "stretta": w <= 760})
+    casa.Left, casa.Top, casa.Width, casa.Height, casa.SetBounds = sinistra, 10, larga, 700, sposta
+    return si_ospita(s, "a", **altro), mosse
+
+
+ver(s.scala == 1.25 and stretta(700, 0) == (True, [(0, 10, 1500, 700)]), "stretta: si allarga quanto serve su quello schermo, e Jack lavora li' dentro", stretta(700, 0))
+s.scala = 1.0
+ver(stretta(700, 100) == (True, [(100, 10, 1200, 700)]), "stretta: si allarga, e Jack lavora li' dentro", stretta(700, 100))
+ver(stretta(700, 836) == (True, [(336, 10, 1200, 700)]), "e resta dentro allo schermo", stretta(700, 836))
+ver(stretta(700, 100, fermo=1e6, telefono=True)[1] == [(100, 10, 1200, 700)], "anche chiesto dal telefono")
+ver(stretta(700, 100, risponde=False) == (False, [(100, 10, 1200, 700)]) and not s.stretta, "se la pagina non risponde si fa come prima, e non si riprova a ogni passo")
+casa.WindowState = "Minimized"
+ver(stretta(700, 100) == (False, []), "ridotta a icona non si tira su")
+casa.WindowState = "Normal"
+finte.FromControl = lambda _: types.SimpleNamespace(WorkingArea=types.SimpleNamespace(Left=0, Top=0, Width=760, Height=600))
+ver(stretta(700, 0) == (False, []), "su uno schermo piccolo non serve")
+finte.FromControl = prima_screen
+s.comando({"fai": "sessione", "chat": "a", "mostra": False})
+ver(not si_ospita(s, "a"), "in un riquadro accanto a un'altra chat resta com'era")
 s, d = nuove("a")
 da = altrove(s, d)
 ver(si_ospita(s, "a", fermo=30.0), "Jack ci lavora anche se intanto l'utente guarda un'altra sessione")

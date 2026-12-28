@@ -7,7 +7,7 @@
 window.PannelloCode = (function () {
   "use strict";
 
-  function crea({ pannello, sessione, nasci, chat, puoMostrare, api, erroreDa, IC, avviso, esc, el }) {
+  function crea({ pannello, sessione, nasci, chat, puoMostrare, stretta = () => false, api, erroreDa, IC, avviso, esc, el }) {
     const area = pannello.querySelector(".pb-area"), foto = area.querySelector("img"), casa = area.querySelector(".pb-casa");
     const strisce = pannello.querySelector(".pb-schede"), barra = pannello.querySelector(".pb-barra"), campo = barra.querySelector("input");
     const tasto = (k) => barra.querySelector(`[data-fai="${k}"]`);
@@ -60,7 +60,7 @@ window.PannelloCode = (function () {
       window.JACK_CHAT_NATA = window.JACK_CHAT_SCARTATA = "";
       if (!vero) return;
       if (nuova === chatAdesso) {
-        if (mostra !== mostrabile) { mostrabile = mostra; await chiedi({ fai: "sessione", chat: nuova, mostra }); }
+        if (mostra !== mostrabile) { mostrabile = mostra; await chiedi({ fai: "sessione", chat: nuova, mostra, stretta: stretta() }); }
         return;
       }
       mostrabile = mostra;
@@ -72,7 +72,7 @@ window.PannelloCode = (function () {
         if (chatAdesso !== nuova) return;
         prima = "nuova";
       }
-      const r = await chiedi({ fai: "sessione", chat: nuova, mostra: mostrabile, da: prima === "nuova" && (nata === nuova || !conosciuta) ? prima : "" });
+      const r = await chiedi({ fai: "sessione", chat: nuova, mostra: mostrabile, stretta: stretta(), da: prima === "nuova" && (nata === nuova || !conosciuta) ? prima : "" });
       if (chatAdesso !== nuova) return;
       davanti = r.davanti || 0;
       disegna();
