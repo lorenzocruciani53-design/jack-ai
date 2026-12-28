@@ -158,6 +158,7 @@ from . import entro_quando, ordine_chiesto  # «quelli che scadono entro il 31 m
 from . import una_riga_ognuno  # sette attestati letti, e nel foglio cinque righe
 from . import nomi_colonne  # «prezzo_finan» in cima a un foglio nuovo
 from . import copie_inutili, mai_spostati  # lo stesso file scritto sei volte; «li ho spostati», e sono ancora tutti li'
+from . import spostare_non_buttare  # chi ha detto «spostali» non ha detto «buttali»
 from . import file_divisi  # piu' file scritti in un nome solo
 from . import lettera_mancante  # un nome copiato dai documenti con una lettera in meno
 from . import gia_nel_foglio, recapiti_inventati  # «questa riga c'e' gia'» non e' un problema da risolvere; il telefono inventato sotto la firma
@@ -5743,6 +5744,8 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
         if no := quale_file.fermo(stato, azione, a, estranei.chiesto(stato), estranei.intera(stato)):
             return no
         a = in_ordine.la_stessa(stato, azione, in_ordine.con_l_arrivo(stato, azione, a))   # «Bruni Michela» e' «Michela Bruni»
+        if no := spostare_non_buttare.fermo(stato, azione, a, estranei.intera(stato)):   # «spostali in Scaduti», e stava per buttarli (28/12/2026)
+            return no
         a, lasciati, no = entro_quando.nello_spostamento(stato, estranei.intera(stato), azione, a)   # «quelli scaduti spostali in Scaduti», e ci mette anche quelli validi (27/12/2026)
         if no:
             return no

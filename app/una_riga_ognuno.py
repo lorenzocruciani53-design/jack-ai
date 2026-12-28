@@ -179,6 +179,7 @@ def _pari(cella: tuple, campo: dict) -> int | None:
 
 _E_UNA_SCADENZA = re.compile(r"\bscad|\bvalid\w{0,2} fino|\bfino al\b|\bexpir|\bvalid (?:until|thru|through|to)\b|\bgultig bis|\bablauf|\becheance|\bvencim|\bcaduc")   # il nome di una colonna, senza accenti
 
+_TUTTO_COMPRESO = re.compile(r"\b(?:finit|total|compless|tutto compres|ivat[oa]|con (?:l[' ]?)?iva|gesamt|all in)")   # nella colonna «Prezzo finito» 1.190 e' solo la porta, senza montaggio e IVA (AI vera, 28/12/2026)
 _E_UN_PREZZO = re.compile(r"\b(?:prezz|cost|total|import|spes|price|amount|preis|prix|prec|valor)")
 
 
@@ -450,7 +451,7 @@ def guarda(stato: dict, chiesto: str, righe: list[list], cima: int, fine: int, o
             if j not in prese[k] or celle[i][j][0] in ("", "conto"):
                 continue
             un_nome = tipo[j] == "testo" and all(p[:1].isupper() for p in re.findall(r"[^\W\d_]{3,}", str(dati[i][j])) if liscio(p) not in _LEGANO)
-            if j in di_prezzo and celle[i][j][0] == "numero" and not _ci_sta(celle[i][j], carte[k]) or j in di_nome and celle[i][j][0] == "giorno" and celle[i][j][1] != prese[k][j][0] or tipo[j] == celle[i][j][0] and (tipo[j] == "giorno" or un_nome or di_un_altro(i, j, k)) and not _ci_sta(celle[i][j], carte[k]) and max(posti[j].values()) >= 2 and not (   # un importo no: «1.200 più IVA» l'ha contato l'AI, e nel documento non c'e'
+            if j in di_prezzo and celle[i][j][0] == "numero" and (not _ci_sta(celle[i][j], carte[k]) or _TUTTO_COMPRESO.search(liscio(str(righe[cima][j])[:60])) and ("totale",) in carte[k]["campi"] and _pari(celle[i][j], carte[k]["campi"]["totale",]) == 0) or j in di_nome and celle[i][j][0] == "giorno" and celle[i][j][1] != prese[k][j][0] or tipo[j] == celle[i][j][0] and (tipo[j] == "giorno" or un_nome or di_un_altro(i, j, k)) and not _ci_sta(celle[i][j], carte[k]) and max(posti[j].values()) >= 2 and not (   # un importo no: «1.200 più IVA» l'ha contato l'AI, e nel documento non c'e'
                     un_nome and _pari(celle[i][j], {"testo": prese[k][j][1], "parole": None}) == 1):
                 storte.append((k, dati[i][j], scritta(k, j)))
                 dati[i][j] = storte[-1][2]

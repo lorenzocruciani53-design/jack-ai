@@ -412,6 +412,20 @@ ver(LM.nelle_righe(_prev, _no) is _no, "prezzo o data diversi, un nome accorciat
 _due = {"documenti_letti": {"a.pdf": "INFISSI VERDALBA\nTotale: 1.780,00 euro\nValido fino al 28/02/2027", "b.pdf": "INFISSI VERDANA\nTotale: 1.780,00 euro\nValido fino al 28/02/2027"}}
 ver(LM.nelle_righe(_due, _d2 := [["Infissi Verdalta", 1780, "28/02/2027"]]) is _d2, "due documenti con lo stesso prezzo e la stessa data: non si sceglie", LM.nelle_righe(_due, _d2))
 
+# ---- «spostali in Scaduti», e l'AI li butta; nella colonna «Prezzo finito» il prezzo della sola porta (AI vera, 28/12/2026)
+from app import spostare_non_buttare as SB  # noqa: E402
+_b = {"file": ["offerta_ottobre.pdf"], "cartella": "Documenti/Portoncino"}
+ver(SB.fermo({}, "cestina", _b, CF.PORTONCINO).startswith("NON FATTO") and "«sposta»" in SB.fermo({}, "cestina", _b, CF.PORTONCINO), "chi ha detto di spostare non ha detto di buttare", SB.fermo({}, "cestina", _b, CF.PORTONCINO))
+for _d in ("Sposta le foto in Vacanze e butta i doppioni", "Metti nel cestino i preventivi scaduti", "Elimina i preventivi scaduti e sposta gli altri in Validi", "Cancella offerta_ottobre.pdf", "Togli gli scaduti da lì e mettili via"):
+    ver(SB.fermo({}, "cestina", _b, _d) == "", f"si butta, con la conferma: {_d}", SB.fermo({}, "cestina", _b, _d))
+ver(SB.fermo({"user_message": "sì, va bene"}, "cestina", _b, CF.PORTONCINO) == "" and SB.fermo({}, "sposta", _b, CF.PORTONCINO) == "" and SB.fermo({}, "cestina", _b, "Sposta gli scaduti in Scaduti, non buttarli") != "", "un «sì» a una proposta passa; «non buttarli» no")
+ver("spostare_non_buttare.fermo(stato, azione, a, estranei.intera(stato))" in open("app/ai_router.py", encoding="utf-8").read().split("async def _esegui_file(")[1].split("delicata = azione")[0], "prima della conferma")
+_p = [list(r) for r in _dette]
+_p[1][1], _p[4][1], _p[3][1] = "2.150,00", "1.859,00", "1.190,00"
+_g = UR.guarda(_prev, CF.PORTONCINO, _p, 0, 6, CF.OGGI) or {}
+ver([r[1] for r in _g.get("righe", []) if "PONTELUNGO" in r[0]] == ["1.551,00"], "«Prezzo finito»: il totale, non il prezzo della sola porta", _g.get("righe"))
+ver(not (UR.guarda(_prev, CF.PORTONCINO, [["Ditta", "Prezzo della porta", "Valido fino"], *_p[1:]], 0, 6, CF.OGGI) or {}).get("storte"), "in un'altra colonna di prezzi 1.190 puo' essere giusto")
+
 # ---- «signora Ilaria Moro» e «signora Moro»: la stessa lettera, rifatta con un altro titolo (AI vera, 27/12/2026)
 import datetime as _dt  # noqa: E402
 
