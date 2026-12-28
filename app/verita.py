@@ -88,6 +88,8 @@ _CHIAMATA_SCRITTA = re.compile(r'(?s)\{\s*"(error|comando|percorso|cosa|name|arg
 _CHIAMATA_NON_PARTITA = ("(Controllo automatico di Jack, non dell'utente) La chiamata allo strumento l'hai scritta come testo "
                          "(o con un errore inventato): non e' partita e non e' successo niente. Falla adesso come chiamata "
                          "vera, con argomenti JSON corretti (in JSON una barra \\ si scrive doppia).")
+_PASSO_GIA_FATTO = ("(Controllo automatico di Jack, non dell'utente) Questo passo l'hai gia' fatto, e com'e' andato e' scritto qui sopra: non rifarlo. "
+                    "Se manca ancora qualcosa fai adesso il passo dopo; se hai finito scrivi la risposta per l'utente.")
 
 
 # «Usa `pc_finestre` con `porta_davanti` per ottenere l'elenco»: l'ordine lo da' a se' stesso, e all'utente arriva una frase senza senso (24/12/2026).
@@ -115,8 +117,11 @@ def _ordine_a_se(stato: dict, testo) -> str:
 
 def _chiamata_rotta(stato: dict, msg: dict) -> str:
     """La nota per rifare una chiamata scritta nel testo in un modo che nemmeno testo_interno.py sa leggere: li' non e' partito
-    niente, e nella risposta non si vede. Con _annuncia_e_si_ferma, al massimo due volte per richiesta."""
-    if stato.get("spinta_annuncio", 0) >= 2 or not (nota := _CHIAMATA_NON_PARTITA if msg.get("chiamata_rotta") else _ordine_a_se(stato, msg.get("content"))):
+    niente, e nella risposta non si vede. Al massimo quattro volte per richiesta."""
+    if msg.get("chiamata_rotta") and stato.get("chiamate_rotte", 0) < 4:   # il conto e' suo: in un lavoro lungo un'AI che sbaglia a chiamare lo fa piu' di due volte
+        stato["chiamate_rotte"] = stato.get("chiamate_rotte", 0) + 1
+        return _PASSO_GIA_FATTO if msg["chiamata_rotta"] == "fatta" else _CHIAMATA_NON_PARTITA
+    if stato.get("spinta_annuncio", 0) >= 2 or not (nota := _ordine_a_se(stato, msg.get("content"))):
         return ""
     stato["spinta_annuncio"] = stato.get("spinta_annuncio", 0) + 1
     return nota

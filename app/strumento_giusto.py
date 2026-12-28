@@ -60,6 +60,9 @@ _ALTRI_NOMI = {
     "file": "files percorso percorsi path paths filename filenames file_name file_path nome_file nome_del_file elenco_file file_da_spostare documento documenti",
     "cartella": "folder dir directory cartella_origine origine source_folder percorso_cartella posizione",
     "cerca": "query search trova da_cercare testo_da_cercare parole_da_cercare old_text testo_vecchio vecchio_testo testo_attuale",
+    # «pc_browser_apri» con «cosa»: "ucicinemas.it" e «browser»: "chrome", che sono i dati di pc_apri: mancava l'indirizzo, e il sito non si apriva (28/12/2026)
+    "url": "cosa sito indirizzo link pagina website site address web_address indirizzo_web indirizzo_sito sito_web pagina_web url_sito site_url uri href page dove",
+    "query": "cerca ricerca parole parole_chiave keywords keyword q search_query testo_ricerca domanda argomento",
     "quale": "riga row quale_riga riga_da_cambiare", "valore": "value nuovo_valore valore_nuovo new_value", "colonna": "column nome_della_colonna campo_colonna", "righe": "rows dati_righe nuove_righe",
 }
 _ALTRI_NOMI = {altro: giusto for giusto, altri in _ALTRI_NOMI.items() for altro in altri.split()}
@@ -85,6 +88,10 @@ def _con_le_frecce(a: dict) -> dict:
         return a
     coppie = [(m[1], m[2].strip()) for m in coppie if not _RESTA_COSI.match(m[2]) and m[1].strip() != m[2].strip()]
     return {**a, "file": [x for x, _y in coppie], "nomi": [re.split(r"[\\/]", y)[-1] for _x, y in coppie]} if coppie else a
+
+
+# Dati che un'AI aggiunge di suo e che non cambiano niente: se lo strumento non li ha, si lasciano cadere. Il browser lo sceglie Jack, o l'utente che lo nomina.
+_DI_TROPPO = frozenset("browser navigatore timeout attesa wait nuova_scheda new_tab tab headless in_background lingua language id tool_call_id".split())
 
 
 def _per_l_azione(suoi: dict, a: dict) -> dict:
@@ -113,7 +120,7 @@ def _al_suo_posto(dato: dict, valore):
 
 def _con_l_altro_nome(suoi: dict, a: dict) -> dict:
     for k in [k for k, v in a.items() if k not in suoi and k not in _DI_TUTTI and _pieno(v)]:
-        giusto = _ALTRI_NOMI.get(re.sub(r"[\s-]+", "_", str(k).strip().lower()))
+        giusto = "numero" if _IL_SUO_NOME.match(str(k)) and "numero" in suoi and re.fullmatch(r"\d{1,4}", str(a[k]).strip()) else _ALTRI_NOMI.get(re.sub(r"[\s-]+", "_", str(k).strip().lower()))   # «elemento»: 12 e' il numero, non il nome
         if giusto in suoi and not _pieno(a.get(giusto)) and (v := _al_suo_posto(suoi[giusto], a[k])) is not None:
             a = {**{q: w for q, w in a.items() if q != k}, giusto: v}
     return a
@@ -240,7 +247,7 @@ def argomenti(t: dict, a: dict) -> dict:
     suoi = _dati(t)
     if not isinstance(a, dict) or not suoi:
         return a
-    a = _con_l_altro_nome(suoi, _per_l_azione(suoi, {k: _in_forma(k, suoi[k], v) if k in suoi else v for k, v in a.items()}))
+    a = _con_l_altro_nome(suoi, _per_l_azione(suoi, {k: _in_forma(k, suoi[k], v) if k in suoi else v for k, v in a.items() if k in suoi or str(k).lower() not in _DI_TROPPO or len(a) == 1}))
     if any(k not in suoi and k not in _DI_TUTTI for k in a):
         a = chiavi(a, {**suoi, **dict.fromkeys(_DI_TUTTI)})
     estranei = [k for k, v in a.items() if k not in suoi and k not in _DI_TUTTI and _pieno(v)]

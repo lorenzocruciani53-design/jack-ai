@@ -364,7 +364,7 @@ for t in ("Chiama l'indirizzo con il parametro giusto (azione=elimina).", "Gli s
 # la chiamata giusta scritta nel testo, e sotto «ora il file contiene tutto»: non era partito niente (26/12/2026)
 COPIA = {"azione": "copia", "file": ["Documenti/Nonno/Copie/ricordi 17 dicembre.txt"], "in": "ricordi.txt", "sostituisci": True}
 COPIE = [strumento("pc_file_cambia", ["azione"], azione="string", file="array", sostituisci="boolean", **{"in": "string"})]
-for testo, parte in ((f"_pc_file_cambia{json.dumps(COPIA)}_\n\nIl file `ricordi.txt` ora contiene tutti e dieci i capitoli.", True), (f"Ecco:\n\n`pc_file_cambia {json.dumps(COPIA)}`\n\nFatto!", True), (f"**pc_file_cambia** {json.dumps(COPIA)}", False),
+for testo, parte in ((f"_pc_file_cambia{json.dumps(COPIA)}_\n\nIl file `ricordi.txt` ora contiene tutti e dieci i capitoli.", True), (f"Ecco:\n\n`pc_file_cambia {json.dumps(COPIA)}`\n\nFatto!", True), (f"**pc_file_cambia** {json.dumps(COPIA)}", True),
                      (f"pc_file_cambia {json.dumps(COPIA)}\n\nVuoi che lo faccia?", False), (f"Si fa con pc_file_cambia {json.dumps(COPIA)}.", False), ('pc_file_cambia {"azione": "copia", "colore": "rosso"}\nFatto.', False), ("pc_file_cambia {rotto\nFatto.", False),
                      (f"pc_altro {json.dumps(COPIA)}\nFatto.", False)):
     m = {"content": testo}

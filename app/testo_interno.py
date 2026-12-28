@@ -9,6 +9,8 @@ accorge. Qui:
 - si toglie anche il ragionamento a voce alta in cima alla risposta («L'utente è vegetariano, proporrei…»);
 - e le scuse a un controllo di Jack, che l'utente non ha mai visto («Hai ragione, mi scuso. Ho solo scritto…», 24/12/2026);
 - a chi legge si da' del tu: «Il contratto è aperto. L'utente può leggerlo sul PC» diventa «Puoi leggerlo sul PC»;
+- le chiamate scritte in un modo tutto loro («funzione: … parametri: …») le legge chiamate_scritte.py: partono, o si rifanno, ma in chat
+  non arrivano mai;
 - via anche le istruzioni che l'app da' a Jack insieme a un risultato, se le ricopia all'utente («Non scrivere link.»);
 - e gli appunti in inglese che la riserva piu' piccola ogni tanto lascia davanti alla risposta, in una chat in italiano
   («The son is 22, so… Let's produce final answer. Sì, è ancora…», terzo giro d'esame, 24/12/2026);
@@ -23,10 +25,10 @@ import re
 import secrets
 import unicodedata
 
-from . import formato
+from . import chiamate_scritte, formato, strumento_giusto
 
 # Come comincia una chiamata scritta nel testo, in tutti i formati delle AI che usa Jack (e dei loro parenti).
-INIZI = ("<tool_call>", "<|tool_call>", "<|tool_call|>", "<|tool_calls", "<tool_calls>", "<|tool_call_start|>", "<function=", "<function_call>",
+INIZI = ("<function_calls>", "<tool_call>", "<|tool_call>", "<|tool_call|>", "<|tool_calls", "<tool_calls>", "<|tool_call_start|>", "<function=", "<function_call>",
          "<|function_call", "<start_function_call>", "<invoke name=", "[TOOL_CALLS]", "<|python_tag|>", "<|channel|>commentary", "to=functions.",
          "<｜tool", "```tool_code", "```tool_call")
 _INIZIO = re.compile("|".join(re.escape(i) for i in sorted(INIZI, key=len, reverse=True)))
@@ -455,10 +457,25 @@ def da_mostrare(messages, testo):
         return testo
     chiesto = next((m["content"] for m in reversed(messages or ()) if isinstance(m, dict) and m.get("role") == "user" and isinstance(m.get("content"), str)
                     and not _NOTA.match(m["content"])), "").split(_TAPPA, 1)[0]
-    testo = senza_note_copiate(messages, senza_note_del_pc(_senza_parole_sue(testo)))
+    testo = senza_note_copiate(messages, senza_note_del_pc(_senza_parole_sue(senza_chiamate(messages, testo))))
     testo = senza_la_domanda(senza_se(_non_a_chi_controlla(messages, senza_scuse(testo) if _dopo_un_controllo(messages) else testo), chiesto), chiesto)
     testo = senza_ordini(messages, senza_quaderno(senza_eco(senza_quella_di_prima(testo) if _fermata_prima(messages) else testo, chiesto), chiesto), chiesto).replace("compare sotto la tua risposta", "è qui sotto")
     return del_tu(messages, senza_etichetta(senza_arnesi(testo, chiesto, _usati(_di_adesso(messages, chiesto))), chiesto), chiesto)
+
+
+def senza_chiamate(messages, testo):
+    """Quello che resta per l'utente, tolte le chiamate scritte come testo. "" = c'erano solo quelle: la risposta va rifatta."""
+    return testo if not isinstance(testo, str) or chiamate_scritte.ne_parla(messages) else chiamate_scritte.togli(testo)
+
+
+_NON_FINITO = "Non ho finito quello che mi avevi chiesto."
+
+
+def storia_pulita(history: list[dict]) -> list[dict]:
+    """Le risposte di prima senza le chiamate rimaste scritte in chat: rileggendole, l'AI le riscrive uguali invece di lavorare."""
+    if not any(m.get("role") == "assistant" and isinstance(m.get("content"), str) and chiamate_scritte.trova(m["content"]) for m in history) or chiamate_scritte.ne_parla(history):
+        return history
+    return [{**m, "content": chiamate_scritte.togli(m["content"]) or _NON_FINITO} if m.get("role") == "assistant" and isinstance(m.get("content"), str) else m for m in history]
 
 
 def _in_sospeso(testo: str) -> int:
@@ -487,6 +504,12 @@ class Filtro:
         self.dal_modulo: bool | None = None      # comincia ragionando sulla forma della risposta
         self.mostrato: list[str] = []
         self.coda, self.recinti = "", 0   # per sapere se si e' dentro un blocco di codice
+        self.noti = chiamate_scritte.NOMI | set(_schemi(self.tools))
+        self.guarda = bool(risposta or self.tools) and not chiamate_scritte.ne_parla(self.messages) and not self._se_ne_parla()   # anche le chiamate scritte a modo suo («funzione: …»)
+        self.tenuto: list[str] = []   # da qui in poi sembra una di quelle: si decide alla fine
+        self.guasta = ""              # "rotta": ce n'era una, e non si puo' fare. "fatta": c'e' solo un passo gia' fatto
+        self.inventata = False        # …e tutta la risposta e' quella
+        self.partita = False
 
     def metti(self, pezzo: str) -> str:
         if not pezzo:
@@ -494,6 +517,9 @@ class Filtro:
         if self.dentro:
             self.scritta.append(pezzo)
             self.finita = self.finita or bool(_INVENTA_IL_RISULTATO.search("".join(self.scritta[-8:])))
+            return ""
+        if self.tenuto:
+            self.tenuto.append(pezzo)
             return ""
         self.attesa += pezzo
         if self.in_testa and self._ragiona():
@@ -508,11 +534,23 @@ class Filtro:
             self.dentro, self.scritta, self.attesa = True, [self.attesa[m.start():]], ""
             return fuori + self._dice(prima.rstrip())
         n = len(self.attesa) - _in_sospeso(self.attesa)
+        if self.guarda and self.recinti % 2 == 0:
+            davanti = "" if not self.coda or self.coda.endswith("\n") else "."   # a meta' di una riga non ne comincia nessuna
+            if (i := chiamate_scritte.comincia(davanti + self.attesa, self.noti)) >= 0:
+                i = max(i - len(davanti), 0)
+                self.tenuto, prima, self.attesa = [self.attesa[i:]], self.attesa[:i], ""
+                return fuori + self._dice(prima)
+            n = min(n, max(len(self.attesa) - chiamate_scritte.in_forse(davanti + self.attesa, self.noti), 0))
         pronto, self.attesa = self.attesa[:n], self.attesa[n:]
         return fuori + self._dice(pronto)
 
     def fine(self) -> str:
-        resto, self.attesa = self.attesa, ""
+        resto, self.attesa = "".join(self.tenuto) + self.attesa, ""
+        if self.tenuto:
+            self.tenuto = []
+            self.mostrato.append(resto)
+            self.partita = bool(self.chiamate())
+            return "" if self.partita else chiamate_scritte.togli(resto, self.noti)
         if self.scuse and self.in_testa:
             resto = senza_scuse(resto)
         if self.dentro or self.in_testa and _APRE_CON_L_UTENTE.match(resto) and _FA_UN_PIANO.search(resto) and not self._parla_di_utenti():
@@ -523,6 +561,21 @@ class Filtro:
 
     def chiamate(self) -> list[dict]:
         """Le chiamate scritte nel testo, nel formato di sempre. [] se non ce n'e' o non si leggono."""
+        return self._chiamate() or self._a_modo_suo()
+
+    def _a_modo_suo(self) -> list[dict]:
+        """«funzione: pc_browser_apri / parametri: / cosa: ucicinemas.it» (28/12/2026), e tutte le altre forme."""
+        if self.dentro or not self.guarda:
+            return []
+        schemi = _schemi(self.tools)
+        testo = "".join(self.mostrato)
+        fare, self.guasta = chiamate_scritte.da_fare(testo, schemi, self.messages, [(n, _json(a) or {}) for n, a in _gia_fatte(self.messages)])
+        if not fare and not self.guasta and self.tools and (detta := chiamate_scritte.sconosciuta(testo, self.messages)):   # «open_url» non esiste, ma si capisce che e' pc_browser_apri
+            fare = [giusta] if (giusta := strumento_giusto.correggi(*detta, self.tools)) else []
+            self.inventata, self.guasta = not fare, "" if fare else "rotta"
+        return [c for n, a in fare if (c := _chiamata(n, a, schemi))]
+
+    def _chiamate(self) -> list[dict]:
         if not self.tools:
             return []
         if self.dentro:
@@ -667,13 +720,20 @@ def aggiungi(messaggio: dict, f: Filtro, tagliata: bool = False) -> None:
     """Le chiamate trovate dal filtro dentro il messaggio, se il servizio non le ha gia' lette lui. tagliata: la risposta e' finita
     per lunghezza, quindi forse a meta' della chiamata: non parte."""
     if messaggio.get("tool_calls"):
+        if f.guarda and isinstance(messaggio.get("content"), str):
+            messaggio["content"] = chiamate_scritte.togli(messaggio["content"], f.noti).strip()   # quello che dice intanto si vede fra i passaggi
         return
     if chiamate := [] if tagliata else f.chiamate():
         messaggio["tool_calls"] = chiamate
         if not f.dentro:
             messaggio["content"] = None
-    elif f.dentro:
-        messaggio["chiamata_rotta"] = True
+        return
+    if f.dentro or f.guasta or tagliata and f.partita:
+        messaggio["chiamata_rotta"] = "fatta" if f.guasta == "fatta" and not tagliata else True
+    if f.inventata:
+        messaggio["content"] = ""
+    if f.guarda and isinstance(messaggio.get("content"), str):
+        messaggio["content"] = chiamate_scritte.togli(messaggio["content"], f.noti)   # quella che non e' partita, in chat non ci resta
 
 
 # ------------------------------------------------------------------------------------------------ leggere una chiamata

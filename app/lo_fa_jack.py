@@ -12,7 +12,7 @@ from __future__ import annotations
 import json
 import re
 
-from . import al_posto_suo, azioni_pc, estranei, guida, guida_strade, lavoro_pc, pc_pagina
+from . import al_posto_suo, azioni_pc, chiamate_scritte, estranei, guida, guida_strade, lavoro_pc, pc_pagina
 
 VOLTE = 2          # quante volte, in una richiesta, si rimanda indietro la risposta
 _I = re.IGNORECASE
@@ -455,9 +455,26 @@ def _incantata(stato: dict, risposta) -> str:
             f"«{_detto(stato)}»: rispondi adesso con quello che hai letto qui sopra, una volta sola. Se ti manca un pezzo, leggi prima la pagina che lo dice.")
 
 
+# «Che film danno stasera?», e come risposta un pezzo di programma che apre il sito: per chi legge non e' successo niente (28/12/2026).
+_RIQUADRO = re.compile(r"```(?!\s*(?:scelta|suggerimenti|mermaid)\b).*?(?:```|\Z)", re.S)
+_CODICE = ("(Controllo automatico di Jack, non dell'utente) Hai scritto del codice, e l'utente voleva il risultato: «{chiesto}». Nel browser ci lavori tu, con gli strumenti: pc_browser_apri, pc_browser_clicca, pc_browser_scrivi, "
+           "pc_browser_leggi. Vai avanti adesso da dove sei, e poi rispondi col risultato, senza codice.")
+
+
+def _solo_codice(stato: dict, risposta) -> str:
+    """In un lavoro nel browser la risposta e' un riquadro di codice e poco altro."""
+    if not isinstance(risposta, str) or "```" not in risposta or stato.get("solo_codice") or not _vale(stato) or _aspetta_lui(stato):
+        return ""
+    chiesto, fuori = estranei.chiesto(stato), _RIQUADRO.sub(" ", risposta)
+    if fuori == risposta or len(" ".join(fuori.split())) > 220 or _UN_DATO.search(fuori) or "?" in fuori or chiamate_scritte.VUOLE_CODICE.search(_scelto_da_lui(stato)) or lavoro_pc._CODICE.search(chiesto) or not (_nel_browser(stato) or sul_web(chiesto)):
+        return ""
+    stato["solo_codice"] = True
+    return _CODICE.format(chiesto=_detto(stato))
+
+
 def manca(stato: dict, risposta) -> str:
     """Prima che la risposta arrivi all'utente: la nota per farlo adesso, "" se va bene cosi'."""
-    if nota := _incantata(stato, risposta) or da_leggere(stato, risposta) or _da_compilare(stato, risposta) or _cerca_lui(stato, risposta):
+    if nota := _incantata(stato, risposta) or _solo_codice(stato, risposta) or da_leggere(stato, risposta) or _da_compilare(stato, risposta) or _cerca_lui(stato, risposta):
         return nota
     if not isinstance(risposta, str) or stato.get("lo_fa_jack", 0) >= VOLTE or not _vale(stato) or _aspetta_lui(stato) or not (frasi := lasciate(stato, risposta)):
         return ""

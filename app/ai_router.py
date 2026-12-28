@@ -1637,6 +1637,7 @@ def compatta_storia(history: list[dict]) -> list[dict]:
     def lungo(m: dict) -> int:
         return len(m["content"]) if isinstance(m.get("content"), str) else 500
 
+    history = testo_interno.storia_pulita(history)
     if sum(map(lungo, history)) <= STORIA_MASSIMA:
         return history
     vecchi, recenti = history[:-_INTERI], history[-_INTERI:]
@@ -3974,7 +3975,7 @@ async def chat_completion(
             _evento("reset")
             msg, stato["nota_dopo"] = al_posto_suo.messaggio(stato, fai), file_di_code.nota(stato, fai)
     if supporta_tool and not msg.get("tool_calls"):
-        rotta = _chiamata_rotta(stato, msg)
+        rotta = _da_rifare(stato, msg)
         file_mai_fatto = "" if rotta else file_di_code.manca(stato, msg.get("content"))
         passo = rotta or _annuncia_e_si_ferma(stato, msg.get("content")) or _mandato_a_parole(stato, msg.get("content"))
         nota_prima = (file_mai_fatto if file_mai_fatto else file_di_code.a_parole(stato) or lo_fa_jack.manca(stato, msg.get("content")) or _NON_L_HAI_FATTO if _fatto_a_parole(stato, msg.get("content")) else   # «non posso guardare sul sito, vai tu»: prima di tutto ci va lui (28/12/2026)
@@ -4090,6 +4091,14 @@ MAX_GIRI_LAVORO = 25
 MAX_GIRI_PROFONDO = 10
 # Dopo due passi falliti di fila si passa a un modello piu' grande (piu' lento, ma ragiona meglio).
 MODELLO_FORTE = MODELLI_ALTERNATIVI[0]
+
+
+def _da_rifare(stato: dict, msg: dict) -> str:
+    """La nota per una chiamata scritta come testo e non partita: chi l'ha scritta cosi' la riscriverebbe uguale, quindi la rifa' un'altra AI."""
+    nota = _chiamata_rotta(stato, msg)
+    if nota and msg.get("chiamata_rotta"):
+        _tocca_a_un_altra(stato, mai_lei=True)
+    return nota
 
 
 def _commento(stato: dict, msg: dict) -> None:
@@ -4490,12 +4499,12 @@ def _riga_onesta(stato: dict, testo: str) -> tuple[str, bool]:
 async def _chiudi_tappa(stato: dict, msg: dict, usa_tools: bool = True) -> bool:
     """La risposta con cui l'AI chiude la tappa di adesso. True = si va avanti (con la stessa, se l'ha lasciata a vuoto, o con la prossima); False = adesso si risponde all'utente."""
     t, messages, quaderno = stato["tappe"], stato["messages"], stato["quaderno"]
-    testo = "" if ragionamento.e_segnale(msg.get("content")) else str(msg.get("content") or "").strip()
+    testo = "" if ragionamento.e_segnale(msg.get("content")) else str(testo_interno.senza_chiamate(messages, msg.get("content")) or "").strip()
     if not testo:   # ha lavorato e non ha detto com'e' andata: una volta sola, e a un'altra
         messages.append({"role": "user", "content": tappe.COM_E_ANDATA})
         _tocca_a_un_altra(stato)
         try:
-            testo = str((await _chiama_con_riserve(messages, stato["model"], tools=None))["choices"][0]["message"].get("content") or "").strip()
+            testo = str(testo_interno.senza_chiamate(messages, (await _chiama_con_riserve(messages, stato["model"], tools=None))["choices"][0]["message"].get("content")) or "").strip()
         except AIRouterError:
             testo = ""
         testo = "" if ragionamento.e_segnale(testo) else testo
@@ -4671,7 +4680,7 @@ async def _prosegui(stato: dict) -> dict:
             return _racconta_le_tappe(stato)
         if usa_tools and (li := un_file_per_riga.da_rileggere(stato)):   # «ho fatto tutti i cartellini»: contano quelli che ci sono davvero, anche scritti dal prompt dei comandi
             un_file_per_riga.riletta(stato, await _cartella_adesso(stato, li))
-        passo = (_chiamata_rotta(stato, msg) or file_di_code.manca(stato, msg.get("content"))
+        passo = (_da_rifare(stato, msg) or file_di_code.manca(stato, msg.get("content"))
                  or mai_cominciato.spiega(stato, msg.get("content")) or _annuncia_e_si_ferma(stato, msg.get("content")) or _lasciato_a_meta(stato, msg.get("content"))
                  or _mandato_a_parole(stato, msg.get("content")) or controllo_finale.rinnega(stato, msg.get("content")) or lo_fa_jack.da_leggere(stato, msg.get("content")) or orari_letti.manca(stato, msg.get("content")) or classi_lette.manca(stato, msg.get("content")) or fine_lavoro.manca(stato, msg.get("content")) or lo_fa_jack.manca(stato, msg.get("content")) or giorno_giusto.manca(stato, msg.get("content"))
                  or _azione_inventata(stato, msg.get("content")) or fine_lavoro.per_ultimo(stato, msg.get("content")) or mai_cominciato.annuncera(stato, msg.get("content")) or await _secondo_sguardo(stato, msg.get("content")) if usa_tools else "")
@@ -9311,6 +9320,10 @@ async def _non_c_e(stato: dict, nomi: list[str]) -> str:
     return ""
 
 
+_SCRIVI_ADESSO = ("(Controllo automatico di Jack, non dell'utente) Adesso niente strumenti: scrivi la risposta per l'utente, con parole tue, usando quello che hai letto qui sopra. Se un pezzo manca dillo in una frase, "
+                  "senza inventarlo.")
+
+
 async def _finale(stato: dict, msg: dict) -> dict:
     _ricorda_chi_ha_risposto(stato.get("conv_id") or "")
     documento_detto.ricorda(stato)
@@ -9318,7 +9331,7 @@ async def _finale(stato: dict, msg: dict) -> dict:
         asyncio.create_task(fine_schermo(stato["username"], stato.get("conv_id") or ""))
     _mostra_da_solo(stato)
     messages = stato["messages"]
-    content = msg.get("content")
+    content = testo_interno.senza_chiamate(messages, msg.get("content"))   # «funzione: pc_browser_apri…» non e' una risposta (28/12/2026)
     if ragionamento.e_segnale(content):
         content = None  # il segnale interno non arriva mai all'utente
     if content and si_presenta_a_vuoto(correggi_identita(content), stato.get("chiesto")):
@@ -9329,13 +9342,17 @@ async def _finale(stato: dict, msg: dict) -> dict:
         # ricerca web non riuscita) il modello non produca un testo finale: un
         # secondo tentativo con un promemoria esplicito di solito basta a fargli
         # rispondere comunque con quello che sa, invece di bloccarsi.
-        messages.append({"role": "user", "content": "Rispondi comunque con qualcosa di utile, anche solo con quello che sai già."})
-        _tocca_a_un_altra(stato)
-        try:
-            data = await _chiama_con_riserve(messages, stato["model"], tools=None)
-            content = data["choices"][0]["message"].get("content")
-        except AIRouterError:
-            content = None
+        messages.append({"role": "user", "content": _SCRIVI_ADESSO if stato.get("letti_pc") else "Rispondi comunque con qualcosa di utile, anche solo con quello che sai già."})
+        for volta in range(2):   # chi scrive le chiamate come testo lo fa anche senza strumenti: allora prova un'altra ancora
+            _tocca_a_un_altra(stato, mai_lei=bool(volta or msg.get("chiamata_rotta")))
+            try:
+                detto = (await _chiama_con_riserve(messages, stato["model"], tools=None))["choices"][0]["message"].get("content")
+            except AIRouterError:
+                content = None
+                break
+            if (content := testo_interno.senza_chiamate(messages, detto)) or not detto:
+                break
+        content = content or stato.get("bozza")   # quello che aveva gia' trovato vale piu' di «puoi riprovare?»
         if ragionamento.e_segnale(content):
             content = None
 
