@@ -158,6 +158,7 @@ from . import entro_quando, ordine_chiesto  # «quelli che scadono entro il 31 m
 from . import una_riga_ognuno  # sette attestati letti, e nel foglio cinque righe
 from . import nomi_colonne  # «prezzo_finan» in cima a un foglio nuovo
 from . import copie_inutili, mai_spostati  # lo stesso file scritto sei volte; «li ho spostati», e sono ancora tutti li'
+from . import foglio_dai_documenti  # «la ditta, il prezzo finito e fino a quando vale»: le righe le scrive l'app
 from . import segnaposto_pieni  # i dati della ditta che costa meno, al posto di «[NOME_DITTA]»
 from . import spostare_non_buttare  # chi ha detto «spostali» non ha detto «buttali»
 from . import file_divisi  # piu' file scritti in un nome solo
@@ -5861,6 +5862,8 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
         if senza.startswith("NON "):
             return senza
         in_piu += senza
+        if no := foglio_dai_documenti.gia_fatto(stato, estranei.intera(stato), a, False):
+            return no
         if no := chi_costa_meno.non_riordina(stato, a):   # era gia' dal meno caro al piu' caro, e lo rimetteva in ordine alfabetico (27/12/2026)
             return no
         a, tolte, no = entro_quando.righe_di_troppo(stato, estranei.intera(stato), a)   # la riga del preventivo scaduto, in un foglio di quelli validi (27/12/2026)
@@ -6394,7 +6397,7 @@ async def _leggi_documenti(stato: dict, esito: dict, argomenti: dict, pc: dict |
     chiesto = estranei.intera(stato)
     return ((f"{len(pezzi)} documenti, letti adesso uno per uno:\n\n" if len(pezzi) > 1 else "") + "\n\n".join(pezzi) + (f"\n\nNON letti {len(no)}: " + " ".join(no) if no else "") + "\n"
             + colonna_si_no.nota(stato, chiesto, interi) + righe_adatte.nota(stato, chiesto, {k: v for k, v in interi.items() if k not in {str(d.get("dove") or "") for d in tutti if d.get("a_meta")}}) + giorno_per_giorno.nota(stato, chiesto) + ora_nella_riga.nota(stato, [str(d.get("dove") or "") for d in tutti], documento_detto.parole_sue(stato)) + dentro_i_documenti.in_ordine_di_data(chiesto, dentro_i_documenti.di_questi(stato, [str(d.get("dove") or "") for d in tutti])) + quale_versione.nota(stato, chiesto, str(tutti[-1].get("dove") or "") if tutti else "") + per_codice.nota(stato, chiesto)
-             + quanto_in_tutto.aggiungi(stato, chiesto, _righe_intere({str(d.get("nome") or f"documento {i}"): d for i, d in enumerate(tutti, 1)}))).rstrip("\n") + totali_insieme.insieme(stato) + ore_contate.insieme(stato, chiesto) + await _pezzi_e_prezzi(stato) + entro_quando.segna(stato, chiesto, list(interi.items())) + await _un_file_per_riga(stato, pc, {str(d.get("dove") or ""): d.get("parole", "") for d in tutti if not d.get("a_meta")}) + estranei.RICORDA
+             + quanto_in_tutto.aggiungi(stato, chiesto, _righe_intere({str(d.get("nome") or f"documento {i}"): d for i, d in enumerate(tutti, 1)}))).rstrip("\n") + totali_insieme.insieme(stato) + ore_contate.insieme(stato, chiesto) + foglio_dai_documenti.nota(stato, chiesto) + await _pezzi_e_prezzi(stato) + entro_quando.segna(stato, chiesto, list(interi.items())) + await _un_file_per_riga(stato, pc, {str(d.get("dove") or ""): d.get("parole", "") for d in tutti if not d.get("a_meta")}) + estranei.RICORDA
 
 
 def _le_ore(stato: dict, d: dict) -> str:
@@ -8938,9 +8941,12 @@ async def _esegui_chiamata(stato: dict, call: dict) -> None:
     elif nome == "crea_file" and str(argomenti.get("formato") or "").strip().lower() in ("testo", "txt", "text") and not _vuole_un_file(stato):
         risposta("Non ha chiesto un file: scrivi il testo nella risposta, dentro un riquadro da copiare.")
     elif nome == "crea_file":
+        if no := foglio_dai_documenti.gia_fatto(stato, estranei.intera(stato), argomenti, True):
+            return risposta(no)
+        argomenti, dell_app = foglio_dai_documenti.al_posto(stato, estranei.intera(stato), argomenti)   # la ditta, il prezzo e la scadenza li legge l'app: con l'AI il foglio usciva giusto due volte su sei (28/12/2026)
         argomenti, messi = segnaposto_pieni.riempi(stato, argomenti, estranei.intera(stato))   # «Spett.le [NOME_DITTA]»: quel nome l'aveva appena letto (28/12/2026)
         argomenti, tolto, no = _ripulito_prima(stato, argomenti)
-        tolto += messi
+        tolto += messi + dell_app
         if no := no or aperti_dall_app.mai_visti(stato) or await _prima_si_legge(stato, None, nome, argomenti):
             return risposta(no)
         if documenti.SINONIMI.get(che := str(argomenti.get("formato") or "").strip().lower().lstrip("."), che) == "excel" and (no := tabelle_scritte.colonne_storte(argomenti, len(stato.get("documenti_letti") or {}) >= 3)):
@@ -8998,6 +9004,7 @@ async def _esegui_chiamata(stato: dict, call: dict) -> None:
                      "tua risposta. Non scrivere link." + await _sul_suo_pc(stato, argomenti, tipo, dati, rifatto=rifatto) + tolto + documenti.formule_da_dire(guai))
             if documenti.SINONIMI.get(che, che) == "excel":
                 chi_costa_meno.segna(stato, argomenti, estranei.intera(stato))
+                foglio_dai_documenti.nato(stato, next((str(n) for n in reversed(list(stato.get("messi_sul_pc") or ())) if str(n).lower().endswith(".xlsx")), ""))
         except ValueError as exc:
             risposta(f"Non sono riuscito a creare il file: {exc}")
     elif nome == "registra_nel_registro":

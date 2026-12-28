@@ -470,6 +470,33 @@ ver(_a_chi("Gentile Serramenti Pontelungo,\naccetto il preventivo n. 2231, 1.551
 _src = open("app/ai_router.py", encoding="utf-8").read()
 ver(0 < _src.find("segnaposto_pieni.quanto_chiedono(") < _src.find("chi_costa_meno.a_chi("), "prima i prezzi, poi il controllo")
 
+# ---- il foglio dei preventivi lo compila l'app (con l'AI usciva giusto due volte su sei, 28/12/2026)
+from app import foglio_dai_documenti as FD5  # noqa: E402
+_giusto = [["Ditta", "Prezzo finito", "Valido fino al"], ["Serramenti Pontelungo", "1.551,00", "31/03/2027"], ["Serramenti Acquachiara", "1.620,00", "31/03/2027"], ["Infissi Verdalba", "1.780,00", "28/02/2027"],
+           ["Falegnameria Tre Querce", "1.859,00", "15/03/2027"], ["Officina Ferro Antico", "2.150,00", "28/02/2027"]]
+ver(FD5.componi(_s, CF.PORTONCINO, CF.OGGI) == _giusto, "solo quelli validi, dal meno caro, coi dati dei documenti", FD5.componi(_s, CF.PORTONCINO, CF.OGGI))
+_q = "Nella cartella Portoncino ci sono i preventivi. "
+for _d, _n in (("Fammi un foglio Excel con la ditta, il prezzo e la scadenza.", 8), ("Fammi un foglio Excel con ditta, numero del preventivo e prezzo totale, in ordine di prezzo", 8), ("Fammi una tabella Excel: ditta, prezzo finito, scadenza, dal più caro al meno caro", 8),
+               ("Fammi un foglio Excel con la ditta, il materiale e il prezzo", 0), ("Fammi un foglio Excel con la ditta e il prezzo dei tre meno cari", 0), ("Fammi un foglio Excel con la ditta, il prezzo, la scadenza. Aggiungi anche il telefono.", 0),
+               ("Fammi un foglio Excel coi preventivi", 0), ("Fammi un foglio Excel con la ditta, il prezzo senza IVA e la scadenza", 0), ("Fammi un foglio Excel con la ditta e lo sconto", 0)):
+    ver(len(FD5.componi(_s, _q + _d, CF.OGGI) or []) == _n, f"{'lo compila' if _n else 'lascia fare a Jack'}: {_d}", FD5.componi(_s, _q + _d, CF.OGGI))
+ver(FD5.componi(_x, CF.PORTONCINO, CF.OGGI) is None and FD5.componi({"documenti_letti": {f"Documenti/Attestati/{n}": t for n, t in CF.ATTESTATI.items()}}, CF.ATTESTATI_CHIESTO, CF.OGGI) is None, "un prezzo non si legge, o sono attestati: non si inventa")
+_u = {**_s, "documenti_letti": {d: "STUDIO VERDOLINI\n" + t for d, t in _s["documenti_letti"].items()}}
+ver(FD5.componi(_u, CF.PORTONCINO, CF.OGGI) is None, "in cima c'e' sempre lo stesso nome: non e' la ditta")
+_z = dict(_s)
+_a, _n2 = FD5.al_posto(_z, CF.PORTONCINO, {"formato": "excel", "titolo": "Preventivi", "sezioni": [{"testo": "1. PREV_88.pdf - 2.150,00"}], "tabella": ["Ditta"]}, CF.OGGI)
+ver(_a["fogli"][0]["righe"] == _giusto and "sezioni" not in _a and "tabella" not in _a and _a["titolo"] == "Preventivi" and "finito" in _n2, "qualunque cosa mandi l'AI", _a)
+FD5.nato(_z, "Documenti/Portoncino/Preventivi.xlsx")
+ver(FD5.gia_fatto(_z, CF.PORTONCINO, {"formato": "excel", "titolo": "Un altro"}, True, CF.OGGI).startswith("GIA'") and FD5.gia_fatto(_z, CF.PORTONCINO, {"che": "ordina", "file": "Documenti/Portoncino/Preventivi.xlsx"}, False, CF.OGGI)
+    and not FD5.gia_fatto(_z, CF.PORTONCINO, {"che": "guarda", "file": "Preventivi.xlsx"}, False, CF.OGGI) and not FD5.gia_fatto(_z, CF.PORTONCINO, {"che": "aggiungi", "file": "spese.xlsx"}, False, CF.OGGI)
+    and not FD5.gia_fatto(_z, CF.PORTONCINO, {"formato": "word"}, True, CF.OGGI) and not FD5.gia_fatto(dict(_s), CF.PORTONCINO, {"formato": "excel"}, True, CF.OGGI), "nato giusto: non lo rifa', e il resto va")
+ver("5 righe" in FD5.nota(_s, CF.PORTONCINO, CF.OGGI) and FD5.nota(_s, "Quali sono scaduti?", CF.OGGI) == "", "e l'AI lo sa subito")
+
+_meta = {**_s, "documenti_letti": {d: t for d, t in _s["documenti_letti"].items() if "scansione4" not in d}, "mai_aperti": {"Documenti/Portoncino": {"file": list(CF.PREVENTIVI), "aperti": set(), "vuoti": []}}}
+ver(FD5.componi(_meta, CF.PORTONCINO, CF.OGGI) is None and FD5.componi({**_meta, "documenti_letti": _s["documenti_letti"]}, CF.PORTONCINO, CF.OGGI) == _giusto, "uno non l'ha mai aperto nessuno: il foglio a meta' non si fa")
+_riletta = {**_s, "messi_sul_pc": {"Lettera.docx": 1}, "documenti_letti": {**_s["documenti_letti"], "Documenti/Portoncino/Lettera.docx": "ETTORE SALVI\nAccetto il preventivo n. 2231\nTotale: 1.551,00 euro\nValido fino al 31/03/2027"}}
+ver(FD5.componi(_riletta, CF.PORTONCINO, CF.OGGI) == _giusto, "la lettera scritta da Jack non e' un preventivo")
+
 # ---- «signora Ilaria Moro» e «signora Moro»: la stessa lettera, rifatta con un altro titolo (AI vera, 27/12/2026)
 import datetime as _dt  # noqa: E402
 

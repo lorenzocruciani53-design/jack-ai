@@ -259,7 +259,13 @@ ver(not any("Controllo automatico" in str(m.get("content")) for m in volte[-1]) 
 r, volte = C.jack(SOLO_FOGLIO, casa(CF.ATTESTATI, "Attestati"), SBAGLIATO, SBAGLIATO, "Ecco il foglio con tutti i corsi.")
 ver(list(scritto().values()) == [[CF.TESTA_ACERO, *CF.SETTE]] and "Attenzione" not in r["reply"], "la manda sbagliata due volte: le righe le mette l'app", (scritto(), r["reply"][:300]))
 r, volte = C.jack(CF.PORTONCINO, casa(CF.PREVENTIVI, "Portoncino"), [("crea_file", CF.FOGLIO_AMBRA)], [("crea_file", CF.FOGLIO_AMBRA)], "Ho fatto il foglio coi preventivi ancora validi.")
-ver([r2[0] for r2 in next(iter(scritto().values()))[1:]] == ["Serramenti Pontelungo", "Serramenti Acquachiara", "Verdalba", "Falegnameria Tre Querce", "Officina Ferro Antico"], "i cinque preventivi validi, dal meno caro, e «Vedralba» scritto giusto", scritto())
+ver([r2[0] for r2 in next(iter(scritto().values()))[1:]] == ["Serramenti Pontelungo", "Serramenti Acquachiara", "Infissi Verdalba", "Falegnameria Tre Querce", "Officina Ferro Antico"], "i cinque preventivi validi, dal meno caro, e «Vedralba» scritto giusto", scritto())
+# I due fogli storti di un'AI vera (28/12/2026): le frasi al posto delle caselle, e le colonne al posto delle righe. Il foglio lo compila l'app, alla prima
+for come_, storto_ in (("frasi", {"formato": "excel", "titolo": "Preventivi Portoncino", "sezioni": [{"titolo": "Preventivi validi", "testo": "Ecco quelli ordinati dal meno caro al più caro:\n1. PREV_88.pdf - OFFICINA FERRO ANTICO - 2.150,00 euro\n2. preventivo.pdf - INFISSI VERDALBA - 1.780,00 euro"}]}),
+                       ("colonne", {"formato": "excel", "titolo": "Preventivi porta", "tabella": {"Ditta": ["PORTE VERDOLINI", "OFFICINA FERRO ANTICO"], "Prezzo finito": ["1.930,00", "2.150,00"]}}), ("solo il titolo", {"formato": "excel", "titolo": "Preventivi"})):
+    r, volte = C.jack(CF.PORTONCINO, casa(CF.PREVENTIVI, "Portoncino"), [("crea_file", storto_)], *["Ho fatto il foglio coi preventivi ancora validi."] * 6)
+    ver([[x_[0], x_[1]] for x_ in next(iter(scritto().values()), [[0, 0]])[1:]] == [["Serramenti Pontelungo", 1551], ["Serramenti Acquachiara", 1620], ["Infissi Verdalba", 1780], ["Falegnameria Tre Querce", 1859], ["Officina Ferro Antico", 2150]] and len(scritto()) == 1,
+        f"il foglio lo compila l'app: {come_}", (scritto(), r["reply"][:300]))
 r, volte = C.jack(CF.PORTONCINO, casa(SENZA_IVA, "Portoncino"), [("crea_file", CF.FOGLIO_AMBRA)], [("crea_file", CF.FOGLIO_AMBRA)], *["Ecco il foglio coi preventivi ancora validi."] * 6)
 ver("PREV_88.txt" in r["reply"] and "queste righe non ci sono" in r["reply"], "se una riga non si sa scrivere, in fondo alla risposta c'e' chi manca", r["reply"][:900])
 
