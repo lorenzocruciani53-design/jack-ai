@@ -110,6 +110,13 @@ ver("NON SPOSTATI" in no and "nessuno di questi" in no, "insiste, e sono tutti v
 a, nota, no = E.nello_spostamento(s, CF.PORTONCINO, "sposta", {**SPOSTA, "file": ["allegato.pdf", "offerta_ottobre.pdf", "misure vano.pdf"]}, OGGI)
 ver(not no and a["file"] == ["offerta_ottobre.pdf", "misure vano.pdf"] and "«allegato.pdf»" in nota and "dov'era" in nota, "insiste con uno valido in mezzo: quello lo toglie l'app, e il resto si sposta", (a, nota, no))
 s = letti()
+# «a.pdf; b.pdf» in un nome solo: il PC li spostava tutti, e il controllo non li vedeva (AI vera, 28/12/2026)
+from app import file_divisi as FD  # noqa: E402
+_insieme = {**SPOSTA, "file": ["PREV_88.pdf; preventivo.pdf; scansione4.pdf; allegato.pdf; preventivo (1).pdf"]}
+ver(FD.uno_per_uno(_insieme)["file"] == ["PREV_88.pdf", "preventivo.pdf", "scansione4.pdf", "allegato.pdf", "preventivo (1).pdf"], "piu' file in un nome solo si dividono", FD.uno_per_uno(_insieme))
+ver(E.nello_spostamento({**s, "fuori_scadenza_detti": 0}, CF.PORTONCINO, "sposta", FD.uno_per_uno(_insieme), OGGI)[2].startswith("NON SPOSTATI"), "e i preventivi validi non finiscono fra gli scaduti")
+ver(all(FD.uno_per_uno(x) is x for x in ({"file": ["Rossi, Mario.pdf"]}, {"file": "Fattura Verdi S.r.l, gennaio.pdf"}, {"file": ["*.jpg;*.png"]}, {"file": ["a.pdf", "b.pdf"]}, {})), "un nome con la virgola resta uno")
+ver("a = file_divisi.uno_per_uno(a)" in open("app/ai_router.py", encoding="utf-8").read().split("async def _esegui_file(")[1].split("col_nome_vero")[0], "si divide prima di ogni controllo")
 a, nota, no = E.nello_spostamento(s, CF.PORTONCINO, "sposta", {**SPOSTA, "file": ["*.pdf"]}, OGGI)
 a2, nota2, no2 = E.nello_spostamento(s, CF.PORTONCINO, "sposta", {**SPOSTA, "file": ["*.pdf"]}, OGGI)
 ver("NON SPOSTATI" in no and "PREV_88.pdf" in no and "NON SPOSTATI" in no2, "«*.pdf»: si porterebbe via anche i validi, e con l'asterisco non passa mai", (no, no2))

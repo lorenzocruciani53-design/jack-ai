@@ -158,6 +158,7 @@ from . import entro_quando, ordine_chiesto  # «quelli che scadono entro il 31 m
 from . import una_riga_ognuno  # sette attestati letti, e nel foglio cinque righe
 from . import nomi_colonne  # «prezzo_finan» in cima a un foglio nuovo
 from . import copie_inutili, mai_spostati  # lo stesso file scritto sei volte; «li ho spostati», e sono ancora tutti li'
+from . import file_divisi  # piu' file scritti in un nome solo
 from . import lettera_mancante  # un nome copiato dai documenti con una lettera in meno
 from . import gia_nel_foglio, recapiti_inventati  # «questa riga c'e' gia'» non e' un problema da risolvere; il telefono inventato sotto la firma
 from . import per_ognuno  # la stessa cosa per tante voci: aprirle tutte e leggerle, o registrarle una dopo l'altra
@@ -5585,6 +5586,7 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
     a["azione"] = azione = _azione_dei_file(str(a.get("azione") or "").strip().lower().replace(" ", "_"), a)
     if isinstance(a.get("file"), list) and len(a["file"]) == 1 and re.fullmatch(r"\[?\s?\"[^\"\n]{1,200}\"(?:\s{0,3},\s{0,3}\"[^\"\n]{1,200}\"){1,60}\s?\]?", str(a["file"][0])[:9000].strip()):   # «"*.jpg", "*.png"» scritti in un nome solo (26/12/2026)
         a["file"] = re.findall(r"\"([^\"\n]{1,200})\"", str(a["file"][0]))
+    a = file_divisi.uno_per_uno(a)   # «PREV_88.pdf; preventivo.pdf» in un nome solo: il PC li divide e li sposta, e i controlli di qui non li vedevano (28/12/2026)
     # Conta che cosa si fa, non con quale strumento: «pc_file_leggi» con «cestina» passava senza chiedere niente, anche in Pianificazione (24/12/2026).
     nome = "pc_file_leggi" if azione in ("elenca", "cerca", "leggi") or azione == "foglio" and a.get("che") == "guarda" else "pc_file_cambia"
     if azione == "foglio" and (vecchio := _troppo_vecchio(pc, 22)):
