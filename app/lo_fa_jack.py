@@ -160,15 +160,22 @@ _COSA_CERCARE = re.compile(r"\b((?:cerc|ricerc|digit)\w{0,8})\s{1,3}[«\"“][^�
 _LA_CARTA = re.compile(r"(?<!numero della )(?<!foto della )(?<!con la )(?<!la tua )(?<!sulla )\b(?:carta|documento) d'identita(?: elettronica)?\b", _I)
 
 
+# La risposta c'e' gia', coi suoi orari o i suoi prezzi, e propone una cosa in piu': «gli orari di un altro cinema, o i dettagli di uno di questi film?». Va bene cosi': rifarla da capo era tempo perso (28/12/2026).
+_QUALCOSA_IN_PIU = re.compile(r"\b(?:dettagl\w+|scheda|trama|trailer|recension\w+|foto|mappa) (?:di|del|dello|della|su|per) (?:uno|una|un|qualcun\w|quest[ioae]|quel\w*)\b|\bun ?'? ?altr[oa] (?:cinema|giorno|giornata|data|orario|citta|serata|sera|settimana|zona|treno|volo|hotel|film|ricetta)\b|"
+                              r"\b(?:details|trailer) (?:of|for|about) (?:one|any|a)\b|\banother (?:cinema|day|date|time|city|movie|film)\b", _I)
+_UN_DATO = re.compile(r"\b\d{1,2}[:.]\d{2}\b|€|\beuro\b", _I)
+
+
 def lasciate(stato: dict, risposta: str) -> list[str]:
     """Le frasi in cui lascia all'utente quello che puo' fare lui. [] = la risposta va bene."""
     piatta = _liscio(risposta[:12_000])
     a_meta = not _nel_browser(stato) or bool(_NON_CI_E_ARRIVATO.search(piatta) or _DA_VERIFICARE.search(piatta) or azioni_pc.dice_di_non_poter(risposta))
-    fuori, c_e_gia, la_carta = [], len(_voci(risposta)) >= 3, "d'identita" in _scelto_da_lui(stato)
+    fuori, c_e_gia, la_carta = [], len(voci := _voci(risposta)) >= 3, "d'identita" in _scelto_da_lui(stato)
+    coi_dati = sum(bool(_UN_DATO.search(v)) for v in voci) >= 3
     for frase in _frasi(risposta):
         f = _SENZA.sub(" ", _liscio(_COSA_CERCARE.sub(r"\1 ", frase)))
         f = _LA_CARTA.sub(" ", f) if la_carta else f
-        if _SOLO_SUO.search(f) or c_e_gia and _LO_SA_LUI.search(f) and _CHIEDE_QUALE.search(f):
+        if _SOLO_SUO.search(f) or c_e_gia and _LO_SA_LUI.search(f) and _CHIEDE_QUALE.search(f) or coi_dati and _SI_OFFRE.search(f) and _QUALCOSA_IN_PIU.search(f) and not _TOCCA_A_LUI.search(f):
             continue
         if _TOCCA_A_LUI.search(f) and (a_meta or _SOLO_QUELLO.search(f) or _pulsante(stato, frase)) or a_meta and _SI_OFFRE.search(f):
             fuori.append(frase)

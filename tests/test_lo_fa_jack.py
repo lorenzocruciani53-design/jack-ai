@@ -331,5 +331,13 @@ for detta, giusta in (("Non ho potuto eliminare l'annuncio: il sito ha bloccato 
     ver(L.ha_detto_no({}, detta) == detta, "senza un no non si tocca", L.ha_detto_no({}, detta))
 ver(L.ha_detto_no(NO, None) is None and L.ha_detto_no(NO, "bloccato " * 400).startswith("Mi sono fermato"), "niente, o un testo strano")
 
+# ---- la risposta c'e' gia' tutta, e propone una cosa in piu' (28/12/2026)
+s = st("che film danno stasera a Pescara", [("link", "Provincia di Pescara", "")], "mymovies.it")
+CINEMA = ("Il sito non ne elenca altri in città per oggi.\n\n**Multiplex Verdolini**\n- *Salute!* – 20:10, 22:20\n- *Jumanji* – 21:20, 22:40\n- *Dune* – 21:10\n\n{fine}")
+for fine in ("Vuoi che cerchi gli orari di un altro cinema vicino o i dettagli di uno di questi film?", "Se vuoi, cerco un altro giorno."):
+    ver(not L.lasciate(s, CINEMA.format(fine=fine)), f"una proposta in piu' non la fa rifare: {fine[:40]}", L.lasciate(s, CINEMA.format(fine=fine)))
+ver(L.lasciate(s, CINEMA.format(fine="Vuoi che cerchi su un altro sito?")), "su un altro sito invece ci va lui")
+ver(L.lasciate(s, "Non ho trovato gli orari di stasera.\n- *Salute!*\n- *Jumanji*\n- *Dune*\n\nVuoi che apro la scheda di uno di questi film?"), "senza gli orari la scheda la apre lui")
+
 print(f"{bene}/{bene + male}")
 sys.exit(1 if male else 0)
