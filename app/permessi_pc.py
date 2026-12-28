@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import re
 
-from . import collegamento_pc, gesti_delicati, permessi_code
+from . import collegamento_pc, estranei, gesti_delicati, pc_pagina, permessi_code
 
 GUARDA_CHE_APRE = 17   # da questa controlla da se' che un percorso senza estensione sia davvero una cartella, prima di aprirlo
 GUARDIA = 16      # da questa versione il programma sul PC guarda da se' la finestra vera (pc_strumenti.VERSIONE)
@@ -145,6 +145,8 @@ async def dopo(stato: dict, autorizza, dove: dict, esito: dict, a: dict) -> str:
     """Il PC si e' fermato prima del gesto. "" = l'utente dice di si': si ripete con «comando_ok»."""
     che, finestra = str(esito.get("permesso") or ""), " ".join(str(esito.get("dove") or "").split())[:200]
     riga = str(esito.get("riga") or a.get("testo") or "")
+    if che == "elimina":
+        return await _per_sempre(stato, autorizza, dove, esito, finestra, riga)
     if che == "terminale" and a.get("testo"):
         rischio, comando = _di_una_riga(riga), riga
     elif che == "terminale":
@@ -161,6 +163,30 @@ async def dopo(stato: dict, autorizza, dove: dict, esito: dict, a: dict) -> str:
     if not no and che in ("terminale", "apri"):
         stato["terminale_aperto"] = True
         _scritta(stato, riga if a.get("testo") and not a.get("invio") else "")
+    return no
+
+
+# L'ha chiesto lui: «disdici Netflix», «annullami la prenotazione», «cancel my order». Allora per disdire e annullare non si richiede.
+_VUOLE_TOGLIERE = re.compile(r"\b(?:elimin|cancell|rimuov|togli|svuot|chiud|disattiv|annull|disdi|disdett|disiscriv|reced|recess|revoc|sospend|blocc|interromp|termin|abbandon|lasci|esci|uscir|ritir|rinunc|ripristin|azzer|reset|"
+                             r"delet|remov|clos|cancel|unsubscrib|leave|quit|withdraw|block|freez|lock|suspend|terminat|stop|kundig|stornier|losch|schliess|beend|supprim|annul|resili|ferm|borr|cerr|anul|encerr|exclu|apag|opzeg|verwijder)\w*")
+_QUANTO = {"altro": 1, "sempre": 2, "account": 3}
+
+
+async def _per_sempre(stato: dict, autorizza, dove: dict, esito: dict, sito: str, nome: str) -> str:
+    """Nel browser di Jack: eliminare per sempre, chiudere l'account (27/12/2026). Una domanda sola per sito in ogni lavoro: il si' dato per l'account copre anche il «Sei sicuro?» che viene dopo, quello per una
+    mail non copre l'account. Quello che dopo si puo' rifare (disdire, annullare un ordine) si chiede solo se l'utente non ne ha parlato."""
+    che = str(esito.get("che") or "") if esito.get("che") in _QUANTO else "sempre"
+    detti = stato.setdefault("si_elimina", {})
+    if _QUANTO[detti.get(sito) or "altro"] >= _QUANTO[che] and sito in detti:
+        return ""
+    if stato.get("pagina_prova") and re.match(r"(?:localhost|127\.\d+\.\d+\.\d+|\[::1\])(?::\d+)?$", sito):   # il programma che Jack sta scrivendo e provando: sono dati finti
+        return ""
+    if che == "altro" and _VUOLE_TOGLIERE.search(pc_pagina.piano(estranei.intera(stato))):
+        return ""
+    no = await autorizza(stato, "sito", "pericoloso", {**dove, "cartella": "", "dove": sito, "che": che, "comando": nome, "domanda": str(esito.get("domanda") or "")[:300],
+                                                       "perche": str(stato.get("spiegato") or "")})
+    if not no:
+        detti[sito] = che
     return no
 
 

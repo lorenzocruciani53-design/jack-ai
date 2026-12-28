@@ -52,7 +52,7 @@ class Sito:
         return {"titolo": p.get("titolo", self.adesso), "url": p.get("url", f"https://www.verdolini.it/{self.adesso}"), "davanti": p.get("davanti", ""), "avvisi": p.get("avvisi", []), "verifica": p.get("verifica", 0),
                 "capo": p.get("capo", ""), "titoli": p.get("titoli", []), "robot": p.get("robot", False), "cookie": p.get("cookie", False), "robot_dice": p.get("robot_dice", ""), "trappola": p.get("trappola", False), "carta": p.get("carta", False), "davanti_dice": p.get("davanti_dice", ""), "coperte": p.get("coperte", 0),
                 "chiuse": [[*(n if isinstance(n, tuple) else [n])][:1] + [next(int(i) for i, v in voci.items() if v["n"] == da)] + [*(n[1:] if isinstance(n, tuple) else [])] for da, dentro in p.get("chiuse", {}).items() for n in dentro],   # {pulsante: [le voci del suo menu chiuso, o (voce, pagina dove porta)]}
-                "lontane": {str(1000 + i): dict(v) for i, v in enumerate(p.get("lontane", []), 1)}, "elenco": "", "altri": 0, "pc": p.get("pc", []), "voci": voci, "testo": "", "tela": p.get("tela", False), "pdf": False}
+                "lontane": {str(1000 + i): dict(v) for i, v in enumerate(p.get("lontane", []), 1)}, "elenco": "", "altri": 0, "pc": p.get("pc", []), "voci": voci, "testo": p.get("testo", ""), "tela": p.get("tela", False), "pdf": False}
 
     def svuota(self, pagina, nome):
         """Il sito ha cancellato quello che c'era scritto."""

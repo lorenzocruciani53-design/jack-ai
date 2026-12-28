@@ -226,6 +226,7 @@ def errore(f, *a, **k):
 ver("solo siti" in errore(pc_browser._indirizzo, "file:///C:/Users/x/a.txt") and "solo siti" in errore(pc_browser._indirizzo, " view-source:file:///c:/x"), "niente file del PC nel browser")
 risponde, mossi = {}, []
 veri_b = pc_browser._js, pc_browser._cdp, pc_browser._riquadri, pc_browser._all_utente
+vera_lettura, pc_browser._leggi_pagina = pc_browser._leggi_pagina, lambda m, *a, **k: m["vista"]
 pc_browser._js = lambda m, codice, attesa=20, dove=None: risponde.get((dove or {}).get("id", ""), risponde).get(next((k for k in ("vai", "sotto", "campo") if f"jack:{k}*" in codice), ""), None)
 pc_browser._cdp, pc_browser._all_utente, pc_browser._riquadri = lambda metodo, p=None, *a: mossi.append((metodo, p)) or {}, lambda m: None, lambda m: [{"id": "", "sessione": "S"}]
 M = {"numero": 1, "sessione": "S", "vista": {"titolo": "Negozio", "url": "https://negozio.example/cassa", "elementi": []}}
@@ -260,6 +261,7 @@ pc_browser._STATO["cdp"] = vero_cdp
 ver("fuori dalla rete" in errore(pc_browser._carica_file, M, {"file": "\\\\cose.example\\x\\a.pdf", "confermato": True}, None) and "conferma" in errore(pc_browser._carica_file, M, {"file": "C:/a.pdf"}, None),
     "un file su un computer sconosciuto non si cerca nemmeno")
 pc_browser._js, pc_browser._cdp, pc_browser._riquadri, pc_browser._all_utente = veri_b
+pc_browser._leggi_pagina = vera_lettura
 
 # ================================================================ il server: chiede una volta sola, e fa vedere tutto
 schede, chieste, pc = [], [], {"dice": lambda azione, a: {"ok": True, "testo": "fatto"}, "si": True}

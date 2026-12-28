@@ -65,7 +65,7 @@ COOKIE_NO = (
     r"(?:すべて|全て|すべてを)?拒否(?:する)?|(?:必須|必要な)(?:の)?(?:cookie|クッキー|もの)?のみ(?:を?許可|を?受け入れる)?|(?:全部|一律)?拒[绝絕](?:全部|所有)?|[仅僅只](?:使用|接受|允许|允許)?必要(?:的)?(?: ?cookie)?|"
     r"(?:모두 )?거부(?:하기)?|필수(?: 쿠키)?만(?: 허용| 동의)?|رفض(?: الكل| الجميع)?|الضرورية فقط|דחה(?: הכל| הכול)?|דחיית הכול|רק הכרחיות|ปฏิเสธ(?:ทั้งหมด)?"
 )
-_COOKIE_NO = re.compile(rf"(?i)^\W*(?:{COOKIE_NO})\W*$")
+_COOKIE_NO = re.compile(rf"(?i)^\W*(?:x\s+)?(?:{COOKIE_NO})\W*$")   # «X Continua senza accettare»
 _SOLO_NECESSARI = re.compile(r"(?i)necess|essen[tz]i|esencial|indispens|tecnic|técnic|notwendig|erforderlich|nécessaire|noodzakelijk|nödvändig|nødvendig|välttämätt|niezbędn|nezbytn|nevyhnutn|szükséges|"
                              r"необходим|необхідн|απαραίτητ|gerekli|neophod|nužn|nujn|required|必[要須须]|필수|ضروري|הכרחי")
 PARLA_DI_COOKIE = (r"cookie|kakor|informasjonskapsler|evästei?|sütik|çerez|kolačić|piškotk|galetes|biscoitos|クッキー|쿠키|עוגיות|คุกกี้|ملفات تعريف الارتباط|consens[ou]|consent|einwilligung|consentement|"

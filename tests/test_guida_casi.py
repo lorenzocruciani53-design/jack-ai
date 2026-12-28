@@ -254,5 +254,87 @@ ver(s.grandi()[:1] == ["Clicca «Inizia»"], "nel menu chiuso c'è «Eventi onli
 s, fine = su_un_sito({"a": {**EVENTI, "chiuse": {"Tipi di evento": ["Crea un evento", "Eventi musicali"]}}, "b": {"titolo": "Il tuo evento", "voci": MENU}}, "a", "creare un evento", ai=[scegli("Inizia")] * 9)
 ver(s.grandi()[:1] == ["Apri «Tipi di evento»"], "…ma se dentro c'è «Crea un evento» sì", s.grandi())
 
+# ------------------------------------------------------------------ altri 48 siti veri (27/12/2026, sera)
+for pagina, scritto in (({"titolo": "VERDOLINI - Security block", "voci": []}, "Security block"), ({"titolo": "Error", "testo": "Siamo spiacenti.\nQuesta pagina è stata temporaneamente bloccata a causa di un problema di sicurezza.", "voci": []}, "bloccata"),
+                        ({"titolo": "Verdolini", "capo": "Il sito è temporaneamente non disponibile", "voci": []}, "non disponibile")):
+    s, fine = su_un_sito({"a": pagina}, "a", "pagare la mensa", ai=[{"numero": 0}] * 4)
+    ver("non ci fa entrare" in fine.testo and scritto in fine.testo and not s.chieste, f"una pagina che non lascia entrare («{scritto}») si riconosce, e si dice che cosa c'è scritto", fine)
+s, fine = su_un_sito({"a": {"titolo": "Carta bloccata", "voci": [*MENU, puls("Sblocca carta")], "va": {"Sblocca carta": "b"}}, "b": {"titolo": "Fatto", "voci": MENU}}, "a", "sbloccare la carta")
+ver(s.grandi()[:1] == ["Clicca «Sblocca carta»"], "…e «Carta bloccata» è un'altra cosa", (s.grandi(), fine))
+
+GIRA = {"a": {"titolo": "Passa a Verdolini", "voci": [*MENU, puls("Altri Operatori"), puls("Iliad e Fastweb"), link("Trova negozio")], "va": {"Altri Operatori": "b", "Iliad e Fastweb": "c"}},
+        "b": {"titolo": "Passa a Verdolini", "stessa": True, "url": "https://www.verdolini.example/a", "davanti": "Per clienti provenienti da", "voci": [puls("Chiudi", d=True)], "va": {"Chiudi": "torna"}},
+        "c": {"titolo": "Scegli l'offerta", "voci": [*MENU, puls("Attiva 10 giga")]}}
+GIRA["torna"] = {**GIRA["a"], "stessa": True, "url": "https://www.verdolini.example/a"}
+s, fine = su_un_sito(GIRA, "a", "passare a Verdolini col mio numero", ai=[scegli("Altri Operatori"), scegli("Chiudi"), scegli("Altri Operatori"), scegli("Iliad e Fastweb"), scegli("Attiva 10 giga")])
+ver([x["nome"] for x in s.visti[:3]] == ["Altri Operatori", "Chiudi", "Iliad e Fastweb"], "un riquadro aperto e richiuso non porta da nessuna parte: non si riapre", (s.grandi(), fine))
+PAESI = {"a": {"titolo": "Verdolini", "voci": [*MENU, puls("Italy | IT"), puls("Toggle mobile menu"), link("I volantini")], "va": {"Italy | IT": "b", "I volantini": "c"}},
+         "b": {"titolo": "Verdolini", "stessa": True, "url": "https://www.verdolini.example/a", "voci": [*MENU, puls("Italy | IT"), puls("Toggle mobile menu"), link("I volantini"), *[link(x) for x in ("Slovenija", "Hrvatska", "Malta", "España")]], "va": {"Toggle mobile menu": "torna"}},
+         "c": {"titolo": "I volantini", "voci": MENU}}
+PAESI["torna"] = {**PAESI["a"], "stessa": True, "url": "https://www.verdolini.example/a"}
+s, fine = su_un_sito(PAESI, "a", "sfogliare le promozioni della settimana", ai=[scegli("Italy | IT"), scegli("Toggle mobile menu"), scegli("Italy | IT"), scegli("I volantini"), scegli("I volantini")])
+ver([x["nome"] for x in s.visti].count("Italy | IT") == 1 and "I volantini" in [x["nome"] for x in s.visti], "nemmeno il menu dei paesi", (s.grandi(), fine))
+
+AIUTO = {"titolo": "Assistenza | Verdolini", "voci": [*MENU, link("Assistenza", dove="in alto"), link("Guasto alla linea")], "va": {"Assistenza": "b", "Guasto alla linea": "c"}}
+s, fine = su_un_sito({"a": {"titolo": "Verdolini", "voci": MENU, "va": {"Assistenza": "b"}}, "b": AIUTO, "c": {"titolo": "Guasto alla linea", "voci": [*MENU, puls("Apri una richiesta")]}}, "a", "avere un tecnico a casa",
+                     ai=[scegli("Assistenza"), scegli("Assistenza"), scegli("Guasto alla linea"), scegli("Apri una richiesta")])
+ver([x["nome"] for x in s.visti[:2]] == ["Assistenza", "Guasto alla linea"], "nella pagina «Assistenza» non si ripreme «Assistenza»", (s.grandi(), fine))
+
+MODULO = [campo("Inserisci il testo da cercare", ty="search"), *[cosa("menu a tendina", x) for x in ("Seleziona la categoria", "Seleziona l'area geografica", "Seleziona lo stato", "Seleziona il settore")], campo("Inserisci l'ente da cercare"), puls("Cerca i bandi", l="Cerca")]
+BANDI = {"a": {"titolo": "Verdolini Lavoro", "voci": [*MENU, *MODULO], "va": {"Inserisci il testo da cercare": "a2"}}, "a2": {"titolo": "Verdolini Lavoro", "capo": "Cerca nella banca dati", "stessa": True, "url": "https://www.verdolini.example/a", "voci": [*MENU, *MODULO], "va": {"Cerca i bandi": "b"}}, "b": {"titolo": "Bandi e avvisi - Verdolini Lavoro", "capo": "Risultati di ricerca", "voci": [*MENU, *MODULO, link("Istruttore amministrativo"), link("Agente di polizia locale")]}}
+s, fine = su_un_sito(BANDI, "a", "cercare un concorso pubblico", ai=[scegli("Cerca i bandi"), scegli("Cerca i bandi"), scegli("Istruttore amministrativo")])
+ver(fine.bene and [x["nome"] for x in s.visti] == ["Inserisci il testo da cercare", "Cerca i bandi"] and "Istruttore amministrativo" not in [x["nome"] for x in s.visti], "scritto, premuto «Cerca», ed ecco i risultati: quale aprire lo sceglie lui", (s.grandi(), fine))
+
+GUASTO = {"a": {"titolo": "Verdolini Luce", "capo": "Verifica interruzioni", "voci": [*MENU, puls("Segnala guasto"), link("Lavori programmati")], "va": {"Segnala guasto": "b"}},
+          "b": {"titolo": "Verdolini Luce", "capo": "Come segnalare un guasto tramite App", "stessa": True, "url": "https://www.verdolini.example/a", "voci": [*MENU, puls("Segnala guasto"), link("Lavori programmati"), link("Scarica da App Store"), link("Fascicolo del cliente")]}}
+s, fine = su_un_sito(GUASTO, "a", "segnalare un guasto della corrente", ai=[scegli("Segnala guasto"), scegli("Fascicolo del cliente"), scegli("Lavori programmati")])
+ver(s.grandi() == ["Clicca «Segnala guasto»"] and fine.bene and "Come segnalare un guasto" in fine.testo, "la pagina adesso spiega come si fa: da lì si legge", (s.grandi(), fine))
+IDENTITA = {"a": {"titolo": "Verdolini", "voci": [*MENU, link("Come attivare SPID")], "va": {"Come attivare SPID": "b"}}, "b": {"titolo": "Come attivare SPID", "voci": [*MENU, link("Attiva SPID"), link("Le PA per attivare SPID")], "va": {"Attiva SPID": "c"}},
+            "c": {"titolo": "Scegli il gestore", "voci": [*MENU, link("Poste")]}}
+s, fine = su_un_sito(IDENTITA, "a", "attivare SPID", ai=[scegli("Attiva SPID"), scegli("Poste")])
+ver([x["nome"] for x in s.visti[:2]] == ["Come attivare SPID", "Attiva SPID"], "…ma se lì c'è il pulsante che lo fa, si va avanti", (s.grandi(), fine))
+s, fine = su_un_sito({**IDENTITA, "b": {**IDENTITA["b"], "voci": [*MENU, link("Le PA per attivare SPID")]}}, "a", "attivare SPID", ai=[scegli("Le PA per attivare SPID")] * 3)
+ver(s.grandi() == ["Clicca «Come attivare SPID»"] and fine.bene, "e se non c'è, la guida finisce davanti alla spiegazione", (s.grandi(), fine))
+
+for che, voci_, no in (("scaricare il cedolino", [link("Scarica da App Store"), link("App Privacy"), link("Consultazione pagamenti")], ("Scarica da App Store", "App Privacy")), ("scaricare i driver della stampante", [link("Ottieni suggerimenti"), link("Assistenza stampanti")], ("Ottieni suggerimenti",)),
+                       ("scaricare i driver della stampante", [link("Scarica ora"), link("Assistenza stampanti")], ("Scarica ora",))):
+    s, fine = su_un_sito({"a": {"titolo": "Supporto ufficiale Verdolini", "voci": [*MENU, *voci_]}}, "a", che, ai=[scegli(voci_[-1]["n"])] * 2)
+    ver(s.visti and s.visti[0]["nome"] == voci_[-1]["n"] and s.chieste, f"«{che}»: «{no[0]}» non è quello, e il codice non lo sceglie da solo", (s.grandi(), fine))
+for che, titolo, voce in (("scaricare i driver della stampante", "Driver per la tua stampante", "Scarica ora"), ("scaricare Verdolini", "Verdolini per Windows", "Download")):
+    s, fine = su_un_sito({"a": {"titolo": titolo, "voci": [*MENU, puls(voce)], "va": {voce: "b"}}, "b": {"titolo": "Grazie", "voci": MENU}}, "a", che)
+    ver(s.visti and s.visti[0]["nome"] == voce, f"…e «{voce}» in «{titolo}» sì, senza chiedere a nessuno", (s.grandi(), fine))
+
+STAMPE = {"titolo": "Verdolini Stampanti", "voci": [*MENU, puls("Casa", "chiuso"), link("Scarica il report"), link("Scarica l’app Verdolini Panel"), link("Supporto")], "chiuse": {"Casa": ["App e servizi", "Tutte le app e i software"]}, "va": {"Supporto": "b"}}
+s, fine = su_un_sito({"a": STAMPE, "b": {"titolo": "Driver e manuali", "voci": [*MENU, link("Scarica il report"), link("Scarica driver")], "va": {"Scarica driver": "b"}}}, "a", "scaricare i driver della stampante", ai=[scegli("Supporto")] * 2)
+ver([x["nome"] for x in s.visti[:2]] == ["Supporto", "Scarica driver"], "chi vuole i driver non trova indicato «Scarica il report», e nemmeno «Scarica l'app»", (s.grandi(), fine))
+for che, voce in (("scaricare un certificato", "Scarica il PDF"), ("scaricare il manuale della lavatrice", "Scarica i manuali"), ("scaricare i driver della stampante", "Scarica driver e software")):
+    s, fine = su_un_sito({"a": {"titolo": "Verdolini", "voci": [*MENU, link(voce)], "va": {voce: "b"}}, "b": {"titolo": "Grazie", "voci": MENU}}, "a", che)
+    ver(s.visti and s.visti[0]["nome"] == voce, f"…ma «{che}» trova «{voce}» senza chiedere a nessuno", (s.grandi(), fine))
+
+RIPARA = {"a": {"titolo": "Verdolini", "capo": "Come possiamo aiutarti?", "voci": [*MENU, link("Avvia una riparazione")], "va": {"Avvia una riparazione": "b", "Assistenza": "a"}},
+          "b": {"titolo": "", "voci": MENU, "dopo": [puls("Schermo incrinato"), puls("Batteria")], "va": {"Assistenza": "a", "Schermo incrinato": "c"}}, "c": {"titolo": "Scegli il giorno", "voci": [*MENU, puls("Domani")]}}
+s, fine = su_un_sito(RIPARA, "a", "prenotare una riparazione", ai=[scegli("Avvia una riparazione"), scegli("Assistenza"), scegli("Schermo incrinato"), scegli("Domani")])
+ver([x["nome"] for x in s.visti[:2]] == ["Avvia una riparazione", "Schermo incrinato"], "nella pagina c'è solo il menu in cima, il resto sta arrivando: si aspetta, e non si torna indietro", (s.grandi(), fine))
+
+RESO = {"a": {"titolo": "Verdolini Casa", "voci": [link("Home"), link("Diritto di recesso")], "va": {"Diritto di recesso": "b"}},
+        "b": {"titolo": "Contatti", "voci": [link("Home"), campo("Nome", "obbligatorio"), campo("Numero d’ordine", "obbligatorio"), campo("Quale articolo vuoi restituire?", "obbligatorio"), puls("INVIA RICHIESTA"), link("Resi"), link("Pagamento")], "va": {"Resi": "c", "INVIA RICHIESTA": "d"}},
+        "c": {"titolo": "Domande frequenti", "voci": MENU}, "d": {"titolo": "Grazie", "capo": "Richiesta inviata", "voci": MENU}}
+s, fine = su_un_sito(RESO, "a", "restituire un prodotto", ai=[scegli("Diritto di recesso")])
+ver([x["nome"] for x in s.visti[:4]] == ["Diritto di recesso", "Nome", "Numero d’ordine", "Quale articolo vuoi restituire?"] and "Resi" not in [x["nome"] for x in s.visti], "il modulo del reso è già aperto: si riempie quello, non si va su «Resi»", (s.grandi(), fine))
+
+ENTRA = {"titolo": "Verdolini Pay - Login", "voci": [campo("Email", a="new-password", ty="email"), campo("Password", p=True, a="new-password", ty="password"), puls("Accedi"), link("Password dimenticata?")], "va": {"Accedi": "b"}, "url": "https://www.verdolini.example/login"}
+s, fine = su_un_sito({"a": ENTRA, "b": {"titolo": "I tuoi movimenti", "voci": [*MENU, link("Esci")]}}, "a", "vedere i movimenti")
+ver([x["nome"] for x in s.visti[:3]] == ["Email", "Password", "Accedi"] and "Scegli" not in str(s.visti[1].get("testo")), "una pagina per entrare che nel codice dice «password nuova»: prima l'email, poi la sua password", (s.grandi(), fine))
+v = G.Vista({"titolo": "Reimposta la password - Accedi", "url": "https://www.verdolini.example/login/reset", "voci": {"1": campo("Nuova password", p=True, a="new-password")}})
+ver(v.voci[0][1].get("a") == "new-password", "dove la password si cambia resta quella nuova", v.voci)
+
+LUNGO = "Inserire il numero, il numero di serie o il nome del prodotto"
+ver(LUNGO in str(G.elenco_per_ai(G.Vista({"titolo": "Supporto", "url": "https://www.verdolini.example/", "voci": {str(i): campo(LUNGO) if i == 9 else link(f"Voce numero {i}") for i in range(1, 71)}}))), "fra settanta cose da premere, un campo col nome lungo resta fra quelle che l'AI vede")
+
+s, fine = su_un_sito({"a": {"titolo": "Verdolini Salute", "voci": [*MENU, link("Prenota una visita")]}, "b": {"titolo": "Prenota", "voci": [*MENU, puls("Nuova prenotazione")]}}, "a", "prenotare una visita", ai=[scegli("Nuova prenotazione")] * 3, utente={1: {"va": "b", "vuoto": True}})
+ver([x["nome"] for x in s.visti[:2]] == ["Prenota una visita", "Nuova prenotazione"] and "Riprova" not in str(s.visti[1].get("perche")), "l'indirizzo è già quello nuovo: «Non è cambiato niente» sarebbe falso", (s.visti[:2], fine))
+s, fine = su_un_sito({"a": {"titolo": "Verdolini Cinema", "voci": [*MENU, link("Film"), link("Negozio")], "va": {"Film": "b"}}, "b": {"titolo": "Film | Verdolini Cinema", "voci": [*MENU, link("Film"), link("Negozio"), link("La casa blu"), link("Il lago")]}}, "a", "vedere che film danno stasera", ai=[scegli("Film"), scegli("Negozio")])
+ver([x["nome"] for x in s.visti] == ["Film"] and fine.bene, "«che film danno stasera»: la pagina «Film» è l'arrivo", (s.grandi(), fine))
+
 print(f"\n{giuste} su {fatte}")
 sys.exit(giuste != fatte)

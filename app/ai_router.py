@@ -8138,6 +8138,7 @@ async def _esegui_browser(stato: dict, pc: dict, nome: str, argomenti: dict, mod
         a["confermato"] = True
     if nome == "pc_browser_apri" and not a.get("etichetta") and lavoro_pc.da_cercare(a.get("url")):
         a["etichetta"] = "Ricerca"   # accanto alla sua freccia: non il nome del motore di ricerca
+    stato["spiegato"] = " ".join(str(argomenti.get("spiegazione") or "").split())[:300]   # se il PC si ferma davanti a «Elimina per sempre», la scheda dice anche perche'
     _usa_schermo(stato, pc["id"])
     # Che cosa risponde la pagina al pulsante finale: le righe che prima non c'erano (ha_risposto.py).
     finale, c_era = nome == "pc_browser_clicca" and not file and ha_risposto.finale(elemento), dict(elenco_visto._elenco(stato, nome, argomenti))

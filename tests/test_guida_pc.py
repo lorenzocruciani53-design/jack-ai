@@ -57,7 +57,23 @@ def facile(titolo, corpo, js="", stile="", testa='<html lang="it">'):
             f'<body><h1>{titolo}</h1>{corpo}<script nonce="x">const q=(i)=>document.getElementById(i);{js}</script></body></html>')
 
 
+BANNER = "#uno,#due{position:fixed;left:0;right:0;bottom:0;background:#fff;border-top:2px solid #111;padding:20px;height:160px}#due{height:210px;background:#eef}"
 PAGINE = {
+    # gli avvisi dei cookie che Jack non sapeva togliere (27/12/2026, sera)
+    "due-no.html": facile("Le notizie", '<a href="/conto.html">Oggi</a><div id="uno"><p>Noi e i nostri partner usiamo i cookie per mostrarti pubblicità.</p><button id="a">CONTINUA SENZA ACCETTARE</button> <button id="b">ACCETTA</button></div>',
+                          'let n=0;q("a").onclick=()=>{n++;if(q("due"))return;const d=document.createElement("div");d.id="due";d.setAttribute("role","dialog");const p=document.createElement("p");p.textContent="Senza i cookie di profilazione vedrai annunci generici.";d.append(p);'
+                          'for(const [t,r] of [["Accetta cookie","strettamente necessari"],["Accetta tutti i cookie",""],["Torna indietro",""]]){const x=document.createElement("button");x.append(t);if(r)x.append(document.createElement("br"),r);'
+                          'x.onclick=()=>{document.title="Scelto: "+t+" "+r+" ("+n+")";q("uno").remove();d.remove()};d.append(x)}document.body.append(d)};q("b").onclick=()=>{document.title="Scelto: tutti";q("uno").remove()};', BANNER),
+    "ics.html": facile("Il giornale", '<a href="/conto.html">Oggi</a><div id="uno"><p>Questo sito usa i cookie di terze parti.</p><button id="a">X Continua senza accettare</button> <button id="b">Accetta e continua</button></div>',
+                       'for(const i of ["a","b"])q(i).onclick=()=>{document.title="Scelto: "+q(i).textContent;q("uno").remove()};', BANNER),
+    **{nome: facile("La banca", f'<a href="/conto.html">I conti</a><div id="uno"><p>Usiamo i cookie. {frase}</p><button id="cookie-chiudi" class="btn-close"></button> <button id="b">Accetta tutti</button></div>',
+                    'q("cookie-chiudi").onclick=()=>{document.title="Scelto: x";q("uno").remove()};q("b").onclick=()=>{document.title="Scelto: tutti";q("uno").remove()};', BANNER + ".btn-close{position:absolute;right:20px;top:14px;width:24px;height:24px;background:#345;border:0}")
+       for nome, frase in (("chiudi-no.html", "Cliccando sulla [x] di chiusura del banner, non acconsenti all’uso dei cookie di profilazione."), ("chiudi-si.html", "Chiudendo questo banner acconsenti all’uso dei cookie necessari e di profilazione."))},
+    # il sito non fa entrare: c'e' solo una riga, e nessun pulsante
+    "ferma.html": facile("Error", "<p>Siamo spiacenti. Questa pagina è stata temporaneamente bloccata a causa di un problema di sicurezza.</p>"),
+    # un pulsante che si usa solo dalla tastiera sta sopra al link vero (apple.com)
+    "passante.html": facile("Il negozio", '<nav><a href="/conto.html">Supporto</a><button id="m" aria-label="Menu Supporto"><svg width="12" height="12"><circle cx="6" cy="6" r="5"/></svg></button></nav><button id="v">Compra</button>', "",
+                            "nav{position:relative;height:40px}nav a,#m{position:absolute;left:0;top:0}#m{pointer-events:none;background:transparent;border:0}#m svg{opacity:0}#v{pointer-events:none}"),
     # pagine fuori misura, e pagine che cambiano da sole (27/12/2026)
     "tante.html": facile("Il catalogo", "".join(f'<a class="k" href="/bollette.html?{i}">Voce {i}</a> ' for i in range(1700)) + '<div id="d" role="dialog"><h2>Vuoi le notifiche?</h2><button>Accetto</button> <button>Non adesso</button></div>',
                          stile="a.k{display:inline-block;width:80px}#d{position:fixed;left:180px;top:140px;width:400px;height:200px;background:#fff;border:2px solid #000;padding:20px}"),
@@ -697,6 +713,28 @@ async def pezzi(u, apri):
     ver(x["esito"] == "fatto" and x["altra"] and y["esito"] == "altrove", "il clic arriva alla pagina del link indicato prima che si sappia: vale; a un'altra no", (x.get("esito"), x.get("altra"), y.get("esito")))
 
 
+async def avvisi(u, apri):
+    """Il «no» ai cookie quando il sito ne apre un secondo sopra al primo, quando il pulsante comincia con una X, quando e' una × senza nome (mediasetinfinity.mediaset.it, ansa.it, intesasanpaolo.com, 27/12/2026)."""
+    async def scelto():
+        for _ in range(12):
+            if "Scelto" in (t := str(await u.js("document.title"))):
+                return t
+            await jackA("guida", che="vedi"); await asyncio.sleep(.25)
+        return t
+    await apri("due-no.html"); t = await scelto()
+    ver(t == "Scelto: Accetta cookie strettamente necessari (1)", "detto di no, il sito ne apre un altro sopra: si risponde di no anche a quello, e il primo non si ripreme", t)
+    await apri("ics.html"); t = await scelto()
+    ver(t == "Scelto: X Continua senza accettare", "«X Continua senza accettare»", t)
+    await apri("chiudi-no.html"); t = await scelto()
+    ver(t == "Scelto: x", "una × senza nome, e c'e' scritto che chiudendo non si acconsente", t)
+    r = await apri("chiudi-si.html"); await asyncio.sleep(.6); t = await u.js("document.title")
+    ver(t == "La banca" and r["pagina"]["voci"], "…ma dove chiudere vuol dire si' non si tocca", t)
+    await apri("ferma.html"); p = (await jackA("guida", che="vedi"))["pagina"]
+    ver("temporaneamente bloccata" in p["testo"], "una pagina quasi vuota dice da sola perche'", p)
+    p = (await apri("passante.html"))["pagina"]; nomi_ = [v["n"] for v in p["voci"].values()]
+    ver("Supporto" in nomi_ and "Menu Supporto" not in nomi_ and "Compra" in nomi_, "un pulsante trasparente, che il mouse attraversa, non si indica: sotto c'e' il link vero", nomi_)
+
+
 async def nomi(u, apri):
     """Come si chiama quello che non ha una scritta, e di che cosa parla un pulsante uguale agli altri."""
     from app import guida, pc_guida
@@ -958,8 +996,8 @@ async def sicuro(u, apri):
     ver(r["esito"] == "fatto" and not r.get("vuoto") and "Pagamento riuscito" in str(r["cambi"]), "il pagamento risponde dopo quattro secondi: non si dice mai «non e' cambiato niente»", r)
 
 
-PARTI = {"misure": misure, "muove": muove, "aparte": aparte, "carta": carta, "sicuro": sicuro, "clic": clic, "altrove": altrove, "campi": campi, "riquadro": riquadro, "fila": fila, "righe": righe, "chat": chat, "elenchi": elenchi, "lunga": lunga, "file": file, "scarica": scarica, "striscia": striscia, "pezzi": pezzi, "nomi": nomi, "sicura": sicura, "stop": stop}
-INSIEME = (("misure", "muove"), ("aparte", "sicuro"), ("clic", "altrove"), ("campi", "riquadro"), ("fila", "righe"), ("chat", "elenchi"), ("file", "lunga"), ("scarica", "nomi"), ("striscia", "pezzi"), ("sicura", "carta"), ("stop",))   # due alla volta; lo Stop ferma tutte le mani, e sta da solo
+PARTI = {"misure": misure, "muove": muove, "aparte": aparte, "carta": carta, "sicuro": sicuro, "clic": clic, "altrove": altrove, "campi": campi, "riquadro": riquadro, "fila": fila, "righe": righe, "chat": chat, "elenchi": elenchi, "lunga": lunga, "file": file, "scarica": scarica, "striscia": striscia, "pezzi": pezzi, "nomi": nomi, "sicura": sicura, "avvisi": avvisi, "stop": stop}
+INSIEME = (("misure", "muove"), ("aparte", "sicuro"), ("clic", "altrove"), ("campi", "riquadro"), ("fila", "righe"), ("chat", "elenchi"), ("file", "lunga"), ("scarica", "nomi"), ("striscia", "pezzi"), ("sicura", "carta"), ("avvisi",), ("stop",))   # due alla volta; lo Stop ferma tutte le mani, e sta da solo
 
 
 async def prove(quali: list[str]):
