@@ -319,6 +319,17 @@ for che, mosse in (("ogni passo scritto come testo", [APRE, FILM_, PRONTA]), ("u
                    ("la risposta ancora come testo quando gli strumenti sono finiti", [APRE, FILM_, *[ROTTA] * 5, FILM_, PRONTA])):
     r, volte = jack(Cinema(), "guidami a vedere che film danno stasera su cinemaverdolini.test", *mosse)
     ver(("browser_clicca", "/film") in FATTI and r["reply"].strip() == PRONTA and not any("mymovies" in str(x) for x in FATTI), f"richiesta intera, {che}", (r["reply"], FATTI))
+
+
+class Chiuso(Cinema):   # il sito non fa entrare un browser guidato: Jack cerca altrove, e intanto l'AI scrive ogni comando come testo (28/12/2026)
+    def pagine(self):
+        return {p: ("Attention Required! | Cloudflare", [], ["Sorry, you have been blocked", "You are unable to access cinemaverdolini.test"]) for p in ("/", "/film")}
+
+
+CERCA, ALTROVE = scritta("ricerca_web", query="film stasera Cinema Verdolini"), "Il sito del Cinema Verdolini non mi fa entrare. Sul giornale locale stasera danno Il faro alle 21:00."
+for che, mosse in (("cerca altrove", [APRE, CERCA, ALTROVE]), ("riprova due volte, poi cerca altrove", [APRE, scritta("pc_browser_apri", url="https://www.cinemaverdolini.test/film", mano=1), CERCA, CERCA, ALTROVE]), ("sempre lo stesso comando, poi risponde", [APRE] * 5 + [ALTROVE])):
+    r, volte = jack(Chiuso(), "guidami a vedere che film danno stasera su cinemaverdolini.test", *mosse)
+    ver(r["reply"].strip() == ALTROVE, f"richiesta intera, il sito non fa entrare: {che}", (r["reply"], FATTI))
 r, volte = jack(Cinema(), "e i prezzi?", "Interi 8 €, ridotti 6 €.", prima=[{"role": "user", "content": "che film danno?"}, {"role": "assistant", "content": LA_SUA}])
 ver("funzione:" not in str(volte[0]) and "pc_browser_apri" not in str([m for m in volte[0] if m["role"] == "assistant"]), "la risposta sbagliata di prima l'AI non la rilegge", [m for m in volte[0] if m["role"] == "assistant"])
 CODICE = {"sul_pc": True, "nomi_attivi": "pc_browser_apri pc_browser_clicca", "browser_dove": {1: "https://x.test/"}, "chiesto": "che film danno stasera su cinemaverdolini.test?", "user_message": "che film danno stasera su cinemaverdolini.test?"}
