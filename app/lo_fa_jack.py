@@ -412,6 +412,33 @@ def in_chiaro(stato: dict, risposta):
     return re.sub(r"\n{3,}", "\n\n", corta).strip() if corta != risposta and len(re.sub(r"(?s)```.*", "", corta).strip()) >= 60 else risposta
 
 
+# «Il sito ha bloccato l'operazione», e invece aveva detto di no l'utente, nella scheda di conferma (27/12/2026).
+_COLPA_DI_ALTRI = re.compile(r"(?i)\b(?:bloccat[oa]|impedit[oa]|rifiutat[oa]|negat[oa]|respint[oa]|non\s(?:(?:ha|è stat[oa]|mi ha|me l'ha|mi è stat[oa])\s)?(?:consentit|permess|autorizzat)[oa]|non\s(?:me\slo\s|mi\s)?(?:consente|permette|autorizza))\b")
+_L_HA_DETTO_LUI = re.compile(r"(?i)\b(?:hai|avevi|avete|tuo no|tuo rifiuto|su tua|da te)\b")
+_HAI_DETTO_DI_NO = "Mi sono fermato perché hai detto di no."
+
+
+def ha_detto_no(stato: dict, risposta):
+    """Dopo un «No» sulla scheda del permesso: la colpa non e' del sito."""
+    if not stato.get("detto_no") or not isinstance(risposta, str) or len(risposta) > 6000 or not _COLPA_DI_ALTRI.search(risposta):
+        return risposta
+    righe, detto, dentro = [], bool(re.search(r"(?i)\bhai detto (?:di )?no\b|\bnon hai dato il permesso\b", risposta)), False
+    for riga in risposta.split("\n"):
+        dentro ^= riga.lstrip().startswith("```")
+        if dentro or not _COLPA_DI_ALTRI.search(riga):
+            righe.append(riga)
+            continue
+        frasi = []
+        for f in re.split(r"(?<=[.!?])\s+", riga):
+            if _COLPA_DI_ALTRI.search(f) and not _L_HA_DETTO_LUI.search(f):
+                if detto:
+                    continue
+                f, detto = _HAI_DETTO_DI_NO, True
+            frasi.append(f)
+        righe.append(" ".join(frasi))
+    return re.sub(r"\n{3,}", "\n\n", "\n".join(righe)).strip() or _HAI_DETTO_DI_NO
+
+
 def _incantata(stato: dict, risposta) -> str:
     """Un'AI piccola s'e' incantata sulla stessa riga («…quindi ho guardato su idealo.it», venti volte: 28/12/2026), e la risposta non c'e'."""
     if not isinstance(risposta, str) or stato.get("incantata") or len(risposta) - len(corta := senza_ripetizioni(risposta)) < 200 or len(_voci(corta)) > 1 or len(corta) > 600:

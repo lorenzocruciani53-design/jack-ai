@@ -321,5 +321,15 @@ for buona in ("Ecco i treni di domani:\n- 6:34, 11,30 €\n- 8:00, 16,00 €\n\n
     ver(L.in_chiaro(s, buona) == buona, f"una risposta gia' a posto resta com'e': {buona[:40]}", L.in_chiaro(s, buona))
 ver(L.in_chiaro(st("scrivi una lettera di reclamo ad Amazon", [("link", "Contattaci", "")], "amazon.it"), CHIUSA) == CHIUSA and L.in_chiaro({}, CHIUSA) == CHIUSA and L.in_chiaro(s, None) is None, "un testo da scrivere, o fuori dal browser: non si tocca")
 
+# ---- «No» sulla scheda di conferma: la colpa non e' del sito (27/12/2026)
+NO = {"detto_no": True}
+for detta, giusta in (("Non ho potuto eliminare l'annuncio: il sito ha bloccato l'operazione. Vuoi che lo lasci lì?", "Mi sono fermato perché hai detto di no. Vuoi che lo lasci lì?"),
+                      ("L'eliminazione è stata bloccata dal sistema. Il browser non mi permette di andare avanti.", "Mi sono fermato perché hai detto di no."),
+                      ("Hai detto di no, quindi l'annuncio resta online. Il sito ha impedito la cancellazione.", "Hai detto di no, quindi l'annuncio resta online."),
+                      ("Va bene, non lo elimino: l'annuncio resta dov'è.", "Va bene, non lo elimino: l'annuncio resta dov'è."), ("Hai rifiutato il permesso, quindi mi fermo.", "Hai rifiutato il permesso, quindi mi fermo.")):
+    ver(L.ha_detto_no(NO, detta) == giusta, f"dopo un no: {detta[:50]}", L.ha_detto_no(NO, detta))
+    ver(L.ha_detto_no({}, detta) == detta, "senza un no non si tocca", L.ha_detto_no({}, detta))
+ver(L.ha_detto_no(NO, None) is None and L.ha_detto_no(NO, "bloccato " * 400).startswith("Mi sono fermato"), "niente, o un testo strano")
+
 print(f"{bene}/{bene + male}")
 sys.exit(1 if male else 0)
