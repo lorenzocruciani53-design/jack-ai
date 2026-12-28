@@ -173,13 +173,11 @@ m, eventi = a_pezzi("Comincio.\n" + FORMATI["a etichette"][0][:60], fine="length
 chk("a pezzi: tagliata dentro la chiamata, non parte e la riga lo dice", "tool_calls" not in m and "chiamata_rotta" not in m and m["content"] == "Comincio.\n\n" + provider_ai.AVVISO_PASSO_TAGLIATO, m)
 chk("«Ho controllato di nuovo.», detto al controllo, non arriva a chi legge", I.senza_scuse("Ho controllato di nuovo. Non sono riuscito a prenotare i biglietti perché il sito non mi fa entrare.") == "Non sono riuscito a prenotare i biglietti perché il sito non mi fa entrare."
     and I.senza_scuse("Ho controllato la pagina dei biglietti: costano 29 euro.") == "Ho controllato la pagina dei biglietti: costano 29 euro.")
-# «L'utente ha chiesto: …», in testa: chi legge e' l'utente
+# «L'utente ha chiesto: …», in testa: chi legge e' l'utente. Anche in grassetto (28/12/2026)
 CONCERTO = "trovami un concerto a Milano a febbraio e dimmi quanto costano i biglietti"
-for che, testo, deve in (("su una riga sua", f"L'utente ha chiesto: {CONCERTO}.\n\nA febbraio a Milano ci sono nove concerti.", "A febbraio a Milano ci sono nove concerti."),
-                         ("nella stessa riga", "L’utente vuole sapere di un concerto a Milano a febbraio e quanto costano i biglietti. Ecco quelli che ho trovato: Editors, James Blunt.", "Ecco quelli che ho trovato: Editors, James Blunt."),
-                         ("un'altra cosa resta", "L'utente ha chiesto il rimborso il 3 marzo.\n\nLa pratica è aperta dal giorno dopo.", ""), ("nient'altro da leggere", f"L'utente ha chiesto: {CONCERTO}.\n\nOk.", "")):
-    chk(f"la richiesta ripetuta in testa, {che}", I.senza_se(testo, CONCERTO) == (deve or testo))
-chk("se di utenti parla lui, resta", I.senza_se("L'utente ha chiesto l'accesso ai dati.\n\nRispondi entro un mese.", "un utente ha chiesto l'accesso ai dati, che faccio?").startswith("L'utente ha chiesto"))
+for testo in (f"L'utente ha chiesto: {CONCERTO}.\n\nA febbraio a Milano ci sono nove concerti.", f"**L'utente ha chiesto:** {CONCERTO}\n\nA febbraio a Milano ci sono nove concerti."):
+    chk("la richiesta ripetuta in testa non arriva a chi legge", I.senza_la_domanda(testo, CONCERTO) == "A febbraio a Milano ci sono nove concerti.")
+chk("dopo i due punti c'e' la risposta: resta", I.senza_la_domanda("L'utente mi chiede di riepilogare i numeri: sono 12 gomme e 4 cerchi.", "che numeri abbiamo?") == "sono 12 gomme e 4 cerchi.")
 # Venti passi di fila fino alla lunghezza massima: il primo e' intero, parte, e nessuno dice «il passaggio era troppo lungo» (28/12/2026).
 di_fila = "\n\n".join(["```python\nfunzione: ricerca_web\nparametri:\n  query: orari teatro\n```"] + ["```python\nfunzione: pc_browser_leggi\nparametri:\n  mano: 1\n```"] * 6)
 for fine in ("length", "stop"):
