@@ -402,6 +402,16 @@ ver(LM.nelle_righe(_prev, _ok) is _ok and LM.nelle_righe({}, _ok) is _ok, "se tu
 _gemelli = {"documenti_letti": {"a": "Conto di Paola Verdi", "b": "Conto di Paolo Verdi"}}
 ver(LM.nelle_righe(_gemelli, _g2 := [["Paola Verdi"], ["Paolo Verdi"], ["Paol Verdi"]]) is _g2, "Paola o Paolo: non si sceglie", LM.nelle_righe(_gemelli, _g2))
 
+# ---- «Faregnia Tre Querce», 1.859, 15/03/2027: la ditta la dicono il prezzo e la data (AI vera, 28/12/2026)
+_t = ["Ditta", "Prezzo finito", "Valido fino"]
+_r = LM.nelle_righe(_prev, [_t, ["Faregnia Tre Querce", 1859, "15/03/2027"], ["INFINI VERDALBA", "1.780,00", "28/02/2027"], {"Ditta": "Serramenti Acquachiera", "Prezzo finito": 1620, "Valido fino": "31/03/2027"}])
+ver([_r[1][0], _r[2][0], _r[3]["Ditta"]] == ["Falegnameria Tre Querce", "INFISSI VERDALBA", "Serramenti Acquachiara"] and _r[0] is not None and _r[1][1:] == [1859, "15/03/2027"], "il nome storpiato torna quello del documento con quel prezzo e quella data", _r)
+_no = [_t, ["Faregnia Tre Querce", 1859, "31/03/2027"], ["Faregnia Tre Querce", 1860, "15/03/2027"], ["Faregnia Tre Querce", 1859, ""], ["Bottega Tre Querce", 1859, "15/03/2027"], ["Tre Querce", 1859, "15/03/2027"],
+       ["Falegnameria Tre Querce di Rho", 1859, "15/03/2027"], ["Falegnameria Tre Querce", 1859, "15/03/2027"], ["Fornitura rovere", 1859, "15/03/2027"]]
+ver(LM.nelle_righe(_prev, _no) is _no, "prezzo o data diversi, un nome accorciato o un altro nome: non si tocca", [(a, b) for a, b in zip(_no, LM.nelle_righe(_prev, _no)) if a != b])
+_due = {"documenti_letti": {"a.pdf": "INFISSI VERDALBA\nTotale: 1.780,00 euro\nValido fino al 28/02/2027", "b.pdf": "INFISSI VERDANA\nTotale: 1.780,00 euro\nValido fino al 28/02/2027"}}
+ver(LM.nelle_righe(_due, _d2 := [["Infissi Verdalta", 1780, "28/02/2027"]]) is _d2, "due documenti con lo stesso prezzo e la stessa data: non si sceglie", LM.nelle_righe(_due, _d2))
+
 # ---- «signora Ilaria Moro» e «signora Moro»: la stessa lettera, rifatta con un altro titolo (AI vera, 27/12/2026)
 import datetime as _dt  # noqa: E402
 
