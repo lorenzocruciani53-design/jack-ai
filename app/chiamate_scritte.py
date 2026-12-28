@@ -576,9 +576,61 @@ def sconosciuta(testo, messages=()) -> tuple[str, dict] | None:
     chiavi = {_liscia(k): k for k in x}
     scatola = next((chiavi[d] for d in _CHIAVI_DATI if d in chiavi and isinstance(x[chiavi[d]], (dict, str)) and d not in ("con", "dati", "data", "valori", "values")), None)
     nome = next((str(x[chiavi[c]]) for c in (*_FORTI, "name", "nome", "action", "azione") if c in chiavi and re.fullmatch(r"[A-Za-z][\w-]*(?:[_.][\w-]+)+", str(x[chiavi[c]]))), "")
-    chiesto = next((m["content"] for m in reversed(messages or ()) if isinstance(m, dict) and m.get("role") == "user" and isinstance(m.get("content"), str) and not m["content"].lstrip().startswith("(")), "")
     dati = _dati_di(x[scatola]) if scatola else {}
-    return (nome, dati) if nome and scatola and "properties" not in dati and not VUOLE_CODICE.search(chiesto) else None
+    return (nome, dati) if nome and scatola and "properties" not in dati and not VUOLE_CODICE.search(_chiesto(messages)) else None
+
+
+def _chiesto(messages) -> str:
+    """L'ultima cosa detta dall'utente, senza le note dell'app."""
+    from .testo_interno import e_una_nota   # qui, perche' anche lui usa questo
+    return next((m["content"].split("\n\n[", 1)[0] for m in reversed(messages or ()) if isinstance(m, dict) and m.get("role") == "user" and isinstance(m.get("content"), str) and not e_una_nota(m["content"])), "")
+
+
+# Una risposta che non e' per una persona: «open_browser("ucicinemas.it")», «{"query": "film stasera"}», «<open_url>…</open_url>», «[Apro il browser]». Il nome lo strumento non ce l'ha, o e' inventato: si puo' solo rifare.
+_CHI = {"tool", "tool name", "function", "funzione", "strumento", "action", "azione", "method", "metodo"}
+_PER_UN_ARNESE = {"query", "mi aspetto", "action input", "tool input", "search query", "web search"}
+_CON_LORO = _CHI | _PER_UN_ARNESE | {"url", "mano", "browser", "parametri", "parameters", "arguments", "argomenti", "args", "cosa", "nome", "name", "spiegazione", "numero", "testo", "text", "input", "comando", "command", "cerca", "search", "etichetta", "misura", "invio", "id", "type", "tipo",
+                                     "thought", "pensiero"}
+_CHIAMA_COSI = re.compile(r"[*_`>\s]{0,6}(?:await\s+|print\()?(?P<n>[a-z_][a-z0-9_]{0,40}(?:\.[a-z_][a-zA-Z0-9_]{0,40}){0,3})\s{0,2}(?P<p>\()")
+_UN_GESTO = re.compile(r"(?i)(?:open|search|navigat|click|brows|goto|go_to|fetch|visit|scrap|crawl|apri|cerca|naviga|clicca|leggi|visita|vai_|scroll|type_|read_|web_|page_|tab_)")
+_IN_RETE = r"(?:browser|sito|web|internet|site|page|https?://|www\.|\w\.(?:it|com|org|net|eu)\b)"
+# «[apri_browser: ucicinemas.it]», «*apre il browser su ucicinemas.it*»: solo se parla della rete, che «*Apre alle 9:00*» e' una risposta
+_RACCONTA = re.compile(r"(?i)\s*[*_\[(]{1,3}\s*(?:(?:apri|cerca|clicca|naviga|leggi|visita|vai|open|search|click|browse|navigate|read|go)_\w{1,30}\s{0,3}[:=(][^\n]{0,200}"
+                       r"|(?:apro|apre|cerco|navigo|naviga|vado|clicco|leggo|open(?:s|ing)|search(?:es|ing)|click(?:s|ing)|navigat(?:es|ing)|brows(?:es|ing))\b[^\n]{0,80}?" + _IN_RETE + r"[^\n]{0,80})[\])*_]{1,3}[.!…]?\s*")
+_UN_ELEMENTO = re.compile(r"(?s)\s*<(?P<t>[a-z][\w-]{1,40})\b[^<>]{0,400}(?:/>|>.{0,4000}</(?P=t)\s{0,3}>)\s*")
+_UNA_SOLA_RIGA = re.compile(r"(?i)\s*(?:web[_ ]?search|search(?:_query)?|open(?:_url|_browser)?|navigate(?:_to)?|go ?to|goto|click|browse)\s{0,3}[:=]\s{0,3}\S[^\n]{0,300}\s*")
+
+
+def _di_arnesi(x, righe: bool) -> bool:
+    """Le chiavi di uno strumento, e nient'altro. «Funzione: serve ad aprire il sito» e «Nome: Verdolini / URL: …» le scrive anche una persona."""
+    dati = {_liscia(k): v for k, v in x.items()} if isinstance(x, dict) else {}
+    if not dati or not dati.keys() <= _CON_LORO:
+        return False
+    if dati.keys() & _PER_UN_ARNESE or re.fullmatch(r"\d{1,2}", str(dati.get("mano", ""))) or "url" in dati and not righe:
+        return True
+    return len(dati) > 1 and any(isinstance(v, str) and re.fullmatch(r"[A-Za-z][\w.:-]{2,60}", v.strip()) and ("_" in v or _UN_GESTO.search(v)) for k, v in dati.items() if k in _CHI)
+
+
+def di_macchina(testo, messages=()) -> bool:
+    """Tutta la risposta e' scritta per una macchina, e l'utente non aveva chiesto del codice."""
+    if not isinstance(testo, str) or not 6 < len(testo) < 6000:
+        return False
+    t = testo.strip()
+    if m := re.fullmatch(r"(?:```|~~~)(?!\s*(?:scelta|suggerimenti|mermaid)\b)[\w+-]{0,20}[ \t]*\n(.*?)\n?[ \t]*(?:```|~~~)?", t, re.S):
+        t = m[1].strip()
+    if "```" in t:
+        return False
+    x, righe = _oggetto(t), False
+    if x is None and re.fullmatch(r"(?:[ \t]*(?:[-*•][ \t]+)?[*_`\"']{0,3}[A-Za-z][\w -]{0,30}[*_`\"']{0,3}[ \t]{0,3}[:=][^\n]{0,600}(?:\n|\Z)){2,14}", t):
+        x, righe = a_righe(t), True
+    macchina = _di_arnesi(x[0] if isinstance(x, list) and x else x, righe)
+    if not macchina and (m := _CHIAMA_COSI.match(t)):
+        n = _chiusa(t, m.start("p"))
+        macchina = n > 0 and not t[n:].strip(" \t\n)`*_;.") and bool(_UN_GESTO.search(m["n"])) and bool("_" in m["n"] or "." in m["n"] or re.search(r"(?i)[\"'](?:https?://|www\.)|[\"'][\w.-]+\.(?:it|com|org|net|eu)\b", t[m.start("p"):n]))
+    if not macchina and (m := _UN_ELEMENTO.fullmatch(t)):
+        macchina = "_" in m["t"] or bool(re.fullmatch(r"(?i)browser|search|query|url|tool|function|invoke|action|navigate|click|open|call|command", m["t"]))
+    macchina = macchina or bool(_RACCONTA.fullmatch(t) or _UNA_SOLA_RIGA.fullmatch(t))
+    return macchina and not VUOLE_CODICE.search(_chiesto(messages)) and not ne_parla(messages)
 
 
 # ------------------------------------------------------------------------------------------------ quali partono

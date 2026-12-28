@@ -50,6 +50,17 @@ def dice(g: datetime.date) -> str:
     return f"{GIORNI[g.weekday()]} {g.day} {MESI[g.month - 1]} {g.year}"
 
 
+_DI_STASERA = re.compile(r"(?i)\b(?:stasera|stanotte|quest[ao] (?:sera|notte))\b")
+_IERI_SERA = re.compile(r"(?P<prima>\A\W{0,4}(?:(?:Ecco|Allora|Bene|Certo)\b[^.:\n]{0,60}?)?)\b(?P<i>[Ii])eri\s+(?P<q>sera|notte)\b(?P<dopo>(?:(?!\b(?:ha|hanno|era|erano|stat[oaie]|avev\w+)\b)[^.:!?\n]){0,90}?\b(?:proiettan\w|proietta|dann?o|fann?o|passano|ci sono|c['’]è|sono in (?:programma|sala|cartellone)|trovi|puoi|si può|si può)\b)")
+
+
+def stasera(chiesto, testo):
+    """«Ieri sera, a Pescara, proiettano: …», coi film di oggi, a chi ha chiesto di stasera (28/12/2026, un'AI vera). Solo se parla al presente: «ieri sera hanno annullato lo spettacolo» resta com'e'."""
+    if not isinstance(testo, str) or not isinstance(chiesto, str) or not _DI_STASERA.search(chiesto) or re.search(r"(?i)\bieri\b", chiesto):
+        return testo
+    return _IERI_SERA.sub(lambda m: m["prima"] + ("S" if m["i"] == "I" else "s") + ("tasera" if m["q"] == "sera" else "tanotte") + m["dopo"], testo, count=1)
+
+
 _DI_PRIMA = re.compile(r"\b(?:fattur|bollett|ricevut|scontrin|estratt|bonific|scors|passat|file|document|cartell|foto|mail|messagg|verbal|invoice|receipt|last|folder|photo)\w*")
 
 

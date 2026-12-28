@@ -9,7 +9,7 @@ import re
 import sys
 import unicodedata
 
-from . import argini, codice, strumenti
+from . import argini, cerco_ora, codice, strumenti
 from . import azioni_pc, citazioni
 from . import testo_in_chat
 from . import controllo_finale, detto_fatto, fine_lavoro, lavoro_pc, pagamenti_detti
@@ -127,32 +127,35 @@ def _chiamata_rotta(stato: dict, msg: dict) -> str:
     return nota
 
 
-def _annuncio(stato: dict, testo: str):
-    """Dove Jack, in fondo, annuncia un passo e si ferma, o None. «Adesso controllo e ti dico», ultimo messaggio della chat che ha appena letto, l'ha
+def _annuncio(stato: dict, testo: str) -> tuple[int, str] | None:
+    """Dove Jack, in fondo, annuncia un passo e si ferma, e con che parole; o None. «Adesso controllo e ti dico», ultimo messaggio della chat che ha appena letto, l'ha
     scritto l'amico (23/12/2026: Jack si rimetteva a lavorare per una cosa detta da un altro)."""
     m = _ANNUNCIA_E_SI_FERMA.search(testo)
-    return m if m and _senza_letture(stato, testo)[m.start():] == testo[m.start():] else None
+    trovato = (m.start(), m.group(0)) if m else cerco_ora.dove(testo) if stato.get("sul_pc") or cerco_ora.domanda(stato) else None
+    return trovato if trovato and _senza_letture(stato, testo)[trovato[0]:] == testo[trovato[0]:] else None
 
 
 def _annuncia_e_si_ferma(stato: dict, testo) -> str:
     """La nota per rimettere in moto Jack quando annuncia un passo e si ferma («Provo con python -m pip.») o scrive la
     chiamata come testo; "" se non serve. Al massimo due volte per richiesta."""
     pc_acceso = any(p.get("acceso") for p in stato.get("pc_utente") or [])
-    if stato.get("spinta_annuncio", 0) >= 2 or not isinstance(testo, str) or not (stato.get("luogo_pc") or pc_acceso):
+    if stato.get("spinta_annuncio", 0) >= 2 or not isinstance(testo, str):
+        return ""
+    if not (stato.get("luogo_pc") or pc_acceso) and not (cerco_ora.dice(testo) and cerco_ora.domanda(stato)):   # nella chat normale: «Ho letto la pagina. Ora cerco gli orari.», a chi vuole sapere gli orari (28/12/2026)
         return ""
     if (lavoro := _lavoro_sul_testo(stato, testo)) and lavoro.presentato:
         return ""  # «Ecco la frase: scrivo per chiedere informazioni.»: e' il testo chiesto, non un passo annunciato
     testo = testo.strip()
     scritta = _CHIAMATA_SCRITTA.search(testo)
-    m = None if scritta else _annuncio(stato, testo)
+    trovato = None if scritta else _annuncio(stato, testo)
     if scritta and (coppia := re.search(r'"\w+"\s*:\s*[^,}\n]+', scritta[0])) and any(coppia[0].strip() in t for t in _testi_letti(stato)):
         return ""  # «{"name": "sito", …}» in fondo: e' il file che ha appena letto
-    if not (scritta or m):
+    if not (scritta or trovato):
         return ""
     stato["spinta_annuncio"] = stato.get("spinta_annuncio", 0) + 1
     if scritta:
         return _CHIAMATA_NON_PARTITA
-    return _FAI_QUELLO_CHE_DICI.format(passo=" ".join(m.group(0).split()).strip(".: ")[:150])
+    return _FAI_QUELLO_CHE_DICI.format(passo=" ".join(trovato[1].split()).strip(".: ")[:150])
 
 
 # «Fatto! Inviato con successo» senza aver mandato niente (21/12: Verdolini su WhatsApp, e poi Jack insisteva).
@@ -440,7 +443,7 @@ def _promesso_a_parole(stato: dict, testo: str, di_nuovo: bool) -> str:
             return ""
         annuncio = _annuncio(stato, testo)
         frase = _frase_promessa(testo) or (
-            corto[:150] if annuncio and not _OFFERTA.search(testo[max(0, annuncio.start() - 60):annuncio.start()]) else "")
+            corto[:150] if annuncio and not _OFFERTA.search(testo[max(0, annuncio[0] - 60):annuncio[0]]) else "")
         if not frase:
             return ""
         return _ANCORA_SENZA_FARE if di_nuovo else _PROMESSA_SENZA_FARE.format(frase=frase)

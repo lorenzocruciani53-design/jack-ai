@@ -40,6 +40,7 @@ from . import cerca_bene  # «una bici usata a Milano sotto i 200 euro»: i risu
 from . import dove_eravamo  # «sì» dopo «vuoi che lo installi?»: quello che Jack ha appena fatto sul PC, e il file scaricato
 from . import orari_letti  # «Dune: 14:10, 16:30», e quegli orari non li aveva letti nessuno
 from . import classi_lette  # «classe E», e nella pagina la classe non c'era
+from . import cerco_ora  # «Cerco ora.», e la risposta finiva li'
 from . import giorno_giusto  # «domani, lunedì 29 dicembre» era un martedì, e gli orari erano quelli del lunedì
 from . import lo_fa_jack  # «premi tu Domani», «cercalo su Google», «vuoi che lo apra io?»: quello che puo' fare Jack lo fa Jack
 from . import dove_disegnare  # «in GIMP», «su Krita», «sulla lavagna»: in quale programma va fatto il disegno
@@ -3958,7 +3959,7 @@ async def chat_completion(
         msg = data["choices"][0]["message"]
     nota_prima = non_sa = ""
     if (puo_cercare and normale and supporta_tool and not msg.get("tool_calls") and not stato.get("letto_web") and not ricerca
-            and da_cercare.rinuncia(msg.get("content")) and da_cercare.domanda_da_cercare(chiesto, history)):
+            and (da_cercare.rinuncia(msg.get("content")) or cerco_ora.soltanto(stato, msg.get("content"))) and da_cercare.domanda_da_cercare(chiesto, history)):
         # «Non ho informazioni», «guarda sul sito ufficiale», senza aver cercato: si cerca e si risponde di nuovo.
         cerca = _solo_l_argomento(da_cercare.ricerca_di_riserva(chiesto, history, adesso_da_lui), chiesto, history)
         if not cerca:
@@ -9331,10 +9332,10 @@ async def _finale(stato: dict, msg: dict) -> dict:
         asyncio.create_task(fine_schermo(stato["username"], stato.get("conv_id") or ""))
     _mostra_da_solo(stato)
     messages = stato["messages"]
-    content = testo_interno.senza_chiamate(messages, msg.get("content"))   # «funzione: pc_browser_apri…» non e' una risposta (28/12/2026)
+    content = testo_interno.per_una_persona(messages, msg.get("content"))   # «funzione: pc_browser_apri…» non e' una risposta (28/12/2026)
     if ragionamento.e_segnale(content):
         content = None  # il segnale interno non arriva mai all'utente
-    if content and si_presenta_a_vuoto(correggi_identita(content), stato.get("chiesto")):
+    if content and (si_presenta_a_vuoto(correggi_identita(content), stato.get("chiesto")) or cerco_ora.soltanto(stato, content)):   # «Cerco ora.»: dopo non succede piu' niente (28/12/2026)
         content = None
         _evento("reset")
     if not content:
@@ -9350,7 +9351,9 @@ async def _finale(stato: dict, msg: dict) -> dict:
             except AIRouterError:
                 content = None
                 break
-            if (content := testo_interno.senza_chiamate(messages, detto)) or not detto:
+            if cerco_ora.soltanto(stato, content := testo_interno.per_una_persona(messages, detto)):
+                content = ""
+            if content or not detto:
                 break
         content = content or stato.get("bozza")   # quello che aveva gia' trovato vale piu' di «puoi riprovare?»
         if ragionamento.e_segnale(content):
@@ -9371,6 +9374,7 @@ async def _finale(stato: dict, msg: dict) -> dict:
         onesta = fine_lavoro.la_verita(stato, _togli_azioni_finte(stato, formato.scelta_dal_codice(testo_interno.da_mostrare(messages, nomi_copiati.nella_risposta(stato, chi_firma.nella_risposta(stato, content))))))
         if mai := await _non_c_e(stato, file_di_code.mai_nati(stato, onesta)):
             onesta = f"{onesta.rstrip()}\n\nAttenzione: «{mai}» non l'ho creato, nella cartella non c'è."
+        onesta = giorno_giusto.stasera(stato.get("chiesto"), onesta)
         onesta = formato.col_giorno(note_tradotte.nella_sua(onesta, f"{content}\n{stato.get('scritto_dall_ai') or ''}\n{stato.get('chiesto') or ''}"))
         if onesta != content:
             if not _voce_filtrata():  # a voce il filtro l'ha gia' cambiata mentre si diceva

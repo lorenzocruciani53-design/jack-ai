@@ -153,6 +153,23 @@ c = I._chiamata("pc_browser_apri", {"cosa": "ucicinemas.it", "browser": "chrome"
 ver(R.strumento_giusto.con_i_nomi_giusti("pc_browser_apri", {"cosa": "ucicinemas.it", "browser": "chrome", "mano": 1, "spiegazione": "x"}, T) == {"url": "ucicinemas.it", "mano": 1, "spiegazione": "x"},
     "anche fatta come si deve, coi dati di pc_apri: il sito si apre, e nel browser di Jack")
 
+# ---- un nome che non esiste, o nessun nome: non puo' partire, ma non e' nemmeno una risposta. La rifa' un'altra AI
+INVENTATE = ['open_browser("ucicinemas.it")', '```python\nopen_browser("ucicinemas.it")\n```', 'browser.open("https://www.ucicinemas.it")', '```python\nbrowser.open("https://www.ucicinemas.it")\n```', '{"action": "open_browser", "url": "ucicinemas.it"}',
+             '```json\n{"tool": "browser", "url": "ucicinemas.it"}\n```', '{"tool": "browser_open", "input": {"url": "ucicinemas.it"}}', '```\nfunzione: apri_browser\nparametri:\n  url: ucicinemas.it\n```', 'funzione: apri_sito\ncosa: ucicinemas.it',
+             '<browser>ucicinemas.it</browser>', '<open_url>ucicinemas.it</open_url>', '<tool_use>\n<name>open_url</name>\n<url>ucicinemas.it</url>\n</tool_use>', '[apri_browser: ucicinemas.it]', '*apre il browser su ucicinemas.it*', '[Apro il browser]',
+             'web_search("film stasera uci cinemas")', '{"query": "film stasera uci cinemas bologna"}', '```json\n{"query": "film stasera uci cinemas bologna"}\n```', 'search: film stasera uci cinemas', 'navigate(url="https://www.ucicinemas.it/film")',
+             '{"url": "https://www.ucicinemas.it/film", "mano": 1}', '```yaml\nurl: https://www.ucicinemas.it/film\nmano: 1\nspiegazione: Apro la pagina dei film\n```', 'cosa: ucicinemas.it\nbrowser: chrome\nmano: 1', '{"cosa": "ucicinemas.it", "browser": "chrome", "mano": 1}']
+for testo in INVENTATE:
+    m = {"role": "assistant", "content": testo}
+    I.sistema(m, FILM, T)
+    ver(not m.get("tool_calls") and m.get("chiamata_rotta") and not (m.get("content") or "").strip(), f"inventata, si rifa': {testo[:60]!r}", m)
+    ver(I.per_una_persona(FILM, testo) == "", f"…e alla fine del lavoro non e' una risposta: {testo[:60]!r}", I.per_una_persona(FILM, testo))
+for testo in ("*Apre alle 9:00*", "**Apre alle 9 e chiude alle 18.**", "*(Clicca sul pulsante verde in alto.)*", "**Clicca su «Film»**", "**Legge 104**", "**Controlla la posta.**", "[Guarda il trailer](https://www.verdolini.it)", "**Apri le finestre: fa bene.**", "Titolo: Il faro\nOrario: 21:00",
+              "- Nome: Verdolini\n- Telefono: 0512345678", "Tipo: bilocale\nPrezzo: 700 euro", "Browser: Chrome\nVersione: 120", "Tool: martello\nPrezzo: 12 euro", "Tool: martello\nTipo: da carpentiere", "Nome: Verdolini\nURL: https://www.verdolini.it", "Nome: Verdolini\nSpiegazione: e' un cognome del nord", "Azione: respira\nTipo: esercizio", "Funzione: serve ad aprire il sito.\nParametri: nessuno.", "https://www.verdolini.it", "```scelta\nQuale cinema?\n- Bologna\n- Milano\n```", "```suggerimenti\n- E domani?\n- Quanto costa?\n```",
+              '{"nome": "Dune", "orario": "21:00"}', "Cerca: cuffie bluetooth", "Nome: Il faro\nTipo: dramma", 'open("file.txt")', "**Cerca bene nel cassetto.**"):
+    ver(not C.di_macchina(testo, FILM) and I.per_una_persona(FILM, testo) == testo, f"e' una risposta come le altre: {testo[:60]!r}")
+ver(not C.di_macchina('```python\nopen_browser("verdolini.it")\n```', [{"role": "user", "content": "scrivimi il codice python per aprire una pagina"}]), "se il codice l'aveva chiesto l'utente resta")
+
 # ---- quello che non deve partire, o non deve sparire
 GIA = [*FILM, {"role": "assistant", "content": None, "tool_calls": [{"id": "1", "type": "function", "function": {"name": "pc_file_cambia", "arguments": json.dumps({"azione": "cestina", "file": ["a.txt"]})}}]}, {"role": "tool", "tool_call_id": "1", "content": "Fatto."}]
 for testo, messaggi, resta, rotta, che in (

@@ -468,6 +468,12 @@ def senza_chiamate(messages, testo):
     return testo if not isinstance(testo, str) or chiamate_scritte.ne_parla(messages) else chiamate_scritte.togli(testo)
 
 
+def per_una_persona(messages, testo):
+    """L'ultimo controllo su tutta la risposta: "" = era solo una chiamata, vera o inventata, e va rifatta."""
+    resta = senza_chiamate(messages, testo)
+    return "" if isinstance(resta, str) and chiamate_scritte.di_macchina(resta, messages) else resta
+
+
 _NON_FINITO = "Non ho finito quello che mi avevi chiesto."
 
 
@@ -573,6 +579,8 @@ class Filtro:
         if not fare and not self.guasta and self.tools and (detta := chiamate_scritte.sconosciuta(testo, self.messages)):   # «open_url» non esiste, ma si capisce che e' pc_browser_apri
             fare = [giusta] if (giusta := strumento_giusto.correggi(*detta, self.tools)) else []
             self.inventata, self.guasta = not fare, "" if fare else "rotta"
+        elif not fare and not self.guasta and self.tools and chiamate_scritte.di_macchina(testo, self.messages):   # «open_browser("ucicinemas.it")»: per chi legge non vuol dire niente
+            self.inventata, self.guasta = True, "rotta"
         return [c for n, a in fare if (c := _chiamata(n, a, schemi))]
 
     def _chiamate(self) -> list[dict]:
