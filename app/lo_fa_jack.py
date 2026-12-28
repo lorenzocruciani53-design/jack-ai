@@ -253,13 +253,14 @@ def _da_fare(stato: dict, nome: str, a: dict) -> str:
 
 
 def _non_letta(stato: dict) -> int:
-    """La mano con l'ultima pagina, se l'ha aperta e non l'ha mai letta per intero. 0 = l'ha letta, o non ce n'e'."""
+    """La mano con l'ultima pagina, se l'ha aperta e non l'ha mai letta per intero. 0 = l'ha letta, o non ce n'e' (una pagina che non esiste non si legge)."""
+    from . import elenco_di_prima
     for nome, a, esito in reversed(stato.get("fatti_pc") or ()):
         nome, a, esito = str(nome), str(a), str(esito)
         if nome == "pc_ognuno" or nome == "pc_browser_leggi" and '"cerca"' not in a or "CHE COSA C'E' SCRITTO" in esito:
             return 0
         if nome in ("pc_browser_apri", "pc_browser_clicca", "pc_browser_scrivi") and not esito.startswith(("Errore", "NON ", "FERMATO", "L'utente")):
-            return 0 if _NON_ENTRA.search(esito) or "risultati della ricerca" in esito[:400] else _mano_di(a, esito)
+            return 0 if _NON_ENTRA.search(esito) or elenco_di_prima._NON_C_E.search(esito[:3000]) or "risultati della ricerca" in esito[:400] else _mano_di(a, esito)
     return 0
 
 
