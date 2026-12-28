@@ -1,0 +1,181 @@
+OK   apre una pagina 
+OK   un link che apre una scheda nuova: Jack la segue 
+OK   nella scheda nuova lavora, e vede la scritta comparsa 
+OK   «indietro» torna alla scheda di prima 
+OK   anche quella aperta da un pulsante 
+OK   indietro nella stessa scheda 
+OK   un avviso con «OK» si chiude da solo e Jack lo riferisce 
+OK   una domanda OK / Annulla arriva a Jack 
+OK   risponde Annulla 
+OK   o OK con Invio 
+OK   o scrive la risposta 
+OK   una domanda che fa pagare non la conferma mai 
+OK   vede i riquadri, anche quello di un altro sito 
+OK   ci scrive e ci clicca dentro (dello stesso sito) 
+OK   ci scrive e ci clicca dentro (di un altro sito) 
+OK   un riquadro dentro un riquadro 
+OK   un riquadro dentro un riquadro di un altro sito 
+OK   i componenti chiusi (shadow DOM) 
+OK   ai cookie dice di no da solo, e lo dice 
+OK   anche se l'avviso arriva tardi, dorme e se ne va piano 
+OK   o se per toglierlo il sito ricarica la pagina 
+OK   un «no» che costa (o che non e' un «no») non lo tocca 
+OK   statistiche e cose che si muovono sempre non lo fanno aspettare (1.5 s) 
+OK   in una finestra piccola vede lo stesso il sito da computer 
+OK   e clicca nel punto giusto 
+OK   anche dentro un riquadro 
+OK   anche dopo aver aperto una scheda ed essere tornato 
+OK   allargata la finestra, la pagina torna grande 
+OK   quello che sta davanti alla pagina appena aperta lo toglie, con «No, grazie» 
+OK   e clicca quello che c'era sotto 
+OK   se si puo' solo accettare lo lascia, e dice che cosa c'e' davanti 
+OK   non crede di aver cliccato una cosa coperta 
+OK   tolto il riquadro, clicca quello che c'era sotto 
+OK   dice se una casella e' spuntata e se un pulsante e' spento 
+OK   vede le caselle disegnate a mano 
+OK   un pulsante spento non lo clicca: spiega perche' 
+OK   dopo il clic dice che la casella si e' spuntata 
+OK   sceglie nei menu a tendina, e il sito se ne accorge 
+OK   le date, scritte all'italiana 
+OK   si accorge dell'errore scritto nella pagina 
+OK   corregge e manda il modulo 
+OK   svuota un campo 
+OK   aspetta i risultati che arrivano dopo 
+OK   aspetta i suggerimenti 
+OK   si accorge dello scaricamento, e dice dov'e' il file 
+OK   un PDF aperto nel browser: dice come si salva 
+OK   il «Download» del lettore di PDF lo scarica davvero, senza la finestra «Salva con nome» 
+OK   e il file c'e', intero 
+OK   «cerca» guarda in tutta la pagina 
+OK   e lo clicca anche se la pagina scorre piano 
+OK   cerca nel testo e porta solo quel pezzo 
+OK   torna in cima 
+OK   in cima lo dice, invece di continuare 
+OK   una mappa non si legge: lo dice 
+OK   la fotografa 
+OK   e ci clicca un punto preciso 
+OK   un clic che non fa niente: lo dice 
+OK   quello che si aspettava c'e' 
+OK   quello che si aspettava non c'e': lo dice 
+OK   pulsanti fatti a mano, e di quale prodotto sono 
+OK   clicca quello del prodotto giusto 
+OK   riconosce un pulsante che e' solo un'icona 
+OK   legge anche un avviso che sparisce subito 
+OK   le lettere come scorciatoie 
+OK   aggiunge in fondo a quello che c'era 
+OK   in una mail scrive sopra la firma, e la firma resta 
+OK   in una risposta scrive sopra al messaggio di prima 
+OK   una nota qualunque invece si allunga in fondo 
+OK   le combinazioni di tasti 
+OK   i campi che ascoltano solo la tastiera 
+OK   un messaggio non parte senza conferma 
+OK   con la conferma parte 
+OK   non paga, nemmeno se il nome e' scritto a meta' 
+OK   non paga: il nome dichiarato e' un altro, ma si legge «Paga» 
+OK   non paga: «scrivere» su un pulsante che paga 
+OK   non paga: Invio in un campo del modulo che paga 
+OK   non paga: Invio da solo, col cursore li' 
+OK   Invio che spedirebbe una lettera chiede prima la conferma 
+OK   Invio in una ricerca, nella stessa pagina, va bene 
+OK   il riquadro di un altro sito si legge 
+OK   non paga nemmeno con le coordinate, dentro il riquadro di un altro sito 
+OK   non paga: cliccando il prezzo dentro il pulsante 
+OK   non paga: un componente, per nome 
+OK   non paga: un componente, con le coordinate 
+OK   non paga: un componente chiuso 
+OK   non paga: sopra il pulsante c'e' un riquadro trasparente che paga 
+OK   sopra il pulsante c'e' un riquadro che non dice che cos'e': non lo preme 
+OK   non paga: Invio col cursore dentro un componente chiuso 
+OK   la scheda di un prodotto si apre, anche se dentro dice «Compra» 
+OK   un pulsante dentro un pezzo che scorre 
+OK   un file del PC non lo da' a un sito senza conferma 
+OK   con la conferma lo carica 
+OK   il distintivo invisibile dei robot non lo ferma 
+OK   «vuoi uscire dal sito?» non lo blocca 
+OK   un indirizzo sbagliato: dice che la pagina non esiste 
+OK   un sito che non risponde: lo dice 
+OK   tanti campi vuoti: suggerisce di riempirli in una volta 
+OK   sette gesti di fila solo coi nomi, col passo due che arriva dopo 
+     sette gesti in 4.7 s
+OK   un numero dell'elenco di partenza vale anche dopo che la pagina e' cambiata 
+OK   e se quel pulsante non c'e' piu' non ne clicca un altro 
+OK   un nome sbagliato: dice quello che gli somiglia 
+OK   aspetta una scritta 
+OK   aspetta che una scritta se ne vada 
+OK   se non arriva lo dice 
+OK   aperta la pagina, ogni prodotto ha accanto il suo prezzo 
+OK   di uno scontato si sa quale e' il prezzo di adesso 
+OK   e li mette in fila dal meno caro 
+OK   una taglia non sta nell'elenco dei prodotti: elementi dice dove guardare 
+OK   una taglia non sta nell'elenco dei prodotti: leggi dice dove guardare 
+OK   dopo un clic che apre un'altra pagina, la riga che parla di quello che serve 
+OK   «Passo Leggero» stava nella pagina di prima: ci torna e lo clicca 
+OK   dentro una fila di gesti non torna indietro da solo 
+OK   numero sbagliato e nome giusto: vale il nome; nella stessa pagina non ripete il testo 
+OK   con un modulo a meta' non lascia la pagina: dice dov'era 
+OK   aperto il sito: quello che vuole non c'e', e la ricerca si' 
+OK   la pagina della tessera non ha la casella 
+OK   da una pagina senza ricerca gli si ricorda dov'era 
+OK   «Cerca» con la casella vuota: prima ci scrive quello che vuole l'utente 
+OK   se non sa che cosa cercare lo dice, e non preme 
+OK   ripremuto: vuole proprio tutto l'elenco 
+OK   non c'e' in questa pagina: elementi dice di usare la ricerca del sito 
+OK   non c'e' in questa pagina: leggi dice di usare la ricerca del sito 
+OK   una pagina che ha quel nome si dice 
+OK   cercato 
+OK   un clic di troppo l'aveva riportato all'inizio: torna ai risultati, e lo dice 
+OK   e da li' si arriva al libro 
+OK   una tabella: le colonne staccate e una riga per riga 
+OK   si trova anche cercando due celle insieme, e si dice che cosa sono le colonne 
+OK   un pulsante dentro il suo link e' una cosa sola 
+OK   e si clicca al primo colpo 
+OK   una volta sola: poi decide lui 
+OK   se sta gia' scrivendo un'altra ricerca non gliela porta via 
+OK   «Adulti − 2 +»: e' un campo, col suo nome e il suo numero (27/12/2026) 
+OK   ci si scrive il numero, e preme l'app 
+OK   anche se il sito ci mette un momento 
+OK   anche se il numero sta in una casella chiusa 
+OK   si torna anche indietro 
+OK   se il sito si ferma a sei lo dice 
+OK   e il sito ha preso proprio quei numeri 
+OK   un clic a vuoto su «Elimina tutto» resta a vuoto, e lo dice 
+OK   un clic a vuoto su «La bolletta» resta a vuoto, e lo dice 
+OK   un clic a vuoto su «Qui sotto» resta a vuoto, e lo dice 
+OK   un clic a vuoto su un link: la pagina si apre dal suo indirizzo (27/12/2026) 
+OK   lo stesso link due volte si mostra una volta 
+OK   di chi e' ogni pulsante uguale, con le parole staccate 
+OK   quello che non e' in questa pagina puo' stare in un'altra: prima quella che c'entra 
+OK   due link uguali che portano nello stesso posto: ne clicca uno senza chiedere quale 
+OK   col nome copiato dall'elenco: il pulsante di quel prodotto 
+OK   senza dire di quale chiede quale 
+OK   «Azienda» in «Tipo cliente», la newsletter gia' spuntata resta, «sì» in una casella la spunta 
+OK   e lo dice 
+OK   per toglierla la clicca 
+OK   «Un attimo…»: aspetta, e racconta com'e' andata 
+OK   anche rileggendo i pulsanti si legge la conferma 
+OK   ma non due volte la stessa cosa 
+OK   premerlo di nuovo: non si puo', e sa perche' 
+OK   il pulsante stesso dice «Reservando…» e si spegne: aspetta in ogni lingua 
+OK   una rotellina senza scritte 
+OK   poi va in un'altra pagina: dice quale e che cosa c'e' scritto 
+OK   se non finisce mai lo dice, e non resta li' appeso 
+OK   una scritta coi puntini non e' un'attesa 
+OK   il sito dice «troppe richieste»: aspetta un attimo e ricarica 
+OK   se dice di tornare fra un'ora non resta li' ad aspettare 
+OK   «abitanti» in una pagina inglese: dice in che lingua e' 
+OK   cercata fra i pulsanti, sta nel testo: la riga arriva lo stesso 
+OK   e i numeri di prima valgono ancora 
+OK   le donazioni che coprono tutto si tolgono da sole, e sotto c'e' la ricerca 
+OK   la newsletter si toglie, ma non a chi vuole iscriversi 
+OK   «Accetta» non si preme mai da soli: dice che cosa copre 
+OK   comparso dopo, sopra la casella: lo toglie e ci scrive 
+OK   quello aperto da un suo gesto resta: decide l'AI 
+OK   un numero si trova comunque sia scritto 
+OK   dopo il clic in un campo dice che il cursore e' li' 
+OK   e un clic che dice gia' che cosa scrivere, scrive 
+OK   i modelli in fila dal meno caro 
+OK   scarta le prime due e si ferma su quella col 43 
+OK   il 42 no, il 43 si' 
+OK   e il 43 finisce nel carrello 
+Tempi medi: apri 0.86 s (85), aspetta 1.97 s (3), clicca 0.85 s (103), elementi 0.04 s (36), fine 0.04 s (6), guarda 0.03 s (1), leggi 0.01 s (26), scorri 0.97 s (2), scrivi 0.69 s (43), tasti 0.35 s (15)
+178 su 178 in 213 s
