@@ -23,7 +23,7 @@ from pathlib import Path
 
 import httpx
 
-from . import argini, config, ufficio
+from . import argini, config, fattura_elettronica, ufficio
 
 MAX_FILE_SIZE = 20 * 1024 * 1024  # 20 MB: i file che passano dal server (senza archivio R2)
 TESTO_MASSIMO = 2_000_000  # caratteri salvati di un allegato (circa 700 pagine fitte)
@@ -390,6 +390,8 @@ def estrai_testo(sorgente, tipo: str) -> tuple[str, str]:
         else:
             with open(sorgente, "rb") as f:
                 dati = f.read(serve)
+        if tipo == "text/xml" and (fattura := fattura_elettronica.letta(dati)):
+            return fattura[:TESTO_MASSIMO], ""
         testo = decodifica_testo(dati)
         nota = f"Letti i primi {TESTO_MASSIMO:,} caratteri.".replace(",", ".") if len(testo) > TESTO_MASSIMO else ""
         return testo[:TESTO_MASSIMO], nota
@@ -409,6 +411,8 @@ def parole_del_file(dati: bytes, nome: str) -> tuple[str, str]:
         return testo_ufficio(dati, fine)
     if fine in ("jpg", "jpeg", "png", "gif", "webp", "bmp", "heic", "heif", "tif", "tiff", "avif"):
         raise AttachmentError("e' una foto, non un testo")
+    if fine in ("xml", "p7m") and (fattura := fattura_elettronica.letta(dati)):   # non il codice: chi l'ha fatta, quando, quanto
+        return fattura, ""
     if b"\0" in dati[:4096] and not dati[:2] in (b"\xff\xfe", b"\xfe\xff"):
         raise AttachmentError(f"i file .{fine or '?'} da qui non si leggono")
     return estrai_testo(dati, "text/plain")

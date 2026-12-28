@@ -299,4 +299,18 @@ risponde({})
 s = stato("Nella cartella Varie sul desktop metti le foto in Foto e i PDF in Carte.")
 r = leggi(s, azione="elenca", cartella="Desktop/Varie")
 ver(not DOMANDE and "DIVISI DALL'APP con le regole" in r, "«le foto in Foto e i PDF in Carte» non ha bisogno di nessuno", (len(DOMANDE), r[-300:]))
+# ---- il nome di chi l'ha scritto sta nella prima riga (27/12/2026, con un'AI vera: «La Credenza di Ada» rimasta fuori)
+NEG = "Vorrei lì dentro una cartella per ogni negozio, coi suoi resoconti."
+CIMA = {"a.pdf": "CASA VERDOLINI - Oggetti per la casa\nResoconto", "b.jpg": "GALLERIA PONENTE\nVendite", "c.xlsx": "[Foglio: Foglio1]\nLa Bottega di Ada\nArticolo | Venduti", "d.docx": "Resoconto di dicembre\nCasa Verdolini", "e.pdf": "Casa Verdolini, dicembre",
+        "f.docx": "Cara Livia,\necco i conti"}
+v = Q.dalla_testa(NEG, ["c.xlsx", "d.docx", "e.pdf", "f.docx"], {"a.pdf": "Casa Verdolini", "b.jpg": "Galleria Ponente"}, CIMA)
+ver(v == {"c.xlsx": "La Bottega di Ada", "e.pdf": "Casa Verdolini"}, "la prima riga dice di chi e'; un titolo e un saluto no", v)
+ver(Q.dalla_testa(NEG, ["c.xlsx"], {"a.pdf": "Casa Verdolini"}, CIMA) == {}, "un nome solo trovato cosi' non basta")
+ver(Q.dalla_testa("Le foto in Foto, i PDF in Carte", ["c.xlsx"], {"a.pdf": "Casa Verdolini", "b.jpg": "Galleria Ponente"}, CIMA) == {}, "senza «una cartella per ogni» non vale")
+# ---- le gemelle: stessa intestazione e stesso nome a parte il mese (27/12/2026)
+MENSA = "COMUNE DI VERDOLINI - Mensa scolastica\nRicevuta"
+T = {"mensa febbraio.pdf": MENSA, "mensa ottobre.pdf": MENSA + " di ottobre", "farmacia marzo.pdf": "Farmacia Verdolini\nScontrino", "farmacia maggio.pdf": "Farmacia Verdolini\nScontrino", "farmacia luglio.pdf": "Farmacia Verdolini\nx",
+     "tari.pdf": MENSA, "nota 2.pdf": "Fattura\nx", "nota 1.pdf": "Fattura\ny"}
+v = Q.gemelli(["mensa ottobre.pdf", "farmacia luglio.pdf", "tari.pdf", "nota 2.pdf"], {"mensa febbraio.pdf": "Ragazzi", "farmacia marzo.pdf": "Salute", "farmacia maggio.pdf": "Tommaso", "nota 1.pdf": "Casa"}, T)
+ver(v == {"mensa ottobre.pdf": "Ragazzi"}, "va dove sta la sua gemella; dove le gemelle sono divise, o il nome e' un altro, non si sa", v)
 fine()

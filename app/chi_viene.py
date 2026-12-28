@@ -66,7 +66,8 @@ _CHI = (   # (parole, quante persone: 0 = lo dice il numero davanti, -2 = a copp
 _NEONATI, _DELLA_COPPIA = re.compile(r"neonat|lattant|newborn|infant|bab(?:y|ies)\b"), re.compile(r"ragazz[oa]\b")
 _PARENTE = "|".join(p for p, _q, _m in _CHI[:-2])
 _QUALE = re.compile("|".join(f"(?P<k{i}>(?:{p}))" for i, (p, _q, _m) in enumerate(_CHI)))
-_CODA = r"(?P<coda>(?:\s(?:§\w+(?:\s¤\w+)?|¤\w+|maggiore|minore|piccol[oaie]|grand[ei]|gemell[oaei]|adult[oaie]|anzian[oaie]|paganti|di lavoro|d'infanzia|mi[oa]|nostr[oaie]|in tutto|in totale)(?!\w)){0,2})"
+_CODA = (r"(?P<coda>(?:\s(?:§\w+(?:\s¤\w+)?|¤\w+|maggiore|minore|piccol[oaie]|grand[ei]|gemell[oaei]|adult[oaie]|anzian[oaie]|paganti|di lavoro|d'infanzia|(?:mi[oa]|nostr[oaie])"
+         rf"(?!\s{_AGG}(?!minor|piccol|adult|gemell)(?:{_PARENTE})(?![\w-]))|in tutto|in totale)(?!\w)){{0,2}})")   # «il figlio mio»; ma in «mia moglie mio figlio» quel «mio» e' del figlio
 _UN_GRUPPO = re.compile(rf"(?P<det>{_DET}{{0,4}})(?:(?P<n>{_N})\s(?:{_DET}){{0,2}})?{_AGG}(?P<chi>{_PARENTE}|persona|persone|person|people|persons)(?![\w-]){_CODA}")
 _GIRATO = re.compile(r"(?P<chi>adulti|adults|bambini|ragazzi|children|kids|neonati|infants)\s?[:=]?\s?(?P<n>\d{1,2})(?!\d|[.,:/]\d|\s?(?:anni|euro|€|years?))")   # «adulti: 2, bambini: 2»
 _IO = re.compile(r"(?:(?:solo|soltanto|just|only|anche)\s)?(?:io stess[oa]|io|me stess[oa]|me|myself|(?:il sottoscritto|la sottoscritta))(?![\w'])(?!\s(?:pero\s|invece\s)?(?:non|resto|rimango|sto|no)\b)|(?<=\band )i(?![\w'])")
@@ -76,10 +77,21 @@ _ANNI_FA_NOME = re.compile(rf"(?:(?:the|a|an|un|una|il|la|our|my|mi[oa]|nostr[oa
 _UNO_DI = re.compile(rf"(?:un[oa]|un altro|un'altra|l'altr[oa])\s(?:di|da)\s(?P<n>{_NE})\s(?P<u>ann[oi]|mes[ei])(?!\w)")
 _ALTRI_N = re.compile(rf"(?:altr[ie]|other)\s(?P<n>{_N})(?!\s(?:anni|giorni|ore|notti|euro))|(?P<n2>{_N})\s(?:altr[ie]|others|more)(?=\s*(?:[,.;:!?)]|$))")
 _TANTI = re.compile(rf"(?:{_DET}){{0,3}}(?:famiglia|famigliola|gruppo|comitiva|squadra|classe|altri|altre|parenti|tutti(?!\s(?:e|ed|insieme|adulti|grandi|quanti)\b)|family|group|team|others|relatives|crew|noi|us)(?!\w)")
-_ANIMALE = re.compile(rf"(?:{_DET}){{0,3}}(?:(?:{_N})\s)?{_AGG}(?:can[ei]|cagnolin[oai]|cagnon[ei]|gatt[oia]|gattin[oi]|dogs?|cats?|puppy|pets?)(?!\w)")
+_ANIMALE = re.compile(rf"(?:{_DET}){{0,3}}(?:(?:{_N})\s)?{_AGG}(?:can[ei]|cagnolin[oai]|cagnon[ei]|gatt[oia]|gattin[oi]|dogs?|cats?|puppy|pets?)(?!\w)|[§¤]?(?:fido|pluto|snoopy|rintintin|micio|fuffi|lassie)(?!\w)")   # «un tavolo per me e Fido» e' per uno. Luna, Leo e Kira possono essere persone
 _NOME = re.compile(r"(?P<sicuro>§)\w+(?:\s[§¤]\w+){0,2}|¤\w+(?:\s[§¤]\w+){0,2}")
 _POI = re.compile(r"\s?(?:,\s?(?P<e>(?:e|ed|and|piu|plus|con|anche|poi|insieme a|assieme a|with|&|\+)\s)?|[+&]\s?)|\s(?P<e2>e poi|e anche|and also|as well as|insieme ad|insieme a|assieme a|together with|e con|e|ed|and|piu|plus|con|with|coi|col)\s(?=\S)")
 _ATTACCATO = re.compile(rf"\s(?=(?:mi[oa]|i miei|le mie|la mia|il mio|nostr[oa]|my|our)\s|{_N}\s{_AGG}(?:{_PARENTE})(?![\w-]))")   # «io mia moglie e due bambini», «2 adulti 2 bambini»
+_UN_ALTRO = re.compile(rf"\s(?=(?:un|uno|una)\s{_AGG}(?:bambin[oa]|bimb[oa]|bimbett[oa]|neonat[oa]|lattante|ragazz[oa]|ragazzin[oa]|adolescente|minore|minorenne|adult[oa])(?![\w-]))")   # «due adulti un bambino»: un altro della fila. «Due adulti un uomo e una donna» no: sono loro
+_NON_E_LEI = re.compile(r"\b(?:moglie|madre|mamma|sorella|figlia|nonna|zia|suocera|cognata|nuora|nipotina|fidanzata|compagna|amica)\s§(?:luca|andrea|nicola|mattia|elia|tobia|enea|\w{1,20}[ioe])\b(?<!irene)(?<!alice)(?<!beatrice)(?<!adele)(?<!agnese)(?<!matilde)(?<!noemi)(?<!ines)(?<!chloe)(?<!nicole)|"
+                        r"\b(?:marito|padre|papa|fratello|figlio|nonno|zio|suocero|cognato|genero|fidanzato|compagno|amico)\s§\w{2,20}a\b(?<!luca)(?<!andrea)(?<!nicola)(?<!mattia)(?<!elia)(?<!tobia)(?<!enea)")   # «mia moglie Luca e Sara»: Luca non e' lei
+_IO_IN_FONDO = re.compile(r"\s(?=(?:io|me)(?:$|[.,;:!?]|\s(?:per|alle?|il|la|domani|stasera|sabato|domenica|lunedi|martedi|mercoledi|giovedi|venerdi|grazie|a nome)\b))")   # «mia moglie mio fratello io»
+# «Siamo io e mia moglie, mia madre tiene i bambini», «mio figlio ha la febbre», «nostra figlia la lasciamo dai nonni»: a voce, senza «e», quello che comincia con «mia madre» puo' essere un'altra frase, e lei non viene.
+# Chi viene ha dopo di se' la fine della frase, un altro della fila, o quello che chiede l'utente; se c'e' altro (un verbo suo) il conto non e' sicuro (27/12/2026: tre posti invece di due, dati per certi).
+_DOPO_CHI_VIENE = re.compile(r"\s?(?:$|[.,;:!?)(+&/-]|(?:e(?!['’])|ed|and|piu|plus|poi|anche|io|me|con|with|insieme|assieme|tutti|tutte|in tutto|in totale|per|a|al|alla|alle|all'|da|dal|dalle|di|de|del|ore|verso|entro|nel|nella|in(?!\sarrivo)|su|sul|sulla|domani|dopodomani|oggi|stasera|"
+                             r"stamattina|sabato|domenica|lunedi|martedi|mercoledi|giovedi|venerdi|grazie|please|at|on|for|from|to|tonight|tomorrow|vor+e\w*|vogliamo|voglio|volevamo|volevo|vorrei|dobbiamo|abbiamo|siamo|saremo|veniamo|verremo|cerchiamo|partiamo|andiamo|prenot\w*|fai|fammi|"
+                             r"facci|metti\w*|scriv\w*|scegl\w*|cerc\w*|compra\w*|trova\w*|manda\w*|ci serv\w*|mi serv\w*|se possibile|possibilmente|senza|basta|niente|we|we'd|i'd|book|get|need|(?:un|una|uno|due|tre|quattro|il|la|le|i|gli|lo|l'|un'|the|two|mi[oae]|miei|nostr[oaie]|my|our)(?!\s\w+(?:iamo|iate)\b)|\d+)(?![\w])|[§¤])")
+_CONTATO = re.compile(rf"(?:{_N}|un|uno|una)\s")
+_ALTRO_BIGLIETTO = re.compile(rf"\s?[,+&]?\s?(?:{_N}|un|uno|una)\s(?:ridott[oi]|seniors?|over|under|anzian[oi]|pensionat[oi]|student[ei]|students?|studentess[ae]|giovan[ei]|junior|disabil[ei])(?![\w-])")   # «2 adulti 1 ridotto»: un'altra persona, che la fila non conta
 
 # ---- le eta'
 _ANNI = r"(?:ann[oi]|mes[ei]|settiman[ae]|giorn[oi]|years?|yrs?|months?|weeks?|days?)"
@@ -302,13 +314,15 @@ def _membro(t: str, i: int, dopo_e: bool) -> tuple[_Gruppo, int] | None:
 
 def _fila(t: str, i: int) -> tuple[list[_Gruppo], int, bool]:
     """La fila di persone che comincia in i: (gruppi, dove finisce, resta un dubbio)."""
-    gruppi, fine, dopo_e, nomi = [], i, False, set()
+    gruppi, fine, dopo_e, nomi, inizio, incerta = [], i, False, set(), i, False
     while len(gruppi) < 30:
         if not (x := _membro(t, i, dopo_e)):
             if dopo_e and not _CLAUSOLA.match(t, i) or gruppi and re.match(r"[§¤]", t[i:i + 1]):   # «e tutta la banda»: qualcuno c'e', e non si sa chi
                 return gruppi, fine, True
             break
         nome, (g, fine) = t[i:i + 1] in "§¤", x
+        due_nomi, contato = t.count("§", i, fine) > 1, bool(_CONTATO.match(t, i))
+        di_fila = nome and " " in t[i:fine] or due_nomi   # «Luca Sara», «mio figlio Luca Sara»: nome e cognome, o due persone dette a voce?
         if g.quanti != 0 and g.chi != "tutti" and not g.eta:
             eta, dove = _le_eta(t, fine, g.quanti)
             if eta == (-1,) or eta and g.quanti and len(eta) != g.quanti:
@@ -324,13 +338,21 @@ def _fila(t: str, i: int) -> tuple[list[_Gruppo], int, bool]:
         # «nostro figlio, Andrea»: un altro, o e' lui?
         if nome and not dopo_e and gruppi and gruppi[-1].chi not in nomi | {"io", "noi"} and not (g.eta and g.eta[0] < 18 and gruppi[-1].minore is False):
             return gruppi, fine, True
+        if gruppi and not dopo_e and not nome and g.chi not in ("io", "noi", "tutti") and not _DOPO_CHI_VIENE.match(t, fine):
+            return gruppi, fine, True
+        if due_nomi or not nome and _NON_E_LEI.search(t[i:fine]) and re.match(r"\s(?:e|ed|and)\s§", t[fine:fine + 6]):   # «mio marito Luca Sara», «mia moglie Luca e Sara»: a voce, quanti sono?
+            incerta = True
         nomi |= {g.chi} if nome else set()
         gruppi.append(g)
-        poi = _POI.match(t, fine) or _ATTACCATO.match(t, fine)
+        poi = _POI.match(t, fine) or _ATTACCATO.match(t, fine) or _IO_IN_FONDO.match(t, fine) or contato and _UN_ALTRO.match(t, fine)
         if not poi:
             break
+        if di_fila and (due_nomi or not dopo_e) and "," not in t[inizio:poi.end()]:   # «siamo Luca Sara e io»: a voce sono tre. Con le virgole («Marta Verdolini, Luca e io») o dopo una «e» («io e Marta Verdolini») e' una persona sola
+            incerta = True
         i, dopo_e = poi.end(), bool(poi.re is _POI and (poi["e"] or poi["e2"]))
-    return gruppi, fine, False
+    # «io mia moglie un amico e mio fratello», «io mia moglie i bambini e i nonni», «2 adulti 1 ridotto»: subito dopo ce n'e' un altro, e la fila non l'ha preso
+    altro = _membro(t, fine + 1, False) if gruppi and t[fine:fine + 1] == " " else None
+    return gruppi, fine, incerta or bool(altro and altro[0].quanti != 0 and altro[0].chi not in ("io", "noi", "tutti") or gruppi and _ALTRO_BIGLIETTO.match(t, fine))
 
 
 def _frase(t: str, da: int, a: int) -> tuple[int, int]:
@@ -381,7 +403,8 @@ def _eta_piu_avanti(t: str, gruppi: list[_Gruppo], dopo: int) -> list[_Gruppo]:
     return gruppi
 
 
-_UN_ORA = re.compile(rf"\b(?:alle|ore|verso le|at|around)\s(?:ore\s)?(?:\d{{1,2}}(?:[:.,]\d{{2}})?|{_PAROLE_N})\s$")
+_UN_ORA = re.compile(rf"\b(?:alle|ore|verso le|per le|at|around)\s(?:ore\s)?(?:\d{{1,2}}(?:[:.,]\d{{2}})?|{_PAROLE_N})\s$|(?<![\w.,:])(?:[01]?\d|2[0-3]):[0-5]\d\s$|(?<!\d\s)\b(?:per|for)\s(?:[01]?\d|2[0-3])\.(?:00|15|30|45)\s$|"
+                     r"\b(?:lunedi|martedi|mercoledi|giovedi|venerdi|sabato|domenica|giorno)\s(?:[5-9]|[12]\d|3[01])\s$")   # «per 20.30 per 4», «tavolo 20:30 per 4», «sabato 9 per 4»: un'ora o un giorno, non un conto. «Sabato 3 per 2» puo' essere un'offerta, «per 12.50 per 3» un prezzo
 
 
 def _i_totali(t: str) -> list[tuple[int, int, int]]:
@@ -389,6 +412,10 @@ def _i_totali(t: str) -> list[tuple[int, int, int]]:
     fuori = []
     for r in _TOTALI:
         for m in r.finditer(t):
+            if re.match(r"[:.,]\d", t[m.end("n"):m.end("n") + 2]):   # «per 20.30», «per 20:30», «per 1,5 ore»: un'ora o un numero con la virgola, non persone
+                continue
+            if re.match(r"\s(?:e|ed)\s(?:15|30|45|mezza|mezzo|un quarto|quindici|trenta|quarantacinque)\b(?!\s(?:person|post))", t[m.end("n"):m.end("n") + 24]):   # «per 20 e 30 per 4»
+                continue
             if not (n := _quanto(m["n"])) or re.search(rf"(?<![\w])(?:\d[\d.,]*|{_PAROLE_N})\s$", t[max(0, m.start() - 18):m.start()]) and m[0][:2] in ("pe", "x ", "fo") and not _UN_ORA.search(t[max(0, m.start() - 30):m.start()]):   # «347 per 28»; ma «alle 20 per 5» si'
                 continue
             if re.search(r"(?:\b(?:ogni|altr[ei]|other|every|su|di)|[-/])\s?$", t[max(0, m.start("n") - 8):m.start("n")]) and not re.search(r"\b(?:da|di|per|for|of)\s$", m[0][:m.start("n") - m.start()]):

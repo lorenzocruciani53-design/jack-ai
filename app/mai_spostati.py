@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import re
 
-from . import al_posto_suo, in_quale_cartella, la_vuole_adesso, lavoro_pc
+from . import al_posto_suo, entro_quando, in_quale_cartella, la_vuole_adesso, lavoro_pc
 
 _I = re.IGNORECASE
 _MUOVONO = frozenset(("sposta", "copia", "rinomina", "estrai", "cestina", "comprimi", "annulla", "ripristina", "scrivi", "converti", "unisci", "dividi", "sposta_righe", "cambia_testo", "foglio", "stampa"))
@@ -49,6 +49,15 @@ def da_dividere(stato: dict, intera: str, chiesto: str) -> dict:
     return d if d and len(d["file"]) >= 3 and _solo_cartelle(stato) and in_quale_cartella.vuole(intera) and _tocca_adesso(stato, chiesto) and not la_vuole_adesso.aspetta(stato) else {}
 
 
+def per_scadenza(stato: dict, intera: str, chiesto: str) -> list[str]:
+    """«Quelli scaduti spostali in Scaduti»: i file che dovevano muoversi, quando non se n'e' mosso nessuno. «Ho spostato li' i due file scaduti», e la chiamata non c'era (AI vera, 28/12/2026); intanto era nato il foglio,
+    e _solo_cartelle taceva. [] = si sono mossi, o non si sa."""
+    from . import fine_lavoro
+    if stato.get("mosso_dei_file") or stato.get("mandato_davvero") or {"rinomina", "cestina", "comprimi"} & set(stato.get("fatto_ai_file") or ()) or fine_lavoro._a_mano(stato) or not _tocca_adesso(stato, chiesto):
+        return []
+    return entro_quando.da_spostare(stato, intera)
+
+
 def detta(stato: dict, risposta: str, chiesto: str) -> str:
     """La frase che racconta un lavoro sui file, quando e' nata solo una cartella. "" = non la dice, o non gliel'ha chiesto."""
     if "crea_cartella" not in (stato.get("fatto_ai_file") or ()) or not _CHIEDE.search(chiesto[:6000]) or not _solo_cartelle(stato):
@@ -71,6 +80,9 @@ def manca(stato: dict, risposta, intera: str, chiesto: str) -> str:
             stato["in_quale"].remove(cartella)
         return (f"In «{cartella}» ci sono ancora {len(file)} file da dividere, e non ne hai spostato nessuno" + (": hai fatto solo le cartelle" if "crea_cartella" in (stato.get("fatto_ai_file") or ()) else "")
                 + f". Rileggi la cartella: {al_posto_suo.detta(guarda)}. Poi spostali con pc_file_cambia «sposta», una chiamata per ogni cartella. Se invece non c'e' niente da spostare, di' perche'.")
+    if (fermi := per_scadenza(stato, intera, chiesto)) and not _AMMETTE.search(risposta[:20000]):
+        return (f"L'utente ha chiesto di spostare {', '.join(f'«{f}»' for f in fermi[:20])}, e in questo lavoro non si e' spostato niente: sono ancora dov'erano. Te l'ha gia' chiesto, non serve il suo permesso: "
+                "fallo adesso con pc_file_cambia, azione «sposta», nella cartella che ha detto lui, e poi rispondi.")
     if frase := detta(stato, risposta, intera):
         return f"Hai scritto «{frase}», ma e' nata solo una cartella vuota: ai file non e' successo niente. Quello che l'utente ha chiesto fallo adesso con pc_file_cambia; se non si puo', digli che cosa non hai fatto e perche'."
     return ""
@@ -82,4 +94,6 @@ def verita(stato: dict, risposta: str, intera: str, chiesto: str) -> str:
         return ""
     if d := da_dividere(stato, intera, chiesto):
         return f"Attenzione: ho creato le cartelle, ma i file non li ho spostati. Sono ancora in «{d['cartella']}»." if "crea_cartella" in (stato.get("fatto_ai_file") or ()) else f"Attenzione: i file non li ho spostati. Sono ancora in «{d['cartella']}»."
+    if fermi := per_scadenza(stato, intera, chiesto):
+        return f"Attenzione: non ho spostato {', '.join(f'«{f}»' for f in fermi[:20])}: {'è' if len(fermi) == 1 else 'sono'} ancora dov'{'era' if len(fermi) == 1 else 'erano'}."
     return "Attenzione: ho creato solo la cartella, i file non li ho toccati." if detta(stato, risposta, intera) else ""

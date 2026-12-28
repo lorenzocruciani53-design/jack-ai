@@ -55,11 +55,49 @@ _UN_INDIRIZZO = re.compile(r"://|\w\.[a-z]{2,}(?:\W|$)|localhost", re.IGNORECASE
 
 def segna(stato: dict, esito: str) -> None:
     """La casella di ricerca della pagina che ha davanti, e il suo indirizzo: serve quando sara' in un'altra."""
+    _ha_letto(stato, esito)
     if not (dove := _INDIRIZZO.search(esito[:600])) or not (host := _TESTATA.search(esito[:600])) or pc_pagina.RISULTATI.search(dove[1]) and host[1].lower() in (stato.get("ricerche_dei_siti") or {}):
         return
     casella, _tasto = pc_pagina.casella_cerca({"elementi": [{"t": m[1], "n": _STATO_DEL_CAMPO.sub("", m[2]).strip()} for m in _VOCE.finditer(esito[:30_000])]})
     if casella:
         stato.setdefault("ricerche_dei_siti", {})[host[1].lower()] = (casella, dove[1])
+
+
+def _ha_letto(stato: dict, esito) -> None:
+    """Le pagine viste di ogni sito: l'indirizzo e quello che c'era scritto."""
+    esito = str(esito or "")
+    if (dove := _INDIRIZZO.search(esito[:900])) and (host := _TESTATA.search(esito[:900])):
+        pagine = stato.setdefault("pagine_dei_siti", {}).setdefault(host[1].lower(), [])
+        if len(pagine) < 80 and not esito.startswith(("Errore", "NON ", "FERMATO")):
+            pagine.append(liscio(re.sub(r"[-_+]|%20", " ", dove[1])) + "\n" + liscio(re.sub(r"(?m)^\d{1,3}\. (?:campo di testo|area di testo)[^\n]{0,300}$", "", esito[:12_000])))
+
+
+def _voci_del_file(a: dict) -> list[str]:
+    """Di che cosa parla il file: i titoli delle parti, o la prima colonna."""
+    lista = lambda x: x if isinstance(x, list) else []  # noqa: E731
+    tavole = [t for t in [*(f.get("righe") for f in lista(a.get("fogli")) if isinstance(f, dict)), a.get("tabella"), *(p.get("tabella") for p in lista(a.get("sezioni")) if isinstance(p, dict))] if isinstance(t, list)]
+    voci = [p.get("titolo") for p in lista(a.get("sezioni")) if isinstance(p, dict)] + [next(iter(r.values()), "") if isinstance(r, dict) else r[0] if isinstance(r, list) and r else "" for t in tavole for r in t[:60]]
+    return list(dict.fromkeys(" ".join(v.split()).strip(" .:*") for v in voci if isinstance(v, str) and 3 <= len(v.strip()) <= 60))[:80]
+
+
+def mai_lette(stato: dict, a: dict) -> str:
+    """Cinque piante chieste «sul sito…», due pagine lette, e nel foglio le cure delle altre tre scritte a memoria: sbagliate (AI vera, 27/12/2026). Il file non nasce finche' non le ha guardate, due volte al massimo.
+    Tace se del sito non ha letto la pagina di nessuna: allora i dati stanno da un'altra parte. "" = va bene, o non si sa."""
+    chiesto = estranei.intera(stato) or ""
+    basso, volte = chiesto.lower(), int(stato.get("mai_lette_dette") or 0)
+    siti = [h for h in stato.get("pagine_dei_siti") or {} if h in basso]
+    if len(siti) != 1 or volte >= 2 or _SU_INTERNET.search(liscio(chiesto)) or siti[0] not in (stato.get("ricerche_dei_siti") or {}):
+        return ""
+    sue = [v for v in _voci_del_file(a) if _sue(v, chiesto)]
+    pagine = stato["pagine_dei_siti"][siti[0]]
+    c_e = lambda v, t: re.search(rf"(?<![a-z0-9]){re.escape(liscio(v))}(?![a-z0-9])", t)  # noqa: E731
+    sua_pagina = [v for v in sue if any(c_e(v, p.partition("\n")[0]) for p in pagine)]
+    mai = [v for v in sue if not any(c_e(v, p) for p in pagine)]
+    if len(sue) < 2 or not sua_pagina or not mai:
+        return ""
+    stato["mai_lette_dette"] = volte + 1
+    return (f"NON CREATO ANCORA: su {siti[0]} non hai mai letto {', '.join(f'«{v}»' for v in mai)}, e quello che ci hai scritto non viene da li'. L'utente vuole i dati di quel sito. "
+            f"Aprile adesso, una per volta: pc_browser_apri con {{\"cosa\": \"{liscio(mai[0])}\"}}, e lo stesso per le altre: le cerca l'app dentro al sito. Poi rifai il file coi dati letti.")
 
 
 def restando(stato: dict, a: dict) -> tuple[str, str, str, str] | None:
@@ -69,10 +107,12 @@ def restando(stato: dict, a: dict) -> tuple[str, str, str, str] | None:
         return None
     siti, basso = stato.get("ricerche_dei_siti") or {}, chiesto.lower()
     aperto = re.sub(r"^www\.", "", str((stato.get("browser_dove") or {}).get(mano) or "").lower())
-    host = aperto if aperto in siti else next(iter(siti), "") if len(siti) == 1 and not aperto else ""
+    detti = [h for h in siti if h in basso]
+    host = aperto if aperto in siti and (aperto in basso or aperto == stato.get("sito_scelto")) else detti[0] if len(detti) == 1 else aperto if aperto in siti else next(iter(siti), "") if len(siti) == 1 and not aperto else ""   # finito fuori, sulla ricerca di internet: si torna li'
     if not host or host not in basso and host != stato.get("sito_scelto"):
         return None
     parole = re.sub(rf"(?i)\bsite:|\b(?:https?://)?(?:www\.)?{re.escape(host)}\S*", " ", " ".join(str(a.get("cosa") or a.get("url") or "").split()))
+    parole = re.sub(r"(?<=[^\W\d_])[-_+](?=[^\W\d_])", " ", parole) if " " not in parole.strip() and not _sue(parole, chiesto) else parole   # «felce-di-boston»: finiva su internet (AI vera, 27/12/2026)
     if _UN_INDIRIZZO.search(parole) or re.search(lavoro_pc._SITI, liscio(parole)) or not (cosa := _la_piu_lunga(parole, chiesto)):
         return None
     return cosa, *siti[host], host
@@ -145,7 +185,7 @@ async def invece(stato: dict, a: dict, usa) -> str:
     """«Apri kenzia», col sito giusto gia' aperto: la si cerca li'. "" = si apre quello che ha detto."""
     if not (trovato := restando(stato, a)):
         return ""
-    return await _cerca(stato, a, trovato[:3], usa, 2, f"L'utente ha detto di guardare su {trovato[3]}, che e' gia' aperto: «{trovato[0]}» l'ho cercato io li', nella casella «{trovato[1]}», e non su internet")
+    return await _cerca(stato, a, trovato[:3], usa, 2, f"L'utente ha detto di guardare su {trovato[3]}: «{trovato[0]}» l'ho cercato io li', nella casella «{trovato[1]}», e non su internet")
 
 
 async def _cerca(stato: dict, a: dict, trovato: tuple[str, str, str], usa, volte: int, detto: str) -> str:
@@ -171,8 +211,10 @@ async def _cerca(stato: dict, a: dict, trovato: tuple[str, str, str], usa, volte
         return risultati
     if risultati.startswith("Errore"):
         return ""
+    _ha_letto(stato, risultati)
     if suo := _il_suo_link(risultati, cosa):
         pagina = await usa("pc_browser_clicca", {"mano": mano, "numero": suo[0], "nome": suo[1], "spiegazione": f"Apro la pagina di «{cosa[:40]}»"})
         if not pagina.startswith(("Errore", "NON ")):
+            _ha_letto(stato, pagina)
             return pagina if pagina.startswith("FERMATO") else f"({detto}, e ho aperto la sua pagina: eccola.)\n{pagina}"
     return f"({detto}. Questi sono i risultati: per saperne di piu' apri la sua pagina.)\n{risultati}"

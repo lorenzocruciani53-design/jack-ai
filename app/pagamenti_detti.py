@@ -270,7 +270,12 @@ def fuori_posto(domanda: str, risposta: str) -> str:
     return pulita if len(pulita) >= 20 else risposta
 
 
+# «Mi hanno detto che se si è in tre si paga meno, guarda tu»: parla di quanto costa, non chiede di pagare. Un'iscrizione si fermava li' (AI vera, 27/12/2026)
+_SI_PAGA = re.compile(r"(?i)\bsi\s+pag(?:a|ano|ava|herebbe)\s+(?:di\s+)?(?:meno|pi[uù]|poco|tanto|niente|nulla|uguale|lo\s+stesso|(?:la\s+)?met[aà]|solo|ridott\w+|un\s+po['’]?\s+(?:di\s+)?(?:meno|pi[uù]))\b")
+
+
 def _di_che(testo: str) -> str:
+    testo = _SI_PAGA.sub(" ", testo)
     inizi = [(m.start("verbo"), bool(m["modo"])) for m in _COMINCIA.finditer(testo)]
     if _SULLA_LINGUA.search(testo):
         return ""

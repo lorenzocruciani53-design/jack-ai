@@ -213,5 +213,92 @@ t0 = time.time()
 O.dividi(S, [f"documento {i} torneo.pdf" for i in range(3000)], {})
 ver(time.time() - t0 < 3, "tremila file si dividono in un attimo", f"{time.time() - t0:.1f} s")
 
+# ---------------------------------------------------------------- quello che non si capisce fino in fondo: l'app non fa niente da sola (27/12/2026)
+ROBA = "Nella cartella Roba, sul desktop, metti "
+DUE = ROBA + "i PDF in Carte e le foto in Foto"
+CARTE = ["fattura luce.pdf", "fattura gas.pdf", "contratto affitto.pdf", "mare.jpg"]
+# una cosa da lasciare, detta in un modo che qui non si sa leggere: le fatture finivano in Carte con gli altri PDF
+for coda in (". Le fatture però no.", ", ma senza le fatture.", ". Le fatture lasciamole lì.", ", ma non le fatture.", ". Escludi le fatture.", ". Le fatture per ora no.", ". Le fatture mi servono lì.", ". Le fatture tienile fuori.", ". Le fatture devono rimanere sul desktop."):
+    ver(not O.capite(DUE + coda), f"un'eccezione che non si sa leggere: «{coda}»", O.regole(DUE + coda))
+for coda in (", tranne le fatture.", ". Le fatture lasciale dove sono.", ". Non mi toccare le fatture."):
+    d = O.dividi(DUE + coda, CARTE, {}, "Desktop/Roba")
+    ver(O.capite(DUE + coda) and d["fermi"] == CARTE[:2] and d["piano"] == {"Carte": ["contratto affitto.pdf"], "Foto": ["mare.jpg"]}, f"quelle che si leggono restano come prima: «{coda}»", d)
+for coda in (".", " per favore.", ", ma non le rinominare.", ", ma non le ho ancora guardate.", ", senza fretta.", ". Se un file non sai dove va lascialo lì.", ". Le fatture però no: quelle mettile in Fatture.", ". Lasciamo perdere i video.", ", sempre dentro Falegnameria."):
+    ver(O.capite(DUE + coda), f"qui non c'e' niente da lasciare: «{coda}»", O.regole(DUE + coda))
+for detto in ("Metti le foto in Foto, i PDF in Carte e i fogli Excel in Conti.", "Metti la fattura Bellini in Pagate.", "Le fatture in Fatture, ma solo quelle del 2025."):
+    ver(O.capite(detto) and O.regole(detto), f"le richieste semplici si capiscono: «{detto}»", O.regole(detto))
+
+# «anzi no, in Immagini»: si corregge. «In Giappone in Viaggi»: due posti di fila, e il primo e' quello di cui parla. «Quelli da rifare per conto loro»: non dice in che cartella
+for detto in ("le foto in Foto, anzi no, in Immagini, e i PDF in Carte.", "le foto in Foto, no aspetta, in Immagini, e i PDF in Carte.", "le foto in Foto, volevo dire in Immagini, e i PDF in Carte.",
+              "le foto del viaggio in Giappone in Viaggi e i PDF in Carte.", "i preventivi che ho mandato in Comune in Pratiche e le foto in Foto.", "le foto della gita in Toscana in Gite e i PDF in Carte.",
+              "i preventivi in Preventivi e le foto in Foto, quelli da rifare per conto loro.", "i preventivi in Preventivi e le foto in Foto, quelli da rifare a parte.", "i preventivi in Preventivi e le foto in Foto, quelli da rifare separati.",
+              "i preventivi in Preventivi e le foto in Foto. Quelli da rifare tienili per conto loro.", "le fatture del 2024 in 2024 e le foto in Foto.", "le immagini di WhatsApp in WhatsApp e i PDF in Carte.", "le foto di marzo in Marzo e i PDF in Carte."):
+    ver(not O.capite(ROBA + detto), f"non si e' capita fino in fondo: «{detto}»", O.regole(ROBA + detto))
+ver(not O.capite("Le foto che ho fatto in Grecia mettile in Vacanze e i PDF in Carte."), "«fatte in Grecia mettile in Vacanze»: la cartella e' una sola", O.regole("Le foto che ho fatto in Grecia mettile in Vacanze e i PDF in Carte."))
+for detto in ("le foto in Foto e i PDF in Carte, anzitutto.", "le foto in Foto, i PDF in Carte e i fogli Excel in Conti, sempre dentro Falegnameria.", "le foto in Foto e i PDF in Carte, nella cartella Clienti sul desktop.", "le foto in Foto in ordine di data e i pdf in Carte",
+              "i preventivi in Preventivi e le foto in Foto. Quelli da rifare li voglio per conto loro in Da rifare.", "i preventivi in Preventivi, quelli da rifare in Da rifare, per conto loro.", "le foto in Foto separate, i video in Video.",
+              "i preventivi in Preventivi e le foto in Foto, a parte le foto del cantiere.", "i preventivi in Preventivi e le foto in Foto. Quelli da rifare lasciali lì."):
+    ver(O.capite(ROBA + detto), f"questa si capisce, come prima: «{detto}»", O.regole(ROBA + detto))
+ver(O.capite("Le foto che sono in Download mettile in Foto e i PDF in Carte.") and O.capite("Le foto che ho fatto nel 2024 mettile in Vacanze e i PDF in Carte."), "«che sono in Download», «fatte nel 2024»: non sono cartelle da fare")
+
+# «Puoi mettere le foto in Foto e tutto il resto in Varie?»: si cercavano le foto con scritto «puoi», e finivano tutte nel resto
+VARI = ["bolletta.pdf", "contratto.pdf", "mare.jpg", "montagna.jpg", "note.txt"]
+for davanti in ("Puoi mettere", "Potresti mettere", "Devi mettere", "Riesci a mettere", "Adesso metti", "Ciao, metti", "Jack, metti", "Senti, mi metti", "Buongiorno, mettimi", "Vorrei che mettessi", "Mi metteresti", "Quando hai un minuto sposta", "Se riesci sposta",
+                "Can you put", "Metti", "Per favore metti"):
+    d = O.dividi(f"{davanti} le foto in Foto e tutto il resto in Varie. La cartella è Roba, sul desktop.", VARI, {}, "Desktop/Roba")
+    ver(d["piano"] == {"Foto": ["mare.jpg", "montagna.jpg"], "Varie": ["bolletta.pdf", "contratto.pdf", "note.txt"]}, f"«{davanti} le foto in Foto e tutto il resto in Varie»", d["piano"])
+for detto, voluta in (("Le foto le puoi mettere in Foto e i PDF in Carte.", []), ("Le foto di Jack in Jack e i PDF in Carte.", ["jack"]), ("Le foto del mare puoi metterle in Mare, i PDF in Carte.", ["mare"]), ("Fatture e contratti metti tutto in Carte e le foto in Foto.", ["fattur", "contratt"])):
+    ver(O.regole(detto)[0]["parole"] == voluta, f"quello che sta prima del verbo, se e' la cosa, resta: «{detto}»", O.regole(detto))
+ver(O.regole("Se trovi dei doppioni sposta le foto in Foto e i PDF in Carte.")[0]["parole"], "una condizione non si butta via: non sono tutte le foto", O.regole("Se trovi dei doppioni sposta le foto in Foto e i PDF in Carte."))
+
+# «Metti i PDF in PDF e le foto in Foto»: i PDF finivano in Foto con le foto
+MISTI = ["bolletta.pdf", "mare.jpg", "conti.xlsx", "archivio.zip", "lettera.docx"]
+for detto, voluto in (("i PDF in PDF e le foto in Foto.", {"PDF": ["bolletta.pdf"], "Foto": ["mare.jpg"]}), ("i documenti Word in Word, le foto in Foto e tutto il resto in Varie.", {"Word": ["lettera.docx"], "Foto": ["mare.jpg"], "Varie": ["bolletta.pdf", "conti.xlsx", "archivio.zip"]}),
+                      ("i file Excel in Excel e i PDF in Carte.", {"Excel": ["conti.xlsx"], "Carte": ["bolletta.pdf"]}), ("gli zip in Zip e le foto in Foto.", {"Zip": ["archivio.zip"], "Foto": ["mare.jpg"]}),
+                      ("le foto in Foto e i PDF in PDF, nella cartella Clienti sul desktop.", {"Foto": ["mare.jpg"], "PDF": ["bolletta.pdf"]})):
+    d = O.dividi(ROBA + detto, MISTI, {}, "Desktop/Roba")
+    ver(d["piano"] == voluto and O.capite(ROBA + detto), f"una cartella col nome del tipo: «{detto}»", d["piano"])
+for detto, voluti in (("converti relazione.docx in PDF", []), ("Converti i documenti Word in PDF e mettili in Carte.", ["Carte"]), ("Salva i PDF in PDF e le foto in Foto.", ["Foto"]), ("Le scansioni in PDF mettile in Scansioni e le foto in Foto.", ["Scansioni", "Foto"]),
+                      ("Le foto in JPG vanno in Foto e quelle in PNG in Grafica.", ["Foto", "Grafica"]), ("Metti le ricevute in Ricevute, anche quelle vecchie, e le bolle in Bolle, anche quelle in PDF.", ["Ricevute", "Bolle"]), ("Fammi una lettera in Word e mettila in Lettere.", []),
+                      ("Le foto in PNG che ho ritoccato mettile in Grafica e i PDF in Carte.", ["Grafica", "Carte"])):
+    ver([r["in"] for r in O.regole(detto)] == voluti and O.capite(detto), f"un formato non e' una cartella: «{detto}»", O.regole(detto))
+ver("png" in O.regole("Le foto in PNG che ho ritoccato mettile in Grafica e i PDF in Carte.")[0]["tipo"], "e quelle in PNG restano immagini: non «tutto quello che ha ritoccato»", O.regole("Le foto in PNG che ho ritoccato mettile in Grafica e i PDF in Carte."))
+
+# «i file di testo in Carte»: sono i txt. Si cercava «testo» nei nomi, e restavano dov'erano
+TESTI = ["appunti.txt", "lista spesa.txt", "mare.jpg", "relazione.docx"]
+for detto in ("Metti i file di testo in Carte e le foto in Foto.", "Metti i documenti di testo in Carte e le foto in Foto.", "Le foto in Foto e i file di testo in Carte.", "Metti i txt in Carte e le foto in Foto."):
+    ver(O.dividi(detto, TESTI, {}, "Desktop/Roba")["piano"] == {"Carte": ["appunti.txt", "lista spesa.txt"], "Foto": ["mare.jpg"]}, f"i file di testo sono i txt: «{detto}»", O.dividi(detto, TESTI, {}, "Desktop/Roba")["piano"])
+ver(O.regole("Metti i testi delle canzoni in Testi e le foto in Foto.")[0]["parole"] == ["test"], "«i testi delle canzoni» non sono i txt", O.regole("Metti i testi delle canzoni in Testi e le foto in Foto."))
+
+# dall'inizio alla fine: con un'eccezione che non si legge niente chiamate pronte, l'AI non viene fermata e quelli rimasti fuori non li sposta l'app
+from app import divisa_dall_app  # noqa: E402
+
+for coda, capita in (("Le ricevute però no.", False), ("Le ricevute lasciale dove sono.", True)):
+    prepara(); s = stato("Nella cartella Segreteria, sul desktop, metti i PDF in Carte e le foto in Foto. " + coda)
+    s["nomi_attivi"] = {"pc_file_leggi", "pc_file_cambia"}
+    r = usa(s, "pc_file_leggi", azione="elenca", cartella="Desktop/Segreteria")
+    o = s.get("in_ordine") or {}
+    ver(("DIVISI DALL'APP" in r) == capita == bool(pronte(r)) == bool(o.get("con_regole")) == bool(o.get("sicuri")), f"«{coda}»: le chiamate pronte ci sono solo se si e' capita", (r[-900:], {k: o.get(k) for k in ("con_regole", "sicuri", "fermi")}))
+    if capita:
+        ver("ricevuta 114.pdf" in o["fermi"] and "ricevuta 114.pdf" not in o["sicuri"], f"«{coda}»: le ricevute non si toccano", o["fermi"])
+        continue
+    ver(not divisa_dall_app.adesso(s), f"«{coda}»: l'app non sposta niente da sola", divisa_dall_app.adesso(s))
+    r = usa(s, "pc_file_cambia", azione="sposta", cartella="Desktop/Segreteria", file=["IMG_2044.jpg", "squadra 2026.png"], **{"in": "Desktop/Segreteria/Immagini"})
+    ver("NON SPOSTATO" not in r and (SC / "Segreteria" / "Immagini" / "IMG_2044.jpg").exists(), f"«{coda}»: l'AI che fa in un altro modo non viene fermata", r[:600])
+    ver(not O.da_rimettere(s) and (SC / "Segreteria" / "ricevuta 114.pdf").exists(), f"«{coda}»: e quelli rimasti fuori non li sposta l'app", O.da_rimettere(s))
+
+# ---- nel dubbio non sposta l'app, e le richieste chiare restano chiare (27/12/2026)
+from app import la_vuole_adesso as _LA  # noqa: E402
+def _da_sola(t):  # noqa: E302
+    return bool(O.regole(t)) and bool(O.capite(t)) and _LA.la_ordina(t) and not _LA.vuole_vederla_prima(t) and _LA.divide(t)
+_K = "Nella cartella Magazzino, sul desktop, metti le foto in Foto e i PDF in Carte"
+for coda, si in ((".", True), (". Il foglio Excel lascialo li'.", True), (", tranne le bollette.", True), (", che da solo non ci riesco.", True), (". Non serve che mi chiedi niente.", True),
+                 (", le bollette no.", False), (". Ah no, lascia perdere.", False), (", ma aspetta che finisco la chiamata.", False), (". Le bollette sono da tenere fuori.", False), (". Le bollette pero' mi servono dove stanno.", False)):
+    ver(_da_sola(_K + coda) == si, f"{'la fa l app' if si else 'non la fa l app'}: «…{coda}»")
+_730 = ("Nei Documenti ho la cartella Carte 730, e le ricevute andrebbero divise, sempre li' dentro. Le spese mediche in una cartella Salute, il mutuo in Casa. Pero' quelle intestate a mio marito tienimele da parte, "
+        "tutte in una cartella Tommaso, che lui il 730 se lo fa per conto suo.")
+ver(O.capite(_730) and O.capite("Nella cartella Maglia metti gli schemi in Schemi e le foto in Foto. Le cose da neonato le voglio per conto loro, perche' le devo far vedere: quelle mettile tutte in una cartella Neonato."),
+    "«da parte, tutte in una cartella Tommaso», «per conto suo»: dove vanno l'ha detto")
+
 print(f"\n{sum(esiti)}/{len(esiti)}", "TUTTO OK" if all(esiti) else "QUALCOSA NON VA")
 sys.exit(0 if all(esiti) else 1)

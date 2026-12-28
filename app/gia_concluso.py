@@ -82,7 +82,7 @@ def _righe(dice) -> list[str]:
 
 def spedito(stato: dict, a: dict, bottone: str, elenco: dict, nuove: list[str], adesso: dict) -> None:
     """Il sito ha preso il modulo («Posti prenotati»). elenco: la pagina prima di premere; adesso: quella dopo."""
-    if not any(ha_risposto.accettato(r) for r in nuove) or ha_risposto.di_contorno(stato, bottone):
+    if not any(ha_risposto.accettato(r) for r in nuove) or any(ha_risposto.dice_di_no(r) for r in nuove) or ha_risposto.di_contorno(stato, bottone):   # «Grazie» e, sotto, «Siamo al completo»: nel dubbio non e' fatto
         return
     _segna(stato, {"quando": time.time(), "turno": _turno(stato), "detto": _detto(estranei._richiesta(stato)), "dove": quanti_nel_modulo._sito(stato, a), "bottone": bottone[:80], "dice": _righe(nuove), "valori": _valori(elenco),
                    "ancora": any(v[0] == "pulsante" and v[1] and ha_risposto.finale(v[1]) and not ha_risposto.di_contorno(stato, v[1]) for v in adesso.values())})
@@ -128,6 +128,8 @@ def _da_il_via(detto) -> bool:
 
 
 _UN_ALTRO = re.compile(r"\b(?:altr[oaie]|un altr[oa]|anche|pure (?:per|il|la|a)|di nuovo|nuov[oaie]|second[oaie]|ancora un\w{0,2}|rif[aà]\w{0,8}|rimand\w{0,8}|ripet\w{0,8}|riprov\w{0,8}|ripren\w{0,8}|un['’ ]?altra volta|la stessa cosa|lo stesso|poi|dopo|prossim\w{1,3}|successiv\w{1,3}|"
+                       r"(?:due|tre|\d) volte|identic[oaie]|ugual[ei]|duplic\w{0,6}|raddoppi\w{0,6}|(?:ne|ce ne|me ne) (?:voglio|vogliamo|vogliono|serv\w{1,6}|occorr\w{1,6}) (?:due|tre|\d)|"   # «me ne servono due, fanne una identica», «prenotalo due volte» (27/12/2026)
+                       r"(?:prenota|ordina|prendi|manda|invia|iscrivi|registra|aggiungi|metti|riserva|fan|famme)ne (?:due|tre|\d)|twice|"
                        r"rest(?:o|a|ante|anti|ano)|rimanent\w{1,2}|another|again|one more|new|second|next|other|also|too|rest|noch|nochmal\w{0,2}|neue\w?|weitere\w?|andere\w?|zweite\w?|auch|encore|autre\w?|nouve(?:au|lle)\w?|deuxième|aussi|"
                        r"otr[oa]s?|de nuevo|nuev[oa]s?|segund[oa]|también|outr[oa]s?|de novo|nov[oa]s?|também)\b", re.I)
 _NON_FINITO = re.compile(r"\b(?:non (?:riesco|posso|ci riesco)\b|can't|cannot|unable to|kann (?:es |das |ich )?nicht|ne (?:peux|parviens)|no (?:puedo|consigo)|não (?:posso|consigo)|non (?:sono|ci sono) riuscit\w|non (?:ho|è stato) (?:potuto|possibile)|manca(?:no)?\b|resta(?:no)? da|devo ancora|non ancora|couldn't|could not|still (?:need|have) to|missing|noch nicht|fehlt|pas encore|il manque|todavía no|falta(?:n)?|ainda não)", re.I)
@@ -204,12 +206,23 @@ def risposta(username: str, conv_id: str, detto, ultimo_messaggio, ultima, lingu
     return _racconta(fatti, lingua, _da_il_via(detto) or not _VA_BENE.search(_ultima_domanda(ultima)))
 
 
+def _ripete(detto, prima) -> bool:
+    """«Sì sì, metti tutto come c'è scritto nella lettera!», e i cinque giochi della lettera li ha appena registrati: ogni parola che conta c'era gia' nella richiesta di prima. Senza saperlo un'AI vera ha creato una
+    cartella «Scaffale D» sul Desktop e ha provato cinque volte a scriverci dentro (27/12/2026)."""
+    t = _detto(detto).lower().replace("’", "'")
+    parole = _CON_L_ACCENTO.findall(t)
+    if not 1 < len(parole) <= 16 or parole[0] not in _ASSENSO or re.search(r"\d|\?|\b(?:ma|per[oò]|tranne|solo|but|only|except|aber|mais|pero)\b", t) or _UN_ALTRO.search(t):
+        return False
+    di_prima = pc_pagina.piano(str(prima or "")[:4000])
+    return all(re.search(rf"\b{re.escape(p[:5])}", di_prima) for p in re.findall(r"[^\W\d_]{4,}", pc_pagina.piano(t)) if p not in _GENERICHE and p not in _ASSENSO and p not in _DI_CONTORNO and p not in ("come", "quello", "quelli", "quelle", "sono", "della", "delle", "nella", "nelle", "anch", "ecco"))
+
+
 def nota(username: str, conv_id: str, detto, ultimo_messaggio) -> str:
     """Per l'AI, quando l'utente dice di si' a un'altra cosa: che cosa e' gia' partito, da non rifare."""
-    if not solo_un_si(detto) or not (fatti := _di_prima((str(username or ""), str(conv_id or "")), ultimo_messaggio)):
+    if not (solo_un_si(detto) or _ripete(detto, ultimo_messaggio)) or not (fatti := _di_prima((str(username or ""), str(conv_id or "")), ultimo_messaggio)):
         return ""
     fatte = "; ".join(f"«{r['bottone']}»" + (f" su {r['dove']}" if r["dove"] else "") + (f", e ha risposto «{' · '.join(r['dice'])[:200]}»" if r["dice"] else "") for r in fatti[-4:])
-    return f"\n\nGIA' FATTO nella risposta di prima (visto dall'app): hai premuto {fatte}. Questo non si rifa': fai solo quello che l'utente ha accettato adesso."
+    return f"\n\nGIA' FATTO nella risposta di prima (visto dall'app): hai premuto {fatte}. Questo non si rifa': fai solo quello che l'utente ha accettato adesso. Se della sua richiesta non manca niente, non usare strumenti: rispondi che e' gia' tutto a posto, e che cosa c'e'."
 
 
 # ---------------------------------------------------------------- sta per rifarlo
@@ -219,6 +232,19 @@ def _uguale(r: dict, adesso: dict, almeno: int) -> bool:
     comuni = r["valori"].keys() & adesso.keys()
     pieni = [c for c in comuni if not c.startswith(_SI)]
     return len(pieni) >= min(almeno, max(1, sum(not c.startswith(_SI) for c in r["valori"]))) and all(r["valori"][c] == adesso[c] for c in comuni)
+
+
+# «Adesso prenotami il campo domenica 10 alle 10», dopo quello di sabato: il giorno si sceglie con un link, nel modulo restano nome e telefono, e sembravano «gli stessi dati» (27/12/2026).
+# I numeri contano solo se sono un giorno o un'ora: «sì, prenota per 4 persone», dopo «siamo in quattro», e «conferma per sabato sera» sono la stessa prenotazione, e prenderle per un'altra ne faceva partire due.
+_GIORNO = r"lunedi|martedi|mercoledi|giovedi|venerdi|sabato|domenica|monday|tuesday|wednesday|thursday|friday|saturday|sunday"
+_MESE = r"genn|febb|marz|apri|magg|giug|lugl|agos|sett|otto|nove|dice|janu|marc|may|june|july|augu|octo|dece"
+_QUANDO = re.compile(rf"\b({_GIORNO}|oggi|domani|dopodomani|stamattina|stasera|stanotte|pranzo|cena|lunch|dinner|today|tomorrow|tonight)\b|\b(?:alle|ore|all['’]|dalle|at|il|{_GIORNO})\s?(\d{{1,2}})\b(?! (?:person|post|ospit|adult|bambin|bigliett|people))|\b(\d{{1,2}})(?=[/:.]\d|\s(?:{_MESE}))")
+
+
+def _altro_giorno(prima: str, adesso: str) -> bool:
+    """Adesso nomina un giorno, un'ora o un numero che nella richiesta di quella volta non c'era: e' un'altra prenotazione, anche se i campi del modulo sono gli stessi."""
+    dice = lambda t: {y.lstrip("0") for x in _QUANDO.findall(pc_pagina.piano(t)) for y in x} - {""}   # noqa: E731
+    return bool(dice(adesso) - dice(prima))
 
 
 def fermo(stato: dict, nome: str, a: dict) -> str:
@@ -240,7 +266,7 @@ def fermo(stato: dict, nome: str, a: dict) -> str:
         return ""
     if si and (gia := a_posto(_chat(stato), detto, suo, ultima)) and suoi[-1] in gia:
         r = suoi[-1]
-    elif not (r := next((r for r in reversed(suoi) if r["turno"] != turno and (sito or uguale(r)) and _uguale(r, adesso, 1 if uguale(r) else 3)
+    elif not (r := next((r for r in reversed(suoi) if r["turno"] != turno and (sito or uguale(r)) and _uguale(r, adesso, 1 if uguale(r) else 3) and (uguale(r) or not _altro_giorno(r["detto"], _detto(detto)))
                          or r["turno"] == turno and sito and not r["ancora"] and not re.match(r"(?:aggiung|add)", bottone) and _uguale(r, adesso, 3)), None)):
         return ""
     stato["gia_concluso"] = r

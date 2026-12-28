@@ -416,6 +416,29 @@ def _riga(r: str) -> str:
     return " ".join(liscio(r).split())
 
 
+def senza_vicine(stato: dict, a: dict) -> dict:
+    """Il pezzo nuovo si porta dietro anche le righe che nel file stanno subito prima o subito dopo («Cordiali saluti, Marta»): quelle si tolgono, il resto e' il cambio che voleva (27/12/2026).
+    Un'AI vera ritoccava la lettera appena scritta, e per tre volte si e' sentita dire di no."""
+    nuovo, cerca, file = str(a.get("testo") or ""), str(a.get("cerca") or "").strip(), a.get("file")
+    file = [file] if isinstance(file, str) else list(file or [])
+    if len(file) != 1 or not cerca or len(nuovo) > 60_000 or not (testo := _testo_del_file(stato, file[0])[:200_000]):
+        return a
+    sue, cercate = [_riga(r) for r in testo.split("\n") if r.strip()], [_riga(r) for r in cerca.split("\n") if r.strip()]
+    dove = [i for i in range(len(sue) - len(cercate) + 1) if sue[i:i + len(cercate)] == cercate]
+    if len(dove) != 1:
+        return a
+    righe, prima, dopo = nuovo.split("\n"), sue[:dove[0]], sue[dove[0] + len(cercate):]
+    piene = [i for i, r in enumerate(righe) if r.strip()]
+    in_fondo = next((n for n in range(min(len(piene) - 1, len(dopo)), 0, -1) if [_riga(righe[i]) for i in piene[-n:]] == dopo[:n]), 0)
+    if in_fondo:
+        righe, piene = righe[:piene[-in_fondo - 1] + 1], piene[:-in_fondo]
+    in_cima = next((n for n in range(min(len(piene) - 1, len(prima)), 0, -1) if [_riga(righe[i]) for i in piene[:n]] == prima[-n:]), 0)
+    if in_cima:
+        righe = righe[piene[in_cima]:]
+    resto = "\n".join(righe)
+    return {**a, "testo": resto} if (in_fondo or in_cima) and [_riga(r) for r in righe if r.strip()] != cercate else a
+
+
 def ripete(stato: dict, a: dict) -> str:
     """Il testo nuovo rimette righe che nel file ci sono gia': la chiamata giusta, col pezzo che manca davvero. "" = si puo' fare."""
     nuovo, cerca = str(a.get("testo") or ""), str(a.get("cerca") or "")

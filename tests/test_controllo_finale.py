@@ -209,5 +209,13 @@ chk("non risponde nessuno: la risposta e' quella di prima", r == FATTO and len(v
 r, viste, _e, controlli, _f = giro(j("Il numero nuovo è attaccato al vecchio.", False), [FATTO], schermo_fermato=True)
 chk("l'utente ha premuto Ferma: non si riparte", r == FATTO and not controlli, (r, controlli))
 
+# un controllo che si inventa un numero (27/12/2026): 540 + 30 fa 570, e 655 non c'e' da nessuna parte
+from app import controllo_finale as CF  # noqa: E402
+CASE = {"documenti_letti": {"affitti.xlsx": "Indirizzo | Camere | Affitto | Condominio\nVia Alta 71 | 2 | 540 | 30\nVia Bassa 14 | 2 | 480 | 70\nVia Lunga 8 | 3 | 590 | 60"}, "richiesta_intera": "non più di 600 euro al mese", "messages": [{"role": "user", "content": "non più di 600 euro al mese"}], "chiesto": "non più di 600 euro al mese", "fatti_pc": []}
+chk("un importo inventato non fa rifare il lavoro", CF.inventa(CASE, "La terza casa (Via Alta 71) ha un costo totale di 655€, che supera il limite di 600€.", "Via Alta 71: 570 €"))
+chk("una casa che supera davvero il limite: il controllo vale", not CF.inventa(CASE, "Via Lunga 8 costa 650 €, che supera il limite di 600 €.", "Via Lunga 8 - 3 camere"))
+chk("un totale di tante righe puo' averlo calcolato", not CF.inventa(CASE, "Il totale scritto e' sbagliato: fa 1.234 €.", "Totale 1.200 €"))
+chk("senza importi non si tocca", not CF.inventa(CASE, "La lettera non dice come fissare le visite.", ""))
+
 print("TUTTO OK" if ok else "ERRORI")
 sys.exit(not ok)

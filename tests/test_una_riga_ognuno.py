@@ -259,7 +259,13 @@ ver(not any("Controllo automatico" in str(m.get("content")) for m in volte[-1]) 
 r, volte = C.jack(SOLO_FOGLIO, casa(CF.ATTESTATI, "Attestati"), SBAGLIATO, SBAGLIATO, "Ecco il foglio con tutti i corsi.")
 ver(list(scritto().values()) == [[CF.TESTA_ACERO, *CF.SETTE]] and "Attenzione" not in r["reply"], "la manda sbagliata due volte: le righe le mette l'app", (scritto(), r["reply"][:300]))
 r, volte = C.jack(CF.PORTONCINO, casa(CF.PREVENTIVI, "Portoncino"), [("crea_file", CF.FOGLIO_AMBRA)], [("crea_file", CF.FOGLIO_AMBRA)], "Ho fatto il foglio coi preventivi ancora validi.")
-ver([r2[0] for r2 in next(iter(scritto().values()))[1:]] == ["Serramenti Pontelungo", "Serramenti Acquachiara", "Verdalba", "Falegnameria Tre Querce", "Officina Ferro Antico"], "i cinque preventivi validi, dal meno caro, e «Vedralba» scritto giusto", scritto())
+ver([r2[0] for r2 in next(iter(scritto().values()))[1:]] == ["Serramenti Pontelungo", "Serramenti Acquachiara", "Infissi Verdalba", "Falegnameria Tre Querce", "Officina Ferro Antico"], "i cinque preventivi validi, dal meno caro, e «Vedralba» scritto giusto", scritto())
+# I due fogli storti di un'AI vera (28/12/2026): le frasi al posto delle caselle, e le colonne al posto delle righe. Il foglio lo compila l'app, alla prima
+for come_, storto_ in (("frasi", {"formato": "excel", "titolo": "Preventivi Portoncino", "sezioni": [{"titolo": "Preventivi validi", "testo": "Ecco quelli ordinati dal meno caro al più caro:\n1. PREV_88.pdf - OFFICINA FERRO ANTICO - 2.150,00 euro\n2. preventivo.pdf - INFISSI VERDALBA - 1.780,00 euro"}]}),
+                       ("colonne", {"formato": "excel", "titolo": "Preventivi porta", "tabella": {"Ditta": ["PORTE VERDOLINI", "OFFICINA FERRO ANTICO"], "Prezzo finito": ["1.930,00", "2.150,00"]}}), ("solo il titolo", {"formato": "excel", "titolo": "Preventivi"})):
+    r, volte = C.jack(CF.PORTONCINO, casa(CF.PREVENTIVI, "Portoncino"), [("crea_file", storto_)], *["Ho fatto il foglio coi preventivi ancora validi."] * 6)
+    ver([[x_[0], x_[1]] for x_ in next(iter(scritto().values()), [[0, 0]])[1:]] == [["Serramenti Pontelungo", 1551], ["Serramenti Acquachiara", 1620], ["Infissi Verdalba", 1780], ["Falegnameria Tre Querce", 1859], ["Officina Ferro Antico", 2150]] and len(scritto()) == 1,
+        f"il foglio lo compila l'app: {come_}", (scritto(), r["reply"][:300]))
 r, volte = C.jack(CF.PORTONCINO, casa(SENZA_IVA, "Portoncino"), [("crea_file", CF.FOGLIO_AMBRA)], [("crea_file", CF.FOGLIO_AMBRA)], *["Ecco il foglio coi preventivi ancora validi."] * 6)
 ver("PREV_88.txt" in r["reply"] and "queste righe non ci sono" in r["reply"], "se una riga non si sa scrivere, in fondo alla risposta c'e' chi manca", r["reply"][:900])
 
@@ -292,8 +298,8 @@ ver("La riga «Michela Bruni | primo soccorso | 2030-10-09» mescola due documen
 ver(sorted(map(tuple, righe[1:])) == sorted((p, c, f"{g[6:]}-{g[3:5]}-{g[:2]}") for p, c, g in CF.SETTE) and [r[2] for r in righe[1:]] == sorted(r[2] for r in righe[1:]), "la seconda volta le sette righe giuste, in ordine di scadenza", righe)
 ALTRO_MODO = [CF.TESTA_ACERO, ["Bruni Marco", "uso del carrello elevatore", "2028-05-20"], ["Galli Denis", "antincendio", "2027-06-14"], ["Bruni Michela", "primo soccorso", "2027-03-18"], ["Orsini Teresa", "primo soccorso", "2028-01-21"]]
 no, righe, nota, s = due_volte(CF.ATTESTATI, CF.ATTESTATI_CHIESTO, ALTRO_MODO, "Attestati")
-ver(all(x in no for x in ("«scan0021.pdf»", "«IMG_0098.pdf»", "«corso.pdf»", "Si attesta che MARCO BRUNI", "In tutto sono 7")) and "calendario" not in no, "gli attestati scritti nell'altro modo mancano, e si dice che cosa c'e' scritto", no)
-ver(righe == ALTRO_MODO, "le loro righe le scrive l'AI: l'app non le sa leggere, e la seconda volta non inventa", righe)
+ver(all(x in no for x in ("«scan0021.pdf»", "«IMG_0098.pdf»", "«corso.pdf»", "Marco Bruni | primo soccorso | 2027-02-12")) and "calendario" not in no, "gli attestati scritti nell'altro modo mancano, e la loro riga e' gia' scritta", no)
+ver(len(righe) == 8 and {(tuple(sorted(r[0].split())), r[1], r[2]) for r in righe[1:]} == {(tuple(sorted(p.split())), c, f"{g[6:]}-{g[3:5]}-{g[:2]}") for p, c, g in CF.SETTE}, "la seconda volta li mette l'app: «Si attesta che… ha frequentato il corso di…» lo sa leggere (27/12/2026)", righe)
 una_gia = [CF.TESTA_ACERO, ["Michela Bruni", "antincendio", "09/10/2030"], ["Michela Bruni", "primo soccorso", "09/10/2030"], ["Marco Bruni", "uso del carrello elevatore", "20/05/2028"], ["Teresa Orsini", "primo soccorso", "21/01/2028"],
            ["Denis Galli", "antincendio", "14/06/2027"], ["Denis Galli", "lavori in quota", "06/11/2026"], ["Marco Bruni", "primo soccorso", "12/02/2027"]]
 no, righe, nota, s = due_volte(CF.ATTESTATI, CF.ATTESTATI_CHIESTO, una_gia, "Attestati")
@@ -301,4 +307,11 @@ ver("in «doc-4471.pdf» non c'e' scritto «09/10/2030» ma «18/03/2027»" in n
 ver(not due_volte(CF.ATTESTATI, CF.ATTESTATI_CHIESTO.replace("la scadenza", "il giorno del corso"), [["Persona", "Corso", "Giorno del corso"], ["Marco Bruni", "primo soccorso", "12/02/2024"], ["Michela Bruni", "antincendio", "09/10/2025"], ["Denis Galli", "lavori in quota", "06/11/2021"],
                                                                                                     ["Marco Bruni", "uso del carrello elevatore", "20/05/2023"], ["Michela Bruni", "primo soccorso", "18/03/2024"], ["Denis Galli", "antincendio", "14/06/2022"], ["Teresa Orsini", "primo soccorso", "21/01/2025"]], "Attestati")[0],
     "una colonna che non si chiama «Scadenza» resta com'e': il giorno del corso")
+# «Carrello elevatore» a Denis Galli, che ha fatto lavori in quota: il controllo lo ridava com'era, «con queste righe, senza cambiarle» (AI vera, 27/12/2026)
+scambiato = [CF.TESTA_ACERO, *[["Denis Galli", "Carrello elevatore", "06/11/2026"] if r[1] == "lavori in quota" else list(r) for r in CF.SETTE]]
+for quali in (scambiato, [r for r in scambiato if r[1] != "uso del carrello elevatore"]):
+    no, righe, nota, s = due_volte(CF.ATTESTATI, CF.ATTESTATI_CHIESTO, quali, "Attestati")
+    ver([(r[0], r[1].lower(), r[2]) for r in righe] == [(r[0], r[1].lower(), r[2]) for r in [CF.TESTA_ACERO, *CF.SETTE]] and "non c'e' scritto «Carrello elevatore» ma «" in no, "il corso di un altro: torna quello del suo attestato", (no, righe))
+corto = [CF.TESTA_ACERO, *[["Marco Bruni", "carrello", "20/05/2028"] if "carrello" in r[1] else list(r) for r in CF.SETTE]]
+ver(due_volte(CF.ATTESTATI, CF.ATTESTATI_CHIESTO, corto, "Attestati")[0] == "", "«carrello» per «uso del carrello elevatore» e' un riassunto, e resta")
 C.fine()

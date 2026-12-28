@@ -89,6 +89,14 @@ def segna(stato: dict, pc: str, azione: str, a: dict | None, esito: dict) -> Non
         sopra[chi] = int(su[1] or su[2]) if su else 0
     spenti_qui[chi] = (spenti_qui.get(chi) or set()) - set(nuovo) | grigi if insieme else grigi
     tutti[chi] = {**prima, **nuovo} if insieme else nuovo
+    if titolo and not a_meta and (tabella := [v[1] for v in nuovo.values() if v[0] in ("voce di elenco", "riga") and "|" in v[1]][:400]):   # si apre «Nuovo gioco» e l'elenco dei giochi, dietro, non si vedeva piu' (27/12/2026)
+        viste = stato.setdefault("righe_delle_finestre", {})
+        viste.pop(k := (chi, (titolo["t"] or "")[:200]), None)
+        viste[k] = tabella
+        if colonne := re.search(r"\(Tabella, colonne: ([^\n]{1,600})\)", testo):
+            stato.setdefault("colonne_delle_finestre", {})[k] = colonne[1]
+        while len(viste) > 6:
+            del viste[next(iter(viste))]
     if chi[0] == "schermo" and not a_meta:
         from . import sotto_quale_scheda   # solo qui: si appoggia a questo
         sotto_quale_scheda.segna(stato, nuovo)
@@ -447,7 +455,8 @@ def _voce_di(stato: dict, nome: str, elenco: dict, a: dict) -> dict:
     """«clicca Ceramica», e Ceramica e' una voce del menu a tendina «Corso», ancora chiuso: {"numero", "nome", "testo"} per sceglierla. In una fila di gesti ci si fermava, e l'AI rifaceva la
     stessa fila (25/12/2026). {} = c'e' un pulsante che si chiama cosi', o le tendine con quella voce sono piu' d'una."""
     voce = pc_pagina.piano(_senza_tipo(a.get("nome")))
-    if len(voce) < 2 or any(pc_pagina.piano(v[1]) == voce for v in elenco.values()):
+    suo_n = _intero(a.get("numero"))   # «scegli 3» nella voce 6, che e' «In quanti siete?»: il 3 e' una sua voce (27/12/2026, con un'AI vera: venti domande per una tendina)
+    if not voce or len(voce) < 2 and not (suo_n in elenco and elenco[suo_n][0] == "menu a tendina") or any(pc_pagina.piano(v[1]) == voce for v in elenco.values()):
         return {}
     voci = scelte(stato, nome, a)
     tendine = [(n, v[1], next((x for x in [*(voci.get(pc_pagina.piano(v[1])) or []), v[2]] if pc_pagina.piano(x) == voce), "")) for n, v in elenco.items() if v[0] == "menu a tendina"]
@@ -459,8 +468,8 @@ def _voce_di(stato: dict, nome: str, elenco: dict, a: dict) -> dict:
             sue = voci.get(campo) or []
             if resto and (sua := next((x for x in sue if pc_pagina.piano(x) == resto), "") or pc_pagina.voce_detta(sue, resto, suo)):
                 con_lei.append((n, suo, sua))
-    if len(con_lei) > 1:
-        con_lei = [t for t in con_lei if t[0] == _intero(a.get("numero"))]
+    if len(con_lei) > 1 or len(voce) < 2:
+        con_lei = [t for t in con_lei if t[0] == suo_n]
     return {"numero": con_lei[0][0], "nome": con_lei[0][1], "testo": con_lei[0][2]} if len(con_lei) == 1 else {}
 
 
@@ -588,6 +597,12 @@ def intendi(stato: dict, nome: str, argomenti: dict, dopo: dict | None = None) -
             a.pop("mi_aspetto", None)
         if tipo == "menu a tendina" and not testo and dopo and suo:   # «clicca Corso», e subito dopo «clicca Ceramica»: la tendina si apre solo per sceglierla
             testo = next((x for x in scelte(stato, nome, a).get(pc_pagina.piano(suo)) or [] if pc_pagina.piano(x) == pc_pagina.piano(dopo.get("nome")) != ""), "")
+        if tipo == "menu a tendina" and not testo and suo:   # «Sceglie 3 dalla tendina»: la voce l'ha detta spiegando il clic (27/12/2026)
+            spiega = f" {pc_pagina.piano(re.sub(r'[^\w]+', ' ', str(a.get('spiegazione') or '')[:200]))} "
+            nel_nome = f" {pc_pagina.piano(re.sub(r'[^\w]+', ' ', suo))} "
+            dette = [x for x in scelte(stato, nome, a).get(pc_pagina.piano(suo)) or [] if (p := pc_pagina.piano(re.sub(r"[^\w]+", " ", x)).strip()) and f" {p} " in spiega and f" {p} " not in nel_nome]
+            if len(dette) == 1 and re.search(r" (?:sceg\w*|selezion\w*|imposto?|mett\w*|choose|select|pick|set|wahl\w*|choisi\w*|elij\w*|escolh\w*) ", spiega):
+                testo = dette[0]
         if tipo in SI_SCRIVE and testo and pc_pagina.piano(testo) != pc_pagina.piano(suo):
             a = {k: v for k, v in a.items() if k not in ("doppio", "tasto", "acceso", "voce")}
             a["testo"] = testo if tipo != "menu a tendina" else pc_pagina.voce_detta([*(scelte(stato, nome, a).get(pc_pagina.piano(suo)) or []), dentro], testo, suo) or testo
@@ -771,6 +786,25 @@ def si_perde(stato: dict, nome: str, a: dict) -> str:
             f"NON SCRITTO: cosi' finiva in fondo, e l'utente lo vuole «{dove}»")
     return come + (". Riscrivi tutto con «sostituisci»: quello che c'era (leggilo con pc_browser_leggi), con la parte nuova al suo posto." if nome == "pc_browser_scrivi" else
                    ". Usa pc_scrivi_testo con «al_posto_di» = la riga vicina, intera, com'e' adesso, e «testo» = quella riga e la parte nuova al suo posto (un a capo si scrive \\n): il resto non si tocca.")
+
+
+_APRE_LA_SCHEDA = re.compile(r"(?i)^\W{0,3}(?:nuov[oaie]|aggiungi|apri|modifica|new|add|open|edit)\b[^\n]{0,40}$")
+
+
+def su_una_riga(stato: dict, nome: str, a: dict) -> str:
+    """«Scrivi 2» in «4 | Pirati in Cantina | 2 - 4»: una riga di una tabella che si guarda non e' un campo. Le lettere sceglievano un'altra riga, e la fila tornava «FATTI 7 GESTI SU 7» per venti giri
+    (27/12/2026, con un'AI vera). "" = si scrive."""
+    if nome != "pc_scrivi_testo" or not str(a.get("testo") or "").strip():
+        return ""
+    elenco = _elenco(stato, nome, a)
+    detto = _intero(a.get("numero")) or _intero(a.get("nome"))
+    tipo, suo = _di_chi(elenco, a, True)[1:3]
+    if not tipo and detto in elenco and str(a.get("nome") or "").strip() in ("", str(detto)):
+        tipo, suo = elenco[detto][:2]
+    if tipo != "voce di elenco" or suo.count(" | ") < 2:
+        return ""
+    apre = list(dict.fromkeys(v[1] for v in elenco.values() if v[0] in ("pulsante", "voce di menu") and _APRE_LA_SCHEDA.search(str(v[1] or "").strip())))[:3]
+    return f"NON SCRITTO: «{suo[:60]}» e' una riga dell'elenco, non un campo: li' non si scrive." + (f" I campi stanno nella scheda, e si apre con {' o '.join(f'«{x[:40]}»' for x in apre)}." if apre else " Per cambiarla apri la sua scheda (doppio clic), poi leggi i campi con pc_elementi.")
 
 
 def gia_li(stato: dict, nome: str, a: dict) -> str:

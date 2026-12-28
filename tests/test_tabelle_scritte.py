@@ -275,5 +275,108 @@ for che, testo in (("intero", INTERO), ("senza la «]» in fondo", INTERO[:-1]),
     chk(f"le parti in un testo solo, {che}: tornano le parti", len(p) == 2 and p[0] == PARTI[0] and p[1]["testo"].startswith("Gentile Centro,\nvi scrivo") and "{" not in p[1]["testo"] and '"' not in p[1]["testo"], p)
 for testo in ("[Nome] ti scrivo per la riunione", "{non e' un elenco", "[1, 2, 3", '["a", "b"', "[", "{", "[{", '[{"titolo"', "[] ", '{"a": ' * 3000, "[" * 50000):
     chk(f"«{testo[:30]}»: resta un testo", T.parti(testo) == [{"titolo": "", "testo": T._a_parole(testo)}], T.parti(testo)[:1])
+
+# ---- poche parole scritte in fila: le voci di un elenco o i nomi delle colonne? Prese sempre per nomi, in un Excel la lista degli invitati non nasceva piu' e in un Word finiva su una riga sola (27/12/2026)
+INVITATI, SPESA = ["Anna", "Marco", "Luca", "Sara"], ["Pane", "Latte", "Uova", "Burro"]
+A_UNA_A_UNA = lambda voci: [[v] for v in voci]  # noqa: E731
+chk("in fila, se non si dice altro: una riga sola, come prima", T.righe(INVITATI) == [INVITATI] and T.fogli([{"nome": "x", "righe": SPESA}])[0]["righe"] == [SPESA], T.righe(INVITATI))
+chk("una voce per riga, quando lo si chiede", T.righe(INVITATI, False) == A_UNA_A_UNA(INVITATI) and T.fogli([{"nome": "x", "righe": SPESA}], False)[0]["righe"] == A_UNA_A_UNA(SPESA) and T.righe({"righe": SPESA}, False) == A_UNA_A_UNA(SPESA), T.righe(INVITATI, False))
+for dato in (GIUSTA, CSV, SCHEDE, ["Nome;Prezzo", "Pane;2"], ["Pane", "Latte 2 litri"], {"data": ["14/12", "15/12"], "negozio": ["Vivaio", "Libreria"]}, [{"nome": "x", "righe": GIUSTA}], "Pane", [], None):
+    chk(f"le righe vere sono le stesse con le due letture: {str(dato)[:40]}", T.righe(dato, True) == T.righe(dato, False) and T.fogli(dato, True) == T.fogli(dato, False), (T.righe(dato, True), T.righe(dato, False)))
+chk("il nome della colonna a parte, e sotto le voci in fila: una per riga", T.fogli([{"nome": "x", "colonne": ["Invitati"], "righe": INVITATI}])[0]["righe"] == [["Invitati"], *A_UNA_A_UNA(INVITATI)]
+    and T.fogli([{"nome": "x", "intestazione": "Invitati", "dati": INVITATI}])[0]["righe"] == [["Invitati"], *A_UNA_A_UNA(INVITATI)], T.fogli([{"nome": "x", "colonne": ["Invitati"], "righe": INVITATI}]))
+chk("tre nomi di colonne a parte, e tre parole in fila: e' la riga dei dati, come prima", T.fogli([{"nome": "x", "colonne": ["Chi", "Dove", "Paese"], "righe": ["Anna", "Rossi", "Roma"]}])[0]["righe"] == [["Chi", "Dove", "Paese"], ["Anna", "Rossi", "Roma"]])
+chk("sistemati: in un Excel in fila, se non gli si dice una per riga", T.sistemati({"formato": "excel", "titolo": "S", "righe": SPESA}, True)["fogli"][0]["righe"] == [SPESA] and T.sistemati({"formato": "excel", "titolo": "S", "righe": SPESA}, True, False)["fogli"][0]["righe"] == A_UNA_A_UNA(SPESA))
+chk("sistemati: in un Word una per riga", T.sistemati({"formato": "word", "titolo": "S", "colonne": ["Cosa", "Quanto", "Dove"], "tabella": SPESA}, False)["tabella"] == [["Cosa", "Quanto", "Dove"], *A_UNA_A_UNA(SPESA)])
+CENA, LISTA = "Fammi un foglio Excel sul desktop con gli invitati alla cena: Anna, Marco, Luca e Sara.", "Fammi un foglio Excel sul desktop con la lista della spesa: pane, latte, uova, burro."
+for voci, chiesto in ((INVITATI, CENA), (SPESA, LISTA), (["Cosa comprare", *SPESA], LISTA), (["Anna", "Marco"], "mettimi in un Excel Anna e Marco"), (SPESA, "Un foglio con la spesa:\n- pane\n- latte\n- uova\n- burro"), (["Chi viene", *INVITATI], CENA),
+                      (["Nome", "Anna", "Marco", "Luca"], "un foglio con Anna, Marco e Luca"), (SPESA, "an Excel sheet with: Pane, Latte, Uova, and Burro")):
+    chk(f"le ha gia' dette, una dopo l'altra: {voci[:3]} <- {chiesto[:50]!r}", T.gia_dette(voci, chiesto))
+for voci, chiesto in ((["Ditta", "Prezzo"], "fammi un foglio Excel con la ditta e il prezzo: Serramenti Pontelungo 1551 euro, Infissi Verdalba 1780 euro."), (["Ditta", "Prezzo finito", "Valido fino"], CF.PORTONCINO),
+                      (["Nome", "Cognome", "Telefono"], "Fammi un Excel con nome, cognome e telefono"), (["Data", "Negozio", "Importo"], "un foglio per segnare data, negozio, importo"), (["Name", "Price"], "a sheet with name and price"),
+                      (["Persona", "Corso", "Scadenza", "Note"], "un foglio con persona, corso, scadenza, note"), (SPESA, "Fammi un Excel con le colonne pane, latte, uova, burro"), (SPESA, "Fammi un Excel con la spesa della settimana"),
+                      (SPESA, "Ho finito il pane. Latte e uova li prende Sara, il burro no"), (SPESA, "burro, uova, latte, pane"), (["Anna", "Marco"], "Annalisa e Marcolino"), (["Anna", "Marco"], "Anna Marco"), (INVITATI, ""), (INVITATI, None),
+                      (None, CENA), (["Anna"], "Anna"), ([1, 2], "1, 2"), (["a"] * 13, ", ".join(["a"] * 13)), (["Anna", ""], "Anna, "), (["Anna", "x" * 41], "Anna, " + "x" * 41)):
+    chk(f"non si sa, e allora no: {str(voci)[:40]} <- {str(chiesto)[:50]!r}", not T.gia_dette(voci, chiesto))
+for storto in ("a, " * 20_000, "a e " * 20_000, "a" + " " * 60_000 + "a", "a\n- " * 20_000, "a," * 30_000, ("Anna, Marco, Luca e " * 3000)):
+    prima = time.time()
+    T.gia_dette(["a"] * 12, storto), T.gia_dette(INVITATI, storto), T.gia_dette(["a", "b"], storto)
+    chk(f"richiesta enorme {storto[:12]!r}", time.time() - prima < 1.5, time.time() - prima)
+
+IN_FILA = lambda voci, **altro: {"formato": "excel", "titolo": "Elenco", "fogli": [{"nome": "Elenco", "righe": voci}], **altro}  # noqa: E731
+s = {}
+nuovi, no = documenti.elenco_o_nomi(s, T.sistemati(IN_FILA(INVITATI), True), IN_FILA(INVITATI), CENA)
+chk("le voci dette dall'utente: subito una per riga, senza fermarsi", no == "" and nuovi["fogli"] == [{"nome": "Elenco", "righe": A_UNA_A_UNA(INVITATI)}] and not documenti.solo_i_nomi(nuovi) and not s, (nuovi, no, s))
+s, a = {}, IN_FILA(["Bucato", "Palestra"], cartella="Documenti/Portoncino")
+stessi, no = documenti.elenco_o_nomi(s, T.sistemati(a, True), a, "fammi un foglio Excel con le cose da fare")
+chk("non si capisce: una volta si chiede, con le due chiamate gia' scritte", stessi == T.sistemati(a, True) and no.startswith("NON CREATO ANCORA: «Bucato», «Palestra»") and "servono le righe" in no and '"righe": [["Bucato", "Palestra"], ["…", "…"]]' in no
+    and '"righe": [["Bucato"], ["Palestra"]]' in no and "ripeti la stessa chiamata: questa volta passa" in no and not set(no) & set("àèéìòù"), no)
+nuovi, no = documenti.elenco_o_nomi(s, T.sistemati(a, True), a, "fammi un foglio Excel con le cose da fare")
+chk("la stessa chiamata rifatta passa, una voce per riga, e il resto resta com'era", no == "" and nuovi["fogli"][0]["righe"] == [["Bucato"], ["Palestra"]] and nuovi["cartella"] == "Documenti/Portoncino" and nuovi["titolo"] == "Elenco", (nuovi, no))
+s, a = {}, IN_FILA(["Ditta", "Prezzo"])
+for volta in (1, 2):
+    stessi, no = documenti.elenco_o_nomi(s, T.sistemati(a, True), a, "fammi un foglio Excel con la ditta e il prezzo")
+    chk(f"«ditta» e «prezzo» sono colonne: nemmeno rifatta uguale diventa un elenco ({volta})", documenti.solo_i_nomi(stessi), (stessi, no))
+s = {"in_fila_detto": [[["Bucato"], ["Palestra"]]]}
+chk("il permesso vale per la chiamata fermata, non per un'altra lista", documenti.elenco_o_nomi(s, T.sistemati(IN_FILA(["Quarzo", "Mirto"]), True), IN_FILA(["Quarzo", "Mirto"]), "fammi un foglio")[1].startswith("NON CREATO ANCORA"))
+for chiesto, voci in (("Fammi un Excel con squadra, vittorie e sconfitte: Verdalba 7 e 2, Pontelungo 5 e 4.", ["Squadra", "Vittorie", "Sconfitte"]), ("Un Excel con alunno, classe e voto: Bianchi 3A 7, Verdi 3B 8.", ["Alunno", "Classe", "Voto"]),
+                      ("Prepara un Excel con paziente, terapia e dosaggio.", ["Paziente", "Terapia", "Dosaggio"]), ("Fammi un Excel con le colonne: taglia, colore e materiale.", ["Taglia", "Colore", "Materiale"])):
+    chk(f"sono colonne, non voci: {chiesto[:60]}", not T.gia_dette(voci, chiesto))
+for chiesto in ("Fammi un Excel con gli invitati alla cena: Anna, Marco, Luca e Sara, e accanto lascia una colonna vuota per segnare chi viene.", "Un Excel con due fogli: gli invitati (Anna, Marco, Luca e Sara) e la spesa."):
+    chk(f"in ogni foglio una voce per riga: {chiesto[:60]}", T.elenchi_in_fila(IN_FILA(INVITATI), chiesto)["fogli"][0]["righe"] == A_UNA_A_UNA(INVITATI))
+for nome, a in (("sotto «tabella»", {"formato": "excel", "titolo": "Spesa", "tabella": SPESA}), ("sotto un altro nome", {"formato": "excel", "titolo": "Spesa", "righe": SPESA}), ("al posto dei fogli", {"formato": "excel", "titolo": "Spesa", "fogli": SPESA})):
+    nuovi, no = documenti.elenco_o_nomi({}, T.sistemati(a, True), a, LISTA)
+    chk(f"le voci in fila {nome}: una per riga", no == "" and [f["righe"] for f in nuovi["fogli"]] == [A_UNA_A_UNA(SPESA)] and not nuovi.get("tabella"), (nuovi, no))
+for nome, a in (("la riga dei nomi scritta come riga", {"formato": "excel", "titolo": "P", "tabella": [["Ditta", "Prezzo finito"]]}), ("la riga dei nomi nei fogli", IN_FILA([["Anna", "Marco", "Luca"]])), ("una parola sola", IN_FILA([["Anna"]]))):
+    s = {}
+    chk(f"non tocca: {nome}", documenti.elenco_o_nomi(s, T.sistemati(a, True), a, CENA) == (T.sistemati(a, True), "") and not s and documenti.solo_i_nomi(T.sistemati(a, True)), documenti.elenco_o_nomi({}, T.sistemati(a, True), a, CENA))
+s, a = {}, {"formato": "excel", "titolo": "Due", "fogli": [{"nome": "Uno", "righe": ["Anna", "Marco"]}, {"nome": "Due", "righe": ["Pane", "Latte"]}]}
+no, poi = documenti.elenco_o_nomi(s, T.sistemati(a, True), a, "fammi un Excel")[1], documenti.elenco_o_nomi(s, T.sistemati(a, True), a, "fammi un Excel")
+chk("due fogli di parole in fila: si chiede una volta, poi una voce per riga in tutti e due", no.startswith("NON CREATO ANCORA") and "questa volta passa" in no and poi[1] == "" and [f["righe"] for f in poi[0]["fogli"]] == [[["Anna"], ["Marco"]], [["Pane"], ["Latte"]]], (no, poi))
+
+
+def due_volte(chiesto: str, *chiamate: dict) -> list[tuple[str, list]]:
+    """Lo strumento chiamato piu' volte nella stessa risposta: (che cosa si sente dire l'AI, le caselle del foglio nato) per ogni chiamata."""
+    stato, fuori = {"messages": [], "username": "prova.tabelle", "prefs": {}, "user_message": chiesto, "media": [], "passi": [], "fonti": [], "nomi_attivi": {"crea_file"}}, []
+    for a in chiamate:
+        quanti = len(stato["media"])
+        asyncio.run(ai_router._esegui_chiamata(stato, {"id": "c1", "function": {"name": "crea_file", "arguments": json.dumps(a)}}))
+        fuori.append((stato["messages"][-1]["content"], celle(media.ottieni_media(stato["media"][-1].rsplit("/", 1)[-1])[1]) if len(stato["media"]) > quanti else []))
+    return fuori
+
+
+for nome, chiesto, a, attese in (("gli invitati", CENA, IN_FILA(INVITATI), INVITATI), ("la spesa, sotto «tabella»", LISTA, {"formato": "excel", "titolo": "Spesa", "tabella": SPESA}, SPESA), ("la spesa col titolo sopra", LISTA, IN_FILA(["Cosa comprare", *SPESA]), ["Cosa comprare", *SPESA])):
+    (detto, nato), = due_volte(chiesto, a)
+    chk(f"dallo strumento, {nome}: il foglio nasce subito, una voce per riga", "Foglio Excel creato" in detto and nato == A_UNA_A_UNA(attese), (detto, nato))
+(detto, nato), (poi, rinato) = due_volte("Fammi un foglio Excel con la spesa della settimana", IN_FILA(SPESA), IN_FILA(SPESA))
+chk("dallo strumento, voci che non ha detto lui: la prima volta non nasce, e le due chiamate sono gia' scritte", detto.startswith("NON CREATO ANCORA") and nato == [] and '[["Pane"], ["Latte"], ["Uova"], ["Burro"]]' in detto and "Vivaio" not in detto, detto)
+chk("dallo strumento: la stessa chiamata rifatta passa, e non e' «uguale a prima»", "Foglio Excel creato" in poi and rinato == A_UNA_A_UNA(SPESA) and "Uguale a prima" not in poi, (poi, rinato))
+(detto, nato), (poi, rinato) = due_volte(CF.PORTONCINO, {"formato": "excel", "titolo": "Preventivi", "tabella": ["Ditta", "Prezzo finito", "Valido fino"]},
+                                         {"formato": "excel", "titolo": "Preventivi", "fogli": [{"nome": "Preventivi", "righe": [["Ditta", "Prezzo finito", "Valido fino"], ["Serramenti Pontelungo", "1.551,00", "31/03/2027"]]}]})
+chk("dallo strumento, i nomi delle colonne in fila: non nasce un foglio con una colonna sola", detto.startswith("NON CREATO") and "servono le righe" in detto and nato == [], detto)
+chk("dallo strumento: rifatto con le righe nasce con tre colonne", "Foglio Excel creato" in poi and [r[0] for r in rinato] == ["Ditta", "Serramenti Pontelungo"] and len(rinato[0]) == 3, (poi, rinato))
+(detto, nato), (poi, rinato) = due_volte(CENA, {"formato": "excel", "titolo": "P", "tabella": [["Ditta", "Prezzo finito"]]}, {"formato": "excel", "titolo": "P", "tabella": [["Ditta", "Prezzo finito"]]})
+chk("dallo strumento, la riga dei nomi scritta come riga e sotto niente: non nasce nemmeno rifatta, come prima", all(d.startswith("NON CREATO: ci sono i nomi delle colonne e sotto nessuna riga") for d in (detto, poi)) and nato == rinato == [], (detto, poi))
+(detto, nato), = due_volte("Fammi un foglio vuoto con le colonne data, negozio e importo: lo compilo io", {"formato": "excel", "titolo": "Spese", "tabella": ["Data", "Negozio", "Importo"]})
+chk("dallo strumento, un foglio vuoto chiesto da lui: nasce con le sue tre colonne, come prima", "Foglio Excel creato" in detto and nato == [["Data", "Negozio", "Importo"]], (detto, nato))
+# ---- una casella alla volta (27/12/2026, con un'AI vera: nel foglio c'erano le colonne «colonna» e «valore»)
+FILA = [{"colonna": c, "valore": v} for r in (("Ada Neri", "nuoto", "03/05/2027"), ("Ugo Bini", "vela", "")) for c, v in zip(("Persona", "Corso", "Scadenza"), r) if v]
+GIUSTA = [["Persona", "Corso", "Scadenza"], ["Ada Neri", "nuoto", "03/05/2027"], ["Ugo Bini", "vela", ""]]
+chk("le caselle in fila tornano righe", T.righe(FILA) == GIUSTA and T.fogli([{"nome": "F", "righe": FILA}]) == [{"nome": "F", "righe": GIUSTA}] and T.fogli(FILA)[0]["righe"] == GIUSTA, (T.righe(FILA), T.fogli(FILA)))
+chk("anche una lista di caselle per ogni riga", T.righe([FILA[:3], FILA[3:]]) == GIUSTA, T.righe([FILA[:3], FILA[3:]]))
+chk("un giro solo resta una tabella di due colonne", T.righe([{"Campo": "Nome", "Valore": "Ada"}, {"Campo": "Nata", "Valore": "1980"}]) == [["Campo", "Valore"], ["Nome", "Ada"], ["Nata", "1980"]])
+chk("nomi ripetuti a caso: resta com'era", T.righe([{"campo": x, "valore": 1} for x in ("a", "a", "a")]) == [["campo", "valore"], ["a", 1], ["a", 1], ["a", 1]])
+# cinque cani, ognuno in una parte con le voci in fila: nel foglio non c'era piu' scritto di chi fosse il peso (AI vera, 27/12/2026)
+CANI = (("Argo", "Peso: 34 kg. Gatti: No, li rincorre."), ("Birba", "Peso: 8 kg. Gatti: Sì, è cresciuta con due gatti."), ("Luna", "Peso: 19,5 kg. Gatti: Non lo sappiamo: non l'abbiamo ancora provata."))
+VOLUTE = [["Voce", "Peso", "Gatti"], ["Argo", "34 kg", "No, li rincorre"], ["Birba", "8 kg", "Sì, è cresciuta con due gatti"], ["Luna", "19,5 kg", "Non lo sappiamo: non l'abbiamo ancora provata"]]
+chk("un cane per parte con le voci in fila: una riga per cane, col suo nome", T.dalle_parti(_sezioni(*CANI))[0]["righe"] == VOLUTE, T.dalle_parti(_sezioni(*CANI)))
+chk("anche con una presentazione prima", T.dalle_parti(_sezioni(("Cani al canile", "Dati richiesti: peso attuale e compatibilità coi gatti"), *CANI))[0]["righe"] == VOLUTE, T.dalle_parti(_sezioni(("Cani al canile", "Dati richiesti: peso"), *CANI)))
+chk("se prima delle voci c'e' una frase non si perde", T._voci_in_fila(_sezioni(("Argo", "Buono. Peso: 34 kg. Gatti: no."), ("Birba", "Peso: 8 kg. Gatti: si'."))) == [])
+chk("voci diverse in ogni parte: resta com'era", T._voci_in_fila(_sezioni(("Argo", "Peso: 34 kg. Gatti: no."), ("Birba", "Colore: nero. Casa: Latina."))) == [])
+# «tabella» coi titoli, e «fogli» con le righe senza (AI vera, 27/12/2026)
+T_ = lambda testa, *righe: T.sistemati({"formato": "excel", "titolo": "Preventivi", "sezioni": [], "tabella": testa, "fogli": [{"nome": "Foglio1", "righe": [list(r) for r in righe]}]}, True)["fogli"][0]["righe"]  # noqa: E731
+chk("i titoli scritti a parte vanno in cima al foglio", T_(["Ditta", "Prezzo"], ("Pontelungo", "1551.0"), ("Tre Querce", "1859.0"))[0] == ["Ditta", "Prezzo"])
+chk("se la testata c'e' gia' non se ne mette un'altra", T_(["Ditta", "Prezzo"], ("ditta", "prezzo"), ("Tre Querce", "1859.0"))[0] == ["ditta", "prezzo"])
+chk("se le colonne non tornano resta com'e'", len(T_(["Ditta", "Prezzo", "Scade"], ("Pontelungo", "1551.0"))) == 1)
 print("TUTTO OK" if ok else "CI SONO FALLIMENTI")
 sys.exit(0 if ok else 1)

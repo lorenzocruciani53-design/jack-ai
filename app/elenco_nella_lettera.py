@@ -147,6 +147,8 @@ def _dal_foglio(sapute: dict, e: dict, dentro: list, testi: dict) -> dict | None
     colonne = []
     for j in range(len(e["quali"])):
         voti = collections.Counter(c for v, d in zip(e["voci"], di_chi) if d for c, x in enumerate(sapute[d][0]) if _come(v["celle"][j], x))
+        if not voti:   # tre date giuste accanto a tre persone sbagliate: di che colonna e' lo dice il foglio intero, dove quel nome c'e' (AI vera, 27/12/2026: la lettera chiedeva i corsi di un altro)
+            voti = collections.Counter(c for v in e["voci"] for c in {c for caselle, _g in sapute.values() for c, x in enumerate(caselle) if _come(v["celle"][j], x)})
         if not voti or len(voti) > 1 and voti.most_common(2)[0][1] == voti.most_common(2)[1][1] or (c := voti.most_common(1)[0][0]) in colonne:
             return None   # non si capisce che cosa c'e' in quel posto
         colonne.append(c)
@@ -217,6 +219,66 @@ def _testi(argomenti: dict):
         yield p["testo"][:60_000], lambda t, i=i: argomenti.__setitem__("sezioni", [{**x, "testo": t} if n == i else x for n, x in enumerate(parti)])
 
 
+def _posti_nella_frase(riga: str, celle: list[str], scritta: str) -> list[tuple[int, int, int]] | None:
+    """Dove stanno, in «1. Corso di primo soccorso per Michela Bruni - Scadenza: 18/03/2027», le caselle di quel documento: [(da, a, quale)]; quale = -1 e' la data. None = non ci sono tutte, una volta sola."""
+    posti = []
+    for k, c in [*enumerate(celle), (-1, scritta)]:
+        modi = dict.fromkeys([c, " ".join(reversed(c.split()))] if len(c.split()) == 2 and c.istitle() else [c])
+        trovati = [m.span() for x in modi for m in re.finditer(rf"(?<![^\W_]){re.escape(x)}(?![^\W_])", riga, _I)] if len(c) > 2 else []
+        if len(trovati) != 1:
+            return None
+        posti.append((*trovati[0], k))
+    posti.sort()
+    return posti if all(x[1] <= y[0] for x, y in zip(posti, posti[1:])) else None
+
+
+def _a_frasi(stato: dict, argomenti: dict, dentro: list, oggi: datetime.date) -> dict | None:
+    """L'elenco a frasi intere, coi dati del foglio appena fatto: una riga che dice le cose di un documento solo fa da modello alle altre. Due corsi sbagliati su tre erano rimasti nella lettera (AI vera, 27/12/2026)."""
+    sapute = {d: ([str(c) for c in caselle if una_riga_ognuno._casella(c)[0] == "testo"], g) for d, (caselle, g) in (stato.get("righe_dei_documenti") or {}).items()}
+    if not dentro or any(d not in sapute or not sapute[d][0] for d, _g in dentro) or len({len(c) for c, _g in sapute.values()}) != 1:
+        return None
+    scadenze, trovati = {g for _c, g in sapute.values()}, []
+    for testo, metti in _testi(argomenti):
+        righe = testo.split("\n")
+        mie = [i for i, r in enumerate(righe[:400]) if _PUNTO.match(r[:40]) and len(r) <= 300 and len(lette := numeri_in_ordine._date(r, oggi)) == 1 and lette[0][1] in scadenze]
+        if mie:
+            trovati.append((righe, mie, metti))
+    if len(trovati) != 1:
+        return None
+    righe, mie, metti = trovati[0]
+    if any(righe[i].strip() and i not in mie for i in range(mie[0], mie[-1] + 1)) or any(0 <= i < len(righe) and _PUNTO.match(righe[i][:40]) for i in (mie[0] - 1, mie[-1] + 1)):
+        return None
+    di_chi, modelli = {}, []
+    for i in mie:
+        da, g, *_r = numeri_in_ordine._date(righe[i], oggi)[0]
+        scritta = next((x[0] for e in (numeri_in_ordine._UNA_DATA, numeri_in_ordine._ALL_INGLESE) for x in e.finditer(righe[i]) if x.start() == da), "")
+        for d in [d for d, (_c, x) in sapute.items() if x == g]:
+            if scritta and d not in di_chi and (posti := _posti_nella_frase(righe[i], sapute[d][0], scritta)):
+                di_chi[d] = i
+                modelli.append((i, posti, scritta, g))
+                break
+    if not modelli:
+        return None
+    giuste, storte = [], [(d, righe[i].strip()) for i in mie if i not in di_chi.values() for d, g in dentro if g == numeri_in_ordine._date(righe[i], oggi)[0][1]]
+    for n, (d, g) in enumerate(sorted(dentro, key=lambda x: x[1]), 1):
+        if d in di_chi:
+            r = righe[di_chi[d]]
+        else:
+            i, posti, scritta, _g = next((m for m in modelli if (m[3] < oggi) == (g < oggi)), modelli[0])
+            m, r, qui = righe[i], "", 0
+            for da, a, k in posti:
+                nuovo = una_riga_ognuno._giorno_come(g, [scritta]) if k < 0 else sapute[d][0][k]
+                r, qui = r + m[qui:da] + (nuovo[:1].upper() + nuovo[1:] if k >= 0 and m[da].isupper() else nuovo), a
+            coda = _NOTA_IN_FONDO.sub(lambda x: x["fondo"], m[qui:])   # «(da valutare in base a marzo)» era di quell'altro
+            r += coda
+            if _g < oggi <= g:
+                r = _non_ancora(r)
+        giuste.append(re.sub(r"\d{1,2}", str(n), r, count=1) if _PUNTO.match(r[:40])["n"] else r)
+    larghe = any(not righe[i].strip() for i in range(mie[0], mie[-1]))
+    testo = "\n".join([*righe[:mie[0]], ("\n\n" if larghe else "\n").join(giuste), *righe[mie[-1] + 1:]])
+    return {"righe": giuste, "storte": storte, "mancano": [], "metti": lambda: metti(testo), "chi": {d: " – ".join(sapute[d][0]) for d, _g in dentro}}
+
+
 def guarda(stato: dict, chiesto: str, argomenti: dict, dentro: list, quali: dict, oggi: datetime.date) -> dict | None:
     """dentro: [(documento, quando scade)] che ci vanno. {"righe": l'elenco giusto, "storte": [(documento, che cosa c'era scritto)], "mancano": [(documento, quando scade)] che le date non dicono, "metti": lo rimette nella lettera, "chi": {documento: «Marco Bruni – primo soccorso»}}."""
     etichette = _etichette(stato, chiesto)
@@ -229,7 +291,7 @@ def guarda(stato: dict, chiesto: str, argomenti: dict, dentro: list, quali: dict
     testi = stato.get("documenti_letti") or {}
     g = _dal_foglio(stato.get("righe_dei_documenti") or {}, e, dentro, testi) or _dal_foglio(_dai_documenti(stato, chiesto, e, oggi), e, dentro, testi)
     if not g:
-        return None
+        return _a_frasi(stato, argomenti, dentro, oggi)
     quante = collections.Counter(v["giorno"] for v in e["voci"])   # due corsi con la stessa scadenza, e uno solo nell'elenco: dalle date non si vede
     mancano = [(d, x) for d, x in dentro if d not in g["buone"] and 0 < quante[x] < sum(y == x for _d, y in dentro)]
     coppie = _righe_giuste(e, g["giuste"], g["buone"], oggi)

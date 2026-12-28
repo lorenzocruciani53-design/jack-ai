@@ -10,7 +10,7 @@ from __future__ import annotations
 import json
 import re
 
-from . import estranei, nella_cartella
+from . import estranei, nella_cartella, riga_aperta
 from .quale_riga import liscio
 
 _I = re.IGNORECASE
@@ -143,9 +143,32 @@ def chiamate(stato: dict, chiesto: str, cartella: str = "") -> list[str]:
     return fuori
 
 
+# «Nei Documenti c'è la lettera dove ha scritto le caratteristiche. Me li metti nel catalogo? È il programma che ho aperto»
+_VA_NEL_PROGRAMMA = re.compile(r"\b(?:(?:nel|sul|[eè] il) (?:mio |nostro |suo )?(?:programma|gestionale|software|sito|portale)|nell['’]app(?:licazione)?|(?:programma|gestionale|finestra|pagina|sito|applicazione) (?:che|dove) (?:ho|abbiamo|[eè]|c['’][eè]|trovi|vedi)|"
+                               r"(?:program|app|window|website) (?:i have|that is|that['’]s|which is) open|(?:in|into|on) (?:the|my|our) (?:program|app|software|website))\b(?! (?:di|del|della) (?:viaggio|gita|giornata|scuola|studio|lavoro)\b)", _I)
+
+
+def _solo_da_leggere(stato: dict, azione: str, a: dict, chiesto: str) -> str:
+    """Con un'AI vera, a meta' dei giochi da registrare ha scritto dentro alla lettera di chi li ha regalati (27/12/2026). "" = si puo' fare."""
+    if azione not in ("cambia_testo", "sposta_righe") or not _VA_NEL_PROGRAMMA.search(chiesto):
+        return ""
+    for f in [a["file"]] if isinstance(a.get("file"), str) else [str(x) for x in a.get("file") or []]:
+        if riga_aperta.e_il_programma(stato, {"file": [f]}, "non trovo"):   # «Mensa scolastica» e' il programma aperto: piu' avanti ci si va a scrivere davvero (27/12/2026)
+            continue
+        sue = _radici(_gambo(f))
+        ci_va = _ci_va(chiesto, f) or any(_CAMBIA.search(x) or _IN_FONDO.search(x) and sue & _radici(x) for x in _frasi(chiesto)) or any(sue & _radici(m["x"]) or re.match(rf"{_UN_DOC}\b", m["x"], _I) for m in _PORTA_DENTRO.finditer(chiesto))
+        if not _di_jack(stato, f) and not ci_va:   # «me li metti nel catalogo?» non parla della lettera
+            nome = re.split(r"[\\/]", f)[-1]
+            return (f"NON CAMBIATO: «{nome}» e' un documento dell'utente, serve solo per leggere i dati, e l'utente non ha chiesto di cambiarlo: resta com'e'. Quello che ha chiesto va scritto nel programma o nella pagina che ha davanti: "
+                    "tante voci insieme con pc_ognuno («fai»: «compila», «righe» coi campi del modulo, «pulsante»), una sola coi suoi campi.")
+    return ""
+
+
 def fermo(stato: dict, azione: str, a: dict) -> str:
     """Il rifiuto, con le chiamate giuste. "" = si puo' fare."""
     chiesto = estranei.intera(stato)
+    if isinstance(chiesto, str) and not _FANNE.search(chiesto) and (no := _solo_da_leggere(stato, azione, a, chiesto)):
+        return no
     if azione not in ("cambia_testo", "sposta_righe", "scrivi", "foglio") or azione == "foglio" and a.get("che") in ("guarda", "", None) or not isinstance(chiesto, str) or not (_FANNE.search(chiesto) or nella_cartella.da_creare(chiesto)):
         return ""
     vero = lambda k: str(a.get(k)).lower() in ("true", "si", "sì", "1")  # noqa: E731

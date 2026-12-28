@@ -338,6 +338,44 @@ _BASE_JS = r"""(() => {
     return costa;
   };
 
+  // «Adulti − 2 +»: un numero che si cambia coi suoi due pulsanti. Nell'elenco e' un campo come gli altri, e a premere quante volte serve ci pensa pc_browser._coi_passi (27/12/2026).
+  // I due pulsanti hanno solo il segno o un'icona: «Aggiungi al carrello» e «Rimuovi» no.
+  const PIU = /^[+＋➕]$/, MENO = /^[-−–‒—➖]$/, NUMERO = /^(\d{1,3})(?:\s+\p{L}{2,14})?$/u;
+  const PIU_N = /^(?:\+|aument|aggiungi|pi[uù]\b|incre|add\b|plus|more\b|mehr|erh[oö]h|hinzu|ajout|augment|a[nñ]adir|m[aá]s\b|mais\b|adicion|agregar)/i;
+  const MENO_N = /^(?:[-−]|diminu|ridu|togli|rimuov|meno\b|decre|remove|less|minus|fewer|weniger|verring|reduz|entfern|moins|enlever|retire|menos|quitar|reduc|remover)/i;
+  const segno = (el) => {
+    const s = piano(el.innerText); if (s) return PIU.test(s) ? 1 : MENO.test(s) ? -1 : 0;
+    const n = piano(attr(el, "aria-label") || attr(el, "title")) || icona(el); return PIU_N.test(n) ? 1 : MENO_N.test(n) ? -1 : 0;
+  };
+  const quantiSono = (x) => { const s = "value" in x && x.tagName !== "BUTTON" ? piano(x.value) : piano(x.innerText), m = NUMERO.exec(s); return m ? +m[1] : null; };
+  const contatore = (piu, segni) => {
+    let meno = null, val = null, x = su(piu);
+    for (let i = 0; x && x !== document.body && i < 6; x = su(x), i++) {
+      const qui = segni.filter((b) => b !== piu && dentro(x, b));
+      if (qui.length > 1 || qui.some((b) => segno(b) > 0)) return null;
+      if (!qui.length) continue;
+      if (x.querySelectorAll("button,a[href],input,[role=button]").length > 6) return null;   // la tastiera di una calcolatrice
+      meno = qui[0];
+      const nn = [...x.querySelectorAll("input,output,span,div,p,strong,b,td")].filter((e) => !segni.some((b) => dentro(b, e) || dentro(e, b)) && (e.tagName === "INPUT" ? e.type !== "hidden" : !e.childElementCount) && siVede(e) && quantiSono(e) !== null);
+      if (nn.length > 1) return null;
+      if (nn.length) { val = nn[0]; break; }
+    }
+    if (!val || val.tagName === "INPUT" && !val.readOnly) return null;   // dove si scrive, si scrive
+    let n = val.tagName === "INPUT" ? piano(nome(val, "campo di testo")) : "";
+    for (let i = 0; !n && x && x !== document.body && i < 4; x = su(x), i++) {
+      if (segni.some((b) => b !== piu && b !== meno && dentro(x, b)) || [...x.querySelectorAll("input:not([type=hidden]),select,textarea")].some((e) => e !== val)) break;
+      const giro = document.createTreeWalker(x, NodeFilter.SHOW_TEXT), pezzi = [];
+      for (let q = giro.nextNode(); q; q = giro.nextNode()) {
+        const p = q.parentElement, s = piano(q.data);
+        if (s && p && /\p{L}/u.test(s) && !dentro(val, p) && !dentro(piu, p) && !dentro(meno, p) && !["SCRIPT", "STYLE", "NOSCRIPT", "TEMPLATE"].includes(p.tagName) && siVede(p)) pezzi.push(s);
+      }
+      const s = pezzi.join(" "); if (s.length > 90) break;
+      n = s;
+    }
+    n = n || piano(attr(piu, "aria-label")).replace(/^\S+\s*/, "");
+    return n.length > 2 ? { val, piu, meno, n: n.slice(0, 80) } : null;
+  };
+  const quanti = (i) => { const el = vivo(i), v = el && quantiSono(el); return v === undefined ? null : v; };
   // Dieci pulsanti «Aggiungi al carrello»: accanto a ognuno si dice di che cosa e'. Le parole di pezzi diversi vanno staccate («CorsaTempo libero»).
   const scritto = (x) => {
     const giro = document.createTreeWalker(x, NodeFilter.SHOW_TEXT), pezzi = [];
@@ -361,7 +399,7 @@ _BASE_JS = r"""(() => {
 
   const elementi = (o) => {
     // tutta: per la guida, anche quello che sta dieci schermi piu' giu' o gia' passato: una pagina stretta e' una colonna sola, e lunghissima (inps.it, 27/12/2026)
-    const W = innerWidth, H = innerHeight, cerca = o.cerca ? senza(o.cerca) : "", intera = !!(cerca || o.tutta), fondo = intera ? Infinity : H * 3, cima = intera ? -Infinity : 0, lati = o.tutta ? diLato() : null;
+    const W = innerWidth, H = innerHeight, cerca = o.cerca ? senza(o.cerca) : "", intera = !!(cerca || o.tutta || o.sopra), fondo = intera ? Infinity : H * 3, cima = intera ? -Infinity : 0, lati = o.tutta ? diLato() : null;
     const scelti = [], visti = new Set(), scorrono = new Map();
     // Sopra la cima della pagina non si arriva nemmeno scorrendo: i «Salta al contenuto» che compaiono solo con la tastiera, le barre nascoste. Dentro un riquadro che scorre si'.
     const scorre = (x) => { if (!x || x === document.body || x === document.documentElement) return null; if (!scorrono.has(x)) scorrono.set(x, x.scrollTop > 0 ? true : getComputedStyle(x).position === "fixed" ? false : scorre(su(x))); return scorrono.get(x); };
@@ -412,6 +450,14 @@ _BASE_JS = r"""(() => {
       }
       for (const m of mesi.values()) if (m.length <= 100 && new Set(m.map((el) => +el.textContent)).size >= 28) for (const el of m) metti(el, "pulsante");
     }
+    const segni = scelti.filter((e) => e.t === "pulsante" && segno(e.el)).map((e) => e.el), passi = new Map();
+    if (segni.length > 1 && segni.length < 120) for (const piu of segni.filter((b) => segno(b) > 0)) {
+      const q = contatore(piu, segni), prima = q && scelti.findIndex((e) => e.el === q.piu || e.el === q.meno);
+      if (!q || passi.has(q.val)) continue;
+      let suo = scelti.find((e) => e.el === q.val);
+      if (!suo) { metti(q.val, "campo di testo"); suo = scelti[scelti.length - 1]; if (!suo || suo.el !== q.val) continue; scelti.splice(Math.max(0, prima), 0, scelti.pop()); }
+      suo.n = q.n; passi.set(q.val, [numero(q.piu), numero(q.meno)]);
+    }
     // Un pulsante dentro il suo link («<a><button>Prenota</button></a>»), o il pulsante vero dentro un componente: e' una cosa sola. Chiedere «quale dei due?» faceva girare a vuoto (24/12/2026).
     const preme = new Map(scelti.filter((e) => e.n && (e.t === "link" || e.t === "pulsante")).map((e) => [e.el, e])), doppi = new Map();
     for (const e of preme.values()) for (let x = su(e.el), i = 0; x && i < 8; x = su(x), i++) {
@@ -435,6 +481,7 @@ _BASE_JS = r"""(() => {
       const vista = r.top >= -2 && r.bottom <= H + 2 && r.left >= -2 && r.right <= W + 2;
       const v = { i: numero(el), t, n, v: valore(el, t), s: stato(el, t), p: el.type === "password", c: el === attivo || !!attivo && dentroA.get(el) === attivo,
                   x: cx, y: cy, w: r.width, h: r.height, vista };
+      if (passi.has(el)) { v.pm = passi.get(el); v.v = String(quantiSono(el)); v.s = v.s.split(", ").filter((x) => x && x !== "non si scrive").join(", "); }
       if (v.v && segreto(el)) v.segreto = 1;
       const uguali = gruppi.get(t + "|" + n);
       if (uguali.length > 1 && !(el.href && uguali.every((u) => u.el.href === el.href))) {
@@ -452,7 +499,7 @@ _BASE_JS = r"""(() => {
       const c = costa.get(el);
       if (c) v.e = [[...new Set(c.ora)].slice(0, 3).join(" / "), c.prima.length ? "prima " + c.prima[0] : ""].filter(Boolean).join(", ");
       if (el.tagName === "SELECT") v.o = [...el.options].slice(0, 40).map((x) => piano(x.label || x.text)).filter(Boolean);
-      if (el.href && /^https?:/.test(el.href)) { v.va = el.href.slice(0, 200); if (cerca) v.u = v.va; if (el.tagName === "A" && attr(el, "href") && !attr(el, "href").includes("#") && siamoQui(el)) v.qui = 1; }
+      if (el.href && /^https?:/.test(el.href)) { v.va = el.href.slice(0, 200); if (!/^(?:_self|_top|_parent)?$/i.test(el.target || (document.querySelector("base[target]") || {}).target || "")) v.fuori = 1; if (cerca) v.u = v.va; if (el.tagName === "A" && attr(el, "href") && !attr(el, "href").includes("#") && siamoQui(el)) v.qui = 1; }
       if (vista && !arriva(b, cx, cy)) { const c = davantiA(cx, cy, el); if (c) { v.sotto = 1; coprono.set(c, (coprono.get(c) || 0) + 1); } }
       out.push(v);
     }
@@ -776,7 +823,7 @@ _BASE_JS = r"""(() => {
   };
   // L'avviso a cui si e' risposto c'e' ancora? (certi siti lo tolgono dopo un secondo, altri ricaricano la pagina)
   const cookieVia = () => { const p = globalThis.__jackNo && globalThis.__jackNo.deref(); if (!p || !p.isConnected || !siVede(p)) return true; if (!sottoMano(p)) cookie(true); return false; };
-  return { chiusi, schiacciata, diChi, accanto, elementi, testo, sorveglia, quiete, punto, cambi, novita, vivo, vai, sotto, diQui, campo, campoDi, attivo, seleziona, infondo, imposta, scegli, scorso, cookie, cookieVia, pdf, bersaglio, colpito, arriva, coperchio, davantiA, dentroDi, diLato };
+  return { chiusi, schiacciata, diChi, accanto, elementi, quanti, testo, sorveglia, quiete, punto, cambi, novita, vivo, vai, sotto, diQui, campo, campoDi, attivo, seleziona, infondo, imposta, scegli, scorso, cookie, cookieVia, pdf, bersaglio, colpito, arriva, coperchio, davantiA, dentroDi, diLato };
 })()""".replace("@COOKIE_NO@", avvisi.COOKIE_NO).replace("@PARLA_DI_COOKIE@", avvisi.PARLA_DI_COOKIE)
 
 
@@ -922,7 +969,7 @@ def voci_dette(tra: str) -> list[str]:
     tra = re.sub(r" e altre \d+$", "", str(tra or "").strip())
     if tra.startswith("«"):
         return [v.strip() for v in re.findall(r"«([^«»]+)»", tra)]
-    numerate = re.split(r", (?=\d{1,7} ?[-–:.)] ?\S)", tra) if re.match(r"\d{1,7} ?[-–:.)] ?\S", tra) else []
+    numerate = re.split(r", (?=\d{1,7} ?[-–:.)] ?[^\d\s])", tra) if re.match(r"\d{1,7} ?[-–:.)] ?[^\d\s]", tra) else []   # «9-10 anni, 11-12 anni, S, M, XL» non sono numerate: «XL» diventava «11-12 anni, S, M, XL»
     return [v.strip() for v in (numerate if len(numerate) > 1 and "," in "".join(numerate) else tra.split(", ")) if v.strip()]
 
 

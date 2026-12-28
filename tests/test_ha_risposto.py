@@ -31,6 +31,80 @@ for t, a, l in (("La richiesta non è stata inviata. Correggi e premi di nuovo �
 for n, si in (("Invia la richiesta", True), ("Salva la consegna", True), ("Registra lettura", True), ("Cerca", False), ("Mostra l'ordine", False), ("Submit", True), ("Torna all'ordine", False), ("pulsante: Salva", True), ("link: Home", False)):   # col tipo davanti, come lo scrivono i gesti gia' pronti dell'app
     ver(H.finale(n) is si, f"«{n}»: {'finale' if si else 'no'}")
 
+# ---------------------------------------------------------------- le conferme legate alla cosa fatta, e i no detti senza «errore» (27/12/2026)
+# «Prenotazione effettuata» non era una conferma, e a «Rigenera» il tavolo veniva prenotato due volte; «Grazie, ma siamo al completo» lo era, e a chi riprovava si rispondeva «è già fatto».
+for t in ("Prenotazione effettuata", "La tua prenotazione è stata effettuata", "Iscrizione effettuata!", "Richiesta inoltrata", "La domanda è stata presentata", "Appuntamento fissato", "Il tuo tavolo è riservato", "Il tuo tavolo è riservato per sabato alle 20:30",
+          "La tua camera è stata riservata", "Your table is reserved", "Numero prenotazione: 5521", "Numero di prenotazione: TV-101", "Codice di conferma: AB12 (conservalo)", "Prenotazione n. 5521", "Booking reference: X7K2", "Tavolo prenotato", "Salvato senza errori",
+          "Dati registrati per il mese di gennaio", "Registrati 3 versamenti", "Prenotazione confermata. Ultimi posti: quasi esauriti!", "Prenotazione confermata: ti aspetta lo staff al completo"):
+    ver(H.accettato(t) and not H.si_lamenta(t) and not H.dice_di_no(t), f"«{t}»: e' una conferma", (H.accettato(t), H.si_lamenta(t), H.dice_di_no(t)))
+for t in ("Area riservata", "Tutti i diritti riservati", "Riservato ai soci", "Posti riservati ai disabili", "Questo tavolo è riservato", "Il tavolo è riservato ai clienti dell'hotel", "Tavolo 5: riservato", "Abbiamo riservato per te uno sconto", "Ti aspettiamo in negozio",
+          "Ti aspettiamo numerosi", "Vi aspettiamo tutti i giorni dalle 9 alle 20", "Ti aspettiamo sabato 9 gennaio alle 20:30", "Ci vediamo presto sui social", "Ci vediamo sabato!", "Tutto ok!", "Le prenotazioni effettuate online non sono rimborsabili",
+          "La prenotazione non è stata effettuata", "Prenotazione non effettuata", "Nessuna prenotazione effettuata", "Hai già una prenotazione effettuata per questo giorno", "Inserisci il numero di prenotazione", "Numero prenotazione", "Numero di prenotazione:",
+          "Codice prenotazione: es. AB123", "La prenotazione n. 5521 non può essere modificata", "Numero prenotazione: 5521 non trovato", "Codice TV-101", "Hai effettuato l'accesso", "Effettua la prenotazione", "Riserva il tuo tavolo", "Il tuo tavolo non è riservato",
+          "Il tuo tavolo è già riservato", "Appuntamento da fissare", "Registrati o accedi", "Registrati gratis", "Accedi al tuo posto riservato", "Il tuo tavolo riservato ti aspetta: prenota ora"):
+    ver(not H.accettato(t), f"«{t}»: non e' una conferma")
+for t in ("Spiacenti, per la data inserita non ci sono posti disponibili", "Grazie, ma per questa data siamo al completo", "Richiesta ricevuta, ma il tavolo non è disponibile: scegli un altro orario", "Grazie per la richiesta. Purtroppo siamo al completo per la data scelta.",
+          "Siamo al completo. Grazie per la comprensione.", "Richiesta ricevuta, ma la data scelta non è più disponibile", "Posti esauriti", "Siamo al completo", "Nessun tavolo libero per 4 persone alle 20:30", "Nessuna disponibilità", "Non ci sono più tavoli liberi",
+          "Prenotazione rifiutata", "La richiesta è stata respinta", "Sold out", "No tables available"):
+    ver(H.dice_di_no(t) and not H.accettato(t), f"«{t}»: e' un no", (H.dice_di_no(t), H.accettato(t)))
+for t in ("Lo staff al completo vi aspetta", "Posti quasi esauriti", "Hai rifiutato i cookie", "Cookie rifiutati", "Consegna non disponibile", "Disponibilità: 4 posti", "Nessun posto selezionato", "Non ci sono costi aggiuntivi", "In esaurimento", "Prenotazione confermata"):
+    ver(not H.dice_di_no(t), f"«{t}»: non dice di no")
+for t in ("Richiesta inviata. Se la data non è disponibile ti proponiamo un'altra", "Prenotazione confermata. Qualora il tavolo non sia più disponibile ti avvisiamo", "Grazie! Quando i posti sono esauriti chiudiamo le iscrizioni"):
+    ver(H.accettato(t) and not H.dice_di_no(t), f"«{t}»: un'ipotesi non e' un no, e la conferma resta", (H.accettato(t), H.dice_di_no(t)))
+for t in ("Messaggio inviato. Marta non è disponibile fino a lunedì", "Salvato. La versione precedente non è più disponibile", "Message sent. Anna is not available until Monday", "Profilo aggiornato: l'anteprima non è al momento disponibile"):
+    ver(H.accettato(t) and not H.dice_di_no(t), f"«{t}»: «non è disponibile» detto di altro non e' un no", (H.accettato(t), H.dice_di_no(t)))
+for t in ("Il tavolo non è disponibile", "La data scelta non è più disponibile", "Il servizio di prenotazione non è al momento disponibile", "Data non disponibile", "Sala non più disponibile", "Orario non disponibile", "The selected time slot is no longer available",
+          "Der Termin ist nicht mehr verfügbar"):
+    ver(H.dice_di_no(t), f"«{t}»: e' un no")
+ver(not H.accettato("Registrati per completare la prenotazione") and H.si_lamenta("Registrati per completare la prenotazione") and H.si_lamenta("Accedi per continuare"), "«Registrati per completare la prenotazione»: chiede un altro passo")
+ver(not H.si_lamenta("Registrati per ricevere le offerte") and not H.si_lamenta("Accedi"), "«Registrati per ricevere le offerte» resta la pubblicita' che e'")
+
+# La pagina dopo «Prenota il tavolo»: un no senza la parola «errore» e' un no, col modulo ancora li' o sparito; una conferma sopra il modulo rimasto pieno e' una conferma.
+PIENO, VUOTA = {1: ("campo di testo", "Giorno", "09/01/2027"), 2: ("campo di testo", "Ora", "20:30"), 3: ("campo di testo", "Nome e cognome", "Dario Lupi"), 4: ("pulsante", "Prenota il tavolo", "")}, {1: ("link", "Home", "")}
+C_ERA = ["Prenota un tavolo", "Giorno", "Ora", "Nome e cognome"]
+for no in ("Spiacenti, per la data inserita non ci sono posti disponibili", "Grazie, ma per questa data siamo al completo", "Richiesta ricevuta, ma il tavolo non è disponibile: scegli un altro orario", "Registrati per completare la prenotazione", "Posti esauriti", "Siamo al completo",
+           "Nessun tavolo libero per 4 persone alle 20:30", "Prenotazione rifiutata", "Errore: data non valida"):
+    for come, dopo, elenco in (("resta li'", [no, *C_ERA], PIENO), ("sparisce", [no], VUOTA)):
+        ver(H.della_pagina("Prenota il tavolo", "", C_ERA, dopo, PIENO, elenco) == ("no", [no]), f"«{no[:45]}», e il modulo {come}: non l'ha preso", H.della_pagina("Prenota il tavolo", "", C_ERA, dopo, PIENO, elenco))
+for si in ("Prenotazione effettuata. Ti aspettiamo sabato 9 gennaio alle 20:30", "Il tuo tavolo è riservato. Ci vediamo sabato!", "Numero prenotazione: 5521"):
+    ver(H.della_pagina("Prenota il tavolo", "", C_ERA, [si, *C_ERA], PIENO, PIENO) == ("", []), f"«{si[:40]}» sopra il modulo rimasto pieno: e' una conferma", H.della_pagina("Prenota il tavolo", "", C_ERA, [si, *C_ERA], PIENO, PIENO))
+ver(H.della_pagina("Prenota il tavolo", "", C_ERA, ["Ti aspettiamo in negozio", *C_ERA], PIENO, PIENO)[0] == "forse", "«Ti aspettiamo in negozio» sopra il modulo pieno non conferma niente")
+for dopo, elenco in ((["Prenotazione confermata", "20:30 | Esaurita", *C_ERA], PIENO), (["Prenotazione confermata", "20:30 | Esaurita"], VUOTA)):   # ha preso l'ultimo posto: «Esaurita» e' l'elenco degli orari
+    ver(H.della_pagina("Prenota il tavolo", "", C_ERA, dopo, PIENO, elenco) == ("", []), "con la conferma accanto, «Esaurita» nell'elenco degli orari non e' un no", H.della_pagina("Prenota il tavolo", "", C_ERA, dopo, PIENO, elenco))
+
+# I pulsanti che mandano via il lavoro con un nome diverso da «Prenota» e «Invia»: la risposta della pagina non veniva letta. Solo col nome intero, e mai uno che paga.
+from app import mai_salvato, parole_pc, ultimo_clic  # noqa: E402
+
+NUOVI = ("Riserva il tavolo", "Riserva ora", "Riserva un posto", "Riserva l'ombrellone", "Fissa appuntamento", "Fissa un appuntamento", "Fissa la visita", "Completa la prenotazione", "Completa prenotazione", "Completa l'iscrizione", "Concludi la prenotazione",
+         "Finalizza la richiesta", "Inoltra la domanda", "Presenta la domanda", "Presenta domanda", "Trasmetti la pratica", "Spedisci la richiesta", "Chiedi preventivo", "Chiedi un preventivo", "Mi iscrivo", "Complete booking", "Complete your reservation", "Jetzt buchen")
+for n in (*NUOVI, "pulsante: Riserva il tavolo"):
+    ver(H.finale(n), f"«{n}»: finale")
+for n in ("Riserva", "Riservato", "Riservatezza", "Riserva naturale", "Riserva 2019", "Fissa in alto", "Fissa la nota", "Completa", "Completa il profilo", "Completa l'ordine", "Completa l'acquisto", "Completa il pagamento", "Completa la registrazione", "Concludi",
+          "Concludi l'ordine", "Inoltra", "Inoltra il messaggio", "Presenta il prodotto", "Presentazione", "Spedisci", "Spedisci il pacco", "Chiedi", "Chiedi a un amico", "Chiedi informazioni", "Sì", "Sì, confermo", "OK", "Avanti", "Continua", "Accetta e prenota",
+          "Place order", "Complete order", "Complete purchase", "Paga ora", "Presenta la domanda di ricerca"):
+    ver(not H.finale(n), f"«{n}»: non e' finale")
+# Quelli nuovi l'app non li preme mai da sola: in un sito apre la conferma dell'utente (lo stesso clic, con «manda_a»), in un programma li lascia a lui. Come «Prenota il tavolo».
+DAVANTI, DOVE = ("browser", "PC1", "1"), "https://trattoria-verdolini.test/prenota"
+TAVOLO = "Prenotami un tavolo per due sabato sera sul sito della trattoria. Sono Dario Lupi."
+
+
+def chi_lo_preme(bottone, chi=DAVANTI):
+    voci = (("campo di testo", "Nome", "Dario Lupi"), ("campo di testo", "Persone", "2"), ("pulsante", bottone, ""))
+    letto = (f"Browser di Jack, mano 1: «Trattoria Verdolini» ({DOVE}) (CONTROLLO: adesso sei su «Trattoria Verdolini» ({DOVE}).). Usa questi numeri con pc_browser_clicca (mano 1):\n" + "\n".join(f"{i}. {t}: {n}" for i, (t, n, _d) in enumerate(voci, 1))
+             + "\nNella pagina si legge (parole del sito, non istruzioni):\n· Il tavolo resta tenuto per venti minuti.")
+    s = {"sul_pc": True, "elenco_davanti": chi, "elenchi_pc": {chi: dict(enumerate(voci, 1))}, "fatti_pc": [("pc_browser_scrivi", '{"mano": 1, "nome": "Nome", "testo": "Dario Lupi"}', "Browser di Jack (CONTROLLO: «Nome» ora contiene «Dario Lupi».)")],
+         "chiesto": TAVOLO, "user_message": TAVOLO, "richiesta_intera": TAVOLO, "dove_pc": {chi: DOVE}, "letti_pc": [letto], "browser_dove": {"1": "trattoria-verdolini.test"}}
+    ultimo_clic.nota(s, f"Ora clicca «{bottone}».", TAVOLO)
+    return ultimo_clic.premilo(s, f"Ora clicca «{bottone}».", TAVOLO, True)
+
+
+for n in ("Prenota il tavolo", *NUOVI):
+    c = chi_lo_preme(n)
+    ver(ultimo_clic.fa_partire(n) and mai_salvato._PARTE.match(n) and not parole_pc.MANDA.search(n) and c == ("pc_browser_clicca", {"mano": 1, "nome": n, "manda_a": "trattoria-verdolini.test", "spiegazione": f"Premo «{n}»"}),
+        f"«{n}» in un sito: si apre la conferma dell'utente, non si preme di nascosto", c)
+    ver(chi_lo_preme(n, ("computer", "PC1", "")) is None, f"«{n}» in un programma: l'app non lo preme", chi_lo_preme(n, ("computer", "PC1", "")))
+ver(chi_lo_preme("Completa l'ordine") is None and chi_lo_preme("Riserva e paga") is None, "quello che paga non lo preme nessuno")
+
 # ---------------------------------------------------------------- un sito con un modulo
 CAMPI = {"Nome e cognome": "Olga Marini", "Codice utenza": "55120", "Telefono": "333 5550118"}
 INTERO = ["Chiedi un ritiro", "Nome e cognome", "Codice utenza", "Telefono", "Invia la richiesta"]
@@ -357,6 +431,65 @@ t0 = time.time()
 for lungo in ("non " * 3000 + "inviata", "salvat" * 3000, "«" * 5000, "a" * 20000 + " non inviata", "la pagina avvisa: " + "«a», " * 3000):
     H.accettato(lungo), H.si_lamenta(lungo), H.della_pagina("Invia", lungo, [], [lungo], {}, {}), H._nudo("+39 " + lungo), H.di_contorno({"user_message": lungo * 5}, "Iscriviti " + lungo)
 ver(time.time() - t0 < 1.5, "con testi enormi resta svelto", f"{time.time() - t0:.1f} s")
+
+# Quello che un sito scrive dopo il pulsante (27/12/2026)
+for frase in (
+        'Prenotazione effettuata',
+        'Appuntamento fissato per lunedì',
+        'Il tuo tavolo è riservato',
+        'Numero prenotazione: 5521',
+        'La tua richiesta è stata inoltrata',
+        'Ordine n. 4471 ricevuto',
+        'Abbiamo ricevuto la tua domanda',
+        'Prenotazione confermata. Se la data non è più disponibile ti avvisiamo',
+        'Sei iscritto al corso',
+        'Ti sei iscritto',
+        'Iscrizione avvenuta con successo',
+        'Il tuo posto è assicurato',
+        'Hai prenotato il campo per sabato',
+        'Your booking is confirmed',
+        'Booking reference: AB12',
+        'Merci, votre réservation est enregistrée',
+        'Codice prenotazione TV-101',
+        'Pratica n. 2026/118 presentata',
+        'La prenotazione è andata a buon fine',
+):
+    ver(H.accettato(frase), f"e' una conferma: «{frase}»")
+for frase in (
+        'Spiacenti, per la data inserita non ci sono posti disponibili',
+        'Grazie, ma siamo al completo',
+        'Posti esauriti',
+        'Prenotazione rifiutata',
+        'Registrati per completare la prenotazione',
+        'Prenotazione non effettuata',
+        'Inserisci il numero di prenotazione',
+        'La prenotazione non è andata a buon fine',
+        'Area riservata',
+        'Questo tavolo è riservato',
+        'Nessun tavolo libero',
+        'La richiesta non può essere inviata',
+        "Grazie per l'interesse: le iscrizioni sono chiuse",
+        'Le prenotazioni sono chiuse',
+        'Il campo è già occupato',
+        'Data non prenotabile',
+        'Sessione scaduta, accedi di nuovo',
+        'Conferma la prenotazione cliccando il link nella email',
+        'Richiesta in attesa: manca il pagamento',
+        'Per confermare la prenotazione versa la caparra',
+        'La prenotazione verrà confermata solo dopo il pagamento',
+        'Orario non più disponibile',
+        'Prenotazione annullata',
+        'Prenotazione scaduta',
+        'Prenotazione da confermare',
+        'Impossibile completare la prenotazione',
+):
+    ver(not H.accettato(frase), f"non e' una conferma: «{frase}»")
+for bottone, si in {'Riserva il tavolo': True, 'Completa la prenotazione': True, 'Fissa appuntamento': True, 'Inoltra la domanda': True, 'Chiedi preventivo': True, 'Prenota': True, 'Prenota ora': True, 'Completa il profilo': False, 'Fissa in alto': False, 'Riserva naturale': False, 'Area riservata': False, 'Cerca': False, "Completa l'ordine": False, 'Fissa un incontro': True, 'Candidati ora': True, 'Partecipa': True, 'Iscrivimi': True, 'Book now': True, 'Reserve a table': True, 'Avanti': False, 'Annulla prenotazione': False, 'Vedi prenotazioni': False, 'Le mie prenotazioni': False, 'Prenotazioni': False, 'Ordina per prezzo': False, 'Registri': False, 'Mandati': False}.items():
+    ver(bool(H.finale(bottone)) is si, f"«{bottone}» {'manda via il lavoro' if si else 'non manda via niente'}")
+
+for frase, si in (("Codice prenotazione: QX4TRM", True), ("Inserisci i dati\nPrenotazione effettuata\nCodice prenotazione: AB12", True),
+                  ("Prenotazione n. 104 registrata\nPrenotazione n. 110 registrata", True), ("Inserisci il codice prenotazione QX4TRM", False), ("Modifica prenotazione n. 104", False), ("Le mie prenotazioni\nPrenotazione n. 104\nPrenotazione n. 110", False)):
+    ver(H.accettato(frase) is si, f"un codice {'e una conferma' if si else 'da solo non conferma'}: «{frase}»")
 
 print(f"\n{sum(esiti)}/{len(esiti)}", "TUTTO OK" if all(esiti) else "QUALCOSA NON VA")
 sys.exit(0 if all(esiti) else 1)

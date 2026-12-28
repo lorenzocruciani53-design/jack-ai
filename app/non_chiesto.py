@@ -27,6 +27,7 @@ _ITALIANO = re.compile(r"\b(?:nell[aeo]|negli|nei|sull[aeo]|sugli|sul|dall[aeo]|
 
 
 # Quando uno zip puo' servire anche senza dirlo: per mandare, scaricare, tenere da parte o far pesare meno.
+_ARRIVATI = re.compile(r"\b(?:h[ao]|hanno|avete|sono|sia\w{0,2}|[eè]) (?:\w{1,12} ){0,2}?(?:stat[oaie] )?(?:mandat|inviat|spedit|scaricat|consegnat|condivis|archiviat|inoltrat)[oaie]\b", _I)   # «mi hanno mandato i resoconti» non vuole mandare niente
 _PER_LO_ZIP = re.compile(r"\bmand|\binvi[aoi]|\binoltr|\bspedi|\bconsegn|\bcondivid|\bscaric|\bbackup|\bback ?up|\bcopia di sicurezza|\barchivi|\brimpicciol|\bridu[cr]|\balleger|\bpes[aoi]\b|\bpesant|\btroppo grand|\b\d+ ?[mg]b\b|\bspazio\b|"
                          r"\bimpacchett|\bpacchett|\bpi[uù]\s+(?:piccol|legger)|\bda\s+(?:dare|portare)\b|\bcommercialist|\bbundle|\bpack\b|\bpack(?:age|e|en)\b|\bempaquet|\bsend|\bshare|\bupload|\bdownload|\bschick|\bteil|\bhochlad|\benv[ií][ao]|\benvo[iy]|\bcompart|\bpartag|\bsicher|\brespaldo|\bsauvegard|\bc[oó]pia de seguran", _I)
 # «Mettimi le foto in un file solo»: e' uno zip anche senza dirlo. «Unisci i PDF in un file solo» no.
@@ -44,8 +45,15 @@ def _nome_nuovo(argomenti: dict) -> str:
     return next((x for x in reversed(re.split(r"[\\/]+", dove.strip())) if x), "")
 
 
+# «Metti le fatture nei Documenti», e nasce Documenti/Archivio: un nome cosi' lo sceglie chi non sa dove mettere, e l'utente poi non le trova (27/12/2026)
+_NOME_QUALUNQUE = frozenset("archivio archive varie vari altro altri other misc nuova new cartella folder organizzati organized ordinati sistemati temp backup".split())
+
+
 def _cartella_mai_detta(argomenti: dict, chiesto: str) -> str:
     """Il nome di una cartella nuova che nella richiesta non c'e'. "" = l'ha chiesta, o l'ha nominata."""
+    qualunque = (n := re.findall(r"\w+", _nome_nuovo(argomenti).lower())) and set(n) <= _NOME_QUALUNQUE and not _CARTELLE_NUOVE.search(chiesto) and not _RAGGRUPPA.search(chiesto) and not re.search(r"(?i)\b(?:resto|altr[oiae]|rest|others?|decidi|scegli|vedi|pensaci|fai tu|dove vuoi|decide|choose)\b", chiesto)
+    if qualunque:
+        return "" if set(n) & set(re.findall(r"\w+", chiesto.lower())) else _nome_nuovo(argomenti)
     if _CARTELLE_NUOVE.search(chiesto) or _RAGGRUPPA.search(chiesto) or lavoro_pc._SPOSTA.search(chiesto) or _COPIA.search(chiesto):
         return ""
     nome = _nome_nuovo(argomenti)
@@ -77,6 +85,14 @@ _PARLA_DI_FILE = re.compile(_CARTELLA.pattern + "|" + _RINOMINA.pattern + "|" + 
 
 _DA_UN_PROGRAMMA = re.compile(r"\b(?:dal|dallo|dalla|dall'|da|from|aus|vom|von|depuis|du|desde|del|do|da)\s*(?:(?:il|la|the|mio|mia|my|programma|app|sito|dem|der|el|le|nostro|nostra|our)\s+){0,3}(?:" + lavoro_pc._PROGRAMMI +
                               r"|gestional\w*|programm\w*|contabilit\w*|magazzin\w*|registro|agenda|rubrica|software|app\b|sito|banca|excel|foglio)", _I)
+
+
+# «Mettili nel catalogo, è il programma che ho aperto. Quelli nuovi stanno nello scaffale D»: e sul Desktop nasceva una cartella «Scaffale D» (AI vera, 27/12/2026)
+_IN_UN_PROGRAMMA = re.compile(r"\b(?:nel|nello|nella|nell['’]|sul|al|in|into|to the|im|in das|dans|en el|en la|no|na)\s{0,2}(?:(?:il|la|the|mio|mia|my|nostro|nostra|our|suo|sua)\s+){0,2}(?:programma|gestionale|catalogo|registro|agenda|rubrica|anagrafica|software|database|catalog(?:ue)?|register)\b|"
+                              r"\b(?:programma|gestionale|app|software|program) (?:che )?(?:ho|c['’]è|che vedi|i have|is) (?:aperto|davanti|open)\b", _I)
+
+
+_VUOLE_UN_FILE = re.compile(r"\b(?:file|word|excel|pdf|txt|csv|fogli[oa]|elenc\w*|list[ae]|riassun\w*|riepilog\w*|resocont\w*|report|appunt\w*|esport\w*|stamp\w*|scrivi\w*|prepara\w*|salva\w*|export\w*|sheet|write|print\w*|save|summary)\b", _I)
 
 
 def in_serie(chiesto) -> str:
@@ -232,7 +248,11 @@ def sui_file(azione: str, argomenti: dict, chiesto, fatte=()) -> str:
     if azione == "crea_cartella" and not _PARLA_DI_FILE.search(chiesto) and not lavoro_pc._SPOSTA.search(chiesto) and not _RAGGRUPPA.search(chiesto):
         return ("NON FATTO: l'utente non ha parlato di cartelle ne' di file, e questa cartella non gli serve. Quello che ha chiesto si fa nel programma o nella pagina che ha davanti: "
                 "leggila (pc_elementi, o pc_browser_elementi) e vai avanti da li'.")
-    if azione == "comprimi" and not lavoro_pc._ZIP.search(chiesto) and not _PER_LO_ZIP.search(chiesto) and not (_IN_UN_FILE.search(chiesto) and not _FA_UN_DOCUMENTO.search(chiesto)):
+    if azione == "crea_cartella" and _IN_UN_PROGRAMMA.search(chiesto) and not _CARTELLA.search(chiesto) and not _RAGGRUPPA.search(chiesto) and not _CARTELLE_NUOVE.search(chiesto):
+        return (f"NON FATTO: l'utente non ha chiesto cartelle: «{_nome_nuovo(argomenti)[:60]}» va scritto nel programma di cui parla, nella casella giusta. Leggilo con pc_elementi e vai avanti da li'.")
+    if azione == "scrivi" and _IN_UN_PROGRAMMA.search(chiesto) and not _VUOLE_UN_FILE.search(chiesto) and not _CARTELLA.search(chiesto) and not re.search(r"\.\w{2,4}\b", chiesto):   # i giochi del catalogo in un .txt sul Desktop
+        return ("NON SCRITTO: l'utente non vuole un file, vuole queste cose nel programma di cui parla. Mettile li': guardalo con pc_elementi, apri il modulo per aggiungere, e se sono piu' d'una falle tutte insieme con pc_ognuno.")
+    if azione == "comprimi" and not lavoro_pc._ZIP.search(chiesto) and not _PER_LO_ZIP.search(_ARRIVATI.sub(" ", chiesto)) and not (_IN_UN_FILE.search(chiesto) and not _FA_UN_DOCUMENTO.search(chiesto)):
         return ("NON FATTO: l'utente non ha chiesto uno zip, e uno zip in piu' e' solo disordine. Per sapere che cosa c'e' scritto in un file: pc_file_leggi, azione «leggi», col suo percorso; per un foglio Excel: "
                 "pc_foglio con «che»: «guarda». Se e' gia' tutto fatto, rispondigli.")
     if azione == "crea_cartella" and (nuova := _cartella_mai_detta(argomenti, chiesto)):
@@ -406,9 +426,16 @@ def promemoria(sul_pc, chiesto) -> str:
             + (f" e «file»: [\"{nome}.txt\"], nella cartella di cui parla" if nome else "") + ", una riga per ognuno, col motivo.")
 
 
+# «Mettila sul desktop»: li' il desktop e' un posto dove mettere un file, non lo sfondo da cambiare (27/12/2026, con un'AI vera: «Lo sfondo del desktop e' stato impostato»)
+_IL_POSTO = re.compile(r"\b(?:sul|sulla|nel|nella|dal|dalla|on (?:the|my)|from (?:the|my)|auf (?:dem|den|meinem|meinen)|vom|sur (?:le|mon)|en (?:el|mi)|na|no)\s{1,3}(?:mi[oa]\s{1,3})?(?:desktop|scrivania|escritorio|bureau)\b", _I)
+_SI_GUARDA = re.compile(r"\b(?:foto|immagin|photo|picture|image|bild|imagen|color|sfond)", _I)
+
+
 def impostazione(cosa: str, chiesto, legge: bool = False) -> str:
     """Il rifiuto per un'impostazione del computer di cui l'utente non ha parlato. "" = si puo' cambiare. Se la propone Jack e lui dice «sì», «chiesto» contiene anche la proposta.
     legge: vuole solo leggerla. Uniti due PDF, Jack ha letto quando si spegne lo schermo, e nella risposta l'ha raccontato all'utente (24/12/2026)."""
+    if cosa == "sfondo" and isinstance(chiesto, str) and not _SI_GUARDA.search(chiesto):
+        chiesto = _IL_POSTO.sub(" li' ", chiesto)
     if cosa not in _DI_CHE or not si_capisce(chiesto) or _DI_CHE[cosa].search(chiesto) or legge and _COM_E_MESSO.search(chiesto):
         return ""
     if legge:
@@ -479,6 +506,17 @@ def aperto(stato: dict, nome: str, argomenti: dict, esito: str) -> None:
 
 _VUOTO = re.compile(r"(?i)\b(?:vuot[oaie]|in bianco|da (?:compilare|riempire|completare)|modello|scheletro|solo le (?:colonne|intestazioni)|blank|empty|template|to fill(?: in)?|leer\w*|vorlage|zum ausfüllen|vierge|vide|modèle|à remplir|"
                     r"vac[ií][oa]s?|plantilla|para rellenar|vazi[oa]s?|em branco|para preencher)\b|\b(?:lo|la|li|le) (?:compilo|riempio|completo) io\b")
+
+
+_LE_FINESTRE = re.compile(r"(?i)\b(?:affianc\w*|fianco|accanto|accostat?\w*|vicin[aeio]|insieme|sinistra|destra|met[aà]|schermo|monitor|finestr\w*|dispon\w*|dispost\w*|sovrappost\w*|sopra|sotto|in alto|in basso|angol\w*|confront\w*|"
+                          r"side by side|next to|split|left|right|half|screen|window\w*|compar\w*|arrange|tile|links|rechts|nebeneinander|fenster|gauche|droite|fen[eê]tre\w*|izquierda|derecha|ventana\w*|esquerda|direita|janela\w*)\b")
+
+
+def finestre(argomenti: dict, chiesto) -> str:
+    """Nove domande su ventotto spese ad affiancare due PDF che nessuno voleva vedere, a lavoro gia' finito (AI vera, 27/12/2026). "" = l'ha chiesto, o non si sa."""
+    if not (argomenti.get("affianca") or argomenti.get("metti")) or not str(chiesto or "").strip() or _LE_FINESTRE.search(str(chiesto)[:6000]):
+        return ""
+    return ("Le finestre restano dove sono: l'utente non ha chiesto di sistemarle, e per lavorare non serve. Se di quello che ha chiesto manca ancora qualcosa fallo adesso con gli altri strumenti; se e' tutto fatto, rispondi all'utente.")
 
 
 def foglio_vuoto(chiesto) -> bool:

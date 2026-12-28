@@ -282,10 +282,106 @@ ver(no("Quittung Firma Verdolini Bezahlt Kopie.docx", s=s).startswith("NON RINOM
 s = {**prova}
 ver(no("2024-03-07 Beleg.docx", s=s).startswith("NON RINOMINATO") and no("2024-03-07 Beleg.docx", s=s) == "", "e con la data vera pure")
 
+# ---- un certificato: in cima chi lo firma, sotto «si certifica che il sig. …». Tre certificati medici avevano preso il nome del medico (27/12/2026): in un certificato il nome e' quello di cui parla. Se non e' sicuro si chiede
+def carte(file):
+    pulita()
+    d = DOC / "Carte"
+    d.mkdir(parents=True)
+    for n, t in file.items():
+        (d / n).write_text(t, encoding="utf-8")
+    return d
+
+
+MEDICO = ("Piero Verdolini", "Medico di medicina generale", "Via Roma 3, Fondi")
+certificato = lambda frase, giorno="12/01/2026", in_cima=MEDICO: "\n".join([*in_cima, "", "CERTIFICATO MEDICO", "", f"{frase}, necessita di riposo per giorni 3.", "", f"Fondi, {giorno}", "In fede", in_cima[0]])  # noqa: E731
+DIPENDENTI = "Nei Documenti, nella cartella Carte, ci sono i certificati medici dei dipendenti. Rinominali con cognome e nome del dipendente e la data del certificato."
+SENZA_DIRLO = "Nei Documenti, nella cartella Carte, ci sono i certificati medici. Rinominali con cognome, nome e data."
+MALATI = {"scan001.txt": certificato("Si certifica che il sig. Ugo Bruni, nato a Fondi il 02/03/1980"), "scan002.txt": certificato("Si certifica che la sig.ra Ada Neri, nata a Fondi il 05/06/1975", "15/01/2026"),
+          "scan003.txt": certificato("Si certifica che il sig. Elia Bonetti, nato a Fondi il 07/08/1990", "20/01/2026")}
+COI_LORO = {"scan001.txt": "Bruni Ugo 2026-01-12.txt", "scan002.txt": "Neri Ada 2026-01-15.txt", "scan003.txt": "Bonetti Elia 2026-01-20.txt"}
+for c in (DIPENDENTI, SENZA_DIRLO):
+    r = N.componi(N.forma(c), list(MALATI), MALATI, c)
+    ver(r["nomi"] == COI_LORO, "tre certificati col medico in cima: il nome e' quello del malato: …" + c[-48:], r)
+DUE_PERSONE = [certificato(x) for x in ("SI CERTIFICA CHE IL SIG. BRUNI UGO NATO A FONDI IL 02/03/1980", "Si certifica che il/la Sig./Sig.ra Ugo Bruni nato/a a Fondi il 02/03/1980", "Certifico che Ugo Bruni, nato a Fondi il 02/03/1980", "Con la presente si attesta che il paziente Ugo Bruni",
+                                        "Si certifica che il sig. Bruni e' stato visitato oggi e", "Si dichiara che la sig.ra Anna De Luca si e' presentata oggi in questo studio e")]
+DUE_PERSONE += ["CERTIFICATO MEDICO\nIl sottoscritto Piero Verdolini, medico chirurgo, certifica che il sig. Ugo Bruni, nato a Fondi il 02/03/1980, necessita di riposo.\nFondi, 12/01/2026",
+                "Maria Verdolini\nDirigente scolastica\n\nSi attesta che l'alunno Marco Bruni, nato a Fondi il 3/4/2012, frequenta la classe 2A.\nFondi, 12/01/2026"]
+in_carte = lambda c, t: N.componi(N.forma(c), ["a.txt"], {"a.txt": t}, c)  # noqa: E731
+male = [(t, r) for t in DUE_PERSONE for r in [in_carte(SENZA_DIRLO, t)] if "Verdolini" in str(r["nomi"]) or r["restano"] and r["restano"]["a.txt"][0] != "dubbio"]
+ver(not male and sum(bool(in_carte(SENZA_DIRLO, t)["nomi"]) for t in DUE_PERSONE) >= 5, f"{len(DUE_PERSONE)} modi di scrivere un certificato per un altro: il nome giusto, o si chiede; mai quello del medico", male or [in_carte(SENZA_DIRLO, t) for t in DUE_PERSONE])
+for frase in ("Certifico di aver visitato in data odierna il sig. Ugo Bruni", "Si certifica che in data odierna il sig. Ugo Bruni", "Si certifica che l'atleta Ugo Bruni", "Visitato il sig. Ugo Bruni, si certifica che lo stesso", "Si certifica che il mio assistito sig. Ugo Bruni",
+              "Il sig. Ugo Bruni", "Si certifica che il paz. Ugo Bruni", "Dichiaro che il sig. Ugo Bruni", "Si rilascia al sig. Ugo Bruni", "SI CERTIFICA CHE IL SIG. UGO BRUNI NECESSITA DI CURE", "This is to certify that Mr. Ugo Bruni"):
+    ver(in_carte(SENZA_DIRLO, certificato(frase))["nomi"] == {"a.txt": "Bruni Ugo 2026-01-12.txt"}, f"il malato, non il medico: «{frase[:60]}»", in_carte(SENZA_DIRLO, certificato(frase)))
+for frase in ("Si certifica che Wladimir Kowalski, nato a Varsavia il 02/03/1980", "Si certifica che il sig. U. Bruni"):
+    ver("Verdolini" not in str(in_carte(SENZA_DIRLO, certificato(frase))["nomi"]), f"non sicuro: si chiede: «{frase[:60]}»", in_carte(SENZA_DIRLO, certificato(frase)))
+ver("Bruni" not in str(in_carte("Rinomina i certificati con cognome e nome di chi ha firmato.", MALATI["scan001.txt"])["nomi"]), "«di chi ha firmato» non e' il malato")
+SI_SA = [("Rinomina i certificati con cognome e nome del medico e la data", MALATI["scan001.txt"], "Verdolini Piero 2026-01-12"), (SENZA_DIRLO, certificato("Paziente: Ada Lovo\nSi certifica che la sig.ra Ada Lovo"), "Lovo Ada 2026-01-12"),
+         (SENZA_DIRLO, "Teresa Molinari\nvia Roma 3\n\nSi attesta che la sig.ra Teresa Molinari, nata a Fondi il 3/4/1990, ha frequentato il corso di cucina.\nFondi, 12/01/2026", "Molinari Teresa 2026-01-12"),
+         ("Rinomina i curriculum con cognome e nome", "Piero Verdolini\nMedico di medicina generale\nvia Roma 3\nEsperienze: guardia medica", "Verdolini Piero"),
+         (SENZA_DIRLO, "Dichiarazione\nIl sottoscritto Ugo Bruni, nato a Fondi il 3/4/1980, dichiara che il sig. Elia Bonetti ha pagato.\nFondi, 12/01/2026", "Bruni Ugo 2026-01-12"),
+         ("Rinomina i temi con cognome e nome", "Marco Bruni, 2A\nLa storia\nUn documento del tempo attesta che Carlo Magno fu incoronato a Roma.", "Bruni Marco")]
+male = [(c[:45], t[:45], in_carte(c, t)["nomi"], g) for c, t, g in SI_SA if in_carte(c, t)["nomi"].get("a.txt") != g + ".txt"]
+ver(not male, f"{len(SI_SA)} documenti dove si sa di chi sono (il medico chiesto apposta, l'etichetta, la stessa persona, il curriculum di un medico, un tema): come prima", male)
+d = carte(MALATI)
+risponde("A", "A")   # «chi l'ha scritto?»: un'AI svelta direbbe il medico, tutte e due le volte
+s = stato(DIPENDENTI)
+r = leggi(s, azione="elenca", cartella="Documenti/Carte")
+ver(not DOMANDE and [dict(zip(c[1]["file"], c[1]["nomi"])) for c in s.get("da_fare_lei") or []] == [COI_LORO], "sotto l'elenco la chiamata pronta coi malati, e all'AI svelta non si domanda", (DOMANDE, s.get("da_fare_lei"), r[-600:]))
+d = carte({"scan001.txt": MALATI["scan001.txt"].replace("il sig. Ugo Bruni", "il sig. U. Bruni"), "visita1.txt": "CERTIFICATO MEDICO\nPaziente: Ada Neri\nFondi, 15/01/2026", "visita2.txt": "CERTIFICATO MEDICO\nPaziente: Elia Bonetti\nFondi, 20/01/2026"})
+risponde("A", "A")
+s = stato(DIPENDENTI)
+r = leggi(s, azione="elenca", cartella="Documenti/Carte")
+promessi = [dict(zip(c[1]["file"], c[1]["nomi"])) for c in s.get("da_fare_lei") or []]
+ver(promessi == [{"visita1.txt": "Neri Ada 2026-01-15.txt", "visita2.txt": "Bonetti Elia 2026-01-20.txt"}] and not DOMANDE and "chiedi all'utente" in r and "di «scan001.txt» non si capisce di chi e' fra «Piero Verdolini», «U" in r,
+    "in mezzo a due che si capiscono: quelli si rinominano, e di quello si chiede all'utente", (promessi, DOMANDE, r[-900:]))
+r = usa(s, azione="rinomina", cartella="Documenti/Carte", file=["visita1.txt", "visita2.txt", "scan001.txt"], nomi=["Neri Ada 2026-01-15", "Bonetti Elia 2026-01-20", "Verdolini Piero 2026-01-12"])
+ver(nomi(d) == ["Bonetti Elia 2026-01-20.txt", "Neri Ada 2026-01-15.txt", "scan001.txt"] and "chiedi all'utente" in r, "e se il nome del medico ce lo mette l'AI, quel file resta com'e'", (nomi(d), r))
+d = carte(MALATI)
+r, volte = jack(DIPENDENTI, [("pc_file_leggi", {"azione": "elenca", "cartella": "Documenti/Carte"})], "Fatto.")
+ver(nomi(d) == sorted(COI_LORO.values()), "l'AI guarda la cartella e dice solo «Fatto»: li rinomina l'app, coi nomi dei malati", (nomi(d), r))
+
+# ---- «rinomina le fatture»: un listino e gli appunti di una riunione dicono in cima di essere un'altra cosa, e avevano preso il nome di una fattura (27/12/2026)
+fattura = lambda n, chi, del_: f"Fattura n. {n} del {del_}\nFornitore: {chi}\nCliente: Idraulica Verdolini\nTotale: 120,00 euro\n"  # noqa: E731
+CARTE = {"doc1.txt": fattura(12, "Edil Nord srl", "03/02/2026"), "doc3.txt": fattura(31, "Colori Verdolini", "11/02/2026"), "listino prezzi.txt": "LISTINO PREZZI 2026\nFornitore: Edil Nord srl\nData: 02/01/2026\nTubo rame 12 mm 4,50\n",
+         "appunti riunione.txt": "Appunti della riunione del 10/01/2026\nFornitore: Edil Nord srl ci fa lo sconto\n", "contratto caldaia.txt": "CONTRATTO DI MANUTENZIONE\nFornitore: Caldaie Verdolini srl\nData: 01/01/2026\n"}
+FATTURE = "Nei Documenti, nella cartella Carte, rinomina le fatture con fornitore e data."
+SOLO_LORO = {"doc1.txt": "Edil Nord srl 2026-02-03.txt", "doc3.txt": "Colori Verdolini 2026-02-11.txt"}
+r = N.componi(N.forma(FATTURE), list(CARTE), CARTE, FATTURE)
+ver(r["nomi"] == SOLO_LORO and {x: k for x, (k, _p) in r["restano"].items()} == {"listino prezzi.txt": "altro", "appunti riunione.txt": "altro", "contratto caldaia.txt": "altro"} and "«LISTINO PREZZI 2026»" in r["restano"]["listino prezzi.txt"][1],
+    "«le fatture»: il listino, gli appunti e il contratto restano col loro nome, e si dice perche'", r)
+NON_FATTURE = ("EDIL NORD SRL\nListino prezzi 2026\nFornitore: Edil Nord srl\nData: 02/01/2026", "Elenco fatture di gennaio\nFornitore: Edil Nord srl\nData: 31/01/2026", "Promemoria\nFornitore: Edil Nord srl\nData: 31/01/2026",
+               "Estratto conto al 31/01/2026\nFornitore: Edil Nord srl\nData: 31/01/2026", "Price list 2026\nFornitore: Edil Nord srl\nData: 02/01/2026")
+male = [(t, in_carte(FATTURE, t)) for t in NON_FATTURE if in_carte(FATTURE, t)["nomi"] or in_carte(FATTURE, t)["restano"]["a.txt"][0] != "altro"]
+ver(not male, f"{len(NON_FATTURE)} carte che in cima dicono di non essere fatture: restano", male)
+SONO_FATTURE = [("Fornitore: Caldaie Verdolini srl\nGaranzia: 24 mesi\nData: 05/02/2026\nTotale 300,00 euro", "Caldaie Verdolini srl 2026-02-05"), ("Catalogo Verdolini srl\nFattura n. 5 del 09/02/2026\nFornitore: Catalogo Verdolini srl", "Catalogo Verdolini srl 2026-02-09"),
+                ("Fornitore: Acqua Viva\nPeriodo di riferimento: aprile 2026\nData: 15/05/2026", "Acqua Viva 2026-05-15"), ("VERDOLINI ARREDI SRL\nvia Roma 1\nFattura n. 13 del 20 marzo 2026\nFornitore: Verdolini Arredi srl", "Verdolini Arredi srl 2026-03-20"),
+                ("Catalogo Verde\nFattura n. 5 del 09/02/2026\nFornitore: Catalogo Verde", "Catalogo Verde 2026-02-09"), ("Fornitore: Caldaie Verdolini srl\nElenco dei lavori eseguiti il 05/02/2026:\n- caldaia\nTotale 300,00 euro", "Caldaie Verdolini srl 2026-02-05"),
+                ("AVVISO DI PAGAMENTO\nFornitore: Acqua Viva\nData: 15/05/2026", "Acqua Viva 2026-05-15")]
+male = [(t, in_carte(FATTURE, t)["nomi"], g) for t, g in SONO_FATTURE if in_carte(FATTURE, t)["nomi"].get("a.txt") != g + ".txt"]
+ver(not male, f"{len(SONO_FATTURE)} fatture con una riga «Garanzia: 24 mesi» o «Elenco dei lavori:», di una ditta che si chiama «Catalogo…», o senza la parola fattura: si rinominano come prima", male)
+for c, giusto in (("Nella cartella Carte rinomina fatture e listini con fornitore e data.", "Edil Nord srl 2026-01-02.txt"), ("Nella cartella Carte rinomina i file con fornitore e data.", "Edil Nord srl 2026-01-02.txt"),
+                  ("Nella cartella Carte rinomina le fatture con fornitore e data, tranne i listini.", None), ("Nella cartella Carte rinomina le fatture con fornitore e data, ma non toccare i listini." + " Mi raccomando, fai piano" * 2500, None)):
+    t1 = time.time()
+    r = N.componi(N.forma(c[:200]), list(CARTE), CARTE, c)
+    ver(r["nomi"].get("listino prezzi.txt") == giusto and r["nomi"].get("doc1.txt") == SOLO_LORO["doc1.txt"] and time.time() - t1 < 1.5, f"il listino {'si rinomina come prima' if giusto else 'resta'}: {c[21:90]}", (time.time() - t1, r["nomi"], r["restano"]))
+LIBERI = [("Rinomina i temi con cognome e nome", "Elenco delle cose che amo\nNome: Ada Neri\nClasse 2B", "Neri Ada"),
+          ("Nella cartella Carte rinomina i verbali con cognome e nome del segretario e la data.", "Appunti della riunione del 10/01/2026\nSegretario: Ada Neri\nPresenti: tutti", "Neri Ada 2026-01-10")]
+male = [(c, t, in_carte(c, t)) for c, t, g in LIBERI if in_carte(c, t)["nomi"] != {"a.txt": g + ".txt"}]
+ver(not male, "un tema che si intitola «Elenco delle cose che amo» e un verbale che comincia con «Appunti della riunione»: come prima", male)
+d = carte(CARTE)
+s = stato(FATTURE)
+r = leggi(s, azione="elenca", cartella="Documenti/Carte")
+promessi = [dict(zip(c[1]["file"], c[1]["nomi"])) for c in s.get("da_fare_lei") or []]
+ver(promessi == [SOLO_LORO] and "Restano col loro nome" in r and all(f"«{x}» (e' un'altra cosa" in r for x in ("listino prezzi.txt", "appunti riunione.txt")),
+    "sotto l'elenco la chiamata pronta ha le due fatture sole, e del listino e degli appunti si dice che restano e perche'", (promessi, r[-700:]))
+d = carte(CARTE)
+r, volte = jack(FATTURE, [("pc_file_leggi", {"azione": "elenca", "cartella": "Documenti/Carte"})], "Fatto.")
+ver(nomi(d) == sorted([*SOLO_LORO.values(), "listino prezzi.txt", "appunti riunione.txt", "contratto caldaia.txt"]), "l'AI guarda la cartella e dice solo «Fatto»: l'app rinomina le due fatture e basta", (nomi(d), r))
+
 # ---- testi enormi e strani
 t0, peggio = time.time(), (0, "")
 for lungo in ("Nome: " * 9000, "a" * 60_000, "A " * 30_000, "Rossi Anna 2B, " * 4000, "Classe 2B\n" * 6000, "1/1/2026 " * 7000, "Nome: Ada Neri\n" * 5000, " " * 60_000, "«" * 60_000, "rinominali con cognome, nome e classe " * 1500, "d'" * 30_000, "cognome_" * 8000, "Fattura n. " * 6000,
-              "aggiungi " * 7000, "a quello più recente aggiungi " * 2000, "|" * 60_000, "Nome | " * 9000, "tranne " * 9000, "\n" * 60_000, "Spett.le\n" * 7000, "2025-10 " * 8000, "la cartella " * 5000, "per esempio " * 5000):
+              "aggiungi " * 7000, "a quello più recente aggiungi " * 2000, "|" * 60_000, "Nome | " * 9000, "tranne " * 9000, "\n" * 60_000, "Spett.le\n" * 7000, "2025-10 " * 8000, "la cartella " * 5000, "per esempio " * 5000, "Si certifica che il sig. " * 2500, "si attesta che Ada " * 3000, "Listino prezzi\n" * 4000):
     t1 = time.time()
     N._forma.cache_clear()
     N.forma(lungo), N.forma("Rinominali con cognome, nome e classe. " + lungo), N.forma(lungo[:3000] + " rinominali con cognome e nome, per esempio " + lungo[:200]), D.parole_dette(lungo), N.risposte(lungo, [{"file": "a", "quale": "cognome", "fra": ["x", "y"]}])

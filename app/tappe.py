@@ -236,9 +236,13 @@ _INIZIO_LEGA = re.compile(rf"(?:(?<![^\W_]){_LEGA}[\s,]+)+$", _I)
 _VUOLE = re.compile(r"(?i)\b(?:ho\s+bisogno|mi\s+serv\w+|vorrei|voglio|dev[eio]\w*(?!\s+(?:aver\w*|essers[ei])\s+(?!pront)\w+(?:[aiu]t|[rnlts]t|s)[oaie]\b)|dovresti|bisogna|va(?:nno)?\s+(?:in|nell?\w*|mess\w+|su\w*)|i\s+need|i\s+want|should|must|quiero|necesito|je\s+veux|j['’]ai\s+besoin|ich\s+(?:brauche|möchte|will)|soll\w*|preciso|quero)\b")
 
 
+# «I file hanno nomi che non dicono niente, bisogna aprirli»: dice com'e' fatto il lavoro, non e' un lavoro. Da sola costava undici domande a vuoto, e la tappa dopo si trovava i file gia' spostati (AI vera, 27/12/2026)
+_COME_SI_GUARDA = re.compile(r"(?i)\b(?:bisogna|bisogner[aà]|(?:li|le|lo|la)?\s?dev[ei]|devono|va(?:nno)?|tocca|serve)\s+(?:proprio\s+|per\s+forza\s+)?(?:aprir|legger|guardar|controllar|sfogliar)(?:l[oaie]|e|ci\s+dentro)\b")
+
+
 def _parla(fetta: str, italiano: bool | None = None) -> bool:
     """Dentro c'e' almeno una cosa da fare, o una voce di un elenco."""
-    return bool(_VOCE.match(fetta.lstrip("\n")) or _PER_OGNUNO.search(fetta) or any(_comandi(_coperto(fetta), italiano)) or len(fetta) > 60 and _VUOLE.search(fetta))
+    return bool(_VOCE.match(fetta.lstrip("\n")) or _PER_OGNUNO.search(fetta) or any(_comandi(_coperto(fetta), italiano)) or len(fetta) > 60 and _VUOLE.search(_COME_SI_GUARDA.sub(" ", fetta)))
 
 
 # Quello che non e' una tappa da solo. Aprire e prendere stanno con quello che si fa dopo; salvare, chiudere, dare il nome e dire com'e' andata stanno con quello che si e' fatto prima.
@@ -410,8 +414,12 @@ def letto(stato: dict, call: dict, argomenti: dict, esito: str) -> bool:
     nome = str((call.get("function") or {}).get("name") or "")
     if not attive(stato) or not isinstance(esito, str):
         return False
+    if nome == "pc_file_cambia" and argomenti.get("azione") == "leggi":   # letti con lo strumento sbagliato: il contenuto si perdeva, e nella tappa del foglio le scadenze se le e' inventate (27/12/2026)
+        nome, argomenti = "pc_file_leggi", {k: v for k, v in argomenti.items() if k in ("azione", "file", "cartella", "pc")}
     t, ultimo = stato["tappe"], next(iter((stato.get("fatti_pc") or [])[-1:]), None)
     cambiato = bool(ultimo and ultimo[0] == nome and controllo_finale._ha_cambiato(*ultimo))
+    if cambiato and nome == "pc_file_cambia":   # l'elenco di prima dello spostamento, portato nella tappa dopo, dice che i file sono ancora li' (27/12/2026)
+        t["letti"] = [v for v in t["letti"] if not (v["nome"] == "pc_file_leggi" and v["argomenti"].get("azione") in ("elenca", "cerca"))]
     if nome.startswith("pc_") and (viste := list(_ELENCO.finditer(esito))):
         t["vista"] = (viste[-1]["mano"], (viste[-1]["qui"] or viste[-1]["sito"]).strip())
     elif _CHIUDE_LA_VISTA.match(nome):
@@ -439,6 +447,12 @@ def _da_portare(stato: dict) -> list[dict]:
             break
         spazio -= len(v["testo"])
         tenute.append(v)
+    # Tre elenchi di file bastavano a far uscire gli otto documenti letti all'inizio: se ci stanno si rimettono, una volta sola
+    gia = "\n".join(v["testo"] for v in tenute)
+    letti = {d: str(x).strip() for d, x in (stato.get("documenti_letti") or {}).items() if str(x or "").strip()}
+    mancano = {d: x for d, x in letti.items() if x[:300] not in gia}
+    if mancano and sum(len(d) + len(x) + 6 for d, x in mancano.items()) <= spazio:
+        tenute.append({"nome": "pc_file_leggi", "argomenti": {"azione": "leggi", "file": list(mancano)[:60]}, "testo": "\n\n".join(f"«{d}»\n{x}" for d, x in mancano.items())})
     messaggi = [m for n, v in enumerate(reversed(tenute)) for m in _come_messaggi(v["nome"], v["argomenti"], v["testo"], n)]
     if vista := t.get("vista"):
         mano, testo = vista

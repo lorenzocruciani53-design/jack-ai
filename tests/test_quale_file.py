@@ -120,4 +120,46 @@ r, v = jack("La fattura Marchetti di gennaio l'ho pagata: mettila nelle Pagate. 
 ver([x.name for x in (F / "Pagate").iterdir()] == ["fattura Marchetti gennaio.txt"] and not (DOC / "Pagate").exists(), "col mese non chiede, e la mette nelle Pagate che ci sono", [x.name for x in (F / "Pagate").iterdir()])
 r, v = jack("Mettimi la fattura Bellini in una cartella Pagate nei Documenti, non in quella delle fatture. È nei Documenti, in Fatture.", elenca("Documenti/Fatture"), elenca("Documenti"), sposta("fattura Bellini gennaio.txt", "Documenti/Fatture", "Documenti/Fatture Bellini"), "Fatto.")
 ver((DOC / "Fatture Bellini" / "fattura Bellini gennaio.txt").exists(), "una cartella nuova con un altro nome resta quella")
+
+# «La pratica Marchetti è finita: spostala», e l'AI vera sposta solo «Marchetti Aldo/relazione.docx», senza chiedere quale (27/12/2026)
+casa()
+for x in (P / "Aperte").iterdir():
+    (x / "relazione.txt").write_text("Relazione", encoding="utf-8")
+prima = com_e()
+DENTRO = (*GUARDA, elenca("Documenti/Pratiche/Aperte/Marchetti Aldo"), elenca("Documenti/Pratiche/Aperte/Marchetti Luisa"))
+r, v = jack(CHIEDE, *DENTRO, sposta("Marchetti Aldo/relazione.txt"), "Fatto.")
+ver(com_e() == prima and (P / "Aperte" / "Marchetti Aldo" / "relazione.txt").exists() and "Quale" in r["reply"] and "Marchetti Luisa" in r["reply"], "un foglio solo di una delle due pratiche: chiede quale", (com_e(), r["reply"][:300]))
+for chiesto, file, da in (("La pratica Bellini è finita: spostala fra quelle chiuse. Sta nei Documenti, in Pratiche.", "Bellini Rosa/relazione.txt", "Documenti/Pratiche/Aperte"),
+                          ("The Bellini file is finished: move it to the closed ones.", "relazione.txt", "Documenti/Pratiche/Aperte/Bellini Rosa")):
+    casa()
+    (P / "Aperte" / "Bellini Rosa" / "relazione.txt").write_text("Relazione", encoding="utf-8")
+    r, v = jack(chiesto, *GUARDA, elenca("Documenti/Pratiche/Aperte/Bellini Rosa"), sposta(file, da), "Fatto.")
+    ver(sorted(x.name for x in (P / "Chiuse" / "Bellini Rosa").glob("*")) == ["note.txt", "relazione.txt"] and not (P / "Aperte" / "Bellini Rosa").exists(), f"la pratica e' la cartella, e va tutta: {chiesto}", com_e())
+for chiesto in ("Dalla pratica Bellini sposta la relazione fra le chiuse.", "Apri la cartella Bellini e sposta il file con la relazione fra le chiuse.", "La relazione della pratica Bellini mettila fra le chiuse."):
+    casa()
+    (P / "Aperte" / "Bellini Rosa" / "relazione.txt").write_text("Relazione", encoding="utf-8")
+    r, v = jack(chiesto, *GUARDA, elenca("Documenti/Pratiche/Aperte/Bellini Rosa"), sposta("Bellini Rosa/relazione.txt"), "Fatto.")
+    ver((P / "Aperte" / "Bellini Rosa" / "note.txt").exists(), f"vuole solo quel foglio: {chiesto}", com_e())
+
+# «sposta «Marchetti»», che non esiste: l'AI vera provava una cartella dopo l'altra, otto volte (27/12/2026)
+for file, da in (("Marchetti", "Documenti/Pratiche/Aperte"), ("Marchetti", "Documenti/Pratiche"), ("Documenti/Pratiche/Marchetti", "Documenti/Pratiche"), ("Aperte/Marchetti", "Documenti/Pratiche"), ("Marchetti", "Documenti/Pratiche/Chiuse"), ("Marchetti", "Documenti/Pratiche/Pratiche")):
+    casa()
+    prima = com_e()
+    r, v = jack(CHIEDE, sposta(file, da), "Non la trovo.")
+    ver(com_e() == prima and "Quale" in r["reply"] and "Marchetti Aldo" in r["reply"] and "Marchetti Luisa" in r["reply"] and "Marchetto" not in r["reply"], f"un nome a metà, {file} in {da}: chiede subito quale", r["reply"][:300])
+for chiesto, nome, giusta in (("La pratica Bellini è finita: spostala fra quelle chiuse. Sta nei Documenti, in Pratiche.", "Bellini", "Bellini Rosa"), ("La pratica Marchetti di Luisa è finita: spostala fra quelle chiuse. Sta nei Documenti, in Pratiche.", "Marchetti", "Marchetti Luisa")):
+    casa()
+    r, v = jack(chiesto, sposta(nome), sposta(giusta), "Fatto.")
+    ver(any(f"c'e' «{giusta}»" in str(m.get("content")) for m in v[-1]) and f"Pratiche/Chiuse/{giusta}" in com_e(), f"ce n'è una: le dice il nome intero ({giusta})", (com_e(), r["reply"][:200]))
+casa()
+r, v = jack("La pratica di Marchetti Luisa è finita: spostala fra quelle chiuse. Sta nei Documenti, in Pratiche.", sposta("Marchetti Luisa", "Documenti/Pratiche"), sposta("Marchetti Luisa"), "Fatto.")
+ver(any("«Marchetti Luisa» non sta li', sta in Documenti/Pratiche/Aperte" in str(m.get("content")) for m in v[-1]) and "Pratiche/Chiuse/Marchetti Luisa" in com_e(), "il nome è giusto e la cartella no: dice dove sta", com_e())
+casa()
+r, v = jack("La pratica Marchetti, quella delle finestre, è finita: spostala fra quelle chiuse. Sta nei Documenti, in Pratiche.", sposta("Marchetti"), "Guardo.")
+ver("Quale" not in r["reply"] and any("ce ne sono 2" in str(m.get("content")) for m in v[-1]), "ha detto altro per farla riconoscere: non chiede, dice di guardare dentro", r["reply"][:200])
+casa()
+r, v = jack("Le pratiche Marchetti sono finite: spostale fra quelle chiuse.", sposta("Marchetti"), "Non la trovo.")
+ver("Quale" not in r["reply"], "le vuole tutte e due: non chiede", r["reply"][:200])
+for strano in (None, 7, "", {}, []):
+    ver(Q.da_cercare("sposta", {"file": strano}, strano, strano) is None and Q.tra_questi({}, {"file": ["x"], "cartella": "y"}, strano, strano, strano) == "", f"non cade con {strano!r}")
 C.fine()

@@ -68,10 +68,19 @@ _TOCCA_A_LUI = re.compile(r"(?i)\b(?:pag(?:a|h|ament)\w*|acquist\w*|compr(?:a|ar
 
 # ---- mentre lavora
 
+def _pulito(a: dict) -> str:
+    """«pulsante: Invia l'iscrizione», «29. pulsante: Invia l'iscrizione» e «Invia l'iscrizione» sono lo stesso pulsante. Col tipo davanti, come lo scrive l'app nei gesti pronti, premerlo non contava: iscritti, e gliela
+    faceva rifare (AI vera, 27/12/2026)."""
+    nome = str(a.get("nome") or "")
+    if elenco_visto.si_spunta(nome):   # «casella: Confermo di aver letto…» comincia come un pulsante che chiude, e non lo e'
+        return pc_pagina.nome_pulito(_COL_NUMERO.sub("", nome))
+    return pc_pagina.nome_pulito(elenco_visto._senza_tipo(_COL_NUMERO.sub("", nome)))
+
+
 def comincia_fila(stato: dict, chiamate: list[tuple[str, dict]]) -> None:
     """Il pulsante che chiude il lavoro e' l'ultimo gesto di una fila che prima riempie dei campi («Registra carico»): finche' non e' premuto si tiene a mente."""
     nome, a = chiamate[-1]
-    voluto = pc_pagina.nome_pulito(str(a.get("nome") or ""))
+    voluto = _pulito(a)
     if nome in _CLICCA and voluto and not _CERCA.match(voluto) and not isinstance(a.get("acceso"), bool) and any(n in _SCRIVE for n, _a in chiamate[:-1]):
         stato["da_premere"] = voluto
 
@@ -91,11 +100,11 @@ def gesto(stato: dict, nome: str, a: dict, testo: str) -> None:
             stato.pop("scritto_li", None)
     if nome == "pc_browser_leggi" or _RISPONDE.search(testo) and "sta ancora lavorando" not in testo:
         stato.pop("premuto_e_non_letto", None)
-    elif nome == "pc_browser_clicca" and not testo.startswith(_NON_ANDATA) and "SENZA EFFETTO" not in testo and _CHIUDE.search(voluto := pc_pagina.nome_pulito(_COL_NUMERO.sub("", str(a.get("nome") or "")))):
+    elif nome == "pc_browser_clicca" and not testo.startswith(_NON_ANDATA) and "SENZA EFFETTO" not in testo and _CHIUDE.search(voluto := _pulito(a)):
         stato["premuto_e_non_letto"] = voluto
     if nome in _CLICCA and not testo.startswith(_NON_ANDATA):
-        non_trovato.premuto(stato, pc_pagina.nome_pulito(_COL_NUMERO.sub("", str(a.get("nome") or ""))))
-    if nome in _CLICCA and not testo.startswith(_NON_ANDATA) and _CHIUDE.search(voluto := pc_pagina.nome_pulito(_COL_NUMERO.sub("", str(a.get("nome") or "")))):
+        non_trovato.premuto(stato, _pulito(a))
+    if nome in _CLICCA and not testo.startswith(_NON_ANDATA) and _CHIUDE.search(voluto := _pulito(a)):
         stato.pop("senza_conferma", None)
         if no := _rifiuto(testo):
             stato["rifiutato"] = (voluto, no)
@@ -110,7 +119,7 @@ def gesto(stato: dict, nome: str, a: dict, testo: str) -> None:
     if not resta or testo.startswith(_NON_ANDATA):
         return
     stato["mosso_dopo"] = "pulsante" in (stato.get("rimandato") or ())   # gliel'ho detto, e ha fatto qualcosa: da qui in poi vale quello che dice
-    suo, resta = pc_pagina.piano(pc_pagina.nome_pulito(str(a.get("nome") or ""))), pc_pagina.piano(resta)
+    suo, resta = pc_pagina.piano(_pulito(a)), pc_pagina.piano(resta)
     tasti = str(a.get("tasti") or "").lower()
     if nome in (*_CLICCA, "pc_finestra_usa") and not a.get("testo") and suo and (suo in resta or resta in suo) or nome == "pc_clicca" or a.get("invio") or \
             nome in ("pc_premi_tasti", "pc_browser_tasti") and re.search(r"invio|enter|return|spazio|space|ctrl|cmd|f\d", tasti):
@@ -683,9 +692,10 @@ def _non_detto(stato: dict, risposta: str) -> str:
 
 def _di_un_altro(stato: dict, risposta: str) -> str:
     """Il telefono o la data di uno detti accanto al nome di un altro."""
-    from . import colonna_si_no, del_gruppo, di_chi_e   # solo qui: si appoggiano alle tappe
+    from . import colonna_si_no, del_gruppo, di_chi_e, righe_adatte, righe_numerate   # solo qui: si appoggiano alle tappe
     return (di_chi_e.nella_risposta(stato, risposta, estranei.intera(stato)) or del_gruppo.nella_risposta(stato, risposta, estranei.intera(stato))
-            or colonna_si_no.nella_risposta(stato, risposta, estranei.intera(stato)))
+            or colonna_si_no.nella_risposta(stato, risposta, estranei.intera(stato)) or righe_adatte.nella_risposta(stato, risposta)
+            or righe_numerate.nella_risposta(stato, risposta, estranei.intera(stato)))
 
 
 def _del_computer(stato: dict, risposta: str) -> str:
@@ -794,11 +804,26 @@ def _il_passo_dopo(stato: dict, risposta: str) -> str:
     return mai_cominciato.nota(stato, risposta, solo_col_passo=True)
 
 
-_CONTROLLI = {"domanda aperta": _domanda_aperta, "ricopiato": _ricopiato, "mai aperti": _mai_aperti, "del computer": _del_computer, "impostazione": _impostazione, "mai salvato": _mai_salvato, "ultimo clic": _ultimo_clic, "mai scritti": _mai_scritti, "un giorno": _giorno_mai_messo, "spunte": _spunte, "un file per riga": _un_file_per_riga, "da aprire": _da_aprire, "appunti": _appunti, "pezzi e prezzi": _pezzi_e_prezzi, "un numero": _un_numero, "altre righe": _altre_righe, "un ordine": _un_ordine, "di un altro": _di_un_altro, "quella giusta": _quella_giusta, "la sua riga": _la_sua_riga, "in ordine": _in_ordine, "mai spostati": _mai_spostati, "nomi puliti": _nomi_puliti, "nomi veri": _nomi_veri, "versione": _versione, "era li'": _era_li, "tutte": _tutte, "altro posto": _altro_posto, "nel foglio": _nel_foglio, "nessuno fuori": _nessuno_fuori, "il passo dopo": _il_passo_dopo, "cerca ancora": _cerca_ancora, "mai aperto": _mai_aperto, "dove": _dove, "non cambiato": _non_cambiato, "disegno": _disegno, "file": _dei_file, "mai nato": _mai_nato, "fallita": _fallita, "rifiutato": _si_e_lamentato, "senza conferma": _senza_conferma, "sito": _non_cercato, "quando": _quando, "scheda": _altra_scheda, "ce l'ha": _ce_l_ha, "a meta'": _a_meta, "pulsante": _pulsante, "numero": _numero, "prezzo": _prezzo, "taglia": _taglia, "non detto": _non_detto, "strumento": _strumento, "aperto": _aperto, "a persona": _a_persona, "due colonne": _due_colonne, "somma": _a_mente, "bastano": _bastano,
+def _restano_fuori(stato: dict, risposta: str) -> str:
+    from . import rimaste_fuori   # solo qui: si appoggia a questo
+    return rimaste_fuori.nota(stato, risposta)
+
+
+def _modulo_vuoto(stato: dict, risposta: str) -> str:
+    from . import modulo_vuoto   # solo qui: si appoggia a questo
+    return modulo_vuoto.manca(stato, risposta)
+
+
+def _modulo_a_lui(stato: dict, risposta: str) -> str:
+    from . import modulo_vuoto
+    return modulo_vuoto.a_lui(stato, risposta)
+
+
+_CONTROLLI = {"modulo vuoto": _modulo_vuoto, "modulo a lui": _modulo_a_lui, "restano fuori": _restano_fuori, "domanda aperta": _domanda_aperta, "ricopiato": _ricopiato, "mai aperti": _mai_aperti, "del computer": _del_computer, "impostazione": _impostazione, "mai salvato": _mai_salvato, "ultimo clic": _ultimo_clic, "mai scritti": _mai_scritti, "un giorno": _giorno_mai_messo, "spunte": _spunte, "un file per riga": _un_file_per_riga, "da aprire": _da_aprire, "appunti": _appunti, "pezzi e prezzi": _pezzi_e_prezzi, "un numero": _un_numero, "altre righe": _altre_righe, "un ordine": _un_ordine, "di un altro": _di_un_altro, "quella giusta": _quella_giusta, "la sua riga": _la_sua_riga, "in ordine": _in_ordine, "mai spostati": _mai_spostati, "nomi puliti": _nomi_puliti, "nomi veri": _nomi_veri, "versione": _versione, "era li'": _era_li, "tutte": _tutte, "altro posto": _altro_posto, "nel foglio": _nel_foglio, "nessuno fuori": _nessuno_fuori, "il passo dopo": _il_passo_dopo, "cerca ancora": _cerca_ancora, "mai aperto": _mai_aperto, "dove": _dove, "non cambiato": _non_cambiato, "disegno": _disegno, "file": _dei_file, "mai nato": _mai_nato, "fallita": _fallita, "rifiutato": _si_e_lamentato, "senza conferma": _senza_conferma, "sito": _non_cercato, "quando": _quando, "scheda": _altra_scheda, "ce l'ha": _ce_l_ha, "a meta'": _a_meta, "pulsante": _pulsante, "numero": _numero, "prezzo": _prezzo, "taglia": _taglia, "non detto": _non_detto, "strumento": _strumento, "aperto": _aperto, "a persona": _a_persona, "due colonne": _due_colonne, "somma": _a_mente, "bastano": _bastano,
               "documento chiesto": _documento_chiesto, "mai cominciato": _mai_cominciato}   # per ultimo: gli altri sanno dire meglio che cosa manca
 
 
-_ANCHE_SE_CHIEDE = ("domanda aperta", "del computer", "impostazione", "quella giusta", "la sua riga", "in ordine", "era li'", "tutte", "cerca ancora", "da aprire", "due colonne")
+_ANCHE_SE_CHIEDE = ("modulo a lui", "domanda aperta", "del computer", "impostazione", "quella giusta", "la sua riga", "in ordine", "era li'", "tutte", "cerca ancora", "da aprire", "due colonne")
 
 
 def manca(stato: dict, risposta) -> str:
@@ -862,10 +887,21 @@ def la_verita(stato: dict, risposta: str) -> str:
         from . import domanda_aperta
         if vero := domanda_aperta.verita(stato, risposta):
             return risposta.rstrip() + "\n\n" + vero
+    if stato.get("pagine_intatte"):   # «iscrizione completata», e il modulo e' ancora tutto vuoto (27/12/2026)
+        from . import modulo_vuoto
+        if vero := modulo_vuoto.verita(stato, risposta):
+            return risposta.rstrip() + "\n\n" + vero
     if stato.get("moduli_spediti"):   # prenotato per cinque, e sono in quattro (26/12/2026)
         from . import quanti_nel_modulo   # solo qui: si appoggia a tante altre
         if vero := quanti_nel_modulo.verita(stato, risposta):
             return risposta.rstrip() + "\n\n" + vero
+    from . import rimaste_fuori
+    if "altre righe" in detti and stato.get("da_registrare"):   # «Tina Morelli: 2 tende» dice di piu' di «Tina Morelli»
+        from . import da_riga_a_campi
+        if vero := da_riga_a_campi.verita(stato, risposta, estranei.intera(stato)):
+            return risposta.rstrip() + "\n\n" + vero
+    if (stato.get(rimaste_fuori.CHIAVE) or stato.get("da_registrare")) and (vero := rimaste_fuori.verita(stato, risposta)):   # tre schede su cinque, e «le ho messe tutte»
+        return risposta.rstrip() + "\n\n" + vero
     if "solo guardato" in detti and _racconta(stato, risposta):   # non ha cambiato niente: detto questo, il resto non serve
         return risposta.rstrip() + "\n\nAttenzione: ho solo guardato. Sul computer non ho cambiato niente."
     if stato.get("file_per_riga"):
@@ -942,7 +978,9 @@ def la_verita(stato: dict, risposta: str) -> str:
     if "mai spostati" in detti:
         from . import mai_spostati
         if vero := mai_spostati.verita(stato, risposta, estranei.intera(stato), estranei.chiesto(stato)):
-            return risposta.rstrip() + "\n\n" + vero
+            risposta = risposta.rstrip() + "\n\n" + vero
+            if not mai_spostati.per_scadenza(stato, estranei.intera(stato), estranei.chiesto(stato)):
+                return risposta   # se no si va avanti: nel foglio puo' mancare anche una riga, e si dicono tutte e due (28/12/2026)
     if "mai scritti" in detti and al_posto_suo.mai_scritti(stato, risposta):
         return risposta.rstrip() + "\n\nAttenzione: questi dati non li ho ancora inseriti, li ho solo letti."
     if "spunte" in detti and (vero := spunte.verita(stato, risposta)):
@@ -953,6 +991,10 @@ def la_verita(stato: dict, risposta: str) -> str:
             return risposta.rstrip() + "\n\n" + vero
     if stato.get("appunti_fuori") and (vero := appunti_interi.verita(stato, risposta)):
         return risposta.rstrip() + "\n\n" + vero
+    if stato.get("numerate"):
+        from . import righe_numerate
+        if vero := righe_numerate.verita(stato, risposta, estranei.intera(stato)):
+            return risposta.rstrip() + "\n\n" + vero
     if stato.get("righe_senza_posto") or stato.get("righe_di_troppo"):
         from . import una_riga_ognuno
         if vero := una_riga_ognuno.verita(stato, risposta):

@@ -12,7 +12,7 @@ from __future__ import annotations
 import json
 import re
 
-from . import azioni_pc, elenco_visto, lo_ammette, pc_pagina, testo_interno, vietato
+from . import alle_italiano, azioni_pc, elenco_visto, lo_ammette, pc_pagina, testo_interno, vietato
 from .quale_riga import liscio
 
 _GESTI = ("pc_clicca_elemento", "pc_clicca", "pc_premi_tasti", "pc_passi", "pc_scrivi_testo")
@@ -103,7 +103,7 @@ def e_la_sua(stato: dict, domanda: str, premuto: str, tutto) -> bool:
         return False
     soldi, detti = ({_cifra(a or b) for a, b in _SOLDI.findall(t)} for t in (_scritte(stato), tutto[:8000]))
     numeri, suoi = (set(re.findall(r"(?<![\d.,:/])\d{1,6}(?![\d:/])", _SOLDI.sub(" ", t))) for t in (domanda, tutto[:8000]))   # «Mandare in riparazione la bici 1?», e lui aveva detto la 12 (visto il 25/12/2026)
-    if re.search(r"\b(?:tutt[iae]|all|alle|tous|toutes|todos|todas)\b", piano) and not re.search(r"\b(?:tutt[iae]|all|alle|tous|toutes|todos|todas)\b", detto) or len(piano.split()) + 3 < len(scritte.split()):   # vale per tutti, o prima della domanda dice un'altra cosa
+    if re.search(r"\b(?:tutt[iae]|all|alle|tous|toutes|todos|todas)\b", alle_italiano.senza(piano)) and not re.search(r"\b(?:tutt[iae]|all|alle|tous|toutes|todos|todas)\b", alle_italiano.senza(detto)) or len(piano.split()) + 3 < len(scritte.split()):   # vale per tutti, o prima della domanda dice un'altra cosa
         return False
     lunghi, di_lui = (set(re.findall(r"\d{7,16}", re.sub(r"(?<=\d)[ .-](?=\d)", "", t))) for t in (domanda, tutto[:8000]))   # «333 5550120» non e' «333 5550102»
     return not (soldi and detti and not soldi & detti) and not (numeri and suoi and not numeri & suoi) and not (lunghi and di_lui and not lunghi & di_lui)

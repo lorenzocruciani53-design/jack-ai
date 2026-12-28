@@ -343,6 +343,17 @@ def fa_da_se(testo) -> bool:
     return bool(_CLICCA_LUI.search(" ".join(str(testo or "")[:1500].replace("’", "'").replace("‘", "'").split())))
 
 
+# «Bisogna iscriversi su …, pensaci tu. In tre si paga meno, ma come si fa non lo so, guarda un po' tu sul sito»: lo deve fare Jack. Qui diventava «come si fa», e all'AI si diceva di spiegarglielo e di non aprire niente (27/12/2026)
+_FALLO_TU = re.compile(r"(?i)\b(?:pensaci|pensateci|occupatene|occupati)\s+(?:un\s+po'\s+)?(?:tu|te)\b|\bocc?upatene\b|\b(?:ci|se\s+ne)\s+pensi\s+tu\b|\b(?:fallo|falla|falli|falle|fammelo|fammela|guarda|guardaci|vedi|veditela|prova|provaci|iscrivi(?:mi|ci)|prenota(?:mi|ci|lo|la)?|compila(?:lo|la)?)\s+(?:un\s+po'\s+)?(?:tu|te)\b|"
+                       r"\b(?:puoi|potresti|riesci\s+a|vorrei\s+che)\s+(?:lo\s+|la\s+|ci\s+)?(?:far(?:lo|la|li|le)?|pensarci|facessi|occupartene)\s+(?:direttamente\s+)?tu\b|\b(?:do it|take care of it|handle it)\s+(?:for me|yourself)\b|\btake care of it\b")
+_NON_TU = re.compile(r"(?i)\b(?:non|senza|lo\s+faccio\s+io|faccio\s+io|voglio\s+farlo\s+io)\b[^.!?;,]{0,25}$")
+
+
+def lo_vuole_fatto(t: str) -> bool:
+    """«Pensaci tu», «guarda tu sul sito». «Non farlo tu, fammi vedere» no."""
+    return any(not _NON_TU.search(t[:m.start()][-60:]) for m in _FALLO_TU.finditer(t))
+
+
 def chiede(testo, fidati: bool = False) -> Richiesta | None:
     """La richiesta di una guida, capita senza AI. None = non e' una guida. fidati: ha gia' chiarito che a chiamare e' stato lui."""
     r = _chiede(testo, fidati)
@@ -368,7 +379,7 @@ def _chiede(testo, fidati: bool = False) -> Richiesta | None:
         forti = [m.span()]
     medie = [] if forti else [m.span() for r in _MEDIA for m in r.finditer(t)]
     come = None if forti or medie else _COME_SI_FA.search(t)
-    if not (forti or medie or come):
+    if not (forti or medie or come) or not forti and lo_vuole_fatto(t):
         return None
     poi = seconda = ""
     detti = forti or medie or [come.span()]

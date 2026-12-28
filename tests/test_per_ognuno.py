@@ -195,6 +195,23 @@ for come, prog, apri in (("il modulo resta li'", Programma(), {}), ("il modulo s
     r = usa(s, "pc_ognuno", dove="schermo", fai="compila", righe=RIGHE, pulsante="Registra lettura", **apri)
     ver(prog.righe == VOLUTE and r.startswith("REGISTRATE 0 RIGHE: tutte e 4 le avevi gia' registrate in una risposta di prima") and s.get("gia_concluso"), "«Rigenera»: nemmeno in un'altra risposta", (prog.righe, r[:900]))
 
+prog = Programma(modulo_a_parte=True); s = stato(prog, LETTURE)   # l'AI non ha detto quale pulsante apre la scheda vuota: ce n'e' uno solo che si chiama «Nuova…» (27/12/2026)
+r = usa(s, "pc_ognuno", dove="schermo", fai="compila", righe=RIGHE, pulsante="Registra lettura")
+ver(r.startswith("REGISTRATE 4 RIGHE SU 4") and prog.righe == VOLUTE, "la scheda vuota la apre da solo, ogni volta", (prog.righe, r[:900]))
+E = lambda *v: {i: x for i, x in enumerate(v, 1)}  # noqa: E731
+for voci, atteso in ((E(("pulsante", "Nuovo socio..."), ("pulsante", "Elimina")), "Nuovo socio..."), (E(("pulsante", "Nuovo socio"), ("pulsante", "Nuova rata")), ""), (E(("pulsante", "Nuova cartella")), ""), (E(("pulsante", "Elimina"), ("pulsante", "Rinnova")), ""),
+                     (E(("pulsante", "Aggiungi al carrello")), ""), (E(("pulsante", "Aggiungi socio…")), "Aggiungi socio…"), (E(("pulsante", "Nuovo account")), "")):
+    ver(O._apre_il_nuovo(voci, ["Nome", "Anno"], "Salva") == atteso, f"scheda vuota: {atteso or 'non si tira a indovinare'}", (voci, O._apre_il_nuovo(voci, ["Nome", "Anno"], "Salva")))
+
+# sopra all'elenco c'e' «Cerca un titolo», e il modulo ha il campo «Titolo»: non sono la stessa cosa (27/12/2026, con un'AI vera: registrato il primo gioco, gli altri quattro no)
+GIOCHI = E(("voce di elenco", "1 | Volpe", ""), ("campo di testo", "Cerca un titolo", ""), ("pulsante", "Nuovo gioco...", ""), ("pulsante", "Elimina", ""))
+ver(O._campo(GIOCHI, "Titolo") is None and O._apre_il_nuovo(GIOCHI, ["Titolo", "Scaffale"], "Salva") == "Nuovo gioco...", "la casella «Cerca un titolo» non e' il campo «Titolo»", O._campo(GIOCHI, "Titolo"))
+ver((O._campo(GIOCHI, "Cerca un titolo") or {}).get("n") == "Cerca un titolo" and (O._campo(E(("campo di testo", "Titolo", "")), "Titolo") or {}).get("n") == "Titolo", "chiesta col suo nome si trova; e il campo vero anche")
+s = {**stato(prog, "Metti nel programma tutti i giochi della lettera, uno per uno"), "elenchi_pc": {("schermo", "pc1"): E(("campo di testo", "Titolo", ""), ("campo di testo", "Durata", ""), ("pulsante", "Salva", ""))}, "elenco_davanti": ("schermo", "pc1")}
+for giro in (1, 2):
+    r = usa(s, "pc_ognuno", dove="schermo", fai="compila", voci=["Volpe", "Gufo"], pulsante="Salva")
+    ver("servono «righe»" in r and '"Durata": "…"' in r, f"solo i nomi delle voci: la chiamata pronta coi campi, giro {giro}", r[:700])
+
 prog = Programma(); s = stato(prog, LETTURE)   # la prima volta si era fermato alla terza
 r = usa(s, "pc_ognuno", dove="schermo", fai="compila", righe=RIGHE[:2], pulsante="Registra lettura")
 s = stato(prog, LETTURE, stessa_chat=True)
@@ -312,6 +329,411 @@ t0 = time.time()
 for lungo in ("della Val Serena " * 4000, "a A" * 30000, "di " * 30000, "D'" * 30000, "della " + "Aa " * 30000):
     O.di_un_altro_posto(con(lungo), lungo, lungo), O.non_aperte(con(lungo), lungo, lungo)
 ver(time.time() - t0 < 3, "con testi enormi resta svelto", f"{time.time() - t0:.1f} s")
+
+# ---------------------------------------------------------------- un programma che dopo «Salva» chiude la scheda e torna all'elenco (27/12/2026, con un'AI vera: registrato uno su cinque, e fermo)
+class Ludoteca:
+    CAMPI = ("Titolo", "Scaffale")
+
+    def __init__(self, aperta):
+        self.aperta, self.dentro, self.giochi, self.premuti = aperta, dict.fromkeys(self.CAMPI, ""), ["Volpe | A | 1"], 0
+
+    def elenco(self):
+        if self.aperta:
+            righe = [f"{n}. campo di testo: {c}" + (f" (contiene «{self.dentro[c]}»)" if self.dentro[c] else "") for n, c in enumerate(self.CAMPI, 1)] + ["3. pulsante: Salva", "4. pulsante: Annulla"]
+            return "Adesso, finestra «Nuovo gioco» (usa questi numeri con pc_clicca_elemento):\n" + "\n".join(righe)
+        return ("Adesso, finestra «Ludoteca» (usa questi numeri con pc_clicca_elemento):\n(Tabella, colonne: Titolo | Scaffale | Copie)\n" + "\n".join(f"{n}. voce di elenco: {g}" for n, g in enumerate(self.giochi, 1))
+                + f"\n{len(self.giochi) + 1}. campo di testo: Cerca un titolo\n{len(self.giochi) + 2}. pulsante: Nuovo gioco...\n{len(self.giochi) + 3}. pulsante: Elimina")
+
+    async def uno(self, stato, nome, a):
+        chi, detto = str(a.get("nome") or ""), "Finestra."
+        if nome == "pc_clicca_elemento" and chi == "Nuovo gioco..." and not self.aperta:
+            self.aperta, self.dentro, self.premuti, detto = True, dict.fromkeys(self.CAMPI, ""), self.premuti + 1, "Cliccato «Nuovo gioco...». (CONTROLLO: davanti adesso c'e' un'altra finestra, «Nuovo gioco».)"
+        elif nome == "pc_clicca_elemento" and chi == "Salva" and self.aperta:
+            self.giochi.append(f"{self.dentro['Titolo']} | {self.dentro.get('Scaffale')} | 1")
+            self.aperta, detto = False, "Cliccato «Salva». (CONTROLLO: davanti adesso c'e' un'altra finestra, «Ludoteca».)"
+        elif nome == "pc_scrivi_testo" and self.aperta and chi in self.CAMPI:
+            self.dentro[chi] = a["testo"]
+            detto = f"Scritto. (CONTROLLO: il campo «{chi}» ora contiene «{a['testo']}».)"
+        elif nome != "pc_elementi":
+            return f"Errore: non c'e' «{chi}»."
+        O.elenco_visto.segna(stato, "PC1", "schermo_elementi", {}, {"ok": True, "testo": self.elenco()})
+        return detto + "\n\n" + self.elenco()
+
+
+import asyncio  # noqa: E402
+for aperta in (True, False):
+    L_ = Ludoteca(aperta)
+    r = asyncio.run(O.esegui({"pc_id": "PC1", "chiesto": "Metti i giochi nel catalogo", "user_message": "Metti i giochi nel catalogo"},
+                             {"dove": "schermo", "fai": "compila", "pulsante": "Salva", "righe": [{"Titolo": "Nebbia", "Scaffale": "D"}, {"Titolo": "Gufi", "Scaffale": "D"}, {"Titolo": "Mulino", "Scaffale": "D"}]}, L_.uno))
+    ver(L_.giochi[1:] == ["Nebbia | D | 1", "Gufi | D | 1", "Mulino | D | 1"] and "REGISTRATE 3 RIGHE SU 3" in r, f"la scheda si riapre da sola per ogni riga ({'era gia aperta' if aperta else 'si parte dall elenco'})", (L_.giochi, r[:700]))
+
+L_ = Ludoteca(False)
+r = asyncio.run(O.esegui({"pc_id": "PC1", "chiesto": "Metti i giochi nel catalogo", "user_message": "Metti i giochi nel catalogo"}, {"dove": "schermo", "fai": "compila", "righe": [{"Titolo": "Volpe", "Scaffale": "A"}, {"Titolo": "Nebbia", "Scaffale": "D"}, {"Titolo": "Gufi", "Scaffale": "D"}]}, L_.uno))
+ver("servono «righe»" in r and L_.premuti == 0, "l'elenco davanti non l'ha ancora visto nessuno: lo chiede", r[:300])
+L_, s_ = Ludoteca(False), {"pc_id": "PC1", "chiesto": "Metti i giochi nel catalogo, uno ce l'avevamo già", "user_message": "Metti i giochi nel catalogo, uno ce l'avevamo già"}
+asyncio.run(L_.uno(s_, "pc_elementi", {}))
+r = asyncio.run(O.esegui(s_, {"dove": "schermo", "fai": "compila", "righe": [{"Titolo": "Volpe", "Scaffale": "A"}, {"Titolo": "Nebbia", "Scaffale": "D"}, {"Titolo": "Gufi", "Scaffale": "D"}]}, L_.uno))
+ver(L_.giochi == ["Volpe | A | 1", "Nebbia | D | 1", "Gufi | D | 1"] and "REGISTRATE 2 RIGHE" in r, "non dice il pulsante che salva: lo trova l'app nella scheda nuova, e chi c'era gia' resta uno", (L_.giochi, r[:700]))
+
+# ---------------------------------------------------------------- uno c'era gia', e «manca un pezzo» nelle note ma non nella casella (27/12/2026)
+from app import gia_in_elenco as G  # noqa: E402
+class Mensa:
+    """Due schede: davanti le presenze, i bambini stanno nell'altra."""
+    def __init__(self):
+        self.aperta, self.fatti = "Presenze", []
+
+    async def uno(self, stato, nome, a):
+        self.fatti.append((nome, a.get("nome")))
+        if a.get("nome") == "Bambini":
+            self.aperta = "Bambini"
+        righe = ["1. voce di elenco: 1A | 19 | 17", "2. scheda: Presenze (aperta)", "3. scheda: Bambini"] if self.aperta == "Presenze" else ["1. voce di elenco: Riva Matteo | 2A | Senza uova", "2. scheda: Presenze", "3. scheda: Bambini (aperta)", "4. casella: Senza uova", "5. pulsante: Salva scheda"]
+        t = "Adesso, finestra «Mensa scolastica - Cucina» (usa questi numeri con pc_clicca_elemento):\n" + "\n".join(righe)
+        O.elenco_visto.segna(stato, "PC1", "schermo_elementi", {}, {"ok": True, "testo": t})
+        return "Fatto.\n\n" + t
+M_, sm_ = Mensa(), {"pc_id": "PC1", "chiesto": "Matteo Riva di 2A è allergico al latte, sistema la sua scheda", "finestra_vista": "Mensa scolastica - Cucina"}
+asyncio.run(M_.uno(sm_, "pc_elementi", {}))
+rm_ = asyncio.run(O.esegui(sm_, {"dove": "schermo", "fai": "compila", "pulsante": "Salva", "righe": [{"Nome": "Matteo Riva", "Allergia": "latte"}]}, M_.uno))
+ver("ho aperto io la scheda «Bambini»" in rm_ and "Riva Matteo | 2A" in rm_ and not any(n == "Salva" for _s, n in M_.fatti), "i campi stanno in un'altra scheda: la apre l'app, e non registra niente", rm_)
+M_.aperta = "Bambini"
+rm_ = asyncio.run(O.esegui(sm_, {"dove": "schermo", "fai": "compila", "pulsante": "Salva scheda", "righe": [{"Cognome e nome": "Riva Matteo", "Classe": "2A", "Dieta": "Senza uova"}]}, M_.uno))
+ver(rm_.startswith("NON REGISTRATO NIENTE") and '"fai": "clicca", "numero": 1' in rm_ and '{"fai": "spunta", "nome": "Senza uova"}' in rm_, "un bambino che c'e' gia' non si registra: i gesti per cambiarlo sono pronti", rm_)
+async def _un_pulsante(altri=""):
+    s = {"pc_id": "PC1", "chiesto": "Registra la lettura", "finestra_vista": "Acqua"}
+    t = "Adesso, finestra «Acqua» (usa questi numeri con pc_clicca_elemento):\n1. campo di testo: Interno\n2. campo di testo: Metri cubi\n3. pulsante: Registra lettura\n4. pulsante: Annulla" + altri
+    O.elenco_visto.segna(s, "PC1", "schermo_elementi", {}, {"ok": True, "testo": t})
+    fatti = []
+    async def uno(st, nome, a):
+        fatti.append(a.get("nome"))
+        return "Fatto.\n\n" + t
+    return await O.esegui(s, {"dove": "schermo", "fai": "compila", "righe": [{"Interno": "3", "Metri cubi": "12"}]}, uno), fatti
+r_, f_ = asyncio.run(_un_pulsante())
+ver("servono «righe»" not in r_ and "Registra lettura" in f_, "un pulsante solo che registra: non lo chiede all'AI", (r_[:300], f_))
+r_, f_ = asyncio.run(_un_pulsante("\n5. pulsante: Salva"))
+ver("servono «righe»" in r_ and not f_, "due pulsanti che registrano: lo chiede", (r_[:300], f_))
+from app import documenti_suoi as DS  # noqa: E402
+VA = "Sistema la sua scheda nel programma della mensa"
+ver(DS._solo_da_leggere(sm_, "cambia_testo", {"file": ["Mensa scolastica - Cucina"]}, VA) == "" and DS._solo_da_leggere(sm_, "cambia_testo", {"file": ["Documenti/dieta.docx"]}, VA).startswith("NON CAMBIATO"), "il programma aperto non e' un documento; la lettera si'")
+def _confronta(chiesto, lettera, righe=("1 | Volpe | A", "2 | Pirati a merenda | B", "3 | Gatti | B")):
+    s = {"pc_id": "PC1", "chiesto": chiesto, "documenti_letti": {"Documenti/lettera.docx": lettera}}
+    O.elenco_visto.segna(s, "PC1", "schermo_elementi", {}, {"ok": True, "testo": "Adesso, finestra «Ludoteca» (usa questi numeri con pc_clicca_elemento):\n(Tabella, colonne: N. | Titolo | Scaffale)\n"
+                                                           + "\n".join(f"{n}. voce di elenco: {r}" for n, r in enumerate(righe, 1)) + "\n8. pulsante: Nuovo gioco...\n9. pulsante: Apri scheda..."})
+    return s, G.confronto(s)
+LETTERA = "Care ragazze,\nvi porto i giochi.\nIsole di Nebbia. Si gioca da 2 a 5, dagli 8 anni in su.\nPirati a Merenda. Due scatole complete, da 2 a 6 giocatori.\nIl Mulino Matto. Solo per due, dai 7 anni in su.\nUn abbraccio"
+s_, d_ = _confronta("Me li metti nel catalogo? Uno ce l'avevamo già", LETTERA)
+ver("«Pirati a Merenda» c'e' gia'" in d_ and "Non ci sono: «Isole di Nebbia», «Il Mulino Matto»" in d_ and '"numero": 8' in d_ and "Apri scheda" in d_, "la lettera e l'elenco li confronta l'app", d_)
+ver(G.confronto(s_) == "", "una volta sola")
+ver(_confronta("Leggimi la lettera", LETTERA)[1] == "" and _confronta("Me li metti nel catalogo?", LETTERA.replace("Pirati", "Topi"))[1] == "" and _confronta("Mettili nel catalogo, uno c'era già", "Una riga. Sola.")[1] == "", "zitto se non serve")
+def _scheda(titolo, chiesto="Mettili nel catalogo, uno ce l'avevamo già", finestra="Nuovo gioco", spunta="non spuntata"):
+    s, _d = _confronta(chiesto, LETTERA + "\nLa Torre dei Gufi. Da 2 a 4 giocatori. Manca un gufo blu, ma si gioca.")
+    O.elenco_visto.segna(s, "PC1", "schermo_elementi", {}, {"ok": True, "testo": f"Adesso, finestra «{finestra}» (usa questi numeri con pc_clicca_elemento):\n1. campo di testo: Titolo\n2. casella: Mancano dei pezzi ({spunta})\n3. pulsante: Salva\n4. pulsante: Annulla"})
+    G.fermo(s, "pc_scrivi_testo", {"nome": "Titolo", "testo": titolo})
+    return s, G.fermo(s, "pc_clicca_elemento", {"nome": "Salva", "numero": 3})
+s_, d_ = _scheda("Pirati a Merenda")
+ver(d_.startswith("NON SALVATO:") and "Pirati a merenda" in d_, "a mano: quella che c'e' gia' non si salva doppia", d_)
+s_, d_ = _scheda("La Torre dei Gufi")
+ver(d_.startswith("NON SALVATO ANCORA") and '"spunta"' in d_ and G.fermo(s_, "pc_clicca_elemento", {"nome": "Salva", "numero": 3}) == "", "a mano: manca un gufo blu, e la spunta e' pronta; una volta sola", d_)
+for t_, k_ in (("Isole di Nebbia", {}), ("La Torre dei Gufi", {"spunta": "spuntata"}), ("Pirati a Merenda", {"finestra": "Pirati a merenda"}), ("Pirati a Merenda", {"chiesto": "Mettili nel catalogo"})):
+    ver(_scheda(t_, **k_)[1] == "", f"si salva: {t_} {k_}", _scheda(t_, **k_)[1])
+PORTA = LETTERA.replace("Due scatole complete", "Di questo vi porto due scatole")
+s_ = {"pc_id": "PC1", "chiesto": "Mettili nel catalogo, uno ce l'avevamo già: aggiungi le copie", "documenti_letti": {"Documenti/lettera.docx": PORTA}}
+O.elenco_visto.segna(s_, "PC1", "schermo_elementi", {}, {"ok": True, "testo": "Adesso, finestra «Ludoteca» (usa questi numeri con pc_clicca_elemento):\n(Tabella, colonne: N. | Titolo | Copie)\n1. voce di elenco: 1 | Volpe | 4\n2. voce di elenco: 2 | Pirati a merenda | 1\n3. voce di elenco: 3 | Gatti | 2"})
+ver("diventa 3" in G.confronto(s_), "le copie: una che c'era piu' due")
+# le copie di quella che c'era gia' le mette l'app: l'AI diceva «portate a 3» senza aver aperto la scheda (AI vera, 27/12/2026)
+s2_ = {"pc_id": "PC1", "sul_pc": True, "nomi_attivi": "pc_passi pc_ognuno", "chiesto": "Mettili nel catalogo, uno ce l'avevamo già", "documenti_letti": {"Documenti/lettera.docx": PORTA}}
+O.elenco_visto.segna(s2_, "PC1", "schermo_elementi", {}, {"ok": True, "testo": "Adesso, finestra «Ludoteca» (usa questi numeri con pc_clicca_elemento):\n(Tabella, colonne: N. | Titolo | Copie)\n1. voce di elenco: 1 | Volpe | 4\n2. voce di elenco: 2 | Pirati a merenda | 1\n8. pulsante: Nuovo gioco...\n9. pulsante: Apri scheda..."})
+d_ = G.detto([({"Titolo": "Pirati a Merenda", "Copie": "3"}, "2 | Pirati a merenda | 1")], lambda r: r["Titolo"], O.elenco_visto._elenco(s2_, "pc_clicca_elemento", {}), stato=s2_)
+fai_ = G.adesso(s2_)
+ver("diventa 3" in d_ and fai_ and fai_[0] == "pc_passi" and [(p["fai"], p["nome"], p.get("testo")) for p in fai_[1]["passi"]] == [("clicca", "2 | Pirati a merenda | 1", None), ("clicca", "Apri scheda...", None), ("scrivi", "Copie", "3")]
+    and "Finche' non e' salvata" in s2_["nota_dopo"], "la scheda che c'era gia': aperta dall'app, con le copie giuste", fai_)
+ver(G.adesso(s2_) is None, "una volta sola")
+G.detto([({"Titolo": "Volpe"}, "1 | Volpe | 4")], lambda r: r["Titolo"], O.elenco_visto._elenco(s2_, "pc_clicca_elemento", {}), stato=s2_)
+ver(G.adesso(s2_) is None, "se la lettera non dice quante, la apre l'AI e guarda")
+O.elenco_visto.segna(s_, "PC1", "schermo_elementi", {}, {"ok": True, "testo": "Adesso, finestra «Scheda n. 7» (usa questi numeri con pc_clicca_elemento):\n1. campo di testo: Titolo (contiene «Pirati a merenda»)\n2. campo di testo: Copie (contiene «1»)\n3. pulsante: Salva"})
+d_ = G.fermo(s_, "pc_scrivi_testo", {"nome": "Copie", "numero": 2, "testo": "2"})
+ver(d_.startswith("NON SCRITTO") and '"testo": "3"' in d_ and G.fermo(s_, "pc_scrivi_testo", {"nome": "Copie", "numero": 2, "testo": "2"}) == "" and G.fermo(s_, "pc_scrivi_testo", {"nome": "Copie", "numero": 2, "testo": "3"}) == "", "scrive solo quelle nuove: glielo dice una volta", d_)
+from app import campi_della_scheda as CS  # noqa: E402
+# e la apre appena ha confrontato, prima che l'AI risponda «ora ce n'e' 3» (AI vera, 27/12/2026)
+def _subito(chiesto):
+    s = {"pc_id": "PC1", "sul_pc": True, "nomi_attivi": "pc_passi pc_ognuno", "chiesto": chiesto, "documenti_letti": {"Documenti/lettera.docx": PORTA}}
+    O.elenco_visto.segna(s, "PC1", "schermo_elementi", {}, {"ok": True, "testo": "Adesso, finestra «Ludoteca» (usa questi numeri con pc_clicca_elemento):\n(Tabella, colonne: N. | Titolo | Copie)\n1. voce di elenco: 1 | Volpe | 4\n2. voce di elenco: 2 | Pirati a merenda | 1\n3. voce di elenco: 3 | Gatti | 2\n8. pulsante: Nuovo gioco...\n9. pulsante: Apri scheda..."})
+    G.confronto(s)
+    return s
+s3_ = _subito("Mettili nel catalogo, uno ce l'avevamo già: aggiungi le copie")
+fai_ = G.adesso(s3_)
+ver(fai_ and [p.get("testo") for p in fai_[1]["passi"]] == [None, None, "3"] and G.adesso(s3_) is None, "dopo il confronto la scheda la apre l'app, una volta", fai_)
+O.elenco_visto.segna(s3_, "PC1", "schermo_elementi", {}, {"ok": True, "testo": "Adesso, finestra «Ludoteca» (usa questi numeri con pc_clicca_elemento):\n(Tabella, colonne: N. | Titolo | Copie)\n1. voce di elenco: 1 | Volpe | 4\n2. voce di elenco: 2 | Pirati a merenda | 3\n3. voce di elenco: 3 | Gatti | 2\n8. pulsante: Nuovo gioco...\n9. pulsante: Apri scheda..."})
+d_ = G.detto([({"Titolo": "Pirati a Merenda", "Copie": "2"}, "2 | Pirati a merenda | 3")], lambda r: r["Titolo"], O.elenco_visto._elenco(s3_, "pc_clicca_elemento", {}), stato=s3_)
+ver("diventa" not in d_ and "e' a posto" in d_ and G.adesso(s3_) is None, "gia' portate a 3: non diventano 5", d_)
+O.elenco_visto.segna(s3_, "PC1", "schermo_elementi", {}, {"ok": True, "testo": "Adesso, finestra «Scheda n. 2» (usa questi numeri con pc_clicca_elemento):\n1. campo di testo: Titolo (contiene «Pirati a merenda»)\n2. campo di testo: Copie (contiene «3»)\n3. pulsante: Salva"})
+ver(G.fermo(s3_, "pc_scrivi_testo", {"nome": "Copie", "numero": 2, "testo": "2"}).startswith("NON SCRITTO: in «Copie» c'e' gia' 3") and G.fermo(s3_, "pc_scrivi_testo", {"nome": "Copie", "numero": 2, "testo": "3"}) == "", "ne' riscritte sbagliate")
+ver(G.adesso(_subito("Mettili nel catalogo")) is None, "se non ha detto che uno c'era gia', no")
+s3_ = _subito("Mettili nel catalogo")
+s3_["chiesto"] = "Mettili nel catalogo, uno ce l'avevamo già"
+O.elenco_visto.segna(s3_, "PC1", "schermo_elementi", {}, {"ok": True, "testo": "Adesso, finestra «Scheda n. 2» (usa questi numeri con pc_clicca_elemento):\n1. campo di testo: Titolo (contiene «Pirati a merenda»)\n2. campo di testo: Copie (contiene «1»)\n3. pulsante: Salva"})
+G.detto([({"Titolo": "Pirati a Merenda", "Copie": "3"}, "2 | Pirati a merenda | 1")], lambda r: r["Titolo"], O.elenco_visto._elenco(s3_, "pc_clicca_elemento", {}), stato=s3_)
+fai_ = G.adesso(s3_)
+ver(fai_ and fai_[1]["passi"] == [{"fai": "scrivi", "nome": "Copie", "testo": "3", "sostituisci": True}], "la sua scheda e' gia' davanti: ci scrive solo il numero", fai_)
+s3_ = _subito("Mettili nel catalogo, uno ce l'avevamo già")
+async def _niente(*_x):
+    return "Finestra «Ludoteca». Per cliccare usa pc_clicca_elemento con numero e nome.\n(Tabella, colonne: N. | Titolo | Copie)\n1. voce di elenco: 1 | Volpe | 4\n2. voce di elenco: 2 | Pirati a merenda | 1\n3. voce di elenco: 3 | Gatti | 2\n8. pulsante: Nuovo gioco..."
+r_ = asyncio.run(O.esegui(s3_, {"dove": "schermo", "fai": "leggi", "voci": ["Isole di Nebbia", "Il Mulino Matto"]}, _niente))
+ver(r_.startswith("GIA' CONTROLLATO") and '"numero": 8' in r_ and "compila" in r_, "cerca quelli che l'app ha gia' cercato: li registra e basta", r_)
+r_ = asyncio.run(O.esegui(s3_, {"dove": "schermo", "fai": "leggi", "voci": ["Un altro gioco"]}, _niente))
+ver(not r_.startswith("GIA' CONTROLLATO"), "un altro titolo si cerca", r_)
+from app import rimaste_fuori as RF_  # noqa: E402
+# un «sì sì» dell'utente, e le copie appena aggiunte non si aggiungono di nuovo (AI vera, 27/12/2026: da 3 a 5)
+p_ = _subito("Mettili nel catalogo, uno ce l'avevamo già")
+p_["detti_prima"] = [("user", "Mettili nel catalogo"), ("assistant", "Pirati a Merenda c'era già: copie da 1 a 3.")]
+p_["confronti_detti"], p_["da_ritoccare"], p_["ritoccati_qui"] = set(), [], {}
+d_ = G.confronto(p_)
+ver(G.adesso(p_) is None and "diventa" not in d_ and "non si aggiunge altro" in d_, "ne aveva gia' parlato: le copie non si contano due volte", d_)
+p_["detti_prima"] = [("assistant", "Ho letto la lettera: procedo?")]
+p_["confronti_detti"] = set()
+ver("diventa 3" in G.confronto(p_) and G.adesso(p_), "se prima non ne aveva parlato, si fanno")
+# scritto solo il titolo, e salva (AI vera, 27/12/2026)
+NUOVA_ = "Adesso, finestra «Nuovo gioco» (usa questi numeri con pc_clicca_elemento):\n1. campo di testo: Titolo (contiene «Isole di Nebbia»)\n2. campo di testo: Giocatori, minimo (contiene «1»)\n3. campo di testo: Giocatori, massimo (contiene «1»)\n4. campo di testo: Durata (minuti) (contiene «0»)\n5. campo di testo: Note\n6. pulsante: Salva"
+v_ = {"pc_id": "PC1", "chiesto": "Mettili nel catalogo", "titoli_pc": ["Ludoteca", "Nuovo gioco"], "documenti_letti": {"Documenti/lettera.docx": "Isole di Nebbia. Si gioca da 2 a 5, dagli 8 anni in su. Una partita dura 45 minuti. C'è tutto."}}
+O.elenco_visto.segna(v_, "PC1", "schermo_elementi", {}, {"ok": True, "testo": NUOVA_})
+v_["titoli_pc"] = ["Ludoteca", "Nuovo gioco"]
+G.fermo(v_, "pc_scrivi_testo", {"numero": 1, "nome": "Titolo", "testo": "Isole di Nebbia"})
+SA_ = {"numero": 6, "nome": "Salva"}
+d_ = G.fermo(v_, "pc_clicca_elemento", SA_)
+ver(d_.startswith("NON SALVATO ANCORA") and "da 2 a 5" in d_ and "«Durata (minuti)»" in d_ and "«Note»" not in d_, "mezza vuota: dice che cosa manca, con le parole del documento", d_)
+ver(G.fermo(v_, "pc_clicca_elemento", SA_) == "", "una volta sola")
+v_["mezze_vuote_dette"] = set()
+for c_ in ("Titolo", "Giocatori, minimo", "Giocatori, massimo"):
+    G.fermo(v_, "pc_scrivi_testo", {"nome": c_, "testo": "2" if c_ != "Titolo" else "Isole di Nebbia"})
+ver(G.fermo(v_, "pc_clicca_elemento", SA_) == "", "quasi piena: si salva")
+tit_ = s3_["da_registrare"][0]
+ver(len(tit_) >= 2 and RF_.nota(s3_, "Fatto, ci sono tutti.") == "", "non ne ha scritto nessuno: ci pensano gli altri controlli", tit_)
+s3_["scritti_pc"] = list(tit_[:-1])
+ver(tit_[-1] in RF_.nota(s3_, "Fatto, ci sono tutti.") and "non le ho registrate: " + tit_[-1] in RF_.verita(s3_, "Fatto, ci sono tutti."), "l'ultimo non l'ha mai scritto: lo dice", RF_.nota(s3_, "Fatto, ci sono tutti."))
+ver(RF_.nota(s3_, f"Non ho registrato «{tit_[-1]}».") == "", "se lo ammette, basta")
+s3_["scritti_pc"] = list(tit_)
+ver(RF_.nota(s3_, "Fatto, ci sono tutti.") == "" and RF_.verita(s3_, "Fatto.") == "", "scritti tutti: zitto")
+r_ = [{"Titolo": "Il Mulino Matto", "Giocatori, minimo": "1", "Giocatori, massimo": "2"}]
+CS.solo_per({1: ("campo di testo", "Giocatori, minimo", ""), 2: ("campo di testo", "Giocatori, massimo", "")}, r_, {"a": LETTERA})
+ver(r_[0]["Giocatori, minimo"] == "2", "«solo per due»: anche il minimo e' due", r_)
+# ---------------------------------------------------------------- la ludoteca del 27/12/2026: un «no» dell'app contato per un sì, i numeri di un altro gioco, la scheda doppia
+from app import numeri_del_documento as ND, ragionamento as RA, tabelle as TB  # noqa: E402
+ver(RA.fallito("pc_clicca_elemento", "NON SALVATO ANCORA: di «Gufi» il documento dice che manca qualcosa") and RA.fallito("pc_clicca_elemento", "NON SALVATO: «Gufi» c'e' gia'"), "«NON SALVATO» e' un no")
+q_ = RA.Quaderno("x")
+q_.registra("pc_clicca_elemento", {"nome": "Salva"}, "NON SALVATO ANCORA: manca la spunta")
+ver(not q_.gia_fallito("pc_clicca_elemento", {"nome": "Salva"}), "messa la spunta, «Salva» si ripreme")
+class ConUnNo(Ludoteca):
+    async def uno(self, stato, nome, a):
+        if nome == "pc_clicca_elemento" and a.get("nome") == "Salva" and self.dentro["Titolo"] == "Gufi" and self.aperta:
+            return "NON SALVATO ANCORA: di «Gufi» il documento dice che manca qualcosa, e la casella non e' spuntata."
+        return await super().uno(stato, nome, a)
+L_, s_ = ConUnNo(False), {"pc_id": "PC1", "chiesto": "Metti i giochi nel catalogo"}
+r_ = asyncio.run(O.esegui(s_, {"dove": "schermo", "fai": "compila", "pulsante": "Salva", "righe": [{"Titolo": "Nebbia", "Scaffale": "D"}, {"Titolo": "Gufi", "Scaffale": "D"}, {"Titolo": "Mulino", "Scaffale": "D"}]}, L_.uno))
+ver(L_.giochi[1:] == ["Nebbia | D | 1"] and "REGISTRATE 1 RIGHE SU 3, POI FERMO («Gufi" in r_, "una riga che l'app non ha salvato non e' registrata", (L_.giochi, r_[:300]))
+DOC_ = {"l": "La Volpe Smemorata. Da 3 a 8 giocatori, dai 10 anni. Un'ora e mezza.\nLa Torre dei Gufi. Da 2 a 4 giocatori, dai 6 anni. Manca un gufo blu, ma si gioca lo stesso.\nIsole di Nebbia. Si gioca da 2 a 5, dagli 8 anni in su."}
+def _numeri(detto="", **altro):
+    r = {"Titolo": "La Volpe Smemorata", "Giocatori, minimo": "2", "Giocatori, massimo": "4", "Età minima (anni)": "8", "Copie": "1", **altro}
+    ND.correggi(r, DOC_, detto)
+    return [r[k] for k in ("Giocatori, minimo", "Giocatori, massimo", "Età minima (anni)", "Copie")]
+ver(_numeri() == ["3", "8", "10", "1"], "giocatori ed eta' sono quelli della sua riga", _numeri())
+ver(_numeri(Titolo="Isole di Nebbia") == ["2", "5", "8", "1"], "«si gioca da 2 a 5, dagli 8 anni in su»", _numeri(Titolo="Isole di Nebbia"))
+ver(_numeri(Titolo="Un gioco mai visto") == ["2", "4", "8", "1"] and _numeri("mettilo per 4 al massimo")[1] == "4", "di una voce che non c'e', o di un numero detto dall'utente, non si tocca niente")
+ver(ND.correggi({"Nome": "Corso Nuoto", "Partecipanti, minimo": "4"}, {"a": "Corso Nuoto. Da 6 a 10 anni, da 5 a 12 partecipanti, da 3 a 4 volte"}) == [], "due forchette: zitto")
+MA_ = {1: ("campo di testo", "Titolo", ""), 2: ("casella", "Mancano dei pezzi", "non spuntata")}
+r_ = [{"Titolo": "La Torre dei Gufi", "Copie": "1"}, {"Titolo": "Isole di Nebbia", "Copie": "1"}, {"Titolo": "Altro", "Note": "Manca un dado"}]
+G.con_la_casella(MA_, r_, DOC_)
+ver([x.get("Mancano dei pezzi") for x in r_] == ["sì", None, "sì"], "la casella che l'AI non ha nominato la mette l'app, solo dove manca qualcosa", r_)
+NO_ = "Mettili nel catalogo. Uno mi sa che ce l'avevamo già: se è così non fargli un'altra scheda, aggiungi solo le copie"
+for chi_, quante_ in ((NO_, [1, 1, 1]), ("Mettili nel catalogo, uno ce l'avevamo già", [1, 0, 0])):
+    s_, _d = _confronta(chi_, "Una riga.")
+    e_ = O.elenco_visto._elenco(s_, "pc_clicca_elemento", {})
+    ver([len(G.c_e_gia(s_, e_, [{"Titolo": "Pirati a Merenda"}])) for _ in range(3)] == quante_, f"rimandata uguale: {chi_[-40:]}")
+s_, e_ = _confronta(NO_, "x")[0], {**e_, 40: ("campo di testo", "Titolo", "Pirati a merenda")}
+ver([len(G.c_e_gia(s_, e_, [{"Titolo": "Pirati a Merenda"}])) for _ in range(2)] == [1, 0], "la sua scheda e' aperta: si cambia")
+def _riga(celle, larga=True):
+    x, fuori_ = 0, [{"n": celle[0], "t": "ListItem", "z": (0, 0, 800, 20)}]
+    for n_, c_ in enumerate(celle):
+        fuori_.append({"n": c_, "t": "Text", "z": (0, 0, 800, 20) if larga and not n_ else (x, 0, x + 90, 20)})
+        x += 100
+    return [t for t, _z in TB._senza_doppi(fuori_[1:])]
+for c_ in (["11", "Isole di Fuoco", "2 - 5", "1", "Completo"], ["1", "Il Gatto", "A", "1", "Completo"], ["12", "Domino", "2", "1"]):
+    ver(_riga(c_) == c_ and _riga(c_, False) == c_, f"nessuna casella si perde: {c_[0]}", _riga(c_))
+ver(TB._senza_doppi([{"n": "Mario Rossi", "t": "DataItem", "z": (0, 0, 100, 20)}, {"n": "Mario Rossi", "t": "Text", "z": (5, 2, 90, 18)}, {"n": "Rossi", "t": "Text", "z": (50, 2, 90, 18)}, {"n": "Roma", "t": "DataItem", "z": (100, 0, 200, 20)}])
+    == [("Mario Rossi", (0, 0, 100, 20)), ("Roma", (100, 0, 200, 20))], "la casella di una pagina e la scritta che ha dentro: una volta sola")
+# ogni «NON …» che l'app puo' rispondere o e' riconosciuto come un no, o sta qui sotto perche' vuol dire un'altra cosa
+import pathlib  # noqa: E402
+ALTRO_ = ("NON ANCORA MANDATO", "NON ANCORA STAMPATO", "NON C'E'", "NON CAMBIATA", "NON E' FINITA", "NON E' VERO", "NON ERA APERTO", "NON GUARDATO", "NON HO FATTO UN FILE NUOVO", "NON MENTIRE", "NON MOSTRATO", "NON RIAPERTA", "NON SERVE", "NON TROVATO")
+nuovi_ = set()
+for f_ in pathlib.Path(O.__file__).parent.glob("*.py"):
+    for m_ in re.finditer(r"""(?:return \(?|= \(?|else )f?["'](NON [A-Z' ]{3,40}[^"'\n]{0,60})""", f_.read_text(encoding="utf-8")):
+        if not m_[1].startswith(ALTRO_) and not RA.fallito("pc_clicca_elemento", m_[1] + " parole" * 60):
+            nuovi_.add((f_.name, m_[1][:60]))
+ver(not nuovi_, "ogni «NON …» dell'app e' riconosciuto come un no", sorted(nuovi_))
+class Giocatori_(Ludoteca):
+    CAMPI = ("Titolo", "Giocatori, minimo", "Giocatori, massimo")
+
+    def __init__(self):
+        super().__init__(False)
+        self.scritte_ = []
+
+    def elenco(self):
+        if not self.aperta:
+            return super().elenco()
+        return ("Adesso, finestra «Nuovo gioco» (usa questi numeri con pc_clicca_elemento):\n" + "\n".join(f"{n}. campo di testo: {c}" + (f" (contiene «{self.dentro[c]}»)" if self.dentro[c] else "") for n, c in enumerate(self.CAMPI, 1)) + "\n4. pulsante: Salva\n5. pulsante: Annulla")
+
+    async def uno(self, stato, nome, a):
+        if nome == "pc_scrivi_testo":
+            self.scritte_.append((a.get("nome"), a.get("testo")))
+        era, detto = self.aperta, await super().uno(stato, nome, a)
+        if self.aperta and not era:   # la scheda nuova parte da «1»
+            self.dentro.update(dict.fromkeys(self.CAMPI[1:], "1"))
+            O.elenco_visto.segna(stato, "PC1", "schermo_elementi", {}, {"ok": True, "testo": self.elenco()})
+            return "Cliccato.\n\n" + self.elenco()
+        return detto
+L_, s_ = Giocatori_(), {"pc_id": "PC1", "chiesto": "Metti i giochi nel catalogo"}
+R_ = [{"Titolo": "Nebbia", "Giocatori": "2 a 5"}, {"Titolo": "Gufi", "Giocatori": "2 a 4"}, {"Titolo": "Mulino", "Giocatori": "2 a 6"}]
+asyncio.run(O.esegui(s_, {"dove": "schermo", "fai": "compila", "pulsante": "Salva", "righe": [dict(x) for x in R_[:1]]}, L_.uno))
+asyncio.run(O.esegui(s_, {"dove": "schermo", "fai": "compila", "pulsante": "Salva", "righe": [dict(x) for x in R_]}, L_.uno))
+ver(len(L_.giochi) == 4 and all(v for _c, v in L_.scritte_) and [v for c, v in L_.scritte_ if c.endswith("massimo")] == ["5", "4", "6"], "le righe gia' registrate non svuotano i campi delle altre", (L_.giochi, L_.scritte_))
+# i giochi appena registrati, rimandati dall'AI: non e' «c'era gia', aggiungi le copie» (AI vera, 27/12/2026: tre copie anche a loro)
+from app import gia_in_elenco as GQ  # noqa: E402
+s_ = {}
+GQ.registrata(s_, {"Titolo": "Isole di Nebbia", "Copie": "1"})
+d_ = GQ.detto([({"Titolo": "Isole di Nebbia", "Copie": "1"}, "13 | Isole di Nebbia | 1"), ({"Titolo": "Pirati a merenda", "Copie": "2"}, "7 | Pirati a merenda | 1")], lambda r: r["Titolo"], {}, "schermo", s_)
+ver("GIA' REGISTRATE DA TE" in d_ and "«Isole di Nebbia»" in d_ and "NON registrata: «Isole" not in d_ and "NON registrata: «Pirati a merenda»" in d_, "appena registrati: non dice di aprirli e di aggiungere copie; quello che c'era davvero sì", d_)
+# ---- i giocatori non li ha nominati, e nella scheda nuova restavano «1» e «1», com'era il modulo (AI vera, 27/12/2026)
+from app import durate as DU  # noqa: E402
+MOD_ = {1: ("campo di testo", "Titolo", ""), 2: ("campo di testo", "Giocatori, minimo", "1"), 3: ("campo di testo", "Giocatori, massimo", "1"), 4: ("campo di testo", "Età minima (anni)", "0"), 5: ("campo di testo", "Copie", "1"), 6: ("pulsante", "Salva", "")}
+LET_ = {"l": DOC_["l"] + "\nIl Mulino Matto. È solo per due, dai 7 anni, un quarto d'ora. Completo.\nCorso Nuoto. Solo per tre giorni."}
+r_ = [{"Titolo": "Isole di Nebbia", "Età minima (anni)": "8", "Copie": "1"}, {"Titolo": "Il Mulino Matto"}, {"Titolo": "Corso Nuoto"}, {"Titolo": "Mai visto"}]
+f_ = ND.riempi(MOD_, r_, LET_)
+ver([(x.get("Giocatori, minimo"), x.get("Giocatori, massimo"), x.get("Età minima (anni)")) for x in r_] == [("2", "5", "8"), ("2", "2", "7"), (None, None, None), (None, None, None)] and len(f_) == 5, "i campi non nominati li riempie il documento; dove non si sa, niente", (r_, f_))
+r_ = [{"Titolo": "Isole di Nebbia", "Giocatori, minimo": "3"}]
+ND.riempi({**MOD_, 3: ("campo di testo", "Giocatori, massimo", "4")}, r_, LET_)
+ver(r_[0] == {"Titolo": "Isole di Nebbia", "Giocatori, minimo": "3", "Età minima (anni)": "8"}, "quello che ha scritto l'AI, o che c'era gia', qui non si tocca", r_)
+p_ = [{"fai": "scrivi", "nome": "Titolo", "testo": "Isole di Nebbia"}, {"fai": "scrivi", "nome": "Copie", "testo": "1"}, {"fai": "clicca", "nome": "Salva"}]
+DU.mancanti(MOD_, p_, LET_)
+ver([(x["nome"], x.get("testo")) for x in p_] == [("Titolo", "Isole di Nebbia"), ("Copie", "1"), ("Giocatori, minimo", "2"), ("Giocatori, massimo", "5"), ("Età minima (anni)", "8"), ("Salva", None)], "anche a gesti, prima di «Salva»", p_)
+p_ = [{"fai": "scrivi", "nome": "Titolo", "testo": "Isole di Nebbia"}, {"fai": "scrivi", "nome": "Copie", "testo": "3"}, {"fai": "clicca", "nome": "Salva"}]
+ver(DU.mancanti({**MOD_, 1: ("campo di testo", "Titolo", "Isole di Nebbia")}, p_, LET_) == [] and len(p_) == 3 and DU.mancanti(MOD_, p_[:2], LET_) == [] and DU.mancanti({}, p_, LET_) == [], "una scheda che c'era gia', o senza «Salva»: niente")
+
+TRE = [{"Titolo": "Nebbia", "Scaffale": "D"}, {"Titolo": "VOLPE", "Scaffale": "D"}, {"Titolo": "Gufi", "Scaffale": "D"}]
+for detto_, giusti in (("Metti i giochi nel catalogo, uno mi sa che ce l'avevamo già", ["Nebbia | D | 1", "Gufi | D | 1"]), ("Metti i giochi nel catalogo", ["Nebbia | D | 1", "VOLPE | D | 1", "Gufi | D | 1"])):
+    L_, s_ = Ludoteca(False), {"pc_id": "PC1", "chiesto": detto_, "user_message": detto_}
+    r = asyncio.run(O.esegui(s_, {"dove": "schermo", "fai": "compila", "pulsante": "Salva", "righe": [dict(x) for x in TRE]}, L_.uno))
+    ver(L_.giochi[1:] == giusti and ("c'e' gia': «Volpe | A | 1»" in r) == (len(giusti) == 2), f"«{detto_[27:]}»: registrati {len(giusti)}", (L_.giochi, r[:800]))
+s_ = {"chiesto": "Aggiungi la volpe, se non c'è già"}
+E_ = E(("voce di elenco", "7 | Volpe | A | 1", ""), ("voce di elenco", "8 | Gufi | A", ""), ("voce di elenco", "9 | Gufi | B", ""))
+ver([x for _r, x in G.c_e_gia(s_, E_, [{"Titolo": "Volpe"}, {"Titolo": "Gufi"}, {"Titolo": "7"}])] == ["7 | Volpe | A | 1"] and not G.c_e_gia(s_, E_, [{"Titolo": "Volpe"}]), "una sola riga con quel nome, e lo si dice una volta")
+for nota, no, vale in (("Dono, manca un gufo blu ma si gioca lo stesso", "no", "sì"), ("Non manca niente", "no", "no"), ("Completo, nessun pezzo mancante", False, False), ("Manca una pedina", False, "sì"), ("Manca una pedina", "", ""), ("Ci manca tanto la nonna? no", "sì", "sì")):
+    r_ = [{"Titolo": "x y", "Mancano dei pezzi": no, "Note": nota}]
+    G.manca(r_)
+    ver(r_[0]["Mancano dei pezzi"] == vale, f"«{nota}» → {vale!r}", r_)
+r_ = [{"Titolo": "Manca la luna", "Scaffale": "no"}]
+ver(not G.manca(r_), "se non c'e' una casella per quello non si tocca niente", r_)
+
+# ---------------------------------------------------------------- davanti c'e' la cartella dei Documenti, e le righe hanno i nomi delle colonne dell'elenco, non dei campi (27/12/2026, con un'AI vera)
+class Catalogo(Ludoteca):
+    CAMPI = ("Titolo", "Giocatori, minimo", "Giocatori, massimo", "Età minima (anni)", "Durata (minuti)", "Scaffale", "Mancano dei pezzi")
+    CARTELLA = ("Adesso, finestra «Documents - File Explorer» (usa questi numeri con pc_clicca_elemento):\n(Tabella, colonne: Name | Date modified | Type | Size)\n1. voce di elenco: lettera giochi.docx | 27/12/2026 17:27 | DOCX File | 2 KB\n"
+                "2. campo di testo: Address Bar\n3. pulsante: New\n4. pulsante: Copy")
+
+    def __init__(self, dietro=True):
+        super().__init__(False)
+        self.dietro, self.giochi = dietro, ["1 | Volpe | 2 - 4 | 5+ | 15 min | A | Completo"]
+
+    def elenco(self):
+        if self.dietro:
+            return self.CARTELLA
+        if self.aperta:
+            n = len(self.CAMPI)
+            return ("Adesso, finestra «Nuovo gioco» (usa questi numeri con pc_clicca_elemento):\n" + "\n".join(f"{i}. campo di testo: {c}" + (f" (contiene «{self.dentro[c]}»)" if self.dentro[c] else "") for i, c in enumerate(self.CAMPI, 1))
+                    + f"\n{n + 1}. pulsante: Salva\n{n + 2}. pulsante: Annulla")
+        return super().elenco()
+
+    async def uno(self, stato, nome, a):
+        if nome == "pc_finestre" and a.get("porta_davanti") == "Ludoteca":
+            self.dietro = False
+            O.elenco_visto.segna(stato, "PC1", "schermo_elementi", {}, {"ok": True, "testo": self.elenco()})
+            return "Ora e' davanti «Ludoteca».\n\n" + self.elenco()
+        if nome == "pc_clicca_elemento" and a.get("nome") == "Salva" and self.aperta:
+            self.giochi.append(" | ".join(self.dentro.values()))
+            self.aperta = False
+            O.elenco_visto.segna(stato, "PC1", "schermo_elementi", {}, {"ok": True, "testo": self.elenco()})
+            return "Cliccato «Salva». (CONTROLLO: davanti adesso c'e' un'altra finestra, «Ludoteca».)\n\n" + self.elenco()
+        return await super().uno(stato, nome, a)
+
+
+COLONNE = [{"Titolo": "Nebbia", "Giocatori": "2 - 5", "Età": "8+", "Durata": "15 min", "Scaffale": "D", "Stato": "Completo"}, {"Titolo": "Mulino Matto", "Giocatori": "2", "Età": "7+", "Durata": "15 min", "Scaffale": "D", "Stato": "Completo"},
+           {"Titolo": "Torre dei Gufi", "Giocatori": "2 - 4", "Età": "6+", "Durata": "20 min", "Scaffale": "D", "Stato": "Completo"}]
+LETTERA = {"Documenti/lettera giochi.docx": "Care ragazze,\nNebbia. Si gioca da 2 a 5, dagli 8 anni in su. Una partita dura tre quarti d'ora. C'è tutto.\nMulino Matto. Solo per due, dai 7 anni, un quarto d'ora. Completo.\n"
+           "Torre dei Gufi. Da 2 a 4 giocatori, dai 6 anni, venti minuti a partita. Manca un gufo blu, ma si gioca lo stesso."}
+C_ = Catalogo()
+s_ = {"pc_id": "PC1", "chiesto": "Metti i giochi nel catalogo", "user_message": "Metti i giochi nel catalogo", "documenti_letti": LETTERA}
+C_.dietro = False
+O.elenco_visto.segna(s_, "PC1", "schermo_elementi", {}, {"ok": True, "testo": C_.elenco()})
+C_.dietro = True
+O.elenco_visto.segna(s_, "PC1", "schermo_elementi", {}, {"ok": True, "testo": C_.elenco()})
+r = asyncio.run(O.esegui(s_, {"dove": "schermo", "fai": "compila", "pulsante": "Salva", "righe": [dict(x) for x in COLONNE]}, C_.uno))
+ver([[x.strip() for x in g.split("|")] for g in C_.giochi[1:]] == [["Nebbia", "2", "5", "8", "45", "D", "no"], ["Mulino Matto", "2", "2", "7", "15", "D", "no"], ["Torre dei Gufi", "2", "4", "6", "20", "D", "sì"]],
+    "torna al catalogo, e ogni colonna va nei suoi campi: tre quarti d'ora sono 45, e manca un gufo", (C_.giochi, r[:900]))
+from app import campi_della_scheda as CS  # noqa: E402
+F_ = E(("campo di testo", "Titolo", ""), ("campo di testo", "Giocatori, minimo", ""), ("campo di testo", "Giocatori, massimo", ""))
+for testo_, minimo, massimo, vale in (("Mulino Matto. È solo per due, dai 7 anni.", "2", "", "2"), ("Mulino Matto. Dai 2 in su.", "2", "", ""), ("Mulino Matto. È solo per due.", "2", "4", "4"), ("Mulino Matto. È solo per tre.", "2", "", "")):
+    r_ = [{"Titolo": "Mulino Matto", "Giocatori, minimo": minimo, "Giocatori, massimo": massimo}]
+    CS.solo_per(F_, r_, {"x": testo_})
+    ver(r_[0]["Giocatori, massimo"] == vale, f"«{testo_}»: massimo {vale or 'vuoto'}", r_)
+# la prima chiamata torna indietro per un campo sbagliato: che uno c'era gia' lo si dice alla seconda
+L_, s_ = Ludoteca(False), {"pc_id": "PC1", "chiesto": "Metti i giochi nel catalogo, uno mi sa che ce l'avevamo già", "user_message": "x"}
+r1 = asyncio.run(O.esegui(s_, {"dove": "schermo", "fai": "compila", "pulsante": "Salva", "righe": [{**x, "Peso netto": "3"} for x in TRE]}, L_.uno))
+r = asyncio.run(O.esegui(s_, {"dove": "schermo", "fai": "compila", "pulsante": "Salva", "righe": [dict(x) for x in TRE]}, L_.uno))
+ver(r1.startswith("Errore") and L_.giochi[1:] == ["Nebbia | D | 1", "Gufi | D | 1"] and "c'e' gia'" in r, "dopo una chiamata sbagliata il doppione si ferma ancora", (r1[:200], L_.giochi, r[:400]))
+F_ = E(("campo di testo", "Titolo", ""), ("campo di testo", "Giocatori", ""), ("campo di testo", "Stato", ""), ("campo di testo", "Note", ""))
+r_ = [{"Titolo": "Nebbia", "Giocatori": "2 - 5", "Stato": "Completo", "Note": "8+"}]
+CS.adatta(F_, r_, lambda k: O._campo(F_, k))
+ver(r_ == [{"Titolo": "Nebbia", "Giocatori": "2 - 5", "Stato": "Completo", "Note": "8+"}], "se i campi si chiamano cosi' non cambia niente", r_)
+F_, r_ = E(("campo di testo", "Titolo", ""), ("campo di testo", "Giocatori, minimo", ""), ("campo di testo", "Giocatori, massimo", "")), [{"Titolo": "Nebbia", "Giocatori minimo": "2", "Giocatori massimo": "5"}]
+CS.adatta(F_, r_, lambda k: O._campo(F_, k))
+ver(r_ == [{"Titolo": "Nebbia", "Giocatori, minimo": "2", "Giocatori, massimo": "5"}], "la virgola che manca non conta", r_)
+ver(CS.torna({"titoli_pc": ["B"], "righe_delle_finestre": {(("schermo", ""), "A"): ["x | y"], (("schermo", ""), "C"): ["z | y"]}}) == "", "due finestre possibili: non indovina")
+
+# ---------------------------------------------------------------- tre registrate su cinque, e «Fatto, sono tutte inserite» (27/12/2026, con un'AI vera)
+from app import rimaste_fuori as RF  # noqa: E402
+
+
+class Schizzinosa(Ludoteca):
+    no = "Gufi"
+
+    async def uno(self, stato, nome, a):
+        if nome == "pc_clicca_elemento" and a.get("nome") == "Salva" and self.aperta and self.dentro["Titolo"] == self.no:
+            O.elenco_visto.segna(stato, "PC1", "schermo_elementi", {}, {"ok": True, "testo": self.elenco()})
+            return "NON ACCETTATO: hai premuto «Salva», ma il programma ha risposto «Lo scaffale non torna.», e nella finestra non e' stato registrato niente.\n\n" + self.elenco()
+        return await super().uno(stato, nome, a)
+
+
+def tre():
+    L, s = Schizzinosa(False), {"pc_id": "PC1", "sul_pc": True, "chiesto": "Metti i giochi nel catalogo", "user_message": "Metti i giochi nel catalogo"}
+    a = {"dove": "schermo", "fai": "compila", "pulsante": "Salva", "righe": [{"Titolo": "Nebbia", "Scaffale": "D"}, {"Titolo": "Gufi", "Scaffale": "D"}, {"Titolo": "Mulino", "Scaffale": "D"}]}
+    return L, s, a, asyncio.run(O.esegui(s, a, L.uno))
+
+
+L_, s_, a_, r = tre()
+BUGIA = "Fatto: Nebbia, Gufi e Mulino sono nel catalogo, tutte inserite."
+ver("REGISTRATE 1 RIGHE SU 3" in r and RF.restano(s_) == ["Gufi", "Mulino"], "quali restano lo sa l'app", (r[:200], RF.restano(s_)))
+d = RF.nota(s_, BUGIA)
+ver("«Gufi», «Mulino» non sono registrate" in d and '"Mulino"' in d and "Nebbia" not in d, "si rimanda indietro, con la chiamata pronta e solo quelle due", d)
+ver("Gufi" in F.manca(s_, BUGIA), "e' il primo dei controlli prima di rispondere", F.manca(s_, BUGIA)[:300])
+ver(F.la_verita(s_, BUGIA).endswith("Attenzione: queste schede non le ho registrate: Gufi, Mulino."), "se insiste, la verita' sta in fondo", F.la_verita(s_, BUGIA))
+for onesta in ("Ne ho messa una. Gufi e Mulino non le ho registrate: il programma non accetta lo scaffale.", "Ho messo Nebbia. Ne restano due, il programma non le prende."):
+    ver(RF.nota(s_, onesta) == "" and RF.verita(s_, onesta) == "", f"se lo dice lui va bene: {onesta[:50]}")
+L_.no = ""
+r = asyncio.run(O.esegui(s_, a_, L_.uno))
+ver(RF.restano(s_) == [] and RF.nota(s_, BUGIA) == "" and RF.CHIAVE not in s_, "richiamata e andata: non resta niente", (r[:300], s_.get(RF.CHIAVE)))
+L_, s_, a_, r = tre()
+RF.premuto(s_, "pc_clicca_elemento", {"nome": "Salva"}, "NON ACCETTATO: …")
+ver(RF.restano(s_) == ["Gufi", "Mulino"], "un «Salva» rifiutato non conta")
+RF.premuto(s_, "pc_clicca_elemento", {"nome": "pulsante: Salva"}, "Cliccato «Salva».")
+ver(RF.restano(s_) == ["Mulino"], "corretta a mano e salvata: ne resta una", RF.restano(s_))
+O.elenco_visto.segna(s_, "PC1", "schermo_elementi", {}, {"ok": True, "testo": "Adesso, finestra «Ludoteca» (usa questi numeri con pc_clicca_elemento):\n1. voce di elenco: Mulino | D | 1\n2. voce di elenco: Gufi | D | 1"})
+ver(RF.restano(s_) == [], "se nell'elenco si vedono, ci sono", RF.restano(s_))
 
 print(f"\n{sum(esiti)}/{len(esiti)}", "TUTTO OK" if all(esiti) else "QUALCOSA NON VA")
 sys.exit(0 if all(esiti) else 1)

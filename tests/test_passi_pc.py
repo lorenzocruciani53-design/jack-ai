@@ -302,6 +302,10 @@ def due_(passi, risposte):
 
 f_, d_ = due_([{"fai": "clicca", "nome": "Zona"}, {"fai": "scegli", "nome": "Zona", "testo": "Zona B"}, {"fai": "scrivi", "nome": "Targa", "testo": "GU 482 KL"}], {"Zona": [_TENDINA, "Scelto «Zona B» in «Zona»."]})
 ver([x[1] for x in f_] == ["Zona", "Zona", "Targa"] and d_.startswith("FATTI 3 GESTI SU 3") and "non serviva" in d_, "«clicca Zona» e poi «scegli Zona B»: si va avanti", (f_, d_))
+f_, d_ = due_([{"fai": "clicca", "nome": "Avanti"}, {"fai": "compila", "voci": [{"Nome": "Lidia"}]}], {"Avanti": "Aperta la pagina dopo."})
+ver([x[1] for x in f_] == ["Avanti"] and "Ho premuto solo «Avanti»" in d_ and "compila" in d_, "«Avanti» giusto e il resto no: va avanti, e fa vedere i campi veri (27/12/2026)", (f_, d_))
+f_, d_ = due_([{"fai": "clicca", "nome": "Prenota"}, {"fai": "compila", "voci": []}], {})
+ver(not f_ and d_.startswith("Errore: non capisco"), "un altro pulsante no: non fa niente", (f_, d_))
 f_, d_ = due_([{"fai": "clicca", "nome": "3. menu a tendina: Zona"}, {"fai": "scegli", "nome": "Zona", "testo": "Zona B"}], {"3. menu a tendina: Zona": _TENDINA})
 ver(len(f_) == 2 and d_.startswith("FATTI 2"), "anche se il nome e' la riga dell'elenco", (f_, d_))
 f_, d_ = due_([{"fai": "clicca", "nome": "Zona"}, {"fai": "scrivi", "nome": "Targa", "testo": "GU 482 KL"}], {"Zona": _TENDINA})
@@ -468,6 +472,39 @@ f_, d_ = sul_treno([OTTO[0]], davanti_(pagina_(PASQUETTA)))
 ver(not f_ and PASQUETTA in d_ and not _G.fallito("pc_passi", d_), "una fila di un gesto solo: si dice che cosa c'e' gia'", (f_, d_))
 f_, d_ = sul_treno([OTTO[0], {"fai": "clicca", "nome": "Dove salite"}], davanti_(pagina_(PASQUETTA), toccati_pc={"dove salite"}))
 ver(not f_ and d_.startswith("FATTI 2") and "non e' cambiato niente" in d_, "due tendine gia' a posto e basta: niente da fare, e si dice", (f_, d_))
+
+# ---------------------------------------------------------------- «scegli 3» nella voce 6, che e' una tendina (27/12/2026, con un'AI vera: venti domande per «In quanti siete?»)
+MENU_ = "1. link: La camminata\n2. link: I percorsi\n3. link: Quote e sconti\n4. link: Regolamento\n5. link: Iscriviti"
+CASA_ = "Browser di Jack, mano 1: «Camminata» (https://camminata.test/). Usa questi numeri con pc_browser_clicca (mano 1):\n" + MENU_
+MODULO_ = "Browser di Jack, mano 1: «Camminata» (https://camminata.test/iscriviti). Usa questi numeri con pc_browser_clicca (mano 1):\n" + MENU_ + "\n6. menu a tendina: In quanti siete? (contiene «1») (si sceglie tra: 2, 3, 4, 5, 6, 7, 8)\n7. pulsante: Avanti"
+st, f_ = davanti_(CASA_), []
+
+
+async def uno_c(stato, nome, a):
+    f_.append((nome, a.get("nome"), a.get("testo")))
+    if a.get("nome") == "Iscriviti":
+        nuovo = davanti_(MODULO_)
+        stato["elenchi_pc"], stato["scelte_pc"] = nuovo["elenchi_pc"], nuovo["scelte_pc"]
+    return MODULO_
+d_ = _io.run(_P.esegui(st, {"dove": "browser", "passi": [{"fai": "clicca", "nome": "Iscriviti", "numero": 5}, {"fai": "scegli", "nome": "3", "numero": 6}, {"fai": "clicca", "nome": "Avanti", "numero": 7}]}, uno_c))
+ver([x[1:] for x in f_] == [("Iscriviti", None), ("In quanti siete?", "3"), ("Avanti", None)], "la voce si sceglie nel menu della pagina appena aperta", (f_, d_))
+st = davanti_(MODULO_)
+ver(_E.intendi(st, "pc_browser_clicca", {"mano": 1, "nome": "3", "numero": 6}) == ("pc_browser_scrivi", {"mano": 1, "nome": "In quanti siete?", "numero": 6, "testo": "3"}), "anche da solo", _E.intendi(st, "pc_browser_clicca", {"mano": 1, "nome": "3", "numero": 6}))
+ver(_E.intendi(st, "pc_browser_clicca", {"mano": 1, "nome": "3"})[1].get("nome") == "Quote e sconti", "«3» senza la voce resta la voce 3 dell'elenco", _E.intendi(st, "pc_browser_clicca", {"mano": 1, "nome": "3"}))
+ver(_E.intendi(st, "pc_browser_clicca", {"mano": 1, "nome": "9", "numero": 6})[0] == "pc_browser_clicca", "una voce che non c'e' non si sceglie")
+
+ver(_E.intendi(davanti_(MODULO_), "pc_browser_clicca", {"mano": 1, "nome": "In quanti siete?", "numero": 6, "spiegazione": "Sceglie 3 dalla tendina"})[1].get("testo") == "3", "«sceglie 3 dalla tendina»: la sceglie", _E.intendi(davanti_(MODULO_), "pc_browser_clicca", {"mano": 1, "nome": "In quanti siete?", "numero": 6, "spiegazione": "Sceglie 3 dalla tendina"}))
+ver(_E.intendi(davanti_(MODULO_), "pc_browser_clicca", {"mano": 1, "nome": "In quanti siete?", "numero": 6, "spiegazione": "Scelgo fra 2 e 3"})[0] == "pc_browser_clicca", "due voci nominate: non si indovina")
+
+# «clicca 13, Cerca un titolo», «scrivi 13», senza il nome: e' lo stesso campo, anche se i numeri intanto sono cambiati (27/12/2026)
+import asyncio as _aio  # noqa: E402
+from app import passi_pc as _P  # noqa: E402
+_visti = []
+async def _uno_(_stato, nome_, a_):
+    _visti.append((nome_, a_.get("nome")))
+    return "Fatto. (CONTROLLO: il campo «Cerca un titolo» ora contiene «Gufi».)"
+_aio.run(_P.esegui({"pc_id": "PC1", "chiesto": "cerca i gufi"}, {"dove": "schermo", "passi": [{"fai": "clicca", "nome": "Cerca un titolo", "numero": 13}, {"fai": "scrivi", "testo": "Gufi", "numero": 13, "invio": True}]}, _uno_))
+ver(("pc_scrivi_testo", "Cerca un titolo") in _visti, "chi scrive col solo numero, dopo averci cliccato, scrive in quel campo", _visti)
 
 print(f"\n{sum(esiti)}/{len(esiti)}")
 sys.exit(0 if all(esiti) else 1)

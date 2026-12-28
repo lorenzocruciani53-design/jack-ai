@@ -102,4 +102,11 @@ for chiesto, si in (("Poi mi servono due documenti, lasciali nella stessa cartel
 ver(D.titoli("Mi servono due documenti: uno col programma della festa e uno con la lista degli invitati.") == ["Programma della festa", "Lista degli invitati"], "i titoli", D.titoli("Mi servono due documenti: uno col programma della festa e uno con la lista degli invitati."))
 for storto in ({"azione": "cambia_testo"}, {"azione": "cambia_testo", "file": [None]}, {"azione": "foglio", "che": None, "file": 3}, {}):
     ver(isinstance(D.fermo(stato(VIAGGIO), str(storto.get("azione")), storto), str), f"dati storti: {storto}")
+# il documento da cui leggere, mentre si riempie un programma (27/12/2026, con un'AI vera: ha scritto dentro alla lettera di chi aveva regalato i giochi)
+GIOCHI = "Una mamma ci ha regalato cinque giochi e nei Documenti c'è la lettera dove ha scritto com'è fatto ognuno. Me li metti nel catalogo? È il programma che ho aperto."
+CAMBIO = {"azione": "cambia_testo", "file": "Documenti/lettera giochi.docx", "cerca": "Il gufo", "testo": "Il gufo, scaffale D"}
+r = D.fermo(stato(GIOCHI), "cambia_testo", CAMBIO)
+ver(r.startswith("NON CAMBIATO") and "pc_ognuno" in r, "la lettera resta com'e'", r)
+for t in (GIOCHI + " E nella lettera correggi il nome della mamma.", "Nel file lettera giochi.docx sostituisci gufo con civetta", "Nei Documenti c'è la lettera: metti Ada al posto di Eva"):
+    ver(D.fermo(stato(t), "cambia_testo", CAMBIO) == "", f"si puo': {t[-50:]}")
 fine()

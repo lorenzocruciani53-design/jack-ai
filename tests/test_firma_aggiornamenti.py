@@ -178,6 +178,23 @@ for perche, w, m, manca in (
 esito, _ = giro([pubblicato("Jack.exe", exe)], mac_pubblicati(VECCHIA))
 ver(esito == 1 and set(spinti) == {"ramo", fa.FLUSSO, "Jack.exe.firma", "versione.txt"},
     "Mac: la versione scritta accanto non e' quella del pacchetto (GitHub sta pubblicando): si aspetta", set(spinti))
+# ------------------------------------------------------------------ la versione accanto rimasta indietro (27/12/2026)
+tutti_mac = mac_pubblicati() + [pubblicato(n, v) for n, v in firme.items() if "Mac" in n]  # la scena qui sopra li aveva cambiati
+for quando, dentro, si_firma, cosa in (("2026-01-01T00:00:00Z", BUONA, True, "fermo da tempo: si firma con la versione vera"),
+                                       ("2099-01-01T00:00:00Z", BUONA, False, "appena arrivato: si aspetta"),
+                                       ("", BUONA, False, "non si sa da quando: si aspetta"),
+                                       ("2026-01-01T00:00:00Z", ESTRANEA, False, "fermo, ma compilato da un codice che non e' in main: mai")):
+    accanto = programma(dentro)
+    esito, _ = giro([{**pubblicato("Jack.exe", accanto), "updated_at": quando}, pubblicato("Jack.exe.firma", firme["Jack.exe.firma"]),
+                     pubblicato("versione.txt", VECCHIA.encode())], tutti_mac)
+    ver((esito == 0 and spinti.get("versione.txt") == dentro.encode() and accetta("Jack.exe", accanto, dentro)) if si_firma else
+        (esito == 1 and not spinti), f"accanto a Jack.exe la versione di prima, {cosa}", esito, set(spinti))
+vero_git = fa.git
+fa.git = lambda *a, **k: (_ for _ in ()).throw(subprocess.CalledProcessError(1, "git")) if a[0] == "merge-base" and a[2] == VECCHIA else vero_git(*a, **k)
+esito, _ = giro([{**pubblicato("Jack.exe", exe), "updated_at": "2026-01-01T00:00:00Z"}, pubblicato("versione.txt", VECCHIA.encode())], tutti_mac)
+ver(esito == 1 and not spinti, "la versione scritta accanto e' piu' nuova di quella dentro: non si torna indietro", esito, set(spinti))
+fa.git = vero_git
+
 nuovo = pubblicato("Jack.exe", exe)
 in_arrivo.add(nuovo["browser_download_url"])
 esito, _ = giro([nuovo], mac_pubblicati())

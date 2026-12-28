@@ -18,7 +18,7 @@ import json
 import re
 import unicodedata
 
-from . import come_nel_foglio, conoscenti, conti_giusti, dagli_appunti, dato_rimasto, elenco_visto, estranei, fine_lavoro, nessuno_fuori, numero_detto, pc_pagina, quando_detto, scheda_di_chi
+from . import alle_italiano, come_nel_foglio, conoscenti, conti_giusti, dagli_appunti, dato_rimasto, elenco_visto, estranei, fine_lavoro, nessuno_fuori, numero_detto, pc_pagina, quando_detto, scheda_di_chi
 from .quale_riga import liscio
 
 _I = re.IGNORECASE
@@ -458,7 +458,7 @@ def leggi(testo: str, documento: str, campi: list[dict], elenco: dict, oggi: dat
 
 def _solo_quelli(chiesto: str, casella: str) -> bool:
     """«quelli urgenti segnali come urgenti»: quali sono lo dicono le righe. «Segnali tutti urgenti» no."""
-    t = liscio(chiesto[:4000])
+    t = alle_italiano.senza(liscio(chiesto[:4000]))
     radici = [re.escape(w[:5]) for w in re.findall(r"[^\W\d_]{4,}", liscio(casella)) if w not in _LEGA]
     return any(re.search(rf"\b(?:quell[ei]|quei|quegli|chi|se|dove|quando|those|the|ones|if|where|when|die|wenn|ceux|celles|si|los|las|os|as)\b[^.;!?\n]{{0,30}}\b{w}", t)
                and not re.search(rf"\b(?:tutt[iaeo]|all|every\w{{0,4}}|alle|tous|toutes|todos|todas)\b[^.;!?\n]{{0,25}}\b{w}", t) for w in radici)

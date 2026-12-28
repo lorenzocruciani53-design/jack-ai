@@ -12,7 +12,7 @@ from __future__ import annotations
 import json
 import re
 
-from . import nomi_da_esempio, scritte_foto
+from . import alle_italiano, nomi_da_esempio, scritte_foto
 from .quale_riga import liscio
 
 QUANTI, _TESTO, _SI = 12, 6000, re.IGNORECASE
@@ -36,7 +36,7 @@ _CIFRE = dict(zip("due tre quattro cinque sei sette otto nove dieci undici dodic
 _PRIMA_O_DOPO = re.compile(r"\b(?:prima di tutt[iae]|per prim[oaie]|prima possibile|al pi[uù] presto|pi[uù] (?:vicin|vecchi|recent|nuov|antic|lontan)\w*|scad\w+ (?:per )?prim[ao]|(?:l['’])?ultim[oaie]|soonest|earliest|latest|oldest|newest|most recent|first|"
                            r"(?:am )?frühest\w*|spätest\w*|neuest\w*|ältest\w*|zuerst|l[ea] plus (?:tôt|récente?|ancienne?|proche)|en premier|cuanto antes|m[áa]s (?:reciente|antigu\w*|pronto|cercan\w*)|primero|mais (?:cedo|recente|antig\w*|próxim\w*)|primeiro)\b", _SI)
 _SUBITO = re.compile(r"\b(?:subito|immediata(?:mente)?|immediately|right away|sofort|immédiat\w*|tout de suite|inmediat\w*|imediat\w*)\b", _SI)
-_LEGGIBILI = ("txt", "md", "rtf", "doc", "docx", "docm", "odt", "pdf", "csv", "xls", "xlsx", "xlsm", "ods", "html", "htm", "eml")
+_LEGGIBILI = ("txt", "md", "rtf", "doc", "docx", "docm", "odt", "pdf", "csv", "xls", "xlsx", "xlsm", "ods", "html", "htm", "eml", "xml")
 _UN_LETTO = re.compile(r"^«([^»\n]{1,300}\.\w{1,5})»(?: \[[^\n]{0,300}\])?\n", re.MULTILINE)
 _CODE = re.compile(r"\n\n(?:\(Testo scritto da altri|NON letti \d|\(Dall'app)")   # sotto al testo ci sono le note di Jack: ripetono le righe private, e non le ha scritte l'utente
 
@@ -256,10 +256,18 @@ def mancano(stato: dict, chiesto, scritto: str) -> str:
     insieme = _senza_riassunti(list({t: (d, t) for d, t in max(per_cartella.values(), key=len, default=[])}.values()))   # lo stesso documento letto due volte conta una volta
     if not 3 <= len(insieme) <= QUANTI or not isinstance(scritto, str) or len(scritto) < 20 or not _TABELLA.search(c):
         return ""
-    if not _TUTTI.search(c) and not any(_CIFRE.get(p) == len(insieme) or p == str(len(insieme)) for p in re.findall(r"\w+", c.lower())):
+    if not _TUTTI.search(alle_italiano.senza(c)) and not any(_CIFRE.get(p) == len(insieme) or p == str(len(insieme)) for p in re.findall(r"\w+", c.lower())):
         return ""
-    piatto, cifre, fuori, visti = liscio(scritto), re.sub(r"\D", "", scritto), [], 0
+    # nel foglio «2030-10-09», nel documento «09/10/2030»: diceva che due attestati mancavano, e c'erano. Il foglio finito e' stato rifatto cinque volte (27/12/2026)
+    girate = " ".join(f"{m[3]}/{m[2]}/{m[1]}" for m in re.finditer(r"(?<!\d)((?:19|20)\d\d)-(\d\d)-(\d\d)(?!\d)", scritto[:200_000])) + " " + " ".join(
+        f"{m[3]}-{m[2]:0>2}-{m[1]:0>2}" for m in re.finditer(r"(?<!\d)(\d{1,2})[/.](\d{1,2})[/.]((?:19|20)\d\d)(?!\d)", scritto[:200_000]))
+    piatto, cifre, fuori, visti = liscio(scritto), re.sub(r"[^\d;]", "", scritto + ";" + girate), [], 0
+    teste = {d: liscio(re.split(r"\s[-–—|:]\s", next((r.strip() for r in t.splitlines() if r.strip()), "")[:200])[0]).strip() for d, t in insieme}
     for dove, testo in insieme:
+        # tre resoconti dello stesso negozio, e nel foglio una riga per negozio, coi totali giusti: glielo faceva rifare una riga per documento (AI vera, 27/12/2026)
+        if len(testa := teste[dove].split()) >= 2 and 1 < sum(t == teste[dove] for t in teste.values()) < len(insieme) and re.search(rf"(?<!\w){re.escape(teste[dove])}(?!\w)", piatto):
+            visti += 1
+            continue
         numeri, nomi = _segni(testo, [t for d, t in insieme if d != dove])
         if not numeri and not nomi:
             continue

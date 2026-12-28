@@ -14,7 +14,7 @@ import re
 
 from . import tabelle_scritte
 
-_DI_TESTO = frozenset(("word", "docx", "doc", "pdf", "testo", "txt", "text", "md", "markdown", "odt", "rtf"))
+_DI_TESTO = frozenset(("word", "docx", "doc", "documento", "pdf", "testo", "txt", "text", "md", "markdown", "odt", "rtf"))
 _NOMI_DEI_CAMPI = frozenset("titolo testo sezioni tabella title text content contenuto sections heading body paragrafo paragraph null none".split())
 
 
@@ -37,9 +37,21 @@ def tieni(stato: dict, argomenti: dict) -> None:
         stato["lettera_fermata"] = copy.deepcopy(argomenti)
 
 
+def _e_lei(tenuta: dict, adesso: dict) -> bool:
+    """La stessa lettera: lo stesso titolo, o quasi tutte le sue parole."""
+    titoli = [" ".join(str(x.get("titolo") or "").lower().split()) for x in (tenuta, adesso)]
+    if titoli[0] and titoli[0] == titoli[1]:
+        return True
+    prima, ora = (set(re.findall(r"[^\W\d_]{4,}", " ".join(str(p.get("testo") or "")[:20_000] for p in tabelle_scritte.parti(x.get("sezioni"))[:400]).lower())) for x in (tenuta, adesso))
+    return len(prima) > 5 and len(prima & ora) * 2 >= len(prima)
+
+
 def al_posto(stato: dict, argomenti: dict) -> tuple[dict, str, str]:
     """(gli argomenti, la nota per l'AI, perche' non si crea). Se non e' vuoto, tutto com'era."""
     if not vuoto(argomenti):
+        tenuta = stato.get("lettera_fermata")   # la stessa lettera, rifatta e che dice qualcosa: quella tenuta da parte non serve piu'. Restava li', e tornava al posto di un documento chiesto dopo (27/12/2026). Un cartello creato in mezzo non la tocca
+        if isinstance(tenuta, dict) and isinstance(argomenti, dict) and _formato(argomenti) in _DI_TESTO and _e_lei(tenuta, argomenti):
+            stato.pop("lettera_fermata", None)
         return argomenti, "", ""
     prima = stato.pop("lettera_fermata", None)
     if isinstance(prima, dict) and _formato(prima) in _DI_TESTO:

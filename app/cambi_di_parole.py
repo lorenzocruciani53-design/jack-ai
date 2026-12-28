@@ -47,12 +47,23 @@ _DI_QUANTO = re.compile(
 _PAROLA_CON_PAROLA = re.compile(r"\b(?:sostitui\w*|rimpiazz\w*|al posto d\w+|invece d\w+|la (?:parola|scritta)|rinomin\w*|cambia(?:re|mi)?\s+[«\"“'][^»\"”'\n]{1,80}[»\"”']|replace|instead of|the word|ersetz\w*|statt|remplac\w*|au lieu|reemplaz\w*|en lugar)\b", _I)
 
 
-def numeri(chiesto, a: dict) -> str:
-    """Il rifiuto per un cambio di sole parole quando l'utente ha chiesto di cambiare dei numeri. "" = si puo' fare."""
+# «Piu' di 600 euro al mese non puo' spendere»: e' un tetto, non un prezzo da cambiare. Fermava la firma da mettere in una lettera (27/12/2026)
+_UN_LIMITE = re.compile(r"\b(?:piu|meno|more|less|mehr|weniger)\s{1,3}(?:di|che|than|als)\b", _I)
+
+
+def _da_cambiare(t: str):
+    """Il primo punto in cui chiede di cambiare dei numeri, o None."""
+    return next((m for m in _DI_QUANTO.finditer(t) if not (re.match(r"(?:piu|meno|more|less|mehr|weniger)\b", m[0], _I) and _UN_LIMITE.match(m[0]))), None)
+
+
+def numeri(chiesto, a: dict, nuovi=()) -> str:
+    """Il rifiuto per un cambio di sole parole quando l'utente ha chiesto di cambiare dei numeri. "" = si puo' fare. nuovi: i documenti nati in questa richiesta, che si finiscono come si vuole."""
+    if _file(a) in {re.split(r"[\\/]", str(n))[-1].strip().lower() for n in nuovi if n}:
+        return ""
     if not isinstance(chiesto, str) or re.search(r"\d", f"{a.get('cerca')}{a.get('testo')}"):
         return ""
     t = liscio(chiesto[:4000])
-    m = _DI_QUANTO.search(t)
+    m = _da_cambiare(t)
     if not m or _PAROLA_CON_PAROLA.search(t):
         return ""
     cerca, nuovo = _pari(a.get("cerca")), _pari(a.get("testo"))

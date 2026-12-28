@@ -1230,9 +1230,9 @@ def _da_spuntare(r: dict, elementi: list[dict]) -> bool:
             and not any(e.get("t") == "casella" and pc_pagina.acceso(e) for e in elementi))
 
 
-def _leggi_pagina(m: dict, cerca: str = "", riquadri: list | None = None) -> dict:
+def _leggi_pagina(m: dict, cerca: str = "", riquadri: list | None = None, sopra: bool = False) -> dict:
     """Pulsanti, campi e avvisi della pagina e dei suoi riquadri. «dove» dice in quale riquadro sta ognuno."""
-    quali = {"cerca": cerca, **({"tutta": True} if m.get("guidata") else {})}   # la guida legge la pagina intera
+    quali = {"cerca": cerca, **({"tutta": True} if m.get("guidata") else {"sopra": True} if sopra else {})}   # la guida legge la pagina intera
     dati, robot = _js(m, chiama("elementi", quali)) or {}, []   # robot: per ogni «non sono un robot» della pagina il suo riquadro, o None se non c'e' niente da fare
     dati["elementi"], dati["riquadri"] = list(dati.get("elementi") or []), []
     alto, largo = float(dati.get("H") or 0) or 1e9, float(dati.get("W") or 0) or 1e9
@@ -1509,9 +1509,9 @@ def _vista(m: dict) -> list[dict]:
     return (m.get("vista") or {}).get("elementi") or []
 
 
-def _elenco(m: dict, cerca: str = "", dopo: bool = False, note: str = "", parole=()) -> str:
-    dati = _leggi_pagina(m, cerca)
-    if not cerca.strip():
+def _elenco(m: dict, cerca: str = "", dopo: bool = False, note: str = "", parole=(), sopra: bool = False) -> str:
+    dati = _leggi_pagina(m, cerca, sopra=sopra)   # sopra: anche quello che scorrendo e' uscito dalla cima, le prime due persone di un modulo per tre (27/12/2026)
+    if not cerca.strip() and not sopra:
         m["vista"] = dati
     elif not dati.get("elementi"):   # «orario» dove c'e' scritto «Orari», «data o biglietti»
         for altra in pc_pagina.altre_parole(cerca)[:4]:
@@ -1612,7 +1612,7 @@ def _segue_scheda(m: dict, gia: int, di_prima: str = "") -> str:
     """Il clic ha aperto una scheda nuova: si lavora in quella, e si ricorda da dove si veniva. di_prima: l'indirizzo della pagina quando si e' premuto."""
     cdp, mie = _STATO["cdp"], {m["target"], *(d[0] for d in m["dietro"])}
     nuove = [n for n in cdp.nate[gia:] if n["di"] in mie and n["target"] not in cdp.chiuse]
-    if not nuove and m.get("dove") and (nata := pannello.figlia(m["target"], (m["sospeso"] or {}).get("quando", 0))):  # nel pannello lo sa la finestra
+    if not nuove and m.get("dove") and (nata := m.pop("nata", "") or pannello.figlia(m["target"], (m["sospeso"] or {}).get("quando", 0))):  # nel pannello lo sa la finestra
         nuove = [{"target": nata}]
     if nuove and di_prima:
         nuove = _senza_pubblicita(m, nuove, di_prima)
@@ -1685,9 +1685,32 @@ def _fai(m: dict, nome: str, a: dict, gesto, secondi: float = ATTESA_GESTO) -> d
     altro = gesto() or {}
     _assesta(m, secondi, segni["inizio"], float(altro.get("almeno") or 0))
     if not any(altro.get(k) for k in ("niente", "note", "cambiato")) and _ancora_niente(m, segni, 0):
-        if not _ancora_niente(m, segni):
+        if not _ancora_niente(m, segni) or nome == "clicca" and not altro.get("gia") and _dal_suo_indirizzo(m, a, segni["prima"]):
             _assesta(m, secondi, segni["inizio"])
     return _com_e_andata(m, nome, a, segni, altro)
+
+
+def _dal_suo_indirizzo(m: dict, a: dict, prima: dict) -> bool:
+    """Il clic su un link non ha mosso niente (la pagina era appena nata, o lo copriva qualcosa di invisibile): se porta a un'altra pagina dello stesso sito la si apre dal suo indirizzo (27/12/2026: «Quote e sconti»
+    premuto a vuoto, e un'AI vera e' andata avanti coi tasti). Mai per quello che manda, compra o elimina, ne' per un file."""
+    e = a.get("_elemento") or {}
+    va, qui = str(e.get("va") or ""), str(prima.get("url") or "")
+    if e.get("fuori"):   # si apre in un'altra scheda: aprirlo anche qui porta via la pagina da cui si veniva
+        return False
+    if e.get("t") != "link" or e.get("dove") or a.get("doppio") or str(a.get("tasto") or "").lower().startswith("destr") or not 8 < len(va) < 200 or "spent" in str(e.get("s") or ""):
+        return False
+    dove, ora = urlsplit(va), urlsplit(qui)
+    if (dove.scheme, dove.netloc) != (ora.scheme, ora.netloc) or (dove.path, dove.query) == (ora.path, ora.query) or re.search(r"\.(?!html?$|php$|aspx?$|jsp$)[a-z0-9]{2,5}$", dove.path.lower()) or \
+            _MAI_DA_SOLO.search(f"{e.get('n') or ''} {dove.path} {dove.query}"):
+        return False
+    if m.get("dove") and (nata := pannello.figlia(m["target"], (m["sospeso"] or {}).get("quando", 0))):   # la finestra di Jack lo dice una volta sola: si tiene da parte per _segue_scheda
+        m["nata"] = nata
+        return False
+    return not _cdp("Page.navigate", {"url": va}, m["sessione"], 40).get("errorText")
+
+
+_MAI_DA_SOLO = re.compile(r"(?i)pag(?:a|amento)\b|\bpay|checkout|compra|acquist|\bbuy|ordin[ae]\b|\border|conferm|confirm|invia|\bsend|elimin|delete|remov|rimuov|cancel|annull|disdi|logout|log-out|esci\b|sign-?out|unsubscribe|disiscri|kauf|bezahl|lösch|abmeld|"
+                         r"achet|payer|supprim|déconn|elimin|borrar|pagar|salir|excluir|sair")
 
 
 def _novita(m: dict, riquadri: list) -> dict:
@@ -2670,6 +2693,55 @@ def _carica_file(m: dict, a: dict, e: dict | None) -> dict:
     return _fai(m, "scrivi", a, gesto, ATTESA_PAGINA)
 
 
+MASSIMO_PASSI = 60
+
+
+def _coi_passi(m: dict, a: dict, e: dict, testo: str) -> dict:
+    """«4» in «Adulti − 2 +»: preme il suo «+» quante volte serve, guardando il numero ogni volta. Se si ferma prima, dice dove e' arrivato."""
+    chi, dove = str(e.get("n") or "")[:50], e.get("dove")
+    detto = re.fullmatch(r"\D{0,3}(\d{1,3})(?:\s+[^\W\d_]{2,14})?", testo.strip())
+    if not detto:
+        raise ErroreBrowser(f"«{chi}» è un numero che si cambia coi suoi «+» e «−»: rifai pc_browser_scrivi, e in «testo» metti solo il numero.")
+    voluto = int(detto[1])
+    a["_elemento"] = e
+    _niente_cookie(m)
+    quanti = lambda: _js(m, chiama("quanti", int(e.get("i") or 0)), 10, dove)  # noqa: E731
+    segno = cornice.passo(cornice.dice("Scrivo «{}»", str(voluto)), dove=m["etichetta"])
+
+    def gesto() -> dict:
+        ora = quanti()
+        if ora is None:
+            raise _non_c_e_piu(m, chi, "La pagina è cambiata e quel numero non c'è più.")
+        for _ in range(MASSIMO_PASSI):
+            if ora == voluto:
+                break
+            su = voluto > ora
+            try:
+                info = _raggiungi(m, {**e, "i": e["pm"][0 if su else 1], "n": ""}, per_scrivere=True)
+            except ErroreBrowser as exc:
+                if "è spento" in str(exc):
+                    break
+                raise
+            with m["fermo"]:
+                _punta(m, info["x"], info["y"])
+                _clic(m, info["x"], info["y"])
+            dopo = ora
+            for _attesa in range(12):
+                time.sleep(0.08)
+                if (dopo := quanti()) != ora:
+                    break
+            if dopo is None or dopo == ora or (dopo > ora) != su or (dopo > voluto) == su and dopo != voluto:   # non si muove, va dall'altra parte, o salta il numero voluto
+                ora = dopo
+                break
+            ora = dopo
+        if ora == voluto:
+            return {"note": [f"il campo contiene «{ora}»"]}
+        return {"note": [f"ATTENZIONE: «{chi}» adesso è a «{ora}», non a «{voluto}»: il sito non va oltre" if ora is not None else f"ATTENZIONE: non si legge più a che numero è «{chi}»: rileggi la pagina"]}
+    esito = _fai(m, "scrivi", a, gesto)
+    cornice.esito(segno, 2 if esito["riscontro"]["a_vuoto"] else 1)
+    return esito
+
+
 def _scrivi(m: dict, a: dict) -> dict:
     testo, pag = str(a.get("testo") or ""), _STATO["cdp"].pagina(m["sessione"])
     if pag["domanda"]:
@@ -2689,6 +2761,8 @@ def _scrivi(m: dict, a: dict) -> dict:
         return _clicca(m, _solo_clic(a, voce["n"], voluto is not False))
     if a.get("file"):
         return _carica_file(m, a, e)
+    if e and e.get("pm") and testo.strip():
+        return _coi_passi(m, a, e, testo)
     if e and e.get("t") == "link" and e.get("va"):   # per scrivere si clicca: qui si cambierebbe pagina, e il modulo andrebbe perso
         campi = [f"{n}. «{str(x.get('n') or 'senza nome')[:40]}»" for n, x in _mostrati(m).items() if x.get("t") in _SI_SCRIVE][:12]
         raise ErroreBrowser(f"«{str(e.get('n') or '')[:60]}» è un link, non un campo: non ho scritto e non ho cliccato niente." + (f" I campi di questa pagina: {', '.join(campi)}." if campi else ""))
@@ -3193,7 +3267,7 @@ def _azione(nome: str, m: dict, a: dict) -> dict:
     if nome == "elementi":
         cookie = _niente_cookie(m)
         pronti = [*([cookie] if cookie else []), *(_detto_scarico(s) for s in list(_STATO["cdp"].scaricati.values()) if s["stato"] != "inProgress" and not s.get("detto"))]
-        elenco = _elenco(m, str(a.get("cerca") or ""), note=f"({'; '.join(pronti)})" if pronti else "", parole=a.get("parole") or ())
+        elenco = _elenco(m, str(a.get("cerca") or ""), note=f"({'; '.join(pronti)})" if pronti else "", parole=a.get("parole") or (), sopra=bool(a.get("tutta")))
         # Solo i pulsanti non dicono com'e' andata: «Prenotazione ricevuta» non e' un pulsante (24/12/2026).
         return {"ok": True, "testo": elenco + (_si_legge(m, m["vista"], a, se_nuovo=True) if not str(a.get("cerca") or "").strip() else "")}
     if nome == "guarda":

@@ -14,7 +14,7 @@ import json
 import re
 import secrets
 
-from . import apre_e_sceglie, elenco_visto, estranei, fine_lavoro, pc_pagina, ragionamento, strumento_giusto
+from . import apre_e_sceglie, durate, elenco_visto, estranei, fine_lavoro, pc_pagina, ragionamento, strumento_giusto
 
 NOME = "pc_passi"
 MASSIMO = 20
@@ -50,6 +50,7 @@ _ALTRE_CHIAVI = {"text": "testo", "valore": "testo", "value": "testo", "contenut
 _OVUNQUE = ("al_posto_di", "finestra", "salva")   # una parola cambiata in tutto il testo aperto (parole_aperte.py): valgono solo con «al_posto_di»
 _NON_IN_UNA_PAGINA = "«al_posto_di» vale solo per un testo aperto in un programma del computer (dove = schermo), non per una pagina"   # lo legge solo l'AI
 _NOTE = dict.fromkeys((*_CHIAVI, "fai", "azione", "cosa", "url", "al_posto_di"))
+_ASPETTATO = re.compile(r"[ ;.,]{0,3}«[^»\n]{0,200}», che ti aspettavi, NON si vede(?:: guarda cosa c'e' adesso prima del prossimo passo)?(?:, e se sei nel posto sbagliato torna indietro \(esc\) e prova un'altra strada)?")
 # «NON si vede» quello che ci si aspettava; la pagina vuole qualcosa dall'utente; un avviso chiede OK o Annulla.
 _NON_TORNA = re.compile(r"(?m)che ti aspettavi, NON si vede|TOCCA ALL'UTENTE|ha aperto una finestrella e aspetta una risposta|\(NON ANCORA:|^PAUSA|"
                         r"ATTENZIONE: il campo|forse non e' finito in un campo")
@@ -85,6 +86,9 @@ GESTI = {"type": "array", "minItems": 1, "maxItems": MASSIMO, "items": {"type": 
     "sparisce": {"type": "boolean", "description": "aspetta: che la scritta se ne vada (es. «Caricamento»)"},
     "secondi": {"type": "integer", "description": "aspetta: al massimo quanto (600)"},
     "mi_aspetto": {"type": "string", "description": "la scritta che deve comparire: se non c'e' ci si ferma li'"}}, "required": ["fai"]}}
+
+
+_AVANTI = re.compile(r"(?i)(?:avanti|continua|prosegui|next|continue|weiter|siguiente|continuar|suivant|continuer|seguinte|avançar)\W{0,3}")
 
 
 def _dove(argomenti: dict) -> str:
@@ -169,6 +173,23 @@ def _chiavi(passo: dict) -> dict:
     """I dati di un gesto coi nomi di Jack: «text» e «testro» sono «testo»."""
     passo = {(_ALTRE_CHIAVI[k] if k in _ALTRE_CHIAVI and passo.get(_ALTRE_CHIAVI[k]) in (None, "", []) else k): v for k, v in passo.items()}
     return passo if all(k in _NOTE for k in passo) else strumento_giusto.chiavi(passo, _NOTE)
+
+
+def _campo_e_poi_dato(stato: dict, dove: str, mano, passi: list[dict]) -> list[dict]:
+    """«clicca «Nome e cognome»» e poi {"fai": "testo", "testo": "Renzo Baldi"}, o «clicca «Renzo Baldi»» che nella pagina non c'e': sono un gesto solo, scrivere Renzo Baldi in quel campo (AI vera, 27/12/2026)."""
+    fuori: list[dict] = []
+    for p in passi:
+        prima, che = fuori[-1] if fuori else {}, str(p.get("fai") or "").strip().lower()
+        se_campo = prima.get("fai") == "clicca" and not prima.get("testo") and str(prima.get("nome") or "").strip() and elenco_visto.tipo(stato, dove, mano, prima) in ("campo di testo", "area di testo")
+        dato = str(p.get("testo") or "") if che in ("testo", "text", "type", "inserisci") and not p.get("nome") and not p.get("numero") else ""
+        if not dato and se_campo and che == "clicca" and not p.get("numero") and not p.get("testo") and (nome := str(p.get("nome") or "").strip()) and not re.match(r"[a-z' ]{3,24}: ", nome) and not elenco_visto.tipo(stato, dove, mano, p) \
+                and pc_pagina.piano(nome) in pc_pagina.piano(str(estranei.intera(stato) or "")[:6000]):
+            dato = nome
+        if se_campo and dato:
+            fuori[-1] = {**prima, "fai": "scrivi", "testo": dato}
+        else:
+            fuori.append(p)
+    return fuori
 
 
 def _e_una_scelta(passo: dict, chiesto) -> bool:
@@ -270,6 +291,8 @@ def _su_una_tendina(stato: dict, nome: str, a: dict, restano: list[tuple[str, di
     elenco, detto, nel_nome = elenco_visto._elenco(stato, nome, a), str(a.get("nome") or "").strip(), ""
     if (m := _COM_ERA.search(detto)) and detto[:m.start()].strip():
         detto, nel_nome = detto[:m.start()], m["v"].strip()
+    if detto and not e_lei and not nel_nome and (sua := elenco_visto._voce_di(stato, nome, elenco, {"nome": detto, "numero": a.get("numero")})):   # la pagina e' cambiata a meta' della fila: «Iscriviti», e poi «scegli 3» nel menu che c'e' li'
+        return "scegli", ("pc_browser_scrivi", {**{k: a[k] for k in ("mano", "pc", "spiegazione") if a.get(k)}, **sua})
     numero, tipo, suo, dentro = elenco_visto._di_chi(elenco, {"nome": e_lei} if e_lei else {"nome": detto} if detto and (a.get("serie") or nel_nome) else a, False)
     voci = [v for v in elenco_visto.scelte(stato, nome, a).get(pc_pagina.piano(suo)) or [] if v] if tipo == "menu a tendina" else []
     if tipo != "menu a tendina" or not suo or not (voci or e_lei):   # senza voci nell'elenco puo' essere un menu fatto coi pulsanti: li' il clic lo apre davvero
@@ -326,6 +349,9 @@ def _ancora_di_partenza(stato: dict, nome: str, a: dict, di_partenza: dict) -> s
             f"se l'utente vuole altro, prima sceglilo: {'; '.join(_come_si_sceglie(s, voci.get(pc_pagina.piano(s)) or []) for s, _d in sue)}")
 
 
+_VOCE = re.compile(r"(?m)^\d{1,3}\. [a-z]")
+
+
 async def esegui(stato: dict, argomenti: dict, uno, etichetta=None) -> str:
     """Fa i gesti in ordine. uno(stato, strumento, argomenti) = ai_router._esegui_schermo, con i permessi e i controlli di sempre;
     etichetta(strumento, argomenti) dice all'utente che cosa sta facendo adesso. Ogni gesto finisce nel quaderno col suo nome."""
@@ -342,6 +368,31 @@ async def esegui(stato: dict, argomenti: dict, uno, etichetta=None) -> str:
     if len(passi) > MASSIMO:
         return f"Errore: al massimo {MASSIMO} gesti alla volta. Non ho fatto niente: dammi i primi {MASSIMO}."
     dove, quaderno, passi = _dove(argomenti), stato.get("quaderno"), [_chiavi(p) for p in passi]
+    gesto, tornato = "pc_browser_scrivi" if dove == "browser" else "pc_scrivi_testo", ""
+    from . import elenco_di_prima   # solo qui: si appoggia a per_ognuno, che usa questo
+    if dove == "browser" and len(passi) > 1 and (da := elenco_di_prima.gia_dentro(stato, argomenti.get("mano"), passi[0])):
+        passi, tornato = passi[1:], f"\n(«{da[:60]}» l'avevi gia' aperto: la pagina davanti e' quella, e ho fatto il resto.)"
+    elif dove == "browser" and (indietro := elenco_di_prima.torna(stato, argomenti.get("mano"), passi[0])):
+        vista = await uno(stato, "pc_browser_apri", {"url": indietro[0], "mano": argomenti.get("mano") or 1, **({"pc": argomenti["pc"]} if argomenti.get("pc") else {})})
+        if vista.startswith(("Errore", "NON ", "FERMATO", "PAUSA", "L'utente NON")):
+            return vista
+        passi[0].pop("numero", None)   # era il numero di un'altra pagina
+        tornato = f"\n({indietro[1]}.)"
+    elif dove == "browser" and (passata := elenco_di_prima.mai_guardata(stato, argomenti.get("mano"), passi[0])):
+        vista = await uno(stato, "pc_browser_apri", {"url": passata[0], "mano": argomenti.get("mano") or 1, **({"pc": argomenti["pc"]} if argomenti.get("pc") else {})})
+        return vista if vista.startswith(("Errore", "NON ", "FERMATO", "PAUSA", "L'utente NON")) else f"FERMO PRIMA DEL GESTO 1: {passata[1]}.\n\n{vista}"
+    passi = _campo_e_poi_dato(stato, dove, argomenti.get("mano"), passi)
+    from . import piu_persone   # solo qui: si appoggia a questo
+    for prima, p in zip(passi, passi[1:]):   # «clicca 13, Cerca un titolo» e poi «scrivi, 13»: e' lo stesso campo. Senza il nome, quando i numeri cambiavano non si riconosceva piu', e i titoli cercati finivano uno attaccato all'altro (27/12/2026)
+        if p.get("fai") == "scrivi" and prima.get("fai") == "clicca" and p.get("numero") and p.get("numero") == prima.get("numero") and str(prima.get("nome") or "").strip() and not str(p.get("nome") or "").strip():
+            p["nome"] = prima["nome"]
+    minuti_fasce = piu_persone.fasce_giuste(stato, gesto, argomenti, passi)
+    for p in passi:
+        if vero := piu_persone.genitore_giusto(p.get("nome"), p.get("testo"), estranei.intera(stato)):
+            minuti_fasce.append(f"«{vero}» in «{str(p.get('nome'))[:50]}» al posto di «{str(p['testo'])[:40]}»: l'ha detto l'utente")
+            p["testo"] = vero
+    minuti = minuti_fasce + durate.nei_passi(passi, stato.get("documenti_letti") or {}, estranei.intera(stato))   # «tre quarti d'ora», e in «Durata (minuti)» 15
+    minuti += durate.mancanti(elenco_visto._elenco(stato, gesto, argomenti), passi, stato.get("documenti_letti") or {})
     passi = [{**p, "fai": "scrivi"} if _apre_una_tendina(stato, dove, argomenti.get("mano"), p) else p for p in passi]
     passi = [{"fai": "spunta", "nome": p["nome"]} if _e_una_scelta(p, estranei.chiesto(stato)) and elenco_visto.tipo(stato, dove, argomenti.get("mano"), p) not in elenco_visto.SI_SCRIVE else p
              for p in passi]
@@ -350,14 +401,27 @@ async def esegui(stato: dict, argomenti: dict, uno, etichetta=None) -> str:
         if scelte:   # saltandola, il cliente finiva salvato col tipo sbagliato
             return (f"Errore: {', '.join(f'«{s}»' for s in scelte)} non e' un campo da riempire, e' una scelta. Non ho fatto niente: rifai la fila con "
                     "{\"fai\": \"spunta\", \"nome\": …} per quella giusta (e niente per le altre); se l'utente non l'ha detta, lascia com'e' e diglielo.")
+    from . import resta_cosi   # solo qui: serve soltanto adesso
+    lasciati = [x for p in passi if p.get("fai") == "scrivi" and (x := resta_cosi.no(stato, gesto, {**p, "mano": argomenti.get("mano") or 1}))]
+    if lasciati:   # nella fila si salta quel gesto e si fa il resto
+        passi = [p for p in passi if not (p.get("fai") == "scrivi" and resta_cosi.no(stato, gesto, {**p, "mano": argomenti.get("mano") or 1}))]
+        tornato += "".join(f"\n({x}. Non l'ho cambiato.)" for x in lasciati)
+        if not passi:
+            return f"Non ho cambiato niente.{tornato}\nVai avanti col resto."
     # «Note: "" »: un campo che resta vuoto non e' un gesto. Prima rimandava indietro tutta la fila, coi campi giusti dentro.
     vuoti = list(dict.fromkeys(str(p.get("nome") or f"il numero {p.get('numero')}")[:40] for p in passi if _niente_da_scrivere(p)))
     salto = f"\n(Lasciati com'erano, perche' in «testo» non c'era niente da scriverci: {', '.join(f'«{v}»' for v in vuoti)}.)" if vuoti else ""
+    salto += tornato + "".join(f"\n(Ho messo io {x}.)" for x in minuti)
     passi = [p for p in passi if not _niente_da_scrivere(p) and not _gia_lo_fa(p)] or passi
+    chiamate = []
     try:
-        chiamate = [chiamata(p, dove, argomenti.get("mano"), str(argomenti.get("pc") or "")) for p in passi]
+        for p in passi:
+            chiamate.append(chiamata(p, dove, argomenti.get("mano"), str(argomenti.get("pc") or "")))
     except ValueError as exc:
-        return f"Errore: {exc}. Non ho fatto niente: correggi e rifai."
+        if not (len(chiamate) == 1 and chiamate[0][0] == "pc_browser_clicca" and _AVANTI.fullmatch(str(chiamate[0][1].get("nome") or "").strip())):
+            return f"Errore: {exc}. Non ho fatto niente: correggi e rifai."
+        # «Avanti», e poi un gesto che non esiste: il primo era giusto, e i campi veri si vedono solo dopo. Buttata via tutta la fila, un'AI si e' messa a raccontare che cosa avrebbe premuto (27/12/2026).
+        salto += f"\n(Ho premuto solo «{chiamate[0][1]['nome']}». Il resto della fila non l'ho fatto: {exc}. I campi veri sono quelli che vedi adesso: rifai la fila coi loro nomi, «scrivi» per ognuno.)"
     # «clicca, nome: 5, testo: Mario»: e' la riga 5 dell'elenco che ha davanti adesso, e vuole scriverci (elenco_visto.py).
     chiamate = _intese(stato, chiamate)
     if letti := [i for i, c in enumerate(chiamate[:-1]) if _gia_letto(stato, c, chiamate[i + 1])]:
@@ -367,6 +431,7 @@ async def esegui(stato: dict, argomenti: dict, uno, etichetta=None) -> str:
     serie, fatti, ultimo, perche, ricordi = secrets.token_hex(4), [], "", "", []
     fine_lavoro.comincia_fila(stato, chiamate)
     di_partenza: dict = {}
+    cambiata, vista_ora = False, ""   # in questa fila si e' aperta un'altra pagina: l'AI non l'ha mai vista
     for i, (nome, a) in enumerate(chiamate, 1):
         if perche := _ancora_di_partenza(stato, nome, a, di_partenza):   # non e' un tentativo andato male: nel quaderno non ci va, e la seconda volta passa
             break
@@ -398,12 +463,16 @@ async def esegui(stato: dict, argomenti: dict, uno, etichetta=None) -> str:
             if _TENDINA not in testo and not any(n == nome and pc_pagina.piano(b.get("nome")) == pc_pagina.piano(a.get("nome")) for n, b in chiamate[i:]):
                 chiamate.append((nome, {k: v for k, v in a.items() if k != "numero"}))   # si preme in fondo, coi campi pieni
             continue
+        if a.get("mi_aspetto") and str(a.get("testo") or "").strip() and f"contiene «{str(a['testo']).strip()}»" in testo:   # «12» nel campo c'e': si aspettava «Quantità: 12», parole che la pagina non usa, e la fila si fermava al primo gesto (27/12/2026)
+            testo = _ASPETTATO.sub("", testo)
         motivo = quaderno.registra(nome, a, testo, "") if quaderno else ragionamento.fallito(nome, testo)
         tenuti = stato.setdefault("gesti_di_fila", [])   # com'e' andato ogni gesto, con le sue parole: di una fila intera resta solo il riassunto (quale_dei_due._gesti)
         tenuti.append((nome, json.dumps({k: v for k, v in a.items() if k not in ("serie", "pc", "mano", "spiegazione")}, ensure_ascii=False, default=str)[:400], str(testo)[:1300]))
         del tenuti[:-60]
         if stato.get("schermo_fermato"):
             return testo
+        if i < len(chiamate) and dove == "browser":
+            elenco_di_prima.di_passaggio(stato, argomenti.get("mano"), nome, a, testo)
         if i < len(chiamate):  # quello che il PC si ricorda del programma arriva una volta sola: non va perso con gli elenchi di mezzo
             ricordi += _RICORDO.findall(testo)
         ultimo = testo
@@ -411,6 +480,7 @@ async def esegui(stato: dict, argomenti: dict, uno, etichetta=None) -> str:
             perche = testo
             break
         fatti.append(f"{i}. ✓ {_breve(nome, a)}" + (f": {n}" if (n := _nota(testo)) else ""))
+        cambiata, vista_ora = cambiata or "adesso sei su «" in testo[:1200] or "adesso c'e' un'altra finestra" in testo[:1200], testo
         if not da_solo:
             fine_lavoro.gesto(stato, nome, a, testo)
     elenco = "\n".join(fatti)
@@ -420,7 +490,10 @@ async def esegui(stato: dict, argomenti: dict, uno, etichetta=None) -> str:
         restano = len(chiamate) - i
         testa = (f"{FERMO} {i} DI {len(chiamate)} ({_breve(*chiamate[i - 1])})" + (f": i {restano} dopo NON li ho fatti" if restano > 1 else
                  ": quello dopo NON l'ho fatto" if restano else "") + ". Riparti da qui, non rifare quelli gia' fatti.")
-        return testa + (f"\nFatti:\n{elenco}" if elenco else "") + f"{salto}\nCom'e' andato il gesto {i}: {perche}{coda}"
+        # «Cambia l'ordine», poi un campo che li' non c'e': la fila si fermava, e della pagina nuova non arrivava niente. Un'AI e' tornata indietro tre volte (27/12/2026)
+        # Lo stesso con «Nuovo gioco...»: la finestra nuova era aperta, e serviva un'altra domanda per vederla
+        davanti = f"\n\n{'La pagina' if 'adesso sei su «' in vista_ora[:1200] else 'La finestra'} che c'e' adesso: {vista_ora[:9000]}" if cambiata and _VOCE.search(vista_ora) and not _VOCE.search(perche) else ""
+        return testa + (f"\nFatti:\n{elenco}" if elenco else "") + f"{salto}\nCom'e' andato il gesto {i}: {perche}{coda}{davanti}"
     if not ultimo:   # solo tendine gia' a posto
         ultimo = f"nella pagina non e' cambiato niente{f' ({invece})' if len(chiamate) < 2 else ''}. Vai avanti col prossimo passo."
     if len(chiamate) < 2:

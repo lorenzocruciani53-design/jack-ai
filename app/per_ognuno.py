@@ -11,7 +11,7 @@ from __future__ import annotations
 import json
 import re
 
-from . import col_suo_nome, come_nel_foglio, del_gruppo, elenco_visto, estranei, fine_lavoro, ha_risposto, passi_pc, pc_pagina, quanto_in_tutto
+from . import alle_italiano, campi_della_scheda, col_suo_nome, come_nel_foglio, del_gruppo, durate, elenco_visto, estranei, fine_lavoro, gia_in_elenco, ha_risposto, numeri_del_documento, passi_pc, pc_pagina, quanto_in_tutto, rimaste_fuori
 from .quale_riga import liscio
 
 NOME = "pc_ognuno"
@@ -88,6 +88,8 @@ def _dette(voci: list[dict], dette: list[str], tipi) -> tuple[list[dict], list[s
     for d in dette:
         voluto = _pulito(re.sub(r"^\s*\d{1,4}\.\s+(?:[a-z ]{3,16}:\s+)?", "", d))
         trovate = _con_la_cella(buone, voluto) or pc_pagina.con_nome(buone, voluto) or [v for v in buone if v["g"] and pc_pagina.con_nome([{"n": v["g"]}], voluto)]
+        if not trovate and len(sue := set(liscio(voluto).split())) >= 2:   # «Matteo Riva», e la riga e' «Riva Matteo | 2A»
+            trovate = [v for v in buone if " | " in v["n"] and set(liscio(v["n"].split(" | ")[0]).split()) == sue]
         scelte += trovate if len(dette) == 1 else trovate[:1]
         if not trovate:
             mancano.append(d)
@@ -277,6 +279,8 @@ async def _leggi_programma(stato: dict, a: dict, uno, dico) -> str:
             scelte, mancano = _dette(voci, dette, ("riga", "voce di elenco", "voce", "scheda", "link", "pulsante"))
             if not scelte:
                 return f"Nella scheda che era aperta non c'e' {', '.join(f'«{m[:60]}»' for m in mancano[:4])}. Questa finestra ne ha altre: ho aperto io «{altra[1]['nome']}».\n{r}"
+    if not scelte and (gia := gia_in_elenco.gia_cercati(stato, mancano)):
+        return gia
     if not scelte:
         return "Errore: " + (f"in questa finestra non c'e' {', '.join(f'«{m[:60]}»' for m in mancano[:4])}." if mancano else "in questa finestra non c'e' un elenco.") + " Metti in «voci» le righe, le schede o le voci da aprire, coi nomi dell'elenco che hai davanti." + (f" {altrove}" if mancano and (altrove := _fine._dove_altro(stato)) else "")
     lette, no = [], []
@@ -334,7 +338,7 @@ def pronta(stato: dict, chiesto, esito) -> str:
     """Sotto a un modulo, quando le cose da metterci sono tante: la chiamata che le registra tutte, coi nomi veri dei campi. Una per una un'AI ha registrato solo quella da saltare, e si e' fermata li'
     (25/12/2026). Una volta per modulo."""
     detto, elenco = liscio(str(chiesto or ""))[:3000], (stato.get("elenchi_pc") or {}).get(stato.get("elenco_davanti")) or {}
-    if not elenco or not _TANTE.search(detto) or not _METTE.search(detto) or str(esito).startswith(_NON_ANDATO):
+    if not elenco or not _TANTE.search(alle_italiano.senza(detto)) or not _METTE.search(detto) or str(esito).startswith(_NON_ANDATO):
         return ""
     campi = {v[1]: v[0] for v in elenco.values() if v[0] in ("campo di testo", "area di testo", "menu a tendina", "casella") and 1 < len(v[1]) <= 60 and not _NON_DATI.search(liscio(v[1]))}
     pulsanti = [v[1] for v in elenco.values() if v[0] == "pulsante" and _REGISTRA.match(liscio(v[1]))]
@@ -351,13 +355,26 @@ def pronta(stato: dict, chiesto, esito) -> str:
             + "\nUna riga per ognuna che ha il suo dato, com'e' scritto dove l'hai letto; chi quel dato non ce l'ha non si registra.")
 
 
+def _di_nuovo(stato: dict, pulsante: str) -> str:
+    """Ha mandato solo i nomi delle voci: la chiamata pronta coi campi del modulo che ha davanti, anche se gliel'avevamo gia' data (27/12/2026: due volte lo stesso errore, uguale)."""
+    prima = stato.pop("moduli_detti", None)
+    r = pronta(stato, estranei.intera(stato), f"pulsante: {pulsante}")
+    stato["moduli_detti"] = (prima or set()) | (stato.get("moduli_detti") or set())
+    return r
+
+
 def _detta(r: dict) -> str:
     return " · ".join(str(v)[:40] for v in r.values() if v not in ("", None, False))[:120]
+
+
+_SI_CERCA = re.compile(r"(?i)\W{0,3}(?:cerca\w{0,3}|ricerca|trova|filtr[aoi]|search|find|filter|suche\w?|such|recherche\w?|rechercher|chercher|buscar?|busca|pesquisa\w?|procurar)\b")
 
 
 def _campo(elenco: dict, nome: str) -> dict | None:
     """Il campo del modulo con quel nome (tipo e nome come sono scritti li')."""
     campi = [{"t": v[0], "n": v[1], "v": v[2]} for v in elenco.values() if v[0] in ("campo di testo", "area di testo", "menu a tendina", "casella", "scelta", "cursore") and v[1]]
+    if not _SI_CERCA.match(str(nome)):   # «Cerca un titolo», sopra all'elenco, non e' il «Titolo» del modulo: registrato il primo gioco, il secondo non partiva piu' (27/12/2026)
+        campi = [c for c in campi if not _SI_CERCA.match(c["n"])]
     trovati = pc_pagina.con_nome(campi, nome)
     return trovati[0] if trovati else None
 
@@ -396,10 +413,28 @@ def _com_e_andata(stato: dict, r: str, pulsante: str) -> tuple[bool, str]:
     return True, " ".join(risposte)[:160]
 
 
+_NUOVO = re.compile(r"(?i)^\W{0,3}(?:nuov[oaie]|new|neue?[rsn]?|nouve(?:au|lle)|nuev[oa]|nov[oa])\b(?!.{0,30}\b(?:finestra|scheda del browser|window|tab|cartella|folder|password|account|utente)\b)[^\n]{0,30}$|^\W{0,3}(?:aggiungi|inserisci|add|insert|hinzuf[üu]gen|ajouter|a[ñn]adir|adicionar)\b[^\n]{0,30}(?:…|\.\.\.)$")
+
+
+def _apre_il_nuovo(elenco: dict, nomi: list[str], pulsante: str) -> str:
+    """Il pulsante che apre la scheda vuota («Nuovo gioco...»), quando davanti c'e' l'elenco e non il modulo. "" = non ce n'e' uno solo, o qualche campo c'e' gia' (27/12/2026)."""
+    if any(_campo(elenco, k) for k in nomi) or any(v[0] in ("pulsante", "link") and pc_pagina.corto(v[1] or "") == pc_pagina.corto(pulsante) for v in elenco.values()):   # il modulo e' gia' davanti, e un nome e' sbagliato
+        return ""
+    suoi = list(dict.fromkeys(v[1] for v in elenco.values() if v[0] in ("pulsante", "link", "voce di menu") and v[1] and _NUOVO.search(v[1].strip()) and pc_pagina.corto(v[1]) != pc_pagina.corto(pulsante)))
+    return suoi[0] if len(suoi) == 1 else ""
+
+
 async def _compila(stato: dict, a: dict, dove: str, uno, dico) -> str:
     righe, pulsante, apri = _record(a), pc_pagina.nome_pulito(str(a.get("pulsante") or "")), str(a.get("apri") or "").strip()
-    if not righe or not pulsante:
-        return ("Errore: per registrare servono «righe» (una per volta, coi nomi dei campi come si leggono: [{\"Nome\": \"Anna\", \"Metri\": \"12\"}, …]) e «pulsante» (quello che registra). Non ho fatto niente.")
+    si_vedra = False
+    if righe and not pulsante:   # nel modulo davanti di pulsanti che registrano ce n'e' uno solo: chiederglielo costava una domanda all'AI (27/12/2026)
+        from . import ha_risposto   # solo qui: serve soltanto adesso
+        davanti = elenco_visto._elenco(stato, "pc_browser_clicca" if dove == "browser" else "pc_clicca_elemento", a)
+        soli = list(dict.fromkeys(v[1] for v in davanti.values() if v[0] == "pulsante" and v[1] and ha_risposto.finale(v[1]))) if any(_campo(davanti, k) for r in righe for k in r) else []
+        si_vedra = not soli and not apri and bool(_apre_il_nuovo(davanti, [k for r in righe for k in r if k.lower() != "riga"], ""))   # davanti c'e' l'elenco: il pulsante che salva sta nella scheda vuota, che fra poco apre l'app (27/12/2026)
+        pulsante = pc_pagina.nome_pulito(soli[0]) if len(soli) == 1 else ""
+    if not righe or not pulsante and not si_vedra:
+        return ("Errore: per registrare servono «righe» (una per volta, coi nomi dei campi come si leggono: [{\"Nome\": \"Anna\", \"Metri\": \"12\"}, …]) e «pulsante» (quello che registra). Non ho fatto niente." + _di_nuovo(stato, pulsante))
     if any(str(v).strip() in (PUNTINI, "...", "gg/mm/aaaa", "sì o no") for r in righe for v in r.values()):
         return "Errore: al posto dei puntini ci vanno i dati veri, quelli che hai letto, una riga per ognuno. Non ho registrato niente."
     senza = _solo_il_nome(righe)
@@ -422,14 +457,57 @@ async def _compila(stato: dict, a: dict, dove: str, uno, dico) -> str:
     if prima.startswith(_NON_ANDATO):
         return prima
     elenco = elenco_visto._elenco(stato, clicca, base)
+    if dove != "browser" and not apri and not any(_campo(elenco, k) for r in righe for k in r) and (sua := campi_della_scheda.torna(stato)):   # davanti c'e' la cartella che ha aperto per leggere, e il programma sta dietro
+        if not (su := await fai("pc_finestre", {"porta_davanti": sua})).startswith(_NON_ANDATO):
+            prima = await fai("pc_elementi", {})
+            elenco = elenco_visto._elenco(stato, clicca, base)
+    if dove != "browser" and not apri and not any(_campo(elenco, k) for r in righe for k in r) and not any(v[0] in ("campo di testo", "area di testo", "menu a tendina") for v in elenco.values()) and not _apre_il_nuovo(elenco, [k for r in righe for k in r], pulsante):
+        from . import al_posto_suo   # solo qui: si appoggia a tante altre
+        if altra := al_posto_suo.scheda_da_aprire(stato):   # «Presenze di oggi» davanti, e i bambini stanno nella scheda «Bambini», chiusa (27/12/2026)
+            vista = await fai(*altra)
+            if not vista.startswith(_NON_ANDATO):
+                prima, elenco = vista, elenco_visto._elenco(stato, clicca, base)
+                if not all(_campo(elenco, k) for r in righe for k in r if k.lower() != "riga"):
+                    return (f"NON REGISTRATO ANCORA NIENTE: quei campi non c'erano, e ho aperto io la scheda «{altra[1]['nome']}». Per cambiare chi c'e' gia' scegli la sua riga, poi cambia i suoi campi "
+                            f"e premi il pulsante che salva; se e' uno nuovo, il pulsante che lo aggiunge.\n\n{vista[max(0, vista.rfind('Adesso')):][:7000]}")
+    campi_della_scheda.adatta(elenco, da_fare, lambda k: _campo(elenco, k))
+    gia_c_e = gia_in_elenco.c_e_gia(stato, elenco, da_fare)   # «uno ce l'avevamo già», e nell'elenco davanti c'e' la sua riga
+    da_fare = [r for r in da_fare if not any(r is x for x, _p in gia_c_e)]
+    if gia_c_e and not da_fare:
+        return "NON REGISTRATO NIENTE." + gia_in_elenco.detto(gia_c_e, _detta, elenco, dove, stato=stato) + f"\n\n{prima[max(0, prima.rfind('Adesso')):][:6000]}"
+    righe = [r for r in righe if not any(r is x for x, _p in gia_c_e)]
     scelte = elenco_visto.scelte(stato, clicca, base)
-    nomi = list(dict.fromkeys(k for r in righe for k in r if k.lower() != "riga"))
+    nomi = list(dict.fromkeys(k for r in da_fare for k in r if k.lower() != "riga"))   # quelle gia' registrate no: la loro «Giocatori: 2 a 4» non e' divisa in due, e svuotava «Giocatori, minimo» alle altre (27/12/2026)
     mancano = [k for k in nomi if not _campo(elenco, k)]
+    if mancano and not apri and (apre := _apre_il_nuovo(elenco, nomi, pulsante)):   # l'elenco dei giochi, e la scheda vuota si apre con «Nuovo gioco...»: girava a vuoto per venti giri
+        prima = await fai(clicca, {"nome": apre})
+        if prima.startswith(_NON_ANDATO):
+            return prima
+        elenco, apri = elenco_visto._elenco(stato, clicca, base), apre
+        if not pulsante:
+            from . import ha_risposto   # solo qui: serve soltanto adesso
+            soli = list(dict.fromkeys(v[1] for v in elenco.values() if v[0] == "pulsante" and v[1] and ha_risposto.finale(v[1])))
+            pulsante = pc_pagina.nome_pulito(soli[0]) if len(soli) == 1 else ""
+            firme = {id(r): firma(r) for r in righe}
+        campi_della_scheda.adatta(elenco, da_fare, lambda k: _campo(elenco, k))
+        nomi = list(dict.fromkeys(k for r in da_fare for k in r if k.lower() != "riga"))
+        scelte = elenco_visto.scelte(stato, clicca, base)
+        mancano = [k for k in nomi if not _campo(elenco, k)]
+    if not pulsante:
+        return ("Errore: non ho registrato niente: manca «pulsante», quello che registra. Scegli fra quelli che vedi qui e rifai la stessa chiamata, con «pulsante»."
+                f"\n\n{prima[max(0, prima.rfind('Adesso')):][:7000]}")
     if mancano or not pc_pagina.con_nome([{"n": v[1]} for v in elenco.values() if v[0] in ("pulsante", "link", "voce di menu")], pulsante):
         campi = [v[1] for v in elenco.values() if v[0] in ("campo di testo", "area di testo", "menu a tendina", "casella", "scelta") and v[1]]
         bottoni = [v[1] for v in elenco.values() if v[0] == "pulsante" and v[1]]
+        gia_in_elenco.non_detto(stato, gia_c_e)
+        if mancano and dove != "browser" and (pronta_ := gia_in_elenco.si_cambia_cosi(elenco, da_fare, pulsante)):
+            return "NON REGISTRATO NIENTE: davanti non c'e' una scheda nuova." + pronta_
         return ("Errore: non ho registrato niente. " + (f"Nel modulo davanti non c'e' {', '.join(f'«{m[:40]}»' for m in mancano[:5])}. " if mancano else f"Non c'e' il pulsante «{pulsante[:40]}». ")
                 + (f"I campi sono: {', '.join(f'«{c[:40]}»' for c in campi[:25])}. " if campi else "Qui non ci sono campi: apri prima il modulo, o metti in «apri» il pulsante che lo apre. ") + (f"I pulsanti: {', '.join(f'«{b[:40]}»' for b in bottoni[:15])}." if bottoni else ""))
+    campi_della_scheda.solo_per(elenco, da_fare, stato.get("documenti_letti") or {}, estranei.intera(stato))
+    messe = numeri_del_documento.riempi(elenco, da_fare, stato.get("documenti_letti") or {}) + gia_in_elenco.con_la_casella(elenco, da_fare, stato.get("documenti_letti") or {}) + [x for r in da_fare for x in numeri_del_documento.correggi(r, stato.get("documenti_letti") or {}, estranei.intera(stato))]
+    nomi = list(dict.fromkeys([*nomi, *(k for r in da_fare for k in r if k.lower() != "riga")]))
+    messe += gia_in_elenco.manca(da_fare) + gia_in_elenco.manca_nel_documento(da_fare, stato.get("documenti_letti") or {}) + [x for r in da_fare for x in durate.correggi(r, stato.get("documenti_letti") or {})]
     corrette = come_nel_foglio.correggi(stato, da_fare, lambda k: _campo(elenco, k), estranei.intera(stato))
     fuori: list[tuple[dict, str]] = []
     for r in da_fare:   # una voce che nella tendina non c'e' si scopre adesso, non alla quarta riga
@@ -442,6 +520,7 @@ async def _compila(stato: dict, a: dict, dove: str, uno, dico) -> str:
                     break
                 r[k] = vera
     if len(fuori) * 2 >= len(da_fare) or len(fuori) > 3:
+        gia_in_elenco.non_detto(stato, gia_c_e)
         return f"Errore: non ho registrato niente. {fuori[0][1][0].upper()}{fuori[0][1][1:]}. Correggi quella riga e rifai la chiamata con tutte."
     if len(rifatte := [r for r in da_fare if firma(r) in gia]) == len(da_fare):   # «Silvia Conti» era gia' diventata «Conti Silvia»: e' la stessa riga
         return f"REGISTRATE 0 RIGHE: {'l’avevi' if len(righe) == 1 else f'tutte e {len(righe)} le avevi'} gia' registrat{'a' if len(righe) == 1 else 'e'} prima in questo lavoro, e non le ho rifatte: " + "; ".join(_detta(r) for r in righe)[:1500] + "."
@@ -455,6 +534,9 @@ async def _compila(stato: dict, a: dict, dove: str, uno, dico) -> str:
         if corrette and fatto.startswith("REGISTRATE"):
             testa, _, coda = fatto.partition("\n\n")
             fatto = testa + come_nel_foglio.nota(corrette) + (f"\n\n{coda}" if coda else "")
+        if messe or gia_c_e:
+            testa, _, coda = fatto.partition("\n\n")
+            fatto = testa + "".join(f"\n(Ho messo io {x}.)" for x in messe) + gia_in_elenco.detto(gia_c_e, _detta, elenco_visto._elenco(stato, clicca, base), dove, stato=stato) + (f"\n\n{coda}" if coda else "")
         if not fuori or stato.get("schermo_fermato"):
             return fatto
         detta = "\n".join(f"- NON registrata: «{_detta(r)}», perche' {p[:900]}." for r, p in fuori)
@@ -496,7 +578,10 @@ def _nel_modulo(elenco: dict, r: dict) -> dict[str, str]:
 async def _una_per_una(stato, a, dove, uno, dico, base, clicca, righe, da_fare, senza, nomi, pulsante, apri, elenco, prima, gia, firme, firma) -> str:
     from . import gia_concluso   # solo qui: si appoggia a tanti altri
     fatte, dubbi, ultimo, gia_li, di_prima = [], [], prima, [], []
+    modulo = elenco
     for n, r in enumerate(da_fare):
+        if n and not any(_campo(elenco, k) for k in nomi):   # salvata una riga la scheda si chiude, e davanti torna l'elenco: si riapre con «Nuovo gioco...» (27/12/2026, con un'AI vera: uno su cinque, e poi fermo su «Titolo», che era una colonna)
+            apri, elenco = apri or _apre_il_nuovo(elenco, nomi, pulsante), modulo
         tutte = {**{k: False if (c := _campo(elenco, k)) and c["t"] in ("casella", "scelta") else "" for k in nomi}, **{k: v for k, v in r.items() if k.lower() != "riga"}}
         riga = next((str(v) for k, v in r.items() if k.lower() == "riga"), "")
         passi = [*([{"fai": "clicca", "nome": riga}] if riga else []), *([{"fai": "clicca", "nome": apri}] if apri and (n or riga) else []), *_gesti(elenco, tutte), {"fai": "clicca", "nome": pulsante}]
@@ -514,10 +599,13 @@ async def _una_per_una(stato, a, dove, uno, dico, base, clicca, righe, da_fare, 
             elenco = elenco_visto._elenco(stato, clicca, base) or elenco
             continue
         if not bene:
+            rimaste_fuori.segna(stato, dove, pulsante, da_fare[n:])
             return ((f"REGISTRATE {len(fatte)} RIGHE SU {len(da_fare)}, POI FERMO" if fatte else "NON REGISTRATO NIENTE: FERMO ALLA PRIMA RIGA") + f" («{_detta(r)}»)."
                     + (f" Gia' fatte, non rifarle: {'; '.join(fatte)}." if fatte else "") + f" Restano {len(da_fare) - len(fatte) - len(di_prima)}. Correggi e richiama pc_ognuno con le stesse righe: quelle gia' registrate le salta da solo.\nCom'e' andata: {risposta}")
         gia.update((firme[id(r)], firma(r)))
         fatte.append(_detta(r))
+        rimaste_fuori.registrata(stato, r)
+        gia_in_elenco.registrata(stato, r)
         if not risposta:
             dubbi.append(_detta(r))
         elenco = elenco_visto._elenco(stato, clicca, base) or elenco

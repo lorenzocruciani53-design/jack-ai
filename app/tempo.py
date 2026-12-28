@@ -620,7 +620,7 @@ def calcola(espressione: str, adesso: datetime | None = None) -> str | None:
                 else:
                     raise ValueError(pezzo)
                 continue
-            m = _TERMINE.match(" ".join(pezzo.split()))
+            m = _TERMINE.match(" ".join(pezzo.split())[:160])
             if not m or not base:
                 raise ValueError(pezzo)
             n, u = segno * _prodotto(m["n"]) * _prodotto(m["n2"] or "1"), m["u"].lower()
@@ -700,6 +700,9 @@ _SI_SCRIVE = re.compile(r"(?i)\b(?:scriv|riscriv|sistem|riordin|prepar|avvis|car
 _SOLO_UN_LEGAME = re.compile(r"(?i)\s*(?:,|e|o|oppure|, ?(?:e|o|poi)|fino)?\s*")
 
 
+_NUMERATI = re.compile(r"(?i)\b(?:numerat[aeio]|numeri|numbered|pagin[ae]|capitol[oi]|eserciz(?:io|i)|stanz[ae]|camer[ae]|tavol[oi]|post[oi]|righ?[ae]|domand[ae]|punt[oi])\s(?:che vanno\s|vanno\s)?$|\bnumerat[aeio]\b[^.;!?]{0,25}$")
+
+
 def giorni_a_meta(messaggio: str, adesso: datetime) -> list[str]:
     """I giorni detti senza mese o senza anno in un testo da scrivere o da sistemare: il prossimo, e quello gia' passato.
     «Dal 3 al 28 febbraio», «il 3 e il 10 marzo»: il mese si dice una volta sola, in fondo, e vale anche per quelli prima."""
@@ -724,6 +727,9 @@ def giorni_a_meta(messaggio: str, adesso: datetime) -> list[str]:
     k = -1
     while (k := k + 1) < len(trovati) and len(fuori) < 5:
         m, dopo, prima = trovati[k], cerca(k, oggi, 1), cerca(k, oggi - timedelta(days=1), -1)
+        if _NUMERATI.search(testo[max(0, m.start() - 60):m.start()].rstrip() + " "):   # «16 alberi, numerati dall'1 al 16»: non sono giorni (27/12/2026)
+            k += k < len(legati) and legati[k]
+            continue
         inizia, finisce = (m["prima"] or "").lower().startswith("dal"), k < len(legati) and legati[k] and (trovati[k + 1]["prima"] or "").lower().startswith("al")
         if inizia and finisce:  # un periodo: la fine si conta dall'inizio, se no «dal 20 al 28» finisce prima di cominciare
             detto, k = testo[m.start():trovati[k + 1].end()].strip(), k + 1

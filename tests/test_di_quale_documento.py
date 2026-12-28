@@ -88,6 +88,39 @@ ver(no == "", "una lettera per ognuno: quella di Rosa ha solo la sua", no)
 no = Q.nella_lettera(s, "Scrivi una lettera al consulente con le rate scadute", {"formato": "word", "titolo": "x", "sezioni": [{"titolo": "", "testo": "Gentile consulente,\nle rate scadute sono:\nRosa Valli, 10/11/2026\nUgo Berti, 20/11/2026"}]}, OGGI)
 ver("«c.pdf», 05/12/2026" in no, "una lettera sola con tutte: manca quella di Ada", no)
 
+# ---- «rifare entro marzo i corsi già scaduti»: «entro» dice entro quando rifarli, non quali scadenze contano. Vuole solo gli scaduti (27/12/2026)
+BASE = ("Nei Documenti c'è la cartella Attestati, con i corsi sulla sicurezza dei miei operai. Bisogna aprirli. Scrivimi una lettera in Word per il Centro Formazione Verdolini dove chiedo di rifare {}: "
+        "per ognuno scrivi chi è, che corso è e quando scade. La firmo io, Nadia Ferri.")
+SOLO_LO_SCADUTO = C.lettera_acero("Denis Galli – corso lavori in quota – scadenza 06/11/2026")
+for quali in ("entro marzo i corsi già scaduti", "al più presto, comunque entro febbraio, i corsi che sono scaduti"):
+    frase = BASE.format(quali)
+    s, _nota = letti(frase, ATTESTATI)
+    ver(Q.nella_lettera(s, frase, SOLO_LO_SCADUTO, OGGI) == "", f"passa, col solo corso scaduto: «{quali}»", (Q.nella_lettera(dict(s), frase, SOLO_LO_SCADUTO, OGGI), Q.del_documento(frase, "lettera", OGGI)))
+    s, _nota = letti(frase, ATTESTATI)
+    no = Q.nella_lettera(s, frase, GIUSTA, OGGI)
+    ver(no.startswith("NON CREATO ANCORA") and "12/02/2027" in no and "scade dopo" in no and "In tutto sono 1" in no, f"e con dentro anche i corsi di febbraio e di marzo si ferma: «{quali}»", no)
+
+# ---- «…e quelli che scadono entro il 31/03»: un limite che non si sa leggere non e' «solo gli scaduti». Si tace: la lettera giusta, con tre corsi, veniva fermata (27/12/2026)
+PRIMA_GUARDA = "Nei Documenti c'è la cartella Attestati. Dimmi quali corsi sono scaduti. Poi scrivimi una lettera in Word per il Centro Formazione Verdolini dove chiedo di rifare {}: per ognuno scrivi chi è, che corso è e quando scade."
+for quali in ("i corsi già scaduti e quelli che scadono entro il 31/03", "i corsi scaduti o che scadono entro 100 gg", "i corsi già scaduti e quelli che scadono prima di aprile", "i corsi già scaduti e quelli che scadono nei prossimi tre mesi",
+              "the courses that have expired or expire before the end of March", "i corsi scaduti entro la fine di gennaio, perché a febbraio abbiamo il controllo"):
+    for frase in (BASE.format(quali), PRIMA_GUARDA.format(quali)):
+        s, nota = letti(frase, ATTESTATI)
+        ver("vanno solo" not in nota and (frase.startswith(BASE[:60]) or "Gia' scaduti: «corso.pdf» 06/11/2026." in nota), f"sotto i documenti non si dice quali vanno nella lettera: «{quali}»", nota)
+        for nome, lettera in (("giusta", GIUSTA), ("col solo scaduto", SOLO_LO_SCADUTO), ("un'altra", SBAGLIATA)):
+            ver(Q.nella_lettera(s, frase, lettera, OGGI) == "" and "scadenze_dette" not in s, f"zitto, lettera {nome}: «{quali}»", Q.del_documento(frase, "lettera", OGGI))
+        ver(Q.del_documento(frase, "lettera", OGGI) == ({"scaduti": True, "entro": None, "validi": True}, False), f"per la lettera una condizione c'e', e non si sa quale: «{quali}»", Q.del_documento(frase, "lettera", OGGI))
+RIFARLI = "Guarda nella cartella Attestati i corsi scaduti e quelli che scadono entro il 15. Poi scrivi al centro chiedendo di rifarli."
+s, _nota = letti(RIFARLI, ATTESTATI)
+ver(Q.nella_lettera(s, RIFARLI, GIUSTA, OGGI) == "" and Q.del_documento(RIFARLI, "lettera", OGGI)[1] is False, "il dubbio sta nella frase a cui la lettera rimanda: zitto lo stesso", Q.del_documento(RIFARLI, "lettera", OGGI))
+
+# «alle» in italiano e' una preposizione: da sola non rimanda a niente (27/12/2026)
+for frase, si in (("Poi scrivi al centro chiedendo di rifarli", True), ("scrivi una lettera a quelli", True), ("mandala a ognuno di loro", True), ("portalo alle 9 dal commercialista", False), ("una lettera alle ditte per dire che ho scelto", False), ("non è allergico alle uova", False)):
+    ver(D.rimanda(frase) is si, f"rimanda {si}: «{frase}»")
+ALLE = "Con quelli ancora validi fammi un foglio Excel. Poi scrivi una lettera {} per dire che ho scelto."
+ver(Q.del_documento(ALLE.format("alle ditte"), "lettera", OGGI) == (None, False) and Q.del_documento(ALLE.format("a quelle ditte"), "lettera", OGGI) == ({"scaduti": False, "entro": None, "validi": True}, True),
+    "«alle ditte» non prende la condizione del foglio; «a quelle ditte» sì, come prima", (Q.del_documento(ALLE.format("alle ditte"), "lettera", OGGI), Q.del_documento(ALLE.format("a quelle ditte"), "lettera", OGGI)))
+
 # ---- di quale documento parla ogni pezzo
 for frase, voluti in (
         (C.PORTONCINO, ["", "", "sposta", "foglio", "lettera", ""]),

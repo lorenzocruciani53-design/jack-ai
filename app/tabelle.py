@@ -119,11 +119,14 @@ def _da_caselle(voci: list[dict], i: int) -> int:
 
 def _senza_doppi(pezzi: list[dict]) -> list[tuple[str, tuple]]:
     """Le scritte di una riga, ognuna una volta: la casella di una pagina web e la scritta che ha dentro dicono la stessa cosa."""
-    out = []
-    for p in pezzi:
-        testo = _scritto(p)
-        if testo and not any(testo in t and _dentro(p["z"], z) for t, z in out):
-            out.append((testo, p["z"]))
+    out, tutti = [], [(t, p["z"]) for p in pezzi if (t := _scritto(p))]
+
+    def larga(t: str, z: tuple) -> bool:
+        """Negli elenchi di sempre la prima casella dice di essere larga quanto tutta la riga: quelle che ha «dentro» sono le altre colonne."""
+        return any(x not in t and _dentro(q, z) for x, q in tutti)
+    for testo, dove in tutti:   # la riga 11 con «1» in «Copie»: «1» sta in «11», e nella casella si leggeva «–». L'AI ha capito «zero copie» (27/12/2026)
+        if not any(testo in t and _dentro(dove, z) and (not larga(t, z) or testo == t and abs(dove[0] - z[0]) <= 8) for t, z in out):
+            out.append((testo, dove))
     return out
 
 

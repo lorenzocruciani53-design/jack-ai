@@ -165,6 +165,68 @@ for che, (chiesto, primo, secondo, *resto) in DUE.items():
     ver(r == (False, secondo[0]), f"restano tutti e due: {che}", r)
 r = due("Scrivimi la disdetta della palestra Olimpia, tessera 4471", ("Disdetta palestra", OLIMPIA), ("Disdetta", OLIMPIA), WORD, None, PDF)
 ver(r == (False, "Disdetta"), "uno in Word e uno in PDF: due file", r)
+# ---- «…e poi fammela anche in inglese» (27/12/2026): stessa ditta e stesso numero di preventivo, e la lettera in inglese prendeva il posto di quella in italiano. All'utente ne restava una
+from app import estranei, passo_dopo  # noqa: E402
+
+ACCETTA = "Scrivimi la lettera in Word per accettare il preventivo n. 2231 di Serramenti Pontelungo, 1.551,00 euro"
+LUNGA = lett("Spett.le Serramenti Pontelungo", "con la presente comunico di accettare il vostro preventivo n. 2231 per il portoncino in castagno, al prezzo totale di 1.551,00 euro, montaggio e IVA compresi.\n"
+             "Vi chiedo se riuscite a eseguire il montaggio entro la fine di marzo, e di indicarmi i tempi di consegna.", "Ettore Salvi")
+LUNGA_2 = lett("Spett.le Serramenti Pontelungo", "vi comunico che accetto il preventivo n. 2231 per il portoncino in castagno: 1.551,00 euro in tutto, col montaggio e l'IVA.\nRiuscite a montarlo entro la fine di marzo? Fatemi sapere anche i tempi di consegna.", "Ettore Salvi")
+INGLESE = ("Dear Serramenti Pontelungo,\nI hereby accept your quote no. 2231 for the chestnut front door, for a total of 1.551,00 euro, installation and VAT included.\n"
+           "Could you install it by the end of March? Please let me know the delivery time.\nKind regards\nEttore Salvi")
+BREVE = lett("Spett.le Serramenti Pontelungo", "accetto il vostro preventivo n. 2231 per il portoncino in castagno: 1.551,00 euro, montaggio e IVA compresi. Riuscite a montarlo entro la fine di marzo?", "Ettore Salvi")
+ALLA_MANO = lett("Gentile Serramenti Pontelungo", "va bene il vostro preventivo n. 2231, quello da 1.551,00 euro tutto compreso: lo accetto.\nCe la fate a montare il portoncino entro fine marzo?", "Ettore Salvi")
+QUOTES, COPIA = [["Company", "Price", "Expires"], *PREV[1:]], "Fammi un foglio Excel coi preventivi, e fammene anche una copia in inglese"
+VERSIONI = {
+    "anche in inglese": (ACCETTA + ", e poi fammela anche in inglese.", ("Lettera Pontelungo", LUNGA), ("Letter Pontelungo", INGLESE)),
+    "anche una versione più breve": (ACCETTA + ". Fammene anche una versione più breve, poi scelgo io.", ("Lettera Pontelungo", LUNGA), ("Lettera Pontelungo breve", BREVE)),
+    "pure una più alla mano": (ACCETTA + ": prima formale, poi fammene pure una più alla mano.", ("Lettera Pontelungo", LUNGA), ("Lettera Pontelungo informale", ALLA_MANO)),
+    "una formale e una informale": (ACCETTA + ": una formale e una informale.", ("Lettera Pontelungo", LUNGA), ("Lettera Pontelungo informale", ALLA_MANO)),
+    "una versione formale e una più alla mano": (ACCETTA + ": una versione formale e una più alla mano.", ("Lettera Pontelungo", LUNGA), ("Lettera Pontelungo informale", ALLA_MANO)),
+    "e traducila": (ACCETTA + ", e traducila in inglese.", ("Lettera Pontelungo", LUNGA), ("Letter Pontelungo", INGLESE)),
+    "in italiano e in inglese": (ACCETTA + ", in italiano e in inglese.", ("Lettera Pontelungo", LUNGA), ("Letter Pontelungo", INGLESE)),
+    "due versioni, detto nella frase dopo": (ACCETTA + ". Fammene due versioni.", ("Lettera Pontelungo", LUNGA), ("Lettera Pontelungo bis", LUNGA_2)),
+    "also in Italian": ("Write a letter in Word to Serramenti Pontelungo to accept quote 2231, 1.551,00 euro, and then also in Italian.", ("Letter Pontelungo", INGLESE), ("Lettera Pontelungo", LUNGA)),
+    "un foglio, e una copia in inglese": (COPIA, ("Preventivi", PREV), ("Quotes", QUOTES), EXCEL),
+}
+for che, (chiesto, primo, secondo, *resto) in VERSIONI.items():
+    r = due(chiesto, primo, secondo, *resto)
+    ver(r == (False, secondo[0]), f"ne ha chieste due, e restano due: {che}", r)
+for che, (chiesto, primo, secondo, *resto) in {"in inglese": (ACCETTA + ", e poi fammela anche in inglese.", ("Lettera Pontelungo", LUNGA), ("Lettera Pontelungo", INGLESE)),
+                                               "più breve": (ACCETTA + ". Fammene anche una versione più breve, poi scelgo io.", ("Lettera Pontelungo", LUNGA), ("Lettera Pontelungo", BREVE)),
+                                               "il foglio in inglese": (COPIA, ("Preventivi", PREV), ("Preventivi", QUOTES), EXCEL)}.items():
+    r = due(chiesto, primo, secondo, *resto)
+    ver(r == (False, primo[0] + " (2)"), f"l'altra versione con lo stesso titolo: resta anche la prima, e si salva col suo nome: {che}", r)
+UNA_SOLA = {   # le parole ci sono, ma di documenti ne ha chiesto uno: rifatto con un altro titolo e' sempre quello
+    "«anche» parla del foglio": ("Fammi il foglio Excel dei preventivi e scrivimi anche la lettera in Word per accettare il preventivo n. 2231 di Serramenti Pontelungo, 1.551,00 euro.", LUNGA_2),
+    "una lettera formale": ("Scrivimi una lettera formale in Word per accettare il preventivo n. 2231 di Serramenti Pontelungo, 1.551,00 euro.", LUNGA_2),
+    "una lettera breve, e «anche» parla d'altro": ("Scrivimi una lettera breve in Word per accettare il preventivo n. 2231 di Serramenti Pontelungo, 1.551,00 euro. Poi dimmi anche quando scade.", LUNGA_2),
+    "anche una copia in PDF: e' un altro tipo di file": (ACCETTA + ", e poi anche una copia in PDF.", LUNGA_2),
+    "la traduzione di un file suo": ("Nei Download c'è quote.txt, in inglese: salvami la traduzione in italiano in Word. È il preventivo n. 2231 di Serramenti Pontelungo, 1.551,00 euro.", LUNGA_2),
+}
+for che, (chiesto, seconda) in UNA_SOLA.items():
+    r = due(chiesto, ("Lettera accettazione preventivo - Pontelungo", LUNGA), ("Lettera di accettazione preventivo", seconda))
+    ver(r == (True, "Lettera accettazione preventivo - Pontelungo"), f"la lettera e' una, rifatta con un altro titolo: {che}", r)
+FAI_2 = ACCETTA + ", e poi fammela anche in inglese."
+s, esiti = {"documenti_letti": {}, "user_message": FAI_2}, []
+for testo in (LUNGA, INGLESE, INGLESE, LUNGA):   # tutte con lo stesso titolo: ognuna, mandata uguale un'altra volta, prende il posto della sua
+    a = {"titolo": "Lettera Pontelungo", "sezioni": [{"titolo": "", "testo": testo}]}
+    esiti.append((C.rifatto(s, C.quale(s, WORD, a, True, FAI_2), a, True, FAI_2), a["titolo"]))
+ver(esiti == [(False, "Lettera Pontelungo"), (False, "Lettera Pontelungo (2)"), (True, "Lettera Pontelungo (2)"), (True, "Lettera Pontelungo")], "due versioni con lo stesso titolo, e ognuna mandata due volte: restano due", esiti)
+s = {"documenti_letti": {}, "user_message": COPIA, "creati_qui": {f"{EXCEL} Preventivi": C._dentro({"fogli": [{"nome": "x", "righe": PREV}]})}, "fogli_da_rifare": {f"{EXCEL} Preventivi": "/media/x.xlsx"}}
+a = {"titolo": "Preventivi", "fogli": [{"nome": "x", "righe": [*PREV, ["Totale", "=SUM(B2:B4)", ""]]}]}
+ver(C.rifatto(s, C.quale(s, EXCEL, a, True, COPIA), a, True, COPIA) and a["titolo"] == "Preventivi", "il foglio da rifare per le formule prende il posto del suo, anche se ne ha chiesta una copia in inglese", a)
+DI_JACK = [{"role": "user", "content": ACCETTA + "."}, {"role": "assistant", "content": "Ecco la lettera. Se vuoi te la preparo anche in inglese."}]
+IT = {"con la presente comunico di accettare il vostro preventivo per il portoncino"}
+EN = {"I hereby accept your quote for the front door, installation included"}
+s = stato("Sì, però più corta", DI_JACK)
+ver("anche in inglese" in estranei.intera(s) and not C._altra_versione(s, estranei.intera(s), IT, EN), "«anche in inglese» l'ha detto Jack nella risposta di prima, non lui: la lettera resta una", estranei.intera(s))
+s = stato("Sì, e fammela anche in inglese", DI_JACK[:1] + [{"role": "assistant", "content": "Ecco la lettera."}])
+ver(C._altra_versione(s, estranei.intera(s), IT, EN), "detto da lui dopo, vale", estranei.intera(s))
+for tipo in ("docx", "pdf"):   # quello che Jack scrive da solo sotto ogni lettera, e il «sì» di chi lo tocca
+    perche, domanda, si, altra = passo_dopo._PROPOSTE[tipo]
+    detto = f"{si}\n{ACCETTA}.\nEcco la lettera.\n\n{perche}\n\n```scelta\n{domanda}\n- {si}\n- {altra}\n- {passo_dopo.NO}\n```"
+    ver(not C._altra_versione({}, detto, IT, {next(iter(IT)) + " in castagno"}), f"la proposta di Jack sotto un {tipo} non e' un'altra versione", C._ALTRA_VERSIONE.search(detto))
 s = {"righe_senza_posto": {"Vecchio": [("a.pdf", "x")]}, "creati_qui": {f"{EXCEL} Vecchio": {"Luce | 80", "Gas | 120"}}}
 a = {"titolo": "Nuovo", "fogli": [{"righe": [["Luce", 80], ["Gas", 120]]}]}
 ver(C.quale(s, EXCEL, a, True, "un foglio") == f"{EXCEL} Vecchio" and a["titolo"] == "Vecchio" and not s["righe_senza_posto"], "chi mancava nel foglio di prima non si dice piu'", s["righe_senza_posto"])
@@ -172,7 +234,8 @@ s = {"creati_qui": {f"{EXCEL} None": {"Luce | 80", "Gas | 120"}}}
 ver(C.quale(s, EXCEL, a := {"titolo": "Nuovo", "fogli": [{"righe": [["Luce", 80], ["Gas", 120]]}]}, True, "un foglio") == f"{EXCEL} None" and not a["titolo"], "il primo era senza titolo", a)
 import time  # noqa: E402
 
-for storto in ("", None, 7, [], {"a": 1}, "1" * 60_000, "a | " * 20_000, "Gentile " * 20_000, "12/12/2026 " * 9000, "\n".join(f"{i} | Rossi {i} | {i},50 | 12/01/2027" for i in range(4000))):
+for storto in ("", None, 7, [], {"a": 1}, "1" * 60_000, "a | " * 20_000, "Gentile " * 20_000, "12/12/2026 " * 9000, "\n".join(f"{i} | Rossi {i} | {i},50 | 12/01/2027" for i in range(4000)),
+               "anche pure due " * 20_000, "una formale una versione " * 20_000, "e poi me la " * 20_000):
     s, prima = {}, time.time()
     for titolo in ("Uno", "Due"):
         a = {"titolo": titolo, "sezioni": storto, "fogli": storto}
@@ -201,5 +264,11 @@ FAI = "Leggi i preventivi nella cartella Portoncino dei Documenti. Scrivimi una 
 A, B = [("crea_file", {"formato": "word", "titolo": t, "sezioni": [{"testo": lett(chi, corpo, "Ettore Salvi")}]}) for t, chi, corpo in (("Accettazione", "Spett.le Serramenti Pontelungo", "accetto il preventivo 2231 da 1.551,00 euro."), ("Rifiuto", "Spett.le Infissi Verdalba", "ho scelto un'altra ditta, che chiede 1.551,00 euro."))]
 H.jack(FAI, metti(CF.PREVENTIVI, "Portoncino"), [A], [B], "Ecco le due lettere.")
 ver(sorted(word()) == ["Accettazione.docx", "Rifiuto.docx"], "due lettere chieste: restano due", word())
+FAI = "Leggi i preventivi nella cartella Portoncino dei Documenti. Scrivimi la lettera in Word per accettare il preventivo n. 2231 di Serramenti Pontelungo, e poi fammela anche in inglese. Salvale in Portoncino."
+for titoli in (("Lettera Pontelungo", "Letter Pontelungo"), ("Lettera Pontelungo", "Lettera Pontelungo")):   # «anche in inglese» (27/12/2026): ne restava una, quella in inglese; con lo stesso titolo, due pulsanti e nella cartella una sola
+    A, B = [("crea_file", {"formato": "word", "titolo": t, "sezioni": [{"testo": testo}]}) for t, testo in zip(titoli, (LUNGA, INGLESE))]
+    r, volte = H.jack(FAI, metti(CF.PREVENTIVI, "Portoncino"), [A], [B], "Ecco le due lettere.")
+    ver(len(word()) == 2 and r["reply"].count("📎") == 2 and sum("comunico di accettare" in v for v in word().values()) == 1 and sum("hereby accept" in v for v in word().values()) == 1,
+        f"in italiano e anche in inglese: due lettere nella cartella e due pulsanti ({' / '.join(titoli)})", (list(word()), r["reply"]))
 assert H
 fine()

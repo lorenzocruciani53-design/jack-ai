@@ -131,6 +131,96 @@ for strano in ({"numero": "sei"}, {"numero": -3}, {"numero": 6, "nome": None}, {
 ver(True, "dati strani: non cade")
 molte = vista(*((f"/p{i}", {1: f"link: Cosa {i}"}) for i in range(40)))
 ver(len(next(iter(molte["pagine_link"].values()))) == E.PAGINE, "si ricorda solo delle ultime pagine")
+# ---- un campo che sta in una pagina gia' vista: ci torna l'app (AI vera, 27/12/2026)
+QUOTE = {1: "link: I percorsi", 2: "link: Iscriviti"}
+MODULO = {1: "link: I percorsi", 2: "link: Iscriviti", 6: "menu a tendina: In quanti siete? (contiene «1») (si sceglie tra: 2, 3, 4)", 7: "campo di testo: Cognome", 8: "casella: Novità per email", 9: "pulsante: Invia l'iscrizione"}
+q = vista(("/iscriviti", MODULO), ("/quote", QUOTE))
+c = E.dove(q, "pc_browser_clicca", {"mano": 1, "numero": 6, "nome": "menu a tendina: In quanti siete? (contiene «1») (si sceglie tra: 2, 3, 4)", "voce": "3"})
+ver(c and c[0] == CASA + "/iscriviti" and c[1] == {"mano": 1, "nome": "In quanti siete?", "voce": "3"}, "la tendina, con la voce da scegliere", c)
+c = E.dove(q, "pc_browser_scrivi", {"mano": 1, "nome": "campo di testo: Cognome", "testo": "Bassi"})
+ver(c and c[0] == CASA + "/iscriviti" and c[1]["testo"] == "Bassi" and "numero" not in c[1], "il campo, col testo da scrivere", c)
+ver(E.dove(q, "pc_browser_clicca", {"mano": 1, "nome": "Novità per email"}) is None and E.dove(q, "pc_browser_clicca", {"mano": 1, "nome": "Invia l'iscrizione"}) is None, "una casella o l'invio da soli: no")
+# detto a memoria, quasi giusto (AI vera, 27/12/2026)
+c = E.dove(q, "pc_browser_clicca", {"mano": 1, "nome": "menu a tendina: In quanti sono? (contiene «1») (si sceglie tra: 2, 3, 4)", "voce": "3"})
+ver(c and c[0] == CASA + "/iscriviti" and c[1]["nome"] == "In quanti siete?", "«In quanti sono?» e' «In quanti siete?»", c)
+ver(E.dove(q, "pc_browser_clicca", {"mano": 1, "nome": "In quanti sono?"}) is None and E.dove(q, "pc_browser_clicca", {"mano": 1, "nome": "menu a tendina: In che giorno venite?"}) is None, "senza dire che campo e', o se non gli somiglia: no")
+# «Avanti» del modulo lasciato per guardare le quote: ci torna il server, cosi' «In quanti siete?» viene controllato prima (AI vera, 27/12/2026)
+AVANTI = {**{k: v for k, v in MODULO.items() if k < 8}, 7: "pulsante: Avanti"}
+w = vista(("/iscriviti", AVANTI), ("/quote", QUOTE))
+c = E.dove(w, "pc_browser_clicca", {"mano": 1, "nome": "Avanti"})
+ver(c and c[0] == CASA + "/iscriviti" and c[1]["nome"] == "Avanti", "«Avanti» torna al suo modulo", c)
+w["premuti"] = {E.pc_pagina.corto("Avanti")}
+ver(E.dove(w, "pc_browser_clicca", {"mano": 1, "nome": "Avanti"}) is None, "gia' premuto: non si ricomincia")
+ver(E.dove(vista(("/risultati", {1: "link: Cosa", 2: "pulsante: Avanti"}), ("/quote", QUOTE)), "pc_browser_clicca", {"mano": 1, "nome": "Avanti"}) is None, "«Avanti» di un elenco, senza campi: no")
+ver(E.torna(q, None, {"fai": "scrivi", "nome": "Cognome", "testo": "Bassi"})[0] == CASA + "/iscriviti" and E.torna(q, 1, {"nome": "Iscriviti"}) is None and E.torna(q, 1, {"nome": "Boh"}) is None, "una fila torna alla pagina del suo primo gesto")
+pieno = vista(("/iscriviti", MODULO), ("/ordina", {1: "campo di testo: Nome (contiene «Rita Bassi»)", 2: "pulsante: Invia"}), scritti=["Rita Bassi"])
+ver(E.torna(pieno, 1, {"nome": "Cognome"}) is None and E.dove(pieno, "pc_browser_scrivi", {"mano": 1, "nome": "Cognome", "testo": "x"}) is None, "con un modulo a meta' davanti no")
+for strano in (None, 7, "", [], {}):
+    E.torna(q, strano, {"nome": strano})
+import asyncio  # noqa: E402
+
+from app import passi_pc as PP  # noqa: E402
+gesti = []
+
+
+async def uno(stato, nome, a):
+    gesti.append((nome, a.get("url") or a.get("nome")))
+    return "Browser di Jack, mano 1: «Negozio» (" + CASA + "/iscriviti). Scritto."
+esito = asyncio.run(PP.esegui(q, {"dove": "browser", "mano": 1, "passi": [{"fai": "scrivi", "nome": "Cognome", "testo": "Bassi"}]}, uno))
+ver([g[0] for g in gesti] == ["pc_browser_apri", "pc_browser_scrivi"] and gesti[0][1] == CASA + "/iscriviti" and "ci sono tornato io" in esito, "la fila: prima la pagina, poi il gesto", (gesti, esito[:300]))
+# ---- il link che ha portato qui, cliccato ancora: ci siamo gia' (AI vera, 27/12/2026)
+o = vista(("/ordine/1", {1: "link: Home", 2: "link: Cambia l'ordine"}), ("/ordine/1/modifica", {1: "link: Home", 3: "campo di testo: Cemento grigio", 4: "pulsante: Salva"}))
+E.nota(o, "pc_browser_clicca", {"mano": 1, "nome": "link: Cambia l'ordine"}, "adesso sei su")
+CAMBIA = {"fai": "clicca", "nome": "link: Cambia l'ordine"}
+ver(E.gia_dentro(o, 1, CAMBIA) == "Cambia l'ordine" and not E.gia_dentro(o, 1, {"fai": "clicca", "nome": "Home"}) and not E.gia_dentro(o, 1, {**CAMBIA, "fai": "scrivi"}), "il link che ha portato qui e' gia' aperto")
+gesti.clear()
+esito = asyncio.run(PP.esegui(o, {"dove": "browser", "mano": 1, "passi": [CAMBIA, {"fai": "scrivi", "nome": "Cemento grigio", "testo": "12"}]}, uno))
+ver([g[0] for g in gesti] == ["pc_browser_scrivi"] and "l'avevi gia' aperto" in esito, "la fila va avanti col resto", (gesti, esito[:300]))
+# ---- cercato e non trovato: l'elenco intero, una volta per pagina (27/12/2026)
+def cerca(s, esito, elenco, a=None):
+    chiamate = []
+
+    async def gesto(n, aa):
+        chiamate.append(aa)
+        return elenco
+    return asyncio.run(E.tutto_l_elenco(s, "pc_browser_elementi", a or {"mano": 1, "cerca": "data"}, esito, gesto)), chiamate
+VUOTA, ELENCO = "Browser di Jack\nNon c'è niente con «data» in tutta la pagina", "Usa questi numeri:\n1. link: Home\n2. menu a tendina: Giorno"
+detto, chiamate = cerca(o, VUOTA, ELENCO)
+ver("2. menu a tendina: Giorno" in detto and chiamate == [{"mano": 1, "tutta": True}], "l'elenco intero arriva da solo", (detto, chiamate))
+ver(cerca(o, VUOTA, ELENCO) == ("", []), "una volta sola per pagina")
+ver(cerca(vista(("/a", QUOTE)), "3. link: Data", ELENCO) == ("", []) and cerca(vista(("/a", QUOTE)), VUOTA, "\n".join(f"{n}. link: x" for n in range(1, 90)))[0] == "", "trovato, o troppo lungo: niente")
+# ---- il numero dell'ordine l'ha gia' scritto e mandato: non si torna indietro; e della pagina nuova si vede l'elenco (27/12/2026)
+f = vista(("/ordine", {1: "link: Home", 5: "campo di testo: Numero dell'ordine", 7: "pulsante: Mostra l'ordine"}), ("/ordine/4417", {1: "link: Home", 6: "link: Cambia l'ordine"}), scritti=["4417"])
+NUM = {"mano": 1, "nome": "Numero dell'ordine", "testo": "4417"}
+ver(E.dove(f, "pc_browser_scrivi", NUM) is None and E.torna(f, 1, {"fai": "scrivi", **NUM}) is None, "gia' scritto: non si torna indietro")
+ver("sei gia' oltre" in E.dov_e(f, "pc_browser_scrivi", NUM, "Errore: Nella pagina non c'è"), "e si dice", E.dov_e(f, "pc_browser_scrivi", NUM, "Errore: Nella pagina non c'è"))
+ver(E.torna(f, 1, {"fai": "scrivi", **NUM, "testo": "5520"})[0] == CASA + "/ordine", "un altro ordine si': si torna")
+
+
+async def apre(stato, nome, a):
+    if nome == "pc_browser_clicca":
+        return f"Browser di Jack, mano 1: «Negozio» ({CASA}/x) (CONTROLLO: adesso sei su «Negozio» ({CASA}/x).)\n1. link: Home\n5. campo di testo: Cemento grigio"
+    return "Errore: Nella pagina non c'è «Boh»"
+esito = asyncio.run(PP.esegui(f, {"dove": "browser", "mano": 1, "passi": [{"fai": "clicca", "nome": "Cambia l'ordine"}, {"fai": "scrivi", "nome": "Boh", "testo": "x"}]}, apre))
+ver(esito.startswith("FERMO AL GESTO 2") and "5. campo di testo: Cemento grigio" in esito, "la fila si ferma sulla pagina nuova: l'elenco c'e'", esito[:600])
+# in una fila e' passato da «Cambia l'ordine» senza vederla, e poi cerca i suoi campi nella pagina delle consegne (AI vera, 27/12/2026)
+CAMBIA = CASA + "/ordine/4417/modifica"
+def passata(**k):
+    s = vista(("/ordine/4417", {1: "link: Consegne", 6: "link: Cambia l'ordine"}), ("/consegne", {1: "link: Home", 3: "link: Consegne"}))
+    E.di_passaggio(s, 1, "pc_browser_clicca", {"nome": "link: Cambia l'ordine"}, f"Cliccato. (CONTROLLO: adesso sei su «Negozio» ({CAMBIA}).)")
+    return s
+aperte = []
+async def riapre(stato, nome, a):
+    aperte.append((nome, a.get("url")))
+    return "Browser di Jack, mano 1: «Negozio»\n5. campo di testo: Cemento grigio"
+s_ = passata()
+esito = asyncio.run(PP.esegui(s_, {"dove": "browser", "mano": 1, "passi": [{"fai": "scrivi", "nome": "campo di testo: Nuova quantità (cemento grigio)", "testo": "12"}]}, riapre))
+ver(aperte == [("pc_browser_apri", CAMBIA)] and "«Cambia l'ordine»" in esito and "Cemento grigio" in esito, "ci torna l'app, e mostra i campi veri", (aperte, esito))
+ver(E.mai_guardata(s_, 1, {"fai": "scrivi", "nome": "Boh"}) is None, "una volta sola")
+ver(E.mai_guardata(passata(), 1, {"fai": "clicca", "nome": "Home"}) is None, "un clic su un link non c'entra")
+s_ = passata()
+esito = asyncio.run(E.tutto_l_elenco(s_, "pc_browser_elementi", {"mano": 1, "cerca": "cemento"}, "Non c'è niente con «cemento»", lambda n, a: riapre(s_, n, a)))
+ver("Cemento grigio" in esito and aperte[-1] == ("pc_browser_apri", CAMBIA), "anche quando lo cerca", esito)
 t0 = time.process_time()
 grande = vista(("/tutto", {n: f"link: Attrezzo da giardino numero {n}" for n in range(1, 1500)}), ("/altra", {1: "link: Home"}))
 for _ in range(5):

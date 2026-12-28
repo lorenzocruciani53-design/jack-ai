@@ -141,6 +141,22 @@ def scheda_da_aprire(stato: dict) -> tuple[str, dict] | None:
     return ("pc_clicca_elemento", {"nome": chiuse[0]}) if len(chiuse) == 1 else None
 
 
+def dove_sta_lui(stato: dict) -> tuple[str, dict] | None:
+    """«La mamma di Matteo Riva…», davanti ci sono le presenze per classe, e la scheda «Bambini» e' chiusa: si apre quella. Un'AI ha portato davanti la finestra, poi Matteo l'ha cercato fra i file (27/12/2026)."""
+    chi = dove_guardare(stato)
+    if not chi or chi[0] != "pc_clicca_elemento" or chi[1].get("nome") not in elenco_visto.schede_chiuse(stato) or not _DI_PERSONE.fullmatch(str(chi[1]["nome"]).strip()) or not (m := _UNA_PERSONA.search(str(estranei.intera(stato) or "")[:6000])):
+        return None
+    return None if e_qui(stato, " ".join(re.findall(r"[A-ZÀ-Þ][a-zà-ÿ'’]{2,20}", m[0])[-2:])) else chi
+
+
+def e_qui(stato: dict, chi) -> list[str]:
+    """Le righe dell'elenco davanti dove c'e' scritto lui, anche al contrario: «Matteo Riva» e «3. Riva Matteo | 2A». Con «Bambini» gia' aperta e lui dentro, l'app apriva un'altra scheda per cercarlo (27/12/2026)."""
+    parole = set(re.findall(r"[^\W\d_]{2,}", liscio(str(chi or "")[:120])))
+    if len(parole) < 2:
+        return []
+    return [f"{n}. {v[0]}: {v[1]}" for n, v in ((stato.get("elenchi_pc") or {}).get(stato.get("elenco_davanti")) or {}).items() if v[0] in ("riga", "voce di elenco", "voce") and parole <= set(re.findall(r"[^\W\d_]{2,}", liscio(str(v[1])[:400])))]
+
+
 def _modulo_davanti(stato: dict) -> bool:
     """Quello che ha davanti e' gia' un modulo da riempire: non serve cercarne un altro."""
     tipi = [v[0] for v in ((stato.get("elenchi_pc") or {}).get(stato.get("elenco_davanti")) or {}).values()]
@@ -201,7 +217,18 @@ def subito(stato: dict) -> tuple[str, dict] | None:
     if _tocca_adesso(stato, ("pc_file_cambia", {"azione": "sposta"})) and (divisi := divisa_dall_app.adesso(stato)):   # la cartella e' gia' divisa, e quelli sicuri si spostano adesso: messaggio() li prende tutti da qui (26/12/2026)
         stato["da_fare_lei"], stato["divisi_adesso"] = [*(c for c in stato.get("da_fare_lei") or [] if not _sposta(c)), *divisi], divisi
         return divisi[0]
-    from . import pezzi_per_prezzo   # solo qui: si appoggia a questo
+    from . import gia_in_elenco, nomi_da_dentro, pezzi_per_prezzo   # solo qui: si appoggiano a questo
+    if "pc_passi" in str(stato.get("nomi_attivi") or "") and (ritocca := gia_in_elenco.adesso(stato)):
+        return ritocca
+    if "pc_passi" in str(stato.get("nomi_attivi") or "") and (stato.get("elenco_davanti") or ("",))[0] == "browser":
+        from . import modulo_vuoto   # solo qui: si appoggia a questo
+        if scelti := modulo_vuoto.in_tre_e_avanti(stato):
+            return scelti
+    if stato.get("fila_di_ognuno"):   # il modulo di piu' persone, vuoto, e l'utente ha detto tutto di tutti (27/12/2026)
+        from . import piu_persone
+        return piu_persone.adesso(stato)
+    if _tocca_adesso(stato, ("pc_file_cambia", {"azione": "rinomina"})) and (nomi := nomi_da_dentro.adesso(stato)):   # letti i documenti, i nomi li ha gia' composti l'app: li mette adesso (27/12/2026)
+        return nomi
     fai = _pagine_dell_elenco(stato) or _i_documenti(stato) or _il_foglio(stato) or pezzi_per_prezzo.da_leggere(stato, estranei.chiesto(stato))
     return None if not fai or fai in stato.setdefault("fatte_dall_app", []) else fai
 
@@ -418,13 +445,18 @@ _DICE_MESSI = re.compile(r"\b(?:inserit|registrat|aggiunt|riportat|compilat|segn
 _SCRIVONO = re.compile(r"scrivi|passi|ognuno|foglio|cambia|comando|crea_|modifica_|messaggio|impostazioni|testo|tasti")
 
 
+# «Nel foglio c'e' 127, ma la scheda dell'albero 9 dice 131», «la 12 e' vuota»: racconta com'e', non dice di averli messi. Rimandata indietro, un'AI ha preso quel 127 e l'ha scritto nella riga 12, che era da misurare (27/12/2026).
+_COM_E = re.compile(r"\b(?:c['’\s]\s?(?:è|e'|e’|era)|c['’]erano|ci sono|ce n['’]è|differen\w+|divers[oaie]|invece|vuot[oaie]|manca\w*|dice|there (?:is|was|are)|differ\w*|instead|empty|missing|says)\b|\bè (?:già )?\d", _I)
+
+
 def mai_scritti(stato: dict, risposta) -> list[str]:
     """I numeri che dice di aver inserito, letti in un foglio o in una pagina, e che nessuno strumento ha scritto. [] = va bene."""
     chiesto = estranei.intera(stato)
     if not isinstance(risposta, str) or not isinstance(chiesto, str) or not _METTERCI.search(chiesto) or not (m := _DICE_MESSI.search(risposta)) or re.search(r"\bnon\b[^.!?\n]{0,40}$", risposta[:m.start()]):
         return []
     fatti = stato.get("fatti_pc") or ()
-    numeri = list(dict.fromkeys(re.findall(r"(?<![\w.,/:-])\d{3,7}(?:[.,]\d{1,2})?(?![\w/:-])", risposta[:8000])))
+    detta = "\n".join(f for f in re.split(r"\n|(?<=[.!?;])\s", risposta[:8000]) if not _COM_E.search(f) or _DICE_MESSI.search(f))
+    numeri = list(dict.fromkeys(re.findall(r"(?<![\w.,/:-])\d{3,7}(?:[.,]\d{1,2})?(?![\w/:-])", detta)))
     letti = " ".join(str(t) for t in stato.get("letti_pc") or ())
     numeri = [n for n in numeri if n in letti and n not in chiesto and not re.fullmatch(r"(?:19|20)\d\d", n)]
     if len(numeri) < 2 or stato.get("media"):

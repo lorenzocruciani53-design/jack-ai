@@ -14,7 +14,7 @@ from __future__ import annotations
 import json
 import re
 
-from . import al_posto_suo, azioni_pc, controllo_finale, elenco_visto, estranei, fatto_lingue, in_italiano, la_sua_riga, non_trovato, pc_pagina, quello_giusto, vuole_fare
+from . import al_posto_suo, azioni_pc, controllo_finale, elenco_visto, estranei, fatto_lingue, guida, in_italiano, la_sua_riga, lavoro_pc, non_trovato, pc_pagina, quello_giusto, vuole_fare
 from .quale_riga import liscio
 
 _I = re.IGNORECASE
@@ -263,6 +263,33 @@ def _consegna(stato: dict, risposta: str) -> bool:
     from . import verita   # solo qui: si appoggia a tutto
     lavoro = verita._lavoro_sul_testo(stato, risposta)
     return bool(lavoro and lavoro.presentato)
+
+
+_UN_PASSO = re.compile(r"(?m)^\W{0,4}(?:\d{1,2}[.)]|[-*•]|passo \d{1,2}\W|(?:poi|quindi|infine|prima),?\s)\W{0,6}(?:\w{1,12} ){0,2}?(?:apri|vai|clicca|premi|tocca|cerca|compila|scegli|seleziona|inserisci|scrivi|digita|controlla|verifica|conferma|torna|accedi|"
+                       r"entra|aggiungi|trascina|copia|incolla|salva|nella pagina|in fondo|nel campo|open|go to|click|press|tap|select|choose|fill|enter|type|save|öffne|klick\w{0,2}|wähle|gib|ouvre[zr]?|clique[zr]?|cliquez|choisis\w{0,3}|abre|haz clic|pulsa|elige|rellena|clica|clique|escolha|preencha)\b", _I)
+_VUOLE_IMPARARE = re.compile(r"\b(?:spiega\w{0,4}|insegna\w{0,4}|guidami|mostrami come|fammi vedere come|passo (?:passo|dopo passo|per passo)|le istruzioni|(?:dimmi|dirmi|sapere|capire|vorrei sapere) (?:solo )?(?:come|dove)|come (?:si fa a|si fa per|faccio|posso|devo fare)|"
+                             r"lo faccio io|faccio (?:da solo|da sola|io)|voglio farlo io|explain|teach|show me how|how (?:do|can|to)|step by step|erkl[äa]r\w{0,3}|zeig mir|wie (?:kann|mache)|explique\w{0,3}|comment (?:faire|puis)|expl[ií]ca\w{0,3}|c[oó]mo (?:puedo|se hace|hago)|como (?:posso|fa[çc]o))\b", _I)
+
+
+_DA_PAGARE = re.compile(r"(?<!\bsi )\b(?:paga(?:mi|re|la|lo|li|le|rmi|rla|rlo)?|compra\w{0,5}|acquista\w{0,5}|ordina\w{0,4}|bonific\w{1,4}|disdi\w{0,5}|ricarica\w{0,4}|versa\w{0,4})\b", _I)   # questi li fa l'utente: qui i passi sono l'aiuto giusto
+
+
+def spiega(stato: dict, risposta) -> str:
+    """«Ecco come fare per iscrivervi: 1. Apri il browser…», a chi ha detto «io mi ci perdo, pensaci tu» (27/12/2026). Il computer e' li', e non ha toccato niente. Due volte al massimo; se c'e' un sito lo apre l'app."""
+    if not isinstance(risposta, str) or not stato.get("sul_pc") or stato.get("spiega_e_basta", 0) >= 2 or any(stato.get(k) for k in ("schermo_fermato", "detto_no", "concluso", "programma_che_manca")) or stato.get("modo") == "piano":
+        return ""
+    if len(_UN_PASSO.findall(risposta[:6000])) < 3 or not _mai_toccato_niente(stato) or _consegna(stato, risposta):
+        return ""
+    chiesto = estranei.chiesto(stato)
+    if not (frase := vuole(chiesto)) or _VUOLE_IMPARARE.search(chiesto[:3000]) and not guida.lo_vuole_fatto(chiesto[:3000]) or stato.get("pagamento") and _DA_PAGARE.search(chiesto[:3000]):
+        return ""
+    stato["spiega_e_basta"] = stato.get("spiega_e_basta", 0) + 1
+    primo = ""
+    if (sito := lavoro_pc._sito_nominato(chiesto)) and " " not in sito:
+        stato["da_guardare"] = ("pc_browser_apri", {"mano": 1, "url": sito})
+        primo = f" Il passo dopo, gia' pronto: pc_browser_apri con {json.dumps({'mano': 1, 'url': sito}, ensure_ascii=False)}."
+    return (f"(Controllo automatico di Jack, non dell'utente) Gli hai spiegato come si fa, ma l'utente ti ha chiesto di farlo tu: «{frase[:200].rstrip(' :;,')}». Il suo computer e' acceso e collegato: fallo adesso coi "
+            f"tuoi strumenti, e i nomi dei pulsanti leggili li', non inventarli.{primo} Se davvero non si puo', dillo in due frasi e di' perche'.")
 
 
 def verita(stato: dict, risposta) -> str:

@@ -65,9 +65,37 @@ for che, righe, attese in (("una nota fra parentesi in fondo alle righe", NOTE, 
         a = fatta()
         ver(Q.nella_lettera(s, CF.ATTESTATI_CHIESTO, a, OGGI) == "" and isinstance(a["sezioni"], list) and a["sezioni"][0]["testo"] == CORPO("\n".join(attese)) and not U.verita(s, "Fatto."),
             f"{che}, {come}: la seconda volta la mette a posto l'app, tutta", a["sezioni"] if isinstance(a["sezioni"], str) else a["sezioni"][0]["testo"])
+# tre date giuste, e accanto a ognuna la persona e il corso di un altro attestato (AI vera, 27/12/2026: passava)
+ALTRI = lambda chi, corso, quando: f"   - {chi}: corso {corso}, scadenza {quando}"  # noqa: E731
+MISTA = ("1. Corso già scaduto:\n" + ALTRI("Marco Bruni", "uso del carrello elevatore", "06/11/2026") + "\n\n2. Corsi in scadenza entro il 31/03/2027:\n" + ALTRI("Denis Galli", "antincendio", "18/03/2027") + "\n" + ALTRI("Michela Bruni", "primo soccorso", "12/02/2027"))
+s = stato(CF.ATTESTATI, CF.ATTESTATI_CHIESTO, "Attestati")
+for _ in range(2):
+    U.nel_foglio(s, CF.ATTESTATI_CHIESTO, copy.deepcopy(CF.FOGLIO_ACERO), OGGI)
+fatta = lambda: {"formato": "word", "titolo": "Lettera", "sezioni": [{"titolo": "", "testo": CORPO(MISTA)}]}  # noqa: E731
+no = Q.nella_lettera(s, CF.ATTESTATI_CHIESTO, fatta(), OGGI)
+ver(no.startswith("NON CREATO ANCORA") and "ma «Denis Galli – lavori in quota»" in no and "ma «Marco Bruni – primo soccorso»" in no, "date giuste accanto a persone sbagliate: si ferma", no)
+a = fatta()
+ver(Q.nella_lettera(s, CF.ATTESTATI_CHIESTO, a, OGGI) == "" and testo(a) == CORPO("1. Corso già scaduto:\n" + ALTRI(*CF.SETTE[0]) + "\n\n2. Corsi in scadenza entro il 31/03/2027:\n" + ALTRI(*CF.SETTE[1]) + "\n" + ALTRI(*CF.SETTE[2])), "e la seconda volta la mette a posto l'app", testo(a))
 giusta = {"formato": "word", "titolo": "Lettera", "sezioni": [{"titolo": "", "testo": CORPO("Già scaduti:\n- " + VOCE(*CF.SETTE[0]) + "\n\nIn scadenza entro il 31 marzo 2027:\n- " + VOCE(*CF.SETTE[1]) + "\n- " + VOCE(*CF.SETTE[2]))}]}
 ver(Q.nella_lettera(stato(CF.ATTESTATI, CF.ATTESTATI_CHIESTO, "Attestati"), CF.ATTESTATI_CHIESTO, a := copy.deepcopy(giusta), OGGI) == "" and a == giusta, "due elenchini giusti coi loro titoletti: passa, e non si tocca")
 ver(E._voce("1. Marco Bruni – primo soccorso (12/02/2027)", OGGI)["giorno"].year == 2027 and E._voce("- Denis Galli – lavori in quota – 06/11/2026 (già scaduto);", OGGI)["fondo"] == ";", "la data fra parentesi resta la data; dopo la nota il punto e virgola resta")
+# ---- «rifare entro marzo i corsi già scaduti», «…e quelli che scadono entro il 31/03»: alla lettera giusta l'app non toglie e non chiede righe (27/12/2026)
+BASE = ("Nei Documenti c'è la cartella Attestati, con i corsi sulla sicurezza dei miei operai. Bisogna aprirli. {}Scrivimi una lettera in Word per il Centro Formazione Verdolini dove chiedo di rifare {}: "
+        "per ognuno scrivi chi è, che corso è e quando scade. La firmo io, Nadia Ferri.")
+for quali, voci in (("entro marzo i corsi già scaduti", GIUSTE[:1]), ("al più presto, comunque entro febbraio, i corsi che sono scaduti", GIUSTE[:1]), ("i corsi già scaduti e quelli che scadono entro il 31/03", GIUSTE), ("i corsi scaduti o che scadono entro 100 gg", GIUSTE),
+                    ("i corsi già scaduti e quelli che scadono nei prossimi tre mesi", GIUSTE), ("the courses that have expired or expire before the end of March", GIUSTE)):
+    for prima in ("", "Dimmi quali corsi sono scaduti. "):
+        chiesto = BASE.format(prima, quali)
+        s = stato(CF.ATTESTATI, chiesto, "Attestati")
+        a = CF.lettera_acero(*voci)
+        ver(Q.nella_lettera(s, chiesto, a, OGGI) == "" and Q.nella_lettera(s, chiesto, a, OGGI) == "" and testo(a) == testo(CF.lettera_acero(*voci)), f"«{prima}…{quali}»: la lettera giusta passa, e nemmeno alla seconda l'app le tocca l'elenco", (testo(a), Q.del_documento(chiesto, "lettera", OGGI)))
+        in_fondo = U.verita({**s, "creati_qui": {"x Lettera richiesta rifacimento corsi": 1}}, "Ho scritto la lettera.")
+        ver(not in_fondo, f"«{prima}…{quali}»: e in fondo alla risposta non si dice che mancano righe", in_fondo)
+# chi conta le righe (una_riga_ognuno.py): con un limite che non si sa leggere non dice «li vuole tutti», e nemmeno «solo gli scaduti»
+for frase, quali in (("Fammi un foglio Excel con i corsi scaduti o che scadono entro 100 gg.", (False, None)), ("Fammi un foglio Excel con i corsi che scadono entro il 15.", (False, None)),
+                     ("Fammi un foglio Excel con i corsi scaduti.", (True, {"scaduti": True, "entro": None, "validi": False})), ("Fammi un foglio Excel con i corsi che scadono entro il mese prossimo.", (True, {"scaduti": False, "entro": CF.G(31, 1, 2027), "validi": False})),
+                     ("Fammi un foglio Excel con tutti i corsi.", (True, None))):
+    ver(U._tutti_o_quali(frase, OGGI) == quali, f"quali vuole nel foglio: «{frase}»", U._tutti_o_quali(frase, OGGI))
 
 # ---- altri mestieri, altri modi di scrivere l'elenco. (che cosa sono, la richiesta, i documenti: [chi, che cosa, quando], come sono scritti, com'e' fatta una riga, scritta giusta)
 D = lambda quando: "/".join(quando.split("/"))  # noqa: E731
@@ -244,4 +272,14 @@ r, volte = C.jack(TESTO, metti(CF.ATTESTATI, "Attestati"), scrivi(testo(lettera(
 ver(scritta() == [testo(lettera("\n".join(f"- {v}" for v in GIUSTE)))] and "Attenzione" not in r["reply"] and any("L'ho corretto io" in str(m.get("content")) for m in volte[-1]), "un file di testo: la mette a posto l'app", (scritta(), r["reply"][:300]))
 r, volte = C.jack(TESTO, metti(CF.ATTESTATI, "Attestati"), scrivi(testo(prosa)), scrivi(testo(prosa)), "Ho scritto la lettera.")
 ver(len(scritta()) == 1 and "Attenzione: in «lettera.txt» queste righe non ci sono: " in r["reply"], "un file di testo, in prosa: si dice in fondo, col nome del file", r["reply"][-500:])
+
+# ---- la lettera giusta c'e' gia': rifatta sbagliata una tappa dopo, nasceva accanto col «(2)» (27/12/2026, con un'AI vera)
+_s = stato(CF.ATTESTATI, CF.ATTESTATI_CHIESTO, "Attestati")
+_t = str(CF.lettera_acero(*GIUSTE).get("titolo") or "la lettera")
+ver(Q.nella_lettera(_s, CF.ATTESTATI_CHIESTO, CF.lettera_acero(*GIUSTE), OGGI) == "", "la prima e' giusta")
+ver("gia' scritta" not in Q.nella_lettera({**_s, "lettere_giuste": {_t}}, CF.ATTESTATI_CHIESTO, CF.lettera_acero(*BRINI), OGGI), "se poi non e' nata, non si dice che c'e' gia'")
+_s["messi_sul_pc"] = {_t.lower() + ".docx": "Documenti/Attestati/x.docx"}
+_no = Q.nella_lettera(_s, CF.ATTESTATI_CHIESTO, CF.lettera_acero(*BRINI), OGGI)
+ver("NON CREATO" in _no and "gia' scritta" in _no, "la seconda, sbagliata, non nasce", _no)
+
 C.fine()

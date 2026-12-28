@@ -28,7 +28,7 @@ _SI_MUOVE = re.compile(r"(?i)\balt\s?\+\s?tab\b|\b(?:ctrl|cmd|control|command|me
 _SALVATO_DA_SOLO = re.compile(r"(?i)\b(?:salvat[oaie]|memorizzat[oaie]|saved|gespeichert|guardad[oa]s?|enregistrée?s?|salv[oa]s?)\b|\b(?:preferenz|impostazion|modific|profil|settings|preferences|changes)\w{0,3}\s{1,3}(?:\w{1,12}\s{1,3}){0,2}(?:aggiornat|registrat|applicat|updated|applied)")
 # «Calcola», «Cerca»: quello che ha scritto serviva a questo, e non c'e' niente da salvare.
 _USA_E_BASTA = re.compile(r"(?i)^(?:calcol|simul|cerc|trov|filtr|mostr|vedi|visualizz|verific|controll|convert|traduc|anteprim|confront|comput|calculat|search|find|show|preview|compare|translat|berechn|such|chercher|buscar)")
-_PARTE = re.compile(r"(?i)^(?:invi|mand|ordin|prenot|pubblic|iscriv|richied|send|submit|book|reserv|order|request|envi|envoy|absend|bestell|buch)")   # non salva soltanto: fa partire qualcosa
+_PARTE = re.compile(r"(?i)^(?:invi|mand|ordin|prenot|pubblic|iscriv|richied|send|submit|book|reserv|order|request|envi|envoy|absend|bestell|buch|" + ha_risposto.PARTONO_ANCHE + ")")   # non salva soltanto: fa partire qualcosa
 _VA_AVANTI = re.compile(r"(?i)^(?:procedi|vai|paga|acquist|compra|checkout|proceed|buy|pay)")   # porta alla cassa: non salva niente
 # «Non rimane che salvare», «ora puoi premere Salva»: e' vero, ma l'utente ha chiesto a lui di farlo.
 _LO_LASCIA_A_LUI = re.compile(r"(?i)\b(?:non (?:rimane|resta|manca)(?: altro| più nulla)? che|(?:manca|mancano|rimane|resta) (?:solo|soltanto|solamente|ancora|da)|basta (?:solo )?(?:salvare|premere|cliccare|confermare)|"
@@ -230,6 +230,11 @@ def manca(stato: dict, risposta, chiesto) -> str:
         return ""
     if stato.get("da_premere") and pc_pagina.corto(stato["da_premere"]) == pc_pagina.corto(resta[1]["bottone"]):   # e' gia' un altro controllo (fine_lavoro._pulsante)
         return ""
+    gia, pulito = stato.get("gia_concluso"), lambda n: pc_pagina.corto(pc_pagina.nome_pulito(elenco_visto._senza_tipo(n)))
+    if isinstance(gia, dict) and isinstance(gia.get("valori"), dict) and pulito(gia.get("bottone")) == pulito(resta[1]["bottone"]):
+        from . import gia_concluso   # solo qui: quasi nessuna risposta ci arriva
+        if gia_concluso._uguale(gia, gia_concluso._valori(resta[1].get("elenco") or {}), 1):   # quel pulsante l'ha fermato l'app: con questi dati era gia' partito, e «non l'ho premuto, non è salvato» era falso (27/12/2026)
+            return ""
     chi, mio = resta
     come = f"pc_browser_clicca con mano = {chi[2]} e nome = «{mio['bottone'][:60]}»" if chi[0] == "browser" else f"pc_clicca_elemento con nome = «{mio['bottone'][:60]}»"
     fine = (f"Se l'utente voleva che partisse, premilo adesso ({come}; la conferma la chiede il programma); se no digli che e' tutto pronto e che manca solo «{mio['bottone'][:60]}»." if _PARTE.match(mio["bottone"]) else

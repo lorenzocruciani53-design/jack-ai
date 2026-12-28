@@ -8,6 +8,7 @@ I link di ogni pagina vista restano a mente, coi loro numeri:
 Se nella pagina davanti c'e' un modulo con qualcosa di scritto non la si lascia. Solo regole, in sei lingue. Sta sul server: vale per ogni computer."""
 from __future__ import annotations
 
+import difflib
 import json
 import re
 from urllib.parse import unquote, urlsplit
@@ -76,9 +77,13 @@ def _inventato(stato: dict, url: str) -> bool:
 
 def dove(stato: dict, nome: str, a: dict) -> tuple[str, dict, str] | None:
     """(la pagina dove tornare, "" se e' gia' davanti; il link da cliccare; che cosa dire all'AI). None = si fa quello che ha chiesto."""
-    if not isinstance(a, dict) or a.get("serie") or nome not in ("pc_browser_clicca", "pc_browser_apri") or not stato.get("pagine_link"):
+    if not isinstance(a, dict) or a.get("serie") or nome not in ("pc_browser_clicca", "pc_browser_apri", "pc_browser_scrivi") or not stato.get("pagine_link"):
         return None
     chi = _chi(stato, a)
+    if campo := _un_campo(stato, chi, nome, a):
+        return campo
+    if nome == "pc_browser_scrivi":
+        return None
     if nome == "pc_browser_clicca" and (stato.get("moduli_a_meta") or {}).get(str(a.get("mano") or 1)):   # qui c'e' una spunta non ancora salvata
         return None
     trovato = _dal_numero(stato, chi, a) or _dal_nome(stato, chi, a) if nome == "pc_browser_clicca" else _dall_etichetta(stato, chi, a) or _dall_indirizzo(stato, chi, a)
@@ -88,6 +93,68 @@ def dove(stato: dict, nome: str, a: dict) -> tuple[str, dict, str] | None:
     if voce["t"] == "scelta":
         return pagina, {**{k: v for k, v in a.items() if k in ("mano", "pc", "spiegazione")}, "mano": a.get("mano") or 1, "nome": f"scelta: {voce['n']}"}, perche
     return pagina, {**{k: v for k, v in a.items() if k in ("mano", "pc", "spiegazione")}, "mano": a.get("mano") or 1, "numero": voce["i"], "nome": voce["n"] + (f" (di: {voce['g']})" if voce["g"] else "")}, perche
+
+
+def _gia_scritto(stato: dict, a: dict) -> bool:
+    """Quello che vuole scrivere l'ha gia' scritto: «4417» in «Numero dell'ordine», e la pagina davanti e' proprio quell'ordine. Rimandarlo indietro lo faceva ricominciare (27/12/2026)."""
+    detto = pc_pagina.corto(a.get("testo")) if isinstance(a.get("testo"), str) else ""
+    return bool(detto) and any(pc_pagina.corto(s) == detto for s in stato.get("scritti_pc") or [])
+
+
+_SI_RIEMPIE = ("campo di testo", "area di testo", "menu a tendina")
+
+
+def _un_campo(stato: dict, chi: tuple, nome: str, a: dict) -> tuple[str, dict, str] | None:
+    """«In quanti siete?» voluto mentre davanti ci sono le quote: sta in «Iscriviti», gia' vista. L'app diceva di tornarci, e un'AI ci ha messo due domande ogni volta (27/12/2026). Solo un campo da riempire."""
+    if nome == "pc_browser_apri" or a.get("x") or _gia_scritto(stato, a) or (stato.get("moduli_a_meta") or {}).get(str(a.get("mano") or 1)) or not (trovata := _altrove(stato, chi, a)) or trovata[2]["t"] not in _SI_RIEMPIE or _modulo_scritto(stato, chi):
+        return None
+    pagina, p, voce = trovata
+    return pagina, {**{k: v for k, v in a.items() if k != "numero"}, "mano": a.get("mano") or 1, "nome": voce["n"]}, f"«{voce['n'][:60]}» non era in questa pagina: sta in «{p['da'] or p['titolo'] or pagina}», e ci sono tornato io"
+
+
+def gia_dentro(stato: dict, mano, passo: dict) -> str:
+    """Il primo gesto della fila e' il link che ha portato proprio qui: «Cambia l'ordine», e la pagina davanti e' quella che ha aperto. Un'AI l'ha ricliccato otto volte, e la fila non partiva mai (27/12/2026). "" = no."""
+    a = {"mano": mano or 1, "nome": passo.get("nome")}
+    if passo.get("fai") != "clicca" or not isinstance(a["nome"], str) or passo.get("testo") or not stato.get("pagine_link"):
+        return ""
+    chi, detto = _chi(stato, a), pc_pagina.corto(pc_pagina.nome_pulito(elenco_visto._senza_tipo(a["nome"])))
+    qui = ((stato.get("pagine_link") or {}).get(chi) or {}).get((stato.get("dove_pc") or {}).get(chi) or "") or {}
+    c_e = any(pc_pagina.corto(v[1]) == detto for v in ((stato.get("elenchi_pc") or {}).get(chi) or {}).values())
+    return str(qui["da"]) if len(detto) >= 3 and not c_e and qui.get("da") and pc_pagina.corto(qui["da"]) == detto else ""
+
+
+def di_passaggio(stato: dict, mano, nome: str, a: dict, esito: str) -> None:
+    """In una fila, «clicca Cambia l'ordine» e subito dopo «clicca Consegne»: della pagina di mezzo l'AI non ha visto niente."""
+    if nome == "pc_browser_clicca" and (m := re.search(r"adesso sei su «[^»\n]{0,200}» \((https?://[^\s)]{1,500})\)", esito[:1500])):
+        stato.setdefault("passate_di_fila", {})[str(mano or 1)] = (m[1], pc_pagina.nome_pulito(elenco_visto._senza_tipo(a.get("nome")))[:60])
+
+
+def mai_guardata(stato: dict, mano, passo: dict) -> tuple[str, str] | None:
+    """(indirizzo, che cosa dire): vuole un campo, qui non ce n'e' nessuno, e un attimo prima e' passato per una pagina senza guardarla. Un'AI ha cercato «cemento» per dieci giri nella pagina delle consegne (27/12/2026).
+    Una volta sola."""
+    mano = str(mano or 1)
+    m = _TIPO_DETTO.match(str(passo.get("nome") or ""))
+    if not (passata := (stato.get("passate_di_fila") or {}).get(mano)) or not (m or passo.get("fai") == "scrivi" or passo.get("cerca")):
+        return None
+    chi = _chi(stato, {"mano": int(mano) if mano.isdigit() else 1})
+    url, nome = passata
+    qui, elenco = (stato.get("dove_pc") or {}).get(chi) or "", (stato.get("elenchi_pc") or {}).get(chi) or {}
+    if url == qui or url in ((stato.get("pagine_link") or {}).get(chi) or {}) or not elenco or any(v[0] in (*_SI_RIEMPIE, "casella", "scelta") for v in elenco.values()):
+        return None
+    stato["passate_di_fila"].pop(mano, None)
+    return url, f"qui di campi non ce n'e'. Sei passato da «{nome}» senza guardarla, e ci sono tornato io: i campi veri sono questi, rifai la fila coi loro nomi"
+
+
+def torna(stato: dict, mano, passo: dict) -> tuple[str, str] | None:
+    """(la pagina, che cosa dire) quando il primo gesto di una fila parla di una cosa che sta in una pagina gia' vista. Si torna li' e basta: a premere ci pensa la fila, coi suoi controlli."""
+    a = {"mano": mano or 1, "nome": passo.get("nome")}
+    if not isinstance(passo.get("nome"), str) or not stato.get("pagine_link") or _gia_scritto(stato, passo):
+        return None
+    chi = _chi(stato, a)
+    if (stato.get("moduli_a_meta") or {}).get(str(a["mano"])) or not (trovata := _altrove(stato, chi, a)) or _modulo_scritto(stato, chi):
+        return None
+    pagina, p, voce = trovata
+    return pagina, f"«{voce['n'][:60]}» non era in questa pagina: sta in «{p['da'] or p['titolo'] or pagina}», e ci sono tornato io"
 
 
 def _dal_numero(stato: dict, chi: tuple, a: dict) -> tuple[str, dict, str] | None:
@@ -115,7 +182,35 @@ def _altrove(stato: dict, chi: tuple, a: dict) -> tuple[str, dict, dict] | None:
         voce = next((v for v in p["voci"].values() if detto in (pc_pagina.corto(v["n"]), pc_pagina.corto(f"{v['n']} {v['g']}"))), None) or next(({"t": t, "n": n, "g": "", "i": 0} for t, n in p.get("campi") or () if pc_pagina.corto(n) == detto), None)
         if voce:
             trovate.setdefault(pagina.split("?")[0].split("#")[0], (pagina, p, voce))   # la stessa pagina, con e senza codice nell'indirizzo: quella vista per ultima
-    return next(iter(trovate.values())) if len(trovate) == 1 else None
+    return next(iter(trovate.values())) if len(trovate) == 1 else None if trovate else _quasi(stato, chi, a, detto, elenco)
+
+
+_TIPO_DETTO = re.compile(r"(?i)\s*(?:\d{1,3}\.\s*)?(menu a tendina|campo di testo|area di testo|casella|scelta)\s*:")
+
+
+def _quasi(stato: dict, chi: tuple, a: dict, detto: str, elenco: dict) -> tuple[str, dict, dict] | None:
+    """«menu a tendina: In quanti sono?», e nella pagina di prima c'e' «In quanti siete?»: e' quello, detto a memoria. Rifiutato, l'AI ci ha riprovato e si e' persa (AI vera, 27/12/2026).
+    Solo se dice che campo e', ed e' l'unico di quel tipo che gli somiglia fra le pagine viste."""
+    m = _TIPO_DETTO.match(str(a.get("nome") or ""))
+    if not m or len(detto) < 8:
+        return None
+    tipo = m[1].lower()
+    simile = lambda n: len(n) >= 8 and n[:4] == detto[:4] and difflib.SequenceMatcher(None, n, detto).ratio() >= (0.7 if n[:8] == detto[:8] else 0.78)  # noqa: E731
+    if any(v[0] == tipo and simile(pc_pagina.corto(v[1])) for v in elenco.values()):
+        return None
+    trovati = {pagina.split("?")[0].split("#")[0] + "|" + pc_pagina.corto(n): (pagina, p, {"t": t, "n": n, "g": "", "i": 0}) for pagina, p in reversed(_altre(stato, chi)) for t, n in p.get("campi") or () if t == tipo and simile(pc_pagina.corto(n))}
+    return next(iter(trovati.values())) if len(trovati) == 1 else None
+
+
+_AVANTI = re.compile(r"\W*(?:avanti|continua|prosegui|next|continue|weiter|suivant|continuer|siguiente|continuar|proximo|avancar)\W*")
+
+
+def _solo_avanti(stato: dict, p: dict, nome: str) -> bool:
+    """«Avanti» del modulo lasciato un attimo per guardare le quote. Il PC ci tornava da solo e lo premeva, senza passare dai controlli: «In quanti siete?» era ancora 1, e l'iscrizione usciva per una persona su tre
+    (AI vera, 27/12/2026). Solo se quella pagina ha qualcosa da riempire, e se non l'ha gia' premuto: il passo dopo si perderebbe."""
+    if not _AVANTI.fullmatch(liscio(nome)) or not any(t in _SI_RIEMPIE for t, _n in p.get("campi") or ()):
+        return False
+    return pc_pagina.corto(nome) not in (stato.get("premuti") or ())
 
 
 def _dal_nome(stato: dict, chi: tuple, a: dict) -> tuple[str, dict, str] | None:
@@ -124,19 +219,21 @@ def _dal_nome(stato: dict, chi: tuple, a: dict) -> tuple[str, dict, str] | None:
     if any(a.get(k) for k in ("testo", "voce", "x")) or not (trovata := _altrove(stato, chi, a)):
         return None
     pagina, p, voce = trovata
-    if voce["t"] not in ("link", "scelta"):
+    if voce["t"] not in ("link", "scelta") and not (voce["t"] == "pulsante" and _solo_avanti(stato, p, voce["n"])):
         return None
     return pagina, voce, f"«{voce['n'][:60]}» non era in questa pagina: sta in «{p['da'] or p['titolo'] or pagina}», e ci sono tornato io"
 
 
 def dov_e(stato: dict, nome: str, a: dict, esito: str) -> str:
     """Il pulsante, la casella o il campo che ha chiesto sta in un'altra pagina gia' vista: quale, e come ci si torna. "" = non si sa."""
-    if nome not in ("pc_browser_clicca", "pc_browser_scrivi") or not isinstance(a, dict) or not str(esito).startswith("Errore"):
+    if nome not in ("pc_browser_clicca", "pc_browser_scrivi") or not isinstance(a, dict) or not str(esito).startswith("Errore") or "l'hai gia' premuto" in str(esito)[:600]:   # «Conferma le modifiche», gia' fatto: tornando lo rifarebbe
         return ""
     chi = _chi(stato, a)
     if not (trovata := _altrove(stato, chi, a)):
         return ""
     pagina, p, voce = trovata
+    if voce["t"] in _SI_RIEMPIE and _gia_scritto(stato, a):
+        return f"\n(«{voce['n'][:60]}» l'hai gia' riempito, nella pagina di prima, e ti ha portato qui: sei gia' oltre. Non tornare indietro, vai avanti con quello che c'e' in questa pagina.)"
     link = next((f"«{v[1]}» (numero {n})" for n, v in ((stato.get("elenchi_pc") or {}).get(chi) or {}).items() if v[0] == "link" and p.get("da") and pc_pagina.corto(v[1]) == pc_pagina.corto(p["da"])), "")
     come = f"clicca {link}" if link else "pc_browser_apri " + json.dumps({"url": pagina, "mano": int(chi[2]) if str(chi[2]).isdigit() else 1}, ensure_ascii=False)
     return f"\n(«{voce['n'][:60]}» non e' in questa pagina: e' {'una' if voce['t'] in ('casella', 'scelta', 'area di testo') else 'un'} {voce['t']} di «{(p['da'] or p['titolo'] or pagina)[:80]}», che hai gia' visto. Se quello che volevi fare li' non e' ancora fatto, tornaci: {come}.)"
@@ -202,6 +299,29 @@ def _dall_indirizzo(stato: dict, chi: tuple, a: dict) -> tuple[str, dict, str] |
         if migliore and len({(v["n"], v["g"]) for v in giusti}) == 1:
             return ("" if pagina == qui else pagina), giusti[0], f"l'indirizzo «{ultimo[:60]}» non l'ha dato nessuno: in «{p['titolo'] or pagina}» c'e' il link «{giusti[0]['g'] or giusti[0]['n']}», e ho cliccato quello"
     return None
+
+
+_NON_TROVATO = re.compile(r"Nessun pulsante, link o campo con «|Non c'è niente con «")
+IN_TUTTO = 60   # voci: oltre, l'elenco intero costa piu' di una domanda
+
+
+async def tutto_l_elenco(stato: dict, nome: str, a: dict, esito: str, gesto) -> str:
+    """Ha cercato «data consegna» in un modulo che non ha mai letto intero, e non c'e': l'elenco glielo da' l'app, una volta per pagina. Un'AI ci ha fatto sei ricerche di fila (27/12/2026)."""
+    if nome != "pc_browser_elementi" or not isinstance(a, dict) or not a.get("cerca") or a.get("serie") or not _NON_TROVATO.search(esito[:1500]):
+        return ""
+    if passata := mai_guardata(stato, a.get("mano"), {"cerca": a["cerca"]}):
+        vista = await gesto("pc_browser_apri", {k: v for k, v in a.items() if k in ("mano", "pc")} | {"url": passata[0]})
+        if not vista.startswith(("Errore", "NON ", "FERMATO", "PAUSA", "L'utente NON")):
+            return f"\n\n({passata[1][0].upper()}{passata[1][1:]}.)\n{vista[:9000]}"
+    pagina = (stato.get("dove_pc") or {}).get(_chi(stato, a)) or ""
+    viste = stato.setdefault("viste_intere", set())
+    if not pagina or pagina in viste:
+        return ""
+    viste.add(pagina)
+    intero = await gesto(nome, {k: v for k, v in a.items() if k in ("mano", "pc")} | {"tutta": True})
+    if intero.startswith(("Errore", "NON ", "FERMATO", "PAUSA", "L'utente NON")) or not 1 <= len(re.findall(r"(?m)^\d{1,3}\. ", intero)) <= IN_TUTTO:
+        return ""
+    return f"\n\nQuello che c'e' in questa pagina, tutto: scegli da qui.\n{intero[:9000]}"
 
 
 def nota(stato: dict, nome: str, a: dict, esito: str) -> str:

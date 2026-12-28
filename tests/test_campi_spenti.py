@@ -193,5 +193,39 @@ ver(len(E.spenti(st, "pc_elementi", {})) == 9, "campi, casella, «Salva» e «An
 ver(C.gia_aperta(st, "pc_clicca_elemento", {"nome": "Modifica"}, "Errore: NON CLICCATO: «Modifica» adesso e' spento (grigio), e non risponde.") == "", "«Modifica» spento e campi spenti: non è già aperta")
 ver(M._toccato({1: ("voce di elenco", "Alla cassa", "")}, {}, "pc_clicca_elemento", {"nome": "Alla cassa"}, "") == ("", ""), "senza stato non si rompe")
 
+# ---- nessun «Modifica»: la scheda si accende scegliendo la riga (la mensa dei bambini, AI vera, 27/12/2026)
+import asyncio  # noqa: E402
+MENSA = ("Farouk Amina | 1B", "Riva Martina | 2A | Senza uova", "Riva Matteo | 2A | Senza uova", "Rivi Matteo | 2B", "Riva Matteo | 4B")
+
+
+def _mensa(chiesto, nome="Senza latte", accende=True):
+    s, chi, fatti = {"pc_id": "p"}, [""], []
+
+    def vista():
+        g = "" if chi[0] and accende else ", spento"
+        righe = ["(Tabella, colonne: Nome | Classe | Dieta)", *(f"{i}. voce di elenco: {r}" for i, r in enumerate(MENSA, 1)), f"6. campo di testo: Telefono di casa{' (spento)' if g else ''}", f"7. casella: Senza latte (non spuntata{g})",
+                 f"8. casella: Senza uova (non spuntata{g})", f"9. pulsante: Salva scheda{' (spento)' if g else ''}"]
+        E.segna(s, "p", "schermo_elementi", {}, {"ok": True, "testo": "Adesso, finestra «Mensa» (usa questi numeri con pc_clicca_elemento):\n" + "\n".join(righe)})
+        return "\n".join(righe)
+
+    async def gesto(n, a):
+        fatti.append((a.get("numero"), a.get("nome")))
+        chi[0] = a["nome"] if "|" in str(a.get("nome")) else chi[0]
+        return f"Cliccato «{a.get('nome')}».\n{vista()}"
+
+    vista()
+    esito = asyncio.run(C.sblocca(s, "pc_clicca_elemento", {"nome": nome}, f"Errore: NON CLICCATO: «{nome}» adesso e' spento (grigio), e non risponde.", chiesto, gesto))[0]
+    return fatti, esito
+
+
+DIETA = "Matteo Riva di 2A, quello delle uova: è il latte che non può prendere. Sistemagli la scheda nel programma della mensa e salva."
+f_, e_ = _mensa(DIETA)
+ver(f_ == [(3, MENSA[2]), (7, "Senza latte")] and "ho scelto io «Riva Matteo" in e_ and not e_.startswith("Errore"), "senza «Modifica» sceglie la riga giusta e rifa' il gesto", (f_, e_[-300:]))
+f_, e_ = _mensa("Matteo Riva non può prendere il latte: sistemagli la scheda e salva.")
+ver(f_ == [] and "Puo' essere" in e_, "due bambini uguali: non sceglie a caso, e dice quali", (f_, e_))
+ver(_mensa("Sistema la scheda e salva")[0] == [] and _mensa(DIETA, "Salva scheda")[0] == [], "non si sa chi, o «Salva» spento: non tocca niente")
+f_, e_ = _mensa(DIETA, accende=False)
+ver(f_ == [(3, MENSA[2])] and e_.startswith("Errore") and "ancora spenti" in e_, "la riga non basta: lo dice, e non insiste", (f_, e_[:300]))
+
 if __name__ == "__main__":
     esci()

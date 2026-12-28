@@ -325,6 +325,7 @@ ver(A.chiamata({**s, "schermo_fermato": True, "fatti_pc": []}, "", "x") is None 
 s = {"sul_pc": True, "user_message": METTI, "chiesto": METTI, "letti_pc": [PORTIERE], "fatti_pc": [("pc_clicca_elemento", '{"nome": "Letture acqua"}', "Cliccato")]}
 ver(A.mai_scritti(s, BUGIA) == ["1284", "873"], "letti dal foglio e mai scritti", A.mai_scritti(s, BUGIA))
 ver(A.mai_scritti({**s, "fatti_pc": [("pc_ognuno", '{"righe": [{"Interno": "2", "Metri cubi": "1284"}', "REGISTRATE 2 RIGHE SU 2")]}, BUGIA) == [], "scritti davvero: va bene")
+ver(A.mai_scritti(s, "Ho aggiunto le righe che mancavano.\nRiguardo all'interno 2: nel foglio c'è 1284, ma nella scheda è 873. Sarà una differenza da controllare.") == [], "racconta che cosa c'e' scritto: non dice di averlo messo lui (27/12/2026)")
 ver(A.mai_scritti(s, "Non ho ancora inserito 1284 e 873: il programma non risponde.") == [] and A.mai_scritti({**s, "user_message": "quanto fanno 1284 e 873?", "chiesto": "quanto fanno 1284 e 873?"}, BUGIA) == [], "se dice che non l'ha fatto, o non doveva: zitto")
 s = {"letti_pc": ["Ora e' davanti «Ruote di Lago - Noleggio biciclette».\n1. riga: 7 | Elettrica | rossa | Fuori"]}
 ver("Ora e' davanti" not in non_trovato.era_li(s, BICI7, A_VUOTO), "la riga che cita e' una riga del programma, non una frase di Jack", non_trovato.era_li(s, BICI7, A_VUOTO)[:300])
@@ -353,6 +354,16 @@ for voci, chiesto, giusta in (("Nuovo contatore..., Azzera tutti i contatori", "
     V.segna(s, "p", "schermo_elementi", {}, {"ok": True, "testo": T})
     chi = A.dove_guardare(s, chiesto)
     ver((chi[1]["nome"] if chi else "") == giusta, f"«{chiesto}» con {voci}: {giusta or 'niente, lo decide l AI'}", chi)
+
+# ---- cercare da soli in tutto il computer solo se un file e' andato perso: «non so cosa scrivere nella lettera per la nonna» metteva davanti all'AI una lettera che nessuno aveva chiesto di leggere (27/12/2026)
+DAI_FILE = {"sul_pc": False, "nomi_attivi": {"pc_file_leggi"}, "luogo_pc": {"pc": "PC1", "tipo": "sessione"}}
+for detta in ("Non so cosa scrivere nella lettera per la nonna, dimmi tu qualche idea.", "Non so quanto costa un notaio per un contratto di affitto, dimmi tu.", "Non mi ricordo come si fa una tabella in Word, dimmi i passaggi.",
+              "Ho scritto una lettera al condominio ma non so se va bene, dimmi tu."):
+    ver(A.primo_sguardo({**DAI_FILE, "chiesto": detta, "user_message": detta}) is None and A.primo_sguardo({**DAI_FILE, "sul_pc": True, "nomi_attivi": {"pc_file_leggi", "pc_finestre"}, "chiesto": detta, "user_message": detta}) is None,
+        f"«{detta[:50]}»: non parte nessuna ricerca", A.primo_sguardo({**DAI_FILE, "chiesto": detta, "user_message": detta}))
+PRESTATO = "Scusi il disturbo, ho prestato il trapano a qualcuno e non mi ricordo più a chi. L'avevo segnato al computer, in un foglio che sta nei Documenti dove scrivo tutto quello che presto. Me lo trova?"
+ver(A.primo_sguardo({**DAI_FILE, "chiesto": PRESTATO, "user_message": PRESTATO}) == ("pc_file_leggi", {"azione": "cerca", "cerca": "prestato trapano"}), "l'aveva segnato in un foglio: si cerca, senza i saluti fra le parole",
+    A.primo_sguardo({**DAI_FILE, "chiesto": PRESTATO, "user_message": PRESTATO}))
 
 t0 = time.time()
 for lungo in ("pc_foglio {" * 9000, "a" * 60000, "«" * 30000, "nuovo " * 9000, "1284 " * 9000):

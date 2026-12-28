@@ -125,7 +125,46 @@ def quali(righe: dict[int, list[str]], chiesto) -> list[int]:
         sue = dette
     if len(sue) > 1 and len(sola := _descritte(righe, chiesto)) == 1 and sola <= set(sue):   # dell'«autobus 14» ce ne sono tre, ma l'ombrello verde e' uno
         sue = list(sola)
+    if len(sue) > 1 and (con_la_sigla := _con_la_sigla(righe, sue, chiesto)):
+        sue = [con_la_sigla]
     return sue if len(sue) <= MASSIMO else []
+
+
+_ORDINALI = {p: str(n) for n, pp in enumerate(("prima primo first", "seconda secondo second", "terza terzo third", "quarta quarto fourth", "quinta quinto fifth", "sesta sesto sixth", "settima settimo", "ottava ottavo"), 1) for p in pp.split()}
+_SIGLA = re.compile(r"\d{1,2}\s?[a-z]")
+
+
+def _con_la_sigla(righe: dict[int, list[str]], sue: list[int], chiesto: str) -> int:
+    """«Matteo Riva, quello di seconda A»: di Matteo Riva ce ne sono due, uno in 2A e uno in 4B. L'app li dava pari, e un'AI ha salvato la dieta del bambino sbagliato (27/12/2026). 0 = la sigla non decide."""
+    testo = str(chiesto)[:4000]
+    dette = {re.sub(r"\s", "", m[0]).lower() for m in re.finditer(r"(?<![\w,.])\d{1,2}\s?(?:[A-Z]|(?<=\d)[a-z])(?!\w)", testo)}
+    dette |= {_ORDINALI[m[1].lower()] + m[2].lower() for m in re.finditer(rf"(?i:\b({'|'.join(_ORDINALI)}))\s(?:(?:elementare|media|superiore|classe|sezione)\s)?([A-Z])(?![\w'’])", testo)}
+    con = [n for n in sue if dette & {re.sub(r"\s", "", c) for c in map(liscio, righe[n]) if _SIGLA.fullmatch(c.strip())}]
+    return con[0] if len(con) == 1 else 0
+
+
+def _tocca_la_scheda(elenco: dict, nome: str, a: dict) -> bool:
+    if nome == "pc_scrivi_testo":
+        return True
+    _n, tipo, suo, _d = elenco_visto._di_chi(elenco, a, False)
+    return tipo in ("casella", "scelta", "campo di testo", "area di testo", "menu a tendina") or tipo == "pulsante" and ha_risposto.finale(suo)
+
+
+async def omonimo(stato: dict, nome: str, a: dict, chiesto, gesto) -> str:
+    """Letti tutti e due i Matteo Riva, scelto era rimasto l'ultimo, e l'AI ha spuntato e salvato la' dentro. Prima di toccare la scheda si rimette la riga di cui parla l'utente: e' solo una riga scelta. "" = era gia' quella."""
+    if nome not in ("pc_clicca_elemento", "pc_scrivi_testo") or stato.get("nel_giro") or not isinstance(chiesto, str) or quello_giusto._UN_ALTRO.search(chiesto[:4000]) or _UNA_NUOVA.search(chiesto[:3000]):
+        return ""
+    elenco, righe = _davanti(stato, nome, a)
+    scelte = [n for n in elenco_visto.righe_scelte(stato, nome, a) if n in righe]
+    if len(righe) < 3 or len(scelte) != 1 or not _tocca_la_scheda(elenco, nome, a) or not (sua := una(righe, chiesto)) or sua == scelte[0]:
+        return ""
+    pari = _guarda(righe, chiesto)[0]
+    if scelte[0] not in pari or sua not in pari:   # non sono omonimi: ci pensano gli altri controlli
+        return ""
+    vista = await gesto("pc_clicca_elemento", {"numero": sua, "nome": elenco[sua][1], "spiegazione": "Rimetto la riga di cui parla l'utente"})
+    if vista.startswith(_NON_ANDATO):
+        return f"NON FATTO: era scelta «{_bella(righe[scelte[0]])}», e l'utente parla di «{_bella(righe[sua])}» (riga {sua}). Scegli prima quella."
+    return f"\n(Era scelta «{_bella(righe[scelte[0]])}», e l'utente parla di «{_bella(righe[sua])}»: prima ho scelto io la riga giusta. Le caselle da guardare sono le sue.)"
 
 
 # «Elsa Sarti, quella del moschettiere»: di Elsa Sarti ce ne sono due, e una ha nella riga «Il moschettiere» (26/12/2026). «Elsa Sarti vuole il moschettiere» non dice quale: e' quello che vuole adesso.

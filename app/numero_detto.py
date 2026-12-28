@@ -11,7 +11,7 @@ from __future__ import annotations
 import json
 import re
 
-from . import conti_detti
+from . import alle_italiano, conti_detti
 from .quale_riga import liscio
 
 _NUMERO = re.compile(r"(?<![\w/:.,+-])(\d{1,3}(?:\.\d{3})+(?:,\d{1,2})?|\d{1,7}(?:[.,]\d{1,2})?)(?![\w/:]|[.,]\d)")
@@ -30,7 +30,7 @@ _ANCHE_ALTRE = re.compile(r"\b(?:tutt[aeio]|ogni|altr[aeio]|rest[oi]|ugual\w{0,3
 
 def anche_altre(detto: str) -> bool:
     """Parla anche di righe che non nomina: «tutte», «le altre uguali». «Gli altri prezzi restano quelli» no. detto: gia' con liscio."""
-    return bool(_ANCHE_ALTRE.search(_RESTANO.sub(" ", detto)))
+    return bool(_ANCHE_ALTRE.search(alle_italiano.senza(_RESTANO.sub(" ", detto))))
 
 
 def _valore(x) -> float | None:

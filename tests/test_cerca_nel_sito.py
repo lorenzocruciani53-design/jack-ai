@@ -134,4 +134,27 @@ for chiesto, cosa, atteso in (("Cerca la Stella di Natale", "link: Stella", "Ste
                               ("prenota per martedì", "martedì", ""), ("cerca le scarpe rosse", "Scarpe rosse (costa 49,00 €)", "scarpe rosse"), ("cerca le scarpe rosse", "scarpe blu", ""), ("find the oak table", "Oak table", "oak table"), ("add it to my cart", "Cart", "")):
     from app import elenco_visto
     ver(C._sue(elenco_visto._senza_tipo(cosa), chiesto) == atteso, f"«{cosa}» in «{chiesto[:40]}»: {atteso or 'niente'}", C._sue(elenco_visto._senza_tipo(cosa), chiesto))
+
+# «felce-di-boston» coi trattini, e poi dalla ricerca di internet non tornava piu' sul sito che aveva detto l'utente (AI vera, 27/12/2026)
+s = Vivaio()
+r, volte = jack(s, CHIESTO, APRE, [("pc_browser_apri", {"cosa": "stella-di-natale"})], "Ecco.")
+ver([x.lower() for x in s.cercate] == ["stella di natale"] and not s.fuori, "coi trattini: la cerca lo stesso nel sito", (s.cercate, s.fuori))
+fuori_ = {"username": "u", "chiesto": CHIESTO, "user_message": CHIESTO, "ricerche_dei_siti": {"piante-verdolini.test": ("Cerca una pianta", "https://piante-verdolini.test/"), "duck.test": ("Search privately", "https://duck.test/")}, "browser_dove": {"1": "duck.test"}}
+ver((C.restando(fuori_, {"cosa": "ciclamino", "mano": 1}) or ("",) * 4)[3] == "piante-verdolini.test", "finito fuori dal sito: ci torna", C.restando(fuori_, {"cosa": "ciclamino", "mano": 1}))
+ver(C.restando(fuori_, {"cosa": "orchidea", "mano": 1}) is None, "una cosa che l'utente non ha detto si apre come prima")
+
+# due piante lette e tre inventate: il foglio non nasce
+def letti(*quali):
+    st = {**fuori_, "pagine_dei_siti": {}}
+    for q in quali:
+        C._ha_letto(st, f"Browser di Jack, mano 1: «V» (https://piante-verdolini.test/pianta/{q.replace(' ', '-').lower()})\nNella pagina si legge:\n{q}: acqua ogni 4 giorni")
+    return st
+WORD = {"formato": "word", "titolo": "Cure", "sezioni": [{"titolo": x, "testo": "Acqua moderata"} for x in ("Kenzia", "Ciclamino", "Stella di Natale")]}
+st = letti("Kenzia")
+no_ = [C.mai_lette(st, WORD) for _ in range(3)]
+ver(no_[0].startswith("NON CREATO ANCORA") and "«Ciclamino», «Stella di Natale»" in no_[0] and "«Kenzia»" not in no_[0] and no_[1] and not no_[2], "non le ha lette: non le scrive a memoria, detto due volte al massimo", no_)
+ver(C.mai_lette(letti("Kenzia", "Ciclamino", "Stella di Natale"), WORD) == "", "lette tutte: il foglio nasce")
+ver(C.mai_lette(letti(), WORD) == "" and C.mai_lette({"chiesto": CHIESTO}, WORD) == "" and C.mai_lette(letti("Kenzia"), {"formato": "word", "sezioni": "x"}) == "", "se non si sa, tace")
+tab_ = {"formato": "excel", "fogli": [{"righe": [["Pianta", "Acqua"], ["Kenzia", "12"], ["Ciclamino", "?"]]}]}
+ver("«Ciclamino»" in C.mai_lette(letti("Kenzia"), tab_) and "«Pianta»" not in C.mai_lette(letti("Kenzia"), tab_), "anche in un foglio Excel, dalla prima colonna")
 esci()

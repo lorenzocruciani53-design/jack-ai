@@ -23,6 +23,7 @@ _NON_CONTANO = ("spiegazione", "pensiero", "perche", "manda_a", "mi_aspetto")   
 _ASPETTANO = re.compile(r"aspetta|data_ora|foto_schermo$")   # aspettare due volte e' normale
 _NON_RIUSCITO = re.compile(r"(?:PC\w*: )?(?:Errore|NON [A-Z]{4,}|FERMO AL GESTO|SENZA EFFETTO)")
 _FINESTRA_DOPO = re.compile(r"\n(?:\(|Adesso[,.:] )")   # quello che viene dopo l'errore: la finestra com'e' adesso, le altre note
+_GIA_FATTO = re.compile(r"(?:PC\w*: )?(?:NON CAMBIATO: quest[ae] righ[ae] c|In [^\n]{1,200} non c'era niente da cambiare)")
 TROPPE = 5   # risposte uguali per la terza volta o piu', in una risposta sola: poi si chiude
 
 
@@ -50,6 +51,13 @@ def segna_ricerca(stato: dict, query, esito: str) -> None:
 def _sempre_quell_errore(stato: dict, nome: str, esito: str) -> str:
     """Lo stesso strumento risponde lo stesso errore, parola per parola, con dati ogni volta un po' diversi. Tre file che non ci sono danno tre errori diversi: quelli non contano."""
     errore = " ".join(_FINESTRA_DOPO.split(str(esito))[0].split())
+    if _GIA_FATTO.match(errore):   # le sette righe c'erano gia', e le ha rimandate cinque volte, ogni volta in un altro ordine (27/12/2026)
+        quante = stato["gia_fatto"] = stato.get("gia_fatto", 0) + 1
+        if quante < 2:
+            return ""
+        stato["riposa"] = nome
+        stato["sempre_uguale"] = stato.get("sempre_uguale", 0) + (quante > 2)
+        return f"\n(E' la {quante}a volta che quello che vuoi scrivere c'e' gia': questa parte e' FINITA, e non si rifa'. Fai quello che manca ancora della richiesta; se non manca niente rispondi adesso all'utente.)"
     if not _NON_RIUSCITO.match(errore):
         return ""
     visti = stato.setdefault("stessi_errori", {})

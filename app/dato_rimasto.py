@@ -377,6 +377,8 @@ def segna(stato: dict, nome: str, a: dict, testo: str) -> None:
         return
     chi = pc_pagina.nome_pulito(elenco_visto._senza_tipo(a.get("nome")))
     stato.setdefault("toccati_pc", set()).add(_piano(chi))
+    if nome == "pc_browser_scrivi" and str(a.get("testo") or "").strip() and elenco_visto.tipo(stato, "browser", a.get("mano"), a) != "menu a tendina":
+        stato["scritto_nei_siti"] = True   # «In quanti siete?» scelto dal menu non e' ancora un modulo riempito (modulo_vuoto.a_lui)
     stato["scritti_pc"] = [*(stato.get("scritti_pc") or [])[-199:], (str(a.get("testo") or "") if nome in _SCRIVE else chi)[:4000]]
 
 
@@ -387,6 +389,11 @@ def scambio_da_fare(stato: dict, nome: str, a: dict, chiesto) -> list[str]:
         return []
     elenco, detto = elenco_visto._elenco(stato, nome, a), _piano(chiesto)
     voluti, via = _scambi(elenco, detto)
+    # «Il pranzo invece no», detto all'AI tre volte: ha rimandato il modulo col pranzo spuntato, e ha risposto «pranzo confermato» (AI vera, 27/12/2026). Togliere una spunta che l'utente non vuole lo fa l'app.
+    toccati = stato.get("toccati_pc") or set()
+    sicure = [f"casella: {n}" for n in _da_togliere(elenco, toccati, detto)] + [f"casella: {v[1]}" for v in elenco.values() if v[0] == "casella" and v[2].startswith("non ") and _piano(v[1]) not in toccati and le_spunte.di_che(v[1]) and le_spunte.la_vuole(v[1], detto) is True]
+    if sicure and len(voluti) != 1 and len(sicure) == len(set(sicure)) <= 4:
+        return sicure
     if len(voluti) != 1 or len(via) != 1:   # uno al posto di uno: qui non c'e' da scegliere
         return []
     com_e = {v[1]: v for v in elenco.values() if v[0] in ("casella", "scelta")}
@@ -664,6 +671,9 @@ def fermo(stato: dict, nome: str, a: dict, chiesto) -> str:
     elenco, chi = elenco_visto._elenco(stato, nome, a), (str(a.get("mano") or ""), _piano(bottone))
     if not elenco or any(_DEI_FILE.match(v[1]) for v in elenco.values()) or _porta_altrove(elenco, a):
         return ""
+    from . import piu_persone   # solo qui: serve soltanto adesso
+    if di_ognuno := piu_persone.fermo(stato, nome, a, elenco, bottone):   # tre iscritti in un modulo solo: che cosa manca a ognuno
+        return di_ognuno
     toccati, detto, chiesto = stato.get("toccati_pc") or set(), _piano(chiesto), _senza_pulsanti(stato, chiesto)
     spunte, via, storte = _caselle_da_sistemare(stato, nome, a, elenco, toccati, detto)
     dette = stato.setdefault("caselle_ridette", {}).setdefault(chi, [])

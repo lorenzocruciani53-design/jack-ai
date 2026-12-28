@@ -138,6 +138,14 @@ ver(D.mancano(altro, "fammi un foglio con nome e telefono di ognuno", "Gallo Pie
 for che, chiesto, scritto in (("non li vuole tutti", "fammi un foglio con nome e telefono di chi è allergico", "Gallo Pietro 333 5550201"), ("un foglio che parla d'altro", "fammi un foglio con nome e telefono di ognuno", "Spese del mese: affitto 500, luce 60"), ("niente foglio", CHIESTO, "")):
     ver(D.mancano(altro, chiesto, scritto) == "", f"non dice niente: {che}", D.mancano(altro, chiesto, scritto))
 
+# le stesse date scritte al contrario: nel foglio ci sono tutti (27/12/2026)
+CORSI = {"documenti_letti": {f"Corsi/{i}.pdf": f"CENTRO CORSI\nAttestato n. {n}\nSi attesta che {chi}\nha frequentato {corso}\nScadenza: {quando}" for i, (n, chi, corso, quando) in enumerate((
+    (1182, "MARIO ROSSI", "PRIMO SOCCORSO", "12/02/2027"), (1293, "MARIA ROSSI", "ANTINCENDIO", "09/10/2030"), (1301, "MARIO ROSSI", "ANTINCENDIO", "14/06/2028"), (1177, "MARIA ROSSI", "PRIMO SOCCORSO", "18/03/2029")))}}
+FOGLIO_CORSI = "Mario Rossi | primo soccorso | 2027-02-12\nMaria Rossi | antincendio | 2030-10-09\nMario Rossi | antincendio | 2028-06-14\nMaria Rossi | primo soccorso | 2029-03-18"
+TUTTI_I_CORSI = "Aprili tutti e fammi un foglio Excel con la persona, il corso e la scadenza di ogni attestato."
+ver(D.mancano(CORSI, TUTTI_I_CORSI, FOGLIO_CORSI) == "", "«2030-10-09» e' «09/10/2030»", D.mancano(CORSI, TUTTI_I_CORSI, FOGLIO_CORSI))
+ver("«1.pdf»" in D.mancano(CORSI, TUTTI_I_CORSI, FOGLIO_CORSI.replace("Maria Rossi | antincendio | 2030-10-09\n", "")), "uno manca davvero: lo dice", D.mancano(CORSI, TUTTI_I_CORSI, FOGLIO_CORSI.replace("Maria Rossi | antincendio | 2030-10-09\n", "")))
+
 # il Desktop: solo quelli che si chiamano cosi'
 ver(D.quali("Leggi le quattro bolle e fammi il totale", "Download", ["bolla 1.pdf", "bolla 2.pdf", "foto.jpg", "contratto.pdf", "Bolla_3.pdf"], True) == ["bolla 1.pdf", "bolla 2.pdf", "Bolla_3.pdf"], "nei Download solo le bolle")
 ver(D.quali("Leggi tutto", "Desktop/X", [f"a{i}.pdf" for i in range(13)], False) == [], "tredici sono troppi")

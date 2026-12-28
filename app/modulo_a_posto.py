@@ -50,12 +50,58 @@ def voci_dette(stato: dict, nome: str, a: dict, elenco: dict, chiesto) -> list[d
             continue
         tutte = [v for v in voci.get(pc_pagina.piano(suo)) or [] if v and not _SEGNAPOSTO.fullmatch(v)]
         dette = [v for v in tutte if dato_rimasto._ha_detto(v, detto)]
+        # «a me XL, a Nina quella da 9-10 anni e a Elio quella da 5-6»: in intero ne ha detta una sola, ma sono tre, e di chi e' questa scheda qui non si sa (AI vera, 27/12/2026)
+        if len(dette) == 1 and sum(bool(re.search(rf"(?<![\w-]){re.escape(nudo)}(?![\w-])", detto)) for v in tutte if (nudo := re.sub(r"\s+(?:anni|years?|yrs)$", "", dato_rimasto._piano(v))) and re.search(r"\d", nudo)) > 1 \
+                and dato_rimasto._piano(dette[0]) != re.sub(r"\s+(?:anni|years?|yrs)$", "", dato_rimasto._piano(dette[0])):
+            continue
         if len(dette) != 1 or re.fullmatch(r"\d+|\w{1,3}", dette[0]) and not dato_rimasto._ne_ha_parlato(suo, detto):
             continue
         if re.search(rf"{dato_rimasto._NEGATO}{re.escape(dato_rimasto._piano(dette[0]))}(?!\w)", detto):
             continue
         fuori.append({"numero": n, "nome": suo, "testo": dette[0]})
     return fuori
+
+
+_IN_QUANTI = re.compile(r"(?i)^\W{0,3}(?:in\s)?quant[ie]\s(?:siete|persone|partecipanti|iscritti|sarete|venite)\b.{0,30}$|^\W{0,3}how many (?:of you|people|participants)\b.{0,30}$")
+
+
+_UN_DATO_SOLO = re.compile(r"\b(?:nome|cognome|nominativo|telefono|cellulare|e-?mail|indirizzo|via|civico|cap|citta|comune|provincia|eta|anni|codice|targa|importo|prezzo|quantita|copie|name|surname|phone|mobile|address|zip|city|age|code|plate|"
+                           r"vorname|nachname|telefon|adresse|plz|alter|nom|prenom|telephone|ville|code postal|nombre|apellidos?|telefono|direccion|ciudad|edad|sobrenome|endereco|cidade|idade)\b")
+
+
+def al_posto(stato: dict, nome: str, a: dict) -> bool:
+    """«Elio» scritto in «Nome e cognome», dove c'era gia' «Renzo»: ne usciva «Renzo Elio», e al giro dopo «Renzo Elio Elio» (AI vera, 27/12/2026). Un campo che tiene un dato solo si riscrive, non si allunga."""
+    if nome != "pc_browser_scrivi" or not isinstance(a, dict) or not str(a.get("testo") or "").strip() or any(a.get(k) for k in ("sostituisci", "in_cima", "tasti", "x")):
+        return False
+    _n, tipo, suo, dentro = elenco_visto._di_chi(elenco_visto._elenco(stato, nome, a), a, False)
+    return tipo == "campo di testo" and bool(str(dentro or "").strip()) and len(suo) < 90 and bool(_UN_DATO_SOLO.search(pc_pagina.piano(suo)))
+
+
+def sceglie_quanti(stato: dict, nome: str, a: dict, chiesto) -> tuple[str, dict]:
+    """Un clic sul menu «In quanti siete?» non lo apre, e per scegliere ci voleva un'altra domanda all'AI: se il numero l'ha detto l'utente lo sceglie subito (AI vera, 27/12/2026)."""
+    if nome != "pc_browser_clicca" or not isinstance(a, dict) or any(a.get(k) for k in ("testo", "voce", "x", "serie", "doppio", "tasto")):
+        return nome, a
+    elenco = elenco_visto._elenco(stato, nome, a)
+    numero, tipo, _suo, _dentro = elenco_visto._di_chi(elenco, a, True)
+    cose = in_quanti(stato, nome, a, elenco, chiesto) if tipo == "menu a tendina" else []
+    return ("pc_browser_scrivi", {**a, **cose[0]}) if cose and cose[0]["numero"] == numero else (nome, a)
+
+
+def in_quanti(stato: dict, nome: str, a: dict, elenco: dict, chiesto) -> list[dict]:
+    """«Siamo in tre», e «In quanti siete?» e' ancora 1: con «Avanti» usciva il modulo per una persona sola (AI vera, 27/12/2026)."""
+    from . import quanto_in_tutto   # solo qui: serve soltanto adesso
+    fuori = []
+    for n, (tipo, suo, dentro) in elenco.items():
+        if tipo not in ("menu a tendina", "campo di testo") or not _IN_QUANTI.match(suo or "") or not re.fullmatch(r"\d{1,2}|", (dentro or "").strip()) or not isinstance(chiesto, str):
+            continue
+        quanti = quanto_in_tutto.quantita(dato_rimasto._piano(chiesto[:4000])).get("persona")
+        if quanti is None:   # coi bambini nella stessa frase il conto preciso non lo da': «siamo in tre» resta tre
+            detti = {quanto_in_tutto._quanto(m[1]) for m in re.finditer(rf"\b(?:siamo|saremo|veniamo|andiamo) (?:solo )?in ({quanto_in_tutto._N})\b", dato_rimasto._piano(chiesto[:4000]))}
+            quanti = detti.pop() if len(detti) == 1 else None
+        voci = elenco_visto.scelte(stato, nome, a).get(pc_pagina.piano(suo)) or []
+        if isinstance(quanti, int) and 1 < quanti < 60 and str(quanti) != (dentro or "").strip() and (tipo == "campo di testo" or str(quanti) in voci):
+            fuori.append({"numero": n, "nome": suo, "testo": str(quanti)})
+    return fuori[:1]
 
 
 _SETTIMANA = tuple(re.compile(rf"\b(?:{g})", re.I) for g in (
@@ -110,6 +156,16 @@ def _chiamata(nome: str, a: dict, d: dict) -> tuple[str, dict]:
 
 def _detti(cose: list[dict]) -> str:
     return ", ".join(f"tolta la spunta da «{d['nome'][:60]}»" if "via" in d or d.get("metti") is False else f"messa la spunta a «{d['nome'][:60]}»" if d.get("metti") else f"«{d['testo'][:60]}» in «{d['nome'][:50]}»" for d in cose)
+
+
+def non_volute(stato: dict, nome: str, elenco: dict, chiesto) -> list[dict]:
+    """«Il pranzo invece no», e il sito il pranzo l'aveva gia' spuntato lui. L'app lo diceva all'AI, che ha premuto lo stesso: iscritti in tre col pranzo, e nella risposta «pranzo: escluso» (AI vera, 27/12/2026).
+    Toglierla e' quello che ha chiesto l'utente. Non per «Senza latte», che dice gia' di no lei, e non se l'ha toccata qualcuno."""
+    if nome != "pc_browser_clicca" or not isinstance(chiesto, str):
+        return []
+    toccati = stato.get("toccati_pc") or set()
+    return [{"numero": n, "nome": v[1], "testo": "", "via": True} for n, v in elenco.items() if v[0] == "casella" and v[2].startswith("spuntat") and not spunte.di_che(v[1]) and dato_rimasto._piano(v[1]) not in toccati
+            and not spunte.di_pubblicita(v[1], chiesto) and spunte.non_la_vuole(v[1], chiesto)][:3]
 
 
 def pubblicita(elenco: dict, chiesto) -> list[dict]:
@@ -188,6 +244,8 @@ async def prima(stato: dict, nome: str, a: dict, chiesto, fai) -> str:
         return ""
     elenco, manda = elenco_visto._elenco(stato, nome, a), fine_lavoro._CHIUDE.search(bottone) or _AVANTI.search(bottone)
     contate = ""
+    if dato_rimasto._porta_altrove(elenco, a):   # «Iscriviti» del menu in alto: apre una pagina, non manda il modulo
+        return ""
     if (manda or quanti_nel_modulo.CERCA.match(bottone)) and (persone := quanti_nel_modulo.da_mettere(stato, nome, a, elenco, bottone)):   # «io, mia moglie e i due ragazzi di 9 e 13 anni»: il conto lo fa l'app
         _di_nuovo(stato, a, persone)
         if fatte := (await _scrivi(stato, nome, a, persone[:8], fai))[0]:
@@ -195,7 +253,7 @@ async def prima(stato: dict, nome: str, a: dict, chiesto, fai) -> str:
     if not manda:
         return contate
     foglio = come_nel_foglio.a_mano(stato, elenco, elenco_visto.scelte(stato, nome, a), estranei.intera(stato))   # «automatico» nella riga del documento, e «Cambio automatico» senza la spunta
-    cose = [*civico(elenco), *voci_dette(stato, nome, a, elenco, chiesto), *_il_primo_giorno(stato, nome, a, elenco, chiesto), *pubblicita(elenco, chiesto), *caselle_dette(stato, elenco, bottone, chiesto)]
+    cose = [*civico(elenco), *in_quanti(stato, nome, a, elenco, chiesto), *voci_dette(stato, nome, a, elenco, chiesto), *_il_primo_giorno(stato, nome, a, elenco, chiesto), *pubblicita(elenco, chiesto), *non_volute(stato, nome, elenco, chiesto), *caselle_dette(stato, elenco, bottone, chiesto)]
     detto = contate
     if foglio:
         _di_nuovo(stato, a, foglio)
@@ -249,6 +307,10 @@ async def dopo_il_no(stato: dict, nome: str, a: dict, esito: str, chiesto, fai) 
     gia = {d["nome"] for d in da_fare} | set(contati)
     parlati = lambda nome_campo: any(come_la_vuole._parla_di(pc_pagina.piano(r), nome_campo) for r in dette)  # noqa: E731
     cose = [*da_fare, *(d for d in civico(elenco) if d["nome"] not in gia), *(d for d in voci_dette(stato, nome, a, elenco, chiesto) if d["nome"] not in gia)]
+    # «Ci sono dei minorenni: scrivi un genitore», e l'utente ha detto «i bambini di mio figlio Marco», tutti di quel cognome: costava altre tre domande all'AI (27/12/2026)
+    from . import piu_persone   # solo qui: si appoggia a questo
+    genitori = [{"numero": n, "nome": v[1], "testo": chi} for n, v in elenco.items() if v[0] == "campo di testo" and not v[2] and v[1] not in gia and (chi := piu_persone.genitore_giusto(v[1], "", estranei.intera(stato)))]
+    cose += genitori[:1] if len(genitori) == 1 else []
     if not cose:
         return esito
     fatte, vista = await _scrivi(stato, nome, a, cose[:10], fai)
@@ -256,8 +318,11 @@ async def dopo_il_no(stato: dict, nome: str, a: dict, esito: str, chiesto, fai) 
         return esito
     messi = {pc_pagina.corto(d["nome"]) for d in fatte} | {pc_pagina.corto(n) for n in contati if n not in {d["nome"] for d in persone if d not in fatte}}
     adesso = elenco_visto._elenco(stato, nome, a) or elenco
+    messo_lui = len(genitori) == 1 and pc_pagina.corto(genitori[0]["nome"]) in messi
+    if messo_lui:   # «sotto al telefono scrivi il nome di un genitore»: del telefono e del nome degli altri quella frase non si lamenta
+        parlati = lambda nome_campo: any(come_la_vuole._parla_di(pc_pagina.piano(r), nome_campo) for r in dette if not piu_persone._GENITORE.search(r))  # noqa: E731
     restano = [v[1] for v in adesso.values() if v[0] in (*_CAMPI, "menu a tendina") and v[1] and pc_pagina.corto(v[1]) not in messi and (parlati(v[1]) or v[1] in elenco_visto.obbligatori(stato, nome, a) and _SEGNAPOSTO.fullmatch(v[2] or ""))]
-    sicuro = lambda r: any(come_la_vuole._parla_di(pc_pagina.piano(r), d["nome"]) for d in fatte) or bool(contati) and quanti_nel_modulo.del_conto(r)  # noqa: E731
+    sicuro = lambda r: messo_lui and bool(piu_persone._GENITORE.search(r)) or any(come_la_vuole._parla_di(pc_pagina.piano(r), d["nome"]) for d in fatte) or bool(contati) and quanti_nel_modulo.del_conto(r)  # noqa: E731
     altro = [r for r in dette if ha_risposto.si_lamenta(r) and not sicuro(r) and not come_la_vuole.solo_il_no(r) and not re.search(r"(?i)\bcorregg|\brosso\b|\bdi nuovo\b|\bnon (?:è|e'|e|sono) (?:ancora )?(?:stat|partit|inviat|andat|prenotat|registrat|confermat)|\bnot (?:been )?(?:sent|submitted)\b|\bagain\b|\bnicht (?:gesendet|gespeichert)|\berneut\b|\bpas (?:été )?envoy|\bno se ha\b|\bnão foi\b", r)]
     if not restano and not altro and (chiave := ("ripremuto", str(a.get("mano") or ""), pc_pagina.corto(bottone))) not in stato.setdefault("messi_dall_app", set()):
         stato["messi_dall_app"].add(chiave)

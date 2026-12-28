@@ -366,9 +366,10 @@ _RE_FALLITO = re.compile(
     # Risposte che vogliono dire «non fatto» anche se il servizio ha risposto (21/12/2026): prima contavano come riuscite
     # e coprivano «ho mandato», «ho salvato» detti da Jack («PC1 e' spento», «Non trovo il PC», la pausa sul PC...).
     # Col nome del computer davanti («PC1: NON FATTO: fra i programmi che partono da soli non c'e' «Teams»») passava per riuscito, e «Fatto» pure (25/12/2026).
-    r"[^\n:]{1,40}: (?:NON (?:FATTO|CAMBIATO|SCRITTO|RIUSCIT[OAIE]|MANDATO|STAMPATO|RINOMINATO|SPOSTATO|CREAT[OA]|SOSTITUITO|FINITO)|Niente di fatto|Errore)\b|"
+    r"[^\n:]{1,40}: (?:NON (?:FATTO|CAMBIATO|SCRITTO|RIUSCIT[OAIE]|MANDATO|STAMPATO|RINOMINATO|SPOSTAT[OI]|BUTTATI|CREAT[OA]|AGGIUNT[OA]|SOSTITUITO|FINITO)|Niente di fatto|Errore)\b|"
     # Le fermate dell'app: senza queste «NON SCELTO» dentro una fila contava come riuscito, e il gesto dopo premeva «Prenota»; e dopo «NON RINOMINATO» si poteva dire «rinominati» (26/12/2026).
-    r"NON (?:RINOMINATO|SPOSTATO|CREAT[OA]|AGGIUNTO|SCELTO|SOSTITUITO|INCOLLATO|FINITO)\b|"
+    # «NON SPOSTATI: l'utente ha chiesto solo quelli gia' scaduti» passava per uno spostamento fatto (28/12/2026)
+    r"NON (?:RINOMINATO|SPOSTAT[OI]|BUTTATI|CREAT[OA]|AGGIUNT[OA]|SCELTO|SOSTITUITO|INCOLLATO|FINITO|SALVAT[OA])\b|"   # «NON SALVATO ANCORA: manca la spunta», e quella scheda contava come registrata (27/12/2026)
     r"SENZA EFFETTO|FERMO AL GESTO|FERMATO|BLOCCATO|NON ACCETTATO|NON HO CAMBIATO PAGINA|NON CLICCATO|(?:INVIO )?NON PREMUTO|Quello è un campo password|NON MANDATO|NON CARICATO|NON CHIUSO|NON APERTO|NON SCRITTO|NON CERCATO|NON HO CHIUSO NIENTE|NON CAMBIATO|NON DISEGNATO|NON CONFERMATO|NON RIFATT[OA]|NON RIUSCIT[OAIE]|PAUSA:|Non trovo|Non l'ho trovat|Non fatto|Non registrato|"
     r"Nessun[ao]? (?:foto|disegno|immagine|video|mano)\b|La memoria [eè]'? piena|Codice di uscita [1-9-]|"
     r"\S+ e' spent|\(nessun risultato|Strumento non disponibile|Strumento sconosciuto|"
@@ -386,7 +387,7 @@ _RE_FALLITO_DENTRO = re.compile(r"\b(traceback|exception|timed out|http (?:4|5)\
 # promemoria» o «La memoria e' piena» sono azioni non fatte, non risposte (21/12/2026).
 _SOLO_INFORMATIVI = {"piano", "elenca_promemoria", "elenca_informazioni_salvate", "lavori_in_sottofondo", "data_ora"}
 # Un controllo di Jack che dice gia' lui che cosa fare («quelli che mancano chiediglieli»): la guida qui sotto, col suo «non arrenderti», lo spingerebbe da un'altra parte.
-_DICE_CHE_FARE = re.compile(r"\s*NON (?:ACCETTATO|HO CAMBIATO PAGINA|SCRITTO|CAMBIATO|CERCATO|PREMUTO|FATTO|RIFATT[OA]|CLICCATO|CONFERMATO|MANDATO|DISEGNATO)\b")
+_DICE_CHE_FARE = re.compile(r"\s*NON (?:ACCETTATO|HO CAMBIATO PAGINA|SCRITTO|CAMBIATO|CERCATO|PREMUTO|FATTO|RIFATT[OA]|CLICCATO|CONFERMATO|MANDATO|DISEGNATO|SALVATO)\b")
 
 
 def dice_che_fare(risultato) -> bool:
@@ -464,7 +465,7 @@ class Quaderno:
     # «Non l'ho riscritto: il file e' cambiato, guardalo»: guardato il file, la stessa identica chiamata e' giusta.
     # Lo stesso sullo schermo: «Non ho toccato niente: davanti c'e' un'altra finestra», con l'elenco nuovo.
     # Le fermate che valgono una volta sola («NON CREATO: le ore non tornano», «NON RINOMINATO ANCORA»): la stessa chiamata, ripetuta, puo' essere quella giusta. Alla terza basta.
-    _DA_RIVEDERE = re.compile(r"NON (?:RINOMINATO|SPOSTATO|CREAT[OA]|AGGIUNTO|SCELTO)\b|NON CAMBIATO: quest[ae] rig(?:a c'e'|he ci sono) gia' nel foglio|NON PREMUTO: (?:prima controlla\.|da quando questa pagina)|NON HO CAMBIATO PAGINA: prima salva\.|NON ACCETTATO: |Errore: (Non l'ho (riscritto|scritto|eliminato)\b|(non ho potuto cliccare il campo [^\n]*?: )?"
+    _DA_RIVEDERE = re.compile(r"NON (?:RINOMINATO|SPOSTATO|CREAT[OA]|AGGIUNTO|SCELTO|SALVATO)\b|NON CAMBIATO: quest[ae] rig(?:a c'e'|he ci sono) gia' nel foglio|NON PREMUTO: (?:prima controlla\.|da quando questa pagina)|NON HO CAMBIATO PAGINA: prima salva\.|NON ACCETTATO: |Errore: (Non l'ho (riscritto|scritto|eliminato)\b|(non ho potuto cliccare il campo [^\n]*?: )?"
                               r"Non ho toccato niente\b)")
     _MUOVONO = {"pc_clicca", "pc_clicca_elemento", "pc_scrivi_testo", "pc_premi_tasti", "pc_scorri", "pc_trascina", "pc_apri",
                 "pc_finestre", "pc_chiudi", "pc_messaggio", "pc_finestra_usa", "pc_browser_apri", "pc_browser_clicca", "pc_browser_scrivi",
@@ -568,6 +569,15 @@ PROMPT_INDIPENDENTE = """Risolvi il problema dell'utente da solo, ragionando con
 conti. Poi scrivi SOLO la soluzione, in italiano e in poche righe: i passaggi chiave, i numeri e la conclusione.
 Se mancano dati, di' quali ipotesi fai. Se serve un'informazione aggiornata che non puoi sapere, dillo.
 Se ci sono i messaggi di prima, la domanda va letta insieme a quelli."""
+
+_UN_GESTO = re.compile(r"(?i)\b(spost|cre|rinomin|cancell|copi|salv|organizz|invi|mand|aggiorn|registr|sistem|archivi|elimin|compil|prenot|caric|scaric|apert|chius|inser|aggiunt|scritt)(?:at[oaie]|it[oaie]|[oaie]|azione|amento)\b")
+
+
+def aggiunge_gesti(bozza: str, corretta: str) -> bool:
+    """Il revisore ha solo la domanda e la bozza, e non tocca niente: se nella sua versione compare un gesto che nella bozza non c'era, l'ha inventato (27/12/2026: «File spostati: …», e non era stato spostato niente)."""
+    di = lambda t: {m[1].lower() for m in _UN_GESTO.finditer(str(t or ""))}  # noqa: E731
+    return bool(di(corretta) - di(bozza))
+
 
 PROMPT_REVISORE = """Sei il revisore di Jack, un assistente AI. Ricevi la domanda dell'utente, i dati raccolti con gli
 strumenti e la bozza di risposta. Se ci sono i messaggi di prima, la domanda va letta insieme a quelli: «e se fossero 3?» parla

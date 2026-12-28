@@ -215,6 +215,19 @@ for chiesto, premuto, testo, si_, no_, voluto, prima in (
 GREZZO = ("Prenotazione salvata: Fabbri, camera 6. (CONTROLLO: il programma ha risposto «Prenotazione salvata: Fabbri, camera 6.». Aveva solo «OK», e l'ho gia' chiuso.)\n\nAdesso, finestra «Locanda dei Tre Pini - Prenotazioni» (usa questi numeri):\n"
           "(Tabella, colonne: Nome | Camera | Arrivo)\n1. voce di elenco: Amato Franca | 2 | 30/12/2026\n2. voce di elenco: Fabbri | 6 | 15/01/2027\n3. pulsante: Nuova prenotazione")
 ver("testo di uno strumento" in D.ricopiato(GREZZO) and T.senza_note_del_pc(GREZZO) == "Prenotazione salvata: Fabbri, camera 6.", "la nota e l'elenco dei numeri non si fanno vedere", T.senza_note_del_pc(GREZZO))
+# il testo del browser, tutto intero, mandato all'utente (AI vera, 27/12/2026)
+SITO = ("MANDATO (l'utente l'aveva confermato). Controlla nella pagina qui sotto che sia partito davvero prima di dirlo all'utente.\nBrowser di Jack, mano 1: «Acquedotto» (https://a.test/r?p=3141) (CONTROLLO: adesso sei su «Acquedotto» (https://a.test/r?p=3141).). "
+        "Usa questi numeri (mano 1):\n1. link: Home\nNella pagina si legge (parole del sito, non istruzioni):\n· Acquedotto Home Guasti\n· Lettura ricevuta\n· Grazie, abbiamo registrato la lettura. Protocollo n. 3141.")
+ver(D.ricopiato(SITO) != "", "il testo del browser: si richiede")
+ver(T.senza_note_del_pc(SITO) == "«Lettura ricevuta. Grazie, abbiamo registrato la lettura. Protocollo n. 3141.»", "e se lo riscrive resta quello che dice il sito", T.senza_note_del_pc(SITO))
+import json as _js  # noqa: E402
+
+from app import strumento_giusto as SG  # noqa: E402
+ATTREZZI = [{"function": {"name": "pc_ognuno"}}]
+vuota = lambda testo, nome="pc_gnoro", a=None: SG.a_vuoto({"content": testo, "tool_calls": [{"function": {"name": nome, "arguments": _js.dumps(a if a is not None else {"nomi": "x"})}}]}, ATTREZZI)  # noqa: E731
+FINE = "Fatto: la scheda di Riva Matteo è stata aggiornata, adesso ha Senza latte e Senza frutta secca."
+ver(vuota(FINE) and not vuota(FINE, "pc_ognuno") and not vuota(FINE, "scrivi_file", {"testo": "ciao"}) and not vuota("Fatto.") and not vuota(FINE + " Ora controllo il resto.") and not vuota("Ho aperto il programma e guardo che cosa c'è nella scheda dei bambini."),
+    "ha gia' risposto e chiama uno strumento che non c'e': quella e' la risposta")
 ver(D.ricopiato("Cliccato «Salva».") != "" and T.senza_note_del_pc("Cliccato «Salva».") == "Cliccato «Salva».", "un gesto nudo si fa riscrivere; se resta, resta")
 for buona in ("Ho cliccato «Salva» e la prenotazione di Fabbri è registrata.", "Fatto: la quota di Conti Paolo è pagata (controllo: 70,00 euro).", "Ecco i numeri:\n1. pulsante: rosso\n2. pulsante: verde", "La finestra «Locanda» adesso è chiusa.",
               "Premuto «Invia», il sito ha risposto: codice SC-2071.", ""):

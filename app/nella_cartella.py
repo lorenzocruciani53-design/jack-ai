@@ -32,17 +32,49 @@ _FAMMELO = re.compile(rf"\b{_CREA}\b[^.!?\n]{{0,80}}?\b{_UN_DOCUMENTO}", _I)
 _METTILO_IN_UNO = re.compile(
     r"\b(?:mett\w{1,8}|raccogl\w{1,7}|raccolg\w{1,5}|riport\w{1,7}|salv\w{1,7}|segn\w{1,7}|scriv\w{1,7}|elenc\w{1,7}|riassum\w{1,7}|copi\w{1,7}|trascriv\w{1,7}|organizz\w{1,7}|riun\w{2,8}|raggrupp\w{1,7}|inseri\w{1,7}|"
     r"put|collect|gather|list|save|copy|compile|summari[sz]e|stell\w{0,3}|pack\w{0,2}|trag\w{0,2}|schreib\w{0,3}|sammel\w{0,2}|mets|mettez|mettre|rassembl\w{1,4}|regroup\w{1,4}|not(?:e|ez|er)|pon\w{0,6}|re[uú]n\w{1,6}|coloc\w{1,6}|junt\w{1,5}|anot\w{1,6})\b"
-    r"[^.!?\n]{0,90}?\b(?:(?:in|su|dentro|into|on|onto|to|dans|sur|en|em|para)\s(?:una?|uno|an?|einen?|einer?|eine|une|um|uma)|numa?)\s(?:(?:nuov[ao]|semplice|bel|bella|unic[ao]|new|simple|single|neue[ns]?|nouve\w{1,4}|nuev[ao]|nov[ao])\s)?"
+    r"(?P<cosa>[^.!?\n]{0,90}?)\b(?:(?:in|su|dentro|into|on|onto|to|dans|sur|en|em|para)\s(?:una?|uno|an?|einen?|einer?|eine|une|um|uma)|numa?)\s(?:(?:nuov[ao]|semplice|bel|bella|unic[ao]|new|simple|single|neue[ns]?|nouve\w{1,4}|nuev[ao]|nov[ao])\s)?"
     r"(?:(?:file|foglio|documento|tabella|tabellina|cartella di lavoro|sheet|table|document|datei|tabelle|feuille|fichier|tableau|hoja|archivo|tabla|documento|folha|arquivo|tabela)\s(?:di\s|de\s|in\s)?)?"
     r"(?:(?:excel|word|calcolo|xlsx|docx|c[aá]lculo|calcul)\b(?:[-\s](?:sheet|file|document|spreadsheet|table|datei|tabelle|dokument|blatt|liste)\b)?|spreadsheet\b|planilh?l?a\b)"
     r"(?!\s(?:(?:che|dove|that|which|where|das|den|die|que|qui)\s(?:ho|c['’]|trovi|sta\b|stanno|hai|abbiamo|uso|usiamo|tengo|è|e'|is|i\s|we|ich|j['’]|je|tengo|tenho|est[aá])|gi[aà]\b|esistente|apert[oa]\b|existing|already|open\b))", _I)
 _NEL_PROGRAMMA = re.compile(r"\b(?:apri\w*|open|öffne|ouvre|abre|abra)\b[^.!?\n]{0,30}\b(?:word|excel|power ?point|libre ?office|writer|calc)\b|\b(?:ho|c['’][eè]) apert|\b(?:aperto|aperta|open)\b (?:in|su|con|with)|"
                             r"\bgi[aà] apert|\besport|\bexport|\bconvert|\btrasform", _I)
+# «Metti questi due in un Excel dei soci che ho sul desktop», «in un file Excel, quello dei turni», «in un foglio Excel che si chiama soci.xlsx»: c'e' gia' anche cosi', con «che ho» piu' in la' (27/12/2026: accanto
+# al suo ne nasceva un altro, e i due nomi finivano li'). «Metti in un Excel le spese che ho fatto» resta nuovo: li' «che ho» parla delle spese.
+# Sul serio c'e' gia' solo se la frase finisce li': «che ho sul desktop.» si', «che ho sul desktop troppa roba sparsa» no; «quello dei turni» si', «quella del gas 80 euro, quella della luce 120» no.
+_PAROLA = r"[\w'’-]{1,24}"
+_LI = (r"(?:(?:(?:su|ne)(?:l|llo|lla|i|gli|lle)\s|(?:su|ne)ll['’]|(?:in|su|dentro)\s(?:(?:il|la|i|le)\s)?)(?:(?:mi[oae]|miei|nostr[oaie])\s)?"   # dove stanno i file: «sul desktop», «nei miei documenti», «su OneDrive»
+       r"(?:cartella\s[\w'’-]{1,24}|desktop|scrivania|documenti|download|scaricati|cartell[ae]|computer|pc|portatile|chiavett[ae]|disco|drive|onedrive|dropbox|cloud|archivio|server|mac)\b|(?:on|in)\s(?:my|the|our)\s(?:desktop|documents|downloads|computer|laptop|pc|folder|drive|cloud|server|stick)\b)")
+_FINE = r"(?=\s{0,3}(?:[.:;!?)\n]|,\s|\Z))"
+_STA = r"(?:(?:ho|hai|abbiamo|sta|trovi|tengo|è|e'|si\strova|is|i\shave|we\shave)|c['’](?:è|e'))\s(?:gi[aà]\s|already\s)?"
+_CHE_LI = rf"(?:che|dove|that|which)\s(?:{_STA}{_LI}|(?:ho|abbiamo|c['’](?:è|e'))\sgi[aà]){_FINE}"
+_IL_NOME = rf"(?:,?\s(?:che\ssi\schiama|chiamat[oa]|di\snome|called|named)\s[«\"“]?{_PAROLA}(?:\s{_PAROLA}){{0,2}}?(?:\.xls[xm]?)?|,?\s[«\"“]?{_PAROLA}(?:\s{_PAROLA}){{0,2}}?\.xls[xm]?)[»\"”]?"
+_C_E_GIA = re.compile(   # subito dopo «Excel»
+    rf"\s{_CHE_LI}|\sdi\s(?:mi[oa]|nostr[oa])\s[^\W\d_]{{2,20}},?\s(?:che\s)?(?:sta|è|e'|si\strova)\s{_LI}{_FINE}|{_IL_NOME},?\s(?:{_CHE_LI}|(?:lo\strovi|{_STA.rstrip()})\s{{0,2}}{_LI}{_FINE})|"
+    rf"\sche\s(?:mi|ci|ti|gli|le|vi)\s(?:ho|hai|ha|abbiamo|avete|hanno|avev\w{{1,3}})\s(?:mandat|inviat|dat|passat|lasciat|girat|fatt|preparat|creat|condivis|spedit|inoltrat)[oaie](?:\s(?-i:[A-ZÀ-Ý])[\w'’-]{{1,24}}|\s(?:ieri|oggi|stamattina|prima)){{0,2}}{_FINE}|"
+    rf"[,:(]\s?(?:quell[oa]\sd(?:i|el|ello|ella|ei|egli|elle|ell['’])\s?{_PAROLA}|(?:quell[oa]\s)?(?:il\s|la\s)?solit[oa]|the\s(?:usual\sone|one\s(?:on|in)\s(?:my|the|our)\s\w{{2,12}}))(?=\s{{0,3}}(?:[.;!?)\n]|\Z|,\s(?:è|e'|sta|lo\strovi|si\strova)\s{_LI}))", _I)
+# Con la virgola, «mettili in un Excel, che ho sul desktop», «quello che ho sul desktop»: solo se la cosa da metterci l'ha gia' detta. «Mettimi tutto in un Excel, quello che trovi nella cartella Fatture» parla delle fatture
+_CON_LA_VIRGOLA = re.compile(rf",\s(?:quell[oa]\s)?{_CHE_LI}", _I)
+# «Metti questi due in un Excel dei soci che ho sul desktop». «Elenca i titoli in un Excel dei libri che ho nella cartella Biblioteca» no: li' ci sono i libri
+_DEI_SUOI = re.compile(rf"\s(?:d(?:i|el|ello|ella|ei|egli|elle)\s|dell['’])(?:(?:mi[oae]|miei|tu[oa]|su[oa]|nostr[oa])\s)?[^\W\d_]{{2,20}}(?:\s[^\W\d_]{{2,20}})??(?:,?\s{_CHE_LI}|,\s{_STA}{_LI}{_FINE})", _I)
+# Con «mettili» non si sa se «che ho sul desktop» parla del foglio o di quello che c'e' dentro. Un socio, un turno e un'ora non stanno in una cartella: e' il foglio. Le canzoni, i programmi e i progetti si'
+_NON_E_UN_FILE = re.compile(r"\s(?:d(?:i|el|ello|ella|ei|egli|elle)\s|dell['’])(?:mi[oae]\s|nostr[oa]\s)?(?:(?:soci[oa]?|turn[oi]|or[ae]|orari|presenze|assenze|ferie|clienti|client[ei]|iscritt[ie]|dipendenti|spese|scadenze|punteggi|vot[io]|telefoni|indirizzi|conti|incassi|consumi)\b|"
+                            rf"[^\W\d_]{{2,20}}(?:\s[^\W\d_]{{2,20}})?,?\s(?:(?:che|dove)\s)?(?:c['’](?:è|e')|sta|è|e')\s|[^\W\d_]{{2,20}}\sche\s(?:ho|abbiamo)\sgi[aà]{_FINE})", _I)
+_GIA_DETTA = re.compile(r"\bquest[oaie]\b|\bthese\b|\bthis\b", _I)
+_CON_LA_COSA = re.compile(r"[^\W\d_]{2,14}[aeir](?:m[ie]|c[ie]|t[ie]|glie)?l[oaie]\b", _I)   # «mettili», «copiale», «scrivimeli»: la cosa sta gia' nel verbo. «Raccogli» no
+
+
+def _c_e_gia(t: str, m: re.Match) -> bool:
+    """Quel «in un Excel» parla di un foglio che l'utente ha gia'."""
+    detta = bool(_GIA_DETTA.search(m["cosa"]))
+    return bool(_C_E_GIA.match(t, m.end()) or (detta or _CON_LA_COSA.match(m.group())) and _CON_LA_VIRGOLA.match(t, m.end())
+                or (detta or _CON_LA_COSA.match(m.group()) and _NON_E_UN_FILE.match(t, m.end())) and _DEI_SUOI.match(t, m.end()))
 
 
 def da_creare(chiesto) -> bool:
     """Chiede un documento nuovo: gli serve crea_file (o crea_presentazione) gia' al primo passo."""
-    return isinstance(chiesto, str) and bool(_FAMMELO.search(chiesto[:3000]) or _METTILO_IN_UNO.search(chiesto[:3000])) and not _NEL_PROGRAMMA.search(chiesto[:3000])
+    if not isinstance(chiesto, str) or _NEL_PROGRAMMA.search(t := chiesto[:3000]):
+        return False
+    return bool(_FAMMELO.search(t)) or any(not _c_e_gia(t, m) for m in _METTILO_IN_UNO.finditer(t))
 
 
 # ------------------------------------------------------------------ se, dove, con che nome
@@ -98,15 +130,43 @@ def _dei_letti(stato: dict) -> str:
 _LI_DENTRO = re.compile(r"\bsempre\s{1,3}(?:dentro|nella|nello|in|lì|li|là)\b|\b(?:lì|li|là) dentro\b|\bnella stessa cartella\b|\bc['’][eè]\s{1,3}(?:la|una) cartella\b", _I)
 
 
+_METTILO = re.compile(r"\b(?:mett(?:il[oa]|imel[oa]|etel[oa]|erl[oa])|salv(?:al[oa]|amel[oa]|atel[oa]|arl[oa])|lasci(?:al[oa]|amel[oa])|put\s{1,3}it|save\s{1,3}it|leave\s{1,3}it)\b(?P<dove>[^.;:!?\n]{1,80})", _I)
+
+
+def _mettilo_li(chiesto: str, intera: str) -> str:
+    """«Preparale una lettera… Firma Tiziana Leoni, e mettila sul desktop»: diviso in tappe, il posto finiva in un'altra e la lettera nei Documenti (27/12/2026). Solo se il documento da fare e' uno."""
+    if not intera or intera == chiesto or len(_UNA_LETTERA.findall(intera[:6000])) > 1 or piu_d_uno(intera):
+        return ""
+    posti = {p for m in _METTILO.finditer(intera[:6000]) if (p := lavoro_pc.cartella_chiesta("salvala" + m["dove"]))}
+    return posti.pop() if len(posti) == 1 else ""
+
+
+def _per_intero(stato: dict, nome: str, chiesto: str) -> list[str]:
+    """«Nella cartella Conto vendita»: si leggeva «Conto», e il foglio finiva nei Documenti (AI vera, 27/12/2026). Il nome intero e' quello della cartella dove ha letto; se no, le parole dell'utente fino alla virgola, da provare."""
+    if not nome or "/" in nome or "\\" in nome or not re.fullmatch(r"[\w'’-]{2,40}", nome):
+        return [nome] if nome else []
+    detto = str(chiesto or "")[:6000]
+    lunghi = dict.fromkeys(m[1] for m in re.finditer(rf"(?<!\w)({re.escape(nome)}(?: [\w'’-]{{2,20}}){{1,3}}+)(?=\s?[,.;:!?)\n»\"”]|\Z)", detto))
+    for letto in [*(stato.get("documenti_letti") or {})][:200]:
+        pezzi = str(letto).replace("\\", "/").split("/")[:-1]
+        for i, p in enumerate(pezzi):
+            if liscio(p).startswith(liscio(nome) + " ") and re.search(rf"(?<!\w){re.escape(liscio(p))}(?!\w)", liscio(detto)):
+                return ["/".join(pezzi[:i + 1])]
+    certi = [x for x in lunghi if detto.count(x) > 1]
+    return [*certi, nome, *(x for x in lunghi if x not in certi)][:3]
+
+
 def dove(stato: dict, chiesto: str, detta="") -> list[str]:
     """Le cartelle in cui provare, dalla piu' giusta: quella che ha detto l'utente, quella che ha capito l'AI, quella scelta per la sessione, quella dei file letti, i Documenti."""
-    luogo, sua, detta = stato.get("luogo_pc") or {}, lavoro_pc.cartella_chiesta(chiesto), str(detta or "").strip().strip("\"'«»").rstrip("\\/")
+    luogo, sua, detta = stato.get("luogo_pc") or {}, _mettilo_li(chiesto, str(stato.get("richiesta_intera") or "")) or lavoro_pc.cartella_chiesta(chiesto), str(detta or "").strip().strip("\"'«»").rstrip("\\/")
     if sua and not detta.lower().startswith(sua.lower() + "/"):   # «nei Documenti»: vale piu' di quella dell'AI, se non e' una li' dentro
         detta = sua
     scelta = str(luogo.get("cartella") or "") if luogo.get("tipo") != "sessione" else ""   # senza tipo: una cartella scelta da lui
     # In un lavoro a tappe la cartella puo' averla detta in un'altra tappa: «dentro Attestati…» valeva per le cartelle, e il foglio finiva nei Documenti (26/12/2026)
     intera = str(stato.get("richiesta_intera") or "")
-    return list(dict.fromkeys(x for x in (detta, scelta, _dei_letti(stato), "" if sua else _cartella_sua(chiesto) or (_cartella_sua(intera) if _LI_DENTRO.search(intera[:6000]) else ""), "Documenti") if x))
+    tutto = f"{chiesto}\n{intera}"
+    return list(dict.fromkeys(x for x in (*_per_intero(stato, detta, tutto), scelta, _dei_letti(stato),
+                                             *_per_intero(stato, "" if sua else _cartella_sua(chiesto) or (_cartella_sua(intera) if _LI_DENTRO.search(intera[:6000]) else ""), tutto), "Documenti") if x))
 
 
 _COSE = r"(?:lettere|documenti|file|fogli|pdf|word|excel|presentazioni|versioni|copie|relazioni|contratti|moduli|preventivi|fatture|ricevute|verbali|testi|letters|documents|files|sheets|copies|versions)"

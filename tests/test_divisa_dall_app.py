@@ -112,7 +112,12 @@ Could you sort my Downloads: invoices in Invoices, installers in Programs?
 Move the drawings to Drawings and the photos to Photos inside the Site folder.
 foto in Foto, pdf in Carte, excel in Conti. cartella Officina sul desktop
 Tutte le foto in una cartella Foto e tutti i PDF in una cartella Carte per favore.
-Gli attestati dividili per persona, una cartella per ognuno.""".splitlines()
+Gli attestati dividili per persona, una cartella per ognuno.
+Metti le foto in Foto e i PDF in Carte, il resto lo sistemo dopo io.
+Metti le foto in Foto e i PDF in Carte, gli altri li sposto io dopo.
+Metti le foto in Foto e i PDF in Carte, le note lasciale stare.
+Dividile come ti sembra giusto: le foto in Foto e i PDF in Carte.
+Metti le foto in Foto e i PDF in Carte. Non c'è bisogno che mi chiedi conferma.""".splitlines()
 
 
 # ---- la domanda chiusa dentro a una richiesta intera: jack() mette la sua _una_riga, e qui la si copre un attimo prima
@@ -379,7 +384,22 @@ Propose a folder structure for my recipes
 Zeig mir zuerst, wie du die Dateien sortieren würdest.
 Montre-moi d'abord comment tu rangerais les fichiers.
 ¿Cómo organizarías las fotos? No muevas nada todavía
-Mostra-me primeiro como ficaria""".splitlines()
+Mostra-me primeiro como ficaria
+Metti le foto in Foto e i PDF in Carte. Ancora non toccare niente.
+Metti le foto in Foto e i PDF in Carte. Me lo fai vedere prima?
+Metti le foto in Foto e i PDF in Carte. Fammi prima un riepilogo, poi vediamo.
+Non voglio che sposti niente adesso, voglio solo capire come verrebbe.
+Metti le foto in Foto e i PDF in Carte. Per adesso guardaci e basta.
+Metti le foto in Foto e i PDF in Carte. Poi decido io se farlo.
+Dividi le foto per anno, ma fai una prova senza spostare davvero.
+Per ora niente spostamenti, solo l'elenco.
+Fammi capire prima come verrebbe.
+Simulamelo prima.
+Solo dimmi, non fare.
+Niente spostamenti finché non ho visto.
+Guarda e dimmi, poi ci penso.
+Dividili per cliente. Non farlo senza chiedermi conferma.
+Non spostare niente senza chiedermi conferma.""".splitlines()
 SUBITO = """Nella cartella Cantiere metti prima le foto in Foto, poi i PDF in Carte.
 Dividi le foto per anno e alla fine fammi vedere com'è venuta la cartella.
 Dividile per cliente e dimmi quanti file hai messo in ognuna.
@@ -410,11 +430,109 @@ Sortiere die Fotos nach Jahr und sag mir, wie viele es sind.
 Range les photos par année et dis-moi combien il y en a.
 Ordena las fotos por año y dime cuántas hay.
 Mi fai una cartella per ogni materia, coi suoi file dentro? Le cartelle nuove falle dentro Università.
-sì sì, sposta tutto come ho detto""".splitlines()
+sì sì, sposta tutto come ho detto
+Metti le foto in Foto e i PDF in Carte. Non c'è bisogno che mi chiedi conferma.
+Dividili per cliente. Non serve che mi chiedi prima.
+Dividili per cliente e non chiedermi conferma.
+Dividili per cliente, senza chiedermi conferma.
+Dividili per cliente, non serve che aspetti il mio ok.
+Per ora non toccare la cartella Mercatino, gli schemi invece in Schemi e le foto in Foto.
+Metti le foto in Foto e i PDF in Carte, alle note poi ci penso.
+Dividi le foto in Belle e Brutte, niente spostamenti fuori da Vacanze.
+Non voglio che sposti la cartella Verdolini, gli altri dividili per mese.""".splitlines()
 for frase in PRIMA:
     ver(L.vuole_vederla_prima(frase), f"la vuole vedere prima: «{frase[:80]}»")
 for frase in (*SUBITO, "", None, 7, [], "«fammi vedere prima»"):
     ver(not L.vuole_vederla_prima(frase), f"si fa subito: «{str(frase)[:80]}»")
+
+# ---- non l'ha chiesto adesso: l'app non sposta niente e non prepara chiamate, che poi farebbe lei quando l'AI risponde senza averle fatte (27/12/2026)
+PROPOSTA = "Ecco come li dividerei: in Foto armadio verdolini.jpg e libreria.png, in Carte i due PDF, in Conti i due fogli Excel. Va bene così?"
+PDF_IN_CARTE = {"azione": "sposta", "cartella": "Desktop/Falegnameria", "file": ["*.pdf"], "in": "Desktop/Falegnameria/Carte"}
+NON_ORA = """Nella cartella Cantiere, sul desktop, devo mettere le foto in Foto e i PDF in Carte, lo faccio domani con calma. Tu intanto dimmi quanti file ci sono.
+Nella cartella Cantiere, sul desktop, come faccio a mettere le foto in Foto e i PDF in Carte? Spiegamelo, che lo voglio fare io.
+Nella cartella Cantiere, sul desktop, secondo te ha senso mettere le foto in Foto e i PDF in Carte?
+Nella cartella Cantiere, sul desktop, la segretaria lunedì deve mettere le foto in Foto e i PDF in Carte. Scrivimi due righe da lasciarle.
+Nella cartella Cantiere, sul desktop, metti le foto in Foto e i PDF in Carte... anzi no, lascia stare.
+Nella cartella Cantiere, sul desktop, metti le foto in Foto e i PDF in Carte. Anzi no aspetta, lascia perdere.
+Nella cartella Cantiere, sul desktop, metti le foto in Foto e i PDF in Carte, anzi niente, come non detto.
+Nella cartella Cantiere, sul desktop, metti le foto in Foto e i PDF in Carte. Ripensandoci no, lascia tutto com'è.
+Nella cartella Cantiere, sul desktop, metti le foto in Foto, anzi in Immagini, e i PDF in Carte.""".splitlines()
+
+
+def promesse(s):
+    """Gli spostamenti che l'app farebbe da sola, quando l'AI chiude senza averli fatti."""
+    return [c for c in s.get("da_fare_lei") or [] if c[1].get("azione") == "sposta"]
+
+
+def sposta(fai):
+    return bool(fai and fai[1].get("azione") == "sposta")
+
+
+risponde({})
+for coda in (" Ancora non toccare niente.", " Me lo fai vedere prima?"):
+    d = cartella("Falegnameria", ROBA)
+    r, volte = jack(FALEGNAMERIA + coda, GUARDA, PROPOSTA)
+    ver(set(com_e(d).values()) == {"RESTA"} and not spostate() and "COME VERREBBE" in str(volte[1]), f"non si sposta niente, e la divisione e' da mostrare:{coda}", (com_e(d), r["reply"]))
+prima = [{"role": "user", "content": FALEGNAMERIA + " Prima però fammi vedere come li divideresti."}, {"role": "assistant", "content": PROPOSTA}]
+for detto in ("ok grazie, ci penso", "ok, ti faccio sapere", "va bene, lo facciamo un'altra volta", "perfetto, per ora lascia stare"):
+    d = cartella("Falegnameria", ROBA)
+    r, volte = jack(detto, GUARDA, "Va bene, fammi sapere.", prima=prima)
+    ver(set(com_e(d).values()) == {"RESTA"} and not spostate(), f"dopo la proposta «{detto}» non e' un si'", (com_e(d), r["reply"]))
+d = cartella("Falegnameria", ROBA)
+jack("ok grazie", GUARDA, "Fatto: 2 in Foto, 2 in Carte, 2 in Conti.", prima=prima)
+ver(com_e(d) == ROBA, "dopo «ok grazie» si fa", com_e(d))
+for detto, prima_ in (("ok grazie, ci penso", prima), (FALEGNAMERIA + " Anzi no, lascia stare.", ())):
+    d = cartella("Falegnameria", ROBA)
+    r, volte = jack(detto, GUARDA, [("pc_file_cambia", PDF_IN_CARTE)], "Va bene, è rimasto tutto com'era.", prima=list(prima_))
+    ver(set(com_e(d).values()) == {"RESTA"} and any("NON SPOSTATO: l'utente ha detto di lasciar stare" in str(m.get("content")) for m in volte[-1]), f"ha detto di no, e l'AI ci prova lo stesso: si ferma: «{detto[-30:]}»", str(volte[-1][-2:])[:500])
+for detto in (FALEGNAMERIA[:-1] + "... anzi no, lascia stare.", "Sul desktop c'è la cartella Falegnameria: devo mettere le foto in Foto, i PDF in Carte e i fogli Excel in Conti, lo faccio domani con calma. Tu intanto dimmi quanti file ci sono."):
+    d = cartella("Falegnameria", ROBA)
+    r, volte = jack(detto, GUARDA, "Va bene.")
+    ver(set(com_e(d).values()) == {"RESTA"} and not spostate(), f"non l'ha chiesto adesso: niente si muove, nemmeno in fondo: «{detto[-45:]}»", (com_e(d), r["reply"]))
+d = cartella("Falegnameria", ROBA)
+r, volte = jack(FALEGNAMERIA + " Non c'è bisogno che mi chiedi conferma.", GUARDA, "Fatto.")
+ver(com_e(d) == ROBA and len(volte) == 2 and "li ha gia' spostati l'app" in str(volte[1][-1]["content"]), "«non c'è bisogno che mi chiedi conferma»: si fa subito", (com_e(d), len(volte)))
+
+for frase in NON_ORA:
+    cartella("Cantiere", ROBA)
+    s = stato(frase)
+    r = leggi(s, azione="elenca", cartella="Desktop/Cantiere")
+    ver(not promesse(s) and '"azione": "sposta"' not in r and "COME VERREBBE" not in r and not s.get("da_dividere") and not sposta(R.al_posto_suo.subito(s)) and not sposta(R.al_posto_suo.chiamata(s, "", "Va bene.")),
+        f"niente chiamate pronte: «{frase[35:125]}»", (promesse(s), r[-300:]))
+cartella("Cantiere", ROBA)
+s = stato("Nella cartella Cantiere, sul desktop, metti le foto in Foto e i PDF in Carte.")
+r = leggi(s, azione="elenca", cartella="Desktop/Cantiere")
+ver(bool(promesse(s)) and '"azione": "sposta"' in r and sposta(R.al_posto_suo.subito(s)), "detto chiaro, nella stessa cartella, le chiamate ci sono e l'app parte", (promesse(s), r[-300:]))
+prima = [{"role": "user", "content": FALEGNAMERIA}, {"role": "assistant", "content": "Procedo?"}]
+for frase, si_fa in (("ok grazie, ci penso", False), ("ok, ti faccio sapere", False), ("va bene, lo facciamo un'altra volta", False), ("perfetto, per ora lascia stare", False), ("ok, forse", False), ("e le note dove vanno?", False), ("sì ma le foto no", False),
+                     ("ok grazie", True), ("ok procedi", True), ("sì, fallo", True)):
+    cartella("Falegnameria", ROBA)
+    s = stato(frase, prima=prima)
+    leggi(s, azione="elenca", cartella="Desktop/Falegnameria")
+    ver(bool(promesse(s)) == si_fa and sposta(R.al_posto_suo.subito(s)) == si_fa, f"dopo «Procedo?», «{frase}»: {'si fa' if si_fa else 'niente chiamate pronte'}", promesse(s))
+cartella("Falegnameria", ROBA)
+s = stato("Falegnameria, sul desktop", prima=[{"role": "user", "content": "Metti le foto in Foto, i PDF in Carte e i fogli Excel in Conti."}, {"role": "assistant", "content": "In quale cartella li trovo?"}])
+leggi(s, azione="elenca", cartella="Desktop/Falegnameria")
+ver(bool(promesse(s)), "la risposta a una domanda di Jack lascia le chiamate pronte, come prima", s.get("da_fare_lei"))
+
+s = {"chiesto": FALEGNAMERIA + " Anzi no, lascia stare."}
+no = D.ferma(s, PDF_IN_CARTE)
+ver(no.startswith("NON SPOSTATO: l'utente ha detto di lasciar stare") and "ripeti la stessa chiamata: questa volta passa" in no and D.ferma(s, PDF_IN_CARTE) == "", "«lascia stare» ferma l'AI una volta sola: rifatta uguale passa", no)
+for coda in (" Le note lasciale stare.", " Ma lascia stare le note.", " Anzi no, le note lasciale lì.", " Per i video lascia stare.", " Non toccare niente altro.", " Non c'è bisogno che mi chiedi conferma.", " Il resto lo sistemo dopo io.",
+             " Anzi no, lascia stare. Sposta invece solo i PDF in Carte."):
+    ver(D.ferma({"chiesto": FALEGNAMERIA + coda}, PDF_IN_CARTE) == "" and not L.lascia_stare({"chiesto": FALEGNAMERIA + coda}), f"parla di una cosa sola, o da' il via: l'AI non si ferma:{coda}")
+ver(not L.la_ordina(FALEGNAMERIA + " Anzi no, lascia stare. Sposta invece solo i PDF in Carte.") and L.lascia_stare({"chiesto": FALEGNAMERIA + " Anzi no, lascia stare, ci penso io."}), "si corregge: l'app non fa niente da sola, e lo fa l'AI")
+s = {"chiesto": FALEGNAMERIA + " Anzi no, lascia stare.", "da_dividere": {"cartella": "Desktop/Falegnameria"}}
+ver(D.o_la_fa_vedere(s, "x") == "" and "da_dividere" not in s, "ci ha ripensato: sotto l'elenco non si scrive niente, e la cartella non resta «da dividere»", s)
+ver(D.o_la_fa_vedere({"chiesto": "Devo mettere le foto in Foto e i PDF in Carte, lo faccio domani con calma. Tu intanto dimmi quanti sono."}, "x") == "", "lo fa lui domani: niente chiamate pronte")
+s = {"chiesto": "Secondo te ha senso fare una cartella per ogni cliente?", "da_dividere": {"cartella": "Desktop/Falegnameria"}}
+ver(D.o_la_fa_vedere(s, "") == "" and "da_dividere" not in s, "chiede un parere: la cartella non resta «da dividere» nemmeno se sotto l'elenco non c'era niente", s)
+s = {"chiesto": FALEGNAMERIA, "da_dividere": {"cartella": "Desktop/Falegnameria"}}
+ver(D.o_la_fa_vedere(s, "") == "" and D.o_la_fa_vedere(s, "x") == "x" and "da_dividere" in s, "detto chiaro resta «da dividere», come prima", s)
+for storto in ("anzi no " * 2500, "ci penso " * 2200, "non voglio che li " * 1100, "ancora non toccare " * 1000, "lascia stare, " * 1400, "no, " * 5000, "poi decido io se " * 1100, "non c'è bisogno che mi " * 800, "la segretaria deve " * 1000, "domani " * 2800, "secondo te " * 1800):
+    t = time.process_time()
+    L.vuole_vederla_prima(storto), L.la_ordina(storto), L.aspetta({"chiesto": storto}), L.non_adesso({"chiesto": storto}), L.lascia_stare({"chiesto": storto})
+    ver(time.process_time() - t < 1.5, f"testi enormi: {storto[:20]!r}", round(time.process_time() - t, 2))
 
 # ---- testi enormi, e dati storti
 for storto in ("la cartella Lana " * 400, "Foto " * 1200, "in Foto, " * 700, "sul desktop " * 500, "cartella " * 700, "nella cartella delle " * 300, "«" * 6000, "metti i " * 800, "a, " * 2000, "le foto e i PDF e " * 330, "che le " * 900, "Il Lo La " * 700):
@@ -428,4 +546,41 @@ for storto in ("prima " * 3000, "fammi vedere " * 1500, "come li divideresti " *
 for storto in ({}, {"in_ordine": {}}, {"in_ordine": None}, {"in_ordine": {"sicuri": ["a"], "con_regole": True}, "nomi_attivi": None}):
     ver(D.adesso(storto) == [] and D.nota(storto) == "", f"dati storti: {storto}")
 ver(D.o_la_fa_vedere({"chiesto": FALEGNAMERIA}, "x") == "x" and D.o_la_fa_vedere({}, "") == "" and D.ferma({"chiesto": FALEGNAMERIA}, {}) == "", "senza «prima» il testo resta quello")
+# ---- chiesto con gentilezza (27/12/2026, con un'AI vera: «vorrei lì dentro una cartella per ogni negozio», e l'app, che sapeva gia' dove andavano, non li ha spostati)
+SI = """Vorrei lì dentro una cartella per ogni negozio, coi suoi resoconti
+Mi servirebbe, sempre lì, una cartella per ogni cliente
+Mi servirebbe nella cartella Bolle una cartella per ogni fornitore, con dentro le sue
+Avrei bisogno che ogni cliente avesse la sua cartella
+Vorrei che ogni negozio avesse la sua cartella, con dentro i suoi resoconti
+Mi farebbe una cartella per ogni inquilino?
+Potrebbe farmi una cartella per ogni inquilino, coi suoi contratti
+Mi faccia una cartella per ogni inquilino
+Può dividermeli per cliente?
+Me li può mettere in una cartella per cliente?
+Li vorrei divisi per anno
+Li vorrei in cartelle separate, una per cliente
+Mi piacerebbe avere tutto diviso per anno
+Ci vorrebbe una cartella per ogni cantiere, coi suoi documenti
+Mi serve che ogni operaio abbia la sua cartella con i suoi attestati
+Ogni negozio deve avere la sua cartella, coi suoi resoconti
+Le chiederei di farmi una cartella per ogni negozio
+Vorrei, se possibile, una cartella per ogni negozio
+Dovresti farmi una cartella per ogni negozio
+Voglio ogni ricevuta nella cartella del suo negozio""".split("\n")
+NO = """Vorrei sapere se ha senso una cartella per ogni negozio
+Vorrei capire come fare una cartella per ogni negozio
+Vorrei una cartella per ogni negozio, ma la faccio io
+Ho una cartella per ogni negozio, trovami i resoconti di Tufo
+C'è una cartella per ogni negozio e vorrei sapere quanti file ci sono
+Vorrei aprire la cartella dei negozi
+Vorrei l'elenco dei file della cartella Negozi
+Vorrei stampare la cartella per ogni negozio
+Vorrei una cartella di lavoro Excel per ogni negozio
+Ogni negozio ha la sua cartella, dimmi quale pesa di più
+Mi farebbe un elenco delle cartelle?
+Un giorno vorrei una cartella per ogni negozio, per adesso dimmi quanti sono""".split("\n")
+for frase in SI:
+    ver(L.la_ordina(frase), f"e' un ordine: {frase}")
+for frase in NO:
+    ver(not L.la_ordina(frase), f"non e' un ordine: {frase}")
 fine()

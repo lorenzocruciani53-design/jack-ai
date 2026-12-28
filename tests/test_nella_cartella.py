@@ -233,7 +233,10 @@ for percorso, testo, che in (("a.txt", "x", ""), ("Documenti/Scontrini.xlsx", "a
         f"{percorso}: {che or 'si scrive com e'}", no)
 ver(N.sezioni("# Uno\nciao\n\n## Due\n- a\n- b\n") == [{"titolo": "Uno", "testo": "ciao"}, {"titolo": "Due", "testo": "- a\n- b"}], "i titoli segnati con # diventano le parti", N.sezioni("# Uno\nciao\n\n## Due\n- a\n- b\n"))
 for detto, si in (("fammi un foglio Excel con la data e l'importo", True), ("Scrivi una lettera al condominio e mettila sul desktop", True), ("Apri Word e scrivi una lettera", False), ("Esporta i clienti in Excel", False), ("Fammi un PDF con le foto del mare", False),
-                  ("Make me a Word document with the agreement", True), ("Erstell mir ein Word-Dokument mit dem Vertrag", True), ("Crea una presentación sobre volcanes", True), ("Nel foglio Excel che ho aperto scrivi 30 in B7", False), ("Unisci i due PDF in uno", False)):
+                  ("Make me a Word document with the agreement", True), ("Erstell mir ein Word-Dokument mit dem Vertrag", True), ("Crea una presentación sobre volcanes", True), ("Nel foglio Excel che ho aperto scrivi 30 in B7", False), ("Unisci i due PDF in uno", False),
+                  ("Mettimi tutto in un foglio Excel nei Documenti", True), ("Metti in un Excel le spese che ho fatto a dicembre", True), ("Metti questi due in un Excel dei soci che ho sul desktop", False),   # 27/12/2026: «che ho» piu' in la'
+                  ("Segna le ore di oggi in un file Excel, quello dei turni", False), ("Inseriscili in un foglio Excel che si chiama soci.xlsx, è sul desktop", False),
+                  ("Mettimi tutto in un foglio Excel, che ho fretta", True), ("Mettimi tutto in un Excel, quello che ho scritto qui sopra", True), ("Metti i nomi in un Excel dei file che ho sul desktop", True)):
     ver(N.da_creare(detto) is si, f"{'un documento nuovo' if si else 'non e un documento da creare'}: «{detto}»")
 testo_ai = L.istruzioni("JACK CODE SUL PC. Lavori sul computer «PC1» (Windows 11).", "fammi un foglio Excel con la data")
 ver("crea_file" in testo_ai and "DENTRO quel programma" not in testo_ai and "DENTRO quel programma" in L.istruzioni("JACK CODE SUL PC. Lavori sul computer «PC1» (Windows 11).", "apri Excel e scrivi 30"), "le istruzioni dicono la cosa giusta per ognuno")

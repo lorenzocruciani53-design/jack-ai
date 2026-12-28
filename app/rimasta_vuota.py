@@ -46,7 +46,7 @@ def _ci_ha_messo(stato: dict, nome: str) -> bool:
 def _vuote(stato: dict) -> list[str]:
     """A cose fatte. [] anche quando non si puo' sapere."""
     o = stato.get("in_ordine") or {}
-    if not o.get("dove") or not o.get("con_regole") or not la_vuole_adesso.divide(o["chiesto"]):
+    if not o.get("dove") or not o.get("con_regole") or not la_vuole_adesso.divide(o["chiesto"]) or not in_ordine.capite(o["chiesto"]):   # «le foto fatte in Grecia mettile in Vacanze»: una cartella Grecia non l'ha chiesta (27/12/2026)
         return []
     return [n for n in quali(o["chiesto"], o["cartella"], o["dove"].values(), (stato.get("c_erano") or {}).get(_nome(o["cartella"]), ())) if not _ci_ha_messo(stato, n)]
 

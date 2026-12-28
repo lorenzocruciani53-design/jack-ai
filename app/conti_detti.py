@@ -268,7 +268,7 @@ _RE_POI_IL_NOME = re.compile(rf"\b(h[ao] (?:gia )?(?:pagato|anticipato|messo|spe
 
 def _pareggio(t: str) -> list[str]:
     """Chi ha speso quanto, quanto tocca a testa e chi deve dare a chi, con meno passaggi possibile."""
-    if not _RE_PAREGGIA.search(t):
+    if not _RE_PAREGGIA.search(t) or re.search(r"%|\bper ?cento\b", t):   # «il 30 per cento lo tengono loro, il resto e' mio»: non sono spese da dividere in parti uguali (27/12/2026)
         return []
     t = _RE_POI_IL_NOME.sub(lambda m: f"{m[2]} {m[1]} " if m[2] in NOMI or m[2] == "io" else m[0], t)
     spese: dict[str, float] = {}

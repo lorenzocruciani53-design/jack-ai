@@ -6,7 +6,8 @@ sbagliato i nomi delle cartelle, e l'app interveniva solo alla fine, quando i fi
 - per_gruppi():       «le foto in una cartella per ogni anno»: le divide il PC, che la data la legge, e di nessun file c'e' da capire dove va. Solo se la richiesta dice quello e basta: «quelle di Anna», «solo il 2024» li decide l'AI;
 - quella_chiesta():   la cartella che ha davanti e' proprio quella di cui parla l'utente, e si sa dove vanno le cartelle nuove. Guardando il Desktop per cercarne un'altra non si sposta niente;
 - nota():             dopo, per l'AI: che cosa e' gia' al suo posto, che cosa resta e perche'. Cosi' non lo rifa', e lo racconta giusto;
-- o_la_fa_vedere():   «fammi vedere prima»: all'AI arriva la divisione da mostrare, senza chiamate. ferma() rimanda indietro uno spostamento fatto lo stesso.
+- o_la_fa_vedere():   «fammi vedere prima»: all'AI arriva la divisione da mostrare, senza chiamate. ferma() rimanda indietro uno spostamento fatto lo stesso. Se non ha chiesto di farlo adesso («lo faccio domani, tu intanto dimmi
+                      quanti sono», «…anzi no, lascia stare») sotto l'elenco non va niente: una chiamata pronta e' anche una promessa, e l'app la farebbe da sola.
 Quali file sono sicuri lo segnano in_ordine.py e in_quale_cartella.py: una regola detta dall'utente, o due letture d'accordo. I dubbi restano dove sono, e si dicono. Si fa solo quello che «annulla» rimette com'era.
 Se l'utente l'ha chiesto, e se vuole vederla prima, lo dice la_vuole_adesso.py. Sta sul server: vale per ogni computer."""
 from __future__ import annotations
@@ -193,7 +194,12 @@ def nota(stato: dict) -> str:
 # ---- «fammi vedere prima»
 
 def o_la_fa_vedere(stato: dict, testo: str) -> str:
-    """Quello che si scrive sotto l'elenco: le chiamate gia' pronte, o la divisione da mostrare e basta."""
+    """Quello che si scrive sotto l'elenco: le chiamate gia' pronte, o la divisione da mostrare e basta. "" = non ha chiesto di farlo adesso: risponde l'AI, come sempre (27/12/2026)."""
+    if not testo and not stato.get("da_dividere"):
+        return testo
+    if la_vuole_adesso.lascia_stare(stato) or not la_vuole_adesso.aspetta(stato) and la_vuole_adesso.non_adesso(stato):
+        stato.pop("da_dividere", None)   # e non e' «una cartella da dividere, dove non si e' mosso niente» (mai_spostati.py): se no all'AI si direbbe di spostarli
+        return ""
     if not testo or not la_vuole_adesso.aspetta(stato):
         return testo
     o = stato.get("in_ordine") or {}
@@ -205,12 +211,31 @@ def o_la_fa_vedere(stato: dict, testo: str) -> str:
             + _resta(o)) if per else ""
 
 
+_LE_CARTELLE = re.compile(r"\b(?:spost|met+|port|trasfer|copi|mov|put)\w*\s(?:\w+\s){0,4}?(?:cartelle|folders)\b", re.I)
+
+
+def _le_porta_via(stato: dict, a: dict) -> str:
+    """Le cartelle appena riempite sono al loro posto: provando con un'AI vera (27/12/2026) aveva diviso tutto bene, e poi ha portato le cinque cartelle fuori da quella dell'utente."""
+    o = stato.get("in_ordine") or {}
+    file = a.get("file") if isinstance(a.get("file"), list) else [a.get("file")]
+    nuove = {liscio(re.split(r"[\\/]", str(c).rstrip("/\\"))[-1]) for c in (o.get("dove") or {}).values()} | {liscio(re.split(r"[\\/]", str((o.get("va_in") or {}).get(f, "")).rstrip("/\\"))[-1]) for f in o.get("dove") or ()}
+    nomi = [liscio(re.split(r"[\\/]", str(f or "").rstrip("/\\"))[-1]) for f in file]
+    if a.get("azione") not in ("sposta", "cestina") or not nomi or not nomi[0] or not set(nomi) <= nuove - {""} or _LE_CARTELLE.search(estranei.intera(stato)):
+        return ""
+    return f"NON SPOSTATO: queste cartelle le ha appena riempite l'app, e stanno dove le vuole l'utente, dentro «{o['cartella']}». Non spostarle. Il lavoro sui file e' finito: rispondi all'utente quanti file ci sono in ogni cartella, e quali sono rimasti fuori."
+
+
 def ferma(stato: dict, a: dict) -> str:
-    """«sposta», e l'utente voleva vederla prima. Rifatta uguale passa. "" = si puo'."""
+    """«sposta», e l'utente voleva vederla prima, o ha detto di lasciar stare. Rifatta uguale passa. "" = si puo'."""
+    if no := _le_porta_via(stato, a):
+        return no
     if not la_vuole_adesso.aspetta(stato):
         return ""
     firma = json.dumps([a.get("file"), a.get("cartella"), a.get("in"), a.get("per")], ensure_ascii=False, default=str)[:600]
     if firma in stato.setdefault("prima_da_vedere", set()):
         return ""
     stato["prima_da_vedere"].add(firma)
+    if la_vuole_adesso.lascia_stare(stato):   # «…anzi no, lascia stare», «ok grazie, ci penso»: un controllo che dice «fallo adesso» non conta piu' di lui (27/12/2026)
+        return ("NON SPOSTATO: l'utente ha detto di lasciar stare, o che ci deve pensare. Non spostare niente, e nella risposta digli che e' rimasto tutto com'era. Se invece questo spostamento te l'ha chiesto proprio adesso, "
+                "ripeti la stessa chiamata: questa volta passa.")
     return "NON SPOSTATO: l'utente ha detto che vuole vedere prima come verrebbe, e poi decide lui. Non spostare niente: scrivigli nella risposta quali cartelle faresti e che cosa ci va in ognuna, e chiedigli se va bene."

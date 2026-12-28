@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import datetime
 import io
+import json
 import re
 import unicodedata
 
@@ -64,7 +65,7 @@ def _numero(valore):
 
 
 # «132,75 €», «12%», «14/12/2026» in una casella di Excel: scritti come parole non si sommano e non si mettono in ordine. Diventano numeri e date veri, e si vedono come prima (25/12/2026).
-_QUANTI = r"-?(?:\d{1,3}(?:[.’' ]\d{3})+(?:,\d{1,2})?|\d{1,3}(?:,\d{3})+(?:\.\d{1,2})?|\d+(?:[.,]\d{1,2})?)"
+_QUANTI = r"-?(?<!\d)(?:\d{1,3}(?:[.’' ]\d{3})+(?:,\d{1,2})?|\d{1,3}(?:,\d{3})+(?:\.\d{1,2})?|\d+(?:[.,]\d{1,2})?)"   # (?<!\d): un numero non comincia a meta' di un altro, e una fila lunghissima di cifre non rallenta
 _SOLDI = re.compile(rf"(?i)(?:(?P<s1>€|\$|£|eur|usd|gbp|chf)\s?(?P<n1>{_QUANTI})|(?P<n2>{_QUANTI})\s?(?P<s2>€|\$|£|euro|eur|usd|gbp|chf))")
 _PERCENTO = re.compile(r"(?P<n>-?\d{1,4}(?:[.,]\d{1,3})?)\s?%")
 _GIORNO = re.compile(r"(?P<g>\d{1,2})(?P<s>[/.-])(?P<m>\d{1,2})(?P=s)(?P<a>(?:19|20)\d\d)|(?P<a2>(?:19|20)\d\d)-(?P<m2>\d{2})-(?P<g2>\d{2})")
@@ -107,10 +108,11 @@ def casella(valore, colonna: str = ""):
     return _numero(valore), ""
 
 
-def _fogli(fogli, com_e: bool = True) -> list[tuple[str, list[list]]]:
-    """[(nome, righe)]. «com_e»: per Word e PDF una casella resta scritta come l'ha scritta lui («132,75» diventava «132.75»)."""
+def _fogli(fogli, com_e: bool = True, in_fila: bool = False) -> list[tuple[str, list[list]]]:
+    """[(nome, righe)]. «com_e»: per Word e PDF una casella resta scritta come l'ha scritta lui («132,75» diventava «132.75»). «in_fila»: solo in un Excel poche parole scritte in fila sono i nomi delle
+    colonne; in un Word, in un PDF e in un file di testo sono un elenco, una voce per riga."""
     fuori = []
-    for i, f in enumerate(tabelle_scritte.fogli(fogli)):
+    for i, f in enumerate(tabelle_scritte.fogli(fogli, in_fila)):
         righe = f["righe"][:MAX_RIGHE]
         righe = [[(c[:2000] if isinstance(c, str) else _numero(c)) if com_e else c for c in r[:MAX_COLONNE]] for r in righe]
         if righe:
@@ -182,9 +184,9 @@ def _word(titolo: str, sezioni, tabella) -> bytes:
 
 
 # ------------------------------------------------------------------ Excel
-def _i_fogli(titolo: str, fogli, tabella, sezioni) -> list[tuple[str, list[list]]]:
+def _i_fogli(titolo: str, fogli, tabella, sezioni, in_fila: bool = True) -> list[tuple[str, list[list]]]:
     """I fogli di un Excel. Una tabella con la sola riga dei nomi, e i dati nelle sezioni: valgono i dati (25/12/2026)."""
-    modi = [_fogli(fogli, False), _fogli([{"nome": titolo or "Foglio 1", "righe": tabella}], False), _fogli(tabelle_scritte.dalle_parti(sezioni, titolo), False)]
+    modi = [_fogli(fogli, False, in_fila), _fogli([{"nome": titolo or "Foglio 1", "righe": tabella}], False, in_fila), _fogli(tabelle_scritte.dalle_parti(sezioni, titolo), False)]
     return next((m for m in modi if any(len(righe) > 1 for _n, righe in m)), None) or next((m for m in modi if m), [])
 
 
@@ -192,7 +194,34 @@ def solo_i_nomi(argomenti: dict) -> bool:
     """Un Excel con la riga delle colonne e sotto niente: non e' un lavoro finito."""
     a = argomenti if isinstance(argomenti, dict) else {}
     fogli = _i_fogli(str(a.get("titolo") or ""), a.get("fogli"), a.get("tabella"), a.get("sezioni"))
-    return bool(fogli) and all(len([r for r in righe if any(str(c if c is not None else "").strip() for c in r)]) <= 1 for _n, righe in fogli)
+    return bool(fogli) and all(len([r for r in righe if any(re.search(r"[^\s.…_-]", str(c if c is not None else "")) for c in r)]) <= 1 for _n, righe in fogli)
+
+
+def elenco_o_nomi(stato: dict, argomenti: dict, crudi: dict, chiesto) -> tuple[dict, str]:
+    """Un Excel fatto di sole parole scritte in fila («righe»: ["Pane", "Latte", "Uova"]): le voci di un elenco o i nomi delle colonne? (gli argomenti che valgono, perche' non si crea ancora). Prese sempre per
+    nomi di colonne, la lista degli invitati non nasceva piu', nemmeno rifatta uguale (27/12/2026). Se le voci stanno gia' nella richiesta e' un elenco, una voce per riga, come prima; se non si capisce si
+    chiede una volta, con le due chiamate gia' scritte, e la stessa chiamata rifatta passa. crudi: gli argomenti prima di tabelle_scritte.sistemati(). La riga dei nomi scritta proprio come riga resta com'e'."""
+    a = tabelle_scritte.sistemati(crudi, True, False) if isinstance(crudi, dict) else {}
+    in_fila = _i_fogli(str(argomenti.get("titolo") or ""), argomenti.get("fogli"), argomenti.get("tabella"), argomenti.get("sezioni"))
+    una_a_una = _i_fogli(str(a.get("titolo") or ""), a.get("fogli"), a.get("tabella"), a.get("sezioni"), False)
+    if not una_a_una or una_a_una == in_fila:
+        return argomenti, ""
+    nuovi = {**{k: v for k, v in a.items() if k != "tabella"}, "fogli": [{"nome": n, "righe": righe} for n, righe in una_a_una]}
+    voci = [r[0] for r in una_a_una[0][1]] if len(una_a_una) == 1 and all(len(r) == 1 for r in una_a_una[0][1]) else []
+    if tabelle_scritte.gia_dette(voci, chiesto):
+        return nuovi, ""
+    if tabelle_scritte.parla_di_colonne(voci, chiesto):   # sono colonne: rifatta uguale non passa, servono le righe
+        return argomenti, ""
+    if stato.get("in_fila_detto") == (stessa := [righe for _n, righe in una_a_una]):   # la stessa chiamata, non un'altra lista
+        return nuovi, ""
+    stato["in_fila_detto"] = stessa
+    if not voci:   # piu' fogli: le chiamate pronte sarebbero troppo lunghe
+        return argomenti, ("NON CREATO ANCORA: le parole scritte in fila possono essere due cose. Se sono i nomi delle colonne, sotto servono le righe coi dati veri, una lista per ogni riga. Se invece sono le voci di un "
+                           "elenco, ripeti la stessa chiamata: questa volta passa, con una voce per riga.")
+    nome = una_a_una[0][0]
+    colonne, elenco = json.dumps([{"nome": nome, "righe": [voci, ["…"] * len(voci)]}], ensure_ascii=False), json.dumps([{"nome": nome, "righe": [[v] for v in voci]}], ensure_ascii=False)
+    return argomenti, (f"NON CREATO ANCORA: {', '.join(f'«{str(v)[:40]}»' for v in voci[:4])} sono scritti in fila, e possono essere due cose. Se sono i nomi delle colonne, sotto servono le righe coi dati veri: «fogli»: {colonne}, "
+                       f"con una lista per ogni riga al posto dei puntini. Se invece sono le voci di un elenco, una per riga: «fogli»: {elenco}, oppure ripeti la stessa chiamata: questa volta passa, con una voce per riga.")
 
 
 _TOTALE = re.compile(r"\s{0,9}(?:(?:sub|gran|grand|parziale)?[ -]?tot(?:al|\b)|somma\b|complessiv|saldo\b|media\b|sum\b|average\b|gesamt|summe\b|imponibile\b|iva\b)", re.I)

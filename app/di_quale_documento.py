@@ -30,7 +30,7 @@ _ALTRO = re.compile(r"\b(?:rinomin(?:a|ali|ale|are)|stamp(?:a|ali|ale|are)|conve
 _FA = re.compile(r"\b(?:scriv(?:i|imi|ere|iamo|ete|ici)|fam+i|fam+ene|fai|fanne|cre(?:a|ami)|prepar(?:a|ami)|serve|servono|vorrei|voglio|write|make|create|prepare|draft|need|want|schreib\w{0,2}|fais|haz\w{0,2}|faça)\b", _I)
 _UNO_NUOVO = re.compile(r"\A[\s,;:]{0,4}(?:(?:e|ed|poi|anche|and|then|also|und|dann|et|puis|y|luego|depois|infine|quindi|mentre|invece)\s){0,3}(?:un|una|uno|la|il|le|i|due|nel|nella|sul|sulla|per la|per il|a|an|the|in the|ein|eine|im|la|le|une|el|los|uma|o)\s(?:\w{2,14}\s){0,2}?(?P<che>[\w-]{3,20})", _I)
 _TAGLI = re.compile(r"[,;:]\s{1,2}|\s(?=(?:e|ed|poi|and|then|und|dann|et|puis|y|luego|depois|quindi|infine|mentre|but|ma)\s)", _I)
-_RIMANDA = re.compile(r"\b(?:quell[ie]|quest[ie]|quei|loro|stess[ie]|ognun[oa]|ciascun[oa]|l['’]elenco|la lista|them|those|these|each|the list|\w{2,14}r(?:li|le|ne)|rifalli|rifalle|sie|diese|alle|les|ceux|celles|chacune?|ellos|ellas|estos|estas|eles|elas|estes|cada)\b", _I)
+_RIMANDA = re.compile(r"\b(?:quell[ie]|quest[ie]|quei|loro|stess[ie]|ognun[oa]|ciascun[oa]|l['’]elenco|la lista|them|those|these|each|the list|\w{2,14}r(?:li|le|ne)|rifalli|rifalle|sie|diese|les|ceux|celles|chacune?|ellos|ellas|estos|estas|eles|elas|estes|cada)\b", _I)
 
 
 def _genere(t: str) -> str:

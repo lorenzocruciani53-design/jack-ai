@@ -22,8 +22,10 @@ import struct
 import subprocess
 import sys
 import tempfile
+import time
 import zipfile
 import zlib
+from datetime import datetime
 from pathlib import Path
 
 import httpx
@@ -109,6 +111,24 @@ def versione_dentro(nome: str, dati: bytes, file: Path) -> str:
     return ""
 
 
+def rimasta_indietro(scheda: dict, scritta: str, versione: str) -> bool:
+    """La versione scritta accanto e' di un pacchetto di prima, e nessuno la cambiera' piu'?
+
+    Il 27/12/2026 le firme di una versione sono arrivate cinque secondi prima di un Jack.exe piu' nuovo: accanto a lui e' rimasta la versione vecchia, e
+    qui si aspettava per sempre. Vale solo se il pacchetto e' li' da un quarto d'ora (quanto puo' durare la pubblicazione) e viene dopo di quella."""
+    try:
+        da = time.time() - datetime.fromisoformat(str(scheda.get("updated_at") or "").replace("Z", "+00:00")).timestamp()
+    except ValueError:
+        return False
+    if da < 15 * 60 or not _COMMIT.fullmatch(scritta):
+        return False
+    try:
+        git("merge-base", "--is-ancestor", scritta, versione)
+    except subprocess.CalledProcessError:
+        return False
+    return True
+
+
 def firma_uno(privata, pubblicati: dict, nome: str, file_versione: str, cartella: Path) -> dict[str, Path] | None:
     """I file da pubblicare per questo pacchetto (la firma e la sua versione), o None se e' gia' firmato."""
     scheda = pubblicati.get(nome)
@@ -145,7 +165,7 @@ def firma_uno(privata, pubblicati: dict, nome: str, file_versione: str, cartella
     versione = versione_dentro(nome, dati, file)
     if not _COMMIT.fullmatch(versione):
         raise NonFirmo("dentro non c'e' scritto di che versione e'")
-    if scritta and scritta != versione:
+    if scritta and scritta != versione and not rimasta_indietro(scheda, scritta, versione):
         raise NonFirmo("GitHub sta ancora pubblicando la versione nuova: riprova tra poco")
     try:
         git("merge-base", "--is-ancestor", versione, "refs/remotes/origin/main")

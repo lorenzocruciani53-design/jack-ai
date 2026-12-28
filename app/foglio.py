@@ -4147,6 +4147,9 @@ def _aggiungi(L: _Lavoro) -> None:
     righe = [q for r in _righe_in_piu(a.get("righe"), len(da_dire)) if (q := _in_colonne(t, r, da_dire)) is not None]
     if not righe:
         raise Errore(f"manca la riga da aggiungere: «righe» e' una lista di righe, ognuna coi valori nell'ordine delle colonne ({_elenco(t.colonne())}) o un dizionario {{colonna: valore}}")
+    if len(righe) > 1:   # le righe rimandate con la testata in cima: «ditta | prezzo | scadenza» finiva in fondo al foglio come una ditta (AI vera, 27/12/2026)
+        nudo = lambda x: re.sub(r"[\W_]+", " ", str(x)).strip().lower()  # noqa: E731
+        righe = [q for q in righe if not (len(q) > 1 and all(isinstance(v, str) and nudo(v) and nudo(v) == nudo(t.nomi.get(c) or "") for c, v in q.items()))] or righe
     dopo = _dopo_quale(t, a.get("quale"))
     gruppo = next((g for g in t.gruppi if g[0] <= dopo <= g[1]), (t.prima, t.ultima, 0)) if dopo else (t.prima, t.ultima, 0)
     in_fondo = not dopo or dopo == gruppo[1]

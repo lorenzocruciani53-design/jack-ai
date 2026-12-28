@@ -32,6 +32,10 @@ ver(O.regole(detto) and V.quali(detto, "Documents/Presepi/Domande", []) == [], "
 for detto, giuste in ((detto, []), ("Mi dici quante battute ha Viola in Spegni la luce? Il copione è nei Documenti, nella cartella Compagnia.", []), ("Le bolle in Bolle e i contratti in Contratti.", ["Contratti"])):
     o = {"chiesto": detto, "cartella": "Desktop/Vari", "file": ["a.txt"], "dove": {"a.txt": "Bolle"}, "con_regole": True}
     ver(V._vuote({"in_ordine": o}) == giuste, f"divide davvero? {giuste}: {detto[:60]}", V._vuote({"in_ordine": o}))
+# «le foto che ho fatto in Grecia mettile in Vacanze»: Grecia e' il posto di cui parla. In fondo alla risposta c'era «Per «Grecia» non ho trovato nessun file.» (27/12/2026)
+for detto, dove in (("Le foto che ho fatto in Grecia mettile in Vacanze e i PDF in Carte.", "Vacanze"), ("Le foto del viaggio in Giappone in Viaggi e i PDF in Carte.", "Viaggi")):
+    o = {"chiesto": detto, "cartella": "Desktop/Vari", "file": ["a.jpg", "b.pdf"], "dove": {"a.jpg": dove, "b.pdf": "Carte"}, "con_regole": True}
+    ver(not O.capite(detto) and V._vuote({"in_ordine": o}) == [], f"una richiesta capita a meta' non ha cartelle rimaste vuote: {detto[:60]}", V._vuote({"in_ordine": o}))
 
 # ---- la richiesta intera
 def cartella(file):

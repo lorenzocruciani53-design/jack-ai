@@ -99,6 +99,16 @@ PAGINE = {
     "/scarica": "<title>Bollette</title><a href='/bolletta.pdf' download>Scarica la bolletta</a>",
     "/lunga": "<title>Lunga</title><style>html{scroll-behavior:smooth}</style><h1>Cima</h1>" + "".join(f"<p style='height:90px'>Paragrafo {i}</p>" for i in range(80)) +
               "<p>Il codice segreto e' PAPERINO</p><button onclick=\"document.title='TROVATO'\">Pulsante in fondo</button>",
+    "/sordi": "<title>Sordi</title><script>addEventListener('click',e=>{e.preventDefault();e.stopPropagation()},true)</script>"   # i clic qui non fanno niente
+              "<p><a href=/scarica>Quote e sconti</a></p><p><a href='/lunga?azione=elimina'>Elimina tutto</a></p><p><a href='/bolletta.pdf'>La bolletta</a></p><p><a href='#qui'>Qui sotto</a></p>",
+    "/quanti": "<title>Prenota</title><h1>Prenota</h1><style>.r{margin:12px}</style>"   # «Adulti − 2 +», in cinque maniere; al massimo sei bambini, e le notti arrivano dopo un momento
+               "<div class=r><span>Adulti</span> <button onclick='c(this,-1)'>−</button> <span class=v>2</span> <button onclick='c(this,1)'>+</button></div>"
+               "<div class=r><div><b>Bambini</b> <small>da 3 a 12 anni</small></div><div><button aria-label=Diminuisci onclick='c(this,-1)'>-</button> <span class=v>0</span> <button aria-label=Aumenta onclick='c(this,1,6)'>+</button></div></div>"
+               "<div class=r><label>Notti</label> <button class=btn-minus onclick='c(this,-1)'><svg width=10 height=10></svg></button> <output class=v>1</output> <button class=btn-plus onclick='setTimeout(()=>c(this,1),250)'><svg width=10 height=10></svg></button></div>"
+               "<div class=r><label for=q>Tavoli</label> <button onclick='q.value--'>−</button> <input id=q readonly value=1> <button onclick='q.value++'>+</button></div>"
+               "<div class=r>Zaino <span>3</span> recensioni <button>Aggiungi al carrello</button> <button>Rimuovi dai preferiti</button></div>"
+               "<button onclick=\"this.after(' prenotato per '+[...document.querySelectorAll('.v')].map(x=>x.textContent).join('/')+'/'+q.value)\">Prenota</button>"
+               "<script>function c(b,d,m){const v=b.closest('.r').querySelector('.v');v.textContent=Math.min(m||99,Math.max(0,+v.textContent+d))}</script>",
     "/tela": "<title>Mappa</title><canvas id=c width=700 height=420 style='background:#cde'></canvas><script>c.onclick=(e)=>{document.title='PUNTO '+Math.round(e.offsetX/10)*10+' '+Math.round(e.offsetY/10)*10}</script>",
     "/nulla": "<title>Nulla</title><button>Pulsante rotto</button><button onclick=\"this.nextElementSibling.textContent='fatto davvero'\">Pulsante buono</button><p></p>",
     "/riquadro-div": "<title>Fatti a mano</title><div class=prodotto><b>Scarpe rosse</b><div class=btn style='cursor:pointer;display:inline-block;padding:9px' onclick=\"document.title='ROSSE'\">Metti nel carrello</div></div>"
@@ -694,6 +704,28 @@ def biblioteca():
 def scelte():
     """Link uguali, scelte e caselle, altre pagine del sito (24/12/2026: «trova le scarpe da corsa», e un cliente «azienda» salvato come privato)."""
     J("fine")   # i siti finti hanno tutti lo stesso indirizzo: se no si ricorda la casella di ricerca della biblioteca
+    t = apri("/quanti")
+    ver("campo di testo: Adulti (contiene «2»)" in t and "Bambini da 3 a 12 anni (contiene «0»)" in t and "Notti (contiene «1»)" in t and "Tavoli (contiene «1»)" in t and "non si scrive" not in t and "Zaino (" not in t,
+        "«Adulti − 2 +»: e' un campo, col suo nome e il suo numero (27/12/2026)", t)
+    r = J("scrivi", nome="Adulti", testo="4")
+    ver(r.get("ok") and "contiene «4»" in detto(r), "ci si scrive il numero, e preme l'app", detto(r))
+    r = J("scrivi", nome="Notti", testo="3 notti", sostituisci=True)
+    ver(r.get("ok") and "contiene «3»" in detto(r), "anche se il sito ci mette un momento", detto(r))
+    r = J("scrivi", nome="Tavoli", testo="2")
+    ver(r.get("ok") and "contiene «2»" in detto(r), "anche se il numero sta in una casella chiusa", detto(r))
+    r = J("scrivi", nome="Adulti", testo="1")
+    ver(r.get("ok") and "contiene «1»" in detto(r), "si torna anche indietro", detto(r))
+    r = J("scrivi", nome="Bambini da 3 a 12 anni", testo="8")
+    ver("adesso è a «6», non a «8»" in detto(r), "se il sito si ferma a sei lo dice", detto(r))
+    r = J("clicca", nome="Prenota")
+    ver("prenotato per 1/6/3/2" in detto(J("leggi")), "e il sito ha preso proprio quei numeri", detto(r))
+    for nome in ("Elimina tutto", "La bolletta", "Qui sotto"):
+        apri("/sordi")
+        r = J("clicca", nome=nome)
+        ver("SENZA EFFETTO" in detto(r) and "/sordi" in detto(r), f"un clic a vuoto su «{nome}» resta a vuoto, e lo dice", detto(r))
+    apri("/sordi")
+    r = J("clicca", nome="Quote e sconti")
+    ver("SENZA EFFETTO" not in detto(r) and "/scarica" in detto(r), "un clic a vuoto su un link: la pagina si apre dal suo indirizzo (27/12/2026)", detto(r))
     t = apri("/sito")
     ver(t.count("link: Corsa") == 1, "lo stesso link due volte si mostra una volta", t)
     ver("Aggiungi al carrello (di: Lago 43 Tempo libero" in t, "di chi e' ogni pulsante uguale, con le parole staccate", t)

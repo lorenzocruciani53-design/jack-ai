@@ -201,9 +201,33 @@ righe = {"vento": {"nome": "Vento"}, "nord": {"nome": "Nord"}}
 ver(U.presenti(righe, ["Vento del nord.txt", "Cartellino Nord.txt"]) == {"nord": "Cartellino Nord.txt"}, "«Vento del nord.txt» non e' il file di «Vento»", U.presenti(righe, ["Vento del nord.txt", "Cartellino Nord.txt"]))
 ver(not U.suo({}, ("pc_file_cambia", {})) and U.fatta({}, "pc_file_cambia", {}) is None and U.fermo({}, {"azione": "scrivi", "file": ["x.txt"]}) == "" and U.manca({}) == U.da_rileggere({}) == U.verita({}, "x") == "", "senza elenco non fa niente")
 
+# ---- non per tutte le righe, detto in un'altra frase (27/12/2026): «quelli che hanno già pagato lasciali stare», e l'app scriveva il promemoria a tutti e sei i soci
+SEI = [("Anna Verdolini", "333 5550101", 120, "sì"), ("Bruno Sala", "333 5550102", 120, "no"), ("Carla Renzi", "333 5550103", 80, "sì"), ("Dino Bruni", "333 5550104", 80, "no"), ("Elsa Tesi", "333 5550105", 120, "sì"), ("Furio Vieri", "333 5550106", 120, "no")]
+CIRCOLO = "[Foglio: Soci]\nSocio | Telefono | Quota | Pagato\n" + "\n".join(" | ".join(map(str, r)) for r in SEI)
+circolo = lambda coda: U.pronta("Nella cartella Circolo c'è soci.xlsx. Per ogni socio fai un promemoria in un file di testo con nome, telefono e quota" + coda, {"Documenti/Circolo/soci.xlsx": CIRCOLO})  # noqa: E731
+for coda in (". Quelli che hanno già pagato lasciali stare.", ". Chi ha già pagato saltalo.", ". Quelli già in regola non mi servono, lasciali perdere.", ". I morosi no.", ". Per adesso fanne solo due, di prova.", ". Comincia dai primi tre, gli altri domani.",
+             ", ma non per chi ha disdetto.", ", i non paganti lasciali fuori.", ". Di Elsa Tesi non farne, glielo dico io.", ". Solo tre, per vedere come vengono.", ". Skip the ones who already paid.", ". Leave out those already paid."):
+    ver(not circolo(coda), f"non per tutti, e per quali qui non si sa: zitta «{coda[2:]}»", circolo(coda) and len(circolo(coda)["righe"]))
+for coda in (".", ". Qualcuno l'ho già scritto io: quelli lasciali come sono.", ". Qualcuno l'ho già fatto io. Quelli lasciali stare.", ". Quelli che ci sono già non toccarli.", ". Due li ho già scritti io, quelli non toccarli.", ". Some I already made: leave those as they are.",
+             ". Grazie, e non avere fretta.", ". Solo testo, niente Word.", ". Non mi serve altro.", ". Salvali lì dentro, gli altri file non toccarli."):
+    p = circolo(coda)
+    ver(p and p["pronte"] and len(p["righe"]) == 6, f"per tutti e sei; i file che ha gia' fatto lui sono un'altra cosa: «{coda[2:] or 'e basta'}»", p and len(p["righe"]))
+ver(not fa("For each work in opere.xlsx create a text file with title and author. Skip the ones already sold.", "opere") and len((fa("For each work in opere.xlsx create a text file with title and author.", "opere") or {"righe": ()})["righe"]) == 3,
+    "in inglese: «already sold» sono righe dell'elenco, non file gia' fatti")
+pulita()
+foglio(DOC / "Circolo" / "soci.xlsx", ["Socio", "Telefono", "Quota", "Pagato"], SEI, "Soci")
+DA_PAGARE = [r for r in SEI if r[3] == "no"]
+r, volte = jack("Nei Documenti, nella cartella Circolo, c'è soci.xlsx. Per ogni socio fai un file di testo con nome, telefono e quota, nella cartella Circolo. Quelli che hanno già pagato lasciali stare.",
+                [("pc_file_leggi", {"azione": "leggi", "cartella": "Documenti/Circolo", "file": ["soci.xlsx"]})],
+                [("pc_file_cambia", {"azione": "scrivi", "cartella": "Documenti/Circolo", "file": [f"{n}.txt"], "testo": f"Socio: {n}\nTelefono: {t}\nQuota: {q}"}) for n, t, q, _ in DA_PAGARE], "Ho scritto i tre file di chi deve ancora pagare, nella cartella Circolo.")
+nati = sorted(p.name for p in (DOC / "Circolo").glob("*.txt"))
+ver(nati == sorted(f"{n}.txt" for n, *_ in DA_PAGARE) and "UN FILE PER OGNI RIGA" not in str(volte) and "Attenzione" not in r["reply"], "tutta la richiesta: chi ha gia' pagato resta senza file, e ci sono i tre scritti dall'AI", (nati, r["reply"]))
+
 # ---- testi enormi e dati strani
 enorme = "[Foglio: Opere]\nN. | Titolo | Autore | Tecnica\n" + "\n".join(f"{n} | Opera {n} | {'x' * 300} | olio" for n in range(4000))
-for storto in (None, 5, [], "per ogni opera un file " * 400, "un file per ogni " * 500, "per ogni " * 1500, "se manca " * 1200, "con il titolo come " * 500, "a" * 6000, "un'" * 3000, ", " * 5000, "«" * 6000, " " * 9000, "per ogni opera " + "x " * 5000 + "un file"):
+PER_OGNI = "Per ogni opera di opere.xlsx un file di testo con titolo e autore"
+for storto in (None, 5, [], "per ogni opera un file " * 400, "un file per ogni " * 500, "per ogni " * 1500, "se manca " * 1200, "con il titolo come " * 500, "a" * 6000, "un'" * 3000, ", " * 5000, "«" * 6000, " " * 9000, "per ogni opera " + "x " * 5000 + "un file",
+               PER_OGNI + ". " + "solo due no, " * 700, PER_OGNI + ", " + "i primi gli altri non per " * 400, PER_OGNI + ". " + "già fatto lasciali already " * 400, PER_OGNI + ". " + "ne voglio solo " * 600):
     t = time.process_time()
     U.vuole(storto), U.pronta(storto, {"opere.xlsx": enorme, "b.csv": "a;b;c\n" * 3000}), U._nome_detto(str(storto)[:6000]), U._se_manca(str(storto)[:6000], ["Titolo", "Autore"], [("Titolo", [0])])
     ver(time.process_time() - t < 1.5, f"dati storti: {str(storto)[:30]!r}", time.process_time() - t)

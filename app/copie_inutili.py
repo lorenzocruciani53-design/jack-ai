@@ -20,7 +20,7 @@ import fnmatch
 import json
 import re
 
-from . import da_un_file, dove_scriverlo, nomi_da_esempio, pronti_fogli
+from . import da_un_file, dove_scriverlo, fatto_lingue, nomi_da_esempio, pronti_fogli
 from .quale_riga import liscio
 
 _SI = ("true", "1", "si", "sì")
@@ -211,6 +211,9 @@ _MESI_E_GIORNI = frozenset(p[:5] for p in "gennaio febbraio marzo aprile maggio 
 _NOME_IN_MEZZO = re.compile(r"(?<=[^\W_][ ,(«\"“])[A-ZÀ-Ý][^\W\d_]{2,30}")
 
 
+_NOME_INTERO = re.compile(r"(?<=[a-zà-ÿ,(] )[A-ZÀ-Ý][a-zà-ÿ]{2,20} [A-ZÀ-Ý][a-zà-ÿ]{2,20}\b")
+
+
 def _dice_di_chi(parole: set[str], chiesto) -> bool:
     """«gennaio», «Anna»: una parola che dice di quale parla, non come si chiama il foglio."""
     return bool(parole & _MESI_E_GIORNI) or bool(parole & {liscio(n)[:5] for n in _NOME_IN_MEZZO.findall(str(chiesto or "")[:6000])})
@@ -227,17 +230,65 @@ def _titoli_diversi(uno: str, altro: str, foglio: bool, chiesto="") -> bool:
     return any(bool(a - b) and bool(b - a) for a, b in (numeri, parole))
 
 
+def _cambia_solo_il_titolo(uno: str, altro: str, prima: set[str], adesso: set[str], chiesto) -> bool:
+    """«Candidatura affitto signora Moro», poi «Casa - lettera per signora Moro»: tre Word della stessa lettera (27/12/2026). Ci vuole di piu' di un numero in comune: quasi lo stesso testo, o due cifre e la
+    stessa persona. E se le due cose le ha dette tutte e due l'utente («la disdetta e la richiesta di rimborso»), sono due."""
+    if bool(_UN_ALTRO.search(uno[:200])) != bool(_UN_ALTRO.search(altro[:200])) or re.findall(r"\d+", uno[:200]) != re.findall(r"\d+", altro[:200]):
+        return False
+    una, altra = ({p[:5] for p in re.findall(r"[^\W\d_]{3,}", liscio(re.sub(r"_|(?<=[a-zà-ý])(?=[A-ZÀ-Ý])|\.docx?\Z", " ", t[:200]))) if p not in _QUALUNQUE} for t in (uno, altro))   # «lettera_MariaRossi.docx»
+    dette = {p[:5] for p in re.findall(r"[^\W\d_]{3,}", liscio(str(chiesto or "")[:6000]))}
+    for intero in _NOME_INTERO.findall(str(chiesto or "")[:6000]):   # «signora Ilaria Moro» e «signora Moro» sono la stessa persona: due lettere uguali (27/12/2026)
+        pezzi = {p[:5] for p in liscio(intero).split()}
+        if pezzi & una & altra:
+            una, altra = una - (pezzi - altra), altra - (pezzi - una)
+    if not dette or (una - altra) & dette and (altra - una) & dette or di_un_altro(prima, adesso) or _dice_di_chi(una - altra, chiesto) and _dice_di_chi(altra - una, chiesto):
+        return False
+    lunghe = {r for r in prima if len(r) > 39}
+    return bool(lunghe) and _quasi_uguali(lunghe, adesso) or bool(_destinatari(prima) & _destinatari(adesso)) and len(_valori("\n".join(prima)) & _valori("\n".join(adesso))) > 1
+
+
+# «…e poi fammela anche in inglese», «fammene anche una più breve», «una formale, l'altra alla mano», «e traducila»: ne vuole due, e la seconda non e' la prima rifatta. Stessa ditta e stesso numero di
+# preventivo: quella in inglese prendeva il posto di quella in italiano, e all'utente ne restava una (27/12/2026). Prima si guarda che cosa c'e' scritto dentro, poi che cosa ha chiesto lui:
+# - in un'altra lingua, e lui ha nominato una lingua o una traduzione: sono due;  - nella stessa lingua: sono due solo se ne ha chiesta piu' d'una. «Scrivimi anche la lettera in inglese», rifatta, e' una sola.
+_LINGUA = r"(?:ingles[ei]|frances[ei]|tedesc[oa]|spagnol[oa]|portoghes[ei]|italian[oa]|english|french|german|spanish|portuguese|italian)"
+_COME = r"(?:brev[ei]|cort[aeio]|lung[aeio]|ridott[ao]|sintetic[ao]|formal[ei]|informal[ei]|semplic[ei]|seri[ao]|simpatic[ao]|alla\s{1,3}mano|short(?:er)?|long(?:er)?|formal|informal)"
+_FINITA = r"(?=\s{0,3}(?:[,.;:!?)]|\Z|(?:e|ed|da|per|too|and|also|che)\b))"   # «una breve nota in fondo» non e' una seconda lettera
+_NOMINA_LINGUE = re.compile(rf"\b(?:{_LINGUA}|lingu[ae]|languages?|tradu[czr]\w{{0,9}}|tradott[oaie]|translat\w{{1,4}})\b", re.IGNORECASE)
+_ALTRA_VERSIONE = re.compile(rf"\b(?:due|both|two)\s{{1,3}}(?:version[ie]s?|toni|versions|copie)\b|\b(?:tengo|tieni|voglio|vorrei)\s{{1,3}}tutt[ei]\s{{1,3}}(?:e\s{{1,3}})?due\b|"
+                             rf"\b(?:fammene|fanne|preparamene|preparane|scrivimene|scrivine)\s{{1,3}}(?:(?:poi|anche|pure|un['’]?\s?altr[oa]|due)\b)|\b(?:fammene|fanne|preparamene|scrivimene)\s{{1,3}}un[ao]\s{{1,3}}(?:pi[uù]|meno)\s{{1,3}}{_COME}{_FINITA}|"
+                             rf"\b(?:anche|pure|poi|dopo|e|and|also|plus)\s{{1,3}}(?:(?:fammi|preparami|scrivimi|fai|anche|pure|make|write)\s{{1,3}}){{0,2}}(?:una?|quella|la|l['’]altra|a|an|the)\s{{1,3}}(?:second[ao]\s{{1,3}})?(?:version[ei]\s{{1,3}})?(?:(?:pi[uù]|meno)\s{{1,3}})?{_COME}(?:\s{{1,3}}(?:one|version))?{_FINITA}|"
+                             rf"\bun[ao]\s{{1,3}}{_COME}\b[^.;!?\n]{{0,30}}?\b(?:un[ao]|l['’]altr[ao])\s{{1,3}}{_COME}{_FINITA}|\bin\s{{1,3}}versione\s{{1,3}}{_COME}\b[^.;!?\n]{{0,20}}?\bversione\s{{1,3}}{_COME}\b", re.IGNORECASE)
+
+
+def _altra_versione(stato: dict, chiesto, prima: set[str] | None, adesso: set[str]) -> bool:
+    """Della stessa cosa ne ha chiesta piu' d'una, e questa e' l'altra. Deve averlo detto lui: dopo un «sì, fallo» nella richiesta c'e' anche la risposta di Jack, con le sue proposte."""
+    if not prima or prima == adesso:
+        return False
+    una, altra = (fatto_lingue.lingua("\n".join(sorted(r for r in x if len(r) > 25))[:6000]) for x in (prima, adesso))
+    dice = _NOMINA_LINGUE if una and altra and una != altra else _ALTRA_VERSIONE
+    if not dice.search(str(chiesto or "")[:6000]):
+        return False
+    if not stato.get("detti_prima"):
+        return True
+    from . import estranei   # solo qui: si appoggia ad altri
+    return bool(dice.search(estranei.chiesto_da_lui(stato)[:6000]))
+
+
 def quale(stato: dict, tipo: str, argomenti: dict, uno: bool, chiesto="") -> str:
     """La chiave di un documento fra quelli creati adesso. Con un'AI vera, «Lettera accettazione preventivo - Pontelungo» in una tappa e «Lettera di accettazione preventivo» in quella dopo: due file nella
     cartella e due pulsanti (26/12/2026). Se e' quello di prima con un altro titolo la chiave e il nome del file restano quelli di prima, che l'AI puo' avere gia' detto; dentro c'e' l'ultimo."""
     titolo, creati = str(argomenti.get("titolo") or ""), stato.get("creati_qui") or {}
     chiave = f"{tipo} {argomenti.get('titolo')}"
+    adesso, foglio = _dentro(argomenti), any(x in tipo for x in _E_UN_FOGLIO)
+    if uno and titolo.strip() and chiave in creati and chiave not in (stato.get("fogli_da_rifare") or {}) and _altra_versione(stato, chiesto, creati[chiave], adesso):
+        n = next((n for n in range(2, 10) if creati.get(f"{chiave} ({n})") in (None, adesso)), 9)   # l'altra versione, con lo stesso titolo della prima: sul PC il suo file prendeva il posto dell'altro. Ha il suo nome: «… (2)»
+        argomenti["titolo"] = f"{titolo} ({n})"
+        return f"{chiave} ({n})"
     if not uno or chiave in creati:
         return chiave
-    adesso, foglio = _dentro(argomenti), any(x in tipo for x in _E_UN_FOGLIO)
     for k in reversed(list(creati)):
         vecchio = "" if k == f"{tipo} None" else k[len(tipo) + 1:]
-        if k.startswith(f"{tipo} ") and not _titoli_diversi(vecchio, titolo, foglio, chiesto) and _lo_stesso(stato, creati[k], adesso, foglio, chiesto, False):
+        if k.startswith(f"{tipo} ") and (not _titoli_diversi(vecchio, titolo, foglio, chiesto) or not foglio and _cambia_solo_il_titolo(vecchio, titolo, creati[k], adesso, chiesto)) and _lo_stesso(stato, creati[k], adesso, foglio, chiesto, False) and not _altra_versione(stato, chiesto, creati[k], adesso):
             argomenti["titolo"] = vecchio
             for note in ("righe_senza_posto", "righe_di_troppo"):   # chi manca nel foglio (una_riga_ognuno.py): vale quello di adesso, col nome di prima
                 fuori = stato.get(note) or {}
@@ -254,7 +305,27 @@ def rifatto(stato: dict, quale: str, argomenti: dict, uno: bool = True, chiesto=
     uno: di quel tipo ne ha chiesto uno solo (nella_cartella.uno_di_questi); se ne voleva due quasi uguali restano tutti e due."""
     prima, adesso = stato.setdefault("creati_qui", {}).get(quale), _dentro(argomenti)
     stato["creati_qui"][quale] = adesso
+    if uno and prima and quale not in (stato.get("fogli_da_rifare") or {}) and _altra_versione(stato, chiesto, prima, adesso):   # «…e fammela anche in inglese»: restano tutte e due
+        return False
     return uno and bool(prima) and _lo_stesso(stato, prima, adesso, any(x in quale[:90] for x in _E_UN_FOGLIO), chiesto, True)
+
+
+def da_completare(stato: dict, nome: str, a: dict, esito) -> dict | None:
+    """Ha creato un Word a meta', e adesso scrive il testo intero con pc_file_cambia senza dire quale file: e' quello. Cinque volte «Di' il nome del file», e poi altri due Word (27/12/2026)."""
+    testo, word = str(a.get("testo") or ""), [k for k in stato.get("creati_qui") or {} if "wordprocessing" in k or "msword" in k]
+    if nome != "pc_file_cambia" or len(word) != 1 or not str(esito).startswith("Errore") or len(testo) < 200 or any(a.get(k) for k in ("file", "cerca", "nomi", "in", "cartella", "dati")):
+        return None
+    prima, adesso = stato["creati_qui"][word[0]], _righe(testo)
+    titolo = word[0].split(" ", 1)[1] if " " in word[0] else ""
+    if not prima or di_un_altro(prima, adesso) or not _quasi_uguali({r for r in prima if r != _testo(titolo)} or prima, adesso):
+        return None
+    return {"formato": "word", "titolo": "" if titolo == "None" else titolo, "sezioni": [{"titolo": "", "testo": testo}]}
+
+
+def in_due_versioni(stato: dict, tipo: str, chiesto) -> bool:
+    """Di questo tipo ne ha chieste due versioni, e sono state create tutte e due: sul PC, col nome che ha detto lui, la seconda non va sopra alla prima."""
+    creati = [x for k, x in (stato.get("creati_qui") or {}).items() if k.startswith(f"{tipo} ")][-2:]
+    return len(creati) == 2 and _altra_versione(stato, chiesto, *creati)
 
 
 def suo(stato: dict, a: dict) -> bool:

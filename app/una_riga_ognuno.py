@@ -18,7 +18,7 @@ import itertools
 import json
 import re
 
-from . import di_quale_documento, documenti, entro_quando, nessuno_fuori, numeri_in_ordine, ordine_chiesto
+from . import di_quale_documento, documenti, entro_quando, nessuno_fuori, numeri_in_ordine, ordine_chiesto, tabelle_scritte
 from .di_chi_e import _FOGLI, _NON_NOMI
 from .in_quale_cartella import _NOMI, _PRIMA_IL_COGNOME
 from .quale_riga import liscio
@@ -98,6 +98,17 @@ def _casella(v) -> tuple:
     return ("testo", p) if (p := _parole(v)) else ("", None)
 
 
+# Chi e, e che corso, scritti in due modi: «Partecipante: Bruni Marco / Corso: antincendio» e «Si attesta che MARCO BRUNI / ha frequentato il corso di PRIMO SOCCORSO (12 ore)». Con un modo solo nel foglio, dell'altro l'app
+# sapeva solo dire che mancava, e un'AI vera non l'ha rimesso (27/12/2026)
+_DUE_MODI = {
+    "persona": re.compile(r"(?im)^(?:partecipante|nominativo|nome e cognome|cognome e nome|corsista|participant|attendee|teilnehmer(?:in)?)\s?:\s{0,3}(?P<x>[^\n:]{3,60})$|"
+                          r"\b(?:si (?:attesta|certifica|dichiara) che|this is to certify that|this certifies that|hiermit wird bescheinigt, dass|se certifica que|nous certifions que)\s{1,3}(?:(?:il|la|lo)\s)?(?:sig(?:\.ra|\.na|nora?|\.)?\s{1,2}|mr\.?\s|mrs\.?\s|ms\.?\s|herr\s|frau\s)?"
+                          r"(?P<y>[^\W\d_][\w'’.-]{1,30}(?:[ ][^\W\d_][\w'’.-]{1,30}){1,3})(?=\s*(?:\n|,|$|\bha\s|\bhas\s))"),
+    "corso": re.compile(r"(?im)^(?:corso|titolo del corso|course|kurs|curso)\s?:\s{0,3}(?P<x>[^\n:]{3,90})$|"
+                        r"\b(?:ha (?:frequentato|superato|completato|seguito)(?: con (?:profitto|esito positivo))?|has (?:attended|completed))\s{1,3}(?:il|the)\s(?:corso|course)(?: di formazione)?(?:\s(?:di|su|in|per|on|of))?\s{1,3}[«\"“]?(?P<y>[^\n»\"”:]{3,90})"),
+}
+
+
 def _carta(dove: str, testo: str, oggi: datetime.date) -> dict:
     """Un documento letto, coi posti in cui puo' stare una colonna: {posto: {"testo", "giorni", "numeri"}}. Un posto che c'e' due volte, con due cose diverse, non vale."""
     righe = [" ".join(r.split())[:300] for r in str(testo or "")[:20_000].splitlines() if r.strip()][:80]
@@ -128,6 +139,10 @@ def _carta(dove: str, testo: str, oggi: datetime.date) -> dict:
         if 0 < len(pezzi) <= 4 and not numeri and not giorni and i + 1 < len(righe) and not re.search(r":\s?\S", r):   # «Scadenza», e sotto la data
             sotto = righe[i + 1]
             campo(("sotto", " ".join(p for _a, p in pezzi), True), sotto, (g for _da, g, _f in numeri_in_ordine._date(sotto, oggi)), (round(numeri_in_ordine._valore(m[0]), 2) for m in itertools.islice(_NUMERI.finditer(sotto), 30)))
+    tutto = "\n".join(righe)[:8000]
+    for posto, come in _DUE_MODI.items():
+        for m in itertools.islice(come.finditer(tutto), 6):
+            campo((posto,), m["x"] or m["y"])
     for posto in doppi:
         campi.pop(posto, None)
     if g := entro_quando.di(testo, oggi):
@@ -163,6 +178,10 @@ def _pari(cella: tuple, campo: dict) -> int | None:
 # ---- il foglio della chiamata
 
 _E_UNA_SCADENZA = re.compile(r"\bscad|\bvalid\w{0,2} fino|\bfino al\b|\bexpir|\bvalid (?:until|thru|through|to)\b|\bgultig bis|\bablauf|\becheance|\bvencim|\bcaduc")   # il nome di una colonna, senza accenti
+
+_TUTTO_COMPRESO = re.compile(r"\b(?:finit|total|compless|tutto compres|ivat[oa]|con (?:l[' ]?)?iva|gesamt|all in)")   # nella colonna «Prezzo finito» 1.190 e' solo la porta, senza montaggio e IVA (AI vera, 28/12/2026)
+_E_UN_PREZZO = re.compile(r"\b(?:prezz|cost|total|import|spes|price|amount|preis|prix|prec|valor)")
+
 
 def _tavola(fogli: list) -> dict | None:
     """Il foglio coi dati: le righe, quella coi nomi delle colonne, i totali in fondo. None = non c'e', o ce n'e' piu' d'uno."""
@@ -235,7 +254,7 @@ def _da_dove(j: int, coppie: list[tuple[list, dict]]) -> dict[tuple, int]:
         for posto, campo in carta["campi"].items():
             if (esito := _pari(celle[j], campo)) is not None:
                 voti.setdefault(posto, [0, 0, 0, 0])[3 if inventata and not esito else esito] += 1
-    solo_uno = lambda p: p[0] in ("scadenza", "totale") or p[0] in ("dopo", "sotto") and (p[2] or " " in p[1])  # noqa: E731 - una riga sola basta se il posto ha un nome: «Partecipante:», «ha frequentato il corso»
+    solo_uno = lambda p: p[0] in ("scadenza", "totale", *_DUE_MODI) or p[0] in ("dopo", "sotto") and (p[2] or " " in p[1])  # noqa: E731 - una riga sola basta se il posto ha un nome: «Partecipante:», «ha frequentato il corso»
     return {p: si for p, (no, parte, si, strane) in voti.items() if si and no * 3 <= si and strane < max(2, si + parte) and (si + parte >= 2 or not no and not strane and solo_uno(p))}
 
 
@@ -351,6 +370,7 @@ _NOME_E_COGNOME = re.compile(r"\b[A-ZÀ-Þ][\w'’]{1,24}(?:[ \t]{1,3}[A-ZÀ-Þ]
 def _d_altro(carta: dict, messe: list[dict], chiesto: str) -> bool:
     """Parla d'altro: una cosa che l'utente ha nominato («portoncino») sta in tutti quelli messi, e in questo no."""
     detti = {p[:6] for p in re.findall(r"[^\W\d_]{5,}", liscio(_NOME_E_COGNOME.sub(" ", chiesto[:6000])))}   # «firmato Ettore Salvi» no: e' un nome, non la cosa di cui si parla
+    detti -= {m[:6] for m in _TEMPI.split("|")}   # «entro la fine di marzo»: un attestato senza «marzo» sembrava parlare d'altro (27/12/2026)
     di = lambda c: {p[:6] for r in c["insiemi"] for p in r if len(p) >= 5}  # noqa: E731
     return bool(len(messe) > 1 and detti & set.intersection(*map(di, messe)) - di(carta))
 
@@ -387,6 +407,13 @@ def guarda(stato: dict, chiesto: str, righe: list[list], cima: int, fine: int, o
         giuste = sum(_pari(r[j], c["campi"]["scadenza",]) == 2 for r, c in con)
         if tipo[j] == "giorno" and _E_UNA_SCADENZA.search(liscio(str(righe[cima][j])[:60])) and che != "lettera" and giuste and giuste * 2 >= len(con) and len(con) * 3 >= len(coppie) * 2:
             posti[j], di_nome = {("scadenza",): max(2, giuste)}, di_nome | {j}
+    di_prezzo = set()
+    for j in conta if cima >= 0 and che != "lettera" else ():   # la colonna si chiama «Prezzo finito», e quasi tutte le righe hanno il totale del loro documento: un prezzo che li' non c'e' scritto e' inventato. Rifacendo un foglio giusto 2.150 e' diventato 1.950 (AI vera, 27/12/2026)
+        con = [(r, c) for r, c in coppie if ("totale",) in c["campi"] and r[j][0] == "numero"]
+        giuste = sum(_pari(r[j], c["campi"]["totale",]) == 2 for r, c in con)
+        if tipo[j] == "numero" and _E_UN_PREZZO.search(liscio(str(righe[cima][j])[:60])) and giuste >= 2 and giuste * 2 > len(con) and len(con) * 3 >= len(coppie) * 2:
+            posti[j] = {("totale",): giuste}
+            di_prezzo.add(j)
     prese = [{j: p for j in conta if posti.get(j) and (p := _preso(c, posti[j], tipo[j], [x[j] for x, _k in coppie if x[j][0] == tipo[j]]))} for c in carte]
     sapute = [j for j in conta if posti.get(j)]
     if len(sapute) < 2 or len(sapute) * 3 < len(conta) * 2:
@@ -414,13 +441,17 @@ def guarda(stato: dict, chiesto: str, righe: list[list], cima: int, fine: int, o
     if che == "lettera":   # quelle che nella lettera sono gia' giuste, e quelle che si leggono con certezza
         return {**{carte[k]["dove"]: [str(dati[i][j]) for j in conta] for i, k in di_chi.items() if all(_ci_sta(celle[i][j], carte[k]) for j in conta)},
                 **{c["dove"]: [str(scritta(k, j)) for j in conta] for k, c in enumerate(carte) if len(prese[k]) == len(conta)}}
+    def di_un_altro(i, j, k):   # Denis Galli, 06/11/2026, «Carrello elevatore»: nel suo attestato c'e' «Lavori in quota», e il carrello e' di Marco (AI vera, 27/12/2026). «Uso carrello» per «Uso del carrello elevatore» invece e' un riassunto
+        sue_ = set(re.findall(r"[^\W\d_]{4,}", liscio(str(dati[i][j]))))
+        parole = lambda n: set(re.findall(r"[^\W\d_]{4,}", liscio(str(prese[n][j][1]))))  # noqa: E731
+        return bool(sue_) and not sue_ & parole(k) and any(n != k and j in prese[n] and sue_ <= parole(n) for n in range(len(carte)))
     storte, sue = [], collections.defaultdict(list)
     for i, k in di_chi.items():
         for j in sapute:
             if j not in prese[k] or celle[i][j][0] in ("", "conto"):
                 continue
             un_nome = tipo[j] == "testo" and all(p[:1].isupper() for p in re.findall(r"[^\W\d_]{3,}", str(dati[i][j])) if liscio(p) not in _LEGANO)
-            if j in di_nome and celle[i][j][0] == "giorno" and celle[i][j][1] != prese[k][j][0] or tipo[j] == celle[i][j][0] and (tipo[j] == "giorno" or un_nome) and not _ci_sta(celle[i][j], carte[k]) and max(posti[j].values()) >= 2 and not (   # un importo no: «1.200 più IVA» l'ha contato l'AI, e nel documento non c'e'
+            if j in di_prezzo and celle[i][j][0] == "numero" and (not _ci_sta(celle[i][j], carte[k]) or _TUTTO_COMPRESO.search(liscio(str(righe[cima][j])[:60])) and ("totale",) in carte[k]["campi"] and _pari(celle[i][j], carte[k]["campi"]["totale",]) == 0) or j in di_nome and celle[i][j][0] == "giorno" and celle[i][j][1] != prese[k][j][0] or tipo[j] == celle[i][j][0] and (tipo[j] == "giorno" or un_nome or di_un_altro(i, j, k)) and not _ci_sta(celle[i][j], carte[k]) and max(posti[j].values()) >= 2 and not (   # un importo no: «1.200 più IVA» l'ha contato l'AI, e nel documento non c'e'
                     un_nome and _pari(celle[i][j], {"testo": prese[k][j][1], "parole": None}) == 1):
                 storte.append((k, dati[i][j], scritta(k, j)))
                 dati[i][j] = storte[-1][2]
@@ -440,6 +471,12 @@ def guarda(stato: dict, chiesto: str, righe: list[list], cima: int, fine: int, o
     note = [cima_di(carte[k]) for k in diversi]
     simili += [k for k in range(len(carte)) if k not in simili and k not in diversi and prese[k] and any(len(cima_di(carte[k]) & t) >= 3 for t in note)]
     miste = {i: ks for i, ks in miste.items() if all(k in simili for k in ks)}
+    # «Denis Galli | uso del carrello elevatore | 06/11/2028»: il nome e' di uno, il corso di un altro, la data di nessuno. Passava per «forse e' una di queste tre», le tre non le segnalava, e la riga tornava indietro fra quelle giuste (AI vera, 27/12/2026)
+    for i, ks in incerte.items() if len(sapute) >= 3 else ():
+        piene = [j for j in sapute if celle[i][j][0] in ("giorno", "numero", "testo")]
+        inventata = any(celle[i][j][0] in ("giorno", "numero") and celle[i][j][0] == tipo[j] and not any(_ci_sta(celle[i][j], c) for c in carte) for j in piene)
+        if i not in miste and len(piene) >= 3 and inventata and not any(sum(_ci_sta(celle[i][j], c) for j in piene) > 1 for c in carte) and (suoi := [k for k in ks if k in simili and k not in diversi]) and len(suoi) <= 4:
+            miste[i] = suoi
     forse = {k for i, ks in incerte.items() if i not in miste for k in ks}
     quando = {k: g for k in range(len(carte)) if (g := next(iter(carte[k]["campi"].get(("scadenza",), {}).get("giorni") or ()), None))}
     voluti = {d for d, _g in entro_quando.voluti(quando, v, oggi)} if v else set(range(len(carte)))
@@ -506,7 +543,7 @@ def _racconta(g: dict) -> str:
     if g["storte"]:
         pezzi.append("; ".join(f"in «{c['nome']}» non c'e' scritto «{str(prima)[:60]}» ma «{str(dopo)[:60]}»" for c, prima, dopo in g["storte"][:8]))
     if g.get("miste"):
-        pezzi.append("; ".join(f"la riga «{riga}» mescola due documenti, {' e '.join(f'«{n}»' for n in nomi)}: ognuno ha la sua riga" for riga, nomi in g["miste"][:6]))
+        pezzi.append("; ".join(f"la riga «{riga}» " + (f"mescola due documenti, {' e '.join(f'«{n}»' for n in nomi)}: ognuno ha la sua riga" if len(nomi) == 2 else "non e' di nessun documento: toglila") for riga, nomi in g["miste"][:6]))
     return ". ".join(p[:1].upper() + p[1:] for p in pezzi)
 
 
@@ -514,9 +551,36 @@ def _titolo(argomenti: dict) -> str:
     return str(argomenti.get("titolo") or "Foglio")[:80]
 
 
+_CALCOLA = re.compile(r"\b(?:calcol\w*|promemoria|avvis\w*|ricorda\w*|(?:giorn[oi]|settiman[ae]|mes[ei]|ann[oi]) (?:prima|dopo)|turni|rate|appuntament\w*|remind\w*)\b", re.I)
+
+
+def date_mai_lette(stato: dict, chiesto: str, argomenti: dict, oggi: datetime.date) -> str:
+    """Sette attestati letti, e nel foglio sette scadenze che non stavano in nessuno: se le era inventate (27/12/2026). Se la maggior parte delle date non e' ne' nei documenti ne' nella richiesta non si crea, e
+    gli si rimette davanti che cosa c'e' scritto. Due volte al massimo; chi deve calcolarle («un promemoria un mese prima») no."""
+    letti = _letti(stato)
+    if len(letti) < 3 or stato.get("date_mai_lette", 0) >= 2 or _CALCOLA.search(chiesto[:6000]):
+        return ""
+    solo = lambda t: {g for r in str(t)[:60_000].splitlines()[:600] for _da, g, _f in numeri_in_ordine._date(r, oggi)}  # noqa: E731
+    scritto = [str(argomenti.get("testo") or ""), *(" ".join(str(c) for c in r) for _n, rr in documenti._i_fogli("", copy.deepcopy(argomenti.get("fogli")), copy.deepcopy(argomenti.get("tabella")), None) for r in rr),
+               *(str(p.get("testo") or "") for p in tabelle_scritte.parti(argomenti.get("sezioni"))[:60])]
+    dette = solo("\n".join(scritto)) - {oggi}
+    if len(dette) < 3:
+        return ""
+    vere = solo(chiesto).union(*(solo(t) for _d, t in letti), *({g} for _d, t in letti if (g := entro_quando.di(t, oggi))))
+    false = sorted(dette - vere)
+    if len(vere) < 2 or len(false) * 2 < len(dette) or len(false) < 2:
+        return ""
+    stato["date_mai_lette"] = stato.get("date_mai_lette", 0) + 1
+    testi = "\n".join(f"- «{re.split(r'[\\/]', d)[-1]}»: {' / '.join(' '.join(r.split()) for r in t.splitlines() if r.strip())[:420]}" for d, t in letti[:20])
+    return (f"NON CREATO: {len(false)} date su {len(dette)} non sono scritte in nessuno dei documenti letti (per esempio {', '.join(g.strftime('%d/%m/%Y') for g in false[:3])}). Non si inventa niente: rifai la chiamata "
+            f"copiando persone, corsi, importi e date da qui.\n{testi}")
+
+
 def nel_foglio(stato: dict, chiesto, argomenti: dict, oggi: datetime.date | None = None) -> tuple[dict, str, str]:
     """Prima di creare un Excel: (gli argomenti, la nota per l'AI, perche' non si crea ancora)."""
     chiesto, oggi = str(chiesto or ""), oggi or datetime.date.today()
+    if no := date_mai_lette(stato, chiesto, argomenti, oggi):
+        return argomenti, "", no
     if len(stato.get("documenti_letti") or {}) < 3 or documenti.SINONIMI.get(che := str(argomenti.get("formato") or "").strip().lower().lstrip("."), che) != "excel":
         return argomenti, stato.pop("nota_della_lettera", ""), ""
     fogli = [(n, r) for n, r in documenti._i_fogli(str(argomenti.get("titolo") or ""), copy.deepcopy(argomenti.get("fogli")), copy.deepcopy(argomenti.get("tabella")), argomenti.get("sezioni"))]
