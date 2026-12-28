@@ -312,6 +312,16 @@ for sito, frase, cerca in (("lafeltrinelli.it", "cerca il nome della rosa su laf
                            ("justwatch.com", "cerca la grande bellezza su just watch", "grande+bellezza"), ("decathlon.it", "cerca una tenda da Decathlon", "tenda"), ("ikea.com", "cerca una libreria su ikea", "libreria"), ("libraccio.it", "cerca un libro sul libraccio di Milano", "libraccio")):
     ver(C.diretto(frase, sito, OGGI).endswith(cerca) or cerca == "libraccio", f"«{frase}»", C.diretto(frase, sito, OGGI))
 
+# ---- le stazioni e le province, come le scrivono quei siti
+for detta, scritta in (("Firenze Santa Maria Novella", "Firenze S. M. Novella"), ("Firenze SMN", "Firenze S. M. Novella"), ("Firenze S.M.N.", "Firenze S. M. Novella"), ("firenze s.m. novella", "Firenze S. M. Novella"), ("Firenze", "Firenze S. M. Novella"), ("Venezia Santa Lucia", "Venezia S. Lucia"), ("Venezia Mestre", "Venezia Mestre"),
+                       ("Roma San Pietro", "Roma S. Pietro"), ("Como San Giovanni", "Como S. Giovanni"), ("Milano Centrale", "Milano Centrale"), ("Roma Termini", "Roma Termini"), ("San Benedetto del Tronto", "San Benedetto del Tronto")):
+    ver(C._stazione(detta) == scritta, f"la stazione di {detta}", C._stazione(detta))
+ver("departureStation=Firenze+S.+M.+Novella&arrivalStation=Venezia+Mestre" in C.da_dove("trovami un treno da Firenze Santa Maria Novella a Venezia Mestre per venerdì mattina", OGGI), "dalla frase alla ricerca", C.da_dove("trovami un treno da Firenze Santa Maria Novella a Venezia Mestre per venerdì mattina", OGGI))
+for citta, sua in (("Forlì", "forlicesena"), ("Pesaro", "pesaroeurbino"), ("Massa", "massacarrara"), ("Monza", "monza"), ("La Spezia", "laspezia"), ("L'Aquila", "laquila"), ("Bologna", "bologna"), ("Reggio Emilia", "reggioemilia"), ("Verbania", "verbanocusioossola"), ("Aosta", "aosta")):
+    ver(C.da_dove(f"che film danno stasera a {citta}", OGGI) == f"https://www.mymovies.it/cinema/{sua}/", f"i cinema di {citta}", C.da_dove(f"che film danno stasera a {citta}", OGGI))
+for detta, sua in (("Provincia di Monza e Brianza", "monza"), ("Pesaro e Urbino", "pesaroeurbino"), ("Città Metropolitana di Bologna", "bologna"), ("Forlì-Cesena", "forlicesena"), ("Provincia di Imperia", "imperia"), ("Provincia dell'Aquila", "laquila"), ("Provincia di Barletta-Andria-Trani", "barlettaandriatrani"), ("", "")):
+    ver(C._di_mymovies(C._DELLA_PROVINCIA.sub("", detta)) == sua, f"la provincia «{detta}»", C._di_mymovies(C._DELLA_PROVINCIA.sub("", detta)))
+
 # ---- «a Imola»: i cinema di un paese stanno sotto alla sua provincia
 async def _finta(paese):
     return {"Imola": "bologna", "Casalecchio di Reno": "bologna"}.get(paese, "")

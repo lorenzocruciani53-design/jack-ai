@@ -230,7 +230,7 @@ def rileggi(stato: dict, nome: str, a: dict) -> dict | None:
     if dove in (gia := stato.setdefault("riletta_ferma", set())) or len(gia) >= 4:
         return None
     gia.add(dove)
-    return {"mano": int(mano) if mano.isdigit() else 1, **({"pc": a["pc"]} if a.get("pc") else {}), "spiegazione": "Rileggo la pagina"}
+    return {"mano": int(mano) if mano.isdigit() else 1, **({"pc": a["pc"]} if a.get("pc") else {}), "spiegazione": "Leggo la pagina"}
 
 
 async def dopo(stato: dict, nome: str, a: dict, esito: str, usa) -> str:

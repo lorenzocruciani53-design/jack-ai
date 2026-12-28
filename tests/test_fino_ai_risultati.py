@@ -63,9 +63,9 @@ ver(prova(PIENA.replace("Dune", "Caricamento batterie"), {"nome": "x"}, PIENA, n
 # ---- lo stesso gesto a vuoto un'altra volta: la pagina la legge l'app
 st = {"nomi_attivi": {"pc_browser_leggi"}, "browser_dove": {"1": "https://www.webtic.it/app/"}}
 uguale = {"mano": 1, "nome": "inizio (icona)", "testo": "milano", "invio": True}
-ver(fino.rileggi(st, "pc_browser_scrivi", uguale) == {"mano": 1, "spiegazione": "Rileggo la pagina"} and fino.rileggi(st, "pc_browser_scrivi", uguale) is None, "una volta per pagina")
+ver(fino.rileggi(st, "pc_browser_scrivi", uguale) == {"mano": 1, "spiegazione": "Leggo la pagina"} and fino.rileggi(st, "pc_browser_scrivi", uguale) is None, "una volta per pagina")
 st["browser_dove"]["1"] = "https://www.webtic.it/altra"
-ver(fino.rileggi(st, "pc_browser_clicca", {**uguale, "pc": "casa"}) == {"mano": 1, "pc": "casa", "spiegazione": "Rileggo la pagina"}, "in un'altra pagina si rifa', sullo stesso PC")
+ver(fino.rileggi(st, "pc_browser_clicca", {**uguale, "pc": "casa"}) == {"mano": 1, "pc": "casa", "spiegazione": "Leggo la pagina"}, "in un'altra pagina si rifa', sullo stesso PC")
 ver(fino.rileggi(st, "pc_clicca", uguale) is None and fino.rileggi({}, "pc_browser_scrivi", uguale) is None, "fuori dal browser di Jack no")
 
 BOOKING = ("«10 hotel a Napoli»", "https://www.booking.com/city/it/naples.html")

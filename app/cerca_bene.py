@@ -535,6 +535,12 @@ _STAZIONI = {"firenze": "Firenze S. M. Novella", "florence": "Firenze S. M. Nove
 _TRENITALIA = "https://www.lefrecce.it/Channels.Website.WEB/website/auth/handoff?action=searchTickets&lang=it&referrer=www.trenitalia.com&tripType=on&ynFlexibleDates=off"
 
 
+def _stazione(nome: str) -> str:
+    """Come la scrive Trenitalia: «Firenze Santa Maria Novella» per lei non esiste, e il modulo resta fermo."""
+    sua = re.sub(r"(?i)^(firenze)\s+(?:s(?:an)?ta\.?\s+maria\s+novella|s\.?\s?m\.?\s?n(?:ovella|\.)?)$", "Firenze S. M. Novella", " ".join(nome.split()))
+    return _STAZIONI.get(sua.lower()) or re.sub(r"(?i)^(venezia|roma|como)\s+(?:san(?:ta)?|s\.)\s+(?=(?:lucia|pietro|giovanni)$)", r"\1 S. ", sua)
+
+
 def _treni(v: Voluto, casa: str) -> str:
     """Il modulo della pagina iniziale di Trenitalia, gia' compilato."""
     if not v.da or not v.dove:
@@ -542,7 +548,7 @@ def _treni(v: Voluto, casa: str) -> str:
     adesso, giorno = ADESSO.get() or datetime.datetime.now(), v.giorni[0] if v.giorni else oggi_da_lui()
     ora = v.ora if v.ora is not None else adesso.hour if giorno == adesso.date() else 6
     torna = v.giorni[-1] if len(v.giorni) > 1 else None   # «isRoundTrip=false» per il sito vale come vero, e resta ad aspettare il ritorno: per la sola andata non si scrive
-    return _con(_TRENITALIA, departureStation=_STAZIONI.get(v.da.lower(), v.da), arrivalStation=_STAZIONI.get(v.dove.lower(), v.dove), departureDate=f"{giorno:%d-%m-%Y}", departureTime=f"{ora:02d}", isRoundTrip="true" if torna else "",
+    return _con(_TRENITALIA, departureStation=_stazione(v.da), arrivalStation=_stazione(v.dove), departureDate=f"{giorno:%d-%m-%Y}", departureTime=f"{ora:02d}", isRoundTrip="true" if torna else "",
                 returnDate=f"{torna:%d-%m-%Y}" if torna else "", returnTime="12" if torna else "", noOfAdults=v.persone or 1) + "&noOfChildren=0"
 
 
@@ -561,7 +567,18 @@ def _cinema(v: Voluto, casa: str) -> str:
     """Quello che danno oggi nei cinema di quella città."""
     if not v.dove or v.giorni and v.giorni[0] != oggi_da_lui():
         return ""
-    return f"https://www.mymovies.it/cinema/{_trattini(v.dove).replace('-', '')}/" if "mymovies" in casa or not casa else f"https://www.comingsoon.it/cinema/{_trattini(v.dove)}/"
+    return f"https://www.mymovies.it/cinema/{_di_mymovies(_zona(v.dove).partition('/')[2] or v.dove)}/" if "mymovies" in casa or not casa else f"https://www.comingsoon.it/cinema/{_trattini(v.dove)}/"
+
+
+# Le province che quel sito scrive a modo suo (viste tutte il 28/12/2026): con «/cinema/pesaro/» la pagina si apre lo stesso, ma vuota
+_PROVINCE_SUE = {"pesaro": "pesaroeurbino", "pesarourbino": "pesaroeurbino", "forli": "forlicesena", "massa": "massacarrara", "ascoli": "ascolipiceno", "vibo": "vibovalentia", "monzabrianza": "monza", "monzaebrianza": "monza", "monzaedellabrianza": "monza", "barletta": "barlettaandriatrani", "andria": "barlettaandriatrani",
+                 "trani": "barlettaandriatrani", "reggionellemilia": "reggioemilia", "reggiodicalabria": "reggiocalabria", "bolzanobozen": "bolzano", "valledaosta": "aosta", "verbania": "verbanocusioossola", "carbonia": "carboniaiglesias", "sudsardegna": "cagliari", "olbia": "olbiatempio"}
+
+
+def _di_mymovies(posto: str) -> str:
+    """«Forlì» -> «forlicesena», «La Spezia» -> «laspezia»."""
+    senza = _trattini(posto).replace("-", "")
+    return _PROVINCE_SUE.get(senza, senza)
 
 
 def _lavoro(v: Voluto, casa: str) -> str:
@@ -922,7 +939,7 @@ async def _provincia(paese: str) -> str:
     except (httpx.HTTPError, ValueError, AttributeError):
         return ""
     lui = next((p for p in trovati if _trattini(str(p.get("name"))) == _trattini(paese)), {})
-    return _trattini(re.sub(r"(?i)\s+e\s+", " ", _DELLA_PROVINCIA.sub("", str(lui.get("admin2") or "")))).replace("-", "")
+    return _di_mymovies(_DELLA_PROVINCIA.sub("", str(lui.get("admin2") or "")))
 
 
 async def _i_film(dritto: str, testo: str, usa, a: dict, mano, chiesto="") -> tuple[str, str]:
