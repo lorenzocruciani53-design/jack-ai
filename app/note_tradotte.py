@@ -35,6 +35,21 @@ FRASI = (
      "Note: in the form I sent, “{}” says “{}”, but it should say “{}”. It's best to have it corrected.", "Achtung: In dem Formular, das ich abgeschickt habe, steht bei „{}“ „{}“, es müsste aber „{}“ sein. Lass das am besten korrigieren.",
      "Attention : dans le formulaire que j'ai envoyé, « {} » contient « {} », mais ça devrait être « {} ». Il vaut mieux le faire corriger.", "Atención: en el formulario que he enviado, en «{}» pone «{}», pero debería poner «{}». Conviene pedir que lo corrijan.",
      "Atenção: no formulário que enviei, em «{}» está «{}», mas devia estar «{}». Convém pedir que o corrijam."),
+    ("Dove c'è il trattino, la classe energetica nelle pagine che ho letto non c'era: non te la do a caso.",
+     "Where there's a dash, the energy class wasn't on the pages I read, so I'd rather not guess it.", "Wo ein Strich steht, war die Energieeffizienzklasse auf den gelesenen Seiten nicht angegeben, deshalb rate ich sie nicht.",
+     "Là où il y a un tiret, la classe énergétique n'était pas indiquée sur les pages que j'ai lues, je préfère donc ne pas l'inventer.", "Donde hay un guion, la clase energética no aparecía en las páginas que he leído, así que prefiero no inventarla.",
+     "Onde está o traço, a classe energética não estava nas páginas que li, por isso prefiro não a inventar."),
+    ("«{}» non mi ha fatto entrare, quindi ho guardato su «{}».",
+     "“{}” didn't let me in, so I looked on “{}”.", "„{}“ hat mich nicht hineingelassen, deshalb habe ich auf „{}“ nachgesehen.", "« {} » ne m'a pas laissé entrer, j'ai donc regardé sur « {} ».",
+     "«{}» no me ha dejado entrar, así que he mirado en «{}».", "«{}» não me deixou entrar, por isso procurei em «{}»."),
+    ("Alcuni orari non li ho trovati scritti nelle pagine che ho letto, quindi non te li do a caso.",
+     "Some of the times weren't written on the pages I read, so I'd rather not guess them.", "Einige Uhrzeiten standen nicht auf den Seiten, die ich gelesen habe, deshalb rate ich sie nicht.",
+     "Certains horaires n'étaient pas indiqués sur les pages que j'ai lues, je préfère donc ne pas les inventer.", "Algunos horarios no aparecían en las páginas que he leído, así que prefiero no inventarlos.",
+     "Alguns horários não estavam escritos nas páginas que li, por isso prefiro não os inventar."),
+    ("Gli orari non li ho trovati scritti nelle pagine che ho letto, quindi non te li do a caso.",
+     "The times weren't written on the pages I read, so I'd rather not guess them.", "Die Uhrzeiten standen nicht auf den Seiten, die ich gelesen habe, deshalb rate ich sie nicht.",
+     "Les horaires n'étaient pas indiqués sur les pages que j'ai lues, je préfère donc ne pas les inventer.", "Los horarios no aparecían en las páginas que he leído, así que prefiero no inventarlos.",
+     "Os horários não estavam escritos nas páginas que li, por isso prefiro não os inventar."),
     ("Attenzione: era già fatto, e non l'ho ripetuto.",
      "Note: this was already done, and I didn't repeat it.", "Achtung: Das war schon erledigt, und ich habe es nicht wiederholt.", "Attention : c'était déjà fait, et je ne l'ai pas refait.",
      "Atención: ya estaba hecho, y no lo he repetido.", "Atenção: já estava feito, e não o repeti."),
@@ -301,7 +316,7 @@ def _che_lingua(testo: str) -> str:
     return "en" if len(testo) > 40 and not quale_fatto._ITALIANO.search(testo) and re.search(r"[^\W\d_]{3,}", testo) else ""
 
 
-_FORSE = re.compile(r"Attenzione: |L'ho appena cambiato io: |Fatto: «|_Nota: |Non l'ho fatto: |Non ho (?:visto nessuna conferma|prenotato niente|cambiato né disdetto|fatto nessuna iscrizione)|Non sono riuscito a |Ho fatto solo una parte|In questa chat non mi|I nomi giusti, adesso, ")
+_FORSE = re.compile(r"Attenzione: |Dove c'è il trattino, la classe |non mi ha fatto entrare, quindi |(?:Alcuni|Gli) orari non li ho trovati |L'ho appena cambiato io: |Fatto: «|_Nota: |Non l'ho fatto: |Non ho (?:visto nessuna conferma|prenotato niente|cambiato né disdetto|fatto nessuna iscrizione)|Non sono riuscito a |Ho fatto solo una parte|In questa chat non mi|I nomi giusti, adesso, ")
 
 
 def nella_sua(risposta, chiesto="") -> str:

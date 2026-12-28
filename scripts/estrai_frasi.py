@@ -228,6 +228,8 @@ def frasi() -> list[str]:
             aggiungi(re.sub(r"\{[^{}]*\}", "{}", s))
         for s in _stati(f.read_text(encoding="utf-8")):
             aggiungi(s)
+        for s in re.findall(r"""["']spiegazione["']\s*:\s*(?:"([^"\n{}]{4,80})"|'([^'\n{}]{4,80})')""", f.read_text(encoding="utf-8")):   # che cosa fa l'app da sola: «Apro i risultati», «Cerco i voli»
+            aggiungi(s[0] or s[1])
     for s in _domande((RADICE / "app/disegni_chat.py").read_text(encoding="utf-8")):
         aggiungi(s)
     # Cosa legge chi ha Gratis quando il limite si avvicina o finisce: lo scrive il server, lo traduce la pagina.

@@ -91,6 +91,15 @@ def _corta(query) -> str:
     return " ".join(str(query or "")[:2000].split())[:400]
 
 
+# Brave, nella sua pagina pubblica, adesso al posto degli indirizzi mette un codice («/go/v1/…»): dieci risultati e nessuno che si possa aprire, e riempivano l'elenco al posto di quelli buoni (28/12/2026). Il
+# suo servizio ufficiale, con la chiave, l'indirizzo lo da'.
+_MOTORI = "yahoo,duckduckgo,startpage,mojeek"
+
+
+def _si_aprono(trovati) -> list[dict]:
+    return [r for r in trovati if str(r.get("href") or "").startswith(("http://", "https://"))]
+
+
 def web_search(query: str, max_results: int = 5) -> str:
     query = _corta(query)
     timelimit = "w" if _PAROLE_RECENTI.search(query or "") else None
@@ -99,22 +108,19 @@ def web_search(query: str, max_results: int = 5) -> str:
     grezzi = _brave(query, max_results * 2, recenti=bool(timelimit))
     if grezzi:
         return _formatta(grezzi, max_results)
-    try:
-        # Si chiedono più risultati di quelli finali (fino al doppio) perché una parte
-        # verrà scartata dal filtro sui domini esclusi: altrimenti su alcune query si
-        # rischia di restare con pochi risultati utili dopo il filtro.
-        grezzi = list(
-            DDGS(timeout=_TIMEOUT_SECONDI).text(query, max_results=max_results * 2, timelimit=timelimit)
-        )
-    except Exception:
-        grezzi = []
     guasto = False
-    if not grezzi:  # i motori gratuiti ogni tanto falliscono: un secondo giro, senza limiti di data
+    # I motori gratuiti ogni tanto falliscono: un secondo giro senza limiti di data, e un terzo solo da quello che un secondo dopo risponde (vedi _motori_subito).
+    for motori, limite in ((_MOTORI, timelimit), (_MOTORI, None), ("yahoo", None)):
         try:
-            grezzi = list(DDGS(timeout=_TIMEOUT_SECONDI).text(query, max_results=max_results * 2))
+            # Si chiedono più risultati di quelli finali (fino al doppio) perché una parte
+            # verrà scartata dal filtro sui domini esclusi: altrimenti su alcune query si
+            # rischia di restare con pochi risultati utili dopo il filtro.
+            grezzi, guasto = _si_aprono(DDGS(timeout=_TIMEOUT_SECONDI).text(query, max_results=max_results * 2, timelimit=limite, backend=motori)), False
         except Exception as exc:  # noqa: BLE001
-            print(f"[ricerca] motori gratuiti non riusciti: {type(exc).__name__}", flush=True)
             grezzi, guasto = [], True
+            print(f"[ricerca] motori gratuiti non riusciti: {type(exc).__name__}", flush=True)
+        if grezzi:
+            break
     if not grezzi and guasto:
         # Non «nessun risultato»: Jack diceva «non risultano scioperi domani» senza aver potuto cercare (21/12/2026).
         return "Errore: la ricerca sul web adesso non funziona (i motori non rispondono). Non e' «nessun risultato»."
@@ -138,7 +144,7 @@ def _formatta(grezzi: list[dict], max_results: int) -> str:
 
 # Per chi sta aspettando la risposta (ricerca_profonda.subito): un giro solo e attese corte. Senza le due enciclopedie, che
 # la libreria interroga per prime e che poi si scartano comunque (DOMINI_ESCLUSI).
-_MOTORI_SUBITO = "yahoo,brave,duckduckgo,startpage,mojeek"
+_MOTORI_SUBITO = _MOTORI
 _ATTESA_SUBITO = 5
 
 
@@ -187,7 +193,7 @@ def risultati_per_browser(query: str, max_results: int = 15) -> list[dict]:
     for r in _brave(query, max_results):  # prima il servizio ufficiale, se c'e' la chiave (vedi web_search)
         if not _PUBBLICITA.search(r["href"]):
             buoni.setdefault(r["href"], {"titolo": r["title"] or r["href"], "url": r["href"], "testo": r["body"]})
-    for motore in ("auto", "yahoo", "auto") if len(buoni) < min(4, max_results) else ():  # ogni tanto uno fallisce o da' solo annunci: si passa a un altro
+    for motore in (_MOTORI, "yahoo", _MOTORI) if len(buoni) < min(4, max_results) else ():  # ogni tanto uno fallisce o da' solo annunci: si passa a un altro
         try:
             grezzi = list(DDGS(timeout=_TIMEOUT_SECONDI).text(query, max_results=max_results, backend=motore, region="it-it"))
         except Exception:

@@ -34,11 +34,17 @@ window.PannelloCode = (function () {
 
     const ponte = () => window.pywebview?.api?.browser;
     const chiedi = async (c) => { try { return (await ponte()?.(c)) || { ok: false }; } catch { return { ok: false }; } };
+    let provando = null, prove = 0; // un guasto del momento (la finestra si sta ancora preparando) non puo' togliere il browser fino alla prossima apertura: si riprova, sempre meno spesso
+    async function chiediSeCe() {
+      const r = await chiedi({ fai: "c_e" });
+      vero = !!r.ok;
+      if (vero) { pannello.classList.add("browser-vero"); await cambiaChat(); disegna(); }
+      else if (r.guasto && prove < 6) setTimeout(prova, 2000 * 2 ** prove++);
+      return vero;
+    }
     async function prova() {
       if (vero || !ponte()) return vero;
-      vero = !!(await chiedi({ fai: "c_e" })).ok;
-      if (vero) { pannello.classList.add("browser-vero"); await cambiaChat(); disegna(); }
-      return vero;
+      return (provando ||= chiediSeCe().finally(() => { provando = null; }));
     }
     window.addEventListener("pywebviewready", prova);
     prova(); // il programma puo' essersi presentato prima che questa pagina lo ascoltasse

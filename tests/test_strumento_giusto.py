@@ -141,5 +141,14 @@ chk("anche se l'elenco e' scritto come testo", u.get("file") == ["a.pdf"] and u.
 for dati in ({"azione": "rinomina", "file": ["a.pdf", "b.pdf -> c.pdf"]}, {"azione": "rinomina", "file": ["a.pdf -> b.pdf"], "nomi": ["z.pdf"]}, {"azione": "sposta", "file": ["a.pdf -> Fatture"]}, {"azione": "rinomina", "file": ["a.pdf -> resta com'e'"]}):
     chk(f"cosi' non si tocca: {dati}", _FILE(dati) == dati, _FILE(dati))
 
+# ---- la barra degli indirizzi nella pagina non c'e': scriverci e' aprire un sito, o cercare (28/12/2026)
+_SITO = lambda **a: s.correggi("pc_browser_scrivi", a, ai_router.TOOLS_SCHERMO)  # noqa: E731
+for dati, url in (({"mano": 1, "nome": "la barra degli indirizzi del browser", "testo": "verdolini disdetta modulo", "invio": True}, "verdolini disdetta modulo"), ({"mano": 1, "testo": "en.verdolini.org", "invio": True}, "en.verdolini.org"),
+                  ({"mano": 2, "testo": "verdolini disdetta", "invio": True, "spiegazione": "scrivo nella barra degli indirizzi del browser di Jack"}, "verdolini disdetta")):
+    u = _SITO(**dati)
+    chk(f"apre: {dati}", u and u[0] == "pc_browser_apri" and u[1]["url"] == url and u[1]["mano"] == dati["mano"], u)
+for dati in ({"mano": 1, "testo": "premium", "invio": True}, {"mano": 1, "nome": "Indirizzo", "testo": "via Roma 1"}, {"mano": 1, "nome": "Cerca", "testo": "verdolini.it", "invio": True}, {"mano": 1, "nome": "la barra degli indirizzi", "testo": ""}):
+    chk(f"cosi' non si tocca: {dati}", _SITO(**dati) is None, _SITO(**dati))
+
 print("\nTUTTO OK" if all(andati) else "\nQUALCOSA NON VA")
 sys.exit(0 if all(andati) else 1)

@@ -662,24 +662,61 @@ def da_dipingere(stato: dict, nome: str, a: dict, chiesto, sistema: str, ovunque
 
 _FA_NEL_SITO = re.compile(r"\b(?:prenot|compr|acquist|ordin|cerc|trov|compil|riempi|iscriv|registr|legg|confront|controll|scegli|selezion|scaric|quant|dimmi|dammi|guarda (?:se|quanto|quando|che)|mett\w* "
                           r"(?:nel|in|il|la|le|lo|i|gli|un|una)|book|buy|find|search|fill|compare|check|how much)\w*", _I)
-_NEL_SUO = re.compile(r"\b(?:chrome|edge|firefox|safari|opera|brave|vivaldi|(?:mio|suo|solito) browser|mio account|mio profilo|fammi vedere|mostra(?:mi|melo|mela)?|sullo schermo|davanti)\b", _I)
+# Il browser dell'utente si usa solo se lo nomina lui (28/12/2026: «il browser ha usato il mio, non il suo»). «Fammi vedere» e «mostrami» non lo nominano: quello di Jack sta accanto alla chat, e si vede.
+_BROWSER_SUO = re.compile(r"(?i)\b(?:chrome|edge|firefox|safari|opera|brave|vivaldi|(?:mio|suo|solito) browser|mio account|mio profilo)\b")
 # Qui serve l'accesso dell'utente, che sta nel suo browser: si aprono li'.
 _COI_SUOI_ACCESSI = re.compile(r"whatsapp|telegram|gmail|mail\.|outlook|office|onedrive|sharepoint|teams|drive\.|docs\.|calendar|icloud|facebook|instagram|linkedin|messenger|netflix|spotify|"
                                r"youtube|discord|slack|notion|bank|banca|poste|inps|agenziaentrate|spid|fatture|aruba|localhost|127\.0|192\.168|:\d{2,5}(?:/|$)", _I)
+# …ma quanto costa Spotify, un video di YouTube e gli orari delle Poste li vede chiunque, senza entrare: ci va Jack.
+_CI_SI_GUARDA = re.compile(r"(?i)netflix|spotify|youtube|poste|bank|banca|inps|agenziaentrate|aruba|linkedin")
+_LO_VEDE_CHIUNQUE = re.compile(r"(?i)\b(?:quanto\s+(?:cost|viene|si\s+paga)\w*|prezz[oi]|cost[oi]|tariff[ae]|pian[oi]|offert[ae]|promozion[ei]|orari[o]?|video|canzon[ei]|trailer|come\s+funziona|numero\s+verde|filial[ei]|sportell[oi]|"
+                              r"bando|bandi|requisiti|how\s+much|pric(?:e|es|ing)|plans?|opening\s+hours)\b")
+_E_ROBA_SUA = re.compile(r"(?i)\b(?:mi[oae]|miei|mie|nostr[oaie]|my|our|entr\w+|acced\w+|pubblic\w+|caric(?:a|are|ami)\w*|mand\w+|scriv\w+|rispond\w+|comment\w+)\b")
+
+
+def serve_il_suo_accesso(cosa, chiesto) -> bool:
+    """Quel sito si apre dove l'utente e' gia' dentro? Le chat, la posta e le cose sue si'; quello che vedono tutti no."""
+    return bool(_COI_SUOI_ACCESSI.search(cosa)) and not (_CI_SI_GUARDA.search(cosa) and _LO_VEDE_CHIUNQUE.search(chiesto) and not _E_ROBA_SUA.search(chiesto))
+
+
+# «Apri il sito della trattoria», «vai su verdolini.it»: vuole averlo davanti lui, e basta.
+_APRI_E_BASTA = re.compile(r"(?i)^\W*(?:(?:jack|ehi|hey|ciao|per favore|per piacere|please|puoi|potresti|riesci a|adesso|ora|ok|sì|si|e|mi)\W+)*(?:apri(?:mi|rmi|re|lo|la)?|lancia|avvia|open|vai|va'|entra|porta(?:mi)?|metti(?:mi)?)\b(?P<resto>.*)$", re.S)
+_E_POI_ALTRO = re.compile(r"(?i)[,;.]\s+\w|\b(?:e|ed|poi|per|and|then|to)\s+\w{3,}")
+
+
+def _solo_aprire(chiesto: str) -> bool:
+    m = _APRI_E_BASTA.match(" ".join(_INDIRIZZO.sub(" ", chiesto[:2000]).split()))
+    return bool(m) and not _E_POI_ALTRO.search(re.sub(r"(?i)\b(?:per favore|per piacere|grazie|please)\b", " ", m["resto"]))
 
 
 def nel_browser_di_jack(chiesto, cosa: str, da_lui: str = "") -> bool:
-    """pc_apri con un sito, quando dentro il sito c'e' un lavoro da fare («vai su trattoria.it e prenota»): nel browser dell'utente ci sono benvenuti, traduzioni e un mouse da
-    muovere; in quello di Jack si fa piu' in fretta e senza disturbare. «Apri il sito della trattoria» resta com'e': vuole vederlo. «da_lui»: le sole parole dell'utente."""
-    if not isinstance(chiesto, str) or not _INDIRIZZO.search(cosa) or _COI_SUOI_ACCESSI.search(cosa) or _NEL_SUO.search(da_lui or chiesto):
+    """pc_apri con un sito: nel browser dell'utente ci sono benvenuti, traduzioni e un mouse da muovere, e quello e' suo; in quello di Jack si fa piu' in fretta e senza disturbare.
+    «Apri il sito della trattoria» e basta resta com'e': vuole averlo davanti lui. «da_lui»: le sole parole dell'utente."""
+    if not isinstance(chiesto, str) or not _INDIRIZZO.search(cosa) or serve_il_suo_accesso(cosa, chiesto) or _BROWSER_SUO.search(da_lui or chiesto):
         return False
-    return bool(_FA_NEL_SITO.search(_INDIRIZZO.sub(" ", chiesto)))
+    return bool(_FA_NEL_SITO.search(_INDIRIZZO.sub(" ", chiesto))) or not _solo_aprire(chiesto)
+
+
+_UN_BROWSER = re.compile(r"(?i)\W{0,6}(?:(?:il|un|the|a|mio|suo)\s{1,3}){0,3}(?:(?:google|microsoft|mozilla|apple)\s{1,3})?(?:chrome|edge|msedge|firefox|safari|opera(?:\s{1,3}gx)?|brave|vivaldi|chromium|browser(?:\s{1,3}web)?|web\s{1,3}browser|internet(?:\s{1,3}explorer)?)(?:\.exe|\.app)?\W{0,6}")
+_APRE_UN_SITO = re.compile(r"(?i)^\W*(?:cmd(?:\.exe)?\s+/c\s+)?(?:start(?:-process)?|open|xdg-open|explorer(?:\.exe)?|saps)\b(?=.*(?:\bhttps?://(?!localhost|127\.|192\.168|\[::1\]|0\.0\.0\.0)|\b(?:chrome|msedge|firefox|safari|brave|opera|vivaldi|google chrome)\b(?!.*(?:localhost|127\.0|192\.168|file:|\.html?\b))))")
+_VUOLE_IL_BROWSER = re.compile(r"(?i)\b(?:apri\w*|lancia|avvia|open|mettimi|usa)\s+(?:(?:il|un|the|a|mio)\s+)*(?:browser|internet|navigatore)\b(?!\s+di\s+jack)")
+NON_IL_SUO = ("NON APERTO: quello e' il browser dell'utente, e non l'ha chiesto. Per i siti Jack usa il suo: chiama ADESSO pc_browser_apri con l'indirizzo, o con le parole da cercare, e lavora li' dentro con "
+              "pc_browser_leggi, pc_browser_clicca e pc_browser_scrivi.")
+
+
+def il_suo_browser(chiesto, nome: str, argomenti: dict) -> str:
+    """«Fammi vedere quanto costa Spotify», e Jack apriva il Chrome dell'utente (28/12/2026). Che cosa rispondergli, "" = si puo'."""
+    cosa = str(argomenti.get("cosa") or "") if nome == "pc_apri" else str(argomenti.get("comando") or "")[:2000] if nome == "pc_comando" else ""
+    vuole = _UN_BROWSER.fullmatch(cosa) if nome == "pc_apri" else _APRE_UN_SITO.search(cosa)
+    if not vuole or not isinstance(chiesto, str) or not chiesto.strip() or _BROWSER_SUO.search(chiesto) or _VUOLE_IL_BROWSER.search(chiesto):
+        return ""
+    return NON_IL_SUO
 
 
 # «Il sito di Ferramenta Verdolini», «il sito web della trattoria Da Verdolini»: un sito col suo nome, senza l'indirizzo.
 _SITO_DI = re.compile(r"(?i)\b(?:sito|pagina|website|site)(?:\s+(?:web|internet|ufficiale))*\s+(?:di|del|dello|della|dell['’]|dei|degli|delle|of)\s*(?P<chi>[^,.;:!?\n]{2,70}?)"
                       r"(?=\s+(?:sul|nel|col|con il|dal|su|in|on|e|ed|per|poi|and|che|se)\b|[,;:!?\n]|\.(?:\s|$)|$)")
-_GUARDA_IL_SITO = re.compile(r"(?i)\b(?:analizz|esamin|studi[ao]|guard|control|verific|valut|legg|cerc|trov|visit|vai|va'|entra|naviga|dimmi|dammi|confront|riassum|descriv|recension|analy[sz]e|check|review|look|read|browse|go to)\w*")
+_GUARDA_IL_SITO = re.compile(r"(?i)\b(?:fammi vedere|mostra(?:mi)?\b|analizz|esamin|studi[ao]|guard|control|verific|valut|legg|cerc|trov|visit|vai|va'|entra|naviga|dimmi|dammi|confront|riassum|descriv|recension|analy[sz]e|check|review|look|read|browse|go to)\w*")
 _CI_VA = re.compile(r"(?i)(?:vai|va'|entra|naviga|visit|go to)\w*")   # «vai su verdolini.it» e basta: vuole vederlo lui, e resta com'era
 _ANCHE_SUL_PC = re.compile(r"(?i)\b(?:gestional\w*|excel|word|blocco note|notepad|paint|whatsapp|telegram|cartell[ae]|file|desktop|schermo|finestr[ae]|programm[ai]|e?-?mail|posta|messaggi\w*)\b")
 # Suo, o da costruire: sta fra i file, non in rete.
@@ -697,7 +734,6 @@ _IN_RETE = re.compile(r"(?i)\b(?:(?:su|in|on|nel|sul|the|il|tuo|your|suo)\s+)*(?
 _E_POI = re.compile(r"(?i),? (?:(?:e|ed|and)\s+)?(?:poi|dopo|then)\b.*| ?(?:,|\b(?:e|ed|and)\b) ?(?:dimmi|dammi|fammi|apri|entra|vai|leggi|guarda|vedi|analizz|scrivi|scrivimi|riassum|confront|mostra|manda|controlla|spieg|tell|"
                     r"open|show|read|give)\w*.*| ?,? ?\b(?:per favore|per piacere|grazie|please|sul (?:mio )?(?:computer|pc))\b")
 _NON_E_UNA_COSA = re.compile(r"(?i)^(?:di|che|se|quello|quella|quest\w|qualcosa|lo|la|li|le|it|this|that)\b|^(?:un|il|qualche|dei)?\s*(?:sit[oi]|website|cosa|cose)?$")
-_BROWSER_SUO = re.compile(r"(?i)\b(?:chrome|edge|firefox|safari|opera|brave|vivaldi|(?:mio|suo|solito) browser|mio account|mio profilo)\b")
 _DEL_COMPUTER = re.compile(r"(?i)\b(?:impostazion\w*|stampant\w*|wi-?fi|bluetooth|aggiornament\w*|download|scaricat\w*|not[ae]|promemori\w*|rubrica|contatt\w*|chat|codice|cestino|numero(?! verde))\b")
 
 
@@ -715,7 +751,7 @@ def ricerca_chiesta(chiesto) -> str:
         return ""
     if detto == chiesto and not _IN_RETE.search(senza):   # «cerca Verdolini» e basta puo' essere un suo cliente
         return ""
-    if _COSE_PRIVATE.search(m["chi"]) or _DEL_COMPUTER.search(senza) or _COI_SUOI_ACCESSI.search(senza):
+    if _COSE_PRIVATE.search(m["chi"]) or _DEL_COMPUTER.search(senza) or serve_il_suo_accesso(senza, senza):
         return ""
     un_sito = re.match(r"(?i)\s*(?:un|qualche|dei|a)\s+(?:sit[oi]|website)\b\s*(?:web|internet)?\s*", chi := _E_POI.sub(" ", m["chi"]))
     chi = " ".join(_IN_RETE.sub(" ", chi[un_sito.end():] if un_sito else chi).split()).strip(" ,«»\"'")
@@ -732,7 +768,7 @@ def sito_chiesto(chiesto) -> str:
 
 
 def _sito_nominato(chiesto) -> str:
-    if not isinstance(chiesto, str) or _NEL_SUO.search(chiesto) or _CODICE.search(chiesto) or _ANCHE_SUL_PC.search(chiesto):
+    if not isinstance(chiesto, str) or _BROWSER_SUO.search(chiesto) or _CODICE.search(chiesto) or _ANCHE_SUL_PC.search(re.sub(r"(?i)\bsullo schermo\b", " ", chiesto)):
         return ""
     chiesto = re.sub(r"\S+@\S+", " ", chiesto)   # il pezzo dopo la chiocciola di una mail non e' un sito da aprire
     senza = _INDIRIZZO.sub(" ", chiesto)
@@ -740,8 +776,8 @@ def _sito_nominato(chiesto) -> str:
         return ""
     if m := _INDIRIZZO.search(chiesto):
         lavora = _FA_NEL_SITO.search(senza) or re.search(r"(?i)\bbrowser\b", senza) or not _CI_VA.fullmatch(_GUARDA_IL_SITO.search(senza)[0])
-        return "" if not lavora or _COI_SUOI_ACCESSI.search(m[0]) else m[0].rstrip(".,;:!?)")
-    if not (m := _SITO_DI.search(chiesto)) or _SITO_SUO.search(chi := m["chi"].strip(" «»\"'")) or _COI_SUOI_ACCESSI.search(chi):
+        return "" if not lavora or serve_il_suo_accesso(m[0], senza) else m[0].rstrip(".,;:!?)")
+    if not (m := _SITO_DI.search(chiesto)) or _SITO_SUO.search(chi := m["chi"].strip(" «»\"'")) or serve_il_suo_accesso(chi, chiesto):
         return ""
     return f"{chi} sito ufficiale"
 
@@ -773,7 +809,7 @@ _POI_CHIUDI = re.compile(r"\b(?:poi|dopo|alla fine|e)\s+(?:chiudi|richiudi)|\bch
 
 def la_vuole_vedere(chiesto) -> bool:
     """«Apri Wikipedia nel browser e dimmi…»: la pagina l'ha chiesta aperta, e alla fine non si chiude."""
-    return isinstance(chiesto, str) and bool(_APRI_NEL_BROWSER.search(chiesto) or _MOSTRAMI.search(chiesto) and sito_chiesto(chiesto)) and not _POI_CHIUDI.search(chiesto)
+    return isinstance(chiesto, str) and bool(_APRI_NEL_BROWSER.search(chiesto) or _MOSTRAMI.search(chiesto)) and not _POI_CHIUDI.search(chiesto)
 
 
 def sito_detto(chiesto, query) -> str:
@@ -814,9 +850,10 @@ def _l_ha_nominato(cosa, chiesto) -> bool:
     return bool(parole) and any(re.search(rf"\b{re.escape(p)}\b", senza) for p in parole) and not any(p in m for m in re.findall(r"(?<!\S)\S*\.\S+", str(chiesto)[:4000].lower()) for p in parole)
 
 
-def resta_nel_browser(stato: dict, nome: str, chiesto, cosa="") -> str:
-    """Il lavoro e' tutto in rete e la pagina e' aperta: lo schermo dell'utente si lascia a lui. Due volte, poi avra' un motivo (26/12/2026: «mi ha preso il controllo e non va bene»)."""
-    if not stato.get("browser_dove") or stato.get("resta_li", 0) >= 2 or not sito_chiesto(chiesto) or nome not in SCHERMO or nome in ("pc_passi", "pc_impostazioni", "pc_file_leggi", "pc_file_cambia", "pc_comando"):
+def resta_nel_browser(stato: dict, nome: str, chiesto, cosa="", in_rete: bool = False) -> str:
+    """Il lavoro e' tutto in rete e la pagina e' aperta: lo schermo dell'utente si lascia a lui. Due volte, poi avra' un motivo (26/12/2026: «mi ha preso il controllo e non va bene»).
+    in_rete: lo si sa gia' (un treno, un prezzo, «guidami su…»: lo_fa_jack.in_rete)."""
+    if not stato.get("browser_dove") or stato.get("resta_li", 0) >= 2 or not (in_rete or sito_chiesto(chiesto)) or nome not in SCHERMO or nome in ("pc_passi", "pc_impostazioni", "pc_file_leggi", "pc_file_cambia", "pc_comando"):
         return ""
     if _l_ha_nominato(cosa, chiesto):   # dal sito al suo programma: lo schermo serve
         stato["resta_li"] = 2
@@ -840,6 +877,16 @@ def senza_motore(testo, chiesto="") -> str:
             return f"{m[1]} il browser"
         return "sul web" if re.match(r"(?i)(?:con|tramite|via|attraverso|su|at|on|using|with)\b", m[0]) else "la ricerca sul web"
     return re.sub(r"^l(?=a ricerca sul web)", "L", _COL_MOTORE.sub(al_suo_posto, re.sub(rf"\((https?://(?:www\.)?{_MOTORE}[^)\s]*)\)", "(risultati della ricerca)", testo)))
+
+
+_FINESTRA_DI_CHROME = re.compile(r"(?i)\b(nella|sulla|dalla|alla|la|una)\s+(?:finestra|scheda|pagina)\s+(?:aperta\s+)?(?:di|in|su)\s+(?:google\s+)?chrome\b(?:\s+(?:aperta|che\s+(?:hai|c'[eè])\s+davanti))?(?:\s+(?:sul|del|nel)\s+(?:tuo\s+)?(?:pc|computer))?")
+
+
+def nel_suo_browser(stato: dict, testo):
+    """«Entra tu nella finestra di Chrome sul tuo PC», e la pagina era aperta nel browser di Jack: l'utente la cercava in quello suo (28/12/2026)."""
+    if not isinstance(testo, str) or not stato.get("browser_dove") or _BROWSER_SUO.search(str(stato.get("chiesto") or "")) or any(f[0] == "pc_apri" for f in stato.get("fatti_pc") or ()):
+        return testo
+    return _FINESTRA_DI_CHROME.sub(lambda m: f"{m[1]} pagina aperta nel browser di Jack", testo)
 
 
 # ---- la pagina che ha davanti
@@ -872,13 +919,13 @@ _GUARDALA = "Comincia da qui: pc_browser_elementi con {\"mano\": 1}, senza aprir
 
 
 # ---- la richiesta
-def sta_da_lui(chiesto, query, sul_pc: bool) -> str:
+def sta_da_lui(chiesto, query, sul_pc: bool, muri=()) -> str:
     """Quello che si risponde invece di cercare sul web, quando il dato sta in un suo programma o in un suo file: il web non ce l'ha, e i nomi e i numeri dei suoi clienti non
     devono uscire da Jack. "" = si cerca. Vale se nella ricerca ci sono due cose prese dalla richiesta (il nome e il numero), o una con accanto fatture, telefoni, contratti:
-    «durata volo Lisbona» si cerca anche se il biglietto sta in una cartella."""
-    if sul_pc and (sito := sito_detto(chiesto, query)):
+    «durata volo Lisbona» si cerca anche se il biglietto sta in una cartella. muri: i siti che non l'hanno fatto entrare (lo_fa_jack.muro): quello che ci voleva cercare si cerca altrove."""
+    if sul_pc and not muri and (sito := sito_detto(chiesto, query)):
         return sito
-    if sul_pc and (sito := sito_chiesto(chiesto)) and re.search(r"(?i)\bbrowser\b", chiesto):
+    if sul_pc and not muri and (sito := sito_chiesto(chiesto)) and re.search(r"(?i)\bbrowser\b", chiesto):
         return f"NON CERCATO: l'utente vuole che ci vai tu, nel browser. Apri il sito con pc_browser_apri con {json.dumps({'url': sito}, ensure_ascii=False)}, e leggilo li'."
     if not sul_pc or not isinstance(chiesto, str) or not _DA_LUI.search(chiesto) or _NELLA_RETE.search(chiesto) or re.search(_SITI, chiesto, _I) or _INDIRIZZO.search(chiesto):
         return ""
@@ -916,9 +963,9 @@ def scegli(domanda: str, tools: list[dict], usati: set[str], cartella_sua: bool 
     return [t for t in tools if dieta._nome(t) in scelti] + [dieta._altri(fuori)]
 
 
-def _con_le_finestre(messages: list[dict], aperte: list[str], coi_file: bool = False, fogli: dict | None = None) -> list[dict]:
+def _con_le_finestre(messages: list[dict], aperte: list[str], coi_file: bool = False, fogli: dict | None = None, eravamo: str = "") -> list[dict]:
     """In fondo alla domanda (nella copia che parte): le finestre gia' aperte e, per un lavoro sulle parole di un file, le chiamate gia' scritte. Li' anche un modello piccolo le legge."""
-    from . import da_soli, da_un_file, mouse_tastiera, pronti_documenti, pronti_file, pronti_fogli
+    from . import da_soli, da_un_file, giorno_giusto, lo_fa_jack, mouse_tastiera, pronti_documenti, pronti_file, pronti_fogli
     elenco = "; ".join(f"«{f}»" for f in aperte)
     for i in range(len(messages) - 1, -1, -1):
         m = messages[i]
@@ -931,6 +978,9 @@ def _con_le_finestre(messages: list[dict], aperte: list[str], coi_file: bool = F
                 nota = f"\n\n(Dall'app, non dall'utente: il sito si apre subito nel browser di Jack, con pc_browser_apri con {json.dumps({'url': sito}, ensure_ascii=False)}. Non cercarlo fra le finestre aperte e non guardare lo schermo.)"
             elif pronte := (pronti_file.nel_testo_aperto(sue, aperte) or coi_file and (pronti_file.pronte(sue) or pronti_fogli.pronte(sue, fogli) or pronti_documenti.pronte(sue) or da_un_file.pronte(sue)) or da_soli.pronta(sue) or mouse_tastiera.pronta(sue)):
                 nota += f"\n\n(Dall'app, non dall'utente: {pronte})"
+            if (sito or lo_fa_jack.in_rete(sue)) and (quando := giorno_giusto.nota(sue)):
+                nota += f"\n\n(Dall'app, non dall'utente: {quando})"
+            nota += eravamo
             return [*messages[:i], {**m, "content": m["content"] + nota}, *messages[i + 1:]] if nota else messages
     return messages
 
@@ -993,7 +1043,7 @@ def primo_passo(chiesto, aperte=(), nominato: str = "", fogli: dict | None = Non
     return "Comincia da qui: pc_elementi, senza niente dentro, ti da' l'elenco di quello che c'e' nella finestra davanti, coi numeri da usare." if finestre else ""
 
 
-def richiesta(messages: list[dict], tools: list[dict] | None, aperte: list[str] = (), cartella_sua: bool = False, fogli: dict | None = None) -> tuple[list[dict], list[dict] | None]:
+def richiesta(messages: list[dict], tools: list[dict] | None, aperte: list[str] = (), cartella_sua: bool = False, fogli: dict | None = None, eravamo: str = "") -> tuple[list[dict], list[dict] | None]:
     """La stessa richiesta con davanti solo quello che serve per usare il computer. I messaggi e gli strumenti dati non si toccano: torna una copia."""
     if not tools or not messages or messages[0].get("role") != "system" or not isinstance(messages[0].get("content"), str):
         return messages, tools
@@ -1001,7 +1051,7 @@ def richiesta(messages: list[dict], tools: list[dict] | None, aperte: list[str] 
     scelti = scegli(domanda, tools, dieta.gia_in_uso(messages), cartella_sua)
     # Un allegato della chat non sta sul PC, e i file di un progetto si leggono li': quelli hanno il loro strumento.
     coi_file = not cartella_sua and not {"leggi_allegato", "leggi_file_progetto"} & {dieta._nome(t) for t in tools} and {"pc_file_leggi", "pc_file_cambia"} <= {dieta._nome(t) for t in scelti}
-    return _con_le_finestre([{**messages[0], "content": istruzioni(messages[0]["content"], domanda)}, *messages[1:]], list(aperte), coi_file, fogli), scelti
+    return _con_le_finestre([{**messages[0], "content": istruzioni(messages[0]["content"], domanda)}, *messages[1:]], list(aperte), coi_file, fogli, eravamo), scelti
 
 
 # Parole di tutti i giorni: che ci siano anche nel titolo di una finestra non vuol dire che sia quella.

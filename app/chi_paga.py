@@ -161,9 +161,20 @@ def _muove_soldi(nome: str, finestra: str, chi: str | None) -> bool:
     return any(v.match(nome) and d.search(qui) for d, v in _DOVE)
 
 
+# «Acquista online», «Compra i biglietti»: si va a scegliere il giorno e i posti, e la cassa viene dopo (uffizi.it, 28/12/2026: Jack si fermava prima di cominciare). Con una cifra, o dove si sta gia' pagando, resta un clic dell'utente.
+_VERSO_LA_BIGLIETTERIA = re.compile(r"(?i)\W*(?:acquista|compra|buy|get|book)\s+(?:online|(?:(?:i|il|un|the|your|tuoi|tuo|qui|ora|adesso|subito|now)\s+)*(?:bigliett[oi]|tickets?)(?:\s+(?:online|qui|ora|adesso|subito|now|here))?)\W*")
+_GIA_ALLA_CASSA = re.compile(r"(?i)check-?out|\bcass[ae]\b|carrell|\bcart\b|basket|warenkorb|panier|pagament|payment|riepilog|summary|\bordin[ei]\b|\borders?\b|conferm|confirm")
+
+
+def verso_la_biglietteria(nome, finestra="") -> bool:
+    return bool(_VERSO_LA_BIGLIETTERIA.fullmatch(" ".join(str(nome or "").split())[:90])) and not _GIA_ALLA_CASSA.search(str(finestra or ""))
+
+
 def _questa_paga(nome: str, finestra: str, tipo: str, chi: str | None) -> bool:
     nome = " ".join(_ALTRO_SENSO.sub(" ", nome).split())
     if not nome or len(nome) > 90:
+        return False
+    if verso_la_biglietteria(nome, finestra):
         return False
     parole = len(nome.split())
     if _stretto(nome) or _PAGA.search(nome) and (tipo not in _LINK or parole <= 5):

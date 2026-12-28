@@ -9,7 +9,7 @@ sys.path.insert(0, str(RADICE))
 os.environ.setdefault("SECRET_KEY", "t")
 import asyncio
 
-from app import ai_router, ragionamento, riassunto_chat, storage
+from app import ai_router, ragionamento, riassunto_chat, storage, verita
 
 ok = True
 def chk(n, c, extra=""):
@@ -135,6 +135,12 @@ try:
     chk("«chi sei?»: mai NVIDIA", "NVIDIA" not in esito["reply"] and "Lorenzo Cruciani" in esito["reply"], esito["reply"])
 finally:
     ai_router._chiama_con_riserve, ai_router._secondo_parere = vero_chiama, vero_parere
+
+# «Ti ho scaricato il modulo»: vero se il file e' arrivato, anche quando l'ha preso l'app aprendo la pagina (28/12/2026)
+for t, ora, vera in (("Ti ho scaricato il modulo nella cartella Download.", {"pc_browser_apri", "_scaricato"}, True), ("Il file è stato scaricato nella cartella Download.", {"_scaricato"}, True),
+                     ("Ti ho scaricato il modulo nella cartella Download.", {"pc_browser_apri"}, False), ("Ho scaricato il modulo e ho mandato la mail a Marco.", {"_scaricato"}, False),
+                     ("Ho scaricato il file e l'ho spostato nella cartella Fatture.", {"_scaricato"}, False)):
+    chk(f"«{t}» con {sorted(ora)}: {'vero' if vera else 'falso'}", (not verita._frase_fatta(t, ora)) == vera, verita._frase_fatta(t, ora))
 
 print("TUTTO OK" if ok else "QUALCOSA NON VA")
 sys.exit(0 if ok else 1)

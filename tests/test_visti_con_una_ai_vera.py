@@ -100,7 +100,10 @@ ver(lavoro_pc.parole("Quanto costa il tiramisù alla Trattoria Verdolini? Il sit
 ver(lavoro_pc.parole(None) == [] and "43" in lavoro_pc.parole(SCARPE) and "test" not in lavoro_pc.parole(SCARPE), "i numeri si', l'indirizzo no", lavoro_pc.parole(SCARPE))
 for chiesto, cosa, jack in (("Vai su trattoria-verdolini.it e prenota un tavolo per 4", "trattoria-verdolini.it", True), (SCARPE, "https://scarpe-verdolini.test", True), ("Apri il sito trattoria-verdolini.it", "trattoria-verdolini.it", False),
                             ("Apri subito.it in Chrome e cerca una bici", "https://subito.it", False), ("Apri gmail.com e cerca la mail di Conti", "https://mail.google.com", False), ("Apri il blocco note e scrivi latte", "blocco note", False),
-                            ("Fammi vedere sullo schermo quanto costa su scarpe-verdolini.it", "scarpe-verdolini.it", False)):
+                            ("Fammi vedere sullo schermo quanto costa su scarpe-verdolini.it", "scarpe-verdolini.it", True),   # 28/12/2026: «il browser ha usato il mio, non il suo»
+                            ("mostrami il sito trattoria-verdolini.it", "trattoria-verdolini.it", True), ("guidami a mettere Wikipedia in inglese", "https://en.wikipedia.org/wiki/Main_Page", True), ("mostrami trattoria-verdolini.it su Chrome", "trattoria-verdolini.it", False),
+                            ("Fammi vedere quanto costa un abbonamento a Spotify", "https://www.spotify.com/it/premium/", True), ("metti la mia playlist su Spotify", "https://open.spotify.com", False), ("vai su trattoria-verdolini.it", "trattoria-verdolini.it", False),
+                            ("apri il sito della trattoria e dimmi gli orari", "trattoria-verdolini.it", True), ("apri nel mio browser trattoria-verdolini.it e guarda gli orari", "trattoria-verdolini.it", False)):
     ver(lavoro_pc.nel_browser_di_jack(chiesto, cosa) == jack, f"{'nel browser di Jack' if jack else 'davanti all utente'}: {chiesto}")
 # quello che cerca in un sito, fra virgolette; non quello che c'e' da scrivere
 for detto, vuole in (("Su biblioteca.it prenota «La luna e i falò» a nome Mario Verdolini, tessera 40712", "La luna e i falò"), ('Quanto costa "Falco Pro" su scarpe.it?', "Falco Pro"), ("Find “The Name of the Rose” on library.org", "The Name of the Rose"),
@@ -109,7 +112,7 @@ for detto, vuole in (("Su biblioteca.it prenota «La luna e i falò» a nome Mar
     ver(lavoro_pc.cosa_vuole(detto) == vuole, f"vuole {vuole or 'non si sa'}: {str(detto)[:60]}", lavoro_pc.cosa_vuole(detto))
 # «Sì, procedi»: la richiesta e' quella di prima, ma le parole di Jack («il sito non mostra…») non sono sue
 SITO = "Vai su biblioteca-latina.test e prenota «La luna e i falò» a nome Mario Verdolini"
-for detto, prima, jack in (("Sì, procedi.", SITO, True), ("ok", SITO, True), ("Sì, procedi.", SITO + ", e mostramelo", False), ("Sì, fammelo vedere sullo schermo", SITO, False)):
+for detto, prima, jack in (("Sì, procedi.", SITO, True), ("ok", SITO, True), ("Sì, procedi.", SITO + ", e mostramelo", True), ("Sì, fammelo vedere sullo schermo", SITO, True), ("Sì, ma nel mio browser", SITO, False), ("Sì, procedi.", SITO + ", con Chrome", False)):
     st = {"user_message": detto, "detti_prima": [("user", prima), ("assistant", "Il sito non mostra un campo per la tessera, te lo faccio vedere nel tuo browser? Vuoi che proceda?")]}
     ver(lavoro_pc.nel_browser_di_jack(estranei.chiesto(st), "biblioteca-latina.test", estranei.chiesto_da_lui(st)) == jack, f"{'nel browser di Jack' if jack else 'davanti all utente'}: {prima[-24:]} / {detto}",
         (estranei.chiesto_da_lui(st),))

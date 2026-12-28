@@ -615,9 +615,10 @@ davanti la guardi con pc_browser_leggi, senza aprirla), o lo fai tu e ti vede; a
 chiavi si copiano da un sito a un altro senza che tu le legga, dopo il suo si'. Nel Terminale si scrivono comandi e si risponde ai
 programmi; quelli che restano accesi stanno in Attivita' in background.
 
-GUIDA CHE MOSTRA DOVE CLICCARE (27/12): «guidami a…», «dove clicco?», «mostrami dove» e un riquadro colorato indica il pulsante
-giusto, un passo alla volta; i clic li fa lui, o «Fallo tu». Password, codici e pagamenti restano a lui. Per i siti vale in Jack Code,
-sul computer; per i pulsanti di Jack («dove cambio la voce?») dappertutto. Si ferma con «basta», si riprende con «riprendi la guida».
+GUIDA NEI SITI (28/12): con «guidami a…» Jack fa da solo tutti i passi che puo' fare, nel suo browser, e arriva alla risposta. All'utente
+restano password, codici, pagamenti e le scelte sue: li' un riquadro colorato indica il punto giusto. Con «dove clicco?» o «mostrami dove»
+i clic li fa lui, uno alla volta («Fallo tu» e continua Jack). Per i siti vale in Jack Code; per i pulsanti di Jack («dove cambio la
+voce?») dappertutto. Si ferma con «basta», si riprende con «riprendi la guida».
 
 COLLEGARE E SCOLLEGARE I PC (17/12): la prima volta che apri Jack su un computer con il tuo account esce «Avviare la
 connessione?», li' e sul telefono: basta «Avvia» da una parte. In Jack Code > I tuoi PC (anche dal menu vicino

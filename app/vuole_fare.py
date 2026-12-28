@@ -316,6 +316,14 @@ def _davanti(quale: str, frase: str) -> bool:
     return not any(_quale(p) for p in re.split(r"[,;]| (?:e|ed|poi) ", frase)[1:] if p.strip())
 
 
+# «Guidami a trovare un volo da Bologna a Parigi», «guidami su Booking a trovare un hotel»: vuole trovare, e sul computer non c'e' niente da cambiare (28/12/2026).
+_GUIDAMI_A_TROVARE = re.compile(r"(?i)^(\W*)(?:guid|accompagn|aiut|port)(?:ami|aci)\b(?:\s+(?:su|sul|sulla|in|nel|nella)\s+(?:sito\s+(?:di\s+|del\s+)?)?[^\s,]{1,60})?,?\s+ad?\s+(?:trovar|cercar|veder|guardar|scoprir|saper|capir|legger|confrontar)\w{0,5}\b")
+
+
+def senza_guidami(chiesto):
+    return _GUIDAMI_A_TROVARE.sub(r"\1trovami", chiesto, count=1) if isinstance(chiesto, str) else chiesto
+
+
 def fare(chiesto, anche_davanti: bool = True) -> str:
     """La frase che chiede di fare qualcosa. "" = nessuna. anche_davanti: conta anche «portami davanti il gestionale», che non cambia niente."""
     if not isinstance(chiesto, str):

@@ -12,7 +12,7 @@ import re
 import unicodedata
 
 from . import parole_pc
-from .chi_paga import IL_BROWSER_DI_JACK, NON_PAGO, dice_di_pagare, domanda_di_soldi, e_un_browser, paga  # noqa: F401
+from .chi_paga import IL_BROWSER_DI_JACK, NON_PAGO, dice_di_pagare, domanda_di_soldi, e_un_browser, paga, verso_la_biglietteria  # noqa: F401
 
 # ------------------------------------------------------------------ i programmi da cui si comanda il PC
 

@@ -34,6 +34,13 @@ from . import azioni_pc, citazioni, conoscenti, emergenze, formato, misura, pc_v
 _CHIEDE_CHIAMATA = re.compile(r"\b(?:chiamami|richiamami|svegliami|telefonami|fammi uno squillo)\b", re.IGNORECASE)
 from . import elimina_chat
 from . import disegni_chat  # i disegni in Paint: la qualita' che vuole l'utente e la proposta di salvarli
+from . import fino_ai_risultati  # ha scritto nella casella giusta: la voce dell'elenco e il pulsante «Cerca» li preme l'app
+from . import cerca_bene  # «una bici usata a Milano sotto i 200 euro»: i risultati gia' filtrati, e nella casella solo «bici»
+from . import dove_eravamo  # «sì» dopo «vuoi che lo installi?»: quello che Jack ha appena fatto sul PC, e il file scaricato
+from . import orari_letti  # «Dune: 14:10, 16:30», e quegli orari non li aveva letti nessuno
+from . import classi_lette  # «classe E», e nella pagina la classe non c'era
+from . import giorno_giusto  # «domani, lunedì 29 dicembre» era un martedì, e gli orari erano quelli del lunedì
+from . import lo_fa_jack  # «premi tu Domani», «cercalo su Google», «vuoi che lo apra io?»: quello che puo' fare Jack lo fa Jack
 from . import dove_disegnare  # «in GIMP», «su Krita», «sulla lavagna»: in quale programma va fatto il disegno
 from . import dove_rompe  # i file in cui un programma si e' rotto, letti insieme alle sue scritte
 from . import cerca_nel_sito  # la cosa che vuole non e' in questa pagina, e il sito ha la sua casella: la cerca l'app
@@ -1900,7 +1907,7 @@ async def _chiama_con_riserve(messages: list[dict], model: str, tools: list[dict
     corretto = "" if _DI_SERVIZIO.get() else quello_scartato.dei_messaggi(messages)
     if tools and (lavoro := _LAVORO_PC.get()):
         # A tutte le AI, anche a quella a pagamento: qui strumenti e istruzioni restano uguali per tutto il lavoro, e sono un terzo di prima.
-        messages, tools = lavoro_pc.richiesta(messages, tools, lavoro["finestre"], lavoro["cartella_sua"], lavoro.get("fogli"))
+        messages, tools = lavoro_pc.richiesta(messages, tools, lavoro["finestre"], lavoro["cartella_sua"], lavoro.get("fogli"), lavoro.get("eravamo") or "")
     elif tools and _A_DIETA.get() and model not in (MODELLO_CLAUDE, MODELLO_CLAUDE_VELOCE):
         # Il modello a pagamento ha la sua (_per_chi_paga): puo' rileggere a un decimo del prezzo istruzioni e strumenti sempre uguali.
         messages, tools = dieta.richiesta(messages, tools, _su_jack(_testo_utente(messages, 1)), _BASTA_SCRIVERE.get(), _UNA_DOMANDA.get())
@@ -3260,6 +3267,7 @@ async def chat_completion(
         return await guida_chat.nel_posto(posto, chiesto, prefs, vocale, username, conv_id_corrente, bool(luogo_pc or progetto_codice), bool(luogo_pc))
     # «Dove clicco?», «guidami a cambiare la password su Netflix»: in Jack Code glielo si fa vedere nella pagina vera (guida_chat.py, 27/12/2026). Se invece vuole una
     # spiegazione («come si fa a…»), da qui in poi si risponde come in una chat normale: cercando sul web, e senza toccare il suo computer.
+    cerca_bene.ADESSO.set(datetime.now(promemoria.fuso_da_preferenze(prefs)).replace(tzinfo=None))
     guidata = guida_chat.Esito()
     if (luogo_pc or progetto_codice) and domanda is None and not (image_data_url or video_frames or vocale or ripresa or _IN_LAVORO.get() or _MANO.get()):
         guidata = await guida_chat.rispondi(chiesto, history, username, conv_id_corrente, luogo_pc, prefs, permessi_code.valido(modo_code), _questa_chat(conv_id_corrente, titolo_chat, chiesto, conv_protetta))
@@ -3846,6 +3854,8 @@ async def chat_completion(
             MAX_GIRI_CODICE if progetto_codice else (MAX_GIRI_PROFONDO if profonda else MAX_GIRI_RICERCA))),
     }
     estranei.inizio(stato, immagini=bool(image_data_url or video_frames or del_progetto.get("dai_file")), lavoro=bool(_IN_LAVORO.get() or _MANO.get()))
+    if isinstance(user_message, str) and len(user_message) < 90 and (tutta := " ".join(lo_fa_jack.le_sue_parole(stato).split())):   # «Obiettivo: fai tu»: e all'AI sembrava di non avere niente da fare (28/12/2026)
+        stato["quaderno"].obiettivo = tutta
     if guidata.di_altri:   # quello che c'e' scritto nella pagina che gli si faceva vedere l'ha scritto il sito
         stato.setdefault("di_altri", []).append((-1, estranei.ripulito(guidata.di_altri)))
     if luogo_pc and not vocale and (nota := veglia.accanto(chiesto, bool(luogo_pc.get("telefono")), _evento)):
@@ -3861,12 +3871,13 @@ async def chat_completion(
     # Sul PC, in Jack Code e nei lavori lunghi gli strumenti servono quasi tutti, e a voce le istruzioni sono gia' corte.
     _A_DIETA.set(dieta.ACCESA and not (vocale or luogo_pc or progetto_codice or _IN_LAVORO.get() or _MANO.get()))
     _PER_CHI_PAGA.set(_forza(valutazione, profonda))
+    da_li = guida_chat.continua(stato, guidata)
     _LAVORO_PC.set(await _lavoro_sul_pc(stato, history) if dieta.ACCESA and (luogo_pc or progetto_codice) and not (vocale or _IN_LAVORO.get() or _MANO.get()) else None)
     stato["sul_pc"] = _LAVORO_PC.get() is not None
     if stato["sul_pc"] and stato["modo"] != "piano":   # un lavoro lungo si fa una tappa alla volta (tappe.py)
         if ripresa:
             tappe.riparti(stato, ripresa, chiesto)
-        elif quali := tappe.dividi(chiesto):
+        elif not stato.get("guidata") and (quali := tappe.dividi(chiesto)):
             tappe.comincia(stato, chiesto, quali)
         if tappe.attive(stato):
             await _apri_tappa(stato)
@@ -3894,8 +3905,8 @@ async def chat_completion(
     for q, trovato in sul_mercato:
         await _metti_la_ricerca(stato, q, trovato)
 
-    svegliato = veglia.primo_passo(chiesto) if tools and luogo_pc and not vocale and "programma_acceso" in stato["nomi_attivi"] else None   # le scritte del programma che l'ha svegliato
-    guarda, legge = (svegliato or al_posto_suo.primo_sguardo(stato), None if svegliato else documento_detto.subito(stato)) if tools else (None, None)
+    svegliato = da_li or (veglia.primo_passo(chiesto) if tools and luogo_pc and not vocale and "programma_acceso" in stato["nomi_attivi"] else None) or (dove_eravamo.primo_passo(stato) or cerca_bene.primo_passo(stato) if tools else None)   # le scritte del programma che l'ha svegliato, o la pagina dov'e' arrivata la guida
+    guarda, legge = (svegliato or al_posto_suo.primo_sguardo(stato), None if svegliato else documento_detto.subito(stato)) if tools and (da_li or not stato.get("guidata")) else (None, None)
     nominati = [("leggi_file", {"percorso": p}) for p in dove_rompe.detti(chiesto, della_cartella)] if tools and luogo_pc and not (guarda or legge or vocale) and "leggi_file" in stato["nomi_attivi"] else []   # «è nel programma del noleggio, quello aperto»: il primo sguardo lo da' l'app, e l'AI comincia con l'elenco davanti
     if legge and not (guarda and guarda[0] == legge[0]):   # «le guide stanno in guide gennaio.docx, mettile nel programma»: tutti e due, prima il documento (26/12/2026)
         guarda, legge = legge, guarda
@@ -3951,12 +3962,14 @@ async def chat_completion(
         rotta = _chiamata_rotta(stato, msg)
         file_mai_fatto = "" if rotta else file_di_code.manca(stato, msg.get("content"))
         passo = rotta or _annuncia_e_si_ferma(stato, msg.get("content")) or _mandato_a_parole(stato, msg.get("content"))
-        nota_prima = (file_mai_fatto if file_mai_fatto else file_di_code.a_parole(stato) or _NON_L_HAI_FATTO if _fatto_a_parole(stato, msg.get("content")) else
+        nota_prima = (file_mai_fatto if file_mai_fatto else file_di_code.a_parole(stato) or lo_fa_jack.manca(stato, msg.get("content")) or _NON_L_HAI_FATTO if _fatto_a_parole(stato, msg.get("content")) else   # «non posso guardare sul sito, vai tu»: prima di tutto ci va lui (28/12/2026)
                       _NON_L_HAI_LETTO if _file_a_memoria(stato, msg.get("content")) else
                       _senza_guardare(stato, msg.get("content")) or
                       passo or _solo_a_parole(stato, msg.get("content")) or _azione_inventata(stato, msg.get("content"))
                       or _comando_ignorato(stato, msg.get("content")) or _gesti_a_parole(stato, msg.get("content")) or non_sa
-                      or fine_lavoro.manca(stato, msg.get("content")))   # «e' attiva», «guardalo nelle Impostazioni», detto subito e senza toccare niente: gli stessi controlli di fine lavoro
+                      or fine_lavoro.manca(stato, msg.get("content"))   # «e' attiva», «guardalo nelle Impostazioni», detto subito e senza toccare niente: gli stessi controlli di fine lavoro
+                      or lo_fa_jack.manca(stato, msg.get("content"))   # «vai su wikipedia.org e clicca sulla lingua», senza aver aperto niente
+                      or giorno_giusto.manca(stato, msg.get("content")))
     spinte, prima_delle_spinte = 0, len(messages)
     while nota_prima and spinte < 2:
         # Dice di aver letto o fatto qualcosa senza aver usato uno strumento, o promette di farlo e si ferma: si
@@ -3971,7 +3984,7 @@ async def chat_completion(
         if msg.get("content") and (spinte == 1 or not stato["sul_pc"]):
             messages.append({"role": "assistant", "content": msg["content"]})
         primo = lavoro_pc.primo_passo(estranei.chiesto(stato), stato.get("aperte_adesso") or stato.get("aperte_prima") or (), stato.get("programma_nominato") or "", stato.get("fogli_visti")) if stato["sul_pc"] else ""   # gli si da' in mano la prima chiamata, gia' scritta
-        if primo and (fai := al_posto_suo.chiamata(stato, primo)):   # il primo passo e' uno sguardo, e si sa quale: invece di richiederglielo lo fa l'app
+        if primo and (fai := al_posto_suo.chiamata(stato, primo)) or stato.get("lo_fa_jack") and (fai := al_posto_suo.chiamata(stato, nota_prima)):   # il primo passo e' uno sguardo, e si sa quale: invece di richiederglielo lo fa l'app
             if messages[-1].get("role") == "assistant":
                 messages.pop()
             msg, stato["nota_dopo"] = al_posto_suo.messaggio(stato, fai), al_posto_suo.FATTO_DALL_APP
@@ -3989,7 +4002,7 @@ async def chat_completion(
                                                        or _comando_ignorato(stato, msg.get("content"), di_nuovo=True)
                                                        or _gesti_a_parole(stato, msg.get("content"), di_nuovo=True)
                                                        # «Hai ragione, non l'avevo fatto. Vuoi che proceda?»: l'ha gia' chiesto (24/12/2026)
-                                                       or ((_mandato_a_parole(stato, msg.get("content")) or fine_lavoro.manca(stato, msg.get("content"))) if spinte < 2 else ""))
+                                                       or ((_mandato_a_parole(stato, msg.get("content")) or fine_lavoro.manca(stato, msg.get("content")) or lo_fa_jack.manca(stato, msg.get("content"))) if spinte < 2 else ""))
     stato["scritto_dall_ai"] = msg.get("content")   # se resta solo «Non l'ho fatto», la nota va nella lingua in cui rispondeva lei
     if not msg.get("tool_calls") and file_di_code.solo_scuse(stato, msg.get("content")):
         _evento("reset")
@@ -4065,6 +4078,7 @@ MODELLO_FORTE = MODELLI_ALTERNATIVI[0]
 
 
 def _commento(stato: dict, msg: dict) -> None:
+    lo_fa_jack.tieni(stato, msg.get("content"), intanto=True)
     testo = " ".join((msg.get("content") or "").split())
     if testo and not ragionamento.e_segnale(testo):
         _passo(stato, testo if len(testo) <= 220 else testo[:219] + "…")
@@ -4544,7 +4558,12 @@ async def _prosegui(stato: dict) -> dict:
             if gruppo:
                 await _esegui_mani(stato, gruppo)
                 continue
-            if quaderno and quaderno.gia_fallito(nome, argomenti):
+            ripete = bool(quaderno and quaderno.gia_fallito(nome, argomenti))
+            if ripete and (leggi := fino_ai_risultati.rileggi(stato, nome, argomenti)):   # al suo posto l'app legge la pagina che ha davanti: cosi' ha qualcosa di nuovo in mano
+                passi_pc.segna_fila(stato, nome, argomenti, ragionamento.NON_RIPETERE)
+                nome, argomenti = "pc_browser_leggi", leggi
+                call = {"id": call["id"], "type": "function", "function": {"name": nome, "arguments": json.dumps(leggi, ensure_ascii=False)}}
+            elif ripete:
                 # Lo stesso identico tentativo gia' fallito: non si rifa', si chiede un'altra strada.
                 messages.append({"role": "tool", "tool_call_id": call["id"], "content": ragionamento.NON_RIPETERE})
                 quaderno.errori_di_fila += 1
@@ -4563,6 +4582,8 @@ async def _prosegui(stato: dict) -> dict:
                                      "content": f"Errore: lo strumento non e' riuscito ({type(exc).__name__}). "
                                                 "Controlla gli argomenti (testi e numeri semplici) o prova un'altra strada."})
             esito = next((m.get("content") or "" for m in messages[gia:] if m.get("role") == "tool" and m.get("tool_call_id") == call["id"]), "")
+            if ripete and isinstance(esito, str) and (sua := next((m for m in messages[gia:] if m.get("role") == "tool" and m.get("tool_call_id") == call["id"]), None)):
+                sua["content"] = f"{ragionamento.NON_RIPETERE}\n\nLa pagina che hai davanti l'ha appena letta l'app: parti da qui.\n{esito}"
             passi_pc.segna_fila(stato, nome, argomenti, esito)
             if quaderno and nome != dieta.ALTRI:  # non e' un'azione: non finisce nel registro di cosa ha fatto Jack
                 motivo = quaderno.registra(nome, argomenti, esito, "")
@@ -4632,7 +4653,7 @@ async def _prosegui(stato: dict) -> dict:
             un_file_per_riga.riletta(stato, await _cartella_adesso(stato, li))
         passo = (_chiamata_rotta(stato, msg) or file_di_code.manca(stato, msg.get("content"))
                  or _annuncia_e_si_ferma(stato, msg.get("content")) or _lasciato_a_meta(stato, msg.get("content"))
-                 or _mandato_a_parole(stato, msg.get("content")) or controllo_finale.rinnega(stato, msg.get("content")) or fine_lavoro.manca(stato, msg.get("content"))
+                 or _mandato_a_parole(stato, msg.get("content")) or controllo_finale.rinnega(stato, msg.get("content")) or lo_fa_jack.da_leggere(stato, msg.get("content")) or orari_letti.manca(stato, msg.get("content")) or classi_lette.manca(stato, msg.get("content")) or fine_lavoro.manca(stato, msg.get("content")) or lo_fa_jack.manca(stato, msg.get("content")) or giorno_giusto.manca(stato, msg.get("content"))
                  or _azione_inventata(stato, msg.get("content")) or fine_lavoro.per_ultimo(stato, msg.get("content")) or mai_cominciato.annuncera(stato, msg.get("content")) or await _secondo_sguardo(stato, msg.get("content")) if usa_tools else "")
         if passo and tappe.attive(stato) and not stato["quaderno"].passi:   # una tappa non ancora cominciata: due spinte in tutto, e si dice da dove partire
             stato["tappa_a_vuoto"] = stato.get("tappa_a_vuoto", 0) + 1
@@ -5307,6 +5328,8 @@ async def _esegui_sistema(stato: dict, nome: str, argomenti: dict) -> str:
             return "Errore: comando vuoto."
         if len(comando) > _COMANDO_MAX:
             return _COMANDO_TROPPO_LUNGO
+        if fermo := lavoro_pc.il_suo_browser(estranei.chiesto_da_lui(stato), nome, argomenti):
+            return fermo
         programma, con_che = programmi.da_comando(comando)
         if programma and not con_che:   # si apre come lo aprirebbe una persona, e si vede che cosa c'e' dentro
             return await _esegui_schermo(stato, "pc_apri", {"pc": argomenti.get("pc"), "cosa": programma, "spiegazione": argomenti.get("perche") or ""})
@@ -7116,7 +7139,7 @@ def _schermo_sottinteso(stato: dict, modo: str) -> bool:
     cornice e il modo di fermarlo ci sono sempre."""
     # La domanda scritta dall'utente, mai il testo di un allegato: quello non da' permessi.
     chiesto = stato["richiesta_intera"] if stato.get("richiesta_intera") else stato.get("chiesto") if stato.get("chiesto") is not None else stato.get("user_message")
-    return modo == "auto" and bool(stato.get("chieste_pc") or stato.get("programma_nominato") or _PARLA_DEL_PC.search(str(chiesto or "")) or lavoro_pc.e_uso(chiesto)
+    return modo == "auto" and bool(stato.get("chieste_pc") or stato.get("programma_nominato") or _PARLA_DEL_PC.search(str(chiesto or "")) or lavoro_pc.e_uso(chiesto) or lo_fa_jack.sul_web(chiesto) or cerca_bene.da_dove(chiesto) or cerca_bene.seguito(stato)[1] or stato.get("scarica_subito") or dove_eravamo.nel_browser(stato)
                                    or lavoro_pc.e_uso(dopo_la_domanda.aspettava(stato)))   # «Paolo, quello dell'interno 11»: risponde a Jack, e il lavoro e' quello che gli aveva chiesto
 
 
@@ -7127,7 +7150,8 @@ async def _lavoro_sul_pc(stato: dict, history: list[dict]) -> dict | None:
     if not isinstance(chiesto, str) or ultime_novita.di_jack(chiesto):
         return None
     storia = [str(m["content"]) for m in history[-8:] if m.get("role") == "user" and isinstance(m.get("content"), str)]
-    usa = (lavoro_pc.e_uso(chiesto, storia, sue_cose=da_un_file.sul_computer(stato)) or lavoro_pc.e_uso(dopo_la_domanda.aspettava(stato))) and not (stato.get("con_allegati") and lavoro_pc.solo_un_documento(chiesto))
+    da_solo = bool(stato.get("luogo_pc")) and (stato.get("modo") or permessi_code.PREDEFINITO) in ("auto", "ignora") and (cerca_bene.da_dove(chiesto) or cerca_bene.seguito(stato)[1])   # «trovami un treno da Bologna a Rimini», e poi «dopo le 8»: i risultati veri, se non deve chiedere il permesso
+    usa = bool(stato.get("guidata")) or bool(stato.get("luogo_pc")) and dove_eravamo.nel_browser(stato) or lo_fa_jack.sul_web(chiesto) or bool(da_solo) or (lavoro_pc.e_uso(chiesto, storia, sue_cose=da_un_file.sul_computer(stato)) or lavoro_pc.e_uso(dopo_la_domanda.aspettava(stato))) and not (stato.get("con_allegati") and lavoro_pc.solo_un_documento(chiesto))
     nomi = [] if usa else lavoro_pc.forse_programmi(chiesto, storia)   # «nella Rubrica Facile segna che…»: se e' un programma di quel PC lo sa il PC
     if not usa and not nomi:
         return None
@@ -7146,7 +7170,7 @@ async def _lavoro_sul_pc(stato: dict, history: list[dict]) -> dict | None:
         await _al_via(stato, pc, attesa=4)
     if pc:
         await _fogli_nominati(stato, pc, chiesto)
-    return {"finestre": stato.pop("finestre_inizio", None) or [], "cartella_sua": bool(luogo) and luogo.get("tipo") not in ("sessione", "progetto"), "fogli": stato.get("fogli_visti")}
+    return {"finestre": stato.pop("finestre_inizio", None) or [], "cartella_sua": bool(luogo) and luogo.get("tipo") not in ("sessione", "progetto"), "fogli": stato.get("fogli_visti"), **({"eravamo": eravamo} if (eravamo := dove_eravamo.nota(stato)) else {})}
 
 
 async def _fogli_nominati(stato: dict, pc_id: str, chiesto: str) -> None:
@@ -7222,6 +7246,29 @@ async def _chiudi_sul_pc(stato: dict, pc: dict, argomenti: dict) -> str:
     return str(esito.get("testo") or "Comando arrivato al PC, che non ha detto altro: se conta, controlla.")
 
 
+async def _permesso_schermo(stato: dict, pc: dict, modo: str, perche: str = "", sottinteso: bool = False) -> bool:
+    """Schermo, mouse e browser di quel PC, con la modalita' scelta: chiesto una volta per richiesta, e mai se chiederlo era gia' il permesso (_schermo_sottinteso). Falso = ha detto di no."""
+    usati = stato.setdefault("schermo_ok", set())
+    if pc["id"] in usati:
+        return True
+    luogo, utente, chat = stato.get("luogo_pc") or {}, stato["username"], stato.get("conv_id") or ""
+    if sottinteso or _schermo_sottinteso(stato, modo):
+        await collegamento_pc.consenti(utente, chat + "#schermo" if chat else "")
+    elif permessi_code.decidi(modo, "schermo") == "chiedi":
+        permesso = await collegamento_pc.chiedi_consenso(utente, chat + "#schermo", lambda d: _evento("consenso", d), {
+            "tipo": "schermo", "pc": pc["nome"], "cartella": luogo.get("cartella", "") if luogo.get("pc") == pc["id"] else "", "comando": "", "modo": modo,
+            "sistema": str(pc.get("sistema") or ""),  # cornice ed Esc ci sono solo su Windows
+            "perche": " ".join(str(perche or stato.get("user_message") or "").split())[:300],
+        })
+        if not permesso:
+            stato["detto_no"] = True
+            return False
+    usati.add(pc["id"])
+    await _al_via(stato, pc["id"], attesa=15)
+    _usa_schermo(stato, pc["id"])
+    return True
+
+
 async def _esegui_schermo(stato: dict, nome: str, argomenti: dict) -> str:
     """Jack usa schermo, mouse e tastiera di un PC dell'utente (con la modalita' di autorizzazione scelta)."""
     pc = _pc_scelto(stato, argomenti.get("pc"))
@@ -7245,23 +7292,9 @@ async def _esegui_schermo(stato: dict, nome: str, argomenti: dict) -> str:
         return permessi_code.motivo_blocco(modo, "normale")
     if al_posto and (vecchio := _troppo_vecchio(pc)):
         return vecchio + " Intanto si affiancano coi tasti: pc_finestre con porta_davanti, poi win+sinistra o win+destra."
-    usati = stato.setdefault("schermo_ok", set())
-    if pc["id"] not in usati:
-        if _schermo_sottinteso(stato, modo):
-            await collegamento_pc.consenti(utente, chat + "#schermo" if chat else "")
-        elif permessi_code.decidi(modo, "schermo") == "chiedi":
-            permesso = await collegamento_pc.chiedi_consenso(utente, chat + "#schermo", lambda d: _evento("consenso", d), {
-                "tipo": "schermo", "pc": pc_nome, "cartella": cartella, "comando": "", "modo": modo,
-                "sistema": str(pc.get("sistema") or ""),  # cornice ed Esc ci sono solo su Windows
-                "perche": " ".join(str(argomenti.get("spiegazione") or stato.get("user_message") or "").split())[:300],
-            })
-            if not permesso:
-                stato["detto_no"] = True
-                return ("L'utente NON ha dato il permesso di usare lo schermo: non riprovare; chiedi in chat come vuole "
-                        "procedere (puoi lavorare sui file e coi comandi).")
-        usati.add(pc["id"])
-        await _al_via(stato, pc["id"], attesa=15)
-        _usa_schermo(stato, pc["id"])
+    if not await _permesso_schermo(stato, pc, modo, str(argomenti.get("spiegazione") or "")):
+        return ("L'utente NON ha dato il permesso di usare lo schermo: non riprovare; chiedi in chat come vuole "
+                "procedere (puoi lavorare sui file e coi comandi).")
     if nome == per_ognuno.NOME:
         return await per_ognuno.esegui(stato, argomenti, _esegui_schermo, lambda n, a: _passo(stato, _etichetta_passo(n, a)))
     if nome == passi_pc.NOME:
@@ -7490,12 +7523,14 @@ def _dritto_al_sito(stato: dict, pc: dict, nome: str, argomenti: dict) -> str:
     if (nome not in _SCHERMO_LEGGE and nome != "pc_apri") or argomenti.get("serie") or stato.get("browser_dove") or stato.get("dritto") or versione.isdigit() and int(versione) < 8:
         return ""
     stato["dritto"] = True
-    return lavoro_pc.sito_chiesto(estranei.chiesto_da_lui(stato))
+    chiesto = estranei.chiesto_da_lui(stato)
+    return lavoro_pc.sito_chiesto(chiesto) or cerca_bene.da_dove(chiesto) or lo_fa_jack.da_guardare(chiesto)
 
 
 async def _cerca_nel_sito(stato: dict, pc: dict, nome: str, argomenti: dict, modo: str, esito: str) -> str:
-    """La cosa che vuole l'utente non e' in questa pagina, e il sito ha la sua ricerca: ci pensa l'app (cerca_nel_sito.py)."""
-    return await cerca_nel_sito.fai(stato, nome, argomenti, esito, lambda n, a: _esegui_browser(stato, pc, n, a, modo))
+    """La cosa che vuole l'utente non e' in questa pagina, e il sito ha la sua ricerca: ci pensa l'app (cerca_nel_sito.py). Se ha scritto e la pagina e' rimasta com'era, anche (fino_ai_risultati.py)."""
+    usa = lambda n, a: _esegui_browser(stato, pc, n, a, modo)  # noqa: E731
+    return await cerca_nel_sito.fai(stato, nome, argomenti, await fino_ai_risultati.dopo(stato, nome, argomenti, esito, usa), usa)
 
 
 async def _apri_il_sito(stato: dict, pc: dict, argomenti: dict, modo: str) -> str:
@@ -7522,20 +7557,37 @@ def _fai_vedere(stato: dict, pc: dict, nome: str, argomenti: dict) -> None:
                                       "vivo": collegamento_pc.sa_mostrarsi(pc)}, ensure_ascii=False))
 
 
+async def _o_altrove(stato: dict, pc: dict, nome: str, argomenti: dict, esito: str, modo) -> str:
+    """Quello che ha risposto il browser; se il sito non fa entrare Jack e la stessa ricerca c'e' altrove, quella, gia' aperta e letta."""
+    detto = lo_fa_jack.muro(stato, nome, esito)
+    if detto == esito or not stato.get("dritto_pronto"):
+        return detto
+    altrove = await cerca_bene.altrove_subito(stato, stato.get("chiuso_adesso") or "", argomenti.get("mano"), lambda n, a: _esegui_browser(stato, pc, n, a, modo))
+    return detto if not altrove or altrove.startswith(("Errore", "NON ")) else lo_fa_jack.muro(stato, "pc_browser_apri", altrove)
+
+
 async def _un_gesto(stato: dict, pc: dict, nome: str, argomenti: dict, modo: str) -> str:
     utente, chat, pc_nome = stato["username"], stato.get("conv_id") or "", pc["nome"]
     if nome in estranei.SUL_PC and (fermo := await _ordine_di_altri(stato, nome, argomenti)):  # qui: vale anche in una fila di gesti
         return fermo
     if nome == "pc_browser_apri" and not argomenti.get("serie"):   # «apri kenzia», col sito che ha detto l'utente gia' aperto: si cerca li', non su internet
-        return await cerca_nel_sito.invece(stato, argomenti, lambda n, a: _esegui_browser(stato, pc, n, a, modo)) or await _apri_il_sito(stato, pc, argomenti, modo)
+        if preso := await lo_fa_jack.scarica(stato, argomenti, lambda n, a: _esegui_browser(stato, pc, n, a, modo)):
+            return preso
+        if trovati := await cerca_bene.risultati(stato, argomenti, lambda n, a: _esegui_browser(stato, pc, n, a, modo)):
+            return await _o_altrove(stato, pc, nome, argomenti, trovati, modo)
+        return lo_fa_jack.gia_murato(stato, nome, argomenti) or await _o_altrove(stato, pc, nome, argomenti, await cerca_nel_sito.invece(stato, argomenti, lambda n, a: _esegui_browser(stato, pc, n, a, modo)) or await _apri_il_sito(stato, pc, argomenti, modo), modo)
     if nome in _NOMI_BROWSER:
-        return await _cerca_nel_sito(stato, pc, nome, argomenti, modo, await _esegui_browser(stato, pc, nome, argomenti, modo))
-    if fermo := lavoro_pc.resta_nel_browser(stato, nome, estranei.chiesto_da_lui(stato), argomenti.get("cosa") or argomenti.get("finestra") or argomenti.get("dove")):
+        detti, argomenti = argomenti, cerca_bene.da_scrivere(stato, nome, argomenti)
+        return fino_ai_risultati.fermo(stato, nome, argomenti) or await _o_altrove(stato, pc, nome, argomenti, cerca_bene.con_la_nota(detti, argomenti, await _cerca_nel_sito(stato, pc, nome, argomenti, modo, await _esegui_browser(stato, pc, nome, argomenti, modo))), modo)
+    da_lui = estranei.chiesto_da_lui(stato)
+    if fermo := lavoro_pc.resta_nel_browser(stato, nome, da_lui, argomenti.get("cosa") or argomenti.get("finestra") or argomenti.get("dove"), lo_fa_jack.in_rete(da_lui)):
         return fermo
     if (cerca := _dritto_al_sito(stato, pc, nome, argomenti)):
         aperto = await _apri_il_sito(stato, pc, {"url": cerca, "mano": 1, "spiegazione": "Apro il sito"}, modo)
         if not aperto.startswith("Errore"):
             return aperto
+    if fermo := lavoro_pc.il_suo_browser(da_lui, nome, argomenti):
+        return fermo
     if nome != "pc_apri":
         _fai_vedere(stato, pc, nome, argomenti)
     if nome in ("pc_finestra_leggi", "pc_finestra_usa"):
@@ -7561,7 +7613,7 @@ async def _un_gesto(stato: dict, pc: dict, nome: str, argomenti: dict, modo: str
             estranei.chiesto(stato), cosa, estranei.chiesto_da_lui(stato)):   # dopo un «si', procedi» conta quello che aveva chiesto prima
         aperto = await _esegui_browser(stato, pc, "pc_browser_apri", {"url": cosa, "mano": 1, "spiegazione": argomenti.get("spiegazione") or ""}, modo)
         return aperto if aperto.startswith(("Errore", "FERMATO")) else ("Aperto nel browser di Jack, dove si lavora dentro la pagina senza mouse: vai avanti con pc_browser_clicca, "
-                                                                        "pc_browser_scrivi e pc_passi (dove = browser).\n" + await _cerca_nel_sito(stato, pc, "pc_browser_apri", argomenti, modo, aperto))
+                                                                        "pc_browser_scrivi e pc_passi (dove = browser).\n" + lo_fa_jack.muro(stato, "pc_browser_apri", await _cerca_nel_sito(stato, pc, "pc_browser_apri", argomenti, modo, aperto)))
     _fai_vedere(stato, pc, nome, argomenti)
     if nome in ("pc_clicca", "pc_trascina") and stato.get("comincia") and not stato.get("punti_visti") and not lavoro_pc.punto_detto(argomenti, estranei.chiesto(stato)):
         return lavoro_pc.ALLA_CIECA
@@ -7924,6 +7976,8 @@ async def _esegui_browser(stato: dict, pc: dict, nome: str, argomenti: dict, mod
     if versione.isdigit() and int(versione) < 8:
         return (f"Jack su {pc['nome']} e' una versione vecchia, senza il browser di Jack: usa pc_apri e gli altri "
                 "strumenti dello schermo, e di' all'utente che riaprendo Jack per Windows si aggiorna.")
+    if nome == "pc_browser_leggi" and (letta := stato.pop("letta_dalla_guida", "")):   # ci e' arrivato da solo, e l'ha appena letta tutta (guida_chat.leggi_tutto)
+        return letta
     elemento = _TIPO_ELEMENTO.sub("", str(argomenti.get("nome") or ""))
     if nome == "pc_browser_apri":
         argomenti = {**argomenti, "url": elenco_visto.indirizzo(argomenti.get("url") or argomenti.get("cosa"), estranei.intera(stato))}
@@ -8031,6 +8085,8 @@ async def _esegui_browser(stato: dict, pc: dict, nome: str, argomenti: dict, mod
     testo = str(esito.get("testo") or "Comando arrivato al PC, che non ha detto altro: se conta, controlla.")
     if esito.get("pdf"):
         testo = await asyncio.to_thread(_pdf_della_pagina, str(esito["pdf"]), testo, argomenti)
+    elif nome == "pc_browser_leggi" and a.get("cerca") and "), dove si parla di «" in testo[:600] and _troppo_vecchio(pc, 26):
+        testo = await _letta_piu_larga(stato, pc, argomenti, testo)
     dove = re.search(r"\(https?://([^/\s)]+)", testo)
     if dove:
         siti[chi] = dove[1].removeprefix("www.")[:80]
@@ -8070,6 +8126,22 @@ async def _esegui_browser(stato: dict, pc: dict, nome: str, argomenti: dict, mod
     elif a_vuoto:
         testo = "SENZA EFFETTO. " + testo  # cosi' nel quaderno conta come non riuscito, e Jack non puo' dirlo fatto
     return che_colonna.nomi_accanto(testo)
+
+
+async def _letta_piu_larga(stato: dict, pc: dict, argomenti: dict, letta: str) -> str:
+    """I programmi per il computer di prima tagliano la pagina a due righe dalla parola cercata («Ingredienti», e degli ingredienti niente): la si chiede intera e la si taglia qui, come fanno quelli nuovi."""
+    testa, pezzi = "", []
+    for parte in range(1, 5):
+        r = await _chiedi_schermo(stato, pc["id"], "browser_leggi", {"mano": argomenti.get("mano") or 1, **({"parte": parte} if parte > 1 else {})})
+        if not r.get("ok") or r.get("pdf"):
+            return letta
+        prima, _, corpo = str(r.get("testo") or "").partition("\n")
+        testa, ancora = testa or prima, re.search(r"\n… \(parte \d+ di \d+: ", corpo)
+        pezzi.append(corpo[:ancora.start()] if ancora else corpo)
+        if not ancora:
+            break
+    larga = pc_pagina.pezzo("".join(pezzi), testa, str(argomenti.get("cerca") or ""))
+    return larga if ", dove si parla di «" in larga[:600] and len(larga) > len(letta) else letta
 
 
 def _pdf_della_pagina(dati: str, testa: str, argomenti: dict) -> str:
@@ -8358,7 +8430,7 @@ async def _esegui_chiamata(stato: dict, call: dict) -> None:
         # Argomenti rotti (JSON tagliato o sbagliato): non si esegue niente, si chiede al modello di rifarlo.
         messages.append({"role": "tool", "tool_call_id": call["id"], "content": ARGOMENTI_NON_LEGGIBILI})
         return
-    giusto = strumento_giusto.correggi(nome, argomenti, stato.get("tools") or [])
+    giusto = strumento_giusto.correggi(nome, argomenti, stato.get("tools") or []) or fino_ai_risultati.un_clic(stato, nome, argomenti)
     if giusto:  # «pc_porta_davanti» non esiste, ma si capisce cos'e': pc_finestre con porta_davanti
         nome, argomenti = giusto
     elif nome in stato["nomi_attivi"]:
@@ -8373,6 +8445,8 @@ async def _esegui_chiamata(stato: dict, call: dict) -> None:
     if nome in stato["nomi_attivi"] and (no := si_corregge.fermo(stato, nome, argomenti, estranei.chiesto_da_lui(stato))):   # «dal quattro al dieci, anzi no, all'undici» (25/12/2026)
         messages.append({"role": "tool", "tool_call_id": call["id"], "content": no})
         return
+    if nome in ("ricerca_web", "ricerca_approfondita") and lo_fa_jack.non_sono_parole(argomenti.get("query")) and (cosa := lo_fa_jack.parole_da_cercare(estranei.chiesto_da_lui(stato))):
+        argomenti = {**argomenti, "query": cosa}
     if nome in ("ricerca_web", "ricerca_approfondita", "leggi_pagina_web") and da_cercare.non_esce(
             argomenti.get("query") or argomenti.get("url"), stato.get("richiesta_intera") or stato.get("chiesto"), stato.get("privata")):
         messages.append({"role": "tool", "tool_call_id": call["id"], "content": conoscenti.NON_SI_CERCA})
@@ -8383,14 +8457,14 @@ async def _esegui_chiamata(stato: dict, call: dict) -> None:
         return
     if nome in giri_a_vuoto.RICERCHE:  # la fattura di un cliente sta nel suo gestionale: il nome del cliente non va in un motore di ricerca
         cercato = argomenti.get("query") or stato["user_message"]
-        if no := lavoro_pc.sta_da_lui(stato.get("richiesta_intera") or stato.get("chiesto"), cercato, bool(stato.get("luogo_pc"))) or giri_a_vuoto.gia_cercata(stato, cercato):
+        if no := lavoro_pc.sta_da_lui(stato.get("richiesta_intera") or stato.get("chiesto"), cercato, bool(stato.get("luogo_pc")), stato.get("muri") or ()) or giri_a_vuoto.gia_cercata(stato, cercato):
             messages.append({"role": "tool", "tool_call_id": call["id"], "content": no})
             return
     if nome in stato["nomi_attivi"] and nome not in estranei.SUL_PC and (fermo := await _ordine_di_altri(stato, nome, argomenti)):
         messages.append({"role": "tool", "tool_call_id": call["id"], "content": fermo})
         return
     if nome in ("ricerca_web", "ricerca_approfondita"):   # la sua frase com'era e i nomi di chi conosce restano qui (24/12/2026)
-        argomenti["query"] = smista.al_motore(argomenti.get("query"), stato.get("richiesta_intera") or stato.get("chiesto") or stato["user_message"], messages)
+        argomenti["query"] = giorno_giusto.anno_giusto(smista.al_motore(argomenti.get("query"), stato.get("richiesta_intera") or stato.get("chiesto") or stato["user_message"], messages), estranei.intera(stato))
         if not argomenti["query"]:
             messages.append({"role": "tool", "tool_call_id": call["id"], "content": smista.SOLO_L_ARGOMENTO})
             return
@@ -8988,6 +9062,7 @@ def senza_nomi_strumenti(testo: str) -> str:
 
 
 def _chiudi(stato: dict, testo: str) -> dict:
+    dove_eravamo.segna(stato)
     # Il modello a volte ricopia dalla chat il segno di un'immagine vecchia: comparirebbe due volte.
     vecchi = " ".join(m.get("content") for m in stato.get("messages") or [] if isinstance(m.get("content"), str))
     voce = _voce_filtrata()
@@ -8997,7 +9072,7 @@ def _chiudi(stato: dict, testo: str) -> dict:
             _evento("testo", coi_numeri[len((testo or "").rstrip()):])
             testo = coi_numeri
         voce.fine()
-    content = correggi_identita(lavoro_pc.senza_motore(senza_nomi_strumenti(coi_numeri), stato.get("chiesto")))
+    content = correggi_identita(lavoro_pc.nel_suo_browser(stato, lavoro_pc.senza_motore(senza_nomi_strumenti(coi_numeri), stato.get("chiesto"))))
     if stato.get("normale") and not voce:
         content = posta_pronta.in_ordine(content)
         content = testo_interno.pulita(content, str(stato.get("chiesto") or ""))   # gli appunti in inglese prima della risposta, «secondo il manuale»

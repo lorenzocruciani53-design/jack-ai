@@ -239,7 +239,7 @@ ver(not s.visti and fine.testo == "Va bene, mi fermo qui.", "«fermati» mentre 
 s, fine = intanto("torna indietro")
 ver(s.aperti == ["https://www.verdolini.it/inizio"] and s.dette == [""] and s.grandi()[:1] == ["Clicca «Spazio di lavoro»"], "«torna indietro» fra un passo e l'altro: si torna subito", (s.aperti, s.grandi()))
 s, fine = intanto("fallo tu")
-ver(s.fatti == ["Aspetto"] and s.grandi() == ["Clicca «Spazio di lavoro»", "Clicca «Logo»"], "«fallo tu» fra un passo e l'altro: il prossimo lo fa Jack", (s.fatti, s.grandi()))
+ver(s.fatti == ["Aspetto", "Logo"] and s.grandi() == ["Clicca «Spazio di lavoro»"], "«fallo tu» fra un passo e l'altro: da lì in poi li fa Jack, non uno solo", (s.fatti, s.grandi()))
 s, fine = intanto("non succede niente")
 ver(s.dette == ["Riguardo la pagina."] and s.grandi()[1:2] == ["Clicca «Aspetto»"] or s.dette == ["Riguardo la pagina."] and len(s.chieste) > 3, "«non succede niente»: si riguarda la pagina", (s.dette, s.grandi()))
 s, fine = intanto("fatto")

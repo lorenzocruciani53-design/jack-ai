@@ -14,7 +14,7 @@ from __future__ import annotations
 import json
 import re
 
-from . import azioni_pc, estranei, fatto_lingue, per_favore, vuole_fare
+from . import azioni_pc, dove_eravamo, estranei, fatto_lingue, per_favore, vuole_fare
 
 ISTRUZIONI = """Sei il controllore di un assistente che lavora sul computer di una persona. Ricevi la RICHIESTA della persona, i FATTI (i gesti dell'assistente e che cosa ha risposto davvero il computer: sono sicuri) e la RISPOSTA che l'assistente sta per dare. Devi dire se quello che la persona ha chiesto e' successo davvero, tutto e alla lettera.
 
@@ -49,6 +49,8 @@ def segna(stato: dict, nome: str, argomenti: dict, esito: str) -> None:
         return
     detti = {k: v for k, v in (argomenti or {}).items() if k not in ("pc", "spiegazione", "mi_aspetto", "mano") and v not in ("", None, [], False)}
     stato.setdefault("fatti_pc", []).append((nome, _breve(json.dumps(detti, ensure_ascii=False, default=str), 400), _breve(esito, 1300)))
+    if nome in ("pc_browser_apri", "pc_browser_clicca"):   # un file arrivato: si puo' dire, e non si scarica due volte
+        dove_eravamo.scaricato(stato, esito)
     if nome == "pc_foglio" and "non c'era niente da cambiare" in str(esito) and " gia' " in str(esito) and "non trovo" not in str(esito):   # e' gia' come lo voleva: «fatto» e' vero
         stato["gia_cosi"] = True
     del stato["fatti_pc"][:-60]
@@ -154,6 +156,7 @@ def da_fare(chiesto) -> bool:
     """«Metti le foto in una cartella per ogni anno» si'; «quanto ho speso a novembre?» no."""
     if not isinstance(chiesto, str):
         return False
+    chiesto = vuole_fare.senza_guidami(chiesto)
     if fatto_lingue.lingua(chiesto) in ("", "it"):   # in italiano si guarda come e' fatta ogni frase: «dimmi quali sono doppi, tu non cancellare nulla» no, «i moduli vanno in Moduli» si' (26/12/2026)
         if vuole_fare.fare(chiesto, anche_davanti=False):
             return True

@@ -260,11 +260,28 @@ def con_i_nomi_giusti(nome: str, a: dict, tools: list[dict]) -> dict:
     return argomenti(t, a) if t else a
 
 
+# «Scrivo la ricerca nella barra degli indirizzi»: nella pagina la barra non c'e', e un'AI vera ci ha riprovato cinque volte in tre minuti (Vodafone, 28/12/2026). Scriverci dentro e' aprire un sito, o cercare.
+_BARRA = re.compile(r"(?i)\b(?:barra degli indirizzi|barra dell['’ ]?indirizzo|address bar|url bar|omnibox|barra de direcciones|barre d['’ ]?adresses?|adressleiste|adresszeile|barra de endere[cç]os?)\b")
+_UN_SITO = re.compile(r"(?i)(?:https?://\S+|(?:www\.)?[a-z0-9][a-z0-9-]*(?:\.[a-z0-9-]+)*\.[a-z]{2,12}(?:/\S*)?)")
+
+
+def _nella_barra(a: dict) -> bool:
+    if not isinstance(a.get("testo"), str) or not a["testo"].strip() or a.get("file"):
+        return False
+    if _pieno(a.get("nome")):
+        return bool(_BARRA.search(str(a["nome"])))
+    return not _pieno(a.get("numero")) and (bool(_BARRA.search(str(a.get("spiegazione") or ""))) or bool(a.get("invio")) and bool(_UN_SITO.fullmatch(a["testo"].strip())))
+
+
 def correggi(nome: str, a: dict, tools: list[dict]) -> tuple[str, dict] | None:
     """(strumento vero, i suoi dati) se si capisce con certezza, se no None."""
     per_nome = {t["function"]["name"]: t for t in tools}
     if nome in per_nome and nome.startswith("pc_file") and "pc_apri" in per_nome and _APRE.match(str(a.get("azione") or "").strip()):
         return _da_aprire(a)
+    if nome == "pc_browser_scrivi" and {nome, "pc_browser_leggi"} <= per_nome.keys() and _pieno(a.get("cerca")) and not any(_pieno(a.get(k)) for k in ("nome", "numero", "file")) and str(a.get("testo") or a["cerca"]) == str(a["cerca"]):
+        return "pc_browser_leggi", {k: v for k, v in a.items() if k == "cerca" or k == "mano" or k in _DI_TUTTI}   # «scrivi» con «cerca»: voleva trovare una parola nella pagina (28/12/2026)
+    if nome == "pc_browser_scrivi" and {nome, "pc_browser_apri"} <= per_nome.keys() and _nella_barra(a):
+        return "pc_browser_apri", {"url": a["testo"].strip(), **{k: v for k, v in a.items() if k in ("mano", "pc", "spiegazione")}}
     altro = str(a.get("azione") or "").strip()
     if nome in per_nome and altro != nome and altro in per_nome and altro not in map(str, _dati(per_nome[nome]).get("azione", {}).get("enum") or []):   # «pc_file_cambia» con azione «crea_file» (26/12/2026)
         dati = argomenti(per_nome[altro], {k: v for k, v in a.items() if k != "azione" and _pieno(v)})

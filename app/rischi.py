@@ -230,6 +230,8 @@ _NE_PARLA = re.compile(r"(?i)\b(?:metod[oi]|modalit[aà]|mezz[oi]|preferenz[ae]|
 def _paga_dovunque(n: str, tipo: str, dove: str) -> bool:
     if _E_ORDINA.search(n):
         return True
+    if chi_paga.verso_la_biglietteria(n, dove):
+        return False
     n = _NE_PARLA.sub(" ", chi_paga._ALTRO_SENSO.sub(" ", n))
     return bool(parole_pc.PAGA.search(n) or chi_paga.dice_di_pagare(n) or chi_paga.paga(n, dove, tipo, chi_paga.IL_BROWSER_DI_JACK))
 

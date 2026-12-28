@@ -923,6 +923,8 @@ def scelta_dal_codice(testo: str) -> str:
         valori = [" ".join(v.replace('\\"', '"').replace("\\n", " ").split()) for v, due_punti in pezzi if not due_punti]
         domanda, risposte = valori[0] if valori else "", [re.sub(r"^[-*•]\s*", "", v) for v in valori[1:]]
         return "```scelta\n" + domanda + "\n" + "\n".join(f"- {r}" for r in risposte[:5] if r) + "\n```" if domanda and len(risposte) >= 2 else m.group(0)
+    if isinstance(testo, str) and "```scelta" in testo:
+        testo = _RE_LA_DOMANDA.sub(r"\1", testo)
     if not isinstance(testo, str) or "scelta" not in testo:
         return testo
     if "```scelta:" in testo or "```scelta " in testo:   # tutto su una riga: «```scelta: Quale? - Sì, quella - No```» (24/12/2026)
@@ -930,6 +932,7 @@ def scelta_dal_codice(testo: str) -> str:
     return _RE_BLOCCO_JSON.sub(pulsanti, testo) if '"scelta"' in testo else testo
 
 
+_RE_LA_DOMANDA = re.compile(r"(```scelta[ \t]{0,8}\n)[ \t]{0,8}[«\"'*_\[(<]{0,3}la (?:tua )?domanda(?: sulla prima riga)?[»\"'*_\])>:?.]{0,3}[ \t]{0,8}\n(?=[ \t]{0,8}(?:[-*•]|\d{1,2}[.)])[ \t])", re.I)
 _RE_SCELTA_IN_RIGA = re.compile(r"^[ \t]{0,8}(?:[-*•][ \t]{1,3})?```scelta[: \t]{1,3}([^\n`]{4,600})```[ \t]*$", re.M)
 
 # «```scelta: Vuoi i dettagli?» con le risposte gia' sotto, una per riga: usciva come testo grezzo (25/12/2026).

@@ -44,6 +44,7 @@ _A_PAROLE = re.compile(
     r"mail|gruppo|whatsapp)|non vedo (nessun|alcun)[oa]? (messagg|mail|chat)|(su|in|da) (che|quale) (canale|app)\b|"
     r"dimmi (su|in|da) (che|quale) (app|canale)|vuoi che (controlli|guardi|vada a (vedere|guardare|controllare)|apra|legga)\b|"
     r"non (riesco|posso) a? ?saperlo senza (guardare|controllare))")
+_HA_GUARDATO = re.compile(r"(?i)\bho (?:gi[aà]['’]? )?(?:letto|controllato|guardato|visto|cercato)\b")
 _NON_L_HAI_FATTO = ("(Controllo automatico di Jack, non dell'utente) Nella risposta dici di aver letto o fatto qualcosa, "
                     "oppure che non puoi guardare, ma non hai usato nessuno strumento. Il PC dell'utente e' collegato: "
                     "se la richiesta riguarda le sue app, i suoi messaggi o le sue mail, vai a guardare adesso con gli "
@@ -220,6 +221,9 @@ def _inviato_davvero(stato: dict) -> bool:
 def _fatto_a_parole(stato: dict, testo) -> bool:
     """La prima risposta, senza strumenti, racconta azioni sul PC (o rifiuta di guardare) mentre il PC c'e'."""
     pc_acceso = any(p.get("acceso") for p in stato.get("pc_utente") or [])
+    if isinstance(testo, str) and _HA_GUARDATO.search(testo):
+        from . import dove_eravamo   # solo qui: verita la usano quasi tutti
+        testo = _HA_GUARDATO.sub(" ", testo) if dove_eravamo.gia_detto(stato, testo) else testo
     return bool(pc_acceso and isinstance(testo, str) and "pc_apri" in str(stato.get("nomi_attivi") or "")
                 and _di_suo(lambda _stato, sue: _A_PAROLE.search(sue), stato, testo))
 
@@ -717,6 +721,7 @@ def _coperta(cose: set[int], fatte_ora: set[str], fatte_prima: set[str], chieste
     return False
 
 
+_SCARICATO = re.compile(r"(?i)scaricat[oaie]?\b")
 _FATTO_PC = re.compile(r"(?i)\b(?:chius|spent|riavviat)[oaie]\b")  # con un PC in gioco li controlla azioni_pc
 
 _HA_MANDATO = re.compile(r"(?i)(?:mandat|inviat|inoltrat|spedit|scritt|rispost)[oaie]")
@@ -809,6 +814,8 @@ def _frase_fatta(testo, fatte_ora=frozenset(), fatte_prima=frozenset(), chieste=
                 set() if _E_POI_COM_E.match(testo, m.start()) else _cose_nominate(testo, m.start(), m.end(), dopo))
             if nomi and cose - _MAI_UN_NOME:
                 cose &= _MAI_UN_NOME | _cose_nominate(senza_nomi, m.start(), m.end(), dopo)
+            if "_scaricato" in fatte_ora | fatte_prima and _SCARICATO.search(m.group(0)):   # «ti ho scaricato il modulo nella cartella Download»: il file e' arrivato davvero (28/12/2026)
+                continue
             if cose and cose <= _SOLO_PAROLE and _SPEDITO.search(m.group(0)):   # «Ho mandato a Sofia le tre cose da fare»: sono il messaggio
                 cose = {_MESSAGGI}
             if tipo != "pagato" and not _OGGETTI_AZIONI[_PAGAMENTI][0].search(m.group(0)):
@@ -855,6 +862,8 @@ def _azioni_fatte(stato: dict) -> set[str]:
         fatte.add("_mandato")
     if stato.get("media"):
         fatte.add("_media")
+    if stato.get("scaricati"):
+        fatte.add("_scaricato")
     if {"cambia_testo", "sposta_righe", "foglio"} & set(stato.get("fatto_ai_file") or ()):   # «sposta Marini alle 17» in agenda.txt: l'appuntamento e' una riga del suo documento, e l'ha spostato davvero (26/12/2026)
         fatte.add("_nel_documento")
     return fatte | set(stato.get("fatte_qui") or ())  # fatte_qui: le azioni di un lavoro gia' finito (onesta_fuori_chat)
@@ -868,7 +877,7 @@ def fatte_nelle_risposte(azioni, anche_letture: bool = False) -> set[str]:
 
 
 # Cose fatte senza uno strumento con quel nome, come si salvano -> come le leggono i controlli.
-_AZIONI_SALVATE = {"immagine_o_file_creato": "_media", "messaggio_mandato": "_mandato"}
+_AZIONI_SALVATE = {"immagine_o_file_creato": "_media", "messaggio_mandato": "_mandato", "file_scaricato": "_scaricato"}
 
 
 def _fatte_in(m: dict) -> set[str]:

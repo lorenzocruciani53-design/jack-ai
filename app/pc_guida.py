@@ -1049,16 +1049,17 @@ def pagina(b, m: dict, parole=(), nuovi: set | None = None, dati: dict | None = 
         if not testo and len(voci) <= 6:   # quasi vuota: e' un avviso («La pagina è stata bloccata»), e quello che c'e' scritto dice perche'
             testo = str(b._testo_pagina(m) or "").strip()[:600]
         capo, titoli = str(b._js(m, chiama("capo"), 6) or ""), b._js(m, chiama("titoli"), 6) or []
+        lingua = str(b._js(m, "/*jack:lingua*/(document.documentElement.lang || '')", 6) or "")[:12]
         chiuse = b._js(m, pc_pagina.chiama("chiusi", {"parole": [str(p)[:30] for p in voci_utili or ()][:60]}), 8) or []
         robot = str(b._js(m, pc_pagina.chiama("testo"), 6, dati["robot"]) or "") if dati.get("robot") else ""
     except b.Domanda:
         raise
     except b.ErroreBrowser:
-        testo, capo, titoli, chiuse, robot = "", "", [], [], ""
+        testo, capo, titoli, chiuse, robot, lingua = "", "", [], [], "", ""
     dati["capo"] = capo
     quale = {e.get("i"): n for n, e in zip(numeri, m["elementi"]) if not e.get("dove")}
     davanti = " ".join([str(dati.get("davanti") or ""), *(str(e.get("n") or "") for e in dati.get("elementi") or [] if e.get("d"))]) if dati.get("davanti") else ""
-    return {"titolo": str(dati.get("titolo") or "")[:120], "capo": capo, "titoli": [str(t)[:90] for t in titoli[:5]], "url": _indirizzo(dati.get("url")), "davanti": dati.get("davanti") or "", "davanti_dice": dati.get("davanti_dice") or "", "avvisi": dati.get("avvisi") or [], "verifica": int(dati.get("verifica") or 0),
+    return {"titolo": str(dati.get("titolo") or "")[:120], "capo": capo, "lingua": lingua, "titoli": [str(t)[:90] for t in titoli[:5]], "url": _indirizzo(dati.get("url")), "davanti": dati.get("davanti") or "", "davanti_dice": dati.get("davanti_dice") or "", "avvisi": dati.get("avvisi") or [], "verifica": int(dati.get("verifica") or 0),
             "carta": rischi.alla_carta(dati), "trappola": bool(dati.get("trappola")), "coperte": sum(1 for e in dati.get("elementi") or [] if e.get("sotto")), "chiuse": [[str(nome)[:60], quale[i], *([_indirizzo(porta)] if porta and "?" not in porta else [])] for nome, i, porta in chiuse if i in quale],   # le voci dei menu chiusi, il numero del pulsante che li apre, e la pagina dove portano
             "robot": bool(dati.get("robot")), "robot_dice": " ".join(re.sub(r"(?<=[^\W_])[ \t]*\n\s*", ". ", robot.strip()[:900]).split())[:200], "cookie": bool(davanti and _COOKIE.search(davanti)), "pc": _computer(),
             "elenco": "\n".join(righe), "altri": altri, "voci": voci, "lontane": laggiu, "testo": testo, "tela": bool(dati.get("tela")), "pdf": bool(dati.get("pdf"))}

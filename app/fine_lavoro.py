@@ -411,9 +411,12 @@ def _non_guardate(stato: dict) -> list[str]:
     return list(dict.fromkeys(v[1] for v in ((stato.get("elenchi_pc") or {}).get(chi) or {}).values() if v[0] == "link" and 2 < len(v[1]) <= 60 and not _CONTORNO.match(v[1])))
 
 
+_RIGA_COI_NUMERI = re.compile(r"(?m)^[ \t]{0,8}(?:[-*•|]|\d{1,2}[.)])[^\n]{0,400}\d")
+
+
 def _non_cercato(stato: dict, risposta: str) -> str:
     """«Non e' presente nella pagina», e del sito ha guardato solo la prima: quello che cerca l'utente puo' stare dietro un link."""
-    if len(stato.get("pagine_viste") or ()) != 1 or not (_NON_LO_VEDE.search(risposta) or _mai_vista(stato)) or re.search(r"(?i)\b(?:quest[ao]|this|esta|cette|diese\w?) (?:pagin|page|seite)", estranei.chiesto(stato)):
+    if len(stato.get("pagine_viste") or ()) != 1 or not (_NON_LO_VEDE.search(risposta) and len(_RIGA_COI_NUMERI.findall(risposta)) < 4 or _mai_vista(stato)) or re.search(r"(?i)\b(?:quest[ao]|this|esta|cette|diese\w?) (?:pagin|page|seite)", estranei.chiesto(stato)):
         return ""
     altre = _non_guardate(stato)
     return (f"Hai guardato solo la prima pagina del sito, e ce ne sono altre che non hai aperto: {', '.join(f'«{n}»' for n in altre[:10])}. Apri quella dove puo' stare (pc_browser_clicca col suo nome) e "
@@ -840,6 +843,8 @@ def la_verita(stato: dict, risposta: str) -> str:
     detti = stato.get("rimandato") or ()
     if not isinstance(risposta, str) or stato.get("schermo_fermato"):
         return risposta
+    from . import cerca_bene, classi_lette, lo_fa_jack, orari_letti   # solo qui: si appoggiano a tante altre
+    risposta = cerca_bene.dillo(stato, classi_lette.togli(stato, orari_letti.togli(stato, lo_fa_jack.ridai(stato, lo_fa_jack.senza_ripetizioni(risposta)))))   # gli orari dei film che nessuna pagina diceva (28/12/2026)
     if stato.get("sul_pc"):
         from . import rimasta_vuota   # solo qui: si appoggia a questo
         risposta = risposta if _a_mano(stato) else rimasta_vuota.dillo(stato, risposta)   # «per «Neonato» non ho trovato nessun file» (26/12/2026)

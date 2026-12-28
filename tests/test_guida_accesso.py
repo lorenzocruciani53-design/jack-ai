@@ -70,7 +70,7 @@ RIPROVA = "Il sito non l'ha accettata. Riprova."
 s, fine = prova(SBAGLIATA, "accesso", "accedere")
 ver(s.grandi() == [*ENTRA, RIPROVA, ACCEDI] and s.visti[3]["perche"] == "Il sito dice: «Email o password errata»" and fine.testo == "Fatto: sei dentro.", "la password rifiutata si riscrive anche se è rimasta nel campo", (s.grandi(), fine))
 s, fine = prova(SBAGLIATA, "accesso", "accedere", utente={3: {"esito": "fallo"}})
-ver(s.grandi() == [*ENTRA, RIPROVA, ACCEDI] and s.fatti == ["Accedi"] and fine.testo == "Fatto: sei dentro.", "lo stesso quando «Accedi» l'ha premuto Jack con «Fallo tu»", (s.grandi(), s.fatti, fine))
+ver(s.grandi() == [*ENTRA, RIPROVA] and s.fatti == ["Accedi", "Accedi"] and fine.testo == "Fatto: sei dentro.", "lo stesso quando «Accedi» l'ha premuto Jack con «Fallo tu»: la password la riscrive lui, e «Accedi» lo ripreme Jack", (s.grandi(), s.fatti, fine))
 
 # ---- «Fallo tu»
 s, fine = prova(NEGOZIO, "accesso", "accedere", utente={3: {"esito": "fallo"}})

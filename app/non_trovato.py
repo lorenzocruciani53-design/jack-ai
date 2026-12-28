@@ -26,13 +26,14 @@ _NON_CONTANO = frozenset("""che non per con una uno gli del dei suo sua suoi nel
     fammi dimmi puoi trovo trova trovato trovata trovare vedo vede visto compare risulta presente presenti esiste elenco elenchi lista riga righe tabella tabelle colonna pagina pagine sito finestra finestre programma programmi file
     cartella cartelle scheda schede campo campi menu voce voci schermo computer attuale attualmente attuali numero nome dato dati informazione informazioni indicazione adesso ora quando quanto quanta quanti quante quale quali dove
     tutto tutta tutti tutte altro altra stato sulla nella dalla della alla delle nelle sulle degli negli sugli dopo prima ogni ancora purtroppo forse
+    sotto sopra meno oltre circa entro fino massimo minimo prezzo prezzi costo costa euro
     the and for that this with from your list page file window program table row field menu item name number data information found find see listed present there does not can could what when where which how much many
     die der das und für mit nicht liste seite datei fenster programm tabelle zeile feld les des une pas dans liste page fichier fenêtre programme tableau ligne champ los las una con para lista pagina archivo ventana programa tabla fila
     campo dos das uma com para lista pagina arquivo janela programa tabela linha""".split())
 _PAROLA = re.compile(r"[^\W_]+")
 _DI_DATI = ("riga", "voce di elenco", "voce", "link", "testo")
 _RIGA_LETTA = re.compile(r"^\s*(?:\d{1,4}\. (?:riga|voce di elenco|voce|link|testo): |- |· )?(?P<t>.{2,300}?)\s*$")
-_SEGNI_DI_JACK = re.compile(r"^\s*(?:Ora e' davanti|Adesso, finestra|Browser di Jack|Mano \d|QUESTO COMPUTER|(?:Cliccato|Scritto|Aperto) «)|«[^»\n]*$|CONTROLLO|Errore|pc_\w+|NON |FERMATO|\(si sceglie tra|^\s*(?:\(Dall'app: |CONTI GIA' FATTI |\(Testo scritto da altri)")
+_SEGNI_DI_JACK = re.compile(r"^\s*(?:Ora e' davanti|Adesso, finestra|Browser di Jack|Mano \d|QUESTO COMPUTER|(?:Cliccato|Scritto|Aperto) «)|«[^»\n]*$|CONTROLLO|Errore|pc_\w+|NON |FERMATO|\(si sceglie tra|^\s*(?:\(Dall'app: |CONTI GIA' FATTI |\(Testo scritto da altri|\((?:Davanti c'e'|Invio li'|Questi sono gia'|ai cookie))")
 
 
 def _frasi(testo: str, m: re.Match) -> str:

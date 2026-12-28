@@ -373,7 +373,8 @@ fine = s.guida(G.Richiesta("guida", "cambiare la password", se_aperta=True))
 ver(s.grandi() == ["Clicca «Sicurezza»", "Non è cambiato niente. Riprova"] and s.visti[1]["perche"] == "Oppure premi «Fallo tu»" and not fine.bene, "un clic a vuoto si riprova una volta, poi non si insiste", (s.grandi(), fine))
 s = Sito(NEGOZIO, "account", utente={1: {"esito": "fallo"}})
 fine = s.guida(G.Richiesta("guida", "cambiare la password", se_aperta=True))
-ver(s.fatti == ["Sicurezza"] and s.grandi()[1] == "Clicca «Cambia password»", "«Fallo tu»: lo fa Jack, e si va avanti", (s.fatti, s.grandi()))
+ver(s.fatti == ["Sicurezza", "Cambia password", "Salva"] and s.grandi() == ["Clicca «Sicurezza»", "Scrivi qui la password che usi adesso", "Scrivi qui la password nuova", "Riscrivi la password nuova"],
+    "«Fallo tu»: da lì in poi li fa Jack, e all'utente restano solo le password", (s.fatti, s.grandi()))
 s = Sito(NEGOZIO, "account", utente={2: {"esito": "chiudi"}})
 fine = s.guida(G.Richiesta("guida", "cambiare la password", se_aperta=True))
 testo = s.g.risposta(fine)
@@ -481,6 +482,33 @@ ver(s.grandi() == ["Apri «130 lingue»", "Scegli «English»"] and s.visti[0]["
 salva = {**VIAGGI, "lingue": {**VIAGGI["lingue"], "va": {"English (UK)": "scelta"}}, "scelta": {**VIAGGI["lingue"], "voci": [*VIAGGI["lingue"]["voci"], puls("Salva", d=True)], "va": {"Salva": "casa"}}}
 s, fine = prova(salva, "casa", "cambiare la lingua in inglese")
 ver(s.grandi() == ["Clicca «Lingua: Italiano»", "Scegli «English (UK)»", "Clicca «Salva»"] and fine.testo == "Fatto: hai scelto «English (UK)».", "se c'è ancora «Salva» da premere, si dice", (s.grandi(), fine))
+# Quando il sito e' davvero nella lingua che voleva: lo dicono la pagina e l'indirizzo. Wikipedia girava a vuoto fino a un altro sito (28/12/2026).
+CAMBIA = {"casa": {**SOLO["casa"], "lingua": "it-IT"}, "aperto": {**SOLO["aperto"], "lingua": "it-IT", "va": {"*": "inglese"}},
+          "inglese": {"titolo": "Verdolini", "url": "https://www.verdolini.it/en/home", "lingua": "en", "voci": [puls("English", "chiuso", dove="in alto a destra"), link("Flights"), link("English courses")], "va": {"*": "casa"}}}
+s, fine = prova(CAMBIA, "casa", "mettere il sito in inglese")
+ver(s.grandi() == ["Clicca «Italiano»", "Scegli «English»"] and fine.testo == "Fatto: il sito adesso è in inglese." and fine.bene and not s.chieste, "la pagina adesso è in inglese: finita, senza cliccare «English courses»", (s.grandi(), fine))
+PORTALE = {"casa": {"titolo": "Enciclopedia", "url": "https://www.verdolini.org/", "lingua": "en", "voci": [link("Italiano 1.900.000+ voci"), link("English 7,275,000+ articles"), link("Deutsch 3.000.000+ Artikel"), link("Leggi in un'altra lingua")], "va": {"*": "inglese"}},
+           "inglese": {"titolo": "Encyclopedia", "url": "https://en.verdolini.org/wiki/Main_Page", "lingua": "en", "voci": [link("English"), link("Simple English"), link("Languages")], "va": {"*": "casa"}}}
+s, fine = prova(PORTALE, "casa", "mettere il sito in inglese", ai=[scegli("English 7,275,000+ articles")])
+ver(s.grandi()[:1] == ["Clicca «English 7,275,000+ articles»"] and len(s.grandi()) == 1 and fine.testo == "Fatto: il sito adesso è in inglese.", "un portale che è già in inglese non basta: conta l'indirizzo che cambia", (s.grandi(), fine))
+s, fine = prova({"casa": {"titolo": "Video", "url": "https://www.verdolini.tv/", "lingua": "en", "voci": [puls("Settings", "chiuso"), link("Home")], "va": {"Settings": "menu"}},
+                 "menu": {"titolo": "Video", "url": "https://www.verdolini.tv/", "lingua": "en", "voci": [puls("Settings", "aperto"), puls("Display language: English"), puls("Location: Italy")], "va": {"*": "casa"}}}, "menu", "mettere il sito in inglese")
+ver(not s.visti and fine.testo == "Qui è già come vuoi: il sito è in inglese." and fine.nella_pagina == "È già così" and not s.chieste, "«Display language: English», in una pagina in inglese: è già così", (s.grandi(), fine))
+s, fine = prova({**VIAGGI, "casa": {**VIAGGI["casa"], "lingua": "it", "url": "https://www.verdolini.it/it/it/"}}, "casa", "mettere il sito in italiano")
+ver(not s.visti and fine.testo == "Qui è già come vuoi: il sito è in italiano.", "già in italiano, e lo dicono sia la pagina sia l'indirizzo: non si tocca niente", (s.grandi(), fine))
+TRE = {"casa": {"titolo": "Video", "url": "https://www.verdolini.tv/", "lingua": "it", "voci": [puls("Lingua: Italiano"), link("Home")], "va": {"Lingua: Italiano": "elenco"}},
+       "elenco": {"titolo": "Video", "url": "https://www.verdolini.tv/", "lingua": "it", "voci": [puls("Lingua: Italiano"), *(link(x) for x in ("Deutsch", "English (India)", "English (UK)", "English (US)", "Français"))], "va": {"*": "fatto"}},
+       "fatto": {"titolo": "Video", "url": "https://www.verdolini.tv/", "lingua": "en", "voci": [puls("Language: English (US)"), link("Home")], "va": {}}}
+ENC = {"casa": {"titolo": "Wikipedia", "url": "https://en.wikipedia.org/wiki/Main_Page", "lingua": "en", "voci": [link("Main page"), link("Contents"), link("Log in"), puls("55 languages", "chiuso")]}}
+for parte, detto in (("", "Fatto: il sito adesso è in inglese."), ("casa", "Qui è già come vuoi: il sito è in inglese.")):   # «guidami a mettere Wikipedia in inglese»: la pagina inglese l'ha aperta Jack
+    s = Sito(ENC, parte, apri="casa")
+    fine = s.guida(G.Richiesta("guida", "mettere in inglese", sito="Wikipedia", url="https://en.wikipedia.org/") if not parte else G.Richiesta("guida", "mettere il sito in inglese", se_aperta=True), da_solo=True)
+    ver(fine.testo == detto and not s.fatti, f"Wikipedia in inglese, {'aperta da Jack' if not parte else 'gia aperta'}", (s.fatti, fine))
+s, fine = prova(TRE, "casa", "mettere il sito in inglese", utente={2: {"quale": "English (UK)"}})
+ver(s.grandi() == ["Clicca «Lingua: Italiano»", "Scegli la lingua"] and s.visti[1]["numeri"] == [3, 4, 5], "chi vuole cliccare da sé fra tre versioni di inglese sceglie lui", (s.grandi(), s.visti[1:], fine))
+s = Sito(TRE, "casa")
+fine = s.guida(G.Richiesta("guida", "mettere il sito in inglese", se_aperta=True, fa_jack=True), da_solo=True)
+ver(s.fatti == ["Lingua: Italiano", "English (US)"] and fine.testo == "Fatto: il sito adesso è in inglese.", "se lo fa Jack non chiede quale inglese: sceglie il più comune", (s.fatti, fine))
 FOTO = {"casa": {"titolo": "Profilo", "voci": [puls("Foto profilo", "chiuso"), link("Privacy")], "va": {"Foto profilo": "menu"}},
         "menu": {"titolo": "Profilo", "url": "https://www.verdolini.it/casa", "voci": [puls("Foto profilo", "aperto"), cosa("voce di menu", "Carica una foto"), cosa("voce di menu", "Scegli dalla libreria"), cosa("voce di menu", "Vedi la foto"), link("Privacy")], "va": {}}}
 s, fine = prova(FOTO, "casa", "cambiare la foto profilo", ai=[scegli("Carica una foto")] * 3, utente={2: CHIUDI})
@@ -830,7 +858,7 @@ ver(s.dette == ["Va bene, ti aspetto.", ""] and fine.bene and s.grandi()[1:3] ==
 s, fine = scritto("non lo trovo")
 ver(s.dette and s.dette[0].startswith(("È ", "Te l'ho")) and ("trova", {}) in s.usati and fine.bene, "«non lo trovo»: si rimette davanti, e la guida va avanti", s.dette)
 s, fine = scritto("fallo tu")
-ver(s.dette == [""] and s.fatti == ["Cambia password"] and fine.bene, "«fallo tu»: il clic lo fa Jack", (s.dette, s.fatti))
+ver(s.dette == [""] and s.fatti == ["Cambia password", "Salva"] and fine.bene, "«fallo tu»: i clic da lì in poi li fa Jack", (s.dette, s.fatti))
 s, fine = scritto("fallo tu", passo=3)
 ver(s.dette[0].startswith("Questo lo devi fare tu") and not s.fatti and fine.bene, "«fallo tu» su una password: no, e lo si dice", (s.dette, s.fatti))
 s, fine = scritto("basta così")

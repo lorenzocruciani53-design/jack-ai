@@ -256,6 +256,7 @@ _BASE_JS = r"""(() => {
     if (el.tagName === "SUMMARY") s.push(el.parentElement && el.parentElement.open ? "aperto" : "chiuso");
     if (el.disabled || a("aria-disabled") === "true" || (el.matches && el.matches("fieldset[disabled] *"))) s.push("spento");
     if (el.readOnly && t === "campo di testo") s.push("non si scrive");
+    if (t === "pulsante" && /^\d{4}-\d{2}-\d{2}$/.test(attr(el, "data-date") || attr(el, "data-day"))) s.push(attr(el, "data-date") || attr(el, "data-day"));   // «12» di quale mese, quando se ne vedono due
     const vuoto = "value" in el && !el.value && !["casella", "scelta", "pulsante"].includes(t);
     if (a("aria-invalid") === "true" || (el.matches && (() => { try { return el.matches(":user-invalid"); } catch { return false; } })()))
       s.push("da correggere" + (el.validationMessage ? ": " + sbaglio(el) : ""));
@@ -398,6 +399,18 @@ _BASE_JS = r"""(() => {
       if (p && getComputedStyle(p).cursor === "pointer") continue;
       if ([...el.querySelectorAll(SEL)].some((x) => x.getClientRects().length) || (el.closest && el.closest(SEL)) || (el.tagName === "LABEL" && el.control)) continue;   // quelli nascosti no: e' un menu da aprire
       metti(el, "pulsante");
+    }
+    // I giorni di un calendario fatto a tabella («<td tabindex="-1" data-date="2027-01-12">12</td>»): niente dice che si premono, e Jack girava attorno al calendario senza vederli (Trenitalia, 28/12/2026).
+    // Vale solo per un mese intero di caselle numerate: una tabella di numeri non lo e'.
+    if (forse.length < 20000) {
+      const giorni = new Set(forse.filter((el) => el.childElementCount < 3 && (el.hasAttribute("tabindex") || el.hasAttribute("data-date") || el.hasAttribute("data-day") || attr(el, "role") === "gridcell" || /day|giorn|date|pika/i.test(attr(el, "class"))) &&
+        /^\d{1,2}$/.test(piano(el.textContent)) && +el.textContent > 0 && +el.textContent < 32 && !el.querySelector(SEL) && !el.closest(SEL)));
+      const mesi = new Map();
+      for (const el of giorni) if (!giorni.has(su(el))) {
+        const m = el.closest("table,[role=grid]") || su(su(el) || el);
+        if (m) mesi.has(m) ? mesi.get(m).push(el) : mesi.set(m, [el]);
+      }
+      for (const m of mesi.values()) if (m.length <= 100 && new Set(m.map((el) => +el.textContent)).size >= 28) for (const el of m) metti(el, "pulsante");
     }
     // Un pulsante dentro il suo link («<a><button>Prenota</button></a>»), o il pulsante vero dentro un componente: e' una cosa sola. Chiedere «quale dei due?» faceva girare a vuoto (24/12/2026).
     const preme = new Map(scelti.filter((e) => e.n && (e.t === "link" || e.t === "pulsante")).map((e) => [e.el, e])), doppi = new Map();
@@ -618,7 +631,7 @@ _BASE_JS = r"""(() => {
     const e = performance.getEntriesByType("navigation")[0] || {}, ora = performance.now(), r = document.readyState;
     return { l: r === "complete" ? Math.round(ora - (e.loadEventEnd || e.loadEventStart || e.domComplete || ora)) : -1,
              d: r === "loading" ? -1 : Math.round(ora - (e.domContentLoadedEventEnd || e.domInteractive || ora)),
-             n: document.querySelectorAll(SEL).length, t: document.body ? document.body.innerText.length : 0, vuota: location.href === "about:blank" };
+             n: document.querySelectorAll(SEL).length, t: document.body ? document.body.innerText.length : 0, vuota: location.href === "about:blank", pdf: pdf() };
   };
   const cambi = () => globalThis.__jackS ? globalThis.__jackS.n : -1;
   // Che cosa si legge adesso che prima non c'era (e cio' che e' comparso e sparito nel frattempo).
@@ -1164,6 +1177,27 @@ def da_chiudere(dati: dict, parole=(), gia=()) -> dict | None:
     return None
 
 
+_UN_GIORNO = re.compile(r"[12]?\d|3[01]")
+# «Fine settimana» sta in tanti calendari, e non li chiude.
+_FINE_DEL_CALENDARIO = re.compile(r"(?i)(?:fine|fatto|done|fertig|termin[ée]|listo|hecho|conclu[ií]do|gereed|gotowe|готово|完成|完了)(?=$|\s*[.:,!·–-]).{0,120}")
+_VIA_IL_CALENDARIO = re.compile(r"(?i)(?:ok|[x×✕✖]|(?:chiudi|close|schlie(?:ß|ss)en|fermer|cerrar|fechar|sluiten|zamknij)(?: (?:il |the |le |el |o )?(?:calend\w+|finestra|dialog\w*))?)")
+
+
+def del_calendario(dati: dict) -> dict | None:
+    """Il calendario aperto davanti alla pagina: il pulsante «Fine», che lo chiude tenendo il giorno scelto, se no quello che lo chiude e basta; {} = si chiude solo con Esc.
+    None = davanti non c'e' un calendario, o insieme ai giorni c'e' un modulo gia' cominciato, che chiudendo si perderebbe."""
+    suoi = [e for e in dati.get("elementi") or [] if e.get("d")]
+    nomi = [(e, str(e.get("n") or "").strip()) for e in suoi]
+    if len({n for _e, n in nomi if _UN_GIORNO.fullmatch(n)}) < 15:
+        return None
+    premono = [(e, n) for e, n in nomi if e.get("t") in ("pulsante", "link") and n and "spento" not in str(e.get("s") or "")]
+    if fine := next((e for e, n in premono if _FINE_DEL_CALENDARIO.fullmatch(n)), None):
+        return fine
+    if any(e.get("t") in ("campo di testo", "area di testo") and e.get("v") and not re.search(r"\d", str(e["v"])) for e in suoi):
+        return None
+    return next((e for e, n in premono if _VIA_IL_CALENDARIO.fullmatch(n)), {})
+
+
 def ordina(elementi: list[dict], nuovi: set | None = None, massimo: int = MASSIMO_ELEMENTI) -> tuple[list[dict], int]:
     """Quelli da mostrare, dall'alto in basso: prima la finestrella che sta davanti, poi cio' che si vede, poi piu' giu' nella pagina. Cio' che sta sotto una finestrella
     si lascia fuori; cio' che e' appena comparso c'e' sempre. Ritorna (elenco, quanti ne restano fuori)."""
@@ -1176,6 +1210,11 @@ def ordina(elementi: list[dict], nuovi: set | None = None, massimo: int = MASSIM
         presenti = {id(e) for e in scelti}
         mancano = [e for e in sopra[massimo:] if firma(e) in nuovi and id(e) not in presenti][:12]
         scelti = scelti[:massimo - len(mancano)] + mancano
+    # Due mesi di calendario riempiono l'elenco da soli, e «Fine», che sta in fondo, non si vedeva mai (Google Voli, 28/12/2026)
+    if len(sopra) > len(scelti) and sum(bool(e.get("d") and _UN_GIORNO.fullmatch(str(e.get("n") or ""))) for e in sopra) > 15:
+        presenti = {id(e) for e in scelti}
+        tasti = [e for e in sopra if e.get("d") and e.get("n") and id(e) not in presenti and not _UN_GIORNO.fullmatch(str(e["n"]))][:8]
+        scelti = scelti[:len(scelti) - len(tasti)] + tasti
     return scelti, len(sopra) - len(scelti)
 
 
@@ -1255,6 +1294,20 @@ _UN_NUMERO = re.compile(r"\d(?:[\d.,'’\s]{0,24}\d)?")
 _NUMERI = re.compile(r"\d[\d.,'’\u00a0\u202f\u2009 ]{0,24}")
 
 
+_DEI_SOLDI = re.compile(r"(?:il |i |le )?(?:prezz[oi]|cost[oi]|tariff[ae]|prices?|pricing|costs?|preis|preise|precios?|prix)|quanto costa|how much")
+_UNA_CIFRA = re.compile(r"(?i)(?:€|\$|£|\b(?:eur|euro|usd|chf|gbp)\b)\s?\d|\d\s?(?:€|\$|£|(?:eur|euro|usd|chf|gbp)\b)")
+_DEGLI_ORARI = re.compile(r"(?:gli |l'|l')?(?:orario|orari|apertura|aperture)(?: di apertura)?|a che ora(?: apre| chiude)?|(?:opening )?hours|horarios?|horaires?|offnungszeiten")
+_UN_ORARIO = re.compile(r"(?<![\d.,])\d{1,2}[:.]\d{2}(?![\d.,]|\s?(?:€|eur))")
+
+
+def altre_parole(cerca) -> list[str]:
+    """Che cos'altro provare quando una parola nella pagina non c'e': «orario» dove c'e' scritto «Orari», «data o biglietti o 12/01» una cosa per volta (28/12/2026)."""
+    p = piano(cerca)
+    pezzi = [x.strip(" '\"«»") for x in re.split(r"\s+(?:o|oppure|or|ou|oder|e)\s+|\s*[,;|]\s*|\s+/\s+", p)] if len(p) > 4 else []
+    tronche = [" ".join(w[:-1] if len(w) >= 5 and w[-1] in "aeio" and w.isalpha() else w for w in x.split()) for x in (p, *pezzi)]
+    return [x for x in dict.fromkeys((*pezzi, *tronche)) if len(x) >= 3 and x != p][:6]
+
+
 def _righe_con(righe: list[str], cercato: str) -> list[int]:
     """Le righe che parlano di quello che si cerca. Un numero vale comunque sia scritto: «20613» trova «20,613» e «20.613», e prima no (24/12/2026)."""
     cifre = re.sub(r"\D", "", cercato) if _UN_NUMERO.fullmatch(cercato) else ""
@@ -1262,7 +1315,14 @@ def _righe_con(righe: list[str], cercato: str) -> list[int]:
                                     if cifre in (re.sub(r"\D", "", n), re.sub(r"\D", "", re.sub(r"[.,]\d{1,2}\D*$", "", n)))]):   # anche coi centesimi: «1250» e' «1.250,00»
         return list(dict.fromkeys(lui))
     cercato = cercato.replace(" | ", " ")
-    return [i for i, r in enumerate(righe) if cercato in _di_fila(r)] or [i for i, r in enumerate(righe) if all(p in piano(r) for p in cercato.split())]
+    dette = [i for i, r in enumerate(righe) if cercato in _di_fila(r)]
+    if in_cifre := _UNA_CIFRA if _DEI_SOLDI.fullmatch(cercato) else _UN_ORARIO if _DEGLI_ORARI.fullmatch(cercato) else None:   # chi cerca «prezzo» vuole vedere «12,99 €», anche se la parola non c'e'
+        scritte = [i for i, r in enumerate(righe) if in_cifre.search(r)]
+        if scritte and (not dette or len(scritte) <= 60):
+            return sorted({*dette, *scritte[:120]})
+    if dette := dette or [i for i, r in enumerate(righe) if all(p in piano(r) for p in cercato.split())]:
+        return dette
+    return sorted({i for x in altre_parole(cercato) for i, r in enumerate(righe) if x in _di_fila(r)})
 
 
 def _di_fila(testo) -> str:
@@ -1278,6 +1338,23 @@ def _intestazioni(righe: list[str]) -> list[int]:
     return prime
 
 
+_UN_TITOLO = re.compile(r"^[^|]{2,60}[^.;,!?|]$")   # «Ingredienti», «Orari di apertura»: quello che si cerca sta nelle righe sotto
+
+
+def _quante_dopo(righe: list[str], i: int, volte: int, massimo: int) -> int:
+    """Quante righe servono dopo quella trovata: sotto un titolo tutto il suo pezzo, se la parola c'e' poche volte un po' di piu'. «Ingredienti» nella ricetta della carbonara dava il titolo e la riga con le calorie (28/12/2026)."""
+    if massimo < 4000 or volte > 12:
+        return 4
+    if not _UN_TITOLO.match(righe[i].strip()):
+        return 12 if volte <= 3 else 6
+    lungo = 0
+    for n in range(i + 1, min(len(righe), i + 60)):
+        lungo += len(righe[n]) + 1
+        if lungo > massimo // (3 * volte):
+            return max(4, n - i)
+    return min(len(righe), i + 60) - i
+
+
 def pezzo(testo: str, testa: str, cerca="", parte=1, massimo: int = 12000) -> str:
     """Il testo di una pagina (o di un PDF) come lo legge Jack: con «cerca» solo i punti che ne parlano, in tutto il testo; con
     «parte» il seguito di una pagina lunga."""
@@ -1286,8 +1363,10 @@ def pezzo(testo: str, testa: str, cerca="", parte=1, massimo: int = 12000) -> st
         righe = [r for r in testo.split("\n") if r.strip()]
         if not (colpite := _righe_con(righe, cercato)):
             return f"{testa}\nIn tutta la pagina non c'è scritto «{cerca}»."
-        prime = _intestazioni(righe)
-        tenute, pezzi, lungo = sorted({j for i in colpite for j in (prime[i], *range(max(0, i - 2), min(len(righe), i + 4)))}), [], 0
+        prime, volte = _intestazioni(righe), "una volta" if len(colpite) == 1 else f"{len(colpite)} volte"
+        if massimo >= 4000 and len(righe) <= 120 and sum(map(len, righe)) <= massimo // 2:   # una pagina corta si legge intera: a pezzi manca sempre quello che serve
+            return f"{testa}, dove si parla di «{cerca}» ({volte}). È tutta qui:\n" + "\n".join(righe)
+        tenute, pezzi, lungo = sorted({j for i in colpite for j in (prime[i], *range(max(0, i - 2), min(len(righe), i + _quante_dopo(righe, i, len(colpite), massimo))))}), [], 0
         for n, j in enumerate(tenute):
             if n and j != tenute[n - 1] + 1:
                 pezzi.append("…")
@@ -1296,7 +1375,6 @@ def pezzo(testo: str, testa: str, cerca="", parte=1, massimo: int = 12000) -> st
             if lungo > massimo:
                 pezzi.append("… (ce n'è ancora: cerca parole più precise)")
                 break
-        volte = "una volta" if len(colpite) == 1 else f"{len(colpite)} volte"
         return f"{testa}, dove si parla di «{cerca}» ({volte}):\n" + "\n".join(pezzi)
     try:
         parte = max(1, int(parte or 1))

@@ -59,7 +59,7 @@ _SITI = {
     "discord": ("Discord", "https://discord.com/app"), "twitch": ("Twitch", "https://www.twitch.tv/"),
     "slack": ("Slack", "https://slack.com/"), "zoom": ("Zoom", "https://zoom.us/"),
     # film, musica, giochi
-    "netflix": ("Netflix", "https://www.netflix.com/"), "disney ?plus|disney\\+": ("Disney+", "https://www.disneyplus.com/"),
+    "wikipedia": ("Wikipedia", "https://it.wikipedia.org/"), "netflix": ("Netflix", "https://www.netflix.com/"), "disney ?plus|disney\\+": ("Disney+", "https://www.disneyplus.com/"),
     "prime video": ("Prime Video", "https://www.primevideo.com/"), "dazn": ("DAZN", "https://www.dazn.com/"),
     "rai ?play": ("RaiPlay", "https://www.raiplay.it/"), "now tv": ("NOW", "https://www.nowtv.it/"),
     "sky": ("Sky", "https://www.sky.it/"), "spotify": ("Spotify", "https://www.spotify.com/it/account/overview/"),
@@ -205,11 +205,18 @@ def _di_contorno(t: str, trovati: list) -> list:
     return [x for x in trovati if not (x[5][0] >= dopo and c_e_prima) and not _CONTORNO_PRIMA.search(t[:x[5][0]]) and not (x[5][0] > primo and _E_QUELLA.search(t[:x[5][0]])) and not re.match(r"(?i)\s*su\s+google$", t[slice(*x[5])])] or trovati
 
 
+# «Una PlayStation 5», «un divano IKEA usato»: la marca della cosa che vuole, non il sito dove andare.
+_ANCHE_COSE = frozenset({"PlayStation", "Xbox", "Nintendo", "NVIDIA", "IKEA", "Decathlon"})
+_UNA_COSI = re.compile(r"(?i)\b(?:un[oa]?|una\s+\w+|un\s+\w+|delle|dei|due|tre|qualche|vecchi[ao]|nuov[ao])\s+$")
+_DI_SECONDA_MANO = re.compile(r"(?i)\b(?:usat[oaie]|di\s+seconda\s+mano|second[- ]?hand|used)\b")
+
+
 def sito(testo) -> tuple[str, str, tuple[int, int]] | None:
     """Il sito nominato nella frase: (come si scrive, indirizzo, dove sta nella frase col «su» davanti). Vince quello dopo «su»: «la chiave di OpenRouter su Render» si fa su
     Render, «il dominio su Cloudflare, collegato a Render» su Cloudflare. A pari merito l'ultimo; mai quello con cui si entra («con l'account Google»)."""
     t = str(testo or "")
-    trovati = [(2 if _SU.match(m[0]) else 0 if _CON.search(t[:m.end("nome") - len(m["nome"])]) else 1, m.end(), len(m["nome"]), nome, url, m.span()) for r, nome, url in _elenco() for m in r.finditer(t)]
+    trovati = [(2 if _SU.match(m[0]) else 0 if _CON.search(t[:m.end("nome") - len(m["nome"])]) else 1, m.end(), len(m["nome"]), nome, url, m.span()) for r, nome, url in _elenco() for m in r.finditer(t)
+               if nome not in _ANCHE_COSE or _SU.match(m[0]) or not (_DI_SECONDA_MANO.search(t) or nome not in ("IKEA", "Decathlon") and _UNA_COSI.search(t[:m.start("nome")]))]
     if not trovati:
         return None
     *_, nome, url, dove = max(_di_contorno(t, trovati))
@@ -221,6 +228,8 @@ _SENZA_CONTO = {"https://www.spotify.com/it/account/overview/": "https://www.spo
 
 
 def casa_giusta(url: str, obiettivo: str) -> str:
+    if re.match(r"(?i)https?://(?:[a-z]{2,3}\.|www\.)?wikipedia\.org/?$", url or "") and (sigla := in_che_lingua(obiettivo)[0]):   # ogni lingua ha il suo indirizzo
+        return f"https://{sigla}.wikipedia.org/"
     una = strada(obiettivo) if url in _SENZA_CONTO else None
     return _SENZA_CONTO[url] if url in _SENZA_CONTO and una and not una.accesso and una.nome != "registrarsi" else url
 
@@ -349,6 +358,22 @@ UNA_LINGUA = re.compile(r"(?:italian[oa]?|english|inglese|deutsch|tedesco|german
 VALORI = (("inglese|english", "english|inglese"), ("italian[oa]?", "italiano|italian"), ("francese|french", "francais|francese|french"), ("tedesco|german", "deutsch|tedesco|german"), ("spagnolo|spanish", "espanol|castellano|spagnolo|spanish"), ("portoghese|portuguese", "portugues|portoghese|portuguese"),
           ("euro", "eur|euro"), (r"dollar[oi](?! \w+an)|usd", r"usd|us dollars?|dollar[oi] (?:statunitens|american|usa)\w*"), (r"sterlin\w+|gbp|pounds?", r"gbp|sterlin\w+|pounds? sterling"), (r"franch\w+|chf", r"chf|franc\w* svizzer\w+|swiss francs?"), ("yen|jpy", "jpy|yen"),
           (r"scur\w+|ner[oa]|dark|notte", r"scur\w+|dark|notte|night"), (r"chiar\w+|bianc\w+|light", r"chiar\w+|light"))
+APRE_LE_LINGUE = re.compile(r"\b(?:lingua|language|idioma|langue|sprache)\b")
+_SIGLE = ("en", "it", "fr", "de", "es", "pt")   # delle prime sei righe di VALORI
+
+
+def in_che_lingua(obiettivo) -> tuple[str, str]:
+    """«mettere YouTube in inglese» -> ("en", "inglese"). ("", "") = non e' una lingua di queste, o non l'ha detta."""
+    if not (una := strada(obiettivo)) or una.nome != "lingua":
+        return "", ""
+    return next(((sigla, m[0]) for (parola, _r), sigla in zip(VALORI, _SIGLE) if (m := re.search(rf"\b(?:{parola})\b", piano(obiettivo)))), ("", ""))
+
+
+def pagina_in(sigla: str, url) -> bool:
+    """L'indirizzo dice che la pagina e' in quella lingua: «en.wikipedia.org», «/en-gb/», «?hl=en»."""
+    return bool(sigla) and bool(re.search(rf"^https?://{sigla}\.|^https?://[^/?#]+/(?:[^?#]*/)?(?:{sigla}(?:[-_][a-z]{{2,4}})?|[a-z]{{2}}[-_]{sigla})(?:[/?#]|$)|\.{sigla}(?:-[a-z]{{2}})?\.html|[?&](?:hl|lang|lng|locale|language|lingua|l)={sigla}\b", str(url or "").lower()))
+
+
 _DA_VEDERE = SI_GUARDA | frozenset(("prezzi", "fatture", "ordini", "notifiche", "dispositivi collegati", "privacy", "assistenza", "carrello", "treni in ritardo", "lingua", "recensioni"))   # dette senza un verbo («le fatture») basta arrivarci davanti
 
 
@@ -604,6 +629,8 @@ def _posto(parole: list[str]) -> str:
     """Il nome di una citta' in testa a quelle parole: «Roma domani» → «Roma», «la Sardegna» → «Sardegna», «San Benedetto del Tronto» tutto. "" = non e' un posto."""
     if len(parole) > 1 and parole[0] in ("il", "la", "lo", "le", "i", "gli") and parole[1][:1].isupper():
         parole = parole[1:]
+    if len(parole) > 1 and parole[0] in ("La", "Le", "Il") and parole[1][:1].isupper():   # «La Spezia», «Il Cairo»: fa parte del nome
+        return " ".join((parole[0], _posto(parole[1:]) or parole[1].strip(" .,;:!?")))
     if parole and (m := re.match(r"[^\W\d_]+['’]", parole[0])) and parole[0][m.end():][:1].isupper() and not m[0][0].isupper():   # «l'Elba»; «L'Aquila» si chiama cosi'
         parole = [parole[0][m.end():], *parole[1:]]
     if not parole or piano(parole[0]).strip(".,;:!?'’") in _NON_E_UN_POSTO or not re.match(r"[^\W\d_]{2}|[A-Z]['’][A-Z]", parole[0]) or re.match(r"[^\W\d_]+['’][a-zà-ÿ]", parole[0]) or _UN_MEZZO.match(parole[0]):

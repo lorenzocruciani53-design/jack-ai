@@ -163,6 +163,22 @@ jobs:
           if (Test-Path $env:JACK_PROVA_ESITO) { Get-Content $env:JACK_PROVA_ESITO }
           if ($p.ExitCode -ne 0) { throw "Jack.exe --prova non e' passata (codice $($p.ExitCode)): non si pubblica." }
 
+      # Come nell'aggiornamento da solo: a Jack aperto, al posto di Jack.exe arriva un altro file. Chi era acceso deve trovare ancora i suoi pezzi:
+      # il 28/12/2026 non li trovava, e il browser del pannello non partiva piu'.
+      - name: Prova dello scambio (Jack aperto trova i suoi pezzi anche dopo un aggiornamento)
+        timeout-minutes: 5
+        shell: pwsh
+        env:
+          JACK_PROVA_ESITO: ${{ runner.temp }}\jack-scambio.txt
+          JACK_PROVA_SCAMBIO: "1"
+        run: |
+          New-Item -ItemType Directory -Force scambio | Out-Null
+          Copy-Item dist\Jack.exe scambio\Jack.exe
+          $p = Start-Process -FilePath "scambio\Jack.exe" -ArgumentList "--prova" -Wait -PassThru
+          if (Test-Path $env:JACK_PROVA_ESITO) { Get-Content $env:JACK_PROVA_ESITO }
+          if ($p.ExitCode -ne 0) { throw "Dopo lo scambio Jack.exe non trova i suoi pezzi (codice $($p.ExitCode)): non si pubblica." }
+          if (-not (Test-Path "scambio\Jack-vecchio.exe")) { throw "Lo scambio non e' avvenuto." }
+
       # Firma Microsoft (Azure Artifact Signing): Windows sa chi ha fatto Jack.exe e smette di mostrare
       # «PC protetto» come se fosse un programma sconosciuto. Parte solo quando su GitHub ci sono i segreti
       # AZURE_* (li crea Lorenzo col suo account Azure): finche' mancano, Jack.exe esce come prima.

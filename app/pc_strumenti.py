@@ -41,7 +41,7 @@ from pathlib import Path
 
 from . import gesti_delicati, insieme, pc_git
 
-VERSIONE = "25"  # 2: anteprima e modifiche; 3: schermo (Jack e telefono), editor (voci, avvia); 4: spazio;
+VERSIONE = "26"  # 2: anteprima e modifiche; 3: schermo (Jack e telefono), editor (voci, avvia); 4: spazio;
 #                 5: impostazioni del PC (luminosita', volume...) e comandi fuori dalla cartella;
 #                 6: finestre gia' aperte, profili del browser, input ai programmi;
 #                 7: app trovate come una persona (dove_app), elenco aggiornato dopo ogni azione, testi e campi
@@ -87,6 +87,7 @@ ESEMPI_PERMESSI = (".env.example", ".env.sample", ".env.template", ".env.dist")
 #                 23: Jack Code su una copia della cartella, poi «Applica» o «Butta via» (azioni «copia_*»: copia_pc.py)
 #                 24: la pagina di un programma in prova guardata da sola, su computer e su telefono (browser_leggi con «controlla»)
 #                 25: la guida che fa vedere dove cliccare (azione «browser_guida»: pc_guida.py)
+#                 26: leggendo con «cerca» tutto il pezzo sotto un titolo, prezzi e orari anche senza la parola; i giorni dei calendari a tabella si premono
 
 
 class ErrorePC(Exception):

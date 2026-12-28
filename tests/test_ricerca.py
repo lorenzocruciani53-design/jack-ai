@@ -66,3 +66,29 @@ assert "dal servizio ufficiale" in _s.web_search("prova") and not _chiamati, "we
 assert _risultati_veri("prova", 1)[0]["url"] == "https://esempio.it/a" and not _chiamati, "browser: prima Brave"
 _s._brave, _s.DDGS = _vero_brave, _vero_ddgs
 print("OK   prima il servizio ufficiale")
+
+# 28/12/2026: Brave, nella pagina pubblica, al posto degli indirizzi mette un codice. Dieci risultati, e nessuno che si potesse aprire.
+_giri = []
+
+
+class _Finti:
+    def __init__(self, **_k):
+        pass
+
+    def text(self, q, max_results=10, timelimit=None, backend="auto", **_k):
+        _giri.append((backend, timelimit))
+        if backend != "yahoo":
+            return [{"title": "Comune", "href": "/go/v1/abc", "body": "carta d'identita'"}, {"title": "Senza", "href": "", "body": "x"}]
+        return [{"title": "Comune di Verdolini", "href": "https://www.comune.verdolini.it/carta", "body": "carta d'identita'"}]
+
+
+_s._brave, _s.DDGS = (lambda *a, **k: []), _Finti
+_trovato = _s.web_search("carta d'identita' Verdolini")
+assert "https://www.comune.verdolini.it/carta" in _trovato and "/go/v1/" not in _trovato, "solo indirizzi che si aprono"
+assert all("brave" not in b and b != "auto" for b, _t in _giri) and _giri[-1][0] == "yahoo", f"i motori: {_giri}"
+assert "brave" not in _s._MOTORI_SUBITO, "nemmeno nella ricerca veloce"
+_giri.clear()
+_pc = _s.risultati_per_browser("carta d'identita' Verdolini", 5)
+assert _pc and all(str(r.get("url")).startswith("https://") for r in _pc) and all("brave" not in b and b != "auto" for b, _t in _giri), f"e nemmeno nel browser del PC: {_pc} {_giri}"
+_s._brave, _s.DDGS = _vero_brave, _vero_ddgs
+print("OK   solo pagine che si possono aprire")

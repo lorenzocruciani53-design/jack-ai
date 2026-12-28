@@ -800,8 +800,8 @@ TOOLS_BROWSER = [
     _strumento("pc_browser_guarda", "LENTA (circa 20 secondi): la foto della pagina di una mano, descritta da un altro modello, coi punti "
                "[x,y] da dare a pc_browser_clicca. Solo per quello che non e' scritto: mappe, grafici, disegni, giochi, immagini.",
                {"mano": _MANO_BROWSER, "domanda": {"type": "string", "description": "cosa vuoi sapere di preciso"}}, []),
-    _strumento("pc_mostra_dove", "Fa VEDERE all'utente dove cliccare, nella pagina del browser di Jack: un riquadro sul pulsante giusto, un passo alla volta; i clic li fa lui. Quando vuole "
-               "farlo o impararlo lui, o quando il passo dopo puo' farlo solo lui (entrare col suo account). Una chiamata per tutto: poi ricevi com'e' andata e la pagina di adesso.",
+    _strumento("pc_mostra_dove", "Per un passo che nella pagina del browser di Jack puo' fare SOLO l'utente (entrare col suo account, un codice, un pagamento), o quando chiede lui dove cliccare: un "
+               "riquadro sul posto giusto, un passo alla volta. Quello che puoi cliccare, scrivere o cercare tu fallo tu, con gli altri strumenti. Una chiamata per tutto: poi ricevi com'e' andata e la pagina di adesso.",
                {"obiettivo": {"type": "string", "description": "che cosa deve riuscire a fare, es. «cambiare la password»"},
                 "url": {"type": "string", "description": "facoltativo: il sito, se non e' gia' aperto"}, "mano": _MANO_BROWSER}, ["obiettivo"]),
     _strumento("pc_browser_chiudi", "Chiude la finestra di una mano quando ha finito (chiuse tutte, il browser di Jack "

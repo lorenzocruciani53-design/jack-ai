@@ -92,6 +92,7 @@ _ANNULLA = re.compile(r"\b(?:annull(?:a|i|are)|disdi(?:ci|re)|cancel|reschedule|
 
 def vuole(chiesto) -> str:
     """La frase della richiesta che vuole un cambiamento: «segna restituito l'ombrello». "" = nessuna."""
+    chiesto = vuole_fare.senza_guidami(chiesto)
     if not isinstance(chiesto, str) or not (controllo_finale.da_fare(chiesto) or _ANNULLA.search(chiesto[:3000])):
         return ""
     if italiana := fatto_lingue.lingua(chiesto) in ("", "it"):   # «i moduli firmati vanno in Moduli», «il cornetto passa a 1,40»: come e' fatta la frase, non solo il verbo

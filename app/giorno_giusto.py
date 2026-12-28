@@ -1,0 +1,111 @@
+"""«Domani, lunedì 29 dicembre 2026» era un martedì (28/12/2026).
+
+Un'AI vera ha letto gli orari di una biblioteca, tutti giusti, e ha risposto con quelli del lunedì: il giorno della settimana l'aveva preso dal calendario dell'anno prima. Una data col suo giorno si
+controlla senza chiedere a nessuno: se non vanno d'accordo la risposta torna indietro, perche' con il giorno sbagliato sono sbagliati anche l'orario, il prezzo e il treno."""
+from __future__ import annotations
+
+import datetime
+import re
+
+from . import cerca_bene, date_campo, estranei, pc_pagina
+
+GIORNI = ("lunedì", "martedì", "mercoledì", "giovedì", "venerdì", "sabato", "domenica")
+MESI = ("gennaio", "febbraio", "marzo", "aprile", "maggio", "giugno", "luglio", "agosto", "settembre", "ottobre", "novembre", "dicembre")
+_NOMI = tuple(re.compile(x) for x in (r"luned|monday|montag|lundi|lunes|segunda", r"marted|tuesday|dienstag|mardi|martes|terca", r"mercoled|wednesday|mittwoch|mercredi|miercoles|quarta", r"gioved|thursday|donnerstag|jeudi|jueves|quinta",
+                                      r"venerd|friday|freitag|vendredi|viernes|sexta", r"sabato|saturday|samstag|samedi|sabado", r"domenica|sunday|sonntag|dimanche|domingo"))
+_G = r"(?P<g>(?:luned|marted|mercoled|gioved|venerd)i|sabato|domenica|(?:mon|tues|wednes|thurs|fri|satur|sun)day|(?:mon|diens|donners|frei|sams|sonn)tag|mittwoch|lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche|lunes|martes|miercoles|jueves|viernes|sabado|domingo|(?:segunda|terca|quarta|quinta|sexta)(?:-feira)?)"
+_DATA = re.compile(rf"\b{_G}\b[\s,]{{0,3}}(?:(?:il|the|le|el|den|dem|der|dia|giorno)\s+)?(?:(?P<n>\d{{1,2}})(?:st|nd|rd|th|°|º|\.)?\s+(?:di\s+|de\s+|of\s+)?(?P<m>[a-z]{{3,12}})|(?P<m2>[a-z]{{3,12}})\s+(?P<n2>\d{{1,2}})(?:st|nd|rd|th)?(?!\d))(?:[\s,]{{0,2}}(?:de\s+|del\s+)?(?P<a>(?:19|20)\d\d)\b)?")
+_QUANDO = {"ieri": -1, "oggi": 0, "stasera": 0, "domani": 1, "dopodomani": 2, "yesterday": -1, "today": 0, "tomorrow": 1}
+_DOMANI = re.compile(rf"\b(?P<q>ieri|oggi|stasera|domani|dopodomani|yesterday|today|tomorrow)\b\s?[,(]?\s?{_G}\b(?!\s+(?:e|o|and|or)\b)")
+
+
+def _piano(testo) -> str:
+    return pc_pagina.senza_accenti(str(testo or "")).lower()
+
+
+def _che_giorno(nome: str) -> int:
+    return next(i for i, r in enumerate(_NOMI) if r.match(nome))
+
+
+def _data(n: int, mese: str, anno: str | None, oggi: datetime.date) -> datetime.date | None:
+    """Senza l'anno vale quello piu' vicino a oggi; se e' lontano da tutti e due i lati non si sa, e non si dice niente."""
+    if mese not in _MESI_INTERI:
+        return None
+    m, provate = _MESI_INTERI[mese], []
+    for a in ([int(anno)] if anno else (oggi.year - 1, oggi.year, oggi.year + 1)):
+        try:
+            provate.append(datetime.date(a, m, n))
+        except ValueError:
+            continue
+    if not provate:
+        return None
+    vicina = min(provate, key=lambda g: abs((g - oggi).days))
+    return vicina if anno or abs((vicina - oggi).days) <= 120 else None
+
+
+_MESI_INTERI = {p: i for i, nomi in enumerate(date_campo._INTERI, 1) for p in nomi if len(p) > 2}
+
+
+def dice(g: datetime.date) -> str:
+    return f"{GIORNI[g.weekday()]} {g.day} {MESI[g.month - 1]} {g.year}"
+
+
+_DI_PRIMA = re.compile(r"\b(?:fattur|bollett|ricevut|scontrin|estratt|bonific|scors|passat|file|document|cartell|foto|mail|messagg|verbal|invoice|receipt|last|folder|photo)\w*")
+
+
+def nota(testo) -> str:
+    """Le date della richiesta con l'anno e il giorno della settimana: per «il 12 gennaio» un'AI vera guardava il calendario dell'anno prima, e diceva che il museo era chiuso (28/12/2026). "" = non ce ne sono,
+    o e' una cosa di prima («la fattura del 3 marzo»)."""
+    if not isinstance(testo, str) or not testo.strip() or len(testo) > 600 or _DI_PRIMA.search(_piano(testo)):
+        return ""
+    if not (giorni := (v := cerca_bene.capisci(testo)).giorni[:3]):   # «a giugno», detto a dicembre, e' quello dell'anno dopo
+        return f"Oggi e' {dice(cerca_bene.oggi_da_lui())}. {MESI[v.mese.month - 1].capitalize()}, nella richiesta, e' {MESI[v.mese.month - 1]} {v.mese.year}." if v.mese and v.mese.year != cerca_bene.oggi_da_lui().year else ""
+    return f"Oggi e' {dice(cerca_bene.oggi_da_lui())}. {'Il giorno della richiesta' if len(giorni) == 1 else 'I giorni della richiesta'}: {', '.join(dice(g) for g in giorni)}."
+
+
+_GIA_STATO = re.compile(r"\b(?:e'?|era|erano|sono|c'era|c'erano|ha|hanno|avev\w+|fu)\s+(?:gia\s+)?(?:stat[oaie]|success\w+|vint\w+|fatt\w+|uscit\w+|mort\w+|nat[oaie])\b|\b(?:era|erano|c'era|c'erano|fu|furono|quell'anno|anno scorso|storia|storic\w+|di prima)\b")
+_MESE_E_ANNO = re.compile(rf"\b(?P<m>{'|'.join(MESI)}|january|february|march|april|may|june|july|august|september|october|november|december)\s+(?P<a>20\d\d)\b", re.I)
+
+
+def anno_giusto(cerca, chiesto, oggi: datetime.date | None = None) -> str:
+    """«Weekend al mare giugno 2026», cercato il 28 dicembre 2026 per chi ha detto «a giugno»: quelle offerte sono di sei mesi fa. L'anno che non ha detto lui e che e' gia' passato diventa quello che viene."""
+    oggi, detto = oggi or cerca_bene.oggi_da_lui(), _piano(chiesto)
+    if not isinstance(cerca, str) or not detto or len(cerca) > 400 or re.search(r"\b20\d\d\b", detto) or _GIA_STATO.search(detto) or _DI_PRIMA.search(detto):
+        return cerca
+
+    def giusto(m: re.Match) -> str:
+        mese, anno = cerca_bene._I_MESI[m["m"].lower()], int(m["a"])
+        if (anno, mese) >= (oggi.year, oggi.month) or anno < oggi.year - 1 or not any(p == mese for nome, p in cerca_bene._I_MESI.items() if re.search(rf"\b{nome}\b", detto)):
+            return m[0]
+        return f"{m['m']} {oggi.year + (mese < oggi.month)}"
+    return _MESE_E_ANNO.sub(giusto, cerca)
+
+
+def sbagliati(testo, oggi: datetime.date | None = None, sicuri: bool = False) -> list[tuple[str, datetime.date]]:
+    """[(com'e' scritto, la data)]: i giorni della settimana che non vanno d'accordo con la loro data. «sicuri»: solo dove l'anno c'e' («domenica 4 dicembre», in un racconto, puo' essere di un altro anno)."""
+    oggi, t, fuori = oggi or cerca_bene.oggi_da_lui(), " ".join(_piano(testo).split())[:20_000], []
+    for m in _DATA.finditer(t):
+        if sicuri and not m["a"]:
+            continue
+        g = _data(int(m["n"] or m["n2"]), m["m"] or m["m2"], m["a"], oggi)
+        if g and g.weekday() != _che_giorno(m["g"]):
+            fuori.append((m[0].strip(" ,"), g))
+    for m in _DOMANI.finditer(t):
+        g = oggi + datetime.timedelta(_QUANDO[m["q"]])
+        if g.weekday() != _che_giorno(m["g"]) and not any(g == x for _c, x in fuori):
+            fuori.append((m[0].strip(" ,("), g))
+    return fuori
+
+
+def manca(stato: dict, risposta) -> str:
+    """Prima di dare la risposta: la nota per rifarla col giorno giusto. "" = va bene. Quello che ha scritto cosi' l'utente, o la pagina letta, resta com'e'."""
+    if not isinstance(risposta, str) or stato.get("giorno_giusto") or not (trovati := sbagliati(risposta, sicuri=not stato.get("sul_pc"))):
+        return ""
+    detto_da_altri = " ".join(_piano(" ".join([estranei.intera(stato) or "", *(str(m.get("content") or "") for m in stato.get("messages") or [] if m.get("role") == "tool")])).split())
+    trovati = [(come, g) for come, g in trovati if come not in detto_da_altri]
+    if not trovati:
+        return ""
+    stato["giorno_giusto"] = True
+    detti = "; ".join(f"hai scritto «{come}», ma il {g.day} {MESI[g.month - 1]} {g.year} è {GIORNI[g.weekday()]}" for come, g in dict(trovati).items())
+    return (f"(Controllo automatico di Jack, non dell'utente) Il giorno non torna: {detti} (oggi è {dice(cerca_bene.oggi_da_lui())}). Riguarda in quello che hai letto la riga del giorno giusto: orari, prezzi e posti cambiano "
+            "da un giorno all'altro. Poi ridai la risposta intera, corretta, senza parlare di questa correzione.")

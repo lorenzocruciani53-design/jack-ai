@@ -1,0 +1,311 @@
+"""Quello che puo' fare Jack lo fa Jack (app/lo_fa_jack.py): le risposte vere di un'AI gratuita che lasciava il lavoro all'utente, e quelle buone, che non si toccano.
+
+Lorenzo, 28/12/2026: «Le cose che puo' fare lui le fa lui. Punto. E basta.» Senza AI, senza rete, senza browser."""
+from __future__ import annotations
+
+import asyncio
+import os
+import pathlib
+import sys
+from types import SimpleNamespace
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
+for _riga in ("SUPABASE_URL", "SUPABASE_KEY"):
+    os.environ[_riga] = ""
+
+from app import lo_fa_jack as L  # noqa: E402
+
+bene = male = 0
+
+
+def ver(ok, che, visto=""):
+    global bene, male
+    bene, male = bene + bool(ok), male + (not ok)
+    if not ok:
+        print(f"FAIL {che}\n     {str(visto)[:900]}")
+
+
+def st(chiesto, voci=(), dove="", fatti=(), **altro):
+    s = {"sul_pc": True, "nomi_attivi": {"pc_browser_apri", "pc_browser_clicca", "pc_browser_leggi"}, "chiesto": chiesto, "user_message": chiesto, "modo": "auto", "fatti_pc": list(fatti), **altro}
+    if dove:
+        s["browser_dove"] = {"1": dove}
+        s["elenco_davanti"] = ("browser", "PC1", "1")
+        s["elenchi_pc"] = {("browser", "PC1", "1"): {i: v for i, v in enumerate(voci, 1)}}
+    return s
+
+
+# ---- lasciava il lavoro all'utente: si rimanda indietro
+VERE = [
+ ("meteo", st("guidami a vedere il meteo di domani a Bologna su 3bmeteo", [("link", "Oggi", ""), ("link", "Domani", ""), ("link", "7 giorni", "")], "3bmeteo.com"), "Ho aperto il meteo di Bologna su 3bmeteo. Per vedere domani, devi solo premere il pulsante **Domani** che c'è nella pagina: per ora mostra oggi (4°/10° con aggiornamento alle 11:11)."),
+ ("wikipedia", st("guidami a mettere Wikipedia in inglese"), "Hai ragione: mi sono confuso con un'altra operazione. Quello che ti serve è cambiare la lingua di Wikipedia sul tuo PC.\n\nEcco cosa fare:\n\n- **Su Chrome/Edge**: vai su `wikipedia.org`, clicca sulla voce della lingua in alto a sinistra (oggi c'è scritto «Italiano») e scegli «Inglese» dall'elenco.\n- **Su un articolo specifico**: clicca su «English» nella barra laterale a sinistra, nella sezione «Altre lingue».\n\nSe vuoi, posso aprire Wikipedia per te nel browser del PC e guidarti fino alla scelta della lingua: dimmi solo se usi Chrome, Edge o un altro browser."),
+ ("treno 1", st("guidami a trovare un treno da Milano a Roma per domani mattina"), "Certo, posso cercarlo per te. Domani è martedì 29 dicembre 2026. Per darti gli orari esatti, i prezzi e la disponibilità, userei una ricerca sul web sui siti delle ferrovie (Trenitalia e Italo).\n\nVuoi che cerchi un treno specifico (ad esempio partenza tra le 7 e le 9, o qualsiasi orario mattutino), oppure preferisci che ti indichi quali siti consultare e ti guido io passo passo nell’acquisto?"),
+ ("treno 2", st("guidami a trovare un treno da Milano a Roma per domani mattina", [("link", "Infotraffico", "")], "trenitalia.com"), "Ho provato a cercare i treni sul sito Trenitalia, ma il calendario non si comporta come dovrebbe: dopo aver impostato il 29 dicembre, il sito continua a segnalare \"data non valida\" e i campi partenza/arrivo si svuotano a ogni tentativo. Non sono riuscito a ottenere gli orari e i prezzi reali per domani mattina.\n\nTi consiglio di cercare direttamente su **trenitalia.com** o **italotreno.com** inserendo:\n- Partenza: Milano Centrale"),
+ ("film", st("guidami a vedere che film danno stasera su ucicinemas.it", [("link", "Cloudflare", "")], "ucicinemas.it", muri=["ucicinemas.it"]), "Il sito UCI Cinemas è bloccato sul computer e la ricerca sul web al momento non risponde, quindi non posso leggere i film di stasera né i prezzi e gli orari.\n\nPuoi provare tu ad aprire ucicinemas.it nel browser che usi di solito tra qualche minuto, oppure cercarlo su Google digitando \"UCI Cinemas programmazione stasera\" e scegliendo il cinema che ti interessa."),
+ ("bici", st("guidami su Subito a trovare una bici usata a Milano sotto i 200 euro", [("link", "Vendi", "")], "subito.it"), "Ho aperto Subito, ho cercato la categoria «Biciclette» e ho impostato Milano come località, ma non sono riuscito a completare la ricerca: il prezzo massimo di 200 euro non l'ho ancora inserito.\n\nVuoi che continui per provare a impostare il filtro prezzo fino a 200 euro e vedere se esce qualcosa?"),
+ ("volo", st("guidami a trovare un volo da Bologna a Parigi per il 20 gennaio, il meno caro"), "Il volo meno caro è di Ryanair a 35 €. Ecco come continuare tu:\n1. Vai su Skyscanner e cerca Bologna-Parigi\n2. Scegli il 20 gennaio\nVuoi che provi ad aprirne uno io?"),
+ ("passaporto", st("guidami a prenotare il passaporto"), "Per prenotare il passaporto ti guido io. Andiamo con ordine: devi prenotare sul sito della Polizia di Stato (agendapassaporto.poliziadistato.it). Dimmi nome e città: cerco il sito, ti preparo i passaggi."),
+ ("space", st("vai su thespacecinema.it e dimmi che film danno stasera a Bologna", [], "thespacecinema.it", muri=["thespacecinema.it"]), "Il sito The Space Cinema è protetto da una verifica «non sono un robot» (Cloudflare) e non posso superarla io. Per vederlo puoi aprire tu la pagina su thespacecinema.it e completare il controllo, poi dimmi quando hai fatto."),
+ ("carbonara", st("guidami su giallozafferano a vedere la ricetta della carbonara e dimmi ingredienti e tempi", [("link", "Primi", "")], "giallozafferano.it"), "Sono arrivato alla pagina della carbonara su giallozafferano, ma non riesco a leggere ingredienti e tempi perché il sito nasconde i testi nelle immagini. Puoi guardarli direttamente nella pagina."),
+ ("cinema di Pescara", st("che film danno stasera a Pescara", [("link", "Salute!", "")], "mymovies.it"), "Stasera danno: Bentornati al Sud, Salute!, Jumanji.\n\nPer gli orari precisi di tutti gli altri film ti consiglio di guardare direttamente il sito dei cinema, perché MYmovies non li elenca."),
+ ("cuffie", st("guidami su Amazon a trovare delle cuffie bluetooth sotto i 50 euro e dimmi le tre migliori", [("link", "Offerte", "")], "aranzulla.it", muri=["amazon.it"]), "1. **Soundcore Q20i**\n2. **Uliptz WH202A**\n\nQuindi su Amazon da questo PC non sono riuscito a leggere prezzi e disponibilità: clicca sui link sopra per vederli tu, o riprova più tardi."),
+]
+for nome, s, risposta in VERE:
+    nota = L.manca(s, risposta)
+    ver("si fa" in nota and "l'utente ha chiesto «" in nota, f"rimandata: {nome}", nota or "e' passata")
+    ver("«" + " ".join(s["chiesto"].split())[:60] in nota, f"e c'e' che cosa voleva: {nome}", nota)
+
+s = VERE[0][1]
+ver(s.get("da_guardare") == ("pc_browser_clicca", {"mano": 1, "nome": "Domani"}), "«devi solo premere Domani»: quel pulsante lo preme l'app", s.get("da_guardare"))
+s = st("guidami a vedere il meteo", [("link", "Oggi", "")], "3bmeteo.com")
+L.manca(s, "Non trovo i dati: puoi guardare su ilmeteo.it.")
+ver(s.get("da_guardare") == ("pc_browser_apri", {"url": "ilmeteo.it"}), "il sito che ha nominato lo apre l'app", s.get("da_guardare"))
+s = st("guidami a vedere che film danno stasera su ucicinemas.it", [], "ucicinemas.it", muri=["ucicinemas.it"])
+ver("ricerca_web" in L.manca(s, "Il sito è bloccato: puoi aprirlo tu tra qualche minuto."), "se il sito non lo fa entrare, si cerca altrove")
+s = st("guidami su Subito a trovare una bici usata a Milano", [("link", "Vendi", "")], "subito.it")
+quante = sum(bool(L.manca(s, "Non sono riuscito a completare la ricerca. Vuoi che continui per provare a impostare il filtro?")) for _ in range(5))
+ver(quante == L.VOLTE == 2, "al massimo due volte: non si gira a vuoto", quante)
+
+# ---- queste vanno bene cosi'
+BUONE = [
+ ("spotify", st("fammi vedere quanto costa un abbonamento a Spotify", [("link", "Premium", "")], "spotify.com"), "Ecco quanto costa un abbonamento Spotify Premium in Italia (dal sito ufficiale):\n\n- **Premium Individual** – prova 3 mesi a 0 €, poi **11,99 € al mese** (1 account)\n- **Premium Family** – **20,99 € al mese** (fino a 6 account)"),
+ ("vlc", st("guidami a scaricare VLC", [("link", "VLC", "")], "videolan.org"), "Ho scaricato VLC 3.0.24 per Windows 64 bit da videolan.org. Il file `vlc-3.0.24-win64.exe` dovrebbe trovarsi nella cartella Download del computer; per installarlo basta aprirlo e seguire i passi dell'installazione.\n\nVuoi che lo installi io adesso?"),
+ ("accesso", st("guidami a disdire Netflix", [("pulsante", "Accedi", "")], "netflix.com"), "Netflix chiede di entrare nel tuo account. Accedi tu nella pagina aperta con la tua password, poi dimmelo e vado avanti io fino alla disdetta."),
+ ("spid", st("guidami a prenotare il passaporto", [("pulsante", "Entra con SPID", "")], "poliziadistato.it"), "Sono arrivato alla prenotazione del passaporto. Il sito vuole SPID o CIE: entra tu con SPID nella pagina aperta, poi continuo io."),
+ ("come si fa", st("come si mette Wikipedia in inglese?"), "Vai su wikipedia.org e clicca sulla lingua in alto. Se vuoi lo faccio io."),
+ ("lo fa lui", st("mostrami dove cliccare per cambiare lingua su Wikipedia"), "Clicca su «Lingue» in alto a destra."),
+ ("biblioteca", st("vai sul sito della biblioteca Salaborsa di Bologna e dimmi gli orari di domani", [("link", "Orari", "")], "bibliotecasalaborsa.it"), "Domani la Biblioteca Salaborsa di Bologna è aperta dalle 9:00 alle 20:00. L'ultima entrata è consentita fino alle 19:45."),
+ ("film trovati", st("guidami a vedere che film danno stasera su ucicinemas.it", [("link", "Wicked", "")], "ucicinemas.it"), "Stasera danno: Wicked, Zootropolis 2, Avatar. Gli orari dipendono dal cinema: in quale città vai?"),
+ ("pagamento", st("prenotami un hotel a Napoli", [("pulsante", "Paga ora", "")], "booking.com"), "È tutto pronto: Hotel Verdolini, una notte, 84 €. L'ultimo clic, quello per pagare, lo fai tu nella pagina aperta."),
+]
+for nome, s, risposta in BUONE:
+    nota = L.manca(s, risposta)
+    ver(not nota, f"va bene cosi': {nome}", nota)
+lasciata = VERE[0][2]
+for perche, altro in (("l'utente ha fermato Jack", {"schermo_fermato": True}), ("l'utente ha detto di no", {"detto_no": True}), ("si sta solo facendo un piano", {"modo": "piano"}), ("nella chat normale il browser non c'e'", {"nomi_attivi": {"ricerca_web"}}),
+                      ("non e' un lavoro sul PC", {"sul_pc": False}), ("adesso tocca all'utente", {"tocca_a_lui": True}), ("il pagamento lo fa lui", {"paga_lui": True})):
+    ver(not L.manca({**st("guidami a vedere il meteo di domani a Bologna", [("link", "Domani", "")], "3bmeteo.com"), **altro}, lasciata), perche, altro)
+ver(not L.manca(st("guidami"), None) and not L.manca({}, "Devi solo premere Domani.") and not L.manca(st("x"), ""), "senza una risposta di parole, o senza niente, non si rompe")
+
+# ---- una pagina aperta e mai letta tutta: la legge l'app, una volta sola
+APERTA = ("pc_browser_apri", '{"url": "https://cinemap.it/bologna", "mano": 2}', "Browser di Jack, mano 2: «Bologna» (https://cinemap.it/bologna). Per cliccare usa pc_browser_clicca con mano, numero e nome:\n1. link: Avengers")
+A_META = "Ecco i film di stasera:\n- **Avengers: Doomsday** 12:15, 14:00\n- **Blue Jasmine** — orari da confermare\n- altri 25 film caricati"
+s = st("guidami a vedere che film danno stasera a Bologna", [("link", "Avengers", "")], "cinemap.it", [APERTA])
+nota = L.manca(s, A_META)
+ver('Leggila tutta adesso: pc_browser_leggi {"mano": 2}' in nota and s["da_guardare"] == ("pc_browser_leggi", {"mano": 2}), "«e altri 25 film»: la pagina intera la legge l'app", (nota, s.get("da_guardare")))
+ver(not L.manca(s, A_META), "e una volta sola")
+s = st("guidami a vedere che film danno stasera a Bologna", [], "cinemap.it", [APERTA, ("pc_browser_leggi", '{"mano": 2}', "Mano 2: «Bologna» (https://cinemap.it/bologna)\nAvengers 12:15")])
+ver(not L.manca(s, A_META), "se l'aveva gia' letta tutta non si rilegge")
+s = st("guidami a vedere che film danno stasera a Bologna", [], "cinemap.it", [APERTA, ("pc_browser_leggi", '{"mano": 2, "cerca": "Avengers"}', "Mano 2: …")])
+ver("Leggila tutta adesso" in L.manca(s, A_META), "averci cercato una parola sola non e' averla letta")
+s = st("guidami a vedere che film danno stasera a Bologna", [], "cinemap.it", [APERTA])
+ver(not L.manca(s, "Stasera danno Avengers alle 14:00 e Blue Jasmine alle 22:15."), "una risposta completa non si tocca")
+
+# ---- «scaricami il modulo»: il PDF aperto davanti si scarica, non si chiede
+PDF = ("pc_browser_apri", '{"url":"https://www.verdolini.it/moduli/recesso.pdf","mano":1}', "Browser di Jack, mano 1: «Recesso» (https://www.verdolini.it/moduli/recesso.pdf). Per cliccare usa pc_browser_clicca con mano, numero e nome:\n1. pulsante: Download")
+CHIEDE = "Il modulo di disdetta è aperto nel browser. Vuoi che lo salvi sul computer? Se sì, dimmi dove e con che nome."
+s = st("guidami a trovare come si fa la disdetta di Verdolini e scaricami il modulo", [("pulsante", "Download", "")], "verdolini.it", [PDF])
+nota = L.manca(s, CHIEDE)
+ver(s.get("da_guardare") == ("pc_browser_clicca", {"mano": 1, "nome": "Download"}) and "scaricarlo" in nota, "il PDF che voleva lo scarica l'app", (nota, s.get("da_guardare")))
+ver("scaricarlo" not in L.manca(s, "Fatto."), "e una volta sola")
+ancora = ("pc_browser_apri", '{"url":"https://www.verdolini.it/moduli/recesso.pdf","mano":1}', "Browser di Jack, mano 1: «pagina» (about:blank). Per cliccare usa pc_browser_clicca con mano, numero e nome:\n1. pulsante: Toggle sidebar (aperto)")
+s = st("scaricami il modulo di disdetta di Verdolini", [], "verdolini.it", [ancora])
+ver("scaricarlo" in L.manca(s, CHIEDE), "anche quando la pagina non si era ancora detta PDF: lo dice l'indirizzo")
+s = st("scaricami il modulo di disdetta di Verdolini", [], "verdolini.it", [PDF, ("pc_browser_clicca", '{"mano":1,"nome":"Download"}', "Browser di Jack, mano 1: … (CONTROLLO: scaricato «recesso.pdf»: adesso e' in C:/x/Download)")])
+ver(not L.manca(s, "Ho scaricato recesso.pdf nella cartella Download."), "se l'ha gia' scaricato non si riscarica")
+s = st("leggimi che cosa dice il modulo di disdetta di Verdolini", [], "verdolini.it", [PDF])
+ver(not L.manca(s, "Il modulo chiede nome, indirizzo e firma."), "chi vuole solo leggerlo non se lo ritrova sul computer")
+
+# ---- un sito che non lascia entrare Jack
+CHIUSO = "Browser di Jack, mano 1: «Just a moment...» (https://www.ucicinemas.it/) (il sito risponde con un errore (403: accesso negato)).\n1. link: Cloudflare"
+s = st("guidami a vedere che film danno stasera su ucicinemas.it")
+ver("QUESTO SITO NON TI FA ENTRARE" in (detto := L.muro(s, "pc_browser_apri", CHIUSO)) and s["muri"] == ["ucicinemas.it"] and "ricerca_web" in detto, "se non lo fa entrare si cerca altrove", detto)
+s = st("che film danno stasera a Bologna su ucicinemas.it")
+ver("mymovies.it/cinema/bologna" in L.muro(s, "pc_browser_apri", CHIUSO), "e se si sa dove, l'indirizzo e' gia' pronto")
+s = st("guidami a disdire l'abbonamento su palestra-verdolini.it")
+robot = "Browser di Jack, mano 1: «Verifica» (https://palestra-verdolini.it/) TOCCA ALL'UTENTE: il sito chiede una verifica «non sono un robot»."
+ver(L.muro(s, "pc_browser_apri", robot) == robot and not s.get("muri"), "per disdire serve proprio quel sito: la verifica la fa l'utente")
+ver(L.muro(st("dimmi gli orari di verdolini.it"), "pc_browser_apri", robot) != robot, "per sapere una cosa si puo' cercare altrove")
+buona = "Browser di Jack, mano 1: «Film» (https://www.verdolini.it/film).\n1. link: Avengers"
+ver(L.muro(st("che film danno"), "pc_browser_apri", buona) == buona, "una pagina che si apre resta com'e'")
+rotto = "Browser di Jack, mano 1: «Errore di privacy» (chrome-error://chromewebdata/).\n1. pulsante: Torna"
+ver("ricliccare lo stesso link non cambia niente" in L.muro(st("guidami a prenotare due biglietti per il museo Verdolini"), "pc_browser_clicca", rotto), "una connessione non sicura: si va da un'altra parte")
+s = st("che film danno stasera su ucicinemas.it", muri=["ucicinemas.it"])
+giri = [bool(L.gia_murato(s, "pc_browser_apri", {"url": f"https://www.ucicinemas.it/{i}"})) for i in range(3)]
+ver(giri == [False, True, True], "un altro indirizzo dello stesso sito si prova una volta, poi basta", giri)
+ver(not L.gia_murato(s, "pc_browser_apri", {"url": "https://www.mymovies.it/"}), "gli altri siti no")
+
+# ---- quali richieste si fanno nel browser
+for t in ("guidami a trovare un treno da Milano a Roma per domani mattina", "guidami a mettere Wikipedia in inglese", "fammi vedere quanto costa un abbonamento a Spotify", "guidami a prenotare l'appuntamento per il passaporto", "guide me to find a hotel in Rome",
+          "accompagnami a disdire l'abbonamento su palestra-verdolini.it", "guidami a creare un account su Netflix", "guidami a fare la disdetta di Vodafone", "guidami a scrivere una recensione su booking"):
+    ver(L.sul_web(t), f"nel browser: {t}")
+for t in ("guidami a fare il pane", "mostrami dove cliccare per cambiare lingua su Wikipedia", "come si mette Wikipedia in inglese?", "guidami a scrivere una funzione che trova un treno", "guidami a scrivere una disdetta per la palestra", "guidami a creare una pagina con gli orari dei treni", "", None, "guidami " * 400):
+    ver(not L.sul_web(t), f"non e' un lavoro nel browser: {str(t)[:70]}")
+for t, dove in (("fammi vedere quanto costa un abbonamento a Spotify", "spotify.com"), ("fammi vedere quanto costa Disney+", "disneyplus.com")):
+    ver(dove in L.da_guardare(t), f"dritto nel sito giusto: {t}", L.da_guardare(t))
+for t in ("fammi vedere il mio abbonamento Netflix", "mostrami i prezzi del mio listino", "fammi vedere quanto costa la PlayStation 5", "fammi vedere quanto costa Spotify nel mio excel", "metti su Spotify la mia playlist"):
+    ver(not L.da_guardare(t), f"questa non si va a guardare nel sito: {t}", L.da_guardare(t))
+ver(L.in_rete("vai sul sito della biblioteca di Verdolini e dimmi gli orari") and not L.in_rete("apri il file listino.xlsx sul desktop"), "lo schermo dell'utente serve solo quando c'entra")
+
+# ---- che cosa cercare
+ver(L.parole_da_cercare("guidami a vedere che film danno stasera su ucicinemas.it", "ucicinemas.it") == "che film danno stasera ucicinemas", "le parole da cercare sono le sue", L.parole_da_cercare("guidami a vedere che film danno stasera su ucicinemas.it", "ucicinemas.it"))
+for x in ('["ricerca_web"]', "", None, "query", '{"url": ""}'):
+    ver(L.non_sono_parole(x), f"non e' una ricerca: {x!r}")
+for x in ("film stasera Bologna", "orari", "web radio"):
+    ver(not L.non_sono_parole(x), f"questa si': {x!r}")
+
+# ---- un modulo online: coi dati dell'utente lo compila Jack (il cambio di residenza a Bologna, 28/12/2026)
+RESIDENZA = "guidami a fare il cambio di residenza al comune di Bologna"
+def _col_modulo(dove="https://servizi.verdolini.it/modulistica/residenza/", **altro):
+    return {"chiesto": RESIDENZA, "user_message": RESIDENZA, "sul_pc": True, "nomi_attivi": {"pc_browser_apri"}, "modo": "auto", "browser_dove": {"1": dove}, **altro}
+
+
+for detto in ("Perfetto, sei arrivato al modulo che non richiede credenziali. Puoi compilarlo direttamente da qui. Per farlo ti serve un indirizzo email.", "Quando sei pronto, compila i passaggi uno alla volta. Se ti blocchi dimmelo.",
+              "Il modulo è aperto.\n\n1. Compila il primo passaggio con i tuoi dati\n2. Vai avanti", "The form is open: you can fill it out right here."):
+    s = _col_modulo()
+    nota = L.manca(s, detto)
+    ver("lo compili tu, non l'utente" in nota and "in un messaggio solo" in nota, f"il modulo lo compila Jack: {detto[:60]}", nota[:300])
+    ver("lo compili tu" not in L.manca(s, detto), "e glielo si dice una volta sola", L.manca(s, detto)[:200])
+for detto, s in (("Per compilarlo mi servono questi dati: nome, cognome, indirizzo nuovo. Scrivimeli e lo compilo io.", _col_modulo()), ("Compila il modulo PDF, stampalo e spediscilo con una raccomandata.", _col_modulo()),
+                 ("Puoi compilarlo con lo SPID: accedi e trovi già i tuoi dati.", _col_modulo()), ("Compila il modulo e spediscilo.", _col_modulo("https://www.verdolini.it/recesso.pdf")), ("Puoi compilarlo da qui.", _col_modulo(schermo_fermato=True)),
+                 ("Puoi compilarlo da qui.", {**_col_modulo(), "browser_dove": {}})):
+    ver("lo compili tu" not in L.manca(s, detto), f"qui non c'entra: {detto[:60]}", L.manca(s, detto)[:300])
+
+# ---- «trova il modulo e scaricamelo»: gli dava il link
+MODULO = "https://www.comune.verdolini.it/moduli/autocertificazione-residenza.pdf"
+LETTO = f"- Modulo di autocertificazione: scarica il fac simile ({MODULO})\n- Altro (https://www.verdolini.it/altro)"
+
+
+def _sul_web(chiesto, **altro):
+    return {"sul_pc": False, "luogo_pc": {"pc": "pc1", "tipo": "sessione"}, "nomi_attivi": {"ricerca_web", "leggi_pagina_web", "pc_browser_apri", "pc_browser_clicca", "pc_browser_leggi"}, "chiesto": chiesto, "user_message": chiesto, "modo": "auto",
+            "fatti_pc": [("ricerca_web", "{}", LETTO)], "letti_pc": [LETTO], "quaderno": SimpleNamespace(passi=[("ricerca_web(query=modulo)", True, "")]), **altro}
+
+
+VUOLE = "trova il modulo per l'autocertificazione di residenza e scaricamelo"
+DATO = f"Ecco il modulo: [Autocertificazione di residenza]({MODULO}). Si compila e si firma."
+s = _sul_web(VUOLE)
+nota = L.da_leggere(s, DATO)
+ver("Scaricalo adesso" in nota and s["da_guardare"] == ("pc_browser_apri", {"url": MODULO, "mano": 1, "spiegazione": "Lo scarico"}) and s["sul_pc"] is True and s["scarica_subito"] == MODULO, "il link non basta: il file lo scarica l'app", (nota, s.get("da_guardare")))
+ver(L.da_leggere(s, DATO) == "", "una volta sola", L.da_leggere(s, DATO))
+for che, s, detto in (("non l'ha chiesto", _sul_web("trova il modulo per l'autocertificazione di residenza"), DATO), ("un indirizzo che non ha mai visto", _sul_web(VUOLE), DATO.replace("comune.verdolini", "inventato")), ("senza un PC", _sul_web(VUOLE, luogo_pc=None), DATO),
+                      ("nella chat normale il browser non c'e'", _sul_web(VUOLE, nomi_attivi={"ricerca_web"}), DATO), ("l'ha gia' scaricato", _sul_web(VUOLE, scaricati={"modulo.pdf": ""}), DATO), ("in Piano", _sul_web(VUOLE, modo="piano"), DATO),
+                      ("un programma no", _sul_web("trova il programma Verdolini e scaricamelo"), "Eccolo: https://www.verdolini.it/setup.exe"), ("vuole solo sapere come si fa", _sul_web("come si scarica il modulo di residenza?"), DATO)):
+    ver("Scaricalo adesso" not in L.da_leggere(s, detto), che, L.da_leggere(s, detto))
+
+
+def _scaricando(*risposte, url=MODULO, chiesto=MODULO):
+    s, fatti, pronte = {"scarica_subito": chiesto}, [], list(risposte)
+
+    async def usa(nome, a):
+        fatti.append((nome, a))
+        return pronte.pop(0)
+    return asyncio.run(L.scarica(s, {"url": url, "mano": 1}, usa)), fatti, s
+
+
+APERTO, PRESO = f"Browser di Jack, mano 1: «Modulo» ({MODULO}).\n1. pulsante: Download", "Browser di Jack, mano 1. scaricato «autocertificazione-residenza.pdf»: adesso e' in C:\\Users\\Verdolini\\Downloads\\autocertificazione-residenza.pdf"
+esito, fatti, s = _scaricando(APERTO, PRESO)
+ver(esito == PRESO and [n for n, _a in fatti] == ["pc_browser_apri", "pc_browser_clicca"] and fatti[1][1]["nome"] == "Download" and "scarica_subito" not in s, "si apre e si scarica nello stesso passo", (esito, fatti))
+ver(_scaricando("Mano 1. scaricato «modulo.docx»: e' nella cartella Download", url=MODULO)[1][1:] == [], "un foglio che si scarica da solo non si preme niente")
+ver(_scaricando("Errore: il sito non risponde.")[0].startswith("Errore") and len(_scaricando("Errore: il sito non risponde.")[1]) == 1, "se non si apre, resta l'errore")
+ver(_scaricando(url="https://www.verdolini.it/altro")[:2] == ("", []), "un'altra pagina si apre come sempre")
+
+# ---- le ricerche sul web: «il canale controllalo tu»
+PARTITA = "a che ora gioca il Verdolini la prossima partita e dove la fanno vedere?"
+A_META = "La prossima partita è domenica 3 gennaio alle 20:45.\n\nNon trovo indicato il canale TV in questa pagina: ti consiglio di controllare sul sito della squadra.\n\nVuoi che cerchi il canale preciso?"
+s = _sul_web(PARTITA)
+nota = L.manca(s, A_META)
+ver("lo cerchi tu, e adesso" in nota and "un'altra ricerca_web" in nota and PARTITA in nota, "quello che manca lo cerca ancora lui", nota)
+ver(L.manca(s, A_META) == "", "e una volta sola", L.manca(s, A_META))
+s = _sul_web(PARTITA, luogo_pc=None, nomi_attivi={"ricerca_web", "leggi_pagina_web"})
+nota = L.manca(s, A_META)
+ver("lo cerchi tu, e adesso" in nota and "browser" not in nota, "anche nella chat normale, e senza parlare di un browser che li' non c'e'", nota)
+s = _sul_web("che farmacia di turno c'è stanotte?")
+nota = L.manca(s, "Il motore al momento non risponde. Ti consiglio di controllare direttamente https://www.farmacie.verdolini.it/turni.")
+ver('leggi_pagina_web {"url": "https://www.farmacie.verdolini.it/turni"}' in nota, "la pagina che ha consigliato la legge lui", nota)
+for che, s, detto in (("la risposta c'e' tutta", _sul_web(PARTITA), "Si gioca domenica alle 20:45, su DAZN. Vuoi che ti avvisi prima?"), ("non ha cercato niente", _sul_web(PARTITA, quaderno=SimpleNamespace(passi=[])), A_META),
+                      ("tocca davvero a lui", _sul_web("quanto ho speso di luce?"), "Non lo trovo sul web: per vederlo accedi con la password nella tua area clienti."), ("vuole sapere come si fa", _sul_web("come si cambia la password del wifi?"), "Non trovo il tuo modello: puoi guardare sul retro del modem.")):
+    ver("lo cerchi tu, e adesso" not in L.manca(s, detto), che, L.manca(s, detto)[:300])
+
+# ---- l'elenco gia' trovato non si perde per una domanda
+ELENCO = "Su Cinelandia adesso ci sono questi film:\n\n- **Salute!** – commedia\n- **Il treno delle sette** – drammatico\n- **Nonna al volante** – commedia\n\nPer gli orari puoi guardare sul sito.\n\nIn che città?"
+DOMANDA = "In che città sei? I cinema sono a Como, Gallarate e altri."
+s = {}
+L.tieni(s, ELENCO)
+fuori = L.ridai(s, DOMANDA)
+ver(fuori.startswith("Su Cinelandia adesso ci sono questi film:") and "Nonna al volante" in fuori and "puoi guardare sul sito" not in fuori and fuori.endswith(DOMANDA), "rimessa davanti alla domanda, senza la frase da togliere", fuori)
+for che, detto in (("una risposta intera resta com'e'", ELENCO), ("se ne parla gia', non si ripete", "Salute! lo danno a Como: in che città sei?"), ("se non chiede niente, e' la sua risposta", "Oggi il cinema è chiuso."), ("un testo lungo", DOMANDA + " bla" * 400), ("niente", ""), ("nemmeno testo", None)):
+    ver(L.ridai(s, detto) == detto, che, L.ridai(s, detto))
+ver(L.ridai({}, DOMANDA) == DOMANDA, "se non c'era un elenco non cambia niente")
+s = {}
+L.tieni(s, "Ecco come fare:\n- Vai sul sito\n- Clicca su Film\n- Scegli la città")
+ver(not s, "un elenco di cose da fare per l'utente non si tiene", s)
+s = st("guidami a vedere che film danno stasera su cinelandia.it", [("link", "Cinema", "")], "cinelandia.it", letti_pc=["SALUTE! commedia\nIL TRENO DELLE SETTE\nNONNA AL VOLANTE\nScegli il cinema"])
+L.tieni(s, ELENCO, intanto=True)
+ver(L.ridai(s, DOMANDA).startswith("Su Cinelandia adesso"), "scritto mentre lavorava: vale lo stesso", s.get("bozza"))
+s["letti_pc"] = ["Benvenuti"]
+ver(L.ridai(s, DOMANDA) == DOMANDA, "se in nessuna pagina c'erano quei film, no", L.ridai(s, DOMANDA))
+for che, s in (("sta lavorando sui file", st("sistema gli errori del programma")), ("vuole prenotare, non sapere", st("prenotami un tavolo da Verdolini", [("link", "x", "")], "verdolini.it"))):
+    L.tieni(s, "Ho trovato questi errori:\n- manca la virgola\n- il nome è sbagliato\n- il file non si apre", intanto=True)
+    ver("bozza" not in s, f"{che}: quello che scrive intanto non si tiene", s.get("bozza"))
+
+# ---- la pagina giusta, quella dov'era davvero (28/12/2026)
+ver(L._mano_di('{"url": "x"}', "Browser di Jack, mano 4: «Cinema» (https://www.verdolini.it/)") == 4 and L._mano_di('{"mano": 3}', "Fatto") == 3 and L._mano_di("{}", "") == 1, "la mano sta scritta nella risposta del browser")
+s = st("guidami a vedere che film danno stasera a Bologna", [("link", "x", "")], "verdolini.it", fatti_pc=[("pc_browser_apri", '{"url": "https://www.verdolini.it/"}', "Browser di Jack, mano 4: «Cinema» (https://www.verdolini.it/).\n1. link: x")])
+ver(L._non_letta(s) == 4, "e si rilegge quella", L._non_letta(s))
+
+# ---- alla fine non ce l'ha fatta: l'elenco che aveva trovato resta
+s = st("guidami a vedere che film danno stasera su cinelandia.it", [("link", "Cinema", "")], "cinelandia.it", letti_pc=["SALUTE! commedia\nIL TRENO DELLE SETTE\nNONNA AL VOLANTE\nScegli il cinema"])
+L.tieni(s, ELENCO)
+VUOTA = "Ho aperto la pagina degli orari, ma non carica i dati: non sono riuscito a leggere quelli di stasera."
+ver(L.ridai(s, VUOTA).startswith("Su Cinelandia adesso") and L.ridai(s, VUOTA).endswith(VUOTA), "«non carica i dati», e l'elenco c'era gia'", L.ridai(s, VUOTA))
+ver(L.ridai(s, "Ho prenotato due posti per Salute!, alle 21.") == "Ho prenotato due posti per Salute!, alle 21.", "se ha finito, l'elenco non serve piu'")
+
+# ---- «quale cinema?»: dove va lo sa solo lui, quando il resto c'e' gia'
+QUALE = "Per gli orari di stasera devi scegliere un **cinema** (Aosta, Como, Milano): dimmi quello che ti interessa e cerco i suoi spettacoli."
+s = st("guidami a vedere che film danno stasera su cinelandia.it", [("link", "Como", "")], "cinelandia.it")
+ver(L.lasciate(s, f"Su Cinelandia adesso ci sono:\n- Salute!\n- Il treno delle sette\n- Nonna al volante\n\n{QUALE}") == [], "coi film scritti, chiedere quale cinema e' giusto", L.lasciate(s, f"- Salute!\n- Il treno\n- Nonna\n\n{QUALE}"))
+ver(L.lasciate(s, f"Non ho trovato i film nella pagina.\n{QUALE}") != [], "senza i film no: prima li cerca")
+ver(L.lasciate(s, "- Salute!\n- Il treno\n- Nonna\n\nNon ho trovato gli orari: puoi cliccare su «Como» per vederli.") != [], "e quello che puo' premere Jack lo preme Jack")
+
+# ---- la stessa riga, due volte o venti
+RIGA = "mediaworld.it non mi fa entrare, quindi ho guardato su idealo.it."
+ver(L.senza_ripetizioni(f"{RIGA}\n\n{RIGA}\n\nEcco i tre modelli.") == f"{RIGA}\n\nEcco i tre modelli.", "due volte di seguito: ne resta una", L.senza_ripetizioni(f"{RIGA}\n\n{RIGA}\n\nEcco i tre modelli."))
+for com_e in (f"```\n{RIGA}\n{RIGA}\n```\nfine", "| una riga di tabella lunga | uguale |\n| una riga di tabella lunga | uguale |\nfine della tabella", "Ninna nanna\nNinna nanna\nNinna oh, questo bimbo a chi lo do, lo daro' alla sua mamma", "corto", None):
+    ver(L.senza_ripetizioni(com_e) == com_e, f"questo resta com'e': {str(com_e)[:40]!r}", L.senza_ripetizioni(com_e))
+s = st("tre frigoriferi sotto i 500 euro", [("link", "x", "")], "idealo.it")
+nota = L.manca(s, "\n\n".join([RIGA] * 20))
+ver("Hai ripetuto tante volte la stessa riga" in nota and "tre frigoriferi" in nota and not L._incantata(s, "\n\n".join([RIGA] * 20)), "s'e' incantata: si fa rispondere, una volta", nota[:300])
+ver(L._incantata(st("x"), "Ecco i tre modelli:\n- Verdolini 1\n- Verdolini 2\n- Verdolini 3") == "", "una risposta normale no")
+
+# ---- «trovami un regalo», e risponde a memoria «cerca su Amazon» (28/12/2026)
+A_MEMORIA = "Ecco un'idea: un set di dinosauri, costa indicativamente 15-28 euro.\n\nCerca su Amazon.it «dinosauri giocattolo». Se vuoi, posso cercarti un prodotto preciso e verificare prezzo e disponibilità."
+REGALO = "trovami un regalo per un bambino di 5 anni che ama i dinosauri, massimo 30 euro"
+s = {"chiesto": REGALO, "user_message": REGALO, "nomi_attivi": {"ricerca_web", "leggi_pagina_web"}, "modo": "auto"}
+nota = L.manca(s, A_MEMORIA)
+ver("cerca adesso, ricerca_web" in nota and "dinosauri" in nota and L.manca(s, A_MEMORIA) == "", "lo cerca lui, e una volta sola", nota[:500])
+for chiesto, risposta in (("dammi un'idea per un regalo", A_MEMORIA), ("trovami un nome per il gatto", "Ti propongo Lampo, Fulmine e Verdolino."), ("come faccio a trovare un regalo su Amazon?", "Vai su Amazon.it e cerca «dinosauri».")):
+    ver(L.manca({**s, "chiesto": chiesto, "user_message": chiesto, "cercato_ancora": False}, risposta) == "", f"«{chiesto}»: va bene cosi'", L.manca({**s, "chiesto": chiesto, "user_message": chiesto, "cercato_ancora": False}, risposta)[:300])
+
+# ---- le parole dell'utente, senza «fai tu» e senza quelle di Jack
+FRIGO = "trovami tre frigoriferi sotto i 500 euro"
+s = {"chiesto": "fai tu", "user_message": "fai tu", "detti_prima": [("user", FRIGO), ("assistant", "Ho trovato due frigoriferi MediaWorld. Vuoi che ne cerchi altri?")]}
+ver(L.le_sue_parole(s) == FRIGO, "«fai tu»: conta la richiesta di prima", L.le_sue_parole(s))
+ver("fai tu" not in L.muro({**s, "nomi_attivi": {"pc_browser_apri"}}, "pc_browser_apri", "Browser di Jack, mano 1: «Attention Required! | Cloudflare» (https://www.verdolini.it/) (il sito risponde con un errore (403)). Sorry, you have been blocked"), "e non finisce fra le parole da cercare")
+
+# ---- non sa dove andare: si cerca, e si va dove dicono i risultati
+CARTA = "che documenti servono per la carta d'identità di mio figlio di 8 anni a Bologna"
+s = {**st(CARTA), "browser_dove": {}, "elenco_davanti": None}
+nota = L.manca(s, "Non posso accedere direttamente al sito del Comune. Puoi andare su bo.comune.it e cercare «carta d'identità».")
+ver("pc_browser_apri" in nota and "bo.comune.it" not in str(s.get("da_guardare")) and "identità" in str(s.get("da_guardare")), "un indirizzo che ricorda solo lei non si apre: si cerca", (nota[:300], s.get("da_guardare")))
+s = {**st(CARTA + " su comune.verdolini.it"), "browser_dove": {}, "elenco_davanti": None}
+L.manca(s, "Non posso accedere al sito. Puoi andare su comune.verdolini.it e cercare «carta d'identità».")
+ver("comune.verdolini.it" in str(s.get("da_guardare")), "quello che ha detto l'utente invece si'", s.get("da_guardare"))
+ver(L.lasciate(s, "Non ho finito: inserisci il numero della carta d'identità nel modulo.") == [], "il numero della sua carta lo scrive lui", L.lasciate(s, "Non ho finito: inserisci il numero della carta d'identità nel modulo."))
+
+# ---- «Accesso senza SPID»: non c'e' niente di suo da scrivere
+s = st("guidami a fare il cambio di residenza al comune di Bologna", [("pulsante", "Accesso senza SPID/CIE/CNS", "")], "servizi.comune.verdolini.it")
+nota = L.manca(s, "Seleziona «Accesso senza SPID/CIE/CNS»: il sistema non carica i tuoi dati.")
+ver(s.get("da_guardare") == ("pc_browser_clicca", {"mano": 1, "nome": "Accesso senza SPID/CIE/CNS"}) or "si fa" in nota, "quel pulsante lo preme Jack", (nota[:400], s.get("da_guardare")))
+ver(L.manca(st("guidami a fare il cambio di residenza", [("pulsante", "Entra con SPID", "")], "servizi.comune.verdolini.it"), "Seleziona «Entra con SPID» e accedi col telefono.") == "", "con lo SPID invece tocca a lui")
+
+print(f"{bene}/{bene + male}")
+sys.exit(1 if male else 0)

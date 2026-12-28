@@ -82,6 +82,8 @@ MENU_LINUX = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local" / "s
 
 # Il collegamento del PC per Jack Code (nel progetto: app/agente_pc.py; dentro Jack.exe e' incluso).
 sys.path[:0] = [str(Path(__file__).resolve().parent.parent), str(Path(__file__).resolve().parent)]
+import pezzi  # noqa: E402 - per primo: i pezzi di Jack.exe si leggono quando servono, anche dopo che l'aggiornamento gli ha cambiato nome
+PEZZI_A_POSTO = pezzi.tieni()
 import sigla  # noqa: E402 - l'apertura e la domanda, nello stile dell'app (sta qui accanto)
 try:
     from app import agente_pc
@@ -290,11 +292,21 @@ def _schede():
                     pass
             pannello.cartella().mkdir(parents=True, exist_ok=True)
             s = schede_browser.Schede(finestra, pannello.cartella(), _in_fila(dillo))
+            s._fa(s.pagina_nuova)   # prima di farsi trovare: se la finestra non risponde si riprova da capo, e nessuno ci conta
             pannello.ascolta(s.rispondi)
             finestra.events.closed += pannello.smetti
-            s._fa(s.pagina_nuova)
             _SCHEDE["s"] = s
         return _SCHEDE["s"]
+
+
+def annota(dove: str, exc: BaseException) -> None:
+    """Che cosa non e' andato nella finestra, in %LOCALAPPDATA%\\Jack\\finestra.log: il 28/12/2026 il browser del pannello non partiva, e non restava scritto da nessuna parte."""
+    try:
+        f = DATI / "finestra.log"
+        prima = f.read_text(encoding="utf-8", errors="replace").splitlines()[-99:] if f.exists() else []
+        f.write_text("\n".join([*prima, f"{time.strftime('%Y-%m-%d %H:%M:%S')} {versione_mia()[:8]} {dove}: {type(exc).__name__}: {' '.join(str(exc).split())[:300]}"]) + "\n", encoding="utf-8")
+    except OSError:
+        pass
 
 
 def _in_fila(dillo):
@@ -368,8 +380,9 @@ class Ponte:
             return {"ok": True} if comando.get("fai") == "c_e" else schede.comando(comando)
         except ValueError as exc:
             return {"ok": False, "errore": str(exc)}
-        except Exception:  # noqa: BLE001 - finestra che si chiude, o un Windows senza WebView2
-            return {"ok": False}
+        except Exception as exc:  # noqa: BLE001 - finestra che si chiude, o un Windows senza WebView2. La pagina ci riprova; il perche' resta scritto
+            annota(f"browser, {comando.get('fai')}", exc)
+            return {"ok": False, "guasto": True}
 
     def versione_app(self) -> dict:
         """C'e' (app nuova, che si aggiorna da sola) o manca (app vecchia): cosi' la pagina sa se
@@ -1477,6 +1490,10 @@ def prova() -> int:
     scrive in quel file che cosa manca (un programma senza console non puo' stamparlo)."""
     import importlib
     mancanti = []
+    if os.environ.get("JACK_PROVA_SCAMBIO") and COMPILATO and os.name == "nt":   # come fa l'aggiornamento: a Jack aperto, al suo posto arriva un altro file. I pezzi si devono trovare lo stesso
+        qui = Path(sys.executable)
+        qui.replace(qui.with_name(qui.stem + "-vecchio.exe"))
+        qui.write_bytes(b"MZ" + bytes(range(256)) * 40_000)
     if COMPILATO and (os.name == "nt" or LINUX) and not re.fullmatch(r"[0-9a-f]{40}", versione_mia()):
         mancanti.append("versione.txt")  # senza, Jack.exe non saprebbe mai di essere vecchio
     if agente_pc is None:

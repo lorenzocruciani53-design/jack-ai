@@ -168,7 +168,8 @@ _INTENTI_STRUMENTI = [(re.compile(r, re.I), nomi) for r, nomi in (
     (r"\bvolume\b|luminosit|\bmuto\b|\baudio\b|batteria|\bblocca\b|tema (?:scuro|chiaro)|modalit\S+ (?:scura|chiara)|\bsfondo\b|sospension|si spegn\w+|resta\w* acces", ("pc_impostazioni",)),
     (r"\bcompil|\briempi|\bmodul[oi]\b|\biscriv(?!ere a)|\bspunt[ai]|\bpreno|\bvol[oi]\b|\btren[oi]\b|\bconfront|\bsit[oi]\b",
      ("pc_browser_apri", "pc_browser_clicca", "pc_browser_scrivi", "pc_browser_leggi", "pc_passi", "pc_ognuno")),
-    (r"\bdove (?:devo |posso |si )?(?:clicc|prem|schiacc)|\bguidami|\b(?:mostrami|fammi vedere|insegnami|spiegami) (?:dove|come)\b|\bda sol[oa]\b", ("pc_mostra_dove",)),
+    (r"\bdove (?:devo |posso |si )?(?:clicc|prem|schiacc)|\bguidami|\b(?:mostrami|fammi vedere|insegnami|spiegami) (?:dove|come)\b|\bda sol[oa]\b",
+     ("pc_mostra_dove", "pc_browser_apri", "pc_browser_clicca", "pc_browser_scrivi", "pc_browser_leggi", "pc_passi", "pc_ognuno")),   # «guidami a…»: quello che puo' fare lo fa Jack (28/12/2026)
     (r"\bclicc|\bprem[ie]|\bschermo\b|finestr|\bschermata", ("pc_passi", "pc_elementi", "pc_clicca_elemento", "pc_scrivi_testo",
                                                             "pc_premi_tasti", "pc_foto_schermo", "pc_leggi_schermo")),
 )]

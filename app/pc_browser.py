@@ -1319,10 +1319,12 @@ def _assesta(m: dict, secondi: float = ATTESA_GESTO, da: float | None = None, al
             return
 
 
-def _pagina_pronta(m: dict, secondi: float = ATTESA_PAGINA) -> None:
+def _pagina_pronta(m: dict, secondi: float = ATTESA_PAGINA, arriva: bool = False) -> None:
     """Una pagina che si apre e' pronta quando c'e' il contenuto e le cose da toccare non cambiano piu', non quando ha finito di
-    caricare l'ultima pubblicita'. Una pagina ancora vuota (certi siti prima controllano chi entra) si aspetta un po' di piu'."""
+    caricare l'ultima pubblicita'. Una pagina ancora vuota (certi siti prima controllano chi entra) si aspetta un po' di piu'.
+    arriva: e' stato chiesto un indirizzo vero, e «about:blank» e' quella di prima (un PDF letto cosi' sembrava una pagina vuota, 28/12/2026)."""
     fine, ultimo, ferma = time.time() + secondi, None, time.time()
+    vuota_fino_a = time.time() + (3 if arriva else 0)
     while time.time() < fine:
         if cornice.fermato():
             raise Fermato()
@@ -1345,7 +1347,10 @@ def _pagina_pronta(m: dict, secondi: float = ATTESA_PAGINA) -> None:
         xhr = any(time.monotonic() - x[0] < 4 and (l < 0 or x[2] in ("XHR", "Fetch"))
                   for x in list(_STATO["cdp"].pagina(m["sessione"])["in_volo"].values()))
         if q.get("vuota"):
-            if l >= 0:
+            if l >= 0 and time.time() >= vuota_fino_a:
+                return
+        elif q.get("pdf"):   # dentro non c'e' niente da contare: basta che si sia aperto il lettore
+            if l >= 1500:
                 return
         elif l >= 150 and (not xhr and stabile >= 0.15 or l >= 1500) and ((q.get("n") or q.get("t")) or l >= 6000):
             return
@@ -1508,6 +1513,11 @@ def _elenco(m: dict, cerca: str = "", dopo: bool = False, note: str = "", parole
     dati = _leggi_pagina(m, cerca)
     if not cerca.strip():
         m["vista"] = dati
+    elif not dati.get("elementi"):   # «orario» dove c'e' scritto «Orari», «data o biglietti»
+        for altra in pc_pagina.altre_parole(cerca)[:4]:
+            if (altri := _leggi_pagina(m, altra)).get("elementi"):
+                dati, cerca = altri, altra
+                break
     return _mostra(m, dati, cerca, dopo, note=note, parole=parole)
 
 
@@ -1917,8 +1927,9 @@ def _paga(m: dict, vero: str, nomi=(), tipo: str = "") -> None:
     """Pagare mai. «nomi»: tutto quello che il pulsante dice di se', il nome dichiarato e quello che si legge: ne basta uno."""
     vista = m.get("vista") or {}
     dove = f"{vista.get('titolo') or ''} {re.sub(r'^[a-z]+://', '', str(vista.get('url') or '')).split('/')[0]}"
-    paga = vero if pc_pagina.PAGA.search(vero) else next((n for n in (vero, *nomi) if gesti_delicati.paga(str(n)[:90], dove, tipo, gesti_delicati.IL_BROWSER_DI_JACK)
-                                                          or gesti_delicati.dice_di_pagare(str(n)[:90])), "")
+    entrata = lambda n: gesti_delicati.verso_la_biglietteria(n, f"{vista.get('titolo') or ''} {vista.get('url') or ''}")  # noqa: E731
+    paga = vero if pc_pagina.PAGA.search(vero) and not entrata(vero) else next((n for n in (vero, *nomi) if not entrata(n) and (gesti_delicati.paga(str(n)[:90], dove, tipo, gesti_delicati.IL_BROWSER_DI_JACK)
+                                                          or gesti_delicati.dice_di_pagare(str(n)[:90]))), "")
     carta = not paga and rischi.alla_carta(vista)   # accanto al numero della carta «Conferma» e «Continua» pagano (27/12/2026); sotto a «Carta di credito · PayPal» da scegliere, «Conferma»
     if carta or not paga and rischi.si_sceglie_come_pagare(vista.get("elementi") or [], dove):
         paga = next((str(n) for n in (vero, *nomi) if n and rischi.che_rischia(n, tipo or "pulsante", dove, carta, cassa=None if carta else f"{dove} checkout") == "paga"), "")
@@ -2000,8 +2011,10 @@ def _raggiungi(m: dict, e: dict, detto: str = "", confermato: bool = False, per_
                 break
     if info.get("coperto") and not e.get("dove"):
         adesso, tolto = _leggi_pagina(m), ""
+        if not e.get("d") and (chiude := pc_pagina.del_calendario(adesso)) is not None:   # il calendario del campo prima, rimasto aperto: una persona lo chiude e va avanti
+            tolto = _via_il_calendario(m, chiude)
         # Quello aperto da un gesto di Jack («Scegli la taglia»), o dove c'e' gia' scritto qualcosa, non si chiude da soli: li' decide l'AI.
-        if _riquadro(adesso) != m.get("aperto_da_jack") and not any(x.get("d") and x.get("v") and x.get("t") in _SI_SCRIVE[:2] for x in adesso["elementi"]):
+        elif _riquadro(adesso) != m.get("aperto_da_jack") and not any(x.get("d") and x.get("v") and x.get("t") in _SI_SCRIVE[:2] for x in adesso["elementi"]):
             _dati, tolto = _via_il_riquadro(m, adesso, (*(m.get("parole") or ()), *str(detto or era).split()))
         if tolto and (di_nuovo := _js(m, chiama("vai", int(e.get("i") or 0)), 20, dove)):
             info, m["tolto"] = di_nuovo, tolto
@@ -2305,7 +2318,7 @@ def _apri(m: dict, a: dict) -> dict:
         if m["dove"] and m["chat"] not in _MOSTRATE:   # «apri anche il sito dei treni», col pannello chiuso o altro davanti. Solo il primo: chi lo chiude mentre Jack gira venti pagine non se lo vede riaprire
             _MOSTRATE.add(m["chat"])
             pannello.mostra(m["target"])
-        _pagina_pronta(m)
+        _pagina_pronta(m, arriva=not errore and not dove.startswith("about:"))
         _riprova(m, pag, dove)
         if errore:  # l'indirizzo era un file da scaricare: la pagina resta quella di prima
             note += _scarichi(m, scaricati)
@@ -2353,6 +2366,29 @@ def _niente_cookie(m: dict) -> str:
 def _riquadro(dati: dict) -> str:
     """Quale riquadro c'e' davanti: senza i numeri, che in un conto alla rovescia o in un caricamento cambiano da soli."""
     return " ".join(re.findall(r"[^\W\d_]+", str(dati.get("davanti") or "")))[:40]
+
+
+def _via_il_calendario(m: dict, e: dict) -> str:
+    """Chiude il calendario che copre la pagina: col suo pulsante «Fine», o con Esc. Google Voli lo teneva sopra a tutti i campi, e Jack ci ha girato intorno per sei minuti
+    (28/12/2026). Che cosa ha chiuso, o "" se e' ancora li'."""
+    for chi in ((e, {}) if e else ({},)):
+        if cornice.fermato():
+            break
+        if chi:
+            info = _js(m, chiama("vai", int(chi.get("i") or 0)), 8, chi.get("dove"))
+            if not info or info.get("coperto") or chi.get("dove"):
+                continue
+            with m["fermo"]:
+                _clic(m, info["x"], info["y"])
+        else:
+            with m["fermo"]:
+                _tasto(m, "esc")
+        fine = time.time() + 1.6
+        while time.time() < fine:
+            time.sleep(0.12)
+            if pc_pagina.del_calendario(_leggi_pagina(m)) is None:
+                return "ho chiuso il calendario che copriva la pagina"
+    return ""
 
 
 def _via_il_riquadro(m: dict, dati: dict, parole=()) -> tuple[dict, str]:

@@ -21,6 +21,7 @@ import ast
 import json
 import re
 import secrets
+import unicodedata
 
 from . import formato
 
@@ -73,7 +74,7 @@ def _dopo_gli_appunti(testo: str) -> str:
 
 # ---- le scuse a chi non ha detto niente
 CONTROLLO = "(Controllo automatico di Jack"
-_SCUSE = re.compile(r"(?i)^[\W_]*(?:(?:hai|ha)\s+(?:\w+mente\s+)?ragione|(?:ti\s+|vi\s+)?chiedo\s+scusa|mi\s+scuso|scusa(?:mi|te|temi)?(?=\s*[,.!:;]|\s+(?:per|se)\b)|"
+_SCUSE = re.compile(r"(?i)^[\W_]*(?:(?:il\s+controllo\s+|la\s+nota\s+)?(?:hai|ha)\s+(?:\w+mente\s+)?ragione(?:\s+su\s+(?:un|questo|quel|\w+)\s+punt[oi]\s*:[^.!?\n]*)?|ho\s+(?:scritto|messo|dato|riportato)\s+(?:una|un|delle|dei|due|alcun\w+)\s+(?:cifr\w|numer\w|prezz\w|dat[oaie]|orari\w?)\s+che\s+non\b[^.!?\n]*|ho\s+(?:ri)?(?:verificato|controllato|corretto)\s+(?:e\s+(?:corretto|verificato|sistemato)\s+)?(?:tutto|i\s+fatti|la\s+risposta)(?=\s*[.!:]\s*(?:\S|\Z))|(?:ti\s+|vi\s+)?chiedo\s+scusa|mi\s+scuso|scusa(?:mi|te|temi)?(?=\s*[,.!:;]|\s+(?:per|se)\b)|"
                     r"mi\s+dispiace(?=\s+(?:per|di\s+(?:aver|non\s+aver))\b)|errore\s+mio|(?:è\s+(?:stato\s+)?un\s+)?mio\s+errore|grazie\s+per\s+(?:la\s+(?:correzione|segnalazione|precisazione)|avermel[oa]\s+\w+)|"
                     r"you(?:['’]re|\s+are)\s+(?:\w+ly\s+)?right|(?:my\s+)?apologies|i\s+apologi[sz]e|i['’]m\s+sorry(?=\s+for\b)|sorry(?=\s*[,.!]|\s+for\b))"
                     r"(?:\s+(?:per|di|se|for|about)\b[^.!?,:;\n]*)?\s*[,.!:;–—-]*\s*(?:e\s+(?=(?:mi|ti|chiedo)\b))?")
@@ -292,6 +293,26 @@ _TRA_FRASI = r"(?:(?<=[.!?])|(?<=[.!?][*_»\")])|(?<=[.!?]\*\*))\s+"
 _FRASI = re.compile(_TRA_FRASI + r"|\n+")
 
 
+# «L'utente vede solo l'ultima risposta: rimettici anche quello che gli avevi gia' trovato.», in testa ai prezzi (28/12/2026): una frase che parla dell'utente o degli strumenti, uguale a una nota dell'app, non e' per lui.
+_LA_VEDE_SOLA = re.compile(r"(?i)(?:^|(?<=[.!?\n]))[ \t]*[^.!?\n]{0,80}\bved(?:i|e|rai|ra'|rà|ete)\s+solo\s+(?:l['’]ultima|questa)\s+risposta\b[^.!?\n]{0,240}[.!?]?")   # «Alla fine vedi solo l'ultima risposta, quindi concludo con…»: lo diceva la nota dell'app
+_PER_JACK = re.compile(r"(?i)\b(?:l|all|dell|dall)['’]utente\b|\bpc_[a-z]|\bstrument[oi]\b|\brimettici\b|\bquesto controllo\b")
+
+
+def senza_note_copiate(messages, testo: str) -> str:
+    prima, recinto, resto = testo.partition("```")
+    if len(prima) < 20_000 and _LA_VEDE_SOLA.search(prima) and _dopo_un_controllo(messages or ()) and (_lettere(senza := _LA_VEDE_SOLA.sub("", prima).strip()) > 25):
+        prima = senza + ("\n\n" if recinto else "")
+        testo = prima + recinto + resto
+    if not any(_PER_JACK.search(f) for f in _FRASI.split(prima)[:80]):
+        return testo
+    liscio = lambda t: " ".join(re.sub(r"[*_`'’\u0300\u0301]", "", unicodedata.normalize("NFD", t)).split()).lower()  # noqa: E731   «gia'» e «già» sono la stessa parola
+    note = {liscio(f) for m in (messages or ())[-60:] if isinstance(m, dict) and m.get("role") == "user" and e_una_nota(m.get("content")) for f in _FRASI.split(m["content"][:20_000]) if len(f) >= 25 and _PER_JACK.search(f)}
+    copiata = lambda f: liscio(f) in note or re.sub(r"^\(controllo automatico[^)]{0,80}\)\s*", "", liscio(f)) in note  # noqa: E731
+    righe = [" ".join(f for f in pezzi if not copiata(f)) if any(map(copiata, pezzi := re.split(_TRA_FRASI, r))) else r for r in prima.split("\n")]
+    fuori = re.sub(r"\n{3,}", "\n\n", "\n".join(righe)).strip()
+    return testo if _lettere(fuori) <= 5 and not recinto else fuori + (f"\n\n{recinto}{resto}" if recinto else "")
+
+
 def senza_ordini(messages, testo: str, chiesto: str = "") -> str:
     """Via le istruzioni per Jack ricopiate dal risultato di uno strumento. Solo se sono proprio quelle: «digli che arrivi tardi», consigliato a chi lo chiede, resta."""
     liscio = lambda t: " ".join(re.sub(r"[*_`]", "", t).split()).lower().replace("’", "'").replace("è", "e'")  # noqa: E731
@@ -418,7 +439,7 @@ def da_mostrare(messages, testo):
         return testo
     chiesto = next((m["content"] for m in reversed(messages or ()) if isinstance(m, dict) and m.get("role") == "user" and isinstance(m.get("content"), str)
                     and not _NOTA.match(m["content"])), "").split(_TAPPA, 1)[0]
-    testo = senza_note_del_pc(_senza_parole_sue(testo))
+    testo = senza_note_copiate(messages, senza_note_del_pc(_senza_parole_sue(testo)))
     testo = senza_la_domanda(senza_se(_non_a_chi_controlla(messages, senza_scuse(testo) if _dopo_un_controllo(messages) else testo), chiesto), chiesto)
     testo = senza_ordini(messages, senza_quaderno(senza_eco(senza_quella_di_prima(testo) if _fermata_prima(messages) else testo, chiesto), chiesto), chiesto).replace("compare sotto la tua risposta", "è qui sotto")
     return del_tu(messages, senza_etichetta(senza_arnesi(testo, chiesto, _usati(_di_adesso(messages, chiesto))), chiesto), chiesto)

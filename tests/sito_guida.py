@@ -3,6 +3,7 @@ Chi lo importa vuota prima le chiavi."""
 import asyncio
 import json
 import re
+from dataclasses import replace
 
 from app import guida as G, lingue, rischi
 
@@ -37,6 +38,7 @@ class Sito:
         self.pagine, self.adesso, self.risposte, self.utente, self.apre = pagine, inizio, list(ai), dict(utente or {}), apri
         self.visti, self.usati, self.chieste, self.aperti, self.fatti, self.riempiti, self.righe = [], [], [], [], [], set(), []
         self.ora, self.poi, self.spuntate, self.dopo, self.lette = None, [], {}, {}, {}
+        self.scritti = {}   # quello che ha scritto Jack, campo per campo
         self.letture, self.perse = 0, dict(perse or {})   # {n: quello che risponde alla lettura n, invece della pagina}
 
     # la pagina com'e' adesso
@@ -50,7 +52,7 @@ class Sito:
             v["s"] = self.spuntate.get((self.adesso, v["n"]), v["s"])
             voci[str(i)] = v
         return {"titolo": p.get("titolo", self.adesso), "url": p.get("url", f"https://www.verdolini.it/{self.adesso}"), "davanti": p.get("davanti", ""), "avvisi": p.get("avvisi", []), "verifica": p.get("verifica", 0),
-                "capo": p.get("capo", ""), "titoli": p.get("titoli", []), "robot": p.get("robot", False), "cookie": p.get("cookie", False), "robot_dice": p.get("robot_dice", ""), "trappola": p.get("trappola", False), "carta": p.get("carta", False), "davanti_dice": p.get("davanti_dice", ""), "coperte": p.get("coperte", 0),
+                "capo": p.get("capo", ""), "lingua": p.get("lingua", ""), "titoli": p.get("titoli", []), "robot": p.get("robot", False), "cookie": p.get("cookie", False), "robot_dice": p.get("robot_dice", ""), "trappola": p.get("trappola", False), "carta": p.get("carta", False), "davanti_dice": p.get("davanti_dice", ""), "coperte": p.get("coperte", 0),
                 "chiuse": [[*(n if isinstance(n, tuple) else [n])][:1] + [next(int(i) for i, v in voci.items() if v["n"] == da)] + [*(n[1:] if isinstance(n, tuple) else [])] for da, dentro in p.get("chiuse", {}).items() for n in dentro],   # {pulsante: [le voci del suo menu chiuso, o (voce, pagina dove porta)]}
                 "lontane": {str(1000 + i): dict(v) for i, v in enumerate(p.get("lontane", []), 1)}, "elenco": "", "altri": 0, "pc": p.get("pc", []), "voci": voci, "testo": p.get("testo", ""), "tela": p.get("tela", False), "pdf": False}
 
@@ -141,15 +143,16 @@ class Sito:
             frase, self.mentre_apre = self.mentre_apre, ""
             self.dette.append(await self.g.detto(frase))
             await asyncio.sleep(.05)
-        if self.apre and dove not in self.pagine:
-            self.adesso = self.apre
-        else:
-            self.adesso = next((k for k, p in self.pagine.items() if p.get("url", f"https://www.verdolini.it/{k}") == dove), self.adesso)
+        trovata = next((k for k, p in self.pagine.items() if p.get("url", f"https://www.verdolini.it/{k}") == dove), "")
+        self.adesso = trovata or (self.apre if self.apre and dove not in self.pagine else self.adesso)
         return ""
 
     async def fallo(self, p):
         self.fatti.append(p.nome)
-        r = self._fa({"numero": p.numero, "nome": p.nome, "fai": p.fai}, -1)
+        if p.fai in ("scrivi", "scegli"):
+            self.scritti[p.nome] = p.valore
+        r = self._fa({"numero": p.numero, "nome": p.nome, "fai": p.fai, "invio": p.invio, "valore": p.valore}, -1)
+        self.g.mani.visto.update(cambi=r.get("cambi") or [], **({"scaricato": r["scaricato"]} if r.get("scaricato") else {}))
         return "" if r.get("ok") else r["errore"]
 
     async def ai(self, messaggi):
@@ -161,8 +164,9 @@ class Sito:
         r = r(messaggi[1]["content"]) if callable(r) else r
         return r if isinstance(r, str) else json.dumps(r, ensure_ascii=False)
 
-    def guida(self, testo, lingua="it", **altro):
-        r = testo if isinstance(testo, G.Richiesta) else G.chiede(testo)
+    def guida(self, testo, lingua="it", da_solo=False, **altro):
+        """da_solo: i passi che puo' fare li fa Jack («guidami a…»). Se no la guida di sempre: li fa l'utente («dove clicco per…»)."""
+        r = replace(testo if isinstance(testo, G.Richiesta) else G.chiede(testo), fa_jack=da_solo)
         mani = G.Mani(self.usa, self.apri, self.fallo, self.ai, self.righe.append, lambda frase, *v: lingue.tr(lingua, frase, *v))
         self.g = G.Guida(mani, r, lingua, ("prova", "c"), **altro)
         self.fine = asyncio.run(asyncio.wait_for(self.g.fai(), 20))

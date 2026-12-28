@@ -30,8 +30,8 @@ def _chiedeva(testo) -> bool:
 
 
 def _da_fare(t: str) -> bool:
-    from . import verita   # solo qui: e' lei che chiama questo file
-    return bool(lavoro_pc.va_fatto_li(t) or azioni_pc.chiede(t) or verita.ordina(t) and not testo_in_chat.vuole_un_testo(t))   # «scrivimi una poesia per Marco»: la scrive qui
+    from . import guida, verita   # solo qui: e' lei che chiama questo file
+    return bool(lavoro_pc.va_fatto_li(t) or azioni_pc.chiede(t) or verita.ordina(t) and not testo_in_chat.vuole_un_testo(t) or guida.chiede(t))   # «scrivimi una poesia per Marco»: la scrive qui. «Guidami a scaricare VLC» lo fa Jack (28/12/2026)
 
 
 _PAROLA = re.compile(r"[^\W\d_]{4,30}|\d{2,}")

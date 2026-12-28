@@ -73,6 +73,13 @@ for r, si in (("Non l'ho trovato in questa pagina. Vuoi che controlli anche le a
     ver(bool(N.cerca_ancora(stato(SETTE, BICI), r, "")) is si, f"«{r[-70:]}»: {'si rimette al lavoro' if si else 'va bene cosi'}", N.cerca_ancora(stato(SETTE, BICI), r, ""))
 ver("mai aperto" in L.manca(stato(SETTE, BICI), "La bici 7 è fuori, ma non è indicato a che ora torna."), "«non e' indicato»: prima guarda nei menu che non ha aperto", L.manca(stato(SETTE, BICI), "La bici 7 è fuori, ma non è indicato a che ora torna."))
 
+# ---- le note di Jack non sono dati: «qui sotto c'e' quello che si puo' toccare» non e' un frigorifero sotto i 500 euro (28/12/2026)
+FRIGO = "trovami tre frigoriferi sotto i 500 euro e fammi una tabella con prezzo e classe energetica"
+PAGINA = "Browser di Jack, mano 1: «Negozio: frigorifero» (https://www.negozio-verdolini.it/s?k=frigorifero)\n(Davanti c'e' «Image Unavailable»: qui sotto c'e' quello che si puo' toccare adesso.)\nVerdolini Mini 131L\n112,59 €\nClasse D"
+SENZA = "Per il modello Verdolini il prezzo non compare nei risultati, quindi non posso dirti se è sotto i 500 euro."
+v = N.era_li(stato(FRIGO, PAGINA, azione="browser_leggi"), FRIGO, SENZA)
+ver("Davanti c'e'" not in v, "la nota di Jack non si prende per una riga della pagina", v)
+
 # ---- quello che ha chiesto e non c'e'
 ver("un orario non c'e'" in L.manca(stato(SETTE, BICI), "La bici numero 7 ce l'ha Zanon Elena."), "«per che ora», e nella risposta un'ora non c'e'", L.manca(stato(SETTE, BICI), "La bici numero 7 ce l'ha Zanon Elena."))
 for chiesto, r, si in ((SETTE, "Ce l'ha Zanon Elena, fino alle 18:30.", False), (SETTE, "Ce l'ha Zanon Elena, torna alle 18.", False), (SETTE, "Ce l'ha Zanon, ma l'ora non è scritta da nessuna parte.", False), ("che numero ha Anna Rossi?", "Anna Rossi è nata a Latina.", True),

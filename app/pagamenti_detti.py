@@ -219,11 +219,14 @@ _NE_PARLA = re.compile(rf"(?i)\b(?:pag[ahou]|piano|sald|compr|acquist|bonific|ab
                        rf"hai\s+(?:\w+\s+)?pres[oaie]|{_COI_SOLDI}|{_DA_PAGARE}|{_DA_PRENOTARE}|{_DA_CHI})|€")
 
 
+_SOLO_GRAZIE = re.compile(r"(?i)\W*(?:grazie|thanks|thank you)(?:\W+(?:mille|tante|infinite|jack|ciao|di tutto|a lot|so much))*\W*")   # «grazie», sotto a «vuoi che proceda con l'acquisto?»: saluta, non ordina
+
+
 def genere(messaggio, prima=(), risposta: str = "") -> str:
     """Di che pagamento o prenotazione parla l'utente (PAGA, PAGATO, ESITO, PRENOTA, PRENOTATO), "" se non ne parla o vuole una
     spiegazione, un testo, una notizia. prima: i suoi messaggi di prima, dal piu' recente, e risposta: l'ultima di Jack, per capire
     «sì», «procedi», «fatto?»."""
-    if not isinstance(messaggio, str) or not messaggio.strip():
+    if not isinstance(messaggio, str) or not messaggio.strip() or _SOLO_GRAZIE.fullmatch(messaggio[:80]):
         return ""
     if len(messaggio) > 1000:    # in un messaggio lungo la richiesta sta all'inizio o in fondo
         messaggio = messaggio[:500] + "\n" + messaggio[-400:]
