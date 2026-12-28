@@ -258,8 +258,9 @@ async def chiama(provider: Provider, messages: list[dict], model: str, tools: li
         controlla_testi(provider.id, model, messaggio)
         if isinstance(messaggio.get("content"), str):
             messaggio["content"] = togli_pensieri(argini.sfoltisci(messaggio["content"]))
-            testo_interno.sistema(messaggio, messages, tools,  # uno strumento chiamato scrivendolo nel testo
-                                  tagliata=dati["choices"][0].get("finish_reason") == "length")
+            if testo_interno.sistema(messaggio, messages, tools,  # uno strumento chiamato scrivendolo nel testo
+                                     tagliata=dati["choices"][0].get("finish_reason") == "length"):
+                dati["choices"][0]["finish_reason"] = "tool_calls"   # tanti passi di fila, fino al massimo: il primo e' intero, e parte
         if dati["choices"][0].get("finish_reason") == "length":
             # Il modello e' arrivato al massimo della lunghezza. Chi chiama lo sa da «tagliata» e, se la risposta
             # e' per l'utente, glielo dice con con_avviso_tagliata() (qui no: di qui passano anche le chiamate di

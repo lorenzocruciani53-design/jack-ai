@@ -171,6 +171,13 @@ m, eventi = a_pezzi("Ecco la risposta, **intera**: 3 < 4.")
 chk("a pezzi: una risposta normale arriva uguale", m["content"] == "Ecco la risposta, **intera**: 3 < 4." == "".join(d for t, d in eventi if t == "testo") and "tool_calls" not in m, (m, eventi))
 m, eventi = a_pezzi("Comincio.\n" + FORMATI["a etichette"][0][:60], fine="length")
 chk("a pezzi: tagliata dentro la chiamata, non parte e la riga lo dice", "tool_calls" not in m and "chiamata_rotta" not in m and m["content"] == "Comincio.\n\n" + provider_ai.AVVISO_PASSO_TAGLIATO, m)
+chk("«Ho controllato di nuovo.», detto al controllo, non arriva a chi legge", I.senza_scuse("Ho controllato di nuovo. Non sono riuscito a prenotare i biglietti perché il sito non mi fa entrare.") == "Non sono riuscito a prenotare i biglietti perché il sito non mi fa entrare."
+    and I.senza_scuse("Ho controllato la pagina dei biglietti: costano 29 euro.") == "Ho controllato la pagina dei biglietti: costano 29 euro.")
+# Venti passi di fila fino alla lunghezza massima: il primo e' intero, parte, e nessuno dice «il passaggio era troppo lungo» (28/12/2026).
+di_fila = "\n\n".join(["```python\nfunzione: ricerca_web\nparametri:\n  query: orari teatro\n```"] + ["```python\nfunzione: pc_browser_leggi\nparametri:\n  mano: 1\n```"] * 6)
+for fine in ("length", "stop"):
+    m, eventi = a_pezzi(di_fila, fine=fine)
+    chk(f"tanti passi di fila ({fine}): parte il primo, senza avvisi", [c["function"]["name"] for c in m.get("tool_calls") or ()][:1] == ["ricerca_web"] and not m.get("content") and "chiamata_rotta" not in m and not [e for e in eventi if e[0] == "testo"], (m, eventi))
 Flusso.fine = "stop"
 
 servizio = provider_ai.Provider.__new__(provider_ai.Provider)

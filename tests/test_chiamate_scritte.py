@@ -194,6 +194,54 @@ ver(m.get("chiamata_rotta") == "manca:pc_browser_scrivi:testo" and "manca «test
 ver(nella_richiesta(T, lambda: letto("pc_browser_apri: ucicinemas.it", [])).get("tool_calls") is None, "senza strumenti non parte niente")
 ver(C.accesi() == {}, "fuori da una richiesta non c'e' niente di acceso")
 
+# ---- venti passi scritti tutti insieme, immaginandosi le pagine, fino alla lunghezza massima: all'utente restava «il passaggio era troppo lungo: scrivi «continua»» (28/12/2026, con un'AI vera)
+def di_fila(*passi):
+    return "\n\n".join(f"```python\nfunzione: {n}\nparametri:\n" + "\n".join(f"  {k}: {v}" for k, v in d.items()) + "\n```" for n, d in passi)
+
+
+VENTI = di_fila(("pc_browser_apri", {"url": "https://www.ucicinemas.it/", "mano": 1, "spiegazione": "apro il sito"}), ("pc_browser_leggi", {"mano": 1, "spiegazione": "leggo i risultati"}),
+                *[p for sala in ("Cardinale", "Meridiana", "Porte di Roma", "Bicocca", "Fiumara") for p in (("pc_browser_clicca", {"mano": 1, "nome": sala, "spiegazione": f"apro la pagina di {sala}"}), ("pc_browser_leggi", {"mano": 1, "spiegazione": "leggo gli orari"}))])
+PRIMO = [("pc_browser_apri", "https://www.ucicinemas.it/")]
+for che, testo in (("e l'ultimo e' a meta'", VENTI + "\n\n```python\nfunzione: pc_browser_clicca\nparametri:\n  mano: 1\n  no"), ("e l'ultimo sembra intero", VENTI), ("dentro un riquadro solo", "```yaml\n" + VENTI.replace("```python\n", "").replace("\n```", "") + "\n```"),
+                   ("scritti come programma", "\n".join(['pc_browser_apri(url="https://www.ucicinemas.it/")', "pc_browser_leggi(mano=1)", *[f'pc_browser_clicca(nome="Sala {n}", mano=1)' for n in range(9)], 'pc_browser_clicca(nome="Sa']))):
+    m = intera(testo, tagliata=True)
+    ver([(c["function"]["name"], json.loads(c["function"]["arguments"]).get("url")) for c in m.get("tool_calls") or ()] == PRIMO and "chiamata_rotta" not in m and not m.get("content"), f"tanti passi di fila fino al massimo, {che}: parte il primo", m)
+# …e ognuno coi suoi dati, anche senza niente in mezzo: leggendoli insieme restava l'ultimo, e partiva quello
+for che, testo in (("una riga vuota in mezzo", VENTI.replace("```python\n", "").replace("\n```", "")), ("attaccati", VENTI.replace("```python\n", "").replace("\n```", "").replace("\n\n", "\n")), ("in un riquadro solo", "```yaml\n" + VENTI.replace("```python\n", "").replace("\n```", "") + "\n```"),
+                   ("Azione e Input", "Azione: pc_browser_apri\nInput: https://www.ucicinemas.it/\n\nAzione: pc_browser_leggi\nInput: orari"), ("solo i nomi", "pc_browser_apri\nurl: https://www.ucicinemas.it/\n\npc_browser_leggi\nmano: 1"),
+                   ("numerati", "1. funzione: pc_browser_apri\n   url: https://www.ucicinemas.it/\n2. funzione: pc_browser_leggi\n   mano: 1")):
+    m = intera(testo)
+    ver([(c["function"]["name"], json.loads(c["function"]["arguments"]).get("url")) for c in m.get("tool_calls") or ()] == PRIMO, f"più comandi di fila, {che}: parte il primo, coi suoi dati", m)
+ver(C.trova("funzione: pc_browser_clicca\nmano: 1\nnome: Meteo")[0].chiamate == [("pc_browser_clicca", {"mano": 1, "nome": "Meteo"})], "un link che si chiama come uno strumento resta un link")
+f, letti = I.Filtro(FILM, T), 0
+for i in range(0, len(VENTI), 7):
+    ver(not f.metti(VENTI[i:i + 7]), "e intanto in chat non si vede niente") if i % 210 == 0 else f.metti(VENTI[i:i + 7])
+    letti = i + 7
+    if f.finita:
+        break
+ver(f.finita and letti < len(VENTI) * 0.6 and not f.fine() and [c["function"]["name"] for c in f.chiamate()] == ["pc_browser_apri"], "si smette di aspettare al terzo passo nella stessa pagina", (letti, len(VENTI)))
+for che, testo in (("due passi", di_fila(("pc_browser_apri", {"url": "x.it", "mano": 1}), ("pc_browser_leggi", {"mano": 1}))), ("tre pagine diverse", di_fila(*[("pc_browser_apri", {"url": f"sito{n}.it", "mano": n}) for n in (1, 2, 3)])),
+                   ("quattro ricerche", di_fila(*[("ricerca_web", {"query": f"film {n}"}) for n in range(4)])), ("una risposta normale", "Ho aperto la pagina, letto gli orari e cliccato su Film. " * 9)):
+    ver(not C.si_immagina(testo), f"non si sta immaginando niente: {che}")
+m = intera("```python\nfunzione: pc_browser_apri\nparametri:\n  url: https://www.ucicin", tagliata=True)
+ver(not m.get("tool_calls") and m.get("chiamata_rotta") is True, "una sola, e tagliata a meta': non parte", m)
+
+# ---- «Thought: … / Action: … / Observation: …»: il pensiero e il risultato inventato se ne vanno con la chiamata
+PENSA = "Thought: devo aprire il sito di UCI Cinemas\n"
+AZIONE = 'Action: pc_browser_apri\nAction Input: {"url": "ucicinemas.it"}'
+for che, testo in (("prima", PENSA + AZIONE), ("su due righe", PENSA + "e poi guardo i film di stasera.\n" + AZIONE), ("col risultato inventato", PENSA + AZIONE + "\nObservation: la pagina elenca tre film\nThought: ora so rispondere\nFinal Answer: Stasera danno Dune."),
+                   ("in italiano", 'Pensiero: devo aprire il sito\nAzione: pc_browser_apri\nInput: ucicinemas.it'), ("in grassetto", "**Thought:** devo aprire il sito\n**Action:** pc_browser_apri\n**Action Input:** ucicinemas.it")):
+    m = intera(testo)
+    ver([c["function"]["name"] for c in m.get("tool_calls") or ()] == ["pc_browser_apri"] and not m.get("content"), f"il pensiero ad alta voce, {che}: parte la chiamata", m)
+    ver("hought" not in C.togli(testo) and "ensiero" not in C.togli(testo) and "bservation" not in C.togli(testo), f"…e del pensiero non resta niente, {che}", C.togli(testo))
+    f = I.Filtro(FILM, T)
+    visto = "".join(f.metti(testo[i:i + 3]) for i in range(0, len(testo), 3)) + f.fine()
+    ver(not visto.strip() and f.chiamate(), f"…nemmeno mentre arriva, {che}", visto)
+ver(C.di_macchina("Thought: devo aprire il sito", FILM) and C.di_macchina("Pensiero: devo cercare i film di stasera", FILM), "un pensiero solo non e' una risposta")
+ver(not C.di_macchina("Pensiero: la gentilezza non costa niente.", [{"role": "user", "content": "scrivimi il pensiero del giorno"}]), "il pensiero del giorno e' una risposta")
+ver(I.senza_etichetta("Thought: I now know the final answer\nFinal Answer: Stasera danno Il faro alle 21.") == "Stasera danno Il faro alle 21.", "la risposta dopo «Final Answer:» arriva da sola")
+ver(I.senza_etichetta("Pensiero: la gentilezza non costa niente.\nBuona giornata!") == "Pensiero: la gentilezza non costa niente.\nBuona giornata!", "un biglietto col pensiero del giorno resta com'e'")
+
 # ---- gli appunti che l'app mette in coda alla domanda nominano gli strumenti: non ne parla l'utente (28/12/2026: con quelli il controllo si spegneva da solo, e il comando restava in chat)
 RIQUADRO = "```python\nfunzione: pc_browser_apri\nparametri:\n  url: https://www.ucicinemas.it/\n  etichetta: UCI Cinemas\n  mano: 1\n  spiegazione: provo a entrare nel sito\n```"
 APPUNTI = ("\n\n(Dal computer, non dall'utente: quando ha scritto erano aperte queste finestre, la prima e' quella davanti: «Posta»; «Jack». Se la richiesta parla di una di queste, usa quella: pc_finestre con porta_davanti. Se chiede che cosa e' aperto, la risposta e' questo elenco.)",
@@ -360,6 +408,9 @@ CERCA, ALTROVE = scritta("ricerca_web", query="film stasera Cinema Verdolini"), 
 for che, mosse in (("cerca altrove", [APRE, CERCA, ALTROVE]), ("riprova due volte, poi cerca altrove", [APRE, scritta("pc_browser_apri", url="https://www.cinemaverdolini.test/film", mano=1), CERCA, CERCA, ALTROVE]), ("sempre lo stesso comando, poi risponde", [APRE] * 5 + [ALTROVE])):
     r, volte = jack(Chiuso(), "guidami a vedere che film danno stasera su cinemaverdolini.test", *mosse)
     ver(r["reply"].strip() == ALTROVE, f"richiesta intera, il sito non fa entrare: {che}", (r["reply"], FATTI))
+# Un elenco gia' trovato non si perde, qualunque controllo lo rimandi indietro: «quale sala, tra quelle elencate prima?», e l'elenco non l'aveva visto nessuno (28/12/2026, con un'AI vera).
+r, volte = jack(Cinema(), "guidami a vedere che film danno stasera su cinemaverdolini.test", APRE, FILM_, "Stasera danno:\n\n- **Il faro**\n- **La volpe blu**\n- **Notte a Trieste**\n\nProvo a cercare i prezzi.", "Per andare avanti mi serve sapere quale sala ti interessa, tra quelle elencate prima.")
+ver(all(f"- **{film}**" in r["reply"] for film in ("Il faro", "La volpe blu", "Notte a Trieste")) and "quale sala" in r["reply"], "l'elenco trovato prima resta davanti alla domanda", r["reply"])
 # Il PC ci mette tanto ad accendere il browser: si riprova da soli, senza dire «aprilo tu» (28/12/2026).
 class Lento(Cinema):
     ritardi = 2
@@ -380,6 +431,11 @@ ver(r["reply"].strip() == PRONTA and not sito.ritardi and "ancora pronto: riprov
 for prima_riga in ("```python\nscelta: Vuoi che cerchi altro?", "```yaml\nscelta:\nVuoi che cerchi altro?", "```\nscelta\nVuoi che cerchi altro?"):
     ver(formato.scelta_dal_codice(f"Ecco.\n\n{prima_riga}\n- Sì\n- No, va bene così\n```") == "Ecco.\n\n```scelta\nVuoi che cerchi altro?\n- Sì\n- No, va bene così\n```", f"i pulsanti tornano pulsanti: {prima_riga[:20]!r}",
         formato.scelta_dal_codice(f"Ecco.\n\n{prima_riga}\n- Sì\n- No, va bene così\n```"))
+for che, testo, deve in (("dopo una riga", "Ecco i concerti.\n\nVuoi che cerchi il prezzo di un artista?\n\n---\n\n- Cerco i prezzi di un concerto\n- No, va bene così", "Ecco i concerti.\n\n```scelta\nVuoi che cerchi il prezzo di un artista?\n- Cerco i prezzi di un concerto\n- No, va bene così\n```"),
+                         ("in fondo a un capoverso", "Il treno parte alle 9. **Vuoi che cerchi anche il ritorno?**\n- Sì, per domenica\n- Sì, per lunedì\n- No, grazie\n", "Il treno parte alle 9.\n\n```scelta\nVuoi che cerchi anche il ritorno?\n- Sì, per domenica\n- Sì, per lunedì\n- No, grazie\n```"),
+                         ("un elenco vero", "Che cosa ti serve per partire?\n- Il passaporto\n- Il biglietto", ""), ("il «no» in mezzo", "Che cosa rispondere?\n- No, grazie\n- Magari un'altra volta", ""), ("gia' un riquadro", "Ecco.\n\n```scelta\nVuoi altro?\n- Sì\n- No\n```", ""),
+                         ("dentro un riquadro da copiare", "```\nVuoi venire?\n- Sì\n- No", "")):
+    ver(formato.scelta_nuda(testo) == (deve or testo), f"le risposte scritte come un elenco, {che}", formato.scelta_nuda(testo))
 for resta in ("```python\nscelta = input()\nprint(scelta)\n```", "```yaml\nscelta: rosso\ncolore: blu\n```", "```scelta\nQuale?\n- A\n- B\n```"):
     ver(formato.scelta_dal_codice(resta) == resta, f"il codice vero resta codice: {resta[:24]!r}", formato.scelta_dal_codice(resta))
 r, volte = jack(Cinema(), "e i prezzi?", "Interi 8 €, ridotti 6 €.", prima=[{"role": "user", "content": "che film danno?"}, {"role": "assistant", "content": LA_SUA}])

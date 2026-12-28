@@ -77,6 +77,7 @@ def _dopo_gli_appunti(testo: str) -> str:
 # ---- le scuse a chi non ha detto niente
 CONTROLLO = "(Controllo automatico di Jack"
 _SCUSE = re.compile(r"(?i)^[\W_]*(?:(?:il\s+controllo\s+|la\s+nota\s+)?(?:hai|ha)\s+(?:\w+mente\s+)?ragione(?:\s+su\s+(?:un|questo|quel|\w+)\s+punt[oi]\s*:[^.!?\n]*)?|ho\s+(?:scritto|messo|dato|riportato)\s+(?:una|un|delle|dei|due|alcun\w+)\s+(?:cifr\w|numer\w|prezz\w|dat[oaie]|orari\w?)\s+che\s+non\b[^.!?\n]*|ho\s+(?:ri)?(?:verificato|controllato|corretto)\s+(?:e\s+(?:corretto|verificato|sistemato)\s+)?(?:tutto|i\s+fatti|la\s+risposta)(?=\s*[.!:]\s*(?:\S|\Z))|(?:ti\s+|vi\s+)?chiedo\s+scusa|mi\s+scuso|scusa(?:mi|te|temi)?(?=\s*[,.!:;]|\s+(?:per|se)\b)|"
+                    r"ho\s+(?:ri)?controllato\s+(?:di\s+nuovo|ancora(?:\s+una\s+volta)?|meglio|un['’]altra\s+volta)(?=\s*[.!:])|"
                     r"mi\s+dispiace(?=\s+(?:per|di\s+(?:aver|non\s+aver))\b)|errore\s+mio|(?:è\s+(?:stato\s+)?un\s+)?mio\s+errore|grazie\s+per\s+(?:la\s+(?:correzione|segnalazione|precisazione)|avermel[oa]\s+\w+)|"
                     r"you(?:['’]re|\s+are)\s+(?:\w+ly\s+)?right|(?:my\s+)?apologies|i\s+apologi[sz]e|i['’]m\s+sorry(?=\s+for\b)|sorry(?=\s*[,.!]|\s+for\b))"
                     r"(?:\s+(?:per|di|se|for|about)\b[^.!?,:;\n]*)?\s*[,.!:;–—-]*\s*(?:e\s+(?=(?:mi|ti|chiedo)\b))?")
@@ -376,7 +377,7 @@ def _non_a_chi_controlla(messages, testo: str) -> str:
 
 
 # «Risposta all'utente:», «Risposta finale:» in testa: l'ha scritto per se'. A chi legge non dice niente (26/12/2026).
-_ETICHETTA = re.compile(r"(?i)\A[\s*_#>]{0,8}(?:ecco\s{1,3}(?:la\s{1,3}|il\s{1,3})?)?(?:(?:risposta|messaggio)\s{1,3}(?:finale\s{1,3})?(?:all['’]\s?|per\s{1,3}l['’]\s?)utente|risposta\s{1,3}finale|"
+_ETICHETTA = re.compile(r"(?i)\A(?:[\s*_#>]{0,8}(?:thoughts?|pensiero)[*_ ]{0,3}:[^\n]{0,900}\n(?=[\s*_#>]{0,8}(?:thoughts?|pensiero|final|risposta))){0,3}[\s*_#>]{0,8}(?:ecco\s{1,3}(?:la\s{1,3}|il\s{1,3})?)?(?:(?:risposta|messaggio)\s{1,3}(?:finale\s{1,3})?(?:all['’]\s?|per\s{1,3}l['’]\s?)utente|risposta\s{1,3}finale|"
                         r"(?:final\s{1,3})?(?:answer|response|reply)\s{1,3}(?:to|for)\s{1,3}the\s{1,3}user|final\s{1,3}(?:answer|response))[*_ ]{0,3}:[*_ ]{0,3}")
 _LO_VUOLE_COSI = re.compile(r"(?i)\b(?:utent[ei]|users?|risposta|messaggio|answer|response)\b")
 
@@ -516,6 +517,8 @@ class Filtro:
         self.guasta = ""              # "rotta", "manca:…", "assente:…": ce n'era una, e non si puo' fare. "fatta": c'e' solo un passo gia' fatto
         self.inventata = False        # …e tutta la risposta e' quella
         self.partita = False
+        self.a_meta = False           # si interrompe mentre ne scriveva una dopo l'altra: l'ultima non e' intera
+        self.guardato = 0
 
     def metti(self, pezzo: str) -> str:
         if not pezzo:
@@ -526,6 +529,10 @@ class Filtro:
             return ""
         if self.tenuto:
             self.tenuto.append(pezzo)
+            self.guardato += len(pezzo)
+            if self.guardato > 250 and "\n" in pezzo:
+                self.guardato = 0
+                self.a_meta = self.finita = chiamate_scritte.si_immagina("".join(self.tenuto), self.noti)
             return ""
         self.attesa += pezzo
         if self.in_testa and self._ragiona():
@@ -542,6 +549,9 @@ class Filtro:
         n = len(self.attesa) - _in_sospeso(self.attesa)
         if self.guarda and self.recinti % 2 == 0:
             davanti = "" if not self.coda or self.coda.endswith("\n") else "."   # a meta' di una riga non ne comincia nessuna
+            if not self.mostrato and chiamate_scritte.PENSA_IN_TESTA.match(self.attesa):   # «Thought: … / Action: …»
+                self.tenuto, self.attesa = [self.attesa], ""
+                return fuori
             if (i := chiamate_scritte.comincia(davanti + self.attesa, self.noti)) >= 0:
                 i = max(i - len(davanti), 0)
                 self.tenuto, prima, self.attesa = [self.attesa[i:]], self.attesa[:i], ""
@@ -552,7 +562,7 @@ class Filtro:
 
     def fine(self) -> str:
         resto, self.attesa = "".join(self.tenuto) + self.attesa, ""
-        if self.tenuto:
+        if self.tenuto or self.guarda and self.in_testa and chiamate_scritte.trova(resto, self.noti):
             self.tenuto = []
             self.mostrato.append(resto)
             self.partita = bool(self.chiamate())
@@ -575,9 +585,9 @@ class Filtro:
             return []
         schemi = {**chiamate_scritte.accesi(), **_schemi(self.tools)} if self.tools else {}   # anche quelli che non gli sono stati elencati
         testo = "".join(self.mostrato)
-        fare, self.guasta = chiamate_scritte.da_fare(testo, schemi, self.messages, [(n, _json(a) or {}) for n, a in _gia_fatte(self.messages)])
+        fare, self.guasta = chiamate_scritte.da_fare(testo, schemi, self.messages, [(n, _json(a) or {}) for n, a in _gia_fatte(self.messages)], self.a_meta)
         if not fare and not self.guasta and self.tools and (detta := chiamate_scritte.sconosciuta(testo, self.messages)):   # «open_url» non esiste, ma si capisce che e' pc_browser_apri
-            fare = [giusta] if (giusta := strumento_giusto.correggi(*detta, self.tools)) else []
+            fare = [giusta] if (giusta := strumento_giusto.correggi(*detta, chiamate_scritte.tutti(self.tools))) else []
             self.inventata, self.guasta = not fare, "" if fare else "rotta"
         elif not fare and not self.guasta and self.tools and chiamate_scritte.di_macchina(testo, self.messages):   # «open_browser("ucicinemas.it")»: per chi legge non vuol dire niente
             self.inventata, self.guasta = True, "rotta"
@@ -713,35 +723,37 @@ def pulita(testo: str, chiesto: str) -> str:
     return _senza_manuale((f.metti(testo) + f.fine()).strip() or testo, chiesto or "")
 
 
-def sistema(messaggio: dict, messages=(), tools=None, tagliata: bool = False) -> None:
+def sistema(messaggio: dict, messages=(), tools=None, tagliata: bool = False) -> bool:
     """La stessa cosa su un messaggio arrivato intero (formato OpenAI): toglie dal testo le chiamate e le mette al loro posto;
-    «chiamata_rotta» se ce n'era una che non si legge."""
+    «chiamata_rotta» se ce n'era una che non si legge. Vero = era tagliata, ma si va avanti lo stesso (vedi aggiungi)."""
     testo = messaggio.get("content")
     if not isinstance(testo, str) or not testo:
-        return
+        return False
     f = Filtro(messages, tools, risposta=False)
     messaggio["content"] = f.metti(testo) + f.fine()
-    aggiungi(messaggio, f, tagliata)
+    return aggiungi(messaggio, f, tagliata)
 
 
-def aggiungi(messaggio: dict, f: Filtro, tagliata: bool = False) -> None:
+def aggiungi(messaggio: dict, f: Filtro, tagliata: bool = False) -> bool:
     """Le chiamate trovate dal filtro dentro il messaggio, se il servizio non le ha gia' lette lui. tagliata: la risposta e' finita
-    per lunghezza, quindi forse a meta' della chiamata: non parte."""
+    per lunghezza, quindi forse a meta' della chiamata: non parte. Se pero' ne aveva scritte altre prima, a modo suo, quelle sono intere: parte la prima, e della lunghezza non importa piu' (vero)."""
     if messaggio.get("tool_calls"):
         if f.guarda and isinstance(messaggio.get("content"), str):
             messaggio["content"] = chiamate_scritte.togli(messaggio["content"], f.noti).strip()   # quello che dice intanto si vede fra i passaggi
-        return
-    if chiamate := [] if tagliata else f.chiamate():
+        return False
+    f.a_meta = f.a_meta or tagliata
+    if chiamate := f._a_modo_suo() if tagliata else f.chiamate():
         messaggio["tool_calls"] = chiamate
         if not f.dentro:
             messaggio["content"] = None
-        return
+        return tagliata
     if f.dentro or f.guasta or tagliata and f.partita:
         messaggio["chiamata_rotta"] = f.guasta if f.guasta not in ("", "rotta") and not tagliata else True
     if f.inventata:
         messaggio["content"] = ""
     if f.guarda and isinstance(messaggio.get("content"), str):
         messaggio["content"] = chiamate_scritte.togli(messaggio["content"], f.noti)   # quella che non e' partita, in chat non ci resta
+    return False
 
 
 # ------------------------------------------------------------------------------------------------ leggere una chiamata

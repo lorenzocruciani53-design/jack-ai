@@ -13,7 +13,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 for _riga in ("SUPABASE_URL", "SUPABASE_KEY"):
     os.environ[_riga] = ""
 
-from app import lo_fa_jack as L  # noqa: E402
+from app import lo_fa_jack as L, verita as V  # noqa: E402
 
 bene = male = 0
 
@@ -49,6 +49,13 @@ ver(not L.manca(st("prenotami due posti per stasera su cinelandia.it", *CINE), U
 RESIDENZA = ("Per fare il cambio di residenza senza SPID hai due strade.\n\nVuoi che cerchi online se il Comune di Bologna permette l'invio del cambio di residenza senza SPID, oppure preferisci che ti prepari il modulo?")
 ver(bool(L.manca(st("non ho lo SPID qui", detti_prima=[("user", "guidami a fare il cambio di residenza al comune di Bologna"), ("assistant", "Non sono riuscito ad aprire il sito. Aprilo tu nel Browser, e poi tocca «Riprendi la guida».")]), RESIDENZA)),
     "«Aprilo tu» l'aveva scritto Jack: l'utente non ha detto di voler fare da solo")
+
+# ---- l'elenco che aveva gia' trovato non si perde, qualunque controllo l'abbia rimandata (28/12/2026, con un'AI vera: «quale sala, tra quelle elencate prima?», e l'elenco non l'aveva visto nessuno)
+QUATTORDICI = "Ecco i film che danno a Cinelandia dal 24 al 31 dicembre:\n\n- Avengers: Doomsday\n- Jumanji: Open World\n- Salute!\n- Bentornati al Sud\n- Dune – Parte Tre\n\nPer gli **orari di stasera** mi serve che tu mi dica la **sala** che ti interessa (tra Aosta, Asti, Como e Verbania): vado a cercarla subito."
+s = st(STASERA, *CINE, luogo_pc={"id": 1}, letti_pc=["Avengers: Doomsday Jumanji: Open World Salute! Bentornati al Sud Dune – Parte Tre"])
+ver(not V._annuncia_e_si_ferma(dict(s), QUATTORDICI) and not L.manca(dict(s), QUATTORDICI), "«mi serve la sala: vado a cercarla subito» aspetta lui: e' una risposta", V._annuncia_e_si_ferma(dict(s), QUATTORDICI)[:200] + L.manca(dict(s), QUATTORDICI)[:200])
+for resta in ("Dammi un attimo. Cerco subito i film.", "Mi serve un momento. Controllo la pagina.", "Ho aperto il sito.\nCerco i film di stasera."):
+    ver(bool(V._annuncia_e_si_ferma(dict(s), resta)), f"questa invece promette e si ferma: {resta[:30]!r}")
 
 # ---- lasciava il lavoro all'utente: si rimanda indietro
 VERE = [

@@ -135,10 +135,18 @@ def _chiamata_rotta(stato: dict, msg: dict) -> str:
     return nota
 
 
+# «Mi serve che tu mi dica la sala (tra Aosta, Como e Verbania): vado a cercarla subito.», «Dimmi la città. Cerco subito le farmacie.»: aspetta una cosa che sa solo lui, e la promessa e' per dopo. Per questa frase un
+# elenco di quattordici film e' tornato indietro, e all'utente e' arrivato «quale sala, tra quelle elencate prima?» (28/12/2026).
+_GLI_SERVE_DA_LUI = re.compile(r"(?i)(?:\b(?:(?:mi (?:serve|servono|occorre|occorrono|basta|manca|mancano)|dammi)(?! (?:solo |ancora )?(?:un |qualche |due |pochi )?(?:attim|moment|second|minut|istant|po['’]))|dimmi|indicami|scrivimi|mandami|fammi sapere|scegli(?:ne)?|ho bisogno (?:di sapere|che tu|d[ei]\w*)|"
+                               r"(?:se|quando|appena|una volta che) (?:me l[oaie]|mi) (?:dici|dai|indichi|scrivi|mandi|confermi)|tell me|let me know|i need)\b)[^.!?\n]{0,600}\Z")
+
+
 def _annuncio(stato: dict, testo: str):
     """Dove Jack, in fondo, annuncia un passo e si ferma, o None. «Adesso controllo e ti dico», ultimo messaggio della chat che ha appena letto, l'ha
     scritto l'amico (23/12/2026: Jack si rimetteva a lavorare per una cosa detta da un altro)."""
     m = _ANNUNCIA_E_SI_FERMA.search(testo)
+    if m and _GLI_SERVE_DA_LUI.search(testo[max(0, m.start() - 700):m.start()]):
+        return None
     return m if m and _senza_letture(stato, testo)[m.start():] == testo[m.start():] else None
 
 

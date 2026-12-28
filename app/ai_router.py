@@ -1492,7 +1492,8 @@ async def _chiama_openrouter_stream(payload: dict, headers: dict, url: str = OPE
         for n, c in enumerate(msg["tool_calls"]):
             c["id"] = c["id"] or f"call_{n}"
         provider_ai.controlla_testi(servizio, str(payload.get("model") or ""), msg)  # un testo a meta': tocca a un'altra AI
-    testo_interno.aggiungi(msg, interno, tagliata)  # uno strumento chiamato scrivendolo nel testo parte lo stesso
+    if testo_interno.aggiungi(msg, interno, tagliata):  # uno strumento chiamato scrivendolo nel testo parte lo stesso
+        tagliata = False   # ne aveva scritti tanti di fila, fino al massimo: il primo e' intero
     if tagliata:
         # Gli strumenti chiamati a meta' non si eseguono; per l'utente, in fondo, la riga che dice che non e' finita
         # (la risposta finale ridisegna il messaggio nell'app). Le chiamate di servizio vogliono il testo nudo.
@@ -3993,6 +3994,7 @@ async def chat_completion(
                       or _promette_e_basta(stato, msg.get("content")))   # «Lo cerco adesso.» (28/12/2026)
     spinte, prima_delle_spinte = 0, len(messages)
     while nota_prima and spinte < 2:
+        lo_fa_jack.tieni(stato, msg.get("content"), intanto=True)   # l'elenco che c'era gia' non si perde (28/12/2026)
         # Dice di aver letto o fatto qualcosa senza aver usato uno strumento, o promette di farlo e si ferma: si
         # riprova col modello grande (una seconda volta solo se promette ancora). La frase a vuoto sparisce dallo
         # schermo: prima restava, e sotto arrivava la risposta nuova.
@@ -4691,6 +4693,8 @@ async def _prosegui(stato: dict) -> dict:
                  or mai_cominciato.spiega(stato, msg.get("content")) or _annuncia_e_si_ferma(stato, msg.get("content")) or _lasciato_a_meta(stato, msg.get("content"))
                  or _mandato_a_parole(stato, msg.get("content")) or controllo_finale.rinnega(stato, msg.get("content")) or lo_fa_jack.da_leggere(stato, msg.get("content")) or orari_letti.manca(stato, msg.get("content")) or classi_lette.manca(stato, msg.get("content")) or fine_lavoro.manca(stato, msg.get("content")) or lo_fa_jack.manca(stato, msg.get("content")) or giorno_giusto.manca(stato, msg.get("content"))
                  or _azione_inventata(stato, msg.get("content")) or fine_lavoro.per_ultimo(stato, msg.get("content")) or mai_cominciato.annuncera(stato, msg.get("content")) or _promette_e_basta(stato, msg.get("content")) or await _secondo_sguardo(stato, msg.get("content")) if usa_tools else "")
+        if passo:
+            lo_fa_jack.tieni(stato, msg.get("content"), intanto=True)   # l'elenco che c'era gia' non si perde, qualunque controllo l'abbia rimandata (28/12/2026)
         if passo and tappe.attive(stato) and not stato["quaderno"].passi:   # una tappa non ancora cominciata: due spinte in tutto, e si dice da dove partire
             stato["tappa_a_vuoto"] = stato.get("tappa_a_vuoto", 0) + 1
             passo = "" if stato["tappa_a_vuoto"] > 2 else f"{passo} {_da_dove(stato)}".strip()
@@ -9390,6 +9394,8 @@ async def _finale(stato: dict, msg: dict) -> dict:
         onesta = fine_lavoro.la_verita(stato, _togli_azioni_finte(stato, formato.scelta_dal_codice(testo_interno.da_mostrare(messages, nomi_copiati.nella_risposta(stato, chi_firma.nella_risposta(stato, content))))))
         if mai := await _non_c_e(stato, file_di_code.mai_nati(stato, onesta)):
             onesta = f"{onesta.rstrip()}\n\nAttenzione: «{mai}» non l'ho creato, nella cartella non c'è."
+        if stato.get("pulsanti"):
+            onesta = formato.scelta_nuda(onesta)
         onesta = giorno_giusto.stasera(stato.get("chiesto"), onesta)
         onesta = formato.col_giorno(note_tradotte.nella_sua(onesta, f"{content}\n{stato.get('scritto_dall_ai') or ''}\n{stato.get('chiesto') or ''}"))
         if onesta != content:

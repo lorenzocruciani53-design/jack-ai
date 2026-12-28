@@ -16,6 +16,7 @@ import re
 import sys
 from dataclasses import dataclass, field
 from functools import lru_cache
+from itertools import islice
 
 # Tutti gli strumenti di Jack, anche quelli che a questo passo non gli erano stati dati (tests/test_chiamate_scritte.py controlla che ci siano tutti).
 NOMI = frozenset("""app_online archivia_chat attivita_aggiungi attivita_elenco attivita_fatta avvia_lavoro_in_sottofondo calcola calendario_crea calendario_eventi cerca_cosa cerca_file cerca_nel_codice
@@ -449,6 +450,20 @@ def _dalla_riga(testo: str, m: re.Match, noti, fino: int, chiuso: bool) -> Trova
     return None
 
 
+def _capo(m: re.Match) -> tuple[str, int]:
+    """Com'e' scritta la riga che comincia una chiamata: (la chiave, il rientro)."""
+    return _liscia(m["chiave"] or ""), len(re.match(r"[ \t]*", m["deco"]).group().expandtabs(4))
+
+
+def _dove_finisce(pezzo: str, capi: list[re.Match], n: int) -> int:
+    """«funzione: A / parametri: … / funzione: B / parametri: …», senza niente in mezzo: ognuna coi suoi dati. Leggendole insieme restava solo l'ultima, e partiva quella (28/12/2026)."""
+    qui = _capo(capi[n])
+    for dopo in capi[n + 1:n + 6]:
+        if _capo(dopo) == qui and (qui[0] or "\n" in pezzo[capi[n].end():dopo.start()].rstrip()):   # senza la chiave davanti («pc_browser_apri» e basta) serve almeno una riga di dati in mezzo
+            return dopo.start()
+    return len(pezzo)
+
+
 def _in_un_pezzo(testo: str, da: int, a: int, noti, chiuso: bool) -> list[Trovata]:
     """Le chiamate fra da e a: fuori dai riquadri, o dentro uno (chiuso)."""
     pezzo, fuori = testo[da:a], []
@@ -486,12 +501,12 @@ def _in_un_pezzo(testo: str, da: int, a: int, noti, chiuso: bool) -> list[Trovat
         _nell_oggetto(a_righe(pezzo), noti, tutto)
         if tutto and "\n---" not in pezzo and len(righe.findall(pezzo)) == 1 and tutto[0][1]:   # anche coi dati scritti prima del nome
             return [Trovata(da, a, tutto)]
-    a_vuoto = 0
-    for m in righe.finditer(pezzo):
+    a_vuoto, capi = 0, list(islice(righe.finditer(pezzo), 400))
+    for quale, m in enumerate(capi):
         if a_vuoto >= 40:   # «nome: musica» mille volte: e' un elenco, non sono chiamate
             break
         if libero(m.start() + len(m["deco"])) and libero(m.end() - 1):
-            if t := _dalla_riga(pezzo, m, noti, a - da, chiuso):
+            if t := _dalla_riga(pezzo, m, noti, _dove_finisce(pezzo, capi, quale), chiuso):
                 metti(t)
             else:
                 a_vuoto += 1
@@ -544,6 +559,20 @@ def _tutta_la_frase(testo: str, t: Trovata) -> tuple[int, int]:
     return prima, t.fine + (dopo.end() if dopo[0] != "\n" else dopo.start())
 
 
+# «Thought: devo aprire il sito / Action: pc_browser_apri / Action Input: … / Observation: …»: anche il pensiero e il risultato inventato fanno parte della chiamata, e da soli non sono una risposta (28/12/2026).
+_PENSA = re.compile(rf"(?im)^{_DECORO}(?:thoughts?|pensiero|observation)[*_`\"']{{0,3}}[ \t]{{0,3}}:")
+_FINALE = re.compile(rf"(?im)^{_DECORO}(?:final[ _]answer|risposta finale)[*_`\"']{{0,3}}[ \t]{{0,3}}:[ \t*_]{{0,4}}")
+PENSA_IN_TESTA = re.compile(rf"(?i)\s{{0,6}}{_DECORO}(?:thoughts?|pensiero)[*_`\"']{{0,3}}[ \t]{{0,3}}:")
+_PENSA_E_BASTA = re.compile(rf"(?i)\s{{0,6}}{_DECORO}(?:thoughts?[*_`\"']{{0,3}}[ \t]{{0,3}}:|pensiero[*_`\"']{{0,3}}[ \t]{{0,3}}:[ \t*_]{{0,4}}(?:devo|dovrei|ora|adesso|prima|per prima|apro|cerco|l['’]utente|bisogna|serve)\b)[^\n]{{0,1500}}\s{{0,6}}")
+
+
+def _senza_pensieri(t: str) -> str:
+    if not (m := _PENSA.search(t)):
+        return t
+    finale = _FINALE.search(t, m.end())
+    return t[:m.start()] + (t[finale.end():] if finale else "")
+
+
 def togli(testo, noti=NOMI):
     """Il testo senza le chiamate. Se non ce n'e', com'era."""
     if not (trovate := trova(testo, noti)):
@@ -552,9 +581,21 @@ def togli(testo, noti=NOMI):
     for t in trovate:
         inizio, fine = _tutta_la_frase(testo, t) if t.in_frase else (t.inizio, t.fine)
         if fine > qui:
-            fuori.append(testo[qui:max(inizio, qui)])
+            fuori.append(_senza_pensieri(testo[qui:max(inizio, qui)]))
             qui = fine
-    return re.sub(r"\n{3,}", "\n\n", "".join([*fuori, testo[qui:]])).strip()
+    return re.sub(r"\n{3,}", "\n\n", "".join([*fuori, _senza_pensieri(testo[qui:])])).strip()
+
+
+def si_immagina(testo, noti=NOMI) -> bool:
+    """«Apri, leggi, clicca «Cardinale», leggi, clicca «Acquista ora»…»: tre passi di fila nella stessa pagina, senza averne visto uno. Parte solo il primo, e il resto non serve aspettarlo: una volta ne ha scritti venti in
+    44 secondi, e in fondo all'utente restava «il passaggio era troppo lungo: scrivi «continua»» (28/12/2026, con un'AI vera)."""
+    volte: dict = {}
+    for t in trova(testo, noti):
+        for nome, dati in t.chiamate:
+            if _SCHERMO.match(nome):
+                mano = (nome.startswith("pc_browser"), str(dati.get("mano") or 1))
+                volte[mano] = volte.get(mano, 0) + 1
+    return max(volte.values(), default=0) >= 3
 
 
 VUOLE_CODICE = re.compile(r"(?i)\b(?:ya?ml|json|xml|html|css|sql|python|javascript|regex|codic[ei]\b(?! (?:fiscale|postale|sconto|promo|di|del|a|che|per))|code|script|funzion[ei]|function|api|schema|config\w*|workflow|docker\w*)\b")
@@ -610,6 +651,12 @@ def accesi() -> dict[str, dict]:
     return {t["function"]["name"]: t["function"].get("parameters") or {} for t in (STATO.get() or {}).get("tools") or () if isinstance(t, dict) and (t.get("function") or {}).get("name")}
 
 
+def tutti(tools) -> list[dict]:
+    """Quelli elencati all'AI, e gli altri di questa richiesta."""
+    elencati = {t["function"]["name"] for t in tools or () if (t.get("function") or {}).get("name")}
+    return [*(tools or ()), *(t for t in (STATO.get() or {}).get("tools") or () if isinstance(t, dict) and (t.get("function") or {}).get("name") and t["function"]["name"] not in elencati)] if tools else []
+
+
 def _chiesto(messages) -> str:
     """L'ultima cosa detta dall'utente. Se e' corta («e un altro esempio?») vale anche quello che diceva prima."""
     if sapute := PAROLE_SUE.get():
@@ -661,7 +708,7 @@ def di_macchina(testo, messages=()) -> bool:
         macchina = n > 0 and not t[n:].strip(" \t\n)`*_;.") and bool(_UN_GESTO.search(m["n"])) and bool("_" in m["n"] or "." in m["n"] or re.search(r"(?i)[\"'](?:https?://|www\.)|[\"'][\w.-]+\.(?:it|com|org|net|eu)\b", t[m.start("p"):n]))
     if not macchina and (m := _UN_ELEMENTO.fullmatch(t)):
         macchina = "_" in m["t"] or bool(re.fullmatch(r"(?i)browser|search|query|url|tool|function|invoke|action|navigate|click|open|call|command", m["t"]))
-    macchina = macchina or bool(_RACCONTA.fullmatch(t) or _UNA_SOLA_RIGA.fullmatch(t))
+    macchina = macchina or bool(_RACCONTA.fullmatch(t) or _UNA_SOLA_RIGA.fullmatch(t) or _PENSA_E_BASTA.fullmatch(t))
     return macchina and not VUOLE_CODICE.search(_chiesto(messages)) and not ne_parla(messages)
 
 
@@ -746,16 +793,20 @@ def _copiata(nome: str, dati: dict, messages) -> bool:
     return False
 
 
-def da_fare(testo, schemi: dict[str, dict], messages=(), gia_fatte=()) -> tuple[list[tuple[str, dict]], str]:
+def da_fare(testo, schemi: dict[str, dict], messages=(), gia_fatte=(), a_meta: bool = False) -> tuple[list[tuple[str, dict]], str]:
     """(le chiamate che partono, com'e' andata con le altre). "rotta" = ce n'era una che non si capisce o non si puo' fare («manca:…», «assente:…» se si sa perche'); "fatta" = c'e' solo un passo gia' fatto.
-    gia_fatte: [(nome, dati)] di questa richiesta, dall'ultima alla prima."""
+    gia_fatte: [(nome, dati)] di questa richiesta, dall'ultima alla prima. a_meta: il testo si interrompe, quindi l'ultima chiamata puo' non essere intera; quelle prima si'."""
     trovate = trova(testo, NOMI | set(schemi))
     if not trovate or ne_parla(messages):
         return [], ""
     fuori, rotta, gia, mani = [], "rotta" if any(not t.chiamate for t in trovate) else "", False, set()
     resta = togli(testo, NOMI | set(schemi)) or ""
     domanda = bool(re.search(r"\?[\s*_»\")]{0,6}\Z", resta))
-    for nome, dati, in_frase in ((*c, t.in_frase) for t in trovate for c in t.chiamate):
+    scritte = [(*c, t.in_frase) for t in trovate for c in t.chiamate]
+    if a_meta and trovate[-1].chiamate:
+        scritte.pop()
+        rotta = rotta or "rotta"
+    for nome, dati, in_frase in scritte:
         pronta = _pronta(nome, dati, schemi[nome]) if nome in schemi else None
         if pronta is None:
             rotta = rotta or (_perche(nome, dati, schemi) if schemi else "rotta")
@@ -787,7 +838,7 @@ def _inizi(noti: frozenset) -> tuple[re.Pattern, tuple[str, ...]]:
     una = re.sub(r"\(\?P<\w+>", "(?:", una)
     tag = re.sub(r"\(\?P<\w+>", "(?:", etichette.pattern.replace("(?i)", "", 1))
     oggetto = rf"[ \t]{{0,6}}[\[{{][^`]{{0,200}}?[\"'](?:{'|'.join(re.escape(n) for n in sorted(noti, key=len, reverse=True))})[\"']"
-    return re.compile(rf"(?im)^(?:[ \t>]{{0,8}}(?:```|~~~)[\w+-]{{0,20}}[ \t]{{0,4}}\n(?:[^\n`]{{0,200}}\n){{0,3}}?)?(?:{una}|{_DECORO}{tag}|{oggetto})"), tuple(sorted({*noti, *(k.replace(" ", x) for k in _CHIAVI_NOME for x in (" ", "_"))}))
+    return re.compile(rf"(?im)^(?:[ \t>]{{0,8}}(?:```|~~~)[\w+-]{{0,20}}[ \t]{{0,4}}\n(?:[^\n`]{{0,200}}\n){{0,3}}?)?(?:{una}|{_DECORO}{tag}|{oggetto})"), tuple(sorted({*noti, "thought", "pensiero", *(k.replace(" ", x) for k in _CHIAVI_NOME for x in (" ", "_"))}))
 
 
 _PAROLA_IN_CORSO = re.compile(rf"(?im)^{_DECORO}(?P<p>[a-z_][\w-]{{0,40}}(?:[ ][a-z]\w{{0,15}}){{0,2}})?\Z")

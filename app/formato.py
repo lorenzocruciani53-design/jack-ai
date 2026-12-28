@@ -912,6 +912,26 @@ def _un_grassetto(riga: str) -> str:
 _RE_BLOCCO_JSON = re.compile(r"^[ \t]*```[ \t]*(?:json5?|javascript|js)?[ \t]*\n[ \t]*\{(?P<dentro>(?:(?!```).)*)\}[ \t]*\n[ \t]*```[ \t]*$", re.S | re.M)
 
 
+# «Vuoi che cerchi il prezzo di un artista? / --- / - Cerco i prezzi di un concerto / - No, va bene così», senza il riquadro: restava un elenco che non si poteva toccare (28/12/2026, con un'AI vera). Solo in fondo, e solo se
+# l'ultima voce e' un «no»: cosi' un elenco vero, dopo una domanda, resta un elenco.
+_RE_SCELTA_NUDA = re.compile(r"^(?P<d>[^\n`]{6,500}\?)[ \t*_]{0,4}\n{1,3}(?:[ \t]{0,3}(?:-{3,}|\*{3,}|_{3,})[ \t]*\n{1,3})?(?P<r>(?:[ \t]{0,3}(?:[-*•]|\d[.)])[ \t]{1,3}[^\n`]{2,80}(?:\n|\Z)){2,5})\s{0,9}\Z", re.M)
+_RE_DICE_NO = re.compile(r"(?i)^(?:no|non ora|non adesso|nein|non merci|nee|n[aã]o)\b[^\n]{0,40}$")
+
+
+def scelta_nuda(testo):
+    """La domanda in fondo con le sue risposte, scritte come un elenco qualsiasi: tornano pulsanti."""
+    if not isinstance(testo, str) or "```scelta" in testo or not (m := _RE_SCELTA_NUDA.search(testo, max(0, len(testo) - 900))):
+        return testo
+    risposte = [re.sub(r"^\s*(?:[-*•]|\d[.)])\s+", "", r).strip().strip("*_").strip() for r in m["r"].strip("\n").split("\n") if r.strip()]
+    if not _RE_DICE_NO.match(risposte[-1]) or testo[:m.start()].count("```") % 2:
+        return testo
+    detto = max(m["d"].rfind(x) for x in (". ", "! ", "? ", ": ", "; ", "… ")) + 1   # la domanda e' l'ultima frase della riga
+    domanda, prima = m["d"][detto:].strip(" *_>-•"), (testo[:m.start()] + m["d"][:detto]).rstrip(" *_\n")
+    if len(domanda) < 6:
+        return testo
+    return (prima + "\n\n" if prima.strip() else "") + "```scelta\n" + domanda[:1].upper() + domanda[1:] + "\n" + "\n".join(f"- {r}" for r in risposte) + "\n```"
+
+
 def scelta_dal_codice(testo: str) -> str:
     """I pulsanti scritti come codice ({"scelta": "Quale?", "- Quello di Roma", …}) tornano pulsanti: all'utente arrivava il codice (24/12/2026). Solo se dentro c'e' «scelta», una
     domanda e le risposte: un JSON chiesto dall'utente resta com'e'."""
