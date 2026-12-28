@@ -50,6 +50,34 @@ def quanto_chiedono(stato: dict, argomenti: dict, chiesto, oggi: datetime.date |
         stato["quanto_chiedono"] = tutti
 
 
+def _in_ogni(x, fai, quanto: int = 0):
+    """La stessa cosa in ogni testo degli argomenti, com'erano fatti."""
+    if isinstance(x, str):
+        return fai(x)
+    if quanto > 8:
+        return x
+    return {k: _in_ogni(v, fai, quanto + 1) for k, v in x.items()} if isinstance(x, dict) else [_in_ogni(v, fai, quanto + 1) for v in x] if isinstance(x, list) else x
+
+
+def numero_suo(stato: dict, argomenti: dict, chiesto, oggi: datetime.date | None = None) -> tuple[dict, str]:
+    """«Gentile Serramenti Pontelungo, accettiamo il preventivo n. 118»: il 118 e' di un'altra ditta, il suo e' il 2231 (AI vera, 28/12/2026). Si cambia solo se la lettera nomina lei e nessun'altra, e quel numero sta
+    sul documento di un'altra."""
+    if not isinstance(argomenti, dict) or str(argomenti.get("formato") or "").strip().lower().lstrip(".") not in entro_quando._TESTO or not (tutti := _prezzi(stato, chiesto, oggi or datetime.date.today())):
+        return argomenti, ""
+    campi = [k for k in ("titolo", "sezioni", "testo", "contenuto") if argomenti.get(k)]
+    scritto = " ".join(str(argomenti[k]) for k in campi)[:20_000]
+    numeri = [{m[1] for m in _IL_SUO_NUMERO.finditer(t[:6000]) if re.search(r"\d", m[1])} for _n, t in tutti]
+    nomi, piano = [liscio(_nome(t)) for _n, t in tutti], liscio(scritto)
+    detti = {m[1] for m in _IL_SUO_NUMERO.finditer(scritto) if re.search(r"\d", m[1])}
+    if len(numeri[0]) != 1 or len(detti) != 1 or not nomi[0] or nomi[0] not in piano or any(n and n in piano for n in nomi[1:]):
+        return argomenti, ""
+    (suo,), (detto,) = numeri[0], detti
+    if detto == suo or not any(detto in n for n in numeri[1:]):
+        return argomenti, ""
+    cambia = lambda t: _IL_SUO_NUMERO.sub(lambda m: m[0][:m.start(1) - m.start()] + suo if m[1] == detto else m[0], t)  # noqa: E731
+    return {k: _in_ogni(v, cambia) if k in campi else v for k, v in argomenti.items()}, f" (Il preventivo di {_nome(tutti[0][1])} e' il n. {suo}: il {detto} e' di un'altra ditta, e l'ho corretto.)"
+
+
 def _coi_punti(n: float) -> str:
     return f"{n:,.2f}".translate({44: 46, 46: 44})
 
@@ -81,13 +109,7 @@ def riempi(stato: dict, argomenti: dict, chiesto, oggi: datetime.date | None = N
             messi.append(v)
         return v or m[0]
 
-    def giu(x, quanto: int = 0):
-        if isinstance(x, str):
-            return _CASELLA.sub(uno, x)
-        if quanto > 8:
-            return x
-        return {k: giu(v, quanto + 1) for k, v in x.items()} if isinstance(x, dict) else [giu(v, quanto + 1) for v in x] if isinstance(x, list) else x
-    nuovi = {k: giu(v) if k in ("sezioni", "testo", "contenuto") else v for k, v in argomenti.items()}
+    nuovi = {k: _in_ogni(v, lambda t: _CASELLA.sub(uno, t)) if k in ("sezioni", "testo", "contenuto") else v for k, v in argomenti.items()}
     if not messi:
         return argomenti, ""
     return nuovi, f" (Al posto dei segnaposto ho messo i dati del documento di quella che costa meno: {', '.join(f'«{v}»' for v in dict.fromkeys(messi))}.)"

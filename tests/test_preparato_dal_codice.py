@@ -504,6 +504,16 @@ for _lungo in ("le colonne ", "il suo ", "e poi con ", "la ", "l'"):   # la prov
         _come.match(_lungo * 4000), _come.match(_lungo * 4000 + "!")
     ver(_tempo.process_time() - _t0 < 1, f"veloce anche con «{_lungo}» mille volte", _tempo.process_time() - _t0)
 
+# ---- la lettera a Pontelungo col numero del preventivo di Verdalba (AI vera, 28/12/2026)
+_sto = {"formato": "word", "titolo": "Lettera accettazione preventivo Serramenti Pontelungo", "sezioni": [{"titolo": "Oggetto: Accettazione preventivo n. 118", "testo": "Gentile ditta Serramenti Pontelungo,\naccettiamo il preventivo n. 118 al prezzo totale di 1.551,00 euro, in via Roma 118."}]}
+_cor, _nt = SP.numero_suo(_s, _sto, CF.PORTONCINO, CF.OGGI)
+ver(_cor["sezioni"] == [{"titolo": "Oggetto: Accettazione preventivo n. 2231", "testo": "Gentile ditta Serramenti Pontelungo,\naccettiamo il preventivo n. 2231 al prezzo totale di 1.551,00 euro, in via Roma 118."}] and "2231" in _nt, "il numero suo", _cor)
+ver("n. 2231" in SP.numero_suo(_s, {"formato": "word", "testo": "Serramenti Pontelungo, preventivo n. 118"}, CF.PORTONCINO, CF.OGGI)[0]["testo"], "anche nel testo semplice")
+for _come, _t in (("gia' giusto", "Serramenti Pontelungo, accetto il preventivo n. 2231"), ("un numero che non e' di nessuno", "Serramenti Pontelungo, preventivo n. 999"), ("la lettera e' per l'altra", "Infissi Verdalba, preventivo n. 118"),
+                  ("le nomina tutte e due", "Serramenti Pontelungo, meglio del preventivo n. 118 di Infissi Verdalba"), ("due numeri", "Serramenti Pontelungo, preventivo n. 2231 e non preventivo n. 118")):
+    ver(SP.numero_suo(_s, {"formato": "word", "testo": _t}, CF.PORTONCINO, CF.OGGI)[1] == "", f"non si tocca: {_come}")
+ver(SP.numero_suo(_s, {**_sto, "formato": "excel"}, CF.PORTONCINO, CF.OGGI)[1] == "" and SP.numero_suo(_s, _sto, "Scrivi una lettera a Serramenti Pontelungo", CF.OGGI)[1] == "" and SP.numero_suo(_x, _sto, CF.PORTONCINO, CF.OGGI)[1] == "", "nei fogli, o se non si sa chi costa meno, no")
+
 # ---- «signora Ilaria Moro» e «signora Moro»: la stessa lettera, rifatta con un altro titolo (AI vera, 27/12/2026)
 import datetime as _dt  # noqa: E402
 
