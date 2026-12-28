@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import re
 
-from . import pronti_fogli
+from . import lettera_mancante, pronti_fogli
 from .quale_riga import liscio
 
 _I = re.IGNORECASE
@@ -103,6 +103,8 @@ def nomi_interi(stato: dict, a: dict) -> dict:
 
 def prima(stato: dict, a: dict, chiesto) -> dict:
     a = nomi_interi(stato, senza_intestazione(stato, a))
+    if a.get("che") == "aggiungi" and (righe := lettera_mancante.nelle_righe(stato, a.get("righe"))) is not a.get("righe"):
+        a = {**a, "righe": righe}
     return _senza_doppie(stato, a, chiesto)
 
 

@@ -391,6 +391,17 @@ ver(not (UR.guarda(_prev, CF.PORTONCINO, [["Ditta", "Prezzo con lo sconto", "Val
 _parti = [{"titolo": "", "testo": "Ditta\tPrezzo finito\tValido fino"}, *({"titolo": r[0], "testo": f"{r[1]}\t{r[2]}"} for r in _dette[1:])]
 ver(DOCU._i_fogli("Prev", None, None, _parti) == [("Prev", _dette)], "una parte per riga, divisa coi tab: «1.950,00» resta una casella", DOCU._i_fogli("Prev", None, None, _parti))
 
+# ---- «Infiss Verdalba»: una lettera persa, e poi la ditta due volte (AI vera, 28/12/2026)
+from app import gia_nel_foglio as GN, lettera_mancante as LM  # noqa: E402
+_f = LM.nel_foglio(_prev, {"formato": "excel", "fogli": [{"nome": "P", "righe": [["Ditta", "Prezzo"], ["Infiss Verdalba", "1.780,00"], ["FALEGNAMMERIA TRE QUERCE", "1.859,00"], ["Serramenti Pontelungo", "1.551,00"]]}]})
+ver([r[0] for r in _f["fogli"][0]["righe"]] == ["Ditta", "Infissi Verdalba", "FALEGNAMERIA TRE QUERCE", "Serramenti Pontelungo"], "il nome della ditta torna quello del documento", _f)
+_a = GN.prima(_prev, {"che": "aggiungi", "file": "P.xlsx", "righe": [{"Ditta": "Infiss Verdalba", "Prezzo": "1780"}]}, "")
+ver(_a["righe"][0]["Ditta"] == "Infissi Verdalba", "anche in una riga aggiunta", _a)
+_ok = [["Infissi Belsole", "1"], ["Infiss Rossi", "2"], ["Infiss", "3"], ["Porte Verdalb di Rho", "4"], ["Ditta nuova", "5"], [None, 6]]
+ver(LM.nelle_righe(_prev, _ok) is _ok and LM.nelle_righe({}, _ok) is _ok, "se tutta la casella non sta in un documento non si tocca", LM.nelle_righe(_prev, _ok))
+_gemelli = {"documenti_letti": {"a": "Conto di Paola Verdi", "b": "Conto di Paolo Verdi"}}
+ver(LM.nelle_righe(_gemelli, _g2 := [["Paola Verdi"], ["Paolo Verdi"], ["Paol Verdi"]]) is _g2, "Paola o Paolo: non si sceglie", LM.nelle_righe(_gemelli, _g2))
+
 # ---- «signora Ilaria Moro» e «signora Moro»: la stessa lettera, rifatta con un altro titolo (AI vera, 27/12/2026)
 import datetime as _dt  # noqa: E402
 

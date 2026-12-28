@@ -158,6 +158,7 @@ from . import entro_quando, ordine_chiesto  # «quelli che scadono entro il 31 m
 from . import una_riga_ognuno  # sette attestati letti, e nel foglio cinque righe
 from . import nomi_colonne  # «prezzo_finan» in cima a un foglio nuovo
 from . import copie_inutili, mai_spostati  # lo stesso file scritto sei volte; «li ho spostati», e sono ancora tutti li'
+from . import lettera_mancante  # un nome copiato dai documenti con una lettera in meno
 from . import gia_nel_foglio, recapiti_inventati  # «questa riga c'e' gia'» non e' un problema da risolvere; il telefono inventato sotto la firma
 from . import per_ognuno  # la stessa cosa per tante voci: aprirle tutte e leggerle, o registrarle una dopo l'altra
 from . import quanto_in_tutto  # «in due, nove giorni, navetta compresa»: ogni prezzo per la sua quantita', gia' moltiplicato
@@ -8960,6 +8961,7 @@ async def _esegui_chiamata(stato: dict, call: dict) -> None:
             return risposta(no)
         if no := chi_costa_meno.a_chi(stato, argomenti) or entro_quando.per_uno_scaduto(stato, estranei.intera(stato), argomenti):
             return risposta(no)
+        argomenti = lettera_mancante.nel_foglio(stato, argomenti) if documenti.SINONIMI.get(che, che) == "excel" else argomenti   # «Infiss Verdalba» (28/12/2026)
         argomenti, sue, no = una_riga_ognuno.nel_foglio(stato, estranei.intera(stato), argomenti)   # sette attestati letti, e cinque righe (26/12/2026)
         if no:
             return risposta(no)
