@@ -57,6 +57,33 @@ ver(not V._annuncia_e_si_ferma(dict(s), QUATTORDICI) and not L.manca(dict(s), QU
 for resta in ("Dammi un attimo. Cerco subito i film.", "Mi serve un momento. Controllo la pagina.", "Ho aperto il sito.\nCerco i film di stasera."):
     ver(bool(V._annuncia_e_si_ferma(dict(s), resta)), f"questa invece promette e si ferma: {resta[:30]!r}")
 
+# ---- un comando non e' un elenco di cose trovate: era tornato davanti alla risposta (28/12/2026, con un'AI vera)
+for che, testo in (("il nome come titolo del riquadro", "Vado a cercare altrove.\n```pc_browser_apri\n- url: https://www.google.com/search?q=film\n- mano: 1\n- spiegazione: cerco la programmazione\n```"), ("un titolo qualsiasi", "```succeed\n- url: ucicinemas.it\n- mano: 1\n- spiegazione: apro il sito\n```"),
+                   ("il nome in una voce", "- pc_browser_apri\n- ucicinemas.it\n- PC1"), ("in grassetto", "- **url**: ucicinemas.it\n- **mano**: 1\n- **etichetta**: Film")):
+    s = st(STASERA, *CINE, luogo_pc={"id": 1})
+    L.tieni(s, testo, intanto=True)
+    ver(not s.get("bozza") and L.ridai(s, "In che città sei?") == "In che città sei?", f"un comando non si tiene da parte, {che}", s.get("bozza"))
+s = st(STASERA, *CINE, luogo_pc={"id": 1})
+L.tieni(s, "Stasera danno:\n\n- Avengers: Doomsday\n- Salute!\n- Dune – Parte Tre", intanto=True)
+ver("- Salute!" in L.ridai(s, "In che città sei?"), "…e un elenco di film sì", L.ridai(s, "In che città sei?"))
+
+# ---- cercava sul web, senza browser: gli stessi controlli (28/12/2026, con un'AI vera)
+CONCERTO = "trovami un concerto a Milano a febbraio e dimmi quanto costano i biglietti"
+SOLO_WEB = {"sul_pc": False, "nomi_attivi": {"ricerca_web", "leggi_pagina_web"}}
+QUALE = "Quale mese di febbraio intendi, questo febbraio (appena passato) o il prossimo febbraio 2027? E hai già un artista o un genere in mente, o cerchi qualsiasi concerto a Milano?"
+s = st(CONCERTO, **SOLO_WEB)
+nota = L.manca(s, QUALE)
+ver("Non hai ancora cercato niente" in nota and "ricerca_web" in nota and "concerto a Milano" in nota, "«quale febbraio?» senza aver cercato: prima cerca", nota)
+ver(not L.manca(s, QUALE), "…una volta sola")
+ver("Non hai ancora cercato" in L.manca(st("trovami un ristorante per stasera a Bologna", **SOLO_WEB), "Certo! Che tipo di cucina preferisci?\n\n```scelta\nChe cucina?\n- Pesce\n- Pizza\n```"), "i gusti si chiedono sotto i risultati")
+for che, chiesto, testo in (("la citta'", "trovami un idraulico", "In che città sei?"), ("la partenza", "trovami un treno per Roma", "Da dove parti, e che giorno?"), ("quanti sono", "cercami un hotel a Rimini a luglio", "Quante persone siete, e per quante notti?"), ("un file suo", "trovami il file della caldaia", "Intendi quello del 2025 o quello nuovo?"),
+                            ("non e' una ricerca", "scrivimi una poesia", "La vuoi in rima?"), ("ha gia' risposto", CONCERTO, "A febbraio 2027 all'Alcatraz ci sono gli Editors il 3, i Sleeping With Sirens il 21 e gli Afterhours il 24 e il 25: i biglietti partono da 34 euro. Ne vuoi uno?")):
+    ver(not L.manca(st(chiesto, **SOLO_WEB), testo), f"la domanda resta: {che}", L.manca(st(chiesto, **SOLO_WEB), testo))
+MIRATA = "Per i concerti di febbraio 2027 a Milano non ho ancora date certe: la prima ricerca trova solo pagine di calendario generiche.\n\nVuoi che provi una ricerca più mirata sui siti di biglietti (TicketOne, Vivaticket) per vedere se c'è già qualcosa?"
+cercato = SimpleNamespace(passi=[["ricerca_web(query=concerti Milano febbraio 2027)", "- Concerti a Milano"]])
+ver("lo cerchi tu" in L.manca(st(CONCERTO, quaderno=cercato, **SOLO_WEB), MIRATA), "«vuoi che provi una ricerca più mirata?»: la fa e basta", L.manca(st(CONCERTO, quaderno=cercato, **SOLO_WEB), MIRATA))
+ver(not L.manca(st(CONCERTO, quaderno=cercato, **SOLO_WEB), "Ecco tre concerti:\n\n- Editors, 3 febbraio, 34 euro\n- Afterhours, 24 febbraio, 40 euro\n- James Blunt, 27 febbraio, 46 euro\n\nVuoi che cerchi anche un hotel?"), "un'offerta in più, dopo una risposta intera, resta")
+
 # ---- il sito non l'ha fatto entrare, e all'utente e' arrivata solo una domanda: ne' una parola sul sito, ne' un film (28/12/2026, con un'AI vera)
 UCI = "guidami a vedere che film danno stasera su ucicinemas.it"
 CON_LA_RICERCA = {"pc_browser_apri", "pc_browser_clicca", "pc_browser_leggi", "ricerca_web", "leggi_pagina_web"}

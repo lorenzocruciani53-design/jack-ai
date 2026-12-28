@@ -11,6 +11,11 @@ import sys
 import time
 
 from app import chiamate_scritte as C, formato, lavoro_pc, lo_fa_jack as L, testo_interno as I, verita as V  # noqa: E402
+from app import search  # noqa: E402
+
+search.web_search = lambda query, *a, **k: "- Cinema Verdolini, stasera: Il faro alle 21:00 (https://www.giornaleverdolini.test/cinema)"   # le prove non escono in rete
+if hasattr(R, "web_search"):
+    R.web_search = search.web_search
 
 
 TUTTI = {}   # tutti gli strumenti di Jack, coi dati veri: dovunque stiano nel programma
@@ -213,6 +218,14 @@ for che, testo in (("una riga vuota in mezzo", VENTI.replace("```python\n", "").
     m = intera(testo)
     ver([(c["function"]["name"], json.loads(c["function"]["arguments"]).get("url")) for c in m.get("tool_calls") or ()] == PRIMO, f"più comandi di fila, {che}: parte il primo, coi suoi dati", m)
 ver(C.trova("funzione: pc_browser_clicca\nmano: 1\nnome: Meteo")[0].chiamate == [("pc_browser_clicca", {"mano": 1, "nome": "Meteo"})], "un link che si chiama come uno strumento resta un link")
+# Il nome dello strumento come titolo del riquadro, e sotto solo i dati (visto dal vivo il 28/12/2026)
+for che, testo in (("elenco", "```pc_browser_apri\n- url: https://www.ucicinemas.it/\n- mano: 1\n```"), ("righe", "```pc_browser_apri\nurl: https://www.ucicinemas.it/\nmano: 1\n```"), ("JSON", '```pc_browser_apri\n{"url": "https://www.ucicinemas.it/", "mano": 1}\n```'),
+                   ("il valore e basta", "```pc_browser_apri\nhttps://www.ucicinemas.it/\n```"), ("col nome lungo", "```functions.pc_browser_apri\nurl: https://www.ucicinemas.it/\n```"), ("senza chiusura", "Cerco altrove.\n\n```pc_browser_apri\nurl: https://www.ucicinemas.it/")):
+    m = intera(testo)
+    ver([(c["function"]["name"], json.loads(c["function"]["arguments"]).get("url")) for c in m.get("tool_calls") or ()] == PRIMO, f"il nome come titolo del riquadro, {che}", m)
+    f = I.Filtro(FILM, T)
+    ver("pc_browser" not in "".join(f.metti(c) for c in testo) + f.fine(), f"…e mentre arriva non si vede, {che}")
+ver(intera("```python\nprint('ciao')\n```").get("content") == "```python\nprint('ciao')\n```", "un programma vero resta in chat")
 f, letti = I.Filtro(FILM, T), 0
 for i in range(0, len(VENTI), 7):
     ver(not f.metti(VENTI[i:i + 7]), "e intanto in chat non si vede niente") if i % 210 == 0 else f.metti(VENTI[i:i + 7])
@@ -413,6 +426,16 @@ r, volte = jack(Cinema(), "guidami a vedere che film danno stasera su cinemaverd
 ver(all(f"- **{film}**" in r["reply"] for film in ("Il faro", "La volpe blu", "Notte a Trieste")) and "quale sala" in r["reply"], "l'elenco trovato prima resta davanti alla domanda", r["reply"])
 r, volte = jack(Cinema(), "guidami a vedere che film danno stasera su cinemaverdolini.test", APRE, FILM_, "L'utente ha chiesto: guidami a vedere che film danno stasera su cinemaverdolini.test.\n\nStasera danno:\n\n- **Il faro**\n- **La volpe blu**\n- **Notte a Trieste**")
 ver("- **Il faro**" in r["reply"] and "utente" not in r["reply"].lower(), "la richiesta ripetuta in testa non arriva a chi legge", r["reply"])
+# Il nome del comando come titolo del riquadro, poi una domanda: il comando era tornato davanti alla risposta (28/12/2026, con un'AI vera)
+r, volte = jack(Chiuso(), "guidami a vedere che film danno stasera su cinemaverdolini.test", APRE, "Il sito blocca l'accesso. Vado a cercare su un altro sito.\n```pc_browser_apri\n- url: https://www.google.com/search?q=film+stasera\n- mano: 1\n- spiegazione: cerco la programmazione di stasera\n```",
+                "Il sito del Cinema Verdolini non mi fa entrare. In che città sei?", "Il sito del Cinema Verdolini non mi fa entrare. In che città sei?")
+ver("In che città sei?" in r["reply"] and not any(x in r["reply"] for x in ("pc_browser", "spiegazione", "mano:", "url:", "```\n")), "il comando non torna davanti alla risposta", r["reply"])
+# «Quale febbraio?», «vuoi che provi una ricerca più mirata?»: cerca e basta, anche senza browser (28/12/2026)
+CONCERTO, TROVATO = "trovami un concerto a Milano a febbraio e dimmi quanto costano i biglietti", "Il 17 febbraio 2027 al Fabrique c'è un concerto di Cage The Elephant: i biglietti partono da 40,25 euro."
+for che, mosse in (("chiede quale febbraio", ["Quale mese di febbraio intendi, questo febbraio (appena passato) o il prossimo febbraio 2027? E hai già un genere in mente?", CERCA, TROVATO]),
+                   ("si offre di cercare meglio", [CERCA, "La prima ricerca trova solo pagine di calendario generiche.\n\nVuoi che provi una ricerca più mirata sui siti di biglietti?", CERCA, TROVATO])):
+    r, volte = jack(Cinema(), CONCERTO, *mosse, TROVATO)
+    ver(r["reply"].strip().startswith("Il 17 febbraio 2027"), f"richiesta intera sul web, {che}: va avanti da solo", r["reply"])
 # Il PC ci mette tanto ad accendere il browser: si riprova da soli, senza dire «aprilo tu» (28/12/2026).
 class Lento(Cinema):
     ritardi = 2

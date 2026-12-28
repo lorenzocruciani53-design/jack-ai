@@ -345,6 +345,35 @@ _CERCA_TU = ("(Controllo automatico di Jack, non dell'utente) Hai scritto «{fra
 _LO_VUOLE_TROVATO = re.compile(r"^\W*(?:(?:ciao|senti|scusa|jack|ehi|ok|e|per favore|puoi|potresti|mi|vorrei che|please|can you|could you)\W+){0,4}(?:trov(?:a|ami|aci|are|armi)|cerc(?:a|ami|aci|are|armi)|find|search|look for|busca(?:me)?|encuentra(?:me)?|trouve|cherche|such|finde|procura|encontra)\b", _I)
 
 
+# «Trovami un concerto a Milano a febbraio» → «quale febbraio intendi? hai un genere in mente?», senza aver cercato niente (28/12/2026, con un'AI vera). Quello che sa basta per cominciare: i gusti si chiedono sotto i risultati.
+# La citta', il giorno, quanti sono, la taglia no: senza quelli non si comincia, e la domanda resta.
+_ROBA_SUA = re.compile(r"\b(?:file|cartell|document|foto|immagin|mail|email|messagg|chat|contatt|appunt|fattur|bollett|ricevut|pdf|excel|word|client|not[ae]\b|promemoria|calendario|rubrica|password|folder|picture|invoice|receipt)\w*", _I)
+_SERVE_DAVVERO = re.compile(r"\b(?:dove|citta|zona|quartiere|comune|paese|provincia|regione|indirizzo|posizione|partenza|partire|parti|arrivo|destinazione|giorn[oi]|dat[ae]|quando|che ora|quant[ei]|taglia|misur\w+|eta|anni|modello|targa|nome|"
+                            r"where|city|area|address|day|dates?|when|how many|size|age|donde|ciudad|fecha|cuando|cuant\w+|ou|ville|quand|combien|wo|stadt|wann|wie viele|onde|cidade|quando)\b", _I)
+_PRIMA_CERCA = ("(Controllo automatico di Jack, non dell'utente) Non hai ancora cercato niente, e gli hai fatto solo una domanda. Quello che ti ha detto basta per cominciare: «{chiesto}». Cerca adesso, ricerca_web {cosa}, e leggi con leggi_pagina_web le "
+                "pagine buone. Un mese o un giorno senza l'anno è il primo che viene dopo oggi, {oggi}. Se non ti ha detto i suoi gusti prendi un po' di tutto. Nella risposta metti quello che hai trovato davvero, coi nomi, i prezzi e i "
+                "link; una domanda, se serve, solo in fondo.")
+
+
+def _prima_cerca(stato: dict, risposta) -> str:
+    """Una domanda sui gusti, o su una cosa che si capisce da sola, al posto della ricerca."""
+    if not isinstance(risposta, str) or stato.get("prima_cerca") or "?" not in risposta or "ricerca_web" not in str(stato.get("nomi_attivi") or "") or getattr(stato.get("quaderno"), "passi", None) or stato.get("fatti_pc"):
+        return ""
+    chiesto, detta = _liscio(le_sue_parole(stato))[:600], risposta.split("```scelta")[0]
+    domande = [f for f in _frasi(risposta[:3000]) if "?" in f]
+    if not _LO_VUOLE_TROVATO.search(chiesto) or _ROBA_SUA.search(chiesto) or _VUOLE_SAPERLO.search(chiesto) or len(detta) > 600 or len(_voci(detta)) > 2 or 2 * sum(map(len, domande)) < len(detta.strip()) or _SERVE_DAVVERO.search(_liscio(" ".join(domande))):
+        return ""
+    from . import cerca_bene, giorno_giusto   # qui: usano gia' questo file
+    stato["prima_cerca"] = True
+    return _PRIMA_CERCA.format(chiesto=_detto(stato), cosa=json.dumps({"query": parole_da_cercare(le_sue_parole(stato))}, ensure_ascii=False), oggi=giorno_giusto.dice(cerca_bene.oggi_da_lui()))
+
+
+# «La prima ricerca trova solo pagine generiche. Vuoi che provi una ricerca più mirata?»: la fa e basta (28/12/2026, con un'AI vera).
+_CERCA_MEGLIO = re.compile(r"\b(?:ricerc|cerc|guard|controll|verific|approfond)\w*\s(?:(?:un po'? |ancora )?(?:piu (?:mirat|precis|approfondit|specific|dettagliat|a fondo|ampi)\w*|meglio|altrove|di nuovo|direttamente su)\b)|"
+                           r"\b(?:prov|fac)\w{1,6} (?:con |ancora )?(?:una|un'altra|un'ulteriore) (?:\w+ )?ricerca\b|\b(?:more specific|another|better|deeper) search\b|\bsearch (?:again|further|more)\b", _I)
+_A_MANI_VUOTE = re.compile(r"\bnon ho (?:ancora )?(?:date|dati|informazioni|notizie|risultati|un elenco|un prezzo|prezzi|orari|nomi)\b|\b(?:trov[ao]|trovat[oaie]|escono|esce|appaiono|compaiono) (?:solo|soltanto|solamente) (?:\w+ )?(?:pagin|risultat|sit[oi]|articol|link|calendar|elench)\w*", _I)
+
+
 def _cerca_lui(stato: dict, risposta) -> str:
     """Ha cercato sul web, un pezzo di quello che gli e' stato chiesto non l'ha trovato, e lo lascia all'utente o si offre di cercarlo."""
     if not isinstance(risposta, str) or stato.get("cercato_ancora") or _vale(stato) or "ricerca_web" not in str(stato.get("nomi_attivi") or "") or _VUOLE_SAPERLO.search(_scelto_da_lui(stato)):
@@ -352,7 +381,7 @@ def _cerca_lui(stato: dict, risposta) -> str:
     passi = [str(p[0]) for p in getattr(stato.get("quaderno"), "passi", None) or ()]
     piatta = _liscio(risposta[:12_000])
     mai_cercato = not any(_SUL_WEB.match(p) for p in passi)
-    if not (_LO_VUOLE_TROVATO.search(_scelto_da_lui(stato)) if mai_cercato else _NON_CI_E_ARRIVATO.search(piatta) or _A_META.search(piatta)):
+    if not (_LO_VUOLE_TROVATO.search(_scelto_da_lui(stato)) if mai_cercato else _NON_CI_E_ARRIVATO.search(piatta) or _A_META.search(piatta) or _A_MANI_VUOTE.search(piatta) or _CERCA_MEGLIO.search(piatta) and len(_voci(risposta)) < 2):
         return ""
     frase = next((f for f in _frasi(risposta) if not _SOLO_SUO.search(x := _SENZA.sub(" ", _liscio(f))) and (_TOCCA_A_LUI.search(x) or _SI_OFFRE.search(x))), "")
     if not frase:
@@ -378,9 +407,18 @@ def _voci(testo: str) -> list[str]:
     return [r for r in str(testo or "").split("\n") if _VOCE.match(r) and not re.fullmatch(r"[\s|:\-]+", r)]
 
 
+# «```pc_browser_apri / - url: … / - mano: 1 / - spiegazione: …», un comando in una forma mai vista: non e' un elenco di cose trovate, e all'utente era tornato davanti alla risposta (28/12/2026, con un'AI vera).
+_DATI_DI_UN_COMANDO = re.compile(r"(?im)^\s*(?:[-*•]|\d{1,2}[.)])\s+[*_`\"']{0,3}(?:url|mano|browser|spiegazione|etichetta|parametri|parameters|arguments|argomenti|query|azione|funzione|strumento|tool|function|invio|pc)[*_`\"']{0,3}\s*[:=]")
+
+
+def _e_un_comando(testo: str) -> bool:
+    from . import chiamate_scritte   # qui: lui usa gia' questo file
+    return bool(_DATI_DI_UN_COMANDO.search(testo) or chiamate_scritte.trova(testo) or any(n in testo for n in chiamate_scritte.NOMI if "_" in n))
+
+
 def tieni(stato: dict, risposta, intanto: bool = False) -> None:
-    """Quello che aveva gia' trovato, prima di rimandarlo indietro, o scritto «intanto» che lavora. Un elenco di cose da fare per l'utente no."""
-    if not isinstance(risposta, str) or intanto and not (_nel_browser(stato) and _vale(stato) and _cerca_e_basta(stato)):
+    """Quello che aveva gia' trovato, prima di rimandarlo indietro, o scritto «intanto» che lavora. Un elenco di cose da fare per l'utente no, e nemmeno un comando."""
+    if not isinstance(risposta, str) or intanto and not (_nel_browser(stato) and _vale(stato) and _cerca_e_basta(stato)) or len(_voci(risposta)) < 3 or _e_un_comando(risposta[:20_000]):
         return
     voci = _voci(risposta)
     if len(voci) >= 3 and len(voci) >= len(_voci(stato.get("bozza"))) and not any(_TOCCA_A_LUI.search(_liscio(v)) or _SI_OFFRE.search(_liscio(v)) for v in voci):
@@ -400,6 +438,8 @@ def ridai(stato: dict, risposta):
     righe = str(stato["bozza"]).split("\n")
     prima, ultima = next(i for i, r in enumerate(righe) if r in voci), max(i for i, r in enumerate(righe) if r in voci)
     testa = next((r for r in reversed(righe[:prima]) if r.strip()), "")
+    if "```" in testa:
+        testa = ""
     if _TOCCA_A_LUI.search(_liscio(testa)) or _NON_CI_E_ARRIVATO.search(_liscio(testa)):
         testa = ""
     return "\n".join([*([testa, ""] if testa else []), *righe[prima:ultima + 1]]).strip() + "\n\n" + risposta.lstrip()
@@ -513,7 +553,7 @@ def _domanda_e_basta(stato: dict, risposta) -> str:
 
 def manca(stato: dict, risposta) -> str:
     """Prima che la risposta arrivi all'utente: la nota per farlo adesso, "" se va bene cosi'."""
-    if nota := _incantata(stato, risposta) or _solo_codice(stato, risposta) or da_leggere(stato, risposta) or _da_compilare(stato, risposta) or _cerca_lui(stato, risposta) or _domanda_e_basta(stato, risposta):
+    if nota := _incantata(stato, risposta) or _solo_codice(stato, risposta) or da_leggere(stato, risposta) or _da_compilare(stato, risposta) or _cerca_lui(stato, risposta) or _domanda_e_basta(stato, risposta) or _prima_cerca(stato, risposta):
         return nota
     if not isinstance(risposta, str) or stato.get("lo_fa_jack", 0) >= VOLTE or not _vale(stato) or _aspetta_lui(stato) or not (frasi := lasciate(stato, risposta)):
         return ""

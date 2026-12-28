@@ -525,6 +525,7 @@ def _in_un_pezzo(testo: str, da: int, a: int, noti, chiuso: bool) -> list[Trovat
 
 
 _RIQUADRO = re.compile(r"(?m)^[ \t>]{0,8}(?P<segni>`{3,}|~{3,})[^\n`]{0,40}\n(?P<dentro>.*?)(?:^[ \t>]{0,8}(?P=segni)[ \t]*$|\Z)", re.S)
+_TITOLO = re.compile(r"[ \t>]{0,8}(?:`{3,}|~{3,})[ \t]{0,3}(?P<n>[\w.:/-]{3,60})[ \t]*\n")   # «```pc_browser_apri», e sotto solo i dati: il nome e' il titolo del riquadro (28/12/2026, con un'AI vera)
 _NON_SONO = re.compile(r"(?im)^[ \t>]{0,8}(?:```|~~~)[ \t]*(?:scelta|suggerimenti|mermaid|html|css|sql|diff)\b")
 
 
@@ -547,6 +548,9 @@ def _trova(t: str, noti: frozenset) -> list[Trovata]:
         if _NON_SONO.match(m[0]):
             continue
         dentro = _in_un_pezzo(t, m.start("dentro"), m.end("dentro"), noti, True)
+        if not dentro and (titolo := _TITOLO.match(m[0])) and "_" in (nome := _nome(titolo["n"], noti) or ""):
+            col_nome, solo = f"strumento: {nome}\n{m['dentro']}", m["dentro"].strip()
+            dentro = [Trovata(m.start(), m.end(), [(nome, {"": _scalare(solo)})])] if _UNA_PAROLA.match(solo) and solo[0] not in "{[" else _in_un_pezzo(col_nome, 0, len(col_nome), noti, True)
         if dentro:   # il riquadro se ne va intero: attorno alla chiamata non c'e' altro da leggere
             fuori.append(Trovata(m.start(), m.end(), [c for x in dentro for c in x.chiamate]))
     return [*fuori, *_in_un_pezzo(t, qui, len(t), noti, False)]
@@ -843,7 +847,7 @@ def _inizi(noti: frozenset) -> tuple[re.Pattern, tuple[str, ...]]:
 
 _PAROLA_IN_CORSO = re.compile(rf"(?im)^{_DECORO}(?P<p>[a-z_][\w-]{{0,40}}(?:[ ][a-z]\w{{0,15}}){{0,2}})?\Z")
 _CHIAVE_IN_CORSO = re.compile(rf"(?im)^{_DECORO}{_CHIAVE}[*_`\"'»]{{0,4}}[ \t]{{0,3}}(?:[:=|>]|-{{1,2}}>?|→){{0,2}}[ \t*_`\"'«<(\[]{{0,6}}(?:(?:functions?|tools?|default_api|api)\.)?(?P<p>[\w-]{{0,40}})\Z")
-_RIQUADRO_IN_CORSO = re.compile(r"(?m)^[ \t>]{0,8}(?:`{1,2}|~{1,2}|(?:```|~~~)[\w+-]{0,20}[ \t]{0,4}(?:\n(?:[^\n`]{0,200}\n){0,2}[^\n`]{0,200})?)\Z")
+_RIQUADRO_IN_CORSO = re.compile(r"(?m)^[ \t>]{0,8}(?:`{1,2}|~{1,2}|(?:```|~~~)[\w.:/+-]{0,60}[ \t]{0,4}(?:\n(?:[^\n`]{0,200}\n){0,2}[^\n`]{0,200})?)\Z")
 _OGGETTO_IN_CORSO = re.compile(r"(?m)^[ \t]{0,6}(?:\[\s{0,4})?\{[^`]{0,200}\Z|^[ \t]{0,6}\[\s{0,6}\Z")
 _ETICHETTA_IN_CORSO = re.compile(rf"(?im)^{_DECORO}<(?P<p>[\w-]{{0,40}})(?P<poi>[ \t][^<>\n]{{0,80}})?(?P<nome>>\s{{0,10}}[\w-]{{0,40}}\s{{0,10}}<?)?\Z")
 _SCATOLE = ("tool", "tools", "tool_use", "tool_code", "tool_name", "use_tool", "function_calls", "function_name", "invoke")
