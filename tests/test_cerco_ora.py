@@ -22,19 +22,25 @@ for t in RISPOSTE:
 
 SENZA = {"sul_pc": False, "solo_testo": 2, "pc_utente": [], "nomi_attivi": {"ricerca_web", "leggi_pagina_web"}, "chiesto": Q, "user_message": Q, "messages": [{"role": "user", "content": Q}]}
 COL_PC = {**SENZA, "pc_utente": [{"acceso": True, "nome": "PC1"}], "luogo_pc": {"pc": "x", "tipo": "sessione"}, "sul_pc": True, "solo_testo": 0, "nomi_attivi": {"ricerca_web", "pc_browser_apri", "pc_browser_clicca", "pc_apri"}}
+
+
+def rimandata(st, t):   # i due controlli, nell'ordine in cui li fa l'app
+    return V._annuncia_e_si_ferma(st, t) or V._promette_e_basta(st, t)
+
+
 for dove, st in (("nella chat", SENZA), ("sul PC", COL_PC)):
     for t in PROMESSE:
-        ver(V._annuncia_e_si_ferma(dict(st), t), f"{dove} la si rimanda a farlo: {t[:60]!r}")
+        ver(rimandata(dict(st), t), f"{dove} la si rimanda a farlo: {t[:60]!r}")
         ver(O.soltanto(dict(st), t), f"{dove} non e' una risposta: {t[:60]!r}")
     ver(not O.soltanto(dict(st), "Le farmacie aperte stanotte sono tre:\n- Verdolini, via Roma 1\n- Rossi, via Po 2\n\nControllo anche gli orari."), f"{dove} un elenco vero resta")
 # Le parole chieste non sono una promessa.
 for chiesto, t in (("traduci in italiano: I'm looking for it", "Lo cerco."), ("scrivimi un annuncio per cercare casa a Milano", "Cerco casa a Milano, massimo 700 euro."), ("scrivi una frase col verbo cercare", "Cerco le chiavi di casa."), ("raccontami una barzelletta", "Il ladro dice: «Permesso?» Apro la porta."),
                    ("correggi: sto cerkando un lavoro", "Sto cercando un lavoro.")):
     st = {**SENZA, "chiesto": chiesto, "user_message": chiesto, "messages": [{"role": "user", "content": chiesto}]}
-    ver(not O.soltanto(st, t) and not V._annuncia_e_si_ferma(st, t), f"sono le parole che ha chiesto: {t!r}")
+    ver(not O.soltanto(st, t) and not rimandata(st, t), f"sono le parole che ha chiesto: {t!r}")
 # L'ultimo messaggio dell'amico, letto nella chat, non l'ha detto Jack.
 st = {**COL_PC, "chiesto": "cosa mi ha scritto Verdolini?", "messages": [{"role": "user", "content": "cosa mi ha scritto Verdolini?"}, {"role": "tool", "name": "pc_leggi_schermo", "content": "Verdolini 09:43: Va bene, adesso controllo gli orari e ti dico."}]}
-ver(not V._annuncia_e_si_ferma(st, "Verdolini ti ha scritto: Va bene, adesso controllo gli orari e ti dico."), "le parole dell'amico non sono una promessa di Jack")
+ver(not rimandata(st, "Verdolini ti ha scritto: Va bene, adesso controllo gli orari e ti dico."), "le parole dell'amico non sono una promessa di Jack")
 for t in ("cerco " * 5000, "ora " * 5000, "un attimo, " * 3000, "ok, " * 8000, "\n" * 9000, "sto " * 5000, ". " * 9000, "Cerco " + "a" * 20000, "ora, adesso. " * 3000 + "cerco"):
     da = time.perf_counter()
     O.dice(t)

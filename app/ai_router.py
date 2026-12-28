@@ -41,6 +41,7 @@ from . import dove_eravamo  # «sì» dopo «vuoi che lo installi?»: quello che
 from . import orari_letti  # «Dune: 14:10, 16:30», e quegli orari non li aveva letti nessuno
 from . import classi_lette  # «classe E», e nella pagina la classe non c'era
 from . import cerco_ora  # «Cerco ora.», e la risposta finiva li'
+from . import chiamate_scritte  # «funzione: pc_browser_apri / parametri: …», scritto nella risposta invece di farlo
 from . import giorno_giusto  # «domani, lunedì 29 dicembre» era un martedì, e gli orari erano quelli del lunedì
 from . import lo_fa_jack  # «premi tu Domani», «cercalo su Google», «vuoi che lo apra io?»: quello che puo' fare Jack lo fa Jack
 from . import dove_disegnare  # «in GIMP», «su Krita», «sulla lavagna»: in quale programma va fatto il disegno
@@ -268,7 +269,7 @@ from .verita import (  # noqa: F401
     _famiglie_ora, _fatte_in, _fatte_sul_pc, _fatto_a_parole, _file_a_memoria, _frase_a_vuoto, _frase_fatta,
     _frase_pagata, _frase_pc, _frase_promessa, _gesti_a_parole, _ha_fatto_azioni, _ha_guardato, _ha_letto, _inviato_davvero,
     _la_verita, _lasciato_a_meta, _lavoro_sul_testo, _mandato_a_parole, _nota_sul_fatto, _partito_senza_basi,
-    _pc_in_gioco, _pc_usabile, _puo_aver_mandato, _puo_aver_prenotato, _risulta_pagato, _senza_codice,
+    _pc_in_gioco, _pc_usabile, _promette_e_basta, _puo_aver_mandato, _puo_aver_prenotato, _risulta_pagato, _senza_codice,
     _senza_guardare, _solo_a_parole, _solo_da_leggere, _solo_una, _sospetta, _sul_fatto, _sull_invio, _tace, _togli_azioni_finte,
     _usati_ora, _voleva_solo_saperlo, cose_chieste, extra_azioni, fatte_nelle_risposte, ordina, usate_nelle_risposte,
 )
@@ -3240,6 +3241,7 @@ async def chat_completion(
     # Migliaia di righe vuote tenevano i controlli qui sotto occupati per secondi, e intanto Jack non rispondeva a nessuno.
     user_message, domanda = argini.sfoltisci(user_message), argini.sfoltisci(domanda)
     history = [m if (c := argini.sfoltisci(m.get("content"))) is m.get("content") else {**m, "content": c} for m in history]
+    chiamate_scritte.ricorda(domanda if domanda is not None else user_message, history)
     # Cosa ha fatto davvero Jack nelle risposte di prima (salvato con ogni risposta): serve a lui, non va ai modelli
     # come campo del messaggio.
     contestato = bool(_CONTESTA.search(domanda if domanda is not None else user_message or ""))
@@ -3986,7 +3988,8 @@ async def chat_completion(
                       or _comando_ignorato(stato, msg.get("content")) or _gesti_a_parole(stato, msg.get("content")) or non_sa
                       or fine_lavoro.manca(stato, msg.get("content"))   # «e' attiva», «guardalo nelle Impostazioni», detto subito e senza toccare niente: gli stessi controlli di fine lavoro
                       or lo_fa_jack.manca(stato, msg.get("content"))   # «vai su wikipedia.org e clicca sulla lingua», senza aver aperto niente
-                      or giorno_giusto.manca(stato, msg.get("content")))
+                      or giorno_giusto.manca(stato, msg.get("content"))
+                      or _promette_e_basta(stato, msg.get("content")))   # «Lo cerco adesso.» (28/12/2026)
     spinte, prima_delle_spinte = 0, len(messages)
     while nota_prima and spinte < 2:
         # Dice di aver letto o fatto qualcosa senza aver usato uno strumento, o promette di farlo e si ferma: si
@@ -4018,6 +4021,7 @@ async def chat_completion(
                                                        or _azione_inventata(stato, msg.get("content"), di_nuovo=True)
                                                        or _comando_ignorato(stato, msg.get("content"), di_nuovo=True)
                                                        or _gesti_a_parole(stato, msg.get("content"), di_nuovo=True)
+                                                       or (_promette_e_basta(stato, msg.get("content")) if spinte < 2 or not stato["sul_pc"] else "")
                                                        # «Hai ragione, non l'avevo fatto. Vuoi che proceda?»: l'ha gia' chiesto (24/12/2026)
                                                        or ((_mandato_a_parole(stato, msg.get("content")) or fine_lavoro.manca(stato, msg.get("content")) or lo_fa_jack.manca(stato, msg.get("content"))) if spinte < 2 else ""))
     stato["scritto_dall_ai"] = msg.get("content")   # se resta solo «Non l'ho fatto», la nota va nella lingua in cui rispondeva lei
@@ -4685,7 +4689,7 @@ async def _prosegui(stato: dict) -> dict:
         passo = (_da_rifare(stato, msg) or file_di_code.manca(stato, msg.get("content"))
                  or mai_cominciato.spiega(stato, msg.get("content")) or _annuncia_e_si_ferma(stato, msg.get("content")) or _lasciato_a_meta(stato, msg.get("content"))
                  or _mandato_a_parole(stato, msg.get("content")) or controllo_finale.rinnega(stato, msg.get("content")) or lo_fa_jack.da_leggere(stato, msg.get("content")) or orari_letti.manca(stato, msg.get("content")) or classi_lette.manca(stato, msg.get("content")) or fine_lavoro.manca(stato, msg.get("content")) or lo_fa_jack.manca(stato, msg.get("content")) or giorno_giusto.manca(stato, msg.get("content"))
-                 or _azione_inventata(stato, msg.get("content")) or fine_lavoro.per_ultimo(stato, msg.get("content")) or mai_cominciato.annuncera(stato, msg.get("content")) or await _secondo_sguardo(stato, msg.get("content")) if usa_tools else "")
+                 or _azione_inventata(stato, msg.get("content")) or fine_lavoro.per_ultimo(stato, msg.get("content")) or mai_cominciato.annuncera(stato, msg.get("content")) or _promette_e_basta(stato, msg.get("content")) or await _secondo_sguardo(stato, msg.get("content")) if usa_tools else "")
         if passo and tappe.attive(stato) and not stato["quaderno"].passi:   # una tappa non ancora cominciata: due spinte in tutto, e si dice da dove partire
             stato["tappa_a_vuoto"] = stato.get("tappa_a_vuoto", 0) + 1
             passo = "" if stato["tappa_a_vuoto"] > 2 else f"{passo} {_da_dove(stato)}".strip()

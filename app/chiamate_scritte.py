@@ -10,6 +10,7 @@ Qui si legge soltanto. Permessi, conferme e controlli arrivano dopo, gli stessi 
 from __future__ import annotations
 
 import ast
+import contextvars
 import json
 import re
 import sys
@@ -580,10 +581,30 @@ def sconosciuta(testo, messages=()) -> tuple[str, dict] | None:
     return (nome, dati) if nome and scatola and "properties" not in dati and not VUOLE_CODICE.search(_chiesto(messages)) else None
 
 
-def _chiesto(messages) -> str:
-    """L'ultima cosa detta dall'utente, senza le note dell'app."""
+# Le parole dell'utente in questa richiesta, prese prima che l'app ci metta in coda i suoi appunti: (l'ultima, le ultime quattro). In Jack Code la domanda che parte e' «che film danno stasera su …\n\n(Dall'app, non
+# dall'utente: il sito si apre con pc_browser_apri…)»: cercando li' i nomi degli strumenti sembrava sempre che ne parlasse lui, e il controllo si spegneva da solo (28/12/2026, con un'AI vera).
+PAROLE_SUE: contextvars.ContextVar[tuple[str, str] | None] = contextvars.ContextVar("parole_sue", default=None)
+_APPUNTO = re.compile(r"\n\s{0,4}[\[(]\s{0,2}(?=[A-ZÈÉ])|\((?:Controllo automatico|Dal computer|Dall['’]app)\b")
+
+
+def _dette(messages) -> list[str]:
+    """Quello che ha scritto l'utente, senza le note e gli appunti dell'app."""
     from .testo_interno import e_una_nota   # qui, perche' anche lui usa questo
-    return next((m["content"].split("\n\n[", 1)[0] for m in reversed(messages or ()) if isinstance(m, dict) and m.get("role") == "user" and isinstance(m.get("content"), str) and not e_una_nota(m["content"])), "")
+    return [_APPUNTO.split(m["content"], maxsplit=1)[0] for m in messages or () if isinstance(m, dict) and m.get("role") == "user" and isinstance(m.get("content"), str) and not e_una_nota(m["content"])]
+
+
+def ricorda(chiesto, history=()) -> None:
+    """All'inizio di ogni richiesta."""
+    chiesto = chiesto if isinstance(chiesto, str) else ""
+    PAROLE_SUE.set((chiesto, "\n".join([*_dette(history)[-3:], chiesto])))
+
+
+def _chiesto(messages) -> str:
+    """L'ultima cosa detta dall'utente. Se e' corta («e un altro esempio?») vale anche quello che diceva prima."""
+    if sapute := PAROLE_SUE.get():
+        return sapute[0] if len(sapute[0]) > 40 else sapute[1]
+    dette = _dette(messages)
+    return dette[-1] if dette else ""
 
 
 # Una risposta che non e' per una persona: «open_browser("ucicinemas.it")», «{"query": "film stasera"}», «<open_url>…</open_url>», «[Apro il browser]». Il nome lo strumento non ce l'ha, o e' inventato: si puo' solo rifare.
@@ -634,11 +655,16 @@ def di_macchina(testo, messages=()) -> bool:
 
 
 # ------------------------------------------------------------------------------------------------ quali partono
+_CHIEDE_DI_LUI = re.compile(r"(?i)\besemp[io]|\bcodic[ei]\b|\bfunzion[ei] (?:che|in|per)\b|\bspiega(?:re|mi|ci|melo|rmi)?\b|\b(?:che|cosa|che cosa) (?:fa|fanno|sono|vuol|signific)|\bcos['’]?\s?(?:[eè]|e['’])(?!\w)|\bcome (?:si )?(?:us|funzion|chiam|scriv)\w*|\bserv(?:e|ono)\b|\bsignifica|\bvuol dire|"
+                            r"\bsintassi|\bexampl|\bexplain|\bwhat(?:'s| is| does| do| are)\b|\bhow (?:do|does|to|can)\b|\bmeans?\b|\bejempl|\bexpl[ií]ca|\bqu[eé] (?:hace|es)\b|\bexemple|\bbeispiel|\berkl[aä]r|\bwas (?:macht|ist)\b|\bo que (?:faz|é)\b")
+
+
 def ne_parla(messages) -> bool:
-    """L'utente nomina uno strumento: allora il nome e' parte della domanda, e della risposta. Le note dell'app non contano: ne parlano sempre."""
-    from .testo_interno import e_una_nota   # qui, perche' anche lui usa questo
-    detti = (m["content"] for m in messages or () if isinstance(m, dict) and m.get("role") == "user" and isinstance(m.get("content"), str) and not e_una_nota(m["content"]))
-    return any(re.search(r"\bpc_[a-z]{3,}", t.split("\n\n[", 1)[0]) for t in detti)
+    """L'utente chiede di uno strumento, e lo chiama per nome: allora il nome fa parte della risposta. «Mi hai scritto "funzione: pc_browser_apri" e non hai fatto niente» no: quello vuole che
+    sia fatto, e il comando ricopiato da lui non deve spegnere il controllo. Le note dell'app non contano: ne parlano sempre."""
+    sapute = PAROLE_SUE.get()
+    dette = sapute[1] if sapute else "\n".join(_dette(messages))
+    return bool(re.search(r"\bpc_[a-z]{3,}", dette) and (_CHIEDE_DI_LUI.search(dette) or VUOLE_CODICE.search(re.sub(r"(?im)^[^\n\w]{0,8}(?:(?:```|~~~)[\w+-]{0,20}|(?:funzione|function|parametri|python|json|yaml)\b.{0,200})$", "", dette))))
 
 
 def _il_suo(nome: str, schema: dict, valore):
@@ -675,7 +701,9 @@ def _pronta(nome: str, dati: dict, schema: dict) -> dict | None:
         if (k := _il_suo(nome, schema, nudo)) and k not in dati:
             dati[k] = nudo
     dati = argomenti({"function": {"name": nome, "parameters": schema}}, {k: _tipo(suoi.get(k) or {}, v) for k, v in dati.items() if v is not None})
-    return dati if all(dati.get(k) not in (None, "", [], {}) for k in schema.get("required") or ()) else None
+    manca = [k for k in schema.get("required") or () if dati.get(k) in (None, "", [], {})]
+    # «clicca il numero 20», senza il nome: basta, come in una chiamata vera. Il nome lo mette l'elenco che ha davanti (elenco_visto.intendi). Un'AI vera l'ha ripetuto uguale quattro volte (28/12/2026).
+    return dati if not manca or manca == ["nome"] and "numero" in suoi and isinstance(dati.get("numero"), int) else None
 
 
 def _uguale(dati: dict) -> str:

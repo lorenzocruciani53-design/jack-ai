@@ -10,7 +10,7 @@ import re
 import sys
 import time
 
-from app import chiamate_scritte as C, lo_fa_jack as L, testo_interno as I  # noqa: E402
+from app import chiamate_scritte as C, lavoro_pc, lo_fa_jack as L, testo_interno as I  # noqa: E402
 
 
 TUTTI = {}   # tutti gli strumenti di Jack, coi dati veri: dovunque stiano nel programma
@@ -153,6 +153,55 @@ c = I._chiamata("pc_browser_apri", {"cosa": "ucicinemas.it", "browser": "chrome"
 ver(R.strumento_giusto.con_i_nomi_giusti("pc_browser_apri", {"cosa": "ucicinemas.it", "browser": "chrome", "mano": 1, "spiegazione": "x"}, T) == {"url": "ucicinemas.it", "mano": 1, "spiegazione": "x"},
     "anche fatta come si deve, coi dati di pc_apri: il sito si apre, e nel browser di Jack")
 
+# ---- «clicca il numero 20», e basta: in una chiamata vera va, e va anche qui
+for scritta_cosi in ("```python\nfunzione: pc_browser_clicca\nparametri:\n  mano: 1\n  numero: 20\n  spiegazione: apro i turni di Bologna\n```", 'pc_browser_clicca({"mano": 1, "numero": 20})',
+                     "pc_browser_clicca\nnumero: 20\nmano: 1", "pc_clicca_elemento(numero=20)", '<tool_call>{"name": "pc_browser_clicca", "arguments": {"numero": "20", "mano": 1}}</tool_call>'):
+    m = {"role": "assistant", "content": scritta_cosi}
+    I.sistema(m, FILM, [*T, TUTTI["pc_clicca_elemento"]])
+    ver([int(json.loads(c["function"]["arguments"]).get("numero") or 0) for c in m.get("tool_calls") or ()] == [20], f"basta il numero: {scritta_cosi[:40]!r}", m)
+for senza in ("```\nfunzione: pc_browser_clicca\nparametri:\n  mano: 1\n  numero: quello giusto\n```", "```\nfunzione: pc_browser_clicca\nparametri:\n  mano: 1\n```", "```\nfunzione: pc_browser_scrivi\nparametri:\n  numero: 3\n```"):
+    m = {"role": "assistant", "content": senza}
+    I.sistema(m, FILM, T)
+    ver(not m.get("tool_calls"), f"senza sapere dove non si preme: {senza[:40]!r}", m)
+
+# ---- gli appunti che l'app mette in coda alla domanda nominano gli strumenti: non ne parla l'utente (28/12/2026: con quelli il controllo si spegneva da solo, e il comando restava in chat)
+RIQUADRO = "```python\nfunzione: pc_browser_apri\nparametri:\n  url: https://www.ucicinemas.it/\n  etichetta: UCI Cinemas\n  mano: 1\n  spiegazione: provo a entrare nel sito\n```"
+APPUNTI = ("\n\n(Dal computer, non dall'utente: quando ha scritto erano aperte queste finestre, la prima e' quella davanti: «Posta»; «Jack». Se la richiesta parla di una di queste, usa quella: pc_finestre con porta_davanti. Se chiede che cosa e' aperto, la risposta e' questo elenco.)",
+           "\n\n(Dall'app, non dall'utente: il sito si apre subito nel browser di Jack, con pc_browser_apri con {\"url\": \"ucicinemas.it\"}. Non cercarlo fra le finestre aperte e non guardare lo schermo.)",
+           "\n\n(Controllo automatico di Jack, non dell'utente) Il sito non ti ha fatto entrare. Se manca un pezzo vallo a prendere tu adesso (pc_browser_clicca, pc_browser_scrivi, pc_browser_apri, pc_browser_leggi).",
+           "\n\n[Nota dell'app: tappe. Usa pc_browser_apri.]", "\n(Dall'app, non dall'utente: domani e' martedì. pc_browser_apri)")
+for appunto in (*APPUNTI, "".join(APPUNTI)):
+    con = [{"role": "user", "content": FILM[0]["content"] + appunto}]
+    m = {"role": "assistant", "content": RIQUADRO}
+    I.sistema(m, con, T)
+    ver([c["function"]["name"] for c in m.get("tool_calls") or ()] == ["pc_browser_apri"] and not (m.get("content") or "").strip(), f"parte anche con l'appunto dell'app: {appunto.strip()[:50]!r}", m)
+    ver(I.per_una_persona(con, RIQUADRO) == "", f"…e non resta in chat: {appunto.strip()[:50]!r}")
+    chiede = [{"role": "user", "content": "che cosa fa pc_browser_apri? fammi un esempio" + appunto}]
+    ver(I.per_una_persona(chiede, RIQUADRO) == RIQUADRO, f"se ne parla l'utente l'esempio resta: {appunto.strip()[:50]!r}")
+
+
+# Chi si lamenta ricopiando il comando vuole che sia fatto: non sta chiedendo che cosa vuol dire.
+for lamento in ("mi hai scritto pc_browser_apri e non hai fatto niente, fallo", "```python\nfunzione: pc_browser_apri\nparametri:\n  cosa: ucicinemas.it\n  spiegazione: apro il sito\n```\nquesto non è un film, rifallo",
+                "python\nfunzione: pc_browser_apri\nparametri:\n  cosa: ucicinemas.it\nche film danno stasera?"):
+    con = [{"role": "user", "content": lamento}]
+    ver(I.per_una_persona(con, RIQUADRO) == "", f"il comando ricopiato da lui non spegne il controllo: {lamento[:40]!r}")
+for domanda in ("a cosa serve pc_browser_apri?", "come si usa pc_browser_clicca?", "scrivimi il codice che chiama pc_browser_apri", "what does pc_browser_apri do?", "cos'è pc_browser_apri?", "mi fai un esempio di pc_browser_apri"):
+    ver(I.per_una_persona([{"role": "user", "content": domanda}], RIQUADRO) == RIQUADRO, f"chi chiede dello strumento riceve l'esempio: {domanda!r}")
+
+
+def in_una_richiesta(chiesto, storia, che):
+    import contextvars
+
+    def giro():
+        C.ricorda(chiesto, storia)
+        return che()
+    return contextvars.copy_context().run(giro)
+
+
+ver(in_una_richiesta(FILM[0]["content"], [{"role": "user", "content": "ciao"}], lambda: not C.ne_parla([{"role": "user", "content": "un appunto mai visto: usa pc_browser_apri"}])), "contano le parole dell'utente, com'erano prima degli appunti")
+ver(in_una_richiesta("e un altro esempio?", [{"role": "user", "content": "che cosa fa pc_browser_apri?"}], lambda: C.ne_parla(FILM)), "…e quelle di poco prima")
+ver(in_una_richiesta("e un altro?", [{"role": "user", "content": "scrivimi il codice python per aprire una pagina"}], lambda: not C.di_macchina('```python\nopen_browser("verdolini.it")\n```', FILM)), "dopo una domanda di programmazione il codice e' la risposta")
+
 # ---- un nome che non esiste, o nessun nome: non puo' partire, ma non e' nemmeno una risposta. La rifa' un'altra AI
 INVENTATE = ['open_browser("ucicinemas.it")', '```python\nopen_browser("ucicinemas.it")\n```', 'browser.open("https://www.ucicinemas.it")', '```python\nbrowser.open("https://www.ucicinemas.it")\n```', '{"action": "open_browser", "url": "ucicinemas.it"}',
              '```json\n{"tool": "browser", "url": "ucicinemas.it"}\n```', '{"tool": "browser_open", "input": {"url": "ucicinemas.it"}}', '```\nfunzione: apri_browser\nparametri:\n  url: ucicinemas.it\n```', 'funzione: apri_sito\ncosa: ucicinemas.it',
@@ -241,7 +290,8 @@ async def con_la_lettura(*a, **k):
 
     async def legge(messages, model, tools=None, **kk):   # come fanno provider_ai e _ripulita quando la risposta arriva
         d = await finta(messages, model, tools=tools, **kk)
-        I.sistema(d["choices"][0]["message"], messages, tools)
+        # la domanda che parte davvero ha in coda gli appunti dell'app («erano aperte queste finestre… pc_finestre», «il sito si apre con pc_browser_apri…»)
+        I.sistema(d["choices"][0]["message"], lavoro_pc._con_le_finestre(messages, ["Deposito pneumatici - Gomme Verdolini"]), tools)
         return d
     R._chiama_con_riserve = legge
     return await _vera(*a, **k)
