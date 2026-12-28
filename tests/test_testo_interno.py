@@ -390,6 +390,13 @@ I.sistema(m, gia, COPIE)
 chk("quella gia' fatta la racconta, non si rifa'", not m.get("tool_calls") and m["content"], m)
 I.sistema(m := {"content": f"pc_file_cambia {json.dumps(COPIA)}\n\nOra ci sono tutti."}, [*gia, {"role": "assistant", "content": "Fatto."}, {"role": "user", "content": "rifallo"}], COPIE)
 chk("in un'altra richiesta si'", bool(m.get("tool_calls")), m)
+# «mano 2» e' un nome che si danno l'app e l'AI per le schede del browser: l'utente non lo deve leggere (28/12/2026, con un'AI vera)
+COL_BROWSER = [{"role": "user", "content": "che film danno stasera?"}, {"role": "assistant", "content": None, "tool_calls": [{"id": "a", "type": "function", "function": {"name": "pc_browser_apri", "arguments": "{}"}}]},
+               {"role": "tool", "tool_call_id": "a", "content": "Browser di Jack, mano 2: «Cinema Verdolini» (https://cinemaverdolini.test/). Per cliccare usa pc_browser_clicca con mano, numero e nome:\n1. link: Film"}]
+for scritto, resta in (("- **MYmovies.it (mano 2):** elenca solo i film in uscita.", "- **MYmovies.it:** elenca solo i film in uscita."), ("È tutto pronto nella finestra della mano 1 (sito già aperto): premi tu «Acquista».", "È tutto pronto nella finestra (sito già aperto): premi tu «Acquista»."),
+                       ("Ho aperto i due siti (mani 1 e 2) e confrontato i prezzi.", "Ho aperto i due siti e confrontato i prezzi."), ("Nella mano 3 c'è la pagina degli orari.", "Nel browser c'è la pagina degli orari."), ("Dammi una mano 5 minuti prima.", "Dammi una mano 5 minuti prima.")):
+    chk(f"niente «mano» a chi legge: {scritto[:44]!r}", I.da_mostrare(COL_BROWSER, scritto) == resta, I.da_mostrare(COL_BROWSER, scritto))
+chk("  …e una partita a carte resta com'è", I.da_mostrare([{"role": "user", "content": "com'è andata a poker?"}], "Hai vinto nella mano 3 (mano 3) con un full.") == "Hai vinto nella mano 3 (mano 3) con un full.")
 CHIEDE = [{"role": "user", "content": "Aggiungi i soci nuovi al foglio"}]
 FATTO_ = "Ho aggiunto Testa Bruno (tessera 46) e Haddad Samira (tessera 47)."
 for testa in ("Risposta all'utente:\n", "**Risposta all’utente:**\n\n", "Risposta finale:\n\n", "### Risposta per l'utente:\n", "Ecco la risposta finale per l'utente: ", "Messaggio per l'utente: ", "Final answer: ", "Response to the user:\n"):

@@ -455,13 +455,26 @@ def _senza_parole_sue(testo: str) -> str:
     return fuori if len(re.sub(r"\W", "", fuori)) > 5 else testo
 
 
+# «MYmovies.it (mano 2)», «è pronto nella finestra della mano 1»: le schede del browser si chiamano così solo tra l'app e l'AI (28/12/2026, con un'AI vera)
+_MANO_IN_PARENTESI = re.compile(r"[ \t]?\((?:(?:browser di jack, |nella |alla |con la |la )?mano \d{1,2}|mani \d{1,2}(?:(?:, | e )\d{1,2}){1,6})\)", re.I)
+_DELLA_MANO = re.compile(r"\b(finestra|scheda|pagina) (?:della|nella|sulla) mano \d{1,2}\b", re.I)
+_NELLA_MANO = re.compile(r"\b([NnSs])(?:ell|ull)a mano \d{1,2}\b")
+
+
+def senza_mani(messages, testo: str) -> str:
+    """Solo in una chat dove il browser l'ha usato davvero: chi parla di una partita a carte non se ne accorge."""
+    if not re.search(r"(?i)\bman[oi] \d", testo) or not any(m.get("role") == "tool" and "mano " in str(m.get("content"))[:600] for m in messages or () if isinstance(m, dict)):
+        return testo
+    return _NELLA_MANO.sub(lambda m: ("N" if m[1] in "NS" else "n") + "el browser", _DELLA_MANO.sub(r"\1", _MANO_IN_PARENTESI.sub("", testo)))
+
+
 def da_mostrare(messages, testo):
     """La risposta finita, senza le scuse a un controllo di Jack, senza i suoi appunti, e detta a chi legge."""
     if not isinstance(testo, str):
         return testo
     chiesto = next((m["content"] for m in reversed(messages or ()) if isinstance(m, dict) and m.get("role") == "user" and isinstance(m.get("content"), str)
                     and not _NOTA.match(m["content"])), "").split(_TAPPA, 1)[0]
-    testo = senza_note_copiate(messages, senza_note_del_pc(_senza_parole_sue(senza_chiamate(messages, testo))))
+    testo = senza_mani(messages, senza_note_copiate(messages, senza_note_del_pc(_senza_parole_sue(senza_chiamate(messages, testo)))))
     testo = senza_la_domanda(senza_se(_non_a_chi_controlla(messages, senza_scuse(testo) if _dopo_un_controllo(messages) else testo), chiesto), chiesto)
     testo = senza_ordini(messages, senza_quaderno(senza_eco(senza_quella_di_prima(testo) if _fermata_prima(messages) else testo, chiesto), chiesto), chiesto).replace("compare sotto la tua risposta", "è qui sotto")
     return del_tu(messages, senza_etichetta(senza_arnesi(testo, chiesto, _usati(_di_adesso(messages, chiesto))), chiesto), chiesto)
