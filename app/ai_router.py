@@ -9231,6 +9231,7 @@ def _nomi_strumenti() -> set:
 
 
 _RE_NOME_STRUMENTO = re.compile(r"`?\b[a-z]+(?:_[a-z0-9]+)+\b`?")
+_RE_COL_NOME = re.compile(r"(?:\b(?:con|usando|tramite|via|with|using) (?:(?:il |lo |la |the )?(?:comando|strumento|funzione|tool|command) )?)?(?P<n>" + _RE_NOME_STRUMENTO.pattern + ")", re.I)   # «apro la pagina con `pc_finestre`»: via anche il «con»
 
 
 def senza_nomi_strumenti(testo: str) -> str:
@@ -9257,8 +9258,8 @@ def senza_nomi_strumenti(testo: str) -> str:
     pulito = re.sub(r"\n{3,}", "\n\n", "\n".join(righe)).strip()
     if pulito:
         return pulito
-    return re.sub(r"\s{2,}", " ", _RE_NOME_STRUMENTO.sub(
-        lambda m: "" if m.group(0).strip("`") in nomi else m.group(0), testo)).strip()
+    return re.sub(r"\s+([,.;:!?])", r"\1", re.sub(r"\s{2,}", " ", _RE_COL_NOME.sub(
+        lambda m: "" if m["n"].strip("`") in nomi else m[0], testo))).strip()
 
 
 def _chiudi(stato: dict, testo: str) -> dict:

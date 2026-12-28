@@ -346,9 +346,11 @@ _LO_VUOLE_TROVATO = re.compile(r"^\W*(?:(?:ciao|senti|scusa|jack|ehi|ok|e|per fa
 
 
 # «Trovami un concerto a Milano a febbraio» → «quale febbraio intendi? hai un genere in mente?», senza aver cercato niente (28/12/2026, con un'AI vera). Quello che sa basta per cominciare: i gusti si chiedono sotto i risultati.
-# La citta', il giorno, quanti sono, la taglia no: senza quelli non si comincia, e la domanda resta.
+# Vale solo se ha gia' detto dove, quando o quanto vuole spendere: «trovami un film», «un regalo», «un ricambio per la mia auto» non bastano, e chiedere e' giusto. La citta', il giorno, quanti sono, la taglia: senza quelli non si comincia.
+_HA_DETTO = re.compile(r"\b(?:[Aa]d?|[Ii]n|[Vv]icino (?:a|alla|al)|[Nn]ear|[Aa]t|[Ee]n|à) [A-ZÀ-ÖØ-Þ][\w'’]{2,}|\d[\d.,]* ?(?:€|euro\b|\$|dollari\b)|[€$] ?\d|(?i:\b(?:stasera|stanotte|oggi|domani|dopodomani|week-?end|fine settimana|questa settimana|tonight|today|tomorrow|esta noche|hoy|"
+                       r"(?:lune|marte|mercole|giove|vener)d[iì]|sabato|domenica|gennaio|febbraio|marzo|aprile|maggio|giugno|luglio|agosto|settembre|ottobre|novembre|dicembre|january|february|march|april|june|july|august|september|october|november|december)\b)|\b(?:il|dal|al) \d{1,2}\b")
 _ROBA_SUA = re.compile(r"\b(?:file|cartell|document|foto|immagin|mail|email|messagg|chat|contatt|appunt|fattur|bollett|ricevut|pdf|excel|word|client|not[ae]\b|promemoria|calendario|rubrica|password|folder|picture|invoice|receipt)\w*", _I)
-_SERVE_DAVVERO = re.compile(r"\b(?:dove|citta|zona|quartiere|comune|paese|provincia|regione|indirizzo|posizione|partenza|partire|parti|arrivo|destinazione|giorn[oi]|dat[ae]|quando|che ora|quant[ei]|taglia|misur\w+|eta|anni|modello|targa|nome|"
+_SERVE_DAVVERO = re.compile(r"\b(?:dove|(?<!da )citta|zona|quartiere|comune|paese|provincia|regione|indirizzo|posizione|partenza|partire|parti|arrivo|destinazione|giorn[oi]|dat[ae]|quando|che ora|quant[ei]|taglia|misur\w+|eta|anni|modello|targa|nome|"
                             r"where|city|area|address|day|dates?|when|how many|size|age|donde|ciudad|fecha|cuando|cuant\w+|ou|ville|quand|combien|wo|stadt|wann|wie viele|onde|cidade|quando)\b", _I)
 _PRIMA_CERCA = ("(Controllo automatico di Jack, non dell'utente) Non hai ancora cercato niente, e gli hai fatto solo una domanda. Quello che ti ha detto basta per cominciare: «{chiesto}». Cerca adesso, ricerca_web {cosa}, e leggi con leggi_pagina_web le "
                 "pagine buone. Un mese o un giorno senza l'anno è il primo che viene dopo oggi, {oggi}. Se non ti ha detto i suoi gusti prendi un po' di tutto. Nella risposta metti quello che hai trovato davvero, coi nomi, i prezzi e i "
@@ -361,7 +363,7 @@ def _prima_cerca(stato: dict, risposta) -> str:
         return ""
     chiesto, detta = _liscio(le_sue_parole(stato))[:600], risposta.split("```scelta")[0]
     domande = [f for f in _frasi(risposta[:3000]) if "?" in f]
-    if not _LO_VUOLE_TROVATO.search(chiesto) or _ROBA_SUA.search(chiesto) or _VUOLE_SAPERLO.search(chiesto) or len(detta) > 600 or len(_voci(detta)) > 2 or 2 * sum(map(len, domande)) < len(detta.strip()) or _SERVE_DAVVERO.search(_liscio(" ".join(domande))):
+    if not _LO_VUOLE_TROVATO.search(chiesto) or not _HA_DETTO.search(le_sue_parole(stato)[:600]) or _ROBA_SUA.search(chiesto) or _VUOLE_SAPERLO.search(chiesto) or len(detta) > 600 or len(_voci(detta)) > 2 or 2 * sum(map(len, domande)) < len(detta.strip()) or _SERVE_DAVVERO.search(_liscio(" ".join(domande))):
         return ""
     from . import cerca_bene, giorno_giusto   # qui: usano gia' questo file
     stato["prima_cerca"] = True

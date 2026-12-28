@@ -33,6 +33,7 @@ codice = "Ecco:\n```python\ndef genera_immagine():\n    pass\n```\nFatto."
 ver(s(codice) == codice, "nel codice non si tocca niente")
 ver(s("La variabile nome_file va bene.") == "La variabile nome_file va bene.", "parole con _ che non sono strumenti restano")
 ver(s("Ciao!") == "Ciao!", "risposta normale uguale")
+ver(s("Apro la pagina con `pc_finestre` e cerco lì.") == "Apro la pagina e cerco lì." and s("Lo guardo usando lo strumento pc_comando.") == "Lo guardo.", "via anche il «con» davanti al nome (28/12/2026)", (s("Apro la pagina con `pc_finestre` e cerco lì."), s("Lo guardo usando lo strumento pc_comando.")))
 ver("pc_" not in ai_router._chiudi({"media": [], "messages": []}, "Chiudo Paint. (pc_premi_tasti alt+f4)\nFatto.")["reply"],
     "la risposta finale passa dalla pulizia")
 
