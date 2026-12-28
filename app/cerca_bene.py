@@ -71,6 +71,8 @@ _AFFITTO = re.compile(r"\b(?:in\s+affitto|affittare|affitto|da\s+affittare|to\s+
 _NOTTI = re.compile(r"(?<!tra )(?<!fra )(?<!ogni )(?<!entro )(?:\bper\s+)?\b(?P<n>\d{1,2}|una|due|tre|quattro|cinque|sei|sette)\s+(?P<che>nott[ei]|giorni|settiman[ae])\b", _I)
 _PARTI_DEL_GIORNO = ((re.compile(r"\b(?:di\s+|la\s+|nella\s+|in\s+)?mattin(?:a|ata|o)\b|\bmorning\b", _I), 6), (re.compile(r"\b(?:di\s+|nel\s+|il\s+)?pomeriggio\b|\bdopo\s+pranzo\b|\bafternoon\b", _I), 13), (re.compile(r"\b(?:di\s+|la\s+|in\s+)?ser(?:a|ata)\b|\bstasera\b|\bevening\b|\btonight\b", _I), 18))
 _WEEKEND = re.compile(r"\b(?:(?:questo|il\s+prossimo|prossimo|nel|per\s+il|il)\s+)?(?:week\s?-?end|fine\s+settimana)\b", _I)
+_WEEKEND_DEL = re.compile(r"\b(?:week\s?-?end|fine\s+settimana)\s+(?:del(?:l['’])?|of)\s*(?:the\s+)?\d{1,2}\b", _I)   # «per il weekend del 16 gennaio»: si torna la domenica
+_QUANTI_KM = re.compile(r"[,;]?\s{0,3}\b(?:(?:e\s{1,3})?(?:con|che\s{1,3}abbia(?:no)?|di)\s{1,3})?(?:(?:meno|massimo|max|non\s{1,3}pi[uù]|al\s{1,3}massimo|sotto|entro|circa|fino)\s{1,3}(?:di\s{1,3}|i\s{1,3}|a\s{1,3})?)?(?:\d{1,3}[. ]?\d{3}|\d{1,3}\s?mila)\s{0,3}(?:km|chilometri)\b", _I)
 _DAL_AL = re.compile(r"\b(?:dal(?:l')?|from|tra il|fra il)\s*(?P<da>\d{1,2})\s+(?:al(?:l')?|to|e il)\s*(?P<a>\d{1,2})\s+(?P<mese>[^\W\d_]{3,})", _I)   # «dal 10 al 12 gennaio»: anche il 10 e' di gennaio
 _TORNO = re.compile(r"[,;]?\s*\b(?:e\s+)?(?:(?:con\s+)?(?:il\s+)?ritorno|torn(?:o|iamo|are|ando)|rientr(?:o|iamo|are|ando)|return(?:ing)?|back)\s+(?:il\s+|l'\s*|on\s+(?:the\s+)?|the\s+)?(?P<n>\d{1,2})\b"
                     r"(?!\s*(?:[:./]\d|euro|€|notti|giorni|persone|gennaio|febbraio|marzo|aprile|maggio|giugno|luglio|agosto|settembre|ottobre|novembre|dicembre))", _I)   # «torno il 6»: il mese l'ha detto prima
@@ -303,11 +305,13 @@ def capisci(testo, oggi: datetime.date | None = None) -> Voluto:
     viaggio = guida_strade.viaggio(t)
     if not viaggio or not viaggio[0]:
         viaggio = _due_posti(t) or viaggio
-    minimo, massimo, resto = _prezzi(t)
+    minimo, massimo, resto = _prezzi(_QUANTI_KM.sub(" ", t))   # «meno di 90.000 chilometri» non e' un prezzo, e nella casella di ricerca non trova niente: i chilometri si leggono negli annunci
     meno_caro = bool(_MENO_CARO.search(resto))   # «che costi meno di 100 euro» non e' «il meno caro»
     un_weekend = _WEEKEND.search(resto) and _weekend(resto, oggi)
     giorni, resto = _giorni(resto, oggi)
     un_weekend = un_weekend if un_weekend and giorni == un_weekend[0] else None
+    if len(giorni) == 1 and giorni[0].weekday() >= 4 and _WEEKEND_DEL.search(t):
+        giorni = (giorni[0] - datetime.timedelta(1), giorni[0]) if giorni[0].weekday() == 6 else (giorni[0], giorni[0] + datetime.timedelta(6 - giorni[0].weekday()))
     persone, ora, notti, settimana, bambini, eta = 0, None, 0, bool(un_weekend and un_weekend[2]), 0, ()
     if len(giorni) == 1 and (m := _TORNO_DOPO.search(resto)) and 0 < (n := _quanti_giorni(m)) <= 60:
         giorni, resto = (giorni[0], giorni[0] + datetime.timedelta(n)), resto[:m.start()] + " " + resto[m.end():]
@@ -354,7 +358,7 @@ def _cosa(t: str) -> str:
     """Quello che resta tolti il modo di chiederlo, il prezzo, il posto e i giorni: la cosa."""
     t = _POI.sub("", t)
     t = _CHIEDE.sub("", t, count=1)
-    for regola in (_USATO, _MENO_CARO, _AFFITTO, _ORPELLI):
+    for regola in (_CHE_ARRIVI, _USATO, _MENO_CARO, _AFFITTO, _ORPELLI):
         t = regola.sub(" ", t)
     t = re.split(r"[.;:!?\n]", t)[0]
     prima = None
@@ -423,8 +427,9 @@ _CATEGORIE = tuple((re.compile(rf"\b(?:{regola})", _I), nome) for regola, nome i
 
 def _subito(v: Voluto, casa: str) -> str:
     regione, _, citta = _zona(v.dove).partition("/")   # fuori dai capoluoghi si cerca in tutta Italia, col nome del posto fra le parole
+    regione = regione or (_trattini(v.dove) if _trattini(v.dove) in _REGIONI else "")   # «in Emilia Romagna»
     dentro = "appartamenti" if v.affitto else next((nome for regola, nome in _CATEGORIE if regola.search(v.cosa)), "usato")
-    cosa = "" if v.affitto or re.fullmatch(r"(?i)auto|macchin[ae]|automobil[ei]", v.cosa) else v.cosa
+    cosa = "" if v.affitto else re.sub(r"(?i)\A(?:auto(?:mobil[ei])?|macchin[ae]|vettur[ae])\b\s*", "", v.cosa) if dentro == "auto" else v.cosa
     return _con(f"https://www.subito.it/annunci-{regione or 'italia'}/{'affitto' if v.affitto else 'vendita'}/{dentro}/" + (f"{citta}/" if citta else ""), q=" ".join(x for x in (cosa, "" if regione else v.dove) if x),
                 ps=v.minimo, pe=v.massimo, order="priceasc" if v.meno_caro else "")
 
@@ -650,9 +655,12 @@ _UN_TRENO = re.compile(r"\btren[oi]\b|\bfrecciaross\w+|\bfrecce\b|\bintercity\b|
 _UN_VOLO = re.compile(r"\bvol[oi]\b|\baere[oi]\b|\bflights?\b|\bvuelos?\b|\bvols?\b|\bfl[uü]ge?\b", _I)
 _DORMIRE = re.compile(r"\bhotel\b|\balbergh?[oi]\b|\bb\s?(?:&|e|and)\s?b\b|\bdove\s+dormire\b|\bagriturism[oi]\b|\bostell[oi]\b", _I)
 _UNA_CASA = re.compile(r"\b(?:appartament[oi]|cas[ae]|monolocal[ei]|bilocal[ei]|trilocal[ei]|quadrilocal[ei]|stanz[ae]|camer[ae]|vill[ae]|attic[oi])\b", _I)
+_AL_MESE = re.compile(r"\b(?:al\s+mese|mensil[ei]|a\s+month)\b", _I)
+_CHE_ARRIVI = re.compile(r"\bche\s+(?:mi\s+)?arriv(?:i|ino|a|ano)\b(?:\s+(?:entro|prima\s+di|per)\b)?", _I)   # «che arrivi entro sabato»: si guarda nei risultati, non si scrive nella ricerca
 _VENDITA = re.compile(r"\b(?:in\s+vendita|da\s+comprare|compr\w+|acquist\w+)\b", _I)
 _COSE = re.compile(r"\b(?:cuffi[ae]|auricolar\w+|scarp[ae]|zain[oi]|orologi\w*|power\s?bank|caricabatteri\w*|mouse|giacc\w+|maglion\w+|profum[oi]|cover|friggitric\w+|macchin[ae]\s+(?:del|da|per\s+il)\s+caff\w+|robot\s+(?:da\s+cucina|aspira\w+)|valigi[ae]|trolley|"
                    r"ombrell[oi]|lampadin\w+|router|hard\s?disk|ssd\b|chiavett[ae]|webcam|microfon[oi]|asciugacapelli|piastr[ae]|rasoi[oi]?|spazzolin[oi]|"
+                   r"stuf[ae]|barbecue|tappet[oi]|piumon[ei]|lenzuol\w+|copert[ae]|cuscin[oi]|occhiali|borsett[ae]|stival\w*|felp[ae]|magliett[ae]|pantalon\w*|jeans|cappell[oi]|guant[oi]|sacc(?:o|hi)\s+a\s+pelo|tend[ae]\s+da\s+campeggio|frullator[ei]|tostapane|bollitor[ei]|"
                    r"giocattol[oi]|peluche|puzzle|lego|giochi?\s+da\s+tavolo|regal[oi]\s+(?:di\s+\w+\s+)?(?:per|a|da)\b|bambol[ae]|costruzioni)\b", _I)
 # Tre frigoriferi con la classe energetica: su Amazon quella non c'e' quasi mai, e di quelli che vende un altro il prezzo non si vede. Dopo ottantotto domande all'AI la tabella non c'era ancora. MediaWorld scrive nome, prezzo e classe gia'
 # nell'elenco (28/12/2026).
@@ -708,8 +716,8 @@ def da_dove(testo, oggi: datetime.date | None = None) -> str:
         return _booking(v, "")
     if _UN_LAVORO.search(t):
         return _lavoro(v, "")
-    if _UNA_CASA.search(v.cosa or t) and (v.affitto or _VENDITA.search(t)):
-        return _case(v, "")
+    if _UNA_CASA.search(v.cosa or t) and (v.affitto or _VENDITA.search(t) or _AL_MESE.search(t)):   # «sotto i 900 euro al mese» e' un affitto
+        return _case(v if v.affitto or _VENDITA.search(t) else replace(v, affitto=True), "")
     if v.usato and v.cosa:
         return _subito(v, "")
     if _AL_CINEMA.search(t):

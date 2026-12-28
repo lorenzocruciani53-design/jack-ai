@@ -455,6 +455,17 @@ for f, pezzo in (("ho comprato una bici, adesso trovami un casco usato a Milano"
     ver(pezzo in C.da_dove(f, OGGI), f"questa invece si cerca: {f}", C.da_dove(f, OGGI))
 for f, pezzo in (("Cerca un hotel a Rimini dal 4 al 10 gennaio, anzi all'11", "checkin=2027-01-04&checkout=2027-01-11"), ("trovami delle cuffie bluetooth sotto i 50 euro, anzi 80", "p_36%3A-8000"), ("trovami un treno da Bologna a Roma per domani, anzi per dopodomani", "departureDate=30-12-2026")):
     ver(pezzo in C.da_dove(f, OGGI), f"vale l'ultima cosa detta: {f}", (C.da_dove(f, OGGI), C.capisci(f, OGGI)))
+for f, url in (("trovami una macchina usata a Bologna sotto i 6000 euro con meno di 100000 km", "https://www.subito.it/annunci-emilia-romagna/vendita/auto/bologna/?pe=6000"), ("trovami un'auto usata diesel a Bologna, max 80mila km", "https://www.subito.it/annunci-emilia-romagna/vendita/auto/bologna/?q=diesel"),
+               ("trovami una Fiat Panda usata a Modena con meno di 90.000 chilometri", "https://www.subito.it/annunci-emilia-romagna/vendita/auto/modena/?q=Fiat+Panda")):
+    ver(C.da_dove(f, OGGI) == url, f, C.da_dove(f, OGGI))
+D = datetime.date
+for f, giorni in (("trovami un volo da Bologna a Barcellona per il weekend del 16 gennaio", (D(2027, 1, 16), D(2027, 1, 17))), ("un hotel a Roma per il weekend del 15 gennaio", (D(2027, 1, 15), D(2027, 1, 17))), ("un hotel a Roma per il fine settimana del 17 gennaio", (D(2027, 1, 16), D(2027, 1, 17))),
+                  ("un hotel a Roma per il 16 gennaio", (D(2027, 1, 16),)), ("un hotel a Roma per il weekend del 16 e 17 gennaio", (D(2027, 1, 16), D(2027, 1, 17)))):
+    ver(C.capisci(f, OGGI).giorni == giorni, f, C.capisci(f, OGGI).giorni)
+for f, url in (("trova un tavolo da giardino usato in Emilia Romagna", "https://www.subito.it/annunci-emilia-romagna/vendita/arredamento-casalinghi/?q=tavolo+da+giardino"), ("trovami un monolocale a Milano sotto i 900 euro al mese", "https://www.immobiliare.it/affitto-case/milano/?prezzoMassimo=900"),
+               ("trovami un regalo per la mamma sotto i 40 euro che arrivi entro sabato", "https://www.amazon.it/s?k=regalo+per+la+mamma&rh=p_36%3A-4000"), ("cerca una stufa a pellet sotto i 1000 euro", "https://www.amazon.it/s?k=stufa+a+pellet&rh=p_36%3A-100000")):
+    ver(C.da_dove(f, OGGI).startswith(url), f, C.da_dove(f, OGGI))
+ver(not C.da_dove("trovami un idraulico a Pescara sotto i 50 euro", OGGI) and not C.da_dove("quanto costa Netflix al mese", OGGI), "un mestiere, o un abbonamento: qui non si apre un negozio")
 import app.guida_strade as strade  # noqa: E402
 ver(strade.viaggio("un treno per Rimini sabato e un tavolo da Gino") == ("", "Rimini") and strade.viaggio("un treno da Milano a Bari per lunedì") == ("Milano", "Bari") and strade.viaggio("il treno Milano-Roma") == ("Milano", "Roma"), "«un tavolo da Gino» non e' da dove si parte", strade.viaggio("un treno per Rimini sabato e un tavolo da Gino"))
 
