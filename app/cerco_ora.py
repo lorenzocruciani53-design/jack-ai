@@ -57,13 +57,17 @@ def dove(testo) -> tuple[int, str] | None:
     return (testo.rindex(m["passo"]), m["passo"]) if m else None
 
 
+def _un_testo(chiesto: str) -> bool:
+    """Ha chiesto delle parole: una traduzione, un annuncio, una storia. Quelle dentro la risposta non sono di Jack."""
+    from . import testo_in_chat   # qui: verita.py usa questo, e loro usano mezzo programma
+    return bool(_DA_SCRIVERE.search(chiesto) or testo_in_chat.vuole_un_testo(chiesto))
+
+
 def domanda(stato: dict) -> bool:
     """Una cosa da sapere o da trovare, e Jack puo' cercare."""
-    from . import da_cercare, testo_in_chat   # qui: verita.py usa questo, e loro usano mezzo programma
+    from . import da_cercare
     chiesto = str(stato.get("chiesto") or "")
-    if "ricerca_web" not in str(stato.get("nomi_attivi") or "") or not chiesto.strip() or stato.get("solo_testo"):
-        return False
-    if _DA_SCRIVERE.search(chiesto):
+    if "ricerca_web" not in str(stato.get("nomi_attivi") or "") or not chiesto.strip() or _un_testo(chiesto):
         return False
     return bool(da_cercare.domanda_da_cercare(chiesto, ()) or da_cercare.lo_chiede_lui(chiesto) or _DA_TROVARE.match(chiesto))
 
@@ -75,4 +79,4 @@ _DA_TROVARE = re.compile(r"(?i)\s{0,9}(?:jack[\s,]{1,4})?(?:per favore[\s,]{1,4}
 
 def soltanto(stato: dict, testo) -> bool:
     """Tutta la risposta e' la promessa, o poco piu': «Le farmacie di turno le dice Federfarma. Cerco ora.» E chi l'ha chiesta voleva una cosa da sapere, o un lavoro fatto."""
-    return isinstance(testo, str) and len(testo.strip()) < 320 and not re.search(r"\n\s*(?:[-*•|]|\d+[.)])\s", testo) and dice(testo) is not None and (bool(stato.get("sul_pc")) and not stato.get("solo_testo") or domanda(stato))
+    return isinstance(testo, str) and len(testo.strip()) < 320 and not re.search(r"\n\s*(?:[-*•|]|\d+[.)])\s", testo) and dice(testo) is not None and (bool(stato.get("sul_pc")) and not _un_testo(str(stato.get("chiesto") or "")) or domanda(stato))

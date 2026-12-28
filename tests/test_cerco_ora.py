@@ -20,8 +20,8 @@ for t in PROMESSE:
 for t in RISPOSTE:
     ver(not O.dice(t), f"e' una risposta: {t[:70]!r}", O.dove(t))
 
-SENZA = {"sul_pc": False, "pc_utente": [], "nomi_attivi": {"ricerca_web", "leggi_pagina_web"}, "chiesto": Q, "user_message": Q, "messages": [{"role": "user", "content": Q}]}
-COL_PC = {**SENZA, "pc_utente": [{"acceso": True, "nome": "PC1"}], "luogo_pc": {"pc": "x", "tipo": "sessione"}, "sul_pc": True, "nomi_attivi": {"ricerca_web", "pc_browser_apri", "pc_browser_clicca", "pc_apri"}}
+SENZA = {"sul_pc": False, "solo_testo": 2, "pc_utente": [], "nomi_attivi": {"ricerca_web", "leggi_pagina_web"}, "chiesto": Q, "user_message": Q, "messages": [{"role": "user", "content": Q}]}
+COL_PC = {**SENZA, "pc_utente": [{"acceso": True, "nome": "PC1"}], "luogo_pc": {"pc": "x", "tipo": "sessione"}, "sul_pc": True, "solo_testo": 0, "nomi_attivi": {"ricerca_web", "pc_browser_apri", "pc_browser_clicca", "pc_apri"}}
 for dove, st in (("nella chat", SENZA), ("sul PC", COL_PC)):
     for t in PROMESSE:
         ver(V._annuncia_e_si_ferma(dict(st), t), f"{dove} la si rimanda a farlo: {t[:60]!r}")
@@ -45,6 +45,48 @@ for chiesto, testo, atteso in (("che film danno stasera a Pescara", "Ieri sera, 
                                ("chi suona stanotte?", "Ieri notte ci sono i Verdolini.", "Stanotte ci sono i Verdolini."), ("che film danno stasera?", "Ieri sera hanno annullato lo spettacolo: stasera danno Dune.", "Ieri sera hanno annullato lo spettacolo: stasera danno Dune."),
                                ("che film davano ieri sera?", "Ieri sera danno Dune.", "Ieri sera danno Dune."), ("com'è andata la partita?", "Ieri sera ci sono stati tre gol.", "Ieri sera ci sono stati tre gol."), ("stasera piove?", "Stasera piove.", "Stasera piove.")):
     ver(G.stasera(chiesto, testo) == atteso, f"la sera giusta: {testo[:50]!r}", G.stasera(chiesto, testo))
+
+# ---- la chat normale, senza un PC: prima di aver cercato, e dopo
+import asyncio  # noqa: E402
+import json  # noqa: E402
+
+from app import ricerca_profonda, search  # noqa: E402
+
+TROVATO = "1. Farmacie di turno a Bologna (https://www.farmacieverdolini.test/turni)\nStanotte: Farmacia Verdolini, via Roma 1, aperta tutta la notte."
+GIUSTA = "Stanotte è di turno la Farmacia Verdolini, via Roma 1."
+_pc, _modello = R._pc_dell_utente, R._chiama_con_riserve
+search.web_search = lambda *_a, **_k: TROVATO
+if hasattr(R, "_parti_a_cercare"):   # niente rete: le pagine lette sono queste
+    async def _trovate(*_a, **_k):
+        return TROVATO
+    R._parti_a_cercare = lambda *_a, **_k: asyncio.ensure_future(_trovate())
+R._pc_dell_utente = lambda u: []
+
+
+def in_chat(domanda, *mosse):
+    coda, volte = list(mosse), []
+
+    async def modello(messages, model, tools=None, **k):
+        volte.append(messages[-1])
+        m = coda.pop(0) if coda else GIUSTA
+        if isinstance(m, str):
+            return {"choices": [{"message": {"role": "assistant", "content": m}}]}
+        return {"choices": [{"message": {"role": "assistant", "content": "", "tool_calls": [{"id": f"t{len(volte)}", "type": "function", "function": {"name": m[0], "arguments": json.dumps(m[1])}}]}}]}
+    R._chiama_con_riserve = modello
+
+    async def tutto():
+        R._EVENTI.set(lambda tipo, dato="": None)
+        return await R.chat_completion([], domanda, username="prova_diverso", conv_id_corrente="c1")
+    return asyncio.run(tutto())["reply"], volte
+
+
+for domanda, mosse in ((Q, ("Lo cerco adesso.",)), (Q, ("Un attimo, controllo.", "Va bene, vado a cercare.", "Ok, guardo la pagina.")), (Q, (("ricerca_web", {"query": "farmacia di turno Bologna"}), "Ho letto l'elenco. Un attimo, controllo gli orari.")),
+                       ("quando apre il museo Verdolini di Lecce?", ("Le aperture le decide il museo. Lo cerco.",))):
+    risposta, volte = in_chat(domanda, *mosse)
+    ver(risposta.strip().startswith(GIUSTA), f"nella chat normale non finisce con {mosse[-1]!r}", (risposta, len(volte)))
+risposta, volte = in_chat("traduci in italiano: I'm looking for it", "Lo cerco.")
+ver(risposta.strip() == "Lo cerco." and len(volte) == 1, "la traduzione arriva subito, com'e'", (risposta, len(volte)))
+R._pc_dell_utente, R._chiama_con_riserve = _pc, _modello
 
 # ---- richieste intere: chi promette e si ferma viene rimandato a fare, e una promessa non e' mai l'ultima parola
 class Cinema(Sito):

@@ -4029,7 +4029,8 @@ async def chat_completion(
     if nota_prima and not msg.get("tool_calls") and nota_prima not in (_ANCORA_A_VUOTO, _ANCORA_PROMESSA_DOPO, _ANCORA_UN_SI):
         # Due spinte e promette ancora («Lo faccio subito.» tre volte, 21/12): la promessa non resta come risposta.
         _evento("reset")
-        msg = {"role": "assistant", "content": _NON_HO_GUARDATO if nota_prima == _GUARDA_ADESSO_ANCORA else _NON_FATTO}
+        a_vuoto = not stato["sul_pc"] and cerco_ora.soltanto(stato, msg.get("content"))   # «Cerco ora.» tre volte, a una domanda: non c'era niente da far partire, la risposta la scrive un'altra AI con quello che si e' trovato
+        msg = {"role": "assistant", "content": _NON_HO_GUARDATO if nota_prima == _GUARDA_ADESSO_ANCORA else "" if a_vuoto else _NON_FATTO}
     if supporta_tool and (msg.get("tool_calls") or tappe.attive(stato)):
         try:
             if msg.get("tool_calls"):
@@ -9343,7 +9344,7 @@ async def _finale(stato: dict, msg: dict) -> dict:
         # ricerca web non riuscita) il modello non produca un testo finale: un
         # secondo tentativo con un promemoria esplicito di solito basta a fargli
         # rispondere comunque con quello che sa, invece di bloccarsi.
-        messages.append({"role": "user", "content": _SCRIVI_ADESSO if stato.get("letti_pc") else "Rispondi comunque con qualcosa di utile, anche solo con quello che sai già."})
+        messages.append({"role": "user", "content": _SCRIVI_ADESSO if stato.get("letti_pc") or stato.get("letto_web") else "Rispondi comunque con qualcosa di utile, anche solo con quello che sai già."})
         for volta in range(2):   # chi scrive le chiamate come testo lo fa anche senza strumenti: allora prova un'altra ancora
             _tocca_a_un_altra(stato, mai_lei=bool(volta or msg.get("chiamata_rotta")))
             try:
