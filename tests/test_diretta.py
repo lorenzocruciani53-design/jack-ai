@@ -162,7 +162,7 @@ chk("non crescono senza fine", len(diretta.finite("tante")) == diretta.MAX_FINIT
 
 # ---------------------------------------------------------------- aperta a meta' risposta: si vede gia' il testo
 LENTO["pausa"] = 0.4
-risultato = {}
+risultato, n_seconda = {}, len(a.eventi)
 t = threading.Thread(target=lambda: risultato.setdefault("ev", invia("seconda domanda", conv)))
 t.start()
 istantanea = {}
@@ -176,6 +176,7 @@ chk("a meta' risposta: messaggio, testo gia' scritto e numero dei pezzi",
     istantanea.get("testo") == "seconda domanda" and istantanea.get("parziale", "").startswith("Ciao dal")
     and istantanea.get("n") >= 2 and istantanea.get("g") == 0 and "privata" not in istantanea, istantanea)
 t.join(30)
+a.aspetta("fine", conv, 10, n_seconda)   # ad A arriva un attimo dopo: senza aspettarla qui, sotto passava per la fine della terza (GitHub, 28/12/2026)
 LENTO["pausa"] = 0.05
 chk("finita: non e' piu' in corso", c.get(f"/api/chat/in-corso?conv={conv}").json() == {"in_corso": False, "testo": ""})
 chk("dopo la fine niente risposte appese in memoria", (U, conv) not in diretta._RISPOSTE)
