@@ -8967,6 +8967,7 @@ async def _esegui_chiamata(stato: dict, call: dict) -> None:
             return risposta(no)
         if no := cerca_nel_sito.mai_lette(stato, argomenti):
             return risposta(no)
+        segnaposto_pieni.quanto_chiedono(stato, argomenti, estranei.intera(stato))
         if no := chi_costa_meno.a_chi(stato, argomenti) or entro_quando.per_uno_scaduto(stato, estranei.intera(stato), argomenti):
             return risposta(no)
         argomenti = lettera_mancante.nel_foglio(stato, argomenti) if documenti.SINONIMI.get(che, che) == "excel" else argomenti   # «Infiss Verdalba» (28/12/2026)

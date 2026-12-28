@@ -20,18 +20,34 @@ _ALTRO = re.compile(r"\b(?:indirizzo|telefono|mail|email|citta|cap|iva|data|addr
 _IL_SUO_NUMERO = re.compile(r"\b(?:preventivo|offerta|quote|offer)\s{1,3}(?:n(?:\.|r\.?|°|umero|o\.)?|number|#)\s{0,3}([A-Za-z0-9][\w/-]{0,14})", re.I)
 
 
-def _il_documento(stato: dict, chiesto, oggi: datetime.date) -> tuple[str, float] | None:
-    """(il testo del documento di quella che costa meno, il suo totale), fra quelli che l'utente vuole. None = non si sa."""
+def _prezzi(stato: dict, chiesto, oggi: datetime.date) -> list[tuple[float, str]]:
+    """[(il totale, il testo del documento)] di quelli che l'utente vuole, dal meno caro. [] = la lettera non e' per chi costa meno, o di uno il prezzo non si legge."""
     if not chi_costa_meno._la_vuole_per_lui(chiesto):
-        return None
+        return []
     sue = stato.get("scadenze_lette") or {}
     v, _li = entro_quando.del_documento(chiesto, "lettera", oggi)
     buoni = {d for d, _g in entro_quando.voluti(sue, v, oggi)} if v and len(sue) >= 2 else set(sue)
     carte = [(t, una_riga_ognuno._carta(d, t, oggi)) for d, t in una_riga_ognuno._letti(stato) if d in buoni]
     prezzi = sorted(((max(c["campi"]["totale",]["numeri"]), t) for t, c in carte if ("totale",) in c["campi"]), key=lambda x: x[0])
     if len(prezzi) < 2 or len(prezzi) < len(carte) or prezzi[0][0] == prezzi[1][0]:   # di uno il prezzo non si legge: potrebbe essere lui
-        return None
-    return prezzi[0][1], prezzi[0][0]
+        return []
+    return prezzi
+
+
+def _nome(testo: str) -> str:
+    """La ditta: la prima riga del documento, se sembra un nome."""
+    prima = next((" ".join(r.split()) for r in testo.splitlines() if r.strip()), "")
+    return (prima.title() if prima.isupper() else prima) if re.fullmatch(r"[^\W\d_][^\d\"\\:;]{3,60}", prima) and len(prima.split()) <= 7 else ""
+
+
+def quanto_chiedono(stato: dict, argomenti: dict, chiesto, oggi: datetime.date | None = None) -> None:
+    """Prima di guardare a chi e' la lettera (chi_costa_meno.a_chi): i prezzi li dicono i documenti, non il foglio dell'AI. Col foglio venuto storto non si sapevano, e due lettere su sei accettavano
+    il preventivo da 2.150 euro invece di quello da 1.551 (AI vera, 28/12/2026)."""
+    if str(argomenti.get("formato") or "").strip().lower().lstrip(".") not in entro_quando._TESTO:
+        return
+    tutti = [(_nome(t), n, _coi_punti(n)) for n, t in _prezzi(stato, chiesto, oggi or datetime.date.today())]
+    if tutti and all(x[0] for x in tutti) and len({x[0] for x in tutti}) == len(tutti):
+        stato["quanto_chiedono"] = tutti
 
 
 def _coi_punti(n: float) -> str:
@@ -43,11 +59,10 @@ def riempi(stato: dict, argomenti: dict, chiesto, oggi: datetime.date | None = N
     if not isinstance(argomenti, dict) or str(argomenti.get("formato") or "").strip().lower().lstrip(".") not in entro_quando._TESTO \
             or not any(k in argomenti and _CASELLA.search(str(argomenti[k])) for k in ("sezioni", "testo", "contenuto")) or da_non_scrivere._UN_MODELLO.search(str(chiesto or "")):
         return argomenti, ""
-    if not (suo := _il_documento(stato, chiesto, oggi or datetime.date.today())):
+    if not (tutti := _prezzi(stato, chiesto, oggi or datetime.date.today())):
         return argomenti, ""
-    testo, prezzo = suo
-    prima = next((" ".join(r.split()) for r in testo.splitlines() if r.strip()), "")
-    nome = (prima.title() if prima.isupper() else prima) if re.fullmatch(r"[^\W\d_][^\d\"\\:;]{3,60}", prima) and len(prima.split()) <= 7 else ""
+    prezzo, testo = tutti[0]
+    nome = _nome(testo)
     numeri = {m[1] for m in _IL_SUO_NUMERO.finditer(testo[:6000]) if re.search(r"\d", m[1])}
     messi = []
 

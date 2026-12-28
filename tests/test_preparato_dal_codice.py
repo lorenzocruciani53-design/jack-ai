@@ -456,6 +456,20 @@ ver(0 < _src.find("segnaposto_pieni.riempi(") < _src.find("_ripulito_prima("), "
 from app import ragionamento as RG  # noqa: E402
 ver(all(RG.fallito("pc_file_cambia", p + x + " parole" * 60) for p in ("", "PC1: ") for x in ("NON SPOSTATI: l'utente", "NON BUTTATI: l'utente", "NON AGGIUNTA: questa riga")) and not RG.fallito("pc_file_cambia", "PC1: Spostati in Documenti/Scaduti: 2, controllato."), "«NON SPOSTATI» non e' uno spostamento fatto")
 
+# ---- la lettera che accetta il preventivo piu' caro, col foglio venuto storto (AI vera, 28/12/2026: due volte su sei)
+from app import chi_costa_meno as CM  # noqa: E402
+def _a_chi(testo, chiesto=CF.PORTONCINO, **in_piu):
+    s = {**_s, **in_piu}
+    a = {"formato": "word", "titolo": "Lettera accettazione preventivo", "sezioni": [{"titolo": "", "testo": testo}]}
+    SP.quanto_chiedono(s, a, chiesto, CF.OGGI)
+    return CM.a_chi(s, a)
+_ferro = "Egregio Officina Ferro Antico,\naccetto il preventivo n. 88, 2.150,00 euro."
+ver("«Serramenti Pontelungo» (1.551,00)" in _a_chi(_ferro), "i prezzi li dicono i documenti", _a_chi(_ferro))
+ver("«Serramenti Pontelungo»" in _a_chi(_ferro, quanto_chiedono=[("Officina Ferro Antico", 1.0, "1"), ("Serramenti Pontelungo", 1551.0, "1.551")]), "anche se nel foglio l'AI li ha scritti sbagliati")
+ver(_a_chi("Gentile Serramenti Pontelungo,\naccetto il preventivo n. 2231, 1.551,00 euro.") == "" and _a_chi(_ferro, CF.PORTONCINO.replace("che fra queste costa meno", "Officina Ferro Antico")) == "", "quella giusta passa, e se la ditta la dice l'utente anche")
+_src = open("app/ai_router.py", encoding="utf-8").read()
+ver(0 < _src.find("segnaposto_pieni.quanto_chiedono(") < _src.find("chi_costa_meno.a_chi("), "prima i prezzi, poi il controllo")
+
 # ---- «signora Ilaria Moro» e «signora Moro»: la stessa lettera, rifatta con un altro titolo (AI vera, 27/12/2026)
 import datetime as _dt  # noqa: E402
 
