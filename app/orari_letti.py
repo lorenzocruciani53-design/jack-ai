@@ -60,9 +60,16 @@ def inventati(stato: dict, risposta) -> list[str]:
     return fuori if len(fuori) >= 4 or len(fuori) >= 2 and len(fuori) * 2 > len(detti) else []
 
 
+_UNA_VOCE = re.compile(r"^\s*(?:[-*•·–|]|\d{1,2}[.)]\s|#{1,4}\s)")
+_UN_CINEMA = re.compile(r"\b(?:cinema|cine|multisala|multiplex|uci|the space|sala|sale|teatro)\b", _I)
+_FRA_VIRGOLETTE = re.compile(r"\*\*[^*\n]{1,120}\*\*|«[^»\n]{1,120}»|“[^”\n]{1,120}”|\"[^\"\n]{1,120}\"|(?<![\w*])\*[^*\n]{1,120}\*(?![\w*])|(?<!\w)_[^_\n]{1,120}_(?!\w)")
+
+
 def _citta(stato: dict, risposta: str) -> str:
     """L'unica citta' di cui si parla: quella che ha detto l'utente, se no quella della risposta. "" = nessuna, o piu' d'una."""
-    for testo in (estranei.intera(stato), risposta[:4000]):
+    # Nella risposta conta la citta' dei cinema, non quella di un titolo: con «Napoli - New York» in programma si finiva nei cinema di Napoli (28/12/2026).
+    detta = _FRA_VIRGOLETTE.sub(lambda m: m[0] if _UN_CINEMA.search(m[0]) else " ", "\n".join(r for r in risposta[:4000].split("\n") if not _UNA_VOCE.match(r) or _UN_CINEMA.search(r)))
+    for testo in (estranei.intera(stato), detta):
         dette = {z.split("/")[1]: w for w in re.findall(r"[^\W\d_]{4,}(?:\s(?:Emilia|Calabria))?", testo) if w[:1].isupper() and (z := cerca_bene._zona(w))}
         if dette:
             return next(iter(dette.values())) if len(dette) == 1 else ""
@@ -90,9 +97,6 @@ def manca(stato: dict, risposta) -> str:
     stato["orari_rimandati"] = stato.get("orari_rimandati", 0) + 1
     return (f"(Controllo automatico di Jack, non dell'utente) Nella risposta ci sono orari che non stanno scritti in niente di quello che hai letto: {', '.join(f'«{x}»' for x in fuori[:8])}{' e altri' if len(fuori) > 8 else ''}. "
             f"Un orario inventato fa trovare chiuso, o fa perdere il film: non si scrive mai. {_dove_ci_sono(stato, risposta)} Poi ridai la risposta per intero, con gli orari che leggi davvero; quelli che non trovi lasciali fuori, e di' che non ci sono scritti.")
-
-
-_UNA_VOCE = re.compile(r"^\s*(?:[-*•·–|]|\d{1,2}[.)]\s|#{1,4}\s)")
 
 
 # Le stesse parole sono in note_tradotte.py, per chi non scrive in italiano.

@@ -96,5 +96,10 @@ ver(not lo_fa_jack.lasciate({"sul_pc": True}, "- **Jumanji: Open World** (avvent
 for ordine in ("Open the website and click Films.", "Visit www.verdolini.it to see the times.", "Select «Bologna» from the list.", "Click Films in the top bar."):
     ver(lo_fa_jack.lasciate({"sul_pc": True}, ordine), f"un ordine vero si vede: {ordine}")
 
+# ---- la citta' dei cinema non si prende dal titolo di un film: con «Napoli - New York» in programma apriva i cinema di Napoli
+for risposta, citta in (("Stasera danno:\n\n- **Napoli - New York**: 21:00\n- **Il faro**: 20:30", ""), ("Stasera danno «Notte a Trieste» alle 21:10.", ""), ("Nei cinema di Trieste stasera danno:\n- **Il faro**: 21:00", "Trieste"),
+                        ("- **Multisala Verdolini Trieste**: Il faro 21:00", "Trieste")):
+    ver(O._citta({"chiesto": "che film danno stasera?", "user_message": "che film danno stasera?"}, risposta) == citta, f"la citta' dei cinema: {risposta[:50]!r}", O._citta({"chiesto": "che film danno stasera?", "user_message": "che film danno stasera?"}, risposta))
+
 print(f"{giuste}/{fatte}")
 sys.exit(giuste != fatte)
