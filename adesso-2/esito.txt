@@ -1,0 +1,6 @@
+test_audio_squillo giro 1 uscita 0 ora 12:50:08 
+test_audio_squillo giro 2 uscita 0 ora 12:50:25 
+test_audio_squillo giro 3 uscita 0 ora 12:50:42 
+test_audio_squillo giro 4 uscita 0 ora 12:50:59 
+test_audio_squillo giro 5 uscita 0 ora 12:51:16 
+test_audio_squillo giro 6 uscita 0 ora 12:51:33 
