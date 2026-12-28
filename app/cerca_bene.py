@@ -296,7 +296,9 @@ _FAI_TU = re.compile(r"^\W{0,4}(?:(?:ok(?:ay)?|s[iì]|va bene|fai tu|fallo tu|fa
 
 def capisci(testo, oggi: datetime.date | None = None) -> Voluto:
     """«Una bici usata a Milano sotto i 200 euro» -> bici, Milano, 200, usata."""
+    from . import si_corregge   # «dal 4 al 10 gennaio, anzi all'11»: vale l'ultima cosa detta
     oggi, t = oggi or oggi_da_lui(), " ".join(str(testo or "").replace("’", "'").split())[:600]
+    t = " ".join(si_corregge.con_l_ultima(t).split()) or t
     t = _CHE_AMA.sub(" ", _FAI_TU.sub("", t, count=1) or t)
     viaggio = guida_strade.viaggio(t)
     if not viaggio or not viaggio[0]:
@@ -665,6 +667,12 @@ _NON_E_DORMIRE = re.compile(r"\b(?:cosa|che\s+(?!cost)|qual[ei]|dove\s+(?!dorm|a
 _UN_LAVORO = re.compile(r"\b(?:post[oi]\s+di\s+lavoro|offert[ae]\s+di\s+lavoro|annunci\s+di\s+lavoro|lavor[oi])\s+(?:da|come|per)\s+\w{4,}", _I)
 _SI_COSTRUISCE = re.compile(r"^\W*(?:\w+\W+){0,3}?(?:cre[ao]\w*|fa[im]\w*|costrui\w+|svilupp\w+|programma\w*|implement\w+|aggiung\w+|scriv\w+|modific\w+|disegn\w+|build|create|make|write|add)\W+(?:\w+\W+){0,3}?(?:pagin\w+|app\w*|sit[oi]|programm\w+|script|funzion\w+|gioc\w+|cod\w+|bot|page|site|function|tool|tabell\w+|test\w*|"
                             r"testo|mail|email|messaggi\w*|tema|storia|racconto|poesia|post)\b", _I)
+# «Ho comprato una bici usata e il cambio è rotto», «Conviene comprare o affittare casa a Pescara?», «cerco casa in affitto, scrivi un annuncio», «Dammi 5 idee regalo»: racconta, chiede un parere o vuole un testo (28/12/2026, dopo averne lette 64 mila).
+_NON_LO_CERCA = re.compile(r"\b(?:ho|hai|ha|abbiamo|avete|hanno|avevo|aveva)\s{1,3}(?:(?:gi[aà]|appena|mai|solo|anche)\s{1,3}){0,2}(?:comprat|acquistat|ordinat|pres|pagat|vendut|usat|prenotat|fatt|affittat)[oaie]\b|"
+                           r"\b(?:conviene|meglio|convenga)\s{1,3}(?:di\s{1,3})?(?:\w+\s{1,3}){0,2}?\w+(?:are|ere|ire)\s{1,3}(?:\w+\s{1,3}){0,3}?o(?:ppure)?\s{1,3}(?:\w+\s{1,3}){0,3}?\w+(?:are|ere|ire)\b|"
+                           r"\b(?:scriv|prepar|cre|pubblic|mett|inser)\w*\s{1,3}(?:\w+\s{1,3}){0,2}annuncio\b|\bfammi\s{1,3}(?:un\s{1,3}|l'\s{0,3})annuncio\b|\b(?:dammi|dimmi|dacci|suggeriscimi|proponimi|fammi|scrivimi)\s{1,3}(?:\w+\s{1,3}){0,3}idee\b|"
+                           r"\bnon\s{1,3}usat[oaie]\b|\busat[oaie]\s{1,3}(?:(?:per|solo|circa|al\s{1,3}massimo)\s{1,3}){0,2}(?:un[ao]?|due|tre|quattro|poch\w{1,3}|\d{1,2})\s{1,3}(?:volt|ann|mes|settiman|giorn|or)\w{1,3}\b", _I)
+_LO_CERCA = re.compile(r"\b(?:trova|cerca)(?:\b|mi|ci|mene|cene|telo|mela|melo)|\b(?:guidami|cerco|mi\s{1,3}serv\w{1,6}|(?:vorrei|voglio|devo)\s{1,3}(?:comprar|acquistar|prender|prenotar|trovar)\w{1,4})\b", _I)
 _LO_DICE_LUI = re.compile(r"\b(?:dal|nel|del|su|il|la|questo|questa|mio|mia|in\s+questa)\s+(?:sito|app|programma|file|cartella|codice|pagina|scheda|documento|foglio|mail|email|chat|calendario|agenda)\b", _I)
 
 
@@ -677,6 +685,8 @@ _A_NOME = tuple((re.compile(rf"\b(?:su|sul sito(?: di| del)?|nel sito(?: di| del
 def da_dove(testo, oggi: datetime.date | None = None) -> str:
     """«Trovami un treno da Bologna a Rimini per domani», senza dire dove: i risultati nel sito dove si cerca di solito, coi filtri gia' messi. "" = non si sa, o manca un pezzo (dove parte, la città)."""
     t = " ".join(str(testo or "").split())
+    if (m := _NON_LO_CERCA.search(t[:600])) and ("annuncio" in m[0].lower() or not _LO_CERCA.search(t[:600])):   # «ho comprato la bici, adesso trovami un casco usato» si cerca
+        return ""
     if 8 < len(t) <= 400 and not lavoro_pc._CODICE.search(t) and not _SI_COSTRUISCE.search(t) and not _LO_DICE_LUI.search(t) and e_una_ricerca(t, oggi) and (li := next((x for r, sito in _A_NOME if r.search(t) and (x := diretto(t, sito, oggi))), "")):
         return li
     if not 8 < len(t) <= 400 or lavoro_pc._INDIRIZZO.search(t) or lavoro_pc._CODICE.search(t) or _SI_COSTRUISCE.search(t) or _LO_DICE_LUI.search(t) or guida_strade.sito(t) or not e_una_ricerca(t, oggi):

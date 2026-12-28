@@ -620,7 +620,9 @@ LI_SI_VEDE = {"metodo di pagamento": (_tutto(_LE_CARTE), _tutto(_SOLDI)), "abbon
 # ------------------------------------------------------------------ un viaggio: da dove, e per dove
 _UN_MEZZO = re.compile(r"\b(?:bigliett[oi]|tickets?|tren[oi]|frecci\w+|intercity|autobus|bus|pullman|corrier[ae]|vol[oi]|aere[oi]|traghett[oi]|nav[ei]|aliscaf[oi]|viaggi[oi]?|passaggi[oi]?|trains?|flights?|buses|coach|ferry|ferries|trip)\b", _I)
 _NON_E_UN_POSTO = frozenset("il lo la le i gli un una uno due tre quattro cinque l d me te noi voi lui lei loro domani dopodomani oggi stasera stamattina favore piacere bambini disabili lavoro studio andare arrivare tornare partire prenotare comprare vedere fare cani animali gruppi studenti giovani anziani "
-                            "the a an my me us two three today tomorrow tonight go travel work kids casa sola solo quanto quando questo questa mio mia suo sua che chi natale capodanno pasqua ferragosto epifania weekend settimana mese anno scuola vacanza vacanze".split())
+                            "the a an my me us two three today tomorrow tonight go travel work kids casa sola solo quanto quando questo questa mio mia suo sua che chi natale capodanno pasqua ferragosto epifania weekend settimana mese anno scuola vacanza vacanze "
+                            "lunedi martedi mercoledi giovedi venerdi sabato domenica gennaio febbraio marzo aprile maggio giugno luglio agosto settembre ottobre novembre dicembre monday tuesday wednesday thursday friday saturday sunday "   # «prenota il treno per sabato» (28/12/2026)
+                            "storico storica verde natura notte notturno espresso regionale veloce diretto turistico panoramico low last minute cost".split())   # «Treno Storico Verdolini»
 _FINISCE_LI = frozenset("domani dopodomani oggi stasera stamattina domenica lunedi martedi mercoledi giovedi venerdi sabato il la lo le i gli alle per con su sul sulla nel nella andata solo e che a da verso dal dalla fino in on at with and from to for tomorrow today tonight next this di del dei ed o".split())
 _IN_MEZZO_AL_NOME = frozenset("di del della dello dei delle sul sulla in d".split())
 
@@ -653,8 +655,9 @@ def viaggio(testo) -> tuple[str, str] | None:
     if not (m := _UN_MEZZO.search(t)):
         return None
     if due := re.match(r"\s+([A-ZÀ-Ý][^\W\d_]+(?: [A-ZÀ-Ý][^\W\d_]+)?)\s*[-–—/]\s*([A-ZÀ-Ý][^\W\d_]+(?: [A-ZÀ-Ý][^\W\d_]+)?)|\s+([A-ZÀ-Ý][^\W\d_]{2,}) ([A-ZÀ-Ý][^\W\d_]{2,})\b(?! [A-ZÀ-Ý])", t[m.end():]):   # «il treno Milano-Roma»
-        return due[1] or due[3], due[2] or due[4]
-    dove = lambda regola: next((x for p in re.finditer(rf"(?i)(?<![\w'’-])(?P<p>{regola})\s+", t) if (x := _posto(t[p.end():].split())) and (piano(p["p"]) not in ("a", "ad") or x[0].isupper())), "")   # «a buon prezzo», «a che ora»: dopo «a» un posto ha la maiuscola  # noqa: E731
+        if not {piano(x) for x in f"{due[1] or due[3]} {due[2] or due[4]}".split()} & _NON_E_UN_POSTO:
+            return due[1] or due[3], due[2] or due[4]
+    dove = lambda regola: next((x for p in re.finditer(rf"(?i)(?<![\w'’-])(?<!tavolo )(?<!cena )(?<!pranzo )(?P<p>{regola})\s+", t) if (x := _posto(t[p.end():].split())) and (piano(p["p"]) not in ("a", "ad") or x[0].isupper())), "")   # «a buon prezzo», «a che ora»: dopo «a» un posto ha la maiuscola. «Un tavolo da Gino» non e' da dove si parte  # noqa: E731
     verso = dove("per|verso|fino a|a|ad|to")
     return (dove("da|from"), verso) if verso else None
 

@@ -445,5 +445,18 @@ n = C.gia_filtrati("cuffie bluetooth sotto i 50 euro", None, C.da_dove("trovami 
 ver("fino a 50 €" in n and "I filtri li ha messi" in n and "non e' filtrato" not in n, "dove il filtro c'e' si dice che c'e'", n)
 ver("non e' filtrato" not in C.gia_filtrati("un treno da Bologna a Rimini per domani", None, "https://www.lefrecce.it/x"), "senza un prezzo non se ne parla")
 
+# ---- racconta, chiede un parere o vuole un testo: non si apre niente (28/12/2026)
+for f in ("ho comprato una bici usata da un privato e il cambio è rotto, posso chiedere i soldi indietro?", "Conviene comprare o affittare casa a Pescara?", "Meglio comprare o affittare casa a Bologna se penso di restarci 6 anni?",
+          "cerco casa in affitto a Borgoalto, scrivi un annuncio", "Quanti acquisti sotto i 50 euro ho fatto?", "Dammi 5 idee regalo per mia madre che compie 60 anni, budget 50 euro", "Cappotto nero, usato due volte. Prezzo 35 euro.",
+          "siamo in quattro: prenota il treno per sabato e un tavolo da Verdolini", "Treno Storico Verdolini"):
+    ver(not C.da_dove(f, OGGI), f"qui non c'e' niente da aprire: {f[:60]}", C.da_dove(f, OGGI))
+for f, pezzo in (("ho comprato una bici, adesso trovami un casco usato a Milano", "subito.it"), ("trovami una casa in affitto a Bologna, meglio se vicino al centro", "immobiliare.it"), ("cerca un treno da Bologna a Roma per sabato", "lefrecce.it"), ("dove conviene comprare una bici usata a Milano?", "subito.it"),
+                 ("un treno Milano Roma per lunedì", "lefrecce.it"), ("fammi vedere gli annunci di bilocali in affitto a Bologna", "immobiliare.it"), ("trovami un'idea regalo per mia madre sotto i 30 euro", "amazon.it"), ("cerca un divano usato a Bologna, non usato troppo", "subito.it")):
+    ver(pezzo in C.da_dove(f, OGGI), f"questa invece si cerca: {f}", C.da_dove(f, OGGI))
+for f, pezzo in (("Cerca un hotel a Rimini dal 4 al 10 gennaio, anzi all'11", "checkin=2027-01-04&checkout=2027-01-11"), ("trovami delle cuffie bluetooth sotto i 50 euro, anzi 80", "p_36%3A-8000"), ("trovami un treno da Bologna a Roma per domani, anzi per dopodomani", "departureDate=30-12-2026")):
+    ver(pezzo in C.da_dove(f, OGGI), f"vale l'ultima cosa detta: {f}", (C.da_dove(f, OGGI), C.capisci(f, OGGI)))
+import app.guida_strade as strade  # noqa: E402
+ver(strade.viaggio("un treno per Rimini sabato e un tavolo da Gino") == ("", "Rimini") and strade.viaggio("un treno da Milano a Bari per lunedì") == ("Milano", "Bari") and strade.viaggio("il treno Milano-Roma") == ("Milano", "Roma"), "«un tavolo da Gino» non e' da dove si parte", strade.viaggio("un treno per Rimini sabato e un tavolo da Gino"))
+
 print(f"{bene}/{bene + male}")
 sys.exit(1 if male else 0)
