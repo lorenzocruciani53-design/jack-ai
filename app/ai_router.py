@@ -9396,7 +9396,7 @@ async def _finale(stato: dict, msg: dict) -> dict:
             onesta = f"{onesta.rstrip()}\n\nAttenzione: «{mai}» non l'ho creato, nella cartella non c'è."
         if stato.get("pulsanti"):
             onesta = formato.scelta_nuda(onesta)
-        onesta = giorno_giusto.stasera(stato.get("chiesto"), onesta)
+        onesta = giorno_giusto.lo_dice(stato, giorno_giusto.stasera(stato.get("chiesto"), onesta))
         onesta = formato.col_giorno(note_tradotte.nella_sua(onesta, f"{content}\n{stato.get('scritto_dall_ai') or ''}\n{stato.get('chiesto') or ''}"))
         if onesta != content:
             if not _voce_filtrata():  # a voce il filtro l'ha gia' cambiata mentre si diceva

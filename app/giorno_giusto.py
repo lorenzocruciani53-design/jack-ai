@@ -108,8 +108,58 @@ def sbagliati(testo, oggi: datetime.date | None = None, sicuri: bool = False) ->
     return fuori
 
 
+# «La prossima partita del Bologna è domenica 20 dicembre», detto il 28: la pagina era vecchia (28/12/2026, con un'AI vera). Quello che deve ancora venire non puo' avere una data gia' passata. Solo se e' lui che chiede il
+# prossimo, o quando: nel riassunto di una mail di dicembre «la prossima riunione è il 20 dicembre» resta com'e'.
+_CHIEDE_IL_PROSSIMO = re.compile(r"\b(?:prossim[ao]|next|upcoming|quando|a che ora|when|what time|proxim[ao]|cuando|quand|prochaine?|wann|nachste\w?|quando)\b")
+_LA_PROSSIMA = re.compile(r"\b(?:prossim[ao]|next|upcoming|proxim[ao]|prochaine?|nachste[rnms]?)\b(?P<poi>[^.!?\n]{0,180})")
+_UNA_DATA = re.compile(r"(?<![\d/.,:€])(?P<n>\d{1,2})(?:°|º)?\s{1,3}(?:di\s|de\s|of\s)?(?P<m>[a-z]{3,12})\b(?:\s{1,3}(?:de\s|del\s)?(?P<a>(?:19|20)\d\d)\b)?")
+_DOPO_QUELLA = re.compile(r"\b(?:dopo|ultim[aoie]|scors[aoie]|passat[aoie]|precedent\w+|era|erano|stat[aoie]|giocat\w+|after|last|previous|was|were|since|dal|dall|from)\b")
+
+
+def passata(stato: dict, risposta, oggi: datetime.date | None = None) -> str:
+    """La data, com'e' scritta, che la risposta da' per «la prossima» ed e' gia' passata; "" se non ce n'e'."""
+    chiesto = _piano(estranei.chiesto_da_lui(stato))[:2000]
+    if not isinstance(risposta, str) or not _CHIEDE_IL_PROSSIMO.search(chiesto) or _DI_PRIMA.search(chiesto) or _UNA_DATA.search(chiesto):
+        return ""
+    oggi = oggi or cerca_bene.oggi_da_lui()
+    for m in _LA_PROSSIMA.finditer(_piano(risposta[:6000]).replace("*", "").replace("_", " ")):
+        date = [(d, g) for d in _UNA_DATA.finditer(m["poi"]) if (g := _data(int(d["n"]), d["m"], d["a"], oggi))]
+        if date and all(g < oggi for _d, g in date) and not _DOPO_QUELLA.search(m["poi"][:date[0][0].start()]):
+            return " ".join(date[0][0][0].split())
+    return ""
+
+
+def _mese_utile(oggi: datetime.date) -> str:
+    dopo = oggi + datetime.timedelta(10)
+    return f"{MESI[dopo.month - 1]} {dopo.year}"
+
+
+def cerca_la_prossima(stato: dict, risposta) -> str:
+    """Una volta: la nota per cercare quella dopo oggi."""
+    if stato.get("gia_passata") or not (quale := passata(stato, risposta)):
+        return ""
+    stato["gia_passata"], oggi = True, cerca_bene.oggi_da_lui()
+    return (f"(Controllo automatico di Jack, non dell'utente) Oggi è {dice(oggi)}: il {quale} è già passato, quindi quella non è la prossima. Quello che hai letto è vecchio. Cerca adesso la prima dopo oggi: ricerca_web con il mese e "
+            f"l'anno giusti ({_mese_utile(oggi)}), oppure apri il calendario e leggi la riga giusta. Poi ridai la risposta intera, corretta, senza parlare di questo controllo. Se dopo oggi non trovi niente dillo così: l'ultima data che "
+            f"hai trovato è il {quale}, già passata, e la prossima non l'hai trovata.")
+
+
+_IN_CODA = re.compile(r"\s*(?:\n[ \t]*```(?:scelta|suggerimenti)\b[^`]{0,2000}```\s*)?\Z")
+
+
+def lo_dice(stato: dict, testo):
+    """Se la data passata e' rimasta anche dopo il controllo, l'utente almeno lo sa."""
+    if not isinstance(testo, str) or not stato.get("gia_passata") or not (quale := passata(stato, testo)) or re.search(r"(?i)già passat|gia' passat|already past", testo):
+        return testo
+    riga = f"\n\nAttenzione: il {quale} è già passato, oggi è {dice(cerca_bene.oggi_da_lui())}. Una data più avanti non l'ho trovata."
+    m = _IN_CODA.search(testo, max(0, len(testo) - 2200))
+    return testo[:m.start()].rstrip() + riga + ("\n\n" + m[0].strip() if m[0].strip() else "")
+
+
 def manca(stato: dict, risposta) -> str:
     """Prima di dare la risposta: la nota per rifarla col giorno giusto. "" = va bene. Quello che ha scritto cosi' l'utente, o la pagina letta, resta com'e'."""
+    if vecchia := cerca_la_prossima(stato, risposta):
+        return vecchia
     if not isinstance(risposta, str) or stato.get("giorno_giusto") or not (trovati := sbagliati(risposta, sicuri=not stato.get("sul_pc"))):
         return ""
     detto_da_altri = " ".join(_piano(" ".join([estranei.intera(stato) or "", *(str(m.get("content") or "") for m in stato.get("messages") or [] if m.get("role") == "tool")])).split())

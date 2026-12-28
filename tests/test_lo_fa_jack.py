@@ -57,6 +57,19 @@ ver(not V._annuncia_e_si_ferma(dict(s), QUATTORDICI) and not L.manca(dict(s), QU
 for resta in ("Dammi un attimo. Cerco subito i film.", "Mi serve un momento. Controllo la pagina.", "Ho aperto il sito.\nCerco i film di stasera."):
     ver(bool(V._annuncia_e_si_ferma(dict(s), resta)), f"questa invece promette e si ferma: {resta[:30]!r}")
 
+# ---- il sito non l'ha fatto entrare, e all'utente e' arrivata solo una domanda: ne' una parola sul sito, ne' un film (28/12/2026, con un'AI vera)
+UCI = "guidami a vedere che film danno stasera su ucicinemas.it"
+CON_LA_RICERCA = {"pc_browser_apri", "pc_browser_clicca", "pc_browser_leggi", "ricerca_web", "leggi_pagina_web"}
+NUDA = "Serve sapere il tuo UCI di riferimento: a che città ti riferisci?"
+s = st(UCI, muri=["ucicinemas.it"], nomi_attivi=CON_LA_RICERCA)
+nota = L.manca(s, NUDA)
+ver("ucicinemas.it non ti ha fatto entrare" in nota and "ricerca_web" in nota and "che film danno stasera" in nota, "solo una domanda, dopo un sito chiuso: prima cerca quello che si puo' sapere senza di lui", nota)
+ver(not L.manca(s, NUDA), "…una volta sola")
+for che, stato, testo in (("il sito l'ha fatto entrare", st(UCI, nomi_attivi=CON_LA_RICERCA), NUDA), ("del sito gliel'ha detto", st(UCI, muri=["ucicinemas.it"], nomi_attivi=CON_LA_RICERCA), "Il sito di UCI Cinemas non mi fa entrare. Di che città sei? Cerco gli orari lì."),
+                          ("i film ci sono", st(UCI, muri=["ucicinemas.it"], nomi_attivi=CON_LA_RICERCA), "Stasera al cinema danno:\n\n- Avengers: Doomsday\n- Salute!\n- Dune – Parte Tre\n\nIn che città sei?"),
+                          ("la ricerca non c'e'", st(UCI, muri=["ucicinemas.it"]), NUDA), ("l'elenco l'aveva gia' trovato, e gli torna davanti", st(UCI, muri=["ucicinemas.it"], nomi_attivi=CON_LA_RICERCA, bozza="- Avengers\n- Dune\n- Salute!"), NUDA)):
+    ver(not L.manca(stato, testo), f"la domanda resta: {che}", L.manca(stato, testo))
+
 # ---- lasciava il lavoro all'utente: si rimanda indietro
 VERE = [
  ("meteo", st("guidami a vedere il meteo di domani a Bologna su 3bmeteo", [("link", "Oggi", ""), ("link", "Domani", ""), ("link", "7 giorni", "")], "3bmeteo.com"), "Ho aperto il meteo di Bologna su 3bmeteo. Per vedere domani, devi solo premere il pulsante **Domani** che c'è nella pagina: per ora mostra oggi (4°/10° con aggiornamento alle 11:11)."),

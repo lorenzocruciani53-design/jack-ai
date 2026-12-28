@@ -48,5 +48,22 @@ for cerca, chiesto, giusta in (("weekend al mare Italia giugno 2026 offerte", "t
 ver(G.anno_giusto(None, "a giugno", OGGI) is None, "niente da cercare")
 ver("giugno 2027" in G.nota("trovami un hotel a Rimini a giugno") and G.nota("trovami un hotel a Rimini a dicembre") == "", "«a giugno», detto a dicembre, e' quello che viene", G.nota("trovami un hotel a Rimini a giugno"))
 
+# ---- «la prossima partita è domenica 20 dicembre», detto il 28 dicembre: la pagina era vecchia (28/12/2026, con un'AI vera)
+BOLOGNA = "a che ora gioca il Bologna la prossima partita e dove la fanno vedere?"
+VECCHIA = "La prossima partita del Bologna è **domenica 20 dicembre alle 12:30**, contro la Fiorentina allo stadio Artemio Franchi di Firenze. Sarà visibile su **DAZN**."
+chiede = lambda testo, **a: {"chiesto": testo, "user_message": testo, "messages": [{"role": "tool", "content": "domenica 20 dicembre Fiorentina - Bologna"}], **a}  # noqa: E731
+s = chiede(BOLOGNA)
+nota = G.manca(s, VECCHIA)
+ver("20 dicembre è già passato" in nota and "gennaio 2027" in nota and "lunedì 28 dicembre 2026" in nota, "«la prossima» con una data passata: cerca quella dopo oggi", nota)
+ver(G.manca(s, VECCHIA) == "", "…una volta sola")
+ver(G.lo_dice(s, VECCHIA).startswith(VECCHIA) and "il 20 dicembre è già passato" in G.lo_dice(s, VECCHIA) and "```scelta" in G.lo_dice(s, VECCHIA + "\n\n```scelta\nVuoi altro?\n- Sì\n- No\n```").split("Attenzione")[1], "se la ridà uguale, l'utente almeno lo sa", G.lo_dice(s, VECCHIA))
+ver(G.lo_dice(chiede(BOLOGNA), VECCHIA) == VECCHIA and G.lo_dice(s, "Gioca domenica 3 gennaio alle 15.") == "Gioca domenica 3 gennaio alle 15.", "negli altri casi non si aggiunge niente")
+for che, chiesto, testo in (("una data che viene", BOLOGNA, "La prossima partita del Bologna è domenica 3 gennaio alle 15:00."), ("oggi", BOLOGNA, "La prossima partita è lunedì 28 dicembre alle 20:45."), ("l'ultima e la prossima", BOLOGNA, "L'ultima è stata il 20 dicembre. La prossima non ha ancora una data."),
+                            ("quella dopo", BOLOGNA, "La prossima dopo quella del 20 dicembre non è ancora uscita."), ("un periodo ancora aperto", "quando c'è la prossima mostra?", "La prossima mostra è aperta dal 20 dicembre al 10 gennaio."),
+                            ("il riassunto di una mail", "riassumi questa mail", "La prossima riunione è il 20 dicembre alle 10."), ("la data l'ha detta lui", "la prossima partita era il 20 dicembre?", "Sì, la prossima partita era il 20 dicembre."),
+                            ("l'anno c'e'", "quando è il prossimo Natale?", "Il prossimo Natale è sabato 25 dicembre 2027."), ("un numero che non e' una data", BOLOGNA, "La prossima partita è alle 20 circa, con 30 mila persone.")):
+    ver(G.manca(chiede(chiesto), testo) == "", f"resta com'e': {che}", G.manca(chiede(chiesto), testo))
+ver(G.passata(None or {}, None) == "" and G.lo_dice({}, None) is None, "niente da guardare")
+
 print(f"{giuste}/{fatte}")
 sys.exit(giuste != fatte)

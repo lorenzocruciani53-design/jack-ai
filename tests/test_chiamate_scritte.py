@@ -411,6 +411,8 @@ for che, mosse in (("cerca altrove", [APRE, CERCA, ALTROVE]), ("riprova due volt
 # Un elenco gia' trovato non si perde, qualunque controllo lo rimandi indietro: «quale sala, tra quelle elencate prima?», e l'elenco non l'aveva visto nessuno (28/12/2026, con un'AI vera).
 r, volte = jack(Cinema(), "guidami a vedere che film danno stasera su cinemaverdolini.test", APRE, FILM_, "Stasera danno:\n\n- **Il faro**\n- **La volpe blu**\n- **Notte a Trieste**\n\nProvo a cercare i prezzi.", "Per andare avanti mi serve sapere quale sala ti interessa, tra quelle elencate prima.")
 ver(all(f"- **{film}**" in r["reply"] for film in ("Il faro", "La volpe blu", "Notte a Trieste")) and "quale sala" in r["reply"], "l'elenco trovato prima resta davanti alla domanda", r["reply"])
+r, volte = jack(Cinema(), "guidami a vedere che film danno stasera su cinemaverdolini.test", APRE, FILM_, "L'utente ha chiesto: guidami a vedere che film danno stasera su cinemaverdolini.test.\n\nStasera danno:\n\n- **Il faro**\n- **La volpe blu**\n- **Notte a Trieste**")
+ver("- **Il faro**" in r["reply"] and "utente" not in r["reply"].lower(), "la richiesta ripetuta in testa non arriva a chi legge", r["reply"])
 # Il PC ci mette tanto ad accendere il browser: si riprova da soli, senza dire «aprilo tu» (28/12/2026).
 class Lento(Cinema):
     ritardi = 2

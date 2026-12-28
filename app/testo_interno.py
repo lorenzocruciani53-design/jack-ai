@@ -342,8 +342,24 @@ def _lettere(testo: str) -> int:
     return len(re.sub(r"\W", "", testo))
 
 
+# «L'utente ha chiesto: trovami un concerto a Milano a febbraio.» in testa alla risposta: parla di chi legge come di un altro (28/12/2026, con un'AI vera). Solo in testa, e solo se ripete davvero la richiesta.
+_RIPETE_LA_RICHIESTA = re.compile(r"(?i)\A[\s*_>#]{0,6}(?:l['’]\s?utente|the\s+user)\s+(?:(?:mi\s+)?(?:ha\s+chiesto|chiede|vuole|voleva|vorrebbe)|asks|asked|wants|wanted)\b(?P<x>[^\n]{4,600}?)(?:[.!?][»”\"')*_]{0,3}\s+|\n+)")
+
+
+def senza_richiesta(testo: str, chiesto: str = "") -> str:
+    """Via la richiesta ripetuta in testa, detta di «l'utente»."""
+    if vere := chiamate_scritte.PAROLE_SUE.get():
+        chiesto = vere[0]   # le parole sue, senza gli appunti dell'app in coda
+    if not (m := _RIPETE_LA_RICHIESTA.match(testo)) or re.search(r"(?i)\b(?:utent\w+|users?)\b", chiesto or ""):
+        return testo
+    parole = lambda t: set(re.findall(r"[^\W_]{4,}", str(t or "")[:2000].lower()))  # noqa: E731
+    sue, resto = parole(chiesto), testo[m.end():].lstrip()
+    return resto[:1].upper() + resto[1:] if sue and len(sue & parole(m["x"])) >= 0.5 * len(sue) and _lettere(resto) > 15 else testo
+
+
 def senza_se(testo: str, chiesto: str = "") -> str:
     """Via le frasi che l'AI dice a se' stessa. Se dividono due volte la stessa risposta, resta la seconda."""
+    testo = senza_richiesta(testo, chiesto)
     if "```" in testo or not _A_SE.search(testo) or _A_SE.search(chiesto or ""):
         return testo
     righe = testo.split("\n")

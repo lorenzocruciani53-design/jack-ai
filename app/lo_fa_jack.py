@@ -493,9 +493,27 @@ def _solo_codice(stato: dict, risposta) -> str:
     return _CODICE.format(chiesto=_detto(stato))
 
 
+# ucicinemas.it non l'ha fatto entrare, ha cercato una volta altrove, e all'utente e' arrivato solo «a che città ti riferisci?»: ne' una parola sul sito, ne' un film (28/12/2026, con un'AI vera).
+_DEL_MURO = re.compile(r"\bnon (?:mi |ci )?(?:(?:fa|lascia|ha fatto|ha lasciato|permette|consente) (?:di )?(?:entrare|leggere|aprire|vedere)|si apre|risponde|funziona|(?:e|era) (?:raggiungibil|accessibil|disponibil)\w+)|\b(?:blocc|rifiut|imped|negat)\w*|\b(?:blocked|denied|refus\w+|unreachable|not (?:letting|reachable|accessible|available))\b", _I)
+_SOLO_LA_DOMANDA = ("(Controllo automatico di Jack, non dell'utente) L'utente vede solo questa risposta, e qui c'e' soltanto una domanda: non sa che {sito} non ti ha fatto entrare, e di quello che voleva («{chiesto}») non ha visto niente. "
+                    "Prima di chiedergli qualcosa cerca ancora, adesso, quello che si puo' sapere senza di lui: ricerca_web {cosa} (con parole diverse da quelle gia' usate, anche senza il nome del sito), e leggi con leggi_pagina_web la pagina buona. Poi rispondi con tre cose: in una riga che {sito} non ti ha "
+                    "fatto entrare, quello che hai trovato, coi nomi e da dove viene, e per ultima la domanda.")
+
+
+def _domanda_e_basta(stato: dict, risposta) -> str:
+    """Il sito che voleva l'utente non fa entrare Jack, e la risposta e' solo una domanda: una volta, si cerca quello che si puo' sapere senza chiederlo a lui."""
+    if not isinstance(risposta, str) or stato.get("domanda_e_basta") or not _muri(stato) or not _vale(stato) or not _cerca_e_basta(stato) or _voci(stato.get("bozza")) or "ricerca_web" not in str(stato.get("nomi_attivi") or ""):
+        return ""
+    detta = risposta.split("```scelta")[0]
+    if len(detta) > 450 or len(_voci(detta)) > 1 or not _CHIEDE_LUI.search(risposta) or _DEL_MURO.search(_liscio(detta)):
+        return ""
+    stato["domanda_e_basta"], sito = True, sorted(_muri(stato))[0]
+    return _SOLO_LA_DOMANDA.format(sito=sito, chiesto=_detto(stato), cosa=json.dumps({"query": parole_da_cercare(le_sue_parole(stato), sito)}, ensure_ascii=False))
+
+
 def manca(stato: dict, risposta) -> str:
     """Prima che la risposta arrivi all'utente: la nota per farlo adesso, "" se va bene cosi'."""
-    if nota := _incantata(stato, risposta) or _solo_codice(stato, risposta) or da_leggere(stato, risposta) or _da_compilare(stato, risposta) or _cerca_lui(stato, risposta):
+    if nota := _incantata(stato, risposta) or _solo_codice(stato, risposta) or da_leggere(stato, risposta) or _da_compilare(stato, risposta) or _cerca_lui(stato, risposta) or _domanda_e_basta(stato, risposta):
         return nota
     if not isinstance(risposta, str) or stato.get("lo_fa_jack", 0) >= VOLTE or not _vale(stato) or _aspetta_lui(stato) or not (frasi := lasciate(stato, risposta)):
         return ""
