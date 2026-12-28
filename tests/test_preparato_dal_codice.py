@@ -497,6 +497,13 @@ ver(FD5.componi(_meta, CF.PORTONCINO, CF.OGGI) is None and FD5.componi({**_meta,
 _riletta = {**_s, "messi_sul_pc": {"Lettera.docx": 1}, "documenti_letti": {**_s["documenti_letti"], "Documenti/Portoncino/Lettera.docx": "ETTORE SALVI\nAccetto il preventivo n. 2231\nTotale: 1.551,00 euro\nValido fino al 31/03/2027"}}
 ver(FD5.componi(_riletta, CF.PORTONCINO, CF.OGGI) == _giusto, "la lettera scritta da Jack non e' un preventivo")
 
+import time as _tempo  # noqa: E402
+for _lungo in ("le colonne ", "il suo ", "e poi con ", "la ", "l'"):   # la prova dei testi enormi l'ha trovata lenta
+    _t0 = _tempo.process_time()
+    for _che, _come in FD5._COLONNE:
+        _come.match(_lungo * 4000), _come.match(_lungo * 4000 + "!")
+    ver(_tempo.process_time() - _t0 < 1, f"veloce anche con «{_lungo}» mille volte", _tempo.process_time() - _t0)
+
 # ---- «signora Ilaria Moro» e «signora Moro»: la stessa lettera, rifatta con un altro titolo (AI vera, 27/12/2026)
 import datetime as _dt  # noqa: E402
 

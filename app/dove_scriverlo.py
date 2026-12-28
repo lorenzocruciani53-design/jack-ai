@@ -42,6 +42,25 @@ def da_creare(azione: str, esito: dict, chiesto) -> str:
     return m[2] if m and re.search(rf"(?<!\w){re.escape(liscio(m[1]).strip())}(?!\w)", liscio(str(chiesto or "")[:6000])) else ""
 
 
+_LI_DENTRO = re.compile(rf"\b{_UNA_CARTELLA}{_CHIAMATA}\s{{1,3}}{_QUALE.format('z')}\s{{0,3}},?\s{{0,3}}(?:(?:sempre|ma|anche|pure|creata|da creare|e)\s{{1,3}}){{0,2}}(?:(?:l[iì]|l[aà]|qui|qua)\s{{1,3}}dentro|(?:nella|dentro (?:al)?la) stessa cartella)\b", _I)
+
+
+def li_dentro(stato: dict, azione: str, a: dict, chiesto) -> dict:
+    """«Spostali in una cartella Scaduti, sempre lì dentro»: li' dentro e' dove stanno i documenti. L'AI diceva «Scaduti» e basta, poi «Desktop/Scaduti», e i preventivi finivano sul Desktop (28/12/2026)."""
+    campi = {"sposta": ("in",), "copia": ("in",), "crea_cartella": ("cartella", "in")}.get(azione, ())
+    detta = next((k for k in campi if isinstance(a.get(k), str) and a[k].strip()), "")
+    if not detta or detta == "in" and azione == "crea_cartella":   # «in: Portoncino, nome: Scaduti»: il posto l'ha gia' detto
+        return a
+    pezzi = [x for x in re.split(r"[\\/]+", a[detta].strip()) if x]
+    if not pezzi or len(pezzi) > 2 or len(pezzi) == 2 and liscio(pezzi[0]) not in ("desktop", "scrivania") or azione == "crea_cartella" and any(a.get(k) for k in ("nome", "nomi", "in")):
+        return a
+    testo = str(chiesto or "")[:6000]
+    if len(pezzi) == 2 and re.search(r"(?i)\b(?:desktop|scrivania)\b", testo) or liscio(pezzi[-1]) not in {liscio(_nome(m, "z")) for m in _LI_DENTRO.finditer(testo)}:
+        return a
+    di = {re.split(r"[\\/](?=[^\\/]*\Z)", str(d))[0].replace("\\", "/") for d in stato.get("documenti_letti") or () if re.search(r"[\\/]", str(d))}
+    return {**a, detta: f"{di.pop()}/{pezzi[-1]}"} if len(di) == 1 else a
+
+
 _DENTRO_A = re.compile(r"Non trovo una cartella «([^«»\n]{1,200})»[^\n]{0,300}Per crearla scrivi dove")
 
 

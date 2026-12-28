@@ -17,7 +17,7 @@ from .quale_riga import liscio
 
 # ---- le colonne che ha chiesto. Una parola che qui non si conosce, e si lascia fare all'AI
 
-_ARTICOLI = r"(?:(?:e|ed|poi|anche|con|per ognun[oa]|per ciascun[oa]|di ognun[oa]|di ciascun[oa]|metti|mettici|scrivi|scrivici|voglio|le colonne|colonne|and|the)\s|(?:il|lo|la|i|gli|le)\s|l['’]\s?|(?:il |la )?(?:suo|sua)\s)*"
+_ARTICOLI = r"(?:(?:e|ed|poi|anche|con|per ognun[oa]|per ciascun[oa]|di ognun[oa]|di ciascun[oa]|metti|mettici|scrivi|scrivici|voglio|colonne|and|the)\s|(?:il|lo|la|i|gli|le)\s|l['’]\s?|(?:suo|sua)\s){0,6}"   # ogni parola in un modo solo, e poche volte: con «le colonne» detto anche intero, un testo che lo ripete non finiva mai
 _NOME = r"(?:nome (?:della |dell['’])?)?(?:ditta|azienda|impresa|fornitore)"
 _DI_CHI = r"(?: (?:del|dell['’]|di ogni|di ciascun) ?(?:preventivo|offerta))?"
 _COLONNE = (

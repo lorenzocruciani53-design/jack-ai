@@ -103,6 +103,15 @@ for storto in ("Non trovo una cartella «" * 3000, "Non trovo una cartella «a/b
     t = time.process_time()
     D.da_creare_dentro("crea_cartella", {"ok": False, "errore": storto}), D.col_percorso({"in": storto, "nomi": [storto] * 5}, storto, "x")
     ver(time.process_time() - t < 1.5, f"errori storti: {storto[:24]!r}", time.process_time() - t)
+_PO = "Nei Documenti c'è la cartella Portoncino, coi preventivi. Quelli scaduti spostali in una cartella Scaduti, sempre lì dentro. Con quelli validi fammi un foglio."
+_LE = {"documenti_letti": {"Documenti/Portoncino/a.pdf": "x", "Documenti/Portoncino/b.pdf": "y"}}
+for azione_, a_, chiesto_, st_, atteso_ in (
+        ("crea_cartella", {"cartella": "Scaduti"}, _PO, _LE, {"cartella": "Documenti/Portoncino/Scaduti"}), ("crea_cartella", {"cartella": "Desktop/Scaduti"}, _PO, _LE, {"cartella": "Documenti/Portoncino/Scaduti"}),
+        ("sposta", {"in": "Desktop/Scaduti", "file": ["a.pdf"]}, _PO, _LE, {"in": "Documenti/Portoncino/Scaduti", "file": ["a.pdf"]}), ("sposta", {"in": "Scaduti"}, _PO, _LE, {"in": "Documenti/Portoncino/Scaduti"}),
+        ("sposta", {"in": "Documenti/Scaduti"}, _PO, _LE, None), ("sposta", {"in": "Desktop/Vecchi"}, _PO, _LE, None), ("crea_cartella", {"cartella": "Portoncino", "nome": "Scaduti"}, _PO, _LE, None),
+        ("sposta", {"in": "Desktop/Scaduti"}, "Quelli scaduti spostali in una cartella Scaduti sul desktop, lì dentro ci metto anche gli altri.", _LE, None), ("sposta", {"in": "Desktop/Scaduti"}, "Quelli scaduti spostali in una cartella Scaduti.", _LE, None),
+        ("sposta", {"in": "Desktop/Scaduti"}, _PO, {"documenti_letti": {"Documenti/A/a.pdf": "x", "Download/b.pdf": "y"}}, None), ("sposta", {"in": "Desktop/Scaduti"}, _PO, {}, None), ("cestina", {"in": "Desktop/Scaduti"}, _PO, _LE, None), ("sposta", {"in": ["Scaduti"]}, None, _LE, None)):
+    ver(D.li_dentro(st_, azione_, a_, chiesto_) == (atteso_ or a_), f"«sempre li' dentro»: {azione_} {a_} {str(chiesto_)[-50:]}", D.li_dentro(st_, azione_, a_, chiesto_))
 for storto in (None, 5, "nella cartella " * 400, "fai un file nella cartella A " * 250, "«" * 6000):
     t = time.process_time()
     D.cartelle({"file": "x.txt"}, storto), D.cartelle({"file": storto}, M), D.cartelle({"file": "x.txt", "cartella": storto}, M), D.percorso({"ok": True, "testo": str(storto)})
