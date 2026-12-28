@@ -305,8 +305,10 @@ def nello_spostamento(stato: dict, chiesto, azione: str, a: dict, oggi: datetime
         return a, "", ""
     oggi, sue = oggi or datetime.date.today(), stato.get("scadenze_lette") or {}
     mosse = [t for g, t in di_quale_documento.pezzi(chiesto) if g == "sposta"]
-    v = limite(mosse[0], oggi) if len(mosse) == 1 and len(sue) >= 2 and not _DA_QUANTO.search(mosse[0]) else None
-    if not v:
+    v = limite(mosse[0], oggi) if len(mosse) == 1 and not _DA_QUANTO.search(mosse[0]) else None
+    if v and len(sue) < 2 and azione == "sposta" and (no := _senza_leggere(stato, a, v)):
+        return a, "", no
+    if not v or len(sue) < 2:
         return a, "", ""
     giusti = [d for d, _g in voluti(sue, v, oggi)]
     if len(giusti) == len(sue):
@@ -336,6 +338,28 @@ def nello_spostamento(stato: dict, chiesto, azione: str, a: dict, oggi: datetime
         return a, "", f"NON {fatto}: nessuno di questi e' fra {come}, e restano dove sono: {quali}. Non riprovare: vai avanti col resto."
     return ({**a, "file": resto}, f" (Di quelli che avevi messo nella chiamata ho lasciato dov'{'era' if len(via) == 1 else 'erano'} {', '.join(f'«{_corto(x)}»' for x in via[:12])}: non {'e' + chr(39) if len(via) == 1 else 'sono'} fra {come}, "
             "e l'utente ha chiesto solo quelli.)", "")
+
+
+def _senza_leggere(stato: dict, a: dict, v: dict) -> str:
+    """«Quelli scaduti spostali in Scaduti», e per prima cosa li sposta tutti, «*», senza averne letto uno: coi validi, e col foglio delle misure (AI vera, 28/12/2026). Al massimo due volte: se non si leggono non si resta fermi qui."""
+    f = a.get("file")
+    file = [str(x) for x in (f if isinstance(f, (list, tuple)) else [f] if f else [])]
+    if stato.get("documenti_letti") or stato.get("mossi_alla_cieca", 0) >= 2 or file and not any(re.search(r"[*?]", x) for x in file):
+        return ""
+    stato["mossi_alla_cieca"] = stato.get("mossi_alla_cieca", 0) + 1
+    return (f"NON SPOSTATI: l'utente ha chiesto solo {_come_dirlo(v)}, e qui ci sono tutti. Quali sono lo dice quello che c'e' scritto dentro: prima leggili (pc_file_leggi, azione «leggi», con la cartella e senza «file»: arrivano tutti insieme), "
+            "poi sposta solo quelli, ognuno col suo nome.")
+
+
+def da_spostare(stato: dict, chiesto, oggi: datetime.date | None = None) -> list[str]:
+    """I nomi dei documenti che l'utente vuole spostati per la loro scadenza. [] = non l'ha chiesto cosi', non si sa, o sono gia' in una cartella diversa da quella degli altri."""
+    oggi, sue = oggi or datetime.date.today(), stato.get("scadenze_lette") or {}
+    mosse = [t for g, t in di_quale_documento.pezzi(chiesto) if g == "sposta"] if len(sue) >= 2 else []
+    v = limite(mosse[0], oggi) if len(mosse) == 1 and not _DA_QUANTO.search(mosse[0]) else None
+    giusti = [d for d, _g in voluti(sue, v, oggi)] if v else []
+    cartella = lambda d: re.sub(r"[\\/]?[^\\/]*$", "", d).lower()  # noqa: E731
+    altri = {cartella(d) for d in sue if d not in giusti}
+    return [_corto(d) for d in giusti if cartella(d) in altri]
 
 
 def _parla_di(stato: dict, testo: str, oggi: datetime.date) -> str:

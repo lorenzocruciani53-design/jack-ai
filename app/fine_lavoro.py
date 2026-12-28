@@ -973,7 +973,9 @@ def la_verita(stato: dict, risposta: str) -> str:
     if "mai spostati" in detti:
         from . import mai_spostati
         if vero := mai_spostati.verita(stato, risposta, estranei.intera(stato), estranei.chiesto(stato)):
-            return risposta.rstrip() + "\n\n" + vero
+            risposta = risposta.rstrip() + "\n\n" + vero
+            if not mai_spostati.per_scadenza(stato, estranei.intera(stato), estranei.chiesto(stato)):
+                return risposta   # se no si va avanti: nel foglio puo' mancare anche una riga, e si dicono tutte e due (28/12/2026)
     if "mai scritti" in detti and al_posto_suo.mai_scritti(stato, risposta):
         return risposta.rstrip() + "\n\nAttenzione: questi dati non li ho ancora inseriti, li ho solo letti."
     if "spunte" in detti and (vero := spunte.verita(stato, risposta)):

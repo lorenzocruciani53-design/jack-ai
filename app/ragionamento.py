@@ -366,9 +366,10 @@ _RE_FALLITO = re.compile(
     # Risposte che vogliono dire «non fatto» anche se il servizio ha risposto (21/12/2026): prima contavano come riuscite
     # e coprivano «ho mandato», «ho salvato» detti da Jack («PC1 e' spento», «Non trovo il PC», la pausa sul PC...).
     # Col nome del computer davanti («PC1: NON FATTO: fra i programmi che partono da soli non c'e' «Teams»») passava per riuscito, e «Fatto» pure (25/12/2026).
-    r"[^\n:]{1,40}: (?:NON (?:FATTO|CAMBIATO|SCRITTO|RIUSCIT[OAIE]|MANDATO|STAMPATO|RINOMINATO|SPOSTATO|CREAT[OA]|SOSTITUITO|FINITO)|Niente di fatto|Errore)\b|"
+    r"[^\n:]{1,40}: (?:NON (?:FATTO|CAMBIATO|SCRITTO|RIUSCIT[OAIE]|MANDATO|STAMPATO|RINOMINATO|SPOSTAT[OI]|BUTTATI|CREAT[OA]|AGGIUNT[OA]|SOSTITUITO|FINITO)|Niente di fatto|Errore)\b|"
     # Le fermate dell'app: senza queste «NON SCELTO» dentro una fila contava come riuscito, e il gesto dopo premeva «Prenota»; e dopo «NON RINOMINATO» si poteva dire «rinominati» (26/12/2026).
-    r"NON (?:RINOMINATO|SPOSTATO|CREAT[OA]|AGGIUNTO|SCELTO|SOSTITUITO|INCOLLATO|FINITO|SALVAT[OA])\b|"   # «NON SALVATO ANCORA: manca la spunta», e quella scheda contava come registrata (27/12/2026)
+    # «NON SPOSTATI: l'utente ha chiesto solo quelli gia' scaduti» passava per uno spostamento fatto (28/12/2026)
+    r"NON (?:RINOMINATO|SPOSTAT[OI]|BUTTATI|CREAT[OA]|AGGIUNT[OA]|SCELTO|SOSTITUITO|INCOLLATO|FINITO|SALVAT[OA])\b|"   # «NON SALVATO ANCORA: manca la spunta», e quella scheda contava come registrata (27/12/2026)
     r"SENZA EFFETTO|FERMO AL GESTO|FERMATO|BLOCCATO|NON ACCETTATO|NON HO CAMBIATO PAGINA|NON CLICCATO|(?:INVIO )?NON PREMUTO|Quello è un campo password|NON MANDATO|NON CARICATO|NON CHIUSO|NON APERTO|NON SCRITTO|NON CERCATO|NON HO CHIUSO NIENTE|NON CAMBIATO|NON DISEGNATO|NON CONFERMATO|NON RIFATT[OA]|NON RIUSCIT[OAIE]|PAUSA:|Non trovo|Non l'ho trovat|Non fatto|Non registrato|"
     r"Nessun[ao]? (?:foto|disegno|immagine|video|mano)\b|La memoria [eè]'? piena|Codice di uscita [1-9-]|"
     r"\S+ e' spent|\(nessun risultato|Strumento non disponibile|Strumento sconosciuto|"

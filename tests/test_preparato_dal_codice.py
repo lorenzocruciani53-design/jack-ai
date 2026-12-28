@@ -426,6 +426,36 @@ _g = UR.guarda(_prev, CF.PORTONCINO, _p, 0, 6, CF.OGGI) or {}
 ver([r[1] for r in _g.get("righe", []) if "PONTELUNGO" in r[0]] == ["1.551,00"], "«Prezzo finito»: il totale, non il prezzo della sola porta", _g.get("righe"))
 ver(not (UR.guarda(_prev, CF.PORTONCINO, [["Ditta", "Prezzo della porta", "Valido fino"], *_p[1:]], 0, 6, CF.OGGI) or {}).get("storte"), "in un'altra colonna di prezzi 1.190 puo' essere giusto")
 
+# ---- «Spett.le [NOME_DITTA]»; «*» in Scaduti senza aver letto niente; i due scaduti mai spostati (AI vera, 28/12/2026)
+from app import entro_quando as EQ, mai_spostati as MS, segnaposto_pieni as SP  # noqa: E402
+_s = {"documenti_letti": {f"Documenti/Portoncino/{n}": t for n, t in CF.PREVENTIVI.items()}}
+EQ.segna(_s, CF.PORTONCINO, list(_s["documenti_letti"].items()), CF.OGGI)
+_l = {"formato": "word", "titolo": "Lettera", "sezioni": [{"titolo": "", "testo": "Spett.le [NOME_DITTA],\n[indirizzo della ditta]\naccetto il preventivo n. [NUMERO_PREVENTIVO], € [PREZZO_TOTALE], cioè [prezzo].\n[Il tuo nome]"}]}
+_f, _nota = SP.riempi(_s, _l, CF.PORTONCINO, CF.OGGI)
+ver(_f["sezioni"][0]["testo"] == "Spett.le Serramenti Pontelungo,\n[indirizzo della ditta]\naccetto il preventivo n. 2231, € 1.551,00, cioè 1.551,00 euro.\n[Il tuo nome]" and "2231" in _nota, "i dati della ditta che costa meno, fra quelle valide", _f)
+ver("Serramenti Pontelungo, 2231" in SP.riempi(_s, {**_l, "sezioni": '[{"testo": "[Nome della ditta], [numero preventivo]"}]'}, CF.PORTONCINO, CF.OGGI)[0]["sezioni"], "anche con le sezioni scritte come testo")
+for _d in (CF.PORTONCINO.replace("che fra queste costa meno", "Officina Ferro Antico"), "Fammi un modello di lettera in Word per la ditta che costa meno", "Scrivi una lettera in Word per una ditta"):
+    ver(SP.riempi(_s, _l, _d, CF.OGGI)[0] is _l, f"non si sa per chi e', o vuole un modello: {_d[-60:]}")
+_x = {**_s, "documenti_letti": {**_s["documenti_letti"], "Documenti/Portoncino/allegato.pdf": "SERRAMENTI ACQUACHIARA\nPreventivo n. 640\nValido fino al 31/03/2027"}}
+ver(SP.riempi(_x, _l, CF.PORTONCINO, CF.OGGI)[0] is _l, "di uno il prezzo non si legge: potrebbe essere lui")
+ver(SP.riempi(_s, {**_l, "formato": "excel"}, CF.PORTONCINO, CF.OGGI)[1] == "", "nei fogli no")
+_t = {"file": ["Documenti/Portoncino/*"], "cartella": "Portoncino", "in": "Portoncino/Scaduti"}
+_c = {}
+_no = [EQ.nello_spostamento(_c, CF.PORTONCINO, "sposta", _t, CF.OGGI)[2] for _ in range(3)]
+ver(_no[0].startswith("NON SPOSTATI") and "prima leggili" in _no[0] and _no[1] and not _no[2], "tutti, senza aver letto: due volte si ferma, poi non blocca piu'", _no)
+ver(not EQ.nello_spostamento({}, "Sposta tutti i file di Portoncino in Archivio", "sposta", _t, CF.OGGI)[2] and not EQ.nello_spostamento({}, CF.PORTONCINO, "sposta", {**_t, "file": ["offerta_ottobre.pdf"]}, CF.OGGI)[2], "li vuole tutti, o ne ha scelto uno: va")
+_r = "Il foglio è pronto: 5 preventivi, dal meno caro."
+_due = ["documento senza titolo.pdf", "offerta_ottobre.pdf"]
+ver(sorted(EQ.da_spostare(_s, CF.PORTONCINO, CF.OGGI)) == _due and all(n in MS.manca(dict(_s), _r, CF.PORTONCINO, CF.PORTONCINO) for n in _due) and "non ho spostato" in MS.verita(dict(_s), _r, CF.PORTONCINO, CF.PORTONCINO), "gli scaduti sono ancora li': si fa, o si dice")
+ver(not MS.manca({**_s, "mosso_dei_file": True}, _r, CF.PORTONCINO, CF.PORTONCINO) and not MS.manca(dict(_s), "I due scaduti non li ho spostati.", CF.PORTONCINO, CF.PORTONCINO) and not MS.manca(dict(_s), _r, "Quali preventivi sono scaduti?", "Quali preventivi sono scaduti?"), "si sono mossi, l'ha detto, o non l'ha chiesto: niente")
+_gia = {"scadenze_lette": {d.replace("Portoncino/", "Portoncino/Scaduti/") if d.split("/")[-1] in _due else d: g for d, g in _s["scadenze_lette"].items()}}
+ver(EQ.da_spostare(_gia, CF.PORTONCINO, CF.OGGI) == [], "erano gia' nella loro cartella")
+_src = open("app/ai_router.py", encoding="utf-8").read().split('elif nome == "crea_file":')[-1][:700]
+ver(0 < _src.find("segnaposto_pieni.riempi(") < _src.find("_ripulito_prima("), "prima si riempie, poi si guarda se ne resta qualcuno")
+
+from app import ragionamento as RG  # noqa: E402
+ver(all(RG.fallito("pc_file_cambia", p + x + " parole" * 60) for p in ("", "PC1: ") for x in ("NON SPOSTATI: l'utente", "NON BUTTATI: l'utente", "NON AGGIUNTA: questa riga")) and not RG.fallito("pc_file_cambia", "PC1: Spostati in Documenti/Scaduti: 2, controllato."), "«NON SPOSTATI» non e' uno spostamento fatto")
+
 # ---- «signora Ilaria Moro» e «signora Moro»: la stessa lettera, rifatta con un altro titolo (AI vera, 27/12/2026)
 import datetime as _dt  # noqa: E402
 

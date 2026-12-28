@@ -158,6 +158,7 @@ from . import entro_quando, ordine_chiesto  # «quelli che scadono entro il 31 m
 from . import una_riga_ognuno  # sette attestati letti, e nel foglio cinque righe
 from . import nomi_colonne  # «prezzo_finan» in cima a un foglio nuovo
 from . import copie_inutili, mai_spostati  # lo stesso file scritto sei volte; «li ho spostati», e sono ancora tutti li'
+from . import segnaposto_pieni  # i dati della ditta che costa meno, al posto di «[NOME_DITTA]»
 from . import spostare_non_buttare  # chi ha detto «spostali» non ha detto «buttali»
 from . import file_divisi  # piu' file scritti in un nome solo
 from . import lettera_mancante  # un nome copiato dai documenti con una lettera in meno
@@ -8937,7 +8938,9 @@ async def _esegui_chiamata(stato: dict, call: dict) -> None:
     elif nome == "crea_file" and str(argomenti.get("formato") or "").strip().lower() in ("testo", "txt", "text") and not _vuole_un_file(stato):
         risposta("Non ha chiesto un file: scrivi il testo nella risposta, dentro un riquadro da copiare.")
     elif nome == "crea_file":
+        argomenti, messi = segnaposto_pieni.riempi(stato, argomenti, estranei.intera(stato))   # «Spett.le [NOME_DITTA]»: quel nome l'aveva appena letto (28/12/2026)
         argomenti, tolto, no = _ripulito_prima(stato, argomenti)
+        tolto += messi
         if no := no or aperti_dall_app.mai_visti(stato) or await _prima_si_legge(stato, None, nome, argomenti):
             return risposta(no)
         if documenti.SINONIMI.get(che := str(argomenti.get("formato") or "").strip().lower().lstrip("."), che) == "excel" and (no := tabelle_scritte.colonne_storte(argomenti, len(stato.get("documenti_letti") or {}) >= 3)):

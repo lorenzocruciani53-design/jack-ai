@@ -1,0 +1,78 @@
+"""«Spett.le [NOME_DITTA], accetto il preventivo n. [NUMERO_PREVENTIVO] al prezzo di € [PREZZO_TOTALE]», e quei dati Jack li aveva appena letti (AI vera, 28/12/2026: una volta la lettera e' nata cosi',
+un'altra l'AI si e' arresa e ha chiesto i dati all'utente).
+
+Se l'utente vuole la lettera per la ditta che costa meno, si sa qual e' il documento: il nome, il numero e il prezzo li mette l'app. Il resto (firma, date, i dati di chi scrive) non lo tocca: ci pensa
+da_non_scrivere.py. Solo regole, sul server. Se il documento non e' uno solo, o il dato li' non c'e', non si tocca niente."""
+from __future__ import annotations
+
+import datetime
+import re
+
+from . import chi_costa_meno, da_non_scrivere, entro_quando, una_riga_ognuno
+from .quale_riga import liscio
+
+_CASELLA = re.compile(r"\[([^\[\]\n\"\\]{2,60})\]")
+_DI_CHI_SCRIVE = re.compile(r"\b(?:mi[ao]|tu[ao]|su[ao]|nostr[ao]|vostr[ao]|mittente|your?|my|our|firma|cliente)\b")
+_DITTA = re.compile(r"\b(?:ditta|azienda|impresa|societa|fornitore|company|supplier|firm)\b")
+_NUMERO = re.compile(r"\b(?:numero|num|n|nr|number|no)\b[^\]]*\b(?:preventivo|offerta|quote|offer)\b|\b(?:preventivo|offerta|quote|offer)\b[^\]]*\b(?:numero|num|n|nr|number|no)\b")
+_PREZZO = re.compile(r"\b(?:prezzo|importo|totale|cifra|costo|price|amount|total)\b")
+_ALTRO = re.compile(r"\b(?:indirizzo|telefono|mail|email|citta|cap|iva|data|address|phone|date|referente|persona|contatto)\b")
+_IL_SUO_NUMERO = re.compile(r"\b(?:preventivo|offerta|quote|offer)\s{1,3}(?:n(?:\.|r\.?|°|umero|o\.)?|number|#)\s{0,3}([A-Za-z0-9][\w/-]{0,14})", re.I)
+
+
+def _il_documento(stato: dict, chiesto, oggi: datetime.date) -> tuple[str, float] | None:
+    """(il testo del documento di quella che costa meno, il suo totale), fra quelli che l'utente vuole. None = non si sa."""
+    if not chi_costa_meno._la_vuole_per_lui(chiesto):
+        return None
+    sue = stato.get("scadenze_lette") or {}
+    v, _li = entro_quando.del_documento(chiesto, "lettera", oggi)
+    buoni = {d for d, _g in entro_quando.voluti(sue, v, oggi)} if v and len(sue) >= 2 else set(sue)
+    carte = [(t, una_riga_ognuno._carta(d, t, oggi)) for d, t in una_riga_ognuno._letti(stato) if d in buoni]
+    prezzi = sorted(((max(c["campi"]["totale",]["numeri"]), t) for t, c in carte if ("totale",) in c["campi"]), key=lambda x: x[0])
+    if len(prezzi) < 2 or len(prezzi) < len(carte) or prezzi[0][0] == prezzi[1][0]:   # di uno il prezzo non si legge: potrebbe essere lui
+        return None
+    return prezzi[0][1], prezzi[0][0]
+
+
+def _coi_punti(n: float) -> str:
+    return f"{n:,.2f}".translate({44: 46, 46: 44})
+
+
+def riempi(stato: dict, argomenti: dict, chiesto, oggi: datetime.date | None = None) -> tuple[dict, str]:
+    """(gli argomenti coi dati veri al posto dei segnaposto, la nota per Jack)."""
+    if not isinstance(argomenti, dict) or str(argomenti.get("formato") or "").strip().lower().lstrip(".") not in entro_quando._TESTO \
+            or not any(k in argomenti and _CASELLA.search(str(argomenti[k])) for k in ("sezioni", "testo", "contenuto")) or da_non_scrivere._UN_MODELLO.search(str(chiesto or "")):
+        return argomenti, ""
+    if not (suo := _il_documento(stato, chiesto, oggi or datetime.date.today())):
+        return argomenti, ""
+    testo, prezzo = suo
+    prima = next((" ".join(r.split()) for r in testo.splitlines() if r.strip()), "")
+    nome = (prima.title() if prima.isupper() else prima) if re.fullmatch(r"[^\W\d_][^\d\"\\:;]{3,60}", prima) and len(prima.split()) <= 7 else ""
+    numeri = {m[1] for m in _IL_SUO_NUMERO.finditer(testo[:6000]) if re.search(r"\d", m[1])}
+    messi = []
+
+    def uno(m: re.Match) -> str:
+        che = liscio(m[1]).replace("_", " ")
+        if _DI_CHI_SCRIVE.search(che) or _ALTRO.search(che):
+            return m[0]
+        if _NUMERO.search(che):
+            v = next(iter(numeri)) if len(numeri) == 1 else ""
+        elif _PREZZO.search(che):
+            intorno = m.string[max(0, m.start() - 6):m.start()] + m.string[m.end():m.end() + 7]
+            v = _coi_punti(prezzo) + ("" if re.search(r"€|euro", intorno, re.I) else " euro")
+        else:
+            v = nome if _DITTA.search(che) else ""
+        if v:
+            messi.append(v)
+        return v or m[0]
+
+    def giu(x, quanto: int = 0):
+        if isinstance(x, str):
+            return _CASELLA.sub(uno, x)
+        if quanto > 8:
+            return x
+        return {k: giu(v, quanto + 1) for k, v in x.items()} if isinstance(x, dict) else [giu(v, quanto + 1) for v in x] if isinstance(x, list) else x
+    nuovi = {k: giu(v) if k in ("sezioni", "testo", "contenuto") else v for k, v in argomenti.items()}
+    if not messi:
+        return argomenti, ""
+    return nuovi, f" (Al posto dei segnaposto ho messo i dati del documento di quella che costa meno: {', '.join(f'«{v}»' for v in dict.fromkeys(messi))}.)"
