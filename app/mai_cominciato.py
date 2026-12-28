@@ -206,7 +206,7 @@ def nota(stato: dict, risposta, solo_col_passo: bool = False) -> str:
     permesso = _chiede_il_permesso(stato, risposta)
     if not permesso and risposta.rstrip("»”\")*_ ").endswith("?") or not (niente_cambiato(stato) or permesso and _mai_toccato_niente(stato)):
         return ""
-    chiesto = estranei.chiesto(stato)
+    chiesto = estranei.detto_da_lui(stato)   # non i racconti di Jack: «ho cliccato su Prenota», nella risposta di prima, tornava come cosa chiesta dall'utente (28/12/2026)
     if not (frase := vuole(chiesto)) or not permesso and (_LO_DICE.search(risposta) and not _promette(risposta) or controllo_finale.ammette(risposta)) or _consegna(stato, risposta):
         return ""
     trovato = passo(stato, risposta)

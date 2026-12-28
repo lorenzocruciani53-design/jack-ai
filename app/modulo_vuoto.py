@@ -122,7 +122,8 @@ def a_lui(stato: dict, risposta) -> str:
     """Il modulo lo lascia riempire all'utente, che gliel'ha chiesto. "" = va bene."""
     if not isinstance(risposta, str) or not stato.get("pagine_link") or any(stato.get(k) for k in ("mandato_davvero", "moduli_spediti", "rifiutato", "senza_conferma", "detto_no", "schermo_fermato")) or _gia_premuto(stato):
         return ""
-    chiesto, testo = liscio(str(estranei.intera(stato) or "")[:6000]).replace("’", "'"), liscio(risposta[:12_000]).replace("’", "'")
+    # «Como», risposto a «di quale città?»: la prenotazione l'aveva nominata Jack («ho cliccato su Prenota»), non lui. Un'AI vera si e' vista dire di riempire il modulo della newsletter (28/12/2026).
+    chiesto, testo = liscio(str(stato.get("richiesta_intera") or estranei.detto_da_lui(stato) or "")[:6000]).replace("’", "'"), liscio(risposta[:12_000]).replace("’", "'")
     if not _L_HA_CHIESTO.search(chiesto) or _COME.search(chiesto) or not (_TOCCA_A_LUI.search(testo) or _CHIEDE_SE_FARLO.search(testo) or not stato.get("scritto_nei_siti") and not _NON_SI_PUO.search(testo)):
         return ""
     from . import ultimo_clic

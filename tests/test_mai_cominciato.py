@@ -103,6 +103,28 @@ for t in ("Ho letto la scheda. Ora aprirò l'elenco dei soci.", "Trovata. Adesso
 for t in ("Fatto: domani alle 9 ti ricorderò la visita.", "Ho spostato le foto. La prossima volta userò lo stesso nome.", "Quando arriva la risposta lo aprirò io.", "L'appuntamento sarà giovedì alle 16.", "Se vuoi, aprirò anche l'altro file.",
           "Ho aggiunto Rosa: riceverà la tessera a casa.", "I'll let you know when it arrives.", "Il corso comincerà il 12 e finirà a marzo.", "Il volo passerà per Roma.", "Mario proverà il costume sabato.", "Domani pioverà."):
     ver(not M._promette(t), f"non annuncia: «{t}»", M._promette(t))
+# «Como», risposto a Jack: quello che aveva raccontato lui («ho cliccato su Prenota») non l'ha chiesto l'utente (28/12/2026, con un'AI vera: si e' vista dire di riempire il modulo della newsletter)
+from app import estranei, modulo_vuoto as MV  # noqa: E402
+
+FILM = "guidami a vedere che film danno stasera su cinemaverdolini.test"
+RACCONTO = ("I film in programmazione stasera sono:\n- Il faro\n- La volpe blu\n\nGli orari di proiezione specifici per ogni cinema li trovi sulla pagina del sito (ho cliccato su \"Prenota\" e attendendo che si carichi; ancora non ho gli orari esatti "
+            "per stasera).\n\nPosso provare ad andare più a fondo nella pagina di prenotazione per trovare gli orari dettagliati. Vuoi che continui?")
+PAGINA = {"da": "", "campi": [("campo di testo", "Email")], "voci": {1: {"t": "link", "n": "Como"}, 2: {"t": "pulsante", "n": "ISCRIVITI"}}}
+
+
+def dopo(detto, prima=(("user", FILM), ("assistant", RACCONTO))):
+    return {"user_message": detto, "chiesto": detto, "detti_prima": list(prima), "sul_pc": True, "fatti_pc": [("pc_browser_elementi", {"mano": 1}, "Browser di Jack, mano 1: «Cinema Verdolini»")], "pagine_link": {("browser", "", "1"): {"https://www.cinemaverdolini.test/": dict(PAGINA)}},
+            "elenco_davanti": ("browser", "", "1"), "elenchi_pc": {("browser", "", "1"): {1: ("link", "Como", ""), 2: ("pulsante", "ISCRIVITI", "")}}, "dove_pc": {("browser", "", "1"): "https://www.cinemaverdolini.test/"}}
+
+
+NON_VA = "Non sono ancora riuscito a trovare gli orari di stasera al cinema di Como: il sito è rimasto sulla home. Vuoi che provi un'altra strada?"
+ver(MV.a_lui(dopo("Como"), NON_VA) == "", "«Como»: nessuno gli dice di riempire il modulo della newsletter", MV.a_lui(dopo("Como"), NON_VA)[:200])
+ver(M.nota(dopo("Como"), "Nella pagina c'è l'elenco delle sale.") == "", "…e «ho cliccato su Prenota» non diventa una cosa chiesta da lui", M.nota(dopo("Como"), "Nella pagina c'è l'elenco delle sale.")[:260])
+ISCRIVE = [("user", "iscrivimi alla newsletter del cinema Verdolini, la mia email è verdolini@example.com"), ("assistant", "Ho trovato la pagina. Vuoi che proceda?")]
+ver("modulo" in MV.a_lui(dopo("sì", ISCRIVE), "Per iscriverti devi compilare il modulo con la tua email e premere ISCRIVITI."), "chi l'ha chiesto davvero, e poi dice «sì», ha chi glielo riempie")
+OFFRE = [("user", "che corsi ci sono alla piscina Verdolini?"), ("assistant", "C'è il corso di nuoto, il lunedì alle 18. Vuoi che ti iscriva e compili io il modulo?")]
+ver("compili io il modulo" in estranei.detto_da_lui(dopo("sì", OFFRE)), "la domanda di Jack a cui dice «sì» resta")
+
 # qualunque cosa arrivi, e testi enormi
 for x in (None, 5, "", [], {}):
     M.vuole(x), M.nota({}, x), M.verita({}, x), M.annuncera({}, x), M.passo({}, x)
