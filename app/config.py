@@ -155,6 +155,12 @@ SERVER_PUBBLICO = (bool(SUPABASE_URL or os.environ.get("RENDER_EXTERNAL_URL"))
 if SERVER_PUBBLICO and not SECRET_KEY:
     # Senza SECRET_KEY alcune firme userebbero chiavi scritte nel codice (pubblico su GitHub): meglio non partire.
     raise RuntimeError("SECRET_KEY non impostata: su Render aggiungila in Environment (una stringa casuale lunga).")
+if not SERVER_PUBBLICO and (SUPABASE_URL or os.environ.get("R2_SECRET_ACCESS_KEY") or os.environ.get("CLOUDFLARE_API_TOKEN")):
+    # Le protezioni contro gli indirizzi interni (SSRF) sui link letti e sui connettori si accendono solo quando
+    # SERVER_PUBBLICO e' vero. Se una macchina gira in modalita' personale (JACK_PERSONALE) ma ha le chiavi del cloud
+    # (database, R2) sono spente: e' un rischio, quindi lo si grida all'avvio invece di lasciarlo passare in silenzio.
+    print("[avvio] ATTENZIONE: modalita' personale con chiavi del cloud presenti. Le difese contro gli indirizzi "
+          "interni (SSRF) sono attive solo sul server pubblico: qui sono spente.", flush=True)
 
 RESEND_API_KEY = os.environ.get("RESEND_API_KEY", "")
 RESEND_FROM_EMAIL = os.environ.get("RESEND_FROM_EMAIL", "Jack <onboarding@resend.dev>")

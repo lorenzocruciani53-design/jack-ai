@@ -52,6 +52,9 @@ def _ip_consentito(ip_str: str) -> bool:
     return not (
         ip.is_private or ip.is_loopback or ip.is_link_local
         or ip.is_multicast or ip.is_reserved or ip.is_unspecified
+        # "non globale" prende anche quello che i flag qui sopra non nominano, come 100.64.0.0/10 (CGNAT): un
+        # indirizzo che non e' della rete pubblica non si raggiunge. getattr(..., True): se un giorno manca, non blocca di piu'.
+        or not getattr(ip, "is_global", True)
     )
 
 

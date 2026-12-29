@@ -71,12 +71,13 @@ def _nuovo_nome(nome: str, username: str, id: str, fino: float) -> str:
     """«Trattoria Verdolini» -> trattoria-verdolini, o trattoria-verdolini-2 se c'e' gia'. Lo prenota nella stessa scrittura."""
     base = re.sub(r"[^a-z0-9]+", "-", unicodedata.normalize("NFKD", nome).encode("ascii", "ignore").decode().lower()).strip("-")[:40].strip("-")
     if len(base) < 3 or base in _RISERVATI:
-        base = f"sito-{secrets.token_hex(3)}"
+        # Nome troppo corto o riservato: un indirizzo tutto casuale. 6 byte (48 bit) invece di 3: non si trova a tentativi.
+        base = f"sito-{secrets.token_hex(6)}"
     scelto = [""]
 
     def dentro(dati: dict) -> None:
         insieme = dict(dati.get("_siti") or {})
-        scelto[0] = next(s for s in (base, *(f"{base}-{n}" for n in range(2, 50)), f"{base}-{secrets.token_hex(4)}") if s not in insieme)
+        scelto[0] = next(s for s in (base, *(f"{base}-{n}" for n in range(2, 50)), f"{base}-{secrets.token_hex(6)}") if s not in insieme)
         insieme[scelto[0]] = {"u": username, "o": id, "n": nome[:60], "da": int(time.time()), "fino": int(fino), "acceso": True}
         dati["_siti"] = insieme
     preferenze.aggiorna_interni(INDICE, dentro)

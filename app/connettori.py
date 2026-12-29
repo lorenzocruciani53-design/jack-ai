@@ -369,7 +369,7 @@ def _ip_non_pubblico(testo: str) -> bool:
     if getattr(ip, "ipv4_mapped", None):
         ip = ip.ipv4_mapped
     return (ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_reserved or ip.is_multicast
-            or ip.is_unspecified)
+            or ip.is_unspecified or not getattr(ip, "is_global", True))  # "non globale": anche 100.64.0.0/10 (CGNAT)
 
 
 def _indirizzo_pubblico(nome: str, porta: int) -> str:
