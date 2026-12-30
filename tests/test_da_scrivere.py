@@ -118,6 +118,13 @@ ok("un biglietto affettuoso non si accorcia", not non_detto.richiesta("messaggio
 v = non_detto.scegli("preventivo per tre stanze, 850 euro", "```testo\nPreventivo per tre stanze.\nTotale finale: 850 euro tutto compreso.\n```", "1: 850 euro.\n2: 850 euro.")
 ok("la voce del preventivo resta", "Totale finale:" in v)
 
+for t in ("manda un messaggio alla maestra che Tommaso oggi non viene, ha la febbre", "scrivi a Marco che ci vediamo alle otto", "manda una mail al commercialista per chiedere quando scade la rata", "rispondi a mia cugina che sabato non ci sono"):
+    ok(f"a qualcuno: {t[:30]}", da_scrivere.a_qualcuno(campi._piatto(t)))
+for t in ("scrivi latte e uova nella lista della spesa", "manda a letto i bambini presto conviene?", "scrivi sul calendario che martedì ho il dentista", "ricordami di scrivere a Marco che ci vediamo alle otto", "scrivi una funzione che somma due numeri", "manda a capo il testo che va fuori dalla cella"):
+    ok(f"non a qualcuno: {t[:30]}", not da_scrivere.a_qualcuno(campi._piatto(t)))
+scambiate = [t for t in frasi if da_scrivere.a_qualcuno(campi._piatto(t))]
+ok(f"le domande delle schede non sono messaggi ({len(scambiate)})", len(scambiate) < 40)
+
 inizio = time.perf_counter()
 for brutto in ("mail " * 5000, "«" * 5000, "a. " * 3000, "- 1 (" * 3000, "1.111" * 3000, "un messaggio per " * 1000):
     da_scrivere.vuole_un_testo(campi._piatto(brutto))
@@ -125,6 +132,8 @@ for brutto in ("mail " * 5000, "«" * 5000, "a. " * 3000, "- 1 (" * 3000, "1.111
     non_detto.senza_numeri_nuovi("ciao 12", brutto)
     non_detto._senza_mestiere("lavoro", brutto + " ho imparato" * 500, "")
     formato._se_sbaglia(brutto)
+    da_scrivere.a_qualcuno(brutto)
+    da_scrivere.a_qualcuno("scrivi a " + brutto)
     non_detto.a_posto("dal 9 gennaio", brutto + " 9 e 10 gennaio" * 500, "", OGGI)
     non_detto._senza_aggiunte_care("annuncio lavoro", brutto, "")
 durata = time.perf_counter() - inizio
