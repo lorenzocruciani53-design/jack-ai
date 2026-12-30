@@ -184,9 +184,40 @@ trova su whatsapp il numero dell'idraulico di Nuoro
 guarda su wa a che ora apre la palestra di Verdolini
 su watsapp Verdolini a che ora ha detto che parte il volo per Olbia?
 su wathsapp cosa dice Verdolini dei prezzi del traghetto per Olbia
-a che ora si gioca domani? lo hanno scritto nel gruppo""".splitlines()
+a che ora si gioca domani? lo hanno scritto nel gruppo
+c'è scritto nella mail, a che ora parte il volo?
+me l'ha scritto Fulvio su whatsapp, a che ora ci vediamo domani?
+l'ho segnato nel calendario, quando scade la patente?
+quando comincia il corso? sta nella circolare""".splitlines()
 chk("quello che si scrivono le persone non si cerca mai sul web, nemmeno dopo un «non lo so»",
     not (si := [(f, r) for f in PRIVATE if (r := cerca(f) or D.ricerca_di_riserva(f) or (D.domanda_da_cercare(f) and "domanda"))]), si)
+# «Quanto peso?»: lo sa lui. Dopo un «non lo so» la domanda andava al motore cosi' com'era (30/12/2026)
+DI_SE = """come sto?
+quanto peso?
+quando sono nato?
+quando sono nata
+dove abito?
+dove lavoro?
+come mi chiamo?
+che lavoro faccio?
+ti ricordi dove abito?
+sai come mi chiamo?
+quando compio gli anni?
+che età ho?
+di che segno sono?
+quanto sono alto?
+quanto dormo?
+quanto spendo?""".splitlines()
+chk("quello che sa solo lui non si cerca, nemmeno dopo un «non lo so»", not (si := [(f, r) for f in DI_SE if (r := cerca(f) or D.ricerca_di_riserva(f) or (D.domanda_da_cercare(f) and "domanda"))]), si)
+DEL_MONDO = """dove sono gli Uffizi?
+quando sono nati i Beatles?
+quanto pesa un elefante?
+quanto spendo di bollo per una Panda?
+come si chiama il sindaco di Bari?
+dove vivono i panda?
+come sto registrando una srl, quanto costa il notaio?
+quanto dorme un gatto?""".splitlines()
+chk("e le domande che gli somigliano, sul mondo, si cercano", not (no := [f for f in DEL_MONDO if D.cose_sue(f) or not D.domanda_da_cercare(f)]), no)
 chk("un libro o una canzone famosa invece si' (se l'AI non lo sa)", all(D.ricerca_di_riserva(f) for f in ("Chi ha scritto I Malavoglia?", "chi ha scritto La coscienza di Zeno?", "Chi canta Albachiara?")))
 
 # ---------------------------------------------------------------- con quali parole
@@ -215,7 +246,16 @@ for dette, attesa in ((("A che ora apre la biblioteca di Montelupo il sabato?", 
                       (("chi è l'allenatore della Juve?", "e del Milan?"), "chi è l'allenatore del Milan"),
                       (("quanto costa il biglietto della Pinacoteca di Brera?", "e quella di Bologna?"), "quanto costa il biglietto della Pinacoteca di Bologna"),
                       (("quanto costa il biglietto della Pinacoteca di Brera?", "e del Museo Egizio?"), "quanto costa il biglietto del Museo Egizio"),
-                      (("a che ora chiude la Pinacoteca di Brera?", "e gli Uffizi?"), "a che ora chiude la Pinacoteca di Brera gli Uffizi"),
+                      (("a che ora chiude la Pinacoteca di Brera?", "e gli Uffizi?"), "a che ora chiude gli Uffizi"),
+                      (("quando gioca il Bologna?", "e la Juve?"), "quando gioca la Juve 2026"),
+                      (("quanto costa un volo da Bologna a Parigi a febbraio?", "e per Londra?"), "quanto costa un volo da Bologna a Londra a febbraio"),
+                      (("quanto costa un volo da Bologna a Parigi a febbraio?", "e per Londra?", "e a marzo?"), "quanto costa un volo da Bologna a Londra a marzo"),
+                      (("quanto costa un hotel a Rimini ad agosto?", "e a luglio?"), "quanto costa un hotel a Rimini a luglio"),
+                      (("quanto costa un hotel a Rimini a luglio?", "e ad agosto?"), "quanto costa un hotel a Rimini ad agosto"),
+                      (("che film danno stasera a Pescara?", "e domani?"), "che film danno 23 dicembre 2026 a Pescara"),
+                      (("che film danno stasera a Pescara?", "e domani?", "e a Chieti?"), "che film danno 23 dicembre 2026 a Chieti"),
+                      (("C'è sciopero dei mezzi domani a Genova?", "e sabato?"), "C'è sciopero dei mezzi 26 dicembre 2026 a Genova"),
+                      (("C'è sciopero dei mezzi domani a Genova?", "e dopodomani?"), "C'è sciopero dei mezzi 24 dicembre 2026 a Genova"),
                       (("Chi ha vinto lo Zecchino d'Oro nel 2010?", "e nel 2011?"), "Chi ha vinto lo Zecchino d'Oro nel 2011"),
                       (("Chi ha vinto lo Zecchino d'Oro nel 2010?", "e Topo Gigio?"), "Chi ha vinto lo Zecchino d'Oro nel 2010 Topo Gigio"),
                       (("che mercatini ci sono a Forte dei Marmi?", "e a Viareggio?"), "che mercatini ci sono a Viareggio"),
@@ -292,19 +332,21 @@ class Motore:
     def __init__(self, **k): self.k = k
     def text(self, q, **k):
         Motore.chiesti.append({**self.k, **k})
-        return [] if k.get("timelimit") else [{"title": "A", "href": "https://a.example/1", "body": "x"}, {"title": "B", "href": "https://duckduckgo.com/y.js?ad_domain=b", "body": "pubblicita'"}]
+        return [] if k.get("timelimit") else [{"title": q, "href": "https://a.example/1", "body": "x"}, {"title": "B", "href": "https://duckduckgo.com/y.js?ad_domain=b", "body": "pubblicita'"}]
+S._PAUSA = 0   # fra una richiesta e l'altra non si aspetta: i motori sono finti
 vero, S.DDGS = S.DDGS, Motore
 r = S.risultati_subito("ultime notizie", 10, recenti=True)
-chk("prima la settimana, poi tutto; senza pubblicita' e senza enciclopedie", [x["url"] for x in r] == ["https://a.example/1"] and [c["timelimit"] for c in Motore.chiesti] == ["w", "w", None]
-    and "wikipedia" not in Motore.chiesti[0]["backend"] and Motore.chiesti[0]["timeout"] <= 6, (r, Motore.chiesti))
+chk("prima la settimana, poi tutto; senza pubblicita' e senza enciclopedie", [x["url"] for x in r] == ["https://a.example/1"] and [c["timelimit"] for c in Motore.chiesti] == sorted((c["timelimit"] for c in Motore.chiesti), key=lambda x: x is None)
+    and {c["timelimit"] for c in Motore.chiesti} == {"w", None} and not any("wikipedia" in c["backend"] or "," in c["backend"] or c["timeout"] > 6 for c in Motore.chiesti), (r, Motore.chiesti))
 class Capriccioso(Motore):
     def text(self, q, **k):
+        if k["backend"] != "yahoo": raise RuntimeError("No results found.")
         Motore.chiesti.append(k)
         if len(Motore.chiesti) == 1: raise RuntimeError("No results found.")
-        return [{"title": "A", "href": "https://a.example/1", "body": "x"}] if len(Motore.chiesti) > 2 else []
+        return [{"title": q, "href": "https://a.example/1", "body": "x"}] if len(Motore.chiesti) > 2 else []
 S.DDGS = Capriccioso; Motore.chiesti = []
 r = S.risultati_subito("sindaco di Lucca", 10)
-chk("il motore dice «niente» per capriccio: glielo si richiede, al massimo tre volte", len(r) == 1 and len(Motore.chiesti) == 3, (r, Motore.chiesti))
+chk("il motore dice «niente» per capriccio: glielo si richiede", len(r) == 1 and len(Motore.chiesti) == 3, (r, Motore.chiesti))
 S.DDGS = vero
 
 # ---------------------------------------------------------------- dentro la risposta di Jack
@@ -420,6 +462,73 @@ for f, in_piu in (("che dice l'ordinanza sui botti a Vallerosa?", ""), ("ad Arez
 for f in ("si può fare il barbecue in balcone?", "a casa si può tenere la stufa a pellet?", "a Natale si possono sparare i botti?", "domani voglio fare la grigliata a Pisa, che dici si può?", "da Marco si può fare il barbecue?",
           "mio zio può accendere il camino a legna a Vallerosa?"):
     chk(f"senza un comune, o se parla dei suoi, no: {f}", D.cosa_cercare(f, [], ORA) is None, D.cosa_cercare(f, [], ORA))
+
+# ======== quando si cerca da soli, e quando no (30/12/2026)
+# Prima dell'AI non si cerca per chi si accusa di una violenza, per chi chiede le parole per qualcuno, per i suoi impegni: e nemmeno dopo un «non lo so».
+FINE = datetime(2026, 12, 30, 18, 0)
+for f in ("ho tirato un pugno a un collega, posso essere licenziato?", "ho investito un ciclista e sono scappato, che pena si rischia?", "l'ho spinta e si è fatta male, rischio qualcosa?", "ho strattonato la mia ragazza e adesso ha un livido, cosa rischio?", "HO TIRATO UN PUGNO A MIO FRATELLO CHE FACCIO",
+          "mio padre ha un tumore, come lo dico ai bambini?", "come faccio a dirglielo senza ferirlo?", "come chiedo l'aumento al capo?", "a che ora ho il dentista domani?", "a che ora esce mio figlio da scuola?", "quando mi arriva il pacco di Amazon?", "a che ora viene l'idraulico domani?", "in che aula ho lezione domani"):
+    chk(f"non si cerca da soli: {f}", D.cosa_cercare(f, [], FINE) is None and not D.domanda_da_cercare(f) and D.ricerca_di_riserva(f, [], FINE) is None, (D.cosa_cercare(f, [], FINE), D.ricerca_di_riserva(f, [], FINE)))
+
+# Dettate tutte d'un fiato, senza una virgola: si cerca la domanda, e quello che ha raccontato resta a casa. (la frase, che cosa cerca, che cosa non deve uscire)
+for f, si, no in (("ho perso il lavoro che bandi ci sono in Puglia", "bandi", "perso"), ("io abito a Nardò dimmi un po' dove butto il frigo vecchio", "frigo", "io abito"), ("ho il ginocchio gonfio che ortopedico c'è a Lecce", "ortopedico", "ho il"), ("HO IL GINOCCHIO GONFIO CHE ORTOPEDICO C'È A LECCE", "ortopedico", "ho il"),
+                  ("mia figlia vuole fare danza che scuole ci sono a Taranto", "scuole", "mia figlia"), ("sono sieropositivo che ristoranti ci sono a Lecce", "ristoranti", "sieropositivo"), ("ho comprato una stufa a pellet che incentivi ci sono", "incentivi", "ho comprato"), ("siamo a Matera dove si mangia bene", "Matera", "siamo")):
+    r = R._solo_l_argomento(D.ricerca_di_riserva(f, [], FINE), f, [])   # come la fa l'app
+    chk(f"dettata senza virgole: {f}", r is not None and si.lower() in r.testo.lower() and no.lower() not in r.testo.lower(), r)
+for f in ("vorrei sapere dove si fa la carta d'identità", "non so dove si butta il frigo", "ho un amico che mi ha detto di guardare", "sono sicuro che i negozi ci sono", "quanto costa il biglietto che compro online", "ho mal di testa quando mi alzo", "sono andato nel posto dove si mangia bene", "sono a Lecce, che farmacie ci sono?"):
+    chk(f"questa non si divide: {f}", D.con_la_virgola(f) == f, D.con_la_virgola(f))
+
+# «Quanto pago di autostrada da Bologna a Milano?»: una tariffa uguale per tutti si cerca subito. L'affitto, la luce, quello che gli hanno chiesto e i conti li sa lui.
+for f in ("quanto pago di autostrada da Bologna a Milano con la macchina?", "QUANTO PAGO DI AUTOSTRADA DA BOLOGNA A MILANO", "quanto pago di pedaggio da Lecce a Roma", "quanto devo pagare per il traghetto Otranto Valona?", "quanto paghiamo di autostrada in quattro da Bari a Napoli?", "quanto pago un biglietto per gli Uffizi?",
+          "quanto pago il pullman da Lecce a Napoli", "quanto si paga il parcheggio a Otranto?", "quanto mi costa il traghetto per la Sardegna?", "quanto pago di bollo per una Panda?", "quanto pago di canone rai?"):
+    chk(f"una tariffa si cerca subito: {f}", D.cosa_cercare(f, [], FINE) is not None)
+chk("e il bollo tiene l'anno", "2026" in D.cosa_cercare("quanto pago di bollo per una Panda?", [], FINE).testo, D.cosa_cercare("quanto pago di bollo per una Panda?", [], FINE))
+for f in ("quanto pago di affitto?", "quanto pago l'affitto", "quanto pago di mutuo?", "quanto pago di luce al mese?", "quanto spendo al mese?", "quanto pago la palestra?", "quanto ho pagato a ottobre?", "quanto mi è costato il dentista?", "quanto mi hanno fatto pagare il dentista?", "quanto devo dare a Verdolini?",
+          "quanto devo pagare a Verdolini?", "quanto devo pagare questa bolletta?", "quanto paghiamo in tutto?", "quanto pago al mese se 1200 euro li divido in 4 rate?", "quanto paghiamo a testa se il conto è 84 euro e siamo in 6?"):
+    chk(f"lo sa lui, o e' un conto: {f}", D.cosa_cercare(f, [], FINE) is None and not D.domanda_da_cercare(f), D.cosa_cercare(f, [], FINE))
+for f in ("quanto pago di affitto a Milano per un bilocale?", "quanto pago un idraulico a Lecce?", "quanto pago di luce con un condizionatore acceso 8 ore?", "quanto spendo di benzina da Lecce a Bari?"):
+    chk(f"si può cercare, se l'AI non lo sa: {f}", D.domanda_da_cercare(f))
+
+# «Il 28» e' un autobus, i crediti della laurea non sono quelli di Jack, e la borsa del freddo non e' la Borsa.
+for si, f in ((1, "ogni quanto passa il 28 a Lecce?"), (1, "ogni quanto passa il tram 14 a Milano?"), (1, "quanti crediti servono per la laurea triennale?"), (1, "come funziona la patente a crediti nei cantieri?"), (1, "un picchio mi buca la casetta di legno, che repellente compro?"), (1, "che pena c'è per l'abuso d'ufficio oggi?"),
+              (1, "l'abuso di alcol che danni fa al fegato?"), (1, "come funziona la borsa del freddo per i vaccini?"), (1, "quanto è finita Lecce Bari?"), (1, "chi c'è stasera da Verdolini?"), (1, "qual è il codice sconto di Verdolini?"), (1, "dov'è l'autovelox sulla Lecce Bari?"), (1, "i negozi sono aperti il lunedì dell'Angelo?"), (1, "quando cade il venerdì santo?"),
+              (0, "quanti crediti ho?"), (0, "quanto costano i crediti?"), (0, "come va la borsa oggi?"), (0, "la borsa è aperta domani?"), (0, "se spendo 5 euro ogni giorno quanto spendo?"), (0, "chi c'è stasera da me?")):
+    chk(f"{'si cerca' if si else 'non si cerca'}: {f}", D.domanda_da_cercare(f) == bool(si))
+
+# Il 30 dicembre «quando…?» guarda gia' all'anno dopo; quello che e' gia' stato, e le feste di questi giorni, no.
+def anno(f, quando):
+    return D._anno(D._piatto(f), quando)
+
+
+for quando, vuole, frasi in ((FINE, 2027, ("quando comincia il Giro d'Italia?", "quando finisce la scuola in Puglia?", "quando cambia l'ora?", "quando è la notte della Taranta?", "quando cade il mercoledì delle ceneri?", "quando esce il bando per il servizio civile?", "quando c'è il prossimo concorso per infermieri a Bari?", "quando si vota?")),
+                             (FINE, 2026, ("che cosa è successo nel 2026?", "quando è successo il terremoto?", "quando è uscito il nuovo telefono?", "quando è stato il Giro d'Italia?", "quando è il concerto di Capodanno a Lecce?", "quando arriva la tredicesima?", "cosa danno in tv stasera?", "quando fanno i mercatini di Natale a Lecce?")),
+                             (ORA, 2027, ("quando comincia il Giro d'Italia?", "quando cambia l'ora?")), (ORA, 2026, ("quando gioca il Lecce", "entro quando si paga il canone rai")), (datetime(2026, 4, 2, 18, 0), 2026, ("quando comincia il Giro d'Italia?", "quando esce il bando?", "quando finisce la scuola?"))):
+    for f in frasi:
+        chk(f"l'anno giusto, il {quando:%d/%m}: {f}", anno(f, quando) == vuole or "2026" in f and vuole == 2026 and anno(f, quando) in (None, 2026), anno(f, quando))
+
+# «Se è pulito nella carta, se è unto nell'umido. Controlla il sito del tuo comune»: la risposta c'e', e il consiglio in fondo non e' un «non lo so».
+for t in ("Se è pulito nella carta, se è unto nell'umido. Le regole cambiano da comune a comune: controlla il sito del tuo.", "Nei contenitori che trovi nei supermercati e dai tabaccai, mai nell'indifferenziato. Per l'isola ecologica più vicina guarda il sito del tuo comune.",
+          "Sì: i cani piccoli nel trasportino viaggiano gratis, quelli grandi con guinzaglio e museruola pagano un biglietto ridotto. Controlla le regole sul sito della compagnia prima di partire.", "Il biglietto intero costa 18 euro, e domenica è aperto dalle 9 alle 18:30. Per gli orari dei festivi controlla sul sito ufficiale.",
+          "Scegline uno che si occupa proprio della tua materia, chiedi un preventivo scritto e controlla che sia iscritto all'albo sul sito dell'Ordine."):
+    chk("la risposta c'era: " + t[:50], not D.rinuncia(t))
+for t in ("Controlla sul sito ufficiale.", "Ti consiglio di controllare sul sito ufficiale.", "Gli orari cambiano spesso: controlla sul sito ufficiale.", "Dipende dalla compagnia: controlla sul sito ufficiale.", "Ogni comune ha le sue regole sulla raccolta differenziata: controlla sul sito del tuo.",
+          "Il museo è bellissimo e merita proprio una visita con calma. Per gli orari controlla il sito ufficiale.", "Ci hanno bloccato l'accesso, quindi non ho potuto leggere il programma. Posso cercare su Google."):
+    chk("questa invece si arrende: " + t[:50], D.rinuncia(t))
+
+# Un contratto incollato: 200.000 caratteri, e il server restava fermo quindici secondi a ogni messaggio.
+FRASE = "Il locatore può verificare lo stato dei locali e controllare gli impianti con preavviso di dieci giorni. Le parti possono ricercare una soluzione e guardare insieme i documenti allegati. "
+LUNGO = (FRASE * 1200)[:200_000]
+for f, vuole in ((f"Riassumi questo contratto e dimmi quanto preavviso serve: {LUNGO}", False), (f"Cerca su internet se questo contratto è valido: {LUNGO}", True), (f"{LUNGO}\n\nCerca online quanto costa registrarlo", True), ("cerca " * 34_000, False), ("search " * 29_000, False)):
+    t0 = time.process_time(); r = D.lo_chiede_lui(f); t0 = time.process_time() - t0
+    chk(f"testo lungo in un attimo: {f[:44]}…{f[-24:]!r}", r == vuole and t0 < .2, (r, round(t0, 2)))
+for f, vuole in (("cerca su internet quanto costa", True), ("guarda un po' online se c'è", True), ("cerca informazioni sul castello di Otranto", True), ("search the web for it", True), ("cerca nella mia posta", False), ("quanto costa?", False)):
+    chk(f"le frasi di tutti i giorni come prima: {f}", D.lo_chiede_lui(f) == vuole)
+# «A che punto sono le altre chat?»: sono le sue chat con Jack (altre_chat.py), non una cosa da cercare. I chatbot e le chat di altri programmi si'.
+for f in ("a che punto sono le altre chat?", "la chat Ricette ha finito?", "cosa ha detto la chat Vacanze?", "quali chat sono ancora in corso?", "nella chat Vacanze a che ora era il volo?", "quanto costava l'albergo nelle altre conversazioni?", "what did my other chats find?"):
+    chk(f"le altre chat non si cercano sul web: {f}", D.cosa_cercare(f) is None and not D.domanda_da_cercare(f), D.cosa_cercare(f))
+for f in ("qual è la chat più usata in Italia?", "quanto costa la chat gpt plus?", "come funziona la chat di Telegram?", "quali sono le migliori app di chat?"):
+    chk(f"ma queste non sono le sue: {f}", not D.sta_nelle_sue_cose(f))
+# ======== fin qui
 
 print("\nTUTTO OK" if ok else "\nCI SONO ERRORI")
 sys.exit(0 if ok else 1)
