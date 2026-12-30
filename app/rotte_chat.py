@@ -456,6 +456,8 @@ async def _in_attesa(user: str, conv_id: str, ctx: dict, perche: str, quando: fl
     attesa = {"perche": perche, "ts": int(quando), "scritto": int(prima.get("scritto") or time.time()), "testo": testo,
               "allegati": [{"nome": n, "url": u} for n, u in _RE_ALLEGATO.findall(" ".join(marcatori))],
               "app": ctx.get("app") or "", "modo": ctx.get("modo") or "", "telefono": bool(ctx.get("telefono"))}
+    if prima.get("da_chat"):
+        attesa["da_chat"] = prima["da_chat"]  # la risposta torna anche nella chat che l'ha chiesta (altre_chat.py)
     if da := sono_io.nuovo()[1]:
         attesa["nuovo"] = da  # scritto da un dispositivo che aspetta ancora il «Sì, sono io»: vale anche quando Jack risponde da solo
     ctx["salvato"] = True

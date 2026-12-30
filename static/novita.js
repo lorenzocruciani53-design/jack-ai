@@ -23,6 +23,9 @@
   // Le risposte del manuale, i primi passi in un'emergenza e la rilettura valgono per chi usa Jack in italiano.
   const inItaliano = () => !document.body.classList.contains("app-code") && (window.LINGUA_APP || "it") === "it";
   const PASSI = [
+    { id: "chat-che-si-parlano", dove: "#form-invio", solo: inItaliano, // le frasi che le fanno parlare sono in italiano
+      titolo: "Le tue chat ora si parlano", testo: "Chiedi «a che punto sono le altre chat?» e Jack te lo dice in una volta. Oppure «chiedi alla chat Vacanze quanto costa l'albergo»: la risposta arriva dove stai scrivendo.",
+      prova: "A che punto sono le altre chat?" },
     { id: "guida-dove-cliccare", dove: "#form-invio", solo: () => document.body.classList.contains("app-code") && !matchMedia("(pointer: coarse)").matches, // sul telefono la pagina accanto alla chat non c'e'
       titolo: "Non sai dove cliccare? Te lo mostra Jack", testo: "Scrivi «guidami a disdire Netflix»: Jack apre il sito e un riquadro colorato ti dice dove cliccare, un passo alla volta. I clic li fai tu.",
       prova: "Guidami a cambiare la password di Netflix" },

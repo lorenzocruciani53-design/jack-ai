@@ -45,7 +45,7 @@ _FILE_SUOI = re.compile(r"esegui_comando|pc_comando|pc_file_|(?:leggi|cerca|elen
 _POSTA = {"posta_cerca", "posta_leggi", "connettore_usa"}
 # Quello che chiunque puo' leggere. Il resto (posta, file, schermo) e' dell'utente: in un indirizzo composto al momento non ci va.
 _PUBBLICI = {"ricerca_web", "ricerca_approfondita", "leggi_pagina_web", "youtube", "squadra_avvia"}
-_SUE_COSE = {"cerca_nelle_conversazioni_passate", "elenca_informazioni_salvate", "elenca_promemoria", "leggi_registro", "leggi_diario", "cerca_cosa",
+_SUE_COSE = {"cerca_nelle_conversazioni_passate", "guarda_chat", "elenca_informazioni_salvate", "elenca_promemoria", "leggi_registro", "leggi_diario", "cerca_cosa",
              "ripasso"}
 _PAGINA_PRIVATA = re.compile(r"(?i)\b(?:mail|calendar|drive|docs|contacts|keep|photos|messages|chat|web|teams|outlook)\.[\w.-]*(?:google|live|office|office365|"
                              r"microsoft|yahoo|libero|virgilio|aruba|tiscali|proton|whatsapp|telegram|icloud|zoho)\.|\bicloud\.com|messenger\.com|"
@@ -133,7 +133,7 @@ _COSA = {"crea_promemoria": "creare un promemoria", "chiamami": "programmare una
          "ferma_lavoro_in_sottofondo": "fermare un lavoro in corso",
          "pc_apri": "aprire questo indirizzo sul PC", "pc_browser_apri": "aprire questo indirizzo sul PC", "pc_scrivi_testo": "aprire questo indirizzo sul PC"}
 _SOLO_SUE = {"ricorda_informazione": "testo", "dimentica_informazione": "indizio", "avvia_lavoro_in_sottofondo": "richiesta",
-             "squadra_avvia": "richiesta"}
+             "squadra_avvia": "richiesta", "scrivi_alle_chat": "messaggio"}
 
 
 def inizio(stato: dict, immagini: bool = False, lavoro: bool = False) -> None:

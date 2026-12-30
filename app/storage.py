@@ -245,6 +245,9 @@ class _BackendMemoria:
                     totale += m["durata_secondi"]
         return totale
 
+    def riservate(self, conv_ids: list[str]) -> set[str]:
+        return {c for c in conv_ids if any((m.get("extra") or {}).get("riservato") for m in self._messaggi.get(c, []))}
+
     def messaggi_recenti_utente(self, username: str, limit: int = 400, includi_bloccate: bool = False) -> list[dict]:
         """Gli ultimi messaggi di tutte le chat dell'utente (per la memoria per significato)."""
         escluse = set() if includi_bloccate else self.conv_bloccate(username)
@@ -561,6 +564,11 @@ class _BackendSupabase:
                 totale += sum(r["durata_secondi"] or 0 for r in righe)
         return totale
 
+    def riservate(self, conv_ids: list[str]) -> set[str]:
+        resp = (self.client.table("messages").select("conversation_id").in_("conversation_id", conv_ids)
+                .eq("extra->>riservato", "true").limit(1000).execute())
+        return {r["conversation_id"] for r in (resp.data or [])}
+
     def messaggi_recenti_utente(self, username: str, limit: int = 400, includi_bloccate: bool = False) -> list[dict]:
         """Gli ultimi messaggi delle chat piu' recenti dell'utente (per la memoria per significato)."""
         escluse = set() if includi_bloccate else self.conv_bloccate(username)
@@ -836,6 +844,11 @@ def cerca_messaggi(username: str, query: str, limit: int = 5, includi_bloccate: 
     """per_chat: al massimo tanti risultati per ogni chat, cosi' una chat piena di risultati non copre le altre."""
     return _ottieni_backend().cerca_messaggi(username, query, limit=limit, includi_bloccate=includi_bloccate,
                                              per_chat=per_chat)
+
+
+def riservate(conv_ids: list[str]) -> set[str]:
+    """Di queste chat, quelle dove Jack ha letto posta, file o dati del Team (messages.extra.riservato)."""
+    return _ottieni_backend().riservate(conv_ids) if conv_ids else set()
 
 
 def messaggi_recenti_utente(username: str, limit: int = 400, includi_bloccate: bool = False) -> list[dict]:

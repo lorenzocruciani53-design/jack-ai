@@ -622,7 +622,7 @@ _OGGETTI_AZIONI = [(re.compile(r"(?i)\b(?:" + parole + r")\b"), re.compile(r"^(?
     (r"immagine|immagini|foto|disegno|disegni|video",
      r"genera_immagine|modifica_immagine|genera_video|ricorda_cosa|registra_nel_registro|crea_file|"
      r"crea_presentazione|documento_crea|pc_disegna_foto|pc_disegna_testo|pc_salva_disegni|pc_file_cambia|pc_foglio|pc_impostazioni|_media"),
-    (r"chat", r"elimina_chat|archivia_chat|team_scrivi"),
+    (r"chat", r"elimina_chat|archivia_chat|scrivi_alle_chat|team_scrivi"),
     (r"app|sito", r"fai_un_sito|pubblica_app|app_online|(?:scrivi|modifica)_file(?:_progetto)?"),
     (r"playlist|brano|brani|canzone|canzoni|musica", r"musica"),
     (r"schede|scheda|mazzo|mazzi", r"crea_schede|esito_scheda|ripasso_elimina"),

@@ -257,8 +257,8 @@ def quali_mancano(utente: str, conv_id: str, nomi) -> list[str]:
 # ------------------------------------------------------------------ cosa cambia per Jack
 
 # Lascerebbero la richiesta da qualche parte (un lavoro in sottofondo, un sito in bozza) o un ricordo nuovo.
-_MAI = {"ricorda_informazione", "avvia_lavoro_in_sottofondo", "squadra_avvia", "fai_un_sito"}
-_DA_ZERO = {"elenca_informazioni_salvate", "dimentica_informazione", "cerca_nelle_conversazioni_passate"}
+_MAI = {"ricorda_informazione", "avvia_lavoro_in_sottofondo", "squadra_avvia", "fai_un_sito", "scrivi_alle_chat"}
+_DA_ZERO = {"elenca_informazioni_salvate", "dimentica_informazione", "cerca_nelle_conversazioni_passate", "guarda_chat"}
 
 
 def strumenti(tools: list[dict]) -> list[dict]:

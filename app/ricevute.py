@@ -31,7 +31,7 @@ _MAX_RICEVUTE = 8
 _ESITO_RIUSCITO = re.compile(
     r"^(Mail mandata |Risposta mandata |Bozza (di risposta )?salvata |Mandate [1-9]\d* mail |Creato in |Evento aggiunto |"
     r"Aggiunta in |Fatto: «|Pagina «|Salvato: |Create \d+ schede |Musica ripartita|Sta suonando: |Volume al |"
-    r"Eliminate davvero [1-9]|Archiviate [1-9]|[A-Z][\w ]{2,30} [\d/-]+ creat[oa] per )")
+    r"Eliminate davvero [1-9]|Archiviate [1-9]|Scritto a [1-9]|[A-Z][\w ]{2,30} [\d/-]+ creat[oa] per )")
 
 _MAIL_NON_RICONTROLLATA = " (non ho potuto ricontrollarla)"
 

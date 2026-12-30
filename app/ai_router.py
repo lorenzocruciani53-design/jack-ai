@@ -33,6 +33,7 @@ from . import azioni_pc, citazioni, conoscenti, emergenze, formato, misura, pc_v
 # «Chiamami», «svegliami»...: l'utente vuole che il telefono squilli (vedi crea_promemoria).
 _CHIEDE_CHIAMATA = re.compile(r"\b(?:chiamami|richiamami|svegliami|telefonami|fammi uno squillo)\b", re.IGNORECASE)
 from . import elimina_chat
+from . import altre_chat  # le altre chat dell'utente: a che punto sono, e scrivere a una da un'altra
 from . import cerca_nel_programma, righe_numerate
 from . import disegni_chat  # i disegni in Paint: la qualita' che vuole l'utente e la proposta di salvarli
 from . import fino_ai_risultati  # ha scritto nella casella giusta: la voce dell'elenco e il pulsante «Cerca» li preme l'app
@@ -1081,6 +1082,7 @@ _STATO_STRUMENTI = {
     "crea_promemoria": "Creo il promemoria…", "elenca_promemoria": "Guardo i tuoi promemoria…",
     "elimina_promemoria": "Elimino il promemoria…", "elimina_chat": "Preparo le chat da eliminare…",
     "archivia_chat": "Archivio le chat…",
+    "guarda_chat": "Leggo le altre chat…", "scrivi_alle_chat": "Scrivo all'altra chat…",
     "squadra_avvia": "Chiamo la squadra…",
     "avvia_lavoro_in_sottofondo": "Preparo il lavoro in sottofondo…", "lavori_in_sottofondo": "Guardo i lavori in corso…",
     "ferma_lavoro_in_sottofondo": "Fermo il lavoro…",
@@ -2716,7 +2718,7 @@ _STRUMENTI_PER_FUNZIONE = {
     "leggi_link": ("leggi_pagina_web",),
     "immagini_video": ("genera_immagine", "genera_video", "modifica_immagine"),
     "memoria": ("ricorda_informazione", "elenca_informazioni_salvate", "dimentica_informazione"),
-    "cerca_chat": ("cerca_nelle_conversazioni_passate",),
+    "cerca_chat": ("cerca_nelle_conversazioni_passate", *altre_chat.NOMI),
 }
 
 
@@ -3365,6 +3367,8 @@ async def chat_completion(
     if isinstance(user_message, str) and modo_code != "piano" and not (_IN_LAVORO.get() or _MANO.get()):
         di_jack = _ultima_di_jack(history)
         certi += campi.nota_risposta(campi.risponde_a_jack(chiesto, di_jack), di_jack) + elimina_chat.NOTE.get(sulle_chat, "")
+        if not sulle_chat and conv_id_corrente and not vocale and prefs.get("cerca_chat", True) and not temporanee.ADESSO.get():
+            certi += altre_chat.NOTE.get(altre_chat.cosa_vuole(chiesto), "")
     if isinstance(user_message, str) and isinstance(chiesto, str) and not (luogo_pc or progetto_codice or _IN_LAVORO.get() or _MANO.get()):
         certi += voce_veloce.nota_lingua(user_message if vocale else chiesto, prefs.get("lingua") or "", history, scritta=not vocale)
     if isinstance(user_message, str) and modo_code != "piano":
@@ -3776,7 +3780,9 @@ async def chat_completion(
                           + PROMPT_VOCALE)
     if _IN_LAVORO.get() or _MANO.get() or vocale or not conv_id_corrente:
         # elimina_chat vuole il pulsante di conferma: c'e' solo nella chat scritta.
-        tools_base = [t for t in tools_base if t["function"]["name"] not in (*_STRUMENTI_LAVORI, "elimina_chat", "archivia_chat")]
+        tools_base = [t for t in tools_base if t["function"]["name"] not in (*_STRUMENTI_LAVORI, "elimina_chat", "archivia_chat", *altre_chat.NOMI)]
+    elif sono_io.DA_SOLO.get() or conv_protetta:   # una chat svegliata da un'altra non ne sveglia altre, e da una col PIN non esce niente
+        tools_base = [t for t in tools_base if t["function"]["name"] != altre_chat.SCRIVI]
     if luogo_pc and not vocale:
         tools_base = [*tools_base, *TOOLS_PC, *TOOLS_SCHERMO, *TOOLS_SISTEMA]
     elif progetto_codice and not vocale:
@@ -8476,6 +8482,28 @@ async def _consenso_connettore(stato: dict, dettagli: dict, sempre_ok: bool) -> 
     return await collegamento_pc.chiedi_consenso(stato["username"], chat, lambda d: _evento("consenso", d), dettagli)
 
 
+async def _altre_chat(stato: dict, nome: str, argomenti: dict) -> str:
+    """Strumenti guarda_chat e scrivi_alle_chat (altre_chat.py)."""
+    username, questa = stato["username"], stato.get("conv_id") or ""
+    progetto = (stato.get("progetto") or {}).get("id", "")
+    try:
+        if nome == altre_chat.GUARDA:
+            letto, riservato = await asyncio.to_thread(altre_chat.guarda, username, str(argomenti.get("quale") or ""), questa, progetto)
+            if riservato:   # dentro c'e' la sua posta o un suo file: da qui solo AI che non addestrano
+                stato["riservato"] = True
+            return letto
+        if stato.get("modo") == "piano":
+            return "Non fatto: in Pianificazione non si cambia niente."
+        if not altre_chat.chiesto(estranei.intera(stato)):
+            return estranei.NON_SUA
+        if stato.get("riservato") or await asyncio.to_thread(storage.riservate, [questa]):
+            return "Non fatto: in questa chat hai letto posta, file o dati del Team, e quelli non si portano in un'altra chat. Dillo all'utente: puo' scriverlo lui di la'."
+        return await altre_chat.scrivi(username, argomenti.get("quali"), str(argomenti.get("messaggio") or ""), questa, progetto)
+    except Exception as exc:  # noqa: BLE001 - il database non risponde: Jack lo dice, non inventa
+        print(f"[altre_chat] {nome} non riuscito: {exc!r}", file=sys.stderr)
+        return "Errore: in questo momento non riesco a leggere le altre chat. Dillo all'utente."
+
+
 async def _archivia_le_chat(stato: dict, argomenti: dict) -> str:
     """Strumento archivia_chat: «chiudi le chat». Subito, senza pulsante: si riprendono da Impostazioni > Chat."""
     quali = str(argomenti.get("quali") or "").strip()
@@ -8691,6 +8719,10 @@ async def _esegui_chiamata(stato: dict, call: dict) -> None:
         _ricevuta_da_esito(stato, nome, esito_azione)  # solo dopo il si' del servizio (Gmail, Calendar...)
     elif nome == "elimina_chat" and username:
         esito_azione = await _elimina_le_chat(stato, argomenti)
+        risposta(esito_azione)
+        _ricevuta_da_esito(stato, nome, esito_azione)
+    elif nome in altre_chat.NOMI and username:
+        esito_azione = await _altre_chat(stato, nome, argomenti)
         risposta(esito_azione)
         _ricevuta_da_esito(stato, nome, esito_azione)
     elif nome == "archivia_chat" and username:

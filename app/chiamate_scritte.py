@@ -22,18 +22,18 @@ from itertools import islice
 NOMI = frozenset("""app_online archivia_chat attivita_aggiungi attivita_elenco attivita_fatta avvia_lavoro_in_sottofondo calcola calendario_crea calendario_eventi cerca_cosa cerca_file cerca_nel_codice
  cerca_nelle_conversazioni_passate chiamami connettore_strumenti connettore_usa contatti_cerca crea_file crea_presentazione crea_promemoria crea_schede data_ora dimentica_cosa dimentica_informazione documento_crea
  elenca_cartella elenca_file_progetto elenca_informazioni_salvate elenca_promemoria elimina_chat elimina_dal_registro elimina_file elimina_file_progetto elimina_promemoria esegui_comando esito_scheda fai_un_sito
- ferma_lavoro_in_sottofondo file_cerca file_leggi genera_immagine genera_video lavori_in_sottofondo leggi_allegato leggi_diario leggi_file leggi_file_progetto leggi_pagina_web leggi_registro meteo modifica_file
+ ferma_lavoro_in_sottofondo file_cerca file_leggi guarda_chat genera_immagine genera_video lavori_in_sottofondo leggi_allegato leggi_diario leggi_file leggi_file_progetto leggi_pagina_web leggi_registro meteo modifica_file
  modifica_file_progetto modifica_immagine mostra_anteprima mostra_nell_editor mostra_sezione musica naviga note_cerca note_crea note_leggi pc_accedi pc_accendi pc_apri pc_browser_apri pc_browser_chiudi pc_browser_clicca
  pc_browser_copia pc_browser_elementi pc_browser_guarda pc_browser_incolla pc_browser_leggi pc_browser_scorri pc_browser_scrivi pc_browser_tasti pc_chiudi pc_clicca pc_clicca_elemento pc_comando pc_disegna_foto
  pc_disegna_testo pc_elementi pc_file_cambia pc_file_leggi pc_finestra_leggi pc_finestra_usa pc_finestre pc_foglio pc_foto_schermo pc_guarda_schermo pc_guardami pc_impostazioni pc_leggi_schermo pc_messaggio
  pc_mostra_dove pc_ognuno pc_passi pc_premi_tasti pc_salva_disegni pc_scorri pc_scrivi_testo pc_trascina posta_a_tanti posta_cerca posta_leggi posta_scrivi prezzo_finanziario programma_acceso programma_ripasso
- pubblica_app registra_nel_registro ricerca_approfondita ricerca_web ricorda_cosa ricorda_informazione ripasso ripristina_file scrivi_diario scrivi_file scrivi_file_progetto squadra_avvia team_documenti team_scadenze
+ pubblica_app registra_nel_registro ricerca_approfondita ricerca_web ricorda_cosa ricorda_informazione ripasso ripristina_file scrivi_alle_chat scrivi_diario scrivi_file scrivi_file_progetto squadra_avvia team_documenti team_scadenze
  team_schede team_scrivi youtube""".split())
 
 # Guardano soltanto, o aprono una pagina: partono anche se sotto c'e' una domanda, e anche due volte (dopo un clic la pagina e' un'altra).
 GUARDANO = frozenset("""pc_browser_apri pc_browser_leggi pc_browser_elementi pc_browser_guarda pc_browser_scorri pc_elementi pc_finestre pc_finestra_leggi pc_file_leggi pc_leggi_schermo pc_guarda_schermo pc_scorri pc_mostra_dove
  ricerca_web ricerca_approfondita leggi_pagina_web leggi_file cerca_file cerca_nel_codice elenca_cartella elenca_file_progetto leggi_file_progetto file_cerca file_leggi posta_cerca posta_leggi note_cerca note_leggi contatti_cerca
- calendario_eventi attivita_elenco leggi_allegato data_ora calcola meteo prezzo_finanziario""".split())
+ calendario_eventi attivita_elenco guarda_chat leggi_allegato data_ora calcola meteo prezzo_finanziario""".split())
 _SCHERMO = re.compile(r"pc_(?!file_|comando|foglio)")   # si lavora dentro una pagina o un programma: il passo dopo si decide guardando com'e' andato quello prima
 NON_CONTANO = ("spiegazione", "mi_aspetto", "serie")
 _DI_TUTTI = (*NON_CONTANO, "pensiero", "pc", "manda_a")

@@ -6,6 +6,7 @@ from __future__ import annotations
 
 from . import provider_ai
 from . import ragionamento
+from . import altre_chat
 from . import elimina_chat
 from . import passi_pc
 
@@ -350,6 +351,7 @@ TOOLS = [
             },
         },
     },
+    *altre_chat.STRUMENTI,
     {
         "type": "function",
         "function": {

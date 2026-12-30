@@ -112,7 +112,7 @@ async def esegui(p: dict) -> bool:
     if not riga:
         return False
     conv_id, prove = riga.group(1), int(riga.group(2))
-    from . import rotte_chat  # qui: rotte_chat usa questo modulo
+    from . import altre_chat, rotte_chat  # qui: usano questo modulo
     async with _POSTI:
         conv = await asyncio.to_thread(storage.ottieni_conversazione, user, conv_id)
         messaggi = await asyncio.to_thread(storage.tutti_messaggi, conv_id) if conv else []
@@ -127,10 +127,12 @@ async def esegui(p: dict) -> bool:
         return True
     await asyncio.to_thread(promemoria.elimina, user, p["id"])
     if isinstance(esito, dict) and "reply" in esito:
+        altre_chat.programma_riporto(user, attesa, conv_id, str(esito["reply"] or ""))
         # Le AI erano piene da poco e la persona ha ancora Jack davanti: la risposta la vede arrivare.
         if attesa.get("perche") == "limite" or prove > 1 or not diretta.guarda(user):
             await asyncio.to_thread(_avvisa, user, conv_id, attesa.get("app") == "code")
     elif attesa:
+        altre_chat.programma_riporto(user, attesa, conv_id, "")
         print(f"[riparte] la chat {conv_id} non ha avuto risposta", file=sys.stderr)
     return True
 
