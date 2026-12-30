@@ -24,6 +24,8 @@ _RE_FRASI = re.compile(r"(?<=[.!?]) +(?=[A-ZÀ-Þ«\"])")
 
 def _saluto(m: re.Match) -> str:
     come, a_chi = (m[2] or "").lower(), m[3] or ""
+    if a_chi and a_chi.lower()[:6] in ("profes", "dottor"):   # «Gentile Professor,» senza il cognome non si scrive
+        return f"{m[1]}Buongiorno{m[4] or ','}"
     if a_chi:
         return f"{m[1]}{m[2]} {a_chi}{m[4] or ','}"
     detto = {"dear": "Hello", "hi": "Hi", "hello": "Hello", "buonasera": "Buonasera", "salve": "Salve"}.get(come) or ("Ciao" if come == "ciao" or come[:3] == "car" else "Buongiorno")

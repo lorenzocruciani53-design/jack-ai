@@ -4314,7 +4314,7 @@ async def _alla_misura(stato: dict, content: str) -> str:
                           *(str(m.get("content") or "")[:20000] for m in stato.get("messages") or [] if m.get("role") != "system")])
         giusta = non_detto.a_posto(chiesto, giusta, f"{prima}\n{stato.get('accanto') or ''}", datetime.now(promemoria.fuso_da_preferenze(stato.get("prefs") or {})).date(), di_lui, nomi)
     if campo == campi.TESTO and not (stato.get("versi") or stato.get("dillo") or stato.get("vicino") or misura.chiesta(chiesto) or formato.da_correggere(chiesto)):
-        giusta = non_detto.senza_aggiunte(chiesto, giusta, prima, di_lui)
+        giusta = non_detto.senza_aggiunte(chiesto, giusta, prima, di_lui, str(stato.get('accanto') or ''))
     gia_riletto = False
     if not stato.get("dillo") and (richiesta := caselle.richiesta(chiesto, giusta, prima)):   # in una lettera di quelle le caselle le vuole
         gia_riletto = True
@@ -4338,10 +4338,10 @@ async def _alla_misura(stato: dict, content: str) -> str:
             giusta = nuova
         giusta = misura.conti_veri(chiesto, giusta)
     if (campo == campi.TESTO and not (gia_riletto or stato.get("versi") or stato.get("dillo") or stato.get("vicino") or misura.chiesta(chiesto) or formato.da_correggere(chiesto))
-            and (richiesta := non_detto.richiesta(chiesto, giusta, prima, di_lui))):
+            and (richiesta := non_detto.richiesta(chiesto, giusta, prima, di_lui, str(stato.get('accanto') or '')))):
         _passo(stato, "Ricontrollo la risposta")
         giusta = non_detto.scegli(chiesto, giusta, await _una_riga(richiesta, _solo_riservate(stato), non_detto.TEMPO, non_detto.GETTONI), prima, di_lui)
-    giusta = patti.a_posto(chiesto, patti.una_volta_sola(giusta))   # «in due frasi» e ne ha scritte tre; la lettera scritta due volte
+    giusta = patti.a_posto(chiesto, patti.una_volta_sola(non_detto.col_saluto(giusta)))   # «in due frasi» e ne ha scritte tre; la lettera scritta due volte
     if campo != campi.CODICE and not stato.get("versi") and (richiesta := patti.richiesta(chiesto, giusta)):   # «senza scrivere mi dispiace» e l'ha scritto
         _passo(stato, "Ricontrollo la risposta")
         giusta = patti.scegli(chiesto, giusta, await _una_riga(richiesta, _solo_riservate(stato), patti.TEMPO, patti.GETTONI))

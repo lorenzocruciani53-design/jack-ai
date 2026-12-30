@@ -536,6 +536,9 @@ _DA_NON_SBAGLIARE = tuple((re.compile(rf"(?is){cerca}"), nomi) for cerca, nomi i
     (r"(?=.*\b(?:ricetta|impegnativa|priorit[àa]['’]?|visita|esame)\b)(?=.*(?-i:(?:scritto|lettera|priorit[àa]['’]?|classe|c['’]è(?: la| una)?) (?:la )?[«\"“']?[UBDP]\b))", ("Lista d'attesa troppo lunga per visite ed esami",)),
     (r"(?=.*\bpassword\b)(?=.*\b(?:banca|sms|conto)\b)(?=.*\b(?:finto|finta|falso|falsa|mail|link|truff\w+|phishing)\b)(?=.*\b(?:ho (?:messo|scritto|dato|inserito|cliccato|confermato)|ci ho (?:scritto|messo)))",
      ("Password e codice della banca scritti in una mail o in un sito finto",)),
+    # «Friggendo mi è schizzato l'olio sul polso»: arrivava la scheda su come si frigge.
+    (r"(?=.*\b(?:olio|acqua|t[eè]|caff[eè]|pentola|padella|forno|vapore|ferro da stiro|piastra|brodo|sugo)\b)(?=.*(?:\b(?:mi (?:sono|son) (?:scottat|ustionat|bruciat)[oa]|(?:mi (?:è|e['’]?|sono) (?:schizzat|cadut|arrivat|finit|rovesciat)[oaie]|mi sono (?:versat|rovesciat)[oa])\b"
+     r".{0,40}\b(?:man[oi]|dit[oa]|polso|braccio|braccia|gamb[ae]|pied[ei]|faccia|viso|occhio|pancia|collo|pelle|addosso)|ustione|scottatura (?!(?:solare|del sole|da sole)))))", ("Ustione da acqua bollente, olio o forno",)),
 ))
 _CON_PRIMA = re.compile(r"(?i)\b(?:mail|email|link|sms|sito)\b.{0,80}\b(?:banca|conto)\b|\b(?:banca|conto)\b.{0,80}\b(?:mail|email|link|sms|sito)\b")
 _NON_FASCE = re.compile(r"(?i)\b(?:esoner\w+|esent\w+|104|invalid\w+|infortunio)\b")

@@ -28,6 +28,7 @@ from functools import lru_cache
 from operator import mul
 from pathlib import Path
 
+from . import da_scrivere
 from .conti_detti import cifre
 
 CHIACCHIERA, DOMANDA, ATTUALITA, CONTI, DECISIONE = "chiacchiera", "domanda", "attualita", "conti", "decisione"
@@ -713,7 +714,7 @@ def risponde_a_jack(messaggio, risposta) -> str:
     return "si" if _RE_DICE_SI.match(r) and (_RE_SI_CHIARO.match(r) or domanda and "grazie" not in r) else ""
 
 
-_RE_VUOLE_I_DATI = re.compile(r"\b(?:mi (?:dici|dai|dica|servono|serve|servirebb\w+|racconti|scrivi)|dimmi|dammi|raccontami|scrivimi|ho bisogno di|quali? sono|come si chiama|per chi|a chi)\b")
+_RE_VUOLE_I_DATI = re.compile(r"\b(?:mi (?:dici|dai|dica|servono|serve|servirebb\w+|racconti|scrivi)|dimmi|dammi|raccontami|scrivimi|ho bisogno di|quali? sono|qual e'?|(?:che )?cosa (?:hai|vuoi|vorresti|offri|chiedi|ci metto|vuoi dire|devo scriverci)|quanto (?:costa|chiedi)|come si chiama|per chi|a chi)\b")
 _RE_VUOLE_ALTRO = re.compile(r"\?|\b(?:invece|lascia (?:stare|perdere)|non (?:mi )?serve piu|cambi(?:o|amo) (?:argomento|discorso)|un'altra cosa|altra domanda)\b")
 
 
@@ -985,6 +986,8 @@ def campo(messaggio: str | None, prima: list[str] | tuple[str, ...] | str = (), 
         return DOMANDA, 2
     if len(testo) <= 400 and not allegato and _RE_ENTRO_QUANDO.search(piatto := _piatto(testo)) and not _RE_FAI.search(piatto):
         return DELICATO, 2
+    if not allegato and da_scrivere.vuole_un_testo(_piatto(testo[:2600])):   # il nome del testo e i suoi dati, senza «scrivi»
+        return TESTO, 2
     precedenti = [prima] if isinstance(prima, str) and prima else [x for x in prima if x]
     nome, p, punti = _giudizio(testo, vettore, allegato or any(_RE_CIFRE.search(x) for x in precedenti[-6:]),
                                bool(precedenti) and bool(_RE_PAROLA_CODICE.search(comincia)) and _del_filo(precedenti) == CODICE)

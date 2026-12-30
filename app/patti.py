@@ -25,7 +25,7 @@ def frasi_chieste(domanda: str) -> int:
 
 # ------------------------------------------------------------------------------------------------ le parole vietate
 _CITATA = r"[«\"“'‘](?P<{0}>[^»\"”’\n]{{2,40}})[»\"”'’]"
-_VIETA = re.compile(r"(?i)\b(?:senza (?:mai |piu |più )?(?:scriver\w*|usar\w*|dir\w*|metter\w*|nominar\w*|ripeter\w*|citar\w*)|non (?:usare|scrivere|dire|mettere|nominare|citare|voglio leggere|ci (?:devono|deve) (?:essere|stare)))"
+_VIETA = re.compile(r"(?i)\b(?:senza (?:mai |piu |più )?(?:scriver\w*|usar\w*|dir\w*|metter\w*|nominar\w*|ripeter\w*|citar\w*)|non (?:usare|scrivere|dire|mettere|nominare|citare|voglio leggere|ci (?:devono|deve) (?:essere|stare)|ci (?:sia|siano)))"
                     r" (?:mai )?(?P<la>(?:la |le |il |i )?(?:parol[ae]|frase|frasi|termin[ei])(?: come)? )?(?:" + _CITATA.format("a") + r"|(?P<b>[^\s,.;:!?\n«\"“]+(?: [^\s,.;:!?\n]+){0,3}))")
 _FINE = re.compile(r"(?i)\s(?:e|ed|o|ma|perch[eé]|perche'|n[eé]|quando|se|nel|nella|in|al|alla|per|con|che)\b.*$")
 _NON_E_UNA_PAROLA = re.compile(r"(?i)^(?:che|cose?|troppo|troppe|troppi|niente|nulla|tutto|parolacce|parole|termini|frasi|bugie|il|lo|la|i|gli|le|un|una|quanto|quello|dove|come|perch[eé]|chi|se|nomi|numeri|"
@@ -48,6 +48,8 @@ def vietate(domanda: str, solo_dette: bool = False) -> list[str]:
             if not m["la"] and (_NON_E_UNA_PAROLA.match(detta) or len(detta) < 3):   # «senza dire che sono malato», «senza scrivere troppo»: un modo, non una parola
                 continue
         detta = detta.strip(" .,'’«»\"")
+        if m["la"] and not m["a"] and (altra := re.match(r"(?i)[ ,]*(?:n[eé]|e|o|e neppure|e nemmeno|n[eé] (?:la )?(?:parola)?) +([a-zà-ù]{3,})(?=\s*(?:[.,;:!?]|$))", " " + (domanda or "")[:700].split(detta, 1)[-1])):
+            fuori.append(altra[1])   # «che non ci sia la parola dolore ne male»
         if 2 <= len(detta) <= 40 and detta.lower() not in map(str.lower, fuori):
             fuori.append(detta)
     return fuori[:4]

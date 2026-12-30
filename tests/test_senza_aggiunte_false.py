@@ -88,6 +88,11 @@ chk("da venerdì sono cinque giorni", any("5 giorni" in f for f in tempo.fatti("
 for no in ("sono in ferie da venerdì a domenica", "sono libero da venerdì in poi", "ho un impegno da venerdì prossimo"):
     chk(f"«{no}» no", not any("sono passati" in f for f in tempo.fatti(no, mer)), tempo.fatti(no, mer))
 
+from app import manuale as _man  # noqa: E402
+for q, si in (("friggendo mi è schizzato l'olio sul polso, è rosso", True), ("mi sono scottata con il forno", True), ("a quanti gradi l'olio per friggere", False), ("mi è caduto il telefono in acqua", False)):
+    trovata = [v["nome"] for v in _man._da_non_sbagliare(q)]
+    chk(f"scheda delle ustioni {'sì' if si else 'no'}: {q}", bool(trovata) == si and (not si or trovata[0].startswith("Ustione")), trovata)
+
 oggi = date(2026, 12, 30)
 n = cielo.nota(cielo.Cielo(luogo="Trento", giorno=None, ultimo=date(2027, 1, 1), fuori=True) if "fuori" in getattr(cielo.Cielo, "_fields", ()) else cielo.trova("che tempo fa a Trento nei prossimi tre giorni", oggi),
                "Meteo per Trento:\n- mercoledì 30 dicembre: nuvoloso, 1–8 °C, pioggia 15%\n- giovedì 31 dicembre: sereno, 0–9 °C, pioggia 5%\n- venerdì 1 gennaio: neve, -2–2 °C, pioggia 85%", oggi)
