@@ -3067,7 +3067,7 @@ async def _testo_a_voce(chiesto: str, history: list[dict], messaggio: str, conte
     detto = non_detto.senza_aggiunte(chiesto, non_detto.a_posto(chiesto, detto, prima, datetime.now(fuso).date(), di_lui, di_lui), prima, di_lui)
     if richiesta := non_detto.richiesta(chiesto, detto, prima, di_lui):   # come in chat: i particolari mai detti si tolgono anche qui
         detto = non_detto.scegli(chiesto, detto, await _una_riga(richiesta, riservati, da_scrivere.TEMPO_CONTROLLO, non_detto.GETTONI, campo=campi.TESTO), prima, di_lui)
-    return correggi_identita(detto)
+    return correggi_identita(non_detto.col_prezzo(chiesto, detto))
 
 
 def _solo_riservate(stato: dict) -> bool:
@@ -3707,7 +3707,7 @@ async def chat_completion(
         solo_il_testo = not (luogo_pc or progetto_codice or vicino) and (_da_scrivere(chiesto, history) or da_scrivere.a_qualcuno(campi._piatto(chiesto))) and not (
             username and (da_scrivere.DA_MANDARE.search(chiesto) or not _da_scrivere(chiesto, history)) and await asyncio.to_thread(_app_collegate, username))
         if solo_il_testo:
-            certi += da_scrivere.A_VOCE
+            certi += da_scrivere.A_VOCE + formato._se_sbaglia(chiesto).replace("del blocco col testo", "del testo").replace("nel blocco", "poi")
         prompt_sistema += PROMPT_VOCALE
         if solo_il_testo and not (contestato or ricerca or _su_jack(chiesto)):
             scritto = await _testo_a_voce(chiesto, history, user_message + certi, prompt_memoria, riassunto_chat, prefs, delicata)
@@ -4368,7 +4368,7 @@ async def _alla_misura(stato: dict, content: str) -> str:
             and (richiesta := non_detto.richiesta(chiesto, giusta, prima, di_lui, str(stato.get('accanto') or '')))):
         _passo(stato, "Ricontrollo la risposta")
         giusta = non_detto.scegli(chiesto, giusta, await _una_riga(richiesta, _solo_riservate(stato), non_detto.TEMPO, non_detto.GETTONI, campo=campi.TESTO), prima, di_lui)
-    giusta = patti.a_posto(chiesto, patti.una_volta_sola(non_detto.col_saluto(giusta)))   # «in due frasi» e ne ha scritte tre; la lettera scritta due volte
+    giusta = patti.a_posto(chiesto, patti.una_volta_sola(non_detto.col_saluto(non_detto.col_prezzo(chiesto, giusta) if campo == campi.TESTO else giusta)))   # «in due frasi» e ne ha scritte tre; la lettera scritta due volte
     if campo != campi.CODICE and not stato.get("versi") and (richiesta := patti.richiesta(chiesto, giusta)):   # «senza scrivere mi dispiace» e l'ha scritto
         _passo(stato, "Ricontrollo la risposta")
         giusta = patti.scegli(chiesto, giusta, await _una_riga(richiesta, _solo_riservate(stato), patti.TEMPO, patti.GETTONI))

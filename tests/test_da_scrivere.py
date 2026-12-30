@@ -125,6 +125,27 @@ for t in ("scrivi latte e uova nella lista della spesa", "manda a letto i bambin
 scambiate = [t for t in frasi if da_scrivere.a_qualcuno(campi._piatto(t))]
 ok(f"le domande delle schede non sono messaggi ({len(scambiate)})", len(scambiate) < 40)
 
+# --- gli avvisi fuori posto (30/12/2026)
+from app import lettere, premesse, rime, verita
+UOVA = "mi serve un annuncio per vendere le uova delle mie galline, sono a Cuneo, tre euro la mezza dozzina, si viene a prendere a casa il pomeriggio"
+ok("le uova non hanno la classe energetica", not premesse._annunci(campi._piatto(UOVA)))
+ok("la casa sì", bool(premesse._annunci(campi._piatto("scrivi un annuncio per vendere la mia casa a Cuneo, 90 mq"))))
+ok("la grandine non è la garanzia del negozio", "negozio" not in getattr(lettere.quale("lettera all'assicurazione: la grandine ha rotto il cofano, polizza 123, avevo la garanzia eventi naturali"), "dillo", ""))
+ripensa = "scrivi al sito che voglio restituire le scarpe, consegnate 20 giorni fa, ordine 77, comprate online"
+l = lettere.quale(ripensa)
+ok("il ripensamento scaduto si dice", l and "ne sono passati 20" in lettere.col_giorno(l, ripensa, OGGI))
+ok("in tempo resta la regola", "hai 14 giorni" in lettere.col_giorno(l, ripensa.replace("20 giorni", "5 giorni"), OGGI))
+ok("«no poesie» non è una poesia", not rime.chieste("biglietto per la maestra dai genitori, sincero, no poesie in rima") and not rime.in_versi("mi serve il biglietto per la maestra, sincero, no poesie in rima"))
+ok("«paga secondo contratto» non è un pagamento", not verita._sul_fatto("cerco apprendista idraulico anche alle prime armi, paga secondo contratto, chiamare 000 3344556. scrivimi un annuncio", [])["pagamento"])
+v = non_detto.senza_numeri_nuovi("messaggio di segreteria, urgenze a urgenze chiocciola studiolana punto example", "Per urgenze: urgenze@studiolana.example.")
+ok("l'indirizzo dettato resta", "urgenze@studiolana.example" in v)
+v = non_detto.a_posto("invito per l'inaugurazione il 17 gennaio dalle 18", "```testo\nVi aspettiamo il 17 gennaio dalle 18.\n\nA venerdì!\n```", "", OGGI)
+ok("il giorno del saluto è quello giusto", "A domenica!" in v)
+v = non_detto.col_prezzo("vendo macchina da cucire a pedale, 90 euro, Chieri", "```testo\nVendo macchina da cucire a pedale.\n\nRitiro a Chieri.\n```")
+ok("il prezzo dimenticato torna", v == "```testo\nVendo macchina da cucire a pedale.\n\nRitiro a Chieri.\n\nPrezzo: 90 euro.\n```")
+ok("se c'è non si ripete", non_detto.col_prezzo("vendo bici, 90 euro", "```testo\nBici, 90 €.\n```") == "```testo\nBici, 90 €.\n```")
+ok("devo disdire coi suoi dati", campi.campo("devo disdire l'agriturismo Le Querce, avevo prenotato dal 9 al 12 marzo per 2 persone a nome Verdi, ho dato 80 euro di caparra") == (campi.TESTO, 2))
+
 inizio = time.perf_counter()
 for brutto in ("mail " * 5000, "«" * 5000, "a. " * 3000, "- 1 (" * 3000, "1.111" * 3000, "un messaggio per " * 1000):
     da_scrivere.vuole_un_testo(campi._piatto(brutto))

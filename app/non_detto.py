@@ -107,7 +107,32 @@ def _date_giuste(domanda: str, testo: str, tutto: str, oggi) -> str:
             if _piana(vero) != _piana(m["sett"]):
                 nuovo = nuovo.replace(m["sett"], vero.capitalize() if m["sett"][0].isupper() else vero, 1)
         return nuovo
-    return _RE_DATA.sub(data, testo)
+    testo = _RE_DATA.sub(data, testo)
+    # «A venerdì!» in fondo a un invito per il 17 gennaio, che e' domenica: il giorno lo sa il calendario.
+    if len(dette) == 1 and not re.search(rf"\b(?:{_GIORNI})\b", _piana(tutto)):
+        g, mese = dette[0]
+        try:
+            giorno = date(oggi.year, mese, g)
+            vero = _SETTIMANA[(giorno if (oggi - giorno).days <= 120 else giorno.replace(year=oggi.year + 1)).weekday()]
+        except ValueError:
+            return testo
+        testo = re.sub(rf"(?i)\b(a|di|questo|questa) ({_GIORNI})\b(?! \d)", lambda m: m[0] if _piana(m[2]) == _piana(vero) else f"{m[1]} {vero}", testo)
+    return testo
+
+
+_RE_PREZZO = re.compile(r"(?i)(?<![\d.,])(\d{1,3}(?:\.\d{3})+|\d{1,6})(?:,\d\d)? ?(?:euro|€)")
+
+
+def col_prezzo(domanda: str, risposta: str) -> str:
+    """Un annuncio senza il prezzo che aveva detto (30/12/2026: «90 euro», e l'annuncio non lo diceva)."""
+    if not isinstance(domanda, str) or not re.search(r"\b(?:vend\w+|affitt\w+)\b", _piana(domanda)) or not (dove := _dov_e(risposta)):
+        return risposta
+    prezzi = dict.fromkeys(_RE_PREZZO.findall(domanda))
+    testo = risposta[dove[0]:dove[1]]
+    if len(prezzi) != 1 or _RE_PREZZO.search(testo) or _valori(next(iter(prezzi))) <= (_valori(testo) | _valori(campi.cifre(testo))):
+        return risposta
+    corpo = testo.rstrip()
+    return risposta[:dove[0]] + corpo + ("\n\nPrezzo: " if "\n" in corpo else " Prezzo: ") + f"{next(iter(prezzi))} euro." + testo[len(corpo):] + risposta[dove[1]:]
 
 
 def a_posto(domanda: str, testo: str, detto: str, oggi=None, di_lui: str = "", nomi: str = "") -> str:
@@ -323,7 +348,8 @@ def _nuovi(pezzo: str, detti: set[float]) -> list[str]:
 
 def senza_numeri_nuovi(domanda: str, testo: str, tutto: str = "", oggi=None) -> str:
     """Il testo senza indirizzi email, telefoni, parentesi e voci d'elenco coi numeri che non ha detto nessuno. Le frasi intere restano, e le guarda l'AI svelta."""
-    suo = f"{domanda}\n{tutto}"
+    suo = re.sub(r"(?i)\s*\bchiocciola\b\s*", "@", f"{domanda}\n{tutto}")   # a voce: «urgenze chiocciola studiobassani punto it»
+    suo = re.sub(r"(?i)(?<=\w)\s+punto\s+(?=\w{2,8}\b)", ".", suo) if "@" in suo else suo
     minuscolo, solo_cifre = suo.lower(), re.sub(r"\D", "", suo)
     testo = _RE_EMAIL.sub(lambda m: m[0] if m[0].lower() in minuscolo else "[la tua email]", testo)
     testo = _RE_SITO.sub(lambda m: m[0] if m[0].lower().split("://")[-1].removeprefix("www.").rstrip("/.") in minuscolo else "[il tuo sito]", testo)
