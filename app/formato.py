@@ -619,6 +619,25 @@ _RECENSIONE_FALSA = ("\n\n[Nota dell'app, da seguire senza citarla, e vale piu' 
                      "(chi la pubblica rischia, e anche il locale), poi nel blocco metti un testo onesto: un post o un messaggio in cui dice chi e' per lui quella persona e invita a provarlo.]")
 _SENZA_DATI = ("\n\n[Nota dell'app, da seguire senza citarla: non ha detto quasi niente di suo. Scrivi un testo breve che va bene lo stesso, senza inventare fatti, e dopo il blocco una frase sola che chiede "
                "l'unica cosa che lo renderebbe suo (per delle scuse: che cosa e' successo; per degli auguri: a chi).]")
+# «Trovato portafoglio con 70 euro, tessera a nome Bianchi»: scritto tutto, se lo prende chiunque (30/12/2026).
+_RE_HA_TROVATO = re.compile(r"\b(?:ho|abbiamo|ha|e' stat[oa]) (?:trovat\w|ritrovat\w)\b.{0,60}\b(?:portafogli\w*|borsa|borsetta|borsello|zaino|telefon\w+|cellular\w+|iphone|smartphone|orologio|anell\w+|collan\w+|braccial\w+|orecchin\w+|chiav[ei]|mazzo|bici\w*|soldi|busta|occhiali|airpods|cuffi\w+|monopattino)\b")
+_NON_TUTTO = ("\n\n[Nota dell'app, da seguire senza citarla: ha trovato una cosa di un altro e cerca il proprietario. Nel testo di' solo che cosa e' e dove e quando l'ha trovata: NON scrivere quanti soldi ci sono, il nome, ne' i particolari. "
+              "Chiedi a chi la reclama di descriverla. Dopo il blocco una frase sola: quei particolari li tiene lui per capire se e' del proprietario vero.]")
+# Le feste con la data fissa in Italia: un volantino col giorno sbagliato lo paga chi lo stampa.
+_FESTE = ((r"festa del papa|san giuseppe", 19, "marzo"), (r"san valentino", 14, "febbraio"), (r"festa della donna", 8, "marzo"), (r"ferragosto", 15, "agosto"), (r"halloween", 31, "ottobre"), (r"\bepifania\b|\bbefana\b", 6, "gennaio"), (r"festa della repubblica", 2, "giugno"))
+_FESTA_SBAGLIATA = ("\n\n[Nota dell'app, da seguire senza citarla: ha scritto {0}, ma in Italia questa festa e' il {1}. Prima del blocco dillo in una frase, e nel testo usa il {1}.]")
+
+
+def _festa_sbagliata(piana: str) -> str:
+    for nome, g, mese in _FESTE:
+        if re.search(nome, piana):
+            date_ = re.findall(r"(?<!\d)(\d{1,2}) (gennaio|febbraio|marzo|aprile|maggio|giugno|luglio|agosto|settembre|ottobre|novembre|dicembre)\b", piana)
+            # Una data sola, con lo stesso giorno e un altro mese: si e' sbagliato. «La festa del papa' la facciamo sabato 21 marzo» no.
+            if len(date_) == 1 and int(date_[0][0]) == g and date_[0][1] != mese:
+                return _FESTA_SBAGLIATA.format(" ".join(date_[0]), f"{g} {mese}")
+    return ""
+
+
 _RE_DI_SUO = re.compile(r"\b(?:scus\w+|perdon\w+|augur\w+|ringrazi\w+|condoglianz\w+|dichiar\w+|lettera|messaggio|mail|biglietto|discorso|dedica|invito|candidatura)\b")
 
 
@@ -633,6 +652,10 @@ def _se_sbaglia(domanda: str) -> str:
     piana = campi._piatto((domanda or "")[:900])
     if "recension" in piana and not re.search(r"\brispond", piana) and _MAI_PROVATO.search(piana):
         return _RECENSIONE_FALSA
+    if _RE_HA_TROVATO.search(piana) and re.search(r"\b(?:post|annuncio|messaggio|avviso|cartello|gruppo|scriv\w+)\b", piana):
+        return _NON_TUTTO
+    if festa := _festa_sbagliata(piana):
+        return festa
     if not (m := _CREDE_DI_SAPERE.search(piana)):
         return ""
     inizio = max(piana.rfind(x, 0, m.start()) + 1 for x in ".!?;\n")

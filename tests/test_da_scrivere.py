@@ -72,6 +72,24 @@ ok("scuse di che cosa", "che cosa e' successo" in formato.nota("scrivi un messag
 ok("con i fatti niente domanda", not formato.nota("scrivi un messaggio a Luca per dire che ho perso il treno, arrivo alle 9", campi.TESTO))
 ok("un conto non e' un testo", campi.campo("preventivo 1000 euro iva 22 compresa. quant'è l'iva? 220?")[0] != campi.TESTO)
 
+for t in ("mi candido come cuoco alla mensa Rosso Blu, ho 6 anni di esperienza e l'haccp. Piero Lana, mail breve", "vendo la mia bici da corsa del 2019, taglia 54, un graffio sul telaio, 700 euro, Lucca zona stazione",
+          "devo salutare la classe che cambio scuola, due parole da dire venerdì, allegro ma non troppo"):
+    ok(f"testo: {t[:30]}", campi.campo(t)[0] == campi.TESTO)
+for t in ("vendo casa e ne compro un'altra, quanto pago di tasse sulla plusvalenza?", "vendo la mia panda del 2014, 118mila km, quanto posso chiedere?"):
+    ok(f"non testo: {t[:30]}", not da_scrivere.vuole_un_testo(campi._piatto(t)))
+ok("cosa trovata: niente soldi né nome", "NON scrivere quanti soldi" in formato.nota("ho trovato un portafoglio con 40 euro, scrivi un post per il gruppo", campi.TESTO))
+ok("festa col mese sbagliato", "19 marzo" in formato.nota("post per la festa del papà, il 19 maggio, zeppole", campi.TESTO))
+ok("festa anticipata di qualche giorno va bene", "ma in Italia" not in formato.nota("post per la festa del papà, la facciamo il 21 marzo", campi.TESTO))
+ok("via la foto che non c'è", "foto" not in non_detto.senza_aggiunte("scrivi al comune che c'è una buca", "```testo\nC'è una buca.\nAllego foto scattata oggi.\n\nCordiali saluti\n```"))
+ok("la foto resta se c'è", "foto" in non_detto.senza_aggiunte("scrivi al comune che c'è una buca, ho fatto la foto", "```testo\nC'è una buca.\nAllego foto.\n```"))
+
+# Le frasi con cui si cercano le schede: quasi nessuna e' un testo da scrivere («whatsapp non si aggiorna più»). Il 30/12/2026 erano 48 su 40.421.
+import json
+from pathlib import Path
+frasi = [t for f in (Path(__file__).parent.parent / "app" / "manuale_dati").glob("*.json") for v in json.loads(f.read_text("utf-8")) for t in v["chiede"] + v.get("anche", [])]
+scambiate = [t for t in frasi if da_scrivere.vuole_un_testo(campi._piatto(t))]
+ok(f"le domande delle schede non sono testi ({len(scambiate)} su {len(frasi)})", len(frasi) > 30000 and len(scambiate) < len(frasi) * 0.002)
+
 inizio = time.perf_counter()
 for brutto in ("mail " * 5000, "«" * 5000, "a. " * 3000, "- 1 (" * 3000, "1.111" * 3000, "un messaggio per " * 1000):
     da_scrivere.vuole_un_testo(campi._piatto(brutto))

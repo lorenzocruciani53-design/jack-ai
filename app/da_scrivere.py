@@ -37,7 +37,29 @@ _RE_NE_PARLA = re.compile(r"\b(?:mi conviene|ho (?:paura|ansia|il terrore)|in an
 # «Mail al comune mandata ieri, non rispondono», «sms dal corriere: paga 2 euro», «annuncio trovato online, mi chiedono…»: il testo c'e' gia'.
 _RE_NON_E_DA_FARE = re.compile(r"\bcome faccio\b|\bbonario\b|^\S+(?: \S+){0,5} (?:mandat|inviat|spedit|ricevut|arrivat|trovat|vist|lett|scadut)[aoei]\b|\bnon (?:rispondon\w|arrivan\w|risponde|arriva|parton\w|mi (?:rispondon\w|fa))\b|\bmi (?:chiedon\w|chiede|dicon\w)\b|"
                                r"^\S+(?: \w+)? (?:dal|dalla|dallo|dai|dalle|da un|da una|entro|a un numero|che (?:non|mi|dice|chiede))\b")
+# «Mi candido come magazziniere…, Omar Testa», «vendo la mia panda del 2014, 118mila km… 4.300 trattabili»: il testo e' tutto li', coi suoi dati (30/12/2026).
+_RE_SI_CANDIDA = re.compile(_INIZIO + r"mi (?:candido|propongo) (?:come|per|a)\b")
+_RE_METTE_IN_VENDITA = re.compile(_INIZIO + r"(?:vendo|vendesi|affitto|affittasi|regalo|cedo|scambio) (?:la |il |lo |l'|i |le |un[ao']? |mi[oa] |\w)")
+_RE_DA_DIRE = re.compile(r"\b(?:due|quattro|poche) (?:parole|righe|frasi) da (?:dire|leggere|scrivere|mandare|mettere)\b|\bmessaggio da (?:zi[oa]|nonn[oa]|mamma|papa|amic[oa]|sorella|fratello)\b")
 _RE_MENU_DI_LOCALE = re.compile(r"\b(?:trattori\w+|ristorant\w+|osteri\w+|pizzeri\w+|agriturism\w+|local[ei]\b|bar\b|mens\w+|sagra|euro|€|bevande|coperto|clienti)")
+
+
+# «Whatsapp non si aggiorna più», «permesso per il funerale», «avviso di spedizione ferma»: cominciano col nome di un testo e basta (provate 25.000 frasi delle schede, 30/12/2026).
+_RE_CHIESTO = re.compile(r"\b(?:un[ao']?|due|tre|quattro|cinque|qualche|dei|delle|mi serv\w+|vorrei|voglio|ci vuole|bozza)\b")
+_RE_SEMPRE_DA_SCRIVERE = re.compile(r"\b(?:post|annuncio|didascali\w+|caption|slogan|discorso|discorsetto|brindisi|bigliett\w+|dedica|auguri|scuse|bio|volantino|locandina|cartello|letterina|giustificazion\w|candidatura|menu|necrologio|epigrafe|filastrocca|poesia|favola|invit[oi]|ringraziament\w+|lettera|mail|e-?mail|messaggi?\w*|avviso|circolare|convocazione|descrizione|presentazione)\b")
+_RE_A_CHI = re.compile(r"^\W*(?:\w+ ){0,3}?(?:a|al|alla|allo|all'|ai|agli|alle|per) ?\w")
+
+
+def _e_una_richiesta(testa: str, resto: str) -> bool:
+    parole = len(resto.split())
+    if re.match(r"\W*(?:\w+ )?(?:sconosciut|sospett|misterios|automatic|elettronic|digital|certificat|gratis|troppo|giall|ross[oa]\b|di (?:sicurezza|servizio|errore|recupero)|che (?:mi|la|il|non|vale)|vale|e'|e |mi )", resto):
+        return False
+    if _RE_CHIESTO.search(testa):
+        return parole >= 3
+    dati = bool(re.search(r"[,:;.\n]\s*\S+ \S+ ?\S*|\d", resto))
+    if _RE_SEMPRE_DA_SCRIVERE.search(testa):
+        return parole >= 6 and (dati or bool(_RE_A_CHI.match(resto))) or parole >= 9
+    return parole >= 9 and dati
 
 
 def vuole_un_testo(piatto: str, piatti_prima: bool = False) -> bool:
@@ -49,6 +71,9 @@ def vuole_un_testo(piatto: str, piatti_prima: bool = False) -> bool:
     capo = citato[:700]
     if _RE_ALTRO_LAVORO.search(capo):
         return False
+    if "?" not in capo and not _RE_CHIEDE_ALTRO.search(capo) and not _RE_NE_PARLA.search(capo) and len(m.split()) >= 10:
+        if _RE_SI_CANDIDA.match(capo) or _RE_DA_DIRE.search(capo) or _RE_METTE_IN_VENDITA.match(capo) and capo.count(",") >= 2 and re.search(r"\d", capo) and not re.search(r"\b(?:ho vendut|ho affittat|casa per|tasse|plusvalenz|azion|quot[ea]\b|bitcoin|crypto)", capo):
+            return True
     testa = _RE_TESTA.match(capo)
     if not testa:   # «Ho rotto il vaso della vicina. Un bigliettino di scuse da lasciare con una piantina»
         testa = next((t for f in re.finditer(r"(?<=[.;:!\n])\s+(?=[a-z])", capo) if (t := _RE_TESTA_DOPO.match(capo, f.end())) and "?" not in capo), None)
@@ -59,7 +84,14 @@ def vuole_un_testo(piatto: str, piatti_prima: bool = False) -> bool:
         return False
     if _RE_NE_PARLA.search(capo) and not (comanda and re.search(r"\b(?:scriv|prepar|fammi|mi fai|aiut|butta)", comanda[0])) and not _RE_ME_LA.search(capo):
         return False
-    comanda = bool(comanda or _RE_ME_LA.search(capo) or _RE_RISPONDI.search(capo) and _RE_CITA.search(m))
+    parole = len(m.split())
+    # «Non voglio più ricevere messaggi», «posso scrivere una recensione negativa», «devo fare la richiesta online»: ne parla, non la vuole scritta.
+    if comanda and (re.search(r"\b(?:non(?: \w+)?|posso|puo|basta|deve|devono|a|per|di|senza|sbagliat\w a) $", capo[:comanda.start()][-14:]) or parole < 9 and re.match(r"(?:voglio|vorrei|devo|scrivere|mandare)\b", comanda[0]) and not re.search(r"\b(?:scriv|prepar)\w+ (?:un|due|tre)", comanda[0])):
+        comanda = None
+    me_la = _RE_ME_LA.search(capo)
+    if me_la and parole < 9 and not re.match(r"(?:me|ce) |scriv|con ", me_la[0]):
+        me_la = None
+    comanda = bool(comanda or me_la or _RE_RISPONDI.search(capo) and _RE_CITA.search(m))
     if comanda:
         # «Mi fai una mail? e poi quanto costa la raccomandata?»: il testo c'e' comunque. «Devo mandare la disdetta, entro quando?» no.
         return not re.search(r"\b(?:cosa ci (?:metto|scrivo|va)|entro quando|quanto cost\w+|devo (?:scriver|mandar|far|inviar|presentar|consegnar)\w*[^?]{0,90}(?:\bcome (?:si |faccio|funziona)|\bdove\b|\bquando\b|\bserve\b|\bposso\b|\bconviene\b)[^?]*\?)", capo)
@@ -82,5 +114,5 @@ def vuole_un_testo(piatto: str, piatti_prima: bool = False) -> bool:
             return False
         if _RE_GIA.match(resto.lstrip(" ,:")[:60].split(",")[0]) or _RE_GIA.search(" ".join(resto.split()[:6])):
             return False
-        return len(resto.split()) >= 3
+        return len(resto.split()) >= 3 and _e_una_richiesta(capo[testa.start():testa.end()], resto)
     return False
