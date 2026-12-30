@@ -9397,7 +9397,8 @@ async def _finale(stato: dict, msg: dict) -> dict:
     if content and (si_presenta_a_vuoto(correggi_identita(content), stato.get("chiesto")) or cerco_ora.soltanto(stato, content)):   # «Cerco ora.»: dopo non succede piu' niente (28/12/2026)
         content = None
         _evento("reset")
-    if not content:
+    if not (content or "").strip():   # due righe vuote non sono una risposta: arrivava un riquadro bianco (30/12/2026)
+        content = None
         # Capita, raramente, che dopo uno strumento andato in errore (es. una
         # ricerca web non riuscita) il modello non produca un testo finale: un
         # secondo tentativo con un promemoria esplicito di solito basta a fargli
@@ -9412,9 +9413,9 @@ async def _finale(stato: dict, msg: dict) -> dict:
                 break
             if cerco_ora.soltanto(stato, content := testo_interno.per_una_persona(messages, detto)):
                 content = ""
-            if content or not detto:
+            if (content or "").strip() or not detto:
                 break
-        content = content or stato.get("bozza")   # quello che aveva gia' trovato vale piu' di «puoi riprovare?»
+        content = (content or "").strip() and content or stato.get("bozza")   # quello che aveva gia' trovato vale piu' di «puoi riprovare?»
         if ragionamento.e_segnale(content):
             content = None
 
@@ -9465,6 +9466,8 @@ async def _finale(stato: dict, msg: dict) -> dict:
                 _evento("reset")
                 _evento("testo", pulita)
                 content = pulita
+    if not (content or "").strip() and not stato["media"]:
+        content = "Non sono riuscito a formulare una risposta a questa richiesta: puoi riprovare o riformulare la domanda?"
     return _chiudi(stato, content)
 
 

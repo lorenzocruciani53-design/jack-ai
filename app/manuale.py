@@ -533,6 +533,7 @@ _DA_NON_SBAGLIARE = tuple((re.compile(rf"(?is){cerca}"), nomi) for cerca, nomi i
     (r"(?=.*\b(?:naspi|disoccupazione)\b)(?=.*\b(?:entro (?:quando|che|quant\w+|il|quale)|quanti giorni|quanto tempo ho|che giorno|scadenza|ultimo giorno|al massimo|in ritardo)\b)(?=.*\b(?:domanda|chied\w+|richied\w+|far\w*|present\w+)\b)",
      ("NASpI: domanda entro 68 giorni e da quando parte",)),
     (r"\bvisita fiscale\b|\bfasce (?:orarie )?di reperibilit|\b(?:a )?che ora passa (?:il medico|la visita)|(?=.*\b(?:in|la|sono) malattia\b)(?=.*\b(?:posso|si pu[òo]) uscire\b)", ("Visita fiscale: in che orari bisogna essere in casa",)),
+    (r"(?=.*\b(?:ricetta|impegnativa|priorit[àa]['’]?|visita|esame)\b)(?=.*(?-i:(?:scritto|lettera|priorit[àa]['’]?|classe|c['’]è(?: la| una)?) (?:la )?[«\"“']?[UBDP]\b))", ("Lista d'attesa troppo lunga per visite ed esami",)),
     (r"(?=.*\bpassword\b)(?=.*\b(?:banca|sms|conto)\b)(?=.*\b(?:finto|finta|falso|falsa|mail|link|truff\w+|phishing)\b)(?=.*\b(?:ho (?:messo|scritto|dato|inserito|cliccato|confermato)|ci ho (?:scritto|messo)))",
      ("Password e codice della banca scritti in una mail o in un sito finto",)),
 ))

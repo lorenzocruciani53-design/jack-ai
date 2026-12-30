@@ -49,6 +49,12 @@ _ETICHETTE = re.compile(r"</?(?:font|span|div|p|center|small|big|u)(?: [^<>\n]{0
 _DEL_MANUALE = re.compile(r"(?i) ?\((?:(?:sono |[èe] |come )?(?:le |la |i |il )?(?:\w+ ){0,3})?(?:dal|del|nel|col|secondo il) manuale\b(?! d(?:ell?['’a]|i |'))[^()\n]{0,60}\)")
 
 
+_IL_MANUALE = ((re.compile(r"(?i)\b(?:il|nel|dal) manuale (?:è chiaro|dice|parla chiaro|lo dice)[^:.\n«]{0,20}: ?"), ""), (re.compile(r"(?i)\((?:dal |il |nel )?manuale: "), "("), (re.compile(r"(?i)\bè (?:scritt[ao] )?nel manuale:"), "è questa:"))
+# «Esatto.», poi «No, non è uguale»: chi legge di corsa si ferma alla prima riga (30/12/2026).
+_SI_E_NO = re.compile(r"(?i)\A\s*(?:esatto|sì|certo|giusto|corretto|vero)[.!]\s+(?=\W{0,3}no\b[,. ])")
+_118_POLIZIA = re.compile(r"(?i)(?:\b(?:il |al )?numero verde )?\b118\b(?= ?\(?(?:della |la )?(?:polizia|carabinieri|questura))")
+
+
 def _numero_storpiato(pezzo: str, chiesto: str) -> str:
     """«083 164» per l'803 164 dell'INPS: le stesse cifre di un numero vero, due scambiate di posto. Si rimette quello vero."""
     veri = _brevi()
@@ -87,8 +93,9 @@ def _senza_telefoni(pezzo: str, buoni: set[str]) -> str:
 
 def pulita(risposta: str, prove: str, chiesto: str = "") -> str:
     """La risposta senza le citazioni e i telefoni che non stanno da nessuna parte. prove: tutto quello che l'AI aveva davanti. Se non resterebbe niente, com'era."""
-    if not isinstance(risposta, str) or not risposta.strip() or not re.search(r"[(<]|\d{3} ?\d{3}", risposta):
+    if not isinstance(risposta, str) or not risposta.strip() or not (re.search(r"[(<]|\d{3} ?\d{3}|\b118\b|(?i:manuale)", risposta) or _SI_E_NO.match(risposta)):
         return risposta
+    risposta = _SI_E_NO.sub("", risposta, count=1)
     noti = _noti()
     buoni = noti | _cifre(prove) | _cifre(chiesto)
     pezzi = _BLOCCO.split(risposta)
@@ -101,6 +108,9 @@ def pulita(risposta: str, prove: str, chiesto: str = "") -> str:
             pezzo = _ETICHETTE.sub("", pezzo)
         if not re.search(r"(?i)manual|istruzion|libretto", chiesto or ""):
             pezzo = _DEL_MANUALE.sub("", pezzo)
+            for cerca, invece in _IL_MANUALE:
+                pezzo = cerca.sub(invece, pezzo)
+        pezzo = _118_POLIZIA.sub("112", pezzo)
         if noti:
             pezzo = _numero_storpiato(pezzo, chiesto)
             pezzo = _senza_telefoni(pezzo, buoni)
