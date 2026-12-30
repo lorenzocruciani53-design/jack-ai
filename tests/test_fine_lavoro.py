@@ -381,6 +381,8 @@ for chiesto, risposta, torna in (
         ("Rinomina le foto con la data", "Completato: le foto hanno la data nel nome.", False), ("Rinomina le foto con la data", "Finito, sono 12.", False), ("Quanto pesa la cartella Foto?", "Continua a crescere: 12 GB.", False)):
     s = stato(chiesto)
     ver(bool(F._un_ordine(s, risposta)) is torna, f"«{risposta[:60]}»: {'fallo tu, adesso' if torna else 'va bene'}", F._un_ordine(s, risposta))
+for voce, menu_suo in (("Google One: piani e prezzi", False), ("Google Pixel 9a a 499 €", False), ("Google Maps", True), ("Google", True), ("DuckDuckGo privacy", True), ("Immagini", True)):   # 30/12/2026: un risultato che comincia con «Google» e' un risultato
+    ver(bool(F._MENU_DEL_MOTORE.match(voce)) is menu_suo, f"«{voce}»: {'il menu del motore' if menu_suo else 'un risultato'}")
 import time  # noqa: E402
 inizio = time.time()
 for x in ("continua " * 9000, " " * 60000, "ora, " * 20000, "completa " * 90):
@@ -398,5 +400,8 @@ for quale, nota in (("non cambiato", "non è ancora fatto"), ("file", "i file no
     for detto in ("Fatto: ho tolto Marco dalla lista.", "Ho tolto Marco. Non ho toccato gli altri."):
         ver(nota in F.la_verita(s, detto), f"ma se dice che è fatto la verità si aggiunge: «{detto}»", F.la_verita(s, detto))
 F._non_cambiato, F._detto_dei_file = vere
+s = {"elenco_davanti": ("browser", "p", "1"), "dove_pc": {("browser", "p", "1"): "https://moveo.test/teatro"}, "browser_dove": {"1": "moveo.test"}, "premuti": set(), "titoli_pc": [], "elenchi_pc": {("browser", "p", "1"): {
+    i: ("link", n, "") for i, n in enumerate(("Facebook (icona)", "Telegram", "Pinterest (logo)", "Google News", "RSS", "Gli articoli di Moveo sono anche su Google News.", "Biglietti e orari", "Come arrivare"), 1)}}}
+ver(F._non_guardate(s) == ["Biglietti e orari", "Come arrivare"], "icone, social e frasi intere non sono altre pagine da guardare", F._non_guardate(s))
 print(f"\n{sum(esiti)}/{len(esiti)}")
 sys.exit(0 if all(esiti) else 1)

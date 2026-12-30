@@ -165,5 +165,15 @@ stato = {"chiesto": MARCHE, "user_message": MARCHE}
 for x in ("frigorifero Verdolini", "frigorifero Bianchi", "frigorifero Rossi", "frigorifero Neri"):
     ver(not cerca(stato, x), f"le quattro marche le ha dette lui: «{x}»")
 
+# ---- il pulsante della ricerca e' «Cerca»: «OK» e' dei cookie, «Vai» della newsletter, «Applica» del buono sconto (rilettura del 29/12/2026)
+voci = lambda *v: [(i, t, n, n + r) for i, (t, n, r) in enumerate(v, 1)]  # noqa: E731
+QUI = " (contiene «bici») [cursore qui]"
+for che, v, dove in (("i cookie, attaccati alla casella", voci(("campo di testo", "Dove", QUI), ("pulsante", "OK", ""), ("pulsante", "Preferenze cookie", "")), 0), ("la newsletter", voci(("campo di testo", "Cerca nel sito", QUI), ("link", "Contatti", ""), ("campo di testo", "La tua email", ""), ("pulsante", "Vai", "")), 0),
+                     ("il buono sconto", voci(("campo di testo", "Cerca nel sito", QUI), ("campo di testo", "Buono sconto", ""), ("pulsante", "Applica", "")), 0), ("«Go» di un'altra casella", voci(("campo di testo", "Search", QUI), ("campo di testo", "Email", ""), ("pulsante", "Go", "")), 0)):
+    ver(fino._il_pulsante(v, dove) is None, f"non si preme {che}", fino._il_pulsante(v, dove))
+for nome in ("Cerca", "Cerca hotel", "Trova biglietti", "Search", "Mostra 120 risultati"):
+    v = voci(("campo di testo", "Cerca nel sito", QUI), ("pulsante", nome, ""), ("pulsante", "OK", ""))
+    ver(fino._il_pulsante(v, 0) == (2, nome), f"si preme «{nome}»", fino._il_pulsante(v, 0))
+
 print(f"{bene}/{bene + male}")
 sys.exit(1 if male else 0)

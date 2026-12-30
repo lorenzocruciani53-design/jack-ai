@@ -75,6 +75,14 @@ casa()
 r, v = jack("Tutte e due, grazie.", *GUARDA, insieme, "Fatto.", prima=DUE)
 ver("Pratiche/Chiuse/Marchetti Aldo" in com_e() and "Pratiche/Chiuse/Marchetti Luisa" in com_e(), "«tutte e due» in risposta alla domanda: le sposta", (com_e(), r["reply"][:300]))
 
+# Il quaderno dell'app ripete il nome dell'ultimo file provato: non l'ha detto l'utente
+casa()
+s = C.stato(CHIEDE)
+s["letti_pc"] = [C.leggi(s, azione="elenca", cartella="Documenti/Pratiche/Aperte")]
+ver(Q.fermo(s, "sposta", {"file": ["Marchetti Luisa"], "cartella": "Documenti/Pratiche/Aperte", "in": "Documenti/Pratiche/Chiuse"}, CHIEDE, CHIEDE) != "", "due Marchetti: chiede")
+s["messages"].append({"role": "user", "content": "QUADERNO DI LAVORO (nota automatica dell'app, non dell'utente)\nPASSI FATTI:\n1. pc_file_cambia sposta «Marchetti Luisa»: NON FATTO"})
+ver(Q.fermo(s, "sposta", {"file": ["Marchetti Luisa"], "cartella": "Documenti/Pratiche/Aperte", "in": "Documenti/Pratiche/Chiuse"}, CHIEDE, CHIEDE) != "", "il nome sta solo nel quaderno dell'app: chiede lo stesso")
+
 # «La pratica Marchetti e quella Bellini»: due insieme, e di Marchetti ce ne sono due lo stesso
 casa()
 r, v = jack("La pratica Marchetti e quella Bellini sono finite: mettile fra quelle chiuse.", *GUARDA, [("pc_file_cambia", {"azione": "sposta", "file": ["Marchetti Aldo", "Bellini Rosa"], "cartella": "Documenti/Pratiche/Aperte", "in": "Documenti/Pratiche/Chiuse"})], "Quale?")

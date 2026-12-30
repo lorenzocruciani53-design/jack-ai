@@ -29,7 +29,7 @@ _PROGRAMMI = (r"gestional\w*|\bexcel\b|\bword\b|power ?point|\boutlook\b|\bteams
               r"\bfinder\b|\bautocad\b|\bblender\b|\bcalc\b|\bwriter\b|\bthunderbird\b|\bnotepad\b|gmail|\berp\b|\bcrm\b")
 _SITI = (r"wikipedia|amazon|\bebay\b|subito(?:\.it)?|booking|airbnb|trenitalia|\bitalo\b|ryanair|easyjet|skyscanner|idealista|immobiliare|youtube|netflix|instagram|facebook|linkedin|tik ?tok|"
          r"twitter|google(?: maps)?|\bmaps\b|zalando|media ?world|unieuro|\bikea\b|decathlon|vinted|tripadvisor|the ?fork|just ?eat|glovo|deliveroo|autoscout|giallo ?zafferano|\bansa\b")
-_INDIRIZZO = re.compile(r"(?i)\bhttps?://\S+|\bwww\.\S+|\b(?!\d)[a-z0-9][a-z0-9-]*(?:\.[a-z0-9-]+)*\.(?:com|it|org|net|eu|io|app|dev|co|ai|me|tv|info|shop|store|online|site|gov|edu|uk|de|fr|es|pt|nl|ch|at|be|us|test)\b(?!\.?\w)")
+_INDIRIZZO = re.compile(r"(?i)\bhttps?://\S+|\bwww\.\S+|\b(?!\d)[a-z0-9][a-z0-9-]{0,62}(?:\.[a-z0-9-]{1,63}){0,6}\.(?:com|it|org|net|eu|io|app|dev|co|ai|me|tv|info|shop|store|online|site|gov|edu|uk|de|fr|es|pt|nl|ch|at|be|us|test)\b(?!\.?\w)")
 # «Fai una cosa sul computer», come si dice in italiano e nelle lingue piu' usate.
 _USO = re.compile(
     r"\b(?:apri|aprimi|aprilo|aprila|chiudi|chiudilo|chiudila|riapri|avvia|lancia|clicca|cliccaci|premi|spunta|affianca|minimizza|massimizza|rimpicciolisci|ingrandisci|sposta la finestra|"
@@ -85,7 +85,7 @@ _DA_LUI = re.compile(r"\b(?:ne[li]|nell[aeo']?|da[li]|dall[aeo']?|sul|sull[aeo']
                      r"(?:gestional\w*|programma\b|cartell\w+|file\b|foglio\b|excel\b|word\b|document\w+|desktop\b|scrivania\b|computer\b|pc\b|archivio\b|rubrica\b|agenda\b|posta\b|"
                      r"folder\w*|files?\b|spreadsheet\b)", _I)
 _COSE_PRIVATE = re.compile(r"fattur|client|contratt|import[oi]|telefon|cellular|indirizz|preventiv|\bordin[ei]\b|\bsald[oi]|scadenz|pagament|\bmail|e-mail|codice fiscale|partita iva|referto|"
-                           r"stipendi|bollett|debit|credit|invoice|customer|phone|address|contract|amount|salary|factura|facture|rechnung|kunde", _I)
+                           r"stipendi|bollett|debit|credit|invoice|customer|(?<![a-z])phone|address|contract|amount|salary|factura|facture|rechnung|kunde", _I)
 _NELLA_RETE = re.compile(r"\b(?:online|internet|sul web|in rete|su google|on the web|en internet|sur internet|im internet)\b", _I)
 _CORTO = 70      # caratteri: «si'», «ok, procedi», «no, l'altra» continuano il discorso di prima
 
@@ -927,6 +927,74 @@ _GUARDALA = "Comincia da qui: pc_browser_elementi con {\"mano\": 1}, senza aprir
 
 
 # ---- la richiesta
+# «Cerca quanto costa il volo e scrivilo in un file sul desktop» (30/12/2026): il file e' da fare, e il dato sta sul web. Quella ricerca non partiva, e all'AI non restava che inventarselo.
+_ARCHIVIO = re.compile(r"\b(?:gestional\w*|programma|archivio|rubrica|agenda|posta)\b", _I)   # di quello che c'e' li' il web non sa niente, qualunque verbo ci sia
+_APRE_IL_SUO = re.compile(r"\b(?:apri(?:mi)?|usa|entra|vai|open|use)\s+(?:(?:il|la|lo|nel|nella|in|sul|sulla|the|my)\s+|l['’]\s?|nell['’]\s?)(?:(?:mi[oa]|nostr[oa]|my)\s+)?(?:gestional\w*|programma|archivio|rubrica|agenda)\b", _I)
+_UN_ALTRO_SENSO = re.compile(r"\bin programma\b|\bprogramma (?:tv|televisiv|radio|elettoral|scolastic|fedelt|di (?:rai|canale|la7|sky|italia)\b)|\bfoglio (?:rosa|illustrativo|di via)\b|\bagenda (?:digitale|politica|2030)\b|\barchivio (?:di stato|storico|notarile|centrale)\b", _I)
+_IN_TV = re.compile(r"\b(?:puntat\w+|trasmission\w+|condut\w+|in onda|canale|stagion\w+|replic\w+|streaming|ospit\w+|concorrent\w+)\b", _I)
+_UFFICIO_POSTALE = re.compile(r"\b(?:uffici\w*|sportell\w+|orari\w*|apr[eio]\w*|chiud\w+|apert\w+|chius\w+|raccomandat\w+|pacc\w+|pagoda|via|piazza|filial\w+)\b", _I)
+_LO_SCRIVE_LI = re.compile(r"(?<![\w'’-])(?:cre\w+|scriv\w+|salv\w+|mett\w+|riport\w+|copi\w+|incoll\w+|aggiung\w+|inserisc\w+|prepar\w+|gener\w+|esport\w+|annot\w+|appunt\w+|segn\w+|stamp\w+|scaric\w+|fa(?:i|re|nne|mm\w+|ll[oaie]|cci\w*)|"
+                           r"create|write|save|put|make|prepare|download|store|export|add|(?:vorrei|voglio|mi serv\w+|i want|i need|i['’]d like)\s+(?:un[ao]?|an?))(?![\w'’-])", _I)
+_LO_LEGGE_LI = re.compile(r"(?<![\w'’-])(?:guard\w+|legg\w+|apr\w+|controll\w+|verific\w+|trov\w+|cerc\w+|prend\w+|ved\w+|dimmi|dammi|c['’]\s?è|c['’]era\w*|ci sono|sta|stanno|ho|hai|read|open|look|check|find|get|take|see|is|are|there)(?![\w'’-])", _I)
+
+
+def _da_leggere_li(pezzo: str, m: re.Match) -> bool:
+    """«Nel file clienti trova il telefono», «dal foglio»: il dato sta li'. «Salvalo nel file», «crea sul desktop un foglio»: li' ci va messo."""
+    if re.match(r"(?:da|from)", m[0], _I):
+        return True
+    if re.match(r"\s+in\s+(?:un[ao]?|a)\s", pezzo[m.end():m.end() + 9], _I):   # «riassumi sul desktop in un file le notizie»
+        return False
+    prima = [x for r, legge in ((_LO_LEGGE_LI, True), (_LO_SCRIVE_LI, False)) for y in r.finditer(pezzo[:m.start()]) for x in ((y.start(), legge),)]
+    if prima:
+        return max(prima)[1]
+    dopo = [(x.start(), legge) for r, legge in ((_LO_LEGGE_LI, True), (_LO_SCRIVE_LI, False)) if (x := r.search(pezzo, m.end()))]
+    return min(dopo)[1] if dopo else True
+
+
+def _dice_altro(pezzo: str, m: re.Match) -> bool:
+    """«I film in programma», «la RAM del computer HP», «il foglio rosa», «gli orari della posta», «una tabella in Excel, come si fa?»: non e' un posto dove l'utente tiene le sue cose."""
+    qui = pezzo[max(0, m.start() - 2):m.end() + 24]
+    suo = re.search(r"\b(?:mi[oae]|miei|nostr\w|my|our)\b", m[0], _I)
+    return bool(_UN_ALTRO_SENSO.search(qui) or not suo and (re.match(r"del(?:l['’a])?\s?(?:pc|computer)\b", m[0], _I) or re.search(r"programma$", m[0], _I) and _IN_TV.search(pezzo) or re.search(r"posta$", m[0], _I) and _UFFICIO_POSTALE.search(pezzo[:m.start()] + pezzo[m.end():])
+                                                            or re.search(r"(?:excel|word)$", m[0], _I) and re.search(r"\b(?:come (?:si|posso|faccio|fare)|how (?:do|to|can))\b", pezzo, _I)))
+
+
+# «Quanto ha speso Verdolini secondo il file vendite»: il nome sta nella stessa frase del file da leggere, e non esce (30/12/2026). Solo li': altrove «vendita» e «spesa» sono parole di tutti, «cerca online case in vendita a Lecce».
+_SECONDO_IL_FILE = re.compile(r"\bsecondo (?:il |la |le |i |l')(?:mi[oa] |nostr[oa] )?(?:file|foglio|excel|gestionale|registro|archivio|agenda|rubrica)\b", _I)
+_SPESE_DI_UNO = re.compile(r"\b(?:spes[oae]|incass\w{1,4}|(?<!in )vendit[ae]|vendut[oaie])\b", _I)
+
+
+def _speso_nel_file(chiesto: str, nomi: set[str], query: str) -> bool:
+    if not nomi or not _SPESE_DI_UNO.search(query) or len(chiesto) > 6000:
+        return False
+    from . import tappe
+    pezzi = [x for p in tappe.pezzi(chiesto) for x in re.split(r"(?<=[.!?;])\s+", p)]
+    return any(nomi & set(re.findall(r"[\w'’-]+", p.lower())) and (_SECONDO_IL_FILE.search(p) or any(_da_leggere_li(p, m) for m in _DA_LUI.finditer(p) if not _dice_altro(p, m))) for p in pezzi)
+
+
+def _sta_fra_le_sue(chiesto: str, nomi: set[str], query: str) -> bool:
+    """Il dato di quella ricerca sta in una cosa sua? Una richiesta ha piu' pezzi: si guarda in quale sta il nome, e che cosa c'entra il file."""
+    if len(chiesto) > 6000:
+        return True
+    from . import cielo, da_cercare, smista, tappe   # qui: si appoggiano a mezzo programma
+    pezzi = [x for p in tappe.pezzi(chiesto) for x in re.split(r"(?<=[.!?;])\s+", p) if x.strip()]
+    archivio, letti, liberi = bool(_APRE_IL_SUO.search(chiesto)), False, []
+    for p in pezzi:
+        qui = [m for m in _DA_LUI.finditer(p) if not _dice_altro(p, m)]
+        archivio = archivio or any(_ARCHIVIO.search(m[0]) for m in qui)
+        if any(_da_leggere_li(p, m) for m in qui) or _SECONDO_IL_FILE.search(p):
+            letti = True
+        elif nomi & set(re.findall(r"[\w'’-]+", p.lower())):
+            liberi.append(p)
+    if archivio:
+        return True
+    if not letti and all((s := da_cercare._piatto(n).strip()) in smista._SI_PUO or s in cielo._INTORNO for n in nomi):   # «la TARI a Bologna», «la partita IVA»: di suo non c'e' niente
+        return False
+    di_tutti = re.compile(rf"\b(?:{da_cercare._POSTI}|canil\w+|gattil\w+|ditt[ae]\b|aziend[ae]\b|societ[aà]\b|impres[ae]\b)", _I)   # «il telefono del canile di Lecce», «la partita IVA della ditta Verdolini»
+    dal_web = bool(liberi) and any(da_cercare.cosa_cercare(p.strip(" ,.;\n")) for p in liberi)   # «cerca quanto costa un volo da Bologna a Parigi»: da sola, Jack la cercherebbe
+    return not dal_web and (letti or any(_COSE_PRIVATE.search(t) and not di_tutti.search(t) for t in (query, *liberi)))
+
+
 def sta_da_lui(chiesto, query, sul_pc: bool, muri=()) -> str:
     """Quello che si risponde invece di cercare sul web, quando il dato sta in un suo programma o in un suo file: il web non ce l'ha, e i nomi e i numeri dei suoi clienti non
     devono uscire da Jack. "" = si cerca. Vale se nella ricerca ci sono due cose prese dalla richiesta (il nome e il numero), o una con accanto fatture, telefoni, contratti:
@@ -935,12 +1003,12 @@ def sta_da_lui(chiesto, query, sul_pc: bool, muri=()) -> str:
         return sito
     if sul_pc and not muri and (sito := sito_chiesto(chiesto)) and re.search(r"(?i)\bbrowser\b", chiesto):
         return f"NON CERCATO: l'utente vuole che ci vai tu, nel browser. Apri il sito con pc_browser_apri con {json.dumps({'url': sito}, ensure_ascii=False)}, e leggilo li'."
-    if not sul_pc or not isinstance(chiesto, str) or not _DA_LUI.search(chiesto) or _NELLA_RETE.search(chiesto) or re.search(_SITI, chiesto, _I) or _INDIRIZZO.search(chiesto):
+    if not sul_pc or not isinstance(chiesto, str) or not (_DA_LUI.search(chiesto) or _APRE_IL_SUO.search(chiesto) or _SECONDO_IL_FILE.search(chiesto)) or _NELLA_RETE.search(chiesto) or re.search(_SITI, chiesto, _I) or _INDIRIZZO.search(chiesto):
         return ""
-    suoi = {p.lower() for p in re.findall(r"(?<![.!?…] )(?<!^)\b[A-ZÀ-Þ][\w'’-]{2,}", chiesto)} | set(re.findall(r"\b\d{2,}\b", chiesto))
+    suoi = {p.lower() for p in re.findall(r"(?<![.!?…] )(?<!^)\b[A-ZÀ-Þ][\w'’-]{2,}", chiesto) if not re.fullmatch(_PROGRAMMI, p, _I)} | set(re.findall(r"\b(?!(?:19|20)\d\d\b)\d{2,}\b(?!\s?(?:€|euro\b|eur\b|%|anni\b|giorni\b|persone\b|notti\b|ore\b|minuti\b|km\b|kg\b|cm\b|gb\b|mila\b))", chiesto, _I))   # un anno, «300 euro» e «Excel» non sono fatti suoi
     parole = {p for p in re.findall(r"[\w'’-]+", str(query or "").lower()) if len(p) > 1}
     presi = suoi & parole
-    if len(presi) < 2 and not (presi and (parole == presi or _COSE_PRIVATE.search(str(query)))):
+    if not _speso_nel_file(chiesto, presi, str(query)) and (len(presi) < 2 and not (presi and (parole == presi or _COSE_PRIVATE.search(str(query)))) or not _sta_fra_le_sue(chiesto, presi, str(query))):
         return ""
     return ("NON CERCATO: quello che serve sta sul computer dell'utente, in un suo programma o in un suo file. Sul web non c'e', e i nomi e i numeri dei suoi clienti non devono uscire da "
             "Jack. Guarda li': pc_finestre e pc_finestra_leggi per un programma aperto, pc_apri per aprirlo, pc_file_leggi per un file.")

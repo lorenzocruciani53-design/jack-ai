@@ -83,13 +83,15 @@ ver(s.prenotate == ["/prenota?giorno=2027-01-10&ora=16:00"] and "```scelta" not 
 s = Villa()
 s.ORE = {**Villa.ORE, "2027-01-10": ("domenica 10 gennaio", [("10:30", "Villa e giardino", 6), ("16:00", "Villa e giardino", 2)])}
 r, v = jack(s, CHIESTO, apri("/prenota?giorno=2027-01-09&ora=16:00"), scrivi(4, "Nome e cognome", "Rita Bassi"), scrivi(5, "Quanti posti", "2"), scrivi(6, "pulsante: Prenota", ""), "Non sono riuscito a prenotare.")
-ver(not s.prenotate and visti(v)[3].startswith("NON PREMUTO") and "Sabato 9 gennaio" in visti(v)[3], "il modulo del 9 non parte nemmeno «scrivendo» nel pulsante", (s.prenotate, visti(v)[3][:400]))
+fermato = next((x for x in visti(v) if x.startswith("NON PREMUTO")), "")   # il sito lo apre l'app: prima di questo c'e' una pagina in piu'
+ver(not s.prenotate and "Sabato 9 gennaio" in fermato, "il modulo del 9 non parte nemmeno «scrivendo» nel pulsante", (s.prenotate, visti(v)[-1][:400]))
 s = Villa()
 r, v = jack(s, CHIESTO.replace("domenica 10", "sabato 9"), apri("/prenota?giorno=2027-01-09&ora=16:00"), scrivi(4, "Nome e cognome", "Rita Bassi"), scrivi(5, "Quanti posti", "2"), scrivi(6, "pulsante: Prenota", ""), "Prenotato.")
 ver(s.prenotate == ["/prenota?giorno=2027-01-09&ora=16:00"], "quello giusto si preme, come un clic", (s.prenotate, visti(v)[-1][:300]))
 s = Villa()
 r, v = jack(s, CHIESTO.replace("domenica 10", "sabato 9"), apri("/prenota?giorno=2027-01-09&ora=16:00"), scrivi(6, "pulsante: Prenota", "Rita Bassi"), scrivi(4, "Nome e cognome", "Rita Bassi"), "Prenotato.")
-ver(not s.prenotate and visti(v)[1].startswith("NON SCRITTO") and "4. «Nome e cognome»" in visti(v)[1], "un nome scritto nel pulsante: non si preme niente, e si dicono i campi", (s.prenotate, visti(v)[1][:400]))
+fermato = next((x for x in visti(v) if x.startswith("NON SCRITTO")), "")
+ver(not s.prenotate and "4. «Nome e cognome»" in fermato, "un nome scritto nel pulsante: non si preme niente, e si dicono i campi", (s.prenotate, visti(v)[-1][:400]))
 
 
 # ---- 4. le regole, una per una

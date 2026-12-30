@@ -53,6 +53,14 @@ def manca(stato: dict, risposta) -> str:
 # «Bisogna iscriversi, pensaci tu», e risponde «devi scegliere «3», compilare i dati e confermare», o «vuoi che completi l'iscrizione?»: due volte su tre, con un'AI vera (27/12/2026). Il modulo l'aveva visto, e gliel'avevano chiesto.
 _L_HA_CHIESTO = re.compile(r"\b(?:pensaci tu|ci pensi tu|fallo tu|fai tu|(?:bisogna|puoi|potresti|dobbiamo|devo|occorre|vorrei|vorremmo|dovresti|c'?\s?e' da) (?:\w+ ){0,2}?(?:iscriver|prenotar|compilar|registrar|riempir)\w*|iscrivi(?:ci|mi|li|l[oa])?\b|prenota(?:mi|ci)?\b|"
                            r"compila(?:mi|l[oa])?\b|registra(?:mi|ci)\b|riempi(?:mi|l[oa])?\b|book (?:me|us|a|the)|sign (?:me|us) up|register (?:me|us)|fill (?:in|out)|melde? (?:mich|uns)|buche?\b|inscri[bs]\w*|reserv[ae]\w*)")
+# «Da 8 kg, fai tu» parla di una lavatrice: «fai tu» da solo non e' un modulo. Coi filtri di un negozio davanti («Prezzo minimo», «Salva nei preferiti») una risposta giusta e' stata rifatta cinque volte (30/12/2026).
+_FAI_TU = re.compile(r"(?:pensaci tu|ci pensi tu|fallo tu|fai tu)")
+
+
+def _l_ha_chiesto(piano: str) -> bool:
+    return any(not _FAI_TU.fullmatch(m[0]) or _VUOLE.search(piano) for m in _L_HA_CHIESTO.finditer(piano))
+
+
 _COME = re.compile(r"\b(?:come (?:si fa|faccio|posso|ci si|mi)|spiegami|dimmi come|istruzioni|how (?:do|can|to)|wie (?:kann|mache)|comment|como (?:puedo|posso|se|faco))\b[^.!?\n]{0,40}\b(?:iscri|prenot|compil|registr|regist|book|sign|inscri|reserv|anmeld|buch)\w*")
 _TOCCA_A_LUI = re.compile(r"\b(?:devi|dovrai|dovete|bisogna|ti basta|basta|ti resta da|non resta che|puoi(?: ora| adesso)?|you (?:need|have|just need) to|you can(?: now)?|du musst|tu dois|vous devez|debes|tienes que|voce deve) (?:solo |poi |ora |adesso |quindi |just |now ){0,2}"
                           r"(?:scegl|compil|riemp|scriv|inser|conferm|iscriv|clicc|prem|invi|mand|prenot|selezion|choos|fill|enter|confirm|click|press|submit|select|ausfull|wahl|choisir|remplir|elegir|rellen|preench|escolh)\w*")
@@ -65,13 +73,18 @@ _NON_SI_PUO = re.compile(r"\b(?:non (?:posso|riesco|si puo|si possono|e' (?:piu'
                          r"(?:serve|devi|bisogna|occorre) (?:prima )?(?:un account|la password|acceder\w*|pagar\w*|registrar\w* con)|captcha|can(?:'?t|not)|unable|sold out|fully booked|closed|full up|ausgebucht|geschlossen|complet\b|ferme\w*|agotad\w*|cerrad\w*|esgotad\w*|encerrad\w*)")
 
 
+# I filtri e il carrello di un negozio hanno campi e pulsanti, e non sono un modulo da mandare.
+_DEL_NEGOZIO = re.compile(r"(?:prezzo|price|preis|prix|precio|preco)\W{0,3}(?:min|max|mas|da\b|a\b|von|bis|from|to\b|de\b|desde|hasta|ate\b|mindest|hochst)\w*|(?:min|max|mindest|hochst)\w*\W{0,3}(?:prezzo|price|preis|prix|precio|preco)\b|\b(?:quantit\w+|qty|menge|cantidad|quantidade)\b")
+_NON_LO_MANDA = re.compile(r"\b(?:carrello|preferit\w+|confront\w+|wishlist|lista (?:dei )?desideri|cart|basket|bag|favou?rit\w*|compare|price range|warenkorb|merkzettel|wunschliste|panier|favoris|carrito|carrinho|favorit\w+|cesta|filtr\w*|filter\w*|ricerca|search|cookie\w*)\b")
+
+
 def _il_suo_modulo(stato: dict) -> tuple[str, str] | None:
     """(la mano, l'indirizzo) dell'ultima pagina vista con un modulo: campi, e un pulsante che porta avanti o manda."""
     from . import fine_lavoro, ha_risposto, pc_pagina   # solo qui: si appoggiano a questo
     for chi, pagine in reversed(list((stato.get("pagine_link") or {}).items())):
         for url, p in reversed(list(pagine.items())):
-            campi = [n for _t, n in p.get("campi") or () if not ha_risposto._e_un_filtro(n)]
-            if campi and any(v["t"] == "pulsante" and (re.fullmatch(r"\W*(?:avanti|continua|prosegui|next|continue|weiter|siguiente|suivant|seguinte)\W*", liscio(v["n"])) or fine_lavoro._CHIUDE.search(pc_pagina.nome_pulito(v["n"]))) for v in p["voci"].values()):
+            campi = [n for _t, n in p.get("campi") or () if not ha_risposto._e_un_filtro(n) and not _DEL_NEGOZIO.search(liscio(n))]
+            if campi and any(v["t"] == "pulsante" and not _NON_LO_MANDA.search(liscio(v["n"])) and (re.fullmatch(r"\W*(?:avanti|continua|prosegui|next|continue|weiter|siguiente|suivant|seguinte)\W*", liscio(v["n"])) or fine_lavoro._CHIUDE.search(pc_pagina.nome_pulito(v["n"]))) for v in p["voci"].values()):
                 return str(chi[-1]), url
     return None
 
@@ -124,7 +137,7 @@ def a_lui(stato: dict, risposta) -> str:
         return ""
     # «Como», risposto a «di quale città?»: la prenotazione l'aveva nominata Jack («ho cliccato su Prenota»), non lui. Un'AI vera si e' vista dire di riempire il modulo della newsletter (28/12/2026).
     chiesto, testo = liscio(str(stato.get("richiesta_intera") or estranei.detto_da_lui(stato) or "")[:6000]).replace("’", "'"), liscio(risposta[:12_000]).replace("’", "'")
-    if not _L_HA_CHIESTO.search(chiesto) or _COME.search(chiesto) or not (_TOCCA_A_LUI.search(testo) or _CHIEDE_SE_FARLO.search(testo) or not stato.get("scritto_nei_siti") and not _NON_SI_PUO.search(testo)):
+    if not _l_ha_chiesto(chiesto) or _COME.search(chiesto) or not (_TOCCA_A_LUI.search(testo) or _CHIEDE_SE_FARLO.search(testo) or not stato.get("scritto_nei_siti") and not _NON_SI_PUO.search(testo)):
         return ""
     from . import ultimo_clic
     if ultimo_clic._CHIEDE_UN_DATO.search(risposta[:6000]) or not (qui := _il_suo_modulo(stato)):

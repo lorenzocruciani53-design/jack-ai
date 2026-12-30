@@ -367,5 +367,22 @@ ver("DuckDuckGo" in lavoro_pc.senza_motore("DuckDuckGo e' un motore di ricerca."
 ver([lavoro_pc.passo_apri(x) for x in ("Ferramenta Verdolini sito ufficiale", "https://www.verdolini.it/contatti", "https://duckduckgo.com/?q=a")]
     == ["Cerco sul web «Ferramenta Verdolini»", "Apro verdolini.it", "Apro la pagina"], "i passi si leggono in parole semplici")
 
+# Riletto il 30/12/2026: il nome di un cliente non esce nemmeno con «secondo il file»; la partita IVA di una ditta, da scrivere in un file, si cerca.
+for chiesto, cercato, suo in (("quanto ha speso Verdolini secondo il file excel vendite", "Verdolini spesa vendite", True), ("dal foglio incassi dimmi quanto ha speso Verdolini", "Verdolini spesa", True), ("nel file clienti trova il telefono di Verdolini", "telefono Verdolini", True),
+                              ("trova la partita iva della ditta Verdolini di Lecce e scrivila nel file fornitori", "partita IVA ditta Verdolini Lecce", False), ("trova il telefono dell'azienda Verdolini e scrivilo nel foglio contatti", "telefono azienda Verdolini", False), ("nel file fornitori trova la partita iva della ditta Verdolini", "partita IVA ditta Verdolini", True),
+                              ("quanti anni ha Fulvio Verdolini secondo il file dei soci", "Fulvio Verdolini età", True), ("trova quanto ha incassato il film Oppenheimer e scrivilo nel file excel", "incasso film Oppenheimer", False), ("trova una casa in vendita a Lecce e scrivila nel file case", "case in vendita Lecce", False),
+                              ("secondo il documento della Commissione Europea quanti fondi ha Lecce", "fondi Commissione Europea Lecce", False), ("leggi la lista della spesa nel file e cerca i prezzi alla Conad", "prezzi lista spesa Conad", False)):
+    ver(bool(lavoro_pc.sta_da_lui(chiesto, cercato, True)) is suo, f"{'sta da lui' if suo else 'si cerca'}: «{chiesto[:70]}»", lavoro_pc.sta_da_lui(chiesto, cercato, True))
+
+for chiesto, voluto in (("cerca su internet case in vendita a Lecce", "case in vendita a Lecce"), ("cerca su google dove fare la spesa a Lecce", "dove fare la spesa a Lecce"), ("cerca su internet gli incassi del film Oppenheimer", "gli incassi del film Oppenheimer"), ("cerca su internet la fattura di Verdolini", "")):
+    ver(lavoro_pc.ricerca_chiesta(chiesto) == voluto, f"vendite e spese di tutti si cercano, le fatture no: «{chiesto}»", lavoro_pc.ricerca_chiesta(chiesto))
+
+import time  # noqa: E402
+adesso = time.perf_counter()
+for pezzo in ("a.", "a-", "abc.def", "www.", "a.b-"):
+    lavoro_pc._INDIRIZZO.findall(pezzo * 4000)
+ver(time.perf_counter() - adesso < 1.5, f"un testo pieno di puntini non ferma niente ({time.perf_counter() - adesso:.2f} s)")
+ver([m[0] for m in lavoro_pc._INDIRIZZO.finditer("vai su biglietti.uffizi.it, www.comune.rimini.it/orari o https://a.b/c e scrivi a 3.5 metri")] == ["biglietti.uffizi.it", "www.comune.rimini.it/orari", "https://a.b/c"], "gli indirizzi si leggono come prima")
+
 print("TUTTO OK" if ok else "CI SONO ERRORI")
 sys.exit(0 if ok else 1)

@@ -71,7 +71,8 @@ ver("ce ne sono tre" not in tutto and "quale" not in tutto.split("LETTE")[-1][:4
 # «Vai alla scheda (di: Liceo classico…)» dato a pc_browser_apri: finiva su un motore di ricerca, una scheda dopo l'altra, e le aveva gia' lette l'app (26/12/2026)
 scheda = lambda n, dove: ("pc_browser_apri", {"cosa": f"Vai alla scheda (di: {n} {dove})"})  # noqa: E731
 r, v = jack(Scuole(), LICEI, [("pc_browser_apri", {"cosa": "dopolamedia-verdolini.test"})], [("pc_browser_clicca", {"mano": 1, "numero": 5})], [scheda("Liceo classico Torre Vecchia", "Castel Fiorito")], [scheda("Istituto agrario I Tigli", "San Martino")],
-            [scheda("Liceo classico Torre Vecchia", "Castel Fiorito")], "Ecco i cinque licei.")
+            [scheda("Liceo classico Torre Vecchia", "Castel Fiorito")], "Ecco i cinque licei:\n- Liceo scientifico del Colle: sabato 16 gennaio, ore 15:00\n- Liceo classico Torre Vecchia: domenica 17 gennaio, ore 10:00\n- Liceo artistico La Fornace: sabato 23 gennaio, ore 10:00\n"
+            "- Liceo linguistico Porta Marina: giovedì 14 gennaio, ore 18:00\n- Liceo musicale Il Pentagramma: sabato 16 gennaio, ore 9:30")
 tutto, dove = "\n".join(visti(v)), [d for _a, d in FATTI]
 ver("NON RIAPERTA: «Liceo classico Torre Vecchia" in tutto and "domenica 17 gennaio 2027, ore 10:00" in tutto.split("NON RIAPERTA")[1][:900], "la scheda che l'app ha gia' letto non si riapre: ecco che cosa c'e' scritto", tutto[-2500:])
 ver("/scuole/istituto-agrario-i-tigli" in dove and "e' un link di «" in tutto, "quella non letta si apre dal suo link, tornando all'elenco", dove)
@@ -86,7 +87,8 @@ r, v = jack(Scuole(), DUE, [("pc_browser_apri", {"cosa": "dopolamedia-verdolini.
             [("pc_browser_apri", {"url": "https://dopolamedia-verdolini.test/scuole/liceo-artistico-la-fornace-san-martino"})], "Il 9 e il 23 gennaio.")
 ver(FATTI[-1][1] == "/scuole/liceo-artistico-la-fornace" and "non l'ha dato nessuno" in visti(v)[-1] and "23 gennaio" in visti(v)[-1], "un indirizzo inventato diventa il link vero", (FATTI, visti(v)[-1][:300]))
 r, v = jack(Furgoni(), "Che orari fa trasloca-verdolini.test?", [("pc_browser_apri", {"cosa": "trasloca-verdolini.test"})], [("pc_browser_apri", {"cosa": "https://trasloca-verdolini.test/orari-di-apertura"})], "Gli orari non ci sono.")
-ver("Quell'indirizzo non esiste" in visti(v)[-1] and "«Vedi Mulo»" in visti(v)[-1] and '"fai": "leggi"' in visti(v)[-1], "se non somiglia a nessun link: dice che non esiste, e quali sono quelli veri", visti(v)[-1][-900:])
+detto = next((t for t in reversed(visti(v)) if "Quell'indirizzo non esiste" in t), "")   # dopo «non ci sono» l'app li cerca anche sul web
+ver("«Vedi Mulo»" in detto and '"fai": "leggi"' in detto, "se non somiglia a nessun link: dice che non esiste, e quali sono quelli veri", visti(v)[-1][-900:])
 r, v = jack(Furgoni(), "Apri trasloca-verdolini.test/offerte e dimmi che cosa c'è", [("pc_browser_apri", {"cosa": "trasloca-verdolini.test/offerte"})], "Quella pagina non c'è.")
 ver(FATTI[-1][1] == "/offerte", "un indirizzo detto dall'utente si apre com'e'", FATTI)
 

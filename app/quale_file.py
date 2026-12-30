@@ -24,6 +24,12 @@ _GENERICHE = frozenset("""pratica pratiche cartella cartelle documento documenti
                        favore quella quello quelle quelli questa questo fascicolo fascicoli scheda schede foto immagine immagini""".split())
 
 
+def _sue(stato: dict) -> list[str]:
+    """Le parole dell'utente in questa chat: le note dell'app, che ripetono i nomi dei file provati, no."""
+    from .testo_interno import e_una_nota
+    return [m["content"] for m in (stato.get("messages") or [])[-60:] if isinstance(m, dict) and m.get("role") == "user" and isinstance(m.get("content"), str) and not m["content"].lstrip().startswith("(") and not e_una_nota(m["content"])]
+
+
 def elenchi(stato: dict) -> list[tuple[str, list[str], list[str]]]:
     """[(la cartella, le sue cartelle, i suoi file)] di quello che il PC ha gia' fatto vedere, dal piu' nuovo."""
     fuori = []
@@ -205,7 +211,7 @@ def tra_questi(stato: dict, a: dict, trovati, chiesto, tutto) -> str:
     voci = cartelle or [(x, v) for x, _c, ff in dove for v in ff if sue <= parole(v)]
     if not voci or len({_pari(x) for x, _v in voci}) != 1 or len(voci) >= quale_dei_due.MASSIMO:
         return ""
-    prima = " ".join(str(m["content"])[:2000] for m in (stato.get("messages") or [])[-60:] if isinstance(m, dict) and m.get("role") == "user" and isinstance(m.get("content"), str) and not m["content"].lstrip().startswith("("))
+    prima = " ".join(t[:2000] for t in _sue(stato))
     dette = set(quale_dei_due._in_fila(tutto[:4000] + " " + prima))
     if len(voci) > 1 and len(suoi := [(x, v) for x, v in voci if (parole(v) - sue) & dette - set().union(*(parole(w) for _x, w in voci if w != v))]) == 1:
         voci = suoi   # «quella di Luisa»
@@ -261,7 +267,7 @@ def fermo(stato: dict, azione: str, a: dict, chiesto, tutto) -> str:
             resto = {quale_dei_due._radice(p) for p in dette - comuni if len(p) >= 5 and p not in _GENERICHE and p not in quale_dei_due._parole(dentro)}
             if not insieme and resto and (mio := _di_questo(stato, nome, resto)) and not any(mio <= _di_questo(stato, v, resto) for v in altri):
                 break   # «quella delle finestre», e l'ha letto li' dentro
-            prima = [str(m["content"]) for m in (stato.get("messages") or [])[-60:] if isinstance(m, dict) and m.get("role") == "user" and isinstance(m.get("content"), str) and not m["content"].lstrip().startswith("(")]
+            prima = _sue(stato)
             if not insieme and any(comuni <= (pp := quale_dei_due._parole(t)) and pp & (mie - comuni) and not any(pp & (parole(v) - comuni) for v in altri) for t in prima):
                 break
             belle = [nome, *altri] if nome < min(altri) else sorted([nome, *altri])

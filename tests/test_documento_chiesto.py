@@ -30,12 +30,13 @@ ver(D.verita(s, "Fatto.", PORTONCINO) in [f[0] for f in note_tradotte.FRASI], "l
 # ---- chi lo chiede, in tanti modi
 for chiesto in ("Scrivimi una lettera in Word per il condominio.", "Fammi un documento Word con il verbale di ieri.", "Fammi un documento di Word con il verbale.", "Preparami il contratto in Word, due pagine.", "Mi serve un file Word con l'elenco dei soci.",
                 "Crea un file .docx con la relazione.", "Vorrei la disdetta in formato Word.", "Fammi il foglio Excel dei soci e poi una lettera in Word per ognuno.", "Write the letter in Word for the supplier.",
-                "Please make a Word document with the minutes.", "Schreib den Brief in Word.", "Escribe la carta en Word para el proveedor.", "scrivi in Word la lettera per il colloquio: martedì 12 gennaio alle 15"):
+                "Please make a Word document with the minutes.", "Spiegami in un documento Word come funziona la dichiarazione dei redditi.", "Fammi un documento Word che spieghi come si crea una fattura.", "Riassumi l'articolo in un file Word.", "Metti tutto in un documento Word.", "Explain in a Word document how taxes work.", "Schreib den Brief in Word.", "Escribe la carta en Word para el proveedor.", "scrivi in Word la lettera per il colloquio: martedì 12 gennaio alle 15"):
     ver(D.manca(s, "Fatto.", chiesto) != "", f"lo chiede: «{chiesto[:60]}»")
 # ---- chi non lo chiede: il file c'e' gia', o Word non c'entra
 for chiesto in ("Apri la lettera in Word che ho sul desktop e dimmi cosa dice.", "Nel documento Word che c'è nei Documenti correggi la data.", "Leggi il file Word allegato e fammi un riassunto.", "Scrivimi due righe per Anna.",
                 "Stampa il documento Word di ieri.", "Fammi un foglio Excel coi soci.", "Fammi un PDF con la ricetta.", "Apri Word.", "Dal file Word dei turni copia i nomi nel foglio Excel.", "Rinomina il file .docx in verbale.",
                 "Sposta i file Word nella cartella Lettere.", "Vorrei che gli schemi, cioè i PDF, andassero in una cartella Schemi, le foto in una cartella Foto e gli appunti, che sono i file di testo e quelli di Word, in una cartella Appunti.",
+                "Voglio imparare a fare un grafico in Excel, spiegami i passaggi.", "Insegnami a fare una tabella in Excel.", "Come si crea un documento Word con l'indice?", "Come faccio a fare un foglio Excel con le somme?", "How do I create a chart in an Excel sheet?", "Spiegami in Word come si mettono i margini.", "Spiegami come si mette una tabella in un documento Word.", "Metti la foto nel documento Word.", "Teach me how to make a table in Word.",
                 "Fammi l'elenco dei documenti Word che ci sono sul desktop.", "Vorrei tutti i file di Word in una cartella sola.", "Scrivi a Marco che arrivo tardi.", "Che differenza c'è fra Word e Writer?", "Correggi gli errori nella lettera in Word che ti ho mandato.", "", None, 7, ["scrivi in Word"]):
     ver(D.manca(s, "Fatto.", chiesto) == "" and D.verita(s, "Fatto.", chiesto) == "", f"non lo chiede: «{str(chiesto)[:60]}»", D.manca(s, "Fatto.", chiesto)[:90])
 
@@ -79,6 +80,16 @@ ver(len(tappe.dividi("Fammi un foglio Excel con nome, telefono, e una nota per o
 for chiesto, quante, nome in (("Apri la lettera a Rossi che ho sul desktop. Cambia la data con quella di oggi. Togli il secondo capoverso. Scrivi in fondo alla lettera che aspetto una risposta entro venerdì. Salvala.", 0, "ritocchi alla stessa lettera: un lavoro solo"),
                               ("Apri verbale.docx sul desktop. Cambia la data. Togli il punto 4. Scrivi il nome del presidente in fondo. Salva come verbale definitivo.", 0, "«scrivi il nome» in un documento aperto resta un ritocco")):
     ver(len(tappe.dividi(chiesto)) == quante, nome, tappe.dividi(chiesto))
+
+# ---- «Posso metterla in un documento Word…» la propone Jack sotto la risposta: se l'utente parla d'altro non l'ha chiesto (30/12/2026, con un'AI vera: due documenti mai chiesti)
+RISTORANTE = "trovami un ristorante aperto stasera a Bologna vicino alla stazione e dammi il numero di telefono"
+OFFRE_WORD = ("Ho trovato il **Verdolini**, di fronte alla stazione.\n\n- **Telefono**: 051 000000\n\nVuoi che provi a prenotare? Dimmi a che ora e per quante persone.\n\n"
+              "Posso metterla in un documento Word ordinato, con i titoli e le fonti in fondo, da tenere o da mandare a qualcuno.")
+for detto, vuole in (("cucina qualsiasi, siamo in due", False), ("alle 21, siamo in due", False), ("No, va bene così", False), ("grazie", False), ("grazie mille", False), ("sì", True), ("ok, grazie", True), ("Sì, mettila in Word", True), ("mettila in un documento", True),
+                     ("fammi un documento Word coi ristoranti", True)):
+    st = {"chiesto": detto, "user_message": detto, "messages": [{"role": "user", "content": detto}], "detti_prima": [("user", RISTORANTE), ("assistant", OFFRE_WORD)], "fatti_pc": []}
+    tutto = "\n".join((detto, RISTORANTE, OFFRE_WORD))
+    ver(bool(D.manca(st, "Ecco: Verdolini, 051 000000.", tutto)) == vuole and bool(D.verita(st, "Ecco: Verdolini, 051 000000.", tutto)) == vuole, f"Jack offre un documento Word, e lui dice «{detto}»: {'lo vuole' if vuole else 'non lo vuole'}", D.manca(st, "Ecco.", tutto)[:120])
 
 # ---- qualunque cosa arrivi, e in fretta
 piu_lento = ("", 0.0)

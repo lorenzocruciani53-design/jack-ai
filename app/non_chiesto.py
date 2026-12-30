@@ -14,7 +14,7 @@ from __future__ import annotations
 import json
 import re
 
-from . import da_lasciare, lavoro_pc, per_favore, quale_fatto, voce
+from . import da_lasciare, lavoro_pc, per_favore, per_intero, quale_fatto, voce
 
 _I = re.IGNORECASE
 
@@ -64,6 +64,36 @@ def _cartella_mai_detta(argomenti: dict, chiesto: str) -> str:
 def si_capisce(chiesto) -> bool:
     """La richiesta e' in una lingua di cui qui si conoscono le parole?"""
     return isinstance(chiesto, str) and (bool(quale_fatto._ITALIANO.search(chiesto) or _ITALIANO.search(chiesto)) or voce.lingua_certa(chiesto) in ("en", "es", "fr", "de", "pt"))
+
+
+# ------------------------------------------------------------------ le immagini
+# «A che ora c'e' Avengers stasera a Milano Bicocca, e quanto costa?»: insieme agli orari giusti l'AI ha fatto disegnare un negozio di palloni, mostrato nella chat e contato fra le foto del suo piano (30/12/2026).
+
+_UNA_FIGURA = re.compile(r"\bfoto|\bphoto|imm?agin|\bimage|\bpic(?:ture|s)?\b|\bbild|disegn|\bdraw|\bdibuj|\bdessin|\bdesenh|\bzeichn|dipin|\bpaint|\bpint[aeou]|ritratt|portrait|retrat|illustra|\blogh?[io]s?\b|sfond[oi]|wallpaper|background|copertin|"
+                         r"\bcovers?\b|\bmemes?\b|locandin|volantin|\bflyer|\bposter|manifest[oi]\b|avatar|\bvideo|\bclip|filmat[oi]|\banima[tz]|\bicon[aei]|\bbanner|grafic|graphic|\bschizz|\bsketch|fumett|cartoon|\bcomic|\banime\b|bozzett|\brender|"
+                         r"\binvit[oi]\b|cartolin|postcard|adesiv|sticker|\bemoji|tatuagg|tattoo|mockup|visual|\bschem[ai]\b|\bmapp[ae]\b|\bcolor|figur[ae]\b|\bstil[ei]\b|(?:che|quale) aspetto|com['’]\s?(?:è|e'|era) fatt|look(?:s|ed)? like|"
+                         r"\bmostra(?:mi|ci|re|rmi)?\b|\bfa(?:mmi|cci|rmi) vedere|\bshow\b|\bimmagina|\bimagine\b|midjourney|dall.?e\b", _I)
+_NE_FA_UNA = re.compile(r"\b(?:cre[ai]\w{0,6}|fa(?:i|mmi|re|cci|rmi|cciamo)|costrui\w{1,6}|realizz\w{1,6}|prepar\w{1,6}|progett\w{1,6}|svilupp\w{1,6}|programm\w{1,6}|invent\w{1,6}|scriv\w{1,6}|make|create|build|design|write)\b[^.?!\n]{0,60}\b"
+                        r"(?:sit[oi]\b|pagin|\bapp\b|gioc|presentazion|slide|\bpost\b|stori[ae]|raccont|favol|fiab|libr[oi]|men[uù]|bigliett|cartell[oi]n|opuscol|brochure|website|page|game|story|book|card)|\b(?:instagram|tiktok|pinterest|canva)\b", _I)
+NIENTE_IMMAGINI = ("Nessuna immagine creata: l'utente non l'ha chiesta, e gli avrebbe consumato una foto del suo piano. Rispondi adesso alla sua richiesta, a parole, con quello che hai già letto o fatto, e senza parlare di immagini.")
+
+
+def immagine_di_troppo(stato: dict) -> bool:
+    """L'AI vuole disegnare, e nessuno ha parlato di figure? Solo dove si e' sicuri: una domanda la cui risposta sta sul web, o un lavoro sul suo PC. Nel dubbio («un drago rosso sopra Roma») si disegna."""
+    from . import mai_cercato   # solo qui: quello importa mezzo Jack
+    chiesto = str(stato.get("richiesta_intera") or stato.get("chiesto") or "")
+    if not chiesto.strip() or not si_capisce(chiesto) or stato.get("con_foto") or stato.get("con_allegati"):
+        return False
+    if any(_UNA_FIGURA.search(str(t or "")[:20_000]) for t in (chiesto, *(t for _chi, t in stato.get("detti_prima") or ()))) or _NE_FA_UNA.search(chiesto):
+        return False
+    return bool(stato.get("sul_pc") or stato.get("letto_web") or mai_cercato.dal_web(stato))
+
+
+def solo_figure(stato: dict, msg: dict) -> bool:
+    """Ha gia' scritto la risposta, e insieme chiama soltanto un'immagine che nessuno ha chiesto: quella e' la risposta."""
+    chiamate, testo = msg.get("tool_calls") or [], str(msg.get("content") or "").strip()
+    return bool(chiamate and len(testo) >= 60 and all(str((c.get("function") or {}).get("name") or "") in ("genera_immagine", "genera_video") for c in chiamate)
+                and not _UNA_FIGURA.search(testo[-400:]) and immagine_di_troppo(stato))
 
 
 # ------------------------------------------------------------------ i file
@@ -340,7 +370,7 @@ def ancora_uguale(stato: dict, argomenti: dict, chiesto) -> str:
         return ""
     liscio = lambda t: " ".join(re.findall(r"\w+", str(t or "").lower()))  # noqa: E731
     righe = [r for r in map(liscio, re.split(r"\n|(?<=[.!?])\s", str(argomenti.get("testo") or "")[:60_000])) if r.count(" ") >= 2]
-    letto = " ".join(liscio(m["content"][:200_000]) for m in stato.get("messages") or () if isinstance(m, dict) and m.get("role") == "tool" and isinstance(m.get("content"), str)) if righe else ""
+    letto = " ".join(liscio(per_intero.di(m["content"])[:200_000]) for m in stato.get("messages") or () if isinstance(m, dict) and m.get("role") == "tool" and isinstance(m.get("content"), str)) if righe else ""
     if not letto or sum(len(r) for r in righe if f" {r} " in f" {letto} ") < 0.75 * sum(map(len, righe)):
         return ""
     stato["ancora_uguale"] = stato.get("ancora_uguale", 0) + 1
