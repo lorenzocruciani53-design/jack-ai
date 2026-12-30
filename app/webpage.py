@@ -32,7 +32,7 @@ from urllib.parse import urljoin, urlparse
 
 import httpx
 
-from . import argini, config
+from . import argini, config, link_video
 
 MAX_PAGINA_BYTES = 5 * 1024 * 1024  # 5 MB
 MAX_CHARS = 12000
@@ -304,7 +304,17 @@ async def _leggi_pagina(url: str) -> str:
     await asyncio.to_thread(_certificati)  # la prima volta fuori dal giro principale
     host_iniziale = urlparse(url).hostname or ""
     endpoint_oembed = _host_oembed(host_iniziale)
-    if endpoint_oembed:
+    if link_video._del_sito(url, "tiktok.com"):
+        if visto := await link_video.leggi_tiktok(url):
+            return visto
+    if id_youtube := link_video.youtube(url):   # il video si guarda; titolo e autore intanto
+        scheda, visto = await asyncio.gather(_oembed_da_endpoint(f"https://www.youtube.com/watch?v={id_youtube}", _OEMBED["youtube.com"]),
+                                             link_video.guarda_youtube(id_youtube), return_exceptions=True)
+        if isinstance(visto, str) and visto:
+            sopra = scheda.replace(_NOTA_OEMBED, "").strip() + "\n" if isinstance(scheda, str) else ""
+            return (f"{sopra}Hai GUARDATO e ascoltato questo video (se dura più di {link_video.MINUTI} minuti, solo i primi {link_video.MINUTI}: "
+                    f"in quel caso dillo). Ecco cosa c'è:\n{visto}")
+    if endpoint_oembed and not (host_iniziale.lower().endswith("youtube.com") and not id_youtube):   # un canale o una ricerca: la pagina
         risultato = await _oembed_da_endpoint(url, endpoint_oembed)
         if risultato:
             return risultato

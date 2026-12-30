@@ -127,7 +127,7 @@ TOOLS = [
             "description": (
                 "Apre e legge il contenuto vero di una pagina web o di un PDF a partire dal suo "
                 "link. Usala sempre quando l'utente condivide un link o ti chiede di leggere, "
-                "riassumere o commentare una pagina: non limitarti a commentare l'indirizzo."
+                "riassumere o commentare una pagina, un video (YouTube lo guardi davvero) o un profilo: non limitarti a commentare l'indirizzo."
             ),
             "parameters": {
                 "type": "object",
