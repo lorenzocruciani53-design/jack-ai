@@ -173,9 +173,14 @@ def manca(stato: dict, risposta) -> str:
         return _manca(stato, risposta)
 
 
+def _quale_altro(stato: dict, risposta: str) -> bool:
+    from . import dopo_la_domanda   # solo qui: anche lui guarda le richieste
+    return dopo_la_domanda.quale_altro(stato, risposta)
+
+
 def _manca(stato: dict, risposta) -> str:
     if (not isinstance(risposta, str) or not risposta.strip() or len(stato.get("pagine_del_dato") or ()) >= QUANTE or not stato.get("browser_dove") or not lo_fa_jack._vale(stato) or lo_fa_jack._aspetta_lui(stato) or cerco_ancora.altro_da_fare(stato)
-            or stato.get("concluso") or basta_cosi.vuole_un_testo(stato)):
+            or stato.get("concluso") or basta_cosi.vuole_un_testo(stato) or _quale_altro(stato, risposta)):
         return ""
     mano, chiuse = _chiuse(stato)
     dati, vuota = _voluti(stato, risposta), lo_fa_jack._cerca_e_basta(stato) and _vuota(stato, risposta)   # quello che ha gia' detto non si cerca piu': _dice_solo_dove e' per le richieste senza un dato che si riconosce («che film danno»)
@@ -568,11 +573,16 @@ def proprio_quelle(stato: dict, righe: list[str]) -> list[str]:
     return [r for r in righe if r in fuori] or righe
 
 
+# «Trovami tre idraulici col numero di telefono», e in fondo alla risposta: «Nella pagina «Chi siamo» c'è scritto: ProntoVerdolini - P.IVA IT0900431…». Una partita IVA non e' un telefono (AI vera, 30/12/2026).
+_UN_CODICE = re.compile(r"\b(?:p(?:artita)?[.\s]{0,2}\s?iva|vat(?:\s(?:number|no|id))?|c(?:od(?:ice)?)?[.\s]{0,2}\s?f(?:isc(?:ale)?)?|r\.?e\.?a|iban|cin|cir)\b[\s.:°n/e-]{0,8}(?:[a-z]{2}[\s-]{0,3})?\d[\d\s.]{4,24}\d"
+                        r"|(?:€|\beuro|\beur)\s{0,3}\d[\d.\s]{3,18}\d(?:,\d\d)?|\d[\d.\s]{3,18}\d(?:,\d\d)?\s{0,3}(?:€|euro\b)", _I)
+
+
 def col_dato(righe: list[str], dati, voce: re.Pattern | None = None, di_chi: set[str] = frozenset()) -> list[str]:
     """Le righe che dicono quel dato. «Intero», e sotto «12 €»: vanno insieme. voce: il prezzo vale solo dove si parla di quella (a_parte)."""
     buone, righe = [], righe[:600]
     for i, r in enumerate(righe):
-        if r and any(d.c_e.search(_liscio(r)) and (not voce or d.parola != "prezzo" or _ne_parla(righe, i, voce, di_chi)) for d in dati) and not _a_zero(r):
+        if r and any(d.c_e.search(_UN_CODICE.sub(" ", _liscio(r)) if d.parola == "telefono" else _liscio(r)) and (not voce or d.parola != "prezzo" or _ne_parla(righe, i, voce, di_chi)) for d in dati) and not _a_zero(r):
             sopra = righe[i - 1].rstrip(" :") if i else ""
             r = f"{sopra}: {r}" if _SOLO_IL_DATO.match(r) and 2 < len(sopra) <= 60 and not any(d.c_e.search(_liscio(sopra)) for d in dati) else r
             buone.append(r if len(r) <= 200 else r[:r.rfind(" ", 0, 200)] + "…")

@@ -13,7 +13,7 @@ from __future__ import annotations
 import re
 from typing import NamedTuple
 
-from . import conoscenti, quanto_in_tutto
+from . import conoscenti, fine_sito, quanto_in_tutto
 
 MASSIMO, PER_SEMPRE = 60, 199   # piu' di sessanta persone non e' una prenotazione da fare da soli; «dai 13 anni in su» non finisce
 
@@ -194,7 +194,7 @@ _MINUSCOLI = re.compile(r"(?<![\w§¤'])(?:" + "|".join(sorted(conoscenti.NOMI -
 
 def _testo(chiesto) -> str:
     """Minuscolo e senza accenti, coi nomi di persona riconoscibili (§marta, ¤tobia) e le righe divise da un punto."""
-    crudo = str(chiesto)[:6000].replace("§", " ").replace("¤", " ")
+    crudo = fine_sito.senza(str(chiesto)[:6000]).replace("§", " ").replace("¤", " ")
 
     def nome(m: re.Match) -> str:
         parola = quanto_in_tutto._piano(m[0])

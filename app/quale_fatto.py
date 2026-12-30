@@ -14,7 +14,7 @@ import re
 import unicodedata
 from typing import NamedTuple
 
-from . import argini, azioni_pc
+from . import argini, azioni_pc, fine_sito
 
 
 class Cosa(NamedTuple):
@@ -258,7 +258,7 @@ _STRANIERO = re.compile(r"(?i)\b(?:the|and|is|are|your|you|has|been|el|los|las|y
 
 
 def _in_italiano(testo: str) -> bool:
-    return bool(_ITALIANO.search(testo)) or not _STRANIERO.search(testo)
+    return bool(_ITALIANO.search(testo)) or not _STRANIERO.search(fine_sito.senza(testo))
 
 
 def _senza_eco(f: str, sue: set) -> str:

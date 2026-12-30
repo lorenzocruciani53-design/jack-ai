@@ -281,9 +281,21 @@ def _come_l_ha_scritto(cosa: str, chiesto) -> str:
 _NON_SITI = frozenset("txt pdf doc docx xls xlsx ppt pptx csv jpg jpeg png gif zip rar exe msi mp3 mp4 mov html htm md log json xml odt rtf py js".split())
 
 
+# «https://www.verdolini.it › piscina-3»: i motori di ricerca scrivono cosi' la strada di una pagina, l'AI la ricopia, e il browser rispondeva «indirizzo sbagliato» (30/12/2026, quattro volte con un'AI vera).
+_CON_LE_FRECCE = re.compile(r"(?i)\s{0,5}((?:https?://)?(?:[a-z0-9-]{1,63}\.){1,4}[a-z]{2,15})/?((?:\s{0,3}›\s{0,3}[^›\n]{1,120}){1,6})")
+
+
+def senza_frecce(cosa):
+    """La pagina vera, se la strada e' scritta per intero; se no la prima pagina del sito, che c'e' di sicuro."""
+    if not isinstance(cosa, str) or "›" not in cosa or not (m := _CON_LE_FRECCE.fullmatch(cosa)):
+        return cosa
+    pezzi = [p.strip() for p in m[2].split("›") if p.strip()]
+    return m[1] + ("/" + "/".join(pezzi) if all(re.fullmatch(r"[\w.~%=&?+-]{1,100}", p) and ".." not in p for p in pezzi) else "")
+
+
 def indirizzo(cosa, chiesto) -> str:
     """L'indirizzo da aprire. «wikipedia.org» e' la pagina delle lingue: chi scrive in italiano vuole quella italiana, e se ha detto che cosa cercare ci si va diretti."""
-    cosa = _come_l_ha_scritto(str(cosa or ""), chiesto)
+    cosa = senza_frecce(_come_l_ha_scritto(str(cosa or ""), chiesto))
     if not _WIKIPEDIA.fullmatch(cosa.strip()) or not isinstance(chiesto, str) or len(_ITALIANO.findall(chiesto)) < min(2, len(chiesto.split()) // 2):
         return cosa
     voce = _CERCA_LI.search(chiesto)

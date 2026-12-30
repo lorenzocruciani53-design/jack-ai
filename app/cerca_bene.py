@@ -21,7 +21,7 @@ from urllib.parse import quote, quote_plus, unquote_plus
 
 import httpx
 
-from . import cielo, conti_detti, dove_eravamo, estranei, guida_strade, lavoro_pc, lo_fa_jack, ora_giusta, parole_pc, pc_pagina, solo_la_cosa
+from . import cielo, conti_detti, dove_eravamo, estranei, fine_sito, guida_strade, lavoro_pc, lo_fa_jack, ora_giusta, parole_pc, pc_pagina, solo_la_cosa
 
 _I = re.IGNORECASE
 
@@ -1035,13 +1035,14 @@ def si_fa_fare(cosa) -> bool:
 
 
 def _un_elettrodomestico(cosa: str) -> bool:
+    cosa = fine_sito.senza(cosa)   # «i film su verdolini.tv»: non e' un televisore
     m = _GRANDI.search(cosa)
     return bool(m) and not _E_PER_QUELLO.search(cosa[:m.start()]) and not si_fa_fare(cosa)
 
 
 def si_compra(cosa) -> bool:
     """«lavatrice da 8 kg», «frullatore», «divano letto»: sta in un negozio. «corso di nuoto», «appartamento», «treno» no."""
-    cosa = str(cosa or "")[:300]
+    cosa = fine_sito.senza(str(cosa or "")[:300])
     return bool(cosa) and not _NON_SI_COMPRA.search(cosa) and not si_fa_fare(cosa) and bool(_COSE.search(cosa) or _SI_COMPRANO.match(cosa) or _GRANDI.search(cosa) or any(r.search(cosa) for r, nome in _CATEGORIE))
 
 

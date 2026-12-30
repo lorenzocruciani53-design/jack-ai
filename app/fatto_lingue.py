@@ -9,6 +9,8 @@ from __future__ import annotations
 import functools
 import re
 
+from . import fine_sito
+
 LINGUE = ("en", "de", "fr", "es", "pt")
 _CHIEDE_MASSIMO, _RISPOSTA_MASSIMA = 1500, 6000
 
@@ -58,7 +60,7 @@ def lingua(testo) -> str:
     punti = _punti(testo)
     primo, secondo = sorted(punti.values(), reverse=True)[:2]
     if primo <= secondo * 1.5 and primo < 6 or primo < 0.5:   # poche parole, o parole di tutti
-        t = str(testo or "")[:300].replace("’", "'")
+        t = fine_sito.senza(str(testo or "")[:300]).replace("’", "'")
         for quale in LINGUE:
             punti[quale] += 0.7 * min(3, len({m.group(0).lower() for m in _verbi_di(quale).finditer(t)}))
         primo, secondo = sorted(punti.values(), reverse=True)[:2]
@@ -66,7 +68,7 @@ def lingua(testo) -> str:
 
 
 def _punti(testo) -> dict[str, float]:
-    t = str(testo or "")[:3000].lower().replace("’", "'")
+    t = fine_sito.senza(str(testo or "")[:3000]).lower().replace("’", "'")   # «apri ucicinemas.it» sembrava mezzo inglese (30/12/2026)
     parole = re.findall(r"[^\W\d_]+(?:'[^\W\d_]+)*", t)
     punti = dict.fromkeys(_PAROLE, 0.0)
     for p in parole:

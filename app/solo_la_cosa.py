@@ -15,7 +15,7 @@ import functools
 import re
 from typing import NamedTuple
 
-from . import conoscenti, guida_strade, pc_pagina
+from . import conoscenti, fine_sito, guida_strade, pc_pagina
 
 _I = re.IGNORECASE
 _liscio = lambda t: pc_pagina.senza_accenti(str(t or "")).lower()  # noqa: E731
@@ -879,6 +879,7 @@ _UN_PAESE_LUNGO = re.compile(r"\b[Aa]d?\s{1,3}[A-ZÀ-Þ][\w'’-]{1,30}(?:\s{1,3
 def _si_regge(domanda: str, innocuo: bool = False) -> bool:
     """La domanda dice da sola di che cosa parla. innocuo: quello che ha raccontato non e' un fatto delicato, e puo' uscire anche se di parole la domanda ne ha qualcuna."""
     from . import smista   # qui: lui passa da mezzo programma
+    domanda = fine_sito.senza(domanda)   # «quanto costa su verdolini.it?» si regge benissimo: quell'«it» non e' una cosa detta prima (30/12/2026)
     piatta = _liscio(domanda)
     if _CHE_TEMPO.search(piatta):
         return bool(_IN_UN_POSTO.search(domanda))
@@ -905,7 +906,7 @@ _DA_FARE_QUI = re.compile(r"\b(?:che|cosa) (?:cosa )?(?:si fa|fare|facciamo|c'e 
 def _parla_d_altro(domanda: str, racconto: str) -> bool:
     from . import smista   # qui: lui passa da mezzo programma
     d = _liscio(domanda)
-    if _RIMANDA.search(_liscio(_DI_UN_POSTO.sub(" ", domanda))) or _CHE_COSA_FA.search(d):   # «ho mal di testa, posso prendere la Tachipirina?»
+    if _RIMANDA.search(_liscio(_DI_UN_POSTO.sub(" ", fine_sito.senza(domanda)))) or _CHE_COSA_FA.search(d):   # «ho mal di testa, posso prendere la Tachipirina?»
         return False
     return bool(_ALTRE_COSE.search(d) or _PER_CHIUNQUE.search(d) and not _DIPENDE_DA_LUI.search(d) and not _MA_PER_LUI.search(_liscio(racconto)) or _DA_FARE_QUI.search(d) and _IN_UN_POSTO.search(domanda)
                 or any(w in smista._PRODOTTI and w not in _GENERICHE for w in re.findall(r"[^\W\d_]{3,}", d)))
@@ -1099,7 +1100,7 @@ _HA_UN_VERBO = re.compile(r"(?<![\w'’])(?:[èé]|e['’](?=\s)|c['’](?=\s?[e
 
 def e_un_tema(testo) -> bool:
     from . import smista   # qui: lui passa da mezzo programma
-    nudo = " ".join(str(testo)[:200].split()).strip(" ,.;:!?")
+    nudo = " ".join(fine_sito.senza(str(testo)[:200]).split()).strip(" ,.;:!?")
     return bool(1 <= len(nudo.split()) <= 7 and re.search(r"[^\W\d_]{4,}", nudo) and not _HA_UN_VERBO.search(nudo) and not _APRE_IL_DISCORSO.match(nudo) and not re.search(rf"\b(?:{_MIO}|{_SUOI})\b", nudo, _I) and smista.argomento(nudo))
 
 

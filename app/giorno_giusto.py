@@ -96,6 +96,46 @@ def _i_weekend(t: str, oggi: datetime.date) -> list[tuple[str, list[datetime.dat
     return fuori
 
 
+# «Che mostre ci sono a Milano questo weekend?», mercoledì 30 dicembre: l'AI ha cercato «questo weekend 9 10 gennaio 2027» e ha risposto per quei giorni. E' un weekend vero, ma quello dopo (AI vera, 30/12/2026).
+_QUESTO = re.compile(r"\b(?:quest[oa]|sto|this(?: coming)?|dieses|ce|este|il|nel|del|per il|the|le|el|das)\s+(?:week\s?-?\s?ends?|fine settimana|wochenende|fin de semaine|fin de semana|fim de semana)\b(?!\s(?:prossim|dopo|success|che viene|seguent|di |del|scors|prochain|que viene))")
+
+
+def questo_weekend(oggi: datetime.date) -> list[datetime.date]:
+    """Sabato e domenica che vengono, o quelli di adesso. Di domenica, solo oggi."""
+    sabato = oggi + datetime.timedelta((5 - oggi.weekday()) % 7)
+    return [oggi] if oggi.weekday() == 6 else [sabato, sabato + datetime.timedelta(1)]
+
+
+def _di_un_altro(giorni: list[datetime.date], suoi: list[datetime.date]) -> int:
+    """Di quanti giorni e' piu' avanti quel sabato e domenica: 7, 14, 21, 28. 0 = non e' quel caso. Detto di domenica, «questo weekend» puo' essere anche il prossimo."""
+    if len(suoi) < 2:
+        return 0
+    n = (min(giorni) - min(suoi)).days - (min(giorni).weekday() == 6 and min(suoi).weekday() == 5)
+    return n if len(giorni) <= 2 and all(g.weekday() >= 5 for g in giorni) and 0 < n <= 28 and n % 7 == 0 else 0
+
+
+def _i_giorni_di(giorni: list[datetime.date]) -> str:
+    a, b = min(giorni), max(giorni)
+    return f"{a.day} {MESI[a.month - 1]} {a.year}" if a == b else f"{a.day}-{b.day} {MESI[b.month - 1]} {b.year}" if a.month == b.month else f"{a.day} {MESI[a.month - 1]} - {b.day} {MESI[b.month - 1]} {b.year}"
+
+
+# «Il weekend, meglio se fra due settimane», «nel weekend dell'Epifania», «il weekend dopo le feste»: non e' quello che viene.
+_NON_SUBITO = re.compile(r"\b(?:fra|tra|in|entro|within|dans|dentro de|en)\s+(?:\d{1,2}|un[ao']?|due|tre|quattro|qualche|poch[ie]|a|one|two|three|four|few|zwei|drei|deux|trois|dos|tres)\s+(?:settiman|mes[ei]|giorn|week|month|day|woche|monat|semain|mois|jour|seman|dia)|"
+                         rf"\b(?:dopo|prima|successiv\w|seguent\w|epifania|befana|carnevale|pasqua|pasquetta|natale|capodanno|ferragosto|ponte|feste|after|before|following|{'|'.join(MESI)})\b")
+
+
+def _vuole_questo(detto: str, giorni: list[datetime.date]) -> bool:
+    """Ha detto «questo weekend», un weekend solo, quello che viene, e quei numeri non li ha detti lui."""
+    return bool(_QUESTO.search(detto)) and len(_UN_WEEKEND.findall(detto)) == 1 and not _NON_SUBITO.search(detto) and not any(re.search(rf"(?<!\d){g.day}(?!\d)", detto) for g in giorni)
+
+
+def _un_altro_weekend(risposta: str, detto: str, oggi: datetime.date) -> str:
+    """«Questo weekend (9-10 gennaio 2027)», quando e' il 2 e il 3: com'e' scritto. "" = va bene."""
+    suoi = questo_weekend(oggi)
+    return next((come for come, giorni, relativo, *_x in _i_weekend(" ".join(_piano(risposta).split())[:20_000].replace("*", ""), oggi)
+                 if relativo and _QUESTO.search(come) and _di_un_altro(giorni, suoi) and _vuole_questo(detto, giorni)), "")
+
+
 def _non_e_un_weekend(giorni: list[datetime.date]) -> bool:
     """«4-5 gennaio 2027» sono lunedì e martedì, «3-4» domenica e lunedì: in un weekend c'e' il sabato. Un giorno solo non dice niente («il weekend del 1° maggio»), e un ponte ha la sua festa."""
     da, a = min(giorni), max(giorni)
@@ -190,7 +230,12 @@ def anno_giusto(cerca, chiesto, oggi: datetime.date | None = None) -> str:
     oggi, detto = oggi or cerca_bene.oggi_da_lui(), _piano(chiesto)
     if not isinstance(cerca, str) or not detto or len(cerca) > 400 or re.search(r"\b20\d\d\b", detto) or _GIA_STATO.search(detto) or _DI_PRIMA.search(detto):
         return cerca
-    if len(piana := _piano(cerca)) == len(cerca) and re.search(r"\b20\d\d\b", cerca) and (vuole := _quando_lo_vuole({"richiesta_intera": chiesto}, oggi)[0]):
+    if len(piana := _piano(cerca)) == len(cerca):
+        for _come, giorni, _rel, _anno, _suoi, da, a, date in reversed(_i_weekend(piana, oggi)):   # «mostre a Milano questo weekend 9 10 gennaio 2027»: e' il 2 e il 3 (30/12/2026)
+            if _di_un_altro(giorni, questo_weekend(oggi)) and _vuole_questo(detto, giorni) and (qui := piana.find(date, da, a)) >= 0:
+                cerca = cerca[:qui] + _i_giorni_di(questo_weekend(oggi)) + cerca[qui + len(date):]
+        piana = _piano(cerca)
+    if len(piana) == len(cerca) and re.search(r"\b20\d\d\b", cerca) and (vuole := _quando_lo_vuole({"richiesta_intera": chiesto}, oggi)[0]):
         for m in reversed(list(_CERCA_I_GIORNI.finditer(piana))):
             giorni, anno, _suoi = _quei_giorni(m["giorni"], oggi)
             giusti = next((nuovi for n in (364, 365, 366) if all((g := x + datetime.timedelta(n)) in vuole and g.month == x.month for x in giorni) and (nuovi := [x + datetime.timedelta(n) for x in giorni])), None)
@@ -491,6 +536,11 @@ def manca(stato: dict, risposta) -> str:
     """Prima di dare la risposta: la nota per rifarla col giorno giusto. "" = va bene. Quello che ha scritto cosi' l'utente, o la pagina letta, resta com'e'."""
     if vecchia := cerca_la_prossima(stato, risposta):
         return vecchia
+    if isinstance(risposta, str) and not stato.get("giorno_giusto") and (altro := _un_altro_weekend(risposta, _piano(estranei.chiesto_da_lui(stato))[:2000], cerca_bene.oggi_da_lui())):
+        stato["giorno_giusto"] = True
+        giusto = " e ".join(dice(g) for g in questo_weekend(cerca_bene.oggi_da_lui()))
+        return (f"(Controllo automatico di Jack, non dell'utente) Il weekend non torna: hai scritto «{altro}», ma questo weekend è {giusto} (oggi è {dice(cerca_bene.oggi_da_lui())}). Riguarda in quello che hai letto che cosa c'e' in quei giorni; se non "
+                "basta, cerca ancora con la data giusta. Poi ridai la risposta intera, corretta, senza parlare di questa correzione.")
     if not isinstance(risposta, str) or stato.get("giorno_giusto") or not (trovati := sbagliati(risposta, sicuri=not stato.get("sul_pc")) or not stato.get("sul_pc") and _di_questi_giorni(stato, risposta)):
         return ""
     if _racconta(stato):   # in un racconto i giorni li decide la storia

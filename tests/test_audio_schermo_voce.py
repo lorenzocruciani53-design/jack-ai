@@ -371,7 +371,8 @@ window.inviaMessaggioJack = async (testo, opzioni) => {
     const gum0 = PROVA.gum;
     const saluto = "Ciao, sono Jack. Ti ricordo la cena alle otto.";
     JackVoce.prepara(saluto);
-    await pausa(400);
+    await aspetta(() => PROVA.parla.some((p) => p.testo === saluto), 4000);   // prima guarda se ce l'ha gia' nel telefono: su un computer lento 400 ms non bastavano (30/12/2026)
+    await pausa(100);
     ok("B18: il saluto si chiede mentre squilla", PROVA.parla.filter((p) => p.testo === saluto).length === 1);
     JackVoce.apri({ dice: saluto, verifica: { testo: "cena" } });
     ok("in chiamata lo schermo c'e' subito, senza dissolvenza (sopra svanisce lo squillo)", !el.hidden && el.getAnimations().length === 0);

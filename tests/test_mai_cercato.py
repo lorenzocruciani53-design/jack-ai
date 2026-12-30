@@ -118,7 +118,7 @@ for prima, t, atteso in (
         (VOLO, "e per Londra?", "volo economico da Bologna a Londra a febbraio 2027"), (VOLO, "e a marzo?", "volo economico da Bologna a Parigi a marzo 2027"),
         (DENT, "mi dai il numero?", "Studio Verdolini Lecce telefono"), (DENT, "a che ora apre?", "Studio Verdolini Lecce orari"), (DENT, "dove si trova?", "Studio Verdolini Lecce indirizzo"), (DENT, "e il sito?", "Studio Verdolini Lecce sito ufficiale"),
         (HOTEL, "Rimini, due notti", None), (FARMACIA, "zona centro", "che farmacia di turno c'è stasera a Bologna zona centro 29 dicembre 2026"),
-        (CONCERTO, "rock, uno qualsiasi", None), ([("user", "che farmacia di turno c'è stanotte?"), ("assistant", "In quale città?")], "Bologna", "che farmacia di turno c'è stanotte Bologna 29 dicembre 2026")):
+        (CONCERTO, "rock, uno qualsiasi", None), ([("user", "che farmacia di turno c'è stanotte?"), ("assistant", "In quale città?")], "Bologna", "che farmacia di turno c'è stanotte a Bologna 29 dicembre 2026")):
     visto = (M.ricerca(s(prima, t), comunque=True) or ("", {}))[1].get("query", "")
     if atteso is None:
         ver(all(p in visto for p in ({"Rimini, due notti": ("hotel", "Rimini"), "rock, uno qualsiasi": ("concerto", "Milano", "febbraio", "rock")}[t])), f"la ricerca tiene tutto: {t}", visto)

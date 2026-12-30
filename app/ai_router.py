@@ -52,6 +52,8 @@ from . import pagina_del_dato  # «c'è una pagina Orari. Procedo?»: quella pag
 from . import come_lo_voleva  # «per un bambino di 5 anni», «massimo 30 euro», «che arrivi entro tre giorni»: la risposta davanti a quello che ha chiesto
 from . import basta_cosi, solo_stasera  # la risposta bastava gia'; «che film danno stasera?» dalle 18 in poi
 from . import in_che_citta  # «in quale citta'?»: la sa solo lui, e Jack non la sceglie
+from . import in_due_volte  # «In quale città?», «Lecce»: la richiesta e' quella di prima, con la citta' dentro
+from . import ridetta  # «Milano», e tornava la risposta di prima con la stessa domanda in fondo
 from . import solo_la_cosa  # «ho il diabete, trovami delle scarpe comode»: a un sito e a un motore di ricerca va la cosa, e basta
 from . import voci_che_mostrano  # «Accetto i termini», «Attiva la prova gratuita»: impegnano l'utente, e prima glielo si domanda
 from . import cerco_ora  # «Cerco ora.», e la risposta finiva li'
@@ -288,6 +290,7 @@ from .verita import (  # noqa: F401
     _pc_in_gioco, _pc_usabile, _promette_e_basta, _puo_aver_mandato, _puo_aver_prenotato, _risulta_pagato, _senza_codice,
     _senza_guardare, _solo_a_parole, _solo_da_leggere, _solo_una, _sospetta, _sul_fatto, _sull_invio, _tace, _togli_azioni_finte,
     _usati_ora, _voleva_solo_saperlo, cose_chieste, extra_azioni, fatte_nelle_risposte, ordina, usate_nelle_risposte,
+    senza_telefonate,
 )
 from .ricevute import (  # noqa: F401
     _CHIEDE_SE_FATTO, _CHIEDE_SE_MANDATO, _CHI_SONO, _CON_PIU_MODELLI, _CREDIGLI_SEMPRE, _DENTRO_CASELLA,
@@ -828,7 +831,14 @@ def oggi_per_jack() -> str:
     except Exception:
         d = datetime.now().date()
     return (f"\n\nOggi e' {_GIORNI[d.weekday()]} {d.day} {_MESI[d.month - 1]} {d.year} (ora italiana). Usa questa data per "
-            "«oggi», «ieri», «domani», «questo mese»; per l'ora esatta usa data_ora.")
+            "«oggi», «ieri», «domani», «questo mese»; per l'ora esatta usa data_ora." + _i_giorni_dopo(d))
+
+
+def _i_giorni_dopo(d) -> str:
+    """I giorni che vengono, coi loro nomi: l'AI diceva «questo weekend (9-10 gennaio)» il 30 dicembre, e «sabato 3 gennaio» quando e' domenica (AI vera, 30/12/2026)."""
+    dopo = ", ".join(f"{_GIORNI[g.weekday()][:3]} {g.day}/{g.month}" for g in (d + timedelta(n) for n in range(1, 12)))
+    suoi = " e ".join(f"{_GIORNI[g.weekday()]} {g.day} {_MESI[g.month - 1]}" for g in giorno_giusto.questo_weekend(d))
+    return f" I giorni dopo: {dopo}." + (f" «Questo weekend» e' {suoi}." if d.weekday() != 6 else "")
 
 
 def _chiave_memoria(username: str) -> str:
@@ -1981,7 +1991,7 @@ def _asciutta(data: dict) -> dict:
         messaggio = data["choices"][0]["message"]
         testo = messaggio["content"] = argini.sfoltisci(messaggio.get("content"))
         if isinstance(testo, str):
-            messaggio["content"] = testo.translate(_COME_GLI_ALTRI) if testo.strip() else ""
+            messaggio["content"] = formato.nomi_accanto(testo.translate(_COME_GLI_ALTRI)) if testo.strip() else ""
     return data
 
 
@@ -3479,8 +3489,10 @@ async def chat_completion(
     puo_cercare = (prefs["ricerca_web"] and domanda is None and not (image_data_url or video_frames or riservata or contestato or sul_suo)
                    and not (luogo_pc or progetto_codice or _IN_LAVORO.get() or _MANO.get()))
     adesso_da_lui = datetime.now(promemoria.fuso_da_preferenze(prefs))
+    # «Che film danno stasera?», «in quale città?», «Lecce»: si cerca come se l'avesse detto tutto insieme, con gli stessi divieti (in_due_volte.py, 30/12/2026).
+    intera, di_prima = in_due_volte.tutta(chiesto, history) if puo_cercare else ("", [])
     # «Chi mi deve pagare?», «che prezzo faccio a Olmi?» di chi e' in un Team: la risposta e' nei suoi dati (team_jack.py, 24/12/2026).
-    azienda = (await asyncio.to_thread(team_jack.cose_dell_azienda, chiesto, username)
+    azienda = (await asyncio.to_thread(team_jack.cose_dell_azienda, intera or chiesto, username)
                if puo_cercare and username and not da_cercare.lo_chiede_lui(chiesto) else (False, set()))
     # Le righe del Team che c'entrano, coi conti gia' fatti, arrivano accanto alla domanda (team_accanto.py, 25/12/2026).
     nel_team = team_accanto.Guardato()
@@ -3498,7 +3510,8 @@ async def chat_completion(
     if carte:
         _RISERVATO.set(True)
     puo_cercare = puo_cercare and not any(azienda) and not nel_team.cerca   # i concorrenti hanno gia' le loro ricerche, col mestiere e il comune: una terza generica le copriva
-    cerca = _solo_l_argomento(da_cercare.cosa_cercare(chiesto, history, adesso_da_lui), chiesto, history) if puo_cercare else None
+    cerca = _solo_l_argomento(da_cercare.cosa_cercare(intera, di_prima, adesso_da_lui), intera, di_prima) if puo_cercare and intera else None
+    cerca = cerca or (_solo_l_argomento(da_cercare.cosa_cercare(chiesto, history, adesso_da_lui), chiesto, history) if puo_cercare else None)
     # L'ora a Tokyo, 5 miglia in km, «ricordami domani alle 9 di…»: se c'e' tutto lo fa il programma, senza nessuna AI (subito.py, 26/12/2026).
     if (isinstance(user_message, str) and domanda is None and not (image_data_url or video_frames or contestato or luogo_pc or progetto_codice or _IN_LAVORO.get() or _MANO.get() or nel_team.testo)
             and all(prefs.get(k) in (None, "", "it") for k in ("lingua", "lingua_app")) and not lingua_certa(chiesto)
@@ -3509,7 +3522,7 @@ async def chat_completion(
         registro_ai.tipo("senza AI")
         return pronta
     # «Domenica grigliata a Pisa, si puo'?»: le previsioni si chiedono da qui. Al servizio va solo il nome del posto (cielo.py, 24/12/2026).
-    guarda = cielo.cosa_guardare(chiesto, adesso_da_lui) if puo_cercare and isinstance(user_message, str) else None
+    guarda = cielo.cosa_guardare(intera or chiesto, adesso_da_lui) if puo_cercare and isinstance(user_message, str) else None
     previsioni, cielo_visto = asyncio.create_task(cielo.guarda(guarda, adesso_da_lui.date())) if guarda else None, ""
     # I conti gia' fatti (lettere di una parola, date e ore) vanno accanto alla domanda: in fondo a istruzioni lunghe si ignoravano.
     certi = ragionamento.fatti_certi(chiesto, adesso_da_lui) if isinstance(user_message, str) and isinstance(chiesto, str) and not conti_comuni.gioco_dei_giorni(chiesto) else ""
@@ -3542,7 +3555,7 @@ async def chat_completion(
     sul_mercato = [(r := da_cercare.Ricerca(q, False, False), asyncio.create_task(_le_prime_righe(r, prefs))) for q in nel_team.cerca[:2]] if prefs["ricerca_web"] and not vocale else []
     if nel_team.testo:
         _evento("stato", "Guardo le schede del Team")
-    privata = da_cercare.privata(chiesto, history) and not nel_team.suo
+    privata = (da_cercare.privata(chiesto, history) or bool(intera) and da_cercare.privata(intera, di_prima)) and not nel_team.suo
     if privata and isinstance(user_message, str) and not (luogo_pc or progetto_codice or _IN_LAVORO.get() or _MANO.get()):
         certi += conoscenti.DOVE_SI_GUARDA
     # «Cosa c'e' di nuovo in Jack?»: le novita' vere, dalla piu' recente. Nelle istruzioni sono troppe, e alla domanda non ne arrivava nessuna (ultime_novita.py, 24/12/2026).
@@ -4176,10 +4189,11 @@ async def chat_completion(
     if supporta_tool and not msg.get("tool_calls"):
         rotta = _da_rifare(stato, msg)
         file_mai_fatto = "" if rotta else file_di_code.manca(stato, msg.get("content"))
-        posto = None if rotta or file_mai_fatto or mai else in_che_citta.manca(stato, msg.get("content"))   # «In quale citta'?», e non l'ha mai detta: la domanda e' giusta (30/12/2026)
+        ripete = "" if rotta or file_mai_fatto or mai else ridetta.manca(stato, msg.get("content"))   # la domanda a cui lui ha appena risposto (30/12/2026)
+        posto = None if rotta or file_mai_fatto or mai or ripete else in_che_citta.manca(stato, msg.get("content"))   # «In quale citta'?», e non l'ha mai detta: la domanda e' giusta (30/12/2026)
         passo = "" if posto is not None else rotta or _annuncia_e_si_ferma(stato, msg.get("content")) or _mandato_a_parole(stato, msg.get("content"))
         nota_prima = (posto or orari_letti.manca(stato, msg.get("content")) or prezzi_letti.manca(stato, msg.get("content")) or cerco_ancora.recapiti(stato, msg.get("content")) if posto is not None else
-                      file_mai_fatto if file_mai_fatto else mai_cercato.nota(stato, mai) if mai else file_di_code.a_parole(stato) or lo_fa_jack.manca(stato, msg.get("content")) or _nota_a_parole(stato) if _fatto_a_parole(stato, msg.get("content")) else   # «non posso guardare sul sito, vai tu»: prima di tutto ci va lui (28/12/2026)
+                      file_mai_fatto if file_mai_fatto else mai_cercato.nota(stato, mai) if mai else ripete if ripete else file_di_code.a_parole(stato) or lo_fa_jack.manca(stato, msg.get("content")) or _nota_a_parole(stato) if _fatto_a_parole(stato, msg.get("content")) else   # «non posso guardare sul sito, vai tu»: prima di tutto ci va lui (28/12/2026)
                       _NON_L_HAI_LETTO if _file_a_memoria(stato, msg.get("content")) else
                       _senza_guardare(stato, msg.get("content")) or
                       passo or _solo_a_parole(stato, msg.get("content")) or _azione_inventata(stato, msg.get("content"))
@@ -4935,9 +4949,10 @@ async def _prosegui(stato: dict) -> dict:
         if usa_tools and (li := un_file_per_riga.da_rileggere(stato)):   # «ho fatto tutti i cartellini»: contano quelli che ci sono davvero, anche scritti dal prompt dei comandi
             un_file_per_riga.riletta(stato, await _cartella_adesso(stato, li))
         troppe = stato.get("di_fila", 0) >= DI_FILA   # i controlli si fanno lo stesso (quello che non torna lo dice la risposta finale), ma non si richiede niente a un'AI che riscrive e basta
-        posto = in_che_citta.manca(stato, msg.get("content")) if usa_tools and not msg.get("chiamata_rotta") else None   # «In quale citta'?», e non l'ha mai detta: la domanda e' giusta, e gli altri controlli non la rimandano indietro (30/12/2026)
+        ripete = ridetta.manca(stato, msg.get("content")) if usa_tools and not troppe and not msg.get("chiamata_rotta") else ""   # la domanda a cui lui ha appena risposto (30/12/2026)
+        posto = in_che_citta.manca(stato, msg.get("content")) if usa_tools and not ripete and not msg.get("chiamata_rotta") else None   # «In quale citta'?», e non l'ha mai detta: la domanda e' giusta, e gli altri controlli non la rimandano indietro (30/12/2026)
         passo = (_da_rifare(stato, msg) or file_di_code.manca(stato, msg.get("content")) or posto or orari_letti.manca(stato, msg.get("content")) or prezzi_letti.manca(stato, msg.get("content")) or cerco_ancora.recapiti(stato, msg.get("content"))) if posto is not None else (
-                 _da_rifare(stato, msg) or file_di_code.manca(stato, msg.get("content"))
+                 _da_rifare(stato, msg) or file_di_code.manca(stato, msg.get("content")) or ripete
                  or mai_cominciato.spiega(stato, msg.get("content")) or pagina_del_dato.manca(stato, msg.get("content")) or _annuncia_e_si_ferma(stato, msg.get("content")) or _lasciato_a_meta(stato, msg.get("content"))
                  or _mandato_a_parole(stato, msg.get("content")) or controllo_finale.rinnega(stato, msg.get("content")) or lo_fa_jack.da_leggere(stato, msg.get("content")) or orari_letti.manca(stato, msg.get("content")) or prezzi_letti.manca(stato, msg.get("content")) or cerco_ancora.recapiti(stato, msg.get("content")) or classi_lette.manca(stato, msg.get("content")) or sito_ufficiale.manca(stato, msg.get("content")) or fine_lavoro.manca(stato, msg.get("content")) or lo_fa_jack.manca(stato, msg.get("content")) or cerco_ancora.si_offre(stato, msg.get("content")) or giorno_giusto.manca(stato, msg.get("content")) or come_lo_voleva.manca(stato, msg.get("content"))
                  or _azione_inventata(stato, msg.get("content")) or fine_lavoro.per_ultimo(stato, msg.get("content")) or mai_cominciato.annuncera(stato, msg.get("content")) or _promette_e_basta(stato, msg.get("content")) or (not troppe and await _secondo_sguardo(stato, msg.get("content"))) or "" if usa_tools else "")
@@ -9141,7 +9156,7 @@ async def _esegui_chiamata(stato: dict, call: dict) -> None:
         _emetti_fonti(stato, testo_fonti)
     elif nome == "leggi_pagina_web":
         stato["letto_web"] = True
-        url_richiesto = argomenti.get("url", "")
+        url_richiesto = elenco_visto.senza_frecce(argomenti.get("url", ""))
         host = urlparse(url_richiesto).hostname or ""
         if not preferenze.dominio_consentito(host, prefs["siti_consentiti"]):
             testo_pagina = (
@@ -9693,7 +9708,10 @@ def _chiudi(stato: dict, testo: str) -> dict:
         content = senza_prove.pulita(content, "\n".join((vecchi, str(stato.get("accanto") or ""), str(stato.get("dal_manuale") or ""))), str(stato.get("chiesto") or ""))
         da_lui = datetime.now(promemoria.fuso_da_preferenze(stato.get("prefs") or {}))
         content = tempo.anno_giusto(conti_giusti.arrotonda_bene(content, str(stato.get("chiesto") or "")), str(stato.get("chiesto") or ""), da_lui, vecchi)
-        content = tempo.giorni_giusti(content, str(stato.get("chiesto") or ""), da_lui, vecchi)
+        content = senza_telefonate(tempo.giorni_giusti(content, str(stato.get("chiesto") or ""), da_lui, vecchi))
+    elif stato.get("luogo_pc") and not voce:   # in Jack Code almeno i giorni: «la danno sabato 3 gennaio», che e' domenica (AI vera, 30/12/2026)
+        letti = " ".join(per_intero.di(m["content"]) for m in stato.get("messages") or [] if m.get("role") == "tool" and isinstance(m.get("content"), str))   # quello che ha scritto l'AI, o una nota che lo ripete, non e' una prova
+        content = senza_telefonate(tempo.giorni_giusti(content, str(stato.get("chiesto") or ""), datetime.now(promemoria.fuso_da_preferenze(stato.get("prefs") or {})), letti, coi_file=True))
     if content.strip() != (testo or "").strip() and not voce:
         # Sullo schermo resterebbe il testo di prima (con i nomi degli strumenti o l'identita' sbagliata), diverso da
         # quello salvato. A voce no: il filtro l'ha gia' cambiato mentre si diceva.

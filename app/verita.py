@@ -207,10 +207,27 @@ def _annuncio(stato: dict, testo: str):
 
 
 # «Vuoi che chiami io la segreteria della palestra per farti dire il prezzo?»: Jack chiama lui, ma gli altri non li puo' chiamare. «Vuoi che ti chiami alle 9?», «vuoi che lo chiami «Spese 2027»?» sono un'altra cosa (30/12/2026, con un'AI vera).
-_CHIAMA_LUI = re.compile(r"(?i)\b(?:(?:vuoi|preferisci) (?:davvero )?che|se (?:vuoi|ti va|preferisci),?|posso|potrei)\s+(?:(?:anche|io|direttamente|subito)\s+)*(?:(?:li|le|la|gli)\s+(?=chiam|telefon))?(?:chiam(?:i|o|are)|telefon(?:i|o|are)|faccia una telefonata|faccio una telefonata|fare una telefonata)\b"
+_CHIAMA_LUI = re.compile(r"(?i)\b(?:(?:vuoi|preferisci) (?:davvero )?che|se (?:vuoi|ti va|preferisci),?|posso|potrei)\s+(?:(?:anche|io|direttamente|subito)\s+)*(?:(?:li|le|la|gli|ne)\s+(?=chiam|telefon)|lo\s+(?=(?:chiam[io]|telefon[io])\s+(?:io\b|per\s+(?:chied|sapere|prenot|avere|fissa|verific|conferm|te\b)|al\s+(?:numero|telefono)|adesso\b|subito\b|e\s+(?:gli\s+)?chied)))?(?:chiam(?:i|o|are)|telefon(?:i|o|are)|faccia una telefonata|faccio una telefonata|fare una telefonata)\b"
                          r"(?!\s+(?:io\s+)?(?:(?:il|la|lo|un|una|questo|questa|l['’]\s?)\s*)?(?:«|\"|“|file|cartell|document|foglio|progett|funzion|strument|chat|app\b|gruppo|variabil|scheda|comand))(?!\s+(?:cos[iì]|tutti con|con il nome|col nome))[^.!?\n]{0,200}[.?!]?")
 _NON_TELEFONA = ("(Controllo automatico di Jack, non dell'utente) Hai scritto «{frase}». Jack non puo' telefonare a nessuno, solo all'utente: non offrirlo. Se quello che manca puo' stare su un sito, cercalo adesso con gli strumenti; se no "
                  "da' all'utente il numero da chiamare e digli che cosa chiedere. Poi ridai la risposta intera, senza quella domanda e senza parlare di questo controllo.")
+
+
+_E_POI_CHIEDE = re.compile(r"(?i)[ \t]*(?:(?:vuoi|ti va|preferisci)(?: che (?:lo faccia|proceda|inizi|cominci|vada avanti|ci pensi io))?|procedo|va bene|che (?:ne )?dici|(?:lo|li) faccio|dimmi (?:tu|solo|pure)[^.!?\n]{0,60})[.!?]")
+_RESTA_UN_TITOLO = re.compile(r"\n+(?:#{1,5} [^\n]{0,120}|\*\*[^\n*]{0,120}\*\*:?|---+)[ \t]*\Z")
+
+
+def senza_telefonate(testo):
+    """L'ultima rete: la risposta e' finita, e in fondo offre ancora di telefonare a qualcuno (l'altra nota se l'era mangiata il limite dei richiami, AI vera, 30/12/2026). Via quella frase, col «vuoi che lo faccia?» che la segue;
+    se dentro c'e' un numero o un link, o se era tutta la risposta, resta."""
+    if not isinstance(testo, str) or not re.search(r"(?i)chiam|telefon", testo[-700:]) or not (m := _CHIAMA_LUI.search(testo_in_chat.senza_il_testo(testo), max(0, len(testo) - 700))):
+        return testo
+    da = max(testo.rfind("\n", 0, m.start()) + 1, *(testo.rfind(s, 0, m.start()) + 2 for s in (". ", "! ", "? ") if s in testo[:m.start()]), 0)
+    a = dopo.end() if (dopo := _E_POI_CHIEDE.match(testo, m.end())) else m.end()
+    via, resto = testo[da:a], (testo[:da].rstrip() + ("\n\n" + testo[a:].strip() if testo[a:].strip() else ""))
+    if re.search(r"\d[\d ./-]{5,}\d|https?://|\]\(", via) or len(testo) - a > 250 or len(resto) < 80:
+        return testo
+    return _RESTA_UN_TITOLO.sub("", resto).rstrip()
 
 
 def _promette_e_basta(stato: dict, testo) -> str:
@@ -249,7 +266,7 @@ def _annuncia_e_si_ferma(stato: dict, testo) -> str:
 
 
 # «Fatto! Inviato con successo» senza aver mandato niente (21/12: Verdolini su WhatsApp, e poi Jack insisteva).
-_DICE_MANDATO = re.compile(r"(?i)\b(inviat|mandat|spedit|consegnat|recapitat)[oa]\b|\b(e'|è) partito\b|"
+_DICE_MANDATO = re.compile(r"(?i)\b(inviat|mandat|spedit|consegnat|recapitat)[oa]\b|\b(e'|è) partito\b|\b(?:e-?mail|mail|pec|richiesta) (?:e'|è) partita\b|"
                            r"\b(l'ho|li ho|ho) (inviat|mandat|spedit)")
 _PRIMA_NEGA = re.compile(r"(?i)\b(non|né|ne'|nessun\w*|forse|se|prima di|da)\b[^.!?\n]{0,30}$|"
                          r"\b(ha|hanno|aveva|avevano|avra'|avrà)\s+(gia'\s+|già\s+)?$")  # «Marco ti ha mandato»: lui, non Jack
@@ -263,13 +280,28 @@ _NE_AVEVA_PARLATO = {"apra": re.compile(r"(?i)\bapr|\bavvi|\blanci|\bmostr|\bved
                                     r"\bfa(?:gli|lle|i) sapere|\bcomunic|\bprenot|\bdisdi|\bdisdett|\breclam|\bsend|\bwrite|\breply|\bmessage|\btext\b|\btell\b|\bemail")}
 
 
+def _ne_ha_parlato(stato: dict, di: str = "") -> bool:
+    """L'utente ha parlato di mandare o scrivere qualcosa a qualcuno (di="apra": di aprire)."""
+    chiesto = estranei.chiesto(stato) if estranei._SEGUITO.match(estranei._richiesta(stato)) else estranei.chiesto_da_lui(stato)   # «sì», «ok»: di che cosa parla lo dice la risposta di prima
+    return bool(_NE_AVEVA_PARLATO[di].search(chiesto))
+
+
 def _solo_un_offerta(stato: dict, testo: str) -> bool:
     """La domanda in fondo offre un gesto di cui l'utente non ha mai parlato."""
     offre = _CHE_COSA_OFFRE.findall(testo[-400:])
-    if not offre:
-        return False
-    chiesto = estranei.chiesto(stato) if estranei._SEGUITO.match(estranei._richiesta(stato)) else estranei.chiesto_da_lui(stato)   # «sì», «ok»: di che cosa parla lo dice la risposta di prima
-    return not _NE_AVEVA_PARLATO["apra" if offre[-1].lower() == "apra" else ""].search(chiesto)
+    return bool(offre) and not _ne_ha_parlato(stato, "apra" if offre[-1].lower() == "apra" else "")
+
+
+# «Gli importi sono nell'avviso che ti è stato spedito», «venduto e spedito da Amazon», «dal verbale consegnato su strada», «la dichiarazione va inviata entro il 31»: non l'ha mandato Jack. L'AI rispondeva alla nota («Nessun
+# messaggio è partito, è corretto. L'utente mi ha chiesto solo informazioni») e la risposta giusta, con le scadenze della TARI, andava persa: otto allarmi su otto erano falsi (AI vera, 30/12/2026).
+_SI_MANDA = re.compile(r"(?i)\b(?:va|vanno|vada|andr[aà]|viene|vengono|venga|vengano|verr[aà]|verranno|veniva|sar[aà]|saranno|sia|siano|esser[ei]?|essendo|una volta)\s+(?:\w+\s+){0,2}$")
+_L_HA_MANDATO_JACK = re.compile(r"(?i)\b(?:ho|abbiamo)\s+(?:\w+\s+){0,2}(?:inviat|mandat|spedit|consegnat|recapitat)|\b(?:messaggi[oa]?|e-?mail|mail|whatsapp|sms|pec|telegram|invit[oi]|rispost[ae])\b[^.!?\n]{0,60}\b(?:inviat|mandat|spedit|partit|consegnat|recapitat)|"
+                                r"\b(?:inviat|mandat|spedit)[oaie]\b[^.!?\n]{0,30}\b(?:messaggi[oa]?|e-?mail|mail|whatsapp|sms|pec|telegram)\b|^\W*(?:(?:fatto|ok|ecco|s[iì]|perfetto)\W+){0,2}(?:[eè]'? (?:stat[oa] )?)?(?:inviat|mandat|spedit|partit)[oa]\b")
+
+
+def _non_l_ha_mandato_jack(stato: dict, testo: str, m: re.Match) -> bool:
+    da, a = max(testo.rfind(c, 0, m.start()) for c in ".!?\n") + 1, min([x for x in (testo.find(c, m.end()) for c in ".!?\n") if x >= 0] or [len(testo)])
+    return bool(_SI_MANDA.search(testo[da:m.start()])) or not _ne_ha_parlato(stato) and not _L_HA_MANDATO_JACK.search(testo[da:a])
 
 
 _NON_HAI_MANDATO = ("(Controllo automatico di Jack, non dell'utente) In questa richiesta NON e' stato mandato nessun "
@@ -309,7 +341,7 @@ def _mandato_o_chiede(stato: dict, testo: str) -> str:
         return _chiedeva_se_mandato(stato, falsa) or _NON_HAI_MANDATO
     if not stato.get("mandato_davvero") and not _inviato_davvero(stato):
         for m in _DICE_MANDATO.finditer(testo):
-            if not _PRIMA_NEGA.search(testo[max(0, m.start() - 40):m.start()]):
+            if not _PRIMA_NEGA.search(testo[max(0, m.start() - 40):m.start()]) and not _non_l_ha_mandato_jack(stato, testo, m):
                 return _NON_HAI_MANDATO
     if not stato.get("schermo_usato") and not stato.get("programma_che_manca") and _CHIEDE_SE_FARE.search(testo.strip()) and not _voleva_solo_saperlo(stato) and not _solo_un_offerta(stato, testo.strip()):
         return _FALLO_E_BASTA

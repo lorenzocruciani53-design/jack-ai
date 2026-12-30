@@ -15,7 +15,7 @@ import contextlib
 import json
 import re
 
-from . import chiamate_scritte, controllo_finale, per_intero
+from . import chiamate_scritte, controllo_finale, fine_sito, per_intero
 
 _I = re.IGNORECASE
 MINIMO, MASSIMO = 3, 16   # tappe in una richiesta: con due si lavora come sempre
@@ -112,6 +112,7 @@ _PAROLE_DI_ALTRI = re.compile(r"(?i)(?<![\w'’])(?:the|and|of|to|my|it|them|the
 
 def _italiano(testo: str) -> bool:
     """In una richiesta italiana «Conte» e «Salve» non sono i comandi portoghesi «conta» e «salva»."""
+    testo = fine_sito.senza(testo)
     return len(_PAROLE_ITALIANE.findall(testo)) > len(_PAROLE_DI_ALTRI.findall(testo))
 
 

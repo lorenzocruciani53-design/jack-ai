@@ -999,6 +999,16 @@ def _un_grassetto(riga: str) -> str:
 _RE_LINGUA_DI_TROPPO = re.compile(r"(?im)^([ \t]{0,4}```)[ \t]{0,4}(?:python|py|json|yaml|bash|text|testo|txt|plaintext)[ \t]{0,4}\n(?=[ \t]{0,4}(?:suggerimenti|scelta|quiz)[ \t]{0,4}:?[ \t]{0,4}\n[ \t]{0,4}(?:[-*•+]|\d{1,2}[.)]|[A-ZÀ-Þ«\"“]))")
 
 
+_RE_NOME_A_CAPO = re.compile(r"(?im)^([ \t]{0,4}```)[ \t]{0,4}\n[ \t]{0,4}(" + "|".join(k for k in _NOMI_BLOCCHI if k not in ("testo", "opera")) + r")[ \t]{0,4}:?[ \t]{0,4}\n(?=[ \t]{0,4}(?:[-*•+]|\d{1,2}[.)]|[A-ZÀ-Þ«\"“]))")
+
+
+def nomi_accanto(testo):
+    """«```», e nella riga sotto «suggerimenti»: il nome torna accanto agli apici, se no nessun controllo vede quei pulsanti (30/12/2026). Solo dove un riquadro si apre: «```» puo' anche chiudere quello di prima."""
+    if not isinstance(testo, str) or "```" not in testo:
+        return testo
+    return _RE_NOME_A_CAPO.sub(lambda m: m[0] if testo.count("```", 0, m.start(1)) % 2 else f"{m[1]}{_NOMI_BLOCCHI[m[2].lower()]}\n", testo)
+
+
 def senza_lingua(testo: str) -> str:
     return _RE_LINGUA_DI_TROPPO.sub(r"\1\n", testo) if isinstance(testo, str) and "```" in testo else testo
 

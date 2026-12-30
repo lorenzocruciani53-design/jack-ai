@@ -12,7 +12,10 @@ import re
 from . import azioni_pc, estranei, lavoro_pc, tappe, testo_in_chat
 from .quale_riga import liscio
 
-_SCELTE = re.compile(r"```[a-z]{2,12}[^\S\n]{0,3}\n([^`]{1,3000})```")   # i pulsanti sotto la risposta: la prima riga e' la domanda
+# I pulsanti sotto la risposta: la prima riga e' la domanda. Qualche AI ne scrive il nome nella riga sotto agli apici.
+_SCELTE = re.compile(r"```[^\S\n]{0,3}(?:\n[^\S\n]{0,3})?[a-z]{2,12}[^\S\n]{0,3}:?[^\S\n]{0,3}\n([^`]{1,3000})```")
+# Le cose che potrebbe chiedere dopo non sono una domanda di Jack. Sotto a «In quale città vuoi cercare gli orari?» la nascondevano: «Milano» restava da solo, e con un'AI vera tornava l'elenco di prima, domanda compresa (30/12/2026).
+_SUGGERISCE = re.compile(r"```[^\S\n]{0,3}(?:\n[^\S\n]{0,3})?(?:suggeriment[oi]|suggestion[ei]|suggestions|seguito)[^\S\n]{0,3}:?[^\S\n]{0,3}\n[^`]{0,3000}(?:```|\Z)", re.I)
 _LASCIA = re.compile(r"\blasci\w*\s{1,3}(?:stare|perdere|cos[iì]|tutto|com)|\bannulla\b|\bnon\s{1,3}(?:importa|farlo|farla|toccar\w*|serve|fa niente|se ne fa)\b|\bfa niente\b|\b(?:faccio|penso|guardo) io\b|\blo faccio\b|\bfermat[ie]\b|"
                      r"\bne(?:ssun\w{1,4}|anche un\w)\b|\bnon (?:lo )?so\b|\b(?:never mind|forget it|leave it|neither|none of|cancel|don't|do not|i'll do)\b|\b(?:lass es|laisse|dejalo|deja)\b")
 _RIPENSA = re.compile(r"\blascia(?:l[oaie]|mel[oaie])\b|\bmeglio (?:di )?no\b|\bripensandoci\b|\bcambiato (?:idea|programma)\b|\bnon (?:ancora|adesso|ora)\b|\b(?:devo|dobbiamo|fammi|fammici) pensar\w*|\bci penso\b|\bme ne occupo\b|"
@@ -23,9 +26,14 @@ _SOLO_NO = re.compile(r"\W*(?:no|niente|nulla|nothing|nope|nein|non|basta|stop)(
 INDIETRO = 5   # quante domande di fila si risalgono
 
 
+def coi_pulsanti(testo) -> str:
+    """La risposta di Jack come la legge lui: al posto dei pulsanti la loro domanda, e senza le cose da chiedere dopo."""
+    return _SCELTE.sub(lambda m: next((r.strip() for r in m[1].splitlines() if r.strip()), ""), _SUGGERISCE.sub("", str(testo or "")[-4000:])).rstrip()
+
+
 def _chiedeva(testo) -> bool:
     """Jack aveva chiuso con una domanda che gli serviva per andare avanti, anche coi pulsanti delle scelte sotto."""
-    t = _SCELTE.sub(lambda m: next((r.strip() for r in m[1].splitlines() if r.strip()), ""), str(testo or "")[-4000:])
+    t = coi_pulsanti(testo)
     return azioni_pc.domanda_vera(t) or azioni_pc.chiede_permesso(t)
 
 
@@ -102,7 +110,7 @@ def _gia_finito(stato: dict) -> bool:
     vera = next((t for chi, t in reversed(prima) if chi == "user" and not estranei._SEGUITO.match(t)), "")
     if len(prima) < 2 or prima[-1][0] != "assistant" or not detto or len(detto) > 90 or detto.endswith("?") or not vera:
         return False
-    risposta = _SCELTE.sub(lambda m: next((r.strip() for r in m[1].splitlines() if r.strip()), ""), prima[-1][1][-4000:]).rstrip()
+    risposta = coi_pulsanti(prima[-1][1])
     righe = [r for r in risposta.splitlines() if r.strip()]
     ultima = re.split(r"(?<=[.!:])\s", righe[-1])[-1] if righe else ""
     if not (azioni_pc.chiede_permesso(risposta) or _VUOI_CHE.match(liscio(ultima))) or azioni_pc.chiede_quello(risposta, vera):   # «vuoi che lo apra, o che aggiunga altro?»: per quell'«altro» passava per una cortesia (30/12/2026)
@@ -113,6 +121,23 @@ def _gia_finito(stato: dict) -> bool:
     if not offre or not (estranei._SEGUITO.match(detto) or any(re.search(rf"\b{re.escape(v)}", liscio(detto)) for v in offre)):   # «e le spiagge del Gargano?» non è un sì
         return False
     return bool(_HA_FINITO.search(resto)) and not _NON_ANCORA.search(resto) and not any(map(_LO_FINISCE.match, verbi)) and not any(re.search(rf"\b{re.escape(v)}", chiesto) for v in offre)
+
+
+# «Vuoi che cerchi gli orari per un altro giorno o per un altro cinema?», «sì»: quale dei due? L'AI l'ha chiesto coi pulsanti, ed era giusto; Jack invece ha premuto «ven 1 gen» a caso, e poi ha ridato la lista di prima (AI vera, 30/12/2026).
+_UN_ALTRO = re.compile(r"\b(?:altr[oaie]|another|other|else|otr[oa]s?|autres?|ander\w{1,3})\b")
+_UNA_RIGA_DI_DATI = re.compile(r"^\s{0,6}(?:[-*•|]|\d{1,2}[.)])\s?.{0,300}?\d", re.M)
+
+
+def quale_altro(stato: dict, risposta: str) -> bool:
+    """Ha detto di sì a «un altro giorno o un altro cinema?», quello di prima l'aveva gia' avuto, e adesso Jack gli chiede quale: la domanda e' giusta."""
+    prima = [(chi, t.split("\n\n[Nota automatica")[0]) for chi, t in stato.get("detti_prima") or [] if isinstance(t, str)]
+    detto = " ".join(estranei._richiesta(stato).split("\n\n[Nota automatica")[0].split())
+    if stato.get("richiesta_intera") or not prima or prima[-1][0] != "assistant" or not detto or len(detto) > 60 or not estranei._SEGUITO.match(detto):
+        return False
+    di_prima = coi_pulsanti(prima[-1][1])
+    offerta = re.split(r"(?<=[.!:])\s", next((r for r in reversed(di_prima.splitlines()) if r.strip()), ""))[-1]
+    return offerta.rstrip(" *_").endswith("?") and bool(_UN_ALTRO.search(liscio(offerta))) and len(_UNA_RIGA_DI_DATI.findall(di_prima)) > 1 and (
+        bool(_SCELTE.search(risposta)) or _SUGGERISCE.sub("", risposta).rstrip(" *_`\n").endswith("?"))
 
 
 def _aspettava(stato: dict) -> str:
@@ -130,7 +155,7 @@ def _aspettava(stato: dict) -> str:
     for _volta in range(INDIETRO):
         if len(prima) < 2 or prima[-1][0] != "assistant" or prima[-2][0] != "user" or not _chiedeva(prima[-1][1]):
             return ""
-        if azioni_pc.chiede_permesso(_SCELTE.sub("", prima[-1][1][-4000:])) and _NO_E_BASTA.fullmatch(piano):   # «Vuoi che li elimini?» «No, meglio tenerli»
+        if azioni_pc.chiede_permesso(_SCELTE.sub("", _SUGGERISCE.sub("", prima[-1][1][-4000:]))) and _NO_E_BASTA.fullmatch(piano):   # «Vuoi che li elimini?» «No, meglio tenerli»
             return ""
         if _da_fare(prima[-2][1]):
             return "" if _un_altra_cosa(detto, prima) else " ".join(prima[-2][1].split())[:1500]

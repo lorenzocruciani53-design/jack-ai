@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import re
 
-from . import basta_cosi, campi, cerca_bene, cerco_ancora, da_cercare, dopo_la_domanda, estranei, giorno_giusto, giri_a_vuoto, guida_strade, lavoro_pc, lo_fa_jack, recapiti_inventati, smista, solo_la_cosa
+from . import basta_cosi, campi, cerca_bene, cerco_ancora, da_cercare, dopo_la_domanda, estranei, giorno_giusto, giri_a_vuoto, guida_strade, in_due_volte, lavoro_pc, lo_fa_jack, recapiti_inventati, smista, solo_la_cosa
 
 _I = re.IGNORECASE
 _liscio = lo_fa_jack._liscio
@@ -173,6 +173,10 @@ def _richieste(stato: dict) -> tuple[str, str]:
         return adesso, ""
     sue = [_corto(t.split("\n\n[Nota automatica")[0]) for chi, t in stato.get("detti_prima") or [] if chi == "user" and isinstance(t, str)]
     da = next((i for i in range(len(sue) - 1, -1, -1) if _intera(sue[i])), None)
+    detti = [(chi, t) for chi, t in stato.get("detti_prima") or [] if isinstance(t, str)]
+    vera, posto = in_due_volte.a_cui_risponde(adesso, detti)
+    if vera and sum(chi == "user" for chi, _ in detti[:posto]) > (-1 if da is None else da) and in_due_volte.mancava(adesso, detti[-1][1]):   # «che film danno stasera?», «in quale città?», «Lecce»: non l'hotel di prima (30/12/2026)
+        return adesso, vera[:1500]
     if da is None or len(sue) - da > 5:
         prima = dopo_la_domanda.aspettava(stato)
         return adesso, "" if _liscio(prima) == _liscio(adesso) else prima.strip()[:1500]
@@ -186,10 +190,18 @@ def _richieste(stato: dict) -> tuple[str, str]:
     return adesso, prima
 
 
+def _insieme(stato: dict, prima: str, adesso: str) -> tuple[str, bool]:
+    """Come _unisci; «Lecce», detto a «in quale città?», diventa «a Lecce»."""
+    ultima = next((str(t) for chi, t in reversed(stato.get("detti_prima") or []) if chi == "assistant"), "")
+    if in_due_volte.a_cui_risponde(adesso, [("user", prima), ("assistant", ultima)])[0] and (pezzi := in_due_volte.mancava(adesso, ultima)):
+        return in_due_volte._insieme(prima, pezzi).rstrip("?"), True
+    return _unisci(prima, adesso)
+
+
 def unita(stato: dict) -> str:
     """Tutto quello che vuole, in una riga da cercare: «zona centro», dopo «che farmacia di turno c'è stasera a Bologna?». Da sola «zona centro» non trova niente."""
     adesso, prima = _richieste(stato)
-    return _unisci(prima, adesso)[0] if prima else lo_fa_jack.le_sue_parole(stato)
+    return _insieme(stato, prima, adesso)[0] if prima else lo_fa_jack.le_sue_parole(stato)
 
 
 def _di_chi_parlava(stato: dict) -> str:
@@ -565,7 +577,7 @@ def ricerca(stato: dict, comunque: bool = False) -> tuple[str, dict] | None:
     if altro and not _QUALE_DEI.search(f) and (chi := _di_chi_parlava(stato)):   # «mi dai il numero?», e di posti ne aveva detto uno
         cosa = " ".join(x for x in (chi, cerca_bene.capisci(prima).dove, re.sub(r"\W+$", "", _CORREGGE.sub("", adesso)) if da_cercare._si_capisce(da_cercare._piatto(adesso)) and len(f.split()) > 3 else altro) if x)
     else:
-        intera, sicura = _unisci(prima, adesso) if prima else (adesso, True)
+        intera, sicura = _insieme(stato, prima, adesso) if prima else (adesso, True)
         if not adesso or not (sicura or comunque):
             return None
         cosa = cerco_ancora._in_altri_modi(da_cercare.con_la_virgola(intera), cerca_bene.oggi_da_lui(), dato if len(intera.split()) > 3 else "")[0]

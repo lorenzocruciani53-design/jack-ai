@@ -483,7 +483,7 @@ def chiamata(stato: dict, risposta, chiesto_a_parte: str = "") -> tuple[str, dic
     return None if fai in gia else fai
 
 
-_CON = re.compile(r"\b(?:con|dando(?:gli|le)?|rispondendo(?:gli)?|inserendo|scrivendo|digitando|passando(?:gli|le)?|usando|with|using|typing|entering|mit|avec|com)\s{1,3}", _I)
+_CON = re.compile(r"(?<!\w\.)\b(?:con|dando(?:gli|le)?|rispondendo(?:gli)?|inserendo|scrivendo|digitando|passando(?:gli|le)?|usando|with|using|typing|entering|mit|avec|com)\s{1,3}", _I)
 _DICE_CHE_COSA = re.compile(r"(?:(?:come|as)\s{1,3})?(?:(?:il|lo|la|i|gli|le|un|una|the|a)\s{1,3})?(?:numer[oi]|valor[ei]|nom[ei]|parol[ae]|rispost[ae]|dat[oi]|cifr[ae]|number|numbers|value|values|name|word|answer)\s{1,3}(?:(?:di|of)\s{1,3})?", _I)
 _VUOTA = re.compile(r"(?:(?:una?|la|an?|the)\s{1,3})?(?:(?:riga|risposta|linea|invio|line|answer)\s{1,3}(?:vuot[ao]|a vuoto|empty)|(?:empty|blank)\s{1,3}(?:line|answer)|invio|enter)", _I)
 

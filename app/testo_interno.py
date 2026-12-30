@@ -355,6 +355,11 @@ _FERMATO = re.compile(r"L['’]utente ti ha fermato\b")
 _COME_VUOLE = re.compile(r"\b((?:[Cc]ome|[Cc]osa|[Ss]e) )(vuole|preferisce|desidera)(?= (?:proseguire|continuare|procedere|andare avanti|fare|che))")   # «Come vuole proseguire?», copiato dalla nota
 
 
+# «L'utente mi ha chiesto solo informazioni»: con quel «mi» parla di chi legge, anche se non ha toccato il PC (AI vera, 30/12/2026).
+_MI_HA = re.compile(r"\b(?P<l>[Ll])['’]utente (?P<non>non )?mi (?P<v>ha|aveva|chiede|dice|scrive)\b")
+_E_TU = {"ha": "hai", "aveva": "avevi", "chiede": "chiedi", "dice": "dici", "scrive": "scrivi"}
+
+
 def del_tu(messages, testo: str, chiesto: str = "") -> str:
     """Finito un lavoro sul PC certe AI raccontano com'e' andata a qualcun altro: «L'utente mi ha chiesto di aprirlo». Se di utenti parla lui, o quella frase sta in quello che ha letto, resta."""
     if _FERMATO.search(" ".join(str(m.get("content"))[:200] for m in (messages or ())[-4:] if isinstance(m, dict) and m.get("role") == "user")):
@@ -363,7 +368,7 @@ def del_tu(messages, testo: str, chiesto: str = "") -> str:
         return testo
     adesso = _di_adesso(messages, chiesto)
     if not any(n.startswith("pc_") for n in _usati(adesso)):
-        return testo
+        return _MI_HA.sub(lambda m: (("Non mi " if m["non"] else "Mi ") if m["l"] == "L" else ("non mi " if m["non"] else "mi ")) + _E_TU[m["v"]], testo)
     letto = " ".join(" ".join(per_intero.di(m["content"]) for m in adesso if m.get("role") == "tool" and isinstance(m.get("content"), str)).lower().split())
     pezzi = re.split(r"(?<=[.!?])(?=\s)|(?=\n)", testo)
     di_lui = False   # «L'utente non ha ancora scelto. Appena me lo dice…»: da qui in poi «lui» e' chi legge
@@ -535,10 +540,19 @@ def senza_se(testo: str, chiesto: str = "") -> str:
     return fuori if _lettere(fuori) > 5 else testo
 
 
+# «Hai detto che quelle informazioni le hai già date, quindi non aggiungo altro.», sotto al pedaggio giusto: risponde alla nota che le diceva di non rifare domande (AI vera, 30/12/2026).
+_LE_HA_GIA_DATE = re.compile(r"(?i)(?:^|(?<=[.!?]\s)|(?<=\n))[*_]{0,3}(?:mi |ma |visto che |dato che |siccome |come )?(?:hai (?:gi[àa]'? )?(?:detto|scritto) che |hai detto,? )?(?:mi )?(?:quell[ea]|quest[ea]|le|i|tutte le|tutti i) (?:informazion[ie]|dat[oi]|dettagl[io]|rispost[ae])\b"
+                             r"[^.!?\n]{0,30}\bgi[àa]'? (?:dat[oaie]|dett[oaie]|scritt[oaie]|fornit[oaie])\b[^.!?\n]{0,30},? (?:quindi|perciò|per cui|allora|dunque) non (?:aggiungo|chiedo|richiedo|ripeto|scrivo)\b[^.!?\n]{0,60}[.!]?[*_]{0,3}")
+
+
 def _non_a_chi_controlla(messages, testo: str) -> str:
     """Un controllo di Jack ha chiesto «manca qualcosa?», e l'ultima parola e' «Non manca nulla»: l'utente, che non ha visto la domanda, deve leggere la risposta di prima. Se intanto ha lavorato ancora,
     resta quella nuova, senza quelle parole."""
-    if not _dopo_un_controllo(messages) or not (m := _AL_CONTROLLO.search(testo[:4000])):
+    if not _dopo_un_controllo(messages):
+        return testo
+    if _lettere(senza := re.sub(r"\n{3,}", "\n\n", _LE_HA_GIA_DATE.sub("", testo)).strip()) > 15:
+        testo = senza if senza != testo.strip() else testo
+    if not (m := _AL_CONTROLLO.search(testo[:4000])):
         return testo
     ultimo = max(i for i, x in enumerate(messages) if isinstance(x, dict) and x.get("role") == "user" and str(x.get("content") or "").startswith(CONTROLLO))
     lavorato = any(isinstance(x, dict) and (x.get("role") == "tool" or x.get("tool_calls")) for x in messages[ultimo + 1:])
@@ -564,6 +578,17 @@ def senza_etichetta(testo: str, chiesto: str = "") -> str:
     m = _ETICHETTA.match(testo)
     resto = testo[m.end():].lstrip() if m else ""
     return resto if _lettere(resto) > 15 and not _LO_VUOLE_COSI.search(chiesto) else testo
+
+
+# «Suggerimenti: - confronta HDblog e Tom's Hardware - filtri Amazon già pronti», e sotto la risposta vera coi tre telefoni: erano gli appunti dell'AI (AI vera, 30/12/2026).
+_APPUNTI_IN_TESTA = re.compile(r"(?i)\A[\s*_#>]{0,8}(?:suggeriment[oi]|suggestions?)[*_ ]{0,3}:?[*_ ]{0,3}\n(?:[ \t]{0,3}(?:[-*•]|\d[.)])[ \t]{1,3}[^\n]{2,160}\n){1,5}[ \t]{0,3}\n")
+_VUOLE_SUGGERIMENTI = re.compile(r"(?i)\b(?:sugger|consigl|idee?\b|propo[ns]|tips?\b|advi[cs]e|suggest)")
+
+
+def senza_appunti(testo: str, chiesto: str = "") -> str:
+    m = _APPUNTI_IN_TESTA.match(testo)
+    resto = testo[m.end():].lstrip() if m else ""
+    return resto if _lettere(resto) > max(80, _lettere(m[0]) if m else 0) and not _VUOLE_SUGGERIMENTI.search(chiesto) else testo
 
 
 def senza_la_domanda(testo: str, chiesto: str = "") -> str:
@@ -663,7 +688,7 @@ def _detta_a_lui(messages, testo: str, chiesto: str | None = None) -> str:
     if "_" in testo:
         nomi = {c.get("id"): str((c.get("function") or {}).get("name") or "") for m in adesso for c in m.get("tool_calls") or () if isinstance(c, dict)}
         dai_file = "\n".join(per_intero.di(m["content"]) for m in adesso if m.get("role") == "tool" and isinstance(m.get("content"), str) and re.search(r"file|codice|comando|cartell|progett", nomi.get(m.get("tool_call_id"), "")))
-    return del_tu(messages, senza_etichetta(senza_arnesi(testo, chiesto, _usati(adesso), dai_file), chiesto), chiesto)
+    return del_tu(messages, senza_appunti(senza_etichetta(senza_arnesi(testo, chiesto, _usati(adesso), dai_file), chiesto), chiesto), chiesto)
 
 
 _IN_CODA_I_PULSANTI = re.compile(r"\n{0,3}^[ \t]{0,3}```(?:suggeriment[io]|suggestion[ie]s?|seguito|scelt[ae]|opzioni)\b", re.M | re.I)

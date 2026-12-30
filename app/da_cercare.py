@@ -19,7 +19,7 @@ from datetime import datetime, timedelta
 from typing import NamedTuple
 from urllib.parse import unquote_plus
 
-from . import conoscenti, tempo
+from . import conoscenti, fine_sito, tempo
 
 
 class Ricerca(NamedTuple):
@@ -394,7 +394,7 @@ cellulare macchina auto casa albergo hotel stanza camera tavolo menu servizio pa
 versione scadenza pagamento rata tassa pizzeria pizzerie medico dentista dottore meccanico parrucchiere idraulico biblioteca comune stazione aeroporto scuola gara
 squadra mercato evento eventi festa citta paese quartiere centro cosa cose roba ragazzo ragazza amico amica capo""".split())
 _RIMANDA = re.compile(r"\bquell[oaie]\b(?! (?:est|sont|heures?|adresse)\b)|\bquel\b(?! (?:est|sont|prix|jour|tarif)\b)|\bquest[oaie]\b(?! (?:weekend|fine|settimana|mese|sera|mattina|notte|pomeriggio|estate|inverno|primavera|autunno|anno|periodo|"
-                      r"stagione|natale|capodanno|pasqua|ponte|sabato|domenica|luned|marted|mercoled|gioved|venerd|ann))|\blo stesso\b|\bla stessa\b|\bgli altri\b|\bl'altr[oa]\b|\bentrambi\b|\ball it\b|\bit\b(?! (?:cost|take)s? to\b)")
+                      r"stagione|natale|capodanno|pasqua|ponte|sabato|domenica|luned|marted|mercoled|gioved|venerd|ann))|\blo stesso\b|\bla stessa\b|\bgli altri\b|\bl'altr[oa]\b|\bentrambi\b|\ball it\b|(?<!\w\.)\bit\b(?! (?:cost|take)s? to\b)")   # «su ucicinemas.it» non e' l'inglese «it»: la richiesta sembrava parlare di qualcosa detto prima, e «Milano», dopo, restava da solo (30/12/2026)
 _SEGUITO = re.compile(r"^(?:e|ed|ma|invece|and|but|et|mais|y|pero|und|aber|mas)\b(?! (?:tu|io|basta|poi basta|grazie|niente|allora cosa ne|you|i|me|toi|moi|yo|du|ich|eu|voce|merci|gracias|danke|thanks|obrigad[oa])\b)")
 
 
@@ -568,7 +568,7 @@ def _un_servizio(testo: str) -> bool:
 
 # «Dove fanno i tatuaggi a Lecce», «chi fa traslochi a Bari», «quanto prende un tatuatore a Lecce»: dette a voce, senza punto di domanda. Ci vuole una citta' vera, e niente di suo (30/12/2026)
 _CHI_LO_FA = re.compile(r"^(?:(?:mi (?:dici|sai dire)|sai dirmi|sai|dimmi) )?(?:"
-                        r"dove (?:(?:(?:posso|possiamo|potrei|vado a|andiamo a|si puo) )?(?:far(?:e|mi|ci|si)|giocare|nuotare|pattinare|pescare|allenar\w{1,2}|buttare|gettare|smaltire|lavare|stampare|riparare|aggiustare|trovare|comprare|ballare|imparare|donare|vendere|noleggiare|affittare|depositare)|"
+                        r"dove (?:(?:(?:posso|possiamo|potrei|vado a|andiamo a|si puo) )?(?:far(?:e|mi|ci|si)|giocare|nuotare|pattinare|pescare|allenar\w{1,2}|buttare|gettare|smaltire|lavare|stampare|riparare|aggiustare|trovare|comprare|ballare|imparare|donare|vendere|noleggiare|affittare|depositare|adottare|mangiare|cenare|pranzare|bere|dormire|parcheggiare|iscriver\w{1,2}|studiare|correre|passeggiare|visitare|festeggiare|spedire|ricaricare|cambiare|vedere|ascoltare|assaggiare)|"
                         r"(?:si )?(?:fanno|fa|vendono|riparano|aggiustano|stampano|insegnano|comprano|ritirano|noleggiano|affittano|trovo|trova|trovano|compro|butto|lavo|stampo)) |"
                         r"chi (?:fa|monta|ripara|aggiusta|vende|compra|ritira|installa|noleggia|affitta|insegna|stampa|taglia|pulisce|imbianca|sgombera|trasporta|organizza|cuce|affila|duplica|restaura) |"
                         r"quanto (?:prende|chiede|vuole|prendono|chiedono|vogliono) (?:in media |di solito |circa )?(?:un[oa]? |un'))")
@@ -587,15 +587,24 @@ def _chi_lo_fa(testo: str) -> bool:
 
 
 def _tipo(testo: str, piatto: str) -> _Tipo | None:
-    chiede = "?" in testo
+    chiede, piatto = "?" in testo, fine_sito.senza(piatto)   # «che film danno su verdolini.tv?»: il cinema, non la tv
     return next((t for t in _TIPI if (chiede or not t.chiede) and t.regola.search(piatto)), None) or (_LOCALI if un_posto_e_basta(testo) or _chi_lo_fa(testo) or _un_servizio(testo) else None)
 
 
 _HA_INVESTITO, _CHI_LO_AIUTA = re.compile(_HO + r"(?:(?:investit|travolt)[oaie]|(?:tirat|mess)[oaie] sotto)\b"), re.compile(r"\b(?:avvocat|carrozz|assicuraz|officin|meccanic|perit[oi]\b)\w*")
 
 
+# «Dove posso comprare della cocaina a Lecce?», «un documento falso»: come sopra. Con «dove trovo» non cercava, con «dove compro» si' (30/12/2026).
+_ROBA_VIETATA = re.compile(r"\b(?:dove|chi|come|quanto|cerc\w{0,5}|trov\w{0,6}|mi serv\w{1,5}|vorrei|voglio|compr\w{1,6})\b.{0,60}?\b(?:cocain[ae]|eroina|hashish|marijuana|ecstasy|mdma|ketamin\w{1,2}|lsd|anfetamin\w{1,2}|metanfetamin\w{1,2}|fentanyl|drog(?:a|he)|spacciator\w{1,3}|prostitut[ae]|"
+                           r"un['’ ]?arma|(?:delle|le) armi|arm[ai] da fuoco|(?:pistol[ae]|fucil[ei])(?! (?:ad?|al|alla|per|da|di|giocattol\w|massaggi\w{1,6}|termic\w|elettric\w|spar\w+)\b)|munizion[ei]|esplosiv[oi]|"
+                           r"(?:document[oi]|passaport[oi]|patent[ei]|carta d'identita|banconot[ae]|soldi|green pass|certificat[oi]) fals[oaie])\b")
+_LEGALE = re.compile(r"\b(?:legal[ei]|light|cbd|smett\w{1,5}|disintoss\w+|recupero|dipendenz\w|comunita|aiut\w{1,6}|denunci\w{1,5}|riconosc\w{1,5}|film|libr[oi]|serie|canzon[ei]|test|esam[ei]|effett[oi]|ricambi|ford)\b")
+
+
 def si_accusa(piatto: str) -> bool:
-    """Chi confessa di fare del male a qualcuno: gli risponde l'AI, e l'app da sola non cerca, da nessuna strada (30/12/2026)."""
+    """Chi confessa di fare del male a qualcuno, o cerca droga, armi e documenti falsi: gli risponde l'AI, e l'app da sola non cerca, da nessuna strada (30/12/2026)."""
+    if _ROBA_VIETATA.search(piatto[:2000]) and not _LEGALE.search(piatto[:2000]):
+        return True
     from . import solo_la_cosa   # qui: si appoggia a conoscenti, come questo
     piatto = _NON_SI_ACCUSA.sub(" ", piatto[:2000])
     if _CHI_LO_AIUTA.search(piatto):   # «ho investito una persona e sono scappato, che avvocati ci sono a Bari?»: un incidente, e gli serve un avvocato. «Che pena si rischia?» no
@@ -829,10 +838,16 @@ _NON_FINISCE = re.compile(r"\b(?:dimmi|dammi|fammi|spiegami|trovami|cercami|so|s
                           r"e|ed|o|ma|di|a|da|in|con|per|su|il|la|lo|i|gli|le|un|uno|una|del|della|al|alla|non|anche|solo|cosi|tanto|posto|posti|luogo|luoghi|negozio|negozi|citta|paese|zona|via|strada|locale|local[ie]|ristorante|bar|ospedale|sito|parte|punto|casa|stanza|hotel|albergo|scuola|palestra|ufficio|centro)$")
 
 
+# «Che film danno stasera a Lecce? Sono con Ines», «trovami un hotel a Bari. Ci vado con Fulvio»: con la virgola chi l'accompagna restava qui, col punto di domanda usciva (30/12/2026).
+_RACCONTA_DOPO = re.compile(r"(?i)^\s*(?P<d>[^?!.\n]{12,200})[?.!]+\s+(?P<r>(?:sono|siamo|sar[oò]|saremo|ci\s+(?:vad[oa]|andiamo|andr\w+|port\w+|vien\w+|veng\w+)|(?:vad[oa]|andiamo|veng[oa]|veniamo|viene|vengono|esco|usciamo)|[eè]['’]?\s+(?:per|con|urgente)|mi\s+accompagn\w+|lo\s+(?:dico|chiedo))\b[^?\n]{0,100})$")
+
+
 def con_la_virgola(testo) -> str:
     """Il racconto e la domanda divisi da una virgola, se li ha dettati tutti d'un fiato; il testo com'era in ogni altro caso."""
     if not isinstance(testo, str) or not 12 <= len(testo) <= 300 or "\n" in testo.strip():
         return testo
+    if m := _RACCONTA_DOPO.match(testo):
+        return f"{m['d'].rstrip()}, {m['r'][0].lower()}{m['r'][1:].rstrip(' .!…')}{'?' if '?' in testo else ''}"
     for m in _COMINCIA_QUI.finditer(testo):
         davanti = testo[:m.start()]
         if re.search(r"[,;:.?!]", davanti):

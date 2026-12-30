@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import re
 
-from . import per_favore
+from . import fine_sito, per_favore
 from .quale_riga import liscio
 
 
@@ -353,7 +353,8 @@ _IN_CHAT = re.compile(rf"(?i)(?<=\b)(?P<che>(?:fam+i|fam+ene|fai|farmi|fate|fate
                       rf"traduzion\w|punti|quadro|descrizion\w))\s(?:\w{{1,14}}\s)?(?:de[il]|degli|del+[aeo]|di|del+['’]|d['’]|che|fra|tra)\b[^,;:!?\n]{{0,160}}?{_FINO_A}")
 
 
-_SUL_SITO = re.compile(r"(?i)\bsu(?:l|lla)?\s(?:sito\s|pagina\s)?(?:di\s|del\s|della\s)?(?:[\w-]{2,40}\.)+(?:it|com|org|net|eu)\b")
+# «Entra in verdolini.it, trova le offerte e fammi una tabella»: li' si guarda, la tabella la vuole in chat (30/12/2026).
+_SUL_SITO = re.compile(rf"(?i)\b(?:su(?:l|lla)?|(?:entra|entrare|entri|vai|andare|vada|collegati|accedi)\s(?:in|su|sul|nel|al|a))\s(?:sito\s|pagina\s)?(?:di\s|del\s|della\s)?(?:[\w-]{{2,40}}\.){{1,5}}(?:{fine_sito.FINI})\b(?!\.\w)")
 _CI_SCRIVE = re.compile(r"(?i)\b(?:pubblic|mett|metti|caric|inser|scriv|post[ai]|compil|registr|iscriv|prenot|aggiung|modific|cambi|aggiorn|elimin|cancell|togl|rispond)\w*")
 
 

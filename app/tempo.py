@@ -698,9 +698,65 @@ def ora_scelta_da_jack(adesso_detto: str, prima: list[str], scelta: datetime) ->
 
 
 # ------------------------------------------------------------------------------------------- il giorno e la data vanno d'accordo
-_GIORNO_E_DATA = re.compile(rf"(?i)\b(?P<giorno>{'|'.join(GIORNI)}|lunedi|martedi|mercoledi|giovedi|venerdi)(?P<in_mezzo>,? (?:il |l['’])?)(?P<n>\d{{1,2}})"
+_GIORNO_E_DATA = re.compile(rf"(?i)\b(?P<giorno>{'|'.join(GIORNI)}|lunedi|martedi|mercoledi|giovedi|venerdi)(?P<in_mezzo>[*_]{{0,3}},?[*_]{{0,3}} [*_]{{0,3}}(?:il |l['’])?[*_]{{0,3}})(?P<n>\d{{1,2}})"   # «sabato **3 gennaio 2027»: il grassetto comincia dalla data (30/12/2026)
                             rf"(?P<resto>°? (?P<mese>{'|'.join(MESI)})(?: (?P<anno>\d{{4}}))?|/(?P<m>\d{{1,2}})(?:/(?P<a>\d{{4}}))?)(?![\d/])")
 _ALTRI_ANNI = re.compile(r"\b(?:1\d|20)\d\d\b")
+# «6 gen 2027 | chiude lunedì 6», «3-5 gennaio (sabato-lunedì)», «venerdì 2 e sabato 3 gennaio»: il mese non e' attaccato al giorno, ma sta scritto li' accanto (AI vera, 30/12/2026).
+_NOME_DEL_GIORNO = rf"(?:{'|'.join(GIORNI)}|lunedi|martedi|mercoledi|giovedi|venerdi)"
+_IL_MESE = rf"(?:{'|'.join(f'{x[:3]}(?:{x[3:]})?' for x in MESI)})"
+_GIORNO_E_NUMERO = re.compile(rf"(?i)\b(?P<giorno>{_NOME_DEL_GIORNO})(?P<in_mezzo>[*_]{{0,3}} [*_]{{0,3}})(?P<n>3[01]|[12]\d|0?[1-9])(?![\w/°º%€]|[.,:]\d|[*_]{{0,3}}\s{{1,3}}(?:{_IL_MESE}\b|euro|ore|or[ae]\b|person|min|anni|post))")
+_UNA_DATA = re.compile(rf"(?i)(?<![\d/.,:])(?P<n>3[01]|[12]\d|0?[1-9])°?\s{{1,3}}(?P<mese>{_IL_MESE})\b\.?(?:\s{{1,3}}(?P<anno>20\d\d))?")
+_E_L_ALTRO = re.compile(rf"(?i)[*_]{{0,3}}(?:\s{{0,3}}(?:,|[-–]|\be\b|\bo\b|\ba\b|\bal?\b)\s{{0,3}}[*_]{{0,3}}{_NOME_DEL_GIORNO}[*_]{{0,3}} [*_]{{0,3}}(?P<n>\d{{1,2}})(?!\d)[*_]{{0,3}}){{1,3}}\s{{1,3}}(?P<mese>{_IL_MESE})\b\.?(?:\s{{1,3}}(?P<anno>20\d\d))?")
+_DA_A_COI_GIORNI = re.compile(rf"(?i)(?<![\d/.,:-])(?P<da>\d{{1,2}})(?:\s?[-–]\s?|\s(?:al|e)\s)(?P<a>\d{{1,2}})\s{{1,3}}(?P<mese>{_IL_MESE})\b(?:\s{{1,3}}(?P<anno>20\d\d))?(?P<fra>[^\n.;|()]{{0,60}})\((?P<g1>{_NOME_DEL_GIORNO})(?P<sep>\s?[-–]\s?|\s(?:e|a|al|o)\s)(?P<g2>{_NOME_DEL_GIORNO})\)")
+
+
+def _che_giorno_e(oggi: date, n: str, mese: str, anno: str | None) -> date | None:
+    """La data con quel numero e quel mese, la piu' vicina a oggi se non c'e' l'anno."""
+    quale, tutte = next(i for i, x in enumerate(MESI) if x[:3] == mese.lower()[:3]) + 1, []
+    for a in ((int(anno),) if anno else (oggi.year - 1, oggi.year, oggi.year + 1)):
+        try:
+            tutte.append(date(a, quale, int(n)))
+        except ValueError:   # il 31 giugno
+            pass
+    return min(tutte, key=lambda d: abs((d - oggi).days)) if tutte else None
+
+
+def _col_mese_accanto(risposta: str, chiesto: str, oggi: date, lette: str) -> str:
+    """I giorni della settimana sbagliati quando il mese sta poco lontano. Quelli che ha detto l'utente, e quelli scritti cosi' nelle pagine, restano."""
+    def nome(d: date, com_era: str) -> str:
+        return GIORNI[d.weekday()].capitalize() if com_era[0].isupper() else GIORNI[d.weekday()]
+
+    def suo(giorno: str) -> bool:
+        return re.search(rf"\b{giorno.lower()[:-1]}", chiesto) is not None
+
+    def coi_giorni(m: re.Match) -> str:
+        da, a = (_che_giorno_e(oggi, m[x], m["mese"], m["anno"]) for x in ("da", "a"))
+        if not da or not a or suo(m["g1"]) or suo(m["g2"]) or m[0].lower() in lette or abs((da - oggi).days) > 300:
+            return m[0]
+        return m[0][:m.start("g1") - m.start()] + nome(da, m["g1"]) + m["sep"] + nome(a, m["g2"]) + ")"
+
+    def riga(testo: str) -> str:
+        if not _GIORNO_E_NUMERO.search(testo):
+            return testo
+        date_scritte: dict[int, set] = {}
+        for d in _UNA_DATA.finditer(testo):
+            date_scritte.setdefault(int(d["n"]), set()).add((d["mese"].lower()[:3], d["anno"]))
+
+        def giusto(m: re.Match) -> str:
+            quali = date_scritte.get(int(m["n"]), set())
+            if len({mese for mese, _ in quali}) == 1:
+                mese, anno = next(iter(quali))[0], next((a for _, a in quali if a), None)
+            elif not quali and (dopo := _E_L_ALTRO.match(testo, m.end())) and int(dopo["n"]) > int(m["n"]):   # «venerdì 2 e sabato 3 gennaio»
+                mese, anno = dopo["mese"], dopo["anno"]
+            else:
+                return m[0]
+            d = _che_giorno_e(oggi, m["n"], mese, anno)
+            if not d or abs((d - oggi).days) > 300 or suo(m["giorno"]) or f"{m['giorno']} {m['n']}".lower() in lette:
+                return m[0]
+            return nome(d, m["giorno"]) + m["in_mezzo"] + m["n"]
+        return _GIORNO_E_NUMERO.sub(giusto, testo)
+
+    return "\n".join(riga(r) if len(r) < 4000 else r for r in _DA_A_COI_GIORNI.sub(coi_giorni, risposta).split("\n"))
 
 
 _A_META = re.compile(
@@ -793,10 +849,11 @@ def anno_giusto(risposta: str, chiesto: str, adesso: datetime, lette: str = "") 
     return _GIORNO_MESE_ANNO.sub(a_posto, risposta)
 
 
-def giorni_giusti(risposta: str, chiesto: str, adesso: datetime, lette: str = "") -> str:
+def giorni_giusti(risposta: str, chiesto: str, adesso: datetime, lette: str = "", coi_file: bool = False) -> str:
     """«Venerdì 26 dicembre 2026», ma il 26 e' sabato: le AI sbagliano spesso l'uno o l'altro. Se il giorno l'ha detto l'utente («la nonna lo
     prende venerdì») si corregge la data, se no il giorno. Quello che ha scritto lui per intero non si tocca, e nemmeno gli anni lontani e
-    quello che sta scritto cosi' nelle pagine lette (lette: una notizia dell'anno scorso, senza l'anno)."""
+    quello che sta scritto cosi' nelle pagine lette (lette: una notizia dell'anno scorso, senza l'anno). coi_file: in Jack Code quello che ha letto puo' essere un file dell'utente, e
+    «sabato 3 gennaio 2027», se nel file c'e' scritto cosi', si riporta com'e', anno compreso."""
     if not risposta or not any(g[:3] in risposta.lower() for g in GIORNI):
         return risposta
     oggi, suo, lette = adesso.date(), (chiesto or "").lower(), (lette or "").lower()
@@ -805,7 +862,7 @@ def giorni_giusti(risposta: str, chiesto: str, adesso: datetime, lette: str = ""
     def a_posto(m: re.Match) -> str:
         scritto = next(i for i, g in enumerate(GIORNI) if g[:3] == m["giorno"].lower()[:3])
         anno = int(m["anno"] or m["a"] or 0)
-        if not anno and m[0].lower() in lette:
+        if (coi_file or not anno) and re.sub(r"[*_]", "", m[0]).lower() in lette:
             return m[0]
         if anno and anno not in (oggi.year, oggi.year + 1) or not anno and lontani:
             return m[0]
@@ -839,4 +896,4 @@ def giorni_giusti(risposta: str, chiesto: str, adesso: datetime, lette: str = ""
             resto = f"/{sua.month:0{len(m['m'])}d}" + (f"/{sua.year}" if m["a"] else "")
         return f"{m['giorno']}{m['in_mezzo']}{sua.day}{resto}"
 
-    return _GIORNO_E_DATA.sub(a_posto, risposta)
+    return _GIORNO_E_DATA.sub(a_posto, risposta if lontani else _col_mese_accanto(risposta, suo, oggi, lette))

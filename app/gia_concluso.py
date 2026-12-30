@@ -147,7 +147,7 @@ _GENERICHE = frozenset("vuoi voglio procedo procediamo procedere posso devo conf
 def _ultima_domanda(testo) -> str:
     """La domanda con cui Jack ha chiuso, "" se non ha chiuso con una domanda."""
     from . import dopo_la_domanda   # solo qui: e' lui che chiama questo file
-    t = dopo_la_domanda._SCELTE.sub(lambda m: next((r.strip() for r in m[1].splitlines() if r.strip()), ""), str(testo or "")[-4000:]).strip()
+    t = dopo_la_domanda.coi_pulsanti(testo).strip()
     fine = t.rstrip("»”\")*_ ")
     if not fine.endswith("?"):
         return ""

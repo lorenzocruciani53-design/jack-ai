@@ -28,7 +28,7 @@ from functools import lru_cache
 from operator import mul
 from pathlib import Path
 
-from . import situazioni
+from . import fine_sito, situazioni
 
 DATI = Path(__file__).with_name("manuale_dati")
 QUANTE = 3          # voci accanto a una domanda scritta
@@ -189,7 +189,7 @@ def radice(parola: str) -> str:
 
 def e_un_comando(domanda: str) -> bool:
     """Chiede solo di fare qualcosa col PC, col telefono o con l'agenda."""
-    piatta = _senza_accenti(domanda).replace("’", "'")
+    piatta = _senza_accenti(fine_sito.senza(domanda)).replace("’", "'")
     return len(piatta.split()) <= 14 and _COMANDO.match(piatta) is not None and not _NON_SOLO_FARE.search(piatta)
 
 

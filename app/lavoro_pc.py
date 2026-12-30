@@ -17,7 +17,7 @@ import contextvars
 import json
 import re
 
-from . import dieta, dove_disegnare, fatto_lingue, in_italiano, programmi, testo_interno
+from . import dieta, dove_disegnare, fatto_lingue, fine_sito, in_italiano, programmi, testo_interno
 
 _I = re.IGNORECASE
 # La pagina che l'utente ha davanti nel Browser accanto alla chat quando scrive: «Titolo», indirizzo. Lo dice la pagina di Jack (static/pannello-browser.js, guardata), solo se
@@ -811,7 +811,7 @@ def sito_tra_i_risultati(testo, cercato: str) -> str:
     return ""
 
 
-_APRI_NEL_BROWSER = re.compile(r"\b(?:apri(?:mi|lo|la)?|open|abre|ouvre|öffne)\b(?=[^.!?\n]{0,80}\b(?:browser|sito|pagina|site|website|page|web|wikipedia|google|https?|www|[\w-]+\.(?:it|com|org|net|eu)))", _I)
+_APRI_NEL_BROWSER = re.compile(rf"\b(?:apri(?:mi|lo|la)?|open|abre|ouvre|öffne)\b(?=[^.!?\n]{{0,80}}\b(?:browser|sito|pagina|site|website|page|web|wikipedia|google|https?|www|[\w-]{{1,63}}\.(?:{fine_sito.FINI})\b))", _I)
 _POI_CHIUDI = re.compile(r"\b(?:poi|dopo|alla fine|e)\s+(?:chiudi|richiudi)|\bchiudil[oa]\b|\bthen close\b", _I)
 
 

@@ -17,7 +17,7 @@ import wave
 
 import httpx
 
-from . import attachments, config, neuroni
+from . import attachments, config, fine_sito, neuroni
 
 # Voci tra cui scegliere (Lorenzo, 19/12): 8 voci naturali di Google (Gemini TTS), 4 donne e 4 uomini con
 # toni diversi, con nomi corti come quelle di Grok. Parlano da sole la lingua del testo. Si scelgono nella
@@ -112,7 +112,7 @@ _SALUTI = {"hello": "en", "thanks": "en", "hola": "es", "gracias": "es", "bonjou
 def lingua_certa(testo: str) -> str:
     """La lingua di chi parla, solo se non c'e' dubbio che non sia italiano: en, es, fr, de, pt, «altra» (cirillico, arabo, cinese…).
     "" se e' italiano, se e' mescolato («metti the final countdown») o se non si capisce."""
-    testo = (testo or "").lower().replace("’", "'")
+    testo = fine_sito.senza((testo or "").lower().replace("’", "'"))
     oltre = sum(map(str.isalpha, "".join(re.findall(r"[^\x00-\u024f]+", testo))))   # prima si contano quelle strane, che di solito non ci sono: su un contratto incollato si perdeva mezzo secondo (30/12/2026)
     if oltre and oltre > sum(map(str.isalpha, testo)) / 2:
         return "altra"
@@ -153,7 +153,7 @@ _DI_CHI_CERCA = {"en": frozenset("find cheap near open opening hours price price
 
 def _di_chi_cerca(testo: str) -> str:
     """«Find a cheap hotel in Rome», «busca un restaurante en Sevilla barato»: poche parole, e nessuna italiana."""
-    parole = {p for p in re.findall(r"[a-zà-öø-ÿ]+", testo.lower())}
+    parole = {p for p in re.findall(r"[a-zà-öø-ÿ]+", fine_sito.senza(testo).lower())}
     if parole & (_SOLO_ITALIANE | {"trovami", "cercami", "vicino", "economico", "economici", "ristorante", "ristoranti", "aperto", "aperti", "prezzo", "prezzi"}):
         return ""
     punti = {lingua: len(parole & (loro | _SOLO_LORO[lingua])) for lingua, loro in _DI_CHI_CERCA.items()}
@@ -170,7 +170,7 @@ def lingua_della_domanda(testo) -> str:
 
 def lingua_del_testo(testo: str) -> str:
     """Indovina la lingua di una frase contando le parole piu' comuni (basta per scegliere la voce)."""
-    parole = re.findall(r"[a-zà-öø-ÿ]+", testo.lower())
+    parole = re.findall(r"[a-zà-öø-ÿ]+", fine_sito.senza(testo).lower())
     certa = lingua_certa(testo)
     if certa == "altra" or certa and len(parole) >= 4:  # piu' corta puo' essere un titolo: la voce non cambia a meta' risposta
         return certa
