@@ -240,6 +240,7 @@ _RE_TIPICI = re.compile(
     r"(?:massima|grande|assoluta) (?:seriet[aà]|professionalit[aà]|puntualit[aà]|pulizia|affidabilit[aà])|(?:materiali|ingredienti|prodotti|materie prime) (?:di (?:prima |alta |ottima )?qualit[aà]|freschi\w*|genuin\w+|natural\w+|selezionat\w+|local\w+|a km ?0)|"
     r"(?:ampia|vasta|grande) scelta|tantissime (?:novit[aà]|sorprese|offerte)|prenotazion[ei] (?:consigliat|obbligatori|gradit)[aeo]|posti limitati|fino a esaurimento(?: \w+)?|ingresso (?:libero|gratuito)|musica dal vivo|"
     r"con (?:(?:buona|provata|un(?:a|['’]) ?(?:minima|po['’] di)?|adeguata|comprovata) ?)?esperienza(?: (?:nel settore|pregressa|con i bambini|precedente))?|"
+    r"ho (?:gi[aà] )?(?:maturato )?(?:(?:una |un['’] ?)?(?:buona|ottima|discreta|ampia|lunga|pluriennale) |un po['’] di |qualche |molta |tanta )?esperienza(?: (?:pregressa|precedente))?(?: (?:in|nel|nella|nei|nelle|come|di|con|al|ai|alla)(?: [\w'’-]+){1,3})?|"
     r"per (?:motivi (?:personali|di salute|familiari|di famiglia|di lavoro)|un imprevisto|impegni improrogabili|cause di forza maggiore))\b")
 _RE_LEGAME = re.compile(r"(\s*[,;]\s+|\s+ed?\s+|\s+[–-]\s+)")
 _RE_RESTA_A_META = re.compile(r"(?i)(?:\b(?:e'|è|sono|ha|hanno|era|resta|in|a|di|da|con|per|il|la|lo|un|una|al|del|molto|non|che|o|anche)|['’:])\s*$")
@@ -397,6 +398,8 @@ _RE_DISPONIBILE = re.compile(r"(?i)(?:(?<=[.!?\n] )|(?<=\n)|\A)(?:Sono |Mi rendo
 _RE_COLORE_DEL_BIDONE = re.compile(r"(?i)\b(bidon[ei]|cassonett[oi]|contenitor[ei]|sacc(?:o|hi|hetto|hetti)|mastell[oi])( (?:giall|bl[uù]|marron|verd|grig|bianc|ner[oi]|ross|azzurr)\w*)")
 _RE_FIRMA_DI_UN_ALTRO = re.compile(r"(?im)^\s*(?:L['’]Amministra(?:zione|tore|trice)|Il Condominio|La Direzione|Lo Staff|Il Titolare|La Segreteria)(?: condominiale)?\s*$\n?")
 _RE_ALLEGA_FOTO = re.compile(r"(?im)(?:(?<=[.!?\n] )|(?<=\n)|\A|^)(?:In allegato|Vi allego|Le allego|Ti allego|Allego|Si allega\w*|Trova\w* in allegato)[^.!?\n]{0,40}\b(?:foto\w*|immagin\w+)\b[^.!?\n]*[.!?]?[ \t]*")
+# «Le ho inviato le foto del guasto e le chiedo di far intervenire un tecnico»: le foto non le ha mandate nessuno (30/12/2026)
+_RE_GIA_MANDATE = re.compile(r"(?m)((?<=[.!?\n] )|(?<=\n)|\A|^)(?:Le|Vi|Ti) ho (?:già |appena )?(?:inviato|mandato|allegato|spedito) (?:anche )?(?:le |delle |alcune )?(?:foto|fotografie|immagini)\b[^.,;:!?\n]{0,40}? e (?:quindi )?([a-zà-ÿ])")
 _RE_VENDE = re.compile(r"(?i)\b(?:vend\w+|affitt\w+|annuncio|subito|vinted|marketplace|regal\w+|usat[oa])\b")
 _RE_INVITA = re.compile(r"(?i)\b(?:contatt|scriv|chiam|messaggi|telefon|info|privat|interessat|grazie|vi aspett|vieni|venite|passa|provar|disponibil|vedere|visita)\w*")
 
@@ -408,6 +411,7 @@ def _senza_aggiunte_care(domanda: str, testo: str, altro: str) -> str:
         testo = _RE_DISPONIBILE.sub("", testo)
     if not re.search(r"\b(?:foto\w*|immagin\w+|scatt\w+|video)\b", suo):   # «Allego foto scattata oggi»: non ce l'ha
         testo = _RE_ALLEGA_FOTO.sub("", testo)
+        testo = _RE_GIA_MANDATE.sub(lambda m: m[1] + m[2].upper(), testo)
     testo = _RE_COLORE_DEL_BIDONE.sub(lambda m: m[0] if _piana(m[2]).strip()[:4] in suo else m[1], testo)
     testo = _RE_FIRMA_DI_UN_ALTRO.sub(lambda m: m[0] if re.search(r"\b(?:amministra|condominio|direzion|staff|titolar|segreteria|sono il|sono la|siamo)", suo) and _piana(m[0]).strip()[2:9] in suo else "", testo)
     if _RE_VENDE.search(suo[:300]) and not re.search(r"\b(?:cerc|lavor|assum|candidat)", suo[:300]):

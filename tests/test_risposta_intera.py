@@ -7,7 +7,7 @@ import sys
 
 sys.path[:0] = [".", ".."]
 from richiesta_intera import CERCATE, esci, in_chat, ver
-from app import (caselle as K, cerca_bene as C, cerco_ancora as A, come_lo_voleva as L, config, da_cercare as DC, formato as F, gia_scritta as G, giorno_giusto as GG, indirizzi as I, prezzi_letti as PL, prove_lette as PR, recapiti_inventati as RC, senza_prove as SP,
+from app import (caselle as K, cerca_bene as C, cerco_ancora as A, come_lo_voleva as L, config, da_cercare as DC, formato as F, gia_scritta as G, giorno_giusto as GG, indirizzi as I, non_detto as ND, prezzi_letti as PL, prove_lette as PR, recapiti_inventati as RC, senza_prove as SP,
                  solo_la_cosa as S, tempo as T, testo_interno as TI, voce as V)
 
 assert not config.SUPABASE_URL
@@ -112,6 +112,13 @@ print("== la data d'esempio è quella che viene")
 AGOSTO = "una casa vacanze a Gallipoli per la prima settimana di agosto per 4 persone quanto viene"
 ver(T.anno_giusto("Chiedi con date esatte (es. 3–10 agosto 2025).", AGOSTO, ORA) == "Chiedi con date esatte (es. 3–10 agosto 2027).", "«es. 3–10 agosto 2025» → 2027")
 ver(T.anno_giusto("Prezzi aggiornati al 10 agosto 2025.", AGOSTO, ORA).endswith("2025.") and T.anno_giusto("Tariffe valide dal 1 agosto 2025.", AGOSTO, ORA).endswith("2025.") and T.anno_giusto("es. 3 agosto 2025", "quanto costava una casa vacanze ad agosto 2025", ORA) == "es. 3 agosto 2025", "la data di una pagina, e l'anno detto da lui, restano")
+
+print("== nei testi da mandare niente che non ha detto lui")
+CERCO, CALDAIA = "vi scrivo per candidarmi come cameriere. Ho esperienza in sala; sono disponibile la sera.", "la caldaia è rotta da tre giorni. Le ho inviato le foto del guasto e le chiedo di far intervenire un tecnico."
+for domanda, testo, dopo in (("scrivimi due righe per candidarmi la sera", CERCO, "vi scrivo per candidarmi come cameriere. Sono disponibile la sera."), ("scrivimi due righe per candidarmi la sera, ho già esperienza", CERCO, CERCO),
+                             ("scrivi una mail al padrone di casa: la caldaia è rotta da tre giorni", CALDAIA, "la caldaia è rotta da tre giorni. Le chiedo di far intervenire un tecnico."), ("scrivi al padrone di casa: la caldaia è rotta, le foto gliele ho mandate", CALDAIA, CALDAIA)):
+    x = ND.senza_aggiunte(domanda, "```testo\nBuongiorno,\n\n" + testo + "\n\nGrazie\n```", "", "")
+    ver(dopo in x, f"«{domanda}»: {dopo[-60:]}", x)
 
 print("== «vuoi che apra questi link?»: li apre lui")
 PIGRA = "Sì, ci sono diverse offerte per camerieri a Lecce anche in questo periodo. I principali portali mostrano decine di annunci aggiornati, con contratti full-time, part-time e stagionali.\n\nVuoi che ti apra qualcuno di questi link per vedere i dettagli (orari, requisiti, come candidarsi)?"
