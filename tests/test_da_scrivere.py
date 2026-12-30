@@ -90,6 +90,34 @@ frasi = [t for f in (Path(__file__).parent.parent / "app" / "manuale_dati").glob
 scambiate = [t for t in frasi if da_scrivere.vuole_un_testo(campi._piatto(t))]
 ok(f"le domande delle schede non sono testi ({len(scambiate)} su {len(frasi)})", len(frasi) > 30000 and len(scambiate) < len(frasi) * 0.002)
 
+# --- a voce: il testo lo scrive l'AI della chat, ripulito allo stesso modo; chi ha la posta collegata la manda davvero
+import asyncio
+from app import ai_router
+async def _finta(messaggi, *a, **k):
+    chiesti.append((messaggi, k))
+    return risposta[0]
+chiesti, risposta = [], ["```testo\nCiao, a Natale stiamo a casa. Ti aspettiamo il 26 a pranzo.\n```"]
+vera, ai_router._una_riga = ai_router._una_riga, _finta
+def a_voce(chiesto):
+    return asyncio.run(ai_router._testo_a_voce(chiesto, [], chiesto, "", "", {}, False))
+ok("a voce il testo pulito", a_voce("scrivi a mia suocera che a natale stiamo a casa e la aspettiamo il 26 a pranzo") == "Ciao, a Natale stiamo a casa. Ti aspettiamo il 26 a pranzo.")
+ok("lo scrive l'AI dei testi", chiesti[0][1]["campo"] == campi.TESTO)
+risposta[0] = "Salve, sono [Nome], la caldaia perde."
+ok("con una casella si va per la strada di sempre", a_voce("scrivi al padrone di casa che la caldaia perde acqua") == "")
+risposta[0] = ""
+ok("se tace, la strada di sempre", a_voce("scrivi al padrone di casa che la caldaia perde acqua") == "")
+ai_router._una_riga = vera
+ok("manda e scrivi", da_scrivere.DA_MANDARE.search("manda una mail al capo") and da_scrivere.DA_MANDARE.search("inviagli") and not da_scrivere.DA_MANDARE.search("scrivi un invito per mia suocera"))
+# --- i piatti del menu e le invenzioni fatte vedere una per una
+MENU = "menu della mia osteria, 45 euro: risotto al radicchio, brasato, tortino al cioccolato"
+v = non_detto.senza_aggiunte(MENU, "```testo\nRisotto al radicchio\nBrasato al vino rosso, purè e verdure di stagione\nTortino al cioccolato con cuore caldo\n45 euro\n```")
+ok("nel menu solo i suoi piatti", v == "```testo\nRisotto al radicchio\nBrasato\nTortino al cioccolato\n45 euro\n```")
+v = non_detto.richiesta("annuncio per affittare il bilocale a Lodi, 600 euro", "```testo\nBilocale a Lodi, 600 euro. Contesto tranquillo con supermercati vicini.\n```")
+ok("le parole mai dette stanno accanto alla frase", v and "[non dette: Contesto, tranquillo, supermercati" in v[1]["content"])
+ok("un biglietto affettuoso non si accorcia", not non_detto.richiesta("messaggio per mio nipote che si è laureato oggi, da zia orgogliosa", "```testo\nChe orgoglio, sei stato bravo, testardo e gentile.\n```"))
+v = non_detto.scegli("preventivo per tre stanze, 850 euro", "```testo\nPreventivo per tre stanze.\nTotale finale: 850 euro tutto compreso.\n```", "1: 850 euro.\n2: 850 euro.")
+ok("la voce del preventivo resta", "Totale finale:" in v)
+
 inizio = time.perf_counter()
 for brutto in ("mail " * 5000, "«" * 5000, "a. " * 3000, "- 1 (" * 3000, "1.111" * 3000, "un messaggio per " * 1000):
     da_scrivere.vuole_un_testo(campi._piatto(brutto))

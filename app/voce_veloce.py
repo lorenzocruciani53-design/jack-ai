@@ -350,6 +350,12 @@ def _detto_prima(storia: list[dict], riassunto: str = "") -> str:
     return "\nPRIMA, IN QUESTA CONVERSAZIONE (per ricordare: rispondi solo all'ultima frase)\n" + "\n".join(righe) + "\n"
 
 
+def per_un_testo(storia: list[dict], messaggio: str, contesto: str, fuso=None, riassunto: str = "") -> list[dict]:
+    """La richiesta di un testo («scrivi a mia suocera che…») per l'AI che in chat scrive le lettere: quella svelta scriveva «lo dispiace davvero» (30/12/2026)."""
+    return [{"role": "system", "content": f"{ISTRUZIONI}\n{adesso(fuso)}{_contesto_per_voce(contesto)}{_detto_prima(storia, riassunto)}"},
+            *_recenti(storia), {"role": "user", "content": messaggio}]
+
+
 async def rispondi(storia: list[dict], messaggio: str, contesto: str, pezzo, fuso=None, filtro=None,
                    riassunto: str = "", nota: str = "", dal_web: str | None = None, chiacchiera: bool = False, cielo_visto: bool = False,
                    riservati: bool = False) -> str | None:
