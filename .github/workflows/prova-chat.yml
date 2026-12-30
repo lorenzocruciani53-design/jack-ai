@@ -1,0 +1,42 @@
+name: Prova chat
+on:
+  push:
+    branches: [prova-chat-si-parlano]
+permissions:
+  contents: write
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        parte: [0,1,2,3,4,5,6,7,8,9]
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: rm .github/workflows/prova-chat.yml && python -m pip install --quiet --require-hashes -r requirements.txt
+      - env:
+          SECRET_KEY: prova-ci
+          TZ: Europe/Rome
+          PARTE: ${{ matrix.parte }}
+        run: |
+          python - <<'P' > nomi.txt
+          import os, sys
+          sys.path.insert(0, "tests")
+          import esegui_tutti as e
+          n = sorted(p.stem for p in e.CARTELLA.glob("test_*.py") if p.stem not in e.A_PARTE | e.SOLO_PC)
+          print(" ".join(n[int(os.environ["PARTE"])::10]))
+          P
+          python tests/esegui_tutti.py $(cat nomi.txt) > /tmp/esito.txt 2>&1 || true
+          tail -5 /tmp/esito.txt
+      - run: |
+          git config user.name prova && git config user.email prova@users.noreply.github.com
+          git checkout -q --orphan e && git rm -rfq --cached . && cp /tmp/esito.txt esito-${{ matrix.parte }}.txt
+          git add -f esito-${{ matrix.parte }}.txt && git commit -qm "esito [skip render]"
+          git push -qf origin e:refs/heads/prova-chat-esiti-${{ matrix.parte }}
