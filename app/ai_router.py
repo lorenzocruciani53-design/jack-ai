@@ -3063,7 +3063,11 @@ async def _testo_a_voce(chiesto: str, history: list[dict], messaggio: str, conte
     if len(detto) < 15 or "[" in detto:   # una casella da riempire non si puo' leggere a voce, e «[STRUMENTI]» vuol dire che serve altro
         return ""
     prima = "\n".join(str(m.get("content") or "")[:1500] for m in history[-6:] if m.get("role") == "user")
-    return correggi_identita(non_detto.senza_aggiunte(chiesto, non_detto.a_posto(chiesto, detto, prima, datetime.now(fuso).date(), contesto[:6000], contesto[:6000]), prima, contesto[:6000]))
+    di_lui = contesto[:6000]
+    detto = non_detto.senza_aggiunte(chiesto, non_detto.a_posto(chiesto, detto, prima, datetime.now(fuso).date(), di_lui, di_lui), prima, di_lui)
+    if richiesta := non_detto.richiesta(chiesto, detto, prima, di_lui):   # come in chat: i particolari mai detti si tolgono anche qui
+        detto = non_detto.scegli(chiesto, detto, await _una_riga(richiesta, riservati, da_scrivere.TEMPO_CONTROLLO, non_detto.GETTONI, campo=campi.TESTO), prima, di_lui)
+    return correggi_identita(detto)
 
 
 def _solo_riservate(stato: dict) -> bool:
@@ -3700,8 +3704,8 @@ async def chat_completion(
     if vocale:
         certi += premesse.accanto(storte, False)   # «ricordami la visita il 31 aprile»: si dice anche a voce
         # Chi ha collegato la posta e dice «manda una mail a…» la vuole mandata, con la sua conferma: per lui la strada resta quella degli strumenti.
-        solo_il_testo = not (luogo_pc or progetto_codice or vicino) and _da_scrivere(chiesto, history) and not (
-            username and da_scrivere.DA_MANDARE.search(chiesto) and await asyncio.to_thread(_app_collegate, username))
+        solo_il_testo = not (luogo_pc or progetto_codice or vicino) and (_da_scrivere(chiesto, history) or da_scrivere.a_qualcuno(campi._piatto(chiesto))) and not (
+            username and (da_scrivere.DA_MANDARE.search(chiesto) or not _da_scrivere(chiesto, history)) and await asyncio.to_thread(_app_collegate, username))
         if solo_il_testo:
             certi += da_scrivere.A_VOCE
         prompt_sistema += PROMPT_VOCALE
@@ -3769,6 +3773,8 @@ async def chat_completion(
     campo, sicuro = campi.DOMANDA, 0
     if normale:
         campo, sicuro = (campi.TESTO, 2) if lettera and not vicino else await _capisci_campo(chiesto, history, domanda is not None, significato)
+        if campo == campi.AZIONE and not luogo_pc and da_scrivere.a_qualcuno(campi._piatto(chiesto)) and not (username and await asyncio.to_thread(_app_collegate, username)):
+            campo, sicuro = campi.TESTO, 2
         if cerca and cerca.cambia and campo in (campi.DOMANDA, campi.CHIACCHIERA):
             campo, sicuro = campi.ATTUALITA, max(sicuro, 1)
     registro_ai.tipo(campo if normale else "")

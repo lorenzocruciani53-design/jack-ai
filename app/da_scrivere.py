@@ -63,11 +63,23 @@ def _e_una_richiesta(testa: str, resto: str) -> bool:
 
 
 # A voce «scrivi a mia suocera che…» sembrava una cosa da mandare: due volte su due Jack diceva che non poteva, e il testo non c'era (30/12/2026).
-A_VOCE = ("\n\n[Nota dell'app, da seguire senza citarla: vuole le parole da mandare o da dire, non che le mandi tu. Di' subito il testo intero, pronto, scritto come se parlasse lui, coi fatti che ha detto e nessun altro. "
+A_VOCE = ("\n\n[Nota dell'app, da seguire senza citarla: vuole le parole da mandare o da dire, non che le mandi tu. Di' subito il testo intero, pronto, scritto come se parlasse lui, coi fatti che ha detto e nessun altro. Niente caselle fra parentesi quadre: se non sai un nome, saluta senza. "
           "Non dire che non puoi mandarlo o scriverlo, e non chiedere se lo vuole: e' gia' quello che ha chiesto.]")
 
 
+# «Scrivi a Marco che ci vediamo alle otto», «manda un messaggio alla maestra che Tommaso ha la febbre»: sembrano azioni, ma chi non ha un'app collegata puo' avere solo il testo.
+_RE_A_QUALCUNO = re.compile(_INIZIO + r"(?:puoi |potresti |mi |dovresti )?(?:scriv(?:i|ere|imi)|mand(?:a|are|ami)|invi(?:a|are)|rispond(?:i|ere)|di'|dire|avvis(?:a|are)|avvert(?:i|ire)|comunic(?:a|are)|fai sapere)"
+                             r"(?: (?:un[ao']? ?|due |il |la )?(?:breve |bel |bella )?(?:messaggi\w*|mail|e-?mail|sms|whatsapp|righe|parole|bigliett\w+|lettera))?"
+                             r" (?:a|al|alla|allo|all'|ai|agli|alle|il|la|i|gli|le|l') ?(?!(?:letto|capo|mente|memoria|mano|parte|casa|scuola|lista|calendario|agenda|promemoria|computer|pc|stampante|jack|me|te|fianco|lato|destra|sinistra|mezzogiorno)\b)(?:[\w'.]+ ){1,6}?(?:che|per|di|se|quando|come|dove)\b")
+
+
+def a_qualcuno(piatto: str) -> bool:
+    m = piatto.strip()
+    return 6 <= len(m.split()) <= 200 and bool(_RE_A_QUALCUNO.match(m)) and not _RE_ALTRO_LAVORO.search(m) and not re.search(r"\b(?:lista|calendario|agenda|appunt\w+ (?:sul|nel)|ogni (?:giorno|mattina|sera|settimana|lunedi)|quando arriva|alle \d+ (?:manda|scrivi))\b", m)
+
+
 DA_MANDARE = re.compile(r"(?i)\b(?:mand|invi(?!t)|spedi|inoltr|rispond)\w*")
+TEMPO_CONTROLLO = 2.5   # chi ascolta sta aspettando: se il controllo tarda si dice com'e'
 TEMPO_A_VOCE = 5   # secondi: di solito ne bastano due
 
 
