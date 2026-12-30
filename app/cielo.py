@@ -291,13 +291,16 @@ def nota(c: Cielo, trovato: str, oggi: date) -> str:
         return f"\n\n[Nota dell'app, da seguire senza citarla: {perche}. Dillo in una frase, senza dire che tempo farà: non lo sai. Poi rispondi al resto di quello che chiede.]"
     righe = {m["g"]: m[0][2:] for m in _RIGA.finditer(trovato)}
     sua = righe.get(str(c.giorno.day)) if c.giorno else ""
+    for quanti, nome in ((0, "oggi"), (1, "domani"), (2, "dopodomani")):   # «domani mercoledì 30», e mercoledì 30 era oggi (30/12/2026)
+        g = oggi + timedelta(days=quanti)
+        trovato = re.sub(rf"(?m)^(- \w+ {g.day} \w+)(?=:)", rf"\1 ({nome})", trovato, count=1)
     fuori = [f"\n\n[Previsioni vere, chieste adesso al servizio meteo.\n{trovato}"]
     if sua:
         fuori.append(f"Il giorno di cui chiede: {sua}.")
         pioggia = int(m[1]) if (m := _PIOGGIA.search(sua)) else 0
         if c.fuori and (pioggia >= 50 or _BRUTTO.search(sua)):
             meglio = [r for g, r in righe.items() if g != str(c.giorno.day) and not _BRUTTO.search(r) and (not (p := _PIOGGIA.search(r)) or int(p[1]) < 35)][:2]
-            fuori.append("Per una cosa all'aperto quel giorno NON va bene: diglielo subito, con la percentuale" + (f", e proponi un giorno migliore ({'; '.join(meglio)})." if meglio else "."))
+            fuori.append("Per una cosa all'aperto quel giorno NON va bene: diglielo subito, con la percentuale" + (f", e proponi un giorno migliore ({'; '.join(meglio)})." if meglio else ".") + " Al chiuso (garage, veranda, gazebo chiuso, tenda) non si griglia e non si accende niente: monossido.")
         elif c.fuori:
             fuori.append("Per una cosa all'aperto il tempo quel giorno va bene: diglielo, con la percentuale di pioggia." if pioggia < 35 else
                          "Per una cosa all'aperto è incerto: diglielo, con la percentuale, e consiglia di riguardare il giorno prima.")

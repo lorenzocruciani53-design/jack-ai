@@ -103,20 +103,18 @@ def istruzioni(vocale: bool, pulsanti: bool = False, quiz: bool = True) -> str:
 STAMPI = {
     campi.CHIACCHIERA: "Da 1 a 3 frasi, come in un messaggio tra amici. Niente titoli, elenchi, grassetti o consigli non chiesti.",
     campi.DOMANDA: """Prima riga: la risposta secca, in una frase (se esce da un conto: prima il conto, in 1-3 righe, poi la risposta in grassetto).
-Poi 1 o 2 paragrafi brevi che la spiegano, con un esempio concreto se aiuta (coi numeri solo se il conto sta in un passaggio, mai con tassi o prezzi inventati).
-Solo se l'argomento e' grande: da 2 a 4 parti con «## ». Solo se confronti due o piu' cose: in fondo una tabella.""",
+Poi al massimo 2 paragrafi brevi che la spiegano, con un esempio concreto se aiuta (coi numeri solo se il conto sta in un passaggio, mai con tassi o prezzi inventati).
+Se la domanda e' piccola bastano 2 o 3 frasi: niente regole vicine, eccezioni o curiosita' che non ha chiesto. Solo se l'argomento e' grande: da 2 a 4 parti con «## ». Solo se confronti due o piu' cose: in fondo una tabella.""",
     campi.ATTUALITA: """Prima riga: il dato o la notizia, con il giorno a cui si riferisce.
 Poi, solo se servono, da 2 a 4 punti «- » con i dettagli, una frase l'uno.
 Le fonti le mostra gia' l'app: non elencarle.""",
     campi.CONTI: """Prima i passaggi numerati, uno per riga, con i numeri veri: «1. Sconto: 120 × 0,30 = 36 €». Al massimo 6; se ne basta uno, una riga sola.
 **Risultato:** il numero con l'unita' di misura, preso dall'ultimo passaggio.
+Si parte dai numeri che ha scritto lui, o gia' scritti in chat: mai dosi, ingredienti o tariffe di un'altra ricetta o di un altro caso, anche se li hai davanti. Rispondi solo su quello che ha chiesto.
 Niente formule LaTeX. Dopo il risultato fermati: un'altra frase solo se c'e' un avvertimento che cambia il conto. Niente domande in fondo.""",
     campi.DECISIONE: """Prima riga: la scelta che faresti e il motivo principale, in una frase; in grassetto solo la scelta.
-## Perché
-- da 1 a 3 motivi, una frase l'uno
-## Quando cambia
-- 1 o 2 casi in cui la risposta sarebbe un'altra
-Chiudi con una frase: la cosa da controllare prima di decidere.""",
+- poi da 1 a 3 motivi, una frase l'uno, con «- » davanti
+Ultima riga, solo se c'e' davvero un caso in cui la risposta sarebbe un'altra: «Cambia se …», in una frase. Mai un caso pericoloso o inventato per riempire. Niente titoli.""",
     campi.TESTO: """Subito il testo pronto da copiare, in un blocco che comincia con ```testo e finisce con ```. Una versione sola, niente prima; solo una mail comincia con «Oggetto: ...».
 Parla a chi lo riceve, col saluto adatto a lui, come lo scriverebbe una persona gentile: non e' la richiesta ricopiata. Fatti, nomi, numeri e date sono solo quelli detti \
 dall'utente: niente motivi, condizioni (prezzo trattabile, promesse), mesi o anni in piu'; quello che non sai lascialo fuori. In [parentesi quadre] solo un nome indispensabile. In \
@@ -129,7 +127,7 @@ Poi niente altro: niente sinonimi, varianti o consigli di stile. Una riga in piu
 o se la frase puo' voler dire due cose diverse e la traduzione cambia.""",
     campi.RIASSUNTO: """Prima riga: il succo, in una frase.
 Poi da 3 a 6 punti «- **Argomento:** ...» con i numeri e le date che contano (se l'utente ha detto quanti, quelli), scritti come nel testo: un anno, un mese \
-o un nome che li' non c'e' non si aggiunge.
+o un nome che li' non c'e' non si aggiunge. Se ci sono favorevoli e contrari si dicono tutti e due coi loro numeri, e si dice se e' gia' deciso o no.
 Solo se nel testo c'e' qualcosa da fare o una scadenza, chiudi con: **Da fare:** ...""",
     campi.CODICE: """Prima riga: in una frase cosa fa il codice, o cosa non andava.
 Poi il codice intero, in un solo blocco ``` col linguaggio. I nomi di file, tabelle e colonne sono quelli scritti da lui, lettera per lettera, accenti compresi. \
@@ -141,17 +139,14 @@ Da 1 a 3 frasi: che cosa cambiare coi suoi dati e, se deve partire da solo a un'
 - le cose che servono, con le quantita' (se non serve niente salta questa parte)
 ## Come si fa
 1. una sola azione per passo, al massimo 8 passi
-## Attenzione
-- da 1 a 3 errori da evitare""",
+Se c'e' un errore che rovina tutto o fa male, chiudi con una riga: «Attenzione: …». Non ripetere in cima i passi che scrivi sotto; i nomi di pulsanti e menu solo se li sai per certo.""",
     campi.IDEE: """Una frase di apertura, poi l'elenco numerato, con le voci tutte della stessa lunghezza:
 1. **Nome**: perche' va bene, in una frase, col prezzo o il dettaglio che conta
 Cinque voci se non dice quante. Se e' un programma (viaggio, allenamento, menu'), invece dell'elenco una parte «## » per ogni giorno con 2-4 punti «- ».
 Chiudi con una frase: quale sceglieresti tu e perche'.""",
     campi.DELICATO: """Prima riga: la risposta diretta alla domanda, in una frase (si', no, quanto, entro quando, o cosa fare adesso). Se puo' essere un'emergenza: «Chiama subito il 112 se ...».
-## Cosa fare
-1. da 1 a 4 passi in ordine, solo quelli che servono davvero; una medicina si nomina senza dose, a meno che l'utente chieda proprio quella (allora: da controllare sul foglietto)
-## Quando non aspettare
-- da 1 a 3 segnali o scadenze che cambiano tutto (se non ce ne sono davvero, o la domanda era solo un'informazione, lascia via questa parte)
+Poi al massimo 4 punti, una frase l'uno («1. » se sono passi in ordine, se no «- »): che cosa fare, la regola che decide il suo caso, il segnale o la scadenza che cambia tutto. Una medicina si nomina senza dose, a meno che l'utente chieda proprio quella (allora: da controllare sul foglietto).
+Niente titoli. Niente articoli di legge, scadenze, importi, telefoni, indirizzi, eccezioni o casi vicini che non ha chiesto e non sono nei fatti che hai davanti: a memoria si sbagliano.
 Chiudi con una frase: a chi rivolgersi, se serve qualcuno. Niente diagnosi; se di una legge o di una cifra non sei sicuro, dillo.""",
     campi.AZIONE: "Dopo aver usato lo strumento, una o due frasi: cosa e' successo davvero, coi dati che contano. Niente titoli ne' elenchi.",
 }
@@ -261,11 +256,24 @@ Il messaggio intero non lo riscrivi.
 Se il messaggio l'ha ricevuto lui, invece: che cosa gli stanno dicendo, e che cosa conviene rispondere."""
 
 
+# «"Piove sul bagnato" in inglese si dice "it rains on the wet" giusto?»: col modulo delle traduzioni arrivava solo quella giusta, senza dire che la sua non si usa (30/12/2026).
+_SI_DICE_COSI = """Prima riga: se la frase che ha scritto lui va bene o no, detto chiaro («No, «…» non si dice»).
+Poi quella giusta, in grassetto, e in poche parole quando si usa. Al massimo 3 righe in tutto, niente titoli."""
+_RE_SI_DICE = re.compile(r"(?is)\b(?:si (?:dice|scrive|traduce)|va bene|e'? corrett\w|è corrett\w)\b.{0,90}\b(?:giusto|vero|corretto|va bene|o no|sbagliato|no)\s*\?")
+
+
+def traduzione_da_controllare(domanda: str) -> bool:
+    """Ha gia' una traduzione, e chiede se e' giusta."""
+    return isinstance(domanda, str) and len(domanda) <= 400 and bool(_RE_SI_DICE.search(domanda)) and len(re.findall(r"[«\"“][^«»\"“”\n]{3,120}[»\"”]", domanda)) >= 1
+
+
 def speciale(domanda: str) -> str:
     """La forma per le richieste che nessun campo da solo capisce. "" se non e' una di quelle."""
     if campi.sul_suo_testo(domanda) == "parere":
         sua, firma = campi.il_comando(domanda), campi.chi_firma(domanda)   # se no l'AI metteva la domanda dentro il messaggio, e prendeva chi firma per chi lo riceve (24/12/2026)
         return (f"La sua domanda e' «{sua}»: non fa parte del messaggio.\n" if sua else "") + (f"Chi ti scrive si firma «{firma}»: e' chi manda il messaggio, non chi lo riceve.\n" if firma else "") + _VA_BENE_COSI
+    if traduzione_da_controllare(domanda):
+        return _SI_DICE_COSI
     return _CHE_NON_TORNA if campi.che_non_torna(domanda) else _COME_DIRLO if campi.come_dirlo(domanda) else ""
 
 
@@ -335,9 +343,13 @@ _ANCHE_ALTRO = re.compile(r"\b(?:mand|invi|sped|salv|file\b|pdf\b|word\b|excel|p
 _POI_FAI = re.compile(r"\b(?:mand|invi|spedisci|salv|stamp|scaric)\w*l[aoie]\b|\bfammi\w* (?:anche |poi )?(?:un |il )?(?:file|pdf|word|documento)\b|\b(?:in|come) (?:un )?(?:pdf|word|file|documento)\b")
 
 
+# «Fammi una tabella chi fa cosa e entro quando», e sotto gli appunti: la tabella si legge in chat. Arrivava solo un foglio Excel da scaricare (30/12/2026).
+_TABELLA_DI_QUESTO = re.compile(r"(?is)\A[^\n]{0,40}\b(?:fammi|fai|fa'|crea(?:mi)?|prepara(?:mi)?|dammi|vorrei|voglio|mi serve)\b[^\n]{0,20}\b(?:una tabella|un elenco|uno schema)\b[^\n]{0,90}(?:\n|:)\s*\S.{40}")
+
+
 def senza_strumenti(domanda: str, history: list[dict] = ()) -> bool:
     """Vuole solo il suo testo sistemato: niente file, ricerche o promemoria. «Correggi questa mail e mandala a Marco» invece li vuole."""
-    if not lavora_sul_suo(domanda, history):
+    if not lavora_sul_suo(domanda, history) and not _TABELLA_DI_QUESTO.match(domanda if isinstance(domanda, str) else ""):
         return False
     comando = campi._piatto(re.split(r"[:\n«\"“]", domanda, maxsplit=1)[0][:300])
     return not _ANCHE_ALTRO.search(comando) and not _POI_FAI.search(campi._piatto(domanda[-200:]))
@@ -488,7 +500,7 @@ def stampo(campo: str, sicurezza: int, stile: str = "", pulsanti: bool = True, l
         return ""
     proposte = _PROPOSTE if pulsanti and campo in _CON_PROPOSTE and stile != "breve" else ""
     modulo = (_TRADUZIONE_LUNGA if campo == campi.TRADUZIONE and lungo else _DECISIONE_COI_NUMERI if campo == campi.DECISIONE and numeri
-              else _CORREZIONE if campo == campi.TESTO and correggere else _RISCRITTURA if campo == campi.TESTO and riscrivere else campo == campi.DOMANDA and speciale or STAMPI[campo])
+              else _CORREZIONE if campo == campi.TESTO and correggere else _RISCRITTURA if campo == campi.TESTO and riscrivere else campo == campi.DOMANDA and speciale or campo == campi.TRADUZIONE and speciale == _SI_DICE_COSI and speciale or STAMPI[campo])
     return ("\n\n[COME SCRIVERE LA RISPOSTA alla domanda qui sopra (nota dell'app: seguila senza citarla). Usa esattamente questa "
             "forma, a meno che l'utente ne voglia un'altra, adesso o nelle sue istruzioni. I titoli «## » e le parole in grassetto "
             "si copiano, nella lingua della risposta; il resto sono istruzioni per te.\n" + modulo + proposte
@@ -666,7 +678,7 @@ def _parole(frase: str) -> str:
 
 
 _RE_FINE_FRASE = re.compile(r"(?<=[.!?])\s+")
-_RIGHE_DEI_MODULI = [riga for modulo in (*STAMPI.values(), _DECISIONE_COI_NUMERI, _TRADUZIONE_LUNGA, _CORREZIONE, _RISCRITTURA, _COME_DIRLO, _CHE_NON_TORNA, _VA_BENE_COSI, _PROPOSTE) for riga in modulo.split("\n") if not riga.startswith("#")]
+_RIGHE_DEI_MODULI = [riga for modulo in (*STAMPI.values(), _DECISIONE_COI_NUMERI, _TRADUZIONE_LUNGA, _CORREZIONE, _RISCRITTURA, _COME_DIRLO, _CHE_NON_TORNA, _VA_BENE_COSI, _SI_DICE_COSI, _PROPOSTE) for riga in modulo.split("\n") if not riga.startswith("#")]
 _RICOPIATE = {p for riga in _RIGHE_DEI_MODULI for f in (riga, *_RE_FINE_FRASE.split(riga), re.sub(r"(?i)^.*chiudi con una frase\s*:", "", riga)) if (p := _parole(f)).count(" ") >= 4}
 
 # Qualcuna, prima di rispondere, ragiona a voce alta sul modulo: «- Dopo il risultato fermo: un'altra frase solo se… Vado con il formato stretto.1. Chiedi…» (24/12/2026).

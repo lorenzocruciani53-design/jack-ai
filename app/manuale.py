@@ -277,6 +277,11 @@ class _Indice:
         self.tutte = [frozenset().union(*chiavi) for chiavi in self.chiavi]
         self.pesi = [[sum(map(self.peso, sorted(k))) for k in chiavi] for chiavi in self.chiavi]
         self.titoli = [self._titolo(v["nome"]) for _, v in self.voci]
+        self.uguali: dict[frozenset, set[int]] = {}   # un modo di chiederla, con almeno due parole → le voci che ce l'hanno scritto
+        for n, chiavi in enumerate(self.chiavi):
+            for k in chiavi:
+                if len(k) > 1:
+                    self.uguali.setdefault(k, set()).add(n)
 
     def _titolo(self, nome: str) -> list[frozenset]:
         """Di cosa parla la voce secondo il suo titolo: «Scheggia o spina: come toglierla» parla di schegge e di spine. Una parola sola conta se non e' di tutti i giorni."""
@@ -490,6 +495,16 @@ _DI_CHI = re.compile(rf"\b((?i:cliente|fornitore|ditta|impresa|societ[àa]|azien
                      rf"{_NOME}(?: (?:di |del |della |e |& )?{_NOME}){{0,3}}|\b((?i:sono)) {_NOME}(?: {_NOME}){{1,2}}")
 
 
+def _la_stessa(domanda: str) -> list[dict]:
+    """La domanda ha proprio le parole di un modo di chiederla scritto in una voce sola: e' quella. Restava fra le «forse» quando ne aveva una simile accanto (30/12/2026)."""
+    ind, sue = _carica(), frozenset(parole(domanda))
+    n = next(iter(quali)) if len(quali := ind.uguali.get(sue, set())) == 1 else -1
+    if n < 0 or not _c_entra(n, domanda) or n in ind.vuole and not ind.vuole[n] & sue:
+        return []
+    v = ind.voci[n][1]
+    return [v] if v.get("fino", "9999") >= date.today().isoformat() and (not v.get("detto") or _un_detto(domanda)) else []
+
+
 def _senza_nomi(domanda: str) -> str:
     return _DI_CHI.sub(lambda m: m[1] or m[2], domanda)
 
@@ -509,6 +524,35 @@ def _come_si_scrive(domanda: str) -> list[dict]:
 
 # Le schede per chi ha comprato una cosa o e' in affitto si prendono per nome (situazioni.py); se le parole ne hanno trovata una piu' precisa («Materasso comprato online: si può rendere?») va prima.
 _DI_DIRITTI = re.compile(r"(?i)\brender|\breso\b|garanzia|rimbors|difett|\busat[oaie]\b|\bpacco\b|consegn|mai arrivat")
+
+
+# Dove sbagliare fa danno (un volo perso, la disoccupazione persa, il conto svuotato) la scheda si prende per nome: a parole restava fra le «forse», o ne arrivava un'altra che
+# parlava di licenziamenti o di viaggi e non diceva quello che serviva (30/12/2026).
+_DA_NON_SBAGLIARE = tuple((re.compile(rf"(?is){cerca}"), nomi) for cerca, nomi in (
+    (r"\b(?:carta|documento) (?:d[i ]?['’ ]?identit[àa]['’]?)[^.!?]{0,30}\b(?:di carta|cartace\w+)|\bidentit[àa]['’]? (?:di carta|cartace\w+)", ("Carta d'identità di carta: fino a quando vale",)),
+    (r"(?=.*\b(?:naspi|disoccupazione)\b)(?=.*\b(?:entro (?:quando|che|quant\w+|il|quale)|quanti giorni|quanto tempo ho|che giorno|scadenza|ultimo giorno|al massimo|in ritardo)\b)(?=.*\b(?:domanda|chied\w+|richied\w+|far\w*|present\w+)\b)",
+     ("NASpI: domanda entro 68 giorni e da quando parte",)),
+    (r"\bvisita fiscale\b|\bfasce (?:orarie )?di reperibilit|\b(?:a )?che ora passa (?:il medico|la visita)|(?=.*\b(?:in|la|sono) malattia\b)(?=.*\b(?:posso|si pu[òo]) uscire\b)", ("Visita fiscale: in che orari bisogna essere in casa",)),
+    (r"(?=.*\b(?:ricetta|impegnativa|priorit[àa]['’]?|visita|esame)\b)(?=.*(?-i:(?:scritto|lettera|priorit[àa]['’]?|classe|c['’]è(?: la| una)?) (?:la )?[«\"“']?[UBDP]\b))", ("Lista d'attesa troppo lunga per visite ed esami",)),
+    (r"(?=.*\bpassword\b)(?=.*\b(?:banca|sms|conto)\b)(?=.*\b(?:finto|finta|falso|falsa|mail|link|truff\w+|phishing)\b)(?=.*\b(?:ho (?:messo|scritto|dato|inserito|cliccato|confermato)|ci ho (?:scritto|messo)))",
+     ("Password e codice della banca scritti in una mail o in un sito finto",)),
+))
+_CON_PRIMA = re.compile(r"(?i)\b(?:mail|email|link|sms|sito)\b.{0,80}\b(?:banca|conto)\b|\b(?:banca|conto)\b.{0,80}\b(?:mail|email|link|sms|sito)\b")
+_NON_FASCE = re.compile(r"(?i)\b(?:esoner\w+|esent\w+|104|invalid\w+|infortunio)\b")
+# «Se la ricetta vuole 3 uova quanto metto?»: i numeri sono i suoi, e le dosi di un'altra torta prendevano il posto del conto (30/12/2026).
+_LA_SUA_RICETTA = re.compile(r"(?i)\b(?:(?:la|mia|una) ricetta|le dosi) (?:mia )?(?:vuole|dice|prevede|chiede|porta|[èe] per|sono per|indica)\b[^?\n]{0,80}\d|\b(?:la mia ricetta)\b[^?\n]{0,80}\d")
+
+
+def _da_non_sbagliare(domanda: str, history=None) -> list[dict]:
+    if len(domanda) > 500:
+        return []
+    prima = " ".join(str(m.get("content")) for m in (history or [])[-2:] if isinstance(m, dict) and isinstance(m.get("content"), str))[:600]
+    if _CON_PRIMA.search(prima) and len(domanda) <= 160:   # «sì e ci ho scritto utente, password e codice», dopo «mi è arrivata una mail della banca»
+        domanda = f"{domanda} (mail finta della banca)"
+    for cerca, nomi in _DA_NON_SBAGLIARE:
+        if cerca.search(domanda) and not (nomi[0].startswith("Visita") and _NON_FASCE.search(domanda)):
+            return [v for n in nomi if (v := voce(n))]
+    return []
 
 
 def _per_nome(nomi: list[str]) -> list[int]:
@@ -548,11 +592,17 @@ def scelte(domanda: str, history: list[dict] | None = None, vocale: bool = False
         return [], []
     if len(domanda) <= 200 and (ortografia := _come_si_scrive(domanda)):
         return ortografia, []
+    if sicura := _da_non_sbagliare(domanda, history):
+        return sicura, []
+    if len(domanda) <= 400 and _LA_SUA_RICETTA.search(domanda):
+        return [], []
     if (successo := _che_e_successo(domanda)):
         return successo, []
     intera, domanda = domanda, _senza_nomi(domanda)
     if (continua := _continuando(domanda, history, vocale)) is not None:
         return continua
+    if stessa := _la_stessa(domanda):
+        return stessa, []
     pesate = [x for x in _pesa(domanda) if _c_entra(x[1], domanda)]
     parole_e_basta = _bastano(pesate, domanda, QUANTE)
     if vocale:

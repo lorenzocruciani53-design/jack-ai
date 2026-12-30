@@ -407,10 +407,24 @@ def _stesso_giorno(g: date, anno: int) -> date:
     return date(anno, 2, 28) if (g.month, g.day) == (2, 29) and anno % 4 else g.replace(year=anno)
 
 
+_DA_QUEL_GIORNO = re.compile(r"(?i)\b(?:non|sono|sto|è|e'|ho|mi fa|mi fanno|ha|manca\w*)\b[^.!?\n]{0,60}?\bda(?: ieri l'altro)?(?:l(?:la)?)? (?P<g>luned[iì]|marted[iì]|mercoled[iì]|gioved[iì]|venerd[iì]|sabato|domenica)\b(?: scors[oa])?(?!\s+(?:a|al|alla|prossim\w+|in poi)\b)")
+_IN_FILA = ("lun", "mar", "mer", "gio", "ven", "sab", "dom")
+
+
+def _da_quel_giorno(testo: str, oggi: date) -> str:
+    """«Non parlo con nessuno da venerdì», scritto di mercoledì: sono cinque giorni, e l'AI ne contava tre (30/12/2026). "" se non lo dice."""
+    if not (m := _DA_QUEL_GIORNO.search(testo)):
+        return ""
+    n = (oggi.weekday() - _IN_FILA.index(m["g"][:3].lower())) % 7
+    return f"da {giorno_scritto(oggi - timedelta(days=n))} a oggi sono passati {_giorni_scritti(n)}" if n > 1 else ""
+
+
 def fatti(messaggio: str, adesso: datetime) -> list[str]:
     """I conti con date e ore utili per rispondere a questa domanda ([] se non ce ne sono). Ogni riga dice anche da dove parte
     il conto: se l'utente intendeva un'altra cosa, l'AI se ne accorge."""
     testo = _DAL_AL.sub(r"\1 \2 \5 \3 \4 \5", " ".join((messaggio or "").split()))
+    if len(testo) <= 600 and (quanto := _da_quel_giorno(testo, adesso.date())):
+        return [quanto]
     if not 8 <= len(testo) <= 600 or not re.search(r"(?i)\d|\bmezz(?:anotte|ogiorno)\b", testo) and not _DATA.search(testo) and not _A_FINE_MESE.search(testo) and not _LUNGA.search(testo) and not _DURATA.search(testo):
         return []
     if ogni := _ogni_tanto(testo, adesso):

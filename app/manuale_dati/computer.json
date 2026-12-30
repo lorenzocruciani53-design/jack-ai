@@ -786,5 +786,11 @@
   "anche": ["ho svuotato il cestino di Drive per sbaglio", "ho eliminato un documento Google", "foglio Google sparito", "un collega ha cancellato il file condiviso su Drive", "ho cancellato una cartella da drive", "Google Documenti eliminato per errore"],
   "sapere": "Sì, entro 30 giorni: su drive.google.com aprire il Cestino a sinistra, tasto destro sul file > Ripristina, e torna dov'era. Dopo 30 giorni, o se il cestino è stato svuotato, è perso. Può ripristinarlo solo il proprietario: se il file era di un altro, chiederlo a lui. Se nel cestino non c'è, cercarne il nome nella barra in alto: spesso è stato solo spostato. Con un account di lavoro o di scuola l'amministratore può ancora recuperarlo per 25 giorni dopo che è sparito dal cestino.",
   "mai": "Il cestino di Drive non è quello del computer: sono due, e vanno guardati tutti e due.",
-  "fonte": "https://developers.google.com/workspace/drive/api/guides/delete?hl=it"}
+  "fonte": "https://developers.google.com/workspace/drive/api/guides/delete?hl=it"},
+ {"nome": "Copiare una cartella in automatico ogni giorno su Windows",
+  "chiede": ["copiare automaticamente una cartella ogni giorno su windows", "script per il backup di una cartella con la data", "file bat che copia una cartella ogni sera", "utilità di pianificazione per fare una copia", "wmic non funziona più su windows 11", "programmare una copia dei file sul disco esterno"],
+  "anche": ["wmic non è riconosciuto come comando", "come metto la data nel nome della cartella in uno script", "backup automatico di una cartella con powershell", "robocopy ogni giorno in automatico", "task scheduler copia cartella", "operazione pianificata che copia i documenti"],
+  "sapere": "Nel Blocco note salvare copia.ps1 con una riga: robocopy ([Environment]::GetFolderPath(\"MyDocuments\")) \"D:\\Copie\\$(Get-Date -Format yyyy-MM-dd)\" /E. Trova da sola i Documenti e crea ogni giorno una cartella con la data. Provarla. Poi Utilità di pianificazione > Crea attività di base > Ogni giorno > ora > Avvio programma: powershell.exe; argomenti: -ExecutionPolicy Bypass -File \"C:\\Script\\copia.ps1\". Nelle proprietà spuntare l'avvio appena possibile se il PC era spento. Il disco deve essere collegato. Ogni tanto aprire una copia per prova.",
+  "mai": "Niente wmic per avere la data: Microsoft l'ha tolto da Windows 11 nel 2026 e quei vecchi script .bat non funzionano più.",
+  "fonte": "https://support.microsoft.com/help/5067470"}
 ]

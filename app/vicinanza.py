@@ -495,8 +495,13 @@ def _in_italiano(risposta: str, chiesto: str, prefs: dict) -> bool:
     return scelta == "it" if scelta else not (voce.lingua_certa(chiesto) or voce.lingua_certa(risposta))
 
 
+_E_IL_BAMBINO = re.compile(r"(?i)\bscuoter(?:lo|la|e il (?:bambino|bimbo|neonato)|e la (?:bambina|bimba))\b")
+
+
 def _con_chi_protegge(risposta: str, prefs: dict, chiesto: str) -> str:
     """Chi subisce violenza deve leggere sempre il 112 e il 1522."""
+    if _E_IL_BAMBINO.search(chiesto or ""):   # «piange da un'ora, mi viene da scuoterlo»: serve qualcuno che dia il cambio, non il numero antiviolenza
+        return risposta
     if _numeri(prefs) != _IN_ITALIA:
         return coi_numeri(risposta, PERICOLO, prefs, chiesto)
     c112, c1522 = "112" in risposta, "1522" in risposta
