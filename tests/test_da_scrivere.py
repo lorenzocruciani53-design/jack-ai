@@ -5,7 +5,7 @@ from datetime import date
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from app import campi, da_scrivere, non_detto, patti  # noqa: E402
+from app import campi, da_scrivere, formato, non_detto, patti  # noqa: E402
 
 male = 0
 
@@ -48,11 +48,21 @@ ok("il suo orario resta", "(dopo le 17:00)" in non_detto.senza_aggiunte(suo, "``
 ok("un conto coi suoi numeri resta", "- Totale: 360 euro" in non_detto.senza_aggiunte("preventivo: 2 giornate a 180 euro l'una, imbiancatura", "```testo\nPreventivo per imbiancatura.\n- 2 giornate a 180 euro\n- Totale: 360 euro\n```"))
 ok("due parole vietate", set(patti.vietate("storia per Tommy che va dal dentista. che non ci sia la parola dolore ne male")) == {"dolore", "male"})
 
+candidata = non_detto.senza_aggiunte("candidatura per fare la commessa in libreria. ho 22 anni, un'estate in un negozio di souvenir, amo i gialli",
+                                     "```testo\nBuongiorno,\n\nho 22 anni e ho lavorato un'estate in un negozio di souvenir, dove ho imparato a gestire la cassa e il riordino dello scaffale. Amo leggere gialli.\n\nCordiali saluti\n```")
+ok("via la cassa mai detta", "cassa" not in candidata and "negozio di souvenir." in candidata and "gialli" in candidata)
+ok("torna il saluto", "Buongiorno," in non_detto.col_saluto("```testo\nOggetto: Ricerca\n\n\nmi scusi per il ritardo.\n```"))
+ok("la premessa si controlla", "obbligatorio" in formato.nota("menu per la trattoria: ravioli, orata. gli allergeni non li scrivo tanto al ristorante non è obbligatorio", campi.TESTO))
+ok("senza premessa niente nota", not formato.nota("menu per la trattoria: ravioli, orata, 30 euro", campi.TESTO))
+ok("i dati chiesti da Jack", campi.da_i_dati("contratto 90812, chiamato 4 volte e niente", "Ti aiuto. Qual è il numero di contratto, cosa hai già fatto e cosa vuoi ottenere?"))
+
 inizio = time.perf_counter()
 for brutto in ("mail " * 5000, "«" * 5000, "a. " * 3000, "- 1 (" * 3000, "1.111" * 3000, "un messaggio per " * 1000):
     da_scrivere.vuole_un_testo(campi._piatto(brutto))
     da_scrivere.vuole_un_testo(campi._piatto(brutto)[:2500])
     non_detto.senza_numeri_nuovi("ciao 12", brutto)
+    non_detto._senza_mestiere("lavoro", brutto + " ho imparato" * 500, "")
+    formato._se_sbaglia(brutto)
 durata = time.perf_counter() - inizio
 ok(f"svelto anche coi testi strani ({durata:.2f} s)", durata < 1.5)
 sys.exit(1 if male else 0)

@@ -608,6 +608,19 @@ def con_una_misura(domanda: str, campo: str) -> bool:
 # Una disdetta, un reclamo: se la scheda dice che non serve o che si fa in un altro modo, chi l'ha chiesta deve saperlo prima di mandarla (lettere.con_regole).
 _PRIMA_DEL_TESTO = ("\n\n[Nota dell'app: prima del blocco col testo ci puo' stare una cosa sola, in una o due frasi, e solo se lo dicono le schede del manuale: che questo testo non serve, "
                     "che non basta, che la cosa si fa in un altro modo (online, da un certo ufficio) o entro quando. Se non lo dicono, si comincia dal testo.]")
+# «Gli allergeni non li scrivo, tanto al ristorante non è obbligatorio», e il menu arrivava senza una parola (30/12/2026).
+_CREDE_DI_SAPERE = re.compile(r"\b(?:tanto (?!che\b|per\b|tempo|pe\b)|non (?:e'|e|sono|serve|servono) (?:mica |piu )?(?:obbligator\w+|necessari\w+|obbligat\w+)|per legge|ho (?:il )?diritto|mi spetta\w*|spettano|e' (?:vietat|illegal|obbligator)\w+|sono obbligat\w+|entro \d+ giorni|ho \d+ giorni)")
+_SE_SBAGLIA = ("\n\n[Nota dell'app, da seguire senza citarla: nella richiesta c'e' una cosa che l'utente da' per certa («{0}»). Se e' sbagliata o pericolosa, prima del blocco col testo dillo in una o due frasi, "
+               "chiaro, con la regola giusta; poi scrivi comunque il testo. Se e' giusta, si comincia dal testo.]")
+
+
+def _se_sbaglia(domanda: str) -> str:
+    """La frase con cui da' una regola per certa, se c'e'."""
+    piana = campi._piatto((domanda or "")[:900])
+    if not (m := _CREDE_DI_SAPERE.search(piana)):
+        return ""
+    inizio = max(piana.rfind(x, 0, m.start()) + 1 for x in ".!?;\n")
+    return _SE_SBAGLIA.format(re.split(r"[.!?;\n]", piana[inizio:])[0].strip()[-160:])
 
 
 # «Mi fai la media di queste pressioni e mi dici com'è?»: la forma dei conti si ferma al risultato, e la seconda domanda restava li' (24/12/2026).
@@ -667,7 +680,7 @@ def nota(domanda: str, campo: str, lettera: bool = False) -> str:
     si_no = _la_sua_va_bene(domanda) if campo == campi.TRADUZIONE else "" if campo in (campi.TESTO, campi.RIASSUNTO, campi.CODICE) else si_o_no(domanda)
     errori = ortografia.nota(domanda) if campo == campi.TESTO and da_correggere(domanda) else ""
     in_rima = rime.nota(domanda) if campo not in (campi.RIASSUNTO, campi.TRADUZIONE, campi.CODICE) else ""
-    return si_no + _due_cose(domanda, campo) + errori + in_rima + (misura.nota(domanda) if con_una_misura(domanda, campo) else "") + (_PRIMA_DEL_TESTO if lettera and campo == campi.TESTO else "")
+    return si_no + _due_cose(domanda, campo) + errori + in_rima + (misura.nota(domanda) if con_una_misura(domanda, campo) else "") + ((_PRIMA_DEL_TESTO if lettera else _se_sbaglia(domanda)) if campo == campi.TESTO else "")
 
 
 # ------------------------------------------------------------------------------------------------ le istruzioni ricopiate

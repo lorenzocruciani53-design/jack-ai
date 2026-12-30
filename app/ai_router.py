@@ -4341,7 +4341,7 @@ async def _alla_misura(stato: dict, content: str) -> str:
             and (richiesta := non_detto.richiesta(chiesto, giusta, prima, di_lui, str(stato.get('accanto') or '')))):
         _passo(stato, "Ricontrollo la risposta")
         giusta = non_detto.scegli(chiesto, giusta, await _una_riga(richiesta, _solo_riservate(stato), non_detto.TEMPO, non_detto.GETTONI), prima, di_lui)
-    giusta = patti.a_posto(chiesto, patti.una_volta_sola(giusta))   # «in due frasi» e ne ha scritte tre; la lettera scritta due volte
+    giusta = patti.a_posto(chiesto, patti.una_volta_sola(non_detto.col_saluto(giusta)))   # «in due frasi» e ne ha scritte tre; la lettera scritta due volte
     if campo != campi.CODICE and not stato.get("versi") and (richiesta := patti.richiesta(chiesto, giusta)):   # «senza scrivere mi dispiace» e l'ha scritto
         _passo(stato, "Ricontrollo la risposta")
         giusta = patti.scegli(chiesto, giusta, await _una_riga(richiesta, _solo_riservate(stato), patti.TEMPO, patti.GETTONI))

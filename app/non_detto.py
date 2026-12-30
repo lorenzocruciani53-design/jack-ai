@@ -168,7 +168,7 @@ _RE_TIPICI = re.compile(
     r"solo (?:(?:persone )?referenziat\w+|interessat\w+|persone serie|(?:pagamento in )?contanti)|(?:vendo|cedo|regalo|lo vendo|la vendo) (?:per|causa) (?:cambio \w+|trasloco|inutilizzo|mancanza di \w+|rinnovo \w+|motivi \w+(?: \w+)?)|"
     r"(?:possibilit[aà] di )?(?:consegna|spedizione|spedizioni) (?:a domicilio|a mano|possibile|disponibile|inclusa|gratuita|in tutta Italia|a carico (?:tuo|vostro|dell'acquirente))|non fumator\w+|"
     r"(?:molto )?(?:luminos|spazios|silenzios)[oaie]|completamente arredat[oa]|(?:appena|recentemente|completamente) ristrutturat[oa]|(?:vicin[oa]|comod[oa]|a due passi) (?:a|ai|alle|dai|dalle|dalla|alla) (?:mezzi(?: pubblici)?|servizi|negozi|stazione|fermat\w+)|ben (?:servit|collegat)[oa]|"
-    r"sopralluogo (?:gratuito|senza impegno)|spese (?:condominiali )?(?:inclus|esclus)[ea]|(?P<subito>(?<=disponibile )(?:(?:da |fin da |gi[aà] da )?(?:subito|immediatamente)|al pi[uù] presto|fin d'ora))|automunit[oa]|preventiv[oi] (?:gratuit|chiar|veloc|rapid|trasparent|onest)\w+(?: e (?:gratuit|chiar|veloc|rapid|trasparent)\w+)?|"
+    r"visibil[ei] (?:in|nelle|dalle) foto|sopralluogo (?:gratuito|senza impegno)|spese (?:condominiali )?(?:inclus|esclus)[ea]|(?P<subito>(?<=disponibile )(?:(?:da |fin da |gi[aà] da )?(?:subito|immediatamente)|al pi[uù] presto|fin d'ora))|automunit[oa]|preventiv[oi] (?:gratuit|chiar|veloc|rapid|trasparent|onest)\w+(?: e (?:gratuit|chiar|veloc|rapid|trasparent)\w+)?|"
     r"preventiv[oi] senza impegno|(?:interventi|servizio|lavori) (?:rapid|veloc|urgent|immediat|tempestiv|puntual|accurat|precis|garantit|pulit)\w+|(?:lavori |lavoro |interventi )?a regola d'arte|prezzi (?:onest|competitiv|imbattibil|modic|contenut|convenient)\w+|"
     r"(?:massima|grande|assoluta) (?:seriet[aà]|professionalit[aà]|puntualit[aà]|pulizia|affidabilit[aà])|(?:materiali|ingredienti|prodotti|materie prime) (?:di (?:prima |alta |ottima )?qualit[aà]|freschi\w*|genuin\w+|natural\w+|selezionat\w+|local\w+|a km ?0)|"
     r"(?:ampia|vasta|grande) scelta|tantissime (?:novit[aà]|sorprese|offerte)|prenotazion[ei] (?:consigliat|obbligatori|gradit)[aeo]|posti limitati|fino a esaurimento(?: \w+)?|ingresso (?:libero|gratuito)|musica dal vivo|"
@@ -306,11 +306,33 @@ def _non_si_guarda(domanda, risposta) -> bool:
     return (not isinstance(domanda, str) or not isinstance(risposta, str) or len(risposta) > 5000 or bool(_RE_INVENTARE_VA_BENE.search(domanda[:200])) or bool(_RE_DI_LEGGE.search(domanda)))
 
 
+# «Un'estate in un negozio di souvenir, dove ho imparato a gestire la cassa, gli scaffali e i clienti stranieri»: aveva detto solo il negozio (30/12/2026).
+_RE_COSA_HA_FATTO = re.compile(r"(?i)[,:;]? *(?:e )?\b(?:dove|in cui|durante (?:il|la) quale|che mi|(?:questa |quest'|l')?esperienza (?:che )?mi|mi|il che mi)? ?(?:ho|ha|hanno) (?:imparato|insegnato|gestito|sviluppato|acquisito|affinato|permesso|consentito|curato|seguito|maturato (?:competenz|capacit|una buona|un'ottima|familiarit))\w*\b[^.!?\n]*")
+_RE_DA_SOLA = re.compile(r"(?m)(?:(?<=[.!?] )|^)Sono (?:subito )?disponibile\.[ \t]*")
+
+
+def _senza_mestiere(domanda: str, testo: str, altro: str) -> str:
+    """In una candidatura, quello che avrebbe imparato o fatto in un lavoro: se non ha detto niente del genere si toglie."""
+    if not re.search(r"(?i)\b(?:candidatur|assum|lavor|curriculum|commess|colloquio|stage|tirocin)", f"{domanda}\n{altro}"):
+        return testo
+    sue = _cinque(f"{domanda}\n{altro}")
+
+    def via(m: re.Match) -> str:
+        return m[0] if len((_cinque(m[0]) - _GENERICHE - {"impar", "gesti", "client", "clien", "espe"}) & sue) >= 2 else ""
+    return _RE_DA_SOLA.sub("", _RE_COSA_HA_FATTO.sub(via, testo))
+
+
+def col_saluto(risposta: str) -> str:
+    """Una mail che dopo l'oggetto comincia in minuscolo ha perso il saluto."""
+    return re.sub(r"(```testo\n[Oo]ggetto:[^\n]*\n)\s*\n(?=[a-zà-ù])", r"\1\nBuongiorno,\n\n", risposta, count=1)
+
+
 def senza_aggiunte(domanda: str, risposta: str, prima: str = "", di_lui: str = "", accanto: str = "", oggi=None) -> str:
     """La risposta col testo da mandare ripulito dalle aggiunte tipiche. Storie, auguri e lettere di legge non si toccano."""
     if _non_si_guarda(domanda, risposta) or not (dove := _dov_e(risposta)):
         return risposta
-    testo = senza_numeri_nuovi(domanda, risposta[dove[0]:dove[1]], f"{prima}\n{di_lui}\n{accanto}", oggi)
+    testo = _senza_mestiere(domanda, risposta[dove[0]:dove[1]], f"{prima}\n{di_lui}")
+    testo = senza_numeri_nuovi(domanda, testo, f"{prima}\n{di_lui}\n{accanto}", oggi)
     return risposta[:dove[0]] + senza_fatti_tipici(domanda, testo, prima, di_lui) + risposta[dove[1]:]
 
 

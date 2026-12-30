@@ -714,7 +714,7 @@ def risponde_a_jack(messaggio, risposta) -> str:
     return "si" if _RE_DICE_SI.match(r) and (_RE_SI_CHIARO.match(r) or domanda and "grazie" not in r) else ""
 
 
-_RE_VUOLE_I_DATI = re.compile(r"\b(?:mi (?:dici|dai|dica|servono|serve|servirebb\w+|racconti|scrivi)|dimmi|dammi|raccontami|scrivimi|ho bisogno di|quali? sono|come si chiama|per chi|a chi)\b")
+_RE_VUOLE_I_DATI = re.compile(r"\b(?:mi (?:dici|dai|dica|servono|serve|servirebb\w+|racconti|scrivi)|dimmi|dammi|raccontami|scrivimi|ho bisogno di|quali? sono|qual e'?|(?:che )?cosa (?:hai|vuoi|vorresti|offri|chiedi|ci metto|vuoi dire|devo scriverci)|quanto (?:costa|chiedi)|come si chiama|per chi|a chi)\b")
 _RE_VUOLE_ALTRO = re.compile(r"\?|\b(?:invece|lascia (?:stare|perdere)|non (?:mi )?serve piu|cambi(?:o|amo) (?:argomento|discorso)|un'altra cosa|altra domanda)\b")
 
 
