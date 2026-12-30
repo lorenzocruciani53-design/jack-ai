@@ -400,7 +400,7 @@ def invio_attivo() -> bool:
         return False
     try:
         from . import trasloco
-        if trasloco.attivo():
+        if trasloco.attivo() and not trasloco.stesso_server():
             return False
     except Exception:  # noqa: BLE001
         pass

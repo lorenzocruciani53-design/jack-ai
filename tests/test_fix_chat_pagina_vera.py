@@ -460,6 +460,89 @@ SCENARI = r'''
       inputEl.value = "";
     });
 
+    // 30/12: cosa succede ai messaggi che non arrivano. Prima un vocale o una foto senza testo sparivano, un «si'» gia'
+    // scritto altre volte passava per arrivato, e cambiando chat il messaggio era perso senza un avviso.
+    const foto = () => new File(["x"], "nota.txt", { type: "text/plain" });
+    await scenario("solo un file, senza rete", async () => {
+      window.annullaAllegato?.();
+      await apriConversazione("A");
+      await finche(libero);
+      S.chatHandler = () => { throw new TypeError("Failed to fetch"); };
+      inputEl.value = "";
+      await inviaMessaggio("", [foto()]);
+      await finche(() => libero() && fileInAttesa.length === 1, 15000);
+      ver(fileInAttesa.length === 1 && testoAvviso().startsWith("Il messaggio non è arrivato a Jack"), "un file senza testo mai arrivato torna nella casella, e lo dice",
+        `file=${fileInAttesa.length} avviso=${testoAvviso()}`);
+      rimuoviAllegato();
+    });
+
+    await scenario("un messaggio breve gia' scritto prima", async () => {
+      S.chat.A = [S.msg("user", "sì"), S.msg("assistant", "bene")];
+      window.svuotaCacheJack();
+      await apriConversazione("A");
+      await finche(libero);
+      S.chatHandler = S.rispondi("secondo sì ricevuto");
+      S.online = false;
+      inputEl.value = "";
+      await inviaMessaggio("sì", []);
+      await pausa(300);
+      S.online = true;
+      await finche(() => libero() && righe().includes("J:secondo sì ricevuto"), 15000);
+      ver(S.chat.A.filter((m) => m.content === "sì").length === 2, "«sì» ripetuto e mai arrivato: si rimanda, non si scambia per quello di prima", JSON.stringify(S.chat.A.map((m) => m.content)));
+    });
+
+    await scenario("messaggio arrivato con la rete caduta dopo", async () => {
+      await apriConversazione("B");
+      await finche(libero);
+      const prima = S.chat.B.length;
+      S.chatHandler = (corpo) => { S.chat.B.push(S.msg("user", corpo.get("message")), S.msg("assistant", "detto una volta")); throw new TypeError("Failed to fetch"); };
+      inputEl.value = "";
+      await inviaMessaggio("arrivato lo stesso", []);
+      await finche(() => libero() && righe().includes("J:detto una volta"), 15000);
+      await pausa(300);
+      ver(S.chat.B.length === prima + 2 && inputEl.value === "", "se Jack l'ha ricevuto non si rimanda e la casella resta vuota", `${S.chat.B.length}/${prima + 2} casella=${inputEl.value}`);
+    });
+
+    await scenario("cambi chat e il messaggio non parte", async () => {
+      await apriConversazione("A");
+      await finche(libero);
+      let cade;
+      S.chatHandler = () => new Promise((_, no) => { cade = () => no(new TypeError("Failed to fetch")); });
+      inputEl.value = "";
+      const invio = inviaMessaggio("lasciato indietro", [foto()]);
+      await finche(() => cade);
+      await apriConversazione("C");
+      inputEl.value = "scrivo qui";
+      cade();
+      await invio;
+      await finche(() => testoAvviso().startsWith("Un messaggio non è arrivato"), 12000);
+      ver(testoAvviso().startsWith("Un messaggio non è arrivato") && inputEl.value === "scrivo qui" && conversazioneAttivaId === "C", "cambiata chat: lo dice e non tocca quello che scrivi", `${testoAvviso()} / ${inputEl.value}`);
+      inputEl.value = "";
+      await apriConversazione("A");
+      await finche(() => inputEl.value === "lasciato indietro", 4000);
+      ver(inputEl.value === "lasciato indietro" && fileInAttesa.length === 1, "tornando in quella chat il messaggio e il file sono nella casella", `${inputEl.value} file=${fileInAttesa.length}`);
+      inputEl.value = ""; rimuoviAllegato();
+    });
+
+    await scenario("cambi chat mentre la foto si prepara", async () => {
+      await apriConversazione("A");
+      await finche(libero);
+      let mandati = 0;
+      S.chatHandler = (...x) => { mandati++; return S.rispondi("non doveva")(...x); };
+      inputEl.value = "";
+      const invio = inviaMessaggio("per la chat A", [foto()]);
+      const apri = apriConversazione("C");
+      await Promise.all([invio, apri]);
+      await pausa(200);
+      const inC = S.chat.C.some((m) => m.content.includes("per la chat A"));
+      ver(!inC && conversazioneAttivaId === "C" && righe().length === S.chat.C.length, "il messaggio non finisce nella chat aperta dopo, che si vede per intero", `inC=${inC} mandati=${mandati} righe=${righe().join(" | ")}`);
+      await finche(libero);
+      await apriConversazione("A");
+      await pausa(200);
+      ver(mandati === 1 || inputEl.value === "per la chat A", "ed e' partito nella sua, o la aspetta nella casella", `mandati=${mandati} casella=${inputEl.value}`);
+      inputEl.value = ""; rimuoviAllegato();
+    });
+
     await scenario("messaggio senza rete e senza chat aperta", async () => {
       window.svuotaCacheJack();
       S.online = false;

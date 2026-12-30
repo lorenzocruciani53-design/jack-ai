@@ -50,7 +50,7 @@ def api_promemoria_futuri(request: Request):
     if not user:
         return JSONResponse({"error": "non autenticato"}, status_code=401)
     dovuti = {p["id"] for p in promemoria.dovuti(user)}
-    return {"promemoria": [{"id": p["id"], "testo": p["testo"], "quando": p["quando"]}
+    return {"promemoria": [{"id": p["id"], "testo": promemoria.testo_chiaro(p), "quando": p["quando"]}
                            for p in promemoria.elenca(user) if p["id"] not in dovuti and not promemoria.da_eseguire(p)]}
 
 
@@ -88,7 +88,7 @@ def api_promemoria_dovuti(request: Request):
     pc = []
     if request.query_params.get("pc") and piani.ammette(user, "jack_code"):
         pc = [x for x in collegamento_pc.proposte(user) if not x["rimandata"]][:1]
-    return {"promemoria": [{"id": p["id"], "testo": p["testo"]} for p in promemoria.dovuti(user)], "pc": pc}
+    return {"promemoria": [{"id": p["id"], "testo": promemoria.testo_chiaro(p)} for p in promemoria.dovuti(user)], "pc": pc}
 
 
 @router.post("/api/promemoria/{pid}/visto")

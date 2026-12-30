@@ -57,22 +57,42 @@ STRUMENTI = [
 # ------------------------------------------------------------------ che cosa chiede l'utente
 
 _CHAT = r"(?:chat|conversazion[ei]|sessioni?)\b"
-_QUALI = r"(?:(?:tutt[ei](?:\s+quant[ei])?|le|la|gli|mie|mia|tue|tua|altre|altra|quell[ae]|quest[ae]|varie|jack|di|delle|nelle|nella|quante|con|a|in)\s+){0,6}"
+_QUALI = r"(?:(?:tutt[ei](?:\s+quant[ei])?|le|la|gli|mie|mia|tue|tua|altre|altra|quell[ae]|quest[ae]|varie|ultime|jack|di|del|delle|della|nelle|nella|quante|con|a|in)\s+|(?:al|del|nel)?l['’]\s?altra\s+){0,6}"
 _LEGGE = re.compile(rf"(?i)\b(?:legg(?:i|imi|ere|a)|rilegg\w+|guard(?:a|ami|are)|controll(?:a|ami|are)|riassum\w+|ved(?:i|ere)|apr(?:i|imi)\s+e\s+leggi)\s+(?:un\s+(?:attimo|po'?)\s+|bene\s+|anche\s+)?{_QUALI}{_CHAT}"
                     rf"|\ba\s+che\s+punto\b[^.!?\n]{{0,40}}\b{_CHAT}|\b(?:le|tutte|altre)\s+(?:\w+\s+){{0,2}}{_CHAT}[^.!?\n]{{0,25}}\b(?:che\s+)?(?:stanno|fanno|hanno\s+fatto|a\s+che\s+punto)"
-                    rf"|\bcosa\s+(?:stanno|sta|ha|hanno|fanno|fa)\s+(?:facendo\s+|fatto\s+)?{_QUALI}{_CHAT}")
-_PARLA = re.compile(rf"(?i)\b(?:comunic\w+|parl(?:a|are|aci)|scriv(?:i|ere|ilo|igli)|mand(?:a|are|alo)|di(?:'|’|gli|llo|re)?|chied(?:i|ere|igli|ilo)|domand(?:a|are)|avvis(?:a|are)|rispond(?:i|ere)|sent(?:i|ire)|coordinat\w*)\s"
-                    rf"[^.!?\n]{{0,60}}?\b(?:a|alla|alle|con|nella|nelle|in)\s+{_QUALI}{_CHAT}"
-                    rf"|\b(?:(?:fai|falle|falla|far)\s+)?(?:ripart\w+|riavvi\w+|riattiv\w+|continuare|riprend\w+|ricominci\w+)\s+{_QUALI}{_CHAT}")
+                    rf"|\bcosa\s+(?:stanno|sta|ha|hanno|fanno|fa)\s+(?:facendo\s+|fatto\s+|dett[oe]\s+|scritto\s+|dice\s+)?{_QUALI}{_CHAT}"
+                    # «dai un'occhiata alle altre chat», «un riassunto dell'altra chat», «cosa è successo nelle altre conversazioni», «quali chat sono ancora in corso?» (30/12/2026)
+                    rf"|\b(?:occhiata|riassunto|riepilogo|resoconto|sguardo|punto|novit[aà]|aggiornamenti|aggiorn(?:ami|a))\s+(?:(?:su|di|a|da)\s+)?(?:(?:sulle|sulla|sull['’]\s?altra|dalle|dalla|alle|alla)\s+)?{_QUALI}{_CHAT}"
+                    rf"|\b(?:success\w+|novit[aà]|come\s+(?:sta|stanno|va|vanno|procede|procedono)(?:\s+andando)?)\s+(?:(?:qualcosa|le\s+cose|di\s+nuovo|ci\s+sono|c['’]\s?[eè])\s+)?(?:con\s+|nelle\s+|nella\s+|nell['’]\s?|le\s+|l['’]\s?)?(?:mie\s+|tue\s+)?altr[ae]\s+{_CHAT}"
+                    rf"|\b(?:cosa|com['’]\s?[eè]|controll\w+|verific\w+|cerca(?:mi)?|trova(?:mi)?)\b[^.!?\n]{{0,30}}(?:\b(?:l|dell|nell)['’]\s?|\b(?:le|nelle|delle)\s+)(?:mie\s+)?altr[ae]\s+{_CHAT}"
+                    rf"|\b(?:decis[oe]|dett[oe]|scritto|concluso|trovato|uscito|stato)\s+(?:sono\s+)?{_QUALI}{_CHAT}|\ble\s+altre\s+{_CHAT}\s+(?:hanno|sono|stanno|a\s+che)\b|\bnell(?:['’]\s?altra|e\s+altre)\s+{_CHAT}\s*,?\s+(?:cosa|che|chi|quale|quanto)\b"
+                    rf"|\b(?:ci\s+sono|quali|quante|che)\s+(?:sono\s+le\s+)?(?:altre\s+)?{_CHAT}\s+(?:\w+\s+){{0,3}}(?:aspett\w+|in\s+(?:corso|attesa|sospeso)|(?:hanno\s+)?finito|ferm[ae]|finit[ae]|apert[ae]|da\s+(?:finire|leggere)|lavorando)")
+_PARLA = re.compile(rf"(?i)\b(?:comunic\w+|parl(?:a|are|aci)|scriv(?:i|ere|ilo|igli)|mand(?:a|are|alo)|di(?:'|’|gli|llo|re)?|dì|chied(?:i|ere|igli|ilo)|domand(?:a|are)|avvis(?:a|are)|avvert(?:i|ire)|fa(?:i|r|lle|lla)\s+sapere|rispond(?:i|ere)|sent(?:i|ire)|coordinat\w*)\s"
+                    rf"[^.!?\n]{{0,60}}?(?:\b(?:a|alla|alle|con|nella|nelle|in)\s+|\b(?:all|nell|con\s+l)['’]\s?(?=altra)){_QUALI}{_CHAT}"
+                    rf"|\bavv(?:is|ert)\w+\s+(?:l['’]\s?altra|le\s+altre)\s+{_CHAT}|\b(?:(?:fai|falle|falla|far)\s+)?(?:ripart\w+|riavvi\w+|riattiv\w+|continuare|riprend\w+|ricominci\w+|prosegu\w+)\s+{_QUALI}{_CHAT}")
 _ALTRE = re.compile(rf"(?i)\b{_CHAT}")
-_FA_PARTIRE = re.compile(r"(?i)\b(?:comunic|parl|scriv|mand|invi|chied|domand|avvis|rispond|ripart|riavvi|riattiv|riprend|continu|ricominci|di(?:'|’|lle|gli|llo|re)?\b|dic|fai|send|ask|tell|write|resume|restart|continue|pregunt|escrib|demand|écri|"
+# «di» da solo no: «riassumi le chat di oggi» chiede di leggere, non di scriverci (30/12/2026).
+_FA_PARTIRE = re.compile(r"(?i)\b(?:comunic(?!at[oi]\b|azion)|parla(?:re|ci|rci)?\s+(?:\w+\s+)?(?:con|a|al|alle|alla)\b|scriv(?!imi\b|ono\b)|mand(?!ami\b|at[oa]\b)|invi(?!ami\b|at[oa]\b)|chied(?!e\b|ono\b)|domanda\w*\s+a|domandare|avvis(?![oi]\b)|avvert(?!enz|it[oa]\b)|prosegu|rispond(?!e\b|ono\b|endo\b|imi\b)|ripart|riavvi|riattiv|riprend|continu|ricominci|coordin|"
+                         r"di['’]|dì\b|di\s+(?:alla|alle|all['’])|dille|digli|dillo|dire\s+(?:a|alla|alle|all['’])|dica|dico\s+(?:a|alla|alle)|dici\s+(?:a|alla|alle)|fa(?:i|lle|lla|r|ccia)\s+(?:sapere|presente|avere|fare|lavorare|andare)|send|ask\b|tell\b|write|resume|restart|continue|pregunt|escrib|demand|écri|"
                          r"frag|schreib|pergunt|escrev)")
-_NON_LO_FARE = re.compile(r"(?i)\b(?:come\s+(?:si|posso|faccio|fare)|non\s+(?:\w+\s+)?(?:legg|scriv|mand|guard|comunic|chied|riavvi|riprend))|\bquesta\s+chat\b")
+_NON_LO_FARE = re.compile(r"(?i)\b(?:come\s+(?:si|posso|faccio|fare)|non\s+(?:\w+\s+)?(?:legg|scriv|mand|guard|comunic|chied|riavvi|riprend))|\bquesta\s+chat\b|\bsi\s+(?:parla|scrive|legge|legg[oa]no)\b|\bsei\s+tu\s+(?:che|a)\b")
+# «Chi può leggere le mie chat?», «puoi vedere le mie chat?»: e' una domanda sulla riservatezza, e la risposta non e' leggerle (30/12/2026). «Puoi leggere le altre chat e dirmi…» invece lo chiede.
+_LEGGERE = r"(?:legg\w+|ved\w+|guard\w+|acced\w+|controll\w+|spi\w+|entrar\w+|aprir\w+)"
+_CHI_LE_VEDE = re.compile(rf"(?i)\b(?:chi|qualcun\w*|nessuno|altri|altre\s+persone|gli\s+altri|voi|(?:la\s+)?polizia|(?:il\s+)?governo|i\s+(?:tuoi\s+)?programmatori|dipendenti|pu[oò]\s+(?:il|la|un|una|mi[oa])|possono\s+(?:i|le|gli))\b[^.!?\n]{{0,40}}\b{_LEGGERE}[^.!?\n]{{0,30}}\b{_CHAT}"
+                          rf"|\b(?:posso|poss(?:ono|iamo)|pu[oò]|potete|pu[oò]i)\s+(?:anche\s+|davvero\s+)?(?:legg|ved|guard|acced|controll|spi)\w+\s+(?:a\s+|al)?(?:tutt[ei]\s+)?(?:le\s+|la\s+)?(?:mi[ea]\s+|nostre\s+)?{_CHAT}(?!\s+(?:e|per|poi)\b)(?!\s*,)(?:\s+(?:di|del|col|con|protett\w+|private?|segret\w+)\b[^.!?\n]{{0,40}})?\s*(?:[?!.]|\Z)"
+                          rf"|\b(?:legg(?:i|ete|e)|ved(?:i|ete|e)|guard(?:i|ate)|controllate|spi(?:ate|i))\s+(?:tutte\s+)?le\s+mie\s+{_CHAT}\s*\?|\bposso\s+{_LEGGERE}\s+(?:l[ae]\s+)?{_CHAT}")
+# «Scrivi nella chat di classe», «leggi la chat del condominio»: li' ci sono persone, non Jack. Se dice «altre» o «con te» sono le sue.
+_GENTE = r"(?:class[ei]|famigli\w+|grupp\w+|condomini\w*|genitori|mamme|amic\w+|compagn\w+|collegh\w+|colleg[ao]|uffici\w+|squadra|calcetto|calcio|palestra|parrocchia|vicin\w+|quartiere|assistenza|supporto|servizio\s+clienti|incontri|scuola|asilo|catechismo|coro|corso|cugin\w+|parenti)"
+_CON_LE_PERSONE = re.compile(rf"(?i)\b{_CHAT}\s+(?:di\s+|del\s+|dei\s+|della\s+|delle\s+|degli\s+|dello\s+|dell['’]\s?|d['’]\s?|con\s+(?:il\s+|la\s+|i\s+|le\s+|gli\s+|l['’]\s?)?)(?:mi[oae]i?\s+|nostr\w\s+|su[oae]i?\s+)?(?:{_GENTE}|figli\w+|marit\w+|mogli\w*|ragazz[oa]|mamma|padre|madre|pap[aà]|sorell\w+|fratell\w+|zi[oae]|nonn\w+|cugin\w+|suocer\w+)\b"
+                             rf"|\b(?:parl\w+|chatt\w+)\s+(?:\w+\s+)?(?:con|in|nella)\s+(?:la\s+|una\s+)?{_CHAT}\s+(?:di\s|del(?:la)?\s|dell['’])|\bin\s+{_CHAT}\s+(?:a|al|allo|alla|agli|con)\b")
+_DI_JACK = re.compile(rf"(?i)\baltr[ae]\s+{_CHAT}|\b{_CHAT}\s+(?:\w+\s+){{0,3}}con\s+(?:te|jack)\b|\bcon\s+te\b[^.!?\n]{{0,30}}\b{_CHAT}")
 
 
 def cosa_vuole(messaggio) -> str:
     """«scrivi», «guarda» o «»: chiede di leggere le altre chat di Jack, o di parlarci?"""
-    if not isinstance(messaggio, str) or len(messaggio) > 1500 or elimina_chat._ALTROVE.search(messaggio) or _NON_LO_FARE.search(messaggio):
+    if not isinstance(messaggio, str) or len(messaggio) > 1500 or elimina_chat._ALTROVE.search(messaggio) or _NON_LO_FARE.search(messaggio) or _CHI_LE_VEDE.search(messaggio):
+        return ""
+    if _CON_LE_PERSONE.search(messaggio) and not _DI_JACK.search(messaggio):
         return ""
     return "scrivi" if _PARLA.search(messaggio) else "guarda" if _LEGGE.search(messaggio) else ""
 
@@ -281,6 +301,9 @@ async def scrivi(username: str, quali, messaggio: str, questa: str, progetto: st
             no.append(f"«{nome}»: " + ("non c'e' una chat con questo nome" if not scelte else "puo' essere " + ", ".join(f"«{c['titolo']}»" for c in scelte[:5]) + ": chiedi all'utente quale"))
             continue
         c = scelte[0]
+        if _liscio(nome) != _liscio(c["titolo"]) and re.search(rf"(?i)\b{_GENTE}\b", nome):   # «la chat di classe» puo' essere quella coi genitori: «Recita di classe» si prende solo se lo dice lui
+            no.append(f"«{nome}»: qui c'e' «{c['titolo']}», ma puo' darsi che intenda una chat con delle persone, che non vedi: chiedi all'utente quale")
+            continue
         if c["id"] in {m["id"] for m in mandate}:
             continue
         perche = await asyncio.to_thread(_metti, username, c, testo, questa, fermo)

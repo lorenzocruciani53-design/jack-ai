@@ -23,6 +23,7 @@ GIORNI_INVITO = 3
 MESI_IN_LISTA = 6       # poi l'email si cancella (lo promette la Privacy)
 MASSIMO = 2000          # quante email si tengono: stanno in una riga sola del database
 INVITI_A_GIRO = 20
+RIFIUTI_SOSPETTI = 3   # indirizzi rifiutati di fila senza un'email partita: il guasto e' altrove (per esempio chi spedisce), non negli indirizzi
 _RIGA = "_posti"
 _ultimo: dict = {"ts": 0.0, "liberi": None}
 
@@ -97,6 +98,12 @@ def togli(email: str) -> None:
     preferenze.aggiorna_interni(_RIGA, lambda d: d.__setitem__("_lista", [v for v in _lista(d) if v["email"] != email]))
 
 
+def pulisci() -> None:
+    """Dal giro di ogni ora: via le email di chi e' scaduto (GIORNI_INVITO, MESI_IN_LISTA), anche se posti liberi non ce ne sono e nessuno
+    tocca la lista. Se non c'e' niente da togliere non si scrive."""
+    preferenze.aggiorna_interni(_RIGA, lambda d: d.__setitem__("_lista", _lista(d)) if d.get("_lista") else None)
+
+
 async def chiama() -> int:
     """Dal giro di ogni ora: i posti liberi a chi aspetta da piu' tempo. Quante email sono partite."""
     import asyncio
@@ -106,8 +113,10 @@ async def chiama() -> int:
         return 0
     voci = _lista(await asyncio.to_thread(preferenze.interni, _RIGA))
     n = min(INVITI_A_GIRO, n - sum(1 for v in voci if v.get("chiamato")))
-    partite = 0
-    for v in [v for v in voci if not v.get("chiamato")][:max(0, n)]:
+    partite, rifiutati = 0, []
+    for v in [v for v in voci if not v.get("chiamato")]:
+        if partite >= n:
+            break
         try:
             with email_limiti.posto("posto", v["email"]):
                 await email_sender.invia_avviso(
@@ -117,6 +126,13 @@ async def chiama() -> int:
                     nota="Iscriviti con questa stessa email. Se non sei stato tu a chiederlo, ignora questo messaggio: non te ne mandiamo altri.")
         except email_limiti.EmailError as exc:
             print(f"[posti] email non partita: {exc!r}", file=sys.stderr, flush=True)
+            if exc.stato == 400:   # l'indirizzo non va bene: esce dalla lista e si passa al prossimo
+                rifiutati.append(v["email"])
+                if len(rifiutati) >= RIFIUTI_SOSPETTI and not partite:
+                    return 0   # li rifiuta tutti: non sono gli indirizzi, e nessuno perde il posto
+                continue
+            if isinstance(exc, email_limiti.TroppeEmail) and not exc.di_tutti:
+                continue   # solo per questa persona: si riprova piu' tardi
             break   # finite per oggi, o il servizio non risponde: si riprova al prossimo giro
 
         def segna(d: dict, email: str = v["email"]) -> None:
@@ -124,4 +140,6 @@ async def chiama() -> int:
 
         await asyncio.to_thread(preferenze.aggiorna_interni, _RIGA, segna)
         partite += 1
+    for email in rifiutati:
+        await asyncio.to_thread(togli, email)
     return partite

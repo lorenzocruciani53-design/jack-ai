@@ -134,7 +134,7 @@ def _ottieni_backend():
 
 # La ripetizione e il «fallo tu» stanno scritti in testa al testo, leggibili anche in elenco:
 # cosi' non serve cambiare la tabella.
-_PREFISSI = {"ore": "[ogni 3 ore] ", "giorno": "[ogni giorno] ", "settimana": "[ogni settimana] ", "lavorativi": "[dal lunedì al venerdì] ", "mese": "[ogni mese] "}
+_PREFISSI = {"ore": "[ogni 3 ore] ", "giorno": "[ogni giorno] ", "settimana": "[ogni settimana] ", "lavorativi": "[dal lunedì al venerdì] ", "mese": "[ogni mese] ", "anno": "[ogni anno] "}
 _DA_FARE = "[da fare] "
 MAX_ATTIVITA = 10
 # Cose che Jack segna per se' nella stessa tabella: un lavoro da riprendere (lavori.py), un messaggio a cui rispondere appena
@@ -149,6 +149,14 @@ RIPROVA_DOPO = timedelta(minutes=10)
 
 def ripetizione(p: dict) -> str:
     return next((k for k, v in _PREFISSI.items() if p["testo"].startswith(v)), "")
+
+
+def testo_chiaro(p: dict) -> str:
+    """Il promemoria come l'ha detto l'utente, senza i segni che Jack ci scrive davanti: e' quello che si legge in una notifica."""
+    from . import compiti  # qui dentro: compiti importa questo modulo
+    testo = da_eseguire(p) or p["testo"].removeprefix(_PREFISSI.get(ripetizione(p), ""))
+    tipo, _condizione, compito, _fino = compiti.leggi(testo)
+    return compito if tipo == "sorveglia" else testo.removeprefix(compiti.BUONGIORNO)
 
 
 def da_eseguire(p: dict) -> str:
@@ -203,16 +211,23 @@ def di_jack(p: dict) -> bool:
     return da_eseguire(p).startswith(_DI_JACK)
 
 
+def _col_giorno(q: datetime, fuso: ZoneInfo) -> datetime:
+    """Un promemoria del 29, 30 o 31 di ogni mese si ricorda il suo giorno nei milionesimi di secondo, che nessuno legge: se no dopo
+    febbraio restava al 28 per sempre."""
+    giorno = q.astimezone(fuso).day
+    return q.replace(microsecond=giorno if giorno > 28 else 0)
+
+
 def _prossima(quando_iso: str, ogni: str, fuso: ZoneInfo = FUSO) -> str:
     """La prossima volta, alla stessa ora del posto in cui vive l'utente (anche attraverso il cambio dell'ora
     legale): senza altre indicazioni, l'ora italiana."""
     q = datetime.fromisoformat(quando_iso).astimezone(fuso)
     adesso = datetime.now(fuso)
     while True:
-        if ogni == "mese":  # stesso giorno del mese dopo (il 31 diventa l'ultimo del mese)
-            anno, mese = (q.year + 1, 1) if q.month == 12 else (q.year, q.month + 1)
+        if ogni in ("mese", "anno"):  # stesso giorno del mese (o dell'anno) dopo (il 31 diventa l'ultimo del mese, e quello dopo torna 31: _col_giorno)
+            anno, mese = (q.year + 1, q.month) if ogni == "anno" else (q.year + 1, 1) if q.month == 12 else (q.year, q.month + 1)
             giorni = (date(anno + (mese == 12), mese % 12 + 1, 1) - timedelta(days=1)).day
-            q = q.replace(year=anno, month=mese, day=min(q.day, giorni))
+            q = q.replace(year=anno, month=mese, day=min(q.microsecond if q.microsecond in (29, 30, 31) else q.day, giorni))
             if q > adesso:
                 return q.astimezone(timezone.utc).isoformat()
             continue
@@ -248,6 +263,8 @@ def crea(username: str, testo: str, quando_iso: str, ripeti: str = "", esegui: b
     testo = _SEGNI.sub("", (testo or "").strip())[:MAX_TESTO]
     if not testo:
         raise ValueError("Manca il testo del promemoria.")
+    if ripeti and ripeti not in _PREFISSI:  # si dice, se no suonava una volta sola e nessuno lo sapeva
+        raise ValueError("Questa ripetizione non esiste. Ci sono: " + ", ".join(_PREFISSI) + ".")
     try:
         quando = datetime.fromisoformat(quando_iso)
     except (TypeError, ValueError) as exc:
@@ -262,6 +279,8 @@ def crea(username: str, testo: str, quando_iso: str, ripeti: str = "", esegui: b
         raise ValueError(f"Hai già {MAX_PROMEMORIA_PER_UTENTE} promemoria in attesa: elimina qualcuno prima di aggiungerne altri.")
     if esegui and sum(1 for x in elenca(username) if da_eseguire(x)) >= MAX_ATTIVITA:
         raise ValueError(f"Hai già {MAX_ATTIVITA} attività programmate: elimina qualcuna prima.")
+    if ripeti in ("mese", "anno"):
+        quando = _col_giorno(quando, fuso_di(username))
     testo = _PREFISSI.get(ripeti, "") + (_DA_FARE if esegui else "") + testo
     return _ottieni_backend().crea(username, testo, quando.isoformat())
 

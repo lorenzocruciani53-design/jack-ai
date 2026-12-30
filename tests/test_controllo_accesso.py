@@ -79,6 +79,8 @@ chk("password dimenticata: un'email al minuto, non dieci", len(mandate) == 1, le
 
 users.registra("pippo", "pippo@example.com", "la-password-di-pippo", confermata=False)
 mandate.clear(); conferme = []
+async def finto_avviso(email, *_, link="", **__): mandate.append((email, link))
+email_sender.invia_avviso = finto_avviso   # a chi non ha mai confermato l'email: lo stesso link, con parole sue
 async def finta_conferma(*a, **k): conferme.append(a)
 from app import rotte_accesso
 rotte_accesso._manda_conferma = finta_conferma

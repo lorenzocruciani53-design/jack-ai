@@ -46,6 +46,21 @@ ver(not trasloco.da_spostare(richiesta("/chat", ua=android)), "l'app Android vec
 chrome_android = "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 Chrome/120 Mobile Safari/537.36"
 ver(trasloco.da_spostare(richiesta("/chat", ua=chrome_android)), "Chrome sul telefono invece si sposta")
 
+# Un nome nuovo per lo stesso server (il dominio di Jack accanto all'indirizzo di Render).
+def con_host(percorso, host, **k):
+    r = richiesta(percorso, **k)
+    r.scope["headers"].append((b"host", host.encode()))
+    return Request(r.scope)
+
+
+vero_sito = trasloco.config.SITE_URL
+trasloco.config.SITE_URL = trasloco.NUOVO
+ver(trasloco.da_spostare(con_host("/chat", "vecchio.onrender.com")), "stesso server: dal nome vecchio la pagina passa al nuovo")
+ver(not trasloco.da_spostare(con_host("/chat", "jack-nuovo.onrender.com")), "stesso server: chi e' gia' sul nome nuovo resta (niente giri senza fine)")
+ver(not trasloco.da_inoltrare(con_host("/api/chat", "vecchio.onrender.com")) and trasloco.stesso_server(), "stesso server: le chiamate non si passano a nessuno")
+trasloco.config.SITE_URL = vero_sito
+ver(trasloco.da_inoltrare(con_host("/api/chat", "vecchio.onrender.com")) and not trasloco.stesso_server(), "due server: le chiamate del vecchio vanno al nuovo, come prima")
+
 r = trasloco.rinvio(richiesta("/chat", query="c=abc"))
 ver(r.headers["location"] == "https://jack-nuovo.onrender.com/chat?c=abc", "senza accesso: stessa pagina sul nuovo",
     r.headers["location"])
@@ -57,7 +72,7 @@ for cattivo in ("//sito-cattivo.it", "https://sito-cattivo.it", "/\\sito-cattivo
 ver(trasloco.percorso_sicuro("/chat?c=1") == "/chat?c=1", "un percorso di Jack resta quello")
 
 main = (pathlib.Path(__file__).resolve().parent.parent / "app" / "main.py").read_text(encoding="utf-8")
-ver("if trasloco.attivo():" in main and main.index("if trasloco.attivo():") < main.index("_ciclo_promemoria())"),
+ver("if trasloco.attivo() and not trasloco.stesso_server():" in main and main.index("if trasloco.attivo() and not trasloco.stesso_server():") < main.index("_ciclo_promemoria())"),
     "sul server vecchio i lavori a orario non partono (li fa il nuovo)")
 ver('@app.get("/trasloco"' in main, "il server nuovo accoglie chi arriva dal vecchio (test_porte_chiuse: senza farlo entrare)")
 

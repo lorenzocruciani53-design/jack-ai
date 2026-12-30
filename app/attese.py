@@ -145,7 +145,8 @@ def apri(utente: str, chat: str, tipo: str, dato, *, url: str = "/chat", privata
     if not chiave or not utente or chiave in _APERTE:
         return
     while len(_APERTE) >= MAX_APERTE:
-        chiudi(next(iter(_APERTE)))
+        # Prima le domande facoltative: un permesso chiuso qui lascerebbe fermo il lavoro di qualcuno, senza piu' niente da toccare.
+        chiudi(next((k for k, v in _APERTE.items() if not v["ferma"]), None) or next(iter(_APERTE)))
     voce = {"id": chiave, "utente": utente, "chat": chat, "tipo": tipo, "dati": dati, "url": url, "privata": privata,
             "vista": False, "dal": time.time(), "ferma": tipo != "scelta", "chi": sono_io.nuovo()}
     _APERTE[chiave] = voce
@@ -169,7 +170,8 @@ async def _avvisa(voce: dict) -> None:
 async def _notifica(voce: dict) -> None:
     corpo = _CORPI["scelta"] if voce["privata"] and voce["tipo"] == "scelta" else _corpo(voce["tipo"], voce["dati"])
     try:
-        await asyncio.to_thread(push.manda, voce["utente"], TITOLO, corpo, voce["url"], {"tag": "jack-attesa"})
+        lin = await asyncio.to_thread(lingue.di, voce["utente"])
+        await asyncio.to_thread(push.manda, voce["utente"], lingue.tr(lin, TITOLO), _dal_codice(lin, corpo), voce["url"], {"tag": "jack-attesa"})
         voce["notificata"] = True
     except Exception as exc:  # noqa: BLE001 - una notifica non riuscita non ferma il lavoro
         print(f"[attese] notifica non mandata: {exc!r}", file=sys.stderr)

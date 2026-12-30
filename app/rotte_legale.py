@@ -14,10 +14,19 @@ router = APIRouter()
 
 # --- Informativa privacy e termini di servizio --------------------------------------
 
-VERSIONE_LEGALE = "2026-12-27"
+VERSIONE_LEGALE = "2026-12-30"
 _DATA_LEGALE = "30 dicembre 2026"  # l'avviso quando apre Plus; la lista d'attesa; i messaggi all'assistenza, anche dal sito; prima: l'anno costa 11 mesi, il passaggio tra mese e anno; prima: allegati e chat col PIN solo a chi non addestra, e i 30 giorni di Anthropic; prima: il posto potenziato del Team vale per una persona alla settimana; prima: il credito e i lavori a prezzo fisso, i siti che si mettono online; prima: la richiesta scritta sul sito e il saluto a chi torna (memoria del browser), il cookie della lingua, il Team su servizi che non conservano; prima: privacy: indirizzo IP, voce, motori di ricerca; Team: la scorta paga tutto, limite a persona, foto standard, posto potenziato; divieto di addestrare altre IA, «Jack può sbagliare» rafforzato, i risultati sono tuoi; app collegate e Team solo a chi non addestra, registro e diario (salute), voce; prima: utenti fuori dall'UE (Regno Unito, Stati Uniti), condizioni di vendita, recesso entro 14 giorni, Stripe, codici di conferma via email, archivio degli allegati e limiti per piano
 _PAGINE_LEGALI = {"privacy": "Informativa privacy", "termini": "Termini di servizio", "vendita": "Condizioni di vendita",
                   "team": "Condizioni di Jack Team", "note": "Note legali"}
+_INDIRIZZI = {"privacy": "/privacy", "termini": "/termini", "vendita": "/vendita", "team": "/condizioni-team", "note": "/note-legali"}
+# Quello che si legge nei motori di ricerca e quando si manda il link a qualcuno.
+_DESCRIZIONI = {
+    "privacy": "Quali dati usa Jack, a cosa servono, chi li tratta, per quanto restano e come cancellarli.",
+    "termini": "Le regole per usare Jack: account, limiti dei piani, contenuti e responsabilità.",
+    "vendita": "Prezzi, rinnovo, disdetta con un clic, rimborsi e recesso entro 14 giorni.",
+    "team": "Le condizioni di Jack Team: prezzi, prova gratuita, crediti in comune e dati del Team.",
+    "note": "Chi gestisce Jack, come contattarlo e di chi sono marchio e contenuti.",
+}
 
 
 def _dati_titolare() -> str:
@@ -92,7 +101,10 @@ def _sostituzioni_vendita() -> dict[str, str]:
     from . import team_pagamenti
     team = "".join(f"<li>Jack Team fino a {p} persone: <strong>{pagamenti._euro(c)} al mese</strong> oppure "
                    f"{pagamenti._euro(c * team_pagamenti.MESI_ANNO)} all'anno</li>" for p, c in sorted(team_pagamenti.TEAM_FASCE.items()))
-    return {"{{VENDITORE}}": _blocco_venditore(), "{{PREZZI}}": prezzi, "{{CREDITI}}": testo, "{{FASCE_TEAM}}": team,
+    # Finche' non si vende la prova ha i messaggi del giorno, non i crediti di Plus: si scrive solo mentre e' vero.
+    adesso = "" if pagamenti.vendita_aperta() else (f" Finché gli abbonamenti non sono aperti, durante la prova hai "
+                                                    f"{pagamenti._numero(crediti.CREDITI['plus_prova']['giorno'])} messaggi al giorno.")
+    return {"{{PROVA_ADESSO}}": adesso, "{{VENDITORE}}": _blocco_venditore(), "{{PREZZI}}": prezzi, "{{CREDITI}}": testo, "{{FASCE_TEAM}}": team,
             "{{LISTINO}}": listino, "{{CONTINUA}}": continua, "{{FINISCI}}": finisci, "{{SITO_VIVO}}": e(l["vivo"]), "{{NO_AL_MESE}}": str(credito.NO_AL_MESE),
             "{{SOGLIA}}": e(int(sola["soglia"]) // credito.UNITA), "{{RICARICA}}": e(int(sola["euro"]) * 100),
             "{{GIORNI_PROVA}}": str(piani.GIORNI_PROVA), "{{INDIRIZZO}}": html.escape(v["indirizzo"] or "________")}
@@ -134,14 +146,17 @@ def _sostituzioni_crediti() -> dict[str, str]:
 # legali che dice «scrivi a <indirizzo>» diventa una frase intera e vera, non un link vuoto o un «scrivi a i contatti».
 # A sinistra la frase com'e' nei file (LINK e' l'indirizzo), a destra come si legge senza. In ordine: l'ultima vale per tutto.
 _DENTRO_JACK = "da dentro Jack (Impostazioni › Assistenza)"
+# Chi non ha un account, o non riesce a entrare, scrive dalla pagina Aiuto del sito (static/sito-assistenza.js).
+_DAL_SITO = '<a href="/scopri/aiuto?assistenza=1">dalla pagina Aiuto</a> (anche senza un account)'
+_DOVE = f"{_DENTRO_JACK} o {_DAL_SITO}"
 _SENZA_EMAIL = [(re.compile(frase.replace("LINK", r'<a href="mailto:\{\{EMAIL\}\}">\{\{EMAIL\}\}</a>')), nuova) for frase, nuova in (
     (r"scrivi a LINK\. Se hai già un account puoi anche usare Impostazioni › Assistenza dentro Jack\.",
-     f"scrivici {_DENTRO_JACK}: serve un account, che è gratis."),
-    (r"scrivi a LINK o usa Impostazioni › Assistenza", f"scrivici {_DENTRO_JACK}"),
-    (r"(scriv(?:i|ici|eteci)(?: prima)?) a LINK", rf"\1 {_DENTRO_JACK}"),
-    (r"(?:via email )?all'indirizzo(?: email)?(?: dedicato)?:? LINK", _DENTRO_JACK),
-    (r"Per qualsiasi domanda: LINK", f"Per qualsiasi domanda scriveteci {_DENTRO_JACK}"),
-    (r"<strong>Per email</strong>, a LINK", f"<strong>Con un messaggio</strong> {_DENTRO_JACK}"),
+     f"scrivici {_DOVE}."),
+    (r"scrivi a LINK o usa Impostazioni › Assistenza", f"scrivici {_DOVE}"),
+    (r"(scriv(?:i|ici|eteci)(?: prima)?) a LINK", rf"\1 {_DOVE}"),
+    (r"(?:via email )?all'indirizzo(?: email)?(?: dedicato)?:? LINK", _DOVE),
+    (r"Per qualsiasi domanda: LINK", f"Per qualsiasi domanda scriveteci {_DOVE}"),
+    (r"<strong>Per email</strong>, a LINK", f"<strong>Con un messaggio</strong> {_DOVE}"),
     (r"Lo stesso indirizzo è", "La stessa sezione è"),
     (r"all'indirizzo qui sopra", "nello stesso modo"),
     (r"LINK", "assistenza dentro Jack (Impostazioni › Assistenza)"),
@@ -159,6 +174,9 @@ def _pagina_legale(nome: str) -> HTMLResponse:
             corpo = frase.sub(nuova, corpo)
     corpo = (corpo.replace("{{TITOLARE_DATI}}", _dati_titolare()).replace("{{TITOLARE}}", titolare)
              .replace("{{DATA}}", _DATA_LEGALE).replace("{{SITO}}", html.escape(config.SITE_URL)))
+    con_mistral = bool(config.MISTRAL_API_KEY)  # si nomina solo se c'e' davvero
+    corpo = (corpo.replace("{{MISTRAL}}", " Mistral AI (Francia)," if con_mistral else "")
+             .replace("{{MISTRAL_VOCE}}", " o Mistral AI" if con_mistral else ""))
     if nome == "vendita":
         for segno, valore in _sostituzioni_vendita().items():
             corpo = corpo.replace(segno, valore)
@@ -179,7 +197,9 @@ def _pagina_legale(nome: str) -> HTMLResponse:
                  .replace("{{PLUS_TEAM}}", pagamenti._numero(crediti.CREDITI["plus_team"]["settimana"]))
                  .replace("{{LIMITE_PREDEFINITO}}", "un quarto"))
     pagina = (STATIC / "legale" / "pagina.html").read_text(encoding="utf-8")
-    pagina = (pagina.replace("{{TITOLO}}", _PAGINE_LEGALI[nome]).replace("{{CORPO}}", corpo)
+    base = html.escape(config.SITE_URL.rstrip("/"))
+    pagina = (pagina.replace("{{DESCRIZIONE}}", _DESCRIZIONI[nome]).replace("{{CANONICO}}", base + _INDIRIZZI[nome]).replace("{{BASE}}", base)
+              .replace("{{TITOLO}}", _PAGINE_LEGALI[nome]).replace("{{CORPO}}", corpo)
               .replace("{{ATTUALE_PRIVACY}}", 'aria-current="page"' if nome == "privacy" else "")
               .replace("{{ATTUALE_TERMINI}}", 'aria-current="page"' if nome == "termini" else "")
               .replace("{{ATTUALE_VENDITA}}", 'aria-current="page"' if nome == "vendita" else "")

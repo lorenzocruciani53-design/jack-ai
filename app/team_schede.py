@@ -22,6 +22,8 @@ from datetime import date, datetime, timedelta, timezone
 from itertools import islice
 
 from . import argini, media, team, team_catalogo, ufficio
+from .lingue import di as lingua_di
+from .lingue import tr
 
 MAX_RIGHE = 10000
 MAX_CELLE = 3_000_000    # celle e a capo di un CSV da importare: oltre, solo per leggerlo ci vorrebbero minuti
@@ -479,9 +481,10 @@ def avvisa_scadenze(t: dict) -> int:
             if not nuove:
                 continue
             primo = nuove[0]
-            testo = (f"{primo['testo']}: {primo['titolo']}" + (" (oggi)" if primo["mancano"] == 0 else f" (tra {primo['mancano']} giorni)")
-                     + (f" e altre {len(nuove) - 1}" if len(nuove) > 1 else ""))
-            push.manda(u, "Scadenze del Team", testo[:180], url=f"/team#modulo/{primo['modulo']}")
+            l = lingua_di(u)
+            quando = tr(l, "oggi") if primo["mancano"] == 0 else tr(l, "domani") if primo["mancano"] == 1 else tr(l, "tra {} giorni", primo["mancano"])
+            testo = f"{tr(l, primo['testo'])}: {primo['titolo']} ({quando})" + (f" +{len(nuove) - 1}" if len(nuove) > 1 else "")
+            push.manda(u, tr(l, "Scadenze del Team"), testo[:180], url=f"/team#modulo/{primo['modulo']}")
             avvisati += 1
         except Exception as exc:  # noqa: BLE001 - una persona senza notifiche non ferma le altre
             print(f"[team_schede] scadenze: {exc}")
@@ -560,7 +563,7 @@ def _semplice(s: str) -> str:
 
 SINONIMI = {"telefono": ["tel", "cellulare", "cell", "telefono", "phone", "mobile"],
             "email": ["mail", "email", "posta", "e-mail"], "piva": ["piva", "partitaiva", "vat"],
-            "cf": ["codicefiscale", "cf", "codfisc"], "indirizzo": ["indirizzo", "via", "address", "sede"],
+            "cf": ["codicefiscale", "cf", "codfisc"], "paese": ["paese", "nazione", "country"], "indirizzo": ["indirizzo", "via", "address", "sede"],
             "nome": ["nome", "ragionesociale", "cliente", "denominazione", "nominativo", "name"],
             "descrizione": ["descrizione", "articolo", "prodotto", "desc"], "quantita": ["quantita", "qta", "qt", "pezzi", "giacenza"],
             "codice": ["codice", "cod", "sku", "articolo"], "note": ["note", "annotazioni", "commenti"],

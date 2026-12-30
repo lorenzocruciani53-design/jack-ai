@@ -557,7 +557,9 @@ def prenota_messaggio(username: str, tipo: str = "chat", quanti: int = 1, regalo
 
     def conta(dati: dict) -> None:
         s = _stato(dati, piano)
-        dopo["abbonamento"] = piani.abbonamento_da_controllare(dati.get("_abbonamento"), _ora())
+        ab = dati.get("_abbonamento") or {}
+        # Anche quando un cambio di piano aspetta la banca (pagamenti._finisci_salita): se l'avviso di Stripe si perde, si chiede a lui.
+        dopo["abbonamento"] = piani.abbonamento_da_controllare(ab, _ora()) or bool(ab.get("sale")) and _ora() - float(ab.get("controllato") or 0) > 3600
         for vecchio in ("presi_dagli_extra", "semplici", "ultimo_semplice", "avviso_semplici"):
             s.pop(vecchio, None)  # non servono piu' (23/12/2026)
         fermo = _fermo(s, piano)
@@ -663,7 +665,9 @@ def _chi(username: str) -> dict | None:
            "forti": s.get("forti") or [0, 0],
            "disponibili": _disponibili_piano(conti, piano), "in_fondo": _in_fondo(conti, piano, TIPO.get()), "fermo": _fermo(s, piano),
            # Prova, regalo per un invito o piano assegnato: si', ma senza finire il tetto di chi paga (provider_claude)
-           "non_pagante": piano != "gratis" and not piani.piano_abbonamento(dati.get("_abbonamento")) and not dati.get("_team")}
+           # Anche chi si e' abbonato durante la prova: finche' dura non ha ancora pagato niente.
+           "non_pagante": piano != "gratis" and not dati.get("_team") and (not piani.piano_abbonamento(dati.get("_abbonamento"))
+                                                                          or dati["_abbonamento"].get("stato") == "trialing")}
     if tid:  # Jack solo grazie al Team: il ragionamento profondo si scala anche dal monte del Team
         chi["team"] = tid
         chi["team_rimasti"] = team_pagamenti.rimasti(tid, username)

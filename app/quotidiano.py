@@ -23,6 +23,7 @@ from datetime import date, datetime, timedelta
 from urllib.parse import quote
 
 from . import media, promemoria, registro
+from .lingue import di, tr
 
 _serratura = threading.Lock()
 MAX_COSE = 2000
@@ -268,12 +269,14 @@ def resoconto_spese(username: str, oggi: date | None = None) -> str:
     euro = lambda x: f"{x:,.2f} €".replace(",", "X").replace(".", ",").replace("X", ".").replace(",00 €", " €")
     totale = sum(attuale.values())
     usati = [m for m in precedenti if m in per_mese]
-    righe = [f"A {nomi[fine.month - 1]} hai speso {euro(totale)}."]
+    l = di(username)
+    righe = [f"A {nomi[fine.month - 1]} hai speso {euro(totale)}." if l == "it" else tr(l, "Il mese scorso hai speso {}.", euro(totale))]
     if usati:
         media_tot = sum(sum(per_mese[m].values()) for m in usati) / len(usati)
         diff = totale - media_tot
         if abs(diff) >= max(10, media_tot * 0.05):
-            righe[0] += f" {'Più' if diff > 0 else 'Meno'} del solito: {euro(abs(diff))} {'in più' if diff > 0 else 'in meno'} rispetto alla media dei mesi prima."
+            righe[0] += " " + (tr(l, "Più del solito: {} in più rispetto alla media dei mesi prima.", euro(diff)) if diff > 0
+                               else tr(l, "Meno del solito: {} in meno rispetto alla media dei mesi prima.", euro(-diff)))
     righe.append("")
     for cat, val in sorted(attuale.items(), key=lambda x: -x[1])[:10]:
         riga = f"- {cat}: {euro(val)}"
@@ -281,7 +284,7 @@ def resoconto_spese(username: str, oggi: date | None = None) -> str:
             media_cat = sum(per_mese[m].get(cat, 0) for m in usati) / len(usati)
             diff = val - media_cat
             if media_cat and abs(diff) >= max(15, media_cat * 0.25):
-                riga += f" ({euro(abs(diff))} {'in più' if diff > 0 else 'in meno'} del solito)"
+                riga += " (" + (tr(l, "{} in più del solito", euro(diff)) if diff > 0 else tr(l, "{} in meno del solito", euro(-diff))) + ")"
         righe.append(riga)
     return "\n".join(righe)
 
@@ -398,25 +401,26 @@ def promemoria_speciale(p: dict) -> dict | None:
     (ma segnarlo fatto), None se e' un promemoria come gli altri."""
     testo = p["testo"].removeprefix(promemoria._PREFISSI.get(promemoria.ripetizione(p), ""))
     user = p["username"]
+    l = di(user)
     if testo == TESTO_RIPASSO:
         n = len(da_ripassare(user))
         if not n:
             return {}
-        return {"titolo": "📚 Ripasso", "corpo": f"{n} {'scheda' if n == 1 else 'schede'} da ripassare: scrivimi «interrogami».",
+        return {"titolo": "📚 " + tr(l, "Ripasso"), "corpo": tr(l, "Hai una scheda da ripassare.") if n == 1 else tr(l, "Hai {} schede da ripassare.", n),
                 # Un codice fisso, non una frase libera: la pagina manda da sola solo le frasi del suo elenco
                 # (static/quotidiano.js), cosi' un link costruito da altri non puo' far scrivere a Jack cio' che vuole.
                 "url": "/chat?scrivi=" + quote(CODICE_INTERROGAMI)}
     if testo == TESTO_DIARIO:
         if scritto_oggi(user):
             return {}
-        return {"titolo": "📔 Diario", "corpo": "Com'è andata oggi? Raccontamelo in 30 secondi.", "url": "/chat?voce=diario"}
+        return {"titolo": "📔 " + tr(l, "Diario"), "corpo": tr(l, "Com'è andata oggi? Raccontamelo in 30 secondi."), "url": "/chat?voce=diario"}
     if testo == TESTO_RESOCONTO:
         corpo = resoconto_spese(user)
         if not corpo:
             return {}
-        return {"titolo": "📊 Le spese del mese", "corpo": corpo.split("\n")[0], "url": "/chat", "chat": corpo}
+        return {"titolo": "📊 " + tr(l, "Le spese del mese"), "corpo": corpo.split("\n")[0], "url": "/chat", "chat": corpo}
     if testo.startswith(PREFISSO_CHIAMATA):
-        return {"titolo": "📞 Jack ti chiama", "corpo": testo.removeprefix(PREFISSO_CHIAMATA), "url": "/chat",
+        return {"titolo": "📞 " + tr(l, "Jack ti chiama"), "corpo": testo.removeprefix(PREFISSO_CHIAMATA), "url": "/chat",
                 "extra": {"chiamata": True, "codice": str(p.get("id") or "")}}
     return None
 

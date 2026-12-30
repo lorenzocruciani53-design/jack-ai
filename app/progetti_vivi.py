@@ -214,8 +214,13 @@ def testo_di(f: dict) -> str:
 
 # ------------------------------------------------------------------ la memoria del progetto
 
+class MemoriaPiena(ValueError):
+    pass
+
+
 def ricorda(pid: str, testi: list[str], da: str) -> None:
-    """da: «tu» (scritto dalla persona) o «chat» (l'ha detto in una chat del progetto)."""
+    """da: «tu» (scritto dalla persona) o «chat» (l'ha detto in una chat del progetto). MemoriaPiena se sono tutte cose scritte da lei:
+    prima spariva la piu' vecchia senza dirlo."""
     puliti = [" ".join(str(t).split())[:RICORDO] for t in testi]
 
     def dentro(dati: dict) -> None:
@@ -226,6 +231,8 @@ def ricorda(pid: str, testi: list[str], da: str) -> None:
             if t and (da == "tu" or k not in visti) and k not in {_chiave(m["testo"]) for m in ci_sono}:
                 visti.add(k)
                 ci_sono.append({"id": secrets.token_hex(4), "testo": t, "da": da, "t": int(time.time())})
+        if da == "tu" and sum(m["da"] == "tu" for m in ci_sono) > RICORDI:
+            raise MemoriaPiena
         if len(ci_sono) > RICORDI:  # prima se ne vanno quelli presi dalle chat, dal piu' vecchio
             for m in sorted((m for m in ci_sono if m["da"] != "tu"), key=lambda m: m["t"])[:len(ci_sono) - RICORDI]:
                 ci_sono.remove(m)

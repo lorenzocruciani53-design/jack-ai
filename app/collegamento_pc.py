@@ -51,6 +51,9 @@ RITORNO_AVVIO = 90
 _AVVIO = time.monotonic()
 _SENZA_AVVISO = {"info", "schema", "ferma_comandi", "schermo_finestra", "schermo_fine", "schermo_ferma", "schermo_veloce",
                  "schermo_qualita", "schermo_guardami_fine", "schermo_chiede", "schermo_chiede_via", "schermo_vivo", "attivita_leggi", "attivita_elenco"}  # domande che Jack fa da solo, non richieste di chi usa Jack
+# Queste le fa la pagina da se' (il pannello aperto, l'anteprima, lo schermo che si aggiorna) o il server («Butta via», che ci riprova lui):
+# il PC che sta rientrando lo si aspetta, ma se e' spento non c'e' niente da riprovare in chat, e l'avviso all'accensione era falso.
+_DELLA_PAGINA = {"modifiche", "voci", "grezzo", "schermo_diretta", "copia_butta"}
 _USCITI: dict[tuple[str, str], float] = {}
 ATTESA_CONSENSO = 600  # secondi per il pulsante «Esegui» in chat: dal 23/12 chi non ce l'ha davanti riceve una notifica (attese.py)
 
@@ -373,6 +376,7 @@ def rinomina(utente: str, pc_id: str, nome: str) -> str:
     return nome
 
 
+ATTESA_ADDIO = 5  # secondi per dire «scollega» o «ferma» a un PC: se la rete e' caduta non lo si aspetta di piu'
 MAX_GIRI = 200  # PC di cui si ricorda il giro (uno per ogni computer scollegato per sempre almeno una volta)
 
 
@@ -386,11 +390,12 @@ async def dimentica(utente: str, pc_id: str) -> None:
     avvisato = False
     if agente:
         _lascia_perdere(agente, f"{agente.nome} e' stato scollegato.")
-        try:
-            await agente.manda({"tipo": "scollega"})
-            avvisato = True
-        except Exception:
-            pass
+        togli(agente)  # da subito: finche' il suo filo restava aperto Jack ci poteva ancora lavorare
+        _USCITI.pop((utente, pc_id), None)  # non sta rientrando
+        avvisato = True
+        with contextlib.suppress(Exception):
+            await asyncio.wait_for(agente.manda({"tipo": "scollega"}), ATTESA_ADDIO)
+        _chiudi_intanto(agente.ws)
 
     def aggiorna(dati: dict) -> None:
         c_era = (dati.get("_pc_code") or {}).pop(pc_id, None)
@@ -694,9 +699,10 @@ def avvisa_se_sospesa(utente: str, pc_id: str, nome: str) -> bool:
     if not trovata.get("si"):
         return False
     from . import push
+    from .lingue import di, tr
     with contextlib.suppress(Exception):
-        push.manda(utente, f"{nome} è acceso", "Prima era spento quando gli hai chiesto qualcosa: torna in chat e "
-                   "scrivi «riprova».", "/chat")
+        l = di(utente)
+        push.manda(utente, tr(l, "{} è acceso", nome), tr(l, "Prima era spento quando gli hai chiesto qualcosa: torna in chat e scrivi «riprova»."), "/chat")
     return True
 
 
@@ -803,24 +809,28 @@ async def chiedi(utente: str, pc_id: str, azione: str, argomenti: dict | None = 
             time.time() - _USCITI.get((utente, pc_id), 0) < RITORNO_BREVE or (voce is not None and _appena_ripartito())):
         agente = await _aspetta_ritorno(utente, pc_id, min(ATTESA_RITORNO, attesa))
     if not agente:
-        if azione in _SENZA_AVVISO:
+        if azione in _SENZA_AVVISO or azione in _DELLA_PAGINA or argomenti.get("da_se"):
             return {"ok": False, "errore": f"{nome_di(utente, pc_id)} non è collegato: deve essere acceso con Jack aperto."}
         await asyncio.to_thread(_ricorda_sospesa, utente, pc_id)
         return {"ok": False, "spento": True, "errore": f"{nome_di(utente, pc_id)} è spento (o Jack non è aperto). "
                 "Appena si accende ti mando un avviso, così riprovi."}
     futuro = asyncio.get_running_loop().create_future()
     agente.attese[rid] = futuro
-    try:
+
+    async def manda_e_aspetta() -> dict:
         await agente.manda({"tipo": "richiesta", "id": rid, "azione": azione, "argomenti": argomenti})
-        return await asyncio.wait_for(futuro, attesa)
+        return await futuro
+    try:
+        # Anche l'invio sta nel tempo: con la rete caduta a meta' non finisce, e la richiesta (e quelle in fila dietro) restava appesa.
+        return await asyncio.wait_for(manda_e_aspetta(), attesa)
     except asyncio.TimeoutError:
         return {"ok": False, "errore": f"{agente.nome} non ha risposto in tempo."}
     except asyncio.CancelledError:
         if azione in _COMANDI:
             # «Stop» in chat: prima si smetteva solo di aspettare e il comando continuava sul PC.
             with contextlib.suppress(Exception):
-                await asyncio.shield(agente.manda({"tipo": "richiesta", "id": f"{rid}-ferma", "azione": "ferma_comandi",
-                                                   "argomenti": {"segno": rid}}))
+                await asyncio.wait_for(asyncio.shield(agente.manda({"tipo": "richiesta", "id": f"{rid}-ferma", "azione": "ferma_comandi",
+                                                                    "argomenti": {"segno": rid}})), ATTESA_ADDIO)
         raise
     except ErroreCollegamento as exc:
         return {"ok": False, "errore": str(exc)}
@@ -846,6 +856,7 @@ RETE_DA_RISCRIVERE = 7 * 86400  # le schede di rete uguali a quelle salvate si r
 
 VERSIONE_AVVISI = 27       # da qui le notifiche sul Mac (desktop/avvisi_mac.py)
 ATTESA_AVVISO = 15
+PAUSA_AVVISI = 45          # non ha risposto: per un po' non lo si aspetta di nuovo. Meno di un minuto, cosi' il giro dopo dei promemoria ci riprova
 
 
 def _numero_versione(versione) -> int:
@@ -870,6 +881,9 @@ def avvisa(utente: str, pc_id: str, dati: dict) -> str:
         try:
             await agente.manda({**dati, "tipo": "avviso", "id": rid})
             return (await asyncio.wait_for(futuro, ATTESA_AVVISO)).get("ok") is True
+        except asyncio.TimeoutError:
+            agente.avvisi_dopo = time.monotonic() + PAUSA_AVVISI
+            return False
         except Exception:  # noqa: BLE001 - filo caduto o nessuna risposta
             return False
         finally:
@@ -884,6 +898,8 @@ def avvisa(utente: str, pc_id: str, dati: dict) -> str:
         _AVVISI.add(compito)
         compito.add_done_callback(_AVVISI.discard)
         return "ok"
+    if time.monotonic() < getattr(agente, "avvisi_dopo", 0):   # tre promemoria di fila su un Mac addormentato erano tre attese (30/12/2026)
+        return ""
     try:
         return "ok" if asyncio.run_coroutine_threadsafe(vai(), agente.giro).result(ATTESA_AVVISO + 5) else ""
     except Exception:  # noqa: BLE001
@@ -1100,9 +1116,11 @@ async def chiedi_accesso(utente: str, pc_id: str, azione: str, argomenti: dict |
     rid = f"{next(_contatore)}-{secrets.token_hex(4)}"
     futuro = asyncio.get_running_loop().create_future()
     agente.attese[rid] = futuro
-    try:
+    async def manda_e_aspetta() -> dict:
         await agente.manda({"tipo": "richiesta", "id": rid, "azione": azione, "argomenti": argomenti or {}})
-        return await asyncio.wait_for(futuro, attesa)
+        return await futuro
+    try:
+        return await asyncio.wait_for(manda_e_aspetta(), attesa)  # anche l'invio ha un tempo, come in chiedi()
     except asyncio.TimeoutError:
         return {"ok": False, "errore": f"{nome} non ha risposto in tempo."}
     except ErroreCollegamento as exc:
@@ -1486,9 +1504,23 @@ async def domanda_sullo_schermo(utente: str, domanda: dict, risposto, di: str = 
         raise
 
 
+MAX_DECISI = 500
+_DECISI: dict[str, tuple[str, str]] = {}  # gli ultimi permessi decisi: id -> (utente, scelta)
+
+
 def rispondi_consenso(utente: str, cid: str, scelta: str) -> bool:
     voce = _CONSENSI.get(cid)
     if not voce or voce[0] != utente or voce[1].done():
         return False
-    voce[1].set_result(scelta if scelta in ("si", "sempre") else "no")
+    scelta = scelta if scelta in ("si", "sempre") else "no"
+    voce[1].set_result(scelta)
+    _DECISI[cid] = (utente, scelta)
+    while len(_DECISI) > MAX_DECISI:
+        _DECISI.pop(next(iter(_DECISI)))
     return True
+
+
+def gia_deciso(utente: str, cid: str) -> str:
+    """Che cosa ha gia' risposto da un altro dispositivo («si», «sempre», «no»), o "" se la richiesta e' scaduta davvero."""
+    di, scelta = _DECISI.get(cid) or ("", "")
+    return scelta if di == utente else ""

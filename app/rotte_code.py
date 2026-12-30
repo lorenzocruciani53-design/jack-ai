@@ -13,11 +13,11 @@ import sys
 import time
 from fastapi import APIRouter, BackgroundTasks, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from urllib.parse import quote
 from starlette.concurrency import run_in_threadpool
 
-from . import agente_pc, argini, auth, codice, collegamento_pc, config, diretta, insieme, piani, preferenze, push, regole_pagine, sono_io, storage, veglia
+from . import agente_pc, argini, auth, codice, collegamento_pc, config, diretta, insieme, lingue, piani, preferenze, push, regole_pagine, sono_io, storage, veglia
 from .rotte_conversazioni import _ERRORE_PIN, _bloccata_e_chiusa, _e_codice, _nome_leggibile, _segna_codice
 from .web_comune import _corpo_json, _indirizzo_client, _require_user, pagina_che_non_ce
 
@@ -102,7 +102,7 @@ def _utente_code(request: Request) -> tuple[str | None, JSONResponse | None]:
     if not user:
         return None, JSONResponse({"error": "non autenticato"}, status_code=401)
     if not piani.ammette(user, "jack_code"):
-        return None, JSONResponse({"error": piani.messaggio_blocco("jack_code"), "piano_richiesto": "plus"},
+        return None, JSONResponse({"error": piani.messaggio_blocco("jack_code", user), "piano_richiesto": "plus"},
                                   status_code=402)
     return user, None
 
@@ -190,7 +190,8 @@ async def api_code_pc_proposta(request: Request, dopo: BackgroundTasks):
         return JSONResponse({"error": "PC non riconosciuto."}, status_code=400)
     stato, nuova = await asyncio.to_thread(collegamento_pc.proponi, user, pc_id, sistema, host)
     if nuova:  # una notifica sola, la prima volta
-        dopo.add_task(push.manda, user, "Jack", "Hai aperto Jack su un computer. Avviare la connessione?", "/code")
+        l = await asyncio.to_thread(lingue.di, user)  # noqa: E741
+        dopo.add_task(push.manda, user, "Jack", lingue.tr(l, "Hai aperto Jack su un computer. Avviare la connessione?"), "/code")
     return {"stato": stato, "pc_id": pc_id}
 
 
@@ -438,7 +439,7 @@ async def api_code_applica(request: Request):
     return {**dati, "progetto": casa}
 
 
-def _applica_online(user: str, pid: str, voce: dict, guarda: bool, forza: bool) -> dict:
+def _applica_online(user: str, pid: str, voce: dict, guarda: bool, forza: bool) -> dict | JSONResponse:
     da = voce.get("origine") or ""
     if da and not storage.ottieni_progetto(user, da):
         da = ""
@@ -458,11 +459,24 @@ def _applica_online(user: str, pid: str, voce: dict, guarda: bool, forza: bool) 
     esito = {"nuovi": nuovi, "cambiati": cambiati, "tolti": tolti, "conflitti": conflitti}
     if guarda or (conflitti and not forza):
         return {"applicato": False, **esito}
-    for p in nuovi + cambiati:
-        codice.scrivi(user, da, p, qui[p])
-    for p in tolti:
-        if p in la:
-            codice.elimina(user, da, p)
+    # Si guarda prima se ci sta tutto: fermarsi a meta' lascerebbe il progetto vero rotto.
+    l = lingue.di(user)  # noqa: E741
+    peso = lambda t: len((t or "").encode("utf-8"))  # noqa: E731
+    dopo = {p: t for p, t in la.items() if p not in tolti} | {p: qui[p] for p in nuovi + cambiati}
+    if len(dopo) > codice.MAX_FILE:
+        return JSONResponse({"error": lingue.tr(l, "Il progetto avrebbe più di {} file: eliminane qualcuno.", codice.MAX_FILE)}, status_code=400)
+    if sum(map(peso, dopo.values())) > codice.MAX_BYTE_PROGETTO:
+        return JSONResponse({"error": lingue.tr(l, "Il progetto supererebbe {} MB.", codice.MAX_BYTE_PROGETTO // 1_000_000)}, status_code=400)
+    if cartella := next((c.as_posix() for p in dopo for c in PurePosixPath(p).parents if c.as_posix() in dopo), ""):
+        return JSONResponse({"error": lingue.tr(l, "{} è già una cartella.", cartella)}, status_code=400)
+    try:
+        for p in tolti:   # prima questi: «src» puo' essere diventato una cartella
+            if p in la:
+                codice.elimina(user, da, p)
+        for p in sorted(nuovi + cambiati, key=lambda p: peso(qui[p]) - peso(la.get(p))):   # chi si accorcia per primo: mai oltre il massimo nemmeno in mezzo
+            codice.scrivi(user, da, p, qui[p])
+    except codice.ErroreCodice as exc:   # il progetto e' cambiato in questo istante
+        return _errore_codice(exc)
     _via_il_progetto(user, pid)
     return {"applicato": True, **esito, "progetto": da}
 
@@ -479,17 +493,26 @@ def _luogo_di(user: str, body: dict) -> tuple[str, dict] | JSONResponse:
     return pid, luogo
 
 
+async def _luogo_aperto(request: Request, user: str, body: dict) -> tuple[str, dict] | JSONResponse:
+    """Come _luogo_di, ma il PIN del progetto vale anche per i file sul PC, come per quelli su Jack (_progetto_codice)."""
+    trovato = _luogo_di(user, body)
+    if isinstance(trovato, tuple) and not auth.pin_sbloccato(request, user) and (
+            await asyncio.to_thread(storage.ottieni_progetto, user, trovato[0]) or {}).get("locked"):
+        return JSONResponse(_ERRORE_PIN, status_code=423)
+    return trovato
+
+
 @router.post("/api/code/anteprima")
 async def api_code_anteprima(request: Request):
     """Indirizzo dell'anteprima dei siti di una sessione e le pagine HTML della cartella."""
     user, errore = _utente_code(request)
     if errore:
         return errore
-    trovato = _luogo_di(user, await _corpo_json(request))
+    trovato = await _luogo_aperto(request, user, await _corpo_json(request))
     if isinstance(trovato, JSONResponse):
         return trovato
     pid, luogo = trovato
-    esito = await collegamento_pc.chiedi(user, luogo["pc"], "cerca_file", {"cartella": luogo["cartella"], "nome": "*.html"}, attesa=20)
+    esito = await collegamento_pc.chiedi(user, luogo["pc"], "cerca_file", {"cartella": luogo["cartella"], "nome": "*.html", "da_se": True}, attesa=20)
     pagine = []
     if esito.get("ok"):
         pagine = [r.strip() for r in str(esito.get("testo") or "").splitlines()
@@ -689,7 +712,9 @@ async def code_anteprima_file(gettone: str, request: Request, percorso: str = ""
     user, pid = trovato
     # Aperta da chi non e' entrato come il suo padrone (il link passato a qualcuno, o il browser del telefono fuori
     # dall'app): con la barra di Jack, come le app online. Il suo progetto resta libero di collegarsi dove gli serve.
-    indirizzo = quote(request.url.path) + (f"?{request.url.query}" if request.url.query else "")
+    # scope, non url.path: quello si ferma al «#» o al «?» di un nome come «lista #1.html».
+    domanda = request.scope["query_string"].decode("latin-1")
+    indirizzo = quote(request.scope["path"]) + (f"?{domanda}" if domanda else "")
     if _da_sola(request) and await asyncio.to_thread(_require_user, request) != user:
         return _cornice(request, "Anteprima di un progetto", indirizzo, "un'anteprima", indirizzo)
     luogo = collegamento_pc.luogo(user, pid)
@@ -715,7 +740,7 @@ async def api_code_modifiche(request: Request):
     if errore:
         return errore
     body = await _corpo_json(request)
-    trovato = _luogo_di(user, body)
+    trovato = await _luogo_aperto(request, user, body)
     if isinstance(trovato, JSONResponse):
         return trovato
     _, luogo = trovato
@@ -758,7 +783,8 @@ async def api_code_consenso(request: Request):
         if no := await _se_non_e_lui(pc):
             return no
     ok = collegamento_pc.rispondi_consenso(user, cid, str(body.get("scelta") or "no"))
-    return {"ok": ok}
+    gia = "" if ok else collegamento_pc.gia_deciso(user, cid)
+    return {"ok": ok, **({"gia": gia} if gia else {})}
 
 
 @router.post("/api/code/accesso-pc")
@@ -947,7 +973,7 @@ async def api_code_editor(request: Request):
     if errore:
         return errore
     body = await _corpo_json(request)
-    trovato = _luogo_di(user, body)
+    trovato = await _luogo_aperto(request, user, body)
     if isinstance(trovato, JSONResponse):
         return trovato
     pid, luogo = trovato
@@ -1030,7 +1056,7 @@ async def _filo_accesso(ws: WebSocket, ciao: dict, filo: argini.Filo) -> None:
                                        "più valido: riaccendilo dal menu di Jack vicino all'orologio."}))
         return
     if not piani.ammette(utente, "jack_code"):
-        await ws.send_text(json.dumps({"ok": False, "definitivo": True, "errore": piani.messaggio_blocco("jack_code")}))
+        await ws.send_text(json.dumps({"ok": False, "definitivo": True, "errore": piani.messaggio_blocco("jack_code", utente)}))
         return
     if not filo.conosciuto(utente, largo=False):  # risponde solo con poche righe
         await ws.send_text(json.dumps({"ok": False, "errore": _TROPPI_FILI}))
@@ -1084,7 +1110,7 @@ async def ws_pc(ws: WebSocket):
                                            "valido: collega di nuovo il PC da Jack Code."}))
             return
         if not piani.ammette(utente, "jack_code"):
-            await ws.send_text(json.dumps({"ok": False, "definitivo": True, "errore": piani.messaggio_blocco("jack_code")}))
+            await ws.send_text(json.dumps({"ok": False, "definitivo": True, "errore": piani.messaggio_blocco("jack_code", utente)}))
             return
         if not pc_buono:
             await ws.send_text(json.dumps({"ok": False, "definitivo": True, "errore": "PC non riconosciuto."}))
@@ -1152,7 +1178,7 @@ def _progetto_codice(request: Request, pid: str) -> tuple[str | None, JSONRespon
     if not user:
         return None, JSONResponse({"error": "non autenticato"}, status_code=401)
     if not piani.ammette(user, "jack_code"):
-        return None, JSONResponse({"error": piani.messaggio_blocco("jack_code"), "piano_richiesto": "plus"},
+        return None, JSONResponse({"error": piani.messaggio_blocco("jack_code", user), "piano_richiesto": "plus"},
                                   status_code=402)
     p = storage.ottieni_progetto(user, pid)
     if not p or not _e_codice(user, p):

@@ -198,6 +198,8 @@ for t, v in (("Dal gestionale esporta l'elenco delle fatture e salvalo sul deskt
              ("scarica il pdf nei download e poi mettilo sul desktop", ""), ("Crea sul desktop una cartella «Fatture» e mettici le fatture", ""),
              ("mi prepari una tabella Excel, sul desktop, con un liceo per riga e di ognuno il paese", "Desktop"), ("Prepara una lettera di disdetta sul desktop", "Desktop"), ("make me a spreadsheet, on the desktop, with one row per school", "Desktop"),
              ("Vorrei un documento Word nei Documenti con la ricetta", "Documenti"), ("Scrivimi un elenco dei file sul desktop", ""), ("Scrivimi che cosa c'è sul desktop", ""), ("Scrivi una lettera sulla musica", ""), ("Prepara un file con le foto sul desktop", ""),
+             ("Preparami sul desktop un Word con la ricetta", "Desktop"), ("Scrivimi nei documenti una lettera per il condominio", "Documenti"), ("Non prepararmi sul desktop un Word, mettilo altrove", ""),
+             ("Vorrei sul desktop lo sfondo nero", ""),
              ("vorrei il documento nei download aperto in Word", ""), ("Non voglio un file sul desktop", "")):
     ver(lavoro_pc.cartella_chiesta(t) == v, f"dove salvare: {v or 'non detto'} — {t}", lavoro_pc.cartella_chiesta(t))
 # «me lo lascia sul desktop?»: il foglio delle piante, giusto, era finito nei Documenti (AI vera, 27/12/2026)

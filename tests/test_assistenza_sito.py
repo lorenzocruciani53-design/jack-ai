@@ -3,7 +3,7 @@ import os; os.environ.update(SUPABASE_URL="", SUPABASE_KEY="", DATI_LOCALI="", S
                              GOOGLE_CLIENT_ID="", GOOGLE_CLIENT_SECRET="", APPLE_CLIENT_ID="", SECRET_KEY="k",
                              OPENROUTER_API_KEY="", BREVO_API_KEY="", SMTP_HOST="", RESEND_API_KEY="", STRIPE_SECRET_KEY="",
                              SUPPORTO_EMAIL="", SEGNALAZIONI_EMAIL="")  # Niente servizi e dati veri
-import pathlib, re, sys, warnings
+import json, pathlib, re, sys, warnings
 RADICE = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(RADICE))
 warnings.filterwarnings("ignore")
@@ -90,6 +90,17 @@ sentinella.riepilogo = lambda: {"controlli": [{"tipo": "ai", "livello": "rosso",
 r = c.get("/stato")
 ver("Jack ha un problema." in r.text and r.text.count("Ha un problema") == 1 and "SEGRETO" not in r.text, "stato: dice cosa non va, senza dettagli interni")
 sentinella.riepilogo = vero
+ver("/static/lingua.js" in r.text, "stato: si legge anche nelle altre lingue")
+frasi = set(json.loads((RADICE / "static/lingue/_frasi.json").read_text(encoding="utf-8")))
+ver({"Funziona", "Ha un problema", "Jack funziona.", "Jack ha un problema.", "Email e codici", "Ci sei quasi"} <= frasi, "stato e pagine piccole: le frasi sono tra quelle da tradurre")
+
+# --- Gli indirizzi corti e il contatto di chi trova un problema di sicurezza
+for corto, pagina in (("/piani", "/scopri/piani"), ("/prezzi", "/scopri/piani"), ("/contatti", "/scopri/aiuto?assistenza=1"), ("/sicurezza", "/scopri/sicurezza")):
+    r = c.get(corto, follow_redirects=False)
+    ver(r.status_code == 302 and r.headers["location"] == pagina and c.get(pagina).status_code == 200, f"{corto} porta a {pagina}", r.headers.get("location"))
+r = c.get("/.well-known/security.txt")
+ver(r.status_code == 200 and "Contact: " in r.text and "Expires: 20" in r.text and "assistenza=1" in r.text, "security.txt dice dove scrivere", r.text)
+ver("anche senza un account" in c.get("/note-legali").text and "serve un account" not in c.get("/note-legali").text, "note legali: si scrive anche senza account")
 
 # --- La pagina Aiuto e la chat
 t = c.get("/scopri/aiuto").text

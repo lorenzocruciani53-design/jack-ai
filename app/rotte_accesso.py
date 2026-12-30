@@ -51,7 +51,7 @@ _REGISTRAZIONI = tentativi.Registro("registrazioni", tenuta=3600)
 ISCRIZIONI_PER_RETE = 5  # in un'ora dalla stessa rete
 INVITATI_PER_RETE = 40   # ...e oltre quelle, chi e' stato invitato in un Team (vedi _invitato_in_un_team)
 _ULTIMO_INVIO: dict[str, float] = {}  # email -> ultimo link mandato (uno al minuto)
-_MODI_ACCESSO = ("accedi", "registrati", "codice", "riserva", "inviata", "confermare", "sei-tu", "sei-tu-cambio", "sei-tu-pc", "sei-tu-pc-si", "sei-tu-pc-no",
+_MODI_ACCESSO = ("accedi", "registrati", "codice", "riserva", "inviata", "inviata-password", "confermare", "sei-tu", "sei-tu-cambio", "sei-tu-pc", "sei-tu-pc-si", "sei-tu-pc-no",
                  "dimenticata", "nuova-password", "in-lista")
 
 
@@ -170,14 +170,23 @@ def _da_un_altro_sito(request: Request) -> bool:
     return request.headers.get("sec-fetch-site", "") == "cross-site"
 
 
-def _segna_da_configurare(username: str, request: Request | None = None) -> None:
-    """Account appena nato: alla prima apertura parte la configurazione guidata. Si segna anche
-    quando ha accettato termini e informativa (alla registrazione), con la versione dei testi,
-    e chi l'ha invitato (se e' arrivato col link di un amico)."""
-    invito = request.cookies.get(inviti.COOKIE) if request else None
+def _segna_invito(username: str, request: Request) -> None:
+    """Arrivato col link di un amico: si ricorda chi l'ha invitato. Solo a iscrizione riuscita (con l'email partita): l'amico ne vede il conto."""
+    invito = request.cookies.get(inviti.COOKIE)
     if invito:
         with contextlib.suppress(Exception):
             inviti.segna_invitato(username, invito)
+
+
+def _annulla_iscrizione(username: str) -> None:
+    """L'email per confermare non e' partita: dell'account appena nato non resta niente, nemmeno la riga con i dispositivi e l'ora."""
+    users.elimina_utente(username)
+    preferenze.elimina_tutto(username)
+
+
+def _segna_da_configurare(username: str, request: Request | None = None) -> None:
+    """Account appena nato: alla prima apertura parte la configurazione guidata. Si segna anche
+    quando ha accettato termini e informativa (alla registrazione), con la versione dei testi."""
     da = dispositivi.nome_da_user_agent(request.headers.get("user-agent", "")) if request else ""
 
     def segna(d: dict) -> None:
@@ -187,22 +196,47 @@ def _segna_da_configurare(username: str, request: Request | None = None) -> None
     preferenze.aggiorna_interni(username, segna)
 
 
+async def _manda_o_rimetti(username: str, prima: dict, token: str, invio, segno: str) -> None:
+    """Manda l'email con un link nuovo. Se non parte torna a valere quello di prima (la persona ha solo lui) e si puo' riprovare subito.
+    Se non si sa (il servizio non ha risposto in tempo) resta il nuovo: puo' essere arrivato."""
+    try:
+        await invio
+    except email_sender.EmailError as exc:
+        if not getattr(exc, "forse", False):
+            _ULTIMO_INVIO.pop(segno, None)
+            with contextlib.suppress(Exception):
+                await asyncio.to_thread(users.rimetti_link, username, prima, token)
+        raise
+
+
 async def _manda_conferma(request: Request, username: str, email: str, cambio: bool = False) -> None:
-    """Crea il link e lo manda. Solleva email_sender.EmailError se l'email non parte (TroppeEmail se per adesso basta: il link di prima
-    vale ancora)."""
+    """Crea il link e lo manda. Solleva email_sender.EmailError se l'email non parte: il link di prima vale ancora."""
     with email_limiti.posto("codice" if cambio else "iscrizione", email, username if cambio else _indirizzo_client(request)):
+        prima = await asyncio.to_thread(users.link_di, username, *users.LINK_CONFERMA)
         token = await asyncio.to_thread(users.nuova_conferma, username, email if cambio else None)
         link = f"{accesso_esterno.indirizzo_base(request)}/conferma/{token}"
         _ULTIMO_INVIO[email.lower()] = time.time()
-        await email_sender.invia_email_conferma(email, link, cambio=cambio)
+        await _manda_o_rimetti(username, prima, token, email_sender.invia_email_conferma(email, link, cambio=cambio), email.lower())
 
 
 async def _manda_link_password(request: Request, username: str, email: str) -> None:
-    """Il link «scegli la password». Solleva email_sender.EmailError come _manda_conferma."""
+    """Il link «scegli la password». Solleva email_sender.EmailError come _manda_conferma. A chi non ha mai confermato l'email non si
+    parla di una password da reimpostare: lo stesso link conferma l'email e finisce l'iscrizione."""
     with email_limiti.posto("password", email, _indirizzo_client(request), suo=sono_io.noto(request, username)):
         _ULTIMO_INVIO["reset:" + email.lower()] = time.time()
+        prima = await asyncio.to_thread(users.link_di, username, *users.LINK_PASSWORD)
+        confermata = await asyncio.to_thread(_confermata, username)
         token = await asyncio.to_thread(users.genera_reset, username)
-        await email_sender.invia_email_reset(email, f"{accesso_esterno.indirizzo_base(request)}/reset-password/{token}")
+        link = f"{accesso_esterno.indirizzo_base(request)}/reset-password/{token}"
+        if confermata:
+            invio = email_sender.invia_email_reset(email, link)
+        else:
+            invio = email_sender.invia_avviso(
+                email, "Conferma la tua email e scegli la password", "Manca solo un passo",
+                "Con questo link confermi che l'email è tua e scegli la password per entrare in Jack. Vale un'ora.",
+                link=link, testo_link="Scegli la password",
+                nota="Se non hai creato tu l'account, ignora questo messaggio: senza conferma non si attiva.")
+        await _manda_o_rimetti(username, prima, token, invio, "reset:" + email.lower())
 
 
 @router.get("/", response_class=HTMLResponse)
@@ -314,11 +348,14 @@ async def _login(request: Request, username: str, password: str):
         auth.azzera_fallimenti(ip, username)
     if not confermata:
         # Password giusta ma email mai confermata: niente accesso, solo il link (nuovo se serve).
-        email = profilo.get("email") or ""
+        email, errore = profilo.get("email") or "", ""
         if email and time.time() - _ULTIMO_INVIO.get(email.lower(), 0) > 60:
-            with contextlib.suppress(email_sender.EmailError):
+            try:
                 await _manda_conferma(request, username, email)
-        return _aspetta(_pagina_accesso("confermare", email=email, stato=403), _ISCRITTO, username)
+            except email_sender.EmailError as exc:
+                print(f"[email] link di conferma non inviato: {exc}", flush=True)
+                errore = "Adesso non riusciamo a mandarti un link nuovo. Se hai già la nostra email usa quel link, se no riprova più tardi."
+        return _aspetta(_pagina_accesso("confermare", errore, email, stato=403), _ISCRITTO, username)
     nuovo = await asyncio.to_thread(sono_io.mai_visto, request, username)
     _avvisa_accesso(request, username)
     return _entra(username, nuovo=nuovo)
@@ -376,13 +413,13 @@ async def registrati(request: Request, email: str = Form(...), password: str = F
             # Registrazione rimasta a meta'. La password NON si cambia qui: chiunque conosca l'email
             # metterebbe la sua. Parte un link «scegli la password» (conferma anche l'email), uno al minuto.
             if time.time() - _ULTIMO_INVIO.get("reset:" + email.lower(), 0) < 60:
-                return _pagina_accesso("inviata", email=email)
+                return _pagina_accesso("inviata-password", email=email)
             try:
                 await _manda_link_password(request, esistente["username"], email)
             except email_sender.EmailError:
                 return _pagina_accesso("registrati", "Non riesco a mandare l'email in questo momento: riprova tra poco.",
                                        email, stato=503)
-            return _pagina_accesso("inviata", email=email)
+            return _pagina_accesso("inviata-password", email=email)
         return _pagina_accesso("accedi", "Esiste già un account con questa email: accedi.", email, stato=409)
     # Finiti i posti (posti.py) si entra in lista. Chi e' invitato in un Team entra lo stesso.
     if not invitato and not await asyncio.to_thread(posti.puo_entrare, email):
@@ -400,6 +437,7 @@ async def registrati(request: Request, email: str = Form(...), password: str = F
         except users.EmailGiaUsata:
             return _pagina_accesso("accedi", "Esiste già un account con questa email: accedi.", email, stato=409)
         await asyncio.to_thread(_segna_da_configurare, nome, request)
+        await asyncio.to_thread(_segna_invito, nome, request)
         return _entra(nome, await asyncio.to_thread(_nato_adesso, nome))
     try:
         # Il posto per l'email si prende prima di creare l'account. Gli invitati di un Team, dallo stesso ufficio, sono tanti insieme.
@@ -410,7 +448,7 @@ async def registrati(request: Request, email: str = Form(...), password: str = F
             try:
                 await _manda_conferma(request, nome, email)
             except email_sender.EmailError:
-                await asyncio.to_thread(users.elimina_utente, nome)
+                await asyncio.to_thread(_annulla_iscrizione, nome)
                 raise
     except users.EmailGiaUsata:
         return _pagina_accesso("accedi", "Esiste già un account con questa email: accedi.", email, stato=409)
@@ -419,6 +457,7 @@ async def registrati(request: Request, email: str = Form(...), password: str = F
             return _pagina_accesso("registrati", "Troppe registrazioni da questa rete: riprova tra un'ora.", email, stato=429)
         return _pagina_accesso("registrati", "Non riesco a mandare l'email in questo momento: riprova tra poco.",
                                email, stato=503)
+    await asyncio.to_thread(_segna_invito, nome, request)
     await asyncio.to_thread(posti.togli, email)
     return _aspetta(_pagina_accesso("inviata", email=email), _ISCRITTO, nome)
 
@@ -537,9 +576,12 @@ async def conferma_rimanda(request: Request, email: str = Form("")):
     email = email.strip().lower()
     utente = await asyncio.to_thread(users.trova_da_email, email) if users.email_valida(email) else None
     if utente and not users.email_confermata(utente) and time.time() - _ULTIMO_INVIO.get(email, 0) > 60:
-        with contextlib.suppress(email_sender.EmailError):
+        try:
             await _manda_conferma(request, utente["username"], email)
-    return _pagina_accesso("inviata", email=email, ok="Se l'account aspetta la conferma, ti abbiamo mandato un link nuovo.")
+        except email_sender.EmailError as exc:
+            _ULTIMO_INVIO[email] = time.time()  # qui non serve una password: un tentativo al minuto anche quando non parte
+            print(f"[email] link di conferma non inviato: {exc}", flush=True)
+    return _pagina_accesso("inviata", email=email, ok="Se l'account aspetta la conferma, il link è nella tua email. Ne puoi chiedere un altro tra un minuto.")
 
 
 # ---- Accesso con Google/Apple dall'app Android. Google non permette l'accesso dentro le app (WebView): la pagina si
@@ -671,6 +713,7 @@ async def _accesso_esterno_fine(request: Request, fornitore: str, codice: str, s
         if nuovo:
             sid_nuovo = await asyncio.to_thread(_nato_adesso, username)
             await asyncio.to_thread(_segna_da_configurare, username, request)
+            await asyncio.to_thread(_segna_invito, username, request)
         elif not await asyncio.to_thread(due_passaggi.attivo, username):  # con i due passaggi l'avviso parte dopo il codice
             _avvisa_accesso(request, username)
         impronta_app = accesso_esterno.app_dello_stato(stato)

@@ -221,9 +221,10 @@ def no_dal_piano(username: str, quante: int) -> bool:
 # ------------------------------------------------------------------ come si paga un lavoro
 
 def si_vende() -> bool:
-    """I lavori hanno un prezzo adesso? Solo coi pagamenti accesi e il cervello migliore disponibile."""
+    """I lavori hanno un prezzo adesso? Solo coi pagamenti accesi e il cervello migliore disponibile. Con la chiave di prova di Stripe
+    su Jack online no: vedrebbero tutti un prezzo che nessuno puo' pagare."""
     from . import pagamenti, provider_claude  # qui dentro: pagamenti usa crediti
-    return pagamenti.attivi() and provider_claude.acceso()
+    return pagamenti.attivi() and not pagamenti._solo_prove_per("") and provider_claude.acceso()
 
 
 def in_prova(dati: dict) -> bool:
@@ -368,7 +369,8 @@ def stato(username: str) -> dict:
     return {
         "saldo": ha, "da_parte": sum(v[0] for v in c["da_parte"].values()),
         "usato": round(100 * (1 - ha / parte)) if parte else 0,
-        "vende": prova or si_vende(), "ricariche": prova or pagamenti.attivi(), "listino": LISTINO, "pacchetti": pacchetti(),
+        "vende": prova or si_vende(), "ricariche": prova or pagamenti.si_compra(username) or bool(pagamenti.attivi() and r.get("attiva")),
+        "listino": LISTINO, "pacchetti": pacchetti(),
         "piano": piano if piano in piani.ORDINE else "plus", "senza_limiti": senza, "prova": prova,
         "continua": (_continua(username, dati) or (0,))[0], "limite_finto": bool(prova and crediti.limite_finto(username)),
         "no": max(0, NO_AL_MESE - c["no"][1]),

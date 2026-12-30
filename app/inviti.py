@@ -41,7 +41,7 @@ def chi_invita(cod: str) -> str | None:
 
 
 def segna_invitato(nuovo: str, cod: str) -> bool:
-    """L'account appena nato si ricorda chi l'ha invitato (non se stesso)."""
+    """L'account appena nato si ricorda chi l'ha invitato (non se stesso). Si chiama quando l'iscrizione e' andata in porto: qui l'invito si conta."""
     da = chi_invita(cod)
     if not da or da == nuovo:
         return False

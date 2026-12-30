@@ -247,6 +247,8 @@ def frasi() -> list[str]:
     for s in _tabella("cornice.py", "FRASI"):
         aggiungi(s)
     # Gli avvisi scritti sulle schede dal codice.
+    for s in _tabella("attese.py", "_CORPI").values():   # la notifica «Jack ha bisogno di te»
+        aggiungi(s)
     for s in [_tabella("estranei.py", "PERCHE"), _tabella("connettori_strumenti.py", "_ALTROVE"), _tabella("permessi_pc.py", "_FUORI")]:
         aggiungi(s)
     # «Tema: scuro» in una scheda di permesso: intera, se no il valore restava in italiano.
@@ -258,6 +260,12 @@ def frasi() -> list[str]:
         aggiungi(s)
     # Chi deve ancora toccare «Sì, sono io» nell'email (sono_io.py), e il codice via email per i cambi importanti (conferme.py).
     for s in [*_tabella("sono_io.py", "FRASI").values(), *_tabella("conferme.py", "MESSAGGI").values(), _tabella("conferme.py", "TROPPO_PRESTO")]:
+        aggiungi(s)
+    # Le pagine piccole scritte dal server («Ci sei quasi», «Jack funziona.», «Non collegato»): titolo e testo.
+    for f in sorted((RADICE / "app").glob("rotte_*.py")) + [RADICE / "app/main.py", RADICE / "app/alexa.py"]:
+        for s in _pagine_piccole(f.read_text(encoding="utf-8")):
+            aggiungi(s)
+    for s in [*(v[1] for v in _tabella("rotte_gestione.py", "_STATO_PUBBLICO")), "Funziona"]:
         aggiungi(s)
     # L'elenco delle app da collegare: fino al 25/12/2026 descrizioni e categorie restavano in italiano in tutte le lingue.
     app, categorie = catalogo_app()
@@ -304,6 +312,26 @@ def _accesso(codice: str) -> set[str]:
                     elif isinstance(v, ast.Constant) and isinstance(v.value, str):
                         fuori.add(v.value)
     return fuori
+
+
+def _pagine_piccole(codice: str) -> set[str]:
+    """I testi delle funzioni che chiamano pagina_piccola(titolo, corpo): i pezzi fra un tag e l'altro, con {} dove il server mette un valore."""
+    import ast
+    fuori: set[str] = set()
+    for funzione in ast.walk(ast.parse(codice)):
+        if not isinstance(funzione, (ast.FunctionDef, ast.AsyncFunctionDef)) or not any(
+                isinstance(n, ast.Call) and getattr(n.func, "id", "") == "pagina_piccola" for n in ast.walk(funzione)):
+            continue
+        interi, dentro = [], set()
+        for n in ast.walk(funzione):
+            if isinstance(n, ast.JoinedStr):
+                interi.append("".join(v.value if isinstance(v, ast.Constant) else "{}" for v in n.values))
+                dentro |= {id(v) for v in n.values}
+        interi += [n.value for n in ast.walk(funzione) if isinstance(n, ast.Constant) and isinstance(n.value, str) and id(n) not in dentro
+                   and n.value != ast.get_docstring(funzione, clean=False)]
+        for testo in interi:
+            fuori |= {p.strip() for p in re.split(r"<[^>]*>", testo) if " " in p.strip()}
+    return {s for s in fuori if not re.search(r"[<>=]|Internal Server", s)}
 
 
 def _guida() -> set[str]:

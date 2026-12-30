@@ -109,7 +109,8 @@ function caricaLimitiAllegati(forza = false) {
   limitiInArrivo = fetch("/api/allegati/limiti")
     .then((r) => (r.ok ? r.json() : null))
     .then((d) => { if (d) limitiAllegati = d; return limitiAllegati; })
-    .catch(() => limitiAllegati);
+    .catch(() => limitiAllegati)
+    .then((d) => { if (!d) limitiInArrivo = null; return d; }); // non sono arrivati: la prossima volta si richiedono
   return limitiInArrivo;
 }
 window.limitiAllegatiJack = () => limitiAllegati;
@@ -395,17 +396,18 @@ function riprendiDallaCoda(m) {
 function svuotaCodaMessaggi() {
   if (inviandoOra || !codaMessaggi.length) return;
   const altrove = codaMessaggi[0].chat && conversazioneAttivaId !== codaMessaggi[0].chat;
+  if (altrove) {
+    // nel frattempo hai cambiato chat: non li mando in quella sbagliata, e non cancello quello che stai scrivendo
+    const fuori = codaMessaggi.filter((m) => m.chat && m.chat !== conversazioneAttivaId);
+    codaMessaggi = codaMessaggi.filter((m) => !fuori.includes(m));
+    aggiornaCodaMessaggio();
+    nellaCasella(fuori.map((m) => m.testo).filter((x) => x && x.trim()).join("\n"), fuori.flatMap((m) => m.files || []));
+    return svuotaCodaMessaggi(); // quelli scritti per questa chat partono
+  }
   // Parte da dov'e' scritto, sopra la casella, e vola al suo posto come gli altri (animaPartenza).
-  if (!altrove) segnaPartenzaInvio(document.querySelector("#coda-messaggio .coda-testo"));
+  segnaPartenzaInvio(document.querySelector("#coda-messaggio .coda-testo"));
   const prossimo = codaMessaggi.shift();
   aggiornaCodaMessaggio();
-  if (altrove) {
-    // nel frattempo hai cambiato chat: non lo mando in quella sbagliata, e non cancello quello che stai scrivendo
-    inputEl.value = [prossimo.testo, inputEl.value].filter((x) => x && x.trim()).join("\n");
-    ridimensionaInputMessaggio();
-    if (prossimo.files?.length) aggiungiFiles(prossimo.files);
-    return;
-  }
   prossimoVocale = prossimo.vocale || false;
   inviaMessaggio(prossimo.testo, prossimo.files, null, "", null, true);
 }
@@ -1172,9 +1174,25 @@ async function inviaMessaggio(testo, files, troncaDa, testoOriginale, righeTolte
   lasciaChatDiPrima();
   if (lista.length) {
     impostaInvioOccupato(true);
+    // Le foto si alleggeriscono in un attimo, ma basta per aprire un'altra chat: il messaggio non deve finire in quella.
+    const chatSua = conversazioneAttivaId;
+    let cambiata = false;
+    lasciaInvioInCorso = () => {
+      cambiata = true;
+      lasciaInvioInCorso = null;
+      inviandoOra = false;
+      impostaInvioOccupato(false);
+    };
     lista.splice(0, lista.length, ...(await Promise.all(lista.map(alleggerisci))));
+    if (cambiata) {
+      if (!riscrittura) mettiDaParte(chatSua, { testo, lista });
+      return;
+    }
+    lasciaInvioInCorso = null;
   }
   const posizioneUtente = riscrittura ? troncaDa : numMessaggi;
+  // Da dove cercarlo se non si sa se e' arrivato. Con la chat ancora in arrivo i messaggi non sono contati: gli ultimi.
+  const cercaDa = conversazioneAttivaId && chatDaContare === conversazioneAttivaId ? null : posizioneUtente;
   // Anteprima locale immediata (prima ancora che il server risponda e lo salvi per davvero):
   // usa l'URL temporaneo dei file scelti, cosi' si vedono subito le foto/video veri invece
   // di un testo "📎 nomefile". I blob URL vengono revocati nel finally: se non lo facciamo
@@ -1250,11 +1268,6 @@ async function inviaMessaggio(testo, files, troncaDa, testoOriginale, righeTolte
   let rispostaDetta = false; // a voce «jack-risposta» e' gia' partito appena arrivata la fine (conv-l6)
   const riferimenti = lista.filter((f) => !(f instanceof Blob)).map((f) => ({ url: f.url, nome: f.nome }));
   const daCaricare = lista.filter((f) => f instanceof Blob);
-  const usaArchivio = daCaricare.length > 0 && !temporanea && !!(await caricaLimitiAllegati())?.archivio;
-  if (!usaArchivio) {
-    for (const f of daCaricare) corpo.append("file", f);
-    if (riferimenti.length) corpo.append("allegati", JSON.stringify(riferimenti));
-  }
   const controllo = new AbortController();
   // Cambiata chat mentre Jack risponde: questa pagina smette di seguirla (la risposta resta sul
   // server e si rivede tornando nella chat), cosi' niente finisce nella chat aperta adesso.
@@ -1277,6 +1290,14 @@ async function inviaMessaggio(testo, files, troncaDa, testoOriginale, righeTolte
       .then(() => controllo.abort());
   };
   impostaInvioOccupato(true, true);
+  // La chat nuova si sta ancora creando sul server (nuovaConversazione): il messaggio, gia' a schermo, la aspetta.
+  const nascente = !conversazioneAttivaId && !riscrittura ? chatNascente : null;
+  if (nascente) nascente.attesa = true;
+  const usaArchivio = daCaricare.length > 0 && !temporanea && !!(await caricaLimitiAllegati())?.archivio;
+  if (!usaArchivio) {
+    for (const f of daCaricare) corpo.append("file", f);
+    if (riferimenti.length) corpo.append("allegati", JSON.stringify(riferimenti));
+  }
   const vista = { riga: null, div: null, testo: "", mostrato: 0, pronto: false };
   // Ogni "stato" ricevuto durante questa risposta (es. "Cerco sul web…"): usato per
   // mostrare, una volta finita la risposta, un riepilogo apribile di cosa ha fatto Jack.
@@ -1351,9 +1372,6 @@ async function inviaMessaggio(testo, files, troncaDa, testoOriginale, righeTolte
     messaggiEl.append(...righeTolte);
     aggiornaPulsantiRigenera();
   };
-  // La chat nuova si sta ancora creando sul server (nuovaConversazione): il messaggio, gia' a schermo, la aspetta.
-  const nascente = !conversazioneAttivaId && !riscrittura ? chatNascente : null;
-  if (nascente) nascente.attesa = true;
   try {
     if (nascente) {
       const nata = await nascente.arrivo;
@@ -1439,6 +1457,7 @@ async function inviaMessaggio(testo, files, troncaDa, testoOriginale, righeTolte
         }
       }
       if (r.status === 423) chiediPin();
+      if (r.status === 401) tornaAEntrare();
       return;
     }
     numMessaggi = posizioneUtente + 2;
@@ -1518,7 +1537,9 @@ async function inviaMessaggio(testo, files, troncaDa, testoOriginale, righeTolte
   } finally {
     if (lasciata) {
       urlTemporanei.push(...blobTemporanei);
-      return; // la pagina e' gia' su un'altra chat: niente da sistemare qui
+      // La pagina e' gia' su un'altra chat. Se pero' il messaggio non e' mai arrivato a Jack, non deve sparire.
+      if (!riscrittura && !(temporanea && ricevuto)) cercaMessaggio(corpo.get("conversation_id"), { testo, lista, da: cercaDa, ricevuto, temporanea });
+      return;
     }
     lasciaInvioInCorso = null;
     window.dispatchEvent(new Event("jack-invio-finito"));
@@ -1553,7 +1574,7 @@ async function inviaMessaggio(testo, files, troncaDa, testoOriginale, righeTolte
         messaggiEl.scrollTop = messaggiEl.scrollHeight;
       });
     }
-    if (riaggancia) seguiRispostaInCorso(conversazioneAttivaId, testo, lista.length > 0, undefined, { riga: rigaCaricamento, vista });
+    if (riaggancia) seguiRispostaInCorso(conversazioneAttivaId, { testo, lista, da: cercaDa }, undefined, { riga: rigaCaricamento, vista });
     else svuotaCodaMessaggi();
     if (lista.length) caricaLimitiAllegati(true); // i file di oggi e lo spazio sono cambiati
   }
@@ -1603,8 +1624,63 @@ function rimettiNellaCasella(riscrittura, testo, lista) {
   if (riscrittura) return;
   const righe = messaggiEl.querySelectorAll(".riga.utente");
   if (righe.length) righe[righe.length - 1].remove();
-  if (!inputEl.value.trim()) { inputEl.value = testo; ridimensionaInputMessaggio(); }
-  if (lista.length && !fileInAttesa.length) rimettiAllegati(lista);
+  nellaCasella(testo, lista);
+}
+
+// Testo e allegati nella casella, sopra a quello che intanto ci hai scritto: non si perde ne' l'uno ne' l'altro.
+function nellaCasella(testo, lista) {
+  const scritto = inputEl.value.trim();
+  if (testo && scritto !== testo.trim()) { inputEl.value = scritto ? `${testo}\n${inputEl.value}` : testo; ridimensionaInputMessaggio(); }
+  const nuovi = (lista || []).filter((f) => !fileInAttesa.some((x) => x.file === f));
+  if (nuovi.length) rimettiAllegati(nuovi);
+}
+
+// I messaggi mai arrivati a Jack di una chat che non hai davanti: aspettano li', e tornano nella casella quando la riapri.
+const nonPartiti = new Map();
+function mettiDaParte(convId, { testo, lista }) {
+  if (!convId || conversazioneAttivaId === convId) {
+    nellaCasella(testo, lista);
+    avviso("Il messaggio non è arrivato a Jack: è di nuovo nella casella, rimandalo.", 8000);
+    return;
+  }
+  nonPartiti.set(convId, [...(nonPartiti.get(convId) || []), { testo, lista: lista || [] }]);
+  avviso("Un messaggio non è arrivato a Jack: riapri quella chat e lo ritrovi nella casella.", 8000);
+}
+function riprendiNonPartiti(convId) {
+  const suoi = nonPartiti.get(convId);
+  if (!suoi) return;
+  nonPartiti.delete(convId);
+  nellaCasella(suoi.map((m) => m.testo).filter(Boolean).join("\n"), suoi.flatMap((m) => m.lista));
+}
+
+// Il messaggio e' nella chat, sul server? da: la posizione a cui era stato scritto; prima di quella ci sono i messaggi
+// vecchi, che non contano anche se uguali («si'», «continua»). null: non si riesce a saperlo.
+async function messaggioArrivato(convId, { testo, da }) {
+  const r = await api(`/api/conversations/${convId}/messages`);
+  if (!r.ok) return r.status === 404 ? true : null; // 404: la chat non c'e' piu', niente da rimettere
+  const msgs = (await r.json().catch(() => ({}))).messages || [];
+  const pulito = (x) => String(x || "").replace(/\s+/g, " ").trim();
+  const mio = pulito(testo);
+  return msgs.slice(da !== null && da <= msgs.length ? da : Math.max(0, msgs.length - 2)).some((m) => {
+    if (m.role !== "user") return false;
+    const suo = pulito(separaAllegati(m.content).testo);
+    return !mio || suo === mio || (mio.length >= 40 && suo.includes(mio));
+  });
+}
+
+// Hai cambiato chat mentre il messaggio partiva: appena la rete c'e' si guarda se Jack l'ha ricevuto.
+async function cercaMessaggio(convId, invio) {
+  if (!convId) { if (!invio.ricevuto) mettiDaParte(null, invio); return; }
+  if (invio.temporanea) return mettiDaParte(convId, invio);
+  for (let n = 0; n < 60; n++) {
+    await new Promise((ok) => setTimeout(ok, Math.min(20000, 2500 + n * 1000)));
+    const stato = await fetch(`/api/chat/in-corso?conv=${encodeURIComponent(convId)}`).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+    if (stato?.in_corso) return; // ci sta gia' lavorando
+    const arrivato = stato && await messaggioArrivato(convId, invio);
+    if (arrivato) return;
+    if (arrivato === false) break;
+  }
+  mettiDaParte(convId, invio);
 }
 
 // Nella casella tornano i file scelti e, col loro indirizzo e senza riscaricarli, quelli gia' sul server ({nome, url}).
@@ -1616,14 +1692,19 @@ function rimettiAllegati(lista) {
 // Jack sta rispondendo senza che questa pagina riceva il testo (app chiusa e riaperta, rete caduta, messaggio scritto
 // da un altro dispositivo): con la diretta (diretta.js) si vedono i passaggi e il testo mentre arrivano, senza si
 // aspetta che finisca. Alla fine la risposta salvata prende il posto di quella in arrivo.
+// invio: {testo, lista, da} del messaggio appena mandato, quando non si sa se e' arrivato.
 // statoNoto: lo stato gia' noto (l'evento «inizio» della diretta), senza chiederlo al server.
 // ripresa: {riga, vista} di una risposta che questa pagina stava gia' mostrando quando la connessione e' caduta.
 let chatSeguita = null;
 // La chat di cui si sta aspettando la risposta qui sotto («Sto pensando» acceso senza un invio di questa pagina).
 // Serve ad apriConversazione: se intanto apri un'altra chat, quella si deve disegnare lo stesso.
 let chatInAttesa = null;
-async function seguiRispostaInCorso(convId, testoInviato, conFile, statoNoto, ripresa) {
-  if (!convId || chatSeguita === convId) { ripresa?.riga.remove(); return; }
+async function seguiRispostaInCorso(convId, invio, statoNoto, ripresa) {
+  if (!convId || chatSeguita === convId) {
+    ripresa?.riga.remove();
+    if (convId && invio) cercaMessaggio(convId, invio);
+    return;
+  }
   const chiedi = () => fetch(`/api/chat/in-corso?conv=${encodeURIComponent(convId)}`).then((r) => (r.ok ? r.json() : null)).catch(() => null);
   const pausa = () => new Promise((ok) => setTimeout(ok, 2500));
   chatSeguita = convId;
@@ -1632,9 +1713,9 @@ async function seguiRispostaInCorso(convId, testoInviato, conFile, statoNoto, ri
   try {
     let stato = statoNoto || await chiedi();
     // senza rete si riprova finche' torna
-    for (let n = 0; !stato && testoInviato !== undefined && n < 120; n++) { await pausa(); stato = await chiedi(); }
+    for (let n = 0; !stato && invio && n < 120; n++) { await pausa(); stato = await chiedi(); }
     if (!stato) {
-      if (testoInviato !== undefined) rimettiSeNonArrivato(testoInviato, conFile);
+      if (invio) rimettiSeNonArrivato(convId, invio, null);
       return;
     }
     if (stato.in_corso && conversazioneAttivaId === convId && !inviandoOra) {
@@ -1676,18 +1757,18 @@ async function seguiRispostaInCorso(convId, testoInviato, conFile, statoNoto, ri
       if (conversazioneAttivaId === convId) window.dispatchEvent(new Event("jack-seguita"));
       // La risposta salvata al posto di quella in arrivo, senza ridisegnare la chat (se lo schermo combacia).
       if (dalVivo && conversazioneAttivaId === convId && await dalVivo.concludi()) return;
-    } else if (testoInviato === undefined) {
+    } else if (!invio) {
       return; // nessun lavoro in corso: la chat mostrata e' gia' giusta
     }
     if (conversazioneAttivaId === convId) {
       await apriConversazione(convId);
-      if (testoInviato !== undefined) rimettiSeNonArrivato(testoInviato, conFile);
     }
+    if (invio) rimettiSeNonArrivato(convId, invio, await messaggioArrivato(convId, invio));
   } finally {
     // Dopo la ricarica (prima si toglievano subito e per un attimo la risposta spariva dallo schermo)
     dalVivo?.chiudi();
     if (!riga?._definitiva) riga?.remove();
-    if (!lasciata) chatSeguita = null;
+    if (!lasciata && chatSeguita === convId) chatSeguita = null;
     svuotaCodaMessaggi();
   }
 }
@@ -1696,20 +1777,19 @@ async function seguiRispostaInCorso(convId, testoInviato, conFile, statoNoto, ri
 // se la chat ricaricata non lo ha, si rimanda da solo, una volta. Se non arriva neanche cosi', torna nella casella.
 // Prima tornava sempre nella casella con «rimandalo» (21/12: due volte di fila mentre il server si aggiornava).
 const rimandatiDaSoli = new Set();
-function rimettiSeNonArrivato(testo, conFile) {
-  if (!testo) return;
-  const pezzo = testo.slice(0, 40);
-  const arrivato = Array.from(messaggiEl.querySelectorAll(".riga.utente")).some((r) => (r.dataset.testo || r.textContent || "").includes(pezzo));
+function rimettiSeNonArrivato(convId, invio, arrivato) {
+  const { testo, lista } = invio;
   if (arrivato) return;
-  if (!conFile && !rimandatiDaSoli.has(testo) && !inputEl.value.trim() && !inviandoOra) {
+  if (conversazioneAttivaId !== convId) return mettiDaParte(convId, invio); // intanto sei in un'altra chat
+  if (arrivato === false && !lista.length && !rimandatiDaSoli.has(testo) && !inputEl.value.trim() && !inviandoOra) {
     rimandatiDaSoli.add(testo);
     setTimeout(() => rimandatiDaSoli.delete(testo), 120000);
     avviso("La connessione con Jack era caduta: rimando il messaggio.", 4000);
     inviaMessaggio(testo, []);
     return;
   }
-  if (!inputEl.value.trim()) { inputEl.value = testo; ridimensionaInputMessaggio(); }
-  avviso("Il messaggio non è arrivato a Jack: è di nuovo nella casella, rimandalo.", 8000);
+  for (const r of messaggiEl.querySelectorAll(".riga.utente[data-indice]")) if (Number(r.dataset.indice) >= (invio.da ?? numMessaggi)) r.remove();
+  mettiDaParte(convId, invio);
 }
 document.addEventListener("visibilitychange", () => {
   if (!document.hidden && !inviandoOra) seguiRispostaInCorso(conversazioneAttivaId);
@@ -1848,6 +1928,7 @@ formEl.addEventListener("submit", (e) => {
           if (d.accelera) return avviso("Ok, Jack fa più veloce.");
           codaMessaggi.push({ testo, files, chat: conversazioneAttivaId });  // non sta usando il PC: come sempre
           aggiornaCodaMessaggio();
+          svuotaCodaMessaggi(); // se intanto Jack ha finito parte subito
         });
       return;
     }

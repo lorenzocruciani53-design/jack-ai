@@ -352,10 +352,17 @@ def _ritardo(d: dict) -> dict:
     return {"giorni_di_ritardo": giorni} if giorni > 0 else {}
 
 
+# Chi non gestisce il Team vede solo i preventivi: «0 da incassare» letto dall'AI diventava «nessuno vi deve soldi».
+SOLO_CHI_GESTISCE = ("Le fatture e gli incassi li vede solo chi gestisce il Team: questa persona non puo' vederli. "
+                     "Dillo cosi', e non dire che non ce ne sono o che non c'e' niente da incassare.")
+
+
 def _documenti(username: str, tipo: str, stato: str, testo: str) -> dict:
     """L'elenco per l'AI. Un filtro che non trova niente non deve sembrare «non c'è niente»: il 24/12/2026, con 5.490 € scaduti,
     Jack rispose «situazione perfetta» perché aveva chiesto uno stato che non esiste. Il riassunto è sempre quello di tutti i documenti."""
     tutti = team_fatture.elenco(username)
+    if tutti["livello"] != "gestisce" and (tipo in ("fattura", "nota") or stato in ("emessa", "pagata", "in parte", "scaduta", "stornata", "scartata")):
+        return {"attenzione": SOLO_CHI_GESTISCE}
     r = team_fatture.elenco(username, tipo if tipo in ("preventivo", "fattura") else "", stato if stato in team_fatture.NOMI_STATI else "", testo)
     uscita = {"documenti": r["documenti"][:40], "totale": r["totale"], "riassunto_di_tutti": tutti["riassunto"]}
     if stato and stato not in team_fatture.NOMI_STATI:
@@ -415,6 +422,8 @@ def esegui(nome: str, a: dict, username: str) -> str:
                 return _corto(_documenti(username, str(a.get("tipo") or ""), str(a.get("stato") or ""), str(a.get("testo") or "")))
             if azione == "da_incassare":
                 r = team_fatture.elenco(username, "fattura")
+                if r["livello"] != "gestisce":
+                    return SOLO_CHI_GESTISCE
                 aperte = [d for d in r["documenti"] if d["resta"] > 0 and d["stato"] in ("emessa", "in parte", "scaduta")]
                 aperte.sort(key=lambda d: d["scadenza"] or "9999")   # da sollecitare per prima: la più vecchia
                 return _corto({"totale_da_incassare": r["riassunto"].get("da_incassare", 0), "di_cui_scadute": r["riassunto"].get("scadute", 0),

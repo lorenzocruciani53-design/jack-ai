@@ -43,7 +43,7 @@ _LO_FA_LUI = re.compile(
     rf"segna|tiene|conserva|salva|capisce|ricorda|dimentica|parla|trova|cancella|invia|spedisce|registra|ascolta|traduce|fa (?:ancora |sempre |solo |piu )?(?:vedere|sentire|pagare|entrare|uscire|scrivere|mandare)|"
     rf"ha (?:mai |piu |gia |ancora )?(?:dett|chiest|mandat|scritt|lett|sentit|vist|chiamat|svegliat|avvisat|salvat|cancellat|scalat|addebitat|fatto (?:usc|pag|entr|suon|ved|sent|scriv|parl|perd|aspett|acced|arriv)|chius|buttat|disconness|rispost|riconosciut|dimenticat|capit|dato (?:errore|un errore)))\w*{_DETTO}|"
     rf"e (?:servito|piaciuto|utile|stato utile)\b{_POI_ALTRO}|(?:blocca|chiude|impalla|pianta|apre|spegne|scollega|disconnette|riavvia|aggiorna|carica|incanta|accende|collega|avvia|funziona|risponde|suona|parte|va|smette)\b{_POI_ALTRO})|"
-    rf"^ (?:(?:legge|vede|scrive|sente|capisce|traduce|riconosce|tiene|dice|chiede)\b{_DETTO}|(?:risponde|chiude|funziona|risulta|costa|consuma|occupa|esiste|smette)\b(?! \w+ \w+[aei]re\b){_POI_ALTRO}|"
+    rf"^ (?:(?:legge|vede|scrive|sente|capisce|traduce|riconosce|tiene|dice|chiede|conserva(?! di\b)|memorizza|salva|registra|ascolta)\b{_DETTO}|(?:risponde|chiude|funziona|risulta|costa|consuma|occupa|esiste|smette)\b(?! \w+ \w+[aei]re\b){_POI_ALTRO}|"
     r"continua a \w+r(?:si|mi|ci|e)\b|(?:resta|rimane) (?:\w+ )?(?:bianc|bloccat|ferm|apert|acces|ner[oa]|mut[oa]|collegat|in sottofondo|in attesa)|"
     r"va (?:lent\w+|piano|a scatti|giu|in errore|in crash|in tilt|storto|scaricato|tenuto|aggiornato|(?:anche |pure )?(?:senza (?:internet|rete|connessione|wi-?fi|campo)|offline|su (?:android|iphone|mac|windows|pc|tablet)))\b|"
     r"fa (?:anche|errori|tutto|fatica|solo)\b|ha (?:smesso|perso|cancellato|sbagliato|accesso|dimenticato|un limite|un'app|una voce|dei limiti|problemi|funzionato)\b|per funzionare\b|"
@@ -54,7 +54,7 @@ _LO_FA_LUI = re.compile(
 _CHE_LUI, _MI_FACCIA = re.compile(r"(?:^| )che$"), re.compile(r" (?:non )?(?:mi|ci) \w+[aei]\b(?<!serve)(?<!servono)(?<!sento)")
 # Lo dice parlando con lui, col nome o senza: «quanto costa usarti?», «la tua app», «le chat che ho fatto con te».
 _DI_TE = re.compile(
-    r"\btua app(?:licazione)?\b|\bquest'? ?a? app\b|\b(?:mi|quanto) costi\b|\bsei (?:gratis|gratuito|a pagamento)\b|\bche voce hai\b|\bqui dentro\b|\b(?:chat|password|account|abbonamento|codice|impostazioni|crediti) di qui\b|"
+    r"\btua app(?:licazione)?\b|\bchi ti ha (?:creat|fatt|inventat|programmat|sviluppat|costruit)o\b|\bquest'? ?a? app\b|\b(?:mi|quanto) costi\b|\bsei (?:gratis|gratuito|a pagamento)\b|\bche voce hai\b|\bqui dentro\b|\b(?:chat|password|account|abbonamento|codice|impostazioni|crediti) di qui\b|"
     r"\b(?:perche|come mai) (?:oggi |adesso |ora |ogni volta )?(?:ti (?:blocchi|spegni|chiudi|impalli|pianti|scolleghi|disconnetti)|sei (?:cosi |tanto |molto |diventato )?(?:lento|bloccato|offline|spento)|non (?:mi )?(?:rispondi|parti|funzioni|senti))\b|"
     r"\b(?:cosa|quello che|tutto quello che|quanto) (?:ti ricordi|sai|hai memorizzato|ti sei segnato) (?:di|su) (?:me|noi)\b|\bfarti (?:smettere|dimenticare|parlare|funzionare|partire)\b|\bti (?:si )?(?:puo|posso|puoi) (?:mettere|collegare|usare|installare|tenere|spostare|"
     r"impostare|scaricare|spegnere|disattivare)\b|\bquanti (?:messaggi|crediti) (?:mi (?:restano|rimangono)|ho ancora)\b|\bhai (?:un |dei )?limit[ei] (?:di|al|ai|per)\b|(?:^|[,.;:?!] ?|\b(?:jack|tu|ma|e|o|non|mi|ci|che|se|quando|perche|come|dove|quanto|anche|pure|ancora|sempre|bene|meglio) )(?:lavori|funzioni) (?:anche |pure )?(?:senza|quando|su|con|in|se|di notte|offline)\b|"
@@ -68,6 +68,7 @@ _DI_TE = re.compile(
 _CHIAMATO = re.compile(r"(?:^|[,.;:?!] ?|(?:^| )(?:ciao|ehi|hey|ehila|senti|ascolta|scusa\w{0,2}|grazie|allora|ok|bene|buon ?giorno|buona ?sera|salve|per favore|aiuto|dai|caro|oh|no|si|te|aiutami|dimmi))$")
 _E_POI = re.compile(r"^ ?(?:[,.:;!?]|(?:come|quanto|quant[iea]|quando|dove|perche|cosa|che|chi|qual\w*|mi (?:dici|sai|puoi|spieghi|aiuti|fai|dai|consigli|serv\w+|si|sono|hanno|fa|e)|ti|ho|hai|devo|posso|puoi|potresti|sai|vorrei|volevo|sto|sono|abbiamo|dobbiamo|"
                     r"possiamo|il|lo|la|i|gli|le|un|una|uno|in|a|al|per|con|da|dal|se|non (?:so|ho|riesco|trovo|capisco|mi)|dimmi|dammi|fammi|aiutami|spiegami|consigliami|scrivimi|trovami|cercami|secondo|mio|mia|oggi|domani|stasera|ieri|help|aiuto)\b|(?:l|un)')")
+_CHI_LO_HA_FATTO = re.compile(r"\b(?:chi|da chi|quando) (?:ha|hanno|e(?: stato)?) (?:creat|fatt|inventat|programmat|sviluppat|costruit|ideat)[oi]$")   # «chi ha creato Jack?»
 _IN_FONDO = re.compile(r"(?<!proprio)(?<! solo)(?<! anche)(?<! pure)(?<! e)(?<! o)(?<! fa)(?<! sa)(?<! fare)$")
 # Il nome c'e', e una parola che puo' riguardare lui: potrebbe parlare di Jack e non si e' capito. Tutto resta com'e': la guida e le schede.
 _FORSE_LUI = re.compile(
@@ -85,6 +86,8 @@ def _quale(prima: str, dopo: str) -> str:
     if _COL_SUO_NOME.search(dopo) or _LO_USA.search(prima) or _CHE_LUI.search(prima) and _MI_FACCIA.match(dopo) or (_FA_CON_LUI.search(prima) or _NON_VA.search(prima)) and not _UNA_ALTRA.match(dopo):
         return "lui"
     if _LO_FA_LUI.search(dopo) and _COMINCIA.search(prima):
+        return "lui"
+    if _CHI_LO_HA_FATTO.search(prima) and not re.search(r"\w", dopo):
         return "lui"
     in_fondo = not re.search(r"\w", dopo) and _IN_FONDO.search(prima)
     return "chiama" if in_fondo or dopo.startswith(",") or prima.endswith(",") or _CHIAMATO.search(prima) and _E_POI.match(dopo) else ""

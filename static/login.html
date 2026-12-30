@@ -42,12 +42,14 @@
         <span>Quando entri lo trovi già scritto:</span>
         <p data-no-traduci dir="auto"></p>
       </div>
-      <div class="a-icona-grande" data-per="inviata confermare in-lista" hidden>
+      <div class="a-icona-grande" data-per="inviata inviata-password confermare in-lista" hidden>
         <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="m3.5 7 8.5 6 8.5-6"/></svg>
       </div>
-      <h1 class="a-centrato" data-per="inviata" hidden>Controlla la tua email</h1>
+      <h1 class="a-centrato" data-per="inviata inviata-password" hidden>Controlla la tua email</h1>
       <h1 class="a-centrato" data-per="confermare" hidden>Conferma la tua email</h1>
       <p class="a-sotto a-centrato" data-per="inviata" hidden>Ti abbiamo mandato un link a <strong>{{EMAIL}}</strong>. Aprilo per attivare l'account: vale 24 ore.</p>
+      <!-- Si era gia' iscritto con questa email senza confermarla: il link fa scegliere di nuovo la password. -->
+      <p class="a-sotto a-centrato" data-per="inviata-password" hidden>Ti abbiamo mandato un link a <strong>{{EMAIL}}</strong>. Aprilo per confermare l'email e scegliere la password: vale un'ora.</p>
       <p class="a-sotto a-centrato" data-per="confermare" hidden>Prima di entrare apri il link che ti abbiamo mandato a <strong>{{EMAIL}}</strong>.</p>
       <!-- Finiti i posti (app/posti.py). -->
       <h1 class="a-centrato" data-per="in-lista" hidden>Sei in lista</h1>
@@ -155,7 +157,12 @@
         <button type="submit" class="a-secondario">Rimanda l'email</button>
         <p class="a-nota">Non la trovi? Guarda anche nella cartella spam.</p>
       </form>
-      <p class="a-link-centrato" data-per="inviata confermare" hidden><a href="/">Torna all'accesso</a> · <a href="/?modo=registrati">Usa un'altra email</a></p>
+      <form class="a-modulo" method="post" action="/password-dimenticata" data-per="inviata-password" hidden>
+        <input type="hidden" name="email" value="{{EMAIL}}" />
+        <button type="submit" class="a-secondario">Rimanda l'email</button>
+        <p class="a-nota">Non la trovi? Guarda anche nella cartella spam.</p>
+      </form>
+      <p class="a-link-centrato" data-per="inviata inviata-password confermare" hidden><a href="/">Torna all'accesso</a> · <a href="/?modo=registrati">Usa un'altra email</a></p>
       <form class="a-modulo" method="post" action="/login/codice" data-per="codice" hidden>
         <input type="text" name="codice" class="a-cifre" aria-label="Codice a sei cifre" placeholder="000000" inputmode="numeric" autocomplete="one-time-code" autocapitalize="off" spellcheck="false" required />
         <button type="submit" class="a-primario">Entra</button>
@@ -187,7 +194,7 @@
       </form>
     </div>
     <a class="a-scopri" href="/scopri" data-per="accedi registrati">Non conosci Jack? Guarda cosa fa</a>
-    <a class="a-scopri" href="/scopri/aiuto?assistenza=1" data-per="dimenticata inviata confermare codice riserva" hidden>Non riesci a entrare? Assistenza</a>
+    <a class="a-scopri" href="/scopri/aiuto?assistenza=1" data-per="dimenticata inviata inviata-password confermare codice riserva" hidden>Non riesci a entrare? Assistenza</a>
     <nav class="a-piede-legale" aria-label="Documenti e app"><a href="/scarica">Scarica l'app</a><a href="/privacy">Privacy</a><a href="/termini">Termini</a><a href="/vendita">Vendita</a></nav>
   </main>
 </div>

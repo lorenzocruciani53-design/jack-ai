@@ -45,6 +45,8 @@ import time
 from datetime import datetime, timedelta, timezone
 
 from . import crediti, media, team
+from .lingue import di as lingua_di
+from .lingue import tr
 
 TEAM_FASCE = {5: 4900, 15: 9900, 50: 19900}      # persone: centesimi al mese
 # Le fasce che si vendono: tutte, da quando nel Team si invitano persone (20/12). Prima solo la piu' piccola.
@@ -674,8 +676,8 @@ async def gestisci(tipo: str, ogg: dict) -> bool:
             await asyncio.to_thread(team.cambia, tid, segna)
             if nuova:
                 await asyncio.to_thread(
-                    _avvisa_chi_paga, tid, "Il rinnovo del Team non è stato pagato: Stripe riprova nei prossimi "
-                    "giorni. Aggiorna la carta in Team › Impostazioni › Carta e fatture, se no il Team si ferma.")
+                    _avvisa_chi_paga, tid,
+                    lambda l: tr(l, "Il rinnovo del Team non è stato pagato: ci riproviamo nei prossimi giorni. Aggiorna la carta in Team › Impostazioni › Carta e fatture, se no il Team si ferma."))
         return True
     if tipo in ("charge.refunded", "charge.dispute.created"):
         return await _rimborso_o_contestazione(tipo, ogg)
@@ -895,11 +897,10 @@ def addebita(tid: str, username: str, quanti: int) -> None:
         uso = m["usati"] / tetto if tetto else 1
         if uso >= 1 and m["extra"] <= 0 and m["avviso"] < 100:
             m["avviso"] = 100
-            avviso = ("Il Team ha raggiunto il limite settimanale del ragionamento profondo: fino a lunedì "
-                      "Jack risponde con i modelli veloci. Se serve subito, in Team › Impostazioni potete aggiungere uso extra.")
+            avviso = lambda l: tr(l, "Il Team ha raggiunto il limite settimanale del ragionamento profondo: fino a lunedì Jack risponde con i modelli veloci. Se serve subito, in Team › Impostazioni potete aggiungere uso extra.")  # noqa: E731
         elif uso >= 0.8 and m["avviso"] < 80:
             m["avviso"] = 80
-            avviso = "Il Team ha usato l'80% del limite settimanale del ragionamento profondo. Riparte lunedì."
+            avviso = lambda l: tr(l, "Il Team ha usato l'80% del limite settimanale del ragionamento profondo. Riparte lunedì.")  # noqa: E731
         _scrivi_monte(tid, m)
     if avviso:
         _avvisa_chi_paga(tid, avviso)
@@ -956,13 +957,13 @@ def stato(username: str) -> dict:
     return out
 
 
-def _avvisa_chi_paga(tid: str, testo: str) -> None:
+def _avvisa_chi_paga(tid: str, testo) -> None:
     from . import push
     t = team.leggi(tid)
     for u in (t or {}).get("membri", {}):
         if team.decide_soldi(t, u):
             try:
-                push.manda(u, "Jack Team", testo, url="/team#impostazioni")
+                push.manda(u, "Jack Team", testo(lingua_di(u)), url="/team#impostazioni")
             except Exception as exc:  # noqa: BLE001
                 print(f"[team_pagamenti] notifica: {exc}")
 

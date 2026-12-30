@@ -302,6 +302,8 @@ def _fatture(username: str, parole: set[str], piatta: str, oggi: date) -> str:
     testa = "PREVENTIVI E FATTURE"
     if s:
         testa += f" (ancora da incassare {_num(s.get('da_incassare', 0))} €, di cui scaduti {_num(s.get('scadute', 0))} € in {s.get('n_scadute', 0)} fatture)"
+    if r["livello"] != "gestisce":  # se no «nessuna fattura» sembrava «nessuno vi deve soldi»
+        testa += " (questa persona vede solo i preventivi: fatture e incassi li vede chi gestisce il Team; non dire che non ce ne sono)"
     if not documenti:
         return testa + ": nessun documento."
     suoi = [d for d in documenti if parole & radici(d["cliente"])]

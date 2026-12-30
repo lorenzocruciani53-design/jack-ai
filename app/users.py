@@ -104,6 +104,12 @@ def bloccato_da_poco(username: str, per_entrare: bool = False) -> bool:
     return bloccato
 
 
+LINK_CONFERMA = ("conferma_token", "conferma_scade", "email_in_attesa")
+LINK_PASSWORD = ("reset_token", "reset_scade")
+# Cambiata la password o l'email, il link «scegli la password» chiesto prima non serve piu': si annulla nella stessa scrittura.
+SENZA_LINK_PASSWORD = dict.fromkeys(LINK_PASSWORD)
+
+
 class _BackendMemoria:
     def __init__(self):
         self._utenti: dict[str, dict] = {}
@@ -163,7 +169,7 @@ class _BackendMemoria:
         u = self._utenti.get(username)
         if not u:
             return False
-        u["email"] = email
+        u.update(email=email, **SENZA_LINK_PASSWORD)
         return True
 
     def genera_reset(self, username: str) -> str | None:
@@ -190,8 +196,7 @@ class _BackendMemoria:
         u = self._utenti.get(username)
         if not u:
             return False
-        u["password_hash"] = _hash_password(password)
-        u["deve_cambiare_password"] = False
+        u.update(password_hash=_hash_password(password), deve_cambiare_password=False, **SENZA_LINK_PASSWORD)
         return True
 
     def imposta_pin(self, username: str, pin: str) -> bool:
@@ -283,7 +288,7 @@ class _BackendSupabase:
     def imposta_email(self, username: str, email: str) -> bool:
         if not self.ottieni_utente(username):
             return False
-        self.client.table("users").update({"email": email}).eq("username", username).execute()
+        self.client.table("users").update({"email": email, **SENZA_LINK_PASSWORD}).eq("username", username).execute()
         return True
 
     def genera_reset(self, username: str) -> str | None:
@@ -312,7 +317,7 @@ class _BackendSupabase:
         if not self.ottieni_utente(username):
             return False
         self.client.table("users").update(
-            {"password_hash": _hash_password(password), "deve_cambiare_password": False}
+            {"password_hash": _hash_password(password), "deve_cambiare_password": False, **SENZA_LINK_PASSWORD}
         ).eq("username", username).execute()
         return True
 
@@ -366,7 +371,8 @@ def username_valido(username: str) -> str | None:
     return None
 
 
-_RE_EMAIL = re.compile(r"^[^@\s]{1,64}@[^@\s]+\.[A-Za-z]{2,}$")
+# Quello che nessun servizio email accetta si ferma qui: virgole, <>, due punti di fila o all'inizio e alla fine.
+_RE_EMAIL = re.compile(r"^(?!\.)(?!.*\.\.)[^@\s,;:<>()\[\]\"\\]{1,64}(?<!\.)@(?!-)[^@\s,;:<>()\[\]\"\\]+\.[A-Za-z]{2,}$")
 
 
 def email_valida(email: str) -> bool:
@@ -435,6 +441,22 @@ def nuova_conferma(username: str, email_in_attesa: str | None = None) -> str:
     return token
 
 
+def link_di(username: str, *campi: str) -> dict:
+    """I campi di un link (LINK_CONFERMA, LINK_PASSWORD) come sono adesso: se l'email col link nuovo non parte si rimettono (rimetti_link)."""
+    u = _ottieni_backend().ottieni_utente(username) or {}
+    return {campo: u.get(campo) for campo in campi}
+
+
+def rimetti_link(username: str, prima: dict, token: str) -> None:
+    """L'email con `token` non e' partita: torna a valere il link di prima, quello che la persona ha gia'. Se intanto ne e' nato un altro, o
+    questo e' stato usato o annullato, non si tocca niente."""
+    campo = "conferma_token" if "conferma_token" in prima else "reset_token"
+    impronta = impronta_conferma(token) if campo == "conferma_token" else impronta_reset(token)
+    b = _ottieni_backend()
+    if (b.ottieni_utente(username) or {}).get(campo) == impronta:
+        b.aggiorna(username, prima)
+
+
 def consuma_conferma(token: str) -> tuple[str | None, str]:
     """(nome utente, "ok") se il link e' buono, altrimenti (None, motivo)."""
     if not token:
@@ -450,7 +472,7 @@ def consuma_conferma(token: str) -> tuple[str | None, str]:
         if altro and altro["username"] != u["username"]:
             b.aggiorna(u["username"], {"conferma_token": None, "conferma_scade": None, "email_in_attesa": None})
             return None, "email-occupata"
-        campi["email"] = nuova
+        campi.update(email=nuova, **SENZA_LINK_PASSWORD)
     b.aggiorna(u["username"], campi)
     return u["username"], "ok"
 
