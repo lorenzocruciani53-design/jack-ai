@@ -28,6 +28,7 @@ from functools import lru_cache
 from operator import mul
 from pathlib import Path
 
+from . import da_scrivere
 from .conti_detti import cifre
 
 CHIACCHIERA, DOMANDA, ATTUALITA, CONTI, DECISIONE = "chiacchiera", "domanda", "attualita", "conti", "decisione"
@@ -985,6 +986,8 @@ def campo(messaggio: str | None, prima: list[str] | tuple[str, ...] | str = (), 
         return DOMANDA, 2
     if len(testo) <= 400 and not allegato and _RE_ENTRO_QUANDO.search(piatto := _piatto(testo)) and not _RE_FAI.search(piatto):
         return DELICATO, 2
+    if not allegato and da_scrivere.vuole_un_testo(_piatto(testo[:2600])):   # il nome del testo e i suoi dati, senza «scrivi»
+        return TESTO, 2
     precedenti = [prima] if isinstance(prima, str) and prima else [x for x in prima if x]
     nome, p, punti = _giudizio(testo, vettore, allegato or any(_RE_CIFRE.search(x) for x in precedenti[-6:]),
                                bool(precedenti) and bool(_RE_PAROLA_CODICE.search(comincia)) and _del_filo(precedenti) == CODICE)
