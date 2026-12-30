@@ -21,7 +21,7 @@ from __future__ import annotations
 import os
 import sys
 import time
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 
 import httpx
 
@@ -33,6 +33,7 @@ RISERVE_AL_GIORNO = {"mistral": 2000, "nvidia_nim": 1000, "groq": 200, "cloudfla
 # NVIDIA: 40 richieste al minuto, nessun tetto del giorno dichiarato; 1.000 e' una stima prudente, per non promettere troppo.
 # Richieste per ogni messaggio, in media: una domanda semplice ne usa una, con gli strumenti (ricerca, file) 2 o 3.
 RICHIESTE_PER_MESSAGGIO = 2
+MESSAGGI_A_PERSONA = 8  # quanti ne scrive al giorno una persona, in media (stima di Lorenzo, 30/12/2026)
 # Nomi generici: nell'app niente nomi di altre AI (Lorenzo, 21/12). Il nome del servizio resta solo dove serve per
 # agire (la nota sui 10 $ e «Stato del server», con le chiavi da mettere su Render).
 NOMI = {"openrouter": "Cervello principale", "mistral": "Riserva grande", "nvidia_nim": "Riserva gemella",
@@ -103,7 +104,22 @@ def segna() -> None:
     """Le richieste di oggi nel database: ogni ora, e quando il server si spegne."""
     if any(quote_ai.usati_oggi(s) for s in NOMI):
         voce = {"giorno": quote_ai._giorno(), "conti": _conti()}
-        preferenze.aggiorna_interni(_STATO, lambda d: d.__setitem__("_conti", voce))
+
+        def scrivi(d: dict) -> None:
+            if (d.get("_conti") or {}).get("giorno") != voce["giorno"]:
+                d["_ieri"] = d.get("_conti")
+            d["_conti"] = voce
+        preferenze.aggiorna_interni(_STATO, scrivi)
+
+
+def quanto_si_usa() -> tuple[int, int]:
+    """(richieste al giorno che reggono le quote, quante se ne usano): la giornata piu' piena tra oggi e ieri. Per i posti (posti.py)."""
+    voci = _servizi()
+    totale = sum(v["al_giorno"] for v in voci)
+    oggi_ = sum(v["al_giorno"] if v["finito"] else min(v["usate"], v["al_giorno"]) for v in voci)
+    ieri, dati = (datetime.now(timezone.utc) - timedelta(days=1)).strftime("%Y-%m-%d"), preferenze.interni(_STATO)
+    prima = next((c for c in (dati.get("_conti"), dati.get("_ieri")) if c and c.get("giorno") == ieri), {})
+    return totale, max(oggi_, sum(int(n or 0) for n in (prima.get("conti") or {}).values()))
 
 
 def _servizi() -> list[dict]:
@@ -137,8 +153,8 @@ def stato() -> dict:
     servizi = _servizi()
     quote = {v["servizio"]: v["al_giorno"] for v in servizi}
     totale = sum(quote.values())
-    # Quante persone reggono le quote, se ognuno scrive una decina di messaggi.
-    persone = totale // (10 * RICHIESTE_PER_MESSAGGIO) if totale else 0
+    # Quante persone reggono le quote, se ognuno scrive quanto in media.
+    persone = totale // (MESSAGGI_A_PERSONA * RICHIESTE_PER_MESSAGGIO) if totale else 0
     if any(v["finito"] and v["servizio"] == "openrouter" for v in servizi) or sum(v["usate"] for v in servizi) >= totale:
         livello = "pieno"
     elif attivi is not None and (attivi >= soglia or (persone and attivi >= persone * 0.8)):

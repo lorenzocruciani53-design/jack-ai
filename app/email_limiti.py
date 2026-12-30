@@ -58,6 +58,7 @@ GENERI = {
     "pagamento": Genere("ricevute e disdette", 5, (), 30),
     "invito": Genere("inviti nei Team", 0, (), 3, 30),
     "segnalazione": Genere("segnalazioni", 0, (), 60),  # a chi gestisce Jack: le altre restano in Gestione
+    "posto": Genere("posti liberi", 0, (), 2),           # a chi e' in lista d'attesa (posti.py)
     "comodo": Genere("copie settimanali", 0, (), 5),     # la copia dei dati, l'email di prova
 }   # un genere che non c'e' qui («gestione»: gli avvisi a chi gestisce Jack) parte sempre, e si conta soltanto
 

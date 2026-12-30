@@ -28,7 +28,7 @@ import jwt
 from fastapi import Request
 from itsdangerous import BadSignature, SignatureExpired, URLSafeTimedSerializer
 
-from . import config, dispositivi, users
+from . import config, dispositivi, posti, users
 
 COOKIE_STATO = "jack_oauth"
 VALIDITA_STATO = 10 * 60  # secondi per completare l'accesso su Google/Apple
@@ -226,6 +226,8 @@ def account_per(fornitore: str, sub: str, email: str, collegato=lambda username:
         _unisci(esistente, fornitore, sub)
         collegato(esistente["username"])
         return esistente["username"], False
+    if not posti.puo_entrare(email):   # finiti i posti: in lista, e l'email arriva appena se ne libera uno
+        raise AccessoErrore("in-lista" if email and posti.metti_in_lista(email) else "posti-finiti")
     try:
         # Senza email verificata l'account nasce lo stesso, con «nessuna email» (users.registra): ognuno il suo.
         nome = users.registra_con_nome_libero(email, None, confermata=True, per_nome=email or f"{fornitore}.utente@x.it")
@@ -240,4 +242,5 @@ def account_per(fornitore: str, sub: str, email: str, collegato=lambda username:
         _unisci(esistente, fornitore, sub)
         return esistente["username"], False
     users.collega_accesso(nome, fornitore, sub)
+    posti.togli(email)
     return nome, True

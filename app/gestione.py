@@ -72,6 +72,15 @@ def servizi() -> list[dict]:
     return [{"nome": n, "acceso": bool(a), "serve": s, "chiavi": k, "importante": i} for n, a, s, k, i in voci]
 
 
+def _posti() -> dict:
+    """Quante persone nuove possono entrare adesso (None: nessun limite) e quante aspettano."""
+    from . import posti
+    try:
+        return {"liberi": posti.liberi(), "in_lista": posti.quanti_aspettano()}
+    except Exception:  # noqa: BLE001 - database irraggiungibile: il resto si mostra lo stesso
+        return {"liberi": None, "in_lista": None}
+
+
 def numeri() -> dict:
     settimana = (datetime.now(timezone.utc) - timedelta(days=7)).isoformat()
     try:
@@ -85,6 +94,7 @@ def numeri() -> dict:
     from . import provider_claude, uso_gratis
     s = provider_claude.spesa()
     return {"utenti": totale, "nuovi_7_giorni": nuovi,
+            "posti": _posti(),
             "segnalazioni_7_giorni": sum(1 for s in recenti if str(s.get("creata_at") or "") >= settimana),
             "spesa_mese": round(s["paganti"], 2), "tetto_mese": s["tetto"],
             "spesa_prove": round(s["prove"], 2), "tetto_prove": s["tetto_prove"], "gratis": uso_gratis.stato()}

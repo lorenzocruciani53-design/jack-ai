@@ -3377,7 +3377,8 @@
           cifra(soldi(n.al_mese), "abbonamenti al mese"), cifra(soldi(n.incassato_30_giorni), `incassati in 30 giorni${n.rimborsato_30_giorni ? ` (${soldi(n.rimborsato_30_giorni)} rimborsati)` : ""}`)] : []),
         cifra(n.spesa_mese == null ? null : `${n.spesa_mese} $`, `ragionamento a pagamento questo mese, su ${n.tetto_mese} $`),
         cifra(n.spesa_prove == null ? null : `${n.spesa_prove} $`, `per prove e regali questo mese, su ${n.tetto_prove} $`),
-        ...(n.gratis ? [cifra(n.gratis.attivi_oggi, `con Gratis attivi oggi, su circa ${n.gratis.persone_che_reggono} che le AI gratuite reggono`)] : []));
+        ...(n.gratis ? [cifra(n.gratis.attivi_oggi, `con Gratis attivi oggi, su circa ${n.gratis.persone_che_reggono} che le AI gratuite reggono`)] : []),
+        ...(n.posti && n.posti.liberi !== null ? [cifra(n.posti.liberi, "posti liberi per persone nuove"), cifra(n.posti.in_lista, "in lista d'attesa")] : []));
       if (n.gratis) numeri.after(contatoreGratis(n.gratis));
       const elenco = [...r.dati.servizi].sort((a, b) => (a.acceso - b.acceso) || (b.importante - a.importante));
       const spenti = elenco.filter((s) => !s.acceso);

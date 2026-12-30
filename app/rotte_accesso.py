@@ -15,7 +15,7 @@ from fastapi import APIRouter, Form, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 from starlette.background import BackgroundTask
 
-from . import accesso_esterno, alexa, auth, collegamento_pc, conferme, config, diretta, dispositivi, due_passaggi, email_limiti, email_sender, email_temporanee, inviti, piani, preferenze, protezione, sono_io, team, tentativi, users
+from . import accesso_esterno, alexa, auth, collegamento_pc, conferme, config, diretta, dispositivi, due_passaggi, email_limiti, email_sender, email_temporanee, inviti, piani, posti, preferenze, protezione, sono_io, team, tentativi, users
 from .rotte_legale import VERSIONE_LEGALE
 from .web_comune import STATIC, _corpo_json, _indirizzo_client, _pagina, _require_user, pagina_piccola, versiona_asset
 
@@ -32,6 +32,8 @@ _MESSAGGI_ACCESSO = {
     "sospeso": "Account sospeso. Scrivi all'assistenza per sapere perché.",
     "codice-scaduto": "Il tempo per il codice è finito: accedi di nuovo.",
     "link-scaduto": "Il link non è più valido: accedi e te ne mandiamo uno nuovo.",
+    "in-lista": "Per adesso i posti sono finiti. Sei in lista: ti scriviamo appena se ne libera uno.",
+    "posti-finiti": "Per adesso i posti sono finiti: riprova tra qualche giorno.",
     "email-occupata": "Questa email è già usata da un altro account.",
 }
 _AVVISI_OK = {
@@ -50,7 +52,7 @@ ISCRIZIONI_PER_RETE = 5  # in un'ora dalla stessa rete
 INVITATI_PER_RETE = 40   # ...e oltre quelle, chi e' stato invitato in un Team (vedi _invitato_in_un_team)
 _ULTIMO_INVIO: dict[str, float] = {}  # email -> ultimo link mandato (uno al minuto)
 _MODI_ACCESSO = ("accedi", "registrati", "codice", "riserva", "inviata", "confermare", "sei-tu", "sei-tu-cambio", "sei-tu-pc", "sei-tu-pc-si", "sei-tu-pc-no",
-                 "dimenticata", "nuova-password")
+                 "dimenticata", "nuova-password", "in-lista")
 
 
 def _pagina_accesso(modo: str = "accedi", errore: str = "", email: str = "", ok: str = "", token: str = "", stato: int = 200,
@@ -382,6 +384,11 @@ async def registrati(request: Request, email: str = Form(...), password: str = F
                                        email, stato=503)
             return _pagina_accesso("inviata", email=email)
         return _pagina_accesso("accedi", "Esiste già un account con questa email: accedi.", email, stato=409)
+    # Finiti i posti (posti.py) si entra in lista. Chi e' invitato in un Team entra lo stesso.
+    if not invitato and not await asyncio.to_thread(posti.puo_entrare, email):
+        if await asyncio.to_thread(posti.metti_in_lista, email):
+            return _pagina_accesso("in-lista", email=email)
+        return _pagina_accesso("registrati", _MESSAGGI_ACCESSO["posti-finiti"], email, stato=503)
     # Il nome libero e l'account si scelgono e si creano insieme (users.registra_con_nome_libero), in un thread.
     if not email_sender.servizio_configurato():
         if config.SERVER_PUBBLICO:  # mai account confermati senza email su un server aperto a tutti
@@ -412,6 +419,7 @@ async def registrati(request: Request, email: str = Form(...), password: str = F
             return _pagina_accesso("registrati", "Troppe registrazioni da questa rete: riprova tra un'ora.", email, stato=429)
         return _pagina_accesso("registrati", "Non riesco a mandare l'email in questo momento: riprova tra poco.",
                                email, stato=503)
+    await asyncio.to_thread(posti.togli, email)
     return _aspetta(_pagina_accesso("inviata", email=email), _ISCRITTO, nome)
 
 

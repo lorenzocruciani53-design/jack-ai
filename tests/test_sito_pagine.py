@@ -91,7 +91,7 @@ ver(len(set(segnaposti)) == 4 and all(re.fullmatch(r"Es\. «.{8,60}»", s) for s
 ver(len(set(sezioni)) == 8, "i titoli delle sezioni parlano a quel mestiere, mai due uguali", sezioni)
 
 # ---------------------------------------------------------------- gli interruttori: ogni frase solo quando e' vera
-NOMI = ("top", "profondo", "vendita", "google", "apple", "posta", "supporto", "chiamata")
+NOMI = ("top", "profondo", "vendita", "google", "apple", "posta", "supporto", "posti", "chiamata")
 veri = rotte_scarica.interruttori
 ver(set(veri()) == set(NOMI) and not any(veri().values()), "senza chiavi e' tutto spento", veri())
 

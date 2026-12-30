@@ -204,6 +204,11 @@ async def giro() -> int:
         await uso_gratis.controlla()
     except Exception as exc:  # noqa: BLE001 - si riprova tra un'ora
         print(f"[uso-gratis] controllo non riuscito: {exc!r}", file=sys.stderr)
+    try:
+        from . import posti  # i posti liberi a chi e' in lista d'attesa
+        await posti.chiama()
+    except Exception as exc:  # noqa: BLE001 - si riprova tra un'ora
+        print(f"[posti] giro non riuscito: {exc!r}", file=sys.stderr)
     return partite
 
 

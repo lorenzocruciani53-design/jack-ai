@@ -164,6 +164,7 @@ aiu += sezione("", "Iniziare", "", None, domande(
   ("In cosa è diverso da una normale chat AI?", "Una chat ti risponde e basta. Jack fa anche il lavoro: prepara i file, si ricorda di te, ti avvisa all'ora giusta e, da Plus in su, lavora sul tuo computer mentre sei fuori."),
   ("Come comincio?", "<span>Crea l'account con la tua email: è gratis, e per i primi 7 giorni hai Plus in regalo, senza carta.</span>"
     + se("google", " <span>Puoi entrare anche con Google.</span>") + se("apple", " <span>Puoi entrare anche con Apple.</span>")
+    + se("posti", ' <span>Se i posti sono finiti ti mettiamo in lista, e ti scriviamo appena se ne libera uno.</span>')
     + ' <a class="solo-nuovi" href="/?modo=registrati">Prova Jack</a>'),
   ("Come installo Jack come app?", "<a href=\"/scarica\">Vai su Scarica</a>: la pagina riconosce il tuo dispositivo. Ci sono le app per Windows, Mac, Linux e Android. Su iPhone apri Jack in Safari, tocca Condividi e poi «Aggiungi alla schermata Home». Le app si aggiornano da sole."),
   ("Come parlo con Jack a voce?", "Tocca il microfono nella casella per dettare, oppure il tasto della voce per una conversazione vera. Le 8 voci le provi e le scegli in Impostazioni › Voce, oppure toccando il nome in alto mentre parlate."),
