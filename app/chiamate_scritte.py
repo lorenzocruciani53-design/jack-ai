@@ -414,9 +414,13 @@ def _dalla_riga(testo: str, m: re.Match, noti, fino: int, chiuso: bool) -> Trova
     if poi[:1] == "(":   # Python: con le parentesi
         n = _chiusa(testo, m.end() + testa)
         fatte = _con_le_parentesi(nome, testo[m.end() + testa:n], noti) if n else []
+        if corto and not fatte and (chiuso or codice_chiesto() or " " in resto[:testa] or n and testo[n:].split("\n", 1)[0].strip(" \t`*_.;")):   # «calcola(a, b)», «calcola(2+2) dà 4», «Musica (ore 21)»: e' una formula, una scaletta o del codice, non una chiamata
+            return None
         fine = _righe_sue(testo[:fino], n) if n and chiuso else n + len(re.match(r"[`*_)\]]{0,4}", testo[n:n + 4]).group()) if n else fino
         return Trovata(inizio, fine, fatte)
     if corto and poi[:1] != "{" and (not chiave or not _DI_UNA_CHIAMATA.search(_liscia(m["chiave"])) and not _HA_I_DATI.search(testo, m.end(), m.end() + 400)):   # «Meteo per Pisa: …», «Nome: Musica»
+        return None
+    if corto and poi[:1] != "{" and not re.match(r"[ \t`*_\"'»”)\]|,;.:=>-]{0,12}(?:\Z|[\n\[{(]|[^\n]{0,200}\b(?:param|argom|argum|args|input|payload)|\w{1,40}[ \t]?=)", poi, re.I):   # «Nome: Musica in piazza», «Metodo: ripasso attivo»: la riga continua, e' una frase
         return None
     a_capo = resto.split("\n", 1)[0].strip(" \t`*_\"':=>-|,.;”»)]")
     sotto = _righe_sue(testo[:fino], m.end())
@@ -433,7 +437,7 @@ def _dalla_riga(testo: str, m: re.Match, noti, fino: int, chiuso: bool) -> Trova
         in_testa = f"input: {a_capo}\n" if a_capo and (poi[:1] in ":=|" and not chiave) else f"{a_capo}\n" if a_capo else ""
         _nell_oggetto(a_righe(f"{m['chiave'] or 'strumento'}: {nome}\n{in_testa}" + "\n".join(r.expandtabs(4)[rientro:] for r in dati_sotto)), noti, fuori)
         if fuori and (nudo := fuori[0][1].get("")) is not None and not chiuso and not (isinstance(nudo, (int, float)) or _UNA_PAROLA.match(str(nudo))):
-            return None if not chiave else Trovata(inizio, sotto)   # «pc_browser_apri: apre un sito nel browser»: spiega che cos'e'
+            return None if not chiave or corto and not _SCATOLA_SUA.search(testo, m.start(), sotto) else Trovata(inizio, sotto)   # «pc_browser_apri: apre un sito nel browser»: spiega che cos'e'
         if fuori and (fuori[0][1] or chiave or chiuso):
             return Trovata(inizio, sotto, fuori)
         return Trovata(inizio, sotto) if chiave and not corto else None
@@ -540,7 +544,60 @@ def trova(testo, noti=NOMI) -> list[Trovata]:
         return []
 
 
+# «meteo», «calcola», «musica» sono anche parole di tutti e nomi buoni per una funzione: in un programma chiesto dall'utente sono suoi, e il codice resta intero (30/12/2026).
+_DATI_SUOI = {"chiamami": {"testo", "quando", "ripeti"}, "meteo": {"luogo", "giorni", "citta", "città", "localita", "località", "posto", "location", "city", "place", "days", "query"}, "youtube": {"azione", "cosa", "id", "account", "query"},
+              "calcola": {"espressione", "expression", "calcolo", "formula", "query"}, "ripasso": {"mazzo", "azione"}, "musica": {"azione", "cosa", "tipo", "brani", "volume", "account", "query"}, "naviga": {"destinazione", "mezzo", "destination"}}
+_SCATOLA_SUA = re.compile(r"(?i)\b(?:param\w*|argom\w*|argum\w*|args|kwargs|\w*input|payload|properties)[\"'*`_]{0,4}\s{0,3}[:=|>]")
+_LO_CHIAMA = re.compile(r"(?i)(?:strument\w*|tool\w*|funzion\w*|function\w*|recipient[ _]name|\"name\")[\"'*`_]{0,4}\s{0,3}[:=|>]")
+_DEL_CODICE = re.compile(r"(?m)^\s{0,40}(?:(?:export|async|public|private|static)\s{1,3})*(?:def|class|function|const|let|var|import|from\s+\S+\s+import|return|for|while|if|else|try|func|fn|#include|using)\b[^\n]*|=>|\);\s*$")
+_SI_CHIAMA = r"(?P<{}>[a-z_]\w{{2,40}})"
+_DEFINITO = re.compile(rf"(?im)^[^\n]{{0,80}}?\b(?:def|function\*?|func|fun|fn|class|const|let|var|val|void|int|float|double|string|bool)[ \t]{{1,3}}{_SI_CHIAMA.format('a')}\b"
+                       rf"|^[ \t]{{0,20}}{_SI_CHIAMA.format('b')}[ \t]{{0,3}}[:=][ \t]{{0,3}}(?:async\b|function\b|lambda\b|\([^()\n]{{0,200}}\)[ \t]{{0,3}}=>|\w{{1,40}}[ \t]{{0,3}}=>)|^[ \t]{{0,20}}(?P<c>[a-z_]\w{{2,40}})[ \t]{{0,2}}\([^()\n]{{0,200}}\)[ \t]{{0,3}}\{{")
+_IMPORTATI = re.compile(r"(?m)^[ \t]{0,20}(?:from[ \t]{1,3}(?!(?:functions?|tools?|default_api|api|strumenti|jack)\b)[\w.]{1,80}[ \t]{1,3})?import[ \t]{1,3}([^\n]{1,300})")
+_NOMI_DELL_UTENTE: contextvars.ContextVar[frozenset] = contextvars.ContextVar("nomi_dell_utente", default=frozenset())
+_GIA_DETTI: contextvars.ContextVar[frozenset] = contextvars.ContextVar("gia_detti", default=frozenset())   # le funzioni nella parte di questa risposta gia' mostrata
+_UN_PROGRAMMA = re.compile(r"(?i)\b(?:scriv|riscriv|fa(?:i|mmi|re|cci)|crea|svilupp|program|costru|aggiung|corregg|modific|sistem)\w*\b[^.!?\n]{0,40}\b(?:programm(?:a|i|ino)|calcolatrice|funzion[ei]|script|bot|gioco|classe)\b(?!\s+(?:di|del|dei|della)\s+(?:cinema|tv|sera|viaggio|allenamento|studio))|"
+                           r"\b(?:in|con)\s+(?:java|c\+\+|c#|php|kotlin|swift|typescript|node|react|rust|golang|bash|powershell|arduino|vba)\b")
+_CONTINUA = re.compile(r"(?i)\W{0,4}(?:e|ma|ora|adesso|poi|ok|sì|si|no|anche|usa\w*|aggiungi\w*|cambia\w*|modifica\w*|corregg\w*|sistema\w*|rif\w+|riscriv\w*|un\s+altr\w+|spiega\w*|continua|non\s+(?:va|funziona)|mi\s+d[aà])\b")
+_E_ALTRO = re.compile(r"(?i)\bche\s+tempo\s+f|\bpiove|\bmett\w+\s+(?:la\s+)?musica|\bquanto\s+fa\b")
+
+
+def codice_chiesto() -> bool:
+    """L'utente, adesso, vuole un programma o parla del suo. Le parole sue, senza gli appunti dell'app; quelle di prima solo se continua il discorso («aggiungi i gradi»)."""
+    if not (sapute := PAROLE_SUE.get()):
+        return False
+    vuole = lambda t: bool(VUOLE_CODICE.search(t) or _UN_PROGRAMMA.search(t))  # noqa: E731
+    ultima, tutte = sapute
+    return vuole(ultima) or len(ultima) < 120 and bool(_CONTINUA.match(ultima)) and not _E_ALTRO.search(ultima) and vuole(tutte)
+
+
+def definiti(testo: str) -> set[str]:
+    """I nomi di funzione che un testo si e' scritto da solo, o ha preso da una libreria."""
+    fuori = {(m["a"] or m["b"] or m["c"]).lower() for m in _DEFINITO.finditer(testo)}
+    for m in _IMPORTATI.finditer(testo):
+        fuori |= {p.lower() for p in re.findall(r"\w+", m[1])}
+    return {n for n in fuori if not n.startswith("pc_")}
+
+
+def _e_una_chiamata(nome: str, dati: dict, pezzo: str, suoi: set[str]) -> bool:
+    """Un nome che e' anche una parola, o una funzione dell'utente: e' una chiamata solo se lo dice, o se i dati sono i suoi."""
+    if nome in suoi or nome in _NOMI_DELL_UTENTE.get() and ("_" in nome or codice_chiesto()) or "_" not in nome and (codice_chiesto() or "```" in pezzo and _DEL_CODICE.search(pezzo)):
+        return bool(_LO_CHIAMA.search(pezzo) and _SCATOLA_SUA.search(pezzo))
+    if "_" in nome:
+        return True
+    return bool(re.search(rf"(?i)\b{nome}[`*_\"']{{0,3}}\s?\(", pezzo) or _SCATOLA_SUA.search(pezzo) or re.match(rf"(?i)\W*<\w*", pezzo) or {_liscia(k) for k in dati} & _DATI_SUOI.get(nome, set()))
+
+
 def _trova(t: str, noti: frozenset) -> list[Trovata]:
+    suoi, fuori = definiti(t) | _GIA_DETTI.get(), []
+    for x in _tutte(t, noti):
+        vere = [c for c in x.chiamate if _e_una_chiamata(*c, t[x.inizio:x.fine], suoi)]
+        if vere or not x.chiamate:
+            fuori.append(Trovata(x.inizio, x.fine, vere, x.in_frase))
+    return fuori
+
+
+def _tutte(t: str, noti: frozenset) -> list[Trovata]:
     fuori, qui = [], 0
     for m in _RIQUADRO.finditer(t):
         fuori += _in_un_pezzo(t, qui, m.start(), noti, False)
@@ -575,6 +632,15 @@ def _senza_pensieri(t: str) -> str:
         return t
     finale = _FINALE.search(t, m.end())
     return t[:m.start()] + (t[finale.end():] if finale else "")
+
+
+def togli_dopo(prima: str, resto: str, noti=NOMI):
+    """togli(), per la coda di una risposta di cui «prima» si e' gia' visto: le funzioni scritte la' valgono anche qui."""
+    segno = _GIA_DETTI.set(frozenset(definiti(prima)))
+    try:
+        return togli(resto, noti)
+    finally:
+        _GIA_DETTI.reset(segno)
 
 
 def togli(testo, noti=NOMI):
@@ -643,6 +709,9 @@ def ricorda(chiesto, history=()) -> None:
     chiesto = chiesto if isinstance(chiesto, str) else ""
     PAROLE_SUE.set((chiesto, "\n".join([*_dette(history)[-3:], chiesto])))
     STATO.set(None)
+    # Le funzioni che l'utente ha incollato, o che Jack gli ha scritto prima: «leggi_file("spese.csv")» in un suo programma e' la sua.
+    detti = [m["content"] for m in list(history or ())[-12:] if isinstance(m, dict) and m.get("role") in ("user", "assistant") and isinstance(m.get("content"), str)]
+    _NOMI_DELL_UTENTE.set(frozenset().union(*(definiti(t[:_LUNGO]) for t in (*detti, chiesto))) & NOMI)
 
 
 # La richiesta in corso (lo «stato» di ai_router): all'AI si elenca una trentina di strumenti (dieta.py), ma una chiamata vera a un altro dei suoi parte lo stesso. «ricerca_web(query="che film danno stasera")», scritto come

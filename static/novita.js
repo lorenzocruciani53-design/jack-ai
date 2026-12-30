@@ -375,12 +375,12 @@
     return null;
   };
   // Sopra la voce, l'interprete, la fotocamera o «Grazie a te» (grazie.js) il giro non parte: aspetta che si chiudano.
-  const occupato = () => !!($(".overlay-conferma:not([hidden])") || $("#imp:not([hidden])") || document.body.classList.contains("voce-attiva")
+  const occupato = (subito = false) => !!($(".overlay-conferma:not([hidden])") || $("#imp:not([hidden])") || document.body.classList.contains("voce-attiva")
     || $("dialog.interprete, dialog.vista, dialog.grazie, .cam, .chiamata, .invito-notifiche, .imp-foglio") // .chiamata: Jack che squilla
     // Mentre scrivi o Jack ti risponde il giro non si mette davanti (21/12: copriva Invia e i tocchi andavano persi).
-    || (typeof inviandoOra !== "undefined" && inviandoOra) || !!document.getElementById("input-messaggio")?.value.trim()
+    || (typeof inviandoOra !== "undefined" && inviandoOra) || (!subito && !!document.getElementById("input-messaggio")?.value.trim())
     || (daUnaNotifica && performance.now() < 8000)
-    || Date.now() - ultimoTocco < 4000);
+    || (!subito && Date.now() - ultimoTocco < 4000));
   window.jackOccupato = () => occupato() || !!$("#novita") || !!window.GuidaJack?.attiva; // cosi' aspetta anche la domanda sulle notifiche (impostazioni.js)
   let ultimoTocco = 0;
   for (const tipo of ["pointerdown", "keydown"]) addEventListener(tipo, () => { ultimoTocco = Date.now(); }, true);
@@ -394,11 +394,14 @@
     $("#novita")?.chiudi();
   };
 
-  function mostra() {
-    if (saltata) return;
+  let attesa = 0;
+  // subito: l'hai chiesto tu dall'Assistenza. Non aspetta il tocco appena fatto ne' quello che c'e' nella casella.
+  function mostra(subito = false) {
+    clearTimeout(attesa);
+    if (saltata || $("#novita")) return;
     // Prima vengono le richieste obbligatorie (password, email, PIN): si aspetta. E anche le Impostazioni aperte
     // (es. al ritorno da un pagamento), la voce, l'interprete e la fotocamera: il giro parte quando si chiudono.
-    if (occupato()) return setTimeout(mostra, 1500);
+    if (occupato(subito)) { attesa = setTimeout(mostra, subito ? 250 : 1500, subito); return; }
     segna(daVedere.map((p) => p.id));
     const giro = document.createElement("div");
     giro.id = "novita";
@@ -510,7 +513,7 @@
     // Come al primo giro: ognuno rivede solo i passi che valgono per lui (Gestione solo a chi
     // gestisce, quelli di Jack Code solo in Code...).
     daVedere = PASSI.filter((p) => !p.solo || p.solo()).slice(0, 5);
-    mostra();
+    mostra(true);
   };
   // Prima si chiede all'account cosa e' gia' stato visto (su un altro dispositivo, o qui).
   const MASSIMO = 5;

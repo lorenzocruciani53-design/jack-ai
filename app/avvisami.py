@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import sys
 
-from . import config, email_limiti, email_sender, pagamenti, piani, preferenze, users
+from . import config, email_limiti, email_sender, pagamenti, piani, posti, preferenze, users
 
 SEGNO = "_avvisami_plus"
 A_GIRO = 20
@@ -30,7 +30,7 @@ async def manda() -> int:
 
     if not pagamenti.vendita_aperta() or not email_sender.servizio_configurato():
         return 0
-    partite = 0
+    partite, rifiutati = 0, []
     for username in (await asyncio.to_thread(preferenze.utenti_con, SEGNO))[:A_GIRO]:
         email = str((await asyncio.to_thread(users.ottieni_utente, username) or {}).get("email") or "")
         gia_pagato = piani.piano_abbonamento((await asyncio.to_thread(preferenze.interni, username)).get("_abbonamento"))
@@ -45,6 +45,15 @@ async def manda() -> int:
                 partite += 1
             except email_limiti.EmailError as exc:
                 print(f"[avvisami] email non partita: {exc!r}", file=sys.stderr, flush=True)
+                if exc.stato == 400:   # l'indirizzo non va bene: si passa al prossimo
+                    rifiutati.append(username)
+                    if len(rifiutati) >= posti.RIFIUTI_SOSPETTI and not partite:
+                        return 0   # li rifiuta tutti: non sono gli indirizzi, e nessuno perde il suo avviso
+                    continue
+                if isinstance(exc, email_limiti.TroppeEmail) and not exc.di_tutti:
+                    continue   # solo per questa persona: si riprova piu' tardi
                 break   # finite per oggi, o il servizio non risponde: si riprova al prossimo giro
+        await asyncio.to_thread(chiedi, username, False)
+    for username in rifiutati:
         await asyncio.to_thread(chiedi, username, False)
     return partite

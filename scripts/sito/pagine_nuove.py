@@ -120,7 +120,7 @@ sic += sezione("Il tuo account", "Chiuso bene.", "Senza complicarti la vita.", N
   ("Verifica in due passaggi", "Accendila in Impostazioni › Privacy e sicurezza: per entrare serve anche il codice dell'app di autenticazione."),
   ("Un codice per le cose importanti", "Per cambiare password o email, scegliere un PIN nuovo o eliminare l'account ti arriva un codice per email."),
   ("Accessi nuovi? Lo sai subito", "Se qualcuno entra da un dispositivo nuovo ti arriva un'email. Con «Esci da tutti gli altri dispositivi» stacchi anche i PC collegati."),
-  ("Chat col PIN", "Le chat e i progetti protetti dal PIN non li vede nessuno, nemmeno Jack quando cerca tra le tue conversazioni."),
+  ("Chat col PIN", "Le chat e i progetti protetti si aprono solo col tuo PIN. E Jack non ci guarda quando cerca tra le tue conversazioni."),
   ("Tentativi a vuoto, fermati", "Dopo 5 PIN o codici sbagliati Jack fa aspettare, ogni volta un po' di più. Le comunicazioni sono sempre cifrate.")), id_="account")
 sic += sezione("I tuoi dati", "Li vedi, li porti via, li cancelli.", "", None, griglia(
   ("La memoria la decidi tu", "In Impostazioni › Memoria vedi tutto quello che Jack ricorda di te: lo correggi, lo cancelli, o spegni la memoria."),
@@ -131,10 +131,10 @@ sic += sezione("I tuoi dati", "Li vedi, li porti via, li cancelli.", "", None, g
   ("Niente indirizzo IP in chiaro", "Nel database di Jack il tuo indirizzo IP non c'è: c'è solo un'impronta da cui non si risale a te.")), id_="dati")
 sic += sezione("App collegate e Team", "Quello che colleghi non diventa allenamento.", "", None, griglia(
   ("Un permesso, non la password", "Quando colleghi un'app approvi i permessi sulla pagina del servizio. Jack riceve un'autorizzazione, la tiene cifrata, e «Scollega» la cancella."),
-  ("Mai per addestrare", "Quello che Jack legge dalle app collegate e i dati del Team vanno solo a servizi di IA che non li conservano e non li usano per addestrare modelli."),
+  ("Mai per addestrare", "Quello che Jack legge dalle app collegate e i dati del Team vanno solo a servizi di IA che non li usano per addestrare modelli."),
   ("Meglio fermarsi", "Se in quel momento nessuno di quei servizi risponde, Jack non risponde, piuttosto che usarne un altro.")), id_="app")
 sic += sezione("Domande", "Domande sulla sicurezza", "", None, domande(
-  ("Le mie chat servono ad addestrare l'IA?", "Le chat che usano le app collegate, e tutto il Team, no: mai. Per le altre chat Jack usa diversi servizi di intelligenza artificiale; alcuni, nei loro livelli gratuiti, possono usare le richieste per migliorare i loro modelli. <a href=\"/privacy\">Informativa privacy</a>"),
+  ("Le mie chat servono ad addestrare l'IA?", "Quello che Jack legge dalle app collegate, gli allegati, le chat col PIN, quelle temporanee e tutto il Team, no: mai. Per le altre chat, e per trascrivere gli audio, Jack usa diversi servizi di intelligenza artificiale; alcuni, nei loro livelli gratuiti, possono usare le richieste per migliorare i loro modelli. <a href=\"/privacy\">Informativa privacy</a>"),
   ("Dove sono i miei dati?", "Il server di Jack è in Europa, a Francoforte. I fornitori che usa e i paesi dove hanno sede sono tutti elencati, con le garanzie del GDPR. <a href=\"/privacy\">Informativa privacy</a>"),
   ("Jack può fare cose sul mio PC quando non ci sono?", "Solo se glielo chiedi tu, solo sui PC che hai collegato tu, e solo come permette la modalità che hai scelto. Quando qualcuno guarda lo schermo del PC da un altro dispositivo, l'icona di Jack vicino all'orologio ha un punto rosso."),
   ("Jack può mandare messaggi a nome mio?", "<span>Prepara il messaggio e te lo fa vedere: parte solo col tuo OK.</span> <span>Se vuoi puoi toccare «Sempre a…» per una persona, e in quella chat non te lo chiede più.</span> <span>Solo in «Ignora autorizzazioni», che accendi tu, lo manda senza chiedere.</span>"
@@ -203,7 +203,7 @@ aiu += sezione("", "Piano e pagamenti", "", None, domande(
   ("Dove vedo quanto uso mi resta?", "In Impostazioni › Piano. Con Gratis contano i messaggi del giorno. Con Plus e Pro c'è il limite di poche ore e quello della settimana, che riparte lunedì. Con Max solo quello della settimana.")), id_="piano")
 aiu += sezione("", "Account e privacy", "", None, domande(
   ("Come accendo la verifica in due passaggi?", "In Impostazioni › Privacy e sicurezza. Ti serve un'app di autenticazione sul telefono."),
-  ("Come proteggo una chat col PIN?", "In Impostazioni › Privacy e sicurezza scegli il PIN per chat e progetti. Le chat protette non le vede nessuno."),
+  ("Come proteggo una chat col PIN?", "In Impostazioni › Privacy e sicurezza scegli il PIN per chat e progetti. Le chat protette si aprono solo col PIN."),
   ("Come scarico i miei dati?", "In Impostazioni › Privacy e sicurezza tocca «Scarica i miei dati»: chat, promemoria, app collegate e piano in un file."),
   ("Come elimino l'account?", "In Impostazioni › Account, «Elimina l'account». Ti arriva un codice per email per conferma, e poi si cancella subito tutto. Nelle copie di sicurezza sparisce da solo entro poche settimane.")), id_="account")
 aiu += sezione("", "Jack Team", "", None, domande(
@@ -345,7 +345,7 @@ pro_ = per("Per professionisti", "Meno carte.", "Più tempo per i clienti.",
    ("Sul tuo PC", "Con Jack Code, da Plus in su, lavora nei tuoi file: rinomina, ordina, compila, confronta. Solo nella cartella che scegli tu.")],
   ("Per lo studio, tutto in un posto.", "Con Jack Team fatture con le casse previdenziali, clienti, scadenze e una chat per tutto lo studio.",
    ["Inarcassa", "Cassa forense", "Cassa geometri", "Ritenuta d'acconto", "Regime forfettario", "Clienti", "Scadenze", "Agenda", "Resoconto del mese"]),
-  [("I dati dei miei clienti sono al sicuro?", "<span>Quello che Jack legge dalle app collegate, e i dati del Team, vanno solo a servizi che non li conservano e non li usano per addestrare.</span> <span>Nelle altre chat, allegati compresi, alcuni servizi possono usare le richieste per migliorare i loro modelli: prima di mandare un documento togli nomi e dati riservati.</span> <a href=\"/scopri/sicurezza\">Sicurezza e privacy</a>"),
+  [("I dati dei miei clienti sono al sicuro?", "<span>I documenti e le foto che alleghi, quello che Jack legge dalle app collegate e i dati del Team vanno solo a servizi che non li usano per addestrare.</span> <span>Per i messaggi normali e per gli audio, alcuni servizi possono usare le richieste per migliorare i loro modelli: togli nomi e dati riservati.</span> <a href=\"/scopri/sicurezza\">Sicurezza e privacy</a>"),
    ("Jack sostituisce il mio lavoro?", "No. Prepara bozze e conti, ma può sbagliare: controlla sempre, e le scelte restano tue.")], scena=SCENA_PRO,
   titoli=("Chiedi come a un assistente di studio.", "Jack prepara. Tu controlli e firmi."))
 

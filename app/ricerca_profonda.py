@@ -16,7 +16,7 @@ import unicodedata
 from datetime import datetime, timedelta
 from urllib.parse import urlparse
 
-from . import preferenze, search, webpage
+from . import link_video, preferenze, search, webpage
 
 FONTI = 5
 ATTESA = 12  # secondi: chi non risponde si salta
@@ -114,6 +114,8 @@ def _scegli(risultati: list[dict], domanda: str, consentiti: list[str] | None) -
 
 
 async def _leggi(r: dict, domanda: str, attesa: float, quanti: int = 3) -> str:
+    if link_video.e_un_video(r["url"]):   # resta l'anteprima: se serve davvero, l'AI lo apre con leggi_pagina_web
+        return ""
     try:
         testo = await asyncio.wait_for(webpage.leggi_pagina(r["url"]), attesa)
     except Exception:  # noqa: BLE001 - pagina lenta, chiusa o illeggibile: resta l'anteprima

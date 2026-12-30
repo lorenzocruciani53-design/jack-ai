@@ -164,7 +164,7 @@ const Passaggio = (() => {
   });
   cambia.addEventListener("pointerdown", prepara, { passive: true });
   // Tornando con Indietro la pagina puo' riapparire com'era, con la facciata addosso: si riprende da capo.
-  addEventListener("pageshow", (e) => { if (e.persisted && partito) location.reload(); });
+  addEventListener("pageshow", (e) => { if (e.persisted && (partito || document.body.classList.contains("cambio-app"))) location.reload(); });
 
   voci(localStorage.getItem("jack_code_ok") === "1", localStorage.getItem("jack_team_ok") === "1");
   return { voci, vai, salvaFacciata, qui: QUI };

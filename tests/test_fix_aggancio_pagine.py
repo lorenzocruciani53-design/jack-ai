@@ -137,8 +137,8 @@ ver("window.pulisciDispositivo?.();" in cm.split("window.svuotaCacheJack = () =>
 
 # --- Jack Code senza rete
 jc = leggi("jackcode.js")
-consenso = jc.split('const r = await api("/api/code/consenso"', 1)[1][:600]
-ver("if (r.status === 0) {" in consenso and "x.disabled = false" in consenso and consenso.index("r.status === 0") < consenso.index("const valido"),
+consenso = jc.split('const r = await api("/api/code/consenso"', 1)[1][:900]
+ver("if (!r.ok) {" in consenso and "x.disabled = false" in consenso and consenso.index("if (!r.ok)") < consenso.index("valido = esito.ok"),
     "consenso senza rete: i tasti si riaccendono, la scheda non risulta decisa")
 togli = jc.split("async function togliPerSempre(p, qui) {", 1)[1].split("\n  }\n", 1)[0]
 ver(togli.count("if (!r.ok) { avviso(await erroreDa(r)); return false; }") == 2, "togliere un PC senza rete: lo si dice e non sembra tolto")

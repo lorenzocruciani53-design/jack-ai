@@ -14,6 +14,7 @@ from __future__ import annotations
 import asyncio
 import base64
 import contextlib
+import contextvars
 import csv
 import io
 import json
@@ -29,8 +30,10 @@ import httpx
 
 from . import argini, attachments, connettori, email_sender, mcp_client, posta_pronta, sono_io, webpage
 from .connettori import ErroreConnettore
-from .promemoria import FUSO
+from .promemoria import FUSO, fuso_di
 
+# Le ore di mail e impegni sono quelle di dove vive l'utente (esegui lo mette): a Londra «alle 15» finiva in calendario alle 14.
+_FUSO_SUO: contextvars.ContextVar = contextvars.ContextVar("fuso_suo", default=FUSO)
 MAX_LETTURA = 12000
 MAX_RISPOSTA = 25_000_000  # byte: un file da 15 MB, anche scritto in base64 dentro una mail
 _GMAIL = "https://gmail.googleapis.com/gmail/v1/users/me"
@@ -83,10 +86,10 @@ STRUMENTI = {
     ],
     "calendario": [
         _s("calendario_eventi", "Gli impegni nel calendario dell'utente (Google/Outlook). Senza date: i prossimi 7 giorni.",
-           {"da": {"type": "string", "description": "AAAA-MM-GG o AAAA-MM-GGTHH:MM, ora italiana"},
+           {"da": {"type": "string", "description": "AAAA-MM-GG o AAAA-MM-GGTHH:MM, nell'ora dell'utente"},
             "a": {"type": "string"}, "cerca": {"type": "string"}, "account": _ACCOUNT}),
-        _s("calendario_crea", "Aggiunge un evento al calendario dell'utente (conferma col pulsante). Orari in ora "
-           "italiana AAAA-MM-GGTHH:MM; solo la data = tutto il giorno.",
+        _s("calendario_crea", "Aggiunge un evento al calendario dell'utente (conferma col pulsante). Orari nell'ora "
+           "dell'utente, senza fuso, AAAA-MM-GGTHH:MM; solo la data = tutto il giorno.",
            {"titolo": {"type": "string"}, "inizio": {"type": "string"}, "fine": {"type": "string"},
             "luogo": {"type": "string"}, "note": {"type": "string"}, "account": _ACCOUNT}, ["titolo", "inizio"]),
     ],
@@ -265,7 +268,7 @@ def _di_id(stato: dict, id_: str) -> tuple[dict, str]:
 
 def _quando(testo: str) -> str:
     try:
-        d = parsedate_to_datetime(testo).astimezone(FUSO)
+        d = parsedate_to_datetime(testo).astimezone(_FUSO_SUO.get())
         return d.strftime("%d/%m/%Y %H:%M")
     except (TypeError, ValueError, IndexError):
         return testo or ""
@@ -690,17 +693,23 @@ async def posta_a_tanti(stato, argomenti, consenso) -> str:
         return ("L'utente NON ha confermato: nessuna mail e' stata mandata. Non riprovare; chiedi se vuole cambiare "
                 "qualcosa.")
     funzione = _gmail_manda if _tipo(voce) == "google" else _outlook_manda
-    mandate, sbagliate = [], []
+    mandate, sbagliate, forse = [], [], []
     for nome, email in persone:
         personale = testo.replace("{nome}", nome.split()[0] if nome else "").replace(" ,", ",")
         try:
             await funzione(stato, voce, [(nome, email)], oggetto, personale, [], {}, False)
             mandate.append(email)
         except Exception as exc:  # noqa: BLE001 - si dice quali non sono partite, le altre si mandano
-            sbagliate.append(f"{email} ({str(exc)[:80]})")
+            if _FORSE_FATTO in str(exc):  # puo' essere arrivata: messa tra le «non partite» veniva mandata due volte
+                forse.append(email)
+            else:
+                sbagliate.append(f"{email} ({str(exc)[:80]})")
     esito = f"Mandate {len(mandate)} mail su {len(persone)} da {connettori.etichetta(voce)}."
     if sbagliate:
         esito += " Non partite: " + "; ".join(sbagliate) + "."
+    if forse:
+        esito += (" Per queste il servizio non ha risposto e non so se sono partite: " + ", ".join(forse)
+                  + ". Non rimandarle: di' all'utente di guardare prima nella posta inviata.")
     return esito
 
 
@@ -894,16 +903,16 @@ async def file_leggi(stato, argomenti) -> str:
 # ------------------------------------------------------------------ calendario
 
 def _data(testo: str, fine_giornata: bool = False) -> tuple[datetime, bool]:
-    """(momento in ora italiana, solo data?) da «2026-12-20», «2026-12-20T15:30», con o senza fuso."""
-    testo = str(testo or "").strip().replace(" ", "T")
+    """(momento nell'ora dell'utente, solo data?) da «2026-12-20», «2026-12-20T15:30», con o senza fuso."""
+    fuso, testo = _FUSO_SUO.get(), str(testo or "").strip().replace(" ", "T")
     if re.fullmatch(r"\d{4}-\d{2}-\d{2}", testo):
-        giorno = datetime.fromisoformat(testo).replace(tzinfo=FUSO)
+        giorno = datetime.fromisoformat(testo).replace(tzinfo=fuso)
         return (giorno + timedelta(days=1) if fine_giornata else giorno), True
     try:
         momento = datetime.fromisoformat(testo.replace("Z", "+00:00"))
     except ValueError:
         raise ErroreConnettore(f"Data non valida: «{testo}». Usa AAAA-MM-GG oppure AAAA-MM-GGTHH:MM.")
-    return (momento.replace(tzinfo=FUSO) if momento.tzinfo is None else momento.astimezone(FUSO)), False
+    return (momento.replace(tzinfo=fuso) if momento.tzinfo is None else momento.astimezone(fuso)), False
 
 
 _GIORNI = ["lun", "mar", "mer", "gio", "ven", "sab", "dom"]
@@ -912,49 +921,53 @@ _GIORNI = ["lun", "mar", "mer", "gio", "ven", "sab", "dom"]
 def _riga_evento(voce, eid, titolo, inizio: str, fine: str, luogo: str, tutto_giorno: bool) -> str:
     try:
         a = datetime.fromisoformat(inizio.replace("Z", "+00:00"))
-        a = a.astimezone(FUSO) if a.tzinfo else a
+        a = a.astimezone(_FUSO_SUO.get()) if a.tzinfo else a
         quando = f"{_GIORNI[a.weekday()]} {a:%d/%m}" + ("" if tutto_giorno else f" {a:%H:%M}")
         if fine and not tutto_giorno:
             b = datetime.fromisoformat(fine.replace("Z", "+00:00"))
-            quando += f"–{(b.astimezone(FUSO) if b.tzinfo else b):%H:%M}"
+            quando += f"–{(b.astimezone(_FUSO_SUO.get()) if b.tzinfo else b):%H:%M}"
     except ValueError:
         quando = inizio
     return f"- [{voce['id']}:{eid}] {quando}{' (tutto il giorno)' if tutto_giorno else ''} · {titolo or '(senza titolo)'}" + (
         f" @ {luogo}" if luogo else "")
 
 
+# Senza, l'elenco sembrava completo e Jack diceva «sei libero» di un giorno che non aveva letto.
+_ALTRI_IMPEGNI = "\n(Ce ne sono altri dopo questi: per vederli chiedi un periodo piu' corto. Non dire che dopo l'ultimo non c'e' niente.)"
+
+
 async def _google_eventi(stato, voce, da: datetime, a: datetime, cerca: str) -> str:
     parametri = {"timeMin": da.isoformat(), "timeMax": a.isoformat(), "singleEvents": "true", "orderBy": "startTime",
-                 "maxResults": 30, "timeZone": "Europe/Rome"}
+                 "maxResults": 30, "timeZone": _FUSO_SUO.get().key}
     if cerca:
         parametri["q"] = cerca
     r = await _chiama(stato, voce, "GET", _CAL, params=parametri)
-    righe = []
-    for e in _controlla(r, voce, "leggere il calendario").get("items") or []:
+    righe, dati = [], _controlla(r, voce, "leggere il calendario")
+    for e in dati.get("items") or []:
         inizio, fine = e.get("start") or {}, e.get("end") or {}
         righe.append(_riga_evento(voce, e.get("id"), e.get("summary"), inizio.get("dateTime") or inizio.get("date", ""),
                                   fine.get("dateTime") or "", e.get("location", ""), "date" in inizio))
-    return "\n".join(righe) or "Nessun impegno in questo periodo."
+    return "\n".join(righe) + (_ALTRI_IMPEGNI if dati.get("nextPageToken") else "") or "Nessun impegno in questo periodo."
 
 
 async def _outlook_eventi(stato, voce, da: datetime, a: datetime, cerca: str) -> str:
     r = await _chiama(stato, voce, "GET", f"{_GRAPH}/calendarView",
                       params={"startDateTime": da.isoformat(), "endDateTime": a.isoformat(), "$top": 50,
                               "$orderby": "start/dateTime", "$select": "id,subject,start,end,location,isAllDay"},
-                      headers={"Prefer": 'outlook.timezone="Europe/Rome"'})
-    righe = []
-    for e in _controlla(r, voce, "leggere il calendario").get("value") or []:
+                      headers={"Prefer": f'outlook.timezone="{_FUSO_SUO.get().key}"'})
+    righe, dati = [], _controlla(r, voce, "leggere il calendario")
+    for e in dati.get("value") or []:
         if cerca and cerca.lower() not in (e.get("subject") or "").lower():
             continue
         righe.append(_riga_evento(voce, e.get("id"), e.get("subject"), (e.get("start") or {}).get("dateTime", ""),
                                   (e.get("end") or {}).get("dateTime", ""),
                                   (e.get("location") or {}).get("displayName", ""), bool(e.get("isAllDay"))))
-    return "\n".join(righe) or "Nessun impegno in questo periodo."
+    return "\n".join(righe) + (_ALTRI_IMPEGNI if dati.get("@odata.nextLink") else "") or "Nessun impegno in questo periodo."
 
 
 async def calendario_eventi(stato, argomenti) -> str:
     voci = _scegli(stato, "calendario", str(argomenti.get("account") or ""), per_agire=False)
-    da = _data(argomenti["da"])[0] if argomenti.get("da") else datetime.now(FUSO)
+    da = _data(argomenti["da"])[0] if argomenti.get("da") else datetime.now(_FUSO_SUO.get())
     a = _data(argomenti["a"], fine_giornata=True)[0] if argomenti.get("a") else da + timedelta(days=7)
     if a <= da:
         a = da + timedelta(days=1)
@@ -988,15 +1001,15 @@ async def calendario_crea(stato, argomenti, consenso) -> str:
         return "L'utente NON ha confermato: l'evento non e' stato aggiunto. Non riprovare senza chiederglielo."
     if _tipo(voce) == "google":
         orario = (lambda d: {"date": d.date().isoformat()}) if giornata else (
-            lambda d: {"dateTime": d.isoformat(), "timeZone": "Europe/Rome"})
+            lambda d: {"dateTime": d.isoformat(), "timeZone": _FUSO_SUO.get().key})
         r = await _chiama(stato, voce, "POST", _CAL, json={"summary": titolo, "location": luogo, "description": note,
                                                          "start": orario(inizio), "end": orario(fine)})
         e = _controlla(r, voce, "aggiungere l'evento")
         return f"Evento aggiunto in {connettori.etichetta(voce)}: «{titolo}», {quando}. {e.get('htmlLink', '')}"
     corpo = {"subject": titolo, "body": {"contentType": "Text", "content": note}, "location": {"displayName": luogo},
              "isAllDay": giornata,
-             "start": {"dateTime": inizio.strftime("%Y-%m-%dT%H:%M:%S"), "timeZone": "Europe/Rome"},
-             "end": {"dateTime": fine.strftime("%Y-%m-%dT%H:%M:%S"), "timeZone": "Europe/Rome"}}
+             "start": {"dateTime": inizio.strftime("%Y-%m-%dT%H:%M:%S"), "timeZone": _FUSO_SUO.get().key},
+             "end": {"dateTime": fine.strftime("%Y-%m-%dT%H:%M:%S"), "timeZone": _FUSO_SUO.get().key}}
     e = _controlla(await _chiama(stato, voce, "POST", f"{_GRAPH}/events", json=corpo), voce, "aggiungere l'evento")
     return f"Evento aggiunto in {connettori.etichetta(voce)}: «{titolo}», {quando}. {e.get('webLink', '')}"
 
@@ -1345,7 +1358,7 @@ async def attivita_aggiungi(stato, argomenti, consenso) -> str:
     else:
         corpo = {"title": titolo, "body": {"content": note, "contentType": "text"}}
         if giorno:
-            corpo["dueDateTime"] = {"dateTime": f"{giorno.isoformat()}T00:00:00", "timeZone": "Europe/Rome"}
+            corpo["dueDateTime"] = {"dateTime": f"{giorno.isoformat()}T00:00:00", "timeZone": _FUSO_SUO.get().key}
         r = await _chiama(stato, voce, "POST", f"{_GRAPH}/todo/lists/{quote(lista['id'], safe='')}/tasks", json=corpo)
     _controlla(r, voce, "aggiungere la cosa da fare")
     return f"Aggiunta in {connettori.etichetta(voce)}, lista «{lista['nome']}»: «{titolo}»."
@@ -1542,8 +1555,12 @@ async def note_crea(stato, argomenti, consenso) -> str:
 
 async def esegui(stato: dict, nome: str, argomenti: dict, consenso) -> str:
     """consenso(dettagli, sempre_permesso) -> bool: mostra in chat il pulsante e aspetta la scelta."""
-    with argini.scaricando():
-        return await _esegui(stato, nome, argomenti, consenso)
+    prima = _FUSO_SUO.set(await asyncio.to_thread(fuso_di, stato.get("username") or ""))
+    try:
+        with argini.scaricando():
+            return await _esegui(stato, nome, argomenti, consenso)
+    finally:
+        _FUSO_SUO.reset(prima)
 
 
 async def _esegui(stato: dict, nome: str, argomenti: dict, consenso) -> str:

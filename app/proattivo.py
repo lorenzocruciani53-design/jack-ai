@@ -205,7 +205,7 @@ def scegli(username: str, adesso: datetime | None = None) -> dict | None:
             righe = [lingue.tr(lin, "Ecco la tua settimana:")]
             if prossimi:
                 righe.append(lingue.tr(lin, "• {} promemoria: {}", len(prossimi),
-                                       "; ".join(str(p.get("testo") or "")[:50] for p in prossimi[:4])))
+                                       "; ".join(promemoria.testo_chiaro(p)[:50] for p in prossimi[:4])))
             for r in feste[:3]:
                 righe.append(f"• {r[:90]}")
             righe.append(lingue.tr(lin, "Vuoi che organizziamo qualcosa insieme?"))

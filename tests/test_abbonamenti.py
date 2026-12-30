@@ -233,7 +233,7 @@ class FintoStripe:
             if not prova:  # pagato adesso: la fattura e il suo pagamento (come nella versione «basil»)
                 pi = self.nuovo("pi", object="payment_intent", status="succeeded", amount=prezzo["unit_amount"], currency="eur")
                 fattura = self.nuovo("in", object="invoice", subscription=sub["id"], status="paid", amount_paid=prezzo["unit_amount"],
-                                     created=int(time.time()))
+                                     created=int(time.time()), billing_reason="subscription_create")
                 sub["latest_invoice"] = fattura["id"]
                 self.nuovo("inpay", object="invoice_payment", invoice=fattura["id"], status="paid", amount_paid=prezzo["unit_amount"],
                            payment={"type": "payment_intent", "payment_intent": pi["id"]})

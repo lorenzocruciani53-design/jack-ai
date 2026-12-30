@@ -14,7 +14,10 @@ def settimane_del_mese(adesso: datetime | None = None) -> int:
 
 
 def _del_mese(ab: dict, adesso: datetime) -> str | None:
-    """Il piano di un abbonamento che vale adesso, o che e' finito questo mese: la sua parte puo' averla gia' usata."""
+    """Il piano di un abbonamento che vale adesso, o che e' finito questo mese: la sua parte puo' averla gia' usata. Chi si e' abbonato
+    durante la prova no: paga quando finisce, e fino ad allora non alza il tetto (come il Team in prova)."""
+    if ab.get("stato") == "trialing":
+        return None
     if piano := piani.piano_abbonamento(ab, adesso):
         return piano
     fine = piani._data(ab.get("fine"))

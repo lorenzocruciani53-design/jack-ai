@@ -174,6 +174,36 @@ def _impronta_email(email: str) -> str:
     return hashlib.sha256(f"{nome}@{dominio}".encode()).hexdigest()[:32]
 
 
+# Al posto del nome, quando l'account e' stato eliminato: la casella resta «gia' usata», ma non si sa piu' di chi era. Le parentesi in un
+# nome utente non ci possono essere. L'impronta resta quella di sempre (senza SECRET_KEY): con una chiave che un giorno cambia, tutte le prove
+# gia' fatte tornerebbero libere.
+_ELIMINATO = "(eliminato)"
+
+
+def dimentica_nome(username: str) -> None:
+    """Account eliminato: dalle prove gia' usate sparisce il suo nome, e restano le impronte delle caselle. Va chiamata prima di cancellare
+    account e preferenze, che dicono quali caselle sono."""
+    global _impronte_di_prima
+    caselle = {_impronta_email((users.ottieni_utente(username) or {}).get("email") or ""),
+               str(preferenze.interni(username).get("_prova_casella") or "")} - {""}
+
+    def togli(dati: dict) -> None:
+        if dati.get("_di") == username:
+            dati["_di"] = _ELIMINATO
+
+    def togli_di_prima(dati: dict) -> None:
+        if username in (dati.get("impronte") or {}).values():
+            dati["impronte"] = {k: _ELIMINATO if v == username else v for k, v in dati["impronte"].items()}
+        # Nemmeno per il Team serve il nome: non torna mai libero (dispositivi.segna_eliminato), e la casella ha la sua voce.
+        if f"u:{username.lower()}" in (dati.get("team") or {}):
+            dati["team"] = {k: v for k, v in dati["team"].items() if k != f"u:{username.lower()}"}
+
+    for casella in caselle:
+        preferenze.aggiorna_interni(_PROVA_EMAIL + casella, togli)
+    preferenze.aggiorna_interni(_PROVE_USATE, togli_di_prima)
+    _impronte_di_prima = None
+
+
 def _prova_gia_usata(username: str) -> bool:
     """Questa email ha gia' avuto la prova con un altro account (eliminato e rifatto, o con un alias)?
     Se no, la segna adesso: la prova si da' una volta per casella email, non per account."""
@@ -241,6 +271,7 @@ def _prova_automatica(username: str, letti: dict | None = None) -> dict | None:
         gia_usata = _prova_gia_usata(username)
     except Exception:  # noqa: BLE001
         return None
+    casella = _impronta_email((_profilo(username) or {}).get("email") or "")
 
     def metti(dati: dict) -> None:
         # Si ricontrolla dentro la serratura: due richieste insieme non fanno partire due prove.
@@ -249,6 +280,8 @@ def _prova_automatica(username: str, letti: dict | None = None) -> dict | None:
             # Email che l'ha gia' avuta: la prova risulta gia' finita (Gratis subito, ma si puo' abbonare).
             dati["_prova"] = ({"piano": PIANO_PROVA, "fino": adesso, "iniziata": adesso, "gia_usata": True}
                               if gia_usata else _nuova_prova())
+            if casella:
+                dati["_prova_casella"] = casella  # l'email puo' cambiare: eliminando l'account si ritrova la riga giusta (dimentica_nome)
         esito["prova"] = dati["_prova"]
 
     try:
@@ -376,8 +409,13 @@ def ammette(username: str, funzione: str) -> bool:
     return ORDINE.index(piano_di(username)) >= ORDINE.index(minimo)
 
 
-def messaggio_blocco(funzione: str) -> str:
+JACK_CODE_DAL_TEAM = "Per usare Jack Code dal Team, chiedi a chi lo gestisce di accendertelo."
+
+
+def messaggio_blocco(funzione: str, username: str = "") -> str:
     minimo = NOMI[FUNZIONI.get(funzione, "plus")]
+    if funzione == "jack_code" and username and dal_team(username):
+        return JACK_CODE_DAL_TEAM  # Plus dal Team ce l'ha gia': comprarlo non serve
     if funzione == "jack_code":
         return f"Jack Code è compreso dal piano {minimo} in su."
     return f"Questa funzione è compresa dal piano {minimo} in su."

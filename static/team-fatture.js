@@ -8,7 +8,7 @@
   const { h, api, avviso } = T;
   const NOMI = { preventivo: "Preventivo", fattura: "Fattura", nota: "Nota di credito" };
   const ALIQUOTE = [22, 10, 5, 4, 0];
-  const NATURE = { "N2.2": "Non soggetta", "N4": "Esente", "N3.1": "Esportazione", "N3.2": "Cessione UE",
+  const NATURE = { "N2.2": "Non soggetta", "N4": "Esente", "N3.1": "Esportazione", "N3.2": "Cessione UE", "N3.3": "San Marino",
     "N6.3": "Reverse charge subappalto edile", "N6.7": "Reverse charge edilizia", "N1": "Esclusa art. 15", "N5": "Regime del margine" };
   const stato = { m: null, tipo: "preventivo", cerca: "", clienti: null };
   const euro = (n) => T.formatoEuro(n);
@@ -20,6 +20,49 @@
     const n = parseFloat(t);
     return Number.isFinite(n) ? n : 0;
   };
+  // <conti della pagina>
+  // Gli stessi conti del server (app/team_fatture.py, totali): IVA per aliquota, bollo solo sulle operazioni senza IVA
+  // che lo richiedono e nel totale solo se e' a carico del cliente, cassa e ritenuta senza le spese anticipate (N1).
+  // `d.conti` 1: un documento uscito col conto di prima, che resta com'era.
+  const quanti = (r) => (r.quantita === "" || r.quantita == null ? 1 : numero(r.quantita));  // vuota = 1, zero resta zero
+  function contiPagina(d, regime, righe, cassa, rt) {
+    const cent = (x) => Math.round((x + 1e-9) * 100) / 100;
+    const forfettario = regime === "forfettario", vecchi = d.conti === 1;
+    const aliquota = (r) => (forfettario ? 0 : Number(r.iva ?? 22));
+    const natura = (r) => (aliquota(r) ? "" : forfettario && (r.natura !== "N1" || vecchi) ? "N2.2" : r.natura || "N2.2");
+    const senzaBollo = ["N6.1", "N6.3", "N6.7", "N3.1", "N3.2", "N3.3"];
+    let imponibile = 0, senza = 0, compensi = 0;
+    const perAliquota = {};
+    const conta = (importo, aliq, nat) => {
+      imponibile = cent(imponibile + importo);
+      perAliquota[aliq] = cent((perAliquota[aliq] || 0) + importo);
+      if (!aliq && !senzaBollo.includes(nat)) senza = cent(senza + importo);
+    };
+    const prestazione = (r) => vecchi || natura(r) !== "N1";
+    for (const r of righe) {
+      const importo = cent(quanti(r) * numero(r.prezzo) * (1 - numero(r.sconto) / 100));
+      conta(importo, aliquota(r), natura(r));
+      if (prestazione(r)) compensi = cent(compensi + importo);
+    }
+    const spese = cent(imponibile - compensi);
+    const contributo = cassa?.aliquota ? cent(compensi * cassa.aliquota / 100) : 0;
+    if (contributo) {  // con l'IVA piu' alta delle prestazioni (in forfettario senza IVA)
+      const valide = righe.filter((r) => String(r.descrizione || "").trim() && prestazione(r));
+      const aliq = forfettario ? 0 : valide.length ? Math.max(...valide.map(aliquota)) : 22;
+      conta(contributo, aliq, aliq ? "" : forfettario ? "N2.2" : natura(valide.find((r) => !aliquota(r)) || {}));
+    }
+    const iva = cent(Object.entries(perAliquota).reduce((s, [a, imp]) => s + cent(imp * Number(a) / 100), 0));
+    const ritenuta = rt?.aliquota && !forfettario ? cent((compensi + (cassa?.tipo === "TC22" ? contributo : 0)) * (rt.base || 100) / 100 * rt.aliquota / 100) : 0;
+    let bollo = senza > 77.47 && d.bollo !== false ? 2 : 0;
+    let alCliente = d.bollo_al_cliente === false ? 0 : bollo;
+    if (d.tipo === "nota" && d.rif_fattura?.resta != null) {  // il bollo si rende solo con la nota che chiude la fattura
+      const b = d.rif_fattura.bollo || 0;
+      alCliente = b && Math.abs(d.rif_fattura.resta - cent(Math.max(0, imponibile + iva - ritenuta)) - b) <= 0.005 ? b : 0;
+      bollo = alCliente;
+    }
+    return { compensi, contributo, spese, imponibile, iva, bollo, ritenuta, totale: cent(imponibile + iva + alCliente) };
+  }
+  // </conti della pagina>
   const COLORE = { bozza: "", mandato: "blu", accettato: "verde", fatturato: "verde", rifiutato: "rosso", scaduto: "rosso",
     emessa: "blu", pagata: "verde", "in parte": "giallo", scaduta: "rosso", storico: "", stornata: "" };
   const pillola = (s, nome) => h("span", { class: "tm-stato " + (COLORE[s] || ""), testo: nome });
@@ -123,12 +166,22 @@
   async function editor(d) {
     const m = stato.m;
     const modificabile = d.puo_modificare;
-    const regime = T.team.regime || "ordinario";
+    const regime = d.regime || T.team.regime || "ordinario";  // quello del documento: una fattura gia' uscita non cambia col Team
     const torna = () => { history.replaceState(null, "", `#modulo/${m.id}/${d.tipo === "preventivo" ? "preventivo" : "fattura"}`); stato.tipo = d.tipo === "preventivo" ? "preventivo" : "fattura"; elenco(); };
     const parti = [h("button", { type: "button", class: "tm-indietro", onclick: torna }, h("span", { testo: "‹ " + (d.tipo === "preventivo" ? "Preventivi" : "Fatture") }))];
     parti.push(h("div", { class: "tm-doc-testa" }, pillola(d.stato_attuale, d.nome_stato),
       d.accettazione ? h("span", { class: "tm-muto tm-piccolo", testo: `Accettato da ${d.accettazione.nome} il ${T.formatoData(d.accettazione.quando)}` }) : null,
       d.rif_fattura ? h("span", { class: "tm-muto tm-piccolo", testo: `Storna la fattura ${d.rif_fattura.numero}` }) : null));
+    // Il Team ha cambiato regime dopo aver scritto il documento: gli importi non si toccano da soli, si rimettono con un tocco
+    if (d.regime_cambiato && modificabile) {
+      parti.push(h("div", { class: "tm-fascia" }, h("span", { testo: d.avviso_regime }), " ", h("button", { type: "button", class: "tm-bottone-leggero",
+        testo: d.regime_cambiato === "forfettario" ? "Togli l'IVA" : "Rimetti l'IVA", onclick: async () => {
+          try {
+            const r = await api("/api/team/documenti", { azione: "modifica", id: d.id, dati: { ...dati(), iva_di_adesso: true } });
+            avviso("Fatto: controlla le righe e il totale"); editor(r.documento);
+          } catch (e) { avviso(e.message, true); }
+        } })));
+    }
 
     // Cliente: dalla scheda Clienti (si copia nel documento)
     const sceltaCliente = h("select", { class: "tm-campo", disabled: !modificabile },
@@ -184,11 +237,11 @@
         const iva = h("select", { class: "tm-campo", disabled: !modificabile || regime === "forfettario", "aria-label": "IVA" },
           ALIQUOTE.map((a) => h("option", { value: String(a), testo: a ? a + "%" : "0%" })));
         iva.value = String(r.iva ?? 22);
-        const natura = h("select", { class: "tm-campo", disabled: !modificabile, "aria-label": "Perché senza IVA", hidden: Number(iva.value) !== 0 || regime === "forfettario" },
-          Object.entries(NATURE).map(([k, v]) => h("option", { value: k, testo: v })));
+        const natura = h("select", { class: "tm-campo", disabled: !modificabile, "aria-label": "Perché senza IVA", hidden: Number(iva.value) !== 0 || (regime === "forfettario" && r.natura !== "N1") },
+          Object.entries(NATURE).filter(([k]) => regime !== "forfettario" || ["N1", "N2.2"].includes(k)).map(([k, v]) => h("option", { value: k, testo: v })));
         natura.value = r.natura || "N2.2";
         iva.addEventListener("change", () => { r.iva = Number(iva.value); natura.hidden = r.iva !== 0; aggiornaConti(); });
-        natura.addEventListener("change", () => { r.natura = natura.value; });
+        natura.addEventListener("change", () => { r.natura = natura.value; aggiornaConti(); });
         corpoRighe.append(h("div", { class: "tm-doc-riga" },
           h("div", { class: "tm-doc-descr" }, campo("descrizione", { etichetta: "Descrizione", placeholder: "Cosa" }), natura),
           campo("quantita", { etichetta: "Quantità", inputmode: "decimal" }),
@@ -199,38 +252,12 @@
       });
     };
     const aggiornaConti = () => {
-      // Gli stessi conti del server (app/team_fatture.py, totali): IVA per aliquota, bollo solo sulle operazioni
-      // senza IVA che lo richiedono, e nel totale solo se e' a carico del cliente.
-      const cent = (x) => Math.round((x + 1e-9) * 100) / 100;
-      let imponibile = 0, senza = 0;
-      const perAliquota = {};
-      const senzaBollo = ["N6.1", "N6.3", "N6.7", "N3.1", "N3.2"];
-      const valide = righe.filter((r) => String(r.descrizione || "").trim());
-      for (const r of righe) {
-        const imp = cent(numero(r.quantita || 1) * numero(r.prezzo) * (1 - numero(r.sconto) / 100));
-        const aliq = regime === "forfettario" ? 0 : Number(r.iva ?? 22);
-        const nat = aliq ? "" : (regime === "forfettario" ? "N2.2" : (r.natura || "N2.2"));
-        imponibile = cent(imponibile + imp);
-        perAliquota[aliq] = cent((perAliquota[aliq] || 0) + imp);
-        if (!aliq && !senzaBollo.includes(nat)) senza = cent(senza + imp);
-      }
-      const compensi = imponibile;
-      const contributo = cassa.value ? cent(compensi * aliquotaCassa() / 100) : 0;
-      if (contributo) {  // con l'IVA piu' alta delle righe (in forfettario senza IVA), come sul server
-        const aliq = regime === "forfettario" ? 0 : Math.max(...valide.map((r) => Number(r.iva ?? 22)), 0) || (valide.length ? 0 : 22);
-        const nat = aliq ? "" : (regime === "forfettario" ? "N2.2" : (valide.find((r) => !Number(r.iva))?.natura || "N2.2"));
-        imponibile = cent(imponibile + contributo);
-        perAliquota[aliq] = cent((perAliquota[aliq] || 0) + contributo);
-        if (!aliq && !senzaBollo.includes(nat)) senza = cent(senza + contributo);
-      }
-      const iva = cent(Object.entries(perAliquota).reduce((s, [a, imp]) => s + cent(imp * Number(a) / 100), 0));
-      const bollo = senza > 77.47 && d.bollo !== false ? 2 : 0;
-      const totale = cent(imponibile + iva + (d.bollo_al_cliente === false ? 0 : bollo));
       const rt = leggiRitenuta();
-      const rit = rt && regime !== "forfettario" ? cent((compensi + (cassa.value === "TC22" ? contributo : 0)) * (rt.base || 100) / 100 * rt.aliquota / 100) : 0;
+      const { compensi, contributo, spese, imponibile, iva, bollo, totale, ritenuta: rit } =
+        contiPagina(d, regime, righe, cassa.value ? { tipo: cassa.value, aliquota: aliquotaCassa() } : null, rt);
       const voce = (nome, v, forte) => h("div", { class: "tm-doc-voce" + (forte ? " forte" : "") }, h("span", { testo: nome }), h("span", { testo: v }));
       conti.replaceChildren(...[contributo ? voce("Compensi", euro(compensi)) : null, contributo ? voce(`${CASSE[cassa.value][0]} ${aliquotaCassa()}%`, euro(contributo)) : null,
-        voce("Imponibile", euro(imponibile)), iva ? voce("IVA", euro(iva)) : null, bollo ? voce("Bollo", euro(bollo)) : null,
+        contributo && spese ? voce("Spese anticipate", euro(spese)) : null, voce("Imponibile", euro(imponibile)), iva ? voce("IVA", euro(iva)) : null, bollo ? voce("Bollo", euro(bollo)) : null,
         voce("Totale", euro(totale), true), rit ? voce(`Ritenuta ${rt.aliquota}%${(rt.base || 100) < 100 ? ` sul ${rt.base}%` : ""}`, "− " + euro(rit)) : null, rit ? voce("Netto a pagare", euro(totale - rit), true) : null,
         d.tipo === "fattura" && d.totali.pagato ? voce("Già incassato", euro(d.totali.pagato)) : null].filter(Boolean));
     };
@@ -253,7 +280,7 @@
     const dati = () => ({
       ...(sceltaCliente.value ? { cliente_id: sceltaCliente.value } : {}),
       oggetto: oggetto.value, data: data.value, [d.tipo === "preventivo" ? "valido_fino" : "scadenza"]: scadenza.value, note: note.value,
-      righe: righe.filter((r) => String(r.descrizione || "").trim()).map((r) => ({ ...r, quantita: numero(r.quantita || 1), prezzo: numero(r.prezzo), sconto: numero(r.sconto) })),
+      righe: righe.filter((r) => String(r.descrizione || "").trim()).map((r) => ({ ...r, quantita: quanti(r), prezzo: numero(r.prezzo), sconto: numero(r.sconto) })),
       ritenuta: leggiRitenuta(),
       cassa: cassa.value ? { tipo: cassa.value, aliquota: aliquotaCassa() } : null,
     });
@@ -294,7 +321,8 @@
     } else if (d.stato === "bozza") {
       bottoni.push(b("Emetti", async () => {
         try {
-          await salva(true);
+          const salvato = await salva(true);
+          if (salvato.avviso_regime) return avviso(salvato.avviso_regime, true);
           const { manca } = await api("/api/team/documenti", { azione: "controlla", id: d.id });
           if (manca.length) return avviso("Per emetterla manca: " + manca.join("; ") + ".", true);
           if (!await chiediConferma({ frase: `Emettere ${NOMI[d.tipo].toLowerCase()}? Prende il numero e non si potrà più cambiare.`, ok: "Emetti" })) return;

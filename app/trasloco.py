@@ -15,9 +15,12 @@ Il server nuovo ha un indirizzo nuovo. Sul server VECCHIO si scrive JACK_TRASLOC
 from __future__ import annotations
 
 import os
+from urllib.parse import urlparse
 
 from fastapi import Request
 from fastapi.responses import RedirectResponse, StreamingResponse
+
+from . import config
 
 NUOVO = os.environ.get("JACK_TRASLOCO", "").strip().rstrip("/")
 
@@ -30,13 +33,24 @@ def attivo() -> bool:
     return NUOVO.startswith("https://")
 
 
+def stesso_server() -> bool:
+    """Un nome nuovo per questo stesso server (jack.space accanto all'indirizzo di Render): si spostano solo le pagine. Le
+    chiamate non si passano a nessuno, e i lavori a orario restano qui."""
+    return attivo() and NUOVO == config.SITE_URL.rstrip("/")
+
+
+def _gia_arrivato(request: Request) -> bool:
+    """La pagina e' gia' stata chiesta all'indirizzo nuovo: rimandarla li' sarebbe un giro senza fine."""
+    return request.headers.get("host", "").split(":")[0].lower() == (urlparse(NUOVO).hostname or "")
+
+
 def _app_android(request: Request) -> bool:
     ua = request.headers.get("user-agent", "")
     return "Android" in ua and "; wv)" in ua  # la WebView dell'app, non Chrome
 
 
 def da_spostare(request: Request) -> bool:
-    if not attivo() or request.method != "GET":
+    if not attivo() or request.method != "GET" or _gia_arrivato(request):
         return False
     percorso = request.url.path
     if any(percorso == p.rstrip("/") or percorso.startswith(p) for p in _RESTANO):
@@ -66,7 +80,7 @@ _client: dict = {"c": None}
 
 
 def da_inoltrare(request: Request) -> bool:
-    return attivo() and request.url.path.startswith("/api/")
+    return attivo() and not stesso_server() and not _gia_arrivato(request) and request.url.path.startswith("/api/")
 
 
 async def inoltra(request: Request):

@@ -97,7 +97,7 @@ ver({"Funziona", "Ha un problema", "Jack funziona.", "Jack ha un problema.", "Em
 # --- Gli indirizzi corti e il contatto di chi trova un problema di sicurezza
 for corto, pagina in (("/piani", "/scopri/piani"), ("/prezzi", "/scopri/piani"), ("/contatti", "/scopri/aiuto?assistenza=1"), ("/sicurezza", "/scopri/sicurezza")):
     r = c.get(corto, follow_redirects=False)
-    ver(r.status_code == 302 and r.headers["location"] == pagina and c.get(corto).status_code == 200, f"{corto} porta a {pagina}", r.headers.get("location"))
+    ver(r.status_code == 302 and r.headers["location"] == pagina and c.get(pagina).status_code == 200, f"{corto} porta a {pagina}", r.headers.get("location"))
 r = c.get("/.well-known/security.txt")
 ver(r.status_code == 200 and "Contact: " in r.text and "Expires: 20" in r.text and "assistenza=1" in r.text, "security.txt dice dove scrivere", r.text)
 ver("anche senza un account" in c.get("/note-legali").text and "serve un account" not in c.get("/note-legali").text, "note legali: si scrive anche senza account")

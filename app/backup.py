@@ -19,7 +19,7 @@ import time
 import zipfile
 from datetime import datetime, timedelta, timezone
 
-from . import email_limiti, email_sender, memoria, preferenze, progetti_vivi, registro, storage, users
+from . import codice, email_limiti, email_sender, memoria, preferenze, progetti_vivi, registro, storage, users
 
 OGNI = 7 * 24 * 3600
 MAX_ZIP = 8 * 2**20  # i servizi email gratuiti accettano allegati fino a ~10 MB
@@ -63,13 +63,24 @@ def scrivi_dati(user: str, con_protette: bool, file) -> None:
             "titolo": c["title"], "progetto": c.get("project_id"), "fissata": bool(c.get("pinned")),
             "messaggi": [{"ruolo": m["role"], "testo": m["content"]} for m in storage.tutti_messaggi(c["id"])],
         }))
+    file.write(b"],\n" + b' "file_dei_progetti": [')  # i file di Jack Code: anche questi un progetto alla volta
+    primo = True
+    for p in progetti:
+        try:
+            suoi = codice.tutti(user, p["id"])
+        except Exception as exc:  # noqa: BLE001 - un progetto che non si legge non ferma gli altri
+            print(f"[esporta] file del progetto {p['id']}: {exc!r}", file=sys.stderr)
+            suoi = "non disponibile in questo momento"
+        if suoi:
+            file.write((b"\n" if primo else b",\n") + json_di({"progetto": p["id"], "nome": p["nome"], "file": suoi}))
+            primo = False
     file.write(b"]\n}\n")
 
 
 def _altri_dati(user: str) -> dict:
     """Il resto (art. 15 e 20 GDPR): promemoria, cose da ricordare, app collegate, dispositivi, piano, Team...
     Ogni parte per conto suo: se una non si legge, le altre arrivano lo stesso."""
-    from . import connettori, crediti, dispositivi, promemoria, pubblicate, quotidiano, team
+    from . import connettori, crediti, dispositivi, promemoria, pubblicate, quotidiano, segnalazioni, team
 
     def team_mio():
         t = team.di(user)
@@ -83,7 +94,20 @@ def _altri_dati(user: str) -> dict:
         return [{"nome": o["c"]["titolo"], "chiesto": o["chiesto"], "stato": o["stato"], "contenuti": o.get("p") or o["c"],
                  "richieste_ricevute": siti_vivi.richieste(user, o["id"], lette=False)} for o in opere.tutte(user).values()]
 
+    def pagamenti_e_recessi():
+        # Quello che si riconosce sulla ricevuta: i numeri interni di Stripe (id, pi) restano fuori.
+        d = preferenze.interni(user)
+        return {
+            "acquisti": [{k: a[k] for k in ("quando", "centesimi", "crediti", "receduto", "crediti_resi") if k in a} for a in d.get("_acquisti") or []],
+            "consensi": [{k: c[k] for k in ("quando", "cosa", "condizioni", "maggiorenne") if k in c} for c in d.get("_consensi") or []],
+            "recessi": [{k: r[k] for k in ("quando", "contratto", "nome", "email", "dichiarazione", "rimborso", "rimborsato") if k in r}
+                        for r in d.get("_recessi") or []],
+        }
+
     parti = {
+        "messaggi_all_assistenza": lambda: [{"quando": s["creata_at"], "tipo": s["tipo"], "testo": s["testo"], "da": s.get("dove") or ""}
+                                            for s in segnalazioni.elenco(1000, username=user)],
+        "pagamenti": pagamenti_e_recessi,
         "promemoria": lambda: promemoria.elenca(user, solo_da_fare=False),
         "cose_ricordate": lambda: quotidiano._leggi(user, "cose"),
         "schede_di_studio": lambda: quotidiano._leggi(user, "schede"),
@@ -209,6 +233,12 @@ async def giro() -> int:
         await posti.chiama()
     except Exception as exc:  # noqa: BLE001 - si riprova tra un'ora
         print(f"[posti] giro non riuscito: {exc!r}", file=sys.stderr)
+    for cosa in ("posti", "segnalazioni"):  # quello che la Privacy promette di cancellare da solo
+        try:
+            from . import posti, segnalazioni
+            await asyncio.to_thread(posti.pulisci if cosa == "posti" else segnalazioni.pulisci_dal_sito)
+        except Exception as exc:  # noqa: BLE001 - si riprova tra un'ora
+            print(f"[{cosa}] pulizia non riuscita: {exc!r}", file=sys.stderr)
     try:
         from . import avvisami  # Plus e' aperto: l'email a chi l'aveva chiesta
         await avvisami.manda()

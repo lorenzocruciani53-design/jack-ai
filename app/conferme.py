@@ -171,7 +171,7 @@ def cosa_fare(base: str) -> str:
 
 def avvisa(username: str, tipo: str, base: str = "", dettaglio: str = "", a: str = "") -> None:
     """Manda in sottofondo l'avviso di sicurezza. tipo: password, email-cambiata (a: la vecchia email),
-    due-passaggi-acceso, due-passaggi-spento, riserve-nuove, accesso (dettaglio: il dispositivo), eliminato (a: l'email), codici-sbagliati,
+    due-passaggi-acceso, due-passaggi-spento, due-passaggi-assistenza (l'ha spenta chi gestisce Jack), riserve-nuove, accesso (dettaglio: il dispositivo), eliminato (a: l'email), codici-sbagliati,
     collegato (dettaglio: Google, Apple o Alexa)."""
     if not email_sender.servizio_configurato():
         return
@@ -193,6 +193,9 @@ def avvisa(username: str, tipo: str, base: str = "", dettaglio: str = "", a: str
                                 "dell'app. Tieni al sicuro i codici di riserva.", se_no),
         "due-passaggi-spento": ("Verifica in due passaggi spenta", "Verifica in due passaggi spenta",
                                 f"Il {ora} la verifica in due passaggi del tuo account è stata spenta.", se_no),
+        "due-passaggi-assistenza": ("Verifica in due passaggi spenta", "Verifica in due passaggi spenta",
+                                    f"Il {ora} l'assistenza di Jack ha spento la verifica in due passaggi del tuo account, su richiesta. "
+                                    "Adesso per entrare basta la password: puoi riaccenderla in Impostazioni › Privacy e sicurezza.", se_no),
         "riserve-nuove": ("Codici di riserva nuovi", "Codici di riserva nuovi",
                           f"Il {ora} hai creato dei codici di riserva nuovi: quelli di prima non funzionano più. Tienili al sicuro.", se_no),
         "accesso": ("Nuovo accesso al tuo account", "Nuovo accesso",

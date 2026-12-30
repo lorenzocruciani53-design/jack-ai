@@ -464,6 +464,7 @@ async function apriConversazione(convId, dallInvio = false) {
   if (isMobile()) chiudiSidebar();
   // Non durante un invio (ricarica chiesta dall'invio stesso): a seguire la risposta ci pensa lui, quando finisce.
   if (!inviandoOra) seguiRispostaInCorso(convId);
+  riprendiNonPartiti(convId); // un messaggio scritto qui e mai arrivato (chat-invio.js)
   risvegliaJack(convId);
 }
 

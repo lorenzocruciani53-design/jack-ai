@@ -407,7 +407,7 @@ async def api_create_project(request: Request):
         return JSONResponse({"error": "Dai un nome al progetto."}, status_code=400)
     tipo = "codice" if body.get("tipo") == "codice" else "chat"
     if tipo == "codice" and not piani.ammette(user, "jack_code"):
-        return JSONResponse({"error": piani.messaggio_blocco("jack_code"), "piano_richiesto": "plus"}, status_code=402)
+        return JSONResponse({"error": piani.messaggio_blocco("jack_code", user), "piano_richiesto": "plus"}, status_code=402)
     istruzioni = str(body.get("instructions") or "").strip()[:4000]
     try:
         p = storage.crea_progetto(user, nome[:60], istruzioni, tipo)

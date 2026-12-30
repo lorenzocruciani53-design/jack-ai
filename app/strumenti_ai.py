@@ -270,9 +270,9 @@ TOOLS = [
                 "properties": {
                     "testo": {"type": "string", "description": "cosa ricordare, breve e chiaro"},
                     "quando": {"type": "string", "description": "data e ora nel futuro, ISO 8601, es. 2026-12-10T09:00:00"},
-                    "ripeti": {"type": "string", "enum": ["", "ore", "giorno", "settimana", "lavorativi"],
+                    "ripeti": {"type": "string", "enum": ["", "ore", "giorno", "settimana", "lavorativi", "mese", "anno"],
                                "description": "solo se deve ripetersi: ogni 3 ore (solo con avvisa_se), ogni giorno, ogni "
-                                              "settimana o dal lunedi' al venerdi'"},
+                                              "settimana, dal lunedi' al venerdi', ogni mese o ogni anno (compleanni, scadenze)"},
                     "avvisa_se": {"type": "string",
                                   "description": "compiti di notte: per «avvisami se/quando…» (il volo scende sotto 300 €, "
                                                  "esce il biglietto, cambia il risultato). Metti qui la condizione, in testo "

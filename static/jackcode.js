@@ -420,16 +420,19 @@
       card.querySelectorAll(".cs-azioni button").forEach((x) => { x.disabled = true; });
       b.classList.add("premuto");
       const r = await api("/api/code/consenso", { json: { id: d.id, scelta } });
-      if (r.status === 0) {
-        // Senza rete la scelta non e' arrivata: la scheda resta da decidere, si puo' ripremere.
+      if (!r.ok) {
+        // Senza rete, o rifiutata dal server, la scelta non vale: la scheda resta da decidere, si puo' ripremere.
         card.querySelectorAll(".cs-azioni button").forEach((x) => { x.disabled = false; });
         b.classList.remove("premuto");
-        avviso("Connessione assente: la scelta non è arrivata, riprova.");
+        avviso(r.status ? await erroreDa(r) : "Connessione assente: la scelta non è arrivata, riprova.");
         return;
       }
-      const valido = r.ok && (await r.json()).ok;
-      card.classList.add("deciso", scelta === "no" ? "negato" : "concesso");
-      card.querySelector(".cs-azioni").innerHTML = !valido
+      const esito = await r.json(), valido = esito.ok;
+      const vale = valido ? scelta : esito.gia || "no"; // decisa intanto da un altro dispositivo: conta quella risposta
+      card.classList.add("deciso", vale === "no" ? "negato" : "concesso");
+      card.querySelector(".cs-azioni").innerHTML = !valido && esito.gia
+        ? `<span class="cs-esito">${esito.gia === "no" ? "Hai già detto di no da un altro dispositivo." : "Hai già risposto da un altro dispositivo."}</span>`
+        : !valido
         ? `<span class="cs-esito">Richiesta scaduta: non è stato fatto niente.</span>`
         : scelta === "no" ? `<span class="cs-esito">${IC.x}${messaggio ? "No: Jack non lo manda" : elimina ? "No: Jack non le elimina" : "No: Jack non lo fa"}</span>`
         : `<span class="cs-esito">${IC.spunta}${messaggio && scelta === "sempre" ? `Ok: in questa chat scrive a ${esc(String(d.sempre_a).slice(0, 24))} senza chiedertelo` : messaggio ? "Ok: Jack lo manda e controlla che arrivi" : elimina ? "Ok: Jack le elimina" : scelta === "sempre" ? "Consentito per tutta la chat" : "Consentito"}</span>`;
@@ -1670,6 +1673,7 @@
   const diffEl = pannello.querySelector(".pp-diff");
   let vista = "anteprima";
   let base = "", baseQuando = 0, pagine = [], pagina = "";
+  const perIndirizzo = (p) => encodeURI(p).replace(/[?#]/g, encodeURIComponent); // «lista #1.html»: senza, l'indirizzo si fermava al #
   let daVedere = null;      // «pagina» va messa davanti appena si puo': true se l'hai chiesta ("tua": con «Esegui»), false se la mostra Jack da solo
   let scelta = "";          // la pagina che hai scelto tu: nella cornice quella che Jack rimostra dopo ogni modifica non prende il suo posto
   const nate = new Set();   // le pagine appena create, che non ti ha ancora fatto vedere: queste si'
@@ -1865,7 +1869,7 @@
   window.addEventListener("resize", () => { if (aperto()) misuraPannello(); }, { passive: true });
   window.matchMedia("(max-width: 760px)").addEventListener("change", () => { if (vista === "codice" && mobile()) mostraVista("anteprima"); });
   pannello.querySelector(".pp-fuori").addEventListener("click", () => {
-    if (base && pagina) window.open(base + encodeURI(pagina), "_blank", "noopener");
+    if (base && pagina) window.open(base + perIndirizzo(pagina), "_blank", "noopener");
   });
 
   // Un'altra chat: il numero, l'elenco dei file e i segni di prima non sono i suoi. Le schede dell'editor restano, sono della cartella.
@@ -1945,7 +1949,7 @@
     daVedere = null; cambiata = false;
     if (mostra !== null && !pagine.includes(pagina)) pagine = [...pagine, pagina]; // appena nata, o .htm
     if (!pagine.includes(pagina)) pagina = pagine[0] || "";
-    pan.pagine(pagine.map((p) => ({ nome: p, url: location.origin + base + encodeURI(p) })));
+    pan.pagine(pagine.map((p) => ({ nome: p, url: location.origin + base + perIndirizzo(p) })));
     if (pan.vero()) { // le schede ci sono gia': davanti ci va solo quella che Jack ti fa vedere
       if (mostra || (mostra === false && !(laSegue() && pan.sito()))) mostraPagina(pagina, mostra); else if (vecchia) pan.rinfresca(location.origin + base);
       return;
@@ -1961,14 +1965,14 @@
     pagina = p;
     const nata = nate.delete(p);
     if (sessione) localStorage.setItem("jack_code_pagina_" + sessione.id, p);
-    if (pan.vero()) { pan.pagina(location.origin + base, encodeURI(p), chiesta, nata); return; }
+    if (pan.vero()) { pan.pagina(location.origin + base, perIndirizzo(p), chiesta, nata); return; }
     btnPagina.hidden = false;
     btnPagina.querySelector("span").textContent = p;
     vuoto.hidden = true;
     cornice.hidden = false;
     if (sessione) ricordi(sessione.id, base);
     // Lo stesso indirizzo non ricarica: un segno diverso alla fine (il server non lo guarda).
-    cornice.src = `${base}${encodeURI(p)}?v=${Date.now()}`;
+    cornice.src = `${base}${perIndirizzo(p)}?v=${Date.now()}`;
   }
   btnPagina.addEventListener("click", () => {
     const r = btnPagina.getBoundingClientRect();

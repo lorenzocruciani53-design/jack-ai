@@ -582,7 +582,7 @@ class Filtro:
             self.tenuto = []
             self.mostrato.append(resto)
             self.partita = bool(self.chiamate())
-            return "" if self.partita else chiamate_scritte.togli(resto, self.noti)
+            return "" if self.partita else chiamate_scritte.togli_dopo("".join(self.mostrato[:-1]), resto, self.noti)
         if self.scuse and self.in_testa:
             resto = senza_scuse(resto)
         if self.dentro or self.in_testa and _APRE_CON_L_UTENTE.match(resto) and _FA_UN_PIANO.search(resto) and not self._parla_di_utenti():
@@ -618,7 +618,7 @@ class Filtro:
             return scritte
         # Tutta la risposta e' un JSON {"name": "ricerca_web", "arguments": {…}}, con il nome di un nostro strumento.
         testo = re.sub(r"^```(?:json|python)?\s*|\s*```$", "", "".join(self.mostrato).strip())
-        if (m := _TUTTA_UNA_CHIAMATA.fullmatch(testo)) and m[1] in _schemi(self.tools) and not self._se_ne_parla():
+        if (m := _TUTTA_UNA_CHIAMATA.fullmatch(testo)) and m[1] in _schemi(self.tools) and not self._se_ne_parla() and ("_" in m[1] or not chiamate_scritte.codice_chiesto()):
             return leggi(testo, self.tools)   # …o ricerca_web(query="…"), call:ricerca_web{query: "…"}
         if not (testo.startswith("{") and testo.endswith("}")) or self._se_ne_parla():
             return []

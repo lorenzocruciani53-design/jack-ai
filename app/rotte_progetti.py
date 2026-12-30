@@ -146,7 +146,10 @@ async def api_progetto_ricorda(request: Request, pid: str):
     testo = str((await _corpo_json(request)).get("testo") or "").strip()
     if not testo:
         return _errore("Scrivi cosa deve ricordare Jack.")
-    await asyncio.to_thread(vivi.ricorda, pid, [testo], "tu")
+    try:
+        await asyncio.to_thread(vivi.ricorda, pid, [testo], "tu")
+    except vivi.MemoriaPiena:
+        return _errore("La memoria di questo progetto è piena: togli qualcosa e riprova.")
     return await _vista(user, p)
 
 

@@ -55,6 +55,7 @@ MODULI: dict[str, dict] = {
             {"id": "cap", "nome": "CAP", "tipo": "testo"},
             {"id": "comune", "nome": "Comune", "tipo": "testo"},
             {"id": "provincia", "nome": "Provincia", "tipo": "testo"},
+            {"id": "paese", "nome": "Paese", "tipo": "testo"},  # vuoto = Italia (team_fatture._nazione)
             {"id": "piva", "nome": "Partita IVA", "tipo": "testo"},
             {"id": "cf", "nome": "Codice fiscale", "tipo": "testo"},
             {"id": "sdi", "nome": "Codice destinatario o PEC", "tipo": "testo"},
