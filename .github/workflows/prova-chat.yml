@@ -4,6 +4,7 @@ on:
     branches: [prova-risposte]
 permissions:
   contents: read
+concurrency: {group: prova-risposte, cancel-in-progress: true}
 jobs:
   test:
     runs-on: ubuntu-latest
@@ -34,4 +35,4 @@ jobs:
           print(" ".join(n[int(os.environ["PARTE"])::10]))
           P
           python tests/esegui_tutti.py $(cat nomi.txt) > /tmp/esito.txt 2>&1 || true
-          grep -v "^ok " /tmp/esito.txt | tail -n 60; ! grep -q "FALLITO" /tmp/esito.txt
+          tail -n 1 /tmp/esito.txt; grep -A6 "^FALLITO" /tmp/esito.txt | cut -c1-500 | sed "s/^/::error::/"; grep -q "a posto" /tmp/esito.txt && ! grep -q "^FALLITO" /tmp/esito.txt
