@@ -7,12 +7,21 @@ from __future__ import annotations
 
 import sys
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 from . import config, persistenza_locale
 
 MAX_TESTO = 2000
 TIPI = ("problema", "idea", "altro")
+MAX_ALLEGATO = 4000  # la domanda e la risposta, quando si segnala una risposta sbagliata
+# Chi scrive dal sito senza un account: al posto del nome utente c'e' «sito:» e la sua email (un nome utente non ha i due punti).
+DAL_SITO = "sito:"
+DAL_SITO_AL_GIORNO = 60   # in tutto: una valanga di messaggi finti non riempie il database
+DAL_SITO_MESI = 12        # poi si cancellano da soli (lo promette la Privacy)
+
+
+class Troppi(Exception):
+    """Oggi dal sito sono gia' arrivati troppi messaggi."""
 
 
 class _BackendMemoria:
@@ -31,6 +40,12 @@ class _BackendMemoria:
 
     def elimina_di(self, username: str) -> None:
         self._segnalazioni = [s for s in self._segnalazioni if s["username"] != username]
+
+    def conta_dal_sito(self, dal: str) -> int:
+        return sum(1 for s in self._segnalazioni if s["username"].startswith(DAL_SITO) and s["creata_at"] >= dal)
+
+    def scadute_dal_sito(self, prima: str) -> None:
+        self._segnalazioni = [s for s in self._segnalazioni if not (s["username"].startswith(DAL_SITO) and s["creata_at"] < prima)]
 
 
 class _BackendSupabase:
@@ -54,6 +69,13 @@ class _BackendSupabase:
 
     def elimina_di(self, username: str) -> None:
         self.client.table("segnalazioni").delete().eq("username", username).execute()
+
+    def conta_dal_sito(self, dal: str) -> int:
+        resp = self.client.table("segnalazioni").select("id").like("username", DAL_SITO + "%").gte("creata_at", dal).execute()
+        return len(resp.data or [])
+
+    def scadute_dal_sito(self, prima: str) -> None:
+        self.client.table("segnalazioni").delete().like("username", DAL_SITO + "%").lt("creata_at", prima).execute()
 
 
 _backend = None
@@ -87,12 +109,13 @@ def email_html(riga: dict, email_utente: str, stato: list[str], conversazione: s
 
     tipo = NOMI_TIPI.get(riga["tipo"], "Messaggio")
     anteprima = " ".join(riga["testo"].split())[:60]
-    oggetto = f"[Jack] {tipo} da {riga['username']}: {anteprima}"
+    chi = riga["username"].removeprefix(DAL_SITO)
+    oggetto = f"[Jack] {tipo} da {chi}: {anteprima}"
     risposta = (f'<a href="mailto:{sicuro(email_utente)}?subject={sicuro("Re: " + tipo + " su Jack")}">{sicuro(email_utente)}</a>'
                 if email_utente else "nessuna email collegata")
     blocchi = [
         f'<h2 style="margin:0 0 6px">{sicuro(tipo)}</h2>',
-        f'<p style="color:#555;margin:0 0 18px">da <b>{sicuro(riga["username"])}</b> · rispondi a {risposta}</p>',
+        f'<p style="color:#555;margin:0 0 18px">da <b>{sicuro(chi)}</b> · rispondi a {risposta}</p>',
         f'<div style="white-space:pre-wrap;background:#f4f4f4;border-radius:12px;padding:14px 16px">{sicuro(riga["testo"])}</div>',
         '<h3 style="margin:22px 0 6px;font-size:15px">Account</h3>',
         '<ul style="padding-left:20px;margin:0">' + "".join(f"<li>{sicuro(r.lstrip('- '))}</li>" for r in stato) + "</ul>",
@@ -112,7 +135,26 @@ def elenco(limite: int = 100, tipo: str = "", username: str = "") -> list[dict]:
     return _ottieni_backend().elenco(limite, tipo if tipo in TIPI else "", username)
 
 
-def invia(username: str, tipo: str, testo: str, dove: str = "") -> dict:
+def invia_dal_sito(email: str, testo: str, dove: str = "") -> dict:
+    """Il messaggio di chi non ha un account o non riesce a entrare. ValueError: frase per chi scrive; Troppi: oggi basta.
+    Se il database non risponde l'errore esce: chi scrive deve sapere che il messaggio non e' arrivato."""
+    testo = (testo or "").strip()
+    if len(testo) < 5:
+        raise ValueError("Scrivi qualche parola in più, così capiamo cosa succede.")
+    if len(testo) > MAX_TESTO:
+        raise ValueError(f"Al massimo {MAX_TESTO} caratteri.")
+    adesso = datetime.now(timezone.utc)
+    backend = _ottieni_backend()
+    if backend.conta_dal_sito((adesso - timedelta(days=1)).isoformat()) >= DAL_SITO_AL_GIORNO:
+        raise Troppi
+    backend.scadute_dal_sito((adesso - timedelta(days=30.5 * DAL_SITO_MESI)).isoformat())
+    riga = {"id": str(uuid.uuid4()), "username": DAL_SITO + email, "tipo": "problema", "testo": testo,
+            "dove": ("sito · " + (dove or ""))[:200], "creata_at": adesso.isoformat()}
+    backend.salva(riga)
+    return riga
+
+
+def invia(username: str, tipo: str, testo: str, dove: str = "", allegato: str = "") -> dict:
     """Salva la segnalazione e la ritorna. Solleva ValueError con un messaggio per l'utente se non va bene."""
     testo = (testo or "").strip()
     if tipo not in TIPI:
@@ -121,11 +163,13 @@ def invia(username: str, tipo: str, testo: str, dove: str = "") -> dict:
         raise ValueError("Scrivi qualche parola in più, così capiamo cosa succede.")
     if len(testo) > MAX_TESTO:
         raise ValueError(f"Al massimo {MAX_TESTO} caratteri.")
+    print(f"[segnalazione] {username} ({tipo}): {testo[:500]}", file=sys.stderr)
+    if allegato.strip():   # un pezzo di chat: si salva, ma nel registro del server non si scrive
+        testo += "\n\n" + allegato.strip()[:MAX_ALLEGATO]
     adesso = datetime.now(timezone.utc)
     oggi = adesso.replace(hour=0, minute=0, second=0, microsecond=0).isoformat()
     riga = {"id": str(uuid.uuid4()), "username": username, "tipo": tipo, "testo": testo,
             "dove": (dove or "")[:200], "creata_at": adesso.isoformat()}
-    print(f"[segnalazione] {username} ({tipo}): {testo[:500]}", file=sys.stderr)
     backend = _ottieni_backend()
     try:
         if backend.conta_recenti(username, oggi) >= 10:

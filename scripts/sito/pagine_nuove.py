@@ -142,8 +142,24 @@ sic += sezione("Domande", "Domande sulla sicurezza", "", None, domande(
   ("Jack può sbagliare?", "Sì: è un'intelligenza artificiale. Sotto ogni risposta vedi cosa ha fatto davvero, e per le cose importanti (soldi, salute, legge) controlla sempre.")))
 
 # ═════════════ AIUTO ═════════════
-aiu = testata("Aiuto", "Come si fa?", "Le risposte veloci.", "Le cose da sapere, passo per passo. Non trovi la tua domanda? L'Assistenza, nelle Impostazioni di Jack, ti risponde subito.", azioni=False)
-aiu += '<nav class="indice-aiuto entra" aria-label="Argomenti"><a href="#inizia">Iniziare</a><a href="#serve">Cosa serve</a><a href="#pc">Il tuo computer</a><a href="#ogni-giorno">Ogni giorno</a><a href="#app">App collegate</a><a href="#piano">Piano e pagamenti</a><a href="#account">Account e privacy</a><a href="#team">Jack Team</a></nav>\n'
+aiu = testata("Aiuto", "Come si fa?", "Le risposte veloci.", "Le cose da sapere, passo per passo. Chiedi qui sotto: la risposta arriva subito, anche se non hai un account.", azioni=False)
+# La chat dell'assistenza (static/sito-assistenza.js): risponde con le domande di questa pagina, senza AI. Senza script resta nascosta.
+aiu += '''<section class="assist entra" id="assistenza" aria-label="Assistenza" hidden>
+  <div class="assist-testa"><img src="/static/icons/jack-logo.webp" alt=""><span><b>Assistenza</b><small>Risposte pronte, e una persona se serve</small></span></div>
+  <div class="assist-chat" role="log" aria-live="polite"></div>
+  <form class="assist-scrivi"><input maxlength="300" autocomplete="off" enterkeyhint="send" placeholder="Scrivi la tua domanda" aria-label="Scrivi la tua domanda">
+    <button aria-label="Manda"><svg class="i" viewBox="0 0 24 24"><line x1="12" y1="19" x2="12" y2="5"/><polyline points="5 12 12 5 19 12"/></svg></button></form>
+</section>
+'''
+aiu += '<nav class="indice-aiuto entra" aria-label="Argomenti"><a href="#entrare">Non riesco a entrare</a><a href="#inizia">Iniziare</a><a href="#serve">Cosa serve</a><a href="#pc">Il tuo computer</a><a href="#ogni-giorno">Ogni giorno</a><a href="#app">App collegate</a><a href="#piano">Piano e pagamenti</a><a href="#account">Account e privacy</a><a href="#team">Jack Team</a></nav>\n'
+aiu += sezione("", "Non riesco a entrare", "", None, domande(
+  ("Ho dimenticato la password", "<a href=\"/password-dimenticata\">Chiedi una password nuova</a>: scrivi la tua email e ti arriva un link. Vale un'ora."),
+  ("Non mi arriva l'email o il codice", "Guarda nello spam e nella Posta promozioni, e controlla di aver scritto bene l'indirizzo. Aspetta un minuto e chiedila di nuovo: vale sempre l'ultima arrivata. Se non arriva ancora niente, scrivici."),
+  ("Dice che l'email o la password sono sbagliate", "Controlla le maiuscole e gli spazi, e prova con l'altra tua email se ne hai due. Se non va, <a href=\"/password-dimenticata\">scegli una password nuova</a>."),
+  ("Ho perso il telefono con i codici", "Quando ti chiede il codice, tocca «Usa un codice di riserva» e scrivi uno di quelli che hai salvato quando hai acceso la verifica in due passaggi. Se non li hai più, scrivici dall'email del tuo account."),
+  ("Dice che ci sono troppi tentativi", "È una protezione contro chi prova a indovinare le password. Aspetta il tempo che vedi scritto e riprova: il tuo account è al sicuro."),
+  ("Qualcuno è entrato nel mio account", "<a href=\"/password-dimenticata\">Cambia subito la password</a>: chi era dentro viene fatto uscire. Poi accendi la verifica in due passaggi in Impostazioni › Privacy e sicurezza. Se non riesci più a entrare, scrivici."),
+  ("Jack non si apre o è lento", "<a href=\"/stato\">Guarda se Jack funziona</a>. Se è tutto a posto, prova a ricaricare la pagina o a cambiare rete.")), id_="entrare")
 aiu += sezione("", "Iniziare", "", None, domande(
   ("In cosa è diverso da una normale chat AI?", "Una chat ti risponde e basta. Jack fa anche il lavoro: prepara i file, si ricorda di te, ti avvisa all'ora giusta e, da Plus in su, lavora sul tuo computer mentre sei fuori."),
   ("Come comincio?", "<span>Crea l'account con la tua email: è gratis, e per i primi 7 giorni hai Plus in regalo, senza carta.</span>"
@@ -181,6 +197,8 @@ aiu += sezione("", "Piano e pagamenti", "", None, domande(
     + domanda("Cos'è il credito?", "Sono euro che carichi quando vuoi, come la ricarica del telefono, e non scadono. Servono per i lavori grossi, come un sito o un'app, quando il piano non li comprende: vedi il prezzo prima, e se il lavoro non ti piace non lo paghi. Lo trovi in Impostazioni › Credito.")
     + domanda("Posso avere un rimborso?", "Entro 14 giorni dall'acquisto puoi recedere e avere indietro la parte non usata. <a href=\"/vendita\">Condizioni di vendita</a>")),
   no("vendita", domanda("Quando si può prendere un piano?", "Gli abbonamenti aprono a breve. Intanto usi Jack gratis, e per i primi 7 giorni hai Plus in regalo, senza carta.")),
+  se("vendita", domanda("Non riconosco un addebito", "Guarda la data e la cifra: può essere il rinnovo del piano, una ricarica del credito o l'acquisto di chi usa la tua stessa carta. In Impostazioni › Piano, «Carta e fatture», trovi tutte le ricevute. Se non torna, scrivici data, cifra e ultime 4 cifre della carta, mai il numero intero. Se la carta l'ha usata qualcuno senza permesso, bloccala subito con la tua banca.")),
+  no("vendita", domanda("Non riconosco un addebito", "Per ora Jack non fa pagare niente, quindi l'addebito non è nostro. Chiedi alla tua banca chi l'ha fatto e, se non lo riconosci, blocca subito la carta.")),
   ("Dove vedo quanto uso mi resta?", "In Impostazioni › Piano. Con Gratis contano i messaggi del giorno. Con Plus e Pro c'è il limite di poche ore e quello della settimana, che riparte lunedì. Con Max solo quello della settimana.")), id_="piano")
 aiu += sezione("", "Account e privacy", "", None, domande(
   ("Come accendo la verifica in due passaggi?", "In Impostazioni › Privacy e sicurezza. Ti serve un'app di autenticazione sul telefono."),

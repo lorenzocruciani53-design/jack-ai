@@ -1220,6 +1220,8 @@ function aggiungiMessaggio(ruolo, testo, indice, passi, fonti, quando, ai, ricev
     }
     const altaVoce = creaPulsanteAzione(IC.voce, "Leggi ad alta voce", (e) => parlaTesto(testoMostrato, e.currentTarget));
     azioni.appendChild(altaVoce);
+    // Il modulo e' in impostazioni.js, che arriva dopo la chat: si cerca al tocco.
+    azioni.appendChild(creaPulsanteAzione(IC.sbagliata, "Risposta sbagliata", () => window.segnalaRisposta?.(domandaPrimaDi(riga), daCopiare)));
     const tieni = window.JackTemporanee?.pulsanteTieni(riga, testoMostrato);
     if (tieni) azioni.appendChild(tieni);
     if (interrotta) {
@@ -1302,6 +1304,13 @@ function disegnaMessaggiInBlocco(messaggi, tutti = false, primo = 0) {
     messaggiEl.appendChild(blocco);
     Fondo.salta();
   }
+}
+
+// Il mio messaggio a cui questa risposta risponde.
+function domandaPrimaDi(riga) {
+  let r = riga.previousElementSibling;
+  while (r && r.dataset.testo === undefined) r = r.previousElementSibling;
+  return r ? r.dataset.testo : "";
 }
 
 // Il pulsante "rigenera" compare solo sull'ultima risposta di Jack.

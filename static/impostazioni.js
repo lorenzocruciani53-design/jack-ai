@@ -2918,11 +2918,16 @@
             + (recessi.length ? " Sei ancora nei 14 giorni: se vuoi anche il rimborso, usa «Recedi dal contratto qui»." : ""),
         azioni: !ab ? [["Vedi i piani", apri("abbonamento")]] : ab.disdetto ? [["Riattiva", riattiva]]
           : [["Disdici", () => chiediDisdetta(ab), "pericolo"], ...recedere], poi: ["rimborso"] },
-      { id: "rimborso", domanda: "Voglio un rimborso", parole: ["rimbors", "recess", "receder", "soldi indietro", "ripens", "restitu", "14 giorni", "addebit", "pentit"],
+      { id: "rimborso", domanda: "Voglio un rimborso", parole: ["rimbors", "recess", "receder", "soldi indietro", "ripens", "restitu", "14 giorni", "pentit"],
         risposta: recessi.length ? "Sei ancora in tempo: entro 14 giorni dall'acquisto puoi recedere senza dare spiegazioni. Per l'abbonamento paghi solo i giorni già avuti, per il credito ti rimborsiamo la parte non usata. I soldi tornano sulla tua carta, e ti mandiamo la ricevuta per email."
-          : ab || pag.cliente ? "Sono passati più di 14 giorni dall'acquisto, quindi il recesso non c'è più; puoi sempre disdire e non paghi i mesi dopo. Se c'è stato un errore (un addebito che non ti aspettavi, qualcosa che non funziona), scrivici e lo guardiamo."
-          : "Non risultano tuoi acquisti. Se vedi un addebito di Jack che non capisci, scrivici.",
-        azioni: recessi.length ? recedere : [["Scrivici", () => segnalaProblema("Vorrei un rimborso: ")]], poi: ["disdici", "documenti"] },
+          : ab || pag.cliente ? "Sono passati più di 14 giorni dall'acquisto, quindi il recesso non c'è più; puoi sempre disdire e non paghi i mesi dopo. Se c'è stato un errore, scrivici e lo guardiamo."
+          : "Non risultano acquisti con questo account. Se hai pagato con un'altra email, entra con quella.",
+        azioni: recessi.length ? recedere : [["Scrivici", () => segnalaProblema("Vorrei un rimborso: ")]], poi: ["addebito", "disdici", "documenti"] },
+      { id: "addebito", domanda: "Non riconosco un addebito", parole: ["addebit", "non riconosco", "mi avete preso", "preso i soldi", "pagato due volte", "doppio pagamento", "soldi in piu", "prelev", "non ho comprato", "a mia insaputa"],
+        risposta: (pag.cliente ? "Controlla data e cifra in «Carta e fatture»: può essere il rinnovo del piano, una ricarica del credito o l'acquisto di chi usa la tua stessa carta. "
+          : "Con questo account non risultano pagamenti: guarda se hai un altro account Jack, o se la carta la usa qualcun altro in casa. ")
+          + "Se non torna, scrivici data, cifra e ultime 4 cifre della carta, mai il numero intero. Se l'ha usata qualcuno senza permesso, bloccala subito con la tua banca.",
+        azioni: [...(pag.cliente ? [["Carta e fatture", apriPortale, "primario"]] : []), ["Scrivici", () => segnalaProblema("Non riconosco un addebito. Data, cifra e ultime 4 cifre della carta: ")]], poi: ["rimborso", "fatture"] },
       { id: "piano", domanda: "Cambiare piano", parole: ["piano", "plus", "pro", "max", "passare a", "upgrade", "prezz", "quanto costa", "costo", "abbonarmi"],
         risposta: `Plus ${euro(pag.prezzi?.plus ?? 2000)}, Pro ${euro(pag.prezzi?.pro ?? 10000)}, Max ${euro(pag.prezzi?.max ?? 20000)} al mese, IVA inclusa. Plus aggiunge il ragionamento profondo e Jack Code; Pro e Max hanno le stesse funzioni con limiti più alti. Se sali passi subito e paghi solo la differenza per i giorni che restano; se scendi, il prezzo nuovo vale dal rinnovo. Jack Team è un abbonamento a parte.`,
         azioni: [["Vedi i piani", apri("abbonamento"), "primario"]], poi: ["crediti", "prova"] },
@@ -2994,7 +2999,7 @@
   // Le domande raccolte per argomento: sono le scelte dell'assistente e le Domande frequenti.
   const CATEGORIE_ASSISTENZA = [
     { id: "accesso", nome: "Accesso e password", argomenti: ["password-dimenticata", "cambia-password", "cambia-email", "codice", "pin", "telefono"] },
-    { id: "pagamenti", nome: "Abbonamento e pagamenti", argomenti: ["piano", "disdici", "rimborso", "fatture", "pagamento-fallito", "crediti", "credito", "prova", "allegati"] },
+    { id: "pagamenti", nome: "Abbonamento e pagamenti", argomenti: ["piano", "disdici", "rimborso", "addebito", "fatture", "pagamento-fallito", "crediti", "credito", "prova", "allegati"] },
     { id: "sicurezza", nome: "Sicurezza e privacy", argomenti: ["accesso-strano", "due-passaggi", "esci", "proteggi", "privacy", "dati", "elimina", "documenti"] },
     { id: "uso", nome: "Chat e impostazioni", argomenti: ["cancella-chat", "archivia", "condividi", "memoria", "promemoria", "lingua", "aspetto", "voce", "profilo", "siti", "code", "sbaglia", "novita"] },
   ];
@@ -3252,6 +3257,28 @@
     });
   }
 
+  // «Risposta sbagliata» sotto una risposta (chat-messaggi.js): domanda e risposta partono solo se la persona le lascia allegate.
+  function segnalaRisposta(domanda, risposta) {
+    let cosa = "Dice una cosa falsa", allega = true;
+    const tipi = ui.segmenti([["Dice una cosa falsa", "È falsa"], ["Non ha fatto quello che ho chiesto", "Non ha fatto"], ["È offensiva o pericolosa", "È offensiva"]], cosa, (v) => { cosa = v; }, "Cosa non va");
+    const testo = ui.campo({ righe: 3, max: 1500, segnaposto: "Se vuoi, spiega qual era la risposta giusta." });
+    const spunta = h("input", { type: "checkbox", checked: true, onchange: (e) => { allega = e.target.checked; } });
+    modulo("Risposta sbagliata", {
+      nota: "Arriva a chi sviluppa Jack, che la usa per correggerlo.",
+      campi: [tipi, testo, h("label", { class: "imp-nota", style: "display:flex;gap:8px;align-items:center" }, spunta, "Manda anche la mia domanda e la risposta di Jack")],
+      testo: "Manda",
+      invia: async (chiudi) => {
+        const r = await chiama("/api/segnalazioni", { json: { tipo: "problema", testo: `Risposta sbagliata. ${cosa}. ${testo.input.value}`.trim(),
+          allegato: allega ? `Domanda: ${domanda.slice(0, 1200)}\n\nRisposta: ${risposta.slice(0, 2600)}` : "", dove: navigator.userAgent.slice(0, 200) } });
+        if (!r.ok) return r.errore;
+        chiudi();
+        avviso("Grazie! Il tuo messaggio è arrivato.");
+        return null;
+      },
+    });
+  }
+  window.segnalaRisposta = segnalaRisposta;
+
   function sezioneAssistenza(el, viva) {
     const contatto = h("div", {}, ui.caricamento());
     const chat = h("div", { class: "assist-posto" }, ui.caricamento());
@@ -3500,10 +3527,12 @@
       segnalazioni.replaceChildren(...righe.map((s) => {
         const riga = h("div", { class: "imp-riga gest-segnalazione" + (s.letta ? " letta" : "") },
           h("div", { class: "gest-segn-testo" },
-            h("span", { class: "imp-descr" }, `${NOMI_TIPO[s.tipo] || "Messaggio"} · ${s.username} · ${quando(s.creata_at)}`),
+            h("span", { class: "imp-descr" }, `${NOMI_TIPO[s.tipo] || "Messaggio"} · ${s.username.replace(/^sito:/, "dal sito, ")} · ${quando(s.creata_at)}`),
             h("span", { class: "gest-segn-corpo" }, s.testo)),
           h("div", { class: "gest-segn-azioni" },
-            h("button", { type: "button", class: "imp-link", onclick: () => apriUtente(s.username) }, "Utente"),
+            s.username.startsWith("sito:") // ha scritto dal sito, senza entrare: si risponde per email
+              ? h("a", { class: "imp-link", href: `mailto:${encodeURIComponent(s.username.slice(5))}?subject=${encodeURIComponent("Assistenza di Jack")}` }, "Rispondi")
+              : h("button", { type: "button", class: "imp-link", onclick: () => apriUtente(s.username) }, "Utente"),
             h("button", { type: "button", class: "imp-link", onclick: async (e) => {
               s.letta = !s.letta;
               riga.classList.toggle("letta", s.letta);

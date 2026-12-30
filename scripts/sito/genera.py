@@ -71,7 +71,7 @@ def pagina(titolo, descr, attiva, contenuto, casa=False, percorso="", titolo_web
 <link rel="icon" href="/static/icons/jack-logo.webp">
 <link rel="apple-touch-icon" href="/static/icons/jack-apple-180.png">
 <link rel="stylesheet" href="/static/font/inter.css">
-<link rel="stylesheet" href="/static/sito.css?v=35">
+<link rel="stylesheet" href="/static/sito.css?v=36">
 {TESTA_SCRIPT}{'<link rel="preload" href="/static/font/inter-latin.woff2?v=inter4" as="font" type="font/woff2" crossorigin><link rel="stylesheet" href="/static/sito-giornata.css?v=4">' + VIVA_SCRIPT if casa else ''}
 </head>
 <body>
@@ -108,7 +108,7 @@ def pagina(titolo, descr, attiva, contenuto, casa=False, percorso="", titolo_web
   <div class="piede-mappa">
     <nav aria-label="Jack per"><b>Per chi</b><a href="/scopri/artigiani">Artigiani</a><a href="/scopri/professionisti">Professionisti</a><a href="/scopri/studenti">Studenti</a><a href="/scopri/attivita">Negozi e ristoranti</a><a href="/scopri/team">Aziende</a></nav>
     <nav aria-label="Jack"><b>Jack</b><a href="/scopri/funzioni">Funzioni</a><a href="/scopri/piani">Piani</a><a href="/scopri/novita">Novità</a><a href="/scarica">Scarica l'app</a></nav>
-    <nav aria-label="Aiuto e sicurezza"><b>Fiducia</b><a href="/scopri/sicurezza">Sicurezza e privacy</a><a href="/scopri/aiuto">Aiuto</a><!--SCRIVICI--><!--/SCRIVICI--></nav>
+    <nav aria-label="Aiuto e sicurezza"><b>Fiducia</b><a href="/scopri/sicurezza">Sicurezza e privacy</a><a href="/scopri/aiuto">Aiuto</a><a href="/scopri/aiuto?assistenza=1">Assistenza</a><a href="/stato">Jack funziona?</a><!--SCRIVICI--><!--/SCRIVICI--></nav>
     <nav aria-label="Informazioni legali"><b>Legale</b><a href="/note-legali">Note legali</a><a href="/privacy">Privacy</a><a href="/note-legali#cookie">Cookie</a><a href="/termini">Termini</a><a href="/vendita">Condizioni di vendita</a></nav>
   </div>
   <p class="piede-dati"><!--DATI_TITOLARE-->© 2026 Jack<!--/DATI_TITOLARE--> · <span>Jack è un'intelligenza artificiale e può sbagliare. Prezzi in euro, IVA inclusa.</span></p>
@@ -117,6 +117,7 @@ def pagina(titolo, descr, attiva, contenuto, casa=False, percorso="", titolo_web
 {'' if casa else '<script src="/static/puntini-voce.js?v=3"></script>'}
 {'<script src="/static/sito-paint.js?v=8"></script><script src="/static/sito-dispositivi.js?v=6"></script>' if attiva == 'funzioni' else ''}
 {'<script src="/static/sito-giornata.js?v=5"></script>' if casa else ''}
+{'<script src="/static/sito-assistenza.js?v=1"></script>' if attiva == 'aiuto' else ''}
 <script src="/static/sito.js?v=20"></script>
 </body>
 </html>

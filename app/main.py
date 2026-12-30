@@ -107,7 +107,7 @@ class _LimiteCorpo:
     MASSIMO_NORMALE = 1024 * 1024  # il JSON piu' grande dell'app (foto del profilo, un file di Jack Code) sta sotto i 400 KB
     MASSIMO_DA_FUORI = 64 * 1024   # chi non e' entrato scrive solo un'email, una password, una prenotazione: poche righe
     ALTRI_SERVIZI = ("/api/pagamenti/", "/alexa")  # qui scrivono Stripe e Amazon, che non hanno un accesso: il massimo normale
-    SENZA_ACCESSO = ("/api/password-dimenticata", "/api/reset-password")  # delle /api, quelle per chi non riesce a entrare
+    SENZA_ACCESSO = ("/api/password-dimenticata", "/api/reset-password", "/api/assistenza/sito")  # delle /api, quelle per chi non riesce a entrare
     # Le sole rotte che ricevono file: chat con allegati, voce da trascrivere, file del Team. Tutte vogliono l'accesso.
     CON_FILE = ("/api/chat", "/api/voce/trascrivi", "/api/team/logo", "/api/team/file", "/api/team/storico")
     CON_FILE_INIZIO = ("/api/team/importa/",)

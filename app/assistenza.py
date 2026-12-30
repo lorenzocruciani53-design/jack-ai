@@ -44,6 +44,9 @@ ACCESSO E SICUREZZA: password dimenticata → link via email (vale un'ora). Da d
 
 COSE UTILI DA SAPERE: Jack può sbagliare come tutte le AI. Le chat le vede solo l'utente; per rispondere i messaggi passano dai fornitori di AI (Informativa privacy). Per installare l'app vera su Android: Chrome › ⋮ › Installa app. Se Jack è lento ad aprirsi la prima volta può essere il server che si risveglia: aspettare qualche secondo e ricaricare.
 
+ADDEBITO CHE NON SI RICONOSCE: controllare data e cifra in Piano › Carta e fatture (può essere il rinnovo, una ricarica del credito, o un altro account con la stessa carta). Se non torna: «Scrivici» con data, cifra e ultime 4 cifre, mai il numero intero; se la carta l'ha usata un altro senza permesso, bloccarla con la banca.
+RISPOSTA SBAGLIATA: sotto ogni risposta c'è il pulsante «Risposta sbagliata» (pollice in giù). JACK FUNZIONA?: si guarda alla pagina /stato. Chi non riesce a entrare trova l'assistenza anche senza account, nella pagina Aiuto del sito.
+
 WHATSAPP E LE ALTRE CHAT: Jack non le legge mai da solo, e dalla sua chat non le vede. Le legge, o ci scrive, solo da Jack Code (da Plus in su), su un PC con Jack acceso, e solo quando glielo chiedi tu. SMS e chiamate del telefono non li vede mai.
 """
 
