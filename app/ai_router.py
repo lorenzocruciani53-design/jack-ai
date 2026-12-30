@@ -3055,6 +3055,17 @@ async def _coppie_di_versi(chiesto: str, riservati: bool, prima: str = "") -> li
     return list(await asyncio.gather(*(_una_riga(rime.richiesta(chiesto, prima, n), riservati, rime.TEMPO, rime.GETTONI, rime.CALDO) for n in range(rime.INSIEME))))
 
 
+async def _testo_a_voce(chiesto: str, history: list[dict], messaggio: str, contesto: str, riassunto: str, prefs: dict, riservati: bool) -> str:
+    """Un testo chiesto a voce, scritto dall'AI che lo scrive in chat e ripulito allo stesso modo. "" se non fa in tempo: si va per la strada di sempre."""
+    fuso = promemoria.fuso_da_preferenze(prefs)
+    detto = await _una_riga(voce_veloce.per_un_testo(history, messaggio, contesto, fuso, riassunto), riservati, da_scrivere.TEMPO_A_VOCE, 600, campo=campi.TESTO)
+    detto = re.sub(r"```\w*\n?|[*_#]{1,3}(?=\S)|(?<=\S)[*_]{1,3}", "", detto).strip()
+    if len(detto) < 15 or "[" in detto:   # una casella da riempire non si puo' leggere a voce, e «[STRUMENTI]» vuol dire che serve altro
+        return ""
+    prima = "\n".join(str(m.get("content") or "")[:1500] for m in history[-6:] if m.get("role") == "user")
+    return correggi_identita(non_detto.senza_aggiunte(chiesto, non_detto.a_posto(chiesto, detto, prima, datetime.now(fuso).date(), contesto[:6000], contesto[:6000]), prima, contesto[:6000]))
+
+
 def _solo_riservate(stato: dict) -> bool:
     """La chat ha dati suoi (allegati, posta letta prima, PIN): anche i ritocchi li fa solo chi non addestra. "riservato" da solo vale per gli strumenti usati adesso."""
     return bool(stato.get("riservato") or stato.get("delicata"))
@@ -3688,9 +3699,17 @@ async def chat_completion(
         certi += vicinanza.anche_come_sta(chiesto)
     if vocale:
         certi += premesse.accanto(storte, False)   # «ricordami la visita il 31 aprile»: si dice anche a voce
-        if not (luogo_pc or progetto_codice or vicino) and _da_scrivere(chiesto, history):
+        # Chi ha collegato la posta e dice «manda una mail a…» la vuole mandata, con la sua conferma: per lui la strada resta quella degli strumenti.
+        solo_il_testo = not (luogo_pc or progetto_codice or vicino) and _da_scrivere(chiesto, history) and not (
+            username and da_scrivere.DA_MANDARE.search(chiesto) and await asyncio.to_thread(_app_collegate, username))
+        if solo_il_testo:
             certi += da_scrivere.A_VOCE
         prompt_sistema += PROMPT_VOCALE
+        if solo_il_testo and not (contestato or ricerca or _su_jack(chiesto)):
+            scritto = await _testo_a_voce(chiesto, history, user_message + certi, prompt_memoria, riassunto_chat, prefs, delicata)
+            if scritto:
+                _evento("testo", scritto)
+                return {"reply": scritto, "passi": [], "fonti": [], "azioni": []}
         # La scorciatoia veloce non sa niente di Jack e non ha il registro delle azioni: le domande su Jack stesso e
         # «non l'hai fatto!» vanno per la strada normale (prima a voce inventava funzioni e si difendeva a parole). Per le
         # domande cercate dall'app aspetta i risultati, se no risponderebbe a memoria; se c'e' anche un'azione servono gli strumenti.
@@ -4342,7 +4361,7 @@ async def _alla_misura(stato: dict, content: str) -> str:
     if (campo == campi.TESTO and not (gia_riletto or stato.get("versi") or stato.get("dillo") or stato.get("vicino") or misura.chiesta(chiesto) or formato.da_correggere(chiesto))
             and (richiesta := non_detto.richiesta(chiesto, giusta, prima, di_lui, str(stato.get('accanto') or '')))):
         _passo(stato, "Ricontrollo la risposta")
-        giusta = non_detto.scegli(chiesto, giusta, await _una_riga(richiesta, _solo_riservate(stato), non_detto.TEMPO, non_detto.GETTONI), prima, di_lui)
+        giusta = non_detto.scegli(chiesto, giusta, await _una_riga(richiesta, _solo_riservate(stato), non_detto.TEMPO, non_detto.GETTONI, campo=campi.TESTO), prima, di_lui)
     giusta = patti.a_posto(chiesto, patti.una_volta_sola(non_detto.col_saluto(giusta)))   # «in due frasi» e ne ha scritte tre; la lettera scritta due volte
     if campo != campi.CODICE and not stato.get("versi") and (richiesta := patti.richiesta(chiesto, giusta)):   # «senza scrivere mi dispiace» e l'ha scritto
         _passo(stato, "Ricontrollo la risposta")

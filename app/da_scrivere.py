@@ -67,6 +67,10 @@ A_VOCE = ("\n\n[Nota dell'app, da seguire senza citarla: vuole le parole da mand
           "Non dire che non puoi mandarlo o scriverlo, e non chiedere se lo vuole: e' gia' quello che ha chiesto.]")
 
 
+DA_MANDARE = re.compile(r"(?i)\b(?:mand|invi(?!t)|spedi|inoltr|rispond)\w*")
+TEMPO_A_VOCE = 5   # secondi: di solito ne bastano due
+
+
 def vuole_un_testo(piatto: str, piatti_prima: bool = False) -> bool:
     """piatto: il messaggio gia' in minuscolo e senza accenti (campi._piatto). True solo quando non ci sono dubbi."""
     m = piatto.strip()

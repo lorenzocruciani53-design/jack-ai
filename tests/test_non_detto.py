@@ -81,7 +81,7 @@ BICI = "annuncio per vendere la bici da uomo, marca Zefiro, 26 pollici, un graff
 SCRITTO = "```testo\nVendo bici da uomo Zefiro\n\nBici da uomo, marca Zefiro, ruote da 26 pollici. Usata poco e tenuta benissimo. Ha un graffio.\n\nPrezzo: 80 euro, leggermente trattabile.\nRitiro a mano a Terni (no spedizione).\n\nContattami per informazioni.\n```"
 chiede = N.richiesta(BICI, SCRITTO)
 ver("si fanno controllare solo le frasi che dicono qualcosa in piu'", chiede and "Usata poco" in chiede[1]["content"] and "leggermente trattabile" in chiede[1]["content"] and "Ha un graffio" not in chiede[1]["content"].split("scritte per lei:")[1].split("Cerca i fatti")[0], chiede)
-numeri = {f.split(". ", 1)[1].split("  (di sicuro")[0]: f.split(". ", 1)[0] for f in chiede[1]["content"].split("scritte per lei:\n")[1].split("\n\n")[0].split("\n")}
+numeri = {f.split(". ", 1)[1].split("  [non dette")[0]: f.split(". ", 1)[0] for f in chiede[1]["content"].split("scritte per lei:\n")[1].split("\n\n")[0].split("\n")}
 pulito = N.scegli(BICI, SCRITTO, f"{numeri['Usata poco e tenuta benissimo.']}: VIA\n{numeri['Prezzo: 80 euro, leggermente trattabile.']}: Prezzo: 80 euro.")
 ver("via i fatti inventati, resta il resto", "Usata poco" not in pulito and "trattabile" not in pulito and "Prezzo: 80 euro.\n" in pulito and "Ha un graffio." in pulito and pulito.startswith("```testo\n") and pulito.endswith("\n```"), pulito)
 n = numeri["Prezzo: 80 euro, leggermente trattabile."]
