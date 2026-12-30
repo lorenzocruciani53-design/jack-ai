@@ -571,7 +571,8 @@ def chiede_qualcosa(testo) -> bool:
     quale = lingua(t)
     if quale not in LINGUE or _chieste(t, True)[1]:
         return True
-    if _QUI.search(t):
+    from . import dove_eravamo   # solo qui: si appoggia a tante altre
+    if _QUI.search(t) or dove_eravamo.solo_grazie(t):
         return False
     return any(re.search(r"\w", f) and not _r(_DOMANDA[quale]).search(f) and not (_domanda(f) and not _r(_PUOI[quale]).search(f)) and not _r(_RACCONTO[quale]).search(f) and not _parla_di(quale, "testo").search(f) for f in _FRASE.split(t))
 
@@ -588,7 +589,8 @@ _SI = re.compile(
 def la_richiesta(chiesto, storia=None, sul_pc: bool = False) -> str:
     """La richiesta a cui sta rispondendo: quella appena scritta o, se e' un «sì» o la risposta breve a una domanda di Jack, quella di prima."""
     chiesto = chiesto if isinstance(chiesto, str) else ""
-    if len(chiesto) > 90 or _chieste(chiesto, sul_pc)[1]:   # dice gia' lui che cosa vuole
+    from . import dove_eravamo   # solo qui: si appoggia a tante altre
+    if len(chiesto) > 90 or _chieste(chiesto, sul_pc)[1] or dove_eravamo.solo_grazie(chiesto):   # dice gia' lui che cosa vuole, e «thanks» da solo non e' un si' (30/12/2026)
         return chiesto
     detti = [m for m in list(storia or ())[-12:] if isinstance(m, dict) and isinstance(m.get("content"), str)]
     while detti and detti[-1].get("role") == "user" and detti[-1]["content"].strip() == chiesto.strip():

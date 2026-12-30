@@ -13,8 +13,9 @@ from . import argini, cerco_ora, codice, strumenti
 from . import azioni_pc, citazioni
 from . import testo_in_chat
 from . import controllo_finale, detto_fatto, fine_lavoro, lavoro_pc, pagamenti_detti
-from . import dopo_la_domanda, fatto_lingue, quale_fatto
+from . import dopo_la_domanda, estranei, fatto_lingue, quale_fatto
 from . import team_accanto, team_conti
+from . import comando_esatto, lo_fa_jack, per_intero
 from .richieste_leggere import (
     _ESITO_NON_FATTO, _SOLO_GUARDA, _nome_del_passo, _strumenti_del_quaderno,
 )
@@ -37,19 +38,31 @@ _CONTESTA = re.compile(r"(?i)\b(non (hai|l'hai|li hai|lo hai|la hai|ha) (\w+ ){0
                        r"\bmi prendi in giro\b|\bnon (e'|è) successo niente\b")
 
 _A_PAROLE = re.compile(
-    r"(?i)\b(ho (gia' |già )?(letto|controllato|guardato|visto|aperto|mandato|inviato|scritto|cliccato|cercato|risposto|"
+    r"(?i)\b(ho (gia' |già )?(letto|controllato|guardato|visto|aperto|mandato|inviato|scritto|cliccato|cercato(?!\s+di\b)|risposto|"
     r"pensato|sistemato|organizzato)\b|mi occupo io|non ho accesso|non posso accedere|"
     r"(messaggio|mail)( \w+)? (inviat|mandat|spedit)|\b(inviat|mandat|spedit)[oa] a\b|"
     r"non mi hai chiesto di aprir|non posso (controllare|leggere|vedere|aprire) (i |le |il |la )?(tuoi |tue |messaggi|chat|"
     r"mail|gruppo|whatsapp)|non vedo (nessun|alcun)[oa]? (messagg|mail|chat)|(su|in|da) (che|quale) (canale|app)\b|"
     r"dimmi (su|in|da) (che|quale) (app|canale)|vuoi che (controlli|guardi|vada a (vedere|guardare|controllare)|apra|legga)\b|"
     r"non (riesco|posso) a? ?saperlo senza (guardare|controllare))")
-_HA_GUARDATO = re.compile(r"(?i)\bho (?:gi[aà]['’]? )?(?:letto|controllato|guardato|visto|cercato)\b")
+_HA_GUARDATO = re.compile(r"(?i)\bho (?:gi[aà]['’]? )?(?:letto|controllato|guardato|visto|cercato(?!\s+di\b))\b")
 _NON_L_HAI_FATTO = ("(Controllo automatico di Jack, non dell'utente) Nella risposta dici di aver letto o fatto qualcosa, "
                     "oppure che non puoi guardare, ma non hai usato nessuno strumento. Il PC dell'utente e' collegato: "
                     "se la richiesta riguarda le sue app, i suoi messaggi o le sue mail, vai a guardare adesso con gli "
                     "strumenti pc_* (pc_apri «whatsapp», «posta»...). Se invece non serve il PC, rispondi senza dire di "
                     "aver fatto qualcosa che non hai fatto.")
+
+# «Ho cercato meglio per sabato sera», e non aveva cercato niente. Con la nota qui sopra l'AI si metteva a parlare di WhatsApp e della posta, e chiedeva se cercare (30/12/2026).
+_NON_L_HAI_CERCATO = ("(Controllo automatico di Jack, non dell'utente) Nella risposta dici di aver cercato, letto o guardato, ma per questa richiesta non hai usato nessuno strumento. Se quello che scrivi "
+                      "viene davvero dai messaggi di prima, ripetilo senza dire che hai cercato adesso. Se no cercalo adesso con ricerca_web, e rispondi con quello che trovi. Non chiedere se cercare, non "
+                      "scusarti e non parlare di questo controllo.")
+
+
+def _nota_a_parole(stato: dict) -> str:
+    """La nota per chi racconta quello che non ha fatto: del suo computer, o del web."""
+    from . import mai_cercato   # solo qui: verita la usano quasi tutti
+    return _NON_L_HAI_CERCATO if "ricerca_web" in str(stato.get("nomi_attivi") or "") and mai_cercato.dal_web(stato) else _NON_L_HAI_FATTO
+
 
 _NON_L_HAI_LETTO = ("(Controllo automatico di Jack, non dell'utente) Rispondi su un file della cartella senza averlo "
                     "letto: aprilo adesso con leggi_file (o elenca_cartella, o un comando) e rispondi con quello che c'e' "
@@ -74,6 +87,24 @@ _ANNUNCIA_E_SI_FERMA = re.compile(
     r"ci provo|mi metto|uso|ti mando|ti mostro|preparo)\b[^.!?\n]{0,160}[.:…!]*"
     # «Provo a usarlo per ricopiare la tua foto. Un attimo...» (21/12): la frase di attesa in fondo non salva.
     r"(\s*(un (attimo|momento|secondo)|attendi|aspetta|resta in attesa|ci vuole poco)[^.!?\n]{0,40}[.!…]*)?\s*$")
+# Col pronome davanti, o quando il gesto e' un messaggio, non le riconosceva nessuno: «Gli scrivo su WhatsApp.», «Lo mando adesso.», «Ora invio il messaggio.», «Sto scrivendo a Fulvio.» restavano la risposta, e non
+# partiva niente (30/12/2026: ventisei su trentuno, appena aveva letto una pagina).
+_LO_GLI = r"(?:(?:glie|te |ve )l[oaie] |gliene |l[oaie] |gli )"
+_ANNUNCIA_UN_GESTO = re.compile(
+    r"(?i)(?:^|[.!:\n][^\S\n]*|[,;] | e (?=(?:glie|te |ve |gli |l[oaie] )))(?P<passo>(?:(?:ok|okay|va bene|perfetto|certo|bene|benissimo|d['’]accordo|ora|adesso|allora|quindi|poi|intanto|subito)[,:]? ){0,3}(?:"
+    rf"{_LO_GLI}(?:subito |adesso |ora |anche |intanto |quindi |poi |io |direttamente )?(?:scrivo(?! (?:per|in (?:merito|riferimento)|a nome|riguardo)\b)|mando|invio|spedisco|inoltro|contatto|prenoto|compilo|rispondo|aggiungo|segno|salvo|metto|chiudo|carico|scarico|stampo|registro|"
+    r"imposto|avviso|provo|sposto|creo|apro|leggo|sistemo|correggo|aggiorno|modifico|cancello|elimino|copio|rinomino|verifico|controllo|preparo|lancio|eseguo|installo)|"
+    r"mando|spedisco|prenoto|compilo|(?:invio|inoltro|contatto|chiudo|carico|scarico|stampo)(?= (?:(?:subito|adesso|ora) )?(?:(?:il|lo|la|i|gli|le|un|una) |l['’]|tutt|quest|(?:subito|adesso|ora)\b))|"
+    rf"{_LO_GLI}?(?:sto (?:scriv|mand|invi|sped|inoltr|contatt|prenot|compil|aggiung|salv|prepar|cre|apr|cerc|spost|elimin|cancell|modific|aggiorn|caric|scaric|stamp|install|sistem|corregg|controll|verific|legg|guard)\w{{0,2}}[ae]ndo\w{{0,5}}|"
+    r"(?:scriver|mander|invier|spedir|contatter|prenoter|compiler)(?:ò|o['’]))|"
+    r"(?:i(?:['’]ll| will| am going to|['’]m going to)|let me) (?:now |just )?(?:write|send|message|text|email|contact|book|reply|forward|fill)|i(?:['’]m| am) (?:now )?(?:writing|sending|messaging|texting|emailing|contacting|booking|replying|forwarding|filling)"
+    r")(?![\w-])[^.!?\n]{0,160}[.:…!]*)(?:\s*(?:un (?:attimo|momento|secondo)|attendi|aspetta|resta in attesa|ci vuole poco)[^.!?\n]{0,40}[.!…]*)?\s*$")
+# «Domani lo mando», «lo controllo ogni mattina», «appena apre la prenoto», «se vuoi, gli scrivo», «per che ora? poi la prenoto»: non adesso, o aspetta lui.
+_NON_ADESSO = re.compile(r"(?i)\b(?:se|quando|appena|finch[eé]['’]?|fino a|dopo|una volta|ogni|sempre|solo|domani|dopodomani|domattina|stasera|stanotte|pi[uù]['’]? tardi|tra (?:un|due|tre|poco|qualche|\d)|fra (?:un|due|tre|poco|qualche|\d)|alle \d|(?:lune|marte|mercole|giove|vener)d[iìí]['’]?|sabato|domenica|"
+                         r"(?:dimm|damm|famm|scrivim|mandam|indicam|chiedim|domandam|confermam|passam|inviam|girem|incollam|allegam|rispondim|ripetim|ricordam)(?:i|el[oaie]|ene)|basta che|fai tu|"
+                         r"(?:chiedi|conferma|accendi(?:l[oa])?|collega(?:l[oa])?|collegati|apri(?:l[oa])?|attiva(?:l[oa])?|incolla(?:l[oa])?|allega(?:l[oa])?|carica(?:l[oa])?|riprova|torna|premi|tocca|clicca) (?=(?:(?:da|dal|dalla|su|sul|sulla|in|nel|nella|qui|il|lo|la|i|gli|le|un|una|mi|me|con|jack)\b|l['’]))|"
+                         r"scegli|mi (?:serv\w+|manca\w*|basta\w*|dici|dai|confermi|occorr\w+)|vuoi|preferisci|puoi|posso|potrei|potresti|oppure|altrimenti|"
+                         r"if|when|once|until|unless|after|tomorrow|tonight|later|every|(?:tell|ask|give|send|show) me|let me know|just (?:say|ask|open|turn|connect)|turn (?:it )?on|you (?:want|like|prefer)|would|could)\b")
 # Quando nessuno strumento puo' farlo, le spinte a «farlo adesso» facevano solo ripetere la promessa: «cancelli tutte
 # le chat su Jack Code?» -> «Lo faccio subito.» tre volte, e quella restava la risposta (21/12). Ora c'e' una via onesta.
 _SE_NON_PUOI = (" Se nessuno dei tuoi strumenti puo' farlo, non promettere: di' chiaramente che da qui non puoi farlo "
@@ -88,6 +119,12 @@ _CHIAMATA_SCRITTA = re.compile(r'(?s)\{\s*"(error|comando|percorso|cosa|name|arg
 _CHIAMATA_NON_PARTITA = ("(Controllo automatico di Jack, non dell'utente) La chiamata allo strumento l'hai scritta come testo "
                          "(o con un errore inventato): non e' partita e non e' successo niente. Falla adesso come chiamata "
                          "vera, con argomenti JSON corretti (in JSON una barra \\ si scrive doppia).")
+# I dati non si leggevano alla lettera (comando_esatto.py): chi non sa chiamare davvero uno strumento cosi' lo riscriverebbe uguale, e in un JSON invece si legge tutto.
+_DATI_A_META = ("(Controllo automatico di Jack, non dell'utente) La chiamata a {nome} l'hai scritta come testo, e i dati non si leggono fino in fondo: non e' partita e non e' successo niente. Falla adesso come chiamata vera, "
+                "coi dati interi. Se proprio puoi solo scriverla, scrivi soltanto {{\"name\": \"{nome}\", \"arguments\": {{…}}}}, in JSON, con tutto il testo dentro e gli a capo come \\n.")
+# «Puoi cancellarlo con elimina_file(…)», o un comando preso da una pagina: non si capisce se lo voleva fare, e un ordine dell'app non deve deciderlo per l'utente.
+_LA_VOLEVI_FARE = ("(Controllo automatico di Jack, non dell'utente) Nella risposta hai scritto un comando ({nome}): non e' partito e non e' successo niente. Se e' proprio quello che ti ha chiesto l'utente, fallo adesso con una chiamata "
+                   "vera. Se no non farlo: riscrivi la risposta per lui, con parole semplici e senza comandi.")
 _GLI_MANCA = ("(Controllo automatico di Jack, non dell'utente) {nome} non e' partito: manca «{dato}», e non e' successo niente. Rifallo adesso, con quel dato.")
 _QUI_NON_C_E = ("(Controllo automatico di Jack, non dell'utente) In questa chat lo strumento «{nome}» non c'e': non e' partito niente, e a riprovarlo non cambia. Vai avanti adesso con uno di quelli che hai{invece}.")
 _PER_CERCARE = frozenset({"ricerca_web", "ricerca_approfondita", "leggi_pagina_web"})
@@ -124,11 +161,16 @@ def _chiamata_rotta(stato: dict, msg: dict) -> str:
     if msg.get("chiamata_rotta") and stato.get("chiamate_rotte", 0) < 4:   # il conto e' suo: in un lavoro lungo un'AI che sbaglia a chiamare lo fa piu' di due volte
         stato["chiamate_rotte"] = stato.get("chiamate_rotte", 0) + 1
         com_e, _, quale = str(msg["chiamata_rotta"]).partition(":")
+        if com_e == "fatta":   # chi ripete lo stesso passo dopo due richiami lo ripete anche al terzo: la risposta la scrive un'altra (_finale)
+            stato["passi_ripetuti"] = stato.get("passi_ripetuti", 0) + 1
+            return _PASSO_GIA_FATTO if stato["passi_ripetuti"] < 3 else ""
         if com_e == "manca":
             return _GLI_MANCA.format(nome=quale.partition(":")[0], dato=quale.partition(":")[2])
+        if com_e in ("dati", "dubbio"):
+            return (_DATI_A_META if com_e == "dati" else _LA_VOLEVI_FARE).format(nome=quale)
         if com_e == "assente":
             return _QUI_NON_C_E.format(nome=quale, invece=": per cercare sul web usa pc_browser_apri, con le parole da cercare in «url»" if quale in _PER_CERCARE and "pc_browser_apri" in (stato.get("nomi_attivi") or ()) else "")
-        return _PASSO_GIA_FATTO if com_e == "fatta" else _CHIAMATA_NON_PARTITA
+        return _CHIAMATA_NON_PARTITA
     if stato.get("spinta_annuncio", 0) >= 2 or not (nota := _ordine_a_se(stato, msg.get("content"))):
         return ""
     stato["spinta_annuncio"] = stato.get("spinta_annuncio", 0) + 1
@@ -141,19 +183,43 @@ _GLI_SERVE_DA_LUI = re.compile(r"(?i)(?:\b(?:(?:mi (?:serve|servono|occorre|occo
                                r"(?:se|quando|appena|una volta che) (?:me l[oaie]|mi) (?:dici|dai|indichi|scrivi|mandi|confermi)|tell me|let me know|i need)\b)[^.!?\n]{0,600}\Z")
 
 
+# «Inizio alle 21:00.», «Controllo di sicurezza aperto dalle 4:30 alle 22:00.», «Uso esterno.»: in fondo a una risposta sono nomi, e non quello che sta per fare Jack (29/12/2026).
+_E_UN_NOME = re.compile(r"(?i)[\W_]{0,20}(?:ora |adesso |allora |quindi |poi )?(?:(?:controllo|uso|disegno|lancio|parto)\s{1,6}(?:d(?:i(?!\s+nuovo)|el|ell[oa]|ei|egli|elle)\b|dell['’]|(?:previst|consigliat|estern|intern|personal|gratuit|obbligator|qualit|passaport|bagagl|access|natural|original)\w*)|"
+                         r"inizio\s{0,6}(?::|\d|(?:ore|h|previsto|spettacol\w|lavori|corso|concerto|partita|d(?:el|ell[oa]|ei|egli|elle))\b|dell['’]|(?:alle|dalle|all['’])\s{0,6}(?:ore\s{0,6})?\d))")
+
+
+def _annuncia_un_gesto(stato: dict, testo: str):
+    """«Gli scrivo su WhatsApp.», in fondo. None se e' per un'altra volta, se aspetta qualcosa da lui, o se sono le parole di un testo che ha chiesto («Le invio il preventivo.»)."""
+    from . import basta_cosi   # qui: si appoggia a mezzo programma
+    m = _ANNUNCIA_UN_GESTO.search(testo, max(0, len(testo) - 700))
+    if not m or "?" in testo[max(0, m.start() - 200):m.start()] or re.search(r"```\s{0,3}scelta", testo) or _NON_ADESSO.search(testo[max(testo.rfind(c, 0, m.start("passo")) for c in ".!?\n") + 1:]):
+        return None
+    return None if basta_cosi.vuole_un_testo(stato) else m
+
+
 def _annuncio(stato: dict, testo: str):
     """Dove Jack, in fondo, annuncia un passo e si ferma, o None. «Adesso controllo e ti dico», ultimo messaggio della chat che ha appena letto, l'ha
     scritto l'amico (23/12/2026: Jack si rimetteva a lavorare per una cosa detta da un altro)."""
-    m = _ANNUNCIA_E_SI_FERMA.search(testo)
-    if m and _GLI_SERVE_DA_LUI.search(testo[max(0, m.start() - 700):m.start()]):
+    m = _ANNUNCIA_E_SI_FERMA.search(testo) or _ANNUNCIA_E_SI_FERMA.search(testo := comando_esatto.senza_la_scheda(testo, True).rstrip()) or _annuncia_un_gesto(stato, testo)   # «Ora provo a scrivergli. L'app ti chiederà conferma.»
+    if m and (_GLI_SERVE_DA_LUI.search(testo[max(0, m.start() - 700):m.start()]) or _E_UN_NOME.match(m[0]) or lo_fa_jack.scritto_li(stato, m[0], _testi_letti(stato))):
         return None
     return m if m and _senza_letture(stato, testo)[m.start():] == testo[m.start():] else None
+
+
+# «Vuoi che chiami io la segreteria della palestra per farti dire il prezzo?»: Jack chiama lui, ma gli altri non li puo' chiamare. «Vuoi che ti chiami alle 9?», «vuoi che lo chiami «Spese 2027»?» sono un'altra cosa (30/12/2026, con un'AI vera).
+_CHIAMA_LUI = re.compile(r"(?i)\b(?:(?:vuoi|preferisci) (?:davvero )?che|se (?:vuoi|ti va|preferisci),?|posso|potrei)\s+(?:(?:anche|io|direttamente|subito)\s+)*(?:(?:li|le|la|gli)\s+(?=chiam|telefon))?(?:chiam(?:i|o|are)|telefon(?:i|o|are)|faccia una telefonata|faccio una telefonata|fare una telefonata)\b"
+                         r"(?!\s+(?:io\s+)?(?:(?:il|la|lo|un|una|questo|questa|l['’]\s?)\s*)?(?:«|\"|“|file|cartell|document|foglio|progett|funzion|strument|chat|app\b|gruppo|variabil|scheda|comand))(?!\s+(?:cos[iì]|tutti con|con il nome|col nome))[^.!?\n]{0,200}[.?!]?")
+_NON_TELEFONA = ("(Controllo automatico di Jack, non dell'utente) Hai scritto «{frase}». Jack non puo' telefonare a nessuno, solo all'utente: non offrirlo. Se quello che manca puo' stare su un sito, cercalo adesso con gli strumenti; se no "
+                 "da' all'utente il numero da chiamare e digli che cosa chiedere. Poi ridai la risposta intera, senza quella domanda e senza parlare di questo controllo.")
 
 
 def _promette_e_basta(stato: dict, testo) -> str:
     """«Lo cerco adesso.», «Un attimo, controllo.», e poi niente: i modi che _annuncia_e_si_ferma non riconosce, e la chat normale (cerco_ora.py). Per ultimo, dopo gli altri controlli: chi sa gia'
     quale passo manca lo dice meglio. Al massimo due volte per richiesta."""
-    if stato.get("spinta_annuncio", 0) >= 2 or not (trovato := cerco_ora.dove(testo)) or not (stato.get("sul_pc") or cerco_ora.domanda(stato)):
+    if not stato.get("offre_telefonate") and isinstance(testo, str) and (m := _CHIAMA_LUI.search(testo_in_chat.senza_il_testo(testo[-1500:]))) and not (m[0].rstrip()[-1:] != "?" and re.match(r"(?i)poss|potr", m[0]) and "?" not in testo[-300:]):
+        stato["offre_telefonate"] = True
+        return _NON_TELEFONA.format(frase=" ".join(m[0].split())[:180])
+    if stato.get("spinta_annuncio", 0) >= 2 or not (trovato := cerco_ora.dove(testo, stato)) or not (stato.get("sul_pc") or cerco_ora.domanda(stato)):
         return ""
     if (lavoro := _lavoro_sul_testo(stato, testo)) and lavoro.presentato or _senza_letture(stato, testo)[trovato[0]:] != testo[trovato[0]:]:
         return ""
@@ -179,7 +245,7 @@ def _annuncia_e_si_ferma(stato: dict, testo) -> str:
     stato["spinta_annuncio"] = stato.get("spinta_annuncio", 0) + 1
     if scritta:
         return _CHIAMATA_NON_PARTITA
-    return _FAI_QUELLO_CHE_DICI.format(passo=" ".join(m.group(0).split()).strip(".: ")[:150])
+    return _FAI_QUELLO_CHE_DICI.format(passo=" ".join(m.group(0).split()).strip(".:,; ")[:150])
 
 
 # «Fatto! Inviato con successo» senza aver mandato niente (21/12: Verdolini su WhatsApp, e poi Jack insisteva).
@@ -189,6 +255,23 @@ _PRIMA_NEGA = re.compile(r"(?i)\b(non|né|ne'|nessun\w*|forse|se|prima di|da)\b[
                          r"\b(ha|hanno|aveva|avevano|avra'|avrà)\s+(gia'\s+|già\s+)?$")  # «Marco ti ha mandato»: lui, non Jack
 _CHIEDE_SE_FARE = re.compile(r"(?i)\bvuoi (che|davvero che) (continui|proceda|vada avanti|lo (faccia|mandi|invii|riscriva)|"
                              r"(ti )?(mandi|invii|riscriva|scriva|apra|riprovi|ci riprovi))\b[^?]{0,140}\?\s*$")
+# «Trovami tre idraulici a Bologna col numero di telefono»: li ha dati, e in fondo «vuoi che ti scriva un messaggio da mandare a uno di loro?». E' un'offerta: rimandata («te l'ha gia' chiesto, fallo adesso»), l'AI ha
+# cercato WhatsApp sul computer per scrivere a un idraulico, e all'utente e' comparso «posso usare mouse e tastiera?» (30/12/2026, con un'AI vera).
+_CHE_COSA_OFFRE = re.compile(r"(?i)\bvuoi (?:davvero )?che (?:(?:ti|te|gli|le|l[oaie]|gliel[oaie]) ?){0,2}(mandi|invii|scriva|riscriva|apra)\b")
+_NE_AVEVA_PARLATO = {"apra": re.compile(r"(?i)\bapr|\bavvi|\blanci|\bmostr|\bved(?:er|i\b)|\bguard|\bport[aai]|\bvai\b|\bentr|\bopen|\bshow|\bstart|\blaunch"),
+                     "": re.compile(r"(?i)\bmand|\binvi|\bspedi|\binoltr|\bscriv|\bscritt|\briscriv|\brispo|\bmessagg|\be-?mail|\bmail|\bposta\b|\bpec\b|whats|\bsms\b|telegram|messenger|\blettera|\btesto\b|\bcorregg|\bcontatt|\bchied[iae]|\bdi(?:gli|lle|llo)\b|\bd[iì]['’]? a(?:l|i|lla|lle|gli|ll['’])?\b|\bavvis|"
+                                    r"\bfa(?:gli|lle|i) sapere|\bcomunic|\bprenot|\bdisdi|\bdisdett|\breclam|\bsend|\bwrite|\breply|\bmessage|\btext\b|\btell\b|\bemail")}
+
+
+def _solo_un_offerta(stato: dict, testo: str) -> bool:
+    """La domanda in fondo offre un gesto di cui l'utente non ha mai parlato."""
+    offre = _CHE_COSA_OFFRE.findall(testo[-400:])
+    if not offre:
+        return False
+    chiesto = estranei.chiesto(stato) if estranei._SEGUITO.match(estranei._richiesta(stato)) else estranei.chiesto_da_lui(stato)   # «sì», «ok»: di che cosa parla lo dice la risposta di prima
+    return not _NE_AVEVA_PARLATO["apra" if offre[-1].lower() == "apra" else ""].search(chiesto)
+
+
 _NON_HAI_MANDATO = ("(Controllo automatico di Jack, non dell'utente) In questa richiesta NON e' stato mandato nessun "
                     "messaggio: nessun invio e' partito con la conferma dell'utente. Non dire che e' stato inviato. Se "
                     "l'utente vuole che lo mandi, fallo adesso con gli strumenti pc_* (apri la chat, scrivi, Invio con "
@@ -228,7 +311,7 @@ def _mandato_o_chiede(stato: dict, testo: str) -> str:
         for m in _DICE_MANDATO.finditer(testo):
             if not _PRIMA_NEGA.search(testo[max(0, m.start() - 40):m.start()]):
                 return _NON_HAI_MANDATO
-    if not stato.get("schermo_usato") and not stato.get("programma_che_manca") and _CHIEDE_SE_FARE.search(testo.strip()) and not _voleva_solo_saperlo(stato):
+    if not stato.get("schermo_usato") and not stato.get("programma_che_manca") and _CHIEDE_SE_FARE.search(testo.strip()) and not _voleva_solo_saperlo(stato) and not _solo_un_offerta(stato, testo.strip()):
         return _FALLO_E_BASTA
     # Lo stesso con parole diverse («Procedo?», «Vuoi che lo chiuda?», «Dimmi tu») e anche a meta' lavoro: finche' quello
     # che ha chiesto non e' fatto e l'utente non ha detto «No» a una conferma, il permesso c'e' gia' (22/12/2026).
@@ -250,14 +333,21 @@ def _inviato_davvero(stato: dict) -> bool:
     return any(_OGGETTI_AZIONI[0][1].match(n) or _OGGETTI_AZIONI[_MESSAGGI][1].match(n) for n in fatte)
 
 
+# «Correggi la mail e mandala»: fin li' il testo e' suo, poi c'e' da fare. «Ti ho mandato» no.
+_E_POI_FAI = re.compile(r"(?i)\b(?:manda|invia|spedisci|inoltra|pubblica|stampa|carica|rispondi|apri|salva|incolla|send|post|print|reply|publish|open|save)(?:l[oaie]|gli|le|mi|ci|gliel[oaie]|mel[oaie])?\b(?!\s*(?:»|\"))")
+
+
 def _fatto_a_parole(stato: dict, testo) -> bool:
     """La prima risposta, senza strumenti, racconta azioni sul PC (o rifiuta di guardare) mentre il PC c'e'."""
-    pc_acceso = any(p.get("acceso") for p in stato.get("pc_utente") or [])
-    if isinstance(testo, str) and _HA_GUARDATO.search(testo):
-        from . import dove_eravamo   # solo qui: verita la usano quasi tutti
-        testo = _HA_GUARDATO.sub(" ", testo) if dove_eravamo.gia_detto(stato, testo) else testo
-    return bool(pc_acceso and isinstance(testo, str) and "pc_apri" in str(stato.get("nomi_attivi") or "")
-                and _di_suo(lambda _stato, sue: _A_PAROLE.search(sue), stato, testo))
+    if (not isinstance(testo, str) or not any(p.get("acceso") for p in stato.get("pc_utente") or []) or "pc_apri" not in str(stato.get("nomi_attivi") or "") or not _A_PAROLE.search(testo)):
+        return False
+    from . import dove_eravamo, lo_fa_jack, mai_cercato   # solo qui: verita la usano quasi tutti
+    # «Controlla se ci sono errori: …», «riscrivi meglio: ti ho mandato la mail ieri»: la frase da guardare e' li'. «Correggila e mandala» no: a mandarla ci va lui (29/12/2026).
+    if mai_cercato.nel_messaggio(stato) and not _E_POI_FAI.search(lo_fa_jack.le_sue_parole(stato)[:1500]):
+        return False
+    if _HA_GUARDATO.search(testo) and dove_eravamo.gia_detto(stato, testo):
+        testo = _HA_GUARDATO.sub(" ", testo)
+    return bool(_di_suo(lambda _stato, sue: _A_PAROLE.search(sue), stato, testo))
 
 
 # Promette un'azione sul PC, o la racconta, senza aver usato nessuno strumento (21/12, sessione su PC2: «prendo in
@@ -512,14 +602,15 @@ _DICE_FATTO = re.compile(
     + _IO_HO + r"scritt[oaie]\b[^.!?\n]{0,60}\b(?:sul\s+(?:tuo\s+)?desktop|sulla\s+(?:tua\s+)?scrivania|nei\s+(?:tuoi\s+)?(?:download|documenti)|nella\s+cartella)\b")
 # Contatti con altre persone (21/12/2026): «ho scritto a Marco», «ho risposto a Giulia su WhatsApp», «ho chiamato il
 # dottore», «ho avvisato il gruppo». Solo con qualcuno dopo: «ho scritto una poesia», «ho chiamato la funzione» restano.
-_A_QUALCUNO = (r"(?:[Aa]nche\s+)?(?:(?:a|ad|al|alla|allo|ai|agli|alle|il|la|lo|l'|l’|i|gli|le|tuo|tua|tuoi|tue)\s+)*"
+_A_QUALCUNO = (r"(?:[Aa]nche\s+)?(?:(?:(?:a|ad|al|alla|allo|ai|agli|alle|il|la|lo|l'|l’|i|gli|le|tuo|tua|tuoi|tue)\s+)|(?:all|l)['’])*"
                r"(?:[A-ZÀ-Ý][a-zà-ÿ]{2,}|(?i:fornitor|client|negozi|ristorant|medic|dottor|dentist|uffic|aziend|hotel|"
                r"albergo|agenzia|banca|assicurazion|capo|collega|colleghi|amic|mamma|pap[aà]|madre|padre|fratell|"
                r"sorell|marit|mogli|ragazz|fidanzat|nonn|zi[oae]\b|cugin|vicin|proprietari|padron|tecnic|idraulic|"
                r"elettricist|avvocat|commercialist|segreteri|gruppo|whatsapp|telegram|sms))")
 _DICE_CONTATTATO = re.compile(
     r"(?<![\w'’])(?:[Hh]o|[Ll]'ho|[Ll]’ho|[Ll]i ho|[Ll]e ho|[Gg]li ho|[Aa]bbiamo)(?:\s+(?:gi[aà]'?|appena|anche|subito|io))*"
-    r"\s+(?:scritt|rispost|chiamat|telefonat|contattat|avvisat|ricontattat|richiamat)[oaie]?\s+" + _A_QUALCUNO
+    # a una persona si scrive «a»: «Ho scritto il Makefile.» e' il file che ha appena scritto, e Jack finiva col dire di non averlo fatto (29/12/2026)
+    r"\s+(?:(?:scritt|rispost|telefonat)[oaie]?\s+(?=(?:[Aa]nche\s+)?(?:all['’]|(?:a|ad|al|allo|alla|ai|agli|alle)(?!\w)))|(?:chiamat|contattat|avvisat|ricontattat|richiamat)[oaie]?\s+)" + _A_QUALCUNO
     + r"|(?<![\w'’])(?:[Gg]li|[Ll]e)\s+ho\s+(?:(?:gi[aà]'?|appena|anche|subito|io)\s+)*(?:scritto|risposto|telefonato)\b")   # «le ho scritto che la richiami»
 # Pagamenti e acquisti: Jack non ha strumenti per pagare (solo dal PC, in Jack Code).
 _DICE_PAGATO = re.compile(
@@ -1145,7 +1236,7 @@ def _ha_letto(stato: dict) -> bool:
     28» non dicono che e' pagato."""
     if not any(not _DAL_WEB.match(n) and not _NON_FA_VEDERE.match(n) for n in _usati_ora(stato)):
         return False
-    letti = [m["content"] for m in stato.get("messages") or () if m.get("role") == "tool" and isinstance(m.get("content"), str)]
+    letti = [per_intero.di(m["content"]) for m in stato.get("messages") or () if m.get("role") == "tool" and isinstance(m.get("content"), str)]
     return not letti or any(not _NON_C_E_NIENTE.match(t) and not _DA_PAGARE_ANCORA.search(t) for t in letti)
 
 
@@ -1226,7 +1317,7 @@ def _frase_online(stato: dict, testo) -> str:
     """«La tua lista della spesa è online! Ecco il link», quando online non c'e' niente (24/12/2026: passava, col link inventato)."""
     if not isinstance(testo, str) or not _non_e_online(stato):
         return ""
-    veri = [m.get("content") for m in stato.get("messages") or () if m.get("role") != "assistant" and not str(m.get("content")).startswith("(Controllo")]
+    veri = [per_intero.di(m.get("content")) for m in stato.get("messages") or () if m.get("role") != "assistant" and not str(m.get("content")).startswith("(Controllo")]
     veri += [m["content"] for m in _prima_di_adesso(stato)]
     return detto_fatto.dice_online(citazioni.senza_citazioni(_senza_codice(testo)), {x for t in veri for x in detto_fatto.LINK_APP.findall(str(t or ""))})
 
@@ -1522,7 +1613,7 @@ def _testi_letti(stato: dict) -> list[str]:
         for call in m.get("tool_calls") or ():
             nomi[call.get("id")] = str((call.get("function") or {}).get("name") or "")
         if m.get("role") == "tool" and isinstance(m.get("content"), str) and not _PAROLE_SUE.match(nomi.get(m.get("tool_call_id")) or ""):
-            testi.append(m["content"])
+            testi.append(per_intero.di(m["content"]))
     tutto, chiesto = stato.get("user_message"), stato.get("richiesta_intera") or stato.get("chiesto")
     if isinstance(tutto, str) and isinstance(chiesto, str) and chiesto.strip() and len(tutto) > len(chiesto):
         testi.append(tutto.replace(chiesto, "\n"))
@@ -1548,11 +1639,34 @@ def _radici(testo) -> set[str]:
     return {p[:4] for p in re.findall(r"[^\W\d_]{4,}", testo.casefold())} if isinstance(testo, str) else set()
 
 
+# «Traduci in italiano: I sent him the message», «che cosa vuol dire «I'm writing to him»?»: la risposta e' la frase chiesta, e non racconta niente di Jack. Diventava «Non l'ho fatto: non sono riuscito a farlo partire»
+# (30/12/2026: sette traduzioni su nove, anche in chat).
+_UNA_FRASE = re.compile(r"(?i)\b(?:tradu(?:ci|cimi|cete|rre|rmi|rresti|zione)\b|translat\w+|come si (?:dice|scrive|traduce|pronuncia)\b|how do (?:you|i) say\b)")
+_UNA_FRASE_SCRITTA_LI = re.compile(r"(?i)\b(?:che|cosa) (?:cosa )?(?:vuol(?:e)? dire|significa)\b|\bwhat does\b|\A\W{0,3}(?:(?:e|and) )?(?:in|into) (?:italiano|inglese|francese|spagnolo|tedesco|portoghese|italian|english|french|spanish|german)\W*\Z")
+_VA_PRESA = re.compile(r"(?i)\b(?:file|document\w+|pagin\w+|sito|(?:e-?)?mail|messaggi\w*|chat|whatsapp|foto|immagin\w+|audio|video|cartell\w+|programma|app|schermo|screenshot|allegat\w+|appunti)\b")   # il testo sta da un'altra parte
+_FA_ALTRO = (r"(?:mand|invi(?!t)|spedi|inoltr|rispond|scriv|pubblic|salv|stamp|copi|incoll|mett|aggiung|segn|ricord|apr|cerc|cre|elimin|cancell|spost|prenot|compr|ordin|pag|chiam)\w*")
+_E_POI_NE_FA = re.compile(rf"(?i)\b(?:e|poi|quindi|and|then) (?:(?:poi|then) )?(?:me l[oa] |gliel[oa] )?(?:{_FA_ALTRO}|(?:send|reply|post|save|paste)\b)|\b(?:manda|invia|inoltra|salva|stampa|incolla|pubblica|rispondi|scrivi)(?:l[oaie]|gli|le|gliel[oa]|mel[oa])\b")
+_UN_ALTRO_ORDINE = re.compile(r"(?i)[.!?\n]\s{0,3}(?:e |poi |e poi |quindi )?(?:manda|invia|spedisci|inoltra|rispondi|scrivi|salva|stampa|metti|aggiungi|segna|ricorda|apri|cerca|crea|elimina|cancella|sposta|prenota|compra|ordina|paga|chiama)(?:l[oaie]|gli|mi|gliel[oa]|mel[oa])?\b")
+_LA_PROMETTE = re.compile(r"(?i)\btradu(?:co|rr|cend)\w*|\b(?:un attimo|un momento|subito)\b|\bfaccio\b|\A\W*(?:fatto|done)\b")
+
+
+def _chiede_una_frase(stato: dict, testo: str) -> bool:
+    """Vuole sapere come si dice, e basta: non una mail da andare a prendere, non una traduzione da mandare a qualcuno."""
+    chiesto = testo_in_chat._VIRGOLETTE.sub(" … ", str(stato.get("chiesto") or stato.get("user_message") or "")[:4000]).strip()
+    ordine, _, sotto = re.sub(r"[:\n]", "\x00", chiesto, count=1).partition("\x00")
+    scritta = "…" in ordine or len(sotto.split()) > 1
+    if not _UNA_FRASE.search(ordine) and not (scritta and _UNA_FRASE_SCRITTA_LI.search(ordine)) or not scritta and _VA_PRESA.search(ordine):
+        return False
+    return not _E_POI_NE_FA.search(ordine) and not _UN_ALTRO_ORDINE.search(". " + ordine) and not _UN_ALTRO_ORDINE.search(sotto) and not _LA_PROMETTE.search(testo)
+
+
 def _senza_letture(stato: dict, testo):
     """Il testo senza le parole che Jack ha appena letto. Se voleva solo sapere cosa c'e' scritto bastano; se gli ha chiesto di fare qualcosa, le frasi che
     parlano proprio di quello restano da controllare: «paga la bolletta» e «ho pagato la bolletta», letto in una chat, non vuol dire che l'ha pagata lui."""
     if not isinstance(testo, str):
         return testo
+    if _chiede_una_frase(stato, testo):
+        return re.sub(r"[^\n]", " ", testo)
     messaggi, chiesto = stato.get("messages") or (), str(stato.get("chiesto") or stato.get("chiesto_fuori") or "")
     solo_leggere = stato.get("letti_sicuri") or _solo_da_leggere(chiesto, stato.get("chieste")) and not (set(stato.get("chieste_pc") or ()) - {"apri"} or any(
         stato.get(x) for x in ("pagamento", "chieste_se", "chieste_com_e", "chiede_dell_invio")))
@@ -1665,7 +1779,7 @@ def _cifre_del_consiglio(stato: dict, testo) -> list[str]:
     """Gli importi che l'AI ha messo di suo in un consiglio sui soldi dell'azienda. Quello letto sul web o dato da uno strumento vale."""
     if not isinstance(testo, str) or not testo.strip():
         return []
-    fonti = " ".join(m["content"] for m in stato.get("messages") or [] if m.get("role") in ("user", "tool") and isinstance(m.get("content"), str))
+    fonti = " ".join(per_intero.di(m["content"]) for m in stato.get("messages") or [] if m.get("role") in ("user", "tool") and isinstance(m.get("content"), str))
     return team_conti.cifre_nuove(testo, fonti)
 
 

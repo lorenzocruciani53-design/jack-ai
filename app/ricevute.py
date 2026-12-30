@@ -14,7 +14,7 @@ from .richieste_leggere import (
     _SOLO_GUARDA, _strumenti_del_quaderno,
 )
 from .verita import (
-    _PROMETTE_DOPO, _che_bugia, _fatte_in, _frase_a_vuoto, _frase_fatta, _ha_fatto_azioni, _la_verita, _senza_codice,
+    _PROMETTE_DOPO, _azioni_fatte, _che_bugia, _fatte_in, _frase_a_vuoto, _frase_fatta, _ha_fatto_azioni, _la_verita, _senza_codice,
     _sull_invio, _tace, _taciuta, _voleva_solo_saperlo,
 )
 
@@ -59,6 +59,56 @@ def ricevute_della_risposta(stato: dict) -> list[dict]:
     return ricevute
 
 
+_NEL_SITO = frozenset(("pc_browser_apri", "pc_browser_clicca", "pc_browser_scrivi", "pc_browser_tasti"))
+_NON_PARTITO = re.compile(r"\s*(?:PC\w{0,20}: )?(?:Errore|NON |FERM|PAUSA|SENZA EFFETTO|BLOCCAT|L'utente NON)")
+_HA_RISPOSTO = re.compile(r"PREMUTO «|ha risposto|\b(?:MANDATO|SALVATO)\b|avvisa:")
+_DOVE = re.compile(r"\((?:https?://)?(?:www\.)?([^/\s()]{3,120})([^\s()]{0,400})\)")
+# Per leggere un prezzo si apre anche «Compra i biglietti»: se non ha scritto niente ed e' solo cambiata pagina, non ha comprato niente. E per arrivarci si toglie l'avviso dei cookie.
+_APRE_UNA_PAGINA = re.compile(r"(?i)\W{0,6}(?:compra|acquist|prenot|ordin|richied|calcol|bigliett|buy|book|order|shop|kauf|buch|bestell|réserv|reserv|achet)")
+_AVVISO = re.compile(r"(?i)\W{0,6}(?:rifiut\w{0,3}|accett\w{0,3}|solo|continua senza|chiudi|ho capito|ok|reject|decline|accept|got it|close)(?: (?:tutt[oi]|e chiudi|i|i cookie|cookies?|necessari|essenziali|tecnici|all|accettare)){0,3}\W{0,6}$")
+
+
+def _ha_solo_guardato(stato: dict) -> bool:
+    """Ha girato nelle pagine di un sito, e basta: non c'e' niente da controllare, e niente che possa partire due volte (30/12/2026). Nel dubbio no, e l'avviso resta."""
+    fatte, fatti = _azioni_fatte(stato), stato.get("fatti_pc") or ()
+    if fatte - _NEL_SITO or not fatti and fatte != {"pc_browser_apri"} or any(stato.get(k) for k in ("moduli_spediti", "gia_concluso", "senza_conferma", "rifiutato", "tappe")) or len(fatti) >= 60:   # i piu' vecchi non ci sono piu', e nelle tappe di prima puo' aver mandato qualcosa
+        return False
+    from . import chiamate_scritte, lo_fa_jack, voci_che_mostrano   # qui: si appoggiano a mezzo programma
+    sapere, dove, scritto = lo_fa_jack._cerca_e_basta(stato), "", False
+    for nome, a, esito in fatti:
+        if nome not in _NEL_SITO or _NON_PARTITO.match(str(esito)):
+            continue
+        qui = m[0] if (m := _DOVE.search(str(esito)[:700])) else dove
+        voce = m[1] if (m := re.search(r'"nome": "((?:[^"\\]|\\.){0,200})', str(a))) else ""
+        if _HA_RISPOSTO.search(str(esito)):
+            return False
+        if nome == "pc_browser_clicca" and not (voci_che_mostrano.innocuo(voce) or chiamate_scritte._SI_RIPREME.fullmatch(voce) or sapere and (_AVVISO.match(voce) or qui != dove and (not voce or _APRE_UNA_PAGINA.match(voce)))):
+            return False
+        if nome in ("pc_browser_scrivi", "pc_browser_tasti"):   # le parole da cercare; in un modulo da mandare, invece, una parte e' fatta davvero
+            scritto = True
+        dove = qui
+    return not scritto or sapere and not stato.get("concluso")
+
+
+def _fin_qui(stato: dict) -> str:
+    """Ha solo guardato: il dato, se era gia' nelle pagine lette; se no che cosa non gli e' riuscito. Prima erano «Ho già fatto una parte… Controlla a che punto è», e non c'era niente da controllare (30/12/2026)."""
+    from . import lo_fa_jack, note_tradotte, pagina_del_dato   # qui: si appoggiano a mezzo programma
+    ultima = next((str(e) for n, _a, e in reversed(stato.get("fatti_pc") or ()) if n.startswith("pc_browser_") and _DOVE.search(str(e)[:700])), "")
+    sito, titolo = m[1].lower() if (m := _DOVE.search(ultima[:700])) else "", m[1] if (m := pagina_del_dato._TITOLO.search(ultima[:600])) else ""
+    if (dato := pagina_del_dato.dillo(stato, "")) or (corta := pagina_del_dato.la_pagina(stato)):
+        dato = dato or f"{corta}\n\n" + note_tradotte.nella_sua("Mi sono dovuto fermare prima di finire: se non basta, chiedimelo di nuovo tra poco.", stato.get("chiesto"))
+        return re.sub(r"\s*\n\n", ". ", re.sub(r"\n- ", ", ", re.sub(r":\s*\n+- ", ": ", dato))) if stato.get("vocale") else dato
+    if not sito:
+        return ""
+    if any(lo_fa_jack._NON_ENTRA.search(r) for r in (titolo, *pagina_del_dato.righe_di(ultima)[:4])):
+        detto = f"Il sito {sito} non mi lascia entrare, e quello che cercavi non l'ho trovato."
+    elif lo_fa_jack._cerca_e_basta(stato):
+        detto = f"Ho aperto {sito}, ma mi sono dovuto fermare prima di trovare quello che cercavi. Chiedimelo di nuovo tra poco."
+    else:
+        detto = f"Ho aperto {sito}, ma mi sono dovuto fermare lì: non ho ancora mandato né cambiato niente. Chiedimelo di nuovo tra poco."
+    return note_tradotte.nella_sua(detto, stato.get("chiesto"))
+
+
 def _fatto_ma_interrotto(stato: dict) -> str:
     """Le AI non rispondono piu' (o qualcosa cade) DOPO un'azione riuscita: cosa dire al posto dell'errore; '' se non era
     ancora stato fatto niente. Prima arrivava «Non sono riuscito a rispondere» anche con la mail gia' partita: uno riprovava
@@ -71,6 +121,8 @@ def _fatto_ma_interrotto(stato: dict) -> str:
     if not ricevute:
         if stato.get("media"):
             return "Ecco qui. Non sono però riuscito a finire la risposta: se ti serviva altro, chiedimelo tra poco."
+        if _ha_solo_guardato(stato) and (detto := _fin_qui(stato)):
+            return detto
         return ("Ho già fatto una parte di quello che mi hai chiesto, ma non sono riuscito a finire. Controlla a che punto "
                 "è, prima di chiedermelo di nuovo.")
 

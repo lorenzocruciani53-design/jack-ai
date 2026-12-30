@@ -404,5 +404,100 @@ for testa in ("Risposta all'utente:\n", "**Risposta all’utente:**\n\n", "Rispo
 for chiesto, testo in (("Scrivi un messaggio per l'utente che non riesce a entrare", "Messaggio per l'utente: gentile cliente, la password è stata cambiata."), ("Qual è la risposta finale del quiz?", "Risposta finale: la seconda, e vale cento punti."),
                        ("Aggiungi i soci nuovi al foglio", "Risposta breve: sì, li ho aggiunti tutti."), ("Che cosa ha scritto?", "Risposta all'utente del 3 marzo: gliel'ha mandata Bianchi."), ("Dimmi com'è andata", "Risposta finale: sì")):
     chk(f"ma questa resta: {testo[:44]!r}", I.da_mostrare([{"role": "user", "content": chiesto}], testo) == testo, I.da_mostrare([{"role": "user", "content": chiesto}], testo))
+# Dopo un controllo di Jack, in fondo ai messaggi c'e' anche il quaderno, o la nota di chi ha riletto la richiesta: quelle frasi restavano (29/12/2026, 682 risposte vere).
+QUADERNO = {"role": "user", "content": "QUADERNO DI LAVORO (nota automatica dell'app: tienilo a mente, non citarlo all'utente).\nObiettivo: x"}
+RILETTA = {"role": "user", "content": "[Nota automatica, non dell'utente.] Prima di rispondere, un controllo ha riletto la richiesta e quello che ha risposto il computer, e dice: «manca il prezzo» Guarda se e' vero."}
+chk("la nota di chi ha riletto e' una nota", I.e_una_nota(RILETTA["content"]) and I.e_una_nota(QUADERNO["content"]) and I.e_una_nota(CONTROLLO["content"]))
+chk("«sì», con la nota sotto, l'ha detto lui", not I.e_una_nota("sì\n\n[Nota automatica, non dell'utente: non e' un saluto. Avevi chiuso con «vuoi che lo apra?» e l'utente accetta.]"))
+
+
+def sul_web(chiesto="trovami tre frigoriferi sotto i 500 euro", nome="pc_browser_leggi", letto="Browser di Jack, mano 1: «Frigoriferi» (https://negozio.test/)", poi=(CONTROLLO, QUADERNO)):
+    return [{"role": "user", "content": chiesto}, {"role": "assistant", "content": None, "tool_calls": [{"id": "1", "type": "function", "function": {"name": nome, "arguments": "{}"}}]},
+            {"role": "tool", "tool_call_id": "1", "content": letto}, *poi]
+
+
+TRE = "Ecco i tre frigoriferi che ho letto sul sito: Alba 319 €, Brina 212,95 € e Canto 268,99 €."
+for testa in ("Ho scritto una cifra che non ho trovato sulle pagine lette e non l'ho calcolata: la elimino. ", "Ho verificato e corretto tutto. ", "Ho controllato di nuovo. ",
+              "Ho verificato i fatti. Il controllo ha ragione su un punto: nelle mie risposte precedenti ho citato tre modelli che non ho mai aperto. Quelli li ho inventati; l'unico aperto è un mini-frigo.\n\n",
+              "L'utente vede solo l'ultima risposta: rimettici anche quello che gli avevi gia' trovato.\n\n"):
+    for poi in ((CONTROLLO,), (CONTROLLO, QUADERNO), (CONTROLLO, RILETTA, QUADERNO)):
+        chk(f"non arriva a chi legge, con {len(poi)} note sotto: {testa[:46]!r}", I.da_mostrare(sul_web(poi=poi), testa + TRE) == TRE, I.da_mostrare(sul_web(poi=poi), testa + TRE))
+chk("«Da questo momento ho davvero…» diventa «Ho…»", I.senza_scuse("Hai ragione, mi scuso.\n\nDa questo momento ho davvero verificato tre frigoriferi: Alba, Brina e Canto.") == "Ho verificato tre frigoriferi: Alba, Brina e Canto.",
+    I.senza_scuse("Hai ragione, mi scuso.\n\nDa questo momento ho davvero verificato tre frigoriferi: Alba, Brina e Canto."))
+for scritto, resta in (
+        ("Sono tornato sul sito. Il controllo ha ragione: non ho scelto la data del 12 gennaio.\n\nIl biglietto intero costa 29 €.", "Sono tornato sul sito. Non ho scelto la data del 12 gennaio.\n\nIl biglietto intero costa 29 €."),
+        ("Sono andati ieri i film? No, scusami, ho letto male: ecco i film di stasera, Il faro alle 21:00 e La volpe blu alle 20:45.", "Ecco i film di stasera, Il faro alle 21:00 e La volpe blu alle 20:45."),
+        ("L'utente non ha indicato una città, quindi ho guardato Bologna.", "Non hai indicato una città, quindi ho guardato Bologna."),
+        ("Il file è pronto e l'utente può installarlo quando vuole.", "Il file è pronto e puoi installarlo quando vuoi."),
+        ("Costa 120 € in tutto, a meno che l'utente intenda 120 € a notte.", "Costa 120 € in tutto, a meno che tu intenda 120 € a notte."),
+        ("L'utente non ha ancora scelto una sala. Mi serve che mi dica quale sala gli interessa. Appena me lo dice, la apro.", "Non hai ancora scelto una sala. Mi serve che mi dica quale sala ti interessa. Appena me lo dici, la apro."),
+        ("Ho raccolto i film in programmazione. L'utente voleva gli orari, non riempire un modulo.\n\n- Il faro, alle 21:00\n- La volpe blu, alle 20:45", "Ho raccolto i film in programmazione.\n\n- Il faro, alle 21:00\n- La volpe blu, alle 20:45"),
+        ("Ho cercato in due posti:\n- **ricerca_web:** funziona solo a metà.\n- **MYmovies.it:** elenca solo i film in uscita.", "Ho cercato in due posti:\n- **MYmovies.it:** elenca solo i film in uscita."),
+        ("Non vedo questo strumento nell'elenco. Sul sito ho trovato il frigorifero Alba a 319 €.", "Sul sito ho trovato il frigorifero Alba a 319 €."),
+        ("| Frigorifero | Prezzo |\n|---|---|\n| Alba | 319 € |\n\n```suggerimenti\n- Aprimi Alba\n```\n\nSe vuoi apro la pagina del negozio con `pc_finestre` e ne cerco altri.",
+         "| Frigorifero | Prezzo |\n|---|---|\n| Alba | 319 € |\n\n```suggerimenti\n- Aprimi Alba\n```\n\nSe vuoi apro la pagina del negozio e ne cerco altri."),
+        ("L'utente non ha scelto la taglia.\n\n```scelta\nQuale taglia?\n- 42\n- 44\n```", "Non hai scelto la taglia.\n\n```scelta\nQuale taglia?\n- 42\n- 44\n```"),
+        # il comando raccontato coi suoi dati: di «con nome «Menù» e mano «1»» a chi legge non serve niente (30/12/2026)
+        ("Ho usato pc_browser_clicca con nome «Menù» e mano «1»: la frittura costa 16 €.", "La frittura costa 16 €."),
+        ("Usando pc_browser_clicca con nome «Menù» ho visto che la frittura costa 16 €.", "Ho visto che la frittura costa 16 €."),
+        ("Ho aperto il menù con pc_browser_clicca, con nome «Menù» e mano 1. La frittura costa 16 €.", "Ho aperto il menù. La frittura costa 16 €."),
+        ("L'utente non ha scelto la data.\n\n```\n```scelta\nQuale data?\n- Il 3\n- Il 4\n```", "Non hai scelto la data.\n```scelta\nQuale data?\n- Il 3\n- Il 4\n```")):
+    fuori = I.da_mostrare(sul_web(), scritto)
+    chk(f"a chi legge arriva pulita: {scritto[:50]!r}", fuori == resta, fuori)
+chk("anche con le finestre aperte scritte sotto alla domanda", I.da_mostrare(sul_web("fammi vedere i frigoriferi\n\n(Dal computer, non dall'utente: quando ha scritto erano aperte queste finestre: «Posta»)"), "L'utente non ha indicato una marca.") == "Non hai indicato una marca.")
+chk("e dopo la nota di chi ha riletto", I.da_mostrare(sul_web(poi=(RILETTA,)), "L'utente non ha indicato una marca.") == "Non hai indicato una marca.")
+# Quello che non si tocca
+for chi, messaggi, t in (("un dialogo chiesto", [{"role": "user", "content": "scrivi un dialogo fra due amici"}], "— Ci vediamo ieri? No, scusami, ho sbagliato: ci vediamo domani alle nove davanti alla scuola, come sempre."),
+                         ("se del controllo parla lui", sul_web("il controllo del semaforo ha ragione?"), "Il controllo ha ragione: il semaforo era rosso da tre secondi."),
+                         ("il controllo «non sono un robot»", sul_web(), "Devi completare tu il controllo «non sono un robot», poi vado avanti io."),
+                         ("una funzione del suo progetto", sul_web("dove si cerca sul web in questo progetto?", "leggi_file", "def ricerca_web(q): ..."), "Si cerca con `ricerca_web`, nel file cerca.py: la chiama la pagina delle ricerche."),
+                         ("un codice in mezzo", sul_web("scrivimi il comando"), "Ecco il comando:\n```\nL'utente può leggerlo\n```"),
+                         ("«quando vuole» di un altro", sul_web(), "Il negozio consegna quando vuole il corriere."),
+                         ("chi parla dei suoi utenti", sul_web("che cosa vuole l'utente di questa recensione?"), "L'utente voleva un rimborso, e il negozio non ha risposto.")):
+    chk(f"resta com'è: {chi}", I.da_mostrare(messaggi, t) == t, I.da_mostrare(messaggi, t))
+
+# Le istruzioni del barattolo, i controlli dell'elettricista, il quaderno di scuola non sono le sue istruzioni, i suoi strumenti e il suo quaderno: una dose, una scadenza, un passo sparivano senza dirlo (30/12/2026, trovati rileggendo).
+for chiesto, t in (
+        ("come preparo lo smalto?", "Diluisci lo smalto come da istruzioni sul barattolo, di solito al 5%. Poi dai due mani."), ("quanta ne do a un bambino di 12 kg?", "Sono 180 mg ogni 6 ore, come da istruzioni del pediatra. Non superare le 4 dosi al giorno."),
+        ("come si usa la candeggina?", "Secondo le istruzioni, un tappo ogni 5 litri."), ("che cosa dice il foglietto?", "Secondo le istruzioni si prende a stomaco pieno, una volta al giorno."), ("come lavo il maglione?", "Lavalo a 30 gradi, secondo le istruzioni dell'etichetta."),
+        ("come compilo il modello?", "Segui le istruzioni: compila il quadro B come da istruzioni e firma."), ("devo rifare le analisi?", "No: non servono altri controlli prima di marzo."), ("devo rifare le analisi?", "Non servono altri controlli."),
+        ("che attrezzi mi servono?", "Un trapano e due tasselli da 8 mm. Non occorrono altri strumenti."), ("ho disdetto la palestra al telefono, devo richiamare?", "No, la disdetta è registrata: non servono altre chiamate."),
+        ("quanto dura il viaggio Milano Genova?", "Circa due ore: non c'è bisogno di altre tappe."), ("mi organizzi due giorni in Umbria?", "Giorno 1: Assisi. Giorno 2: Spello. Non servono altre tappe."), ("che tempo fa domani a Bari?", "Sole, 14 gradi. Posso dirtelo anche per domenica, se vuoi."),
+        ("a che punto è l'obiettivo di vendita?", "L'obiettivo «100 abbonamenti» è raggiunto dal 12 dicembre."), ("scrivi un messaggio al medico", "Buongiorno, secondo le istruzioni devo prendere 2 compresse al giorno. È giusto?"),
+        ("cosa compro per la scuola?", "- Matematica (quaderno a quadretti da 5 mm)\n- Storia (un quaderno a righe)"), ("cosa compro per la scuola?", "Riepilogo: un quaderno a righe e due penne\n\nCosta circa 8 €."), ("com'è messo l'ufficio?", "Situazione notebook Alba 14: la batteria regge 2 ore\n\nConviene cambiarla."),
+        ("a che punto sono con la dieta?", "✅ Hai già perso peso: 3 kg in un mese.\n✅ Ho già scritto la lista della spesa: la trovi sopra."), ("a che punto sono con la casa?", "✅ Hai già trovato la casa: ora serve il mutuo.\n- Manca la perizia."),
+        ("scrivi un dialogo buffo fra due robot", "— Buongiorno, sono un tostapane. Anzi, mi correggo: sono un aspirapolvere con dei sogni.\n— Capisco. Io ero una lavatrice, poi ho visto la luce.")):
+    r = I.da_mostrare(sul_web(chiesto, "ricerca_web"), t)
+    chk(f"la risposta non perde niente: {t[:60]!r}", r == t, r)
+for t, v in (("Il totale è 40 €. Non ho bisogno di altri strumenti.", None), ("Non servono altri strumenti: rispondo. Il totale è 40 €.", None), ("Non servono altri strumenti, ho già tutti i dati.\nIl totale è 40 €.", None), ("Non ho bisogno di altri strumenti: il totale è 40 €.", None),
+             ("Il totale è 40 €, non ho bisogno di altri strumenti.", None), ("Rispondo all'utente che il totale è 40 €.", None), ("Secondo le istruzioni devo rispondere in italiano. Il totale è 40 €.", None), ("Come da istruzioni, rispondo in una frase. Il totale è 40 €.", None),
+             ("Rispondo con i numeri.\nIl totale è 40 €.", None), ("Posso dirtelo subito: il totale è 40 €.", None), ("Il totale è 40 € (vedi quaderno di lavoro).", None), ("**Riepilogo dal quaderno:**\n\nIl totale è 40 €.", None), ("Posso rispondere subito: sì. Basta la carta d'identità.", "Sì. Basta la carta d'identità."),
+             ("✓ ho già trovato il prezzo del biglietto: costa 12 €.", "Costa 12 €.")):
+    r = I.da_mostrare(sul_web("quanto fa?", "ricerca_web"), t)
+    chk(f"quello che dice a se' stessa va via, il numero resta: {t[:60]!r}", r == (v or "Il totale è 40 €."), r)
+# «Non ho usato lo strumento di ricerca: questo viene dai messaggi di prima, …», sotto alla partita giusta (AI vera, 30/12/2026)
+NAPOLI = "La prossima partita del Napoli è **Parma–Napoli**:\n\n- **Quando:** domenica 3 gennaio 2027 alle **18:00**\n- **Su che canale:** **DAZN e Sky**"
+DA_SE = "Non ho usato lo strumento di ricerca: questo viene dai messaggi di prima, per non inventare nulla su una partita che non so se esiste davvero."
+chk("non racconta che strumenti ha usato", I.senza_se(f"{NAPOLI}\n\n{DA_SE}", "la prossima") == NAPOLI, I.senza_se(f"{NAPOLI}\n\n{DA_SE}", "la prossima"))
+chk("a chi lo chiede si dice", DA_SE in I.senza_se(f"{NAPOLI}\n\n{DA_SE}", "hai usato lo strumento di ricerca?"))
+chk("se c'e' solo quello resta", I.senza_se("Non ho usato lo strumento.", "la prossima") == "Non ho usato lo strumento.")
+# «Il quaderno di lavoro dice che…», «nessun numero è stato inventato a memoria», «Come vuole proseguire?» (AI vera, 30/12/2026)
+PATENTE = "Il rinnovo costa **26,20 €** più la visita medica. Ti servono la patente, la carta d'identità e il codice fiscale."
+for coda in ("Il quaderno di lavoro dice che la risposta è già completa: quanto costa e quali documenti.", "Secondo il quaderno di lavoro non manca altro.", "Anche il mio quaderno conferma che è tutto fatto."):
+    chk(f"il quaderno non si nomina: {coda[:44]!r}", I.da_mostrare(sul_web("quanto costa rinnovare la patente?"), f"{PATENTE}\n\n{coda}") == PATENTE, I.da_mostrare(sul_web("quanto costa rinnovare la patente?"), f"{PATENTE}\n\n{coda}"))
+chk("se dentro c'e' un numero, resta quello che dice", I.senza_quaderno("Il quaderno di lavoro dice che la visita costa 40 €.") == "La visita costa 40 €.", I.senza_quaderno("Il quaderno di lavoro dice che la visita costa 40 €."))
+chk("il quaderno di chi lo chiede resta", "quaderno di lavoro" in I.da_mostrare(sul_web("che cos'è un quaderno di lavoro?"), "Il quaderno di lavoro indica le cose da fare, una per riga."))
+IDRAULICI = "- **Verdolini Impianti**, 051 555014\n- **Idraulica Brambillo**, 051 555015"
+for coda in ("Questi sono i soli recapiti reali presenti nei siti letti; nessun numero è stato inventato a memoria.", "Non ho inventato nessun numero.", "Tutti i dati sono veri: niente è a memoria."):
+    chk(f"non giura quello che nessuno gli ha chiesto: {coda[:40]!r}", I.da_mostrare(sul_web("trovami un idraulico a Bologna col telefono"), f"{IDRAULICI}\n\n{coda}") == IDRAULICI, I.da_mostrare(sul_web("trovami un idraulico a Bologna col telefono"), f"{IDRAULICI}\n\n{coda}"))
+for chiesto, testo in (("sei sicuro che i numeri non siano inventati?", f"{IDRAULICI}\n\nNon ho inventato nessun numero."), ("trovami un idraulico", f"{IDRAULICI}\n\nIl numero 051 555016 non è a memoria: sta sul loro sito.")):
+    chk(f"ma questa resta: {testo[-44:]!r}", I.senza_giuramenti(sul_web(chiesto), testo, chiesto) == testo, I.senza_giuramenti(sul_web(chiesto), testo, chiesto))
+chk("senza un controllo di mezzo non si tocca", I.senza_giuramenti(sul_web(poi=()), f"{IDRAULICI}\n\nNon ho inventato nessun numero.", "trovami un idraulico").endswith("inventato nessun numero."))
+FERMO = {"role": "user", "content": "L'utente ti ha fermato. Rispondi senza strumenti, parlando con lui."}
+chk("dopo un «Ferma» gli da' del tu", I.del_tu(sul_web(poi=(FERMO,)), "Mi sono fermato: la pagina è aperta. Come vuole proseguire?") == "Mi sono fermato: la pagina è aperta. Come vuoi proseguire?", I.del_tu(sul_web(poi=(FERMO,)), "Mi sono fermato: la pagina è aperta. Come vuole proseguire?"))
+chk("altrimenti «come vuole» resta (parla di un altro)", I.del_tu(sul_web(poi=()), "Chiedi a Ines come vuole proseguire.") == "Chiedi a Ines come vuole proseguire.")
+for lungo in ("secondo le istruzioni " * 4000, "il quaderno di lavoro dice " * 3000, "nessun numero inventato " * 3000, "come vuole " * 6000, "Non ho usato lo strumento " * 3000, "non servono altri strumenti " * 3000, "quaderno di lavoro\n" * 5000, "✅ ho già " * 8000):
+    t0 = time.perf_counter(); I.da_mostrare(sul_web(), lungo); s = time.perf_counter() - t0
+    chk(f"una risposta lunghissima non lo ferma: {lungo[:24]!r}", s < 2, s)
 print("\nTUTTO OK" if ok else "\nCI SONO ERRORI")
 sys.exit(0 if ok else 1)

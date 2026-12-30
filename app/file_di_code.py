@@ -15,7 +15,7 @@ import ast
 import json
 import re
 
-from . import al_posto_suo, azioni_pc, estranei
+from . import al_posto_suo, azioni_pc, estranei, per_intero
 
 _I = re.IGNORECASE
 SPINTE = 2   # note per richiesta: alla terza risposta a vuoto vale la verita', non un'altra spinta
@@ -236,7 +236,7 @@ def _corto(nome: str) -> str:
 
 def _passi(stato: dict) -> list[tuple[str, dict, str]]:
     """Le chiamate fatte in questa richiesta, con gli argomenti interi e che cosa hanno risposto."""
-    esiti = {m.get("tool_call_id"): str(m.get("content") or "") for m in stato.get("messages") or [] if m.get("role") == "tool"}
+    esiti = {m.get("tool_call_id"): str(per_intero.di(m.get("content")) or "") for m in stato.get("messages") or [] if m.get("role") == "tool"}
     fuori = []
     for m in stato.get("messages") or []:
         for c in m.get("tool_calls") or []:

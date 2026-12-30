@@ -914,7 +914,8 @@ _EMOJI = (r"(?:[\U0001F000-\U0001FAFF\u2600-\u27BF\u2B00-\u2BFF\u231A-\u23FF\u21
           r"[\uFE0F\u200D\U0001F3FB-\U0001F3FF]*)+\s*")
 _RE_EMOJI = re.compile("^" + _EMOJI)
 _SEGNI = "✅❌✔✖☑⚠⭐"   # questi dicono qualcosa (fatto, no, attenzione): restano
-_RE_SEPARATORE = re.compile(r"^\s*([-*_])(\s*\1){2,}\s*$")
+_RE_SEPARATORE = re.compile(r"^\s*(?:([-*])(\s*\1){2,}|_(?:\s*_){2,8})\s*$")   # dieci «_» o piu' sono una riga su cui scrivere: le schede di scuola, la firma (29/12/2026)
+_RE_GRASSETTO_BASSO = re.compile(r"(^|[^_])__([^\s_](?:[^\n]*?[^\s_])?)__(?!_)")
 _RE_TITOLO = re.compile(r"^(#{1,6})\s+(.*?)(?:\s+#+)?\s*$")
 _RE_TITOLO_FINTO = re.compile(r"^(?:\*\*([^*\n]{2,70}?)\*\*|__([^_\n]{2,70}?)__):?\s*$")
 _RE_VOCE = re.compile(r"^(\s*(?:-|\d+\.)\s+)(.*)$")
@@ -930,13 +931,23 @@ _RE_DENTRO = re.compile(r"^\s*(?:[-*•+?]|\d+[.)]|[A-ZÀ-Þ«\"“])")
 _RE_APERTURA = re.compile(r"(?i)^(?:certo(?: che s[iì])?|certamente|assolutamente|volentieri|ottima domanda|bella domanda|sure|certainly|"
                           r"of course|great question)(?:\s*[!.]+\s*|,\s*(?=ecco\b|here\b))")
 _RE_ECCO = re.compile(r"(?i)^(?:ecco|here(?:'s| is| are))\b[^.!?\n]{0,90}:$")
+# «Ecco gli orari di domani, 31 dicembre:» e «Ecco gli ingredienti per 4 persone:» dicono il giorno e le dosi, che nell'elenco sotto non ci sono piu': restano. «Ecco 5 idee:» no (30/12/2026). Lo stesso in static/markdown.js.
+_RE_QUANTI = re.compile(r"(?i)^(?:ecco|here(?:'s| is| are)) (?:(?:i|le|gli|the|your) )?\d{1,2} ")
+_RE_DICE_QUALCOSA = re.compile(r"(?i)(?:^|[^a-zà-ÿ])(?:oggi|domani|dopodomani|ieri|stasera|stanotte|stamattina|luned[iì]|marted[iì]|mercoled[iì]|gioved[iì]|venerd[iì]|sabato|domenica|(?:questa|prossima) settimana|gennaio|febbraio|marzo|aprile|maggio|giugno|luglio|agosto|settembre|ottobre|novembre|dicembre|natale|capodanno|pasqua|ferragosto|(?:per|for) (?:due|tre|quattro|cinque|sei|otto|dieci|dodici|two|three|four|five|six|eight|ten|twelve)|today|tonight|tomorrow|yesterday|monday|tuesday|wednesday|thursday|friday|saturday|sunday|(?:this|next) week|january|february|march|april|june|july|august|september|october|november|december)(?![a-zà-ÿ])|\d|\([^()]{3,}\)")
 _RE_CHIUSURA = re.compile(r"(?i)^(?:fammi sapere|se hai (?:altre |altri |qualche )?(?:domand|dubb|bisogn)|spero (?:che )?(?:ti |questo |sia )|"
                           r"resto a (?:tua )?disposizione|non esitare|let me know|hope this helps|feel free)")
+# In fondo si toglie solo un convenevole: «Non esitare a chiamare il 118 se compaiono vomito o vertigini» e «Se hai dubbi chiedi al medico» sparivano uguale (30/12/2026). Basta una parola che non e' di queste, o un numero, e la riga resta.
+_DI_CIRCOSTANZA = frozenset("fammi farmi sapere se hai avessi altre altri altra altro qualche qualcosa domanda domande dubbio dubbi bisogno di aiuto chiarimento chiarimenti informazione informazioni dettaglio dettagli ulteriore ulteriori assistenza supporto spero che ti questo questa queste questi sia siano stato stata state utile utili d aiuti possa possano aiutare aiutarti chiaro chiara tutto tua tuo tue tuoi resto a disposizione per qualsiasi qualunque ogni non esitare chiedere chiedermi chiedimi chiedi pure contattarmi contattami scrivermi scrivimi dirmelo dimmelo dimmi sono qui sempre felice lieto lieta volentieri vuoi vorresti desideri serve servono serva approfondire approfondisca su un uno punto punti passaggio passaggi passo passi aspetto argomento modifiche modificare modifica cambiare aggiungere cosa ne pensi posso potrei essere in modo modi con la il lo le i gli e o oppure anche più ancora risponda abbia risposto alla al all buona buon giornata serata lavoro studio fortuna viaggio divertimento appetito lettura visione grazie let me know if you have any other question questions need anything else further more help assistance details information clarification clarifications would like want to can could this that it helps helped hope was is are useful helpful feel free ask reach out at time anytime happy here for with about there s m ll re what think good luck of on an the these and or some something".split())
 _FORMULE = {r"\times": "×", r"\cdot": "·", r"\div": "÷", r"\approx": "≈", r"\leq": "≤", r"\geq": "≥", r"\le": "≤", r"\ge": "≥", r"\neq": "≠",
             r"\pm": "±", r"\pi": "π", r"\infty": "∞", r"\Rightarrow": "⇒", r"\rightarrow": "→", r"\to": "→", r"\degree": "°", r"\circ": "°",
             r"\sum": "Σ", r"\Delta": "Δ", r"\alpha": "α", r"\beta": "β", r"\ldots": "…", r"\dots": "…", r"\quad": " ", r"\left": "", r"\right": ""}
 _RE_FORMULE = re.compile("|".join(re.escape(k) + r"(?![a-zA-Z])" for k in sorted(_FORMULE, key=len, reverse=True)))
 _ALTI = str.maketrans("0123456789+-n", "⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻ⁿ")
+
+
+def _a_vuoto(riga: str) -> bool:
+    """«Fammi sapere se hai altre domande!»: non dice niente."""
+    return bool(len(riga) <= 200 and _RE_CHIUSURA.match(riga) and not re.search(r"(?i)\d|chied(?:ere|i) aiuto", riga) and all(p in _DI_CIRCOSTANZA for p in re.findall(r"[a-zà-ÿ]+", riga.lower())))
 
 
 def _senza_formule(riga: str) -> str:
@@ -973,27 +984,71 @@ def _un_grassetto(riga: str) -> str:
     return re.sub(r"`[^`]*`|\*\*", tieni, riga)
 
 
+# «```python», e nella riga sotto «suggerimenti»: un'AI che scrive i comandi come testo ci metteva anche i pulsanti, e restava un riquadro di codice (30/12/2026).
+_RE_LINGUA_DI_TROPPO = re.compile(r"(?im)^([ \t]{0,4}```)[ \t]{0,4}(?:python|py|json|yaml|bash|text|testo|txt|plaintext)[ \t]{0,4}\n(?=[ \t]{0,4}(?:suggerimenti|scelta|quiz)[ \t]{0,4}:?[ \t]{0,4}\n[ \t]{0,4}(?:[-*•+]|\d{1,2}[.)]|[A-ZÀ-Þ«\"“]))")
+
+
+def senza_lingua(testo: str) -> str:
+    return _RE_LINGUA_DI_TROPPO.sub(r"\1\n", testo) if isinstance(testo, str) and "```" in testo else testo
+
+
 _RE_BLOCCO_JSON = re.compile(r"^[ \t]*```[ \t]*(?:json5?|javascript|js)?[ \t]*\n[ \t]*\{(?P<dentro>(?:(?!```).)*)\}[ \t]*\n[ \t]*```[ \t]*$", re.S | re.M)
 
 
 # «Vuoi che cerchi il prezzo di un artista? / --- / - Cerco i prezzi di un concerto / - No, va bene così», senza il riquadro: restava un elenco che non si poteva toccare (28/12/2026, con un'AI vera). Solo in fondo, e solo se
 # l'ultima voce e' un «no»: cosi' un elenco vero, dopo una domanda, resta un elenco.
 _RE_SCELTA_NUDA = re.compile(r"^(?P<d>[^\n`]{6,500}\?)[ \t*_]{0,4}\n{1,3}(?:[ \t]{0,3}(?:-{3,}|\*{3,}|_{3,})[ \t]*\n{1,3})?(?P<r>(?:[ \t]{0,3}(?:[-*•]|\d[.)])[ \t]{1,3}[^\n`]{2,80}(?:\n|\Z)){2,5})\s{0,9}\Z", re.M)
-_RE_DICE_NO = re.compile(r"(?i)^(?:no|non ora|non adesso|nein|non merci|nee|n[aã]o)\b[^\n]{0,40}$")
+# «No», «No, solo il prezzo», «No grazie»; «No caffè» e «No fumatori» sono righe di un elenco (29/12/2026).
+_RE_DICE_NO = re.compile(r"(?i)^(?:no|non ora|non adesso|non per ora|nein|non merci|nee|n[aã]o)(?:\s{0,2}[.!]?$|\s{0,2}[,–—-]\s?[^\n]{1,60}$|\s(?:grazie|per (?:ora|adesso)|va bene|così|basta|lascia|thanks|thank you|danke|merci|gracias|obrigad[oa])\b[^\n]{0,40}$)")
+# Il punto di «dott. Verdolini», «via G. Verdi» e «art. 1571» non chiude la frase.
+_RE_UN_PUNTO = re.compile(r"(?P<prima>[^\W_]{0,12})[°]?(?P<segno>[.!?…:;])[*_]{0,2}\s{1,3}")
+_ABBREVIATE = frozenset("dr dott sig sigg prof avv ing arch geom rag art artt num nr pag pagg es ecc etc tel cell cfr vol cap max min mr mrs ms st ss vs egr spett gent gen col mag ca".split())
+_RE_COMINCIA = re.compile(r"[*_]{0,2}(?:[A-ZÀ-Þ]|(?:vuoi|vorresti|preferisci|devo|posso|procedo|ti|cerco)\b)")
+_RE_LA_CHIEDE_JACK = re.compile(r"(?i)^\W{0,3}(?:vuoi|vorresti|preferisci|ti (?:va|serve|interessa|preparo|cerco|mando|faccio|basta|aiuto)|devo|posso|procedo|continuo|va bene|serve altro|cerco|lo faccio|come (?:vuoi|preferisci)|(?:l[oaie]|l['’]) ?(?:mand|invi|salv|prepar|cambi|accorci|apr|cerc|mett|aggiung|corregg|stamp|traduc)\w+|"
+                                r"do you|shall i|should i|would you|want me)\b")
+_RE_ALTRE_DOMANDE = re.compile(r"\?[ \t*_]{0,4}\n{1,2}(?:[ \t]{0,3}(?:[-*•☐□]|\d[.)]|[a-dA-D][.)])[ \t]{1,3}[^\n]{1,80}\n){2}")
 
 
-def scelta_nuda(testo):
-    """La domanda in fondo con le sue risposte, scritte come un elenco qualsiasi: tornano pulsanti."""
+def _ultima_frase(riga: str) -> int:
+    """Dove comincia l'ultima frase della riga."""
+    fine = 0
+    for m in _RE_UN_PUNTO.finditer(riga):
+        p, segno = m["prima"], m["segno"]
+        if segno == "." and (p.lower() in _ABBREVIATE or len(p) == 1 and p.isupper() or p.isdigit() and not riga[:m.start()].strip(" *_>-•")) or segno in ":;" and not _RE_COMINCIA.match(riga, m.end()):
+            continue
+        fine = m.end()
+    return fine
+
+
+def scelta_nuda(testo, un_testo: bool = False):
+    """La domanda in fondo con le sue risposte, scritte come un elenco qualsiasi: tornano pulsanti. «un_testo»: ha chiesto un questionario, una scheda, una mail; li' conta solo la domanda che fa Jack («Vuoi che la mandi?»)."""
     if not isinstance(testo, str) or "```scelta" in testo or not (m := _RE_SCELTA_NUDA.search(testo, max(0, len(testo) - 900))):
         return testo
-    risposte = [re.sub(r"^\s*(?:[-*•]|\d[.)])\s+", "", r).strip().strip("*_").strip() for r in m["r"].strip("\n").split("\n") if r.strip()]
-    if not _RE_DICE_NO.match(risposte[-1]) or testo[:m.start()].count("```") % 2:
-        return testo
-    detto = max(m["d"].rfind(x) for x in (". ", "! ", "? ", ": ", "; ", "… ")) + 1   # la domanda e' l'ultima frase della riga
-    domanda, prima = m["d"][detto:].strip(" *_>-•"), (testo[:m.start()] + m["d"][:detto]).rstrip(" *_\n")
-    if len(domanda) < 6:
+    risposte = [re.sub(r"^\s*(?:[-*•]|\d[.)])\s+", "", r).replace("**", "").strip().strip("*_").strip() for r in m["r"].strip("\n").split("\n") if r.strip()]
+    if not _RE_DICE_NO.match(risposte[-1]) or all(_RE_DICE_NO.match(r) for r in risposte) or testo[:m.start()].count("```") % 2 or re.match(r"[ \t>*_]{0,4}\d{1,2}[.)]\s", m["d"]) or _RE_ALTRE_DOMANDE.search(testo[max(0, m.start() - 4000):m.start()]):
+        return testo   # la domanda numerata, o l'ultima di tante: e' un questionario. Solo «No, …»: e' la risposta alla domanda, non una scelta (30/12/2026)
+    detto = _ultima_frase(m["d"])   # la domanda e' l'ultima frase della riga
+    testa = m["d"][:detto].rstrip()
+    if testa.endswith("**") and testa.count("**") % 2:   # «Il treno parte alle 9. **Vuoi il ritorno?**»
+        testa = testa[:-2].rstrip()
+    domanda, prima = m["d"][detto:].replace("**", "").strip(" *_>-•"), (testo[:m.start()] + testa + ("**" if testa.count("**") % 2 else "")).rstrip("\n ")
+    if len(domanda) < 6 or un_testo and not _RE_LA_CHIEDE_JACK.match(domanda):
         return testo
     return (prima + "\n\n" if prima.strip() else "") + "```scelta\n" + domanda[:1].upper() + domanda[1:] + "\n" + "\n".join(f"- {r}" for r in risposte) + "\n```"
+
+
+# «Ti servono i biglietti? ```scelta: Vuoi prenotarne uno?», e «- No, va bene così```»: i pulsanti aperti o chiusi a meta' riga restavano scritti com'erano (30/12/2026, con un'AI vera). Lo stesso in static/markdown.js.
+_RE_PULSANTI_A_META = re.compile(r"^([ \t]{0,8}(?=[^\n`]{0,400}[^\W\d_]{2})[^\s`][^\n`]*?)[ \t]{0,8}```[ \t]{0,3}(?=(?:scelta|scelte|opzioni|suggeriment[io]|quiz)\b[^\n`]*\n(?:[^\n`]{1,300}\n)?[ \t]{0,8}(?:[-*•?]|\d{1,2}[.)])[ \t])", re.M | re.I)
+_RE_PULSANTI_CHIUSI = re.compile(r"^([ \t]{0,8}```[ \t]{0,3}(?:scelta|scelte|opzioni|suggeriment[io]|quiz)\b[^\n`]*\n(?:(?![ \t]{0,8}```)[^\n`]*\n){0,40}?(?![ \t]{0,8}```)[^\n`]*[^\s`])[ \t]{0,8}```[ \t]*$", re.M | re.I)
+# La domanda sulla riga dei pulsanti, anche senza risposte sotto: come RE_SCELTA_ATTACCATA in static/markdown.js, che lo fa per tutto quello che si vede.
+_RE_DOMANDA_ATTACCATA = re.compile(r"^[ \t]{0,8}```[ \t]{0,8}(scelta|scelte|opzioni)(?:[ \t]{0,8}:|[ \t])[ \t]{0,8}([^\n`]*)$", re.M | re.I)
+
+
+def pulsanti_a_capo(testo: str) -> str:
+    """Il segno che apre i pulsanti, e quello che li chiude, da soli sulla loro riga."""
+    if not isinstance(testo, str) or "```" not in testo:
+        return testo
+    return _RE_PULSANTI_CHIUSI.sub(r"\1\n```", _RE_PULSANTI_A_META.sub(r"\1\n\n```", testo))
 
 
 def scelta_dal_codice(testo: str) -> str:
@@ -1007,6 +1062,7 @@ def scelta_dal_codice(testo: str) -> str:
         valori = [" ".join(v.replace('\\"', '"').replace("\\n", " ").split()) for v, due_punti in pezzi if not due_punti]
         domanda, risposte = valori[0] if valori else "", [re.sub(r"^[-*•]\s*", "", v) for v in valori[1:]]
         return "```scelta\n" + domanda + "\n" + "\n".join(f"- {r}" for r in risposte[:5] if r) + "\n```" if domanda and len(risposte) >= 2 else m.group(0)
+    testo = pulsanti_a_capo(testo)
     if isinstance(testo, str) and "scelta" in testo and "```" in testo:
         testo = _RE_SCELTA_DENTRO.sub(r"\1```scelta\n\2\n", testo)
     if isinstance(testo, str) and "```scelta" in testo:
@@ -1070,8 +1126,9 @@ def uniforma(testo: str) -> str:
         return testo
     fuori: list[str] = []
     blocco = ""            # "codice" o "testo", dentro un blocco ```
-    primo_livello, titoli_veri, testo_prima, ecco, salta = 0, False, False, "", -1
-    righe = blocchi_a_capo(testo.replace("\r\n", "\n").replace("\r", "\n")).split("\n")
+    primo_livello, titoli_veri, testo_prima, ecco, salta, tolta = 0, False, False, "", -1, ""
+    dritto = _RE_DOMANDA_ATTACCATA.sub(lambda m: f"```{m[1]}" + (f"\n{m[2]}" if m[2] else ""), pulsanti_a_capo(testo.replace("\r\n", "\n").replace("\r", "\n")))
+    righe = blocchi_a_capo(dritto).split("\n")
     for k, grezza in enumerate(righe):
         if k == salta:
             continue
@@ -1096,7 +1153,7 @@ def uniforma(testo: str) -> str:
             fuori.append("```testo" if blocco == "testo" else grezza.rstrip())
             continue
         if blocco:
-            fuori.append(grezza.replace("**", "").replace("__", "") if blocco == "testo" else grezza)
+            fuori.append(_RE_GRASSETTO_BASSO.sub(r"\1\2", grezza.replace("**", "")) if blocco == "testo" else grezza)
             continue
         riga = grezza.rstrip(" \t")
         sottolineato = re.match(r"^\s*(={2,}|-{2,})\s*$", riga)
@@ -1113,11 +1170,11 @@ def uniforma(testo: str) -> str:
         if not any(fuori) and not ecco:   # la prima riga: via «Certo!» ed «Ecco la mail:»
             m = _RE_APERTURA.match(riga)
             if m:
-                riga = riga[m.end():]
+                tolta, riga = tolta or riga, riga[m.end():]
                 if not riga:
                     continue
                 riga = riga[0].upper() + riga[1:]
-            if _RE_ECCO.match(riga):
+            if _RE_ECCO.match(riga) and not _RE_DICE_QUALCOSA.search(_RE_QUANTI.sub("", riga)):
                 ecco = riga
                 continue
         if ecco:
@@ -1153,9 +1210,11 @@ def uniforma(testo: str) -> str:
         fuori.append(ecco)
     while fuori and fuori[-1] == "":
         fuori.pop()
+    if not fuori and tolta:   # «Posso?» «Certo.»: era tutta li', e restava una risposta vuota (30/12/2026)
+        return tolta
     # «Fammi sapere se hai domande!» in fondo a una risposta gia' completa (tre parti, o un titolo, un elenco): via.
     # In due righe tra amici («Mi dispiace. Se hai bisogno, sono qui.») no: li' e' la risposta.
-    if (len(fuori) >= 3 and fuori[-2] == "" and _RE_CHIUSURA.match(fuori[-1]) and len(fuori[-1]) <= 200
+    if (len(fuori) >= 3 and fuori[-2] == "" and _a_vuoto(fuori[-1])
             and (fuori.count("") >= 2 or any(re.match(r"#{2,3} |\s*(?:-|\d+\.) |```|\|", r) for r in fuori[:-2]))):
         fuori = fuori[:-2]
         while fuori and fuori[-1] == "":

@@ -6,7 +6,7 @@ from __future__ import annotations
 import json
 import re
 
-from . import lavoro_pc, stesso_aspetto
+from . import lavoro_pc, per_intero, stesso_aspetto
 
 _TIPI = "txt text md rtf doc docx odt pdf csv tsv xls xlsx ods ppt pptx odp htm html srt log eml pages".split()
 _DI_TESTO = ("txt", "md", "csv", "tsv", "htm", "html", "srt", "log")   # quelli che «scrivi» sa fare
@@ -504,7 +504,7 @@ def mai_nato(stato: dict, risposta: str, chiesto) -> str:
             if not di_chi[c.get("id")].startswith("pc_file_"):
                 altrove.append(str(f.get("arguments") or ""))
         if m.get("role") == "tool":
-            (interi if di_chi.get(m.get("tool_call_id"), "").startswith("pc_file_") else altrove).append(str(m.get("content") or ""))
+            (interi if di_chi.get(m.get("tool_call_id"), "").startswith("pc_file_") else altrove).append(str(per_intero.di(m.get("content")) or ""))
     altrove = "\n".join(altrove).lower()
     interi = "\n".join(interi).lower() + altrove
     c_e = lambda n: n in interi or n.split()[-1] in interi or len(n.rsplit(".", 1)[0]) > 2 and n.rsplit(".", 1)[0] in altrove  # noqa: E731
