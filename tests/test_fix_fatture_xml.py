@@ -22,6 +22,7 @@ os.environ.update(SUPABASE_URL="", SUPABASE_KEY="", DATI_LOCALI="", DATI_LOCALI_
 from xml.etree import ElementTree as ET
 
 from app import config, push, team, team_fatture as F, team_schede as S, users
+import in_prova; in_prova.team_creati()  # un Team in prova: quelli nuovi partono pagando  # noqa: E402,E702
 assert not config.SUPABASE_URL, "il test non deve mai usare il database vero"
 push.manda = lambda *a, **k: 1  # nessuna notifica vera
 F.partita_iva_nel_vies = lambda nazione, piva: None  # il registro europeo non si chiama: «non risponde»

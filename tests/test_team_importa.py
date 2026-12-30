@@ -17,6 +17,7 @@ for riga in (RADICE / ".env").read_text(encoding="utf-8", errors="replace").spli
 os.environ.update(SECRET_KEY="prova", JACK_PERSONALE="", DATI_LOCALI="0")
 
 from app import config
+import in_prova; in_prova.team_creati()  # un Team in prova: quelli nuovi partono pagando  # noqa: E402,E702
 assert not config.SUPABASE_URL
 from app import argini, attachments, media, team, team_catalogo, team_fatture as F, team_schede as S, users
 

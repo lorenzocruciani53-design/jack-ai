@@ -23,6 +23,7 @@ import httpx  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 from PIL import Image  # noqa: E402
 from app import allegati, argini, auth, documenti, main, push, search, strumenti, team, team_chat, ufficio, users, webpage  # noqa: E402
+import in_prova; in_prova.team_creati()  # un Team in prova: quelli nuovi partono pagando  # noqa: E402,E702
 
 MB = 1024 * 1024
 ok = True

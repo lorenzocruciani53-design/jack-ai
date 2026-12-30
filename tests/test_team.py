@@ -12,6 +12,7 @@ sys.path.insert(0, str(RADICE))
 from datetime import datetime, timedelta, timezone
 
 from app import piani, preferenze, team, team_catalogo, users
+import in_prova; in_prova.team_creati()  # un Team in prova: quelli nuovi partono pagando  # noqa: E402,E702
 
 conti = {"ok": 0, "fail": 0}
 

@@ -20,6 +20,7 @@ os.environ.update(SUPABASE_URL="", SUPABASE_KEY="", DATI_LOCALI="", SECRET_KEY="
 from fastapi.testclient import TestClient
 from starlette.requests import Request
 from app import auth, config, main, preferenze, rotte_accesso as ra, team, tentativi, users, web_comune as wc
+import in_prova; in_prova.team_creati()  # un Team in prova: quelli nuovi partono pagando  # noqa: E402,E702
 
 assert not config.SUPABASE_URL, "il test non deve mai usare il database vero"
 ok = True

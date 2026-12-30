@@ -8,6 +8,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 os.environ.update(SECRET_KEY="k", OPENROUTER_API_KEY="x", DATI_LOCALI="0", DATI_LOCALI_DIR=tempfile.mkdtemp(), JACK_PERSONALE="", AMMINISTRATORI="capo@prova.it")
 from fastapi.testclient import TestClient
 from app import ai_router, argini, main, media, sentinella, users
+import in_prova; in_prova.team_creati(); in_prova.account_registrati()  # un Team in prova: quelli nuovi partono pagando  # noqa: E402,E702
 
 db, male = argini.NEL_DATABASE, []
 A_TESTA, DI_TUTTI = db.a_testa, db.di_tutti

@@ -14,6 +14,7 @@ os.environ.update(SUPABASE_URL="", SUPABASE_KEY="", DATI_LOCALI="", SECRET_KEY="
                   POLLINATIONS_API_KEY="", BRAVE_API_KEY="", RESEND_API_KEY="", R2_ACCESS_KEY_ID="", R2_SECRET_ACCESS_KEY="",
                   VAPID_PRIVATE_KEY_PEM="", VAPID_PUBLIC_KEY="", VAPID_CONTACT_EMAIL="")
 from app import ai_router, config, lavori, memoria, promemoria, provider_ai, push, scelta_ai, storage, users
+import in_prova; in_prova.account_registrati()  # chi si registra qui ha ancora la prova di Plus in corso  # noqa: E402,E702
 assert not config.SUPABASE_URL, "il test non deve mai usare il database vero"
 
 ok = True

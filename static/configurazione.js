@@ -104,9 +104,6 @@
       app: caricaAspetto().app,
     };
     let passo = 0;
-    // Ogni account nuovo parte con la prova di Plus: lo si dice nel benvenuto.
-    const provaInCorso = !!(account?.prova && new Date(account.prova.fino) > new Date() && account.piano !== "gratis");
-    const giorniProva = account?.giorni_prova || 7;
 
     const corpo = h("div", { class: "conf-corpo" });
     const puntini = h("div", { class: "conf-puntini", "aria-hidden": "true" }, [0, 1, 2, 3].map(() => h("span")));
@@ -221,9 +218,7 @@
         // Due frasi, due pezzi di testo: unite in una sola il traduttore della pagina non le riconosceva
         // (e chi ha Jack in un'altra lingua leggeva il benvenuto in italiano).
         titolo(nome ? `Ciao ${nome}, Jack è pronto!` : "Jack è pronto!",
-          [provaInCorso && (account.vendita_aperta ? `Ti abbiamo regalato Plus per ${giorniProva} giorni, Jack Code compreso: l'ultimo giorno scegli se restare su Plus o tornare a Gratis. `
-            : `Ti abbiamo regalato Plus per ${giorniProva} giorni, Jack Code compreso: poi torni a Gratis, senza pagare niente. `),
-            "Ecco qualche idea per cominciare. Oppure scrivigli quello che vuoi."]),
+          "Ecco qualche idea per cominciare. Oppure scrivigli quello che vuoi."),
         h("div", { class: "conf-esempi" },
           primo && h("button", { type: "button", class: "conf-esempio conf-tuo", onclick: () => fine(primo) },
             h("span", {}, h("small", {}, "Avevi iniziato da qui"), h("span", { "data-no-traduci": true, dir: "auto" }, primo)), freccia()),

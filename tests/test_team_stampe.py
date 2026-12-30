@@ -15,6 +15,7 @@ import pypdf
 from PIL import Image
 
 from app import team, team_catalogo, team_jack as J, team_schede as S, team_stampe as P, users
+import in_prova; in_prova.team_creati()  # un Team in prova: quelli nuovi partono pagando  # noqa: E402,E702
 
 conti = {"ok": 0, "fail": 0}
 

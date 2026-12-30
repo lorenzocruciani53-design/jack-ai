@@ -16,6 +16,7 @@ from datetime import date, timedelta
 from xml.etree import ElementTree as ET
 
 from app import team, team_fatture as F, team_schede as S, users
+import in_prova; in_prova.team_creati()  # un Team in prova: quelli nuovi partono pagando  # noqa: E402,E702
 
 conti = {"ok": 0, "fail": 0}
 

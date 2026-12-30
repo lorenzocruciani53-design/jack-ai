@@ -718,8 +718,10 @@ def _riempi_novita(testo: str) -> str:
         testo = testo.replace("{{RAGIONAMENTO_ADESSO}}", "" if piani.ragionamento_profondo_attivo() else " ADESSO: " + _RAGIONAMENTO_SPENTO)
     if "{{PROVA_ADESSO}}" in testo:
         testo = testo.replace("{{PROVA_ADESSO}}", "" if pagamenti.vendita_aperta() else
-                              f" ADESSO gli abbonamenti non sono ancora aperti: la prova ha le funzioni di Plus con {crediti.CREDITI['plus_prova']['giorno']} messaggi al giorno, come Gratis, "
-                              "e finita la prova Plus non si puo' prendere. In Impostazioni > Piano c'e' «Avvisami quando apre Plus»: un'email sola, quel giorno.")
+                              f" ADESSO gli abbonamenti non sono ancora aperti: Plus, Pro e Max non si possono prendere, e chi ha ancora la prova ha {crediti.CREDITI['plus_prova']['giorno']} messaggi al giorno, come Gratis."
+                              " In Impostazioni > Piano c'e' «Avvisami quando apre Plus»: un'email sola, quel giorno.")
+    if "{{TEAM_ADESSO}}" in testo:
+        testo = testo.replace("{{TEAM_ADESSO}}", "" if pagamenti.vendita_aperta() else " ADESSO non se ne possono creare di nuovi: apre insieme agli abbonamenti.")
     if "{{CREDITO_ADESSO}}" in testo:
         testo = testo.replace("{{CREDITO_ADESSO}}", "" if credito.si_vende() else " " + credito.PER_ORA_GRATIS)
     return testo

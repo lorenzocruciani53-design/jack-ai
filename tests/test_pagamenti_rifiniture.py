@@ -21,6 +21,7 @@ os.environ["SECRET_KEY"] = "t"
 _testa = (RADICE / "tests/test_abbonamenti.py").read_text(encoding="utf-8").split("# ================================================================ regole pure")[0]
 exec(compile(_testa, str(RADICE / "tests/test_abbonamenti.py"), "exec"))
 from app import abbonati, avvisami, config, credito, email_limiti, email_sender, posti, team  # noqa: E402
+import in_prova; in_prova.account_registrati()  # chi si registra qui ha ancora la prova di Plus in corso  # noqa: E402,E702
 assert not config.SUPABASE_URL and not config.OPENROUTER_API_KEY, "mai i servizi veri"
 
 GIORNO = 86400

@@ -644,7 +644,7 @@
     const descr = a.amministratore ? "Amministratore: tutto compreso, senza pagare."
       : ab ? (ab.insoluto ? "Pagamento non riuscito: aggiorna la carta." : ab.disdetto ? `Disdetto: attivo fino al ${ab.termina}.` : `Si rinnova da solo il ${ab.rinnovo}.`)
       : prova ? `Prova gratuita: ${giorniRimasti(prova)}.`
-        : a.piano === "gratis" ? (a.prova ? "Scopri cosa comprendono gli altri piani." : `Prova Plus gratis per ${a.giorni_prova || 7} giorni.`)
+        : a.piano === "gratis" ? "Scopri cosa comprendono gli altri piani."
           : "Il tuo abbonamento.";
     return ui.gruppo("Piano", [ui.tocca(`Piano ${nome}`, descr, () => mostra("abbonamento", true))]);
   }
@@ -2670,15 +2670,6 @@
     : a.avvisami_plus ? h("p", { class: "piani-carta-salvata" }, "Ti scriviamo quando apre Plus.")
     : ui.bottone("Avvisami quando apre Plus", chiediAvviso, "primario"));
 
-  async function iniziaProva() {
-    const r = await chiama("/api/prova", { json: {} });
-    if (!r.ok) return avviso(r.errore);
-    await caricaAccount();
-    window.dispatchEvent(new CustomEvent("jack-account", { detail: statoAccount }));
-    avviso(`Prova attiva: hai Plus per ${statoAccount.giorni_prova || 7} giorni. Jack Code ora è nel menu.`, 7000);
-    if (!radice.hidden) mostra("abbonamento", false, true);
-  }
-
   // Invita un amico: il link personale. Quando l'amico si registra con quel link e paga, 7 giorni di Plus in piu'.
   function invitaUnAmico(viva) {
     const corpo = h("div", { class: "imp-riga imp-colonna" }, ui.caricamento());
@@ -2689,7 +2680,7 @@
       const campo = h("input", { class: "imp-input invito-link", readonly: true, value: d.link, "aria-label": "Il tuo link per invitare" });
       campo.addEventListener("focus", () => campo.select());
       const condividi = navigator.share
-        ? ui.bottone("Condividi", async () => { try { await navigator.share({ title: "Jack", text: "Prova Jack, il mio assistente: ti regala Plus per 7 giorni.", url: d.link }); } catch {} }, "primario")
+        ? ui.bottone("Condividi", async () => { try { await navigator.share({ title: "Jack", text: "Prova Jack, il mio assistente: si comincia gratis.", url: d.link }); } catch {} }, "primario")
         : null;
       const copia = ui.bottone("Copia il link", async () => {
         try { await navigator.clipboard.writeText(d.link); avviso("Link copiato."); } catch { campo.select(); avviso("Copialo dal campo: è già selezionato.", 5000); }
@@ -2698,7 +2689,7 @@
         ? `Si sono registrati col tuo link: ${d.invitati}. Regali ricevuti: ${d.premi}.` + (d.regalo_fino ? ` Hai Plus regalato fino al ${new Date(d.regalo_fino).toLocaleDateString(window.LOCALE_APP || "it-IT")}.` : "")
         : "";
       corpo.replaceChildren(
-        ui.testo("Il tuo link", `Quando un amico si registra con questo link e si abbona, ricevi ${d.giorni} giorni di Plus in più. Lui parte con la sua prova di Plus gratis.`),
+        ui.testo("Il tuo link", `Quando un amico si registra con questo link e si abbona, ricevi ${d.giorni} giorni di Plus in più.`),
         h("div", { class: "invito-riga" }, campo, h("div", { class: "invito-bottoni" }, condividi, copia)),
         conti && h("p", { class: "imp-nota" }, conti));
     });
@@ -2709,8 +2700,6 @@
     subitoEPoi(el, viva, accountPronto(), caricaAccount, (a) => {
       const piano = a.piano || "gratis";
       const prova = provaAttiva(a);
-      const puoProvare = !a.prova && piano === "gratis" && !a.amministratore;
-      const giorni = a.giorni_prova || 7;
       const nome = PIANI.find((p) => p.id === piano)?.nome || "Gratis";
       const mio = a.piano_dal_team ? "team" : piano; // la carta «Il tuo piano»
       const pag = a.pagamenti || {};
@@ -2718,7 +2707,7 @@
       // Puo' comprare davvero? Con le chiavi di prova no: niente «Abbonati» a chi poi non potrebbe pagare.
       const compra = ab || pag.sospeso ? pag.attivi : pag.si_compra ?? pag.attivi;
 
-      // In alto: dove sei adesso, e la prova se la puoi fare.
+      // In alto: dove sei adesso. La prova ce l'ha solo chi l'aveva gia' il 30/12/2026: non ne partono di nuove.
       let testa;
       if (a.amministratore) {
         testa = h("div", { class: "piani-testa" }, h("span", { class: "piani-etichetta" }, "Amministratore"),
@@ -2765,10 +2754,6 @@
             + (!compra ? "" : pag.plus_paghi_dal ? ` Se ti abboni a Plus adesso non perdi la prova: paghi solo dal ${pag.plus_paghi_dal}.`
               : " Se ti abboni adesso, paghi da oggi.")),
           avvisoPlus(a));
-      } else if (puoProvare) {
-        testa = h("div", { class: "piani-testa piani-invito" }, h("span", { class: "piani-etichetta" }, "Gratis per " + giorni + " giorni"),
-          h("strong", {}, "Prova Plus, senza carta"), h("p", {}, "Jack Code e tutto quello che arriva con Plus. Alla fine torni a Gratis da solo."),
-          ui.bottone("Inizia la prova gratuita", iniziaProva, "primario"));
       } else {
         testa = h("div", { class: "piani-testa" }, h("span", { class: "piani-etichetta" }, "Il tuo piano"),
           h("strong", {}, nome), h("p", {}, piano !== "gratis" ? "Te l'ha dato chi gestisce Jack: non paghi niente."
@@ -2787,7 +2772,6 @@
         if (pag.sospeso) return p.id === "gratis" && piano === "gratis" ? attivo("Il tuo piano") : null;  // prima si sistema quello che c'e'
         if (!compra) {
           if (p.id === piano) return attivo(prova ? "In prova" : "Il tuo piano");
-          if (p.id === "plus" && puoProvare) return ui.bottone("Prova gratis", iniziaProva, "primario");
           return p.id === "gratis" ? null : h("span", { class: "piani-presto" }, "In arrivo");
         }
         if (ab) {  // gia' abbonato: si cambia piano
@@ -2799,7 +2783,6 @@
           return ui.bottone(`Passa a ${p.nome}`, () => chiediCambio(ab, p.id, pag.prezzi, pag.carta, pag.prezzi_anno), p.consigliato ? "primario" : "");
         }
         if (p.id === "gratis") return piano === "gratis" ? attivo("Il tuo piano") : null;
-        if (p.id === "plus" && puoProvare) return ui.bottone("Prova gratis", iniziaProva, "primario");
         if (p.id === piano && !prova) return attivo("Il tuo piano");
         if (!prova && ORDINE_PIANI.indexOf(p.id) < ORDINE_PIANI.indexOf(piano)) return null;  // piano regalato: sotto non serve
         return abbonati(p);  // anche durante la prova
@@ -2868,12 +2851,13 @@
           h("b", {}, `${euro(f.mese)} al mese`),
           h("small", {}, `oppure ${euro(f.anno)} all'anno`)))),
         h("p", { class: "piani-team-nota" }, "È un abbonamento a parte: Plus, Pro e Max non lo comprendono, e due abbonamenti insieme non si possono avere. Chi è nel Team usa Jack con le funzioni di Plus, senza limite a ore: conta solo quello della settimana. L'anno costa 11 mesi."),
-        h("footer", {}, mio === "team" && attivo("Il tuo piano"), ui.bottone(a.team ? "Apri il Team" : "Scopri Jack Team", () => { location.href = "/team"; }, "")));
+        h("footer", {}, mio === "team" ? attivo("Il tuo piano") : !a.team && !pag.si_compra && h("span", { class: "piani-presto" }, "In arrivo"), ui.bottone(a.team ? "Apri il Team" : "Scopri Jack Team", () => { location.href = "/team"; }, "")));
       if (cartaTeam && !a.team) {
         const segnaInvito = (r) => {
           const invito = r.ok ? (r.dati.inviti || [])[0] : null;
           cartaTeam.querySelector(".piani-team-invito")?.remove();
           cartaTeam.querySelector("footer .imp-btn").textContent = invito ? "Vedi l'invito" : "Scopri Jack Team";
+          if (invito) cartaTeam.querySelector(".piani-presto")?.remove();
           if (invito) cartaTeam.querySelector("header").after(h("p", { class: "piani-team-invito" }, `${invito.da} ti ha invitato nel Team «${invito.nome_team}»: non paghi niente.`));
         };
         if (ultime.has("/api/team")) segnaInvito(ultime.get("/api/team"));
@@ -2897,8 +2881,8 @@
             : "Prezzi al mese, IVA inclusa. Si potrà disdire quando vuoi, con un clic.") + " Il limite delle ore riparte dopo 6 ore con Plus e dopo 4 con Pro; Max non ce l'ha. Quello della settimana riparte lunedì; le foto e i file allegati ogni giorno a mezzanotte" + (a.media?.video_attivi ? ", i video ogni lunedì." : "."))),
         invitaUnAmico(viva),
         ui.gruppo("Domande", [
-          ["Devo mettere la carta per la prova?", `No. Ogni account ha ${giorni} giorni di Plus gratis: partono da soli la prima volta che usi Jack e finiscono da soli.`],
-          ["Cosa succede alla fine della prova?", !a.vendita_aperta ? "Torni a Gratis senza fare niente. Chat, memoria e progetti restano; i progetti di Jack Code li ritrovi quando prendi Plus. Per ora Plus non si può comprare: se vuoi, ti scriviamo quando apre." : "L'ultimo giorno Jack ti chiede cosa vuoi fare: ti abboni a Plus, oppure torni a Gratis senza fare niente. Chat, memoria e progetti restano; i progetti di Jack Code li ritrovi quando passi a Plus."],
+          ["Serve la carta per usare Jack?", "No. Il piano Gratis non chiede la carta e non scade."],
+          ...(prova ? [["Cosa succede alla fine della prova?", !a.vendita_aperta ? "Torni a Gratis senza fare niente. Chat, memoria e progetti restano; i progetti di Jack Code li ritrovi quando prendi Plus. Per ora Plus non si può comprare: se vuoi, ti scriviamo quando apre." : "L'ultimo giorno Jack ti chiede cosa vuoi fare: ti abboni a Plus, oppure torni a Gratis senza fare niente. Chat, memoria e progetti restano; i progetti di Jack Code li ritrovi quando passi a Plus."]] : []),
           ["Cosa ottengo in più con Plus?", (a.ragionamento_profondo ? "Tutto quello di Gratis, più il ragionamento profondo per le domande difficili e Jack Code. " : "Tutto quello di Gratis, più Jack Code. ")
             + "I siti, le app e i giochi sono compresi, e un sito resta sempre online. "
             + `Hai molto più uso che con Gratis, e crescono anche ${a.media?.video_attivi ? "foto, video e file" : "foto e file"}.`],
@@ -2910,11 +2894,11 @@
           ["Come funzionano i limiti d'uso?", "Plus e Pro hanno due limiti: uno di poche ore (6 con Plus, 4 con Pro), che si ricarica da solo, e uno della settimana, che riparte lunedì. Max ha solo quello della settimana, il Gratis solo quello del giorno, che riparte a mezzanotte. In «Il tuo uso» vedi a che punto sei, in percentuale. Le domande semplici consumano poco; il ragionamento profondo, i file lunghi e le chat lunghe di più. Le foto hanno i loro limiti a parte. Come si misura l'uso, piano per piano, è scritto nei Termini di servizio."],
           ["Cosa succede quando raggiungo il limite?", "Jack si ferma finché il limite riparte: quello delle ore dopo 6 ore con Plus e 4 con Pro, quello della settimana lunedì, quello di Gratis a mezzanotte. Se hai scritto qualcosa, puoi chiedergli di risponderti appena riparte. I lavori lunghi vanno in pausa e riprendono da soli. Se non vuoi aspettare, con Plus, Pro e Max puoi continuare subito usando il credito: vedi il prezzo prima."],
           ["Cosa succede quando finisco le foto?", a.media?.foto_qualita_attive
-            ? "Da Plus in su le foto sono top, col modello migliore, e usano l'uso del piano come il ragionamento profondo: non c'è un numero fisso. Durante la prova sono in qualità standard, fino al limite di foto del giorno, che riparte a mezzanotte. Con un piano più alto hai più uso, quindi più foto top."
+            ? "Da Plus in su le foto sono top, col modello migliore, e usano l'uso del piano come il ragionamento profondo: non c'è un numero fisso. Con un piano più alto hai più uso, quindi più foto top."
             : "Raggiunto il limite del giorno, le foto ripartono a mezzanotte. Con un piano più alto ne hai di più."],
           ...(a.allegati ? [["Quanto posso allegare?", quantoAllegare(a.allegati)]] : []),
           ...(compra ? [
-            ["Posso abbonarmi durante la prova?", "Sì. Se scegli Plus non perdi i giorni di prova che restano: paghi solo quando la prova finisce (negli ultimi 2 giorni si paga da subito). Pro e Max partono da subito."],
+            ...(prova ? [["Posso abbonarmi durante la prova?", "Sì. Se scegli Plus non perdi i giorni di prova che restano: paghi solo quando la prova finisce (negli ultimi 2 giorni si paga da subito). Pro e Max partono da subito."]] : []),
             ["Come disdico?", "In alto in questa pagina, «Disdici». Resti sul tuo piano fino alla fine del mese già pagato, poi torni a Gratis. Niente penali, e lo riattivi quando vuoi."],
             ["Se cambio piano, cosa pago?", "Se sali, passi subito al piano nuovo e paghi adesso solo la differenza per i giorni che restano del mese. Se scendi, tieni fino alla fine del mese il piano che hai già pagato, poi paghi il prezzo nuovo."],
             ["Cos'è il credito?", "Sono euro che carichi quando vuoi, come la ricarica del telefono, e non scadono. Servono per i lavori grossi, come un sito o un'app, quando il piano non li comprende: vedi il prezzo prima, e se il lavoro non ti piace non lo paghi. Lo trovi in Impostazioni › Credito."],
@@ -2937,7 +2921,7 @@
     const ab = pag.abbonamento;
     const recessi = pag.recesso || [];
     const email = a.email || "";
-    const giorni = a.giorni_prova || 7;
+    const prova = provaAttiva(a);
     const apri = (id) => () => mostra(id, true);
     const documento = (url) => () => { window.open(url, "_blank", "noopener"); };
     const scarica = () => { h("a", { href: "/api/esporta", download: "" }).click(); return "Sto preparando il file: tra poco parte lo scaricamento."; };
@@ -3031,7 +3015,8 @@
         risposta: a.allegati ? quantoAllegare(a.allegati) : "Quanto puoi allegare col tuo piano (peso dei file, durata dei video, file al giorno) lo vedi in Impostazioni › Piano.",
         azioni: [["Vedi il mio piano", apri("abbonamento"), "primario"]], poi: ["piano"] },
       { id: "prova", domanda: "La prova gratuita", parole: ["prova", "gratis", "gratuit", "trial"],
-        risposta: `Ogni account ha ${giorni} giorni di Plus gratis, senza carta. Alla fine torni a Gratis da solo: non paghi niente se non ti abboni.` + (a.vendita_aperta ? " Se ti abboni a Plus durante la prova, non perdi i giorni che restano." : ""),
+        risposta: prova ? `Stai provando Plus fino al ${giornoIntero(prova.fino)}. Alla fine torni a Gratis da solo: non paghi niente se non ti abboni.` + (a.vendita_aperta ? " Se ti abboni a Plus durante la prova, non perdi i giorni che restano." : "")
+          : "Non ci sono prove gratuite di Plus o del Team. Il piano Gratis però non costa niente, non chiede la carta e non scade.",
         azioni: [["Vedi il mio piano", apri("abbonamento")]] },
       { id: "memoria", domanda: "Jack si ricorda quello che gli dico?", parole: ["memoria", "ricorda di me", "si ricorda", "fargli dimenticare", "sa di me"],
         risposta: "Sì, se la Memoria è accesa: si segna da solo le cose importanti che racconti di te. In Memoria le vedi divise per categoria, le correggi e gli fai dimenticare quello che vuoi.",

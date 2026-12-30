@@ -39,6 +39,7 @@
   @keyframes sorge { to { opacity: 1; transform: none; filter: none; } }
   .bottone { display: inline-flex; align-items: center; justify-content: center; gap: 9px; min-height: 48px; padding: 0 22px; border: 0; border-radius: 999px; font: inherit; font-weight: 600; text-decoration: none; cursor: pointer; transition: transform .1s, background .15s; }
   .bottone:active { transform: scale(.97); }
+  .bottone.presto { opacity: .55; cursor: default; pointer-events: none; }  /* «In arrivo»: non si puo' ancora */
   .bottone.primo { background: var(--testo); color: #111; }
   .bottone.primo:hover { background: #fff; }
   .bottone.secondo { background: var(--bg-card); color: var(--testo); border: 1px solid var(--bordo); }

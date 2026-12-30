@@ -1,4 +1,4 @@
-"""Prova gratuita e pagamenti Stripe."""
+"""Pagamenti Stripe, e «Avvisami quando apre Plus»."""
 from __future__ import annotations
 
 import json
@@ -10,19 +10,6 @@ from . import avvisami, pagamenti, piani
 from .web_comune import _corpo_json, _require_user
 
 router = APIRouter()
-
-
-@router.post("/api/prova")
-def api_avvia_prova(request: Request):
-    """Prova gratuita di Plus, una volta per account."""
-    user = _require_user(request)
-    if not user:
-        return JSONResponse({"error": "non autenticato"}, status_code=401)
-    try:
-        dati = piani.avvia_prova(user)
-    except ValueError as exc:
-        return JSONResponse({"error": str(exc)}, status_code=400)
-    return {"prova": dati, "piano": piani.piano_di(user)}
 
 
 @router.post("/api/avvisami-plus")

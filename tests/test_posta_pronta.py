@@ -7,6 +7,7 @@ from esegui_tutti import CHIAVI_VUOTE
 os.environ.update({k: "" for k in CHIAVI_VUOTE})
 os.environ.update(DATI_LOCALI="0", DATI_LOCALI_DIR=tempfile.mkdtemp(prefix="posta"), SECRET_KEY="prova", SUPABASE_URL="", SUPABASE_KEY="", R2_BUCKET="", JACK_PERSONALE="")
 from app import ai_router as R, config, posta_pronta as P
+import in_prova; in_prova.team_creati()  # un Team in prova: quelli nuovi partono pagando  # noqa: E402,E702
 
 assert not config.SUPABASE_URL
 conta = {"ok": 0, "fail": 0}

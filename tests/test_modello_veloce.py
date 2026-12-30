@@ -5,6 +5,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 os.environ.update(SUPABASE_URL="", SUPABASE_KEY="", DATI_LOCALI="", SECRET_KEY="t", OPENROUTER_API_KEY="", GROQ_API_KEY="",
                   GEMINI_API_KEY="", NVIDIA_API_KEY="", CLOUDFLARE_API_TOKEN="", ANTHROPIC_API_KEY="finta", JACK_PERSONALE="")
 from app import ai_router, config, crediti, piani, preferenze, provider_claude, users
+import in_prova; in_prova.account_registrati()  # chi si registra qui ha ancora la prova di Plus in corso  # noqa: E402,E702
 
 config.ANTHROPIC_API_KEY = "finta"
 ok = True

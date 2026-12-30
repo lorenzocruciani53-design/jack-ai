@@ -88,15 +88,12 @@ ver(struct.unpack(">II", testa[16:24]) == (int(meta["og:image:width"]), int(meta
 r = c.post("/login", data={"username": 'x"><b>{{SITO}}', "password": "sbagliata"}, headers=PERSONA)
 ver("<b>" not in r.text and "https://jack.esempio</b>" not in r.text, "quello che scrive la persona non diventa pagina")
 
-# --- «7 giorni di Plus in regalo, senza carta»: vero per ogni account nuovo, da solo
-giorni = re.findall(r"(\d+) giorni di (\w+) in regalo, senza carta", pagina)
-ver(giorni == [(str(piani.GIORNI_PROVA), piani.NOMI[piani.PIANO_PROVA])], "la promessa della registrazione e' la prova vera", giorni)
+# --- La registrazione non promette prove: dal 31/12/2026 un account nuovo ha Gratis
+ver("Senza carta." in pagina and "in regalo" not in pagina, "la registrazione non promette giorni di Plus")
 r = c.post("/registrati", data={"email": "nuovo@example.com", "password": "password-123", "accetto": "1"})
 ver(r.status_code == 303, "ci si registra", r.status_code)
 chi = c.get("/api/whoami").json()
-fino = datetime.fromisoformat(chi["prova"]["fino"])
-ver(chi["piano"] == "plus" and timedelta(days=6) < fino - datetime.now(timezone.utc) <= timedelta(days=piani.GIORNI_PROVA),
-    "l'account nuovo ha gia' la prova, senza chiedere niente", chi["piano"], chi["prova"])
+ver(chi["piano"] == "gratis" and not chi["prova"], "l'account nuovo ha Gratis, senza carta e senza prove", chi["piano"], chi["prova"])
 
 # --- Quello che la tessera legge da whoami (static/chat-messaggi.js, evento jack-account)
 ver(re.fullmatch(r"\d{4}-\d{2}-\d{2}T.+", str(chi["creato"])) and chi["amministratore"] is False and chi["team"] is False

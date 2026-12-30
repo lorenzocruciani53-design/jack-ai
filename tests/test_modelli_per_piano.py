@@ -8,6 +8,7 @@ from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 from app import abbonati, ai_router, config, crediti, piani, preferenze, provider_claude as pc, ragionamento, team, users
+import in_prova; in_prova.team_creati()  # un Team in prova: quelli nuovi partono pagando  # noqa: E402,E702
 assert not config.SUPABASE_URL
 config.ANTHROPIC_API_KEY = "finta"
 ok = True

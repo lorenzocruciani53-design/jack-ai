@@ -38,7 +38,7 @@ codice = r["link"].split("invito=")[1]
 bruno, nome_bruno = nuovo("bruno@prova.it", codice)
 ver(preferenze.interni(nome_bruno).get("_invitato_da") == nome_anna, "l'amico ricorda chi l'ha invitato")
 ver(anna.get("/api/invito").json()["invitati"] == 1, "chi invita vede che si e' registrato")
-ver(piani.piano_di(nome_bruno) == "plus", "l'amico parte con la sua prova di Plus")
+ver(piani.piano_di(nome_bruno) == "gratis", "l'amico comincia con Gratis: prove di Plus non ce ne sono piu'")
 
 carlo, nome_carlo = nuovo("carlo@prova.it", "codice-inventato")
 ver(not preferenze.interni(nome_carlo).get("_invitato_da"), "un codice inventato non vale")

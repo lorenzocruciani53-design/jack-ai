@@ -15,7 +15,7 @@ router = APIRouter()
 # --- Informativa privacy e termini di servizio --------------------------------------
 
 VERSIONE_LEGALE = "2026-12-30"
-_DATA_LEGALE = "30 dicembre 2026"  # l'avviso quando apre Plus; la lista d'attesa; i messaggi all'assistenza, anche dal sito; prima: l'anno costa 11 mesi, il passaggio tra mese e anno; prima: allegati e chat col PIN solo a chi non addestra, e i 30 giorni di Anthropic; prima: il posto potenziato del Team vale per una persona alla settimana; prima: il credito e i lavori a prezzo fisso, i siti che si mettono online; prima: la richiesta scritta sul sito e il saluto a chi torna (memoria del browser), il cookie della lingua, il Team su servizi che non conservano; prima: privacy: indirizzo IP, voce, motori di ricerca; Team: la scorta paga tutto, limite a persona, foto standard, posto potenziato; divieto di addestrare altre IA, «Jack può sbagliare» rafforzato, i risultati sono tuoi; app collegate e Team solo a chi non addestra, registro e diario (salute), voce; prima: utenti fuori dall'UE (Regno Unito, Stati Uniti), condizioni di vendita, recesso entro 14 giorni, Stripe, codici di conferma via email, archivio degli allegati e limiti per piano
+_DATA_LEGALE = "31 dicembre 2026"  # niente piu' prove gratuite nuove, di Plus e del Team; prima: l'avviso quando apre Plus; la lista d'attesa; i messaggi all'assistenza, anche dal sito; prima: l'anno costa 11 mesi, il passaggio tra mese e anno; prima: allegati e chat col PIN solo a chi non addestra, e i 30 giorni di Anthropic; prima: il posto potenziato del Team vale per una persona alla settimana; prima: il credito e i lavori a prezzo fisso, i siti che si mettono online; prima: la richiesta scritta sul sito e il saluto a chi torna (memoria del browser), il cookie della lingua, il Team su servizi che non conservano; prima: privacy: indirizzo IP, voce, motori di ricerca; Team: la scorta paga tutto, limite a persona, foto standard, posto potenziato; divieto di addestrare altre IA, «Jack può sbagliare» rafforzato, i risultati sono tuoi; app collegate e Team solo a chi non addestra, registro e diario (salute), voce; prima: utenti fuori dall'UE (Regno Unito, Stati Uniti), condizioni di vendita, recesso entro 14 giorni, Stripe, codici di conferma via email, archivio degli allegati e limiti per piano
 _PAGINE_LEGALI = {"privacy": "Informativa privacy", "termini": "Termini di servizio", "vendita": "Condizioni di vendita",
                   "team": "Condizioni di Jack Team", "note": "Note legali"}
 _INDIRIZZI = {"privacy": "/privacy", "termini": "/termini", "vendita": "/vendita", "team": "/condizioni-team", "note": "/note-legali"}
@@ -24,7 +24,7 @@ _DESCRIZIONI = {
     "privacy": "Quali dati usa Jack, a cosa servono, chi li tratta, per quanto restano e come cancellarli.",
     "termini": "Le regole per usare Jack: account, limiti dei piani, contenuti e responsabilità.",
     "vendita": "Prezzi, rinnovo, disdetta con un clic, rimborsi e recesso entro 14 giorni.",
-    "team": "Le condizioni di Jack Team: prezzi, prova gratuita, crediti in comune e dati del Team.",
+    "team": "Le condizioni di Jack Team: prezzi, crediti in comune e dati del Team.",
     "note": "Chi gestisce Jack, come contattarlo e di chi sono marchio e contenuti.",
 }
 
@@ -107,7 +107,7 @@ def _sostituzioni_vendita() -> dict[str, str]:
     return {"{{PROVA_ADESSO}}": adesso, "{{VENDITORE}}": _blocco_venditore(), "{{PREZZI}}": prezzi, "{{CREDITI}}": testo, "{{FASCE_TEAM}}": team,
             "{{LISTINO}}": listino, "{{CONTINUA}}": continua, "{{FINISCI}}": finisci, "{{SITO_VIVO}}": e(l["vivo"]), "{{NO_AL_MESE}}": str(credito.NO_AL_MESE),
             "{{SOGLIA}}": e(int(sola["soglia"]) // credito.UNITA), "{{RICARICA}}": e(int(sola["euro"]) * 100),
-            "{{GIORNI_PROVA}}": str(piani.GIORNI_PROVA), "{{INDIRIZZO}}": html.escape(v["indirizzo"] or "________")}
+            "{{INDIRIZZO}}": html.escape(v["indirizzo"] or "________")}
 
 
 def _sostituzioni_crediti() -> dict[str, str]:
@@ -191,7 +191,6 @@ def _pagina_legale(nome: str) -> HTMLResponse:
                         f"{pagamenti._euro(c * team_pagamenti.MESI_ANNO)} all'anno</li>" for p, c in sorted(team_pagamenti.TEAM_FASCE.items()))
         monte = ", ".join(f"{pagamenti._numero(m)} crediti a settimana fino a {p} persone" for p, m in sorted(team_pagamenti.MONTE.items()))
         corpo = (corpo.replace("{{FASCE}}", fasce).replace("{{MONTE}}", monte)
-                 .replace("{{GIORNI_PROVA_TEAM}}", str(team.GIORNI_PROVA))
                  .replace("{{POTENZIATO}}", f"{pagamenti._euro(team_pagamenti.prezzo_potenziato('mese'))} al mese oppure "
                           f"{pagamenti._euro(team_pagamenti.prezzo_potenziato('anno'))} all'anno")
                  .replace("{{PLUS_TEAM}}", pagamenti._numero(crediti.CREDITI["plus_team"]["settimana"]))

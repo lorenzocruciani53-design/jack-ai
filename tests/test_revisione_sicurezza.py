@@ -10,6 +10,7 @@ os.environ.setdefault("SECRET_KEY", "t")
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 from fastapi.testclient import TestClient
 from app import auth, config, dispositivi, main, piani, team, users
+import in_prova; in_prova.team_creati()  # un Team in prova: quelli nuovi partono pagando  # noqa: E402,E702
 
 ok = True
 def chk(n, c, extra=""):

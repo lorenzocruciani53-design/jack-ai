@@ -342,7 +342,8 @@ Tutto in Impostazioni › Piano, come in Claude. Jack non vede mai la carta: si 
 
 - **Abbonati:** apre la pagina di Stripe. Il prezzo mensile di ogni piano Jack lo crea da solo su Stripe la prima
   volta (niente da preparare a mano); se un giorno cambia il prezzo, chi è già abbonato tiene il suo. Si rinnova da
-  solo ogni mese. Durante la prova di Plus ci si può abbonare **senza perdere i giorni di prova**: abbonandosi a
+  solo ogni mese. Dal 31/12/2026 non partono più prove gratis, né di Plus né del Team: un account nuovo ha Gratis e un
+  Team nuovo parte pagando. Chi ha ancora la sua prova di Plus in corso si può abbonare **senza perdere i giorni di prova**: abbonandosi a
   Plus si paga solo quando la prova finisce (su Stripe è una prova fino a quella data; se si disdice prima non si
   paga niente). Negli ultimi 2 giorni Stripe non lo permette, e si paga da subito. Pro e Max si pagano da subito
   (la prova è di Plus: altrimenti sarebbe Max gratis); passando a Pro o Max durante la prova, la prova finisce lì e

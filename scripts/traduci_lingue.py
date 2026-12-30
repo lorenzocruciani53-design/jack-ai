@@ -90,6 +90,14 @@ _PROGETTO = "In Jack, on the page of one project (a folder with the user's files
 _TMP = "In Jack, about a temporary chat: it lives only on this device and deletes itself after a while. "
 _COPIA = "In Jack Code, a coding assistant: in a temporary session Jack works on a copy of the user's project, then the user applies the changes or throws the copy away. "
 NOTE = {
+    "senza carta": "Small label under the word Free on the download page: no payment card needed. «carta» is a credit/debit card, never paper.",
+    "Senza carta.": "Short note next to the sign-up button: no payment card needed. «carta» is a credit/debit card, never paper.",
+    "Gratis, senza carta.": "Short note under the sign-up button: free, no payment card needed. «carta» is a credit/debit card, never paper.",
+    "Serve la carta per usare Jack?": "«carta» is a credit/debit card: «Do I need a card to use Jack?»",
+    "Scegli Plus": "Button: choose the Plus plan (Plus is a name: keep it).",
+    "Servono Plus e il computer acceso.": "Two things are needed: the Plus plan (a name, keep it) and the computer switched on.",
+    "Servono Plus, che apre a breve, e il computer acceso.": "Two things are needed: the Plus plan (a name, keep it; it will be available soon) and the computer switched on.",
+    "Con Jack Code sul tuo computer": "Small line under the price of the Plus plan: this plan includes Jack Code (a name, keep it) on your computer.",
     "Temporanea": _TMP + "Label of a switch for the next session: «Temporary».",
     "Temporanee": _TMP + "Title of the section of the menu that lists them, plural: «Temporary».",
     "Quando sparisce": _TMP + "Label above the choice of the time: «When it disappears».",

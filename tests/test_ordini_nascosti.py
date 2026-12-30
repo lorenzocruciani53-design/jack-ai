@@ -9,6 +9,7 @@ os.environ.update(SUPABASE_URL="", SUPABASE_KEY="", DATI_LOCALI="", SECRET_KEY="
                   BREVO_API_KEY="")
 import asyncio, json
 from app import ai_router, collegamento_pc, compiti, config, domande, estranei as e, istruzioni, lavori, memoria, promemoria, pubblicate, search, squadra, users, webpage
+import in_prova; in_prova.team_creati()  # un Team in prova: quelli nuovi partono pagando  # noqa: E402,E702
 
 assert not config.SUPABASE_URL
 conti = {"ok": 0, "fail": 0}

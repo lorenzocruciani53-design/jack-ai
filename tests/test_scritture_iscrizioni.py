@@ -2,14 +2,11 @@
 
 - crediti.avvisi() riscrive la riga solo se cambia un avviso: la batteria che si ricarica col tempo si ricalcola
   uguale alla lettura dopo, e prima ogni risposta riscriveva la riga intera.
-- La prova gratuita una volta per casella email: una riga per casella (prima una riga sola con una serratura
-  sola, letta e riscritta intera a ogni iscrizione). Le impronte salvate prima valgono ancora.
+- Un account nuovo ha Gratis e non scrive niente: le prove gratuite, che segnavano ogni casella, sono state tolte.
 """
 import os
 import pathlib
 import sys
-import threading
-import time
 
 RADICE = pathlib.Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(RADICE))
@@ -38,6 +35,7 @@ class Contatore(preferenze._BackendMemoria):
 
 archivio = Contatore()
 preferenze._backend = archivio
+proprio_vero = piani._piano_proprio
 piani._piano_proprio = lambda u: "plus"
 piani._senza_limiti = lambda u: False
 crediti._piano = lambda u: "plus"
@@ -80,57 +78,10 @@ preferenze.aggiorna_interni("anna", lambda d: d.__setitem__(crediti._DA_DIRE, [{
 ver([x["testo"] for x in crediti.avvisi("anna")] == ["x"], "l'avviso di pagamento si dice")
 ver(crediti._DA_DIRE not in archivio.leggi("anna"), "e poi si toglie")
 
-# ---------------------------------------------------------------- prova una volta per casella email
-EMAIL = {"bea": "Bea.Rossi+1@gmail.com", "bea2": "bearossi@gmail.com", "carlo": "carlo@example.com",
-         "dino": "dino@example.com", "dino2": "dino@example.com"}
-piani._profilo = lambda u: {"email": EMAIL.get(u, f"{u}@example.com")}
-
-ver(piani._prova_gia_usata("bea") is False, "prima volta: la prova c'e'")
-ver(piani._prova_gia_usata("bea") is False, "stessa persona di nuovo: sempre sua")
-ver(piani._prova_gia_usata("bea2") is True, "stessa casella con un altro account: gia' usata")
-ver(not any(u == piani._PROVE_USATE for u in archivio.scritture), "non si scrive piu' nella riga comune")
-righe = [u for u in archivio._dati if u.startswith(piani._PROVA_EMAIL)]
-ver(len(righe) == 1, "una riga per casella", righe)
-ver("bea" not in "".join(righe) and "gmail" not in "".join(righe), "nella riga solo l'impronta, non l'email")
-
-# Le impronte salvate col sistema di prima valgono ancora.
-archivio._dati[piani._PROVE_USATE] = {"impronte": {piani._impronta_email("dino@example.com"): "dino"}}
-piani._impronte_di_prima = None
-ver(piani._prova_gia_usata("dino2") is True, "impronta di prima, altro account: gia' usata")
-ver(piani._prova_gia_usata("dino") is False, "impronta di prima, stesso account: sua")
-
-# Ondata: 200 iscrizioni insieme non si aspettano a vicenda (ognuna ha la sua serratura).
-vero_leggi = archivio.leggi
-
-
-def leggi_lento(u):
-    if u.startswith(piani._PROVA_EMAIL):
-        time.sleep(0.02)  # come un viaggio al database
-    return vero_leggi(u)
-
-
-archivio.leggi = leggi_lento
-esiti = {}
-fili = [threading.Thread(target=lambda i=i: esiti.__setitem__(i, piani._prova_gia_usata(f"nuovo{i}"))) for i in range(200)]
-t0 = time.monotonic()
-for f in fili:
-    f.start()
-for f in fili:
-    f.join()
-durata = time.monotonic() - t0
-archivio.leggi = vero_leggi
-ver(all(v is False for v in esiti.values()) and len(esiti) == 200, "200 iscritti nuovi: tutti con la prova")
-ver(durata < 2.0, "200 iscrizioni insieme non fanno la fila", f"{durata:.2f} s (in fila sarebbero 4 s)")
-
-# Due account con la stessa casella nello stesso istante: la prova va a uno solo.
-EMAIL.update({f"gemello{i}": "gemelli@example.com" for i in range(20)})
-esiti = {}
-fili = [threading.Thread(target=lambda i=i: esiti.__setitem__(i, piani._prova_gia_usata(f"gemello{i}"))) for i in range(20)]
-for f in fili:
-    f.start()
-for f in fili:
-    f.join()
-ver(sum(1 for v in esiti.values() if v is False) == 1, "stessa casella insieme: la prova va a uno solo", esiti)
+# ---------------------------------------------------------------- un'iscrizione non scrive niente per le prove gratis (tolte)
+prima = len(archivio.scritture)
+piani._piano_proprio = proprio_vero
+ver(piani.piano_di("bea") == "gratis" and len(archivio.scritture) == prima, "chi e' nuovo ha Gratis, senza nessuna scrittura", archivio.scritture[prima:])
 
 print()
 print("FALLITI:", FALLITI if FALLITI else "nessuno")

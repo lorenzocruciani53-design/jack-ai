@@ -8,6 +8,7 @@ from datetime import date, timedelta
 os.environ.update(DATI_LOCALI="0", DATI_LOCALI_DIR=tempfile.mkdtemp(prefix="team_consigli"), SECRET_KEY="prova", SUPABASE_URL="", SUPABASE_KEY="", R2_BUCKET="", JACK_PERSONALE="")
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 from app import config, dieta, preferenze, push, team, team_accanto as A, team_consigli as C, team_fatture as F, team_jack as J, team_schede as TS, users
+import in_prova; in_prova.team_creati()  # un Team in prova: quelli nuovi partono pagando  # noqa: E402,E702
 
 assert not config.SUPABASE_URL
 push.manda = lambda *a, **k: 1

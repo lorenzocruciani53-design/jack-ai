@@ -21,6 +21,7 @@ import uvicorn  # noqa: E402
 import websockets  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 from app import agente_pc, argini, collegamento_pc, main, users  # noqa: E402
+import in_prova; in_prova.account_registrati()  # chi si registra qui ha ancora la prova di Plus in corso  # noqa: E402,E702
 
 MB = 1024 * 1024
 ok = True

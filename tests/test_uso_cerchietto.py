@@ -16,6 +16,7 @@ from datetime import datetime
 from fastapi.testclient import TestClient
 
 from app import crediti, main, pagamenti, piani, preferenze, users
+import in_prova; in_prova.account_registrati()  # chi si registra qui ha ancora la prova di Plus in corso  # noqa: E402,E702
 
 ok = True
 def chk(n, c, extra=""):

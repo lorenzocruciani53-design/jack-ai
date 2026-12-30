@@ -52,7 +52,6 @@ NOMI_RUOLI = {"socio": "Socio", "pagante": "Si occupa del pagamento", "titolare"
               "amministratore": "Amministratore", "dipendente": "Dipendente"}
 LIVELLI = ("niente", "usa", "gestisce")  # in ordine: il minimo e' il primo
 MAX_MEMBRI = 50
-GIORNI_PROVA = 14
 MAX_REGISTRO = 1000
 MAX_MEMORIA = 200
 REGIMI = ("ordinario", "forfettario")
@@ -275,6 +274,15 @@ def _pulisci_azienda(dati: dict, vecchi: dict | None = None) -> dict:
     return a
 
 
+NON_SI_CREA = "Per ora non si può creare un Team nuovo: Jack Team apre insieme agli abbonamenti."
+
+
+def si_crea(username: str) -> bool:
+    """Un Team nuovo parte pagando: chi adesso non puo' pagare non lo crea, e lo legge prima di compilare tutto (team.js)."""
+    from . import pagamenti  # qui dentro: pagamenti usa team
+    return pagamenti.si_compra(username)
+
+
 # --- creazione ------------------------------------------------------------------------------------------------
 def crea(username: str, nome: str, tipo: str, settore: str, azienda: dict | None = None,
          moduli: list[str] | None = None, descrizione: str = "") -> dict:
@@ -289,7 +297,6 @@ def crea(username: str, nome: str, tipo: str, settore: str, azienda: dict | None
         raise ValueError("Dai un nome al Team.")
     scelti = team_catalogo.moduli_del_settore(settore) if moduli is None else \
         list(dict.fromkeys([*team_catalogo.SEMPRE, *[m for m in moduli if m in team_catalogo.MODULI]]))
-    from . import piani  # qui dentro: piani usa team
     ora = _adesso()
     tid = uuid.uuid4().hex[:16]
     team = {
@@ -302,8 +309,8 @@ def crea(username: str, nome: str, tipo: str, settore: str, azienda: dict | None
                          "dipendenti_aprono_gruppi": False, "dipendenti_aprono_tavoli": False},
         "azienda": _pulisci_azienda(azienda or {}),
         "logo": "",
-        # Una prova per persona: chi ne ha gia' avuta una (Team chiuso e rifatto) parte senza, e si abbona.
-        "prova_fino": (ora if piani.prova_team_gia_usata(username) else ora + timedelta(days=GIORNI_PROVA)).isoformat(),
+        # Nessuna prova (Lorenzo, 30/12/2026): il Team parte quando si paga la fascia. Chi puo' crearlo lo decide si_crea.
+        "prova_fino": ora.isoformat(),
         "abbonamento": None,
         "memoria": [], "registro": [],
     }
@@ -694,7 +701,7 @@ def vede_riservati(team: dict | None, persone, modulo: str) -> bool:
 
 
 def attivo(team: dict | None) -> bool:
-    """Il Team funziona: in prova, o con l'abbonamento pagato (con la tolleranza di piani.piano_abbonamento)."""
+    """Il Team funziona: in prova (solo chi l'aveva gia' il 30/12/2026), o con l'abbonamento pagato (con la tolleranza di piani.piano_abbonamento)."""
     if not team:
         return False
     try:

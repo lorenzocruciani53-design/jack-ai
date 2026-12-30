@@ -16,6 +16,7 @@ sys.path.insert(0, str(RADICE))
 from datetime import date, timedelta
 
 from app import ai_router, promemoria, push, team, team_tavoli as V, users
+import in_prova; in_prova.team_creati()  # un Team in prova: quelli nuovi partono pagando  # noqa: E402,E702
 
 conti = {"ok": 0, "fail": 0}
 
