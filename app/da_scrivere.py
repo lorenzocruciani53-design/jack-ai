@@ -62,6 +62,11 @@ def _e_una_richiesta(testa: str, resto: str) -> bool:
     return parole >= 9 and dati
 
 
+# A voce «scrivi a mia suocera che…» sembrava una cosa da mandare: due volte su due Jack diceva che non poteva, e il testo non c'era (30/12/2026).
+A_VOCE = ("\n\n[Nota dell'app, da seguire senza citarla: vuole le parole da mandare o da dire, non che le mandi tu. Di' subito il testo intero, pronto, scritto come se parlasse lui, coi fatti che ha detto e nessun altro. "
+          "Non dire che non puoi mandarlo o scriverlo, e non chiedere se lo vuole: e' gia' quello che ha chiesto.]")
+
+
 def vuole_un_testo(piatto: str, piatti_prima: bool = False) -> bool:
     """piatto: il messaggio gia' in minuscolo e senza accenti (campi._piatto). True solo quando non ci sono dubbi."""
     m = piatto.strip()
