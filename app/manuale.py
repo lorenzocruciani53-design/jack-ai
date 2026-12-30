@@ -277,6 +277,11 @@ class _Indice:
         self.tutte = [frozenset().union(*chiavi) for chiavi in self.chiavi]
         self.pesi = [[sum(map(self.peso, sorted(k))) for k in chiavi] for chiavi in self.chiavi]
         self.titoli = [self._titolo(v["nome"]) for _, v in self.voci]
+        self.uguali: dict[frozenset, set[int]] = {}   # un modo di chiederla, con almeno due parole → le voci che ce l'hanno scritto
+        for n, chiavi in enumerate(self.chiavi):
+            for k in chiavi:
+                if len(k) > 1:
+                    self.uguali.setdefault(k, set()).add(n)
 
     def _titolo(self, nome: str) -> list[frozenset]:
         """Di cosa parla la voce secondo il suo titolo: «Scheggia o spina: come toglierla» parla di schegge e di spine. Una parola sola conta se non e' di tutti i giorni."""
@@ -490,6 +495,16 @@ _DI_CHI = re.compile(rf"\b((?i:cliente|fornitore|ditta|impresa|societ[àa]|azien
                      rf"{_NOME}(?: (?:di |del |della |e |& )?{_NOME}){{0,3}}|\b((?i:sono)) {_NOME}(?: {_NOME}){{1,2}}")
 
 
+def _la_stessa(domanda: str) -> list[dict]:
+    """La domanda ha proprio le parole di un modo di chiederla scritto in una voce sola: e' quella. Restava fra le «forse» quando ne aveva una simile accanto (30/12/2026)."""
+    ind, sue = _carica(), frozenset(parole(domanda))
+    n = next(iter(quali)) if len(quali := ind.uguali.get(sue, set())) == 1 else -1
+    if n < 0 or not _c_entra(n, domanda) or n in ind.vuole and not ind.vuole[n] & sue:
+        return []
+    v = ind.voci[n][1]
+    return [v] if v.get("fino", "9999") >= date.today().isoformat() and (not v.get("detto") or _un_detto(domanda)) else []
+
+
 def _senza_nomi(domanda: str) -> str:
     return _DI_CHI.sub(lambda m: m[1] or m[2], domanda)
 
@@ -553,6 +568,8 @@ def scelte(domanda: str, history: list[dict] | None = None, vocale: bool = False
     intera, domanda = domanda, _senza_nomi(domanda)
     if (continua := _continuando(domanda, history, vocale)) is not None:
         return continua
+    if stessa := _la_stessa(domanda):
+        return stessa, []
     pesate = [x for x in _pesa(domanda) if _c_entra(x[1], domanda)]
     parole_e_basta = _bastano(pesate, domanda, QUANTE)
     if vocale:
