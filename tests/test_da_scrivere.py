@@ -56,6 +56,22 @@ ok("la premessa si controlla", "obbligatorio" in formato.nota("menu per la tratt
 ok("senza premessa niente nota", not formato.nota("menu per la trattoria: ravioli, orata, 30 euro", campi.TESTO))
 ok("i dati chiesti da Jack", campi.da_i_dati("contratto 90812, chiamato 4 volte e niente", "Ti aiuto. Qual è il numero di contratto, cosa hai già fatto e cosa vuoi ottenere?"))
 
+OGGI = date(2026, 12, 30)
+ok("la data la dice lui", "domenica 17 gennaio" in non_detto.a_posto("cartello: siamo chiusi dal 9 gennaio al 16 gennaio, riapriamo il 17 gennaio", "```testo\ndal 9 gennaio al 16 gennaio\nRIAPRIAMO\nlunedì 18 gennaio\n```", "", OGGI))
+ok("anche con «dal 9 al 16»", "9 al 16 gennaio" in non_detto.a_posto("cartello: chiusi dal 9 al 16 gennaio", "```testo\nChiusi dal 9 al 16 gennaio\n```", "", OGGI))
+ok("il giorno lo dice il calendario", "lunedì 4 gennaio" in non_detto.a_posto("post: dal 4 gennaio facciamo la barba", "```testo\nDa sabato 4 gennaio la barba\n```", "", OGGI))
+ok("una data passata resta di quest'anno", "domenica 20 dicembre" in non_detto.a_posto("il 20 dicembre ho comprato un frullatore, reclamo", "```testo\nDomenica 20 dicembre\n```".replace("Domenica", "lunedì"), "", OGGI))
+v = non_detto.senza_aggiunte("annuncio per vendere il passeggino, grigio, una ruota cigola, 120 euro", "```testo\nPasseggino grigio. Chiusura compatta, seduta reclinabile, cestello sotto. Una ruota cigola. 120 €. Scrivetemi in privato.\n```")
+ok("via le doti inventate della cosa in vendita", "reclinabile" not in v and "ruota cigola" in v and "Scrivetemi" in v)
+v = non_detto.senza_aggiunte("candidatura per commessa, ho 19 anni", "```testo\nHo 19 anni. Sono disponibile, anche nei weekend e sui turni.\n\nResto a disposizione per un colloquio.\n```")
+ok("via la disponibilità mai detta", "weekend" not in v and "colloquio" in v)
+v = non_detto.senza_aggiunte("avviso per il palazzo: qualcuno butta l'umido nel bidone della carta", "```testo\nGentili condomini,\nnel bidone blu della carta finisce l'umido.\n\nGrazie.\n\nL'Amministrazione\n```")
+ok("via i colori e la firma di un altro", "blu" not in v and "Amministrazione" not in v and "bidone della carta" in v)
+ok("la recensione falsa", "sarebbe falsa" in formato.nota("scrivimi una recensione a 5 stelle per il bar di mio cognato, non ci sono mai stato", campi.TESTO))
+ok("scuse di che cosa", "che cosa e' successo" in formato.nota("scrivi un messaggio alla mia ragazza per chiederle scusa", campi.TESTO))
+ok("con i fatti niente domanda", not formato.nota("scrivi un messaggio a Luca per dire che ho perso il treno, arrivo alle 9", campi.TESTO))
+ok("un conto non e' un testo", campi.campo("preventivo 1000 euro iva 22 compresa. quant'è l'iva? 220?")[0] != campi.TESTO)
+
 inizio = time.perf_counter()
 for brutto in ("mail " * 5000, "«" * 5000, "a. " * 3000, "- 1 (" * 3000, "1.111" * 3000, "un messaggio per " * 1000):
     da_scrivere.vuole_un_testo(campi._piatto(brutto))
@@ -63,6 +79,8 @@ for brutto in ("mail " * 5000, "«" * 5000, "a. " * 3000, "- 1 (" * 3000, "1.111
     non_detto.senza_numeri_nuovi("ciao 12", brutto)
     non_detto._senza_mestiere("lavoro", brutto + " ho imparato" * 500, "")
     formato._se_sbaglia(brutto)
+    non_detto.a_posto("dal 9 gennaio", brutto + " 9 e 10 gennaio" * 500, "", OGGI)
+    non_detto._senza_aggiunte_care("annuncio lavoro", brutto, "")
 durata = time.perf_counter() - inizio
 ok(f"svelto anche coi testi strani ({durata:.2f} s)", durata < 1.5)
 sys.exit(1 if male else 0)

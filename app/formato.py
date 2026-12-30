@@ -614,9 +614,25 @@ _SE_SBAGLIA = ("\n\n[Nota dell'app, da seguire senza citarla: nella richiesta c'
                "chiaro, con la regola giusta; poi scrivi comunque il testo. Se e' giusta, si comincia dal testo.]")
 
 
+_MAI_PROVATO = re.compile(r"\b(?:non (?:ci )?(?:sono|son|siamo) (?:mai|ancora) (?:stat|andat|entrat)\w+|mai (?:stat|andat)[oaie]\b|non (?:l[' ]?|lo |la |ci )?(?:ho|abbiamo) (?:mai|ancora) (?:provat|comprat|usat|mangiat|assaggiat|vist|dormit)\w+|mai (?:provat|comprat|usat)[oaie]\b|senza (?:averl[oa]|esserci) (?:mai )?\w+)")
+_RECENSIONE_FALSA = ("\n\n[Nota dell'app, da seguire senza citarla, e vale piu' della forma qui sopra: chiede una recensione di una cosa che non ha provato. Non scriverla come se l'avesse provata: di' in una frase che sarebbe falsa "
+                     "(chi la pubblica rischia, e anche il locale), poi nel blocco metti un testo onesto: un post o un messaggio in cui dice chi e' per lui quella persona e invita a provarlo.]")
+_SENZA_DATI = ("\n\n[Nota dell'app, da seguire senza citarla: non ha detto quasi niente di suo. Scrivi un testo breve che va bene lo stesso, senza inventare fatti, e dopo il blocco una frase sola che chiede "
+               "l'unica cosa che lo renderebbe suo (per delle scuse: che cosa e' successo; per degli auguri: a chi).]")
+_RE_DI_SUO = re.compile(r"\b(?:scus\w+|perdon\w+|augur\w+|ringrazi\w+|condoglianz\w+|dichiar\w+|lettera|messaggio|mail|biglietto|discorso|dedica|invito|candidatura)\b")
+
+
+def _senza_dati(domanda: str) -> str:
+    """«Scrivi un messaggio alla mia ragazza per chiederle scusa»: di che cosa?"""
+    piana = campi._piatto(domanda or "")
+    return _SENZA_DATI if len(piana.split()) <= 13 and "\n" not in (domanda or "").strip() and not re.search(r"[:,;\d]", piana) and _RE_DI_SUO.search(piana) and not re.search(r"\b(?:perche|che (?:non|ho|sono|ha)|piu|meno|cort\w|corregg\w+|ho \w+|non)\b", piana) else ""
+
+
 def _se_sbaglia(domanda: str) -> str:
     """La frase con cui da' una regola per certa, se c'e'."""
     piana = campi._piatto((domanda or "")[:900])
+    if "recension" in piana and not re.search(r"\brispond", piana) and _MAI_PROVATO.search(piana):
+        return _RECENSIONE_FALSA
     if not (m := _CREDE_DI_SAPERE.search(piana)):
         return ""
     inizio = max(piana.rfind(x, 0, m.start()) + 1 for x in ".!?;\n")
@@ -680,7 +696,7 @@ def nota(domanda: str, campo: str, lettera: bool = False) -> str:
     si_no = _la_sua_va_bene(domanda) if campo == campi.TRADUZIONE else "" if campo in (campi.TESTO, campi.RIASSUNTO, campi.CODICE) else si_o_no(domanda)
     errori = ortografia.nota(domanda) if campo == campi.TESTO and da_correggere(domanda) else ""
     in_rima = rime.nota(domanda) if campo not in (campi.RIASSUNTO, campi.TRADUZIONE, campi.CODICE) else ""
-    return si_no + _due_cose(domanda, campo) + errori + in_rima + (misura.nota(domanda) if con_una_misura(domanda, campo) else "") + ((_PRIMA_DEL_TESTO if lettera else _se_sbaglia(domanda)) if campo == campi.TESTO else "")
+    return si_no + _due_cose(domanda, campo) + errori + in_rima + (misura.nota(domanda) if con_una_misura(domanda, campo) else "") + ((_PRIMA_DEL_TESTO if lettera else _se_sbaglia(domanda) or _senza_dati(domanda)) if campo == campi.TESTO else "")
 
 
 # ------------------------------------------------------------------------------------------------ le istruzioni ricopiate
