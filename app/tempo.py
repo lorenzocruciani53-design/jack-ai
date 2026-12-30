@@ -762,6 +762,34 @@ def giorni_a_meta(messaggio: str, adesso: datetime) -> list[str]:
     return list(fuori.values())
 
 
+_GIORNO_MESE_ANNO = re.compile(rf"(?<!\d)(?P<n>[12]?\d|3[01])(?P<fra>°? )(?P<mese>{'|'.join(MESI)}) (?P<anno>20\d\d)(?!\d)", re.I)
+_SI_VA = re.compile(r"\b(?:tren[oi]|aere[oi]|vol[oi]|volare|traghett[oi]|pullman|autobus|bus|bigliett[oi]|hotel|albergh?[oi]|b&b|dormire|nott[ei]|prenot\w+|viaggi\w*|part(?:o|ire|iamo|enza)|andare|vado|andiamo|meteo|previsioni|concert[oi]|partita|spettacol[oi]|mostr[ae]|event[oi]|ristorant\w+|cena|noleggi\w+)\b", re.I)
+_E_PASSATO = re.compile(r"\b(?:ho|abbiamo|ha|hanno|hai|sono|siamo|era|erano|ero|eravamo|fu|sei) (?:\w+ ){0,2}?(?:\w+(?:at|ut|it)|pres|fatt|pers|vist|mess|rimast|spes|cors|sces|lett|scritt|dett|chiest|rott|vint)[oaie]\b|\b(?:era|erano|fu|successo|accadde|scorso|scorsa|passato|nat[oaie]|mort[oaie])\b", re.I)
+
+
+def anno_giusto(risposta: str, chiesto: str, adesso: datetime, lette: str = "") -> str:
+    """«Treno o aereo il 10 gennaio?», e il titolo diceva «per il 10 gennaio 2025»: chi non dice l'anno parla del prossimo (30/12/2026). Resta com'e' quella scritta cosi' nelle pagine lette, o se parla di una cosa passata."""
+    if not risposta or not isinstance(chiesto, str) or not (m := _GIORNO_MESE_ANNO.search(risposta)) or not _SI_VA.search(chiesto) or _E_PASSATO.search(chiesto):
+        return risposta
+    oggi, suo, lette = adesso.date(), chiesto.lower(), (lette or "").lower()
+
+    def a_posto(m: re.Match) -> str:
+        n, mese, anno = int(m["n"]), m["mese"].lower(), int(m["anno"])
+        riga = m.string[m.string.rfind("\n", 0, m.start()) + 1:(m.string + "\n").find("\n", m.end())].lower()
+        if any(g[:-1] in riga for g in GIORNI):   # «il 12 gennaio 2026 è lunedì, e il lunedì è chiuso»: con l'anno giusto il resto non torna piu'
+            return m[0]
+        if not re.search(rf"(?<!\d){n}°? {mese}(?! (?:del )?(?:19|20)\d\d)", suo) or m[0].lower() in lette or not oggi.year - 3 <= anno <= oggi.year:
+            return m[0]
+        try:
+            quando = date(anno, MESI.index(mese) + 1, n)
+            prossima = min(d for a in (oggi.year, oggi.year + 1) if (d := date(a, MESI.index(mese) + 1, n)) >= oggi)
+        except ValueError:   # il 29 febbraio, il 31 giugno
+            return m[0]
+        return m[0] if quando >= oggi else f"{m['n']}{m['fra']}{m['mese']} {prossima.year}"
+
+    return _GIORNO_MESE_ANNO.sub(a_posto, risposta)
+
+
 def giorni_giusti(risposta: str, chiesto: str, adesso: datetime, lette: str = "") -> str:
     """«Venerdì 26 dicembre 2026», ma il 26 e' sabato: le AI sbagliano spesso l'uno o l'altro. Se il giorno l'ha detto l'utente («la nonna lo
     prende venerdì») si corregge la data, se no il giorno. Quello che ha scritto lui per intero non si tocca, e nemmeno gli anni lontani e

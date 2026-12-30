@@ -138,6 +138,36 @@ def lingua_certa(testo: str) -> str:
     return migliore if punti[migliore] >= bastano else ""
 
 
+_CHIEDE_STRANIERO = re.compile(r"^\W*(?:(?:hi|hello|hey|hola|hallo|salut|bonjour|ol[aá]|guten tag|jack|please|por favor|bitte|s'il (?:te|vous) pla[iî]t)\W+){0,3}(?:what|when|where|how|who|which|why|can|could|do|does|is|are|find|search|show|tell|give|help|i|we|qu[eé]|cu[aá]nt[oa]s?|"
+                               r"cu[aá]ndo|d[oó]nde|c[oó]mo|a qu[eé]|busca|dime|quiero|necesito|quels?|quelles?|combien|comment|o[uù]|quand|est-ce|[aà] quelle|trouve|je|was|wie|wann|wo|wer|welche[rsnm]?|kann|k[oö]nnen|finde|suche|ich|quanto|onde|como|quando|a que|qual|procura|eu|preciso)\b", re.I)
+_SCRITTA_DA_ALTRI = re.compile(r"^\W*(?:dear|estimad[oa]|cher|ch[eè]re|sehr geehrte|liebe|prezad[oa]|car[oa])\b", re.I)
+
+
+# Le parole di chi cerca un posto o una cosa da comprare: qui, e non fra quelle della voce, perche' da sole stanno anche nei titoli («Find me»).
+_DI_CHI_CERCA = {"en": frozenset("find cheap near open opening hours price prices cost costs ticket tickets flight flights train restaurant restaurants show me".split()),
+                 "es": frozenset("busca buscar buscame restaurante restaurantes barato barata baratos baratas cerca abierto abierta abiertos precio precios cuesta cuestan billete billetes vuelo vuelos mejor mejores".split()),
+                 "fr": frozenset("trouve trouver cherche restaurant restaurants cher près proche ouvert ouverte ouverts prix coûte billet billets vol vols horaires meilleur meilleurs moi".split()),
+                 "de": frozenset("suche finde günstiges günstige günstigen billig billige restaurant restaurants nähe geöffnet preis preise kostet flug flüge öffnungszeiten ein einen".split()),
+                 "pt": frozenset("procura procurar restaurante restaurantes barato barata baratos perto aberto aberta preço preços custa custam voo voos bilhete bilhetes melhor melhores um uma em".split())}
+
+
+def _di_chi_cerca(testo: str) -> str:
+    """«Find a cheap hotel in Rome», «busca un restaurante en Sevilla barato»: poche parole, e nessuna italiana."""
+    parole = {p for p in re.findall(r"[a-zà-öø-ÿ]+", testo.lower())}
+    if parole & (_SOLO_ITALIANE | {"trovami", "cercami", "vicino", "economico", "economici", "ristorante", "ristoranti", "aperto", "aperti", "prezzo", "prezzi"}):
+        return ""
+    punti = {lingua: len(parole & (loro | _SOLO_LORO[lingua])) for lingua, loro in _DI_CHI_CERCA.items()}
+    migliore = max(punti, key=punti.get)
+    return migliore if punti[migliore] >= 2 and list(punti.values()).count(punti[migliore]) == 1 else ""
+
+
+def lingua_della_domanda(testo) -> str:
+    """La lingua in cui ha scritto la domanda, se e' sua e non e' italiano: en, es, fr, de, pt. "" per un titolo («the final countdown»), una lettera incollata, o se non si capisce."""
+    if not isinstance(testo, str) or len(testo) > 400 or "\n" in testo.strip() or len(testo.split()) < 4 or _SCRITTA_DA_ALTRI.match(testo) or not _CHIEDE_STRANIERO.match(testo.replace("’", "'")):
+        return ""
+    return certa if (certa := lingua_certa(testo) or _di_chi_cerca(testo)) in ("en", "es", "fr", "de", "pt") else ""
+
+
 def lingua_del_testo(testo: str) -> str:
     """Indovina la lingua di una frase contando le parole piu' comuni (basta per scegliere la voce)."""
     parole = re.findall(r"[a-zà-öø-ÿ]+", testo.lower())

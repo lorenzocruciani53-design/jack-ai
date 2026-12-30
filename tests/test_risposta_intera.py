@@ -1,0 +1,113 @@
+"""La risposta arriva intera, nella lingua di chi chiede, e dice solo quello che ha letto (30/12/2026).
+
+Dalle risposte dell'AI vera a 270 richieste nuove: la tabella dei telefoni persa perche' insieme l'AI si segnava una cosa, la cifra della TARI letta e poi buttata via, il ragionamento in inglese in cima,
+«Mario Rossi» al posto del nome, «per il 10 gennaio 2025», la riga «Tel.» rimasta vuota, un messaggio per prenotare senza dire in quale ristorante."""
+import datetime
+import sys
+
+sys.path[:0] = [".", ".."]
+from richiesta_intera import CERCATE, esci, in_chat, ver
+from app import (caselle as K, cerca_bene as C, cerco_ancora as A, come_lo_voleva as L, config, formato as F, gia_scritta as G, indirizzi as I, prezzi_letti as PL, prove_lette as PR, senza_prove as SP,
+                 solo_la_cosa as S, tempo as T, testo_interno as TI, voce as V)
+
+assert not config.SUPABASE_URL
+ORA = datetime.datetime(2026, 12, 30, 19)
+
+
+def stato(chiesto, *letti):
+    messaggi = [{"role": "user", "content": chiesto}]
+    for i, t in enumerate(letti):
+        messaggi += [{"role": "assistant", "content": "", "tool_calls": [{"id": f"c{i}", "type": "function", "function": {"name": "ricerca_web", "arguments": "{}"}}]}, {"role": "tool", "tool_call_id": f"c{i}", "content": t}]
+    return {"user_message": chiesto, "chiesto": chiesto, "messages": messaggi, "detti_prima": [], "nomi_attivi": "ricerca_web leggi_pagina_web calcola", "normale": True, "letto_web": True, "sul_pc": False, "media": []}
+
+
+print("== la risposta scritta mentre si segna una cosa non si perde")
+TABELLA = "Ecco i tre migliori:\n\n| Modello | Prezzo |\n|---|---|\n| Verdolini A1 | 149 € |\n| Verdolini B2 | 179 € |\n| Verdolini C3 | 189 € |\n\nPer la batteria il più duraturo è il B2: due giorni pieni con un uso normale."
+TROVATI = "- Verdolini A1 149 €, B2 179 €, C3 189 € (https://telefoni.test/)"
+for quando, mosse in (("al primo colpo", ()), ("dopo una ricerca sua", ([("ricerca_web", {"query": "telefoni con buona batteria sotto 200 euro"})],))):
+    r, volte = in_chat([], "mi consigli un telefono sotto i 200 euro con una buona batteria", *mosse, (TABELLA, [("ricorda_informazione", {"informazione": "cerca un telefono"})]), "Ho già risposto sopra con i tre modelli migliori.", trovato=TROVATI)
+    ver("179 €" in r["reply"] and "già risposto" not in r["reply"], f"la tabella arriva, scritta {quando}", r["reply"][:300])
+s = {}
+G.tieni(s, {"content": TABELLA, "tool_calls": [{"function": {"name": "ricerca_web"}}]})
+ver(not s, "con una ricerca insieme, la risposta la sta ancora preparando")
+
+print("== una cifra letta non la cancella chi ricontrolla")
+TARI = stato("quanto si paga di TARI a Lecce per 80 metri in due?", "Tariffe TARI. " + "Parole del regolamento. " * 90 + "Due persone, 80 metri quadri: 312,57 € l'anno. " + "Altre parole. " * 40)
+ver("312,57" in PR.righe(TARI, "Per due persone e 80 metri sono 312,57 € l'anno."), "chi ricontrolla vede la riga da cui viene")
+ver(PR.perde_un_dato(TARI, "Per due persone sono 312,57 € l'anno.", "L'importo non può essere calcolato: guarda sul sito del Comune."), "e una correzione che perde la cifra non vale")
+ver(not PR.perde_un_dato(TARI, "Per due persone sono 312,57 € l'anno.", "Per due persone sono 312,57 € l'anno, in tre rate."), "una che la tiene sì")
+
+print("== il ragionamento e le scuse restano dentro")
+io = lambda t: [{"role": "user", "content": t}]
+for chiesto, testo, via, resta in (
+        ("confrontami il treno e l'aereo da Bari a Milano", "The user wants me to:\n1. Only include times that are in the texts I read\n2. Not invent times\n\nLet me structure the response properly.\n\nIn treno ci vogliono sette ore, con partenza alle 14:30 da Bari Centrale; in aereo un'ora e mezza, con due voli al giorno per Malpensa. Se conti i trasferimenti conviene l'aereo.",
+         "The user", "In treno ci vogliono sette ore"),
+        ("che si fa a Roma per la befana?", "**Horario**: dalle 10 alle 13 in piazza.", "", "**Horario**")):
+    fuori = TI.per_una_persona(io(chiesto), testo)
+    ver((not via or via not in fuori) and resta in fuori, f"«{testo[:40]}»", fuori)
+
+print("== nella lingua di chi chiede")
+for frase, lingua in (("busca un restaurante de tapas en Sevilla barato", "es"), ("busca un hotel barato en Bari", "es"), ("trouve un restaurant pas cher à Lyon", "fr"), ("suche ein günstiges Hotel in Rom", "de"), ("find a cheap hotel in Rome", "en"), ("procura um hotel barato em Bari", "pt"),
+                      ("what time does the Colosseum close tomorrow?", "en"), ("i hotel a Roma in centro", ""), ("cerca un restaurant a Bari", ""), ("trovami un hotel a Bari", ""), ("metti the final countdown", "")):
+    ver(V.lingua_della_domanda(frase) == lingua, f"«{frase}»: {lingua or 'italiano'}", V.lingua_della_domanda(frase))
+
+print("== trova e scrivi: due cose, tutte e due")
+D1 = "trova un ristorante di pesce a Monopoli e scrivi un messaggio per prenotare un tavolo per 4 sabato sera alle 21"
+TROVATO = "- Ristorante Verdolini, pesce a Monopoli: Via Porto 12, tel. 0832 555 0112 (https://verdolini.test/monopoli)"
+SOLO = "```testo\nBuongiorno, vorrei prenotare un tavolo per 4 persone per sabato 2 gennaio alle 21:00.\n\nGrazie,\n[il tuo nome]\n```"
+r, volte = in_chat([], D1, SOLO, "**Ristorante Verdolini**\n- Via Porto 12, Monopoli\n- Telefono: 0832 555 0112\n\n" + SOLO, trovato=TROVATO)
+ver("Ristorante Verdolini" in r["reply"] and "0832 555 0112" in r["reply"] and "```testo" in r["reply"] and len(volte) == 2, "col solo messaggio torna indietro, e arriva il ristorante", (r["reply"][:300], len(volte)))
+r, volte = in_chat([], "scrivi un messaggio per prenotare un tavolo per 4 sabato sera alle 21", SOLO, "Rifatto")
+ver("```testo" in r["reply"] and len(volte) == 1, "se vuole solo il messaggio, il messaggio basta", (r["reply"][:200], len(volte)))
+ver("Prima quello che ha chiesto di trovare" in F.speciale(D1) and F.speciale("scrivi un messaggio per prenotare un tavolo") == "", "e l'AI sa che cosa scrivere per primo")
+CON_CASELLA = "```testo\nBuongiorno,\nvorrei prenotare un tavolo per 4 persone per sabato sera alle 21:00.\n\nIl mio nome è [Nome].\n\nGrazie e cordiali saluti\n[Nome]\n```"
+ver("Mario Rossi" not in K.scegli(D1, CON_CASELLA, "Buongiorno,\nvorrei prenotare un tavolo per 4 persone per sabato sera alle 21:00.\n\nIl mio nome è Mario Rossi.\n\nGrazie e cordiali saluti\nMario Rossi"), "nessuno firma al posto suo con un nome inventato")
+ver("Fulvio Verdolini" in K.scegli(D1 + ", sono Fulvio Verdolini", CON_CASELLA, "Buongiorno,\nvorrei prenotare un tavolo per 4 persone per sabato sera alle 21:00.\n\nIl mio nome è Fulvio Verdolini.\n\nGrazie e cordiali saluti\nFulvio Verdolini"), "il suo sì")
+
+print("== detto bene")
+for prima, dopo in (("Vuoi che apro il sito?", "Vuoi che apra il sito?"), ("Gentile Professor [Cognome],\nle scrivo per la visita.", "Gentile Professore,\nle scrivo per la visita."),
+                    ("```testo\nCiao\n```\n\nDopo il blocco: se mi scrivi il tuo nome lo inserisco.", "```testo\nCiao\n```\n\nSe mi scrivi il tuo nome lo inserisco."),
+                    ("Ecco.\n\n```suggerimenti\n- Chiama il ristorante Verdolini\n- Altri ristoranti a Lecce\n```", "Ecco.\n\n```suggerimenti\n- Altri ristoranti a Lecce\n```")):
+    ver(K.riempi("scrivi una mail", prima) == dopo, f"«{prima[:50]}»", K.riempi("scrivi una mail", prima))
+nota = "Attenzione: questi recapiti non li ho letti in nessuna pagina: «0832 555 0100». Controllali prima di usarli."
+sopra = L.sopra_la_domanda("Ecco due nomi.\n\n## Prossimo passo\nVuoi che cerchi gli orari?", nota)
+ver(sopra.index("Attenzione") < sopra.index("## Prossimo passo") or sopra.index("Attenzione") > sopra.index("Vuoi che"), "la nota non resta sotto un titolo che parla d'altro", sopra)
+
+print("== numeri letti e numeri inventati")
+BENZINA = ("- Il prezzo medio della benzina è 1,864, sulle autostrade 1,911. (https://benzina.test/)", "33.6 * 1.911 = 64.2096")
+for risposta, torna in (("Prezzo in autostrada oggi: 1,911 €/l", False), ("Costo: 33,6 l × 1,911 €/l = 64,21 €\n\n**Risultato:** 64,21 €", False), ("La benzina costa 1,92 € al litro", True)):
+    v = PL.inventati(stato("quanto spendo di benzina da Bari a Roma con una macchina che fa 15 km al litro", *BENZINA), risposta)
+    ver(bool(v) == torna, f"«{risposta[:50]}»", v)
+v = PL.inventati(stato("quanto vale un telefono usato", "Annunci tra privati: 553 € e 693 €. Ricondizionato: 206 €"), "Tra privati ne chiedono 550 €+, ricondizionato 206 €.")
+ver(not v, "«550 €+» è un limite, non un prezzo inventato", v)
+ver("- Tel" not in (x := SP.pulita("**Casa della Chiave**\n- Via Porto 53, Lecce\n- Tel. 0832 555 0133 / 328 555 0144 (assistenza)\n- Orari: 9:00-14:00", "Casa della Chiave, Via Porto 53 Lecce, 9:00 14:00", "dove fanno le chiavi a Lecce?")) and "Via Porto 53" in x, "tolto un numero inventato, la riga «Tel.» non resta vuota", x)
+TELEFONI = "| Modello | Prezzo | Link |\n|---|---|---|\n| Verdolini Galaxy A17 | 182 € | [Amazon](https://www.amazon.it/dp/B0ABCDEFGH) |"
+x = I.senza_schede_inventate(TELEFONI, "Verdolini Galaxy A17 a 182 € (https://telefoni.test/)")
+ver("B0ABCDEFGH" not in x and "amazon.it/s?k=" in x, "una scheda di negozio mai letta diventa la ricerca di quel prodotto", x)
+ver(I.senza_schede_inventate(TELEFONI, "https://www.amazon.it/dp/B0ABCDEFGH") == TELEFONI, "una letta davvero resta")
+
+print("== il giorno e l'anno che ha detto lui")
+for chiesto, risposta, lette, dopo in (
+        ("confrontami il treno e l'aereo da Bari a Milano il 10 gennaio", "Confronto per il 10 gennaio 2025", "", "Confronto per il 10 gennaio 2027"), ("che hotel ci sono a Rimini il 10 gennaio 2026?", "Per il 10 gennaio 2026: Verdolini", "", "Per il 10 gennaio 2026: Verdolini"),
+        ("che hotel ci sono a Rimini il 10 gennaio?", "Offerta del 10 gennaio 2026", "Offerta del 10 gennaio 2026", "Offerta del 10 gennaio 2026"), ("ho preso il treno il 20 dicembre, posso avere il rimborso?", "Il 20 dicembre 2026 c'era sciopero", "", "Il 20 dicembre 2026 c'era sciopero"),
+        ("chi è nato il 10 gennaio?", "Il 10 gennaio 1945 è nato", "", "Il 10 gennaio 1945 è nato"), ("due biglietti per il museo il 12 gennaio", "Il 12 gennaio 2026 è lunedì, e il lunedì è chiuso", "", "Il 12 gennaio 2026 è lunedì, e il lunedì è chiuso"), ("hotel per il 29 febbraio", "29 febbraio 2025", "", "29 febbraio 2025")):
+    ver(T.anno_giusto(risposta, chiesto, ORA, lette) == dopo, f"«{chiesto[:60]}» → «{dopo[:50]}»", T.anno_giusto(risposta, chiesto, ORA, lette))
+
+print("== quello che vuole sapere, e non solo le categorie")
+CATEGORIE = "Per Capodanno ci sono diverse proposte:\n- **Trattorie e pizzerie**: da 50 a 70 €\n- **Ristoranti classici con musica**: da 80 a 120 €\n- **Ristoranti stellati**: da 150 a 300 €"
+ver(A.solo_categorie("ristoranti aperti a capodanno a lecce e quanto costa il cenone", CATEGORIE), "«trattorie», «ristoranti classici»: quali, non lo dice")
+ver(not A.solo_categorie("ristoranti aperti a capodanno a lecce", "- **Trattoria Verdolini**: 60 €\n- **Osteria del Faro**: 70 €\n- **Pizzeria Ines**: 45 €"), "coi nomi va bene")
+ver(not A.solo_categorie("che differenza c'è tra osterie e ristoranti a Lecce", CATEGORIE), "se chiede la differenza, le categorie sono la risposta")
+m = A.che_cosa(stato("mi serve un idraulico a Lecce", "Verdolini impianti, via Porto 12 Lecce"), "Ti consiglio **Verdolini impianti**, in via Porto 12: per il telefono guarda sul suo sito.")
+ver(m and "telefono" in m.perche, "un idraulico senza il telefono non serve", m)
+ver(not A._inventati(stato("mi sento solo, con chi posso parlare?"), "Chiama il Telefono Amico, 02 2327 2327."), "il Telefono Amico non è un numero inventato")
+
+print("== le parole per il negozio e per l'AI")
+for frase, cosa in (("mi consigli un telefono sotto i 200 euro con una buona batteria", "telefono"), ("lavastoviglie da incasso con una buona classe energetica sotto i 500 euro", "lavastoviglie da incasso"), ("zaino con tante tasche", "zaino con tante tasche")):
+    ver(C.capisci(frase).cosa == cosa, f"«{frase}» → «{cosa}»", C.capisci(frase).cosa)
+for frase, si in (("friggitrice ad aria per 4 persone quale prendo sotto i 100 euro", False), ("mi conviene 1.450 euro a 5 minuti o 1.600 a 50 minuti?", True), ("meglio un affitto da 600 euro o da 700 euro al mese?", True)):
+    ver(F.coi_numeri(frase) is si, f"{'due cose da mettere a confronto' if si else 'niente conti'}: «{frase}»")
+for frase, dopo in (("ho finito di leggere il libro Fabbricante di lacrime, trovamene uno simile", "trovami libro simile a Fabbricante di lacrime"), ("ho visto il film Interstellar, trovamene uno simile", "trovami film simile a Interstellar"), ("ho finito il libro di Harry Potter, trovamene uno simile", "trovami libro simile a Harry Potter"),
+                    ("ho letto il tuo messaggio, trovamene un altro", "ho letto il tuo messaggio, trovamene un altro")):
+    ver(S.col_suo_nome(frase) == dopo, f"«{frase[:60]}»", S.col_suo_nome(frase))
+esci()

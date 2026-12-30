@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import re
 
-from . import cerca_bene, lo_fa_jack, per_intero, tappe
+from . import cerca_bene, da_cercare, lo_fa_jack, per_intero, tappe
 
 _I = re.IGNORECASE
 _liscio = lo_fa_jack._liscio
@@ -46,6 +46,7 @@ _CE_N_E = re.compile(r"\b(?:c'e|ci sono|resta|restano|rimangono|trovi) (?:ancora
 _TUTTI = re.compile(r"\b(?:tutt[iae]|nessun\w*|ogni|gli altri|le altre|neanche|nemmeno|non (?:ci sono|ce n'e|ne (?:ho|restano|rimangono))|solo quest\w|unic\w|all|none|no other|only)\b", _I)
 _UN_DATO = re.compile(r"\b\d{1,2}[:.]\d\d\b|\b\d{1,2}[/.]\d{1,2}\b|€|\beuro\b|\b\d{1,2} (?:gen|feb|mar|apr|mag|giu|lug|ago|set|ott|nov|dic)\w*", _I)
 _DOMANDA_IN_FONDO = re.compile(r"\n+[^\n]{0,400}\?[\s*_]*(?:\n+[ \t]*```(?:scelta|suggerimenti).{0,2000})?\Z", re.S)
+_TITOLO_IN_FONDO = re.compile(r"(?:^|\n)[ \t]*(?:#{1,6} [^\n]{1,120}|\*\*[^*\n]{1,80}\*\*:?)[ \t]*\Z")
 _SOLO_PULSANTI = re.compile(r"\n+(?:[ \t]*[-*_]{3,}[ \t]*\n+)?[ \t]*```(?:scelta|suggerimenti)\b[^`]{0,2000}```\s*\Z")
 _NOTA_CONSEGNA = "Attenzione: quando arriva non l'ho letto da nessuna parte. Controllalo prima di ordinare."
 
@@ -55,6 +56,8 @@ def sopra_la_domanda(risposta: str, nota: str) -> str:
     if _SOLO_PULSANTI.fullmatch("\n" + risposta.strip()):   # del resto non e' rimasto niente
         return nota + "\n\n" + risposta.strip()
     m = _DOMANDA_IN_FONDO.search(risposta) or _SOLO_PULSANTI.search(risposta)
+    if m and (titolo := _TITOLO_IN_FONDO.search(sopra := risposta[:m.start()].rstrip())) and sopra[:titolo.start()].strip():   # «## Prossimo passo», e sotto i pulsanti: la nota ci finiva in mezzo (30/12/2026)
+        return sopra[:titolo.start()].rstrip() + "\n\n" + nota + "\n\n" + risposta[titolo.start():].strip()
     return risposta[:m.start()].rstrip() + "\n\n" + nota + "\n\n" + risposta[m.start():].strip() if m and risposta[:m.start()].strip() else risposta.rstrip() + "\n\n" + nota
 
 
@@ -141,8 +144,21 @@ def _si_guarda(stato: dict, risposta) -> bool:
     return isinstance(risposta, str) and 30 <= len(risposta) <= 8000 and not tappe.attive(stato) and not stato.get("concluso") and not basta_cosi.c_e_un_testo(stato) and not lo_fa_jack._aspetta_lui(stato)
 
 
+def _senza_il_trovato(stato: dict, risposta) -> str:
+    """«Trova un ristorante a Monopoli e scrivi un messaggio per prenotare»: arrivava il messaggio, e il ristorante no (30/12/2026). Una volta sola."""
+    if stato.get("solo_il_testo") or not isinstance(risposta, str) or "```testo" not in risposta or not da_cercare.cerca_e_scrive(chiesto := str(stato.get("chiesto") or "")):
+        return ""
+    if len(re.findall(r"[^\W\d_]{3,}", re.sub(r"```.*?(?:```|\Z)", " ", risposta, flags=re.S))) >= 4:
+        return ""
+    stato["solo_il_testo"] = True
+    return (f"(Controllo automatico di Jack, non dell'utente) L'utente ha chiesto due cose: «{lo_fa_jack._detto(stato) or chiesto[:300]}». Nella risposta c'e' solo il messaggio. Scrivi prima che cosa hai trovato, con nome, indirizzo e telefono letti nelle pagine "
+            "(se non li hai, cerca ancora), poi il messaggio, scritto a loro. Non parlare di questo controllo.")
+
+
 def manca(stato: dict, risposta) -> str:
     """Prima di consigliarla: la nota con quello che non torna. "" = va bene."""
+    if nota := _senza_il_trovato(stato, risposta):
+        return nota
     if stato.get("come_lo_voleva") or not _si_guarda(stato, risposta):
         return ""
     chiesto, detta, motivi = lo_fa_jack.le_sue_parole(stato)[:2000], _DOMANDA_IN_FONDO.sub("", risposta), []

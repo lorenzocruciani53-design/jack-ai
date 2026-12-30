@@ -166,10 +166,13 @@ _NUMERO_CON_UNITA = re.compile(
 _NUMERO_NUDO = re.compile(r"(?<![\w.,/:])\d+(?:\.\d{3})*(?:,\d+)?(?![\w/:%]|[.,]\d)")
 
 
+_SUOI_LIMITI = re.compile(r"(?i)\bper \d{1,3} persone\b|\b(?:sotto|entro|massimo|max|fino a|non più di|meno di|(?:con )?un budget di|budget)\s(?:(?:i|gli|le|ai|di)\s)?(?:[€$£]\s?\d[\d.,]{0,12}|\d[\d.,]{0,12}\s?(?:[€$£]|euro\b))")
+
+
 def coi_numeri(domanda: str) -> bool:
     """Nella domanda ci sono almeno due quantita' da confrontare («1.450 euro a 5 minuti o 1.600 a 50 minuti»). L'unita' spesso si dice
     una volta sola («1.500 euro o 900 part time»): vale anche un numero nudo dello stesso ordine di grandezza."""
-    testo = (domanda or "")[:1500]
+    testo = _SUOI_LIMITI.sub(" ", (domanda or "")[:1500])
     con_unita = list(_NUMERO_CON_UNITA.finditer(testo))
     if len(con_unita) != 1:
         return len(con_unita) >= 2
@@ -267,8 +270,16 @@ def traduzione_da_controllare(domanda: str) -> bool:
     return isinstance(domanda, str) and len(domanda) <= 400 and bool(_RE_SI_DICE.search(domanda)) and len(re.findall(r"[«\"“][^«»\"“”\n]{3,120}[»\"”]", domanda)) >= 1
 
 
+_CERCA_E_SCRIVI = """Prima quello che ha chiesto di trovare, preso da quello che hai letto: il nome in grassetto, poi indirizzo, telefono, orari e prezzo se ci sono, un punto «- » per dato. Se ne vuole uno solo, uno solo.
+Poi il testo pronto da copiare, in un blocco che comincia con ```testo e finisce con ```, scritto a chi hai trovato: saluto, che cosa si chiede, grazie, firma. Fatti, nomi, numeri e date sono solo quelli detti dall'utente; \
+se il suo nome non lo sai, la firma e' «[il tuo nome]». Dopo il blocco niente altro."""
+
+
 def speciale(domanda: str) -> str:
     """La forma per le richieste che nessun campo da solo capisce. "" se non e' una di quelle."""
+    from . import da_cercare   # solo qui
+    if da_cercare.cerca_e_scrive(domanda):
+        return _CERCA_E_SCRIVI
     if campi.sul_suo_testo(domanda) == "parere":
         sua, firma = campi.il_comando(domanda), campi.chi_firma(domanda)   # se no l'AI metteva la domanda dentro il messaggio, e prendeva chi firma per chi lo riceve (24/12/2026)
         return (f"La sua domanda e' «{sua}»: non fa parte del messaggio.\n" if sua else "") + (f"Chi ti scrive si firma «{firma}»: e' chi manda il messaggio, non chi lo riceve.\n" if firma else "") + _VA_BENE_COSI
@@ -499,7 +510,7 @@ def stampo(campo: str, sicurezza: int, stile: str = "", pulsanti: bool = True, l
     if sicurezza < 2 or campo not in STAMPI:
         return ""
     proposte = _PROPOSTE if pulsanti and campo in _CON_PROPOSTE and stile != "breve" else ""
-    modulo = (_TRADUZIONE_LUNGA if campo == campi.TRADUZIONE and lungo else _DECISIONE_COI_NUMERI if campo == campi.DECISIONE and numeri
+    modulo = (speciale if speciale == _CERCA_E_SCRIVI else _TRADUZIONE_LUNGA if campo == campi.TRADUZIONE and lungo else _DECISIONE_COI_NUMERI if campo == campi.DECISIONE and numeri
               else _CORREZIONE if campo == campi.TESTO and correggere else _RISCRITTURA if campo == campi.TESTO and riscrivere else campo == campi.DOMANDA and speciale or campo == campi.TRADUZIONE and speciale == _SI_DICE_COSI and speciale or STAMPI[campo])
     return ("\n\n[COME SCRIVERE LA RISPOSTA alla domanda qui sopra (nota dell'app: seguila senza citarla). Usa esattamente questa "
             "forma, a meno che l'utente ne voglia un'altra, adesso o nelle sue istruzioni. I titoli «## » e le parole in grassetto "
@@ -730,7 +741,7 @@ def _parole(frase: str) -> str:
 
 
 _RE_FINE_FRASE = re.compile(r"(?<=[.!?])\s+")
-_RIGHE_DEI_MODULI = [riga for modulo in (*STAMPI.values(), _DECISIONE_COI_NUMERI, _TRADUZIONE_LUNGA, _CORREZIONE, _RISCRITTURA, _COME_DIRLO, _CHE_NON_TORNA, _VA_BENE_COSI, _SI_DICE_COSI, _PROPOSTE) for riga in modulo.split("\n") if not riga.startswith("#")]
+_RIGHE_DEI_MODULI = [riga for modulo in (*STAMPI.values(), _DECISIONE_COI_NUMERI, _TRADUZIONE_LUNGA, _CORREZIONE, _RISCRITTURA, _COME_DIRLO, _CHE_NON_TORNA, _VA_BENE_COSI, _SI_DICE_COSI, _CERCA_E_SCRIVI, _PROPOSTE) for riga in modulo.split("\n") if not riga.startswith("#")]
 _RICOPIATE = {p for riga in _RIGHE_DEI_MODULI for f in (riga, *_RE_FINE_FRASE.split(riga), re.sub(r"(?i)^.*chiudi con una frase\s*:", "", riga)) if (p := _parole(f)).count(" ") >= 4}
 
 # Qualcuna, prima di rispondere, ragiona a voce alta sul modulo: «- Dopo il risultato fermo: un'altra frase solo se… Vado con il formato stretto.1. Chiedi…» (24/12/2026).

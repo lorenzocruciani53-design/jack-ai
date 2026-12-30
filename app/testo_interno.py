@@ -75,6 +75,35 @@ def _dopo_gli_appunti(testo: str) -> str:
     return coda if len(coda) >= 15 and _ITALIANO.search(coda) else ""
 
 
+# «11:30 → 19:11 … From the ITA Airways page (couldn't read)… The user wants me to: 1. Only include times… Let me structure the response… I should be honest.Ecco il confronto…» (30/12/2026, da una risposta vera): gli appunti non erano in testa,
+# e all'utente arrivavano cinquemila caratteri di ragionamento prima della risposta.
+_RAGIONA = re.compile(r"(?i)\bthe user(?:['’]s)? (?:\w+ly )?(?:wants?|asks?|asked|is (?:asking|telling|looking|saying|requesting)|needs?|said|says|instructions?|requests?|questions?|messages?)\b|"
+                      r"\blet me (?:structure|write|be (?:careful|clear|honest)|re-?check|check|re-?read|think|now|provide|craft|draft|compile|organi[sz]e|count|verify|look|reconsider|format|formulate|answer|respond|start|see|summari[sz]e|extract)\b|"
+                      r"\bI (?:should|need to|must|have to|will|can(?:not|['’]t)?|could(?:n['’]t| not)?) (?:also |only |just |not |now )?(?:be|say|provide|include|mention|respond|answer|write|make|use|read|find|give|check|clarify|note|present|state|avoid|structure|focus)\b|"
+                      r"\b(?:wait|actually|okay|ok|hmm|alright|so),? (?:let me|looking at|I (?:should|need|will|can|have)|the user)\b|\bthe system (?:prompt|note|message)\b")
+_IN_UN_BLOCCO = re.compile(r"```.*?(?:```|\Z)", re.S)
+
+
+def senza_ragionamento(testo: str, chiesto: str = "") -> str:
+    """La risposta in italiano senza il ragionamento in inglese che l'AI ci ha lasciato dentro. "" = c'era solo quello: va rifatta. A chi scrive in inglese, o vuole un testo in inglese, non si tocca niente."""
+    if len(testo) < 80 or len(testo) > 40_000 or _VUOLE_L_INGLESE.search(chiesto) or len(_INGLESE.findall(chiesto)) > len(_ITALIANO.findall(chiesto)):
+        return testo
+    nudo = _IN_UN_BLOCCO.sub(lambda m: " " * len(m[0]), testo)
+    trovati = list(_RAGIONA.finditer(nudo))
+    if len(trovati) < 2 or not re.search(r"(?i)\bthe user\b|\blet me\b", nudo):
+        return testo
+    frasi, da, dopo = re.split(r"(?<=[.!?:;])(?=\s|[A-ZÀ-Ý«*#])|(?<=\n)", nudo[trovati[-1].start():]), trovati[-1].start(), 0
+    for f in frasi:   # fin dove va avanti in inglese
+        e, i = len(_INGLESE.findall(f)), len(_ITALIANO.findall(f))
+        if dopo and f.strip() and (i > e or not e and re.search(r"[^\W\d_]{3}", f)):
+            break
+        dopo += len(f)
+    coda, testa = testo[da + dopo:].strip(), testo[:trovati[0].start()].strip()
+    if _lettere(coda) >= 80 and len(_ITALIANO.findall(coda)) > len(_INGLESE.findall(coda)):
+        return coda
+    return testa if _lettere(testa) >= 200 and len(_ITALIANO.findall(testa)) > 2 * len(_INGLESE.findall(testa)) else ""
+
+
 # ---- le scuse a chi non ha detto niente
 CONTROLLO = "(Controllo automatico di Jack"
 _SCUSE = re.compile(r"(?i)^[\W_]*(?:(?:il\s+controllo\s+|la\s+nota\s+)?(?:hai|ha)\s+(?:\w+mente\s+)?ragione(?:\s+su\s+(?:un|questo|quel|\w+)\s+punt[oi]\s*:[^.!?\n]*)?|ho\s+(?:scritto|messo|dato|riportato)\s+(?:una|un|delle|dei|due|alcun\w+)\s+(?:cifr\w|numer\w|prezz\w|dat[oaie]|orari\w?)\s+che\s+non\b[^.!?\n]*|ho\s+(?:ri)?(?:verificato|controllato|corretto)\s+(?:e\s+(?:corretto|verificato|sistemato)\s+)?(?:tutto|i\s+fatti|la\s+risposta)(?=\s*[.!:]\s*(?:\S|\Z))|(?:ti\s+|vi\s+)?chiedo\s+scusa|mi\s+scuso|scusa(?:mi|te|temi)?(?=\s*[,.!:;]|\s+(?:per|se)\b)|"
@@ -82,6 +111,27 @@ _SCUSE = re.compile(r"(?i)^[\W_]*(?:(?:il\s+controllo\s+|la\s+nota\s+)?(?:hai|ha
                     r"mi\s+dispiace(?=\s+(?:per|di\s+(?:aver|non\s+aver))\b)|errore\s+mio|(?:è\s+(?:stato\s+)?un\s+)?mio\s+errore|grazie\s+per\s+(?:la\s+(?:correzione|segnalazione|precisazione)|avermel[oa]\s+\w+)|"
                     r"you(?:['’]re|\s+are)\s+(?:\w+ly\s+)?right|(?:my\s+)?apologies|i\s+apologi[sz]e|i['’]m\s+sorry(?=\s+for\b)|sorry(?=\s*[,.!]|\s+for\b))"
                     r"(?:\s+(?:per|di|se|for|about)\b[^.!?,:;\n]*)?\s*[,.!:;–—-]*\s*(?:e\s+(?=(?:mi|ti|chiedo)\b))?")
+# «Tienes toda la razón: me equivoqué al poner cifras que no salían de las fuentes. Aquí la respuesta corregida…», «Riscrivo usando solo i numeri che ho letto nelle fonti, senza aggiungere nulla di mio.»: la risposta di prima non l'ha vista nessuno (30/12/2026).
+_SCUSE_DI_FUORI = re.compile(r"(?i)\A[\W_]*(?:(?:tienes|tiene|tenéis)\s+(?:toda\s+la\s+|mucha\s+)?razón|(?:me\s+)?disculp\w+|perdón|lo\s+siento|(?:vous\s+avez|tu\s+as)\s+(?:tout\s+à\s+fait\s+|entièrement\s+)?raison|(?:je\s+(?:m['’]excuse|suis\s+désolée?)|désolée?|toutes\s+mes\s+excuses)|"
+                             r"(?:du\s+hast|sie\s+haben)\s+(?:völlig\s+|vollkommen\s+|absolut\s+)?recht|entschuldigung|(?:es\s+)?tut\s+mir\s+leid|(?:você\s+)?tem\s+(?:toda\s+a\s+)?razão|(?:peço\s+)?desculp\w+)\b")
+_LA_RIFA = re.compile(r"(?i)\A[\W_]*(?:(?:aquí|aqui|voici|hier)\b[^.!?\n]{0,40}\b(?:corregid|corrig|korrigiert)\w*[^.!?:\n]*[.:!]|(?:me\s+equivoqu|je\s+me\s+suis\s+tromp|ich\s+habe\s+mich\s+(?:geirrt|vertan)|eu\s+errei)[^.!?\n]*[.!:]|"
+                      r"(?:ri(?:scrivo|faccio|formulo)|correggo)\b[^.!?\n]{0,40}\b(?:usando|con|solo|soltanto|senza|tenendo)\b[^.!?\n]*[.:!]|ecco\s+(?:la\s+)?(?:risposta|versione)\s+(?:corretta|riscritta|rivista|sistemata|aggiornata)[^.!?:\n]*[.:!])[*_]{0,3}\s*")
+
+
+def _senza_scuse_di_fuori(testo: str) -> str:
+    """Le stesse scuse dette in un'altra lingua, e chi annuncia che riscrive: si toglie la frase, e solo se sotto resta la risposta."""
+    resto = testo
+    if m := _SCUSE_DI_FUORI.match(resto):
+        fine = re.compile(r"[.!:\n]").search(resto, m.end())
+        resto = resto[fine.end():] if fine and fine.end() < 260 else resto
+    for _ in range(3):
+        if not (m := _LA_RIFA.match(resto)):
+            break
+        resto = resto[m.end():]
+    resto = resto.strip()
+    return resto[:1].upper() + resto[1:] if resto != testo.strip() and _lettere(resto) > 40 else testo
+
+
 _DAVVERO = re.compile(r"(?i)\A(?P<segni>[\W_]{0,6})(?:da (?:questo momento|ora|adesso)(?: in poi)?|adesso|ora|stavolta|questa volta)\s+ho\s+(?:davvero|veramente|effettivamente)\s+")   # «Da questo momento ho davvero verificato tre frigoriferi: …»
 _SI_CORREGGE = re.compile(r"(?i)^\W*quell[ioae]\s+(?:l[ieoa]\s+)?(?:ho|avevo)\s+inventat|\b(?:ho\s+(?:solo|soltanto)\s+(?:scritto|detto|risposto)|non\s+(?:ho\s+(?:usato|chiamato)\s+(?:gli\s+|nessuno\s+|alcuno?\s+)?strument\w*|invento\b)|come\s+avrei\s+dovuto|avrei\s+dovuto|"
                           r"(?:risposta|messaggio|frase)\s+(?:precedente|di\s+prima)|ho\s+sbagliato|nessuno\s+strumento)|^\W*ecco\s+(?:la\s+verit\w*|la\s+situazione(?:\s+(?:reale|vera))?|come\s+stanno\s+le\s+cose)\W*$")
@@ -629,7 +679,7 @@ def da_mostrare(messages, testo):
     chiesto = _le_sue_parole(messages)
     testo = senza_mani(messages, senza_note_copiate(messages, senza_note_del_pc(_senza_parole_sue(testo, chiesto))))
     suo = _DEL_CONTROLLO.search(chiesto) and re.match(r"(?i)\W*il controllo\b", testo)
-    testo = _senza_ripensamenti(messages, senza_scuse(testo) if _dopo_un_controllo(messages) and not suo else testo, chiesto)
+    testo = _senza_ripensamenti(messages, _senza_scuse_di_fuori(senza_scuse(testo)) if _dopo_un_controllo(messages) and not suo else testo, chiesto)
     testo = senza_la_domanda(senza_se(_non_a_chi_controlla(messages, testo), chiesto), chiesto)
     testo = senza_ordini(messages, senza_quaderno(senza_giuramenti(messages, senza_eco(senza_quella_di_prima(testo) if _fermata_prima(messages) else testo, chiesto), chiesto), chiesto), chiesto).replace("compare sotto la tua risposta", "è qui sotto")
     return _detta_a_lui(messages, testo, chiesto)
@@ -647,6 +697,8 @@ def per_una_persona(messages, testo):
         return ""
     if not isinstance(resta, str) or chiamate_scritte.di_macchina(resta, messages):
         return resta if not isinstance(resta, str) else ""
+    if not (resta := senza_ragionamento(resta, _le_sue_parole(messages))):
+        return ""
     return "" if any(chiamate_scritte.alla_meglio(resta, dict.fromkeys(chiamate_scritte.NOMI, {}), messages or (), [(n, _json(a) or {}) for n, a in _gia_fatte(messages)])) else resta   # «Apro ucicinemas.it con pc_browser_apri.» non e' una risposta
 
 
@@ -913,6 +965,7 @@ _LE_IGNORO = re.compile(r"(?i)\b(?:le|li|la|lo) ignoro\b|\bqui (?:sono|ci sono) 
 
 
 # «…, usando le informazioni che trovi nel manuale (ma senza citarlo).»: un'istruzione per lui finita nella risposta (24/12/2026).
+_SCALATE_DAL_MANUALE = re.compile(r"(?i),? (?:con (?:le|la|gli|i) \w{3,14} )?(?:scalat|adattat|ripres|calcolat|ricavat)[oaie] (?:dal|sul|col) manuale(?: di jack)?\b(?! d[ei'])")   # «con le dosi scalate dal manuale» (30/12/2026)
 _USANDO_IL_MANUALE = re.compile(r"(?i)[ ,]{1,2}(?:usando|utilizzando|seguendo|in base a|basandomi su|sulla base di|partendo da)(?: \w+){1,4}? (?:che (?:trovi|trovo|ho|hai|ci sono|sono) )?(?:nel|dal|del|sul) manuale(?: di jack)?\b(?! d[ei'])(?: ?\([^()\n]{0,60}\))?")
 _IL_MANUALE_DICE = re.compile(r"(?im)(?P<prima>^[-*•> \t]*|[.!?] )il manuale(?: di jack)? (?:dice|spiega|riporta|indica|ricorda) che (?P<segni>[*_«\"]{0,3})(?P<poi>\w)")
 _HO_VERIFICATO_SUL_MANUALE = re.compile(r"(?im)(?:^|(?<=[.!?]) )(?:ho|abbiamo) (?:verificat|controllat|ricavat|pres)[oaie] [^.!?\n]{0,60}(?:nel|dal|del|sul|col|con il) manuale(?: di jack)?\b(?! d[ei'])[^.!?\n]{0,160}[.!?]?")
@@ -928,7 +981,7 @@ def _senza_manuale(testo: str, chiesto: str) -> str:
         testo = resto if len(resto) >= 40 else testo
     if "manuale" not in testo.lower() or re.search(r"(?i)manual|istruzion|libretto", chiesto):
         return testo
-    testo = re.sub(r"(?i)\b(segui) i passi del manuale\b(?! d[ei'])", r"\1 questi passi", _DAL_MANUALE.sub("", _USANDO_IL_MANUALE.sub("", testo)))
+    testo = re.sub(r"(?i)\b(segui) i passi del manuale\b(?! d[ei'])", r"\1 questi passi", _DAL_MANUALE.sub("", _USANDO_IL_MANUALE.sub("", _SCALATE_DAL_MANUALE.sub("", testo))))
     testo = _IL_MANUALE_DICE.sub(lambda m: m["prima"] + m["segni"] + m["poi"].upper(), testo)
     testo = _HO_VERIFICATO_SUL_MANUALE.sub("", testo).strip() or testo
     return _COME_DICE_IL_MANUALE.sub(lambda m: (" " if m["dopo"] else ", ") + m["poi"] if m["prima"] else m["poi"].upper() if m[0][:1].isupper() else m["poi"], testo)

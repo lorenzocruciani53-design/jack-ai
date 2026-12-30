@@ -71,8 +71,42 @@ def _di_che_cosa(testo: str) -> set[str]:
     return {p for p in parole if len(p) > 4} | {g for g in _GRUPPI if any(re.match(g, p) for p in parole)}
 
 
+_TITOLI = tuple((re.compile(r, re.I), intero) for r, intero in ((r"professor(?:e)?|prof\.?", "Professore"), (r"professoressa|prof\.?ssa", "Professoressa"), (r"dottor(?:e)?|dott\.?", "Dottore"), (r"dottoressa|dott\.?ssa", "Dottoressa"),
+                                                           (r"signor(?:e)?|sig\.?", "Signore"), (r"signora|sig\.?ra", "Signora"), (r"avvocato|avv\.?", "Avvocato"), (r"ingegner(?:e)?|ing\.?", "Ingegnere"), (r"architetto|arch\.?", "Architetto"), (r"maestra", "Maestra"), (r"maestro", "Maestro"),
+                                                           (r"direttor(?:e)?", "Direttore"), (r"direttrice", "Direttrice"), (r"preside", "Preside"), (r"dirigente", "Dirigente")))
+_SALUTO_E_CASELLA = re.compile(r"(?im)^(?P<s>[ \t>]{0,4}(?:gentilissim[oa]|gentile|egregi[oa]|spettabile|car[oa]|buon ?giorno|buona ?sera|salve)[ ,]{1,2})(?P<t>" + "|".join(r.pattern for r, _i in _TITOLI) + r")[ \t]{1,2}\[[^\[\]\n]{0,40}nome[^\[\]\n]{0,30}\](?!\()")
+
+
+# «Vuoi che apro la pagina?», «vuoi che ti cerco gli orari?»: si dice «apra», «cerchi» (30/12/2026, dalle risposte vere).
+_VUOI_CHE = re.compile(r"(?i)\b(?P<prima>(?:vuoi|vorresti|preferisci|ti va|desideri) che (?:io )?(?:(?:ti|te|ci|gli|le|lo|la|li|ne|glielo|gliela) ){0,2})(?P<verbo>apro|cerco|guardo|controllo|leggo|verifico|preparo|scrivo|mando|prenoto|faccio|metto|trovo|calcolo|confronto|salvo|chiedo|provo|creo|aggiungo|spiego|riprovo|vado|dico|do|continuo|traduco|elenco|segno|ricordo|invio|passo)\b")
+_IL_VERBO = {"apro": "apra", "cerco": "cerchi", "guardo": "guardi", "controllo": "controlli", "leggo": "legga", "verifico": "verifichi", "preparo": "prepari", "scrivo": "scriva", "mando": "mandi", "prenoto": "prenoti", "faccio": "faccia", "metto": "metta",
+             "trovo": "trovi", "calcolo": "calcoli", "confronto": "confronti", "salvo": "salvi", "chiedo": "chieda", "provo": "provi", "creo": "crei", "aggiungo": "aggiunga", "spiego": "spieghi", "riprovo": "riprovi", "vado": "vada", "dico": "dica", "do": "dia",
+             "continuo": "continui", "traduco": "traduca", "elenco": "elenchi", "segno": "segni", "ricordo": "ricordi", "invio": "invii", "passo": "passi"}
+# «- Chiama La Puritate per un tavolo», fra le proposte: gli altri Jack non li chiama (chiama solo chi gli scrive).
+_PROPOSTE = re.compile(r"^```suggerimenti[ \t]*\n(?P<righe>(?:(?!```)[^\n]*\n)*)```[ \t]*$", re.M)
+_CHIAMA_ALTRI = re.compile(r"(?i)^\s*[-*•]\s*(?:chiama(?!mi\b|ti\b)|telefona(?!mi\b)|fai una (?:telefonata|chiamata) a|call (?!me\b)|phone (?!me\b))\w*\s+(?!me\b)\S")
+
+
+_DOPO_IL_BLOCCO = re.compile(r"(?m)^[^\w\n]{0,3}[Dd]opo il blocco(?: di testo)?\s?[:,–—-]\s{0,3}(?=\S)(?P<c>\w?)")
+
+
+def _detto_bene(risposta: str) -> str:
+    risposta = _DOPO_IL_BLOCCO.sub(lambda m: m["c"].upper(), risposta) if "opo il blocco" in risposta else risposta
+    if "che" in risposta:
+        risposta = _VUOI_CHE.sub(lambda m: m["prima"] + _IL_VERBO[m["verbo"].lower()], risposta)
+
+    def senza(m: re.Match) -> str:
+        restano = [r for r in m["righe"].splitlines(keepends=True) if not _CHIAMA_ALTRI.match(r)]
+        return m[0] if len(restano) == len(m["righe"].splitlines()) else f"```suggerimenti\n{''.join(restano)}```" if any(r.strip() for r in restano) else ""
+    return _PROPOSTE.sub(senza, risposta).rstrip() if "```suggerimenti" in risposta else risposta
+
+
 def riempi(domanda: str, risposta: str) -> str:
     """La casella dell'importo col numero che ha detto lui: solo se di importi ne ha detto uno, e se e' l'importo della stessa cosa («addebito», «bolletta»)."""
+    if isinstance(risposta, str):
+        risposta = _detto_bene(risposta)
+    if isinstance(risposta, str) and "[" in risposta:   # «Gentile Professor [Cognome],»: la frase con la casella spariva intera, e la mail cominciava senza saluto (30/12/2026)
+        risposta = _SALUTO_E_CASELLA.sub(lambda m: m["s"] + next(intero for r, intero in _TITOLI if r.fullmatch(m["t"])), risposta)
     if not isinstance(domanda, str) or not _RE_IMPORTO.search(risposta):
         return risposta
     detti = list(_RE_EURO_DETTI.finditer(domanda[:4000]))
@@ -151,6 +185,9 @@ def scegli(domanda: str, risposta: str, nuovo: str, prima: str = "") -> str:
     return _col_messaggio(domanda, risposta, risposta[dove[0]:dove[1]], prima) if dove else pulita
 
 
+_NOME_E_COGNOME = re.compile(r"\b[A-ZÀ-Þ][a-zß-ÿ]{2,15} [A-ZÀ-Þ][a-zß-ÿ]{2,15}\b")
+
+
 def _col_messaggio(domanda: str, risposta: str, nuovo: str, chat: str = "") -> str:
     dove = _testo(domanda, risposta)
     domanda = f"{domanda}\n{chat}"   # da qui in poi serve solo a sapere che cosa ha detto lui
@@ -163,6 +200,8 @@ def _col_messaggio(domanda: str, risposta: str, nuovo: str, chat: str = "") -> s
         return risposta
     quanto, prima = misura.conta(nuovo, "parole"), misura.conta(vecchio, "parole")
     nuovi = {x for x in misura._fatti(nuovo) - misura._fatti(vecchio + " " + domanda) if x[:1].isdigit()}
+    if any(n not in f"{vecchio}\n{domanda}" for n in _NOME_E_COGNOME.findall(nuovo)):
+        return risposta
     persi = {x for x in (misura._fatti(vecchio) & misura._fatti(domanda)) - misura._fatti(nuovo) if x[:1].isdigit()}   # «giovedì 8 alle 15»
     tolte = {m[1].lower() for m in _RE_PROMESSE.finditer(vecchio) if _l_ha_detto(m[1], domanda)} - {m[1].lower() for m in _RE_PROMESSE.finditer(nuovo)}
     if _da_togliere(domanda, nuovo) or nuovi or persi or tolte or not max(8, prima * 0.4) <= quanto <= max(60, prima * 1.6):

@@ -43,6 +43,7 @@ from . import cerca_bene  # «una bici usata a Milano sotto i 200 euro»: i risu
 from . import dove_eravamo  # «sì» dopo «vuoi che lo installi?»: quello che Jack ha appena fatto sul PC, e il file scaricato
 from . import orari_letti  # «Dune: 14:10, 16:30», e quegli orari non li aveva letti nessuno
 from . import programma_film  # «Bentornati al Sud alle 21:20», e quell'ora era di un altro film: titoli, orari e prezzi li mette insieme il codice
+from . import prove_lette  # il secondo parere coi numeri letti davanti
 from . import prezzi_letti  # «si parte da 19 €», e nei risultati c'era scritto 27
 from . import classi_lette  # «classe E», e nella pagina la classe non c'era
 from . import sito_ufficiale  # «il prezzo lo trovi sul sito»: ci va Jack, col suo browser
@@ -150,7 +151,7 @@ from . import che_colonna  # «Mezza pensione | 55 € | 63 €»: qual e' quell
 from . import quello_giusto  # «la bici 12»: mai la riga di un'altra, ne' un «Si'» a una finestra che parla di un'altra
 from . import quale_riga  # «la fattura 118»: il numero va cercato anche fra le righe che non si vedono, e mai scambiato con un'altra riga
 from . import strumento_giusto  # l'AI chiama uno strumento col nome sbagliato: si capisce quale voleva
-from . import giri_a_vuoto  # la stessa ricerca rifatta trenta volte, la stessa cartella riletta uguale
+from . import gia_scritta, giri_a_vuoto  # la stessa ricerca rifatta trenta volte, la stessa cartella riletta uguale
 from . import dove_scriverlo, guarda_sul_sito, modulo_a_posto, quanti_nel_modulo, quello_che_ha_gia  # nei moduli dei siti: quello che si sa gia' lo scrive l'app
 from . import gia_concluso  # «Sì, prenota pure», e i posti li ha gia' prenotati nella risposta di prima
 from . import un_file_per_riga  # «per ogni opera dell'elenco un cartellino»: li prepara l'app, senza saltarne uno
@@ -231,7 +232,7 @@ from . import regole  # le regole italiane chieste parlando di se': si cerca la 
 from . import manuale  # i fatti gia' controllati (dosi, scadenze, leggi, rimedi che non funzionano), accanto alla domanda
 from . import vicinanza  # chi sta male, chi e' solo, chi ha paura per qualcuno: come stargli vicino, e i numeri da chiamare
 from . import conti_giusti  # l'ultima cifra dei conti scritti nelle risposte, rifatta da un programma
-from .voce import lingua_certa
+from .voce import lingua_certa, lingua_della_domanda
 from . import conti_comuni  # il prezzo al chilo, la benzina, il mutuo, i voti, le equazioni: gia' fatti accanto alla domanda
 from . import premesse  # il 31 giugno, le nozze d'argento dopo 50 anni, l'annuncio che la legge vieta: si dice prima di scrivere
 from . import subito  # ora, date, conversioni, cambio, tempo, promemoria precisi: risponde il programma, senza AI
@@ -1968,14 +1969,19 @@ async def _chiama_con_riserve(messages: list[dict], model: str, tools: list[dict
         return _asciutta(await _chiama_con_riserve_subito(messages, model, tools))
 
 
+# «50\u202f€», «080\u2011555»: certe AI mettono spazi e trattini che si vedono uguali agli altri e non lo sono. I controlli su prezzi, orari e telefoni inventati
+# non li riconoscevano: otto prezzi a memoria passavano tutti (30/12/2026).
+_COME_GLI_ALTRI = {0xA0: " ", 0x202F: " ", 0x2007: " ", 0x2009: " ", 0x200A: " ", 0x2010: "-", 0x2011: "-"}
+
+
 def _asciutta(data: dict) -> dict:
     """La risposta dell'AI senza le file interminabili di righe vuote, come il messaggio dell'utente (argini.sfoltisci). Solo spazi e «a capo» non sono una risposta: chi ha cercato e poi manda «\\n\\n»
     non ha scritto niente, e all'utente arrivava il vuoto (30/12/2026, quattro volte su 43 con un'AI gratuita). Cosi' la scrive un'altra (_finale)."""
     with contextlib.suppress(KeyError, IndexError, TypeError, AttributeError):
         messaggio = data["choices"][0]["message"]
         testo = messaggio["content"] = argini.sfoltisci(messaggio.get("content"))
-        if isinstance(testo, str) and not testo.strip():
-            messaggio["content"] = ""
+        if isinstance(testo, str):
+            messaggio["content"] = testo.translate(_COME_GLI_ALTRI) if testo.strip() else ""
     return data
 
 
@@ -3025,10 +3031,13 @@ _SENZA_CERCARE = ("(Controllo automatico di Jack, non dell'utente) Hai risposto 
 
 def _solo_l_argomento(cerca: da_cercare.Ricerca | None, chiesto, history) -> da_cercare.Ricerca | None:
     """Una ricerca fatta con le parole dell'utente: se ci racconta di se' esce solo l'argomento (smista.al_motore, 24/12/2026)."""
+    anno = m[0] if cerca and (m := re.search(r" 20\d\d$", cerca.testo)) and m[0].strip() not in str(chiesto) else ""   # l'ha messo l'app in fondo: resta in fondo («che bonus ci sono, mi hanno licenziato ieri»)
+    if anno:
+        cerca = cerca._replace(testo=cerca.testo[:-len(anno)])
     d = solo_la_cosa.divisa(cerca.testo if cerca else "")   # «sono a Lecce, che farmacie sono aperte stanotte?»: cercava «Lecce farmacie aperte» (30/12/2026)
     # «Sono incinta e non lo sa nessuno, come lo dico?»: tolto quello che e' suo non resta niente da cercare
     testo = smista.al_motore(d.con_l_argomento(d.intera), chiesto, history) if cerca and (d.basta or smista.al_motore(cerca.testo, chiesto, history)) else ""
-    return cerca._replace(testo=testo) if testo else None
+    return cerca._replace(testo=testo.strip(" ,;:–") + anno) if testo.strip(" ,;:–") and not da_cercare.troppo_poco(testo, d.racconto) else None   # «Comune di Verdolino,»: la via non esce, e restava la virgola
 
 
 async def _cerca_prima(cerca: da_cercare.Ricerca, siti) -> str:
@@ -3675,6 +3684,9 @@ async def chat_completion(
                            "lingua in cui scrive; se non si capisce (un saluto, un link, una foto senza testo) usa il "
                            f"{preferenze.LINGUE[prefs['lingua_app']]}. Tutte le tue istruzioni sono in italiano, ma questo "
                            "non vuol dire che l'utente parli italiano.")
+    elif scritta := lingua_della_domanda(chiesto):   # «¿cuánto cuesta entrar en los Museos Vaticanos?», e la risposta arrivava in italiano (30/12/2026)
+        prompt_memoria += (f"\n\nLingua: l'utente ha scritto in {preferenze.LINGUE[scritta]}. Rispondi in {preferenze.LINGUE[scritta]}, dalla prima parola all'ultima, titoli, tabelle e pulsanti compresi. "
+                           "Le istruzioni, gli strumenti e le pagine che leggi possono essere in italiano: la risposta no.")
     usi = [preferenze.USI[u] for u in prefs.get("usi") or [] if u in preferenze.USI]
     if usi:
         prompt_memoria += "\n\nL'utente usa Jack soprattutto per: " + "; ".join(usi) + "."
@@ -3983,7 +3995,7 @@ async def chat_completion(
     storte_nel_testo = storte   # anche quando la frase da dire l'ha gia' la lettera
     if normale and in_chat and not vicino:
         # La stessa forma con qualunque AI risponda (formato.STAMPI), anche quella a pagamento, se non l'ha gia' decisa lui. La nota invece arriva sempre.
-        stampo = "" if formato.vuole_altra_forma(chiesto, campo) else formato.stampo(
+        stampo = "" if formato.vuole_altra_forma(chiesto, campo) and not da_cercare.cerca_e_scrive(chiesto) else formato.stampo(
             campo, sicuro, prefs["stile_risposte"], in_chat, formato.testo_lungo(chiesto, history), formato.coi_numeri(chiesto), formato.da_correggere(chiesto),
             formato.da_riscrivere(chiesto, history), formato.speciale(chiesto))
         if (campo == campi.CHIACCHIERA or sicuro < 2 and not sicure) and not vicinanza.chiede(chiesto) and vicinanza.anche_come_sta(chiesto):   # «sono esausta, non ho mai un momento per me»
@@ -4280,6 +4292,7 @@ def _da_rifare(stato: dict, msg: dict) -> str:
 
 
 def _commento(stato: dict, msg: dict) -> None:
+    gia_scritta.tieni(stato, msg)   # qui passano tutte e due le strade: la prima risposta e i giri dopo
     lo_fa_jack.tieni(stato, msg.get("content"), intanto=True)
     testo = " ".join((msg.get("content") or "").split())
     if testo and not ragionamento.e_segnale(testo):
@@ -4429,6 +4442,8 @@ async def _secondo_parere(stato: dict, content: str) -> str:
     _passo(stato, "Ricontrollo la risposta")
     dati = (stato.get("dal_manuale") or "") + "\n---\n".join((m.get("content") or "")[:1500] for m in stato["messages"]
                                                             if m.get("role") == "tool")[-6000:]
+    if lette := prove_lette.righe(stato, content):   # le righe da cui vengono i suoi numeri: chi ricontrolla vedeva solo l'inizio delle pagine, e un prezzo letto piu' in basso lo toglieva (30/12/2026)
+        dati = f"Dalle pagine lette, i punti in cui stanno i numeri della bozza:\n{lette}\n---\n{dati}"
     indipendente = await _prendi_indipendente(stato)
     if indipendente:
         _passo(stato, "Confronto con la soluzione di un altro modello")
@@ -4446,6 +4461,9 @@ async def _secondo_parere(stato: dict, content: str) -> str:
         corretta = ""
     if corretta and _pc_in_gioco(stato) and ragionamento.aggiunge_gesti(content, corretta):
         print("[ai] secondo parere scartato: racconta gesti che nella bozza non c'erano", file=sys.stderr)
+        corretta = ""
+    if corretta and prove_lette.perde_un_dato(stato, content, corretta):
+        print("[ai] secondo parere scartato: butta via un dato letto davvero", file=sys.stderr)
         corretta = ""
     if not corretta:
         return content
@@ -4864,6 +4882,7 @@ async def _prosegui(stato: dict) -> dict:
             messages.append(msg)
             stato["coda"] = list(msg["tool_calls"])
             continue
+        msg["content"] = gia_scritta.ridai(stato, msg.get("content"))
         if usa_tools and tappe.attive(stato) and controllo_finale.confermato(stato):
             msg["content"] = tappe.senza_permesso(msg.get("content"), azioni_pc.chiede_permesso)
         msg["content"] = programma_film.aggiusta(stato, msg.get("content"))   # prima dei controlli: gli orari sotto al loro film, e i film che mancavano, li ha gia' messi l'app
@@ -9646,8 +9665,9 @@ def _chiudi(stato: dict, testo: str) -> dict:
         if not (lingua_certa(str(stato.get("chiesto") or "")) or any((stato.get("prefs") or {}).get(k) not in (None, "", "it") for k in ("lingua", "lingua_app"))):
             content = bozze.regole(content)   # «i obiettivi», «dal inizio»: quelli sicuri, subito
         content = senza_prove.pulita(content, "\n".join((vecchi, str(stato.get("accanto") or ""), str(stato.get("dal_manuale") or ""))), str(stato.get("chiesto") or ""))
-        content = tempo.giorni_giusti(conti_giusti.arrotonda_bene(content, str(stato.get("chiesto") or "")), str(stato.get("chiesto") or ""),
-                                      datetime.now(promemoria.fuso_da_preferenze(stato.get("prefs") or {})), vecchi)
+        da_lui = datetime.now(promemoria.fuso_da_preferenze(stato.get("prefs") or {}))
+        content = tempo.anno_giusto(conti_giusti.arrotonda_bene(content, str(stato.get("chiesto") or "")), str(stato.get("chiesto") or ""), da_lui, vecchi)
+        content = tempo.giorni_giusti(content, str(stato.get("chiesto") or ""), da_lui, vecchi)
     if content.strip() != (testo or "").strip() and not voce:
         # Sullo schermo resterebbe il testo di prima (con i nomi degli strumenti o l'identita' sbagliata), diverso da
         # quello salvato. A voce no: il filtro l'ha gia' cambiato mentre si diceva.
@@ -9712,7 +9732,7 @@ async def _finale(stato: dict, msg: dict) -> dict:
         asyncio.create_task(fine_schermo(stato["username"], stato.get("conv_id") or ""))
     _mostra_da_solo(stato)
     messages = stato["messages"]
-    content = testo_interno.per_una_persona(messages, msg.get("content"))   # «funzione: pc_browser_apri…» non e' una risposta (28/12/2026)
+    content = testo_interno.per_una_persona(messages, gia_scritta.ridai(stato, msg.get("content")))   # «funzione: pc_browser_apri…» non e' una risposta (28/12/2026)
     if ragionamento.e_segnale(content):
         content = None  # il segnale interno non arriva mai all'utente
     if content and (si_presenta_a_vuoto(correggi_identita(content), stato.get("chiesto")) or cerco_ora.soltanto(stato, content) or msg.get("chiamata_rotta") == "fatta"):   # «Cerco ora.»: dopo non succede piu' niente (28/12/2026)
