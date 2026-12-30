@@ -449,6 +449,15 @@ def _somma_sbagliata(risposta: str):
     return next((s for s in conti_giusti.sbagliati(risposta) if not s.poco and "+" in s.conto), None)
 
 
+def coi_centesimi_a_parte(intero: int, centesimi: str) -> re.Pattern:
+    """Nei negozi i centesimi sono scritti in piccolo: «€239» e sotto «90», «7 ,90», «€ 1.299» e «00», «12 euro e 50», o tutto attaccato («€23990»)."""
+    i = r"[.,'’ \u00a0\u202f]?".join(f"{intero:,}".split(","))
+    a_capo, vicino, fine = r"(?:\n[ \t]{0,3}(?:· ?)?)?", r"[ \t]{0,3}", rf"{centesimi}(?!\d|[.,:/]\d)"
+    # Con un punto o la valuta in mezzo sulla stessa riga; se vanno a capo, la valuta deve esserci: «19» e sotto «30 posti» non e' un prezzo.
+    return re.compile(rf"(?<!\d)(?<!\d[.,])(?:{i}(?:{vicino}{a_capo}(?:[,.]|€{vicino}[,.]?)|{vicino}€{vicino}{a_capo}[,.]?|{vicino}euro e ){fine}|"
+                      rf"[€$£]\s?{i}{vicino}{a_capo}(?:[,.]{a_capo})?{fine}|{i}{vicino}{a_capo}{centesimi}\s?[€$£])", _I)
+
+
 def _c_era(cifre: str, testi: list[str]) -> bool:
     """Quel numero, scritto in un modo o nell'altro, sta in quei testi."""
     v = conti_giusti.numero(cifre)
@@ -459,7 +468,12 @@ def _c_era(cifre: str, testi: list[str]) -> bool:
     if dopo == "00":
         modi |= {intero, migliaia, migliaia.replace(",", "."), migliaia.replace(",", " ")}
     cerca = re.compile(r"(?<![\d.,])(?:" + "|".join(re.escape(m) for m in sorted(modi, key=len, reverse=True)) + r")(?!\d|[.,]\d)")
-    return any(cerca.search(t) for t in testi)
+    if any(cerca.search(t) for t in testi):
+        return True
+    if dopo == "00" or v < 1:
+        return False
+    a_parte = coi_centesimi_a_parte(int(intero), dopo)
+    return any(a_parte.search(t) for t in testi)
 
 
 _ADDENDI = re.compile(r"(?<![\d.,])\d[\d.,]{0,14}(?: ?[a-z€]{0,5} ?\+ ?\d[\d.,]{0,14}){2,60}", _I)
@@ -498,9 +512,14 @@ def a_mente(stato: dict, chiesto: str, risposta: str) -> str:
                 "ne vengono fuori.")
     if vuole(chiesto) and (no := _non_viene_da_li(stato, chiesto, risposta)):
         return no
-    if not vuole(chiesto) or "calcola" not in str(stato.get("nomi_attivi") or ""):
+    if not vuole(chiesto) or "calcola" not in str(stato.get("nomi_attivi") or "") or stato.get("prezzi_rimandati"):   # il prezzo mai letto gliel'ha gia' fatto rifare prezzi_letti, che se resta lo dice in fondo: una seconda volta e' solo attesa (30/12/2026)
         return ""
     return next((no for m in list(_SOLDI.finditer(risposta[:8000]))[:8] if (no := _inventato(stato, chiesto, risposta, m))), "")
+
+
+_A_PAROLE = {"due": "2", "tre": "3", "quattro": "4", "cinque": "5", "sei": "6", "sette": "7", "otto": "8", "nove": "9", "dieci": "10", "undici": "11", "dodici": "12", "two": "2", "three": "3", "four": "4", "five": "5", "six": "6", "seven": "7", "eight": "8", "nine": "9", "ten": "10"}
+_UNA_PAROLA = re.compile(r"\b(?:" + "|".join(_A_PAROLE) + r")\b", _I)
+_QUANTI = re.compile(r"(?<![\d.,/:€-])(\d{1,2})\s(?:x\s|per\s)?(?!(?:euro|eur|€|gennaio|febbraio|marzo|aprile|maggio|giugno|luglio|agosto|settembre|ottobre|novembre|dicembre|anni)\b)[^\W\d_]{3,}", _I)
 
 
 def _torna_a_parole(risposta: str, m: re.Match, detto: str, fonti: list) -> bool:
@@ -508,8 +527,12 @@ def _torna_a_parole(risposta: str, m: re.Match, detto: str, fonti: list) -> bool
     prima = [x.end() for x in re.finditer(r"[.!?;](?=\s)|\n", risposta[max(0, m.start() - 400):m.start()])]
     inizio = max(0, m.start() - 400) + (prima[-1] if prima else 0)
     dopo = re.search(r"[.!?;](?=\s|$)|\n", risposta[m.end():m.end() + 200])
-    frase = risposta[inizio:m.end() + (dopo.start() if dopo else 200)]
+    frase = _UNA_PAROLA.sub(lambda x: _A_PAROLE[x[0].lower()], risposta[inizio:m.end() + (dopo.start() if dopo else 200)])   # «24 euro in tutto: due interi da 12 €» (29/12/2026)
     voluto, altri = conti_giusti.numero(detto), []
+    for n in {int(x[1]) for x in _QUANTI.finditer(frase)} - {0, 1}:   # «per 2 persone spendete 24 euro», e a testa ne ha letti 12
+        if voluto > 0 and (uno := round(float(voluto) / n, 2)) and abs(uno * n - float(voluto)) < 0.006 and any(re.search(rf"(?<![\d.,])(?:€ ?)?{re.escape(s)}(?![\d]|[.,]\d) ?(?:€|euro\b|eur\b)|€ ?{re.escape(s)}(?![\d]|[.,]\d)", t, _I)
+                                                                                                                             for s in {f"{uno:.2f}", f"{uno:.2f}".replace(".", ","), *((str(int(uno)),) if uno == int(uno) else ())} for t in fonti):
+            return True
     for x in conti_giusti._NUMERO.findall(frase)[:20]:
         v = conti_giusti.numero(x)
         if v != voluto and v > 0 and (v == int(v) and v <= 100 or _c_era(x, fonti)):

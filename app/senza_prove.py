@@ -19,8 +19,22 @@ _COL_TELEFONO = re.compile(r" ?\((?:[^()\n]{0,60}?)(?:\+\d{2}|\b800|\b0\d)[^()\n
 _FRASE = re.compile(r"(?<=[.!?…])\s+(?=[^\s])")
 
 
+# Una pagina lo scrive come vuole: «0832/123456», «0805551234», «+39 (0)832 12 34 56». Lo stesso numero, detto con uno spazio, non è inventato (30/12/2026).
+_SCRITTO_COMUNQUE = re.compile(r"\d(?:[ .()/\u00a0\u2011\u2013-]{0,3}\d){5,}")
+
+
 def _cifre(testo: str) -> set[str]:
     return {re.sub(r"\D", "", m[0]) for m in _TELEFONO.finditer(testo or "")}
+
+
+def _del_paese(cifre: str) -> str:
+    """«390832123456» e «00390832123456»: 0832123456."""
+    return re.sub(r"\A(?:00)?39(?=[03]\d{5,}\Z)", "", cifre)
+
+
+def _scritte(testo: str) -> str:
+    """Tutti i numeri lunghi di quello che Jack ha davanti, in qualunque modo siano scritti: solo le cifre, uno per riga."""
+    return "\n".join(re.sub(r"\D", "", m[0]) for m in _SCRITTO_COMUNQUE.finditer(testo or ""))
 
 
 @functools.lru_cache(maxsize=1)
@@ -74,9 +88,9 @@ def _senza_citazioni(pezzo: str, prove: str) -> str:
     return _PARENTESI.sub(via, pezzo)
 
 
-def _senza_telefoni(pezzo: str, buoni: set[str]) -> str:
+def _senza_telefoni(pezzo: str, buoni: set[str], scritte: str = "") -> str:
     def inventato(t: str) -> bool:
-        return any(re.sub(r"\D", "", m[0]) not in buoni and not any(b and re.sub(r"\D", "", m[0]).endswith(b) for b in buoni) for m in _TELEFONO.finditer(t))
+        return any(n not in buoni and not any(b and n.endswith(b) for b in buoni) and _del_paese(n) not in scritte for n in _cifre(t))
     pezzo = _COL_TELEFONO.sub(lambda m: "" if inventato(m[0]) else m[0], pezzo)
     if not inventato(pezzo):
         return pezzo
@@ -98,6 +112,7 @@ def pulita(risposta: str, prove: str, chiesto: str = "") -> str:
     risposta = _SI_E_NO.sub("", risposta, count=1)
     noti = _noti()
     buoni = noti | _cifre(prove) | _cifre(chiesto)
+    scritte = _scritte(prove) + "\n" + _scritte(chiesto)
     pezzi = _BLOCCO.split(risposta)
     for i, pezzo in enumerate(pezzi):
         if i % 2:
@@ -113,7 +128,7 @@ def pulita(risposta: str, prove: str, chiesto: str = "") -> str:
         pezzo = _118_POLIZIA.sub("112", pezzo)
         if noti:
             pezzo = _numero_storpiato(pezzo, chiesto)
-            pezzo = _senza_telefoni(pezzo, buoni)
+            pezzo = _senza_telefoni(pezzo, buoni, scritte)
         pezzi[i] = pezzo
     nuova = "".join(pezzi)
     return nuova if len(re.findall(r"\w+", nuova)) >= 3 else risposta
