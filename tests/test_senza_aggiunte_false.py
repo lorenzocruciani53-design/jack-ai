@@ -42,6 +42,27 @@ chk("non resta mai vuota", P("800 555 0199", "").strip() != "")
 for strano in (None, "", 5, "(" * 3000, "0" * 5000, "(art. " * 800, "+39 " * 2000):
     P(strano, "")
 
+chk("etichette HTML", P('**<font style="color:yellow">Non fai bene</font>**: i bambini li vede.', "") == "**Non fai bene**: i bambini li vede.")
+chk("il codice HTML chiesto resta", "<span>" in P("Usa <span> qui (così).", "", "come si usa span in html?"))
+chk("il manuale non si nomina", P("Usa 5 uova (sono le dosi esatte del manuale per quel diametro).", "") == "Usa 5 uova." and P("## Principi che servono sempre (dal manuale italiano)", "") == "## Principi che servono sempre")
+chk("un manuale vero resta", "(vedi etichetta o manuale)" in P("Guarda i Wh (vedi etichetta o manuale).", ""))
+chk("numero storpiato", "803 164" in P("Chiama l'INPS allo 083 164 oggi.", "") and "083" not in P("Chiama l'INPS allo 083 164 oggi.", ""), P("Chiama l'INPS allo 083 164 oggi.", ""))
+chk("un numero qualunque no", P("Sono 308 164 abitanti in tutto (circa).", "") == "Sono 308 164 abitanti in tutto (circa).")
+
+from app import manuale  # noqa: E402
+
+M = lambda d, h=None: [v["nome"] for v in manuale.scelte(d, h)[0]]  # noqa: E731
+for d, h, vuole in (("parto per la spagna con la carta di identità di carta, quella vecchia, scade tra due anni quindi a posto", None, "Carta d'identità di carta"),
+                    ("posso volare a parigi con la carta d'identità cartacea?", None, "Carta d'identità di carta"),
+                    ("mi hanno licenziato, il rapporto finisce il 31 marzo 2027. entro che giorno devo chiedere la naspi al massimo?", None, "NASpI: domanda entro 68"),
+                    ("ma posso uscire a fare la spesa?? a che ora passa il medico", [{"role": "user", "content": "sono a casa in malattia"}], "Visita fiscale"),
+                    ("sì e ci ho scritto utente, password e pure il codice che mi è arrivato", [{"role": "user", "content": "mi è arrivata una mail della banca che chiedeva di confermare i dati"}, {"role": "assistant", "content": "Hai cliccato?"}], "Password e codice")):
+    chk(f"scheda giusta: «{d[:50]}»", M(d, h) and M(d, h)[0].startswith(vuole), M(d, h))
+for d, non in (("quanto dura la naspi?", "NASpI: domanda entro"), ("come faccio la carta d'identità elettronica?", "Carta d'identità di carta"), ("mi sono dimenticato la password della mail", "Password e codice"),
+               ("con la 104 sono esonerato dalla visita fiscale?", "Visita fiscale: in che orari")):
+    chk(f"non c'entra: «{d}»", not any(n.startswith(non) for n in M(d)), M(d))
+chk("la ricetta è la sua: niente dosi di un'altra", M("quindi se la ricetta vuole 3 uova e 150 g di zucchero quanto metto?") == [])
+
 for campo in (campi.DELICATO, campi.DECISIONE):
     chk(f"{campo}: niente titoli da riempire", "\n## " not in formato.STAMPI[campo] and "Niente titoli" in formato.STAMPI[campo] or "niente titoli" in formato.STAMPI[campo])
 S = formato.traduzione_da_controllare

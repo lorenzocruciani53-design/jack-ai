@@ -28,12 +28,37 @@ def _del_manuale() -> frozenset[str]:
     return frozenset(_cifre("\n".join(f"{v.get('sapere', '')} {v.get('mai', '')}" for _, v in manuale._carica().voci)))
 
 
+@functools.lru_cache(maxsize=1)
+def _brevi() -> frozenset[str]:
+    """803 164, 800 558 822: i numeri verdi e corti scritti nelle schede."""
+    try:
+        return frozenset(re.sub(r"\D", "", m[0]) for _, v in manuale._carica().voci for m in re.finditer(r"(?<![\d.,])(?:80[03]|892|199)[ .]\d{3}(?:[ .]\d{3})?(?![\d€]|[.,]\d| ?euro)", f"{v.get('sapere', '')} {v.get('mai', '')}"))
+    except Exception:  # noqa: BLE001 - senza manuale non si corregge niente
+        return frozenset()
+
+
 def _noti() -> set[str]:
     from . import vicinanza
     try:
         return set(_del_manuale()) | _cifre(vicinanza._IN_ITALIA if isinstance(vicinanza._IN_ITALIA, str) else str(vicinanza._IN_ITALIA)) | {"0223272327"}
     except Exception:  # noqa: BLE001 - senza manuale non si sa quali sono veri: non si toglie niente
         return set()
+
+
+_ETICHETTE = re.compile(r"</?(?:font|span|div|p|center|small|big|u)(?: [^<>\n]{0,120})?>", re.I)
+_DEL_MANUALE = re.compile(r"(?i) ?\((?:(?:sono |[èe] |come )?(?:le |la |i |il )?(?:\w+ ){0,3})?(?:dal|del|nel|col|secondo il) manuale\b(?! d(?:ell?['’a]|i |'))[^()\n]{0,60}\)")
+
+
+def _numero_storpiato(pezzo: str, chiesto: str) -> str:
+    """«083 164» per l'803 164 dell'INPS: le stesse cifre di un numero vero, due scambiate di posto. Si rimette quello vero."""
+    veri = _brevi()
+    def giusto(m: re.Match) -> str:
+        n = re.sub(r"\D", "", m[0])
+        if n in veri or n in re.sub(r"\D", "", chiesto or ""):
+            return m[0]
+        simili = [v for v in veri if len(v) == len(n) and sorted(v) == sorted(n) and sum(a != b for a, b in zip(v, n)) == 2]
+        return f"{simili[0][:3]} {simili[0][3:]}" if len(simili) == 1 else m[0]
+    return re.sub(r"(?<![\w.,/€-])\d{3} ?\d{3}(?: ?\d{3})?(?![\w/]|[.,]\d| ?(?:€|euro|km|kg|persone|abitanti))", giusto, pezzo)
 
 
 def _senza_citazioni(pezzo: str, prove: str) -> str:
@@ -62,7 +87,7 @@ def _senza_telefoni(pezzo: str, buoni: set[str]) -> str:
 
 def pulita(risposta: str, prove: str, chiesto: str = "") -> str:
     """La risposta senza le citazioni e i telefoni che non stanno da nessuna parte. prove: tutto quello che l'AI aveva davanti. Se non resterebbe niente, com'era."""
-    if not isinstance(risposta, str) or not risposta.strip() or "(" not in risposta and not _TELEFONO.search(risposta):
+    if not isinstance(risposta, str) or not risposta.strip() or not re.search(r"[(<]|\d{3} ?\d{3}", risposta):
         return risposta
     noti = _noti()
     buoni = noti | _cifre(prove) | _cifre(chiesto)
@@ -72,7 +97,12 @@ def pulita(risposta: str, prove: str, chiesto: str = "") -> str:
             continue
         if not _CHIEDE_LA_LEGGE.search(chiesto or ""):
             pezzo = _senza_citazioni(pezzo, prove or "")
+        if "<" in pezzo and "html" not in (chiesto or "").lower():
+            pezzo = _ETICHETTE.sub("", pezzo)
+        if not re.search(r"(?i)manual|istruzion|libretto", chiesto or ""):
+            pezzo = _DEL_MANUALE.sub("", pezzo)
         if noti:
+            pezzo = _numero_storpiato(pezzo, chiesto)
             pezzo = _senza_telefoni(pezzo, buoni)
         pezzi[i] = pezzo
     nuova = "".join(pezzi)
