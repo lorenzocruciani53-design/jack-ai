@@ -230,7 +230,7 @@
     { id: "foto-per-ogni-piano", dove: '[data-sezione="abbonamento"]', apri: apriSezione("abbonamento"), chiudi: chiudiImpostazioni,
       titolo: "Foto per ogni piano", testo: "Jack crea di nuovo le foto: con Gratis 20 al giorno, con Plus 100, e più il piano è alto più sono belle. Qui vedi quante te ne restano." },
     { id: "plus-gratis-7-giorni", dove: '[data-sezione="abbonamento"]', apri: apriSezione("abbonamento"), chiudi: chiudiImpostazioni,
-      titolo: "7 giorni di Plus gratis", testo: "Ogni account ha 7 giorni di Plus gratis, che partono da soli: Jack Code compreso, senza carta. Qui vedi quanti giorni restano. Alla fine scegli tu: ti abboni o resti su Gratis." },
+      titolo: "7 giorni di Plus gratis", testo: "Ogni account ha 7 giorni di Plus gratis, che partono da soli: Jack Code compreso, senza carta. Qui vedi quanti giorni restano. Alla fine torni a Gratis, senza pagare niente." },
     { id: "code-senza-cartella", dove: "#code-luogo", solo: () => document.body.classList.contains("app-code") && !document.getElementById("code-luogo")?.hidden,
       titolo: "Scrivi e invia, senza cartelle", testo: "In Jack Code la cartella ora è facoltativa: di base «Nessuna cartella» e Jack tiene i file in uno spazio suo. Nel menu trovi le sessioni, le tue cartelle e i Progetti. Al computer, in alto a destra, «File» mostra solo i file della sessione, non le cartelle del PC." },
     { id: "pc-senza-codici", dove: "#cambia-app", apri: apriMenu, chiudi: chiudiMenu, solo: () => !document.getElementById("cambia-app")?.hidden,

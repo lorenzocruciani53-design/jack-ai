@@ -726,6 +726,7 @@ TOOLS_PC = [
 ]
 _NOMI_PC = {t["function"]["name"] for t in TOOLS_PC}
 MAX_GIRI_PC = 50
+MAX_GIRI_PC_PROVA = 20   # chi prova Plus prima che si venda (crediti «plus_prova»): ogni passo e' una risposta delle AI gratuite, che sono di tutti
 
 # Jack usa il computer come una persona: guarda lo schermo, clicca, scrive. Si vede (una scheda
 # in alto a destra sul PC) e si ferma dal suo pulsante, con Esc o con lo Stop in chat (app/pc_schermo.py).

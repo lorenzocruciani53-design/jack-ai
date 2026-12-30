@@ -201,7 +201,7 @@ def mestiere(k, titolo, testo):
             f'<h3>{titolo}</h3><p>{testo}</p><span class="vai">Scopri</span></a>')
 # ═════════════ FUNZIONI ═════════════
 # Il sito promette solo quello che e' acceso davvero: gli interruttori stanno in app/rotte_scarica.py (interruttori).
-# Nomi: top, profondo, vendita, google, apple, posta, supporto, chiamata.
+# Nomi: top, profondo, vendita, archivio, google, apple, posta, supporto, chiamata.
 def se(nome, pezzo):
     """Questo pezzo c'e' solo quando «nome» e' acceso sul server."""
     return f'<!--SE:{nome}-->{pezzo}<!--/SE:{nome}-->'
@@ -457,15 +457,15 @@ p = '''<section class="testata-pag">
     ("profondo", "<b>Ragionamento profondo</b> per le domande difficili, col nostro modello più potente"),
     "<b>Jack Code</b>: lavora sul tuo computer, nei tuoi file",
     "<b>Usa il tuo PC</b> anche dal telefono: Paint, schermo, mouse e tastiera", "<b>Squadra di Jack</b>: 4 mani che lavorano insieme",
-    ("profondo", "Risposte di tutti i giorni più brave di Gratis"), "Fino a 1.800 messaggi a settimana, tutti al meglio", "100 foto al giorno<!--TOP--><span>, e le <b>foto top</b> col modello migliore</span><!--/TOP-->",
-    "Fino a 3 lavori in sottofondo insieme", "200 file al giorno, audio fino a 1 ora e 25 GB per i tuoi file", "Siti, app e giochi compresi, e un sito sempre online"], "Prova 7 giorni gratis", "Tutto di Gratis, e in più:", "7 giorni gratis, senza carta", badge="Il più completo per iniziare") \
+    ("profondo", "Risposte di tutti i giorni più brave di Gratis"), "Fino a 1.800 messaggi a settimana, tutti al meglio" + no("vendita", " <span>(nella prova, 50 al giorno)</span>"), "100 foto al giorno<!--TOP--><span>, e le <b>foto top</b> col modello migliore</span><!--/TOP-->",
+    "Fino a 3 lavori in sottofondo insieme", o_se("archivio", "200 file al giorno, audio fino a 1 ora e 25 GB per i tuoi file", "200 file al giorno, audio fino a 1 ora"), "Siti, app e giochi compresi, e un sito sempre online"], "Prova 7 giorni gratis", "Tutto di Gratis, e in più:", "7 giorni gratis, senza carta", badge="Il più completo per iniziare") \
   + card("Pro", M("100 €"), A("1.100 €", "91,67 €"), "Per tutto il giorno", False, [
     "<b>4,7 volte l'uso di Plus</b>: Jack Code dalla mattina alla sera", "Il limite delle ore riparte ogni 4 ore, non ogni 6", ("profondo", "Ragiona a fondo più spesso, anche sulle domande a metà tra facili e difficili"), "Fino a 5 lavori in sottofondo insieme e la squadra di Jack con 10 mani", "300 foto al giorno<!--TOP--><span>, e molte più foto top</span><!--/TOP-->",
-    "Legge documenti lunghi in un colpo solo: una volta e mezzo Plus", "500 file al giorno e 50 GB per i tuoi file",
+    "Legge documenti lunghi in un colpo solo: una volta e mezzo Plus", o_se("archivio", "500 file al giorno e 50 GB per i tuoi file", "500 file al giorno"),
     "Siti, app e giochi compresi: più di quattro volte quelli di Plus"], o_se("vendita", "Scegli Pro", "Inizia gratis"), "Tutto di Plus, e in più:", "Le funzioni di Plus, più uso") \
   + card("Max", M("200 €"), A("2.200 €", "183,33 €"), "Per chi non si ferma mai", False, [
     "<b>9,4 volte l'uso di Plus</b>, il doppio di Pro", "Nessun limite a ore: conta solo quello della settimana", ("profondo", "Ragiona a fondo appena una domanda chiede di pensare"), "Fino a 8 lavori in sottofondo insieme e la squadra di Jack con 20 mani", "1.000 foto al giorno<!--TOP--><span>, e ancora più foto top</span><!--/TOP-->",
-    "Legge i documenti più lunghi: il doppio di Plus", "1.000 file al giorno e 100 GB per i tuoi file",
+    "Legge i documenti più lunghi: il doppio di Plus", o_se("archivio", "1.000 file al giorno e 100 GB per i tuoi file", "1.000 file al giorno"),
     "Fai lavorare Jack in sottofondo tutto il giorno"], o_se("vendita", "Scegli Max", "Inizia gratis"), "Tutto di Pro, e in più:", "Il massimo dell'uso") + '''  </div>
   <div class="piani tre-p" data-vede="team" hidden>
 ''' + card("Team 5", M("49 €"), A("539 €", "44,92 €"), "Fino a 5 persone", True, [
@@ -501,14 +501,14 @@ p += sezione("Confronta", "Tutto, piano per piano.", "", None,
   + g("Creare") + r("Foto al giorno", "20", "100", "300", "1.000")
   + se("top", r("Foto top, col modello migliore", N, "Con l'uso del piano", "4,7 volte Plus", "9,4 volte Plus")) + r("Allegati al giorno", "20", "200", "500", "1.000")
   + r("Siti, app e giochi, con tre bozze", o_se("vendita", "A prezzo fisso", "Gratis per ora"), S, S, S) + r("Un sito sempre online", o_se("vendita", "A prezzo fisso", "Gratis per ora"), S, S, S)
-  + r("Audio lunghi fino a", "10 minuti", "1 ora", "1 ora", "1 ora") + r("Spazio per i tuoi file", "1 GB", "25 GB", "50 GB", "100 GB")
+  + r("Audio lunghi fino a", "10 minuti", "1 ora", "1 ora", "1 ora") + se("archivio", r("Spazio per i tuoi file", "1 GB", "25 GB", "50 GB", "100 GB")) + no("archivio", r("Peso di ogni file, fino a", "20 MB", "20 MB", "20 MB", "20 MB"))
   + g("Sul tuo computer") + r("Jack Code", N, S, S, S) + r("Usa il PC: Paint, schermo, mouse e tastiera", N, S, S, S)
   + r("Lavori in sottofondo", "1 alla volta", "3 insieme", "5 insieme", "8 insieme")
   + '</tbody></table></div>'
   '<p class="nota-fondo">Con Gratis arrivi a 50 messaggi al giorno: dopo i primi 20 continui, ma le risposte sono un po\' più semplici.</p>', id_="confronta")
 p += sezione("Domande", "Domande frequenti", "", None, '<div class="domande">'
-  '<details><summary>Devo mettere la carta per la prova?</summary><p>No. I 7 giorni di Plus partono da soli la prima volta che usi Jack e finiscono da soli: poi torni a Gratis, senza addebiti.</p></details>'
-  '<details><summary>Pro e Max hanno funzioni in più di Plus?</summary><p>Le funzioni sono le stesse, da Jack Code al tuo PC. Con Pro e Max puoi usarle molto di più ogni giorno, con più foto, più file e più spazio.</p></details>'
+  '<details><summary>Devo mettere la carta per la prova?</summary><p>No. I 7 giorni di Plus partono da soli la prima volta che usi Jack e finiscono da soli: poi torni a Gratis, senza addebiti.' + no("vendita", " <span>Durante la prova hai 50 messaggi al giorno, Jack Code compreso.</span>") + '</p></details>'
+  '<details><summary>Pro e Max hanno funzioni in più di Plus?</summary><p>Le funzioni sono le stesse, da Jack Code al tuo PC. Con Pro e Max puoi usarle molto di più ogni giorno, con più foto e più file.</p></details>'
   '<!--TOP--><details><summary>Cosa sono le foto top?</summary><p>Da Plus in su, le foto che chiedi a Jack le crea uno dei generatori di immagini migliori che ci sono. Non hanno un numero fisso: consumano l\'uso del tuo piano, quindi con Pro e Max ne fai molte di più. Quando l\'uso finisce, e con Gratis o durante la prova, le foto sono in qualità standard, sempre gratis.</p></details><!--/TOP-->'
   '<details><summary>Come funzionano i limiti d\'uso?</summary><p><span>Con Gratis fino a 50 messaggi al giorno. Plus e Pro hanno due limiti: uno di poche ore (6 con Plus, 4 con Pro), che si ricarica da solo, e uno della settimana, che riparte lunedì. Max ha solo quello della settimana.</span> <span>In Impostazioni › Piano vedi a che punto sei.</span>'
   + se("profondo", " <span>Un ragionamento profondo consuma più di una risposta normale.</span>") + '</p></details>'

@@ -172,7 +172,7 @@ tradotta("Ciao, sono Jack. Dimmi pure.", "chiamata")
 
 # ---------------------------------------------------------------- due frasi, due pezzi di testo
 ver('"Ecco qualche idea per cominciare. Oppure scrivigli quello che vuoi."]),' in conf and '+ "Ecco qualche idea per cominciare.' not in conf
-    and "[provaInCorso && `Ti abbiamo regalato Plus per ${giorniProva} giorni, Jack Code compreso: l'ultimo giorno scegli se restare su Plus o tornare a Gratis. `," in conf,
+    and "[provaInCorso && (account.vendita_aperta ? `Ti abbiamo regalato Plus per ${giorniProva} giorni, Jack Code compreso: l'ultimo giorno scegli se restare su Plus o tornare a Gratis. `" in conf and "poi torni a Gratis, senza pagare niente. `)," in conf,
     "benvenuto: la frase della prova e quella delle idee sono due pezzi di testo separati, non una frase unita")
 ver('sotto && h("p", { class: "conf-sotto" }, sotto)' in conf
     and "for (const f of figli.flat()) if (f !== null && f !== undefined && f !== false) el.append(f);" in conf,

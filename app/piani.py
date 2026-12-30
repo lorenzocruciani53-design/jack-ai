@@ -295,6 +295,19 @@ def _team_attivo(username: str, tid: str) -> bool:
     return bool(t and username in t.get("membri", {}) and team.attivo(t))
 
 
+def nella_prova(username: str) -> bool:
+    """Ha Plus solo perche' sta provando: non lo paga, non gliel'ha regalato nessuno e non gli arriva da un Team."""
+    if _piano_proprio(username) != PIANO_PROVA or PIANO_PROVA == _assegnati().get(username.lower()):
+        return False
+    try:
+        letti = preferenze.interni(username)
+    except Exception:  # noqa: BLE001 - database irraggiungibile: prudenti, come _piano_proprio
+        return True
+    if not _in_corso(letti.get("_prova")) or piano_abbonamento(letti.get("_abbonamento")) or piano_regalato(letti):
+        return False
+    return str((_profilo(username) or {}).get("piano") or "gratis").lower() == "gratis"
+
+
 def _piano_proprio(username: str) -> str:
     if not username:
         return "gratis"

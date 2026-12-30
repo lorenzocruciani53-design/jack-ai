@@ -209,6 +209,11 @@ async def giro() -> int:
         await posti.chiama()
     except Exception as exc:  # noqa: BLE001 - si riprova tra un'ora
         print(f"[posti] giro non riuscito: {exc!r}", file=sys.stderr)
+    try:
+        from . import avvisami  # Plus e' aperto: l'email a chi l'aveva chiesta
+        await avvisami.manda()
+    except Exception as exc:  # noqa: BLE001 - si riprova tra un'ora
+        print(f"[avvisami] giro non riuscito: {exc!r}", file=sys.stderr)
     return partite
 
 

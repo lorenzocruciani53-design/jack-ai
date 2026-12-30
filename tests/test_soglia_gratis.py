@@ -14,7 +14,8 @@ from datetime import datetime
 
 from fastapi.testclient import TestClient
 
-from app import ai_router, config, crediti, main, piani, preferenze, provider_ai, quote_ai, users
+from app import ai_router, config, crediti, main, pagamenti, piani, preferenze, provider_ai, quote_ai, users
+pagamenti.vendita_aperta = lambda: True  # le frasi con la proposta di Plus: senza vendita sono in test_uso_cerchietto.py
 
 ok = True
 def chk(n, c, extra=""):
@@ -78,14 +79,14 @@ chk("…e non ha il tetto del giorno", "giorno_rimasti" not in crediti.stato("pi
 # 3. Gli avvisi, una volta al giorno ------------------------------------------------------------------------------
 ADESSO[0] = datetime(2030, 3, 13, 9, 0, tzinfo=piani._fuso()).timestamp()
 manda("bea", 20)
-chk("fino a 20 nessun avviso", not [a for a in crediti.avvisi("bea") if a["testo"] == crediti.AVVISO_RISERVE])
+chk("fino a 20 nessun avviso", not [a for a in crediti.avvisi("bea") if a["testo"] == crediti.avviso_riserve()])
 manda("bea", 1)
 avvisi = crediti.avvisi("bea")
-chk("al 21° l'avviso c'e'", any(a["testo"] == crediti.AVVISO_RISERVE for a in avvisi), avvisi)
+chk("al 21° l'avviso c'e'", any(a["testo"] == crediti.avviso_riserve() for a in avvisi), avvisi)
 chk("…dice che si continua, piu' semplice, e propone Plus",
-    all(p in crediti.AVVISO_RISERVE for p in ("puoi continuare", "più semplici", "Plus")), crediti.AVVISO_RISERVE)
+    all(p in crediti.avviso_riserve() for p in ("puoi continuare", "più semplici", "Plus")), crediti.avviso_riserve())
 manda("bea", 1)
-chk("al 22° non si ripete", not [a for a in crediti.avvisi("bea") if a["testo"] == crediti.AVVISO_RISERVE])
+chk("al 22° non si ripete", not [a for a in crediti.avvisi("bea") if a["testo"] == crediti.avviso_riserve()])
 RESTANO = "Uso di oggi: {}%. Riparte a mezzanotte."
 manda("bea", 17)
 chk("al 39° ancora niente sulla fine", not crediti.avvisi("bea"), crediti.stato("bea").get("giorno_rimasti"))
@@ -97,7 +98,7 @@ manda("bea", 20)
 chk("finiti: niente «0 rimasti», lo dice gia' la risposta", not crediti.avvisi("bea") and crediti.stato("bea")["giorno_rimasti"] == 0)
 ADESSO[0] = datetime(2030, 3, 14, 9, 0, tzinfo=piani._fuso()).timestamp()
 manda("bea", 21)
-chk("il giorno dopo, oltre i 20, torna una volta", any(a["testo"] == crediti.AVVISO_RISERVE for a in crediti.avvisi("bea")))
+chk("il giorno dopo, oltre i 20, torna una volta", any(a["testo"] == crediti.avviso_riserve() for a in crediti.avvisi("bea")))
 chk("Impostazioni › Piano conosce la soglia", crediti.stato("bea").get("soglia_riserve") == 20)
 
 # 4. Le chiamate: dal 21° prima le riserve ------------------------------------------------------------------------
@@ -188,7 +189,7 @@ try:
     r2 = c.post("/api/chat", data={"message": "il ventunesimo"})
     chk("la chat risponde in tutti e due i casi", r1.status_code == 200 and r2.status_code == 200, (r1.text[:200], r2.text[:200]))
     chk("il 20° col modello principale, il 21° con le riserve", visti == [False, True], visti)
-    chk("…e sotto il 21° c'e' l'avviso", crediti.AVVISO_RISERVE in r2.text and crediti.AVVISO_RISERVE not in r1.text,
+    chk("…e sotto il 21° c'e' l'avviso", crediti.avviso_riserve() in r2.text and crediti.avviso_riserve() not in r1.text,
         r2.text[-400:])
 finally:
     ai_router.chat_completion = vera

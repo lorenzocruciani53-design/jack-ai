@@ -9,6 +9,8 @@ os.environ.update(SUPABASE_URL="", SUPABASE_KEY="", DATI_LOCALI="", SECRET_KEY="
                   OPENROUTER_API_KEY="", GROQ_API_KEY="", GEMINI_API_KEY="", GOOGLE_API_KEY="", NVIDIA_API_KEY="",
                   CLOUDFLARE_API_TOKEN="", CLOUDFLARE_ACCOUNT_ID="", ANTHROPIC_API_KEY="finta", CLAUDE_TETTO_MESE="1000")
 from app import ai_router, config, crediti, preferenze, provider_ai, provider_claude, riassunto_chat, storage, titolo_chat, users
+from app import pagamenti as _pagamenti
+_pagamenti.vendita_aperta = lambda: True  # qui si prova l'uso pieno di Plus: la prova prima che si venda e' in test_prova_stretta.py
 assert not config.SUPABASE_URL, "il test non deve mai usare il database vero"
 config.ANTHROPIC_API_KEY = "finta"
 config.OPENROUTER_API_KEY = ""

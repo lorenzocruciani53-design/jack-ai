@@ -11,7 +11,7 @@ from datetime import datetime, timedelta, timezone
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 
-from . import accesso_esterno, ai_router, auth, cambi, paesi, collegamento_pc, condivisioni, conferme, config, credito, crediti, diretta, dispositivi, email_limiti, email_sender, media, memoria, pagamenti, parole_sue, piani, preferenze, progetti_vivi, promemoria, protezione, push, segnalazioni, sono_io, storage, team, temporanee, team_pagamenti, uso_gratis, users
+from . import accesso_esterno, ai_router, auth, avvisami, cambi, paesi, collegamento_pc, condivisioni, conferme, config, credito, crediti, diretta, dispositivi, email_limiti, email_sender, media, memoria, pagamenti, parole_sue, piani, preferenze, progetti_vivi, promemoria, protezione, push, segnalazioni, sono_io, storage, team, temporanee, team_pagamenti, uso_gratis, users
 from .rotte_accesso import _ULTIMO_INVIO, _codice_email, _controlla_password, _cookie_nuovo, _manda_link_password, _resta_solo_questo
 from .web_comune import _corpo_json, _require_user
 
@@ -224,6 +224,9 @@ def api_whoami(request: Request):
         "amministratore": piani.amministratore(user, profilo),
         "prova": piani.prova(user),
         "giorni_prova": piani.GIORNI_PROVA,
+        "vendita_aperta": pagamenti.vendita_aperta(),  # Plus si puo' prendere davvero? Se no: «Avvisami quando apre Plus»
+        "avvisami_plus": avvisami.chiesto(interni),
+        "ragionamento_profondo": piani.ragionamento_profondo_attivo(),  # le carte dei piani lo promettono solo se c'e'
         "media": piani.uso_media(user),
         # Quanto si puo' allegare e quanto si e' usato (lo spazio solo se gia' contato: la pagina si apre subito).
         "allegati": piani.uso_allegati(user, media.archivio_attivo(), media.spazio_usato(user, solo_se_noto=True)),

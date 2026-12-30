@@ -754,6 +754,18 @@ NOTE |= {f: _LIMITI + e for f, e in {
 }.items()}
 
 
+_APRE = "Plus is the name of a paid plan that cannot be bought yet: «apre» means it goes on sale («when Plus launches»). Informal, friendly. "
+NOTE |= {f: _APRE + e for f, e in {
+    "Avvisami quando apre Plus": "Button, short: «Notify me when Plus launches».",
+    "Fatto: ti scriviamo quando apre Plus.": "«Done: we'll email you when Plus launches.»",
+    "Ti scriviamo quando apre Plus.": "«We'll email you when Plus launches.»",
+    "vogliono sapere quando apre Plus": "Under a number of people: «want to know when Plus launches».",
+    "(nella prova, 50 al giorno)": "After «up to 1,800 messages a week»: «(50 a day during the trial)».",
+    "Peso di ogni file, fino a": "Row title of the comparison table, the cells say «20 MB»: «File size, up to». «Peso» is the size in MB.",
+    "Fa più lavori in sottofondo insieme (5 con Pro, 8 con Max) e la sua squadra ha più mani (10 con Pro, 20 con Max).": "The subject is Jack, the assistant (he): «He runs more background jobs at once…».",
+}.items()}
+
+
 def lettere_estranee(codice: str, testo: str, originale: str) -> str:
     """Le lettere di un alfabeto che non c'entra con quella lingua: il modello a volte scrive il marathi in greco o infila
     una parola russa in una frase araba (22/12/2026: quasi 2.000 frasi). Una traduzione cosi' si rifa'."""
