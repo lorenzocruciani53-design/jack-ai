@@ -105,7 +105,7 @@ from . import sono_io  # chi e' entrato con la sola password da un dispositivo m
 from . import gesti_delicati, permessi_pc  # terminali, programmi da avviare e pulsanti che pagano: prima il si' dell'utente, o mai
 from . import dieta  # a ogni messaggio solo gli strumenti e le istruzioni che servono
 from . import parla_di_jack  # «non riesco a entrare in Jack» parla di lui, «Jack, come si toglie la ruggine?» lo chiama e basta
-from . import campi, scelta_ai  # che cosa vuole chi scrive, e qual e' l'AI migliore per quello
+from . import campi, da_scrivere, scelta_ai  # che cosa vuole chi scrive, e qual e' l'AI migliore per quello
 from . import elenco_visto  # che cosa c'e' alla riga 5 dell'elenco che Jack ha davanti
 from . import chat_indietro  # i messaggi vecchi di una chat: si scorre e si legge tutto in una chiamata sola
 from . import passi_pc  # piu' gesti sul PC in una chiamata sola
@@ -3688,6 +3688,8 @@ async def chat_completion(
         certi += vicinanza.anche_come_sta(chiesto)
     if vocale:
         certi += premesse.accanto(storte, False)   # «ricordami la visita il 31 aprile»: si dice anche a voce
+        if not (luogo_pc or progetto_codice or vicino) and _da_scrivere(chiesto, history):
+            certi += da_scrivere.A_VOCE
         prompt_sistema += PROMPT_VOCALE
         # La scorciatoia veloce non sa niente di Jack e non ha il registro delle azioni: le domande su Jack stesso e
         # «non l'hai fatto!» vanno per la strada normale (prima a voce inventava funzioni e si difendeva a parole). Per le
