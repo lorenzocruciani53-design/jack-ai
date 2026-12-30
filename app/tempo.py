@@ -763,7 +763,9 @@ def giorni_a_meta(messaggio: str, adesso: datetime) -> list[str]:
 
 
 _GIORNO_MESE_ANNO = re.compile(rf"(?<!\d)(?P<n>[12]?\d|3[01])(?P<fra>°? )(?P<mese>{'|'.join(MESI)}) (?P<anno>20\d\d)(?!\d)", re.I)
-_SI_VA = re.compile(r"\b(?:tren[oi]|aere[oi]|vol[oi]|volare|traghett[oi]|pullman|autobus|bus|bigliett[oi]|hotel|albergh?[oi]|b&b|dormire|nott[ei]|prenot\w+|viaggi\w*|part(?:o|ire|iamo|enza)|andare|vado|andiamo|meteo|previsioni|concert[oi]|partita|spettacol[oi]|mostr[ae]|event[oi]|ristorant\w+|cena|noleggi\w+)\b", re.I)
+_SI_VA = re.compile(r"\b(?:tren[oi]|aere[oi]|vol[oi]|volare|traghett[oi]|pullman|autobus|bus|bigliett[oi]|hotel|albergh?[oi]|b&b|dormire|nott[ei]|prenot\w+|viaggi\w*|part(?:o|ire|iamo|enza)|andare|vado|andiamo|meteo|previsioni|concert[oi]|partita|spettacol[oi]|mostr[ae]|event[oi]|ristorant\w+|cena|noleggi\w+|vacanz\w+)\b", re.I)
+# «La prima settimana di agosto», e la risposta: «chiedi un preventivo con date esatte (es. 3–10 agosto 2025)». Solo una data d'esempio o di prenotazione: «prezzi aggiornati al 10 agosto 2025» resta (30/12/2026).
+_DATA_DA_PRENOTARE = re.compile(r"(?:\bes\.|\besempio|\bdate(?: esatte| precise)?|\bcheck-?(?:in|out)|\bsettimana)[\s:(«\"]{0,4}(?:\d{1,2}\s?(?:[-–/]|al(?:l')?|e)\s?)?$|\bdal(?:l')?\s?\d{1,2}°?\s?al(?:l')?\s?$", re.I)
 _E_PASSATO = re.compile(r"\b(?:ho|abbiamo|ha|hanno|hai|sono|siamo|era|erano|ero|eravamo|fu|sei) (?:\w+ ){0,2}?(?:\w+(?:at|ut|it)|pres|fatt|pers|vist|mess|rimast|spes|cors|sces|lett|scritt|dett|chiest|rott|vint)[oaie]\b|\b(?:era|erano|fu|successo|accadde|scorso|scorsa|passato|nat[oaie]|mort[oaie])\b", re.I)
 
 
@@ -778,7 +780,8 @@ def anno_giusto(risposta: str, chiesto: str, adesso: datetime, lette: str = "") 
         riga = m.string[m.string.rfind("\n", 0, m.start()) + 1:(m.string + "\n").find("\n", m.end())].lower()
         if any(g[:-1] in riga for g in GIORNI):   # «il 12 gennaio 2026 è lunedì, e il lunedì è chiuso»: con l'anno giusto il resto non torna piu'
             return m[0]
-        if not re.search(rf"(?<!\d){n}°? {mese}(?! (?:del )?(?:19|20)\d\d)", suo) or m[0].lower() in lette or not oggi.year - 3 <= anno <= oggi.year:
+        suo_mese = re.search(rf"\b{mese}\b(?! (?:del )?(?:19|20)\d\d)", suo) and not re.search(rf"\d°? {mese}\b", suo) and _DATA_DA_PRENOTARE.search(m.string[max(0, m.start() - 40):m.start()])
+        if not (suo_mese or re.search(rf"(?<!\d){n}°? {mese}(?! (?:del )?(?:19|20)\d\d)", suo)) or m[0].lower() in lette or not oggi.year - 3 <= anno <= oggi.year:
             return m[0]
         try:
             quando = date(anno, MESI.index(mese) + 1, n)

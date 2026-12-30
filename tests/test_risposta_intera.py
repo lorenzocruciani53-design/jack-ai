@@ -108,6 +108,11 @@ for cerca, chiesto, dopo in (
         ("costo 2025 euro", "quanto costa", ""), ("popolazione Lecce 2023", "quanti abitanti ha Lecce", ""), ("prezzo 2024 posti stadio", "quanto costa un posto allo stadio", ""), ("miglior ristorante Lecce 2024", "qual era il miglior ristorante di Lecce l'anno scorso", ""), ("treni Lecce Bari 31 dicembre 2026 prezzo", "treni per Bari domani", "")):
     ver(GG.anno_giusto(cerca, chiesto, ORA.date()) == (dopo or cerca), f"«{cerca}» → «{dopo or 'resta'}»", GG.anno_giusto(cerca, chiesto, ORA.date()))
 
+print("== la data d'esempio è quella che viene")
+AGOSTO = "una casa vacanze a Gallipoli per la prima settimana di agosto per 4 persone quanto viene"
+ver(T.anno_giusto("Chiedi con date esatte (es. 3–10 agosto 2025).", AGOSTO, ORA) == "Chiedi con date esatte (es. 3–10 agosto 2027).", "«es. 3–10 agosto 2025» → 2027")
+ver(T.anno_giusto("Prezzi aggiornati al 10 agosto 2025.", AGOSTO, ORA).endswith("2025.") and T.anno_giusto("Tariffe valide dal 1 agosto 2025.", AGOSTO, ORA).endswith("2025.") and T.anno_giusto("es. 3 agosto 2025", "quanto costava una casa vacanze ad agosto 2025", ORA) == "es. 3 agosto 2025", "la data di una pagina, e l'anno detto da lui, restano")
+
 print("== «vuoi che apra questi link?»: li apre lui")
 PIGRA = "Sì, ci sono diverse offerte per camerieri a Lecce anche in questo periodo. I principali portali mostrano decine di annunci aggiornati, con contratti full-time, part-time e stagionali.\n\nVuoi che ti apra qualcuno di questi link per vedere i dettagli (orari, requisiti, come candidarsi)?"
 PIENA = "Ecco due annunci di oggi:\n- **Trattoria Verdolini**, centro storico: cameriere di sala, sera, 6 giorni su 7.\n- **Bar Fulvio**, viale Marche: part-time, mattina."
