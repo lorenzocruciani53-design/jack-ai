@@ -279,6 +279,16 @@ for frase, giorni, messo in (("trovami un hotel a Rimini per un weekend di giugn
     v = C.capisci(frase, OGGI)
     ver(v.giorni == giorni and v.settimana is messo and v.dove == "Rimini", f"«{frase}»", v)
 ver(C.capisci("un hotel a Rimini per l'ultimo weekend di giugno", OGGI).cosa == "hotel", "«per l'» non resta attaccato", C.capisci("un hotel a Rimini per l'ultimo weekend di giugno", OGGI).cosa)
+# ---- «un sabato di febbraio» (30/12/2026): era sabato prossimo, e il treno si cercava per il 2 gennaio
+for frase, atteso, messo in (("un treno da Bologna a Roma per un sabato di febbraio", (2027, 2, 13), True), ("un volo da Bari a Milano un venerdì di marzo", (2027, 3, 12), True), ("un treno da Lecce a Roma il secondo lunedì di marzo", (2027, 3, 8), False),
+                             ("un treno da Lecce a Roma il primo sabato di febbraio", (2027, 2, 6), False), ("un treno da Lecce a Roma l'ultimo venerdì di gennaio", (2027, 1, 29), False), ("a febbraio, di sabato, un treno da Bari a Roma", (2027, 2, 13), True),
+                             ("a marzo, il primo martedì, un volo da Bari a Milano", (2027, 3, 2), False), ("un sabato qualsiasi di marzo voglio andare da Bologna a Rimini in treno", (2027, 3, 13), True), ("un treno da Bari a Roma un sabato di dicembre", None, None),
+                             ("un treno da Bari a Roma per sabato", (2027, 1, 2), False), ("un treno da Bari a Roma sabato 13 febbraio", (2027, 2, 13), False), ("un treno da Bari a Roma il 14 febbraio", (2027, 2, 14), False), ("a train from Bari to Rome on a Saturday in February", (2027, 2, 13), True)):
+    v = C.capisci("trovami " + frase if not frase.startswith("a train") else "find me " + frase, OGGI)
+    ver((v.giorni == (giorno(*atteso),) and v.settimana is messo) if atteso else all(g >= OGGI for g in v.giorni), f"«{frase}» -> {atteso}", v)
+ver((v := C.capisci("una sala per 30 persone a Lecce a febbraio, un sabato sera", OGGI)).cosa == "sala" and v.ora == 18 and v.giorni == (giorno(2027, 2, 13),), "il mese e il giorno non restano fra le parole da cercare", v)
+ver("2027-02-13" in C.da_dove("trovami un hotel a Rimini un sabato di febbraio") and "l'ha messo l'app, 13/2/2027" in C.gia_filtrati("trovami un treno da Bologna a Roma per un sabato di febbraio"), "il giorno arriva nell'indirizzo, e l'AI sa che l'ha scelto l'app",
+    (C.da_dove("trovami un hotel a Rimini un sabato di febbraio"), C.gia_filtrati("trovami un treno da Bologna a Roma per un sabato di febbraio")[:300]))
 detta = C.gia_filtrati("trovami un hotel a Rimini per un weekend di giugno")
 ver("quale weekend l'ha messo l'app" in detta and "2 " not in detta[:0], "e lo si dice", detta)
 MARE = "trovami un weekend al mare a giugno per una famiglia con due bambini, massimo 300 euro, e dimmi le tre soluzioni migliori"
@@ -445,6 +455,97 @@ n = C.gia_filtrati("cuffie bluetooth sotto i 50 euro", None, C.da_dove("trovami 
 ver("fino a 50 €" in n and "I filtri li ha messi" in n and "non e' filtrato" not in n, "dove il filtro c'e' si dice che c'e'", n)
 ver("non e' filtrato" not in C.gia_filtrati("un treno da Bologna a Rimini per domani", None, "https://www.lefrecce.it/x"), "senza un prezzo non se ne parla")
 
+# ---- i viaggi, detti in tanti modi (30/12/2026): il giorno, da che ora, da dove, per dove, e a che ora deve gia' essere li'. Le stesse domande in sei giorni diversi: un modo di dirlo che si perde fa cadere le sue righe e non le altre.
+IERI = datetime.date(2026, 12, 30)   # mercoledi'
+QUANDO = (("domani", "2026-12-31", None), ("dopodomani", "2027-01-01", None), ("sabato", "2027-01-02", None), ("il 5 gennaio", "2027-01-05", None), ("venerdì mattina", "2027-01-01", 6), ("stasera", "2026-12-30", 18))
+DOVE = (("Bologna", "Firenze", 2), ("Napoli", "Roma", 3), ("Torino", "Milano", 2), ("Lecce", "Bari", 3))   # l'ultima: quante ore prima si parte, per arrivare in tempo
+
+
+def viaggio(frase, oggi=IERI):
+    """Quello che ha capito, e quello che c'e' scritto nell'indirizzo aperto."""
+    try:
+        v, url = C.capisci(frase, oggi), C.da_dove(frase, oggi)
+    except Exception as e:  # noqa: BLE001
+        return {"errore": repr(e)}
+    nell_url = dict(re.findall(r"(departureStation|arrivalStation|departureDate|returnDate|departureTime|noOfAdults)=([^&]*)", url))
+    return {"da": v.da, "a": v.dove, "giorni": tuple(g.isoformat() for g in v.giorni), "ora": v.ora, "entro": v.entro, "persone": v.persone, "massimo": v.massimo, "cosa": v.cosa, "url": url, "pagina": nell_url}
+
+
+def in_pagina(ha, da, a, giorno, ora, quanti=1):
+    """L'indirizzo dice le stesse cose: un giorno capito bene e scritto male vale zero."""
+    x, g = ha.get("pagina", {}), "-".join(reversed(giorno.split("-")))
+    return x.get("departureStation", "").startswith(da) and x.get("arrivalStation", "").startswith(a) and x.get("departureDate") == g and x.get("departureTime") == f"{6 if ora is None else ora:02d}" and x.get("noOfAdults") == str(quanti)
+
+
+TRENO = (   # come lo chiede, e se dice a che ora dev'essere li'
+    ("{g} devo essere a {b} alle 10, parto da {a}, che treno prendo e quanto costa?", 10), ("devo essere a {b} {g} alle 10, parto da {a}: che treno prendo?", 10), ("{g} vado a {b} da {a}, che treno prendo?", 0), ("{g} devo andare da {a} a {b}, che treni ci sono?", 0),
+    ("parto da {a} {g} per {b}, trovami un treno", 0), ("sono a {a} e {g} devo andare a {b}, che treno prendo?", 0), ("mi serve un treno {a} {b} per {g}", 0), ("{g} ho una visita a {b}, parto da {a}, trovami un treno che arrivi entro le 11", 11), ("vorrei andare a {b} {g} in treno partendo da {a}, quanto costa?", 0),
+    ("mio figlio {g} deve tornare da {a} a {b}, che treno prende?", 0), ("{g} parto da {a}, devo arrivare a {b} entro le 9, che treni ci sono?", 9), ("che treno devo prendere {g} da {a} per essere a {b} prima delle 10?", 10), ("ciao jack, {g} mia sorella va da {a} a {b}, mi trovi un treno?", 0),
+    ("abito a {a}, {g} devo andare a {b} in treno, quanto costa?", 0), ("ho un colloquio a {b} {g} alle 9, parto da {a}, che treno mi conviene?", 9), ("{g} voglio andare a {b}. parto da {a}. trovami il treno più economico", 0), ("da {a} a {b} {g} in treno", 0), ("orari dei treni da {a} a {b} {g}", 0),
+    ("quanto costa il treno da {a} a {b} {g}?", 0), ("{g} prendo il treno da {a} per {b}, a che ora parte il primo?", 0))
+for come, arriva in TRENO:
+    for i, (g, data, parte) in enumerate(QUANDO):
+        a, b, prima = DOVE[i % 4]
+        ha = viaggio(come.format(g=g, a=a, b=b))
+        entro = arriva and (arriva + 12 * (g == "stasera"), 0) or None   # «stasera… entro le 9» sono le 21
+        ora = entro[0] - prima if entro else parte
+        ver((ha.get("da"), ha.get("a"), ha.get("giorni"), ha.get("entro")) == (a, b, (data,), entro) and in_pagina(ha, a, b, data, ha["ora"]), come.format(g=g, a=a, b=b), ha)
+        ver(ha.get("ora") == ora or entro and g == "stasera" and 18 <= (ha.get("ora") or 0) < entro[0], f"da che ora si parte: {come.format(g=g, a=a, b=b)}", (ha.get("ora"), ora))
+for i, (g, data, parte) in enumerate(QUANDO):
+    a, b, _ = DOVE[i % 4]
+    ha = viaggio(f"siamo in tre, {g} da {a} a {b} in treno quanto spendiamo?")
+    ver(ha.get("persone") == 3 and in_pagina(ha, a, b, data, parte, 3), f"in tre, {g}", ha)
+    ha = viaggio(f"andata {g} e ritorno il 7 gennaio, treno {a} {b}")
+    ver(ha.get("giorni") == (data, "2027-01-07") and in_pagina(ha, a, b, data, parte) and ha["pagina"].get("returnDate") == "07-01-2027", f"andata {g}, ritorno il 7 gennaio", ha)
+    ha = viaggio(f"{g} volo da {a} a {b}, sotto i 100 euro")
+    ver((ha.get("da"), ha.get("a"), ha.get("giorni"), ha.get("massimo")) == (a, b, (data,), 100) and "google.com/travel/flights/search?tfs=" in ha["url"] and data.encode() in scritto(ha["url"]), f"un volo, {g}", ha)
+    ha = viaggio(f"autobus da {a} a {b} {g}")
+    ver((ha.get("da"), ha.get("a"), ha.get("giorni"), ha.get("url")) == (a, b, (data,), ""), f"un autobus, {g}: si sa dove va, ma non c'e' un sito solo", ha)
+for frase, giorni, ora, da, a, entro in (
+    # da dove sta, col giorno detto in due parole (la partenza restava fuori)
+    ("sono a Bologna e venerdì mattina devo andare a Firenze, che treno prendo?", "2027-01-01", 6, "Bologna", "Firenze", None), ("sono a Napoli e sabato sera devo essere a Roma, che treno prendo?", "2027-01-02", 18, "Napoli", "Roma", None), ("siamo a Torino e domani pomeriggio dobbiamo andare a Milano, che treni ci sono?", "2026-12-31", 13, "Torino", "Milano", None),
+    ("mi trovo a Verona e lunedì mattina ho un colloquio a Milano alle 9, che treno prendo?", "2027-01-04", 6, "Verona", "Milano", (9, 0)), ("sono in vacanza a Rimini e domenica sera devo tornare a Bologna, che treno prendo?", "2027-01-03", 18, "Rimini", "Bologna", None), ("domani ho un esame a Bologna alle 9, abito a Modena, che treno prendo?", "2026-12-31", 7, "Modena", "Bologna", (9, 0)),
+    # l'ora in cui dev'essere li', di sera, a parole, con la mezza
+    ("domani sera devo essere a Napoli per cena alle 8, parto da Roma, che treno prendo?", "2026-12-31", 17, "Roma", "Napoli", (20, 0)), ("domani sera devo essere a Roma alle 8, parto da Milano, che treno prendo?", "2026-12-31", 15, "Milano", "Roma", (20, 0)), ("domani pomeriggio devo essere a Napoli alle 6, parto da Roma, che treno prendo?", "2026-12-31", 13, "Roma", "Napoli", (18, 0)),
+    ("domani sera ho un concerto a Milano alle 9, parto da Bologna, che treno prendo?", "2026-12-31", 18, "Bologna", "Milano", (21, 0)), ("domani devo essere a Napoli per le 8 e mezza di sera, parto da Roma, che treno prendo?", "2026-12-31", 17, "Roma", "Napoli", (20, 30)), ("ho una visita a Bologna giovedì alle 11 e mezza, parto da Ferrara: che treno mi conviene?", "2026-12-31", 9, "Ferrara", "Bologna", (11, 30)),
+    ("devo essere a Firenze domani alle dieci, parto da Bologna, che treno prendo?", "2026-12-31", 8, "Bologna", "Firenze", (10, 0)), ("devo essere a Firenze domani alle nove e mezza, parto da Bologna, che treno prendo?", "2026-12-31", 7, "Bologna", "Firenze", (9, 30)), ("devo essere a Roma domani per mezzogiorno, parto da Napoli, che treno prendo?", "2026-12-31", 9, "Napoli", "Roma", (12, 0)),
+    ("devo arrivare a Roma per le 18, parto da Napoli domani, che treno prendo?", "2026-12-31", 15, "Napoli", "Roma", (18, 0)), ("mia madre domani deve essere a Roma alle 10, parte da Napoli, che treno prende?", "2026-12-31", 7, "Napoli", "Roma", (10, 0)), ("che treno prendo da Pisa a Firenze domani per essere lì alle 9?", "2026-12-31", 7, "Pisa", "Firenze", (9, 0)),
+    # quell'ora e' della partenza, o di un'altra cosa
+    ("parto dopo le 7, domani devo essere a Roma alle 10, vengo da Napoli: che treno prendo?", "2026-12-31", 7, "Napoli", "Roma", (10, 0)), ("domani parto nel pomeriggio da Milano e devo essere a Roma alle 20, che treno prendo?", "2026-12-31", 13, "Milano", "Roma", (20, 0)), ("domani devo essere a Roma alle 9 e la sera torno a Napoli, che treno prendo da Napoli?", "2026-12-31", 6, "Napoli", "Roma", (9, 0)),
+    ("domani parto da Bologna alle 8 per Firenze, quanto costa il treno?", "2026-12-31", 8, "Bologna", "Firenze", None), ("trovami un treno da Pisa a Firenze domani dopo le 18", "2026-12-31", 18, "Pisa", "Firenze", None), ("trovami un treno da Bari a Lecce per domani verso le 7 di sera", "2026-12-31", 19, "Bari", "Lecce", None), ("trovami un treno da Bari a Lecce sabato alle 14:30", "2027-01-02", 14, "Bari", "Lecce", None),
+    # parte il giorno prima: conta quando parte
+    ("domani devo essere a Roma alle 8, parto da Napoli stasera, che treno prendo?", "2026-12-30", 18, "Napoli", "Roma", None), ("stasera parto da Napoli, domani devo essere a Roma entro le 9, che treni ci sono?", "2026-12-30", 18, "Napoli", "Roma", None), ("il 5 gennaio devo essere a Roma alle 8, parto il 4 gennaio da Napoli, che treno prendo?", "2027-01-04", None, "Napoli", "Roma", None),
+    # andata e ritorno: l'ora e' quella dell'andata
+    ("stasera vado a Roma da Napoli in treno e torno il 5 gennaio, quanto costa?", "2026-12-30 2027-01-05", 18, "Napoli", "Roma", None), ("domani sera vado a Roma da Napoli in treno, torno domenica mattina", "2026-12-31 2027-01-03", 18, "Napoli", "Roma", None), ("andata oggi e ritorno domani, treno Napoli Roma", "2026-12-30 2026-12-31", None, "Napoli", "Roma", None),
+    ("domani vado a Roma da Napoli in treno e torno il 5, quanto costa?", "2026-12-31 2027-01-05", None, "Napoli", "Roma", None), ("find me a train from Milan to Rome tomorrow morning", "2026-12-31", 6, "Milan", "Rome", None),
+):
+    ha = viaggio(frase)
+    ver((ha.get("giorni"), ha.get("ora"), ha.get("da"), ha.get("a"), ha.get("entro")) == (tuple(giorni.split()), ora, da, a, entro) and "lefrecce.it" in ha["url"], frase, ha)
+for frase, che in (("ieri sono tornato da Milano, trovami un treno per Roma domani", "Milano era ieri"), ("sono a Milano, trovami un hotel a Roma per sabato", "un hotel non parte da Milano"), ("sono a Milano, trovami un ristorante a Roma per domani", "un ristorante nemmeno"),
+                   ("oggi ho visto che torni il 7 gennaio, trovami un treno da Napoli a Roma per il 7 gennaio", "«torni» non e' il suo ritorno")):
+    ha = viaggio(frase)
+    ver(ha.get("da") in ("", "Napoli") and len(ha.get("giorni", ())) == 1, f"{che}: {frase}", ha)
+# «devo essere a Firenze alle 10»: chi risponde deve sapere che conta l'arrivo, e di sera sono le 20
+for frase, detta in (("domani devo essere a Firenze alle 10, parto da Bologna, che treno prendo?", "Deve essere a Firenze per le 10:00"), ("devo essere a Roma domani alle 9 e mezza, parto da Napoli, che treno prendo?", "Deve essere a Roma per le 9:30"), ("domani sera devo essere a Napoli per cena alle 8, parto da Roma, che treno prendo?", "Deve essere a Napoli per le 20:00"),
+                     ("trovami un treno da Bologna a Firenze per domani alle 10", ""), ("trovami un treno da Bologna a Firenze per domani", ""), ("trovami un hotel a Roma per sabato", ""), ("trovami un volo da Bologna a Parigi che arrivi entro le 18 di sabato", "Deve essere a Parigi per le 18:00")):
+    n = C.gia_filtrati(frase)
+    ver(detta in n and "contano solo quelli che arrivano prima" in n if detta else "Deve essere a" not in n, f"nella nota: {detta or 'niente ora di arrivo'}, {frase[:50]}", n)
+
+# ---- «che X mi consigli?», e il limite detto dopo il punto interrogativo: restava solo quello (30/12/2026)
+for frase, cosa, minimo, massimo, pezzo in (
+    ("mi fa male la schiena, che materasso mi consigli? massimo 400 euro", "materasso", 0, 400, "amazon.it/s?k=materasso&rh=p_36%3A-40000"), ("che televisore mi consigli? massimo 500 euro", "televisore", 0, 500, "query=televisore"), ("quale lavatrice mi consigli? budget 400 euro", "lavatrice", 0, 400, "query=lavatrice"),
+    ("che regalo mi consigli per mio padre? massimo 40 euro", "regalo per mio padre", 0, 40, "k=regalo+per+mio+padre&rh=p_36%3A-4000"), ("che cuffie mi consigli per correre sotto i 50 euro?", "cuffie per correre", 0, 50, "k=cuffie+per+correre&rh=p_36%3A-5000"), ("che telefono mi consigli? vorrei spendere 300 euro", "telefono", 0, 300, "k=telefono&rh=p_36%3A-30000"),
+    ("che bici mi consigli? tra 200 e 300 euro", "bici", 200, 300, "k=bici&rh=p_36%3A20000-30000"), ("che scarpe mi consigli per correre? ho 80 euro", "scarpe per correre", 0, 80, "k=scarpe+per+correre&rh=p_36%3A-8000"), ("ho 65 anni, che telefono mi consigli? Al massimo 200 €.", "telefono", 0, 200, "k=telefono&rh=p_36%3A-20000"),
+    ("che ristorante mi consigli a Lecce? massimo 30 euro a testa", "ristorante", 0, 30, ""), ("che film mi consigli?", None, 0, 0, ""), ("quanto costa il treno? massimo 40 euro", "treno", 0, 40, "")):
+    v, url = C.capisci(frase, IERI), C.da_dove(frase, IERI)
+    ver((cosa is None or v.cosa == cosa) and (v.minimo, v.massimo) == (minimo, massimo) and (pezzo in url if pezzo else not url), frase, (v.cosa, v.minimo, v.massimo, url))
+ver(not re.search(r"(?i)schiena|male|anni|padre", C.da_dove("mi fa male la schiena, che materasso mi consigli? massimo 400 euro", IERI)), "la schiena in un negozio non si scrive")
+P_MATERASSO, R_MATERASSO = "mi fa male la schiena, che materasso mi consigli? massimo 400 euro", "1. Che misura cerchi (singolo, piazza e mezza, matrimoniale)?\n\nSe vuoi, cerco modelli concreti online dentro i 400 euro."
+for x, vuole in (("matrimoniale, fai tu", "k=materasso+matrimoniale&rh=p_36%3A-40000"), ("matrimoniale", "k=materasso+matrimoniale&rh=p_36%3A-40000"), ("sì cercali", "k=materasso&rh=p_36%3A-40000"), ("fai tu", "k=materasso&rh=p_36%3A-40000"), ("dormo di fianco, matrimoniale", "k=materasso+matrimoniale&rh=p_36%3A-40000"), ("da 160", "k=materasso+da+160&rh=p_36%3A-40000")):
+    ver(vuole in dopo(x, P_MATERASSO, R_MATERASSO)[1], f"«{x}» dopo il consiglio: il materasso, e i 400 euro di prima", dopo(x, P_MATERASSO, R_MATERASSO))
+for x in ("grazie, ci penso", "e che cuscino?", "ho mal di schiena da un mese", "no"):
+    ver("schiena" not in dopo(x, P_MATERASSO, R_MATERASSO)[1], f"«{x}»: la schiena resta fuori", dopo(x, P_MATERASSO, R_MATERASSO))
+
 # ---- racconta, chiede un parere o vuole un testo: non si apre niente (28/12/2026)
 for f in ("ho comprato una bici usata da un privato e il cambio è rotto, posso chiedere i soldi indietro?", "Conviene comprare o affittare casa a Pescara?", "Meglio comprare o affittare casa a Bologna se penso di restarci 6 anni?",
           "cerco casa in affitto a Borgoalto, scrivi un annuncio", "Quanti acquisti sotto i 50 euro ho fatto?", "Dammi 5 idee regalo per mia madre che compie 60 anni, budget 50 euro", "Cappotto nero, usato due volte. Prezzo 35 euro.",
@@ -468,6 +569,58 @@ for f, url in (("trova un tavolo da giardino usato in Emilia Romagna", "https://
 ver(not C.da_dove("trovami un idraulico a Pescara sotto i 50 euro", OGGI) and not C.da_dove("quanto costa Netflix al mese", OGGI), "un mestiere, o un abbonamento: qui non si apre un negozio")
 import app.guida_strade as strade  # noqa: E402
 ver(strade.viaggio("un treno per Rimini sabato e un tavolo da Gino") == ("", "Rimini") and strade.viaggio("un treno da Milano a Bari per lunedì") == ("Milano", "Bari") and strade.viaggio("il treno Milano-Roma") == ("Milano", "Roma"), "«un tavolo da Gino» non e' da dove si parte", strade.viaggio("un treno per Rimini sabato e un tavolo da Gino"))
+
+# ======== quando si cerca da soli, e quando no (30/12/2026)
+# «La pizza costa 8 euro e siamo in 7, quanto spendiamo?» → «56 €», «parto alle 8 e ci metto 4 ore» → «alle 12:00»: i numeri li ha detti lui, e la risposta giusta tornava indietro per cercarla sul web.
+CONTI = """La pizza costa 8 euro e siamo in 7, quanto spendiamo?
+quanto spendo se la pizza costa 8 euro e siamo in 7?
+la pizza costa 8 euro e siamo in sette, quanto spendiamo?
+la palestra costa 35 al mese, quanto spendo in un anno?
+il totale è 87 euro e siamo in 3, quanto metto?
+il divano costa 800 euro, me lo scontano del 15, quanto lo pago?
+se vendo la bici a 120 e l'ho pagata 200, quanto ci perdo?
+la benzina costa 1,80 e faccio 40 litri, quanto pago?
+la macchina fa 15 km con un litro e la benzina costa 1,80, quanto spendo per 300 km?
+vendo 40 uova a 30 centesimi l'una, quanto incasso?
+prendo 9 euro l'ora e lavoro 6 ore al giorno, quanto guadagno in una settimana?
+la stanza costa 80 euro a notte, quanto pago per 3 notti?
+se parto da Lecce alle 8 e ci metto 4 ore a che ora arrivo?
+il mio treno parte alle 9:12 e dura 5 ore e 40, a che ora arrivo?
+il film comincia alle 20:15 e dura 2 ore e 10, a che ora finisce?
+devo essere a Bari alle 10 e ci metto 2 ore, a che ora devo partire?
+la torta cuoce 50 minuti e la inforno alle 18:30, quando è pronta?
+ho 15 giorni di ferie dal 10 agosto, quando rientro?
+il contratto dura 6 mesi dal 1 febbraio, quando finisce?
+ho 3 mesi di preavviso, se mi licenzio il 7 gennaio quando finisco?
+la garanzia dura 2 anni, ho comprato la tv il 3 marzo 2025, quando scade?""".split("\n")
+PREZZI = """quanto costa la PlayStation 5?
+quanto costa un iPhone da 256 giga in 24 rate?
+quanto pago di bollo per una macchina da 100 kW?
+quanto spendo per andare da Bari a Roma in auto?
+un hotel a Roma per 2 notti sotto i 100 euro, quanto spendo in tutto?
+ho 200 euro, quanto pago di treno per 2 persone da Bari a Milano?
+ho pagato 45 euro la cena a Lecce, quanto costa in media?
+la benzina costa 1,80, quanto spendo da Lecce a Milano?
+la PlayStation 5 costa 549 euro, quanto costa usata?
+siamo in 4 e il biglietto costa 25 euro, quanto spendiamo di treno?
+guadagno 1.600 euro al mese, quanto pago di tasse?
+ho preso una multa di 42 euro, in 5 giorni quanto pago?
+vendo la casa a 200.000 euro, quanto pago di notaio?
+parto alle 8 da Lecce col treno, a che ora arrivo a Roma?
+il concerto dura 2 ore, a che ora inizia?
+ho 2 ore libere dalle 10, quando apre il museo?
+il bando scade il 31 gennaio, quando esce la graduatoria?
+quando mi arriva la naspi se mi licenzio il 7 gennaio con 3 mesi di preavviso?
+sono in ferie 15 giorni dal 10 agosto, quando finiscono i saldi?
+a che ora parte il treno delle 8 per Roma?
+arrivo a Roma alle 10 e resto 3 giorni, quanto costa un hotel?
+quando gioca il Lecce?""".split("\n")
+for atteso, frasi in ((True, CONTI), (False, PREZZI)):
+    for f in frasi:
+        for detta in (f, f.upper(), f.rstrip("?").replace(",", "")):   # a voce: niente virgole e niente punto interrogativo
+            if detta.count(",") == f.count(",") or not re.search(r"\d,\d", f):   # «1,80» senza la virgola e' un altro numero
+                ver(C.e_un_conto(detta) == atteso, f"{'e un conto sui suoi numeri' if atteso else 'questo invece si cerca'}: {detta}")
+# ======== fin qui
 
 print(f"{bene}/{bene + male}")
 sys.exit(1 if male else 0)

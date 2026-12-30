@@ -129,6 +129,9 @@ def cosa_cercare(domanda, adesso: datetime | None = None) -> str:
     piatto = _piatto(domanda)
     if not _TEMA.search(piatto) or not _CHIEDE.search(piatto) or _ALTRO.search(piatto) or len(_SOLDI.findall(piatto)) >= 2:
         return ""   # con due o piu' importi e' un conto, e i numeri ci sono gia'
+    from . import cerca_bene   # qui: si appoggia a mezzo programma
+    if cerca_bene.e_un_conto(domanda):   # «ho 15 giorni di ferie dal 10 agosto, quando rientro?»: si conta, e la regola non serve (30/12/2026)
+        return ""
     durate = {m.start(): m[0] for m in _DURATA.finditer(piatto)}
     fuori, viste = [], set()
     for m in sorted([*_ESCE.finditer(piatto), *_DURATA.finditer(piatto)], key=lambda m: (m.start(), -m.end())):

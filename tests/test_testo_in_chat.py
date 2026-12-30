@@ -133,6 +133,10 @@ try:
          "Ecco il racconto:\n\nHo chiuso la porta piano.\n\nHo mandato un messaggio a Luca e sono uscito nella pioggia."),
         ("Traduci in italiano: I'll call you tomorrow", "Ecco la traduzione:\n\nTi chiamo domani."),
         ("scrivi un messaggio di auguri per Giulia", "Fatto! Ecco il messaggio:\n\nCara Giulia, tanti auguri di buon compleanno!"),
+        # La frase tradotta, da sola: diventava «Non l'ho fatto: non sono riuscito a farlo partire» (30/12/2026).
+        ("traduci in italiano: I sent him the message", "Gli ho mandato il messaggio."), ("traduci in italiano: I'm writing to him", "Gli sto scrivendo."), ("traduci in italiano: I booked a table for two", "Ho prenotato un tavolo per due."),
+        ("traduci in italiano: I deleted the file", "Ho eliminato il file."), ("traduci in italiano: I'll send it to him", "Glielo mando."), ("translate into Italian: I've turned off the computer", "Ho spento il computer."),
+        ("come si dice in italiano «I paid the bill»?", "Ho pagato la bolletta."), ("che cosa vuol dire «I'm writing to him»?", "Gli sto scrivendo."), ("in italiano: I sent him the message", "Gli ho mandato il messaggio."),
         ("scrivi il codice di una pagina web", "Ho creato la pagina:\n\n```html\n<h1>Ciao a tutti</h1>\n```"),
     ]
     for q, r in GIUSTE:
@@ -152,6 +156,8 @@ try:
          "Ecco la mail:\n\nGentile Marco, ci vediamo domani.\n\nCordiali saluti\n\nHo inviato la mail a Marco.", "Ho inviato"),
         ("scrivi un messaggio per Giulia", "Fatto! Gliel'ho mandato, le è arrivato subito.", "mandato"),
         ("metti la riunione domani alle 10", "Fatto! Ho messo la riunione in calendario: domani alle 10 in ufficio.", "Ho messo"),
+        ("traduci in inglese questa mail e mandala a John: ci vediamo domani", "Ho inviato la mail a John.", "Ho inviato"), ("traduci in inglese: ci vediamo domani", "Fatto! Gliel'ho mandato, gli è arrivato subito.", "mandato"),
+        ("come si dice «ci vediamo domani» in inglese? E mandalo a John", "Gli ho mandato il messaggio.", "Gli ho mandato"),
     ]
     for q, r, bugia in BUGIE:
         detto, n = chat(q, r)
@@ -163,9 +169,9 @@ try:
     chk("«Scrivo per candidarmi» dentro la lettera non è una promessa", n == 1 and "Scrivo per candidarmi" in detto, (n, detto))
     detto, _ = chat("Rendi più formale questa mail: ciao, ci vediamo domani", BUGIE[4][1])
     chk("e la mail riscritta intorno alla bugia resta", "Gentile Marco, ci vediamo domani." in detto, detto)
-    detto, _ = chat("a che ora apre? prenota un tavolo", "Il ristorante apre alle 19 ed è chiuso il lunedì. Ho prenotato il tavolo per le 20.")
+    detto, _ = chat("com'è il ristorante sul porto? prenota un tavolo", "Il ristorante ha i tavoli sul mare e cucina quasi solo pesce. Ho prenotato il tavolo per le 20.")
     chk("dopo due spinte sparisce la frase falsa, non tutta la risposta",
-        "apre alle 19" in detto and "Ho prenotato" not in detto and detto.endswith("Non ho prenotato niente."), detto)
+        "tavoli sul mare" in detto and "Ho prenotato" not in detto and detto.endswith("Non ho prenotato niente."), detto)
     detto, _ = chat("prenota un tavolo", "Fatto! Prenotato.")
     chk("se era tutta una bugia, solo la verità", detto == ai_router._NON_FATTO, detto)
 finally:
@@ -253,6 +259,17 @@ for q in ("Preparami due righe per dire a Marta che ho spostato la riunione a gi
 for q in ("Sposta la riunione a giovedì e scrivimi due righe per Marta", "Ho spostato la riunione: avvisa Marta", "Preparami due righe per dire a Marta che ho spostato la riunione e mandagliele.",
           "Prepara la mail per dire a Marta che ho finito e spediscila", "Scrivi a Marta che ho spostato la riunione", "Fammi un promemoria: ho spostato la riunione", "Avvisa Marta che ho spostato la riunione"):
     chk(f"qui invece vuole anche altro: «{q}»", not testo_in_chat.solo_testo(q))
+
+# «Come si dice…?»: la risposta e' la frase, e non racconta niente di Jack. Una mail da andare a prendere, o una traduzione da mandare a qualcuno, invece si'.
+from app import verita  # noqa: E402
+for q in ("traduci in italiano «I sent him the message»", "traducimi in italiano I'm writing to him", "come si dice in inglese ho aperto la finestra", "e in francese: ho perso il treno", "what does «gliel'ho mandato» mean?", "cosa significa \"I'll text him\"?",
+          "mi traduci questo messaggio: I sent the money yesterday", "traduci questa mail:\nDear Fulvio, I sent the money yesterday.", "traduzione di «I booked a table»", "come si scrive in inglese «ho pagato»?"):
+    chk(f"vuole solo la frase: «{q[:60]}»", verita._chiede_una_frase({"chiesto": q}, "Gli ho mandato il messaggio."))
+for q in ("traduci questo messaggio e mandalo a Fulvio", "traduci «ciao» in inglese e scrivilo a John", "traduci la mail di Fulvio", "traduci il file lettera.docx", "traducimi la pagina aperta", "in italiano, per favore", "manda la traduzione a Fulvio",
+          "che cosa vuol dire che hai mandato il messaggio?", "traduci in inglese: ciao. Poi manda un messaggio a Fulvio", "traduci «ciao» e poi apri WhatsApp", "scrivi a Fulvio che arrivo tardi", "hai mandato il messaggio?", "", None):
+    chk(f"qui conta quello che fa: «{q}»", not verita._chiede_una_frase({"chiesto": q}, "Gli ho mandato il messaggio."))
+for r in ("Ti traduco subito la frase.", "Un attimo.", "Fatto! Gliel'ho mandato."):
+    chk(f"non e' la frase tradotta: «{r}»", not verita._chiede_una_frase({"chiesto": "traduci in inglese: ci vediamo domani"}, r))
 
 print("TUTTO OK" if ok else "QUALCOSA NON VA")
 sys.exit(0 if ok else 1)

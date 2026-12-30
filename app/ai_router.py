@@ -19,7 +19,7 @@ import time
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 
-from urllib.parse import urlparse
+from urllib.parse import unquote_plus, urlparse
 
 import httpx
 
@@ -42,8 +42,19 @@ from . import fino_ai_risultati  # ha scritto nella casella giusta: la voce dell
 from . import cerca_bene  # «una bici usata a Milano sotto i 200 euro»: i risultati gia' filtrati, e nella casella solo «bici»
 from . import dove_eravamo  # «sì» dopo «vuoi che lo installi?»: quello che Jack ha appena fatto sul PC, e il file scaricato
 from . import orari_letti  # «Dune: 14:10, 16:30», e quegli orari non li aveva letti nessuno
+from . import programma_film  # «Bentornati al Sud alle 21:20», e quell'ora era di un altro film: titoli, orari e prezzi li mette insieme il codice
+from . import prezzi_letti  # «si parte da 19 €», e nei risultati c'era scritto 27
 from . import classi_lette  # «classe E», e nella pagina la classe non c'era
+from . import sito_ufficiale  # «il prezzo lo trovi sul sito»: ci va Jack, col suo browser
+from . import cerco_ancora  # «i prezzi li trovi su TicketOne»: le ricerche che mancano le fa l'app, tutte insieme
+from . import pagina_del_dato  # «c'è una pagina Orari. Procedo?»: quella pagina la apre l'app, e la risposta si legge li' dentro
+from . import come_lo_voleva  # «per un bambino di 5 anni», «massimo 30 euro», «che arrivi entro tre giorni»: la risposta davanti a quello che ha chiesto
+from . import basta_cosi, solo_stasera  # la risposta bastava gia'; «che film danno stasera?» dalle 18 in poi
+from . import in_che_citta  # «in quale citta'?»: la sa solo lui, e Jack non la sceglie
+from . import solo_la_cosa  # «ho il diabete, trovami delle scarpe comode»: a un sito e a un motore di ricerca va la cosa, e basta
+from . import voci_che_mostrano  # «Accetto i termini», «Attiva la prova gratuita»: impegnano l'utente, e prima glielo si domanda
 from . import cerco_ora  # «Cerco ora.», e la risposta finiva li'
+from . import mai_cercato  # «Ho cercato: 19 €», e non aveva cercato niente
 from . import chiamate_scritte  # «funzione: pc_browser_apri / parametri: …», scritto nella risposta invece di farlo
 from . import giorno_giusto  # «domani, lunedì 29 dicembre» era un martedì, e gli orari erano quelli del lunedì
 from . import lo_fa_jack  # «premi tu Domani», «cercalo su Google», «vuoi che lo apra io?»: quello che puo' fare Jack lo fa Jack
@@ -226,6 +237,7 @@ from . import premesse  # il 31 giugno, le nozze d'argento dopo 50 anni, l'annun
 from . import subito  # ora, date, conversioni, cambio, tempo, promemoria precisi: risponde il programma, senza AI
 from . import cielo  # le previsioni del tempo chieste prima dell'AI, che se no le inventa
 from . import patti  # «in due frasi», «senza scrivere mi dispiace»: quello che ha chiesto e l'AI si dimentica
+from . import per_intero  # i risultati vecchi accorciati per l'AI: i controlli guardano il testo intero
 from . import testo_interno  # strumenti chiamati nel testo e ragionamenti a voce alta: mai sotto gli occhi dell'utente
 
 # I pezzi grandi stanno in file loro (22/12/2026): qui si importano, cosi' chi usa ai_router.X li trova come prima.
@@ -262,7 +274,7 @@ from .verita import (  # noqa: F401
     _FATTO_A_VUOTO, _FATTO_FUORI, _FATTO_IN_PARTE, _FATTO_PC, _FATTO_SU, _FA_DI_TUTTO, _FILE_NOMINATO, _GIA_FATTO,
     _GUARDA_ADESSO, _GUARDA_ADESSO_ANCORA, _GUARDA_DOVE, _HA_MANDATO, _INVIATO, _IN_LAVORO, _IO_HO, _IO_INVIATO,
     _LA_SVEGLIA, _MAIL, _MANO, _MESSAGGI, _NON_C_ERA_ANCORA, _NON_C_E_NIENTE, _NON_FATTO, _NON_FA_VEDERE,
-    _NON_HAI_MANDATO, _NON_HO_GUARDATO, _NON_L_HAI_FATTO, _NON_L_HAI_LETTO, _NON_MANDATO, _NON_RISULTA, _NOTA_ONESTA,
+    _NON_HAI_MANDATO, _NON_HO_GUARDATO, _NON_L_HAI_LETTO, _NON_MANDATO, _NON_RISULTA, _NOTA_ONESTA,
     _NOTA_PROMESSA, _NOTA_TOLTA, _OFFERTA, _OFFRE_DI_FARE, _OGGETTI_AZIONI, _ORA, _PAGAMENTI, _PEZZI, _PRIMA_NEGA,
     _PROMEMORIA, _PROMESSA_CORTA, _PROMESSA_DOPO, _PROMESSA_SENZA_FARE, _PROMETTE, _PROMETTE_DOPO, _PUO_MANDARE,
     _QUALCOSA, _QUANDO_DOPO, _QUELLO_CHE_HA_SCRITTO, _SALVO, _SCRITTO_NON_MANDATO, _SE_NON_PUOI, _SE_O_QUANDO,
@@ -271,7 +283,7 @@ from .verita import (  # noqa: F401
     _chiamata_rotta, _chiedeva_se_mandato, _chieste_del_pc, _comando_ignorato, _coperta, _cose_nominate, _detta_fatta,
     _famiglie_ora, _fatte_in, _fatte_sul_pc, _fatto_a_parole, _file_a_memoria, _frase_a_vuoto, _frase_fatta,
     _frase_pagata, _frase_pc, _frase_promessa, _gesti_a_parole, _ha_fatto_azioni, _ha_guardato, _ha_letto, _inviato_davvero,
-    _la_verita, _lasciato_a_meta, _lavoro_sul_testo, _mandato_a_parole, _nota_sul_fatto, _partito_senza_basi,
+    _la_verita, _lasciato_a_meta, _lavoro_sul_testo, _mandato_a_parole, _nota_a_parole, _nota_sul_fatto, _partito_senza_basi,
     _pc_in_gioco, _pc_usabile, _promette_e_basta, _puo_aver_mandato, _puo_aver_prenotato, _risulta_pagato, _senza_codice,
     _senza_guardare, _solo_a_parole, _solo_da_leggere, _solo_una, _sospetta, _sul_fatto, _sull_invio, _tace, _togli_azioni_finte,
     _usati_ora, _voleva_solo_saperlo, cose_chieste, extra_azioni, fatte_nelle_risposte, ordina, usate_nelle_risposte,
@@ -1957,15 +1969,48 @@ async def _chiama_con_riserve(messages: list[dict], model: str, tools: list[dict
 
 
 def _asciutta(data: dict) -> dict:
-    """La risposta dell'AI senza le file interminabili di righe vuote, come il messaggio dell'utente (argini.sfoltisci)."""
+    """La risposta dell'AI senza le file interminabili di righe vuote, come il messaggio dell'utente (argini.sfoltisci). Solo spazi e «a capo» non sono una risposta: chi ha cercato e poi manda «\\n\\n»
+    non ha scritto niente, e all'utente arrivava il vuoto (30/12/2026, quattro volte su 43 con un'AI gratuita). Cosi' la scrive un'altra (_finale)."""
     with contextlib.suppress(KeyError, IndexError, TypeError, AttributeError):
         messaggio = data["choices"][0]["message"]
-        messaggio["content"] = argini.sfoltisci(messaggio.get("content"))
+        testo = messaggio["content"] = argini.sfoltisci(messaggio.get("content"))
+        if isinstance(testo, str) and not testo.strip():
+            messaggio["content"] = ""
     return data
 
 
 # Dopo uno strumento continua la stessa AI: le si da' un po' piu' di tempo prima di passare a un'altra, ma non 75 secondi.
 FRETTA_A_META = 25
+# ...e se tace, la stessa domanda le si rifa' mentre la prima resta in piedi: risponde quella delle due che comincia prima. Se tacciono tutt'e due, un'altra AI.
+# In 1.500 chiamate misurate il 28/12/2026 la prima parola arriva entro 2 secondi a meta' fra tutte ed entro 9 in 95 su 100: le altre si erano incantate. Prima si
+# aspettavano 25 secondi, la si richiamava e se ne aspettavano altri 25: cinquanta secondi di silenzio nel mezzo di un lavoro (30/12/2026).
+RICHIAMA_A_META = {scelta_ai.SPENTO: 10, scelta_ai.MEDIO: 10, scelta_ai.ALTO: 15}
+POI_UN_ALTRA = 6
+
+
+async def _continua_lei(messages: list[dict], model: str, tools: list[dict] | None, scelta: tuple[str, str]) -> dict:
+    """A meta' di una richiesta, con l'AI che l'ha cominciata. AIRouterError se rifiuta o cade; con muta=True se non da' un segno di vita."""
+    gara, da = _Gara(_EVENTI.get(), segna=False), time.monotonic()
+    passo = scelta_ai.Passo("", *scelta, _PENSIERO.get())
+    pazienza = RICHIAMA_A_META.get(_PENSIERO.get(), 10) + quote_ai.dimensione(messages, tools) / 40_000   # chi legge una richiesta lunga ci mette un po'
+    # Solo NVIDIA si richiama: gli altri servizi hanno poche risposte al giorno, e una chiamata in piu' e' una risposta in meno.
+    _apri_tentativi()
+    try:
+        for quanto in ((pazienza, POI_UN_ALTRA) if scelta[0] == "nvidia_nim" else (pazienza + POI_UN_ALTRA,)):
+            gara.parte(passo, _chiama_libero(messages, model, tools, solo=scelta))
+            fine = time.monotonic() + quanto
+            while gara.in_corsa and (resta := fine - time.monotonic()) > 0:
+                if (risultato := await gara.risultato(resta)) is not None:
+                    return risultato
+            if not gara.in_corsa:
+                raise AIRouterError(f"{scelta[1]} non risponde.", puo_cambiare_modello=True)
+            _altro_tentativo()
+    finally:
+        gara.ferma()
+    chi = (scelta[0], _GEMELLI_NVIDIA.get(scelta[1], scelta[1]) if scelta[0] == "nvidia_nim" else scelta[1])
+    _LENTE[chi] = voce_veloce.LENTE[chi] = time.monotonic() + RIPOSO_LENTA   # per qualche minuto va in fondo, come chi perde la gara all'inizio
+    registro_ai.segna(*chi, da, "muta a meta' richiesta")
+    raise AIRouterError("Il servizio AI è lento in questo momento: riprova tra poco.", puo_cambiare_modello=True, muta=True)
 
 
 async def _chiama_con_riserve_subito(messages: list[dict], model: str, tools: list[dict] | None) -> dict:
@@ -1982,23 +2027,39 @@ async def _chiama_con_riserve_subito(messages: list[dict], model: str, tools: li
     try:
         if scelta:
             fretta = _FRETTA.set(FRETTA_A_META) if _SCELTA.get() is not None else None
+            # Se qualcuno guarda la risposta che arriva, niente silenzi lunghi.
+            guardata = fretta is not None and _EVENTI.get() and not _SOLO_VELOCE.get() and scelta[0] in ("nvidia_nim", "openrouter", *_RISERVE_A_PEZZI)
+
+            async def lei() -> dict:
+                return await (_continua_lei(messages, model, tools, scelta) if guardata else _chiama_libero(messages, model, tools, solo=scelta))
             try:
-                return await _chiama_libero(messages, model, tools, solo=scelta)
+                return await lei()
             except TempoScaduto:
                 raise
-            except AIRouterError:
+            except AIRouterError as caduta:
+                muta = caduta.muta   # ha taciuto per tutto il tempo che si poteva aspettare: tocca subito a un'altra
                 chi, fine = _GEMELLI_NVIDIA.get(scelta[1], scelta[1]) if scelta[0] == "nvidia_nim" else scelta[1], time.monotonic() + ASPETTA_LA_BRAVA / 2
                 # Ha rifiutato per un attimo, e ha gia' letto tutto: conviene aspettare lei.
-                while (torna := quote_ai.torna_tra(scelta[0], chi)) is not None and time.monotonic() + torna <= fine:
+                while not muta and (torna := quote_ai.torna_tra(scelta[0], chi)) is not None and time.monotonic() + torna <= fine:
                     _altro_tentativo()
                     await asyncio.sleep(torna + 0.05 + random.random() * SPARPAGLIA)
-                    with contextlib.suppress(AIRouterError):
-                        return await _chiama_libero(messages, model, tools, solo=scelta)
+                    try:
+                        return await lei()
+                    except AIRouterError as ancora:
+                        muta = ancora.muta
                 print(f"[ai] {scelta[1]} ({scelta[0]}) non risponde piu': cambio modello a meta' richiesta",
                       file=sys.stderr)
                 _altro_tentativo()
                 # Lui e' appena stato provato ovunque: non lo si richiama (prima un timeout si aspettava due volte).
-                return await _chiama_libero(messages, model, tools, evita=_nome_base(scelta[1]))
+                try:
+                    return await _chiama_libero(messages, model, tools, evita=_nome_base(scelta[1]))
+                except TempoScaduto:
+                    raise
+                except AIRouterError:
+                    if not muta:
+                        raise
+                _altro_tentativo()   # le altre sono tutte ferme: lei taceva soltanto, e una terza volta puo' rispondere
+                return await _chiama_libero(messages, model, tools, solo=scelta)
             finally:
                 if fretta is not None:
                     _FRETTA.reset(fretta)
@@ -2146,8 +2207,9 @@ class _Gara:
     finche' non ha vinto, quindi a schermo c'e' una risposta sola. Prima, quando il servizio dell'AI scelta era in coda, si
     restava sui puntini anche 20 secondi con un'altra AI brava libera li' accanto."""
 
-    def __init__(self, schermo) -> None:
+    def __init__(self, schermo, segna: bool = True) -> None:
         self.schermo = schermo
+        self.segna = segna   # False: chi ha risposto l'ha gia' segnato la chiamata (_continua_lei)
         self.in_corsa: list[dict] = []
 
     def parte(self, passo, chiamata) -> None:
@@ -2227,7 +2289,7 @@ class _Gara:
             print(f"[ai] {c['passo'].modello}: caduta a meta' ({exc!r})", file=sys.stderr)
             self.schermo("reset", "")
             return None
-        if risultato is not None:
+        if risultato is not None and self.segna:
             _PENSIERO.set(c["passo"].pensiero)  # il resto della richiesta continua con lei, pensando quanto lei
             _segna_chi_risponde(c["passo"])
         return risultato
@@ -2963,12 +3025,20 @@ _SENZA_CERCARE = ("(Controllo automatico di Jack, non dell'utente) Hai risposto 
 
 def _solo_l_argomento(cerca: da_cercare.Ricerca | None, chiesto, history) -> da_cercare.Ricerca | None:
     """Una ricerca fatta con le parole dell'utente: se ci racconta di se' esce solo l'argomento (smista.al_motore, 24/12/2026)."""
-    testo = smista.al_motore(cerca.testo, chiesto, history) if cerca else ""
+    d = solo_la_cosa.divisa(cerca.testo if cerca else "")   # «sono a Lecce, che farmacie sono aperte stanotte?»: cercava «Lecce farmacie aperte» (30/12/2026)
+    # «Sono incinta e non lo sa nessuno, come lo dico?»: tolto quello che e' suo non resta niente da cercare
+    testo = smista.al_motore(d.con_l_argomento(d.intera), chiesto, history) if cerca and (d.basta or smista.al_motore(cerca.testo, chiesto, history)) else ""
     return cerca._replace(testo=testo) if testo else None
 
 
+async def _cerca_prima(cerca: da_cercare.Ricerca, siti) -> str:
+    """Quello che si trova prima che l'AI parli. "" = niente: i link ai negozi da soli non sono un risultato, e se cerca lei li rivede (30/12/2026)."""
+    testo = await negozi.unisci(ricerca_profonda.subito(cerca.testo, siti, cerca.recente), cerca.testo, siti)
+    return testo if negozi.del_web(testo) else ""
+
+
 def _parti_a_cercare(cerca: da_cercare.Ricerca, prefs: dict) -> asyncio.Task:
-    return asyncio.create_task(negozi.unisci(ricerca_profonda.subito(cerca.testo, prefs["siti_consentiti"], cerca.recente), cerca.testo, prefs["siti_consentiti"]))
+    return asyncio.create_task(_cerca_prima(cerca, prefs["siti_consentiti"]))
 
 
 _SECONDA_SVELTA = 1.4   # secondi: se la prima AI non ha ancora risposto parte anche l'altra, che ha solo 100 risposte al giorno
@@ -3222,6 +3292,66 @@ async def _metti_la_ricerca(stato: dict, cerca: da_cercare.Ricerca, compito: asy
     stato["letto_web"] = True
     stato["quaderno"].registra("ricerca_web", argomenti, testo, "")
     _emetti_fonti(stato, testo)
+    return True
+
+
+ATTESA_ANCORA = 14   # secondi in tutto per le ricerche di _cerca_ancora: di solito ne bastano cinque
+
+
+async def _cerca_ancora(stato: dict, risposta) -> bool:
+    """«I prezzi li trovi su TicketOne», «non ho trovato un bando aperto»: le ricerche che mancavano le fa l'app, tutte insieme, e poi si risponde di nuovo (cerco_ancora.py, 28/12/2026).
+    Falso = non manca niente, o non e' saltato fuori niente di nuovo: vale la risposta che c'e' gia', che intanto resta sullo schermo."""
+    if not (manca := cerco_ancora.che_cosa(stato, risposta)):
+        return False
+    if stato.get("cercato_da_capo"):
+        stato["cercato_due_volte"] = True
+    stato["cercato_da_capo"] = stato["cercato_ancora"] = True
+    stato.setdefault("righe_cercate", set()).update(manca.righe)
+    siti = stato["prefs"]["siti_consentiti"]
+
+    gia = giri_a_vuoto.fatte(stato)
+
+    async def una(query: str, corta: str = "") -> tuple[str, str]:
+        if not manca.dato and giri_a_vuoto.come_chiave(_per_il_motore(stato, query)) in gia:   # l'ha appena fatta l'app, prima che l'AI parlasse: darebbe le stesse pagine
+            return "", ""
+        if _non_si_cerca(stato, "ricerca_web", query) or estranei.ferma(stato, "ricerca_web", {"query": query}) or not (query := _per_il_motore(stato, query)):
+            return "", ""
+        _passo(stato, _etichetta_passo("ricerca_web", {"query": query}))
+        if not manca.dato:
+            return query, await ricerca_profonda.subito(query, siti)
+        return query, await ricerca_profonda.col_dato(query, manca, siti, "" if not corta or _non_si_cerca(stato, "ricerca_web", corta) else _per_il_motore(stato, corta))
+
+    async def dette_in_un_altro_modo() -> list[tuple[str, str]]:
+        righe = cerco_ancora.lette(await _una_riga(cerco_ancora.altri_modi(stato), _solo_riservate(stato), 3.0, 80))
+        return list(await asyncio.gather(*(una(q) for q in righe[:cerco_ancora.QUANTE - len(manca.ricerche[:3])])))
+
+    corte = manca.corte or ("",) * len(manca.ricerche)
+    compiti = [asyncio.create_task(una(q, corta)) for q, corta in zip(manca.ricerche[:3] if manca.altre else manca.ricerche, corte)]
+    compiti += [asyncio.create_task(dette_in_un_altro_modo())] if manca.altre else []
+    try:
+        await asyncio.wait(compiti, timeout=ATTESA_ANCORA)
+    finally:
+        for c in compiti:
+            c.cancel()   # chi ha gia' finito non se ne accorge
+    esiti = [c.result() for c in compiti if c.done() and not c.cancelled() and not c.exception()]
+    trovati = cerco_ancora.senza_doppioni([e for x in esiti for e in (x if isinstance(x, list) else [x]) if e[1]])
+    if not trovati:
+        stato["cercato_a_vuoto"] = True
+        return False
+    lo_fa_jack.tieni(stato, risposta, intanto=True)
+    _evento("reset")   # solo adesso: mentre cercava, quello che c'era gia' si poteva leggere
+    chiamata = f"ancora_{len(stato['messages'])}_"
+    stato["messages"].append({"role": "assistant", "content": risposta, "tool_calls": [{"id": f"{chiamata}{i}", "type": "function", "function": {
+        "name": "ricerca_web", "arguments": json.dumps({"query": q}, ensure_ascii=False)}} for i, (q, _t) in enumerate(trovati)]})
+    for i, (query, testo) in enumerate(trovati):
+        testo = estranei.arriva(stato, "ricerca_web", testo)
+        stato["messages"].append({"role": "tool", "tool_call_id": f"{chiamata}{i}", "content": testo})
+        stato["quaderno"].registra("ricerca_web", {"query": query}, testo, "")
+        giri_a_vuoto.segna_ricerca(stato, query, testo)
+        fine_lavoro.letto(stato, testo)
+        _emetti_fonti(stato, testo)
+    stato["letto_web"] = True
+    stato["messages"].append({"role": "user", "content": cerco_ancora.nota(stato, manca)})
     return True
 
 
@@ -3900,7 +4030,7 @@ async def chat_completion(
         "conv_id": conv_id_corrente, "chi": chi,
         "quaderno": ragionamento.Quaderno(user_message), "profonda": profonda, "indipendente": indipendente, "prima_in_chat": prima_in_chat, "dal_manuale": dal_manuale, "vicino": vicino,
         "campo": campo, "campo_sicuro": sicuro, "dillo": dillo, "preavviso": giusto, "storte": storte, "storte_nel_testo": storte_nel_testo, "accanto": certi + ("\n---\n" + del_progetto["dai_file"][:12_000] if del_progetto.get("dai_file") else ""),
-        "progetto": progetto, "file_progetto": del_progetto.get("file") or [], "separato": bool(del_progetto.get("separato")), "sa_di_lui": sa_di_lui[:1500] if prefs["memoria"] else "", "con_allegati": domanda is not None or _ha_allegati(history, user_message),
+        "progetto": progetto, "file_progetto": del_progetto.get("file") or [], "separato": bool(del_progetto.get("separato")), "sa_di_lui": sa_di_lui[:1500] if prefs["memoria"] else "", "con_allegati": domanda is not None or _ha_allegati(history, user_message), "con_foto": bool(image_data_url or video_frames),
         "conv_protetta": conv_protetta, "apre_chiuse": apre_chiuse, "privata": privata, "azienda": azienda, "comincia": time.time(), "nel_team": nel_team, **({"riservato": True} if nel_team.testo or carte else {}),
         "vocale": vocale,
         "progetto_codice": progetto_codice,
@@ -4004,6 +4134,8 @@ async def chat_completion(
         _prepara_ripensamento(stato)
         data = await _chiama_con_riserve(messages, stato["model"], tools=tools if supporta_tool else None)
         msg = data["choices"][0]["message"]
+    if non_chiesto.solo_figure(stato, msg):   # la risposta e' gia' scritta: il disegno non l'ha chiesto nessuno
+        msg.pop("tool_calls")
     nota_prima = non_sa = ""
     if (puo_cercare and normale and supporta_tool and not msg.get("tool_calls") and not stato.get("letto_web") and not ricerca
             and (da_cercare.rinuncia(msg.get("content")) or cerco_ora.soltanto(stato, msg.get("content"))) and da_cercare.domanda_da_cercare(chiesto, history)):
@@ -4018,6 +4150,13 @@ async def chat_completion(
                 msg = data["choices"][0]["message"]
             elif msg.get("content"):
                 _evento("testo", msg["content"])  # nemmeno il web risponde: vale la risposta di prima
+    if supporta_tool and not msg.get("tool_calls") and await _cerca_ancora(stato, msg.get("content")):   # la prima ricerca l'aveva fatta l'app, e alla risposta manca ancora un pezzo
+        data = await _chiama_con_riserve(messages, stato["model"], tools=tools)
+        msg = data["choices"][0]["message"]
+    mai = mai_cercato.dice(stato, msg.get("content")) if supporta_tool and not msg.get("tool_calls") else ""
+    if mai and (fai := mai_cercato.ricerca(stato)):   # «Ho cercato: si parte da 19 €», e non l'aveva fatto: la ricerca la fa l'app (29/12/2026)
+        _evento("reset")
+        msg, stato["nota_dopo"], mai = al_posto_suo.messaggio(stato, fai), mai_cercato.nota(stato), ""
     if supporta_tool and not msg.get("tool_calls"):
         if fai := file_di_code.chiamata(stato, msg.get("content")):   # il programma e' tutto li', in chat: nel file ce lo mette l'app
             _evento("reset")
@@ -4025,15 +4164,20 @@ async def chat_completion(
     if supporta_tool and not msg.get("tool_calls"):
         rotta = _da_rifare(stato, msg)
         file_mai_fatto = "" if rotta else file_di_code.manca(stato, msg.get("content"))
-        passo = rotta or _annuncia_e_si_ferma(stato, msg.get("content")) or _mandato_a_parole(stato, msg.get("content"))
-        nota_prima = (file_mai_fatto if file_mai_fatto else file_di_code.a_parole(stato) or lo_fa_jack.manca(stato, msg.get("content")) or _NON_L_HAI_FATTO if _fatto_a_parole(stato, msg.get("content")) else   # «non posso guardare sul sito, vai tu»: prima di tutto ci va lui (28/12/2026)
+        posto = None if rotta or file_mai_fatto or mai else in_che_citta.manca(stato, msg.get("content"))   # «In quale citta'?», e non l'ha mai detta: la domanda e' giusta (30/12/2026)
+        passo = "" if posto is not None else rotta or _annuncia_e_si_ferma(stato, msg.get("content")) or _mandato_a_parole(stato, msg.get("content"))
+        nota_prima = (posto or orari_letti.manca(stato, msg.get("content")) or prezzi_letti.manca(stato, msg.get("content")) or cerco_ancora.recapiti(stato, msg.get("content")) if posto is not None else
+                      file_mai_fatto if file_mai_fatto else mai_cercato.nota(stato, mai) if mai else file_di_code.a_parole(stato) or lo_fa_jack.manca(stato, msg.get("content")) or _nota_a_parole(stato) if _fatto_a_parole(stato, msg.get("content")) else   # «non posso guardare sul sito, vai tu»: prima di tutto ci va lui (28/12/2026)
                       _NON_L_HAI_LETTO if _file_a_memoria(stato, msg.get("content")) else
                       _senza_guardare(stato, msg.get("content")) or
                       passo or _solo_a_parole(stato, msg.get("content")) or _azione_inventata(stato, msg.get("content"))
                       or _comando_ignorato(stato, msg.get("content")) or _gesti_a_parole(stato, msg.get("content")) or non_sa
+                      or sito_ufficiale.manca(stato, msg.get("content"))   # le ricerche le aveva fatte l'app, e il prezzo «lo trovi sul sito» (30/12/2026)
                       or fine_lavoro.manca(stato, msg.get("content"))   # «e' attiva», «guardalo nelle Impostazioni», detto subito e senza toccare niente: gli stessi controlli di fine lavoro
                       or lo_fa_jack.manca(stato, msg.get("content"))   # «vai su wikipedia.org e clicca sulla lingua», senza aver aperto niente
                       or giorno_giusto.manca(stato, msg.get("content"))
+                      or come_lo_voleva.manca(stato, msg.get("content"))
+                      or orari_letti.manca(stato, msg.get("content")) or prezzi_letti.manca(stato, msg.get("content")) or cerco_ancora.recapiti(stato, msg.get("content"))   # i risultati li ha gia' davanti, li ha cercati l'app: orari e prezzi sono quelli scritti li' (29/12/2026)
                       or _promette_e_basta(stato, msg.get("content")))   # «Lo cerco adesso.» (28/12/2026)
     spinte, prima_delle_spinte = 0, len(messages)
     while nota_prima and spinte < 2:
@@ -4042,6 +4186,7 @@ async def chat_completion(
         # riprova col modello grande (una seconda volta solo se promette ancora). La frase a vuoto sparisce dallo
         # schermo: prima restava, e sotto arrivava la risposta nuova.
         spinte += 1
+        stato["di_fila"] = spinte
         _cervello_grande(stato)
         _evento("reset")
         if spinte > 1 and stato["sul_pc"]:   # due risposte a vuoto davanti agli occhi, e un'AI piccola ne scrive una terza uguale: si riparte dalla richiesta
@@ -4050,10 +4195,10 @@ async def chat_completion(
         if msg.get("content") and (spinte == 1 or not stato["sul_pc"]):
             messages.append({"role": "assistant", "content": msg["content"]})
         primo = lavoro_pc.primo_passo(estranei.chiesto(stato), stato.get("aperte_adesso") or stato.get("aperte_prima") or (), stato.get("programma_nominato") or "", stato.get("fogli_visti")) if stato["sul_pc"] else ""   # gli si da' in mano la prima chiamata, gia' scritta
-        if primo and (fai := al_posto_suo.chiamata(stato, primo)) or stato.get("lo_fa_jack") and (fai := al_posto_suo.chiamata(stato, nota_prima)):   # il primo passo e' uno sguardo, e si sa quale: invece di richiederglielo lo fa l'app
+        if stato.get("cerca_adesso") and (fai := al_posto_suo.da_cercare_adesso(stato)) or primo and (fai := al_posto_suo.chiamata(stato, primo)) or (stato.get("lo_fa_jack") or stato.get("mandato_nel_sito")) and (fai := al_posto_suo.chiamata(stato, nota_prima)):   # il primo passo e' uno sguardo, e si sa quale: invece di richiederglielo lo fa l'app
             if messages[-1].get("role") == "assistant":
                 messages.pop()
-            msg, stato["nota_dopo"] = al_posto_suo.messaggio(stato, fai), al_posto_suo.FATTO_DALL_APP
+            msg, stato["nota_dopo"] = al_posto_suo.messaggio(stato, fai), al_posto_suo.nota_dopo(stato)
             break
         messages.append({"role": "user", "content": nota_prima + (f" {primo}" if primo else "")})
         data = await _chiama_con_riserve(messages, stato["model"], tools=tools)
@@ -4061,7 +4206,10 @@ async def chat_completion(
         if not msg.get("tool_calls") and (fai := file_di_code.chiamata(stato, msg.get("content")) or await _il_testo_del_file(stato, msg.get("content"))):
             _evento("reset")
             msg, stato["nota_dopo"] = al_posto_suo.messaggio(stato, fai), file_di_code.nota(stato, fai)
-        nota_prima = "" if msg.get("tool_calls") else (file_di_code.manca(stato, msg.get("content"))
+        if not msg.get("tool_calls") and mai_cercato.dice(stato, msg.get("content")) and (fai := mai_cercato.ricerca(stato, comunque=True)):   # gliel'abbiamo detto, e racconta ancora di averlo fatto
+            _evento("reset")
+            msg, stato["nota_dopo"] = al_posto_suo.messaggio(stato, fai), mai_cercato.nota(stato)
+        nota_prima = "" if msg.get("tool_calls") or in_che_citta.giusta(stato, msg.get("content")) else (file_di_code.manca(stato, msg.get("content"))
                                                        or _senza_guardare(stato, msg.get("content"), di_nuovo=True)
                                                        or _solo_a_parole(stato, msg.get("content"), di_nuovo=True)
                                                        or _azione_inventata(stato, msg.get("content"), di_nuovo=True)
@@ -4084,6 +4232,8 @@ async def chat_completion(
     if supporta_tool and (msg.get("tool_calls") or tappe.attive(stato)):
         try:
             if msg.get("tool_calls"):
+                if not stato.get("nota_dopo"):   # questa l'ha chiamata lei
+                    stato["di_fila"] = 0
                 _commento(stato, msg)
                 messages.append(msg)
                 stato["coda"] = list(msg["tool_calls"])
@@ -4134,6 +4284,7 @@ def _prepara_ripensamento(stato: dict) -> None:
         stato["indipendente"] = asyncio.create_task(_soluzione_indipendente(stato["user_message"], stato.get("prima_in_chat") or ""))
 
 
+DI_FILA = 3   # note una dietro l'altra senza che l'AI usi niente: alla quarta la risposta e' quella, e l'utente non aspetta un altro mezzo minuto (29/12/2026)
 # Senza strumenti che agiscono, i giri servono per la ricerca web (cerca, apri un paio di
 # pagine per leggerle davvero, magari ricerca di nuovo): bastano pochi giri.
 MAX_GIRI_RICERCA = 5
@@ -4329,6 +4480,18 @@ async def _secondo_parere(stato: dict, content: str) -> str:
     return corretta
 
 
+async def _coi_siti_veri(stato: dict, risposta: str) -> str:
+    """I siti scritti a memoria che non esistono non arrivano all'utente (indirizzi.py). In Jack Code passavano: «vai su bo.comune.it», «uffizi.sistemamuseo.it», sette su nove inventati (30/12/2026)."""
+    if stato.get("vocale") or not indirizzi.ne_parla(risposta):
+        return risposta
+
+    def si_puo(url: str) -> bool:   # chiedere di un sito e' una visita, e la legge chi ha quel sito: gli stessi cancelli di quando la pagina la apre l'AI
+        return not estranei.indirizzo_composto(stato, url) and (bool(re.fullmatch(r"https://[^/]+/", url)) or not _non_si_cerca(stato, "leggi_pagina_web", url))
+    scritti = [str((c.get("function") or {}).get("arguments") or "") for m in stato.get("messages") or [] if isinstance(m, dict) and m.get("role") == "assistant" for c in m.get("tool_calls") or []
+               if isinstance(c, dict) and not str((c.get("function") or {}).get("name") or "").startswith(("pc_browser_", "pc_apri", "ricerca_", "leggi_pagina"))]   # il sito che ha messo in un file che ha scritto
+    return await indirizzi.veri(risposta, indirizzi.aperti_davvero(recapiti_inventati.saputo(stato)) + "\n".join(scritti), stato.get("richiesta_intera") or stato.get("chiesto") or "", si_puo)
+
+
 async def _alla_misura(stato: dict, content: str) -> str:
     """Il testo che ha chiesto di una certa lunghezza, o in rima: un'AI non sa contare ne' rileggersi, il programma si'. Se non va lo fa sistemare una
     volta (misura.py, rime.py); se nessuno risponde, o il testo nuovo non e' meglio, resta quello di prima."""
@@ -4336,11 +4499,13 @@ async def _alla_misura(stato: dict, content: str) -> str:
     if not stato.get("normale") or stato.get("vocale") or stato["media"] or not isinstance(chiesto, str):
         return content
     giusta, prima, di_lui = caselle.togli(chiesto, caselle.riempi(chiesto, formato.blocchi_a_capo(content))), stato.get("prima_in_chat") or "", str(stato.get("sa_di_lui") or "")
-    if campo in (campi.TESTO, campi.RIASSUNTO):
+    # «Trovami un ristorante a Lecce col telefono»: non è un testo da scrivere, e il numero letto sul web diventava «[il tuo numero]» (30/12/2026)
+    da_trovare = campo in (campi.TESTO, campi.RIASSUNTO) and not da_scrivere.vuole_un_testo(campi._piatto(chiesto[:2600])) and (bool(stato.get("letto_web")) or mai_cercato.dal_web(stato))
+    if campo in (campi.TESTO, campi.RIASSUNTO) and not da_trovare:
         nomi = "\n".join([*(str((stato.get("prefs") or {}).get(k) or "") for k in ("nome_preferito", "nome_completo")),
                           *(str(m.get("content") or "")[:20000] for m in stato.get("messages") or [] if m.get("role") != "system")])
         giusta = non_detto.a_posto(chiesto, giusta, f"{prima}\n{stato.get('accanto') or ''}", datetime.now(promemoria.fuso_da_preferenze(stato.get("prefs") or {})).date(), di_lui, nomi)
-    if campo == campi.TESTO and not (stato.get("versi") or stato.get("dillo") or stato.get("vicino") or misura.chiesta(chiesto) or formato.da_correggere(chiesto)):
+    if campo == campi.TESTO and not (da_trovare or stato.get("versi") or stato.get("dillo") or stato.get("vicino") or misura.chiesta(chiesto) or formato.da_correggere(chiesto)):
         giusta = non_detto.senza_aggiunte(chiesto, giusta, prima, di_lui, str(stato.get('accanto') or ''))
     gia_riletto = False
     if not stato.get("dillo") and (richiesta := caselle.richiesta(chiesto, giusta, prima)):   # in una lettera di quelle le caselle le vuole
@@ -4364,7 +4529,7 @@ async def _alla_misura(stato: dict, content: str) -> str:
             a_vuoto = 0 if nuova != giusta else a_vuoto + 1   # finche' ci si avvicina si va avanti: di solito basta un giro
             giusta = nuova
         giusta = misura.conti_veri(chiesto, giusta)
-    if (campo == campi.TESTO and not (gia_riletto or stato.get("versi") or stato.get("dillo") or stato.get("vicino") or misura.chiesta(chiesto) or formato.da_correggere(chiesto))
+    if (campo == campi.TESTO and not (gia_riletto or da_trovare or stato.get("versi") or stato.get("dillo") or stato.get("vicino") or misura.chiesta(chiesto) or formato.da_correggere(chiesto))
             and (richiesta := non_detto.richiesta(chiesto, giusta, prima, di_lui, str(stato.get('accanto') or '')))):
         _passo(stato, "Ricontrollo la risposta")
         giusta = non_detto.scegli(chiesto, giusta, await _una_riga(richiesta, _solo_riservate(stato), non_detto.TEMPO, non_detto.GETTONI, campo=campi.TESTO), prima, di_lui)
@@ -4372,7 +4537,7 @@ async def _alla_misura(stato: dict, content: str) -> str:
     if campo != campi.CODICE and not stato.get("versi") and (richiesta := patti.richiesta(chiesto, giusta)):   # «senza scrivere mi dispiace» e l'ha scritto
         _passo(stato, "Ricontrollo la risposta")
         giusta = patti.scegli(chiesto, giusta, await _una_riga(richiesta, _solo_riservate(stato), patti.TEMPO, patti.GETTONI))
-    giusta = await indirizzi.veri(giusta, "\n".join(m["content"] for m in stato.get("messages") or [] if isinstance(m.get("content"), str)))
+    giusta = await _coi_siti_veri(stato, giusta)
     giusta = rime.completa(chiesto, giusta, stato.get("messages") or [])   # nella filastrocca dei giorni ci sono tutti e sette
     if giusta != content:
         _evento("reset")
@@ -4421,7 +4586,7 @@ def _mani_insieme(stato: dict, call: dict) -> list[dict]:
 async def _esegui_mani(stato: dict, gruppo: list[dict]) -> None:
     """Le mani del browser insieme. I risultati tornano nei messaggi nell'ordine delle chiamate."""
     messages = stato["messages"]
-    if not stato.get("schermo_ok"):
+    if not stato.get("schermo_ok") and not stato.get("browser_ok"):
         await _esegui_chiamata(stato, gruppo[0])  # il permesso di usare lo schermo si chiede una volta sola
         gruppo = gruppo[1:]
     gia = len(messages)
@@ -4536,7 +4701,7 @@ def _tappa_a_vuoto(stato: dict, testo: str, di_nuovo: bool) -> str:
     """La nota per una tappa chiusa senza aver usato nessuno strumento: gli stessi controlli della prima risposta di una richiesta (chat_completion). «Dimmi qual e' il piu' basso» invece si puo'
     rispondere con quello che si e' letto nelle tappe di prima."""
     sa = bool(stato["tappe"]["letti"] or stato["tappe"].get("vista")) and not controllo_finale.da_fare(stato["chiesto"])
-    return (_NON_L_HAI_FATTO if _fatto_a_parole(stato, testo) else _NON_L_HAI_LETTO if not sa and _file_a_memoria(stato, testo) else
+    return (_nota_a_parole(stato) if _fatto_a_parole(stato, testo) else _NON_L_HAI_LETTO if not sa and _file_a_memoria(stato, testo) else
             "" if sa else _senza_guardare(stato, testo, di_nuovo)) or _solo_a_parole(stato, testo, di_nuovo) or _azione_inventata(stato, testo, di_nuovo) or (
             "" if sa else _comando_ignorato(stato, testo, di_nuovo)) or _gesti_a_parole(stato, testo, di_nuovo)
 
@@ -4638,6 +4803,7 @@ async def _prosegui(stato: dict) -> dict:
                 await _esegui_mani(stato, gruppo)
                 continue
             ripete = bool(quaderno and quaderno.gia_fallito(nome, argomenti))
+            ripetuto = nome if ripete else ""
             if ripete and (leggi := fino_ai_risultati.rileggi(stato, nome, argomenti)):   # al suo posto l'app legge la pagina che ha davanti: cosi' ha qualcosa di nuovo in mano
                 passi_pc.segna_fila(stato, nome, argomenti, ragionamento.NON_RIPETERE)
                 nome, argomenti = "pc_browser_leggi", leggi
@@ -4648,6 +4814,7 @@ async def _prosegui(stato: dict) -> dict:
                 quaderno.errori_di_fila += 1
                 problemi.append(f"stava per ripetere {nome} identico a un tentativo gia' fallito")
                 passi_pc.segna_fila(stato, nome, argomenti, ragionamento.NON_RIPETERE)
+                giri_a_vuoto.rifiutata(stato, nome)
                 continue
             gia = len(messages)
             try:
@@ -4664,6 +4831,11 @@ async def _prosegui(stato: dict) -> dict:
             if ripete and isinstance(esito, str) and (sua := next((m for m in messages[gia:] if m.get("role") == "tool" and m.get("tool_call_id") == call["id"]), None)):
                 sua["content"] = f"{ragionamento.NON_RIPETERE}\n\nLa pagina che hai davanti l'ha appena letta l'app: parti da qui.\n{esito}"
             passi_pc.segna_fila(stato, nome, argomenti, esito)
+            fermato = stato.pop("gesto_fermato", None)
+            if ripetuto or fermato:
+                giri_a_vuoto.rifiutata(stato, *((ripetuto, 1) if ripetuto else fermato), subito=True)
+            else:
+                giri_a_vuoto.riuscita(stato, nome in ragionamento.Quaderno._MUOVONO, esito)
             if quaderno and nome != dieta.ALTRI:  # non e' un'azione: non finisce nel registro di cosa ha fatto Jack
                 motivo = quaderno.registra(nome, argomenti, esito, "")
                 if stato.pop("conto_letto", True):   # un conto fatto con numeri inventati non e' una cosa letta
@@ -4708,19 +4880,27 @@ async def _prosegui(stato: dict) -> dict:
             # Dopo aver cercato ha capito che va pensata: stesso lavoro, ma col pensiero acceso.
             _prepara_ripensamento(stato)
             continue
-        if usa_tools and msg.get("tool_calls") and strumento_giusto.a_vuoto(msg, stato["tools"]):
+        if usa_tools and msg.get("tool_calls") and (strumento_giusto.a_vuoto(msg, stato["tools"]) or non_chiesto.solo_figure(stato, msg)):
             msg.pop("tool_calls")
         if usa_tools and msg.get("tool_calls"):
+            if giri_a_vuoto.va_avanti(stato, msg["tool_calls"]):
+                stato["di_fila"] = 0
             _commento(stato, msg)
             messages.append(msg)
             stato["coda"] = list(msg["tool_calls"])
             continue
         if usa_tools and tappe.attive(stato) and controllo_finale.confermato(stato):
             msg["content"] = tappe.senza_permesso(msg.get("content"), azioni_pc.chiede_permesso)
+        msg["content"] = programma_film.aggiusta(stato, msg.get("content"))   # prima dei controlli: gli orari sotto al loro film, e i film che mancavano, li ha gia' messi l'app
         if usa_tools and (fai := file_di_code.chiamata(stato, msg.get("content")) or await _il_testo_del_file(stato, msg.get("content"))):   # il testo del file l'ha lasciato in chat, o l'ha scritto e non lanciato: lo fa l'app
             _evento("reset")
             messages.append(al_posto_suo.messaggio(stato, fai))
             stato["coda"], stato["nota_dopo"] = list(messages[-1]["tool_calls"]), file_di_code.nota(stato, fai)
+            continue
+        if usa_tools and mai_cercato.dice(stato, msg.get("content")) and (fai := mai_cercato.ricerca(stato, comunque=True)):   # ha guardato solo che ore sono, e dice di aver cercato
+            _evento("reset")
+            messages.append(al_posto_suo.messaggio(stato, fai))
+            stato["coda"], stato["nota_dopo"] = list(messages[-1]["tool_calls"]), mai_cercato.nota(stato)
             continue
         if domanda := quale_dei_due.mai_fatta(stato, msg.get("content"), tappe.attive(stato)):   # «chiedigli quale Conti», e ha risposto senza chiederlo
             msg = {"role": "assistant", "content": domanda}
@@ -4730,12 +4910,17 @@ async def _prosegui(stato: dict) -> dict:
             if await _chiudi_tappa(stato, msg, usa_tools):
                 continue
             return _racconta_le_tappe(stato)
+        if usa_tools and not stato.get("browser_dove") and await _cerca_ancora(stato, msg.get("content")):
+            continue
         if usa_tools and (li := un_file_per_riga.da_rileggere(stato)):   # «ho fatto tutti i cartellini»: contano quelli che ci sono davvero, anche scritti dal prompt dei comandi
             un_file_per_riga.riletta(stato, await _cartella_adesso(stato, li))
-        passo = (_da_rifare(stato, msg) or file_di_code.manca(stato, msg.get("content"))
-                 or mai_cominciato.spiega(stato, msg.get("content")) or _annuncia_e_si_ferma(stato, msg.get("content")) or _lasciato_a_meta(stato, msg.get("content"))
-                 or _mandato_a_parole(stato, msg.get("content")) or controllo_finale.rinnega(stato, msg.get("content")) or lo_fa_jack.da_leggere(stato, msg.get("content")) or orari_letti.manca(stato, msg.get("content")) or classi_lette.manca(stato, msg.get("content")) or fine_lavoro.manca(stato, msg.get("content")) or lo_fa_jack.manca(stato, msg.get("content")) or giorno_giusto.manca(stato, msg.get("content"))
-                 or _azione_inventata(stato, msg.get("content")) or fine_lavoro.per_ultimo(stato, msg.get("content")) or mai_cominciato.annuncera(stato, msg.get("content")) or _promette_e_basta(stato, msg.get("content")) or await _secondo_sguardo(stato, msg.get("content")) if usa_tools else "")
+        troppe = stato.get("di_fila", 0) >= DI_FILA   # i controlli si fanno lo stesso (quello che non torna lo dice la risposta finale), ma non si richiede niente a un'AI che riscrive e basta
+        posto = in_che_citta.manca(stato, msg.get("content")) if usa_tools and not msg.get("chiamata_rotta") else None   # «In quale citta'?», e non l'ha mai detta: la domanda e' giusta, e gli altri controlli non la rimandano indietro (30/12/2026)
+        passo = (_da_rifare(stato, msg) or file_di_code.manca(stato, msg.get("content")) or posto or orari_letti.manca(stato, msg.get("content")) or prezzi_letti.manca(stato, msg.get("content")) or cerco_ancora.recapiti(stato, msg.get("content"))) if posto is not None else (
+                 _da_rifare(stato, msg) or file_di_code.manca(stato, msg.get("content"))
+                 or mai_cominciato.spiega(stato, msg.get("content")) or pagina_del_dato.manca(stato, msg.get("content")) or _annuncia_e_si_ferma(stato, msg.get("content")) or _lasciato_a_meta(stato, msg.get("content"))
+                 or _mandato_a_parole(stato, msg.get("content")) or controllo_finale.rinnega(stato, msg.get("content")) or lo_fa_jack.da_leggere(stato, msg.get("content")) or orari_letti.manca(stato, msg.get("content")) or prezzi_letti.manca(stato, msg.get("content")) or cerco_ancora.recapiti(stato, msg.get("content")) or classi_lette.manca(stato, msg.get("content")) or sito_ufficiale.manca(stato, msg.get("content")) or fine_lavoro.manca(stato, msg.get("content")) or lo_fa_jack.manca(stato, msg.get("content")) or cerco_ancora.si_offre(stato, msg.get("content")) or giorno_giusto.manca(stato, msg.get("content")) or come_lo_voleva.manca(stato, msg.get("content"))
+                 or _azione_inventata(stato, msg.get("content")) or fine_lavoro.per_ultimo(stato, msg.get("content")) or mai_cominciato.annuncera(stato, msg.get("content")) or _promette_e_basta(stato, msg.get("content")) or (not troppe and await _secondo_sguardo(stato, msg.get("content"))) or "" if usa_tools else "")
         if passo:
             lo_fa_jack.tieni(stato, msg.get("content"), intanto=True)   # l'elenco che c'era gia' non si perde, qualunque controllo l'abbia rimandata (28/12/2026)
         if passo and tappe.attive(stato) and not stato["quaderno"].passi:   # una tappa non ancora cominciata: due spinte in tutto, e si dice da dove partire
@@ -4746,14 +4931,17 @@ async def _prosegui(stato: dict) -> dict:
                 stato["rimandato"].pop()   # dopo aver guardato li', lo stesso controllo puo' servire per un altro posto
             _evento("reset")
             messages.append(al_posto_suo.messaggio(stato, fai, msg.get("content") or ""))
-            stato["coda"], stato["nota_dopo"] = list(messages[-1]["tool_calls"]), al_posto_suo.FATTO_DALL_APP + (f" Resta ancora questo. {altro}" if (altro := stato.pop("resta_ancora", "")) else "")
+            stato["coda"], stato["nota_dopo"] = list(messages[-1]["tool_calls"]), al_posto_suo.nota_dopo(stato)
             continue
-        if passo:  # «Provo con python -m pip.» e poi si fermava: lo fa davvero
+        if passo and not troppe:  # «Provo con python -m pip.» e poi si fermava: lo fa davvero
+            stato["di_fila"] = stato.get("di_fila", 0) + 1
             _evento("reset")   # quello che aveva gia' scritto non e' la risposta
             messages.append({"role": "assistant", "content": msg.get("content") or ""})
             messages.append({"role": "user", "content": passo})
             continue
         if usa_tools and await _guarda_la_pagina(stato):
+            continue
+        if usa_tools and stato.get("browser_dove") and await _cerca_ancora(stato, msg.get("content")):   # col browser prima si va avanti li': il sito l'ha nominato lui
             continue
         if tappe.attive(stato):
             if await _chiudi_tappa(stato, msg, usa_tools):
@@ -7158,10 +7346,9 @@ async def _controlla_invio(stato: dict, invio: dict, argomenti: dict) -> str:
         return ""
     stato["invio_controllato"] = chiave
     messaggi, finestra = stato.get("messages") or [], _ultima_finestra(stato)
-    discorso = [f"{'Utente' if m['role'] == 'user' else 'Jack'}: {' '.join(str(m.get('content')).split())[:400]}"
+    discorso = [f"{'Utente' if m['role'] == 'user' else 'Jack'}: {' '.join(m['content'].split(chr(10) * 2 + '[Nota automatica', 1)[0].split())[:400]}"   # «sì», con la nota dell'app sotto, l'ha detto lui
                 for m in messaggi if m.get("role") in ("user", "assistant") and isinstance(m.get("content"), str)
-                and m.get("content") and not re.search(r"(?i)^\(controllo automatico|nota automatica|^QUADERNO",
-                                                        str(m.get("content")))][-4:]
+                and m.get("content") and not testo_interno.e_una_nota(m["content"])][-4:]
     passi = [f"{c['function']['name']}({' '.join(str(c['function'].get('arguments') or '').split())[:140]})"
              for m in messaggi if m.get("role") == "assistant" for c in m.get("tool_calls") or []][-8:]
     piatto = lambda t: " ".join(re.sub(r"[^\w\s]", " ", str(t).lower()).split())
@@ -7447,6 +7634,48 @@ async def _permesso_schermo(stato: dict, pc: dict, modo: str, perche: str = "", 
     return True
 
 
+def _dal_browser(nome: str, argomenti: dict) -> bool:
+    return nome in _NOMI_BROWSER or nome in (passi_pc.NOME, per_ognuno.NOME) and passi_pc._dove(argomenti) == "browser"
+
+
+def _nel_suo_browser(stato: dict, modo: str, nome: str, argomenti: dict) -> bool:
+    """In Auto una domanda («a che ora fanno Avengers stasera?») e' gia' il permesso di guardare i siti nel browser di Jack: mouse, tastiera e programmi dell'utente non li tocca, e «Posso usare mouse e tastiera?»
+    chiedeva un'altra cosa (30/12/2026). Vale per quel gesto e basta: per lo schermo vero si chiede come sempre, e invii, condizioni e pagamenti hanno le loro conferme."""
+    return modo == "auto" and not stato.get("detto_no") and _dal_browser(nome, argomenti) and mai_cercato.dal_web(stato)
+
+
+_FORSE_DAL_PC = re.compile(r"non riesco ad aprire questo link|non risponde in tempo|errore (?:401|403|405|406|409|418|421|425|429|451|5\d\d)\b|javascript|testo leggibile|troppi redirect", re.IGNORECASE)
+_DAL_PC_VOLTE = 3   # quante pagine cosi', in una risposta
+
+
+def _altre_pagine(stato: dict, host: str) -> str:
+    """Una pagina non si apre: le altre che la ricerca aveva gia' trovato, di altri siti. Senza, un'AI piccola si fermava li' e mandava l'utente a guardare da solo (30/12/2026)."""
+    via = {host, *(stato.get("host_muti") or ())}
+    altre = [f["url"] for f in stato.get("fonti") or () if (urlparse(f["url"]).hostname or "") not in via][:3]
+    return f" La stessa cosa puo' stare in un altro dei risultati che hai gia' trovato: {', '.join(altre)}. Leggi quello adatto adesso." if altre else ""
+
+
+async def _dal_suo_computer(stato: dict, url: str, perche: str) -> str:
+    """Una pagina che dal server non si apre: tanti siti ai server rispondono di no, e a un computer di casa si'. «Per i prezzi apri il loro sito», e il browser di Jack era li' (30/12/2026). Senza chiedergli niente: solo dove
+    guardare un sito in quel browser e' gia' permesso. In una mano libera, per non chiudere il lavoro che sta facendo. "" = qui no."""
+    prese = {str(m) for m in (*(stato.get("browser_dove") or ()), *(stato.get("mani_dal_pc") or ()))}
+    mano, modo = next((n for n in range(1, 5) if str(n) not in prese), 0), stato.get("modo") or ""
+    if not (mano and stato.get("luogo_pc") and _FORSE_DAL_PC.search(perche)) or stato.get("schermo_fermato") or stato.get("detto_no") or len(stato.get("mani_dal_pc") or ()) >= _DAL_PC_VOLTE:
+        return ""
+    if not (_nel_suo_browser(stato, modo, "pc_browser_apri", {"url": url}) or modo == "ignora" and mai_cercato.dal_web(stato)):
+        return ""
+    stato.setdefault("mani_dal_pc", []).append(mano)
+    aperta = await _esegui_schermo(stato, "pc_browser_apri", {"url": url, "mano": mano, "spiegazione": "Leggo il sito dal tuo computer"})
+    if f"mano {mano}: «" not in aperta or aperta.startswith(("Errore", "FERMATO", "NON ")):
+        return ""
+    if lo_fa_jack.non_entra(aperta):   # neanche di li': c'e' gia' scritto di cercare altrove
+        return aperta
+    if lo_fa_jack.caduto(aperta):   # «525: SSL handshake failed»: il sito e' caduto per tutti
+        return ""
+    letta = await _esegui_schermo(stato, "pc_browser_leggi", {"mano": mano})
+    return aperta if letta.startswith(("Errore", "FERMATO")) else f"Aperta nel tuo browser, mano {mano} (per premere qualcosa: pc_browser_elementi con quella mano).\n{letta}"
+
+
 async def _esegui_schermo(stato: dict, nome: str, argomenti: dict) -> str:
     """Jack usa schermo, mouse e tastiera di un PC dell'utente (con la modalita' di autorizzazione scelta)."""
     pc = _pc_scelto(stato, argomenti.get("pc"))
@@ -7472,9 +7701,15 @@ async def _esegui_schermo(stato: dict, nome: str, argomenti: dict) -> str:
         return permessi_code.motivo_blocco(modo, "normale")
     if al_posto and (vecchio := _troppo_vecchio(pc)):
         return vecchio + " Intanto si affiancano coi tasti: pc_finestre con porta_davanti, poi win+sinistra o win+destra."
-    if not await _permesso_schermo(stato, pc, modo, str(argomenti.get("spiegazione") or "")):
+    if _nel_suo_browser(stato, modo, nome, argomenti):
+        stato["browser_ok"] = True
+        await _al_via(stato, pc["id"], attesa=15)
+        _usa_schermo(stato, pc["id"])
+    elif not await _permesso_schermo(stato, pc, modo, str(argomenti.get("spiegazione") or "")):
         return ("L'utente NON ha dato il permesso di usare lo schermo: non riprovare; chiedi in chat come vuole "
                 "procedere (puoi lavorare sui file e coi comandi).")
+    if luogo and not stato.get("sul_pc") and _dal_browser(nome, argomenti) and mai_cercato.dal_web(stato):   # una domanda, e nel sito c'e' entrata da se': da qui valgono i controlli di chi lavora li', fino in fondo. Si fermava a «apri la sezione Cinema e scegli Meridiana» (30/12/2026)
+        stato["sul_pc"] = True
     if nome == per_ognuno.NOME:
         return await per_ognuno.esegui(stato, argomenti, _esegui_schermo, lambda n, a: _passo(stato, _etichetta_passo(n, a)))
     if nome == passi_pc.NOME:
@@ -7729,11 +7964,13 @@ def _dritto_al_sito(stato: dict, pc: dict, nome: str, argomenti: dict) -> str:
     """«Analizza il sito di Ferramenta Verdolini sul browser», e Jack cercava quel nome fra le finestre aperte, poi il browser, poi leggeva lo schermo
     (26/12/2026). Il primo sguardo al computer diventa l'apertura del sito. Una volta sola: se poi guarda altro, avra' un motivo."""
     versione = str(pc.get("versione") or "")
+    if nome == "pc_apri" and re.match(r"\s*[\"«]?(?:[A-Za-z]:[\\/]|\\\\|/|~)", str(argomenti.get("cosa") or "")):   # un file sul disco, col suo percorso: «si'» sotto a «Vuoi che lo installi io adesso?» riapriva videolan.org (29/12/2026)
+        return ""
     if (nome not in _SCHERMO_LEGGE and nome != "pc_apri") or argomenti.get("serie") or stato.get("browser_dove") or stato.get("dritto") or versione.isdigit() and int(versione) < 8:
         return ""
     stato["dritto"] = True
     chiesto = estranei.chiesto_da_lui(stato)
-    return lavoro_pc.sito_chiesto(chiesto) or cerca_bene.da_dove(chiesto) or lo_fa_jack.da_guardare(chiesto)
+    return lavoro_pc.sito_chiesto(chiesto) or cerca_bene.da_dove(cerca_bene.cosa_cerca(stato)) or lo_fa_jack.da_guardare(cerca_bene.cosa_cerca(stato))
 
 
 async def _cerca_nel_sito(stato: dict, pc: dict, nome: str, argomenti: dict, modo: str, esito: str) -> str:
@@ -7776,8 +8013,15 @@ async def _o_altrove(stato: dict, pc: dict, nome: str, argomenti: dict, esito: s
 
 
 async def _un_gesto(stato: dict, pc: dict, nome: str, argomenti: dict, modo: str) -> str:
+    """Un gesto dell'AI su un PC. Se quello che ha davanti e' il programma di un cinema, titoli, orari e prezzi le arrivano gia' messi insieme (programma_film.py)."""
+    return await programma_film.con_la_pagina(stato, nome, argomenti, await _il_gesto(stato, pc, nome, argomenti, modo), lambda mano: _pagina_intera(stato, pc, mano))
+
+
+async def _il_gesto(stato: dict, pc: dict, nome: str, argomenti: dict, modo: str) -> str:
     utente, chat, pc_nome = stato["username"], stato.get("conv_id") or "", pc["nome"]
     if nome in estranei.SUL_PC and (fermo := await _ordine_di_altri(stato, nome, argomenti)):  # qui: vale anche in una fila di gesti
+        return fermo
+    if fermo := in_che_citta.scelta(stato, nome, argomenti):   # «Milano», e l'utente non l'ha mai detto (30/12/2026)
         return fermo
     if nome == "pc_browser_apri" and not argomenti.get("serie"):   # «apri kenzia», col sito che ha detto l'utente gia' aperto: si cerca li', non su internet
         if preso := await lo_fa_jack.scarica(stato, argomenti, lambda n, a: _esegui_browser(stato, pc, n, a, modo)):
@@ -8179,12 +8423,35 @@ async def _senza_mouse(stato: dict, pc: dict, nome: str, argomenti: dict) -> str
     return f"Errore: {errore}"
 
 
+async def _se_e_un_patto(stato: dict, pc_nome: str, modo: str, sito: str, elemento: str, argomenti: dict) -> str:
+    """«Accetto i termini», «Attiva la prova gratuita»: impegnano lui, e se non l'ha chiesto prima di premerli glielo si domanda, una volta sola. "" = si preme (rilettura del 29/12/2026).
+    Conta il nome che sta nell'elenco, non quello che scrive l'AI; un «no» vale per tutta la richiesta, e un «sì» anche, tranne che per un abbonamento o una prova saltati fuori dopo: quelli poi si pagano (30/12/2026)."""
+    elenco, gia = elenco_visto._elenco(stato, "pc_browser_clicca", argomenti), stato.setdefault("patti_chiesti", {})
+    vero, che = voci_che_mostrano.che_impegna(stato, elenco_visto._chiave("pc_browser_clicca", str(stato.get("pc_id") or ""), argomenti), elenco, elenco_visto._di_chi(elenco, argomenti, False), elemento)
+    if not che or not gia.get("no") and (gia.get("si") and (che != "prova" or gia["si"] == "prova") or che not in ("patto", "prova") and (argomenti.get("manda_a") or not argomenti.get("dal_campo") and _PULSANTE_INVIO.search(vero))):   # quello che parte ha gia' la sua conferma (non con Invio in un campo)
+        return ""
+    ordinato = voci_che_mostrano.l_ha_ordinato(stato, che)
+    if ordinato and not gia.get("no"):
+        return ""
+    dettagli = {"tipo": "sito", "rischio": "normale", "una_volta": True, "che": "altro", "comando": vero[:80], "dove": sito or "questo sito", "pc": pc_nome, "modo": modo, "cartella": "",
+                "perche": " ".join(str(argomenti.get("spiegazione") or "").split())[:300]}
+    if gia.get("no") or ordinato is False or modo != "ignora" and not await collegamento_pc.chiedi_consenso(stato["username"], f"{stato.get('conv_id') or ''}#messaggio#{secrets.token_hex(8)}", lambda d: _evento("consenso", d), dettagli):
+        stato["detto_no"] = gia["no"] = True
+        return f"L'utente NON vuole premere «{vero[:80]}»: non premerlo e non riprovare. Se senza non si va avanti digli dove sei arrivato, e chiedigli in chat come vuole procedere."
+    gia["si"] = che
+    return ""
+
+
 async def _esegui_browser(stato: dict, pc: dict, nome: str, argomenti: dict, modo: str) -> str:
     """Il browser di Jack su un PC (pc_browser.py): una finestra per mano, comandata da dentro."""
     versione = str(pc.get("versione") or "")
     if versione.isdigit() and int(versione) < 8:
         return (f"Jack su {pc['nome']} e' una versione vecchia, senza il browser di Jack: usa pc_apri e gli altri "
                 "strumenti dello schermo, e di' all'utente che riaprendo Jack per Windows si aggiorna.")
+    if nome in ("pc_browser_apri", "pc_browser_scrivi"):
+        argomenti, no = _nel_motore(stato, nome, argomenti)
+        if no:
+            return no
     if nome == "pc_browser_leggi" and (letta := stato.pop("letta_dalla_guida", "")):   # ci e' arrivato da solo, e l'ha appena letta tutta (guida_chat.leggi_tutto)
         return letta
     elemento = _TIPO_ELEMENTO.sub("", str(argomenti.get("nome") or ""))
@@ -8201,6 +8468,9 @@ async def _esegui_browser(stato: dict, pc: dict, nome: str, argomenti: dict, mod
                 "quanto costa se la pagina lo dice, e che quel clic lo fa lui. Non dire che e' fatto.")
     chi = str(argomenti.get("mano") or 1)
     scritti, siti = stato.setdefault("browser_scritto", {}), stato.setdefault("browser_dove", {})
+    preme = argomenti if nome == "pc_browser_clicca" else voci_che_mostrano.da_tastiera(stato, elenco_visto._chiave(nome, str(stato.get("pc_id") or ""), argomenti), nome, argomenti)   # un patto si accetta anche con Invio
+    if preme and (no := await _se_e_un_patto(stato, pc["nome"], modo, siti.get(chi, ""), _TIPO_ELEMENTO.sub("", str(preme.get("nome") or "")), preme)):
+        return no
     manda_a = " ".join(str(argomenti.get("manda_a") or "").split())[:120]
     manda = bool(manda_a) or (nome == "pc_browser_clicca" and bool(_PULSANTE_INVIO.search(elemento)))
     file = str(argomenti.get("file") or "").strip().strip('"') if nome == "pc_browser_scrivi" else ""
@@ -8350,19 +8620,25 @@ async def _esegui_browser(stato: dict, pc: dict, nome: str, argomenti: dict, mod
     return che_colonna.nomi_accanto(testo)
 
 
-async def _letta_piu_larga(stato: dict, pc: dict, argomenti: dict, letta: str) -> str:
-    """I programmi per il computer di prima tagliano la pagina a due righe dalla parola cercata («Ingredienti», e degli ingredienti niente): la si chiede intera e la si taglia qui, come fanno quelli nuovi."""
+async def _pagina_intera(stato: dict, pc: dict, mano=None) -> str:
+    """Tutto quello che c'e' scritto nella pagina di una mano, in un pezzo solo: la prima riga e' il titolo con l'indirizzo. "" = non si legge."""
     testa, pezzi = "", []
     for parte in range(1, 5):
-        r = await _chiedi_schermo(stato, pc["id"], "browser_leggi", {"mano": argomenti.get("mano") or 1, **({"parte": parte} if parte > 1 else {})})
+        r = await _chiedi_schermo(stato, pc["id"], "browser_leggi", {"mano": mano or 1, **({"parte": parte} if parte > 1 else {})})
         if not r.get("ok") or r.get("pdf"):
-            return letta
+            return ""
         prima, _, corpo = str(r.get("testo") or "").partition("\n")
         testa, ancora = testa or prima, re.search(r"\n… \(parte \d+ di \d+: ", corpo)
         pezzi.append(corpo[:ancora.start()] if ancora else corpo)
         if not ancora:
             break
-    larga = pc_pagina.pezzo("".join(pezzi), testa, str(argomenti.get("cerca") or ""))
+    return f"{testa}\n{''.join(pezzi)}"
+
+
+async def _letta_piu_larga(stato: dict, pc: dict, argomenti: dict, letta: str) -> str:
+    """I programmi per il computer di prima tagliano la pagina a due righe dalla parola cercata («Ingredienti», e degli ingredienti niente): la si chiede intera e la si taglia qui, come fanno quelli nuovi."""
+    testa, _, corpo = (await _pagina_intera(stato, pc, argomenti.get("mano"))).partition("\n")
+    larga = pc_pagina.pezzo(corpo, testa, str(argomenti.get("cerca") or "")) if testa else ""
     return larga if ", dove si parla di «" in larga[:600] and len(larga) > len(letta) else letta
 
 
@@ -8662,6 +8938,40 @@ async def _pagina_a_meta(stato: dict, call: dict, argomenti: dict) -> str:
     return esito + "Riscrivila tutta, da <!DOCTYPE html> a </html>, e richiama pubblica_app: se è lunga accorcia stili e testi, ma deve finire."
 
 
+def _non_si_cerca(stato: dict, nome: str, cercato) -> str:
+    """Perche' questa ricerca, o questa pagina, non parte: quello che si dice all'AI. "" = puo' uscire. Vale per le ricerche che chiede lei e per quelle che fa l'app da se' (_cerca_ancora)."""
+    intera, cercato = stato.get("richiesta_intera") or stato.get("chiesto"), solo_la_cosa.senza_consegna(cercato)   # «…e salvami un file sul desktop» al motore non ci va
+    if da_cercare.non_esce(cercato, intera, stato.get("privata")):
+        return conoscenti.NON_SI_CERCA
+    if solo_la_cosa.delle_sue_cose(cercato) and not da_cercare.lo_chiede_lui(intera):
+        return solo_la_cosa.DELLE_SUE_COSE
+    if smista.dal_suo_testo(unquote_plus(cercato) if isinstance(cercato, str) else cercato, intera, stato.get("messages")):   # la mail da correggere, la lettera da tradurre (29/12/2026)
+        return smista.DAL_SUO_TESTO
+    if team_jack.non_sul_web(cercato, stato.get("azienda")):
+        return team_jack.NON_SUL_WEB
+    if nome in giri_a_vuoto.RICERCHE:  # la fattura di un cliente sta nel suo gestionale: il nome del cliente non va in un motore di ricerca
+        cercato = cercato or stato["user_message"]
+        return lavoro_pc.sta_da_lui(intera, cercato, bool(stato.get("luogo_pc")), stato.get("muri") or ()) or giri_a_vuoto.gia_cercata(stato, cercato)
+    return ""
+
+
+def _per_il_motore(stato: dict, query) -> str:
+    """Le parole che vanno al motore di ricerca: senza i nomi di chi conosce l'utente, e con l'anno giusto. "" = non resta niente da cercare."""
+    chiesto = stato.get("richiesta_intera") or stato.get("chiesto") or stato.get("user_message") or ""
+    return giorno_giusto.anno_giusto(solo_la_cosa.per_il_motore(smista.al_motore(query, chiesto, stato.get("messages") or []), chiesto), estranei.intera(stato))
+
+
+def _nel_motore(stato: dict, nome: str, argomenti: dict) -> tuple[dict, str]:
+    """Quello che il browser di Jack manda a un motore di ricerca passa dagli stessi controlli delle ricerche sul web: (che cosa si apre, ""), oppure perche' no."""
+    detto, con = cerca_bene.nel_motore(stato, nome, argomenti)
+    if not detto:
+        return argomenti, ""
+    if no := _non_si_cerca(stato, "", detto) or lavoro_pc.sta_da_lui(stato.get("richiesta_intera") or stato.get("chiesto"), detto, True, ("",)):   # ("",): il sito che ha detto lo si sta gia' aprendo
+        return argomenti, no if no.startswith("NON ") else f"NON CERCATO: {no}"
+    pulito = _per_il_motore(stato, detto)
+    return (argomenti, smista.SOLO_L_ARGOMENTO) if not pulito else (argomenti if pulito == detto else con(pulito), "")
+
+
 async def _esegui_chiamata(stato: dict, call: dict) -> None:
     """Esegue una chiamata di strumento e aggiunge il risultato ai messaggi."""
     messages = stato["messages"]
@@ -8691,24 +9001,14 @@ async def _esegui_chiamata(stato: dict, call: dict) -> None:
         return
     if nome in ("ricerca_web", "ricerca_approfondita") and lo_fa_jack.non_sono_parole(argomenti.get("query")) and (cosa := lo_fa_jack.parole_da_cercare(estranei.chiesto_da_lui(stato))):
         argomenti = {**argomenti, "query": cosa}
-    if nome in ("ricerca_web", "ricerca_approfondita", "leggi_pagina_web") and da_cercare.non_esce(
-            argomenti.get("query") or argomenti.get("url"), stato.get("richiesta_intera") or stato.get("chiesto"), stato.get("privata")):
-        messages.append({"role": "tool", "tool_call_id": call["id"], "content": conoscenti.NON_SI_CERCA})
+    if nome in ("ricerca_web", "ricerca_approfondita", "leggi_pagina_web") and (no := _non_si_cerca(stato, nome, argomenti.get("query") or argomenti.get("url")) or in_che_citta.scelta(stato, nome, argomenti)):
+        messages.append({"role": "tool", "tool_call_id": call["id"], "content": no})
         return
-    if nome in ("ricerca_web", "ricerca_approfondita", "leggi_pagina_web") and team_jack.non_sul_web(
-            argomenti.get("query") or argomenti.get("url"), stato.get("azienda")):
-        messages.append({"role": "tool", "tool_call_id": call["id"], "content": team_jack.NON_SUL_WEB})
-        return
-    if nome in giri_a_vuoto.RICERCHE:  # la fattura di un cliente sta nel suo gestionale: il nome del cliente non va in un motore di ricerca
-        cercato = argomenti.get("query") or stato["user_message"]
-        if no := lavoro_pc.sta_da_lui(stato.get("richiesta_intera") or stato.get("chiesto"), cercato, bool(stato.get("luogo_pc")), stato.get("muri") or ()) or giri_a_vuoto.gia_cercata(stato, cercato):
-            messages.append({"role": "tool", "tool_call_id": call["id"], "content": no})
-            return
     if nome in stato["nomi_attivi"] and nome not in estranei.SUL_PC and (fermo := await _ordine_di_altri(stato, nome, argomenti)):
         messages.append({"role": "tool", "tool_call_id": call["id"], "content": fermo})
         return
     if nome in ("ricerca_web", "ricerca_approfondita"):   # la sua frase com'era e i nomi di chi conosce restano qui (24/12/2026)
-        argomenti["query"] = giorno_giusto.anno_giusto(smista.al_motore(argomenti.get("query"), stato.get("richiesta_intera") or stato.get("chiesto") or stato["user_message"], messages), estranei.intera(stato))
+        argomenti["query"] = _per_il_motore(stato, argomenti.get("query"))
         if not argomenti["query"]:
             messages.append({"role": "tool", "tool_call_id": call["id"], "content": smista.SOLO_L_ARGOMENTO})
             return
@@ -8828,14 +9128,20 @@ async def _esegui_chiamata(stato: dict, call: dict) -> None:
                 f"L'utente ha consentito di leggere solo questi siti: {', '.join(prefs['siti_consentiti'])}. "
                 f"'{host}' non è tra questi: spiegaglielo e digli che può aggiungerlo in Impostazioni."
             )
+        elif host and host in (stato.get("host_muti") or ()):   # un attimo fa non rispondeva: con un altro suo indirizzo si aspettavano altri venti secondi (il sito di un Comune, AI vera, 30/12/2026)
+            testo_pagina = f"Non sono riuscito a leggere il link: il sito {host} non risponde, nemmeno con gli altri suoi indirizzi." + _altre_pagine(stato, host)
         else:
             try:
-                testo_pagina = await webpage.leggi_pagina(url_richiesto)
+                testo_pagina = await programma_film.con_la_pagina(stato, nome, argomenti, await webpage.leggi_pagina(url_richiesto, **programma_film.quanto(stato)))
             except webpage.LetturaLinkError as exc:
                 testo_pagina = f"Non sono riuscito a leggere il link: {exc}"
                 if stato.get("luogo_pc") and host and host.lower().removeprefix("www.") in str(stato.get("richiesta_intera") or stato.get("chiesto") or "").lower():
                     # Il sito l'ha nominato lui: da qui non si apre, dal suo computer quasi sempre si' (24/12/2026: otto ricerche a vuoto, e il prezzo di un altro ristorante).
                     testo_pagina = await _esegui_schermo(stato, "pc_browser_apri", {"url": url_richiesto, "mano": 1, "spiegazione": "Leggo il sito dal tuo computer"})
+                else:
+                    if not (dal_suo := await _dal_suo_computer(stato, url_richiesto, str(exc))) and "non risponde in tempo" in str(exc):
+                        stato.setdefault("host_muti", set()).add(host)
+                    testo_pagina = dal_suo or testo_pagina + _altre_pagine(stato, host)
         risposta(testo_pagina)
     elif nome == "ricorda_informazione" and username:
         testo_fatto = (argomenti.get("testo") or "").strip()[:300]
@@ -9066,6 +9372,8 @@ async def _esegui_chiamata(stato: dict, call: dict) -> None:
         risposta("Promemoria eliminato." if ok_elimina else "Non ho trovato quel promemoria.")
         if ok_elimina:
             _ricevuta(stato, "Promemoria eliminato")
+    elif nome in ("genera_immagine", "genera_video") and non_chiesto.immagine_di_troppo(stato):
+        risposta(non_chiesto.NIENTE_IMMAGINI)
     elif nome == "genera_immagine":
         prompt_media = (argomenti.get("prompt") or user_message or "").strip()
         try:
@@ -9340,7 +9648,7 @@ def senza_nomi_strumenti(testo: str) -> str:
 def _chiudi(stato: dict, testo: str) -> dict:
     dove_eravamo.segna(stato)
     # Il modello a volte ricopia dalla chat il segno di un'immagine vecchia: comparirebbe due volte.
-    vecchi = " ".join(m.get("content") for m in stato.get("messages") or [] if isinstance(m.get("content"), str))
+    vecchi = " ".join(per_intero.di(m["content"]) for m in stato.get("messages") or [] if isinstance(m.get("content"), str))   # le pagine lette, intere: un telefono letto all'inizio e poi accorciato e' sempre vero
     voce = _voce_filtrata()
     coi_numeri = vicinanza.coi_numeri(testo or "", stato.get("vicino") or "", stato.get("prefs") or {}, str(stato.get("chiesto") or ""))
     if voce:
@@ -9373,7 +9681,7 @@ def _chiudi(stato: dict, testo: str) -> dict:
     if stato.get("normale"):
         # La stessa forma con ogni AI anche nella chat salvata: l'app l'ha gia' messa in ordine mentre arrivava (stesse
         # regole), e l'AI che risponde dopo vede le risposte di prima tutte uguali e continua cosi'.
-        content = formato.uniforma(content)
+        content = formato.uniforma(formato.senza_lingua(content))
     if "![media](" in content:
         pulito = _RE_MEDIA_COPIATO.sub(
             lambda m: "" if m.group(1) in vecchi and m.group(1) not in stato["media"] else m.group(0), content)
@@ -9432,7 +9740,7 @@ async def _finale(stato: dict, msg: dict) -> dict:
     content = testo_interno.per_una_persona(messages, msg.get("content"))   # «funzione: pc_browser_apri…» non e' una risposta (28/12/2026)
     if ragionamento.e_segnale(content):
         content = None  # il segnale interno non arriva mai all'utente
-    if content and (si_presenta_a_vuoto(correggi_identita(content), stato.get("chiesto")) or cerco_ora.soltanto(stato, content)):   # «Cerco ora.»: dopo non succede piu' niente (28/12/2026)
+    if content and (si_presenta_a_vuoto(correggi_identita(content), stato.get("chiesto")) or cerco_ora.soltanto(stato, content) or msg.get("chiamata_rotta") == "fatta"):   # «Cerco ora.»: dopo non succede piu' niente (28/12/2026)
         content = None
         _evento("reset")
     if not (content or "").strip():   # due righe vuote non sono una risposta: arrivava un riquadro bianco (30/12/2026)
@@ -9449,7 +9757,7 @@ async def _finale(stato: dict, msg: dict) -> dict:
             except AIRouterError:
                 content = None
                 break
-            if cerco_ora.soltanto(stato, content := testo_interno.per_una_persona(messages, detto)):
+            if cerco_ora.soltanto(stato, content := testo_interno.per_una_persona(messages, detto)) or msg.get("chiamata_rotta") == "fatta" and chiamate_scritte.solo_un_annuncio(content):
                 content = ""
             if (content or "").strip() or not detto:
                 break
@@ -9461,6 +9769,10 @@ async def _finale(stato: dict, msg: dict) -> dict:
         if stato["media"]:
             # Il media è stato generato ma il modello non ha scritto una didascalia.
             content = "Ecco qui:"
+        elif letto_li := pagina_del_dato.dillo(stato, ""):   # la pagina giusta l'ha aperta, e l'AI non ha scritto niente: lo dice il sito (29/12/2026)
+            content = letto_li
+        elif _azioni_fatte(stato) and (passi := list(dict.fromkeys(stato.get("passi") or ()))[-5:]):   # qualcosa l'ha fatto davvero, e si dice
+            content = "Questo l'ho fatto:\n" + "\n".join(f"- {p}" for p in passi) + "\n\nNon sono riuscito però a scriverti un riassunto: chiedimi pure com'è andata."
         else:
             # Anche il secondo tentativo non ha prodotto nulla: meglio una
             # risposta chiara all'utente che un errore tecnico.
@@ -9470,11 +9782,13 @@ async def _finale(stato: dict, msg: dict) -> dict:
         # Ultima difesa: «inviato», «creato», «salvato» che nessuno strumento ha fatto non arrivano all'utente. Prima via le scuse a un controllo che
         # l'utente non ha visto, e i pulsanti scritti come codice tornano pulsanti.
         onesta = fine_lavoro.la_verita(stato, _togli_azioni_finte(stato, formato.scelta_dal_codice(testo_interno.da_mostrare(messages, nomi_copiati.nella_risposta(stato, chi_firma.nella_risposta(stato, content))))))
+        if not stato.get("normale"):   # in chat ci ha gia' pensato _alla_misura
+            onesta = await _coi_siti_veri(stato, onesta)
         if mai := await _non_c_e(stato, file_di_code.mai_nati(stato, onesta)):
             onesta = f"{onesta.rstrip()}\n\nAttenzione: «{mai}» non l'ho creato, nella cartella non c'è."
         if stato.get("pulsanti"):
-            onesta = formato.scelta_nuda(onesta)
-        onesta = giorno_giusto.lo_dice(stato, giorno_giusto.stasera(stato.get("chiesto"), onesta))
+            onesta = formato.scelta_nuda(onesta, basta_cosi.c_e_un_testo(stato))
+        onesta = giorno_giusto.lo_dice(stato, solo_stasera.solo_quelli(stato, giorno_giusto.stasera(lo_fa_jack.le_sue_parole(stato), onesta)))
         onesta = formato.col_giorno(note_tradotte.nella_sua(onesta, f"{content}\n{stato.get('scritto_dall_ai') or ''}\n{stato.get('chiesto') or ''}"))
         if onesta != content:
             if not _voce_filtrata():  # a voce il filtro l'ha gia' cambiata mentre si diceva

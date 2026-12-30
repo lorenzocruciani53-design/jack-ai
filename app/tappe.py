@@ -11,10 +11,11 @@
 Solo parole e conti: niente da chiamare. Le domande alle AI le fa ai_router.py."""
 from __future__ import annotations
 
+import contextlib
 import json
 import re
 
-from . import controllo_finale
+from . import chiamate_scritte, controllo_finale, per_intero
 
 _I = re.IGNORECASE
 MINIMO, MASSIMO = 3, 16   # tappe in una richiesta: con due si lavora come sempre
@@ -390,6 +391,21 @@ def adesso(stato: dict) -> str:
     return stato["tappe"]["tutte"][stato["tappe"]["ora"]]["fai"] if attive(stato) else ""
 
 
+@contextlib.contextmanager
+def come_da_sola(stato: dict):
+    """La tappa di adesso guardata come se avesse chiesto solo quella: con le parole di tutte e tre, nel menu' della trattoria si cercavano anche un orario e uno stipendio (30/12/2026). Fuori da una tappa non cambia niente."""
+    tolte = {k: stato.pop(k) for k in ("richiesta_intera", "parole_sue") if k in stato} if attive(stato) else {}
+    try:
+        yield
+    finally:
+        stato.update(tolte)
+
+
+def letti_prima(stato: dict) -> set[int]:
+    """I testi letti nelle tappe di prima (il loro id): «Frittura 16 €», chiesta nella prima, non risponde alla terza."""
+    return {id(t) for t in stato.get("letti_prima") or ()} if attive(stato) else set()
+
+
 def etichetta(stato: dict) -> str:
     """Quello che vede l'utente mentre Jack lavora: «2/5 · metti le fatture nella cartella…»."""
     t, fai = stato["tappe"], " ".join(adesso(stato).split())
@@ -397,11 +413,14 @@ def etichetta(stato: dict) -> str:
 
 
 # Quello che in una tappa si e' visto, provato e rimandato indietro vale per quella: alla prossima si ricomincia. Restano i testi letti, la finestra davanti, le cose private, i permessi e quello che l'utente vede.
-_DELLA_TAPPA = ("rimandato", "spinta_annuncio", "spinta_mandato", "spinta_meta", "spinta_fatto", "spinta_guarda", "controllo_finale", "rinnegato", "da_premere", "mosso_dopo", "numeri_chiesti", "taglie_chieste", "prezzo_di",
-                "premuto_e_non_letto", "rifiutato", "da_rispondere", "moduli_spediti", "prima_la_riga", "menu_aperto", "senza_conferma", "premuti", "elenco_di_voci", "ognuno_letti", "concluso", "tratti", "file_provati", "messi_in", "scritto_li", "pronti_file", "pronti_partiti", "fatto_ai_file", "sempre_uguale", "gia_visti", "riposa", "stessi_errori",
+_DELLA_TAPPA = ("rimandato", "di_fila", "lo_fa_jack", "mandato_nel_sito", "della_citta", "prima_cerca", "cerca_adesso", "cerca_altrove", "cercato_sul_web", "domanda_e_basta", "rifiutate", "usciti_dal_vicolo", "gesto_fermato", "citta_dagli", "citta_fermata", "a_mente", "date_rimandate", "programmi", "orari_sparsi", "film_non_capito", "recapiti_rimandati", "prezzi_rimandati", "orari_rimandati", "mai_cercato", "vuota_rimandata", "lo_lascia_a_lui", "spinta_annuncio", "spinta_mandato", "spinta_meta", "spinta_fatto", "spinta_guarda", "controllo_finale", "rinnegato", "da_premere", "mosso_dopo", "numeri_chiesti", "taglie_chieste", "prezzo_di",
+                "premuto_e_non_letto", "rifiutato", "da_rispondere", "moduli_spediti", "prima_la_riga", "menu_aperto", "senza_conferma", "premuti", "elenco_di_voci", "ognuno_letti", "concluso", "tratti", "file_provati", "messi_in", "scritto_li", "pronti_file", "pronti_partiti", "fatto_ai_file", "sempre_uguale", "uguali_di_fila", "gia_visti", "riposa", "stessi_errori",
                 "righe_chieste", "quando_letti", "ricontrollati", "toccati_pc", "prima_questo", "ancora_uguale", "domanda_lecita", "programma_che_manca", "programma_che_manca_detto", "non_c_era", "salvalo_da_li", "nota_giri_finiti", "bastano", "parole_cambiate",
                 "taglia_manca", "manca", "cosa_manca", "ricerche_fatte", "rispondi_ora", "detto_no", "gia_cosi", "letture", "risulta_pagato", "tappa_a_vuoto", "tappa_lunga", "tabelle_viste", "quello_giusto",
                 "dall_app", "da_guardare", "ultimo_controllo", "contati", "conti_detti", "fila_da_mandare",
+                "cercato_da_capo", "cercato_due_volte", "cercato_ancora", "cercato_a_vuoto", "righe_cercate", "cerca_lei", "detto_a_mente", "pagine_del_dato", "pagina_del_dato", "detto_solo_dove", "citta_saputa", "sedi_viste", "sedi_aperte",
+                "e_la_prossima", "se_non_c_e_piu", "resta_ancora", "riletta", "compilalo", "solo_codice", "incantata", "bozza", "scaricato_da_me", "scarica_subito", "chiuso_adesso", "dritto_pronto", "diretti", "ricerca_intera", "cambiato_sito",
+                "giorno_giusto", "come_lo_voleva", "classi_rimandate", "spiega_e_basta", "chiamate_rotte", "passi_ripetuti", "gia_fatto",
                 "voleva_una_riga", "nomi_fermati", "nomi_detto", "caselle_ridette", "caselle_com_erano", "ordine_detto", "motivo_detto", "per_se_detto", "segnaposto_detto", "recapiti_detti")   # un comando rimasto in sospeso non riparte da solo in un'altra tappa
 _LEGGE_BENE = re.compile(r"^(?:pc_file_leggi|pc_leggi_schermo|pc_browser_leggi|pc_finestra_leggi|leggi_file|leggi_pagina_web|pc_comando|esegui_comando)$")   # questi danno il testo; un elenco di pulsanti invecchia subito
 _NON_RIUSCITO = re.compile(r"\s*+(?:(?!FERMO|\d)[^:\n]{1,40}+: )?(?:Errore|NON (?!ancora )|Niente di fatto|FERMATO|PAUSA|SENZA EFFETTO|BLOCCAT|L'utente NON)")
@@ -483,13 +502,13 @@ _DAVANTI_ANCHE = re.compile(r"(?i)^(?:\**(?:tappa|step|etapa|étape|schritt)\s*\
 
 def _riga(testo) -> str:
     """La frase con cui l'AI ha chiuso la tappa, senza «Fatto ✓» davanti e senza la domanda in fondo («Vuoi che continui?»). "" = non dice niente: «Ecco.», «Fatto.»."""
-    testo = re.sub(r"(?s)```.*?```", "", str(testo or "")).strip()
+    testo = chiamate_scritte.togli(re.sub(r"(?s)```.*?```", "", str(testo or "")).strip())   # «Uso pc_browser_clicca con nome «Menù».» non dice com'e' andata: usciva «✓ Uso con nome «Menù»» (30/12/2026)
     testo = _DAVANTI.sub("", _DAVANTI_ANCHE.sub("", _DAVANTI.sub("", testo)))
     frasi = re.split(r"(?<=[.!?])\s+(?=\S)", testo)
     while len(frasi) > 1 and frasi[-1].rstrip().endswith("?"):
         frasi.pop()
     testo = testo[:testo.rindex(frasi[-1]) + len(frasi[-1])].strip() if frasi[-1] else testo.strip()
-    testo = "" if _NON_DICE_NIENTE.fullmatch(testo) else testo
+    testo = "" if _NON_DICE_NIENTE.fullmatch(testo) or any(chiamate_scritte.alla_meglio(testo, dict.fromkeys(chiamate_scritte.NOMI, {}))) else testo   # «Prossima azione > pc_browser_leggi»
     return testo[:1].upper() + testo[1:] if testo else ""
 
 
@@ -560,7 +579,7 @@ def di_questa(stato: dict, testo: str) -> str:
     return "\n\n".join(restano)
 
 
-_SMENTITA = re.compile(r"\n\nAttenzione: (?![^\n]*\b(?:Controlla che|Conviene farlo correggere)\b)")   # l'ha aggiunta fine_lavoro.la_verita: non e' fatto. «Controlla che sia giusto» e' solo un dubbio; e un modulo gia' partito non si rimanda: prenoterebbe due volte
+_SMENTITA = re.compile(r"\n\nAttenzione: (?![^\n]*\b(?:Controlla che|Conviene farlo correggere)\b)|\AHo guardato nella pagina «[^«»\n]{1,80}», ma quello che cerchi lì non c'è scritto")   # l'ha aggiunta fine_lavoro.la_verita: non e' fatto. «Controlla che sia giusto» e' solo un dubbio; e un modulo gia' partito non si rimanda: prenoterebbe due volte
 
 
 def chiudi(stato: dict, risposta, da_finire: bool = False) -> None:
@@ -608,7 +627,9 @@ def apri(stato: dict) -> None:
     """I messaggi della tappa nuova: la richiesta, quello che si e' letto, e la tappa. Quelli della tappa di prima non servono piu'."""
     messages = stato["messages"]
     del messages[stato["tappe"]["base"]:]
-    messages += [*_da_portare(stato), nota(stato)]
+    portati = _da_portare(stato)
+    stato["letti_prima"] = [*(stato.get("letti_pc") or ()), *(per_intero.di(m["content"]) for m in portati if m["role"] == "tool")]
+    messages += [*portati, nota(stato)]
     stato["chiesto"] = adesso(stato)
 
 
@@ -663,6 +684,10 @@ def restano(stato: dict) -> list[str]:
 def risposta(stato: dict, tr) -> str:
     """Tutto il lavoro, raccontato: le righe di ogni tappa, quello che Jack ha da chiedere e, se resta qualcosa, che cosa e il pulsante per continuare. tr: la frase nella lingua dell'app."""
     t = stato["tappe"]
+    if attive(stato) and stato.get("fatti_pc") and not t.get("chiede") and not t.get("intanto"):   # le AI sono finite a meta' di questa, e quello che voleva sapere era gia' nella pagina (30/12/2026)
+        from . import pagina_del_dato   # qui: si appoggia a questo
+        if dato := pagina_del_dato.dillo(stato, ""):
+            chiudi(stato, dato)
     pezzi = [racconto(t["tutte"][t.get("gia", 0):]), t.get("intanto") or ""]
     if (resta := restano(stato)) and not t.get("chiede"):   # se ha fatto una domanda si va avanti con la risposta: il pulsante confonde
         voci = [" ".join(x.split()) for x in resta]

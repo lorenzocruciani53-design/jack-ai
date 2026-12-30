@@ -7,7 +7,7 @@ for nome in ("SUPABASE_URL", "SUPABASE_KEY", "DATI_LOCALI", "GOOGLE_API_KEY", "B
 os.environ["SECRET_KEY"] = "prova"
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 sys.stdout.reconfigure(encoding="utf-8")
-from app import negozi, ricerca_profonda, search  # noqa: E402
+from app import negozi, per_intero, ricerca_profonda, search  # noqa: E402
 
 errori = 0
 
@@ -27,6 +27,15 @@ for frase, cosa, massimo, usato in (
 for frase in ("consigliami un film", "che tempo fa a Roma", "trovami un hotel a Rimini sotto 80 euro", "quanto costa il bitcoin", "voglio vendere la bici su subito", "cerco lavoro a Milano",
               "subito dopo pranzo vado a correre", "quanto costa la benzina", "dove sono i miei ordini amazon", "come si usa vinted?", "consigliami un ristorante", "consigliami un libro", "cerca cosa ho letto ieri", "cerca il numero di telefono del comune", ""):
     ok(f"niente negozi: {frase}", negozi.vuole(frase) is None, negozi.vuole(frase))
+# Un lavoro da far fare, un posto, una persona: Amazon non li vende (30/12/2026)
+for frase in ("trovami un tecnico per la lavatrice a Lecce e dimmi quanto costa", "quanto costa riparare il frigorifero?", "quanto costa lavare un divano?", "quanto costa far ritirare il materasso vecchio?", "quanto costa spedire una bici da Bari a Milano?",
+              "trovami un calzolaio per riparare le scarpe a Bari", "trovami una sarta per accorciare i pantaloni", "quanto costa noleggiare una bici a Otranto?", "trovami un posto dove buttare il frigorifero vecchio", "quanto costa montare un condizionatore?",
+              "trovami un mercatino dell'usato a Lecce", "quanto costa cambiare lo schermo di un iPhone 13?", "trovami un negozio di scarpe a Bari aperto adesso", "trovami una lezione di chitarra a Roma e dimmi quanto costa", "quanto costa la garanzia dell'iPhone?"):
+    ok(f"niente negozi: {frase}", negozi.vuole(frase) is None, negozi.vuole(frase))
+for frase, cosa in (("cerca un frigorifero sotto i 500 euro", "frigorifero"), ("scarpe da corsa numero 42 sotto i 60 euro", "scarpe da corsa numero 42"), ("consigliami un telefono sotto i 300 euro, a occhio", "telefono"), ("cercami una libreria usata", "libreria"),
+                    ("trovami una carrozzina usata", "carrozzina"), ("consigliami un cellulare con i tasti grandi sotto i 60 euro", "cellulare con i tasti grandi")):
+    v = negozi.vuole(frase)
+    ok(f"questo si compra: {frase}", v and v.cosa == cosa, v)
 v = negozi.vuole("iphone 13 usato prezzo", "me ne trovi uno per mia cugina Ofelia a meno di 300 euro?")
 ok("il prezzo dalle sue parole, il resto non esce", v and v.massimo == 300 and "ofelia" not in v.cosa.lower() and "iphone 13" in v.cosa, v)
 
@@ -70,6 +79,15 @@ async def web(testo="- Titolo: testo (https://esempio.it/a)"):
 
 async def prove():
     r = await negozi.unisci(web(), "nike air max 42 sotto i 50 euro su vinted")
+    # chi controlla «questo prezzo l'ha letto?» conta gli annunci e le pagine, non le istruzioni coi numeri di quello che ha chiesto lui (30/12/2026)
+    ok("quello che e' stato letto davvero", "16,45 € su Vinted" in per_intero.di(r) and "esempio.it/a" in per_intero.di(r) and "Consiglia due o tre cose" not in per_intero.di(r) and "NEGOZI" not in per_intero.di(r), per_intero.di(r))
+    nuovo = await negozi.unisci(web(""), "consigliami una friggitrice ad aria sotto 80 euro")
+    ok("«sotto i 80 €» detto all'AI non e' un prezzo trovato", "80 €" in nuovo and "80 €" not in per_intero.di(nuovo) and "https://www.amazon.it/" in per_intero.di(nuovo), per_intero.di(nuovo))
+    from app import ragionamento, search as motori
+    vuoto = await negozi.unisci(web(motori.NON_RISPONDONO), "consigliami una friggitrice ad aria sotto 80 euro")
+    ok("i motori non rispondono: coi soli link pronti la ricerca non e' riuscita", vuoto.startswith("NEGOZI") and ragionamento.fallito("ricerca_web", vuoto).startswith("Errore"), ragionamento.fallito("ricerca_web", vuoto))
+    ok("e nemmeno se il web non trova niente", ragionamento.fallito("ricerca_web", await negozi.unisci(web(""), "consigliami una friggitrice ad aria sotto 80 euro")) == "nessun risultato")
+    ok("col web che risponde si'", ragionamento.fallito("ricerca_web", nuovo + "\n\nDAL WEB:\n- Una (https://esempio.it/a)") == "" and ragionamento.fallito("ricerca_web", r) == "")
     ok("annuncio con prezzo e link, e il web sotto", "16,45 € su Vinted" in r and r.index("NEGOZI") < r.index("DAL WEB") < r.index("esempio.it/a"), r)
     ok("a Vinted solo la cosa e il prezzo", len(chiesti) == 1 and "price_to=50" in chiesti[0], chiesti)
     r = await negozi.unisci(web(), "cerco una ps5 usata")
@@ -106,6 +124,14 @@ async def prove():
 
 
 asyncio.run(prove())
+from app import solo_la_cosa  # noqa: E402
+for frase, cosa, mai in (("cerca un materasso per l'ernia", "materasso", "ernia"), ("trovami un materasso per l'ernia sotto i 300 euro", "materasso", "ernia"), ("cerca una sedia da ufficio per il mal di schiena sotto i 150 euro", "sedia da ufficio", "schiena"),
+                         ("scarpe per l'alluce valgo numero 38 sotto i 70 euro", "scarpe", "alluce"), ("un regalo per i 40 anni di Verdolini sotto i 50 euro", "regalo per i 40 anni", "verdolini"), ("cerca un tostapane per la cucina sotto i 30 euro", "tostapane per la cucina", ""),
+                         ("trovami una coperta per il cane sotto i 20 euro", "coperta per il cane", "")):   # al negozio va la cosa, senza il perché e senza nomi (30/12/2026)
+    v = negozi.vuole(frase)
+    ok(f"ai negozi solo la cosa: {frase}", v is not None and cosa in v.cosa.lower() and not (mai and mai in v.cosa.lower()), v and v.cosa)
+for detta, resta in (("materasso per l'ernia", "materasso"), ("calze per le vene varicose", "calze"), ("per l'ernia", "per l'ernia"), ("tavolo per il giardino", "tavolo per il giardino")):
+    ok(f"la cosa senza il perché: {detta}", solo_la_cosa.per_chi_vende(detta).strip() == resta, solo_la_cosa.per_chi_vende(detta))
 ok("la pubblicità non è un risultato", "bing.com/aclick" not in search._formatta([{"title": "a", "href": "https://www.bing.com/aclick?x=1", "body": "b"}, {"title": "c", "href": "https://esempio.it", "body": "d"}], 5))
 ok("una pagina di Vinted mandata da lui", negozi.della_pagina("https://www.vinted.it/catalog?search_text=x", VINTED).count("\n") == 3 and negozi.della_pagina("https://vinted.it.finto.com/", VINTED) == "")
 print("TUTTO OK" if not errori else f"FAIL: {errori}")

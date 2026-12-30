@@ -8,6 +8,7 @@ mettere e in che ordine (`quale`, `scelte`). Chi chiede la poesia e basta (`sola
 rima (`da_rifare`) le coppie buone prendono il posto dei versi stonati."""
 from __future__ import annotations
 
+import functools
 import itertools
 import re
 import zlib
@@ -241,6 +242,7 @@ angela monica angelica veronica domenico stefano giacomo cesare ettore agata bar
 _RE_SDRUCCIOLA = re.compile(r"(?:issim[aeio]|[aeiou]bil[ei])$")
 
 
+@functools.lru_cache(maxsize=4096)   # migliaia di versi uguali si guardano una volta sola
 def _coda(verso: str) -> tuple[str, str] | None:
     """(ultima parola, suono dalla vocale accentata in poi). Senza accento scritto la parola si prende piana, come quasi tutte."""
     m = _RE_ULTIMA.search(verso.lower())

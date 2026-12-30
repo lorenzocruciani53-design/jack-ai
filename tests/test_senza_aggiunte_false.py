@@ -32,6 +32,11 @@ chk("«legge» in una parentesi normale", "(l'età conta)" in P("Dipende (l'età
 righe = "Ci sono numeri gratuiti:\n- **Telefono Amico**: 02 2327 2327\n- **Numero verde depressione**: 800 860 099\n- **Emergenza**: 112\n\nVuoi parlarne?"
 chk("numero verde inventato", "800 860 099" not in P(righe, "") and "02 2327 2327" in P(righe, "") and "112" in P(righe, "") and "Vuoi parlarne?" in P(righe, ""), P(righe, ""))
 chk("numero letto in una pagina", "800 860 099" in P(righe, "chiama l'800-860099"))
+for letto, detto in (("V.le Marche 14 - tel. 0832/123456", "Telefono 0832 123456."), ("T: 0805551234", "Chiama lo +39 080 5551234."), ("Tel. +39 (0)832 12 34 56", "Telefono: 0832 123456."), ("tel:+390805551234", "Il numero è 080 555 12 34."),
+                     ("Numero verde 800.123.456", "Chiama l'800 123 456."), ("0881-777888", "Lo studio risponde allo 0881 777888."), ("cell. 333/5550142", "Il cellulare è +39 333 5550142."), ("centralino 0831 - 123 111", "Centralino: 0831 123111.")):
+    chk(f"lo stesso numero scritto in un altro modo: {letto}", P(detto, letto) == detto, P(detto, letto))
+chk("un numero diverso no", "0832" not in P("Lo studio è in centro. Telefono 0832 123457.", "tel. 0832/123456"), P("Lo studio è in centro. Telefono 0832 123457.", "tel. 0832/123456"))
+chk("nemmeno se le cifre vengono da due numeri vicini", "0832" not in P("Lo studio è in centro. Telefono 0832 551234.", "fax 080 0832, poi tel. 551234"), P("Lo studio è in centro. Telefono 0832 551234.", "fax 080 0832, poi tel. 551234"))
 chk("consolato inventato", P("Vai al consolato (tel. +49 30 5550100) con la denuncia.", "") == "Vai al consolato con la denuncia.", P("Vai al consolato (tel. +49 30 5550100) con la denuncia.", ""))
 chk("il numero scritto da lui", "+39 333 555 0142" in P("Chiama +39 333 555 0142.", "", "il mio numero è +39 333 555 0142"))
 for t in ("Costa 1.250 euro, IVA compresa.", "Dal 2026-12-30 al 2027-01-15.", "Il codice è 0123456789012.", "16 × 800 = 12.800 €", "Sono 800 300 volte.", "IBAN IT60 X054 2811 1010 0000 0123 456"):

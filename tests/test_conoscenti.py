@@ -235,12 +235,13 @@ chk("nessuna frase cattiva fa aspettare", time.perf_counter() - inizio < 1, time
 
 # ---------------------------------------------------------------- dentro la risposta di Jack
 uscite, viste, eventi = [], [], []
+def trovato(q): return "chiude alle 18:30" if "museo" in q else "niente"   # un orario che l'AI non ha letto Jack lo toglie (29/12/2026)
 async def subito(domanda, consentiti=None, recente=False):
-    uscite.append(domanda); return "Passi presi dalle pagine.\n- Pagina (https://a.example/1)\n  · niente"
+    uscite.append(domanda); return f"Passi presi dalle pagine.\n- Pagina (https://a.example/1)\n  · {trovato(domanda)}"
 def web(q, n=5):
-    uscite.append(q); return "- Pagina: niente (https://a.example/1)"
+    uscite.append(q); return f"- Pagina: {trovato(q)} (https://a.example/1)"
 async def approfondisci(q, consentiti=None):
-    uscite.append(q); return "- Pagina: niente (https://a.example/1)"
+    uscite.append(q); return f"- Pagina: {trovato(q)} (https://a.example/1)"
 async def nessun_parere(stato, testo): return testo
 R.ricerca_profonda.subito, R.ricerca_profonda.approfondisci, R.search.web_search, R._secondo_parere, R._app_collegate = subito, approfondisci, web, nessun_parere, lambda u: []
 cid = storage.crea_conversazione("conoscenti", None)["id"]

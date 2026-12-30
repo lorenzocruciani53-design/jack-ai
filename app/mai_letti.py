@@ -11,7 +11,7 @@ from __future__ import annotations
 import json
 import re
 
-from . import conti_detti, dagli_appunti, dentro_i_documenti, nomi_da_esempio
+from . import conti_detti, dagli_appunti, dentro_i_documenti, nomi_da_esempio, per_intero
 
 _SCRIVONO = ("pc_foglio", "pc_file_cambia", "crea_file", "crea_presentazione", "scrivi_file", "modifica_file_progetto")
 _CHE = ("scrivi", "compila", "aggiungi", "colonna")
@@ -88,7 +88,7 @@ def _saputi(stato: dict, chiesto: str) -> set[str]:
             continue
         for c in m.get("tool_calls") or []:
             chi[c.get("id")] = (c.get("function") or {}).get("name")
-        dentro = m.get("content")
+        dentro = per_intero.di(m.get("content"))
         if m.get("role") == "user" or m.get("role") == "tool" and chi.get(m.get("tool_call_id")) not in _SCRIVONO:
             testi += [str(p.get("text") or "") for p in dentro if isinstance(p, dict)] if isinstance(dentro, list) else [str(dentro or "")]
     ore = {f"o{int(m[1])}:{m[2]}" for t in testi for m in _UN_ORARIO.finditer(t[:400_000])} | {f"o{int(m[1])}:{'30' if m[2] else m[3] or '00'}" for t in testi for m in _ORE_TONDE.finditer(t[:400_000])}

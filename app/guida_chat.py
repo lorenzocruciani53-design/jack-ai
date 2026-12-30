@@ -379,7 +379,7 @@ async def _fino_in_fondo(stato: dict, chiave: tuple, r: "guida.Richiesta", mani:
     g.contesto = copy_context()   # quello che scrive intanto arriva con un'altra richiesta: la risposta usa la stessa AI, e le stesse regole sulla privacy, di questa
     g.lontano = _lontano(stato)
     if g.fa_jack and r.modo == "guida" and r.url and not prima:
-        g.dritto = cerca_bene.diretto(estranei.intera(stato), r.url)
+        g.dritto = cerca_bene.diretto(cerca_bene.cosa_cerca(stato), r.url)
     if not g.fa_jack:
         ar._passo(stato, g.dice("seguila"))
     ar._evento("guida", "1")   # la pagina di Jack lo sa: quello che si scrive adesso puo' essere per la guida (scritto)
@@ -533,7 +533,7 @@ async def _da_li(stato: dict, pc: dict, g: "guida.Guida", fine: "guida.Fine", mo
             f"Il sito non ti ha fatto entrare: {re.sub(r'[«»]', '', fine.testo)[:200]} Non insistere li': {_CERCA_TU}, e di' da dove viene." if fine.muro else
             f"Nel browser di Jack, mano {g.mani.numero}, la pagina non si e' lasciata leggere: riprova tu con pc_browser_elementi.")
     manca = (f"Adesso nella pagina toccherebbe a lui («{guida.senza_numeri(g.manca_lui)}»), ma scrive dal telefono: diglielo in una riga, lo fara' lui al computer. " if g.manca_lui else
-             cerca_bene.gia_filtrati(estranei.intera(stato)) if g.dritto else "La strada per andare avanti da qui non era chiara: trovala tu e arriva fino in fondo. " if not fine.bene and not fine.muro else "")
+             cerca_bene.gia_filtrati(cerca_bene.cosa_cerca(stato)) if g.dritto else "La strada per andare avanti da qui non era chiara: trovala tu e arriva fino in fondo. " if not fine.bene and not fine.muro else "")
     resto = f"Quella parte e' fatta: adesso resta «{g.r.poi}». " if fine.bene and g.r.poi else ""
     return Esito(letta=letta, che_fare=_FINISCI.format(dove, guida.senza_numeri(g.vuole()), manca + resto), mano=g.mani.numero, muro=fine.muro,
                  era={**{k: stato[k] for k in _SI_PASSA if k in stato}, "guida": g})
@@ -565,7 +565,7 @@ def continua(stato: dict, e: Esito) -> tuple[str, dict] | None:
     if e.era["guida"].dritto:
         stato["diretti"] = [cerca_bene.casa(e.era["guida"].dritto)]
     _segna_i_passi(stato, e.era["guida"])
-    if e.muro and lo_fa_jack._cerca_e_basta(stato) and (altro := cerca_bene.altrove(estranei.intera(stato), lo_fa_jack._muri(stato))):   # la stessa ricerca, gia' fatta, in un sito che lo fa entrare
+    if e.muro and lo_fa_jack._cerca_e_basta(stato) and (altro := cerca_bene.altrove(cerca_bene.cosa_cerca(stato), lo_fa_jack._muri(stato))):   # la stessa ricerca, gia' fatta, in un sito che lo fa entrare
         stato["dritto_pronto"] = altro
         stato["nota_dopo"] = e.che_fare.replace(_CERCA_TU, "la stessa ricerca l'ha gia' aperta l'app in un altro sito, qui sopra")
         return "pc_browser_apri", {"url": altro, "mano": e.mano, "spiegazione": "Cerco la stessa cosa in un altro sito"}

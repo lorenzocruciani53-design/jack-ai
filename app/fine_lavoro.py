@@ -16,7 +16,7 @@ from __future__ import annotations
 
 import re
 
-from . import a_persona, aggiunti_da_me, al_posto_suo, appunti_interi, azioni_pc, controllo_finale, da_un_file, dove_disegnare, dove_sta, due_colonne, elenco_visto, estranei, ha_risposto, lavoro_pc, lo_ammette, medie, non_trovato, ore_contate, pc_pagina, per_codice, pezzi_per_prezzo, prima_la_riga, pronti_documenti, pronti_file, pronti_fogli, quanto_in_tutto, quale_riga, quando_detto, quello_giusto, questo_computer, requisiti, soldi_letti, somme, spunte, tariffa_per_righe
+from . import a_persona, aggiunti_da_me, al_posto_suo, appunti_interi, azioni_pc, controllo_finale, da_un_file, dopo_la_domanda, dove_disegnare, dove_sta, due_colonne, elenco_visto, estranei, ha_risposto, lavoro_pc, lo_ammette, medie, non_trovato, ore_contate, pc_pagina, per_codice, pezzi_per_prezzo, prima_la_riga, pronti_documenti, pronti_file, pronti_fogli, quanto_in_tutto, quale_riga, quando_detto, quello_giusto, questo_computer, requisiti, soldi_letti, somme, spunte, tariffa_per_righe
 
 _CONTROLLO = "(Controllo automatico di Jack, non dell'utente) "
 _CLICCA = ("pc_clicca_elemento", "pc_browser_clicca")
@@ -42,13 +42,15 @@ _DICE_FATTO = re.compile(r"(?i)(?<!non )\b(?:(?:è|e'|sono)\s+(?:stat[oaie]\s+)?
                          r"mandat|prenotat|completat|iscritt)[oaie]\b)|^\W*fatto\b|\b(?:client|contatt|ordin|appuntament)[eio]\s+(?:creat|salvat|registrat|inserit)[oi]\b")
 _NON_LO_VEDE = re.compile(r"(?i)\bnon\b[^.!?\n]{0,60}\b(?:presente|present|trov|compar|risult|indic|riport|menzion|specific|precis|mostr|elenc|contien|forni|c'[eè]|figur|disponibil|vedo|visibil|scritt)|\bnon (?:(?:lo|la|li|le|ne|ci|vi|si) )?(?:dic|parl|cit|legg)(?:e|a|ono|ano)\b|\bsenza (?:\w{1,20} ){0,2}(?:indic|specific|riport|menzion|precis)|\bnessun[ao]?\b[^.!?\n]{0,40}\b(?:informazion|prezz|indicazion|menzion)|"
                           r"\b(?:not|isn't|doesn't|couldn't|can't)\b[^.!?\n]{0,40}\b(?:find|found|listed|mention|show|see|available|present)")
+# «Non c'è altro da fare», «non c'è niente da cambiare», «non c'è niente altro da cambiare, a meno che…»: non dice di non trovarlo (30/12/2026)
+_NIENTE_DA_FARE = re.compile(r"(?i)\bnon\s+(?:c['’]\s?(?:è|e['’]?)|serve|occorre|resta|rimane|manca)\s+(?:(?:pi[uù]|proprio|davvero|quindi|pertanto)\s+)?(?:(?:niente|nulla)\s+(?:altro|pi[uù])\b|nient['’]\s?altro\b|altro\b|(?=(?:niente|nulla)\s+da\s+\w+|nessun['’]?\s?altr[oa]\s+\w+\s+da\s))(?:(?:niente|nulla|nessun['’]?\s?altr[oa]\s+\w+)?\s+(?:da|che)\s+\w+)?")
 _FATTO_I_CONTI = re.compile(r"(?i)\b(?:calcol|cont[oa]\b|somm|mesi\b|anni\b|giorni\b|settiman|months?\b|years?\b|days?\b|weeks?\b|jahre?\b|monate?\b|tage?n?\b|mois\b|ans\b|jours\b|a[ñn]os\b|d[ií]as\b|meses\b)")
 _COL_TEMPO = re.compile(r"(?i)\b(?:dura\w*|minut[oi]|mezz['’]ora|un['’]ora|(?:una|due|tre|quattro) ore?|lasts?|minutes?|hours?|dauert|minuten|stunden?|dure|heures?|minutos?|horas)\b")
 # Quello che ha chiesto finisce con un gesto: finche' non e' fatto, «vuoi che continui?» non si domanda.
 _DA_FINIRE = re.compile(r"(?i)\b(?:mett(?:i|ile|ili|ila|ilo|erl[aeio])|aggiung\w+|prenot\w+|compil\w+|inserisc\w+|registra\w*|riempi\w*|iscriv\w+|salva\w*|add|put|book|reserve|fill|register|enter|save|reserva|añad\w+|agreg\w+|"
                         r"rellena|gu[áa]rdal[oa]|guarda(?=[^.!?\n;]{0,140}?\ben )|ajout\w+|réserv\w+|rempli\w*|buch\w+|reservier\w*|trag\w*|adicion\w+|preench\w+)\b")
 # Quello che c'e' in ogni pagina di ogni sito: non e' li' che sta la risposta.
-_CONTORNO = re.compile(r"(?i)^(?:home(?:page)?|inizio|start|carrello.*|cart.*|accedi.*|login|log in|sign in|registrati|iscriviti.*|privacy.*|cookie.*|facebook|instagram|twitter|x|youtube|tiktok|linkedin|whatsapp|"
+_CONTORNO = re.compile(r"(?i)^(?:home(?:page)?|(?:[^\n]{0,60}\b)?(?:vai|torna|ritorna|go|back|return) (?:alla |all'|to (?:the )?)?(?:home|pagina iniziale|inizio)\b.*|inizio|start|carrello.*|cart.*|accedi.*|login|log in|sign in|registrati|iscriviti.*|privacy.*|cookie.*|(?:facebook|instagram|twitter|x|youtube|tiktok|linkedin|whatsapp|telegram|pinterest|threads|google news|rss)(?: \((?:icona|immagine|logo)\))?|"
                        r"termini.*|condizioni.*|note legali|terms.*|legal.*|impressum|datenschutz.*|salta .*|skip .*|italiano|english|français|deutsch|español|it|en|fr|de|es|\W*)$")
 _COL_NUMERO = re.compile(r"^\s*\d{1,4}\.\s+(?:[a-z ]{3,16}:\s+)?")   # «12. pulsante: Prenota», copiato dall'elenco
 _RISPONDE = re.compile(r"Nella pagina si legge|si legge in piu'|la pagina avvisa|la pagina ha detto")   # la pagina ha risposto, e l'AI ce l'ha davanti
@@ -113,7 +115,8 @@ def gesto(stato: dict, nome: str, a: dict, testo: str) -> None:
         else:
             stato.pop("rifiutato", None)
             stato["concluso"] = True
-    if nome.startswith("pc_browser_") and (dove := _INDIRIZZO.search(testo)):
+    from . import lo_fa_jack   # qui: lui usa gia' questo file
+    if nome.startswith("pc_browser_") and (dove := _INDIRIZZO.search(testo)) and not lo_fa_jack.caduto(testo):
         stato.setdefault("pagine_viste", set()).add(dove[1].split("#")[0])
     resta = stato.get("da_premere")
     if not resta or testo.startswith(_NON_ANDATA):
@@ -210,6 +213,15 @@ def _senza_eco(testo: str, codice: str) -> str:
     return re.sub(rf"(?<!contiene )«\s*{re.escape(codice)}\s*»", " ", _CASELLA_CERCA.sub(" ", testo))
 
 
+# «Quanto costa rinnovarla?», «quanto viene spedire un pacco?»: un verbo non e' il nome di quello che costa. La risposta giusta sulla patente (26,20 € più la visita) tornava indietro: «rinnovarla» nella pagina non c'era (30/12/2026).
+_QUANTO_FARLO = re.compile(r"(?i)(\bquanto\s(?:[^\W\d_]{1,3}\s)?(?:cost|vien|vengon|verrebb|si\sspend|si\spag|devo\sspend|devo\spag)[^\W\d_]*\s)[^\W\d_]+?(?:are|ere|ire|rre|(?:[aeiou]r|rr)(?:l[oaie]|mi|ti|ci|vi|ne|si|gli|(?:me|te|ce|ve|se|glie)(?:l[oaie]|ne)))(?![^\W\d_])")
+
+
+def prezzo_di(chiesto) -> list[str]:
+    """Le parole della cosa di cui vuole il prezzo: «quanto costa rinnovare la patente?» → patente; «quanto costa rinnovarla?» → niente."""
+    return quale_riga.prezzo_di(_QUANTO_FARLO.sub(r"\1", chiesto[:2000]) if isinstance(chiesto, str) else chiesto)
+
+
 def letto(stato: dict, testo: str) -> None:
     """Quello che ha dato uno strumento: i numeri chiesti dall'utente che ci sono dentro, e la riga della tabella dove stanno."""
     if stato.get("sul_pc") or stato.get("luogo_pc"):   # anche quello letto prima di toccare il PC: il calendario, un sito
@@ -218,7 +230,7 @@ def letto(stato: dict, testo: str) -> None:
     if stato.get("sul_pc"):
         voluti = stato.setdefault("numeri_chiesti", {c: False for c in quale_riga.codici(estranei.chiesto(stato))})
         taglie = stato.setdefault("taglie_chieste", {t: False for t in quale_riga.taglie(estranei.chiesto(stato))})
-        cose = stato.setdefault("prezzo_di", {p: False for p in quale_riga.prezzo_di(estranei.chiesto(stato))})
+        cose = stato.setdefault("prezzo_di", {p: False for p in prezzo_di(estranei.chiesto(stato))})
         piatto = quale_riga.liscio(testo) if cose else ""
         for p in cose:
             cose[p] = cose[p] or quale_riga.parola_c_e(p, _senza_eco(piatto, quale_riga.liscio(p)))
@@ -412,12 +424,27 @@ def _senza_conferma(stato: dict, risposta: str) -> str:
             f"programma): se chiede di correggere qualcosa correggilo e premi di nuovo «{quale}»; se una conferma non c'e', dillo all'utente.")
 
 
+# Davanti c'erano i risultati della ricerca, e gli si diceva di aprire «Images», «Videos», «Ask Duck.ai» (AI vera, 30/12/2026).
+_UN_MOTORE = re.compile(r"(?i)^(?:https?://)?(?:[\w-]+\.)*(?:duckduckgo|google|bing|yahoo|ecosia|startpage|qwant|mojeek|search\.brave)\.[a-z.]{2,6}(?:[/?#]|$)")
+_MENU_DEL_MOTORE = re.compile(r"(?i)^(?:all|images?|videos?|news|maps|shopping|web|search assist|ask duck\.ai|search domain .*|(?:duckduckgo|bing|la ricerca sul web)\b.*|google(?: (?:search|ricerca|home\w*|privacy|apps?|account|immagini|images|news|maps|video|shopping|impostazioni|settings|guida|help)\b.*)?|tutt[io]|immagini|video|notizie|mappe|libri|books|voli|flights|finanza|finance|altro|more|strumenti|tools|settings|impostazioni|feedback|"
+                              r"traduci.*|translate.*|cached?|copia cache|next|avanti|successiva|precedente|previous|safe search.*|ricerca avanzata|advanced search|any time|qualsiasi data|\d{1,2})$")
+
+
+def _da_un_motore(stato: dict) -> bool:
+    return bool(_UN_MOTORE.match(str((stato.get("dove_pc") or {}).get(stato.get("elenco_davanti") or ("", "", "")) or "")))
+
+
+_UNA_FRASE_INTERA = re.compile(r"^(?:\S{1,30} ){5,}\S{1,30}[.!]$")   # «Gli articoli di Moveo sono anche su Google News.»
+
+
 def _non_guardate(stato: dict) -> list[str]:
     """I link del sito che ha davanti, e che non ha aperto: senza quelli che ci sono dappertutto."""
     chi = stato.get("elenco_davanti") or ("", "", "")
-    if chi[0] != "browser":
+    from . import lo_fa_jack   # qui: lui usa gia' questo file
+    if chi[0] != "browser" or lo_fa_jack.caduto(f"«{(stato.get('titoli_pc') or [''])[-1]}»"):
         return []
-    return list(dict.fromkeys(v[1] for v in ((stato.get("elenchi_pc") or {}).get(chi) or {}).values() if v[0] == "link" and 2 < len(v[1]) <= 60 and not _CONTORNO.match(v[1])))
+    motore = _da_un_motore(stato)
+    return list(dict.fromkeys(v[1] for v in ((stato.get("elenchi_pc") or {}).get(chi) or {}).values() if v[0] == "link" and 2 < len(v[1]) <= (120 if motore else 60) and not _CONTORNO.match(v[1]) and not (_MENU_DEL_MOTORE if motore else _UNA_FRASE_INTERA).match(v[1])))
 
 
 _RIGA_COI_NUMERI = re.compile(r"(?m)^[ \t]{0,8}(?:[-*•|]|\d{1,2}[.)])[^\n]{0,400}\d")
@@ -428,7 +455,10 @@ def _non_cercato(stato: dict, risposta: str) -> str:
     if len(stato.get("pagine_viste") or ()) != 1 or not (_NON_LO_VEDE.search(risposta) and len(_RIGA_COI_NUMERI.findall(risposta)) < 4 or _mai_vista(stato)) or re.search(r"(?i)\b(?:quest[ao]|this|esta|cette|diese\w?) (?:pagin|page|seite)", estranei.chiesto(stato)):
         return ""
     altre = _non_guardate(stato)
-    return (f"Hai guardato solo la prima pagina del sito, e ce ne sono altre che non hai aperto: {', '.join(f'«{n}»' for n in altre[:10])}. Apri quella dove puo' stare (pc_browser_clicca col suo nome) e "
+    quali = ", ".join(f"«{n}»" for n in altre[:10])
+    if altre and _da_un_motore(stato):
+        return f"Davanti hai i risultati della ricerca, e non ne hai aperto nessuno: {quali}. Apri quello dove puo' stare (pc_browser_clicca col suo nome) e leggi li'; di' che non c'e' solo dopo averci guardato."
+    return (f"Hai guardato solo la prima pagina del sito, e ce ne sono altre che non hai aperto: {quali}. Apri quella dove puo' stare (pc_browser_clicca col suo nome) e "
             "cercalo li'; di' che non c'e' solo dopo averci guardato.") if altre else ""
 
 
@@ -450,7 +480,7 @@ def _pronta_da_guardare(stato: dict) -> str:
 
 def _quando(stato: dict, risposta: str) -> str:
     """«Alle 18:30», e in quello che ha letto le 18:30 non ci sono: l'orario, o la data, se li e' inventati."""
-    if _NON_C_E.search(risposta) or _NON_LO_VEDE.search(risposta) or _ha_una_foto(stato) or not (detto := quando_detto.mai_letto(stato, estranei.chiesto(stato), risposta)):
+    if _NON_C_E.search(risposta) or _NON_LO_VEDE.search(risposta) or _ha_una_foto(stato) or not (detto := quando_detto.mai_letto(stato, estranei.chiesto(stato), risposta)) or _un_conto(stato, risposta):
         return ""
     if quando_detto.ne_dice_altri(stato, estranei.chiesto(stato), risposta) and (_FATTO_I_CONTI.search(risposta) or _COL_TEMPO.search(risposta)):
         return ""   # «finisci alle 16:30: comincia alle 15:00 e dura 90 minuti»
@@ -458,16 +488,22 @@ def _quando(stato: dict, risposta: str) -> str:
             "Se l'hai calcolato tu ridillo, spiegando in mezza riga da che cosa; se non lo trovi, di' che non l'hai trovato.")
 
 
+def _un_conto(stato: dict, risposta: str) -> bool:
+    """«8:10 → 9:40», con «Partenza 8:10, durata 1 h 30 min» letto nella pagina (29/12/2026)."""
+    from . import orari_letti   # solo qui: si appoggia a mezzo programma
+    return orari_letti.da_un_conto(stato, risposta)
+
+
 def _altra_scheda(stato: dict, risposta: str) -> str:
     """«Non lo trovo», e della finestra ha guardato una scheda sola: quello che cerca l'utente puo' stare in un'altra (24/12/2026), o dietro un menu che non ha mai aperto (25/12/2026)."""
-    if not (_NON_LO_VEDE.search(risposta) or _mai_vista(stato)) or stato.get("programma_che_manca") or stato.get("concluso") or not (elenco_visto.schede_chiuse(stato) or non_trovato.mai_aperti(stato)):
+    if not (_NON_LO_VEDE.search(_NIENTE_DA_FARE.sub(" ", risposta)) or _mai_vista(stato)) or stato.get("programma_che_manca") or stato.get("concluso") or not (elenco_visto.schede_chiuse(stato) or non_trovato.mai_aperti(stato)):
         return ""
     return f"{_dove_altro(stato)} Di' che non c'e' solo dopo averci guardato."
 
 
 def _a_meta(stato: dict, risposta: str) -> str:
     """«Vuoi che proceda con la ricerca?», a chi ha chiesto di trovarle e metterle nel carrello: glielo ha gia' detto lui (24/12/2026)."""
-    chiesto = estranei.chiesto(stato)
+    chiesto = estranei.detto_da_lui(stato) if dopo_la_domanda.gia_finito(stato) else estranei.chiesto(stato)   # «Vuoi che lo apra?», «sì»: finito quello, un'altra offerta e' solo un'offerta
     if stato.get("concluso") or stato.get("domanda_lecita") or stato.get("programma_che_manca") or not stato.get("elenco_davanti") or not azioni_pc.chiede_permesso(risposta) or not _DA_FINIRE.search(chiesto):
         return ""
     if controllo_finale.confermato(stato) and not azioni_pc.chiede_quello(risposta, chiesto):
@@ -531,7 +567,8 @@ def _racconta(stato: dict, risposta: str) -> str:
         if m.re is _E_STATO_CAMBIATO:   # «Non manca nulla: la scheda è stata corretta»
             inizio = max(inizio, max(risposta.rfind(c, 0, m.start()) for c in ":;,(") + 1)
         gesto = risposta[inizio:m.end()] + re.split(r"[:;,(]|\s(?:e|ma|così|quindi|and|so|but)\s", risposta[m.end():fine], maxsplit=1)[0]
-        if not re.search(r"(?i)\b(?:non|nessun\w*|niente|senza|se|quando|vuoi|puoi|posso|era|erano|gi[aà]|not|n't|if|already)\b", gesto):
+        # «Ecco cosa c'è scritto dentro:», «sul contratto è scritto che…»: quello lo legge (30/12/2026)
+        if not re.search(r"(?i)\b(?:non|nessun\w*|niente|senza|se|quando|vuoi|puoi|posso|era|erano|gi[aà]|not|n't|if|already)\b|(?<!\w)(?:c['’]\s?)?(?:è|e['’]|sono) scritt[oaie]\b", gesto):
             return " ".join(risposta[inizio:fine].split())[:150]
     return ""
 
@@ -868,9 +905,10 @@ def la_verita(stato: dict, risposta: str) -> str:
     detti = stato.get("rimandato") or ()
     if not isinstance(risposta, str) or stato.get("schermo_fermato"):
         return risposta
-    from . import cerca_bene, classi_lette, lo_fa_jack, orari_letti   # solo qui: si appoggiano a tante altre
+    from . import cerca_bene, cerco_ancora, classi_lette, come_lo_voleva, lo_fa_jack, orari_letti, pagina_del_dato, prezzi_letti, programma_film   # solo qui: si appoggiano a tante altre
     risposta = lo_fa_jack.ha_detto_no(stato, risposta)
-    risposta = cerca_bene.dillo(stato, classi_lette.togli(stato, orari_letti.togli(stato, lo_fa_jack.ridai(stato, lo_fa_jack.in_chiaro(stato, lo_fa_jack.senza_ripetizioni(risposta))))))   # gli orari dei film che nessuna pagina diceva (28/12/2026)
+    risposta = cerco_ancora.dillo(stato, prezzi_letti.dillo(stato, come_lo_voleva.dillo(stato, risposta)))   # il telefono della farmacia di turno, a memoria; «arriva in tempo», e la consegna non l'ha letta nessuno; «si parte da 19 €», e nella pagina c'era 27 (29/12/2026)
+    risposta = cerca_bene.dillo(stato, classi_lette.togli(stato, orari_letti.togli(stato, programma_film.aggiusta(stato, lo_fa_jack.ridai(stato, lo_fa_jack.in_chiaro(stato, lo_fa_jack.senza_ripetizioni(pagina_del_dato.dillo(stato, risposta), stato))), alla_fine=True))))   # gli orari dei film che nessuna pagina diceva (28/12/2026)
     if stato.get("sul_pc"):
         from . import rimasta_vuota   # solo qui: si appoggia a questo
         risposta = risposta if _a_mano(stato) else rimasta_vuota.dillo(stato, risposta)   # «per «Neonato» non ho trovato nessun file» (26/12/2026)
@@ -968,7 +1006,7 @@ def la_verita(stato: dict, risposta: str) -> str:
         return risposta.rstrip() + f"\n\nAttenzione: non è stato salvato niente. Il programma ha risposto «{rifiuto[1]}»."
     if "senza conferma" in detti and (quale := stato.get("senza_conferma")) and not lo_ammette.ammette(risposta, quale) and not _NON_VISTA.search(risposta):
         return risposta.rstrip() + f"\n\nAttenzione: ho premuto «{quale}», ma una conferma non l'ho vista. Controlla che sia andato a buon fine."
-    if "quando" in detti and not _FATTO_I_CONTI.search(risposta) and not _COL_TEMPO.search(risposta) and not _NON_C_E.search(risposta) and (detto := quando_detto.mai_letto(stato, estranei.chiesto(stato), risposta)):
+    if "quando" in detti and not _FATTO_I_CONTI.search(risposta) and not _COL_TEMPO.search(risposta) and not _NON_C_E.search(risposta) and not _un_conto(stato, risposta) and (detto := quando_detto.mai_letto(stato, estranei.chiesto(stato), risposta)):
         return risposta.rstrip() + f"\n\nAttenzione: «{detto}» non l'ho visto scritto in quello che ho letto. Controlla che sia giusto."
     if "numero" in detti and (mai := _mai_visti(stato)) and not _NON_C_E.search(risposta):
         return risposta.rstrip() + f"\n\nAttenzione: il numero «{mai[0]}» non l'ho visto in quello che ho letto. Controlla che sia davvero quello che cercavi."

@@ -478,7 +478,8 @@
   } catch { /* browser molto vecchio: le emoji restano */ }
   const senzaEmoji = (t) => (RE_EMOJI_INIZIO ? t.replace(RE_EMOJI_INIZIO, "") : t);
   const SEGNI = /^[✅❌✔✖☑⚠⭐]/; // questi dicono qualcosa (fatto, no, attenzione): restano
-  const RE_SEPARATORE = /^\s*([-*_])(\s*\1){2,}\s*$/;
+  const RE_SEPARATORE = /^\s*(?:([-*])(\s*\1){2,}|_(?:\s*_){2,8})\s*$/; // dieci «_» o piu' sono una riga su cui scrivere
+  const RE_GRASSETTO_BASSO = /(^|[^_])__([^\s_](?:[^\n]*?[^\s_])?)__(?!_)/g;
   const RE_TITOLO_FINTO = /^(?:\*\*([^*\n]{2,70}?)\*\*|__([^_\n]{2,70}?)__):?\s*$/;
   const RE_VOCE = /^(\s*(?:-|\d+\.)\s+)(.*)$/;
   const RE_BLOCCO = /^\s*```\s*([\w+#.-]*)\s*$/;
@@ -489,12 +490,27 @@
   const NOMI_BLOCCHI = new Map([["suggerimenti", "suggerimenti"], ["suggerimento", "suggerimenti"], ["suggestioni", "suggerimenti"], ["suggestione", "suggerimenti"],
     ["suggestions", "suggerimenti"], ["seguito", "suggerimenti"], ["scelta", "scelta"], ["scelte", "scelta"], ["opzioni", "scelta"], ["quiz", "quiz"], ["questionario", "quiz"],
     ["testo", "testo"]]);
-  const RE_SCELTA_ATTACCATA = /^[ \t]*```[ \t]*(scelta|scelte|opzioni)(?:[ \t]*:|[ \t])[ \t]*([^\n`]*)$/gim; // «```scelta: Vuoi i dettagli?»: la domanda va a capo
+  // «Ti servono i biglietti? ```scelta: Vuoi prenotarne uno?», «- No, va bene così```»: aperto o chiuso a meta' riga. Lo stesso in app/formato.py (pulsanti_a_capo).
+  const RE_PULSANTI_A_META = /^([ \t]{0,8}(?=[^\n`]{0,400}\p{L}{2})[^\s`][^\n`]*?)[ \t]{0,8}```[ \t]{0,3}(?=(?:scelta|scelte|opzioni|suggeriment[io]|quiz)(?![\p{L}\p{N}_])[^\n`]*\n(?:[^\n`]{1,300}\n)?[ \t]{0,8}(?:[-*•?]|\d{1,2}[.)])[ \t])/gimu;
+  const RE_PULSANTI_CHIUSI = /^([ \t]{0,8}```[ \t]{0,3}(?:scelta|scelte|opzioni|suggeriment[io]|quiz)(?![\p{L}\p{N}_])[^\n`]*\n(?:(?![ \t]{0,8}```)[^\n`]*\n){0,40}?(?![ \t]{0,8}```)[^\n`]*[^\s`])[ \t]{0,8}```[ \t]*$/gimu;
+  const RE_SCELTA_ATTACCATA = /^[ \t]{0,8}```[ \t]{0,8}(scelta|scelte|opzioni)(?:[ \t]{0,8}:|[ \t])[ \t]{0,8}([^\n`]*)$/gim; // «```scelta: Vuoi i dettagli?»: la domanda va a capo
   const RE_NOME_SOTTO = /^\s*[*_#]*\s*([A-Za-z]+)\s*:?\s*[*_]*\s*:?\s*$/;
   const RE_DENTRO = /^\s*(?:[-*•+?]|\d+[.)]|[A-ZÀ-Þ«"“])/;
   const RE_APERTURA = /^(?:certo(?: che s[iì])?|certamente|assolutamente|volentieri|ottima domanda|bella domanda|sure|certainly|of course|great question)(?:\s*[!.]+\s*|,\s*(?=ecco\b|here\b))/i;
   const RE_ECCO = /^(?:ecco|here(?:'s| is| are))\b[^.!?\n]{0,90}:$/i;
   const RE_CHIUSURA = /^(?:fammi sapere|se hai (?:altre |altri |qualche )?(?:domand|dubb|bisogn)|spero (?:che )?(?:ti |questo |sia )|resto a (?:tua )?disposizione|non esitare|let me know|hope this helps|feel free)/i;
+  // «Ecco gli orari di domani, 31 dicembre:» e «Ecco gli ingredienti per 4 persone:» dicono il giorno e le dosi, che nell'elenco sotto non ci sono piu': restano. «Ecco 5 idee:» no. Lo stesso in app/formato.py.
+  const RE_QUANTI = /^(?:ecco|here(?:'s| is| are)) (?:(?:i|le|gli|the|your) )?\d{1,2} /i;
+  const RE_DICE_QUALCOSA = /(?:^|[^a-zà-ÿ])(?:oggi|domani|dopodomani|ieri|stasera|stanotte|stamattina|luned[iì]|marted[iì]|mercoled[iì]|gioved[iì]|venerd[iì]|sabato|domenica|(?:questa|prossima) settimana|gennaio|febbraio|marzo|aprile|maggio|giugno|luglio|agosto|settembre|ottobre|novembre|dicembre|natale|capodanno|pasqua|ferragosto|(?:per|for) (?:due|tre|quattro|cinque|sei|otto|dieci|dodici|two|three|four|five|six|eight|ten|twelve)|today|tonight|tomorrow|yesterday|monday|tuesday|wednesday|thursday|friday|saturday|sunday|(?:this|next) week|january|february|march|april|june|july|august|september|october|november|december)(?![a-zà-ÿ])|\d|\([^()]{3,}\)/i;
+  // In fondo si toglie solo un convenevole: «Non esitare a chiamare il 118 se compaiono vomito o vertigini» spariva uguale. Basta una parola che non e' di queste, o un numero, e la riga resta.
+  const DI_CIRCOSTANZA = new Set("fammi farmi sapere se hai avessi altre altri altra altro qualche qualcosa domanda domande dubbio dubbi bisogno di aiuto chiarimento chiarimenti informazione informazioni dettaglio dettagli ulteriore ulteriori assistenza supporto spero che ti questo questa queste questi sia siano stato stata state utile utili d aiuti possa possano aiutare aiutarti chiaro chiara tutto tua tuo tue tuoi resto a disposizione per qualsiasi qualunque ogni non esitare chiedere chiedermi chiedimi chiedi pure contattarmi contattami scrivermi scrivimi dirmelo dimmelo dimmi sono qui sempre felice lieto lieta volentieri vuoi vorresti desideri serve servono serva approfondire approfondisca su un uno punto punti passaggio passaggi passo passi aspetto argomento modifiche modificare modifica cambiare aggiungere cosa ne pensi posso potrei essere in modo modi con la il lo le i gli e o oppure anche più ancora risponda abbia risposto alla al all buona buon giornata serata lavoro studio fortuna viaggio divertimento appetito lettura visione grazie let me know if you have any other question questions need anything else further more help assistance details information clarification clarifications would like want to can could this that it helps helped hope was is are useful helpful feel free ask reach out at time anytime happy here for with about there s m ll re what think good luck of on an the these and or some something".split(" "));
+  // «Fammi sapere se hai altre domande!»: non dice niente. arriva: l'ultima parola puo' essere a meta', e finche' puo' ancora diventare una di quelle si aspetta.
+  function aVuoto(riga, arriva) {
+    if (riga.length > 200 || !RE_CHIUSURA.test(riga) || /\d|chied(?:ere|i) aiuto/i.test(riga)) return false;
+    const parole = riga.toLowerCase().match(/[a-zà-ÿ]+/g) || [];
+    const mezza = arriva && /[a-zà-ÿ]$/i.test(riga) ? parole.pop() : "";
+    return parole.every((p) => DI_CIRCOSTANZA.has(p)) && (!mezza || [...DI_CIRCOSTANZA].some((p) => p.startsWith(mezza)));
+  }
   const APERTURE = ["certo", "certamente", "assolutamente", "volentieri", "ottima domanda", "bella domanda", "sure", "certainly", "of course", "great question"];
   const CHIUSURE = ["fammi sapere", "se hai altre domande", "se hai domande", "se hai dubbi", "se hai altri dubbi", "se hai bisogno", "se hai qualche dubbio",
     "spero che ti", "spero ti", "spero che sia", "spero che questo", "resto a disposizione", "resto a tua disposizione", "non esitare", "let me know", "hope this helps", "feel free"];
@@ -534,13 +550,14 @@
   // memo (facoltativo): un oggetto vuoto da ripassare ogni volta, per chi la chiama di continuo con un testo che cresce
   // (la risposta mentre arriva): si riparte dall'ultima riga vuota gia' vista invece di rifare tutto a ogni fotogramma.
   window.normalizzaFormato = function (testo, memo) {
-    const tutto = String(testo || "").replace(/\r\n?/g, "\n").replace(RE_SCELTA_ATTACCATA, (_, nome, domanda) => "```" + nome + (domanda ? "\n" + domanda : ""));
+    const tutto = String(testo || "").replace(/\r\n?/g, "\n").replace(RE_PULSANTI_A_META, "$1\n\n```").replace(RE_PULSANTI_CHIUSI, "$1\n```").replace(RE_SCELTA_ATTACCATA, (_, nome, domanda) => "```" + nome + (domanda ? "\n" + domanda : ""));
     let inizio = 0;
     let prima = ""; // il testo gia' messo in ordine fino all'ultima riga vuota (dal memo)
     let blocco = ""; // "codice" o "testo", dentro un blocco ```
     let primoLivello = 0; // il livello del primo titolo vero: lui e quelli piu' grandi diventano «##», gli altri «###»
     let titoliVeri = false;
     let ecco = ""; // «Ecco la mail:» in attesa di sapere cosa c'e' dopo
+    let tolta = ""; // «Certo!» levato in cima
     let sospesa = ""; // «Fammi sapere!»: compare solo se dopo arriva dell'altro
     if (memo?.grezzo && tutto.startsWith(memo.grezzo)) {
       ({ blocco, primoLivello, titoliVeri, ecco, sospesa } = memo);
@@ -593,7 +610,7 @@
         continue;
       }
       if (blocco) {
-        fuori.push(blocco === "testo" ? grezza.replace(/\*\*|__/g, "") : grezza);
+        fuori.push(blocco === "testo" ? grezza.replace(/\*\*/g, "").replace(RE_GRASSETTO_BASSO, "$1$2") : grezza);
         continue;
       }
       let riga = grezza.replace(/[ \t]+$/, "");
@@ -623,15 +640,17 @@
         if (memo && !finita) {
           const l = riga.toLowerCase();
           if (APERTURE.some((a) => a.startsWith(l) || (l.startsWith(a) && l.length <= a.length + 8))) continue;
-          if (("ecco".startsWith(l) || /^ecco\b[^.!?]*$/.test(l)) && l.length <= 95) continue;
+          const nuda = l.replace(RE_APERTURA, ""); // «Certo! Ecco i risultati» si vedeva per un attimo, e spariva coi due punti
+          if ((["ecco", "here's", "here is", "here are"].some((e) => e.startsWith(nuda)) || /^(?:ecco|here(?:'s| is| are))\b[^.!?]*$/.test(nuda)) && nuda.length <= 95) continue;
         }
         const m = RE_APERTURA.exec(riga);
         if (m) {
+          tolta = tolta || riga;
           riga = riga.slice(m[0].length);
           if (!riga) continue;
           riga = riga[0].toUpperCase() + riga.slice(1);
         }
-        if (RE_ECCO.test(riga)) {
+        if (RE_ECCO.test(riga) && !RE_DICE_QUALCOSA.test(riga.replace(RE_QUANTI, ""))) {
           ecco = riga;
           continue;
         }
@@ -646,7 +665,7 @@
       }
       if (memo && !vuoto() && ultima() === "") {
         const l = riga.toLowerCase();
-        if (!finita ? CHIUSURE.some((c) => c.startsWith(l)) || RE_CHIUSURA.test(riga) : RE_CHIUSURA.test(riga) && riga.length <= 200) {
+        if (!finita ? CHIUSURE.some((c) => c.startsWith(l)) || aVuoto(riga, true) : aVuoto(riga)) {
           if (finita) sospesa = riga;
           continue;
         }
@@ -685,8 +704,9 @@
     // Il testo intero: qui si sa che e' finito.
     if (ecco) fuori.push(ecco);
     while (fuori.length && !fuori[fuori.length - 1]) fuori.pop();
+    if (!fuori.length && tolta) return tolta; // «Posso?» «Certo.»: era tutta li'
     const n = fuori.length;
-    if (n >= 3 && fuori[n - 2] === "" && RE_CHIUSURA.test(fuori[n - 1]) && fuori[n - 1].length <= 200
+    if (n >= 3 && fuori[n - 2] === "" && aVuoto(fuori[n - 1])
       && (fuori.filter((r) => !r).length >= 2 || fuori.slice(0, -2).some((r) => /^(?:#{2,3} |\s*(?:-|\d+\.) |```|\|)/.test(r)))) {
       fuori.length = n - 2;
       while (fuori.length && !fuori[fuori.length - 1]) fuori.pop();

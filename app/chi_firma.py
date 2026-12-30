@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import re
 
-from . import piani
+from . import per_intero, piani
 
 _LORO = r"(?:lorenzo\s+cruciani|gianluca\s+neroni|cruciani\s+lorenzo|neroni\s+gianluca)"
 _INSIEME = rf"{_LORO}(?:[ \t]{{0,3}}(?:,|/|&|\+|\be\b|\band\b|\bund\b|\bet\b|\by\b)?[ \t]{{0,3}}{_LORO})?"
@@ -30,7 +30,7 @@ def _suoi(stato: dict) -> bool:
     detto = " ".join(str(stato.get(k) or "") for k in ("richiesta_intera", "chiesto", "user_message"))
     if _DI_JACK.search(detto) or _NOMINATI.search(detto):
         return True
-    return any(_NOMINATI.search(str(m.get("content") or "")) for m in stato.get("messages") or [] if m.get("role") in ("user", "tool"))
+    return any(_NOMINATI.search(str(per_intero.di(m.get("content")) or "")) for m in stato.get("messages") or [] if m.get("role") in ("user", "tool"))
 
 
 def _il_suo(stato: dict) -> str:

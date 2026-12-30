@@ -15,13 +15,13 @@ from html import unescape
 from statistics import median
 from urllib.parse import urlparse
 
-from . import cerca_bene, preferenze, ricerca_profonda, search
+from . import cerca_bene, preferenze, ricerca_profonda, search, solo_la_cosa
 
 ATTESA = 7
 QUANTI = 6
 _NOMI = re.compile(r"(?i)\b(?:amazon|ebay|vinted|wallapop|subito(?:\.it|\s+it)|su\s+subito|idealo)\b")
 _NOMINATI = {"vinted": "vinted", "wallapop": "wallapop", "subito": "subito", "ebay": "ebay", "amazon": "amazon", "idealo": "idealo"}
-_COMPRA = re.compile(r"(?i)\b(?:compr\w+|acquist\w+|cerc(?:o|ami|are)|trov(?:a|ami|are|arne)|consigli\w*|miglior[ei]?|regal[oi]|usat[oaie]|seconda\s+mano|quanto\s+cost\w+|prezz[oi]|offert[ae]|economic\w+)\b")
+_COMPRA = re.compile(r"(?i)\b(?:compr\w+|acquist\w+|cerc(?:a|o|ami|are)|trov(?:a|ami|are|arne)|consigli\w*|miglior[ei]?|regal[oi]|usat[oaie]|seconda\s+mano|quanto\s+cost\w+|prezz[oi]|offert[ae]|economic\w+)\b")
 _USATO = re.compile(r"(?i)\b(?:usat[oaie]|seconda\s+mano|vinted|wallapop)\b")
 # Vuole prendersi una cosa: lo dice. «Quanto costa», «prezzo», «usato» e «migliore» da soli si dicono anche di una riparazione o di una multa (30/12/2026).
 _LA_VUOLE = re.compile(r"(?i)\b(?:compr(?:o|i|a|are|armi|arlo|arla|arne|iamo|erei|asse)\b|acquist(?:o|are|arne|arlo|arla|erei)\b|cerc(?:o|ami|hiamo)\b|sto\s+cercando|trov(?:ami|arne|ane|amene)\b|mi\s+trovi|consigli(?:ami|armi|a)?\b|sceg(?:liere|lierei)|scelg\w+|vorrei\s+(?:un|una|uno|dei|delle|degli)\b|"
@@ -86,7 +86,8 @@ def vuole(testo, chiesto="") -> cerca_bene.Voluto | None:
         cosa, v = "", replace(v, dove="")
     if (di_casa or len(cosa.split()) > 6) and la_vuole and (nome := _COMUNI.search(t) or _VESTITI.search(t)):   # «la mia lavatrice non funziona più, quale mi consigli?»: al negozio va la cosa, non la storia
         cosa = nome[0]
-    if len(cosa) < 3 or len(cosa.split()) > 9:
+    cosa = solo_la_cosa.per_chi_vende(cosa).strip(" ,.?")
+    if len(cosa) < 3 or len(cosa.split()) > 9 or cerca_bene.si_fa_fare(cosa) or cerca_bene._NON_SI_COMPRA.search(cosa):   # «un tecnico per la lavatrice», «riparare il frigorifero», «un negozio di scarpe a Bari»: non lo vende Amazon
         return None
     if not v.massimo and (soldi := re.search(r"(?i)\bbudget\s+(?:di\s+|massimo\s+)?(\d{1,5})\b", tutto)):
         v = replace(v, massimo=int(soldi[1]))
@@ -221,6 +222,20 @@ async def cerca(testo, consentiti: list[str] | None = None, chiesto="") -> str:
     if guide:
         righe.append("\nGUIDE ALL'ACQUISTO:\n" + guide[:4000])
     return "\n".join(righe)
+
+
+def del_web(testo: str) -> str:
+    """Com'e' andata la ricerca, per chi deve giudicarla: con degli annunci letti il testo intero, se no solo quello che ha trovato il web («Errore: i motori non rispondono», ""). I link gia' pronti ci sono sempre, e non vogliono dire che si e' trovato qualcosa."""
+    if not testo.startswith("NEGOZI, per consigliare") or "\nAnnunci letti adesso" in testo or "\nGUIDE ALL'ACQUISTO:\n" in testo:
+        return testo
+    return testo.partition("\n\nDAL WEB:\n")[2]
+
+
+def letto(testo: str) -> str:
+    """Di quello che si aggiunge alla ricerca, solo quello che sta scritto li': gli annunci, le guide, le pagine del web. Le istruzioni per l'AI («non hai visto quali stanno sotto i 300 €») non sono prezzi trovati."""
+    mio, _, web = testo.partition("\n\nDAL WEB:\n")
+    mio, _, guide = mio.partition("\nGUIDE ALL'ACQUISTO:\n")
+    return "\n".join([*(r for r in mio.split("\n") if r.startswith("- ") or " https://" in r), *(x for x in (guide, web) if x)])
 
 
 async def unisci(ricerca, testo, consentiti: list[str] | None = None, chiesto="") -> str:

@@ -60,6 +60,7 @@ chk("«vuoi che lo chiuda?» a chi l'ha chiesto no; «vuoi che aggiunga i commen
     and not A.chiede_permesso_per("Ho finito. Vuoi che aggiunga anche i commenti?", {"apri"}))
 chk("«sì» dopo «lo chiudo?» vale per la richiesta di prima; un «ok» dopo «ho chiuso» no",
     A.da_rifare("sì", "Vuoi che lo chiuda?") and A.da_rifare("fallo", "Ho aperto Chrome.") and not A.da_rifare("ok", "Ho chiuso WhatsApp.") and not A.da_rifare("che ore sono", "Lo chiudo?"))
+chk("«grazie» da solo non e' un sì", not any(A.da_rifare(t, "Vuoi che lo chiuda?") or A.chiede(t, "chiudi WhatsApp") for t in ("grazie", "Grazie Jack!", "GRAZIE")) and all(A.da_rifare(t, "Vuoi che lo chiuda?") and A.chiede(t, "chiudi WhatsApp") for t in ("sì grazie", "ok grazie", "per favore")))
 VERA = "WhatsApp (la scheda del browser) è chiuso. La finestra in primo piano ora è la chat di Jack."
 CHIUDI = frozenset({"chiudi"})
 for t in (VERA, "Chiuso!", "Ho chiuso WhatsApp.", "WhatsApp chiuso.", "WhatsApp non è più aperto.", "✓ Chiusa la scheda."):
@@ -843,6 +844,12 @@ for due in ("Scrivi a Marco: ciao e poi scrivi a Luca: ok", "Scrivi a Marco: cia
     chk(f"due cose da fare, ci pensa il modello: {due!r}", azioni_pc.veloce(due) is None, azioni_pc.veloce(due))
 for uno in ("ti voglio bene", "arrivo alle 10:30, a dopo", "ci vediamo a Roma e poi andiamo a cena", "vado a casa: ti chiamo dopo", "prendi il pane e poi chiamami", "sono arrivata, poi ti racconto"):
     chk(f"un messaggio solo parte intero: {uno!r}", (azioni_pc.veloce(f"scrivi a Marco: {uno}") or {}).get("testo") == uno, azioni_pc.veloce(f"scrivi a Marco: {uno}"))
+# Nomina un sito, o un indirizzo di posta: si scrive li', e su WhatsApp non si cerca una chat «albergo su booking.com» (30/12/2026)
+for detto in ("scrivi all'albergo su booking.com: arriviamo alle 22", "SCRIVI ALL'ALBERGO SU BOOKING: ARRIVIAMO ALLE 22", "scrivi all'idraulico su idraulicofaro.test: perde il rubinetto, può venire?", "manda un messaggio al venditore su Subito: è ancora disponibile?", "scrivi all'host su airbnb \"arriviamo alle 22\"",
+              "scrivi all’albergo sul sito booking.com: arriviamo alle 22", "scrivi al comune dal sito: manca la luce in via Roma", "scrivi a Fulvio su Facebook: ciao", "scrivi a idraulicofaro.test: perde il rubinetto", "manda a info@faro.test: arriviamo alle 22"):
+    chk(f"non e' un messaggio di WhatsApp: {detto!r}", azioni_pc.veloce(detto) is None, azioni_pc.veloce(detto))
+for detto, a in {"scrivi a Ines su WhatsApp: guarda trenifaro.test": "Ines", "scrivi a Fulvio: guarda trenifaro.test": "Fulvio", "scrivi al gruppo Weekend sulla neve: chi viene?": "Weekend sulla neve", "scrivi a Idraulico via Roma: domani alle 9": "Idraulico via Roma", "scrivi a Italo: ciao": "Italo", "scrivi all'idraulico: ho visto il prezzo su idraulicofaro.test": "idraulico"}.items():
+    chk(f"questo resta un messaggio: {detto!r}", (azioni_pc.veloce(detto) or {}).get("a") == a, azioni_pc.veloce(detto))
 
 print("TUTTO OK" if ok else "CI SONO ERRORI")
 sys.exit(0 if ok else 1)

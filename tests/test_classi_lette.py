@@ -43,6 +43,15 @@ ver(K.togli({**st(ELENCO), "chiesto": "il mio frigo è di classe energetica E, e
 for senza in ("Nell'elenco la classe energetica non c'è.", "La carne di classe A costa di più.", "È un treno di classe economica, A posto?", "| Modello | Prezzo |\n|---|---|\n| E | 100 € |", "", None, 7):
     ver(K.manca(st(), senza) == "" and K.togli(st(), senza) == senza, f"qui non c'entra: {str(senza)[:40]!r}", K.togli(st(), senza))
 ver(K.manca({**st(), "letti_pc": []}, TABELLA) == "" and K.manca({**st(), "browser_dove": {}}, TABELLA) == "", "senza aver letto pagine non si dice niente")
+# «Vuoi che cerchi modelli con classe A o B?» usciva «con classe — o B?», con la nota sotto (30/12/2026, trovato rileggendo le risposte di un'AI vera): li' la lettera non dice che classe ha un modello
+SU, COSI = "Prezzo e classe energetica dei tre.\n\n", ELENCO.replace("Classe", "")
+for resta in ("Vuoi che approfondisca uno di questi tre, o che cerchi modelli con classe A o B?", "Vuoi che apro una di queste pagine, o che cerchi frigoriferi con classe A o B (anche se costano di più)?", "Vuoi che cerchi un modello di classe A?", "Posso mostrarti quelli con classe energetica A.", "Cerca almeno la classe C.",
+              "La scala va dalla classe A alla G.", "Dalla classe A alla classe G.", "Prendine uno di classe C o superiore.", "Quelli di classe **A** o **B** costano di più.", "Se vuoi spendere poco di corrente scegli un modello di classe A.", "Do you want me to look for class A models?", "Con 500 euro trovi al massimo la classe E."):
+    ver(K.togli(st(COSI), SU + resta) == SU + resta and K.manca(st(COSI), SU + resta) == "", f"non dice la classe di un modello: {resta[:60]!r}", K.togli(st(COSI), SU + resta))
+for via in ("Il Verdolini Freddo 85 è di classe E.", "Il primo è di classe E, il secondo di classe F.", "Puoi vedere che il primo è di classe E.", "Vuoi vedere il Verdolini Freddo 85 di classe E?", "Verdolini Freddo 85 (classe E, 148,99 €)", "Ti ho trovato un frigo di classe E.", "Preferisci il Verdolini Freddo (classe E) o il Verdolini Gelo (classe D)?"):
+    ver("—" in K.togli(st(COSI), SU + via) and K.manca(st(COSI), SU + via), f"questa invece sì: {via[:60]!r}", K.togli(st(COSI), SU + via))
+cercata = {**st(COSI), "messages": [{"role": "tool", "content": "Verdolini Freddo 85: classe efficienza energetica: E, 98 kWh. Verdolini Gelo 200: classe energetica F"}]}
+ver(K.togli(cercata, TABELLA) == TABELLA and K.manca(cercata, TABELLA) == "", "letta con una ricerca, e non nel browser: e' letta", K.togli(cercata, TABELLA))
 for lingua in note_tradotte.LINGUE:
     ver(note_tradotte.tradotta(K.NON_C_E, lingua) not in ("", K.NON_C_E), f"in {lingua}")
 da = time.perf_counter()

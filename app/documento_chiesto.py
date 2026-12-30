@@ -35,6 +35,15 @@ _E_EXCEL = re.compile(r"spreadsheetml|ms-excel|opendocument\.spreadsheet|text/cs
 _FOGLIO_EXCEL = re.compile(r"\b(?:fogli[oa]|tabella|file|documento|sheet|spreadsheet|tabelle|tabla|feuille|hoja|folha)\s(?:di\s|in\s|su\s|de\s)?excel\b|\bexcel\s(?:file|sheet|spreadsheet|table)\b|\bexcel\b")
 
 
+# «Voglio imparare a fare un grafico in Excel, spiegami i passaggi»: vuole saperlo, e un foglio non l'ha chiesto. «Spiegami in un documento Word come funziona» si' (29/12/2026).
+_VUOLE_SAPERLO = re.compile(r"\b(?:imparar\w*|insegna\w*|come (?:si (?:fa|fanno|crea|creano|mette|usa|inserisce)|faccio|posso|fare|creo|creare|inserisco|metto)|spiega\w{0,3} (?:come|i passaggi|i passi)|(?:learn|teach me|show me|explain) (?:to|how)|how (?:to|do|can)|aprender|como (?:se hace|hacer|puedo)|"
+                            r"comment (?:faire|on fait|je peux)|wie (?:man|kann ich|mache ich))\b")
+
+
+# «Spiegami in un documento Word come funziona…», «metti tutto in un file Word». «Spiegami in Word come si mettono i margini» parla del programma.
+_DENTRO_A_UNO = re.compile(r"\b(?:spieg\w{1,4}|riassum\w{1,4}|raccont\w{1,4}|mett\w{1,5}|raccogl\w{1,5}|riport\w{1,4}|traduc\w{1,4}|elenc\w{1,4}|trascriv\w{1,4}|explain|summari[sz]e|put|translate|list)\b[^.!?;\n]{0,80}?\b(?:in|su|into) (?:un[ao]?|a) (?:nuovo |new )?(?:documento |file |foglio )?(?:di |in )?word\b")
+
+
 def _come_word(t: str) -> str:
     """La frase del foglio Excel, letta con le stesse regole di Word: «un foglio Excel con…» = «un file word con…»."""
     return _FOGLIO_EXCEL.sub("file word", re.sub(r"\bword\b|\.docx?\b", " ", t)).replace("file file word", "file word").replace(".xlsx", ".docx")
@@ -48,7 +57,7 @@ def _lo_chiede(chiesto, tipo: str = "word") -> str:
         t = pc_pagina.piano(frase[:600])
         t = _come_word(t) if tipo == "excel" else t
         m = _IN_WORD.search(t)
-        if m and (_VA_FATTO.search(t[:m.start()]) or _IN_TESTA.match(t)) and not _C_E_GIA.search(t):   # in testa: la tappa «Una lettera in Word per il Centro…», tagliata da «fammi un foglio…, e una lettera…»
+        if m and not _VUOLE_SAPERLO.search(t[:m.start()]) and (_VA_FATTO.search(t[:m.start()]) or _IN_TESTA.match(t) or _DENTRO_A_UNO.search(t)) and not _C_E_GIA.search(t):   # in testa: la tappa «Una lettera in Word per il Centro…», tagliata da «fammi un foglio…, e una lettera…»
             return " ".join(frase.split())
     return ""
 
@@ -67,10 +76,23 @@ def _nato(stato: dict, tipo: str = "word") -> bool:
     return any(isinstance(f, (list, tuple)) and len(f) == 3 and f[0] in _SCRIVONO for f in stato.get("fatti_pc") or ())
 
 
+_LO_VUOLE_COSI = re.compile(r"\b(?:word|excel|docx?|xlsx?|document\w{0,2}|fogli[oa]|file|mett\w{1,5}|scaric\w{1,4})\b")
+_SI = re.compile(r"^(?!\W*(?:grazie|mille|tante|jack|\W){1,6}$)\W*(?:(?:si|ok(?:ay)?|va bene|certo|perfetto|vai|procedi|d'accordo|volentieri|esatto|grazie|mille|yes|sure|please|pure|allora|dai|jack|per favore|fallo|falla|fai)\b\W{0,4}){1,5}$")
+
+
+def _l_offre_jack(stato: dict, frase: str) -> bool:
+    """«Posso metterla in un documento Word…» l'aveva scritto Jack sotto la risposta di prima, e l'utente ha parlato d'altro («cucina qualsiasi, siamo in due»): nascevano due documenti mai chiesti (30/12/2026). Con un «sì», o «mettila in Word», è una richiesta."""
+    detti, cerca = stato.get("detti_prima") or [], " ".join(frase.split())[:160]
+    if not any(chi == "assistant" and cerca in " ".join(str(t).split()) for chi, t in detti) or any(chi == "user" and cerca in " ".join(str(t).split()) for chi, t in detti):
+        return False
+    detto = pc_pagina.piano(str(stato.get("user_message") or stato.get("chiesto") or "")[:2000])
+    return not (_SI.match(detto) or _LO_VUOLE_COSI.search(detto))
+
+
 def _mancano(stato: dict, risposta, chiesto) -> list[tuple[str, str]]:
     if not isinstance(risposta, str) or _LO_DICE.search(pc_pagina.piano(risposta[:4000])):
         return []
-    return [(tipo, frase) for tipo in ("excel", "word") if (frase := _lo_chiede(chiesto, tipo)) and not _nato(stato, tipo)]
+    return [(tipo, frase) for tipo in ("excel", "word") if (frase := _lo_chiede(chiesto, tipo)) and not _nato(stato, tipo) and not _l_offre_jack(stato, frase)]
 
 
 def manca(stato: dict, risposta, chiesto) -> str:

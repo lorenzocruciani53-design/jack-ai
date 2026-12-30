@@ -158,6 +158,15 @@ for frase, atteso in (("Sabato e domenica facciamo il trasloco", {"giorno": 2}),
                       ("sabato 9 e domenica 10 gennaio", {"giorno": 2}), ("Saturday and Sunday", {"giorno": 2}), ("von Freitag bis Sonntag", {"giorno": 3}), ("tre giorni, sabato e domenica compresi", {"giorno": 3}), ("sabato o domenica", {}),
                       ("aperto il sabato e la domenica", {}), ("lunedì e giovedì", {}), ("ogni sabato e domenica", {}), ("sabato", {})):
     ver(Q.quantita(frase) == atteso, f"«{frase}»", Q.quantita(frase))
+# Quanti anni ha qualcuno non e' per quanto tempo: «una bambina di 6 anni», e un corso da 48 € al mese costava 3.456 € (30/12/2026).
+for frase, atteso in (("un corso di nuoto per una bambina di 6 anni, quanto costa?", {}), ("un corso di inglese per mio figlio di 9 anni", {}), ("ho 24 anni, quanto costa l'abbonamento?", {}), ("il nido per un bimbo di 18 mesi", {}), ("un neonato di 3 mesi", {}),
+                      ("l'assicurazione per un ragazzo di 19 anni", {}), ("mia nonna ha 78 anni", {}), ("per bambini di 4, 6 e 9 anni", {}), ("due figli, 4 e 7 anni", {}), ("mio figlio compie 10 anni", {}), ("un'auto di 12 anni, quanto pago di bollo?", {}), ("6 anni compiuti", {}),
+                      ("my 6 years old daughter", {}), ("a boy of 12 years", {}), ("I am 30 years old", {}), ("er ist 8 Jahre alt", {}), ("ma fille de 7 ans", {}), ("il a 7 ans", {}), ("mi hija de 7 años", {}), ("meu filho tem 5 anos", {}), ("ho un gatto di 4 anni, 10 giorni di pensione", {"giorno": 10}),
+                      ("un corso di 9 mesi per un ragazzo di 15 anni", {"mese": 9}), ("un corso di 3 mesi per la mia bambina", {"mese": 3}), ("un abbonamento di 2 anni", {"anno": 2, "mese": 24}), ("un mutuo di 20 anni", {"anno": 20, "mese": 240}), ("ho 2 anni di contratto", {"anno": 2, "mese": 24}),
+                      ("40 euro al mese per 2 anni", {"anno": 2, "mese": 24}), ("affitto per 6 mesi", {"mese": 6}), ("un contratto di 3 anni per mio figlio", {"anno": 3, "mese": 36}), ("mio figlio fa un corso di 3 mesi", {"mese": 3}), ("il leasing dell'auto di 3 anni", {"anno": 3, "mese": 36}),
+                      ("a 2 years contract", {"anno": 2, "mese": 24}), ("ein Vertrag von 2 Jahren", {"anno": 2, "mese": 24})):
+    ver(Q.quantita(frase) == atteso, f"«{frase}»", Q.quantita(frase))
+ver("× 72" not in Q.nota("un corso di nuoto per una bambina di 6 anni, quanto costa?", {"Nuoto": ["Corso bambini 6-8 anni: 48 € al mese"]}), "e il prezzo al mese resta quello", Q.nota("un corso di nuoto per una bambina di 6 anni, quanto costa?", {"Nuoto": ["Corso bambini 6-8 anni: 48 € al mese"]}))
 for riga, atteso in (("300 km inclusi, poi 0,18 € al km", (300, "")), ("Km illimitati", (-1, "")), ("Chilometri compresi | 150 al giorno", (150, "giorno")), ("150 km al giorno compresi nel prezzo", (150, "giorno")),
                      ("Kilometer inklusive | 200 pro Tag", (200, "giorno")), ("A 5 km dal centro, colazione compresa", None), ("Noleggio | 45 euro al giorno", None)):
     ver(Q._km_compresi([riga]) == atteso, f"«{riga}»: chilometri compresi {atteso}", Q._km_compresi([riga]))
@@ -184,12 +193,19 @@ for sua, pagina, non_va in (("almeno 12 metri cubi", ["15 metri cubi"], False), 
                             ("almeno 5 posti", ["4 posti", "7 posti"], False), ("almeno 5 posti", ["Bella macchina"], False), ("almeno 8 GB", ["4 GB"], True), ("un furgone grande", ["8 m³"], False)):
     ver(bool(Q.non_basta(Q._piano(sua), pagina)) == non_va, f"«{sua}» e «{pagina[0]}»: {'non va' if non_va else 'va, o non si sa'}", Q.non_basta(Q._piano(sua), pagina))
 
+# Riletto il 30/12/2026: la durata detta subito dopo «bambini» o «mia figlia» non e' l'eta' di nessuno; l'eta' resta fuori.
+for chiesto, voluto in (("corso di nuoto per bambini 3 mesi a 48 € al mese quanto spendo", {"mese": 3}), ("asilo per mia figlia 10 mesi a 300 euro al mese quanto spendo in tutto", {"mese": 10}), ("affitto a mio figlio per 9 mesi quanto spendo in tutto", {"mese": 9}), ("una bambina di 18 mesi al nido quanto costa in tutto", {}),
+                        ("mio figlio 7 anni e mia figlia 4 anni, tre giorni a Verdolandia quanto spendo", {"giorno": 3}), ("corso per bambini da 3 mesi a 12 anni quanto spendo", {}), ("ho un bambino di 3 anni, asilo per 10 mesi a 300 euro quanto spendo", {"mese": 10})):
+    ver({k: v for k, v in Q.quantita(chiesto).items() if k in ("mese", "anno", "giorno")} == voluto, f"«{chiesto[:70]}»: {voluto}", Q.quantita(chiesto))
+
 t0 = time.process_time()
 Q.nota(SOSTA, {"x": ["1 € a persona al giorno " * 200] * 400})
 Q.quantita("sabato e domenica e " * 9_000)
 Q.nota(TRASLOCO, {"x": ["300 km " * 90 + "compresi 150 al giorno " * 40] * 300, "y": ["chilometri compresi " * 60 + "9" * 400] * 300})
 Q.non_basta("almeno 12 metri cubi " * 900, ["8 metri cubi " * 60] * 200)
 Q.quantita("in due " * 20_000)
+for x in ("una bambina di 6 anni " * 900, "bambini di 4, " * 1_200 + "6 anni", "figli " * 3_000 + "4 anni", "ho " * 5_000 + "4 anni", "bambina " + "x" * 9_000 + " di 6 anni", "4 e " * 4_000 + "6 anni"):
+    Q.quantita(x)
 for x in ("2 settimane e " * 400, "2 o 3 " * 900, "3 ore e mezza e " * 300, "da 2 a " * 900, "2" * 4_000):
     Q.quantita(x)
     Q.nota(SOSTA, {"x": [x[:600] + " 7,00 € al giorno " + x[:300]] * 200})

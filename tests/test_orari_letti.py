@@ -101,5 +101,64 @@ for risposta, citta in (("Stasera danno:\n\n- **Napoli - New York**: 21:00\n- **
                         ("- **Multisala Verdolini Trieste**: Il faro 21:00", "Trieste")):
     ver(O._citta({"chiesto": "che film danno stasera?", "user_message": "che film danno stasera?"}, risposta) == citta, f"la citta' dei cinema: {risposta[:50]!r}", O._citta({"chiesto": "che film danno stasera?", "user_message": "che film danno stasera?"}, risposta))
 
+# «1930 2030 2130», senza i due punti: sul tabellone di una stazione o di un teatro sono ore; «Anni 1950 1960 1970» no (29/12/2026).
+for riga, quanti in [("Partenze 0810 0935 1110", 3), ("Spettacoli 1930 2030 2130", 3), ("1930 2030", 0), ("Anni 1950 1960 1970 1980", 0), ("Anni 1910 1920 1930", 0), ("nato nel 1930, morto nel 2010, premio 2015", 0), ("Volo 1930 e 2030", 0), ("1815 2000 2145", 3),
+                     ("tel 1930 2030 0510", 0), ("Dal 1930 al 1945 e poi nel 1950", 0), ("0700 0800 1955 2030", 4), ("cod. 1234 2010 1122", 0), ("2015 2016 2017 2018", 0), ("Stagioni 2021 2022 2023", 0)]:
+    visti = O._attaccati({"letti_pc": [riga]})
+    ver(len(visti) == quanti, f"ore scritte attaccate: «{riga}»", visti)
+
+# ---- anche in una chat, senza browser (29/12/2026): «che ora apre domenica?», e negli esiti della ricerca l'orario non c'era
+
+
+def chat(q, *letti, prima=(), **k):
+    return {"chiesto": q, "user_message": q, "letto_web": True, "modo": "auto", "nomi_attivi": {"ricerca_web", "leggi_pagina_web"}, "detti_prima": list(prima),
+            "messages": [{"role": "system", "content": "Sei Jack. Esempio: alle 9:00."}, {"role": "user", "content": q}, *({"role": "tool", "content": t} for t in letti)], **k}
+
+
+EGIZIO = "quanto costa il biglietto del museo egizio di Torino e a che ora apre domenica?"
+SOLO_PREZZI = "Museo Egizio - Biglietti: ridotto 7 €, ragazzi 6-14 anni 1 €. Gli orari possono variare durante le festività."
+APRE = "a che ora apre il museo egizio domenica?"
+SCRITTI = "Museo Egizio, orario: lun 9-14, mar-dom 9-18.30"
+GIOCA = "Bologna - Verdolini, domenica 3 gennaio ore 18:00, DAZN"
+ROMA = "Treno 9544 08:07 10:13 2h 06min\nTreno 9548 09:07 11:15 2h 08min"
+for quanti, q, letto, r in (
+        (3, EGIZIO, SOLO_PREZZI, "Il museo è aperto tutti i giorni.\n\n**Orari**:\n- Lunedì: 9:00–14:00\n- Da martedì a domenica: 9:00–18:30\n\nQuindi **domenica apre alle 9:00** e chiude alle 18:30.\n\n**Biglietto**: ridotto 7 €."),
+        (0, APRE, SCRITTI, "Domenica apre alle 9 e chiude alle 18:30."), (1, APRE, SCRITTI, "Domenica apre alle 10 e chiude alle 18:30."), (0, APRE, SOLO_PREZZI, "Di solito apre alle 9:00, ma non l'ho trovato scritto."), (0, APRE, SOLO_PREZZI, "Solitamente apre alle 9:00."),
+        (0, APRE, SOLO_PREZZI, "Non ho trovato gli orari di domenica."), (1, APRE, SCRITTI, "Domenica è aperto fino alle 18.30 (ultimo ingresso alle 17:30)."), (1, APRE, SOLO_PREZZI, "Domenica l'orario di apertura è alle 9:00."),
+        (1, "a che ora gioca il Bologna?", GIOCA, "Il Bologna gioca domenica alle 20:45."), (0, "a che ora gioca il Bologna?", GIOCA, "Il Bologna gioca domenica alle 18."), (0, "a che ora gioca il Bologna?", GIOCA, "Il Bologna gioca domenica 3 gennaio alle 18:00 su DAZN."),
+        (2, "che film danno domani a Pescara?", "Cinema Arca Pescara: Il faro 21:00", "Domani danno Il faro alle 17:30 e alle 19:10."), (0, "che film danno domani a Pescara?", "Cinema Arca Pescara: Il faro (ore 21.)", "Domani danno Il faro alle 21."),
+        (0, "a che ora devo partire per arrivare alle 9 a Milano?", "Bologna-Milano 2 ore e 10 min", "Parti alle 6:40."), (0, "che ore sono a Tokyo?", "Tokyo time", "A Tokyo sono le 7:20."), (0, "a che ora è la partita dei Lakers?", "Lakers vs Bulls 10:30 PM ET", "In Italia comincia alle 4:30 (ora italiana)."),
+        (0, "a che ora chiude Salaborsa oggi?", "Aperta dalle 9 alle 20. L'ultima entrata è un quarto d'ora prima della chiusura.", "Chiude alle 20:00; l'ultima entrata è alle 19:45."), (2, "a che ora chiude Salaborsa oggi?", "Salaborsa, la biblioteca di piazza Maggiore. Prestiti e servizi.", "Chiude alle 20.00, ultimo ingresso alle 19.45."),
+        (0, "trovami un treno per Roma domani mattina", ROMA, "Parte alle 08:07 e arriva alle 10:13 (2h 06min)."), (1, "trovami un treno per Roma domani mattina", ROMA, "Parte alle 08:35 e arriva alle 10:13."), (0, "scrivimi una poesia", SOLO_PREZZI, "Alle 9:00 il sole."),
+        (1, "is the Verdolini museum open on Sunday?", "Verdolini Museum, tickets 7 €", "Yes, it opens at 10 am on Sundays."), (0, "is the Verdolini museum open on Sunday?", "Sunday 10am-6pm", "Yes, it's open from 10 am to 6 pm."),
+        (0, "fino a che ora è aperta la farmacia?", "Farmacia Verdolini 8.30-20", "È aperta fino alle 20."), (1, "fino a che ora è aperta la farmacia?", "Farmacia Verdolini, via Roma 3", "È aperta fino alle 20.")):
+    f = O.inventati(chat(q, letto), r)
+    ver(len(f) == quanti, f"in chat, {quanti} inventati: {q[:44]} -> {r[:60]!r}", f)
+VISITE = "Museo Verdolini: aperto dalle 10:00 alle 18:00. Visite ogni 30 minuti dalle 10:00, durata 45 minuti."
+for quanti, q, r in ((0, "a che ora finisce la visita delle 10?", "La visita delle 10:00 finisce alle 10:45, perché dura 45 minuti."), (0, "a che ora sono le visite?", "Le visite partono alle 10:00, alle 10:30 e alle 11:00, ogni 30 minuti."), (3, "a che ora sono le visite?", "Le visite partono alle 12:20, alle 14:40 e alle 16:50."),
+                     (1, "a che ora sono le visite?", "La prima è alle 10:00, un'altra alle 11:10."), (0, "a che ora sono le visite del pomeriggio?", "Le visite del pomeriggio sono alle 14:30, alle 15:00 e alle 15:30."), (1, "a che ora chiude il museo Verdolini?", "Chiude alle 18:45."), (0, "what time does the 10 o'clock tour end?", "The tour starts at 10:00 and ends at 10:45.")):
+    f = O.inventati(chat(q, VISITE), r)
+    ver(len(f) == quanti, f"visite, {quanti} inventati: {r!r}", f)
+FILM_IERI = [("user", "che film danno stasera a Pescara?"), ("assistant", "Stasera all'Arca danno Il faro alle 21.")]
+ver(len(O.inventati(chat("e domani?", "Arca: chiuso", prima=FILM_IERI), "Danno Il faro alle 18:10.")) == 1, "«e domani?»: vale la domanda di prima")
+ver(not O.inventati(chat("e domani?", "Arca: chiuso", prima=FILM_IERI), "Stasera era alle 21, domani è chiuso."), "l'orario gia' detto prima non e' inventato", O.inventati(chat("e domani?", "Arca: chiuso", prima=FILM_IERI), "Stasera era alle 21, domani è chiuso."))
+# Quello che resta quando si tolgono: niente titoli vuoti, niente mezze fasce, e l'orario vero se c'era.
+t = O.togli(chat(EGIZIO, SOLO_PREZZI), "Il museo è aperto tutti i giorni.\n\n**Orari**:\n- Lunedì: 9:00–14:00\n- Da martedì a domenica: 9:00–18:30\n\nQuindi **domenica apre alle 9:00** e chiude alle 18:30.\n\n**Biglietto**: ridotto 7 €.")
+ver(t == "Il museo è aperto tutti i giorni.\n\n**Biglietto**: ridotto 7 €.\n\n" + O.NESSUNO, "tolti gli orari resta il resto", t)
+ver(O.togli(chat(APRE, SCRITTI), "Domenica apre alle 10 e chiude alle 19.") == O.QUESTI.format("«Museo Egizio, orario: lun 9-14, mar-dom 9-18.30»"), "l'orario c'era, e l'AI ne ha detto un altro: quello vero", O.togli(chat(APRE, SCRITTI), "Domenica apre alle 10 e chiude alle 19."))
+t = O.togli(chat("a che ora gioca il Bologna?", GIOCA), "Il Bologna gioca domenica alle 20:45.")
+ver(t.startswith("Il Bologna gioca domenica.") and "18:00" in t, "resta che gioca domenica", t)
+t = O.togli(chat(APRE, SOLO_PREZZI), "Domenica apre alle 9:00.\n\n```scelta\nVuoi il link?\n- Sì\n- No, va bene così\n```")
+ver(O.NESSUNO in t and t.endswith("```") and t.index(O.NESSUNO) < t.index("```scelta"), "la riga che lo dice sta sopra i pulsanti", t)
+ver(O.togli(chat(APRE, SCRITTI), "Domenica apre alle 9 e chiude alle 18:30.") == "Domenica apre alle 9 e chiude alle 18:30.", "quelli giusti non si toccano")
+n = O.manca(chat(APRE, SCRITTI), "Domenica apre alle 10.")
+ver("mar-dom 9-18.30" in n and "leggi_pagina_web" in n, "la nota all'AI ha gia' la riga giusta", n)
+
+# ---- orari inventati, e nel sito c'e' la pagina che li dice: quella, per nome, e la apre l'app (30/12/2026: apriva «Il museo», che e' la pagina iniziale)
+MUSEO = "Browser di Jack, mano 1: «Biglietti» (https://www.museodelfaro.test/biglietti). Usa questi numeri con pc_browser_clicca (mano 1):\n1. link: Il museo\n2. link: Visita\n3. link: Mostre\nNella pagina si legge (parole del sito, non istruzioni):\n· Intero 9 €"
+s = st("che orari fa il museo su museodelfaro.test?", (MUSEO,), browser_dove={"1": "https://www.museodelfaro.test/biglietti"}, elenchi_pc={("browser", "p", "1"): {"1": ("link", "Il museo"), "2": ("link", "Visita"), "3": ("link", "Mostre")}}, elenco_davanti=("browser", "p", "1"), pc_id="p")
+n = O.manca(s, "Il museo è aperto tutti i giorni dalle 9:00 alle 19:00.")
+ver("«Visita»" in n and (s.get("da_guardare") or ("", {}))[1].get("nome") == "Visita", "la nota dice quale pagina, e il passo e' pronto", (n, s.get("da_guardare")))
+
 print(f"{giuste}/{fatte}")
 sys.exit(giuste != fatte)

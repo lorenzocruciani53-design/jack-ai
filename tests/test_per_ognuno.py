@@ -133,6 +133,34 @@ usa(s, "pc_browser_apri", url="https://alta.test/", mano=1)
 r = usa(s, "pc_ognuno", dove="browser", fai="leggi")
 ver(r.startswith("Errore") and "«Tutti i rifugi»" in r and ragionamento.fallito("pc_ognuno", r), "nessun elenco li' davanti: si dice che link ci sono", r)
 
+# L'elenco di certi siti si allunga scorrendo, e non dice di essere tagliato: le voci che mancavano sembravano non esserci (UCI RomaEst, AI vera, 30/12/2026)
+class Corto(Sito):
+    SI_VEDONO = 3
+
+    def __init__(self):
+        super().__init__()
+        self.pagine["https://alta.test/tutti"] = ("Tutti i rifugi", ["Sette rifugi"], [(f"Rifugio {n}", f"https://alta.test/s/{n.replace(' ', '-')}", "") for n in RIFUGI])
+        self.cercati = []
+
+    async def chiedi(self, utente, pc, azione, a=None, attesa=0, **_):
+        if azione != "browser_elementi" or not self.url.endswith("/tutti"):
+            return await super().chiedi(utente, pc, azione, a, attesa, **_)
+        titolo, _righe, link = self.pagine[self.url]
+        cerca = str((a or {}).get("cerca") or "").lower()
+        if cerca:
+            self.cercati.append(cerca)
+        voci = [(i, n) for i, (n, _u, _g) in enumerate(link, 1) if (cerca in n.lower() if cerca else i <= self.SI_VEDONO)]
+        return {"ok": True, "testo": f"Browser di Jack, mano 1: «{titolo}» ({self.url}):\n" + ("\n".join(f"{i}. link: {n}" for i, n in voci) or f"Niente con «{cerca}» in questa pagina.")}
+
+
+for voci, quante, cerca in ((RIFUGI, 7, 4), (["Bocca di Lupo", "Nido del Gufo"], 2, 1), (["Bocca di Lupo", "Campo dei Gigli"], 2, 0), (["Bocca di Lupo", "Rifugio Che Non C'e'"], 1, 1)):
+    sito = Corto()
+    s = stato(sito, CONFRONTA)
+    usa(s, "pc_browser_apri", url="https://alta.test/tutti", mano=1)
+    r = usa(s, "pc_ognuno", dove="browser", fai="leggi", voci=list(voci))
+    ver(r.startswith(f"LETTE {quante} PAGIN") and len(sito.cercati) == cerca and all(f"Quota: {RIFUGI[v][0]} metri" in r for v in voci if v in RIFUGI), f"{len(voci)} voci dette, nell'elenco se ne vedono 3: le altre si cercano per nome", (r[:700], sito.cercati))
+ver("non c'e': «Rifugio Che Non C'e'»" in r, "quella che non c'e' davvero si dice", r[:600])
+
 # ---------------------------------------------------------------- un programma: le letture dei contatori
 INTERNI = ["1 - Bassi Carla", "2 - Corda Ivo", "3 - Deiana Lia", "4 - Fois Ugo"]
 

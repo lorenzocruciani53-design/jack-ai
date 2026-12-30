@@ -50,8 +50,8 @@ _MASSIMO = 4000  # caratteri guardati: la richiesta sta all'inizio o alla fine, 
 
 def _piatto(testo: str) -> str:
     """Minuscole, senza accenti ne' apostrofi strani, abbreviazioni sciolte."""
-    t = unicodedata.normalize("NFD", testo.lower().replace("’", "'").replace("`", "'").replace("´", "'"))
-    t = "".join(c for c in t if not unicodedata.combining(c))
+    t = testo.lower().replace("’", "'").replace("`", "'").replace("´", "'")
+    t = re.sub(r"[^\x00-\x7f]+", lambda m: "".join(c for c in unicodedata.normalize("NFD", m[0]) if not unicodedata.combining(c)), t)   # solo dove un accento puo' esserci: di un testo lungo il server sente la differenza (30/12/2026)
     t = _RE_PAROLA_CORTA.sub(lambda m: _ABBREVIAZIONI[m.group(1)], t)
     return re.sub(r"[ \t]+", " ", t).strip()
 

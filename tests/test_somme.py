@@ -9,7 +9,7 @@ import zipfile
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 os.environ.update(SUPABASE_URL="", SUPABASE_KEY="", JACK_PC_DATI=tempfile.mkdtemp())
-from app import fine_lavoro, somme as S  # noqa: E402
+from app import conti_giusti as C, fine_lavoro, somme as S  # noqa: E402
 
 esiti = []
 
@@ -135,6 +135,36 @@ for lungo in ("37 km e " * 4000, "1 km\n" * 6000, "€ 1,1 " * 5000, "9" * 20000
     ver(time.perf_counter() - da < 1, f"testi enormi, in fretta: {lungo[:12]!r}", time.perf_counter() - da)
 S.a_mente({**stato, "letti_pc": ["37 km e " * 4000, "1 " * 20000] * 2}, RIMBORSO, "1 + " * 5000 + "2")
 ver(time.process_time() - t0 < 4, "con testi enormi resta svelto", time.process_time() - t0)
+
+# Nei negozi i centesimi sono scritti in piccolo, su un'altra riga: 239,90 € era un prezzo giusto, e Jack lo rimandava indietro (30/12/2026).
+for si, cifre, t in ((1, "239,90", "Beko B1\n· €239\n· 90\nHisense"), (1, "239,90", "€239\n90"), (1, "7,90", "7 ,90 €"), (1, "7,90", "7\n,90"), (1, "112,59", "COMFEE'\n€11259"), (0, "112,59", "codice 11259"), (1, "1.299,50", "€ 1.299\n50"), (0, "239,90", "239 90ma edizione"),
+                     (0, "239,90", "tel. 23990"), (0, "39,90", "€239\n90"), (1, "12,50", "12 euro e 50"), (0, "12,50", "12\n\n50"), (1, "12,50", "12,50"), (0, "12,05", "12,50"), (0, "19,30", "ore 19:30"), (0, "19,30", "19\n30 posti"), (1, "239,90", "239\n90 €"), (1, "239,90", "239€90"),
+                     (1, "239,90", "239 €\n90"), (1, "239,90", "€\n239\n,90"), (1, "163,11", "€163\n.\n11"), (0, "12,50", "Punto 12.\n50 anni fa"), (0, "19,30", "€19, 30 posti")):
+    ver(S._c_era(cifre, [t]) == bool(si), f"{cifre} {'e scritto' if si else 'non e scritto'} in {t!r}")
+da = time.perf_counter()
+for lungo in ("239 " * 60_000, "9\n" * 100_000, "€9 " * 80_000):
+    S._c_era("1.239,90", [lungo]), S._c_era("9,90", [lungo])
+ver(time.perf_counter() - da < 3, "centesimi a parte: in fretta anche nei testi enormi", time.perf_counter() - da)
+
+# Le cifre com'e' scritto il mondo: all'inglese «12,500,000» e «1,299.00» davano un errore, e la chat intera cadeva; lo stesso con «20.12.2026» e «1.2.3», che cifre non sono (30/12/2026).
+def conta(che, *a):
+    """Un errore qui e' una risposta che non arriva: conta come sbagliata, non come «si ferma la prova»."""
+    try:
+        return che(*a)
+    except Exception as e:  # noqa: BLE001
+        return f"ERRORE {e!r}"
+
+
+for scritto, quanto in (("12,500,000", 12_500_000), ("87,300,000", 87_300_000), ("1,299.00", 1299), ("1,234,567.89", 1234567.89), ("-1,299.50", -1299.5), ("12,500.5", 12500.5), ("1.250,50", 1250.5), ("1.234.567,89", 1234567.89), ("12.500.000", 12_500_000), ("1.250", 1250), ("1250", 1250),
+                        ("0.125", 0.125), ("0,125", 0.125), ("0,739", 0.739), ("1,759", 1.759), ("3.5", 3.5), ("3,5", 3.5), ("12,50", 12.5), ("−12,50", -12.5), ("–3", -3), ("1 250,50", 1250.5), ("12\u202f500", 12500), ("12\u00a0500,25", 12500.25)):
+    ver(conta(C.numero, scritto) == quanto, f"{scritto!r} fa {quanto}", conta(C.numero, scritto))
+for scritto in ("20.12.2026", "1.2.3", "10.20.30.40", "1,2,3", "12,34,56", "1.299.00", "12.500,000,1", "3.2.1.0", "1..2", "5,,3", "2026.12.30"):
+    ver(isinstance(conta(C.numero, scritto), float), f"{scritto!r} non e una cifra, e non ferma niente", conta(C.numero, scritto))
+for testo in ("Dal 20.12.2026 al 6.1.2027: 3 + 4 = 7", "La versione 1.2.3 = quella di prima", "1.2.3 + 4 = 5", "Il fee è €12,500,000 + €500,000 = €13,000,000", "$1,299.00 - 20% = $1,039.20", "192.168.1.1 + 1 = 2", "20.12.2026 - 10 = 10.12.2026", "| 1.2.3 | 20.12.2026 | 12,500,000 |"):
+    for come, che in (("sbagliati", C.sbagliati), ("arrotonda_bene", C.arrotonda_bene), ("a_mente", lambda x: S.a_mente({**stato, "letti_pc": [x]}, "quanto fa in tutto?", x)), ("riga per riga", S.riga_per_riga)):
+        ver("ERRORE" not in str(conta(che, testo)), f"{come}: {testo[:50]!r} non ferma la risposta", conta(che, testo))
+for testo in ("€12,500,000 + €500,000 = €13,000,000", "1,299.00 + 1,200.00 = 2,499.00", "12.500.000 + 500.000 = 13.000.000"):
+    ver(not conta(C.sbagliati, testo), f"torna, anche all'inglese: {testo}", conta(C.sbagliati, testo))
 
 print("TUTTO OK" if all(esiti) else "CI SONO ERRORI")
 sys.exit(0 if all(esiti) else 1)

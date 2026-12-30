@@ -97,10 +97,32 @@ CASI = {
     "ecco con dentro qualcosa": "Ecco i tre regali che sceglierei, tutti sotto i 50 euro. Il primo è il migliore.\n\n1. Vaso",
     "ecco davanti a una foto": "Ecco qui:\n\n![media](/media/x.png)",
     "solo ecco": "Ecco qui:",
+    "solo certo": "Certo.",
+    "solo volentieri, e un separatore": "Volentieri!\n\n---\n",
+    "solo certo che si'": "Certo che sì!\n\n",
     "frase di chiusura": "La risposta è 12.\n\nSono 28 alunni in tutto.\n\nFammi sapere se hai altre domande!",
     "chiusura in mezzo": "Uno.\n\nFammi sapere se hai dubbi su questo punto.\n\nDue.\n\nTre.",
     "chiusura in una risposta corta": "Mi dispiace.\n\nSe hai bisogno, sono qui.",
     "frase di chiusura dopo un elenco": "- uno\n- due\n\nSpero che ti sia utile!",
+    # In fondo se ne va solo un convenevole, e in cima solo un'intestazione che non dice niente: queste righe sparivano, e l'utente non sapeva piu' che giorno, quante persone, chi chiamare (30/12/2026, trovate rileggendo)
+    "in fondo il 118": "- Riposo\n- Acqua\n\nNon esitare a chiamare il 118 se compaiono vomito o vertigini.",
+    "in fondo il pronto soccorso": "1. Misura la febbre\n2. Dagli da bere\n\nNon esitare ad andare al pronto soccorso se è molto assonnato, non beve o respira male.",
+    "in fondo il numero verde": "- **Trasporto**: la rete\n- **Imposte**: IVA\n\nSe hai dubbi sulla bolletta, chiama il numero verde 800 123 456.",
+    "in fondo una condizione": "- Prenota\n- Paga\n\nSe hai bisogno della carta entro pochi giorni, dillo allo sportello: danno un appuntamento urgente.",
+    "in fondo il medico": "- uno\n- due\n\nSe hai dubbi, chiedi al medico.",
+    "in fondo «chiedere aiuto»": "- uno\n- due\n\nNon esitare a chiedere aiuto.",
+    "in fondo una domanda vera": "- Alba\n- Brina\n\nFammi sapere quale preferisci.",
+    "in fondo, in inglese, il medico": "- one\n- two\n\nFeel free to call your doctor if it gets worse.",
+    "frase di chiusura con la faccina": "- uno\n- due\n\nSe hai altre domande o vuoi approfondire un punto, chiedi pure! 😊",
+    "frase di chiusura che offre chiarimenti": "- uno\n- due\n\nResto a disposizione per qualsiasi chiarimento.",
+    "frase di chiusura in inglese": "- one\n- two\n\nLet me know if you have any other questions!",
+    "in cima il giorno": "Ecco gli orari di domani, 31 dicembre:\n\n- **Mattina**: 8:30–13:00\n- **Pomeriggio**: chiusa",
+    "in cima stasera": "Certo! Ecco che cosa c'è in programma stasera (cinema, data):\n\n- Il faro spento\n- Mare calmo",
+    "in cima per quante persone": "Ecco gli ingredienti per 4 persone:\n\n- 400 g di pasta\n- 4 uova",
+    "in cima per due adulti": "Ecco i prezzi per due adulti e un bambino:\n\n- 24 €\n- 7 €",
+    "in cima il giorno, in inglese": "Here are tomorrow's opening times:\n\n- 8:30\n- 15:00",
+    "in cima niente, in inglese": "Here are the times:\n\n- 8:30\n- 15:00",
+    "in cima conta e basta": "Ecco 5 idee:\n\n- uno\n- due",
     "grassetti": "**Affitta**, perché **i costi** sono **alti**.\n- **Notaio**: circa **2.000 €** e `**kwargs`\n- Il **primo** e il **secondo**",
     "tabella": "| **Cosa** | **Costo** |\n|---|---|\n| **Casa** | 100 |\n\nFine.",
     "formule": r"Prima lo sconto: \(120 \times 0{,}30 = 36\).\n\n\[" "\n" r"x = \frac{120}{4} \cdot \sqrt{16}" "\n" r"\]" "\n\n" r"Quindi $$x^2 \approx 10^{3}$$ e \text{fine} al 20\%." .replace("\\n", "\n"),
@@ -113,6 +135,10 @@ CASI = {
     "il nome del blocco storpiato": "Affitta.\n\n``` Suggestioni\n- Quanto costa il notaio?\n```\n",
     "una mail col nome nella riga sotto": "```\n**Testo:**\nOggetto: Ferie\n\nGentile Mario,\n**due giorni**, grazie.\n```\n\nVa bene così?",
     "una scelta col nome nella riga sotto": "Dimmi tu.\n\n```\nscelta\nMare o monti?\n- Mare\n- Monti\n```\n\nPoi prenoto.",
+    "una scelta aperta in mezzo alla riga e chiusa sull'ultima": "Ti servono i biglietti? ```scelta: Vuoi prenotarne uno?\n- Sì, dimmi quale\n- No, va bene così```",
+    "una scelta aperta in mezzo alla riga": "Ti servono i biglietti? ```scelta\nQuale vuoi?\n- Il primo\n- Il secondo\n```\n\nBuona visione.",
+    "suggerimenti chiusi sull'ultima riga": "Affitta.\n\n```suggerimenti\n- Quanto costa il notaio?\n- E se resto 8 anni?```",
+    "un codice dentro la frase non e' una scelta": "Scrivi ```scelta``` in cima, poi ```opzioni = 3``` e fine.\n- uno\n- due",
     "un elenco di cartelle non e' un quiz": "Le cartelle:\n\n```\nquiz\n├── a.js\n└── b.js\n```\n\nTutto qui.",
     "un comando che comincia come un nome": "Lancia:\n\n```\nsudo apt install x\n```\n\nE poi:\n\n```\nsc\n```\nFatto.",
     "citazione e spazi": "Testo.   \n\n\n\n> Una citazione\n\n\nFine.",
@@ -126,10 +152,16 @@ atteso = {
     "certo e poi la risposta": "Si conserva in frigo per due giorni.\n\nSe lo congeli dura un mese.",
     "ecco davanti a una foto": "Ecco qui:\n\n![media](/media/x.png)",
     "solo ecco": "Ecco qui:",
+    "solo certo": "Certo.",
+    "solo volentieri, e un separatore": "Volentieri!",
+    "solo certo che si'": "Certo che sì!",
     "frase di chiusura": "La risposta è 12.\n\nSono 28 alunni in tutto.",
     "chiusura in mezzo": "Uno.\n\nFammi sapere se hai dubbi su questo punto.\n\nDue.\n\nTre.",
     "chiusura in una risposta corta": "Mi dispiace.\n\nSe hai bisogno, sono qui.",
     "frase di chiusura dopo un elenco": "- uno\n- due",
+    **{n: t for n, t in CASI.items() if n.startswith("in fondo") or n in ("in cima il giorno", "in cima per quante persone", "in cima per due adulti", "in cima il giorno, in inglese")},   # queste restano com'erano
+    **dict.fromkeys(("frase di chiusura con la faccina", "frase di chiusura che offre chiarimenti", "in cima conta e basta"), "- uno\n- due"), "frase di chiusura in inglese": "- one\n- two", "in cima niente, in inglese": "- 8:30\n- 15:00",
+    "in cima stasera": "Ecco che cosa c'è in programma stasera (cinema, data):\n\n- Il faro spento\n- Mare calmo",
     "grassetti": "**Affitta**, perché i costi sono alti.\n- **Notaio**: circa 2.000 € e `**kwargs`\n- Il **primo** e il secondo",
     "tabella": "| Cosa | Costo |\n|---|---|\n| Casa | 100 |\n\nFine.",
     "emoji": "- Rose rosse\n- ✅ Fatto\n- ⚠️ Attenzione\n- Famiglia",
@@ -139,12 +171,21 @@ atteso = {
     "il nome del blocco storpiato": "Affitta.\n\n```suggerimenti\n- Quanto costa il notaio?\n```",
     "una mail col nome nella riga sotto": "```testo\nOggetto: Ferie\n\nGentile Mario,\ndue giorni, grazie.\n```\n\nVa bene così?",
     "una scelta col nome nella riga sotto": "Dimmi tu.\n\n```scelta\nMare o monti?\n- Mare\n- Monti\n```\n\nPoi prenoto.",
+    "una scelta aperta in mezzo alla riga e chiusa sull'ultima": "Ti servono i biglietti?\n\n```scelta\nVuoi prenotarne uno?\n- Sì, dimmi quale\n- No, va bene così\n```",
+    "una scelta aperta in mezzo alla riga": "Ti servono i biglietti?\n\n```scelta\nQuale vuoi?\n- Il primo\n- Il secondo\n```\n\nBuona visione.",
+    "suggerimenti chiusi sull'ultima riga": "Affitta.\n\n```suggerimenti\n- Quanto costa il notaio?\n- E se resto 8 anni?\n```",
+    "un codice dentro la frase non e' una scelta": CASI["un codice dentro la frase non e' una scelta"],
     "un elenco di cartelle non e' un quiz": CASI["un elenco di cartelle non e' un quiz"],
     "un comando che comincia come un nome": CASI["un comando che comincia come un nome"],
 }
 python = {n: formato.uniforma(t) for n, t in CASI.items()}
 for n, giusto in atteso.items():
     ver(python[n] == giusto, f"in ordine: {n}", json.dumps(python[n], ensure_ascii=False))
+js = (RADICE / "static" / "markdown.js").read_text(encoding="utf-8")
+insieme = re.search(r'const DI_CIRCOSTANZA = new Set\("([^"]+)"', js)
+ver(insieme and set(insieme[1].split()) == formato._DI_CIRCOSTANZA, "le parole di circostanza sono le stesse nell'app", insieme and set(insieme[1].split()) ^ formato._DI_CIRCOSTANZA)
+for quale in ("_RE_ECCO", "_RE_CHIUSURA", "_RE_QUANTI", "_RE_DICE_QUALCOSA"):
+    ver("/" + getattr(formato, quale).pattern.removeprefix("(?i)") + "/i;" in js, f"nell'app c'e' la stessa regola: {quale}")
 ver("120 × 0,30 = 36" in python["formule"] and "120 / 4 · √16" in python["formule"] and "x² ≈ 10³" in python["formule"]
     and "al 20%" in python["formule"] and "\\" not in python["formule"], "le formule si leggono", python["formule"])
 ver('return "\\times"  # **non** si tocca' in python["codice intatto"] and "def f(**k):" in python["codice intatto"], "il codice non si tocca", python["codice intatto"])
@@ -226,7 +267,7 @@ else:
                 giusto = "" if n == "vuoto" else python[n]
                 ver(app[n]["intero"] == giusto, f"app e server uguali: {n}", json.dumps([app[n]["intero"], giusto], ensure_ascii=False))
                 ver(not app[n]["salti"], f"mentre arriva non cambia quello gia' scritto: {n}", app[n]["salti"])
-                if not n.startswith("frase di chiusura") and n != "chiusura in una risposta corta" and n != "solo ecco":
+                if not n.startswith("frase di chiusura") and n != "chiusura in una risposta corta" and not n.startswith("solo "):
                     ver(app[n]["allaFine"] == giusto, f"arrivata in fondo e' la stessa: {n}", json.dumps([app[n]["allaFine"], giusto], ensure_ascii=False))
             ver("Gentile [nome]" in app["blocco testo"]["aVoce"] and "blocco di codice" not in app["blocco testo"]["aVoce"], "a voce una mail pronta si legge", app["blocco testo"]["aVoce"])
             ver("blocco di codice" in app["codice intatto"]["aVoce"], "a voce il codice no")

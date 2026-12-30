@@ -8,6 +8,7 @@ Quello che Jack diceva alla fine, provandolo con un'AI vera, e che il codice puo
 Solo regole, in sei lingue. Sta sul server: vale per ogni computer."""
 from __future__ import annotations
 
+import datetime
 import json
 import re
 
@@ -21,7 +22,7 @@ _NEGA = re.compile(rf"\bnon\s+{_IN_MEZZO}(?:trov\w+|compa(?:re|iono|riv\w+)|ved(
                    r"(?:\bnot|n['’]t|\bcannot|\bunable\s+to)\s+(?:\w+\s+){0,2}(?:find|found|see|seen|listed|present|there|exist|appear|located?)\b|\bno\s+(?:he\s+|lo\s+|la\s+|se\s+)?(?:encuentr\w+|encontr\w+|aparec\w+|existe\w*|está|hay|veo)\b|"
                    r"\b(?:n['’]|ne\s+)(?:\w+\s+){0,2}(?:trouv\w+|appara[iî]\w+|existe|figure|vois)\b|\bnicht\s+(?:\w+\s+){0,3}(?:gefunden|finden|vorhanden|aufgef[uü]hrt|gelistet|zu\s+sehen)|\bfinde\b[^.!?\n]{0,40}\bnicht\b|"
                    r"\bn[aã]o\s+(?:\w+\s+){0,2}(?:encontr\w+|aparec\w+|existe|consta|vejo|h[aá])\b", _I)
-_NON_E_COSI = re.compile(r"\bpi[uù]\b|\baltr[oaie]\b|\bancora\b|\bdoppi\w*|\bduplicat\w*|\bno longer\b|\banother\b|\bother\b|\banymore\b|\byet\b|\bya no\b|\botr[oa]s?\b|\bplus\b|\bautres?\b|\bmehr\b|\bandere[nrs]?\b|\bnoch\b|\bmais\b|\boutr[oa]s?\b", _I)
+_NON_E_COSI = re.compile(r"\bpi[uù]\b|\b(?:niente|nulla|bisogno|nothing)\b(?:\s+(?:altro|pi[uù]|else))?\s+(?:da|di|to)\s+\w{3,}|\baltr[oaie]\b|\bancora\b|\bdoppi\w*|\bduplicat\w*|\bno longer\b|\banother\b|\bother\b|\banymore\b|\byet\b|\bya no\b|\botr[oa]s?\b|\bplus\b|\bautres?\b|\bmehr\b|\bandere[nrs]?\b|\bnoch\b|\bmais\b|\boutr[oa]s?\b", _I)
 _NON_CONTANO = frozenset("""che non per con una uno gli del dei suo sua suoi nel sul dal piu sono dell dall nell sull agli alle allo questo questa questi queste quello quella quelli quelle anche come cosa cose deve essere fare
     fammi dimmi puoi trovo trova trovato trovata trovare vedo vede visto compare risulta presente presenti esiste elenco elenchi lista riga righe tabella tabelle colonna pagina pagine sito finestra finestre programma programmi file
     cartella cartelle scheda schede campo campi menu voce voci schermo computer attuale attualmente attuali numero nome dato dati informazione informazioni indicazione adesso ora quando quanto quanta quanti quante quale quali dove
@@ -56,6 +57,15 @@ def _di_che_parla(frase: str, chiesto: str) -> tuple[set, set, set]:
 _UN_TITOLO = re.compile(r"\s*(?:\[(?:Foglio|Sheet): [^\]\n]{1,80}\]|«[^»\n]{1,300}»)\s*\Z")   # il nome del foglio e del file lo scrive Jack: «Rossi nel foglio non c'e'» parla di Rossi
 
 
+_CONTIENE = re.compile(r"\(contiene «([^»\n]{1,120})»\)")
+
+
+def _ce_l_ha_messo_jack(stato: dict, riga: str) -> bool:
+    """«Cerca cinema, film, città (contiene «milano»)»: «milano» ce l'aveva scritto l'AI, e le si rispondeva che c'era (ucicinemas.it, 30/12/2026)."""
+    m = _CONTIENE.search(riga)
+    return bool(m) and any("scrivi" in str(n) or n in ("pc_passi", "pc_ognuno") for n, a, _e in stato.get("fatti_pc") or () if liscio(m[1]) in liscio(str(a)))
+
+
 def _righe(stato: dict) -> list[str]:
     """Le righe con dentro dei dati che ha letto: prima quelle che ha davanti."""
     davanti = (stato.get("elenchi_pc") or {}).get(stato.get("elenco_davanti")) or {}
@@ -64,7 +74,7 @@ def _righe(stato: dict) -> list[str]:
         nei_menu = False   # «- Noleggi: Noleggi di oggi..., Nuovo noleggio...» sono voci da premere, non dati
         for riga in str(testo)[:60_000].splitlines()[:1500]:
             nei_menu = riga.startswith(menu.I_SUOI_MENU) or nei_menu and riga.startswith("- ")
-            if not nei_menu and len(riga) <= 330 and not _SEGNI_DI_JACK.search(riga) and not _UN_TITOLO.match(riga) and (m := _RIGA_LETTA.match(riga)) and re.search(r"\w{2}|\d", m["t"]):
+            if not nei_menu and len(riga) <= 330 and not _SEGNI_DI_JACK.search(riga) and not _UN_TITOLO.match(riga) and (m := _RIGA_LETTA.match(riga)) and re.search(r"\w{2}|\d", m["t"]) and not _ce_l_ha_messo_jack(stato, riga):
                 righe.append(m["t"])
     return list(dict.fromkeys(righe))[:4000]
 
@@ -91,6 +101,39 @@ def _la_riga(stato: dict, frase: str, chiesto: str) -> str:
     return ""
 
 
+def _gia_detta(riga: str, frase: str, chiesto: str, risposta: str) -> bool:
+    """Quella riga la risposta ce l'ha gia', da un'altra parte. «A Pioltello non ci sono proiezioni in inglese», sotto agli orari in inglese della Bicocca: era tutto giusto, e gli si diceva «guardala bene» (AI vera, 30/12/2026)."""
+    parole = {p for p in _PAROLA.findall(liscio(riga)) if len(p) >= 4 or any(c.isdigit() for c in p)}
+    sue = parole - set(_PAROLA.findall(liscio(chiesto))) or parole
+    resto = set(_PAROLA.findall(liscio(" ".join(risposta[:12_000].split()).replace(frase, " "))))
+    return bool(sue) and len(sue & resto) >= 0.6 * len(sue)
+
+
+# «Per domani non ci sono voli per Parigi», e nell'elenco c'e' quello del 3 gennaio: e' un altro giorno, e aveva detto giusto. «Sabato non c'è posto», e li' c'e' scritto «completo» (30/12/2026).
+_MESI = "gen feb mar apr mag giu lug ago set ott nov dic".split()
+_QUANDO = re.compile(rf"\b(?:oggi|domani|dopodomani|stasera|stanotte|(?:lune|marte|mercole|giove|vener)di|sabato|domenica|week-?end|\d{{1,2}}(?: (?:{'|'.join(_MESI)})[a-z]{{0,6}}|/\d{{1,2}}))\b")
+_UNA_DATA = re.compile(rf"\b(?:\d{{1,2}} (?:{'|'.join(_MESI)})[a-z]{{0,6}}|\d{{1,2}}/\d{{1,2}}|(?:lune|marte|mercole|giove|vener)di|sabato|domenica)\b")
+_POSTI = re.compile(r"\b(?:post[oi]|disponibil\w*|liber[oaie]|bigliett[oi]|camer[ae]|apert[oaie])\b")
+_COMPLETO = re.compile(r"\b(?:complet[oaie]|esaurit[oaie]|sold out|non disponibil\w|chius[oaie]|fully booked|unavailable)\b")
+
+
+def _un_altro_giorno(frase: str, riga: str) -> bool:
+    """La riga parla di un giorno diverso da quello che la frase nega, o dice la stessa cosa della frase."""
+    f, r = liscio(frase), liscio(riga)
+    if _POSTI.search(f) and _COMPLETO.search(r):
+        return True
+    quando = {m[0] for m in _QUANDO.finditer(f)}
+    if not quando or not _UNA_DATA.search(r) or len(quando) == 1 and any(q in r for q in quando):
+        return False
+    from . import cerca_bene   # qui: si appoggia a mezzo programma
+    oggi = cerca_bene.oggi_da_lui()
+    giorni = [oggi + datetime.timedelta(n) for q, n in (("oggi", 0), ("stasera", 0), ("stanotte", 0), ("domani", 1), ("dopodomani", 2)) if q in quando]
+    return not any(re.search(rf"\b0?{g.day}(?: {_MESI[g.month - 1]}|/0?{g.month}\b)", r) for g in giorni)
+
+
+_UNO_SLOGAN = re.compile(r"^\W{0,6}(?:scopri|scegli|trova|vieni|vivi|regala(?:ti)?|inizia|entra|unisciti|iscriviti|discover|find|choose|join|get)\b(?=[^\n]{0,160}\b(?:te|ti|tu[oaei]|tuoi|noi|voi|vostr[oaie]|you|your)\b)[^\d\n]{0,200}$")
+
+
 def era_li(stato: dict, chiesto: str, risposta: str) -> str:
     """«La bici 12 non compare nell'elenco», con la riga della bici 12 davanti. "" = non nega niente che abbia letto."""
     if stato.get("concluso") or stato.get("programma_che_manca"):   # «Rossi non c'e' piu'», dopo averlo tolto
@@ -99,8 +142,14 @@ def era_li(stato: dict, chiesto: str, risposta: str) -> str:
         frase = _frasi(risposta, m)
         if _NON_E_COSI.search(frase) or not (riga := _la_riga(stato, frase, chiesto)):
             continue
+        if _gia_detta(riga, frase, chiesto, risposta) or _un_altro_giorno(frase, riga):
+            continue
+        if _UNO_SLOGAN.search(liscio(riga)):   # «i prezzi non ci sono», e la riga era «Scopri il corso che fa per te e torna a sentirti bene!» (AI vera, 30/12/2026)
+            continue
         dove, _pc, mano = stato.get("elenco_davanti") or ("", "", "")
         prima = riga.split(" | ")[0][:60]
+        if dove == "browser" and " | " not in riga and pc_pagina.corto(prima) in (stato.get("premuti") or ()):   # «non vedo gli orari», e «Orari» e' la pagina in cui e' gia': rimandarlo li' la apre due volte (29/12/2026)
+            continue
         davanti = any(riga == v[1] for v in ((stato.get("elenchi_pc") or {}).get(stato.get("elenco_davanti")) or {}).values())
         come = "" if not davanti or not dove else (" La scegli con " + ("pc_browser_clicca " + json.dumps({"mano": int(mano) if str(mano).isdigit() else 1, "nome": prima}, ensure_ascii=False) if dove == "browser" else
                                                                         "pc_clicca_elemento " + json.dumps({"nome": prima}, ensure_ascii=False)) + ".")
@@ -159,11 +208,17 @@ _RESTA_DA = re.compile(rf"(?:\bmanca(?:no)?\s+(?:ancora\s+)?(?:di|da)\s+{_GUARDA
                        rf"\bnext(?:\s+steps?)?\s*:|\bstill\s+(?:need|have)\s+to\s+{_GUARDARE}|\bme\s+falta\s+{_GUARDARE}|\bil\s+me\s+reste\s+à\s+{_GUARDARE}|\bich\s+muss\s+noch\b|\bfalta\s+(?:eu\s+)?{_GUARDARE})[^!?\n]{{0,300}}$", _I)
 
 
+_COI_NUMERI = re.compile(r"(?m)^[ \t]{0,8}(?:[-*•|]|\d{1,2}[.)])[^\n]{0,400}\d")
+
+
 def cerca_ancora(stato: dict, risposta: str, dove: str) -> str:
     """«Non ho trovato l'ora. Vuoi che cerchi tra le altre voci?»: guardare non cambia niente, e la risposta gliel'ha gia' chiesta. «dove»: i posti che non ha aperto."""
     fine = risposta.strip()[-360:]
     chiede, resta = _VUOI_CHE_CERCHI.search(fine), _RESTA_DA.search(fine)
-    if stato.get("domanda_lecita") or stato.get("programma_che_manca") or not (chiede or resta) or not (resta or _NEGA.search(risposta) or azioni_pc.dice_di_non_poter(risposta)):
+    nega = resta or _NEGA.search(risposta)
+    if stato.get("domanda_lecita") or stato.get("programma_che_manca") or not (chiede or resta) or not (nega or azioni_pc.dice_di_non_poter(risposta)):
+        return ""
+    if not nega and len(_COI_NUMERI.findall(risposta)) > 3:   # «dal giorno dopo non posso più guidare», sotto i costi e i documenti, e «vuoi che cerchi un medico?»: la risposta c'era tutta (AI vera, 30/12/2026)
         return ""
     if chiede and re.search(r"\bo\s+(?:preferisci|vuoi)\s+(?:che\s+)?(?:cambi|elimin|cancell|compr|pag|mand|invi)", chiede[0], _I):
         return ""
@@ -184,7 +239,11 @@ _VOLUTI = (
     ("il numero di telefono", re.compile(r"\b(?:che numero ha|(?:numero di |il )?(?:telefono|cellulare)|phone(?: number)?|telefonnummer|num[eé]ro de t[eé]l[eé]phone|tel[eé]fono|telefone)\b", _I), re.compile(r"(?:\d[ ./-]?){6,}"), "un numero di telefono"),
     ("l'indirizzo mail", re.compile(r"\be?-?mail\b", _I), re.compile(r"\S@\S"), "un indirizzo mail"),
     ("quanto costa", re.compile(r"\bquanto (?:mi )?(?:cost|vien|spend|pag|devo dare|fa in tutto)\w*|\bche prezzo\b|\bhow much\b|\bwie viel kostet\b|\bcombien (?:ça )?co[uû]te\b|\bcu[aá]nto (?:cuesta|vale)\b|\bquanto custa\b", _I),
-     re.compile(r"\d|\bgrat\w+|\bcompres[oa]\b|\binclus[oa]\b|\bfree\b|\bkostenlos\b|\bomaggio\b", _I), "un prezzo"),
+     # Un numero, e non un'ora, un giorno o un anno: «domani è aperto dalle 10:00 alle 18:00» il prezzo non lo dice (29/12/2026).
+     re.compile(r"\d\s?(?:€|euro|\$|£|eur\b|usd\b|chf\b)|[€$£]\s?\d|\b(?:cost\w*|prezz\w*|pag\w+|vien\w*|spend\w*|total\w*|cost|price)\b[^.!?\n]{0,60}\d|"
+                r"(?<![\d:.,/])(?!(?:19|20)\d\d\b)\d{1,6}(?:[.,]\d{1,3})?(?![\d:/])(?![.,]\d)(?!\s?(?:am|pm|uhr|h\b|ore\b|minut|giorn|gennaio|febbraio|marzo|aprile|maggio|giugno|luglio|agosto|settembre|ottobre|novembre|dicembre|january|february|march|april|may|june|july|august|september|october|november|december))"
+                r"(?<!alle \d)(?<!alle \d\d)(?<!ore \d)(?<!ore \d\d)(?<!\d[:.]\d\d)|"
+                r"\bgrat\w+|\bcompres[oa]\b|\binclus[oa]\b|\bfree\b|\bkostenlos\b|\bomaggio\b|\beuro\b", _I), "un prezzo"),
     ("quanti sono", re.compile(r"\bquant[ie]\b|\bhow many\b|\bwie viele\b|\bcu[aá]nt[oa]s\b|\bquant[oa]s\b", _I), re.compile(_QUANTI, _I), "un numero"),
 )
 _AMMETTE = re.compile(r"\bnon\b[^.!?\n]{0,80}\b(?:trov|vist|vedo|compar|c['’][eè]|risult|present|scritt|indicat|riport|specific|mostr|dic[eo]|legg|riesc|riusc|poss|so\b)|\b(?:not|n['’]t|no|nicht|kein\w*|pas|aucun\w*|n[aã]o|nessun\w*)\b", _I)

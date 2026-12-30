@@ -426,6 +426,9 @@ def _firma(nome: str, argomenti: dict) -> str:
 def fallito(nome: str, risultato: str) -> str:
     """Se il risultato di uno strumento e' un fallimento ritorna il motivo in breve, altrimenti ''."""
     testo = (risultato or "").strip()
+    if nome in ("ricerca_web", "ricerca_approfondita"):   # sopra i risultati ci possono essere i link ai negozi, e un «Errore: i motori non rispondono» passava per una ricerca riuscita (30/12/2026)
+        from . import negozi   # solo qui: si appoggia a mezzo programma
+        testo = negozi.del_web(testo).strip()
     if not testo:
         return "nessun risultato"
     if nome in _SOLO_INFORMATIVI:

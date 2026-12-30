@@ -360,6 +360,18 @@ for chiesto, risposta in (("dammi un'idea per un regalo", A_MEMORIA), ("trovami 
 FRIGO = "trovami tre frigoriferi sotto i 500 euro"
 s = {"chiesto": "fai tu", "user_message": "fai tu", "detti_prima": [("user", FRIGO), ("assistant", "Ho trovato due frigoriferi MediaWorld. Vuoi che ne cerchi altri?")]}
 ver(L.le_sue_parole(s) == FRIGO, "«fai tu»: conta la richiesta di prima", L.le_sue_parole(s))
+# «Come si…? Guarda su quel sito»: li' ci guarda Jack. «Come si cerca su quel sito?» lo vuole sapere, e basta (30/12/2026)
+for t, si in [*((x, True) for x in ("come si risolve l'errore E04 della caldaia? guarda su forumfaro.test|COME SI TOGLIE LA RUGGINE CONTROLLA SU FORUMFARO.TEST|come si pota l'ulivo? puoi guardare su forumfaro.test?|spiegami come si pota l'ulivo, leggi su forumfaro.test|how do i fix error e04? look on forumfaro.test|"
+                                    "wie kann ich das reparieren? schau auf forumfaro.test|comment on repare ca ? regarde sur forumfaro.test|como se arregla? mira en forumfaro.test").split("|")),
+              *((x, False) for x in ("come si cerca un volo su volifaro.test?|come faccio a cercare un treno su trenifaro.test?|come si prenota su trenifaro.test?|how do i search on volifaro.test?|comment on cherche sur volifaro.test ?|como se busca en volifaro.test?|come funziona forumfaro.test?").split("|"))]:
+    ver(L._vale({"sul_pc": True, "nomi_attivi": {"pc_browser_apri"}, "chiesto": t, "user_message": t}) is si, f"«{t}»: {'ci guarda Jack' if si else 'vuole sapere come si fa'}")
+# Dice dove sta, e la pagina non l'ha aperta. Se il dato c'e', se elenca le pagine, o se ha chiesto proprio dove: e' gia' la risposta.
+for t, risposta, si in (("guarda quanto costa il biglietto su museodelfaro.test", "I prezzi sono nella pagina dei biglietti.", True), ("guarda gli orari su museodelfaro.test", "Gli orari li trovi nella sezione «Visita».", True), ("how much is a ticket on museodelfaro.test?", "The prices are listed on the page Tickets.", True),
+                        ("guarda quanto costa il biglietto su museodelfaro.test", "Costa 9 €, c'è scritto nella pagina dei biglietti.", False), ("guarda su museodelfaro.test che pagine ha", "Le pagine sono nel menu in alto.", False), ("dimmi che pagine ha museodelfaro.test", "Nel menu ci sono Orari, Biglietti e Contatti.", False),
+                        ("dove trovo i prezzi su museodelfaro.test?", "I prezzi sono nella pagina dei biglietti.", False), ("guarda gli orari su museodelfaro.test", "Il museo apre alle dieci e chiude alle sei.", False)):
+    ver(L._dice_dove({"sul_pc": True, "chiesto": t, "user_message": t}, risposta) is si, f"«{t}», «{risposta}»: {'dice solo dove' if si else 'no'}")
+for prima, resta in (("quanto costa il biglietto su museodelfaro.test?", "il biglietto su museodelfaro.test?"), ("Mi dici a che ora apre il Museo del Faro?", "Mi dici  apre il Museo del Faro?"), ("trovami un idraulico a Trieste", "trovami un idraulico a Trieste")):   # la domanda dopo: il prezzo l'ha gia' avuto
+    ver(L._senza_il_dato(prima) == resta, f"«{prima}», senza il dato che ha gia' avuto", L._senza_il_dato(prima))
 ver("fai tu" not in L.muro({**s, "nomi_attivi": {"pc_browser_apri"}}, "pc_browser_apri", "Browser di Jack, mano 1: «Attention Required! | Cloudflare» (https://www.verdolini.it/) (il sito risponde con un errore (403)). Sorry, you have been blocked"), "e non finisce fra le parole da cercare")
 
 # ---- non sa dove andare: si cerca, e si va dove dicono i risultati
@@ -409,6 +421,119 @@ for fine in ("Vuoi che cerchi gli orari di un altro cinema vicino o i dettagli d
     ver(not L.lasciate(s, CINEMA.format(fine=fine)), f"una proposta in piu' non la fa rifare: {fine[:40]}", L.lasciate(s, CINEMA.format(fine=fine)))
 ver(L.lasciate(s, CINEMA.format(fine="Vuoi che cerchi su un altro sito?")), "su un altro sito invece ci va lui")
 ver(L.lasciate(s, "Non ho trovato gli orari di stasera.\n- *Salute!*\n- *Jumanji*\n- *Dune*\n\nVuoi che apro la scheda di uno di questi film?"), "senza gli orari la scheda la apre lui")
+
+# ---- i pulsanti che lasciano qualcosa a suo nome: non li preme l'app, e non si spinge l'AI a farlo (rilettura del 29/12/2026)
+for nome in ("Accetta tutti", "Accetto i termini", "Iscriviti alla newsletter", "Attiva la prova gratuita", "Abbonati ora", "Completa l'ordine", "Concludi l'ordine", "Vai alla cassa", "Pubblica", "Condividi", "Candidati ora", "Registrati", "Richiedi preventivo", "Contatta l'inserzionista", "Dona ora",
+             "Disdici abbonamento", "Disattiva account", "Consenti notifiche", "Invia richiesta", "Aggiungi al carrello", "Prova gratis", "Partecipa", "Segui", "Subscribe", "Sign up", "I agree", "Start free trial", "Share", "Apply now"):
+    s = st("guidami a vedere gli orari su verdolini.it", [("link", "Home", ""), ("pulsante", nome, "")], "verdolini.it")
+    for frase in (f"Per vedere gli orari puoi premere «{nome}».", f"Clicca su «{nome}» per vedere gli orari.", f"Ti basta premere «{nome}».", f"Puoi premere il pulsante «{nome}», ma decidi tu."):
+        ver(not L._pulsante(s, frase) and not L.lasciate(s, frase), f"non si preme e non si insiste: {frase}", (L._pulsante(s, frase), L.lasciate(s, frase)))
+for nome, tipo in (("Orari di apertura", "link"), ("Film in inglese", "scheda"), ("Contatti", "link"), ("Mostra altri orari", "pulsante"), ("Richieste frequenti", "link"), ("Consigli di viaggio", "link"), ("Ordina per prezzo", "pulsante"), ("Donne", "link"), ("Seguente", "link"), ("Shared apartments", "link")):
+    s = st("guidami a vedere gli orari su verdolini.it", [("link", "Home", ""), (tipo, nome, "")], "verdolini.it")
+    ver(L.lasciate(s, f"Non ho trovato gli orari: puoi premere «{nome}».") != [], f"questo invece lo preme Jack: {nome}", L.lasciate(s, f"Non ho trovato gli orari: puoi premere «{nome}»."))
+s = st("iscrivimi alla newsletter di verdolini.it", [("pulsante", "Iscriviti alla newsletter", "")], "verdolini.it")
+ver(L.lasciate(s, "Non ho finito: premi «Iscriviti alla newsletter».") != [], "gliel'ha chiesto lui: lo fa Jack")
+
+# ---- comprare, prenotare, disdire si fa solo su quel sito; «su Booking», «che attivita' ci sono», «colazione compresa» e «quanto costa entrare» no (29/12/2026)
+SAPERE = ["guidami su booking a trovare un hotel a Napoli per il 10 gennaio", "che attività ci sono domani a Bologna?", "trovami un hotel con colazione compresa", "quali mezzi pubblici vanno in centro?", "trovami un hotel con cancellazione gratuita", "quanto costa entrare agli Uffizi?",
+          "cerca una ricetta con le mandorle", "dimmi il cambio euro dollaro", "trovami una biblioteca pubblica aperta domani", "quanto è l'imposta di soggiorno a Roma?", "dove si comprano i biglietti del bus?", "dove posso comprare un quaderno a Lecce?", "quanto si paga di IMU a Bologna?", "entro quando devo pagare il bollo?",
+          "trovami tre hotel e ordinali per prezzo", "trovami le cuffie migliori ma non comprarle", "a che ora si può entrare al museo?", "entra su ucicinemas e dimmi che film danno", "come ci si iscrive all'università?", "che film manda in onda Rai 1 stasera?", "quando conviene prenotare un volo per Parigi?",
+          "trovami i prezzi in ordine crescente", "find me a book about dinosaurs", "how do I cancel Netflix?", "find a hotel with free cancellation on booking.com", "where can I buy stamps?", "trovami tre ristoranti e mandami i numeri", "è possibile modificare un biglietto del treno?", "che negozi di cancelleria ci sono a Pescara?",
+          "trovami un registro delle presenze gratis", "quali sono le modifiche alla legge di bilancio?", "trovami un posto dove cambiare 100 euro in sterline", "che impostazioni servono per il wifi?", "list the hotels in order of price", "quanto costa il pagamento a rate?", "trovami un cancello usato", "dimmi quanto costa comprare casa a Bari",
+          "cerca gli attivi di bilancio della Verdolini spa", "quali sono gli ordini religiosi più antichi?", "trovami un evento ad ingresso su invito", "dove trovo i mandarini?", "cerca un comprensorio sciistico vicino a Trento", "cerca una pubblica assistenza a Firenze"]
+LI = ["guidami a prenotare due biglietti per gli Uffizi", "trovami un hotel e prenotalo", "compra le cuffie che costano meno", "cerca le cuffie e compramele", "guidami a disdire Netflix", "aiutami a disdire Netflix e dimmi quando finisce", "vai su Amazon e compra il libro", "trova il modulo e mandalo al comune",
+      "guidami a iscrivermi al corso di nuoto e dimmi quanto costa", "elimina il mio account da Facebook", "cambia la password di Spotify", "trovami l'abbonamento e attivalo", "ordinami una pizza da Verdolini", "guidami a pagare il bollo auto", "cancella la prenotazione dell'hotel", "book a table for two tonight", "find a flight and book it",
+      "cancel my subscription and tell me when it ends", "please order a pizza", "accedi al mio account e dimmi il saldo", "entra nel mio account e dimmi quanto ho speso", "dimmi quanto costa e compralo", "registrami su quel sito", "modifica la mia prenotazione e dimmi il prezzo nuovo", "sign me up for the course", "pubblica l'annuncio su Subito", "invia la domanda e dimmi il numero di protocollo",
+      "manda una mail a Verdolini", "acquista il biglietto per domani", "trovami un volo per Parigi e prenota il più economico", "puoi prenotare il tavolo?", "vorrei prenotare un taxi per domani"]
+for atteso, frasi in ((False, SAPERE), (True, LI)):
+    for c in frasi:
+        ver(L._si_fa_solo_li(L._liscio(c)) == atteso, f"{'si fa solo li' if atteso else 'vuole saperlo, e un altro sito va bene'}: «{c}»")
+for x in ("prenota " * 300, "e " * 700, "quanto " * 200, "quanto costa " + "a" * 1400 + " comprare", "non " * 300 + "comprare"):
+    _t = __import__("time").time(); L._si_fa_solo_li(x)
+    ver(__import__("time").time() - _t < 1, f"mai fermo su un testo lungo: {x[:20]}…")
+
+# ---- la voce che ha nominato, e se l'ha gia' aperta (29/12/2026)
+VOCI = [("link", "Orari", ""), ("link", "Biglietti", ""), ("link", "Contatti", ""), ("pulsante", "Mostra altri", ""), ("link", "Come arrivare", "")]
+for frase, nome in (("Vuoi che apra la pagina «Orari»?", "Orari"), ("Clicca su Orari per vederli.", "Orari"), ("Premi il pulsante «Mostra altri».", "Mostra altri"), ("Gli orari li trovi sul sito.", ""), ("Apri «Orari» o «Biglietti».", ""), ("Nella sezione Come arrivare c'è la mappa.", "Come arrivare")):
+    s = st("vai su museoverdolini.it e dimmi gli orari", VOCI, "museoverdolini.it")
+    ver(L._nominato(s, frase)[1] == nome, f"ha nominato «{nome or 'niente'}»: {frase}", L._nominato(s, frase))
+s = st("vai su museoverdolini.it e dimmi gli orari", VOCI, "museoverdolini.it", premuti={L.pc_pagina.corto("Orari"), L.pc_pagina.corto("Mostra altri")})
+ver(L._gia_aperta(s, "Orari") and not L._pulsante(s, "Vuoi che apra la pagina «Orari»?"), "«Orari» l'ha gia' aperta: non si ripreme")
+ver(not L._gia_aperta(s, "Mostra altri") and L._pulsante(s, "Premi «Mostra altri»."), "«Mostra altri» premuto di nuovo fa vedere dell'altro")
+ver(not L._gia_aperta(s, "Biglietti") and not L._gia_aperta(s, ""), "le altre no")
+
+# ---- vuole una risposta, comunque lo chieda e in che lingua: un altro sito va bene, e si va fino in fondo (30/12/2026)
+UNA_RISPOSTA = """mi dici il telefono del negozio di Bari?|mi dai gli orari della biblioteca di Lecce?|mi sai dire se è aperto il museo?|dammi l'indirizzo della Coop di Lecce|mostrami i film di stasera a Milano|elenco dei cinema di Milano|lista delle farmacie di turno a Lecce|
+consigliami un ristorante di pesce a Bari|parlami del museo egizio|film stasera a Milano|programmazione cinema Lecce|è aperto l'ufficio postale?|la Coop chiude alle 20?|c'è un cinema a Nardò?|ci sono mostre a Torino?|give me the opening hours|which films are on tonight?|
+¿cuándo abre el museo?|quand ouvre le musée ?|wann öffnet das Museum?|quais filmes passam hoje?""".replace("\n", "").split("|")
+UN_GESTO_SOLO = "prenota un tavolo|compra le cuffie|accedi al mio account|manda una mail a Verdolini|scrivi una lettera|apri il sito|vai su Facebook|metti un like|iscrivimi alla newsletter|cancella la foto|aggiungi il latte al carrello".split("|")
+for atteso, frasi in ((True, UNA_RISPOSTA), (False, UN_GESTO_SOLO)):
+    for c in frasi:
+        ver(L._cerca_e_basta(st(c)) == atteso, f"{'vuole una risposta' if atteso else 'vuole un gesto'}: «{c}»")
+
+# ---- «per vedere gli orari, apri il film e scegli il cinema»: lo lascia a lui, in ogni lingua e anche senza la virgola. Un consiglio pratico no.
+TOCCA_A_LUI = """Per sapere gli orari, apri il film e scegli il cinema.|Per vedere i prezzi clicca su «Biglietti».|Per sapere gli orari premi il pulsante «Cinema».|Per vederli tutti seleziona la città.|To see the showtimes, open the film page and choose your cinema.|
+To find the price, click on "Tickets".|To find the price click on "Tickets".|Para ver los horarios, abre la ficha de la película y elige el cine.|Para saber el precio haz clic en "Entradas".|Pour voir les horaires, ouvrez la fiche du film et choisissez le cinéma.|
+Pour connaître le prix cliquez sur « Billets ».|Um die Zeiten zu sehen, öffne den Film und wähle das Kino.|Um die Preise zu sehen klicke auf „Tickets“.|Para ver os horários, abra a página do filme e escolha o cinema.|Para ver os preços clique em «Bilhetes».""".replace("\n", "").split("|")
+NON_TOCCA_A_LUI = """Per vedere la mostra servono 12 euro.|Per sapere se un'anguria è matura tocca la buccia e ascolta.|Per vedere il film scegli il cinema più vicino a te|Per vedere i fuochi vai al porto alle 23.|To see the stars you need a dark sky.|Open daily from 9 to 18.|
+The museum is open to everyone.|The box office opens at 5 pm.|Para ver el eclipse hacen falta gafas especiales.|El museo abre a las 10.|Pour voir la mer, il faut compter une heure de route.|Le musée ouvre à 10 h.|Um 20 Uhr beginnt der Film.|O museu abre às 10h.""".replace("\n", "").split("|")
+for atteso, frasi in ((True, TOCCA_A_LUI), (False, NON_TOCCA_A_LUI)):
+    for c in frasi:
+        ver(bool(L._TOCCA_A_LUI.search(L._liscio(c))) == atteso, f"{'lo lascia a lui' if atteso else 'non lascia niente a lui'}: «{c}»")
+for x in ("per vedere " * 3000, "to see " * 5000, "per sapere " + "a " * 40_000 + "clicca su", "um " * 30_000 + "zu sehen", "para ver " * 9000, "per vedere " + ", " * 40_000):
+    _t = __import__("time").time(); L._TOCCA_A_LUI.search(x)
+    ver(__import__("time").time() - _t < 1, f"mai fermo su un testo lungo: {x[:20]}…")
+
+# ---- un'ora o un prezzo detti senza aver letto la pagina che ha davanti: la legge l'app (leggila), una volta (30/12/2026)
+APERTA = ("pc_browser_apri", '{"url": "https://museoverdolini.it/biglietti"}', "Browser di Jack, mano 1: «Biglietti» (https://museoverdolini.it/biglietti). Per cliccare usa questi numeri:\n1. link: Orari")
+LETTA = ("pc_browser_leggi", '{"mano": 1}', "Mano 1: «Biglietti» (https://museoverdolini.it/biglietti)\nIntero 12 euro")
+s = st("quanto costa il biglietto su museoverdolini.it?", VOCI, "museoverdolini.it", [APERTA])
+passo = L.leggila(s, "il prezzo «15 euro»")
+ver(passo.startswith("pc_browser_leggi {") and '"mano": 1' in passo and s["resta_ancora"].startswith("Il prezzo «15 euro» che avevi scritto"), "la pagina davanti non l'ha letta: la legge l'app", (passo, s.get("resta_ancora")))
+ver(L.leggila(st("quanto costa il biglietto su museoverdolini.it?", VOCI, "museoverdolini.it", [APERTA, LETTA]), "il prezzo") == "", "l'ha gia' letta tutta: non si rilegge")
+ver(L.leggila(st("quanto costa il biglietto su museoverdolini.it?", VOCI, "museoverdolini.it", [APERTA, ("pc_browser_leggi", '{"mano": 1, "cerca": "prezzo"}', "Mano 1: «Biglietti»: niente")]), "il prezzo") != "", "ne ha letto solo un pezzo: si legge")
+ver(L.leggila(st("quanto costa il biglietto su museoverdolini.it?", VOCI, "museoverdolini.it", [APERTA], sul_pc=False), "il prezzo") == "", "non e' un lavoro sul PC: niente")
+ver(L.leggila(st("quanto costa il biglietto?"), "il prezzo") == "", "nessuna pagina davanti: non c'e' niente da leggere")
+
+# ---- un comando scritto come elenco: le righe vuote non fermano piu' il server (12.000 righe vuote scritte da un'AI: 5,4 secondi; 30/12/2026)
+for x in ("\n" * 12000, "\n " * 12000, "\r\n" * 12000, "- url" + "\n" * 12000, "Ecco:\n" + "\n" * 12000 + "- prezzo: 3 €"):
+    _t = __import__("time").perf_counter()
+    trovato = L._DATI_DI_UN_COMANDO.search(x)
+    ver(__import__("time").perf_counter() - _t < 0.2 and not trovato, f"mai fermo su {len(x)} righe vuote: {x[:12]!r}", __import__("time").perf_counter() - _t)
+for x, e_lui in [("- url: https://negoziofaro.test", True), ("Ecco:\n\n\n  - **mano**: 1", True), ("\n\n\t1. `browser` = si", True), ("* Strumento : leggi", True), ("-\n  url: x", True), ("12) \"query\": treni", True), ("- prezzo: 12 €", False), ("- urlo: forte", False), ("url: https://negoziofaro.test", False), ("Vai qui - url: x", False)]:
+    ver(bool(L._DATI_DI_UN_COMANDO.search(x)) == e_lui, f"{'un comando' if e_lui else 'non un comando'}: {x!r}")
+
+# Il modulo l'ha gia' mandato l'app, e la risposta dice ancora di premere «Invia»: chi ci crede lo manda due volte (30/12/2026).
+import json  # noqa: E402
+import time  # noqa: E402
+
+from app import gia_concluso  # noqa: E402
+
+SCRITTO, PARTITO = ("pc_browser_scrivi", '{"nome": "Nome", "testo": "Ugo Verdolini"}', "Browser di Jack"), "MANDATO (l'utente l'aveva confermato). Browser di Jack, mano 1: «Grazie» (https://www.idraulicofaro.test/grazie). 1. link: Home"
+
+
+def spedito(dice=(), bottone="Invia", esito=PARTITO, dopo=(), **altro):
+    gia_concluso._FATTI.clear()
+    if dice:
+        gia_concluso._FATTI[("u", "c")] = [{"quando": time.time(), "turno": 7, "detto": "", "dove": "idraulicofaro.test", "bottone": bottone, "dice": list(dice), "valori": {}, "ancora": False}]
+    return {"username": "u", "conv_id": "c", "turno_suo": 7, "chiesto": "compila il modulo dei contatti e mandalo", "messages": [], "fatti_pc": [SCRITTO, ("pc_browser_clicca", json.dumps({"nome": bottone}), esito), *dopo], **altro}
+
+
+PRESO, PREMI = ("Messaggio inviato, ti richiamiamo presto",), "Ho compilato il modulo con i tuoi dati. Controlla e clicca su «Invia» quando vuoi."
+for frase in (PREMI, "Il modulo è pronto: premi **Invia** quando vuoi.", "Ora devi solo cliccare su Invia.", "Ho compilato tutto. Ora puoi inviare il modulo.", "Il modulo è compilato, ma non l'ho ancora inviato. Vuoi che prema «Invia»?", "The form is ready. Click “Invia” when you want.",
+              "Il messaggio non è stato inviato: controlla i dati."):
+    detto = L.ha_detto_no(spedito(PRESO), frase)
+    ver("Messaggio inviato, ti richiamiamo presto" in detto and "quando vuoi" not in detto and "when you want" not in detto and "?" not in detto, f"gia' mandato: {frase}", detto)
+for frase in ("Fatto: il messaggio è partito.", "Ho premuto «Invia» e il sito ha risposto «Messaggio inviato».", "Ho cliccato su Invia: ti richiamano loro.", "Ho inviato il messaggio. Se vuoi mandare un altro messaggio, dimmelo.", "Invia anche una foto a info@idraulicofaro.test.",
+              "Per vedere i prezzi clicca su «Servizi»."):
+    ver(L.ha_detto_no(spedito(PRESO), frase) == frase, f"resta com'e': {frase}", L.ha_detto_no(spedito(PRESO), frase))
+for che, s, attesa in (("il sito non ha risposto niente", lambda: spedito(), "ho premuto «Invia», ma una conferma non l'ho vista"), ("l'app sa che la conferma non si vede", lambda: spedito(senza_conferma="Invia"), "ho premuto «Invia», ma una conferma non l'ho vista"),
+                       ("il sito ha detto di no", lambda: spedito(rifiutato=("Invia", "manca il telefono")), ""), ("l'utente non ha dato il permesso", lambda: spedito(esito="NON MANDATO: l'utente non ha confermato."), ""), ("non ha premuto niente", lambda: {**spedito(), "fatti_pc": [SCRITTO]}, ""),
+                       ("dopo ha scritto un altro modulo", lambda: spedito(PRESO, dopo=(SCRITTO,)), ""), ("il passo dopo ha lo stesso pulsante", lambda: spedito(esito=PARTITO + " 2. pulsante: Invia"), ""), ("in una tappa che non ha premuto niente", lambda: {**spedito(PRESO), "fatti_pc": []}, ""),
+                       ("dopo e' solo tornato alla pagina di partenza", lambda: spedito(PRESO, dopo=(("pc_browser_clicca", '{"nome": "Home"}', "Browser di Jack"),)), "il sito ha risposto «Messaggio inviato")):
+    detto = L.ha_detto_no(s(), PREMI)
+    ver(attesa in detto and "clicca su" not in detto if attesa else detto == PREMI, che, detto)
+gia_concluso._FATTI.clear()
 
 print(f"{bene}/{bene + male}")
 sys.exit(1 if male else 0)
