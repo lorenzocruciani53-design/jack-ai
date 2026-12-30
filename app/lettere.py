@@ -25,7 +25,7 @@ _SENZA_REGOLE = re.compile(r"\b(?:d'amore|babbo natale|befana|augur\w+|di presen
 _DA_MANDARE = re.compile(r"\b(?<!mi )(?<!ci )(?<!non )(?:manda(?:gli|le|lo|la|li|ci|mela|melo|glielo|gliela)?|mandate|invia(?:gli|le|lo|la|li|mela|melo)?|spedisci\w*|inoltra\w*|rispondi(?:gli|le)?)\b")   # e' un'azione: li' comanda l'azione
 _NON_LO_CHIEDE = re.compile(r"^(?:ciao |scusa |jack )*(?:come|che|cosa|cos'e|quando|quanto|dove|perche|chi|quale?|si puo|posso|devo|e obbligatori\w+)\b|\b(?:ho ricevuto|mi (?:ha|hanno) (?:mandato|scritto|inviato)|mi e arrivat\w+|e arrivat\w+)\b(?!.*\b(?:scriv|prepar|rispond))")
 # «Devo mandare la disdetta a Sky, mi prepari il testo?», «come scrivo la disdetta della palestra?»: comincia come una domanda, ma vuole il testo.
-_LO_CHIEDE = re.compile(r"\b(?:mi (?:prepar|scriv|fai|faresti|aiut|butt|serv|impost)|scriv(?:imi|ermi|ila|ilo)\b|prepar(?:ami|armi|ala|alo)\b|fammi\b|aiut(?:ami|armi) a|come (?:la |lo )?(?:scrivo|imposto|formulo)\b)")
+_LO_CHIEDE = re.compile(r"\b(?:mi (?:prepar|scriv|fai|faresti|aiut|butt|serv|impost)|scriv(?:imi|ermi|ila|ilo)\b|(?:scrivi|prepara) (?:la |una |il |un )?(?:letter\w+|mail|e-?mail|pec|disdett\w+|raccomandata|reclamo|testo)\b|prepar(?:ami|armi|ala|alo)\b|fammi\b|aiut(?:ami|armi) a|come (?:la |lo )?(?:scrivo|imposto|formulo)\b)")
 _COMINCIA_CHIEDENDO = re.compile(r"^(?:ciao |scusa |senti |jack |per favore |mi )*(?:(?:scrivi|prepara|redigi|stendi|compila|fammi)\b|(?:una? )?(?:mail|e-?mail|pec|lettera|raccomandata|messaggio) (?:a|ad|al|allo|alla|all'|ai|agli|alle|per|di)\b)")
 _COMINCIA_COSI = re.compile(r"^(?:una? |un )?(?:deleg|disdett|autocertificaz|autodichiaraz|diffid|reclam|ricors|sollecit|contestazion\w (?:del(?:la|l')? ?)?(?:bollett|fattur|mult|verbal|addebit|disciplin|conto)|lettera di (?:dimission|disdett|diffid|reclam|recess|contestaz|licenziam|messa in mora)|"
                             r"richiesta (?:formale |scritta )?di (?:rimbors|risarciment|indennizz|restituzion|chiusur|annullament|rateizz|voltur|aspettativ|conged|anticip))\w*\b")
@@ -299,7 +299,7 @@ LETTERE = (
        dillo="Mandala subito, al massimo entro 8 giorni, con le foto e la ricevuta. Di solito rimborsano il valore di oggi del capo, non il prezzo da nuovo."),
     _l("Danni da parrucchiere o estetista", r"parrucchier|estetist|barbier|centro estetic|tint[ae]\b|meches|ceretta|tatuator", r"rovinat|bruciat|sbagliat|macchiat|rimbors|risarc|dann(?:i|o|egg\w+)\b|ustion|scottat|reclam|troppo (?:scur|chiar|cort)|cadono|caduti", mai=r"pacchetto|abbonament|disdi[rc]|appuntament", a="cura",
        dillo="Scrivi entro 8 giorni da quando te ne accorgi, con le foto e la ricevuta: puoi chiedere di rifare il lavoro gratis, uno sconto o i soldi indietro."),
-    _l("Garanzia di legge: due anni, e risponde il negozio", r"garanzi|" + _ROTTO, r"negozi|venditor|mediaworld|unieuro|euronics|expert\b|amazon|comprat|acquistat|garanzi", mai=r"meccanic|officin|padron|affitt|condomin", a="negozio",
+    _l("Garanzia di legge: due anni, e risponde il negozio", r"garanzi|" + _ROTTO, r"negozi|venditor|mediaworld|unieuro|euronics|expert\b|amazon|comprat|acquistat|garanzi", mai=r"assicura|polizz|sinistr|perit[oi]\b|grandin|meccanic|officin|padron|affitt|condomin", a="negozio",
        dillo="Risponde il negozio, non la marca, per due anni dalla consegna: allega lo scontrino o un'altra prova dell'acquisto."),
     _l("Canone Rai gratis dai 75 anni", r"canone", r"75|anzian|pension|reddito", mai=_CANONE_DI_ALTRO,
        dillo="Non basta una lettera: va mandata una dichiarazione all'Agenzia delle Entrate, e servono 75 anni compiuti e un reddito, insieme al coniuge, fino a 8.000 euro."),
@@ -444,6 +444,10 @@ def _il(g: date) -> str:
 def col_giorno(lettera: Lettera, chiesto: str, oggi: date) -> str:
     """La frase da dire prima del testo, col giorno gia' contato: 6 mesi di preavviso e «a fine giugno» fanno «deve arrivare entro il 30 dicembre». Il 24 dicembre
     Jack scriveva la disdetta e diceva solo «6 mesi»: restavano sei giorni, e chi leggeva non lo sapeva."""
+    if "hai 14 giorni dalla consegna" in lettera.dillo and (passati := _RE_GIORNI_FA.search(_piana(chiesto))):
+        if (n := _giorni(passati[1], passati[2])) > 14:   # la regola da sola non bastava: scriveva il recesso lo stesso (30/12/2026)
+            return (f"Per un acquisto online ci si può ripensare entro 14 giorni dalla consegna: qui ne sono passati {n}, quindi il rimborso non ti spetta più, "
+                    "a meno che il sito dia più tempo nelle sue condizioni. Puoi chiederlo come una cortesia, e questo testo fa così.")
     if not (lettera.avviso and lettera.dillo):
         return lettera.dillo
     quanto, unita, in_tempo, tardi = lettera.avviso
@@ -461,6 +465,7 @@ def col_giorno(lettera: Lettera, chiesto: str, oggi: date) -> str:
 
 _NUMERI = {"un": 1, "uno": 1, "una": 1, "due": 2, "tre": 3, "quattro": 4, "cinque": 5}
 _N = r"(un[oa]?|due|tre|quattro|cinque|\d{1,3}) (giorn[oi]|settiman[ae]|mes[ei])"
+_RE_GIORNI_FA = re.compile(rf"\b{_N} fa\b")
 _RE_PREAVVISO = re.compile(rf"(?i)\b{_N}( di preavviso)\b|\b(preavviso (?:di|pari a) ){_N}\b")
 _RE_PRESTO = re.compile(r"\b(?:(?:il|dal) mese prossimo|(?:la|dalla) settimana prossima|(?:a|per) fine mese|(?:tra|fra) (?:un|due|tre|1|2|3) mes[ei]|(?:tra|fra) (?:una|due|tre|qualche|\d) settiman[ae]|subito|(?:il prima|al piu presto) possibile|al piu presto)\b")
 _E_LO_SA = re.compile(r"\bcontratto\b.{0,40}\b(?:dice|prevede|c'e scritto|parla di|student|transitori)|\b(?:student\w+|transitori\w+|d'accordo|si e accordat\w+|gia parlat\w+)\b")

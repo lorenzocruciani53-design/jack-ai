@@ -8,7 +8,7 @@ import re
 
 _TESTO = (r"(?:(?:un[ao']? ?|due |tre |quattro |cinque |qualche |dei |delle |mi serv\w+ (?:un[ao']? ?|il |la )?|vorrei (?:un[ao']? ?)?|voglio (?:un[ao']? ?)?|ci vuole (?:un[ao']? ?)?|bozza (?:di |per )?)?"
           r"(?:bell\w+ |brev\w+ |piccol\w+ |cort\w+ |semplic\w+ |simpatic\w+ )?"
-          r"(?:letter[ae]|letterina|e-?mail|mail|pec|raccomandata|messaggi?\w*|sms|whatsapp|(?:bigliettin[oi]|biglietto|biglietti(?= (?:d'|di |per )?(?:auguri|invito|natale|ringraziament\w+|compleann\w|scuse|nozze|gli (?:ospit|invitat)\w|i (?:client|bambin|bombonier)\w+|le bombonier\w)| da (?:mettere|attaccare|lasciare|scrivere|dare)))(?! (?:aere\w|del|per (?:il |lo |la |l'|gli |le |i )?(?:tren\w|concert\w|vol\w|muse\w|mostr\w|partit\w|zoo|stadio|cinema|teatro|acquario|traghett\w|metro|parco|circo|opera|spettacol\w)|treno|autobus|bus|metro|cinema|teatro|zoo|museo|mostra|partita|stadio|concerto|acquario|traghetto|da visita))|dedica|post|storia (?:per|di)|didascali\w+|caption|annuncio|recensione|discorso|discorsetto|brindisi|slogan|"
+          r"(?:letter[ae]|letterina|e-?mail|mail|pec|raccomandata|messaggi?\w*|annun?c\w{1,3}|sms|whatsapp|(?:bigliettin[oi]|biglietto|biglietti(?= (?:d'|di |per )?(?:auguri|invito|natale|ringraziament\w+|compleann\w|scuse|nozze|gli (?:ospit|invitat)\w|i (?:client|bambin|bombonier)\w+|le bombonier\w)| da (?:mettere|attaccare|lasciare|scrivere|dare)))(?! (?:aere\w|del|per (?:il |lo |la |l'|gli |le |i )?(?:tren\w|concert\w|vol\w|muse\w|mostr\w|partit\w|zoo|stadio|cinema|teatro|acquario|traghett\w|metro|parco|circo|opera|spettacol\w)|treno|autobus|bus|metro|cinema|teatro|zoo|museo|mostra|partita|stadio|concerto|acquario|traghetto|da visita))|dedica|post|storia (?:per|di)|didascali\w+|caption|annuncio|recensione|discorso|discorsetto|brindisi|slogan|"
           r"descrizione|presentazione|bio|avviso|cartello|circolare|comunicat\w|comunicazione|invit[oi]|partecipazion\w (?:di |al |per )?\w*|giustificazion\w|reclamo|disdetta|recesso|dimissioni|candidatura|autocandidatura|scusa|scuse|ringraziament\w+|"
           r"verbale|convocazione|delega|autodichiarazione|autocertificazione|preventivo|proposta|offerta|richiesta|sollecito|diffida|filastrocca|favola|fiaba|poesia|racconto|ricevuta|regolamento|menu|risposta|auguri|condoglianze|necrologio|epigrafe|appello|versi|strofa|etichett\w|didascalia|insegna|promo|promozione|segnalazione|permesso|saluto|messaggino|messaggione|testo|locandina|volantino))\b")
 _INIZIO = r"^\W*(?:(?:ciao|ehi|jack|scusa|senti|ok|allora|per favore|perfavore|x favore|buongiorno|salve|aiuto|help|dunque|grazie)[ ,!.]+){0,3}"
@@ -63,8 +63,24 @@ def _e_una_richiesta(testa: str, resto: str) -> bool:
 
 
 # A voce «scrivi a mia suocera che…» sembrava una cosa da mandare: due volte su due Jack diceva che non poteva, e il testo non c'era (30/12/2026).
-A_VOCE = ("\n\n[Nota dell'app, da seguire senza citarla: vuole le parole da mandare o da dire, non che le mandi tu. Di' subito il testo intero, pronto, scritto come se parlasse lui, coi fatti che ha detto e nessun altro. "
+A_VOCE = ("\n\n[Nota dell'app, da seguire senza citarla: vuole le parole da mandare o da dire, non che le mandi tu. Di' subito il testo intero, pronto, scritto come se parlasse lui, coi fatti che ha detto e nessun altro. Niente caselle fra parentesi quadre: se non sai un nome, saluta senza. "
           "Non dire che non puoi mandarlo o scriverlo, e non chiedere se lo vuole: e' gia' quello che ha chiesto.]")
+
+
+# «Scrivi a Marco che ci vediamo alle otto», «manda un messaggio alla maestra che Tommaso ha la febbre»: sembrano azioni, ma chi non ha un'app collegata puo' avere solo il testo.
+_RE_A_QUALCUNO = re.compile(_INIZIO + r"(?:puoi |potresti |mi |dovresti )?(?:scriv(?:i|ere|imi)|mand(?:a|are|ami)|invi(?:a|are)|rispond(?:i|ere)|di'|dire|avvis(?:a|are)|avvert(?:i|ire)|comunic(?:a|are)|fai sapere)"
+                             r"(?: (?:un[ao']? ?|due |il |la )?(?:breve |bel |bella )?(?:messaggi\w*|mail|e-?mail|sms|whatsapp|righe|parole|bigliett\w+|lettera))?"
+                             r" (?:a|al|alla|allo|all'|ai|agli|alle|il|la|i|gli|le|l') ?(?!(?:letto|capo|mente|memoria|mano|parte|casa|scuola|lista|calendario|agenda|promemoria|computer|pc|stampante|jack|me|te|fianco|lato|destra|sinistra|mezzogiorno)\b)(?:[\w'.]+ ){1,6}?(?:che|per|di|se|quando|come|dove)\b")
+
+
+def a_qualcuno(piatto: str) -> bool:
+    m = piatto.strip()
+    return 6 <= len(m.split()) <= 200 and bool(_RE_A_QUALCUNO.match(m)) and not _RE_ALTRO_LAVORO.search(m) and not re.search(r"\b(?:lista|calendario|agenda|appunt\w+ (?:sul|nel)|ogni (?:giorno|mattina|sera|settimana|lunedi)|quando arriva|alle \d+ (?:manda|scrivi))\b", m)
+
+
+DA_MANDARE = re.compile(r"(?i)\b(?:mand|invi(?!t)|spedi|inoltr|rispond)\w*")
+TEMPO_CONTROLLO = 2.5   # chi ascolta sta aspettando: se il controllo tarda si dice com'e'
+TEMPO_A_VOCE = 5   # secondi: di solito ne bastano due
 
 
 def vuole_un_testo(piatto: str, piatti_prima: bool = False) -> bool:
@@ -101,7 +117,7 @@ def vuole_un_testo(piatto: str, piatti_prima: bool = False) -> bool:
         # «Mi fai una mail? e poi quanto costa la raccomandata?»: il testo c'e' comunque. «Devo mandare la disdetta, entro quando?» no.
         return not re.search(r"\b(?:cosa ci (?:metto|scrivo|va)|entro quando|quanto cost\w+|devo (?:scriver|mandar|far|inviar|presentar|consegnar)\w*[^?]{0,90}(?:\bcome (?:si |faccio|funziona)|\bdove\b|\bquando\b|\bserve\b|\bposso\b|\bconviene\b)[^?]*\?)", capo)
     domanda = "?" in capo and any(_RE_CHIEDE_ALTRO.search(f) for f in re.findall(r"[^.!?:;\n]*\?", capo))
-    if domanda or _RE_CHIEDE_ALTRO.match(capo) or _RE_NE_PARLA.search(capo):
+    if domanda or _RE_CHIEDE_ALTRO.match(capo) and not _RE_DEVO.match(capo) or _RE_NE_PARLA.search(capo):
         return False
     if _RE_AVVISA.match(capo):
         return len(m.split()) >= 7

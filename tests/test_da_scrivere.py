@@ -90,6 +90,70 @@ frasi = [t for f in (Path(__file__).parent.parent / "app" / "manuale_dati").glob
 scambiate = [t for t in frasi if da_scrivere.vuole_un_testo(campi._piatto(t))]
 ok(f"le domande delle schede non sono testi ({len(scambiate)} su {len(frasi)})", len(frasi) > 30000 and len(scambiate) < len(frasi) * 0.002)
 
+# --- a voce: il testo lo scrive l'AI della chat, ripulito allo stesso modo; chi ha la posta collegata la manda davvero
+import asyncio
+from app import ai_router
+async def _finta(messaggi, *a, **k):
+    chiesti.append((messaggi, k))
+    return risposta[0]
+chiesti, risposta = [], ["```testo\nCiao, a Natale stiamo a casa. Ti aspettiamo il 26 a pranzo.\n```"]
+vera, ai_router._una_riga = ai_router._una_riga, _finta
+def a_voce(chiesto):
+    return asyncio.run(ai_router._testo_a_voce(chiesto, [], chiesto, "", "", {}, False))
+ok("a voce il testo pulito", a_voce("scrivi a mia suocera che a natale stiamo a casa e la aspettiamo il 26 a pranzo") == "Ciao, a Natale stiamo a casa. Ti aspettiamo il 26 a pranzo.")
+ok("lo scrive l'AI dei testi", chiesti[0][1]["campo"] == campi.TESTO)
+risposta[0] = "Salve, sono [Nome], la caldaia perde."
+ok("con una casella si va per la strada di sempre", a_voce("scrivi al padrone di casa che la caldaia perde acqua") == "")
+risposta[0] = ""
+ok("se tace, la strada di sempre", a_voce("scrivi al padrone di casa che la caldaia perde acqua") == "")
+ai_router._una_riga = vera
+ok("manda e scrivi", da_scrivere.DA_MANDARE.search("manda una mail al capo") and da_scrivere.DA_MANDARE.search("inviagli") and not da_scrivere.DA_MANDARE.search("scrivi un invito per mia suocera"))
+# --- i piatti del menu e le invenzioni fatte vedere una per una
+MENU = "menu della mia osteria, 45 euro: risotto al radicchio, brasato, tortino al cioccolato"
+v = non_detto.senza_aggiunte(MENU, "```testo\nRisotto al radicchio\nBrasato al vino rosso, purè e verdure di stagione\nTortino al cioccolato con cuore caldo\n45 euro\n```")
+ok("nel menu solo i suoi piatti", v == "```testo\nRisotto al radicchio\nBrasato\nTortino al cioccolato\n45 euro\n```")
+v = non_detto.richiesta("annuncio per affittare il bilocale a Lodi, 600 euro", "```testo\nBilocale a Lodi, 600 euro. Contesto tranquillo con supermercati vicini.\n```")
+ok("le parole mai dette stanno accanto alla frase", v and "[non dette: Contesto, tranquillo, supermercati" in v[1]["content"])
+ok("un biglietto affettuoso non si accorcia", not non_detto.richiesta("messaggio per mio nipote che si è laureato oggi, da zia orgogliosa", "```testo\nChe orgoglio, sei stato bravo, testardo e gentile.\n```"))
+v = non_detto.scegli("preventivo per tre stanze, 850 euro", "```testo\nPreventivo per tre stanze.\nTotale finale: 850 euro tutto compreso.\n```", "1: 850 euro.\n2: 850 euro.")
+ok("la voce del preventivo resta", "Totale finale:" in v)
+
+for t in ("manda un messaggio alla maestra che Tommaso oggi non viene, ha la febbre", "scrivi a Marco che ci vediamo alle otto", "manda una mail al commercialista per chiedere quando scade la rata", "rispondi a mia cugina che sabato non ci sono"):
+    ok(f"a qualcuno: {t[:30]}", da_scrivere.a_qualcuno(campi._piatto(t)))
+for t in ("scrivi latte e uova nella lista della spesa", "manda a letto i bambini presto conviene?", "scrivi sul calendario che martedì ho il dentista", "ricordami di scrivere a Marco che ci vediamo alle otto", "scrivi una funzione che somma due numeri", "manda a capo il testo che va fuori dalla cella"):
+    ok(f"non a qualcuno: {t[:30]}", not da_scrivere.a_qualcuno(campi._piatto(t)))
+scambiate = [t for t in frasi if da_scrivere.a_qualcuno(campi._piatto(t))]
+ok(f"le domande delle schede non sono messaggi ({len(scambiate)})", len(scambiate) < 40)
+
+# --- gli avvisi fuori posto (30/12/2026)
+from app import lettere, premesse, rime, verita
+UOVA = "mi serve un annuncio per vendere le uova delle mie galline, sono a Cuneo, tre euro la mezza dozzina, si viene a prendere a casa il pomeriggio"
+ok("le uova non hanno la classe energetica", not premesse._annunci(campi._piatto(UOVA)))
+ok("la casa sì", bool(premesse._annunci(campi._piatto("scrivi un annuncio per vendere la mia casa a Cuneo, 90 mq"))))
+ok("la grandine non è la garanzia del negozio", "negozio" not in getattr(lettere.quale("lettera all'assicurazione: la grandine ha rotto il cofano, polizza 123, avevo la garanzia eventi naturali"), "dillo", ""))
+ripensa = "scrivi al sito che voglio restituire le scarpe, consegnate 20 giorni fa, ordine 77, comprate online"
+l = lettere.quale(ripensa)
+ok("il ripensamento scaduto si dice", l and "ne sono passati 20" in lettere.col_giorno(l, ripensa, OGGI))
+ok("in tempo resta la regola", "hai 14 giorni" in lettere.col_giorno(l, ripensa.replace("20 giorni", "5 giorni"), OGGI))
+ok("«no poesie» non è una poesia", not rime.chieste("biglietto per la maestra dai genitori, sincero, no poesie in rima") and not rime.in_versi("mi serve il biglietto per la maestra, sincero, no poesie in rima"))
+ok("«paga secondo contratto» non è un pagamento", not verita._sul_fatto("cerco apprendista idraulico anche alle prime armi, paga secondo contratto, chiamare 000 3344556. scrivimi un annuncio", [])["pagamento"])
+v = non_detto.senza_numeri_nuovi("messaggio di segreteria, urgenze a urgenze chiocciola studiolana punto example", "Per urgenze: urgenze@studiolana.example.")
+ok("l'indirizzo dettato resta", "urgenze@studiolana.example" in v)
+v = non_detto.a_posto("invito per l'inaugurazione il 17 gennaio dalle 18", "```testo\nVi aspettiamo il 17 gennaio dalle 18.\n\nA venerdì!\n```", "", OGGI)
+ok("il giorno del saluto è quello giusto", "A domenica!" in v)
+v = non_detto.col_prezzo("vendo macchina da cucire a pedale, 90 euro, Chieri", "```testo\nVendo macchina da cucire a pedale.\n\nRitiro a Chieri.\n```")
+ok("il prezzo dimenticato torna", v == "```testo\nVendo macchina da cucire a pedale.\n\nRitiro a Chieri.\n\nPrezzo: 90 euro.\n```")
+ok("se c'è non si ripete", non_detto.col_prezzo("vendo bici, 90 euro", "```testo\nBici, 90 €.\n```") == "```testo\nBici, 90 €.\n```")
+ok("devo disdire coi suoi dati", campi.campo("devo disdire l'agriturismo Le Querce, avevo prenotato dal 9 al 12 marzo per 2 persone a nome Verdi, ho dato 80 euro di caparra") == (campi.TESTO, 2))
+
+PREV = "- Montaggio: 4 × 170 € = 680 €\n**Totale: 770 €**\n**IVA 22%: 169,40 €**"
+v = non_detto.senza_numeri_nuovi("preventivo, montaggio 4 condizionatori a 170 euro, piu 90 di uscita, iva da aggiungere, fai il totale", PREV)
+ok("totale e IVA restano nel preventivo", "Totale: 770" in v and "IVA 22%" in v)
+t = "Salvo adeguamenti (es. il carburante), ai sensi dell'art. 41 del codice. Resta il resto della frase."
+ok("un'abbreviazione non chiude la frase", len(non_detto._frasi(t)) == 2)
+RC = "devo disdire l'assicurazione della macchina, scade il 9 marzo, scrivi la lettera di disdetta sennò si rinnova da sola. RC auto, polizza 123"
+ok("la RC auto non si disdice, e si dice", lettere.con_regole(RC) and "non si rinnova da sola" in lettere.quale(RC).dillo)
+
 inizio = time.perf_counter()
 for brutto in ("mail " * 5000, "«" * 5000, "a. " * 3000, "- 1 (" * 3000, "1.111" * 3000, "un messaggio per " * 1000):
     da_scrivere.vuole_un_testo(campi._piatto(brutto))
@@ -97,6 +161,8 @@ for brutto in ("mail " * 5000, "«" * 5000, "a. " * 3000, "- 1 (" * 3000, "1.111
     non_detto.senza_numeri_nuovi("ciao 12", brutto)
     non_detto._senza_mestiere("lavoro", brutto + " ho imparato" * 500, "")
     formato._se_sbaglia(brutto)
+    da_scrivere.a_qualcuno(brutto)
+    da_scrivere.a_qualcuno("scrivi a " + brutto)
     non_detto.a_posto("dal 9 gennaio", brutto + " 9 e 10 gennaio" * 500, "", OGGI)
     non_detto._senza_aggiunte_care("annuncio lavoro", brutto, "")
 durata = time.perf_counter() - inizio

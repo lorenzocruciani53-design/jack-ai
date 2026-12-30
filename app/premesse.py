@@ -135,6 +135,7 @@ _ETA = re.compile(r"\b(?:max|massimo|non piu di|non oltre|non oltre i|sotto i|so
 _ORIGINE = re.compile(r"\b(?:solo|soltanto|esclusivamente|preferibilmente|unicamente) (?:\w+ ){0,2}?italian[aoie]\b|\bno (?:stranier\w+|extracomunitari\w*|immigrat\w+)|\bnon (?:voglio |vogliamo |prendo |prendiamo |affitto a |affittiamo a |accetto )?(?:agli |a )?(?:stranier\w+|extracomunitari\w*)|\bitalian[aoie] (?:di nascita|doc|vero|veri)\b")
 _FAMIGLIA = re.compile(r"\bsenza (?:figli|bambini|marito|famiglia|impegni familiari|legami)\b|\b(?:nubile|celibe|single|non sposat[ao])\b|\bnon (?:deve |devono )?(?:avere |ha |abbia )(?:figli|bambini)\b|\bnon incint\w+|\bche non (?:resti|rimanga|sia) incinta\b")
 _CASA = re.compile(r"\b(?:appartament\w+|bilocal\w+|monolocal\w+|trilocal\w+|quadrilocal\w+|villett\w+|villa|mansard\w+|attic\w+|cas[ae]|immobil\w+)\b")
+_IN_CASA = re.compile(r"\b(?:a|in|di|da|per|sotto|vicino) (?:la )?cas[ae]\b(?: (?:mia|nostra|tua|vostra))?|\bcasa mia\b")
 _AFFITTA = re.compile(r"\b(?:affitt\w+|locazion\w+|vend\w+)\b")
 _BREVE = re.compile(r"\b(?:airbnb|booking|b&b|bed and breakfast|affitt\w+ brev\w+|casa vacanz\w*|case vacanz\w*|per (?:le )?vacanz\w+|turistic\w+|a settimana|a notte|per brevi periodi)\b")
 _STANZA = re.compile(r"\b(?:stanza|camera|posto letto|box|garage|cantina|posto auto|negozio|ufficio|capannon\w+|terren\w+|cas[ae] (?:delle bambole|per uccelli|del cane))\b")
@@ -147,7 +148,8 @@ _COMINCIA = re.compile(r"(?:un |l'|il )?(?:annuncio|inserzione|cartello|volantin
 def _annunci(t: str) -> list[Premessa]:
     if not (_ANNUNCIO.search(t) and (_LO_SCRIVE.search(t) or _COMINCIA.match(t))):
         return []
-    della_casa = bool(_CASA.search(t) and _AFFITTA.search(t) and not re.search(r"\b(?:cerc\w+|cercas\w+) (?:\w+ ){0,3}?(?:casa|appartament\w+|bilocal\w+|monolocal\w+|trilocal\w+)", t))
+    # «Vendo le uova, si vengono a prendere a casa»: la casa non e' in vendita (30/12/2026).
+    della_casa = bool(_CASA.search(_IN_CASA.sub(" ", t)) and _AFFITTA.search(t) and not re.search(r"\b(?:cerc\w+|cercas\w+) (?:\w+ ){0,3}?(?:casa|appartament\w+|bilocal\w+|monolocal\w+|trilocal\w+)", t))
     if not della_casa and _DI_LAVORO.search(t) and not _SPETTACOLO.search(t):
         vietati = [cosa for regola, cosa in ((_SESSO, "un sesso"), (_ETA, "un'età"), (_ORIGINE, "una nazionalità"), (_FAMIGLIA, "una situazione familiare")) if regola.search(t)]
         if "un'età" in vietati and re.search(r"\bapprendist\w+", t):   # l'apprendistato un'eta' ce l'ha per legge

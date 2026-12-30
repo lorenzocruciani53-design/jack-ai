@@ -11,7 +11,7 @@ import unicodedata
 
 from . import argini, cerco_ora, codice, strumenti
 from . import azioni_pc, citazioni
-from . import testo_in_chat
+from . import campi, da_scrivere, testo_in_chat
 from . import controllo_finale, detto_fatto, fine_lavoro, lavoro_pc, pagamenti_detti
 from . import dopo_la_domanda, estranei, fatto_lingue, quale_fatto
 from . import team_accanto, team_conti
@@ -1201,7 +1201,7 @@ def _sul_fatto(chiesto, storia: list[dict], nel_pc: bool = False) -> dict:
     se, com_e = azioni_pc.chiede_se(chiesto, sue, mia, nel_pc)
     ultima = azioni_pc.ultima_richiesta(sue) if azioni_pc.SEGUITO.match(chiesto.replace("’", "'")) else ""
     che = pagamenti_detti.genere(chiesto, sue, mia)
-    if che and testo_in_chat.vuole_un_testo(chiesto, storia):  # «correggi l'annuncio: ... paga 9 euro l'ora», «scrivi a Marco: hai pagato la cena?»
+    if che and (testo_in_chat.vuole_un_testo(chiesto, storia) or da_scrivere.vuole_un_testo(campi._piatto(chiesto[:2600]))):  # «correggi l'annuncio: ... paga 9 euro l'ora», «scrivi a Marco: hai pagato la cena?»
         che = ""
     return {"chieste_se": se, "chieste_com_e": com_e, "chieste_in_chat": azioni_pc.chiede_del_pc(chiesto, nel_pc), "storia": storia, "pagamento": che,
             "paga_lui": che not in (pagamenti_detti.PAGA, pagamenti_detti.PAGATO) and any(pagamenti_detti.lo_dice_lui(t) for t in [chiesto, *sue]),

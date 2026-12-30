@@ -24,7 +24,7 @@ _RE_CHIEDE = re.compile(rf"\b{_FARE}\b.{{0,40}}\b{_SEMPRE_IN_RIMA}\b|^(?:una? |u
 # «Non voglio rime sole amore», «niente rime scontate»: con i versi liberi non si sbaglia (24/12/2026).
 _NIENTE_RIME = (r"(?:(?:senza|no|niente|nessuna) (?:le |delle |fare )?rim\w+|non (?:in|deve fare|deve essere in|serve la) rima|non (?:voglio|vorrei|mi servono|mi piacciono|usare|mettere|metterci|fare|farci|servono) (?:le |delle |troppe )?rim\w+|"
                 r"versi (?:liberi|sciolti)|haiku)")
-_RE_NO = re.compile(rf"\b(?:{_NIENTE_RIME}|limerick|parafras\w+|analis\w+|analizz\w+|commento|commenta\w*|spiega\w*|significat\w+|riassu\w+|figure retoriche|metric[ao]|autore|"
+_RE_NO = re.compile(rf"\b(?:{_NIENTE_RIME}|(?:no|niente|non una|non voglio una|senza) poesi\w+|limerick|parafras\w+|analis\w+|analizz\w+|commento|commenta\w*|spiega\w*|significat\w+|riassu\w+|figure retoriche|metric[ao]|autore|"
                     r"chi ha scritto|di (?:leopardi|manzoni|parini|tasso|ariosto|catullo|trilussa|gozzano|palazzeschi|baudelaire|shakespeare|pascoli|ungaretti|montale|dante|petrarca|carducci|foscolo|d'annunzio|quasimodo|saba|neruda|prevert|rodari|alda merini|merini)|traduc\w+|traduzion\w+|corregg\w+|"
                     r"impar\w+ a memoria|cosa fa rima|(?:parol[ae]|cosa) che (?:fa|fanno|facci\w+) rima|rima con)\b")
 
