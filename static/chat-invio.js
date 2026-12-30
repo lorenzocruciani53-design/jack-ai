@@ -9,65 +9,121 @@ function rimuoviAllegato() {
 }
 
 // Rimuove un singolo allegato dalla lista (X sul chip).
-function rimuoviAllegatoSingolo(idx) {
-  const f = fileInAttesa[idx];
-  if (f && f.anteprimaUrl) URL.revokeObjectURL(f.anteprimaUrl);
-  fileInAttesa.splice(idx, 1);
+function rimuoviAllegatoSingolo(voce) {
+  if (voce.anteprimaUrl) URL.revokeObjectURL(voce.anteprimaUrl);
+  fileInAttesa = fileInAttesa.filter((f) => f !== voce);
   disegnaAllegati();
 }
 
 const IC_CHIUDI = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>';
 const IC_FILE = '<svg viewBox="0 0 24 24" class="icona" fill="none" stroke="currentColor"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>';
 
-// Ridisegna da zero la riga dei chip degli allegati in attesa. Chiamata dopo ogni cambio
-// (nuovo file aggiunto, chip rimosso, invio concluso). Niente grosse ristrutturazioni:
-// basta un innerHTML azzerato e un paio di nodi per chip — resta fluido anche con molti.
+// Mette in riga i chip degli allegati in attesa. Ognuno si crea una volta sola e resta quello: rifacendoli tutti a ogni
+// foto pronta, dieci foto erano cento miniature e ogni video si riapriva da capo (su iPhone la pagina andava a scatti).
 function disegnaAllegati() {
-  allegatoAnteprima.innerHTML = "";
-  allegatoAnteprima.hidden = fileInAttesa.length === 0;
-  fileInAttesa.forEach((f, idx) => {
-    const chip = document.createElement("div");
-    chip.className = "chip-allegato" + (f.tipo === "documento" ? " documento" : "");
-    chip.title = f.file.name;
-    if (f.tipo === "immagine") {
-      const img = document.createElement("img");
-      if (f.anteprimaUrl) img.src = f.anteprimaUrl;
-      else chip.classList.add("in-preparazione");
-      img.decoding = "async";
-      img.alt = f.file.name;
-      chip.appendChild(img);
-    } else if (f.tipo === "video") {
-      const v = document.createElement("video");
-      v.src = f.anteprimaUrl;
-      v.muted = true;
-      v.playsInline = true;
-      chip.appendChild(v);
-    } else {
-      const icona = document.createElement("span");
-      icona.className = "icona-doc";
-      icona.innerHTML = IC_FILE;
-      chip.appendChild(icona);
-      const nome = document.createElement("span");
-      nome.className = "nome-doc";
-      nome.textContent = f.file.name;
-      chip.appendChild(nome);
+  const chip = fileInAttesa.map((f) => (f.chip ||= creaChip(f)));
+  for (const c of [...allegatoAnteprima.children]) if (!chip.includes(c)) c.remove();
+  chip.forEach((c, i) => { if (allegatoAnteprima.children[i] !== c) allegatoAnteprima.insertBefore(c, allegatoAnteprima.children[i] || null); });
+  allegatoAnteprima.hidden = !chip.length;
+}
+function creaChip(f) {
+  const chip = document.createElement("div");
+  chip.className = "chip-allegato" + (f.tipo === "documento" ? " documento" : "");
+  chip.title = f.file.name;
+  if (f.tipo === "immagine") {
+    const img = document.createElement("img");
+    img.decoding = "async";
+    if (f.anteprimaUrl) img.src = f.anteprimaUrl;
+    else chip.classList.add("in-preparazione");
+    img.alt = f.file.name;
+    chip.appendChild(img);
+  } else if (f.tipo === "video") {
+    const v = document.createElement("video");
+    v.muted = true;
+    v.playsInline = true;
+    v.preload = "metadata"; // solo l'inizio, anche per un video da 2 GB: la durata e il primo fotogramma
+    if (f.file instanceof Blob) {
+      // (un video registrato nel browser dice quanto dura solo dopo un momento: per questo si ascolta anche il cambio)
+      const durata = () => {
+        if (!Number.isFinite(v.duration) || DURATE_VIDEO.get(f.file) === v.duration) return;
+        DURATE_VIDEO.set(f.file, v.duration);
+        if (fileInAttesa.includes(f)) scartaNonPermessi();
+      };
+      v.addEventListener("loadedmetadata", durata);
+      v.addEventListener("durationchange", durata);
     }
-    const chiudi = document.createElement("button");
-    chiudi.type = "button";
-    chiudi.className = "btn-chiudi-chip";
-    chiudi.title = "Rimuovi";
-    chiudi.setAttribute("aria-label", "Rimuovi allegato");
-    chiudi.innerHTML = IC_CHIUDI;
-    chiudi.addEventListener("click", () => rimuoviAllegatoSingolo(idx));
-    chip.appendChild(chiudi);
-    allegatoAnteprima.appendChild(chip);
-  });
+    v.src = f.anteprimaUrl + "#t=0.001"; // senza, su iPhone la miniatura resta nera
+    chip.appendChild(v);
+  } else {
+    const icona = document.createElement("span");
+    icona.className = "icona-doc";
+    icona.innerHTML = IC_FILE;
+    const nome = document.createElement("span");
+    nome.className = "nome-doc";
+    nome.textContent = f.file.name;
+    chip.append(icona, nome);
+  }
+  const chiudi = document.createElement("button");
+  chiudi.type = "button";
+  chiudi.className = "btn-chiudi-chip";
+  chiudi.title = "Rimuovi";
+  chiudi.setAttribute("aria-label", "Rimuovi allegato");
+  chiudi.innerHTML = IC_CHIUDI;
+  chiudi.addEventListener("click", () => rimuoviAllegatoSingolo(f));
+  chip.appendChild(chiudi);
+  return chip;
 }
 
 // Aggiunge uno o piu' file scelti alla lista degli allegati in attesa (li classifica
 // come immagine/video/documento per disegnarli nel modo giusto).
 // Le foto grandi si rimpiccioliscono qui, una alla volta: decine di foto intere facevano
 // scattare l'app e rendevano l'invio enorme.
+const LATO_FOTO = 1600;
+const QUALITA_FOTO = 0.82;
+// Il lavoro lo fa static/foto-lavoro.js, fuori dalla pagina, che cosi' resta sciolta. Ritorna null se qui non si puo'
+// (telefoni vecchi) o non ci riesce: allora si fa nella pagina, come prima.
+let lavoroFoto = null;
+let numeroFoto = 0;
+let riposoFoto = 0;
+function riduciFuori(file) {
+  if (!window.Worker || !window.OffscreenCanvas) return Promise.resolve(null);
+  return new Promise((ok) => {
+    const n = ++numeroFoto;
+    clearTimeout(riposoFoto);
+    const fine = (blob, rotto) => {
+      clearTimeout(tempo);
+      const mio = lavoroFoto;
+      mio?.removeEventListener("message", arriva);
+      mio?.removeEventListener("error", guasto);
+      const spegni = () => { mio?.terminate(); if (lavoroFoto === mio) lavoroFoto = null; };
+      if (rotto) spegni();
+      else riposoFoto = setTimeout(spegni, 15000); // finite le foto, la memoria si libera
+      ok(blob || null);
+    };
+    const arriva = (e) => { if (e.data.n === n) fine(e.data.blob); };
+    const guasto = () => fine(null, true);
+    const tempo = setTimeout(guasto, 20000);
+    try {
+      lavoroFoto ||= new Worker("/static/foto-lavoro.js");
+      lavoroFoto.addEventListener("message", arriva);
+      lavoroFoto.addEventListener("error", guasto);
+      lavoroFoto.postMessage({ n, file, lato: LATO_FOTO, qualita: QUALITA_FOTO });
+    } catch { guasto(); }
+  });
+}
+async function riduciQui(file) {
+  const bitmap = await createImageBitmap(file, { imageOrientation: "from-image" });
+  const scala = Math.min(1, LATO_FOTO / Math.max(bitmap.width, bitmap.height));
+  const tela = document.createElement("canvas");
+  tela.width = Math.round(bitmap.width * scala);
+  tela.height = Math.round(bitmap.height * scala);
+  const penna = tela.getContext("2d");
+  penna.fillStyle = "#fff";
+  penna.fillRect(0, 0, tela.width, tela.height);
+  penna.drawImage(bitmap, 0, 0, tela.width, tela.height);
+  bitmap.close();
+  return new Promise((ok) => tela.toBlob(ok, "image/jpeg", QUALITA_FOTO));
+}
 const fotoRidotte = new WeakMap();
 let fotoInFila = Promise.resolve();
 function alleggerisci(file) {
@@ -75,17 +131,7 @@ function alleggerisci(file) {
   if (!fotoRidotte.has(file)) {
     const lavoro = fotoInFila.then(async () => {
       try {
-        const bitmap = await createImageBitmap(file, { imageOrientation: "from-image" });
-        const scala = Math.min(1, 1600 / Math.max(bitmap.width, bitmap.height));
-        const tela = document.createElement("canvas");
-        tela.width = Math.round(bitmap.width * scala);
-        tela.height = Math.round(bitmap.height * scala);
-        const penna = tela.getContext("2d");
-        penna.fillStyle = "#fff";
-        penna.fillRect(0, 0, tela.width, tela.height);
-        penna.drawImage(bitmap, 0, 0, tela.width, tela.height);
-        bitmap.close();
-        const blob = await new Promise((ok) => tela.toBlob(ok, "image/jpeg", 0.82));
+        const blob = (await riduciFuori(file)) || (await riduciQui(file));
         if (!blob || blob.size >= file.size) return file;
         const ridotto = new File([blob], file.name.replace(/\.\w+$/, "") + ".jpg", { type: "image/jpeg" });
         fotoRidotte.set(ridotto, Promise.resolve(ridotto));
@@ -173,15 +219,6 @@ function aggiungiFiles(elenco) {
     } else if (file.type.startsWith("video/")) {
       tipo = "video";
       anteprimaUrl = URL.createObjectURL(file);
-      // La durata si legge dall'inizio del file (subito, anche per un video da 2 GB).
-      const sonda = document.createElement("video");
-      sonda.preload = "metadata";
-      sonda.onloadedmetadata = () => {
-        if (Number.isFinite(sonda.duration)) DURATE_VIDEO.set(file, sonda.duration);
-        sonda.removeAttribute("src");
-        scartaNonPermessi();
-      };
-      sonda.src = anteprimaUrl;
     }
     const voce = { file, tipo, anteprimaUrl };
     fileInAttesa.push(voce);
@@ -190,7 +227,9 @@ function aggiungiFiles(elenco) {
       alleggerisci(file).then((leggera) => {
         if (!fileInAttesa.includes(voce)) return;
         voce.anteprimaUrl = URL.createObjectURL(leggera);
-        disegnaAllegati();
+        if (!voce.chip) return disegnaAllegati();
+        voce.chip.querySelector("img").src = voce.anteprimaUrl;
+        voce.chip.classList.remove("in-preparazione");
       });
     }
   }

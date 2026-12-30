@@ -154,9 +154,15 @@ def patch_manifest(ids: list[str], versione: str) -> None:
             android:theme="@android:style/Theme.DeviceDefault.NoActionBar.Fullscreen" />
     </application>"""
         testo = testo.replace("</application>", schermo, 1)
+    # Fotocamera («Scatta una foto», «Registra un video», Jack che guarda dal vivo): senza dirlo qui Android la nega e basta,
+    # senza nemmeno chiedere. Non e' obbligatoria: Jack si installa anche dove non c'e'.
+    if "android.hardware.camera" not in testo:
+        testo = testo.replace("<application", """<uses-feature android:name="android.hardware.camera" android:required="false" />
+    <uses-feature android:name="android.hardware.camera.autofocus" android:required="false" />
+    <application""", 1)
     # Microfono per la conversazione vocale, orario preciso per i promemoria, aggiornamenti dall'app,
     # notifiche (Android 13+) e chiamata a tutto schermo.
-    for permesso in ("RECORD_AUDIO", "MODIFY_AUDIO_SETTINGS", "USE_EXACT_ALARM", "REQUEST_INSTALL_PACKAGES",
+    for permesso in ("CAMERA", "RECORD_AUDIO", "MODIFY_AUDIO_SETTINGS", "USE_EXACT_ALARM", "REQUEST_INSTALL_PACKAGES",
                      "POST_NOTIFICATIONS", "USE_FULL_SCREEN_INTENT", "VIBRATE"):
         riga = f'<uses-permission android:name="android.permission.{permesso}" />'
         if f"android.permission.{permesso}" not in testo:

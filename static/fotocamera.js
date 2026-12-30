@@ -39,7 +39,12 @@
     input.type = "file";
     input.accept = modo === "video" ? "video/*" : "image/*";
     input.capture = "environment";
+    // Dentro la pagina: cosi' app-nuova.js sa che stai scegliendo (non ricarica), e l'iPhone non se lo dimentica prima della foto.
+    input.hidden = true;
+    document.body.appendChild(input);
+    input.addEventListener("cancel", () => input.remove());
     input.addEventListener("change", () => {
+      input.remove();
       const f = input.files?.[0];
       if (!f) return;
       if (f.size > pesoMassimo()) {
