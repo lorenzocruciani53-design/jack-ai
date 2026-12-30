@@ -14,7 +14,7 @@ import json
 import re
 import time
 import uuid
-from urllib.parse import urlsplit
+from urllib.parse import quote, urlsplit
 
 from . import config, persistenza_locale, preferenze
 
@@ -54,6 +54,21 @@ def qualche_via() -> bool:
 
 
 APP = "fcm:"  # le sottoscrizioni dell'app Android: «fcm:<token di Firebase>»
+
+
+PC = "pc:"    # il programma di Jack sul Mac: «pc:<utente>:<id del computer>», per quel filo (collegamento_pc.avvisa)
+
+
+def indirizzo_pc(username: str, pc_id: str) -> str:
+    return f"{PC}{username}:{pc_id}"
+
+
+def arriva(endpoint: str) -> bool:
+    """La strada per quel dispositivo c'e' davvero? L'app Android vuole Firebase, il browser la chiave delle notifiche web."""
+    from . import notifiche_app
+    if str(endpoint).startswith(PC):
+        return True
+    return notifiche_app.disponibile() if str(endpoint).startswith(APP) else disponibile()
 
 
 def sottoscrivi_app(username: str, token: str, sessione: dict | None = None) -> bool:
@@ -348,14 +363,25 @@ def _al_browser(s: dict, titolo: str, corpo: str, url: str, extra: dict | None) 
     return ""
 
 
+def _per_pc(titolo: str, corpo: str, url: str, extra: dict | None) -> dict:
+    """Come static/sw.js: la notifica di «Jack ti chiama», toccata, apre la chiamata gia' risposta."""
+    extra = extra or {}
+    chiamata = bool(extra.get("chiamata"))
+    if chiamata:
+        url = f"/chat?chiamata={quote(str(extra.get('codice') or corpo or ''), safe='')}&risposto=1"
+    return {"titolo": str(titolo or "Jack")[:120], "corpo": str(corpo or "")[:500], "url": url if str(url).startswith("/") else "/chat",
+            "segno": "jack-chiamata" if chiamata else str(extra.get("tag") or "")[:100]}
+
+
 def manda(username: str, titolo: str, corpo: str, url: str = "/", extra: dict | None = None) -> int:
     """Manda la notifica a tutti i dispositivi con cui l'utente si e' sottoscritto.
     Ritorna quante sono state mandate con successo. Una sottoscrizione scaduta/non
     piu' valida (l'utente ha disinstallato l'app, revocato il permesso...) viene
     rimossa da sola, senza far fallire le altre."""
-    from . import ambiente_prova, notifiche_app
+    from . import ambiente_prova, collegamento_pc, notifiche_app
     web, app = disponibile(), notifiche_app.disponibile()
-    if not (web or app):
+    pc = bool(collegamento_pc._AGENTI.get(username))
+    if not (web or app or pc):
         return 0
     if not ambiente_prova.notifica_permessa(username):  # Jack di prova: solo all'account con l'email EMAIL_PROVA
         print(f"[prova] notifica non mandata: «{titolo}»", flush=True)
@@ -366,6 +392,8 @@ def manda(username: str, titolo: str, corpo: str, url: str = "/", extra: dict | 
             if not app:
                 continue
             esito = notifiche_app.manda(s["endpoint"][len(APP):], titolo, corpo, url, extra)
+        elif str(s.get("endpoint", "")).startswith(PC):
+            esito = collegamento_pc.avvisa(username, s["endpoint"].rsplit(":", 1)[-1], _per_pc(titolo, corpo, url, extra))
         elif not web:
             continue
         elif not indirizzo_valido(s.get("endpoint")):  # salvato prima che il controllo fosse cosi' stretto

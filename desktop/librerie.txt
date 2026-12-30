@@ -404,6 +404,7 @@ pyobjc-core==13.1 ; sys_platform == 'darwin' \
     #   pyobjc-framework-quartz
     #   pyobjc-framework-security
     #   pyobjc-framework-uniformtypeidentifiers
+    #   pyobjc-framework-usernotifications
     #   pyobjc-framework-vision
     #   pyobjc-framework-webkit
     #   pywebview
@@ -435,6 +436,7 @@ pyobjc-framework-cocoa==13.1 ; sys_platform == 'darwin' \
     #   pyobjc-framework-quartz
     #   pyobjc-framework-security
     #   pyobjc-framework-uniformtypeidentifiers
+    #   pyobjc-framework-usernotifications
     #   pyobjc-framework-vision
     #   pyobjc-framework-webkit
     #   pywebview
@@ -493,6 +495,17 @@ pyobjc-framework-uniformtypeidentifiers==13.1 ; sys_platform == 'darwin' \
     --hash=sha256:a2d8c9e94528dda9e6b95b1a1fd407c8ce33092b5ed7df869a634cdb82889d1a \
     --hash=sha256:ce86daab419e96faece6dc6a707f4173cc4823ccdd7649e17fc36d08b8e632c6
     # via pywebview
+pyobjc-framework-usernotifications==13.1 ; sys_platform == 'darwin' \
+    --hash=sha256:72bd2ef9e9439c1d234c11f226817760475889c41c51d921cac695a642d4f4c9 \
+    --hash=sha256:86409a356a2c64d8a058e595f67e5b2ddcac4bd3fea1fd706cd464318d2d7b11 \
+    --hash=sha256:a38c3584352450515b90b49217b348f16e9b54fb94d4184ee5c3de90d74eee44 \
+    --hash=sha256:a71a9bee7c015dfcf20e2e165a752646d0c410f907d46b9e960b0c5c42c80a58 \
+    --hash=sha256:a7d5d9e6d40c283443e7c3da3c05487c7bc6633e010b9c3aa17ed5962b6f6558 \
+    --hash=sha256:b8e0273715b23950fdeaa197c2f19b08175d4a7eb74be24fed3d9b78ce95f122 \
+    --hash=sha256:b94562b8e905375d96eff497c0aea42b9590a166639be14b7a97e88981fecdee \
+    --hash=sha256:ddef38f2057fe522e9125b73d414312d94627419cf8c4c0d905abecd80a58f20 \
+    --hash=sha256:defbc3094358d48c471f47aded1d7df1946e99c6da843340bbab1c67ca4bca1f
+    # via -r desktop/librerie.in
 pyobjc-framework-vision==13.1 ; sys_platform == 'darwin' \
     --hash=sha256:010fcff659e2eefa2dea1711cb0b74f93cb680939d981ff6f4393de943fe3a9b \
     --hash=sha256:547bc4a10f00f4b739bfc2e3ccc2453f6b941eec93274232798ae1961935eea6 \

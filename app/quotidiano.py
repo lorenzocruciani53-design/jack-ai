@@ -556,12 +556,11 @@ def esegui(nome: str, argomenti: dict, username: str, messaggi: list[dict]) -> s
             # anche a chi non ha le notifiche accese, e la chiamata non arrivava.
             if not any(str(x.get("id")) == str(p.get("id")) for x in promemoria.elenca(username)):
                 return "Non fatto: la chiamata non risulta salvata. Dillo all'utente e proponi di riprovare."
-            from . import notifiche_app, push
+            from . import push
 
             # Un dispositivo conta solo se la sua strada c'e' davvero: l'app Android con Firebase sul server, il
             # browser con le chiavi delle notifiche web.
-            accese = any(notifiche_app.disponibile() if str(x.get("endpoint") or "").startswith(push.APP)
-                         else push.disponibile() for x in push.sottoscrizioni_di(username))
+            accese = any(push.arriva(str(x.get("endpoint") or "")) for x in push.sottoscrizioni_di(username))
             return (f"Chiamata programmata per {promemoria.ora_locale(p['quando'], username)}. "
                     + ("Le notifiche di Jack sono attive su almeno un dispositivo." if accese else
                        "ATTENZIONE: le notifiche di Jack non sono attive su nessun dispositivo: senza, la chiamata non "
