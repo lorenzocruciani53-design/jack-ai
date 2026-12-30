@@ -8,7 +8,7 @@ import re
 
 _TESTO = (r"(?:(?:un[ao']? ?|due |tre |quattro |cinque |qualche |dei |delle |mi serv\w+ (?:un[ao']? ?|il |la )?|vorrei (?:un[ao']? ?)?|voglio (?:un[ao']? ?)?|ci vuole (?:un[ao']? ?)?|bozza (?:di |per )?)?"
           r"(?:bell\w+ |brev\w+ |piccol\w+ |cort\w+ |semplic\w+ |simpatic\w+ )?"
-          r"(?:letter[ae]|letterina|e-?mail|mail|pec|raccomandata|messaggi?\w*|sms|whatsapp|bigliett\w+(?! (?:aere\w|del|per (?:il|lo) (?:treno|concerto|volo)|treno|autobus|bus|da visita))|dedica|post|storia (?:per|di)|didascali\w+|caption|annuncio|recensione|discorso|discorsetto|brindisi|slogan|"
+          r"(?:letter[ae]|letterina|e-?mail|mail|pec|raccomandata|messaggi?\w*|annun?c\w{1,3}|sms|whatsapp|bigliett\w+(?! (?:aere\w|del|per (?:il|lo) (?:treno|concerto|volo)|treno|autobus|bus|da visita))|dedica|post|storia (?:per|di)|didascali\w+|caption|annuncio|recensione|discorso|discorsetto|brindisi|slogan|"
           r"descrizione|presentazione|bio|avviso|cartello|circolare|comunicat\w|comunicazione|invit[oi]|partecipazion\w (?:di |al |per )?\w*|giustificazion\w|reclamo|disdetta|recesso|dimissioni|candidatura|autocandidatura|scusa|scuse|ringraziament\w+|"
           r"verbale|convocazione|delega|autodichiarazione|autocertificazione|preventivo|proposta|offerta|richiesta|sollecito|diffida|filastrocca|favola|fiaba|poesia|racconto|ricevuta|regolamento|menu|risposta|auguri|condoglianze|necrologio|epigrafe|appello|versi|strofa|etichett\w|didascalia|insegna|promo|promozione|segnalazione|permesso|saluto|messaggino|messaggione|testo|locandina|volantino))\b")
 _INIZIO = r"^\W*(?:(?:ciao|ehi|jack|scusa|senti|ok|allora|per favore|perfavore|x favore|buongiorno|salve|aiuto|help|dunque|grazie)[ ,!.]+){0,3}"
@@ -117,7 +117,7 @@ def vuole_un_testo(piatto: str, piatti_prima: bool = False) -> bool:
         # «Mi fai una mail? e poi quanto costa la raccomandata?»: il testo c'e' comunque. «Devo mandare la disdetta, entro quando?» no.
         return not re.search(r"\b(?:cosa ci (?:metto|scrivo|va)|entro quando|quanto cost\w+|devo (?:scriver|mandar|far|inviar|presentar|consegnar)\w*[^?]{0,90}(?:\bcome (?:si |faccio|funziona)|\bdove\b|\bquando\b|\bserve\b|\bposso\b|\bconviene\b)[^?]*\?)", capo)
     domanda = "?" in capo and any(_RE_CHIEDE_ALTRO.search(f) for f in re.findall(r"[^.!?:;\n]*\?", capo))
-    if domanda or _RE_CHIEDE_ALTRO.match(capo) or _RE_NE_PARLA.search(capo):
+    if domanda or _RE_CHIEDE_ALTRO.match(capo) and not _RE_DEVO.match(capo) or _RE_NE_PARLA.search(capo):
         return False
     if _RE_AVVISA.match(capo):
         return len(m.split()) >= 7
