@@ -117,6 +117,9 @@ def _fogli(fogli, com_e: bool = True, in_fila: bool = False) -> list[tuple[str, 
         righe = [[(c[:2000] if isinstance(c, str) else _numero(c)) if com_e else c for c in r[:MAX_COLONNE]] for r in righe]
         if righe:
             nome = re.sub(r"[\[\]:*?/\\]", " ", str(f.get("nome") or f"Foglio {i + 1}")).strip()[:31] or f"Foglio {i + 1}"
+            presi, base, n = {x.lower() for x, _r in fuori}, nome, 2
+            while nome.lower() in presi:   # due nomi uguali nei primi 31 caratteri: la libreria ne scriveva uno da 32, e Excel diceva che il file e' rovinato
+                nome, n = f"{base[:31 - len(f' ({n})')]} ({n})", n + 1
             fuori.append((nome, righe))
     return fuori[:20]
 
@@ -495,16 +498,18 @@ def _pdf(titolo: str, sezioni, tabella) -> bytes:
         cella = utile / colonne
         y[0] -= 8
         for i, r in enumerate(righe):
-            testi = [_a_capo(str(r[j]) if j < len(r) else "", 9.5, cella - 6, i == 0)[:4] for j in range(colonne)]
-            alta = max(len(t) for t in testi) * 12 + 6
-            spazio(alta)
-            for j, t in enumerate(testi):
-                x = M + j * cella
-                pagine[-1].append(f"0.8 G {x:.1f} {y[0] - alta:.1f} {cella:.1f} {alta:.1f} re S 0 G")
-                for k, pezzo in enumerate(t):
-                    pagine[-1].append(f"BT /{'F2' if i == 0 else 'F1'} 9.5 Tf {x + 3:.1f} {y[0] - 12 - k * 12:.1f} Td "
-                                      f"{_pdf_str(pezzo)} Tj ET")
-            y[0] -= alta
+            testi = [_a_capo(str(r[j]) if j < len(r) else "", 9.5, cella - 6, i == 0) for j in range(colonne)]
+            for da in range(0, max(len(t) for t in testi), 55):   # tutto il testo della casella; se non sta in una pagina continua in quella dopo
+                parte = [t[da:da + 55] for t in testi]
+                alta = max(len(t) for t in parte) * 12 + 6
+                spazio(alta)
+                for j, t in enumerate(parte):
+                    x = M + j * cella
+                    pagine[-1].append(f"0.8 G {x:.1f} {y[0] - alta:.1f} {cella:.1f} {alta:.1f} re S 0 G")
+                    for k, pezzo in enumerate(t):
+                        pagine[-1].append(f"BT /{'F2' if i == 0 else 'F1'} 9.5 Tf {x + 3:.1f} {y[0] - 12 - k * 12:.1f} Td "
+                                          f"{_pdf_str(pezzo)} Tj ET")
+                y[0] -= alta
 
     oggetti: list[bytes] = []
 
@@ -538,10 +543,19 @@ def _pdf(titolo: str, sezioni, tabella) -> bytes:
     return bytes(out)
 
 
+def _senza_invisibili(x):
+    """Via i caratteri di controllo: l'AI scrive «\\frac» e arriva un salto pagina con «rac», che Word ed Excel non accettano (il file non nasceva)."""
+    if isinstance(x, str):
+        return re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f\ud800-\udfff\ufffe\uffff]", "", x)
+    if isinstance(x, dict):
+        return {k: _senza_invisibili(v) for k, v in x.items()}
+    return [_senza_invisibili(v) for v in x] if isinstance(x, (list, tuple)) else x
+
+
 def crea(formato: str, titolo: str = "", sezioni=None, fogli=None, tabella=None, guai: list | None = None) -> tuple[str, bytes, str]:
     """(content_type, dati, descrizione). ValueError se manca il contenuto. In «guai» le formule che non stavano in piedi (formule_da_dire)."""
     f = formato_di(formato)
-    titolo = str(titolo or "").strip()[:200]
+    titolo, sezioni, fogli, tabella = map(_senza_invisibili, (str(titolo or "").strip()[:200], sezioni, fogli, tabella))
     if f == "excel":
         dati = _excel(titolo, fogli, tabella, sezioni, guai)
     else:

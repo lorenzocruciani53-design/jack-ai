@@ -67,7 +67,7 @@ ver("18:30" in r and promemoria.ripetizione(p_rip) == "giorno", "ripasso serale 
 ver(quotidiano.promemoria_speciale(p_rip) == {}, "nessuna scheda da ripassare: niente notifica")
 quotidiano.crea_schede(anna, "Inglese", [{"domanda": "cane", "risposta": "dog"}])
 sp = quotidiano.promemoria_speciale(p_rip)
-ver(sp and "1 scheda" in sp["corpo"] and sp["url"] == "/chat?scrivi=interrogami", "con schede: notifica che apre «Interrogami» con un codice fisso", sp)
+ver(sp and "una scheda" in sp["corpo"] and sp["url"] == "/chat?scrivi=interrogami", "con schede: notifica che apre «Interrogami» con un codice fisso", sp)
 
 es("leggi_diario", {"azione": "programma", "ora": "21:30"})
 p_dia = next(p for p in promemoria.elenca(anna) if p["testo"].endswith(quotidiano.TESTO_DIARIO))

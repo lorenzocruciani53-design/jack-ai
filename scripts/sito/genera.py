@@ -389,7 +389,7 @@ t += riga("fatture", "Preventivi e fatture", "Preventivi e fatture, pronti da ma
   '<div class="df-righe"><span>Demolizione e smaltimento</span><b>690,00 €</b><span>Impianto idraulico</span><b>520,00 €</b><span>Sanitari e posa</span><b>434,00 €</b></div>'
   '<div class="df-tot"><span>Imponibile</span><b>1.644,00 €</b><span>IVA 10%</span><b>164,40 €</b><span class="t">Totale</span><b class="t">1.808,40 €</b></div>'
   '<div class="fattura df-fatt"><span class="qr"></span><div>Fattura 2026/112 · Rossi<small>PDF · fattura elettronica · QR</small></div><span class="chip-x">Pronta</span></div></div>', vivo=False)
-t += sezione("Fatto per il vostro lavoro", "Le schede giuste per ogni settore.", "", "Clienti, preventivi e fatture ci sono sempre. Poi Jack aggiunge quello che serve a voi: sono 41 schede, scelte in base al settore.",
+t += sezione("Fatto per il vostro lavoro", "Le schede giuste per ogni settore.", "", "Clienti, preventivi e fatture ci sono sempre. Poi Jack aggiunge quello che serve a voi, in base al settore.",
   '<div class="chip-griglia"><span>Clienti</span><span>Impianti</span><span>Rapportini con firma</span><span>Cantieri</span><span>SAL e computo</span><span>Magazzino</span><span>Listino</span><span>Agenda</span><span>Turni</span><span>Prenotazioni</span><span>Menu</span><span>HACCP</span><span>Scadenze</span><span class="altre">e altre…</span></div>', id_="settori")
 t += sezione("Per il tuo lavoro", "Jack, mestiere per mestiere.", "", "Cosa chiedergli e cosa fa per te, lavoro per lavoro.", '<div class="quattro">'
   + mestiere("artigiani", "Artigiani", "Il preventivo lo detti in macchina, Jack lo prepara. Clienti e scadenze in ordine.")
@@ -482,7 +482,7 @@ p = '''<section class="testata-pag">
 '''
 p += sezione("Quale fa per te", "Scegli in base a quanto lo usi.", "", None, '<div class="profili">'
   '<div class="profilo"><span class="tag-p">Plus</span><h3>Ogni giorno</h3><p>L\'idraulico che fa i preventivi dal furgone, la studentessa che prepara l\'esame, chi si fa ricordare tutto. Qualche lavoro al giorno sul computer.</p></div>'
-  '<div class="profilo"><span class="tag-p">Pro</span><h3>Tutto il giorno</h3><p>Il professionista con decine di documenti, contratti da studiare, clienti da seguire. Jack Code acceso tutto il giorno, tante foto per i social, file grandi.</p></div>'
+  '<div class="profilo"><span class="tag-p">Pro</span><h3>Tutto il giorno</h3><p>Il professionista con decine di documenti, contratti da studiare, clienti da seguire. Jack Code acceso tutto il giorno, tante foto per i social, tanti file.</p></div>'
   '<div class="profilo"><span class="tag-p">Max</span><h3>Dalla mattina alla sera</h3><p>Chi costruisce siti e programmi, l\'agenzia, chi tiene sempre qualche lavoro in sottofondo. È il piano con i limiti più alti.</p></div>'
   '</div>', id_="quale")
 

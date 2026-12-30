@@ -19,6 +19,8 @@ import zipfile
 from datetime import date, datetime, timedelta, timezone
 
 from . import team, team_catalogo
+from .lingue import di as lingua_di
+from .lingue import tr
 
 # Stima del tempo risparmiato: minuti per cosa fatta con Jack (dichiarati nella pagina, mai spacciati per misure)
 MINUTI = {"documento": 12, "scheda": 3, "sollecito": 5, "tavolo": 30}
@@ -150,7 +152,8 @@ def _avvisa(t: dict, mese: str) -> None:
     for u in t["membri"]:
         if puo_vedere(t, u) and puo_disturbare(t, u):
             try:
-                push.manda(u, "Jack Team", f"Il resoconto di {nome_mese(mese)} è pronto.", url=f"/team#resoconto/{mese}")
+                l = lingua_di(u)
+                push.manda(u, "Jack Team", f"Il resoconto di {nome_mese(mese)} è pronto." if l == "it" else tr(l, "Il resoconto del mese è pronto."), url=f"/team#resoconto/{mese}")
             except Exception as exc:  # noqa: BLE001
                 print(f"[team_resoconto] notifica: {exc}")
 
@@ -265,7 +268,10 @@ def _scrivi_archivio(t: dict, username: str, zbuf) -> str:
                     z.writestr(unico(f"Documenti/{team_fatture._nome_file(t, d, 'pdf')}"), team_fatture.crea_pdf(t, d))
                 except Exception as exc:  # noqa: BLE001 - un documento rotto non ferma l'esportazione
                     saltati.append(f"PDF di {team_fatture.numero_leggibile(d)}: {exc}")
-                if d["tipo"] in ("fattura", "nota") and d["stato"] not in ("bozza",):
+                if d["tipo"] in ("fattura", "nota") and d["stato"] != "bozza":
+                    if perche := team_fatture.senza_xml(t, d):  # spese mediche a un privato, scartate: quel file non si deve mandare
+                        saltati.append(f"XML di {team_fatture.numero_leggibile(d)}: {perche}")
+                        continue
                     try:
                         nome, dati = team_fatture.crea_xml(t, d)
                         z.writestr(unico(f"Fattura elettronica/{nome}"), dati)

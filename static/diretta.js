@@ -150,7 +150,7 @@
       for (const r of messaggiEl.querySelectorAll(".riga[data-indice]")) if (Number(r.dataset.indice) >= e.da) r.remove();
       numMessaggi = Math.min(numMessaggi, e.da);
     }
-    seguiRispostaInCorso(e.c, undefined, undefined,
+    seguiRispostaInCorso(e.c, undefined,
       { in_corso: true, testo: e.u || "", parziale: "", g: 0, n: 0, passi: [], privata: !("u" in e) });
   }
 

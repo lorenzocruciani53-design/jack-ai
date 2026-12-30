@@ -1,0 +1,62 @@
+name: Build Jack per il Play Store
+
+# Solo a mano: il file per il negozio serve quando si manda una versione nuova a Google, non a ogni modifica.
+on:
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+concurrency:
+  group: jack-negozio
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803  # v6.1.0
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961  # v5.7.0
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38  # v6.5.0
+        with:
+          node-version: "22"
+
+      - name: Accetta le licenze dell'SDK Android (gia' preinstallato sul runner)
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+
+      # Indirizzo, nome e pagina di riserva sono quelli di mobile/: scritti in un posto solo.
+      - name: Installa dipendenze e crea il progetto
+        run: |
+          cp mobile/capacitor.config.json negozio/
+          cp -r mobile/www negozio/www
+          cd negozio
+          npm ci --ignore-scripts --no-audit --no-fund
+          npx --no -- cap add android
+          npx --no -- cap sync android
+
+      - name: Icone, permessi e regole del negozio
+        env:
+          JACK_NUMERO: ${{ github.run_number }}
+        run: |
+          python3 -m pip install --quiet --require-hashes --only-binary :all: -r mobile/librerie.txt
+          python3 negozio/prepara_negozio.py
+
+      - name: Compila il pacchetto
+        working-directory: negozio/android
+        run: ./gradlew --no-daemon bundleRelease
+
+      # Senza firma: la chiave non sta su GitHub. Si firma sul PC di Lorenzo, come le altre app.
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f  # v6.0.0
+        with:
+          name: jack-negozio
+          path: negozio/android/app/build/outputs/bundle/release/app-release.aab
+          if-no-files-found: error
+          retention-days: 7

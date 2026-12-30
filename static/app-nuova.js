@@ -101,6 +101,7 @@
     if (!C?.isNativePlatform?.() || C.getPlatform?.() !== "android") return null;
     let mia = {};
     try { mia = (await C.Plugins.IconaApp.versione()) || {}; } catch { mia = {}; }
+    if (mia.firma === "negozio") return null; // presa dal Play Store: gli aggiornamenti li da' lui
     const sito = await versioneApp();
     if (!sito) return null;
     // Con un tocco solo se l'app installata e quella nuova hanno la stessa firma fissa di Jack.

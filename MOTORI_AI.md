@@ -454,7 +454,7 @@ chiede anche lui a Stripe: il credito si aggiunge una volta sola, e il lavoro ch
    `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `customer.subscription.created`,
    `customer.subscription.updated`, `customer.subscription.deleted`, `invoice.paid`, `invoice.payment_failed`,
    `payment_intent.succeeded`, `payment_intent.payment_failed`, `customer.updated`, `charge.refunded`,
-   `charge.dispute.created`, `invoice.upcoming` (sono i 13 di `pagamenti.EVENTI`: rimborsi e contestazioni tolgono
+   `charge.dispute.created`, `invoice.upcoming` (sono i 15 di `pagamenti.EVENTI`, con `customer.subscription.pending_update_applied` e `customer.subscription.pending_update_expired`, che dicono com'è finito un cambio di piano da confermare con la banca: rimborsi e contestazioni tolgono
    crediti e piano; `invoice.upcoming` manda l'email prima del rinnovo di un abbonamento annuale: in Impostazioni ›
    Billing › Subscriptions › «Upcoming renewal events» mettere 7 giorni).
 3. Impostazioni › Billing › Customer portal: salvarlo almeno una volta (cambio carta e fatture; disdetta e cambio

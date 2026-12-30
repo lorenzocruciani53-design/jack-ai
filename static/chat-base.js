@@ -153,7 +153,16 @@ async function api(url, opzioni = {}, riprova = true) {
   if (r.status === 423 && riprova) {
     if (await chiediPin()) return api(url, opzioni, false);
   }
+  // Dispositivo scollegato da un altro (password cambiata, «Esci da tutti»): si torna a entrare. Un 401 con un'altra
+  // frase (la password sbagliata in un modulo) resta a chi l'ha chiesto.
+  if (r.status === 401 && /^non autenticato/i.test((await r.clone().json().catch(() => ({}))).error || "")) tornaAEntrare();
   return r;
+}
+
+// Quello che stavi scrivendo si ritrova nella casella appena rientri (chat-avvio.js).
+function tornaAEntrare() {
+  try { if (inputEl.value.trim()) sessionStorage.setItem("jack-bozza", inputEl.value); } catch { /* si perde solo la bozza */ }
+  location.href = "/";
 }
 
 async function erroreDa(r) {

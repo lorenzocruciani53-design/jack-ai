@@ -29,3 +29,9 @@ mobile/versione-android.json
 dati/
 proposte/
 .claude/
+
+# Jack per il Play Store: come mobile/, si genera tutto in CI
+negozio/node_modules/
+negozio/android/
+negozio/www/
+negozio/capacitor.config.json

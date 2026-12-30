@@ -8819,9 +8819,13 @@ async def _esegui_chiamata(stato: dict, call: dict) -> None:
         if not testo_fatto:
             risposta("Niente da salvare: testo vuoto.")
         elif stato.get("separato"):  # il progetto e' separato dal resto: il ricordo resta li'
-            await asyncio.to_thread(progetti_vivi.ricorda, stato["progetto"]["id"], [testo_fatto], "tu")
-            risposta("Fatto salvato nella memoria di questo progetto (vale solo qui).")
-            _ricevuta(stato, f"Ricordato in questo progetto: «{testo_fatto[:120]}»")
+            try:
+                await asyncio.to_thread(progetti_vivi.ricorda, stato["progetto"]["id"], [testo_fatto], "tu")
+            except progetti_vivi.MemoriaPiena:
+                risposta("Non salvato: la memoria di questo progetto è piena. Dì all'utente che può togliere qualcosa dalla pagina del progetto.")
+            else:
+                risposta("Fatto salvato nella memoria di questo progetto (vale solo qui).")
+                _ricevuta(stato, f"Ricordato in questo progetto: «{testo_fatto[:120]}»")
         elif await asyncio.to_thread(memoria.esiste_gia, chiave, testo_fatto):
             risposta("Lo sapevi già: niente da aggiungere.")
         elif len(await asyncio.to_thread(memoria.elenca_fatti, chiave)) >= memoria.MAX_RICORDI:

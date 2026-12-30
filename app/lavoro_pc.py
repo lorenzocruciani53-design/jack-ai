@@ -486,9 +486,14 @@ def cartella_chiesta(chiesto) -> str:
     chiesto = _UN_TIPO.sub("_", chiesto[:3000])   # «la traduzione di welcome.txt sul desktop»: quel punto non finisce la frase
     dette = {_dove_salva(chiesto, m) for m in _SALVA_LI.finditer(chiesto[:3000])} - {""} or {next(n for n, come in _CARTELLE if re.fullmatch(come, m["dove"], _I)) for m in _PREPARA_LI.finditer(chiesto[:3000])
                                                                                        if not _NON_LI.search(chiesto[:m.start()]) and (re.fullmatch(_CARTELLE[0][1], m["dove"], _I) or not _COME_ARGOMENTO.match(m["prep"]))} or {
-        next(n for n, come in _CARTELLE if re.fullmatch(come, m["dove"], _I)) for m in _ALLA_FINE_LI.finditer(chiesto[:3000]) if _FA_QUALCOSA.search(prima := re.split(r"[.!?;:\n]", chiesto[:m.start()])[-1]) and not _NON_LI.search(prima)}
+        next(n for n, come in _CARTELLE if re.fullmatch(come, m["dove"], _I)) for m in _ALLA_FINE_LI.finditer(chiesto[:3000]) if _FA_QUALCOSA.search(prima := re.split(r"[.!?;:\n]", chiesto[:m.start()])[-1]) and not _NON_LI.search(prima)} or {
+        next(n for n, come in _CARTELLE if re.fullmatch(come, m["dove"], _I)) for m in _PRIMA_IL_POSTO.finditer(chiesto[:3000]) if not _NON_LI.search(chiesto[:m.start()])}
     return dette.pop() if len(dette) == 1 else ""
 
+
+# «Preparami sul desktop un Word con la ricetta»: il posto detto prima del documento (30/12/2026: finiva nei Documenti)
+_PRIMA_IL_POSTO = re.compile(r"\b(?:prepar|scriv|gener|compil|realizz|redig|vorrei|voglio)\w{0,8}\s{1,3}(?:(?:mi|ci|subito|anche)\s{1,3}){0,2}(?:sul(?:la)?|nel(?:la)?|nei)\s{1,3}(?:(?:mio|mia|miei)\s{1,3})?(?P<dove>"
+                             + "|".join(come for _n, come in _CARTELLE) + r")\s{1,3}(?:un[ao]?\b|un['’]|il|la|l['’])\s{0,3}(?:nuov[oa]\s{1,3})?(?:file|fogli[oa]|word|excel|pdf|documento|lettera|tabella|elenco|lista|presentazione|testo|riassunto|relazione|volantino)\b", _I)
 
 # «Prepara il sollecito in Word per Rossi (480 euro) e per Bianchi (510 euro), sul desktop.»: in fondo alla frase, dopo una virgola, e' dove lo vuole (26/12/2026: era finito nei Documenti)
 _ALLA_FINE_LI = re.compile(r",\s{0,3}(?P<prep>sul(?:la)?|nel(?:la)?|nei|on|in|auf|im|sur|dans|en|no|na|nos)\s{1,3}(?:(?:la|il|i|le|the|my|mio|mia|miei|el|los|mis?|dem|den|die|meine[mn]?|les|mon|mes|meus?)\s{1,3}){0,2}(?P<dove>"

@@ -24,6 +24,8 @@ import uuid
 from datetime import datetime, timezone
 
 from . import media, team, team_schede
+from .lingue import di as lingua_di
+from .lingue import tr
 
 MINUTI_MODIFICA = 15
 MAX_TESTO = 4000
@@ -459,11 +461,11 @@ def _notifica(t: dict, c: dict, m: dict, indice: dict) -> None:
     if not chi:
         return
     nome = "Jack" if m["autore"] == JACK else team.nome_di(m["autore"])
-    titolo = (("Urgente · " if m.get("urgente") else "") + (nome if c["tipo"] == "due" else f"{nome} · {_vista_conv(t, c, chi[0], 0, False)['nome']}"))
-    corpo = m["testo"][:180] or "Ha mandato un file"
+    titolo = nome if c["tipo"] == "due" else f"{nome} · {_vista_conv(t, c, chi[0], 0, False)['nome']}"
     for u in chi:
         try:
-            push.manda(u, titolo, corpo, url=f"/team#chat/{c['id']}", extra={"tag": f"team-{c['id']}"})
+            l = lingua_di(u)
+            push.manda(u, (tr(l, "Urgente") + " · " if m.get("urgente") else "") + titolo, m["testo"][:180] or tr(l, "Ha mandato un file"), url=f"/team#chat/{c['id']}", extra={"tag": f"team-{c['id']}"})
         except Exception as exc:  # noqa: BLE001 - una notifica persa non deve fermare il messaggio
             print(f"[team_chat] notifica: {exc}")
 

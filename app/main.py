@@ -97,6 +97,34 @@ def sitemap(request: Request):
                     media_type="application/xml", headers={"Cache-Control": "public, max-age=3600"})
 
 
+# Gli indirizzi corti che le persone scrivono a mano o che finiscono su un biglietto: portano alla pagina giusta.
+_CORTI = {"/piani": "/scopri/piani", "/prezzi": "/scopri/piani", "/aiuto": "/scopri/aiuto", "/funzioni": "/scopri/funzioni",
+          "/assistenza": "/scopri/aiuto?assistenza=1", "/contatti": "/scopri/aiuto?assistenza=1", "/sicurezza": "/scopri/sicurezza",
+          "/novita": "/scopri/novita"}
+
+
+def _corto(dove: str):
+    def vai():
+        return RedirectResponse(dove, status_code=302)
+    return vai
+
+
+for _da, _a in _CORTI.items():
+    app.add_api_route(_da, _corto(_a), methods=["GET", "HEAD"], include_in_schema=False)
+
+
+@app.get("/.well-known/security.txt", include_in_schema=False)
+def sicurezza_contatti(request: Request):
+    """Dove scrivere se si trova un problema di sicurezza (RFC 9116): chi lo trova cerca questo file, non una pagina."""
+    from datetime import datetime, timedelta, timezone
+    from . import accesso_esterno
+    base = accesso_esterno.indirizzo_base(request)
+    scade = (datetime.now(timezone.utc) + timedelta(days=180)).strftime("%Y-%m-%dT00:00:00Z")
+    contatti = ([f"mailto:{config.SUPPORTO_EMAIL}"] if config.SUPPORTO_EMAIL else []) + [f"{base}/scopri/aiuto?assistenza=1"]
+    return Response("".join(f"Contact: {c}\n" for c in contatti) + f"Expires: {scade}\nPreferred-Languages: it, en\n"
+                    f"Canonical: {base}/.well-known/security.txt\n", media_type="text/plain; charset=utf-8")
+
+
 class _LimiteCorpo:
     """Nessuna richiesta oltre 100 MB: un caricamento enorme riempirebbe la memoria del server (512 MB su Render) e
     lo farebbe cadere per tutti. Vale anche per chi non dice la lunghezza (chunked). E 100 MB solo dove arrivano
@@ -818,41 +846,58 @@ def _da_riprovare(p: dict) -> bool:
     return True
 
 
+def _manda_promemoria(p: dict) -> dict | None:
+    """Uno scaduto: la notifica parte, o torna indietro se e' un'attivita' da eseguire."""
+    # Ogni promemoria per conto suo: uno che fallisce non deve bloccare gli altri
+    # (prima tornava primo in coda ogni minuto e fermava tutti quelli dopo).
+    try:
+        if promemoria.da_eseguire(p):
+            if promemoria.completa(p):  # prima la prenotazione: non si esegue due volte
+                return p
+        # Scaduto da piu' di un'ora e nessun dispositivo l'ha mai ricevuto: non si riprova a ogni giro.
+        elif not _da_riprovare(p):
+            return None
+        elif (speciale := quotidiano.promemoria_speciale(p)) is not None:
+            # Ripasso, diario, resoconto spese, chiamata (app/quotidiano.py): {} = oggi niente da dire.
+            if speciale.get("chat") and promemoria.completa(p):
+                conv = storage.crea_conversazione(p["username"], None)
+                storage.salva_messaggio(conv["id"], "assistant", speciale["chat"])
+                push.manda(p["username"], speciale["titolo"], speciale["corpo"], url="/chat")
+            elif (speciale.get("extra") or {}).get("chiamata") and push.sottoscrizioni_di(p["username"]):
+                # «Jack ti chiama» squilla una volta sola: prima la si prenota, poi parte. Mandandola prima, due
+                # server accesi insieme (durante un aggiornamento) facevano squillare il telefono due volte.
+                if promemoria.completa(p) and not push.manda(p["username"], speciale["titolo"], speciale["corpo"],
+                                                             url=speciale["url"], extra=speciale.get("extra")):
+                    print(f"[promemoria] chiamata {p.get('id')} non consegnata a nessun dispositivo", file=sys.stderr)
+            elif not speciale or push.manda(p["username"], speciale["titolo"], speciale["corpo"],
+                                            url=speciale["url"], extra=speciale.get("extra")):
+                promemoria.completa(p)
+        # Se nessun dispositivo l'ha ricevuta resta in attesa: la mostra l'app.
+        elif push.manda(p["username"], "Jack", promemoria.testo_chiaro(p), url="/chat"):
+            promemoria.completa(p)
+            proattivo.segna_evento(p)  # un impegno («visita dal dentista»): domani Jack chiede com'e' andata
+    except Exception as exc:  # noqa: BLE001
+        print(f"[promemoria] invio di {p.get('id')} fallito: {exc!r}", file=sys.stderr)
+    return None
+
+
 def _manda_promemoria_scaduti() -> list[dict]:
-    attivita = []
+    """Ogni utente per conto suo: il computer di uno che non risponde non fa aspettare la medicina di un altro (30/12/2026).
+    Quelli dello stesso utente uno dopo l'altro; e si torna solo a lavoro finito, cosi' il giro dopo non riprende un promemoria ancora in viaggio (sarebbe una notifica doppia)."""
+    import contextvars
+    from concurrent.futures import ThreadPoolExecutor
     # I piu' recenti per primi: quelli vecchi rimasti in attesa non fanno aspettare chi deve suonare adesso.
     scaduti = sorted(promemoria.scaduti(), key=lambda p: str(p.get("quando") or ""), reverse=True)
+    di_chi: dict[str, list[dict]] = {}
     for p in scaduti:
-        # Ogni promemoria per conto suo: uno che fallisce non deve bloccare gli altri
-        # (prima tornava primo in coda ogni minuto e fermava tutti quelli dopo).
-        try:
-            if promemoria.da_eseguire(p):
-                if promemoria.completa(p):  # prima la prenotazione: non si esegue due volte
-                    attivita.append(p)
-            # Scaduto da piu' di un'ora e nessun dispositivo l'ha mai ricevuto: non si riprova a ogni giro.
-            elif not _da_riprovare(p):
-                continue
-            elif (speciale := quotidiano.promemoria_speciale(p)) is not None:
-                # Ripasso, diario, resoconto spese, chiamata (app/quotidiano.py): {} = oggi niente da dire.
-                if speciale.get("chat") and promemoria.completa(p):
-                    conv = storage.crea_conversazione(p["username"], None)
-                    storage.salva_messaggio(conv["id"], "assistant", speciale["chat"])
-                    push.manda(p["username"], speciale["titolo"], speciale["corpo"], url="/chat")
-                elif (speciale.get("extra") or {}).get("chiamata") and push.sottoscrizioni_di(p["username"]):
-                    # «Jack ti chiama» squilla una volta sola: prima la si prenota, poi parte. Mandandola prima, due
-                    # server accesi insieme (durante un aggiornamento) facevano squillare il telefono due volte.
-                    if promemoria.completa(p) and not push.manda(p["username"], speciale["titolo"], speciale["corpo"],
-                                                                 url=speciale["url"], extra=speciale.get("extra")):
-                        print(f"[promemoria] chiamata {p.get('id')} non consegnata a nessun dispositivo", file=sys.stderr)
-                elif not speciale or push.manda(p["username"], speciale["titolo"], speciale["corpo"],
-                                                url=speciale["url"], extra=speciale.get("extra")):
-                    promemoria.completa(p)
-            # Se nessun dispositivo l'ha ricevuta resta in attesa: la mostra l'app.
-            elif push.manda(p["username"], "Jack", p["testo"], url="/chat"):
-                promemoria.completa(p)
-                proattivo.segna_evento(p)  # un impegno («visita dal dentista»): domani Jack chiede com'e' andata
-        except Exception as exc:  # noqa: BLE001
-            print(f"[promemoria] invio di {p.get('id')} fallito: {exc!r}", file=sys.stderr)
+        di_chi.setdefault(str(p.get("username")), []).append(p)
+    if len(di_chi) < 2:
+        fatti = [_manda_promemoria(p) for p in scaduti]
+    else:
+        with ThreadPoolExecutor(max_workers=min(8, len(di_chi)), thread_name_prefix="promemoria") as fili:
+            giri = [fili.submit(contextvars.copy_context().run, lambda suoi=suoi: [_manda_promemoria(p) for p in suoi]) for suoi in di_chi.values()]
+            fatti = [x for g in giri for x in g.result()]
+    attivita = [p for p in fatti if p]
     if _ULTIMA_PROVA or _ALLA_SUA_ORA:  # via dalla memoria quelli che non aspettano piu' (consegnati, visti nell'app, eliminati)
         in_attesa = {str(p.get("id")) for p in scaduti}
         for memoria in (_ULTIMA_PROVA, _ALLA_SUA_ORA):
@@ -954,7 +999,7 @@ async def _avvia_ciclo_promemoria() -> None:
     asyncio.create_task(asyncio.to_thread(tentativi.carica))  # tentativi sbagliati di prima del riavvio
     asyncio.create_task(asyncio.to_thread(neuroni.carica))  # quanta quota gratuita era gia' usata prima del riavvio
     asyncio.create_task(asyncio.to_thread(ai_router.manuale.prepara))  # i fatti controllati: la prima domanda li trova gia' letti
-    if trasloco.attivo():  # server vecchio: i lavori a orario li fa il nuovo (due server li farebbero due volte)
+    if trasloco.attivo() and not trasloco.stesso_server():  # server vecchio: i lavori a orario li fa il nuovo (due server li farebbero due volte)
         print(f"[trasloco] server vecchio: le pagine vanno a {trasloco.NUOVO}", file=sys.stderr)
         return
     asyncio.create_task(asyncio.to_thread(_riprendi_lavori_rimasti))  # dopo un arresto improvviso

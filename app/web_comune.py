@@ -5,6 +5,7 @@ import asyncio
 import contextlib
 import hashlib
 import hmac
+import html
 import ipaddress
 import json
 import os
@@ -64,10 +65,12 @@ def pagina_piccola(titolo: str, corpo: str, stato: int = 200, con: str = "", esc
     dell'app che si collega (/static/connettori/…), accanto a quello di Jack. esce: dopo il suo modulo si va su un altro sito."""
     logo = '<img class="a-logo" src="/static/icons/jack-apple-180.png" alt="">'
     if con:
-        logo = f'<div class="a-coppia"><img src="{con}" alt="">{logo}</div>'
+        # «con» oggi e' sempre un percorso fisso (/static/connettori/…), ma lo si ripulisce comunque: se un giorno ci
+        # arrivasse un valore da fuori, non potrebbe uscire dall'attributo src e infilare altro HTML.
+        logo = f'<div class="a-coppia"><img src="{html.escape(con, quote=True)}" alt="">{logo}</div>'
     return HTMLResponse(versiona_asset(
         '<!DOCTYPE html><html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">'
-        '<title>Jack</title><meta name="robots" content="noindex"><link rel="icon" type="image/png" href="/static/icons/jack-favicon.png">'
+        '<title>Jack</title><script src="/static/lingua.js"></script><meta name="robots" content="noindex"><link rel="icon" type="image/png" href="/static/icons/jack-favicon.png">'
         '<link rel="stylesheet" href="/static/font/inter.css"><link rel="stylesheet" href="/static/accesso.css"><script src="/static/aspetto.js"></script></head>'
         '<body class="pagina-accesso"><div class="a-pagina"><main class="a-colonna"><div class="a-scheda">'
         f'{logo}<h1>{titolo}</h1>{corpo}</div></main></div></body></html>'), status_code=stato, headers={

@@ -72,6 +72,8 @@ async def finto_codice(dest, cosa, codice, minuti):
 
 async def finto_avviso(dest, oggetto, *resto, **altro):
     avvisi.append((dest, oggetto))
+    if "/reset-password/" in altro.get("link", ""):  # a chi non ha mai confermato: lo stesso link, con parole sue
+        inviate.append((dest, altro["link"], "reset"))
 
 email_sender.invia_codice = finto_codice
 email_sender.invia_avviso = finto_avviso
@@ -104,7 +106,7 @@ c.cookies.clear()
 c.post("/registrati", data={"accetto": "1", "email": "bruno@esempio.it", "password": "bruno-12345"})
 main._ULTIMO_INVIO.clear()
 r = c.post("/registrati", data={"accetto": "1", "email": "bruno@esempio.it", "password": "nuova-12345"})
-ver(r.status_code == 200 and 'data-modo="inviata"' in r.text and users.verifica_password(users.trova_da_email("bruno@esempio.it")["username"], "bruno-12345")
+ver(r.status_code == 200 and 'data-modo="inviata-password"' in r.text and users.verifica_password(users.trova_da_email("bruno@esempio.it")["username"], "bruno-12345")
     and not users.verifica_password(users.trova_da_email("bruno@esempio.it")["username"], "nuova-12345"),
     "registrazione a meta': la password non la cambia il modulo")
 

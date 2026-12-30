@@ -309,6 +309,15 @@ def proprietario_ok(nome: str, username: str) -> bool:
         return False
 
 
+def _account_eliminato(username: str) -> bool:
+    """Un lavoro partito prima dell'eliminazione puo' finire dopo: i suoi file non si conservano, se no resterebbero senza padrone."""
+    from . import dispositivi  # qui dentro: si porta dietro le preferenze
+    try:
+        return dispositivi.nome_eliminato(username)
+    except Exception:  # noqa: BLE001 - il database non lo dice: si salva come sempre
+        return False
+
+
 def nuovo_nel_archivio(username: str, tipo: str, breve: bool = False) -> tuple[str, str]:
     """(indirizzo /media/…, chiave R2) di un file nuovo. breve: si cancella da solo dopo un giorno."""
     media_id = f"r{'b' if breve else 'u'}{codice_utente(username)}{uuid.uuid4().hex}"
@@ -333,6 +342,8 @@ def salva_media(username: str, content_type: str, dati: bytes) -> str:
             return f"/media/{temporanee.metti_file(username, content_type, dati)}.{ESTENSIONE.get(content_type, 'bin')}"
         except temporanee.Troppo as exc:
             raise argini.TroppoGrande(str(exc)) from exc
+    if _account_eliminato(username):
+        raise argini.TroppoGrande("non si conserva: l'account è stato eliminato.")
     if archivio.attivo():
         url, chiave = nuovo_nel_archivio(username, content_type)
         archivio.carica(chiave, dati, content_type)
@@ -491,6 +502,8 @@ def salva_testo(username: str, nome: str, testo: str) -> None:
     """Il testo di un allegato (contenuto, trascrizione), accanto al file."""
     if temporanee.e_un_file(_parti(nome)[0]):
         temporanee.testo_del_file(_parti(nome)[0], testo)
+        return
+    if _account_eliminato(username):
         return
     dati = testo.encode("utf-8")
     chiave = chiave_di(nome)

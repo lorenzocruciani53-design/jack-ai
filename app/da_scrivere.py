@@ -69,13 +69,15 @@ def vuole_un_testo(piatto: str, piatti_prima: bool = False) -> bool:
     if _RE_AVVISA.match(capo):
         return len(m.split()) >= 7
     if _RE_DEVO.match(capo):
-        return len(m.split()) >= 10 and not re.search(r"\bnon (?:me l[oa]|mi|ci|riesco|va|parte|funziona|si) \w+|\bcosa ci (?:metto|scrivo|va)\b", capo) and not _RE_CHIEDE_ALTRO.search(capo.split("?")[0][-1:] if "?" in capo else "")
+        return len(m.split()) >= 10 and not re.search(r"\bnon (?:(?:me l[oa]|mi|ci|si) (?:fa|lascia|riesc|apre|carica|sta)|riesco|parte|funziona)\b|\bcosa ci (?:metto|scrivo|va)\b", capo) and not _RE_CHIEDE_ALTRO.search(capo.split("?")[0][-1:] if "?" in capo else "")
     if not testa and "?" not in capo and (con_articolo := re.match(_INIZIO + r"(?:la |il |l' ?|lo )", capo)):   # «la mail al comune per il lampione spento davanti al civico 7»
         testa = re.compile(_TESTO).match(capo, con_articolo.end())
         if testa and (len(capo[testa.end():].split()) < 7 or re.match(r"\W*(?:e'|e|ha|dice|era|va|sta|viene|non|si)\b", capo[testa.end():]) or re.search(r"\b(?:ho|abbiamo|hanno) \w+(?:to|so|tto)\b", capo[testa.end():][:50])):
             testa = None
     if testa:
         resto = capo[testa.end():]
+        if capo.rstrip().endswith("?") or re.search(r"\bquant'e|\bche ne (?:pensi|dici)\b", capo):   # «preventivo 1000 euro iva compresa. quant'è l'iva? 220?»
+            return False
         if _RE_NON_E_DA_FARE.search(capo[testa.start():]) or "?" in re.split(r"[.!;\n]", capo)[0]:
             return False
         if _RE_GIA.match(resto.lstrip(" ,:")[:60].split(",")[0]) or _RE_GIA.search(" ".join(resto.split()[:6])):

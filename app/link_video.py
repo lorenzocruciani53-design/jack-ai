@@ -58,6 +58,11 @@ def youtube(url: str) -> str:
     return trovato if _ID_YT.fullmatch(trovato) else ""
 
 
+def e_un_video(url: str) -> bool:
+    """Un link che si guarda, e non si legge. In una ricerca fatta dall'app si salta: guardarlo usa la quota in comune, e in pochi secondi non si fa in tempo."""
+    return bool(youtube(url)) or _del_sito(url, "tiktok.com")
+
+
 async def _chiedi(parti: list[dict]) -> str:
     """La descrizione, o vuoto se nessun modello risponde."""
     if not config.GOOGLE_API_KEY:
@@ -70,13 +75,13 @@ async def _chiedi(parti: list[dict]) -> str:
                     "generationConfig": {"temperature": 0.2, "maxOutputTokens": 2500, "mediaResolution": "MEDIA_RESOLUTION_LOW"}})
             if r.status_code == 200:
                 pezzi = (r.json().get("candidates") or [{}])[0].get("content", {}).get("parts") or []
-                if testo := "".join(p.get("text", "") for p in pezzi if not p.get("thought")).strip():
+                if testo := "".join(str(p.get("text") or "") for p in pezzi if not p.get("thought")).strip():
                     return testo[:6000]
             else:
                 log.warning("Link video: risposta %s", r.status_code)
                 if r.status_code in (400, 403):   # privato, tolto, non permesso: con un altro modello e' uguale
                     return ""
-        except (httpx.HTTPError, ValueError, IndexError, AttributeError) as exc:
+        except (httpx.HTTPError, ValueError, IndexError, AttributeError, TypeError, KeyError) as exc:
             log.warning("Link video: %s", type(exc).__name__)
     return ""
 
@@ -128,12 +133,12 @@ async def _strada_tiktok(url: str) -> str:
 
 async def _profilo(nome: str) -> dict:
     r = await _scarica(f"https://www.tiktok.com/embed/@{quote(nome)}", 3_000_000)
-    trovato = re.search(r'id="__FRONTITY_CONNECT_STATE__"[^>]*>(\{.*?)</script>', r.text, re.S) if r else None
+    from .negozi import dentro_lo_script
     try:
-        for v in json.loads(trovato[1])["source"]["data"].values():
+        for v in json.loads(dentro_lo_script(r.text, "__FRONTITY_CONNECT_STATE__") if r else "")["source"]["data"].values():
             if isinstance(v, dict) and isinstance(v.get("userInfo"), dict) and v["userInfo"].get("uniqueId"):
                 return v
-    except (TypeError, KeyError, ValueError, AttributeError):
+    except (TypeError, KeyError, ValueError, AttributeError, RecursionError):
         pass
     return {}
 
@@ -167,6 +172,7 @@ async def leggi_tiktok(url: str) -> str:
             scheda = r.json() if r else {}
         except ValueError:
             scheda = {}
+        scheda = scheda if isinstance(scheda, dict) else {}
         suo = next((v for v in dati.get("videoList") or [] if str(v.get("id")) == id_), {})
         testo = " ".join(str(scheda.get("title") or suo.get("desc") or "").split())[:1500]
         immagine = str(scheda.get("thumbnail_url") or suo.get("coverUrl") or "")

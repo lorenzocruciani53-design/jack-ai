@@ -32,6 +32,7 @@ import hashlib
 import json
 import secrets
 import socket
+import sys
 import threading
 import time
 from datetime import datetime, timezone
@@ -369,7 +370,7 @@ def _ip_non_pubblico(testo: str) -> bool:
     if getattr(ip, "ipv4_mapped", None):
         ip = ip.ipv4_mapped
     return (ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_reserved or ip.is_multicast
-            or ip.is_unspecified)
+            or ip.is_unspecified or not getattr(ip, "is_global", True))  # "non globale": anche 100.64.0.0/10 (CGNAT)
 
 
 def _indirizzo_pubblico(nome: str, porta: int) -> str:
@@ -541,7 +542,11 @@ async def scollega(username: str, cid: str) -> bool:
                 tolti.append(v)
 
     await asyncio.to_thread(_modifica, username, togli)
+    restano = [x.get("account") for x in _salvati(username) if CATALOGO.get(x["servizio"], {}).get("tipo") == "google"] if tolti else []
     for v in tolti:  # Google: si ritira anche il permesso, cosi' sparisce da «App collegate» dell'account
+        # Il permesso che si ritira e' di Jack per tutto l'account: tolto il Calendario smetteva di andare anche Gmail.
+        if any(not a or not v.get("account") or a == v["account"] for a in restano):
+            continue
         segreto = _decifra(v.get("segreto", "")) or {}
         if CATALOGO.get(v["servizio"], {}).get("tipo") == "google" and (segreto.get("refresh") or segreto.get("access")):
             try:
@@ -736,11 +741,21 @@ async def _gettoni(flusso: dict, codice: str) -> dict:
 
 
 def _durata_gettone(g: dict) -> float:
-    """Tra quanti secondi scade il gettone: un'ora se il servizio non lo dice, o lo dice in modo strano."""
+    """Tra quanti secondi scade il gettone: un'ora se il servizio non lo dice, o lo dice in modo strano. Se non dice nemmeno come
+    rinnovarlo (GitHub) vale finche' il servizio non lo rifiuta: dopo un'ora Jack diceva «scaduto» e andava ricollegato."""
+    if not g.get("expires_in") and not g.get("refresh_token"):
+        return 4e9
     try:
         return float(g.get("expires_in") or 3600)
     except (TypeError, ValueError):
         return 3600.0
+
+
+def _permesso_dato(servizio: str, gettoni: dict) -> None:
+    """Nella pagina di Google ogni permesso ha la sua casella: se restano tutte vuote l'accesso arriva lo stesso, ma non apre niente."""
+    info, dati = CATALOGO.get(servizio, {}), (gettoni.get("grezzo") or {}).get("scope")
+    if info.get("tipo") == "google" and isinstance(dati, str) and dati and not set(dati.split()) & set(info["scope"]):
+        raise ErroreConnettore(f"Non hai dato a Jack il permesso per {info['nome']}: riprova e metti la spunta sulle caselle nella pagina di Google.")
 
 
 async def _chi_sei(servizio: str, gettoni: dict) -> str:
@@ -788,6 +803,7 @@ async def completa(sessione: str, stato: str, codice: str, errore: str) -> dict:
                                                  "non è stato fatto niente."}
     try:
         gettoni = await _gettoni(flusso, codice)
+        _permesso_dato(flusso["servizio"], gettoni)
         account = await _chi_sei(flusso["servizio"], gettoni)
     except ErroreConnettore as exc:
         return {"esito": "errore", "servizio": flusso["servizio"], "messaggio": str(exc)}
@@ -811,7 +827,13 @@ async def completa(sessione: str, stato: str, codice: str, errore: str) -> dict:
             nuova["strumenti"] = []
     nuova["segreto"] = _cifra(segreto)
     if sessione:
-        salvato = await asyncio.to_thread(_salva_collegamento, flusso["u"], nuova)
+        try:
+            salvato = await asyncio.to_thread(_salva_collegamento, flusso["u"], nuova)
+        except ErroreConnettore as exc:  # troppi collegamenti: si dice, e non una pagina rotta
+            return {"esito": "errore", "servizio": flusso["servizio"], "messaggio": str(exc)}
+        except Exception as exc:  # noqa: BLE001 - il database non risponde
+            print(f"[connettori] collegamento non salvato: {exc!r}", file=sys.stderr)
+            return {"esito": "errore", "servizio": flusso["servizio"], "messaggio": "Non sono riuscito a salvare il collegamento: riprova tra poco."}
         return {"esito": "fatto", "servizio": flusso["servizio"], "nome": _nome_servizio(salvato),
                 "account": salvato.get("account", "")}
     # Nessuna sessione in questo browser (l'app Android apre l'accesso in Chrome): si finisce dentro Jack.

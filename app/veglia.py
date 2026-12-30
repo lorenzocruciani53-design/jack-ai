@@ -70,6 +70,8 @@ async def segui(utente: str, chat: str, pc: str, base: dict, esito: dict) -> Non
     """Jack ha appena acceso un programma che resta acceso."""
     v = await asyncio.to_thread(_di, utente, chat)
     if not v or v["pc"] != pc:
+        if vecchio := _COMPITI.pop((utente, chat), None):   # guardava l'altro PC: finche' era vivo questo non partiva, e il programma nuovo non lo seguiva nessuno
+            vecchio.cancel()
         v = _VEGLIE[(utente, chat)] = {"pc": pc, "base": {}, "accesi": {}, "finiti": [], "guasti": {}}
     v["base"] = {k: str(base[k]) for k in ("cartella", "chat") if base.get(k)}
     v["accesi"][str(esito.get("n"))] = str(esito.get("comando") or "")[:300]
@@ -157,9 +159,12 @@ async def _annuncia(utente: str, chat: str, v: dict) -> None:
     if v["finiti"]:
         male, acceso = any(f.get("codice") for f in v["finiti"]), all(f.get("acceso") for f in v["finiti"])
         # Senza il comando: la chat puo' essere bloccata col PIN.
-        await asyncio.to_thread(push.manda, utente, "Jack", "Un programma acceso dà un errore: apri e lo guardo." if acceso
-                                else "Il programma che aspettavi è finito con un errore: apri e vado avanti." if male
-                                else "Il programma che aspettavi è finito: apri e vado avanti.", f"/code?c={chat}", {"tag": f"veglia-{chat}"})
+        from .lingue import di, tr
+        l = await asyncio.to_thread(di, utente)
+        testo = (tr(l, "Un programma acceso dà un errore: apri e lo guardo.") if acceso
+                 else tr(l, "Il programma che aspettavi è finito con un errore: apri e vado avanti.") if male
+                 else tr(l, "Il programma che aspettavi è finito: apri e vado avanti."))
+        await asyncio.to_thread(push.manda, utente, "Jack", testo, f"/code?c={chat}", {"tag": f"veglia-{chat}"})
 
 
 _PAROLA = re.compile(r"[A-Za-z0-9_-]{1,20}")

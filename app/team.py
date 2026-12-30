@@ -40,6 +40,8 @@ import uuid
 from datetime import datetime, timedelta, timezone
 
 from . import argini, email_limiti, media, preferenze, team_catalogo, team_mestieri, users
+from .lingue import di as lingua_di
+from .lingue import tr
 
 TIPI = ("soci", "azienda", "misto")
 RUOLI = {"soci": ("socio", "pagante"), "azienda": ("titolare", "amministratore", "dipendente"),
@@ -424,8 +426,9 @@ def invita(username: str, email: str, ruolo_nuovo: str) -> dict:
     if esistente.get("username") and users.email_confermata(esistente) and invito["manda_email"]:
         try:
             from . import push
-            push.manda(esistente["username"], "Invito nel Team",
-                       f"{nome_di(username)} ti ha invitato nel Team «{team['nome']}»: apri Jack Team per rispondere.", url="/team")
+            l = lingua_di(esistente["username"])
+            push.manda(esistente["username"], tr(l, "Invito nel Team"),
+                       tr(l, "{} ti ha invitato nel Team «{}»: apri Jack Team per rispondere.", nome_di(username), team["nome"]), url="/team")
         except Exception as exc:  # noqa: BLE001
             print(f"[team] invito, notifica: {exc}")
     return {**invito, "nome_team": team["nome"], "da_nome": nome_di(username)}
@@ -510,7 +513,8 @@ def rispondi_invito(username: str, tid: str, iid: str, accetta: bool) -> dict | 
     _segna_nell_indice(email, tid, togli=True)
     try:
         from . import push
-        push.manda(invito["da"], "Team", f"{nome_di(username)} " + ("è entrato nel Team." if accetta else "non ha accettato l'invito."),
+        l = lingua_di(invito["da"])
+        push.manda(invito["da"], "Team", tr(l, "{} è entrato nel Team.", nome_di(username)) if accetta else tr(l, "{} non ha accettato l'invito.", nome_di(username)),
                    url="/team#persone")
     except Exception as exc:  # noqa: BLE001
         print(f"[team] risposta all'invito, notifica: {exc}")
@@ -621,7 +625,8 @@ def togli_persona(username: str, persona: str) -> dict:
     team = _togli_membro(team["id"], persona, username, f"ha tolto {nome} dal Team")
     try:
         from . import push
-        push.manda(persona, "Team", f"Non fai più parte del Team «{team['nome']}».", url="/")
+        l = lingua_di(persona)
+        push.manda(persona, "Team", tr(l, "Non fai più parte del Team «{}».", team["nome"]), url="/")
     except Exception as exc:  # noqa: BLE001
         print(f"[team] tolta una persona, notifica: {exc}")
     return team
@@ -814,15 +819,16 @@ def cambia_ruolo(username: str, persona: str, nuovo: str) -> dict:
         _annota(t, username, f"ha reso {nome_di(persona)} {NOMI_RUOLI[nuovo].lower()}")
     team = cambia(team["id"], fai)
     if nuovo == "socio":  # un voto in piu' cambia le decisioni di tutti: gli altri soci lo sanno subito
-        _avvisa_soci(team, {username, persona}, f"{nome_di(username)} ha reso {nome_di(persona)} socio del Team: da adesso i voti sono uno in più.")
+        _avvisa_soci(team, {username, persona}, lambda l: tr(l, "{} ha reso {} socio del Team: da adesso i voti sono uno in più.", nome_di(username), nome_di(persona)))
     return team
 
 
-def _avvisa_soci(team: dict, tranne: set[str], testo: str) -> None:
+def _avvisa_soci(team: dict, tranne: set[str], testo) -> None:
+    """«testo» riceve la lingua di chi legge: ognuno la sua."""
     from . import push
     for u in [u for u in team["membri"] if ruolo(team, u) == "socio" and u not in tranne]:
         try:
-            push.manda(u, "Team", testo, url="/team#persone")
+            push.manda(u, "Team", testo(lingua_di(u)), url="/team#persone")
         except Exception as exc:  # noqa: BLE001
             print(f"[team] avviso ai soci: {exc}")
 
@@ -856,7 +862,7 @@ def cambia_tipo(username: str, nuovo: str) -> dict:
     team = cambia(team["id"], fai)
     for email in tolti:
         _segna_nell_indice(email, team["id"], togli=True)
-    _avvisa_soci(team, {username}, f"{nome_di(username)} ha cambiato il Team «{team['nome']}» in «{NOMI_TIPI[nuovo]}».")
+    _avvisa_soci(team, {username}, lambda l: tr(l, "{} ha cambiato il Team «{}» in «{}».", nome_di(username), team["nome"], tr(l, NOMI_TIPI[nuovo])))
     return team
 
 

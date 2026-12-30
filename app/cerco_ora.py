@@ -19,11 +19,11 @@ _SUBITO = r"(?:subito|ora|adesso|io|direttamente|velocemente|un attimo|anche|meg
 _ARTICOLO = r"(?:un |una |uno |il |lo |la |i |gli |le |l['’]|dell[ae] |de[il] |degli |qualche |quest[aoei] )"
 _ANDARE = r"(?:vado|passo|provo|inizio|comincio|mi metto|procedo|torno)"
 # Nomi e verbi insieme («controllo», «verifica», «ricerca»): contano solo con dietro qualcosa che fa capire che e' un verbo. «5. Controllo qualita'» e' una voce di un elenco.
-_ANCHE_NOME = rf"(?:(?:ri)?controllo|verifico|procedo)(?=\s*[.!…:]|\s*$|,? (?:{_SUBITO}|e (?:ti|poi|vedo)|se|che|cosa|quali?|quanto|quando|dove|chi|con (?:la|una|il|un)\b|sul|sull[ao]|sull['’]|nel|nell[ao]|nell['’]|su|in|al|{_ARTICOLO.strip()}))"
+_ANCHE_NOME = rf"(?:(?:ri)?controllo|verifico|procedo)(?=\s*[.!…:]|\s*$|,? (?:{_SUBITO}|e (?:ti|poi|vedo)|se|che|cosa|quali?|quanto|quando|dove|chi|con (?:la|una|il|un)|sul|sull[ao]|sull['’]|nel|nell[ao]|nell['’]|su|in|al)\b|,? {_ARTICOLO.strip()})"
 _IO = (rf"(?:(?:(?:ri)?cerco|(?:ri)?guardo|consulto|leggo|(?:ri)?apro|recupero|raccolgo|navigo|visito|esploro|esamino|riprovo|{_ANCHE_NOME})\b|"
        rf"(?:do|d[oò]['’]?) (?:subito |ora |adesso )?un['’]\s?occhiata\b|faccio (?:{_SUBITO} )?{_ARTICOLO}(?:\w{{3,12}} )?(?:ricerc|verific|controll|giro|prova)\w*|"
        rf"sto (?:gi[aà]['’]? |ora |adesso )?(?:cercando|controllando|verificando|guardando|consultando|aprendo|leggendo|recuperando|raccogliendo|navigando|andando a|facendo {_ARTICOLO}?(?:ricerc|verific|controll)\w*)\b|"
-       rf"{_ANDARE} (?:{_SUBITO} )?(?:a|ad|con) (?:{_ARTICOLO})?(?:cerc|guard|controll|verific|consult|legg|apr|veder|recuper|prend|ricerc|esamin|dare un)\w*|trovo (?:{_SUBITO}|{_ARTICOLO.strip()})\b|"
+       rf"{_ANDARE} (?:{_SUBITO} )?(?:a|ad|con) (?:{_ARTICOLO})?(?:cerc|guard|controll|verific|consult|legg|apr|veder|recuper|prend|ricerc|esamin|dare un)\w*|(?:fammi|fatemi|lasciami|permettimi di) (?:{_SUBITO} )?(?:dare un|(?:ri)?(?:cerc|guard|controll|verific|consult|recuper)are?)\w*|trovo (?:{_SUBITO}|{_ARTICOLO.strip()})\b|"
        r"(?:cercher|controller|verificher|guarder|aprir|legger|consulter|prover|recuperer|far)[oò]['’]?(?=\W))")
 _IN_INGLESE = (r"(?:(?:let me|i['’]?ll|i will|i['’]?m going to|i am going to|i need to) (?:now |just |quickly |first |go (?:and )?|try to )?(?:search|look|check|find|open|browse|fetch|get|see|read|verify|navigate|visit|pull|gather|do)\b|"
                r"(?:searching|looking|checking|opening|fetching|browsing)\b)")

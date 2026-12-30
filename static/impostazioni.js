@@ -550,7 +550,8 @@
     const disp = stato("…");
     leggi("/api/due-passaggi").then((r) => {
       if (!viva()) return;
-      const on = !!(r.ok && r.dati.attivo);
+      if (!r.ok) { due.textContent = "–"; return; } // senza rete non si sa: mai «Spenta» se magari e' accesa
+      const on = !!r.dati.attivo;
       due.textContent = on ? "Attiva" : "Spenta";
       due.classList.toggle("acceso", on);
     });
@@ -1162,7 +1163,7 @@
         return scheda.replaceChildren(h("div", { class: "imp-scheda" }, h("p", { class: "imp-vuoto" },
           "Jack non ricorda ancora nulla di te. Quando gli racconti qualcosa di importante, se lo segna da solo.")));
       }
-      const voce = (f) => h("li", {}, h("span", { class: "imp-ricordo", title: "Tocca per correggere", onclick: (e) => correggi(e.currentTarget, f) }, f.testo),
+      const voce = (f) => h("li", {}, h("button", { type: "button", class: "imp-ricordo", title: "Tocca per correggere", onclick: (e) => correggi(e.currentTarget, f) }, f.testo),
         h("button", {
           type: "button", class: "imp-x", title: "Dimentica", "aria-label": "Dimentica: " + f.testo, html: IC.chiudi,
           onclick: async (e) => {
@@ -1191,9 +1192,9 @@
 
     // Tocca un ricordo per correggerlo: Invio salva, Esc annulla.
     function correggi(span, f) {
-      if (span.querySelector("input")) return;
       const input = h("input", { class: "imp-input", value: f.testo, maxlength: "300", "aria-label": "Correggi il ricordo" });
-      span.replaceChildren(input);
+      span.replaceWith(input); // al posto del pulsante, non dentro: la barra spaziatrice lo premerebbe
+      const comEra = () => input.replaceWith(span);
       input.focus();
       input.select();
       let fatto = false;
@@ -1201,9 +1202,9 @@
         if (fatto) return;
         fatto = true;
         const testo = input.value.trim();
-        if (!salva || !testo || testo === f.testo) return span.replaceChildren(f.testo);
+        if (!salva || !testo || testo === f.testo) return comEra();
         const r = await chiama(`/api/memoria/${encodeURIComponent(f.id)}`, { method: "PATCH", json: { testo } });
-        if (!r.ok) { avviso(r.errore); return span.replaceChildren(f.testo); }
+        if (!r.ok) { avviso(r.errore); return comEra(); }
         segnalaSalvato();
         ultime.delete("/api/memoria");
         carica();
@@ -1630,7 +1631,7 @@
     });
     el.append(avvisi, ui.gruppo("I tuoi promemoria", [programmati], "Le cose che hai chiesto a Jack di ricordarti. Per aggiungerne uno basta dirglielo: «ricordami domani alle 9 di chiamare Luca»."), pausa, fattoVivo);
 
-    const RIPETI = { giorno: "ogni giorno", settimana: "ogni settimana", lavorativi: "dal lunedì al venerdì" };
+    const RIPETI = { giorno: "ogni giorno", settimana: "ogni settimana", lavorativi: "dal lunedì al venerdì", mese: "ogni mese", anno: "ogni anno", ore: "ogni 3 ore" };
     const quandoProm = (iso) => new Date(iso).toLocaleString(window.LOCALE_APP || "it-IT", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
     const rileggiProgrammati = () => rileggi("/api/promemoria").then(disegnaProgrammati);
     const disegnaProgrammati = (r) => {
@@ -1832,7 +1833,8 @@
       segnalaSalvato();
       return true;
     } catch (e) {
-      avviso("Non riesco ad attivare i promemoria: " + (e?.message || e));
+      console.warn("promemoria", e);
+      avviso("Non riesco ad attivare i promemoria: chiudi e riapri Jack, poi riprova.");
       return false;
     }
   }
@@ -1935,7 +1937,11 @@
       riserva.querySelector(".imp-descr").textContent = !restano ? "Li hai usati tutti: senza, se perdi il telefono resti fuori."
         : restano === 1 ? "Te ne resta 1: serve per entrare se perdi il telefono." : `Te ne restano ${restano}: servono per entrare se perdi il telefono.`;
     };
-    leggiEMostra(DOVE, (r) => segna(!!r.dati?.attivo, r.dati?.riserve));
+    leggiEMostra(DOVE, (r) => {
+      if (r.ok) return segna(!!r.dati?.attivo, r.dati?.riserve);
+      tasto.textContent = "–"; // senza rete non si sa se e' accesa
+      avviso(r.errore);
+    });
     const passwordCampo = () => (a.ha_password ? [ui.campo({ tipo: "password", etichetta: "La tua password", autocomplete: "current-password" })] : []);
 
     async function inizia(password) {
@@ -2341,7 +2347,7 @@
   // Su una pagina di Stripe: il pulsante resta fermo mentre si apre.
   async function vaiA(url) {
     window.location.href = url;
-    await new Promise(() => {});
+    await new Promise((ok) => window.addEventListener("pageshow", ok, { once: true })); // tornando indietro torna normale
   }
   // Dopo un pagamento o un cambio: dati nuovi e menu allineato (Jack Code compare o sparisce).
   async function annunciaAccount() {
@@ -2406,7 +2412,7 @@
     const spiega = h("p", { class: "imp-nota" });
     const descrivi = () => {
       spiega.textContent = scelto === "abbonamento"
-        ? "L'abbonamento si chiude subito e torni a Gratis. Ti rimborsiamo la parte di mese che non hai avuto (se eri in prova non hai pagato niente)."
+        ? "L'abbonamento si chiude subito e torni a Gratis. Ti rimborsiamo la parte che non hai usato (se eri in prova non hai pagato niente)."
         : "Si toglie la parte di questo acquisto che non hai ancora usato, e ti rimborsiamo quella.";
     };
     const scelta = contratti.length === 1
@@ -2489,6 +2495,20 @@
         + (ab.in_prova ? "Non paghi niente: sei ancora in prova. " : "Non ti verrà addebitato più niente. ")
         + "Chat, memoria, progetti e credito restano tutti, e ti riabboni quando vuoi.",
       campi: dal ? [h("p", { class: "imp-nota", style: "margin-top:0;text-wrap:balance" }, conDal(`Con Gratis resti comunque con Jack, dal ${dal}.`))] : [],
+      testo: "Disdici", variante: "pericolo",
+      invia: async (chiudi) => {
+        const r = await chiama("/api/pagamenti/disdici", { json: {} });
+        if (!r.ok) return r.errore;
+        chiudi();
+        avviso(r.dati.testo, 9000);
+        await aggiornaPiano();
+      },
+    });
+  }
+  // Rinnovo non pagato e 7 giorni finiti (pag.sospeso): il piano e' gia' fermo, qui si chiude anche l'abbonamento.
+  function chiediChiusura(sospeso) {
+    modulo("Chiudere l'abbonamento?", {
+      nota: `${nomePiano(sospeso.piano)} è già fermo. Chiudendo l'abbonamento non ti verrà più addebitato. Chat, memoria, progetti e credito restano tutti.`,
       testo: "Disdici", variante: "pericolo",
       invia: async (chiudi) => {
         const r = await chiama("/api/pagamenti/disdici", { json: {} });
@@ -2695,6 +2715,8 @@
       const mio = a.piano_dal_team ? "team" : piano; // la carta «Il tuo piano»
       const pag = a.pagamenti || {};
       const ab = pag.abbonamento;
+      // Puo' comprare davvero? Con le chiavi di prova no: niente «Abbonati» a chi poi non potrebbe pagare.
+      const compra = ab || pag.sospeso ? pag.attivi : pag.si_compra ?? pag.attivi;
 
       // In alto: dove sei adesso, e la prova se la puoi fare.
       let testa;
@@ -2721,6 +2743,14 @@
             ui.bottone("Carta e fatture", apriPortale, ab.insoluto ? "primario" : ""),
             puoPeriodo && ab.annuale && !ab.poi_mese ? ui.bottone("Torna al mese", () => chiediPeriodo(ab, pag), "testo") : null,
             ab.disdetto && a.paga_team ? null : ab.disdetto ? ui.bottone("Riattiva", riattiva, "primario") : ui.bottone("Disdici", () => chiediDisdetta(ab), "testo", { id: "btn-disdici" })));
+      } else if (pag.sospeso) {
+        testa = h("div", { class: "piani-testa piani-attenzione" },
+          h("span", { class: "piani-etichetta" }, "Pagamento non riuscito"),
+          h("strong", {}, `${nomePiano(pag.sospeso.piano)} è fermo`),
+          h("p", {}, `L'ultimo rinnovo non è stato pagato. Per riavere ${nomePiano(pag.sospeso.piano)} aggiorna la carta in «Carta e fatture» e paga la fattura rimasta; se non ti serve più, disdici.`),
+          h("div", { class: "piani-testa-azioni" },
+            ui.bottone("Carta e fatture", apriPortale, "primario"),
+            ui.bottone("Disdici", () => chiediChiusura(pag.sospeso), "testo", { id: "btn-disdici" })));
       } else if (a.piano_dal_team) {
         testa = h("div", { class: "piani-testa" }, h("span", { class: "piani-etichetta" }, "Il tuo piano"),
           h("strong", {}, "Jack Team"), h("p", {}, FRASE_TEAM(a)));
@@ -2732,7 +2762,7 @@
           h("div", { class: "piani-avanzamento", style: `--p:${fatto.toFixed(3)}` }, h("i")),
           !a.vendita_aperta ? h("p", {}, `Hai le funzioni di Plus, con ${a.crediti?.piani?.gratis?.giorno || 50} messaggi al giorno. Alla fine torni a Gratis senza pagare niente: le chat e i progetti restano tutti.`)
           : h("p", {}, "Alla fine scegli tu: ti abboni, oppure resti su Gratis senza pagare niente. Le chat e i progetti restano tutti."
-            + (!pag.attivi ? "" : pag.plus_paghi_dal ? ` Se ti abboni a Plus adesso non perdi la prova: paghi solo dal ${pag.plus_paghi_dal}.`
+            + (!compra ? "" : pag.plus_paghi_dal ? ` Se ti abboni a Plus adesso non perdi la prova: paghi solo dal ${pag.plus_paghi_dal}.`
               : " Se ti abboni adesso, paghi da oggi.")),
           avvisoPlus(a));
       } else if (puoProvare) {
@@ -2742,7 +2772,7 @@
       } else {
         testa = h("div", { class: "piani-testa" }, h("span", { class: "piani-etichetta" }, "Il tuo piano"),
           h("strong", {}, nome), h("p", {}, piano !== "gratis" ? "Te l'ha dato chi gestisce Jack: non paghi niente."
-            : pag.attivi ? "Quando vuoi di più, scegli un piano qui sotto."
+            : compra ? "Quando vuoi di più, scegli un piano qui sotto."
             : "Per ora Jack è gratis per tutti. I piani a pagamento arriveranno più avanti."),
           piano === "gratis" && avvisoPlus(a));
       }
@@ -2754,7 +2784,8 @@
         // Due abbonamenti insieme no: chi paga il Team prima lo disdice. E Plus, nel Team, ce l'ha gia'.
         if (a.paga_team) return p.id === ab?.piano_ora ? attivo("Il tuo piano") : null;
         if (a.piano_dal_team && (p.id === "plus" || p.id === "gratis")) return null;
-        if (!pag.attivi) {
+        if (pag.sospeso) return p.id === "gratis" && piano === "gratis" ? attivo("Il tuo piano") : null;  // prima si sistema quello che c'e'
+        if (!compra) {
           if (p.id === piano) return attivo(prova ? "In prova" : "Il tuo piano");
           if (p.id === "plus" && puoProvare) return ui.bottone("Prova gratis", iniziaProva, "primario");
           return p.id === "gratis" ? null : h("span", { class: "piani-presto" }, "In arrivo");
@@ -2862,7 +2893,7 @@
         h("section", { class: "imp-gruppo" }, carte),
         cartaTeam ? h("section", { class: "imp-gruppo", "data-piano-team": "" }, cartaTeam) : "",
         h("section", { class: "imp-gruppo" }, tabella,
-          h("p", { class: "imp-nota" }, (pag.attivi ? "Prezzi al mese, IVA inclusa. L'abbonamento si rinnova da solo ogni mese: lo disdici quando vuoi, con un clic, e resta attivo fino alla fine del mese pagato."
+          h("p", { class: "imp-nota" }, (compra ? "Prezzi al mese, IVA inclusa. L'abbonamento si rinnova da solo ogni mese: lo disdici quando vuoi, con un clic, e resta attivo fino alla fine del mese pagato."
             : "Prezzi al mese, IVA inclusa. Si potrà disdire quando vuoi, con un clic.") + " Il limite delle ore riparte dopo 6 ore con Plus e dopo 4 con Pro; Max non ce l'ha. Quello della settimana riparte lunedì; le foto e i file allegati ogni giorno a mezzanotte" + (a.media?.video_attivi ? ", i video ogni lunedì." : "."))),
         invitaUnAmico(viva),
         ui.gruppo("Domande", [
@@ -2882,7 +2913,7 @@
             ? "Da Plus in su le foto sono top, col modello migliore, e usano l'uso del piano come il ragionamento profondo: non c'è un numero fisso. Durante la prova sono in qualità standard, fino al limite di foto del giorno, che riparte a mezzanotte. Con un piano più alto hai più uso, quindi più foto top."
             : "Raggiunto il limite del giorno, le foto ripartono a mezzanotte. Con un piano più alto ne hai di più."],
           ...(a.allegati ? [["Quanto posso allegare?", quantoAllegare(a.allegati)]] : []),
-          ...(pag.attivi ? [
+          ...(compra ? [
             ["Posso abbonarmi durante la prova?", "Sì. Se scegli Plus non perdi i giorni di prova che restano: paghi solo quando la prova finisce (negli ultimi 2 giorni si paga da subito). Pro e Max partono da subito."],
             ["Come disdico?", "In alto in questa pagina, «Disdici». Resti sul tuo piano fino alla fine del mese già pagato, poi torni a Gratis. Niente penali, e lo riattivi quando vuoi."],
             ["Se cambio piano, cosa pago?", "Se sali, passi subito al piano nuovo e paghi adesso solo la differenza per i giorni che restano del mese. Se scendi, tieni fino alla fine del mese il piano che hai già pagato, poi paghi il prezzo nuovo."],

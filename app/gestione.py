@@ -15,7 +15,7 @@ import os
 import re
 from datetime import datetime, timedelta, timezone
 
-from . import (accesso_esterno, alexa, archivio, assistenza, collegamento_pc, config, diretta, dispositivi, due_passaggi, email_limiti,
+from . import (accesso_esterno, alexa, archivio, assistenza, collegamento_pc, conferme, config, diretta, dispositivi, due_passaggi, email_limiti,
                email_sender, pagamenti, piani, preferenze, pubblicate, push, segnalazioni, siti_vivi, users)
 
 AZIONI = {
@@ -196,8 +196,13 @@ async def agisci(chi: str, username: str, azione: str, base: str = "", piano: st
         if not email_sender.servizio_configurato():
             raise ValueError("L'invio delle email non è attivo sul server (BREVO_API_KEY ed EMAIL_MITTENTE).")
         with email_limiti.posto("gestione", profilo["email"]):  # lo chiede chi gestisce Jack: parte anche a email del giorno finite
-            token = users.genera_reset(username)
-            await email_sender.invia_email_reset(profilo["email"], f"{(base or config.SITE_URL).rstrip('/')}/reset-password/{token}")
+            prima, token = users.link_di(username, *users.LINK_PASSWORD), users.genera_reset(username)
+            try:
+                await email_sender.invia_email_reset(profilo["email"], f"{(base or config.SITE_URL).rstrip('/')}/reset-password/{token}")
+            except email_sender.EmailError as exc:
+                if not exc.forse:  # non e' partita: vale ancora il link di prima
+                    users.rimetti_link(username, prima, token)
+                raise
         nota = f"a {profilo['email']}"
         esito = f"Link mandato a {profilo['email']}: vale un'ora."
     elif azione == "esci-ovunque":
@@ -207,6 +212,7 @@ async def agisci(chi: str, username: str, azione: str, base: str = "", piano: st
         if not due_passaggi.attivo(username):
             raise ValueError("La verifica in due passaggi è già spenta.")
         due_passaggi.spegni(username)
+        conferme.avvisa(username, "due-passaggi-assistenza", base)  # chi non l'ha chiesto deve saperlo subito
         esito = "Verifica in due passaggi tolta: ora entra solo con la password."
     elif azione == "sospendi":
         users.imposta_stato(username, "bloccato")

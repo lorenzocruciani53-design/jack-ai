@@ -72,6 +72,44 @@ def _nomi_detti(testo: str, sue: str) -> str:
     return _RE_FIRMA_COL_NOME.sub(lambda m: m[1] if ignoto(m[2]) else m[0], testo)
 
 
+_SETTIMANA = ("lunedì", "martedì", "mercoledì", "giovedì", "venerdì", "sabato", "domenica")
+_RE_BREVE = re.compile(r"(?<![\d/.,-])(\d{1,2})[/-](\d{1,2})(?:[/-](?:20)?\d\d)?(?![\d/-])")
+
+
+def _date_in(testo: str) -> list[tuple[int, int]]:
+    mesi = _MESI.split("|")
+    # «dal 9 al 16 gennaio»: anche il primo numero e' una data di gennaio
+    doppie = [(int(m[1]), mesi.index(m[2].lower()) + 1) for m in re.finditer(rf"(?i)(?<![\d/.,-])(\d{{1,2}})[°º]?(?= (?:al|e|o|,|-|–) ?(?:il |l'|al )?\d{{1,2}}[°º]? ({_MESI}))", testo)]
+    return list(dict.fromkeys(doppie + [(int(m["g"]), mesi.index(m["m"].lower()) + 1) for m in _RE_DATA.finditer(testo)] + [(int(g), int(m)) for g, m in _RE_BREVE.findall(testo) if 1 <= int(m) <= 12]))
+
+
+def _date_giuste(domanda: str, testo: str, tutto: str, oggi) -> str:
+    """«Riapriamo il 17» scritto «lunedì 18 gennaio», «sabato 4 gennaio» che e' lunedi': la data la dice lui, il giorno della settimana lo dice il calendario (30/12/2026)."""
+    dette, mesi = _date_in(domanda), _MESI.split("|")
+    altre = set(_date_in(tutto)) | {(oggi.day, oggi.month)}
+    mancano = [d for d in dette if d not in _date_in(testo)]
+    sue = _piana(domanda)
+
+    def data(m: re.Match) -> str:
+        g, mese = int(m["g"]), mesi.index(m["m"].lower()) + 1
+        nuovo = m[0]
+        if (g, mese) not in altre and (g, mese) not in dette and len(mancano) == 1 and mancano[0][1] == mese and abs(mancano[0][0] - g) <= 2:
+            g = mancano[0][0]
+            nuovo = nuovo[:m.start("g") - m.start()] + str(g) + nuovo[m.end("g") - m.start():]
+        if m["sett"] and _piana(m["sett"]) not in sue:
+            try:
+                giorno = date(int(m["a"][-4:]) if m["a"] else oggi.year, mese, g)
+                if not m["a"] and (oggi - giorno).days > 120:
+                    giorno = giorno.replace(year=oggi.year + 1)
+            except ValueError:
+                return nuovo
+            vero = _SETTIMANA[giorno.weekday()]
+            if _piana(vero) != _piana(m["sett"]):
+                nuovo = nuovo.replace(m["sett"], vero.capitalize() if m["sett"][0].isupper() else vero, 1)
+        return nuovo
+    return _RE_DATA.sub(data, testo)
+
+
 def a_posto(domanda: str, testo: str, detto: str, oggi=None, di_lui: str = "", nomi: str = "") -> str:
     """Il testo senza l'anno o il mese che chi l'ha chiesto non ha scritto, e senza «sono il papà di» se non si sa chi e'.
     detto: i suoi messaggi e le note del programma (li' ci sono le scadenze calcolate). di_lui: quello che Jack ricorda. nomi: tutto quello che c'e' in chat, col suo nome."""
@@ -94,6 +132,8 @@ def a_posto(domanda: str, testo: str, detto: str, oggi=None, di_lui: str = "", n
             return m[0][:m.end("m") - m.start()]
         return m[0]
     testo = _RE_DATA.sub(data, testo)
+    if oggi:
+        testo = _date_giuste(domanda, testo, f"{domanda}\n{detto}", oggi)
     if not _RE_CHI_E.search(suo) and not _RE_CHI_E.search(_piana(di_lui)) and re.search(r"\b(?:mi[oa] figli[oa]|figli[oa]|miei figli|bambin[oa]|scuola|maestr[oa]|prof\w*|asilo|nido)\b", suo):
         def genitore(m: re.Match) -> str:
             if not m["prima"] and not (m["art"] or m["chi"][0].isupper()) and not re.search(r"(?:^|[\n,(–-])\s*$", m.string[max(0, m.start() - 4):m.start()]):
@@ -311,6 +351,33 @@ _RE_COSA_HA_FATTO = re.compile(r"(?i)[,:;]? *(?:e )?\b(?:dove|in cui|durante (?:
 _RE_DA_SOLA = re.compile(r"(?m)(?:(?<=[.!?] )|^)Sono (?:subito )?disponibile\.[ \t]*")
 
 
+# «Disponibile anche nei weekend», «bidone blu», «L'Amministrazione» in fondo, «chiusura compatta, seduta reclinabile»: aggiunte che chi manda paga (30/12/2026).
+_RE_DISPONIBILE = re.compile(r"(?i)(?:(?<=[.!?\n] )|(?<=\n)|\A)(?:Sono |Mi rendo |Offro )(?:sempre |anche |da subito |fin da subito )?(?:(?:massima |piena |totale )?disponibil\w+|flessibil\w+)(?![^.!?\n]*\b(?:colloqui|incontr|parlar|chiari|ulterior|conoscer))[^.!?\n]*[.!?] ?")
+_RE_COLORE_DEL_BIDONE = re.compile(r"(?i)\b(bidon[ei]|cassonett[oi]|contenitor[ei]|sacc(?:o|hi|hetto|hetti)|mastell[oi])( (?:giall|bl[uù]|marron|verd|grig|bianc|ner[oi]|ross|azzurr)\w*)")
+_RE_FIRMA_DI_UN_ALTRO = re.compile(r"(?im)^\s*(?:L['’]Amministra(?:zione|tore|trice)|Il Condominio|La Direzione|Lo Staff|Il Titolare|La Segreteria)(?: condominiale)?\s*$\n?")
+_RE_VENDE = re.compile(r"(?i)\b(?:vend\w+|affitt\w+|annuncio|subito|vinted|marketplace|regal\w+|usat[oa])\b")
+_RE_INVITA = re.compile(r"(?i)\b(?:contatt|scriv|chiam|messaggi|telefon|info|privat|interessat|grazie|vi aspett|vieni|venite|passa|provar|disponibil|vedere|visita)\w*")
+
+
+def _senza_aggiunte_care(domanda: str, testo: str, altro: str) -> str:
+    """Le aggiunte che si riconoscono da sole e che fanno danno: disponibilita', colori dei bidoni, chi firma, le doti della cosa in vendita."""
+    suo = _piana(f"{domanda}\n{altro}")
+    if not re.search(r"\b(?:disponib|weekend|fine settimana|turn[oi]|orari|flessib|domenic|sabat)", suo) and re.search(r"\b(?:candidatur|lavor|assum|curriculum|colloquio|commess|stage)", suo):
+        testo = _RE_DISPONIBILE.sub("", testo)
+    testo = _RE_COLORE_DEL_BIDONE.sub(lambda m: m[0] if _piana(m[2]).strip()[:4] in suo else m[1], testo)
+    testo = _RE_FIRMA_DI_UN_ALTRO.sub(lambda m: m[0] if re.search(r"\b(?:amministra|condominio|direzion|staff|titolar|segreteria|sono il|sono la|siamo)", suo) and _piana(m[0]).strip()[2:9] in suo else "", testo)
+    if _RE_VENDE.search(suo[:300]) and not re.search(r"\b(?:cerc|lavor|assum|candidat)", suo[:300]):
+        sue, nuovo, fino = _cinque(suo), [], 0
+        for a, b in _frasi(testo):
+            frase = testo[a:b]
+            piene = {p for p in _cinque(frase) if p not in {c[:5] for c in _COMUNI}}
+            if len(piene) >= 3 and not piene & sue and not _RE_INVITA.search(frase) and not re.search(r"\d", frase):
+                nuovo += [testo[fino:a]]
+                fino = b
+        testo = "".join(nuovo) + testo[fino:]
+    return testo
+
+
 def _senza_mestiere(domanda: str, testo: str, altro: str) -> str:
     """In una candidatura, quello che avrebbe imparato o fatto in un lavoro: se non ha detto niente del genere si toglie."""
     if not re.search(r"(?i)\b(?:candidatur|assum|lavor|curriculum|commess|colloquio|stage|tirocin)", f"{domanda}\n{altro}"):
@@ -331,7 +398,7 @@ def senza_aggiunte(domanda: str, risposta: str, prima: str = "", di_lui: str = "
     """La risposta col testo da mandare ripulito dalle aggiunte tipiche. Storie, auguri e lettere di legge non si toccano."""
     if _non_si_guarda(domanda, risposta) or not (dove := _dov_e(risposta)):
         return risposta
-    testo = _senza_mestiere(domanda, risposta[dove[0]:dove[1]], f"{prima}\n{di_lui}")
+    testo = _senza_mestiere(domanda, _senza_aggiunte_care(domanda, risposta[dove[0]:dove[1]], f"{prima}\n{di_lui}"), f"{prima}\n{di_lui}")
     testo = senza_numeri_nuovi(domanda, testo, f"{prima}\n{di_lui}\n{accanto}", oggi)
     return risposta[:dove[0]] + senza_fatti_tipici(domanda, testo, prima, di_lui) + risposta[dove[1]:]
 

@@ -50,6 +50,7 @@
     const r = await api(`/api/projects/${io.p.id}/vivo${guarda ? "?guarda=1" : ""}`);
     if (io !== aperta) return;
     if (r.ok) mostra(await r.json());
+    else if (io.d?.al_lavoro) timer = setTimeout(() => { if (!paginaProgettiEl.hidden && io === aperta && io.radice.isConnected) aggiorna(false); }, 8000); // la rete e' caduta: si richiede, se no resta «sta controllando» per sempre
     else if (!io.d) { io.d = null; io.pezzi.scheda.replaceChildren(elemento("p", "pj-muto", await erroreDa(r)), tasto("Riprova", () => aggiorna(true))); }
   }
   function mostra(d) {
@@ -114,7 +115,7 @@
     righe.append(salva, tasto("Annulla", chiudi));
     if (s.tua) righe.append(tasto("Fallo scrivere a Jack", async () => { chiudi(); await chiama("vivo", { method: "PATCH", json: { cosa: "" } }); aggiorna(true); }));
     f.append(t, righe);
-    f.addEventListener("submit", (e) => { e.preventDefault(); const cosa = t.value.trim(); chiudi(); if (cosa !== s.cosa) chiama("vivo", { method: "PATCH", json: { cosa } }); });
+    f.addEventListener("submit", (e) => { e.preventDefault(); const cosa = t.value.trim(); if (salva.disabled) return; if (cosa === s.cosa) return chiudi(); salva.disabled = true; chiama("vivo", { method: "PATCH", json: { cosa } }).then((d) => { salva.disabled = false; if (d) chiudi(); }); }); // non salvato: quello che ha scritto resta li'
     t.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.stopPropagation(); chiudi(); } else if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); f.requestSubmit(); } });
     box.dataset.scrivo = "1";
     box.replaceChildren(f);

@@ -223,7 +223,7 @@ ver("impronta crittografica" in privacy and "non salva mai l'indirizzo IP in chi
 voce = re.search(r"<li><strong>Voce:</strong>.*?</li>", privacy, re.S)[0]
 ver(all(x in voce for x in ("Groq", "Cloudflare", "Google", "Microsoft")), "privacy, voce: trascrizione a Groq o Cloudflare, lettura a Google o Microsoft", voce)
 ricerche = re.search(r"<li><strong>Ricerche web.*?</li>", privacy, re.S)[0]
-ver(all(x in ricerche for x in ("Brave", "DuckDuckGo", "Bing")), "privacy, ricerche: c'e' anche Brave", ricerche)
+ver(all(x in ricerche for x in ("Brave", "DuckDuckGo", "Yahoo", "Startpage", "Mojeek")), "privacy, ricerche: c'e' anche Brave", ricerche)
 r = TestClient(main.app).get("/privacy")
 ver(r.status_code == 200 and "impronta crittografica" in r.text and "{{" not in r.text, "la pagina /privacy si apre con il testo nuovo")
 sorgenti = "".join((RADICE / "app" / f).read_text(encoding="utf-8") for f in ("voce.py", "search.py"))

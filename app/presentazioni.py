@@ -9,6 +9,7 @@ from pptx.util import Emu, Pt
 
 TIPO = "application/vnd.openxmlformats-officedocument.presentationml.presentation"
 MAX_DIAPOSITIVE = 30
+PUNTI = 10  # in una diapositiva
 _SCURO, _CHIARO, _BLU = RGBColor(0x0F, 0x17, 0x2A), RGBColor(0xF8, 0xFA, 0xFC), RGBColor(0x25, 0x63, 0xEB)
 
 
@@ -29,16 +30,20 @@ def _sfondo(diapositiva, colore) -> None:
 
 
 def crea(titolo: str, diapositive: list, sottotitolo: str = "") -> bytes:
-    pagine = []
+    pagine, quante = [], 0
     for d in diapositive if isinstance(diapositive, list) else []:
         if not isinstance(d, dict):
             continue
         punti = d.get("punti") or []
         punti = [punti] if isinstance(punti, str) else [str(p).strip() for p in punti if str(p).strip()]
         if str(d.get("titolo") or "").strip() or punti:
-            pagine.append((str(d.get("titolo") or "").strip(), punti[:10]))
+            quante += 1
+            for i in range(0, max(1, len(punti)), PUNTI):  # piu' di dieci punti continuano nella diapositiva dopo: prima sparivano
+                pagine.append((str(d.get("titolo") or "").strip(), punti[i:i + PUNTI]))
     if not pagine:
         raise ValueError("Servono le diapositive: per ognuna un titolo e l'elenco dei punti.")
+    if quante > MAX_DIAPOSITIVE:
+        raise ValueError(f"Sono {quante} diapositive e il massimo è {MAX_DIAPOSITIVE}: dividila in due presentazioni.")
 
     p = Presentation()
     p.slide_width, p.slide_height = Emu(12192000), Emu(6858000)  # 16:9
@@ -51,7 +56,7 @@ def crea(titolo: str, diapositive: list, sottotitolo: str = "") -> bytes:
     if sottotitolo:
         _scrivi(copertina, margine, Emu(4300000), larghezza, Emu(700000), [str(sottotitolo)[:200]], 20, _CHIARO)
 
-    for nome, punti in pagine[:MAX_DIAPOSITIVE]:
+    for nome, punti in pagine:
         s = p.slides.add_slide(vuota)
         _sfondo(s, _CHIARO)
         barra = s.shapes.add_shape(1, margine, Emu(1500000), Emu(900000), Emu(76200))

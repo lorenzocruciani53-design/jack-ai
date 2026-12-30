@@ -25,6 +25,8 @@ import uuid
 from datetime import datetime, timedelta, timezone
 
 from . import media, team
+from .lingue import di as lingua_di
+from .lingue import tr
 
 GIRI_MASSIMI = 3
 MAX_TAVOLI = 200
@@ -190,7 +192,7 @@ def apri(username: str, obiettivo: str, persone: list[str], giri: int = GIRI_MAS
                     da_togliere -= 1
         dati["tavoli"].append(v)
         _scrivi(t["id"], dati)
-    _avvisa(t, v, username, f"{team.nome_di(username)} ti ha invitato al Tavolo «{obiettivo[:80]}»: i Jack iniziano a parlarne.")
+    _avvisa(t, v, username, lambda l: tr(l, "{} ti ha invitato al Tavolo «{}»: i Jack iniziano a parlarne.", team.nome_di(username), obiettivo[:80]))
     avvia_giri(t["id"], v["id"])
     return vista(t, v, username)
 
@@ -473,8 +475,8 @@ def _decidi(t: dict, v: dict, indice: int, come: str, nota: str = "") -> None:
 
 def _dopo_decisione(t: dict, v: dict) -> None:
     d = v["decisione"]
-    testo = f"Tavolo «{v['obiettivo'][:80]}»: " + (f"deciso «{d['titolo']}»." if d["titolo"] else "chiuso senza scegliere una proposta.")
-    _avvisa(t, v, "", testo)
+    _avvisa(t, v, "", lambda l: tr(l, "Tavolo «{}»: deciso «{}».", v["obiettivo"][:80], d["titolo"]) if d["titolo"]
+            else tr(l, "Tavolo «{}»: chiuso senza scegliere una proposta.", v["obiettivo"][:80]))
 
 
 def compito(username: str, vid: str, indice: int | None, testo: str = "", chi: str = "", scadenza: str = "",
@@ -576,7 +578,7 @@ def verbale(username: str, vid: str) -> str:
     return "\n".join(righe).strip() + "\n"
 
 
-def _avvisa(t: dict, v: dict, autore: str, testo: str) -> None:
+def _avvisa(t: dict, v: dict, autore: str, testo) -> None:
     from . import push
     from .team_chat import puo_disturbare
     for u in v["partecipanti"]:
@@ -585,6 +587,7 @@ def _avvisa(t: dict, v: dict, autore: str, testo: str) -> None:
         if team.ruolo(t, u) in ("", "pagante"):
             continue  # non e' piu' nel Team, o ora si occupa solo del pagamento: il Tavolo non lo vede piu'
         try:
-            push.manda(u, "Tavolo", testo, url=f"/team#tavoli/{v['id']}")
+            l = lingua_di(u)
+            push.manda(u, tr(l, "Tavolo"), testo(l), url=f"/team#tavoli/{v['id']}")
         except Exception as exc:  # noqa: BLE001
             print(f"[team_tavoli] notifica: {exc}")

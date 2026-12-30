@@ -422,6 +422,8 @@ async def api_elimina_account(request: Request):
     for v in collegate:
         with _passo(user, "app collegate"):
             await connettori.scollega(user, v["id"])
+    with _passo(user, "risposte in corso"):
+        await _ferma_risposte(user)
     try:
         await asyncio.to_thread(_elimina_tutto_di, user)
     except Exception as exc:  # noqa: BLE001 - il database non risponde proprio adesso: l'account c'e' ancora, si puo' riprovare
@@ -434,6 +436,22 @@ async def api_elimina_account(request: Request):
     resp = JSONResponse({"ok": True})
     resp.delete_cookie(auth.COOKIE_NAME)
     return resp
+
+
+async def _ferma_risposte(user: str) -> None:
+    """Le risposte che Jack sta ancora scrivendo a questo account si fermano, e non salvano niente. Si aspetta un attimo che smettano."""
+    from .rotte_chat import _INVII  # qui dentro: rotte_chat arriva dopo
+    ferme = []
+    for utente, lavoro, ctx in list(_INVII.values()):
+        if utente == user and not lavoro.done():
+            ctx["salvato"] = True   # niente da conservare
+            lavoro.cancel()
+            ferme.append(lavoro)
+            if ctx.get("coda") is not None:  # la pagina che aspettava non resta ferma
+                ctx["coda"].put_nowait(("fine", {"status": 409, "corpo": {"error": "Risposta fermata.", "fermato": True, "salvato": False,
+                                                                          "conversation_id": ctx.get("conv_id")}}))
+    if ferme:
+        await asyncio.wait(ferme, timeout=5)
 
 
 @contextlib.contextmanager
@@ -467,9 +485,10 @@ def _elenco_da_eliminare(user: str, leggi) -> list:
 # finche' non resta niente. Prima un errore a meta' lasciava il nome bloccato (la persona non poteva piu' entrare ne'
 # riprovare) con account, chat e file ancora nel database, e lo dicevano solo i log.
 _DA_FINIRE = "_eliminazioni_da_finire"  # {"_utenti": {nome: {"dal": secondi, "restano": [passi], "avvisato": bool}}}
+_PROVA_GRATIS = "nome nelle prove gratuite"
 _PROVE, _PREFERENZE, _ACCOUNT = "prove legali da conservare", "preferenze e dati di servizio", "account"
 _PASSI = ("chat", "progetti", "memoria", "promemoria", "notifiche", "file", "app online", "siti e lavori", "link condivisi",
-          "segnalazioni", _PROVE, _PREFERENZE, _ACCOUNT)
+          "chat temporanee", "segnalazioni", _PROVA_GRATIS, _PROVE, _PREFERENZE, _ACCOUNT)
 
 
 def _segna_da_finire(user: str, restano: list | None) -> None:
@@ -570,13 +589,15 @@ def _elimina_a_passi(user: str, solo: list | None) -> list:
         "siti e lavori": siti_e_lavori,
         "link condivisi": link_condivisi,
         "segnalazioni": lambda: segnalazioni.elimina_di(user),
+        _PROVA_GRATIS: lambda: piani.dimentica_nome(user),
         _PROVE: prove_legali,
         _PREFERENZE: lambda: (parole_sue.dimentica(user), preferenze.elimina_tutto(user)),
         _ACCOUNT: lambda: users.elimina_utente(user),
     }
     for nome in da_fare:
-        if nome in (_PREFERENZE, _ACCOUNT) and _PROVE in falliti:
-            # Le prove dei pagamenti (da tenere 10 anni) si leggono da preferenze e account: prima vanno messe da parte.
+        if nome in (_PREFERENZE, _ACCOUNT) and (_PROVE in falliti or _PROVA_GRATIS in falliti):
+            # Le prove dei pagamenti (da tenere 10 anni) si leggono da preferenze e account: prima vanno messe da parte. Da li' si sa
+            # anche in quali prove gratuite c'e' il suo nome.
             falliti.append(nome)
             continue
         with _passo(user, nome, falliti):

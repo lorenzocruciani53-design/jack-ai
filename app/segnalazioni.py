@@ -135,6 +135,11 @@ def elenco(limite: int = 100, tipo: str = "", username: str = "") -> list[dict]:
     return _ottieni_backend().elenco(limite, tipo if tipo in TIPI else "", username)
 
 
+def pulisci_dal_sito() -> None:
+    """Dal giro di ogni ora: i messaggi del sito piu' vecchi di DAL_SITO_MESI si cancellano, anche se non ne arrivano altri."""
+    _ottieni_backend().scadute_dal_sito((datetime.now(timezone.utc) - timedelta(days=30.5 * DAL_SITO_MESI)).isoformat())
+
+
 def invia_dal_sito(email: str, testo: str, dove: str = "") -> dict:
     """Il messaggio di chi non ha un account o non riesce a entrare. ValueError: frase per chi scrive; Troppi: oggi basta.
     Se il database non risponde l'errore esce: chi scrive deve sapere che il messaggio non e' arrivato."""
@@ -147,7 +152,7 @@ def invia_dal_sito(email: str, testo: str, dove: str = "") -> dict:
     backend = _ottieni_backend()
     if backend.conta_dal_sito((adesso - timedelta(days=1)).isoformat()) >= DAL_SITO_AL_GIORNO:
         raise Troppi
-    backend.scadute_dal_sito((adesso - timedelta(days=30.5 * DAL_SITO_MESI)).isoformat())
+    pulisci_dal_sito()
     riga = {"id": str(uuid.uuid4()), "username": DAL_SITO + email, "tipo": "problema", "testo": testo,
             "dove": ("sito · " + (dove or ""))[:200], "creata_at": adesso.isoformat()}
     backend.salva(riga)

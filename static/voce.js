@@ -1467,6 +1467,8 @@
       suRisposta(dati.reply || dati.error || "Scusa, non ti ho sentito bene: ripeti?");
     } catch {
       if (controllo.signal.aborted || r !== risposta) return;
+      // Caduta a meta' risposta: finisce le frasi che ha gia' e torna ad ascoltare (prima restava muto per sempre).
+      if (r.detto || r.inCorso || r.frasi.length) return estraiFrasi(true);
       imposta("pausa", "La linea è caduta: tocca per riprovare.");
     } finally {
       if (c.invio?.id === idInvio) c.invio = null;
