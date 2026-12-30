@@ -79,6 +79,21 @@ _TARIFFE = (r"(?:autostrad[ae]|pedaggi\w{0,2}|casell[oi]|telepass|parchegg\w{1,5
             r"tassa di soggiorno|spedizion[ei]|spedire|raccomandata|francoboll[oi]|dogana|dazi|commission[ei]|bonific[oi]|ombrellon[ei]|lettin[oi]|bagagli\w{0,2}|valigi[ae]|netflix|spotify|disney\+?|dazn)\b")
 
 
+_SALUTO = r"^(?:(?:jack|ciao|ehi|hey|senti|ascolta|scusa\w*|per favore|allora|ok|bene|grazie|buon ?giorno|buona ?sera|perfetto)\b[\s,.!:]*)*"
+
+# Quello che a memoria usciva inventato (30/12/2026): il programma dell'opera, che cosa fanno in una citta' per la Befana, i libri da regalare, l'oroscopo, chi ha il gas piu' basso.
+_FESTE = (r"(?:befana|epifania|capodanno|san silvestro|ultimo dell'anno|natale|vigilia|santo stefano|immacolata|carnevale|pasqua|pasquetta|ferragosto|halloween|ognissanti|san valentino|san patrizio|"
+          r"primo maggio|1 maggio|25 aprile|2 giugno|festa (?:della donna|del lavoro|patronale|della repubblica))")
+_SPETTACOLO = r"(?:oper[ae]|operett[ae]|liric[ao]|concert[oi]|ballett[oi]|musical|spettacol[oi]|commedi[ae]|partit[ae]|mostr[ae]|circo|cabaret|festival|derby|gran premio|presepi?o?)"
+_LI = (r"\b(?:a|ad|in|nel|nella|nei|vicino|vicino a|zona|provincia di) (?!(?:casa|mia|mio|noi|scuola|letto|tavola|lavoro|ufficio|camera|cucina|bagno|giardino|macchina|mano|parte|piedi|poco|pochi|modo|genere|media|piu|meno|due|tre|quattro|cinque|sei|famiglia|coppia|"
+       r"domicilio|asporto|taglio|metro|testa|persona|settimana|giornata|pranzo|cena|colazione|merenda|gennaio|febbraio|marzo|aprile|maggio|giugno|luglio|agosto|settembre|ottobre|novembre|dicembre|estate|inverno|primavera|autunno|" + _FESTE[3:] + r"\b)\w{3,}")
+_SERVIZI = (r"(?:tatuaggi\w{0,2}|piercing|foto ?tesser[ae]|extension|permanente|tinta|barba|orl[io]|duplicat[oi]|spurgo|disinfestazion[ei]|giardinagg\w{1,2}|potatur[ae]|catering|dj|fotograf[oi]|animator[ei]|animazione|lavasecco|lavanderi[ae]|sartori[ae]|revision[ei]|caldai[ae]|tagliando|gomme|pneumatic[io]|taglio di capelli|piega|ceretta|unghie|massaggi\w{0,3}|pulizi[ae]|trasloc\w{1,4}|tinteggiat\w{1,4}|imbiancat\w{1,4}|imbiancar\w{1,4}|nott[ei]|dormire|cenare|mangiare|pranzare|noleggi\w{1,4}|"
+            r"lezion[ei]|ripetizion[ei]|baby ?sitter|badant[ei]|colf|sgomber\w{1,3}|lavaggio|condizionator\w|ripar\w{1,4}|install\w{1,6}|impianto|serratur[ae]|tapparell[ae])")
+_DA_COMPRARE = (r"(?:scarp[ae]|sneakers?|stival[ei]|scarpon[ei]|doposci|zain[oi]|valigi[ae]|trolley|materass[oi]|cuscin[oi]|poltron[ae]|divan[oi]|scrivani[ae]|sedi[ae]|passeggin[oi]|seggiolin[oi]|friggitric[ei]|frullator[ei]|robot|impastatric[ei]|"
+                r"macchin[ae] (?:del caffe|da cucire|del pane)|ferro da stiro|stuf[ae]|ventilator[ei]|deumidificator[ei]|purificator[ei]|trapan[oi]|avvitator[ei]|tagliaerba|decespugliator[ei]|motoseg[ae]|biciclett[ae]|bici|monopattin[oi]|casc[oh]i?|giubbott[oi]|"
+                r"giacc(?:a|he)|cappott[oi]|piumin[oi]|orolog(?:io|i)|binocol[oi]|telescopi\w?|tenda da|racchett[ae]|tapis roulant|cyclette|materassin[oi]|auricolar[ei]|cass[ae] bluetooth|caricabatteri[ae]|power ?bank|hard disk|mouse|tastier[ae]|webcam|microfon[oi])")
+
+
 class _Tipo(NamedTuple):
     nome: str
     regola: re.Pattern
@@ -113,13 +128,14 @@ _TIPI = [
         r"\b(?:che|qual e il|quali sono i) prezz[oi]\b|\bprezz[oi] (?:di|del|dell[aeo']|dei|degli|per|medi[oa]|attual\w)|\bcosto (?:di|del|dell[aeo']|medio|per)\b|"
         r"\btariff[ae] (?:di|del|dell[aeo']|dei|degli|per)\b|\bhow much (?:is|are|does|do)\b|\bprice of\b|"
         r"\bquanto (?:e|sta|sono|stanno|quota) (?:oggi |ora |adesso |attualmente )?(?:lo spread|l'inflazione|l'euribor|i tassi|il tasso|la benzina|il gasolio|il diesel|il metano|il gpl)\b|"
-        r"\btass[oi] (?:di interesse |d'interesse )?(?:dei mutui|sui mutui|(?:della )?bce|d(?:i |')(?:inflazione|disoccupazione))\b")),
+        r"\btass[oi] (?:di interesse |d'interesse )?(?:dei mutui|sui mutui|(?:della )?bce|d(?:i |')(?:inflazione|disoccupazione))\b|"
+        r"\bdove (?:mi |ci |si )?(?:costa|costano|paga|pagano|pago|paghiamo|spende|spendo|spendiamo) (?:di )?(?:meno|poco)\b|\bdove (?:e|sono) (?:piu (?:economic|convenient|bass)|meno car)\w{1,4}\b|\b(?:benzin|distributor|gasolio|diesel|metano|gpl)\w* (?:piu (?:economic|convenient|bass)|meno car)\w{1,4}\b")),   # «dove costa meno la benzina a Lecce?» (30/12/2026)
     _Tipo("date", re.compile(_QUANDO + r" (?:non )?(?:\w+ ){0,2}?" + _FA_QUALCOSA + r"|\bwhen (?:is|are|does|do|will)\b"), anno=True),
     _Tipo("cariche", re.compile(
         r"\bchi (?:e|sono|sara) (?:adesso |ora |oggi |attualmente )?(?:il |lo |la |l'|i |gli |le )?(?:nuov\w+ |attual\w+ |prim\w+ )?" + _CARICHE +
         r"|\bchi (?:vince|guida|allena|governa|conduce|presenta)\b|\bwho is the (?:current |new )?(?:president|prime minister|ceo|mayor|king|pope|coach|manager)")),
     _Tipo("risultati", re.compile(
-        r"\bcom'? ?e finit[ao]\b|\bcome (?:sono|e) (?:finit|andat)[oaie] (?:la partita|le partite|la gara|il gran premio|il derby|le elezioni|il referendum|il festival)|"
+        r"\bcom'? ?e finit[ao]\b|\bcome (?:sono|e) (?:finit|andat)[oaie] (?:(?:il|lo|la|i|gli|le) |l')?(?:(?:ultim|prim|second|scors)\w{1,2} )?(?:partit[ae]|gar[ae]|gran premio|derby|elezion[ei]|referendum|festival|finale|semifinal[ei]|match|big match)\b|"
         r"\brisultat[oi] (?:di|del|dell[aeo']|dei|degli|delle)\b(?! ?[\d(])|\bchi (?:ha|hanno) vinto\b(?!.* guerra)|\bchi (?:ha|hanno) segnato\b|^(?:ma |e )?(?:ha|hanno) (?:vinto|perso|pareggiato) |\bclassific[ah]e? (?:di|dell?|dell[aeo']|serie|marcator|general|mondial|piloti)|"
         r"\bquanto (?:ha|hanno) fatto (?:la |il |l')?\w+|\bcapocannonier|\bwho won\b|\bquanto (?:e|sono) finit[ae]\b|\bquanto stanno\b(?= [\w ]{2,30} e )"), giorno=True),   # «quanto è finita Inter Milan?» (30/12/2026)
     _Tipo("notizie", re.compile(
@@ -127,12 +143,29 @@ _TIPI = [
         r"\bnovita (?:su|sul|sull[aeo']|sui|sugli|in|dal|dall[aeo'])\b|\b(?:cosa|che cosa|che) (?:e successo|sta succedendo|succede|e accaduto|sta accadendo) (?:a|al|all[aeo']|in|con|nel|nell[aeo']|tra|fra|ieri|oggi)\b|"
         r"\bc'e stat[oa] un[ao']? ?\w+ .*\b(?:oggi|ieri|stanotte|stamattina|stasera|poco fa)\b|\b(?:ha|hanno) (?:gia )?(?:annunciat|presentat|confermat)[oaie]\b.*\?|\blatest news\b"),
         giorno=True, recente=True, basta=True),
-    _Tipo("in tv", re.compile(r"\b(?:cosa|che cosa|che film|quali film|che programmi) (?:c'e|ci sono|fanno|danno|trasmettono|esc\w+)\b.*\b(?:tv|televisione|cinema|netflix|prime video)\b|"
+    _Tipo("in tv", re.compile(r"\b(?:cosa|che cosa|cos'e che|che film|quali film|che programmi|(?:dimmi|dici|sai|sapere|vedi|guarda|un po') che) (?:c'e|ci sono|fanno|danno|trasmettono|proiettano|esc\w+)\b.*\b(?:tv|televisione|cinema|netflix|prime video)\b|"
                               r"\bprogramm[ai] (?:tv|di (?:oggi|stasera|domani) in tv)\b|\bstasera in tv\b"), giorno=True, basta=True),
+    # «Consigliami un film da vedere stasera su Netflix» (30/12/2026): che cosa c'e' cambia ogni mese, e a memoria uscivano film che li' non ci sono
+    _Tipo("in tv", re.compile(r"\b(?:consigli\w*|sugger\w*|quale|quali|qualche|miglior\w?|bei|bel|bell\w|nuov\w|dammi|dimmi|trovami|cercami|cosa|che|un|una|dei|delle|recommend|best) (?:[\w']{1,14} ){0,4}?(?:film|serie|documentari\w?|cartoni?|anime|movies?|series|shows?)\b(?! (?:che|dove|in cui|con cui) (?:ho|abbiamo|mi|parla|c'e|si)\b).{0,90}\b(?:su|in|on) (?:netflix|prime(?: video)?|amazon prime|disney\w*|now(?: tv)?|raiplay|rai play|sky|paramount\w*|apple tv\w*|infinity|mubi|timvision|hbo\w*)\b"),
+          anno=True, basta=True),
     _Tipo("in tv", re.compile(r"\bchi (?:c'e|ci sara|ci sono|canta|sono gli ospiti|e ospite)(?: ospite)?(?: stasera| oggi| domani| sabato| domenica| questa (?:sera|settimana)| in studio)? (?:da|a|al|ad|in|di) (?!(?:me|noi|te|voi|lui|lei|loro|casa|cena|pranzo|scuola|lavoro|letto|tavola|turno|mi\w|nostr\w|vostr\w|su\w|tu\w|mamma|papa|nonn\w|zi[oae]|mangiare|dormire)\b)\w{3,}|"
                               r"\bospiti (?:di|da|a) (?!cena|pranzo|casa|me|noi)\w{3,}.*\b(?:stasera|oggi|domani|sabato|domenica|questa (?:sera|settimana))\b"), giorno=True),   # «chi c'è stasera da Verdolini?» (30/12/2026)
+    # «Ho finito Fabbricante di lacrime, trovamene uno simile»: tre titoli a memoria, e uno non esiste (30/12/2026)
+    _Tipo("titoli", re.compile(r"^(?=.*\b(?:trova\w*|cerca\w*|cerco|consigli\w*|sugger\w*|dammi|dimmi|vorrei|voglio|conosci|qualche|che|quale|quali)\b)(?!.*\b(?:scriv\w*|inventa\w*|crea\w*|quell[oai]|mi[oa]|tu[oa])\b).*\b(?:libr[oi]|romanz[oi]|giall[oi]|thriller|fumett[oi]|manga|saga|film|serie|cartoni?|anime|"
+                               r"videogioc(?:o|hi)|gioc(?:o|hi)|podcast) (?:tv |animat[oi] |da tavolo )?(?:simil[ei] a|dello stesso genere di|sullo stesso genere di|tipo(?! di\b)) \w")),
     _Tipo("sconti", re.compile(r"\b(?:codic\w+ (?:sconto|promo\w*)|coupon|buon[oi] sconto|discount code|promo code) (?:di|da|per|su|del|dell[aeo']|for) ?\w{3,}"), recente=True),
     _Tipo("strade", re.compile(r"\b(?:dov'e|dove (?:sono|sta|stanno|si trova(?:no)?|mettono|c'e)|(?:c'e|ci sono)) (?:un |l'|gli |degli |dei |il |i |le |altri )?(?:autovelox|tutor|velox)\b.* (?:a|su|sulla|sul|in|tra|fra|per) \w{2,}")),
+    _Tipo("oroscopo", re.compile(r"\b(?:oroscop[oi]|horoscopes?|horoskop|horoscopo)\b(?!.*\b(?:cred\w+|serv\w+|funzion\w+|scientific\w+|serio|vero)\b).*\b(?:oggi|domani|settiman\w+|mese|anno|20\d\d|ariete|toro|gemelli|cancro|leone|vergine|bilancia|scorpione|sagittario|capricorno|acquario|pesci|fox|branko|"
+                                 r"today|tomorrow)\b|\b(?:oggi|domani|settiman\w+|20\d\d|ariete|toro|gemelli|cancro|leone|vergine|bilancia|scorpione|sagittario|capricorno|acquario|pesci)\b.{0,40}\boroscopo\b"), giorno=True, basta=True),
+    # «Cosa fanno a Roma per la Befana» e «che si fa a Bari questo weekend»: ci vuole il posto. «Cosa facciamo a Capodanno?» lo chiede a Jack.
+    _Tipo("eventi", re.compile(r"^(?=.*" + _LI + r")(?:.*\b(?:cosa|che cosa|che|dove|cos'altro) (?:(?:c'e|ci sono|ci sara|fanno|si fa|fare|posso fare|possiamo fare|si puo fare|organizzano|organizza|succede|andare|andiamo|si va|festeggiare|si festeggia|vedere)\b).*\b" + _FESTE + r"\b|"
+                               r".*\b(?:event[oi]|fest[ae]|veglion[ei]|concert[oi]|cenon[ei]|sfilat[ae]|fuochi d'artificio|mercatin[oi]|spettacol[oi]) (?:\w+ ){0,3}?(?:di|per|a|della|del) (?:la |il |l')?" + _FESTE + r"\b|.*\b" + _FESTE + r" (?:a|ad|in) \w{3,}\W*$)"), anno=True),
+    _Tipo("eventi", re.compile(r"^(?=.*" + _LI + r").*\b(?:cosa|che cosa|che) (?:c'e|ci sono|fanno|si fa|si puo fare|fare|posso fare|possiamo fare|organizzano|succede)\b.*\b(?:stasera|oggi|domani|dopodomani|questa (?:sera|settimana)|(?:questo|nel|il|sto) (?:weekend|week end|fine settimana)|sabato|domenica|venerdi)\b"), giorno=True),
+    # «A Lecce sto weekend che c'è da fare con i bambini»: detto al contrario non partiva
+    _Tipo("eventi", re.compile(r"^(?=.*" + _LI + r").*\b(?:stasera|oggi|domani|dopodomani|questa (?:sera|settimana)|(?:questo|nel|il|sto) (?:weekend|week end|fine settimana)|sabato|domenica|venerdi)\b.*\b(?:cosa|che cosa|che) (?:(?:c'e|ci sono) (?:da (?:fare|vedere)|di (?:bello|interessante)|in (?:programma|giro))|si fa\b|si puo fare|posso fare|possiamo fare|fanno (?:di bello|in giro)|organizzano)"), giorno=True),
+    # «Voglio andare a vedere l'Opera a Roma a gennaio»: titoli, date e prezzi li inventava
+    _Tipo("eventi", re.compile(r"^(?=.*" + _LI + r").*\b(?:voglio|vogliamo|vorrei|vorremmo|volevo|volevamo|mi piacerebbe|ci piacerebbe|(?:ho|avrei) voglia di|mi andrebbe di|penso di|pensavo di|pensavamo di|sogno di) (?:[\w']{1,14} ){0,4}?(?:andare|veder[ei]?|sentire|ascoltare|assistere)\b(?: (?:a|ad|alla?|allo|all'|vedere|sentire)){0,2} ?"
+                               r"(?:(?:il|lo|la|un|uno|una|i|gli|le|qualche|dei|delle|al|allo|alla|ad?) |l'|un'|all')?(?:\w+ ){0,2}?" + _SPETTACOLO + r"\b"), anno=True, giorno=True),
     _Tipo("eventi", re.compile(
         r"\bscioper[oi]\b|\b(?:c'e|ci sono|ci sara|ci saranno|fanno|danno|che|quali) (?:\w+ ){0,3}?(?:event[oi]|concert[oi]|mostr[ae]|fier[ae]|sagr[ae]|mercatin[oi]|spettacol[oi]|festival|"
         r"film|partit[ae])\b|\bsu (?:che|quale) canale\b|\bdove (?:trasmett|fanno vedere|si vede|vedere)|"
@@ -145,9 +178,27 @@ _TIPI = [
         r"\b(?:dove (?:si trova|si trovano|sta|e|sono)|dov'e) (?:\w+ ){0,3}?" + _POSTI + r"|\bindirizzo (?:di|del|dell[aeo']|dei|degli) ?(?:\w+ ){0,3}?" + _POSTI +
         r"|\b(?:numero|telefono|recapito|contatti|mail|email|pec) (?:verde |di telefono |telefonico )?(?:di|del|dell[aeo']|dei|degli) ?(?:\w+ ){0,3}?" + _POSTI +
         r"|\bnumero verde\b|\b(?:servizio|assistenza) clienti\b|\bdi turno\b")),
+    # «Come prenoto una visita dermatologica con la mutua in Puglia?» (30/12/2026): numeri e portali cambiano da regione a regione, e a memoria si inventavano
+    _Tipo("contatti", re.compile(
+        r"\b(?:come|dove|a che numero|da chi) (?:(?:si|mi|ci|posso|possiamo|devo|dobbiamo|faccio|facciamo|si fa|fare|chiamo|chiamiamo|per|a) ){0,4}(?:prenot|disdi[crt]|disdett|spost|annull|cancell)\w* .{0,60}\b(?:visit[ae]|esam[ei]|analisi|prelievo|ecografi\w|risonanz\w|radiografi\w|mammografi\w|colonscopi\w|tac|vaccin\w*|tampon\w|specialist\w*|"
+        r"carta d'identita|passaporto|cup|asl|usl|ats|ulss)\b|\b(?:a chi|dove) (?:mi |ci |ti |si )?(?:(?:devo|posso|dobbiamo|deve) )?rivolg\w{1,4} (?:per|se|quando)\b")),
+    _Tipo("regole", re.compile(r"^(?!.*\b(?:mult\w{1,3}|verbal\w{1,2}|ricors\w|sanzion\w{1,2})\b)(?=.*" + _LI + r")(?=.*\b(?:ztl|zona a traffico limitato|targhe alterne|blocco (?:del |delle )?(?:traffico|auto)|strisce blu)\b).*\b(?:c'e|e attiv\w|attiv[ao]|access[ao]|spent[ao]|funziona|vale|valgono|si paga(?:no)?|e gratis|a che ora|fino a)\b"), anno=True),
     _Tipo("regole", re.compile(r"(?:^|(?<=\n))(?=.*" + _REGOLE + r")(?=.*" + _CHIEDE_REGOLE + r")|^(?:il |la |i |le |gli |l')?" + _REGOLE + r"\w*(?: \w+'?){1,6}$"), anno=True),
     # «Quanto pago di autostrada da Bologna a Milano?» (30/12/2026): le tariffe che sono uguali per tutti. L'affitto e' il suo (_LO_SA_LUI), e il bollo l'ha gia' preso «regole», che ci mette l'anno
     _Tipo("prezzi", re.compile(r"\bquanto (?:pago|paghiamo|paghero|pagheremo|pagherei|(?:devo|dobbiamo|dovro|dovrei) pagare|(?:mi |ci )?fanno pagare) (?:[\w']{1,14} ){0,5}?(?:[a-z]{1,5}')?" + _TARIFFE)),
+    # «Agriturismo vicino Siena, due notti quanto viene», «qualcuno che ripara la caldaia, quanto prende»: con un posto o un lavoro e' un prezzo. «Quanto viene 120 diviso 4» e' un conto.
+    _Tipo("prezzi", re.compile(r"^(?!.*\d ?(?:€|euro\b))(?!.*\b(?:a testa|in tutto|in totale|con quale|(?:tra|fra) (?:i|le) (?:due|tre|quattro)|divid\w*|divis[oi]|moltiplic\w*|\d+ (?:per|x) \d+)\b)(?=.*(?:\b" + _POSTI + r"|\b" + _SERVIZI + r"\b|\b" + _TARIFFE + r")).*\bquanto (?:mi |ci |ti |si )?(?:viene|vengono|verrebbe|verra|prend(?:e|ono|erebbe)|vogliono|chied(?:e|ono))\b")),
+    _Tipo("prezzi", re.compile(_SALUTO + r"(?:(?:quanto costano|prezz[oi]|costo|cerco|vorrei|mi servono|trovami|cercami) )?(?:(?:i|dei|due|tre|quattro|cinque|sei|\d{1,2}) )?bigliett[oi] (?!(?:d'|di |per )(?:auguri|invito|natale|ringraziament\w+|compleanno|ricordo|scuse|condoglianz\w+|nozze)|da (?:visita|mettere|attaccare|lasciare|scrivere))"
+                               r"(?:[\w']{1,16} ){0,4}?(?:[a-z]{1,5}')?(?:acquari|zoo|muse|parc|gardaland|mirabilandia|colosse|uffizi|vatican|teatr|cinema|stadi|concert|partit|mostr|terme|funivi|traghett|tren|aere|autobus|pullman|bus|metro|castell|galleri|duomo|torre|scavi|pompei|bioparco|planetari|circo|opera|musical|"
+                               r"spettacol|lotteria|fiera|salone|festival)")),
+    # «Chi ha l'offerta gas più bassa adesso»: i nomi e i prezzi cambiano ogni mese. «Pago 12 euro, mi conviene cambiare?» e' il suo
+    _Tipo("prezzi", re.compile(r"^(?!.*\b(?:pago|paghiamo|spendo|spendiamo)\b)(?=.*\b(?:offert[ae]|tariff[ae]|fornitor[ei]|operator[ei]|gestor[ei]|compagni[ae]|promozion[ei]|assicurazion[ei]|chi (?:costa|fa pagare|ha))\b)(?=.*\b(?:gas|luce|energia|elettric\w{1,4}|corrente|internet|fibra|adsl|telefoni\w{1,3}|telefon[oi]|mobile|sim|giga|"
+                               r"rc ?auto|auto|moto|scooter)\b).*\b(?:(?:piu|meno) (?:bass|economic|convenient|vantaggios|car)\w{1,3}|miglior\w{0,2}|convien\w{1,3}|meno di tutti)\b")),
+    _Tipo("prodotti", re.compile(r"^(?!.*\b(?:scriv|riassu|tram[ae]\b|parla\b|letto\b|finito\b|autor|compit|interrog|scrit|pubblic|prestat|ordinat|c'e un|(?:ho|hai|abbiamo|devo|dobbiamo|deve) |entro |per (?:lun|mart|mercol|giov|vener)edi)\w*).*\b(?:un|uno|una|qualche|dei|delle|bel|bei|che|quale|quali|consigli\w{0,5}|sugger\w{0,5}|miglior\w?|idee) (?:[\w']{1,14} ){0,3}?(?:libr[oi]|romanz[oi]|fumett[oi]|"
+                                 r"(?<=\bun )giallo(?= (?:da|ambientat|di|su))|thriller|gioc(?:o|hi) (?:da tavol[ao]|di societa|in scatola|di ruolo)|videogioc(?:o|hi)|podcast|audiolibr[oi]|manga|puzzle)\b.{0,120}\b(?:da (?:regalare|leggere|ascoltare|fare|giocare|comprare|portare)|per|su|sul|sulla|sull'|simil\w|come|di|sotto|facil\w)\b")),
+    _Tipo("prodotti", re.compile(_SALUTO + r"(?:(?:un|uno|una|dei|delle|degli|qualche|quale|quali|che|miglior[ei]?) |un')?" + _DA_COMPRARE + r"\b(?!.*\b(?:lav|pulis|pulir|ripar|aggiust|smacchi|puzz|rott|stir|mont|smont|vend|regalat|comprat|funzion|allarg|asciug|ritir|port|mand|segn|ricord|ordin|arriv)\w*)"
+                                 r"(?!.*\b(?:ho|mi|abbiamo|e|sono|fa|fanno|ha|hanno|non|come|perche|condizioni) ?)(?=.*\b(?:per (?:chi|un|una|uno|\w{4,})|da (?:uomo|donna|bambin\w|ragazz\w|regalare|corsa|trekking|viaggio|lavoro|ufficio|mare|neve|sci|montagna|palestra|ginnastica|casa|cucina|giardino|campeggio)|sotto (?:i |le |gli )?\d|"
+                                 r"fino a \d|entro (?:i )?\d|massimo \d|economic\w|buon\w{0,2}|silenzios\w|resistent\w|legger\w|comod\w|senza fili|miglior\w?)\b)")),
     _Tipo("prodotti", re.compile(
         r"\bultim[aoie] (?:version|modell|aggiornament|album|libr|film|stagion|singol|puntat|episodi|canzon|uscit|roman)\w* (?:di|del|dell[aeo']|dei|degli|usc)|"
         r"\bultim[aoie] (?:\w+ ){1,3}uscit|\b(?:quale|quali|che) (?:\w+ )?" + _PRODOTTI + r"\w* .*(?:compr|prend|consigl|scegl|budget|sotto|fino a|meno di)|"
@@ -158,6 +209,38 @@ _TIPI = [
         r"\b" + _POSTI + r"\b.*\b(?:a|ad|in|al|vicino a|nei pressi di|zona|centro|di) \w{3,}|"
         r"\bdove (?:si )?(?:mangia|mangiare|mangio|dormire|dormo|parcheggiare|parcheggio|andare a (?:mangiare|bere|ballare)|fare (?:colazione|aperitivo|il bagno)|"
         r"posso (?:mangiare|dormire|parcheggiare|comprare|trovare|fare|rinnovare|ritirare|riparare|portare))\b.*\b(?:a|ad|in|al|vicino a|zona|centro) \w{3,}"), chiede=True),
+    # «Was kostet die Fähre von Neapel nach Capri?», «¿a qué hora abren los Museos Vaticanos?» (30/12/2026): chi viene in vacanza chiede nella sua lingua. Con «mein», «tengo», «j'ai» e' una cosa sua
+    # Dalle 132 richieste con l'AI vera (30/12/2026): queste restavano a lei, che a volte rispondeva a memoria.
+    _Tipo("locali", re.compile(r"^(?!.*\b(?:conosco|conosciut\w|ho (?:trovato|chiamato|sentito|visto|avuto)|mi ha|c'era|lavor\w*|scriv\w*|curriculum|amic\w{1,2}|mi[oae]|miei)\b)(?=.*" + _LI + r").*\b(?:qualcuno|uno|una|un posto|un negozio|un'officina|un centro|una ditta|un laboratorio|posti|negozi|officine|centri|ditte) (?:che|dove|per) (?:(?:mi|ci|ti|si|le|la|lo|li) )?"
+                               r"(?:ripar|aggiust|fa\b|fanno\b|far|duplic|vend|stamp|cuc|lav|mont|smont|install|noleggi|affil|ritir|compr|insegn|tagli|tos|sistem|puli|recuper|svuot|sgomber|affitt)\w*")),
+    _Tipo("regole", re.compile(r"\b(?:serve|servono|ci vuole|ci vogliono|occorre|occorrono|basta|bisogna avere|devo avere|mi serve|ci serve|e obbligatori[oa]) (?:[\w']{1,12} ){0,3}?(?:passaporto|visto|carta d'identita|vaccin\w{1,5}|patente internazionale)\b.{0,50}\b(?:andare|entrare|viaggiare|volare) (?:in|a|ad|negli|nelle|nel|nello)\b"), anno=True),
+    _Tipo("regole", re.compile(r"\b(?:che|quali) (?:\w+ )?(?:bonus|agevolazioni|incentivi|detrazioni|contributi|sussidi) (?:[\w']{1,12} ){0,3}?(?:ci sono|esistono|sono (?:disponibili|previst\w|attivi)|spettano|si possono|danno|restano)\b"), anno=True),
+    _Tipo("regole", re.compile(r"^(?!.*\b(?:pers[oaie]|smarrit\w|rott[oaie]|danneggiat\w|rubat\w|reclam\w*|rimbors\w*|scriv\w*)\b)(?=.*\b(?:ryanair|easyjet|easy jet|wizz ?air|wizz|ita airways|vueling|volotea|italo|trenitalia|frecciarossa|intercity|flixbus|itabus|lufthansa|air france|aeroitalia|neos)\b)"
+                               r"(?=.*\b(?:quant\w|che|quali|posso|possiamo|si puo|misur\w|pes[oa]|dimension\w|cost\w|gratis|inclus\w|massim\w)\b).*\b(?:bagagli\w|valigi[ae]|trolley|zain[oi]|bici(?:cletta)?|passeggino|cane|gatto|animali)\b"), anno=True),
+    _Tipo("prezzi", re.compile(r"^(?=.*" + _LI + r").*\bche (?:canone|affitto|prezz[oi]|tariff[ae]|rett[ae]|stipendi\w?|cost[oi]) (?:[\w']{1,12} ){0,4}?(?:si paga(?:no)?|pagano|chiedono|c'e|ci sono|ci vuole|prende|prendono|hanno|fanno|danno)\b")),
+    _Tipo("viaggi", re.compile(r"^(?=.*\b(?:oggi|domani|stasera|stanotte|natale|capodanno|befana|epifania|santo stefano|pasqua|pasquetta|ferragosto|domenica|festivi|feste|sciopero|(?:primo|1|6|25|26) (?:gennaio|dicembre|maggio|novembre))\b).*\b(?:i|gli|le|la|il) (?:treni|autobus|bus|pullman|metro|metropolitana|tram|traghetti|aerei|mezzi(?: pubblici)?|navette)\b.*"
+                               r"\b(?:viaggiano|circolano|funzionano|passano|ci sono|vanno|fanno servizio)\b"), giorno=True),
+    _Tipo("prodotti", re.compile(r"\b" + _DA_COMPRARE + r"\b.{0,60}\b(?:quale|quali|che modello) (?:mi )?(?:prendo|compro|prendere|comprare|scelgo|scegliere|consigli\w*|conviene)\b|\b(?:quale|quali|che) (?:\w+ ){0,2}?" + _DA_COMPRARE + r"\b.{0,40}\b(?:prendo|compro|prendere|comprare|scelgo|consigli\w*|conviene)\b")),
+    _Tipo("in un'altra lingua", re.compile(
+        r"^(?!.*\b(?:mis?|mio|mein\w{0,2}|unser\w{0,2}|mon|ma|mes|notre|nos|meus?|minhas?|nosso|nossa|tengo|tenemos|habe|haben|hab|j'ai|avons|tenho|temos|my|our|have|did|should|(?:is|are) left|invoice|rechnung|facture|factura)\b)"
+        r"(?!\W*(?:(?:hey|hi|hallo|hola|salut|ola|jack|bitte|please|por favor|s'il te plait)\W+)*(?:schreib|schick|sag|write|send|tell|text|ecri|envoi|envoy|dis|escrib|mand|envi|dile|baiss|augment|met[st]|chang|remplac|modif|ajout|calcul|cambi|sub[ea]|baj|pon|reduc|anad|quit|borr|ander|rechne|setz)\w*\b)(?=.*(?:"
+        r"\b(?:was|wie ?viel) kosten?\b|\b(?:was|wie ?viel) kostet\b|(?<!um )\bwie (?:teuer|viel) (?:ist|sind)\b|\bwann (?:offne|schlie|mach|beginn|fahr|start|spiel|komm)\w{1,6}\b(?! (?:sie|du|ihr|wir|ich)\b)|\bum wie ?viel uhr\b|\boffnungszeiten\b|\bfahrplan\b|\bwie komm(?:e ich|en wir|t man)\b|"
+        r"\bcuanto (?:cuestan?|valen?|es (?:el|la))\b|\ba que hora\b|\bhorarios? (?:de|del)\b|\bprecios? (?:de|del)\b|\bcomo (?:llego|llegar|puedo (?:ir|llegar)|se (?:va|llega))\b|"
+        r"\bcombien (?:coute(?:nt)?|ca coute|est-ce que)\b|\bquel est le (?:prix|tarif)\b|\bprix d(?:e|u|es)\b|\ba quelle heure\b|\bhoraires? d(?:e|u|es|')|\bcomment (?:aller|se rendre|je vais|va-t-on)\b|"
+        r"\bquanto custam?\b|\ba que horas\b|\bpreco d[eoa]s?\b|\bcomo (?:chego|posso (?:ir|chegar)|se vai)\b|\bhow (?:do|can) (?:i|we|you) get (?:to|from)\b|\bhow much\b))")),
+    # «Busca un hotel barato en Bari», «find me a cheap restaurant in Rome»: in italiano partiva, cosi' no (30/12/2026)
+    _Tipo("in un'altra lingua", re.compile(
+        r"^(?!.*\b(?:mis?|mein\w{0,2}|unser\w{0,2}|mon|ma|mes|notre|nos|meus?|minhas?|nosso|nossa|my|our|we|because|porque|parce|weil)\b)"
+        r"(?=\W*(?:(?:hey|hi|hallo|hola|salut|ola|jack|bitte|please|por favor|s'il te plait|can you|could you|puedes|peux-tu|kannst du|pode)\W+)*(?:find|look for|looking for|recommend|suggest|busc\w{1,5}|encuentra\w{0,3}|encontr\w{1,5}|recomiend\w{1,4}|recomend\w{1,4}|cherch\w{1,3}|trouv\w{1,3}|recommand\w{1,3}|such\w{0,2}|find\w{0,2}|empfiehl|procur\w{1,3})\b)"
+        r".*\b(?:hotels?|hostels?|hostal(?:es)?|restaurants?|restaurantes?|pizzerias?|tapas|bistrots?|cafes?|museums?|museos?|musees?|museen|museus?|beach(?:es)?|playas?|plages?|strande?|praias?|pharmac(?:y|ies|ies?)|farmacias?|apotheken?|dentist\w{0,2}|zahnarzt|parking|parkplatz|flights?|vuelos?|vols?|fluge?|voos?|taxis?|shops?|tiendas?|laden|lojas?|magasins?|supermarkets?|supermercados?)\b"
+        r".*\b(?:in|en|a|near|cerca de|pres de|em|bei|nahe|to|nach|from|desde|de)\s+\w{3,}")),
+    # «Dove mangio il pasticciotto più buono a Lecce», senza punto di domanda: chi parla non lo mette (30/12/2026)
+    _Tipo("locali", re.compile(
+        _SALUTO + r"(?:e |ma )?dove (?:si |posso |possiamo |vado a |andiamo a |andare a |conviene )?(?:mangi|cen|pranz|bev|dorm|allogg|pernott|parchegg|compr|noleggi|affitt)\w* .*\b(?:a|ad|in|al|vicino a|zona|centro) (?!(?:casa|scuola|letto|tavola|lavoro|ufficio|camera|cucina|bagno|giardino|macchina|mano|parte|piedi|poco|pochi|modo|genere|media|piu|meno|due|tre)\b)\w{3,}")),
+    # «Che musei ci sono a Taranto», «all you can eat sushi a Lecce prezzo cena», senza punto di domanda (30/12/2026)
+    _Tipo("locali", re.compile(_SALUTO + r"(?:(?:e|ma|sai|dimmi|mi dici|mi sai dire) ){0,3}(?:che|quali|quale|quanti|quante|qualche) (?:\w+ ){0,2}?" + _POSTI + r" (?:\w+ ){0,2}?(?:c'e|ci sono|ci stanno|si trovano|sono|e|posso|conviene|consigli\w{0,4}|hanno|fanno)\b(?=.*" + _LI + r")"), giorno=True),
+    _Tipo("locali", re.compile(r"^(?!.*\b(?:ricett|ingredient|impast|cuoc|cucin|prepar|congel|conserv|calori|ho |abbiamo |mi (?:ha|e) |mangiamo|mangio|mangiato|andiamo|vado|prendiamo|prendo|preso|facciamo|ordiniamo|siamo |sono andat)\w*)(?=.*\b(?:quanto|apert\w|buon\w{0,2}(?! (?:sera|seri|nott|giorn|domenic|pranz|cen|appetit|natal|ann|fest))|miglior\w?|dove|economic\w|prezz\w|consigli\w{0,4}|vicin\w|stasera|adesso|domani|senza glutine|vegan\w|vegetarian\w|consegn\w{1,3})\b)"
+                               r".*\b(?:sushi|all you can eat|kebab|poke|panin\w{1,5}|aperitiv[oi]|brunch|pizz[ae]|gelat[oi]|cornett[oi]|focacci[ae]|rosticceri[ae]|friggitori[ae]|hamburger|burger|pesce|ramen|tapas)\b.*" + _LI)),
     _Tipo("locali", re.compile(
         r"\b(?:consigli\w*|cerc\w+|trov\w+|sugger\w+|miglior[ei]|buon[aoie]?|conosci|vorrei|serve|servirebbe|elenco) (?:\w+ ){0,4}?" + _POSTI + r"\b.*\b(?:a|ad|in|al|vicino a|nei pressi di|zona|centro) \w{3,}")),
 ]
@@ -166,7 +249,6 @@ _CERCA_TU = re.compile(r"\b(?:cerc|ricerc|controll|verific|guard|trov|vedi)\w*\b
                        r"\bcerc\w+ (?:informazioni|info|notizie|qualcosa|recensioni|dati) (?:su|sul|sull[aeo']|sui|sugli|di|del|dell[aeo'])\b|\b(?:search|look up)\b.{0,600}\b(?:online|web|internet)\b")
 
 # ------------------------------------------------------------------------------------------------ cosa non si cerca
-_SALUTO = r"^(?:(?:jack|ciao|ehi|hey|senti|ascolta|scusa\w*|per favore|allora|ok|bene|grazie|buon ?giorno|buona ?sera|perfetto)\b[\s,.!:]*)*"
 _GENTILE = (r"(?:(?:mi|ci|me lo|sai|sapresti|potresti|puoi|riesci a|vorrei|volevo|dovresti|avrei bisogno (?:di|che)|ho bisogno (?:di|che)|aiutami a|per favore|adesso|poi|tu) )*")
 # Un testo da scrivere, un'azione, una spiegazione: la frase comincia cosi'.
 _ALTRO_LAVORO = re.compile(
@@ -180,10 +262,10 @@ _ALTRO_LAVORO = re.compile(
     r"\b(?:in|dall'?|al) ?(?:inglese|francese|tedesco|spagnolo|portoghese|cinese|giapponese|russo|arabo|latino|greco|rumeno|dialetto|english|french|spanish|german|italian)\b|"
     r"\bho qui\b|\bqui (?:sotto|sopra)\b|\bnel testo\b|\ballegat|\bquest[oa] (?:testo|articolo|mail|documento|foto|file|contratto|sentenza)\b")
 _SUE = re.compile(  # le cose dell'utente e di chi conosce: stanno nella memoria, nel calendario, nella posta
-    r"\b(?:mi[oae]|miei|nostr[oaie]|tu[oaei]|tuoi|vostr[oaie]|my|our|your)\b|"
+    r"\b(?:mi[oae]|miei|nostr[oaie]|tu[oaei]|tuoi|vostr[oaie]|my|our|your)\b|\b(?:nel|dal|sul|col|dentro il) gestionale\b(?! (?:di|per)\b)|"
     r"\b(?:quando|a che ora|dove|quant[oaie]|quale|quali|chi|cosa) (?:\w+ ){0,2}?(?:ho|abbiamo|avevo|avevamo|avro|avremo|eravamo|siamo|sono andat|ero)\b|"
     r"\bappuntament|\briunion|\bcompleann|\bonomastic|\banniversari|\bpromemori|\bcalendari|\bagenda\b|\bmail\b|\bemail\b|\bmessaggi|\bclient[ei]\b|\bfattur|\bpreventiv|\bmagazzin|"
-    r"\bcolleg[ah]|(?<!spedire un )(?<!mandare un )(?<!inviare un )\bpacc[oh]\b|\bfidanzat|\bcolloqui|\binterrogazion|\bcompito\b|\bcompiti\b|\besam[ei] (?!di stato|di maturita|di abilitazione|di ammissione|d'avvocato|per la patente)|"
+    r"\bcolleg[ah]|(?<!spedire un )(?<!mandare un )(?<!inviare un )\bpacc[oh]\b|\bfidanzat|\bcolloqui|\binterrogazion|\bcompito\b|\bcompiti\b|\besam[ei] (?!di stato|di maturita|di abilitazione|di ammissione|d'avvocato|per la patente|del sangue|delle urine|della vista|di laboratorio|clinic|medic|diagnostic|specialistic|istologic)|"
     r"^(?:(?:jack|senti|scusa|ma|e|allora|quindi|ti ricordi|ricordi|sai|lo sai|mi dici|dimmi)\b[ ,]*){0,4}(?:come|dove|quando|quant[oaie]|(?:di |in |a |per |con )?(?:che|quale) \w+)[ ,]+(?:mi chiamo|sto|sono (?:nat|alt)[oa]|peso|abito|vivo|lavoro|dormo|spendo|ho|compio(?: gli anni)?)[ ?!.]*$|"
     r"\b(?:che|quale) (?:lavoro|mestiere|sport|scuola|classe|corso|facolta) faccio\b|^(?:di )?che segno (?:zodiacale )?sono[ ?!.]*$|"
     r"\bho \d+ anni\b|\bprendero\b|\bguadagn|\bmettere da parte\b|\bstipendio\b|\bti (?:ricordi|ho|avevo)\b|\bhai (?:detto|fatto|scritto|mandato|creato|messo)\b|\bcosa ne pensi\b|\bche ne pensi\b|\bsecondo te\b")
@@ -311,8 +393,8 @@ uffici palestra piscina partita partite film concerto concerti treno treni volo 
 cellulare macchina auto casa albergo hotel stanza camera tavolo menu servizio parcheggio mostra spettacolo teatro cinema stadio locale bar posto zona prodotto modello
 versione scadenza pagamento rata tassa pizzeria pizzerie medico dentista dottore meccanico parrucchiere idraulico biblioteca comune stazione aeroporto scuola gara
 squadra mercato evento eventi festa citta paese quartiere centro cosa cose roba ragazzo ragazza amico amica capo""".split())
-_RIMANDA = re.compile(r"\bquell[oaie]\b|\bquel\b|\bquest[oaie]\b(?! (?:weekend|fine|settimana|mese|sera|mattina|notte|pomeriggio|estate|inverno|primavera|autunno|anno|periodo|"
-                      r"stagione|natale|capodanno|pasqua|ponte|sabato|domenica|luned|marted|mercoled|gioved|venerd|ann))|\blo stesso\b|\bla stessa\b|\bgli altri\b|\bl'altr[oa]\b|\bentrambi\b|\ball it\b|\bit\b")
+_RIMANDA = re.compile(r"\bquell[oaie]\b(?! (?:est|sont|heures?|adresse)\b)|\bquel\b(?! (?:est|sont|prix|jour|tarif)\b)|\bquest[oaie]\b(?! (?:weekend|fine|settimana|mese|sera|mattina|notte|pomeriggio|estate|inverno|primavera|autunno|anno|periodo|"
+                      r"stagione|natale|capodanno|pasqua|ponte|sabato|domenica|luned|marted|mercoled|gioved|venerd|ann))|\blo stesso\b|\bla stessa\b|\bgli altri\b|\bl'altr[oa]\b|\bentrambi\b|\ball it\b|\bit\b(?! (?:cost|take)s? to\b)")
 _SEGUITO = re.compile(r"^(?:e|ed|ma|invece|and|but|et|mais|y|pero|und|aber|mas)\b(?! (?:tu|io|basta|poi basta|grazie|niente|allora cosa ne|you|i|me|toi|moi|yo|du|ich|eu|voce|merci|gracias|danke|thanks|obrigad[oa])\b)")
 
 
@@ -330,26 +412,69 @@ def _si_capisce(piatto: str) -> bool:
     return bool(precise)
 
 
+def senza_giri(testo: str) -> str:
+    """«Mi dici un po' che cos'è che danno al cinema» → «cosa danno al cinema», «cerca un po' se c'è qualcuno che ripara i telefoni» → «chi ripara i telefoni»: chi parla ci gira attorno, e ai motori
+    quelle parole tolgono spazio alle altre (30/12/2026)."""
+    t = re.sub(r"(?i)^(?:(?:jack|ciao|ehi|hey|senti|ascolta|scusa\w*|allora|ok)\b[\s,.!:]*)*(?:(?:(?:mi |ci )?(?:dici|dite|diresti|fai sapere|fai vedere|cerchi|trovi)|vedi|guarda|cerca(?:mi)?|controlla|prova a (?:vedere|cercare)) (?:(?:un po'|un attimo|per favore) )+|(?:(?:mi |ci )?(?:dici|dite|diresti|fai sapere|fai vedere)|vedi|guarda) )(?:se )?(?=\w)", "", testo) or testo
+    t = re.sub(r"(?i)^(?:se )?(?:ci sta|c'[eè]|ci fosse|mi serve|mi servirebbe|cerco|conosci|sto cercando|ho bisogno di) (?:qualcuno|uno) che (?=\w)", "chi ", t, count=1)
+    t = re.sub(r"(?i)^(?:voglio|vogliamo|vorrei|vorremmo|volevo|volevamo|mi piacerebbe|ci piacerebbe) (?:andare |venire )?(?:a )?(?:vedere|sentire|ascoltare) (?=\w)", "", t, count=1)
+    t = re.sub(r"(?i)\bquanto (?:mi |ci )?(?:prend(?:e|ono)|vengono|viene)\b(?=\s{0,3}(?:$|[?!.,]))", "prezzo", t, count=1)   # «…a Foggia, quanto prende»
+    t = re.sub(r"(?i)\bquanto (?:mi |ci |si )?prendono (?:di solito |in media |circa )?per (?:far(?:e|mi|ci|si) )?(?=\w)", "prezzo ", t, count=1)   # «quanto prendono per fare un tatuaggio piccolo a bari più o meno»
+    t = re.sub(r"(?i)\s+(?:più o meno|a spanne|circa|all'incirca|indicativamente)\s*(?=$|[?!.])", "", t)
+    t = re.sub(r"(?i)[\s,]+(?:quale|quali|che modello) (?:mi |ci )?(?:prendo|compro|scelgo|prendiamo|compriamo|conviene(?: prendere| comprare)?|consigli(?:ate|eresti)?)\b(?=\s|[?!.]*$)", "", t, count=1) if not re.search(r"[,;?.!]\s{0,3}\w", t) else t   # «friggitrice ad aria per 4 persone quale prendo sotto i 100 euro»
+    t = re.sub(r"(?i)^(?:se )?(?:ci sta|c'[eè]|ci fosse) (?:qualche|un) posto (?:dove|in cui) (?=\w)", "dove ", t, count=1)
+    return re.sub(r"(?i)\b(?:che )?cos(?:a |')[eè]'? che (?=\w)", "cosa ", t, count=1)
+
+
 def _pulita(testo: str) -> str:
     """La domanda senza «ciao Jack, mi sai dire per favore»: ai motori quelle parole tolgono spazio alle altre."""
     t = conoscenti.senza_chi_lo_dice(" ".join(testo.replace("’", "'").split()))
     t = re.sub(r"(?i)^(?:(?:jack|ciao|ehi|hey|senti|ascolta|scusa\w*|per favore|allora|ok|grazie|buon ?giorno|buona ?sera)\b[\s,.!:]*)+", "", t) or t
     t = re.sub(r"(?i)^(?:(?:mi |ci )?(?:sai|sapresti|puoi|potresti|riesci a|vorrei|volevo) ?(?:dir(?:e|mi)|saper(?:e)?|controllare|vedere|verificare|trovar(?:e|mi)|cercar(?:e|mi))\b|dimmi|"
                r"fammi sapere|(?:cerca|cercami|controlla|verifica|guarda|trova|trovami|fai una ricerca) (?:un attimo |un po' )?(?:su internet|in internet|sul web|online|in rete|su google))[\s,:]*", "", t) or t
+    t = re.sub(r"(?i)[\s,]+(?:vorrei|volevo|voglio|mi serve|mi servirebbe|devo|vorremmo) sapere (?=(?:(?:a|da|in|per) )?(?:che|quanto|quanti|quando|dove|come|se|qual\w*|chi)\b)", " ", t, count=1)   # «Brindisi aeroporto vorrei sapere a che ora c'è il pullman»
+    t = senza_giri(t)
+    t = re.sub(r"(?i)^(?:mi serve|mi servirebbe|devo|dovrei|ho bisogno di) sapere (?:se )?(?=\w{2})", "", t) or t
     t = re.sub(r"(?i)^(?:cerca(?:mi)?|trova(?:mi)?|dammi|mostrami|elencami|fammi vedere|voglio sapere) (?:il |lo |la |i |gli |le |l'|un po' di )?(?=\w{3})", "", t) or t
     t = re.sub(r"(?i)[\s,]*\b(?:per favore|grazie(?: mille)?|per piacere|su internet|sul web|su google|jack)\b[\s!.?]*$", "", t) or t
     t = re.sub(r"\s*[?!.…]+(?=\s|$)", "", t).strip(" ,;:")
+    if m := _GUIDAMI_LI.match(t):   # «guidami su Amazon a trovare delle cuffie sotto i 50 euro e dimmi le tre migliori»: ai motori vanno le cuffie, e il negozio in fondo (30/12/2026)
+        t = f"{_E_DIMMI.sub(' ', m['cosa'])} {m['dove']}"
+    t = _CHE_PRENDO.sub(lambda m: f"{m['mezzo']} ", t, count=1)   # «che treno prendo da Lecce a Bari domani»: con «prendo» sembrava un racconto suo, e ai motori arrivava «treno prendo Lecce Bari», senza il giorno
+    t = _CHE_COMPRO.sub(lambda m: f"{'quali' if m['che'].lower() == 'quali' else 'quale'} {m['cosa']} comprare" if re.search(r"(?i)compr", m['verbo']) or re.search(r"\d ?(?:euro\b|€)", m['cosa']) or re.search(rf"\b{_DA_COMPRARE}\b", _piatto(m['cosa'])) else m[0], t, count=1)   # «che casco da bici compro» -> «quale casco da bici comprare»
     return t
+
+
+_CHE_PRENDO = re.compile(r"(?i)^(?:che|quale|quali) (?P<mezzo>(?:tren[oi]|autobus|bus|pullman|corrier[ae]|aere[oi]|vol[oi]|traghett[oi]|nav[ei]|navett[ae]|metro|metropolitana|tram|mezz[oi](?: pubblic[oi])?|line[ae])) (?:mi |ci )?(?:prendo|prendiamo|(?:devo|posso|possiamo|dobbiamo|conviene) prendere|conviene)\s+(?=\w)")
+_GUIDAMI_LI = re.compile(r"(?i)^(?:guidami|portami|aiutami|accompagnami|vai|andiamo) (?:su|sul|nel|sulla|in|a) (?P<dove>[^\s,;:]{2,40}) (?:a|e|per) (?:trov|cerc|compr|sceglier|veder)\w{0,8} (?:(?:dell[aeo]|dei|degli|del|un[ao]?|il|lo|la|le|i|gli) )?(?P<cosa>\S.{2,140})$")
+_E_DIMMI = re.compile(r"(?i)(?:,? (?:e|ed) (?:poi )?|, ?poi )(?:dimmi|elencami|dammi|fammi (?:vedere|sapere)|mostrami|spiegami) ")   # quello che vuole sapere resta: «cerca Leonardo da Vinci, poi dimmi quando è nato»
+_CHE_COMPRO = re.compile(r"(?i)^(?P<che>quale|quali|che) (?P<cosa>(?!cosa\b|tipo\b)\w[^?!.,;:]{2,90}?) (?:mi |ci )?(?P<verbo>prendo|compro|scelgo|prendiamo|compriamo|conviene(?: prendere| comprare| scegliere)?|devo (?:prendere|comprare|scegliere)|consigli di (?:prendere|comprare|scegliere))$")
+_QUESTO_WEEKEND = r"(?:in |nel )?(?:quest[oa]|sto|nel|il) (?:week ?-?end|fine settimana)(?! (?:prossim|scors|dopo|di|del))"
 
 
 def _con_le_date(testo: str, adesso: datetime) -> str:
     def data(giorni: int) -> str:
         g = adesso + timedelta(days=giorni)
-        return f"{g.day} {_MESI[g.month - 1]} {g.year}"
+        detta = f"{g.day} {_MESI[g.month - 1]} {g.year}"
+        return "" if re.search(rf"(?i)\b{detta}\b", testo) else detta   # la data c'e' gia': non si scrive due volte
     for parole, giorni in ((r"dopodomani", 2), (r"domani(?: sera| mattina| pomeriggio)?", 1), (r"ieri(?: sera| notte| mattina| pomeriggio)?", -1),
                            (r"oggi|stasera|stamattina|stanotte|questa sera", 0)):
-        testo = re.sub(rf"(?i)\b(?:{parole})\b", data(giorni), testo)
-    return testo
+        testo = re.sub(rf"(?i)\b(?:{parole})\b", lambda m, d=data(giorni): (("di notte " if m[0].lower() == "stanotte" else "") + d).strip(), testo)   # «che farmacie sono aperte stanotte?»: la notte resta (30/12/2026)
+    if re.search(rf"(?i)\b(?:{_QUESTO_WEEKEND})\b", testo):   # «che si fa a Lecce questo weekend?»: a un motore «questo» non dice niente (30/12/2026)
+        sabato = adesso - timedelta(days=1) if adesso.weekday() == 6 else adesso + timedelta(days=5 - adesso.weekday())
+        domenica = sabato + timedelta(days=1)
+        quando = f"{sabato.day}{'' if sabato.month == domenica.month else ' ' + _MESI[sabato.month - 1]} e {domenica.day} {_MESI[domenica.month - 1]} {domenica.year}"
+        testo = re.sub(rf"(?i)\b(?:{_QUESTO_WEEKEND})\b", quando, testo)
+    return " ".join(testo.split())
+
+
+_CHE_COSA_COMPRO = re.compile(r"(?i)\b(?:quale|quali|che) (?:\w+ ){0,2}?" + _DA_COMPRARE + r"\b.{0,20}\b(?:prendo|compro|prendere|comprare|scelgo|conviene)\b")
+
+
+def troppo_poco(rimasto: str, racconto: str) -> bool:
+    """«Prendo anticoagulanti e ho paura di battere la testa in bici, che casco compro?»: tolto quello che e' suo resta «che casco compro», e uscivano i caschi da moto. Decide l'AI (30/12/2026)."""
+    piatto = _piatto(rimasto)
+    return bool(racconto and _CHE_COSA_COMPRO.search(piatto)) and len([p for p in _parole(piatto) if p not in _GENERICHE and not re.fullmatch(r"(?:prend|compr|scelg|convien)\w+", p)]) < 2
 
 
 _MESI = ("gennaio", "febbraio", "marzo", "aprile", "maggio", "giugno", "luglio", "agosto", "settembre", "ottobre", "novembre", "dicembre")
@@ -398,9 +523,53 @@ def _del_comune(testo: str, piatto: str) -> bool:
     return bool(cielo.dove(testo))
 
 
+# «Ristorante senza glutine a Firenze in centro», «dentista a Bari aperto il sabato»: una richiesta senza verbo, come su un motore di ricerca (30/12/2026). L'AI rispondeva a memoria, con ristoranti «certificati» che nessuno aveva guardato.
+_IL_POSTO = re.compile(_SALUTO + r"(?:(?:un[oa]?|il|lo|la|i|gli|le|qualche|dei|delle|degli) |l'|un')?(?:(?:buon|bel|brav|miglior|ottim|piccol|vicin)\w{0,3} )?" + _POSTI +
+                       r"(?: [^:;,.!?]{0,70}?)? (?:a|ad|in|di|da|vicino a|zona|presso) (?!(?:casa|mia|mio|me|noi|te|lui|lei|loro)\b)\w{3,}[^:;.!?]{0,50}[.!?]?$|"
+                       + _SALUTO + r"(?:restaurants?|hotels?|hostels?|pharmac(?:y|ies)|dentists?|bars?|pubs?|museums?|supermarkets?|parking) [^:;,.!?]{0,50}?\b(?:in|near|close to) \w{3,}[^:;.!?]{0,40}[.!?]?$")
+_HA_UN_VERBO = re.compile(r"(?i)\b(?:ho|hai|ha|abbiamo|avete|hanno|sono|sei|siamo|siete|era|erano|mi|ci|ti|vi|si|gli|lo|che|chi|perch[eé]|quando|come|non|dev[oei]|devono|vuole|vogli\w+|vorr\w+|pu[oò]|posso\w*|sta|stanno|fa|fanno|va|vanno|viene|dice|dicono|dett[oa]|scritt[oaie]|chiam\w+|mio|mia|miei|mie|nostr\w|suo|sua|"
+                          r"is|are|was|has|have|my|our|i|we)\b|\bè\b|\be['’](?=\s)|\bc['’]")
+
+
+_CHE_FA = re.compile(r"(?i)\bche (?:non )?(?:fa|fanno|ha|hanno|[eè]|sia|abbia\w*|faccia\w*|accett\w+|consegn\w+|serv\w+|vend\w+|ripar\w+|apre|aprono|chiud\w+|lavor\w+|tratt\w+|noleggi\w+|affitt\w+|organizz\w+)\b")
+
+
+def un_posto_e_basta(testo) -> bool:
+    """Un tipo di posto e la citta', e nient'altro: «pizzeria a Lecce che fa consegne»."""
+    if not isinstance(testo, str) or not 10 <= len(testo) <= 140 or "\n" in testo.strip():
+        return False
+    nudo = re.sub(_SALUTO, "", _piatto(testo))
+    if len(nudo.split()) > 12 or not _IL_POSTO.search(nudo) or _HA_UN_VERBO.search(_CHE_FA.sub(" ", re.sub(r"(?i)^(?:(?:jack|ciao|ehi|hey|senti|ascolta|scusa\w*|ok)\b[\s,.!:]*)+", "", testo.strip()))):
+        return False
+    from . import cielo   # sa riconoscere un posto in una frase
+    return bool(cielo.dove(testo))
+
+
+_LOCALI = next(t for t in _TIPI if t.nome == "locali")
+
+# «Dove fanno i tatuaggi a Lecce», «chi fa traslochi a Bari», «quanto prende un tatuatore a Lecce»: dette a voce, senza punto di domanda. Ci vuole una citta' vera, e niente di suo (30/12/2026)
+_CHI_LO_FA = re.compile(r"^(?:(?:mi (?:dici|sai dire)|sai dirmi|sai|dimmi) )?(?:"
+                        r"dove (?:(?:(?:posso|possiamo|potrei|vado a|andiamo a|si puo) )?(?:far(?:e|mi|ci|si)|buttare|gettare|smaltire|lavare|stampare|riparare|aggiustare|trovare|comprare|ballare|imparare|donare|vendere|noleggiare|affittare|depositare)|"
+                        r"(?:si )?(?:fanno|fa|vendono|riparano|aggiustano|stampano|insegnano|comprano|ritirano|noleggiano|affittano|trovo|trova|trovano|compro|butto|lavo|stampo)) |"
+                        r"chi (?:fa|monta|ripara|aggiusta|vende|compra|ritira|installa|noleggia|affitta|insegna|stampa|taglia|pulisce|imbianca|sgombera|trasporta|organizza|cuce|affila|duplica|restaura) |"
+                        r"quanto (?:prende|chiede|vuole|prendono|chiedono|vogliono) (?:in media |di solito |circa )?(?:un[oa]? |un'))")
+_NON_LO_FA = re.compile(r"\b(?:mi[oae]|miei|tu[oaei]|tuoi|su[oaei]|suoi|nostr\w|vostr\w|quest[oaie]|quell[oaie]|ieri|mai|foto|file|tasto|pagina|password|messaggi\w?|chat|abort\w*|test|visit\w+|esam\w+|cur[ae]\w*|terapi\w+|hiv|aids|"
+                        r"drog\w+|cocain\w+|eroina|erba|hashish|marijuana|fumo|spacci\w+|escort|prostitut\w+|arm[ai]|pistol\w+|fucil\w+|fals[oaie]|rubat[oaie])\b")
+_UNA_PERSONA = re.compile(r"\b[Tt]rov\w+ (?:il signor |la signora )?[A-ZÀ-Ý][a-zà-ÿ]+")   # «dove trovo Fulvio Verdolini a Lecce»
+
+
+def _chi_lo_fa(testo: str) -> bool:
+    nudo = re.sub(_SALUTO, "", _piatto(testo))
+    if not 12 <= len(nudo) <= 160 or not _CHI_LO_FA.search(nudo) or _NON_LO_FA.search(nudo) or _UNA_PERSONA.search(testo):
+        return False
+    from . import cielo, solo_la_cosa   # sanno riconoscere un posto, e un racconto, in una frase
+    detto = solo_la_cosa.divisa(testo)
+    return bool(cielo.dove(testo)) and (detto.basta or not detto.racconto)   # «…, mi hanno licenziato perché rubavo»: se la domanda non sta in piedi da sola, decide l'AI
+
+
 def _tipo(testo: str, piatto: str) -> _Tipo | None:
     chiede = "?" in testo
-    return next((t for t in _TIPI if (chiede or not t.chiede) and t.regola.search(piatto)), None)
+    return next((t for t in _TIPI if (chiede or not t.chiede) and t.regola.search(piatto)), None) or (_LOCALI if un_posto_e_basta(testo) or _chi_lo_fa(testo) else None)
 
 
 _HA_INVESTITO, _CHI_LO_AIUTA = re.compile(_HO + r"(?:(?:investit|travolt)[oaie]|(?:tirat|mess)[oaie] sotto)\b"), re.compile(r"\b(?:avvocat|carrozz|assicuraz|officin|meccanic|perit[oi]\b)\w*")
@@ -425,6 +594,10 @@ def non_da_sola(domanda) -> bool:
 _FESTA_COL_NOME = re.compile(r"\blunedi dell'angelo\b|\b(?:lunedi|martedi|mercoledi|giovedi|venerdi|sabato|settimana) sant[oa]\b")   # non e' un Angelo, ne' un Santo che conosce lui (30/12/2026)
 
 
+_PER_QUANTI = re.compile(r"\b(?:per|da) \d{1,2} (?:persone|posti|coperti|adulti|bambini|ragazzi|ospiti)\b")
+_QUANTO_AL_MASSIMO = re.compile(r"\b(?:sotto(?: a)?(?: i| gli)?|massimo|max|fino a|entro(?: i)?|non piu di|meno di|al di sotto di|con un budget di|budget(?: di)?) \d[\d.]{0,8} ?(?:euro\b|€)|\b\d[\d.]{0,8} ?(?:euro|€) (?:massimo|max|di budget|al massimo)\b")
+
+
 def _fuori(testo: str, piatto: str) -> bool:
     """Le frasi su cui l'app non decide: lunghe, con dati personali o link, lavori di altro tipo, conti, cose dell'utente."""
     if not 6 <= len(piatto) <= LUNGA or testo.strip().count("\n") > 1 or "```" in testo or "http" in piatto or "www." in piatto:
@@ -437,6 +610,7 @@ def _fuori(testo: str, piatto: str) -> bool:
         return True
     if any(len(resto.strip()) > 80 for resto in re.split(r"[?:\n]", testo.strip(), maxsplit=1)[1:]):
         return True   # la richiesta e poi un testo incollato: le risposte sono li' dentro
+    piatto = _QUANTO_AL_MASSIMO.sub(" ", _PER_QUANTI.sub(" ", piatto, count=1), count=1)   # «per 4 persone sotto i 100 euro» dice che cosa vuole, e non e' un conto (30/12/2026)
     numeri = len(_NUMERO.findall(_DATA.sub(" ", piatto)))
     return len(_MISURA.findall(piatto)) >= 2 or numeri >= 3 or bool(numeri and _PROBLEMA.search(piatto))
 
@@ -493,6 +667,11 @@ def non_esce(ricerca, chiesto, e_privata) -> bool:
     return bool(e_privata or privata(ricerca) or all(di_loro))
 
 
+# «Find me a cheap hotel in Rome from January 10»: con «me» sembrava un fatto suo, e ai motori arrivavano parole staccate, senza il mese (30/12/2026)
+_CERCAMI_FUORI = re.compile(r"(?i)^\W*(?:(?:please|can you|could you|por favor|bitte|s'il te pla[iî]t|puedes|peux-tu|kannst du|pode)\W+){0,2}(?:(?:find|look for|search for|recommend|suggest|show)(?: me| us)?(?: (?:an?|some|the))?|b[uú]sc(?:a(?:me|nos)?|o|amos)(?: (?:una?|unos|unas|el|la|los|las))?|"
+                            r"(?:encuentra|recomienda)(?:me|nos)?(?: (?:una?|unos|unas))?|(?:trouve|cherche|recommande)z?(?:-(?:moi|nous))?(?: (?:une?|des|le|la|les))?|(?:such(?:e|en)?|finde?|empfiehl)(?: mir| uns)?(?: (?:ein\w{0,2}|die|das|den))?|procur[ao](?= uma?\b) uma?) (?=\w)")
+
+
 def _da_sola(testo: str, adesso: datetime) -> Ricerca | None:
     piatto = _piatto(testo)
     if _fuori(testo, piatto) or _SUO_ORARIO.search(piatto) and _A_CHE_ORA_IO.search(piatto) and (_UN_ORA.search(piatto) or not _UN_GIORNO.search(piatto)) and tempo.fatti(testo, adesso):
@@ -505,6 +684,8 @@ def _da_sola(testo: str, adesso: datetime) -> Ricerca | None:
     if not (tipo or lo_chiede) or not (_si_capisce(piatto) or tipo and tipo.basta):
         return None
     cerca = _pulita(testo)
+    if tipo and tipo.nome == "in un'altra lingua" and len((senza := _CERCAMI_FUORI.sub("", cerca, count=1)).split()) >= 3:
+        cerca = senza
     if tipo and tipo.giorno:
         cerca = _con_le_date(cerca, adesso)
     if tipo and tipo.anno and not re.search(r"\b(?:19|20)\d\d\b", cerca):
@@ -677,6 +858,44 @@ def _ricerca_di_prima(history, adesso: datetime, passi: int) -> Ricerca | None:
     return None
 
 
+# «Consigliami un film da vedere stasera con mia moglie su Netflix», «dove mangio il pesce a Gallipoli con i miei genitori»: con chi ci va non serve a cercare, e fuori non esce (30/12/2026)
+_IN_COMPAGNIA = re.compile(r"(?i)[,\s]+(?:con|insieme a|assieme a|insieme con)\s+(?:(?:la|il|i|le|gli)\s+)?(?:mi[oae]|miei|nostr\w)\s+(?:moglie|marito|mogli|fidanzat\w|ragazz\w|compagn\w|figli\w{0,2}|bambin\w|amic\w{1,3}|genitori|mamma|pap[aà]|madre|padre|famiglia|fratell\w|sorell\w|nonn\w|suocer\w|colleg\w{1,3}|nipot\w|cugin\w|zi[oaie])"
+                           r"(?:\s+(?-i:[A-ZÀ-Þ])[\w'’-]+)?(?:\s+(?:di|che ha|che hanno)\s+(?:\d{1,2}|due|tre|quattro|cinque|sei|sette|otto|nove|dieci)(?:(?:\s*,\s*|\s+e\s+)(?:\d{1,2}|due|tre|quattro|cinque|sei|sette|otto|nove|dieci)){0,4}\s+(?:ann[oi]|mes[ei]))?"
+                           # «con mia moglie incinta», «con mio figlio autistico», «con mio padre in carrozzina», «con mio cugino che ha il cancro»: com'e' quella persona se ne va con lei
+                           r"(?:\s+(?!(?:a|ad|al|allo|alla|ai|agli|alle|in|nel|nella|nei|di|del|della|da|dal|dalla|per|su|sul|sulla|tra|fra|e|ed|o|ma|che|cosa|chi|con|senza|sotto|sopra|entro|massimo|vicino|verso|oggi|stasera|domani|dopodomani|stanotte|adesso|ora|poi|anche|prima|dopo|quando|quanto|"
+                           r"quanti|quale|quali|dove|come|mi|ci|ti|si|vorrei|vogli\w+|luned[iì]|marted[iì]|mercoled[iì]|gioved[iì]|venerd[iì]|sabato|domenica|quest\w|prossim\w|il|lo|la|i|gli|le|un|uno|una)(?![\w'’]))(?-i:[a-zà-ù])[\w'’-]+){0,3}"
+                           r"(?:\s+(?:in\s+(?:carrozzin\w|carrozzella|sedia\s+a\s+rotelle|gravidanza|dialisi|cura|terapia|coma|depressione|chemio\w*|comunit[aà])|sulla\s+sedia\s+a\s+rotelle|(?:col|con\s+(?:il|la|l['’]|le|i|un|una))\s*(?!mi)[^\W\d_]{3,}))?"
+                           r"(?:\s*,?\s+che\s+(?:non\s+)?(?:ha|hanno|[eèé]|e['’]|sono|sta|stanno|soffre|soffrono|prende|prendono|deve|devono|fa|fanno|usa|si|cammina\w*|vive|vivono|beve|fuma|aspetta|porta)(?![\w'’])[^,;.?!]{0,80}?(?=\s+(?:a|ad|in|al)\s+(?-i:[A-ZÀ-Þ])|[,;.?!]|$))?(?![\w'’])")
+_CI_VADO = re.compile(r"(?i)[,;.?]\s*(?:(?:e|che|perch[eé]|cos[iì])\s+)?(?:(?:vorre\w+|vogli\w+|dev[oe]|dobbiamo|pens\w+ di)\s+(?:andarci|portarl[oaie]|andare|uscire)|ci\s+(?:vad[oa]|andiamo|andr\w+|vorre\w+|port\w+)|(?:vad[oa]|andiamo|esc[oe]|usciamo)(?:\s+(?:l[iì]|l[aà]|fuori))?)[^,;.?]{0,30}[.!?]?\s*$")
+_SI_FA_IN_COMPAGNIA = frozenset(("in tv", "locali", "eventi", "viaggi", "prezzi"))
+
+
+def _senza_compagnia(domanda: str) -> str:
+    """La domanda senza le persone con cui ci va, se quello che resta e' una cosa che sta sul web."""
+    if len(domanda) > LUNGA or (sola := _IN_COMPAGNIA.sub("", domanda)) == domanda:
+        return domanda
+    if (corta := _CI_VADO.sub("", sola)) != sola and _tipo(corta, _piatto(corta)):   # «che concerti ci sono a Lecce, vorrei andarci con mia figlia»
+        sola = corta
+    tipo = _tipo(sola, piatto := _piatto(sola))
+    return sola if tipo and tipo.nome in _SI_FA_IN_COMPAGNIA and not _fuori(sola, piatto) else domanda
+
+
+_COMINCIA_CERCANDO = re.compile(r"(?i)^\W*(?:(?:ciao|jack|senti|scusa|ehi|per favore)\W+){0,3}(?:mi\s+)?(?:cerca|trova|guarda|controlla|vedi|dimmi)(?:mi|ci)?\b")
+_E_POI_SCRIVI = re.compile(r"(?i)[,;]?\s+(?:e\s+poi|poi|e)\s+(?:anche\s+)?(?:scriv(?:i|imi|ici|ere|iamo)|prepara(?:mi|ci)?|fammi|crea(?:mi)?|genera(?:mi)?)\s+(?:una?|il|la|un['’])\s+(?:bozza\s+(?:di\s+)?)?(?:mail|e-?mail|messaggi\w|lettera|testo|pec|sms|invit\w)\b.*$", re.S)
+_APERTO_ADESSO = re.compile(r"\b(?:apert[oaie]|adesso|ora|subito|stanotte|stasera|di notte|notturn\w|urgen\w+|di turno|reperibil\w+|h ?24|24 ore)\b")
+
+
+def _un_posto_adesso(domanda: str, adesso: datetime) -> Ricerca | None:
+    """«Il mio cane ha mangiato della cioccolata, c'è un veterinario aperto adesso a Lecce?», «mio figlio ha la febbre alta, c'è una guardia medica a Brindisi?»: quello che racconta resta qui, e il posto aperto si cerca (30/12/2026: gli diceva di cercarselo)."""
+    from . import solo_la_cosa   # qui: come in cosa_cercare
+    d = solo_la_cosa.divisa(domanda)
+    if not d.racconto or not d.basta or len(domanda) > LUNGA:
+        return None
+    piatto = _piatto(d.intera)
+    tipo = _tipo(d.intera, piatto)
+    return _da_sola(d.intera, adesso) if tipo and tipo.nome == "locali" and _APERTO_ADESSO.search(piatto) else None
+
+
 def cosa_cercare(domanda, history=(), adesso: datetime | None = None, passi: int = 4) -> Ricerca | None:
     """Cosa cercare prima di rispondere, o None se decide l'AI. adesso: l'ora di chi scrive («domani» diventa una data)."""
     if not isinstance(domanda, str) or not domanda.strip() or len(domanda) <= LUNGA and _segue_una_sua(_piatto(domanda), history):
@@ -684,7 +903,9 @@ def cosa_cercare(domanda, history=(), adesso: datetime | None = None, passi: int
     if len(domanda) > 20 * LUNGA or solo_colonne(domanda):   # un testo incollato: decide l'AI (vedi _fuori), senza nemmeno leggerlo tutto
         return None
     from . import solo_la_cosa   # qui: si appoggia a conoscenti, come questo
-    domanda = solo_la_cosa.quello_che_cerca(con_la_virgola(domanda))   # «cerca le spiagge più belle del Salento e salvami un file»: si cercano le spiagge
+    if _COMINCIA_CERCANDO.match(domanda) and len((corta := _E_POI_SCRIVI.sub("", domanda)).split()) > 3:   # «cerca telefono e orari della questura di Lecce e scrivimi una mail per chiedere…»: si cercano telefono e orari
+        domanda = corta
+    domanda = _senza_compagnia(solo_la_cosa.quello_che_cerca(con_la_virgola(domanda)))   # «cerca le spiagge più belle del Salento e salvami un file»: si cercano le spiagge
     if solo_la_cosa.delle_sue_cose(domanda) and not lo_chiede_lui(domanda):   # «cerca nel file contratto.docx quando scade»: il nome del suo file non esce, e sul web non c'e' (30/12/2026)
         return None
     from . import cerca_bene   # come sopra
@@ -693,7 +914,7 @@ def cosa_cercare(domanda, history=(), adesso: datetime | None = None, passi: int
     domanda, adesso = solo_la_cosa.col_suo_nome(domanda), adesso or datetime.now()   # «la lavatrice non va più, trovamene una» cerca una lavatrice
     if (intera := con_quello_di_prima(domanda, history)) != domanda and (trovata := _da_sola(intera, adesso)):   # «sono a Otranto», e poi «a che ora chiude il castello?»
         return trovata
-    trovata = _da_sola(domanda, adesso)
+    trovata = _da_sola(domanda, adesso) or _un_posto_adesso(domanda, adesso)
     if trovata:
         return trovata
     # «E la domenica?», «e quanto costa il biglietto?»: vale quello di cui si parlava, se era una domanda da cercare.
@@ -810,6 +1031,11 @@ _COLONNA = (r"(?:(?:il|lo|la|i|gli|le|un|una) |l')?(?:nom[ei]|cognom[ei]|ditt[ae
             r"(?: (?:(?:senza|con|piu) iva|iva (?:inclusa|esclusa)|unitari[oa]|total[ei]|nett[oi]|lord[oi]|in euro|di (?:scadenza|nascita|consegna|acquisto|inizio|fine|telefono|ordine)))?")
 _SOLO_COLONNE = re.compile(r"^(?:\w{1,12} ){0,3}(?:fammi|fai|crea\w{0,3}|prepara\w{0,3}|scrivi\w{0,3}|genera\w{0,3}|vorrei|voglio|serve) (?:un|una) (?:\w{1,12} )?(?:file|foglio|tabella|elenco|documento|modulo|scheda|registro|lista)(?: di)?(?: (?:excel|word|calcolo|google))?"
                            rf" (?:con|dove (?:scrivo|metto|segno)|per segnare)(?: le colonne| colonne| i campi)? {_COLONNA}(?:(?: e| ed)? {_COLONNA}){{1,12}}(?: per favore| grazie)?$")
+
+
+def cerca_e_scrive(domanda) -> bool:
+    """«Trova un ristorante a Monopoli e scrivi un messaggio per prenotare»: due cose, e la prima va cercata."""
+    return isinstance(domanda, str) and len(domanda) <= 600 and bool(_COMINCIA_CERCANDO.match(domanda)) and len((corta := _E_POI_SCRIVI.sub("", domanda)).split()) > 3 and corta != domanda
 
 
 def solo_colonne(domanda) -> bool:

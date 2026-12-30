@@ -449,6 +449,18 @@ def _che_codice(r: str) -> int:
     return 1 if _RE_SUL_PROGRAMMA.search(senza) else 0
 
 
+# «Agriturismo con piscina vicino Siena per due notti quanto viene»: e' un prezzo da trovare. Per un conto usciva «54 × 2 = 108 €», senza il nome di un posto (30/12/2026).
+_RE_PREZZO_DI_UN_POSTO = re.compile(
+    r"^(?!.*\d ?(?:€|euro\b))(?!.*\b(?:a testa|divid\w*|divis[oi]|moltiplic\w*|\d+ (?:per|x) \d+)\b)(?=.*\b(?:agriturism\w|hotel|alberg\w{1,3}|b&b|ostell\w|campegg\w{1,2}|villagg\w{1,2}|resort|ristorant\w|trattori\w|pizzeri\w|osteri\w|terme|spa|stabiliment\w|piscin\w|palestr\w|"
+    r"dentist\w|notai\w|avvocat\w|commercialist\w|idraulic\w|elettricist\w|meccanic\w|gommist\w|parrucchier\w|barbier\w|estetist\w|fabbr\w|caldai\w|tagliando|revisione|trasloc\w{1,4}|imbianchin\w)\b)(?=.*\b(?:a|ad|in|vicino|zona|da) \w{3,}).*\bquanto (?:mi |ci |si )?(?:vien\w|vengono|verrebbe|prend\w{1,3}|vogliono|chied\w{1,3})\b")
+
+
+# «Biglietti acquario di Genova famiglia due adulti e due bambini» → una lettera da spedire. Quelli d'ingresso si comprano, quelli d'auguri si scrivono (30/12/2026).
+_RE_BIGLIETTI_DA_COMPRARE = re.compile(
+    r"^(?!.*\b(?:scriv|prepar|compon|crea|invent|fammi)\w*).*\bbigliett[oi] (?!(?:d'|di |per )(?:auguri|invito|natale|ringraziament\w+|compleanno|ricordo|scuse|condoglianz\w+|nozze)|da (?:mettere|attaccare|lasciare|scrivere|dare))(?:(?!(?:mamma|papa|nonn\w|zi[oa]|maestr\w|amic\w|colleg\w|client\w|sposi|marito|moglie|figli\w|bambin\w)\b)[\w']{1,16} ){0,4}?"
+    r"(?:[a-z]{1,5}')?(?:acquari|zoo|muse|parc|gardaland|mirabilandia|colosse|uffizi|vatican|teatr|cinema|stadi|concert|partit|mostr|terme|funivi|traghett|tren|aere|autobus|pullman|bus\b|metro|castell|galleri|duomo|scavi|pompei|bioparco|planetari|circo|musical|lotteria|fiera|salone)")
+
+
 def _non_puo_essere(r: str, grezzo: bool, numeri_prima: bool) -> set[str]:
     """I campi che una parola sola farebbe scegliere per sbaglio: il codice che non e' un programma, il conto senza numeri."""
     fuori = set()
@@ -458,6 +470,10 @@ def _non_puo_essere(r: str, grezzo: bool, numeri_prima: bool) -> set[str]:
             fuori.add(CODICE)
     if "swift" in r and _RE_SOLDI_ALLA_BANCA.search(r) and not _RE_SWIFT_LINGUAGGIO.search(r):
         fuori.add(CODICE)
+    if _RE_PREZZO_DI_UN_POSTO.search(r):
+        fuori.add(CONTI)
+    if _RE_BIGLIETTI_DA_COMPRARE.search(r):
+        fuori.add(TESTO)
     if not numeri_prima and not _RE_INDOVINELLO.search(r) and not _RE_COL_CALENDARIO.search(r):
         numeri = cifre(r)
         if not _RE_NUMERO.search(numeri) or _RE_QUANTO_TEMPO.search(r) and len(_RE_NUMERO.findall(_RE_ETA_E_DATE.sub(" ", numeri))) < 2:

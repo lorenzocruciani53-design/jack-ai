@@ -84,7 +84,7 @@ for t, cosa, pezzo in (
 ver(C.capisci("ho mangiato in un ristorante buonissimo a Lecce, trovamene uno simile a Bologna", OGGI).dove == "Bologna", "e il posto e' quello dove lo vuole, non quello di prima")
 for t in ("ho perso il gatto, trovamelo", "ho salvato il curriculum, trovamelo", "trovamene uno sotto i 50 euro", "trovamelo", "ho comprato una giacca, trovami dei pantaloni sotto i 60 euro", "la macchina non parte, trovami un meccanico a Lecce", "cerca il mio curriculum", ""):
     ver(S.col_suo_nome(t) == t, f"qui non cambia niente: «{t}»", S.col_suo_nome(t))
-for t, cerca in (("ho rotto il frullatore, trovamene uno sotto i 50 euro", "frullatore sotto i 50 euro"), ("la lavatrice non va più, trovamene una sotto i 400 euro", "lavatrice sotto i 400 euro"), ("ho finito il libro di Harry Potter, trovamene uno simile", "libro di Harry Potter"), ("vorrei un cane, trovamene uno in adozione a Bologna", "cane in adozione a Bologna")):
+for t, cerca in (("ho rotto il frullatore, trovamene uno sotto i 50 euro", "frullatore sotto i 50 euro"), ("la lavatrice non va più, trovamene una sotto i 400 euro", "lavatrice sotto i 400 euro"), ("ho finito il libro di Harry Potter, trovamene uno simile", "libro simile a Harry Potter"), ("vorrei un cane, trovamene uno in adozione a Bologna", "cane in adozione a Bologna")):
     ver(A._in_altri_modi(t, OGGI)[0] == cerca and L.parole_da_cercare(t).endswith(cerca), f"cosa va a cercare: {cerca}", (A._in_altri_modi(t, OGGI), L.parole_da_cercare(t)))
 r = D.ricerca_di_riserva("la lavatrice non va più, trovamene una sotto i 400 euro")
 ver(r and r.testo.endswith("lavatrice sotto i 400 euro"), "e quando l'AI non lo sa", r)

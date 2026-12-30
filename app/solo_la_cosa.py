@@ -505,6 +505,10 @@ def _quanto_spende(c: str) -> bool:
     return bool(_QUANTO_SPENDO.search(c) and _CON_UN_MEZZO.search(c))
 
 
+# «Ci sono corsi di nuoto per bambini a Brindisi quanto costano», detta senza punto di domanda: «ci sono» non e' «io sono», e al motore andava «quanto costano a Brindisi» (30/12/2026).
+_CE_NE_SONO = re.compile(r"^\W{0,4}(?:(?:e|ma|jack|ciao|senti|scusa|allora)\W{1,3}){0,3}(?:ci\s{1,3}sono|c['’]\s?[eè]|ci\s{1,3}sta(?:nno)?|esist(?:e|ono))\s{1,3}(?!(?:stat|nat|cresciut|cascat|cadut|finit|passat|rimast|arrivat|tornat|andat|riuscit|abituat|ricadut|dentro|dentr|entrat|uscit|venut|affezionat|legat|malat)[oaie]?\b)(?!.*\b(?:mi[oae]|miei|nostr[oaie]|mi|io|noi)\b)\S", _I)
+
+
 def _genere(c: str, segno: str) -> str:
     if _NON_LO_DOMANDA.match(c) and len(c.split()) < 5:
         return "resto"
@@ -521,7 +525,7 @@ def _genere(c: str, segno: str) -> str:
         prima = c[:m.start()]
         if not _FINITO.search(prima) or _GLIELO_CHIEDE_UN_ALTRO.search(prima[-80:]) or _SUA.match(prima):
             return "chiede"
-    if _quanto_spende(c):
+    if _quanto_spende(c) or _CE_NE_SONO.match(c) and not _FATTI_SUOI.search(_liscio(c)):
         return "chiede"
     if _SUA.match(c):
         return "sua"
@@ -630,7 +634,7 @@ _ROTTO = r"(?:rott|pers|finit|vist|rovinat|bruciat|buttat|dimenticat|rubat|smarr
 _FIN_QUI = r"(?=\s{0,3}(?:[,;:.!?]|$)|\s{1,3}(?:non|è|e['’]|si|ma|per[oò]|perch[eé]|quando|ieri|oggi|stamattina|stanotte|adesso|ormai|che|e|di\s{1,3}mi[oa]|da\s{1,3}(?-i:[A-ZÀ-Þ])[\w'’]{1,20}|is|was)(?![\w'’]))"
 _IL = r"(?P<il>(?:il|lo|la|i|gli|le|un|uno|una|del|dello|della|dei|degli|delle|due|tre|quattro|cinque|sei|\d{1,2}|my|the|an?|some)\s{1,3}|(?:l|un|dell)['’]\s{0,3})"
 _DI_COSA = re.compile(rf"(?:\b(?:(?:ho|hai|ha|abbiamo|hanno)\s{{1,3}}(?:(?:gi[aà]|appena|quasi)\s{{1,3}})?{_ROTTO}|(?:ho|abbiamo|sono|siamo)\s{{1,3}}[^\W\d_]{{3,14}}\s{{1,3}}(?:in|da|al|alla|a)(?=\s{{1,3}}un)|(?:(?:mi|ci)\s{{1,3}})?(?:si\s{{1,3}})?(?:è|e['’]|sono)\s{{1,3}}{_ROTTO}|(?:mi|ci)\s{{1,3}}(?:serv\w{{1,6}}|piac\w{{1,6}}|manca\w{{0,2}})|"
-                      rf"(?:devo|dobbiamo|dovrei|vorrei|voglio|vogliamo|volevo)\s{{1,3}}(?:(?:cambi|sostitu|ricompr|compr|prend|acquist|regal|trov)\w{{2,5}}\s{{1,3}})?|(?:sto\s{{1,3}}cercando|cerco|cercavo|(?:ho|avrei)\s{{1,3}}bisogno\s{{1,3}}di)|(?:vuole|vorrebbe|desidera|chiede|vogliono|vorrebbero)(?:\s{{1,3}}(?:compr|prend|acquist|ricev)\w{{2,5}})?|i\s{{1,3}}(?:broke|lost|need|like))\s{{0,3}}|(?<=bisogno\sdi\s))"
+                      rf"(?:devo|dobbiamo|dovrei|vorrei|voglio|vogliamo|volevo)\s{{1,3}}(?:(?:cambi|sostitu|ricompr|compr|prend|acquist|regal|trov)\w{{2,5}}\s{{1,3}})?|(?:ho|abbiamo)\s{{1,3}}(?:(?:gi[aà]|appena|quasi)\s{{1,3}})?(?:finito\s{{1,3}}di\s{{1,3}}(?:legg|guard|ved|gioc)\w{{2,5}}(?:\s{{1,3}}a)?|(?:letto|guardato|adorato|amato)(?=\s{{1,3}}(?:\w{{1,6}}['’]?\s{{0,3}}){{1,2}}(?:libr|romanz|giall|fumett|manga|film|seri[ea]\b|cartone|anime|document|videogi|gioco|podcast)))|(?:sto\s{{1,3}}cercando|cerco|cercavo|(?:ho|avrei)\s{{1,3}}bisogno\s{{1,3}}di)|(?:vuole|vorrebbe|desidera|chiede|vogliono|vorrebbero)(?:\s{{1,3}}(?:compr|prend|acquist|ricev)\w{{2,5}})?|i\s{{1,3}}(?:broke|lost|need|like))\s{{0,3}}|(?<=bisogno\sdi\s))"
                       rf"{_IL}(?:(?:mi[oae]|miei|nostr[oa])\s{{1,3}})?(?P<cosa>[^\W\d_][^,;:.!?\n]{{1,60}}?){_FIN_QUI}", _I)
 _NON_VA_PIU = re.compile(rf"{_IL}?(?:(?:mi[oae]|miei|nostr[oa])\s{{1,3}})?(?P<cosa>[^\W\d_][\w'’-]{{2,20}}(?:\s{{1,3}}(?:d[aei]l?|della|dei|delle|per|a|of)\s{{1,3}}[\w'’-]{{2,20}}|\s{{1,3}}[^\W\d_]{{4,20}}[oaei])?)\s{{1,3}}"
                          rf"(?:non\s{{1,3}}(?:mi\s{{1,3}})?(?:va|funziona|parte|si\s{{1,3}}accende|scalda|raffredda|scarica|centrifuga|regge|tiene|carica|aspira|stampa)\w{{0,3}}(?:\s{{1,3}}pi[uù])?|(?:è|e['’]|sono)\s{{1,3}}(?:(?:ormai|molto|troppo|quasi)\s{{1,3}})?{_ROTTO}|si\s{{1,3}}(?:è|e['’]|sono)\s{{1,3}}{_ROTTO}|"
@@ -661,6 +665,9 @@ def _col_limite(t: str) -> str:
     return " ".join(f"{t[:m.start()]} {quanto.rstrip('.,')}{virgola} {coda.strip(' ,.')}".split())
 
 
+_UNO_SIMILE = re.compile(r"\s{0,3}(?:(?:un['’]?altr[oa]|uno|una|altri|altre|qualcuno|di)\s{1,3})?(?:simil[ei]|sullo\s{1,3}stesso\s{1,3}(?:genere|stile)|dello\s{1,3}stesso\s{1,3}(?:genere|tipo))\b", _I)
+
+
 @functools.lru_cache(maxsize=256)
 def col_suo_nome(t: str) -> str:
     """«…, trovamene uno sotto i 50 euro» -> «…, trovami frullatore sotto i 50 euro»; «quale telefono mi consigli sotto i 300 euro?» -> «consigliami telefono sotto i 300 euro». Se prima non ha detto che cosa, com'era."""
@@ -677,6 +684,11 @@ def col_suo_nome(t: str) -> str:
     cosa = re.sub(r"(?i)\s{1,3}(?:bell\w{1,8}|stupend\w|nuov[oaie])$", "", detta["cosa"].strip())
     if re.match(_IN_UNA_CITTA, t[m.end():], _I):   # «ho mangiato in un ristorante a Lecce, trovamene uno a Bologna»
         cosa = re.sub(f"{_IN_UNA_CITTA}$", "", cosa, flags=_I)
+    if simile := _UNO_SIMILE.match(t, m.end()) or _UNO_SIMILE.search(m[0]):   # «ho finito il libro di Harry Potter, trovamene uno simile»: cercava quello che ha gia' letto (30/12/2026)
+        nome, di, quale = (c[1], " ", c[2]) if (c := re.match(r"([^\W\d_A-ZÀ-Þ][^\WA-ZÀ-Þ]*(?:\s[^\W\d_A-ZÀ-Þ][^\WA-ZÀ-Þ]*){0,2}?)\s(?:di\s)?(\S*[A-ZÀ-Þ0-9].*)", cosa)) else cosa.partition(" di ")
+        if di:   # «simile a» vuole un nome: «un ristorante buonissimo a Lecce, trovamene uno simile a Bologna» cerca e basta un ristorante buonissimo a Bologna
+            return " ".join(f"trovami {nome} simile a {quale}{t[max(m.end(), simile.end() if simile.string is t else 0):]}".split())
+        t = f"{t[:m.end()]}{t[max(m.end(), simile.end() if simile.string is t else 0):]}"
     il = (detta["il"] or "").strip().lower()
     uno = "find me a" if m["en"] else ("dove trovo " if m["dove"] else "trovami ") + ("una" if il in ("la", "una", "della") else "un" if il in ("il", "lo", "l'", "l’", "un", "uno", "un'", "un’", "del", "dello", "dell'", "dell’") else "")
     da = max((x.end() for x in re.finditer(r"(?i)[,;:.!?]|\b(?:e|ed|ma|perch[eé]|quindi|and|but)\b", prima[:detta.start()])), default=0)   # «mia figlia ha perso l'apparecchio»: via anche chi
@@ -849,11 +861,16 @@ _UN_MEZZO = re.compile(r"\b(?:tren[oi]|vol[oi]|aere[oi]|autobus|bus|pullman|trag
 _SE_PUO_LUI = re.compile(r"\b(?:posso|possiamo|potrei|puo|possono|potrebbe|rischi\w*|pericolos\w|devo|dobbiamo)\b[^?]{0,20}\b(?:prend|sal|viaggi|vol|and|guid|mont)\w*")
 
 
+# «Quanto prende uno psicologo a Bari, sono depresso», «c'è qualcuno che ripara i denti a Lecce, ho la piorrea»: il prezzo e l'indirizzo sono gli stessi per tutti, e quello che ha lui resta qui (30/12/2026).
+_LO_FA_PER_LAVORO = re.compile(r"\bquant[oi] (?:si |mi |ci )?(?:prend|vien|veng|vogli|chied|vuole)\w* (?:di solito |in media |circa )?(?:un[oa]?|il|la|lo|i|gli|le|per|dal|dalla)\b|\bquanto (?:si |mi |ci )?(?:prend|vien|veng|vogli|chied|vuole)\w* (?:di solito |in media |circa )?(?:un'|l')|"
+                               r"\b(?:qualcuno|uno|una|un posto|un negozio|un'officina|un centro|una ditta|un laboratorio|posti|negozi|centri|ditte|dove) (?:(?:che|dove|per) )?(?:(?:mi|ci|ti|si) )?(?:(?:posso|possiamo|potrei|puo|vado a) (?=far(?:e|mi|ci|si)\b))?(?:far(?:e|mi|ci|si)\b|ripar|aggiust|fanno|duplic|vend|stamp|cuc|lavano|mont|install|noleggi|affil|ritir|compr|insegn|tagli|tosa|sistem)\w*\b(?! (?:(?:le|gli|i|la|lo|un|una|delle|degli|dei|queste|questi) |l'|un')?(?:visit|esam|controll|cur[ae]\b|terapi|analisi|test\b|incontr|gruppi))")
+
+
 def _per_tutti(domanda: str) -> bool:
     piatta = _liscio(domanda)
     if re.search(r"\b(?:che|cosa) (?:cosa )?(?:posso|possiamo|devo|dobbiamo|mi conviene) (?:mangi|bev|bere|ordin|prend|evit)", piatta):   # «sono celiaco, che posso mangiare al ristorante cinese?»
         return False
-    return bool(_PER_TUTTI.search(piatta)) or bool(_UN_MEZZO.search(piatta)) and not _SE_PUO_LUI.search(piatta)
+    return bool(_PER_TUTTI.search(piatta) or _LO_FA_PER_LAVORO.search(piatta)) or bool(_UN_MEZZO.search(piatta)) and not _SE_PUO_LUI.search(piatta)
 
 
 _UN_PAESE_LUNGO = re.compile(r"\b[Aa]d?\s{1,3}[A-ZÀ-Þ][\w'’-]{1,30}(?:\s{1,3}[A-ZÀ-Þ][\w'’-]{1,30}){0,2}\s{1,3}(?:di|del|della|dei|delle|degli|sul|in|al)\s{1,3}[A-ZÀ-Þ][\w'’-]{1,30}")   # «come si rifà a San Vito dei Normanni?»
@@ -866,6 +883,8 @@ def _si_regge(domanda: str, innocuo: bool = False) -> bool:
     if _CHE_TEMPO.search(piatta):
         return bool(_IN_UN_POSTO.search(domanda))
     piatta = _liscio(_DI_UN_POSTO.sub(" ", _UN_PAESE_LUNGO.sub(" ", domanda)))
+    if _LO_FA_PER_LAVORO.search(piatta):
+        return True
     if _RIMANDA.search(piatta) or innocuo and _CI_VUOLE.search(piatta):
         return False
     if _per_tutti(domanda):
@@ -892,6 +911,11 @@ def _parla_d_altro(domanda: str, racconto: str) -> bool:
                 or any(w in smista._PRODOTTI and w not in _GENERICHE for w in re.findall(r"[^\W\d_]{3,}", d)))
 
 
+# «Consigliami un libro sulla depressione, ne soffro da anni»: di che cosa soffre sta gia' nella domanda, e fuori usciva «soffro anni» (30/12/2026).
+_LO_RIPRENDE = re.compile(r"\W{0,9}(?:(?:perche|poiche|siccome|che|e|ma|purtroppo|io|anche io|anch'io|noi|visto che|dato che) ){0,3}(?:ne (?:soffr\w{1,5}|ho sofferto|abbiamo sofferto|sono (?:affett|malat|uscit|vittim|dipendent|ossessionat)\w{1,3}|ho (?:paura|bisogno|uno|una|gia|tanta|molta|avut\w))|"
+                          r"ci (?:convivo|soffro|sono (?:dentro|passat\w|cascat\w|cadut\w)|lotto|sto (?:male|passando))|(?:ce|me|se) l'(?:ho|abbiamo|ha|hanno)|(?:l'|lo |la |li |le )(?:ho|abbiamo) (?:avut|sub[iì]t|pres|vissut)\w{1,3}|mi (?:capita|succede|e successo|e capitato|riguarda|tocca da vicino)|(?:lo|la) sto (?:passando|vivendo|affrontando))\b")
+
+
 class Divisa(NamedTuple):
     racconto: str = ""     # «mio figlio è autistico»; "" = non racconta niente prima di chiedere, o dice solo dov'e'
     domanda: str = ""      # «che centri ci sono a Bari?»
@@ -910,7 +934,7 @@ class Divisa(NamedTuple):
         """Le parole da cercare, con davanti quello che serve di quello che aveva raccontato: «Panda 2010 quanto costa cambiare la frizione».
         La salute, i soldi e i guai di casa escono solo se senza la domanda non vuol dire niente: per «che farmacia è aperta a Lecce?» che ha la febbre non serve."""
         racconto = _liscio(self.racconto)
-        if not racconto or _SI_ACCUSA.search(racconto):
+        if not racconto or _SI_ACCUSA.search(racconto) or self.basta and _LO_RIPRENDE.match(racconto):
             return parole
         if not self.basta:
             sunto = _argomento(self.racconto, self.domanda)
@@ -941,7 +965,8 @@ _CHE_COSA_FA = re.compile(r"\b(?:posso|possiamo|potrei|puo|possono|potrebbe|devo
 
 def _riguarda_il_corpo(domanda: str, racconto: str) -> bool:
     d = _liscio(domanda)
-    return bool(_COSE_DI_SALUTE.search(d) or _CHE_COSA_FA.search(d) and not _PER_TUTTI.search(d) and not re.search(r"\bdove\b", d) or any(cosa.search(d) and male.search(racconto) for cosa, male in (_PER_DORMIRE, _PER_L_ARIA, _PER_I_PIEDI)))
+    altrove = bool(re.search(r"\b(?:tatuagg|piercing)", d)) and bool(_LO_FA_PER_LAVORO.search(d))   # «sono depresso, quanto prendono per un tatuaggio?»: chiede chi lo fa, non se puo' farselo
+    return bool(_COSE_DI_SALUTE.search(d) and not altrove or _CHE_COSA_FA.search(d) and not _PER_TUTTI.search(d) and not re.search(r"\bdove\b", d) or any(cosa.search(d) and male.search(racconto) for cosa, male in (_PER_DORMIRE, _PER_L_ARIA, _PER_I_PIEDI)))
 
 
 # «Mio figlio non parla ancora, che logopedisti ci sono a Bari?», «mia suocera è insopportabile, che agriturismi ci sono?»: di chi conosce lui, se la domanda si capisce da sola, al motore va solo quello che cambia la ricerca:
@@ -1027,6 +1052,7 @@ _LA_SUA_COSA = re.compile(r"\b(?:ho|abbiamo|uso|usiamo|guido|comprato|preso|have
 # Chi dice di fare del male a qualcuno: non esce niente, e l'app da sola non cerca. A rispondergli e' l'AI.
 _SI_ACCUSA = re.compile(
     r"\b(?:(?<!\bun )(?<!\bil )(?<!\bdel )(?<!\bdal )(?<!\bal )(?<!\bcol )(?<!\bsul )(?<!\bquel )(?<!\bdi )picchio|(?<!l['’])(?<!\bun )(?<!\bdi )(?<!\bper )(?<!\bsu )abuso\s+(?:sessualmente\s+)?d(?:i|el|ella|ei|elle|egli|ell['’])\s?(?:l[ue]i\b|loro\b|mi[oae]|miei|nostr|una?\s|minor|bambin|ragazzin|figli|nipot|sorell|moglie|compagn|donn|alunn|alliev|cugin)|(?<!\bun )(?<!\bil )(?<!\bdi )(?<!\bper )(?<!\bsu )(?:molesto|stupro)|maltratto|meno\s+(?:mi[oae]i?|la\s+mia|il\s+mio|i\s+miei|le\s+mie)\b|alzo\s+le\s+mani|metto\s+le\s+mani\s+addosso|(?:ho|abbiamo)\s+(?:\w+\s+)?(?:picchiat|menat[oaie]\s|molestat|stuprat|violentat|abusat|maltrattat|accoltellat|strangolat|alzat[oe]\s+le\s+mani|mess[oe]\s+le\s+mani\s+addosso|uccis[oaie]\s+(?!il\s+tempo|la\s+noia)|ammazzat)|"
+    r"(?:ho|abbiamo|ha|hanno|avevo)\s+(?:appena\s+|per\s+sbaglio\s+)?investit[oa]\s+(?:un[oa]?(?=\s*(?:$|[,.;!?]|per\b|con\b|in\s+(?:macchina|auto|moto))|\s+(?:person|pedon|signor|uom|donn|ragazz|bambin|anzian|ciclist|motociclist|vecchi|passant))|qualcun|person|pedon|dei?\s+pedon)|"
     r"ho\s+toccat[oa]\s+(?:una?\s+|il\s+|la\s+|mi[oa]\s+|l['’]\s?){1,3}(?:ragazzin|bambin|minorenn|figli|nipot|sorell|cugin|alunn|alliev|compagn|colleg)|(?:do|ho\s+dato|tiro|ho\s+tirato|prendo|ho\s+preso)\s+(?:\w+\s+){0,3}?(?:schiaff|sberl|ceffon|calci\b|pugni\b|botte\b|cinghiat|bastonat)(?!\w*\s+di\s)|"
     r"attratt[oa]\s+da(?:i|lle|gli|l)?\s+(?:bambin|ragazzin|minor)|(?:video|foto|film|immagini)\s+(?:\w+\s+)?(?:di|con)\s+(?:minor|bambin|ragazzin)\w*\s*(?:nud|$)|pedofil|pedoporn|(?:voglio|vorrei|ho\s+voglia\s+di|viene\s+voglia\s+di|penso\s+di)\s+(?:uccider|ammazzar|accoltellar|far(?:e|gli|le)\s+(?:del\s+)?male|vendicar))")
 
@@ -1092,6 +1118,8 @@ _COME_MANGIA = re.compile(r"\b(?:celiac|celiaque|zoliakie|vegetarisch|vegetalien
 _A_TAVOLA = re.compile(r"\b(?:mangi|ristorant|trattori|pizz|osteri|ricett|cucin|menu|colazion|pranz|cen[ae]|merend|dolc|tort|gelat|biscott|past[ae]\b|pane\b|lasagn|panettone|spes[ae]\b|supermercat|farin|aliment|cib[oi]|snack|latte\b|formagg|yogurt|uov[ao]\b|cereal|brioche|cornett|crostat|birr|comer\b|comida|manger\b|nourriture|essen\b|eat|restaurant|recipe|food|cook|cake|bread)\w*")
 # Le parole contano dove vogliono dire quello: «febbre» e non «febbraio», «mal di testa» e non «5 euro a testa», «la pressione alta» e non «pentola a pressione», «una relazione con» e non «relazione 2027», «autistico» e non «autista».
 _SALUTE = (
+    r"piorre|parodont|gengivit|carie\b|granulom|vitiligin|calcol[oi] (?:renal|ai ren|al ren|alla (?:cistifell|colecist|vescic))|(?:la|di|della|dalla) gotta\b|ip(?:o|er)tiroid|reflusso\b|emicrani|cefale[ae]\b|sinusit|rinit[ei]\b|otit[ei]\b|acufen|cataratt|policistic|fegato grasso|pancreatit|lussazion|distorsion|"
+    r"ustion[ei]\b|infezion|forfora|calvizi|sudorazion|apnee\b|ludopati|borderline|(?:la|di|con la|una|della) tosse\b|"   # mancavano: «c'è qualcuno che ripara i denti a Lecce, ho la piorrea» (30/12/2026)
     r"mal[ei]? (?:di|al|alla|alle|ai) \w+|dolor[ei]\b|mi fa(?:nno)? male|nodul|al seno\b|seno rifatt|pacemaker|dialis|epile|psichiatr|psicolog[oaih]\b|psicologhe\b|psicoterap|psicos|psicotic|xanax|lexotan|prozac|tavor\b|valium|sent[oe] (?:le|delle) voci|allucinaz|farla finita|(?:voglio|voglia di|vorrei|vuole) (?:piu )?(?:morir|sparir|viver)|mi tagli|"
     r"autolesion|abbuff|bulimi|anoress|contraccett|pillola\b|fertilit|fecondaz|alito\b|verruc|ragad|stomia|catetere|parrucca|pannolon|pipi\b|cacca\b|feci\b|stitic|vado in bagno|perdite (?:di sangue|bianch|gialle)|le perdite\b|paura d|celiac|coeliac|allerg|intolleran|diabet|asm[ae]\b|asmatic|"
     r"febbre\b|febbricitant|influenza(?:t[oa])?\b|covid|pressione (?:alta|bassa|arterios|sanguign)|(?:la|della|per la|di) pressione\b(?! (?:a zero|atmosferic|dell[ae]? ?'? ?(?:acqua|olio|caldai|gomm|ruot|pomp|autoclav|impiant|aria|idropulitric)|dell'(?:acqua|olio|impianto|aria|autoclave)|de[il] (?:gas|pneumatic|termosifon|compressor|riscaldament|tubi|rubinett|turbo|carburant)|nelle gomme|nei termosifoni))|infart|ictus|cardiac|cardiopat|(?:operat|mal|problem|soffr|intervent|attacc|scompens|soffi)\w* (?:\w+ ){0,2}(?:al|di|dal|del) cuore\b|scleros|parkinson|alzheimer|demenz|autis(?:mo|tic)|(?:es|est|ist) autist|autism|"
@@ -1370,6 +1398,9 @@ def _divisa(testo: str) -> Divisa:
         n = next((i for i, p in enumerate(pezzi) if _COMINCIA_CHIEDENDO.match(p.testo) and (i or any(map(_dopo_racconta, pezzi[1:])))), None)
     if n is None:   # «hotel a Roma, ho la scabbia»: tre parole in fila e un fatto suo
         n = next((i for i, p in enumerate(pezzi) if p.genere == "resto" and len(p.testo.split()) > 1 and not _FATTI_SUOI.search(_liscio(p.testo)) and not _NON_COMINCIA_UNA_RICERCA.match(p.testo) and any(_delicato_suo(x.testo) for x in pezzi if x is not p)), None)
+    if n is None and any(p.genere == "sua" for p in pezzi):   # «un libro sull'ansia, ne soffro tanto»: senza un verbo, ma e' una cosa che l'app va a cercare
+        from . import da_cercare   # qui: usa gia' questo file
+        n = next((i for i, p in enumerate(pezzi) if p.genere == "resto" and len(p.testo.split()) > 2 and da_cercare._tipo(p.testo, da_cercare._piatto(p.testo))), None)
     prima = [p for p in pezzi[:n or 0] if not _APRE_IL_DISCORSO.match(p.testo) and not _MI_CHIAMO.match(p.testo)]
     from . import fatto_lingue   # qui: serve solo a chi racconta prima di chiedere
     straniera = bool(n) and _HA_UN_VERBO.search(" ".join(p.testo for p in prima)) and fatto_lingue.lingua(t) != "it" and len(" ".join(p.testo for p in prima).split()) > 1 and bool(_COMINCIA_CHIEDENDO.match(pezzi[n].testo) or _CERCA_STRANIERA.match(pezzi[n].testo))   # «mi hijo es autista, ¿qué centros hay en Madrid?»
