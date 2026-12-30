@@ -355,6 +355,7 @@ _RE_DA_SOLA = re.compile(r"(?m)(?:(?<=[.!?] )|^)Sono (?:subito )?disponibile\.[ 
 _RE_DISPONIBILE = re.compile(r"(?i)(?:(?<=[.!?\n] )|(?<=\n)|\A)(?:Sono |Mi rendo |Offro )(?:sempre |anche |da subito |fin da subito )?(?:(?:massima |piena |totale )?disponibil\w+|flessibil\w+)(?![^.!?\n]*\b(?:colloqui|incontr|parlar|chiari|ulterior|conoscer))[^.!?\n]*[.!?] ?")
 _RE_COLORE_DEL_BIDONE = re.compile(r"(?i)\b(bidon[ei]|cassonett[oi]|contenitor[ei]|sacc(?:o|hi|hetto|hetti)|mastell[oi])( (?:giall|bl[uù]|marron|verd|grig|bianc|ner[oi]|ross|azzurr)\w*)")
 _RE_FIRMA_DI_UN_ALTRO = re.compile(r"(?im)^\s*(?:L['’]Amministra(?:zione|tore|trice)|Il Condominio|La Direzione|Lo Staff|Il Titolare|La Segreteria)(?: condominiale)?\s*$\n?")
+_RE_ALLEGA_FOTO = re.compile(r"(?im)(?:(?<=[.!?\n] )|(?<=\n)|\A|^)(?:In allegato|Vi allego|Le allego|Ti allego|Allego|Si allega\w*|Trova\w* in allegato)[^.!?\n]{0,40}\b(?:foto\w*|immagin\w+)\b[^.!?\n]*[.!?]?[ \t]*")
 _RE_VENDE = re.compile(r"(?i)\b(?:vend\w+|affitt\w+|annuncio|subito|vinted|marketplace|regal\w+|usat[oa])\b")
 _RE_INVITA = re.compile(r"(?i)\b(?:contatt|scriv|chiam|messaggi|telefon|info|privat|interessat|grazie|vi aspett|vieni|venite|passa|provar|disponibil|vedere|visita)\w*")
 
@@ -364,6 +365,8 @@ def _senza_aggiunte_care(domanda: str, testo: str, altro: str) -> str:
     suo = _piana(f"{domanda}\n{altro}")
     if not re.search(r"\b(?:disponib|weekend|fine settimana|turn[oi]|orari|flessib|domenic|sabat)", suo) and re.search(r"\b(?:candidatur|lavor|assum|curriculum|colloquio|commess|stage)", suo):
         testo = _RE_DISPONIBILE.sub("", testo)
+    if not re.search(r"\b(?:foto\w*|immagin\w+|scatt\w+|video)\b", suo):   # «Allego foto scattata oggi»: non ce l'ha
+        testo = _RE_ALLEGA_FOTO.sub("", testo)
     testo = _RE_COLORE_DEL_BIDONE.sub(lambda m: m[0] if _piana(m[2]).strip()[:4] in suo else m[1], testo)
     testo = _RE_FIRMA_DI_UN_ALTRO.sub(lambda m: m[0] if re.search(r"\b(?:amministra|condominio|direzion|staff|titolar|segreteria|sono il|sono la|siamo)", suo) and _piana(m[0]).strip()[2:9] in suo else "", testo)
     if _RE_VENDE.search(suo[:300]) and not re.search(r"\b(?:cerc|lavor|assum|candidat)", suo[:300]):
