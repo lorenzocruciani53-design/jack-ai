@@ -34,6 +34,7 @@ from . import azioni_pc, citazioni, conoscenti, emergenze, formato, misura, pc_v
 _CHIEDE_CHIAMATA = re.compile(r"\b(?:chiamami|richiamami|svegliami|telefonami|fammi uno squillo)\b", re.IGNORECASE)
 from . import elimina_chat
 from . import negozi  # i prodotti da comprare: annunci veri col prezzo, accanto ai risultati della ricerca
+from . import senza_prove  # articoli di legge e telefoni scritti a memoria
 from . import altre_chat  # le altre chat dell'utente: a che punto sono, e scrivere a una da un'altra
 from . import cerca_nel_programma, righe_numerate
 from . import disegni_chat  # i disegni in Paint: la qualita' che vuole l'utente e la proposta di salvarli
@@ -3840,6 +3841,7 @@ async def chat_completion(
     history = compatta_storia(history)
     messages = [{"role": "system", "content": prompt_sistema + riassunto_chat}, *history,
                 {"role": "user", "content": user_message + certi + _DETTATO.get() if isinstance(user_message, str) else user_message}]
+    storte_nel_testo = storte   # anche quando la frase da dire l'ha gia' la lettera
     if normale and in_chat and not vicino:
         # La stessa forma con qualunque AI risponda (formato.STAMPI), anche quella a pagamento, se non l'ha gia' decisa lui. La nota invece arriva sempre.
         stampo = "" if formato.vuole_altra_forma(chiesto, campo) else formato.stampo(
@@ -3863,7 +3865,7 @@ async def chat_completion(
         "user_message": user_message, "username": username, "prefs": prefs,
         "conv_id": conv_id_corrente, "chi": chi,
         "quaderno": ragionamento.Quaderno(user_message), "profonda": profonda, "indipendente": indipendente, "prima_in_chat": prima_in_chat, "dal_manuale": dal_manuale, "vicino": vicino,
-        "campo": campo, "campo_sicuro": sicuro, "dillo": dillo, "preavviso": giusto, "storte": storte, "accanto": certi + ("\n---\n" + del_progetto["dai_file"][:12_000] if del_progetto.get("dai_file") else ""),
+        "campo": campo, "campo_sicuro": sicuro, "dillo": dillo, "preavviso": giusto, "storte": storte, "storte_nel_testo": storte_nel_testo, "accanto": certi + ("\n---\n" + del_progetto["dai_file"][:12_000] if del_progetto.get("dai_file") else ""),
         "progetto": progetto, "file_progetto": del_progetto.get("file") or [], "separato": bool(del_progetto.get("separato")), "sa_di_lui": sa_di_lui[:1500] if prefs["memoria"] else "", "con_allegati": domanda is not None or _ha_allegati(history, user_message),
         "conv_protetta": conv_protetta, "apre_chiuse": apre_chiuse, "privata": privata, "azienda": azienda, "comincia": time.time(), "nel_team": nel_team, **({"riservato": True} if nel_team.testo or carte else {}),
         "vocale": vocale,
@@ -9317,11 +9319,12 @@ def _chiudi(stato: dict, testo: str) -> dict:
     if not voce:
         content = pagamenti_detti.fuori_posto(stato.get("chiesto"), content)
         content = lettere.col_preavviso(lettere.con_la_frase(formato.rifinita(stato.get("chiesto"), content), stato.get("dillo") or ""), stato.get("preavviso") or "")
-        content = premesse.con_la_frase(content, stato.get("storte") or [], stato.get("campo") == campi.TESTO)
+        content = premesse.testo_giusto(premesse.con_la_frase(content, stato.get("storte") or [], stato.get("campo") == campi.TESTO), stato.get("storte_nel_testo") or [])
     if stato.get("normale") and not voce:
         # «= 26,7» quando fa 26,8, «venerdì 26» quando il 26 e' sabato: li rifa' un programma (23/12/2026). A voce sono gia' stati detti.
         if not (lingua_certa(str(stato.get("chiesto") or "")) or any((stato.get("prefs") or {}).get(k) not in (None, "", "it") for k in ("lingua", "lingua_app"))):
             content = bozze.regole(content)   # «i obiettivi», «dal inizio»: quelli sicuri, subito
+        content = senza_prove.pulita(content, "\n".join((vecchi, str(stato.get("accanto") or ""), str(stato.get("dal_manuale") or ""))), str(stato.get("chiesto") or ""))
         content = tempo.giorni_giusti(conti_giusti.arrotonda_bene(content, str(stato.get("chiesto") or "")), str(stato.get("chiesto") or ""),
                                       datetime.now(promemoria.fuso_da_preferenze(stato.get("prefs") or {})), vecchi)
     if content.strip() != (testo or "").strip() and not voce:

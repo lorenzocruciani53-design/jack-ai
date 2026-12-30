@@ -307,7 +307,7 @@ r._SCELTA.set(None)
 # ------------------------------------------------------------------ 4. la forma
 e = chiedi("mi conviene comprare o affittare casa se resto 4 anni?")
 mandato = visti[0][-1]["content"]
-ver("COME SCRIVERE LA RISPOSTA" in mandato and "## Quando cambia" in mandato and mandato.startswith("mi conviene comprare"), "accanto alla domanda parte la forma del campo", mandato[:200])
+ver("COME SCRIVERE LA RISPOSTA" in mandato and "Cambia se" in mandato and mandato.startswith("mi conviene comprare"), "accanto alla domanda parte la forma del campo", mandato[:200])
 ver("COME SCRIVERE LA RISPOSTA" not in str(visti[0][0]), "le istruzioni di sistema restano uguali")
 chiedi("mi conviene comprare o affittare casa? rispondi solo con una parola")
 ver("COME SCRIVERE LA RISPOSTA" not in str(visti[0]), "se l'utente vuole un'altra forma, comanda lui")

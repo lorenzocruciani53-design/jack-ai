@@ -23,6 +23,8 @@ class Premessa(NamedTuple):
     fatto: str = ""       # di un testo: che cosa ci abbiamo messo al posto di quello sbagliato
     togli: str = ""       # e se nel testo c'e' ancora quello sbagliato, si cambia
     metti: str = ""
+    via: re.Pattern | None = None   # le frasi del testo che chiedono lo stesso quello che non spetta
+    invece: str = ""      # e che cosa ci si scrive, una volta sola
 
 
 _ACCENTI = str.maketrans("àèéìòù’", "aeeiou'")
@@ -199,6 +201,9 @@ def _minuti(t: str) -> int:
     return ore * 60 + {" e mezza": 30, " e mezzo": 30, " e un quarto": 15, " e tre quarti": 45}.get(m["e"] or "", 0) + int(m["piu"] or 0)
 
 
+_CHIEDE_COMPENSAZIONE = re.compile(r"(?i)\bcompensazion\w+|\b261\b|\b(?:250|400|600) ?(?:€|euro)|(?:€|euro) ?(?:250|400|600)\b|\bindennizz\w+|\brisarciment\w+")
+
+
 def _diritti(t: str) -> list[Premessa]:
     """Il risarcimento dell'aereo sotto le 3 ore, la «multa sola» per la ZTL in giorni diversi (24/12/2026)."""
     if (re.search(r"\b(?:vol[oi]|aere[oi])\b", t) and re.search(r"\b(?:250|400|600)\b|\b(?:risarci\w+|compensazion\w+|indenniz\w+)", t) and not re.search(r"\b(?:cancellat\w+|coincidenz\w+|scal[oi]\b|overbooking|negat\w+ l'imbarco|treno|pullman)", t)
@@ -207,7 +212,8 @@ def _diritti(t: str) -> list[Premessa]:
         return [Premessa(f"Con {ore} di ritardo i 250, 400 o 600 euro non spettano: si parte da almeno 3 ore di ritardo all'arrivo."
                          + (" In aeroporto, però, dopo 2 ore di attesa la compagnia deve dare da mangiare e da bere (dopo 3 o 4 ore nei voli più lunghi)." if quanti >= 100 else ""),
                          "non chiedere i 250, 400 o 600 euro; se vuole scrivere lo stesso alla compagnia chiedi il rimborso di pasti e spese con le ricevute",
-                         re.compile(r"(?i)\b(?:non (?:ti |vi |le )?spett\w+|non (?:hai|avete|si ha) diritto|almeno (?:3|tre) ore|(?:3|tre) ore (?:o più|di ritardo)|più di (?:3|tre) ore|sotto le (?:3|tre) ore)"))]
+                         re.compile(r"(?i)\b(?:non (?:ti |vi |le )?spett\w+|non (?:hai|avete|si ha) diritto|almeno (?:3|tre) ore|(?:3|tre) ore (?:o più|di ritardo)|più di (?:3|tre) ore|sotto le (?:3|tre) ore)"),
+                         via=_CHIEDE_COMPENSAZIONE, invece="Chiedo una risposta scritta sulle cause del ritardo e il rimborso delle spese che posso documentare.")]
     if (re.search(r"\bztl\b|\bzona a traffico limitato\b|\bcorsia (?:dei bus|preferenziale)\b", t) and re.search(r"\buna (?:multa )?sola(?: multa)?\b|\bsolo una(?: multa)?\b|\buna multa unica\b|\bun'unica multa\b", t)
             and re.search(r"\bgiorni (?:diversi|different\w+|di fila|consecutiv\w+)\b|\bper (?:due|tre|quattro|cinque|sei|sette|\d+) giorni\b|\b(?:tutta la|in una) settimana\b|\bogni giorno\b|\btutti i giorni\b|\b(?:in )?(?:due|tre|quattro|cinque|sei|\d+) giorni\b", t)
             and not re.search(r"\b(?:nello )?stesso giorno\b", t)):
@@ -254,17 +260,47 @@ def accanto(premesse: list[Premessa], testo: bool) -> str:
             + (f" Poi scrivi lo stesso il testo chiesto, completo: {'; '.join(p.nel_testo for p in premesse)}.]" if testo else " Poi rispondi al resto.]"))
 
 
+def _senza_quella_richiesta(blocco: str, p: Premessa) -> str:
+    """Il testo dice «non spettano» in cima e poi li chiede: la frase che li chiede diventa quella giusta."""
+    messa, righe = False, []
+    for riga in blocco.split("\n"):
+        if not p.via.search(riga):
+            righe.append(riga)
+        elif re.match(r"(?i)\W*oggetto:", riga):
+            righe.append(re.sub(r"\s*[–—,-]\s*[^–—,-]*$", "", riga) if p.via.search(re.split(r"\s[–—-]\s|,", riga)[-1]) and len(re.split(r"\s[–—-]\s|,", riga)) > 1 else "Oggetto: Reclamo")
+        else:
+            frasi_sue = []
+            for f in re.split(r"(?<=[.!?])\s+", riga):
+                if not p.via.search(f):
+                    frasi_sue.append(f)
+                elif not messa:
+                    messa = True
+                    frasi_sue.append(p.invece)
+            if frasi_sue:
+                righe.append(" ".join(frasi_sue))
+    return "\n".join(righe)
+
+
+def testo_giusto(risposta: str, premesse: list[Premessa]) -> str:
+    """Nel testo pronto da copiare la data che esiste, e niente richiesta di quello che non spetta."""
+    blocco = re.search(r"```.*?```", risposta or "", flags=re.S)
+    if not blocco or not premesse:
+        return risposta
+    nuovo = blocco[0]
+    for p in premesse:
+        if p.togli:
+            nuovo = re.sub(rf"(?i)\b{re.escape(p.togli)}\b", lambda m, p=p: p.metti[0].upper() + p.metti[1:] if m[0][0].isupper() else p.metti, nuovo)
+        if p.via and p.via.search(nuovo):
+            nuovo = _senza_quella_richiesta(nuovo, p)
+    return risposta[:blocco.start()] + nuovo + risposta[blocco.end():]
+
+
 def con_la_frase(risposta: str, premesse: list[Premessa], testo: bool) -> str:
     """La risposta con in cima quello che l'AI si e' dimenticata di dire, e nel testo la data giusta."""
     if not premesse or not (risposta or "").strip():
         return risposta
     blocco = re.search(r"```.*?```", risposta, flags=re.S)
-    if blocco:
-        nuovo = blocco[0]
-        for p in premesse:
-            if p.togli:
-                nuovo = re.sub(rf"(?i)\b{re.escape(p.togli)}\b", lambda m, p=p: p.metti[0].upper() + p.metti[1:] if m[0][0].isupper() else p.metti, nuovo)
-        risposta = risposta[:blocco.start()] + nuovo + risposta[blocco.end():]
+    risposta = testo_giusto(risposta, premesse)
     fuori = re.sub(r"```.*?```", " ", risposta, flags=re.S)
     mancano = [_frase(p, testo and bool(blocco)) for p in premesse if not p.detto.search(fuori)]
     return " ".join(mancano) + "\n\n" + risposta.lstrip() if mancano else risposta
