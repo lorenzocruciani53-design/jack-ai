@@ -168,13 +168,8 @@ def api_scheda(request: Request, conv_id: str, lingua: str = "it", vivo: bool = 
     dal = _IN_CORSO.get(user, {}).get(conv_id)
     if vivo:  # la scheda aperta lo chiede di continuo: solo memoria. Quello che c'e' li' e' gia' di questo utente
         adesso = scheda_chat.vivo(user, conv_id, dal)
-        if adesso:
-            # C'e' qualcosa da mostrare (caso raro): qui, e solo qui, si conferma che la chat e' davvero sua, con una
-            # lettura del database. Sui battiti a vuoto (quasi tutti) non si tocca il database: la scheda resta fluida.
-            if not storage.ottieni_conversazione(user, conv_id):
-                return JSONResponse({"error": "conversazione non trovata"}, status_code=404)
-            if _bloccata_e_chiusa(request, user, conv_id):
-                return JSONResponse(_ERRORE_PIN, status_code=423)
+        if adesso and _bloccata_e_chiusa(request, user, conv_id):
+            return JSONResponse(_ERRORE_PIN, status_code=423)
         return {"vivo": adesso}
     return _scheda_vietata(request, user, conv_id) or scheda_chat.leggi(user, conv_id, scheda_chat.lingua_valida(lingua), dal)
 

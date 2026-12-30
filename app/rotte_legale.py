@@ -134,9 +134,11 @@ def _sostituzioni_crediti() -> dict[str, str]:
 # legali che dice «scrivi a <indirizzo>» diventa una frase intera e vera, non un link vuoto o un «scrivi a i contatti».
 # A sinistra la frase com'e' nei file (LINK e' l'indirizzo), a destra come si legge senza. In ordine: l'ultima vale per tutto.
 _DENTRO_JACK = "da dentro Jack (Impostazioni › Assistenza)"
+# Chi non ha un account, o non riesce a entrare, scrive dalla pagina Aiuto del sito (static/sito-assistenza.js).
+_DAL_SITO = '<a href="/scopri/aiuto?assistenza=1">dalla pagina Aiuto</a>, anche senza un account'
 _SENZA_EMAIL = [(re.compile(frase.replace("LINK", r'<a href="mailto:\{\{EMAIL\}\}">\{\{EMAIL\}\}</a>')), nuova) for frase, nuova in (
     (r"scrivi a LINK\. Se hai già un account puoi anche usare Impostazioni › Assistenza dentro Jack\.",
-     f"scrivici {_DENTRO_JACK}: serve un account, che è gratis."),
+     f"scrivici {_DENTRO_JACK} o {_DAL_SITO}."),
     (r"scrivi a LINK o usa Impostazioni › Assistenza", f"scrivici {_DENTRO_JACK}"),
     (r"(scriv(?:i|ici|eteci)(?: prima)?) a LINK", rf"\1 {_DENTRO_JACK}"),
     (r"(?:via email )?all'indirizzo(?: email)?(?: dedicato)?:? LINK", _DENTRO_JACK),

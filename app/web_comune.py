@@ -70,7 +70,7 @@ def pagina_piccola(titolo: str, corpo: str, stato: int = 200, con: str = "", esc
         logo = f'<div class="a-coppia"><img src="{html.escape(con, quote=True)}" alt="">{logo}</div>'
     return HTMLResponse(versiona_asset(
         '<!DOCTYPE html><html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">'
-        '<title>Jack</title><meta name="robots" content="noindex"><link rel="icon" type="image/png" href="/static/icons/jack-favicon.png">'
+        '<title>Jack</title><script src="/static/lingua.js"></script><meta name="robots" content="noindex"><link rel="icon" type="image/png" href="/static/icons/jack-favicon.png">'
         '<link rel="stylesheet" href="/static/font/inter.css"><link rel="stylesheet" href="/static/accesso.css"><script src="/static/aspetto.js"></script></head>'
         '<body class="pagina-accesso"><div class="a-pagina"><main class="a-colonna"><div class="a-scheda">'
         f'{logo}<h1>{titolo}</h1>{corpo}</div></main></div></body></html>'), status_code=stato, headers={

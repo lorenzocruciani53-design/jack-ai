@@ -97,6 +97,34 @@ def sitemap(request: Request):
                     media_type="application/xml", headers={"Cache-Control": "public, max-age=3600"})
 
 
+# Gli indirizzi corti che le persone scrivono a mano o che finiscono su un biglietto: portano alla pagina giusta.
+_CORTI = {"/piani": "/scopri/piani", "/prezzi": "/scopri/piani", "/aiuto": "/scopri/aiuto", "/funzioni": "/scopri/funzioni",
+          "/assistenza": "/scopri/aiuto?assistenza=1", "/contatti": "/scopri/aiuto?assistenza=1", "/sicurezza": "/scopri/sicurezza",
+          "/novita": "/scopri/novita"}
+
+
+def _corto(dove: str):
+    def vai():
+        return RedirectResponse(dove, status_code=302)
+    return vai
+
+
+for _da, _a in _CORTI.items():
+    app.add_api_route(_da, _corto(_a), methods=["GET", "HEAD"], include_in_schema=False)
+
+
+@app.get("/.well-known/security.txt", include_in_schema=False)
+def sicurezza_contatti(request: Request):
+    """Dove scrivere se si trova un problema di sicurezza (RFC 9116): chi lo trova cerca questo file, non una pagina."""
+    from datetime import datetime, timedelta, timezone
+    from . import accesso_esterno
+    base = accesso_esterno.indirizzo_base(request)
+    scade = (datetime.now(timezone.utc) + timedelta(days=180)).strftime("%Y-%m-%dT00:00:00Z")
+    contatti = ([f"mailto:{config.SUPPORTO_EMAIL}"] if config.SUPPORTO_EMAIL else []) + [f"{base}/scopri/aiuto?assistenza=1"]
+    return Response("".join(f"Contact: {c}\n" for c in contatti) + f"Expires: {scade}\nPreferred-Languages: it, en\n"
+                    f"Canonical: {base}/.well-known/security.txt\n", media_type="text/plain; charset=utf-8")
+
+
 class _LimiteCorpo:
     """Nessuna richiesta oltre 100 MB: un caricamento enorme riempirebbe la memoria del server (512 MB su Render) e
     lo farebbe cadere per tutti. Vale anche per chi non dice la lunghezza (chunked). E 100 MB solo dove arrivano
