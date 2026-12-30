@@ -7,7 +7,7 @@ import sys
 
 sys.path[:0] = [".", ".."]
 from richiesta_intera import CERCATE, esci, in_chat, ver
-from app import (caselle as K, cerca_bene as C, cerco_ancora as A, come_lo_voleva as L, config, formato as F, gia_scritta as G, indirizzi as I, prezzi_letti as PL, prove_lette as PR, senza_prove as SP,
+from app import (caselle as K, cerca_bene as C, cerco_ancora as A, come_lo_voleva as L, config, formato as F, gia_scritta as G, giorno_giusto as GG, indirizzi as I, prezzi_letti as PL, prove_lette as PR, senza_prove as SP,
                  solo_la_cosa as S, tempo as T, testo_interno as TI, voce as V)
 
 assert not config.SUPABASE_URL
@@ -45,6 +45,13 @@ for chiesto, testo, via, resta in (
         ("che si fa a Roma per la befana?", "**Horario**: dalle 10 alle 13 in piazza.", "", "**Horario**")):
     fuori = TI.per_una_persona(io(chiesto), testo)
     ver((not via or via not in fuori) and resta in fuori, f"«{testo[:40]}»", fuori)
+
+TRASLOCHI = "- Verdolini traslochi: monolocale da 200 a 380 €, bilocale da 360 a 600 €. (https://verdolini.test/bari)"
+UNO = "A Bari c'è **Verdolini traslochi**:\n- Monolocale: 200–380 €\n- Bilocale: 360–600 €\n- Monta-carichi: +100–300 €\n\nChiedi tre preventivi."
+DUE = ("Hai ragione: ho scritto «+100–300 €» per il monta-carichi, ma quella cifra non sta in nessuna delle pagine lette. La cancello e riporto **solo i prezzi che ho davvero letto**.\n\n---\n\n"
+       "### Chi fa traslochi a Bari\n- **Verdolini traslochi**, monolocale 200–380 €, bilocale 360–600 €.\n\nChiedi almeno tre preventivi e dì il piano, se c'è l'ascensore e quanti mobili hai.")
+r, volte = in_chat([], "chi fa traslochi a Bari e quanto prende", [("leggi_pagina_web", {"url": "https://verdolini.test/bari"})], UNO, DUE, trovato=TRASLOCHI)
+ver("ragione" not in r["reply"] and "100–300" not in r["reply"] and "Attenzione" not in r["reply"] and "360–600 €" in r["reply"], "«Hai ragione, la cancello» a chi non ha detto niente", r["reply"][:400])
 
 print("== nella lingua di chi chiede")
 for frase, lingua in (("busca un restaurante de tapas en Sevilla barato", "es"), ("busca un hotel barato en Bari", "es"), ("trouve un restaurant pas cher à Lyon", "fr"), ("suche ein günstiges Hotel in Rom", "de"), ("find a cheap hotel in Rome", "en"), ("procura um hotel barato em Bari", "pt"),
@@ -92,6 +99,14 @@ for chiesto, risposta, lette, dopo in (
         ("che hotel ci sono a Rimini il 10 gennaio?", "Offerta del 10 gennaio 2026", "Offerta del 10 gennaio 2026", "Offerta del 10 gennaio 2026"), ("ho preso il treno il 20 dicembre, posso avere il rimborso?", "Il 20 dicembre 2026 c'era sciopero", "", "Il 20 dicembre 2026 c'era sciopero"),
         ("chi è nato il 10 gennaio?", "Il 10 gennaio 1945 è nato", "", "Il 10 gennaio 1945 è nato"), ("due biglietti per il museo il 12 gennaio", "Il 12 gennaio 2026 è lunedì, e il lunedì è chiuso", "", "Il 12 gennaio 2026 è lunedì, e il lunedì è chiuso"), ("hotel per il 29 febbraio", "29 febbraio 2025", "", "29 febbraio 2025")):
     ver(T.anno_giusto(risposta, chiesto, ORA, lette) == dopo, f"«{chiesto[:60]}» → «{dopo[:50]}»", T.anno_giusto(risposta, chiesto, ORA, lette))
+
+print("== si cerca con l'anno di adesso, e non con quello che ricorda l'AI")
+for cerca, chiesto, dopo in (
+        ("miglior tablet anziani videochiamate semplice 2024 2025 Italia", "che tablet compro per mia nonna", "miglior tablet anziani videochiamate semplice 2026 Italia"), ("prezzi skipass 2024-2025 Campo Felice", "dove posso sciare vicino a Roma e quanto costa lo skipass", "prezzi skipass 2026-2027 Campo Felice"),
+        ("restaurantes tapas baratos Sevilla 2024", "busca un restaurante de tapas en Sevilla barato", "restaurantes tapas baratos Sevilla 2026"), ("TARI Lecce tariffe 2024", "quanto si paga di TARI a Lecce", "TARI Lecce tariffe 2026"), ('"lavastoviglie" "400 euro" prezzo 2025', "mi serve una lavastoviglie sotto i 400 euro", '"lavastoviglie" "400 euro" prezzo 2026'),
+        ("pizzeria Bari recensioni 2025 2026", "una buona pizzeria a Bari", ""), ("vincitore Sanremo 2025", "chi ha vinto l'ultimo Sanremo", ""), ("legge di bilancio 2025 bonus mamme importo", "a quanto ammonta il bonus mamme", ""), ("prezzo Fiat Panda 2019 usata", "quanto vale la mia panda", ""), ("Fiat Panda 2019 prezzo", "quanto vale la mia panda del 2019", ""),
+        ("costo 2025 euro", "quanto costa", ""), ("popolazione Lecce 2023", "quanti abitanti ha Lecce", ""), ("prezzo 2024 posti stadio", "quanto costa un posto allo stadio", ""), ("miglior ristorante Lecce 2024", "qual era il miglior ristorante di Lecce l'anno scorso", ""), ("treni Lecce Bari 31 dicembre 2026 prezzo", "treni per Bari domani", "")):
+    ver(GG.anno_giusto(cerca, chiesto, ORA.date()) == (dopo or cerca), f"«{cerca}» → «{dopo or 'resta'}»", GG.anno_giusto(cerca, chiesto, ORA.date()))
 
 print("== quello che vuole sapere, e non solo le categorie")
 CATEGORIE = "Per Capodanno ci sono diverse proposte:\n- **Trattorie e pizzerie**: da 50 a 70 €\n- **Ristoranti classici con musica**: da 80 a 120 €\n- **Ristoranti stellati**: da 150 a 300 €"

@@ -134,7 +134,10 @@ def _senza_scuse_di_fuori(testo: str) -> str:
 
 _DAVVERO = re.compile(r"(?i)\A(?P<segni>[\W_]{0,6})(?:da (?:questo momento|ora|adesso)(?: in poi)?|adesso|ora|stavolta|questa volta)\s+ho\s+(?:davvero|veramente|effettivamente)\s+")   # «Da questo momento ho davvero verificato tre frigoriferi: …»
 _SI_CORREGGE = re.compile(r"(?i)^\W*quell[ioae]\s+(?:l[ieoa]\s+)?(?:ho|avevo)\s+inventat|\b(?:ho\s+(?:solo|soltanto)\s+(?:scritto|detto|risposto)|non\s+(?:ho\s+(?:usato|chiamato)\s+(?:gli\s+|nessuno\s+|alcuno?\s+)?strument\w*|invento\b)|come\s+avrei\s+dovuto|avrei\s+dovuto|"
-                          r"(?:risposta|messaggio|frase)\s+(?:precedente|di\s+prima)|ho\s+sbagliato|nessuno\s+strumento)|^\W*ecco\s+(?:la\s+verit\w*|la\s+situazione(?:\s+(?:reale|vera))?|come\s+stanno\s+le\s+cose)\W*$")
+                          r"(?:risposta|messaggio|frase)\s+(?:precedente|di\s+prima)|ho\s+sbagliato|nessuno\s+strumento)|"
+                          # «Hai ragione: ho scritto «+100–300 €», ma quella cifra non sta in nessuna delle pagine lette. La cancello e riporto solo i prezzi che ho letto.» (AI vera, 30/12/2026)
+                          r"^\W*(?:ho|avevo)\s+(?:scritto|messo|dato|riportato|indicato|citato)\b[^.!?\n]{1,200}?\bnon\s+(?:sta|stanno|c['’]\s?(?:è|era)|compar\w+|risult\w+|è|era|erano|viene|vengono)\b[^.!?\n]{0,60}\b(?:pagin\w+|font[ei]|sit[oi]|ricerc\w+)\b|"
+                          r"^\W*(?:l[aeoi]|quell[aeio])\s+(?:cancell|tolg|elimin|corregg|rimuov)\w+\b(?=[^.!?\n]{0,120}\b(?:riport|scriv|lasci|teng|ti\s+do|dò)\w*|[^\w\n]{0,3}\Z)|^\W*ecco\s+(?:la\s+verit\w*|la\s+situazione(?:\s+(?:reale|vera))?|come\s+stanno\s+le\s+cose)\W*$")
 _SI_LAMENTA = re.compile(r"(?i)\b(?:non\s+(?:hai|l['’]hai|li\s+hai|le\s+hai|mi\s+hai|è|e'|va|funziona|era|erano|c['’]\w+|ho\s+chiesto|vedo|sembra)|sbagliat\w*|errat\w*|errore|ti\s+(?:avevo|ho)\s+(?:detto|chiesto)|"
                          r"avevo\s+(?:detto|chiesto)|bugi\w*|falso|ment\w*|ma\s+(?:cosa|che)|perch[eé]|didn['’]?t|wrong|not\s+(?:true|what|right))\b")
 
@@ -174,7 +177,8 @@ def _dopo_un_controllo(messages) -> bool:
     """L'ultima parola prima di questa risposta l'ha detta un controllo di Jack, e l'utente non si era lamentato di niente («non l'hai chiuso!»: li' «hai ragione» ci sta)."""
     sue = [m["content"] for m in messages or () if isinstance(m, dict) and m.get("role") == "user" and isinstance(m.get("content"), str)
            and (m["content"].startswith(CONTROLLO) or not _NOTA.match(m["content"]))]   # dopo uno strumento in fondo c'e' il quaderno: con lui «Il controllo ha ragione: …» restava (29/12/2026)
-    return bool(sue) and sue[-1].startswith(CONTROLLO) and not _SI_LAMENTA.search(next((t for t in reversed(sue) if not t.startswith(CONTROLLO)), "")[:1000])
+    lui = next((t for t in reversed(sue) if not t.startswith(CONTROLLO)), "")
+    return bool(sue) and sue[-1].startswith(CONTROLLO) and not _SI_LAMENTA.search(re.split(r"\n\n[\[(]", lui, maxsplit=1)[0][:1000])   # senza le schede che gli mette in fondo l'app: «sbagliato» era scritto li' (30/12/2026)
 
 
 # Il suo, e non quello di scuola: «- Italiano (quaderno a righe)» e «Stato del notebook: acceso» perdevano un pezzo (30/12/2026).

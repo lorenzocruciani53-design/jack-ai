@@ -89,7 +89,7 @@ def _senza_citazioni(pezzo: str, prove: str) -> str:
 
 
 _FRA_VIRGOLETTE = re.compile(r"«([^«»\n]{2,80})»")
-_SOLO_L_ETICHETTA = re.compile(r"\W*(?:(?:tel(?:efono|ephone)?|cell(?:ulare)?|fax|whatsapp|numero(?: di telefono)?|phone|mobile|contatt[oi]|recapit[oi]|chiama|call)\W*){1,2}(?:\((?:[^()\d]{1,40})\)\W*)?", re.I)
+_SOLO_L_ETICHETTA = re.compile(r"\A\W{0,20}(?:(?:tel(?:efono|ephone)?|cell(?:ulare)?|fax|whatsapp|numero(?: di telefono)?|phone|mobile|contatt[oi]|recapit[oi]|chiama|call)\W{0,20}){1,2}(?:\([^()\d]{1,40}\)\W{0,20})?", re.I)
 _COL_TITOLO = re.compile(r"^\s{0,8}(?:[-*•]\s{1,3})?\*\*[^*\n\d]{2,40}(?:\*\*\s?[:–—-]|[:–—-]\*\*)\s{1,3}")
 
 

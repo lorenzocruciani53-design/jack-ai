@@ -160,6 +160,30 @@ _CERCA_I_GIORNI = re.compile(rf"(?<![\w.:/-]){_DEI_GIORNI}")
 _MESE_E_ANNO = re.compile(rf"\b(?P<m>{'|'.join(MESI)}|january|february|march|april|may|june|july|august|september|october|november|december)\s+(?P<a>20\d\d)\b", re.I)
 
 
+# «Miglior tablet anziani 2024 2025», «prezzi skipass 2024-2025», cercati il 30 dicembre 2026 per chi non ha detto nessun anno: 52 ricerche su 184 con l'AI vera. Si trovavano pagine e prezzi di due anni prima (30/12/2026).
+_ANNI = r"\"?20[12]\d\"?"
+_ANNI_MESSI_LI = re.compile(rf"(?<![\w.,:/€$-])(?:(?P<stagione>20[12]\d\s?[-/–]\s?(?:20)?[12]\d)|{_ANNI}(?:\s{{1,3}}(?:(?:e|o|or|OR|y|et|und|and)\s)?{_ANNI}){{0,3}})(?![\w:/€$%-]|[.,]\d|\s?(?:euro|km|metri|mq|posti|persone|lire)\b)")
+_COSA_DI_ADESSO = re.compile(r"\b(?:miglior\w{0,2}|prezz\w{1,3}|cost[aoi]\w{0,3}|tariff\w{1,2}|recension\w{1,2}|economic\w{1,2}|offert\w{1,2}|scont\w{1,2}|listin\w|preventiv\w|canone|affitt\w{1,2}|abbonament\w|orari\w?|apert\w{1,2}|consigliat\w|consigli|classifica|skipass|noleggi\w{0,3}|"
+                             r"ristorant\w|pizzeri\w|trattori\w|hotel|alberg\w{1,2}|b&b|agriturism\w|locali|location|dove (?:mangiare|dormire|comprare|andare)|sotto (?:i )?\d+ ?(?:euro|€)|"
+                             r"best|cheap\w{0,3}|prices?|cost|reviews?|open|barat\w{1,2}|preci\w{1,2}|mejor\w{0,2}|resena\w?|recomendad\w{1,2}|meilleur\w{0,2}|prix|avis|pas cher|beste\w?|gunstig\w{0,2}|preise?|melhor\w{0,2}|preco\w?)\b")
+_QUEL_ANNO_LI = re.compile(r"\b(?:legg[ei]|decret\w|dl|dlgs|bilancio|manovra|finanziaria|normativ\w|regolament\w|circolare|sentenz\w|bando|concors\w|elezion\w|referendum|europe[io]|mondial\w|olimpiad\w|sanremo|eurovision|oscar|nobel|premi\w?|vincitor\w|vint\w|finale|campionato|serie|film|album|libr\w|"
+                           r"romanz\w|canzon\w|episodi\w?|stagione|puntat\w|censiment\w|istat|terremot\w|alluvion\w|strage|guerra|storic\w|storia|archivio|isee|730|cu|redditi|dichiarazion\w|imposta|modello|immatricolat\w|usat\w|vintage|annata|vendemmia|nat[oaie]|mort[oaie]|law|movie|book|song|election\w?)\b")
+
+
+def _senza_anni_vecchi(cerca: str, chiesto: str, oggi: datetime.date) -> str:
+    """Solo dove si parla di com'e' adesso, e l'anno non e' il nome di qualcosa («legge di bilancio 2025», «Sanremo 2024»). Nel dubbio resta com'e'."""
+    piana = _piano(cerca)
+    if _QUEL_ANNO_LI.search(piana) or _QUEL_ANNO_LI.search(chiesto) or not (_COSA_DI_ADESSO.search(piana) or _COSA_DI_ADESSO.search(chiesto)) or re.search(r"\b(?:quando|in che anno|di che anno|when)\b", chiesto):
+        return cerca
+
+    def adesso(m: re.Match) -> str:
+        anni = [int(a) for a in re.findall(r"20[12]\d", m[0])]
+        if max(anni) >= oggi.year or re.search(rf"\b(?:{'|'.join(MESI)})\s\Z", m.string[:m.start()].lower()):   # «2025 2026» trova anche quelle di adesso
+            return m[0]
+        return (f"{oggi.year}-{oggi.year + 1}" if oggi.month >= 8 else f"{oggi.year - 1}-{oggi.year}") if m["stagione"] else str(oggi.year)
+    return _ANNI_MESSI_LI.sub(adesso, cerca)
+
+
 def anno_giusto(cerca, chiesto, oggi: datetime.date | None = None) -> str:
     """«Weekend al mare giugno 2026», cercato il 28 dicembre 2026 per chi ha detto «a giugno»: quelle offerte sono di sei mesi fa. L'anno che non ha detto lui e che e' gia' passato diventa quello che viene.
     «Mostre Milano 3-4 gennaio 2026», per chi ha chiesto di questo weekend, sono i giorni del calendario dell'anno prima: diventa «2-3 gennaio 2027» (30/12/2026)."""
@@ -179,7 +203,7 @@ def anno_giusto(cerca, chiesto, oggi: datetime.date | None = None) -> str:
         if (anno, mese) >= (oggi.year, oggi.month) or anno < oggi.year - 1 or not any(p == mese for nome, p in cerca_bene._I_MESI.items() if re.search(rf"\b{nome}\b", detto)):
             return m[0]
         return f"{m['m']} {oggi.year + (mese < oggi.month)}"
-    return _MESE_E_ANNO.sub(giusto, cerca)
+    return _senza_anni_vecchi(_MESE_E_ANNO.sub(giusto, cerca), detto, oggi)
 
 
 def sbagliati(testo, oggi: datetime.date | None = None, sicuri: bool = False) -> list[tuple[str, datetime.date]]:
