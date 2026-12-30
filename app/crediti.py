@@ -48,6 +48,10 @@ CREDITI = {
     # Dal 27/12/2026 (deciso con Lorenzo; prima 1.500, 5.500 e 10.000, tutti ogni 6 ore): le ore cambiano col piano, e ogni volta si
     # puo' usare un quinto della settimana. Con Max non fermano mai («ore»: 0): conta solo la settimana.
     "plus": {"batteria": 360, "settimana": 1800, "ore": 6},
+    # La prova di Plus finche' gli abbonamenti non sono aperti (30/12/2026, deciso con Lorenzo): le funzioni di Plus con l'uso di Gratis.
+    # Usa le stesse AI gratuite di tutti, e con 1.800 messaggi a settimana ognuno ne prendeva cinque volte tanto. Quando si vende davvero
+    # (pagamenti.vendita_aperta) torna da sola l'uso di Plus. Per le persone resta «Plus».
+    "plus_prova": {"batteria": max(300, TETTO_GIORNO_GRATIS), "settimana": min(7 * TETTO_GIORNO_GRATIS, 1000), "giorno": TETTO_GIORNO_GRATIS},
     "pro": {"batteria": 1700, "settimana": 8500, "ore": 4},
     "max": {"batteria": 17000, "settimana": 17000, "ore": 0},
     # Jack Team, posto potenziato (team_pagamenti.potenziato): 2,5 volte Plus, tutto suo, non tocca la scorta
@@ -71,6 +75,9 @@ FRASI_GRATIS = {
     "restano": "Uso di oggi: {}%. Riparte a mezzanotte.",
     "finiti": "Hai finito l'uso di oggi: riparte a mezzanotte. "
               "Con Plus hai molto più uso, e c'è il ragionamento più profondo di Jack.",
+    # Finche' Plus non si puo' comprare non lo si propone (30/12/2026).
+    "riserve_e_basta": "Oggi hai superato il {}% del tuo uso: puoi continuare, ma da qui le risposte sono un po' più semplici.",
+    "finiti_e_basta": "Hai finito l'uso di oggi: riparte a mezzanotte.",
 }
 # Gli altri limiti, a parole: li dicono la voce e le parti di Jack senza la scheda del limite (static/limite.js).
 FRASI_FINITI = {
@@ -82,7 +89,22 @@ RIGENERATE_RICORDATE = 60  # le risposte di cui il primo «Rigenera» e' gia' st
 # Una risposta cominciata prima che il limite finisse arriva in fondo con lo stesso cervello: puo' passare il limite al massimo di
 # questa parte delle ore del piano, che si ritrova gia' usata quando riparte. Oltre, la finiscono i modelli gratuiti.
 MARGINE = 0.15
-AVVISO_RISERVE = FRASI_GRATIS["riserve"].format(round(100 * SOGLIA_RISERVE_GRATIS / TETTO_GIORNO_GRATIS))
+
+
+def _frase_gratis(quale: str) -> str:
+    """«riserve» o «finiti»: con la proposta di Plus solo se Plus si puo' prendere davvero."""
+    return FRASI_GRATIS[quale if _si_vende() else f"{quale}_e_basta"]
+
+
+def _si_vende() -> bool:
+    from . import pagamenti  # qui dentro: pagamenti usa crediti
+    return pagamenti.vendita_aperta()
+
+
+def avviso_riserve() -> str:
+    return _frase_gratis("riserve").format(round(100 * SOGLIA_RISERVE_GRATIS / TETTO_GIORNO_GRATIS))
+
+
 # Crediti extra a cifra libera, in euro interi IVA inclusa: piu' se ne prendono, piu' crediti per euro. I
 # pacchetti sono la stessa regola gia' pronta. Guadagno ~44% o piu' anche se finiscono tutti in Claude
 # (a 480 per euro: 0,48 $ di Claude per ogni euro, che senza IVA e commissioni vale ~0,87 $). MOTORI_AI.md.
@@ -213,7 +235,7 @@ def _mezzanotte() -> datetime:
 
 def _piano(username: str) -> str:
     """Il piano per i conti dei crediti: quello della persona, o per chi ha Jack dal Team «plus_team» (la scorta in comune) e
-    «plus_potenziato» (il posto potenziato). Solo chi ha Plus dal Team paga una lettura in piu'."""
+    «plus_potenziato» (il posto potenziato); per chi sta provando Plus prima che si venda, «plus_prova»."""
     piano = piani.piano_di(username)
     if piano == "plus" and piani._piano_proprio(username) == "gratis":
         from . import team_pagamenti  # qui dentro: team_pagamenti usa crediti
@@ -221,6 +243,8 @@ def _piano(username: str) -> str:
             return "plus_potenziato"
         if team_pagamenti.dal_monte(username):
             return "plus_team"
+    elif piano == piani.PIANO_PROVA and not _si_vende() and piani.nella_prova(username):
+        return "plus_prova"
     return piano
 
 
@@ -459,8 +483,8 @@ def _quando(ts: float) -> str:
 
 def _messaggio_finiti(quale: str, riparte: float) -> str:
     """A parole, per la voce e per chi non ha la scheda del limite (static/limite.js)."""
-    if quale == "giorno":  # solo Gratis ha un limite al giorno
-        return FRASI_GRATIS["finiti"]
+    if quale == "giorno":  # solo Gratis, e la prova finche' non si vende
+        return _frase_gratis("finiti")
     return FRASI_FINITI[quale].format(datetime.fromtimestamp(riparte, piani._fuso()).strftime("%H:%M"))
 
 
@@ -656,6 +680,11 @@ def chi_scrive() -> dict | None:
     """Chi sta usando Jack in questa risposta, come l'ha letto inizia() (piano, se e' senza limiti...): None fuori da
     una risposta. Serve a Jack per sapere col piano di chi sta lavorando, senza letture in piu'."""
     return _UTENTE.get()
+
+
+def in_prova_stretta() -> bool:
+    """In questa risposta scrive chi prova Plus prima che si venda: meno passi per messaggio (ai_router, tappe)."""
+    return (_UTENTE.get() or {}).get("piano") == "plus_prova"
 
 
 async def inizia(username: str) -> None:
@@ -976,7 +1005,7 @@ def avvisi(username: str, messaggi_prima: int = 0, caratteri_prima: int = 0, car
             if (piano == "gratis" and int(s.get("giorno_usati") or 0) > SOGLIA_RISERVE_GRATIS
                     and s.get("avviso_riserve") != s.get("giorno")):
                 s["avviso_riserve"] = s.get("giorno")
-                fuori.append({"tipo": "crediti", "testo": AVVISO_RISERVE})
+                fuori.append({"tipo": "crediti", "testo": avviso_riserve()})
             # Finito con questa risposta: lo dice la scheda del limite (static/limite.js), con quando riparte. Niente avvisi in piu'.
             finito = _limite_finito(s, piano)
             # Tetto del giorno: quando ne resta un quinto si dice a che punto si e', una volta al giorno. Cosi' la fine non

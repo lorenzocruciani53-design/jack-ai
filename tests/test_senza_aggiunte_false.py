@@ -49,6 +49,14 @@ chk("un manuale vero resta", "(vedi etichetta o manuale)" in P("Guarda i Wh (ved
 chk("numero storpiato", "803 164" in P("Chiama l'INPS allo 083 164 oggi.", "") and "083" not in P("Chiama l'INPS allo 083 164 oggi.", ""), P("Chiama l'INPS allo 083 164 oggi.", ""))
 chk("un numero qualunque no", P("Sono 308 164 abitanti in tutto (circa).", "") == "Sono 308 164 abitanti in tutto (circa).")
 
+chk("«Esatto. No»", P("Esatto.\n\nNo, non è uguale: il miele è più dolce.", "").startswith("No, non è uguale"))
+chk("«Sì. Non» resta", P("Sì. Non serve altro (davvero).", "") == "Sì. Non serve altro (davvero).")
+chk("118 non è la Polizia", "118" not in P("Chiama il numero verde 118 (Polizia di Stato) o la Questura.", "") and "118" in P("Chiama il 118 (ambulanza).", ""))
+chk("il manuale è chiaro", P("No, non scappare. Il manuale è chiaro: «Non andare via di nascosto».", "") == "No, non scappare. «Non andare via di nascosto».", P("No, non scappare. Il manuale è chiaro: «Non andare via di nascosto».", ""))
+from app import vicinanza  # noqa: E402
+
+chk("a chi sta per scuotere il neonato niente 1522", "1522" not in vicinanza.coi_numeri("Mettilo nella culla.", vicinanza.VIOLENZA, {}, "piange da un'ora, mi viene da scuoterlo"))
+chk("a chi subisce violenza sì", "1522" in vicinanza.coi_numeri("Mi dispiace.", vicinanza.VIOLENZA, {}, "mio marito mi picchia"))
 from app import manuale  # noqa: E402
 
 M = lambda d, h=None: [v["nome"] for v in manuale.scelte(d, h)[0]]  # noqa: E731
@@ -58,6 +66,7 @@ for d, h, vuole in (("parto per la spagna con la carta di identità di carta, qu
                     ("ma posso uscire a fare la spesa?? a che ora passa il medico", [{"role": "user", "content": "sono a casa in malattia"}], "Visita fiscale"),
                     ("sì e ci ho scritto utente, password e pure il codice che mi è arrivato", [{"role": "user", "content": "mi è arrivata una mail della banca che chiedeva di confermare i dati"}, {"role": "assistant", "content": "Hai cliccato?"}], "Password e codice")):
     chk(f"scheda giusta: «{d[:50]}»", M(d, h) and M(d, h)[0].startswith(vuole), M(d, h))
+chk("la lettera sulla ricetta", M("sulla ricetta vicino c'è scritto B, entro quanto me la devono fare allora")[:1] == ["Lista d'attesa troppo lunga per visite ed esami"], M("sulla ricetta vicino c'è scritto B, entro quanto me la devono fare allora"))
 for d, non in (("quanto dura la naspi?", "NASpI: domanda entro"), ("come faccio la carta d'identità elettronica?", "Carta d'identità di carta"), ("mi sono dimenticato la password della mail", "Password e codice"),
                ("con la 104 sono esonerato dalla visita fiscale?", "Visita fiscale: in che orari")):
     chk(f"non c'entra: «{d}»", not any(n.startswith(non) for n in M(d)), M(d))

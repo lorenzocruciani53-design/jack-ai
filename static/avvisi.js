@@ -10,6 +10,10 @@
   const plugin = () => (nellApp() && window.Capacitor.isPluginAvailable?.("LocalNotifications")
     ? window.Capacitor.Plugins.LocalNotifications : null);
 
+  // Jack.app sul Mac: la finestra non ha le notifiche del browser, le manda il programma (desktop/avvisi_mac.py).
+  const nelMac = () => /Macintosh/.test(navigator.userAgent) && typeof window.pywebview?.api?.avvisi === "function";
+  const mac = async (comando) => { try { return (await window.pywebview.api.avvisi(comando)) || {}; } catch { return {}; } };
+
   // "si" | "chiedi" | "bloccate" | "vecchia" (app da aggiornare) | "no" (non supportate)
   async function stato() {
     if (nellApp()) {
@@ -17,6 +21,7 @@
       const { display } = await plugin().checkPermissions();
       return display === "granted" ? "si" : display === "denied" ? "bloccate" : "chiedi";
     }
+    if (nelMac()) return (await mac({ fai: "stato" })).stato || "no";
     if (!("Notification" in window)) return "no";
     return Notification.permission === "granted" ? "si" : Notification.permission === "denied" ? "bloccate" : "chiedi";
   }
@@ -25,7 +30,16 @@
     const s = await stato();
     if (s !== "chiedi") return s === "si";
     if (plugin()) return (await plugin().requestPermissions()).display === "granted";
+    if (nelMac()) return (await mac({ fai: "chiedi" })).stato === "si";
     return (await Notification.requestPermission()) === "granted";
+  }
+
+  // Sul Mac i promemoria arrivano dal server al programma, anche a finestra chiusa. fai: "stato", "accendi", "riprendi", "spegni".
+  async function sulMac(fai) {
+    const { pc_id = "" } = await mac({ fai: "stato" });
+    const r = await fetch("/api/push/pc", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ pc_id, fai }) });
+    const d = await r.json().catch(() => ({}));
+    return { ok: r.ok, accese: !!d.accese, errore: d.error || "" };
   }
 
   // Android vuole un numero intero come identificativo.
@@ -38,6 +52,7 @@
         await plugin().schedule({ notifications: [{ id: numero(titolo + Date.now()), title: titolo, body: corpo }] });
         return true;
       }
+      if (nelMac()) return !!(await mac({ fai: "mostra", titolo, corpo })).ok;
       const opzioni = { body: corpo, icon: "/static/icons/jack-192.png" };
       // Sui browser del telefono funziona solo passando dal service worker.
       const reg = await navigator.serviceWorker?.getRegistration();
@@ -126,6 +141,10 @@
         await window.notificheAppJack?.();
         return;
       }
+      if (nelMac()) {
+        if (accese === false && (await stato()) === "si") await sulMac("riprendi");
+        return;
+      }
       if (!("Notification" in window) || Notification.permission !== "granted") return;
       const reg = await navigator.serviceWorker?.getRegistration();
       const sub = await reg?.pushManager?.getSubscription();
@@ -140,7 +159,7 @@
   }
   window.addEventListener("jack-account", (e) => setTimeout(() => riprendi(e.detail || {}), 4000), { once: true });
 
-  window.JackAvvisi = { nellApp, stato, chiedi, mostra, programma, riprendi, iscrivi, conChiave, CH_RISPOSTE, CH_PROMEMORIA, CH_VECCHIA };
+  window.JackAvvisi = { nellApp, nelMac, sulMac, stato, chiedi, mostra, programma, riprendi, iscrivi, conChiave, CH_RISPOSTE, CH_PROMEMORIA, CH_VECCHIA };
 
   // Il service worker non c'entra con la pagina di accesso: si programma solo dentro Jack.
   if (nellApp()) {

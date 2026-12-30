@@ -11,7 +11,7 @@ from datetime import datetime, timedelta, timezone
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 
-from . import accesso_esterno, ai_router, auth, cambi, paesi, collegamento_pc, condivisioni, conferme, config, credito, crediti, diretta, dispositivi, email_limiti, email_sender, media, memoria, pagamenti, parole_sue, piani, preferenze, progetti_vivi, promemoria, protezione, push, segnalazioni, sono_io, storage, team, temporanee, team_pagamenti, uso_gratis, users
+from . import accesso_esterno, ai_router, auth, avvisami, cambi, paesi, collegamento_pc, condivisioni, conferme, config, credito, crediti, diretta, dispositivi, email_limiti, email_sender, media, memoria, pagamenti, parole_sue, piani, preferenze, progetti_vivi, promemoria, protezione, push, segnalazioni, sono_io, storage, team, temporanee, team_pagamenti, uso_gratis, users
 from .rotte_accesso import _ULTIMO_INVIO, _codice_email, _controlla_password, _cookie_nuovo, _manda_link_password, _resta_solo_questo
 from .web_comune import _corpo_json, _require_user
 
@@ -160,6 +160,31 @@ async def api_push_app(request: Request):
     return {"ok": fatto, "attive": notifiche_app.disponibile()}
 
 
+@router.post("/api/push/pc")
+async def api_push_pc(request: Request):
+    """Le notifiche nel programma di Jack sul Mac (static/avvisi.js). fai: «stato», «accendi», «riprendi» (da sola, quando la
+    pagina si apre: solo se le aveva accese questa persona) o «spegni». Solo per un computer gia' collegato a questo account."""
+    sessione = _accesso(request)
+    if not sessione:
+        return JSONResponse({"error": "non autenticato"}, status_code=401)
+    try:
+        dati = await _corpo_json(request)
+        pc_id, fai = str(dati["pc_id"]), dati["fai"]
+    except (KeyError, TypeError, json.JSONDecodeError):
+        return JSONResponse({"error": "richiesta non valida"}, status_code=400)
+    user = sessione["u"]
+    if fai not in ("stato", "accendi", "riprendi", "spegni") or pc_id not in await asyncio.to_thread(collegamento_pc._conosciuti, user):
+        return JSONResponse({"error": "Prima collega questo Mac: Jack Code › I tuoi PC."}, status_code=400)
+    dove = push.indirizzo_pc(user, pc_id)
+    if fai == "spegni":
+        await asyncio.to_thread(push.annulla_sottoscrizione, dove, user)
+    elif fai != "stato":
+        fatto = await asyncio.to_thread(push.riprendi if fai == "riprendi" else push.sottoscrivi, user, dove, "pc", "-", sessione)
+        if not fatto and fai == "accendi":  # l'accesso e' stato chiuso proprio adesso
+            return JSONResponse({"error": "non autenticato"}, status_code=401)
+    return {"ok": True, "accese": any(s["endpoint"] == dove for s in await asyncio.to_thread(push.sottoscrizioni_di, user))}
+
+
 @router.post("/api/push/annulla")
 async def api_push_annulla(request: Request):
     user = _require_user(request)
@@ -224,6 +249,9 @@ def api_whoami(request: Request):
         "amministratore": piani.amministratore(user, profilo),
         "prova": piani.prova(user),
         "giorni_prova": piani.GIORNI_PROVA,
+        "vendita_aperta": pagamenti.vendita_aperta(),  # Plus si puo' prendere davvero? Se no: «Avvisami quando apre Plus»
+        "avvisami_plus": avvisami.chiesto(interni),
+        "ragionamento_profondo": piani.ragionamento_profondo_attivo(),  # le carte dei piani lo promettono solo se c'e'
         "media": piani.uso_media(user),
         # Quanto si puo' allegare e quanto si e' usato (lo spazio solo se gia' contato: la pagina si apre subito).
         "allegati": piani.uso_allegati(user, media.archivio_attivo(), media.spazio_usato(user, solo_se_noto=True)),

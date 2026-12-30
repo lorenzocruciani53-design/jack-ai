@@ -158,6 +158,13 @@ def _controlla_vendita() -> None:
         raise PagamentoError("Gli abbonamenti non sono ancora aperti: arrivano presto.")
 
 
+def vendita_aperta() -> bool:
+    """Chiunque puo' abbonarsi davvero adesso: Stripe acceso, chi vende scritto per intero, il cervello a pagamento, e non con la
+    chiave di prova. Finche' e' falso la prova di Plus ha l'uso di Gratis (crediti «plus_prova») e si puo' chiedere di essere
+    avvisati quando apre (avvisami.py)."""
+    return attivi() and venditore_pronto() and piani.ragionamento_profondo_attivo() and not _solo_prove_per("")
+
+
 def manca_venditore() -> bool:
     """Stripe c'e' ma mancano i dati di chi vende: lo vede chi gestisce Jack in Impostazioni › Piano."""
     return bool(_env("STRIPE_SECRET_KEY")) and not attivi()

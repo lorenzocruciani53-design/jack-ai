@@ -1678,7 +1678,8 @@
           h("div", { class: "imp-sblocca-testa" }, h("span", { class: "imp-sblocca-icona", html: IC.notifiche }),
             h("div", {}, h("strong", {}, "Attiva le notifiche"), h("p", {}, "Così Jack ti avvisa dei promemoria e quando finisce di rispondere mentre fai altro."))),
           h("div", { class: "imp-azioni" }, ui.bottone("Attiva", async () => {
-            if (await attivaTutto()) avviso("Notifiche attive."); else avviso("Permesso non dato.");
+            const fatto = await attivaTutto();
+            if (fatto !== null) avviso(fatto ? "Notifiche attive." : "Permesso non dato.");
             disegna();
           }, "primario")))));
       }
@@ -1711,6 +1712,14 @@
         }));
         return;
       }
+      if (A.nelMac()) {
+        const { accese } = await A.sulMac("stato").catch(() => ({}));
+        if (viva()) promemoria.replaceWith(ui.interruttore("Promemoria", spiega, stato === "si" && !!accese, async (v) => {
+          if (v && !(await permesso())) return false;
+          return accendiMac(v);
+        }));
+        return;
+      }
       if (!("serviceWorker" in navigator && "PushManager" in window)) return promemoria.replaceWith(ui.riga("Promemoria", "Non supportati da questo browser."));
       const r = await leggi("/api/push/stato");
       if (!viva()) return;
@@ -1740,6 +1749,9 @@
     if (A.nellApp()) {
       return { titolo, sotto: "Si sbloccano dalle impostazioni del telefono:", passi: ["Apri le Impostazioni del telefono", "Tocca App, poi Jack", "Tocca Notifiche e accendile", "Torna qui e premi «Ho fatto»"] };
     }
+    if (A.nelMac() && stato === "bloccate") {
+      return { titolo, sotto: "Si sbloccano dalle Impostazioni di Sistema del Mac:", passi: ["Apri Impostazioni di Sistema", "Scegli Notifiche, poi Jack", "Accendi «Consenti notifiche»", "Torna qui e premi «Ho fatto»"] };
+    }
     if (iOS && !installata) {
       return { titolo: "Su iPhone serve Jack sulla schermata Home", sotto: "Safari manda le notifiche solo alle app aggiunte alla Home (iOS 16.4 o più recente):",
         passi: ["Tocca Condividi (il quadrato con la freccia)", "Scegli «Aggiungi alla schermata Home»", "Apri Jack dall'icona sulla Home", "Vai in Impostazioni › Notifiche e premi Attiva"] };
@@ -1761,6 +1773,12 @@
     return { titolo, sotto: edge ? "Su Edge:" : "Su Chrome:", passi: ["Clicca l'icona a sinistra dell'indirizzo", edge ? "Apri «Autorizzazioni per questo sito»" : "Apri «Impostazioni sito»", "Metti Notifiche su Consenti", "Ricarica la pagina"] };
   }
 
+  async function accendiMac(si) {
+    const r = await window.JackAvvisi.sulMac(si ? "accendi" : "spegni").catch(() => ({ errore: "Connessione assente: riprova tra poco." }));
+    if (r.ok) segnalaSalvato(); else avviso(r.errore);
+    return !!r.ok;
+  }
+
   // Chiede il permesso e accende insieme risposte e promemoria (anche con Jack chiuso, se si puo').
   async function attivaTutto() {
     const A = window.JackAvvisi;
@@ -1771,6 +1789,7 @@
       await A.programma();
       return true;
     }
+    if (A.nelMac()) return (await accendiMac(true)) || null; // null: il perche' l'ha gia' detto lui
     if ("serviceWorker" in navigator && "PushManager" in window) {
       const r = await leggi("/api/push/stato");
       if (r.ok && r.dati.disponibile) await attivaPush(r.dati.chiave_pubblica);
@@ -1783,7 +1802,7 @@
   async function invitoNotifiche() {
     const A = window.JackAvvisi;
     if (!A || localStorage.getItem("jack_notifiche_chieste")) return;
-    const installata = A.nellApp() || window.matchMedia("(display-mode: standalone)").matches || navigator.standalone;
+    const installata = A.nellApp() || A.nelMac() || window.matchMedia("(display-mode: standalone)").matches || navigator.standalone;
     if (!installata || (await A.stato()) !== "chiedi") return;
     if (statoAccount.da_configurare || window.jackOccupato?.()) return void setTimeout(invitoNotifiche, 1500);
     localStorage.setItem("jack_notifiche_chieste", "1");
@@ -1793,7 +1812,7 @@
       h("div", { class: "invito-testo" }, h("strong", {}, "Vuoi le notifiche di Jack?"), h("span", {}, "Per i promemoria e quando finisce di rispondere.")),
       h("div", { class: "invito-azioni" },
         h("button", { type: "button", class: "imp-btn imp-btn-testo", onclick: chiudiInvito }, "Non ora"),
-        h("button", { type: "button", class: "imp-btn imp-btn-primario", onclick: async () => { chiudiInvito(); avviso((await attivaTutto()) ? "Notifiche attive." : "Va bene: puoi attivarle quando vuoi da Impostazioni › Notifiche."); } }, "Attiva")));
+        h("button", { type: "button", class: "imp-btn imp-btn-primario", onclick: async () => { chiudiInvito(); const fatto = await attivaTutto(); if (fatto !== null) avviso(fatto ? "Notifiche attive." : "Va bene: puoi attivarle quando vuoi da Impostazioni › Notifiche."); } }, "Attiva")));
     document.body.append(scheda);
   }
   window.addEventListener("jack-account", () => setTimeout(invitoNotifiche, 4000), { once: true });
@@ -2152,14 +2171,17 @@
       punti: ["Chat, ricerca sul web e lettura di file", "crediti", "Siti, app e giochi: tre bozze gratis ogni volta", "foto", "allegati", "Memoria, promemoria e voce"] },
     // Dal Plus in su ogni carta dice cosa c'è IN PIÙ del piano sotto: le funzioni nuove e i numeri che crescono.
     { id: "plus", nome: "Plus", prezzo: "20 €", per: "Per chi lo usa ogni giorno", consigliato: true,
-      funzioni: ["Ragiona a fondo sulle domande difficili", "Jack Code: crei siti, giochi e programmi", "La squadra di Jack: 4 mani che lavorano insieme",
+      aFondo: ["Ragiona a fondo sulle domande difficili"],
+      funzioni: ["Jack Code: crei siti, giochi e programmi", "La squadra di Jack: 4 mani che lavorano insieme",
         "Siti, app e giochi compresi, e un sito sempre online"] },
     // I vantaggi di Pro e Max (21/12/2026): gli stessi numeri di ragionamento.SOGLIA_PIANO, lavori.MAX_ATTIVI_PIANO e squadra.MANI.
     { id: "pro", nome: "Pro", prezzo: "100 €", per: "Per lavori lunghi e difficili",
-      funzioni: ["Il limite delle ore riparte ogni 4 ore, non ogni 6", "Ragiona a fondo più spesso, anche sulle domande a metà tra facili e difficili", "Fino a 5 lavori in sottofondo insieme",
+      aFondo: ["Ragiona a fondo più spesso, anche sulle domande a metà tra facili e difficili"],
+      funzioni: ["Il limite delle ore riparte ogni 4 ore, non ogni 6", "Fino a 5 lavori in sottofondo insieme",
         "La squadra di Jack con 10 mani"] },
     { id: "max", nome: "Max", prezzo: "200 €", per: "Per usarlo senza pensieri",
-      funzioni: ["Nessun limite a ore: conta solo quello della settimana", "Ragiona a fondo appena una domanda chiede di pensare", "Fino a 8 lavori in sottofondo insieme", "La squadra di Jack con 20 mani"] },
+      aFondo: ["Ragiona a fondo appena una domanda chiede di pensare"],
+      funzioni: ["Nessun limite a ore: conta solo quello della settimana", "Fino a 8 lavori in sottofondo insieme", "La squadra di Jack con 20 mani"] },
   ];
   const fotoTesto = (f) => `${f.al_giorno} foto al giorno`;
   const videoTesto = (v) => `${v.a_settimana} video a settimana da ${v.secondi} secondi`;
@@ -2177,17 +2199,18 @@
     + (archivio ? `, ${r.spazio_gb} GB di spazio` : "");
   // Gratis: cosa comprende. Dal Plus in su: «Tutto quello di X, e in più:» con le differenze vere, dai numeri del server.
   // Ogni voce è una frase intera, così si traduce bene in tutte le lingue.
-  function puntiDi(p, m, c, al) {
+  // profondo: il ragionamento profondo e' acceso sul server? Se no non si promette (piani.ragionamento_profondo_attivo).
+  function puntiDi(p, m, c, al, profondo) {
     if (!p.funzioni) {
       return p.punti.map((x) => (x === "foto" ? m && fotoTesto(m.foto[p.id])
         : x === "allegati" ? al && allegatiTesto(al.piani[p.id], al.archivio)
         : x === "crediti" ? c && creditiTesto(c, p.id) : x)).filter(Boolean);
     }
     const sotto = PIANI[PIANI.findIndex((x) => x.id === p.id) - 1];
-    const punti = [...p.funzioni];
+    const punti = [...(profondo ? p.aFondo : []), ...p.funzioni];
     if (c) {
       const r = c.piani[p.id].settimana / c.piani[sotto.id].settimana;
-      punti.push(sotto.id === "gratis" ? "Molto più uso di Gratis, anche col ragionamento profondo"
+      punti.push(sotto.id === "gratis" ? (profondo ? "Molto più uso di Gratis, anche col ragionamento profondo" : "Molto più uso di Gratis")
         : r >= 2.05 ? `${volte(r)} volte l'uso di ${sotto.nome}`
         : r >= 1.95 ? `Il doppio dell'uso di ${sotto.nome}`
         : `Quasi il doppio dell'uso di ${sotto.nome}`);
@@ -2204,7 +2227,7 @@
     }
     if (al) {
       const r = al.piani[p.id], rs = al.piani[sotto.id];
-      if (r.video_minuti > rs.video_minuti) {
+      if (al.archivio && r.video_minuti > rs.video_minuti) { // senza archivio ogni file si ferma a 20 MB: un'ora di video non ci sta
         punti.push(rs.video_un_giorno && !r.video_un_giorno
           ? `Video allegati fino a ${minutiTesto(r.video_minuti)}, che restano nella chat (${sotto.nome}: ${minutiTesto(rs.video_minuti)}, per un giorno)`
           : `Video allegati fino a ${minutiTesto(r.video_minuti)} (${sotto.nome}: ${minutiTesto(rs.video_minuti)})`);
@@ -2216,7 +2239,7 @@
     return punti;
   }
   // [voce, gratis, plus, pro, max, arriva coi piani a pagamento?]
-  function confronto(m, c, al) {
+  function confronto(m, c, al, profondo) {
     const per = (f) => PIANI.map((p) => f(p.id));
     const allegati = al ? [
       ["Video allegati", ...per((id) => `${minutiTesto(al.piani[id].video_minuti)}, ${mbTesto(al.piani[id].video_mb)}`)],
@@ -2241,7 +2264,7 @@
       ["Chat, ricerca sul web e lettura di file", 1, 1, 1, 1],
       ["Memoria e promemoria", 1, 1, 1, 1],
       ["Parla con Jack a voce", 1, 1, 1, 1],
-      ["Ragionamento profondo", 0, 1, 1, 1],
+      ...(profondo ? [["Ragionamento profondo", 0, 1, 1, 1]] : []),
       ["Jack Code", 0, 1, 1, 1],
       ...(crediti.length ? [["Uso"], ...crediti] : []),
       ["Siti, app e giochi creati da Jack"],
@@ -2592,6 +2615,17 @@
     if (resta <= 0 || resta >= 86400000) return;
     const chiave = `jack-prova-ultimo:${a.username}:${a.prova.fino}`;
     try { if (localStorage.getItem(chiave)) return; localStorage.setItem(chiave, "1"); } catch { return; }
+    // Plus non si puo' ancora prendere: si torna a Gratis, e chi vuole lascia detto di avvisarlo.
+    if (!a.vendita_aperta) {
+      setTimeout(() => {
+        const chiudi = foglio("Ultimo giorno di Plus gratis",
+          h("p", { class: "imp-nota" }, "Domani torni a Gratis: chat, progetti e memoria restano. Plus non si può ancora prendere."),
+          h("div", { class: "imp-azioni" },
+            ui.bottone("Va bene", () => chiudi(), a.avvisami_plus ? "primario" : "testo"),
+            !a.avvisami_plus && ui.bottone("Avvisami quando apre Plus", async () => { if (await chiediAvviso()) chiudi(); }, "primario")));
+      }, 1200);
+      return;
+    }
     // Ultimo giorno: si sceglie, restare su Plus (abbonandosi) o tornare a Gratis.
     setTimeout(() => {
       const chiudi = foglio("Ultimo giorno di Plus gratis",
@@ -2602,6 +2636,19 @@
           ui.bottone("Resta su Plus", () => { chiudi(); apri("abbonamento"); }, "primario")));
     }, 1200);
   });
+
+  // «Avvisami quando apre Plus» (app/avvisami.py): un'email sola, il giorno che gli abbonamenti aprono.
+  async function chiediAvviso() {
+    const r = await chiama("/api/avvisami-plus", { json: {} });
+    if (!r.ok) { avviso(r.errore); return false; }
+    avviso("Fatto: ti scriviamo quando apre Plus.", 5000);
+    await caricaAccount();
+    if (!radice.hidden) mostra("abbonamento", false, true);
+    return true;
+  }
+  const avvisoPlus = (a) => (a.vendita_aperta ? null
+    : a.avvisami_plus ? h("p", { class: "piani-carta-salvata" }, "Ti scriviamo quando apre Plus.")
+    : ui.bottone("Avvisami quando apre Plus", chiediAvviso, "primario"));
 
   async function iniziaProva() {
     const r = await chiama("/api/prova", { json: {} });
@@ -2683,9 +2730,11 @@
         testa = h("div", { class: "piani-testa" }, h("span", { class: "piani-etichetta" }, "Prova gratuita"),
           h("strong", {}, `Stai provando Plus · ${giorniRimasti(prova)}`),
           h("div", { class: "piani-avanzamento", style: `--p:${fatto.toFixed(3)}` }, h("i")),
-          h("p", {}, "Alla fine scegli tu: ti abboni, oppure resti su Gratis senza pagare niente. Le chat e i progetti restano tutti."
+          !a.vendita_aperta ? h("p", {}, `Hai le funzioni di Plus, con ${a.crediti?.piani?.gratis?.giorno || 50} messaggi al giorno. Alla fine torni a Gratis senza pagare niente: le chat e i progetti restano tutti.`)
+          : h("p", {}, "Alla fine scegli tu: ti abboni, oppure resti su Gratis senza pagare niente. Le chat e i progetti restano tutti."
             + (!pag.attivi ? "" : pag.plus_paghi_dal ? ` Se ti abboni a Plus adesso non perdi la prova: paghi solo dal ${pag.plus_paghi_dal}.`
-              : " Se ti abboni adesso, paghi da oggi.")));
+              : " Se ti abboni adesso, paghi da oggi.")),
+          avvisoPlus(a));
       } else if (puoProvare) {
         testa = h("div", { class: "piani-testa piani-invito" }, h("span", { class: "piani-etichetta" }, "Gratis per " + giorni + " giorni"),
           h("strong", {}, "Prova Plus, senza carta"), h("p", {}, "Jack Code e tutto quello che arriva con Plus. Alla fine torni a Gratis da solo."),
@@ -2694,7 +2743,8 @@
         testa = h("div", { class: "piani-testa" }, h("span", { class: "piani-etichetta" }, "Il tuo piano"),
           h("strong", {}, nome), h("p", {}, piano !== "gratis" ? "Te l'ha dato chi gestisce Jack: non paghi niente."
             : pag.attivi ? "Quando vuoi di più, scegli un piano qui sotto."
-            : "Durante la beta Jack è gratis per tutti. I piani a pagamento arriveranno presto."));
+            : "Per ora Jack è gratis per tutti. I piani a pagamento arriveranno più avanti."),
+          piano === "gratis" && avvisoPlus(a));
       }
 
       const attivo = (testo) => h("span", { class: "piani-attivo" }, h("span", { html: IC.spunta }), testo);
@@ -2742,7 +2792,7 @@
         h("div", { class: "piani-prezzo" }, h("b", {}, p.prezzo), p.id !== "gratis" && h("span", {}, "/mese")),
         p.id !== "gratis" && inValuta(a.cambio, a.pagamenti?.prezzi?.[p.id]),
         p.funzioni && h("p", { class: "piani-in-piu" }, `Tutto quello di ${PIANI[i - 1].nome}, e in più:`),
-        h("ul", {}, puntiDi(p, a.media, a.crediti, a.allegati).map((x) => h("li", {}, h("span", { class: "piani-ok", html: IC.spunta }), x))),
+        h("ul", {}, puntiDi(p, a.media, a.crediti, a.allegati, a.ragionamento_profondo).map((x) => h("li", {}, h("span", { class: "piani-ok", html: IC.spunta }), x))),
         h("footer", {}, bottonePer(p)))));
       // Sul telefono le carte si scorrono di lato: si parte dal tuo piano (con Gratis, da quello consigliato).
       requestAnimationFrame(() => {
@@ -2756,7 +2806,7 @@
         h("summary", {}, "Confronta i piani", h("span", { html: IC.freccia })),
         h("div", { class: "piani-tabella-scorri" }, h("table", { class: "piani-tabella" },
           h("thead", {}, h("tr", {}, h("th", {}, ""), PIANI.map((p) => h("th", { class: p.id === mio ? "attuale" : "" }, p.nome)))),
-          h("tbody", {}, confronto(a.media, a.crediti, a.allegati).map(([voce, ...resto]) => (!resto.length
+          h("tbody", {}, confronto(a.media, a.crediti, a.allegati, a.ragionamento_profondo).map(([voce, ...resto]) => (!resto.length
             ? h("tr", { class: "piani-gruppo" }, h("th", { colspan: PIANI.length + 1, scope: "colgroup" }, voce)) : h("tr", {},
             h("th", { scope: "row" }, voce, resto[4] && h("small", {}, "coi piani a pagamento")),
             resto.slice(0, 4).map((v, i) => h("td", { class: PIANI[i].id === mio ? "attuale" : "" }, cella(v))))))))),
@@ -2817,13 +2867,14 @@
         invitaUnAmico(viva),
         ui.gruppo("Domande", [
           ["Devo mettere la carta per la prova?", `No. Ogni account ha ${giorni} giorni di Plus gratis: partono da soli la prima volta che usi Jack e finiscono da soli.`],
-          ["Cosa succede alla fine della prova?", "L'ultimo giorno Jack ti chiede cosa vuoi fare: ti abboni a Plus, oppure torni a Gratis senza fare niente. Chat, memoria e progetti restano; i progetti di Jack Code li ritrovi quando passi a Plus."],
-          ["Cosa ottengo in più con Plus?", "Tutto quello di Gratis, più il ragionamento profondo per le domande difficili e Jack Code. I siti, le app e i giochi sono compresi, e un sito resta sempre online. "
+          ["Cosa succede alla fine della prova?", !a.vendita_aperta ? "Torni a Gratis senza fare niente. Chat, memoria e progetti restano; i progetti di Jack Code li ritrovi quando prendi Plus. Per ora Plus non si può comprare: se vuoi, ti scriviamo quando apre." : "L'ultimo giorno Jack ti chiede cosa vuoi fare: ti abboni a Plus, oppure torni a Gratis senza fare niente. Chat, memoria e progetti restano; i progetti di Jack Code li ritrovi quando passi a Plus."],
+          ["Cosa ottengo in più con Plus?", (a.ragionamento_profondo ? "Tutto quello di Gratis, più il ragionamento profondo per le domande difficili e Jack Code. " : "Tutto quello di Gratis, più Jack Code. ")
+            + "I siti, le app e i giochi sono compresi, e un sito resta sempre online. "
             + `Hai molto più uso che con Gratis, e crescono anche ${a.media?.video_attivi ? "foto, video e file" : "foto e file"}.`],
           ["In cosa sono diversi Pro e Max?", "Hanno tutto quello di Plus, con limiti molto più alti: sono per chi usa Jack tutto il giorno o per lavori lunghi e difficili. "
             + (a.crediti ? `Pro ha ${volte(a.crediti.piani.pro.settimana / a.crediti.piani.plus.settimana)} volte l'uso di Plus, Max ${volte(a.crediti.piani.max.settimana / a.crediti.piani.plus.settimana)} volte. ` : "")
-            + `Crescono anche le foto${a.media?.video_attivi ? ", i video" : ""} e i file al giorno. In più Jack ragiona a fondo più spesso, `
-            + "fa più lavori in sottofondo insieme (5 con Pro, 8 con Max) e la sua squadra ha più mani (10 con Pro, 20 con Max)."],
+            + `Crescono anche le foto${a.media?.video_attivi ? ", i video" : ""} e i file al giorno. ` + (a.ragionamento_profondo ? "Jack ragiona a fondo più spesso. " : "")
+            + "Fa più lavori in sottofondo insieme (5 con Pro, 8 con Max) e la sua squadra ha più mani (10 con Pro, 20 con Max)."],
           ["Jack Team è compreso nel mio piano?", `No. Jack Team è un abbonamento a parte, pagato una volta per tutto il Team (da ${fasceTeam[0] ? euro(fasceTeam[0].mese) : "49 €"} al mese). Due abbonamenti insieme non si possono avere: se hai Plus, Pro o Max e paghi il Team, il tuo piano non si rinnova più e resta fino alla fine del periodo già pagato. Chi è invitato in un Team non paga niente.`],
           ["Come funzionano i limiti d'uso?", "Plus e Pro hanno due limiti: uno di poche ore (6 con Plus, 4 con Pro), che si ricarica da solo, e uno della settimana, che riparte lunedì. Max ha solo quello della settimana, il Gratis solo quello del giorno, che riparte a mezzanotte. In «Il tuo uso» vedi a che punto sei, in percentuale. Le domande semplici consumano poco; il ragionamento profondo, i file lunghi e le chat lunghe di più. Le foto hanno i loro limiti a parte. Come si misura l'uso, piano per piano, è scritto nei Termini di servizio."],
           ["Cosa succede quando raggiungo il limite?", "Jack si ferma finché il limite riparte: quello delle ore dopo 6 ore con Plus e 4 con Pro, quello della settimana lunedì, quello di Gratis a mezzanotte. Se hai scritto qualcosa, puoi chiedergli di risponderti appena riparte. I lavori lunghi vanno in pausa e riprendono da soli. Se non vuoi aspettare, con Plus, Pro e Max puoi continuare subito usando il credito: vedi il prezzo prima."],
@@ -2839,7 +2890,7 @@
             ["E se un pagamento non va?", "Stripe riprova per qualche giorno e Jack te lo dice in chat. Intanto il piano resta attivo per 7 giorni: basta aggiornare la carta in «Carta e fatture»."],
             ["Dove trovo le fatture e come cambio carta?", "In «Carta e fatture», sulla pagina sicura di Stripe. Le ricevute ti arrivano anche per email."],
             ["Posso ripensarci dopo aver pagato?", "Sì, entro 14 giorni dall'acquisto, senza dare spiegazioni: in questa pagina compare «Recedi dal contratto qui». Per l'abbonamento paghi solo i giorni già avuti, per il credito ti rimborsiamo la parte non usata. Tutto nelle Condizioni di vendita."],
-          ] : [["Quando arrivano i piani a pagamento?", "Dopo la beta. Ti avviseremo prima, e niente si attiva senza che tu lo scelga."]]),
+          ] : [["Quando arrivano i piani a pagamento?", "Più avanti. Se tocchi «Avvisami quando apre Plus» ti scriviamo quel giorno, e niente si attiva senza che tu lo scelga."]]),
         ].map(([d, r]) => h("details", { class: "imp-domanda" }, h("summary", {}, d, h("span", { html: IC.freccia })), h("p", {}, r)))));
     });
   }
@@ -2929,7 +2980,8 @@
           + "Se non torna, scrivici data, cifra e ultime 4 cifre della carta, mai il numero intero. Se l'ha usata qualcuno senza permesso, bloccala subito con la tua banca.",
         azioni: [...(pag.cliente ? [["Carta e fatture", apriPortale, "primario"]] : []), ["Scrivici", () => segnalaProblema("Non riconosco un addebito. Data, cifra e ultime 4 cifre della carta: ")]], poi: ["rimborso", "fatture"] },
       { id: "piano", domanda: "Cambiare piano", parole: ["piano", "plus", "pro", "max", "passare a", "upgrade", "prezz", "quanto costa", "costo", "abbonarmi"],
-        risposta: `Plus ${euro(pag.prezzi?.plus ?? 2000)}, Pro ${euro(pag.prezzi?.pro ?? 10000)}, Max ${euro(pag.prezzi?.max ?? 20000)} al mese, IVA inclusa. Plus aggiunge il ragionamento profondo e Jack Code; Pro e Max hanno le stesse funzioni con limiti più alti. Se sali passi subito e paghi solo la differenza per i giorni che restano; se scendi, il prezzo nuovo vale dal rinnovo. Jack Team è un abbonamento a parte.`,
+        risposta: `Plus ${euro(pag.prezzi?.plus ?? 2000)}, Pro ${euro(pag.prezzi?.pro ?? 10000)}, Max ${euro(pag.prezzi?.max ?? 20000)} al mese, IVA inclusa. ` + (a.ragionamento_profondo ? "Plus aggiunge il ragionamento profondo e Jack Code. " : "Plus aggiunge Jack Code. ")
+          + `Pro e Max hanno le stesse funzioni con limiti più alti. Se sali passi subito e paghi solo la differenza per i giorni che restano; se scendi, il prezzo nuovo vale dal rinnovo. Jack Team è un abbonamento a parte.`,
         azioni: [["Vedi i piani", apri("abbonamento"), "primario"]], poi: ["crediti", "prova"] },
       { id: "fatture", domanda: "Fatture e carta", parole: ["fattur", "ricevut", "carta", "pagament", "metodo di pagamento", "iban", "paypal"],
         risposta: pag.cliente ? "Le trovi in «Carta e fatture», sulla pagina sicura di Stripe: lì scarichi le ricevute e cambi carta. Le ricevute ti arrivano anche per email."
@@ -2948,7 +3000,7 @@
         risposta: a.allegati ? quantoAllegare(a.allegati) : "Quanto puoi allegare col tuo piano (peso dei file, durata dei video, file al giorno) lo vedi in Impostazioni › Piano.",
         azioni: [["Vedi il mio piano", apri("abbonamento"), "primario"]], poi: ["piano"] },
       { id: "prova", domanda: "La prova gratuita", parole: ["prova", "gratis", "gratuit", "trial"],
-        risposta: `Ogni account ha ${giorni} giorni di Plus gratis, senza carta. Alla fine torni a Gratis da solo: non paghi niente se non ti abboni. Se ti abboni a Plus durante la prova, non perdi i giorni che restano.`,
+        risposta: `Ogni account ha ${giorni} giorni di Plus gratis, senza carta. Alla fine torni a Gratis da solo: non paghi niente se non ti abboni.` + (a.vendita_aperta ? " Se ti abboni a Plus durante la prova, non perdi i giorni che restano." : ""),
         azioni: [["Vedi il mio piano", apri("abbonamento")]] },
       { id: "memoria", domanda: "Jack si ricorda quello che gli dico?", parole: ["memoria", "ricorda di me", "si ricorda", "fargli dimenticare", "sa di me"],
         risposta: "Sì, se la Memoria è accesa: si segna da solo le cose importanti che racconti di te. In Memoria le vedi divise per categoria, le correggi e gli fai dimenticare quello che vuoi.",
@@ -3378,7 +3430,8 @@
         cifra(n.spesa_mese == null ? null : `${n.spesa_mese} $`, `ragionamento a pagamento questo mese, su ${n.tetto_mese} $`),
         cifra(n.spesa_prove == null ? null : `${n.spesa_prove} $`, `per prove e regali questo mese, su ${n.tetto_prove} $`),
         ...(n.gratis ? [cifra(n.gratis.attivi_oggi, `con Gratis attivi oggi, su circa ${n.gratis.persone_che_reggono} che le AI gratuite reggono`)] : []),
-        ...(n.posti && n.posti.liberi !== null ? [cifra(n.posti.liberi, "posti liberi per persone nuove"), cifra(n.posti.in_lista, "in lista d'attesa")] : []));
+        ...(n.posti && n.posti.liberi !== null ? [cifra(n.posti.liberi, "posti liberi per persone nuove"), cifra(n.posti.in_lista, "in lista d'attesa")] : []),
+        ...(n.aspettano_plus ? [cifra(n.aspettano_plus, "vogliono sapere quando apre Plus")] : []));
       if (n.gratis) numeri.after(contatoreGratis(n.gratis));
       const elenco = [...r.dati.servizi].sort((a, b) => (a.acceso - b.acceso) || (b.importante - a.importante));
       const spenti = elenco.filter((s) => !s.acceso);

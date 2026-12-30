@@ -8,7 +8,8 @@ import sys
 sys.path.insert(0, str(RADICE))
 os.environ.setdefault("SECRET_KEY", "t")
 from datetime import datetime
-from app import users, piani, preferenze, crediti
+from app import users, piani, preferenze, crediti, pagamenti
+pagamenti.vendita_aperta = lambda: True  # la frase propone Plus solo se si puo' prendere
 
 ok = True
 def chk(n, c, extra=""):

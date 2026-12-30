@@ -368,6 +368,7 @@ def _indirizzo_ws(server: str) -> str:
 # Che cosa sta facendo Jack su questo PC: chi deve far ripartire il programma (un aggiornamento, vedi
 # desktop/jack_windows.py) lo fa solo quando non c'e' niente in corso, mai a meta' di un lavoro.
 _LAVORO: dict = {"in_corso": 0, "ultimo": 0.0}
+AVVISA = None  # mostra una notifica su questo computer: la mette chi sa farlo (desktop/jack_windows.py, sul Mac)
 
 
 def al_lavoro(riposo: float = 120) -> bool:
@@ -453,6 +454,15 @@ async def collegati(server: str, codice: str, fermo: threading.Event | None = No
         async with serratura:
             await ws.send(json.dumps({"tipo": "esito", "id": dati.get("id"), "esito": esito}, ensure_ascii=False))
 
+    async def notifica(ws, dati: dict) -> None:
+        """Anche con «Scollega per ora»: quello ferma le mani di Jack sul computer, non gli avvisi che l'utente ha acceso."""
+        try:
+            fatto = bool(AVVISA) and await asyncio.to_thread(AVVISA, dati)
+        except Exception:  # noqa: BLE001
+            fatto = False
+        async with serratura:
+            await ws.send(json.dumps({"tipo": "esito", "id": dati.get("id"), "esito": {"ok": bool(fatto)}}))
+
     while not (fermo and fermo.is_set()):
         _stato(stato="collegamento", messaggio="Mi collego")
         try:
@@ -529,6 +539,8 @@ async def collegati(server: str, codice: str, fermo: threading.Event | None = No
                         tipo = dati.get("tipo")
                         if tipo == "richiesta":
                             asyncio.create_task(rispondi(ws, dati))
+                        elif tipo == "avviso":
+                            asyncio.create_task(notifica(ws, dati))
                         elif tipo == "nome":
                             _stato(nome=str(dati.get("nome") or ""))
                         elif tipo == "codice":  # il codice del periodo nuovo (quello vecchio scade): si salva

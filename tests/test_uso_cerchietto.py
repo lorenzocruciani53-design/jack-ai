@@ -15,7 +15,7 @@ from datetime import datetime
 
 from fastapi.testclient import TestClient
 
-from app import crediti, main, piani, preferenze, users
+from app import crediti, main, pagamenti, piani, preferenze, users
 
 ok = True
 def chk(n, c, extra=""):
@@ -47,7 +47,9 @@ chk("Gratis: 12 messaggi su 50, conta solo il giorno", uso["piano"] == "gratis" 
 chk("gli stessi conti di Impostazioni › Piano", all(uso[k] == tutto[k] for k in ("piano", "crediti", "media")), {k: (uso[k], tutto.get(k)) for k in ("piano", "crediti", "media") if uso[k] != tutto.get(k)})
 chk("e nient'altro dell'account", set(uso) == {"piano", "piano_dal_team", "amministratore", "crediti", "credito", "media"} and uso["piano_dal_team"] is False and len(r.content) < 4000 and "@" not in r.text, (sorted(uso), len(r.content)))
 chk("e quando riparte: la prossima mezzanotte italiana", c["giorno_riparte"].startswith("2030-03-14T00:00:00+01:00"), c["giorno_riparte"])
+vera, pagamenti.vendita_aperta = pagamenti.vendita_aperta, lambda: True  # l'uso pieno di Plus: la prova prima che si venda e' in test_prova_stretta.py
 p = entra("piero").get("/api/uso").json()
+pagamenti.vendita_aperta = vera
 chk("da Plus in su: poche ore e settimana", p["piano"] == "plus" and p["crediti"]["conta_ore"] and p["crediti"]["conta_settimana"] and "giorno_rimasti" not in p["crediti"], p["crediti"])
 quando = lambda s: (s["batteria_piena_ts"], s["settimana_finisce_ts"], s["settimana_basta"])
 chk("mai usato: nessuna ora e nessuna previsione", quando(p["crediti"]) == (0, 0, False), p["crediti"])
@@ -92,8 +94,8 @@ del_riquadro = {f for f in elenco if f in {estrai_frasi._pulita(x) for nome in (
                 for _, s in estrai_frasi.stringhe_js((RADICE / f"static/{nome}.js").read_text(encoding="utf-8")) for x in estrai_frasi._pezzi(s)}}
 chk("le frasi del riquadro sono tra quelle da tradurre", {"Il tuo uso", "Questa settimana", "Riparte lunedì", "Riparte a mezzanotte", "A questo ritmo finisce {}.", "Torna a zero alle {}",
     "Hai finito l'uso di oggi", "Rispondimi appena riparte", "Ti rispondo appena riparte"} <= del_riquadro and len(del_riquadro) >= 20, sorted(del_riquadro))
-chk("quello che il server scrive e' proprio una di quelle frasi", crediti.AVVISO_RISERVE == crediti.FRASI_GRATIS["riserve"].format(40)
-    and crediti._messaggio_finiti("giorno", 0) == crediti.FRASI_GRATIS["finiti"]
+chk("quello che il server scrive e' proprio una di quelle frasi", crediti.avviso_riserve() == crediti.FRASI_GRATIS["riserve_e_basta"].format(40)
+    and crediti._messaggio_finiti("giorno", 0) == crediti.FRASI_GRATIS["finiti_e_basta"] and "Plus" not in crediti.avviso_riserve() + crediti._messaggio_finiti("giorno", 0)
     and crediti._messaggio_finiti("ore", 1766516400) == crediti.FRASI_FINITI["ore"].format("20:00"))
 chk("sempre in percentuale, mai quanti messaggi", not [x for x in frasi | del_riquadro if "messagg" in x.lower()], [x for x in frasi | del_riquadro if "messagg" in x.lower()])
 

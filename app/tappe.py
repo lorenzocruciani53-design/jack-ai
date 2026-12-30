@@ -20,6 +20,7 @@ _I = re.IGNORECASE
 MINIMO, MASSIMO = 3, 16   # tappe in una richiesta: con due si lavora come sempre
 GIRI = 26               # passi per ogni tappa; prima erano 50 per tutto il lavoro
 GIRI_IN_TUTTO = 220
+GIRI_IN_PROVA = 40      # chi prova Plus prima che si venda (crediti «plus_prova»)
 _QUANTO_PRIMA = 400     # caratteri da guardare prima di un comando
 _LETTI, _VISTA = 12_000, 3_500         # caratteri di testi letti che si portano avanti
 APERTA, FATTA, NO = "da fare", "fatta", "non riuscita"
@@ -613,7 +614,12 @@ def apri(stato: dict) -> None:
 
 def giri(stato: dict) -> int:
     """Fin dove puo' arrivare questa tappa."""
-    return min(stato.get("giri", 0) + GIRI, GIRI_IN_TUTTO)
+    return min(stato.get("giri", 0) + GIRI, in_tutto())
+
+
+def in_tutto() -> int:
+    from . import crediti
+    return min(GIRI_IN_PROVA, GIRI_IN_TUTTO) if crediti.in_prova_stretta() else GIRI_IN_TUTTO
 
 
 # Quello che l'app dice all'AI alla fine di una tappa. Cominciano come ogni suo controllo: non sono parole dell'utente.

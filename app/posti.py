@@ -1,5 +1,5 @@
-"""Quante persone nuove possono entrare in Jack, e la lista d'attesa. SPENTA se non si mette POSTI_LIMITATI=1 sul server: Lorenzo vuole
-50 messaggi al giorno per tutti e nessun limite di persone (30/12/2026). E' il freno per quando le quote gratuite non bastano piu'.
+"""Quante persone nuove possono entrare in Jack, e la lista d'attesa. ACCESA (Lorenzo, 30/12/2026: si parte a spesa zero, con le
+persone che le AI gratuite reggono davvero). Si spegne con POSTI_LIMITATI=0 sul server: allora entra chiunque.
 
 Le risposte del Gratis vengono da quote gratuite in comune per tutti (uso_gratis.py). Il tetto a testa (crediti.TETTO_GIORNO_GRATIS) da
 solo non basta: le persone possono essere quante vogliono. Pero' in media se ne usano poche, quindi i posti non sono «quota diviso
@@ -28,7 +28,7 @@ _ultimo: dict = {"ts": 0.0, "liberi": None}
 
 
 def accesi() -> bool:
-    return config.SERVER_PUBBLICO and os.environ.get("POSTI_LIMITATI", "") == "1"
+    return config.SERVER_PUBBLICO and (os.environ.get("POSTI_LIMITATI", "").strip() or "1") != "0"
 
 
 def liberi() -> int | None:

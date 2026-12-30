@@ -98,7 +98,7 @@ from . import tabelle_scritte  # la tabella di un Excel scritta come testo, o co
 from . import documento_di_prima  # «Sì, riassumi i numeri»: il foglio appena fatto si rilegge, i numeri non si inventano
 from . import sentinella  # avvisa chi gestisce Jack quando nessun servizio AI risponde
 from . import testo_in_chat  # la mail riscritta nella risposta non e' un'azione inventata
-from . import detto_fatto, pagamenti_detti  # «il pagamento è stato effettuato», «Prese!», «ci ho pensato io»: solo se risulta
+from . import detto_fatto, pagamenti, pagamenti_detti  # «il pagamento è stato effettuato», «Prese!», «ci ho pensato io»: solo se risulta
 from . import estranei  # pagine, mail e documenti sono informazioni, non ordini: quello che non ha chiesto l'utente non parte da solo
 from . import requisiti  # «servono 16 GB di RAM: ce li ho?»: il confronto lo fa il codice
 from . import sono_io  # chi e' entrato con la sola password da un dispositivo mai visto
@@ -230,7 +230,7 @@ from . import testo_interno  # strumenti chiamati nel testo e ragionamenti a voc
 
 # I pezzi grandi stanno in file loro (22/12/2026): qui si importano, cosi' chi usa ai_router.X li trova come prima.
 from .strumenti_ai import (  # noqa: F401
-    ATTESA_SCHERMO, DURATA_FOTO_CHAT, MAX_GIRI_CODICE, MAX_GIRI_PC, SCHERMI_IN_USO, TOOLS, TOOLS_BROWSER,
+    ATTESA_SCHERMO, DURATA_FOTO_CHAT, MAX_GIRI_CODICE, MAX_GIRI_PC, MAX_GIRI_PC_PROVA, SCHERMI_IN_USO, TOOLS, TOOLS_BROWSER,
     TOOLS_CODICE, TOOLS_PASSI, TOOLS_PC, TOOLS_SISTEMA, _AZIONI_SCHERMO, _COSE_SISTEMA, _DETTAGLIO_DISEGNO, _DIRE_CHI_CE, _DOVE_DISEGNO,
     _FOTO_CHAT, _MANDA_A, _MANO_BROWSER, _MI_ASPETTO, _NOMI_BROWSER, _NOMI_CODICE, _NOMI_PC, _NOMI_SISTEMA, _PC_SCELTA, _PERCORSO,
     _PERCORSO_PC, _PER_IL_GESTO, _QUALE_SCHERMO, _SCHERMO_LEGGE, _SCRIVONO_CODICE, _SCRIVONO_PC, _SPIEGA,
@@ -698,6 +698,10 @@ def _riempi_novita(testo: str) -> str:
         testo = testo.replace("{{FOTO_CREDITI}}", _foto_e_crediti())
     if "{{RAGIONAMENTO_ADESSO}}" in testo:
         testo = testo.replace("{{RAGIONAMENTO_ADESSO}}", "" if piani.ragionamento_profondo_attivo() else " ADESSO: " + _RAGIONAMENTO_SPENTO)
+    if "{{PROVA_ADESSO}}" in testo:
+        testo = testo.replace("{{PROVA_ADESSO}}", "" if pagamenti.vendita_aperta() else
+                              f" ADESSO gli abbonamenti non sono ancora aperti: la prova ha le funzioni di Plus con {crediti.CREDITI['plus_prova']['giorno']} messaggi al giorno, come Gratis, "
+                              "e finita la prova Plus non si puo' prendere. In Impostazioni > Piano c'e' «Avvisami quando apre Plus»: un'email sola, quel giorno.")
     if "{{CREDITO_ADESSO}}" in testo:
         testo = testo.replace("{{CREDITO_ADESSO}}", "" if credito.si_vende() else " " + credito.PER_ORA_GRATIS)
     return testo
@@ -936,12 +940,15 @@ def situazione_per_jack() -> str:
         testo = "ha tutto come il piano Max, senza limiti (e' uno di chi ha creato o gestisce Jack)"
     else:
         piano = str(chi.get("piano") or "gratis")
-        testo = f"piano {piani.NOMI.get(piano, piano.capitalize())}"
+        testo = f"piano {piani.NOMI.get(piano.split('_')[0], piano.capitalize())}"
         if piano == "gratis":
             testo += (". Jack Code (i suoi PC e i suoi file) e la squadra sono da Plus in su: se li "
                       "chiede, diglielo e indica Impostazioni › Piano, senza fingere di averli")
         elif chi.get("team"):
             testo += ", grazie al suo Team"
+        elif piano == "plus_prova":
+            testo += (f" in prova gratuita: fino a {crediti.CREDITI[piano]['giorno']} messaggi al giorno. Gli abbonamenti non sono ancora aperti: "
+                      "finita la prova torna a Gratis, e in Impostazioni › Piano puo' chiedere di essere avvisato quando apre Plus")
         elif chi.get("non_pagante"):
             testo += " senza pagarlo (in prova, in regalo per un invito o assegnato)"
     riga = f"\n\nCHI TI SCRIVE: {testo}."
@@ -3879,7 +3886,7 @@ async def chat_completion(
         "solo_testo": (testo_in_chat.NO if luogo_pc or progetto_codice or chieste_pc or sul_fatto.get("pagamento") in pagamenti_detti.ORDINI else
                        testo_in_chat.solo_testo(chiesto, history)),
         "offri_guida": guidata.offri, "media": [], "coda": [], "giri": 0,
-        "max_giri": MAX_GIRI_LAVORO if _IN_LAVORO.get() else (MAX_GIRI_PC if luogo_pc else (
+        "max_giri": MAX_GIRI_LAVORO if _IN_LAVORO.get() else ((MAX_GIRI_PC_PROVA if crediti.in_prova_stretta() else MAX_GIRI_PC) if luogo_pc else (
             MAX_GIRI_CODICE if progetto_codice else (MAX_GIRI_PROFONDO if profonda else MAX_GIRI_RICERCA))),
     }
     chiamate_scritte.STATO.set(stato)
@@ -4556,7 +4563,7 @@ async def _chiudi_tappa(stato: dict, msg: dict, usa_tools: bool = True) -> bool:
     tappe.chiudi(stato, riga, da_finire=fallita and not stato.get("detto_no") and (da_fare or a_vuoto or not tappe._riga(riga)))
     _passo(stato, tappe.chiusa(stato))
     _segna_le_tappe(stato)
-    if not tappe.attive(stato) or stato["giri"] >= tappe.GIRI_IN_TUTTO:
+    if not tappe.attive(stato) or stato["giri"] >= tappe.in_tutto():
         return False
     await _apri_tappa(stato)
     return True
@@ -9397,7 +9404,8 @@ async def _finale(stato: dict, msg: dict) -> dict:
     if content and (si_presenta_a_vuoto(correggi_identita(content), stato.get("chiesto")) or cerco_ora.soltanto(stato, content)):   # «Cerco ora.»: dopo non succede piu' niente (28/12/2026)
         content = None
         _evento("reset")
-    if not content:
+    if not (content or "").strip():   # due righe vuote non sono una risposta: arrivava un riquadro bianco (30/12/2026)
+        content = None
         # Capita, raramente, che dopo uno strumento andato in errore (es. una
         # ricerca web non riuscita) il modello non produca un testo finale: un
         # secondo tentativo con un promemoria esplicito di solito basta a fargli
@@ -9412,9 +9420,9 @@ async def _finale(stato: dict, msg: dict) -> dict:
                 break
             if cerco_ora.soltanto(stato, content := testo_interno.per_una_persona(messages, detto)):
                 content = ""
-            if content or not detto:
+            if (content or "").strip() or not detto:
                 break
-        content = content or stato.get("bozza")   # quello che aveva gia' trovato vale piu' di «puoi riprovare?»
+        content = (content or "").strip() and content or stato.get("bozza")   # quello che aveva gia' trovato vale piu' di «puoi riprovare?»
         if ragionamento.e_segnale(content):
             content = None
 
@@ -9465,6 +9473,8 @@ async def _finale(stato: dict, msg: dict) -> dict:
                 _evento("reset")
                 _evento("testo", pulita)
                 content = pulita
+    if not (content or "").strip() and not stato["media"]:
+        content = "Non sono riuscito a formulare una risposta a questa richiesta: puoi riprovare o riformulare la domanda?"
     return _chiudi(stato, content)
 
 

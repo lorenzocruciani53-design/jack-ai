@@ -91,10 +91,14 @@ def numeri() -> dict:
         recenti = segnalazioni.elenco(200)
     except Exception:  # noqa: BLE001
         recenti = []
-    from . import provider_claude, uso_gratis
+    from . import avvisami, provider_claude, uso_gratis
+    try:
+        aspettano_plus = avvisami.quanti()
+    except Exception:  # noqa: BLE001
+        aspettano_plus = None
     s = provider_claude.spesa()
     return {"utenti": totale, "nuovi_7_giorni": nuovi,
-            "posti": _posti(),
+            "posti": _posti(), "aspettano_plus": aspettano_plus,
             "segnalazioni_7_giorni": sum(1 for s in recenti if str(s.get("creata_at") or "") >= settimana),
             "spesa_mese": round(s["paganti"], 2), "tetto_mese": s["tetto"],
             "spesa_prove": round(s["prove"], 2), "tetto_prove": s["tetto_prove"], "gratis": uso_gratis.stato()}

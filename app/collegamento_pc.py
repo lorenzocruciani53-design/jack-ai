@@ -624,6 +624,10 @@ class Agente:
         self.attese: dict[str, asyncio.Future] = {}
         self.serratura = asyncio.Lock()
         self.da = time.time()
+        try:
+            self.giro = asyncio.get_running_loop()  # dove vive il suo filo: le notifiche partono da altri (avvisa)
+        except RuntimeError:
+            self.giro = None
 
     async def manda(self, dati: dict) -> None:
         async with self.serratura:
@@ -840,11 +844,53 @@ VERSIONE_GUIDA = 25        # da qui la guida che fa vedere dove cliccare (app/pc
 RETE_DA_RISCRIVERE = 7 * 86400  # le schede di rete uguali a quelle salvate si riscrivono al massimo una volta a settimana
 
 
+VERSIONE_AVVISI = 27       # da qui le notifiche sul Mac (desktop/avvisi_mac.py)
+ATTESA_AVVISO = 15
+
+
 def _numero_versione(versione) -> int:
     try:
         return int(str(versione or "0").split(".")[0])
     except ValueError:
         return 0
+
+
+def avvisa(utente: str, pc_id: str, dati: dict) -> str:
+    """Fa comparire una notifica su quel computer. Si chiama da un filo qualsiasi (app/push.py). «ok» solo se il computer dice di
+    averla mostrata; «» se adesso e' spento o non puo'; «non valido» se quel computer non e' piu' dell'utente."""
+    agente = _AGENTI.get(utente, {}).get(pc_id)
+    if not agente:
+        return "" if pc_id in _conosciuti(utente) else "non valido"
+    if _numero_versione(agente.versione) < VERSIONE_AVVISI or agente.giro is None:
+        return ""
+
+    async def vai() -> bool:
+        rid = f"avviso-{next(_contatore)}-{secrets.token_hex(4)}"
+        futuro = agente.attese[rid] = asyncio.get_running_loop().create_future()
+        try:
+            await agente.manda({**dati, "tipo": "avviso", "id": rid})
+            return (await asyncio.wait_for(futuro, ATTESA_AVVISO)).get("ok") is True
+        except Exception:  # noqa: BLE001 - filo caduto o nessuna risposta
+            return False
+        finally:
+            agente.attese.pop(rid, None)
+
+    try:
+        qui = asyncio.get_running_loop()
+    except RuntimeError:
+        qui = None
+    if qui is agente.giro:  # chiamata dal giro principale: aspettare qui lo fermerebbe per tutti
+        compito = qui.create_task(vai())
+        _AVVISI.add(compito)
+        compito.add_done_callback(_AVVISI.discard)
+        return "ok"
+    try:
+        return "ok" if asyncio.run_coroutine_threadsafe(vai(), agente.giro).result(ATTESA_AVVISO + 5) else ""
+    except Exception:  # noqa: BLE001
+        return ""
+
+
+_AVVISI: set = set()
 
 
 def collegato(utente: str, pc_id: str) -> bool:

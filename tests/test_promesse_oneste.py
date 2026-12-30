@@ -69,9 +69,11 @@ for acceso in (False, True):
             "Foto al giorno": [punti(piani.FOTO[x]["al_giorno"]) for x in piani.ORDINE],
             "Allegati al giorno": [punti(piani.ALLEGATI[x]["al_giorno"]) for x in piani.ORDINE],
             "Audio lunghi fino a": [{60: "1 ora"}.get(piani.ALLEGATI[x]["audio_minuti"], f"{piani.ALLEGATI[x]['audio_minuti']} minuti") for x in piani.ORDINE],
-            "Spazio per i tuoi file": [f"{piani.ALLEGATI[x]['spazio_gb']} GB" for x in piani.ORDINE],
+            **({"Spazio per i tuoi file": [f"{piani.ALLEGATI[x]['spazio_gb']} GB" for x in piani.ORDINE]} if acceso
+               else {"Peso di ogni file, fino a": [f"{piani.SENZA_ARCHIVIO_MB} MB"] * 4}),  # senza archivio lo spazio non c'e': non si promette
             "Lavori in sottofondo": [f"{lavori.MAX_ATTIVI_GRATIS} alla volta"] + [f"{n} insieme" for n in (lavori.MAX_ATTIVI_PER_UTENTE, lavori.MAX_ATTIVI_PIANO["pro"], lavori.MAX_ATTIVI_PIANO["max"])]}
     chk("la tabella dei piani ha i numeri dell'app", all(righe.get(k) == v for k, v in vere.items()), {k: (righe.get(k), v) for k, v in vere.items() if righe.get(k) != v})
+    chk("lo spazio dei piani e' promesso solo se c'e' l'archivio", (" GB per i tuoi file" in piani_html) == ("Spazio per i tuoi file" in righe) == acceso)
     t = pulito(piani_html)
     gratis = crediti.CREDITI["gratis"]
     attese = (f"Fino a {gratis['giorno']} messaggi al giorno, i primi {crediti.SOGLIA_RISERVE_GRATIS} al meglio", f"uno di poche ore ({crediti.CREDITI['plus']['ore']} con Plus, {crediti.CREDITI['pro']['ore']} con Pro), che si ricarica da solo",
