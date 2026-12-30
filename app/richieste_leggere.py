@@ -147,7 +147,7 @@ _INTENTI_STRUMENTI = [(re.compile(r, re.I), nomi) for r, nomi in (
      ("ricorda_informazione", "elenca_informazioni_salvate", "dimentica_informazione")),
     (r"\b(cancell|elimin|togli|svuot)\w*\b.{0,40}\b(chat|sessioni)\b", ("elimina_chat",)),
     (r"\b(chiud|archivi)\w*\b.{0,40}\b(chat|sessioni|conversazioni)\b", ("archivia_chat",)),
-    (r"\b(altr[ae]|quell[ae]|tutte le|le mie|le|la|alla|alle) (chat|conversazion[ei]|sessioni?)\b", ("guarda_chat", "scrivi_alle_chat")),
+    (r"^(?![\s\S]*\b(?:cancell|elimin|togli|svuot|chiud|archivi))[\s\S]*\b(altr[ae]|quell[ae]|tutte le|le mie|le|la|alla|alle) (chat|conversazion[ei]|sessioni?)\b", ("guarda_chat", "scrivi_alle_chat")),
     (r"presentazion|\bslide|powerpoint", ("crea_presentazione",)),
     (r"\bword\b|\bexcel\b|\bpdf\b|\bfile\b|\bdocumento\b|foglio di calcolo", ("crea_file",)),
     (r"\bapp\b|\bsito\b|pagina web|\bgioco\b|volantin|\binvito\b", ("fai_un_sito", "pubblica_app")),
