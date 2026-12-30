@@ -1,15 +1,17 @@
 """Ricerca web gratuita (nessuna API key), usata come contesto per le risposte quando
 l'utente attiva 'Ricerca web'.
 
-La libreria ddgs (nonostante il nome storico) è un vero metamotore gratuito: con
-backend="auto" (il default, qui lasciato così apposta) interroga in parallelo più motori
-senza chiave (DuckDuckGo, Bing, Brave, Mojeek, Startpage, Yahoo, Wikipedia...) e ne
-combina/ordina i risultati da solo - quindi un singolo motore bloccato o lento non fa
-fallire la ricerca, a differenza di quanto si potrebbe pensare dal nome del pacchetto.
+La libreria ddgs sa leggere più motori senza chiave (Yahoo, DuckDuckGo, Startpage, Mojeek...).
+Qui si chiede a ognuno per conto suo, tutti insieme, e vale il primo che risponde con pagine
+che c'entrano: un motore bloccato o lento non fa aspettare e non fa fallire la ricerca (_in_gara).
 """
 from __future__ import annotations
 
+import contextvars
 import re
+import time
+import unicodedata
+from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from urllib.parse import urlparse
 
 import httpx
@@ -21,6 +23,8 @@ from . import config
 # con il server su Render (più lento a volte) un margine maggiore evita fallimenti
 # spuri quando i motori sono solo un po' lenti a rispondere, non davvero irraggiungibili.
 _TIMEOUT_SECONDI = 12
+# Se i motori sono lenti per davvero non si fanno tre giri da dodici secondi: chi aspetta la risposta sta fermo mezzo minuto e oltre (30/12/2026).
+_IN_TUTTO = 15
 
 # Domini tenuti fuori dai risultati: non per forza inaffidabili in assoluto, ma scartati su
 # richiesta esplicita dell'utente (10/12/2026) o perché il contenuto è scritto da chiunque
@@ -93,11 +97,120 @@ def _corta(query) -> str:
 
 # Brave, nella sua pagina pubblica, adesso al posto degli indirizzi mette un codice («/go/v1/…»): dieci risultati e nessuno che si possa aprire, e riempivano l'elenco al posto di quelli buoni (28/12/2026). Il
 # suo servizio ufficiale, con la chiave, l'indirizzo lo da'.
-_MOTORI = "yahoo,duckduckgo,startpage,mojeek"
+_MOTORI = ("yahoo", "duckduckgo", "startpage", "mojeek")
+
+
+# Da certi computer i motori, invece di rispondere di no, danno risultati a caso: per «materasso matrimoniale offerta» arrivavano righelli per cucire e siti per adulti (30/12/2026, prove dal vero).
+# Un risultato che non ha nemmeno una delle parole cercate non e' un risultato. Queste non contano: stanno dappertutto.
+_DAPPERTUTTO = frozenset(
+    "miglior migliore migliori meglio prezzo prezzi costo costa costi quanto quanti quanta quante quale quali dove come quando cosa offerta offerte sconto sconti economico economici economica economiche online sito siti ufficiale ufficiali "
+    "recensione recensioni opinioni confronto confronta classifica guida elenco lista nuovo nuova nuovi nuove oggi domani stasera adesso questo questa questi queste sono della dello delle degli dell nella nelle negli dalla dalle dagli sulla sulle "
+    "sugli alla alle agli allo senza sotto sopra meno fino oltre circa entro massimo minimo euro italia italiano italiani italiana gratis vicino vicina vicini telefono numero indirizzo contatti orari orario informazioni info acquisto acquistare "
+    "comprare vendita trova trovare cerca cercare vorrei fare avere best price prices cost cheap near with from what where when which about review reviews buy online".split())
+_PER_ADULTI = re.compile(r"porn|xhamster|xvideos|xnxx|bokep|redtube|youporn|hentai|onlyfans|camgirl|escort", re.I)
+
+
+def _piatta(testo) -> str:
+    return "".join(c for c in unicodedata.normalize("NFD", str(testo or "").lower()) if not unicodedata.combining(c))
+
+
+# «Amazon» sta nell'indirizzo di qualunque cosa venda Amazon.
+_SITI_GRANDI = frozenset("amazon ebay google facebook instagram youtube tiktok whatsapp subito booking wikipedia reddit".split())
+_CORTE = frozenset("che con per una uno gli dei del nel sul dal piu non tra fra due tre sei the and for you are how who his her via che mia mio tua tuo sua suo poi gia cui ogni solo dai fai sia era".split())
+
+
+# Le pagine lo scrivono in un altro modo: «ps5» → «PlayStation 5», «Rome weather» → «Meteo Roma». Senza, i risultati giusti si buttavano tutti (30/12/2026).
+_ALTRI_NOMI = {"ps5": "playstation", "ps4": "playstation", "rome": "roma", "milan": "milano", "florence": "firenze", "venice": "venezia", "naples": "napoli", "turin": "torino", "genoa": "genova", "weather": "meteo", "wetter": "meteo", "clima": "meteo"}
+
+
+def in_tema(query, trovati: list[dict]) -> list[dict]:
+    """Via i risultati a caso. Se parla di quello che si cerca almeno uno su tre, il motore funziona e restano tutti; se no restano solo quelli che ne parlano, anche nessuno. Se le parole sono tutte generiche non si sa dire."""
+    piatta = _piatta(query)
+    if not _PER_ADULTI.search(piatta):
+        trovati = [r for r in trovati if not _PER_ADULTI.search(_dominio(str(r.get("href") or r.get("url") or "")))]
+    parole = {p for p in re.findall(r"[^\W_]{3,}", piatta) if p not in _DAPPERTUTTO and p not in _CORTE and not p.isdigit()}
+    sue, siti = parole - _SITI_GRANDI, parole & _SITI_GRANDI
+    sue |= {_ALTRI_NOMI[p] for p in sue if p in _ALTRI_NOMI}
+    if not parole or re.search(r"[^\x00-\u024f\u2000-\u20bf]", piatta):   # in russo, in arabo, in cinese le parole si scrivono in tanti modi
+        return trovati
+    cercate = re.compile("|".join(rf"\b{re.escape(p)}\b" if len(p) == 3 else re.escape(p[:max(4, len(p) - 3)][:7]) for p in sorted(sue | (siti if len(sue) < 2 else set()))) or r"(?!)")
+    buoni = [r for r in trovati if cercate.search(_piatta(f"{r.get('title') or r.get('titolo') or ''} {r.get('body') or r.get('testo') or ''} {r.get('href') or r.get('url') or ''}"))]
+    return trovati if len(buoni) * 3 >= len(trovati) else buoni
 
 
 def _si_aprono(trovati) -> list[dict]:
     return [r for r in trovati if str(r.get("href") or "").startswith(("http://", "https://"))]
+
+
+def _scolla(trovati: list[dict]) -> list[dict]:
+    """Yahoo a volte mette nel primo risultato anche i titoli e i testi di quelli dopo, uno attaccato all'altro («Ultimo Tickets - TicketOneUltimo Roma 2027 biglietti…»): resta il suo (30/12/2026)."""
+    puliti = [dict(r) for r in trovati]
+    for campo in ("title", "body"):
+        tutti = [str(r.get(campo) or "") for r in trovati]
+        for i, suo in enumerate(tutti):
+            tagli = [n for j, altro in enumerate(tutti) if j != i and 12 <= len(altro) < len(suo) and (n := suo.find(altro[:40])) > 0]
+            if len(set(tagli)) > 1 or tagli and suo[tagli[0] - 1].isalnum():
+                puliti[i][campo] = suo[:min(tagli)].strip()
+    return puliti
+
+
+# ---- chi risponde per primo. Chiesti in un colpo solo, la libreria ne aspetta due alla volta e in ordine sparso: con uno muto (DuckDuckGo, da qui e dai computer di prova) una ricerca stava ferma 12 secondi, a volte 27,
+# e una su otto finiva con «i motori non rispondono» mentre un altro le pagine le dava in tre (30/12/2026).
+_VOLTE = {"yahoo": 6}   # una volta su quattro dice «niente» anche se le pagine ci sono, e un secondo dopo le da' (22/12/2026); a volte lo dice tre volte di fila
+_PAUSA = 0.35   # prima di richiederglielo; ogni volta un po' di piu'
+_DI_RISERVA = {"mojeek"}   # ha un archivio suo, piu' povero: vale se gli altri non hanno niente
+_RIPOSO = 600.0   # chi non risponde in tempo non si interroga per dieci minuti: aspettarlo non serve, e ogni richiesta appesa occupa memoria
+_a_riposo: dict[str, float] = {}
+# Non «nessun risultato»: Jack diceva «non risultano scioperi domani» senza aver potuto cercare (21/12/2026). Lo stesso quando danno solo pagine a caso (30/12/2026).
+NON_RISPONDONO = "Errore: la ricerca sul web adesso non funziona (i motori non rispondono, o danno pagine che non c'entrano). Non e' «nessun risultato»."
+
+
+def _chiedi(motore: str, query: str, quanti: int, limite: str | None, attesa: float, volta: int = 0) -> list[dict]:
+    if volta:
+        time.sleep(_PAUSA * volta)
+    return _scolla(_si_aprono(DDGS(timeout=attesa).text(query, max_results=quanti, timelimit=limite, backend=motore, region="it-it") or []))
+
+
+def _in_gara(query: str, quanti: int, limite: str | None = None, attesa: float = _TIMEOUT_SECONDI, entro: float = _IN_TUTTO, bastano: int = 3) -> list[dict]:
+    """Tutti i motori insieme, ognuno per conto suo: i risultati che c'entrano del primo che ne ha «bastano»; se ne hanno meno, quelli di tutti. [] se nessuno risponde."""
+    ora = time.monotonic
+    fine, guasti = ora() + entro, []
+    chi = [m for m in _MOTORI if _a_riposo.get(m, 0.0) <= ora()] or list(_MOTORI)
+    gruppo = ThreadPoolExecutor(max_workers=len(chi), thread_name_prefix="motore")
+
+    def parte(motore: str, volta: int = 0):   # ognuno porta con se' quello che la richiesta sa: chi cerca, e il web finto di una prova
+        return gruppo.submit(contextvars.copy_context().run, _chiedi, motore, query, quanti, limite, attesa, volta)
+    corse, volte, tenuti = {parte(m): m for m in chi}, dict.fromkeys(chi, 1), {}
+    try:
+        while corse and (resta := fine - ora()) > 0:
+            for f in sorted(wait(corse, timeout=resta, return_when=FIRST_COMPLETED)[0], key=lambda f: _MOTORI.index(corse[f])):
+                motore = corse.pop(f)
+                try:
+                    buoni, muto = in_tema(query, f.result()), False
+                except Exception as exc:  # noqa: BLE001 - «No results found.» o un guasto: per chi cerca e' lo stesso
+                    buoni, muto = [], "timeout" in type(exc).__name__.lower() or "timed out" in str(exc).lower()
+                    guasti.append(f"{motore} {type(exc).__name__}")
+                if buoni:
+                    tenuti[motore] = buoni
+                    fine = min(fine, ora() + 2)   # se sono pochi si aspettano gli altri, ma non molto
+                elif muto and motore != _MOTORI[0]:
+                    _a_riposo[motore] = ora() + _RIPOSO
+                elif not muto and volte[motore] < _VOLTE.get(motore, 1):
+                    volte[motore] += 1
+                    corse[parte(motore, volte[motore] - 1)] = motore
+            if any(len(r) >= bastano for m, r in tenuti.items() if m not in _DI_RISERVA) or tenuti and not set(corse.values()) - _DI_RISERVA:
+                break
+    finally:
+        gruppo.shutdown(wait=False, cancel_futures=True)
+    if not tenuti:
+        print(f"[ricerca] nessun motore: {', '.join(guasti)[:200] or 'solo pagine a caso, o troppo lenti'}", flush=True)
+    in_fila = [m for m in _MOTORI if m in tenuti]
+    primo = next((m for m in in_fila if len(tenuti[m]) >= bastano), None)
+    insieme: dict[str, dict] = {}
+    for motore in [primo] if primo else in_fila:
+        for r in tenuti[motore]:
+            insieme.setdefault(r["href"], r)
+    return list(insieme.values())
 
 
 def web_search(query: str, max_results: int = 5) -> str:
@@ -108,24 +221,12 @@ def web_search(query: str, max_results: int = 5) -> str:
     grezzi = _brave(query, max_results * 2, recenti=bool(timelimit))
     if grezzi:
         return _formatta(grezzi, max_results)
-    guasto = False
-    # I motori gratuiti ogni tanto falliscono: un secondo giro senza limiti di data, e un terzo solo da quello che un secondo dopo risponde (vedi _motori_subito).
-    for motori, limite in ((_MOTORI, timelimit), (_MOTORI, None), ("yahoo", None)):
-        try:
-            # Si chiedono più risultati di quelli finali (fino al doppio) perché una parte
-            # verrà scartata dal filtro sui domini esclusi: altrimenti su alcune query si
-            # rischia di restare con pochi risultati utili dopo il filtro.
-            grezzi, guasto = _si_aprono(DDGS(timeout=_TIMEOUT_SECONDI).text(query, max_results=max_results * 2, timelimit=limite, backend=motori)), False
-        except Exception as exc:  # noqa: BLE001
-            grezzi, guasto = [], True
-            print(f"[ricerca] motori gratuiti non riusciti: {type(exc).__name__}", flush=True)
-        if grezzi:
-            break
-    if not grezzi and guasto:
-        # Non «nessun risultato»: Jack diceva «non risultano scioperi domani» senza aver potuto cercare (21/12/2026).
-        return "Errore: la ricerca sul web adesso non funziona (i motori non rispondono). Non e' «nessun risultato»."
-    if not grezzi:
-        return "(nessun risultato trovato: riprova con parole diverse o piu' generiche, anche in inglese)"
+    # Prima le pagine dell'ultima settimana, se ha detto «oggi»; poi tutte. Se ne chiedono il doppio: una parte la scarta il filtro sui domini esclusi.
+    da = time.monotonic()
+    if timelimit:
+        grezzi = _in_gara(query, max_results * 2, timelimit, entro=_IN_TUTTO / 2)
+    if not grezzi and not (grezzi := _in_gara(query, max_results * 2, entro=max(5.0, _IN_TUTTO - (time.monotonic() - da)))):
+        return NON_RISPONDONO
     return _formatta(grezzi, max_results)
 
 
@@ -145,31 +246,16 @@ def _formatta(grezzi: list[dict], max_results: int) -> str:
     return "\n".join(lines)
 
 
-# Per chi sta aspettando la risposta (ricerca_profonda.subito): un giro solo e attese corte. Senza le due enciclopedie, che
-# la libreria interroga per prime e che poi si scartano comunque (DOMINI_ESCLUSI).
-_MOTORI_SUBITO = _MOTORI
-_ATTESA_SUBITO = 5
-
-
-def _motori_subito(query: str, max_results: int, limite: str | None) -> list[dict]:
-    """Una volta su quattro il motore risponde «niente» anche se le pagine ci sono, e un secondo dopo le da': glielo si richiede
-    (22/12/2026, provato con le stesse domande)."""
-    for motori in (_MOTORI_SUBITO, "yahoo") if limite else (_MOTORI_SUBITO, "yahoo", "yahoo"):
-        try:
-            trovati = list(DDGS(timeout=_ATTESA_SUBITO).text(query, max_results=max_results, backend=motori, region="it-it", timelimit=limite))
-        except Exception:  # noqa: BLE001 - nessun motore risponde: chi chiama va avanti senza
-            continue
-        if trovati:
-            return trovati
-    return []
+_ATTESA_SUBITO = 5   # per chi sta aspettando la risposta (ricerca_profonda.subito): attese corte
 
 
 def risultati_subito(query: str, max_results: int = 10, recenti: bool = False) -> list[dict]:
     """Gli stessi campi di risultati_per_browser, in un paio di secondi. recenti: prima le pagine dell'ultima settimana."""
     query = _corta(query)
     buoni: dict[str, dict] = {}
+    fine = time.monotonic() + _ATTESA_SUBITO + 1
     for limite in ("w", None) if recenti else (None,):
-        for r in _brave(query, max_results, recenti=bool(limite)) or _motori_subito(query, max_results, limite):
+        for r in _brave(query, max_results, recenti=bool(limite)) or _in_gara(query, max_results, limite, _ATTESA_SUBITO, 3 if limite else max(1.0, fine - time.monotonic())):
             url = r.get("href") or ""
             if url.startswith(("http://", "https://")) and not _PUBBLICITA.search(url):
                 buoni.setdefault(url, {"titolo": r.get("title") or url, "url": url, "testo": r.get("body") or ""})
@@ -196,15 +282,9 @@ def risultati_per_browser(query: str, max_results: int = 15) -> list[dict]:
     for r in _brave(query, max_results):  # prima il servizio ufficiale, se c'e' la chiave (vedi web_search)
         if not _PUBBLICITA.search(r["href"]):
             buoni.setdefault(r["href"], {"titolo": r["title"] or r["href"], "url": r["href"], "testo": r["body"]})
-    for motore in (_MOTORI, "yahoo", _MOTORI) if len(buoni) < min(4, max_results) else ():  # ogni tanto uno fallisce o da' solo annunci: si passa a un altro
-        try:
-            grezzi = list(DDGS(timeout=_TIMEOUT_SECONDI).text(query, max_results=max_results, backend=motore, region="it-it"))
-        except Exception:
-            grezzi = []
-        for r in grezzi:
+    if len(buoni) < min(4, max_results):
+        for r in _in_gara(query, max_results, bastano=min(4, max_results)):
             url = r.get("href") or ""
-            if url.startswith(("http://", "https://")) and not _PUBBLICITA.search(url):
+            if not _PUBBLICITA.search(url):
                 buoni.setdefault(url, {"titolo": _titolo(r.get("title") or "") or url, "url": url, "testo": r.get("body") or ""})
-        if len(buoni) >= min(4, max_results):
-            break
     return list(buoni.values())[:max_results]

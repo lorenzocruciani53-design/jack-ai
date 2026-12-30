@@ -16,7 +16,7 @@ import random
 import re
 import string
 
-from . import azioni_pc, da_riga_a_campi, da_un_file, divisa_dall_app, elenco_visto, estranei, lavoro_pc, menu, nomi_da_esempio, non_trovato, parole_vicine, pc_pagina, pronti_fogli, quello_giusto, questo_computer, un_file_per_riga, voci_che_mostrano
+from . import azioni_pc, da_riga_a_campi, da_un_file, divisa_dall_app, elenco_visto, estranei, lavoro_pc, menu, nomi_da_esempio, non_trovato, parole_vicine, pc_pagina, pronti_fogli, quello_giusto, questo_computer, truffe, un_file_per_riga, voci_che_mostrano
 from .quale_riga import liscio
 
 MASSIMO = 6   # passi fatti dall'app in una richiesta (o in una tappa)
@@ -82,13 +82,23 @@ def _radici(t) -> set[str]:
     return {p[:5] for p in re.findall(r"[^\W\d_]{4,}", liscio(str(t or "")[:4000])) if p not in lavoro_pc._PAROLE_COMUNI}
 
 
-def _posti(stato: dict) -> list[tuple[str, dict, str, str]]:
-    """[(strumento, argomenti, nome, di che menu)] di quello che non ha ancora aperto: schede, voci di menu, pulsanti che fanno vedere, le altre pagine del sito."""
+_CHIUSO = re.compile(r"\(chiuso\)\s*\Z")
+
+
+def _menu_chiusi(stato: dict) -> list[str]:
+    """«3. pulsante: Film (chiuso)»: i menu del sito che ha davanti, e che non ha aperto."""
+    chi = stato.get("elenco_davanti")
+    crude, gia = (stato.get("righe_pc") or {}).get(chi) or {}, stato.get("premuti") or ()
+    return [v[1] for n, v in ((stato.get("elenchi_pc") or {}).get(chi) or {}).items() if v[0] == "pulsante" and 2 < len(v[1]) <= 40 and _CHIUSO.search(crude.get(n) or "") and pc_pagina.corto(v[1]) not in gia]
+
+
+def _posti(stato: dict, coi_menu: bool = False) -> list[tuple[str, dict, str, str]]:
+    """[(strumento, argomenti, nome, di che menu)] di quello che non ha ancora aperto: schede, voci di menu, pulsanti che fanno vedere, le altre pagine del sito. coi_menu: anche i menu chiusi di un sito."""
     from . import fine_lavoro   # solo qui: si appoggia a questo
     dove, _pc, mano = stato.get("elenco_davanti") or ("", "", "")
     if dove == "browser":
         n = int(mano) if str(mano).isdigit() else 1
-        return [] if (stato.get("moduli_a_meta") or {}).get(str(n)) else [("pc_browser_clicca", {"mano": n, "nome": v}, v, "") for v in fine_lavoro._non_guardate(stato)]
+        return [] if (stato.get("moduli_a_meta") or {}).get(str(n)) else [("pc_browser_clicca", {"mano": n, "nome": v}, v, "") for v in [*fine_lavoro._non_guardate(stato), *(_menu_chiusi(stato) if coi_menu else ())]]
     if dove != "schermo":
         return []
     fuori = [("pc_clicca_elemento", {"nome": s}, s, "") for s in elenco_visto.schede_chiuse(stato)]
@@ -99,18 +109,34 @@ def _posti(stato: dict) -> list[tuple[str, dict, str, str]]:
     return fuori
 
 
-def dove_guardare(stato: dict, chiesto=None) -> tuple[str, dict] | None:
+def pagina_davanti(stato: dict) -> str:
+    """Titolo e indirizzo dell'ultima pagina letta nel browser: «Biglietti - Museo del Faro» (https://…)."""
+    m = next((m for t in reversed(stato.get("letti_pc") or ()) if (m := re.search(r"(?i)\bmano \d{1,2}: («[^»\n]{0,200}» \([^)\n]{0,400}\))", str(t)[:700]))), None)
+    return m[1] if m else ""
+
+
+_COL_NOME_SUO = re.compile(r"(?:(?:il|lo|la|the|das|der|die|le|el|o|a)\s{1,3}|l['’]\s?)[^\W\d_]{4,30}", _I)
+
+
+def _e_la_prima(stato: dict, nome: str) -> bool:
+    """«Il museo», nel sito «Museo del Faro»: e' la pagina iniziale, non un altro posto dove guardare (30/12/2026)."""
+    return bool(_COL_NOME_SUO.fullmatch(nome.strip())) and _radici(nome) <= _radici(pagina_davanti(stato).split("» (")[0])
+
+
+def dove_guardare(stato: dict, chiesto=None, coi_menu: bool = False) -> tuple[str, dict] | None:
     """La scheda, la voce di menu o la pagina che somiglia di piu' a quello che ha chiesto. None = non si capisce quale."""
-    chiesto = str(chiesto if chiesto is not None else estranei.chiesto(stato))
-    radici, da_mettere = _radici(chiesto), bool(_METTERCI.search(chiesto))
-    posti = _posti(stato)
+    from . import dove_eravamo   # solo qui: si appoggia ad altre
+    chiesto = str(chiesto if chiesto is not None else dove_eravamo._di_adesso(stato) if dove_eravamo.domanda_dopo(stato) else estranei.chiesto(stato))   # «e che orari fa?»: di quello di prima ha gia' avuto la risposta
+    radici, da_mettere = _radici(_UN_SITO.sub(" ", chiesto[:4000])), bool(_METTERCI.search(chiesto))   # il nome del sito no: «museodelfaro.test» faceva aprire «Il museo», che e' la pagina iniziale (30/12/2026)
+    posti = _posti(stato, coi_menu)
     # Una scheda fa vedere e basta; una voce di menu solo se lo dice il nome («Azzera tutti i contatori» no); un link di un sito se non dice di fare qualcosa.
-    vedono = [p for p in posti if not _FA_QUALCOSA.match(p[2].strip()) and (voci_che_mostrano.mostra(p[2], p[3], chiesto) if p[3] else p[0] == "pc_clicca_elemento" or voci_che_mostrano.innocuo(p[2]))]
+    vedono = [p for p in posti if p[0] == "pc_browser_clicca" and voci_che_mostrano.biglietteria(p[2], dove=pagina_davanti(stato))
+              or not _FA_QUALCOSA.match(p[2].strip()) and (voci_che_mostrano.mostra(p[2], p[3], chiesto) if p[3] else p[0] == "pc_clicca_elemento" or voci_che_mostrano.innocuo(p[2]) and not _e_la_prima(stato, p[2]))]
     una_persona = bool(_UNA_PERSONA.search(chiesto))
-    punti = lambda p: len(_radici(p[2]) & radici) + len(_radici(p[3]) & radici) / 10 + (1 if una_persona and _DI_PERSONE.fullmatch(p[2].strip()) else 0)  # noqa: E731
-    if vedono and punti(migliore := max(vedono, key=punti)) >= 1:
+    punti = lambda p: len(_radici(p[2]) & radici) + len(_radici(p[3]) & radici) / 10 + (1 if una_persona and _DI_PERSONE.fullmatch(p[2].strip()) else 0) - min(len(_radici(p[2]) - radici), 9) / 1000  # noqa: E731 - a pari parole, la voce che non dice altro: «Cinema», e non «Cinema all'aperto»
+    if vedono and punti(migliore := max(vedono, key=punti)) > .9:
         return migliore[:2]
-    if da_mettere and not _c_e_gia(stato, chiesto) and (nuovi := [p for p in posti if _AGGIUNGE.match(p[2].strip())]) and punti(migliore := max(nuovi, key=punti)) >= 1:   # «Nuova lettura...»: apre il modulo vuoto
+    if da_mettere and not _c_e_gia(stato, chiesto) and (nuovi := [p for p in posti if _AGGIUNGE.match(p[2].strip())]) and punti(migliore := max(nuovi, key=punti)) > .9:   # «Nuova lettura...»: apre il modulo vuoto
         return migliore[:2]
     if len(vedono) == 1 and vedono[0][0] == "pc_clicca_elemento" and not (da_mettere and _modulo_davanti(stato)):
         return vedono[0][:2]
@@ -175,15 +201,69 @@ _NON_LI = re.compile(r"\b(?:come si chiama|che|qual[ei]|quanti|what|which|welche
 
 
 # «Guarda su altaquota.it», «prenota dal sito www.terme.it», «go to example.com»: non «scrivi a info@example.com», e nemmeno «che cos'e' example.com?».
-_SU_UN_SITO = re.compile(r"\b(?:su(?:l(?:l['’]|la)?)?|dal|nel|al|apri(?:mi)?|vai|entra|(?:sito|pagina)(?: web)?(?: di| del)?|on|to|at|from|open|visit|website|site|auf|bei|von|[oö]ffne|sur|ouvre|en|abre|em|no|na)\s+(?:(?:il|lo|la|the|die|der|das|le|el|o|mio|"
-                         r"nostro|sito|site|website|web|pagina)\s+){0,3}[«\"“(]?(?P<sito>" + lavoro_pc._INDIRIZZO.pattern.replace("(?i)", "") + ")", _I)
+_SU_UN_SITO = re.compile(r"(?:\b(?:su(?:l(?:l['’]|la)?)?|dal|nel|al|apri(?:mi)?|vai|entra|(?:sito|pagina)(?: web)?(?: di| del| è| e['’])?|on|to|at|from|open|visit|website|site|auf|bei|von|[oö]ffne|sur|ouvre|en|abre|em|no|na|(?:scaric|prend|copi)\w{1,6}\s[^.!?\n]{0,60}?\bda)\s+(?:(?:il|lo|la|the|die|der|das|le|el|o|mio|"
+                         r"nostro|sito|site|website|web|pagina)\s+){0,3}[«\"“(]?|\A\W{0,3}|(?<=[.!?:;]\s))(?P<sito>" + lavoro_pc._INDIRIZZO.pattern.replace("(?i)", "") + ")", _I)
+# «Quanto costa la frittura di trattoriafaro.test?»: solo in una domanda, e solo se non parla di carte sue («quant'era la fattura di lucefaro.test?»).
+_DI_UN_SITO = re.compile(r"\bd[ia]\s+[«\"“(]?(?P<sito>" + lavoro_pc._INDIRIZZO.pattern.replace("(?i)", "") + ")", _I)
+_CARTE_SUE = re.compile(r"\b(?:mi[oa]|miei|mie|nostr[oaie]|ho|abbiamo|e-?mail|mail|posta|messagg\w+|fattur\w+|bollett\w+|ricevut\w+|scontrin\w+|ordin[ei]|contratt\w+|estratto|movimenti|domini?o)\b", _I)
+
+
+# «Mi e' arrivato un SMS che dice di andare su poste-….com, e' vero?», «mi hanno truffato su…», «e' sicuro comprare su…?»: si apriva da solo (rilettura del 29/12/2026). Un sito cosi' non si apre senza averci pensato.
+# «Sono sicuro che…», «il seggiolino piu' sicuro», «mi hanno rubato la bici»: li' il sito non c'entra (30/12/2026).
+_NON_CI_SI_FIDA = re.compile(r"\b(?:sms|phishing|smishing|spam|truff\w+|fregat\w+|raggir\w+|scam\w*|fraud\w*|frod\w+|sospett\w+|(?<!più )(?<!piu )(?<!meno )(?:affidabil\w+|attendibil\w+)|legittim\w+|serio\?|(?:mi|ci|si) fid(?!\w{1,6} di te\b)\w+|fidar\w+|"
+                            r"(?:e|è|sara|sarà|sia|fosse)['’]? (?:(?:davvero|proprio|veramente|abbastanza|del tutto|una?|sito|negozio|posto|pagina) ){0,3}(?:sicur[oa](?! che\b)|fals[oa]|fint[oa]|bufala|legale)|(?:sono|siano) (?:siti )?sicur[ie]|(?:sito|negozio|pagina) (?:sicur|ver|fals|fint|seri)[oa]|"
+                            r"non sono sicur[oa](?=\s{0,3}(?:[.,;:!?]|$))|rubat\w (?:\w+ ){0,3}(?:dati|soldi|euro|carta|conto|password|account|profilo|credenziali|identit\w+|codic\w+)|(?:dati|soldi|carta|conto|password|account|profilo) (?:\w+ ){0,3}rubat\w|clonat\w|virus|"
+                            r"(?:mess|inserit|lasciat|dat|scritt|usat)\w (?:\w+ ){0,3}(?:carta|password|iban|pin|credenziali)|si (?:è|e['’]?) (?:bloccat|impallat|spent|riempit)\w|(?:conto|carta|account|profilo) (?:\w+ ){0,3}(?:bloccat|sospes|scadut)\w|"
+                            r"(?:bloccat|sospes|scadut)\w (?:\w+ ){0,3}(?:conto|carta|account|profilo)|(?:vuole|vogliono) (?:\w+ ){0,3}(?:euro|soldi|dati|carta)|(?:ho|hai|ha|abbiamo) vinto|regalan\w+|invest(?:o|ire|iamo|iment[oi])|guadagnare|a (?:un|1|due|2|pochi) euro|safe|legit\w*|trust\w*|hacked|estafa\w*|fiable|arnaque\w*|betrug\w*|seri[oö]s|golpe|confi[aá]vel)\b", _I)
+# Gliel'ha scritto o chiesto qualcuno, e c'e' qualcosa da perdere: «mi chiedono di entrare su…», «ho ricevuto un messaggio…». «Mi dici quanto costa», «ho ricevuto il pacco rotto» no (30/12/2026).
+_GLIEL_HANNO_DETTO = re.compile(r"\b(?:(?:mi|ci|gli|le) (?:chied(?:e|ono|eva|evano)|dic(?:e (?:che|di)|ono|eva|evano)|scriv(?:e|ono)|(?:ha|hanno|è stat[oa]|e['’] stat[oa]) (?:appena )?(?:scritt|mandat|chiest|dett|inviat)\w|(?:e|è|sono)['’]? (?:appena )?arrivat\w|arriva(?:no)?)|(?:ho|abbiamo|ha) (?:appena )?ricevut\w|c['’]\s?(?:è|e['’]?) scritto|"
+                                r"(?:got|received|telling me|told me|asks? me|asking me)|bekommen|erhalten|re[cç]u|recibido|recebi|m['’]a (?:dit|demand[eé])|me ha llegado)\b", _I)
+_DA_PERDERE = re.compile(r"\b(?:di (?:andare|entrare|cliccare|pagare|accedere|registrar\w+|collegar\w+|scaricare|inserire|confermare|verificare|mettere|dare|mandare|installare|aggiornare|compilare|chiamare)|messaggi\w*|e-?mail|mail|link|notific\w+|avvis\w+|telefonat\w|chiamat\w|quest[oa]\s?[:«\"“]|"
+                         r"paga(?:re|menti|mento)?|password|codic[ei]|carta|iban|pin|credenziali|(?:miei|suoi|i) dati|premi[oi]?|vint\w|vinc\w+|regal\w+|(?:s?blocca|sospes|scadut)\w*|messages?|text|call|go to|click|pay|nachricht\w*|courriel|mensaje|correo|mensagem|colis|paket)\b", _I)
+_LO_CHIEDE = re.compile(r"\b(?:apr(?:i|imi|irmi|ire)|vai|vada|entra(?:re)?|guarda(?:mi|re|rmi|ci)?|cerca(?:mi|re|rmi|ci)?|trova(?:mi|re|rmi|ci)?|dimmi|dirmi|controlla(?:mi|re)?|leggi(?:mi)?|leggere|mostra(?:mi|re|rmi)?|confronta(?:mi|re)?|scarica(?:mi|re|rmi)?|compra(?:mi|re|rmi)?|ordina(?:mi|re|rmi)?|prenota(?:mi|re|rmi|ci)?|"
+                        r"verifica(?:re)?|compila(?:mi|re)?|iscriv\w+|guidami|guidarmi|aiutami|aiutarmi|fammi|farmi|fai|fare|voglio|vorrei|vogliamo|vorremmo|devo|dobbiamo|dovrei|puoi|potresti|riesci|mi serv\w+|ci serv\w+|mi occorr\w+|accompagnami|portami|visita(?:re)?|consulta(?:re)?|usa(?:re)?|accedi|clicca|"
+                        r"open|go|look|find|check|book|tell|show|read|search|get|compare|download|help|visit|use|need|want|order|buy|[oö]ffne|geh\w*|schau\w*|such\w*|lies|zeig\w*|pr[uü]f\w*|buch\w*|hilf|m[oö]chte|ouvre\w*|va|vas|allez|regarde\w*|cherche\w*|trouve\w*|lis|montre\w*|dis-moi|r[eé]serve\w*|aide\w*|"
+                        r"abre\w*|ve|mira\w*|busca\w*|encuentra\w*|lee|muestra\w*|dime|reserva\w*|ayuda\w*|quiero|necesito|abra|veja|olhe|procure|procura|encontre|leia|mostre|diga|ajude|quero|preciso|"
+                        r"(?:mi|ci) (?:dici|dica|diresti|sai dire|sapresti dire|fa(?:i|cci|resti|rebbe)? (?:vedere|sapere)|trovi|cerchi|guardi|controlli|leggi|apri|mostri|prenoti|scarichi|confronti|verifichi)|dammi|dacci|elenca(?:mi)?|riassumi(?:mi)?|volevo (?:sapere|vedere|capire))\b", _I)
+# Una domanda lo chiede anche lei: «quanto costa la frittura su trattoriafaro.test?» finiva in «Non l'ho fatto» (30/12/2026). «Che cos'e' example.com?» e «chi ha fatto example.com?» no; e nemmeno una cosa da scrivere a qualcuno.
+_LO_DOMANDA = re.compile(r"\b(?:quant[oaie]|quant['’]\s?[eè]|a che or[ae]|quando|qual[ei]?|qual['’]\s?[eè]|dove|dov['’]\s?[eè]|c['’]\s?(?:[eè]|era)|ci sono|(?:di )?che [^\W\d_]{2,20} (?:c['’]|ci|fa|fanno|ha|hanno|[eè]['’]?|sono|si|cost\w+|danno|serv\w+|vend\w+)|"
+                         r"cosa (?:c['’]|ci|dic\w+|vend\w+|offr\w+|costa\w*|danno|serv\w+|fanno|hanno)|come (?:si|faccio|facciamo|posso|funzion\w+)|si p(?:uò|uo['’]?|ossono)|(?:è|e['’]?) vero che|"
+                         r"how (?:much|many|long|late|do|can)|what time|what (?:are|does|size|price|is the)|when|where|which|(?:is|are) there|do they|can (?:i|you|we)|"
+                         r"wie ?viele?|wie (?:teuer|lange|spät|kann)|was kostet|was kosten|wann|wo|welche[rsnm]?|gibt es|gibt['’]?s|combien|quel(?:le)?s?|quand|où|est-ce qu|y a[- ]t[- ]il|"
+                         r"cu[aá]nt[oa]s?|cu[aá]l(?:es)?|cu[aá]ndo|d[oó]nde|a qu[eé] hora|qu[eé] (?:horarios?|precios?|d[ií]as)|hay|quais|qual|onde|a que horas|h[aá] (?:vagas?|lugar\w*|estacionamento))\b|"
+                         r"\b(?:è|e['’]|sono) (?:apert|chius)[oaie]\b|\b(?:hanno|fanno|vendono|accettano|spediscono|consegnano|affittano)\b[^?\n]{0,160}\?", _I)
+_PER_QUALCUNO = re.compile(r"\b(?:scriv(?:i|imi|igli|ile|ere|iamo)|mand(?:a|ami|agli|ale|are)|invi(?:a|ami|agli|ale|are)|rispond(?:i|igli|ile|ere)|inoltr\w+|d[iì]['’]? al?|digli|dille|chied(?:i|ere) (?:al?|alla|allo|ai|agli|alle)|chiedi(?:gli|le)|traduc\w+|correg\w+|riscriv\w+|"
+                           r"write|send|translate|ask (?!me\b)\w+|schreib\w*|sende?|[uü]bersetz\w*|[eé]cris|envoie|traduis|escrib\w+|env[ií]a\w*|traduce|escreva|envie|traduza)\b", _I)
+# «Scrivi all'albergo su booking.com: arriviamo alle 22»: si scrive li', e quel sito si apre (30/12/2026). Fra il verbo e «su» ci sta solo a chi: «scrivi a Fulvio che su booking.com…», «chiedi a Ines quanto costa su…» no.
+_A_CHI = (r"(?:(?:ad?|al|allo|alla|ai|agli|alle|to|the|dem|der|den|das|au|aux|[àa]|ao|para)\s{1,3}(?:(?:the|la|le|los|las|el|o|os|as)\s{1,3})?|(?:all|[àa] l)['’]\s?)[^\s:.,;!?«»\"“”]{1,30}"
+          r"(?:\s{1,3}(?!(?:che|se|e|o|ma|il|lo|la|i|gli|le|un[ao]?|due|tre|qualc\w+|qualche|quest\w+|quell\w+|quant\w*|quando|dove|come|cosa|qual\w*|perch\S*|su|that|if|and|or|but|an?|the|about|how|what|when|where|which|why|dass|ob|und|oder|wie|was|wann|wo|ein\w*|das|die|der|den|"
+          r"que|qu['’]\S*|si|et|ou|mais|combien|quand|comment|une|des|y|pero|cu[aá]\w+|d[oó]nde|c[oó]mo|uma?|onde|on|auf|sur|en|no)\b|di\s{1,3}\S{2,20}(?:re|rlo|rla|rmi|rci)\b)[^\s:.,;!?«»\"“”]{1,30}){0,4}")
+_LI = r"(?:su(?:l sito)?|dal sito|nel sito|tramite|attraverso|on|via|through|auf|[uü]ber|sur|en|no|pelo)(?: di| del)?\s{1,3}(?:" + lavoro_pc._INDIRIZZO.pattern.replace("(?i)", "") + ")"
+_SCRIVERE = r"(?:scriv(?:i|iamo|ere)|mand(?:a|iamo|are)|invi(?:a|iamo|are)|rispond(?:i|iamo|ere)|chied(?:i|iamo|ere)|write|send|reply|schreib\w{0,4}|schick\w{0,2}|[eé]cri(?:s|vez|re)|envoie[rz]?|demande[rz]?|escrib(?:e|a|ir)|env[ií][ae]|pregunta|escrev[ea]|pergunt[ea])"
+_SCRIVI_LI = re.compile(rf"\b{_SCRIVERE}\s{{1,3}}(?:(?:un[ao]?|an?|eine|une|uma?)\s{{1,3}}(?:messaggi\w|richiesta|domanda|message|question|nachricht|frage|mensaje|mensagem|pregunta|pergunta)\s{{1,3}})?(?:{_A_CHI}\s{{1,3}}{_LI}|{_LI}\s{{1,3}}(?:{_A_CHI}))"
+                        rf"|\b(?:write|message|text|ask|schreib\w{{0,4}}|frag\w{{0,2}})\s{{1,3}}(?!(?:about|it|this|that|a|an|the|das|ein\w*|es)\b)[^\s:.,;!?«»\"“”]{{1,30}}\s{{1,3}}{_LI}|\b(?:message|text|ask|frag\w{{0,2}})\s{{1,3}}{_A_CHI}\s{{1,3}}{_LI}"
+                        rf"|^\W{{0,3}}(?:jack\W{{1,3}})?{_LI}\W{{1,3}}{_SCRIVERE}\s{{1,3}}(?:{_A_CHI})", _I)
+# «A che ora chiude il museo?»: non e' una finestra da chiudere (30/12/2026).
+_A_CHE_ORA_CHIUDE = re.compile(r"\bchiud(?:e|ono|er[aà]|eranno|eva|evano)\b|\b(?:what time|when|wann|quelle heure|quand|qu[eé] hora|cu[aá]ndo|que horas|quando)\b[^.!?\n]{0,60}?\b(?:close[sd]?|schlie[sß]\w*|ferm(?:e|ent)|cierran?|fecham?)\b", _I)
+
+
+def _si_fida(chiesto: str) -> bool:
+    """Niente odore di truffa in quello che ha scritto: il sito che nomina si puo' aprire."""
+    t = chiesto[:3000]
+    return not (_NON_CI_SI_FIDA.search(t) or _GLIEL_HANNO_DETTO.search(t) and _DA_PERDERE.search(t) or truffe.truffa(chiesto))
+
+
+def _vuole_quel_sito(chiesto: str) -> bool:
+    t = chiesto[:3000]
+    return bool(_LO_CHIEDE.search(t) or _SCRIVI_LI.search(t) or _LO_DOMANDA.search(t) and not _PER_QUALCUNO.search(t)) and _si_fida(chiesto)
 
 
 def primo_sguardo(stato: dict) -> tuple[str, dict] | None:
     """La richiesta parla di un programma che ha gia' aperto, o di un sito, e si capisce quale: guardarlo e' il primo passo di qualunque risposta."""
-    chiesto = estranei.chiesto(stato)
+    from . import dove_eravamo   # solo qui: si appoggia ad altre
+    chiesto, dopo = estranei.chiesto(stato), dove_eravamo.domanda_dopo(stato)
     attivi = str(stato.get("nomi_attivi") or "")
-    if stato.get("modo") == "piano" or not isinstance(chiesto, str) or _NON_LI.search(chiesto):
+    if stato.get("modo") == "piano" or not isinstance(chiesto, str) or _NON_LI.search(_A_CHE_ORA_CHIUDE.sub(" ", chiesto) if dopo or lavoro_pc._INDIRIZZO.search(chiesto) else chiesto):
         return None
     if not stato.get("sul_pc"):   # per cercare in un file non serve nessun programma: «mi serve il codice, l'avevo scritto in un file, non mi ricordo dove» (26/12/2026)
         parole = parole_vicine.da_cercare(chiesto) if "pc_file_leggi" in attivi and da_un_file.sul_computer(stato) else ""
@@ -194,8 +274,16 @@ def primo_sguardo(stato: dict) -> tuple[str, dict] | None:
         return del_pc
     if "pc_file_leggi" in attivi and (parole := parole_vicine.da_cercare(chiesto)):   # «non mi ricordo ne' come si chiama ne' dove l'ho messo»: si cerca con le parole sue, anche dentro ai documenti
         return "pc_file_leggi", {"azione": "cerca", "cerca": parole}
-    siti = list(dict.fromkeys(m["sito"].rstrip(".,;:!?)") for m in _SU_UN_SITO.finditer(chiesto[:3000])))
-    if len(siti) == 1 and len(lavoro_pc._INDIRIZZO.findall(chiesto[:3000])) == 1 and "pc_browser_apri" in attivi and (stato.get("chieste_pc") or lavoro_pc.e_uso(chiesto)):
+    if dopo and "pc_browser_apri" in attivi and not lavoro_pc._INDIRIZZO.search(str(estranei._richiesta(stato))):   # «e che orari fa?»: la pagina di quel posto e' gia' aperta (30/12/2026)
+        return dove_eravamo.ancora_li(stato, dopo["pagina"][1], ("pc_browser_apri", {"url": dopo["pagina"][1]}))
+    sue = chiesto if stato.get("richiesta_intera") else str(estranei.chiesto_da_lui(stato) or "")   # «Controllali prima di fidarti», sotto alla risposta di prima, l'aveva scritto l'app: non e' un dubbio suo
+    siti = list(dict.fromkeys(m["sito"].rstrip(".,;:!?)") for m in _SU_UN_SITO.finditer(chiesto[:3000]))) or [m["sito"].rstrip(".,;:!?)") for m in _DI_UN_SITO.finditer(chiesto[:3000]) if _LO_DOMANDA.search(chiesto[:3000]) and not _CARTE_SUE.search(chiesto[:3000])][:1]
+    if len(siti) == 1 and len({x.rstrip(".,;:!?)").lower() for x in lavoro_pc._INDIRIZZO.findall(chiesto[:3000])}) == 1 and "pc_browser_apri" in attivi and (stato.get("chieste_pc") or lavoro_pc.e_uso(chiesto)) and _vuole_quel_sito(sue if lavoro_pc._INDIRIZZO.search(sue) else chiesto):
+        if not stato.get("richiesta_intera") and not lavoro_pc._INDIRIZZO.search(str(estranei._richiesta(stato))):   # il sito l'aveva detto nella richiesta di prima: «sì, invialo», «grazie»
+            if dove_eravamo.ha_finito(stato):
+                return None
+            if li := dove_eravamo.ancora_li(stato, siti[0], ("pc_browser_apri", {"cosa": siti[0]})):
+                return li
         return "pc_browser_apri", {"cosa": siti[0]}
     aperte = [str(f).lstrip("» ").strip() for f in stato.get("aperte_adesso") or stato.get("aperte_prima") or () if str(f).strip()]
     if not aperte or not (stato.get("chieste_pc") or lavoro_pc.e_uso(chiesto)):
@@ -208,11 +296,45 @@ def primo_sguardo(stato: dict) -> tuple[str, dict] | None:
     return fai[0] if punti.get(quale, 0) >= 1 and all(p < punti[quale] for f, p in punti.items() if f != quale) else None
 
 
+VICOLI = 2   # quante volte, in una richiesta
+_UN_SITO = re.compile(r"(?<![\w.@])(?:https?://)?(?:[\w-]{1,63}\.){1,4}[a-z]{2,12}\b(?:/\S{0,300})?", _I)
+
+
+def fuori_dal_vicolo(stato: dict) -> tuple[str, dict] | None:
+    """In questa pagina l'AI rifa' gesti che non servono (giri_a_vuoto.rifiutata): il passo dopo lo fa l'app. Prima la voce che somiglia a quello che ha chiesto l'utente, anche di un menu chiuso; se no la pagina iniziale di quel sito, che toglie di
+    mezzo il riquadro della ricerca (30/12/2026: «milano» scritto venti volte, e «Cinema» era li' sotto). None = non sta girando a vuoto, o non si sa dove andare: resta a lei."""
+    chi = stato.get("elenco_davanti") or ("", "", "")
+    if stato.get("rifiutate", 0) < 2 or stato.get("usciti_dal_vicolo", 0) >= VICOLI or chi[0] != "browser" or (stato.get("moduli_a_meta") or {}).get(str(chi[2])):   # con un modulo riempito a meta' davanti non si va da nessuna parte
+        return None
+    from . import fino_ai_risultati   # solo qui: si appoggia ad altre
+    attivi, gia, mano = str(stato.get("nomi_attivi") or ""), stato.get("premuti") or (), int(chi[2]) if str(chi[2]).isdigit() else 1
+    qui = str((stato.get("dove_pc") or {}).get(chi) or "")
+    casa = re.match(r"https?://(?:www\.)?([^/?#\s]+)", qui, _I)
+    fai = dove_guardare(stato, _UN_SITO.sub(" ", str(estranei.chiesto(stato) or "")[:4000]), coi_menu=True)   # «su ucicinemas.it» non vuol dire la voce «UCI Cinemas»
+    if fai and (fai[0] not in attivi or fai in (stato.get("fatte_dall_app") or ()) or pc_pagina.corto(str(fai[1].get("nome") or "")) in gia):
+        fai = None
+    coperta = any("(Davanti c'e' «" in str(e)[:2000] for _n, _a, e in (stato.get("fatti_pc") or ())[-4:])   # il riquadro della ricerca, senza che l'indirizzo cambi
+    if not fai and casa and (coperta or qui.rstrip("/") != casa[0]) and "pc_browser_apri" in attivi:
+        fai = "pc_browser_apri", {"url": casa[0] + "/", "mano": mano, "spiegazione": "Torno alla pagina iniziale"}
+    if not fai:
+        return None
+    stato["usciti_dal_vicolo"], stato["rifiutate"] = stato.get("usciti_dal_vicolo", 0) + 1, 0
+    muta = fino_ai_risultati.segna_muta(stato, casa[1].lower()) if casa else ""
+    stato["nota_dopo"] = (f"(Controllo automatico di Jack, non dell'utente) Stavi rifacendo un gesto che non serve{f': la ricerca di questo sito per «{muta}» non risponde' if muta else ''}. Il passo dopo l'ha fatto l'app, e qui sopra c'e' la pagina com'e' adesso. "
+                          f"L'utente vuole: «{' '.join(str(estranei.intera(stato) or '').split())[:300]}». Vai avanti da qui, dalle voci di questa pagina: apri quella giusta con pc_browser_clicca, e leggila. Se la risposta e' gia' qui sopra, dalla.")
+    return fai
+
+
 def subito(stato: dict) -> tuple[str, dict] | None:
     """Quello che va guardato adesso, e non c'e' da pensarci: le pagine di un elenco, i documenti di una cartella, il foglio dove vanno i conti."""
     if not _si_puo(stato):
         return None
-    if fai := _comincia_la_tappa(stato):
+    if (altrove := stato.pop("cerca_altrove", None)) and altrove[0] in str(stato.get("nomi_attivi") or "") and altrove not in stato.setdefault("fatte_dall_app", []):   # il sito non fa entrare Jack (lo_fa_jack.muro): la stessa cosa si cerca subito, prima di ridare la parola all'AI
+        return altrove
+    from . import dove_eravamo, nella_sua_citta   # solo qui: si appoggiano a questo
+    if fai := dove_eravamo.non_c_e_piu(stato) or _comincia_la_tappa(stato) or fuori_dal_vicolo(stato):
+        return fai
+    if (fai := nella_sua_citta.adesso(stato)) and fai not in stato.setdefault("fatte_dall_app", []):   # «quali danno a Milano?», e l'elenco dei cinema e' li' davanti (30/12/2026)
         return fai
     if _tocca_adesso(stato, ("pc_file_cambia", {"azione": "sposta"})) and (divisi := divisa_dall_app.adesso(stato)):   # la cartella e' gia' divisa, e quelli sicuri si spostano adesso: messaggio() li prende tutti da qui (26/12/2026)
         stato["da_fare_lei"], stato["divisi_adesso"] = [*(c for c in stato.get("da_fare_lei") or [] if not _sposta(c)), *divisi], divisi
@@ -385,8 +507,32 @@ def a_posto(stato: dict, nome: str, file) -> None:
             stato[dove] = [c for c in stato[dove] if c[0] != nome or c[1].get("che") != "scrivi" or corto(c[1].get("file")) != corto(file)]
 
 
+def da_cercare_adesso(stato: dict) -> tuple[str, dict] | None:
+    """«Quale marca preferisci?», e non aveva cercato niente (lo_fa_jack._prima_cerca): la ricerca la fa l'app, anche in chat."""
+    fai = stato.pop("cerca_adesso", None)
+    if not fai or stato.get("detto_no") or stato.get("modo") == "piano" or fai[0] not in str(stato.get("nomi_attivi") or "") or stato.get("dall_app", 0) >= MASSIMO:
+        return None
+    from . import cerca_bene, giorno_giusto, lo_fa_jack   # qui: usano gia' questo file
+    stato["resta_ancora"] = lo_fa_jack.HA_CERCATO_L_APP.format(chiesto=lo_fa_jack._detto(stato), oggi=giorno_giusto.dice(cerca_bene.oggi_da_lui())) + (lo_fa_jack.LA_PROSSIMA if stato.get("e_la_prossima") else "")
+    return fai
+
+
+def nota_dopo(stato: dict) -> str:
+    """Quello che l'AI legge sotto al passo fatto dall'app."""
+    return FATTO_DALL_APP + (f" Resta ancora questo. {altro}" if (altro := stato.pop("resta_ancora", "")) else "")
+
+
+def _nominato_adesso(stato: dict, c: tuple[str, dict]) -> bool:
+    """«Comincia da qui: pc_browser_apri con {"cosa": "trattoriafaro.test"}»: il sito l'ha detto lui, e aprirlo e' guardare. Dopo due risposte a vuoto, con quella chiamata gia' scritta, restava «Non l'ho fatto» (30/12/2026)."""
+    quale, adesso = str(c[1].get("cosa") or c[1].get("url") or "") if c[0] == "pc_browser_apri" else "", str(estranei._richiesta(stato) or "")
+    return (bool(quale) and quale in {x.rstrip(".,;:!?)") for x in lavoro_pc._INDIRIZZO.findall(adesso[:3000])} and _si_fida(adesso) and not _PER_QUALCUNO.search(adesso[:3000])
+            and not any(str(f[0]).startswith("pc_browser_") for f in stato.get("fatti_pc") or ()))
+
+
 def chiamata(stato: dict, nota, risposta=None) -> tuple[str, dict] | None:
     """Sta per chiudere: il passo che l'app puo' fare adesso al posto suo. nota: che cosa manca, detto dai controlli ("" = niente). None = si dice a lei, o la risposta va bene."""
+    if nota and stato.get("cerca_adesso") and (fai := da_cercare_adesso(stato)):
+        return fai
     if not _si_puo(stato):
         return None
     from . import domanda_aperta   # solo qui: si appoggia a tante altre
@@ -395,7 +541,7 @@ def chiamata(stato: dict, nota, risposta=None) -> tuple[str, dict] | None:
     attivi, gia = str(stato.get("nomi_attivi") or ""), stato.setdefault("fatte_dall_app", [])
     va = lambda c: c[0] in attivi and c not in gia and (c in (stato.get("manca_di_sicuro") or ()) or not _gia_fatta(stato, *c))  # noqa: E731
     for c in pronte(nota):
-        if (c[0] in _GUARDANO or c == stato.get("da_guardare") or c[0] == "pc_ognuno" and c[1].get("fai") == "leggi") and va(c):
+        if (c[0] in _GUARDANO or c == stato.get("da_guardare") or c[0] == "pc_ognuno" and c[1].get("fai") == "leggi" or _nominato_adesso(stato, c)) and va(c):
             return c
     if isinstance(risposta, str) and azioni_pc.domanda_vera(risposta):   # chiede una cosa vera all'utente: aspetta lui
         return None

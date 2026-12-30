@@ -12,6 +12,7 @@ from . import dieta
 from . import file_di_code
 from . import in_italiano
 from . import lavoro_pc
+from . import per_intero
 from .istruzioni import (
     SYSTEM_PROMPT, _PAROLE_VUOTE, _RE_DOMANDA_SU_JACK, _RE_PIANI_E_APP, _RE_TITOLO_NOVITA,
 )
@@ -43,8 +44,8 @@ NOTA_GIRI_FINITI = (
     "fatto, sono nei risultati qui sopra) e cosa NON hai ancora fatto, poi chiedi all'utente se vuole che continui. "
     "Non dire che hai finito tutto se non e' vero. Parlagli del risultato, con parole semplici: niente strumenti, errori interni o tentativi andati a vuoto.")
 NOTA_FERMATO = (
-    "(Controllo automatico di Jack, non dell'utente) L'utente ti ha fermato mentre usavi il suo computer: non fare altro. Rispondi senza strumenti, in due frasi: a che punto sei "
-    "arrivato (solo quello che risulta fatto nei risultati qui sopra) e come vuole proseguire. Non spiegargli come ti ha fermato e non dargli istruzioni.")
+    "(Controllo automatico di Jack, non dell'utente) L'utente ti ha fermato mentre usavi il suo computer: non fare altro. Rispondi senza strumenti, parlando con lui e dandogli del tu, in due frasi: a che punto sei "
+    "arrivato (solo quello che risulta fatto nei risultati qui sopra) e la domanda «Come vuoi andare avanti?». Non spiegargli come ti ha fermato e non dargli istruzioni.")
 
 
 def _azioni_riuscite(stato: dict) -> int:
@@ -220,7 +221,7 @@ _LANCIALO = re.compile(r"(?i)\b(?:lanci|avvi)(?:al[oaie]|are|a|andol[oaie])?\b")
 _UN_MESSAGGIO_VERO = re.compile(r"(?i)\b(?:mand|invi|rispond|legg)\w*\b[^.,;:\n]{0,25}\bmessagg|\bmessagg\w+ (?:a|al|alla|ai) \w|\bwhatsapp\b")
 # Le note che Jack si scrive da solo («leggi_file non e' riuscito: ...»): le loro parole non sono una richiesta. Dopo un passo andato
 # male portavano nove strumenti in piu', e la richiesta diventava troppo grande proprio quando serviva riprovare.
-_NOTA_AUTOMATICA = re.compile(r"(?i)^\W*(?:controllo automatico|[\w' ]{0,30}\(nota automatica)")
+_NOTA_AUTOMATICA = re.compile(r"(?i)^\W*(?:controllo automatico|nota automatica, non dell['’]utente\.\]|[\w' ]{0,30}\(nota automatica)")   # la stessa di testo_interno
 _DELLE_NOVITA = re.compile(r"^([A-ZÀ-Ý][^\n.]{3,90}?)\s*\(\d{1,2}/\d{1,2}[^)]*\)|^(PIANI E JACK CODE)\b")
 
 
@@ -408,11 +409,11 @@ def richiesta_per_riserve(messages: list[dict], tools: list[dict] | None) -> tup
 
 def _alleggerisci(messages: list[dict]) -> None:
     # Quelli che arrivano da una tappa di prima (tappe.py) restano interi: sono i dati del lavoro, e rileggerli vorrebbe dire rifare la tappa.
-    risultati = [m for m in messages if m.get("role") == "tool" and not str(m.get("tool_call_id") or "").startswith("tappa_")]
-    for m in risultati[:-RISULTATI_INTERI]:
-        testo = m.get("content") or ""
-        if len(testo) > RISULTATO_ACCORCIATO:
-            m["content"] = testo[:RISULTATO_ACCORCIATO] + "\n[… risultato vecchio accorciato: se ti serve, rileggilo]"
+    # Si contano quelli lunghi: nove ricerche da tre righe non portano via la pagina che ha appena letto (30/12/2026).
+    lunghi = [m for m in messages if m.get("role") == "tool" and not str(m.get("tool_call_id") or "").startswith("tappa_") and len(m.get("content") or "") > RISULTATO_ACCORCIATO]
+    for m in lunghi[:-RISULTATI_INTERI]:
+        if not isinstance(m["content"], per_intero.Accorciato):
+            m["content"] = per_intero.accorcia(m["content"], RISULTATO_ACCORCIATO, "\n[… risultato vecchio accorciato: se ti serve, rileggilo]")
 
 
 def _json_argomenti(call: dict) -> dict:

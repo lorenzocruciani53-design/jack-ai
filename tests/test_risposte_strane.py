@@ -106,5 +106,18 @@ for domanda, buona in ((TESTO, COSI), (POESIA, VERSI), (MAIL, LUNGA)):
     ver(f"«{domanda[:32]}…»: arriva sempre una risposta", not vuote, vuote[:6])
     ver(f"«{domanda[:32]}…»: le AI di appoggio sono state chiamate", chiamate[0] > prima)
 
+# ---------------------------------------------------------------- un'AI che risponde solo «a capo»: all'utente arrivava una risposta vuota (4 su 43 con le AI vere, 30/12/2026)
+for vuota_cosi in ("\n\n", " \n \n", "\t", "\u200b\n" if not "\u200b".strip() else "\n"):
+    chieste = []
+
+    async def prima_vuota(messages, model, tools):
+        chieste.append(1)
+        return {"choices": [{"message": {"role": "assistant", "content": vuota_cosi if len(chieste) == 1 else "Il ponte di Brooklyn è lungo 1.834 metri."}, "finish_reason": "stop"}], "usage": {}}
+    ai_router._chiama_con_riserve_subito, appoggio[0] = prima_vuota, "Il ponte di Brooklyn è lungo 1.834 metri."
+    r = asyncio.run(ai_router.chat_completion([], "spiegami in una riga che cos'è un ponte sospeso", username=""))
+    ver(f"una risposta di soli spazi {vuota_cosi!r} si chiede di nuovo", "Brooklyn" in r["reply"], repr(r["reply"][:120]), len(chieste))
+ver("e quella vera resta com'e'", ai_router._asciutta({"choices": [{"message": {"content": "Sì."}}]})["choices"][0]["message"]["content"] == "Sì."
+    and ai_router._asciutta({"choices": [{"message": {"content": "\n\n"}}]})["choices"][0]["message"]["content"] == "")
+
 print(f"\n{male} NON VANNO" if male else "\nTUTTO OK")
 sys.exit(1 if male else 0)

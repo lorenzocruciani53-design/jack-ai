@@ -20,6 +20,7 @@ PAGINE = 12         # pagine di un elenco («Pagina successiva»)
 LETTERE = 14_000    # di tutto quello che torna all'AI
 _NON_ANDATO = ("Errore", "NON ", "FERMATO", "PAUSA", "L'utente NON", "Jack su")
 _AVANTI = re.compile(r"(?i)^\W*(?:pagina successiva|successiv[ae]|avanti|prossim[ae](?: pagina)?|altri risultati|next(?: page)?|older|weiter|nächste(?: seite)?|suivant[es]?|page suivante|siguientes?|p[aá]gina siguiente|pr[oó]xim[ao](?: p[aá]gina)?|seguinte|›|»|>)\W*$")
+_TAGLIATO = "pc_browser_elementi con «cerca» per trovarli"
 _CHIUDE = re.compile(r"(?i)^(?:chiudi|annulla|esci|close|cancel|exit|schlie[sß]en|abbrechen|fermer|annuler|cerrar|cancelar|fechar|ok)$")
 _RIGA = re.compile(r"(?m)^[ \t]*(\d{1,4})\. (link|pulsante|riga|voce di elenco|voce|scheda): (.*)$")
 _DI = re.compile(r"\(di: (.{2,80}?)\)(?=\s|$)")
@@ -117,6 +118,9 @@ def _righe_utili(testo: str) -> list[str]:
     return list(dict.fromkeys(fuori))
 
 
+_UN_FILM = re.compile(r"\*\*[^\n]{1,120}\*\* – [^\n]{0,80}?\d[:.]\d\d")   # una riga di programma_film.py: lo stesso film, alla stessa ora, in tutti i cinema
+
+
 def _insieme(lette: list[tuple[str, str, list[str]]], cerca: str) -> str:
     """Le pagine una sotto l'altra: quello che c'e' scritto in tutte una volta sola, e poi di ognuna solo quello che cambia."""
     quante = len(lette)
@@ -125,7 +129,7 @@ def _insieme(lette: list[tuple[str, str, list[str]]], cerca: str) -> str:
     for _n, _u, righe in lette:
         for r in righe:
             volte[r] = volte.get(r, 0) + 1
-    uguali = [r for r, n in volte.items() if quante >= 3 and n == quante]
+    uguali = [r for r, n in volte.items() if quante >= 3 and n == quante and not _UN_FILM.match(r)]
     pezzi = [(n, u, [r for r in righe if r not in set(uguali)]) for n, u, righe in lette]
     parole = [liscio(p) for p in re.split(r"[,;|]", cerca) if len(p.strip()) >= 2]
     if parole and sum(len(r) for _n, _u, rr in pezzi for r in rr) > LETTERE:
@@ -172,7 +176,34 @@ async def _leggi_sito(stato: dict, a: dict, uno, dico) -> str:
         stato.pop("nel_giro", None)
 
 
+_GUARDANO = ("pc_elementi", "pc_finestre", "pc_file_leggi", "pc_browser_leggi", "pc_browser_elementi", "pc_browser_apri", "ricerca_web", "ricerca_approfondita", "leggi_pagina_web")
+
+
+def _solo_guardato(stato: dict) -> bool:
+    """Da quando le ha lette non ha toccato niente: quello che c'era scritto vale ancora. Se ha cliccato, scritto o registrato si rileggono davvero."""
+    fatti = list(stato.get("fatti_pc") or ())
+    da = next((i for i in range(len(fatti) - 1, -1, -1) if fatti[i][0] == NOME and str(fatti[i][2]).startswith("LETTE")), None)
+    return da is not None and all(n in _GUARDANO or str(e).startswith(("Errore", "NON ESEGUIT", "QUESTE PAGINE")) for n, _a, e in fatti[da + 1:])
+
+
+def _gia_lette(stato: dict, dette: list[str], cerca: str = "") -> str:
+    """Le pagine che vuole le ha lette tutte poco fa: eccole di nuovo, una volta sola e senza riaprire niente. Con un'AI vera, letti i quattro cinema di Roma, li ha richiesti altre cinque volte, e l'app rispondeva «in questa pagina non c'e'…» (30/12/2026)."""
+    gia = stato.get("ognuno_gia") or {}
+    if not gia or not dette or gia.get("cerca", "") != cerca or not _solo_guardato(stato):
+        return ""
+    lette = [set(re.findall(r"\w{2,}", _pulito(n).lower())) for n in gia["nomi"]]
+    volute = [set(re.findall(r"\w{2,}", _pulito(d).lower())) for d in dette]
+    if not all(v and any(v <= n for n in lette) for v in volute):
+        return ""
+    if gia.get("ridette"):
+        return "QUESTE PAGINE LE HAI GIA' LETTE, e te le ho gia' ridate tutte: sono qui sopra, e aprirle un'altra volta non cambia niente. Scrivi adesso la risposta per l'utente con quello che c'e' scritto."
+    gia["ridette"] = True
+    return ("QUESTE PAGINE LE HAI GIA' LETTE in questa risposta, e non le ho riaperte: qui sotto c'e' di nuovo tutto. Rispondi adesso all'utente con questo (se ti serve un altro giorno, apri una di quelle pagine e sceglilo li').\n" + gia["testo"])
+
+
 async def _tutte(stato: dict, a: dict, uno, dico) -> str:
+    if ridette := _gia_lette(stato, [str(v) for v in _lista(a.get("voci")) if str(v).strip()], str(a.get("cerca") or "")):
+        return ridette
     mano = {"mano": a.get("mano") or 1, **({"pc": a["pc"]} if a.get("pc") else {})}
 
     async def fai(nome: str, argomenti: dict) -> str:
@@ -185,6 +216,11 @@ async def _tutte(stato: dict, a: dict, uno, dico) -> str:
     chi = stato.get("elenco_davanti") or chi
     voci, dette = dell_elenco(testo), [str(v) for v in _lista(a.get("voci")) if str(v).strip()]
     scelte, mancano = _dette(voci, dette, ("link", "pulsante")) if dette else (gruppo(voci), [])
+    if mancano and (scelte or _TAGLIATO in testo):   # l'elenco che si vede finisce prima, e non sempre lo dice (certi siti lo allungano scorrendo): quelle che mancano si cercano per nome («UCI Cinemas Pioltello», «Roma Est»; 30/12/2026)
+        for m in mancano[:8]:
+            if not (altro := await fai("pc_browser_elementi", {"cerca": re.split(r"\s*\|\s*", _pulito(m))[0][:60]})).startswith(_NON_ANDATO):
+                voci += [v for v in dell_elenco(altro) if v["i"] not in {x["i"] for x in voci}]
+        scelte, mancano = _dette(voci, dette, ("link", "pulsante"))
     visto = stato.get("elenco_di_voci") or {}
     if (not scelte or len(mancano) * 2 > len(dette)) and visto.get("pagina") and str(visto["mano"]) == str(mano["mano"]) and (stato.get("dove_pc") or {}).get(chi) != visto["pagina"]:
         torna = await fai("pc_browser_apri", {"url": visto["pagina"]})   # l'elenco e' quello di una pagina fa: ne ha aperta una, e adesso le vuole tutte
@@ -223,6 +259,9 @@ async def _tutte(stato: dict, a: dict, uno, dico) -> str:
             if r.startswith(_NON_ANDATO):
                 no.append(f"«{suo[:60]}»: {r[:160]}")
                 continue
+            from . import nella_sua_citta   # solo qui: si appoggia a questo
+            if (giorno := nella_sua_citta.scegli_il_giorno(stato)) and not (altro := await fai(*giorno)).startswith(_NON_ANDATO):   # «domani a Milano»: ogni cinema si apre sul programma di oggi
+                r = altro
             pieno = await fai("pc_browser_leggi", {})
             fine_lavoro.letto(stato, pieno)
             righe = _righe_utili(pieno if not pieno.startswith(_NON_ANDATO) else r)
@@ -248,12 +287,14 @@ async def _tutte(stato: dict, a: dict, uno, dico) -> str:
     stato.setdefault("ognuno_pagine", {}).update({u: (n, "\n".join(righe)[:3000]) for n, u, righe in lette})
     restano = [etichetta(v) for v in scelte if not any(n.startswith(etichetta(v)) for n, _u, _r in lette) and etichetta(v) not in altri][:20] if len(lette) + len(no) >= limite else []
     continua = len(lette) + len(no) >= limite and not restano and altre and bool(come) and pagina < PAGINE and any(_AVANTI.match(v["n"]) for v in dell_elenco(testo))
-    return (f"LETTE {len(lette)} PAGINE, una per una" + (f" (l'elenco era su {pagina} pagine)" if pagina > 1 else "") + ". Di ognuna c'e' qui sotto quello che cambia dalle altre: usa questo, non riaprirle.\n"
+    tutto = (f"LETTE {len(lette)} PAGINE, una per una" + (f" (l'elenco era su {pagina} pagine)" if pagina > 1 else "") + ". Di ognuna c'e' qui sotto quello che cambia dalle altre: usa questo, non riaprirle.\n"
             + _insieme(lette, str(a.get("cerca") or "")) + quanto_in_tutto.aggiungi(stato, estranei.intera(stato), {n: righe for n, _u, righe in lette})
             + del_gruppo.aggiungi(stato, estranei.intera(stato), {n: righe for n, _u, righe in lette}) + (f"\n\nNON APERTE: {'; '.join(no[:8])}" if no else "") + (f"\n\nNell'elenco non c'e': {', '.join(f'«{m[:60]}»' for m in mancano[:6])}." if mancano else "")
             + (f"\n\nNON APERTE perche' l'utente non le ha chieste: {', '.join(f'«{n[:60]}»' for n in altri[:20])}." if altri else "")
             + (f"\n\nMI SONO FERMATO A {limite}: restano {', '.join(f'«{n[:50]}»' for n in restano)}. Per quelle un'altra chiamata, con i nomi in «voci»." if restano else "")
             + (f"\n\nMI SONO FERMATO A {limite}, e l'elenco va avanti in un'altra pagina: se servono anche quelle, torna all'elenco, apri la pagina successiva e rifai {NOME}." if continua else ""))
+    stato["ognuno_gia"] = {"nomi": [n for n, _u, _r in lette], "testo": tutto, "cerca": str(a.get("cerca") or "")}
+    return tutto
 
 
 async def _leggi_programma(stato: dict, a: dict, uno, dico) -> str:

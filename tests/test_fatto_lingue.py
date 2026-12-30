@@ -56,6 +56,7 @@ storia = [{"role": "user", "content": "move the photos to the Holidays folder"},
 ver(F.la_richiesta("yes, go ahead", storia) == storia[0]["content"] and F.la_richiesta("all of them", storia) == storia[0]["content"], "«yes, go ahead»")
 ver(F.la_richiesta("what time is it?", storia[:1] + [{"role": "assistant", "content": "Done."}]) == "what time is it?", "una domanda nuova no")
 ver(F.la_richiesta("sí, dale", [{"role": "user", "content": "borra el archivo viejo.txt"}, {"role": "assistant", "content": "¿Lo borro?"}]) == "borra el archivo viejo.txt", "«sí, dale»")
+ver(F.la_richiesta("thanks", storia) == "thanks" and F.la_richiesta("yes thanks", storia) == storia[0]["content"] and not F.forse("thanks", "You're welcome!", sul_pc=True) and not F.chiede_qualcosa("thank you so much"), "«thanks» da solo non e' un sì, e non chiede niente")
 
 # ---- il giro intero: la bugia non arriva all'utente, il lavoro vero si'
 for q, bugia, inizio in (("close Spotify", "I've closed Spotify.", "I didn't do it"), ("schließ Spotify", "Ich habe Spotify geschlossen.", "Ich habe es nicht gemacht"), ("ferme Spotify", "J'ai fermé Spotify.", "Je ne l'ai pas fait"),

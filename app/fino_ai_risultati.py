@@ -30,7 +30,7 @@ _CAMPI = frozenset(("campo di testo", "area di testo", "menu a tendina"))
 _UN_POSTO = re.compile(r"\b(?:dove|citta|comune|provincia|regione|localita|luogo|zona|partenza|parti|arrivo|stazione|aeroporto|destinazione|meta|origine|quartiere|cap|indirizzo|fermata|porto|"
                        r"where|city|town|place|location|destination|origin|departure|arrival|station|airport|from|going to|leaving|area|neighbou?rhood|"
                        r"ort|stadt|ziel|abfahrt|ankunft|bahnhof|flughafen|von|nach|ou|ville|lieu|depart|arrivee|gare|aeroport|donde|ciudad|lugar|origen|destino|estacion|aeropuerto|salida|llegada|onde|cidade|origem|partida|chegada|estacao|aeroporto)\b")
-_CHE_CERCA = re.compile(r"(?:(?:avvia|fai|inizia|esegui|start|run) (?:la |una |a |the )?)?(?:cerca|ricerca|trova|search|find|go|vai|ok|buscar?|encontrar|rechercher|recherche|chercher|trouver|suchen?|finden|los|procurar|pesquisar|aggiorna|applica)"
+_CHE_CERCA = re.compile(r"(?:(?:avvia|fai|inizia|esegui|start|run) (?:la |una |a |the )?)?(?:cerca|ricerca|trova|search|find|buscar?|encontrar|rechercher|recherche|chercher|trouver|suchen?|finden|procurar|pesquisar)"
                         r"(?: (?:ora|adesso|now|hotel|hotels|alloggi\w?|vol[oi]|tren[oi]|bigliett[oi]|offert[ae]|disponibilita|soluzion[ei]|risultat[oi]|viaggi?o?|flights?|trains?|stays?|tickets?|case|auto|lavor[oi]|jobs?|annunci[oi]?|nel sito|sul sito))?|"
                         r"(?:mostra|vedi|visualizza|show|see|view|voir|ver|anzeigen) (?:(?:i|le|the|all|tutti|tutte|les|los|os|gli) )?(?:\d{1,6} )?(?:risultat[oi]|soluzion[ei]|disponibilita|offert[ae]|annunci|alloggi|results?|offers?|resultats?|resultados?|ergebnisse)")
 _TROVATI = re.compile(r"\b(?:risultat\w+|trovat[oiae]|annunci|prodott[oi]|articol[oi]|offert[ae]|soluzion[ei]|results?|found|items|products|resultad\w+|resultats?|ergebnis\w*|treffer)\b")
@@ -179,21 +179,137 @@ def _gira_intorno(stato: dict, a: dict) -> str:
 _VUOLE_UNA_MAIL = re.compile(r"(?:(?:inserisci|scrivi|enter)\s)?(?:(?:la|il|the)\s)?(?:(?:tua|tuo|your)\s)?(?:indirizzo\s)?(?:e-?mail|mail|posta elettronica)\b(?!.{0,80}\b(?:telefono|cellulare|numero|phone|mobile|utente|username|user|codice|tessera|or|oppure|o)\b)", _I)
 
 
+# La ricerca di ucicinemas.it apriva un riquadro vuoto: chiuso quello, l'AI ha riscritto «milano» nell'icona della ricerca, e poi ancora (30/12/2026).
+_NON_UNA_VOCE = re.compile(r"\b(?:cerca\w*|ricerc\w*|search|suche\w*|recherch\w*|buscar|cookies?|accedi|registrati|login|sign)\b")
+
+
+def segna_muta(stato: dict, sito: str) -> str:
+    """L'app e' appena uscita da una ricerca che non risponde: quelle parole, in quelle caselle, non si scrivono piu'. Ritorna le parole, o "" se non era una ricerca."""
+    provate = [(k[3], v[0]) for k, v in (stato.get("scritti_a_vuoto") or {}).items() if k[3] and v[0] > 1 and re.sub(r"^www\.", "", k[1].lower()) == sito]
+    for testo, _volte in provate:
+        stato.setdefault("ricerche_mute", {})[sito, testo] = (stato.get("caselle_a_vuoto") or {}).get((sito, testo)) or set()
+    return provate[-1][0] if provate else ""
+
+
+def _voci_del_sito(stato: dict, testo) -> str:
+    """Le voci della pagina da cui si va avanti, prima quelle con le parole cercate: «UCI Cinemas Bicocca | Milano» per chi ha scritto «Milano»."""
+    tutte = list(dict.fromkeys(str(v[1]) for v in _davanti(stato).values() if v[0] in ("link", "pulsante", "scheda") and 2 < len(str(v[1])) <= 90 and not _NON_UNA_VOCE.search(liscio(str(v[1])))))
+    radici = [_radice(p) for p in _parole(testo) if len(p) > 3]
+    prime = [v for v in tutte if any(r in liscio(v) for r in radici)][:6]
+    voci = [*prime, *(v for v in tutte if v not in prime and len(v) <= 40)][:12]
+    return f" ({', '.join(f'«{v}»' for v in voci)})" if voci else ""
+
+
+def _ricerca_muta(stato: dict, a: dict) -> str:
+    sito, casella = _dove_cerca(stato, a), _nome_di(stato, a)
+    if len(provate := (stato.get("mute_nel_sito") or {}).get((sito, casella)) or ()) >= VOLTE_MUTE:   # «Milano», «in inglese», «V.O.»: non e' la parola, e' la ricerca di quel sito
+        return (f"NON SCRITTO: la ricerca di {sito} non risponde, qualunque cosa ci scrivi: l'hai gia' provata con {', '.join(f'«{x[:40]}»' for x in provate[-4:])}. Quello che cerchi si raggiunge dalle voci del sito: apri quella giusta con "
+                f"pc_browser_clicca{_voci_del_sito(stato, a.get('testo'))}, o leggi la pagina intera con pc_browser_leggi. Non dire all'utente che non c'e' niente: non l'hai ancora trovato.")
+    mute = (stato.get("ricerche_mute") or {}).get((sito, liscio(" ".join(str(a.get("testo") or "").split()))[:120]))
+    if mute is None:
+        return ""
+    tipi = {v[0] for v in _davanti(stato).values() if liscio(_nudo(str(v[1])))[:80] == casella}
+    if casella not in mute and (not tipi or tipi & _CAMPI):   # un'altra casella, in un'altra pagina: li' puo' rispondere
+        return ""
+    return (f"NON SCRITTO: la ricerca di {sito} per «{str(a.get('testo'))[:60]}» non risponde, l'hai gia' provata. Quello che cerchi si raggiunge dalle voci del sito: apri quella giusta con pc_browser_clicca"
+            + _voci_del_sito(stato, a.get("testo")) + ", o leggi la pagina intera con pc_browser_leggi. Non dire all'utente che non c'e' niente: non l'hai ancora trovato.")
+
+
 def fermo(stato: dict, nome: str, a: dict) -> str:
     """Quello che si risponde a chi sta per scrivere la terza volta la stessa cosa nella stessa casella. "" = si scrive."""
     menu = stato.get("apre_e_chiude") or ("", 0)
     if nome == "pc_browser_clicca" and menu[1] >= VOLTE_MENU and menu[0] == f"{a.get('mano') or 1} {_nome_di(stato, a)}":
+        stato["gesto_fermato"] = (nome, 1)
         return (f"NON CLICCATO: «{str(a.get('nome') or '')[:60]}» l'hai gia' aperto e chiuso {menu[1]} volte di fila, e dentro c'e' sempre la stessa cosa: quello che cerchi non e' li'. Fai una cosa diversa adesso: leggi la pagina intera con "
                 "pc_browser_leggi, cerca la parola con pc_browser_elementi («cerca»), o vai su un altro sito con pc_browser_apri.")
     if nome == "pc_browser_scrivi" and not a.get("file") and (gira := _gira_intorno(stato, a)):
+        stato["gesto_fermato"] = (nome, 0)   # i risultati li ha davanti: la pagina resta quella
         return gira
     if nome == "pc_browser_scrivi" and not a.get("file") and not a.get("serie") and (scrive := " ".join(str(a.get("testo") or "").split())) and "@" not in scrive and _VUOLE_UNA_MAIL.match(casella := _nome_di(stato, a)):
         return (f"NON SCRITTO: «{casella[:60]}» vuole un indirizzo email, e «{scrive[:60]}» non lo e'. Quasi sempre e' l'iscrizione alle novita' del sito, e all'utente non serve. Quello che cerchi sta in un altro punto: "
                 "leggi la pagina intera con pc_browser_leggi, o apri la voce giusta con pc_browser_clicca.")
-    if nome != "pc_browser_scrivi" or a.get("file") or (visto := (stato.get("scritti_a_vuoto") or {}).get(_chiave(stato, a), (0, "")))[0] < 2:
+    if nome != "pc_browser_scrivi" or a.get("file"):
         return ""
+    if muta := _ricerca_muta(stato, a):
+        stato["gesto_fermato"] = (nome, 2)   # l'app l'ha gia' portata fuori di li', e ci torna: il passo dopo lo rifa' l'app
+        return muta
+    if (visto := (stato.get("scritti_a_vuoto") or {}).get(_chiave(stato, a), (0, "")))[0] < 2:
+        return ""
+    stato["gesto_fermato"] = (nome, 1)
     return (f"NON SCRITTO: «{str(a.get('testo'))[:60]}» in quella casella c'e' gia', l'hai scritto {visto[0]} volte e la pagina non e' cambiata. Riscriverlo non serve. {visto[1]}"
             "Fai una cosa diversa adesso: premi il pulsante che cerca, scegli la voce dall'elenco, o apri con pc_browser_apri l'indirizzo dei risultati. Non dire all'utente che non c'e' niente: non hai ancora cercato.")
+
+
+# Venti ricerche di fila in ucicinemas.it, «Milano», «in inglese», «V.O.», e ogni volta cambiava solo l'indirizzo («?q=Milano»): quando l'indirizzo e' nuovo il PC non dice che cosa e' comparso, e anzi scriveva «Milano si vede, come ti
+# aspettavi» (era quello nella casella). Si confronta la pagina con quella di prima, e se non c'e' niente di nuovo lo si dice subito (30/12/2026, con un'AI vera).
+# Nel dubbio non si dice niente: se l'elenco e' tagliato (su Amazon i risultati stanno oltre le prime 35 voci), se il titolo parla della cosa cercata, se in quel sito una ricerca ha gia' risposto.
+VOLTE_MUTE, ASPETTA_I_RISULTATI = 2, (1.2, 1.8)
+_SI_VEDE = re.compile(r"\s*«[^«»\n]{1,120}» si vede, come ti aspettavi\.?")
+_CHIUDE_LA_RICERCA = re.compile(r"(?:chiudi|close|esci|annulla|cancel|schliessen|cerrar|fermer|fechar)(?: (?:(?:la|the|il|die|el|le|a|o) )?(?:ricerca|search|riquadro|finestra|pannello|suche|busqueda|recherche|busca|pesquisa|overlay|panel))?")
+_ELENCO_TAGLIATO, _RIQUADRO = "pc_browser_elementi con «cerca» per trovarli", re.compile(r"\(Davanti c'e' «([^«»\n]{1,120})»")
+# «RISULTATI RICERCA», «Hai cercato: Milano», «Risultati per «Milano»»: il titolo, e sotto niente. («Nessun risultato per Milano» e «0 risultati», invece, sono una risposta.)
+_SOLO_IL_TITOLO = re.compile(r"(?:i |tutti i |ecco i )?(?:risultati?|results?|search|suche|suchergebnisse|ergebnisse|resultados?|resultats?|ricerca|recherche|busqueda|pesquisa|hai cercato|stai cercando|la tua ricerca|you searched)\b[a-z\s:«»\"'.,-]{0,40}")
+_FONDO_PAGINA = re.compile(r"partita iva|\bp\.? ?iva\b|capitale sociale|©|copyright|diritti riservati|rights reserved|codice fiscale|\bc\.f\.|registro (?:delle )?imprese")
+
+
+def _parla_di(testo: str):
+    """La prova se una riga dice tutte le parole cercate."""
+    radici = [_radice(p) for p in _parole(testo) if len(p) > 2]
+    return lambda riga: bool(radici) and all(r in liscio(riga) for r in radici)
+
+
+def _novita(prima: dict, adesso: dict, vecchie: str, esito: str, testo: str) -> list[str] | None:
+    """Le voci e le righe che prima di cercare non c'erano. None = da qui non si puo' dire. (Le caselle, «Chiudi la ricerca», i cookie e il titolo del riquadro coi risultati non contano.)"""
+    davanti = _RIQUADRO.findall(esito[:3000])
+    if not adesso or _ELENCO_TAGLIATO in esito and not davanti or (titolo := re.match(r"(?:\([^\n]*\)\n)?[^\n«»]{0,60}«([^\n]{1,200}?)» \(https?:", esito)) and _parla_di(testo)(titolo[1]):
+        return None
+    nomi = lambda voci: {liscio(_nudo(str(v[1]))) for v in voci.values() if v[0] not in _CAMPI}  # noqa: E731
+    nuove, cercata, titoli = [n for n in nomi(adesso) - nomi(prima) if n and not _NON_UNA_VOCE.search(n)], liscio(testo), {liscio(x) for x in davanti}
+    for riga in re.findall(r"(?m)^· ([^\n]{3,400})$", esito[:40_000].partition("\nNella pagina si legge")[2]):
+        r = liscio(riga.rstrip(" ….")).strip()
+        if r and r not in vecchie and r not in titoli and not (cercata and _SOLO_IL_TITOLO.fullmatch(r.replace(cercata, " ").strip())):
+            nuove.append(r)
+    return nuove
+
+
+async def _se_e_muta(stato: dict, a: dict, casella: str, testo: str, esito: str, usa) -> str:
+    """Ha cercato con la casella del sito e l'indirizzo e' cambiato. Se la pagina e' rimasta quella, lo si dice, si chiude il riquadro della ricerca e quelle parole li' non si riscrivono."""
+    (chi, prima), sito, mano = stato.get("elenco_prima") or ((), {}), _dove_cerca(stato, a), a.get("mano") or 1
+    if not sito or not prima or chi != stato.get("elenco_davanti") or not parole_pc.di_ricerca(casella) or sito in stato.get("ricerche_vive", ()):
+        return esito
+    dice, qui = _parla_di(testo), f"{sito}/"
+    vecchie = liscio(" ".join(str(x)[:60_000] for x in [x for x in stato.get("letti_pc") or () if qui in str(x)[:900]][-5:]))
+    for aspetta in (*ASPETTA_I_RISULTATI, None):
+        nuove = _novita(prima, (stato.get("elenchi_pc") or {}).get(chi) or {}, vecchie, esito, testo)
+        if nuove or nuove is None:
+            if any(dice(x) for x in nuove or ()):
+                stato.setdefault("ricerche_vive", set()).add(sito)   # questa ricerca risponde: due volte la stessa cosa da' le stesse voci, e non e' muta
+            return esito
+        if aspetta is None:
+            break
+        await asyncio.sleep(aspetta)   # qualche sito li mette un attimo dopo
+        riletta = await usa("pc_browser_elementi", {"mano": mano})
+        if riletta.startswith("FERMATO"):
+            return riletta
+        if riletta.startswith(_ANDATA_MALE):
+            return esito
+        esito = riletta
+    pezzi = await usa("pc_browser_leggi", {"mano": mano, "cerca": testo})   # magari c'e', ma lontano da quello che si vede
+    if pezzi.startswith("FERMATO"):
+        return pezzi
+    if not pezzi.startswith(_ANDATA_MALE) and any(dice(r) and liscio(r).strip() not in vecchie and not _FONDO_PAGINA.search(liscio(r)) for r in pezzi[:20_000].split("\n")[1:] if not r.startswith("In tutta la pagina non c'è scritto")):
+        return f"{esito}\n\n{pezzi}"
+    campo = liscio(_nudo(casella))[:80]
+    stato.setdefault("ricerche_mute", {}).setdefault((sito, liscio(testo)[:120]), set()).add(campo)
+    mute, chiave = stato.setdefault("mute_nel_sito", {}), (sito, campo)   # «Apri la ricerca» e la casella che si apre sono la stessa ricerca
+    mute[sito, _nome_di(stato, a) or campo] = mute[chiave] = [*(mute.get(chiave) or mute.get((sito, _nome_di(stato, a))) or []), testo]
+    if _RIQUADRO.search(esito[:3000]) and (x := next((v for v in _voci(esito) if v[1] in ("pulsante", "link") and _CHIUDE_LA_RICERCA.fullmatch(liscio(v[2]).strip(" .!×✕"))), None)):   # il menu del sito sta li' dietro
+        chiusa = await usa("pc_browser_clicca", {"mano": mano, "numero": x[0], "nome": x[2], "spiegazione": "Chiudo la ricerca"})
+        if chiusa.startswith("FERMATO"):
+            return chiusa
+        esito = esito if chiusa.startswith(_ANDATA_MALE) else chiusa
+    return (f"(Dall'app: la ricerca di {sito} per «{testo[:60]}» non ha risposto: nella pagina c'e' solo quello che c'era gia' prima. Quello che cerchi si raggiunge dalle voci del sito{_voci_del_sito(stato, testo)}: "
+            f"apri quella giusta con pc_browser_clicca. All'utente non dire che non c'e' niente: non l'hai ancora trovato.)\n{_SI_VEDE.sub('', esito)}")
 
 
 # «Caricamento in corso…» e niente da premere: l'AI ha risposto «si apre a vuoto» (Webtic, 28/12/2026). Chi guarda aspetta un attimo.
@@ -226,7 +342,7 @@ def rileggi(stato: dict, nome: str, a: dict) -> dict | None:
     if nome not in ("pc_browser_clicca", "pc_browser_scrivi", "pc_browser_tasti") or "pc_browser_leggi" not in str(stato.get("nomi_attivi") or ""):
         return None
     mano = str(a.get("mano") or 1)
-    dove = (mano, str((stato.get("browser_dove") or {}).get(mano) or ""))
+    dove = (mano, str((stato.get("dove_pc") or {}).get(("browser", str(stato.get("pc_id") or ""), mano)) or (stato.get("browser_dove") or {}).get(mano) or ""))
     if dove in (gia := stato.setdefault("riletta_ferma", set())) or len(gia) >= 4:
         return None
     gia.add(dove)
@@ -251,7 +367,7 @@ async def dopo(stato: dict, nome: str, a: dict, esito: str, usa) -> str:
         gia.append(testo)
     dette, tornato = "", ""
     if invio and _cambiata(esito):
-        return esito
+        return await _se_e_muta(stato, a, casella, testo, esito, usa)
     # 1. l'elenco che si e' aperto sotto la casella
     voce = _scegli(voci, testo) if posto or not parole_pc.di_ricerca(casella) else None
     if not voce and invio and (lampo := _LAMPO.search(esito[:4000])) and any(_e_quella(x, testo) for x in re.findall(r"«([^«»\n]{1,120})»", lampo[1])):   # c'era, e Invio l'ha chiuso
@@ -282,4 +398,5 @@ async def dopo(stato: dict, nome: str, a: dict, esito: str, usa) -> str:
     if not tornato and not _cambiata(esito):
         visti, chiave = stato.setdefault("scritti_a_vuoto", {}), _chiave(stato, a)
         visti[chiave] = (visti.get(chiave, (0, ""))[0] + 1, dette)
+        stato.setdefault("caselle_a_vuoto", {}).setdefault((_dove_cerca(stato, a), liscio(testo)[:120]), set()).add(liscio(_nudo(casella))[:80])
     return f"({tornato})\n{esito}" if tornato else esito

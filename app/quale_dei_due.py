@@ -69,7 +69,8 @@ def _di_tutti(righe: dict[int, list[str]]) -> set[str]:
 def _lo_sa(stato: dict, solo_sue: set[str], degli_altri: list[set[str]], nome: set[str]) -> bool:
     """Quello che distingue questa riga («Paolo», «11») l'ha detto prima l'utente, o sta in qualcos'altro che Jack ha letto insieme a quel nome, e quello delle altre no.
     Un testo dove ci sono tutti e due (la tabella stessa, letta come pagina) non dice niente: prima bastava rileggerla per «sapere» chi era (25/12/2026)."""
-    testi = [m["content"] for m in (stato.get("messages") or [])[-60:] if isinstance(m, dict) and m.get("role") == "user" and isinstance(m.get("content"), str) and not m["content"].lstrip().startswith("(")]
+    from .testo_interno import e_una_nota
+    testi = [m["content"] for m in (stato.get("messages") or [])[-60:] if isinstance(m, dict) and m.get("role") == "user" and isinstance(m.get("content"), str) and not m["content"].lstrip().startswith("(") and not e_una_nota(m["content"])]
     testi += [str(t) for t in (stato.get("documenti_letti") or {}).values()] + [str(t) for t in (stato.get("letti_pc") or [])[-30:]]
     for t in testi:
         suo = False

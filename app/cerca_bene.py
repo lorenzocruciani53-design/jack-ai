@@ -14,13 +14,14 @@ import asyncio
 import base64
 import datetime
 import re
+from collections.abc import Callable
 from contextvars import ContextVar
 from dataclasses import dataclass, replace
-from urllib.parse import quote, quote_plus
+from urllib.parse import quote, quote_plus, unquote_plus
 
 import httpx
 
-from . import cielo, dove_eravamo, estranei, guida_strade, lavoro_pc, lo_fa_jack, ora_giusta, parole_pc, pc_pagina
+from . import cielo, conti_detti, dove_eravamo, estranei, guida_strade, lavoro_pc, lo_fa_jack, ora_giusta, parole_pc, pc_pagina, solo_la_cosa
 
 _I = re.IGNORECASE
 
@@ -43,22 +44,24 @@ class Voluto:
     settimana: bool = False                      # «la settimana prossima», «un weekend di giugno»: il giorno l'ha messo l'app
     bambini: int = 0                             # «una famiglia con due bambini»: oltre alle «persone»
     eta: tuple[int, ...] = ()                    # gli anni dei bambini, se li ha detti
+    entro: tuple[int, int] | None = None         # «devo essere a Roma alle 9»: a che ora deve gia' essere li'
 
 
 # ------------------------------------------------------------------ che cosa vuole
 
 _CIFRA = r"(?P<{0}>\d{{1,3}}(?:[. ]\d{{3}})+|\d{{1,6}})(?:,\d{{1,2}})?"
-_NON_SOLDI = r"(?!\s*(?:km|chilometri|metri|mq|m2|kg|chili|grammi|litri|cm|mm|gb|tb|mb|pollici|anni|giorni|notti|ore|minuti|mesi|settimane|persone|posti|gennaio|febbraio|marzo|aprile|maggio|giugno|luglio|agosto|settembre|ottobre|novembre|dicembre|[/:.\-]\d)\b)(?!\d)"
-_FRA_DUE = re.compile(rf"\b(?:tra|fra|da|between|from|entre|zwischen)\s+(?:i\s+|gli\s+)?{_CIFRA.format('min')}\s*(?:€|euros?|eur)?\s+(?:e|a|ed|and|to|y|et|und)\s+(?:i\s+|gli\s+)?{_CIFRA.format('max')}\s*(?:€|euros?\b|eur\b)", _I)
-_FINO_A = re.compile(rf"(?:\b(?:che\s{{1,3}})?(?:cost\w+|spend\w+|stia\w*|restando|rimanendo)\s{{1,3}})?\b(?:sotto(?:\s{{1,3}}a)?(?:\s{{1,3}}(?:i|gli|ai|agli))?|entro(?:\s{{1,3}}(?:i|gli))?|(?:a|con|per|di)?\s{{0,3}}meno\s{{1,3}}di|(?:al|un|prezzo|budget)?\s{{0,3}}(?:massimo|max\.?)(?:\s{{1,3}}(?:di|a|i))?|fino\s{{1,3}}a(?:i|gli)?|"
-                     rf"non\s{{1,3}}(?:pi[uù]|oltre|sopra)(?:\s{{1,3}}(?:di|i|gli|caro\s{{1,3}}di))?|con\s{{1,3}}(?:un\s{{1,3}})?budget\s{{1,3}}(?:di\s{{1,3}}|massimo\s{{1,3}}(?:di\s{{1,3}})?)?|under|below|less\s{{1,3}}than|up\s{{1,3}}to|menos\s{{1,3}}de|hasta|moins\s{{1,3}}de|unter|bis)\s{{0,3}}€?\s{{0,3}}{_CIFRA.format('max')}{_NON_SOLDI}\s{{0,3}}(?:€|euros?\b|eur\b)?"
+_NON_SOLDI = r"(?!\s*(?:km|chilometri|metri|mq|m2|kg|chili|grammi|litri|cm|mm|gb|tb|mb|pollici|anni|giorni|notti|ore|minuti|mesi|settimane|person[ae]|post[oi]|local[ei]|van[oi]|stell[ae]|scal[oi]|cambi[o]?|ospit[ei]|adult[oi]|bambin[oi]|stanz[ae]|camer[ae]|bagn[oi]|pian[oi]|watt|volt|mah|porte|pezzi|pagine|nott[ei]|minut[oi]|or[ae]|gennaio|febbraio|marzo|aprile|maggio|giugno|luglio|agosto|settembre|ottobre|novembre|dicembre|[/:.\-]\d)\b)(?!\d)"
+_FRA_DUE = re.compile(rf"\b(?:tra|fra|da(?:i|gli)?|between|from|entre|zwischen)\s{{1,3}}(?:i\s{{1,3}}|gli\s{{1,3}})?{_CIFRA.format('min')}\s{{0,3}}(?:€|euros?|eur)?\s{{1,3}}(?:e|a|ai|agli|ed|and|to|y|et|und)\s{{1,3}}(?:i\s{{1,3}}|gli\s{{1,3}})?{_CIFRA.format('max')}\s{{0,3}}(?:€|euros?\b|eur\b)", _I)
+_FINO_A = re.compile(rf"(?:\b(?:che\s{{1,3}})?(?:cost\w+|spend\w+|stia\w*|restando|rimanendo)\s{{1,3}})?\b(?:sotto(?:\s{{1,3}}a)?(?:\s{{1,3}}(?:i|gli|le|ai|agli|alle))?|(?:che\s{{1,3}})?non\s{{1,3}}super\w{{1,4}}(?:\s{{1,3}}(?:i|gli|le))?|entro(?:\s{{1,3}}(?:i|gli))?|(?:a|con|per|di)?\s{{0,3}}meno\s{{1,3}}di|(?:al|un|prezzo|budget)?\s{{0,3}}(?:massimo|max\.?)(?:\s{{1,3}}(?:di|a|i))?|fino\s{{1,3}}a(?:i|gli)?|"
+                     rf"non\s{{1,3}}(?:pi[uù]|oltre|sopra)(?:\s{{1,3}}(?:di|i|gli|caro\s{{1,3}}di))?|(?:che\s{{1,3}})?(?:non|senza)\s{{1,3}}(?:(?:mi|ci|voglio|vorrei|posso|vogliamo|possiamo|devo)\s{{1,3}}){{0,2}}(?:cost|spend|super|and|vad)\w{{1,5}}\s{{1,3}}(?:pi[uù]|oltre|sopra)(?:\s{{1,3}}(?:di|i|gli|a|ai))?|con\s{{1,3}}(?:un\s{{1,3}})?budget\s{{1,3}}(?:di\s{{1,3}}|massimo\s{{1,3}}(?:di\s{{1,3}})?)?|under|below|less\s{{1,3}}than|up\s{{1,3}}to|menos\s{{1,3}}de|hasta|moins\s{{1,3}}de|unter|bis)\s{{0,3}}(?:circa\s{{1,3}})?€?\s{{0,3}}{_CIFRA.format('max')}{_NON_SOLDI}\s{{0,3}}(?:€|euros?\b|eur\b)?"
                      r"(?:\s{1,3}(?:al\s{1,3}massimo|a\s{1,3}notte|a\s{1,3}testa|a\s{1,3}persona|al\s{1,3}mese|per\s{1,3}notte|totali))*", _I)
 _AL_MASSIMO = re.compile(rf"\b{_CIFRA.format('max')}\s*(?:€|euros?\b|eur\b)\s*(?:al\s+massimo|massimo|max\b|o\s+meno)|\b(?:ho|avrei|budget(?:\s+di)?|spendere)\s+(?:un\s+budget\s+di\s+)?(?:al\s+massimo\s+|massimo\s+)?{_CIFRA.format('budget')}\s*(?:€|euros?\b|eur\b)(?:\s+(?:da\s+spendere|di\s+budget))?", _I)
-_ALMENO = re.compile(rf"\b(?:sopra(?:\s+(?:i|gli))?|almeno|da(?:i|gli)?|oltre(?:\s+(?:i|gli))?|pi[uù]\s+di|minimo|over|more\s+than)\s*€?\s*{_CIFRA.format('min')}\s*(?:€|euros?\b|eur\b)(?:\s+in\s+su)?", _I)
+_ALMENO = re.compile(rf"\b(?:(?:sopra(?:\s+(?:i|gli))?|almeno|da(?:i|gli)|oltre(?:\s+(?:i|gli))?|pi[uù]\s+di|minimo|over|more\s+than)\s*€?\s*{_CIFRA.format('min')}\s*(?:€|euros?\b|eur\b)(?:\s+in\s+su)?|da\s*€?\s*{_CIFRA.format('poi')}\s*(?:€|euros?\b|eur\b)\s+in\s+su)", _I)
+_CIRCA = re.compile(rf"\b(?:(?:intorno|attorno)\s{{1,3}}a(?:i|gli|lle)?|circa|sui|sugli|da|pi[uù]\s{{1,3}}o\s{{1,3}}meno|around|about)\s{{1,3}}€?\s{{0,3}}{_CIFRA.format('n')}\s{{0,3}}(?:€|euros?\b|eur\b)(?:\s{{1,3}}(?:a\s{{1,3}}notte|a\s{{1,3}}testa|a\s{{1,3}}persona|al\s{{1,3}}mese|per\s{{1,3}}notte))?|\b{_CIFRA.format('poi')}\s{{0,3}}(?:€|euros?\b|eur\b)\s{{1,3}}(?:circa|pi[uù]\s{{1,3}}o\s{{1,3}}meno)\b", _I)   # «intorno ai 500 euro»: fra 400 e 600
 _USATO = re.compile(r"\b(?:usat[oaie]|di\s+seconda\s+mano|second[- ]?hand|used|segunda\s+mano|d'occasion|gebraucht\w*)\b", _I)
 _MENO_CARO = re.compile(r"\b(?:(?:il|la|lo|i|gli|le|quell[oaie]|un|una)\s+)?(?:(?:pi[uù]|molto|abbastanza)\s+(?:economic\w+|convenient\w+|basso)|meno\s+(?:car[oaie]|costos[oaie])|che\s+cost\w+\s+(?:di\s+)?(?:meno|poco)|al\s+(?:miglior|minor)\s+prezzo|al\s+prezzo\s+pi[uù]\s+basso|a\s+(?:buon|poco|basso)\s+prezzo|"
                         r"economic(?:o|a|i|he)|cheap(?:est)?|m[aá]s\s+barat\w+|barat\w+|moins\s+ch\w+|pas\s+cher\w*|billig\w*|g[uü]nstig\w*)\b", _I)
-_PERSONE = re.compile(r"\b(?:per|x|siamo(?:\s+in)?|for)\s+(?P<n>\d{1,2}|due|tre|quattro|cinque|sei|sette|otto|two|three|four)\s*(?:persone|adulti|ospiti|people|adults|posti)?(?=\s|[,.;!?]|$)(?!\s*(?:notti|giorni|euro|€|ore|mesi|anni|rate|volte|litri|kg|cm|gennaio|febbraio|marzo|aprile|maggio|giugno|luglio|agosto|settembre|ottobre|novembre|dicembre))", _I)
+_PERSONE = re.compile(r"\b(?:per|x|siamo(?:\s+in)?|for)\s+(?:(?:massimo|max|almeno|circa)\s+)?(?P<n>\d{1,2}|due|tre|quattro|cinque|sei|sette|otto|two|three|four)\s*(?:persone|adulti|ospiti|people|adults|posti)?(?=\s|[,.;!?]|$)(?!\s*(?:notti|giorni|euro|€|ore|mesi|anni|rate|volte|litri|kg|cm|gennaio|febbraio|marzo|aprile|maggio|giugno|luglio|agosto|settembre|ottobre|novembre|dicembre))", _I)
 # «Due persone», «una persona sola», «viaggio da solo»: senza «per» vale solo per i viaggi e per dormire («una tenda 4 persone» e' una tenda).
 _PERSONE_NUDE = re.compile(r"(?:\b(?:siamo\s+)?in\s+)?\b(?P<n>\d{1,2}|una?|due|tre|quattro|cinque|sei|sette|otto|one|two|three|four)\s+(?:person[ae]|adult[oi]|ospit[ei]|passegger[oi]|viaggiator[ei]|people|person|adults?|passengers?)\b(?:\s+sol[aeio]\b)?|\bin\s+(?P<in>[2-8]|due|tre|quattro|cinque|sei|sette|otto)(?=\s*(?:[,.;:!?]|$))|\b(?:da|parto\s+da|vado\s+da|viaggio\s+da)\s+(?P<solo>sol[oa])\b", _I)
 _QUANTI = {"un": 1, "una": 1, "one": 1, "due": 2, "two": 2, "tre": 3, "three": 3, "quattro": 4, "four": 4, "cinque": 5, "sei": 6, "sette": 7, "otto": 8}
@@ -73,19 +76,19 @@ _PARTI_DEL_GIORNO = ((re.compile(r"\b(?:di\s+|la\s+|nella\s+|in\s+)?mattin(?:a|a
 _WEEKEND = re.compile(r"\b(?:(?:questo|il\s+prossimo|prossimo|nel|per\s+il|il)\s+)?(?:week\s?-?end|fine\s+settimana)\b", _I)
 _WEEKEND_DEL = re.compile(r"\b(?:week\s?-?end|fine\s+settimana)\s+(?:del(?:l['’])?|of)\s*(?:the\s+)?\d{1,2}\b", _I)   # «per il weekend del 16 gennaio»: si torna la domenica
 _QUANTI_KM = re.compile(r"[,;]?\s{0,3}\b(?:(?:e\s{1,3})?(?:con|che\s{1,3}abbia(?:no)?|di)\s{1,3})?(?:(?:meno|massimo|max|non\s{1,3}pi[uù]|al\s{1,3}massimo|sotto|entro|circa|fino)\s{1,3}(?:di\s{1,3}|i\s{1,3}|a\s{1,3})?)?(?:\d{1,3}[. ]?\d{3}|\d{1,3}\s?mila)\s{0,3}(?:km|chilometri)\b", _I)
-_DAL_AL = re.compile(r"\b(?:dal(?:l')?|from|tra il|fra il)\s*(?P<da>\d{1,2})\s+(?:al(?:l')?|to|e il)\s*(?P<a>\d{1,2})\s+(?P<mese>[^\W\d_]{3,})", _I)   # «dal 10 al 12 gennaio»: anche il 10 e' di gennaio
 _TORNO = re.compile(r"[,;]?\s*\b(?:e\s+)?(?:(?:con\s+)?(?:il\s+)?ritorno|torn(?:o|iamo|are|ando)|rientr(?:o|iamo|are|ando)|return(?:ing)?|back)\s+(?:il\s+|l'\s*|on\s+(?:the\s+)?|the\s+)?(?P<n>\d{1,2})\b"
                     r"(?!\s*(?:[:./]\d|euro|€|notti|giorni|persone|gennaio|febbraio|marzo|aprile|maggio|giugno|luglio|agosto|settembre|ottobre|novembre|dicembre))", _I)   # «torno il 6»: il mese l'ha detto prima
 _OGGI = re.compile(r"\b(?:stasera|stanotte|oggi|in\s+questo\s+momento|today|tonight)\b", _I)
 _DOMANI = re.compile(r"\b(?:dopodomani|domani|tomorrow|ma[nñ]ana|demain|morgen)\b", _I)
 
 # «Guidami a trovare», «vai su Amazon e trovami», «mi serve»: come lo chiede, non che cosa.
-_CHIEDE = re.compile(r"^\W*(?:(?:quanto (?:mi )?(?:cost(?:a|ano|erebbe)|viene|vengono)|confront\w+|paragon\w+|mi servono|mi serve(?:rebbe)?|ho bisogno di|avrei bisogno di|sto cercando|riesci a|un attimo|per favore|per piacere|ciao|ehi|jack|okay|ok|allora|senti|scusa|e|poi|adesso|ora|mi|ci|io|puoi|potresti|vorrei|voglio|devo|dovrei|cerco|please|can you|i want to|i need|how to|how do i)\b[\s,:]*|"
+_CHIEDE = re.compile(r"^\W*(?:(?:dove|(?:in|da)\s{1,3}(?:che|quale)\s{1,3}negozio|su\s{1,3}(?:che|quale)\s{1,3}sito)\s{1,3}(?:(?:mi|ci|ne|si)\s{1,3})?(?:(?:posso|possiamo|pu[oò]|puoi|potrei|conviene)\s{1,3})?(?:trov|compr|acquist|prend|prenot|ordin)\w{1,6}\b[\s,:]*|"   # «dove trovo delle cuffie sotto i 50 euro»
+                     r"(?:quanto (?:mi )?(?:cost(?:a|ano|erebbe)|viene|vengono)|confront\w+|paragon\w+|mi servono|mi serve(?:rebbe)?|ho bisogno di|avrei bisogno di|sto cercando|riesci a|un attimo|per favore|per piacere|ciao|ehi|jack|okay|ok|allora|senti|scusa|e|poi|adesso|ora|mi|ci|io|puoi|potresti|vorrei|voglio|devo|dovrei|cerco|please|can you|i want to|i need|how to|how do i)\b[\s,:]*|"
                      r"(?:guid|accompagn|aiut|port|trov|cerc|mostr|consigli|prenot|compr|ordin|apr|guard|cont|leggi|scegli|prend|procur|segnal|find|search|show|book|look|busc|cherch|such)\w*(?:\s+(?:me|vedere|for|up))?[\s,:]+(?:a\s+|ad\s+)?|"
                      r"(?:vai|vado|andare|andiamo|entra|entrare|visita|go|fammi|fare|vedere|dimmi|dirmi|sapere|scoprire|a|ad|e|in|per|to|for|the)\b[\s,:]*(?=\S))+", _I)
 _POI = re.compile(r"(?:\s*[,;.]\s*(?:e\s+)?|\s+(?:e|ed|poi|and|y|et|und)\s+)(?:poi\s+)?(?:dimmi|fammi|mostrami|dirmi|leggimi|aprim\w+|apri|elencami|scegli\w*|ordina\w*|confront\w*|mandam\w*|scrivim\w*|salva\w*|metti\w*|aggiung\w*|prenot\w*|compr\w*|riassum\w*|vedere|quant[oaie]|quale|qual|che|cosa|"
                   r"con\s+(?:prezz|recension|link|foto)|tell|show|give|list|dis|dime|sag)\w*\b.*$", _I | re.S)
-_ORPELLI = re.compile(r"\b(?:(?:che|e)\s+(?:abbia(?:no)?|sia(?:no)?|ha|hanno|vada(?:no)?\s+bene|funzioni(?:no)?)(?:\s+(?:il|la|lo|un|una|dei|delle))?|per\s+(?:me|noi|favore)|disponibil[ei]|in\s+vendita|qualche|qualcosa\s+(?:di|come)|un\s+paio\s+di|un\s+po'\s+di|alcun[ie]|tutt[ei]|tutti\s+gli|"
+_ORPELLI = re.compile(r"\bl['’]un[oa]\b|\b(?:a\s+occhio(?:\s+e\s+croce)?|pi[uù]\s+o\s+meno|grosso\s+modo|indicativamente)\b|\bche\s+(?:(?:mi|ci|gli|le)\s+)?st\w{1,5}\s+bene(?:\s+(?:sopra|sotto|insieme))?\b|\b(?:ciascun[oa]|cadaun[oa]|ognun[oa]|al\s+pezzo|quell[oaie]|quegli|(?:che|e)\s+(?:abbia(?:no)?|sia(?:no)?|ha|hanno|vada(?:no)?\s+bene|funzioni(?:no)?)(?:\s+(?:il|la|lo|un|una|dei|delle))?|per\s+(?:me|noi|favore)|disponibil[ei]|in\s+vendita|qualche|qualcosa\s+(?:di|come)|un\s+paio\s+di|un\s+po'\s+di|alcun[ie]|tutt[ei]|tutti\s+gli|"
                       r"annunci(?:o)?(?:\s+(?:di|per))?|offert[ae](?:\s+(?:di|per))?|prezz[oi](?:\s+(?:dell['’]|(?:di|del|dello|della|dei|degli|delle|per)\b))?|il\s+costo\s+(?:di|del|della)|buon[oaie]|bell[oaie]|miglior[ei]|sul\s+sito|sito|(?:le\s+|la\s+)?ricett[ae]\s+(?:di|del|della|dello|dei|delle|degli|dell')|(?:il\s+)?significat[oi]\s+(?:di|del|della|dell')|(?:la\s+)?definizion[ei]\s+(?:di|del|della|dell')|online|on\s+line|su\s+internet|sul\s+web|con\s+le\s+recensioni\s+migliori)\b", _I)
 _BORDI = re.compile(r"^(?:\W+|(?:il|lo|la|i|gli|le|l'|un|uno|una|un'|dei|degli|delle|del|dello|della|di|da|per|a|ad|in|con|e|su|che|the|an?|some|for|of|un[ae]?s?|des?|les?|ein\w*)\b(?=\s|'|$))+|(?:\W+|(?<=\s)(?:di|da|per|a|ad|in|con|e|su|sul|che|il|la|un|una|of|for|in|on|at|to|del|della|dal|dalla|al|alla|nel|nella|zona|vicino)$)+$", _I)
 _DAVANTI_AL_POSTO = re.compile(r"(?:\b(?:vicino|intorno|attorno|nei\s+dintorni|nei\s+pressi|zona|in\s+zona|in\s+provincia|provincia|in\s+centro|centro)\s*)?\b(?:a|ad|in|di|al|alla|near|at|en|[àa])\s+$|\b(?:zona|quartiere)\s+$", _I)
@@ -102,15 +105,24 @@ def _pasqua(anno: int) -> datetime.date:
 _FESTE = tuple((re.compile(rf"\b(?:(?:per|a|di|la\s+notte\s+di|il\s+giorno\s+di|for|on)\s+)?(?:{nome})\b", _I), quando) for nome, quando in (
     ("capodanno|san\\s+silvestro|new\\s+year'?s\\s+eve", lambda a: datetime.date(a, 12, 31)), ("la\\s+vigilia(?:\\s+di\\s+natale)?|christmas\\s+eve", lambda a: datetime.date(a, 12, 24)), ("natale|christmas(?:\\s+day)?", lambda a: datetime.date(a, 12, 25)),
     ("(?:la\\s+)?befana|(?:l')?epifania", lambda a: datetime.date(a, 1, 6)), ("san\\s+valentino|valentine'?s\\s+day", lambda a: datetime.date(a, 2, 14)), ("pasquetta|easter\\s+monday", lambda a: _pasqua(a) + datetime.timedelta(1)), ("pasqua|easter", _pasqua),
-    ("ferragosto", lambda a: datetime.date(a, 8, 15)), ("halloween", lambda a: datetime.date(a, 10, 31))))
+    ("ferragosto", lambda a: datetime.date(a, 8, 15)), ("halloween", lambda a: datetime.date(a, 10, 31)), ("(?:l')?immacolata", lambda a: datetime.date(a, 12, 8)), ("(?:gli\\s+)?ognissanti|(?:tutti\\s+)?i\\s+(?:santi|morti)", lambda a: datetime.date(a, 11, 1)),
+    ("25\\s+aprile|(?:la\\s+)?(?:festa\\s+della\\s+)?liberazione", lambda a: datetime.date(a, 4, 25)), ("(?:1|primo)\\s+maggio", lambda a: datetime.date(a, 5, 1)), ("2\\s+giugno|(?:la\\s+)?festa\\s+della\\s+repubblica", lambda a: datetime.date(a, 6, 2))))
+# «Il weekend di Pasqua», «il ponte del 25 aprile»: la festa coi giorni liberi che ha attaccati.
+_DI_PONTE = re.compile(r"\b(?:(?:per|nel|durante)\s{0,3})?(?:il\s{1,3}|l['’]\s{0,3})?(?:ponte|week\s?-?end|fine\s{1,3}settimana)\s{1,3}(?:lungo\s{1,3})?(?:(?:di|del|della|dei|degli|per)\s{1,3}|dell['’]\s{0,3})", _I)
+_ATTACCATI = ((-2, 0), (-3, 0), (0, 4), (0, 3), (0, 2), (0, 1), (-1, 0))   # se cade di lunedi', di martedi'…: da quando a quando
 _I_MESI = {m: n for nomi in ("gennaio febbraio marzo aprile maggio giugno luglio agosto settembre ottobre novembre dicembre", "january february march april may june july august september october november december") for n, m in enumerate(nomi.split(), 1)}
 _SOLO_MESE = re.compile(rf"\b(?:(?:a|ad|in|per|verso|durante|entro)\s+(?:(?:il\s+)?mese\s+di\s+|(?:meta['’]?|metà|inizio|fine)\s+)?|(?:nel\s+|il\s+)mese\s+di\s+)(?P<m>{'|'.join(_I_MESI)})\b(?:\s+(?P<a>20\d\d)\b)?", _I)
 
 
+_MESE_DOPO = re.compile(r"\b(?:(?:per|nel|entro|durante)\s{1,3})?(?:il\s{1,3})?(?:mese\s{1,3}(?:prossimo|dopo|che\s{1,3}viene)|prossimo\s{1,3}mese)\b|\bnext\s{1,3}month\b", _I)
+
+
 def _un_mese(t: str, oggi: datetime.date) -> tuple[datetime.date | None, str]:
-    """«Un volo per Parigi a febbraio»: il mese e basta, e la frase senza."""
+    """«Un volo per Parigi a febbraio», «il mese prossimo»: il mese e basta, e la frase senza."""
     if not (m := _SOLO_MESE.search(t)):
-        return None, t
+        if not (m := _MESE_DOPO.search(t)):
+            return None, t
+        return (oggi.replace(day=1) + datetime.timedelta(32)).replace(day=1), t[:m.start()] + " " + t[m.end():]
     n, anno = _I_MESI[m["m"].lower()], int(m["a"] or 0) or oggi.year + (_I_MESI[m["m"].lower()] < oggi.month)
     return datetime.date(anno, n, 1), t[:m.start()] + " " + t[m.end():]
 
@@ -128,7 +140,7 @@ def _weekend(t: str, oggi: datetime.date) -> tuple[tuple[datetime.date, ...], st
     senza = t[:m.start()] + " " + t[m.end():]
     mese, resto = _un_mese(_DI_MESE.sub(r"a \g<m>", senza), oggi)
     if not mese:
-        sabato = oggi + datetime.timedelta((5 - oggi.weekday()) % 7)
+        sabato = oggi + datetime.timedelta((5 - oggi.weekday()) % 7 + (7 if oggi.weekday() == 5 and re.search(r"(?i)prossimo|next", m[0]) else 0))   # «il prossimo weekend», detto di sabato
         return (sabato, sabato + datetime.timedelta(1)), senza, False
     primo = mese + datetime.timedelta((5 - mese.weekday()) % 7)
     tutti = [g for n in range(5) if (g := primo + datetime.timedelta(7 * n)).month == mese.month]
@@ -137,6 +149,40 @@ def _weekend(t: str, oggi: datetime.date) -> tuple[tuple[datetime.date, ...], st
     if sabato < oggi:
         sabato = next((g for g in tutti if g >= oggi), oggi + datetime.timedelta((5 - oggi.weekday()) % 7))
     return (sabato, sabato + datetime.timedelta(1)), resto, not q
+
+
+_QUALE_DEL_MESE = re.compile(r"\b(?P<q>prim|second|terz|quart|ultim|first|third|fourth|last)[oa]?\s$")
+_DAVANTI_AL_GIORNO = re.compile(r"(?:\b(?:per|di|in|al|on|for)\s)?(?:(?:\b(?:un[ao]?|il|la|i|le|ogni|qualche|the|an?)\s|\bl')(?:(?:prim|second|terz|quart|ultim)[oa]\s|(?:first|second|third|fourth|last)\s)?)?$")
+
+
+def _un_sabato_di(t: str, oggi: datetime.date) -> tuple[tuple[datetime.date, ...], str, bool]:
+    """(il giorno, la frase senza, se l'ha messo l'app). «Un treno per un sabato di febbraio», «il primo venerdì di marzo», «a febbraio, di sabato»: fino al 30/12/2026 era sabato prossimo, e si apriva il 2 gennaio."""
+    from . import giorno_giusto   # qui: si appoggia a questo modulo
+    t = " ".join(t.split())
+    piatto = giorno_giusto._piano(t)
+    m = next((m for r in giorno_giusto._UN_SABATO_DI if (m := r.search(piatto))), None)
+    if not m or len(piatto) != len(t) or re.match(r"\s\d{1,2}\b", piatto[m.end():]):   # «a febbraio, sabato 13»: il giorno l'ha detto
+        return (), t, False
+    mese = _un_mese(f"a {m['m']} {m['a'] or ''}" if m["m"] else "il mese prossimo", oggi)[0]
+    primo = mese + datetime.timedelta((next(i for i, x in enumerate(giorno_giusto._SUOI_GIORNI) if re.fullmatch(x, m["g"])) - mese.weekday()) % 7)
+    tutti = [g for n in range(5) if (g := primo + datetime.timedelta(7 * n)).month == mese.month]
+    q = x["q"] if (x := _QUALE_DEL_MESE.search(piatto[:m.start("g")])) else ""
+    giorno = tutti[-1] if q in ("ultim", "last") else tutti[{"prim": 0, "first": 0, "second": 1, "terz": 2, "third": 2, "quart": 3, "fourth": 3}[q]] if q else tutti[1]
+    if giorno < oggi:
+        giorno = next((g for g in tutti if g >= oggi), None)
+    if not giorno:
+        return (), t, False
+    return (giorno,), t[:_DAVANTI_AL_GIORNO.search(piatto[:m.start()]).start()] + " " + t[m.end():], not q
+
+
+def _il_ponte(t: str, oggi: datetime.date) -> tuple[tuple[datetime.date, ...], str]:
+    """(dal primo all'ultimo giorno, la frase senza) di «il weekend di Pasqua». () = non lo dice."""
+    if not (m := _DI_PONTE.search(t)) or not (festa := next(((f, quando) for regola, quando in _FESTE if (f := regola.match(t, m.end()))), None)):
+        return (), t
+    f, quando = festa
+    giorni = lambda g: (g - datetime.timedelta(1), g + datetime.timedelta(1)) if quando is _pasqua else tuple(g + datetime.timedelta(n) for n in _ATTACCATI[g.weekday()])  # noqa: E731
+    due = giorni(quando(oggi.year))
+    return due if due[0] >= oggi else giorni(quando(oggi.year + 1)), t[:m.start()] + " " + t[f.end():]
 
 
 def _un_giorno_del_mese(mese: datetime.date, oggi: datetime.date) -> datetime.date:
@@ -164,11 +210,14 @@ def _prezzi(t: str) -> tuple[int, int, str]:
     if m := _FRA_DUE.search(t):
         return _numero(m["min"]), _numero(m["max"]), t[:m.start()] + " " + t[m.end():]
     for regola in (_AL_MASSIMO, _FINO_A):
-        if m := regola.search(t):
-            massimo, t = _numero(m["max"] or (m.groupdict().get("budget") or "")), t[:m.start()] + " " + t[m.end():]
+        if (m := regola.search(t)) and ((quanto := _numero(m["max"] or (m.groupdict().get("budget") or ""))) >= 10 or re.search(r"(?i)€|eur", m[0])):   # «massimo 3» senza euro non e' un prezzo
+            massimo, t = quanto, t[:m.start()] + " " + t[m.end():]
             break
+    if not massimo and not (m := _ALMENO.search(t)) and (m := _CIRCA.search(t)):   # «un portatile da 500 euro» costa sui 500; «da 500 euro in su» no
+        quanto = _numero(m["n"] or m["poi"])
+        return quanto * 4 // 5, quanto * 6 // 5, t[:m.start()] + " " + t[m.end():]
     if m := _ALMENO.search(t):
-        minimo, t = _numero(m["min"]), t[:m.start()] + " " + t[m.end():]
+        minimo, t = _numero(m["min"] or m["poi"]), t[:m.start()] + " " + t[m.end():]
     return minimo, massimo, t
 
 
@@ -196,11 +245,60 @@ def _contando(t: str, oggi: datetime.date) -> tuple[tuple[datetime.date, ...], s
     return (), t, False
 
 
+_NON_E_UN_GIORNO = (r"(?!\s{0,3}(?:[:.,/%]\s?\d|[%°€]|euro\b|or[ae]\b|nott|giorn|person|adult|ospit|bambin|ann[oi]\b|mes[ei]\b|min\b|minut|stell|post[oi]\b|pian[oi]\b|local[ei]\b|mila\b|per\s?cento|cm\b|kg\b|km\b|gb\b|pollici|" + "|".join(_I_MESI) + r"))")
+_DAL_AL = re.compile(rf"\b(?:dal(?:l')?|from|tra\s{{1,3}}il|fra\s{{1,3}}il)\s{{0,3}}(?P<da>\d{{1,2}})\s{{1,3}}(?:al(?:l')?|to|e\s{{1,3}}il)\s{{0,3}}(?P<a>\d{{1,2}})\b(?:\s{{1,3}}(?:di\s{{1,3}})?(?P<mese>{'|'.join(_I_MESI)})\b|{_NON_E_UN_GIORNO})", _I)   # «dal 10 al 12 gennaio»: anche il 10 e' di gennaio
+_COL_NUMERO = re.compile(r"(?P<prima>\b(?:il|dal|al|del|giorno|per|entro|luned[iì]|marted[iì]|mercoled[iì]|gioved[iì]|venerd[iì]|sabato|domenica)\s{1,3}|\b(?:l|dall|all|dell)'\s?)(?P<g>\d{1,2})\s?/\s?(?P<m>\d{1,2})(?!\s?[/\d]|[.,]\d)", _I)   # «il 16/1»
+_IL_GIORNO = re.compile(rf"(?P<prima>\b(?:il(?:\s{{1,3}}giorno)?|giorno|dal)\s{{1,3}}|\b(?:l|dall)'\s?)(?P<g>\d{{1,2}})\b{_NON_E_UN_GIORNO}", _I)   # «per il 16»
+
+
+def _il_prossimo(n: int, da: datetime.date, mese: datetime.date | None = None) -> datetime.date | None:
+    """Il primo «16» da quel giorno in poi, o da quel mese."""
+    primo = max(da.replace(day=1), mese or da.replace(day=1))
+    for i in range(primo.month - 1, primo.month + 12):
+        try:
+            if (g := datetime.date(primo.year + i // 12, i % 12 + 1, n)) >= da:
+                return g
+        except ValueError:
+            continue
+    return None
+
+
+_MESE_E_GIORNO = re.compile(r"\b(january|february|march|april|may|june|july|august|september|october|november|december)\s(\d{1,2})(?:st|nd|rd|th)?\b(?!\s?(?:€|:|[.,]\d|\d))", _I)
+
+
+def _coi_mesi(t: str, oggi: datetime.date) -> str:
+    """«Il 16», «il 16/1», «dal 30 al 3 gennaio»: gli stessi giorni, col mese scritto. Un giorno senza il mese vale solo per chi viaggia o dorme fuori: «il 2 per mille» no."""
+    t = _MESE_E_GIORNO.sub(r"\2 \1", t)   # «on January 10»
+    t = _COL_NUMERO.sub(lambda m: f"{m['prima']}{int(m['g'])} {_MESI[int(m['m']) - 1]}" if 0 < int(m["g"]) < 32 and 0 < int(m["m"]) < 13 else m[0], t)
+    fuori_casa = bool(_DORMIRE.search(t) or _IN_VACANZA.search(t) or _UN_SOGGIORNO.search(t) or _UNA_CASA.search(t) or guida_strade._UN_MEZZO.search(t))
+    col_mese = lambda g: f"il {g.day} {_MESI[g.month - 1]}"  # noqa: E731
+    if m := _DAL_AL.search(t):
+        da, a = int(m["da"]), int(m["a"])
+        if m["mese"]:
+            n = _I_MESI[m["mese"].lower()]
+            return f"{t[:m.start()]} il {a} {_MESI[n - 1]}, il {da} {_MESI[n - 1 if da < a else n - 2]} {t[m.end():]}" if da != a else t   # «dal 30 al 3 gennaio»: il 30 e' di dicembre
+        primo = fuori_casa and _il_prossimo(da, oggi, _un_mese(t, oggi)[0])
+        return f"{t[:m.start()]} {col_mese(_il_prossimo(a, primo))}, {col_mese(primo)} {_un_mese(t[m.end():], oggi)[1]}" if primo and da != a and _il_prossimo(a, primo) else t
+    mese, senza = _un_mese(t, oggi)   # «a luglio, il 16»
+    if not fuori_casa or not (m := _IL_GIORNO.search(senza)) or ora_giusta.giorni_detti(t, oggi) or not (g := _il_prossimo(int(m["g"]), oggi, mese)):   # «il 10 febbraio, e torno il 14»: il 14 e' di febbraio
+        return t
+    return f"{senza[:m.end()]} {_MESI[g.month - 1]}{senza[m.end():]}"
+
+
+_DA_A = re.compile(r"\b(?:dal(?:l')?|from|tra\s{1,3}il|fra\s{1,3}il)\s{0,3}\d{1,2}\b[^,;.!?\n]{0,20}?\s(?:al(?:l')?|to|e\s{1,3}il)\s{0,3}\d{1,2}\b", _I)
+
+
 def _giorni(t: str, oggi: datetime.date) -> tuple[tuple[datetime.date, ...], str]:
     """I giorni detti, in ordine, e la frase senza."""
-    if m := _DAL_AL.search(t):
-        t = f"{t[:m.start()]} il {m['a']} {m['mese']}, il {m['da']} {m['mese']} {t[m.end():]}" if int(m["da"]) < int(m["a"]) else t
-    detti = ora_giusta.giorni_detti(t, oggi)
+    ponte, senza = _il_ponte(t, oggi)
+    if ponte:
+        return ponte, senza
+    uno, senza, _app = _un_sabato_di(t, oggi)
+    if uno:
+        return uno, senza
+    a_meta = _DAL_AL.search(t)   # «dal 28 al 3 gennaio»: il mese del primo l'abbiamo messo noi
+    t = _coi_mesi(t, oggi)
+    detti, com_era = ora_giusta.giorni_detti(t, oggi), t.lower()
     fuori = []
     for (mese, giorno), com_e in detti.items():
         try:
@@ -209,6 +307,12 @@ def _giorni(t: str, oggi: datetime.date) -> tuple[tuple[datetime.date, ...], str
         except ValueError:
             continue
         t = re.sub(rf"(?i)(?:\b(?:per|dal|al|il|del|da|a|entro|nel|fino\s+al|tra|fra|on|from|to)\s+)*(?:\b(?:il|the|l')\s*)?{re.escape(com_e)}", " ", t, count=1)
+    if len(fuori) == 2 == len(detti) and _DA_A.search(com_era) and fuori[sorted((0, 1), key=lambda i: com_era.find(list(detti.values())[i].lower()))[0]] == max(fuori) != min(fuori):
+        fuori = []
+    if len(fuori) == 2 and a_meta and (max(fuori) - min(fuori)).days > 31:   # «dal 5 al 3 gennaio», detto il 30 dicembre: erano undici mesi d'albergo (30/12/2026)
+        fuori = []
+    if len(fuori) == 1 and fuori[0] > oggi and _OGGI.search(com_era) and re.search(rf"\b(?:ritorno|torn\w{{1,4}}|rientr\w{{1,4}})\s{{1,3}}(?:(?:il|per\s{{1,3}}il|poi)\s{{1,3}}|l'\s{{0,3}})?{re.escape(next(iter(detti.values())).lower())}", com_era):
+        fuori.insert(0, oggi)   # «andata stasera e ritorno il 7 gennaio»: si cercava l'andata il 7 (30/12/2026)
     if len(fuori) == 1 and (m := _TORNO.search(t)) and 0 < (n := int(m["n"])) < 32:
         parte = fuori[0]
         try:
@@ -262,6 +366,8 @@ def _posto(t: str) -> tuple[str, str]:
     if i < 0:
         return dove, t
     prima = _DAVANTI_AL_POSTO.sub("", t[:i])
+    if lago := re.search(r"(?i)(?:\b(?:sul|al|del|vicino\s+al|intorno\s+al)\s+)?\b(?P<che>lago|isola|costiera|riviera|golfo)\s+(?P<di>di\s+|d['’]\s?|del\s+|della\s+)?$", t[:i]):   # «sul lago di Garda»: Garda e' un paese
+        return f"{lago['che'].capitalize()} {lago['di'] or ''}{t[i:i + len(dove)]}", t[:lago.start()] + " " + t[i + len(dove):]
     return dove if dove[:1].isupper() else dove.title(), prima + " " + t[i + len(dove):]
 
 
@@ -282,37 +388,139 @@ def _due_posti(t: str) -> tuple[str, str] | None:
     return None
 
 
+# «Che arrivi entro le 10», «devo essere a Roma alle 9», «ho un colloquio a Roma alle 9»: quell'ora e' l'arrivo, e chi arriva in tempo parte prima.
+_ALLE = r"(?:entro|prima\s{1,3}del(?:le\b|l')|per\b|al(?:le\b|l')|by|before|at)\s{0,3}(?:le\s{1,3}|l'\s{0,3})?\d"
+_ARRIVARE = re.compile(rf"\b(?:arriv\w{{1,5}}|essere|esserci|trovar(?:mi|ci))\b(?:(?!\bpart)[^;.!?]){{0,40}}?\b{_ALLE}", _I)
+_ASPETTATO = re.compile(rf"{solo_la_cosa._UN_IMPEGNO.pattern}(?:(?!\b(?:part|dopo\b|treno|volo|aereo))[^;.!?]){{0,60}}?\b(?:{_ALLE}|dell(?:e\b|')\s{{0,3}}\d)", _I)
+_PRIMA_DELLE = re.compile(r"\b(?:prima\s{1,3}del(?:le\b|l')|entro\s{1,3}(?:le\b|l')|before|by)\s{0,3}\d", _I)
+
+
+# «Domani sera devo essere a Napoli per cena alle 8»: sono le 20, e il treno si cercava alle 5 di mattina (30/12/2026). «Parto stasera e devo essere a Roma alle 8» no.
+_DI_SERA = re.compile(r"\b(?:stasera|sera(?:ta)?|pomeriggio|tonight|evening|afternoon|a\s{1,3}cena|per\s{1,3}(?:la\s{1,3})?cena)\b", _I)
+_CHE_GIORNO = r"stasera|tonight|oggi|domani|dopodomani|tomorrow|(?:luned|marted|mercoled|gioved|venerd)[iì]|sabato|domenica"
+_UN_GIORNO, _UNA_SERA = re.compile(rf"\b(?:{_CHE_GIORNO})\b", _I), re.compile(rf"\b(?:stasera|tonight|(?:{_CHE_GIORNO})\s{{1,3}}sera)\b", _I)
+_DOMANI_QUANDO = re.compile(r"\b(domani|dopodomani|tomorrow)\s{1,3}(?:mattina|pomeriggio|sera|notte|morning|afternoon|evening|night)\b", _I)
+_SUBITO_DOPO = re.compile(r"(?:\s{1,3}(?!(?:e|ed|poi|ma|la|torn\w*|part\w*|rientr\w*)\b)[\w'’]{1,12}){0,3}?\s{0,3}\b(?:mattin(?:a|ata|o)|pomeriggio|sera(?:ta)?|stasera|notte|morning|afternoon|evening|tonight)\b", _I)   # «alle 9 di sera»; «alle 9 e la sera torno» no
+_PARTO_QUANDO = re.compile(rf"\b(?:{_CHE_GIORNO}|stanotte)(?:\s{{1,3}}(?:mattina|pomeriggio|sera|notte))?\s{{1,3}}part(?:o|iamo|e|ono)\b|\bpart(?:o|iamo|e|ono)\s{{1,3}}[^,;.!?\n]{{0,30}}?\b(?:{_CHE_GIORNO}|stanotte|il\s{{1,3}}\d{{1,2}}(?:\s{{1,3}}[a-z]{{5,9}})?)(?:\s{{1,3}}(?:mattina|pomeriggio|sera|notte))?\b", _I)
+_E_PRIMA_DICE_SERA = re.compile(rf"{_DI_SERA.pattern}(?:\s{{1,3}}(?!(?:part\w*|domani|dopodomani|e|ed|poi|ma)\b)[\w'’]{{1,14}}){{0,4}}\s{{0,3}}$", _I)
+
+
 def _che_ora(t: str) -> int | None:
-    """Da che ora: «di mattina» 6, «dopo le 8» 8, «alle 6 di sera» 18."""
-    ore, ora = ora_giusta.ore_dette(t), next((da for regola, da in _PARTI_DEL_GIORNO if regola.search(t)), None)
-    if len(ore) != 1:
-        return ora
-    (o, _m), = ore
-    return o + 12 if o < 6 or re.search(r"(?i)\b(?:1[3-9]|2[0-3])[:.]?\d{0,2}\b", next(iter(ore.values()))) else o
+    """Da che ora: «di mattina» 6, «dopo le 8» 8, «alle 6 di sera» 18, «prima delle 10» 6."""
+    parte = next((da for regola, da in _PARTI_DEL_GIORNO if regola.search(t)), None)
+
+    def intera(o: int, com_e: str) -> int:
+        if re.match(r"(?:1[3-9]|2[0-3])\b", com_e):
+            return o + 12
+        dopo = t[i + len(com_e):i + len(com_e) + 24] if (i := t.find(com_e)) >= 0 else ""
+        sua = next((da for regola, da in _PARTI_DEL_GIORNO if regola.search(dopo)), parte)   # «alle 7 di sera»
+        return 12 if o == 0 else o if sua == 6 or re.match(r"(?i)\s*di notte", dopo) else o + 12 if sua or o < 6 else o
+    ore = sorted(intera(o, com_e) for (o, _m), com_e in ora_giusta.ore_dette(t).items())
+    if not ore:
+        return parte
+    return max(5, ore[0] - 4) if _PRIMA_DELLE.search(t) else ore[0]
+
+
+def _deve_esserci(t: str, da: str, a: str) -> tuple[tuple[int, int], str] | None:
+    """(L'ora in cui deve gia' essere li', la frase senza quell'ora). None = non l'ha detta."""
+    t = conti_detti.cifre(re.sub(r"(?i)\b(?:a|per|entro|prima\s{1,3}di)\s{1,3}mezzogiorno\b", "per le 12", t))   # «alle nove e mezza»: chi detta a voce le ore le dice a parole
+    di_sera = bool(_UNA_SERA.search(t)) and len({g.lower() for g in _UN_GIORNO.findall(t)}) == 1   # «stasera parto da Napoli, devo arrivare a Roma entro le 9»; «parto stasera, domani devo essere a Roma alle 9» no
+    for regola in (_ARRIVARE, _ASPETTATO):
+        for m in regola.finditer(t):
+            detto = f"{m[0]}{t[m.end():][:12]}"
+            if regola is _ASPETTATO and (re.search(r"(?i)\b(?:dopo|finit\w|usc\w{1,4}\s{1,3}da)\s{1,3}(?:\w{1,6}\s{1,3}){0,2}$", t[:m.start()]) or da and da.lower() in detto.lower() and a.lower() not in detto.lower()):
+                continue   # «ho una riunione a Bologna alle 9, poi vado a Firenze»: li' ci parte
+            ore = ora_giusta.ore_dette(detto)
+            if ore:
+                (_o, minuti), com_e = list(ore.items())[-1]
+                i = t.find(com_e, m.start())
+                coda = c[0] if i >= 0 and (c := _SUBITO_DOPO.match(t, i + len(com_e))) else ""
+                ora = _che_ora(f"alle {com_e} {coda}")
+                if ora is not None and ora < 12 and (di_sera or _DI_SERA.search(m[0] + coda) or _E_PRIMA_DICE_SERA.search(t[max(0, m.start() - 60):m.start()])) and not re.search(r"(?i)\bmattin", m[0] + coda):
+                    ora += 12   # «stasera alle 9»
+                if ora is not None:
+                    return (ora, minuti), f"{t[:m.start()]} {t[m.end():].lstrip('0123456789:.')}"
+    return None
+
+
+# Dove sono i capoluoghi (latitudine, longitudine): serve solo a sapere quante ore prima si parte, piu' o meno.
+_DOVE_SONO = {n: (float(la), float(lo)) for n, la, lo in (x.split(",") for x in (
+    "chieti,42.35,14.17 laquila,42.35,13.40 pescara,42.46,14.21 teramo,42.66,13.70 matera,40.67,16.60 potenza,40.64,15.80 catanzaro,38.91,16.59 cosenza,39.30,16.25 crotone,39.08,17.13 reggio-calabria,38.11,15.65 vibo-valentia,38.68,16.10 "
+    "avellino,40.91,14.79 benevento,41.13,14.78 caserta,41.07,14.33 napoli,40.85,14.27 salerno,40.68,14.76 bologna,44.49,11.34 ferrara,44.84,11.62 forli-cesena,44.22,12.04 modena,44.65,10.93 parma,44.80,10.33 piacenza,45.05,9.70 ravenna,44.42,12.20 "
+    "reggio-emilia,44.70,10.63 rimini,44.06,12.57 gorizia,45.94,13.62 pordenone,45.96,12.66 trieste,45.65,13.77 udine,46.06,13.24 frosinone,41.64,13.34 latina,41.47,12.90 rieti,42.40,12.86 roma,41.90,12.50 viterbo,42.42,12.10 genova,44.41,8.93 "
+    "imperia,43.89,8.03 la-spezia,44.10,9.82 savona,44.31,8.48 bergamo,45.70,9.67 brescia,45.54,10.22 como,45.81,9.08 cremona,45.13,10.02 lecco,45.86,9.39 lodi,45.31,9.50 mantova,45.16,10.79 milano,45.46,9.19 monza,45.58,9.27 pavia,45.19,9.16 "
+    "sondrio,46.17,9.87 varese,45.82,8.83 ancona,43.62,13.52 ascoli-piceno,42.85,13.58 fermo,43.16,13.72 macerata,43.30,13.45 pesaro-urbino,43.91,12.91 campobasso,41.56,14.66 isernia,41.59,14.23 alessandria,44.91,8.61 asti,44.90,8.21 biella,45.57,8.05 "
+    "cuneo,44.39,7.55 novara,45.45,8.62 torino,45.07,7.69 verbania,45.92,8.55 vercelli,45.32,8.42 bari,41.12,16.87 brindisi,40.63,17.94 foggia,41.46,15.54 lecce,40.35,18.17 taranto,40.46,17.24 cagliari,39.22,9.12 nuoro,40.32,9.33 oristano,39.90,8.59 "
+    "sassari,40.73,8.56 agrigento,37.31,13.58 caltanissetta,37.49,14.06 catania,37.50,15.09 enna,37.57,14.28 messina,38.19,15.55 palermo,38.12,13.36 ragusa,36.93,14.73 siracusa,37.08,15.28 trapani,38.02,12.51 arezzo,43.46,11.88 firenze,43.77,11.25 "
+    "grosseto,42.76,11.11 livorno,43.55,10.31 lucca,43.84,10.50 massa-carrara,44.04,10.14 pisa,43.72,10.40 pistoia,43.93,10.92 prato,43.88,11.10 siena,43.32,11.33 bolzano,46.50,11.35 trento,46.07,11.12 perugia,43.11,12.39 terni,42.56,12.64 "
+    "aosta,45.74,7.32 belluno,46.14,12.22 padova,45.41,11.88 rovigo,45.07,11.79 treviso,45.67,12.24 venezia,45.44,12.33 verona,45.44,10.99 vicenza,45.55,11.55").split())}
+_VELOCI = frozenset("torino milano brescia verona padova venezia bologna firenze roma napoli salerno reggio-emilia".split())
+_LENTE_REGIONI = frozenset(("sicilia", "sardegna", "calabria", "basilicata", "molise", "abruzzo", "valle-daosta"))
+
+
+def _quante_ore_prima(da: str, a: str) -> int:
+    """Quante ore prima si parte, per arrivare in treno: la distanza, e un'ora di margine. Dove non si sa, quattro."""
+    (reg_a, _, x), (reg_b, _, y) = _zona(da).partition("/"), _zona(a).partition("/")
+    if x not in _DOVE_SONO or y not in _DOVE_SONO:
+        return 4
+    (la, lo), (lb, lp) = _DOVE_SONO[x], _DOVE_SONO[y]
+    km = (((la - lb) * 111) ** 2 + ((lo - lp) * 81) ** 2) ** 0.5
+    all_ora = 130 if x in _VELOCI and y in _VELOCI else 95 if km > 300 else 50 if {reg_a, reg_b} & _LENTE_REGIONI else 70
+    return max(2, int(1 + km / all_ora + 0.99))
 
 
 # «Un regalo per un bambino di 5 anni che ama i dinosauri»: si cerca «regalo … dinosauri».
-_CHE_AMA = re.compile(r"\s{1,3}(?:che\s{1,3}(?:ama|adora|va\s{1,3}matt[oa]\s{1,3}per|[eè]'?\s{1,3}(?:appassionat[oa]|fan)\s{1,3}d(?:i|ei|el|ella|egli))|(?:a\s{1,3}cui|che\s{1,3}gli)\s{1,3}(?:piac(?:e|ciono)))\s{1,3}(?:(?:i|il|la|le|gli|lo)\s{1,3}|l')?(?=\w)", _I)
+_CHE_AMA = re.compile(r"(?:\s{1,3}|,\s{0,3})(?:(?:lui\s{1,3}|lei\s{1,3})?(?:ama|adora|colleziona|va\s{1,3}matt[oa]\s{1,3}per|(?:gli|le)\s{1,3}piac(?:e|ciono)|(?:[eè]|e')\s{1,3}(?:appassionat[oa]|fan)\s{1,3}d(?:i|ei|el|ella|egli))(?=\s{1,3}(?:i|il|la|le|gli|lo|di)\s|\s{1,3}l')|che\s{1,3}(?:ama|adora|va\s{1,3}matt[oa]\s{1,3}per|colleziona|gioca\s{1,3}a|suona|pratica|[eè]'?\s{1,3}(?:un[ao]?'?\s{0,3})?(?:appassionat[oa]|fan|tifos[oa])\s{1,3}d(?:i|ei|el|ella|egli|elle))|(?:a\s{1,3}cui|che\s{1,3}gli)\s{1,3}(?:piac(?:e|ciono)))\s{1,3}(?:(?:i|il|la|le|gli|lo)\s{1,3}|l')?(?=\w)", _I)
+_FAI_TU_IN_FONDO = re.compile(r"[\s,.;:!–—-]{1,4}(?:(?:e|poi|quindi|dai)\s{1,3}){0,2}(?:fai|fallo|falle|falla|scegli|cerca|cercal[oaie]|decidi|vedi|pensaci|guarda)\s{1,3}(?:un\s{1,3}po['’]\s{1,3})?tu\b(?:\s{1,3}(?:per\s{1,3}(?:me|favore)|grazie|jack|che\s{1,3}sai))*[\s.!]*$", _I)   # «da 8 kg, fai tu»: cercava «lavatrice da 8 kg fai tu» (30/12/2026)
 _FAI_TU = re.compile(r"^\W{0,4}(?:(?:ok(?:ay)?|s[iì]|va bene|fai tu|fallo tu|fai pure|falle tu|cercal[oaie] tu|scegli tu|procedi|perfetto)\b[\s,.!;:]{1,4}){1,4}(?=\w)", _I)   # «sì, fai tu»: e' il via, non quello che cerca
 
 
 def capisci(testo, oggi: datetime.date | None = None) -> Voluto:
-    """«Una bici usata a Milano sotto i 200 euro» -> bici, Milano, 200, usata."""
+    """«Una bici usata a Milano sotto i 200 euro» -> bici, Milano, 200, usata. Di «ho il diabete, trovami delle scarpe comode» conta quello che chiede (solo_la_cosa.py): il resto e' suo, e in un sito non si scrive."""
+    f, tutta = solo_la_cosa.leggi(testo), solo_la_cosa.senza_nomi(" ".join(str(testo or "").split())[:600])
+    if not f.chiede:
+        return capisci_tutto(tutta, oggi)
+    tutto, da_li = f.tutto, solo_la_cosa._parte_da_li(tutta)
+    if (m := _DOMANI_QUANDO.search(tutta)) and m[0].lower() not in tutto.lower():   # «domani pomeriggio» qui arrivava come «domani»
+        tutto = re.sub(rf"(?i)\b{m[1]}\b", m[0], tutto, count=1)
+    v = capisci_tutto(tutto, oggi)
+    if v.dove and not v.da and da_li != tutta and (via := guida_strade.viaggio(da_li)) and via[1] == v.dove:   # «sono a Bologna e venerdì mattina devo andare a Firenze, che treno prendo?»: da dove parte restava fuori (30/12/2026)
+        v = capisci_tutto(f"da {via[0]}; {tutto}", oggi)
+    if v.da and v.dove and not v.entro and (altro := capisci_tutto(da_li, oggi)).entro and (altro.da, altro.dove) == (v.da, v.dove):   # «ho un colloquio a Firenze domani alle 9, parto da Bologna»: dell'impegno serve anche l'ora
+        v = replace(v, entro=altro.entro, ora=altro.ora)
+    return v if f.tutto == f.chiede or v.da else replace(v, cosa=capisci_tutto(f.chiede, oggi).cosa)
+
+
+_DA_REGALARE = re.compile(r"\b(?:regal|gioc[oh]|giocattol|modellin|libr[oi]|fumett|poster|puzzle|costum|magliett|tazz[ae]|gift|toy|book)\w*\b", _I)
+
+
+def capisci_tutto(testo, oggi: datetime.date | None = None) -> Voluto:
+    """Lo stesso, di tutta la frase com'e'."""
     from . import si_corregge   # «dal 4 al 10 gennaio, anzi all'11»: vale l'ultima cosa detta
     oggi, t = oggi or oggi_da_lui(), " ".join(str(testo or "").replace("’", "'").split())[:600]
     t = " ".join(si_corregge.con_l_ultima(t).split()) or t
+    t = re.sub(r"(?i)\b(a|da|di)ll'aquila\b", lambda m: f"{m[1]} L'Aquila", t)
+    t = _FAI_TU_IN_FONDO.sub("", t) or t
     t = _CHE_AMA.sub(" ", _FAI_TU.sub("", t, count=1) or t)
     viaggio = guida_strade.viaggio(t)
+    if viaggio and (mezzo := guida_strade._UN_MEZZO.search(t)) and _DA_REGALARE.search(t[:mezzo.start()]) and not re.search(r"(?i)(?:\b(?:un|uno|una|il|lo|la|i|gli|le|dei|due)|[:'’])\s{0,3}$", t[:mezzo.start()]):
+        viaggio = None   # «un gioco per mio figlio di 6 anni che ama i treni»: non parte per «figlio»
     if not viaggio or not viaggio[0]:
         viaggio = _due_posti(t) or viaggio
-    minimo, massimo, resto = _prezzi(_QUANTI_KM.sub(" ", t))   # «meno di 90.000 chilometri» non e' un prezzo, e nella casella di ricerca non trova niente: i chilometri si leggono negli annunci
+    minimo, massimo, resto = _prezzi(_QUANTI_KM.sub(" ", t))
+    if (minimo or massimo) and e_un_conto(t):   # «3 magliette da 12 euro e una da 20, quanto spendo?»: 12 euro non e' il massimo che vuole spendere (30/12/2026)
+        minimo = massimo = 0
+    if minimo or massimo:   # «40 euro per persona»: cercava «ristorante di pesce per persona»
+        resto = re.sub(r"(?i)\b(?:a|per)\s{1,3}(?:testa|persona|coperto|cranio)\b", " ", resto)
+    # «meno di 90.000 chilometri» non e' un prezzo, e nella casella di ricerca non trova niente: i chilometri si leggono negli annunci
     meno_caro = bool(_MENO_CARO.search(resto))   # «che costi meno di 100 euro» non e' «il meno caro»
     un_weekend = _WEEKEND.search(resto) and _weekend(resto, oggi)
+    un_sabato = _un_sabato_di(resto, oggi)
     giorni, resto = _giorni(resto, oggi)
     un_weekend = un_weekend if un_weekend and giorni == un_weekend[0] else None
     if len(giorni) == 1 and giorni[0].weekday() >= 4 and _WEEKEND_DEL.search(t):
         giorni = (giorni[0] - datetime.timedelta(1), giorni[0]) if giorni[0].weekday() == 6 else (giorni[0], giorni[0] + datetime.timedelta(6 - giorni[0].weekday()))
-    persone, ora, notti, settimana, bambini, eta = 0, None, 0, bool(un_weekend and un_weekend[2]), 0, ()
+    persone, ora, notti, settimana, bambini, eta = 0, None, 0, bool(un_weekend and un_weekend[2] or un_sabato[2] and giorni == un_sabato[0]), 0, ()
     if len(giorni) == 1 and (m := _TORNO_DOPO.search(resto)) and 0 < (n := _quanti_giorni(m)) <= 60:
         giorni, resto = (giorni[0], giorni[0] + datetime.timedelta(n)), resto[:m.start()] + " " + resto[m.end():]
     if not giorni:
@@ -338,25 +546,36 @@ def capisci(testo, oggi: datetime.date | None = None) -> Voluto:
         if regola.search(t):   # «stasera» e' anche un giorno, e dalla frase e' gia' uscita
             ora, resto = da, regola.sub(" ", resto)
             break
-    ora = _che_ora(t) if viaggio else ora
+    entro = _deve_esserci(t, *viaggio) if viaggio else None
+    if viaggio:
+        altro = re.sub(_PARTI_DEL_GIORNO[0][0], " ", entro[1]) if entro else re.split(r"(?i)\b(?:ritorno|torn(?:o|iamo)|rientr(?:o|iamo))\b", t)[0] or t if len(giorni) == 2 else t   # «domani sera vado a Roma, torno domenica mattina»
+        ora = _che_ora(altro)   # «parto dopo le 7, devo essere a Roma alle 10»
+        if entro and (ora is None or not ora_giusta.ore_dette(altro)):   # «domani sera devo essere a Roma alle 8, parto da Milano»: non basta partire di sera
+            ora = min(24 if ora is None else ora, max(4, entro[0][0] - _quante_ore_prima(*viaggio)))
+        if entro and (m := _PARTO_QUANDO.search(t)) and (parte := _giorni(m[0], oggi)[0]) and giorni and parte[0] < giorni[-1]:   # «domani devo essere a Roma alle 8, parto stasera da Napoli»: si cercava domani alle 18 (30/12/2026)
+            giorni, ora, entro = parte[:1], _che_ora(m[0]), None
     resto = _senza_sito(resto)
     if viaggio:
-        return Voluto(cosa=m[0].lower() if (m := guida_strade._UN_MEZZO.search(t)) else "", da=viaggio[0], dove=viaggio[1], minimo=minimo, massimo=massimo, meno_caro=meno_caro, giorni=giorni, persone=persone, ora=ora, mese=mese, notti=notti, settimana=settimana, bambini=bambini, eta=eta)
+        return Voluto(cosa=m[0].lower() if (m := guida_strade._UN_MEZZO.search(t)) else "", da=viaggio[0], dove=viaggio[1], minimo=minimo, massimo=massimo, meno_caro=meno_caro, giorni=giorni, persone=persone, ora=ora, mese=mese, notti=notti, settimana=settimana, bambini=bambini, eta=eta, entro=entro and entro[0])
     dove, resto = _posto(resto)
     cosa = _cosa(resto)
     if un_weekend and massimo and _A_NOTTE.search(t) and not _DORMIRE.search(cosa):   # «un weekend a Rimini, massimo 100 euro a notte»
         cosa = f"hotel {cosa}".strip()
     if massimo or minimo or _COSE.search(cosa) or _DORMIRE.search(cosa) or _IN_VACANZA.search(cosa) or _USATO.search(t):
         cosa = _QUANTI_NE.sub("", cosa) or cosa
+        cosa = solo_la_cosa.per_cercarla(cosa) or cosa   # «bici per mio padre» -> «bici»
     return Voluto(cosa=cosa, dove=dove, minimo=minimo, massimo=massimo, usato=bool(_USATO.search(t)), meno_caro=meno_caro, giorni=giorni, persone=persone, affitto=bool(_AFFITTO.search(t)), ora=ora, mese=mese, notti=notti, settimana=settimana, bambini=bambini, eta=eta)
 
 
 _QUANTI_NE = re.compile(r"^(?:(?:un\s+)?paio\s+di|due|tre|quattro|cinque|sei|sette|otto|nove|dieci|[2-9]|10|two|three|four|five|ten)\s+(?=[^\W\d_]{3,}[ieshx]\b|hotel\b)", _I)
 
 
+_LO_VUOLE_LUI = re.compile(r"^\W*(?:(?:vuole|vogliono|vorrebbe(?:ro)?|desidera(?:no)?|cercano)\b|(?:ha|hanno|avrebbe(?:ro)?)\s+bisogno\s+d(?:i\b|['’]))\s*", _I)   # «mia sorella vuole delle cuffie»
+
+
 def _cosa(t: str) -> str:
     """Quello che resta tolti il modo di chiederlo, il prezzo, il posto e i giorni: la cosa."""
-    t = _POI.sub("", t)
+    t = _LO_VUOLE_LUI.sub("", _POI.sub("", t), count=1)
     t = _CHIEDE.sub("", t, count=1)
     for regola in (_CHE_ARRIVI, _USATO, _MENO_CARO, _AFFITTO, _ORPELLI):
         t = regola.sub(" ", t)
@@ -418,11 +637,11 @@ def _ebay(v: Voluto, casa: str) -> str:
 _CATEGORIE = tuple((re.compile(rf"\b(?:{regola})", _I), nome) for regola, nome in (
     (r"bici\w*|mtb\b|mountain\s?bike|e-?bike", "biciclette"), (r"iphone|smartphone|cellular[ei]|telefon[oi]|samsung\s+galaxy|galaxy\s+s\d+|xiaomi|smartwatch", "telefonia"),
     (r"scooter|vespa\b|moto\b|motorin[oi]|ducati|yamaha|kawasaki", "moto-e-scooter"), (r"playstation|ps[345]\b|xbox|nintendo|switch\b|videogioc\w+|joystick|game\s?boy", "videogiochi"),
-    (r"(?:computer|pc\b|notebook|portatil[ei]|macbook|laptop|tablet|ipad|stampant[ei]|monitor|scheda\s+video|tastiera)", "informatica"), (r"lavatric[ei]|frigorifer[oi]|frigo\b|lavastovigli[ae]|forn[oi]\b|asciugatric[ei]|condizionator[ei]|aspirapolvere|microonde", "elettrodomestici"),
+    (r"(?:computer|pc\b|notebook|portatil[ei]|macbook|laptop|tablet|ipad|stampant[ei]|monitor|scheda\s+video|tastiera)", "informatica"), (r"lavatric[ei]|frigorifer[oi]|frigo\b|lavastovigli[ae]|forn[oi]\b|asciugatric[ei]|condizionator[ei]|aspirapolvere|microonde|macchin[ae]\s+(?:da\s+cucire|(?:del|da|per\s+il)\s+caff\w+|per\s+(?:la\s+)?pasta)|macchinett[ae]\b", "elettrodomestici"),
     (r"passeggin[oi]|seggiolin[oi]|culla|lettin[oi]|giocattol[oi]|trio\b", "bambini-giocattoli"), (r"divan[oi]|tavol[oi]|sedi[ae]\b|armadi\w*|lett[oi]\b|scrivani[ae]|libreri[ae]|poltron[ae]|cucin[ae]\b|lampad\w+|specchi\w*|comodin[oi]|materass[oi]|mobil[ei]\b", "arredamento-casalinghi"),
     (r"chitarr[ae]|pianofort[ei]|batteria\s+(?:acustica|elettronica)|tastiera\s+musicale|violin[oi]|amplificator[ei]", "strumenti-musicali"), (r"libr[oi]\b|fumett[oi]", "libri-riviste"), (r"fotocamer[ae]|reflex|obiettiv[oi]|macchina\s+fotografica|drone", "fotografia"),
     (r"tapis|cyclette|manubri|sci\b|scarponi|racchett[ae]|surf|tavola\s+da", "sport"), (r"tosaerba|decespugliator[ei]|trapan[oi]|motoseg[ae]|gazebo", "giardino-fai-da-te"), (r"televisor[ei]|tv\b|casse\b|soundbar|giradischi|proiettor[ei]", "audio-video"),
-    (r"auto\b|macchin[ae]\b|automobil[ei]|panda\b|punto\b|golf\b|clio\b|yaris|fiat|ford|audi|bmw|toyota|renault|peugeot|citroen|volkswagen|opel|suv\b", "auto")))
+    (r"auto\b|macchin[ae]\b(?!\s+(?:da|del|dello|per|a|fotografic\w+|elettrostatic\w+)\b)|automobil[ei]|panda\b|punto\b|(?<!da )(?<!di )golf\b(?!\s+(?:di|in)\b)|clio\b|yaris|fiat|ford|audi|bmw|toyota|renault|peugeot|citroen|volkswagen|opel|suv\b", "auto")))
 
 
 def _subito(v: Voluto, casa: str) -> str:
@@ -453,6 +672,8 @@ _DI_BOOKING = tuple((re.compile(rf"\b(?:{parole})\b", _I), filtro) for parole, f
     (r"parcheggi\w*|posto\s+auto|parking", "hotelfacility=2"), (r"colazion[ei]|breakfast\s+included", "mealplan=1"), (r"cancellazione\s+gratuita|cancellabil\w+|free\s+cancellation", "fc=2")))
 
 
+_SENZA = re.compile(r"(?i)\b(?:senza|non|no|without)\s+(?:\w+\s+){0,2}$")   # «senza piscina»
+_AL_PIU, _ALMENO_N = re.compile(r"(?i)\b(?:massimo|max|al\s+massimo|fino\s+a|non\s+pi[uù]\s+di|meno\s+di)\s+(?:di\s+|a\s+)?$"), re.compile(r"(?i)\b(?:almeno|minimo|da|pi[uù]\s+di|non\s+meno\s+di)\s+(?:di\s+|a\s+)?$")
 _STELLE = {"una": "1", "due": "2", "tre": "3", "quattro": "4", "cinque": "5"}
 
 
@@ -474,7 +695,11 @@ def _booking(v: Voluto, casa: str) -> str:
         return ""
     entra, esce = _notte(v)
     stelle = re.search(r"\b([1-5]|una|due|tre|quattro|cinque) stell[ea]\b", v.cosa, _I)
-    filtri = [f for r, f in _DI_BOOKING if r.search(v.cosa)] + ([f"class={_STELLE.get(stelle[1].lower(), stelle[1])}"] if stelle else []) + ([f"price=EUR-min-{v.massimo // _in_tutto(v)}-1"] if v.massimo and entra else [])
+    n = int(_STELLE.get(stelle[1].lower(), stelle[1])) if stelle else 0
+    quali = () if not n else range(1, n + 1) if _AL_PIU.search(v.cosa[:stelle.start()]) else range(n, 6) if _ALMENO_N.search(v.cosa[:stelle.start()]) else (n,)   # «almeno 4 stelle»: anche 5
+    filtri = [f for r, f in _DI_BOOKING if (m := r.search(v.cosa)) and not _SENZA.search(v.cosa[:m.start()])] + [f"class={q}" for q in quali]
+    if entra and (v.massimo or v.minimo):
+        filtri.append(f"price=EUR-{v.minimo // _in_tutto(v) or 'min'}-{v.massimo // _in_tutto(v) or 'max'}-1")
     return _con("https://www.booking.com/searchresults.it.html", ss=v.dove, checkin=entra, checkout=esce, group_adults=v.persone or 2, group_children=v.bambini, no_rooms=1, order="price" if v.meno_caro else "", nflt=";".join(filtri), selected_currency="EUR") + _coi_bambini(v)
 
 
@@ -494,7 +719,7 @@ def _voli(v: Voluto, casa: str) -> str:
     def tratta(giorno: datetime.date, da: list[str], a: list[str]) -> bytes:
         return _campo(3, _campo(2, giorno.isoformat()) + b"".join(_campo(13, _campo(1, 1) + _campo(2, s)) for s in da) + b"".join(_campo(14, _campo(1, 1) + _campo(2, s)) for s in a))
     torna = len(giorni) > 1
-    tutto = _campo(1, 28) + _campo(2, 2) + tratta(giorni[0], da, a) + (tratta(giorni[-1], a, da) if torna else b"") + _campo(8, 1) * (v.persone or 1) + _campo(9, 1) + _campo(14, 1) + _campo(19, 1 if torna else 2)
+    tutto = _campo(1, 28) + _campo(2, 2) + tratta(giorni[0], da, a) + (tratta(giorni[-1], a, da) if torna else b"") + _campo(8, 1) * (v.persone or 1) + _campo(8, 2) * v.bambini + _campo(9, 1) + _campo(14, 1) + _campo(19, 1 if torna else 2)
     return "https://www.google.com/travel/flights/search?tfs=" + base64.urlsafe_b64encode(tutto).decode().rstrip("=") + "&hl=it&curr=EUR"
 
 
@@ -552,11 +777,11 @@ def _treni(v: Voluto, casa: str) -> str:
     """Il modulo della pagina iniziale di Trenitalia, gia' compilato."""
     if not v.da or not v.dove:
         return ""
-    adesso, giorno = ADESSO.get() or datetime.datetime.now(), v.giorni[0] if v.giorni else oggi_da_lui()
+    adesso, giorno = ADESSO.get() or datetime.datetime.now(), v.giorni[0] if v.giorni else _un_giorno_del_mese(v.mese, oggi_da_lui()) if v.mese else oggi_da_lui()
     ora = v.ora if v.ora is not None else adesso.hour if giorno == adesso.date() else 6
     torna = v.giorni[-1] if len(v.giorni) > 1 else None   # «isRoundTrip=false» per il sito vale come vero, e resta ad aspettare il ritorno: per la sola andata non si scrive
     return _con(_TRENITALIA, departureStation=_stazione(v.da), arrivalStation=_stazione(v.dove), departureDate=f"{giorno:%d-%m-%Y}", departureTime=f"{ora:02d}", isRoundTrip="true" if torna else "",
-                returnDate=f"{torna:%d-%m-%Y}" if torna else "", returnTime="12" if torna else "", noOfAdults=v.persone or 1) + "&noOfChildren=0"
+                returnDate=f"{torna:%d-%m-%Y}" if torna else "", returnTime="12" if torna else "", noOfAdults=v.persone or 1) + f"&noOfChildren={v.bambini}"
 
 
 _LOCALI = ((re.compile(r"\bmonolocal\w+", _I), 1), (re.compile(r"\bbilocal\w+", _I), 2), (re.compile(r"\btrilocal\w+", _I), 3), (re.compile(r"\bquadrilocal\w+", _I), 4))
@@ -566,8 +791,12 @@ def _case(v: Voluto, casa: str) -> str:
     if not v.dove:
         return ""
     stanza, locali = re.search(r"(?i)\b(?:stanz[ae]|camer[ae]|posto\s+letto)\b", v.cosa), next((n for r, n in _LOCALI if r.search(v.cosa)), 0)
+    minimi = massimi = locali
+    if not locali and (m := re.search(r"(?i)\b(?P<n>[1-6]|un|due|tre|quattro|cinque)\s+local[ei]\b", v.cosa)):   # «massimo 3 locali»
+        n = int(m["n"]) if m["n"].isdigit() else _QUANTI.get(m["n"].lower(), 1)
+        minimi, massimi = 0 if _AL_PIU.search(v.cosa[:m.start()]) else n, 0 if _ALMENO_N.search(v.cosa[:m.start()]) else n
     return _con(f"https://www.immobiliare.it/{'affitto' if v.affitto else 'vendita'}-{'stanze' if stanza and v.affitto else 'case'}/{_trattini(v.dove)}/", criterio="prezzo" if v.meno_caro else "", ordine="asc" if v.meno_caro else "",
-                prezzoMinimo=v.minimo, prezzoMassimo=v.massimo, localiMinimo=locali, localiMassimo=locali)
+                prezzoMinimo=v.minimo, prezzoMassimo=v.massimo, localiMinimo=minimi, localiMassimo=massimi)
 
 
 def _cinema(v: Voluto, casa: str) -> str:
@@ -640,9 +869,10 @@ def diretto(testo, url, oggi: datetime.date | None = None) -> str:
     fai = next((f for nome, f in _RISULTATI.items() if dove == nome or "." not in nome and dove.startswith(nome + ".") and dove.count(".") < 3), None)
     if not fai or not _alla_porta(url):
         return ""
-    if not e_una_ricerca(testo, oggi):
+    f = solo_la_cosa.leggi(testo)
+    if not e_una_ricerca(f.insieme or testo, oggi) or not f.chiede and not cielo._DEL_TEMPO.search(str(testo)):   # «ieri ho comprato una bici su Subito»: non chiede niente
         return ""
-    testo = _senza_il_nome(str(testo), url)
+    testo = _senza_il_nome(f.insieme or str(testo), url)
     v = _la_parte(testo, fai, oggi) or capisci(testo, oggi)
     if fai not in _BASTA_IL_POSTO and not (v.cosa or v.affitto and fai is _subito):
         return ""
@@ -661,7 +891,24 @@ _VENDITA = re.compile(r"\b(?:in\s+vendita|da\s+comprare|compr\w+|acquist\w+)\b",
 _COSE = re.compile(r"\b(?:cuffi[ae]|auricolar\w+|scarp[ae]|zain[oi]|orologi\w*|power\s?bank|caricabatteri\w*|mouse|giacc\w+|maglion\w+|profum[oi]|cover|friggitric\w+|macchin[ae]\s+(?:del|da|per\s+il)\s+caff\w+|robot\s+(?:da\s+cucina|aspira\w+)|valigi[ae]|trolley|"
                    r"ombrell[oi]|lampadin\w+|router|hard\s?disk|ssd\b|chiavett[ae]|webcam|microfon[oi]|asciugacapelli|piastr[ae]|rasoi[oi]?|spazzolin[oi]|"
                    r"stuf[ae]|barbecue|tappet[oi]|piumon[ei]|lenzuol\w+|copert[ae]|cuscin[oi]|occhiali|borsett[ae]|stival\w*|felp[ae]|magliett[ae]|pantalon\w*|jeans|cappell[oi]|guant[oi]|sacc(?:o|hi)\s+a\s+pelo|tend[ae]\s+da\s+campeggio|frullator[ei]|tostapane|bollitor[ei]|"
-                   r"giocattol[oi]|peluche|puzzle|lego|giochi?\s+da\s+tavolo|regal[oi]\s+(?:di\s+\w+\s+)?(?:per|a|da)\b|bambol[ae]|costruzioni)\b", _I)
+                   r"giocattol[oi]|trenin[oi]|modellin[oi]|cas[ae]\s+(?:delle|per\s+le)\s+bambol\w+|cucci[ae]|tiragraffi|lettier[ae]|guinzagli\w+|peluche|puzzle|lego|giochi?\s+da\s+tavolo|regal[oi]\s+(?:di\s+\w+\s+)?(?:per|a|da)\b|bambol[ae]|costruzioni)\b", _I)
+# Le cose di tutti i giorni che si comprano in un negozio qualunque: «trovami un phon sotto i 30 euro». Su 152 provate, 96 non aprivano niente (30/12/2026). Conta la prima parola: «un corso di chitarra», «un quadro normativo» no.
+_SI_COMPRANO = re.compile(r"^(?:(?:set|kit|confezion[ei]|pacc[oh]\w?|pai[ao]|scatol[ae]|coppi[ae]|ricambi[oi]?)\s{1,3}(?:di|da|per)\s{1,3}|(?:nuov|piccol|grand|bell|buon|mini|vecchi)\w{0,3}\s{1,3}){0,3}(?:"
+                          r"phon\b|fon\b|bilanc(?:ia|e)\b|scop[ae]\b|ferr[oi]\s+da\s+stiro|assi?\s+da\s+stiro|stendin[oi]|mok[ae]\b|caffettier[ae]|pentol\w{1,3}|padell[ae]|casseruol[ae]|tegli[ae]|piatt[oi]\b|bicchier[ei]|tazz[ae]\b|tazzin[ae]|posat[ae]\b|coltell\w{1,4}|taglier[ei]|tovagli\w{1,4}|caraff[ae]|brocc\w{1,2}\b|"
+                          r"scolapiatt[io]|grattugi[ae]|frust[ae]\s+elettric\w+|minipimer|impastatric[ei]|planetari[ae]|tritacarne|tritatutto|affettatric[ei]|grigli[ae]|bistecchier[ae]|centrifug[ae]|spremiagrumi|estrattor[ei]|yogurtier[ae]|gelatier[ae]|vaporier[ae]|fornett[oi]|fornell[oi]|contenitor[ei]|barattol[oi]|"
+                          r"avvitator[ei]|scal[ae]\b|scalett[ae]|martell[oi]|cacciavit\w|pinz[ae]\b|seghett[oi]|seg[ah]e?\b|smerigliatric[ei]|compressor[ei]|saldatric[ei]|saldator[ei]|livell[ae]\b|metro\s+laser|vernic[ei]|pennell[oi]|silicone|rubinett[oi]|miscelator[ei]|soffion[ei]|serratur[ae]|lucchett[oi]|maniglie?\b|"
+                          r"tend[ae]\b|tendin[ae]|zanzarier[ae]|ventilator[ei]|umidificator[ei]|deumidificator[ei]|purificator[ei]|stufett[ae]|termoventilator[ei]|termosifon[ei]|toner|cartucc[ei]\w?|risme?\b|penn[ae]\b|pennarell[oi]|matit[ae]|evidenziator[ei]|quadern\w{1,3}|agend[ae]\b|calendari[oi]?|astucc[io]\w?|cartell(?:ett|in)[ae]\b|"
+                          r"pigiam[ai]|calz[ae]\b|calzin[oi]|calzettoni|mutand[ae]|boxer|reggisen[oi]|canottier[ae]|cintur[ae]|portafogl\w{1,2}|bors[ae]\b|borson[ei]|marsupi[oi]?|sciarp[ae]|scialle|ciabatt[ae]|pantofol[ae]|sandal[oi]|sneakers|scarponcin[oi]|costum[ei]\b|accappato[io]\w?|asciugaman[oi]|tel[oi]\s+(?:mare|bagno)|giubbott[oi]|"
+                          r"cappott[oi]|piumin[oi]|impermeabil[ei]|k-?way|camici[ae]\b|camicett[ae]|polo\b|gonn[ae]|vestit[oi]\b|vestitin[oi]|tut[ae]\b|leggings|gilet|cardigan|cravatt[ae]|papillon|grembiul[ei]|bretelle|"
+                          r"tappetin[oi]|materassin[oi]|pallon[ei]|palline|pes[oi]\b|elastic[oi]|cors[ae]\s+da\s+saltare|pattin[oi]|slittin[oi]|skateboard|monopattin[oi]|ciaspole|bastoncini|cann[ae]\s+da\s+pesca|mulinell[oi]|amac[ah]\w|gonfiabil[ei]|piscin[ae]\s+gonfiabil\w+|ombrellon[ei]|sdrai[oe]?|borracc[ei]\w?|thermos|termos|torc[ei]\w?|"
+                          r"pil[ae]\b|batteri[ae]\b|power\s?station|binocol[oi]|telescopi[oi]?|microscopi[oi]?|bors[ae]\s+frigo|frigo(?:\s+|rifer[oi]\s+)portatil\w+|pannolin[oi]|biberon|ciucc[io]\w?|baby\s?monitor|seggiolon[ei]|fasciato[io]\w?|tiralatte|crem[ae]\s+(?:solar|per|idratant|viso|mani|corpo|antirughe)\w*|"
+                          r"shampoo|balsamo|bagnoschiuma|dentifric\w{1,2}|integrator[ei]|vitamin[ae]|protein[ae]\s+in\s+polvere|capsul[ae]|cialde|videocamer[ae]|telecamer[ae]|dash\s?cam|cass[ae]\s+(?:bluetooth|acustic\w+|portatil\w)|speaker|altoparlant[ei]|pianol[ae]|ukulele|cav[oi]\b|cavett[oi]|adattator[ei]|hub\s+usb|prolung[ah]\w?|"
+                          r"multipres[ae]|ciabatt[ae]\s+elettric\w+|pres[ae]\s+(?:intelligent|smart|elettric|usb|da|multipl)\w*|interruttor[ei]|pellicol[ae]|custodi[ae]|support[oi]\b|treppied[ei]\w?|cavallett[oi]|smart\s?band|romanz[oi]|manual[ei]\b|dizionari[oi]?|dvd\b|blu-?ray|cd\b|vinil[ei]|quadr[oi]\b(?!\s+(?:normativ|elettric|general))|"
+                          r"cornic[ei]|poster|scarpier[ae]|appendiabit[io]|attaccapann[io]|grucce|cestin[oi]|pattumier[ae]|sacchett[oi]|detersiv[oi]|spugne|mocio|mop\b|mensol[ae]|scaffal\w{1,2}|cassettier[ae]|sgabell[oi]|pouf|tavolin[oi]|zerbin[oi]|plaid|copridivan[oi]|coprilett[oi]|copripiumin[oi]|feder[ae]\b|candel[ae]|portacandel[ae]|"
+                          r"termometr[oi]|misurator[ei]\s+di\s+pression\w+|saturimetr[oi]|aerosol|cerott[oi]|crocchett[ae]|acquari[oi]?|gabbi[ae]|vas[oi]\b|terriccio|sem[ei]\s+d[aie]|zapp[ae]|vang[ae]|rastrell[oi]|idropulitric[ei]|tub[oi]\s+(?:da|per)|irrigator[ei]|annaffiato\w{1,2}|svegli[ae]|collan[ae]|collanin[ae]|orecchin[oi]|anell[oi]\b|"
+                          r"braccial\w{1,4}|ciondol[oi]|rossett[oi]|smalt[oi]\b|mascara|trucc[oh]\w?|palett[ae]\b|campanell[oi]|videocitofon[oi]|estintor[ei]|cric\b|caten[ae]\s+da\s+neve|gomm[ae]\s+(?:invernal|estiv|quattro|4|da|per|auto)\w*|pneumatic[oi]|tergicristall[oi]|navigator[ei]|alber[oi]\s+di\s+natale|lucin[ae]|addobb[oi]|"
+                          r"palloncin[oi]|maschere?\b|parrucc(?:a|he)|hair\s?dryer|blender|kettle|toaster|backpack|headphones|earbuds|charger|lamp\b|chair|desk\b|mattress|pillow|blanket|jacket|sweater|shoes|watch\b)(?!\w)", _I)
+_NON_SI_COMPRA = re.compile(r"\b(?:nolegg\w+|affitt\w+|in\s+prestito|in\s+spiaggia|(?:in|nel|al)\s+(?:un\s+)?campeggi\w+|al\s+ristorante|(?<!\bkit per )(?<!\bset per )(?<!\battrezzi per )(?<!\bcolla per )(?<!\btoppa per )(?<!\btoppe per )(?<!\bpezzi per )(?<!\bricambi per )(?<!\bnastro per )(?<!\bstucco per )(?<!\bresina per )(?<!\butensili per )(?:ripar\w+|aggiust\w+))\b", _I)   # «un kit per riparare la bici» si compra
 # Tre frigoriferi con la classe energetica: su Amazon quella non c'e' quasi mai, e di quelli che vende un altro il prezzo non si vede. Dopo ottantotto domande all'AI la tabella non c'era ancora. MediaWorld scrive nome, prezzo e classe gia'
 # nell'elenco (28/12/2026).
 _GRANDI = re.compile(r"\b(?:frigorifer[oi]|frigo|congelator[ei]|freezer|lavatric[ei]|lavasciug\w+|asciugatric[ei]|lavastovigli[ae]|forn[oi]\s+(?:elettric[oi]|da\s+incasso|a?\s*microonde)|microonde|pian[oi]\s+(?:cottura|a\s+induzione)|"
@@ -680,6 +927,79 @@ _NON_LO_CERCA = re.compile(r"\b(?:ho|hai|ha|abbiamo|avete|hanno|avevo|aveva)\s{1
                            r"\b(?:conviene|meglio|convenga)\s{1,3}(?:di\s{1,3})?(?:\w+\s{1,3}){0,2}?\w+(?:are|ere|ire)\s{1,3}(?:\w+\s{1,3}){0,3}?o(?:ppure)?\s{1,3}(?:\w+\s{1,3}){0,3}?\w+(?:are|ere|ire)\b|"
                            r"\b(?:scriv|prepar|cre|pubblic|mett|inser)\w*\s{1,3}(?:\w+\s{1,3}){0,2}annuncio\b|\bfammi\s{1,3}(?:un\s{1,3}|l'\s{0,3})annuncio\b|\b(?:dammi|dimmi|dacci|suggeriscimi|proponimi|fammi|scrivimi)\s{1,3}(?:\w+\s{1,3}){0,3}idee\b|"
                            r"\bnon\s{1,3}usat[oaie]\b|\busat[oaie]\s{1,3}(?:(?:per|solo|circa|al\s{1,3}massimo)\s{1,3}){0,2}(?:un[ao]?|due|tre|quattro|poch\w{1,3}|\d{1,2})\s{1,3}(?:volt|ann|mes|settiman|giorn|or)\w{1,3}\b", _I)
+# «Un furgone da 20.000 euro in 48 rate al 6%: ce la faccio?»: vuole un conto. Un'auto, una casa e un cucciolo su Amazon non ci sono.
+_A_RATE = re.compile(r"\b\d{1,3}\s{1,3}rat[ae]\b|\b(?:anticipo|acconto|finanziament\w{1,3}|leasing|mutuo|tan|taeg)\b|\bal\s{1,3}\d{1,2}(?:[.,]\d{1,2})?\s?%", _I)
+# «Un maglione da 80 euro scontato del 30%, quanto viene?», «un tavolo da 250 e 4 sedie a 60 l'una, più iva: totale?»: fa i conti, non compra (30/12/2026). «Trovami un maglione scontato del 30%» si cerca.
+_UN_CALCOLO = re.compile(r"\b(?:scont|ribass)\w{1,6}\s{1,3}(?:(?:del|di|al)\s{1,3}|del?l['’])?\d{1,2}(?:[.,]\d)?\s?%|\d\s?%\s{1,3}(?:(?:di|in)\s{1,3}(?:meno|scont\w{1,3})|(?:di|su|of)\s{1,3}\d|off\b)|(?:pi[uù]|\+|escl\w{0,6}|senza|con)\s{1,3}(?:l['’]\s?)?iva\b|\biva\s{1,3}(?:esclus|inclus|compres)|"
+                         r"\bmeno\s{1,3}(?:il\s{1,3})?\d{1,2}\s?%|\btotale\s{0,3}\?|\bl['’]un[oa]\b[^?]{0,80}\bquant[oi]\b|\bquant[oi]\s{1,3}(?:viene|vengono|fa|fanno|pago|paghiamo|spendo|spendiamo)\s{1,3}(?:in\s{1,3}tutto|in\s{1,3}totale|al\s{1,3}mese|a\s{1,3}testa)\b", _I)
+# «Ho 3 magliette da 12 euro e una da 20, quanto spendo?», «40 euro a settimana, quanto fa in un anno?», «ho 500 euro, ne spendo 120 e 80: quanto mi resta?»: i numeri li ha dati lui, e vuole il conto. «Quanto pago di treno per due?» no.
+_SOLDI_DETTI = re.compile(r"(?:€|\$|£)\s?\d|\d\s?(?:€|\$|£|%|euros?\b|eur\b|dollar\w{0,3}\b|sterlin\w\b|pounds?\b|per\s{1,3}cento\b)", _I)
+_QUANTO_IN_TUTTO = re.compile(r"\bquant[oiae]\b[^?!.;\n]{0,40}?\b(?:spend\w{1,6}|spes[oi]|pag(?:o|a|hi|hiamo|ano|are|ato|her\w{1,5})|vien\w{0,5}|vengono|verr\w{1,7}|f(?:a|anno)|risparmi\w{0,5}|guadagn\w{1,5}|mett(?:o|e|iamo|ere)|mess[oi]|d(?:o|evo|obbiamo|iamo))\b|\bquant['’]\s?[eè](?![\w'’])|\bquanto\s{1,3}(?:[eè]|sono)(?![\w'’])|"
+                              r"\btotale\b|\bin\s{1,3}tutto\b|\bhow\s{1,3}much\b[^?!.;\n]{0,30}\b(?:spend|pay|save|total|owe|earn)\b|\bin\s{1,3}total\b", _I)
+_QUANTO_RESTA = re.compile(r"\bquant[oiae]\b[^?!.;\n]{0,30}?\b(?:rest\w{1,5}|riman\w{1,5}|rimang\w{1,4}|rimarr\w{1,5}|avanz\w{1,5}|guadagnat\w|guadagno|a\s{1,3}testa|ciascun\w|per\s{1,3}uno)\b|\bhow\s{1,3}much\b[^?!.;\n]{0,30}\b(?:left|each)\b", _I)
+_UN_PO_ALLA_VOLTA = re.compile(r"\d\s?(?:€|euros?\b|eur\b)?\s{0,3}(?:(?:al|a|alla|ogni|per|l['’]|all['’]|/)\s{0,3}(?:mese|settimana|giorno|anno|or[ae]|metro|m2|mq|kg|chil\w{1,2}|litr\w|testa|person\w|un[oa]|pezzo|month|week|day|year|hour|each)\b|(?:l['’]\s?un[oa]|ciascun\w|cadaun\w|each)\b)|"
+                               r"\b(?:\d{1,4}|un[oa]?|due|tre|quattro|cinque|sei|sette|otto|nove|dieci|dodici|venti)\s{1,3}(?:[^\W\d_]{2,20}\s{1,3}){1,4}(?:a|da|per|at)\s{1,3}(?:€\s?)?\d|\b(?:in|per|tra|fra|diviso|by)\s{1,3}(?:\d{1,3}|due|tre|quattro|cinque|sei|sette|otto|dieci|dodici)\s{1,3}(?:rat[ae]|mesi|volte)\b|"
+                               r"\b(?:divid|divis|spart|split)\w{0,6}\b[^?!;\n]{0,40}?\b(?:in|per|tra|fra|between|by)\s{1,3}(?:\d{1,3}|due|tre|quattro|cinque|sei|sette|otto|dieci|dodici)\b", _I)
+_LO_VUOLE_TROVARE = re.compile(r"\b(?:trova|cerca|trovar|cercar)(?:\b|mi|ci|mene|cene|telo|mela|melo)|\b(?:guidami|cerco|cerchiamo|consigli\w{0,3}|suggeri\w{1,5}|find|recommend)\b|\b(?:sotto|entro|massimo|max|fino\s{1,3}a|meno\s{1,3}di|non\s{1,3}(?:oltre|pi[uù]\s{1,3}di)|under|up\s{1,3}to)\s{1,3}(?:(?:i|gli|ai|a)\s{1,3})?(?:€\s?)?\d", _I)
+
+
+# «La pizza costa 8 euro e siamo in 7, quanto spendiamo?», «la palestra costa 35 al mese, quanto spendo in un anno?», «parto alle 8 e ci metto 4 ore, a che ora arrivo?» (30/12/2026): i pezzi li ha detti tutti lui, anche senza
+# «euro», e la domanda non ne aggiunge altri. «La benzina costa 1,80, quanto spendo da Lecce a Milano?», «quanto pago di tasse?»: manca qualcosa che non ha detto, e si cerca. Si guarda su lo_fa_jack._liscio.
+_IN_LETTERE = r"(?:due|tre|quattro|cinque|sei|sette|otto|nove|dieci|undici|dodici|quindici|venti|trenta)"
+_PREZZO_SUO = re.compile(r"[€$£]\s?\d|\d\s?(?:[€$£]|(?:euros?|eur|dollar\w{0,3}|sterlin\w|centesimi|cent|pounds?)\b)|"
+                         r"\b(?:cost\w{1,6}|vien\w{0,3}|vengono|pag\w{1,6}|vend\w{1,5}|compr\w{1,5}|prend\w{1,5}|pres[oaie]|guadagn\w{1,5}|affitto|bollett\w|rat[ae]|spes[aeo]|spend\w{1,5}|stipendio|totale|conto|prezzo|abbonamento|mensa|benzina|luce|gas) (?:[a-z']{1,14} ){0,4}?(?:[a-z]{1,4}')?\d+(?:[.,]\d+)*"
+                         r"(?=\W*$|[;?!)]|[.,](?!\d)| (?:e|ed|o|al|alla|a testa|a persona|a settimana|a notte|a lezione|all'\w+|l'un[oa]|l'ora|ciascun\w|cadaun\w|piu|meno|con|ma|quanto|se|ogni|scontat\w)\b)|\d (?:al (?:mese|giorno|kg|chilo|litro|metro)|l'(?:ora|un[oa]|anno)|all'(?:ora|anno)|a (?:testa|notte|settimana|persona|lezione))\b")
+_PER_QUANTI = re.compile(r"\bsiamo (?:in )?" + _IN_LETTERE + r"\b|\b(?:in|per|tra|fra|diviso) " + _IN_LETTERE + r"\b|\b" + _IN_LETTERE + r" (?:person|amic|invitat|adult|bambin|ospit|collegh|figli|ragazz|or[ae]\b|giorn|nott|settiman|mes[ei]\b|ann[oi]\b|volt|litr|chil|pezz|metr|bigliett)|"
+                         r"\b(?:in|ogni|al|all'|a|alla|per|l') ?(?:un'?a? )?(?:anno|mese|settimana|giorno)\b|\bandata e ritorno\b|\bmeta\b|\bdoppio\b")
+_QUANTO_VIENE = re.compile(r"\bquant[oiae] (?:[a-z']{1,12} ){0,3}?(?:spend\w{1,6}|spes[oi]|pag\w{1,8}|mett\w{1,5}|mess[oi]|perd\w{1,5}|perso|(?:ci )?rimett\w{1,5}|incass\w{1,6}|ricav\w{1,6}|guadagn\w{1,6}|risparmi\w{0,5}|arriv\w{1,5}|rest\w{1,5}|rima[nr]\w{1,6}|avanz\w{1,5}|manc\w{1,5}|d(?:evo|obbiamo|o|iamo|a)|"
+                           r"tocc\w{1,3}|sborso|cost\w{1,6}|vien\w{0,3}|vengono|verr\w{1,5}|f(?:a|anno)|e|raccolgo|(?:ho|abbiamo|avro|avremo)(?=[?!.,;]|$| (?:in|a|alla|da|per|dopo)\b)|a testa|ciascuno|per uno)\b|\bquant'e\b")
+# Una tariffa, una regola o un cambio non sono nei suoi numeri, nemmeno quando la domanda non li nomina: «prendo 1.600 euro lordi, quanto mi arriva?».
+_SERVE_UNA_TARIFFA = re.compile(r"\b(?:lord[oiae]|nett[oiae]|tass[ae]|imu|tari|bollo|irpef|inps|isee|naspi|pension[ei]|disoccupazione|maternita|assegno|bonus|contribut\w{1,2}|interess[ei]|mutuo di|mutuo da|notaio|multa|verbale|sanzione|cambio|dollar[oi]|sterlin[ae]|franchi|yen|valuta|inflazione|btp|cedolare|forfettari\w|"
+                                r"partita iva|fattura|bando|concorso|rimborso|garanzia legale|prescri\w{1,8})\b")
+_L_ORA_SUA = re.compile(r"\b(?:alle|dalle|verso le|per le|le|all'|dall') ?(?:\d{1,2}(?:[:.,]\d{2})?(?![\d/])|una\b|" + _IN_LETTERE + r"\b)|\b(?:mezzogiorno|mezzanotte)\b")
+_IL_GIORNO_SUO = re.compile(r"\b(?:il|dal|l'|dall'|al|del|dell') ?\d{1,2}[°º]? (?:gennaio|febbraio|marzo|aprile|maggio|giugno|luglio|agosto|settembre|ottobre|novembre|dicembre)\b|\b\d{1,2}/\d{1,2}\b|\b(?:da|dal) (?:oggi|domani|lunedi|martedi|mercoledi|giovedi|venerdi|sabato|domenica)\b")
+_DURA = r"\b(?:\d{1,3}|un'?a?|mezz'|" + _IN_LETTERE + r") ?"
+_DURA_ORE, _DURA_GIORNI = re.compile(_DURA + r"(?:or[ae]|minut[oi])\b"), re.compile(_DURA + r"(?:giorn[oi]|settiman[ae]|mes[ei]|ann[oi])\b")
+_QUANDO_VIENE = re.compile(r"\b(?:(?:a |per |entro )?che (?:ora|giorno|data)|quando|fino a (?:quando|che (?:ora|giorno))) (?:[a-z']{1,12} ){0,3}?(?P<va>arriv\w{1,6}|torn\w{1,6}|rientr\w{1,6}|esc[oe]|usc\w{1,5}|part\w{1,4}|finisc\w{1,4}|fini\w{1,4}|scad\w{1,5}|termin\w{1,4}|ricominci\w{1,5}|riprend\w{1,5}|smonto|stacco|"
+                           r"svegli\w{1,5}|alz\w{1,5}|dura\w{0,2}|f(?:accio|are|arlo|arla)|lo faccio|devo|posso|inizi\w{1,4}|cominci\w{1,4}|e|sara)\b")
+_NEL_CONTO = frozenset("tutto totale totali testa persona persone uno una ciascuno ciascuna ognuno ognuna ogni per anno anni mese mesi settimana settimane giorno giorni ora ore notte notti volta volte fine alla allo all alle dalla nel nella del della delle dei degli dal con senza piu meno circa poi cosi "
+                       "allora adesso davvero noi voi insieme tutti tutte sconto sconti iva compresa compreso inclusa gli che mio mia miei mie suo sua andata ritorno unita lordo netto due tre quattro cinque sei sette otto nove dieci undici dodici quindici venti trenta quindi invece esattamente precisamente andare "
+                       "arrivare uscire tornare partire svegliarmi alzarmi finire entrare farlo farla essere rifarlo rifarla casa pronta pronto pronti pronte libero libera".split())
+
+
+def _coi_suoi_numeri(t: str) -> bool:
+    """Un prezzo suo e un altro numero, e «quanto spendo?»; un'ora (o un giorno) e una durata, e «a che ora arrivo?». E nella domanda niente che non avesse gia' detto. t: su lo_fa_jack._liscio."""
+    if _SERVE_UNA_TARIFFA.search(t):
+        return False
+    for chiede, bastano in ((_QUANTO_VIENE, lambda x: _PREZZO_SUO.search(x) and (len(re.findall(r"(?<![\w.,])\d+(?:[.,]\d+)*", t)) > 1 or _PER_QUANTI.search(t))),
+                            (_QUANDO_VIENE, lambda x: _L_ORA_SUA.search(x) and _DURA_ORE.search(x) or _IL_GIORNO_SUO.search(x) and _DURA_GIORNI.search(x))):
+        for m in chiede.finditer(t):
+            fino = re.search(r"[?!.;,](?!\d)|\bse\b|$", t[m.end():]).start() + m.end()
+            resto, dopo = t[:m.start()] + " " + t[fino:], t[m.end():fino]
+            if chiede is _QUANDO_VIENE and m["va"][:4] in ("arri", "torn", "rien"):   # «a che ora arrivo a Roma?»: dove va non cambia il conto
+                dopo = re.sub(r"\b(?:a|ad|in|da|al|alla|all')\s?[a-z']{2,20}", " ", dopo)
+            if bastano(resto):
+                dette = {p[:4] for p in re.findall(r"[a-z]{3,}", resto)}
+                if all(p in _NEL_CONTO or p[:4] in dette for p in re.findall(r"[a-z]{3,}", dopo)):
+                    return True
+    return False
+
+
+def e_un_conto(testo) -> bool:
+    """I numeri li ha dati l'utente, e chiede quanto fa: non c'e' niente da cercare (30/12/2026: «Ti restano 300 €» tornava indietro come un prezzo inventato)."""
+    t = " ".join(str(testo or "")[:800].split())
+    if _LO_VUOLE_TROVARE.search(t):
+        return False
+    if _coi_suoi_numeri(piano := lo_fa_jack._liscio(t)):
+        return True
+    if not (soldi := len(_SOLDI_DETTI.findall(t))) or any(_SERVE_UNA_TARIFFA.search(re.split(r"[?!.;,](?!\d)", piano[m.end():])[0]) for m in _QUANTO_VIENE.finditer(piano)):   # «guadagno 1.600 euro al mese, quanto pago di tasse?»
+        return False
+    numeri = len(re.findall(r"(?<![\w.,])\d+(?:[.,]\d+)*", t))
+    return bool(_UN_CALCOLO.search(t) or _QUANTO_IN_TUTTO.search(t) and (soldi > 1 or _UN_PO_ALLA_VOLTA.search(t)) or _QUANTO_RESTA.search(t) and numeri > 1)
+
+
+_NON_SU_AMAZON = re.compile(r"^\W*(?:aut[oa]\b|automobil\w+|macchin[ae]\b(?!\s+(?:da|del|dei|per|fotografic\w))|furgon\w+|camion\w*|camper|roulotte|moto\b|motociclett\w+|motorin\w+|scooter|vesp[ae]\b|barc\w+|gommon\w+|trattor\w+|cas[ae]\b(?!\s+(?:delle|per\s+le)\s+bambol)|vill[ae]\b|appartament\w+|"
+                            r"terren\w+|box\s+auto|garage|negozi\w*|cavall[oi]\b|can[ei]\b|cagnolin\w+|gatt[oi]\b|gattin\w+|cucciol\w+|azion[ei]\b|bitcoin|quot[ae]\b|bigliett\w+)", _I)
 _LO_CERCA = re.compile(r"\b(?:trova|cerca)(?:\b|mi|ci|mene|cene|telo|mela|melo)|\b(?:guidami|cerco|mi\s{1,3}serv\w{1,6}|(?:vorrei|voglio|devo)\s{1,3}(?:comprar|acquistar|prender|prenotar|trovar)\w{1,4})\b", _I)
 _LO_DICE_LUI = re.compile(r"\b(?:dal|nel|del|su|il|la|questo|questa|mio|mia|in\s+questa)\s+(?:sito|app|programma|file|cartella|codice|pagina|scheda|documento|foglio|mail|email|chat|calendario|agenda)\b", _I)
 
@@ -690,42 +1010,95 @@ _A_NOME = tuple((re.compile(rf"\b(?:su|sul sito(?: di| del)?|nel sito(?: di| del
     ("trenitalia", "trenitalia.com"), ("uni ?euro", "unieuro.it"), ("media ?world", "mediaworld.it")))
 
 
+# Quello che fa una persona, o a cui si va: non sta sullo scaffale di un negozio, anche se dentro c'e' il nome di una cosa che si vende. «Un tecnico per la lavatrice sotto i 100 euro» apriva MediaWorld (30/12/2026).
+_SI_FA_FARE = re.compile(r"^\W*(?:(?:un[ao]?|il|lo|la|i|gli|le|dei|delle|degli|qualche|due|tre|brav\w|buon\w{0,2}|ottim\w|dell['’]|l['’])\s*){0,3}(?:cors[oi]|corsi|lezion[ei]|ripetizion[ei]|scuol[ae]|maestr[oaie]|insegnant[ei]|istruttor\w{1,3}|professor\w{1,4}|prof|workshop|seminari\w?|master|stage|concert[oi]|spettacol[oi]|"
+                         r"visit[ae]|tour|git[ae]|escursion[ei]|abbonament[oi]|iscrizion[ei]|riparazion[ei]|riparator\w{1,3}|installazion[ei]|installator\w{1,3}|manutenzion[ei]|manutentor\w{1,2}|assistenza|montaggi\w?|montator[ei]|smontaggi\w?|pulizi[ae]|puliment\w{1,2}|smaltiment\w|ritiro|traslo\w{1,3}|preventiv[oi]|"
+                         r"tecnic[oi]|idraulic[oi]|elettricist[aei]|meccanic[oi]|falegnam[ei]|fabbr[oi]|murator[ei]|imbianchin[oi]|giardinier[ei]|artigian[oi]|antennist[aei]|caldaist[aei]|frigorist[aei]|person[ae]|qualcuno|ditt[ae]|centr[oi]\s+assistenza)\b(?!\s+(?:in\s+dvd|giocattolo))", _I)
+# «Una staffa per la tv», «un copri lavatrice», «il telecomando del condizionatore»: la cosa da comprare e' l'altra.
+_E_PER_QUELLO = re.compile(r"\b(?:per|d[ia]|del(?:l[oa])?|dell['’]|dei|delle|con|sotto|sopra|porta|copri|salva|reggi|cavo|filtr[oi]|ricambi\w?|sacch\w+|supporto)\b", _I)
+
+
+# «Riparare il frigorifero», «far ritirare il materasso vecchio», «spedire una bici»: un lavoro da far fare. «Un cellulare con i tasti grandi», «un tagliere di legno» sono cose (30/12/2026).
+_DA_FARE = re.compile(r"^\W*(?:far(?:e|mi|si|ti|lo|la|li|le|ci)?\s+\w{2,16}(?:[aei]re|rre)\b|"
+                      r"(?!(?:compr|acquist|regal|prend|trov|cerc|ordin|scegl|avere|ricev|cellular|collar|altar|bicchier|taglier|brac\w?ier|candelier|forzier|panier|cavalier|scolar|solar|militar)\w*)\w{2,16}(?:[aei]re|rre|[aei]rsi)\s+"
+                      r"(?:(?:un[ao]?|il|lo|la|i|gli|le|dei|delle|degli|quest[oaie]|mi[oae]|nostr[oaie]|cas[ae]|due|tre)\s|un['’]|l['’]))", _I)
+# «Un negozio di scarpe», «un mercatino dell'usato», «una sarta», «un posto dove buttare il frigorifero»: un posto, o una persona. La libreria e la carrozzina si comprano.
+_UN_POSTO_DOVE = re.compile(r"^\W*(?:(?:un[ao]?|il|lo|la|i|gli|le|dei|delle|degli|qualche|due|tre|brav\w|buon\w{0,2}|ottim\w|altr\w|dell['’]|l['’]|un['’])\s*){0,3}(?:negozi\w{0,2}|mercatin\w|mercat[oi]|outlet|rivendit\w{1,3}|magazzin\w|concessionari\w{0,2}|"
+                            r"post[oi](?!\s+letto)|punt[oi]\s+vendita|parchegg\w{1,2}|sart[aei]|sarto|sartori\w|calzola\w{1,4}|ciclist\w|gommist\w|carrozz(?:ier|eri)\w{1,2}|lavanderi\w|lavasecco|tintori\w|officin\w|isol[ae]\s+ecologic\w{1,2}|ricicleri\w|discaric\w{1,2}|"
+                            r"garanzi\w|ferrament\w|parrucchier\w|estetist\w)\b", _I)
+
+
+def si_fa_fare(cosa) -> bool:
+    """«corso di nuoto», «tecnico per la lavatrice», «riparare il frigorifero», «negozio di scarpe»: non sta in vendita in un negozio."""
+    cosa = str(cosa or "")[:300]
+    return bool(_SI_FA_FARE.match(cosa) or _DA_FARE.match(cosa) or _UN_POSTO_DOVE.match(cosa))
+
+
+def _un_elettrodomestico(cosa: str) -> bool:
+    m = _GRANDI.search(cosa)
+    return bool(m) and not _E_PER_QUELLO.search(cosa[:m.start()]) and not si_fa_fare(cosa)
+
+
+def si_compra(cosa) -> bool:
+    """«lavatrice da 8 kg», «frullatore», «divano letto»: sta in un negozio. «corso di nuoto», «appartamento», «treno» no."""
+    cosa = str(cosa or "")[:300]
+    return bool(cosa) and not _NON_SI_COMPRA.search(cosa) and not si_fa_fare(cosa) and bool(_COSE.search(cosa) or _SI_COMPRANO.match(cosa) or _GRANDI.search(cosa) or any(r.search(cosa) for r, nome in _CATEGORIE))
+
+
+# «Domani prendo il treno da Bologna per Firenze, a che ora parte il primo?»: chiede di quel treno, senza ridirlo.
+_DEL_VIAGGIO = re.compile(r"\b(?:a\s{1,3}che\s{1,3}or[ae]|quanto\s{1,3}(?:(?:mi|ci|si)\s{1,3})?(?:cost|vien|verr|spend|mett|vuol|dur)\w{0,6}|(?:che|quali)\s{1,3}orari|(?:il|l['’])\s{0,3}(?:primo|ultimo)|il\s{1,3}(?:meno\s{1,3}caro|pi[uù]\s{1,3}(?:economico|veloce|comodo))|(?:il|un)\s{1,3}biglietto|ce\s{1,3}n['’]\s?[eè])\b", _I)
+
+
+def _senza_il_perche(v: Voluto) -> Voluto:
+    """«Un materasso per l'ernia»: nell'indirizzo del negozio va il materasso."""
+    return replace(v, cosa=solo_la_cosa.per_chi_vende(v.cosa) or v.cosa)
+
+
 def da_dove(testo, oggi: datetime.date | None = None) -> str:
     """«Trovami un treno da Bologna a Rimini per domani», senza dire dove: i risultati nel sito dove si cerca di solito, coi filtri gia' messi. "" = non si sa, o manca un pezzo (dove parte, la città)."""
     t = " ".join(str(testo or "").split())
     if (m := _NON_LO_CERCA.search(t[:600])) and ("annuncio" in m[0].lower() or not _LO_CERCA.search(t[:600])):   # «ho comprato la bici, adesso trovami un casco usato» si cerca
         return ""
-    if 8 < len(t) <= 400 and not lavoro_pc._CODICE.search(t) and not _SI_COSTRUISCE.search(t) and not _LO_DICE_LUI.search(t) and e_una_ricerca(t, oggi) and (li := next((x for r, sito in _A_NOME if r.search(t) and (x := diretto(t, sito, oggi))), "")):
-        return li
-    if not 8 < len(t) <= 400 or lavoro_pc._INDIRIZZO.search(t) or lavoro_pc._CODICE.search(t) or _SI_COSTRUISCE.search(t) or _LO_DICE_LUI.search(t) or guida_strade.sito(t) or not e_una_ricerca(t, oggi):
+    if not 8 < len(t) <= 400 or lavoro_pc._CODICE.search(t) or _SI_COSTRUISCE.search(t) or _LO_DICE_LUI.search(t) or _A_RATE.search(t) or _UN_CALCOLO.search(t) and not _LO_CERCA.search(t) or e_un_conto(t):
         return ""
-    if due := divisa(t, oggi):   # prima quella che ha detto prima: l'altra la apre risultati()
+    f = solo_la_cosa.leggi(testo)
+    if not f.chiede:   # «ieri ho perso il treno da Milano a Roma, che rabbia»: racconta, e non si apre niente
+        return ""
+    detto, t = t, f.tutto
+    if e_una_ricerca(t, oggi) and (li := next((x for r, sito in _A_NOME if r.search(t) and (x := diretto(t, sito, oggi))), "")):
+        return li
+    if lavoro_pc._INDIRIZZO.search(detto) or guida_strade.sito(detto) or not e_una_ricerca(t, oggi):
+        return ""
+    if due := divisa(testo, oggi):   # prima quella che ha detto prima: l'altra la apre risultati()
         return due[0][2]
-    v = capisci(t, oggi)
-    if _UN_TRENO.search(t):
+    v, cerca = capisci(testo, oggi), lambda regola: solo_la_cosa.e_la_testa(f.chiede, regola)   # «un ristorante vicino all'hotel» non cerca un hotel
+    di_quello = bool(v.da and v.dove and _DEL_VIAGGIO.search(f.chiede))
+    if cerca(_UN_TRENO) or di_quello and _UN_TRENO.search(t):
         return _treni(v, "") if v.da and v.dove else ""
-    if _UN_VOLO.search(t):
+    if cerca(_UN_VOLO) or di_quello and _UN_VOLO.search(t):
         return _voli(v, "")
     if v.da:
         return ""
-    if _DORMIRE.search(t):
+    if cerca(_DORMIRE):
         return _booking(v, "")
-    if _IN_VACANZA.search(t) or v.notti and _UNA_CASA.search(v.cosa):   # «un appartamento a Rimini per una settimana»
+    if cerca(_IN_VACANZA) or v.notti and _UNA_CASA.search(v.cosa):   # «un appartamento a Rimini per una settimana»
         return _airbnb(v, "")
-    if _UN_SOGGIORNO.search(t) and v.dove and not _NON_E_DORMIRE.search(t) and not _UNA_CASA.search(t):
+    if cerca(_UN_SOGGIORNO) and v.dove and not _NON_E_DORMIRE.search(t) and not _UNA_CASA.search(t):
         return _booking(v, "")
     if _UN_LAVORO.search(t):
         return _lavoro(v, "")
     if _UNA_CASA.search(v.cosa or t) and (v.affitto or _VENDITA.search(t) or _AL_MESE.search(t)):   # «sotto i 900 euro al mese» e' un affitto
         return _case(v if v.affitto or _VENDITA.search(t) else replace(v, affitto=True), "")
-    if v.usato and v.cosa:
-        return _subito(v, "")
+    if v.usato and v.cosa and not si_fa_fare(v.cosa):   # «un mercatino dell'usato a Lecce» e' un posto
+        return _subito(_senza_il_perche(v), "")
     if _AL_CINEMA.search(t):
         return _cinema(v, "")
-    if v.cosa and not v.usato and _GRANDI.search(v.cosa) and (v.massimo and re.search(r"(?i)€|\beuro\b", t) or re.search(r"(?i)\bclasse\s+energetica\b", t)):
-        return _MEDIAWORLD(v, "mediaworld.it")
-    if v.cosa and v.massimo and re.search(r"(?i)€|\beuro\b", t) and (_COSE.search(v.cosa) or any(r.search(v.cosa) for r, nome in _CATEGORIE if nome != "auto") or re.search(r"(?i)\b(?:compr|acquist)\w+", t)):
-        return _amazon(v, "amazon.it")
+    if v.cosa and si_fa_fare(v.cosa):
+        return ""
+    if v.cosa and not v.usato and _un_elettrodomestico(v.cosa) and not _NON_SI_COMPRA.search(t) and (v.massimo and re.search(r"(?i)€|\beuro\b", t) or re.search(r"(?i)\bclasse\s+energetica\b", t)):
+        return _MEDIAWORLD(_senza_il_perche(v), "mediaworld.it")
+    if v.cosa and not _NON_SU_AMAZON.match(v.cosa) and (v.massimo or v.minimo) and re.search(r"(?i)€|\beuro\b", t) and not _NON_SI_COMPRA.search(t) and not (v.persone and re.match(r"(?i)tavol[oi]\b", v.cosa)) and (_COSE.search(v.cosa) or _GRANDI.search(v.cosa) or not v.dove and _SI_COMPRANO.match(v.cosa) or any(r.search(v.cosa) for r, nome in _CATEGORIE if nome != "auto") or re.search(r"(?i)\b(?:compr|acquist)\w+", t)):
+        return _amazon(_senza_il_perche(v), "amazon.it")
     return ""
 
 
@@ -736,7 +1109,7 @@ _LI_VICINO = re.compile(r"\b(?:vicin[oa]|accanto|di\s{1,3}fronte|nei\s{1,3}press
 
 def divisa(testo, oggi: datetime.date | None = None) -> tuple[tuple[str, Voluto, str], tuple[str, Voluto, str]] | None:
     """Un viaggio e dove dormire, chiesti insieme: ((il pezzo di frase, che cosa vuole, l'indirizzo dei risultati), lo stesso per l'altra), nell'ordine in cui li ha detti. None = e' una ricerca sola."""
-    oggi, t = oggi or oggi_da_lui(), " ".join(str(testo or "").replace("’", "'").split())[:600]
+    oggi, t = oggi or oggi_da_lui(), solo_la_cosa.leggi(testo).insieme.replace("’", "'")
     viaggia, dorme = _UN_TRENO.search(t) or _UN_VOLO.search(t), _DORMIRE.search(t) or _IN_VACANZA.search(t)
     if not viaggia or not dorme:
         return None
@@ -795,18 +1168,19 @@ _LO_STESSO = ((frozenset({_booking, _airbnb}), (("google.com", _google_hotel), (
 
 def altrove(testo, chiusi, oggi: datetime.date | None = None) -> str:
     """Un sito non fa entrare Jack: la stessa ricerca gia' fatta in un altro che ce l'ha. «chiusi»: quelli che non l'hanno fatto entrare. "" = non si sa dove, e la cerca l'AI."""
-    t, chiusi = " ".join(str(testo or "").split())[:600], {casa(x) for x in chiusi if x}
+    f, chiusi = solo_la_cosa.leggi(testo), {casa(x) for x in chiusi if x}
+    t = f.tutto or (solo_la_cosa.senza_nomi(" ".join(str(testo or "").split())[:600]) if cielo._DEL_TEMPO.search(str(testo or "")) else "")
     if not e_una_ricerca(t, oggi):
         return ""
-    if due := divisa(t, oggi):   # di due cose si cerca altrove quella che lui non ha fatto vedere
+    if due := divisa(testo, oggi):   # di due cose si cerca altrove quella che lui non ha fatto vedere
         t, v, _url = next((p for p in due if casa(p[2]) in chiusi), due[0])
     else:
         v = capisci(t, oggi)
     if _AL_CINEMA.search(t):
         era = _cinema
-    elif _UN_TRENO.search(t):
+    elif solo_la_cosa.e_la_testa(t, _UN_TRENO):
         era = _treni
-    elif _DORMIRE.search(t) or _IN_VACANZA.search(t) or _UN_SOGGIORNO.search(t) and v.dove and not _NON_E_DORMIRE.search(t):
+    elif solo_la_cosa.e_la_testa(t, _DORMIRE) or _IN_VACANZA.search(t) or _UN_SOGGIORNO.search(t) and v.dove and not _NON_E_DORMIRE.search(t):
         era = _booking
     elif _UNA_CASA.search(v.cosa) and (v.affitto or _VENDITA.search(t)):
         era = _case
@@ -822,14 +1196,18 @@ def altrove(testo, chiusi, oggi: datetime.date | None = None) -> str:
 
 # «Guidami a disdire», «i miei ordini», «mettere in vendita la bici»: con le parole della richiesta non si cerca niente.
 _NON_E_UNA_RICERCA = re.compile(r"\b(?:account|password|profilo|carrello|ordin[ei]\b|(?<!per\s)mi(?:ei|e|o|a)\s+\w+|lista\s+(?:dei\s+)?desideri|abbonament\w*|fattur\w*|\breso\b|rimbors\w*|spedizion\w*|pacc[oh]\w*|recensir\w*|vender\w*|mett\w+\s+in\s+vendita|vendo\b|pubblic\w*|caric(?:are|a|armi)\b|iscri\w*|"
-                                r"registr\w*|assistenza|contatt\w*|disd\w*|annull\w*|cancell\w*|elimin\w*|modific\w*|impostazion\w*|notific\w*|acced\w*|login|entrare\s+(?:nel|in)|messagg\w*|rispond\w*|seguir\w*|playlist|lavora\w*\s+con|orari\s+(?:di|del|dei)|numero\s+(?:di\s+telefono|verde)|"
+                                r"registr\w*|assistenza|contatt\w*|disd\w*|annull\w*|cancell\w*|elimin\w*|modific\w*|impostazion\w*|notific\w*|acced\w*|login|entrare\s+(?:nel|in)|messagg\w*|rispond\w*|seguir\w*|playlist|lavora\w*\s+con|orari\s+(?:di|del|dei)(?!\s+(?:tren|vol[oi]\b|frecc))|numero\s+(?:di\s+telefono|verde)|"
                                 r"my\s+\w+|sign\s+(?:in|up)|cancel|delete|sell|upload|settings|orders?)\b", _I)
 _CERCA_QUALCOSA = re.compile(r"\b(?:che\s+film|(?:danno|proiettano)\b.*\bfilm|trov|cerc|ricerc|compr|acquist|prenot|procur|vorrei|voglio|serv(?:e|ono|irebbe)|quanto\s+cost|prezz|offert|ricett|meteo|previsioni|che\s+tempo|tren[oi]\b|vol[oi]\b|hotel|albergh?|consigli|guarda|vedere|mostra|find|search|buy|book|look|busc|compra|cherch|achet|such|kauf|procur)\w*", _I)
+
+
+_PER_I_SUOI = re.compile(rf"\bper\s{{1,3}}(?:(?:il|la|lo|i|le|gli)\s{{1,3}}|l['’]\s?)?{solo_la_cosa._MIO}\s{{1,3}}(?=(?:\w{{1,16}}\s{{1,3}})?{solo_la_cosa._SUOI}\b)", _I)
 
 
 def e_una_ricerca(testo, oggi: datetime.date | None = None) -> bool:
     """Vuole trovare qualcosa in quel sito («una bici sotto i 200 euro»), e non fare una cosa sua («i miei ordini», «disdire»)."""
     t = " ".join(str(testo or "").split())[:600]
+    t = _PER_I_SUOI.sub("per ", t)   # «un regalo per la mia collega» non e' una cosa sua da cercare
     return bool(t) and not _NON_E_UNA_RICERCA.search(t) and bool(_CERCA_QUALCOSA.search(t) or _prezzi(t)[1])
 
 
@@ -853,10 +1231,12 @@ def gia_filtrati(chiesto, v: Voluto | None = None, url: str = "") -> str:
         g = _un_giorno_del_mese(v.mese, oggi_da_lui())
         f = g + datetime.timedelta(v.notti)
         solo_il_mese = f"L'utente ha detto solo il mese: il giorno l'ha messo l'app, {g.day}/{g.month}/{g.year}{f' - {f.day}/{f.month}/{f.year}' if v.notti else ''}, e nella risposta dillo. " + (
-            f"Per trovare il giorno che costa meno premi il campo «Partenza»: si apre il calendario, e sotto ogni giorno di {_MESI[g.month - 1]} c'e' il suo prezzo. " if v.da else "")
+            f"Per trovare il giorno che costa meno premi il campo «Partenza»: si apre il calendario, e sotto ogni giorno di {_MESI[g.month - 1]} c'e' il suo prezzo. " if v.da and "/travel/flights" in (url or "/travel/flights") else "")
     if v.settimana and v.giorni:
-        solo_il_mese = f"L'utente ha detto solo la settimana: il giorno l'ha messo l'app, {v.giorni[0].day}/{v.giorni[0].month}/{v.giorni[0].year}, e nella risposta dillo. " if len(v.giorni) < 2 else (
+        solo_il_mese = f"Il giorno preciso l'utente non l'ha detto: l'ha messo l'app, {v.giorni[0].day}/{v.giorni[0].month}/{v.giorni[0].year}, e nella risposta dillo. " if len(v.giorni) < 2 else (
             f"L'utente ha detto solo il mese: quale weekend l'ha messo l'app, {v.giorni[0].day}/{v.giorni[0].month}/{v.giorni[0].year} - {v.giorni[-1].day}/{v.giorni[-1].month}/{v.giorni[-1].year}, e nella risposta dillo. ")
+    if v.entro and v.da:
+        solo_il_mese += f"Deve essere a {v.dove} per le {v.entro[0]}:{v.entro[1]:02d}: contano solo quelli che arrivano prima, e il primo da proporre e' quello che arriva poco prima; se qui non ce n'e' nessuno guarda le altre soluzioni. "
     if v.bambini and not v.eta:
         solo_il_mese += f"Quanti anni hanno i bambini non l'ha detto: qui i prezzi sono per {v.persone or 2} adulti e {v.bambini} bambin{'o' if v.bambini == 1 else 'i'} di {ANNI} anni, e nella risposta dillo in due parole. "
     elif not v.persone and not v.bambini and (v.da or _DORMIRE.search(v.cosa) or _IN_VACANZA.search(v.cosa) or v.notti or "booking.com" in url):
@@ -904,7 +1284,9 @@ async def anche_il_resto(testo: str, leggi, quanto: int = TUTTO) -> tuple[str, s
 
 _LE_ORE = re.compile(r"\s*\d{1,2}[:.]\d{2}(?:\s+\d{1,2}[:.]\d{2})*\s*")
 _IN_LINGUA = re.compile(r"(?i)^\W*(?:versione (?:originale|inglese)|v\.? ?o\.?\b|lingua originale|in (?:3d|imax)|3d\b|imax\b|dolby|screenx|4dx)")
-_NON_E_UNA_SALA = re.compile(r"(?i)^\W*(?:vai a|acquista|guardalo|ritira|scopri|ospiti\b|prezzo|prenota|biglietti)")
+_NON_E_UNA_SALA = re.compile(r"(?i)^\W*(?:vai a|acquista|guardalo|ritira|scopri|ospiti\b|prezzo|prenota|biglietti|tel\W{0,3}\+?\d)")
+_BIGLIETTI_DA = re.compile(r"(?i)^\W*acquista da\W{0,3}(\d{1,3}(?:,\d{2})?)\s?€?$")
+BIGLIETTI = re.compile(r" \(biglietti (?:scontati )?da [\d,]+ €\)")
 _GENERI = re.compile(r"\b(?:Commedia|Drammatico|Azione|Avventura|Animazione|Fantascienza|Thriller|Horror|Documentario|Fantasy|Biografico|Storico|Musicale|Sentimentale|Western|Giallo|Guerra|Noir|Politico|Grottesco|Family|Sportivo)\b")
 _FINE_CINEMA = re.compile(r"(?i)^\W*(?:altri cinema|in provincia|anche a\b|recensione\b|cerca\b|guarda il trailer)")
 
@@ -920,7 +1302,7 @@ def film_in_sala(testo) -> str:
         oggi = next((i for i, r in enumerate(righe) if re.match(r"(?i)oggi a(?:l cinema|\b)", r)), -1)
         if not titolo or oggi < 0:
             continue
-        sale, nome, ore = [], [], []
+        sale, nome, ore, costa = [], [], [], ""
         for r in [*righe[oggi + 1:], ""]:
             if _LE_ORE.fullmatch(r or "-"):
                 ore.append(r)
@@ -930,17 +1312,23 @@ def film_in_sala(testo) -> str:
                 continue
             if ore:
                 dette = " ".join(ore) + (")" if any(o.startswith("(") for o in ore) else "")
-                sale.append(f"{', '.join(nome[:2])} {dette}".strip())
-                nome, ore = [], []
+                sale.append(f"{', '.join(nome[:2])}{costa if costa[-1:] == ')' else ''} {dette}".strip())
+                nome, ore, costa = [], [], ""
             if not r or _FINE_CINEMA.match(r):
                 break
-            if not _NON_E_UNA_SALA.match(r):
+            if da := _BIGLIETTI_DA.match(r):
+                costa = f" (biglietti {costa}da {da[1]} €)"
+            elif not _NON_E_UNA_SALA.match(r):
                 nome.append(r[:60])
-        durata = re.search(r"(?i)([^.]{0,120})\. durata (\d{2,3}) min", " ".join(righe))
-        cose = ", ".join([*dict.fromkeys(_GENERI.findall(durata[1])), f"{durata[2]} minuti"]) if durata else ""
+            elif "scontato" in r.lower():
+                costa = "scontati "
+        unite = "\n".join(righe)
+        durata = re.search(r"(?i)(?:\.\s|\n)durata (\d{2,3}) min", unite)   # letta dal server, la pagina ha il punto in una riga da solo: genere e durata non c'erano mai (30/12/2026)
+        cose = ", ".join([*dict.fromkeys(_GENERI.findall(unite[max(0, durata.start() - 120):durata.start()].rpartition(".")[2])), f"{durata[1]} minuti"]) if durata else ""
         if sale:
             fuori.append(f"{titolo[:90]}{f' ({cose})' if cose else ''}: {'; '.join(sale[:12])}" + ("; e in altri cinema" if re.search(r"(?im)^\W*altri cinema", blocco) else ""))
-    return "\n".join(dict.fromkeys(fuori))
+    righe = "\n".join(dict.fromkeys(fuori))
+    return BIGLIETTI.sub("", righe) if "\n" in righe else righe   # i prezzi solo nella pagina di un film solo: accanto a ogni cinema di quindici film sarebbero mezza pagina
 
 
 _CATENE = re.compile(r"\b(?:uci|the ?space|cinelandia|cineplex|giometti|notorious|cinecity|multiplex|movieplanet|arcadia|star ?plex)", _I)
@@ -1042,7 +1430,7 @@ async def risultati(stato: dict, a: dict, usa, da: str = "") -> str:
         aperto = await usa("pc_browser_apri", {**a, "url": altro, "cosa": altro, "spiegazione": "Cerco la stessa cosa in un altro sito"})
         chiuso = _lo_dice(stato, da or casa(dritto), casa(altro))
         dritto = altro
-    if aperto.startswith("FERMATO") or lo_fa_jack._NON_ENTRA.search(aperto[:3000]):
+    if aperto.startswith("FERMATO") or lo_fa_jack.non_entra(aperto):
         return aperto
     if aperto.startswith(("Errore", "NON ", "L'utente")) or _PAGINA_PERSA.search(aperto[:500]):   # quell'indirizzo non va piu': si parte dalla pagina iniziale
         porta = "https://" + dritto.split("/")[2] + "/"
@@ -1119,18 +1507,38 @@ async def _riempi_i_voli(v: Voluto, usa, mano) -> str:
 
 def _non_fa_entrare(aperto: str) -> bool:
     """Bloccato, o una pagina d'errore al posto dei risultati («Ci dispiace», 503): provare un altro indirizzo dello stesso sito non serve."""
-    return bool(lo_fa_jack._NON_ENTRA.search(aperto[:3000]) or _PAGINA_PERSA.search(aperto[:500]) and not re.search(r"\(4(?:04|10)\b|\b404\b", aperto[:500]))
+    return bool(lo_fa_jack.non_entra(aperto) or _PAGINA_PERSA.search(aperto[:500]) and not re.search(r"\(4(?:04|10)\b|\b404\b", aperto[:500]))
 
 
 _PAGINA_PERSA = re.compile(r"(?i)«[^»]*\b(?:404|not found|pagina non trovata|non esiste|page not found|errore|ci dispiace)\b[^»]*»|il sito risponde con un errore")
 _MOTORI = re.compile(r"(?i)^(?:www\.)?(?:google|bing|duckduckgo|yahoo|ecosia|startpage)\.")
 
 
+_CHE_CERCA = re.compile(r"(?i)[?&#](?:q|query|p|text|search)=([^&#]*)")
+
+
+def nel_motore(stato: dict, nome: str, a: dict) -> tuple[str, Callable[[str], dict]]:
+    """Quello che il browser di Jack sta per mandare a un motore di ricerca, e come si cambia: una frase al posto dell'indirizzo, «google.com/search?q=…», la casella di Google. ("", …) = non ne manda."""
+    if nome == "pc_browser_apri":
+        dove = str(a.get("url") or a.get("cosa") or "").strip()
+        if not solo_la_cosa.e_un_indirizzo(dove):
+            return dove, lambda x: {**a, "url": x, **({"cosa": x} if "cosa" in a else {})}
+        m = _CHE_CERCA.search(dove) if _MOTORI.match(re.sub(r"(?i)^https?://", "", dove)) else None
+        return (unquote_plus(m[1]), lambda x: {**a, "url": f"{dove[:m.start(1)]}{quote_plus(x)}{dove[m.end(1):]}"}) if m else ("", lambda x: a)
+    if nome != "pc_browser_scrivi" or a.get("file") or not parole_pc.di_ricerca(a.get("nome")) or not _MOTORI.match(str((stato.get("browser_dove") or {}).get(str(a.get("mano") or 1)) or "")):
+        return "", lambda x: a
+    return str(a.get("testo") or "").strip(), lambda x: {**a, "testo": x}
+
+
 def da_scrivere(stato: dict, nome: str, a: dict) -> dict:
     """Nella casella di ricerca di un sito va la cosa, non tutta la frase: «bici usata a Milano sotto i 200 euro» non trova niente. In un motore di ricerca invece la frase aiuta."""
     testo = str(a.get("testo") or "")
-    if nome != "pc_browser_scrivi" or a.get("file") or len(testo.split()) < 4 or not parole_pc.di_ricerca(a.get("nome")) or _MOTORI.match(str((stato.get("browser_dove") or {}).get(str(a.get("mano") or 1)) or "")):
+    dove = str((stato.get("browser_dove") or {}).get(str(a.get("mano") or 1)) or "")
+    if nome != "pc_browser_scrivi" or a.get("file") or not parole_pc.di_ricerca(a.get("nome")) or _MOTORI.match(dove):
         return a
+    if len(testo.split()) < 4:
+        solo = solo_la_cosa.per_il_motore(testo, cosa_cerca(stato)) if any(casa(dove) == s or "." not in s and casa(dove).startswith(s + ".") for s in _RISULTATI) else testo   # «bici Marco Verdolini», in un negozio: per chi e' non lo deve sapere
+        return {**a, "testo": solo} if solo and solo != testo else a
     if re.search(rf"[«\"“]\s*{re.escape(testo.strip())}\s*[»\"”]", estranei.intera(stato)):   # l'ha detta fra virgolette: si cerca proprio quella
         return a
     corto = parole(testo)
@@ -1151,10 +1559,18 @@ _GRAZIE = re.compile(r"\W{0,9}(?:(?:ok(?:ay)?|va bene|perfetto|ottimo|bene|no|s[
                      r"thanks?(?: you)?(?: so much)?|gracias|merci|danke|obrigad[oa])\W{0,20}", _I)
 _ALTRO_LAVORO = re.compile(r"\b(?:scriv\w+|mand\w+|invi[ao]\w*|cre[ao]\w*|prepar\w+|disegn\w+|spieg\w+|traduc\w+|calcol\w+|ricord\w+|riassum\w+|cancell\w+|elimin\w+|install\w+|scaric\w+|salv\w+|copi[ao]\w*|spost\w+|chiud\w+|stamp\w+|musica|tabell\w+|file|excel|word|"
                            r"pdf|document\w+|e?-?mail|messaggi\w*|whatsapp|promemoria|calendario|perch[eé]|come mai|chi (?:sei|è))\b", _I)
-_SI_E_BASTA = re.compile(r"\W*(?:s[iì]|certo|ok(?:ay)?|va bene|vai|procedi|fallo|continua|yes|sure)(?:\W+(?:grazie|dai|pure|procedi|vai|fallo|certo))*\W*", _I)
+_SI_E_BASTA = re.compile(r"\W{0,9}(?:s[iì]|certo|ok(?:ay)?|va bene|vai|procedi|fallo|continua|yes|sure|(?:cerca|trova)(?:mel|cel|l)[oaie])(?:\W{1,9}(?:grazie|dai|pure|procedi|vai|fallo|certo|tu|per favore|(?:cerca|trova)(?:mel|cel|l)[oaie])){0,6}\W{0,9}", _I)
 _DA_FARE_LI = re.compile(r"\b(?:apr|guard|cerc|proced|prenot|acquist|compr|legg|controll|ved|mostr|continu|filtr|confront)\w*", _I)
 _TORNA_ANCHE = re.compile(r"\b(?:torn\w+|ritorn\w+|fino a[li]?)\b", _I)
 _ALTRO_TEMA = re.compile(r"\b(?:dist(?:a|ano|anza|anze)|quanti (?:km|chilometri)|che tempo|meteo|prevision\w+|piov\w+|temperatur\w+|dove (?:si )?mangi\w+|ricett\w+|notizi\w+|cos['’]?\s?[eè]|cosa (?:signific\w+|vuol dire|vedere|fare|visitare)|come (?:si|faccio|posso|stai|va|funziona)|raccont\w+|consigli su|what's|how (?:do|to)|weather)\b", _I)
+# «Senza limite di prezzo», «va bene anche 150 euro», «e il ritorno per domenica?», «anzi dopo le 10»: ognuna prende il posto di quello che aveva detto prima.
+_SENZA_TETTO = re.compile(r"\b(?:senza\s+(?:un\s+|nessun\s+)?(?:limit\w+|tett\w+|massimo)(?:\s+(?:di|al|sul|per\s+il)\s+(?:prezzo|spesa|budget|costo|soldi))?|(?:a\s+)?(?:qualsiasi|qualunque)\s+(?:prezzo|cifra)|"
+                          r"(?:il\s+)?(?:prezzo|costo|budget)\s+(?:non\s+(?:[eè]'?\s+(?:un\s+problema|importante)|importa|conta|m'\s?importa|mi\s+interessa)|qualsiasi|libero)|non\s+(?:importa|conta|mi\s+interessa)\s+(?:il\s+)?(?:prezzo|costo))\b", _I)
+_SOLO_SOLDI = re.compile(rf"\A\W*(?:(?:mi|ci|va(?:nno)?|bene|anche|pure|fino|facciamo|sui|a|al|ai|con|un|posso|possiamo|spendere|arrivare|spendo|arrivo|direi|diciamo|ho|budget|di|max|massimo|o|magari|allora|no|ok|s[iì])\s+){{0,7}}€?\s?{_CIFRA.format('max')}\s?(?:€|euro\b)\W*\Z", _I)
+_ANCHE_A = re.compile(rf"\A\W*(?:(?:no|ok|s[iì]|mi|ci|va(?:nno)?|bene|anche|pure|allora|magari|facciamo|diciamo|posso|possiamo|direi|o)\s+){{0,5}}(?:fino\s+a(?:i)?|(?<=anche\s)(?:a|ai)|(?<=pure\s)(?:a|ai)|arrivare\s+a(?:i)?|spendere(?:\s+(?:fino\s+a(?:i)?|anche))?|budget(?:\s+(?:di|a))?|massimo|max)\s+{_CIFRA.format('max')}\W*\Z", _I)
+_IL_RITORNO = re.compile(r"\A\W*(?:(?:e|ed|anche|poi|invece|ok|bene|per|al|il|del)\s+){0,4}ritorno\b", _I)
+_LE_ORE_DETTE = re.compile(r"\b(?:(?:dopo|verso|entro|tra|fra|per|e|oltre)\s{1,3}(?:le\b|l')|d?al(?:le\b|l')|prima\s{1,3}del(?:le\b|l'))\s{0,3}(?:\d{1,2}(?:[:.]\d{2})?|una|due|tre|quattro|cinque|sei|sette|otto|nove|dieci|undici|dodici)\b"
+                           r"(?:\s{1,3}e\s{1,3}(?:mezz[ao]|un\s{1,3}quarto)\b)?(?!\s{0,3}(?:€|euro\b|%|person|nott|giorn))", _I)
 _CONGIUNGE = re.compile(r"[?!]+|\b(?:ma|anzi|invece|piuttosto|magari|allora|quindi|per[oò]|insomma|ok(?:ay)?|va bene|perfetto|ottimo|facciamo|preferi\w+|vorre\w+|vogli\w+|meglio(?= (?:sotto|entro|per|a|ad|il|la|dal|dopo|prima|di|in|se|con|senza)\b))\b", _I)
 # «Anzi il 12», «per il 14», «dal 10 al 12»: il mese e' quello di cui si stava parlando.
 _GIORNO_NUDO = re.compile(r"\b(?:(?:anzi|meglio|invece|oppure|parto|partiamo|partenza|partendo|arrivo|arriviamo|arrivando|e se)\s+(?:il\s+|l['’]\s*)|per\s+(?:il\s+|l['’]\s*)|dal\s+|al\s+|dall['’]\s*|all['’]\s*|e il\s+|on the\s+)(?P<n>\d{1,2})\b"
@@ -1191,16 +1607,20 @@ def _col_mese(prima: str, dopo: str, oggi: datetime.date) -> str:
 
 def _parla_d_altro(stato: dict, prima: str, adesso: str, url: str, oggi: datetime.date) -> bool:
     """«E il ristorante?», sotto ai treni: una parola che nessuno ha detto prima, e che i risultati non li cambia."""
+    if _dei_soldi(adesso):
+        return False
+    adesso = ", ".join(p.testo for p in solo_la_cosa._pezzi(adesso) if p.genere != "sua") or adesso   # «dormo di fianco, matrimoniale»: del fianco non si cerca niente, e la misura e' quella
     liscio = lambda t: pc_pagina.senza_accenti(str(t or "")).lower()  # noqa: E731
     note = {p[:5] for p in _UNA_PAROLA.findall(liscio(f"{prima} " + " ".join(str(t)[:4000] for _chi, t in (stato.get("detti_prima") or [])[-2:])))}
-    nuove = [p for p in _UNA_PAROLA.findall(adesso) if liscio(p) not in _DEL_SEGUITO and liscio(p)[:5] not in note]
+    qui = set(_UNA_PAROLA.findall(_posto(adesso)[0]))
+    nuove = [p for p in _UNA_PAROLA.findall(adesso) if liscio(p) not in _DEL_SEGUITO and liscio(p)[:5] not in note and p not in qui]
     if not nuove:
         return False
     senza = re.sub(rf"\b(?:{'|'.join(map(re.escape, nuove))})\b", " ", adesso)
     return da_dove(_aggiunge(prima, senza, oggi), oggi) == url
 
 
-_UNA_STAZIONE = re.compile(r"\s+(?:centrale|termini|tiburtina|ostiense|garibaldi|porta\s+(?:nuova|garibaldi|susa|genova|vescovo)|(?:s\.?\s?m\.?|santa\s+maria)\s+novella|campo\s+di\s+marte|mestre|santa\s+lucia|lambrate|rogoredo|afragola|brignole|piazza\s+principe)$", _I)
+_UNA_STAZIONE = re.compile(r"\s{1,3}(?:centrale|termini|tiburtina|ostiense|garibaldi|porta\s{1,3}(?:nuova|garibaldi|susa|genova|vescovo)|(?:s\.?\s?m\.?|santa\s{1,3}maria)\s{1,3}novella|campo\s{1,3}di\s{1,3}marte|mestre|santa\s{1,3}lucia|lambrate|rogoredo|afragola|brignole|piazza\s{1,3}principe)$", _I)
 
 
 def _un_posto_noto(t: str, verso: str) -> str:
@@ -1213,18 +1633,42 @@ def _un_posto_noto(t: str, verso: str) -> str:
     return ""
 
 
+def _dei_soldi(t: str) -> re.Match | None:
+    """«Va bene anche 150 euro», «posso arrivare a 200»: solo quanto spende."""
+    return _SOLO_SOLDI.match(t) or ((m := _ANCHE_A.match(t)) and _numero(m["max"]) >= 20 and m or None)
+
+
+def _che_aggiunge(t: str) -> str:
+    return t if _dei_soldi(t) or _SENZA_TETTO.search(t) and len(t.split()) < 9 else solo_la_cosa.che_aggiunge(t)
+
+
 def _aggiunge(prima: str, dopo: str, oggi: datetime.date) -> str:
     """La ricerca di prima con quello che ha detto dopo. Un giorno, un'ora o un prezzo nuovo prende il posto di quello di prima: «e per domenica?» non e' un viaggio che torna domenica."""
     dopo = _col_mese(prima, dopo, oggi)
     dopo = " ".join(_CONGIUNGE.sub(" ", dopo).split()).strip(" ,;.")
-    v = capisci(dopo, oggi)
+    if _SENZA_TETTO.search(dopo):
+        prima, dopo = _prezzi(prima)[2], _SENZA_TETTO.sub(" ", dopo)
+    elif m := _dei_soldi(dopo):
+        dopo = f"massimo {m['max']} euro"
+    v, era = capisci(dopo, oggi), capisci(prima, oggi)
+    if _IL_RITORNO.match(dopo) and v.giorni and era.da and _UN_TRENO.search(prima):   # il treno per tornare: gli stessi posti, al contrario
+        return " ".join(f"trovami un treno da {era.dove} a {era.da}{f' per {era.persone} persone' if era.persone else ''}, {_IL_RITORNO.sub(' ', dopo)}".split())
     if (v.giorni or v.mese) and not _TORNA_ANCHE.search(dopo):
-        prima = _un_mese(_giorni(prima, oggi)[1], oggi)[1]
+        prima = _un_mese(_contando(_giorni(prima, oggi)[1], oggi)[1], oggi)[1]
+    elif _NOTTI.search(dopo) and not _WEEKEND.search(prima):   # «anzi tre notti»: da quando resta quello di prima
+        prima = _NOTTI.sub(" ", prima)
+        if len(era.giorni) > 1:
+            prima = f"{_giorni(prima, oggi)[1]}, il {era.giorni[0].day} {_MESI[era.giorni[0].month - 1]}"
+    if _PERSONE.search(dopo) or _PERSONE_NUDE.search(dopo):
+        prima = _PERSONE_NUDE.sub(" ", _PERSONE.sub(" ", prima))
+    if _BAMBINI.search(dopo):
+        prima = _BAMBINI.sub(" ", prima)
     if v.massimo or v.minimo:
         prima = _prezzi(prima)[2]
     if any(r.search(dopo) for r, _da in _PARTI_DEL_GIORNO) or ora_giusta.ore_dette(dopo):
         for r, _da in _PARTI_DEL_GIORNO:
             prima = r.sub(" ", prima)
+        prima = _LE_ORE_DETTE.sub(" ", prima)
     if (viaggio := capisci(prima, oggi)).da:
         for verso, era in (("da|from|partendo da|partenza da", viaggio.da), ("a|ad|per|verso|in|to|for", viaggio.dove)):   # «e per Londra?», «da Milano Centrale»
             if (nuovo := _un_posto_noto(dopo, verso)) and (qui := re.search(rf"(?i)\b{re.escape(era)}\b", prima)):
@@ -1254,14 +1698,33 @@ def _in_quel_posto(detti: list, adesso: str) -> str:
     return adesso
 
 
+def _in_una_riga(t) -> str:
+    return " ".join(str(t or "").split("\n\n[Nota automatica")[0].replace("’", "'").split())
+
+
+def _adesso(stato: dict) -> str:
+    """Quello che ha scritto adesso, e basta: senza gli allegati, senza i messaggi di prima e senza le risposte di Jack."""
+    return str(estranei._richiesta(stato) or "").split("\n\n[Nota automatica")[0]
+
+
+def _un_altro_sito(domanda: str, url: str) -> tuple[bool, str]:
+    """«Vuoi che guardi anche su Italo?», sotto ai treni di Trenitalia: (nomina un altro sito, il suo indirizzo se si sa)."""
+    if s := guida_strade.sito(domanda):
+        return casa(s[1]) != casa(url) and not ("trenitalia" in s[1] and "lefrecce" in url), s[1]
+    m = _SU_UN_SITO.search(domanda)
+    nome = re.sub(r"(?i)^(?:sul|nel|dal|del|su(?:lla|l)?|da|alla)\s+(?:sito\s+)?|\W", "", m[0]).lower() if m else ""
+    return bool(nome) and nome not in re.sub(r"\W", "", url.lower()) and not (nome == "trenitalia" and "lefrecce" in url), ""
+
+
 def seguito(stato: dict, oggi: datetime.date | None = None) -> tuple[str, str]:
     """«Dopo le 8, una persona sola», sotto ai treni appena trovati: (la ricerca di prima con quello che ha aggiunto, l'indirizzo). La pagina non ce l'ha piu' davanti, e un'AI vera i treni dopo le 8 li ha inventati
     (28/12/2026). ("", "") = ringrazia, chiede un'altra cosa, o prima non c'era una ricerca."""
-    pulito, oggi = lambda t: " ".join(str(t or "").split("\n\n[Nota automatica")[0].replace("’", "'").split()), oggi or oggi_da_lui()  # noqa: E731
-    adesso = pulito(stato.get("user_message") or stato.get("chiesto"))
-    if not adesso or not stato.get("detti_prima") or len(adesso.split()) > 16 or _GRAZIE.fullmatch(adesso) or _ALTRO_LAVORO.search(adesso) or _ALTRO_TEMA.search(adesso) or lavoro_pc._INDIRIZZO.search(adesso) or da_dove(adesso, oggi):
+    oggi, adesso = oggi or oggi_da_lui(), _in_una_riga(_adesso(stato))
+    if not adesso or not stato.get("detti_prima") or len(adesso.split()) > 16 or _GRAZIE.fullmatch(adesso) and dove_eravamo.ha_finito(stato) or _ALTRO_LAVORO.search(adesso) or _ALTRO_TEMA.search(adesso) or lavoro_pc._INDIRIZZO.search(adesso) or da_dove(adesso, oggi):
         return "", ""
-    detti, dopo, chiusi = list(stato.get("detti_prima") or []), [], dove_eravamo.muri(stato)
+    if not (adesso := _che_aggiunge(adesso)) or _IL_RITORNO.match(adesso) and not capisci(adesso, oggi).giorni:   # «si chiama Luca e ha l'asma»: la ricerca e' la stessa di prima. «E il ritorno?», senza dire quando: glielo chiede l'AI
+        return "", ""
+    detti, dopo, chiusi, domanda = list(stato.get("detti_prima") or []), [], dove_eravamo.muri(stato), []
     adesso = _in_quel_posto(detti, adesso)
     if _SI_E_BASTA.fullmatch(adesso):   # «sì»: a che cosa?
         domanda = re.findall(r"[^.!?\n]{3,300}\?", str(next((t for chi, t in reversed(detti) if chi != "user"), ""))[-1500:])
@@ -1269,8 +1732,8 @@ def seguito(stato: dict, oggi: datetime.date | None = None) -> tuple[str, str]:
             return "", ""
     else:
         dopo.append(adesso)
-    for testo in [pulito(t) for chi, t in reversed(detti) if chi == "user"][:4]:
-        insieme = testo
+    for testo in [_in_una_riga(t) for chi, t in reversed(detti) if chi == "user"][:4]:
+        insieme = solo_la_cosa.leggi(testo).insieme or testo
         for x in reversed(dopo):
             insieme = _aggiunge(insieme, x, oggi)
         url = da_dove(insieme, oggi)
@@ -1278,33 +1741,51 @@ def seguito(stato: dict, oggi: datetime.date | None = None) -> tuple[str, str]:
             if chiusi and (not url or casa(url) in chiusi):   # quel sito non l'ha fatto entrare: si va subito dove c'e' la stessa cosa
                 url = altrove(insieme, chiusi, oggi)
                 stato["cambiato_sito"] = (chiusi[0], casa(url)) if url else ()
+            un_altro, quale = _un_altro_sito(domanda[-1], url) if domanda and url else (False, "")
+            if un_altro:   # «sì»: su Italo, e non un'altra volta su Trenitalia
+                url = diretto(insieme, quale, oggi) if quale else ""
             return (insieme, url) if url and not (dopo and _parla_d_altro(stato, testo, adesso, url, oggi)) else ("", "")
         if len(testo.split()) > 16 or _ALTRO_LAVORO.search(testo) or _ALTRO_TEMA.search(testo):
             break
-        if not _SI_E_BASTA.fullmatch(testo) and not _GRAZIE.fullmatch(testo):
-            dopo.append(testo)
+        if not _SI_E_BASTA.fullmatch(testo) and not _GRAZIE.fullmatch(testo) and (aggiunto := _che_aggiunge(testo)):
+            dopo.append(aggiunto)
     return "", ""
 
 
 def cosa_cerca(stato: dict) -> str:
-    """La ricerca, con le parole dell'utente: quella di adesso, o quella di prima con quello che ha aggiunto."""
-    return stato.get("ricerca_intera") or estranei.chiesto(stato)
+    """La ricerca, con le parole dell'utente e basta: quella di adesso, o quella di prima con quello che ha aggiunto. Le risposte di Jack non ci entrano: il volo di prima finiva nell'albergo di adesso (29/12/2026)."""
+    if stato.get("ricerca_intera"):
+        return stato["ricerca_intera"]
+    adesso, detti = _adesso(stato), list(stato.get("detti_prima") or [])
+    riga = _in_una_riga(adesso)
+    if stato.get("richiesta_intera") or solo_la_cosa.leggi(adesso).chiede or not (estranei._un_seguito(riga) or estranei._aspettava(stato)) or _ALTRO_TEMA.search(riga) or _ALTRO_LAVORO.search(riga):
+        return adesso
+    prima = next((x for x in (_in_una_riga(t) for chi, t in reversed(detti) if chi == "user") if solo_la_cosa.leggi(x).chiede), "")
+    dopo = "" if _SI_E_BASTA.fullmatch(riga) or _GRAZIE.fullmatch(riga) else _che_aggiunge(riga)
+    return adesso if not prima else _aggiunge(prima, _in_quel_posto(detti, dopo), oggi_da_lui()) if dopo else prima
 
 
 def primo_passo(stato: dict) -> tuple[str, dict] | None:
     """Si sa gia' dove si cerca quella cosa: la pagina dei risultati la apre l'app, e l'AI parte da li'."""
     if stato.get("guidata") or stato.get("browser_dove") or not lo_fa_jack._vale(stato):
         return None
-    if _GRAZIE.fullmatch(str(stato.get("user_message") or stato.get("chiesto") or "")):
+    if _GRAZIE.fullmatch(_adesso(stato)) and dove_eravamo.ha_finito(stato):
         return None
     intera, url = seguito(stato)
+    if url and _SI_E_BASTA.fullmatch(_in_una_riga(_adesso(stato))) and (li := dove_eravamo.ancora_li(stato, url, ("pc_browser_apri", {"url": url, "mano": 1, "spiegazione": "Riapro i risultati"}))):   # «sì»: la pagina e' ancora quella, magari un passo piu' avanti dei risultati
+        stato["ricerca_intera"] = intera
+        return li
     if url:
         stato["ricerca_intera"], stato["dritto_pronto"] = intera, url
         return "pc_browser_apri", {"url": url, "mano": 1, "spiegazione": "Riapro i risultati"}
-    chiesto = estranei.chiesto(stato)
-    if url := da_dove(chiesto):
+    if url := da_dove(_adesso(stato)):   # solo quello che chiede adesso: «trovami un hotel a Rimini», sotto a un volo, riapriva il volo
         stato["dritto_pronto"] = url
         return "pc_browser_apri", {"url": url, "mano": 1, "spiegazione": "Apro i risultati"}
-    if url := lo_fa_jack.da_guardare(chiesto):   # «fammi vedere quanto costa Spotify»: dritto nel suo sito, senza passare dallo schermo dell'utente
+    if url := lo_fa_jack.da_guardare(cosa_cerca(stato)):   # «fammi vedere quanto costa Spotify»: dritto nel suo sito, senza passare dallo schermo dell'utente
+        if not stato.get("richiesta_intera") and lo_fa_jack.da_guardare(_adesso(stato)) != url:   # l'aveva chiesto prima, e adesso va avanti da li'
+            if dove_eravamo.ha_finito(stato):
+                return None
+            if li := dove_eravamo.ancora_li(stato, url, ("pc_browser_apri", {"url": url, "mano": 1, "spiegazione": "Apro il sito"})):
+                return li
         return "pc_browser_apri", {"url": url, "mano": 1, "spiegazione": "Apro il sito"}
     return None

@@ -71,10 +71,57 @@ def aspettava(stato: dict) -> str:
     return gia[1]
 
 
+# «Il file è pronto sul desktop. Vuoi che lo apra, che lo stampi o che lo sposti?», «sì»: quello che aveva chiesto e' finito, e il si' vale solo per quello che Jack ha offerto. Con un'AI vera la risposta giusta
+# («l'ho aperto, ecco che cosa c'è scritto») e' tornata indietro cinque volte: «te l'ha gia' chiesto lui: «cerca le tre spiagge e salvami un file»… fallo adesso» (30/12/2026).
+_HA_FINITO = re.compile(r"(?:^|[\n.!:]) {0,3}(?:ecco )?(?:fatto|finito|completato|a posto|done)\b(?! (?:di|che|un|una|il|la)\b)|\b(?:e['’]?|sono|ora e|adesso e) (?:gia |ora |adesso |tutt[oaie] )?(?:pront|finit|completat|stat[oaie] (?:salvat|creat|scritt|preparat|spostat|rinominat|convertit|aggiornat|corrett|scaricat|installat|ordinat|"
+                        r"riordinat|copiat|generat|aggiunt|cambiat|modificat))[oaie]\b|\b(?:l['’] ?|te l['’] ?|li |le |ti )?ho (?:gia |appena |anche |tutto |qui )?(?:salvat|creat|scritt|mess|preparat|spostat|rinominat|convertit|aggiornat|corrett|scaricat|installat|ordinat|riordinat|copiat|generat|"
+                        r"aggiunt|cambiat|modificat|sistemat|disegnat|tradott|impostat|apert|chius|spent|acces|attivat|disattivat|tolt|eliminat|cancellat)[oaie]\b|\b(?:is|are) (?:now )?(?:ready|done|saved|finished)\b|\bi(?:['’]ve| have) (?:saved|created|written|moved|renamed|made|added|changed|updated)\b")
+_NON_ANCORA = re.compile(r"\bnon (?:sono (?:ancora )?(?:riuscit|stat)|ho (?:ancora |potuto)|e (?:ancora|stato possibile)|riesco|e riuscit)|\b(?:manca(?:no)? (?:ancora|solo)|resta(?:no)? (?:da|solo)|per ora (?:ho solo|non)|a meta|prima di (?:finire|continuare)|not yet|couldn't|unable)\b")
+# Quello che un lavoro lo finisce: «ho compilato il modulo: vuoi che lo invii?» non e' un'offerta.
+_LO_FINISCE = re.compile(r"(?:proced|contin|complet|finisc|conferm|invi|mand|sped|inoltr|prem|clicc|prenot|iscriv|registr|pubblic|salv|compil|acquist|compr|ordin|pag|firm|accett|elimin|cancell|togli|rimuov|vad|facci|esegu|prov|riprov|cerch|controll|verific|guard)")
+_CHE_OFFRE = re.compile(r"\b(?:che|di|se|posso|devo|oppure|o)\s+(?:(?:te|me|ce|ve|glie|l[oaie]|gliel[oaie]|ti|mi|ci|gli|anche|adesso|ora|subito|io)\s+|l['’]\s?){0,4}([^\W\d_]{3,}(?:a|i|ano|ino|are|ere|ire|arl[oaie]|erl[oaie]|irl[oaie]|o))\b")
+
+
+_VUOI_CHE = re.compile(r"\W{0,5}(?:e |ora |adesso |allora )?vuoi (?:anche |ora |adesso )?che\b[^?]{0,200}\?\W{0,5}$")
+
+
+def gia_finito(stato: dict) -> bool:
+    """Un «sì» (o «ok», «aprilo») dopo una risposta che diceva «fatto» e in fondo offriva dell'altro: il lavoro di prima non aspetta piu' niente. Nel dubbio no, e resta tutto com'era."""
+    if stato.get("richiesta_intera") or stato.get("modo") == "piano":
+        return False
+    detti = stato.get("detti_prima") or []
+    chiave = (estranei._richiesta(stato), len(detti), str(detti[-1][1])[-80:] if detti else "")
+    if (gia := stato.get("gia_finito") or ("", False))[0] != chiave:
+        gia = stato["gia_finito"] = (chiave, _gia_finito(stato))
+    return gia[1]
+
+
+def _gia_finito(stato: dict) -> bool:
+    detto = " ".join(estranei._richiesta(stato).split("\n\n[Nota automatica")[0].split())
+    prima = [(chi, t.split("\n\n[Nota automatica")[0]) for chi, t in stato.get("detti_prima") or [] if isinstance(t, str)]
+    vera = next((t for chi, t in reversed(prima) if chi == "user" and not estranei._SEGUITO.match(t)), "")
+    if len(prima) < 2 or prima[-1][0] != "assistant" or not detto or len(detto) > 90 or detto.endswith("?") or not vera:
+        return False
+    risposta = _SCELTE.sub(lambda m: next((r.strip() for r in m[1].splitlines() if r.strip()), ""), prima[-1][1][-4000:]).rstrip()
+    righe = [r for r in risposta.splitlines() if r.strip()]
+    ultima = re.split(r"(?<=[.!:])\s", righe[-1])[-1] if righe else ""
+    if not (azioni_pc.chiede_permesso(risposta) or _VUOI_CHE.match(liscio(ultima))) or azioni_pc.chiede_quello(risposta, vera):   # «vuoi che lo apra, o che aggiunga altro?»: per quell'«altro» passava per una cortesia (30/12/2026)
+        return False
+    resto, chiesto = liscio(risposta[:len(risposta) - len(ultima)]), liscio(vera)
+    verbi = [v for v in _CHE_OFFRE.findall(liscio(ultima)) if len(v) > 3]   # interi: la radice di «invii» e' «inv», e _LO_FINISCE non la riconosceva (30/12/2026)
+    offre = {azioni_pc.radice(v) for v in verbi}
+    if not offre or not (estranei._SEGUITO.match(detto) or any(re.search(rf"\b{re.escape(v)}", liscio(detto)) for v in offre)):   # «e le spiagge del Gargano?» non è un sì
+        return False
+    return bool(_HA_FINITO.search(resto)) and not _NON_ANCORA.search(resto) and not any(map(_LO_FINISCE.match, verbi)) and not any(re.search(rf"\b{re.escape(v)}", chiesto) for v in offre)
+
+
 def _aspettava(stato: dict) -> str:
     detto = " ".join(estranei._richiesta(stato).split("\n\n[Nota automatica")[0].split())
     piano = liscio(detto)
-    if not detto or len(detto) > 240 or detto.endswith("?") or _LASCIA.search(piano) or _RIPENSA.search(piano) or _SOLO_NO.fullmatch(piano):
+    from . import dove_eravamo   # solo qui: e' lui che chiama questo file
+    if not detto or len(detto) > 240 or detto.endswith("?") or _LASCIA.search(piano) or _RIPENSA.search(piano) or _SOLO_NO.fullmatch(piano) or dove_eravamo.solo_grazie(detto):   # «grazie» non e' un si' (30/12/2026)
+        return ""
+    if gia_finito(stato):   # «Il file è pronto. Vuoi che lo apra?», «sì»
         return ""
     prima = [(chi, t.split("\n\n[Nota automatica")[0]) for chi, t in stato.get("detti_prima") or [] if isinstance(t, str)]
     from . import gia_concluso   # solo qui: e' lui che chiama questo file

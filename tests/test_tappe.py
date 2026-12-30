@@ -309,8 +309,17 @@ ver([p[:20] for p in T.dividi("Nel gestionale completa la scheda di Bruni, fissa
 for detta, attesa in (("-120,50 € e' il saldo di dicembre.", "-120,50 € e' il saldo di dicembre."), ("+39 333 1234567 e' il numero.", "+39 333 1234567 e' il numero."), ("«Fatture 2026» creata.", "«Fatture 2026» creata."),
                       ("Fattoria Verdolini ha risposto.", "Fattoria Verdolini ha risposto."), ("Donella Verdolini e' in elenco.", "Donella Verdolini e' in elenco."), ("**Totale**: 45,00 €", "**Totale**: 45,00 €"),
                       ("Fatto ✓ Ho creato la cartella.", "Ho creato la cartella."), ("**Fatto ✓**\n\nHo creato la cartella.", "Ho creato la cartella."), ("✔️ Fatto. La cartella c'e'.", "La cartella c'e'."), ("- Totale: 45,00 €", "Totale: 45,00 €"),
-                      ("Tappa 2 di 3 completata: spostate 14 foto.", "Spostate 14 foto."), ("Fatto il backup di Foto.", "Fatto il backup di Foto."), ("Done. File saved.", "File saved."), ("Fatto.", "")):
+                      ("Tappa 2 di 3 completata: spostate 14 foto.", "Spostate 14 foto."), ("Fatto il backup di Foto.", "Fatto il backup di Foto."), ("Done. File saved.", "File saved."), ("Fatto.", ""),
+                      ("Uso pc_browser_clicca con nome «Menù» e mano «1».", ""), ("Clicco su «Menù» con pc_browser_clicca.", ""), ("Apro ucicinemas.it con pc_browser_apri.", ""), ("La frittura costa 16 €. Uso pc_browser_clicca con nome «Menù».", "La frittura costa 16 €."), ("Uso il parcheggio di via Roma con nome «Verdolini».", "Uso il parcheggio di via Roma con nome «Verdolini».")):   # un comando scritto a parole non dice com'e' andata (30/12/2026)
     ver(T._riga(detta) == attesa, f"riga: {detta[:40]}", T._riga(detta))
+# --- che cosa riparte da capo a ogni tappa, e che cosa resta (30/12/2026)
+RIPARTE = ("cercato_due_volte", "righe_cercate", "e_la_prossima", "se_non_c_e_piu", "cercato_da_capo", "cercato_a_vuoto", "pagina_del_dato", "pagine_del_dato", "sedi_viste", "sedi_aperte", "citta_saputa", "concluso", "senza_conferma", "sempre_uguale")
+RESTA = ("letti_pc", "pagine_aperte", "fatte_dall_app", "muri", "gia_concluso", "turno_suo", "mandato_davvero", "schermo_fermato")
+s = {"tappe": {"chiesto": "a, b", "ora": 0, "tutte": [{"fai": "Trova il prezzo", "stato": ""}, {"fai": "Trova il telefono", "stato": ""}]}, **{k: {"si"} for k in RIPARTE + RESTA}}
+T.chiudi(s, "Ho guardato nella pagina «Biglietti», ma quello che cerchi lì non c'è scritto.")
+ver(not [k for k in RIPARTE if k in s], "chiusa una tappa, i controlli di quella dopo ripartono", [k for k in RIPARTE if k in s])
+ver(all(k in s for k in RESTA), "quello che ha letto, e quello che ha gia' mandato, resta saputo", [k for k in RESTA if k not in s])
+ver(s["tappe"]["tutte"][0]["stato"] == T.NO, "«lì non c'è scritto» non e' una cosa fatta: ✗", s["tappe"]["tutte"][0])
 import time as _t  # noqa: E402
 _t0 = _t.time()
 T.dividi(("Sposta le fatture nella cartella Fatture, poi rinomina le foto del mare per data e crea un foglio con i totali di ogni mese, nel gestionale segna pagata la 118. " * 40)[:5990])

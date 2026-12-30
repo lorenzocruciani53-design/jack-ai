@@ -204,7 +204,7 @@ def nota(stato: dict, risposta, solo_col_passo: bool = False) -> str:
     if not isinstance(risposta, str) or not risposta.strip():
         return ""
     permesso = _chiede_il_permesso(stato, risposta)
-    if not permesso and risposta.rstrip("»”\")*_ ").endswith("?") or not (niente_cambiato(stato) or permesso and _mai_toccato_niente(stato)):
+    if not permesso and (risposta.rstrip("»”\")*_ ").endswith("?") or _domanda_giusta(stato, risposta)) or not (niente_cambiato(stato) or permesso and _mai_toccato_niente(stato)):
         return ""
     chiesto = estranei.detto_da_lui(stato)   # non i racconti di Jack: «ho cliccato su Prenota», nella risposta di prima, tornava come cosa chiesta dall'utente (28/12/2026)
     if not (frase := vuole(chiesto)) or not permesso and (_LO_DICE.search(risposta) and not _promette(risposta) or controllo_finale.ammette(risposta)) or _consegna(stato, risposta):
@@ -221,6 +221,17 @@ def nota(stato: dict, risposta, solo_col_passo: bool = False) -> str:
             stato["da_guardare"] = (nome, a)
         fatto += f" Il passo dopo, gia' pronto: {nome} con {json.dumps(a, ensure_ascii=False)}; poi " + ("leggi che cosa e' comparso, e vai avanti con quello che ha chiesto." if nome.startswith("pc_browser") else "compila quello che chiede e conferma.")
     return fatto + " Se invece non c'e' niente da cambiare, o non si puo', dillo chiaro e di' perche'."
+
+
+def _domanda_giusta(stato: dict, risposta: str) -> bool:
+    """«Dimmi quale dei due devo eliminare.», «mi servono il giorno e l'ora»: una domanda senza il punto interrogativo, su una cosa che sa solo l'utente (29/12/2026). «Dimmi quale», con una riga sola che va bene, no."""
+    if not (che := azioni_pc.chiede_un_dato(risposta)):
+        return False
+    if not re.search(r"(?i)\b(?:qual[ei]?|chi|which|who)\b", che):
+        return True
+    elenco = (stato.get("elenchi_pc") or {}).get(stato.get("elenco_davanti") or ("", "", "")) or {}
+    righe = {n: quello_giusto._celle(v[1]) for n, v in elenco.items() if v[0] in ("riga", "voce di elenco", "voce") and "|" in v[1]}
+    return not (righe and la_sua_riga.una(righe, la_sua_riga.parole(stato)))
 
 
 _NON_C_E = re.compile(r"\b(?:non|nessun\w{0,2})\b[^.!?\n]{0,60}\b(?:trov|vist[oaie]\b|ved[oe]\b|compar|c['’]?[eè]['’]?\b|risult|present|esist)|\bmanca(?:no)?\b|\b(?:ma|per[oò]|tranne|attenzione|invece)\b[^.!?\n]{0,200}[.:]?\s{0,3}[^.!?\n]{0,160}\?\W*$", _I)
@@ -294,7 +305,7 @@ def spiega(stato: dict, risposta) -> str:
 
 def verita(stato: dict, risposta) -> str:
     """Gliel'hanno detto, ed e' ancora tutto com'era. "" = niente da aggiungere."""
-    if not isinstance(risposta, str) or not niente_cambiato(stato) or risposta.rstrip("»”\")*_ ").endswith("?") or _LO_DICE.search(risposta) and not _promette(risposta) or controllo_finale.ammette(risposta):
+    if not isinstance(risposta, str) or not niente_cambiato(stato) or risposta.rstrip("»”\")*_ ").endswith("?") or _domanda_giusta(stato, risposta) or _LO_DICE.search(risposta) and not _promette(risposta) or controllo_finale.ammette(risposta):
         return ""
     chiesto = estranei.chiesto(stato)
     if not vuole(chiesto) or re.search(r"\b(?:se|if|wenn|falls|si)\b", liscio(chiesto)) or _consegna(stato, risposta):   # «se supera i 100 euro segnala»: puo' darsi che non servisse
@@ -305,7 +316,7 @@ def verita(stato: dict, risposta) -> str:
 # ---- «Ora aprirò l'altra scheda.», e finisce li'
 
 _ORA = r"(?:ora|adesso|quindi|allora|poi|subito|a questo punto|come prossimo passo|now|next|then|jetzt|nun|als n[äa]chstes|maintenant|ensuite|ahora|luego|a continuaci[oó]n|agora|em seguida)"
-_FARO = (r"(?:prov|apr|clicc|prem|selezion|scegli|compil|scriv|inser|controll|verific|legg|proced|continu|pass|salv|conferm|copi|spost|cre|modific|aggiorn|registr|segn|aggiung|eseg|prosegu|complet|cerc|f|us|mett|apport)\w{0,4}r[oòó]['’]?")
+_FARO = (r"(?:prov|apr|clicc|prem|selezion|scegli|compil|scriv|inser|controll|verific|legg|proced|continu|pass|salv|conferm|copi|spost|cre|modific|aggiorn|registr|segn|aggiung|eseg|prosegu|complet|cerc|f|us|mett|apport)\w{0,4}r(?:[òó]|o(?=['’]))")   # con l'accento: «ferro», «leggero», «passeggero», «faro» sono altre parole (29/12/2026)
 _PROMESSA = re.compile(
     rf"(?:^|[.!?:\n]\s{{0,3}}|[,;]\s)(?:\W{{0,4}}{_ORA}[, ]\s{{0,2}})?(?:\w{{2,12}} ){{0,2}}{_FARO}\b[^.!?\n]{{0,200}}[.:…!]{{0,3}}\s*$|"
     rf"(?:^|[.!?:\n]\s{{0,3}})\W{{0,4}}(?:(?:il |i )?prossim[io] pass[oi](?: [eèé]'?| sarà| sono)?|(?:mi )?resta da|devo ancora|ora devo|adesso devo|sto per|the next step is(?: to)?|next step:|i still (?:need|have) to|der n[äa]chste schritt ist|la prochaine [ée]tape est|el (?:siguiente|pr[oó]ximo) paso es|"

@@ -179,7 +179,8 @@ def a_posto(domanda: str, testo: str, detto: str, oggi=None, di_lui: str = "", n
 
 
 # ------------------------------------------------------------------------------------------- le altre aggiunte: le trova un'AI, le toglie il programma
-_RE_FRASI = re.compile(r"(?<=[.!?…])[ \t]+(?=[^\s])")
+# «salvo adeguamenti (es. il carburante)», «ai sensi dell'art. 41»: il punto di un'abbreviazione non chiude la frase (30/12/2026: ne restavano due a meta').
+_RE_FRASI = re.compile(r"(?i)(?<=[.!?…])(?<!\bes\.)(?<!\bart\.)(?<!\bartt\.)(?<!\bn\.)(?<!\bnr\.)(?<!\bsig\.)(?<!\bdott\.)(?<!\bavv\.)(?<!\bprof\.)(?<!\btel\.)(?<!\bpag\.)(?<!\bca\.)[ \t]+(?=[^\s])")
 _RE_CORTESIE = re.compile(r"(?i)^\W*(?:oggetto:|gentil\w+|gent\.|egregi\w+|spett|buongiorno|buonasera|salve|ciao|car[oaie]\b|a tutti|(?:cordiali|distinti|cari|un caro|tanti|i miei|affettuosi|molti) (?:salut|cordial|abbracc)|un (?:abbraccio|saluto|bacio)|"
                           r"grazie|la ringrazio|vi ringrazio|ti ringrazio|ringrazi|a (?:presto|domani|dopo)|in attesa|resto (?:in attesa|a disposizione)|rimango|sono a (?:sua|vostra|tua) disposizione|scusa|mi scuso|ci scusiamo)")
 _COMUNI = frozenset("""questo questa questi queste quello quella quelli quelle come dove quando perche anche ancora sempre molto poco tutto tutta tutti tutte altro altra altri altre bene solo ogni prima dopo durante oggi
@@ -358,7 +359,8 @@ def senza_numeri_nuovi(domanda: str, testo: str, tutto: str = "", oggi=None) -> 
     testo = _RE_FRA_PARENTESI.sub(lambda m: "" if _nuovi(m[1], detti) or re.match(r"(?i)(?:ad )?es(?:\.|empio|\b)", m[1].strip()) and not _cinque(m[1]) <= sue else m[0], testo)
     fuori = []
     for riga in testo.split("\n"):
-        if _RE_RIGA_DI_ELENCO.match(riga) and _nuovi(riga, detti) and not (_valori(riga) - {0.0, 1.0}) & detti and len(_cinque(riga) & sue) <= 1:
+        # Il totale e l'IVA sono conti sui suoi numeri: la riga non si butta (30/12/2026: un preventivo restava senza totale).
+        if _RE_RIGA_DI_ELENCO.match(riga) and not re.search(r"(?i)\b(?:sub)?total[ei]\b|\biva\b|\bimponibil", riga) and _nuovi(riga, detti) and not (_valori(riga) - {0.0, 1.0}) & detti and len(_cinque(riga) & sue) <= 1:
             continue
         fuori.append(riga)
     return "\n".join(fuori)

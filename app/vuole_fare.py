@@ -345,6 +345,23 @@ def _detto_e_basta(frasi: list[str]) -> str:
     return next((" ".join(f.split()) for f in frasi if not _IL_RESTO.search(_piatta(f)) and len(f.split()) > 3), "")
 
 
+# «Fammi un elenco dei file nella cartella Foto», «vai sul sito e fammi un riassunto», «leggi il documento e fammi tre domande»: li' dice dove stanno le cose, non dove mettere il risultato, e l'elenco in chat e' quello che voleva
+# (29/12/2026). «…in un file Word», «…e salvalo nella cartella Coro» restano lavori.
+_FINO_A = r"(?=[,;:!?\n]|\.(?:\s|$)|\se\s(?!d(?:i|el?\w*|egli)\b)|\spoi\s|\s(?:in|su)\s(?:un\w?|word|excel|pdf|formato|power\s?point)\b|\s?$)"
+_DOVE_GUARDARE = re.compile(rf"(?i)\b(?:vai|va'|entra|apri\w{{0,2}}|leg+i\w{{0,2}}|guarda\w{{0,2}}|control+a\w{{0,2}}|cerca\w{{0,2}}|consulta|prendi|usa|partendo|parti)\b[^.,;:!?\n]{{1,90}}(?:\.(?:it|com|org|net|eu|xlsx?|docx?|pdf|txt|csv|od[ts]|pptx?|jpe?g|png)\b[^.,;:!?\n]{{0,60}})?(?=,?\se\s(?:poi\s)?(?:fa|dam+i|prepar|scriv|elabor|calcol|rias+u))")
+_IN_CHAT = re.compile(rf"(?i)(?<=\b)(?P<che>(?:fam+i|fam+ene|fai|farmi|fate|fatemi|dam+i|dam+ene|preparami|scrivimi|elaborami|calcolami)\s(?:\w{{1,12}}['’]?\s?){{0,3}}?(?:elenc\w|list\w|rias+unt\w|riepilog\w+|sintesi|confront\w|cont(?:o|eggio)|som+a|total\w|media|domand[ae]|tabel+\w|spiegazion\w|analisi|control+o|schem\w|resoconto|clas+ific\w|"
+                      rf"traduzion\w|punti|quadro|descrizion\w))\s(?:\w{{1,14}}\s)?(?:de[il]|degli|del+[aeo]|di|del+['’]|d['’]|che|fra|tra)\b[^,;:!?\n]{{0,160}}?{_FINO_A}")
+
+
+_SUL_SITO = re.compile(r"(?i)\bsu(?:l|lla)?\s(?:sito\s|pagina\s)?(?:di\s|del\s|della\s)?(?:[\w-]{2,40}\.)+(?:it|com|org|net|eu)\b")
+_CI_SCRIVE = re.compile(r"(?i)\b(?:pubblic|mett|metti|caric|inser|scriv|post[ai]|compil|registr|iscriv|prenot|aggiung|modific|cambi|aggiorn|elimin|cancell|togl|rispond)\w*")
+
+
+def _senza_dove_guardare(testo: str) -> str:
+    testo = _IN_CHAT.sub(lambda m: m["che"], _DOVE_GUARDARE.sub(" ", testo))
+    return testo if _CI_SCRIVE.search(testo) else _SUL_SITO.sub(" ", testo)
+
+
 def cambiare(chiesto) -> str:
     """Come fare(), ma non basta scrivere la risposta: «fammi un riassunto» si accontenta in chat, «fammi un riassunto e salvalo nella cartella Coro» no."""
     if not isinstance(chiesto, str):
@@ -356,7 +373,7 @@ def cambiare(chiesto) -> str:
                 continue
             if (quale in ("vorrei", "serve", "nomi", "chiede") or _SCRIVE.match(quale)) and not _FA_FARE.search(_piatta(f)):
                 if da_qualche_parte is None:
-                    da_qualche_parte = bool(_DA_QUALCHE_PARTE.search(_piatta(chiesto[:6000])) or _IN_UN_POSTO.search(chiesto[:6000]))
+                    da_qualche_parte = bool(_DA_QUALCHE_PARTE.search(_piatta(_senza_dove_guardare(chiesto[:6000]))) or _IN_UN_POSTO.search(_senza_dove_guardare(chiesto[:6000])))
                 if not da_qualche_parte:
                     continue
             return " ".join(f.split())

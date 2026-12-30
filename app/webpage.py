@@ -192,20 +192,74 @@ def _fine_tag(html: str, i: int) -> int:
     return len(html)
 
 
-def _leggi(html: str, massimo: int) -> tuple[str | None, str, bool]:
+# I siti fatti con React mandano la pagina a pezzi: al posto giusto lasciano un segno, <template id="P:3">, e quello che ci va arriva in fondo, in <div hidden id="S:3">, con $RS("S:3","P:3") che nel browser lo
+# rimette a posto. Letti in fila, gli orari di un film finivano in fondo alla pagina, senza il loro titolo (30/12/2026).
+_PEZZO_IN_FONDO = re.compile(r'<div hidden(?:="")? id="([\w:-]{1,40})">')
+_VA_MESSO = re.compile(r'\$R[A-Z]\("([\w:-]{1,40})","([\w:-]{1,40})"')   # $RS("S:3","P:3"), $RC("B:0","S:0"): il pezzo e' sempre quello con la S
+_UN_SEGNO = re.compile(r'<template id="([\w:-]{1,40})">\s{0,9}</template>')
+PEZZI = 400
+
+
+def _in_ordine(html: str) -> str:
+    """La pagina coi pezzi arrivati in fondo rimessi al loro posto. Se qualcosa non torna, resta com'era."""
+    if "<div hidden" not in html or not _VA_MESSO.search(html):
+        return html
+    dove_va = {(uno if "S:" in uno else due): (due if "S:" in uno else uno) for uno, due in _VA_MESSO.findall(html)[:PEZZI]}   # il pezzo -> il segno che prende il suo posto
+    pezzi, resto, a = {}, [], 0
+    for m in list(_PEZZO_IN_FONDO.finditer(html))[:PEZZI]:
+        if m.start() < a or m[1] not in dove_va:
+            continue
+        if (fine := html.find("</div><script", m.end())) < 0:
+            break
+        pezzi[dove_va[m[1]]] = html[m.end():fine]
+        resto.append(html[a:m.start()])
+        a = fine + 6
+    fuori = "".join([*resto, html[a:]])
+    for _giro in range(6):   # un pezzo puo' avere dentro il segno di un altro
+        prima = len(pezzi)
+        fuori = _UN_SEGNO.sub(lambda m: pezzi.pop(m[1], m[0]), fuori)
+        if not pezzi or len(pezzi) == prima:
+            break
+    return fuori + "\n".join(["", *pezzi.values()])   # quelli senza un posto restano in fondo: niente si perde
+
+
+RIGA_DI_TABELLA, CELLA = 300, 160   # piu' lunga di cosi' non e' una riga di dati: tanti siti tengono in una tabella la pagina intera
+
+
+def _riga_intera(testi: list[str], celle: list[int]) -> None:
+    """Una riga di tabella su una riga sola, «Sabato | 10:00 | 18:00»: una cella per riga, a chi tiene solo qualche pezzo della pagina arrivava «21:30 Sabato 10:00», senza l'ora in cui chiude (30/12/2026)."""
+    piene = [" ".join(c) for c in (testi[a:b] for a, b in zip(celle, [*celle[1:], len(testi)])) if c]
+    if len(piene) > 1 and sum(map(len, piene)) <= RIGA_DI_TABELLA and max(map(len, piene)) <= CELLA:
+        testi[celle[0]:] = [" | ".join(piene)]
+
+
+# «[email protected]»: certi siti scrivono l'indirizzo in un modo che solo il browser rimette in chiaro, e a chi chiedeva i contatti di una piscina arrivava quello (30/12/2026).
+_POSTA_NASCOSTA = re.compile(r'<(a|span)\b[^>]{0,400}?\bdata-cfemail="([0-9a-f]{6,240})"[^>]{0,200}>[^<]{0,60}</\1>', re.I)
+
+
+def _posta_in_chiaro(html: str) -> str:
+    def leggi(m: re.Match) -> str:
+        pezzi = bytes.fromhex(m[2]) if len(m[2]) % 2 == 0 else b"\0"
+        posta = bytes(x ^ pezzi[0] for x in pezzi[1:]).decode("utf-8", "replace")
+        return posta if re.fullmatch(r"[\w.+-]{1,80}@[\w.-]{3,120}", posta) else m[0]
+    return _POSTA_NASCOSTA.sub(leggi, html) if "data-cfemail" in html else html
+
+
+def _leggi(html: str, massimo: int, tabelle: bool = False) -> tuple[str | None, str, bool]:
     """(endpoint oEmbed, testo, ha degli script): un pezzo di testo per ogni tratto fra un tag e l'altro, finche' bastano.
     L'endpoint oEmbed molte piattaforme (non solo quelle note qui sopra) lo dichiarano da sole nell'intestazione, con
     <link type="application/json+oembed">: così «qualsiasi link video» funziona."""
     scadenza = time.monotonic() + SECONDI_TESTO
     testi, scritti, saltati, oembed, con_script = [], 0, [], None, False
     inizio = i = 0  # da dove comincia il testo ancora da prendere, e fin dove si e' guardato
+    celle: list[int] | None = None   # dove comincia ogni cella della riga di tabella aperta adesso
     while inizio < len(html) and scritti <= massimo and time.monotonic() < scadenza:
         i = html.find("<", i)
         segno = _SEGNO.match(html, i) if i >= 0 else None
         if i >= 0 and not segno:  # un «<» qualsiasi: e' testo
             i += 1
             continue
-        fine = i if i >= 0 else len(html)
+        fine, tag = i if i >= 0 else len(html), ""
         pezzi = [] if saltati or fine == inizio else [_chiaro(html[inizio:fine])]
         if not segno:
             inizio = fine
@@ -220,6 +274,7 @@ def _leggi(html: str, massimo: int) -> tuple[str | None, str, bool]:
             inizio = html.find(">", i) + 1 or len(html)
         else:
             nome, inizio = segno[2].lower(), _fine_tag(html, segno.end())
+            tag = segno[1] + nome if tabelle and nome in ("tr", "td", "th", "table") else ""
             if nome in ("rt", "rp", "ruby"):  # la loro chiusura spesso manca
                 saltati = [s for s in saltati if s not in ("rt", "rp")]
             if segno[1]:
@@ -240,6 +295,12 @@ def _leggi(html: str, massimo: int) -> tuple[str | None, str, bool]:
             if pezzo:
                 testi.append(pezzo)
                 scritti += len(pezzo) + 1
+        if tag in ("tr", "/tr", "table", "/table"):   # la fine della riga spesso non e' scritta; una tabella dentro una cella: quella di fuori non e' una riga di dati
+            if celle and tag != "table":
+                _riga_intera(testi, celle)
+            celle = [] if tag == "tr" else None
+        elif tag in ("td", "th") and celle is not None:
+            celle.append(len(testi))
     return oembed, "\n".join(testi), con_script
 
 
@@ -274,21 +335,21 @@ def testo_html(html: str, massimo: int = MAX_CHARS) -> str:
     return _leggi(html, massimo)[1]
 
 
-def _leggi_html(contenuto: bytes, url_pagina: str, cerca_oembed: bool, tipo: str = "") -> tuple[str | None, str, bool]:
+def _leggi_html(contenuto: bytes, url_pagina: str, cerca_oembed: bool, tipo: str = "", massimo: int = MAX_CHARS) -> tuple[str | None, str, bool]:
     """(indirizzo oEmbed dichiarato dalla pagina, testo leggibile, la pagina ha degli script). La pagina si
     legge una volta sola, e fuori dal giro principale."""
-    href, testo, con_script = _leggi(_decodifica(contenuto, tipo), MAX_CHARS)
+    href, testo, con_script = _leggi(_in_ordine(_posta_in_chiaro(_decodifica(contenuto, tipo))), massimo, tabelle=True)
     if not href or not cerca_oembed:
         return None, testo, con_script
     return (href if urlparse(href).netloc else urljoin(url_pagina, href)), testo, con_script
 
 
-async def leggi_pagina(url: str) -> str:
+async def leggi_pagina(url: str, massimo: int = MAX_CHARS) -> str:
     """Come _leggi_pagina, ma ogni problema di rete o di contenuto diventa LetturaLinkError: Jack dice «non riesco a
     leggere il link» invece di far cadere tutta la risposta."""
     try:
         with argini.scaricando():
-            return await _leggi_pagina(str(url or ""))
+            return await _leggi_pagina(str(url or ""), massimo)
     except LetturaLinkError:
         raise
     except httpx.TimeoutException:
@@ -297,7 +358,7 @@ async def leggi_pagina(url: str) -> str:
         raise LetturaLinkError("non riesco ad aprire questo link: sito non raggiungibile o contenuto non leggibile.") from exc
 
 
-async def _leggi_pagina(url: str) -> str:
+async def _leggi_pagina(url: str, massimo: int = MAX_CHARS) -> str:
     """Scarica e restituisce il testo leggibile di una pagina web o di un PDF. Per link a
     piattaforme video che offrono un endpoint oEmbed pubblico (noto in anticipo, come TikTok/
     YouTube/Vimeo, o scoperto dalla pagina stessa per altri siti), usa quello invece di provare
@@ -376,7 +437,7 @@ async def _leggi_pagina(url: str) -> str:
         raise LetturaLinkError(f"non so leggere questo tipo di contenuto ({content_type or 'sconosciuto'}).")
 
     href_oembed, testo, con_script = await asyncio.to_thread(_leggi_html, contenuto, url_corrente, "html" in content_type,
-                                                          content_type)
+                                                          content_type, massimo)
     if href_oembed:
         try:
             await asyncio.to_thread(_host_consentito, href_oembed)
@@ -394,4 +455,4 @@ async def _leggi_pagina(url: str) -> str:
             raise LetturaLinkError("la pagina non contiene testo leggibile: si costruisce con JavaScript, che da qui "
                                    "non posso eseguire.")
         raise LetturaLinkError("la pagina non contiene testo leggibile.")
-    return testo[:MAX_CHARS]
+    return testo[:massimo]

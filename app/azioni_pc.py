@@ -87,13 +87,14 @@ _SI = re.compile(r"(?i)^\W*(?:(?:s[iì]|ok|okay|va bene|certo|esatto|vai|procedi
                  r"continua|avanti|muoviti|sbrigati|riprova|ancora|di nuovo|jack|per favore|grazie|subito|pure|adesso|ora)\W*){1,5}$")
 
 
+_GRAZIE = re.compile(r"(?i)^\W*(?:(?:grazie|jack)\W*){1,5}$")   # da solo non e' un si': a «grazie» rispondeva «Non l'ho fatto: non sono riuscito a farlo partire» (30/12/2026)
 _RIFALLO = re.compile(r"(?i)\b(?:fallo|falla|falli|riprova|rifallo|rifalla|di nuovo|sbrigati|muoviti|procedi|continua|avanti)\b")
 
 
 def da_rifare(messaggio, risposta: str) -> bool:
     """«Sì», «ok», «fallo» valgono per la richiesta di prima? Sempre se dice di farlo; un «ok» da solo soltanto se Jack aveva
     chiuso con una domanda (dopo «Ho chiuso WhatsApp.» un «ok» e' solo un ok)."""
-    if not isinstance(messaggio, str) or not _SI.match(messaggio.replace("’", "'")):
+    if not isinstance(messaggio, str) or not _SI.match(messaggio.replace("’", "'")) or _GRAZIE.match(messaggio):
         return False
     fine = str(risposta or "").strip().rstrip("»”\")*_ ")
     return bool(_RIFALLO.search(messaggio)) or fine.endswith("?") or chiede_permesso(risposta)
@@ -106,7 +107,7 @@ def chiede(messaggio, prima: str = "") -> frozenset:
         return frozenset()
     testo = messaggio.replace("’", "'")[:4000]
     trovate = frozenset(f for f, r in _CHIEDE_RE.items() if r.search(testo)) | ({"regola"} if _LIVELLO_A.match(testo) else set())
-    if not trovate and prima and _SI.match(testo):
+    if not trovate and prima and _SI.match(testo) and not _GRAZIE.match(testo):
         return chiede(prima)
     return trovate or frozenset({"manda"} if messaggi_lingue.vuole_mandare(testo) else ())
 
@@ -506,7 +507,7 @@ def carrello_pieno(testi) -> bool:
 _CHIEDE_PERMESSO = re.compile(
     r"(?i)(?:\bvuoi\s+(?:davvero\s+)?che\b|\bprocedo\b|\bprocediamo\b|\bconfermi\b|\bposso\s+(?:procedere|farlo|continuare|andare|"
     r"chiuder|aprir|mandar|inviar|scriver|usare)|\bdevo\s+(?:procedere|farlo|chiuder|aprir|mandar|inviar)|\bsei\s+sicur|"
-    r"\bti\s+va\s+(?:bene\s+)?(?:se|che)\b|\bva\s+bene\s+(?:se|così)\b|\bl[oaie]\s+(?:chiudo|apro|mando|invio|faccio)\b|"
+    r"\bti\s+va\s+(?:bene\s+)?(?:se|che)\b|\bva\s+bene\s+(?:se|così)\b|\bl[oaie]\s+(?:chiudo|apro|mando|invio|faccio(?!\s+(?:ri)?(?:legger|veder|controllar|saper|ascoltar|sentir|provar|aver|sceglier|firmar|approvar|confermar)\w*))\b|"
     r"\bdimmi\s+(?:tu|se\s+(?:vuoi|posso|devo))\b|\bfammi\s+sapere\s+se\b|\bd'accordo\b)[^?\n]{0,400}[?.]?\s*$")
 _NON_POSSO = re.compile(r"(?i)\bnon\s+(?:posso|riesco|ho\s+(?:modo|potuto|accesso)|sono\s+(?:in\s+grado|riuscit)|l'ho\s+(?:fatt|chius|apert|"
                         r"mandat|inviat)|è\s+possibile|e'\s+possibile|lo\s+(?:faccio|trovo|vedo)|trovo|vedo)\b|\bmi\s+dispiace\b|\bpurtroppo\b")
@@ -563,13 +564,24 @@ def _la_coda(testo: str) -> str:
     return ultima if 260 < len(ultima) < 600 or 160 < len(ultima) <= 260 and ultima.endswith("?") else testo[-260:]
 
 
+# «- No, va bene così```»: l'ultimo pulsante, col blocco chiuso sulla stessa riga. Non e' Jack che chiede il permesso, e la risposta con tutti i film e gli orari giusti tornava indietro (AI vera, 30/12/2026).
+_UN_PULSANTE = re.compile(r"(?:^|\n)[ \t]{0,8}(?:[-*•–]|\d{1,2}[.)])[ \t][^\n]{0,300}```[ \t]{0,8}$")
+
+
 def chiede_permesso(testo) -> bool:
     """Jack finisce chiedendo il permesso di fare una cosa («vuoi che lo chiuda?», «procedo?»)."""
     fine = _a_punti(testo) or _la_coda(testo) if isinstance(testo, str) else ""
+    if _UN_PULSANTE.search(fine.rstrip()):
+        return False
     return bool(_CHIEDE_PERMESSO.search(fine)) and not offre_altro(testo) and not _CHIEDE_QUALE.search(fine) and not _O_L_ALTRO.search(fine)
 
 
 _IL_VERBO = re.compile(r"(?i)\b(?:vuoi\s+(?:davvero\s+)?che|posso|devo|se\s+(?:vuoi\s+che|devo|posso))\s+(?:(?:te|me|ce|ve|glie|l[oaie]|ti|mi|ci|gli|le|io|anche|adesso|ora|subito|già|l['’])\s*)*([^\W\d_]{3,})")
+
+
+def radice(verbo: str) -> str:
+    """«apra» e «apri», «stampi» e «stampami»: la stessa parola."""
+    return re.sub(r"[aeiouàèéìòù]+$", "", verbo.lower())[:4] or verbo.lower()[:4]
 
 
 def chiede_quello(testo, chiesto) -> bool:
@@ -578,7 +590,7 @@ def chiede_quello(testo, chiesto) -> bool:
     if not m:
         return False
     v = _IL_VERBO.search(m[0])
-    return bool(_VAI_AVANTI.search(m[0])) or not v or bool(re.search(rf"(?i)\b{re.escape(v[1][:4])}", str(chiesto or "")[:3000]))
+    return bool(_VAI_AVANTI.search(m[0])) or not v or bool(re.search(rf"(?i)\b{re.escape(radice(v[1]))}", str(chiesto or "")[:3000]))
 
 
 _VERBI_FAMIGLIA = {"chiudi": r"chiud", "apri": r"apr|avvi|lanci", "clicca": r"clicc|prem", "scrivi": r"scriv|digit", "manda": r"mand|invi|scriv|"
@@ -602,6 +614,23 @@ def domanda_vera(testo) -> bool:
     """La risposta finisce con una domanda che serve per andare avanti («Quale Marco?»), non con una richiesta di permesso."""
     t = (testo or "").strip() if isinstance(testo, str) else ""
     return t.rstrip("»”\")*_ ").endswith("?") and not chiede_permesso(t) and not offre_altro(t)
+
+
+# «Dimmi quale dei due devo eliminare.», «scrivimi quale, e la elimino», «per aggiungerla mi servono il giorno e l'ora»: una domanda senza il punto interrogativo. «Dimmi se procedo» e' un permesso, «mi serve un momento» e «mi serve
+# aprire la scheda» sono cose di Jack.
+_CHIEDE_UN_DATO = re.compile(
+    r"(?i)(?:\b(?:dimmi|dammi|scrivimi|indicami|mandami|fammi\s+sapere|specificami|precisami|confermami)\b(?!\s+(?:tu\s+)?se\b)(?:\s+(?:tu|solo|anche|prima|pure|quindi|allora|per\s+favore)\b){0,2}[\s,:]+(?:(?:a|di|da|in|con|per|su)\s+)?"
+    r"(?:qual[ei]?\b|quant[oaie]\b|chi\b|dove\b|quando\b|cosa\b|come\b|che\s+(?:or[ae]|giorn[oi]|data|nom[ei]|cosa)\b|(?:il|lo|la|i|gli|le|un|una|il\s+tuo|la\s+tua|i\s+tuoi|altri|altre)\s+(?!via\b|ok\b|okay\b|permesso\b|conferma\b|attim|moment|second|minut)\w|(?:l|un|all)['’]\s?(?!ok\b|okay\b|autorizzazion|approvazion|attim|istant)\w|nome\b|cognome\b)|"
+    r"\b(?:mi|ci)\s+(?:serv(?:e|ono|irebbe(?:ro)?)|occorr(?:e|ono)|manca(?:no)?)\s+(?:(?:ancora|solo|soltanto|anche|prima|sapere|conoscere|qualche)\s+){0,2}+(?!(?:un(?:a|\s+po['’])?\s+)?(?:attim|moment|second|minut|istant|passagg|pass[oi]\b))(?![\w'’]{2,16}(?:are|ere|ire|arl[aeio]|erl[aeio]|irl[aeio])\b)\w|"
+    r"\bho\s+bisogno\s+(?:di\s+(?:sapere|conoscere)|del(?:la|lo|l['’])?|dei|delle|degli|di\s+un[ao']?)\b|\b(?:tell\s+me|let\s+me\s+know)\s+(?:which|what|when|where|who|how|the)\b|\bi\s+need\s+(?:the|to\s+know|your)\b)[^.!?\n]{0,220}")
+
+
+def chiede_un_dato(testo) -> str:
+    """La frase, nelle ultime due, che chiede all'utente una cosa che sa solo lui; "" se non c'e'."""
+    if not isinstance(testo, str):
+        return ""
+    ultime = [f for f in re.split(r"(?<=[.!?…])\s+|\n+", testo.split("```scelta")[0].strip()[-1200:]) if re.search(r"\w{2}", f)][-2:]
+    return next((" ".join(m[0].split()) for f in reversed(ultime) if (m := _CHIEDE_UN_DATO.search(f))), "")
 
 
 def dice_di_non_poter(testo) -> bool:
@@ -737,6 +766,12 @@ def _valore(n: str) -> int:
     return {"zero": 0, "meta": 50, "massimo": 100, "minimo": 0}.get(n) if not n.isdigit() else int(n)
 
 
+def _su_un_sito(a: str) -> bool:
+    """«Scrivi all'albergo su booking.com: arriviamo alle 22», «… al venditore su Subito: …», «… a info@faro.test: …»: il messaggio si scrive li', e una chat che si chiama cosi' non c'e' (30/12/2026)."""
+    from . import lavoro_pc   # solo qui: si appoggia a tante altre
+    return bool("@" in a or lavoro_pc._INDIRIZZO.search(a) or re.search(rf"(?i)\s(?:su|sul|sulla|dal|tramite|attraverso|via)\s+(?:il\s+|la\s+|lo\s+)?(?:(?:sito|portale|pagina|forum|piattaforma|profilo|annuncio)\b|{lavoro_pc._SITI})", a))
+
+
 def veloce(messaggio, lingua_app: str = "") -> dict | None:
     """Un comando semplice e chiaro («chiudi WhatsApp», «volume al 30», «scrivi a Mamma: arrivo»), da fare subito senza passare
     dal modello; None se c'e' anche solo un dubbio: allora ci pensa il modello come sempre. Un messaggio da mandare si capisce anche
@@ -750,7 +785,7 @@ def veloce(messaggio, lingua_app: str = "") -> dict | None:
             return None
     t = " ".join(messaggio.replace("’", "'").split())
     m = _VELOCE_MESSAGGIO.match(messaggio.replace("’", "'").strip()) if len(messaggio) < 1700 else None
-    if m and not _ALTRO_CANALE.search(messaggio[:m.start("testo")]):
+    if m and not _ALTRO_CANALE.search(messaggio[:m.start("testo")]) and not _su_un_sito(m["a"]):
         a, testo = " ".join(m["a"].split()), m["testo"].strip()
         if testo[:1] in "«“\"" and testo[-1:] in "»”\"" and len(testo) > 2:
             testo = testo[1:-1].strip()

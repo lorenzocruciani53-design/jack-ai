@@ -65,7 +65,36 @@ for testo in (LETTERA, LETTERA + "Latina, 26/12/2026", LETTERA + "Data: 26-12-20
 for a in ({"formato": "excel", "fogli": [{"nome": "x", "righe": [["Nome", "Telefono"], ["Ada Neri", "333 1234567"]]}]}, {"formato": "word"}, {}, {"testo": None}, {"sezioni": 7}, {"testo": ["a"]}):
     ver(X.pulito(st(), dict(a)) == (a, "", ""), f"un foglio o una chiamata storta: niente ({str(a)[:40]})")
 
+# ---- lo stesso recapito scritto in un altro modo: la pagina letta lo ha, e veniva accusato lo stesso (30/12/2026, trovati rileggendo)
+def mai_visti(pagina, risposta):
+    return "|".join(risposta[da:a].strip() for da, a in X._mai_visti(risposta, X._sa({"messages": [{"role": "tool", "content": pagina}]})))
+
+
+for pagina, risposta in (
+        ("Via Roma, n. 12", "in Via Roma, n. 12, a Lecce"), ("Via Roma, n. 12", "in via Roma 12"), ("Via Roma 12", "in via Roma, n. 12"), ("Via Roma, civico 12", "Via Roma 12"), ("VIA ROMA, 12/A", "Via Roma 12/a"), ("Via Roma 12 bis", "via Roma 12bis"), ("Via Roma 10-12", "Via Roma 12"), ("| Via Roma | 12 |", "Via Roma 12"),
+        ("V.le Marche 14", "viale Marche 14"), ("viale Marche 14", "V.le Marche, 14"), ("P.zza Garibaldi n. 3", "piazza Garibaldi 3"), ("Piazza Garibaldi 3", "P.zza Garibaldi 3"), ("C.so Italia 25/A", "corso Italia 25"), ("Loc. Verdolino 7", "Località Verdolino 7"),
+        ("Via G. Verdi, 40", "via Giuseppe Verdi 40"), ("Via G. Verdi, 40", "Via Verdi 40"), ("Via Giuseppe Verdi 40", "Via Verdi, 40"), ("Via S. Rocco 4", "Via San Rocco 4"), ("Via F.lli Cervi 8", "via Fratelli Cervi 8"), ("Via Alcide de Gasperi 12", "Via De Gasperi 12"),
+        ("via XXV Aprile 8", "via 25 Aprile 8"), ("via 25 aprile, 8", "Via XXV Aprile 8"), ("Via Primo Maggio 3", "via 1° maggio 3"), ("Corso Vittorio Emanuele II, 10", "corso Vittorio Emanuele 10"), ("Via Papa Giovanni XXIII 5", "via Papa Giovanni 23, 5"), ("40, via Giuseppe Verdi, 71121 Foggia", "Via Verdi, 40"), ("Giuseppe Verdi Street 40", "Via Giuseppe Verdi 40"),
+        ("tel. 0832/123456", "+39 0832 123456"), ("080.55512 34", "080 555 1234"), ("Tel 080 5551234", "080 5551234/5"), ("info [at] verdolini.it", "info@verdolini.it"), ("info chiocciola verdolini punto it", "info@verdolini.it"), ("mailto:INFO@verdolini.it", "Info@Verdolini.it")):
+    ver(not mai_visti(pagina, risposta), f"e' lo stesso: {pagina!r} e {risposta!r}", mai_visti(pagina, risposta))
+# e quello che non e' un recapito: un prezzo, un orario, una data, una strada detta cosi'
+for risposta in ("Il corso costa 65 € al mese.", "Corso bambini: costa 65 €", "Corso Yoga 60 euro", "Il corso di Pilates è il martedì alle 19.", "Corso Excel 14 gennaio", "Prenoti via mail 3 giorni prima.", "Vai via subito, 5 minuti", "Segui la strada principale per 5 minuti.", "La strada è bianca per 2 km",
+                 "La calle es peatonal y la estación queda a 5 minutos", "Largo circa 120 cm, alto 40", "In Piazza Garibaldi 3 concerti gratuiti", "Piazza Maggiore 31 dicembre", "in via Dante. Telefono 0881", "Via Roma, dalle 9 alle 13", "Via Roma 5 minuti a piedi", "borgo di 300 abitanti",
+                 "aperto 09.00-13.00", "dalle 09.00-13.00 e 15.00-19.00", "13.00 / 15.00", "(20.12.2026 - 10.01.2027)", "20/12/2026 - 10/01/2027", "anno 2026-2027", "12.500.000 visitatori", "59 000 000 di abitanti", "Gli articoli 1571-1614 del codice civile.", "Latitudine 41.1171432, longitudine 16.8718715.", "Il router risponde su 192.168.1.1.", "lun-ven 08.30-12.30 14.30-18.00"):
+    ver(not mai_visti("niente", risposta), f"non e' un recapito: {risposta!r}", mai_visti("niente", risposta))
+for pagina, risposta, inventato in (
+        ("Via Roma 12", "Via Roma 14", "Via Roma 14"), ("Via Roma 12", "via Roma 1, Lecce", "via Roma 1"), ("Via Umberto I 44", "Via Umberto I 4", "Via Umberto I 4"), ("Corso Garibaldi 3", "Via Garibaldi 3", "Via Garibaldi 3"), ("Via Dante 5, Corso Garibaldi 3", "in Via Garibaldi 3.", "Via Garibaldi 3"), ("Via XX Aprile 8", "via 25 Aprile 8", "via 25 Aprile 8"),
+        ("40, via Giuseppe Verdi", "via Giuseppe Verdi 4", "via Giuseppe Verdi 4"), ("alle 18:40 via Verdi chiude", "via Verdi 40", "via Verdi 40"), ("40 posti, via Verdi 3", "via Verdi 40", "via Verdi 40"),
+        ("niente", "Si trova in Via dei Mille 14, a Lecce.", "Via dei Mille 14"), ("niente", "in V.le Marche 14", "V.le Marche 14"), ("niente", "P.zza Garibaldi, n. 3", "P.zza Garibaldi, n. 3"), ("niente", "in via XXV aprile 8", "via XXV aprile 8"), ("niente", "in via roma 12, a Lecce", "via roma 12"), ("niente", "Via G. Verdi 40", "Via G. Verdi 40"),
+        ("niente", "- **Indirizzo:** Via Roma, 12 – 73100 Lecce", "Via Roma, 12 – 73100 Lecce"), ("niente", "12 High Street", "12 High Street"), ("niente", "Hauptstraße 12", "Hauptstraße 12"), ("080 5551234", "080 5551235", "080 5551235"), ("niente", "aperto 09.00-13.00, tel. 080 5551234", "080 5551234"),
+        ("aperto 09.00-13.00", "tel 080.5551234", "080.5551234"), ("niente", "Numero verde 800.123.456", "800.123.456"), ("info@verdolini.it", "museo@verdolini.it", "museo@verdolini.it")):
+    ver(mai_visti(pagina, risposta) == inventato, f"questo invece non l'ha letto: {risposta!r}", mai_visti(pagina, risposta))
+
 # ---- testi enormi
+for pagina, riga in (("via via " * 100_000, "Via Roma 12 e V.le Marche 14"), ("via roma 1 " * 100_000, "Via Roma 12"), ("12 " * 300_000, "tel. 080 5551234"), ("niente", "via Roma 1/1 " * 45), ("niente", "Via " + "A " * 300), ("niente", "09.00-" * 100)):
+    t0 = time.process_time()
+    mai_visti(pagina, riga[:600])
+    ver(time.process_time() - t0 < 1.5, f"una pagina enorme non rallenta: {pagina[:12]!r} {riga[:12]!r}", f"{time.process_time() - t0:.2f} s")
 for storto in ("Tel. " * 9000, "Cordiali saluti\n" * 4000, "Via " + "a " * 20000, "0773 " * 9000, "Cordiali saluti\n" + "x@" * 20000, "Cordiali saluti\nwww." + "a" * 40000, "p iva " * 7000, "Cordiali saluti\n" + "via roma 1 " * 5000, " -" * 30000):
     t0 = time.process_time()
     fai(storto)

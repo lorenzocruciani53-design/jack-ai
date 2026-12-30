@@ -113,8 +113,8 @@ def lingua_certa(testo: str) -> str:
     """La lingua di chi parla, solo se non c'e' dubbio che non sia italiano: en, es, fr, de, pt, «altra» (cirillico, arabo, cinese…).
     "" se e' italiano, se e' mescolato («metti the final countdown») o se non si capisce."""
     testo = (testo or "").lower().replace("’", "'")
-    lettere = [c for c in testo if c.isalpha()]
-    if lettere and sum(ord(c) > 0x24F for c in lettere) > len(lettere) / 2:
+    oltre = sum(map(str.isalpha, "".join(re.findall(r"[^\x00-\u024f]+", testo))))   # prima si contano quelle strane, che di solito non ci sono: su un contratto incollato si perdeva mezzo secondo (30/12/2026)
+    if oltre and oltre > sum(map(str.isalpha, testo)) / 2:
         return "altra"
     parole = [p for p in re.findall(r"[a-zà-öø-ÿ]+(?:'[a-z]+)?", testo) if p != "jack"]
     if len(parole) <= 1:

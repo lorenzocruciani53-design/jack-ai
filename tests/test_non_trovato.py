@@ -88,12 +88,38 @@ for chiesto, r, si in ((SETTE, "Ce l'ha Zanon Elena, fino alle 18:30.", False), 
                        ("what time does it close?", "It is in Main Street.", True)):
     ver(bool(N.non_detto(stato(chiesto, BICI), chiesto, r, "")) is si, f"«{chiesto[:40]}» → «{r[:50]}»: {'manca' if si else 'va bene'}", N.non_detto(stato(chiesto, BICI), chiesto, r, ""))
 
+# ---- riletto il 30/12/2026: aveva detto giusto, e gli si rispondeva «guardala bene»: un altro giorno, o la riga che dice la stessa cosa
+import datetime  # noqa: E402
+from app import cerca_bene  # noqa: E402
+prima_era = cerca_bene.ADESSO.set(datetime.datetime(2026, 12, 30, 10, 0))
+SITO_V = "Browser di Jack, mano 1: «Verdolini» (https://www.verdolini.test/)\nNella pagina si legge:\n"
+VOLI, SALA = "ci sono voli per Parigi domani", "c'è posto sabato per due al ristorante Verdolini"
+for chiesto, righe, r, si in ((VOLI, "Volo Bologna Parigi 3 gennaio 45 €", "Per domani non ci sono voli per Parigi.", False), (VOLI, "Volo Bologna Parigi 3 gennaio 45 €", "Per domani non ci sono voli per Parigi: il primo è il 3 gennaio a 45 €.", False),
+                              (VOLI, "Volo Bologna Parigi 31 dicembre 45 €", "Per domani non ci sono voli per Parigi.", True), (VOLI, "Volo Bologna Parigi 31/12 45 €", "Per domani non ci sono voli per Parigi.", True), (VOLI, "Volo Bologna Parigi 45 €", "Per domani non ci sono voli per Parigi.", True),
+                              ("ci sono voli per Parigi il 3 gennaio", "Volo Bologna Parigi 3 gennaio 45 €", "Il 3 gennaio non ci sono voli per Parigi.", True), (SALA, "Sabato 2 gennaio 20:00 completo\nDomenica 3 gennaio 20:00", "Sabato non c'è posto, domenica alle 20:00 sì.", False)):
+    v = N.era_li(stato(chiesto, SITO_V + righe, azione="browser_leggi"), chiesto, r)
+    ver(bool(v) is si, f"«{r[:60]}», e c'e' «{righe[:40]}»: {'guarda bene' if si else 'ha detto giusto'}", v)
+cerca_bene.ADESSO.reset(prima_era)
+
 t0 = time.time()
 grosso = stato(SETTE, BICI)
 grosso["letti_pc"] = ["12 " * 20000, "riga 7 | Elettrica\n" * 3000, "non " * 9000] * 4
 for r in ("non trovo la bici 7 " * 500, "non " * 4000, "a" * 9000 + "?", "manca di leggere " * 900, "Vuoi che cerchi " * 900 + "?", "1 " * 8000):
     N.era_li(grosso, SETTE, r), N.cerca_ancora(grosso, r, ""), N.non_detto(grosso, SETTE * 20, r, ""), N.mai_aperti(grosso)
 ver(time.time() - t0 < 3, "con testi enormi resta svelto", f"{time.time() - t0:.1f} s")
+
+# «I prezzi non ci sono», e nella pagina c'era «Scopri il corso che fa per te»: l'AI veniva rimandata a guardarla bene (AI vera, 30/12/2026)
+NUOTO = "mia figlia ha 6 anni, trovami un corso di nuoto a Lecce e dimmi quanto costa"
+for riga, torna in (("Scopri il corso che fa per te e torna a sentirti bene!", False), ("Prezzi del corso di nuoto bambini", True), ("Corso di nuoto bambini 6-8 anni: 48 € al mese", True)):
+    s = {"elenco_davanti": ("browser", "p", "1"), "elenchi_pc": {("browser", "p", "1"): {1: ("link", riga, "")}}, "letti_pc": [], "righe_pc": {}, "messages": []}
+    detto = N.era_li(s, NUOTO, "Per il prezzo del corso di nuoto di tua figlia devi chiamare la segreteria: sul sito non ho trovato il prezzo del corso.")
+    ver(torna or not detto, f"{'la riga giusta' if torna else 'uno slogan non e il prezzo'}: {riga}", detto)
+
+# Costi e documenti c'erano tutti; sotto, «dal giorno dopo non puoi più guidare» e «vuoi che cerchi un medico vicino a te?»: tornava indietro (AI vera, 30/12/2026)
+PATENTE = "quanto costa rinnovare la patente e che documenti servono?"
+COSTI = "- **Bollettino**: 10,20 €\n- **Marca da bollo**: 16,00 €\n- **Visita medica**: da 25 a 60 €\n- **Spedizione**: 7,32 €\n\nSe scade non posso garantirti che ti lascino guidare: dal giorno dopo non si può.\n\nVuoi che cerchi un medico vicino a te?"
+s = {"elenco_davanti": ("browser", "p", "1"), "elenchi_pc": {("browser", "p", "1"): {1: ("link", "Medici vicino a te", "")}}, "letti_pc": [], "righe_pc": {}, "messages": [], "chiesto": PATENTE, "user_message": PATENTE, "sul_pc": True}
+ver(not N.cerca_ancora(s, COSTI, ""), "la risposta c'era tutta: l'offerta in fondo resta un'offerta", N.cerca_ancora(s, COSTI, ""))
 
 print(f"\n{sum(esiti)}/{len(esiti)}", "TUTTO OK" if all(esiti) else "QUALCOSA NON VA")
 sys.exit(0 if all(esiti) else 1)

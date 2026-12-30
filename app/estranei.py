@@ -198,10 +198,12 @@ def intera(stato: dict) -> str:
 def chiesto(stato: dict) -> str:
     """Che cosa c'e' da fare adesso: la sua richiesta (in un lavoro lungo la tappa in corso, con le sue parole); se e' un «sì, fallo», anche quello a cui risponde."""
     detto = _richiesta(stato)
-    if not stato.get("richiesta_intera") and _un_seguito(detto):
+    if not stato.get("richiesta_intera") and (_un_seguito(detto) or _gia_finito(stato)):
         prima = stato.get("detti_prima") or []
         ultimi = [testo[-1500:] for _chi, testo in prima[-2:]]
-        if (vera := _richiesta_vera(prima)) and vera[-1500:] not in ultimi:   # «sì», «ok», «vai»: la richiesta sta piu' indietro
+        if _gia_finito(stato):   # «Il file è pronto. Vuoi che lo apra?», «sì»: quello di prima e' fatto, e conta quello che ha offerto Jack (30/12/2026)
+            ultimi = ultimi[-1:]
+        elif (vera := _richiesta_vera(prima)) and vera[-1500:] not in ultimi:   # «sì», «ok», «vai»: la richiesta sta piu' indietro
             ultimi.insert(0, vera[-1500:])
         detto += "\n" + "\n".join(ultimi)
     elif prima := _aspettava(stato):   # «Conti Paolo (interno 11, terzo piano, 70,00 euro)»: ha scelto fra quelli che gli aveva detto Jack, e il lavoro e' quello di prima (26/12/2026)
@@ -213,6 +215,12 @@ def _aspettava(stato: dict) -> str:
     """La richiesta di prima, se questa e' la risposta a una domanda di Jack (dopo_la_domanda.py)."""
     from . import dopo_la_domanda   # solo qui: si appoggia a questo
     return dopo_la_domanda.lavoro(stato)
+
+
+def _gia_finito(stato: dict) -> bool:
+    """Ha detto di sì a un'altra cosa, e quella di prima era finita (dopo_la_domanda.py)."""
+    from . import dopo_la_domanda   # solo qui: si appoggia a questo
+    return dopo_la_domanda.gia_finito(stato)
 
 
 def _un_seguito(detto: str) -> bool:
@@ -240,6 +248,8 @@ def chiesto_da_lui(stato: dict) -> str:
     detto, sue = _richiesta(stato), [testo for chi, testo in stato.get("detti_prima") or [] if chi == "user"]
     if not sue or not _un_seguito(detto):
         return "\n".join(x for x in (detto, _aspettava(stato)) if x)
+    if _gia_finito(stato):
+        return detto
     vera = _richiesta_vera(stato.get("detti_prima") or [])
     return "\n".join(dict.fromkeys([detto, *([vera[-1500:]] if vera else []), sue[-1][-1500:]]))
 
@@ -250,7 +260,7 @@ _ULTIMA_DOMANDA = re.compile(r"[^.!?\n]{3,400}\?")
 def detto_da_lui(stato: dict) -> str:
     """«Chiesto», senza i racconti di Jack: dopo un «sì, procedi», di quello che aveva scritto lui resta la domanda a cui l'utente ha risposto. L'elenco delle classi che aveva messo nella risposta
     tornava come «detto dall'utente e non scritto da nessuna parte» (26/12/2026)."""
-    if stato.get("richiesta_intera") or not _un_seguito(_richiesta(stato)):
+    if stato.get("richiesta_intera") or not (_un_seguito(_richiesta(stato)) or _gia_finito(stato)):
         return chiesto(stato)
     ultimo = next((str(testo) for chi, testo in reversed(stato.get("detti_prima") or []) if chi != "user"), "")
     domande = _ULTIMA_DOMANDA.findall(ultimo[-3000:])

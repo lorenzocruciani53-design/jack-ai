@@ -89,7 +89,7 @@ ver("acqua ogni 4 giorni" in visti(volte)[-1], "tre, ma uno si chiama proprio co
 for detta, cercata in (("kenzia", "kenzia"), ("stella di Natale", "stella di Natale"), ("Kenzia cura inverno", "kenzia"), ("piante-verdolini.test ciclamino", "ciclamino"), ("site:piante-verdolini.test kenzia", "kenzia")):
     s = Vivaio()
     r, volte = jack(s, CHIESTO, APRE, [("pc_browser_apri", {"cosa": detta})], "Ecco.")
-    ver(s.cercate == [cercata] and not s.fuori and "acqua ogni" in visti(volte)[-1] and "e non su internet" in visti(volte)[-1], f"«apri {detta}»: si cerca nel sito che ha detto l'utente", (s.cercate, s.fuori, visti(volte)[-1][:400]))
+    ver(s.cercate == [cercata] and not s.fuori and any("acqua ogni" in t and "e non su internet" in t for t in visti(volte)), f"«apri {detta}»: si cerca nel sito che ha detto l'utente", (s.cercate, s.fuori, visti(volte)[-1][:400]))   # dopo un «Ecco.» che non dice niente la pagina si rilegge
 s = Vivaio()
 r, volte = jack(s, CHIESTO, APRE, *[[("pc_browser_apri", {"cosa": p})] for p in ("kenzia", "ciclamino", "stella di Natale")], "Kenzia 12, ciclamino 4, stella di Natale 7.")
 ver(s.cercate == ["kenzia", "ciclamino", "stella di Natale"] and all(x in "\n".join(visti(volte)) for x in ("ogni 12 giorni", "ogni 4 giorni", "ogni 7 giorni")), "tre piante, tre pagine lette, una domanda all'AI per ognuna", s.cercate)

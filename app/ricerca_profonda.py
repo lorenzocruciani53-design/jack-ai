@@ -10,6 +10,7 @@ l'AI risponda (da_cercare.py).
 from __future__ import annotations
 
 import asyncio
+import math
 import re
 import time
 import unicodedata
@@ -35,9 +36,13 @@ def _semplice(testo: str) -> str:
     return "".join(c for c in unicodedata.normalize("NFD", testo.lower()) if unicodedata.category(c) != "Mn")
 
 
-def _pezzi(testo: str) -> list[str]:
-    """Gruppi di tre righe. Un paragrafo lungo si divide alla fine di una frase: prima se ne leggeva solo l'inizio, e il
-    prezzo scritto in fondo spariva."""
+# Una riga con solo un orario, un prezzo o un trattino e' la risposta a quella prima: non va in un altro gruppo («Sabato», «10:00» di qua, e «18:00» di la': 30/12/2026).
+_SOLO_UN_VALORE = re.compile(r"(?i)(?:(?:dalle|alle|ore|h|da|a|al|€|euro|chiuso|closed|[-–—/|:•])\s{0,3})*(?:\d{1,2}[:.]\d{2}|\d{1,3}(?:\.\d{3})+(?:,\d{2})?|\d{1,5}(?:[.,]\d{1,2})?)?(?:\s{0,3}(?:€|euro|am|pm|h|[-–—/|]|(?:alle|a)\s|\d{1,2}[:.]\d{2}))*")
+_COI_SUOI_VALORI, _CORTO = 9, 160   # righe al massimo; e tre righette («Comune di Lecce», «Viale San Nicola 1», «Telefono») non bastano: il numero e' nella quarta
+
+
+def _righe(testo: str) -> list[str]:
+    """Un paragrafo lungo si divide alla fine di una frase: prima se ne leggeva solo l'inizio, e il prezzo scritto in fondo spariva."""
     righe: list[str] = []
     for riga in testo.split("\n"):
         riga = riga.strip()
@@ -48,28 +53,90 @@ def _pezzi(testo: str) -> list[str]:
             riga = riga[taglio:].strip()
         if riga:
             righe.append(riga)
-    pezzi: list[str] = []
-    gruppo: list[str] = []
-    for riga in righe:
-        if gruppo and (len(gruppo) == 3 or sum(len(x) + 1 for x in gruppo) + len(riga) > _LUNGO):
-            pezzi.append(" ".join(gruppo))
-            gruppo = []
-        gruppo.append(riga)
-    return [*pezzi, " ".join(gruppo)] if gruppo else pezzi
+    return righe
+
+
+def _un_valore(riga: str) -> bool:
+    return len(riga) < 24 and _SOLO_UN_VALORE.fullmatch(riga) is not None
+
+
+def _fin_dove(righe: list[str], da: int) -> int:
+    """Dove finisce il pezzo che comincia alla riga «da»: tre righe, di piu' se sono corte, e gli orari o i prezzi che le seguono da soli."""
+    a, lungo = da, 0
+    while a < len(righe) and (a == da or lungo + len(righe[a]) <= _LUNGO and (a - da < 3 or a - da < _COI_SUOI_VALORI and (lungo + len(righe[a]) <= _CORTO or _un_valore(righe[a])))):
+        lungo += len(righe[a]) + 1
+        a += 1
+    return a
+
+
+def _pezzi(testo: str) -> list[str]:
+    """La pagina a gruppi di tre righe, uno dopo l'altro."""
+    righe, pezzi, da = _righe(testo), [], 0
+    while da < len(righe):
+        a = _fin_dove(righe, da)
+        pezzi.append(" ".join(righe[da:a]))
+        da = a
+    return pezzi
+
+
+# Che dato chiede, e com'e' scritto in una pagina. Le parole sono gia' senza accenti (_semplice).
+_MESE = r"(?:gennaio|febbraio|marzo|aprile|maggio|giugno|luglio|agosto|settembre|ottobre|novembre|dicembre)"
+_I_DATI = tuple((re.compile(chiede), re.compile(scritto)) for chiede, scritto in (
+    (r"\b(?:orari\w*|che ora|ore|apre|aprono|chiude|chiudono|apert\w+|chius\w+|parte|partono|hours?|opens?|closes?|what time)\b", r"\b\d{1,2}[:.]\d{2}\b(?! ?(?:€|euro))|\bore \d"),
+    (r"\b(?:cost\w+|prezz\w+|tariff\w+|quanto|bigliett\w+|euro|price|cost|how much)\b|€", r"€|\beuro\b|\b\d+,\d{2}\b"),
+    (r"\b(?:telefon\w+|numero|chiamare|phone)\b", r"\b(?:\+39 ?)?(?:0\d{1,3}|3\d{2}|800)[ ./-]?\d{3}"),
+    (r"\b(?:quando|che giorno|scad\w+|entro|data|when)\b", rf"\b\d{{1,2}}[°º]? (?:{_MESE[3:-1]})\b|\b\d{{1,2}}[./-]\d{{1,2}}[./-]\d{{2,4}}\b")))
+# Come lo chiede, non che cosa cerca: «mi serve un dentista» non sta meglio in una pagina che dice «Cosa ti serve?».
+_LO_CHIEDE_COSI = frozenset("consigli consiglia consigliami consigliare trovami trova trovare cerca cercami cerco cercare dimmi dammi serve servono vorrei voglio sapere puoi potresti fammi vedere mostrami grazie favore bisogno fare".split())
+
+
+# Dove un pezzo non comincia: «Telefono», «333 0000000», «Sito web» sono la fine della scheda di prima, e il numero passava a quella dopo.
+_FINE_DI_UN_ALTRO = re.compile(r"(?i)(?:tel(?:efono)?|cell(?:ulare)?|fax|whatsapp|e-?mail|pec|sito(?: web)?|prezzo|costo|orari[oi]?|da|a partire da|prenota|chiama|mappa|indicazioni)\W*")
+
+
+def _comincia_qui(riga: str) -> bool:
+    return riga[0] not in ",;:.)/|·" and re.search(r"[^\W\d_]{2}", riga) is not None and not _un_valore(riga) and _FINE_DI_UN_ALTRO.fullmatch(riga) is None
+
+
+def _la_parola(p: str) -> str:
+    """«biglietto» trova «biglietti», «museo» trova «musei», «fine» non trova «finestre»."""
+    return rf"\b{p[:6]}" if len(p) > 6 else rf"\b{p[:-1]}\w{{1,3}}\b" if len(p) > 3 else rf"\b{p}\b"
 
 
 def passi(testo: str, domanda: str, quanti: int = 3) -> list[str]:
-    """I pezzi della pagina che parlano piu' della domanda, nell'ordine in cui compaiono."""
-    parole = {p for p in re.findall(r"\w+", _semplice(domanda)) if len(p) > 2 and p not in _VUOTE}
-    pezzi = _pezzi(testo)
-    voti = []
-    for i, pezzo in enumerate(pezzi):
-        s = _semplice(pezzo)
-        trovate = sum(p[:6] in s for p in parole)  # «biglietto» trova anche «biglietti»
-        if trovate:
-            voti.append((trovate * 2 + bool(re.search(r"\d", s)), -i))
-    scelti = sorted(-i for _, i in sorted(voti, reverse=True)[:quanti])
-    return [pezzi[i] for i in scelti]
+    """I pezzi della pagina che rispondono alla domanda, nell'ordine in cui compaiono. Uno alla volta: contano il dato chiesto, le parole rare («Puglia», in una pagina con le scuole di tutte le regioni, piu' di
+    «vacanze») e quelle che i pezzi gia' presi non hanno. Contando solo le parole, «a che ora chiude la piscina comunale di Borgosanto il sabato?» prendeva tre volte il titolo del sito e lasciava la' la riga del
+    sabato (30/12/2026). Un pezzo puo' cominciare a ogni riga: cosi' un titoletto sta con quello che ha sotto."""
+    domanda, righe = _semplice(domanda), _righe(testo)
+    nomi = [p for p in dict.fromkeys(re.findall(r"[^\W_]+", domanda)) if len(p) > 2 and p not in _VUOTE and p not in _LO_CHIEDE_COSI]
+    parole, dati = [re.compile(_la_parola(p)) for p in nomi], [scritto for chiede, scritto in _I_DATI if chiede.search(domanda)]
+    cosa = {n for n, p in enumerate(nomi) if not any(chiede.search(p) for chiede, _s in _I_DATI)}   # «comune» e «Lecce», non «telefono»
+    piatte = [_semplice(r) for r in righe]
+    qui = [{n for n, p in enumerate(parole) if p.search(s)} for s in piatte]
+    dato, cifre = [any(d.search(s) for d in dati) for s in piatte], [bool(re.search(r"\d", s)) for s in piatte]
+    peso = [min(4.0, math.log2((len(righe) + 1) / q)) if (q := sum(n in x for x in qui)) else 0.0 for n in range(len(nomi))]
+    forza = [sum(peso[n] for n in x & cosa) for x in qui]
+    ne_parla = 2 * len(cosa & set().union(*qui[:6])) >= len(cosa)   # la pagina e' proprio la sua: gli orari ci sono scritti senza ripetere di chi
+    pezzi = []   # (da, a, le parole, quanto vale)
+    for da, riga in enumerate(righe):
+        if da and not _comincia_qui(riga):   # «Da 79 €» da solo non dice di chi e'
+            continue
+        a = _fin_dove(righe, da)
+        ha, ultimo = set().union(*qui[da:a]), max((i for i in range(da, a) if dato[i]), default=-1)
+        # Dove dice di chi si parla: la riga con la parola piu' rara («Puglia») e quella con piu' parole («Comune di Borgosanto»). Sotto al dato, vuol dire che il dato e' di chi sta prima.
+        sua = max(ha & cosa, key=lambda n: peso[n], default=None)
+        nome = None if sua is None else next(i for i in range(da, a) if sua in qui[i])
+        prima = None if nome is None else max(nome, max(range(da, a), key=lambda i: (forza[i], -i)))
+        vale = 0.0 if ultimo < 0 else 3.0 if prima is not None and prima <= ultimo else 2.5 if prima is None and ne_parla else 1.0   # «0832 397097», e poi «Comune di Lecce»: quel numero e' di chi sta prima
+        if ha or vale:
+            pezzi.append((da, a, ha, sum(peso[n] for n in ha) + vale + any(cifre[da:a]) / 2 - 0.2 * (0 if nome is None else nome - da)))   # a parita', quello che comincia dal nome
+    scelti: list[tuple] = []
+    while pezzi and len(scelti) < quanti:
+        prese = set().union(*(p[2] for p in scelti))
+        meglio = max(pezzi, key=lambda p: (p[3] + sum(peso[n] for n in p[2] - prese) / 2, -p[0]))
+        scelti.append(meglio)
+        pezzi = [p for p in pezzi if (p[1] <= meglio[0] or p[0] >= meglio[1]) and piatte[p[0]:p[1]] != piatte[meglio[0]:meglio[1]]]
+    return [" ".join(righe[da:a]) for da, a, *_ in sorted(scelti, key=lambda p: p[0])]
 
 
 _DI_TUTTI = {"comune", "regione", "provincia", "scuola", "liceo", "istituto", "ospedale", "museo", "hotel", "servizi", "sportello", "online"}
@@ -145,8 +212,8 @@ async def approfondisci(domanda: str, consentiti: list[str] | None = None) -> st
             visti.add(r["url"])
             risultati.append(r)
     scelti = _scegli(risultati, domanda, consentiti)
-    if not scelti:
-        return "(nessun risultato: riprova con parole diverse, anche in inglese)"
+    if not scelti:   # due ricerche, tre giri l'una, e nemmeno una pagina: sono i motori (30/12/2026)
+        return "(nessun risultato: riprova con parole diverse, anche in inglese)" if risultati else search.NON_RISPONDONO
     return _scrivi(scelti, await asyncio.gather(*(_leggi(r, domanda, ATTESA) for r in scelti)))
 
 
@@ -189,6 +256,33 @@ async def subito(domanda: str, consentiti: list[str] | None = None, recente: boo
         _GIA_CERCATE.pop(vecchia, None)
     _GIA_CERCATE[chiave] = (ora, testo)
     return testo
+
+
+async def _pezzi_col_dato(r: dict, domanda: str, cerca) -> list[str]:
+    try:
+        testo = await asyncio.wait_for(webpage.leggi_pagina(r["url"]), SUBITO_PAGINE)
+    except Exception:  # noqa: BLE001 - pagina lenta, chiusa o illeggibile
+        return []
+    parole = {p[:6] for p in re.findall(r"\w+", _semplice(domanda)) if len(p) > 2 and p not in _VUOTE}
+    return sorted((cerca.intorno(p) for p in _pezzi(testo) if cerca.lo_dice(p)), key=lambda p: -sum(w in _semplice(p) for w in parole))[:2]
+
+
+async def col_dato(domanda: str, cerca, consentiti: list[str] | None = None, piu_corta: str = "") -> str:
+    """Una ricerca per un dato solo: il prezzo di quel concerto, il telefono di quella farmacia (cerco_ancora.py, 28/12/2026). Quasi sempre sta gia' nell'anteprima, e in due secondi e' finita senza
+    scaricare niente; se no si aprono tre pagine e restano i pezzi che ce l'hanno. cerca.lo_dice(testo): il dato c'e'; cerca.intorno(testo): il pezzo che lo dice.
+    piu_corta: le stesse parole senza la data e il luogo. "" = non si trova."""
+    scelti = []
+    for parole in dict.fromkeys(p for p in (domanda, piu_corta) if p):
+        try:
+            risultati = await asyncio.wait_for(asyncio.to_thread(search.risultati_subito, parole, 10), SUBITO_MOTORI)
+        except Exception:  # noqa: BLE001 - motori lenti o giu'
+            continue
+        if scelti := _scegli(risultati, parole, consentiti):
+            break
+    if gia := [r for r in scelti if cerca.lo_dice(f"{r['titolo']}: {r['testo']}")]:
+        return "\n".join(f"- {r['titolo'][:120]}: {cerca.intorno(r['testo'])} ({r['url']})" for r in gia[:3])
+    lette = await asyncio.gather(*(_pezzi_col_dato(r, domanda, cerca) for r in scelti[:3]))
+    return "\n".join(f"- {r['titolo'][:120]}: {' … '.join(pezzi)} ({r['url']})" for r, pezzi in zip(scelti, lette) if pezzi)
 
 
 def _scrivi(scelti: list[dict], lette: list[str], avviso: str = "") -> str:

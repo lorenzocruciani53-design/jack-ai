@@ -146,6 +146,14 @@ ok("il prezzo dimenticato torna", v == "```testo\nVendo macchina da cucire a ped
 ok("se c'è non si ripete", non_detto.col_prezzo("vendo bici, 90 euro", "```testo\nBici, 90 €.\n```") == "```testo\nBici, 90 €.\n```")
 ok("devo disdire coi suoi dati", campi.campo("devo disdire l'agriturismo Le Querce, avevo prenotato dal 9 al 12 marzo per 2 persone a nome Verdi, ho dato 80 euro di caparra") == (campi.TESTO, 2))
 
+PREV = "- Montaggio: 4 × 170 € = 680 €\n**Totale: 770 €**\n**IVA 22%: 169,40 €**"
+v = non_detto.senza_numeri_nuovi("preventivo, montaggio 4 condizionatori a 170 euro, piu 90 di uscita, iva da aggiungere, fai il totale", PREV)
+ok("totale e IVA restano nel preventivo", "Totale: 770" in v and "IVA 22%" in v)
+t = "Salvo adeguamenti (es. il carburante), ai sensi dell'art. 41 del codice. Resta il resto della frase."
+ok("un'abbreviazione non chiude la frase", len(non_detto._frasi(t)) == 2)
+RC = "devo disdire l'assicurazione della macchina, scade il 9 marzo, scrivi la lettera di disdetta sennò si rinnova da sola. RC auto, polizza 123"
+ok("la RC auto non si disdice, e si dice", lettere.con_regole(RC) and "non si rinnova da sola" in lettere.quale(RC).dillo)
+
 inizio = time.perf_counter()
 for brutto in ("mail " * 5000, "«" * 5000, "a. " * 3000, "- 1 (" * 3000, "1.111" * 3000, "un messaggio per " * 1000):
     da_scrivere.vuole_un_testo(campi._piatto(brutto))

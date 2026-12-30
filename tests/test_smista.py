@@ -98,6 +98,20 @@ for ricerca, chiesto, giusto in (
         ("Gaspare Verdolini", "cercami su internet informazioni su mio cognato Gaspare Verdolini", None)):
     giusto = ricerca if giusto is None else giusto
     chk(f"al motore: «{chiesto[:60]}»", M(ricerca, chiesto) == giusto, M(ricerca, chiesto))
+# Un paese che non sta in nessun elenco era preso per una persona, e di 136 ne sparivano 91: qui il posto resta, con la virgola e senza (30/12/2026).
+PAESI = """Nardò|Galatina|Mesagne|Vieste|Casarano|Monopoli|Ostuni|Manduria|Gallipoli|Tricase|Maglie|Copertino|Martina Franca|Locorotondo|Alberobello|Polignano a Mare|Santa Maria di Leuca|Francavilla Fontana|San Vito dei Normanni|Cisternino|Fasano|Putignano|Altamura|Bitonto|
+Cefalù|Orvieto|Sperlonga|Comacchio|Bressanone|Chioggia|Pitigliano|Cortona|Tropea|Maratea|Bosa|Alassio|Bardonecchia|Termoli""".replace("\n", "").split("|")
+for forma in ("mia suocera ha perso la carta d'identità, come si rifà a {}?", "sto in campeggio a {}, che si fa la sera?", "voglio cambiare medico di base a {} come faccio", "Mi consigli un pediatra? Abitiamo a {}"):
+    persi = [(p, esce) for p in PAESI for frase in [forma.format(p)] for esce in [M(frase, frase)] if not set(smista._senza_accenti(p).split()) - {"a", "di", "dei"} <= set(smista._senza_accenti(esce).split())]
+    chk(f"i paesi restano: «{forma}»", not persi, persi[:5])
+# ... e chi non e' un paese no: a quella persona ha venduto o dato qualcosa, o ci vive insieme.
+for frase, no in (("ho venduto la macchina a Verdolini, come faccio il passaggio di proprietà?", "verdolini"), ("ho prestato 500 euro a Verdolini, come li riprendo?", "verdolini"), ("vivo con Fulvio Verdolini, come si divide l'affitto?", "verdolini fulvio"),
+                  ("lavoro al ristorante Mezzaluna e non mi pagano, che faccio?", "mezzaluna")):
+    chk(f"non e' un paese: «{frase}»", not set(no.split()) & set(smista._senza_accenti(M(frase, frase)).split()), M(frase, frase))
+# Il titolo di un film, di un libro o di un gioco e' quello che cerca; il nome di chi conosce no.
+for frase, resta in (("mi piace il film Dune, dove lo danno a Bologna?", "dune bologna"), ("ho letto Il Gattopardo, chi l'ha scritto?", "gattopardo"), ("ho visto Oppenheimer, chi è il regista?", "oppenheimer"), ("ho visto Verdolini ieri, dove si mangia a Lecce?", "lecce"),
+                     ("mi hanno consigliato il ristorante Mezzaluna di Lecce, a che ora apre?", "mezzaluna lecce"), ("voglio fare il giro del Gargano in bici, quanti chilometri sono?", "gargano bici")):
+    chk(f"quello che cerca resta: «{frase}»", set(resta.split()) <= set(smista._UNA_PAROLA.findall(smista._senza_accenti(M(frase, frase)))) and "verdolini" not in M(frase, frase).lower(), M(frase, frase))
 chk("anche un nome detto qualche messaggio prima", M("sospensione lavoro senza lettera Verdolini", "e può farlo senza una lettera scritta?", PRIMA) == "sospensione lavoro senza lettera")
 chk("un messaggio strano non rompe niente", [M(*s) for s in ((None, None), (5, "ciao"), ("x", ["a"]), ("io sto bene", "io sto bene"))] == ["", "ciao", "x", ""])
 da = time.perf_counter()
@@ -255,6 +269,15 @@ asyncio.run(ai_router.chat_completion([], "e poi che succede?", username="", voc
 asyncio.run(ai_router.chat_completion([_u("Leggi ![referto.pdf](/media/x/referto.pdf)"), _j("È una visita.")], "e poi che succede?", username="", vocale=True))
 asyncio.run(ai_router.chat_completion([_u("che dice la posta?"), {**_j("Il pacco arriva martedì."), "riservato": True}], "e poi che succede?", username="", vocale=True))
 chk("a voce: PIN, allegati e posta solo a chi non addestra", detti == [False, True, True, True], detti)
+# «Quando suona Ultimo a Roma?» si cerca, anche con le note dell'app in mezzo; «come suona questa mail?» no, e le parole della mail non escono (30/12/2026).
+NOTA_APP = ("QUADERNO DI LAVORO (nota automatica dell'app: tienilo a mente, non citarlo all'utente).\nObiettivo: quando suona Ultimo a Roma e quanto costano i biglietti?\n✗ ricerca_web(query=Ultimo concerto Roma 2026 data bigliett…) → Errore: la ricerca sul web adesso non funziona. "
+            "Se ti serve ancora, riprova tu: io ho gia' provato due volte, mi fermo e aspetto.")
+MAIL_SUA = "Ciao Fulvio, ti scrivo perche' soffro di depressione da mesi e prendo un farmaco che mi fa dormire male; ho paura di perdere il lavoro e vorrei chiederti di aiutarmi a parlarne con il capo, grazie di cuore."
+for atteso, ricerca, chiesto, storia in (
+        (False, "Ultimo Roma concerto 2026 data prezzo biglietti", "quando suona Ultimo a Roma e quanto costano i biglietti?", [NOTA_APP]), (False, "Ultimo Roma concerto 2026 data prezzo biglietti", "quando suona Ultimo a Roma e quanto costano i biglietti?", []),
+        (True, "mail depressione farmaco lavoro capo", "come suona questa mail?", [MAIL_SUA]), (True, "mail depressione farmaco lavoro capo", "correggila", [MAIL_SUA, NOTA_APP]), (True, "mail depressione farmaco lavoro capo", "suona bene?", [MAIL_SUA]),
+        (False, "Verdolini orari concerto Lecce", "a che ora suona il gruppo Verdolini stasera a Lecce?", [NOTA_APP])):
+    chk(f"parole prese dal suo testo: {'si' if atteso else 'no'}, «{chiesto}»", bool(smista.dal_suo_testo(ricerca, chiesto, [_u(x) for x in storia])) == atteso)
 smista.ACCESO = False
 chiedi(TOPI)
 chk("spento: niente AI", not viste, viste)

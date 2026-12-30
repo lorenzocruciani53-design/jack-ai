@@ -56,11 +56,18 @@ class Sbagliato(NamedTuple):
 
 
 def numero(t: str) -> float:
-    """«1.250,50» -> 1250.5; «0.125» e «3.5» restano decimali, «1.250» in italiano e' milleduecentocinquanta."""
+    """«1.250,50» -> 1250.5; «0.125» e «3.5» restano decimali, «1.250» in italiano e' milleduecentocinquanta. All'inglese «12,500,000» e «1,299.00»: ValueError, e la chat intera cadeva (30/12/2026)."""
     t = re.sub(r"[\u202f\u00a0 ]", "", t.replace("−", "-").replace("–", "-"))
-    if "," in t:
-        return float(t.replace(".", "").replace(",", "."))
-    return float(t.replace(".", "")) if re.fullmatch(r"-?[1-9]\d{0,2}(?:\.\d{3})+", t) else float(t)
+    if re.fullmatch(r"-?\d{1,3}(?:(?:,\d{3}){2,}(?:\.\d+)?|,\d{3}\.\d+)", t):
+        return float(t.replace(",", ""))
+    try:
+        if "," in t:
+            return float(t.replace(".", "").replace(",", "."))
+        return float(t.replace(".", "")) if re.fullmatch(r"-?[1-9]\d{0,2}(?:\.\d{3})+", t) else float(t)
+    except ValueError:
+        if re.fullmatch(r"-?\d[\d.,]*", t):   # «20.12.2026», «1.2.3»: non e' una cifra di niente, e non deve fermare la risposta
+            return float(re.sub(r"[.,]", "", t))
+        raise
 
 
 def _valuta(nodo) -> float:

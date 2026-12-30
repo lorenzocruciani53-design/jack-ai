@@ -16,7 +16,7 @@ sys.stdout.reconfigure(encoding="utf-8")
 import ddgs  # noqa: E402
 
 cercate = []
-ddgs.DDGS = lambda *a, **k: SimpleNamespace(text=lambda q, *b, **c: cercate.append(q) or [{"title": "Vera", "href": "https://vera.it/", "body": "dal web vero"}])
+ddgs.DDGS = lambda *a, **k: SimpleNamespace(text=lambda q, *b, **c: cercate.append(q) or [{"title": f"Vera: {q}", "href": "https://vera.it/", "body": "dal web vero"}])
 
 import banco  # noqa: E402
 import grande  # noqa: E402
@@ -138,9 +138,10 @@ jack = mondo.entra(vere=False, web_vero=True)
 from app import search  # noqa: E402
 
 mondo.ADESSO.set(Mondo(vero=True))
-chk("senza pagine finte cerca fuori", "dal web vero" in search.web_search("quanti giorni di ferie") and cercate == ["quanti giorni di ferie"], cercate)
+chk("senza pagine finte cerca fuori", "dal web vero" in search.web_search("quanti giorni di ferie") and set(cercate) == {"quanti giorni di ferie"}, cercate)   # i motori sono piu' d'uno, tutti insieme
+prima = len(cercate)
 mondo.ADESSO.set(Mondo((Pagina("https://p.it/a", "Piscina", "orari della piscina", "<p>ciao</p>"),)))
-chk("con le pagine finte no", "p.it" in search.web_search("orari piscina") and len(cercate) == 1, cercate)
+chk("con le pagine finte no", "p.it" in search.web_search("orari piscina") and len(cercate) == prima, cercate)
 chk("la rete e' aperta solo qui", socket.getaddrinfo is veri)
 chk("l'esame conosce chi rilegge", jack.rilettura.rilegge.__name__ == "rilegge")
 q = jack.quote_ai

@@ -11,6 +11,10 @@ from . import fatto_lingue, quale_fatto, voce
 LINGUE = ("en", "de", "fr", "es", "pt")
 # {} = il valore, nello stesso ordine in tutte le lingue. Le virgolette le mette la lingua: «…» “…” „…“.
 FRASI = (
+    ("Gli altri che ho trovato:",
+     "The others I found:", "Die anderen, die ich gefunden habe:",
+     "Les autres que j'ai trouvés :", "Los otros que he encontrado:",
+     "Os outros que encontrei:"),
     ("Attenzione: queste schede non le ho registrate: {}.",
      "Note: I didn't register these entries: {}.", "Achtung: Diese Einträge habe ich nicht gespeichert: {}.",
      "Attention : je n'ai pas enregistré ces fiches : {}.", "Atención: estas fichas no las he registrado: {}.",
@@ -47,13 +51,71 @@ FRASI = (
      "Where there's a dash, the energy class wasn't on the pages I read, so I'd rather not guess it.", "Wo ein Strich steht, war die Energieeffizienzklasse auf den gelesenen Seiten nicht angegeben, deshalb rate ich sie nicht.",
      "Là où il y a un tiret, la classe énergétique n'était pas indiquée sur les pages que j'ai lues, je préfère donc ne pas l'inventer.", "Donde hay un guion, la clase energética no aparecía en las páginas que he leído, así que prefiero no inventarla.",
      "Onde está o traço, a classe energética não estava nas páginas que li, por isso prefiro não a inventar."),
+    ("Nella pagina «{}» c'è scritto:",
+     "The “{}” page says:", "Auf der Seite „{}“ steht:", "Sur la page « {} », il est écrit :", "En la página «{}» pone:", "Na página «{}» está escrito:"),
+    ("Questo vale per {}.",   # in_che_citta.con_la_sede: di quale sede e' il prezzo (30/12/2026)
+     "This applies to {}.", "Das gilt für {}.", "Cela vaut pour {}.", "Esto vale para {}.", "Isto vale para {}."),
+    ("Questo vale per {}. Per le altre:",
+     "This applies to {}. For the others:", "Das gilt für {}. Für die anderen:", "Cela vaut pour {}. Pour les autres :", "Esto vale para {}. Para las demás:", "Isto vale para {}. Para as outras:"),
+    ("Per le altre:",
+     "For the others:", "Für die anderen:", "Pour les autres :", "Para las demás:", "Para as outras:"),
+    ("Questo vale per {}. Se te ne serve un'altra, dimmi quale:",
+     "This applies to {}. If you need another one, tell me which:", "Das gilt für {}. Wenn du eine andere brauchst, sag mir welche:", "Cela vaut pour {}. S'il t'en faut une autre, dis-moi laquelle :", "Esto vale para {}. Si necesitas otra, dime cuál:",
+     "Isto vale para {}. Se precisares de outra, diz-me qual:"),
+    ("Ho guardato nella pagina «{}», ma quello che cerchi lì non c'è scritto.",   # pagina_del_dato._li_non_c_e (30/12/2026)
+     "I looked at the “{}” page, but what you're looking for isn't written there.", "Ich habe auf der Seite „{}“ nachgesehen, aber was du suchst, steht dort nicht.", "J'ai regardé la page « {} », mais ce que tu cherches n'y est pas écrit.",
+     "He mirado en la página «{}», pero lo que buscas no está escrito allí.", "Vi a página «{}», mas o que procuras não está lá escrito."),
+    ("Ho aperto {}, ma mi sono dovuto fermare prima di trovare quello che cercavi. Chiedimelo di nuovo tra poco.",   # ricevute._fin_qui (30/12/2026)
+     "I opened {}, but I had to stop before finding what you were looking for. Ask me again in a little while.", "Ich habe {} geöffnet, musste aber aufhören, bevor ich gefunden habe, was du suchst. Frag mich in Kürze noch einmal.",
+     "J'ai ouvert {}, mais j'ai dû m'arrêter avant de trouver ce que tu cherchais. Redemande-le-moi dans un moment.", "He abierto {}, pero he tenido que parar antes de encontrar lo que buscabas. Pídemelo otra vez dentro de un rato.",
+     "Abri {}, mas tive de parar antes de encontrar o que procuravas. Pede-me outra vez daqui a pouco."),
+    ("Ho aperto {}, ma mi sono dovuto fermare lì: non ho ancora mandato né cambiato niente. Chiedimelo di nuovo tra poco.",
+     "I opened {}, but I had to stop there: I haven't sent or changed anything yet. Ask me again in a little while.", "Ich habe {} geöffnet, musste dort aber aufhören: Ich habe noch nichts abgeschickt oder geändert. Frag mich in Kürze noch einmal.",
+     "J'ai ouvert {}, mais j'ai dû m'arrêter là : je n'ai encore rien envoyé ni changé. Redemande-le-moi dans un moment.", "He abierto {}, pero he tenido que parar ahí: todavía no he enviado ni cambiado nada. Pídemelo otra vez dentro de un rato.",
+     "Abri {}, mas tive de parar aí: ainda não enviei nem mudei nada. Pede-me outra vez daqui a pouco."),
+    ("Il sito {} non mi lascia entrare, e quello che cercavi non l'ho trovato.",
+     "The website {} won't let me in, and I didn't find what you were looking for.", "Die Website {} lässt mich nicht hinein, und was du suchst, habe ich nicht gefunden.", "Le site {} ne me laisse pas entrer, et je n'ai pas trouvé ce que tu cherchais.",
+     "El sitio {} no me deja entrar, y no he encontrado lo que buscabas.", "O site {} não me deixa entrar, e não encontrei o que procuravas."),
+    ("Mi sono dovuto fermare prima di finire: se non basta, chiedimelo di nuovo tra poco.",
+     "I had to stop before finishing: if that isn't enough, ask me again in a little while.", "Ich musste aufhören, bevor ich fertig war: Wenn das nicht reicht, frag mich in Kürze noch einmal.", "J'ai dû m'arrêter avant d'avoir fini : si ça ne suffit pas, redemande-le-moi dans un moment.",
+     "He tenido que parar antes de terminar: si no basta, pídemelo otra vez dentro de un rato.", "Tive de parar antes de acabar: se não chegar, pede-me outra vez daqui a pouco."),
+    ("Cambia da una sede all'altra: quale ti interessa?",
+     "It depends on the location: which one do you need?", "Das hängt vom Standort ab: Welcher interessiert dich?", "Cela dépend de l'établissement : lequel t'intéresse ?", "Cambia según la sede: ¿cuál te interesa?", "Muda de uma sede para outra: qual te interessa?"),
+    ("Attenzione: questo l'ho letto nella pagina di «{}», e non in quella di «{}».",
+     "Note: I read this on the page for “{}”, not on the one for “{}”.", "Achtung: Das habe ich auf der Seite von „{}“ gelesen, nicht auf der von „{}“.", "Attention : j'ai lu cela sur la page de « {} », et pas sur celle de « {} ».",
+     "Atención: esto lo he leído en la página de «{}», y no en la de «{}».", "Atenção: li isto na página de «{}», e não na de «{}»."),
+    ("Attenzione: quando arriva non l'ho letto da nessuna parte. Controllalo prima di ordinare.",
+     "Note: I didn't find the delivery date written anywhere. Check it before you order.", "Achtung: Wann es ankommt, habe ich nirgends gelesen. Prüf es, bevor du bestellst.",
+     "Attention : je n'ai lu nulle part la date de livraison. Vérifie-la avant de commander.", "Atención: no he leído en ningún sitio cuándo llega. Compruébalo antes de pedirlo.",
+     "Atenção: não li em lado nenhum quando chega. Verifica antes de encomendar."),
+    ("Attenzione: questi recapiti non li ho letti in nessuna pagina: {}. Controllali prima di usarli.",
+     "Please note: I didn't read these contact details on any page: {}. Check them before you use them.", "Achtung: Diese Kontaktdaten habe ich auf keiner Seite gelesen: {}. Prüfe sie, bevor du sie benutzt.",
+     "Attention : je n'ai lu ces coordonnées sur aucune page : {}. Vérifie-les avant de t'en servir.", "Atención: estos datos de contacto no los he leído en ninguna página: {}. Compruébalos antes de usarlos.",
+     "Atenção: estes contactos não os li em nenhuma página: {}. Verifica-os antes de os usar."),
+    ("Attenzione: questi prezzi non li ho letti in nessuna pagina: {}. Controllali prima di fidarti.",
+     "Note: I didn't read these prices on any page: {}. Check them before relying on them.", "Achtung: Diese Preise habe ich auf keiner Seite gelesen: {}. Prüf sie, bevor du dich darauf verlässt.",
+     "Attention : je n'ai lu ces prix sur aucune page : {}. Vérifie-les avant de t'y fier.", "Atención: estos precios no los he leído en ninguna página: {}. Compruébalos antes de fiarte.",
+     "Atenção: não li estes preços em nenhuma página: {}. Verifica-os antes de confiar neles."),
+    ("Gli altri ci sono solo di pomeriggio.",
+     "The others are only on in the afternoon.", "Die anderen laufen nur am Nachmittag.", "Les autres ne passent que l'après-midi.", "Los demás solo están por la tarde.", "Os outros só passam à tarde."),
+    ("Attenzione: il {} è già passato. Una data più avanti non l'ho trovata.",
+     "Note: {} has already passed. I didn't find a later date.", "Achtung: {} ist schon vorbei. Ein späteres Datum habe ich nicht gefunden.", "Attention : {} est déjà passé. Je n'ai pas trouvé de date plus tard.",
+     "Atención: {} ya ha pasado. No he encontrado una fecha posterior.", "Atenção: {} já passou. Não encontrei uma data mais adiante."),
+    ("Attenzione: il {} è già passato.",
+     "Note: {} has already passed.", "Achtung: {} ist schon vorbei.", "Attention : {} est déjà passé.", "Atención: {} ya ha pasado.", "Atenção: {} já passou."),
     ("«{}» non mi ha fatto entrare, quindi ho guardato su «{}».",
      "“{}” didn't let me in, so I looked on “{}”.", "„{}“ hat mich nicht hineingelassen, deshalb habe ich auf „{}“ nachgesehen.", "« {} » ne m'a pas laissé entrer, j'ai donc regardé sur « {} ».",
      "«{}» no me ha dejado entrar, así que he mirado en «{}».", "«{}» não me deixou entrar, por isso procurei em «{}»."),
+    ("Attenzione: il sito non dice in che lingua sono queste proiezioni. Prima di andare chiedilo al cinema.",
+     "Note: the website doesn't say which language these screenings are in. Ask the cinema before you go.", "Achtung: Auf der Website steht nicht, in welcher Sprache diese Vorstellungen laufen. Frag vorher im Kino nach.",
+     "Attention : le site ne dit pas dans quelle langue sont ces séances. Demande au cinéma avant d'y aller.", "Atención: la web no dice en qué idioma son estas sesiones. Pregunta en el cine antes de ir.",
+     "Atenção: o site não diz em que língua são estas sessões. Pergunta no cinema antes de ires."),
     ("Alcuni orari non li ho trovati scritti nelle pagine che ho letto, quindi non te li do a caso.",
      "Some of the times weren't written on the pages I read, so I'd rather not guess them.", "Einige Uhrzeiten standen nicht auf den Seiten, die ich gelesen habe, deshalb rate ich sie nicht.",
      "Certains horaires n'étaient pas indiqués sur les pages que j'ai lues, je préfère donc ne pas les inventer.", "Algunos horarios no aparecían en las páginas que he leído, así que prefiero no inventarlos.",
      "Alguns horários não estavam escritos nas páginas que li, por isso prefiro não os inventar."),
+    ("Gli orari che ho letto sono questi: {}.",
+     "These are the times I read: {}.", "Diese Zeiten habe ich gelesen: {}.", "Voici les horaires que j'ai lus : {}.", "Estos son los horarios que he leído: {}.", "Estes são os horários que li: {}."),
     ("Gli orari non li ho trovati scritti nelle pagine che ho letto, quindi non te li do a caso.",
      "The times weren't written on the pages I read, so I'd rather not guess them.", "Die Uhrzeiten standen nicht auf den Seiten, die ich gelesen habe, deshalb rate ich sie nicht.",
      "Les horaires n'étaient pas indiqués sur les pages que j'ai lues, je préfère donc ne pas les inventer.", "Los horarios no aparecían en las páginas que he leído, así que prefiero no inventarlos.",
@@ -325,15 +387,71 @@ def tradotta(nota: str, lingua: str) -> str:
     return ""
 
 
+# Un listino, degli orari, dei nomi di posti: di parole di tutti i giorni (fatto_lingue.py) non ne hanno, e «- **Hotel Verdolini**: 95 € a notte» sembrava inglese: la nota sotto arrivava in inglese a chi scrive in italiano (30/12/2026).
+_DI_LISTINO = {
+    "it": "prezzo prezzi orario orari stasera stamattina stanotte lunedì martedì mercoledì giovedì venerdì sabato domenica notte notti colazione inclusa incluso inclusi intero ridotto ingresso biglietto biglietti binario partenza arrivo ritorno andata camera doppia "
+          "singola taglio piega colore aperto aperta aperti chiuso chiusa chiusi chiude apre costa costano spendi totale mensile annuale trimestrale settimanale gratis gratuito gratuita bambini spettacolo spettacoli sala fila posti posto treno treni ultimo ultima primo "
+          "prima prossimo prossima utile fermata linea gennaio febbraio marzo aprile maggio giugno luglio agosto settembre ottobre novembre dicembre telefono via piazza corso viale spedizione consegna pioggia sereno vento umidità massima minima parcheggio abbonamento "
+          "scadenza rata importo litri pranzo cena coperto visita lezioni uomo donna stelle meteo risultato classifica farmacia ristorante negozio volo voli circa minuti letto locali interno esterno comune mette carta pasta parla dice",
+    "en": "price prices opening hours showtimes showtime ticket tickets train trains flight flights times cheap closes opens closed costs cost night breakfast included haircut weather rain monday tuesday wednesday thursday friday saturday sunday january february march "
+          "april june july august september october november december students shipping leaves arrives leave arrive parking room row seats dinner lunch starts ends pharmacy museum shop store monthly yearly weekly until found find next match showing available page says",
+    "de": "preis preise öffnungszeiten eintritt ermäßigt zug züge nächste nächster letzte letzter fährt montag dienstag mittwoch donnerstag freitag samstag sonntag januar februar märz mai juni juli august september oktober november dezember geschlossen geöffnet öffnet "
+          "schließt kostet kosten pro nacht stunde frühstück inklusive haarschnitt waschen wetter regen läuft spiel lager apotheke insgesamt kostenlos kostenloser versand monatlich jährlich parken zimmer kino gefunden finden finde suche bis einlass gratis museum",
+    "fr": "prix horaires horaire ouvre ferme ouvert ouverte fermé fermée entrée train trains prochain dernier dernière part arrive lundi mardi mercredi jeudi vendredi samedi dimanche janvier février mars avril mai juin juillet août septembre octobre novembre décembre nuit "
+          "déjeuner compris coûte coûtent combien météo pluie passe passent match séance séances livraison gratuite gratuit mensuel annuel chambre musée pharmacie magasin trouvé hôtel hôtels étudiants jusqu'à dès aujourd'hui",
+    "es": "precio precios horario horarios abre cierra abierto abierta cerrado entrada próximo próxima última último sale llega lunes martes miércoles jueves viernes sábado domingo enero febrero marzo abril mayo junio julio agosto septiembre octubre noviembre diciembre noche "
+          "desayuno incluido cuesta cuestan cuánto corte tiempo lluvia partido sesión sesiones envío gratis mensual anual habitación museo farmacia tienda encontrado hoteles estudiantes hasta trenes tren hay pasa cena visita",
+    "pt": "preço preços horário horários abre fecha aberto aberta fechado fechada entrada próximo próxima última último sai chega segunda segundas terça quarta quinta sexta sábado domingo janeiro fevereiro março abril maio junho julho agosto setembro outubro novembro dezembro "
+          "noite custa custam quanto corte tempo chuva jogo sessão sessões envio grátis mensal anual quarto museu farmácia loja encontrei hotéis estudantes até comboio comboios trem passa estacionamento autocarro máquina vento",
+}
+_DI_LISTINO = {lingua: frozenset(p.split()) for lingua, p in _DI_LISTINO.items()}
+# «iPhone 17 Pro», «Jumanji Open World», «The Space»: parole straniere che stanno nei nomi. Da sole non dicono in che lingua uno scrive.
+_NEI_NOMI = frozenset("open pro one play all new world up the star first last day night time times big la le les los el las max plus air free go get now see run home house live on off in of and me you us it is be a i o e y do no so to for by my we he she they how what who san santa mai mars "
+                      "ton stelle total match train trains car room store shop street park tickets ticket show movie das der die une des sur".split())
+_SCRITTO_DA_NOI = re.compile(r"(?i)\b[^\W\d_]{2,20}(?:zz[aeio]|zion[ei]|aggi[o]?|cchi[oa]?|gli[aeo]?|[^\W\d_][ìò]|tà)\b")   # «terrazza», «colazione», «parcheggio», «città»
+_D_UN_ALTRA = re.compile(r"[^\W\d_a-zA-ZàèéìòùáíóúâêîôûäëïöüãõñçßœæÀÈÉÌÒÙÁÍÓÚÂÊÎÔÛÄËÏÖÜÃÕÑÇŒÆªº]")   # polacco, turco, russo
+_UN_NOME = re.compile(r"\*\*[^*\n]{1,120}\*\*|«[^»\n]{1,120}»|“[^”\n]{1,120}”|```.{0,3000}?```|https?://\S+|\b[\w.-]{2,60}\.[a-z]{2,6}\b(?:/\S*)?", re.S)
+
+
+def _capita(testo: str, col_listino: bool = True) -> tuple[str, float, float]:
+    """(la lingua che gli somiglia di piu', quanto, quanto la seconda). ("", 0, 0) = non c'e' niente che la dica. col_listino=False: contano solo le parole di tutti i giorni."""
+    punti, parole = fatto_lingue._punti(testo), set(re.findall(r"[^\W\d_]+(?:'[^\W\d_]+)*", testo.lower().replace("’", "'")))
+    for p in parole if col_listino else ():
+        if (sue := [q for q, loro in _DI_LISTINO.items() if p in loro]) and not any(p in loro for loro in fatto_lingue._PAROLE.values()):
+            for q in sue:
+                punti[q] += 1 / len(sue)
+    punti["fr"] += "à" in parole   # «trains de Bari à Lecce»: di la' sta solo fra le portoghesi
+    punti["it"] += col_listino and min(3, len({m[0].lower() for m in _SCRITTO_DA_NOI.finditer(testo)}))
+    (lingua, primo), (_altra, secondo) = sorted(punti.items(), key=lambda x: -x[1])[:2]
+    if lingua != "it" and not {p for p in parole if p not in _NEI_NOMI and p not in fatto_lingue._PAROLE["it"] and (p in fatto_lingue._PAROLE[lingua] or p in _DI_LISTINO[lingua])} and not any(q == lingua and segno.search(testo.lower().replace("’", "'")) for q, segno in fatto_lingue._SEGNI):
+        return "", 0.0, 0.0
+    return (lingua, primo, secondo) if primo > 0 else ("", 0.0, 0.0)
+
+
 def _che_lingua(testo: str) -> str:
     """"" = italiano, o non si capisce."""
     testo = " ".join(testo.split())[:2000]
-    if lingua := fatto_lingue.lingua(testo) or voce.lingua_certa(testo):
-        return "" if lingua == "it" else lingua if lingua in LINGUE else "en"
-    return "en" if len(testo) > 40 and not quale_fatto._ITALIANO.search(testo) and re.search(r"[^\W\d_]{3,}", testo) else ""
+    lingua, primo, secondo = _capita(testo)
+    if lingua and primo > secondo * 1.15:
+        return "" if lingua == "it" else lingua
+    if any(_D_UN_ALTRA.search(p) and not p[0].isupper() for p in re.findall(r"[^\W\d_]+", testo)) or not lingua and (lingua := voce.lingua_certa(testo)):   # «Merci !». «Škoda» e' un nome
+        return lingua if lingua in LINGUE else "en"
+    minuscole = [p for p in re.findall(r"\b[^\W\d_]{3,}\b", testo) if p.islower()]
+    return "en" if len(minuscole) >= 4 and not quale_fatto._ITALIANO.search(testo) and sum(p[-1] in "aeiouàèéìòù" for p in minuscole) * 2 < len(minuscole) else ""
 
 
-_FORSE = re.compile(r"Attenzione: |Dove c'è il trattino, la classe |non mi ha fatto entrare, quindi |(?:Alcuni|Gli) orari non li ho trovati |L'ho appena cambiato io: |Fatto: «|_Nota: |Non l'ho fatto: |Non ho (?:visto nessuna conferma|prenotato niente|cambiato né disdetto|fatto nessuna iscrizione)|Non sono riuscito a |Ho fatto solo una parte|In questa chat non mi|I nomi giusti, adesso, ")
+def di_chi_legge(risposta: str, chiesto: str = "") -> str:
+    """In che lingua scrivergli: quella della risposta, se la dicono le sue frasi. «Taglio donna: 27 €» viene dal sito, e non la dice: decide quello che ha chiesto lui. Se nemmeno li' si capisce («Dune UCI Bicocca 21:00?») e' un italiano."""
+    pulito = lambda t: " ".join(_UN_NOME.sub(" ", t).split())[:2000]  # noqa: E731
+    lingua, primo, secondo = _capita(pulito(risposta), False)
+    if not lingua or primo < 2 or primo < secondo * 1.5:
+        lingua, primo, secondo = _capita(pulito((chiesto.strip().rsplit("\n", 1) or [""])[-1]))   # l'ultima riga e' sua: sopra ci puo' essere quello che ha scritto l'AI (ai_router.py)
+        if not lingua or primo <= secondo * 1.15:
+            return _che_lingua(pulito(chiesto))
+    return "" if lingua == "it" else lingua
+
+
+_FORSE = re.compile(r"Attenzione: |Gli altri che ho trovato:|Gli altri ci sono solo di pomeriggio|Nella pagina «|Questo vale per «|Per le altre:|Cambia da una sede |Ho guardato nella pagina «|mi sono dovuto fermare |Mi sono dovuto fermare |Il sito [^\n]{1,120} non mi lascia entrare|Dove c'è il trattino, la classe |non mi ha fatto entrare, quindi |(?:Alcuni|Gli) orari non li ho trovati |Gli orari che ho letto sono questi: |L'ho appena cambiato io: |Fatto: «|_Nota: |Non l'ho fatto: |Non ho (?:visto nessuna conferma|prenotato niente|cambiato né disdetto|fatto nessuna iscrizione)|Non sono riuscito a |Ho fatto solo una parte|In questa chat non mi|I nomi giusti, adesso, ")
 
 
 def nella_sua(risposta, chiesto="") -> str:
@@ -345,12 +463,12 @@ def nella_sua(risposta, chiesto="") -> str:
     note = [i for i, p in enumerate(pezzi) if tradotta(p.strip(), "en")]
     if not note:
         return risposta
-    resto = "\n".join(p for i, p in enumerate(pezzi) if i not in note)
-    lingua = _che_lingua(resto)
-    # E' rimasta solo la nota, o due parole che non dicono che lingua e' («Ficou um brinquinho.»): vale la lingua di quello che l'utente ha chiesto, e di quello che l'AI aveva scritto.
-    if not lingua and len(resto) < 60 and not quale_fatto._ITALIANO.search(resto) and fatto_lingue.lingua(resto) != "it":
-        lingua = _che_lingua("\n".join(r for r in str(chiesto or "").split("\n") if not tradotta(r.strip(), "en")))
-    if not lingua:
+    del_sito = {i + 1 for i in note if re.match(r"\s{0,9}Nella pagina «[^\n]{0,200}:\s{0,9}\Z", pezzi[i])}   # le righe copiate da un sito inglese, o «Ridotto under 18»: a chi ha chiesto in italiano la nota arrivava in inglese (30/12/2026)
+    resto = "\n".join(p for i, p in enumerate(pezzi) if i not in note and i not in del_sito)
+    # E' rimasta solo la nota, un elenco di prezzi, due parole che non dicono che lingua e' («Ficou um brinquinho.»): vale la lingua di quello che l'utente ha chiesto, e di quello che l'AI aveva scritto.
+    sue = "\n".join(r for r in str(chiesto or "").split("\n") if not tradotta(r.strip(), "en"))
+    lingua = di_chi_legge(resto, sue) if sue.strip() else _che_lingua(resto)
+    if not lingua or lingua == "en" and not (fatto_lingue.lingua(resto) or voce.lingua_certa(resto)) and fatto_lingue.lingua(chiesto) == "it":   # «Abbonamento mensile 39 €» non dice che lingua e', e lui ha scritto in italiano (30/12/2026)
         return risposta
     for i in note:
         pezzi[i] = tradotta(pezzi[i].strip(), lingua)

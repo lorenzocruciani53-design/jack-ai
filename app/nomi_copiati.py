@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import re
 
+from . import per_intero
 from .di_chi_e import _NON_NOMI
 from .in_quale_cartella import _NOMI
 from .quale_riga import liscio
@@ -37,7 +38,7 @@ def _letto(stato: dict) -> tuple[set, dict]:
     detti = [m for m in stato.get("messages") or () if isinstance(m, dict)]
     # «Creata la cartella Michela Brini»: li' il nome sbagliato l'ha ripetuto il computer, non l'ha letto da nessuna parte
     suoi = {c.get("id") for m in detti for c in m.get("tool_calls") or () if isinstance(c, dict) and _SCRIVONO.match(str((c.get("function") or {}).get("name") or ""))}
-    testi = [m["content"] for m in detti if (m.get("role") == "user" or m.get("role") == "tool" and m.get("tool_call_id") not in suoi) and isinstance(m.get("content"), str)]
+    testi = [per_intero.di(m["content"]) for m in detti if (m.get("role") == "user" or m.get("role") == "tool" and m.get("tool_call_id") not in suoi) and isinstance(m.get("content"), str)]
     testi += [str(t) for t in (stato.get("documenti_letti") or {}).values()] + [str(t) for t in stato.get("letti_pc") or ()] + [str(stato.get("user_message") or "")]
     chiave = (len(testi), sum(map(len, testi)))
     if (tenuto := stato.get("nomi_letti")) and tenuto[0] == chiave:

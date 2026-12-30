@@ -169,6 +169,31 @@ def _giorni_nominati(t: str) -> int:
     return fuori.pop() if len(fuori) == 1 else 0
 
 
+# «Una bambina di 6 anni», «ho 24 anni», «8 Jahre alt»: e' un'eta', non per quanto tempo. Un corso da 48 € al mese diventava 3.456 € (30/12/2026). Nel dubbio resta fuori.
+_CHI_HA_ANNI = (r"(?:bambin\w+|bimb\w+|figli\w*|ragazz\w+|neonat\w+|nipot\w+|uom\w+|donn[ae]|signor\w+|nonn\w+|mamma|madre|padre|papa|marito|mogli\w*|fratell\w+|sorell\w+|cugin\w+|student\w+|alunn\w+|adult\w+|anzian\w+|person[ae]|minor\w+|maschi\w*|femmin\w+|"
+                r"can[ei]|gatt\w+|cagnolin\w+|cucciol\w+|cavall[oi]|coniglio|child|children|kids?|bab(?:y|ies)|boys?|girls?|sons?|daughters?|m[ae]n|wom[ae]n|toddlers?|dogs?|cats?|kind(?:er|ern)?|sohn\w*|tochter|junge[nr]?|madchen|mann|frau|hund|katze|"
+                r"enfants?|fils|filles?|garcons?|homme|femme|chien|chat|nin[oa]s?|hij[oa]s?|chic[oa]s?|hombre|mujer|perro|gato|crianc\w+|filh[oa]s?|menin[oa]s?|homem|mulher|cachorro)")
+_LUI_DURA = r"(?:cors\w+|abbonament\w+|contratt\w+|garanzi\w+|affitt\w+|nolegg\w+|mutu\w+|prestit\w+|stag[ei]\w*|master|pian[oi]|pacchett\w+|leasing|percors\w+|cicl[oi]|soggiorn\w+|vacanz\w+|course|lease|contract|subscription|kurs|vertrag|cours|curso|contrat\w+)"
+_ALTRE_ETA = rf"(?:(?:{_N})(?:\s(?:anni|mesi|years?|months?|jahre?n?|monate?n?|ans|mois|anos|meses))?(?:,\s|\s(?:e|ed|o|a|ai|and|or|to|und|oder|bis|et|ou|y)\s)){{0,4}}"   # «bambini da 3 mesi a 12 anni» diventava dodici anni di corso (30/12/2026)
+_ETA_PRIMA = re.compile(rf"\b(?:{_CHI_HA_ANNI}(?:\s(?!{_LUI_DURA}\b)[a-z']{{1,14}}){{0,2}}(?:\s(?:di|da|d'|of|von|mit|de|com|con|aged?|age\w*)\s|[,:(]\s?(?:di\s|de\s|of\s)?|\s)"
+                        rf"|(?:ho|hai|ha|hanno|abbiamo|avete|compi\w*|avra|avranno|tengo|tiene|tienen|tenho|tem|i am|i'm|he's|she's|(?:he|she|son|daughter|kid) is|bin|wird|j'ai|(?:il|elle) a|qui a)\s(?:gia\s|quasi\s|circa\s|appena\s|solo\s|only\s|erst\s|deja\s|ya\s)?"
+                        rf"|(?:un'|una\s|l')?(?:auto|macchina|moto|utilitaria)(?:\s[a-z]{{2,12}})?\sdi\s|\beta\s(?:di\s)?|\baged\s){_ALTRE_ETA}$")
+_ETA_DOPO = re.compile(r"^\s(?:compiuti|appena compiuti|di eta|d'eta|old|alt|d'age|de edad|de idade)\b")
+_DI_COSA = re.compile(r"^\s(?:di|d'|de|of)\s?(?!eta\b|edad|idade|age)[a-z]")   # «ho 2 anni di contratto»
+
+
+# «Corso di nuoto per bambini 3 mesi a 48 € al mese», «affitto a mio figlio per 9 mesi»: dura cosi', e non ha tre mesi nessuno (30/12/2026).
+_DURA_COSI = re.compile(r"\b(?:per|x|for|durante|fur|pendant|durant)\s(?:circa\s|almeno\s|altr[ie]\s)?$")
+_A_TANTO = re.compile(r"^\s(?:a|x|at|zu)\s(?:sol[oi]\s|circa\s)?(?:[€$£]\s?\d|\d[\d.,]*\s?(?:[€$£]|(?:euro|eur|al|alla|per|a)\b))")
+
+
+def _un_eta(t: str, da: int, a: int) -> bool:
+    if _DURA_COSI.search(t[max(0, da - 24):da]) or _A_TANTO.search(t[a:a + 30]):
+        return False
+    prima = _ETA_PRIMA.search(t[max(0, da - 90):da])
+    return bool(_ETA_DOPO.search(t[a:a + 20]) or prima and not (_DI_COSA.search(t[a:a + 24]) and not re.match(_CHI_HA_ANNI, prima[0])) and not re.search(rf"\b{_LUI_DURA}\s(?:di\s|del\s|della\s|dell'|per\s)?(?:l'|la\s|un'|una\s)?(?:auto|macchina|moto)", t[max(0, da - 60):da]))
+
+
 def quantita(chiesto) -> dict[str, int]:
     """«In due, nove giorni, andata e ritorno» -> {"persona": 2, "giorno": 9, "viaggio": 2}. Una quantita' detta in due modi diversi, o non precisa, non si sa: resta fuori."""
     t, ignote = _sciogli(" ".join(_piano(str(chiesto or "")[:4000]).split()))
@@ -178,6 +203,8 @@ def quantita(chiesto) -> dict[str, int]:
             quando = _QUANDO_PRIMA.search(t[max(0, m.start() - 24):m.start()])
             if quando and not (quando[0].strip() == "in" and (che == "persona" or re.match(r"una? (?:anno|mese|settimana)$", m[0]))) or _QUANDO_DOPO.search(t[m.end():m.end() + 16]):
                 continue   # «quanto spendo in un anno» e «siamo in tre persone» si', «tra una settimana parto» no
+            if che in ("anno", "mese") and _un_eta(t, m.start(), m.end()):
+                continue
             if che == "km" and re.match(r"\s(?:da|dal|dalla|dall|dai|from|away|von|vom|entfernt|de|du|del|do|di distanza)\b", t[m.end():m.end() + 16]):   # «a 5 km dall'aeroporto»: dov'e', non quanti ne fa
                 continue
             prima = m[0].split()[0]
