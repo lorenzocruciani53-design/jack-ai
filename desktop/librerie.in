@@ -21,6 +21,8 @@ pystray==0.19.5; sys_platform == "win32"
 pyobjc-framework-Quartz; sys_platform == "darwin"
 pyobjc-framework-ApplicationServices; sys_platform == "darwin"
 pyobjc-framework-Vision; sys_platform == "darwin"
+# Le notifiche di Jack sul Mac (desktop/avvisi_mac.py)
+pyobjc-framework-UserNotifications; sys_platform == "darwin"
 
 # Linux: la finestra con Qt, lo schermo e i pulsanti
 QtPy==2.4.3; sys_platform == "linux"

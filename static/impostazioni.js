@@ -1678,7 +1678,8 @@
           h("div", { class: "imp-sblocca-testa" }, h("span", { class: "imp-sblocca-icona", html: IC.notifiche }),
             h("div", {}, h("strong", {}, "Attiva le notifiche"), h("p", {}, "Così Jack ti avvisa dei promemoria e quando finisce di rispondere mentre fai altro."))),
           h("div", { class: "imp-azioni" }, ui.bottone("Attiva", async () => {
-            if (await attivaTutto()) avviso("Notifiche attive."); else avviso("Permesso non dato.");
+            const fatto = await attivaTutto();
+            if (fatto !== null) avviso(fatto ? "Notifiche attive." : "Permesso non dato.");
             disegna();
           }, "primario")))));
       }
@@ -1711,6 +1712,14 @@
         }));
         return;
       }
+      if (A.nelMac()) {
+        const { accese } = await A.sulMac("stato").catch(() => ({}));
+        if (viva()) promemoria.replaceWith(ui.interruttore("Promemoria", spiega, stato === "si" && !!accese, async (v) => {
+          if (v && !(await permesso())) return false;
+          return accendiMac(v);
+        }));
+        return;
+      }
       if (!("serviceWorker" in navigator && "PushManager" in window)) return promemoria.replaceWith(ui.riga("Promemoria", "Non supportati da questo browser."));
       const r = await leggi("/api/push/stato");
       if (!viva()) return;
@@ -1740,6 +1749,9 @@
     if (A.nellApp()) {
       return { titolo, sotto: "Si sbloccano dalle impostazioni del telefono:", passi: ["Apri le Impostazioni del telefono", "Tocca App, poi Jack", "Tocca Notifiche e accendile", "Torna qui e premi «Ho fatto»"] };
     }
+    if (A.nelMac() && stato === "bloccate") {
+      return { titolo, sotto: "Si sbloccano dalle Impostazioni di Sistema del Mac:", passi: ["Apri Impostazioni di Sistema", "Scegli Notifiche, poi Jack", "Accendi «Consenti notifiche»", "Torna qui e premi «Ho fatto»"] };
+    }
     if (iOS && !installata) {
       return { titolo: "Su iPhone serve Jack sulla schermata Home", sotto: "Safari manda le notifiche solo alle app aggiunte alla Home (iOS 16.4 o più recente):",
         passi: ["Tocca Condividi (il quadrato con la freccia)", "Scegli «Aggiungi alla schermata Home»", "Apri Jack dall'icona sulla Home", "Vai in Impostazioni › Notifiche e premi Attiva"] };
@@ -1761,6 +1773,12 @@
     return { titolo, sotto: edge ? "Su Edge:" : "Su Chrome:", passi: ["Clicca l'icona a sinistra dell'indirizzo", edge ? "Apri «Autorizzazioni per questo sito»" : "Apri «Impostazioni sito»", "Metti Notifiche su Consenti", "Ricarica la pagina"] };
   }
 
+  async function accendiMac(si) {
+    const r = await window.JackAvvisi.sulMac(si ? "accendi" : "spegni").catch(() => ({ errore: "Connessione assente: riprova tra poco." }));
+    if (r.ok) segnalaSalvato(); else avviso(r.errore);
+    return !!r.ok;
+  }
+
   // Chiede il permesso e accende insieme risposte e promemoria (anche con Jack chiuso, se si puo').
   async function attivaTutto() {
     const A = window.JackAvvisi;
@@ -1771,6 +1789,7 @@
       await A.programma();
       return true;
     }
+    if (A.nelMac()) return (await accendiMac(true)) || null; // null: il perche' l'ha gia' detto lui
     if ("serviceWorker" in navigator && "PushManager" in window) {
       const r = await leggi("/api/push/stato");
       if (r.ok && r.dati.disponibile) await attivaPush(r.dati.chiave_pubblica);
@@ -1783,7 +1802,7 @@
   async function invitoNotifiche() {
     const A = window.JackAvvisi;
     if (!A || localStorage.getItem("jack_notifiche_chieste")) return;
-    const installata = A.nellApp() || window.matchMedia("(display-mode: standalone)").matches || navigator.standalone;
+    const installata = A.nellApp() || A.nelMac() || window.matchMedia("(display-mode: standalone)").matches || navigator.standalone;
     if (!installata || (await A.stato()) !== "chiedi") return;
     if (statoAccount.da_configurare || window.jackOccupato?.()) return void setTimeout(invitoNotifiche, 1500);
     localStorage.setItem("jack_notifiche_chieste", "1");
@@ -1793,7 +1812,7 @@
       h("div", { class: "invito-testo" }, h("strong", {}, "Vuoi le notifiche di Jack?"), h("span", {}, "Per i promemoria e quando finisce di rispondere.")),
       h("div", { class: "invito-azioni" },
         h("button", { type: "button", class: "imp-btn imp-btn-testo", onclick: chiudiInvito }, "Non ora"),
-        h("button", { type: "button", class: "imp-btn imp-btn-primario", onclick: async () => { chiudiInvito(); avviso((await attivaTutto()) ? "Notifiche attive." : "Va bene: puoi attivarle quando vuoi da Impostazioni › Notifiche."); } }, "Attiva")));
+        h("button", { type: "button", class: "imp-btn imp-btn-primario", onclick: async () => { chiudiInvito(); const fatto = await attivaTutto(); if (fatto !== null) avviso(fatto ? "Notifiche attive." : "Va bene: puoi attivarle quando vuoi da Impostazioni › Notifiche."); } }, "Attiva")));
     document.body.append(scheda);
   }
   window.addEventListener("jack-account", () => setTimeout(invitoNotifiche, 4000), { once: true });
