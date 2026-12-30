@@ -130,12 +130,15 @@ def web_search(query: str, max_results: int = 5) -> str:
 
 
 def _formatta(grezzi: list[dict], max_results: int) -> str:
+    grezzi = [r for r in grezzi if not _PUBBLICITA.search(r.get("href") or "")]   # gli annunci a pagamento non sono risposte
     risultati = [r for r in grezzi if not _escluso(r.get("href") or "")]
     if not risultati:
         risultati = grezzi  # meglio risultati "sfavoriti" che nessun risultato
     # Stabile: a parità di autorevolezza resta l'ordine di pertinenza dato dal motore.
     risultati.sort(key=lambda r: not _autorevole(r.get("href") or ""))
     risultati = risultati[:max_results]
+    if not risultati:
+        return "(nessun risultato trovato: riprova con parole diverse o piu' generiche, anche in inglese)"
     lines = []
     for r in risultati:
         lines.append(f"- {r.get('title')}: {r.get('body')} ({r.get('href')})")

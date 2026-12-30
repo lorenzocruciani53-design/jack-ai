@@ -382,6 +382,10 @@ async def _leggi_pagina(url: str) -> str:
             risultato = None  # la scheda del video non arriva: resta il testo della pagina
         if risultato:
             return risultato
+    if "html" in content_type and link_video._del_sito(url_corrente, "vinted.it", "wallapop.com"):   # gli oggetti uno per riga, col loro link
+        from . import negozi
+        if oggetti := await asyncio.to_thread(lambda: negozi.della_pagina(url_corrente, _decodifica(contenuto, content_type))):
+            return f"Gli annunci in questa pagina:\n{oggetti}"[:MAX_CHARS]
     if not testo:
         if con_script:
             raise LetturaLinkError("la pagina non contiene testo leggibile: si costruisce con JavaScript, che da qui "

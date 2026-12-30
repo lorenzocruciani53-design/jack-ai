@@ -99,7 +99,8 @@ TOOLS = [
             "description": (
                 "Cerca informazioni aggiornate sul web. Usala quando la domanda "
                 "richiede dati recenti, attuali o che potresti non conoscere con "
-                "certezza: notizie, prezzi, orari, eventi, versioni software, ecc."
+                "certezza: notizie, prezzi, orari, eventi, versioni software, ecc. "
+                "Anche per consigliare che cosa comprare, nuovo o usato: guarda pure nei negozi."
             ),
             "parameters": {
                 "type": "object",

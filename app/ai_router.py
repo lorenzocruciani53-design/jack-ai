@@ -33,6 +33,7 @@ from . import azioni_pc, citazioni, conoscenti, emergenze, formato, misura, pc_v
 # «Chiamami», «svegliami»...: l'utente vuole che il telefono squilli (vedi crea_promemoria).
 _CHIEDE_CHIAMATA = re.compile(r"\b(?:chiamami|richiamami|svegliami|telefonami|fammi uno squillo)\b", re.IGNORECASE)
 from . import elimina_chat
+from . import negozi  # i prodotti da comprare: annunci veri col prezzo, accanto ai risultati della ricerca
 from . import altre_chat  # le altre chat dell'utente: a che punto sono, e scrivere a una da un'altra
 from . import cerca_nel_programma, righe_numerate
 from . import disegni_chat  # i disegni in Paint: la qualita' che vuole l'utente e la proposta di salvarli
@@ -2959,7 +2960,7 @@ def _solo_l_argomento(cerca: da_cercare.Ricerca | None, chiesto, history) -> da_
 
 
 def _parti_a_cercare(cerca: da_cercare.Ricerca, prefs: dict) -> asyncio.Task:
-    return asyncio.create_task(ricerca_profonda.subito(cerca.testo, prefs["siti_consentiti"], cerca.recente))
+    return asyncio.create_task(negozi.unisci(ricerca_profonda.subito(cerca.testo, prefs["siti_consentiti"], cerca.recente), cerca.testo, prefs["siti_consentiti"]))
 
 
 _SECONDA_SVELTA = 1.4   # secondi: se la prima AI non ha ancora risposto parte anche l'altra, che ha solo 100 risposte al giorno
@@ -8772,12 +8773,14 @@ async def _esegui_chiamata(stato: dict, call: dict) -> None:
         risposta(await strumenti.prezzo_finanziario(str(argomenti.get("tipo", "")), str(argomenti.get("simbolo", ""))))
     elif nome == "ricerca_web":
         stato["letto_web"] = True
-        testo_ricerca = await asyncio.to_thread(search.web_search, argomenti.get("query", user_message))
+        cercato = argomenti.get("query", user_message)
+        testo_ricerca = await negozi.unisci(asyncio.to_thread(search.web_search, cercato), cercato, prefs["siti_consentiti"], stato.get("chiesto") or "")
         risposta(testo_ricerca)
         _emetti_fonti(stato, testo_ricerca)
     elif nome == "ricerca_approfondita":
         stato["letto_web"] = True
-        testo_fonti = await ricerca_profonda.approfondisci(str(argomenti.get("query") or user_message), prefs["siti_consentiti"])
+        cercato = str(argomenti.get("query") or user_message)
+        testo_fonti = await negozi.unisci(ricerca_profonda.approfondisci(cercato, prefs["siti_consentiti"]), cercato, prefs["siti_consentiti"], stato.get("chiesto") or "")
         risposta(testo_fonti)
         _emetti_fonti(stato, testo_fonti)
     elif nome == "leggi_pagina_web":
