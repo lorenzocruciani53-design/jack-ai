@@ -4190,6 +4190,7 @@ async def chat_completion(
                       or giorno_giusto.manca(stato, msg.get("content"))
                       or come_lo_voleva.manca(stato, msg.get("content"))
                       or orari_letti.manca(stato, msg.get("content")) or prezzi_letti.manca(stato, msg.get("content")) or cerco_ancora.recapiti(stato, msg.get("content"))   # i risultati li ha gia' davanti, li ha cercati l'app: orari e prezzi sono quelli scritti li' (29/12/2026)
+                      or cerco_ancora.aprile_tu(stato, msg.get("content"))   # «vuoi che ti apra qualcuno di questi link?»: li apre lei (30/12/2026)
                       or _promette_e_basta(stato, msg.get("content")))   # «Lo cerco adesso.» (28/12/2026)
     spinte, prima_delle_spinte = 0, len(messages)
     while nota_prima and spinte < 2:

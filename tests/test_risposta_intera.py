@@ -7,7 +7,7 @@ import sys
 
 sys.path[:0] = [".", ".."]
 from richiesta_intera import CERCATE, esci, in_chat, ver
-from app import (caselle as K, cerca_bene as C, cerco_ancora as A, come_lo_voleva as L, config, formato as F, gia_scritta as G, giorno_giusto as GG, indirizzi as I, prezzi_letti as PL, prove_lette as PR, senza_prove as SP,
+from app import (caselle as K, cerca_bene as C, cerco_ancora as A, come_lo_voleva as L, config, da_cercare as DC, formato as F, gia_scritta as G, giorno_giusto as GG, indirizzi as I, prezzi_letti as PL, prove_lette as PR, recapiti_inventati as RC, senza_prove as SP,
                  solo_la_cosa as S, tempo as T, testo_interno as TI, voce as V)
 
 assert not config.SUPABASE_URL
@@ -107,6 +107,25 @@ for cerca, chiesto, dopo in (
         ("pizzeria Bari recensioni 2025 2026", "una buona pizzeria a Bari", ""), ("vincitore Sanremo 2025", "chi ha vinto l'ultimo Sanremo", ""), ("legge di bilancio 2025 bonus mamme importo", "a quanto ammonta il bonus mamme", ""), ("prezzo Fiat Panda 2019 usata", "quanto vale la mia panda", ""), ("Fiat Panda 2019 prezzo", "quanto vale la mia panda del 2019", ""),
         ("costo 2025 euro", "quanto costa", ""), ("popolazione Lecce 2023", "quanti abitanti ha Lecce", ""), ("prezzo 2024 posti stadio", "quanto costa un posto allo stadio", ""), ("miglior ristorante Lecce 2024", "qual era il miglior ristorante di Lecce l'anno scorso", ""), ("treni Lecce Bari 31 dicembre 2026 prezzo", "treni per Bari domani", "")):
     ver(GG.anno_giusto(cerca, chiesto, ORA.date()) == (dopo or cerca), f"«{cerca}» → «{dopo or 'resta'}»", GG.anno_giusto(cerca, chiesto, ORA.date()))
+
+print("== «vuoi che apra questi link?»: li apre lui")
+PIGRA = "Sì, ci sono diverse offerte per camerieri a Lecce anche in questo periodo. I principali portali mostrano decine di annunci aggiornati, con contratti full-time, part-time e stagionali.\n\nVuoi che ti apra qualcuno di questi link per vedere i dettagli (orari, requisiti, come candidarsi)?"
+PIENA = "Ecco due annunci di oggi:\n- **Trattoria Verdolini**, centro storico: cameriere di sala, sera, 6 giorni su 7.\n- **Bar Fulvio**, viale Marche: part-time, mattina."
+r, _ = in_chat([], "cercano camerieri a Lecce?", [("ricerca_web", {"query": "camerieri cercasi Lecce"})], PIGRA, PIENA, trovato="Offerte camerieri Lecce, 34 annunci\nhttps://lavoro.example/lecce")
+ver("Trattoria Verdolini" in r["reply"] and "Vuoi che ti apra" not in r["reply"], "gli annunci li riporta lui, senza chiedere", r["reply"])
+def si_offre(testo, **altro): return bool(A.aprile_tu({"nomi_attivi": {"ricerca_web", "leggi_pagina_web"}, "user_message": "cercano camerieri a Lecce?", "messages": [{"role": "user", "content": "cercano camerieri a Lecce?"}], **altro}, testo))
+ver(si_offre(PIGRA) and si_offre("Alcuni aderiscono e altri no. Se vuoi, controllo i siti ufficiali dei singoli per dirti quali aderiscono."), "chi si offre di aprire e non dice niente torna indietro")
+ver(not si_offre(PIENA + "\n\nVuoi che ti apra uno di questi annunci?") and not si_offre(PIGRA, sul_pc=True) and not si_offre(PIGRA, vocale=True) and not si_offre("Per l'inglese puoi dire quale Wikipedia vuoi aprire, la pagina principale o un'altra?"), "chi ha già dato qualcosa resta com'è")
+
+print("== corsi, case, servizi: si cercano, senza chiedere altro")
+for f in ("un corso di cucina a Bari a gennaio", "corsi di inglese a Lecce", "una casa vacanze a Gallipoli per la prima settimana di agosto per 4 persone quanto viene", "cercano camerieri a Lecce?", "offerte di lavoro a Lecce come commesso", "dove posso giocare a padel a Lecce stasera", "una baby sitter a Lecce", "un fioraio aperto a Lecce",
+          "una pasticceria a Lecce che fa le torte di compleanno su ordinazione", "una sala per feste a Lecce per 30 persone"):
+    ver(DC.cosa_cercare(f, (), ORA), f"«{f}» si cerca")
+for f in ("lavoro a Bari come magazziniere", "ho un corso di cucina a Bari domani", "il corso di mio figlio a Bari", "la casa di mia nonna a Gallipoli", "badante a Lecce per mia madre con l'Alzheimer", "un corso di cucina a Bari per mio marito che è depresso", "corso per smettere di bere a Lecce", "cercano mio fratello a Lecce", "ho visto un appartamento a Lecce", "quando è il compleanno di Fulvio"):
+    ver(not DC.cosa_cercare(f, (), ORA), f"«{f}» resta qui", DC.cosa_cercare(f, (), ORA))
+for f, dentro in (("a Bari sabato cosa c'è di bello?", "sabato 2 gennaio 2027"), ("concerti a Bari venerdì", "venerdì 1 gennaio 2027"), ("mercatini a Lecce la domenica", "la domenica"), ("eventi a Lecce sabato prossimo", "sabato prossimo"), ("eventi a Lecce sabato 9 gennaio", "sabato 9 gennaio")):
+    ver((x := DC.cosa_cercare(f, (), ORA)) and dentro in x.testo and x.testo.count("gennaio") <= 1, f"«{f}» → «{dentro}»", x and x.testo)
+ver(not RC._VIA.search("**Lecce Padel Club** – Via S. Pietro in Lama, 4 campi indoor.") and RC._VIA.search("Via Roma 4, campi da tennis"), "«Via S. Pietro in Lama, 4 campi»: il 4 non è il civico")
 
 print("== quello che vuole sapere, e non solo le categorie")
 CATEGORIE = "Per Capodanno ci sono diverse proposte:\n- **Trattorie e pizzerie**: da 50 a 70 €\n- **Ristoranti classici con musica**: da 80 a 120 €\n- **Ristoranti stellati**: da 150 a 300 €"

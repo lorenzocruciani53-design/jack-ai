@@ -915,10 +915,28 @@ _FALLA = ("(Controllo automatico di Jack, non dell'utente) Hai scritto «{frase}
 _PROPONE_DI_CERCARE = re.compile(r"\b(?:cerc|ricerc|controll|guard|verific|approfond|search|look|check|busc|busq|cherch|such|procur)\w*", _I)
 
 
+# «Sì, ci sono diverse offerte. Vuoi che ti apra qualcuno di questi link?», e nemmeno un annuncio: le pagine le apre lei, e poi risponde (AI vera, 30/12/2026).
+_SI_OFFRE_DI_APRIRLE = re.compile(r"\b(?:(?:vuoi|preferisci) (?:davvero )?che (?:io )?(?:(?:ti|lo|la|li|le|ne) )?(?:provi (?:a|ad) )?|(?:posso|potrei) (?:anche )?(?:provare (?:a|ad) )?|se (?:vuoi|preferisci|ti va),? )(?:apr|legg|guard|controll|entr|verific)\w*\b[^?\n]{0,60}?\b(?:link|annunc\w|pagin\w|sit[oi]|portal\w|risultat\w|collegament\w|elenc\w+)\b", _I)
+_UNA_RIGA_DI_DATI = re.compile(r"(?m)^[ \t]{0,6}(?:[-*•|]|\d{1,2}[.)])[ \t]{0,3}\S|https?://|\d ?(?:€|euro\b)|\b\d{1,2}[:.]\d\d\b|\b0\d{2,3}[ /.-]?\d{5}|```")
+_APRILE_TU = ("(Controllo automatico di Jack, non dell'utente) Hai scritto «{frase}». Non si propone: si fa. Apri tu adesso, con leggi_pagina_web, le pagine che hai trovato (due o tre bastano) e rispondi per intero con quello che c'e' scritto: nomi, posti, prezzi, date. "
+              "Se non si aprono, riporta quello che dicono i risultati della ricerca, coi loro link, senza chiedere se devi continuare.")
+
+
+def aprile_tu(stato: dict, risposta) -> str:
+    if not isinstance(risposta, str) or not 40 < len(risposta) < 900 or stato.get("cerca_lei") or stato.get("vocale") or stato.get("privata") or stato.get("detto_no") or stato.get("sul_pc") or "leggi_pagina_web" not in str(stato.get("nomi_attivi") or "") or _UNA_RIGA_DI_DATI.search(risposta):
+        return ""
+    from . import basta_cosi   # lui conosce questo modulo
+    frase = next((f for f in lo_fa_jack._frasi(risposta) if _SI_OFFRE_DI_APRIRLE.search(_liscio(f))), "")
+    if not frase or basta_cosi.vuole_un_testo(stato) or lo_fa_jack._si_fa_solo_li(lo_fa_jack._scelto_da_lui(stato)):
+        return ""
+    stato["cerca_lei"] = True
+    return _APRILE_TU.format(frase=" ".join(re.sub(r"[«»]", "", frase).split())[:200])
+
+
 def si_offre(stato: dict, risposta) -> str:
     """«Vuoi che provi una ricerca piu' mirata sui siti di biglietti?»: quelle dell'app non hanno trovato niente, e la sua la fa lei, senza chiedere. Una volta sola, "" se va bene cosi'."""
     with tappe.come_da_sola(stato):
-        return _si_offre(stato, risposta)
+        return _si_offre(stato, risposta) or aprile_tu(stato, risposta)
 
 
 def _si_offre(stato: dict, risposta) -> str:

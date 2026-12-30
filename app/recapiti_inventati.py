@@ -30,7 +30,7 @@ _LEGA = (r"(?:(?:di|de|del|della|dello|dei|degli|delle|da|al|alla|ai|alle|la|le|
 _PEZZO = rf"(?:{_LEGA}{{0,3}}(?!(?:tel|telefono|cell|cellulare|fax|ore|orari\w?|km|cap|dalle|apert[oa]|chius[oa])\b)(?-i:[A-ZÀ-Þ])[\w'’-]{{1,22}}|(?:\d{{1,2}}°?|(?-i:[IVX]{{1,5}})|primo|due|quattro|venticinque)\s{{1,2}}(?:{_MESI})|(?-i:[IVX]{{1,4}})(?!\w)°?)"
 _CIVICO = r",?\s{0,2}(?:(?:n(?:\.?\s?c\b|um(?:ero)?\b|r\b)?|civico)[.°º]{0,2}\s{0,2})?[1-9]\d{0,3}(?:\s?/\s?(?:\d{1,3}|[a-z]{1,3})\b|\s?(?:bis|ter)\b|[a-z]\b)?(?![\w°]|[:.]\d|,\d{1,2}\b)"
 _NON_CIVICO = (r"(?<!\b(?:19|20)\d\d)(?!\s{0,2}(?:[€$£%]|(?:eur|euros?|min|h|km|m|cm|mm|mq|kg|g|mesi|mese|ore|ora|anni|anno|post[oi]|pass[oi]|punt[oi]|grad[oi]|film|sale|days?|hours?|minutes?|horas?|d[ií]as?|jours?|heures?|stunden|meter)\b|(?:minut|metri|giorn|settiman|volt|nott|person|lezion|incontr|livell|"
-               rf"partecipant|bambin|ragazz|adult|fermat|pagin|stell|sconto|edizion|modul|iscritt|concert|event|mostr|spettacol|negozi|ristorant|{_MESI})))")
+               rf"partecipant|bambin|ragazz|adult|fermat|pagin|stell|sconto|edizion|modul|iscritt|concert|event|mostr|spettacol|negozi|ristorant|(?:camp[oi]|campett[oi]|cort[ie]|pist[ae]|aul[ae]|copert[oi])\b|camer|stanz|tavol|{_MESI})))")
 _CAP_E_CITTA = r"(?:\s{0,2}[,–-]?\s{0,2}\d{5}\b(?:\s(?-i:[A-ZÀ-Þ])[^\n;|]{1,30})?)?"
 # «Corso Yoga 60», «strada statale 16», «Piazza Garibaldi 3 concerti»: quelle parole vogliono dire anche altro, e dopo il numero la frase deve finire o andare avanti come dopo un indirizzo.
 _FINE_VIA = r"(?=\s{0,2}(?:$|[,;.:)(\]»\"”“*_|–—]|-\s|(?:a|ad|in|e|ed|o|è|si|dove|che|angolo|int|interno|scala|piano|tel|telefono|cell)\b|(?-i:[A-ZÀ-Þ])))"

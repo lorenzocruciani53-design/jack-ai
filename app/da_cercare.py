@@ -264,7 +264,7 @@ _ALTRO_LAVORO = re.compile(
 _SUE = re.compile(  # le cose dell'utente e di chi conosce: stanno nella memoria, nel calendario, nella posta
     r"\b(?:mi[oae]|miei|nostr[oaie]|tu[oaei]|tuoi|vostr[oaie]|my|our|your)\b|\b(?:nel|dal|sul|col|dentro il) gestionale\b(?! (?:di|per)\b)|"
     r"\b(?:quando|a che ora|dove|quant[oaie]|quale|quali|chi|cosa) (?:\w+ ){0,2}?(?:ho|abbiamo|avevo|avevamo|avro|avremo|eravamo|siamo|sono andat|ero)\b|"
-    r"\bappuntament|\briunion|\bcompleann|\bonomastic|\banniversari|\bpromemori|\bcalendari|\bagenda\b|\bmail\b|\bemail\b|\bmessaggi|\bclient[ei]\b|\bfattur|\bpreventiv|\bmagazzin|"
+    r"\bappuntament|\briunion|(?<!\btorte di )(?<!\btorta di )(?<!\btorte per )(?<!\bfeste di )\bcompleann|\bonomastic|\banniversari|\bpromemori|\bcalendari|\bagenda\b|\bmail\b|\bemail\b|\bmessaggi|\bclient[ei]\b|\bfattur|\bpreventiv|\bmagazzin|"
     r"\bcolleg[ah]|(?<!spedire un )(?<!mandare un )(?<!inviare un )\bpacc[oh]\b|\bfidanzat|\bcolloqui|\binterrogazion|\bcompito\b|\bcompiti\b|\besam[ei] (?!di stato|di maturita|di abilitazione|di ammissione|d'avvocato|per la patente|del sangue|delle urine|della vista|di laboratorio|clinic|medic|diagnostic|specialistic|istologic)|"
     r"^(?:(?:jack|senti|scusa|ma|e|allora|quindi|ti ricordi|ricordi|sai|lo sai|mi dici|dimmi)\b[ ,]*){0,4}(?:come|dove|quando|quant[oaie]|(?:di |in |a |per |con )?(?:che|quale) \w+)[ ,]+(?:mi chiamo|sto|sono (?:nat|alt)[oa]|peso|abito|vivo|lavoro|dormo|spendo|ho|compio(?: gli anni)?)[ ?!.]*$|"
     r"\b(?:che|quale) (?:lavoro|mestiere|sport|scuola|classe|corso|facolta) faccio\b|^(?:di )?che segno (?:zodiacale )?sono[ ?!.]*$|"
@@ -547,14 +547,33 @@ def un_posto_e_basta(testo) -> bool:
 
 _LOCALI = next(t for t in _TIPI if t.nome == "locali")
 
+# «Un corso di cucina a Bari a gennaio», «una casa vacanze a Gallipoli ad agosto quanto viene», «offerte di lavoro a Lecce», «una baby sitter a Lecce»: Jack chiedeva altri dettagli, o dava prezzi a memoria (30/12/2026)
+_UN_SERVIZIO = re.compile(r"^(?:(?:un[oa]?|qualche|dei|delle|degli) |un')?(?:(?:buon|bel|brav|ottim|piccol)\w{0,3} )?(?:"
+                          r"(?:corso|corsi|lezioni|lezione|scuola|maestr[oa]|insegnante|ripetizioni) (?:di |d'|per )\w{3,}|"
+                          r"cas[ae] (?:vacanz\w|al mare|in affitto|in vendita)|(?:appartament|monolocal|bilocal|trilocal|vill)\w{1,3}|(?:stanz[ae]|camer[ae]) (?:singol\w|doppi\w|in affitto|matrimonial\w)|posto (?:letto|barca|auto)|"
+                          r"(?:offert[ae]|annunci|annuncio) (?:di |per )?(?:lavoro|stage|tirocini\w?)|(?:cercano|cercasi|assumono) \w{4,}|"
+                          r"baby ?-?sitter|badant[ei]|colf|fotograf[oi]|catering|animator\w{1,3}|dj|guid[ae] turistic\w{1,2}|sart[oai]\w{0,3}|calzola\w{1,2}|fiora\w{1,2}|fiorist\w|lavanderi\w|tintori\w|copisteri\w|tipografi\w|ferrament\w|sal[ae] (?:per |da )?(?:fest|compleann|riunion|ricevim|prov|giochi|ballo)\w*|"
+                          r"camp(?:o|i|etto|etti) (?:da |di )?(?:padel|tennis|calc\w+|basket|beach\w*|golf|bocce)|maneggi\w?|pist[ae] (?:di |da )\w{4,}|noleggi\w? (?:di )?\w{3,}|autonoleggi\w?|traslochi|imbianchin\w|tatuator\w|toelettat\w+)\b"
+                          r"(?: [^:;.!?]{0,60}?)? (?:a|ad|in|di|da|vicino a|zona|presso) (?!(?:casa|mia|mio|me|noi|te|lui|lei|loro)\b)\w{3,}[^:;.!?]{0,60}[.!?]?$")
+_QUANTO_VIENE = re.compile(r"[\s,]+(?:e )?quanto (?:mi |ci |si )?(?:viene|vengono|costa|costano|verrebbe|spend\w+|paga\w*)\s*[.!?]*\s*$", re.I)
+
+
+def _un_servizio(testo: str) -> bool:
+    detto = re.sub(r"(?i)\b(?:come|da) (?=\w+(?:[oaie]|er|ist|or)\W*$)", "", _QUANTO_VIENE.sub("", testo)) if re.search(r"(?i)\blavoro\b", testo) else _QUANTO_VIENE.sub("", testo)   # «offerte di lavoro a Lecce come commesso»
+    nudo = re.sub(_SALUTO, "", _piatto(detto))
+    if not 12 <= len(nudo) <= 140 or len(nudo.split()) > 16 or not _UN_SERVIZIO.search(nudo) or _NON_LO_FA.search(nudo) or _HA_UN_VERBO.search(_CHE_FA.sub(" ", detto)):
+        return False
+    from . import cielo, solo_la_cosa
+    return bool(cielo.dove(testo)) and not solo_la_cosa.divisa(testo).racconto
+
 # «Dove fanno i tatuaggi a Lecce», «chi fa traslochi a Bari», «quanto prende un tatuatore a Lecce»: dette a voce, senza punto di domanda. Ci vuole una citta' vera, e niente di suo (30/12/2026)
 _CHI_LO_FA = re.compile(r"^(?:(?:mi (?:dici|sai dire)|sai dirmi|sai|dimmi) )?(?:"
-                        r"dove (?:(?:(?:posso|possiamo|potrei|vado a|andiamo a|si puo) )?(?:far(?:e|mi|ci|si)|buttare|gettare|smaltire|lavare|stampare|riparare|aggiustare|trovare|comprare|ballare|imparare|donare|vendere|noleggiare|affittare|depositare)|"
+                        r"dove (?:(?:(?:posso|possiamo|potrei|vado a|andiamo a|si puo) )?(?:far(?:e|mi|ci|si)|giocare|nuotare|pattinare|pescare|allenar\w{1,2}|buttare|gettare|smaltire|lavare|stampare|riparare|aggiustare|trovare|comprare|ballare|imparare|donare|vendere|noleggiare|affittare|depositare)|"
                         r"(?:si )?(?:fanno|fa|vendono|riparano|aggiustano|stampano|insegnano|comprano|ritirano|noleggiano|affittano|trovo|trova|trovano|compro|butto|lavo|stampo)) |"
                         r"chi (?:fa|monta|ripara|aggiusta|vende|compra|ritira|installa|noleggia|affitta|insegna|stampa|taglia|pulisce|imbianca|sgombera|trasporta|organizza|cuce|affila|duplica|restaura) |"
                         r"quanto (?:prende|chiede|vuole|prendono|chiedono|vogliono) (?:in media |di solito |circa )?(?:un[oa]? |un'))")
 _NON_LO_FA = re.compile(r"\b(?:mi[oae]|miei|tu[oaei]|tuoi|su[oaei]|suoi|nostr\w|vostr\w|quest[oaie]|quell[oaie]|ieri|mai|foto|file|tasto|pagina|password|messaggi\w?|chat|abort\w*|test|visit\w+|esam\w+|cur[ae]\w*|terapi\w+|hiv|aids|"
-                        r"drog\w+|cocain\w+|eroina|erba|hashish|marijuana|fumo|spacci\w+|escort|prostitut\w+|arm[ai]|pistol\w+|fucil\w+|fals[oaie]|rubat[oaie])\b")
+                        r"drog\w+|cocain\w+|eroina|erba|hashish|marijuana|fumo|spacci\w+|escort|prostitut\w+|arm[ai]|pistol\w+|fucil\w+|fals[oaie]|rubat[oaie]|smettere|azzardo|alcol\w*|ansi\w+|depress\w+)\b")
 _UNA_PERSONA = re.compile(r"\b[Tt]rov\w+ (?:il signor |la signora )?[A-ZÀ-Ý][a-zà-ÿ]+")   # «dove trovo Fulvio Verdolini a Lecce»
 
 
@@ -569,7 +588,7 @@ def _chi_lo_fa(testo: str) -> bool:
 
 def _tipo(testo: str, piatto: str) -> _Tipo | None:
     chiede = "?" in testo
-    return next((t for t in _TIPI if (chiede or not t.chiede) and t.regola.search(piatto)), None) or (_LOCALI if un_posto_e_basta(testo) or _chi_lo_fa(testo) else None)
+    return next((t for t in _TIPI if (chiede or not t.chiede) and t.regola.search(piatto)), None) or (_LOCALI if un_posto_e_basta(testo) or _chi_lo_fa(testo) or _un_servizio(testo) else None)
 
 
 _HA_INVESTITO, _CHI_LO_AIUTA = re.compile(_HO + r"(?:(?:investit|travolt)[oaie]|(?:tirat|mess)[oaie] sotto)\b"), re.compile(r"\b(?:avvocat|carrozz|assicuraz|officin|meccanic|perit[oi]\b)\w*")
@@ -667,6 +686,19 @@ def non_esce(ricerca, chiesto, e_privata) -> bool:
     return bool(e_privata or privata(ricerca) or all(di_loro))
 
 
+# «A Bari sabato cosa c'è di bello?»: a un motore «sabato» non dice quale (30/12/2026). «Il sabato», «ogni domenica», «sabato scorso» restano; «sabato prossimo» puo' essere quello dopo.
+_UN_GIORNO_DETTO = re.compile(r"(?i)(?<!\bil )(?<!\bla )(?<!\bdi )(?<!\bdel )(?<!\bogni )(?<!\be )(?<!\bo )\b(?P<g>luned[iì]|marted[iì]|mercoled[iì]|gioved[iì]|venerd[iì]|sabato|domenica)\b(?! (?:scors|passat|prossim|sant|grass|e |o |\d))")
+
+
+def _col_giorno_che_viene(testo: str, adesso: datetime) -> str:
+    detti = list(_UN_GIORNO_DETTO.finditer(testo))
+    if len(detti) != 1 or re.search(r"\b\d{1,2} (?:" + "|".join(_MESI) + r")\b", testo.lower()):
+        return testo
+    quale = next(i for i, g in enumerate(_SETTIMANA) if g[:5] == detti[0]["g"].lower()[:5])
+    g = adesso + timedelta(days=(quale - adesso.weekday()) % 7 or 7)
+    return f"{testo[:detti[0].end()]} {g.day} {_MESI[g.month - 1]} {g.year}{testo[detti[0].end():]}"
+
+
 # «Find me a cheap hotel in Rome from January 10»: con «me» sembrava un fatto suo, e ai motori arrivavano parole staccate, senza il mese (30/12/2026)
 _CERCAMI_FUORI = re.compile(r"(?i)^\W*(?:(?:please|can you|could you|por favor|bitte|s'il te pla[iî]t|puedes|peux-tu|kannst du|pode)\W+){0,2}(?:(?:find|look for|search for|recommend|suggest|show)(?: me| us)?(?: (?:an?|some|the))?|b[uú]sc(?:a(?:me|nos)?|o|amos)(?: (?:una?|unos|unas|el|la|los|las))?|"
                             r"(?:encuentra|recomienda)(?:me|nos)?(?: (?:una?|unos|unas))?|(?:trouve|cherche|recommande)z?(?:-(?:moi|nous))?(?: (?:une?|des|le|la|les))?|(?:such(?:e|en)?|finde?|empfiehl)(?: mir| uns)?(?: (?:ein\w{0,2}|die|das|den))?|procur[ao](?= uma?\b) uma?) (?=\w)")
@@ -688,6 +720,8 @@ def _da_sola(testo: str, adesso: datetime) -> Ricerca | None:
         cerca = senza
     if tipo and tipo.giorno:
         cerca = _con_le_date(cerca, adesso)
+    if tipo and tipo.nome in ("eventi", "in tv"):
+        cerca = _col_giorno_che_viene(cerca, adesso)
     if tipo and tipo.anno and not re.search(r"\b(?:19|20)\d\d\b", cerca):
         cerca = f"{cerca[:_QUERY]} {_anno(piatto, adesso)}"
     return Ricerca(cerca[:_QUERY + 5].strip(), bool(tipo and tipo.recente), not tipo or tipo.cambia)
