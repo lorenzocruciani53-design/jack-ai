@@ -15,7 +15,7 @@ import itertools
 import re
 from typing import NamedTuple
 
-from . import cerca_bene, cielo, giorno_giusto, lavoro_pc, lo_fa_jack, per_intero, recapiti_inventati, smista, solo_la_cosa, tappe
+from . import cerca_bene, cielo, da_cercare, giorno_giusto, lavoro_pc, lo_fa_jack, per_intero, recapiti_inventati, smista, solo_la_cosa, tappe
 
 QUANTE = 5       # ricerche insieme, quando si leggono anche le pagine
 PER_RIGA = 9     # e quando si cerca un dato solo per ogni riga: quelle durano due secondi
@@ -78,6 +78,9 @@ _DATI = (
 )
 
 _DATI = tuple(d._replace(chiede=_IlNumero(d.chiede)) if d.parola == "telefono" else d for d in _DATI)
+# «Mi serve un idraulico a Lecce», «conosci qualcuno che ripara le lavatrici a Bari?»: il telefono non l'ha nominato, ma senza non se ne fa niente (30/12/2026).
+_SI_CHIAMA = re.compile(r"\b(?:mi serve|ci serve|cerco|cerchiamo|conosci|trovami|trovaci|consigliami|ho bisogno di) (?:\w+ ){0,2}?(?:qualcuno che|chi (?:mi |ci )?(?:ripar|aggiust|sistem|mont|install|pul|tinteggi|sgomber)\w*|"
+                        r"(?:idraulic|elettricist|fabbr|tecnic|muratore?|imbianchin|falegnam|caldaist|antennist|spurg|vetrai|giardinier|badant|baby ?sitter|colf|dogsitter)\w*)", _I)
 
 _ALTROVE = re.compile(r"\b(?:l[oaie]|si) (?:trov|ved|legg|consult|controll|verific|scopr)\w*|\b(?:sono|e|siano) (?:disponibil|consultabil|indicat|visibil|riportat|pubblicat|reperibil)\w* (?:solo |soltanto |direttamente )?(?:su|sul|sui|sulla|sulle|nei|nel|nella|presso|in)\b", _I)
 _NON_C_E = re.compile(r"\bnon (?:(?:l[ioae]|ne|ci|si|mi|viene|vengono|ancora|sempre|mai) ){0,3}(?:e |sono |ho |ha |hanno |e' )?(?:ancora |sempre )?(?:indic|riport|specific|disponibil|pubblic|present|visibil|elenc|scritt|dichiar|mostra|trov|vist|reperi|conferm|not[oi]\b|so\b)\w*|"
@@ -507,7 +510,7 @@ def _capito(testo: str, oggi: datetime.date):
 def _in_altri_modi(chiesto: str, oggi: datetime.date, parola: str = "") -> list[str]:
     """La stessa domanda scritta come la scriverebbe chi sa che giorno e': un bando ancora aperto scade il mese prossimo, e le pagine col mese nel titolo sono quelle nuove.
     Quello che l'utente racconta prima di chiedere non e' la domanda: «mio figlio è autistico, che centri ci sono a Bari?» finiva al motore come «mio figlio è autistico», e basta (30/12/2026)."""
-    chiesto = solo_la_cosa.col_suo_nome(chiesto)
+    chiesto = da_cercare.senza_giri(solo_la_cosa.col_suo_nome(chiesto).replace("’", "'"))
     d = solo_la_cosa.divisa(chiesto)
     if d.racconto or d.dove:
         modi = _in_altri_modi(d.intera, oggi, parola)
@@ -634,7 +637,7 @@ def _il_primo_e_chiuso(chiesto: str, risposta: str, oggi: datetime.date) -> bool
             and all((_NON_VALE_PIU.search(p) or len(p.split()) <= 4 or _DOVE_GUARDARE.search(p)) and not _NE_HA_UN_ALTRO.search(p) and not _ancora_buono(f, oggi) for f, p in frasi))
 
 
-_UN_POSTO = re.compile(rf"\b(?:{_POSTI})\b", _I)
+_UN_POSTO = re.compile(rf"\b(?:{_POSTI})\b|\bdove (?:si |posso |possiamo |vado a |andiamo a |andare a |conviene )?(?:mangi|cen|pranz|bev|dorm|allogg|pernott|compr|acquist|trov|ripar|noleggi|affitt|parchegg)\w*", _I)   # «dove mangio il pasticciotto più buono a Lecce»: quattro vie a memoria (30/12/2026)
 
 
 _POI = re.compile(r"[,;]?\s+(?:che|ed? è|è|si trova|sta|puoi|dove|aperta?|chiude|which|that|is|open)\s|(?<=\w[\w)])[.:;]\s")   # «Trattoria Verdolini, che si trova…», «Farmacia Verdolini. Ecco il numero»: il nome finisce li'
@@ -726,13 +729,14 @@ def _inventati(stato: dict, risposta) -> list[str]:
     if (not isinstance(risposta, str) or not risposta.strip() or stato.get("vocale") or stato.get("privata") or stato.get("detto_no") or stato.get("documenti_letti") or stato.get("con_allegati") or stato.get("con_foto")
             or lo_fa_jack._e_un_comando(risposta) or not (_solo_web(stato) or _mai_guardato(stato) or stato.get("cercato_ancora") and all(str(p[0]).startswith(_FUORI) for p in getattr(stato.get("quaderno"), "passi", None) or ()))):
         return []
-    from . import basta_cosi, mai_cercato   # solo qui
+    from . import basta_cosi, mai_cercato, senza_prove   # solo qui
     if not (fuori := _a_memoria(stato, lo_fa_jack.le_sue_parole(stato), risposta, quali=True)):
         return []
     # «Qual è la mail del comune?» da sola sembra la sua posta: ma se ha cercato, e solo sul web, quel recapito o l'ha letto li' o se l'e' inventato (30/12/2026). Qui non esce niente: si avvisa e basta.
     if not mai_cercato._dal_web(stato, mai_cercato._richieste(stato)) and (not stato.get("letto_web") or basta_cosi.della_ditta(stato) or mai_cercato.nel_messaggio(stato) or basta_cosi.vuole_un_testo(stato) and not _A_CHI_SCRIVE.search(_liscio(lo_fa_jack.le_sue_parole(stato)))):
         return []
-    return list(dict.fromkeys(y for r in fuori for y in r))
+    noti = senza_prove._noti()   # il Telefono Amico, l'INPS: i numeri che l'app sa gia'. A chi sta male non si dice «questo non l'ho letto da nessuna parte» (30/12/2026)
+    return [y for y in dict.fromkeys(y for r in fuori for y in r) if re.search(r"[^\W\d_]{2}", y) or re.sub(r"\D", "", y) not in noti]
 
 
 def dillo(stato: dict, risposta):
@@ -740,7 +744,7 @@ def dillo(stato: dict, risposta):
     if not (fuori := _inventati(stato, risposta)):
         return risposta
     from . import come_lo_voleva   # solo qui
-    return come_lo_voleva.sopra_la_domanda(risposta, NOTA.format(", ".join(f"«{x}»" for x in fuori[:5])))
+    return come_lo_voleva.sopra_la_domanda(risposta, NOTA.format(", ".join(f"«{x}»" for x in fuori[:12])))
 
 
 # «### Da vedere ora (aperte a Capodanno)», «### Altre sedi»: un titolo che non e' il nome di un posto.
@@ -823,6 +827,19 @@ def altro_da_fare(stato: dict) -> bool:
     return tappe.attive(stato) and not lo_fa_jack._cerca_e_basta(stato)
 
 
+_VUOLE_I_POSTI = re.compile(r"\b(?:ristoranti|trattorie|pizzerie|osterie|locali|hotel|alberghi|agriturismi|b&b|negozi|palestre|piscine|centri|officine|farmacie|spiagge|bar|pub|discoteche|cinema|teatri|musei|campeggi|campi estivi)\b(?=.*\b(?:a|ad|in|nel|nella|vicino|zona) (?!casa\b)\w{3,})", _I)
+_CATEGORIA = re.compile(r"^\W{0,6}(?:\d{1,2}[.)]\s*)?\W{0,4}(?:ristoranti|trattorie|pizzerie|osterie|locali|hotel|alberghi|agriturismi|b&b|bed and breakfast|negozi|palestre|piscine|centri|officine|farmacie|spiagge|bar|pub|discoteche|strutture|pacchetti|catene|grandi|piccoli|formule|menu|serate)\b(?P<dopo>[^:–—\n|]{0,70})", _I)
+
+
+def solo_categorie(chiesto: str, risposta: str) -> bool:
+    """«Ristoranti aperti a Capodanno a Lecce» → «Trattorie e pizzerie: 50–70 €», «Ristoranti stellati: 150–300 €»: e quali, non lo dice (30/12/2026)."""
+    if not _VUOLE_I_POSTI.search(chiesto) or re.search(r"\b(?:differenz\w+|meglio|conviene|in genere|di solito)\b", chiesto):
+        return False
+    voci = [r for r in risposta.split("\n") if re.match(r"\s{0,6}(?:[-*•]|\d{1,2}[.)])\s", r)]
+    nude = [r for r in voci if (m := _CATEGORIA.match(r)) and not re.search(r"(?<!^)\b[A-ZÀ-Þ][\w'’]{2,}", m["dopo"])]
+    return len(nude) >= 3 and len(nude) >= 0.7 * len(voci)
+
+
 def che_cosa(stato: dict, risposta) -> Manca | None:
     """Che cosa manca alla risposta, se si puo' ancora cercare. None = va bene cosi', o non e' roba da web."""
     with tappe.come_da_sola(stato):
@@ -863,7 +880,7 @@ def _che_cosa(stato: dict, risposta) -> Manca | None:
     if not secondo and (vecchie := _scadute(chiesto, risposta, oggi)):
         return Manca(f"L'utente lo vuole ancora aperto, e oggi e' {giorno_giusto.dice(oggi)}: {', '.join(vecchie[:4])} e' gia' passato, quindi quello non vale.", tuple(_in_altri_modi(intera, oggi)), True)
     for dato in _DATI:
-        if not dato.chiede.search(f):
+        if not dato.chiede.search(f) and not (dato.parola == "telefono" and _SI_CHIAMA.search(f)):
             continue
         ne_parla, c_e = _ne_parla_e_basta(risposta, dato), bool(dato.c_e.search(_liscio(risposta)))
         parola = "prezzo biglietti" if dato.parola == "prezzo" and "bigliett" in f else dato.parola
@@ -880,6 +897,8 @@ def _che_cosa(stato: dict, risposta) -> Manca | None:
             return Manca(f"L'utente ti ha chiesto questo: {parola}. Nella risposta non c'e'.", tuple(_in_altri_modi(intera, oggi, parola)), True)
     if secondo:   # la seconda volta si cerca solo quello che manca accanto alle cose nuove
         return None
+    if solo_categorie(f, risposta):
+        return Manca("L'utente vuole sapere quali sono, e nella risposta ci sono solo categorie («trattorie», «hotel»): servono i nomi, col prezzo, il telefono o l'indirizzo che leggi.", tuple(_in_altri_modi(intera, oggi)), True)
     if lo_fa_jack._cerca_e_basta(stato) and _a_vuoto(chiesto, risposta) and not (lo_fa_jack._vale(stato) and cerca_bene.altrove(chiesto, [])):   # un hotel, un treno, una bici usata: li' si va avanti nel browser, coi filtri gia' messi
         return Manca("Hai scritto che quello che voleva l'utente non l'hai trovato, dopo aver cercato poco.", tuple(_in_altri_modi(intera, oggi)), True)
     if lo_fa_jack._cerca_e_basta(stato) and arreso:

@@ -217,7 +217,7 @@ def _di_adesso(risposta: str, dubbie: bool = False) -> set[Ora]:
 
 
 # «Partenza 8:10, durata 1 h 30 min», e lui scrive «8:10 → 9:40»: e' un conto, non un'invenzione. Lo stesso per le partite della NBA dette nell'ora italiana, e per «0810», come si scrive negli aeroporti (29/12/2026).
-_DURA = re.compile(r"(?<![\d:.,])(?P<h>\d{1,2})\s?(?:h(?=\d|\b)|(?:ore|ora|hours?|hrs?|std)\b)\.?\s?(?:e\s)?(?:(?P<m>[0-5]?\d)(?:\s?(?:m|min\w*)\b|'|(?![\d:.,])))?|(?<![\d:.,])(?P<s>\d{1,3})\s?(?:(?:min|mins|minut[oie]|minutes?|minuten)\b|['′])|\bdurat[ae]:?\s(?P<dh>\d{1,2})[:.](?P<dm>[0-5]\d)\b", _I)
+_DURA = re.compile(r"(?<![\d:.,])(?P<h>\d{1,2})\s?(?:h(?=\d|\b)|(?:ore|ora|hours?|hrs?|std|horas?|heures?|stunden?)\b)\.?\s?(?:e\s)?(?:(?P<m>[0-5]?\d)(?:\s?(?:m|min\w*)\b|'|(?![\d:.,])))?|(?<![\d:.,])(?P<s>\d{1,3})\s?(?:(?:min|mins|minut[oie]|minutos?|minutes?|minuten)\b|['′])|\bdurat[ae]:?\s(?P<dh>\d{1,2})[:.](?P<dm>[0-5]\d)\b", _I)
 _ATTACCATI = re.compile(r"(?<![\d.,:/€$£#-])(?P<h>[01]\d|2[0-3])(?P<m>[0-5]\d)(?![\d.,:/]|\s?(?:€|euro\b|km\b|m\b|mq\b|posti\b|giorni\b))")
 _ORA_DI_UN_POSTO = re.compile(r"\b(?:[Oo]ra|[Oo]rario|[Oo]re) di (?!Apertur|Chiusur|Visita|Ingress)[A-Z][^\W\d_]{2,}")   # «ora di Tokyo», non «orario di apertura»: con quello qualunque orario inventato passava per un cambio di fuso (29/12/2026)
 _ALTRO_FUSO = re.compile(r"\b(?:ora|orario|ore) (?:italian\w|local\w|nostr\w)|\bfus[oi]\b|\b(?:in|per l'|dall')\s?itali\w+|\b(?:our|your|local|italian) time\b|\bcet\b", _I)
@@ -764,7 +764,7 @@ _VERBO_D_ORARIO = (r"(?:^|\s)(?:apre|aprono|aprirà|chiude|chiudono|chiuderà|co
                    r"opens|closes|starts|begins|ends|leaves|arrives|is|are|is open|öffnet|schließt|beginnt|endet|ist|ouvre|ferme|commence|part|arrive|est|abre|cierra|empieza|sale|llega|es|fecha|começa|chega)")
 _VERBO_IN_FONDO = re.compile(_VERBO_D_ORARIO + r"\W*$", _I)
 _POI_LA_PARENTESI = re.compile(rf"{_VERBO_D_ORARIO}\s{{0,3}}{_DOVE_ERA}\s{{0,3}}\(([^()]{{3,200}})\)", _I)
-_GIORNO_IN_TESTA = re.compile(r"\s*(?:(?:il|la|di|ogni|on|le|el|am) )?(?P<g>luned[iì]|marted[iì]|mercoled[iì]|gioved[iì]|venerd[iì]|sabato|domenica|(?:mon|tues|wednes|thurs|fri|satur|sun)day)s?,?\s+", _I)
+_GIORNO_IN_TESTA = re.compile(r"\s{0,3}(?:(?:il|la|di|ogni|on|le|el|am) )?(?P<g>luned[iì]|marted[iì]|mercoled[iì]|gioved[iì]|venerd[iì]|sabato|domenica|(?:mon|tues|wednes|thurs|fri|satur|sun)day)s?,?\s{1,3}", _I)
 
 
 def _dalla_parentesi(m: re.Match) -> str:

@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import re
 
-from . import basta_cosi, campi, cerca_bene, cerco_ancora, da_cercare, dopo_la_domanda, estranei, giorno_giusto, giri_a_vuoto, guida_strade, lavoro_pc, lo_fa_jack, smista, solo_la_cosa
+from . import basta_cosi, campi, cerca_bene, cerco_ancora, da_cercare, dopo_la_domanda, estranei, giorno_giusto, giri_a_vuoto, guida_strade, lavoro_pc, lo_fa_jack, recapiti_inventati, smista, solo_la_cosa
 
 _I = re.IGNORECASE
 _liscio = lo_fa_jack._liscio
@@ -248,6 +248,11 @@ def _dal_web(stato: dict, richieste, anche=None) -> bool:
 _CERCA_QUALCOSA = re.compile(r"^\W*(?:(?:jack|puoi|potresti|mi|per favore|please|can you)\s){0,3}(?:cerc|trov|find\b|search\b|look\b)")
 
 
+def _la_cerca_l_app(richiesta: str) -> bool:
+    """In chat la cercherebbe gia' l'app, prima dell'AI: «ristorante senza glutine a Firenze in centro», anche senza punto di domanda (30/12/2026)."""
+    return not da_cercare._fuori(richiesta, piatta := da_cercare._piatto(richiesta)) and bool(da_cercare._tipo(richiesta, piatta))
+
+
 def _fuori_di_qui(stato: dict, richieste, anche=None) -> bool:
     """Quello che vuole sta fuori di qui: un prezzo, un orario, un posto, una notizia. Non un testo da scrivere, un'idea, un conto, o una cosa sua. anche: un altro modo di riconoscerlo, per chi sa gia' qualcosa della risposta."""
     if _NON_SUL_PC.search(suo := lo_fa_jack.le_sue_parole(stato)[:1500]) and _COSTA.search(liscio := _liscio(suo)) and not _SUL_PC.search(liscio):
@@ -269,7 +274,7 @@ def _fuori_di_qui(stato: dict, richieste, anche=None) -> bool:
         f = _IL_SALUTO.sub("", _liscio(r), count=1) or _liscio(r)   # «hey jack trovami un idraulico»
         if _DEL_CALENDARIO.search(f) or _parla_d_altro(f):
             continue
-        if lo_fa_jack._LO_VUOLE_TROVATO.search(f) or _IL_TEMPO.search(f) and da_cercare._si_capisce(da_cercare._piatto(r)) or lo_fa_jack._COSE_DEL_WEB.search(f) or any(d.chiede.search(f) for d in cerco_ancora._DATI) or cerca_bene.da_dove(r) or da_cercare.domanda_da_cercare(r) or gli_serve(r) or anche and anche(r):
+        if _la_cerca_l_app(r) or lo_fa_jack._LO_VUOLE_TROVATO.search(f) or _IL_TEMPO.search(f) and da_cercare._si_capisce(da_cercare._piatto(r)) or lo_fa_jack._COSE_DEL_WEB.search(f) or any(d.chiede.search(f) for d in cerco_ancora._DATI) or cerca_bene.da_dove(r) or da_cercare.domanda_da_cercare(r) or gli_serve(r) or anche and anche(r):
             return True
     return False
 
@@ -328,6 +333,43 @@ def _a_mente(stato: dict, risposta: str) -> str:
         return ""
     risposta = _QUANTO_SPENDERE.sub(" ", risposta)
     return ", ".join((prezzi_letti.inventati(stato, risposta, senza_niente=True) or orari_letti.inventati(stato, risposta, senza_niente=True) or orari_letti.date_inventate(stato, risposta, senza_niente=True))[:4])
+
+
+def _recapiti_a_mente(stato: dict, risposta: str) -> str:
+    """«Ristorante senza glutine a Firenze» → otto vie e «certificato AIC», senza aver guardato da nessuna parte: basta un telefono, o due indirizzi (30/12/2026)."""
+    fuori = cerco_ancora._inventati(stato, risposta)
+    return ", ".join(fuori[:3]) if len(fuori) > 1 or any(recapiti_inventati.telefoni(x) for x in fuori) else ""
+
+
+# «Voglio andare a vedere l'Opera a Roma a gennaio» → titoli, venti date, orari e prezzi, senza aver guardato da nessuna parte (30/12/2026). Come lo chiede non conta: conta che la risposta e' un cartellone.
+_IN_CARTELLONE = re.compile(r"\b(?:in (?:programma|scena|cartellone|replica|tournee)|replich?e|recite|cartellone|botteghino|prevendit\w+|biglietteria|(?:prenota|compra|acquista)\w* (?:subito |online )?(?:i |il |un )?(?:post[oi]|bigliett[oi])|bigliett[oi]\W{0,4}(?:in vendita|da|a partire|online))\b")
+_QUANDO_E_QUANTO = re.compile(r"\b\d{1,2}[:.][0-5]\d\b|\b\d{1,2}(?:°|º)? (?:gennaio|febbraio|marzo|aprile|maggio|giugno|luglio|agosto|settembre|ottobre|novembre|dicembre)\b|(?<![\d.,])\d{1,4}(?:,\d\d)? ?€")
+_LO_INVENTA_JACK = re.compile(r"\b(?:organizz\w+|invent\w+|ipotizz\w+|immagin\w+|esempi\w*|simul\w+|(?:fammi|fai|crea\w*|prepara\w*|scriv\w+|proponi\w*|butta\w* giu) (?:(?:un|uno|una|il|la|lo) |l')?(?:\w+ )?(?:programma|scaletta|locandina|calendario|evento|serata|festa|spettacolo|concerto))\b")
+
+
+def _programma_a_mente(stato: dict, risposta: str) -> str:
+    testo, sue = _liscio(risposta[:8000]), _liscio(" ".join(_richieste(stato)))
+    if not _IN_CARTELLONE.search(testo) or _LO_INVENTA_JACK.search(sue):
+        return ""
+    dati = [d for d in dict.fromkeys(_QUANDO_E_QUANTO.findall(testo)) if d not in sue]
+    return ", ".join(dati[:3]) if len(dati) >= 3 else ""
+
+
+# «Non ho la programmazione in tempo reale: apri il sito del cinema», con qualche nome in mezzo: quello che voleva non c'e', e nessuno l'ha cercato (30/12/2026).
+_NON_DI_OGGI = re.compile(da_cercare._VECCHI)
+
+
+def _non_di_oggi(risposta: str) -> str:
+    return next((f.strip() for f in lo_fa_jack._frasi(risposta[:6000]) if _NON_DI_OGGI.search(da_cercare._piatto(f))), "")
+
+
+# «Per trovare il numero: cerca «turno veterinario Lecce oggi»», e non aveva cercato niente (30/12/2026, da una risposta vera). Il nome di un'impostazione, di un'app o di un file no: li' e' una spiegazione.
+_CERCALO_TU = re.compile(r"\b(?:cerca|cercate|cercalo|cercala|cercali|cercale|cercare|digita|digitando|cercando|google it|search(?: for)?)(?: (?:su|sul|sui|in|nel|online|google|internet|maps|web|rete|motore|di|ricerca|anche|tu|on|the|con|le|parole))* ?[:,]? ?[«\"“'‘]")
+_IN_UN_PROGRAMMA = re.compile(r"\b(?:impostazion|menu|start\b|barra|store|app\b|cartell|explorer|esplora|file\b|document|pannello|programm|tastier|catalog|settings)")
+
+
+def _cercalo_tu(risposta: str) -> str:
+    return next((f for f in lo_fa_jack._frasi(risposta) if _CERCALO_TU.search(p := _liscio(f)) and not _IN_UN_PROGRAMMA.search(p)), "")
 
 
 def _lo_compri_tu(stato: dict, risposta: str) -> str:
@@ -402,7 +444,7 @@ def _lo_offre(stato: dict, risposta: str) -> str:
 
 
 # Quello che a memoria si inventa, e che nessun altro controllo guardava: come e' finita una partita, i numeri usciti, un codice sconto, quanto vale una moneta, chi c'e' stasera in trasmissione (30/12/2026).
-_COM_E_FINITA = re.compile(r"\bquanto (?:e|sono) finit\w|\bcom'? ?e (?:finita|andata)\b|\brisultat[oi]\b|\b(?:ha|hanno) (?:vinto|perso|pareggiato|giocato)\b|\bquanto (?:ha fatto|hanno fatto|sta|stanno)\b|\bpunteggio\b|\bscores?\b|\bwho won\b|\bdid (?:the )?\w+(?: \w+)? win\b")
+_COM_E_FINITA = re.compile(r"\bquanto (?:e|sono) finit\w|\bcom(?:e|'| )? ?e (?:finit|andat)[oa]\b|\bcome sono (?:finit|andat)[ei]\b|\brisultat[oi]\b|\b(?:ha|hanno) (?:vinto|perso|pareggiato|giocato)\b|\bquanto (?:ha fatto|hanno fatto|sta|stanno)\b|\bpunteggio\b|\bscores?\b|\bwho won\b|\bdid (?:the )?\w+(?: \w+)? win\b")
 _UN_PUNTEGGIO = re.compile(r"(?<![\w:.,/€$£-])(\d{1,3})(?: ?[-–—] ?| a | to )(\d{1,3})(?![\d:.,/-]*\d|\w| ?(?:%|€|\$|°)| (?:euro|ore|anni|giorni|minuti|mesi|gennaio|febbraio|marzo|aprile|maggio|giugno|luglio|agosto|settembre|ottobre|novembre|dicembre|persone|km|years|days|minutes)\b)")
 _NUMERI_USCITI = re.compile(r"\b(?:superenalotto|super ?enalotto|lotto|10 ?e ?lotto|million ?day|eurojackpot|win for life|lotteria|enalotto)\b")
 _USCITI = re.compile(r"\b(?:uscit\w|estratt\w|vincent\w|estrazion\w|sestina|winning|drawn)\b")
@@ -481,18 +523,18 @@ def dice(stato: dict, risposta) -> str:
         return chiede
     if usato:
         return ""
-    con_dati, promessa = bool(_UN_DATO.search(risposta)), ""
+    con_dati, promessa, cartellone = bool(_UN_DATO.search(risposta)), "", ""
     frase = next((f for f in lo_fa_jack._frasi(risposta) if _lo_dice(f, con_dati)), "")
-    a_mente = "" if frase else _a_mente(stato, risposta)
+    a_mente = "" if frase else _a_mente(stato, risposta) or _recapiti_a_mente(stato, risposta) or (cartellone := _programma_a_mente(stato, risposta))
     if a_mente:
         frase = a_mente
-    elif frase and _gia_detto(stato, risposta, frase) or not frase and not (frase := _lo_compri_tu(stato, risposta) or _lo_offre(stato, risposta) or (promessa := _l_aveva_promesso(stato, risposta))) and (lo_fa_jack._VUOLE_SAPERLO.search(lo_fa_jack._scelto_da_lui(stato)) or not (frase := lo_fa_jack.vuota(stato, risposta))):
+    elif frase and _gia_detto(stato, risposta, frase) or not frase and not (frase := _lo_compri_tu(stato, risposta) or _cercalo_tu(risposta) or _non_di_oggi(risposta) or _lo_offre(stato, risposta) or (promessa := _l_aveva_promesso(stato, risposta))) and (lo_fa_jack._VUOLE_SAPERLO.search(lo_fa_jack._scelto_da_lui(stato)) or not (frase := lo_fa_jack.vuota(stato, risposta))):
         return ""
     stato["non_c_era"], stato["detto_a_mente"], stato["lo_lascia_a_lui"] = False, bool(a_mente), not a_mente and not any(_lo_dice(f, con_dati) for f in lo_fa_jack._frasi(risposta))
     richieste = _richieste(stato)
     if stato.get("sul_pc") and (lo_fa_jack._nel_browser(stato) or any(guida_strade.sito(r) or lavoro_pc._INDIRIZZO.search(r) for r in richieste)):   # il sito l'ha detto lui: li' ci va col browser (lo_fa_jack.manca)
         return ""
-    if not _dal_web(stato, richieste, _da_comprare if a_mente else None):   # «ho 3 mesi di preavviso, se mi licenzio il 7 gennaio quando finisco?»: la data l'ha contata, e non e' «a memoria» nemmeno per orari_letti.py (30/12/2026)
+    if not _dal_web(stato, richieste, (lambda _r: True) if cartellone else _da_comprare if a_mente else None):   # «ho 3 mesi di preavviso, se mi licenzio il 7 gennaio quando finisco?»: la data l'ha contata, e non e' «a memoria» nemmeno per orari_letti.py (30/12/2026)
         return ""
     if a_mente:
         stato["a_mente"] = True
@@ -542,9 +584,9 @@ _FATTA_PROMESSA = ("(Controllo automatico di Jack, non dell'utente) Gli avevi de
                    "«{chiesto}» con quello che c'e' li': nomi, prezzi, orari e numeri solo se li leggi. Se non basta leggi la pagina buona con leggi_pagina_web, o cerca ancora con altre parole; se non si trova dillo in una riga. Oggi e' {oggi}.")
 _RISPONDI = ("(Controllo automatico di Jack, non dell'utente) Hai chiesto altre cose, e a quello che voleva sapere non hai risposto. Quello che chiedevi l'ha gia' detto, oppure se ne puo' fare a meno. Rispondi adesso a «{chiesto}» coi dati che ci sono qui sopra; se non bastano "
              "leggi la pagina buona con leggi_pagina_web, o cerca con altre parole. Se il dato cambia secondo qualcosa che non ha detto, da' il caso piu' comune (un'automobile, un adulto, oggi) o i due o tre casi che contano, e dillo in poche parole. Non fare altre domande. Oggi e' {oggi}.")
-_FATTA_A_MENTE = ("(Controllo automatico di Jack, non dell'utente) I prezzi, gli orari o le date che avevi scritto non li avevi letti da nessuna parte: in questa richiesta non avevi ancora cercato niente, e cambiano di continuo. La ricerca l'ha appena fatta l'app, qui sopra. "
+_FATTA_A_MENTE = ("(Controllo automatico di Jack, non dell'utente) Prezzi, orari, date o recapiti che avevi scritto non li avevi letti da nessuna parte: in questa richiesta non avevi ancora cercato niente, e cambiano di continuo. La ricerca l'ha appena fatta l'app, qui sopra. "
                   "Rispondi adesso a «{chiesto}» con quello che c'e' li': nomi, prezzi, orari e numeri solo se li leggi. Se non basta leggi la pagina buona con leggi_pagina_web, o cerca ancora con altre parole; se non si trova dillo in una riga. Oggi e' {oggi}.")
-_CERCALO = ("(Controllo automatico di Jack, non dell'utente) In questa richiesta non hai ancora cercato niente, e hai scritto «{frase}»: prezzi, orari e date cambiano di continuo, e a memoria non si danno. Cerca adesso con ricerca_web, con le parole giuste per quello che vuole "
+_CERCALO = ("(Controllo automatico di Jack, non dell'utente) In questa richiesta non hai ancora cercato niente, e hai scritto «{frase}»: prezzi, orari, date e recapiti cambiano di continuo, e a memoria non si danno. Cerca adesso con ricerca_web, con le parole giuste per quello che vuole "
             "l'utente (guarda anche che cosa vi siete detti prima), e rispondi con quello che trovi. Oggi e' {oggi}.")
 _CERCALA = ("(Controllo automatico di Jack, non dell'utente) Hai scritto «{frase}», e quello che si puo' cercare lo cerchi tu. Cerca adesso con ricerca_web, con le parole giuste per quello che vuole l'utente (guarda anche che cosa "
             "vi siete detti prima), e rispondi con quello che trovi: nomi, prezzi, orari. Oggi e' {oggi}.")

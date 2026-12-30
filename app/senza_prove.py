@@ -88,6 +88,11 @@ def _senza_citazioni(pezzo: str, prove: str) -> str:
     return _PARENTESI.sub(via, pezzo)
 
 
+_FRA_VIRGOLETTE = re.compile(r"«([^«»\n]{2,80})»")
+_SOLO_L_ETICHETTA = re.compile(r"\W*(?:(?:tel(?:efono|ephone)?|cell(?:ulare)?|fax|whatsapp|numero(?: di telefono)?|phone|mobile|contatt[oi]|recapit[oi]|chiama|call)\W*){1,2}(?:\((?:[^()\d]{1,40})\)\W*)?", re.I)
+_COL_TITOLO = re.compile(r"^\s{0,8}(?:[-*•]\s{1,3})?\*\*[^*\n\d]{2,40}(?:\*\*\s?[:–—-]|[:–—-]\*\*)\s{1,3}")
+
+
 def _senza_telefoni(pezzo: str, buoni: set[str], scritte: str = "") -> str:
     def inventato(t: str) -> bool:
         return any(n not in buoni and not any(b and n.endswith(b) for b in buoni) and _del_paese(n) not in scritte for n in _cifre(t))
@@ -99,17 +104,38 @@ def _senza_telefoni(pezzo: str, buoni: set[str], scritte: str = "") -> str:
         if not inventato(riga):
             righe.append(riga)
             continue
-        tenute = [f for f in _FRASE.split(riga) if not inventato(f)]
-        if tenute and not re.fullmatch(r"\W*\d*\W*", " ".join(tenute)):
+        if (dette := _FRA_VIRGOLETTE.findall(riga)) and any(inventato(x) for x in dette) and re.search(r":\s*«", riga):   # la nota di Jack: «questi recapiti non li ho letti in nessuna pagina: «0832…», «Via Taranto 47». Controllali…». Il telefono e' sparito, la via no: restava «Controllali prima di usarli.» e basta (30/12/2026)
+            if restano := [x for x in dette if not inventato(x)]:
+                inizio, _, fine = riga.partition(f"«{dette[0]}»")
+                righe.append(inizio + ", ".join(f"«{x}»" for x in restano) + fine.rpartition(f"«{dette[-1]}»")[2])
+            continue
+        tenute, titolo = [], ""
+        for f in _FRASE.split(riga):
+            if inventato(f):   # «1. **Telefono**: chiama l'800…. Tieni a portata di mano la ricetta»: senza il titolo non si capiva piu' di che cosa parla (30/12/2026)
+                titolo = t[0] if (t := _COL_TITOLO.match(f)) else ""
+            else:
+                tenute.append(titolo + f)
+                titolo = ""
+        if tenute and not re.fullmatch(r"\W*\d*\W*", " ".join(tenute)) and not _SOLO_L_ETICHETTA.fullmatch(" ".join(tenute)):   # «- Tel.», e basta (30/12/2026)
             righe.append(" ".join(tenute))
     return "\n".join(righe)
 
 
+# La pagina diceva «Il Papa celebra la messa dell'Epifania», e l'AI ci ha messo il nome che sapeva lei (30/12/2026): senza nome e' giusto, chiunque sia.
+_IL_PAPA_DI_PRIMA = re.compile(r"(?:\b(?P<art>[Ii]l )?)?(?:\bPapa|\bpapa|\bPope|\bpope) (?:Francesco|Francis)(?=[*_]{0,2} (?:celebr(?:a|erà)|presied(?:e|erà)|terrà|tiene|impart(?:isce|irà)|parl(?:a|erà)|incontr(?:a|erà)|recit(?:a|erà)|guid(?:a|erà)|salut(?:a|erà)|ricev(?:e|erà)|sarà)\b)")
+
+
+def _senza_papa_di_prima(testo: str, prove: str, chiesto: str) -> str:
+    if "rancesco" in f"{prove}{chiesto}" or not (m := _IL_PAPA_DI_PRIMA.search(testo)):
+        return testo
+    return _IL_PAPA_DI_PRIMA.sub(lambda m: ("Il Papa" if m["art"] and m["art"][0] == "I" or not re.search(r"[\w,;)]\s*$", testo[max(0, m.start() - 3):m.start()]) else "il Papa"), testo)
+
+
 def pulita(risposta: str, prove: str, chiesto: str = "") -> str:
     """La risposta senza le citazioni e i telefoni che non stanno da nessuna parte. prove: tutto quello che l'AI aveva davanti. Se non resterebbe niente, com'era."""
-    if not isinstance(risposta, str) or not risposta.strip() or not (re.search(r"[(<]|\d{3} ?\d{3}|\b118\b|(?i:manuale)", risposta) or _SI_E_NO.match(risposta)):
+    if not isinstance(risposta, str) or not risposta.strip() or not (re.search(r"[(<]|\d{3} ?\d{3}|\b118\b|(?i:manuale)|(?i:papa) Francesco", risposta) or _SI_E_NO.match(risposta)):
         return risposta
-    risposta = _SI_E_NO.sub("", risposta, count=1)
+    risposta = _senza_papa_di_prima(_SI_E_NO.sub("", risposta, count=1), prove or "", chiesto or "")
     noti = _noti()
     buoni = noti | _cifre(prove) | _cifre(chiesto)
     scritte = _scritte(prove) + "\n" + _scritte(chiesto)

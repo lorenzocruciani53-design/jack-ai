@@ -9,6 +9,7 @@ import asyncio
 import itertools
 import re
 import socket
+from urllib.parse import quote_plus
 
 import httpx
 
@@ -94,6 +95,34 @@ def pagine_mai_lette(risposta: str, saputi: str) -> list[str]:
     saputi = (saputi or "").lower()
     tutte = dict.fromkeys(m[0].rstrip(".,;:!?*_") for m in _CON_LA_PAGINA.finditer(_RE_CODICE.sub(" ", risposta)))
     return [u for u in tutte if len(u) <= 200 and not re.search(r"[?@]|%[0-9a-f]{2}", u, re.I) and not _CI_VUOLE_L_ACCESSO.search(_CON_LA_PAGINA.match(u)["sito"]) and u.lower().rstrip("/") not in saputi and re.sub(r"(?i)^https?://(?:www\.)?", "", u).lower().rstrip("/") not in saputi][:4]
+
+
+# I negozi grandi ai programmi non rispondono, e la prova qui sotto diceva «nel dubbio resta»: due telefoni diversi con lo stesso codice, inventato (30/12/2026).
+_SCHEDA_DI_NEGOZIO = re.compile(r"(?i)^https?://(?:www\.|m\.)?(?:(?P<amazon>amazon\.[a-z.]{2,6})/(?:[^/\s]{1,160}/)?(?:dp|gp/product|gp/aw/d)/\w|(?P<ebay>ebay\.[a-z.]{2,6})/itm/|(?:[a-z]{2}\.)?aliexpress\.[a-z.]{2,6}/item/|vinted\.[a-z.]{2,6}/items/\d|[a-z.]{0,6}wallapop\.com/item/|subito\.it/\S{1,200}\d\.htm)")
+_TITOLO_SOPRA = re.compile(r"(?m)^[ \t>]{0,6}(?:#{1,5}[ \t]+(?P<a>[^\n]{3,120})|(?:[-*•][ \t]+|\d{1,2}[.)][ \t]+)?\*\*(?P<b>[^*\n]{3,120})\*\*|\|[ \t]*(?P<c>[^|\n]{3,80})\|)")
+
+
+def _di_che_cosa(risposta: str, dove: int) -> str:
+    """Il nome del prodotto a cui appartiene quel collegamento: il titolo piu' vicino, sopra o sulla stessa riga."""
+    ultimo = None
+    for m in _TITOLO_SOPRA.finditer(risposta, max(0, dove - 900), dove):
+        ultimo = m
+    if not ultimo:
+        return ""
+    nome = re.split(r"\s[–—|:(]|\s-\s|[(€|]", re.sub(r"[*_`#]", "", re.sub(r"^\W*\d{1,2}[.)]\s*", "", next(x for x in ultimo.groups() if x))))[0].strip(" .:,–—-")
+    return nome if 2 <= len(nome.split()) <= 9 and re.search(r"[^\W\d_]{3}", nome) else ""
+
+
+def senza_schede_inventate(risposta: str, saputi: str) -> str:
+    """Al posto della scheda inventata, la ricerca di quel prodotto nello stesso negozio; se il nome non si capisce, la prima pagina."""
+    for u in pagine_mai_lette(risposta, saputi):
+        if not (m := _SCHEDA_DI_NEGOZIO.match(u)):
+            continue
+        for x in reversed(list(re.finditer(rf"{re.escape(u)}(?![\w/=&%#-])", risposta))):
+            nome = quote_plus(_di_che_cosa(risposta, x.start()))
+            giusto = f"https://www.{m['amazon']}/s?k={nome}" if m["amazon"] and nome else f"https://www.{m['ebay']}/sch/i.html?_nkw={nome}" if m["ebay"] and nome else f"https://{_CON_LA_PAGINA.match(u)['sito']}"
+            risposta = risposta[:x.start()] + giusto + risposta[x.end():]
+    return risposta
 
 
 async def _non_c_e_la_pagina(url: str) -> bool:
@@ -183,6 +212,7 @@ def togli(risposta: str, inventati: list[str]) -> str:
 
 async def veri(risposta: str, saputi: str, chiesto: str = "", si_puo=None) -> str:
     """si_puo(url): se quell'indirizzo si puo' chiedere alla rete. Uno che porta con se' cose dell'utente non lo visita nessuno: resta com'e'."""
+    risposta = senza_schede_inventate(risposta, saputi)
     nomi, pagine = da_cercare(risposta, saputi, chiesto), pagine_mai_lette(risposta, saputi)
     if si_puo:
         nomi, pagine = [n for n in nomi if si_puo(f"https://{n}/")], [u for u in pagine if si_puo(u)]

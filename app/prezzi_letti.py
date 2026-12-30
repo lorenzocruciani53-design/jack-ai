@@ -371,6 +371,10 @@ def _un_altra_valuta(testo: str, m: re.Match, fonti: list[str]) -> bool:
     return bool(sua) and not any(_VALUTE[sua].search(t) for t in fonti) and any(r.search(t) for k, r in _VALUTE.items() if k != sua for t in fonti)
 
 
+_VIRGOLA_O_PUNTO = str.maketrans(",.", ".,")
+_RISULTATO = re.compile(r"(?m)= ?(\d{1,9}\.\d{3,15})\s{0,3}$")
+
+
 def inventati(stato: dict, risposta, senza_niente: bool = False, a_occhio: bool = False) -> list[str]:
     """I prezzi, com'e' scritto nella risposta, che non vengono da niente. [] = vanno bene, o qui non si puo' dire. senza_niente: anche se non ha ancora letto niente (mai_cercato._a_mente). a_occhio: anche quelli detti col «circa» (cerco_ancora.py)."""
     if not isinstance(risposta, str) or not (senza_niente or stato.get("letto_web") or stato.get("letti_pc") or stato.get("a_mente")) or any(stato.get(k) for k in ("documenti_letti", "con_allegati", "con_foto", "vocale")) or stato.get("modo") == "piano":
@@ -385,6 +389,9 @@ def inventati(stato: dict, risposta, senza_niente: bool = False, a_occhio: bool 
     fonti = [_NON_PREZZI.sub(lambda m: " " * len(m[0]), _MILLE_FISSO.sub(".", t)) for t in fonti]
     numeri = {n for t in fonti for n in set(_UN_NUMERO.findall(t))} | {n for t in fonti for m in _MILLE_SPAZIO.finditer(t) for n in _UN_NUMERO.findall(_unite(t[m.start():m.end() + 8]))[:1]}
     letto = {v: _c_e(v, numeri, fonti) for v in {v for _m, v in detti}}
+    for m, v in detti:   # «1,911 €/l», e nella pagina «sulle autostrade è 1,911»: tre decimali, e senza «€» risultava inventato. Lo stesso per il risultato della calcolatrice, «64.2096» (30/12/2026)
+        if not letto[v] and (re.fullmatch(r"\d{1,2}[.,]\d{3}", scritto := m[1] or m[2] or "") and {scritto, scritto.translate(_VIRGOLA_O_PUNTO)} & numeri or any(abs(v - float(n)) < 0.0051 for t in fonti for n in _RISULTATO.findall(t)[:20])):
+            letto[v] = True
     mai = [(m, v) for m, v in detti if not letto[v]]
     if not mai:
         return []
@@ -402,7 +409,7 @@ def inventati(stato: dict, risposta, senza_niente: bool = False, a_occhio: bool 
             continue
         gia.add((v, da))
         frase = _liscio(testo[da:fine])
-        if not a_occhio and _A_OCCHIO.search(_liscio(testo[max(da, m.start() - 70):min(fine, m.end() + 24)])) or not a_occhio and _A_OCCHIO.search(_liscio(_in_testa(testo, da))) or _UN_LIMITE.search(_liscio(testo[da:m.start()])) or _un_altra_valuta(testo, m, fonti):
+        if not a_occhio and _A_OCCHIO.search(_liscio(testo[max(da, m.start() - 70):min(fine, m.end() + 24)])) or not a_occhio and _A_OCCHIO.search(_liscio(_in_testa(testo, da))) or _UN_LIMITE.search(_liscio(testo[da:m.start()])) or re.match(r"\s?(?:€\s?)?\+(?!\s?\d)", testo[m.end():m.end() + 4]) or _un_altra_valuta(testo, m, fonti):
             continue
         if any(_valore(c["risultato"]) == v for c in conti_giusti._UGUALE.finditer(testo[da:fine + 1])) or somme._torna_a_parole(testo, m, m[1] or m[2], fonti):
             letti.append(v)
@@ -413,6 +420,8 @@ def inventati(stato: dict, risposta, senza_niente: bool = False, a_occhio: bool 
         resta.append((m, v, da, fine, frase, sue | _quanti(testo[da:m.start()] + " " + testo[m.end():fine]) | _tante(testo[da:fine]), _per_quanto(frase, chiesto)))
 
     def torna(m, v, da, fine, frase, quanti, a_naso) -> bool:
+        if "|" in testo[da:fine] and "%" in (testata := _in_testa(testo, da)) and any(abs(v - b * float(p.replace(",", ".")) / 100) < 1 for b in letti for p in re.findall(r"(?<![\d.,])(\d{1,2}(?:[.,]\d{1,2})?) ?%", testata)[:6]):   # «Imposta 15%» sta sopra la colonna (30/12/2026)
+            return True
         if _da_un_conto(v, letti, quanti, frase, a_naso) or _tutti_insieme(v, [x for n, x in detti if n is not m and da <= n.start() < fine and x in letti], quanti | a_naso, frase):
             return True
         poche = sorted(n for n in quanti if n <= 60)[:6]
@@ -435,7 +444,7 @@ def inventati(stato: dict, risposta, senza_niente: bool = False, a_occhio: bool 
     while resta and (tornano := [x for x in resta[:60] if torna(*x)]):
         letti += [x[1] for x in tornano if x[1] not in letti]
         resta = [x for x in resta if x not in tornano]
-    return list(dict.fromkeys(" ".join(x[0][0].split()) for x in resta))
+    return list(dict.fromkeys(" ".join(x[0][0].split()) for x in resta if x[1] not in letti))   # «33,6 × 1,911 = 64,21 €», e sotto «Risultato: 64,21 €»
 
 
 def _quelli_letti(stato: dict) -> str:
