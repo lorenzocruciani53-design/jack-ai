@@ -17,6 +17,7 @@ from urllib.parse import parse_qs
 import httpx
 from fastapi.testclient import TestClient
 from app import main, users, piani, preferenze, ai_router, crediti, pagamenti
+pagamenti.vendita_aperta = lambda: True  # qui l'uso pieno di Plus: la prova prima che si venda e' in test_prova_stretta.py
 
 ok = True
 def chk(n, c, extra=""):

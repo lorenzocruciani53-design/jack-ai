@@ -221,7 +221,8 @@
         // Due frasi, due pezzi di testo: unite in una sola il traduttore della pagina non le riconosceva
         // (e chi ha Jack in un'altra lingua leggeva il benvenuto in italiano).
         titolo(nome ? `Ciao ${nome}, Jack è pronto!` : "Jack è pronto!",
-          [provaInCorso && `Ti abbiamo regalato Plus per ${giorniProva} giorni, Jack Code compreso: l'ultimo giorno scegli se restare su Plus o tornare a Gratis. `,
+          [provaInCorso && (account.vendita_aperta ? `Ti abbiamo regalato Plus per ${giorniProva} giorni, Jack Code compreso: l'ultimo giorno scegli se restare su Plus o tornare a Gratis. `
+            : `Ti abbiamo regalato Plus per ${giorniProva} giorni, Jack Code compreso: poi torni a Gratis, senza pagare niente. `),
             "Ecco qualche idea per cominciare. Oppure scrivigli quello che vuoi."]),
         h("div", { class: "conf-esempi" },
           primo && h("button", { type: "button", class: "conf-esempio conf-tuo", onclick: () => fine(primo) },

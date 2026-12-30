@@ -18,7 +18,7 @@ def interruttori() -> dict[str, bool]:
     """Cosa e' acceso adesso su questo server. Le pagine del sito promettono solo cose accese: una frase tra
     <!--SE:nome--> e <!--/SE:nome--> resta solo se «nome» e' acceso, una tra <!--NO:nome--> e <!--/NO:nome--> solo se e'
     spento. Quando si accende qualcosa (una chiave su Render) i testi giusti tornano da soli."""
-    from . import accesso_esterno, config, connettori, notifiche_app, pagamenti, piani, posti
+    from . import accesso_esterno, config, connettori, media, notifiche_app, pagamenti, piani, posti
     return {
         "top": piani.foto_qualita_attive(),  # le foto col modello migliore
         "profondo": piani.ragionamento_profondo_attivo(),  # il ragionamento profondo (e le risposte piu' brave) da Plus
@@ -28,6 +28,7 @@ def interruttori() -> dict[str, bool]:
         "apple": accesso_esterno.attivo("apple"),
         "posta": connettori.attivo("gmail") or connettori.attivo("outlook"),  # mail e calendario si collegano
         "supporto": "@" in config.SUPPORTO_EMAIL,  # c'e' un indirizzo a cui scrivere
+        "archivio": media.archivio_attivo(),  # i file grandi e lo spazio di ogni piano: senza, 20 MB a file per tutti
         "posti": posti.accesi(),  # la lista d'attesa quando i posti gratis sono finiti
         "chiamata": notifiche_app.disponibile(),  # «Jack ti chiama» squilla davvero (app Android)
     }

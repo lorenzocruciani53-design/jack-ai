@@ -14,6 +14,8 @@ os.environ.update(SUPABASE_URL="", SUPABASE_KEY="", DATI_LOCALI="", SECRET_KEY="
 import anthropic  # noqa: F401 - caricato qui: il tempo che ci mette non deve contare nelle scadenze del test
 import httpx
 from app import ai_router, config, crediti, lavori, preferenze, provider_claude, storage, users
+from app import pagamenti as _pagamenti
+_pagamenti.vendita_aperta = lambda: True  # qui si prova l'uso pieno di Plus: la prova prima che si venda e' in test_prova_stretta.py
 assert not config.SUPABASE_URL, "il test non deve mai usare il database vero"
 config.ANTHROPIC_API_KEY = "finta"
 config.OPENROUTER_API_KEY = ""

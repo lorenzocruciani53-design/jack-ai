@@ -212,7 +212,10 @@ class _BackendMemoria:
     def gratis_attivi(self, giorno: str) -> int:
         return sum(1 for d in self._dati.values()
                    if isinstance(d.get("_crediti"), dict) and d["_crediti"].get("giorno") == giorno
-                   and d["_crediti"].get("piano") == "gratis")
+                   and d["_crediti"].get("piano") in _SULLE_GRATUITE)
+
+
+_SULLE_GRATUITE = ("gratis", "plus_prova")   # chi usa le quote gratuite di tutti: Gratis, e la prova finche' Plus non si vende (crediti.py)
 
 
 class _BackendSupabase:
@@ -247,7 +250,7 @@ class _BackendSupabase:
     def gratis_attivi(self, giorno: str) -> int:
         # Solo il conto (count), nessuna riga: una lettura piccola anche con migliaia di utenti.
         r = (self.client.table("preferenze_utente").select("username", count="exact")
-             .eq("dati->_crediti->>giorno", giorno).eq("dati->_crediti->>piano", "gratis").limit(1).execute())
+             .eq("dati->_crediti->>giorno", giorno).in_("dati->_crediti->>piano", list(_SULLE_GRATUITE)).limit(1).execute())
         return int(r.count or 0)
 
 
@@ -352,7 +355,7 @@ def imposta(username: str, parziale: dict) -> tuple[dict, str | None]:
 
 def utenti_con(chiave: str) -> list[str]:
     """Gli utenti che hanno acceso una funzione (es. il backup settimanale): una sola lettura, solo quei nomi."""
-    if chiave not in _BOOLEANE:
+    if chiave not in (*_BOOLEANE, "_avvisami_plus"):  # il secondo e' un segno interno (avvisami.py)
         return []
     return _ottieni_backend().con_attivo(chiave)
 
@@ -363,7 +366,7 @@ def abbonamenti() -> list[dict]:
 
 
 def gratis_attivi(giorno: str) -> int:
-    """Quanti con Gratis hanno scritto almeno un messaggio quel giorno (crediti.py segna il giorno a ogni messaggio)."""
+    """Quanti con Gratis, o in prova prima che Plus si venda, hanno scritto almeno un messaggio quel giorno (crediti.py segna il giorno a ogni messaggio)."""
     return _ottieni_backend().gratis_attivi(giorno)
 
 

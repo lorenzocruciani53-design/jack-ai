@@ -22,7 +22,7 @@ import time
 
 from . import crediti
 
-MANI = {"gratis": 1, "plus": 4, "plus_team": 4, "plus_potenziato": 4, "pro": 10, "max": 20}
+MANI = {"gratis": 1, "plus": 4, "plus_prova": 4, "plus_team": 4, "plus_potenziato": 4, "pro": 10, "max": 20}
 SOGLIA_AVVISO = 100       # crediti stimati oltre i quali Jack chiede prima all'utente
 CREDITI_PER_MANO = 6      # stima: una mano fa 3-6 passi col modello veloce
 CREDITI_CAPO = 4          # organizzare il lavoro

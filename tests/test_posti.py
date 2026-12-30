@@ -28,7 +28,10 @@ c = TestClient(main.app, follow_redirects=False, base_url="https://testserver")
 ver(posti.liberi() is None and posti.puo_entrare("a@prova.it"), "sul PC di qualcuno nessun limite")
 config.SERVER_PUBBLICO = True
 config.OPENROUTER_API_KEY = "finta"
-ver(riconta() is None and posti.puo_entrare("a@prova.it") and "ti mettiamo in lista" not in c.get("/scopri/aiuto").text, "spenta se non la si accende: entrano tutti")
+os.environ["POSTI_LIMITATI"] = "0"
+ver(riconta() is None and posti.puo_entrare("a@prova.it") and "ti mettiamo in lista" not in c.get("/scopri/aiuto").text, "spenta con POSTI_LIMITATI=0: entrano tutti")
+os.environ.pop("POSTI_LIMITATI")
+ver(posti.accesi(), "accesa se nessuno la spegne")
 config.OPENROUTER_API_KEY = ""
 os.environ["POSTI_LIMITATI"] = "1"
 ver(riconta() is None, "senza quote da dividere nessun limite")

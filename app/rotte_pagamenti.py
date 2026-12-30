@@ -6,7 +6,7 @@ import os
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 
-from . import pagamenti, piani
+from . import avvisami, pagamenti, piani
 from .web_comune import _corpo_json, _require_user
 
 router = APIRouter()
@@ -23,6 +23,16 @@ def api_avvia_prova(request: Request):
     except ValueError as exc:
         return JSONResponse({"error": str(exc)}, status_code=400)
     return {"prova": dati, "piano": piani.piano_di(user)}
+
+
+@router.post("/api/avvisami-plus")
+def api_avvisami_plus(request: Request):
+    """«Avvisami quando apre Plus»: un'email sola, quel giorno (avvisami.py)."""
+    user = _require_user(request)
+    if not user:
+        return JSONResponse({"error": "non autenticato"}, status_code=401)
+    avvisami.chiedi(user)
+    return {"ok": True}
 
 
 async def _pagamento(request: Request, fare):

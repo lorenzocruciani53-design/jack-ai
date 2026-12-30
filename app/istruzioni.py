@@ -738,7 +738,7 @@ Gratis, e si puo' «Riattiva»re. Cambiare piano: verso l'alto subito, pagando a
 che restano; verso il basso il piano gia' pagato resta fino alla fine del mese. «Carta e fatture» apre la pagina di
 Stripe per cambiare carta e scaricare le fatture. Se un rinnovo non passa, il piano resta per 7 giorni mentre
 Stripe riprova: basta aggiornare la carta. Ogni account riceve da solo 7 giorni di Plus gratis, una volta sola,
-senza carta: alla fine torna a Gratis. Chi si abbona a Plus durante la prova paga solo quando la prova finisce
+senza carta: alla fine torna a Gratis.{{PROVA_ADESSO}} Chi si abbona a Plus durante la prova paga solo quando la prova finisce
 (negli ultimi 2 giorni si paga da subito) e, se disdice prima, non paga niente; Pro e Max si pagano da subito, e
 passando a Pro o Max durante la prova questa finisce li'. Jack Code e' dal Plus in su (chi ha Gratis non lo vede nel menu).
 {{FOTO_E_VIDEO_DEI_PIANI}} In Impostazioni > Piano si vede quanti ne restano.

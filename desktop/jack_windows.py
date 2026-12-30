@@ -84,6 +84,7 @@ MENU_LINUX = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local" / "s
 sys.path[:0] = [str(Path(__file__).resolve().parent.parent), str(Path(__file__).resolve().parent)]
 import pezzi  # noqa: E402 - per primo: i pezzi di Jack.exe si leggono quando servono, anche dopo che l'aggiornamento gli ha cambiato nome
 PEZZI_A_POSTO = pezzi.tieni()
+import avvisi_mac  # noqa: E402 - le notifiche sul Mac (sta qui accanto; non carica niente finche' non serve)
 import sigla  # noqa: E402 - l'apertura e la domanda, nello stile dell'app (sta qui accanto)
 try:
     from app import agente_pc
@@ -383,6 +384,17 @@ class Ponte:
         except Exception as exc:  # noqa: BLE001 - finestra che si chiude, o un Windows senza WebView2. La pagina ci riprova; il perche' resta scritto
             annota(f"browser, {comando.get('fai')}", exc)
             return {"ok": False, "guasto": True}
+
+    def avvisi(self, comando: dict) -> dict:
+        """Le notifiche sul Mac (static/avvisi.js -> desktop/avvisi_mac.py): la finestra di Jack.app non ha quelle del browser.
+        Altrove, e nei Jack di prima, la pagina sa che non ci sono."""
+        if not MAC or not isinstance(comando, dict) or pagina_estranea():
+            return {"ok": False, "stato": "no"}
+        fai = comando.get("fai")
+        if fai == "mostra":
+            return {"ok": avvisi_mac.mostra(str(comando.get("titolo") or "Jack"), str(comando.get("corpo") or ""))}
+        s = avvisi_mac.chiedi() if fai == "chiedi" else avvisi_mac.stato()
+        return {"ok": True, "stato": s, "pc_id": agente_pc.pc_id() if agente_pc and agente_pc.leggi_config() else ""}
 
     def versione_app(self) -> dict:
         """C'e' (app nuova, che si aggiorna da sola) o manca (app vecchia): cosi' la pagina sa se
@@ -1257,6 +1269,8 @@ def sfondo(dopo: bool = False) -> int:
         unico.close()
         return 0
     fermo = threading.Event()
+    if MAC:
+        agente_pc.AVVISA = mostra_avviso
     threading.Thread(target=agente_pc.servizio, args=(INDIRIZZO, fermo), daemon=True, name="jack-sottofondo").start()
     if COMPILATO and (os.name == "nt" or LINUX):
         threading.Thread(target=sorveglia_aggiornamenti, args=(fermo,), daemon=True, name="jack-aggiornamenti").start()
@@ -1271,6 +1285,37 @@ def sfondo(dopo: bool = False) -> int:
     fermo.set()
     time.sleep(0.5)
     return 0
+
+
+def mostra_avviso(dati: dict) -> bool:
+    """Una notifica arrivata dal server (app/collegamento_pc.py, avvisa)."""
+    return avvisi_mac.mostra(dati.get("titolo"), dati.get("corpo"), pagina_di_jack(dati.get("url")), str(dati.get("segno") or ""))
+
+
+def pagina_di_jack(url) -> str:
+    """Una pagina di Jack («/chat?c=...»), mai un altro sito."""
+    url = str(url or "")
+    return url if re.fullmatch(r"/(?![/\\])[^\s\\]{0,499}", url) else "/chat"
+
+
+_TOCCO: dict = {"url": "", "dentro": False}  # la notifica toccata, e se la finestra e' gia' passata dal logo a Jack
+
+
+def notifica_toccata(url: str) -> None:
+    """Il Mac apre Jack (o lo porta davanti) da solo: qui si va alla pagina della notifica."""
+    url = pagina_di_jack(url)
+    finestra = _FINESTRA["f"]
+    if not _TOCCO["dentro"] or finestra is None:
+        _TOCCO["url"] = url  # Jack si sta aprendo: ci va apri_jack
+        return
+
+    def vai() -> None:
+        try:
+            finestra.restore()
+            finestra.load_url(INDIRIZZO + url)
+        except Exception as exc:  # noqa: BLE001 - finestra che si sta chiudendo
+            annota("notifica toccata", exc)
+    threading.Thread(target=vai, daemon=True).start()  # mai dal filo della finestra: aspetterebbe se stesso
 
 
 def _guardato() -> bool:
@@ -1470,9 +1515,14 @@ def apri_jack(finestra, bussata: Bussata, subito: float = 3, poi: float = 60) ->
         if passati > subito and gia_aperto():
             break
         if passati > (subito if bussata.manca_rete else poi):
+            _TOCCO["dentro"] = True
             finestra.evaluate_js(sigla.senza_rete(INDIRIZZO))
             return
-    sigla.avanti(finestra, INDIRIZZO)
+    _TOCCO["dentro"] = True
+    if _TOCCO["url"]:
+        finestra.load_url(INDIRIZZO + _TOCCO["url"])
+    else:
+        sigla.avanti(finestra, INDIRIZZO)
 
 
 def icona() -> str | None:
@@ -1503,7 +1553,7 @@ def prova() -> int:
         moduli += ["pystray", "PIL.Image", "mss", "pyautogui", "cryptography.hazmat.primitives.asymmetric.ed25519",
                    "app.pc_accesso", "app.cornice", "app.cornice_scheda", "app.cornice_domanda", "app.pc_browser", "app.pannello", "app.attivita", "schede_browser"]
     if MAC:  # lo schermo, il mouse, i pulsanti, le scritte e la firma degli aggiornamenti
-        moduli += ["PIL.Image", "mss", "Quartz", "ApplicationServices", "Vision", "app.mac", "app.pc_schermo", "app.pc_browser",
+        moduli += ["PIL.Image", "mss", "Quartz", "ApplicationServices", "Vision", "UserNotifications", "app.mac", "app.pc_schermo", "app.pc_browser",
                    "cryptography.hazmat.primitives.asymmetric.ed25519"]
     if LINUX:  # la finestra, lo schermo, il mouse, i pulsanti e la firma degli aggiornamenti
         moduli += ["PyQt6.QtWebEngineWidgets", "webview.platforms.qt", "PIL.Image", "mss", "Xlib.display", "Xlib.ext.xtest", "Xlib.ext.randr", "jeepney.io.blocking",
@@ -1565,6 +1615,8 @@ def main() -> None:
     finestra = webview.create_window("Jack", html=logo, width=1200, height=820,
                                      min_size=(420, 560), background_color=c["fondo"], js_api=Ponte())
     _FINESTRA["f"] = finestra
+    if MAC:
+        avvisi_mac.ascolta(notifica_toccata)
     if agente_pc is not None:
         agente_pc.riprova_subito()  # hai aperto Jack: se il sottofondo stava aspettando dopo un rifiuto, riprova adesso
     assicura_sfondo()
