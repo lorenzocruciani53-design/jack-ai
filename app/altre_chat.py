@@ -159,7 +159,7 @@ def _punto(username: str, c: dict, ultimo: dict | None) -> str:
     if not ultimo:
         return "nessun messaggio recente"
     if ultimo["role"] == "user":
-        return "SENZA RISPOSTA: l'ultimo messaggio e' dell'utente"
+        return "SENZA RISPOSTA: l'utente ha scritto e Jack non gli ha ancora risposto (tocca a Jack, non all'utente; adesso nessuno ci sta lavorando)"
     if testo.endswith("_(risposta interrotta)_"):
         return "INTERROTTA a meta' risposta"
     if testo.startswith("_Non sono riuscito a rispondere"):
