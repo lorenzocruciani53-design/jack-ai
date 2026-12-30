@@ -127,7 +127,7 @@
       titolo: "Nessuno si collega al tuo PC senza di te", testo: "La prima volta che colleghi un computer, Jack te lo chiede su quel computer: rispondi «Sì» lì davanti." },
     { id: "team-persone", dove: '[data-sezione="abbonamento"]', apri: apriSezione("abbonamento"), chiudi: chiudiImpostazioni, solo: () => !document.body.classList.contains("app-code"),
       titolo: "Invita soci e dipendenti nel Team", testo: "Da Team › Persone li inviti con la loro email: l'invito lo vede solo chi entra con quell'indirizzo, niente link da girare." },
-    { id: "piani-anno-e-sconti", dove: '[data-sezione="abbonamento"]', apri: apriSezione("abbonamento"), chiudi: chiudiImpostazioni, solo: () => !document.body.classList.contains("app-code"),
+    { id: "piani-anno-e-sconti", dove: '[data-sezione="abbonamento"]', apri: apriSezione("abbonamento"), chiudi: chiudiImpostazioni, solo: () => !document.body.classList.contains("app-code") && typeof statoAccount !== "undefined" && !!statoAccount?.vendita_aperta,
       titolo: "Un mese gratis pagando l'anno", testo: "Con Plus, Pro o Max puoi pagare una volta l'anno e hai un mese in regalo. Se paghi già ogni mese, ci passi con un pulsante da Impostazioni › Piano." },
     { id: "voce-puntini", dove: "#btn-voce", solo: () => !document.body.classList.contains("app-code"),
       titolo: "La voce di Jack ha un volto", testo: "Quando parli con Jack vedi una nuvola di puntini: si allarga mentre parli tu e ondeggia mentre ti risponde." },
@@ -213,7 +213,7 @@
     { id: "chat-lunghe-riassunto", dove: "#form-invio", solo: () => !document.body.classList.contains("app-code"),
       titolo: "Le chat lunghe non perdono il filo", testo: "Quando una chat diventa molto lunga, Jack ne ricorda l'inizio con un riassunto: le tue richieste restano parola per parola, le sue risposte in breve. Se gli manca un dettaglio, te lo chiede invece di inventarlo." },
     { id: "abbonarsi-durante-la-prova", dove: '[data-sezione="abbonamento"]', apri: apriSezione("abbonamento"), chiudi: chiudiImpostazioni,
-      solo: () => typeof statoAccount !== "undefined" && !!statoAccount?.pagamenti?.plus_paghi_dal,
+      solo: () => typeof statoAccount !== "undefined" && !!statoAccount?.vendita_aperta && !!statoAccount.pagamenti?.plus_paghi_dal,
       titolo: "Abbonati senza perdere la prova", testo: "Se ti abboni a Plus mentre lo stai provando, paghi solo quando la prova finisce: i giorni gratis restano tuoi. E se disdici prima, non paghi niente." },
     // Solo quando i pagamenti sono accesi sul server: prima la pagina dice ancora «In arrivo».
     { id: "abbonamenti-e-ricarica", dove: '[data-sezione="abbonamento"]', apri: apriSezione("abbonamento"), chiudi: chiudiImpostazioni,

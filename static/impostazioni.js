@@ -2208,7 +2208,7 @@
     }
     if (al) {
       const r = al.piani[p.id], rs = al.piani[sotto.id];
-      if (r.video_minuti > rs.video_minuti) {
+      if (al.archivio && r.video_minuti > rs.video_minuti) { // senza archivio ogni file si ferma a 20 MB: un'ora di video non ci sta
         punti.push(rs.video_un_giorno && !r.video_un_giorno
           ? `Video allegati fino a ${minutiTesto(r.video_minuti)}, che restano nella chat (${sotto.nome}: ${minutiTesto(rs.video_minuti)}, per un giorno)`
           : `Video allegati fino a ${minutiTesto(r.video_minuti)} (${sotto.nome}: ${minutiTesto(rs.video_minuti)})`);
