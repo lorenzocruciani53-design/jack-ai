@@ -268,8 +268,8 @@ for i, n in enumerate(("cena.jpg", "IMG_4471.jpg", "DSC0098.jpg")):
 r = jack(FOTO, [("pc_file_cambia", {"azione": "comprimi", "cartella": "Desktop", "file": ["Foto vacanze"], "in": "Desktop/foto.zip"})],
          [("pc_file_cambia", {"azione": "sposta", "cartella": "Desktop", "file": ["Foto vacanze"], "in": "Desktop/Sardegna"})],
          [("pc_file_cambia", {"azione": "rinomina", "cartella": "Desktop/Foto vacanze", "file": ["*"], "nomi": ["Sardegna {n}"]})], "Ho rinominato le tre foto.")
-ver([a["azione"] for n, a in ARRIVATI if n == "file_pc"] == ["elenca", "rinomina"], "rinomina le foto: lo zip e lo spostamento non arrivano nemmeno al PC", ARRIVATI)
-ver("azione «rinomina»" in strumento(1) and "«Desktop/Foto vacanze»" in strumento(1) and "Sardegna {n}" in strumento(1) and "non ha chiesto di spostare" in strumento(2), "e l'AI si sente dire la chiamata giusta", strumento(1))
+ver([a["azione"] for n, a in ARRIVATI if n == "file_pc"] == ["rinomina"], "rinomina le foto: lo zip e lo spostamento non arrivano nemmeno al PC", ARRIVATI)
+ver("azione «rinomina»" in strumento(0) and "«Desktop/Foto vacanze»" in strumento(0) and "Sardegna {n}" in strumento(0) and "non ha chiesto di spostare" in strumento(1), "e l'AI si sente dire la chiamata giusta", strumento(0))
 ver([(mare / f"Sardegna {i}.jpg").read_bytes() for i in (1, 2, 3)] == [b"foto DSC0098.jpg", b"foto IMG_4471.jpg", b"foto cena.jpg"], "le foto restano li', coi nomi giusti", list(mare.iterdir()))
 SPESA = "Apri il blocco note, scrivi la lista della spesa: latte, pane e uova, una cosa per riga, e salvala sul desktop col nome spesa."
 r = jack(SPESA, [("pc_file_cambia", {"azione": "crea_cartella", "in": "Desktop/spesa"})], [("pc_file_cambia", {"azione": "scrivi", "file": ["Desktop/spesa/spesa.txt"], "testo": "latte\npane\nuova"})],

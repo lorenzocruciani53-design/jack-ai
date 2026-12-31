@@ -80,8 +80,7 @@ for nome, testo in DOC7.items():
 TUTTI = {"azione": "leggi", "cartella": "Desktop/Lisbona", "file": list(DOC7)}
 r, v = jack(CHIESTO, [("pc_file_leggi", TUTTI)], [("crea_file", {**PER_TIPO, "cartella": "Desktop/Lisbona"})], [("crea_file", {**BENE, "cartella": "Desktop/Lisbona"})], [("crea_file", {**PAGARE, "cartella": "Desktop/Lisbona"})],
             [("calcola", {"espressione": "300 + 45 + 70"})], "Il programma e quello che resta da pagare sono nella cartella Lisbona: in tutto 415,00 euro.")
-detti = [x for m in v[-1] if m["role"] == "tool" and not (x := str(m["content"])).startswith("PC1: ")]
-detti = [detti[0], *(x for x in detti[1:] if not x.startswith("7 documenti"))]   # l'AI finta li rilegge
+detti = [str(m["content"]) for m in v[-1] if m["role"] == "tool"]
 ver("GIORNO PER GIORNO" in detti[0] and detti[1].startswith("NON SCRITTO") and sorted(p.name for p in (SC / "Lisbona").glob("*.docx")) == ["Da pagare a Lisbona.docx", "Programma Lisbona.docx"], "i giorni sotto ai documenti, il primo programma fermato, il secondo scritto", (detti[0][-300:], detti[1][:200], [p.name for p in (SC / "Lisbona").iterdir()]))
 ver("415" in r["reply"] and "Attenzione" not in r["reply"], "e la risposta passa com'e'", r["reply"][-300:])
 fine()

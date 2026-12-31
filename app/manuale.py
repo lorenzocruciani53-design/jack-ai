@@ -532,7 +532,6 @@ _DA_NON_SBAGLIARE = tuple((re.compile(rf"(?is){cerca}"), nomi) for cerca, nomi i
     (r"\b(?:carta|documento) (?:d[i ]?['’ ]?identit[àa]['’]?)[^.!?]{0,30}\b(?:di carta|cartace\w+)|\bidentit[àa]['’]? (?:di carta|cartace\w+)", ("Carta d'identità di carta: fino a quando vale",)),
     (r"(?=.*\b(?:naspi|disoccupazione)\b)(?=.*\b(?:entro (?:quando|che|quant\w+|il|quale)|quanti giorni|quanto tempo ho|che giorno|scadenza|ultimo giorno|al massimo|in ritardo)\b)(?=.*\b(?:domanda|chied\w+|richied\w+|far\w*|present\w+)\b)",
      ("NASpI: domanda entro 68 giorni e da quando parte",)),
-    (r"(?=.*\bpassaggio di propriet[àa])(?=.*\b(?:quant[io] (?:tempo|giorni)|entro (?:quando|quanto|quanti|che)|ho (?:appena )?comprat\w+)\b)(?!.*\b(?:casa|terreno|vendut\w+|non (?:ha|hanno) fatto)\b)", ("Passaggio di proprietà dell'auto",)),
     (r"\bvisita fiscale\b|\bfasce (?:orarie )?di reperibilit|\b(?:a )?che ora passa (?:il medico|la visita)|(?=.*\b(?:in|la|sono) malattia\b)(?=.*\b(?:posso|si pu[òo]) uscire\b)", ("Visita fiscale: in che orari bisogna essere in casa",)),
     (r"(?=.*\b(?:ricetta|impegnativa|priorit[àa]['’]?|visita|esame)\b)(?=.*(?-i:(?:scritto|lettera|priorit[àa]['’]?|classe|c['’]è(?: la| una)?) (?:la )?[«\"“']?[UBDP]\b))", ("Lista d'attesa troppo lunga per visite ed esami",)),
     (r"(?=.*\bpassword\b)(?=.*\b(?:banca|sms|conto)\b)(?=.*\b(?:finto|finta|falso|falsa|mail|link|truff\w+|phishing)\b)(?=.*\b(?:ho (?:messo|scritto|dato|inserito|cliccato|confermato)|ci ho (?:scritto|messo)))",

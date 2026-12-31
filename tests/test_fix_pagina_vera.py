@@ -81,7 +81,7 @@ try {
   // --- i link alle pagine di Jack
   const PERMESSI = ["/media/abc.png", "/app/xyz", "/p/tok", "/p/tok/pdf", "/code", "/scarica", "/privacy", "/termini", "/chat", "/chat/", "/chat?c=123", "/code?c=9",
     "/team", "/team#impostazioni", "/condivisi/tok", "/?modo=registrati&invito=ABC", "/media/x.png?v=2", "/scopri/piani"];
-  let storti = PERMESSI.filter((u) => { const a = ancora(`Apri [qui](${u}) ora`); return !(a && a.className === "link-interno" && a.getAttribute("href") === (u === "/media/abc.png" ? u + "?come=qui.png" : u) && !a.target); });
+  let storti = PERMESSI.filter((u) => { const a = ancora(`Apri [qui](${u}) ora`); return !(a && a.className === "link-interno" && a.getAttribute("href") === u && !a.target); });
   ok(!storti.length, PERMESSI.length + " link a pagine di Jack da leggere: si premono e si aprono qui", storti);
   const VIETATI = ["/logout", "/logout/", "/LOGOUT", "/%6cogout", "/chat?scrivi=ciao", "/chat?SCRIVI=ciao", "/chat?chiamata=x", "/chat/?scrivi=x", "/chat?testo=x",
     "/chat?c=1&scrivi=x", "/chat?abbonamento=ok&sessione=x", "/chat?account=google-collegato", "/chat?voce=diario", "/api/qualcosa", "/api/pagamenti/portale",
@@ -104,7 +104,7 @@ try {
   box = pezzo(md, "https://jack.test/chat?chiamata=x").querySelector(".md-link-box");
   ok(!!box && !box.querySelector("a") && box.querySelector(".md-link-box-url").textContent === "https://jack.test/chat?chiamata=x", "un indirizzo vietato da solo sulla riga: si legge ma non si preme", box && box.outerHTML);
   a = ancora("[La foto](/media/abc.png)");
-  ok(!!a && a.download === "La foto.png" && a.getAttribute("href") === "/media/abc.png?come=La%20foto.png", "un file di /media si salva col suo nome e la sua estensione", a && a.outerHTML);
+  ok(!!a && a.download === "La foto", "un file di /media si salva col suo nome", a && a.outerHTML);
   let d = pezzo(md, "[x](https://example.com:999999/) e https://exa[mple:99999999/x");
   ok(!d.querySelector("a[href*='999999/']") && d.textContent.startsWith("x e "), "un indirizzo che non si riesce a leggere: testo semplice, nessun errore", d.innerHTML);
 

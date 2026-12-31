@@ -15,7 +15,7 @@ import ast
 import json
 import re
 
-from . import al_posto_suo, azioni_pc, dappertutto, estranei, per_intero, programma_intero
+from . import al_posto_suo, azioni_pc, estranei, per_intero
 
 _I = re.IGNORECASE
 SPINTE = 2   # note per richiesta: alla terza risposta a vuoto vale la verita', non un'altra spinta
@@ -297,37 +297,8 @@ def _mancano(stato: dict, passi: list) -> list[str]:
     return [n for n in voluti(_detto(stato)) if not _c_e(n, passi) and not _provato(n, passi)]
 
 
-# «Ho aggiunto la funzione di rientro in `noleggio.py`», e aveva solo letto due file: niente era cambiato (1/1/2027, AI vera)
-_HO_CAMBIATO = re.compile(r"(?<!non )(?<!non l['’])\b(?:ho|abbiamo)\s{1,3}(?:(?:ora|gi[aà]|appena|anche|quindi|poi|subito)\s{1,3}){0,2}(?:aggiunt|modificat|corrett|cambiat|aggiornat|creat|implementat|inserit|sistemat|risolt|riscritt|scritt|rimoss|sostituit|adattat|integrat|completat)[oaie]\b[^.!?\n]{0,90}|"
-                          r"\b(?:i['’]ve|i have|i)\s{1,3}(?:just\s{1,3}|also\s{1,3})?(?:added|modified|fixed|changed|updated|created|implemented|rewritten|written|removed|replaced)\b[^.!?\n]{0,90}", _I)
-_SOLO_GUARDANO = frozenset("leggi_file cerca_nel_codice cerca_file elenca_cartella leggi_file_progetto elenca_file_progetto cerca_nel_progetto altri_strumenti calcola ricerca_web leggi_pagina git_stato".split())
-_DI_PRIMA = re.compile(r"\b(?:hai (?:gi[aà] )?(?:fatto|aggiunt|cambiat|modificat|scritt|corrett|creat|sistemat)\w*|(?:cosa|che) (?:hai|avevi)|riassum\w*|riepilog\w*|prima|ieri|l['’]altra volta|did you|have you|what did)\b", _I)
-
-
-def detto_e_non_fatto(stato: dict, risposta) -> str:
-    """Racconta di aver cambiato i file della cartella, e in questa richiesta nessuno strumento ha scritto niente. "" = l'ha fatto, o non si sa."""
-    if not (strumento := _strumento(stato)) or not _si_puo(stato, risposta):
-        return ""
-    passi = _passi(stato)
-    if not passi or any(s not in _SOLO_GUARDANO and not _ANDATA_MALE.match(e) for s, _a, e in passi) or _DI_PRIMA.search(_detto(stato)[:3000]):
-        return ""
-    m = _HO_CAMBIATO.search(_BLOCCO.sub(" ", risposta[:8000]))
-    if not m:
-        return ""
-    letti = list(dict.fromkeys(str(a.get("percorso")) for s, a, e in passi if s.startswith("leggi_file") and a.get("percorso") and not _ANDATA_MALE.match(e)))
-    return (f"(Controllo automatico di Jack, non dell'utente) Hai scritto «{m[0].strip()[:90]}», ma nessuno strumento ha scritto niente: i file della cartella sono com'erano. Fallo adesso con {strumento.replace('scrivi', 'modifica')}"
-            + (f" su {_elenco(letti[:3])}, che hai gia' letto" if letti else "") + f" (o con {strumento}, se il file e' nuovo), poi lancialo per vedere che funzioni. La risposta di prima l'utente non l'ha vista: alla fine racconta solo quello che hai fatto davvero.")
-
-
 def manca(stato: dict, risposta) -> str:
     """Sta per rispondere, e un file chiesto per nome nessuno l'ha scritto (o aperto, se andava cambiato). "" = va bene."""
-    if isinstance(risposta, str) and (rotto := programma_intero.manca(stato)):   # quello che ha cambiato non parte piu' (31/12/2026)
-        return f"(Controllo automatico di Jack, non dell'utente) {rotto}"
-    if isinstance(risposta, str) and (resta := dappertutto.manca(stato)):   # «dappertutto dove sta», e in altri file c'e' ancora (31/12/2026)
-        return resta
-    if (niente := detto_e_non_fatto(stato, risposta)) and stato.get("scritto_detto", 0) < SPINTE:
-        stato["scritto_detto"] = stato.get("scritto_detto", 0) + 1
-        return niente
     if stato.get("file_detti", 0) >= SPINTE or not (strumento := _strumento(stato)) or not _si_puo(stato, risposta):
         return ""
     chiesto, passi = _detto(stato), _passi(stato)

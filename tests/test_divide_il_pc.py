@@ -65,7 +65,7 @@ risponde({f: a for f, a in ANNI.items()})
 d = cartella("Telefono", ALBUM)
 r, volte = jack(TELEFONO, guarda("Desktop/Telefono"), "Fatto: 1 foto nel 2023, 2 nel 2024 e 1 nel 2025.")
 ver(com_e(d) == ANNI and len(volte) == 2 and not LETTURE, "le foto per anno: le divide il PC, e l'AI risponde", (com_e(d), len(volte), len(LETTURE)))
-dopo = next((x for m in volte[1] if m["role"] != "system" and ("gia' divisi l'app" in (x := str(m["content"])) or "gia' spostati l'app" in x or "non si capisce dove vanno" in x)), "")
+dopo = str(volte[1][-1]["content"])
 ver("li ha gia' divisi l'app" in dopo and "Non spostarli di nuovo" in dopo and "pc_file_cambia" not in dopo, "e lo sa", dopo)
 ver("Attenzione" not in r["reply"] and r["reply"].startswith("Fatto: 1 foto") and not PERMESSI, "in fondo non c'e' scritto che restano da spostare", r["reply"])
 # l'AI insiste: le foto non cambiano nome, e restano dove sono

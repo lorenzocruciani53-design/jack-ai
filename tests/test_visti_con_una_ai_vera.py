@@ -153,13 +153,6 @@ ver("· Sede | Stato\n· Sabaudia | in prestito fino al 14/01/2027\n· Latina | 
 LISTINO = "Squadra | Punti | Partite\n" + "\n".join(f"{'Ajax' if n == 150 else f'Club{n}'} | {n * 3} | {n}" for n in range(200)) + "\nFine"
 righe = pc_pagina.estratto(LISTINO, [], ["ajax"], 90)
 ver(righe.startswith("· Squadra | Punti | Partite\n· … ") and "Ajax | 450 | 150" in righe, "della riga che serve si dice anche che cosa sono le colonne", righe)
-# «Autofertile» sotto a ogni albero, lo stesso prezzo sotto a due scarpe: ogni voce tiene tutte le sue righe (31/12/2026: si dicevano solo la prima volta, e due alberi giusti restavano fuori)
-ALBERI = "Meli\nMelo Cotogno\n22,00 €\nAutofertile\nDisponibile subito\nPero Coscia\n24,00 €\nServe un altro albero\nEsaurito\nFico Dottato\n22,00 €\nAutofertile\nDisponibile subito\nMeli\nMelo Cotogno\n22,00 €\nPero Coscia\n24,00 €\nAutofertile\nEsaurito\nMeli"
-righe = pc_pagina.estratto(ALBERI, []).split("\n")
-fico = righe.index("· Fico Dottato")
-ver(righe[fico + 1:fico + 4] == ["· 22,00 €", "· Autofertile", "· Disponibile subito"], "le righe uguali a quelle di un'altra voce si dicono anche qui", righe)
-ver(len(righe) <= 18 and righe[-1] != "· Meli", "quello che si ripete a lungo (il menu in fondo) no", righe)
-ver(pc_pagina.estratto("Ciao\nCiao\nCiao\nMondo\nMondo", []) == "· Ciao\n· Mondo", "la stessa riga due volte di fila e' una", pc_pagina.estratto("Ciao\nCiao\nCiao\nMondo\nMondo", []))
 r = pc_pagina.pezzo(LISTINO, "Testa", "Ajax 450")
 ver("Squadra | Punti | Partite\n…" in r and "Ajax | 450 | 150" in r and "una volta" in r, "anche cercando nel testo, e la frase vale pure a cavallo di due colonne", r)
 ver(pc_pagina.si_trova("Totale 79,00 €", {}, "Carrello\nTotale | 79,00 €") and not pc_pagina.si_trova("Totale 80,00 €", {}, "Carrello\nTotale | 79,00 €"), "«mi aspetto Totale 79,00 €» vale anche se sono due celle")

@@ -167,17 +167,6 @@ ver(N.dove({}, "mettila nei Documenti", "Documenti/Lettere")[0] == "Documenti/Le
 for detto, titolo, est, voglio in (("salvala come «Disdetta 2026» sul desktop", "Lettera", ".docx", "Disdetta 2026.docx"), ("fammi un Excel", "Spese: dicembre 2026/2", ".xlsx", "Spese dicembre 2026 2.xlsx"), ("fammi un pdf", "", ".pdf", "Documento.pdf"),
                                    ("fammi un pdf", "Ricetta.pdf", ".pdf", "Ricetta.pdf")):
     ver(N.nome(detto, titolo, est) == voglio, f"si chiama «{voglio}»", N.nome(detto, titolo, est))
-# il posto scritto dentro al titolo (AI vera, 31/12/2026: il file si chiamava «Desktop Rimborsi_Dicembre_2026.xlsx»)
-for titolo, voglio in (("Desktop/Rimborsi_Dicembre_2026.xlsx", ("Desktop", "Rimborsi_Dicembre_2026.xlsx")), ("Documenti/Scuola/Verifiche", ("Documenti/Scuola", "Verifiche")), ("C:\\Users\\Ines\\Desktop\\Conti.xlsx", ("Desktop", "Conti.xlsx")),
-                       ("Entrate/Uscite 2026", ("", "Entrate/Uscite 2026")), ("Download/Upload a confronto", ("", "Download/Upload a confronto")), ("Documenti/spese e ricavi", ("", "Documenti/spese e ricavi")), ("Musica/Balli", ("", "Musica/Balli")), ("Ricetta", ("", "Ricetta")), ("", ("", "")), (None, ("", ""))):
-    ver(N.nel_titolo(titolo) == voglio, f"titolo col posto dentro: {titolo!r}", N.nel_titolo(titolo))
-for t, voglio in (("Nella cartella Rimborsi, nei Documenti, ci sono i foglietti.", "Documenti/Rimborsi"), ("Nei Documenti ho la cartella Analisi miele con le schede", "Documenti/Analisi miele"), ("Crea la cartella Voli sul desktop", ""),
-                  ("Comprimi la cartella Foto vacanze che ho sul desktop", ""), ("Fammi una torta", ""),
-                  # il lavoro finito va messo li', e quella cartella puo' non esserci ancora (31/12/2026)
-                  ("Fai una schermata e salvala nella cartella Assistenza sul desktop", ""), ("Metti le bollette vecchie nella cartella Archivio, nei Documenti", ""), ("Save it in the folder Reports on the desktop", ""),
-                  ("Guarda nella cartella Rimborsi, nei Documenti, e fammi la somma", "Documenti/Rimborsi"), ("Sposta i file che stanno nella cartella Foto, nei Documenti, sul desktop", "Documenti/Foto"),
-                  ("Leggi le ricevute nella cartella Rimborsi, nei Documenti, e salvami un foglio", "Documenti/Rimborsi"), (None, "")):
-    ver(N.da_guardare(t) == voglio, f"da guardare per prima: {voglio or 'niente'} — {t}", N.da_guardare(t))
 r, ricevute, letto = parla("Preparami una presentazione sui vulcani e salvala nella cartella Scuola", [[("crea_presentazione", {"titolo": "I vulcani", "diapositive": [{"titolo": "Cosa sono", "punti": ["magma", "lava"]}]})], "Pronta."])
 ver((DOC / "Scuola" / "I vulcani.pptx").is_file() and (DOC / "Scuola" / "I vulcani.pptx").read_bytes()[:2] == b"PK", "la presentazione va nella cartella che ha detto, trovata per nome", (list((DOC / "Scuola").iterdir()), letto[-1][-400:]))
 r, ricevute, letto = parla("Preparami una presentazione sui vulcani e salvala nella cartella Geografia", [[("crea_presentazione", {"titolo": "I vulcani", "diapositive": [{"titolo": "Cosa sono", "punti": ["magma", "lava"]}]})], "Pronta."])

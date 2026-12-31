@@ -46,7 +46,7 @@ PAGINE_SCANSIONE = 4  # di un PDF scansionato si guardano le prime pagine, come 
 
 
 ESTENSIONI_TESTO = {
-    ".csv", ".tsv", ".ics", ".vcf", ".txt", ".md", ".json", ".xml", ".yml", ".yaml", ".ini", ".toml", ".log", ".py", ".js", ".ts", ".jsx", ".tsx", ".html", ".css", ".java", ".c", ".h", ".cpp", ".cs", ".go", ".rs", ".php", ".rb", ".sh", ".bat", ".ps1", ".sql",
+    ".csv", ".tsv", ".txt", ".md", ".json", ".xml", ".yml", ".yaml", ".ini", ".toml", ".log", ".py", ".js", ".ts", ".jsx", ".tsx", ".html", ".css", ".java", ".c", ".h", ".cpp", ".cs", ".go", ".rs", ".php", ".rb", ".sh", ".bat", ".ps1", ".sql",
 }
 
 

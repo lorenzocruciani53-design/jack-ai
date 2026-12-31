@@ -23,8 +23,6 @@
   // Le risposte del manuale, i primi passi in un'emergenza e la rilettura valgono per chi usa Jack in italiano.
   const inItaliano = () => !document.body.classList.contains("app-code") && (window.LINGUA_APP || "it") === "it";
   const PASSI = [
-    { id: "file-mandati-in-chat", dove: "#form-invio", solo: () => inItaliano() && !document.body.classList.contains("app-code"), // le frasi che lo fanno partire sono in italiano
-      titolo: "PDF e foto, sistemati qui in chat", testo: "Allega i file e scrivi «uniscili», «fanne un PDF» o «pesa troppo»: Jack ti ridà quello pronto da scaricare. Niente siti a cui affidare i tuoi documenti." },
     { id: "serve-la-tua-mano", dove: "#form-invio", solo: () => document.body.classList.contains("app-code") && !matchMedia("(pointer: coarse)").matches, // il browser di Jack accanto alla chat c'e' solo al computer
       titolo: "Quando serve la tua mano, Jack ti aspetta", testo: "Un sito chiede di entrare, o di dire che non sei un robot? Jack ti lascia la pagina pronta: quando hai finito glielo scrivi, e riparte da lì.",
       prova: "Entra nel mio account Netflix e dimmi quando si rinnova" },

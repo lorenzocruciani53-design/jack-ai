@@ -58,12 +58,7 @@
     }
     a.textContent = testo;
     if (/^[\w-]+(?:\.[\w-]+)+$/.test(testo) && url.includes(`://${testo}`) | url.includes(`://www.${testo}`)) a.classList.add("link-fonte");
-    if (url.startsWith("/media/")) { // un file si salva, col suo nome e la sua estensione: senza, il telefono non sa con che cosa aprirlo
-      const est = /\.([a-z0-9]{1,5})(?:\?|$)/.exec(url)?.[1] || "";
-      const nome = testo.replace(/[^\p{L}\p{N} .,'’&+_-]/gu, "").trim() || "file";
-      a.download = !est || nome.toLowerCase().endsWith("." + est) ? nome : `${nome}.${est}`;
-      if (!url.includes("?")) a.href = `${url}?come=${encodeURIComponent(a.download)}`;
-    }
+    if (url.startsWith("/media/")) a.download = testo.replace(/[^\p{L}\p{N} ]/gu, "").trim() || "file"; // un file si salva
     return a;
   }
 
@@ -501,7 +496,7 @@
   const RE_SCELTA_ATTACCATA = /^[ \t]{0,8}```[ \t]{0,8}(scelta|scelte|opzioni)(?:[ \t]{0,8}:|[ \t])[ \t]{0,8}([^\n`]*)$/gim; // «```scelta: Vuoi i dettagli?»: la domanda va a capo
   const RE_NOME_SOTTO = /^\s*[*_#]*\s*([A-Za-z]+)\s*:?\s*[*_]*\s*:?\s*$/;
   const RE_DENTRO = /^\s*(?:[-*•+?]|\d+[.)]|[A-ZÀ-Þ«"“])/;
-  const RE_APERTURA = /^(?:certo(?: che s[iì])?|certamente|assolutamente|volentieri|ottima domanda|bella domanda|(?:ottim|buon)[ei] (?:fonti|risultati|informazioni|dati)|sure|certainly|of course|great question)(?:\s*[!.]+\s*|,\s*(?=ecco\b|here\b))/i;
+  const RE_APERTURA = /^(?:certo(?: che s[iì])?|certamente|assolutamente|volentieri|ottima domanda|bella domanda|sure|certainly|of course|great question)(?:\s*[!.]+\s*|,\s*(?=ecco\b|here\b))/i;
   const RE_ECCO = /^(?:ecco|here(?:'s| is| are))\b[^.!?\n]{0,90}:$/i;
   const RE_CHIUSURA = /^(?:fammi sapere|se hai (?:altre |altri |qualche )?(?:domand|dubb|bisogn)|spero (?:che )?(?:ti |questo |sia )|resto a (?:tua )?disposizione|non esitare|let me know|hope this helps|feel free)/i;
   // «Ecco gli orari di domani, 31 dicembre:» e «Ecco gli ingredienti per 4 persone:» dicono il giorno e le dosi, che nell'elenco sotto non ci sono piu': restano. «Ecco 5 idee:» no. Lo stesso in app/formato.py.
@@ -516,7 +511,7 @@
     const mezza = arriva && /[a-zà-ÿ]$/i.test(riga) ? parole.pop() : "";
     return parole.every((p) => DI_CIRCOSTANZA.has(p)) && (!mezza || [...DI_CIRCOSTANZA].some((p) => p.startsWith(mezza)));
   }
-  const APERTURE = ["certo", "certamente", "assolutamente", "volentieri", "ottima domanda", "bella domanda", "ottime fonti", "ottimi risultati", "ottime informazioni", "buone fonti", "sure", "certainly", "of course", "great question"];
+  const APERTURE = ["certo", "certamente", "assolutamente", "volentieri", "ottima domanda", "bella domanda", "sure", "certainly", "of course", "great question"];
   const CHIUSURE = ["fammi sapere", "se hai altre domande", "se hai domande", "se hai dubbi", "se hai altri dubbi", "se hai bisogno", "se hai qualche dubbio",
     "spero che ti", "spero ti", "spero che sia", "spero che questo", "resto a disposizione", "resto a tua disposizione", "non esitare", "let me know", "hope this helps", "feel free"];
   const FORMULE = { "\\times": "×", "\\cdot": "·", "\\div": "÷", "\\approx": "≈", "\\leq": "≤", "\\geq": "≥", "\\le": "≤", "\\ge": "≥", "\\neq": "≠",

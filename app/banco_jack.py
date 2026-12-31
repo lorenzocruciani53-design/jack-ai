@@ -69,7 +69,7 @@ provider_ai.chiama = _provider_segnato
 _EQUIVALENTI_NVIDIA = ai_router._GEMELLI_NVIDIA   # gli stessi del Jack vero: con una lista a parte la notte del 24/12/2026 ne mancava uno, e il banco si e' fermato dopo 15 secondi
 
 
-async def _openrouter_su_nvidia(messages, model, tools, solo=None):
+async def _openrouter_su_nvidia(messages, model, tools):
     """Al posto di OpenRouter: stesso modello su NVIDIA NIM, col pensiero acceso o spento come su OpenRouter.
     Niente streaming a pezzi: il testo si mostra tutto insieme (trattenendo il segnale, come fa lo streaming)."""
     nim = next((p for p in provider_ai.provider_configurati() if p.id == "nvidia_nim"), None)

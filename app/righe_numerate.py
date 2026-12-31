@@ -11,8 +11,7 @@ import re
 
 from . import argini, righe_vuote, schede_numerate, valori_mancanti
 
-_ALTRO = re.compile(r"(?i)giorn|data\b|\bor[ae]\b|ann[oi]|mes[ei]\b|quant|et[aà]\b|prezz|import|total|punt|scort|pezz|day|date|year|month|qty|amount|price|age\b|score|"
-                    r"metr[oi]\b|litr|\bkg\b|chil[oi]|peso|altezz|larghezz|lunghezz|misur|euro|€|cost|spes|telef|cellul|person|copert|ospit|taglia|cap\b|quot|sald|km\b|weight|height|phone|people|seats")
+_ALTRO = re.compile(r"(?i)giorn|data\b|\bor[ae]\b|ann[oi]|mes[ei]\b|quant|et[aà]\b|prezz|import|total|punt|scort|pezz|day|date|year|month|qty|amount|price|age\b|score")
 _NUMERO = re.compile(r"\s*(?:n(?:[.°]|r\.?|o\.)?\s*)?(\d{1,5})(?:[.,]0)?\s*", re.I)
 _DAL_AL = re.compile(r"(?i)\b(?:dall?['’]?\s?|da |from )(\d{1,4}) (?:al?l?['’]?\s?|to )(\d{1,4})\b")
 _CHE_MANCA = re.compile(r"(?i)\b(?:che (?:cosa )?|cosa |quali? |quant[ie] |chi )(?:\w{1,12} ){0,2}?(?:manc|rest|riman)\w{1,5}\b|\b(?:what|which|who)\b[^.?!\n]{0,30}\b(?:missing|left|remain)")
@@ -25,27 +24,21 @@ def _n(v) -> int | None:
     return int(m[1]) if m else None
 
 
-def _chiavi(righe) -> list[str]:
-    """Le colonne che potrebbero essere il numero della riga: un numero diverso in ognuna. Qual e' lo dice il foglio (_foglio): un'AI mette i dati nell'ordine che le viene, e «Metri» era la prima (31/12/2026)."""
+def _chiave(righe) -> str:
+    """La colonna col numero della riga: la prima, con un numero diverso in ognuna. "" = non e' un foglio numerato."""
     if not isinstance(righe, list) or not righe or not all(isinstance(r, dict) and len(r) >= 2 for r in righe):
-        return []
-    nn = {str(k): [_n(r.get(k)) for r in righe] for k in righe[0]}
-    return [k for k, v in nn.items() if not _ALTRO.search(k) and None not in v and len(set(v)) == len(v)]
+        return ""
+    k = str(next(iter(righe[0])))
+    nn = [_n(r.get(k)) for r in righe]
+    return "" if _ALTRO.search(k) or None in nn or len(set(nn)) != len(nn) else k
 
 
-_SI_CHIAMA_NUMERO = re.compile(r"(?i)\s*(?:n(?:[.°º]|r\.?|o\.?|um\.?)?|num(?:ero|ber|mer)?|id|#|cod(?:ice)?\.?|progr?(?:essivo)?\.?)\s*")   # il nome secco: «Numero figli» e «Numero civico» contano altro, e la famiglia con 3 figli non entrava mai
-
-
-def _foglio(dati: bytes, a: dict, chiavi: list[str]) -> tuple[str, dict] | None:
-    """(la colonna, {numero: {colonna: scritto}}) di quello che c'e' gia'. None = nessuna di quelle e' il numero della riga: sta nella prima colonna, o si chiama «Numero». «3» sotto a «Metri» non dice che Elena c'e' gia'
-    (31/12/2026: la sua riga non e' mai entrata nel foglio)."""
+def _foglio(dati: bytes, a: dict, k: str) -> dict | None:
+    """{numero: {colonna: scritto}} di quello che c'e' gia'. None = quella colonna non e' il numero della riga."""
     _libro, f, t = valori_mancanti._apri(dati, a)
-    prima = min((c for c, n in t.nomi.items() if str(n or "").strip()), default=None)
-    uguale = lambda n, k: str(n).strip().lower() == k.strip().lower()  # noqa: E731
-    trovate = [(c, k) for c, n in sorted(t.nomi.items()) for k in chiavi if uguale(n, k) and (c == prima or _SI_CHIAMA_NUMERO.fullmatch(k))]
-    if not trovate:
+    c = next((c for c, n in t.nomi.items() if str(n).strip().lower() == k.strip().lower()), None)
+    if c is None:
         return None
-    c, k = trovate[0]
     fuori: dict[int, dict] = {}
     for r in t.dati:
         if r > t.ultima or not any(f.si_legge(r, x).strip() for x in t.nomi):
@@ -54,7 +47,7 @@ def _foglio(dati: bytes, a: dict, chiavi: list[str]) -> tuple[str, dict] | None:
         if n is None or n in fuori:
             return None
         fuori[n] = {str(nome): f.si_legge(r, x).strip() for x, nome in t.nomi.items() if nome and x != c}
-    return (k, fuori) if len(fuori) >= 2 else None
+    return fuori if len(fuori) >= 2 else None
 
 
 def _nei_letti(stato: dict, n: int, k: str) -> tuple[str, str]:
@@ -95,46 +88,19 @@ def dalle_schede(nota: str) -> bool:
     return nota.startswith(_DALLE_SCHEDE)
 
 
-_PERSONA = re.compile(r"\s*[A-ZÀ-Ý][a-zà-ÿ'’]{1,20}(?:\s[A-ZÀ-Ý][a-zà-ÿ'’]{1,20}){1,3}\s*")
-
-
-def _di_un_altra_persona(riga: dict, k: str, sua: dict) -> tuple[str, str] | None:
-    """(chi ci vuole mettere, chi c'e' gia') con quel numero: due persone diverse nella stessa colonna, senza neanche una parola in comune."""
-    for c, v in riga.items():
-        li = next((x for n, x in sua.items() if n.strip().lower() == str(c).strip().lower()), "") if str(c) != k else ""
-        if isinstance(v, str) and li and _PERSONA.fullmatch(v) and _PERSONA.fullmatch(li):
-            return None if set(v.lower().split()) & set(li.lower().split()) else (v.strip(), li.strip())
-    return None
-
-
-def _di_un_altra_cosa(riga: dict, k: str, sua: dict) -> tuple[str, str] | None:
-    """Lo stesso, per qualunque cosa: nella riga con quel numero non c'e' neanche una casella uguale. «3 | sega», e il 3 e' il martello: «c'era gia'» non e' vero."""
-    if persona := _di_un_altra_persona(riga, k, sua):
-        return persona
-    liscia, insieme = lambda v: " ".join(re.findall(r"\w+", str(v).casefold())), []  # noqa: E731
-    for c, v in riga.items():
-        li = next((x for n, x in sua.items() if n.strip().lower() == str(c).strip().lower()), "") if str(c) != k else ""
-        if li and not righe_vuote._vuota(v):
-            if set(liscia(v).split()) & set(liscia(li).split()):
-                return None
-            insieme.append((str(v).strip()[:60], li.strip()[:60]))
-    return next(((v, li) for v, li in insieme if re.search(r"[^\W\d_]{2}", v)), None) if len(insieme) >= 2 or len(sua) == 1 else None
-
-
 async def guarda(stato: dict, a: dict, chiesto, chiedi) -> tuple[dict, str, str]:
     """(la chiamata da fare, una riga per l'esito, perche' non si scrive)."""
     stato.pop("numerate_in_attesa", None)
     righe, chiesto = a.get("righe"), str(chiesto or "")[:6000]
-    if a.get("che") not in ("aggiungi", "compila") or a.get("anche_doppie") or a.get("chi_c_e") == "aggiorna" or not (chiavi := _chiavi(righe)):
+    if a.get("che") not in ("aggiungi", "compila") or a.get("anche_doppie") or a.get("chi_c_e") == "aggiorna" or not (k := _chiave(righe)):
         return a, "", ""
     dati, nome = await valori_mancanti._letto(a, chiedi)
     c_e = None
     if dati:
         with contextlib.suppress(Exception):   # un foglio che non si capisce: lo dice il PC
-            c_e = await argini.in_corsia("documenti", _foglio, dati, a, chiavi)
+            c_e = await argini.in_corsia("documenti", _foglio, dati, a, k)
     if not c_e:
         return a, "", ""
-    k, c_e = c_e
     letti = stato.get("documenti_letti") or {}
     if a["che"] == "compila":   # «compila» con dieci righe che nel foglio non ci sono ancora: se le schede col loro numero le ha gia' lette, si aggiungono (27/12/2026)
         nuove = [r for r in righe if _n(r[k]) not in c_e or not all(righe_vuote._vuota(v) for c, v in r.items() if str(c) != k)]
@@ -155,14 +121,6 @@ async def guarda(stato: dict, a: dict, chiesto, chiedi) -> tuple[dict, str, str]
     for r in righe:
         solo = all(righe_vuote._vuota(v) for c, v in r.items() if str(c) != k)
         (doppie if _n(r[k]) in c_e and not _DOPPI.search(chiesto) else vuote if solo and not righe_vuote._LE_VUOLE_VUOTE.search(chiesto) else piene).append(r)
-    altri = [(_n(r[k]), *x) for r in doppie if (x := _di_un_altra_cosa(r, k, c_e[_n(r[k])]))]
-    if altri and not stato.get("numeri_di_altri"):   # «Ivo Conti, 5», e il 5 e' di Piero Pace: non c'e' gia', ha preso il numero di un altro. Prima la riga si buttava via senza dirlo (31/12/2026)
-        stato["numeri_di_altri"], libero = True, max([*c_e, *(_n(r[k]) for r in piene)]) + 1
-        return a, "", ("NON SCRITTO ANCORA: " + " ".join(f"nel foglio il {n} e' di «{li}», e tu ci metti «{chi}», che e' un'altra cosa." for n, chi, li in altri[:8])
-                       + f" Rifai la stessa chiamata con tutte le righe, e a quell{'e' if len(altri) > 1 else 'a'} da' i primi numeri liberi, dal {libero} in poi. Se invece l'utente ha detto che quel numero adesso e' suo, cambia quella riga con «che»: «scrivi».")
-    if altri:   # gliel'ha gia' detto, e insiste: si scrive, e non si perde
-        nuove = [r for r in doppie if _di_un_altra_cosa(r, k, c_e[_n(r[k])])]
-        doppie, piene = [r for r in doppie if not any(r is x for x in nuove)], [*piene, *nuove]
     if vuote and not stato.get("numerate_dette"):
         suoi = [(_n(r[k]), *x) for r in vuote if (x := _nei_letti(stato, _n(r[k]), k))[0]]
         if suoi:

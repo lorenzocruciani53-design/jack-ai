@@ -52,8 +52,6 @@ from . import cerco_ancora  # «i prezzi li trovi su TicketOne»: le ricerche ch
 from . import pagina_del_dato  # «c'è una pagina Orari. Procedo?»: quella pagina la apre l'app, e la risposta si legge li' dentro
 from . import come_lo_voleva  # «per un bambino di 5 anni», «massimo 30 euro», «che arrivi entro tre giorni»: la risposta davanti a quello che ha chiesto
 from . import basta_cosi, solo_stasera  # la risposta bastava gia'; «che film danno stasera?» dalle 18 in poi
-from . import totale_in_fondo  # «e in fondo il totale?»: la riga che manca, e i nomi delle colonne
-from . import il_sito_e_questo  # «me lo cambi nel sito?»: con la cartella del sito aperta, il sito e' quella
 from . import in_che_citta  # «in quale citta'?»: la sa solo lui, e Jack non la sceglie
 from . import in_due_volte  # «In quale città?», «Lecce»: la richiesta e' quella di prima, con la citta' dentro
 from . import pagine_dirette  # case, alberghi e treni letti dall'app: qui le si dice la frase intera
@@ -75,10 +73,6 @@ from . import tocca_a_te  # «non sono un robot», un accesso: la pagina la si p
 from . import lo_fa_jack  # «premi tu Domani», «cercalo su Google», «vuoi che lo apra io?»: quello che puo' fare Jack lo fa Jack
 from . import dove_disegnare  # «in GIMP», «su Krita», «sulla lavagna»: in quale programma va fatto il disegno
 from . import dove_rompe  # i file in cui un programma si e' rotto, letti insieme alle sue scritte
-from . import dappertutto  # «cambialo dappertutto»: dove c'e' ancora quello di prima lo conta l'app
-from . import casella_di_chi  # «i metri di Ivo Conti», e C3 era di Piero Pace
-from . import programma_intero  # la funzione cancellata per sbaglio, e il programma non partiva piu'
-from . import che_e_cambiato  # «che cosa e' cambiato fra i due elenchi?», e li confrontava a memoria
 from . import chi_costa_meno  # «la lettera per la ditta che costa meno», e la scriveva alla piu' cara
 from . import cerca_nel_sito  # la cosa che vuole non e' in questa pagina, e il sito ha la sua casella: la cerca l'app
 from . import da_un_file  # «traducimi welcome.txt e salvalo sul desktop»: il file si legge davvero, e quello nuovo si scrive
@@ -124,7 +118,6 @@ from . import file_promesso, team_stampe  # il file promesso e non fatto; le sch
 from . import posta_pronta  # «manda una mail» senza la posta collegata: pronta, col tasto che la apre nella sua
 from . import veglia  # un programma in sottofondo e' finito: Jack riparte da solo
 from . import passo_dopo  # a lavoro finito, la cosa che servirebbe adesso, con i pulsanti
-from . import tabella_com_e  # un CSV diventa Excel (o il contrario) copiato dall'app, tutte le righe e gli zeri davanti
 from . import tabelle_scritte  # la tabella di un Excel scritta come testo, o coi nomi sbagliati: si capisce lo stesso
 from . import documento_di_prima  # «Sì, riassumi i numeri»: il foglio appena fatto si rilegge, i numeri non si inventano
 from . import sentinella  # avvisa chi gestisce Jack quando nessun servizio AI risponde
@@ -246,8 +239,7 @@ from . import tempo  # conti con date e ore, e l'ora dei promemoria: detta dall'
 from . import da_cercare  # i fatti che a memoria si sbagliano: li cerca l'app, prima che l'AI risponda
 from . import smista  # quando le parole non bastano, un'AI svelta dice se prima di rispondere conviene guardare sul web
 from . import lettere  # disdette, reclami, deleghe: la voce del manuale che serve e la frase da sapere prima di mandarle
-from . import file_allegati  # «unisci questi due PDF», «togli la pagina 3», «pesa troppo»: sui file mandati in chat, senza un PC
-from . import dimenticato, non_detto, indirizzi  # «prezzo trattabile», «sono il papà di Bea», un sito che non esiste: quello che non ha detto nessuno
+from . import non_detto, indirizzi  # «prezzo trattabile», «sono il papà di Bea», un sito che non esiste: quello che non ha detto nessuno
 from . import correzioni  # «correggi questo testo»: che cosa e' cambiato lo dice il programma, che ha davanti le due versioni
 from . import regole  # le regole italiane chieste parlando di se': si cerca la regola, mai la frase dell'utente
 from . import manuale  # i fatti gia' controllati (dosi, scadenze, leggi, rimedi che non funzionano), accanto alla domanda
@@ -1130,7 +1122,7 @@ _STATO_STRUMENTI = {
     "ricerca_web": "Cerco sul web…", "leggi_pagina_web": "Leggo la pagina…", "ricerca_approfondita": "Leggo più fonti insieme…",
     "crea_presentazione": "Preparo le diapositive…", "crea_file": "Preparo il file…", "modifica_immagine": "Modifico la foto…", "registra_nel_registro": "Lo segno nel registro…",
     "leggi_registro": "Guardo il registro…", "elimina_dal_registro": "Tolgo dal registro…", "genera_immagine": "Creo l'immagine…", "genera_video": "Creo il video…",
-    "leggi_allegato": "Rileggo l'allegato…", "lavora_allegati": "Preparo il file…",
+    "leggi_allegato": "Rileggo l'allegato…",
     "ricorda_informazione": "Memoria aggiornata", "calcola": "Faccio il calcolo…",
     "meteo": "Controllo il meteo…", "data_ora": "Controllo la data…",
     "cerca_nelle_conversazioni_passate": "Cerco nelle chat passate…",
@@ -3207,8 +3199,6 @@ async def _testo_a_voce(chiesto: str, history: list[dict], messaggio: str, conte
     detto = non_detto.senza_aggiunte(chiesto, non_detto.a_posto(chiesto, detto, prima, datetime.now(fuso).date(), di_lui, di_lui), prima, di_lui)
     if richiesta := non_detto.richiesta(chiesto, detto, prima, di_lui):   # come in chat: i particolari mai detti si tolgono anche qui
         detto = non_detto.scegli(chiesto, detto, await _una_riga(richiesta, riservati, da_scrivere.TEMPO_CONTROLLO, non_detto.GETTONI, campo=campi.TESTO), prima, di_lui)
-    if richiesta := dimenticato.richiesta(chiesto, detto):
-        detto = dimenticato.scegli(chiesto, detto, await _una_riga(richiesta, riservati, da_scrivere.TEMPO_CONTROLLO, dimenticato.GETTONI, campo=campi.TESTO))
     return correggi_identita(non_detto.col_prezzo(chiesto, detto))
 
 
@@ -3248,8 +3238,6 @@ async def _smista_e_cerca(chiesto: str, history: list[dict], adesso: datetime, p
     if probabili:
         return None, None, manuale.testo(probabili, in_forse)
     sue = smista.pulisci(detto, smista.ha_letto(chiesto, history))
-    if smista.fra_persone(sue):
-        return None, None, manuale.testo([], in_forse)
     parole = sue or (regola if not detto or regole.basta(chiesto) else "")
     cerca = da_cercare.Ricerca(parole, False, False) if parole else None
     # Le parole scelte dall'AI chiamano la cosa col suo nome: la voce che non ha visto, o che non era nell'elenco, si ritrova con quelle.
@@ -4146,7 +4134,7 @@ async def chat_completion(
     elif pc_utente and not vocale:  # chat normale, PC alla schermata di accesso: solo per entrarci
         tools_base = [*tools_base, *(x for x in TOOLS_SISTEMA if x["function"]["name"] == "pc_accedi")]
     if not _ha_allegati(history, user_message) and not del_progetto.get("file"):
-        tools_base = [t for t in tools_base if t["function"]["name"] not in ("leggi_allegato", "lavora_allegati")]
+        tools_base = [t for t in tools_base if t["function"]["name"] != "leggi_allegato"]
     tools = _strumenti_attivi(temporanee.strumenti(tools_base), prefs)
     if not luogo_pc and seguito.non_serve_cercare(chiesto):   # «come chiedo un aumento al capo?»: con lo strumento davanti cercava, e faceva aspettare
         tools = [t for t in tools if t["function"]["name"] not in ("ricerca_web", "ricerca_approfondita", "leggi_pagina_web")]
@@ -4757,10 +4745,6 @@ async def _alla_misura(stato: dict, content: str) -> str:
             and (richiesta := non_detto.richiesta(chiesto, giusta, prima, di_lui, str(stato.get('accanto') or '')))):
         _passo(stato, "Ricontrollo la risposta")
         giusta = non_detto.scegli(chiesto, giusta, await _una_riga(richiesta, _solo_riservate(stato), non_detto.TEMPO, non_detto.GETTONI, campo=campi.TESTO), prima, di_lui)
-    if (campo == campi.TESTO and not (gia_riletto or da_trovare or stato.get("versi") or stato.get("dillo") or stato.get("vicino") or misura.chiesta(chiesto) or formato.da_correggere(chiesto))
-            and da_scrivere.vuole_un_testo(campi._piatto(chiesto[:2600])) and (richiesta := dimenticato.richiesta(chiesto, giusta))):   # «90 euro», e l'annuncio non lo diceva
-        _passo(stato, "Ricontrollo la risposta")
-        giusta = dimenticato.scegli(chiesto, giusta, await _una_riga(richiesta, _solo_riservate(stato), dimenticato.TEMPO, dimenticato.GETTONI, campo=campi.TESTO))
     giusta = patti.a_posto(chiesto, patti.una_volta_sola(non_detto.col_saluto(non_detto.col_prezzo(chiesto, giusta) if campo == campi.TESTO else giusta)))   # «in due frasi» e ne ha scritte tre; la lettera scritta due volte
     if campo != campi.CODICE and not stato.get("versi") and (richiesta := patti.richiesta(chiesto, giusta)):   # «senza scrivere mi dispiace» e l'ha scritto
         _passo(stato, "Ricontrollo la risposta")
@@ -4771,16 +4755,6 @@ async def _alla_misura(stato: dict, content: str) -> str:
         _evento("reset")
         _evento("testo", giusta)
     return giusta
-
-
-def _col_nome(stato: dict, titolo) -> None:
-    """Il file appena messo in stato["media"] si scarica col suo nome. Due con lo stesso nome: «Preventivo (2).docx»."""
-    percorso = stato["media"][-1]
-    if n := nella_cartella.da_scaricare(estranei.chiesto(stato), titolo, percorso.rsplit(".", 1)[-1]):
-        nomi, base, k = stato.setdefault("nomi_file", {}), n.rsplit(".", 1), 2
-        while n in [x for p, x in nomi.items() if p in stato["media"]]:
-            n, k = f"{base[0]} {k}.{base[1]}", k + 1
-        nomi[percorso] = n
 
 
 def _vuole_un_file(stato: dict) -> bool:
@@ -4848,7 +4822,6 @@ async def _esegui_mani(stato: dict, gruppo: list[dict]) -> None:
             quaderno.registra(c["function"]["name"], _json_argomenti(c), esito, "")
             controllo_finale.segna(stato, c["function"]["name"], _json_argomenti(c), esito)
             nessuno_fuori.segna(stato, c["function"]["name"], _json_argomenti(c), esito)
-            dappertutto.segna(stato, c["function"]["name"], _json_argomenti(c), esito)
             if tappe.letto(stato, c, _json_argomenti(c), esito):
                 _segna_le_tappe(stato)
 
@@ -5096,7 +5069,6 @@ async def _prosegui(stato: dict) -> dict:
                     fine_lavoro.letto(stato, esito)
                 controllo_finale.segna(stato, nome, argomenti, esito)
                 nessuno_fuori.segna(stato, nome, argomenti, esito)
-                dappertutto.segna(stato, nome, argomenti, esito)
                 if tappe.letto(stato, call, argomenti, esito):
                     _segna_le_tappe(stato)
                 if motivo and not estranei.fermata(esito) and not ragionamento.dice_che_fare(esito):
@@ -5857,8 +5829,6 @@ async def _esegui_sistema(stato: dict, nome: str, argomenti: dict) -> str:
         return await _accendi_pc(stato, argomenti)
     if nome == "pc_accedi":
         return await _accedi_pc(stato, argomenti)
-    if nome == pronti_fogli.NOME and re.fullmatch(r"(?i)\s*(?:annulla\w*|undo|ripristina|torna_indietro)\s*", str(argomenti.get("azione") or argomenti.get("che") or "")):   # glielo dice l'esito, «per tornare indietro: azione «annulla»», e qui guardava e basta (31/12/2026)
-        nome, argomenti = "pc_file_cambia", {"azione": "annulla", **({"pc": argomenti["pc"]} if argomenti.get("pc") else {})}
     if nome == pronti_fogli.NOME:   # un foglio Excel che c'e' gia': dal PC in poi e' un'azione sui file come le altre
         argomenti = pronti_fogli.per_il_pc(argomenti, stato.get("fogli_visti") or (), estranei.intera(stato))
         if argomenti.get("che") == "aggiungi" and pronti_fogli.di_nuovo(estranei.intera(stato)):
@@ -6146,8 +6116,6 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
     utente, in_piu = stato["username"], ""
     if (a.get("file") or azione == "cerca") and not pronto:   # se il nome che scrive l'AI non c'e', il PC guarda quello che ha scritto l'utente; e fra i documenti trovati, quello piu' vicino alle sue parole
         a["parole_sue"] = list(dict.fromkeys(re.findall(r"[^\W\d_]+|\d+", estranei.intera(stato)[:3000].lower())))[:120]
-        if azione == "cambia_testo" and dappertutto.chiesto(estranei.intera(stato)):   # il PC guarda anche gli altri file di quella cartella, e dice dove c'e' ancora
-            a["dappertutto"] = True
     if no := await documento_detto.col_nome_vero(stato, azione, a, lambda x: collegamento_pc.chiedi(utente, pc["id"], "file_pc", x, attesa=20)):   # «*dicembre.txt»: qual e' davvero (26/12/2026)
         return no
     if azione in ("traduci", "correggi", "riscrivi"):
@@ -6363,7 +6331,6 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
         if azione == "elenca" and (letti := await _aperti_da_me(stato, pc, str(esito.get("testo") or ""))):
             return f"{pc['nome']}: {esito['testo']}{letti}"
         if esito.get("dati"):
-            tabella_com_e.tieni(stato, esito)
             uno, suo = await _leggi_documento(esito, {**argomenti, "cerca": a.get("cerca")}, estranei.chiesto(stato)), str(esito.get("dove") or "")
             dentro_i_documenti.segna(stato, uno, {suo: esito.get("parole", "")}, {suo} if esito.get("a_meta") else ())
             prezzi, uno = _righe_intere({str(esito.get("nome") or "il documento"): esito}), uno + _le_ore(stato, esito)
@@ -6371,10 +6338,9 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
             uno += colonna_si_no.nota(stato, estranei.intera(stato), {suo: esito.get("parole", "")}) + righe_adatte.nota(stato, estranei.intera(stato), {} if esito.get("a_meta") else {suo: esito.get("parole", "")})
             mai_aperti.vuoto(stato, suo, esito.get("parole"))
             per_riga = await _un_file_per_riga(stato, pc, {} if esito.get("a_meta") else {suo: esito.get("parole", "")})
-            diversi = await argini.in_corsia("documenti", che_e_cambiato.nota, stato, estranei.intera(stato), {} if esito.get("a_meta") else {suo: esito.get("parole", "")})
             quale_versione.segna(stato, dove := str(esito.get("dove") or ""), esito.pop("parole", ""), esito.get("quando"))
             medie.segna(stato, estranei.chiesto(stato), esito.pop("servono", []))
-            return uno + seguito + quale_versione.nota(stato, estranei.intera(stato), dove) + righe_dette.nota(stato, str(esito.get("dove") or ""), uno, estranei.intera(stato)) + ora_nella_riga.nota(stato, [dove], documento_detto.parole_sue(stato)) + per_codice.nota(stato, estranei.intera(stato)) + quanto_in_tutto.aggiungi(stato, estranei.intera(stato), prezzi) + totali_insieme.insieme(stato) + ore_contate.insieme(stato, estranei.intera(stato)) + await _pezzi_e_prezzi(stato) + entro_quando.segna(stato, estranei.intera(stato), [(suo, uno)]) + _righe_pronte(stato) + per_riga + diversi
+            return uno + seguito + quale_versione.nota(stato, estranei.intera(stato), dove) + righe_dette.nota(stato, str(esito.get("dove") or ""), uno, estranei.intera(stato)) + ora_nella_riga.nota(stato, [dove], documento_detto.parole_sue(stato)) + per_codice.nota(stato, estranei.intera(stato)) + quanto_in_tutto.aggiungi(stato, estranei.intera(stato), prezzi) + totali_insieme.insieme(stato) + ore_contate.insieme(stato, estranei.intera(stato)) + await _pezzi_e_prezzi(stato) + entro_quando.segna(stato, estranei.intera(stato), [(suo, uno)]) + _righe_pronte(stato) + per_riga
         if coi_nomi := nomi_da_esempio.pronta(estranei.intera(stato), str(esito.get("testo") or "")) or (nomi_puliti.pronta(stato, estranei.intera(stato), str(esito.get("testo") or "")) if azione == "elenca" and not nomi_da_dentro.forma(estranei.chiesto_da_lui(stato)) else ""):
             al_posto_suo.promessa(stato, coi_nomi)
         return (
@@ -6401,10 +6367,6 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
         if no:
             return no
         in_piu += senza
-    if azione == "foglio" and a.get("righe"):   # «Ivo Conti (modificato)» (1/1/2027)
-        a = {**a, "righe": totale_in_fondo.senza_note(a["righe"], casella_di_chi.liscio(f"{estranei.intera(stato)} {' '.join(map(str, (stato.get('documenti_letti') or {}).values()))}"[:60_000]))}
-    if azione == "foglio" and not pronto and (no := await casella_di_chi.guarda(stato, a, argomenti.get("spiegazione"), del_foglio, estranei.intera(stato))):
-        return no
     if azione in ("foglio", "scrivi") and not pronto and (no := await _prima_si_legge(stato, pc, "pc_foglio" if azione == "foglio" else nome, a)):
         return no
     if azione == "foglio":   # «se manca il telefono non aggiungerla» (26/12/2026)
@@ -6540,7 +6502,7 @@ async def _sul_suo_pc(stato: dict, argomenti: dict, tipo: str, dati: bytes, fine
         a.update(file=[messi[nome.lower()]], sostituisci=True)
         posti = [""]
     else:
-        posti = nella_cartella.dove(stato, chiesto, argomenti.get("cartella") or nella_cartella.nel_titolo(argomenti.get("titolo"))[0])
+        posti = nella_cartella.dove(stato, chiesto, argomenti.get("cartella"))
     libera, perche, esito = modo == "ignora" or await _file_sottinteso(stato, modo, "scrivi"), "", {}
     for posto in posti:
         if posto:
@@ -6829,7 +6791,7 @@ async def _le_schede_accanto(stato: dict, pc: dict | None, nome: str, a: dict, i
 
 async def _prima_si_legge(stato: dict, pc: dict | None, nome: str, a: dict) -> str:
     """Prima di scrivere: i documenti che non ha aperto. Per ultime le schede in una cartella accanto al foglio, quando i numeri non li ha detti ne' letti nessuno."""
-    return await _i_documenti_chiusi(stato, pc, nome, a) or await _le_schede_accanto(stato, pc if isinstance(pc, dict) else None, nome, a, True) or (await argini.in_corsia("documenti", totali_insieme.non_suoi, stato, a, estranei.intera(stato)) if len(stato.get("totali_letti") or ()) > 1 else "")
+    return await _i_documenti_chiusi(stato, pc, nome, a) or await _le_schede_accanto(stato, pc if isinstance(pc, dict) else None, nome, a, True)
 
 
 async def _i_documenti_chiusi(stato: dict, pc: dict | None, nome: str, a: dict) -> str:
@@ -6865,7 +6827,7 @@ async def _insieme_agli_altri(stato: dict, pc: dict, esito: dict) -> tuple[dict,
         return esito, ""
     if mai_aperti.da_elencare(stato, li):
         mai_aperti.elenco(stato, chiesto, li, await _cartella_adesso(stato, li, pc), dove, bool(stato.get("legge_foto")))
-    if not (quali := mai_aperti.segna(stato, li, dove, esito.get("non_letti") or (), mai_aperti.senza_niente(esito))):
+    if not (quali := mai_aperti.segna(stato, li, dove, esito.get("non_letti") or ())):
         return esito, mai_aperti.nota(stato, li)
     nuovi, no = await _dal_pc(stato, pc, li, quali)
     if not nuovi:
@@ -6879,7 +6841,7 @@ async def _dal_pc(stato: dict, pc: dict, li: str, quali: list[str]) -> tuple[lis
     """Quei documenti, presi dal PC tutti insieme: (quelli arrivati, perche' gli altri no)."""
     esito = await collegamento_pc.chiedi(stato["username"], pc["id"], "file_pc", {"azione": "leggi", "cartella": li, "file": quali}, attesa=60)
     nuovi, no = [d for d in esito.get("documenti") or [esito] if isinstance(d, dict) and d.get("dati")], [str(x) for x in esito.get("non_letti") or [esito.get("errore")] if x]
-    mai_aperti.segna(stato, li, [str(d.get("dove") or "") for d in nuovi], no, quali if nuovi else mai_aperti.senza_niente(esito))
+    mai_aperti.segna(stato, li, [str(d.get("dove") or "") for d in nuovi], no, quali if nuovi else ())
     return nuovi, no
 
 
@@ -6932,7 +6894,6 @@ async def _leggi_documenti(stato: dict, esito: dict, argomenti: dict, pc: dict |
     spazio, pezzi, interi = max(1000, LETTERE_INSIEME // max(1, len(tutti))), [], {}
     for d in tutti:
         da_un_file.segna(stato, "leggi", True, str(d.get("dove") or ""))
-        tabella_com_e.tieni(stato, d)
         pezzi.append((await _leggi_documento(d, {"cerca": argomenti.get("cerca")}, estranei.chiesto(stato), max(spazio, int(d.get("spazio") or 0)))).replace(estranei.RICORDA, "").strip())
         mai_aperti.vuoto(stato, d.get("dove"), d.get("parole"))
         totali_insieme.segna(stato, estranei.intera(stato), {str(d.get("dove") or ""): "" if d.get("a_meta") else d.get("parole", "")})
@@ -6947,10 +6908,9 @@ async def _leggi_documenti(stato: dict, esito: dict, argomenti: dict, pc: dict |
     for pezzo in pezzi:
         dentro_i_documenti.segna(stato, pezzo, interi, {str(d.get("dove") or "") for d in tutti if d.get("a_meta")})
     chiesto = estranei.intera(stato)
-    diversi = await argini.in_corsia("documenti", che_e_cambiato.nota, stato, chiesto, interi, [str(d.get("dove") or "") for d in tutti if d.get("a_meta")])
     return ((f"{len(pezzi)} documenti, letti adesso uno per uno:\n\n" if len(pezzi) > 1 else "") + "\n\n".join(pezzi) + (f"\n\nNON letti {len(no)}: " + " ".join(no) if no else "") + "\n"
             + colonna_si_no.nota(stato, chiesto, interi) + righe_adatte.nota(stato, chiesto, {k: v for k, v in interi.items() if k not in {str(d.get("dove") or "") for d in tutti if d.get("a_meta")}}) + giorno_per_giorno.nota(stato, chiesto) + ora_nella_riga.nota(stato, [str(d.get("dove") or "") for d in tutti], documento_detto.parole_sue(stato)) + dentro_i_documenti.in_ordine_di_data(chiesto, dentro_i_documenti.di_questi(stato, [str(d.get("dove") or "") for d in tutti])) + quale_versione.nota(stato, chiesto, str(tutti[-1].get("dove") or "") if tutti else "") + per_codice.nota(stato, chiesto)
-             + quanto_in_tutto.aggiungi(stato, chiesto, _righe_intere({str(d.get("nome") or f"documento {i}"): d for i, d in enumerate(tutti, 1)}))).rstrip("\n") + totali_insieme.insieme(stato) + ore_contate.insieme(stato, chiesto) + foglio_dai_documenti.nota(stato, chiesto) + await _pezzi_e_prezzi(stato) + entro_quando.segna(stato, chiesto, list(interi.items())) + await _un_file_per_riga(stato, pc, {str(d.get("dove") or ""): d.get("parole", "") for d in tutti if not d.get("a_meta")}) + diversi + estranei.RICORDA
+             + quanto_in_tutto.aggiungi(stato, chiesto, _righe_intere({str(d.get("nome") or f"documento {i}"): d for i, d in enumerate(tutti, 1)}))).rstrip("\n") + totali_insieme.insieme(stato) + ore_contate.insieme(stato, chiesto) + foglio_dai_documenti.nota(stato, chiesto) + await _pezzi_e_prezzi(stato) + entro_quando.segna(stato, chiesto, list(interi.items())) + await _un_file_per_riga(stato, pc, {str(d.get("dove") or ""): d.get("parole", "") for d in tutti if not d.get("a_meta")}) + estranei.RICORDA
 
 
 def _le_ore(stato: dict, d: dict) -> str:
@@ -7124,11 +7084,7 @@ async def _esegui_pc(stato: dict, nome: str, argomenti: dict) -> str:
                     "Intanto di' all'utente il comando da lanciare lui.")
         azione, a = "attivita_avvia", {"comando": a["comando"], "attesa": 12}
         base["chat"] = base.get("chat") or str(stato["conv_id"])
-    dove, rimesso = {"pc": luogo.get("pc_nome") or "PC", "cartella": luogo["cartella"]}, ""
-    if nome == "modifica_file" and not a.get("tutte"):
-        a["vecchio"], a["nuovo"], rimesso = await _puo_partire(stato, luogo, dove, base, percorso, (a["vecchio"], a["nuovo"]))
-    elif nome in ("scrivi_file", "modifica_file"):
-        await _puo_partire(stato, luogo, dove, base, percorso, ())
+    dove = {"pc": luogo.get("pc_nome") or "PC", "cartella": luogo["cartella"]}
     if nome in _SCRIVONO_PC:
         no = await _autorizza(stato, "file", "normale", {**dove, "tipo": "file", "perche": "",
                                                          "comando": f"{_SCRIVONO_PC[nome]} {percorso}"})
@@ -7168,8 +7124,6 @@ async def _esegui_pc(stato: dict, nome: str, argomenti: dict) -> str:
         return _detto_acceso(esito)
     if nome in ("scrivi_file", "modifica_file", "elimina_file", "ripristina_file", "esegui_comando"):
         stato.pop("letti_subito", None)
-    if nome in ("elimina_file", "ripristina_file", "esegui_comando"):   # quello che si sapeva dei programmi non vale piu'
-        stato.pop(programma_intero.ROTTI, None)
     if nome in ("scrivi_file", "modifica_file", "elimina_file", "ripristina_file"):
         _evento("file-pc", json.dumps({"azione": nome, "percorso": esito.get("percorso") or percorso, "nuovo": bool(esito.get("nuovo"))}, ensure_ascii=False))
     if nome in ("scrivi_file", "modifica_file", "ripristina_file"):
@@ -7187,10 +7141,10 @@ async def _esegui_pc(stato: dict, nome: str, argomenti: dict) -> str:
                           "aprilo con mostra_nell_editor e di' all'utente «premi Esegui»: niente comandi da terminale.")
         elif esito.get("nuovo") and str(esito["percorso"]).lower().endswith((".html", ".htm")):
             stato.setdefault("pagine_nuove", []).append(esito["percorso"])
-        return fatto + await _puo_partire(stato, luogo, dove, base, esito["percorso"])
+        return fatto
     if nome == "modifica_file":
         return (f"Modificato {esito['percorso']} (ora {esito.get('righe')} righe, {esito.get('sostituzioni', 1)} "
-                f"sostituzioni).{_intanto(esito)}") + rimesso + await _puo_partire(stato, luogo, dove, base, esito["percorso"]) + await _ancora_li(stato, luogo, base, a)
+                f"sostituzioni).{_intanto(esito)}")
     if nome == "elimina_file":
         return f"Eliminato {esito['percorso']} (spostato tra le copie di Jack: si puo' ripristinare)."
     if nome == "ripristina_file":
@@ -7200,34 +7154,6 @@ async def _esegui_pc(stato: dict, nome: str, argomenti: dict) -> str:
     if nome == "leggi_file" and len(testo) > 40 and (nome, {"percorso": percorso}) in (stato.get("fatte_dall_app") or ()):
         stato.setdefault("letti_subito", {})[percorso] = testo[:300]
     return testo + (await argini.in_corsia("documenti", conta_righe.del_codice, testo, percorso, estranei.chiesto(stato)) if nome == "leggi_file" else "")
-
-
-async def _ancora_li(stato: dict, luogo: dict, base: dict, a: dict) -> str:
-    """«Dappertutto dove sta»: negli altri file della cartella c'e' ancora quello di prima? (dappertutto.py)"""
-    async def cerca_testo(parola: str) -> str:
-        e = await collegamento_pc.chiedi(stato["username"], luogo["pc"], "cerca_testo", {**base, "testo": parola}, attesa=20)
-        return str(e.get("testo") or "") if e.get("ok") else ""
-    try:
-        return await dappertutto.nella_cartella(estranei.intera(stato), a["vecchio"], a["nuovo"], cerca_testo)
-    except Exception as exc:  # noqa: BLE001 - il file e' gia' cambiato: un controllo che non riesce non lo rovina
-        print(f"[dappertutto] non ricontrollato: {type(exc).__name__}: {exc}")
-        return ""
-
-
-async def _puo_partire(stato: dict, luogo: dict, dove: dict, base: dict, percorso: str, cambia: tuple | None = None):
-    """Il programma scritto o cambiato si rilegge (programma_intero.py): se cosi' non parte Jack lo sa subito. cambia = (vecchio, nuovo): prima di cambiarlo; torna (il pezzo vecchio, quello nuovo con la funzione che spariva per sbaglio, che cosa dire). () = solo com'era."""
-    async def leggi() -> str:
-        e = await permessi_pc.comando(stato, _autorizza, dove, luogo["pc"], "leggi", {**base, "percorso": percorso, "da": 0, "a": 0})
-        return str(e.get("testo") or "") if e.get("ok") else ""
-    try:
-        if cambia:
-            return await programma_intero.prepara(stato, percorso, *cambia, estranei.intera(stato), leggi)
-        if cambia is not None:
-            return await programma_intero.ricorda(stato, percorso, leggi)
-        return await programma_intero.dopo(stato, percorso, leggi)
-    except Exception as exc:  # noqa: BLE001 - il file e' gia' scritto: un controllo che non riesce non lo rovina
-        print(f"[programma] {percorso} non ricontrollato: {type(exc).__name__}: {exc}")
-        return (*cambia, "") if cambia else ""
 
 
 SEZIONI = {"modifiche": "Modifiche", "terminale": "Terminale", "attivita": "Attività in background", "browser": "Browser", "file": "File"}
@@ -8348,8 +8274,6 @@ async def _il_gesto(stato: dict, pc: dict, nome: str, argomenti: dict, modo: str
         return fermo
     if fermo := in_che_citta.scelta(stato, nome, argomenti):   # «Milano», e l'utente non l'ha mai detto (30/12/2026)
         return fermo
-    if fermo := await il_sito_e_questo.fermo(stato, nome, argomenti):   # «me lo cambi nel sito?»: il sito e' la cartella aperta in Jack Code (31/12/2026)
-        return fermo
     if nome == "pc_browser_apri" and not argomenti.get("serie"):   # «apri kenzia», col sito che ha detto l'utente gia' aperto: si cerca li', non su internet
         if preso := await lo_fa_jack.scarica(stato, argomenti, lambda n, a: _esegui_browser(stato, pc, n, a, modo)):
             return preso
@@ -9374,9 +9298,6 @@ async def _esegui_chiamata(stato: dict, call: dict) -> None:
     if nome in stato["nomi_attivi"] and nome not in estranei.SUL_PC and (fermo := await _ordine_di_altri(stato, nome, argomenti)):
         messages.append({"role": "tool", "tool_call_id": call["id"], "content": fermo})
         return
-    if nome == "ricerca_web" and (no := await il_sito_e_questo.fermo(stato, nome, argomenti)):   # «me lo cambi nel sito?»: e' la cartella aperta, non una ricerca (31/12/2026)
-        messages.append({"role": "tool", "tool_call_id": call["id"], "content": no})
-        return
     if nome in ("ricerca_web", "ricerca_approfondita"):   # la sua frase com'era e i nomi di chi conosce restano qui (24/12/2026)
         argomenti["query"] = _per_il_motore(stato, argomenti.get("query"))
         if not argomenti["query"]:
@@ -9799,29 +9720,19 @@ async def _esegui_chiamata(stato: dict, call: dict) -> None:
             dati = await asyncio.to_thread(presentazioni.crea, argomenti.get("titolo", ""),
                                            argomenti.get("diapositive"), argomenti.get("sottotitolo", ""))
             stato["media"].append(await asyncio.to_thread(media.salva_media, username or "anonimo", presentazioni.TIPO, dati))
-            _col_nome(stato, argomenti.get("titolo"))
             risposta("Presentazione creata: il pulsante per scaricarla compare sotto la tua risposta. Non scrivere link." + await _sul_suo_pc(stato, argomenti, presentazioni.TIPO, dati, "a") + tolto)
         except ValueError as exc:
             risposta(f"Non sono riuscito a creare la presentazione: {exc}")
     elif nome == "crea_file" and str(argomenti.get("formato") or "").strip().lower() in ("testo", "txt", "text") and not _vuole_un_file(stato):
         risposta("Non ha chiesto un file: scrivi il testo nella risposta, dentro un riquadro da copiare.")
-    elif nome == "crea_file" and (copia := await argini.in_corsia("documenti", tabella_com_e.da_sola, stato, estranei.intera(stato), argomenti)):
-        tipo, dati, detto = await argini.in_corsia("documenti", tabella_com_e.fatto, copia)
-        if (quale := f"copia di {copia['da']}") in (creati := stato.setdefault("creati_media", {})):
-            return risposta("L'hai gia' creato in questa risposta: non rifarlo.")
-        stato["media"].append(await asyncio.to_thread(media.salva_media, username or "anonimo", tipo, dati))
-        creati[quale] = stato["media"][-1]
-        _col_nome(stato, (di_chi := re.split(r"[\\/]", copia["da"])[-1].rpartition(".")[0]))
-        risposta(detto + await _sul_suo_pc(stato, {**argomenti, "titolo": argomenti.get("titolo") or di_chi}, tipo, dati))
     elif nome == "crea_file":
-        argomenti = tabella_com_e.con_gli_zeri(stato, argomenti)
         if no := foglio_dai_documenti.gia_fatto(stato, estranei.intera(stato), argomenti, True):
             return risposta(no)
         argomenti, dell_app = foglio_dai_documenti.al_posto(stato, estranei.intera(stato), argomenti)   # la ditta, il prezzo e la scadenza li legge l'app: con l'AI il foglio usciva giusto due volte su sei (28/12/2026)
         argomenti, messi = segnaposto_pieni.riempi(stato, argomenti, estranei.intera(stato))   # «Spett.le [NOME_DITTA]»: quel nome l'aveva appena letto (28/12/2026)
         argomenti, tolto, no = _ripulito_prima(stato, argomenti)
         argomenti, corretto = segnaposto_pieni.numero_suo(stato, argomenti, estranei.intera(stato))
-        tolto += messi + corretto + dell_app + tabella_com_e.di_quante(stato, argomenti)
+        tolto += messi + corretto + dell_app
         if no := no or aperti_dall_app.mai_visti(stato) or await _prima_si_legge(stato, None, nome, argomenti):
             return risposta(no)
         if documenti.SINONIMI.get(che := str(argomenti.get("formato") or "").strip().lower().lstrip("."), che) == "excel" and (no := tabelle_scritte.colonne_storte(argomenti, len(stato.get("documenti_letti") or {}) >= 3)):
@@ -9863,25 +9774,20 @@ async def _esegui_chiamata(stato: dict, call: dict) -> None:
         tolto += colonna_si_no.tolte(stato) + righe_adatte.tolte(stato) + ordine_chiesto.nel_documento(argomenti, estranei.intera(stato))
         argomenti, per_esteso = nomi_colonne.nel_foglio(argomenti, estranei.intera(stato))   # «prezzo_finan» (26/12/2026)
         tolto += per_esteso
-        if documenti.SINONIMI.get(che, che) == "excel":
-            argomenti, in_fondo = totale_in_fondo.nel_foglio(argomenti, estranei.intera(stato))   # «e in fondo il totale»: il foglio nasceva senza (1/1/2027)
-            tolto += in_fondo
         try:
             tipo, dati, descrizione = await asyncio.to_thread(
-                documenti.crea, documenti.quello_chiesto(argomenti.get("formato", ""), estranei.intera(stato)), "" if nella_cartella.e_una_lettera(argomenti.get("sezioni")) else argomenti.get("titolo", ""), argomenti.get("sezioni"),
-                argomenti.get("fogli"), argomenti.get("tabella"), guai := [], documenti.separatore(estranei.intera(stato)))
+                documenti.crea, argomenti.get("formato", ""), "" if nella_cartella.e_una_lettera(argomenti.get("sezioni")) else argomenti.get("titolo", ""), argomenti.get("sezioni"),
+                argomenti.get("fogli"), argomenti.get("tabella"), guai := [])
             stato["media"].append(await asyncio.to_thread(media.salva_media, username or "anonimo", tipo, dati))
             uno = nella_cartella.uno_di_questi(estranei.intera(stato), nella_cartella.EST.get(tipo, ""))
             rifatto = copie_inutili.rifatto(stato, quale := copie_inutili.quale(stato, tipo, argomenti, uno, estranei.intera(stato)), argomenti, uno, estranei.intera(stato))   # quale: anche con un altro titolo e' quello di prima
             if (era := (da_rifare := stato.setdefault("fogli_da_rifare", {})).pop(quale, None)) in stato["media"] or rifatto and (era := stato.setdefault("creati_media", {}).get(quale)) in stato["media"]:   # rifatto con le formule giuste: quello di prima non serve piu'
                 stato["media"].remove(era)
             stato.setdefault("creati_media", {})[quale] = stato["media"][-1]
-            _col_nome(stato, argomenti.get("titolo"))   # dopo aver tolto quello rifatto: non diventa «Preventivo 2»
             if guai:
                 da_rifare[quale] = stato["media"][-1]
             risposta(f"{descrizione[0].upper()}{descrizione[1:]} creato: il pulsante per scaricarlo compare sotto la "
-                     "tua risposta. Non scrivere link."
-                     + (" Separato dal punto e virgola: Excel in italiano lo apre col doppio clic, gia' in colonne." if tipo == "text/csv" and documenti.separatore(estranei.intera(stato)) == ";" else "") + await _sul_suo_pc(stato, argomenti, tipo, dati, rifatto=rifatto) + tolto + documenti.formule_da_dire(guai))
+                     "tua risposta. Non scrivere link." + await _sul_suo_pc(stato, argomenti, tipo, dati, rifatto=rifatto) + tolto + documenti.formule_da_dire(guai))
             if documenti.SINONIMI.get(che, che) == "excel":
                 chi_costa_meno.segna(stato, argomenti, estranei.intera(stato))
                 foglio_dai_documenti.nato(stato, next((str(n) for n in reversed(list(stato.get("messi_sul_pc") or ())) if str(n).lower().endswith(".xlsx")), ""))
@@ -9921,13 +9827,6 @@ async def _esegui_chiamata(stato: dict, call: dict) -> None:
         file = _trova_allegato(stato, str(argomenti.get("file") or ""))
         risposta(await asyncio.to_thread(allegati.leggi_parte, username, file, parte, str(argomenti.get("cerca") or ""),
                                          _parti_insieme(stato)))
-    elif nome == "lavora_allegati":
-        try:
-            nuovi, com_e_andata = await _lavora_allegati(stato, username, file_allegati.scelti(stato.get("messages") or [], argomenti.get("file")), argomenti)
-        except (file_allegati.Errore, ValueError) as exc:
-            risposta(f"NON FATTO: {exc}")
-        else:
-            risposta(("Fatto. " if nuovi else "NESSUN FILE NUOVO. ") + com_e_andata + (" I file nuovi sono già sotto la tua risposta, da scaricare: non scrivere link. Quelli di prima restano com'erano. Dillo in una o due frasi." if nuovi else ""))
     elif nome == "genera_video":
         prompt_media = (argomenti.get("prompt") or user_message or "").strip()
         try:
@@ -9954,8 +9853,7 @@ async def _esegui_chiamata(stato: dict, call: dict) -> None:
 
 
 _DA_SCARICARE = {"pptx": "Scarica la presentazione", "docx": "Scarica il documento Word", "xlsx": "Scarica il foglio Excel",
-                 "pdf": "Scarica il PDF", "txt": "Scarica il file di testo", "csv": "Scarica il file CSV",
-                 "ics": "Aggiungi al calendario", "vcf": "Aggiungi alla rubrica", "zip": "Scarica i file"}
+                 "pdf": "Scarica il PDF", "txt": "Scarica il file di testo"}
 
 
 _RE_IMMAGINE = re.compile(r"\((/media/[^)\s]+\.(?:jpe?g|png|webp|gif|heic|heif|avif|bmp))\)", re.I)
@@ -9976,45 +9874,6 @@ def _ultima_immagine(stato: dict, cosa: str) -> str:
         if trovate:
             return trovate[-1]
     return ""
-
-
-async def _lavora_allegati(stato: dict, username: str, presi: list[tuple[str, str]], argomenti: dict) -> tuple[list, str]:
-    """I file nuovi (salvati, e col loro nome sul pulsante) e com'e' andata. file_allegati.Errore o ValueError se non riesce."""
-    dentro = []
-    for detto, url in presi[:file_allegati.QUANTI + 1]:
-        if not (trovato := await asyncio.to_thread(media.ottieni_media, url.rsplit("/", 1)[-1], username)):
-            raise ValueError(f"«{detto or 'il file'}» non c'è più: va rimandato qui.")
-        dentro.append((detto if detto and detto != "media" else "Foto" if str(trovato[0]).startswith("image/") else "File", trovato[0], trovato[1]))
-    nuovi, com_e_andata = await argini.in_corsia("documenti", file_allegati.lavora, dentro, argomenti)
-    for col_nome, tipo, dati in nuovi:
-        stato["media"].append(await asyncio.to_thread(media.salva_media, username or "anonimo", tipo, dati))
-        stato.setdefault("nomi_file", {})[stato["media"][-1]] = re.sub(r"\s+(?=\.\w+\Z)", "", re.sub(r"\s+", " ", re.sub(r"[\[\]()`*_~!<>]+", " ", col_nome))).strip()[-90:]
-    return nuovi, com_e_andata
-
-
-async def sui_file_mandati(testo: str, marcatori: list[str], username: str, history: list | None = None) -> dict | None:
-    """«Fanne un PDF», «in PNG», «pesa troppo» insieme al file: fatto subito, senza un'AI (file_allegati.chiesto). None = non e' questo."""
-    if marcatori:
-        presi = [x for g in file_allegati.nella_chat([{"role": "user", "content": " ".join(marcatori)}]) for x in g]
-        if len(presi) != len(marcatori):
-            return None
-    else:   # «adesso togli l'ultima pagina»: il file e' nei due messaggi appena sopra
-        presi = (file_allegati.nella_chat((history or [])[-2:]) or [[]])[-1]
-    argomenti = file_allegati.chiesto(testo, [url for _n, url in presi])
-    # Senza un file nuovo «fanne un PDF» puo' voler dire il testo che Jack ha appena scritto: decide l'AI, che lo legge.
-    if not argomenti or not marcatori and (argomenti["azione"] == "unisci" or argomenti.get("formato") == "pdf"):
-        return None
-    _evento("stato", "Preparo il file…")
-    stato = {"username": username, "media": []}
-    try:
-        nuovi, detto = await _lavora_allegati(stato, username, presi, argomenti)
-    except (file_allegati.Errore, ValueError) as exc:
-        return {"reply": f"Non ci sono riuscito. {str(exc)[:1].upper()}{str(exc)[1:]}", "passi": [], "fonti": []}
-    if not nuovi:
-        return {"reply": detto[:1].upper() + detto[1:], "passi": [], "fonti": []}
-    if argomenti["azione"] == "gira" and not argomenti["verso"]:
-        detto += " Se andava dall'altra parte, dimmi «a sinistra»."
-    return {**_chiudi(stato, "Ecco fatto. " + detto.replace("NON è rispettato, dillo", "non è rispettato")), "passi": ["Preparo il file…"]}
 
 
 async def _modifica_e_salva(stato: dict, dati: bytes, istruzioni: str) -> str:
@@ -10134,7 +9993,7 @@ def _chiudi(stato: dict, testo: str) -> dict:
     for percorso in stato["media"]:
         estensione = percorso.split("?")[0].rsplit(".", 1)[-1].lower()
         if estensione in _DA_SCARICARE:
-            allegati_pronti += f"\n\n[📎 {(stato.get('nomi_file') or {}).get(percorso) or _DA_SCARICARE[estensione]}]({percorso})"
+            allegati_pronti += f"\n\n[📎 {_DA_SCARICARE[estensione]}]({percorso})"
         else:
             allegati_pronti += f"\n\n![media]({percorso})"
     content = opere.RE_BLOCCO.sub("", content).rstrip() if stato.get("in_fondo") else content  # se l'AI ha provato a scriverla da se'
@@ -10241,8 +10100,6 @@ async def _finale(stato: dict, msg: dict) -> dict:
             onesta = await _coi_siti_veri(stato, onesta)
         if mai := await _non_c_e(stato, file_di_code.mai_nati(stato, onesta)):
             onesta = f"{onesta.rstrip()}\n\nAttenzione: «{mai}» non l'ho creato, nella cartella non c'è."
-        if file_di_code.detto_e_non_fatto(stato, onesta):   # due spinte, e ancora «ho aggiunto» senza aver scritto niente
-            onesta = f"Non ho ancora cambiato niente: i file della cartella sono com'erano. Questo è quello che va fatto:\n\n{onesta.lstrip()}"
         if stato.get("pulsanti"):
             onesta = formato.scelta_nuda(onesta, basta_cosi.c_e_un_testo(stato))
         onesta = giorno_giusto.lo_dice(stato, solo_stasera.solo_quelli(stato, giorno_giusto.stasera(lo_fa_jack.le_sue_parole(stato), onesta)))
@@ -10272,7 +10129,6 @@ async def _finale(stato: dict, msg: dict) -> dict:
         if senza_file and (fatto := await asyncio.to_thread(file_promesso.dal_testo, stato.get("chiesto"), content) or await asyncio.to_thread(file_promesso.foglio_vuoto, stato.get("chiesto"))):
             tipo, dati, _, pulita = fatto
             stato["media"].append(await asyncio.to_thread(media.salva_media, stato.get("username") or "anonimo", tipo, dati))
-            _col_nome(stato, file_promesso.nome_di(content, stato.get("chiesto")))
             await _sul_suo_pc(stato, {}, tipo, dati)
             if pulita != content:
                 _evento("reset")

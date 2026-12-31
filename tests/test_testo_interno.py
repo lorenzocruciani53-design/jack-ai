@@ -351,8 +351,6 @@ for prima, dopo in (("Va bene di media rigidità: nello studio citato dal manual
                     ("Secondo il manuale di Jack, il limite è di 14 giorni.", "Il limite è di 14 giorni."),
                     ("La guarnizione si cambia da soli e, come dice il manuale, costa pochi euro.", "La guarnizione si cambia da soli e costa pochi euro."),
                     ("Ecco come fare, un passo alla volta, usando le informazioni che trovi nel manuale (ma senza citarlo).", "Ecco come fare, un passo alla volta."),
-                    ("Per la legge (manuale Jack): 14 giorni dalla consegna.", "Per la legge: 14 giorni dalla consegna."),
-                    ("I tassi (manuale: conto deposito) sono bassi. Secondo il manuale Jack: conviene.", "I tassi sono bassi. Conviene."),
                     ("Meglio di no. Il manuale dice che **la cera** rovina il parquet.", "Meglio di no. **La cera** rovina il parquet."),
                     ("Stendi due mani sottili.\n\nHo verificato i fatti dal manuale di Jack sulle vernici: tempi e dosi sono giusti.", "Stendi due mani sottili.")):
     chk("senza il manuale: " + prima[:40], I.pulita(prima, "che materasso compro?") == dopo, I.pulita(prima, "che materasso compro?"))

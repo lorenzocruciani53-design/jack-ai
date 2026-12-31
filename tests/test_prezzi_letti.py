@@ -270,7 +270,4 @@ for che, enorme in (("righe di tabella", "| Aurora | 40 € |\n" * 20_000), ("pa
     Z.non_chiesti(st(IN_DUE, PESCE), enorme)
     ver(time.process_time() - prima < 6, f"un testo enorme, {che}", time.process_time() - prima)
 
-DEBITO = "ho 8000 euro da parte e un prestito personale al 9% di cui mi restano 7500, lo chiudo?"
-ver(not (f := accusati(DEBITO, "Estinzione anticipata: indennizzo fino all'1%.", "Chiudine una parte, 3.000 o 4.000 €, e tieni il resto.")), "una proposta sui suoi soldi non e' un prezzo", f)
-ver(accusati(DEBITO, "Estinzione anticipata: indennizzo fino all'1%.", "La pratica costa 187 €."), "un costo inventato si vede ancora")
 esci()

@@ -50,66 +50,12 @@ ver(N.nella_risposta(M, "Fatto", "Aggiungi i posti nel foglio") == "", "se non h
 from app import note_tradotte  # noqa: E402
 ver(all(any(f.replace("{}", "")[:40] in v.replace("«posti»", "«»") for v in [N.verita(M, "Fatto", CHI)]) for f in ("Attenzione: nel foglio «{}» non ci sono ancora",)), "la nota per l'utente e' una di quelle tradotte", N.verita(M, "Fatto", CHI))
 for k, righe in (("Giorno", [{"Giorno": "3", "Spesa": "4"}, {"Giorno": "4", "Spesa": "4"}]), ("Barca", [{"Barca": "Zoe", "Metri": "4"}]), ("N.", [{"N.": "3", "Barca": "a"}, {"N.": "3", "Barca": "b"}]), ("N.", [["3", "a"]])):
-    ver(N._chiavi(righe) == [], f"non e' il numero della riga: {k} {righe}")
-ver(N._chiavi([P3, P4]) == ["N."] and N._chiavi([dict(reversed(P3.items())), dict(reversed(P4.items()))]) == ["N."], "questo si', in qualunque ordine l'AI metta i dati")
-
-# ---- il numero e' di un'altra persona: non e' un doppione, e non si butta via senza dirlo (31/12/2026)
-def pettorali():
-    w = openpyxl.Workbook()
-    for r in (("Pettorale", "Nome", "Citta"), (1, "Rita Bassi", "Gaeta"), (2, "Piero Pace", "Formia"), (3, "Ada Conti", "Itri")):
-        w.active.append(r)
-    w.save(li / "corsa.xlsx")
-    return {"file": "Documenti/Porto/corsa.xlsx", "che": "aggiungi"}
-
-
-def nella_corsa():
-    return [[str(c or "") for c in r[:2]] for r in openpyxl.load_workbook(li / "corsa.xlsx").active.iter_rows(min_row=2, values_only=True)]
-
-
-CORSA = "Nel foglio corsa.xlsx in Documenti/Porto aggiungi Ivo Verdolini di Gaeta ed Elena Riva di Itri"
-B_, X = pettorali(), lambda n, chi, dove: {"Nome": chi, "Citta": dove, "Pettorale": n}  # noqa: E731
-_t, volte = H.jack(CORSA, [("pc_foglio", {**B_, "righe": [X("2", "Ivo Verdolini", "Gaeta"), X("3", "Elena Riva", "Itri")]})], [("pc_foglio", {**B_, "righe": [X("4", "Ivo Verdolini", "Gaeta"), X("5", "Elena Riva", "Itri")]})], "Aggiunti Ivo Verdolini ed Elena Riva.")
-detto_ = "\n".join(str(m.get("content")) for m in volte[1] if m.get("role") == "tool")
-ver("«Piero Pace»" in detto_ and "dal 4 in poi" in detto_ and nella_corsa()[3:] == [["4", "Ivo Verdolini"], ["5", "Elena Riva"]] and len(nella_corsa()) == 5, "col numero di un altro si dice di chi e', e il primo libero", (detto_[-600:], nella_corsa()))
-B_ = pettorali()
-_t, volte = H.jack(CORSA, [("pc_foglio", {**B_, "righe": [X("2", "Piero Pace", "Formia"), X("4", "Ivo Verdolini", "Gaeta"), X("5", "Elena Riva", "Itri")]})], "Aggiunti Ivo Verdolini ed Elena Riva.")
-ver([r[1] for r in nella_corsa()] == ["Rita Bassi", "Piero Pace", "Ada Conti", "Ivo Verdolini", "Elena Riva"], "chi c'era davvero non si riaggiunge", nella_corsa())
-for a_, b_, bene in (({"Nome": "Ivo Verdolini"}, {"Nome": "Piero Pace"}, True), ({"Nome": "Pace Piero"}, {"Nome": "Piero Pace"}, False), ({"Nome": "platano"}, {"Nome": "Piero Pace"}, False), ({"Nome": None, "X": 3}, {"Nome": "Piero Pace"}, False), ({"Nome": "Ivo Verdolini"}, {}, False)):
-    ver(bool(N._di_un_altra_persona({"N.": "2", **a_}, "N.", b_)) is bene, f"un'altra persona? {a_} {b_}")
-# ---- le domande del mercatino: «Metri» scritto per primo dall'AI, ed Elena non e' mai entrata perche' «3 c'era gia'» (31/12/2026)
-def mercatino():
-    w = openpyxl.Workbook()
-    for r in (("Nome", "Cosa vende", "Posti", "Cellulare"), ("Rita Bassi", "miele", 3, "333 5550111"), ("Piero Pace", "libri usati", 4, "333 5550112")):
-        w.active.append(r)
-    w.save(li / "bancarelle.xlsx")
-    return {"file": "Documenti/Porto/bancarelle.xlsx", "che": "aggiungi"}
-
-
-for misura in ("Posti", "Metri"):
-    B_ = mercatino()
-    if misura != "Posti":
-        w_ = openpyxl.load_workbook(li / "bancarelle.xlsx"); w_.active["C1"] = misura; w_.save(li / "bancarelle.xlsx")
-    _t, volte = H.jack("Nei Documenti, in Porto, c'è bancarelle.xlsx: aggiungi Lucia Serra, saponi, 2, 333 5550113 ed Elena Riva, bigiotteria, 3, 333 5550115.",
-                       [("pc_foglio", {**B_, "righe": [{misura: "2", "Nome": "Lucia Serra", "Cellulare": "333 5550113", "Cosa vende": "saponi"}, {"Cellulare": "333 5550115", misura: "3", "Nome": "Elena Riva", "Cosa vende": "bigiotteria"}]})], "Aggiunte Lucia Serra ed Elena Riva.")
-    righe_ = [[str(c or "") for c in r] for r in openpyxl.load_workbook(li / "bancarelle.xlsx").active.iter_rows(values_only=True)]
-    ver([r[0] for r in righe_] == ["Nome", "Rita Bassi", "Piero Pace", "Lucia Serra", "Elena Riva"], f"«{misura}» uguale a quello di un altro non vuol dire che la persona c'e' gia'", (righe_, [str(m.get("content"))[-500:] for m in volte[-1] if m.get("role") == "tool"]))
+    ver(N._chiave(righe) == "", f"non e' il numero della riga: {k} {righe}")
+ver(N._chiave([P3, P4]) == "N.", "questo si'")
 nuovo()
 _t, volte = H.jack("Aggiungi al foglio posti.xlsx in Documenti/Porto dieci righe vuote, da 10 a 12", [("pc_foglio", {**F, "righe": [R(10), R(11), R(12)]})], "Fatto.")
 ver([r[0] for r in dentro()[4:]] == ["10", "11", "12"], "se le vuole vuote entrano vuote", dentro())
 nuovo()
 _t, volte = H.jack("Nel foglio posti.xlsx in Documenti/Porto metti il posto 6, Levante, 8 metri, buono", [("pc_foglio", {**F, "righe": [R(6, "Levante", "8", "buono")]})], "Aggiunto.")
 ver(dentro()[-1] == ["6", "Levante", "8", "buono"], "una riga nuova normale entra", dentro())
-# ---- un numero che conta altro (31/12/2026, controllo del codice): la famiglia con 3 figli non entrava, perche' «il 3 c'e' gia'»
-import openpyxl as _x  # noqa: E402
-
-for testa, prima, chiede, nuova in ((("Famiglia", "Numero figli", "Via"), (("Rossi", 2, "Roma 1"), ("Bo", 3, "Pisa 4"), ("Re", 1, "Lucca 8")), "Aggiungi al foglio la famiglia Conti, 3 figli, via Ostia 5", {"Famiglia": "Conti", "Numero figli": "3", "Via": "Ostia 5"}),
-                                    (("Cliente", "Numero civico", "Città"), (("Rossi", 12, "Roma"), ("Bo", 7, "Pisa"), ("Re", 31, "Lucca")), "Aggiungi al foglio il cliente Conti, civico 7, Ostia", {"Cliente": "Conti", "Numero civico": "7", "Città": "Ostia"}),
-                                    (("Squadra", "N. partite vinte", "Città"), (("Aquile", 5, "Roma"), ("Lupi", 7, "Pisa")), "Aggiungi la squadra Orsi, 7 vinte, Ostia", {"Squadra": "Orsi", "N. partite vinte": "7", "Città": "Ostia"})):
-    w = _x.Workbook()
-    for riga in (testa, *prima):
-        w.active.append(riga)
-    w.save(li / "conta.xlsx")
-    H.jack(chiede, [("pc_foglio", {"file": "Documenti/Porto/conta.xlsx", "che": "aggiungi", "righe": [nuova]})], "Fatto.")
-    ultima = [str(c) for c in list(_x.load_workbook(li / "conta.xlsx").active.iter_rows(values_only=True))[-1]]
-    ver(ultima == list(nuova.values()), f"«{testa[1]}» non e' il numero della riga", ultima)
 H.fine()

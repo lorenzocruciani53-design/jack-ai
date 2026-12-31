@@ -197,8 +197,4 @@ ver(N.col_recapito(doppio, a, TUTTO) == "", "due domande della stessa persona, d
 
 ver(FOGLIO["righe"][2]["N"] == 9 and N.senza_incompleti({}, {"righe": 5}, None) == ({"righe": 5}, "") and N.senza_incompleti(VUOTI, {"che": "togli", "righe": [["Ada Conti"]]}, "se manca il telefono non aggiungerli")[1] == "", "la chiamata di prima resta com'era; il resto non si tocca")
 
-# «Non ho aggiunto Rosa Valli: vuoi che lo faccia?»: nominarla per chiedere il permesso di fare quello che ha gia' chiesto non e' averlo fatto (31/12/2026)
-for risposta, manca in (("Ho aggiunto le righe. Rosa Valli non c'era ancora: vuoi che la aggiunga?", True), ("Ho aggiunto le righe. Se vuoi aggiungo anche Rosa Valli.", True), ("Ho aggiunto le righe. Rosa Valli non l'ho messa: il modulo non si legge bene.", False)):
-    ver(("01.pdf" in N.manca(presepi(*CINQUE[1:]), risposta, TUTTO)) is manca, f"{'manca' if manca else 'gia detto'}: {risposta[25:70]}", N.manca(presepi(*CINQUE[1:]), risposta, TUTTO)[:300])
-
 fine()

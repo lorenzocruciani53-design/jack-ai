@@ -11,17 +11,16 @@ from __future__ import annotations
 import json
 import re
 
-from . import alle_italiano, casella_di_chi, conti_detti
+from . import alle_italiano, conti_detti
 from .quale_riga import liscio
 
 _NUMERO = re.compile(r"(?<![\w/:.,+-])(\d{1,3}(?:\.\d{3})+(?:,\d{1,2})?|\d{1,7}(?:[.,]\d{1,2})?)(?![\w/:]|[.,]\d)")
-_NON_UN_VALORE = re.compile(r"(?:\b(?:era|erano|costava|costavano|was|were|alle|ore|dalle|il|dell'|l'|al|dal|del|giorno|rig[ah]e?|row|colonna|column|numero|n\.?|nr\.?|interno|stanza|camera|tavolo|campo|codice|fattura|ordine|anno|dopo|entro|the|on|at|um|am)|[-/+×*])\s{0,2}$")
+_NON_UN_VALORE = re.compile(r"(?:\b(?:era|erano|costava|costavano|was|were|alle|ore|dalle|il|dell'|l'|al|dal|del|giorno|rig[ah]e?|row|colonna|column|numero|n\.?|nr\.?|interno|stanza|camera|tavolo|campo|codice|fattura|ordine|anno|dopo|entro|the|on|at|um|am)|[-/])\s{0,2}$")
 _DOPO_NON = re.compile(r"\s{0,2}(?:(?:gennaio|febbraio|marzo|aprile|maggio|giugno|luglio|agosto|settembre|ottobre|novembre|dicembre|january|february|march|april|may|june|july|august|september|october|november|december|"
-                       r"ore|or[ae]|minut[oi]|giorn[oi]|mes[ei]|ann[oi]|volt[ae]|person[ae]|righe|voci|client[ei]|hours?|days?|months?|years?|times)\b|°|[+x×*]\s{0,2}\d)")
+                       r"ore|or[ae]|minut[oi]|giorn[oi]|mes[ei]|ann[oi]|volt[ae]|person[ae]|righe|voci|client[ei]|hours?|days?|months?|years?|times)\b|°)")
 # «alza la piega di 2 euro», «+10%», «il doppio»: il numero non e' quello che deve finire nella casella
 _RELATIVO = re.compile(r"\b(?:di|del|dell'|by|um)\s{1,2}(?:altri\s|altre\s)?\d[\d.,]{0,8}\s?(?:€|euro|%|per cento)|\d\s?(?:%|per ?cento\b)|\bin (?:piu|meno)\b|\b(?:doppio|meta|triplo|raddoppi\w*|dimezz\w*|double|half|percent|more|less)\b|\bsomm\w+|\baggiung\w+ \d|\btogli\w* \d")
 _DA_A = re.compile(r"\b(?:da|from|von|de)\s{1,2}\d[\d.,]{0,8}(?:\s?(?:€|euro))?\s{1,2}(?=(?:a|to|auf|zu|à)\s{1,2}\d)")
-_E_MEZZO = re.compile(r"(?<![\w.,/:])(\d{1,6})(\s{1,2}[^\W\d_]{1,12})?\s{1,2}e\s{1,2}(mezz[oa]|un quarto|tre quarti)(?!\w)")
 _FOGLIO = re.compile(r"(?m)^\[Foglio: ([^\]\n]{0,100})\]$")
 _VUOTA = ("", "(vuota)", "-", "–")
 MASSIME = 12
@@ -56,35 +55,6 @@ def fogli(testo) -> list[tuple[str, list[str], list[list[str]]]]:
     return fuori
 
 
-# «Mohamed Conti», «Conti Ivo», «Ivo De Conti», «ditta Conti»: c'e' un'altra parola attaccata al cognome, e la riga di Ada Conti non e' la sua (31/12/2026, controllo del codice)
-_PRIMA_DEL_COGNOME = re.compile(r"([^\W\d_][\w'’]{0,20})\s{1,3}(?:(?:[Dd][eio]|[Dd]el|[Dd]ella|[Ll][ao]|[Vv]an|[Ee]l|[Bb]en)\s{1,3})?$")
-_DOPO_IL_COGNOME = re.compile(r"\s{1,3}([A-ZÀ-Ý][^\W\d_]{1,20})(?!\w)")
-_TITOLI = frozenset("sig sigra sigr signor signora signorina sigg dott dottor dottoressa dr ing avv geom arch prof professor professoressa maestro maestra don suor zio zia nonno nonna mr mrs ms herr frau monsieur madame señor señora".split())
-_NOMI_DI_DITTE = frozenset("ditta ditte fratelli fratello sorelle studio impresa azienda bar famiglia eredi officina negozio salone farmacia figli figlio figlia moglie marito societa".split())
-_NON_UN_NOME = re.compile(r"(?:il|lo|la|l|i|gli|le|un|una|uno|per|a|ad|al|alla|e|ed|o|poi|anche|invece|da|di|del|della|oggi|ora|adesso|allora|ciao|jack|quindi|infine|inoltre|se|che|con|su|riga|quota|cliente|socio|signori|for|to|and|the)", re.IGNORECASE)
-_NUOVO = re.compile(r"(?:aggiung\w*|inserisc\w*|inserir\w*|nuov[oa]|add)\s{1,3}(?:(?:anche|il|la|un|una|cliente|soci[oa]|signor\w?)\s{1,3}){0,2}$", re.IGNORECASE)
-
-
-def _un_altro(chiesto: str, m: re.Match, nome: str) -> bool:
-    """In quel punto della frase il cognome e' di un'altra persona, o di una ditta."""
-    suo, davanti = set(re.findall(r"\w+", liscio(nome))), chiesto[max(0, m.start() - 48):m.start()]
-    if (dopo := _DOPO_IL_COGNOME.match(chiesto, m.end())) and liscio(dopo[1]) not in suo:
-        return True
-    if _NUOVO.search(davanti):
-        return True
-    if not (p := _PRIMA_DEL_COGNOME.search(davanti)) or (prima := liscio(p[1])) in suo or prima in _TITOLI:
-        return False
-    if prima in _NOMI_DI_DITTE or prima in casella_di_chi._DI_PERSONA and (p[1][:1].isupper() or m[0][:1].islower()):
-        return True
-    if not p[1][:1].isupper() or _NON_UN_NOME.fullmatch(prima):
-        return False
-    from . import tappe   # solo qui
-    in_cima = not (x := davanti[:p.start()].rstrip()) or x[-1] in ".!?:;\n"   # «Aggiorna Conti»: comincia la frase, ed e' un ordine
-    return not in_cima or not (tappe._COMANDO.fullmatch(prima) or re.search(r"(?:mi|lo|la|gli|le|ci)$", prima) or prima.endswith(("a", "i")) and prima not in casella_di_chi._DI_PERSONA and re.match(r"(?:metti|segna|cambia|porta|aggiorna|correggi|sposta|scrivi|modifica|togli)", prima))
-
-
-
-
 def _chiave(riga: list[str]) -> int:
     """La casella che dice di chi e' la riga: la prima con delle parole."""
     return next((i for i, c in enumerate(riga) if c not in _VUOTA and re.search(r"[^\W\d_]{2}", c)), -1)
@@ -101,9 +71,7 @@ def _nominate(chiesto: str, testo: str, righe: list[list[str]]) -> dict[str, tup
             for p in set(nome.split()):
                 pezzi.setdefault(p, set()).add((n, k))
     fuori = {nome: dove[0] for nome, dove in volte.items() if len(dove) == 1 and len(nome) >= 3 and re.search(rf"(?<!\w){re.escape(nome)}(?!\w)", testo)}
-    detti = [(liscio(m[0]), m) for m in re.finditer(r"(?<!\w)[A-ZÀ-Ý][^\W\d_]{2,30}(?!\w)", chiesto)]
-    altri = {p for p, m in detti if any(_un_altro(chiesto, m, righe[r][k]) for r, k in pezzi.get(p) or ())}
-    for p in {p for p, _m in detti} - altri:   # «Rossi 50 e Bianchi 30»
+    for p in {liscio(m[0]) for m in re.finditer(r"(?<!\w)[A-ZÀ-Ý][^\W\d_]{2,30}(?!\w)", chiesto)}:   # «Rossi 50 e Bianchi 30»
         if len(pezzi.get(p) or ()) == 1 and p not in fuori:
             fuori[p] = next(iter(pezzi[p]))
     return fuori
@@ -113,7 +81,6 @@ def coppie(chiesto, righe: list[list[str]]) -> list[tuple[int, int, float]]:
     """[(riga, la casella col nome, il numero detto)]. [] = non si capisce di sicuro."""
     chiesto = str(chiesto or "")[:4000]
     testo = re.sub(r"[ \t]+", " ", liscio(conti_detti.cifre(chiesto)).replace("’", "'"))
-    testo = _E_MEZZO.sub(lambda m: f"{m[1]},{'25' if m[3].startswith('un') else '75' if m[3].startswith('tre') else '5'}{m[2] or ''}", testo)   # «5 metri e mezzo»: 5,5
     if not re.search(r"\d", testo) or not righe:
         return []
     nomi, fuori = _nominate(chiesto, testo, righe), {}

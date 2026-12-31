@@ -43,10 +43,9 @@ def compila(righe, **altro):
 # ---- 1. come nella prova con l'AI vera: numeri inventati alla prima mossa
 prepara()
 r, v = jack(CHIESTO, compila(INVENTATI, solo_vuote=True), compila([{"Codice": c, "Arrivati": q} for c, q in GIUSTI.items()]), "Ho riempito la colonna Arrivati. Non tornano: Bicchieri da acqua, 54 su 60; Scope, 0 su 12; Candele, 52 su 50.")
-esito = next((x for m in v[1] if m["role"] == "tool" and not (x := str(m["content"])).startswith("PC1: ")), "")   # prima c'e' la cartella che ha guardato l'app
-ver(esito.startswith("NON SCRITTO:") and ("«45»" in esito and "non li hai letti da nessuna parte" in esito or "hai messo 45, e fa 48" in esito), "i numeri inventati non entrano nel foglio", esito[:300])
-tutto = " ".join(str(m["content"]) for m in v[1])
-ver("LI HO GIA' APERTI IO" in tutto and all(b in tutto for b in BOLLE) and "Tazzine da caffè" in tutto, "e le tre bolle sono gia' aperte li' sotto", esito[:1500])
+esito = [str(m["content"]) for m in v[1] if m["role"] == "tool"][0]
+ver(esito.startswith("NON SCRITTO:") and "«45»" in esito and "non li hai letti da nessuna parte" in esito, "i numeri inventati non entrano nel foglio", esito[:300])
+ver("LI HO GIA' APERTI IO" in esito and all(b in esito for b in BOLLE) and "Tazzine da caffè" in esito, "e le tre bolle sono gia' aperte li' sotto", esito[:1500])
 ver(arrivati() == GIUSTI, "il foglio ha i pezzi arrivati davvero", arrivati())
 ver(len(v) <= 4 and "Candele" in r["reply"], "in tre domande", (len(v), r["reply"][:200]))
 # ---- 2. l'AI non fa altro: i conti li ha gia' fatti l'app, e il foglio lo riempie lei
@@ -64,7 +63,7 @@ for m, (euro, chi) in {"gennaio": ("81,40", "luce"), "febbraio": ("64,15", "gas"
     (DOC / "Bollette" / f"bolletta {m}.txt").write_text(f"Fornitura {chi}\nTotale da pagare: {euro} euro\n", "utf-8")
 r, v = jack("nei Documenti c'è la cartella Bollette: fammi una tabella excel con il totale di ognuna",
             [("crea_file", {"formato": "excel", "titolo": "bollette", "fogli": [{"nome": "Bollette", "righe": [["Bolletta", "Totale"], ["gennaio", 120.5], ["febbraio", 98.3], ["marzo", 45.75]]}]})], "Ecco i totali.")
-esito = next((x for m in v[1] if m["role"] == "tool" and not (x := str(m["content"])).startswith("PC1: ")), "")
+esito = [str(m["content"]) for m in v[1] if m["role"] == "tool"][0]
 ver(esito.startswith("NON SCRITTO:") and "81,40" in esito and "39,90" in esito, "un foglio nuovo coi totali inventati: prima si leggono le bollette", esito[:700])
 
 # ---- 5. quando non si ferma niente

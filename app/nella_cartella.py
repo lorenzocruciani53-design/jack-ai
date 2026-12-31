@@ -14,8 +14,7 @@ from . import documenti, lavoro_pc, permessi_code, presentazioni, pronti_file, t
 from .quale_riga import liscio
 
 MASSIMO = 8 * 1024 ** 2   # il filo col computer non porta di piu'
-EST = {documenti.TIPI["word"][0]: ".docx", documenti.TIPI["excel"][0]: ".xlsx", documenti.TIPI["pdf"][0]: ".pdf", presentazioni.TIPO: ".pptx",
-       **{documenti.TIPI[k][0]: e for k, e in (("csv", ".csv"), ("calendario", ".ics"), ("contatti", ".vcf"))}}
+EST = {documenti.TIPI["word"][0]: ".docx", documenti.TIPI["excel"][0]: ".xlsx", documenti.TIPI["pdf"][0]: ".pdf", presentazioni.TIPO: ".pptx"}
 _I = re.IGNORECASE
 
 # Chi vuole un documento fatto e finito: gli strumenti per crearlo ci sono subito, senza doverli chiedere. Non «apri Word e scrivi…», ne' «esporta l'elenco in Excel»: quello si fa nel programma.
@@ -97,119 +96,21 @@ def resta_qui(chiesto) -> bool:
 
 
 _PRIMA_DI_LEI = re.compile(r"\b(?:nei|nelle|nella|nel|in|on|im|en|dans|nos|no|sul|dentro)\s{1,9}(?:(?:miei|mie|mia|mio|my|the|meinen?|mes|mis|meus|i|le)\s{1,9}){0,2}(?P<dove>" + "|".join(come for _n, come in lavoro_pc._CARTELLE)
-                           + r")\s{0,9},?\s{0,9}(?:(?:c['’][eè]['’]?|(?:ci\s{1,3})?ho|avrei|tengo|trovi)\s{1,3}(?:la|una)\s{1,3}|(?:e\s{1,9})?(?:(?:nella|dentro (?:alla|la|una)|in (?:una|the|a|der)|in|into|alla|sotto la|en la|dans le|im|na)\s{1,9})?)$", _I)
-_DOPO_DI_LEI = re.compile(r"\s{0,3}[»\"”]?(?:\s{0,3},)?\s{0,3}(?:(?:che|la quale) (?:sta|si trova|è|e'|ho|tengo|c['’][eè])\s{1,3})?(?:dei|nei|delle|nelle|della|nella|del|nel|sul|in|on|of|im|auf dem|de|dos|des|dans|en)\s{1,3}(?:(?:miei|mie|mia|mio|my|the|los|las|le|les|mes|mis)\s{1,3}){0,2}(?P<dove>"
+                           + r")\s{0,9},?\s{0,9}(?:e\s{1,9})?(?:(?:nella|dentro (?:alla|la|una)|in (?:una|the|a|der)|in|into|alla|sotto la|en la|dans le|im|na)\s{1,9})?$", _I)
+_DOPO_DI_LEI = re.compile(r"\s{0,3}[»\"”]?(?:\s{0,3},)?\s{0,3}(?:(?:che|la quale) (?:sta|si trova|è|e')\s{1,3})?(?:dei|nei|delle|nelle|della|nella|del|nel|sul|in|on|of|im|auf dem|de|dos|des|dans|en)\s{1,3}(?:(?:miei|mie|mia|mio|my|the|los|las|le|les|mes|mis)\s{1,3}){0,2}(?P<dove>"
                           + "|".join(come for _n, come in lavoro_pc._CARTELLE) + r")\b", _I)
 
 
-# «Nei Documenti, cartella Analisi miele, ci sono…», «le fatture sono nella cartella Buste paga: …»: il nome non finisce dove finiscono le maiuscole (31/12/2026: cercava «Analisi»).
-_ANCORA_NOME = re.compile(r"((?:\s{1,3}[a-zà-ÿ][\w'’-]{1,20}){1,3}?)(?=\s{0,3}(?:[,.;:!?)\n]|$)|\s{1,3}(?:che|con|del?|dell\w*|dei|degli|nei|nel|nella|sul|sulla|in|e|ed|ci|c['’]|è|sono|ho|ha|sta|dove|per)\b)")
-_NON_DEL_NOME = frozenset("che con di del dei della delle degli dello nei nel nella nelle negli sul sulla sui sulle in per e ed o ci è sono ho ha hai a al alla ai alle da dal dalla dove cui tra fra come se mi me ti te lo la li le i gli il un una uno ne non sta stanno "
-                          "quando poi ma però adesso ora prima dopo lì là qui qua sopra sotto dentro fuori tutto tutti tutte tutta voglio vorrei devo puoi per favore grazie subito".split())
-
-
-_UNA_PAROLA = re.compile(r"\s{1,3}([a-zà-ÿ0-9][\w'’-]{0,20})")
-_CHIEDE_QUANTO = re.compile(r"(?:quant[oaie]|qual[ei]?|chi|cosa|quand|perch[eé]|dimm\w*|dammi|facc\w+|famm\w+|fai|somm\w+|cont\w{1,3}|guard\w*|legg\w*|trov\w*|mett\w*|apr\w*|manc\w*|serv\w*|c['’].{0,6})", _I)
-
-
-def _per_esteso(chiesto: str, m: re.Match) -> str:
-    """Le parole minuscole che fanno ancora parte del nome. "" = nessuna, o e' un ordine: «nella cartella Foto rinomina tutto»."""
-    from . import tappe   # solo qui
-    altre = _ANCORA_NOME.match(chiesto, m.end())
-    parole = altre[1].split() if altre else []
-    if not parole or any(p.lower() in _NON_DEL_NOME for p in parole) or any(tappe._COMANDO.fullmatch(p) for p in parole):   # senza virgole, come si parla: «nella cartella fatture 2026 dimmi quanto ho speso»
-        fine, contate = m.end(), 0
-        while contate < 4 and (p := _UNA_PAROLA.match(chiesto, fine)):
-            if p[1].lower() in _NON_DEL_NOME or _CHIEDE_QUANTO.fullmatch(p[1]) or tappe._COMANDO.fullmatch(p[1]):
-                return chiesto[m.end():fine]
-            fine, contate = p.end(), contate + 1
-        return ""
-    return "" if not parole or any(p.lower() in _NON_DEL_NOME for p in parole) or any(tappe._COMANDO.fullmatch(p) for p in parole) else altre[1]
-
-
-# «nella cartella Ricevute di casa, nei Documenti», «nella cartella Bollette, dentro la cartella Casa dei Documenti», «nella cartella Casa dei Documenti c'è la cartella Bollette»
-_FINO_A_DOVE = re.compile(r"((?:\s{1,3}[\w'’-]{1,20}){1,4}?)(?=" + _DOPO_DI_LEI.pattern.replace("(?P<dove>", "(?:") + ")", _I)
-_DENTRO_A = re.compile(r"\s{0,3},?\s{0,3}(?:(?i:che (?:sta|è|si trova))\s{1,3})?(?i:dentro(?:\s(?:alla|a|la))?|della cartella|nella cartella)\s{1,3}(?:(?i:cartella)\s{1,3})?([A-ZÀ-Þ0-9][\w'’-]{1,30}(?:\s[A-ZÀ-Þ0-9][\w'’-]{1,30}){0,2})")
-_C_E_LA = re.compile(r"\s{0,3},?\s{0,3}(?i:c['’](?:è|e['’])|ho|trovi)\s{1,3}(?i:la|una)\s{1,3}(?i:cartella)\s{1,3}([A-ZÀ-Þ0-9][\w'’-]{1,30}(?:\s[A-ZÀ-Þ0-9][\w'’-]{1,30}){0,2})")
-_NON_NEL_MEZZO = frozenset("che nel nella nelle nei nello dal dalla dai dalle sul sulla ci ho ha hai è e' c'è c'e' sono sta stanno mi ti si se il lo la i gli le un una uno tutto tutti tutte poi con per da non".split())
-
-
-def _fino_a_dove(chiesto: str, fine: int) -> str:
-    """« di casa» in «Ricevute di casa, nei Documenti». "" = non e' un nome che va avanti."""
-    from . import tappe   # solo qui
-    m = _FINO_A_DOVE.match(chiesto, fine)
-    parole = m[1].split() if m else []
-    return "" if not parole or any(p.lower() in _NON_NEL_MEZZO or tappe._COMANDO.fullmatch(p) for p in parole) or len(parole) == 1 and parole[0].lower() in _NON_DEL_NOME or parole[-1].lower() in _NON_DEL_NOME else m[1]
-
-
-def _cartella_sua(chiesto: str, m: re.Match | None = None) -> str:
+def _cartella_sua(chiesto: str) -> str:
     """«Nella cartella Casa dei Documenti» → «Documenti/Casa». Conta solo dove dice «cartella»: «una ricerca sulla musica barocca» finiva nella Musica, «il cliente vuole la scrivania» sul
     Desktop (25/12/2026). "" = non ne ha nominata una."""
-    m = m or pronti_file._CARTELLA_DETTA.search(chiesto) or pronti_file._CARTELLA_PRIMA.search(chiesto)
+    m = pronti_file._CARTELLA_DETTA.search(chiesto) or pronti_file._CARTELLA_PRIMA.search(chiesto)
     chi = next((g for g in m.groups() if g), "").strip() if m else ""
-    fine = m.end() if m else 0
-    if chi and m.re in (pronti_file._CARTELLA_DETTA, pronti_file._CARTELLA_MINUSCOLA) and re.match(r"(?i)(?:sotto)?cartella|carpeta|dossier|pasta", m[0]) and chiesto[fine - 1] not in "»\"”" and (altre := _per_esteso(chiesto, m)):
-        chi, fine = f"{chi} {' '.join(altre.split())}", fine + len(altre)
     che = lambda parola: next((n for n, come in lavoro_pc._CARTELLE if re.fullmatch(come, parola, _I)), "")  # noqa: E731
-    if chi and (via := re.match(r"(?:[/\\][\w'’-]{1,40}){1,4}", chiesto[fine:])):   # «nella cartella Download/Fatture»
-        primo, *resto = re.split(r"[/\\]", chi + via[0])
-        sopra = None if che(primo) else _DOPO_DI_LEI.match(chiesto[fine + via.end():]) or _PRIMA_DI_LEI.search(chiesto[max(0, m.start() - 80):m.start()])   # «nella cartella Casa/Bollette dei Documenti»
-        return "/".join(x for x in [che(sopra["dove"]) if sopra else "", che(primo) or primo, *resto] if x)
     if not chi or che(chi):
         return che(chi) if chi else ""
-    if dentro := _DENTRO_A.match(chiesto, fine):
-        sopra = _DOPO_DI_LEI.match(chiesto[dentro.end():])
-        return "/".join(x for x in (che(sopra["dove"]) if sopra else "", che(dentro[1]) or dentro[1], chi) if x)
-    if not _DOPO_DI_LEI.match(chiesto[fine:]) and m.re is not pronti_file._CARTELLA_PRIMA and (altre := _fino_a_dove(chiesto, fine)):
-        chi, fine = f"{chi} {' '.join(altre.split())}", fine + len(altre)
-    vicino = _DOPO_DI_LEI.match(chiesto[fine:]) or _PRIMA_DI_LEI.search(chiesto[max(0, m.start() - 80):m.start()])
+    vicino = _DOPO_DI_LEI.match(chiesto[m.end():]) or _PRIMA_DI_LEI.search(chiesto[max(0, m.start() - 80):m.start()])
     return "/".join(x for x in (che(vicino["dove"]) if vicino else "", chi) if x)
-
-
-# «Crea la cartella Voli sul desktop», «comprimi la cartella Foto vacanze»: non c'e' da guardarci dentro.
-_NUOVA_O_INTERA = re.compile(r"\b(?:(?:crea\w*|fa(?:mmi|i|re)|metti\w*|sposta\w*|estrai\w*|salva\w*|apri\w*|in)\s{1,3}(?:una|un['’]altra|la)|(?<!nella )(?<!della )(?<!dalla )(?<!ho una )(?<!ho la )nuova|(?:comprim|zip|elimin|cancell|cestin|butt|spost|copi|duplic|rinomin|apri|mostr|condivid)\w*(?:\s{1,3}\w{1,12}){0,2}\s{1,3}la)\s{1,3}(?:sotto)?$", _I)
-
-
-# «Salvala nella cartella Assistenza», «mettili in una cartella Vecchie»: li' ci va il lavoro finito, e puo' darsi che non ci sia ancora.
-_CI_VA_MESSO = re.compile(r"\b(?:salva|mett[aei]|spost|copi[aoe]|archivi[ao]|scaric|esport|save|put|move|copy|store|speicher|enregistr|mets|mettez|met[ae])\w*(?:\s{1,3}(?!(?:e|poi|che|dove|and|then|that|und|et|y)\b)[\w'’«»\".-]{1,30}){0,6}\s{1,3}(?:nell[ae]|dentro (?:all[ae]|l[ae])|sull[ae]|all[ae]|in|to|into|dans|en|im|na)\s{1,3}(?:the\s|la\s|una\s)?\s{0,3}$", _I)
-
-
-# «Creami un foglio nella cartella Turni», «tienilo nella cartella…», «le ricevute vanno nella cartella Spese», «lo voglio nella cartella Contratti», «salvami il totale nella cartella Conti»: li' ci va il lavoro finito.
-_CI_VA_ANCHE = re.compile(r"\b(?:tien\w{0,4}(?:l[oaie])|tieniteli|lasci\w{0,4}l[oaie]|v(?:a|anno|ada|adano)\b(?:\s\w{1,10}){0,2}|finir\w*|finisc\w*|l[oaie] (?:voglio|vorrei|metti|salvi)|(?:crea|cream|fa|famm|prepara|preparam|scriv|scrivim|gener|compil)(?:i|a|imi)\s{1,3}(?:un[ao']?|il|lo|la|due|tre)\b[^.;:!?\n]{0,60}?"
-                          r"|(?:salva|mett|sposta|copia|archivi|scaric)\w*\s[^.;:!?\n]{1,60}?)\s{0,3}(?:nella|dentro (?:alla|la)|in|into|in the)\s{1,3}$", _I)
-# «le ricevute della cartella Casa», «i verbali che stanno nella cartella Condominio»: e' da dove si prendono, anche dopo «metti»
-_DA_LI = re.compile(r"\b(?:della|dalla|from|che (?:sono|sta(?:nno)?|trovi|ho|c['’][eè]|ci sono|tengo)(?:\s(?:gi[aà]|sempre|messo|salvato|tutt[ie])){0,2}|(?:file|testi|foto|documenti|fatture|ricevute|lettere|contratti|bollette|scansioni|verbali|appunti)\s{1,3}(?:nella|dentro (?:alla|la)|in))\s{0,3}(?:(?:nella|in|dentro|dentro la)\s{1,3})?$", _I)
-# «Ignora la cartella Vecchie», «senza guardare nella cartella Vecchie», «la cartella Vecchie lasciala stare»: e' proprio quella da non aprire (1/1/2027, controllo del codice)
-_NON_QUELLA = re.compile(r"\b(?:ignor\w*|salt(?:a|ate|iamo|ando)|trascur\w*|evit\w*|tralasci\w*|lasci\w{0,4}\s{1,3}(?:stare|perdere)|a parte|tolta|tolto|senza\s{1,3}(?:guard\w*|apr\w*|tocc\w*|cont\w*|legg\w*|consider\w*)|fuorch[eé]|all['’]infuori d\w{1,4}|skip|ignore|except|apart from|leave out)\b(?:\s{1,3}(?:in|la|nella|quello|che|c['’]è|dentro|alla|sta|il|contenuto|della|the|folder)){0,5}\s{0,3}$", _I)
-_LASCIALA = re.compile(r"^[^.;:!?\n]{0,40}?\b(?:(?:lasci|ignor|salt|tralasci|trascur|evit)\w{0,3}la\b|non\s{1,3}(?:la\s{1,3}(?:guard|tocc|apr|cont|consider|legg)\w*|(?:guard|tocc|apr|cont|consider|legg)\w{1,5}la\b|serve\b|c['’]entra|va (?:guardat|contat|apert)a))", _I)
-# «Il risultato deve stare nella cartella Conti»: li' ci va, non c'e' ancora
-_DEVE_STARE = re.compile(r"\b(?:dev[eo]\w*|dovr\w+|va(?:nno)?|vorrei|voglio)\s{1,3}(?:che\s{1,3})?(?:(?:poi|anche)\s{1,3})?(?:stare|stia|andare|vada|finire|finisca|essere (?:mess|salvat)\w|mess[oaie]|salvat[oaie]|trovarl\w|avere)\b(?:\s{1,3}[\w'’]{1,12}){0,3}?\s{0,3}(?:nella|dentro (?:alla|la)|in)?\s{0,3}$", _I)
-_APRI_E_POI = re.compile(r"^[^.!?\n]{0,80}?\b(?:e|poi|,)\s{1,3}(?:dimmi|fammi|fai|somma\w*|conta\w*|guarda\w*|legg\w+|calcola\w*|controlla\w*|trova\w*|rinomin\w*|tell|sum|count|find)\b", _I)
-
-
-def _non_e_da_guardare(c: str, m: re.Match) -> bool:
-    """Quella cartella e' da fare, ci va messo il lavoro finito, o l'ha nominata per dire «non quella»."""
-    prima = re.split(r"[.;:!?\n]", c[max(0, m.start() - 120):m.start()])[-1]
-    if re.search(r"\b(?:non|no|tranne|escluse?|eccetto|not)\b(?:\s[\w'’]{1,12}){0,4}\s{0,3}$", prima[-60:], _I) and not re.search(r"\bnon (?:mi )?(?:ricord|so|trov|riesc|capisc)", prima, _I):
-        return True
-    if _NON_QUELLA.search(prima) or _LASCIALA.search(c[m.end():m.end() + 80]) or _DEVE_STARE.search(prima):
-        return True
-    if _DA_LI.search(prima):
-        return False
-    if _NUOVA_O_INTERA.search(c[max(0, m.start() - 50):m.start()]):
-        return not (re.search(r"\bapri\w*\s{1,3}la\s{1,3}$", prima, _I) and _APRI_E_POI.search(c[m.end():m.end() + 200]))
-    return bool(_CI_VA_MESSO.search(prima) or _CI_VA_ANCHE.search(prima))
-
-
-def da_guardare(chiesto) -> str:
-    """«Nella cartella Rimborsi, nei Documenti, ci sono i foglietti…»: «Documenti/Rimborsi», che si guarda per prima cosa. Solo se dice anche dove sta. "" = non c'e', la deve fare Jack, o ci va messo il lavoro finito."""
-    c = chiesto[:3000] if isinstance(chiesto, str) else ""
-    trovate = list(pronti_file._CARTELLA_DETTA.finditer(c))[:6]
-    for m in sorted([*trovate, *(x for x in list(pronti_file._CARTELLA_MINUSCOLA.finditer(c))[:6] if not any(x.start() < y.end() and y.start() < x.end() for y in trovate))], key=lambda x: x.start()):   # «nella cartella ricevute dei documenti»
-        if not _non_e_da_guardare(c, m) and "/" in (dove := _cartella_sua(c, m)):
-            sotto = _C_E_LA.match(c, m.end() + (v.end() if (v := _DOPO_DI_LEI.match(c[m.end():])) else 0))
-            return f"{dove}/{sotto[1]}" if sotto else dove
-    return ""
 
 
 def serve(stato: dict, chiesto) -> bool:
@@ -330,34 +231,15 @@ def uno_di_questi(chiesto, est: str) -> bool:
     return not (len(pezzi) > 1 and _UN_ALTRO.match(pezzi[0].strip()[:200])) and not _UN_ALTRO.search(pezzi[-1][-200:] + " # " + re.split(r"[.!?;\n]", chiesto[volte[0].end():volte[0].end() + 90])[0])
 
 
-def nel_titolo(titolo) -> tuple[str, str]:
-    """(la cartella, il titolo): un'AI ha intitolato il foglio «Desktop/Rimborsi_Dicembre_2026.xlsx», e il file si chiamava «Desktop Rimborsi_Dicembre_2026.xlsx» (31/12/2026). «Entrate/Uscite» resta un titolo."""
-    t = str(titolo or "").strip()
-    m = re.match(r"(?:[A-Za-z]:[\\/]|~[\\/]|[\\/])?(?:[^\\/\n]{1,60}[\\/]){0,6}?(?=(?P<casa>" + "|".join(come for _n, come in lavoro_pc._CARTELLE) + r")[\\/])", t, _I)
-    pezzi = [x.strip() for x in re.split(r"[\\/]+", t[m.end():]) if x.strip()] if m else []
-    if not m or not (m.end() or len(pezzi) > 2 or re.search(r"\.\w{3,4}$", t)):   # «Musica/Balli» e «Download/Upload a confronto» sono titoli: un posto ha il percorso intero, o il tipo del file in fondo
-        return "", t
-    pezzi[0] = next(n for n, come in lavoro_pc._CARTELLE if re.fullmatch(come, m["casa"], _I))
-    return "/".join(pezzi[:-1]), pezzi[-1] if len(pezzi) > 1 else ""
-
-
 def nome(chiesto: str, titolo, est: str, usati=()) -> str:
     """Come si chiama il file: il nome che ha detto l'utente (per il primo, se ne ha chiesti due), se no il titolo che gli ha dato l'AI."""
     detto, titolo = lavoro_pc.salva_come(chiesto), next(iter(titolo), "") if isinstance(titolo, (list, tuple)) else titolo
-    titolo = nel_titolo(titolo)[1]
     if detto and str(titolo or "").strip() and piu_d_uno(chiesto) and nome(f"salvala come «{detto}»", "", est).lower() in usati:
         detto = ""
     come = detto or str(titolo or "")
     come = re.sub(r"\s+", " ", re.sub(r"[\\/:*?\"<>|\x00-\x1f]+", " ", come)).strip(" .")
-    come = re.sub(r"(?i)\.(?:docx?|xlsx?|pptx?|pdf|txt|csv|ics|vcf)$", "", come).strip(" .")[:90].strip()
-    return (come or {".xlsx": "Foglio", ".pptx": "Presentazione", ".csv": "Tabella", ".ics": "Eventi", ".vcf": "Contatti", ".txt": "Testo"}.get(est, "Documento")) + est
-
-
-def da_scaricare(chiesto, titolo, estensione: str) -> str:
-    """Il nome con cui un file si scarica dalla chat: «Contratto di affitto.docx». Prima si chiamavano tutti «Scarica il documento Word» (31/12/2026). "" = non ne ha uno suo."""
-    n = nome(chiesto if isinstance(chiesto, str) else "", titolo, "." + estensione)
-    n = re.sub(r"\s+", " ", re.sub(r"[\[\]()`*_~!<>]+", " ", n[:-len(estensione) - 1])).strip(" .-")
-    return f"{n[:70].strip()}.{estensione}" if re.search(r"\w{2}", n) and n not in ("Documento", "Foglio", "Presentazione", "Testo") else ""
+    come = re.sub(r"(?i)\.(?:docx?|xlsx?|pptx?|pdf|txt)$", "", come).strip(" .")[:90].strip()
+    return (come or {".xlsx": "Foglio", ".pptx": "Presentazione"}.get(est, "Documento")) + est
 
 
 def _solo_un_segno(file: str, detto: str) -> bool:

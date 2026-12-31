@@ -29,7 +29,6 @@ _UN_LIMITE = re.compile(r"\b(?:(?:sotto|sopra|oltre|entro|massimo|max|minimo|fin
 _FAMMI = r"\b(?:f(?:ammi|armi|accio|acciamo|are|ai)|scriv\w+|prepar\w+|crea\w*|invent\w+|gener\w+|propon\w+|calcol\w+|compil\w+|organizz\w+|pianific\w+|ipotizz\w+|make|write|create|draft|build|plan)\b[^.?!\n]{0,40}"
 _LI_FA_JACK = re.compile(rf"\bpreventiv\w+|{_FAMMI}\b(?:budget|listino|tariffari\w*|price list)\b|\bpiano (?:di (?!sotto|sopra|mezzo)|per\b)|\bstima\w*|\bipotizz\w+|\bquanto (?:chiedo|chiedere|devo chiedere|posso chiedere|faccio pagare)\b|\ba quanto (?:lo|la|li|le) (?:vendo|metto)\b|"
                          r"\bitinerari\w*|\bbusiness plan\b|\bestimate\b|\binvent(?!ari)\w+|\bimmagin(?:a|iamo|ati|iamoci|are)\b|\b(?:un|qualche|degli|alcuni|due|tre|an|some) (?:esempi\w*|examples?) (?:di|of|per|for) (?:fattur\w+|scontrin\w+|listin\w+|preventiv\w+|budget|bilanci\w*|cont[oi]|calcol\w+|tabell\w+|menu|volantin\w+|annunc\w+|contratt\w+|invoice\w*|receipts?)\b", _I)
-_I_SUOI_SOLDI = re.compile(r"\b(?:prestit\w+|mutu[oi]|debit[oi]|finanziament[oi]|risparmi|da parte|sul conto|loan|mortgage|savings)\b", _I)
 _TANTI = re.compile(r"\s?(?:[km]\b|mila\b|milion\w+|miliard\w+|thousand\b|million\w*|billion\w*|tausend\b)", _I)
 _UN_NUMERO = re.compile(r"\d+(?:[.,]\d+)*")
 # Accanto a un numero senza centesimi: «19 febbraio», «ore 19», «19:30», «16 GB», «4 persone» non sono prezzi.
@@ -393,9 +392,7 @@ def inventati(stato: dict, risposta, senza_niente: bool = False, a_occhio: bool 
     for m, v in detti:   # «1,911 €/l», e nella pagina «sulle autostrade è 1,911»: tre decimali, e senza «€» risultava inventato. Lo stesso per il risultato della calcolatrice, «64.2096» (30/12/2026)
         if not letto[v] and (re.fullmatch(r"\d{1,2}[.,]\d{3}", scritto := m[1] or m[2] or "") and {scritto, scritto.translate(_VIRGOLA_O_PUNTO)} & numeri or any(abs(v - float(n)) < 0.0051 for t in fonti for n in _RISULTATO.findall(t)[:20])):
             letto[v] = True
-    # «Ho 8000 euro e un prestito di 7500, lo chiudo?», «chiudine una parte, 4.000 €»: e' una proposta sui suoi soldi, non un prezzo (31/12/2026).
-    suoi = [v for _m, v in _detti(chiesto, intero=True)] if _I_SUOI_SOLDI.search(chiesto) else []
-    mai = [(m, v) for m, v in detti if not letto[v] and not (suoi and v % 50 == 0 and v <= max(suoi))]
+    mai = [(m, v) for m, v in detti if not letto[v]]
     if not mai:
         return []
     attorno = [_attorno(t) for t in dict.fromkeys(fonti)]

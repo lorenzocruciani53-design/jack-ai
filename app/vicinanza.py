@@ -342,7 +342,7 @@ def chiede(messaggio) -> bool:
 
 
 # «È morta mia nonna, al lavoro mi spettano dei giorni? Sono un dipendente»: la domanda precisa puo' stare anche in mezzo.
-_CHIEDE_IN_MEZZO = re.compile(r"\?|\b(?:mi spett\w+|(?:che|cosa) succede|come (?:lo|la|li|le|glielo|ne)\b|aiutami|non so (?:che )?(?:cosa )?(?:devo|si deve|bisogna) fare|(?:a )?chi (?:devo|si deve|bisogna) (?:chiamare|avvisare|dirlo))")
+_CHIEDE_IN_MEZZO = re.compile(r"\?|\b(?:mi spett\w+|(?:che|cosa) succede|come (?:lo|la|li|le|glielo|ne)\b|aiutami)")
 
 
 def vuole_una_risposta(messaggio) -> bool:

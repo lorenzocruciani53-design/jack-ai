@@ -96,13 +96,9 @@ def numeri() -> dict:
         aspettano_plus = avvisami.quanti()
     except Exception:  # noqa: BLE001
         aspettano_plus = None
-    try:
-        aspettano_apertura = segnalazioni.quanti_aspettano()
-    except Exception:  # noqa: BLE001
-        aspettano_apertura = None
     s = provider_claude.spesa()
     return {"utenti": totale, "nuovi_7_giorni": nuovi,
-            "posti": _posti(), "aspettano_plus": aspettano_plus, "aspettano_apertura": aspettano_apertura,
+            "posti": _posti(), "aspettano_plus": aspettano_plus,
             "segnalazioni_7_giorni": sum(1 for s in recenti if str(s.get("creata_at") or "") >= settimana),
             "spesa_mese": round(s["paganti"], 2), "tetto_mese": s["tetto"],
             "spesa_prove": round(s["prove"], 2), "tetto_prove": s["tetto_prove"], "gratis": uso_gratis.stato(), "gradini": gratis.stato()}

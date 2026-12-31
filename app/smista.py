@@ -29,16 +29,15 @@ CERCA: <da 4 a 9 parole per un motore di ricerca>
    se la risposta giusta dipende da una regola, una legge, un ufficio, una scadenza, un importo, un prezzo, i passi per fare una cosa su un telefono, un
    programma o un sito, una dose, un rischio per la salute o la sicurezza, una compatibilita', un periodo o un posto, un fatto preciso che a memoria si sbaglia
 NO
-   se e' un saluto, uno sfogo, come comportarsi con qualcuno (una storia d'amore, un amico, un figlio che non parla), un testo da scrivere, correggere,
-   riassumere o tradurre, un conto con i numeri gia' dati, un esercizio, un indovinello, un parere, un'idea, codice da scrivere, una spiegazione che si trova in ogni libro di scuola, o una cosa che sa solo chi scrive
+   se e' un saluto, uno sfogo, un testo da scrivere, correggere, riassumere o tradurre, un conto con i numeri gia' dati, un esercizio, un indovinello, un
+   parere, un'idea, codice da scrivere, una spiegazione che si trova in ogni libro di scuola, o una cosa che sa solo chi scrive
 Nelle parole da cercare solo l'argomento, in minuscolo (con la maiuscola solo marche, posti e sigle): mai nomi di persone o di ditte, indirizzi, numeri di
 telefono, fatti privati. Per leggi, tasse, uffici e lavoro aggiungi «Italia {anno}»; per telefoni e programmi il nome del modello o del programma, se c'e'."""
 # Con delle schede la domanda e' un'altra, e l'ordine conta: chiedendo prima se serve il web e poi se una scheda va bene ne sceglieva 44 giuste su 64, cosi' 29 su
 # 31 (24/12/2026). «Niente» per primo, se no a chi racconta una giornata storta arrivava la scheda delle macchie di caffe'.
 _CON_LE_SCHEDE = """Una persona in Italia scrive a un assistente. Che cosa serve per risponderle bene? Rispondi con una riga sola, senza spiegare: la prima di queste tre che va bene.
 NO
-   se non c'e' niente da sapere o da controllare: un saluto, una battuta, uno sfogo o un racconto che non chiede aiuto, come comportarsi con qualcuno
-   (una storia d'amore, un amico, un figlio che non parla) se nessuna scheda ne parla, un testo da scrivere, correggere, riassumere
+   se non c'e' niente da sapere o da controllare: un saluto, una battuta, uno sfogo o un racconto che non chiede aiuto, un testo da scrivere, correggere, riassumere
    o tradurre, un conto con i numeri gia' dati, un esercizio, un indovinello, un parere, un'idea, codice da scrivere, una spiegazione che si trova in ogni libro di
    scuola, o una cosa che sa solo chi scrive
 SCHEDA: <numero, o due numeri se servono tutte e due>
@@ -251,19 +250,6 @@ def _puo_uscire(scritta: str, dopo: str, lette: dict[str, tuple[bool, bool]], si
         if maiuscola and persona or not _conosciuta(n) and (maiuscola or persona or parte[0].isupper()):
             return False
     return True
-
-
-# «Come si tiene in piedi una storia a distanza?»: cercando arrivavano articoli e prezzi dei voli, e la risposta parlava di quelli (31/12/2026).
-_FRA_PERSONE = re.compile(r"\b(?:relazion[ei]|rapport[oi]|stori[ae]|amore|coppia) (?:\w+ )?a distanza\b|\b(?:comunicare|parlare|dialogare|comportarsi) con\b|\b(?:autostima|gelosia|litig\w+|amicizi[ae]|innamorat\w*|innamorarsi|corteggia\w+|"
-                          r"riconquista\w*|conquistare (?:una? )?(?:ragazz|donn|uom)\w+|timidezza|crisi di coppia|problemi di coppia|relazione di coppia|rapporto di coppia)\b")
-_MA_SI_CERCA = re.compile(r"\b(?:legg[ei]|legal\w+|diritt[oi]|normativ\w+|reat[oi]|denuncia\w*|inps|permess[oi]|vist[oi]|cost[oi]|prezz[oi]|tariff\w+|psicolog\w+|terapeut\w+|terapi[ae]|consultori\w*|numer[oi]|centr[oi]|cors[oi]|libr[oi]|film|canzon\w+|app|"
-                          r"client[ei]|operator[ei]|assistenza|ufficio|inquilin\w*|condomin\w*|banca|sordit\w+|sord[oi]|demenza|alzheimer|autis\w+|afasia|animali|cane|gatto|servizio|fratell\w+|neonat\w+|bambin\w+|lavor\w+|smart)\b")
-
-
-def fra_persone(parole: str) -> bool:
-    """Le parole scelte chiedono come comportarsi con qualcuno: si risponde e basta, sul web non c'e' un fatto da controllare."""
-    piane = _senza_accenti(parole or "")
-    return bool(_FRA_PERSONE.search(piane)) and not _MA_SI_CERCA.search(piane)
 
 
 def pulisci(detto: str, letto: str) -> str:

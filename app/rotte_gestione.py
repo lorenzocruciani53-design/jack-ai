@@ -13,48 +13,13 @@ from .web_comune import _corpo_json, _gestore, _indirizzo_client, _require_user,
 router = APIRouter()
 _DAL_SITO = tentativi.Registro("dal_sito", tenuta=3600)
 DAL_SITO_PER_RETE = 3   # messaggi all'ora dalla stessa rete
-_IN_ATTESA = tentativi.Registro("in_attesa", tenuta=3600)
-IN_ATTESA_PER_RETE = 40   # i telefoni dello stesso operatore escono con lo stesso indirizzo: con pochi, chi arriva da un video resterebbe fuori
 
 
 @router.post("/api/assistenza/sito")
 async def api_assistenza_sito(request: Request):
     """Il messaggio lasciato nell'assistenza del sito (static/sito-assistenza.js) da chi non ha un account o non riesce a entrare."""
     dai_social = bool(config.SITO_SOCIAL) and request.headers.get("origin", "") == config.SITO_SOCIAL   # la copia del sito dei profili social
-    return _per_i_social(await _messaggio_dal_sito(request, dai_social), dai_social)
-
-
-@router.post("/api/avvisami/sito")
-async def api_avvisami_sito(request: Request):
-    """«Avvisami quando apre» (static/sito-avvisami.js): l'email di chi vuole saperlo, finche' Jack non e' aperto."""
-    dai_social = bool(config.SITO_SOCIAL) and request.headers.get("origin", "") == config.SITO_SOCIAL
-    return _per_i_social(await _aspetta_dal_sito(request, dai_social), dai_social)
-
-
-async def _aspetta_dal_sito(request: Request, dai_social: bool) -> JSONResponse:
-    if request.headers.get("sec-fetch-site", "") == "cross-site" and not dai_social:
-        return JSONResponse({"error": "Scrivici dalla pagina Aiuto di Jack."}, status_code=403)
-    body = await _corpo_json(request)
-    email = str(body.get("email") or "").strip().lower()
-    if str(body.get("sito") or "").strip():   # la casella che le persone non vedono
-        return JSONResponse({"ok": True})
-    if len(email) > 200 or not users.email_valida(email):
-        return JSONResponse({"error": "Scrivi un'email valida, per esempio nome@esempio.it."}, status_code=400)
-    rete = _indirizzo_client(request)
-    if len(tentativi.recenti(_IN_ATTESA, rete, 3600)) >= IN_ATTESA_PER_RETE:
-        return JSONResponse({"error": "Hai già scritto più volte: riprova tra un'ora."}, status_code=429)
-    tentativi.aggiungi(_IN_ATTESA, rete)
-    try:
-        await asyncio.to_thread(segnalazioni.aspetta, email, str(body.get("testo") or ""), request.headers.get("user-agent", ""))
-    except segnalazioni.Troppi:
-        return JSONResponse({"error": "Oggi sono arrivati troppi messaggi: riprova domani."}, status_code=429)
-    except Exception as exc:  # noqa: BLE001 - chi scrive deve saperlo
-        print(f"[avvisami] email dal sito non salvata: {exc!r}", file=sys.stderr)
-        return JSONResponse({"error": "Il messaggio non è partito: riprova tra un minuto."}, status_code=503)
-    return JSONResponse({"ok": True})
-
-
-def _per_i_social(risposta: JSONResponse, dai_social: bool) -> JSONResponse:
+    risposta = await _messaggio_dal_sito(request, dai_social)
     if dai_social:   # senza, il browser non le lascia leggere se il messaggio e' partito
         risposta.headers["Access-Control-Allow-Origin"] = config.SITO_SOCIAL
         risposta.headers["Vary"] = "Origin"
@@ -223,15 +188,6 @@ async def api_gestione_azione(request: Request, username: str):
     except email_sender.EmailError as exc:
         return JSONResponse({"error": f"Email non partita: {exc}"}, status_code=502)
     return {"esito": esito}
-
-
-@router.get("/api/gestione/aspettano")
-async def api_gestione_aspettano(request: Request):
-    """Chi ha chiesto «Avvisami quando apre»: a chi scrivere il giorno che Jack apre."""
-    _, no = await _gestore(request)
-    if no:
-        return no
-    return {"aspettano": await asyncio.to_thread(segnalazioni.chi_aspetta)}
 
 
 @router.get("/api/gestione/segnalazioni")

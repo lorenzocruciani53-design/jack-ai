@@ -23,18 +23,6 @@ ver({N._n(r["N."]): tuple(r[c] for c in C) for r in a} == {**GIUSTE, 12: ("",) *
 ver(S.a_posto([R(n, *v) for n, v in GIUSTE.items()], "N.", N._n, C_E, SCHEDE, CHI)[1] == [], "quelle giuste non si toccano")
 ver(len(S.a_posto([R(8, *GIUSTE[8])], "N.", N._n, C_E, SCHEDE, "Metti nel foglio solo la barca 8")[0]) == 1, "ne vuole una sola: le altre non si aggiungono")
 ver(S.diverse(C_E, SCHEDE, CHI) == ["5: nel foglio «Pescaggio (cm)» e' 90, in «barca 5.txt» e' 91"], "quella che c'era non si tocca, ma si dice", S.diverse(C_E, SCHEDE, CHI))
-# «modulo 3» e' il terzo modulo, non la tessera 3 (31/12/2026: le tessere 1, 2, 3 al posto della 46, e «di nascita: 12/05/1988» come data)
-SOCI = {31: {"Cognome e nome": "Amadei Franco", "Data di nascita": "14/02/1956", "Telefono": "333 5550301"}, 40: {"Cognome e nome": "Longo Fabio", "Data di nascita": "05/08/1977", "Telefono": "333 5550308"}}
-MODULI = {f"modulo {i}.txt": f"Modulo di iscrizione\nCognome: {c}\nNome: {n}\nData di nascita: {g}\nTelefono: {t_}\nData di iscrizione: 02/01/2027" for i, (c, n, g, t_) in enumerate((("Testa", "Bruno", "12/05/1988", "333 5550341"), ("Neri", "Agata", "25/07/1966", "333 5550347"), ("Haddad", "Samira", "30/01/1995", "333 5550342")), 1)}
-SUE = [{"Tessera": "46", "Cognome e nome": "Testa Bruno", "Data di nascita": "12/05/1988", "Telefono": "333 5550341"}, {"Tessera": "47", "Cognome e nome": "Neri Agata", "Data di nascita": "25/07/1966", "Telefono": "333 5550347"}]
-CHI_S = "Aggiungi quelle persone al foglio soci.xlsx, dando a ognuna il numero di tessera che viene dopo"
-for k in ("Tessera", "N."):
-    righe = [{k: r["Tessera"], **{c: v for c, v in r.items() if c != "Tessera"}} for r in SUE]
-    ver(S.a_posto(righe, k, N._n, SOCI, MODULI, CHI_S) == (righe, []) and S.inventati(righe, k, N._n, SOCI, MODULI, CHI_S) == (righe, []), f"«modulo 3» non e' la riga 3 («{k}»)", S.a_posto(righe, k, N._n, SOCI, MODULI, CHI_S))
-letta = S.schede(MODULI, ("Cognome e nome", "Data di nascita", "Telefono"), CHI_S)
-ver(letta[1][0] == {"Data di nascita": "12/05/1988", "Telefono": "333 5550341"}, "l'etichetta di piu' parole si legge tutta, e mezza casella non si scrive", letta.get(1))
-GIA_COSI = {1: {"Cognome e nome": "Testa Bruno", "Data di nascita": "12/05/1988", "Telefono": "333 5550341"}, 9: {"Cognome e nome": "Riva Lucia", "Data di nascita": "19/07/1972", "Telefono": "333 5550311"}}
-ver(len(S.a_posto([{"N.": "2", "Cognome e nome": "Neri Agata", "Data di nascita": "", "Telefono": ""}], "N.", N._n, GIA_COSI, MODULI, CHI_S)[0]) == 2, "se nel foglio la 1 e' gia' il modulo 1, allora il numero e' proprio quello", S.a_posto([{"N.": "2", "Cognome e nome": "Neri Agata", "Data di nascita": "", "Telefono": ""}], "N.", N._n, GIA_COSI, MODULI, CHI_S))
 ver(4 not in S.schede({**SCHEDE, "barca 4 bis.txt": "Barca 4\nLibeccio\nlunghezza 12 m\npescaggio 104 cm"}, C, CHI), "due schede che non vanno d'accordo: non si sceglie")
 for perche, carte, colonne in (("una lettera qualunque", {"lettera.txt": "Gentile Verdolini,\nle scrivo per il lavoro.\nCordiali saluti"}, C), ("colonne che cominciano uguale", SCHEDE, ("Stato", "Stagione", "Nome")), ("un foglio", {"dati.xlsx": SCHEDE["barca 4.txt"]}, C),
                                ("«Lunghezza 9» non e' la barca 9", {"x.txt": "Lunghezza 9\nStato 3\nPescaggio 4"}, C)):

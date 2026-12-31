@@ -243,9 +243,6 @@ def frasi() -> list[str]:
     for s in [*(p for v in _tabella("domande.py", "FRASI").values() for p in v), *_tabella("domande.py", "BREVI").values(),
               *_tabella("domande.py", "RISCHI").values(), _tabella("domande.py", "PERICOLOSO")]:
         aggiungi(s)
-    # Il sito finche' Jack non e' aperto.
-    for s in [_tabella("sito_chiuso.py", "NON_ANCORA"), _tabella("sito_chiuso.py", "INTANTO"), *_tabella("sito_chiuso.py", "AVVISAMI")]:
-        aggiungi(s)
     # Quello che si legge sullo schermo del PC mentre Jack lo usa (app/cornice.py).
     for s in _tabella("cornice.py", "FRASI"):
         aggiungi(s)

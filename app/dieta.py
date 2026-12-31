@@ -47,8 +47,6 @@ IN_BREVE = {
 _INTENTI = [(re.compile(r, re.I), nomi) for r, nomi in (
     (r"\bfoto|immagin|disegn|dipint|dipingi|ritratt|illustra|\blogo\b|sfondo|wallpaper|copertina|\bmeme\b|locandina|volantin|"
      r"\bavatar\b|\bvideo\b", ("genera_immagine", "modifica_immagine", "genera_video")),
-    (r"\bunisc|\bunir|\bunion|\bunific|\bmett\w+ insieme|\bdivid|\bsepar|\bspezz|\bestra[ei]|\bpagin[ae]\b|\bruot|\bgira|\bstort|\braddrizz|\bpesa|\bpeso\b|\blegger|\balleger|\balleggeri|\bcomprim|\bridu[cr]|\brimpicciol|\bridimension|"
-     r"\bconvert|\btrasform|\bjpe?g\b|\bpng\b|\bwebp\b|\bheic\b|\bpdf\b|\bzip\b|\bmega\b|\bmegabyte|\b\d+ ?mb\b|\bmerge|\bsplit|\brotate|\bcompress|\bresize|\britagli|\bquadrat|\bbianco e nero|\bcollage|\bfototessera", ("lavora_allegati",)),
     (r"\bin quell[ao]\b|\bquell[ao] di prima\b|\brendil[ao]\b|\bcolor[ei]\b", ("modifica_immagine",)),
     (r"\bmeteo\b|che tempo|\bpiov|\bpiogg|\bnevic|\bneve\b|temperatur|previsioni|ombrello|\bvento\b|\bgradi\b|\bgiacca\b|"
      r"\bcappotto\b|\bcome mi vesto|\b(?:fa|far[aà]) (?:cald|fredd)",
@@ -75,7 +73,6 @@ _INTENTI = [(re.compile(r, re.I), nomi) for r, nomi in (
     (r"^(?![\s\S]*\b(?:cancell|elimin|togli|svuot|chiud|archivi))[\s\S]*\b(?:chat|conversazion[ei]|sessioni)\b", ("guarda_chat", "scrivi_alle_chat")),
     (r"presentazion|\bslide|diapositiv|powerpoint|\bpptx?\b", ("crea_presentazione", "crea_file")),
     (r"\bword\b|\bexcel\b|\bpdf\b|\bfile\b|\bdocument|\bfoglio\b|\bcsv\b|\bscaric|\bstamp|\bcurricul|\bcv\b|\bcontratto\b|\bmodul[oi]\b|"
-     r"\.?\b(?:ics|vcf|vcard)\b|\brubrica\b|\b(?:sul|nel|al|per il|in) (?:mio |suo )?calendario\b|"
      r"\bletter[ae]\b|\bverbal[ei]\b|\bguida\b|\bmanuale\b|\bmodell[oi]\b|\bdiffid|\bregolament|\bdelega\b|\bdisdett|\bcontratti\b",
      ("crea_file",)),
     (r"\bapp\b|\bsito\b|pagina web|\bgestionale\b|\bgioc|\bquiz\b|\bonline\b|\blanding\b|\bhtml\b|\bsondaggi|\binvito\b",

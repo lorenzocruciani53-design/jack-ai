@@ -241,7 +241,7 @@ def nel_testo_aperto(chiesto, aperte=()) -> str:
 
 
 _NOME = r"(?:«([^»\n]{1,60})»|\"([^\"\n]{1,60})\"|“([^”\n]{1,60})”|([A-ZÀ-Þ0-9][\w'’-]*(?:\s+(?:[a-zà-ÿ]{2,14}(?=\s+(?:de[il]|dell[aeo]|ne[il]|nell[aeo]|su[il]|in|e|ci|c['’]))|[A-ZÀ-Þ0-9][\w'’-]*)){0,3}))"
-_CARTELLA_DETTA = re.compile(r"\b(?i:cartella|sottocartella|folder|ordner|carpeta|dossier|pasta)\s+(?:(?i:(?:condivisa|nuova|mia|shared)\s+)?(?i:(?:che (?:ho chiamato|si chiama|abbiamo chiamato)|chiamata|di nome|called|named)\s+)?)?" + _NOME)
+_CARTELLA_DETTA = re.compile(r"\b(?i:cartella|sottocartella|folder|ordner|carpeta|dossier|pasta)\s+(?:(?i:chiamata|di nome|called|named)\s+)?" + _NOME)
 _CARTELLA_PRIMA = re.compile(r"\b((?:[A-Z][\w'’-]*\s+){1,4})(?i:folder|ordner)\b")   # «my Vacation folder»
 _CARTELLA_MINUSCOLA = re.compile(r"\b(?i:cartella|sottocartella|carpeta|dossier|pasta)\s+(?!(?:per|di|de[il]?|dell\w*|da|dal\w*|in|su|sul\w*|nel\w*|con|che|e|o|ed|dove|nuova|diversa|separata|unica|sola|c['’]|ci|qui|para|por|pour|par|del|en|sur|dans|na|no|em)\b)"
                                  r"([a-zà-ÿ]\w*)|\b(?!(?:the|my|a|an|this|that|each|every|one|new|same|separate|different|sub)\b)([a-z]\w*)\s+(?i:folder)\b")

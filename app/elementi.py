@@ -342,42 +342,30 @@ def _etichette(voci: list[dict]) -> list[dict]:
     sinistra sulla stessa riga, o appena sopra; per una casella quella a destra. «vero» = il nome che gli da' il programma, per ritrovarlo."""
     scritte = [e for e in voci if e["t"] == "Text" and e.get("z") and len(e["n"].strip()) <= 60 and re.search(r"[^\W\d_]", e["n"])]
     altri = [e for e in voci if e["t"] != "Text" and e.get("z")]
-    solo = lambda e: re.sub(r"\s+", " ", e["n"]).strip(" :*") if e else ""  # noqa: E731
     for c in altri if scritte else ():
-        if not c["n"].strip() and c["t"] in (*_CAMPI, "Slider", "CheckBox", "RadioButton") and (nome := solo(_accanto(c, scritte, altri))):
+        if c["n"].strip() or c["t"] not in (*_CAMPI, "Slider", "CheckBox", "RadioButton"):
+            continue
+        a, b, d, f = c["z"]
+        if c["t"] == "Document" and f - b > 300 or any(x["t"] == "ComboBox" and x is not c and x["z"][0] <= a and x["z"][1] <= b and x["z"][2] >= d and x["z"][3] >= f
+                                                       for x in altri):
+            continue  # la pagina di un programma non e' un campo da riempire; la casella dentro una tendina e' la tendina
+        u, trovate = min(max(f - b, 18), 60), []   # quanto e' alta una riga: su uno schermo ingrandito le distanze crescono con lei
+        for s in scritte:
+            sa, sb, sd, sf = s["z"]
+            in_riga = b - 3 <= (sb + sf) / 2 <= f + 3
+            if c["t"] in ("CheckBox", "RadioButton"):
+                lontano = sa - d if in_riga and -4 <= sa - d <= 2.5 * u else None
+            elif in_riga and -6 <= a - sd <= 10 * u:
+                lontano = a - sd
+            else:
+                lontano = 1000 + b - sf if -4 <= b - sf <= 1.1 * u and abs(sa - a) <= 1.2 * u else None
+            if lontano is not None:
+                trovate.append((lontano, s))
+        sua = min(trovate, key=lambda t: t[0])[1] if trovate else None
+        nome = re.sub(r"\s+", " ", sua["n"]).strip(" :*") if sua and not any(x is not c and _in_mezzo(x["z"], sua["z"], c["z"]) for x in altri) else ""
+        if nome:
             c["vero"], c["n"] = c["n"], nome
-    # Molti programmi di Windows danno al campo la scritta messa prima di lui nel codice, non quella che ha accanto: il campo della data si chiamava «Note», come quello delle note, e la data finiva li' (31/12/2026)
-    nomi, quanti = {solo(s) for s in scritte}, [solo(c) for c in altri if c["t"] in _CAMPI]
-    storti = [c for c in altri if c["t"] in _CAMPI and "vero" not in c and solo(c) in nomi and c.get("z") and quanti.count(solo(c)) > 1]   # due campi «Note»: uno dei due mente. «[ ] ore [ ] minuti», con la scritta a destra, va gia' bene
-    if storti and len(altri) <= 400:
-        giusti = {id(c): _accanto(c, scritte, altri) for c in altri if c["t"] in _CAMPI}
-        for c in storti:
-            sua = giusti[id(c)]
-            if sua and solo(sua) != solo(c) and solo(sua) not in quanti and any(x is not c and solo(giusti.get(id(x))) == solo(c) for x in altri if x["t"] in _CAMPI):
-                c["vero"], c["n"] = c["n"], solo(sua)
     return voci
-
-
-def _accanto(c: dict, scritte: list[dict], altri: list[dict]) -> dict | None:
-    """La scritta di quel campo, com'e' messa sullo schermo. None = non ce n'e' una sua."""
-    a, b, d, f = c["z"]
-    if c["t"] == "Document" and f - b > 300 or any(x["t"] == "ComboBox" and x is not c and x["z"][0] <= a and x["z"][1] <= b and x["z"][2] >= d and x["z"][3] >= f
-                                                   for x in altri):
-        return None  # la pagina di un programma non e' un campo da riempire; la casella dentro una tendina e' la tendina
-    u, trovate = min(max(f - b, 18), 60), []   # quanto e' alta una riga: su uno schermo ingrandito le distanze crescono con lei
-    for s in scritte:
-        sa, sb, sd, sf = s["z"]
-        in_riga = b - 3 <= (sb + sf) / 2 <= f + 3
-        if c["t"] in ("CheckBox", "RadioButton"):
-            lontano = sa - d if in_riga and -4 <= sa - d <= 2.5 * u else None
-        elif in_riga and -6 <= a - sd <= 10 * u:
-            lontano = a - sd
-        else:
-            lontano = 1000 + b - sf if -4 <= b - sf <= 1.1 * u and abs(sa - a) <= 1.2 * u else None
-        if lontano is not None:
-            trovate.append((lontano, s))
-    sua = min(trovate, key=lambda t: t[0])[1] if trovate else None
-    return sua if sua and not any(x is not c and _in_mezzo(x["z"], sua["z"], c["z"]) for x in altri) else None
 
 
 def _ascolta(finestra: int, secondi: float = 5.0) -> bool:

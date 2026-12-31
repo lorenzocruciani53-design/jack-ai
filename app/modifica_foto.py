@@ -40,8 +40,6 @@ def vuole_modifica(testo) -> bool:
     t = testo.strip()
     if not t or len(t) > 400 or t.endswith("?") and not re.match(r"^\s*(puoi|potresti|riesci)", t, re.I):
         return False
-    if re.search(r"\b(?:formato|png|jpe?g|webp|heic|pdf|zip|mb|mega|megabyte|kb)\b", t, re.I):   # un file da convertire, non un disegno da rifare (file_allegati.py)
-        return False
     return bool(_RE_MODIFICA.match(t))
 
 
