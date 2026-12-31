@@ -23,7 +23,7 @@ from urllib.parse import unquote_plus, urlparse
 
 import httpx
 
-from . import a_caso, argini, codice, codice_fiscale, codice_qr, da_stampare, timer_detto, programmi_pronti, config, documenti, temporanee, immagini, media, modifica_foto, registro, memoria, preferenze, presentazioni, promemoria, provider_ai, push, search, storage, strumenti, webpage, voce_veloce
+from . import a_caso, argini, codice, codice_fiscale, codice_qr, conti_esatti, da_stampare, timer_detto, programmi_pronti, config, documenti, temporanee, immagini, media, modifica_foto, registro, memoria, preferenze, presentazioni, promemoria, provider_ai, push, search, storage, strumenti, webpage, voce_veloce
 from . import lavori, memoria_semantica, provider_claude, ragionamento, ricerca_profonda
 from . import collegamento_pc, comandi_che_guardano, cornice, crediti, credito, domande, generatore, insieme, lingue, neuroni, permessi_code, piani, quote_ai
 from . import allegati, connettori, connettori_strumenti
@@ -9945,7 +9945,7 @@ async def _disegnato(chiesto: str, username: str, prefs: dict, vocale: bool = Fa
         detto = detto.replace("**", "") if vocale else detto
         _evento("testo", detto)
         return {"reply": detto, "passi": [], "fonti": [], "azioni": []}
-    if pronto := a_caso.risposta(chiesto) or codice_fiscale.risposta(chiesto):
+    if pronto := a_caso.risposta(chiesto) or codice_fiscale.risposta(chiesto) or conti_esatti.risposta(chiesto):
         if vocale and "```" in pronto:   # una password non si legge ad alta voce
             return None
         pronto = pronto.replace("**", "") if vocale else pronto
