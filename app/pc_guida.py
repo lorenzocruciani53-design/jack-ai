@@ -67,19 +67,34 @@ _GUIDA_JS = r"""((J) => {
     .dardo path { fill: none; stroke-linecap: round; stroke-linejoin: round; }
     .dardo .sotto { stroke: #fff; stroke-width: 8; }
     .dardo .sopra { stroke: var(--jack-d); stroke-width: 3.5; }
-    .nuvola, .pillola { --jack-b: #15171e; --jack-t: #fff; --jack-t2: #c9cdd8; --jack-t3: #a9afbe; --jack-c: #ffffff1c; --jack-c2: #ffffff30; --jack-o: #ffffff24; color: var(--jack-t); background: var(--jack-b); }
-    .chiara .nuvola, .chiara .pillola { --jack-b: #fff; --jack-t: #14161c; --jack-t2: #4b5162; --jack-t3: #667085; --jack-c: #0b10200f; --jack-c2: #0b10201f; --jack-o: #0b102024; }
-    .nuvola { width: max-content; max-width: min(330px, calc(100vw - 24px)); padding: 13px 15px; border-radius: 15px; opacity: 0; visibility: hidden;
+    .nuvola, .pillola { --jack-b: #151926; --jack-t: #fff; --jack-t2: #c5ccdc; --jack-t3: #9aa4ba; --jack-c: #ffffff1c; --jack-c2: #ffffff30; --jack-o: #ffffff24; color: var(--jack-t); background: var(--jack-b); }
+    .chiara .nuvola, .chiara .pillola { --jack-b: #fff; --jack-t: #12151d; --jack-t2: #4a5164; --jack-t3: #667085; --jack-c: #0b10200f; --jack-c2: #0b10201f; --jack-o: #0b102024; }
+    .nuvola { width: max-content; max-width: min(330px, calc(100vw - 24px)); padding: 13px 15px; border-radius: 16px; opacity: 0; visibility: hidden;
               box-shadow: 0 0 0 1px var(--jack-o), 0 12px 38px #0007; pointer-events: none; transition: opacity .14s ease, visibility 0s .14s, translate 0s .14s; }
     .nuvola.su { opacity: 1; visibility: visible; pointer-events: auto; transition: opacity .2s ease; }
     .nuvola.libera { position: fixed; left: 50%; top: auto; bottom: 24px; translate: -50% 0; }
     .becco { position: absolute; width: 13px; height: 13px; background: var(--jack-b); transform: rotate(45deg); }
     .capo { display: flex; align-items: flex-start; gap: 10px; }
     .testo { flex: 1; min-width: 0; font-size: 17px; line-height: 1.35; font-weight: 600; overflow-wrap: anywhere; }
+    /* il numero del passo e' un pianeta con la sua orbita, come nelle risposte di Jack; «Copia» e «Incolla qui» si leggono da lontano */
+    .capo.conta { gap: 15px; padding: 3px 0 2px 5px; }
+    .pianeta { position: relative; flex: none; width: 25px; height: 25px; margin-top: -1px; border-radius: 50%; display: grid; place-items: center; font-size: 14px; line-height: 1; font-weight: 700; color: var(--jack-s);
+               background: radial-gradient(circle at 34% 28%, color-mix(in srgb, var(--jack-a) 78%, #fff), var(--jack-a) 62%); }
+    .pianeta::before { content: ""; position: absolute; inset: -5px; border: 1.5px solid color-mix(in srgb, var(--jack-t) 26%, transparent); border-radius: 50%; }
+    .pianeta::after { content: ""; position: absolute; left: calc(50% + 9px); top: calc(50% - 16px); width: 5px; height: 5px; border-radius: 50%; background: var(--jack-t); }
+    .grande { max-width: min(400px, calc(100vw - 24px)); padding: 16px 18px; }
+    .grande .testo { font-size: 25px; line-height: 1.18; font-weight: 700; letter-spacing: -.012em; }
+    .grande .capo.conta { gap: 18px; }
+    .grande .pianeta { width: 33px; height: 33px; margin-top: -2px; font-size: 18px; }
+    .grande .pianeta::before { inset: -6px; }
+    .grande .pianeta::after { left: calc(50% + 12px); top: calc(50% - 20px); width: 6px; height: 6px; }
+    .grande .conta ~ .perche { margin-inline-start: 56px; }
+    .conta ~ .perche { margin-inline-start: 45px; }
     .perche { margin-top: 4px; font-size: 14.5px; line-height: 1.42; color: var(--jack-t2); overflow-wrap: anywhere; }
     .valore { display: flex; align-items: center; gap: 8px; margin-top: 9px; padding: 6px 6px 6px 10px; border-radius: 9px; background: var(--jack-c); font-size: 14.5px; font-weight: 500; }
     .valore span { flex: 1; min-width: 0; max-height: 84px; overflow: auto; overflow-wrap: anywhere; user-select: all; -webkit-user-select: all; cursor: text; }
     .giu { display: flex; align-items: center; gap: 7px; margin-top: 11px; }
+    .perche.storta { color: var(--jack-t); font-weight: 600; }
     .conto { flex: 1; margin-inline-end: 14px; font-size: 13.5px; color: var(--jack-t3); white-space: nowrap; }
     button { all: unset; box-sizing: border-box; cursor: pointer; border-radius: 9px; padding: 0 14px; height: 34px; font: inherit; font-size: 14px; font-weight: 600;
              line-height: 34px; white-space: nowrap; color: var(--jack-t); background: var(--jack-c); transition: background .15s ease; }
@@ -132,7 +147,7 @@ _GUIDA_JS = r"""((J) => {
     for (const c of ["sotto", "sopra"]) for (const q of ["asta", "cima"]) { const t = document.createElementNS(SVG, "path"); t.setAttribute("class", c + " " + q); s.append(t); }
     return s;
   };
-  const SENTE = ["pointerdown", "click", "dblclick", "contextmenu", "input", "change", "keydown", "focusout", "pointerover", "scroll", "toggle", "fullscreenchange", "resize", "cancel", "focus", "auxclick", "beforeprint"];
+  const SENTE = ["pointerdown", "click", "dblclick", "contextmenu", "input", "copy", "change", "keydown", "focusout", "pointerover", "scroll", "toggle", "fullscreenchange", "resize", "cancel", "focus", "auxclick", "beforeprint"];
   const ascolti = (si) => {
     if (si === sente) return;
     sente = si;
@@ -553,6 +568,16 @@ _GUIDA_JS = r"""((J) => {
     if (pieno && g.o.fai === "scrivi" && g.o.valore && !g.o.invio && liscio(v) === liscio(g.o.valore)) fatto({ giusto: true });
     return pieno;
   };
+  // Negli appunti c'era altro (una frase, un nome): si dice subito, prima che finisca salvato al posto della chiave. Il valore non esce da qui.
+  const una_chiave = (dato) => { const v = String(dato || valore()).trim(); return /^\S{12,}$/.test(v) || /^(?:\{|-----BEGIN )/.test(v); };
+  const pronto = () => campoPieno() && (!g.o.incolla || una_chiave());
+  const non_e_lei = () => {
+    const detto = g.o.parole["non è lei"], x = p && detto && p.nuvola.querySelector(".perche");
+    g.storta = true;
+    if (g.campo.select) g.campo.select();   // il prossimo Ctrl+V prende il suo posto
+    if (!x) return void (detto || fatto());
+    x.textContent = detto; x.classList.add("storta"); richiamo(); parti();
+  };
   // Invio in un modulo lo manderebbe prima di averlo finito: li' vuol dire «Avanti». In una casella di ricerca, o nell'ultimo campo con tutto in ordine, e' il gesto giusto.
   const invio_manda = (campo) => {
     const f = campo.form;
@@ -615,6 +640,7 @@ _GUIDA_JS = r"""((J) => {
     // Esc chiude la guida, ma solo se non serve al sito: niente finestrelle sue aperte, e non si sta scrivendo.
     if (t === "keydown" && e.key === "Escape" && p && davanti < 2 && casa() === document.documentElement && [document.body, document.documentElement, null].includes(document.activeElement)) { dice({ che: "chiudi" }); return void togli(); }
     if (g.els.length === 1 && !g.els[0].isConnected) rinnova();   // rifatto proprio adesso: il clic cade su quello nuovo
+    if (t === "copy") return void (g.o.copia && fatto());   // l'ha selezionata lui
     const mio = !g.fisso && !g.libero && suo(e), fai = g.o.fai;
     if (p && (t === "input" || t === "pointerdown")) viaVelo();
     if (mio && t === "pointerdown" && (e.button === (fai === "destro" ? 2 : 0) || e.button === 1 && fai === "clicca" && aParte(e)) && !["scrivi", "guarda", "passa"].includes(fai)) premuto();
@@ -634,13 +660,16 @@ _GUIDA_JS = r"""((J) => {
       return void fatto({ giusto: !g.o.valore || liscio(scelto).includes(liscio(g.o.valore)) });
     }
     if (mio && fai === "scrivi" && g.campo) {
+      const era = g.pieno;
       if (t === "input" || t === "change") campoPieno();
       if (g.fatto) return;
+      if (t === "input" && g.o.incolla && /^insertFrom(?:Paste|Drop)/.test(e.inputType || "")) return void (campoPieno() && (una_chiave(e.data) || era && !g.storta && !e.data ? fatto() : non_e_lei()));   // incollata: non c'e' altro da premere. In un campo che aveva gia' qualcosa, quale sia il pezzo nuovo puo' non sapersi
       if (t === "focusout") {   // uscito dal campo; ma non se e' solo passato a un altro programma a guardare una cosa
-        const io = g; setTimeout(() => { let a = document.activeElement; while (a && a.shadowRoot && a.shadowRoot.activeElement) a = a.shadowRoot.activeElement; if (g === io && !g.fatto && a !== g.campo && !g.o.invio && campoPieno()) fatto(); }, 30); return;
+        const io = g; setTimeout(() => { let a = document.activeElement; while (a && a.shadowRoot && a.shadowRoot.activeElement) a = a.shadowRoot.activeElement; if (g === io && !g.fatto && a !== g.campo && !g.o.invio && pronto()) fatto(); }, 30); return;
       }
       if (t === "keydown" && e.key === "Enter" && !e.isComposing && !e.shiftKey && !e.ctrlKey && !e.altKey) {
         const suggerisce = /combobox/.test(g.campo.getAttribute("role") || "") || g.campo.getAttribute("aria-expanded") === "true";
+        if (g.o.incolla && campoPieno() && !una_chiave()) { e.preventDefault(); return non_e_lei(); }   // il sito l'avrebbe salvata
         if (g.o.invio) { if (campoPieno()) { J.sorveglia(); fatto({ tasto: "Enter" }); } return; }
         if (g.campo.tagName !== "INPUT" || suggerisce) return;
         if (!invio_manda(g.campo)) { e.preventDefault(); if (campoPieno() && !g.fatto) fatto(); }
@@ -650,8 +679,8 @@ _GUIDA_JS = r"""((J) => {
     }
     if (t === "click" && !mio && fai !== "tu" && !g.fisso) {
       const q = J.diQui(e.composedPath()[0]);
-      if (fai === "scrivi" && (campoPieno() || q && q.t === "voce di elenco")) {   // ha finito di scrivere e va avanti da solo, o ha scelto uno dei suggerimenti
-        const io = g; return void setTimeout(() => { if (g === io && campoPieno()) fatto(); }, 60);   // quale, resta qui: puo' essere il suo indirizzo di casa
+      if (fai === "scrivi" && (pronto() || q && q.t === "voce di elenco")) {   // ha finito di scrivere e va avanti da solo, o ha scelto uno dei suggerimenti
+        const io = g; return void setTimeout(() => { if (g === io && pronto()) fatto(); }, 60);   // quale, resta qui: puo' essere il suo indirizzo di casa
       }
       if (q && q.t) { J.sorveglia(); dice({ che: "altrove", n: q.p ? "" : String(q.n || "").slice(0, 80), t: q.t }); }
     }
@@ -695,8 +724,9 @@ _GUIDA_JS = r"""((J) => {
     const detto = h("div", "testo", o.testo), perche = o.perche ? h("div", "perche", o.perche) : null;
     for (const x of [detto, perche]) if (x) x.setAttribute("role", "status");
     p.nuvola.style.transition = "none";   // la scritta nuova puo' essere piu' larga: quella di prima se ne va subito, non sfumando
-    p.nuvola.replaceChildren(...[g.becco, h("div", "capo", detto, chiudi), perche, o.valore ? h("div", "valore", h("span", "", o.valore), copia) : null,
-      o.passo || fallo || g.avanti ? h("div", "giu", h("span", "conto", o.passo || ""), fallo, g.avanti) : null].filter(Boolean));
+    p.nuvola.classList.toggle("grande", !!o.grande);
+    p.nuvola.replaceChildren(...[g.becco, h("div", o.tappa ? "capo conta" : "capo", o.tappa ? h("b", "pianeta", String(o.tappa)) : null, detto, chiudi), perche, o.valore ? h("div", "valore", h("span", "", o.valore), copia) : null,
+      o.passo && !o.tappa || fallo || g.avanti ? h("div", "giu", h("span", "conto", o.tappa ? "" : o.passo || ""), fallo, g.avanti) : null].filter(Boolean));
     p.nuvola.getBoundingClientRect(); p.nuvola.style.transition = "";
     if (g.libero) { g.becco.style.display = "none"; p.nuvola.style.translate = ""; p.nuvola.classList.add("libera"); }
     else { portalo(); setTimeout(() => { if (g === nuovo && p && !g.atterrato) portalo(true); }, 1100); }
@@ -1216,7 +1246,7 @@ def _spostato(r: dict | None, q: dict) -> dict | None:
     return {"x": r["x"] + q["dx"], "y": r["y"] + q["dy"], "w": r["w"], "h": r["h"]} if r else None
 
 
-_DA_DIRE = ("i", "n", "t", "g", "fai", "togli", "testo", "perche", "valore", "invio", "passo", "apre", "fallo", "avanti", "cursore", "tinta", "parole")
+_DA_DIRE = ("i", "n", "t", "g", "fai", "togli", "testo", "perche", "valore", "invio", "passo", "tappa", "grande", "incolla", "copia", "apre", "fallo", "avanti", "cursore", "tinta", "parole")
 
 
 def _trovati(b, m: dict, a: dict) -> list[dict]:
@@ -1903,6 +1933,8 @@ def _esegui(b, m: dict, a: dict) -> dict:
     if che != "fine" and (not mio and not m.get("guidata") or a.get("giro", m.get("giro")) != m.get("giro")):   # una guida nuova, o la seconda cosa di quelle che ha chiesto: da capo
         m["passate"], m["giro"] = [], a.get("giro")
     if che != "fine" and (mio or not m.get("guidata")):   # si comincia (o si ricomincia, dopo un gesto di Jack): anche la prima lettura e' della pagina come la vede l'utente (piu' stretta, un sito mette i pulsanti altrove)
+        if not m.get("guidata"):
+            b.in_mano_a_lui(m)
         m["guidata"] = True
         if not m.get("dove"):   # adesso lavora l'utente: la cornice di quando Jack ha aperto il sito prenderebbe il suo Esc, e fermerebbe tutto
             cornice.fine()
@@ -1939,7 +1971,10 @@ def _esegui(b, m: dict, a: dict) -> dict:
     if qui and qui.get("quadro"):   # nel riquadro di un altro sito c'e' ancora chi ascolta: il primo Invio sarebbe il suo
         _pulisci(b, m, qui)
     if che == "fine":   # da qui quella pagina e' dell'utente: Jack non la chiude, e per aprire un altro sito ne usa una nuova
-        m["guidata"], m["dell_utente"] = False, bool(m.get("dell_utente")) if a.get("di_jack") else True   # dentro a un lavoro di Jack la pagina torna com'era: sua, se l'aveva aperta lui
+        di_jack = bool(a.get("di_jack") or a.get("tocca_a_lui"))
+        m["guidata"], m["dell_utente"] = False, bool(m.get("dell_utente")) if di_jack else True   # dentro a un lavoro di Jack la pagina torna com'era: sua, se l'aveva aperta lui
+        if di_jack:
+            b.torna_a_jack(m, aspetta=bool(a.get("tocca_a_lui")))
         if m.get("dove"):
             b.pannello.fine_guida(m["chat"])
     ferma = che == "fine" and _stampa_ancora(b)   # la pagina lo fara' quando chiude la finestra per stampare: qui non si aspetta

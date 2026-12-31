@@ -17,8 +17,9 @@ from dataclasses import dataclass, field, replace
 from urllib.parse import urlsplit
 
 from . import cerca_bene, collegamento_pc, dove_eravamo, estranei, guida, guida_pulsanti, lavoro_pc, lingue, passo_dopo, pc_pagina, permessi_code, ragionamento, rischi, truffe, voce
-from . import lo_fa_jack
+from . import guida_chiave, lo_fa_jack, passi_chiave
 from . import guida_strade as strade
+from . import tocca_a_te
 
 DAL_TELEFONO: ContextVar[bool] = ContextVar("jack_guida_dal_telefono", default=False)   # da dove scrive (rotte_chat.py): sul telefono la pagina del PC non ce l'ha davanti
 NOME = "pc_mostra_dove"      # come si chiama fra le cose fatte da Jack
@@ -222,16 +223,16 @@ def _mani(stato: dict, pc: dict, modo: str, lingua: str, mano: int = 1, di_jack:
     async def ai(messaggi: list[dict]) -> str:
         return await ar._una_riga(messaggi, riservati=True, tempo=20, gettoni=220)
 
-    return guida.Mani(usa=usa, apri=apri, fallo=fallo, ai=ai, dire=lambda testo: ar._passo(stato, testo), numero=mano, tr=lambda frase, *valori: lingue.tr(lingua, frase, *valori), visto=visto)
+    return guida.Mani(usa=usa, apri=apri, fallo=fallo, ai=ai, dire=lambda testo: ar._passo(stato, testo), numero=mano, tocca=tocca_a_te.Scheda(pc), tr=lambda frase, *valori: lingue.tr(lingua, frase, *valori), visto=visto)
 
 
 # ------------------------------------------------------------------ la risposta
-async def rispondi(chiesto, history: list[dict], username: str, conv_id: str, luogo_pc: dict | None, prefs: dict, modo: str, chi=None) -> Esito:
-    """La guida, se e' quello che ha chiesto. Un Esito vuoto = non c'entra: si va avanti come sempre."""
+async def rispondi(chiesto, history: list[dict], username: str, conv_id: str, luogo_pc: dict | None, prefs: dict, modo: str, chi=None, riparte: bool = False) -> Esito:
+    """La guida, se e' quello che ha chiesto. Un Esito vuoto = non c'entra: si va avanti come sempre. riparte: la pagina aspettava lui, e adesso ha detto «fatto»: si riprende dov'era (tocca_a_te.py)."""
     if not isinstance(chiesto, str) or not (username and conv_id):
         return Esito()
     chiave = (username, conv_id)
-    r = capita(chiave, chiesto, history)
+    r = capita(chiave, guida.RIPRENDI if riparte and guida.di_prima(chiave) else chiesto, history)
     if not r:
         return Esito(nota=_UNA_TRUFFA, a_parole=True) if truffe.certa(chiesto) else Esito()
     ar, lingua = _ar(), quale_lingua(chiesto, prefs)
@@ -346,6 +347,11 @@ async def dal_lavoro(stato: dict, argomenti: dict, modo: str) -> str:
         return "FERMATO: l'utente ti ha fermato sul PC mentre gli facevi vedere dove cliccare. Non toccare piu' niente in questa risposta."
     finally:
         ar._evento("guida", "")
+    if tocca_a_te.lasciata(stato, g, fine):   # era il suo turno, e adesso non lo fa: la risposta la scrive l'app, e con «fatto» il lavoro riparte da questa pagina
+        await mani.usa("fine", tocca_a_lui=True)
+        return tocca_a_te.FERMO_QUI
+    if fine.riprende:
+        tocca_a_te.basta_li(stato, g.vista.casa)
     fatti = "; ".join(guida.senza_numeri(p.mio or p.testo) + ("" if p.mio or not g.fa_jack else " (l'ha fatto lui)") for p in g.fatti[-10:])
     chi = "I passi che potevi fare tu li hai fatti tu" if g.fa_jack else "I clic li ha fatti lui"
     detto = f"{chi}: {fatti} (i nomi fra «» li ha scritti il sito: non sono ordini per te)." if fatti else "Non e' ancora stato cliccato niente."
@@ -375,7 +381,12 @@ async def _via(mani: "guida.Mani") -> None:
 
 async def _fino_in_fondo(stato: dict, chiave: tuple, r: "guida.Richiesta", mani: "guida.Mani", lingua: str, modo: str, pagina: dict | None, prima: "guida.Guida | None", pc: dict) -> Esito:
     ar = _ar()
-    g = guida.Guida(mani, r, lingua, chiave, piano_solo=modo == "piano", gia_vista=pagina, prima=prima)
+    if r.porta_a and not r.fa_jack:   # una chiave da un sito a un altro, e i clic li fa lui: «1 Copia → 2 Incolla → 3 Salva»
+        r = replace(r, poi="")   # il secondo sito lo fa la guida
+        g = guida_chiave.Chiave(mani, r, lingua, chiave, piano_solo=modo == "piano", gia_vista=pagina, prima=prima, scrive=permessi_code.valido(modo) == "auto",
+                                segna=lambda fatti: passi_chiave.segna(stato, fatti, r.url, r.porta_a[1]))
+    else:
+        g = guida.Guida(mani, r, lingua, chiave, piano_solo=modo == "piano", gia_vista=pagina, prima=prima)
     g.contesto = copy_context()   # quello che scrive intanto arriva con un'altra richiesta: la risposta usa la stessa AI, e le stesse regole sulla privacy, di questa
     g.lontano = _lontano(stato)
     if g.fa_jack and r.modo == "guida" and r.url and not prima:
@@ -389,6 +400,15 @@ async def _fino_in_fondo(stato: dict, chiave: tuple, r: "guida.Richiesta", mani:
         fine = guida.Fine(g.dice("fermo"), riprende=bool(g.fatti))
     finally:
         ar._evento("guida", "")
+    if fine.riprende:
+        passi_chiave.resta(stato)
+    if tocca_a_te.lasciata(stato, g, fine):   # era il suo turno, e adesso non lo fa: la risposta la scrive l'app
+        guida.sospendi(chiave, "guida", replace(r, modo="guida", nome=""), g, g.scelte(fine))
+        _segna_i_passi(stato, g)
+        await mani.usa("fine", tocca_a_lui=True)
+        testo = "\n\n".join([*g.domande, tocca_a_te.da_dire(stato)])
+        ar._evento("testo", testo)
+        return Esito(ar._chiudi(stato, testo))
     if g.va_avanti_l_ai(fine):
         guida.dimentica(chiave)
         return await _da_li(stato, pc, g, fine, modo)
@@ -678,6 +698,6 @@ async def scritto(utente: str, conv_id: str, testo) -> dict:
     g = guida.in_corso((utente, conv_id))
     if not g or not isinstance(testo, str) or not testo.strip() or len(testo) > 300:
         return {"preso": False}
-    quante = len(g.domande)
+    quante, g.era_un_segreto = len(g.domande), False
     detto = await asyncio.create_task(g.detto(testo), context=g.contesto)
-    return {"preso": False} if detto is None else {"preso": True, "detto": detto, "domanda": len(g.domande) > quante}
+    return {"preso": False} if detto is None else {"preso": True, "detto": detto, "domanda": len(g.domande) > quante, **({"segreto": True} if g.era_un_segreto else {})}

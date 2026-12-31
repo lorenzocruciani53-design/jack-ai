@@ -171,7 +171,7 @@ def da_scaricare(testo) -> tuple[str, str] | None:
 # Nomi che sono anche parole di tutti i giorni: valgono solo dopo «su», «di», «sul sito di»…
 _ANCHE_PAROLE = re.compile(r"(?i)^(?:render|sky|tim|notion|threads|slack|zoom|azure|steam|edison|italo|groq|claude|gemini|mistral|resend|drive|railway|aruba|google|microsoft|insta|"
                            r"poste|bpm|sella|ing\(.*|mps|hype|wise|compass|kraken|e \?toro|directa|scalable.*|generali|axa|verti|ups|gls|riscossione|agos)$")
-_PRIMA = r"(?:(?:su|di|da|in|con|per|a|on|in|at|for|from|of|en|sur|bei|auf|no|na|do|da)\s+(?:il\s+|la\s+|un\s+)?|(?:sul|nel|del|dal|al)\s+(?:sito\s+(?:di\s+)?)?|(?:sulle|nelle|delle|dalle|alle)\s+|(?:sito|account|profilo|abbonamento)\s+(?:di\s+)?|d['’]|\bsull['’]|\b[dn]ell['’]|\b[ad]all['’]|(?<=\bdisdire\s)|(?<=\bdisdico\s)|(?<=\bdisdice\s))"
+_PRIMA = r"(?:(?:su|di|da|in|con|per|a|on|in|at|for|from|of|en|sur|bei|auf|no|na|do|da|dentro(?:\s+a)?|into)\s+(?:il\s+|la\s+|un\s+)?|(?:sul|nel|del|dal|al)\s+(?:sito\s+(?:di\s+)?)?|(?:sulle|nelle|delle|dalle|alle)\s+|(?:sito|account|profilo|abbonamento)\s+(?:di\s+)?|d['’]|\bsull['’]|\b[dn]ell['’]|\b[ad]all['’]|(?<=\bdisdire\s)|(?<=\bdisdico\s)|(?<=\bdisdice\s))"
 
 
 _SU = re.compile(r"(?i)\s*(?:su|sul|nel|on|at|en|sur|bei|auf|no|na)\b|\s*sull['’]")
@@ -221,6 +221,48 @@ def sito(testo) -> tuple[str, str, tuple[int, int]] | None:
         return None
     *_, nome, url, dove = max(_di_contorno(t, trovati))
     return nome, url, dove
+
+
+# Una chiave che passa da un sito a un altro: «la chiave API di OpenRouter su Render», «prendi il token da GitHub e mettilo su Netlify» (31/12/2026)
+_UNA_CHIAVE = re.compile(r"(?i)\b(?:chiav[ei]|api[- ]?keys?|keys?|tokens?|secrets?|credenzial[ei]|webhook)\b")
+_SI_METTE = re.compile(r"(?i)\b(?:mett\w*|mess[oaie]\b|incoll\w*|aggiung\w*|inser\w*|salv\w*|copi\w*|port(?:a|are|al[aoe]|arl[aoe])\b|colleg\w*|configur\w*|impost\w*|put|paste|add|set|copy|save)\b")
+PRENDERE_LA_CHIAVE = "prendere la chiave API"
+_LI_DENTRO = re.compile(r"(?i)(?<!\w)(?:su|sul|sulla|in|dentro(?:\s+a)?|nel|nella|a|al|alla|on|into|to|sull['’]|all['’]|nell['’])\s*(?:(?:il|la|the|my|mi[oa])\s+)?(?:(?:sito|account|progetto|server|servizio)\s+(?:(?:di|su|del)\s+)?)?$")
+_DA_LI = re.compile(r"(?i)(?<!\w)(?:da|dal|dalla|di|del|della|from|of|d['’]|dall['’]|dell['’])\s*(?:(?:il|la|the|my|mi[oa])\s+)?(?:(?:sito|account)\s+(?:di\s+)?)?$")
+
+
+def da_e_a(testo) -> tuple[tuple[str, str], tuple[str, str]] | None:
+    """Da dove si prende la chiave e dove si mette: (nome, indirizzo) di tutti e due. None = non e' una chiave da portare da un sito a un altro, o uno dei due non si sa quale sia."""
+    t = str(testo or "")[:600]
+    if not (_UNA_CHIAVE.search(t) and _SI_METTE.search(t)):
+        return None
+    trovati, presi = {}, []
+    for r, nome, url in _elenco():
+        for m in r.finditer(t):
+            da, a = m.start("nome"), m.end("nome")
+            if any(da < y and x < a for x, y in presi):   # «Google Cloud» e' gia' stato letto: li' dentro «Google» non e' un altro sito
+                continue
+            presi.append((da, a))
+            trovati.setdefault(url, (da, nome, url))
+    if len(trovati) != 2:
+        return None
+    primo, secondo = sorted(trovati.values())
+    come = [(bool(_DA_LI.search(t[:x[0]])), bool(_LI_DENTRO.search(t[:x[0]]))) for x in (primo, secondo)]
+    if come[0][1] and not come[1][1] or come[1][0] and not come[0][0]:   # «metti su Render la chiave di OpenRouter»
+        primo, secondo = secondo, primo
+    return primo[1:], secondo[1:]
+
+
+_SALVA = re.compile(r"^(?:save|salva|guardar|enregistrer|speichern|salvar)\b.{0,40}$")   # «Save, rebuild, and deploy» (render.com)
+_LA_METTE = re.compile(r"^(?:yes, )?(?:add|aggiungi|create|crea|set|imposta|insert|inserisci|update|aggiorna|confirm|conferma|submit|invia|apply|applica|connect|collega|continue|continua|done|fatto|ok|deploy)\b.{0,32}$")
+_UNA_IN_PIU = re.compile(r"\b(?:another|more|new|row|import|altr[aei]|altro|nuov[ao]|riga|importa)\b")   # «Add another» apre una riga vuota sotto, e la chiave non e' ancora salvata
+
+
+def la_salva(nomi: list[str]) -> int:
+    """Premuto dopo aver incollato una chiave, quel pulsante la salva? 2 = «Save», 1 = «Add secret», 0 = no."""
+    if any(_UNA_IN_PIU.search(n) or COL_SUO.search(n) for n in nomi):
+        return 0
+    return 2 if any(_SALVA.match(n) for n in nomi) else int(any(_LA_METTE.match(n) for n in nomi))
 
 
 # Certi indirizzi portano dritti al proprio conto: chi vuole solo vedere i prezzi si troverebbe davanti l'accesso.
@@ -515,6 +557,10 @@ STRADE = (
            rf"(?:\+ ?)?{_CREA}(?: (?:una |un |a |new |nuova |your |first )*)?(?:(?:secret |segreta |api |personal |access )*(?:key|chiave(?: api)?|token)(?: api)?)",
            r"(?:le (?:mie|tue) |your |my )?(?:api ?keys?|chiavi(?: api)?|keys|tokens?|(?:personal )?access tokens?|api tokens?|secret keys?|credentials|credenziali|claves(?: api)?|cles(?: api)?)(?: (?:&|and) .{3,14})?",
            r"api|developers?|sviluppatori|developer settings|desarrolladores|per sviluppatori", _IMPOSTAZIONI, r"console|dashboard|go to (?:console|dashboard)|vai alla (?:console|dashboard)", _ACCOUNT),
+    Strada("variabili d'ambiente", r"\bvariabil[ei] d'? ?ambiente\b|\benv(?:ironment)? ?var\w*|\bconfig vars?\b",
+           rf"(?:\+ ?)?(?:{_CREA}|set|edit|modifica)(?: (?:an? |new |un |una |another |the |le )*)?(?:(?:environment |env |config |project |repository |shared )*(?:variables?|vars?|secrets?)|variabil[ei](?: d'ambiente)?|segret[oi])(?: (?:manually|a mano))?",
+           r"(?:environment|(?:environment |env |config )?(?:variables?|vars?)|(?:variables? (?:&|and) )?secrets?(?: (?:&|and) variables?)?|variabili(?: d'ambiente)?)(?: \(?\d+\)?)?",
+           _IMPOSTAZIONI),
     Strada("foto del profilo", r"(?:foto|immagine|picture|photo|avatar|imagen|image|bild)\b.{0,14}\b(?:profil\w*|account|perfil)|\bavatar\b|profile (?:picture|photo)",
            r"(?:cambia|modifica|aggiungi|carica|aggiorna|change|update|edit|upload|add)(?: (?:la |una |your |the )*)?(?:foto|immagine|avatar|photo|picture|image)(?: (?:del )?(?:profilo|profile))?",
            rf"(?:modifica|edit|personalizza|customi[sz]e)(?: (?:il |your |tuo )*)?(?:profilo|profile)|{_DATI_PERSONALI}", _ACCOUNT, _IMPOSTAZIONI),

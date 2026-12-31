@@ -147,8 +147,8 @@
   };
 
   // ══ Colori: adattati al fondo, con tinta e saturazione ferme ═══════════════════════════════════════════
-  const FONDI = { chiaro: [253, 253, 252], scuro: [26, 26, 25], chiamata: [16, 16, 18] };
-  const TESTO = { chiaro: [28, 27, 25], scuro: [237, 236, 232], chiamata: [237, 236, 232] }; // --testo (stile-base.css)
+  const FONDI = { chiaro: [255, 255, 255], scuro: [17, 20, 28], chiamata: [16, 16, 18] };   // --bg (stile-base.css)
+  const TESTO = { chiaro: [18, 21, 29], scuro: [237, 240, 247], chiamata: [237, 240, 247] }; // --testo
   const ALONE = { chiaro: 0.12, scuro: 0.18, chiamata: 0.18 }; // quanto si vede la luce della voce su ogni fondo
 
   function rgb(c) {

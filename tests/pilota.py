@@ -101,7 +101,7 @@ class Scheda:
 class Browser:
     def __init__(self, *opzioni: str, rete: bool = False):
         """rete=True: il browser arriva davvero su internet (solo per guardare a mano: le prove non ne dipendono)."""
-        self._opzioni, self._fili = opzioni if rete else ("--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE 127.0.0.1 , EXCLUDE localhost", *opzioni), []
+        self._opzioni, self._fili = opzioni if rete else ("--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE 127.0.0.1 , EXCLUDE localhost , EXCLUDE *.localhost", *opzioni), []
 
     async def __aenter__(self):
         self._cartella = pathlib.Path(tempfile.mkdtemp(prefix="jack-pilota-"))

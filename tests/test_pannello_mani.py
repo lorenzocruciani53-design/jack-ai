@@ -842,7 +842,7 @@ def i_siti_che_non_vanno() -> None:
 
         # quella che gli ho lasciato da fare non si tocca, qualunque cosa succeda intanto
         fai("apri", url=muro)
-        b._MANI["A/m1"]["tocca_a_lui"] = True
+        b._MANI["A/m1"]["tocca_a_lui"] = time.time()
         fai("apri", url=buono)
         assert finita()
         nuova_richiesta()
@@ -1138,7 +1138,86 @@ def la_guida_comincia_da() -> None:
     ver(r["esito"] == "altrove" and f.js("document.querySelector('input').value") == "bolletta", "la scheda della guida l'ha chiusa: lo si sa, e quella che ha davanti non si tocca", r)
 
 
-PROVE = (carte_e_codici, la_guida_comincia_da, chiusa_a_meta_lavoro, chiusa_fra_due_richieste, conferma_detta_in_chat, accesso_che_si_chiude, quella_che_ha_davanti, un_gesto_detto_subito, indietro_e_della_pagina, i_siti_che_non_vanno, dopo_che_l_ha_usata, cambia_da_sola, nessuno_l_ha_usata, chiude_solo_le_sue, le_schede_non_si_ammucchiano, di_chi_e_la_scheda_nata, mentre_ci_scrive, il_secondo_sito_si_vede, quando_tocca_a_lui, dove_indica_la_freccia, come_sul_telefono, finito_il_lavoro, in_tanti)
+
+def quella_lasciata_a_lui() -> None:
+    """«Quando hai fatto scrivimi «fatto»» (31/12/2026): la pagina del controllo, o dell'accesso, resta li' ad aspettarlo; quando torna si riparte da quella; e quello che ci ha fatto non la rende sua."""
+    muro, buono, finita, dove = sito + "/robot", sito + "/modulo", lambda: pc_schermo.esegui("schermo_fine", {})["ok"], lambda: [f.js("location.pathname", t) for t in f.schede]
+    guida = lambda che="vedi", **a: arriva("browser_guida", {"che": che, "qui": True, **a})   # noqa: E731
+    prima, b.CI_PROVA = b.CI_PROVA, 0.2
+
+    def tocca_a_lui(**fine) -> str:
+        r = guida()
+        assert r["ok"] and r["esito"] == "vista", r
+        f.preme("button", b._MANI["A/m1"]["target"])   # ci prova, e poi «non adesso»
+        guida("fine", **fine)
+        time.sleep(0.4)
+        return b._MANI["A/m1"]["target"]
+    try:
+        fai("apri", url=muro)
+        sua = tocca_a_lui(di_jack=True, tocca_a_lui=True)
+        assert finita()
+        ver(dove() == ["/robot"], "finita la risposta resta li'", dove())
+        nuova_richiesta()
+        r = fai("apri", url=buono)
+        assert finita()
+        ver(r["ok"] and dove() == ["/robot", "/modulo"] and f.davanti != sua, "un altro sito si apre in un'altra scheda, e la sua non si chiude", (dove(), r))
+        nuova_richiesta()
+        r = fai("elementi", ripiglia=True)
+        ver(r["ok"] and "Controllo" in r["testo"] and f.davanti == sua and b._MANI["A/m1"]["target"] == sua, "«fatto»: si riparte da quella, e torna davanti", (r, f.davanti == sua))
+        ver(not b._MANI["A/m1"].get("tocca_a_lui") and not b._MANI["A/m1"].get("dell_utente"), "da qui e' di nuovo una pagina di Jack", b._MANI["A/m1"])
+        fai("leggi")
+        fai("apri", url=sito + "/accesso")
+        assert finita()
+        ver(sorted(dove()) == ["/accesso", "/modulo"], "quello che ci ha fatto gliel'aveva chiesto Jack: ci si apre il sito dopo, e non ne restano tre", dove())
+
+        # la guarda lui, e scrive «fatto»: e' quella, senza «guarda un'altra scheda»
+        da_capo()
+        fai("apri", url=muro)
+        sua = tocca_a_lui(di_jack=True, tocca_a_lui=True)
+        nuova_richiesta()
+        altra = f.apri(sito + "/ferie")
+        r = fai("elementi", ripiglia=True)
+        ver(r["ok"] and "Controllo" in r["testo"] and f.davanti == sua, "anche se intanto guardava una pagina sua", (r, f.davanti == altra))
+
+        # fatto subito: la guida finisce bene, e la pagina e' di Jack come prima
+        da_capo()
+        fai("apri", url=sito + "/accesso")
+        tocca_a_lui(di_jack=True)
+        fai("apri", url=buono)
+        ver(dove() == ["/modulo"], "fatto subito: Jack va avanti nella stessa scheda", dove())
+
+        # una pagina dell'utente: gliela si lascia, si ritrova, e non diventa di Jack
+        da_capo()
+        f.apri(sito + "/negozio")
+        nuova_richiesta()
+        r = fai("elementi")
+        ver("Negozio" in r["testo"], "«entra qui»: e' la pagina che ha davanti", r)
+        sua = tocca_a_lui(di_jack=True, tocca_a_lui=True)
+        nuova_richiesta()
+        fai("apri", url=buono)
+        nuova_richiesta()
+        r = fai("elementi", ripiglia=True)
+        ver(r["ok"] and f.davanti == sua and dove() == ["/negozio", "/modulo"] and b._MANI["A/m1"].get("dell_utente"), "anche una pagina sua si ritrova, e resta sua", (r, dove(), b._MANI["A/m1"].get("dell_utente")))
+
+        # non e' piu' tornato
+        da_capo()
+        fai("apri", url=muro)
+        tocca_a_lui(di_jack=True, tocca_a_lui=True)
+        nuova_richiesta()
+        fai("apri", url=buono)
+        assert finita()
+        ver(dove() == ["/robot", "/modulo"], "per un po' lo aspetta, anche se Jack ha fatto altro", dove())
+        tempo, b.ASPETTA_LUI = b.ASPETTA_LUI, 0.2
+        try:
+            assert finita()
+        finally:
+            b.ASPETTA_LUI = tempo
+        ver(dove() == ["/modulo"], "se non ci torna piu' nessuno non resta li' per sempre", dove())
+    finally:
+        b.CI_PROVA = prima
+
+
+PROVE = (carte_e_codici, la_guida_comincia_da, chiusa_a_meta_lavoro, chiusa_fra_due_richieste, conferma_detta_in_chat, accesso_che_si_chiude, quella_che_ha_davanti, un_gesto_detto_subito, indietro_e_della_pagina, i_siti_che_non_vanno, quella_lasciata_a_lui, dopo_che_l_ha_usata, cambia_da_sola, nessuno_l_ha_usata, chiude_solo_le_sue, le_schede_non_si_ammucchiano, di_chi_e_la_scheda_nata, mentre_ci_scrive, il_secondo_sito_si_vede, quando_tocca_a_lui, dove_indica_la_freccia, come_sul_telefono, finito_il_lavoro, in_tanti)
 
 eseguibile = b.trova_browser()
 if not eseguibile:

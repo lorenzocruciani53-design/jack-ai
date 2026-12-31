@@ -494,11 +494,21 @@ class Schede:
 
     def _scrive(self, s: dict) -> bool:
         """L'utente ha la tastiera proprio in quella pagina? Non basta che Jack sia davanti: di solito scrive in chat, e li' Jack va avanti."""
-        v, u, f = s["v"], _windows(), _Fuoco(ctypes.sizeof(_Fuoco))
-        casa = self.finestra.native.Handle.ToInt64()
-        if v.Left < 0 or not v.Visible or u.GetForegroundWindow() != casa:
-            return False
-        return bool(u.GetGUIThreadInfo(u.GetWindowThreadProcessId(casa, None), ctypes.byref(f)) and u.IsChild(v.Handle.ToInt64(), f.fuoco))
+        v = s["v"]
+        return bool(v.Left >= 0 and v.Visible and self._ha_i_tasti(s))
+
+    def _ha_i_tasti(self, s: dict) -> bool:
+        """La tastiera e' ancora li' dentro, anche se davanti adesso c'e' un'altra scheda."""
+        u, f, casa = _windows(), _Fuoco(ctypes.sizeof(_Fuoco)), self.finestra.native.Handle.ToInt64()
+        return bool(u.GetForegroundWindow() == casa and u.GetGUIThreadInfo(u.GetWindowThreadProcessId(casa, None), ctypes.byref(f)) and u.IsChild(s["v"].Handle.ToInt64(), f.fuoco))
+
+    def _mostra(self, s: dict, guida: bool) -> None:
+        """La porta davanti. In una guida la tastiera la segue, se era in un'altra pagina di quella sessione: copiata una chiave di la', qui basta Ctrl+V. A chi sta scrivendo in chat non si toglie."""
+        segue = guida and any(self._ha_i_tasti(x) for x in list(self.schede.values()) if x is not s and x["chat"] == s["chat"])
+        self._davanti(s)
+        if segue:
+            s["v"].Visible = True
+            s["v"].Focus()
 
     def _lavora(self, s: dict) -> dict:
         """Jack la sta usando: resta sveglia, e si dice dov'e'."""
@@ -802,7 +812,7 @@ class Schede:
                 self.guide[s["chat"]] = time.time()
             elif self._guida(s["chat"]) and self.scelta.get(s["chat"]) != s["n"]:
                 return {"ok": False}
-            self._fa(lambda: self._davanti(s))
+            self._fa(lambda: self._mostra(s, bool(c.get("guida"))))
             self._apri(s)
             return {"ok": True}
         if s and fai == "figlia":   # il clic di Jack ha aperto una scheda? Si dice una volta sola. Una nata prima di «dal» l'ha aperta l'utente: e' sua

@@ -195,6 +195,7 @@ window.GuidaJack = (() => {
     if (!r?.preso) return inFila();
     if (!r.detto) { posto?.remove(); return; } // si vede nella pagina: il riquadro e' gia' al passo dopo
     if (!posto?.isConnected) return; // intanto la guida e' finita: domanda e risposta stanno in quella
+    if (r.segreto) posto.querySelector(".guida-tu").replaceChildren("••••••••"); // la password andava scritta nella pagina: qui non resta in vista
     posto.querySelector(".guida-lui").replaceChildren(r.detto);
     if (!sottoLaVoce()) Fondo.accompagna();
   }

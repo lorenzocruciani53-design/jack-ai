@@ -65,7 +65,7 @@ p = Prova("guidami a cambiare la password su verdolini.it", chat="j4")
 ver(p.visti() == ["Scrivi qui la tua email", "Scrivi qui la tua password", "Scrivi qui la password che usi adesso", "Scrivi qui la password nuova", "Riscrivi la password nuova"], "cambiare la password: a lui solo i campi, i clic li fa Jack", (p.visti(), p.sito.fatti))
 ver(p.sito.fatti == ["Accedi", "Accedi", "Open user menu", "Il mio account", "Sicurezza", "Cambia password", "Salva"], "e Jack preme tutto il resto", p.sito.fatti)
 ver(p.testo.startswith("Fatto: il sito dice «Password aggiornata».") and "Per la prossima volta" not in p.testo and not p.volte, "alla fine lo dice, senza la lista dei passi", p.testo)
-ver(any(x == "Tocca a te · Scrivi qui la tua password" for x in stati(p)) and not any(a.get("valore") for n, a in p.al_pc if n == "browser_guida"), "in chat si legge che tocca a lui, e una password non passa mai da Jack", stati(p))
+ver(any(x == "Tocca a te · Entra col tuo account" for x in stati(p)) and not any(a.get("valore") for n, a in p.al_pc if n == "browser_guida"), "in chat si legge che tocca a lui, e una password non passa mai da Jack", stati(p))
 
 
 def da_solo(pagine, inizio, scopo, **altro):
@@ -107,8 +107,8 @@ ver(not p.visti() and p.volte and "non ti ha fatto entrare" in p.chiesto_all_ai(
 # ------------------------------------------------------------------ dal telefono, a PC spento, coi permessi
 p = Prova(FILM, pagine=CINEMA, apri="casa", chat="j7", luogo={**LUOGO, "telefono": True}, detto=[RISPOSTA])
 ver(not p.visti() and TITOLI[0] in p.all_ai() and p.testo.startswith(RISPOSTA), "dal telefono: Jack lo fa sul PC, e a lui arrivano i film", (p.visti(), p.testo[:120], p.azioni()[:6]))
-p = Prova("guidami a cambiare la password su verdolini.it", chat="j8", luogo={**LUOGO, "telefono": True}, detto=["Per entrare serve la tua password: la scrivi tu al computer."])
-ver(not p.visti() and "scrive dal telefono" in p.chiesto_all_ai() and "Accedi" in p.sito.fatti, "dal telefono un passo suo non lo può fare: glielo dice l'AI, e la pagina resta pronta", (p.visti(), p.chiesto_all_ai()[-500:]))
+p = Prova("guidami a cambiare la password su verdolini.it", chat="j8", luogo={**LUOGO, "telefono": True}, detto=["NON DEVE ARRIVARE QUI"])
+ver(not p.visti() and "entrare col tuo account" in p.testo and "Si fa dal computer" in p.testo and "- Fatto" in p.testo and "Accedi" in p.sito.fatti, "dal telefono un passo suo non lo può fare: glielo dice l'app, e la pagina resta pronta", p.testo)
 p = Prova(FILM, chat="j9", pcs=({**PC, "acceso": False},), detto=[RISPOSTA])
 ver("cercala tu sul web" in p.chiesto_all_ai() and not p.al_pc, "a PC spento: li cerca sul web, non spiega come si fa", (p.chiesto_all_ai()[-500:], p.azioni()))
 for modo in ("accetta", "manuale"):

@@ -13,6 +13,7 @@ import asyncio
 import json
 import re
 import time
+import unicodedata
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field, replace
 from difflib import SequenceMatcher
@@ -164,6 +165,7 @@ class Richiesta:
     mai: str = ""           # «senza pagare», «non inviare niente»: quello che ha detto di non fare
     sue: str = ""           # le parole dell'utente, quando l'obiettivo l'ha scritto un'AI: pagare, eliminare e mandare valgono solo se l'ha detto lui
     fa_jack: bool = False   # i passi che puo' fare li fa Jack, fino al risultato. False = ha chiesto dove cliccare, e li fa lui
+    porta_a: tuple = ()     # (nome, indirizzo) del sito dove va messa la chiave presa qui: quando i clic li fa lui la guida va avanti fin li' (guida_chiave.py)
 
 
 def _via(testo: str, *pezzi: tuple[int, int]) -> str:
@@ -357,7 +359,14 @@ def lo_vuole_fatto(t: str) -> bool:
 def chiede(testo, fidati: bool = False) -> Richiesta | None:
     """La richiesta di una guida, capita senza AI. None = non e' una guida. fidati: ha gia' chiarito che a chiamare e' stato lui."""
     r = _chiede(testo, fidati)
-    return replace(r, fa_jack=True) if r and r.modo in ("guida", "cosa") and not fa_da_se(testo) else r
+    if not r or r.modo not in ("guida", "cosa", "offri"):
+        return r
+    lui = r.modo != "offri" and fa_da_se(testo)
+    if due := strade.da_e_a(testo):   # «la chiave di OpenRouter su Render»: la chiave sta su OpenRouter, e si comincia da li' (31/12/2026)
+        (sito, url), (dove, la) = due
+        r = replace(r, modo="offri" if r.modo == "offri" else "guida", obiettivo=strade.PRENDERE_LA_CHIAVE, sito=sito, url=url, cerca="", seconda="", poi="" if lui else f"mettere la chiave su {dove}",
+                    porta_a=(dove, la), sue=str(testo)[:1500], se_aperta=False, se_ne_parla=False, forse=False)
+    return replace(r, fa_jack=not lui) if r.modo != "offri" else r
 
 
 def _chiede(testo, fidati: bool = False) -> Richiesta | None:
@@ -861,6 +870,11 @@ _DIETRO_LA_CARTA = re.compile(r"\b(?:cvv2?|cvc2?|cvn|cid|codice (?:di sicurezza|
 _UN_PIN = re.compile(r"\b(?:pin|codice (?:segreto|dispositivo|personale|cliente|di accesso)|parola chiave|passcode|secret|token|chiave)\b")   # si scrive coi pallini, e la password e' un'altra cosa
 
 
+def non_protetta(vista: "Vista") -> bool:
+    """Una pagina http: quello che ci si scrive lo puo' leggere chiunque sia in mezzo. Quelle del suo computer e di casa sua no."""
+    return vista.url.startswith("http://") and not re.match(r"http://(?:localhost|127\.|\[::1\]|[\w-]+\.localhost|192\.168\.|10\.)", vista.url)
+
+
 def tipo_campo(v: dict) -> str:
     """Che cosa va in un campo: password, vecchia, nuova, segreto (un PIN), codice, email, utente, telefono, carta, scadenza, cvv, titolare, nome, cognome, cerca. "" = altro."""
     a, ty, n = str(v.get("a") or "").lower(), str(v.get("ty") or "").lower(), " ".join(nomi(v))
@@ -1003,6 +1017,10 @@ class Passo:
     proprio: bool = False    # premuto, ed era proprio la cosa che voleva
     posto: int = 0           # tre campi «Password», quattro passeggeri con «Nome»: quale di quelli che si chiamano uguale
     mio: str = ""            # l'ha fatto Jack: come lo dice («Clicco «Film»»)
+    grande: bool = False     # uno dei gesti che contano, scritto grande («Copia la chiave», guida_chiave.py)
+    tappa: int = 0           # e il suo numero, nel pianeta
+    incolla: bool = False    # e' fatto appena ci incolla qualcosa: non c'e' altro da premere
+    copia: bool = False      # e' fatto appena copia qualcosa
 
     @property
     def chiave(self) -> tuple:
@@ -1039,6 +1057,7 @@ class Mani:
     dire: Callable[[str], None] = lambda testo: None
     numero: int = 1   # la mano di Jack con cui si segue
     visto: dict = field(default_factory=dict)
+    tocca: Callable[..., None] = lambda che="", sito="", nota="", finito=False: None   # la scheda «Tocca a te» nella chat (tocca_a_te.Scheda): che cosa aspetta dall'utente (IN_CHAT); "" = l'ha fatto; finito = la guida si chiude qui
     tr: Callable[..., str] = lambda frase, *valori: re.sub(r"\{\}", lambda _: str(next(it, "")), frase) if (it := iter(valori)) else frase
 
 
@@ -1065,8 +1084,27 @@ FRASI = {
     "da dove parti": "Scrivi qui da dove parti", "scegli da li": "Se esce un elenco, scegli da lì", "il giorno": "Prima guarda se il giorno è giusto", "accanto": "Clicca «{}» accanto al tuo",
     "leggi e avanti": "Leggi che cosa dice, poi vai avanti", "invio": "Poi premi Invio", "fallo": "Fallo tu", "avanti": "Avanti", "chiudi": "Chiudi", "copia": "Copia", "copiato": "Copiato", "passo": "Passo {}", "guardo": "Guardo la pagina…",
     "in alto": "in alto", "in basso": "in basso", "a sinistra": "a sinistra", "a destra": "a destra", "in alto a sinistra": "in alto a sinistra", "in alto a destra": "in alto a destra", "in basso a sinistra": "in basso a sinistra", "in basso a destra": "in basso a destra",
+    "copia la chiave": "Copia la chiave", "quella icona": "È questa icona", "quale chiave": "Se ce n'è più d'una, scegli tu quale", "selezionala": "Selezionala, poi premi {}", "copiata": "Copiata",
+    "incolla": "Incolla", "incolla qui": "Incolla qui", "premi": "Premi {}", "non è lei": "Questa non sembra una chiave: copiala di nuovo nella scheda 1, e incollala qui", "salva": "Salva", "di solito": "Di solito si chiama così", "solo un nome": "È solo un nome, per ritrovarla",
+    "copiata da": "Copia la chiave da {}", "incollata su": "Incolla la chiave su {}", "salvata su": "Salva su {}",
     "clicco": "Clicco «{}»", "clicco qui": "Clicco qui", "scrivo": "Scrivo «{}»", "scelgo": "Scelgo «{}»", "metto la spunta": "Metto la spunta su «{}»", "tolgo la spunta": "Tolgo la spunta da «{}»", "accendo": "Accendo «{}»", "spengo": "Spengo «{}»", "torno indietro": "Torno indietro", "tocca a te": "Tocca a te · {}",
     "ecco": "Ecco qui", "fatto": "Fatto", "già così": "È già così", "perché": "Scegli il motivo che vuoi", "porta a": "Porta a «{}»", "fermati": "Fermati: potrebbe essere una truffa", "un trucco": "Non farlo: è un trucco per farti installare un virus",
+}
+# La scheda «Tocca a te» nella chat, quando il resto lo fa Jack: che cosa deve fare lui, e la riga sotto (tocca_a_te.py). Dicono sempre «nella pagina», mai «qui»: chi legge «scrivi qui la password» in chat ce la scrive (31/12/2026).
+IN_CHAT = {
+    "robot": ("Conferma che non sei un robot", "È un controllo del sito, e lo può fare solo una persona."),
+    "accesso": ("Entra col tuo account", "La password scrivila nella pagina: io non la vedo."),
+    "iscrizione": ("Crea il tuo account", "La password scrivila nella pagina: io non la vedo."),
+    "cambio": ("Scrivi la password nella pagina", "È una cosa tua: io non la vedo."),
+    "recupero": ("Scrivi la tua email nella pagina", "Il sito ti manda come rientrare."),
+    "codice": ("Scrivi nella pagina il codice che ti è arrivato", "In chat non scriverlo: è una cosa tua."),
+    "approva": ("Conferma dal tuo telefono", "Il sito aspetta il tuo sì."),
+    "identita": ("Scegli come entrare", "Va bene quello che usi di solito."),
+    "cookie": ("Scegli che cosa fare con i cookie", "Il sito non va avanti finché non scegli tu."),
+    "paga": ("Il pagamento lo fai tu", "Controlla la cifra nella pagina, e paga solo se ti va bene."),
+    "file": ("Scegli il file nella pagina", "Il sito vuole un file tuo."),
+    "altro": ("Continua tu nella pagina", "Ti ho segnato dove."),
+    "riprova": ("Riscrivi la password nella pagina", "Il sito dice che quella di prima non va bene."),
 }
 # Quelle della chat.
 DICE = {
@@ -1128,7 +1166,11 @@ DICE = {
     "leggo": "Leggo la pagina", "guardo anche": "Guardo anche «{}»", "lo faccio io": "Lo faccio io?",
     "guarda li": "Guarda lo schermo di {}: ti faccio vedere lì dove cliccare.", "lo faccio li": "Lo faccio sullo schermo di {}.",
     "gia dentro": "Sei già dentro: l'accesso qui è fatto.",
+    "chiave passata": "Fatto: la chiave di {} adesso è su {}.", "si chiama": "Lì si chiama «{}»: è il nome che deve usare il tuo programma.",
+    "chiave salvata": "Hai incollato la chiave di {} su {} e hai premuto «{}». Il sito non ha scritto niente: controlla che ci sia rimasta.",
+    "chiave incollata": "La chiave di {} è incollata su {}. Se vedi un pulsante per salvare premilo, se no non resta.",
     "e qui": "È {}: te l'ho rimesso davanti.", "e li": "Te l'ho rimesso davanti: è quello col riquadro colorato.", "non si vede": "In questo momento non lo vedo nemmeno io: guardo di nuovo la pagina.",
+    "non qui": "Quella scrivila nella pagina, non in chat: è una cosa tua. Qui non la tengo.",
     "solo tu": "Questo lo devi fare tu: è una cosa tua, e io non la tocco.", "non prima": "Siamo all'inizio: non c'è una pagina a cui tornare.",
     "va bene": "Va bene, ti aspetto.", "riguardo": "Riguardo la pagina.", "altra cosa": "Va bene, passiamo a quello.", "registriamoci": "Allora prima facciamo l'account.", "password persa": "Nessun problema: la recuperiamo.", "non lo so": "Da qui non lo so dire con sicurezza.",
 }
@@ -1504,7 +1546,7 @@ _ESCE = r"(?:uscit|compars|appars|apert|spuntat|cambiat|arrivat)"
 _PAROLE = (
     ("aspetta", re.compile(r"^\W*+(?:(?:aspett\w*(?: (?:un|solo un)? ?(?:attimo|momento|secondo|minuto|po))?|(?:un|solo un|dammi un|fermati un) (?:attimo|momento|secondo|minuto|attimino)(?: solo)?|aspe)(?:[ ,]+(?:che (?!cos)|sto |devo |vado |cerco |prendo |arrivo|mi )[^?]{0,50})?|"
                            r"(?:sto|devo) (?:scriv|cerc|facend|guard|prend|trov)\w+[^?]{0,40}|ci sono quasi|arrivo(?: subito)?|grazie(?: mille)?|brav\w+|perfetto|bene|benissimo|ottimo|(?:ho )?capito|wait|one (?:sec|second|moment)|thanks?|thank you)\W*+$", _I)),
-    ("guaio", re.compile(r"^\W*+(?:(?:l'|li |lo )?ho (?:gia )?(?:clicc|prem|prov|fatt|tocc|schiacc)\w*(?: [^?]{0,24}?)?[ ,]+(?:ma|pero|e) )?(?:qui |pero |ma |ancora |e )*(?:non (?:succede|cambia|si muove|fa|e (?:successo|cambiato)|mi fa fare) (?:piu )?(?:niente|nulla)|non (?:funziona|va(?: avanti)?|si apre|si carica|carica|risponde|parte|gira)(?: (?:niente|nulla|piu|la pagina|il pulsante|il sito|il link))*|"
+    ("guaio", re.compile(r"^\W*+(?:(?:l'|li |lo )?ho (?:gia )?(?:clicc|prem|prov|fatt|tocc|schiacc|mess|scritt|inserit)\w*(?: [^?]{0,24}?)?[ ,]+(?:ma|pero|e) )?(?:qui |pero |ma |ancora |e )*(?:non (?:succede|cambia|si muove|fa|e (?:successo|cambiato)|mi fa fare) (?:piu )?(?:niente|nulla)|non (?:funziona|va(?: avanti)?|si apre|si carica|carica|risponde|parte|gira)(?: (?:niente|nulla|piu|la pagina|il pulsante|il sito|il link))*|"
                          r"non (?:me l[oa] fa|mi (?:fa|lascia)) (?:fare|andare|entrare|cliccare|passare|continuare|scrivere|premere)[^?]{0,16}|(?:mi |c'e |ci |adesso |ora |e )*(?:(?:da|dice|scrive|viene|esce|spunta|uscito|comparso|apparso|segna) )?(?:un |l')?errore[^?]{0,30}|(?:mi )?dice (?:che )?[^?]{0,24}(?:sbagliat|errat|non (?:e |sono )?(?:valid|corrett|esist|trovat|riconosc))\w*[^?]{0,12}|"
                          r"(?:si e|e|rimane|resta) (?:tutto )?(?:bloccat|piantat|impallat|ferm|rott|inceppat)\w[^?]{0,16}|(?:la pagina |lo schermo )?(?:e|resta|rimane) (?:tutt[ao] )?(?:bianc|vuot|ner)[ao][^?]{0,10}|(?:continua a caricare|carica) ?(?:e basta|sempre|all'infinito|da un[^?]{0,12})?|(?:e|va) (?:lentissim|molto lent|troppo lent)\w)\W*+$|"
                          r"^\W*+(?:nothing happens|(?:it )?(?:doesn't|does not|isn't) work(?:ing)?|(?:i )?get an error[^?]{0,24})\W*+$", _I)),
@@ -1533,6 +1575,98 @@ def parola(testo) -> str:
     """aspetta, guaio, basta, indietro, fallo, fatto, trova, novita. "" = e' un'altra cosa: una domanda, o un lavoro da fare dopo."""
     t = piano(testo) if isinstance(testo, str) and len(testo) <= 90 else ""
     return next((nome for x in dict.fromkeys((t, _senza_attorno(t))) for nome, r in _PAROLE if x and r.match(x)), "")
+
+
+# Quando il resto lo fa Jack e si aspetta solo lui (un accesso, un controllo), le stesse parole dicono altro: «ho finito» e' «fatto», non «basta»; «ok» e' «ci vado adesso»; «non adesso» e' un no.
+# La stessa lettura vale per il «fatto» scritto quando la risposta e' gia' finita (tocca_a_te.py).
+_GIA = r"(?:(?:gia|appena|ora|adesso|tutto|finalmente|anche|subito) )*"
+_FATTA = r"(?:fatt|finit|completat|confermat|cliccat|premut|inserit|scritt|mess|scelt|accettat|rifiutat|superat|risolt|passat|spuntat|effettuat|verificat|loggat|autenticat|selezionat|compilat|digitat|autorizzat|approvat|terminat)[aoie]"
+_DENTRO = r"(?:entrat[aoie]|dentro|loggat[aoie]|autenticat[aoie]|collegat[aoie]|registrat[aoie]|iscritt[aoie]|a posto|apposto)"
+_A_LUI = (
+    ("basta", re.compile(rf"(?:no(?: no)?|(?:no )?(?:non|meglio non) (?:{_GIA}(?:adesso|ora)|(?:mi va|voglio|lo faccio|la faccio|ci entro|entro|accedo|mi interessa|posso (?:adesso|ora))\b.*)|(?:non )?(?:adesso|ora) no|(?:(?:lo|la|ci) (?:faccio|provo|penso|guardo) |magari |facciamo |poi )*(?:dopo|piu tardi|domani|stasera|un'altra volta)|"
+                         r"lascia(?:mo)? (?:stare|perdere)|(?:annulla|basta|fermati|ferma|stop|smetti|lascia)(?: (?:tutto|cosi|qui))?|niente|not now|later|no thanks|cancel|never mind|forget it|ahora no|mas tarde|pas maintenant|plus tard|nicht jetzt|spater|agora nao|mais tarde)")),
+    ("aspetta", re.compile(r"(?:ok|okay|va bene|d'accordo|certo|subito|arrivo|ci vado|perfetto|bene|capito|ho capito|un (?:attimo|momento|secondo|minuto)|aspetta\b.*|(?:(?:adesso|ora|subito) )?(?:lo|la|ci) (?:faccio|provo)(?: (?:subito|adesso|ora|io))?|(?:lo |ci )?sto (?:facendo|entrando|scrivendo|provando|andando)\b.*|ci sono quasi|sure|wait|one (?:sec|second|moment|minute)|on it)(?: (?:ok|grazie|subito|arrivo))*")),
+    ("fatto", re.compile(rf"(?:(?:(?:credo|penso|spero) di|dovrei) )?(?:"
+                         rf"(?:(?:l'|gliel'|te l'|me l'|c'|li |la |le |lo |ci |gia |tutto )*(?:ho|abbiamo)|aver(?:lo|la|li|le|ci)?) {_GIA}{_FATTA}\b.*|(?:mi |ci )?(?:sono|siamo|essere|esserci|essermi) {_GIA}{_DENTRO}\b.*|(?:sono )?(?:riuscit|entrat)[ao]\b.*|(?:tutto |tutta |gia )?(?:{_FATTA}|{_DENTRO})\b.*|"
+                         rf"(?:l')?(?:accesso|login|controllo|verifica|captcha|password|codice|robot|tutto) (?:(?:e|l'ho|ho) )?{_GIA}(?:{_FATTA}|ok|a posto|apposto|riuscit[ao])\b.*|"
+                         r"si(?: si)?|ci sono|eccomi|pront[oa]|tutto ok|"
+                         r"(?:(?:adesso|ora|poi|e) )*(?:puoi )?(?:vai|va|andiamo|andare|procedi|procedere|prosegui|proseguire|continua|continuare|continuiamo|riprendi|ripart[ie]|avanti|prossimo)(?: (?:pure|avanti(?: tu)?|da (?:li|qui)|adesso|ora|jack))*|"
+                         r"(?:e )?(?:adesso|ora|poi)(?: che (?:faccio|si fa|devo fare|succede))?|"
+                         r"(?:(?:all|it's|i'm|i am|i've|i have|yes) )*(?:done|finished|logged in|signed in|passed|ready|in)\b.*|i did(?: it)?|go (?:on|ahead)|continue|next|"
+                         r"ya (?:esta|he entrado|entre|lo hice)|listo|lista|hecho|he (?:entrado|terminado|hecho)\b.*|c'est (?:fait|bon)|fait|j'ai (?:fait|fini|termine)\b.*|je suis (?:connecte|entre)e?|fertig|erledigt|ich bin (?:drin|fertig|eingeloggt)|feito|ja (?:esta|entrei|fiz)|entrei)")),
+)
+_NON_E_FATTO = re.compile(r"\b(?:ma|pero|male|casino|error[ei]?|sbagli\w*|non|niente|nulla|problem\w*|blocc\w*|mai|ancora|but|wrong|not|didn't|can't|never|still|ne|pas|nicht|nao)\b")
+_TOGLIE = re.compile(r"^(?:(?:ok|okay|si|ecco|jack|allora|dai|perfetto|bene|va bene|e|ah|senti|scusa|guarda|grazie|yes|adesso|ora) )+(?=\S)|(?<=\S)(?: (?:jack|grazie(?: mille)?|per favore|dai|scusa|eh|ok|thanks))+$")
+
+
+_SMETTE = re.compile(r"\b(?:lascia(?:mo)?|annulla|basta|fermati|ferma|stop|smetti|niente|cancel|never mind|forget it|non mi interessa)\b")
+
+
+def smette(testo) -> bool:
+    """«Basta», «lascia stare»: non lo vuole piu'. «Non adesso», «dopo»: lo vuole ancora, e la pagina resta li' ad aspettarlo."""
+    return a_lui(testo) == "basta" and bool(_SMETTE.search(piano(testo)))
+
+
+def a_lui(testo) -> str:
+    """Che cosa dice chi doveva fare una cosa sua: «fatto», «aspetta» (ci va adesso), «basta» (adesso no). "" = un'altra cosa: un guaio, una domanda, un lavoro."""
+    if not isinstance(testo, str) or len(testo) > 160:
+        return ""
+    t = " ".join(re.sub(r"[^\w' ]+", " ", piano(testo)).split())
+    for x in dict.fromkeys((t, _TOGLIE.sub("", _TOGLIE.sub("", t)))):
+        for nome, r in _A_LUI:
+            if x and r.fullmatch(x) and not (nome == "fatto" and _NON_E_FATTO.search(x)):
+                return nome
+    return ""
+
+
+# «Готово», «完了しました», «हो गया»: la parola gliel'abbiamo chiesta noi, nella lingua della sua app, e in quella lingua si riconosce. Le piu' comuni le legge gia' a_lui (31/12/2026).
+POI = "Quando hai fatto scrivimi «fatto», e vado avanti io."
+_FRA_VIRGOLETTE = re.compile(r"[«“„‘「『\"]([^«»“”„‘’「」『』\"]{1,32})[»”“’」』\"]")
+
+
+def lettere(testo) -> str:
+    """Solo le lettere, minuscole, con i segni delle vocali (in hindi e in thai sono caratteri a parte)."""
+    return "".join(c for c in unicodedata.normalize("NFC", str(testo or "")[:200]).casefold() if unicodedata.category(c)[0] in "LM")
+
+
+def la_parola(frase: str) -> str:
+    """Quella che gli chiediamo di scrivere, com'e' nella frase tradotta: «skriv «ferdig», så fortsetter jeg» → «ferdig»."""
+    return m[1].strip() if (m := _FRA_VIRGOLETTE.search(frase)) else ""
+
+
+def l_ha_scritta(testo, parole) -> bool:
+    """La parola da sola, o in testa a una frase corta («완료했어요», «hotovo, pokračuj»)."""
+    t = str(testo or "")
+    return len(t) <= 40 and not re.search(r"[?？؟;]\s*$", t) and any((p := lettere(x)) and lettere(t).startswith(p) for x in parole)
+
+
+# Una password, o un codice: quello che viene dopo «la password e'», o una parola con dentro cifre o segni, da sola o quasi.
+_LA_DICE = re.compile(r"(?i)\b(?:password|passwd|pass|pw|psw|pin|codice|code|otp)\b\s*(?:(?:è|e['’]|:|=|is|sarebbe)\s*\S{3}|(?=\S{0,40}\d)\S{4})")
+UN_EMAIL = re.compile(r"[\w.+-]{1,64}@[\w-]{1,63}(?:\.[\w-]{2,24}){1,3}")
+_INDIRIZZO_WEB = re.compile(r"(?i)https?://\S+|(?:www\.)?[\w-]+(?:\.[\w-]+)*\.(?:it|com|net|org|eu|info|io|gov|edu)(?:/\S*)?")
+_NON_E_UN_SEGRETO = re.compile(r"(?:aiuto|aiutami|come|perche|dove|cosa|quale|quando|quanto|chi|grazie|spiegami|registra\w*|iscriv\w*|password|account|accesso|accedi|entra|login|google|facebook|apple|spid|email|mail|codice|captcha|robot|sito|pagina|telefono|continu\w*|help|what|where|how|why|which)")
+
+
+def un_segreto(testo) -> bool:
+    """Ha scritto in chat quello che andava nella pagina? Non lo deve vedere nessuna AI, e non si tiene da nessuna parte."""
+    t = str(testo or "").strip()
+    if len(t) > 120 or "?" in t[-1:]:
+        return False
+    if _LA_DICE.search(t) or re.fullmatch(r"\d{2,4}(?:[ -]\d{2,4}){1,3}", t):
+        return True
+    parole = [p for p in (x.strip(".,;:«»\"()") for x in t.split()) if p]
+    if len(parole) > 4:
+        return False
+    for p in parole:
+        if UN_EMAIL.fullmatch(p) or _INDIRIZZO_WEB.fullmatch(p):
+            continue
+        if re.fullmatch(r"\d{4,10}", p) or len(p) > 5 and re.search(r"[^\W\d_]", p) and re.search(r"\d|[^\w'’.,!?…/-]", p):
+            return True
+    return len(parole) == 1 and re.fullmatch(r"[^\W_]{6,64}", parole[0]) is not None and not _NON_E_UN_SEGRETO.fullmatch(piano(parole[0]))   # «verdolini»: anche una parola qualunque puo' essere la sua
+
+
+# «Entra col mio account mario@verdolini.it»: quella e' la sua email, e nel campo la scrive Jack. «Scrivi a mario@…» no: e' di un altro.
+_LA_SUA_EMAIL = re.compile(r"(?i)\b(?:acced\w{0,6}|entra\w{0,4}|log ?in|account|(?:mia|con la) (?:e-?mail|mail|posta))\b[^.!?\n@]{0,40}?(?<![\w.+-])(" + UN_EMAIL.pattern + ")")
 
 
 _DOMANDA = re.compile(r"^\W*(?:(?:ma|e|scusa|ok|aspetta|jack|pero|quindi|allora)[ ,]+)*(?:(?:che|cosa|come|perche|quale|quali|quanto|quanti|quanta|quante|chi|dove|quando|devo|posso|serve|costa|si paga|si puo|e (?:gratis|sicuro|normale|obbligatorio|giusto|a pagamento)|sono obbligat\w|va bene|mi conviene|c'e|"
@@ -1726,7 +1860,7 @@ class Guida:
     # -------------------------------------------------------------- chi lo fa
     def tocca_a_me(self, p: Passo) -> bool:
         """Lo fa Jack? Tutto quello che puo' fare. All'utente restano le cose sue: password e codici, pagare, eliminare, mandare, accettare, una scelta che non ha detto, un file del suo computer."""
-        if not self.fa_jack or p.solo_tu or p.numeri or p.aspetta or p.robot or p.modulo or p.chiave in self.non_fatti:
+        if not self.fa_jack or p.solo_tu or p.numeri or p.aspetta or p.robot or p.modulo and not p.valore or p.chiave in self.non_fatti:
             return False
         if p.fai in ("scrivi", "scegli"):   # solo le parole che ha detto lui
             return bool(p.valore and p.numero)
@@ -1827,6 +1961,12 @@ class Guida:
             return self._riempi(vista, [*prima_della_password[-1:], *segrete[:1]], "accesso")
         return []
 
+    @cached_property
+    def sua_email(self) -> str:
+        """Quella con cui entra, se l'ha detta: nella richiesta («col mio account mario@verdolini.it»), o in chat davanti a quel campo."""
+        m = _LA_SUA_EMAIL.search(str(self.r.sue or "")[:2000])
+        return m[1] if m else ""
+
     def _riempi(self, vista: Vista, campi: list, che: str) -> list[Passo]:
         passi, nuove, viste = [], int(che == "cambio" and bool(self.strada and self.strada.nome == "password dimenticata" or re.search(r"\b(?:reimpost|reset|recuper)", vista.chiara)) and not any(c[2] in ("vecchia", "nuova") for c in campi)), set()
         for n, v, quale in campi:
@@ -1836,6 +1976,8 @@ class Guida:
                 continue
             p = self.su(n, v, "campo", motivo=self.d("una volta") if che == "accesso" and not passi and not self.fatti_di("campo") and quale not in ("password", "segreto") else "")
             p.modulo = che
+            if self.fa_jack and che in ("accesso", "recupero") and not p.solo_tu and self.sua_email and (quale == "email" or any("mail" in x for x in nomi(v))) and not (self.rifiuti and not self.rifiutata):
+                p.valore = self.sua_email
             if quale in ("nuova", "password") and che == "cambio":
                 p.testo = self.d("ripeti" if nuove > 1 else "nuova" if nuove else "vecchia")
             elif quale in ("password", "nuova") and che == "iscrizione":
@@ -1954,7 +2096,7 @@ class Guida:
 
     def _a_chi(self, passi: list[Passo], vista: Vista) -> Fine | None:
         """A chi va quello che sta per scrivere? Una password o una carta non si fanno mettere in un riquadro di un altro sito, in uno dove l'ha portato una mail, o in uno che si spaccia per un altro."""
-        suoi = [v for p in passi if p.solo_tu and (v := vista.di(p.numero)).get("t") in _CAMPI and tipo_campo(v) in _SEGRETI]
+        suoi = [v for p in passi if p.solo_tu and (v := vista.di(p.numero)).get("t") in _CAMPI and (p.incolla or tipo_campo(v) in _SEGRETI)]
         if not suoi:
             return None
         if chi := strade.finge(vista.url, vista.capo, vista.titolo):
@@ -2213,6 +2355,10 @@ class Guida:
         """Il passo deciso dal codice. In una pagina con trecento cose ci vogliono anche due decimi di secondo: intanto il server risponde agli altri."""
         return await asyncio.to_thread(self.dal_codice, vista) if len(vista.voci) + len(vista.lontane) > 90 else self.dal_codice(vista)
 
+    def _a_modo_suo(self, vista: Vista) -> list[Passo] | Fine | None:
+        """Quello che cerca solo una guida fatta apposta (guida_chiave.py), appena la pagina e' libera."""
+        return None
+
     def dal_codice(self, vista: Vista) -> list[Passo] | Fine | None:
         """Il prossimo passo senza chiedere a nessuno. None = qui serve un'AI."""
         if self.scelta_a_mano:   # «Proviamo da «Workspace»»
@@ -2237,7 +2383,7 @@ class Guida:
             self.vani.add(ultimo.chiave)
             self.da_evitare.append(piano(ultimo.nome))
             return [Passo(fai="guarda", testo=self.d("pagina rotta"), perche=self.d("pagina rotta sotto"), cosa="indietro", fallo=self.d("indietro"), url=vista.url)]
-        if vista.url.startswith("http://") and not re.match(r"http://(?:localhost|127\.|\[::1\]|[\w-]+\.localhost|192\.168\.|10\.)", vista.url) and any(q in ("password", "segreto", "vecchia", "nuova", "carta", "cvv") for _n, _v, q in self._campi(vista)):
+        if non_protetta(vista) and any(q in ("password", "segreto", "vecchia", "nuova", "carta", "cvv") for _n, _v, q in self._campi(vista)):
             return Fine(self.dice("non protetto", vista.casa))
         codici = [(n, v) for n, v, q in self._campi(vista) if q == "codice"]
         if codici and not all(pieno(v) for _n, v in codici):
@@ -2253,6 +2399,8 @@ class Guida:
             return manca
         if self.dritto:   # niente da cercare: quello che ha chiesto e' gia' qui davanti
             return Fine("", ai=True)
+        if suoi := self._a_modo_suo(vista):
+            return suoi
         if identita := self._identita(vista):
             return [identita]
         if (scelta := self._salva_la_scelta(vista)) or (scelta := self._da_scegliere(vista)):
@@ -3091,14 +3239,27 @@ class Guida:
         return [Passo(fai="guarda", testo=self.d("altrove", nome) if nome else self.d("altrove senza"), cosa="indietro", fallo=self.d("indietro"), url=vista.url)]
 
     # -------------------------------------------------------------- quello che scrive in chat intanto
+    def _in_lingua(self, testo) -> str:
+        if self.lingua == "it":
+            return ""
+        return "basta" if lettere(testo) == lettere(self.mani.tr("Non adesso")) else "fatto" if l_ha_scritta(testo, (la_parola(self.mani.tr(POI)), self.mani.tr("Fatto"))) else ""
+
     async def detto(self, testo: str) -> str | None:
         """Una cosa scritta in chat mentre un passo aspetta: che cosa rispondergli ("" = niente, si vede nella pagina). None = non e' per la guida: aspetta il suo turno."""
-        che, p, chiaro = parola(testo), self.ora if self.in_attesa else None, piano(testo)
+        p, chiaro = self.ora if self.in_attesa else None, piano(testo)
+        che = self.fa_jack and self.ora and not self.ora.mio and (a_lui(testo) or self._in_lingua(testo)) or parola(testo)   # l'ultima cosa la doveva fare lui
         if truffe.truffa(testo):   # «il tecnico al telefono mi dice di premere qui, va bene?»
             self.avviso = self.dice(f"truffa {quale}" if (quale := truffe.quale(testo)) else "truffa")
             await self._al_passo("chiudi")
             return ""
         self.da_quando = time.monotonic()
+        if p and not che and p.solo_tu and (p.fai == "tu" or tipo_campo(self.vista.di(p.numero)) in _SEGRETI) and un_segreto(testo):   # prima di tutto il resto: una domanda va a un'AI, e questa no
+            self.era_un_segreto = True
+            return self.dice("non qui")
+        if p and p.fai == "scrivi" and not p.solo_tu and p.modulo in ("accesso", "recupero") and self.fa_jack and not che and (sua := UN_EMAIL.fullmatch(testo.strip())):   # davanti al campo dell'email l'ha scritta in chat: nel campo la mette Jack
+            self.sua_email = sua[0]
+            await self._al_passo("altrove")
+            return ""
         della_password = bool(p) and p.fai == "scrivi" and tipo_campo(self.vista.di(p.numero)) in ("password", "vecchia")
         for r, nome, frase in ((_SENZA_ACCOUNT, "registrarsi", "registriamoci"), (_PASSWORD_PERSA, "password dimenticata", "password persa"), (_NON_LA_RICORDA, "password dimenticata", "password persa")):
             if (r is not _NON_LA_RICORDA or della_password) and r.search(_senza_attorno(chiaro).strip(" .,!?")) and not (self.strada and self.strada.nome == nome):
@@ -3138,6 +3299,7 @@ class Guida:
             self.fa_jack = not self.solo_guarda
         if che == "indietro" and not self.prima_url:
             return self.dice("non prima")
+        self.basta_cosi = che == "basta" and smette(testo)
         if che:
             self.torna = che == "indietro"
             await self._al_passo({"fatto": "fatto", "fallo": "fallo", "basta": "chiudi"}.get(che, "altrove"))
@@ -3433,14 +3595,16 @@ class Guida:
         return Fine(testo, bene=True, nella_pagina=self.d("fatto"))
 
     # -------------------------------------------------------------- far vedere, e aspettare
+    copia_i_valori = True   # accanto a quello che gli si suggerisce di scrivere c'e' «Copia»
+
     def per_il_pc(self, p: Passo, quale: int) -> dict:
         return {k: v for k, v in {
-            "numero": p.numero, "numeri": list(p.numeri) or None, "nome": p.nome, "fai": p.fai, "testo": p.testo, "perche": p.perche, "valore": p.valore, "invio": p.invio, "passo": self.d("passo", quale),
+            "numero": p.numero, "numeri": list(p.numeri) or None, "nome": p.nome, "fai": p.fai, "testo": p.testo, "perche": p.perche, "valore": p.valore, "invio": p.invio, "passo": self.d("passo", quale), "tappa": p.tappa or quale, "grande": p.grande, "incolla": p.incolla, "cursore": p.incolla, "copia": p.copia,
             "fallo": p.fallo, "avanti": self.d("avanti") if p.avanti else "", "tinta": TUA if p.solo_tu else "", "robot": p.robot, "aspetta": p.aspetta}.items() if v}
 
     async def mostra(self, passi: list[Passo]) -> tuple[Passo, dict]:
         """Fa vedere il primo e aspetta che lo faccia. Gli altri li ha gia' il PC, che li fa vedere da se' appena si puo'."""
-        parole, utili = {"chiudi": self.d("chiudi"), "copia": self.d("copia"), "copiato": self.d("copiato"), "file": self.d("scegli il file")}, parole_utili(self.obiettivo)
+        parole, utili = {"chiudi": self.d("chiudi"), "file": self.d("scegli il file"), "non è lei": self.d("non è lei"), **({"copia": self.d("copia"), "copiato": self.d("copiato")} if self.copia_i_valori else {})}, parole_utili(self.obiettivo)
         p, resto, ancora, menu, utile, self.da_quando = passi[0], passi[1:], False, self.per_i_menu(), piano(self.obiettivo), time.monotonic()
         self._racconta(p)
         while True:
@@ -3469,10 +3633,36 @@ class Guida:
 
     def _racconta(self, p: Passo) -> None:
         self.ora = p
-        self.mani.dire(self.d("tocca a te", p.testo) if self.fa_jack else f"{self.d('passo', len(self.fatti) + 1)} · {p.testo}")
+        if not self.fa_jack:
+            self.mani.dire(f"{self.d('passo', len(self.fatti) + 1)} · {p.testo}")
+            return
+        che = self.che_tocca(p)   # il resto lo fa Jack: l'utente deve sapere che adesso si aspetta lui, e per che cosa
+        self.mani.dire(self.d("tocca a te", self.mani.tr(IN_CHAT[che][0])))
+        self.mani.tocca(che, rischi.casa(p.url) or self.vista.casa, self.nota_in_chat(p))
+
+    def nota_in_chat(self, p: Passo) -> str:
+        """La riga sotto al titolo della scheda. "" = quella di sempre (IN_CHAT)."""
+        return ""
+
+    def che_tocca(self, p: Passo) -> str:
+        """Di che cosa si tratta, per dirlo in chat (IN_CHAT). Con le parole della nuvoletta no: «Scrivi qui la tua password», letto in chat, la fa scrivere in chat."""
+        v = self.vista.di(p.numero)
+        quale = tipo_campo(v) if v.get("t") in _CAMPI else ""
+        if p.cosa in ("robot", "cookie", "approva", "identita") or p.cosa == "riprova" and quale in ("password", "segreto"):
+            return p.cosa
+        if p.modulo == "codice" or quale == "codice" or p.fai == "tu" and p.cosa == "campo":
+            return "codice"
+        if p.modulo in ("accesso", "iscrizione", "cambio", "recupero"):
+            return p.modulo
+        if quale in ("carta", "scadenza", "cvv", "titolare") or p.solo_tu and pericolo(v, self.vista) == "paga":
+            return "paga"
+        if p.solo_tu and quale in _SEGRETI:
+            return "accesso"
+        return "file" if v.get("t") == "campo file" or any(_APRE_I_FILE.search(x) for x in nomi(v)) else "altro"
 
     def _lo_faccio(self, p: Passo) -> None:
         self.ora, p.mio = p, self.mio(p)
+        self.mani.tocca()
         self.mani.dire(p.mio)
 
     def _segna(self, p: Passo, r: dict) -> None:
@@ -3499,6 +3689,8 @@ class Guida:
         r = await leggi(self.mani, parole_utili=parole_utili(self.obiettivo), voci_utili=self.per_i_menu(), giro=self.da_qui)
         if r.get("fermato"):
             raise Fermata
+        if not r.get("ok"):
+            self.come = "chiusa"
         return Vista(r.get("pagina")) if r.get("ok") else Fine(self.dice("pc muto" if _PC_MUTO.search(str(r.get("errore") or "")) else "chiusa"), riprende=bool(self.fatti or self.ora))
 
     def _lente(self, vista: Vista, p: Passo, cambi: list[str]) -> Passo | None:
@@ -3519,10 +3711,13 @@ class Guida:
         """Dopo un passo: com'e' andata, e la pagina di adesso."""
         if r.get("fermato"):
             raise Fermata
+        self.come = str(r.get("esito") or "")
         if not r.get("ok"):   # la cosa non c'e' piu', o e' spenta: si riguarda la pagina
             self.errori += 1
             return Fine("", ai=True) if self.errori > 3 else await self._riguarda()
         esito, vista = str(r.get("esito") or ""), Vista(r.get("pagina"))
+        if esito == "fatto":
+            self.mani.tocca()
         if self.torna:
             self.torna, self.da_qui = False, len(self.fatti)
             return await self._apri(self.prima_url)
@@ -3738,6 +3933,7 @@ class Guida:
     dopo: Vista | None = None    # la pagina come l'ha lasciata l'ultimo passo
     guaio: tuple | None = None   # il pulsante di cui ha detto «non succede niente»
     altra_cosa = False           # vuole un'altra guida
+    era_un_segreto = False       # l'ultima cosa scritta in chat andava nella pagina: la chat la copre
 
     async def _riguarda(self) -> Vista | Fine:
         return await self.guarda()
@@ -3822,7 +4018,7 @@ class Guida:
                 if tocca_a_me := self.tocca_a_me(passi[0]):
                     self._lo_faccio(passi[0])
                 elif self.lontano:   # scrive dal telefono: un passo suo nella pagina del computer non lo puo' fare
-                    self.manca_lui, vista = passi[0].testo, Fine("", ai=True, resa=True)
+                    self.manca_lui, self.ora, vista = passi[0].testo, passi[0], Fine("", ai=True, resa=True)
                     continue
                 p, r = (passi[0], {"ok": True, "esito": "fallo"}) if tocca_a_me else await self.mostra(passi)
                 try:
@@ -3835,6 +4031,7 @@ class Guida:
             fine = Fine(self.avviso, nella_pagina=self.d("un trucco" if self.vista.trappola else "fermati"), guai=True) if self.avviso else vista
             return fine
         finally:
+            self.mani.tocca(finito=True)
             if _IN_CORSO.get(self.chi) is self:
                 _IN_CORSO.pop(self.chi, None)
             await asyncio.shield(asyncio.ensure_future(self._via(fine)))
@@ -3843,6 +4040,8 @@ class Guida:
     dritto = ""       # l'indirizzo dei risultati di quello che ha chiesto, su quel sito
     lontano = False   # chi ha chiesto scrive dal telefono: quello che puo' fare solo lui, lo fara' al computer
     manca_lui = ""    # il passo che toccava a lui, e da li' non poteva fare
+    basta_cosi = False   # «basta», «lascia stare»: non lo vuole piu' («non adesso» invece vuol dire dopo)
+    come = ""         # com'e' finito l'ultimo passo: «fatto», «chiudi» (adesso no), «tardi» (dieci minuti senza nessuno), «chiusa» (la pagina non c'e' piu')
 
     @property
     def vuole_sapere(self) -> bool:

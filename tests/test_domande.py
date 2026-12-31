@@ -127,7 +127,7 @@ for d, atteso in (({"tipo": "schermo", "pc": "Portatile"}, "Posso usare mouse e 
     chk(atteso, domande.domanda(d)["titolo"] == atteso, domande.domanda(d))
 chk("di un file si legge tutto il percorso, se nella domanda non c'e' gia'", [domande.domanda({"tipo": "file", "pc": "x", "comando": c})["testo"] for c in ("Modifica src/index.html", "Modifica index.html")]
     == ["src/index.html", ""])
-senza = [t for t in attese._CORPI if t not in ("accesso-pc", "scelta") and not domande.domanda({"tipo": t, "pc": "x", "quante": 2, "azione": "scrivere nel Team" if t == "estraneo" else ""})]
+senza = [t for t in attese._CORPI if t not in ("accesso-pc", "scelta", "tocca") and not domande.domanda({"tipo": t, "pc": "x", "quante": 2, "azione": "scrivere nel Team" if t == "estraneo" else ""})]
 chk("ogni tipo di permesso ha la sua domanda", not senza, senza)
 senza = [n for n, cosa in estranei._COSA.items() if not domande.domanda({"tipo": "estraneo", "azione": cosa})]
 chk("anche ogni cosa che nessuno gli ha chiesto (estranei.py)", not senza, senza)

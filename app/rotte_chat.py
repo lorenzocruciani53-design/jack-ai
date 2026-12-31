@@ -12,6 +12,7 @@ from fastapi import APIRouter, BackgroundTasks, File, Form, Request, UploadFile
 from fastapi.responses import JSONResponse, StreamingResponse
 
 from . import ai_router, allegati, argini, attachments, attese, auth, campi, collegamento_pc, crediti, credito, diretta, guida_chat, immagini, lavoro_pc, opere, pagamenti, parole_sue, piani, preferenze, push, registro_ai, riassunto_chat, rilettura, riparte, sono_io, storage, team, users, temporanee
+from . import tocca_a_te
 from . import titolo_chat as nomi
 from .rotte_conversazioni import _ERRORE_PIN, _bloccata_e_chiusa, _e_codice
 from .web_comune import _IN_CORSO, _LAVORI_IN_CORSO, _TESTI_IN_CORSO, _corpo_json, _require_user, _sse
@@ -194,7 +195,7 @@ async def api_chat(
     )
 
 
-_ASPETTANO = ("consenso", "accesso-pc", "scelta")  # gli eventi con cui Jack chiede qualcosa e aspetta (attese.py)
+_ASPETTANO = ("consenso", "accesso-pc", "scelta", "tocca")  # gli eventi con cui Jack chiede qualcosa e aspetta (attese.py)
 
 
 def _eventi(utente: str, ctx: dict):
@@ -726,6 +727,8 @@ async def _chat_core_interno(request, background_tasks, conversation_id, message
     nota_allegato = (" ".join(note_allegato) + " ") if note_allegato else ""
     image_data_url = image_data_urls if len(image_data_urls) > 1 else (image_data_urls[0] if image_data_urls else None)
     messaggio_utente_salvato = f"{nota_allegato}{message}".strip() or nota_allegato.strip()
+    if luogo_pc and not nota_allegato and tocca_a_te.dopo(history, message)[0] == "segreto":   # la password andava scritta nella pagina del sito: nella chat non resta
+        messaggio_utente_salvato = tocca_a_te.COPERTA
     tipo_crediti = "code" if (progetto_codice or luogo_pc) else "chat"
     misura = registro_ai.apri("voce" if ctx.get("vocale") else "code" if tipo_crediti == "code" else "altro")   # quante AI chiama questo messaggio: solo numeri, mai il testo
     crediti.TIPO.set(tipo_crediti)  # per dire, in Impostazioni › Piano, cosa consuma di piu'

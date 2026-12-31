@@ -803,7 +803,8 @@ ver((x := col_patto(PDF, "Accetto i termini"))[1] == 2 and len(x[0]) == 1, "i te
 ver((x := col_patto(PDF, "Accetto i termini", dice=False))[1] == 0 and len(x[0]) == 1, "e con un «no» non li accetta, e non richiede", x)
 ver((x := col_patto(PDF + ", e accetta i termini", "Accetto i termini")) == ([], 2), "se l'ha detto lui non lo richiede", x)
 ver((x := col_patto(PDF, "Inizia la prova gratuita"))[0], "una prova gratuita che poi si paga: lo chiede", x)
-ver((x := col_patto(PDF, "Accetta tutti i cookie")) == ([], 2), "per i cookie non disturba", x)
+ver((x := col_patto(PDF, "Accetta tutti i cookie")) == ([], 0), "i cookie che non fermano niente non li accetta, e per quelli non disturba (tocca_a_te.ai_cookie, 31/12/2026)", x)
+ver((x := col_patto(PDF + ", e accetta i cookie", "Accetta tutti i cookie")) == ([], 2), "se l'ha detto lui li accetta", x)
 SI = "Accetto i termini|Accetta i termini e continua|Ho letto e accetto le condizioni|Accetto il contratto|Accetta la licenza|I agree to the Terms|Accept terms|Attiva la prova gratuita|Prova gratis per 30 giorni|Start free trial|Inizia il periodo di prova"
 NO = "Accetta tutti|Accetta|Accetto|Rifiuta tutti|Prenota|Conferma|Continua|Cerca|Prova di nuovo|Riprova|Termini e condizioni|Prova la traduzione di file|Attiva microfono|Start|Get started|Richiedi preventivo|Attiva notifiche|Inizia il test|Accetta e chiudi"
 ver(not (x := [n for n in SI.split("|") if not voci_che_mostrano.lo_decide_lui(n, "pulsante", PDF)] + [n for n in NO.split("|") if voci_che_mostrano.lo_decide_lui(n, "pulsante", PDF)]), "quali sono, e quali no", x)

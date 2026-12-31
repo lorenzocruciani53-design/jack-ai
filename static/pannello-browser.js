@@ -27,11 +27,51 @@ window.PannelloCode = (function () {
       disegna();
     });
     barra.after(nota);
+    // Una chiave passa da un sito all'altro (app/passi_chiave.py): sotto all'indirizzo si vede a che punto si e', e le due schede prendono il nome del loro passo.
+    const PASSI = ["Copia", "Incolla", "Salva"];
+    const via = el("div", "pb-via", PASSI.map((t, i) => `<span class="pbv"><i>${i + 1}</i><span>${t}</span></span>`).join('<span class="pbv-tratto"></span>') + '<small data-no-traduci></small><b>Fatto</b>');
+    via.setAttribute("role", "status");
+    via.hidden = true;
+    nota.after(via);
+    let tappe = null, viaTra = 0;
+    window.addEventListener("jack-passi", (e) => {
+      let p = null;
+      try { p = JSON.parse(e.detail); } catch {}
+      clearTimeout(viaTra);
+      tappe = p?.da || p?.a ? { ...p, chat: chatAdesso, schede: tappe?.chat === chatAdesso ? tappe.schede : [] } : null;
+      disegna();
+    });
+    const nelSito = (x, casa) => { try { const h = new URL(x.url).hostname; return !!casa && (h === casa || h.endsWith("." + casa)); } catch { return false; } };
+    function passiDelleSchede() { // scheda -> il suo passo. E' quella dove ha lavorato Jack, e il nome le resta anche mentre lui e' nell'altra
+      const quali = new Map();
+      if (tappe?.chat === chatAdesso) [tappe.da, tappe.a].forEach((casa, i) => {
+        const sue = mie().filter((s) => !quali.has(s.n) && nelSito(s, casa)), x = sue.find((s) => s.n === tappe.schede[i]) || sue.filter((s) => s.jack).pop();
+        if (x) quali.set((tappe.schede[i] = x.n), i);
+      });
+      return quali;
+    }
+    function disegnaVia() {
+      via.hidden = tappe?.chat !== chatAdesso;
+      if (via.hidden) return;
+      via.classList.toggle("finita", tappe.fatti > 2);
+      via.querySelectorAll(".pbv").forEach((x, i) => {
+        const come = i < tappe.fatti ? "fatto" : i === tappe.fatti ? "ora" : "";
+        if (x.dataset.come === come) return;
+        x.dataset.come = come;
+        x.firstChild.innerHTML = come === "fatto" ? IC.spunta : i + 1;
+      });
+      via.querySelector("small").textContent = tappe.fatti ? tappe.a : tappe.da;
+    }
     let vero = false;            // il programma ha il browser dentro
     let schede = new Map();      // numero -> notizie dal programma
     let davanti = 0, visibile = false, chatAdesso = "", mostrabile = false, coperto = false, mandato = "", mandando = false, fotoDi = 0, fotoQuando = 0;
     // Jack sta rispondendo in questa chat: la luna gira attorno alla sua scheda e la cornice del sito si accende (stile-piani-code.css)
-    const casella = document.getElementById("form-invio"), segnaLavoro = () => pannello.classList.toggle("al-lavoro", !!casella?.classList.contains("occupata"));
+    const casella = document.getElementById("form-invio"), segnaLavoro = () => {
+      const lavora = !!casella?.classList.contains("occupata");
+      pannello.classList.toggle("al-lavoro", lavora);
+      clearTimeout(viaTra);
+      if (!lavora && tappe && !tappe.resta) viaTra = setTimeout(() => { tappe = null; disegna(); }, tappe.fatti > 2 ? 8000 : 1500); // finita la risposta i passi se ne vanno; se una pagina aspetta te restano
+    };
     if (casella) new MutationObserver(segnaLavoro).observe(casella, { attributes: true, attributeFilter: ["class"] });
     segnaLavoro();
     let perTe = 0;               // il sito che ti ha messo davanti Jack (la guida, o dove lavora): fino a fine risposta l'anteprima non lo copre
@@ -110,21 +150,22 @@ window.PannelloCode = (function () {
     piu.dataset.tip = "Nuova scheda";
     piu.addEventListener("click", () => nuovaScheda());
     strisce.append(fila, piu);
-    function pezzo(x) {
+    function pezzo(x, passo) {
       let b = pezzi.get(x.n);
       if (!b) {
-        b = el("div", "", `<span class="pb-icona">${IC.browser}</span><span class="pb-nome" data-no-traduci></span><button type="button" class="pb-x" aria-label="Chiudi la scheda">${IC.x}</button>`);
+        b = el("div", "", `<span class="pb-icona">${IC.browser}</span><b class="pb-num"></b><span class="pb-nome" data-no-traduci></span><button type="button" class="pb-x" aria-label="Chiudi la scheda">${IC.x}</button>`);
         b.setAttribute("role", "tab");
         b.tabIndex = 0;
         b.dataset.n = x.n;
         pezzi.set(x.n, b);
       }
-      b.className = "pb-scheda" + (x.n === davanti ? " selezionata" : "") + (x.jack ? " di-jack" : "") + (x.carica ? " carica" : "");
+      b.className = "pb-scheda" + (x.n === davanti ? " selezionata" : "") + (x.jack ? " di-jack" : "") + (x.carica ? " carica" : "") + (passo >= 0 ? tappe.fatti > passo ? " passo fatto" : " passo" : "");
       b.setAttribute("aria-selected", String(x.n === davanti));
       b.title = x.titolo || x.url || "Nuova scheda";
-      const nome = b.querySelector(".pb-nome"), detto = x.titolo || x.url.replace(/^https?:\/\/(www\.)?/, "") || "Nuova scheda";
+      const nome = b.querySelector(".pb-nome"), detto = passo >= 0 ? PASSI[passo] : x.titolo || x.url.replace(/^https?:\/\/(www\.)?/, "") || "Nuova scheda";
       if (nome.textContent !== detto) nome.textContent = detto;
-      nome.toggleAttribute("data-no-traduci", detto !== "Nuova scheda");
+      nome.toggleAttribute("data-no-traduci", !(passo >= 0) && detto !== "Nuova scheda");
+      b.querySelector(".pb-num").textContent = passo >= 0 ? passo + 1 : "";
       if (b.dataset.icona !== (x.icona || "")) {
         b.dataset.icona = x.icona || "";
         const posto = b.querySelector(".pb-icona");
@@ -143,9 +184,9 @@ window.PannelloCode = (function () {
       if (daDisegnare) return;
       daDisegnare = setTimeout(() => {
         daDisegnare = 0;
-        const s = attiva(), ora = mie();
+        const s = attiva(), ora = mie(), quali = passiDelleSchede();
         for (const [n, b] of pezzi) if (!ora.some((x) => x.n === n)) { b.remove(); pezzi.delete(n); }
-        for (const x of ora) { const b = pezzo(x); if (b.parentNode !== fila) fila.append(b); }
+        for (const x of ora) { const b = pezzo(x, quali.get(x.n)); if (b.parentNode !== fila) fila.append(b); }
         if (davanti !== inVista && fila.offsetWidth) { // solo quando cambia: a ogni notizia la striscia scapperebbe a chi la scorre
           inVista = davanti;
           const f = fila.getBoundingClientRect(), b = pezzi.get(davanti)?.getBoundingClientRect() || f;
@@ -165,6 +206,7 @@ window.PannelloCode = (function () {
         area.classList.toggle("di-jack", !!s?.jack);
         nota.hidden = !s?.fermata || zitte.has(quale(s));
         nota.querySelector(".pb-voce").hidden = s?.fermata === "about:blank"; // l'avrebbe riempita il sito: aprirla adesso non mostra niente
+        disegnaVia();
         posto();
       }, 15);
     }

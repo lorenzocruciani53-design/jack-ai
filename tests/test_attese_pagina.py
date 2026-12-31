@@ -159,6 +159,62 @@ if (navigator.serviceWorker) {
   navigator.serviceWorker.dispatchEvent(m);
   ver(await finche(() => detto === true && conversazioneAttivaId === qui, 3000), "notifica toccata: si apre quella chat", [detto, conversazioneAttivaId]);
 }
+
+// 13. «Tocca a te»: una pagina del browser di Jack aspetta una cosa che puoi fare solo tu (app/tocca_a_te.py, 31/12/2026)
+const cosa = (id, x = {}) => ({ id, titolo: "Tocca a te · Entra col tuo account", nota: "Email e password le scrivi tu, nella pagina.", sito: "verdolini.example", pc: "p1", pc_nome: "PC di Ines", ...x });
+const tasto = (id, parola) => scheda(id).querySelector(`[data-parola="${parola}"]`);
+let presa = true;
+S.su["/api/chat/guida"] = () => new Response(JSON.stringify({ ok: true, preso: presa }), { headers: { "Content-Type": "application/json" } });
+await scrivi("apri il gestionale e dimmi le fatture aperte");
+const tocca = (id, x) => S.manda({ t: "tocca", d: JSON.stringify(cosa(id, x)) });
+tocca("t1");
+ver(await finche(() => scheda("t1")), "un accesso da fare: la scheda compare nella chat mentre Jack lavora");
+const t1 = scheda("t1");
+ver(t1.querySelector(".cs-domanda").textContent === "Tocca a te · Entra col tuo account" && t1.querySelector(".cs-perche").textContent === "Email e password le scrivi tu, nella pagina.", "dice cosa fare", t1.textContent);
+ver(t1.querySelector(".cs-dove").textContent.trim() === "verdolini.example · PC di Ines" && t1.querySelector(".cs-dove").disabled, "e in che sito: da un altro dispositivo anche su che computer", t1.querySelector(".cs-dove").textContent);
+ver(t1.querySelector(".cs-poi").textContent.includes("scrivimi «fatto»") && [...t1.querySelectorAll(".cs-azioni button")].map((b) => b.textContent).join("|") === "Non adesso|Fatto", "«quando hai fatto scrivimi fatto», coi due pulsanti", t1.textContent);
+ver(t1.querySelector(".cs-testa .sc").dataset.stato === "serve", "col segno «tocca a te», lo stesso del menu");
+tocca("t1", { titolo: "Tocca a te · Scrivi la password" });
+await pausa(100);
+ver(tutti('[data-attesa="t1"]').length === 1 && scheda("t1").querySelector(".cs-domanda").textContent === "Tocca a te · Scrivi la password", "dall'email alla password cambia scritta, e resta una sola", tutti('[data-attesa="t1"]').length);
+S.arriva({ t: "attesa", c: qui, k: "tocca", id: "t1", url: "", d: cosa("t1", { titolo: "Tocca a te · Scrivi la password" }) });
+await pausa(50);
+ver(tutti('[data-attesa="t1"]').length === 1, "arrivata anche dalla diretta: sempre una");
+tasto("t1", "fatto").click();
+tasto("t1", "fatto").click();
+await pausa(150);
+ver(JSON.stringify(S.dette("/api/chat/guida")) === JSON.stringify([{ conv_id: qui, testo: "fatto" }]), "toccato «Fatto» arriva una volta sola", S.dette("/api/chat/guida"));
+ver(tasto("t1", "fatto").disabled && tasto("t1", "fatto").classList.contains("premuto") && !!scheda("t1"), "e finche' Jack guarda la scheda resta li', col pulsante premuto");
+S.arriva({ t: "attesa-chiusa", c: qui, id: "t1", esito: "fatto" });
+await pausa(100);
+ver(scheda("t1").querySelector(".cs-esito")?.textContent === "Fatto, vado avanti" && !scheda("t1").querySelector(".cs-azioni button"), "visto che ci sei riuscito: «Fatto, vado avanti»", scheda("t1").textContent);
+tocca("t2", { titolo: "Tocca a te · Conferma che non sei un robot" });
+await finche(() => scheda("t2"));
+S.online = false;
+tasto("t2", "non adesso").click();
+await finche(() => !tasto("t2", "non adesso").disabled);
+ver(!tasto("t2", "fatto").disabled && !tasto("t2", "non adesso").classList.contains("premuto"), "senza rete: si puo' ritoccare");
+S.online = true;
+presa = false;
+tasto("t2", "non adesso").click();
+ver(await finche(() => !scheda("t2")), "la pagina non aspettava piu': la scheda se ne va");
+tocca("t3");
+await finche(() => scheda("t3"));
+S.arriva({ t: "attesa-chiusa", c: qui, id: "t3", esito: "basta" });
+await pausa(100);
+ver(!scheda("t3"), "«non adesso»: via anche la scheda, lo dice la risposta");
+// la password scritta in chat invece che nella pagina
+const mie = () => tutti("#messaggi .riga.utente, #messaggi .riga.user").map((r) => r.textContent.trim());
+S.finisci("Prendo le fatture.");
+await finche(() => !inviandoOra);
+S.manda = null;
+await scrivi("Pippo1234!");
+S.manda({ t: "coperto", d: "" });
+await pausa(100);
+ver(!uno("#messaggi").textContent.includes("Pippo1234!") && uno("#messaggi").textContent.includes("••••••••"), "una password scritta in chat si copre", mie());
+S.finisci("Quella scrivila nella pagina, non in chat.");
+await finche(() => !inviandoOra);
+ver(!uno("#messaggi").textContent.includes("Pippo1234!"), "e resta coperta");
 '''
 
 righe = pagina_vera.prova(SCENARI, miei=("attese.js", "diretta.js", "chat-invio.js", "chat-messaggi.js", "jackcode.js"))

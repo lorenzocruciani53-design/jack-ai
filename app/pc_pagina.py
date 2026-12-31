@@ -124,8 +124,8 @@ _BASE_JS = r"""(() => {
     [/prev|back|left|indietro/, "indietro"], [/setting|gear|\bcog/, "impostazioni"], [/user|account|profil|avatar|login/, "profilo"],
     [/delet|trash|remov|\bbin\b/, "elimina"], [/edit|pencil|modif/, "modifica"], [/shar|condivid/, "condividi"], [/heart|wish|favou?rit|like/, "preferiti"],
     [/plus|\badd\b|increas|increment/, "aggiungi"], [/minus|decreas|decrement/, "togli"], [/download/, "scarica"], [/upload/, "carica"],
-    [/print|stampa/, "stampa"], [/send|paper-?plane/, "invia"], [/attach|clip/, "allega"], [/\bmic/, "microfono"], [/camera|photo/, "fotocamera"],
-    [/filter/, "filtri"], [/sort/, "ordina"], [/calendar|date/, "calendario"], [/help|info|question/, "informazioni"], [/copy|clone/, "copia"],
+    [/print|stampa/, "stampa"], [/send|paper-?plane/, "invia"], [/attach|paper-?clip|\bclip\b/, "allega"], [/\bmic/, "microfono"], [/camera|photo/, "fotocamera"],
+    [/filter/, "filtri"], [/sort/, "ordina"], [/calendar|date/, "calendario"], [/help|info|question/, "informazioni"], [/copy|clone|clipboard(?![\s-]*(?:list|check|text|user|data|note|type|pen|plus|minus|x)\b)/, "copia"],
     [/refresh|reload/, "ricarica"], [/fullscreen|expand|maxim/, "ingrandisci"], [/more|dots|ellipsis|kebab|overflow/, "altro"], [/eye|visib/, "mostra"],
     [/chevron-?down|caret|arrow-?down/, "apri"], [/location|marker|\bpin\b|\bmap/, "posizione"], [/home/, "inizio"], [/mail|envelope/, "posta"],
     [/phone|call/, "telefono"], [/twitter|\bx\.com\b/, "X"], [/facebook/, "Facebook"], [/instagram/, "Instagram"], [/whatsapp/, "WhatsApp"], [/youtube/, "YouTube"]];
@@ -607,13 +607,26 @@ _BASE_JS = r"""(() => {
 
   // «Non sono un robot»: 2 = la pagina intera e' un controllo, 1 = c'e' una casella da spuntare in un modulo. Il distintivo invisibile
   // che quasi ogni sito ha in un angolo non conta: prima bastava quello, e Jack si fermava per niente.
+  // Quelli che si vedono in giro (Cloudflare, HUMAN, DataDome, AWS, Amazon, Akamai) hanno i loro pezzi, uguali in ogni lingua; gli altri si riconoscono da quello che c'e' scritto (31/12/2026).
+  const CONTROLLA = '#challenge-form,#challenge-stage,#px-captcha,.px-captcha,script[src*="orchestrate/chl_page"],form[action*="validateCaptcha"],awswaf-captcha,#sec-if-cpt-container,#sec-cpt-if';
+  const COPRE = '#px-captcha,.px-captcha,iframe[src*="captcha-delivery.com"]:not([src*="t=bv"])';   // stanno anche sopra a una pagina vera
+  const SEI_UN_ROBOT = new RegExp(["verific\\w* (?:che (?:tu )?(?:sia|sei)|di essere) (?:un )?(?:essere )?uman", "(?:conferm|dimostr|assicur|verific|prov)\\w* .{0,20}non (?:essere|sia|sei|siamo) un (?:ro)?bot", "non sono un robot",
+    "(?:conferm|dimostr)\\w* (?:di essere|che (?:tu )?(?:sei|sia)) (?:una? )?(?:essere uman|uman|persona (?:reale|vera))", "traffico (?:insolito|anomalo|sospetto)",
+    "verify(?:ing)? (?:that )?you(?: are|['\u2019]re) (?:a )?human", "(?:confirm|prove|make sure|ensure|verify|check)\\w* .{0,25}you(?: are|['\u2019]re) (?:an? )?(?:human|real person|not an? (?:ro)?bot)", "are you (?:a )?(?:human|robot)\\b",
+    "\\bi(?: a|['\u2019])m not a robot", "prove your humanity", "human verification", "press (?:&|and) hold", "unusual traffic", "checking (?:if the site connection is secure|your browser)", "complete the security check to access",
+    "bots use duckduckgo", "vercel security checkpoint", "ddos-guard", "bestatigen sie, dass sie (?:ein mensch|kein roboter|menschlich)", "ich bin kein roboter", "verifi\\w+ que vous etes (?:un )?(?:etre )?humain", "je ne suis pas un robot",
+    "verifi\\w+ que (?:eres|es|usted es) (?:un )?(?:ser )?humano", "no (?:soy|eres) un robot", "nao sou um robo\\b", "que voce e (?:um )?(?:ser )?humano"].join("|"));
   const verifica = () => {
-    const testa = document.title + " " + (document.body ? document.body.innerText.slice(0, 400) : "");
-    // La pagina di Cloudflare prima del sito cambia titolo in ogni lingua («Ci siamo quasi…»): si riconosce dal suo programma.
-    if (/\/sorry\/|captcha/i.test(location.pathname) || document.querySelector('#challenge-form,#challenge-stage,#px-captcha,.px-captcha,script[src*="orchestrate/chl_page"]') ||
-        /just a moment|verifica (che tu sia umano|di essere umano)|verify you are (a )?human|non sono un robot|are you a robot|confirm you.?re not a robot|bots use duckduckgo/i.test(testa)) return 2;
-    for (const f of document.querySelectorAll('iframe[src*="recaptcha"],iframe[src*="hcaptcha"],iframe[src*="challenges.cloudflare"]'))
-      if (!/size=invisible/.test(f.src)) { const r = siVede(f); if (r && r.width > 100 && r.height > 40 && r.top < innerHeight * 3) return 1; }
+    const corpo = document.body ? document.body.innerText : "", poco = corpo.length < 2500;   // chi parla dei robot (un articolo, Wikipedia) ha molto altro da dire
+    if ([...document.querySelectorAll(COPRE)].some(siVede)) return 2;
+    // La pagina di Cloudflare prima del sito cambia titolo in ogni lingua («Ci siamo quasi…»): si riconosce dal suo programma. Queste, spuntata la casella, vanno avanti da sole.
+    if (poco && (document.querySelector(CONTROLLA) || /^\/sorry\//.test(location.pathname) || /^just a moment\W*$/i.test(document.title))) return 2;
+    if (risolta()) return 0;   // l'ha fatto: se c'e' ancora un «Continua» lo preme Jack
+    // Un modulo che chiede anche quello ha i suoi campi, e si compila: ferma tutto solo una pagina dove non c'e' altro da fare.
+    const modulo = [...document.querySelectorAll("input,textarea,select")].some((x) => !/^(?:hidden|checkbox|radio|submit|button|search|image)$/.test(x.type) && !/captcha|caratter|character|robot|human|search|cerca|^q$/i.test([x.id, x.name, x.placeholder, attr(x, "aria-label")].join(" ").trim()) && siVede(x));
+    if (poco && !modulo && (/captcha/i.test(location.pathname) || SEI_UN_ROBOT.test(senza(document.title + " " + corpo.slice(0, 400))))) return 2;
+    for (const f of document.querySelectorAll('iframe[src*="recaptcha"],iframe[src*="hcaptcha"],iframe[src*="challenges.cloudflare"],iframe[src*="arkoselabs"],iframe[src*="funcaptcha"],iframe[src*="geetest"]'))
+      if (!/size=invisible/.test(f.src)) { const r = siVede(f); if (r && r.width > 100 && r.height > 40 && r.top < innerHeight * 3) return corpo.length < 700 && !modulo ? 2 : 1; }
     return 0;
   };
   // Il finto «non sono un robot»: fa premere Windows + R e poi incollare. Quello che si incolla l'ha preparato la pagina, ed e' un virus. Nessun controllo vero tocca la tastiera del computer.
@@ -911,7 +924,7 @@ def staccato(testo: str, c_e: str, righe: bool = False) -> str:
 
 
 # Le funzioni di Jack in questa pagina: si creano una volta sola. Il numero cambia quando cambiano, se no in una pagina gia' aperta restavano quelle di prima.
-IN_PAGINA = f"globalThis.__jack28 || (globalThis.__jack28 = {_BASE_JS})"
+IN_PAGINA = f"globalThis.__jack29 || (globalThis.__jack29 = {_BASE_JS})"
 
 
 def chiama(che: str, *argomenti) -> str:

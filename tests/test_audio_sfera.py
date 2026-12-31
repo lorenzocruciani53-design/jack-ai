@@ -52,8 +52,8 @@ VOCI = next(ast.literal_eval(n.value) for n in albero.body
             if isinstance(n, ast.Assign) and any(getattr(t, "id", None) == "VOCI" for t in n.targets))
 chk("app/voce.py ha 8 voci con due colori", len(VOCI) == 8 and all(len(v["colori"]) == 2 for v in VOCI), len(VOCI))
 FONDI = {"chiaro": "#ffffff", "scuro": "#11141c", "chiamata": "#101012"}
-TABELLA = {"Sofia": "#9b83ea", "Giulia": "#f1627f", "Marta": "#f36600", "Elena": "#5a6cf0",  # §12, «Davanti» nel chiaro
-           "Luca": "#38a397", "Marco": "#2a99e4", "Pietro": "#3a2f8f", "Nico": "#e8458b"}
+TABELLA = {"Sofia": "#9b83ea", "Giulia": "#f1627f", "Marta": "#f86800", "Elena": "#5a6cf0",  # §12, «Davanti» nel chiaro; Marta e Marco un filo piu' accesi da quando il fondo e' bianco (31/12/2026)
+           "Luca": "#38a397", "Marco": "#2f9be5", "Pietro": "#3a2f8f", "Nico": "#e8458b"}
 
 
 def rgb(h):

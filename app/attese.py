@@ -9,6 +9,7 @@ Jack serve il tuo intervento, clicco, mi entra nella chat e ci sta il quiz»). A
   aspettare, una seconda dopo un minuto e mezzo;
 - se Jack sta usando lo schermo del PC compare anche li' sopra, nella cornice, e si risponde li' (cornice_domanda.py);
 - con la risposta data da un dispositivo si chiude da sola sugli altri.
+Dal 31/12/2026 anche «Tocca a te» (tocca_a_te.py): una pagina del browser di Jack aspetta una cosa che fa solo l'utente.
 
 Due modi: le schede che fermano il lavoro (permessi e PIN, collegamento_pc.py) e le scelte che non lo fermano (chiedi): Jack
 intanto va avanti con la risposta consigliata e, se l'utente sceglie altro, cambia in corsa.
@@ -43,6 +44,7 @@ _CORPI = {
     "elimina": "Mi serve il tuo sì per eliminare delle chat.",
     "accesso-pc": "Serve il PIN per entrare nel PC.",
     "scelta": "Ho una domanda sul lavoro che sto facendo.",
+    "tocca": "Una pagina aspetta te: quando hai fatto, vado avanti io.",
 }
 
 
@@ -142,6 +144,9 @@ def apri(utente: str, chat: str, tipo: str, dato, *, url: str = "/chat", privata
     except (TypeError, ValueError):
         return
     chiave = str(dati.get("id") or "")
+    if tipo == "tocca" and (gia := _APERTE.get(chiave)) and gia["utente"] == utente:   # l'email, e poi la password: e' la stessa scheda, con altre parole
+        gia["dati"] = dati
+        return _mostra(gia)
     if not chiave or not utente or chiave in _APERTE:
         return
     while len(_APERTE) >= MAX_APERTE:
@@ -150,10 +155,14 @@ def apri(utente: str, chat: str, tipo: str, dato, *, url: str = "/chat", privata
     voce = {"id": chiave, "utente": utente, "chat": chat, "tipo": tipo, "dati": dati, "url": url, "privata": privata,
             "vista": False, "dal": time.time(), "ferma": tipo != "scelta", "chi": sono_io.nuovo()}
     _APERTE[chiave] = voce
-    diretta.attesa(utente, chat, {"t": "attesa", "c": chat, "k": tipo, "url": url, "id": chiave,
-                                  **({} if privata else {"d": dati})})
+    _mostra(voce)
     voce["timer"] = _in_sottofondo(_avvisa(voce))
     voce["schermo"] = _in_sottofondo(_sullo_schermo(voce))
+
+
+def _mostra(voce: dict) -> None:
+    diretta.attesa(voce["utente"], voce["chat"], {"t": "attesa", "c": voce["chat"], "k": voce["tipo"], "url": voce["url"], "id": voce["id"],
+                                                  **({} if voce["privata"] else {"d": voce["dati"]})})
 
 
 async def _avvisa(voce: dict) -> None:

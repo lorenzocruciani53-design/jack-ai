@@ -1376,6 +1376,15 @@ async function inviaMessaggio(testo, files, troncaDa, testoOriginale, righeTolte
       window.dispatchEvent(new CustomEvent("jack-consenso", { detail: e.d })); // «Posso eseguire questo comando?»
     } else if (e.t === "scelta") {
       window.dispatchEvent(new CustomEvent("jack-scelta", { detail: e.d })); // una scelta mentre Jack lavora (attese.js)
+    } else if (e.t === "coperto") { // una password scritta in chat invece che nella pagina: qui non resta
+      const coperta = aggiungiMessaggio("user", "••••••••", posizioneUtente).parentElement;
+      coperta.classList.add("ferma");
+      rigaUtente?.replaceWith(coperta);
+      rigaUtente = coperta;
+    } else if (e.t === "tocca") {
+      window.dispatchEvent(new CustomEvent("jack-tocca", { detail: e.d })); // una pagina aspetta una cosa che puoi fare solo tu (attese.js)
+    } else if (e.t === "passi") {
+      window.dispatchEvent(new CustomEvent("jack-passi", { detail: e.d })); // «1 Copia → 2 Incolla → 3 Salva», nel Browser di Jack Code (pannello-browser.js)
     } else if (e.t === "chat-eliminate") {
       ricaricaElenco(); // Jack ha eliminato delle chat (elimina_chat): spariscono subito dall'elenco
     } else if (e.t === "accesso-pc") {

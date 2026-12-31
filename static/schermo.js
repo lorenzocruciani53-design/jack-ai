@@ -378,7 +378,7 @@
     scritte(grande);
   });
   // Jack chiede qualcosa: la domanda e' nella chat, e si deve vedere.
-  for (const cosa of ["jack-consenso", "jack-scelta", "jack-accesso-pc"]) window.addEventListener(cosa, () => chiudiGrande());
+  for (const cosa of ["jack-consenso", "jack-scelta", "jack-accesso-pc", "jack-tocca"]) window.addEventListener(cosa, () => chiudiGrande());
   document.addEventListener("keydown", (e) => { if (e.key === "Escape" && grande) { e.stopPropagation(); tornaPiccolo(); } }, true);
   document.addEventListener("visibilitychange", () => { if (!document.hidden) daCapo(); else if (v) ferma(v); });
   window.addEventListener("jack-voce-chiusa", daCapo);

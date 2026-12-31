@@ -1,7 +1,7 @@
 // «Jack ha bisogno di te» (app/attese.py): permessi, PIN del PC e scelte da fare mentre Jack lavora. La scheda compare nella
 // chat su tutti i dispositivi, si ritrova riaprendola e, quando rispondi da uno, si chiude sugli altri. Se sei in un'altra
 // chat c'e' un avviso in alto con «Apri»; se non hai Jack davanti arriva la notifica (il server la manda solo se nessuna
-// pagina dice «l'ho vista»). Le schede dei permessi e del PIN le disegna jackcode.js; qui c'e' quella con le scelte.
+// pagina dice «l'ho vista»). Le schede dei permessi e del PIN le disegna jackcode.js; qui ci sono quella con le scelte e «Tocca a te».
 (() => {
   const TELEFONO = !!window.matchMedia?.("(pointer: coarse)").matches;
   const PRESENTE = 60000; // su un computer: hai toccato qualcosa da meno di un minuto
@@ -57,6 +57,7 @@
   function mostra(tipo, dati) {
     if (!dati?.id) return;
     togliAvviso(dati.id);
+    if (tipo === "tocca") return tocca(dati);
     if (quellaChe(dati.id)) return;
     if (tipo === "scelta") return creaScelta(dati);
     window.dispatchEvent(new CustomEvent(`jack-${tipo}`, { detail: JSON.stringify(dati) }));
@@ -127,6 +128,68 @@
     box.querySelector(".jk-attesa-nota").textContent = valore === riga._consigliata ? "Perfetto, continuo così." : "Va bene, cambio da qui in poi.";
   }
 
+  // --- «Tocca a te» (app/tocca_a_te.py): una pagina del browser di Jack aspetta una cosa che puoi fare solo tu, un accesso o «non sono un robot». Una scheda sola per tutto
+  // l'accesso: dall'email alla password cambia scritta al suo posto. Se la pagina va avanti si chiude da sola; se no la chiudono «Fatto», o la stessa parola scritta o detta.
+  const GLOBO = '<svg class="icona" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.4 2.5 3.6 5.3 3.6 8.5s-1.2 6-3.6 8.5c-2.4-2.5-3.6-5.3-3.6-8.5s1.2-6 3.6-8.5z"/></svg>';
+  const FATTA = '<svg class="icona" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+  const quiCe = (d) => !!window.JackCode?.stato?.().pcs?.some((p) => p.questo && p.id === d.pc);
+  function tocca(d) {
+    let riga = quellaChe(d.id);
+    const nuova = !riga;
+    if (nuova) {
+      const { el } = window.JackPezzi;
+      riga = el("div", "riga jack riga-consenso riga-tocca");
+      const box = el("div", "code-consenso cs-tocca");
+      box.setAttribute("role", "group");
+      box.innerHTML = `<div class="cs-testa"><span class="cs-domanda"></span></div><div class="cs-perche"></div>
+        <button type="button" class="cs-dove">${GLOBO}<span dir="ltr" data-no-traduci></span></button><div class="cs-poi"></div>
+        <div class="cs-azioni"><button type="button" class="btn-annulla" data-parola="non adesso">Non adesso</button><button type="button" class="btn-confermo" data-parola="fatto">Fatto</button></div>`;
+      if (window.StatoChat) box.querySelector(".cs-testa").prepend(window.StatoChat.segno("serve"));
+      riga.append(box);
+      riga._chat = conversazioneAttivaId;
+      box.querySelector(".cs-dove").addEventListener("click", () => document.getElementById("pannello-pc")?.dispatchEvent(new CustomEvent("mostra-vista", { detail: { vista: "anteprima", tu: true } })));
+      box.querySelector(".cs-azioni").addEventListener("click", (ev) => { const b = ev.target.closest("button[data-parola]"); if (b && !b.disabled) dillo(riga, b); });
+    }
+    const box = riga.querySelector(".cs-tocca"), qui = quiCe(d), dove = box.querySelector(".cs-dove");
+    box.setAttribute("aria-label", d.titolo || "");
+    box.querySelector(".cs-domanda").textContent = d.titolo || "";
+    box.querySelector(".cs-perche").textContent = d.nota || "";
+    dove.hidden = !d.sito;
+    dove.disabled = !qui; // da un altro dispositivo dice dov'e' la pagina, e basta
+    dove.lastElementChild.textContent = [d.sito, qui ? "" : d.pc_nome].filter(Boolean).join(" · ");
+    box.querySelector(".cs-poi").textContent = "Quando hai fatto scrivimi «fatto», e vado avanti io.";
+    pronta(riga);
+    if (nuova) posa(riga, d.id);
+    window.GuidaJack?.nelSito(riga._chat, true); // quello che scrivi adesso e' per quella pagina, anche da un altro dispositivo
+  }
+  const tasti = (riga) => riga.querySelectorAll(".cs-azioni button");
+  function pronta(riga) {
+    clearTimeout(riga._aspetta);
+    for (const b of tasti(riga)) { b.disabled = false; b.classList.remove("premuto"); }
+  }
+  async function dillo(riga, b) {
+    for (const x of tasti(riga)) x.disabled = true;
+    b.classList.add("premuto");
+    let preso = null;
+    try {
+      const r = await manda("/api/chat/guida", { conv_id: riga._chat, testo: b.dataset.parola });
+      preso = r.ok ? !!(await r.json()).preso : null;
+    } catch { /* senza rete */ }
+    if (preso === false) return riga.remove(); // la pagina non aspettava piu'
+    if (preso) riga._aspetta = setTimeout(() => pronta(riga), 15000); // la risposta arriva da se': la scheda si chiude, o cambia scritta
+    else { pronta(riga); avviso("Connessione assente: la scelta non è arrivata, riprova."); }
+  }
+  function finitaTocca(riga, esito) {
+    clearTimeout(riga._aspetta);
+    if (esito !== "fatto") return riga.remove();
+    const box = riga.querySelector(".cs-tocca"), detto = document.createElement("span");
+    box.classList.add("deciso", "concesso");
+    detto.className = "cs-esito";
+    detto.innerHTML = FATTA;
+    detto.append("Fatto, vado avanti");
+    box.querySelector(".cs-azioni").replaceChildren(detto);
+  }
+
   const ESITI = {
     scaduta: "Tempo scaduto: non è stato fatto niente.", finita: "Non serve più.",
     si: "Hai già risposto da un altro dispositivo.", sempre: "Hai già risposto da un altro dispositivo.", no: "Hai già detto di no da un altro dispositivo.",
@@ -136,6 +199,7 @@
     daVedere.delete(e.id);
     const riga = quellaChe(e.id);
     if (!riga) return;
+    if (riga.classList.contains("riga-tocca")) return finitaTocca(riga, e.esito);
     if (riga.querySelector(".jk-attesa")) {
       if (riga.querySelector(".jk-attesa.chiusa")) return; // scelta fatta da qui
       if (e.esito in ESITI) riga.remove(); // il lavoro e' finito senza una scelta: la domanda non serve piu'
@@ -223,6 +287,7 @@
   }
 
   window.addEventListener("jack-scelta", (e) => { try { mostra("scelta", JSON.parse(e.detail)); } catch { /* evento rotto */ } });
+  window.addEventListener("jack-tocca", (e) => { try { mostra("tocca", JSON.parse(e.detail)); } catch { /* evento rotto */ } });
   // Toccata la notifica con Jack gia' aperto: la chat si apre qui, senza ricaricare la pagina (sw.js).
   navigator.serviceWorker?.addEventListener("message", (e) => {
     if (e.data?.tipo !== "apri-chat" || (typeof RIQUADRO !== "undefined" && RIQUADRO)) return;

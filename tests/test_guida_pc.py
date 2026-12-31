@@ -31,7 +31,8 @@ import urllib.request  # noqa: E402
 
 import websockets  # noqa: E402
 
-from app import cornice, pc_browser, pc_guida, pc_schermo, pc_strumenti  # noqa: E402
+import due_siti as D  # noqa: E402
+from app import cornice, guida as G, guida_chiave, lingue, pc_browser, pc_guida, pc_schermo, pc_strumenti  # noqa: E402
 
 FOTO = os.environ.get("FOTO_GUIDA", "")
 REGOLE = "default-src 'none'; img-src 'self' data:; script-src 'nonce-x'; style-src 'nonce-x'; frame-src *; connect-src 'self'; require-trusted-types-for 'script'"   # come i siti piu' severi
@@ -59,6 +60,7 @@ def facile(titolo, corpo, js="", stile="", testa='<html lang="it">'):
 
 BANNER = "#uno,#due{position:fixed;left:0;right:0;bottom:0;background:#fff;border-top:2px solid #111;padding:20px;height:160px}#due{height:210px;background:#eef}"
 PAGINE = {
+    "chiavi.html": D.CHIAVI, "variabili.html": D.VARIABILI,
     # gli avvisi dei cookie che Jack non sapeva togliere (27/12/2026, sera)
     "due-no.html": facile("Le notizie", '<a href="/conto.html">Oggi</a><div id="uno"><p>Noi e i nostri partner usiamo i cookie per mostrarti pubblicità.</p><button id="a">CONTINUA SENZA ACCETTARE</button> <button id="b">ACCETTA</button></div>',
                           'let n=0;q("a").onclick=()=>{n++;if(q("due"))return;const d=document.createElement("div");d.id="due";d.setAttribute("role","dialog");const p=document.createElement("p");p.textContent="Senza i cookie di profilazione vedrai annunci generici.";d.append(p);'
@@ -69,6 +71,10 @@ PAGINE = {
     **{nome: facile("La banca", f'<a href="/conto.html">I conti</a><div id="uno"><p>Usiamo i cookie. {frase}</p><button id="cookie-chiudi" class="btn-close"></button> <button id="b">Accetta tutti</button></div>',
                     'q("cookie-chiudi").onclick=()=>{document.title="Scelto: x";q("uno").remove()};q("b").onclick=()=>{document.title="Scelto: tutti";q("uno").remove()};', BANNER + ".btn-close{position:absolute;right:20px;top:14px;width:24px;height:24px;background:#345;border:0}")
        for nome, frase in (("chiudi-no.html", "Cliccando sulla [x] di chiusura del banner, non acconsenti all’uso dei cookie di profilazione."), ("chiudi-si.html", "Chiudendo questo banner acconsenti all’uso dei cookie necessari e di profilazione."))},
+    # una chiave da copiare e il posto dove incollarla, nella stessa pagina per far prima
+    "chiave.html": facile("Le variabili", '<p id="frase">ciao a tutti</p><p id="ch">chiave-finta-0123456789abcdef</p><p><button id="c" aria-label="Copy"><svg width="16" height="16"><rect width="12" height="12"/></svg></button></p>'
+                          '<p><label>Name <input id="nome"></label> <label>Value <input id="v"></label></p><p><button id="s">Save changes</button> <a href="#altro">Altro</a></p>',
+                          'let n=0;q("s").onclick=()=>{document.title="Salvate "+(++n)+" "+q("v").value.length};q("v").onkeydown=(e)=>{if(e.key==="Enter"&&!e.defaultPrevented)document.title="Invio nel sito"};'),
     # il sito non fa entrare: c'e' solo una riga, e nessun pulsante
     "ferma.html": facile("Error", "<p>Siamo spiacenti. Questa pagina è stata temporaneamente bloccata a causa di un problema di sicurezza.</p>"),
     # un pulsante che si usa solo dalla tastiera sta sopra al link vero (apple.com)
@@ -360,6 +366,29 @@ class Utente:
             return classi if quale in classi else next((x for f in [*(n.get("children") or []), *(n.get("shadowRoots") or [])] if (x := cerca(f))), None)
         return "su" in (cerca((await self.manda("DOM.getDocument", {"depth": -1, "pierce": True}))["root"]) or [])
 
+    async def scritto(self, quale="nuvola"):
+        """Le parole che si leggono in quel pezzo della guida."""
+        def cerca(n):
+            if quale in dict(zip(n.get("attributes", [])[::2], n.get("attributes", [])[1::2])).get("class", "").split():
+                return n
+            return next((x for f in [*(n.get("children") or []), *(n.get("shadowRoots") or [])] if (x := cerca(f))), None)
+        def parole(n):
+            return n.get("nodeValue", "") if n["nodeType"] == 3 else " ".join(filter(None, (parole(f).strip() for f in n.get("children") or [])))
+        n = cerca((await self.manda("DOM.getDocument", {"depth": -1, "pierce": True}))["root"])
+        return parole(n) if n else None
+
+    async def scorciatoia(self, cosa):
+        """Ctrl+C e Ctrl+V (sul Mac Comando) come li sente la pagina: «copy», «paste»."""
+        x = {"copy": "c", "paste": "v"}[cosa]
+        for t in ("rawKeyDown", "keyUp"):
+            await self.manda("Input.dispatchKeyEvent", {"type": t, "key": x, "code": "Key" + x.upper(), "windowsVirtualKeyCode": ord(x.upper()), "modifiers": 4 if sys.platform == "darwin" else 2, **({"commands": [cosa]} if t == "rawKeyDown" else {})})
+        await asyncio.sleep(.3)
+
+    async def copia(self, id):
+        """Seleziona quella scritta e la copia."""
+        await self.js("getSelection().selectAllChildren(document.getElementById(%s))" % json.dumps(id))
+        await self.scorciatoia("copy")
+
     async def scrivi(self, testo):
         await self.manda("Input.insertText", {"text": testo})
 
@@ -486,6 +515,81 @@ async def campi(u, apri):
     await jackA("guida", che="fine", testo="Fatto"); await asyncio.sleep(.4); await u.foto("24-fine")
     r = await jackA("guida", che="passo", testo="Prendi il telefono e approva l'accesso", perche="Ti arriva una notifica dall'app della banca.", fai="tu", avanti="Fatto", passo="Passo 6", parole=PAROLE, secondi=3)
     ver(r["esito"] == "aspetto", "un passo senza un punto nella pagina", r)
+
+async def chiave(u, apri):
+    """Da un sito all'altro: «1 Copia la chiave», «2 Incolla qui», «3 Salva». Il numero si legge da lontano, il cursore e' gia' nel campo, e quello che si incolla non esce mai dalla pagina."""
+    r, v = await apri("chiave.html"), {}
+    parole = {**PAROLE, "non è lei": "Questa non sembra una chiave"}
+    async def guarda(nome):
+        v[nome] = (await u.segno("pianeta"), await u.segno("testo"), await u.scritto("nuvola"))
+        await u.foto("9" + nome)
+    async def copia():
+        await guarda("5-copia")
+        await u.copia("frase")   # ha preso la cosa sbagliata: qui non si puo' sapere
+    r = await passo(u, r, "Copy", testo="Copia la chiave", perche="Selezionala, poi premi Ctrl + C", tappa=1, grande=True, copia=True, passo="Passo 1", parole=parole, chi=copia)
+    pianeta, testo, detto = v["5-copia"]
+    ver(r["esito"] == "fatto" and pianeta and pianeta[2:] == [33, 33] and testo and testo[3] >= 29 and detto and detto.startswith("1 Copia la chiave") and "Passo" not in detto, "«Copia la chiave» grande, col suo numero nel pianeta; copiata con la tastiera il passo e' fatto", (r, v))
+    async def incolla():
+        await guarda("6-incolla"); v["fuoco"] = await u.js("document.activeElement.id")
+        await u.scorciatoia("paste"); v["sbagliata"] = (await u.js("document.getElementById('v').value"), await u.scritto("nuvola")); await u.foto("97-non-e-lei")
+        for t in ("keyDown", "keyUp"): await u.manda("Input.dispatchKeyEvent", {"type": t, "key": "Enter", "code": "Enter", "windowsVirtualKeyCode": 13, "text": "\r" if t == "keyDown" else ""})
+        await u.clicca("nome"); await asyncio.sleep(.3)   # esce dal campo, e il passo resta li'
+        v["ancora"] = (await u.js("document.title"), await u.si_vede("nuvola"))
+        await u.copia("ch"); await u.clicca("v"); await u.js("document.getElementById('v').select()"); await u.scorciatoia("paste")
+    r = await passo(u, r, "Value", fai="scrivi", testo="Incolla qui", perche="Premi Ctrl + V", tappa=2, grande=True, incolla=True, cursore=True, passo="Passo 2", parole=parole, chi=incolla)
+    ver(v["6-incolla"][2] and v["6-incolla"][2].startswith("2 Incolla qui Premi Ctrl + V") and v["fuoco"] == "v", "«Incolla qui»: il cursore e' gia' nel campo", v)
+    ver(v["sbagliata"][0] == "ciao a tutti" and "Questa non sembra una chiave" in str(v["sbagliata"][1]) and v["ancora"] == ("Le variabili", True), "incollata un'altra cosa: lo dice, l'Invio non arriva al sito, e il passo resta", v)
+    ver(r["esito"] == "fatto" and await u.js("document.getElementById('v').value") == "chiave-finta-0123456789abcdef" and "chiave-finta" not in json.dumps(r) and "ciao a tutti" not in json.dumps([r.get("n"), r.get("cambi")]), "incollata quella giusta si va avanti da soli, e quello che ha incollato non esce", r)
+    async def salva(): await guarda("8-salva"); await u.clicca("s")
+    r = await passo(u, r, "Save changes", testo="Salva", perche="Clicca «Save changes»", tappa=3, grande=True, passo="Passo 3", parole=parole, chi=salva)
+    ver(r["esito"] == "fatto" and str(v["8-salva"][2]).startswith("3 Salva") and r["pagina"]["titolo"] == "Salvate 1 29", "e poi si salva", (r["esito"], v["8-salva"], r["pagina"]["titolo"]))
+    r = await passo(u, r, "Altro", passo="Passo 4", tappa=4, chi=lambda: guarda("9-piccolo"), secondi=3)
+    ver(v["9-piccolo"][0] and v["9-piccolo"][0][2:] == [25, 25] and str(v["9-piccolo"][2]).startswith("4 Clicca «Altro»") and "Passo" not in str(v["9-piccolo"][2]), "nelle altre guide il numero e' un pianeta piu' piccolo, e non e' scritto due volte", v["9-piccolo"])
+
+
+async def due_siti(u, apri):
+    """La guida intera, col motore vero (app/guida_chiave.py) e senza AI: una chiave da un sito a un altro. L'utente fa solo quello che il riquadro gli indica."""
+    usati, visti, chieste, a_che_punto, detti = [], [], [], [], []
+    await apri("lunga.html"); porta = await u.js("location.port")
+    async def usa(che, **a):
+        r = await jackA("guida", che=che, **a); usati.append(r)
+        return r
+    async def apre(dove):
+        r = await jackA("apri", url=dove); usati.append(r)
+        return "" if r.get("ok") else "no"
+    async def fallo(p):
+        r = await jackA("scrivi" if p.fai == "scrivi" else "clicca", numero=p.numero, nome=p.nome, **({"testo": p.valore, "sostituisci": True} if p.fai == "scrivi" else {})); usati.append(r)
+        return "" if r.get("ok") else "no"
+    async def ai(messaggi): chieste.append(messaggi); return ""
+    r = G.replace(G.chiede("fammi vedere dove clicco per mettere la chiave di OpenRouter su Render"), sito="Modelli Verdolini", url=f"http://chiavi.localhost:{porta}/chiavi.html", porta_a=("Nuvola Verdolini", f"http://nuvola.localhost:{porta}/variabili.html"))
+    g = guida_chiave.Chiave(G.Mani(usa, apre, fallo, ai, detti.append, numero=MIA.get(), tr=lambda f, *v: lingue.tr("it", f, *v)), r, "it", ("prova", "due-siti"), scrive=True, segna=a_che_punto.append)
+    async def segue():
+        prima = None
+        while True:
+            m = pc_browser._MANI[f"m{MIA.get()}"]; qui = m.get("guida")
+            if not qui or qui is prima or qui["successo"].is_set():
+                await asyncio.sleep(.05); continue
+            prima, a = qui, qui["a"]
+            await u.segui(); await asyncio.sleep(1.3)   # il tempo di leggere
+            fuoco = await u.js("document.activeElement.id") if a.get("incolla") else ""
+            visti.append((a.get("tappa"), a["testo"], await u.scritto("nuvola"), fuoco)); await u.foto(f"80-{len(visti)}-{re.sub(r'[^a-z]+', '-', a['testo'].lower())[:24]}")
+            if a.get("incolla"): await u.scorciatoia("paste"); continue
+            x, y, w, h = await u.segno("segno"); await u.clic(x + w / 2, y + h / 2)
+    chi, t0 = asyncio.create_task(segue()), time.time()
+    try:
+        fine = await asyncio.wait_for(g.fai(), 90)
+    finally:
+        chi.cancel()
+    ver(fine.bene and fine.testo.startswith("Fatto: la chiave di Modelli Verdolini adesso è su Nuvola Verdolini. Lì si chiama «"), f"una chiave da un sito all'altro, dal primo clic alla fine ({time.time() - t0:.0f}s)", (fine, visti, detti[-8:]))
+    ver([v[1] for v in visti] == ["Clicca «Create API Key»", "Clicca «Create»", "Copia la chiave", "Clicca «Add environment variable»", "Incolla qui", "Salva"] and [v[0] for v in visti if v[0]] == [1, 2, 3], "sei clic in tutto, e i tre che contano sono numerati", visti)
+    ver(visti[4][3] == "valore" and "È questa icona" in str(visti[2][2]) and "Save, rebuild, and deploy" in str(visti[5][2]), "l'icona per copiare e' riconosciuta, e da incollare il cursore e' gia' li'", visti)
+    aperte = {x["url"].split("//")[-1].split(":")[0]: x["targetId"] for x in (await u.filo.manda("Target.getTargets"))["targetInfos"] if ".localhost" in x["url"]}
+    await u.segui(); messa = await u.js("window.salvata")
+    ver(messa and messa[1] == D.CHIAVE and re.fullmatch(r"[A-Z_]+_API_KEY", messa[0]), "di la' c'e' proprio quella chiave, col suo nome", messa)
+    ver({"chiavi.localhost", "nuvola.localhost"} <= set(aperte), "il primo sito resta aperto nella sua scheda", aperte)
+    ver(D.CHIAVE not in json.dumps([usati, visti, detti, fine.testo, a_che_punto], ensure_ascii=False, default=str) and not chieste, "la chiave non e' mai uscita dal browser, e nessuna AI ci e' servita", (chieste[:1], a_che_punto))
+    ver(a_che_punto == [0, 1, 2, 3], "e il pannello sa sempre a che passo si e'", a_che_punto)
+
 
 async def riquadro(u, apri):
     r = await apri("riquadro.html")
@@ -996,8 +1100,8 @@ async def sicuro(u, apri):
     ver(r["esito"] == "fatto" and not r.get("vuoto") and "Pagamento riuscito" in str(r["cambi"]), "il pagamento risponde dopo quattro secondi: non si dice mai «non e' cambiato niente»", r)
 
 
-PARTI = {"misure": misure, "muove": muove, "aparte": aparte, "carta": carta, "sicuro": sicuro, "clic": clic, "altrove": altrove, "campi": campi, "riquadro": riquadro, "fila": fila, "righe": righe, "chat": chat, "elenchi": elenchi, "lunga": lunga, "file": file, "scarica": scarica, "striscia": striscia, "pezzi": pezzi, "nomi": nomi, "sicura": sicura, "avvisi": avvisi, "stop": stop}
-INSIEME = (("misure", "muove"), ("aparte", "sicuro"), ("clic", "altrove"), ("campi", "riquadro"), ("fila", "righe"), ("chat", "elenchi"), ("file", "lunga"), ("scarica", "nomi"), ("striscia", "pezzi"), ("sicura", "carta"), ("avvisi",), ("stop",))   # due alla volta; lo Stop ferma tutte le mani, e sta da solo
+PARTI = {"misure": misure, "muove": muove, "aparte": aparte, "carta": carta, "sicuro": sicuro, "clic": clic, "altrove": altrove, "campi": campi, "chiave": chiave, "due_siti": due_siti, "riquadro": riquadro, "fila": fila, "righe": righe, "chat": chat, "elenchi": elenchi, "lunga": lunga, "file": file, "scarica": scarica, "striscia": striscia, "pezzi": pezzi, "nomi": nomi, "sicura": sicura, "avvisi": avvisi, "stop": stop}
+INSIEME = (("misure", "muove"), ("aparte", "sicuro"), ("clic", "altrove"), ("campi", "riquadro"), ("fila", "righe"), ("chat", "elenchi"), ("file", "lunga"), ("scarica", "nomi"), ("striscia", "pezzi"), ("sicura", "carta"), ("avvisi", "chiave"), ("due_siti",), ("stop",))   # due alla volta; lo Stop ferma tutte le mani, e sta da solo
 
 
 async def prove(quali: list[str]):

@@ -110,14 +110,14 @@
 }
 .imp-tema:hover .imp-tema-mini { transform: translateY(-2px); }
 .imp-tema.scelto .imp-tema-mini { box-shadow: 0 0 0 2px var(--accento); border-color: transparent; }
-.imp-tema-mini.chiaro { background: #fafaf9; }
-.imp-tema-mini.scuro { background: #1c1c1c; }
-.imp-tema-mini.auto { background: linear-gradient(115deg, #fafaf9 50%, #1c1c1c 50%); }
+.imp-tema-mini.chiaro { background: #fff; }
+.imp-tema-mini.scuro { background: #11141c; }
+.imp-tema-mini.auto { background: linear-gradient(115deg, #fff 50%, #11141c 50%); }
 .imp-tema-mini i { position: absolute; display: block; border-radius: 6px; }
-.imp-tema-mini .a { left: 0; top: 0; bottom: 0; width: 26%; background: rgba(0, 0, 0, 0.06); border-radius: 0; }
+.imp-tema-mini .a { left: 0; top: 0; bottom: 0; width: 26%; background: #e6ebf6; border-radius: 0; }
 .imp-tema-mini .b { right: 12%; top: 22%; width: 34%; height: 16%; background: var(--accento); opacity: 0.85; border-radius: 8px; }
 .imp-tema-mini .c { left: 34%; top: 50%; width: 46%; height: 9%; background: rgba(0, 0, 0, 0.14); box-shadow: 0 10px 0 rgba(0, 0, 0, 0.1); }
-.imp-tema-mini.scuro .a { background: rgba(255, 255, 255, 0.06); }
+.imp-tema-mini.scuro .a { background: #090b11; }
 .imp-tema-mini.scuro .c { background: rgba(255, 255, 255, 0.2); box-shadow: 0 10px 0 rgba(255, 255, 255, 0.12); }
 .imp-tema-nome { display: inline-flex; align-items: center; justify-content: center; gap: 4px; color: var(--muto); }
 .imp-tema.scelto .imp-tema-nome { color: var(--testo); font-weight: 600; }
@@ -515,6 +515,16 @@ body.colonna-strettissima .code-pill .code-pill-sep, body.colonna-strettissima .
 .code-consenso.negato .cs-esito { color: var(--pericolo); }
 .code-consenso.deciso { box-shadow: none; opacity: 0.85; }
 .code-consenso.deciso .cs-testa .sc { display: none; }
+/* «Tocca a te»: una pagina aspetta una cosa tua. Fatta quella restano una riga e una spunta. */
+.cs-tocca .cs-dove { max-width: 100%; margin: 11px 0 0 -10px; padding: 5px 11px 5px 10px; border: 0; border-radius: 999px; background: none; font-family: inherit; font-weight: 550; text-align: start; }
+.cs-tocca .cs-dove[hidden] { display: none; }
+.cs-tocca .cs-dove:not(:disabled) { background: var(--bg-tenue); margin-inline-start: 0; color: var(--testo); cursor: pointer; }
+.cs-tocca .cs-poi { margin-top: 11px; font-size: 0.92em; line-height: 1.45; }
+.cs-tocca.deciso { width: fit-content; max-width: 100%; padding: 13px 18px; }
+.cs-tocca.deciso .cs-azioni { margin-top: 5px; }
+.cs-tocca.deciso .cs-domanda { font-size: 0.96em; }
+.cs-tocca.deciso :is(.cs-perche, .cs-dove, .cs-poi) { display: none; }
+@media (hover: hover) { .cs-tocca .cs-dove:not(:disabled):hover { background: var(--bg-sopra); } }
 html[data-animazioni="off"] .code-testa, html[data-animazioni="off"] .code-luogo,
 html[data-animazioni="off"] .riga-consenso, html[data-animazioni="off"] .code-finestra-sfondo,
 html[data-animazioni="off"] .code-finestra-sfondo .pannello-conferma { animation: none; }
@@ -769,6 +779,32 @@ body.app-code.code-home #btn-nuova-chat-header { display: none; }
 .pb-nota span { flex: 1; min-width: 0; }
 .pb-nota .pb-voce { flex: none; height: 26px; }
 .pb-nota .pb-voce[hidden] { display: none; }
+/* «1 Copia → 2 Incolla → 3 Salva»: a che punto e' una chiave che passa da un sito all'altro. Ogni passo e' un pianeta; quello di adesso ha la sua luna, come le schede di Jack. */
+.pb-via { display: none; flex: none; align-items: center; gap: 12px; min-width: 0; margin: 0 7px 7px; padding: 9px 14px 9px 13px; border-radius: 12px; background: var(--bg-tenue); font-size: 0.88em; transition: background 0.3s; }
+.browser-vero .pb-via:not([hidden]) { display: flex; animation: code-entra 0.25s ease-out; }
+.pbv { flex: none; display: inline-flex; align-items: center; gap: 10px; color: var(--muto); font-weight: 550; }
+.pbv > i { position: relative; flex: none; display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: color-mix(in srgb, var(--muto) 20%, transparent); font-size: 11px; font-style: normal; font-weight: 700; transition: background 0.3s; }
+.pbv > i .icona { width: 11px; height: 11px; stroke-width: 3; }
+.pbv[data-come="ora"] { color: var(--testo); font-weight: 650; }
+.pbv[data-come="ora"] > i { background: var(--accento); color: var(--accento-testo); }
+.pbv[data-come="ora"] > i::before { content: ""; position: absolute; inset: -4px; border: 1.2px solid color-mix(in srgb, var(--accento) 45%, transparent); border-radius: 50%; }
+.pbv[data-come="ora"] > i::after { content: ""; position: absolute; left: 50%; top: 50%; width: 5px; height: 5px; margin: -2.5px 0 0 -2.5px; border-radius: 50%; background: var(--accento); transform: rotate(38deg) translateX(13.4px); }
+.al-lavoro .pbv[data-come="ora"] > i::after { animation: pbv-luna 2.2s linear infinite; }
+@keyframes pbv-luna { from { transform: rotate(38deg) translateX(13.4px); } to { transform: rotate(398deg) translateX(13.4px); } }
+.pbv[data-come="fatto"] > i { background: var(--ok); color: var(--bg); }
+.pbv-tratto { flex: 0 1 30px; min-width: 8px; height: 1.5px; border-radius: 1px; background: var(--bordo-forte); transition: background 0.3s; }
+.pbv[data-come="fatto"] + .pbv-tratto { background: var(--ok); }
+.pb-via > small { flex: 0 1 auto; min-width: 0; margin-inline-start: auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muto); font-size: 0.94em; }
+.pb-via > b { display: none; margin-inline-start: auto; color: var(--ok); font-weight: 650; }
+.pb-via.finita { background: color-mix(in srgb, var(--ok) 11%, var(--bg)); }
+.pb-via.finita > small { display: none; }
+.pb-via.finita > b { display: inline; }
+.pb-num { flex: none; display: none; place-items: center; width: 17px; height: 17px; border-radius: 50%; background: var(--accento); color: var(--accento-testo); font-size: 10.5px; line-height: 1; font-weight: 700; }
+.pb-scheda.passo:not(.carica) .pb-num { display: grid; }
+.pb-scheda.passo:not(.carica) .pb-icona { display: none; }
+.pb-scheda.passo { padding-inline-start: 9px; gap: 8px; }
+.pb-scheda.passo.fatto .pb-num { background: var(--ok); color: var(--bg); }
+.pb-scheda.passo .pb-nome { color: var(--testo); font-weight: 600; }
 /* Il sito sta in una cornice staccata dai bordi del foglio; mentre Jack ci lavora la cornice si accende. */
 .pb-area { position: relative; flex: 1; min-height: 0; margin: 0 7px 7px; border-radius: 9px; background: var(--bg); box-shadow: 0 0 0 1px var(--bordo); overflow: hidden; transition: box-shadow 0.3s; }
 .pb-area.vuota { box-shadow: 0 0 0 1px transparent; }
@@ -816,5 +852,5 @@ body.app-code.code-home #btn-nuova-chat-header { display: none; }
 .pa-sotto { margin-top: 2px; color: var(--muto); font-size: 0.8em; overflow-wrap: anywhere; }
 .pa-ultima { margin-top: 5px; color: var(--muto); font-size: 0.78em; }
 .pa-azioni { flex: none; display: flex; }
-html[data-animazioni="off"] :is(.pb-casa, .pb-scheda.carica .pb-icona::after, .pb-scheda .pb-icona::before, .code-orbite) { animation: none; }
+html[data-animazioni="off"] :is(.pb-casa, .pb-via, .pbv > i::after, .pb-scheda.carica .pb-icona::after, .pb-scheda .pb-icona::before, .code-orbite) { animation: none; }
 .browser-vero:has(> .pp-anteprima:not([hidden])) :is(.pp-ricarica, .pp-fuori) { display: none; }

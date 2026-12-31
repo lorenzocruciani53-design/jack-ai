@@ -764,7 +764,7 @@ class _Trattiene(Exception):
 
 def _tiene(schede: list[dict], lei: dict | None = None) -> list[dict]:
     """Delle schede dove una mano lavorava prima si tengono quelle di Jack, e «lei». Quelle dell'utente si lasciano come sono."""
-    restano = [x for x in schede if x is lei or _viva(x) and not x.get("dell_utente")]
+    restano = [x for x in schede if x is lei or _viva(x) and (not x.get("dell_utente") or _aspetta_lui(x))]   # quella che aspetta lui serve quando scrive «fatto», anche se era gia' sua
     for x in schede:
         x["altre"] = []
         if not any(x is y for y in restano):
@@ -783,11 +783,63 @@ def _passa(x: dict, schede: list[dict], lei: dict | None = None) -> dict:
 
 def _libera(x: dict) -> bool:
     """Una scheda di Jack che l'utente non ha usato: ci si puo' aprire un altro sito, o chiuderla. Una che ha usato da qui in poi e' sua."""
+    if _viva(x) and (_aspetta_lui(x) or _ha_la_chiave(x)):
+        return False
     if x["dove"] and _viva(x) and not x.get("dell_utente"):
         if rimasta := _rimasta(x):
             return rimasta == "vuota"
         x["dell_utente"] = _l_ha_usata(x)
     return _viva(x) and not x.get("dell_utente")
+
+
+def _ha_la_chiave(x: dict) -> bool:
+    """Da qui Jack ha copiato una chiave che non ha ancora messo da nessuna parte. Tanti siti la fanno vedere una volta sola: finche' serve, li' non si apre altro (31/12/2026)."""
+    c = _COPIATI.get(x["chat"])
+    return bool(c) and x.get("copiata") == c["quando"] and not c.get("messa") and time.time() - c["quando"] < _COPIA_VALE
+
+
+ASPETTA_LUI = 3600.0   # secondi: quanto resta li' una pagina lasciata all'utente, dall'ultima volta che l'ha toccata
+
+
+def _aspetta_lui(x: dict) -> bool:
+    """Questa pagina Jack l'ha lasciata all'utente («quando hai fatto scrivimi fatto», 31/12/2026): non si chiude, e un altro sito si apre altrove. Se per un'ora non ci torna nessuno e' una scheda come le altre."""
+    if not (da := float(x.get("tocca_a_lui") or 0)):
+        return False
+    try:
+        return time.time() - da < ASPETTA_LUI or time.time() - max(_suoi_gesti(x), default=0.0) < ASPETTA_LUI
+    except ErroreBrowser:
+        return True
+
+
+def in_mano_a_lui(m: dict) -> None:
+    """Comincia un pezzo che fa l'utente perche' gliel'ha chiesto Jack (pc_guida.py)."""
+    m.pop("tocca_a_lui", None)
+    m["in_mano"] = time.time(), _STATO["cdp"].pagina(m["sessione"])["usata"]
+
+
+def torna_a_jack(m: dict, aspetta: bool = False) -> None:
+    """Quel pezzo e' finito. Entrare, o spuntare «non sono un robot», gliel'aveva chiesto Jack: la scheda non diventa dell'utente per questo. aspetta: non l'ha ancora fatto, e la pagina resta li' per lui."""
+    da, usata = m.pop("in_mano", None) or (0.0, False)
+    if da:
+        pag = _STATO["cdp"].pagina(m["sessione"])
+        pag["miei"].append([da - 0.05, time.time()])
+        pag["usata"] = usata
+    if aspetta:
+        m["tocca_a_lui"] = time.time()
+
+
+def _ripiglia(chi: str) -> None:
+    """«Fatto», scritto dopo: la mano torna nella pagina che aveva lasciato all'utente, anche se intanto ha lavorato in un'altra scheda. E la pagina torna davanti: da qui si lavora li'."""
+    m, chiave = _aperta(chi), _chiave(chi)
+    if not m or not m.get("tocca_a_lui"):
+        schede = [*(m["altre"] if m else ()), *_LIBERE.get(chiave, ())]
+        if not (sua := next((x for x in schede if x.get("tocca_a_lui") and x["dove"] == _DOVE.get() and _viva(x)), None)):
+            return
+        _LIBERE.pop(chiave, None)
+        m = _passa(sua, [*([m] if m else ()), *schede])
+    if m["dove"] and pannello.scheda_davanti(m["chat"]) != m["target"]:
+        _prima()   # non mentre l'utente scrive in quella che gli sparisce
+        pannello.mostra(m["target"])
 
 
 CI_PROVA = 45.0   # secondi dall'ultimo gesto: fino ad allora un «non sono un robot» lo sta ancora risolvendo l'utente
@@ -799,7 +851,7 @@ def _rimasta(x: dict) -> str:
     pag = _STATO["cdp"].pagina(x["sessione"])
     if x.get("dell_utente") or x.get("guidata") or pag["domanda"]:
         return ""
-    if x.get("tocca_a_lui"):
+    if _aspetta_lui(x):
         return "sua"
     if pag["non_aperta"]:
         return "vuota"
@@ -1316,7 +1368,7 @@ _ROBOT = re.compile(r"(?i)^https?://[^/]*(?:recaptcha|hcaptcha|challenges\.cloud
 
 def _da_spuntare(r: dict, elementi: list[dict]) -> bool:
     """Un «non sono un robot» che aspetta l'utente: in vista, grande abbastanza, e non gia' spuntato."""
-    return (r["w"] > 100 and r["h"] > 40 and r["x"] + r["w"] > 0 and r["y"] + r["h"] > 0 and "size=invisible" not in str(r.get("url") or "")
+    return (r["w"] > 100 and r["h"] > 40 and r["x"] + r["w"] > 0 and r["y"] + r["h"] > 0 and not re.search(r"size=invisible|captcha-delivery\.com/.*[?&]t=bv\b", str(r.get("url") or ""))   # t=bv: quel sito ha gia' detto di no, e non c'e' niente da spuntare
             and not any(e.get("t") == "casella" and pc_pagina.acceso(e) for e in elementi))
 
 
@@ -1351,7 +1403,8 @@ def _leggi_pagina(m: dict, cerca: str = "", riquadri: list | None = None, sopra:
         if _ROBOT.search(str(r.get("url") or "")):   # da dentro direbbe sempre di si': lo decide come si vede da fuori
             robot.append(r if not dati.get("risolta") and _da_spuntare(r, suoi.get("elementi") or []) else None)
         else:
-            dati["verifica"] = max(int(dati.get("verifica") or 0), int(suoi.get("verifica") or 0) and 1)
+            tutta = r["w"] * r["h"] > 0.5 * alto * largo and not any(e["dove"] is not r for e in dati["elementi"])   # il controllo riempie la pagina, e fuori non c'e' niente (Imperva)
+            dati["verifica"] = max(int(dati.get("verifica") or 0), int(suoi.get("verifica") or 0) and (2 if tutta else 1))
         if not dati.get("davanti"):
             dati["davanti"], dati["davanti_dice"] = suoi.get("davanti"), suoi.get("davanti_dice")
     if robot and int(dati.get("verifica") or 0) < 2:
@@ -3007,6 +3060,7 @@ def _copia(m: dict, a: dict) -> dict:
         raise ErroreBrowser(str(f"Da «{str(e.get('n') or '')[:60]}» non è uscito niente da copiare: scegli il pulsante «Copia» accanto alla chiave, o il campo che la contiene."))
     da = _casa(m["vista"].get("url")) if m.get("vista") else ""
     _COPIATI[insieme.chat_adesso()] = {"testo": valore, "da": da, "quando": time.time()}
+    m["copiata"] = _COPIATI[insieme.chat_adesso()]["quando"]
     return {"ok": True, "copiato": {"da": da, "lungo": len(valore)},
             "testo": f"Copiato da {da}: {len(valore)} caratteri, tenuti sul PC (tu non li vedi, ed e' giusto cosi'). Mettili dove servono con pc_browser_incolla: l'app chiede il si' all'utente."}
 
@@ -3036,6 +3090,7 @@ def _incolla(m: dict, a: dict) -> dict:
         _js(m, chiama("seleziona"), 10, dove)
         _cdp("Input.insertText", {"text": c["testo"]}, (dove or m)["sessione"])
         ora = _js(m, lungo, 10, dove)
+        c["messa"] = True
         return {"note": [f"incollato: il campo adesso ha {ora} caratteri" if ora == len(c["testo"]) else f"ATTENZIONE: il campo ha {ora} caratteri e non {len(c['testo'])}: controlla"]}
     return _fai(m, "scrivi", a, gesto)
 
@@ -3445,8 +3500,11 @@ def _esegui(azione: str, a: dict) -> dict:
                       attesa=min(30.0, float(a.get("attesa_turno") or 30)))
             m.pop("di_prima", None)
         else:
+            if a.get("ripiglia"):
+                _ripiglia(chi)
             m = _mano(_chi_ce_l_ha(chi, a) if guida and a.get("qui") else chi, azione="" if accompagna else nome)
-            if not accompagna and a.get("qui", m.pop("di_prima", False)) and m.get("dove"):
+            aspettava = not guida and m.pop("tocca_a_lui", 0)   # Jack ci torna: da qui e' di nuovo una scheda come le altre
+            if not accompagna and a.get("qui", m.pop("di_prima", False)) and m.get("dove") and not aspettava:
                 m = _riprende(m, nome, a)
             if guida:
                 m["ultimo"] = time.time()
@@ -3565,7 +3623,7 @@ def chiudi_tutto() -> None:
     sue = [m for m in _di_questa_chat() if m.get("dell_utente") and not m.get("dove")]
     for m in sue:
         _lascia(m)
-    chiudi([m for m in _di_questa_chat() if not m.get("dove") and m not in sue])
+    chiudi([m for m in _di_questa_chat() if not m.get("dove") and m not in sue and not _aspetta_lui(m)])
     for m in _di_questa_chat():
         m["punta"] = None
     _aggiorna_frecce()

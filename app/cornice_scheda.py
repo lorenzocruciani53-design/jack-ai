@@ -13,8 +13,8 @@ import sys
 from pathlib import Path
 
 # I colori dell'app, tema chiaro (static/stile-base.css).
-BIANCO, NERO, MUTO, TENUE = (255, 255, 255), (28, 27, 25), (109, 106, 100), (139, 135, 128)
-BORDO, BORDO_FORTE, RIQUADRO = (231, 229, 224), (214, 211, 204), (243, 242, 239)
+BIANCO, NERO, MUTO, TENUE = (255, 255, 255), (18, 21, 29), (93, 101, 119), (128, 136, 154)   # quelli delle pagine di Jack (stile-base.css)
+BORDO, BORDO_FORTE, RIQUADRO = (225, 230, 240), (203, 210, 225), (241, 244, 250)
 BLU, AMBRA, ROSSO, VERDE = (37, 99, 235), (217, 119, 6), (217, 45, 32), (21, 128, 61)
 
 K = 3  # si disegna tre volte piu' grande e poi si rimpicciolisce: niente scalini, e le lettere stanno alla distanza giusta

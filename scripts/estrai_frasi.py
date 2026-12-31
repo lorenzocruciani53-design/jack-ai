@@ -337,6 +337,8 @@ def _pagine_piccole(codice: str) -> set[str]:
 def _guida() -> set[str]:
     import ast
     fuori = {*_tabella("guida.py", "FRASI").values(), *_tabella("guida.py", "DICE").values(), *(_tabella("guida.py", n) for n in ("MOSTRAMI", "RIPRENDI", "NON_ORA", "NESSUNA"))}
+    fuori |= {x for coppia in _tabella("guida.py", "IN_CHAT").values() for x in coppia}
+    fuori |= {*_tabella("tocca_a_te.py", "_DA_DIRE").values(), *(_tabella("tocca_a_te.py", n) for n in ("FATTO", "NON_ADESSO", "ANCORA", "_ALTRO_DA_DIRE", "_E_POI", "_E_POI_AL_PC", "ASPETTO", "NELLA_PAGINA"))}
     fuori |= {v[1] for v in _tabella("guida_strade.py", "ICONE")}
     fuori |= {*_tabella("guida_pulsanti.py", "PAROLE").values(), *_tabella("guida_pulsanti.py", "ALTRIMENTI").values(), _tabella("guida_pulsanti.py", "SEGUI"), _tabella("guida_pulsanti.py", "VUOI"), "Si cambia da qui"}
     albero = ast.parse((RADICE / "app/guida_pulsanti.py").read_text(encoding="utf-8"))

@@ -563,6 +563,19 @@ ver(s.scelta["c"] == x["n"], "chiusa, si torna alla pagina della guida, che cont
 s.rispondi({"fai": "fine_guida", "chat": "c"})
 ver(s.rispondi({"fai": "mostra", "bersaglio": altra})["ok"] and s.schede[s.scelta["c"]]["bersaglio"] == altra, "finita la guida, Jack si vede di nuovo dove lavora")
 mani(s, "mostra", x, guida=True)
+# «Copia» in una scheda, «Incolla» in un'altra: se la tastiera era nella prima, con la guida passa alla seconda. A chi scrive in chat resta
+due, u.davanti = next(q for q in s.schede.values() if q["bersaglio"] == altra), 1
+prese = []
+for tiene, guida, dietro in ((x["v"], True, False), (x["v"], True, True), (x["v"], False, False), (s.finestra.native.webview, True, False)):
+    s.rispondi({"fai": "fine_guida", "chat": "c"})
+    mani(s, "mostra", due if dietro else x)
+    tiene.Focus()
+    u.fuoco = tiene.mano * 10
+    mani(s, "mostra", due, guida=guida)
+    prese.append((Vista.fuoco is due["v"], s.scelta["c"] == due["n"]))
+ver(prese == [(True, True), (True, True), (False, True), (False, True)], "la tastiera segue la guida da una scheda all'altra, ma non si toglie a chi scrive in chat", prese)
+s.rispondi({"fai": "fine_guida", "chat": "c"})
+mani(s, "mostra", x, guida=True)
 s.comando({"fai": "chiudi", "n": x["n"]})
 dopo = s.rispondi({"fai": "nuova", "chat": "c"})["bersaglio"]
 ver(s.schede[s.scelta["c"]]["bersaglio"] == dopo, "chiusa la sua pagina, la guida e' finita")

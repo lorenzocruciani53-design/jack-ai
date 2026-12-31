@@ -520,6 +520,8 @@ def saltato(stato: dict, nome: str, a) -> str:
     """Perche' questa chiamata non si fa, o "". Leggere e cercare si puo' sempre, e anche scrivere in un altro campo quando non e' riuscito solo quello prima."""
     if stato.get("domanda_pronta") or stato.get("domanda_scritta"):
         return ASPETTA_LUI
+    if stato.get("consegna_sospesa"):
+        return "NON FATTO: adesso si aspetta l'utente, su quella pagina (tocca_a_te.py)."
     if nome not in (*_TOCCANO, *_SCRIVONO) or not isinstance(a, dict):
         return ""
     prima = (stato.get("fermi_di_fila") or {}).get(_posto(nome, a))
