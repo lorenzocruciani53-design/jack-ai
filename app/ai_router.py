@@ -60,6 +60,7 @@ from . import film_in_chat  # «Che film danno stasera a Lecce?»: i cinema li l
 from . import tv_stasera  # «Che danno stasera in tv?»: la guida la legge l'app, e l'elenco lo scrive lei
 from . import due_parole  # «ristoranti pesce Lecce», scritto come in un motore di ricerca: detto per intero
 from . import ridetta  # «Milano», e tornava la risposta di prima con la stessa domanda in fondo
+from . import seguito  # «non ho capito», «quindi?», «fallo tu», «troppo banali»: messaggi corti che parlano della risposta di prima
 from . import solo_la_cosa  # «ho il diabete, trovami delle scarpe comode»: a un sito e a un motore di ricerca va la cosa, e basta
 from . import voci_che_mostrano  # «Accetto i termini», «Attiva la prova gratuita»: impegnano l'utente, e prima glielo si domanda
 from . import patti_sul_pc  # lo stesso fuori dal browser di Jack: nel suo Chrome, nell'installazione di un programma, con Invio
@@ -3585,7 +3586,9 @@ async def chat_completion(
     # venire», lo confondevano (24/12/2026).
     versi_e_basta = isinstance(chiesto, str) and rime.sola(chiesto)
     sul_suo = isinstance(chiesto, str) and (versi_e_basta or formato.lavora_sul_suo(chiesto, history))
-    puo_cercare = (prefs["ricerca_web"] and domanda is None and not (image_data_url or video_frames or riservata or contestato or sul_suo)
+    # «Non ho capito», «quindi?», «fallo tu»: parla della risposta di prima, e sul web o nel manuale non c'e' (seguito.py, 31/12/2026).
+    di_seguito = "" if (contestato or domanda is not None or image_data_url or video_frames or luogo_pc or progetto_codice or _IN_LAVORO.get() or _MANO.get()) else seguito.quale(chiesto, history)
+    puo_cercare = (prefs["ricerca_web"] and di_seguito in seguito.CERCANO and domanda is None and not (image_data_url or video_frames or riservata or contestato or sul_suo)
                    and not (luogo_pc or progetto_codice or _IN_LAVORO.get() or _MANO.get()))
     adesso_da_lui = datetime.now(promemoria.fuso_da_preferenze(prefs))
     # «Che film danno stasera?», «in quale città?», «Lecce»: si cerca come se l'avesse detto tutto insieme, con gli stessi divieti (in_due_volte.py, 30/12/2026).
@@ -3675,7 +3678,7 @@ async def chat_completion(
     lettera_nota, dillo, giusto = lettere.quale(chiesto) if lettera else None, "", ""   # una delle piu' chieste: scheda e frase sono gia' scelte
     if lettera_nota and not all(map(manuale.voce, lettera_nota.schede)):
         lettera_nota = None   # una sua scheda e' scaduta: la frase dice gli stessi numeri, e non si dice piu'
-    if (isinstance(user_message, str) and domanda is None and in_italia and not (image_data_url or video_frames or riservata or contestato or privata or nel_team.suo or ordine and not lettera or sul_suo or su_di_lui)
+    if (isinstance(user_message, str) and domanda is None and in_italia and not (image_data_url or video_frames or riservata or contestato or privata or di_seguito or nel_team.suo or ordine and not lettera or sul_suo or su_di_lui)
             and not (luogo_pc or progetto_codice or _IN_LAVORO.get() or _MANO.get() or campi.e_un_saluto(chiesto) or conti_detti.solo_un_conto(chiesto) or conti_comuni.solo_il_conto(chiesto))):
         if lettera_nota:
             sicure, dillo = [v for s in lettera_nota.schede if (v := manuale.voce(s))], lettere.col_giorno(lettera_nota, chiesto, adesso_da_lui.date())
@@ -4053,7 +4056,7 @@ async def chat_completion(
     proponi = None
     if (normale and in_chat and username and conv_id_corrente and not (conv_protetta or riservata or gia_proposta or contestato)
             and domanda is None and not image_data_url and not video_frames and not vicino
-            and (quale := risposta_a_fondo.quale(chiesto, campo, valutazione.difficolta))):
+            and not di_seguito and (quale := risposta_a_fondo.quale(chiesto, campo, valutazione.difficolta))):
         proponi = {"tipo": quale, "chiesto": chiesto, "paga": asyncio.create_task(asyncio.to_thread(risposta_a_fondo.la_pagherebbe, username))}
     # Il segnale «[CI PENSO]» (il modello stesso dice che la domanda e' insidiosa e si ricomincia col pensiero
     # acceso, vedi _prepara_ripensamento) e' SPENTO: _ATTENDI_SEGNALE resta falso (messo in cima) e l'istruzione
@@ -4151,10 +4154,13 @@ async def chat_completion(
             stampo = team_accanto.FORMA_CONSIGLIO if nel_team.consiglio else team_accanto.FORMA
         if storte and dillo:   # una lettera ha gia' la sua frase da dire per prima: si aggiunge li'
             dillo, storte = f"{dillo} {premesse.frasi(storte, True)}", []
-        if stampo := stampo + formato.nota(chiesto, campo, lettera and not dillo) + patti.nota(chiesto, campo, history, domanda is not None) + premesse.accanto(storte, campo == campi.TESTO) + (lettere.accanto(dillo, chiesto, adesso_da_lui.date()) if dillo and not vocale else ""):
+        accanto_a_lui = seguito.anche_in_italiano(chiesto) or seguito.avviso_in_inglese(chiesto) or seguito.sui_social(chiesto, [a.get("servizio") for a in app_collegate])
+        if stampo := stampo + accanto_a_lui + formato.nota(chiesto, campo, lettera and not dillo) + patti.nota(chiesto, campo, history, domanda is not None) + premesse.accanto(storte, campo == campi.TESTO) + (lettere.accanto(dillo, chiesto, adesso_da_lui.date()) if dillo and not vocale else ""):
             if senza_posta and not dillo:
                 stampo = posta_pronta.forma(*_chi_firma(prefs, username))
             _FORMA.set((messages[-1]["content"], stampo))
+        if di_seguito:   # la forma del campo (una tabella, dei passi) qui e' proprio quella che non andava
+            _FORMA.set((messages[-1]["content"], seguito.forma(di_seguito, history)))
     elif vocale:
         _FORMA.set((messages[-1]["content"], formato.A_VOCE))
     stato = {
@@ -4166,7 +4172,7 @@ async def chat_completion(
         "campo": campo, "campo_sicuro": sicuro, "dillo": dillo, "preavviso": giusto, "storte": storte, "storte_nel_testo": storte_nel_testo, "accanto": certi + ("\n---\n" + del_progetto["dai_file"][:12_000] if del_progetto.get("dai_file") else ""),
         "progetto": progetto, "file_progetto": del_progetto.get("file") or [], "separato": bool(del_progetto.get("separato")), "sa_di_lui": sa_di_lui[:1500] if prefs["memoria"] else "", "con_allegati": domanda is not None or _ha_allegati(history, user_message), "con_foto": bool(image_data_url or video_frames),
         "conv_protetta": conv_protetta, "apre_chiuse": apre_chiuse, "privata": privata, "azienda": azienda, "comincia": time.time(), "nel_team": nel_team, **({"riservato": True} if nel_team.testo or carte else {}),
-        "vocale": vocale,
+        "vocale": vocale, "seguito": di_seguito, "seguito_parole": seguito.quante_parole(history) if di_seguito else 0,
         "progetto_codice": progetto_codice,
         "luogo_pc": luogo_pc if not vocale else None,
         "modo": permessi_code.valido(modo_code), "pc_utente": pc_utente,
@@ -4311,7 +4317,7 @@ async def chat_completion(
         msg["content"] = prezzi_letti.non_chiesti(stato, msg.get("content"))   # i prezzi messi a memoria in un elenco dove non li aveva chiesti: si tolgono, e il resto resta (31/12/2026)
         rotta = _da_rifare(stato, msg)
         file_mai_fatto = "" if rotta else file_di_code.manca(stato, msg.get("content"))
-        ripete = "" if rotta or file_mai_fatto or mai else ridetta.manca(stato, msg.get("content"))   # la domanda a cui lui ha appena risposto (30/12/2026)
+        ripete = "" if rotta or file_mai_fatto or mai else ridetta.manca(stato, msg.get("content")) or seguito.manca(stato, msg.get("content"))   # la domanda a cui lui ha appena risposto (30/12/2026)
         posto = None if rotta or file_mai_fatto or mai or ripete else in_che_citta.manca(stato, msg.get("content"))   # «In quale citta'?», e non l'ha mai detta: la domanda e' giusta (30/12/2026)
         passo = "" if posto is not None else rotta or _annuncia_e_si_ferma(stato, msg.get("content")) or _mandato_a_parole(stato, msg.get("content"))
         nota_prima = (posto or orari_letti.manca(stato, msg.get("content")) or prezzi_letti.manca(stato, msg.get("content")) or cerco_ancora.recapiti(stato, msg.get("content")) if posto is not None else
@@ -5074,7 +5080,7 @@ async def _prosegui(stato: dict) -> dict:
         if usa_tools and (li := un_file_per_riga.da_rileggere(stato)):   # «ho fatto tutti i cartellini»: contano quelli che ci sono davvero, anche scritti dal prompt dei comandi
             un_file_per_riga.riletta(stato, await _cartella_adesso(stato, li))
         troppe = stato.get("di_fila", 0) >= DI_FILA   # i controlli si fanno lo stesso (quello che non torna lo dice la risposta finale), ma non si richiede niente a un'AI che riscrive e basta
-        ripete = ridetta.manca(stato, msg.get("content")) if usa_tools and not troppe and not msg.get("chiamata_rotta") else ""   # la domanda a cui lui ha appena risposto (30/12/2026)
+        ripete = (ridetta.manca(stato, msg.get("content")) or seguito.manca(stato, msg.get("content"))) if usa_tools and not troppe and not msg.get("chiamata_rotta") else ""   # la domanda a cui lui ha appena risposto (30/12/2026)
         posto = in_che_citta.manca(stato, msg.get("content")) if usa_tools and not ripete and not msg.get("chiamata_rotta") else None   # «In quale citta'?», e non l'ha mai detta: la domanda e' giusta, e gli altri controlli non la rimandano indietro (30/12/2026)
         passo = (_da_rifare(stato, msg) or file_di_code.manca(stato, msg.get("content")) or posto or orari_letti.manca(stato, msg.get("content")) or prezzi_letti.manca(stato, msg.get("content")) or cerco_ancora.recapiti(stato, msg.get("content"))) if posto is not None else (
                  _da_rifare(stato, msg) or file_di_code.manca(stato, msg.get("content")) or ripete
