@@ -852,6 +852,23 @@ def voci_dette(testo: str) -> tuple[list[tuple[str, float]], str]:
     return voci, unita
 
 
+_ATTESTATO = re.compile(r"(?i)\battestato(?: di (partecipazione|frequenza|merito|ringraziamento))?(?: in pdf| da stampare)? ?(?:per|a nome di|a|di|:) ")
+_FINE_NOME = re.compile(r"(?i)[,;:] ?| che ha partecipato (?:alla|al|a) | per (?=il |la |l['’]|aver )")
+_CORTESIE = re.compile(r"(?i),? ?(?:in pdf|da stampare|grazie|per favore)[.!]?$")
+
+
+def _attestato(testo: str) -> dict | None:
+    """«Un attestato di partecipazione per Leo Verdi, corso di nuoto»: a chi e per che cosa. A pezzi: una ricerca sola su un testo enorme durava venti secondi."""
+    if not (m := _ATTESTATO.search(testo)) or not (fine := _FINE_NOME.search(resto := testo[m.end():])):
+        return None
+    nome, per = resto[:fine.start()].strip(), re.sub(r"(?i)^(?:per |ha partecipato (?:alla |al |a ))", "", resto[fine.end():]).strip()
+    for _ in range(3):
+        per = _CORTESIE.sub("", per).strip(" .!")
+    if not 3 <= len(nome) <= 60 or len(nome.split()) > 5 or not nome[0].isupper() or not 4 <= len(per) <= 160:
+        return None
+    return {"tipo": "attestato", "che": (m[1] or "partecipazione").lower(), "nome": nome, "per": per}
+
+
 def chiesto(testo) -> dict | None:
     """«Un sudoku facile», «24 etichette con scritto…», «un grafico: affitto 700, cibo 350»: che cosa disegnare. None = non e' questo."""
     if not isinstance(testo, str) or not 8 <= len(testo.strip()) <= 900 or "/media/" in testo:
@@ -898,8 +915,7 @@ def chiesto(testo) -> dict | None:
         return {"tipo": "biglietti", "nome": pezzi[0], "mestiere": mestiere[:1].upper() + mestiere[1:],
                 "contatti": [re.sub(r"(?i)^(?:il mio |numero di |numero )?(?:telefono|tel|cell|cellulare|numero)\.?:? ", "Tel. ", x) for x in resto]}
     if re.search(r"\battestato\b", t) and not altro:
-        m = re.search(r"(?is)\battestato(?: di (partecipazione|frequenza|merito|ringraziamento))?(?: in pdf| da stampare)?\s*(?:per|a|a nome di|di|:)\s+([^,;:\n]{3,60}?)\s*(?:[,;:\n]|\bche ha partecipato (?:al|a|alla)\b|\bper (?=il |la |l['’]|aver ))\s*(.{4,160}?)(?:,? (?:in pdf|da stampare|grazie|per favore))*[.!]?$", testo.strip())
-        return {"tipo": "attestato", "che": (m[1] or "partecipazione").lower(), "nome": m[2].strip(), "per": re.sub(r"(?i)^(?:per |ha partecipato (?:al |a |alla ))", "", m[3].strip())} if m and len(m[2].split()) <= 5 and m[2].strip()[0].isupper() else None
+        return _attestato(" ".join(testo.split()))
     if re.search(r"\bsegnapost[oi]\b", t) and not altro and not re.search(r"\bcolor\w+|\bfoto\b|\bidee\b|\bfior\w+", t):
         nomi = [x.strip(" .!") for x in re.split(r"[,;\n]|\s+e\s+", testo.split(":", 1)[1])] if ":" in testo else []
         nomi = [x for x in nomi if x]

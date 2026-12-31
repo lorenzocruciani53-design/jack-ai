@@ -51,7 +51,7 @@ def online(argomenti: dict, chiesto: str) -> str:
         return ""
     if not (_DI_CARTA.search(chiesto) or _ITALIANO.search(chiesto) and _DATI_SUOI.search(chiesto) and _DATI_SUOI.search(str(argomenti.get("html") or ""))):
         return ""
-    return ("NON PUBBLICATA: l'utente non ha chiesto una pagina su internet, e lì la vedrebbe chiunque abbia il link. Dagli il risultato qui in chat: un testo pronto da copiare in un blocco ```testo, "
+    return ("NON FATTO, la pagina non è online: l'utente non ha chiesto una pagina su internet, e lì la vedrebbe chiunque abbia il link. Dagli il risultato qui in chat: un testo pronto da copiare in un blocco ```testo, "
             "un disegno con disegna_schema (organigramma, albero, mappa, Gantt) o un file con crea_file. Non parlare di pagine online.")
 
 
