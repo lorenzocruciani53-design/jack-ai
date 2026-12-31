@@ -971,6 +971,10 @@ def situazione_per_jack() -> str:
         if piano == "gratis":
             testo += (". Jack Code (i suoi PC e i suoi file) e la squadra sono da Plus in su: se li "
                       "chiede, diglielo e indica Impostazioni › Piano, senza fingere di averli")
+            if chi.get("gradini"):
+                r = crediti.CREDITI["gratis_gradini"]
+                testo += (f". Il limite di Gratis ADESSO, al posto di quello scritto altrove: ogni settimana (riparte lunedi') e ogni {r['ore']} ore, niente limite del "
+                          f"giorno e niente soglia dei {crediti.SOGLIA_RISERVE_GRATIS} messaggi; un sito a settimana e' compreso, con una modifica. Quanto ha usato si dice in percentuale")
         elif chi.get("team"):
             testo += ", grazie al suo Team"
         elif piano == "plus_prova":
@@ -983,8 +987,8 @@ def situazione_per_jack() -> str:
         riga += " " + _RAGIONAMENTO_SPENTO.replace("Quello che queste istruzioni e le carte del piano dicono", "Quello che le carte del piano dicono")
     if _RISERVE_PER_SOGLIA.get():
         riga += (f" Oggi ha gia' scritto piu' di {crediti.SOGLIA_RISERVE_GRATIS} messaggi: adesso gli rispondono i "
-                 "modelli gratuiti di riserva, un po' piu' semplici (fino a "
-                 f"{crediti.CREDITI['gratis'].get('giorno') or 300} messaggi al giorno; domani si riparte). Se chiede "
+                 "modelli gratuiti di riserva, un po' piu' semplici ("
+                 + ("" if chi.get("gradini") else f"fino a {crediti.CREDITI['gratis'].get('giorno') or 300} messaggi al giorno; ") + "domani si riparte). Se chiede "
                  "perche' le risposte sono cambiate, diglielo cosi', senza nominare i modelli.")
     return riga + " Non parlarne se non serve."
 # Riserve che mandano la risposta a pezzi, come OpenRouter: le prime parole si vedono subito invece di aspettare
@@ -1820,6 +1824,8 @@ async def _chiama_claude(messages: list[dict], tools: list[dict] | None, veloce:
                          medio: bool | None = None) -> dict | None:
     """Chiede a Claude; None se non si puo' (niente chiave, tetto del mese, servizio giu'): allora
     si prosegue con i modelli gratuiti, senza che l'utente veda un errore."""
+    if crediti.solo_veloce():
+        veloce, piu_forte, medio = True, False, False
     scritto = False
 
     def su_testo(pezzo: str | None) -> None:

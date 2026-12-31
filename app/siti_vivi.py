@@ -106,7 +106,7 @@ def _come(username: str, slug: str = "") -> str:
     # Nel piano ce n'e' uno: il primo acceso (l'elenco e' dal piu' vecchio).
     suoi = [s for s, v in _suoi(username) if v["acceso"] or s == slug]
     primo = not suoi or suoi[0] == slug
-    return "piano" if primo and crediti._piano(username) != "gratis" else "paga"
+    return "piano" if primo and not crediti.del_gratis(crediti._piano(username)) else "paga"
 
 
 # ------------------------------------------------------------------ accendere, spegnere, un altro mese

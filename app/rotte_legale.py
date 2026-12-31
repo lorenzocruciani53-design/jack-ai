@@ -115,8 +115,8 @@ def _sostituzioni_crediti() -> dict[str, str]:
     from . import team_pagamenti
     n = pagamenti._numero
     def riga(p: str) -> str:
-        c = crediti.CREDITI[p]
-        if p == "gratis":
+        c = crediti.regola_del_gratis() if p == "gratis" else crediti.CREDITI[p]
+        if p == "gratis" and not c.get("extra"):
             # Il Gratis non ha piu' il limite di poche ore (21/12/2026) ne' quello della settimana (23/12): solo il giorno.
             settimana = f" e <strong>{n(c['settimana'])}</strong> a settimana" if crediti.conta_settimana(c) else ""
             return (f"<li>Jack {piani.NOMI[p]}: al massimo <strong>{n(c.get('giorno') or c['batteria'])}</strong> messaggi "

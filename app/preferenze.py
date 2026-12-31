@@ -215,7 +215,7 @@ class _BackendMemoria:
                    and d["_crediti"].get("piano") in _SULLE_GRATUITE)
 
 
-_SULLE_GRATUITE = ("gratis", "plus_prova")   # chi usa le quote gratuite di tutti: Gratis, e la prova finche' Plus non si vende (crediti.py)
+_SULLE_GRATUITE = ("gratis", "gratis_gradini", "plus_prova")   # chi usa le quote gratuite di tutti: Gratis, e la prova finche' Plus non si vende (crediti.py)
 
 
 class _BackendSupabase:

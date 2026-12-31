@@ -66,7 +66,7 @@ m = limite("pia.plus", [{"nome": "film.mp4", "tipo": "video/mp4", "peso": 50 * M
 chk("Plus: video oltre l'ora", "fino a 1 ora" in m, m)
 chk("Plus: video da 1,9 GB e 59 minuti va bene", not limite("pia.plus", [{"nome": "f.mov", "tipo": "video/quicktime", "peso": 1900 * MB, "durata": 3540}]))
 m = limite("gia.gratis", [{"nome": f"f{i}.pdf", "tipo": "application/pdf", "peso": 1000} for i in range(11)])
-chk("Gratis: 11 file in un messaggio sono troppi", "fino a 10 file" in m and "Con Plus ne hai 20" in m, m)
+chk("Gratis: 11 file in un messaggio sono troppi", "fino a 5 file" in m and "Con Plus ne hai 20" in m, m)
 m = limite("gia.gratis", [{"nome": "a.pdf", "tipo": "application/pdf", "peso": 30 * MB}], archivio_on=False)
 chk("senza archivio il messaggio dice 20 MB (e niente promesse di Plus)", "20 MB" in m and "Plus" not in m, m)
 m = limite("gia.gratis", [{"nome": "a.pdf", "tipo": "application/pdf", "peso": 5 * MB}], spazio=GB - MB)

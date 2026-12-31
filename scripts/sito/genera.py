@@ -455,7 +455,7 @@ p = '''<section class="testata-pag">
   <div class="piani" data-vede="te">
 ''' + card("Gratis", "0 €", "0 €<em>&nbsp;</em>", "Per conoscere Jack", False, [
     "Fino a 50 messaggi al giorno, i primi 20 al meglio", "Chat con Jack, scritta e a voce, con 8 voci", "Ricerca sul web e lettura di file, foto, audio e video",
-    "Memoria: si ricorda di te e di cosa stai facendo", "Promemoria con notifica, o Jack che ti chiama", "20 foto al giorno", "Siti, app e giochi: tre bozze gratis ogni volta"], "Inizia gratis", nota="Per sempre", miei=("Apri Jack", "/")) \
+    "Memoria: si ricorda di te e di cosa stai facendo", "Promemoria con notifica, o Jack che ti chiama", "15 foto al giorno", "Siti, app e giochi: tre bozze gratis ogni volta"], "Inizia gratis", nota="Per sempre", miei=("Apri Jack", "/")) \
   + card("Plus", M("20 €"), A("220 €", "18,33 €"), "Per ogni giorno", True, [
     ("profondo", "<b>Ragionamento profondo</b> per le domande difficili, col nostro modello più potente"),
     "<b>Jack Code</b>: lavora sul tuo computer, nei tuoi file",
@@ -501,7 +501,7 @@ p += sezione("Confronta", "Tutto, piano per piano.", "", None,
   + se("profondo", r("Ragionamento profondo", N, S, S, S))
   + g("Parlare con Jack") + r("Chat e voce, 8 voci", S, S, S, S) + r("Ricerca sul web", S, S, S, S)
   + r("Legge file, foto, audio e video", S, S, S, S) + r("Memoria", S, S, S, S) + r("Promemoria e chiamate", S, S, S, S)
-  + g("Creare") + r("Foto al giorno", "20", "100", "300", "1.000")
+  + g("Creare") + r("Foto al giorno", "15", "100", "300", "1.000")
   + se("top", r("Foto top, col modello migliore", N, "Con l'uso del piano", "4,7 volte Plus", "9,4 volte Plus")) + r("Allegati al giorno", "20", "200", "500", "1.000")
   + r("Siti, app e giochi, con tre bozze", o_se("vendita", "A prezzo fisso", "Gratis per ora"), S, S, S) + r("Un sito sempre online", o_se("vendita", "A prezzo fisso", "Gratis per ora"), S, S, S)
   + r("Audio lunghi fino a", "10 minuti", "1 ora", "1 ora", "1 ora") + se("archivio", r("Spazio per i tuoi file", "1 GB", "25 GB", "50 GB", "100 GB")) + no("archivio", r("Peso di ogni file, fino a", "20 MB", "20 MB", "20 MB", "20 MB"))

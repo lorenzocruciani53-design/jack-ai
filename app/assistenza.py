@@ -101,7 +101,11 @@ def _credito() -> str:
 
 def _gratis() -> str:
     """I limiti del Gratis come sono adesso (21/12/2026): prima «non dire mai numeri», mentre Jack in chat li dice."""
-    g = crediti.CREDITI["gratis"]
+    g = crediti.regola_del_gratis()
+    if g.get("extra"):  # il Gratis a gradini (gratis.py)
+        return (f"Il Gratis: circa {g['settimana']} messaggi semplici a settimana, che riparte il lunedì, e al massimo {g['batteria']} ogni {g['ore']} ore; "
+                "domande lunghe, ricerche e foto da leggere ne usano di più. Un sito a settimana è compreso, con una modifica. Quando resta "
+                "dell'uso dalla settimana prima, chi ha finito il suo può averne ancora. All'utente l'uso si dice in percentuale.")
     return (f"Il Gratis: fino a {g.get('giorno') or g['batteria']} messaggi al giorno (i primi "
             f"{crediti.SOGLIA_RISERVE_GRATIS} con il modello principale, poi con quelli di riserva, che possono dare "
             "risposte più semplici)" + (f" e {g['settimana']} alla settimana." if crediti.conta_settimana(g) else

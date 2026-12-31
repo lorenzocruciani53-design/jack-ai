@@ -248,7 +248,7 @@ I numeri veri stanno in `app/piani.py` (FOTO e VIDEO). Si vedono in Impostazioni
 
 | | Gratis | Plus (20 €) | Pro (100 €) | Max (200 €) |
 |---|---|---|---|---|
-| **Foto al giorno** | 20 | 100 | 300 | 1000 |
+| **Foto al giorno** | 15 | 100 | 300 | 1000 |
 | **Foto top** (modello a pagamento) | no | 20 crediti l'una, dall'uso del piano | uguale | uguale |
 | **Video a settimana** (spenti per ora, vedi sotto) | nessuno | 7 da 5 secondi, 720p | 10 da 8 secondi, 1080p con audio | 14 da 10 secondi, il modello migliore |
 | **Crediti** (ore / settimana) | 50 al giorno, nessun limite della settimana, solo modelli gratuiti (i primi 20 del giorno col modello principale, poi prima le riserve) | 360 ogni 6 ore / 1.800 | 1.700 ogni 4 ore / 8.500 | solo la settimana: 17.000 |
@@ -257,6 +257,21 @@ I numeri veri stanno in `app/piani.py` (FOTO e VIDEO). Si vedono in Impostazioni
 
 Anche se qualcuno usa davvero tutto ogni settimana, di ogni piano resta circa metà dell'incasso (i video sono spenti);
 la spesa media è molto più bassa.
+
+## Il Gratis a gradini (31/12/2026, spento finché non si mette il massimo)
+
+Deciso con Lorenzo: chi ha Gratis usa l'AI a pagamento, sempre il modello che costa meno, con **un massimo al mese per tutti insieme**.
+Codice in `app/gratis.py`, limiti in `crediti.CREDITI["gratis_gradini"]`, prova `tests/test_gratis_gradini.py`.
+
+- **Si accende** con la chiave a pagamento e una cifra in Impostazioni › Gestione › «Massimo al mese per il Gratis» (0 = spento). Va messo lo
+  stesso massimo anche nella Console del servizio.
+- **Base:** 75 crediti a settimana, 25 ogni 6 ore. Un messaggio semplice è 1 credito; ricerche, file e foto da leggere costano quello che costano.
+- **Siti:** uno a settimana col cervello migliore (tetto 0,40 $), con la prima modifica compresa.
+- **Extra:** altri 75 crediti a settimana, pagati solo dai soldi avanzati dalla settimana prima (il «barattolo»).
+- **Quando i soldi calano** si chiudono prima gli extra, poi i siti, poi la base: da lì rispondono le AI gratuite.
+
+**Prima di accenderlo:** misurare con la chiave vera quanto costano un messaggio, una ricerca e un sito; aggiornare sito pubblico e domande della
+pagina Piano (dicono ancora «50 messaggi al giorno» e «Gratis riparte a mezzanotte», anche nelle lingue) e la pagina della privacy.
 
 ## Allegati per piano (in vigore dal 18/12/2026)
 
@@ -272,7 +287,7 @@ vere (dicembre 2026):
 | **Video** | 5 minuti, 500 MB, restano 1 giorno | 1 ora, 2 GB | 1 ora, 2 GB | 1 ora, 2 GB |
 | **Documenti e audio** | 100 MB (audio: 10 minuti) | 500 MB (audio: 1 ora) | 500 MB | 500 MB |
 | **Foto** | 20 MB | 20 MB | 20 MB | 20 MB |
-| **File in un messaggio** | 10 | 20 | 20 | 20 |
+| **File in un messaggio** | 5 | 20 | 20 | 20 |
 | **File al giorno** | 20 | 200 | 500 | 1000 |
 | **Spazio per i file** | 1 GB | 25 GB | 50 GB | 100 GB |
 | **Testo letto subito** (il resto con `leggi_allegato`) | 30.000 caratteri | 100.000 | 150.000 | 200.000 |
@@ -484,7 +499,7 @@ Il limite messo nella Console di Anthropic non cresce da solo: va tenuto sopra i
 | **Gemini** | circa 20 foto al giorno | AI Pro: circa 100 foto e 3 video al giorno | Ultra: circa 1000 foto e 5 video al giorno |
 | **Grok** | niente foto né video da marzo 2026 | SuperGrok: limiti non pubblicati, cambiati spesso | Heavy: molto alti |
 | **Midjourney** | – | Basic (10 $): circa 200 foto al mese | Mega (120 $): 60 ore veloci al mese |
-| **Jack** | 20 foto al giorno | Plus: 100 foto al giorno, 7 video a settimana | Pro 300 foto e 10 video; Max 1000 foto e 14 video |
+| **Jack** | 15 foto al giorno | Plus: 100 foto al giorno, 7 video a settimana | Pro 300 foto e 10 video; Max 1000 foto e 14 video |
 
 Da maggio 2026 Gemini, e in parte gli altri, non danno più numeri fissi: un'allowance di calcolo per 5 ore e per
 settimana. Sui video Jack non può arrivare ai 3 al giorno di Gemini a 20 €: Google li fa coi suoi computer, Jack li

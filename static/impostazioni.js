@@ -3449,6 +3449,7 @@
         ...(n.posti && n.posti.liberi !== null ? [cifra(n.posti.liberi, "posti liberi per persone nuove"), cifra(n.posti.in_lista, "in lista d'attesa")] : []),
         ...(n.aspettano_plus ? [cifra(n.aspettano_plus, "vogliono sapere quando apre Plus")] : []));
       if (n.gratis) numeri.after(contatoreGratis(n.gratis));
+      if (n.gradini) numeri.after(massimoGratis(n.gradini));
       const elenco = [...r.dati.servizi].sort((a, b) => (a.acceso - b.acceso) || (b.importante - a.importante));
       const spenti = elenco.filter((s) => !s.acceso);
       servizi.replaceChildren(ui.gruppo("Stato del server", elenco.map((s) => h("div", { class: "imp-riga gest-servizio" },
@@ -3483,6 +3484,30 @@
     }
     caricaControlli();
     const giroControlli = setInterval(() => (viva() ? caricaControlli() : clearInterval(giroControlli)), 60000);
+
+    // ---- quanto si puo' spendere al mese per chi ha Gratis, tutti insieme (gratis.py)
+    function massimoGratis(g) {
+      const euro = (v) => `${Number(v).toLocaleString(window.LOCALE_APP || "it-IT", { maximumFractionDigits: 2 })} €`;
+      const cifra = h("input", { type: "number", min: "0", max: "1000", step: "1", inputmode: "decimal", value: g.tetto || "", placeholder: "0", "aria-label": "Massimo al mese, in euro" });
+      const come = !g.tetto ? "Spento: Gratis usa solo le AI gratuite. Scrivi quanto vuoi spendere al massimo in un mese per tutti insieme."
+        : !g.chiave ? `Pronto con ${euro(g.tetto)} al mese, ma manca la chiave a pagamento: per ora non spende niente.`
+        : !g.base ? `Finiti i ${euro(g.tetto)} di questo mese: fino al prossimo rispondono le AI gratuite.`
+        : `Spesi ${euro(g.speso)} su ${euro(g.tetto)} questo mese. Siti gratis: ${g.siti ? "aperti" : "fermi"}. Messaggi in più: ${g.extra_aperti ? `aperti, restano ${euro(g.barattolo)}` : "chiusi"}.`;
+      const salva = ui.bottone("Salva", async () => {
+        const v = cifra.value.trim() === "" ? 0 : Number(cifra.value);
+        const r = await chiama("/api/gestione/gratis", { json: { tetto: v } });
+        if (!viva()) return;
+        if (!r.ok) return avviso(r.errore, 6000);
+        riquadro.replaceWith(massimoGratis(r.dati));
+        avviso("Salvato.");
+      }, "primario");
+      const riquadro = ui.gruppo("Massimo al mese per il Gratis", [
+        h("div", { class: "imp-riga imp-colonna" }, ui.testo(g.tetto ? `Al massimo ${euro(g.tetto)} al mese` : "Spento", come)),
+        g.tetto && g.chiave ? h("div", { class: "piani-uso" }, h("div", { class: "piani-avanzamento", style: `--p:${Math.min(1, g.speso / g.tetto).toFixed(3)}` }, h("i"))) : "",
+        h("div", { class: "imp-riga" }, cifra, salva)],
+      "Vale per tutte le persone insieme. Metti lo stesso massimo anche sul sito del servizio a pagamento: è il blocco più sicuro.");
+      return riquadro;
+    }
 
     // ---- il contatore del Gratis: a che punto sono le AI gratuite oggi (uso_gratis.py)
     function contatoreGratis(g) {

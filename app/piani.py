@@ -311,7 +311,7 @@ def messaggio_blocco(funzione: str, username: str = "") -> str:
 # solo dal Plus in su. Numeri scelti guardando ChatGPT, Gemini, Grok e Midjourney, e i costi nel caso
 # peggiore: MOTORI_AI.md, «Divisione dei piani».
 FOTO = {
-    "gratis": {"al_giorno": 20},
+    "gratis": {"al_giorno": 15},   # 31/12/2026, deciso da Lorenzo (prima 20)
     "plus": {"al_giorno": 100},
     "pro": {"al_giorno": 300},
     "max": {"al_giorno": 1000},
@@ -560,7 +560,7 @@ MB = 1024 * 1024
 GB = 1024 * MB
 ALLEGATI = {
     "gratis": {"video_mb": 500, "video_minuti": 5, "file_mb": 100, "audio_minuti": 10, "foto_mb": 20,
-               "per_messaggio": 10, "al_giorno": 20, "spazio_gb": 1, "leggi_subito": 30_000, "video_un_giorno": True},
+               "per_messaggio": 5, "al_giorno": 20, "spazio_gb": 1, "leggi_subito": 30_000, "video_un_giorno": True},
     "plus": {"video_mb": 2048, "video_minuti": 60, "file_mb": 500, "audio_minuti": 60, "foto_mb": 20,
              "per_messaggio": 20, "al_giorno": 200, "spazio_gb": 25, "leggi_subito": 100_000, "video_un_giorno": False},
     "pro": {"video_mb": 2048, "video_minuti": 60, "file_mb": 500, "audio_minuti": 60, "foto_mb": 20,

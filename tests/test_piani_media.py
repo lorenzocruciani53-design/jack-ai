@@ -35,10 +35,10 @@ def quante(nome, n):
             errore = str(exc); break
     return fatte, errore
 
-# Gratis: 20 foto al giorno in qualita' standard, poi basta.
+# Gratis: 15 foto al giorno in qualita' standard, poi basta.
 chk("gina e' su Gratis", piani.piano_di("gina") == "gratis")
 fatte, errore = quante("gina", 22)
-chk("Gratis: 20 foto", len(fatte) == 20, len(fatte))
+chk("Gratis: 15 foto", len(fatte) == 15, len(fatte))
 chk("Gratis: tutte standard col modello gratuito, senza avvisi", all(f["qualita"] == "standard" and not f["modello"] and not f["nota"] for f in fatte))
 chk("Gratis: la ventunesima no, e dice quando ripartono e cosa da' Plus", errore and "mezzanotte" in errore and "Plus" in errore and "100" in errore, errore)
 # Senza un modello video vero i video sono spenti per tutti: niente strumento, niente promesse.
@@ -133,7 +133,7 @@ def prova():
         pass
 fili = [threading.Thread(target=prova) for _ in range(25)]
 [t.start() for t in fili]; [t.join() for t in fili]
-chk("25 richieste insieme su Gratis: esattamente 20", len(riuscite) == 20, len(riuscite))
+chk("25 richieste insieme su Gratis: esattamente 15", len(riuscite) == 15, len(riuscite))
 
 # Il generatore riceve il modello e la durata del piano.
 chk("generatore: il modello del piano finisce nell'indirizzo", "model=modello-x" in generatore._url_con_chiave("gatto", 64, 64, None, "modello-x"))

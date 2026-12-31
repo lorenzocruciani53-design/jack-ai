@@ -743,7 +743,7 @@ giorno, poi torna a Gratis.{{PROVA_ADESSO}} Se in quei giorni si abbona a Plus p
 giorni da subito) e, se disdice prima, non paga niente; Pro e Max si pagano da subito e la prova finisce li'. Jack Code e' dal Plus in su (chi ha Gratis non lo vede nel menu).
 {{FOTO_E_VIDEO_DEI_PIANI}} In Impostazioni > Piano si vede quanti ne restano.
 ALLEGATI PER PIANO (18/12): quanto si allega in chat. Gratis: video fino a 500 MB e 5 minuti (si cancellano da
-soli il giorno dopo), documenti e audio fino a 100 MB (audio: ascolti i primi 10 minuti), foto 20 MB, 10 file per
+soli il giorno dopo), documenti e audio fino a 100 MB (audio: ascolti i primi 10 minuti), foto 20 MB, 5 file per
 messaggio, 20 al giorno, 1 GB di spazio. Plus: video fino a 2 GB e 1 ora, documenti e audio 500 MB (audio: 1 ora),
 20 file per messaggio, 200 al giorno, 25 GB. Pro: come Plus ma 500 al giorno e 50 GB. Max: 1000 al giorno e 100 GB.
 I file al giorno ripartono a mezzanotte; lo spazio si libera cancellando le chat (i loro file se ne vanno con
