@@ -157,11 +157,44 @@
     return out;
   }
 
+  // «Vuoi che stampi l'avviso?» e' una domanda di Jack: premuta partiva come se la facesse l'utente. Diventa «Stampa l'avviso» (1/1/2027).
+  // Solo i verbi sicuri; quello che non si sa girare resta com'e'. [comando, comando prima di «mi»]
+  const COMANDI = {
+    faccia: ["fai", "fam"], dica: ["di'", "dim"], dia: ["dai", "dam"], scriva: ["scrivi"], legga: ["leggi"], aggiunga: ["aggiungi"], metta: ["metti"], apra: ["apri"],
+    traduca: ["traduci"], tolga: ["togli"], riassuma: ["riassumi"], divida: ["dividi"], corregga: ["correggi"], chieda: ["chiedi"], chiuda: ["chiudi"], converta: ["converti"],
+    unisca: ["unisci"], costruisca: ["costruisci"], inserisca: ["inserisci"], suggerisca: ["suggerisci"], proponga: ["proponi"], descriva: ["descrivi"], risolva: ["risolvi"],
+    copi: ["copia"], cambi: ["cambia"], archivi: ["archivia"], evidenzi: ["evidenzia"], studi: ["studia"], sviluppi: ["sviluppa"],
+  };
+  const comando = (v) => COMANDI[v] || (/[^aeiou]i$|ii$/.test(v) && v.length > 4
+    ? [v.replace(/([cg])hi$/, "$1a").replace(/(sc|c|g|gl)i$/, "$1ia").replace(/ii$/, "ia").replace(/([^aeiou])i$/, "$1a")] : null);
+  function giraDomanda(t) {
+    const m = /^(?:Vuoi|Vorresti|Preferisci) (che (?:io )?)?(.+?)\s*\?$/i.exec(t);
+    if (!m || /[?.!]/.test(m[2])) return t;
+    const mio = (s) => s.replace(/\b(tu)(o|a|oi|e)\b/gi, (_, x, f) => (x[0] === "T" ? "M" : "m") + ({ o: "io", a: "ia", oi: "iei", e: "ie" })[f.toLowerCase()]);
+    let fuori = "";
+    if (!m[1]) {
+      if (/\b(?:ti|te|\w{2,}(?:arti|erti|irti))\b/i.test(m[2])) return t;
+      fuori = `Vorrei ${mio(m[2])}`;
+    } else {
+      const p = /^(?:(ti|te|lo|la|li|le) )?(?:(lo|la|li|le|ne) )?([a-zàèéìòù]+)(?= |$)(.*)$/i.exec(m[2]);
+      const c = p && !/^(?:[A-ZÀ-Ý]|(?:altri|questi|quelli|tutti|molti|domani|entrambi)$)/.test(p[3]) && !/ e (?:poi |anche )?[a-zà-ù]+[ia](?= |$)/.test(p[4]) && comando(p[3]);
+      if (!c || (p[2] && !/^te$/i.test(p[1] || "")) || /\b(?:ti|te)\b/i.test(p[4])) return t;
+      const chi = (p[1] || "").toLowerCase();
+      const coda = chi === "ti" ? "mi" : chi === "te" ? (p[2] ? `me${p[2].toLowerCase()}` : "") : chi;
+      if (chi === "te" && !coda) return t;
+      if (coda && c[1] && !/^m/.test(coda)) c[1] === "fam" ? (fuori = `fal${coda}`) : (fuori = "");
+      else fuori = (coda ? (c[1] || c[0]) : c[0]) + coda;
+      if (!fuori) return t;
+      fuori += mio(p[4]);
+    }
+    return fuori[0].toUpperCase() + fuori.slice(1);
+  }
+
   // Le cose che potresti chiedere dopo (dal blocco ```suggerimenti): al massimo tre, senza doppioni.
   window.proposteDi = function (testo) {
     const b = blocchi(String(testo || "")).filter((x) => x.tipo === "suggerimento").pop();
     if (!b) return [];
-    const righe = b.contenuto.split("\n").map((r) => r.trim().replace(/^(?:[-*•+]|\d+[.)])\s+/, "").replace(/^["«“](.*)["»”]$/, "$1").replace(/\*\*|`/g, "").trim());
+    const righe = b.contenuto.split("\n").map((r) => r.trim().replace(/^(?:[-*•+]|\d+[.)])\s+/, "").replace(/^["«“](.*)["»”]$/, "$1").replace(/\*\*|`/g, "").trim()).map(giraDomanda);
     return [...new Set(righe.filter(Boolean))].filter((r) => r.length <= 160).slice(0, 3);
   };
   window.haSceltaJack = (testo) => blocchi(String(testo || "")).some((x) => x.tipo === "scelta");
