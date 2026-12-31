@@ -67,6 +67,13 @@ def lingua(testo) -> str:
     return max(punti, key=punti.get) if primo >= 0.5 and primo > secondo * 1.15 else ""
 
 
+def chiara(testo) -> str:
+    """La lingua di una domanda corta solo se e' sicura, e non e' italiano: niente che possa esserlo, e il doppio della seconda. "" = non si sa."""
+    punti = _punti(testo)
+    (sua, primo), (_altra, secondo) = sorted(punti.items(), key=lambda x: -x[1])[:2]
+    return sua if sua != "it" and primo >= 1.2 and primo >= secondo * 2 and not punti["it"] else ""
+
+
 def _punti(testo) -> dict[str, float]:
     t = fine_sito.senza(str(testo or "")[:3000]).lower().replace("’", "'")   # «apri ucicinemas.it» sembrava mezzo inglese (30/12/2026)
     parole = re.findall(r"[^\W\d_]+(?:'[^\W\d_]+)*", t)

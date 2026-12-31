@@ -269,6 +269,39 @@ def anno_giusto(cerca, chiesto, oggi: datetime.date | None = None) -> str:
     return _senza_anni_vecchi(_la_festa_che_viene(_MESE_E_ANNO.sub(giusto, cerca), detto, oggi), detto, oggi)
 
 
+# «31 dic (mer)», «2-3 gen (ven-sab)», «mer 31 dic»: gli orari di un museo coi giorni di un altro anno (AI vera, 31/12/2026).
+_CORTI = {"lun": 0, "mar": 1, "mer": 2, "gio": 3, "ven": 4, "sab": 5, "dom": 6, "mon": 0, "tue": 1, "wed": 2, "thu": 3, "fri": 4, "sat": 5, "sun": 6, "mie": 2, "jue": 3, "vie": 4, "jeu": 3, "sam": 5, "dim": 6}
+_MESI_CORTI = {p: i for i, nomi in enumerate(("gen jan ene janv", "feb fev fevr", "mar", "apr abr avr", "mag may mai", "giu jun juin", "lug jul juil", "ago aug", "set sett sep sept", "ott oct okt", "nov", "dic dec dez"), 1) for p in nomi.split()}
+_UN_CORTO = rf"(?:{'|'.join(_CORTI)})\.?|{_G.replace('?P<g>', '?:')}"
+_UN_MESE = rf"(?:{'|'.join(sorted({**_MESI_INTERI, **_MESI_CORTI}, key=len, reverse=True))})"
+_FRA_PARENTESI = re.compile(rf"(?<![\w.:/-])(?P<n>\d{{1,2}})(?:°|º)?(?:\s?[–-]\s?\d{{1,2}})?\s(?P<m>{_UN_MESE})\b\.?(?:\s(?P<a>20\d\d))?\s?\(\s?(?P<g>{_UN_CORTO})(?:\s?[–-]\s?\w{{3,12}}\.?)?\s?\)")
+_CORTO_E_DATA = re.compile(rf"\b(?P<g>(?:{'|'.join(_CORTI)}))\.?\s(?P<n>\d{{1,2}})(?:°|º)?\s(?P<m>{_UN_MESE})\b(?:\.?\s(?P<a>20\d\d))?")
+# «Da lunedi' 5 torna il sole», il 31 dicembre: il 5 e' martedi'. Non «lunedi' 8-18» e «sabato 10 euro».
+_SENZA_MESE = re.compile(rf"\b{_G}\s(?P<n>\d{{1,2}})(?![\w:/%€°-]|\s?[–-]\s?\d|[.,]\d|\s(?:{_UN_MESE}|di|de|of|ore|euro|gradi|minuti|h|persone|posti|e|o|and|or)\b)")
+
+
+def _corti_sbagliati(t: str, oggi: datetime.date) -> list[tuple[str, datetime.date]]:
+    fuori = []
+    for come in (_FRA_PARENTESI, _CORTO_E_DATA):
+        for m in come.finditer(t):
+            try:
+                g = min((datetime.date(a, _MESI_INTERI.get(m["m"]) or _MESI_CORTI[m["m"]], int(m["n"])) for a in ([int(m["a"])] if m["a"] else (oggi.year - 1, oggi.year, oggi.year + 1))), key=lambda x: abs((x - oggi).days))
+            except ValueError:
+                continue
+            nome = m["g"].strip(".")
+            if g.weekday() != (_CORTI[nome] if nome in _CORTI else _che_giorno(nome)) and (m["a"] or abs((g - oggi).days) <= 120):
+                fuori.append((m[0], g))
+    return fuori
+
+
+def _senza_mese_sbagliati(t: str, oggi: datetime.date) -> list[tuple[str, datetime.date]]:
+    """Solo accanto ad altre date di questi giorni: da solo, «sabato 5» puo' essere di qualunque mese."""
+    vicini = {g.day: g for g in (oggi + datetime.timedelta(n) for n in range(14))}
+    if not any((g := _data(int(m["n"] or m["n2"]), m["m"] or m["m2"], m["a"], oggi)) and vicini.get(g.day) == g for m in _DATA.finditer(t)):
+        return []
+    return [(m[0], vicini[int(m["n"])]) for m in _SENZA_MESE.finditer(t) if int(m["n"]) in vicini and vicini[int(m["n"])].weekday() != _che_giorno(m["g"])]
+
+
 def sbagliati(testo, oggi: datetime.date | None = None, sicuri: bool = False) -> list[tuple[str, datetime.date]]:
     """[(com'e' scritto, la data)]: i giorni della settimana che non vanno d'accordo con la loro data. «sicuri»: solo dove l'anno c'e' («domenica 4 dicembre», in un racconto, puo' essere di un altro anno)."""
     oggi, t, fuori = oggi or cerca_bene.oggi_da_lui(), " ".join(_piano(testo).split())[:20_000], []
@@ -278,6 +311,10 @@ def sbagliati(testo, oggi: datetime.date | None = None, sicuri: bool = False) ->
         g = _data(int(m["n"] or m["n2"]), m["m"] or m["m2"], m["a"], oggi)
         if g and g.weekday() != _che_giorno(m["g"]):
             fuori.append((m[0].strip(" ,"), g))
+    liscio = t.replace("*", "")
+    fuori += [x for x in _corti_sbagliati(liscio, oggi) if not sicuri or re.search(r"20\d\d", x[0])]
+    if not sicuri:
+        fuori += _senza_mese_sbagliati(liscio, oggi)
     for m in _DOMANI.finditer(t):
         g = oggi + datetime.timedelta(_QUANDO[m["q"]])
         if g.weekday() != _che_giorno(m["g"]) and not any(g == x for _c, x in fuori):
@@ -548,9 +585,12 @@ def lo_dice(stato: dict, testo):
 def _di_questi_giorni(stato: dict, risposta: str) -> list[tuple[str, datetime.date]]:
     """Ha chiesto di sabato, o di questo weekend: «sabato 3 gennaio», anche senza l'anno e in chat, e' quello di adesso, e sabato e' il 2 (30/12/2026)."""
     oggi = cerca_bene.oggi_da_lui()
-    if not _DA_OGGI.search(_piano(estranei.chiesto_da_lui(stato))[:2000]) or not (suoi := _quando_lo_vuole(stato, oggi)[0]) or (max(suoi) - oggi).days > 14:
-        return []
     t = " ".join(_piano(risposta).split())
+    if not _DA_OGGI.search(_piano(estranei.chiesto_da_lui(stato))[:2000]) or not (suoi := _quando_lo_vuole(stato, oggi)[0]) or (max(suoi) - oggi).days > 14:
+        # Non ha detto un giorno, ma la risposta parla di questi: «oggi giovedi' 31… da lunedi' 5», o tre date di seguito.
+        if len({g for m in [*_FRA_PARENTESI.finditer(t.replace("*", "")), *_DATA.finditer(t)] if (g := (m.groupdict().get("n") or m.groupdict().get("n2"))) and any(int(g) == (oggi + datetime.timedelta(n)).day for n in range(14))}) < 2:
+            return []
+    t = t.replace("*", "")
     return [(come, g) for come, g in sbagliati(risposta, oggi) if 0 <= (g - oggi).days < 15 and not re.search(r"\d{4}", come) and not _DOPO_QUELLA.search(t, max(0, (da := t.find(come)) - 60), max(0, da)) and not _AL_PASSATO.search(t, max(0, da - 60), da + len(come) + 40)]
 
 

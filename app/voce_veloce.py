@@ -110,6 +110,8 @@ def _che_lingua_vuole(chiesto: str, prefs: dict, storia: list[dict]) -> str:
         return scritta
     if nota_lingua(chiesto, "", storia, scritta=True):
         return voce.lingua_certa(chiesto)
+    if chiara := fatto_lingue.chiara(chiesto):   # «que tiempo hara en Roma esta semana?»: senza accenti la risposta usciva tutta in italiano (31/12/2026)
+        return chiara
     if fatto_lingue.lingua(chiesto) == "it" or set(re.findall(r"[a-zà-öø-ÿ]+", chiesto.lower())) & (voce._SOLO_ITALIANE | voce._CERCA_ITALIANO):
         return ""
     if len(chiesto.split()) <= 6:

@@ -1,0 +1,49 @@
+"""Fra i passaggi si vede quello che Jack dice all'utente, non quello che l'AI dice a se stessa. E la risposta nella lingua di chi scrive, coi giorni giusti (31/12/2026)."""
+import datetime
+import os
+import re
+import sys
+from pathlib import Path
+
+R = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(R))
+for riga in (R / ".env").read_text(encoding="utf-8").splitlines() if (R / ".env").exists() else []:
+    if m := re.match(r"\s*([A-Z0-9_]+)\s*=", riga):
+        os.environ[m[1]] = ""
+from app import a_voce_alta as a, fatto_lingue, giorno_giusto as g, voce_veloce  # noqa: E402
+
+male = 0
+
+
+def ver(vero, cosa, extra=""):
+    global male
+    male += not vero
+    print("OK  " if vero else "FAIL", cosa, "" if vero else str(extra)[:300])
+
+
+IT = "a che ora apre la biblioteca domani?"
+for t in ("The user wants the opening hours, so I should search.", "Devo usare ricerca_web per trovare gli orari.", "I need to check the page first.", "Secondo le istruzioni devo cercare prima di rispondere.",
+          "L'utente chiede gli orari.", "Hmm, the first result is not useful at all.", "Chiamo leggi_pagina_web con questo indirizzo.", "Lo strumento non ha dato risultati."):
+    ver(a.pulito(t, IT) == "", f"non si vede: {t}", a.pulito(t, IT))
+for t in ("Apro la pagina degli orari.", "Ho trovato il sito ufficiale, guardo se domani è festa.", "Leggo il file spese_casa.xlsx.", "Controllo anche il secondo negozio, così confrontiamo i prezzi.", "Cerco «The Dark Knight» nei cinema di Pisa."):
+    ver(a.pulito(t, IT) == t, f"si vede: {t}", a.pulito(t, IT))
+ver(a.pulito("The user wants hours. Apro la pagina degli orari.", IT) == "Apro la pagina degli orari.", "resta solo la frase per lui")
+ver(a.pulito("Opening the official page to check the hours.", "what time does the library open tomorrow?") != "", "a chi scrive in inglese l'inglese va bene")
+ver(a.pulito(None) == a.pulito("") == a.pulito(7) == "", "niente non rompe niente")
+
+for t, l in (("que tiempo hara en Roma esta semana?", "es"), ("horario de los Museos Vaticanos esta semana?", "es"), ("onde comer em Roma?", "pt"), ("quanto costa un viaggio in Spagna", ""), ("hotel barato en Pisa", ""), ("che tempo fa a Madrid?", "")):
+    ver(voce_veloce._che_lingua_vuole(t, {}, []) == l, f"la lingua di «{t}»", voce_veloce._che_lingua_vuole(t, {}, []))
+ver(voce_veloce._che_lingua_vuole("que tiempo hara en Roma esta semana?", {"lingua": "it"}, []) == "", "la lingua scelta nelle impostazioni vince")
+ver(fatto_lingue.chiara("") == "", "una domanda vuota")
+
+O = datetime.date(2026, 12, 31)
+for t, n in (("31 dic (mer): 8-15. 1 gen (gio): chiuso. 2–3 gen (ven–sab): normale", 3), ("31 dic (gio) e 2–3 gen (sab–dom)", 0), ("Venerdì 1 gennaio simile. Da lunedì 5 torna il sole", 1),
+             ("Venerdì 1 gennaio: aperto. Lunedì 8-18, sabato 10 euro, lunedì 4 riapre", 0), ("sabato 5 arriva Marta", 0), ("mer 31 dic", 1), ("Fri 1 Jan (chiuso)", 0)):
+    ver(len(g.sbagliati(t, O)) == n, f"{n} giorni sbagliati in «{t}»", g.sbagliati(t, O))
+import time  # noqa: E402
+t0 = time.process_time()
+for t in ("31 dic ( " * 3000, "lunedi 5 " * 3000, "a_b " * 5000, ". " * 5000, "1 gen (" + " " * 9000):
+    g.sbagliati(t, O), a.pulito(t, IT)
+ver(time.process_time() - t0 < 3, "testi enormi", time.process_time() - t0)
+print("TUTTO OK" if not male else f"FAIL {male}")
+sys.exit(bool(male))

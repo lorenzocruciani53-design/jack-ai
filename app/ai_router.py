@@ -55,6 +55,7 @@ from . import basta_cosi, solo_stasera  # la risposta bastava gia'; «che film d
 from . import in_che_citta  # «in quale citta'?»: la sa solo lui, e Jack non la sceglie
 from . import in_due_volte  # «In quale città?», «Lecce»: la richiesta e' quella di prima, con la citta' dentro
 from . import pagine_dirette  # case, alberghi e treni letti dall'app: qui le si dice la frase intera
+from . import a_voce_alta  # i pensieri dell'AI, fra i passaggi, non si vedono
 from . import nella_sua_lingua  # chi scrive in un'altra lingua, e la risposta esce in italiano: la traduce un'AI svelta
 from . import film_in_chat  # «Che film danno stasera a Lecce?»: i cinema li legge l'app, e l'elenco lo scrive lei
 from . import tv_stasera  # «Che danno stasera in tv?»: la guida la legge l'app, e l'elenco lo scrive lei
@@ -4512,7 +4513,8 @@ def _commento(stato: dict, msg: dict) -> None:
     gia_scritta.tieni(stato, msg)   # qui passano tutte e due le strade: la prima risposta e i giri dopo
     lo_fa_jack.tieni(stato, msg.get("content"), intanto=True)
     testo = " ".join((msg.get("content") or "").split())
-    if testo and not ragionamento.e_segnale(testo) and not _RAGIONA_SU_DI_LUI.search(testo):
+    testo = "" if ragionamento.e_segnale(testo) or _RAGIONA_SU_DI_LUI.search(testo) else a_voce_alta.pulito(testo, stato.get("chiesto"))
+    if testo:
         _passo(stato, testo if len(testo) <= 220 else testo[:219] + "…")
         stato["pensiero_schermo"] = testo[:160]  # sul PC, nel pannello dei passaggi, col prossimo gesto
 
