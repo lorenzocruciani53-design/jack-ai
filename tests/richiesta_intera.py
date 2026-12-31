@@ -46,10 +46,11 @@ def ver(c, nome, extra=""):
 _DATA, _DATA_ORA = datetime.date, datetime.datetime
 
 
-def oggi_e(anno: int = 0, mese: int = 1, giorno: int = 1) -> None:
-    """Per Jack oggi e' quel giorno (senza niente: quello vero). Una prova con delle date scritte deve reggere anche a Capodanno, e quando quelle date sono passate (26/12/2026)."""
+def oggi_e(anno: int = 0, mese: int = 1, giorno: int = 1, ora: int | None = None) -> None:
+    """Per Jack oggi e' quel giorno (senza niente: quello vero). Una prova con delle date scritte deve reggere anche a Capodanno, e quando quelle date sono passate (26/12/2026). ora: se conta anche quella; se no e' quella vera."""
     if not anno:
         datetime.date, datetime.datetime = _DATA, _DATA_ORA
+        R.datetime = _DATA_ORA
         return
 
     class Comincia(type):
@@ -68,12 +69,13 @@ def oggi_e(anno: int = 0, mese: int = 1, giorno: int = 1) -> None:
 
         @classmethod
         def now(cls, tz=None):
-            return _DATA_ORA.combine(_DATA(anno, mese, giorno), _DATA_ORA.now(tz).time(), tzinfo=tz)
+            return _DATA_ORA.combine(_DATA(anno, mese, giorno), _DATA_ORA.now(tz).time() if ora is None else datetime.time(ora), tzinfo=tz)
 
         @classmethod
         def today(cls):
             return cls.now()
     datetime.date, datetime.datetime = Data, DataOra
+    R.datetime = DataOra   # ai_router l'aveva gia' preso per nome: da li' viene «adesso» per l'utente (cerca_bene.ADESSO), e in una richiesta intera restava quello vero
 
 
 ARRIVATI, FATTI = [], []

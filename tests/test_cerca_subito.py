@@ -28,6 +28,9 @@ for frase, come in (
         ("cerca telefono e orari della questura di Lecce e scrivimi una mail per chiedere a che punto è il passaporto", "telefono e orari della questura di Lecce"),
         ("trova un ristorante di pesce a Monopoli e scrivi un messaggio per prenotare per 4 persone sabato alle 21", "trova un ristorante di pesce a Monopoli"),
         ("serve il passaporto per andare in Turchia?", "serve il passaporto per andare in Turchia 2026"),
+        ("quanto costano 4 gomme invernali 205/55 R16?", "quanto costano 4 gomme invernali 205/55 R16"),
+        ("quanto costa un materasso 160x190?", "quanto costa un materasso 160x190"),
+        ("dove trovo le catene da neve a Lecce?", "dove trovo le catene da neve a Lecce"),
         ("che bonus ci sono nel 2027 per chi ha un figlio appena nato", "che bonus ci sono nel 2027 per chi ha un figlio appena nato"),
         ("che canone di affitto si paga in media a Lecce per un bilocale", "che canone di affitto si paga in media a Lecce per un bilocale"),
         ("i treni il primo gennaio viaggiano normalmente?", "i treni il primo gennaio viaggiano normalmente"),
@@ -111,5 +114,8 @@ ver(campi.campo("biglietti per il concerto di Ultimo a Roma")[0] != campi.TESTO,
 ver(not da_scrivere.vuole_un_testo("biglietti per l'acquario di genova"), "«biglietti per l'acquario» non è un testo da scrivere")
 ver(da_scrivere.vuole_un_testo("scrivimi un biglietto di auguri per il compleanno di ines"), "un biglietto di auguri sì")
 ver(smista.al_motore("dove fanno i pasticciotti a Lecce", "c'è un posto dove fanno i pasticciotti a Lecce?", []) == "dove fanno i pasticciotti a Lecce", "la ricerca passa intera dal controllo sulla privacy")
+for detto, cerca in (("trovami un avvocato in via Garibaldi 12 a Lecce", "trovami un avvocato a Lecce"), ("trovami un idraulico in viale dei Tigli 8 a Bari", "trovami un idraulico a Bari")):
+    r = D.cosa_cercare(detto)
+    ver(r is not None and smista.al_motore(r.testo, detto, []) == cerca, f"tolta la via, «in» non resta appeso: {detto}", r and smista.al_motore(r.testo, detto, []))
 ver(S.divisa("quanto prende uno psicologo a Bari, sono depresso").basta, "la domanda si regge da sola", S.divisa("quanto prende uno psicologo a Bari, sono depresso"))
 esci()

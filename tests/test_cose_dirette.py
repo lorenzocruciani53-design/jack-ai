@@ -284,6 +284,9 @@ r = jack("Stampa la lista della spesa", [("pc_impostazioni", {"cosa": "tema", "v
 ver(not any(n == "sistema" for n, _a in ARRIVATI) and "non ha parlato del tema" in strumento(), "il tema del computer non si cambia se nessuno ne ha parlato", (ARRIVATI, strumento()))
 r = jack("Sì", [("pc_impostazioni", {"cosa": "tema", "valore": "scuro"})], "Ora è scuro.", prima=[{"role": "user", "content": "Mi danno fastidio gli occhi"}, {"role": "assistant", "content": "Vuoi che metta il tema scuro?"}])
 ver(any(n == "sistema" for n, _a in ARRIVATI), "se l'ha proposto Jack e lui dice sì, si cambia", (ARRIVATI, strumento()))
+r = jack("Sardegna", [("pc_impostazioni", {"cosa": "tema", "valore": "scuro"})], "La cartella la chiamo Sardegna.", prima=[{"role": "user", "content": "fammi una cartella per le foto delle vacanze"},
+                                                                                                                                {"role": "assistant", "content": "Nei Download ho visto queste:\n\n- Notte di San Lorenzo\n- Scogli\n\nCome la chiamo?"}])
+ver(not any(n == "sistema" for n, _a in ARRIVATI) and "non ha parlato del tema" in strumento(), "«Sardegna» risponde a una domanda: il tema del computer resta com'è (31/12/2026)", (ARRIVATI, strumento()))
 r = jack("Apri Photoshop e schiarisci la foto del gatto che sta nei Download.", [("pc_apri", {"cosa": "Photoshop"})], [("pc_apri", {"cosa": "Paint"})], [("pc_trascina", {"punti": [[1, 1], [50, 50]]})],
          "Photoshop su questo PC non c'è. Vuoi che la schiarisca con Foto?", "Non dovrei arrivare qui.")
 ver([a.get("cosa") for n, a in ARRIVATI if n == "schermo_apri"] == ["Photoshop"] and not any(n == "schermo_trascina" for n, _a in ARRIVATI), "Photoshop non c'e': non ne prova un altro", ARRIVATI)

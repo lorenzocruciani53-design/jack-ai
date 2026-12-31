@@ -593,6 +593,9 @@ def manca(stato: dict, risposta) -> str:
     """Prima che la risposta arrivi all'utente: la nota per leggerli davvero, "" se va bene cosi'."""
     if stato.get("orari_rimandati", 0) >= VOLTE or stato.get("schermo_fermato") or not (fuori := inventati(stato, risposta)):
         return _date_da_rileggere(stato, risposta)
+    from . import in_che_citta   # solo qui: si appoggia a questo
+    if in_che_citta.manca_solo_quella(stato, risposta) and not in_che_citta.casa_sua(stato):   # «AL CINEMA (ore 21:00)», e la citta' non l'ha detta: quegli orari non li puo' trovare. Li toglie l'app, e la chiede (30/12/2026)
+        return ""
     stato["orari_rimandati"] = stato.get("orari_rimandati", 0) + 1
     if fai := lo_fa_jack.leggila(stato, f"gli orari {', '.join(f'«{x}»' for x in fuori[:8])}"):   # la sede l'ha aperta, e ha risposto senza leggerla (30/12/2026)
         return f"(Controllo automatico di Jack, non dell'utente) Nella risposta ci sono orari che non hai letto: {', '.join(f'«{x}»' for x in fuori[:8])}. La pagina che hai davanti non l'hai letta tutta: leggila adesso, {fai}. Poi ridai la risposta con gli orari scritti li'."

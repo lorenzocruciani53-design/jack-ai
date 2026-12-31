@@ -207,7 +207,7 @@ def _annuncio(stato: dict, testo: str):
 
 
 # «Vuoi che chiami io la segreteria della palestra per farti dire il prezzo?»: Jack chiama lui, ma gli altri non li puo' chiamare. «Vuoi che ti chiami alle 9?», «vuoi che lo chiami «Spese 2027»?» sono un'altra cosa (30/12/2026, con un'AI vera).
-_CHIAMA_LUI = re.compile(r"(?i)\b(?:(?:vuoi|preferisci) (?:davvero )?che|se (?:vuoi|ti va|preferisci),?|posso|potrei)\s+(?:(?:anche|io|direttamente|subito)\s+)*(?:(?:li|le|la|gli|ne)\s+(?=chiam|telefon)|lo\s+(?=(?:chiam[io]|telefon[io])\s+(?:io\b|per\s+(?:chied|sapere|prenot|avere|fissa|verific|conferm|te\b)|al\s+(?:numero|telefono)|adesso\b|subito\b|e\s+(?:gli\s+)?chied)))?(?:chiam(?:i|o|are)|telefon(?:i|o|are)|faccia una telefonata|faccio una telefonata|fare una telefonata)\b"
+_CHIAMA_LUI = re.compile(r"(?i)\b(?:(?:vuoi|preferisci) (?:davvero )?che|se (?:vuoi|ti va|preferisci),?|posso|potrei)\s+(?:(?:anche|io|direttamente|subito|prov(?:i|o|are)\s+a)\s+)*(?:(?:li|le|la|gli|ne)\s+(?=chiam|telefon)|lo\s+(?=(?:chiam[io]|telefon[io])\s+(?:io\b|per\s+(?:chied|sapere|prenot|avere|fissa|verific|conferm|te\b)|al\s+(?:numero|telefono)|adesso\b|subito\b|e\s+(?:gli\s+)?chied)))?(?:chiam(?:i|o|are)|telefon(?:i|o|are)|faccia una telefonata|faccio una telefonata|fare una telefonata|sent(?:a|o|ire)(?=\s+(?:io\s+)?(?:se\s[^.!?\n]{0,60}\b(?:disponibil\w+|post[oi]|tavol[oi]|liber[oaie]|apert[oaie])|(?:il (?:ristorante|locale|negozio)|i (?:ristoranti|locali)|la (?:struttura|segreteria)|l['’](?:hotel|agriturismo))\b)))\b"
                          r"(?!\s+(?:io\s+)?(?:(?:il|la|lo|un|una|questo|questa|l['’]\s?)\s*)?(?:«|\"|“|file|cartell|document|foglio|progett|funzion|strument|chat|app\b|gruppo|variabil|scheda|comand))(?!\s+(?:cos[iì]|tutti con|con il nome|col nome))[^.!?\n]{0,200}[.?!]?")
 _NON_TELEFONA = ("(Controllo automatico di Jack, non dell'utente) Hai scritto «{frase}». Jack non puo' telefonare a nessuno, solo all'utente: non offrirlo. Se quello che manca puo' stare su un sito, cercalo adesso con gli strumenti; se no "
                  "da' all'utente il numero da chiamare e digli che cosa chiedere. Poi ridai la risposta intera, senza quella domanda e senza parlare di questo controllo.")
@@ -220,7 +220,7 @@ _RESTA_UN_TITOLO = re.compile(r"\n+(?:#{1,5} [^\n]{0,120}|\*\*[^\n*]{0,120}\*\*:
 def senza_telefonate(testo):
     """L'ultima rete: la risposta e' finita, e in fondo offre ancora di telefonare a qualcuno (l'altra nota se l'era mangiata il limite dei richiami, AI vera, 30/12/2026). Via quella frase, col «vuoi che lo faccia?» che la segue;
     se dentro c'e' un numero o un link, o se era tutta la risposta, resta."""
-    if not isinstance(testo, str) or not re.search(r"(?i)chiam|telefon", testo[-700:]) or not (m := _CHIAMA_LUI.search(testo_in_chat.senza_il_testo(testo), max(0, len(testo) - 700))):
+    if not isinstance(testo, str) or not re.search(r"(?i)chiam|telefon|\bsent(?:a|o|ire)\b", testo[-700:]) or not (m := _CHIAMA_LUI.search(testo_in_chat.senza_il_testo(testo), max(0, len(testo) - 700))):
         return testo
     da = max(testo.rfind("\n", 0, m.start()) + 1, *(testo.rfind(s, 0, m.start()) + 2 for s in (". ", "! ", "? ") if s in testo[:m.start()]), 0)
     a = dopo.end() if (dopo := _E_POI_CHIEDE.match(testo, m.end())) else m.end()

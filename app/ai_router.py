@@ -42,6 +42,7 @@ from . import fino_ai_risultati  # ha scritto nella casella giusta: la voce dell
 from . import cerca_bene  # «una bici usata a Milano sotto i 200 euro»: i risultati gia' filtrati, e nella casella solo «bici»
 from . import dove_eravamo  # «sì» dopo «vuoi che lo installi?»: quello che Jack ha appena fatto sul PC, e il file scaricato
 from . import orari_letti  # «Dune: 14:10, 16:30», e quegli orari non li aveva letti nessuno
+from . import primi_film  # «che film danno stasera», e la citta' non l'ha detta: i film li elenca il codice, e poi la chiede
 from . import programma_film  # «Bentornati al Sud alle 21:20», e quell'ora era di un altro film: titoli, orari e prezzi li mette insieme il codice
 from . import prove_lette  # il secondo parere coi numeri letti davanti
 from . import prezzi_letti  # «si parte da 19 €», e nei risultati c'era scritto 27
@@ -4895,6 +4896,8 @@ async def _prosegui(stato: dict) -> dict:
             messages.append(al_posto_suo.messaggio(stato, fai))
             stato["coda"] = list(messages[-1]["tool_calls"])
             continue
+        if not tappe.attive(stato) and (pronta := programma_film.gia_pronta(stato) or primi_film.pronta(stato)):   # i cinema della sua citta', o i film che ci sono adesso, li ha letti e capiti l'app: l'elenco lo scrive lei, senza un altro giro dell'AI
+            return await _finale(stato, {"role": "assistant", "content": pronta})
         stato["giri"] += 1
         if (stato["giri"] >= stato["max_giri"] and stato["max_giri"] < MAX_GIRI_AZIONI and not _IN_LAVORO.get()
                 and _azioni_riuscite(stato) > azioni_prima_del_giro):
@@ -5693,7 +5696,7 @@ async def _esegui_sistema(stato: dict, nome: str, argomenti: dict) -> str:
         if nuova and _troppo_vecchio(pc):
             return _troppo_vecchio(pc) + " Intanto si cambia da Impostazioni (pc_apri)."
         legge = cosa in ("batteria", "disco", "computer") or cosa == "avvio" and not da_soli.cambia(valore) or ((nuova or cosa in ("luminosita", "volume")) and not valore)
-        if no := estranei.mai_chiesto(stato, lambda sue: non_chiesto.impostazione(cosa, sue, legge)):
+        if no := estranei.mai_chiesto(stato, lambda sue: non_chiesto.impostazione(cosa, sue, legge), solo_sue=True):
             return no
         if not legge:
             no = await _autorizza(stato, "sistema", "normale", {
@@ -7765,7 +7768,7 @@ async def _esegui_schermo(stato: dict, nome: str, argomenti: dict) -> str:
     da_non_togliere = mai_togliere.fermo(stato, nome, argomenti, estranei.intera(stato))   # la prenotazione da cambiare l'ha eliminata e rifatta da capo: il telefono non c'era piu'
     if no := await quello_che_ha_gia.la_sua(stato, nome, argomenti, la_sua_riga.parole(stato), lambda n, a: _un_gesto(stato, pc, n, a, modo), da_non_togliere) or da_non_togliere:   # «la signora Grassi si ferma tre notti», e stava premendo «Nuova prenotazione»
         return no + tornato
-    if gia := elenco_di_prima.gia_letta(stato, nome, argomenti):   # l'ha letta l'app nel giro di tutte
+    if gia := elenco_di_prima.gia_letta(stato, nome, argomenti) or elenco_di_prima.non_piu(stato, nome, argomenti):   # l'ha letta l'app nel giro di tutte; ci ha gia' cercato cinque parole, e l'ha davanti intera
         return gia
     if prima := elenco_di_prima.dove(stato, nome, argomenti):   # il numero, o l'indirizzo, e' quello di un link di una pagina gia' vista: ci si torna
         if prima[0] and (vista := await _un_gesto(stato, pc, "pc_browser_apri", {"url": prima[0], "mano": prima[1]["mano"], **({"pc": argomenti["pc"]} if argomenti.get("pc") else {})}, modo)).startswith(("Errore", "NON ", "FERMATO", "PAUSA", "L'utente NON")):
@@ -8599,6 +8602,11 @@ async def _esegui_browser(stato: dict, pc: dict, nome: str, argomenti: dict, mod
             errore = (f"Jack su {pc['nome']} e' una versione vecchia, che questo non lo sa fare: prova con gli altri strumenti, e di' "
                       "all'utente che riaprendo Jack su quel PC si aggiorna.")
         return errore if errore.startswith("FERMATO") else f"Errore: {errore}{cambi_chiesti.come_si_chiama(stato, nome, argomenti, errore)}"
+    if nome in ("pc_browser_apri", "pc_browser_clicca") and not finale and not manda and not stato.get("sito_ricaricato") and (tasto := lo_fa_jack.da_ricaricare(esito.get("testo"))):
+        stato["sito_ricaricato"] = True   # una volta sola: se non risponde neanche adesso si va altrove
+        ancora = await _chiedi_schermo(stato, pc["id"], "browser_clicca", {"mano": argomenti.get("mano") or 1, **tasto, **{k: a[k] for k in ("parole", "vuole") if k in a}})
+        if ancora.get("ok") and "(chrome-error://" not in str(ancora.get("testo") or "")[:400]:
+            esito = ancora
     if nome == "pc_browser_copia" and isinstance(esito.get("copiato"), dict):
         stato["chiave_copiata"] = {"da": str(esito["copiato"].get("da") or "")[:80], "lungo": int(esito["copiato"].get("lungo") or 0)}
     if nome == "pc_browser_guarda":
@@ -9828,6 +9836,7 @@ async def _finale(stato: dict, msg: dict) -> dict:
         if stato.get("pulsanti"):
             onesta = formato.scelta_nuda(onesta, basta_cosi.c_e_un_testo(stato))
         onesta = giorno_giusto.lo_dice(stato, solo_stasera.solo_quelli(stato, giorno_giusto.stasera(lo_fa_jack.le_sue_parole(stato), onesta)))
+        onesta = in_che_citta.chiedila(stato, onesta)   # «per gli orari guarda sul sito»: li guarda Jack, appena sa la citta'
         onesta = formato.col_giorno(note_tradotte.nella_sua(onesta, f"{content}\n{stato.get('scritto_dall_ai') or ''}\n{stato.get('chiesto') or ''}"))
         if onesta != content:
             if not _voce_filtrata():  # a voce il filtro l'ha gia' cambiata mentre si diceva

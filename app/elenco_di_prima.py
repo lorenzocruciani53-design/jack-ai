@@ -303,6 +303,16 @@ def _dall_indirizzo(stato: dict, chi: tuple, a: dict) -> tuple[str, dict, str] |
 
 _NON_TROVATO = re.compile(r"Nessun pulsante, link o campo con «|Non c'è niente con «")
 IN_TUTTO = 60   # voci: oltre, l'elenco intero costa piu' di una domanda
+A_VUOTO, BASTA = 3, 5   # parole cercate nella stessa pagina e mai trovate fra i pulsanti: alla terza il testo lo legge tutto l'app, dalla quinta non si cerca piu'
+_ALTRE_PAROLE = "Altre parole qui non servono: se quello che ti serve c'e', rispondi adesso; se no apri un'altra pagina di quel sito, o cerca altrove"
+
+
+def non_piu(stato: dict, nome: str, a: dict) -> str:
+    """La stessa pagina, gia' letta tutta, e ci cerca ancora parole. Un'AI piccola, sul sito di un cinema: sedici ricerche di fila, cinque minuti (30/12/2026). "" = si puo' cercare."""
+    if nome != "pc_browser_elementi" or not isinstance(a, dict) or not a.get("cerca") or a.get("serie"):
+        return ""
+    quante, tutta = (stato.get("a_vuoto_qui") or {}).get((stato.get("dove_pc") or {}).get(_chi(stato, a)) or "", (0, False))
+    return f"NON CERCATO: in questa pagina hai gia' cercato {quante} parole che non sono di nessun pulsante, e quello che c'e' scritto l'hai gia' tutto qui sopra. {_ALTRE_PAROLE}." if tutta and quante >= BASTA - 1 else ""
 
 
 async def tutto_l_elenco(stato: dict, nome: str, a: dict, esito: str, gesto) -> str:
@@ -314,7 +324,14 @@ async def tutto_l_elenco(stato: dict, nome: str, a: dict, esito: str, gesto) -> 
         if not vista.startswith(("Errore", "NON ", "FERMATO", "PAUSA", "L'utente NON")):
             return f"\n\n({passata[1][0].upper()}{passata[1][1:]}.)\n{vista[:9000]}"
     pagina = (stato.get("dove_pc") or {}).get(_chi(stato, a)) or ""
-    viste = stato.setdefault("viste_intere", set())
+    viste, cercate = stato.setdefault("viste_intere", set()), stato.setdefault("a_vuoto_qui", {})
+    quante, tutta = cercate.get(pagina, (0, False))
+    cercate[pagina] = (quante + 1, tutta)
+    if pagina and quante + 1 == A_VUOTO:
+        letto = await gesto("pc_browser_leggi", {k: v for k, v in a.items() if k in ("mano", "pc")})
+        if not letto.startswith(("Errore", "NON ", "FERMATO", "PAUSA", "L'utente NON")):
+            cercate[pagina] = (quante + 1, "… (parte 1 di " not in letto)
+            return f"\n\n(Qui hai gia' cercato {A_VUOTO} parole che non sono di nessun pulsante: questo e' il testo della pagina. {_ALTRE_PAROLE}.)\n{letto}"
     if not pagina or pagina in viste:
         return ""
     viste.add(pagina)

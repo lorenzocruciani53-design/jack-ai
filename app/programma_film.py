@@ -9,6 +9,7 @@ Vale nel browser di Jack e in chat. Nel dubbio la risposta resta com'e': se la r
 Per un sito nuovo: prima la sua pagina in tests/test_programma_film.py."""
 from __future__ import annotations
 
+import datetime
 import re
 import unicodedata
 from collections.abc import Awaitable, Callable
@@ -257,11 +258,31 @@ def _che_altro(sue: str, programma: dict) -> list[str]:
     return [p for p in re.findall(r"[a-z0-9]+", piatto) if (len(p) > 1 or p.isdigit()) and p not in _SI_CAPISCE and p not in programma["parole"] and not (len(p) > 3 and cerca_bene._zona(p))]
 
 
+# «Vai su thespacecinema.it e dimmi che film danno a Bologna»: il sito non si apre, e la pagina trovata al suo posto ha tutti i cinema di Bologna. A lui interessano quelli di The Space (AI vera, 30/12/2026).
+_UN_SITO = re.compile(r"(?<![\w@.-])(?:https?://)?(?:www\.)?([a-z0-9][a-z0-9-]{2,40})\.(?:it|com|eu|net|cinema)\b", _I)
+_DI_TUTTI = re.compile(r"cinemas?|multisala|multiplex")
+
+
+def _della_catena(film: Film, sue: str) -> Film:
+    """Solo i cinema della catena di cui ha detto il sito. {} = non ne ha detto nessuno, o in quella citta' non ce n'e'."""
+    siti = {s for m in _UN_SITO.finditer(sue) if len(s := _DI_TUTTI.sub("", m[1].lower().replace("-", ""))) > 2}
+
+    def sua(come: str) -> bool:
+        parole = [w for w in re.findall(r"[a-z0-9]+", _piatto(_del_cinema(come)[0])) if not _DI_TUTTI.fullmatch(w)] if come.startswith("@") else []
+        return any("".join(parole[:n]) in siti for n in range(1, len(parole) + 1))
+    suoi = {t: [x for x in ore if sua(x[1])] for t, ore in film.items()} if siti else {}
+    return suoi if any(suoi.values()) else {}
+
+
 def _solo_quel_cinema(programma: dict, sue: str) -> dict:
-    """La pagina ha tutti i cinema della citta', e lui ne ha detto uno («all'Odeon»): solo quello. {} = quello che ha detto li' non c'e', e la lista degli altri non gli serve."""
-    if not programma["piu_cinema"] or not (altro := [p for p in _che_altro(sue, programma) if len(p) > 2]):
+    """La pagina ha tutti i cinema della citta', e lui ne ha detto uno («all'Odeon»), o il sito di una catena: solo quelli. {} = quello che ha detto li' non c'e', e la lista degli altri non gli serve."""
+    if not programma["piu_cinema"]:
         return programma
-    film = {t: [x for x in ore if set(altro) & set(re.findall(r"[a-z0-9]+", _piatto(x[1])))] for t, ore in programma["film"].items()}
+    altro, film = [p for p in _che_altro(sue, programma) if len(p) > 2], _della_catena(programma["film"], sue)
+    if altro:
+        film = {t: [x for x in ore if set(altro) & set(re.findall(r"[a-z0-9]+", _piatto(x[1])))] for t, ore in programma["film"].items()}
+    elif not film:
+        return programma
     return {**programma, "film": film, "piu_cinema": di_piu_cinema(film), "altri": frozenset(x[0] for ore in programma["film"].values() for x in ore)} if any(film.values()) else {}
 
 
@@ -876,7 +897,8 @@ def _detto_altrove(nome: str, ora: Ora, sparsi: list[str], cercate: list[str]) -
 
 
 _CONTA_I_FILM = re.compile(r"\b(?:\d{1,2}|un|uno|due|tre|quattro|cinque|sei|sette|otto|nove|dieci|one|two|three|four|five|six|seven|eight|nine|ten) (?:\w+ )?(?:film|spettacol\w|proiezion\w|titol\w|movies?|shows?|screenings?)\b|\b(?:solo|soltanto|solamente|unic\w|only|nur|seulement|s[oó])\b", _I)
-_NON_SERVE_PIU = re.compile(r"\b(?:altr[ie]|tutti gli|gli|suoi|other|the) (?:film|orari|titoli|spettacoli|movies|times|showtimes)\b|\b(?:altr[ie]|other) (?:cinemas?|sale|sedi|multisala)\b|\bla sua pagina\b", _I)
+_NON_SERVE_PIU = re.compile(r"\b(?:altr[ie]|tutti gli|gli|suoi|other|the) (?:film|orari|titoli|spettacoli|movies|times|showtimes)\b|\b(?:altr[ie]|other) (?:cinemas?|sale|sedi|multisala)\b|\bla sua pagina\b|"
+                            r"\borari (?:precis|esatt|complet|dettagliat)\w+\b|\b(?:ogni|la|le|quest[ae]) pagin[ae]\b[^.\n]{0,20}\b(?:mostr|riport|contien|contengon|elenc|indic)\w*", _I)
 
 
 # Le risposte da premere in fondo: «- Avengers alle 22:20» li' dentro sembrava una riga dell'elenco, e ne restava solo «- No, va bene così» (30/12/2026, con un'AI vera).
@@ -925,6 +947,31 @@ def _cinema_saltati(risposta: str, programmi: list[dict], sue: str) -> bool:
     return len(con) > 1 and any(not w & dette for w in con) and bool(_li_vuole(sue, _tutti_insieme(programmi)))
 
 
+def _film_saltati(risposta: str, programmi: list[dict], sue: str, giorno) -> bool:
+    """I cinema ci sono, ma sotto a uno mancano dei film: alla Bicocca quella sera erano otto, e nella risposta ne restavano quattro (30/12/2026, con un'AI vera). Un film che oggi e' gia' cominciato puo' averlo lasciato fuori apposta."""
+    if _li_vuole(sue, _tutti_insieme(programmi)) != "tutti":
+        return False
+    programmi = _uno_per_uno(programmi)
+    insieme, adesso, sotto = _tutti_insieme(programmi), cerca_bene.ADESSO.get() or datetime.datetime.now(), {}
+    da = adesso.hour * 60 + adesso.minute if giorno == adesso.date() else 0
+    for _n, chi, _ora, _detti, quale in coppie(risposta, insieme["film"], insieme["parole"], _di_uno_solo(programmi), [p.get("nome", "") for p in programmi]):
+        if quale is not None and chi and chi != SCONOSCIUTO:
+            sotto.setdefault(quale, set()).update(chi)
+    return any(t not in sotto[n] and any(_tardi(o) >= da for o, _c, _p in ore) for n, suoi in enumerate(_in_ognuno(programmi, sue)) if n in sotto for t, ore in suoi.items())
+
+
+# Quello che l'AI aveva scritto dei cinema al posto dell'elenco: «- **UCI Lissone** – 5 film, orari simili.». Sotto all'elenco vero non serve piu'.
+_QUANTI_NE_DANNO = re.compile(r"\b(?:film|orari\w?|spettacol\w+|proiezion\w+|titol\w+|programma\w*|movies?|shows?|showtimes?|screenings?)\b", _I)
+
+
+def _gia_detto_del_cinema(riga: str, cinema: list[frozenset[str]]) -> bool:
+    """Una voce che di un cinema dice solo quanti film da', o il nome e basta. L'indirizzo, il parcheggio e le offerte restano."""
+    piatta = _piatto(riga)
+    if not _UNA_VOCE.match(riga) or not any(w & set(re.findall(r"[a-z0-9]{3,}", piatta)) for w in cinema):
+        return False
+    return bool(_QUANTI_NE_DANNO.search(piatta)) or not set(re.findall(r"[a-z]{4,}", _nome(riga))) - frozenset().union(*cinema) - _SI_CAPISCE - cerca_bene.cielo._POSTI
+
+
 # «I film in inglese di stasera: …», e la pagina non dice in che lingua sono: la risposta deve dirlo. Le stesse parole sono in note_tradotte.py.
 NON_DICE_LA_LINGUA = "Attenzione: il sito non dice in che lingua sono queste proiezioni. Prima di andare chiedilo al cinema."
 _PARLA_DI_LINGUA = re.compile(r"\b(?:lingu[ae]|inglese|original[ei]|v\. ?o\.?|vost?|sottotitol\w+|english|languages?|subtitle\w*)\b", _I)
@@ -947,6 +994,69 @@ def _dice_la_lingua(stato: dict, risposta):
     if any(_PARLA_DI_LINGUA.search(t[:200_000]) for t in orari_letti._testi(stato)):
         return risposta
     return come_lo_voleva.sopra_la_domanda(risposta, NON_DICE_LA_LINGUA)
+
+
+def _testa(buoni: list[dict], sue: str, giorno, lingua: str) -> str:
+    """«Ecco che cosa c'e' in programma stasera (30 dicembre):»."""
+    posto = ", ".join(p for p in (_il_cinema(buoni[0]["titolo"]) if len(buoni) == 1 else "", _data((giorno.day, giorno.month)) if not lingua else "") if p)
+    quando = "" if lingua else _quando(sue).replace(",", "") if not solo_stasera._DI_STASERA.search(sue) else " stasera" if fascia(sue) == (solo_stasera.DALLE * 60, 30 * 60) else f" stasera{_quando(sue)}"
+    return f"{(_PAROLE.get(lingua) or _PAROLE['en'])[-1]}{quando}{f' ({posto})' if posto else ''}:"
+
+
+def _uno_sotto_l_altro(scelti: list[tuple[dict, Film]], lingua: str) -> str:
+    return "\n\n".join(f"**{_il_cinema(p['titolo']) or p['titolo'][:60]}**\n{elenco(v, lingua)}" for p, v in scelti if v)
+
+
+_NIENTE_LI = {"": "Niente di quello che cerchi, invece, da {}.", "en": "Nothing like that at {}.", "de": "Nichts davon läuft im {}.", "fr": "Rien de tel au {}.", "es": "En {} no hay nada así.", "pt": "No {} não há nada assim."}
+
+
+def _una_sola(stato: dict, fatte) -> bool:
+    """Nella sua citta' ce n'e' una, l'ha aperta l'app, ed e' la pagina davanti: «Cinema Cinelandia Como», dall'elenco delle citta' di cinelandia.it. Con un'AI piccola la risposta giusta tornava indietro, e la seconda diceva «hai gia' visto tutti i film» (31/12/2026).
+    La pagina di una citta' su un sito che parla di tutti i cinema («Programmazione Como - Trovacinema») no: li' dentro possono essercene tanti."""
+    from . import in_che_citta, mai_cercato, nella_sua_citta   # qui: si appoggiano a mezzo programma
+    dove, letti = re.sub(r"[?#].*", "", str((stato.get("dove_pc") or {}).get(stato.get("elenco_davanti")) or "")), stato.get("programmi") or {}
+    if stato.get("ognuno_letti") or not dove or {u for u, _n in letti} != {dove}:
+        return False
+    if "lette" in fatte:   # l'elenco era di cinema, e della sua citta' c'era solo lei
+        return True
+    casa, (detto, prima) = nella_sua_citta._dove(stato)[0], mai_cercato._richieste(stato)
+    posti = in_che_citta._posti(detto) or in_che_citta._posti(prima)
+    pezzi = [q for p in letti.values() for q in re.split(r"\s?[|·]\s?|\s[-–—]\s", str(p["titolo"]))]
+    return "citta" in fatte and len(casa) > 3 and any(casa in re.sub(r"[^a-z0-9]+", "", _piatto(q)) and in_che_citta._posti(q) & posti for q in pezzi)
+
+
+def gia_dato(stato: dict, film: list[Film]) -> bool:
+    """Lo stesso elenco gliel'ha dato Jack un messaggio fa. Col «sì» a «vuoi un altro giorno o un altro cinema?» vuole altro, e quale glielo chiede l'AI: non lo stesso elenco da capo (31/12/2026)."""
+    from . import estranei   # qui: si appoggia a mezzo programma
+    ultima = next((str(t) for chi, t in reversed(stato.get("detti_prima") or ()) if chi != "user"), "")
+    if not ultima or not estranei._un_seguito(estranei._richiesta(stato)):
+        return False
+    detto, ore = _piatto(ultima), {_in_ore(m[0]) for m in _ORA.finditer(ultima)}
+    return all(_piatto(t) in detto and {o for o, *_x in quando} <= ore for f in film for t, quando in f.items())
+
+
+def gia_pronta(stato: dict) -> str:
+    """I cinema della sua citta' li ha aperti tutti l'app (nella_sua_citta.py), e di ognuno ha capito il programma: l'elenco lo scrive lei, subito, e all'AI non si chiede piu' niente. "" = resta all'AI: voleva un consiglio, un confronto, altro oltre ai film, o di uno il programma non s'e' capito.
+    Con un'AI piccola, su ucicinemas.it (30/12/2026): una volta «i dati li hai gia'», senza dirne nessuno; una volta otto letture sbagliate e due minuti d'attesa. E i dati c'erano gia' tutti."""
+    fatte = stato.get("della_citta") or ()
+    quante = next((x[1] for x in fatte if isinstance(x, tuple) and x[0] == "quante"), 0)
+    if any(stato.get(k) for k in ("film_non_capito", "vocale", "concluso", "schermo_fermato", "richiesta_intera")) or not (una := quante < 2 and _una_sola(stato, fatte)) and (quante < 2 or "lette" not in fatte):
+        return ""
+    from . import basta_cosi, note_tradotte   # qui: si appoggiano a mezzo programma
+    sue = _sue(stato)
+    buoni, giorno = _buoni(stato, sue)
+    if not (len(buoni) == 1 if una else len(buoni) == len(stato.get("programmi") or ()) == quante == stato.get("ognuno_letti")) or any(p["piu_cinema"] or not _il_cinema(p["titolo"]) for p in buoni) or _li_vuole(sue, _tutti_insieme(buoni)) not in ("tutti", "suoi") or basta_cosi.vuole_un_testo(stato):
+        return ""
+    scelti = list(zip(buoni, _in_ognuno(buoni, sue)))
+    if not any(v for _p, v in scelti) or gia_dato(stato, [v for _p, v in scelti]):   # di quello che ha chiesto non c'e' niente da nessuna parte: che cosa dirgli lo decide l'AI
+        return ""
+    lingua = note_tradotte.di_chi_legge(next((str(t) for chi, t in reversed(stato.get("detti_prima") or ()) if chi != "user"), ""), sue)
+    if una and not blocco(buoni[0], sue, giorno):   # un film solo, con un'ora o due: il titolo potrebbe averlo letto male, e guarda l'AI
+        return ""
+    if una:   # il nome del cinema sta gia' nella prima riga
+        return f"{_testa(buoni, sue, giorno, lingua)}\n\n{elenco(scelti[0][1], lingua)}"
+    vuoti = [f"**{_il_cinema(p['titolo'])}**" for p, v in scelti if not v]
+    return "\n\n".join([_testa(buoni, sue, giorno, lingua), _uno_sotto_l_altro(scelti, lingua), *([(_NIENTE_LI.get(lingua) or _NIENTE_LI["en"]).format(", ".join(vuoti) if lingua or len(vuoti) < 2 else f"{', '.join(vuoti[:-1])} e {vuoti[-1]}")] if vuoti else [])])
 
 
 def aggiusta(stato: dict, risposta, alla_fine: bool = False):
@@ -993,7 +1103,7 @@ def _aggiusta(stato: dict, risposta, coi_pulsanti: bool = False, alla_fine: bool
         dove = _sono_film(risposta, tutti, parole, altri | {x[1] for x in storte if x[0] != "?" and isinstance(x[1], tuple)}) or dove
         if _un_altro_giorno(_senza_titoli("\n".join(righe[max(0, dove[0] - 1):dove[-1] + 1]), tutti), giorno) or any(r.lstrip().startswith("```") for r in righe[dove[0]:dove[-1]]):
             return risposta
-    saltati = del_giro and _cinema_saltati(risposta, buoni, sue)
+    saltati = del_giro and (_cinema_saltati(risposta, buoni, sue) or _film_saltati(risposta, buoni, sue, giorno))
     qui = buoni if saltati else _di_quali(risposta, buoni)
     scelti = [(p, v) for p, v in zip(buoni, _in_ognuno(buoni, sue)) if any(p is q for q in qui)]
     if not storte and not saltati and not (vuole and scelti[0][1] and any(mancanti(risposta, scelti[0][1], vuole, parole))):
@@ -1007,6 +1117,9 @@ def _aggiusta(stato: dict, risposta, coi_pulsanti: bool = False, alla_fine: bool
         return risposta
     lingua = note_tradotte.di_chi_legge(risposta, lo_fa_jack.le_sue_parole(stato))
     capo, coda = righe[:dove[0]], [r for r in righe[dove[-1] + 1:] if not _NON_SERVE_PIU.search(_liscio(r))]
+    if len(scelti) > 1:
+        nomi = _di_uno_solo(_uno_per_uno(buoni))
+        coda = [r for r in coda if not _gia_detto_del_cinema(r, nomi)]
     while len(buoni) > 1 and capo and (not capo[-1].strip() or _UNA_VOCE.match(capo[-1]) and not _ORA.search(capo[-1])):   # il nome del primo cinema: lo riscrive l'app
         capo.pop()
     while capo and capo[-1].lstrip().startswith("|"):   # era una tabella: la sua testa resterebbe da sola
@@ -1015,10 +1128,9 @@ def _aggiusta(stato: dict, risposta, coi_pulsanti: bool = False, alla_fine: bool
         coda.pop(0)
     testo = _liscio("\n".join(capo))
     if not testo or _CONTA_I_FILM.search(testo) or cerco_ancora._NON_C_E.search(testo):
-        posto = ", ".join(p for p in (_il_cinema(buoni[0]["titolo"]) if len(buoni) == 1 else "", _data((giorno.day, giorno.month)) if not lingua else "") if p)
-        capo = [f"{(_PAROLE.get(lingua) or _PAROLE['en'])[-1]}{'' if lingua else ' stasera' if solo_stasera._DI_STASERA.search(sue) else _quando(sue).replace(',', '')}{f' ({posto})' if posto else ''}:"]
+        capo = [_testa(buoni, sue, giorno, lingua)]
     if len(scelti) > 1:
-        corpo = "\n\n".join(f"**{_il_cinema(p['titolo']) or p['titolo'][:60]}**\n{elenco(v, lingua)}" for p, v in scelti if v)
+        corpo = _uno_sotto_l_altro(scelti, lingua)
     else:
         corpo = elenco(scelti[0][1], lingua)
     return re.sub(r"\n{3,}", "\n\n", "\n".join([*capo, "", corpo, "", *coda])).strip()

@@ -122,6 +122,15 @@ for chiesto, risposta in (   # queste sono giuste: non si toccano
     ver(esce(chiesto, risposta) == risposta, f"giusta, e resta com'e': {risposta[:70]!r}", esce(chiesto, risposta))
 ver(esce("a che ora fanno Il Faro di Verdolini domani a Bologna?", "Per domani il programma non c'è ancora: posso guardare sul sito del cinema.") == "Per domani il programma non c'è ancora: posso guardare sul sito del cinema.", "per domani non mette gli orari di oggi")
 
+# «Vai su astracinemas.it»: il sito non si apre, e la pagina trovata al suo posto ha tutti i cinema di Bologna. A lui interessano quelli (con un'AI vera, 30/12/2026: «THE SPACE BOLOGNA stasera offre», e sotto c'erano sei cinema)
+TUTTI = ("ASTRA CINEMAS stasera offre questi film:\n\n- **Il Faro di Verdolini** – Aurora 4K: 18:00; Multisala Ines: 18:45, 21:30; Astra Cinemas Meridiana: 21:20\n- **Salsedine!** – Aurora 4K: 20:10; Astra Cinemas Meridiana: 22:10")
+TRE_FILM = MENU + scheda(FARO, AURORA, CENTRALE, INES, MERIDIANA) + scheda("Salsedine!", AURORA[:4] + (("17:30", "20:10"), ()), MERIDIANA[:4] + (("15:10", "22:10"), ()), durata=97) + FONDO
+for sito in ("astracinemas.it", "www.astra-cinemas.it", "https://www.astracinemas.it/bologna"):
+    e = esce(f"vai su {sito} e dimmi che film danno stasera a Bologna", TUTTI, TRE_FILM)
+    ver(all(x in e for x in ("21:20", "22:10", "Salsedine!", FARO)) and not any(x in e for x in ("Aurora", "Ines", "18:45", "20:10")), f"«vai su {sito}»: solo i suoi cinema", e)
+for sito, perche in (("mymovies.it", "non e' di un cinema"), ("rexcinemas.it", "a Bologna non ne ha"), ("verdolini.test", "non e' di nessuno")):
+    ver(esce(f"vai su {sito} e dimmi che film danno stasera a Bologna", TUTTI.replace("ASTRA CINEMAS stasera offre", "Stasera a Bologna ci sono"), TRE_FILM).count("Aurora") == 2, f"«vai su {sito}»: {perche}, e restano tutti")
+
 # ---- 4. gli altri controlli su ore e prezzi, dopo quella pagina
 s, _ = letta(STASERA)
 s["letti_pc"] = [PAGINA]

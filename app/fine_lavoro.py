@@ -450,9 +450,20 @@ def _non_guardate(stato: dict) -> list[str]:
 _RIGA_COI_NUMERI = re.compile(r"(?m)^[ \t]{0,8}(?:[-*•|]|\d{1,2}[.)])[^\n]{0,400}\d")
 
 
+# «Non sono presenti film in programmazione», «Nessun evento in calendario»: l'ha scritto la pagina.
+_LO_DICE_LEI = re.compile(r"(?i)\b(?:non (?:sono|è|e'|ci sono|c['’]è|risultano|abbiamo)(?: (?:presenti?|previst[aeio]|programmat[aeio]|disponibil[ei]|stat[aeio]|trovat[aeio]|attualmente|al momento|ancora)){0,2}|nessun[ao]?)\s+(?P<che>[^\W\d_]{4,})\b[^.\n]{0,60}")
+
+
+def _lo_dice_la_pagina(stato: dict, risposta: str) -> bool:
+    """La pagina scrive proprio che di quello non c'e' niente, e la risposta lo ripete: di «film» ha chiesto lui, e gli altri link («la Repubblica», «GEDI Gruppo Editoriale») non c'entrano (AI vera, 31/12/2026)."""
+    sue, detto = re.findall(r"[^\W\d_]{4,}", estranei.chiesto(stato).lower()), risposta.lower()
+    return any(any(p[:-1] == che[:len(p) - 1] for p in sue) and re.search(rf"\b(?:non|nessun\w?)\b[^.\n]{{0,60}}\b{re.escape(che[:-1])}", detto)
+               for t in (stato.get("letti_pc") or [])[-3:] for m in _LO_DICE_LEI.finditer(str(t)[:60_000]) if (che := m["che"].lower()))
+
+
 def _non_cercato(stato: dict, risposta: str) -> str:
     """«Non e' presente nella pagina», e del sito ha guardato solo la prima: quello che cerca l'utente puo' stare dietro un link."""
-    if len(stato.get("pagine_viste") or ()) != 1 or not (_NON_LO_VEDE.search(risposta) and len(_RIGA_COI_NUMERI.findall(risposta)) < 4 or _mai_vista(stato)) or re.search(r"(?i)\b(?:quest[ao]|this|esta|cette|diese\w?) (?:pagin|page|seite)", estranei.chiesto(stato)):
+    if _lo_dice_la_pagina(stato, risposta) or len(stato.get("pagine_viste") or ()) != 1 or not (_NON_LO_VEDE.search(risposta) and len(_RIGA_COI_NUMERI.findall(risposta)) < 4 or _mai_vista(stato)) or re.search(r"(?i)\b(?:quest[ao]|this|esta|cette|diese\w?) (?:pagin|page|seite)", estranei.chiesto(stato)):
         return ""
     altre = _non_guardate(stato)
     quali = ", ".join(f"«{n}»" for n in altre[:10])

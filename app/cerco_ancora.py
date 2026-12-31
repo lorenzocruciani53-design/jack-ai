@@ -859,12 +859,23 @@ def _si_e_arreso(risposta: str) -> bool:
     return bool(_NON_SI_E_APERTO.search(p) and _VACCI_TU.search(p))
 
 
+# «Per sapere come si paga ti conviene controllare il sito del Comune»: era proprio quello che aveva chiesto («come si paga la TARI a Bari e quando scade?»), e la pagina era fra quelle trovate (AI vera, 31/12/2026).
+_PER_SAPERLO = re.compile(r"\bper (?:sapere|conoscere|vedere|scoprire|capire) (?:(?:esattamente|precisamente|bene|di preciso) )?(?P<cosa>(?:come|quando|quanto|dove|chi|qual[ei]|(?:a )?che) (?:(?:si|ti|e|sono|va|vanno|devi|puoi|ci|il|lo|la|i|gli|le) ){0,2}[a-z]{4,})\b[^.!?\n]{0,260}")
+
+
+def _lo_lascia_a_lui(chiesto: str, risposta: str) -> str:
+    """La parte della sua domanda («come si paga») che la risposta gli dice di guardarsi da solo. "" = nessuna."""
+    sua = _liscio(chiesto)
+    return next((m["cosa"] for m in _PER_SAPERLO.finditer(_liscio(risposta[:6000])) if _VACCI_TU.search(m[0]) and re.search(rf"\b{re.escape(m['cosa'])}\b", sua)), "")
+
+
 def _che_cosa(stato: dict, risposta) -> Manca | None:
     chiesto = lo_fa_jack.le_sue_parole(stato)
     if (not isinstance(risposta, str) or len(risposta.strip()) < 20 or (secondo := bool(stato.get("cercato_da_capo"))) and (stato.get("cercato_a_vuoto") or stato.get("cercato_due_volte") or not stato.get("righe_cercate")) or stato.get("vocale") or stato.get("privata") or stato.get("detto_no") or stato.get("schermo_fermato") or not isinstance(chiesto, str) or not 5 < len(chiesto) <= 700
             or "ricerca_web" not in str(stato.get("nomi_attivi") or "") or not (cercato := _solo_web(stato)) and not _mai_guardato(stato) or lo_fa_jack._SI_SCRIVE.search(_liscio(chiesto)) or lo_fa_jack._e_un_comando(risposta)):
         return None
-    arreso = cercato and not secondo and _si_e_arreso(risposta)
+    lasciato = _lo_lascia_a_lui(chiesto, risposta) if cercato and not secondo else ""
+    arreso = bool(lasciato) or cercato and not secondo and _si_e_arreso(risposta)
     if lo_fa_jack._VUOLE_SAPERLO.search(_liscio(chiesto)) and not arreso:   # «come si paga la TARI?»: a una spiegazione non manca niente, se non dice che il sito non rispondeva
         return None
     from . import in_che_citta, mai_cercato   # solo qui: si appoggiano a questo
@@ -901,6 +912,8 @@ def _che_cosa(stato: dict, risposta) -> Manca | None:
         return Manca("L'utente vuole sapere quali sono, e nella risposta ci sono solo categorie («trattorie», «hotel»): servono i nomi, col prezzo, il telefono o l'indirizzo che leggi.", tuple(_in_altri_modi(intera, oggi)), True)
     if lo_fa_jack._cerca_e_basta(stato) and _a_vuoto(chiesto, risposta) and not (lo_fa_jack._vale(stato) and cerca_bene.altrove(chiesto, [])):   # un hotel, un treno, una bici usata: li' si va avanti nel browser, coi filtri gia' messi
         return Manca("Hai scritto che quello che voleva l'utente non l'hai trovato, dopo aver cercato poco.", tuple(_in_altri_modi(intera, oggi)), True)
+    if lo_fa_jack._cerca_e_basta(stato) and lasciato:
+        return Manca(f"L'utente ti ha chiesto anche questo: {lasciato}. Gli hai scritto di guardarselo da solo.", tuple(_in_altri_modi(intera, oggi, lasciato)), True)
     if lo_fa_jack._cerca_e_basta(stato) and arreso:
         return Manca("Una pagina non si e' aperta, e quello che manca l'hai lasciato da guardare all'utente: sta anche in altri siti.", tuple(_in_altri_modi(intera, oggi)), True)
     if lo_fa_jack._cerca_e_basta(stato) and _solo_dove(chiesto, risposta):

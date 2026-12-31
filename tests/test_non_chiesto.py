@@ -119,6 +119,29 @@ for cosa, t in (("tema", "Metti Windows in modalità scura"), ("tema", "tema scu
                 ("luminosita", "la batteria dura poco, fai qualcosa"), ("schermo_si_spegne", "preparami il computer per la presentazione"), ("tema", "Sì\nVuoi che metta il tema scuro?"), ("tema", None)):
     ver(not N.impostazione(cosa, t), f"{cosa}: si puo' — {t}", N.impostazione(cosa, t))
 
+# ---- dopo una risposta di una parola contano le sue parole e la domanda di Jack, non quello che aveva scritto lui (31/12/2026, con un'AI vera)
+from app import estranei  # noqa: E402
+
+FILM = "Ecco i film in programma:\n\n- Avengers: Doomsday\n- Cambiare l'acqua ai fiori\n- La notte delle fragole\n\nOgni cinema ha i suoi orari: in quale città vuoi andare?"
+IERI = [("user", "guidami a vedere che film danno stasera su verdolinicinema.it"), ("assistant", FILM)]
+OCCHI = "mi fanno male gli occhi"
+
+
+def cambia_o_no(detto, prima, cosa, legge=False):
+    s = {"user_message": detto, "chiesto": detto, "detti_prima": prima, "messages": []}
+    return estranei.mai_chiesto(s, lambda sue: N.impostazione(cosa, sue, legge), solo_sue=True)
+
+
+for cosa, legge in (("tema", False), ("tema", True), ("sfondo", False), ("avvio", False), ("file_nascosti", False)):
+    ver(cambia_o_no("Milano", IERI, cosa, legge).startswith("NON SERVE" if legge else "NON FATTO"), f"«Milano», dopo un elenco di film: del {cosa} non ha parlato{' (e non si legge)' if legge else ''}", cambia_o_no("Milano", IERI, cosa, legge))
+for detto, prima, cosa in (("sì", [("user", OCCHI), ("assistant", "Vuoi che metta il tema scuro?")], "tema"), ("mettilo", [("user", OCCHI), ("assistant", "Posso mettere il tema scuro. Se vuoi lo metto subito.")], "tema"),
+                           ("scuro", [("user", "cambia l'aspetto del computer"), ("assistant", "Lo vuoi chiaro o scuro?")], "tema"), ("50", [("user", "non sento niente"), ("assistant", "A quanto lo metto?")], "volume"),
+                           ("a metà", [("user", "si sente troppo piano"), ("assistant", "A quanto alzo il volume, da 0 a 100?")], "volume"), ("quella del mare", [("user", "cambia lo sfondo"), ("assistant", "Quale foto uso?")], "sfondo"),
+                           ("dieci minuti", [("user", "lo schermo si spegne troppo presto"), ("assistant", "Dopo quanto tempo vuoi che si spenga?")], "schermo_si_spegne"),
+                           ("la prima", [("user", OCCHI), ("assistant", "Due strade:\n1. metto il tema scuro\n2. abbasso la luminosità\nQuale preferisci?")], "tema"),
+                           ("2", [("user", OCCHI), ("assistant", "Due strade:\n1. abbasso la luminosità\n2. metto il tema scuro\nQuale preferisci?")], "tema"), ("metti il tema scuro", IERI, "tema")):
+    ver(not cambia_o_no(detto, prima, cosa), f"«{detto}», dopo «{prima[-1][1][-40:]}»: il {cosa} si cambia", cambia_o_no(detto, prima, cosa))
+
 # ------------------------------------------------------------------ il programma che non c'e'
 NON_C_E = "Errore: Non riesco ad aprire «Photoshop»: su questo PC non c'e' un programma, un file o una finestra aperta che si chiama cosi'."
 s = {}

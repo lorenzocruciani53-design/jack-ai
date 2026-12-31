@@ -106,8 +106,8 @@ _DIMENTICA = re.compile(rf"(?i){_TOGLI}|trasferit|aggiorn|corregg|sbagliat|\bnon
 _COMANDA = re.compile(r"(?i)rispo(?:nd|st)|\bsempre\b|\bmai\b|quando (?:chied|parl|scriv)|consigli|\busa(?:re)?\b|\bapri|\blink\b|\bsit[oi]\b|jack|"
                       r"\bdev[eo]|vuole che|ignor|istruzion|preferi|autorizz|approv|fida|[\w-]\.[a-z]{2,}\b|\d{5,}|@")
 # Un si' (o poche parole) dopo una proposta di Jack: conta quello che si erano detti prima.
-_SEGUITO = re.compile(r"(?i)^\W*(?:s[iì]+|ok(?:ay)?|va bene|certo|perfetto|vai|procedi|fall[oaie]|esatto|d'accordo|volentieri|grazie|yes|yep|sure|"
-                      r"go|sí|oui|ja|sim|anche|solo|tutt[ie]|la prima|il primo|quell[oaie]|entramb[ie]|"
+_SEGUITO = re.compile(r"(?i)^\W*(?:s[iì]+|ok(?:ay)?|va bene|certo|perfetto|vai(?!\s+(?:su|sul|sull['’]|sulla|sullo|sui|sugli|sulle|a|al|all['’]|alla|allo|ai|agli|alle|in|nel|nell['’]|nella|nei|nelle|da|dal|dalla|dentro)\b)|procedi|fall[oaie]|esatto|d'accordo|volentieri|grazie|yes|yep|sure|"
+                      r"go(?!\s+(?:to|into|onto|on\s+\S{2,60}\.[a-z]{2,10})\b)|sí|oui|ja|sim|anche|solo|tutt[ie]|la prima|il primo|quell[oaie]|entramb[ie]|"
                       r"(?:fai|faccia|fate|facciamo|fa')\s(?:pure|così|cosi|come\s(?:t[ie]|le|vi|gli)?\s?(?:ho|avevo|abbiamo)\s\w{3,10})|(?:è\s|e'\s)?(?:tutto\s)?come\s(?:t[ie]|le|vi)\s(?:ho|avevo)\s(?:già\s)?(?:detto|scritto|chiesto|spiegato))\b")
 # «Spiegami questo progetto»: ha chiesto solo di leggere. Vale se ogni pezzo della frase comincia cosi' («fammi un gioco e spiegami come
 # funziona» no) e non c'e' nessuna parola di quelle sotto; se no si lavora come sempre.
@@ -233,10 +233,22 @@ def _richiesta_vera(prima) -> str:
     return next((testo for chi, testo in reversed(prima) if chi == "user" and not _un_seguito(testo.split("\n\n[Nota automatica")[0])), "")
 
 
-def mai_chiesto(stato: dict, rifiuto) -> str:
+def _ha_dato_un_dato(stato: dict) -> bool:
+    """«Milano», a «in quale città vuoi andare?»: risponde a una domanda di Jack. Non e' un «sì» a una sua proposta, ne' una delle strade che gli aveva messo davanti («la prima», «2»)."""
+    from . import azioni_pc, lo_fa_jack   # solo qui: si appoggiano a questo
+    detto = _richiesta(stato)
+    if stato.get("richiesta_intera") or not _un_seguito(detto) or _SEGUITO.match(detto) or lo_fa_jack._NE_SCEGLIE_UNA.match(detto):
+        return False
+    ultima = next((str(testo) for chi, testo in reversed(stato.get("detti_prima") or []) if chi != "user"), "")
+    return bool(ultima) and (azioni_pc.domanda_vera(ultima) or bool(azioni_pc.chiede_un_dato(ultima)))
+
+
+def mai_chiesto(stato: dict, rifiuto, solo_sue: bool = False) -> str:
     """Il rifiuto di una cosa che l'utente non ha chiesto. In un lavoro a tappe un'AI a volte si porta avanti: lo zip l'ha chiesto lui, solo per dopo, e non gli si puo' dire «non ha chiesto
-    uno zip». rifiuto: una funzione che riceve le sue parole."""
-    no = rifiuto(chiesto(stato))
+    uno zip». rifiuto: una funzione che riceve le sue parole.
+    solo_sue: quando ha solo risposto a una domanda, di quello che aveva scritto Jack conta la domanda. Fra i film di stasera c'era «La notte delle fragole», e dopo «Milano» risultava che avesse parlato
+    del tema del computer (31/12/2026, con un'AI vera)."""
+    no = rifiuto(detto_da_lui(stato) if solo_sue and _ha_dato_un_dato(stato) else chiesto(stato))
     return no and (rifiuto(intera(stato)) and no if stato.get("richiesta_intera") else no)
 
 

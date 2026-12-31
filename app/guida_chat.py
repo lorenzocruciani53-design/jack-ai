@@ -419,19 +419,44 @@ _ANCORA = re.compile(r"^(?:(?:mostra|vedi|carica|visualizza|scopri|show|view|loa
                      r"|(?:altr[ie]|more|mehr)\s+(?:risultat\w*|results|\w+ laden|anzeigen)|mehr (?:laden|anzeigen)|weitere \w+)$")
 _NON_E_UNA_SEZIONE = re.compile(r"\b(?:privacy|cookie\w*|condizioni|note legali|lavora|carriere|chi siamo|contatt\w+|assistenza|aiuto|help|faq|acced\w*|entra|login|registra\w*|iscriv\w*|newsletter|carrello|cart|"
                                 r"facebook|instagram|tiktok|youtube|linkedin|twitter|whatsapp|scarica|download|app)\b")
-TUTTO, SEZIONI, VOLTE_ANCORA, TEMPO_LETTURA = 18_000, 4, 5, 40   # caratteri in tutto; altre pagine del sito; volte che si preme «Mostra di più»; secondi
+TUTTO, SEZIONI, VOLTE_ANCORA, TEMPO_LETTURA, TEMPO_SEZIONI = 18_000, 4, 5, 40, 22   # caratteri in tutto; altre pagine del sito; volte che si preme «Mostra di più»; secondi; e dopo quanti non se ne aprono altre
+# Negli elenchi della guida il PC non dice dove porta un link: lo dice a chi cerca nella pagina, «47. link: Tutti i film → https://…». Senza, le sezioni non si aprivano mai (30/12/2026).
+_COL_SUO_INDIRIZZO = re.compile(r"(?m)^\d{1,4}\. [^:\n]{2,30}: ([^\n]{1,300}?) → (https?://\S{4,190})(?=\s|$)")
+_COM_E_ADESSO = re.compile(r"(?: \((?:costa|apert|chius|selezionat|sei qui|premut|attiv|spent|disattivat)[^()\n]{0,60}\))+$")
+_DI_UNA_SOLA = re.compile(r"^(?:vai|scopri|leggi|guarda|vedi|apri|acquista|compra|prenota|dettagli\w?|info|go|see|view|read|buy|book|watch|ver|voir|zum|zur)\b(?!.{0,12}\b(?:tutt[iaeo]|all|todos?|todas?|tous|toutes|alle)\b)")   # «Vai al film», sotto ogni locandina
 
 
-def altre_sezioni(vista: "guida.Vista", obiettivo: str, massimo: int = SEZIONI) -> list[tuple[str, str]]:
-    """Le altre pagine dello stesso sito che parlano di quello che vuole sapere: «Tutti i film», «Film in lingua originale». [(nome, indirizzo)], prima quelle con tutto."""
-    parole = {x for p in guida.parole_utili(obiettivo) or () if len(x := guida.piano(p)[:5]) > 3}
+def _radici_di(obiettivo: str) -> list[str]:
+    return list(dict.fromkeys(x for p in guida.parole_utili(obiettivo) or () if len(x := guida.piano(p)[:5]) > 3))
+
+
+def _ne_parla(nome: str, parole: list[str]) -> bool:
+    """«Tutti i film» si', «Privacy», «Vai al film» e un titolo lungo una riga no."""
+    return 0 < len(nome.split()) <= 6 and not _NON_E_UNA_SEZIONE.search(nome) and not _DI_UNA_SOLA.match(nome) and any(re.search(rf"\b{re.escape(p)}", nome) for p in parole)
+
+
+def _senza_cornice(righe: list[str], lette: list[list[str]]) -> list[str]:
+    """La pagina senza la testata e il fondo che ha uguali a un'altra gia' letta. Le altre righe restano anche se si sono gia' viste: un film puo' stare in «Tutti i film» e in «Film in inglese»."""
+    teste, fondi = [], []
+    for altra in lette:
+        teste.append(next((i for i, (a, b) in enumerate(zip(righe, altra)) if a != b), min(len(righe), len(altra))))
+        fondi.append(next((i for i, (a, b) in enumerate(zip(reversed(righe), reversed(altra))) if a != b), min(len(righe), len(altra))))
+    su, giu = (min((x for x in quante if x), default=0) for quante in (teste, fondi))   # quello che hanno uguale tutte: due sezioni che finiscono con lo stesso film lo perdevano, insieme al fondo (30/12/2026)
+    return righe[su:len(righe) - giu] if su + giu < len(righe) else []
+
+
+def altre_sezioni(vista: "guida.Vista", obiettivo: str, massimo: int = SEZIONI, portano=()) -> list[tuple[str, str]]:
+    """Le altre pagine dello stesso sito che parlano di quello che vuole sapere: «Tutti i film», «Film in lingua originale». [(nome, indirizzo)], prima quelle con tutto. portano: [(nome, indirizzo)], quelli che ha detto il PC."""
+    parole = _radici_di(obiettivo)
     dove = lambda u: (urlsplit(u).hostname or "").removeprefix("www.")  # noqa: E731
-    qui, trovate = vista.url.split("#")[0].rstrip("/"), {}
-    for _n, v in (*vista.voci, *vista.lontane):
-        va, nome = str(v.get("va") or "").split("#")[0].rstrip("/"), " ".join(str(v.get("l") or v.get("n") or "").split())
+    qui, trovate, quante = vista.url.split("#")[0].rstrip("/"), {}, {}
+    tutte = [(" ".join(str(n).split()), str(u or "").split("#")[0].rstrip("/")) for n, u in (*((v.get("l") or v.get("n") or "", v.get("va")) for _n, v in (*vista.voci, *vista.lontane)), *portano)]
+    for nome, va in tutte:
+        if va:
+            quante.setdefault(guida.piano(nome), set()).add(va)
+    for nome, va in tutte:
         chiaro = guida.piano(nome)
-        if (not va or va == qui or va in trovate or dove(va) != dove(vista.url) or not 0 < len(chiaro.split()) <= 6 or _NON_E_UNA_SEZIONE.search(chiaro)
-                or not any(re.search(rf"\b{re.escape(p)}", chiaro) for p in parole)):
+        if not va or va == qui or va in trovate or dove(va) != dove(vista.url) or len(quante[chiaro]) > 1 or not _ne_parla(chiaro, parole):   # lo stesso nome su tante pagine: sono le schede di un elenco
             continue
         trovate[va] = nome[:60]
     return sorted(((nome, va) for va, nome in trovate.items()), key=lambda x: not re.match(r"(?:tutt[iea]|all|todos?|todas?|tous|toutes|alle)\b", guida.piano(x[0])))[:massimo]
@@ -479,32 +504,46 @@ async def leggi_tutto(stato: dict, pc: dict, g: "guida.Guida", modo: str) -> str
                 righe = nuova
         return testa, righe
 
+    async def sezioni_di(v: "guida.Vista") -> list[tuple[str, str]]:
+        """Le sezioni che si vedono da qui. Il PC dice dove porta un link solo a chi cerca nella pagina, e glielo si chiede quando un nome che c'entra c'e'."""
+        nomi = [guida.piano(x.get("l") or x.get("n")) for _n, x in (*v.voci, *v.lontane) if x.get("t") not in ("pulsante", "campo di testo") and not x.get("va")]
+        portano = []
+        for p in [p for p in _radici_di(g.obiettivo) if any(_ne_parla(n, [p]) for n in nomi)][:2]:
+            portano += [(_COM_E_ADESSO.sub("", n), u) for n, u in _COL_SUO_INDIRIZZO.findall(await fai("pc_browser_elementi", cerca=p)) if " (di: " not in n]
+        return altre_sezioni(v, g.obiettivo, portano=portano)
+
+    from . import in_che_citta, non_trovato   # solo qui: si appoggiano a tante altre
+    inizio = time.monotonic()
     ar._passo(stato, g.dice("leggo"))
     vista = await guarda(g.vista)
-    da_dove, coda, viste_gia, sezioni = vista.url, altre_sezioni(vista, g.obiettivo) if vista.url.startswith("http") and not g.dritto else [], {vista.url.split("#")[0].rstrip("/")}, []
+    da_dove, viste_gia, sezioni = vista.url, {vista.url.split("#")[0].rstrip("/")}, []
+    coda = await sezioni_di(vista) if vista.url.startswith("http") and not g.dritto and not in_che_citta.si_sa(stato) else []   # «all'UCI di Milano»: quello che danno sta nella pagina del cinema, non in «Tutti i film»
     if g.dritto and (await cerca_bene.quando_arriva(lambda: fai("pc_browser_leggi")))[1]:
         vista = await guarda(vista)
     testa, righe = await fino_in_fondo(vista)
     if not righe:
         return ""
     solo_un_menu = bool(coda and g.fatti and g.fatti[-1].mio and g.fatti[-1].url.split("#")[0] == vista.url.split("#")[0])   # «Film» ha aperto solo l'elenco delle sezioni: quello che cerca sta li' dentro, e la pagina iniziale va in fondo
-    note, lunghe = set(righe), 0 if solo_un_menu else sum(map(len, righe))
-    while coda and len(sezioni) < SEZIONI and time.monotonic() < entro and lunghe < TUTTO:
+    lette, lunghe = [righe], 0 if solo_un_menu else sum(map(len, righe))
+    while coda and len(sezioni) < SEZIONI and time.monotonic() < min(entro, inizio + TEMPO_SEZIONI) and lunghe < TUTTO:
         nome, va = coda.pop(0)
         viste_gia.add(va)
         ar._passo(stato, g.dice("guardo anche", nome))
         if not await fai("pc_browser_apri", url=va):
             continue
+        non_trovato.premuto(stato, nome)   # l'ha gia' letta: senza, l'AI si sentiva dire «nel sito c'e' «Tutti i film», e non l'hai aperta»
         questa = await guarda(vista)
-        nuove = [x for x in (await fino_in_fondo(questa))[1] if x not in note]
-        note.update(nuove)
+        intera = (await fino_in_fondo(questa))[1]
+        nuove = _senza_cornice(intera, lette)
+        lette.append(intera)
         lunghe += sum(map(len, nuove))
         sezioni.append((nome, va, nuove))
-        coda += [(n, u) for n, u in altre_sezioni(questa, g.obiettivo) if u not in viste_gia and u not in {x for _n, x in coda}]   # da li' se ne vedono altre
+        coda += [(n, u) for n, u in await sezioni_di(questa) if u not in viste_gia and u not in {x for _n, x in coda}]   # da li' se ne vedono altre
     if sezioni:
         await fai("pc_browser_apri", url=da_dove)
     altre = [x for nome, va, nuove in sezioni if nuove for x in ("", f"NELLA PAGINA «{nome}» ({va}):", *nuove)]
-    pezzi = [testa, *altre, "", "NELLA PAGINA INIZIALE:", *"\n".join(righe)[:2500].split("\n")] if solo_un_menu and altre else [testa, *righe, *altre]
+    dette = {x for _n, _u, nuove in sezioni for x in nuove}
+    pezzi = [testa, *altre, "", "NELLA PAGINA INIZIALE:", *"\n".join(x for x in righe if x not in dette)[:2500].split("\n")] if solo_un_menu and altre else [testa, *righe, *altre]
     testo = "\n".join(pezzi)
     return testo if len(testo) <= TUTTO + 6000 else testo[:TUTTO + 6000].rsplit("\n", 1)[0] + "\n… (ce n'e' ancora: pc_browser_leggi con «cerca»)"
 
@@ -513,6 +552,13 @@ _FINISCI = ("(Controllo automatico di Jack, non dell'utente) {} L'utente vuole: 
             "che ci sono, senza saltarne e senza inventarne. Se manca un pezzo vallo a prendere tu adesso, nella stessa mano: un'altra sezione, un'altra pagina, la ricerca del sito, un filtro (pc_browser_clicca, "
             "pc_browser_scrivi, pc_browser_apri, pc_browser_leggi). Non dirgli di cliccare, di cercare o di guardare lui: quello che puoi fare lo fai tu. Chiedigli solo quello che sa o puo' fare solo lui (una password, un "
             "codice, un pagamento, la sua citta', una scelta sua), in una riga sola, dopo avergli dato quello che hai trovato. Non raccontargli i clic che hai fatto.")
+
+
+# I film di una catena, e la citta' non l'ha detta: da qui gli orari non si possono sapere, e la domanda la fa l'app (in_che_citta.chiedila). Su cinelandia.it un'AI piccola li ha cercati lo stesso: 36 domande, cinque minuti (30/12/2026).
+_SOLO_I_FILM = ("(Controllo automatico di Jack, non dell'utente) {} L'utente vuole: «{}». Gli orari dipendono dal cinema, e in quale citta' vuole andare non l'ha detto: non cercarli, non cliccare altro, e non chiederglielo tu, la domanda la mette l'app in fondo "
+                "alla tua risposta. Rispondi adesso con tutti i film scritti qui sopra, uno per riga, coi titoli come li scrive il sito, ognuno una volta sola. Se il sito separa quelli gia' al cinema da quelli in prevendita o in arrivo tienili separati: in prevendita non "
+                "vuol dire stasera. Se dice quali danno in inglese o in lingua originale, aggiungilo in una riga in fondo. Niente orari, prezzi o date che qui sopra non ci sono, e non raccontargli i clic che hai fatto. Solo se qui sopra di film non ce n'e' nessuno, "
+                "apri tu la pagina dei film di quel sito.")
 
 
 async def _da_li(stato: dict, pc: dict, g: "guida.Guida", fine: "guida.Fine", modo: str) -> Esito:
@@ -535,13 +581,15 @@ async def _da_li(stato: dict, pc: dict, g: "guida.Guida", fine: "guida.Fine", mo
     manca = (f"Adesso nella pagina toccherebbe a lui («{guida.senza_numeri(g.manca_lui)}»), ma scrive dal telefono: diglielo in una riga, lo fara' lui al computer. " if g.manca_lui else
              cerca_bene.gia_filtrati(cerca_bene.cosa_cerca(stato)) if g.dritto else "La strada per andare avanti da qui non era chiara: trovala tu e arriva fino in fondo. " if not fine.bene and not fine.muro else "")
     resto = f"Quella parte e' fatta: adesso resta «{g.r.poi}». " if fine.bene and g.r.poi else ""
-    return Esito(letta=letta, che_fare=_FINISCI.format(dove, guida.senza_numeri(g.vuole()), manca + resto), mano=g.mani.numero, muro=fine.muro,
+    from . import in_che_citta   # solo qui: si appoggia a tante altre
+    che_fare = _SOLO_I_FILM.format(dove, guida.senza_numeri(g.vuole())) if letta and not (g.r.poi or g.manca_lui or g.dritto) and in_che_citta.solo_i_film(stato, letta) else _FINISCI.format(dove, guida.senza_numeri(g.vuole()), manca + resto)
+    return Esito(letta=letta, che_fare=che_fare, mano=g.mani.numero, muro=fine.muro,
                  era={**{k: stato[k] for k in _SI_PASSA if k in stato}, "guida": g})
 
 
 _CERCA_TU = "cerca la stessa cosa altrove adesso (ricerca_web, o un altro sito nel browser di Jack)"
 # Quello che la guida ha gia' saputo del PC: senza, l'AI direbbe un'altra volta «comincia una richiesta nuova», e chiederebbe un'altra volta il permesso.
-_SI_PASSA = ("schermo_ok", "pc_al_via", "finestre_inizio", "aperte_prima", "programma_nominato", "schermo_usato", "schermo_visto", "schermo_fermato", "pc_adesso", "pc_id", "browser_dove", "browser_scritto", "scaricati", "elenchi_pc", "elenco_davanti", "passi")
+_SI_PASSA = ("schermo_ok", "pc_al_via", "finestre_inizio", "aperte_prima", "programma_nominato", "schermo_usato", "schermo_visto", "schermo_fermato", "pc_adesso", "pc_id", "browser_dove", "browser_scritto", "scaricati", "elenchi_pc", "elenco_davanti", "passi", "premuti")
 
 
 def _segna_i_passi(stato: dict, g: "guida.Guida") -> None:
@@ -550,8 +598,11 @@ def _segna_i_passi(stato: dict, g: "guida.Guida") -> None:
     quaderno = stato["quaderno"]
     if g.vista.casa:
         quaderno.registra("pc_browser_apri", {"url": g.vista.url}, f"Aperto {g.vista.casa}.")
+    from . import non_trovato   # solo qui: si appoggia a tante altre
     for p in g.fatti:
         if p.mio and p.cosa != "indietro":
+            if p.fai == "clicca":
+                non_trovato.premuto(stato, p.nome)
             quaderno.registra("pc_browser_scrivi" if p.fai in ("scrivi", "scegli") else "pc_browser_clicca", {"nome": p.nome, **({"testo": p.valore} if p.fai in ("scrivi", "scegli") else {})}, "Fatto.")
 
 

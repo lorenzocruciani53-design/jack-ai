@@ -237,6 +237,12 @@ NIENTE = "Mano 1: «Cinema Pescara» (https://www.mymovies.it/cinema/pescara/)\n
 testo, gesti, _ = prova("che film danno stasera a Pescara", ("apri", CASA), ("leggi", NIENTE), ("apri", CASA), ("leggi", "Mano 1: «Provincia» (x)\n" + PAGINA))
 ver(gesti[2] == ("apri", "https://www.mymovies.it/cinema/pescara/provincia/") and "SALUTE! (Commedia, 97 minuti): CINEMA EUROPA" in testo and "questi sono i cinema della provincia" in testo, "in citta' non danno niente: si guarda in provincia, e lo si dice", (gesti, testo[:300]))
 
+# ---- ne' in citta' ne' in provincia: lo stesso si guarda subito su un altro sito (Pescara, dieci minuti dopo mezzanotte, 31/12/2026)
+testo, gesti, s = prova("che film danno stasera a Pescara", ("apri", CASA), ("leggi", NIENTE), ("apri", CASA), ("leggi", NIENTE))
+ver(len(gesti) == 4 and s.get("cerca_altrove", ("", {}))[0] == "pc_browser_apri" and s["cerca_altrove"][1]["url"] == "https://www.comingsoon.it/cinema/pescara/", "nessun film da nessuna parte: il prossimo passo e' l'altro sito", (gesti, s.get("cerca_altrove")))
+testo, gesti, s = prova("che film danno stasera a Pescara", ("apri", CASA), ("leggi", NIENTE), ("apri", CASA), ("leggi", "Mano 1: «Provincia» (x)\n" + PAGINA))
+ver("cerca_altrove" not in s, "se in provincia ci sono, basta cosi'", s.get("cerca_altrove"))
+
 # ---- «su ucicinemas.it», e in citta' un UCI non c'e': sta in provincia (28/12/2026)
 UCI = PAGINA.replace("CINEMA EUROPA", "UCI CINEMAS MERIDIANA")
 testo, gesti, _ = prova("che film danno stasera all'uci cinemas a Pescara", ("apri", CASA), ("leggi", "Mano 1: «Cinema Pescara» (x)\n" + PAGINA), ("apri", CASA), ("leggi", "Mano 1: «Provincia» (x)\n" + UCI), url="https://www.mymovies.it/cinema/pescara/", stato={"chiesto": "che film danno stasera all'uci cinemas a Pescara", "user_message": "che film danno stasera all'uci cinemas a Pescara", "sul_pc": True, "dritto_pronto": "https://www.mymovies.it/cinema/pescara/"})

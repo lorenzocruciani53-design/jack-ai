@@ -396,6 +396,14 @@ for frase in ("cerca nel file contratto.docx quando scade", "cerca nel file cont
 for frase in ("a cosa serve il file robots.txt?", "cos'è il file hosts?", "come si apre un file .pdf?", "effetti nel foglio illustrativo della tachipirina", "https://www.comune.lecce.it/bandi/bando%20concorso.pdf", "bando sul sito www.comune.lecce.it/bando.pdf", "documento unico di programmazione del Comune di Lecce",
               "che differenza c'è tra un file pdf e un word?", "dove butto il foglio rosa vecchio?", "programma per aprire file dwg gratis"):
     ver(not S.delle_sue_cose(frase), f"questa si può cercare: {frase}")
+# Le sue cartelle: «Nei Documenti c'è la cartella Mostra…» finiva in una ricerca, coi nomi dentro (30/12/2026)
+for frase in ("Nei Documenti c'è la cartella Mostra, e dentro Cartellini: correggi il cartellino del quadro 50 x 70, l'anno è 1962", "in Documenti c'è la cartella Mostra, rinominala Mostra 2027", "C'è una cartella Mostra nei Documenti: correggi il prezzo del catalogo",
+              "nei documenti c'è una cartella mostra, dentro ci sono i cartellini: quanti sono?", "Nei Download c'è il file Preventivo, quanto costa il tetto?", "fra i Documenti ho la cartella Fatture: qual è la più alta?", "dentro Documenti c'è la sottocartella Lecce, che orari ci sono?",
+              "in my Documents there is a folder called Exhibition, how many labels are there?", "Sul Desktop c'è la cartella Verdolini: quanti file ci sono?", "Nelle Immagini c'è la cartella Lecce, quante foto sono?"):
+    ver(S.delle_sue_cose(frase) and DC.cosa_cercare(frase) is None, f"una cartella sua non va a nessun motore: {frase[:80]}", DC.cosa_cercare(frase))
+for frase in ("quali documenti servono per la carta d'identità?", "nei documenti per il rinnovo della patente serve la foto?", "che mostra c'è a Milano questo weekend?", "quando scade la cartella esattoriale?", "nei documenti per il mutuo ci va la busta paga?", "dove trovo i documenti della mostra di Caravaggio a Milano?",
+              "nei documenti dell'INPS c'è la cartella esattoriale?", "in quali documenti sta scritta la cartella clinica?"):
+    ver(not S.delle_sue_cose(frase), f"questa non parla di una cartella sua: {frase}")
 ver(DC.cosa_cercare("trova l'indirizzo e il telefono della Questura di Lecce e mettili nel file contatti.txt").testo == "indirizzo e il telefono della Questura di Lecce", "si cerca la Questura, e il file resta qui")
 ver(smista.al_motore("le tre spiagge più belle del Salento e salvami un file di testo sul desktop", "cerca le tre spiagge più belle del Salento e salvami un file di testo sul desktop") == "le tre spiagge più belle del Salento", "da tutte le strade")
 ver(DC.domanda_da_cercare("quanto costa spedire un pacco in Francia?") and not DC.domanda_da_cercare("dov'è il mio pacco?"), "spedire un pacco è una domanda da cercare, dov'è il suo no")

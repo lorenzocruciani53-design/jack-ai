@@ -408,6 +408,13 @@ APRE = [("pc_browser_apri", {"url": "https://www.verdolinicinemas.test/", "mano"
 ENTRA = [("pc_browser_clicca", {"numero": 1, "nome": "Verdolini Cinemas Aurora | Lecce", "mano": 1})]
 STORTA = "Ecco i film di stasera all'Aurora di Lecce:\n\n**Il faro spento**\n- 21:20 → 9,90 €\n\n**Robot in vacanza**\n- 18:40 → 7,90 €"
 r, volte = jack(Cinema(), "guidami a vedere che film danno stasera all'Aurora di Lecce su verdolinicinemas.test", APRE, ENTRA, STORTA)
+ver(not volte and all(x in r["reply"] for x in ELENCO) and "21:20 → 9,90" not in r["reply"] and "Aurora" in r["reply"].split("\n")[0] and r["reply"].count("Aurora") == 1, "un cinema solo, aperto dall'app: la risposta la scrive lei, e all'AI non si chiede niente", (len(volte), r["reply"]))
+for chiede in ("guidami su verdolinicinemas.test: quale film mi consigli stasera all'Aurora di Lecce?", "guidami su verdolinicinemas.test: che film per bambini danno stasera all'Aurora di Lecce?"):
+    r, volte = jack(Cinema(), chiede, APRE, ENTRA, "Ti consiglio **Il faro spento**, alle 18:30.")
+    ver(volte, f"un consiglio, o una condizione che non si capisce, resta all'AI: «{chiede[36:70]}»", r["reply"])
+DA_SOLA, F.gia_pronta = F.gia_pronta, lambda _stato: ""   # e quando lo scrive l'AI, e sbaglia
+r, volte = jack(Cinema(), "guidami a vedere che film danno stasera all'Aurora di Lecce su verdolinicinemas.test", APRE, ENTRA, STORTA)
+F.gia_pronta = DA_SOLA
 ver(all(x in r["reply"] for x in ELENCO) and "21:20 → 9,90" not in r["reply"], "Jack Code: la risposta esce giusta e completa", r["reply"])
 ver(any(F._BLOCCO in t for t in visti(volte)), "e l'AI aveva davanti il programma gia' messo insieme", visti(volte)[-1][:600])
 ver(sum(1 for v in volte if any("(Controllo automatico" in str(m.get("content")) for m in v)) == 0, "senza rimandare indietro l'AI", [str(m.get("content"))[:300] for m in volte[-1] if "(Controllo automatico" in str(m.get("content"))])
@@ -450,7 +457,13 @@ class TreCinema(Cinema):
 
 
 DI_TUTTI = "\n".join(["Ecco i film di stasera nei tre cinema:", "", "**Aurora**", "- Il faro spento: 18:30, 21:20", "- Salsedine!: 19:20, 22:00", "", "**Odeon**", "- Il faro spento: 21:20", "- Salsedine!: 19:20, 22:00", "", "**Porto**", "- Mare calmo - Parte Tre: 20:15", "- Salsedine!: 19:20, 22:00"])
-r, volte = jack(TreCinema(), "guidami a vedere quali film danno stasera in tutti i cinema Verdolini di Lecce, su verdolinicinemas.test", APRE, [("pc_ognuno", {"dove": "browser", "mano": 1, "fai": "leggi"})], DI_TUTTI)
+IN_TUTTI = "guidami a vedere quali film danno stasera in tutti i cinema Verdolini di Lecce, su verdolinicinemas.test"
+r, volte = jack(TreCinema(), IN_TUTTI, APRE, [("pc_ognuno", {"dove": "browser", "mano": 1, "fai": "leggi"})], DI_TUTTI)
+ver(not volte and [x for x in r["reply"].split("\n") if x.startswith(("**", "- "))] == ["**Verdolini Cinemas Aurora, Lecce**", "- **Il faro spento** – 18:30, 21:30 (7,90 €)", "- **Salsedine!** – 19:20, 22:00 (7,90 €)", "**Verdolini Cinemas Odeon, Lecce**", "- **Il faro spento** – 21:20 (7,90 €)",
+                                                                                         "- **Salsedine!** – 19:20, 22:00 (7,90 €)", "**Verdolini Cinemas Porto, Lecce**", "- **Mare calmo - Parte Tre** – 20:15 (8,50 €)", "- **Salsedine!** – 19:20, 22:00 (7,90 €)"], "tre cinema letti tutti dall'app: l'elenco lo scrive lei, senza un'altra domanda all'AI", (len(volte), r["reply"]))
+DA_SOLA, F.gia_pronta = F.gia_pronta, lambda _stato: ""   # e quando lo scrive l'AI, e sbaglia
+r, volte = jack(TreCinema(), IN_TUTTI, APRE, [("pc_ognuno", {"dove": "browser", "mano": 1, "fai": "leggi"})], DI_TUTTI)
+F.gia_pronta = DA_SOLA
 letti = next((t for t in visti(volte) if "LETTE 3 PAGINE" in t), "")
 ver(letti.count("**Il faro spento** – ") == 2 and letti.count("**Salsedine!** – 19:20, 22:00 (7,90 €)") == 3 and "**Mare calmo - Parte Tre** – 20:15 (8,50 €)" in letti, "tre cinema: di ognuno i suoi film coi suoi orari, anche quelli uguali in tutti", letti[:3000])
 ver("21:20" not in r["reply"].partition("Odeon")[0] and "- **Il faro spento** – 18:30, 21:30 (7,90 €)" in r["reply"] and "- **Il faro spento** – 21:20 (7,90 €)" in r["reply"] and r["reply"].count("Salsedine!") == 3, "e l'orario di un altro cinema torna al suo posto", r["reply"])

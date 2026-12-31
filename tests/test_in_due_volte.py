@@ -64,6 +64,12 @@ for detti, risposta, come in (
         (("a che ora chiude Decathlon?", "Quale negozio? Dimmi la città."), "quello di Surbo", "a che ora chiude Decathlon a Surbo?"),
         (("quanto costa riparare lo schermo del telefono?", "Che modello hai?"), "iPhone 13", "quanto costa riparare lo schermo del telefono iPhone 13?"),
         (("quanto costa la PlayStation 5?", "La vuoi nuova o usata?"), "usata, massimo 300 euro", "quanto costa la PlayStation 5 usata massimo 300 euro?"),
+        (("quando riaprono le scuole?", "In quale regione abiti?"), "Puglia", "quando riaprono le scuole in Puglia?"),
+        (("quando riaprono le scuole?", "Dove abiti?"), "Marche", "quando riaprono le scuole nelle Marche?"),
+        (FILM, "in centro a Lecce", "che film danno stasera in centro a Lecce?"),
+        (("trovami un ristorante di pesce", "Dove?"), "vicino a Otranto", "trovami un ristorante di pesce vicino a Otranto"),
+        (("trovami un parcheggio", "Dove?"), "zona stadio a Lecce", "trovami un parcheggio zona stadio a Lecce"),
+        (("quanto costano 4 gomme invernali?", "Che misura ti serve?"), "205/55 R16", "quanto costano 4 gomme invernali 205/55 R16?"),
         (("what's the weather tomorrow?", "Which city are you in?"), "Rome", "what's the weather tomorrow in Rome?")):
     try:
         ver((x := insieme(risposta, *detti)) == come, f"«{detti[-2][:44]}», «{risposta}»", x)

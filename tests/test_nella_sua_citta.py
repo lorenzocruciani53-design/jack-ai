@@ -4,9 +4,11 @@ Con un'AI vera, su ucicinemas.it: aperto l'elenco dei cinema, all'utente ha dett
 import richiesta_intera as R
 from richiesta_intera import FATTI, Sito, esci, jack, oggi_e, ver, visti
 
-from app import lo_fa_jack, nella_sua_citta as N, tappe
+import datetime
 
-oggi_e(2026, 12, 30)   # un mercoledi'
+from app import cerca_bene, in_che_citta, lo_fa_jack, nella_sua_citta as N, programma_film, tappe
+
+oggi_e(2026, 12, 30, 17)   # un mercoledi', alle cinque del pomeriggio
 TRAMA = "Un guardiano del faro scopre che la luce attira qualcosa che non dovrebbe esistere, e per sette notti di fila deve tenerla spenta."
 
 
@@ -148,7 +150,9 @@ for chiede in ("guidami a vedere che film danno stasera a Milano su verdolinicin
     r, volte = jack(Catena(), chiede, apri(), ai)
     ver(len([x for x in sedi() if x.endswith("-milano")]) == 4, f"{chiede[:60]}: aperte tutte e quattro quelle di Milano", FATTI)
     ver(not [x for x in aperte() if x.startswith("/cinema/") and not x.endswith("-milano")], f"{chiede[:60]}: e nessun'altra", FATTI)
-    ver(all(f"Verdolini Cinemas {s}" in r["reply"] for s in A_MILANO) and "22:30" in r["reply"] and "scegli il cinema" not in r["reply"], f"{chiede[:60]}: la risposta le dice tutte", r["reply"])
+    ver(all(f"Verdolini Cinemas {s}" in r["reply"] for s in A_MILANO) and ("20:10" if "inglese" in chiede else "22:30") in r["reply"] and "scegli il cinema" not in r["reply"], f"{chiede[:60]}: la risposta le dice tutte", r["reply"])
+    ver("inglese" not in chiede or "21:30" not in r["reply"] and "Niente di quello che cerchi" in r["reply"], f"{chiede[:60]}: e in inglese solo quelli", r["reply"])
+    ver(not any("LETTE 4 PAGINE" in str(m.get("content")) for v in volte for m in v), f"{chiede[:60]}: l'elenco lo scrive l'app, senza richiederlo all'AI", len(volte))
     print("  ", len(volte), "chiamate all'AI")
 
 r, volte = jack(Catena(), "which movies are on tonight in Milan at verdolinicinemas.test? tell me the times", apri(), ai)
@@ -159,6 +163,21 @@ PRIMA = [{"role": "user", "content": "guidami a vedere che film danno stasera su
 for dice in ("Milano", "a milano", "Milano grazie"):
     r, volte = jack(Catena(), dice, apri(), ai, prima=PRIMA)
     ver(len([x for x in dict.fromkeys(aperte()) if x.endswith("-milano")]) == 4 and "Zara" in r["reply"], f"«{dice}», dopo la domanda: le quattro di Milano", (FATTI, r["reply"][:300]))
+
+# ---- 2b. fra i film che gli aveva detto c'e' un titolo che sembra un ordine: conta quello che ha chiesto lui (30/12/2026, con un'AI vera: dopo «Milano» i cinema non li apriva nessuno)
+ORDINI = ["Cambiare l'acqua ai fiori", "Prenotami un sogno", "Acquista tre desideri", "Disdire la felicità", "Mandaglielo a dire"]
+for coda in (in_che_citta.GLI_ORARI, "Gli orari cambiano da un cinema all'altro: in quale città vuoi andare?", "Per gli orari puoi prenotare online. In quale città vuoi vederli?", "Dimmi la tua città."):
+    for titoli in (ORDINI, ORDINI[:1]):
+        prima = [PRIMA[0], {"role": "assistant", "content": "Ecco i film in programmazione stasera:\n\n" + "\n".join(f"- **{t}** – XL, 2D" for t in ["Il faro spento", *titoli, "Mare calmo"]) + f"\n\n{coda}"}]
+        r, volte = jack(Catena(), "Milano", apri(), ai, prima=prima)
+        ver(len([x for x in dict.fromkeys(aperte()) if x.endswith("-milano")]) == 4 and "Zara" in r["reply"], f"«Milano», dopo {len(titoli)} titoli che sembrano ordini e «{coda[:30]}»: le quattro di Milano", (FATTI, r["reply"][:300]))
+CHI = lambda dice, jack_diceva: {"user_message": dice, "chiesto": dice, "detti_prima": [("user", "che spettacoli ci sono a teatro a Verdolini?"), ("assistant", jack_diceva)], "messages": []}  # noqa: E731
+ELENCO = "Ci sono questi:\n\n- Cambiare l'acqua ai fiori\n- La locandiera\n- Il berretto a sonagli\n\n"
+ver(lo_fa_jack._cerca_e_basta(CHI("sì", ELENCO + "Vuoi che guardi gli orari?")), "«sì», e quello che Jack offriva era di guardare gli orari")
+ver(not lo_fa_jack._cerca_e_basta(CHI("sì", ELENCO + "Vuoi che ti prenoti due posti per La locandiera?")), "«sì» a «vuoi che te li prenoti?»: e' una prenotazione")
+ver(not lo_fa_jack._cerca_e_basta(CHI("la prima", "Posso fare così:\n\n- Prenotare due posti per La locandiera\n- Guardare gli altri teatri\n\nQuale preferisci?")), "«la prima», e la prima era una prenotazione")
+ver(not lo_fa_jack._cerca_e_basta(CHI("La locandiera", ELENCO + "Dimmi quale spettacolo e te lo prenoto.")), "«La locandiera», detto a «dimmi quale e te lo prenoto»")
+ver(not lo_fa_jack._cerca_e_basta(CHI("prenotala", ELENCO + "Quale ti interessa?")), "«prenotala», detto da lui")
 
 # ---- 3. ne ha detta una: solo quella
 for chiede in ("che film danno stasera al Verdolini Bicocchina di Milano?", "guidami su verdolinicinemas.test a vedere gli orari di stasera alla Bicocchina a Milano"):
@@ -257,6 +276,28 @@ r, volte = jack(PerCitta(), "che film danno stasera a Lecce?", apri("/", "www.fi
 ver(sedi() == ["/cinema/lecce"] and aperte().count("/cinema/lecce") == 1, "l'elenco delle citta': si entra in quella, una volta", FATTI)
 
 
+# ---- 7b. e in quella citta' la catena ne ha uno solo: il programma l'app l'ha capito, e la risposta la scrive lei (cinelandia.it, «Como», 31/12/2026: con un'AI piccola, «Hai già visto tutti i film e gli orari»)
+class UnoPerCitta(PerCitta):
+    NOME = "Cinema Filmverdolini {} | Cinema, fast food"
+
+    def pagine(self):
+        di = {self.dove_sta(s): (self.NOME.format(s.split(" (")[0]), [*self.MENU, ("Prenota biglietto", "/b", "")], programma("Filmverdolini", s.split(" (")[0], (FARO, ("2D", "7,90", "17:00", "21:00")), ("Salsedine!", ("2D", "7,90", "19:20")))) for s in self.SEDI}
+        return {**super().pagine(), **di}
+
+
+class UnPortale(UnoPerCitta):
+    NOME = "Programmazione dei cinema a {} - Film Verdolini"   # parla di tutti: li' dentro ce ne possono essere tanti
+
+
+PIGRO = "Hai già visto tutti i film e gli orari nella risposta precedente."
+for chiede, prima in (("che film danno stasera a Lecce?", []), ("Lecce", [{**PRIMA[0], "content": "guidami a vedere che film danno stasera su filmverdolini.test"}, PRIMA[1]])):
+    r, volte = jack(UnoPerCitta(), chiede, apri("/", "www.filmverdolini.test"), PIGRO, PIGRO, prima=prima)
+    ver(sedi() == ["/cinema/lecce"] and r["reply"].split("\n")[0] == "Ecco che cosa c'è in programma stasera (Cinema Filmverdolini Lecce, 30 dicembre):" and "- **Il faro spento** – 21:00 (7,90 €)" in r["reply"] and "- **Salsedine!** – 19:20 (7,90 €)" in r["reply"] and "17:00" not in r["reply"],
+        f"«{chiede}», e nella sua citta' ce n'e' uno solo: la risposta e' gia' pronta", (sedi(), r["reply"]))
+r, volte = jack(UnPortale(), "che film danno stasera a Lecce?", apri("/", "www.filmverdolini.test"), *["Stasera a Lecce danno **Il faro spento** alle 21:00 e **Salsedine!** alle 19:20."] * 3)
+ver("Ecco che cosa c'è in programma" not in r["reply"] and "21:00" in r["reply"], "la pagina di tutti i cinema di una citta' resta all'AI", r["reply"])
+
+
 # ---- 8. il sito di un cinema solo: gli orari sono gia' li'
 class Uno(Catena):
     CASA, TIT = "https://www.cinemaverdolini.test", "Cinema Verdolini"
@@ -293,6 +334,49 @@ STORTA = "Stasera a Milano:\n\n**Aurora**\n- Il faro spento: 21:20\n- Salsedine!
 r, volte = jack(Catena(), "guidami a vedere che film danno stasera a Milano su verdolinicinemas.test", apri(), STORTA)
 ver("18:30" in r["reply"].partition("Bicocchina")[0] and "21:20" in r["reply"].partition("Bicocchina")[2] and "18:30" not in r["reply"].partition("Bicocchina")[2], "gli orari scambiati fra due cinema tornano al loro posto", r["reply"])
 
+# ---- 9a. le quattro ci sono, ma sotto a una mancano dei film; e quello che restava dei cinema, sotto all'elenco (30/12/2026, con un'AI vera)
+def meta(coda="", salta=("Salsedine!",)):
+    """La stessa risposta, senza un film alla prima sede."""
+    def risponde(messages, tools):
+        intera = ai(messages, tools)
+        if intera == PIGRA:
+            return intera
+        capo, sep, resto = intera.partition("**Verdolini Cinemas Bicocchina**")
+        return "\n".join(r for r in capo.split("\n") if not any(t in r for t in salta)) + sep + resto + coda
+    return risponde
+
+
+DA_SOLA, programma_film.gia_pronta = programma_film.gia_pronta, lambda _stato: ""   # quando l'elenco lo scrive lei (gliel'ha chiesto in un modo che l'app non capisce)
+r, volte = jack(Catena(), "che film danno stasera a Milano su verdolinicinemas.test? con gli orari", apri(), meta())
+aurora = r["reply"].partition("Aurora")[2].partition("Bicocchina")[0]
+ver("Salsedine!" in aurora and "19:20" in aurora and "22:00" in aurora and "Zara" in r["reply"] and r["reply"].count("Salsedine!") == 2, "un film saltato sotto a un cinema: lo rimette l'app, coi suoi orari", r["reply"])
+AVANZI = ("\n\n- **Verdolini Cinemas Bicocchina | Milano** – 2 film, orari simili.\n- **Verdolini Cinemas Zara | Milano** – 1 film, biglietti a 9,90€ per molti spettacoli.\n- Verdolini Cinemas Navigli: parcheggio gratuito dietro il cinema."
+          "\n\nOgni pagina mostra titolo, orari, prezzo e la possibilità di scegliere giorno e orario.\n\nVuoi che ti dica orari precisi per un film in particolare o che confronti due cinema?")
+r, volte = jack(Catena(), "che film danno stasera a Milano su verdolinicinemas.test? con gli orari", apri(), meta(AVANZI))
+ver("orari simili" not in r["reply"] and "per molti spettacoli" not in r["reply"] and "Ogni pagina" not in r["reply"] and "orari precisi" not in r["reply"], "sotto all'elenco non resta il riassunto dei cinema", r["reply"])
+ver("parcheggio gratuito" in r["reply"] and "Salsedine!" in r["reply"].partition("Aurora")[2].partition("Bicocchina")[0], "il parcheggio invece resta", r["reply"])
+r, volte = jack(Catena(), "che film danno stasera a Milano su verdolinicinemas.test? con gli orari", apri(), ai)
+ver(r["reply"].count("- Salsedine!: ") == 2, "quando li ha detti tutti, l'elenco resta quello suo", r["reply"])
+programma_film.gia_pronta = DA_SOLA
+for chiede, si, no in (("a che ora danno Il faro spento stasera a Milano su verdolinicinemas.test?", ("Aurora", "18:30", "20:10", "Bicocchina", "21:20", "Niente di quello che cerchi, invece, da **Verdolini Cinemas Navigli, Milano** e **Verdolini Cinemas Zara, Milano**."), ("Mare calmo", "Salsedine")),
+                       ("che film danno domani a Milano su verdolinicinemas.test?", ("31 dicembre", "Aurora", "Navigli", "Zara"), ("stasera", "30 dicembre", "22:30"))):
+    r, volte = jack(Catena(), chiede, apri(), "I dati ce li hai già.")
+    ver(all(x in r["reply"] for x in si) and not any(x in r["reply"] for x in no) and not volte, f"«{chiede[:50]}…»: lo scrive l'app, tutto", (len(volte), r["reply"]))
+for chiede in ("qual è il film più bello stasera a Milano su verdolinicinemas.test?", "che film per bambini danno stasera a Milano su verdolinicinemas.test?", "che film danno stasera a Milano su verdolinicinemas.test e quanto costa il parcheggio?",
+               "che film danno stasera a Milano su verdolinicinemas.test? scrivimi un messaggio da mandare agli amici"):
+    r, volte = jack(Catena(), chiede, apri(), ai)
+    ver(volte, f"«{chiede[:70]}…»: vuole altro, e risponde l'AI", r["reply"][:200])
+programma_film.gia_pronta = lambda _stato: ""
+DUE = [{"titolo": f"Verdolini Cinemas {s} | Milano", "giorno": (30, 12), "piu_cinema": False, "parole": frozenset(("verdolini", "cinemas", s.lower(), "milano")), "film": {FARO: [((21, 30), "2D", "7,90")], "Salsedine!": [((19, 20), "2D", "7,90")]}} for s in ("Aurora", "Navigli")]
+SENZA = f"**Verdolini Cinemas Aurora**\n- {FARO}: 21:30\n\n**Verdolini Cinemas Navigli**\n- {FARO}: 21:30\n- Salsedine!: 19:20"
+for ora, manca in ((17, True), (22, False)):
+    cerca_bene.ADESSO.set(datetime.datetime(2026, 12, 30, ora))
+    ver(programma_film._film_saltati(SENZA, DUE, "che film danno stasera a Milano", datetime.date(2026, 12, 30)) is manca, f"alle {ora} un film delle 19:20 che non ha detto {'manca' if manca else 'e` gia` cominciato, e va bene cosi`'}")
+ver(programma_film._film_saltati(SENZA, DUE, "che film danno domani a Milano", datetime.date(2026, 12, 31)) and not programma_film._film_saltati(SENZA, DUE, "dimmi un film bello da vedere stasera a Milano", datetime.date(2026, 12, 30)), "domani si', a qualunque ora; se voleva un consiglio no")
+cerca_bene.ADESSO.set(None)
+
+programma_film.gia_pronta = DA_SOLA
+
 # ---- 9b. riletto il 30/12/2026: i giorni scritti in altri modi, l'elenco delle sedi con altre parole, e «Lecce Centro» quando le sedi sono due
 import datetime  # noqa: E402
 DOM, CAPO = datetime.date.fromordinal(N.cerca_bene.oggi_da_lui().toordinal() + 1), datetime.date.fromordinal(N.cerca_bene.oggi_da_lui().toordinal() + 2)
@@ -315,6 +399,7 @@ ver("della_citta" in tappe._DELLA_TAPPA, "alla tappa dopo si ricomincia")
 # Li ha letti tutti e quattro, e l'AI ne racconta due; o sbaglia una cifra: «21:45» per «21:30». L'elenco giusto lo scrive l'app, subito (30/12/2026).
 MILANO = "guidami a vedere che film danno stasera a Milano su verdolinicinemas.test"
 DUE = "Stasera a Milano:\n\n**Aurora**\n- Il faro spento: 18:30, 20:10, 21:30\n- Salsedine!: 19:20, 22:00\n\n**Bicocchina**\n- Il faro spento: 21:20\n- Mare calmo: 18:10, 21:40\n\nVuoi vedere anche gli altri cinema?"
+programma_film.gia_pronta = lambda _stato: ""
 r, volte = jack(Catena(), MILANO, apri(), DUE)
 ver(all(x in r["reply"] for x in ("Navigli", "20:40", "Zara", "19:00, 22:30", "Aurora", "18:10, 21:40")) and "altri cinema" not in r["reply"], "ne ha saltati due: ci sono tutti e quattro", r["reply"])
 QUATTRO = DUE.split("\n\nVuoi")[0] + "\n\n**Navigli**\n- Salsedine!: 20:40\n\n**Zara**\n- Notte a Verdolini: 19:00, 22:30"
@@ -325,6 +410,7 @@ ver("21:45" not in r["reply"] and "21:30" in r["reply"] and "20:40" in r["reply"
 r, volte = jack(Catena(), "a che ora danno Il faro spento stasera a Milano su verdolinicinemas.test?", apri(), "Il faro spento:\n\n- **Aurora**: 18:30, 20:10, 21:30")
 ver("Bicocchina" in r["reply"] and "21:20" in r["reply"] and "Mare calmo" not in r["reply"] and "Zara" not in r["reply"], "un film solo: tutti i cinema dove c'e', e nessun altro film", r["reply"])
 
+programma_film.gia_pronta = DA_SOLA
 CHIESTO = "guidami a vedere i film in inglese su verdolinicinemas.test e dimmi quali danno a Milano"
 
 
@@ -370,6 +456,7 @@ r, volte = jack(ARoma(), "che film danno a Roma e stasera a che ora?", apri(), l
 ver(len(sedi()) == 4, "«a Roma e stasera» non e' «Roma Est»", FATTI)
 
 # Le pagine gia' lette si ridanno una volta, senza riaprirle: con un'AI vera, letti i quattro cinema di Roma, li ha richiesti altre cinque volte, e l'app rispondeva «in questa pagina non c'e'…» (30/12/2026)
+programma_film.gia_pronta = lambda _stato: ""
 DI_NUOVO = [("pc_ognuno", {"dove": "browser", "mano": 1, "fai": "leggi", "voci": ["Parco Aurorina Roma", "Porta di Roma Roma", "Verdolini Cinemas Roma Est | Roma"]})]
 for insiste in (1, 2):   # la seconda volta basta dirglielo
     QUANTE = []
@@ -382,6 +469,12 @@ for insiste in (1, 2):   # la seconda volta basta dirglielo
     ver(len(ridate) == insiste and all(x in ridate[0] for x in ("Il faro spento", "Salsedine!", "Notte a Verdolini", "23:20")) and (insiste == 1 or len(ridate[1]) < 400), f"chieste di nuovo {insiste} volte: eccole tutte, una volta sola", (len(ridate), [str(m["content"])[:200] for m in volte[-1] if m["role"] == "tool"][-2:]))
     ver(len(set(QUANTE)) == 1, "  e nel browser non si e' riaperto niente", QUANTE)
 ver("23:20" in r["reply"] and "22:05" in r["reply"], "  e la risposta e' completa", r["reply"])
+INVENTATO = [("pc_gnz", {"nomi": "[]"})]   # uno strumento che non esiste, e poi di nuovo le stesse pagine: con un'AI vera otto errori di fila e due minuti (30/12/2026)
+r, volte = jack(ARoma(), "che film danno stasera a Roma su verdolinicinemas.test?", apri(), lambda m, t: DUE if "QUESTE PAGINE LE HAI GIA' LETTE" in str(m) else DI_NUOVO if "Nessuno strumento si chiama" in str(m) else INVENTATO if "LETTE" in str(m) else PIGRA)
+ver("QUESTE PAGINE LE HAI GIA' LETTE" in str(volte[-1]) and "in questa pagina non c'e'" not in str(volte[-1]) and len(sedi()) == 4, "chiamato uno strumento che non esiste, le pagine gia' lette si ridanno lo stesso", [str(m["content"])[:120] for m in volte[-1] if m["role"] == "tool"][-3:])
+programma_film.gia_pronta = DA_SOLA
+r, volte = jack(ARoma(), "che film danno stasera a Roma su verdolinicinemas.test? solo quelli dopo le 21", apri(), "Non manca nulla: tutti i dati sui film di Roma sono già in memoria.")
+ver("23:20" in r["reply"] and "22:05" in r["reply"] and "dalle 21:00 in poi" in r["reply"] and not volte, "«solo quelli dopo le 21»: li scrive l'app, e l'AI non c'entra piu' niente", (len(volte), r["reply"]))
 from app import per_ognuno  # noqa: E402
 LETTE_2 = ("pc_ognuno", '{"fai": "leggi"}', "LETTE 2 PAGINE, una per una")
 for poi, vale in (((), True), ((("pc_browser_elementi", "{}", "Browser di Jack"),), True), ((("pc_ognuno", "{}", "Errore: in questa pagina non c'e'"),), True), ((("pc_browser_clicca", '{"nome": "Salva"}', "Cliccato"),), False), ((("pc_ognuno", '{"fai": "compila"}', "REGISTRATE 3 RIGHE"),), False)):

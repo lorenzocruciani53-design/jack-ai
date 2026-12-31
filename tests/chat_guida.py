@@ -63,7 +63,7 @@ class Prova:
             if azione == "browser_leggi":
                 return {"ok": True, "testo": self._testa() + self.sito.pagina().get("testo", "")}
             if azione == "browser_elementi":
-                return {"ok": True, "testo": self._testa() + "\n".join(f"{n}. {v['n']} ({v['t']})" for n, v in self.sito.pagina()["voci"].items())}
+                return {"ok": True, "testo": self._testa() + self.sito.elenco(str(a.get("cerca") or ""))}
             return {"ok": True, "testo": "fatto"}
 
         async def consenso(utente, chiave, avvisa, dettagli, sempre_in=""):

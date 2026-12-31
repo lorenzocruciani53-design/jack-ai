@@ -386,6 +386,13 @@ def _tardi(riga: str) -> int:
     return (o + 24 if o < 5 else o) * 60 + m
 
 
+def _linguetta_di_un_giorno(righe: list[str], j: int) -> bool:
+    """«Oggi», «gio 31 dic», «ven 1 gen»: i giorni da scegliere, uno sotto l'altro. Quando il titolo vero non si capisce («Un film di altrove» sembra chi l'ha fatto), «Oggi» non e' il film (31/12/2026). Un film che si chiama «Domani» sotto ha la trama o le sue ore."""
+    giorno = lambda r: bool(re.fullmatch(r"(?i)\W*(?:oggi|domani|dopodomani|today|tomorrow)\W*", r) or _un_nome_di_giorno(r) or _di_che_giorno(r))  # noqa: E731
+    sotto = righe[j + 1] if j + 1 < len(righe) else ""
+    return giorno(righe[j]) and not (len(sotto) > 90 or _SCHEDA.match(sotto)) and any(0 <= k < len(righe) and giorno(righe[k]) for k in (j - 1, j + 1))
+
+
 def programma(righe: list[str], giorno=None) -> dict[str, list[tuple[str, str, str]]]:
     """Ogni titolo con le sue ore, una per una: (l'ora com'e' scritta, com'e' la proiezione, il prezzo). Un titolo che quel giorno non c'e' resta, senza ore. giorno: la data che vuole, se la pagina ha i giorni.
     {} = la pagina non e' fatta cosi': anche quando sotto ai film ci sono i cinema, e un nome solo torna sotto a piu' film; o quando di un film non si capisce il titolo, e le sue ore finirebbero sotto a quello di prima (30/12/2026)."""
@@ -406,6 +413,8 @@ def programma(righe: list[str], giorno=None) -> dict[str, list[tuple[str, str, s
             i += 1
             continue
         if (dove := _il_titolo(righe, da, i, volte, sotto)) is None or dove < 0 and titolo and any(_un_altro_film(righe, j, volte) for j in range(da, i)):
+            return {}
+        if dove >= 0 and _linguetta_di_un_giorno(righe, dove):
             return {}
         titolo, prima = righe[dove] if dove >= 0 else titolo, i
         if titolo != ultimo and any(t == titolo or t.startswith(f"{titolo}, ") for t in fuori) or _UN_CINEMA.search(titolo):

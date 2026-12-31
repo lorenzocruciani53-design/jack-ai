@@ -397,6 +397,15 @@ TROVATE = "- TARI 2026 a Bari, le scadenze: rate entro il 30 settembre, il 30 no
 IN_CHAT.clear()
 r, volte = in_chat([], TARI, [("ricerca_web", {"query": "TARI Bari scadenza"})], ARRESO, DATE_TARI, trovato=TROVATE)
 ver("30 novembre" in r["reply"] and "ti consiglio di andare" not in r["reply"] and len(IN_CHAT) >= 2, "un sito che non risponde: l'app cerca ancora, e la risposta ha le date", (r["reply"], IN_CHAT))
+# «Per sapere come si paga ti conviene controllare il sito del Comune»: era la meta' della domanda, e il sito rispondeva (AI vera, 31/12/2026)
+LASCIATO = ("La prima rata della TARI 2026 scade il **30 settembre 2026**.\n\nPer sapere come si paga (bollettino, PagoPA, sportelli) e se ci sono altre rate, ti conviene comunque controllare direttamente l'avviso che arriva a casa "
+            "o il sito del Comune di Bari, perché le modalità cambiano di anno in anno.")
+IN_CHAT.clear()
+r, volte = in_chat([], TARI, [("ricerca_web", {"query": "TARI Bari scadenza"})], LASCIATO, DATE_TARI, trovato=TROVATE)
+ver("PagoPA" in r["reply"] and "ti conviene" not in r["reply"] and any("come si paga" in q for q in IN_CHAT), "quello che ha chiesto lui non glielo fa guardare: l'app lo cerca", (r["reply"], IN_CHAT))
+for chiesto, risposta, che in ((TARI, LASCIATO, "come si paga"), ("quando scade la TARI a Bari e come si paga?", LASCIATO, "come si paga"), (TARI, f"{DATE_TARI} Per sapere quanto paghi tu, controlla l'avviso che ti arriva a casa.", ""), (TARI, DATE_TARI, ""),
+                               ("quanto costa un idraulico a Lecce?", "Di solito 40-60 € l'ora. Per sapere quanto costa il tuo lavoro, chiama per un preventivo.", ""), ("che cos'è la TARI?", LASCIATO, "")):
+    ver(C._lo_lascia_a_lui(chiesto, risposta) == che, f"{'la lascia a lui' if che else 'non gli lascia niente'}: «{chiesto}» — {risposta[:50]!r}", C._lo_lascia_a_lui(chiesto, risposta))
 for giusta in (DATE_TARI, "Le rate scadono il 30 settembre e il 30 novembre. Il sito del Comune adesso non si apre, ma le stesse date le dà anche verdolini-notizie.test.", "Si paga con PagoPA entro il 30 novembre. Consulta il sito del Comune per il modulo."):
     IN_CHAT.clear()
     r, volte = in_chat([], TARI, [("ricerca_web", {"query": "TARI Bari scadenza"})], giusta, "ALTRA", trovato=TROVATE)

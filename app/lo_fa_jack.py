@@ -86,8 +86,24 @@ _VUOLE_SAPERLO = re.compile(r"^\W*(?:(?:ciao|senti|scusa|jack|ehi|ok|e|ma)\W+){0
                             r"how (?:do|can|to|does)|what do i|explain|como (?:se|puedo|hago)|explicame|comment (?:on|je|faire|puis)|explique|wie (?:kann|macht|mache|geht|funktioniert)|erklar|como (?:faco|posso)|explique)\b", _I)
 
 
+# Una riga di un elenco che ha scritto Jack, e quando e' proprio l'elenco che conta: «la prima», «tutti e due».
+_UNA_RIGA_SUA = re.compile(r"(?m)^[ \t]{0,8}(?:[-*•·–|]|\d{1,3}[.)])[ \t].*$")
+_NE_SCEGLIE_UNA = re.compile(r"\W*(?:(?:s[iì]|ok|va bene|certo|perfetto)\W+)?(?:l[aeo]\b|l['’]|il\b|i\b|gli\b|quell|quest|entramb|tutt|solo|anche|numero|n\.|\d|the\b|both|all\b)", _I)
+
+
 def _scelto_da_lui(stato: dict) -> str:
-    return _liscio(estranei.chiesto(stato))[:1500]
+    """Che lavoro vuole: le parole sue e, dopo un «sì», quelle di Jack a cui risponde. «Milano», detto a «in quale città?», risponde a una domanda, e di quello che aveva scritto Jack conta solo quella: fra i film di
+    stasera c'era «Cambiare l'acqua ai fiori», passava per una cosa da cambiare, e i cinema di Milano non li apriva nessuno (30/12/2026, con un'AI vera)."""
+    detto, prima = estranei._richiesta(stato), stato.get("detti_prima") or []
+    if stato.get("richiesta_intera") or not estranei._un_seguito(detto) or not prima:
+        return _liscio(estranei.chiesto(stato))[:1500]
+    ultima = next((str(t) for chi, t in reversed(prima) if chi != "user"), "")
+    if not estranei._SEGUITO.match(detto):
+        return _liscio("\n".join([estranei.detto_da_lui(stato), azioni_pc.chiede_un_dato(ultima)]))[:1500]
+    chiesto = estranei.chiesto(stato)
+    if not _NE_SCEGLIE_UNA.match(detto) and (sua := ultima[-1500:]) and sua in chiesto:
+        chiesto = chiesto.replace(sua, _UNA_RIGA_SUA.sub("", sua if len(ultima) <= 1500 else sua.partition("\n")[2]), 1)
+    return _liscio(chiesto)[:1500]
 
 
 _VIA_LIBERA = re.compile(r"\W{0,4}(?:(?:ok(?:ay)?|s[iì]|va bene|certo|perfetto|dai|vai|fai tu|fallo tu|fai pure|falle tu|cercal[oaie] tu|scegli tu|procedi|continua|prosegui|yes|sure|go ahead|you do it)\b\W{0,4}){1,4}", _I)
@@ -1218,6 +1234,18 @@ def _non_entra(esito: str) -> re.Match | None:
 
 def _muri(stato: dict) -> set[str]:
     return set(stato.get("muri") or ())
+
+
+# Un sito che una volta ci mette troppo: il browser mostra la sua pagina d'errore, col pulsante per riprovare. La guida si fermava li', «il sito non ci fa entrare», e dieci secondi dopo funzionava (cinelandia.it, 30/12/2026).
+_NON_ARRIVA = re.compile(r"\bERR_(?:CONNECTION_(?:TIMED_OUT|RESET|CLOSED|ABORTED)|TIMED_OUT|EMPTY_RESPONSE|NETWORK_CHANGED|SOCKET_NOT_CONNECTED|HTTP2_[A-Z_]{3,30}|QUIC_[A-Z_]{3,30})\b")   # non quelli di un sito che non c'e', o coi certificati sbagliati
+_RICARICA = re.compile(r"(?m)^(?P<n>\d{1,3})\. pulsante: (?P<nome>Reload|Ricarica|Aggiorna|Refresh|Neu laden|Aktualisieren|Actualiser|Recharger|Volver a cargar|Actualizar|Recarregar|Atualizar)(?=\s*$)")
+
+
+def da_ricaricare(testo) -> dict:
+    """Il pulsante «Ricarica» della pagina d'errore del browser, {} se non e' il caso di riprovare."""
+    testo = str(testo or "")[:4000]
+    m = _RICARICA.search(testo) if "(chrome-error://" in testo[:400] and _NON_ARRIVA.search(testo) else None
+    return {"numero": int(m["n"]), "nome": m["nome"]} if m else {}
 
 
 def muro(stato: dict, nome: str, esito) -> str:

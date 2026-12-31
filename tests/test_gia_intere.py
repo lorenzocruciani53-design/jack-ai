@@ -48,6 +48,11 @@ nota = F._non_cercato(davanti("https://duckduckgo.com/?q=rinnovo+patente", VOCI)
 ver("Rinnovo patente: scadenza" in nota and "Quanto costa la visita" in nota, "gli si dicono i risultati", nota)
 ver(not any(f"«{x}»" in nota for x in VOCI[:8]) and "prima pagina del sito" not in nota, "e non i comandi del motore", nota)
 ver(F._non_cercato(davanti("https://duckduckgo.com/?q=rinnovo+patente", VOCI[:8]), NON_C_E) == "", "senza risultati non c'e' niente da aprire", F._non_cercato(davanti("https://duckduckgo.com/?q=x", VOCI[:8]), NON_C_E))
+FILM = {**davanti("https://filmverdolini.test/cinema/ferrarola/", ["la Repubblica", "GEDI Gruppo Editoriale S.p.A.", "Lingua originale"]), "chiesto": "che film danno stasera a Ferrarola", "user_message": "che film danno stasera a Ferrarola"}
+NIENTE_FILM = "Non ci sono film in programmazione stasera a Ferrarola: il sito segnala che non sono presenti film in programmazione."
+ver("«la Repubblica»" in F._non_cercato(FILM, NIENTE_FILM), "la pagina non dice niente: si guarda dietro ai link", F._non_cercato(FILM, NIENTE_FILM))
+ver(F._non_cercato({**FILM, "letti_pc": ["Mano 1: «Cinema Ferrarola» (x)\nCinema\nNon sono presenti film in programmazione.\nUtilizza la colonna qui a destra."]}, NIENTE_FILM) == "", "l'ha scritto la pagina: la risposta non torna indietro")
+ver(F._non_cercato({**FILM, "letti_pc": ["Mano 1: «Cinema Ferrarola» (x)\nCinema\nNon ci sono offerte per i soci."]}, NIENTE_FILM) != "", "se la pagina dice che non c'è un'altra cosa, si guarda ancora")
 ver("prima pagina del sito" in F._non_cercato(davanti("https://patentiverdolini.test/", ["News", "Tariffe", "Contatti"]), NON_C_E) and "«News»" in F._non_cercato(davanti("https://patentiverdolini.test/", ["News", "Tariffe", "Contatti"]), NON_C_E), "in un sito vero «News» e' una pagina come le altre")
 for url, si in (("https://www.google.it/search?q=x", True), ("https://www.google.com", True), ("https://search.brave.com/search?q=x", True), ("https://it.search.yahoo.com/search", True), ("https://googlestoreverdolini.test/", False), ("https://verdolini.test/google.com", False), ("", False)):
     ver(F._da_un_motore(davanti(url, VOCI)) == si, f"{url or 'niente'}: {'e un motore' if si else 'non lo e'}")

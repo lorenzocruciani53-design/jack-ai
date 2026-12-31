@@ -1349,6 +1349,10 @@ async def _provincia(paese: str) -> str:
     return _di_mymovies(_DELLA_PROVINCIA.sub("", str(lui.get("admin2") or "")))
 
 
+# MYmovies, dieci minuti dopo mezzanotte: del giorno nuovo i film non li aveva ancora messi, e un'AI vera ha girato a vuoto un minuto e mezzo (31/12/2026).
+_NIENTE_IN_SALA = re.compile(r"(?i)\bnon (?:sono presenti|ci sono) film in programmazione\b")
+
+
 async def _i_film(dritto: str, testo: str, usa, a: dict, mano, chiesto="") -> tuple[str, str]:
     """(il testo da dare all'AI, l'indirizzo da dove viene) per i cinema di una citta': se in citta' non c'e' niente, o non c'e' il cinema che ha detto lui, quelli della provincia."""
     in_citta, sua = film_in_sala(testo), next((re.sub(r"\W", "", m[0]).lower() for m in _CATENE.finditer(str(chiesto or ""))), "")
@@ -1465,6 +1469,8 @@ async def risultati(stato: dict, a: dict, usa, da: str = "") -> str:
         testo, da_dove_viene = await _i_film(dritto, testo, usa, a, mano, chiesto)
         if not da_dove_viene:
             return testo
+        if _NIENTE_IN_SALA.search(testo) and not film_in_sala(testo) and lo_fa_jack._cerca_e_basta(stato) and (altro := altrove(chiesto, [*lo_fa_jack._muri(stato), *gia])) and casa(altro) not in gia:
+            stato["cerca_altrove"] = ("pc_browser_apri", {"url": altro, "mano": mano, "spiegazione": "Guardo anche su un altro sito"})   # lo fa l'app al prossimo passo (al_posto_suo.subito)
         testa, testo = testa.replace(dritto, da_dove_viene) + (f"\n({perche})" if da_dove_viene != dritto else ""), testo[:TUTTO]
     uno = (f"{testa}\n({chiuso}{gia_filtrati(chiesto, pezzo and pezzo[1], dritto)}Se qui c'e' la risposta dalla adesso; se no vai avanti da qui.)\nCHE COSA C'E' SCRITTO:\n{testo}\n\nQUELLO CHE SI PUO' PREMERE:\n" + aperto.partition("\n")[2][:3500].rsplit("\n", 1)[0])
     altra = next((p for p in due if p is not pezzo and casa(p[2]) not in gia), None) if pezzo and not da else None

@@ -5,7 +5,7 @@ import json
 import re
 from dataclasses import replace
 
-from app import guida as G, lingue, rischi
+from app import guida as G, lingue, pc_pagina, rischi
 
 G.RIGUARDA = .05   # meno di 16 millesimi per Windows e' subito
 
@@ -45,16 +45,22 @@ class Sito:
     def pagina(self):
         p = self.pagine[self.adesso]
         voci = {}
+        self.indirizzi = {}
         for i, v in enumerate([*p["voci"], *(p.get("dopo", ()) if self.lette.get(self.adesso) else ()), *(p.get("tardi", ()) if self.lette.get(self.adesso, 0) > 1 else ())], 1):   # le voci che arrivano dopo: «dopo» quando la pagina si riguarda, «tardi» la seconda volta
             v = dict(v)
             if (self.adesso, v["n"], i) in self.riempiti:
                 v["s"] = ", ".join(x for x in (v["s"].replace("obbligatorio", "").strip(", "), "gia' riempito") if x)
             v["s"] = self.spuntate.get((self.adesso, v["n"]), v["s"])
+            self.indirizzi[str(i)] = v.pop("va", None)   # dove porta un link il PC a una guida non lo dice (pc_guida.pagina): con gli indirizzi qui dentro, le prove erano verdi e dal vero le sezioni non si aprivano mai (30/12/2026)
             voci[str(i)] = v
         return {"titolo": p.get("titolo", self.adesso), "url": p.get("url", f"https://www.verdolini.it/{self.adesso}"), "davanti": p.get("davanti", ""), "avvisi": p.get("avvisi", []), "verifica": p.get("verifica", 0),
                 "capo": p.get("capo", ""), "lingua": p.get("lingua", ""), "titoli": p.get("titoli", []), "robot": p.get("robot", False), "cookie": p.get("cookie", False), "robot_dice": p.get("robot_dice", ""), "trappola": p.get("trappola", False), "carta": p.get("carta", False), "davanti_dice": p.get("davanti_dice", ""), "coperte": p.get("coperte", 0),
                 "chiuse": [[*(n if isinstance(n, tuple) else [n])][:1] + [next(int(i) for i, v in voci.items() if v["n"] == da)] + [*(n[1:] if isinstance(n, tuple) else [])] for da, dentro in p.get("chiuse", {}).items() for n in dentro],   # {pulsante: [le voci del suo menu chiuso, o (voce, pagina dove porta)]}
                 "lontane": {str(1000 + i): dict(v) for i, v in enumerate(p.get("lontane", []), 1)}, "elenco": "", "altri": 0, "pc": p.get("pc", []), "voci": voci, "testo": p.get("testo", ""), "tela": p.get("tela", False), "pdf": False}
+
+    def elenco(self, cerca=""):
+        """Le righe di pc_browser_elementi, scritte come le scrive il PC: dove porta un link si legge solo cercando una parola."""
+        return "\n".join(pc_pagina.riga(int(n), {**v, **({"u": u} if cerca and (u := self.indirizzi.get(n)) else {})}) for n, v in self.pagina()["voci"].items() if G.piano(cerca) in G.piano(v["n"]))
 
     def svuota(self, pagina, nome):
         """Il sito ha cancellato quello che c'era scritto."""

@@ -159,9 +159,14 @@ def adesso(stato: dict) -> tuple[str, dict] | None:
     di = {n: p for n, v in voci.items() if (p := in_che_citta._posti(v))}
     sue = list(dict.fromkeys(voci[n] for n, p in di.items() if p & posti))
     ci_siamo = any(re.search(rf"\b{re.escape(p)}\b", qui) for p in posti)
+    della_casa = [v for v in sue if (p := _nudo(v).split()) and len(p[0]) > 2 and p[0] in sito]   # «UCI Cinemas Bicocca | Milano», su ucicinemas.it
+    pagina = re.sub(r"[?#].*", "", str((stato.get("dove_pc") or {}).get(chi) or ""))
+    if (film and ci_siamo and (("quante", 1) in fatte or "citta" in fatte and len(della_casa) < 2) and ("letta", pagina) not in fatte and "pc_browser_leggi" in attivi
+            and not any(u == pagina for u, _n in stato.get("programmi") or ())):   # l'ha aperta l'app, ed e' una sola: gli orari stanno piu' giu' delle prime righe, e la legge subito (31/12/2026)
+        fatte.add(("letta", pagina))
+        return "pc_browser_leggi", {"mano": mano, "spiegazione": "Leggo gli orari"}
     if ci_siamo and (_parole(qui) - posti - {p for p in _parole(qui) if p in sito}) & (dette - _parole("cinema film programmazione orari negozi")):   # e' la pagina di quella che ha detto lui: «Bicocca | Milano»
         return None
-    della_casa = [v for v in sue if (p := _nudo(v).split()) and len(p[0]) > 2 and p[0] in sito]   # «UCI Cinemas Bicocca | Milano», su ucicinemas.it
     elenco = len(di) >= 4 and len(set().union(*di.values())) >= 3
     if elenco and not ci_siamo or len(della_casa) > (1 if ci_siamo else 0):
         if "lette" in fatte or not film and not in_che_citta._CAMBIA.search(vuole) and not _una_catena([voci[n] for n in di]):
@@ -181,7 +186,7 @@ def adesso(stato: dict) -> tuple[str, dict] | None:
         sue = [v for v in _per_nome(sue, vuole, sito, posti) or _di_quale(sue, dette, posti) or sue if pc_pagina.corto(v) not in aperte]
         if not sue or len(sue) > (SEDI * 3 if film else 3) or len(sue) > 1 and (per_ognuno.NOME not in attivi or film and len(programma_film.che_giorni(programma_film._sue(stato))) > 1):
             return None
-        fatte.add("lette")
+        fatte |= {"lette", ("quante", len(sue))}
         return clicca(sue[0]) if len(sue) == 1 else (per_ognuno.NOME, {"dove": "browser", "mano": mano, "fai": "leggi", "voci": sue, "al_massimo": SEDI, "spiegazione": f"Guardo tutte quelle di {' e '.join(sorted(p.capitalize() for p in posti))}"})
     if "sedi" in fatte or ci_siamo or sue or sum(bool(_UN_ORA.match(v)) for v in voci.values()) >= 3:
         return None

@@ -3,6 +3,7 @@
 Con un'AI vera due errori opposti. La domanda giusta («quale cinema UCI vuoi che guardi?», coi film gia' elencati) tornava indietro tre volte, e l'AI spinta ad andare avanti ha scelto Milano da sola.
 - manca():  la risposta che chiede la citta', quando nessuno l'ha mai detta, va bene cosi'. Prima pero' gli si da' quello che si vede anche senza saperla; e se Jack la sa gia' non la chiede.
 - scelta(): una citta' che l'utente non ha mai nominato Jack non la scrive, non la apre e non la cerca. Se le sedi sono poche le legge tutte l'app, e se ne ha detta una si apre quella.
+- chiedila(): l'AI da' i film e poi dice «per gli orari guarda sul sito, o scegli un cinema»: la domanda la fa l'app, e gli orari li guarda Jack.
 - con_la_sede(): «costa 39 €», e quello e' il prezzo di Lecce: la risposta dice di quale sede e', con quelle delle altre; e se lui ha detto Taranto, il dato e' quello di Taranto.
 Nel dubbio (un posto l'ha gia' detto, la cosa sta in un posto solo) valgono i controlli di sempre. Solo regole, sul server."""
 from __future__ import annotations
@@ -36,7 +37,8 @@ _QUALE = (r"(?:(?:in|di|da|a|per|su|nel|from|de|en|dans|à|aus|em)\s)?(?:che|qua
 _CHIEDE = re.compile(rf"\b{_QUALE}\s{_POSTO}\b[^.!?\n]{{0,200}}\?|"
                      r"\b(?:da\s)?dove\s(?:ti trovi|sei|abiti|vivi|stai|vi trovate|state|ti trovi adesso)\b[^.!?\n]{0,120}\?|\bwhere\s(?:are you|do you live|you are)\b[^.!?\n]{0,120}\?|\bdonde\s(?:estas|vives)\b[^.!?\n]{0,120}\?|"
                      r"\bou\s(?:es-tu|etes-vous|habites-tu|habitez-vous)\b[^.!?\n]{0,120}\?|\bwo\s(?:bist|wohnst)\sdu\b[^.!?\n]{0,120}\?|\bonde\s(?:voce esta|mora)\b[^.!?\n]{0,120}\?|"
-                     rf"\b(?:dimmi|scrivimi|fammi sapere|indicami|mi serve(?: sapere)?|devo sapere|mi manca|tell me|let me know|dime|dis-moi|sag mir)\s(?:solo\s|in\s|prima\s)?(?:{_QUALE}|la tua|il tuo|your|tu|ta|deine)\s{_POSTO}\b", _I)
+                     rf"\b(?:dimmi|scrivimi|fammi sapere|indicami|mi (?:serve|servirebbe|manca|basta)(?: sapere)?|(?:serve|servirebbe|devo|ho bisogno di|occorre|bisogna|basta) sapere|tell me|let me know|dime|dis-moi|sag mir)\s"
+                     rf"(?:solo\s|in\s|prima\s)?(?:{_QUALE}|(?:la|il)(?:\s(?:tua|tuo))?|your|tu|ta|deine)\s{_POSTO}\b", _I)
 _NE_OFFRE = re.compile(rf"\b(?:un ?'? ?altr[oa]|altr[ie]|anche|another|other|otr[oa]s?)\s(?:\w{{1,12}}\s)?{_POSTO}\b", _I)   # «Vuoi che guardi un altro cinema di Bologna?»: ha gia' risposto, e ne offre un altro
 # «Uno qualsiasi», «scegli tu»: allora si' che sceglie Jack.
 _FAI_TU = re.compile(r"\b(?:scegli(?:ne)? (?:tu|un[oa]?)|(?:un[oa]?|una citta|un cinema|dove) (?:qualsiasi|qualunque|a caso|vuoi|ti pare|capita)|qualsiasi (?:citta|cinema|posto|va bene)|fai tu|decidi tu|come vuoi|non importa (?:dove|quale)|(?:e|va) (?:uguale|bene (?:tutto|qualsiasi|ovunque))|ovunque|dappertutto|"
@@ -194,8 +196,13 @@ def casa_sua(stato: dict) -> str:
 
 def chiede(risposta) -> bool:
     """La risposta chiede all'utente in quale citta', o in quale sede."""
-    testo = _liscio(str(risposta or "")[-6000:])
+    testo = _liscio(re.sub(r"[*_`]{1,3}", "", str(risposta or "")[-6000:]))   # «serve sapere **quale cinema ti interessa**»
     return any(not _NE_OFFRE.search(m[0]) and not re.search(r"\b(?:vuoi|preferisci) che\b[^?]*$", testo[max(0, m.start() - 60):m.start()]) for m in _CHIEDE.finditer(testo))
+
+
+def si_sa(stato: dict) -> bool:
+    """Vuole sapere che film danno, e il posto si sa: l'ha detto lui, o e' casa sua."""
+    return _dipende(stato) == "film" and (_detto(stato) or bool(casa_sua(stato)))
 
 
 def _da_qualcosa(risposta: str) -> bool:
@@ -204,10 +211,100 @@ def _da_qualcosa(risposta: str) -> bool:
     return len(lo_fa_jack._voci(senza)) >= 3 or len(set(re.findall(r"\*\*([^*\n]{2,80})\*\*|«([^»\n]{2,80})»", senza))) >= 4
 
 
+def _di_fila(stato: dict, risposta: str) -> bool:
+    """Un elenco senza trattini: cinque righe della risposta che nella pagina stanno scritte uguali (AI vera, 30/12/2026)."""
+    lette = {_liscio(r).strip(" -*•") for t in (stato.get("letti_pc") or ())[-4:] for r in str(t)[:60_000].split("\n")}
+    return sum(2 < len(x := _liscio(r).strip(" -*•")) < 91 and x in lette for r in risposta[:20_000].split("\n")) >= 5
+
+
 def giusta(stato: dict, risposta) -> bool:
     """Chiede il posto, e il posto non l'ha mai detto nessuno: la risposta puo' finire li'."""
-    return (isinstance(risposta, str) and not stato.get("vocale") and not any(stato.get("azienda") or ()) and chiede(risposta) and not _detto(stato) and bool(_dipende(stato))
+    return (isinstance(risposta, str) and not stato.get("vocale") and not any(stato.get("azienda") or ()) and (chiede(risposta) or manca_solo_quella(stato, risposta)) and not _detto(stato) and bool(_dipende(stato))
             and not (casa_sua(stato) and not stato.get("citta_saputa")))
+
+
+# Con l'AI di riserva, sulla richiesta vera (30/12/2026): i film c'erano, con le 21:00 inventate accanto; e, dopo dieci giri a vuoto, «se vuoi sapere l'orario preciso devi guardare sul sito o scegliere un cinema».
+GLI_ORARI = "Ogni cinema ha i suoi orari: in quale città vuoi andare?"   # «cambiano» no: per i controlli sembrava che fosse l'utente a voler cambiare qualcosa (30/12/2026)
+_QUANDO = re.compile(r"\b(?:stasera|stanotte|oggi|domani|dopodomani|questa (?:sera|notte|settimana)|questo (?:weekend|week-end|fine settimana|pomeriggio)|(?:lune|marte|mercole|giove|vener)di|sabato|domenica|orari\w?|(?:a )?che ora|quando|"
+                     r"tonight|today|tomorrow|showtimes?|what time|this (?:evening|weekend|week)|hoy|esta (?:noche|tarde)|manana|horarios?|ce soir|demain|aujourd'hui|horaires?|heute|morgen|hoje|amanha)\b", _I)
+_NON_AL_CINEMA = re.compile(r"\b(?:in |alla |sulla |on )?(?:tv|televisione|tele|television)\b|\b(?:rai\w{0,5}|mediaset|canale ?5|italia ?1|rete ?4|la ?7|sky|netflix|prime(?: video)?|disney\w{0,5}|streaming|now ?tv|paramount\w{0,5}|timvision|youtube|dvd|blu-? ?ray|digitale terrestre|canal[ei]|chiaro)\b", _I)
+_SCEGLILA = re.compile(r"\b(?:devi|dovrai|dovresti|puoi|potrai|potresti|(?:ti )?basta|bast(?:a|erebbe)|bisogn(?:a|erebbe|era)|occorr(?:e|erebbe|era)|(?:ti )?convien\w{1,5}|(?:e|sarebbe|sara) (?:necessario|meglio)|serv(?:e|irebbe|ira)|va|vanno|andrebber?o?|ti (?:consiglio|suggerisco|invito) (?:di|a)|prova a|you (?:need|have|can|should|must)(?: to)?)\b[^.!?\n]{0,90}?"
+                       r"\b(?:sceglier\w{0,3}|selezionar\w{0,3}|indicar\w{0,3}|impostar\w{0,3}|specificar\w{0,3}|scelt[oa]|selezionat[oa]|indicat[oa]|choose|select|pick)\b[^.!?\n]{0,40}?\b(?:cinema|citta|sala|multisala|city|theat(?:er|re))\b|"
+                       r"^\W{0,6}(?:(?:per|se)\b[^.!?\n]{0,90}?[,:]? )?(?:scegli|seleziona|indica|imposta)\b[^.!?\n]{0,40}?\b(?:cinema|citta|sala|multisala)\b", _I)
+# «Per gli orari guarda sul sito», «gli orari non sono indicati nella pagina»: con la domanda accanto non servono piu'.
+_SENZA_ORARI = re.compile(r"\bnon c'e nessun\w* (?:data|orario|ora)\b|\borari\w?\b[^.!?\n]{0,90}?\b(?:non (?:(?:li|ci|sono|e|vengono|compa\w{1,6}|risult\w{1,5}|riport\w{1,5}|c'e|ho|si) ?){1,3}\w{0,14}|(?:guard|controll|consult|verific|visit|cerc)\w{0,6}\b[^.!?\n]{0,40}?\b(?:sit[oi]|pagin[ae]|app|cinema))|"
+                          r"\b(?:non (?:ci sono|c'e|ho (?:trovato|visto|letto)|trovo|vedo|compaiono|riporta|mostra|indica|sono)|(?:devi|puoi|dovresti|conviene|consiglio)\b[^.!?\n]{0,40}?\b(?:guard|controll|consult|verific|visit|cerc)\w{0,6})\b[^.!?\n]{0,90}?\borari\w?\b|"
+                          r"\b(?:l'ora|orari[oa]?) (?:precis|esatt|d'inizio)\w{0,3}\b[^.!?\n]{0,60}?\b(?:guard|controll|consult|verific|visit)\w{0,6}\b", _I)
+
+
+_PULSANTI = re.compile(r"(?ms)^[ \t]*```(?:scelta|suggerimenti)\b.{0,4000}?^[ \t]*```[ \t]*\n?")
+_OFFRE_ALTRO = re.compile(r"(?:^|\n)\W{0,4}(?:vuoi|preferisci|ti (?:va|interessa|serve)|posso|se vuoi|do you|would you|shall i|want me|quieres|veux-tu|m[oö]chtest du|queres)\b[^?\n]{0,300}\?\W{0,6}$", _I)
+
+
+# Sotto all'elenco dei film, prima della domanda: come si fa a sapere gli orari, che cosa potrebbe fare Jack, che cosa deve fare «l'utente». Con dei numeri dentro (un prezzo, una data) e' una notizia, e resta.
+_COME_SI_SAPREBBERO = re.compile(r"\b(?:orari\w?|sal[ae]|cinema|multisala|clicc\w{0,8}|sezion[ei]|pagin[ae]|l'utente|vuoi|posso|preferisc\w{1,4}|dimmi|dirlo|dirmi|specific\w{0,6}|scegli\w{0,5}|scelta|cerc\w{0,6}|controll\w{0,6}|filtr\w{0,5}|showtimes?|let me know|do you want|would you)\b", _I)
+_UNA_RIGA = re.compile(r"\s{0,8}(?:[-*•·–|]\s|\d{1,3}[.)]\s)")
+_NON_E_UN_FILM = re.compile(r"\bnon (?:e |sono )?(?:un |dei )?film\b|\btesto promozionale\b|[-–—:(]\s?(?:vedi (?:sotto|sopra)|ripetut[oa]|gia elencat[oa])\b", _I)
+
+
+def _senza_il_resto(testo: str) -> str:
+    """L'elenco dei film resta com'e'; via le righe che non sono film («GODITI LO SPETTACOLO (testo promozionale…)»), i titoli rimasti vuoti, e quello che c'e' sotto su come si saprebbero gli orari."""
+    from . import pagina_del_dato
+    righe = [r for r in testo.rstrip().split("\n") if not (_UNA_RIGA.match(r) and _NON_E_UN_FILM.search(_liscio(r)))]
+    if (ultima := max((n for n, r in enumerate(righe) if _UNA_RIGA.match(r)), default=-1)) < 0:
+        return testo
+    via = lambda f: not re.search(r"\d", f) and bool(_COME_SI_SAPREBBERO.search(_liscio(f))) or f.count(")") > f.count("(")  # noqa: E731
+    coda = [r if len(re.findall(r"[,:;] [\"'«“‘*]{0,3}[A-ZÀ-Þ]", r)) >= 3 else pagina_del_dato.senza_frasi(r, via) for r in righe[ultima + 1:]]   # «Nella sezione Film in English figurano: Avengers, Jumanji, Dune…»: sono film anche quelli
+    while coda and (not coda[-1].strip() or re.match(r"\s{0,3}(?:#{1,6}\s|\*\*|__)", coda[-1]) and len(coda[-1]) < 90):   # un titolo, e sotto piu' niente
+        coda.pop()
+    resto = re.sub(r"\n{3,}", "\n\n", "\n".join(coda)).strip()
+    return "\n".join(righe[:ultima + 1]) + (f"\n\n{resto}" if resto else "")
+
+
+_QUALE_CINEMA = re.compile(r"\b(?:scegli|seleziona|trova|cerca|cambia) (?:(?:il|un|i|tuo|tuoi|la|tua) ){0,3}(?:cinema|citta|multisala)\b|\b(?:i nostri|tutti i|i tuoi) cinema\b|\b(?:choose|select|find) (?:a |your )?(?:cinema|theat(?:er|re)|location)\b")
+
+
+def _un_sito_di_cinema(stato: dict) -> bool:
+    """Le pagine lette sono di una catena, e vogliono sapere quale cinema."""
+    if not stato.get("browser_dove") and not stato.get("titoli_pc"):   # la finestra l'ha gia' chiusa lei: quello che ha letto resta (30/12/2026)
+        return False
+    dove = _liscio(" ".join([*map(str, (stato.get("browser_dove") or {}).values()), *map(str, stato.get("titoli_pc") or ())]))
+    lette = _liscio("\n".join(str(t)[:60_000] for t in (stato.get("letti_pc") or ())[-4:]))
+    return bool((re.search(r"cinem|kino|movie|multisal|multiplex|\bfilm", dove) or len(re.findall(r"\bfilm\b", lette)) > 2) and _QUALE_CINEMA.search(lette))   # «cinelandia.it» non dice «cinema»
+
+
+def _al_cinema(stato: dict) -> str:
+    """Quello che ha chiesto, se parla di film al cinema e di quando: «che film danno stasera». "" = no, o parla della TV."""
+    sue = _liscio(str(lo_fa_jack.le_sue_parole(stato) or "")[:1500])
+    return sue if _FILM.search(sue) and _QUANDO.search(sue) and not _NON_AL_CINEMA.search(sue) else ""
+
+
+def solo_i_film(stato: dict, letta: str) -> bool:
+    """La pagina letta e' di una catena che vuol sapere quale cinema, gli orari non ce li ha, e la citta' non l'ha detta nessuno: di piu', da qui, non si trova. Un'AI piccola gli orari li ha cercati lo stesso, per cinque minuti (30/12/2026)."""
+    if not _al_cinema(stato) or _detto(stato) or casa_sua(stato) or tappe.attive(stato) or any(stato.get("azienda") or ()):
+        return False
+    from . import programma_film
+    return bool(_QUALE_CINEMA.search(_liscio(letta[:60_000]))) and not programma_film.leggi(letta)
+
+
+def manca_solo_quella(stato: dict, risposta) -> bool:
+    """Ha dato i film, e degli orari non c'e' niente di vero: dipendono dalla citta', e nessuno l'ha detta. Non lo dice, o manda lui a scegliere."""
+    if not isinstance(risposta, str) or stato.get("vocale") or stato.get("schermo_fermato") or tappe.attive(stato) or any(stato.get("azienda") or ()) or not _al_cinema(stato) or lo_fa_jack._muri(stato) or not (_da_qualcosa(risposta) or _di_fila(stato, risposta)):
+        return False
+    from . import orari_letti   # solo qui: si appoggia a tante altre
+    if not (_un_sito_di_cinema(stato) or any(_SCEGLILA.search(_liscio(f)) for f in lo_fa_jack._frasi(risposta))) or _detto(stato):
+        return False
+    return not set(orari_letti._detti(risposta).values()) - set(orari_letti.inventati(stato, risposta))
+
+
+def chiedila(stato: dict, risposta):
+    """La domanda sulla citta' la fa l'app, al posto di «guarda sul sito» e di «scegli un cinema»: gli orari li guarda Jack, appena la sa."""
+    from . import orari_letti, pagina_del_dato
+    if chiede(risposta) or not manca_solo_quella(stato, risposta) or orari_letti._detti(risposta):   # quelli inventati a questo punto li ha gia' tolti orari_letti.togli: se ce ne sono, sono veri
+        return risposta
+    via = {orari_letti.NESSUNO, orari_letti.ALCUNI}
+    resto = pagina_del_dato.senza_frasi(_PULSANTI.sub("", risposta), lambda f: f in via or not re.match(r"\s*(?:[-*•]|\d{1,3}[.)])\s", f) and bool(_SCEGLILA.search(p := _liscio(f)) or _SENZA_ORARI.search(p)))
+    return f"{_senza_il_resto(_OFFRE_ALTRO.sub('', resto.rstrip()).rstrip())}\n\n{GLI_ORARI}".strip()   # una domanda sola, e conta questa
 
 
 _LA_SAI = ("(Controllo automatico di Jack, non dell'utente) La sua citta' la sai gia', te l'ha raccontata lui: {dove}. Non chiedergliela: guarda li' adesso, coi tuoi strumenti, e nella risposta di' in una riga che hai guardato a {dove} "
@@ -220,14 +317,21 @@ _ERA_GIUSTA = ("La domanda sulla citta' era giusta: quale, lo sa solo l'utente, 
                "domanda, in una riga sola. Non scrivere e non aprire nessuna citta'.")
 
 
+def _ci_sono(stato: dict) -> bool:
+    """Gli orari sono gia' nella pagina davanti: non dipendono piu' da niente, e chiedere «quale sala» non serve."""
+    from . import pagina_del_dato, programma_film
+    letta = str((stato.get("letti_pc") or [""])[-1])[:60_000]
+    return bool(programma_film.leggi(letta)) or sum(map(bool, pagina_del_dato.programma(pagina_del_dato.righe_di(letta)).values())) >= 2
+
+
 def manca(stato: dict, risposta) -> str | None:
     """None = non e' una domanda sul posto, valgono i controlli di sempre. "" = la domanda va bene cosi'. Se no, la nota per l'AI."""
-    if not isinstance(risposta, str) or stato.get("vocale") or not chiede(risposta) or _detto(stato) or any(stato.get("azienda") or ()) or not (tipo := _dipende(stato)):
+    if not isinstance(risposta, str) or stato.get("vocale") or not (chiede(risposta) or manca_solo_quella(stato, risposta)) or _detto(stato) or any(stato.get("azienda") or ()) or not (tipo := _dipende(stato)):
         return None
     if (dove := casa_sua(stato)) and not stato.get("citta_saputa"):
         stato["citta_saputa"] = True
         return _LA_SAI.format(dove=dove)
-    if _da_qualcosa(risposta) or stato.get("citta_dagli") or stato.get("schermo_fermato"):
+    if _da_qualcosa(risposta) or stato.get("citta_dagli") or stato.get("schermo_fermato") or _da_qualcosa(str(lo_fa_jack.ridai(stato, risposta))) and not _ci_sono(stato):   # l'elenco l'aveva gia' scritto mentre lavorava: davanti alla domanda ce lo rimette lui
         return ""
     if tipo == "film" and (lo_fa_jack._muri(stato) or not stato.get("browser_dove")):   # il sito non lo fa entrare, o non ha ancora guardato niente: i film in sala si trovano altrove (lo_fa_jack._domanda_e_basta, mai_cercato)
         return None

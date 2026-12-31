@@ -195,6 +195,10 @@ if __name__ == "__main__" and "intere" not in __import__("sys").argv:
     TRAMA = "Un vecchio guardiano torna sull'isola dove è nato e trova ad aspettarlo una lettera mai spedita, un cane senza nome e tutte le luci spente da vent'anni."
     CODA = ["Si ricorda che il film inizia circa 25 minuti dopo l'orario indicato.", "Vai ai dettagli", "Offerte disponibili per questo film", "2D"]
     FINE = ["Vuoi vedere gli orari in altri cinema per questo titolo?", "Vai al film"]
+    SENZA_TITOLO = ["Oggi", "mar 29 dic", "mer 30 dic", "Un film di Verdolini", "2D", "21:00", "Da 6,00 €"]
+    ver(G.programma(SENZA_TITOLO) == {}, "«Oggi», fra i giorni da scegliere, non è il titolo di un film", G.programma(SENZA_TITOLO))
+    DOMANI = ["Oggi", "mar 29 dic", "Il faro di Ferrarola", TRAMA, *CODA, "22:10", "Da 7,90 €", *FINE, "Domani", TRAMA, *CODA, "21:00", "Da 7,90 €", *FINE]
+    ver(list(G.programma(DOMANI)) == ["Il faro di Ferrarola", "Domani"], "ma un film che si chiama «Domani» sì", G.programma(DOMANI))
     CATENA = ["Oggi", "mar 29 dic", "mer 30 dic", "Stai guardando la programmazione di lunedì 28 dicembre", "OFFERTE SPECIALI", "Il 6 gennaio alle ore 11:00, un collegamento esclusivo con il cast.", "Scopri di più",
               "Il faro di Ferrarola", TRAMA, *CODA, "22:10", "Da 7,90 €", "22:40", "Da 7,90 €", "23:50", "Da 7,90 €", *FINE, "Salita al monte", TRAMA, *CODA, "22:00", "Da 7,90 €", "00:05", "Da 7,90 €", *FINE,
               "La volpe blu", TRAMA, "Non ci sono proiezioni previste in questa data.", "Vai al film"]

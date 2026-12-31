@@ -11,6 +11,10 @@ from . import fatto_lingue, quale_fatto, voce
 LINGUE = ("en", "de", "fr", "es", "pt")
 # {} = il valore, nello stesso ordine in tutte le lingue. Le virgolette le mette la lingua: «…» “…” „…“.
 FRASI = (
+    ("Ogni cinema ha i suoi orari: in quale città vuoi andare?",
+     "Each cinema has its own showtimes: which city do you want to go to?", "Jedes Kino hat seine eigenen Uhrzeiten: In welche Stadt möchtest du gehen?",
+     "Chaque cinéma a ses horaires : dans quelle ville veux-tu aller ?", "Cada cine tiene sus horarios: ¿a qué ciudad quieres ir?",
+     "Cada cinema tem os seus horários: a que cidade queres ir?"),
     ("Gli altri che ho trovato:",
      "The others I found:", "Die anderen, die ich gefunden habe:",
      "Les autres que j'ai trouvés :", "Los otros que he encontrado:",
@@ -451,7 +455,7 @@ def di_chi_legge(risposta: str, chiesto: str = "") -> str:
     return "" if lingua == "it" else lingua
 
 
-_FORSE = re.compile(r"Attenzione: |Gli altri che ho trovato:|Gli altri ci sono solo di pomeriggio|Nella pagina «|Questo vale per «|Per le altre:|Cambia da una sede |Ho guardato nella pagina «|mi sono dovuto fermare |Mi sono dovuto fermare |Il sito [^\n]{1,120} non mi lascia entrare|Dove c'è il trattino, la classe |non mi ha fatto entrare, quindi |(?:Alcuni|Gli) orari non li ho trovati |Gli orari che ho letto sono questi: |L'ho appena cambiato io: |Fatto: «|_Nota: |Non l'ho fatto: |Non ho (?:visto nessuna conferma|prenotato niente|cambiato né disdetto|fatto nessuna iscrizione)|Non sono riuscito a |Ho fatto solo una parte|In questa chat non mi|I nomi giusti, adesso, ")
+_FORSE = re.compile(r"Attenzione: |Gli altri che ho trovato:|Gli altri ci sono solo di pomeriggio|Nella pagina «|Questo vale per «|Per le altre:|Cambia da una sede |Ho guardato nella pagina «|mi sono dovuto fermare |Mi sono dovuto fermare |Il sito [^\n]{1,120} non mi lascia entrare|Dove c'è il trattino, la classe |non mi ha fatto entrare, quindi |(?:Alcuni|Gli) orari non li ho trovati |Gli orari che ho letto sono questi: |Ogni cinema ha i suoi orari: |L'ho appena cambiato io: |Fatto: «|_Nota: |Non l'ho fatto: |Non ho (?:visto nessuna conferma|prenotato niente|cambiato né disdetto|fatto nessuna iscrizione)|Non sono riuscito a |Ho fatto solo una parte|In questa chat non mi|I nomi giusti, adesso, ")
 
 
 def nella_sua(risposta, chiesto="") -> str:

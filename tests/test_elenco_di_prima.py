@@ -191,6 +191,53 @@ detto, chiamate = cerca(o, VUOTA, ELENCO)
 ver("2. menu a tendina: Giorno" in detto and chiamate == [{"mano": 1, "tutta": True}], "l'elenco intero arriva da solo", (detto, chiamate))
 ver(cerca(o, VUOTA, ELENCO) == ("", []), "una volta sola per pagina")
 ver(cerca(vista(("/a", QUOTE)), "3. link: Data", ELENCO) == ("", []) and cerca(vista(("/a", QUOTE)), VUOTA, "\n".join(f"{n}. link: x" for n in range(1, 90)))[0] == "", "trovato, o troppo lungo: niente")
+# ---- cerca parole sempre nella stessa pagina: alla terza che non c'e' la legge l'app, e dalla quinta non si cerca piu' (cinelandia.it con un'AI piccola: sedici di fila, cinque minuti, 30/12/2026)
+def a_vuoto(testo, quante, *pagine):
+    s, chiamate, uscite = vista(*(pagine or (("/a", QUOTE),))), [], []
+
+    async def gesto(n, aa):
+        chiamate.append(n)
+        return testo if n == "pc_browser_leggi" else ELENCO
+    for i in range(quante):
+        a = {"mano": 1, "cerca": f"parola {i}"}
+        uscite.append(E.non_piu(s, "pc_browser_elementi", a) or asyncio.run(E.tutto_l_elenco(s, "pc_browser_elementi", a, VUOTA, gesto)))
+    return uscite, chiamate
+LETTA = f"Mano 1: «Negozio» ({CASA}/a)\nSiamo aperti dal 1954"
+uscite, chiamate = a_vuoto(LETTA, 6)
+ver("Siamo aperti dal 1954" in uscite[2] and "rispondi adesso" in uscite[2] and chiamate.count("pc_browser_leggi") == 1, "alla terza parola che non c'e' la pagina la legge l'app, una volta", (uscite[2], chiamate))
+ver(not uscite[3] and uscite[4].startswith("NON CERCATO") and uscite[5].startswith("NON CERCATO"), "la quarta si cerca, dalla quinta basta", uscite[3:])
+uscite, chiamate = a_vuoto(f"{LETTA}\n… (parte 1 di 4: con parte=2 il resto)", 7)
+ver(not any(u.startswith("NON CERCATO") for u in uscite), "una pagina lunga, letta solo in parte: si puo' cercare ancora", uscite)
+uscite, chiamate = a_vuoto("Errore: la pagina non risponde", 7)
+ver(not any(u.startswith("NON CERCATO") or "Errore" in u for u in uscite), "se non si legge, resta tutto com'era", uscite)
+s = vista(("/a", QUOTE))
+s["a_vuoto_qui"] = {CASA + "/a": (9, True)}
+ver(E.non_piu(s, "pc_browser_elementi", {"mano": 1, "cerca": "x"}) and not E.non_piu(s, "pc_browser_elementi", {"mano": 1}) and not E.non_piu(s, "pc_browser_clicca", {"mano": 1, "nome": "x"}) and not E.non_piu(s, "pc_browser_leggi", {"mano": 1, "cerca": "x"}),
+    "vale solo per le parole cercate: l'elenco, i clic e la lettura restano")
+s["dove_pc"] = {k: CASA + "/b" for k in s["dove_pc"]}
+ver(not E.non_piu(s, "pc_browser_elementi", {"mano": 1, "cerca": "x"}), "in un'altra pagina si ricomincia da capo")
+
+
+class Vivai(Sito):
+    CASA, TIT, RIGHE = "https://vivai-verdolini.test", "Vivai Verdolini", ["Vivai Verdolini", "Le nostre rose fioriscono a maggio", "ROSE", "TULIPANI"]
+
+    def pagine(self):
+        return {"/": (self.TIT, [("Home", "/", ""), ("Le piante", "/piante", "")], self.RIGHE)}
+
+    def fai(self, azione, a):
+        if azione == "browser_leggi":
+            FATTI.append((azione, self.dove))
+            return f"Mano 1: «{self.TIT}» ({self.CASA}/)\n" + "\n".join(self.RIGHE)
+        if azione == "browser_elementi" and a.get("cerca"):
+            FATTI.append(("cerca", a["cerca"]))
+            return f"Browser di Jack, mano 1: «{self.TIT}» ({self.CASA}/)\nNon c'è niente con «{a['cerca']}» in tutta la pagina, né fra i pulsanti né nel testo (i numeri dell'ultimo elenco valgono ancora): prova un'altra parola."
+        return super().fai(azione, a)
+
+
+FATTI.clear()
+r, v = jack(Vivai(), "vai su vivai-verdolini.test e dimmi quando fioriscono le rose", [("pc_browser_apri", {"cosa": "vivai-verdolini.test"})], *([("pc_browser_elementi", {"mano": 1, "cerca": f"fioritura {i}"})] for i in range(8)), "Le rose fioriscono a maggio.")
+ver(sum(che == "cerca" for che, _d in FATTI) <= 4 and any("Le nostre rose fioriscono a maggio" in x and "rispondi adesso" in x for x in visti(v)) and any(x.startswith("NON CERCATO") for x in visti(v)), "la richiesta intera: quattro ricerche e non otto, e la pagina ce l'ha davanti", (FATTI, [x[:90] for x in visti(v)]))
+ver("maggio" in r["reply"], "e la risposta arriva", r["reply"])
 # ---- il numero dell'ordine l'ha gia' scritto e mandato: non si torna indietro; e della pagina nuova si vede l'elenco (27/12/2026)
 f = vista(("/ordine", {1: "link: Home", 5: "campo di testo: Numero dell'ordine", 7: "pulsante: Mostra l'ordine"}), ("/ordine/4417", {1: "link: Home", 6: "link: Cambia l'ordine"}), scritti=["4417"])
 NUM = {"mano": 1, "nome": "Numero dell'ordine", "testo": "4417"}

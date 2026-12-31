@@ -248,7 +248,7 @@ def per_il_motore(ricerca: str, chiesto) -> str:
         tolta = bool(via & frozenset(re.findall(r"[^\W\d_]{3,}", _liscio(p))))
         if not tolta:
             tenute.append(p)
-        elif tenute and tenute[-1].lower() in ("per", "con", "di", "da", "a", "e", "ed", "del", "della"):   # «bici per Marco sotto i 200 euro»: anche il «per»
+        elif tenute and tenute[-1].lower() in ("per", "con", "di", "da", "a", "in", "presso", "e", "ed", "del", "della"):   # «bici per Marco sotto i 200 euro»: anche il «per»; «avvocato in via Roma 12 a Lecce»: anche l'«in»
             tenute.pop()
     resta = " ".join(tenute)
     return resta if len(resta.split()) > 1 or resta and len(ricerca.split()) < 4 else ""
@@ -382,11 +382,16 @@ _UN_SUO_FILE = re.compile(r"\b(?:cerc|guard|legg|controll|trov|apr|vedi|verific|
                           r"(?:(?:nel|dentro(?:\s{1,3}al)?|dal|sul|in(?:\s{1,3}the)?)\s{1,3}(?:file|foglio|spreadsheet)|(?:il|the)\s{1,3}file)\s{1,3}(?!(?:di|del|della|con|per|che|e|in|sul|excel|word|pdf|hosts?|system|robots|ufficial\w|pubblic\w|original\w|illustrativ\w|informativ\w|rosa|matricolar\w|elettronic\w|torrent|apk|exe|iso|zip|dll)\b)[\w«\"“]|"
                           rf"(?<![\w/.@-])(?!(?:robots|requirements|sitemap|humans|ads|llms|readme|license)\.)(?=\w{{2}}){_UN_FILE_COL_NOME}(?!/)", _I)
 _INDIRIZZI = re.compile(r"\b(?:https?://|www\.)\S{1,2000}", _I)
+# «Nei Documenti c'è la cartella Mostra, e dentro Cartellini: correggi…», «c'è una cartella Mostra nei Documenti»: sono le sue, e partiva una ricerca coi nomi. «Nei documenti per la patente serve la foto?» si cerca (30/12/2026).
+_UNA_CARTELLA = r"(?:(?:sotto)?cartell[ae]|file|fogli\w?|subfolders?|folders?)\b(?!\s{1,3}(?:esattorial|clinic|medic|sanitari|edilizi|stampa|colori|(?:di|delle)\s{1,3}(?:pagament|tass)))"
+_FRA_LE_SUE = r"(?:nei|nelle|in|dentro(?:\s{1,3}(?:i|ai|a|le|alle))?|tra\s{1,3}(?:i|le)|fra\s{1,3}(?:i|le)|dai|dalle|da|inside|under)"
+_NEI_DOCUMENTI = re.compile(rf"\b{_FRA_LE_SUE}\s{{1,3}}(?:my\s{{1,3}})?(?:(?-i:Documenti|Download|Scaricati|Immagini|Musica|Video|Documents|Downloads|Pictures)\b|(?:documenti|downloads?|scaricati|immagini)(?=\s{{0,3}}(?:[,:]|c['’]|ci\s|ho\s|trov)))[^.?!\n]{{0,80}}?\b{_UNA_CARTELLA}|"
+                            rf"\b{_UNA_CARTELLA}[^.?!\n]{{0,60}}?\b{_FRA_LE_SUE}\s{{1,3}}(?:my\s{{1,3}})?(?:documenti|downloads?|scaricati|immagini|documents|pictures)\b(?!\s{{1,3}}(?:ufficial|necessar|richiest|per\s|d[ei]\w{{0,3}}[\s'’]))", _I)
 
 
 def delle_sue_cose(ricerca) -> bool:
     """«Che file ci sono nella cartella Divorzio sul desktop», «nel mio diario»: non si manda a un motore di ricerca. «Come si cerca nella cartella Download» si'."""
-    return isinstance(ricerca, str) and not _COME_SI_FA.match(ricerca) and bool(_DELLE_SUE_COSE.search(ricerca[:600]) or _UN_SUO_FILE.search(_INDIRIZZI.sub(" ", ricerca[:600])))
+    return isinstance(ricerca, str) and not _COME_SI_FA.match(ricerca) and bool(_DELLE_SUE_COSE.search(ricerca[:600]) or _NEI_DOCUMENTI.search(ricerca[:600]) or _UN_SUO_FILE.search(_INDIRIZZI.sub(" ", ricerca[:600])))
 
 
 def e_un_indirizzo(cosa) -> bool:

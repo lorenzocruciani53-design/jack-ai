@@ -45,6 +45,8 @@ _CI_RIPENSA = re.compile(r"\b(?:non|no|anzi|invece|lascia|basta|dimentica|niente
 _INDECISO = re.compile(r"\b(?:non|boh|qualsiasi|qualunque|uguale|indifferente|dipende|fai tu|scegli|decidi|importa|prim\w|second\w|terz\w|ultim\w|entramb\w|tutt\w|quell\w|quest\w|any\w*)\b")
 _E_ANCORA = re.compile(r"(?i)^\W*(?:e|ed|ma|and|y|et|und)\s+(?!(?:sono|siamo|sto|stiamo|abito|vivo)\b)")   # «e per Londra?», «e a marzo?»: chiede un'altra cosa, non risponde
 _INGLESE = re.compile(r"\b(?:the|what|where|which|find|how|is|are|do|does|me|my|near|for|tonight|tomorrow|today)\b")
+_STA_IN = re.compile(r"(?i)^(?:puglia|sicilia|sardegna|calabria|basilicata|campania|molise|abruzzo|lazio|toscana|umbria|marche|liguria|piemonte|lombardia|veneto|trentino|friuli|emilia|romagna|valle d.aosta|salento|italia|francia|spagna|germania|svizzera|austria|grecia|portogallo|"
+                     r"inghilterra|croazia|albania|olanda|belgio|turchia|egitto|giappone|america|europa|via|viale|piazza|corso)\b")
 _LUNGA, _GIRI = 160, 4
 
 
@@ -58,6 +60,14 @@ def _coda(testo) -> str:
     from . import dopo_la_domanda   # qui: sta piu' in alto di questo
     righe = [r for r in dopo_la_domanda.coi_pulsanti(testo).splitlines() if r.strip()]
     return _liscio(" \n".join(righe[-2:])[-500:])
+
+
+def _a_o_in(dove: str, prep: str, conosciuto: bool) -> str:
+    """«a Lecce», «in Puglia», «nelle Marche»; quello che ha detto lui («vicino a Bari», «zona stadio») resta, se non e' una citta' che si conosce."""
+    if _STA_IN.match(dove):
+        return f"nelle {dove}" if dove.lower() == "marche" else f"in {dove}"
+    resta = prep in ("vicino a", "zona", "provincia di", "centro di") or prep in ("in", "nel", "nella", "al", "alla") and (not conosciuto or re.search(r"(?i)\s(?:a|ad|di)\s", dove))   # «in centro a Lecce»
+    return f"{prep if resta else 'a'} {dove}"
 
 
 def _chiede_dove(coda: str) -> bool:
@@ -115,7 +125,7 @@ def mancava(adesso, domanda_di_jack) -> list[tuple[str, str]]:
             sembra = bool(dove) and (conosciuto or dove_chiede and da_cercare._piatto(dove) not in conoscenti.NOMI and (len(dove.split()) == 1 or dove[:1].isupper() or bool(prep) and len(dove.split()) <= 3 or bool(_COME_UN_PAESE.match(dove))))
             if sembra and not _NON_E_UN_POSTO.search(_liscio(dove)) and len(dove.split()) <= 5:
                 if conosciuto or not quale or prep in ("a", "ad", "in", "di", "zona", "vicino a"):   # «quale negozio?», «quello di Surbo»
-                    pezzi.append(("dove", f"da {dove}" if prima_di == "da" else f"{prep if prep in ('in', 'vicino a', 'zona', 'provincia di', 'centro di', 'nel', 'nella', 'al', 'alla') and not conosciuto else 'a'} {dove}"))
+                    pezzi.append(("dove", f"da {dove}" if prima_di == "da" else _a_o_in(dove, prep, conosciuto)))
                 else:   # «quale cinema?», «l'Odeon»
                     pezzi.append(("quale", resto))
             elif _CI_RIPENSA.search(liscio):

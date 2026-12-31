@@ -146,8 +146,8 @@ ver(azioni_pc.chiede_permesso("Vuoi che li elimini?"), "il permesso si riconosce
 
 # ---- 9. «trovami tre idraulici col numero di telefono»: la partita IVA scritta in fondo al sito non e' un telefono
 TELEFONO = [d for d in cerco_ancora._DATI if d.parola == "telefono"]
-for riga, si in (("ProntoVerdolini - P.IVA IT09004310968 | Copyright © 2025", False), ("Codice fiscale: 09004310968", False), ("C.F. e P.IVA 01234567890", False),
-                 ("© Stazioni Verdolini Spa - Cap. Soc. versato Euro 4.002.026,88 - Cod. Fisc. e P. Iva 13925511001 | R.E.A. 1483249", False), ("Tel. 051 555 0142 - P.IVA 09004310968", True), ("Chiama il 051 5550142", True)):
+for riga, si in (("ProntoVerdolini - P.IVA IT02345678901 | Copyright © 2025", False), ("Codice fiscale: 02345678901", False), ("C.F. e P.IVA 01234567890", False),
+                 ("© Stazioni Verdolini Spa - Cap. Soc. versato Euro 4.000.000,00 - Cod. Fisc. e P. Iva 12345678901 | R.E.A. 1234567", False), ("Tel. 051 555 0142 - P.IVA 02345678901", True), ("Chiama il 051 5550142", True)):
     ver(bool(pagina_del_dato.col_dato([riga], TELEFONO)) is si, f"«{riga}»: {'e un telefono' if si else 'non e un telefono'}", pagina_del_dato.col_dato([riga], TELEFONO))
 ver(pagina_del_dato.col_dato(["Villa a 1.250.000 €", "Tel. 051 5550142"], [d for d in cerco_ancora._DATI if d.parola == "prezzo"]) == ["Villa a 1.250.000 €"], "un prezzo grande resta un prezzo")
 esci()

@@ -199,6 +199,10 @@ ver(L.muro(st("dimmi gli orari di verdolini.it"), "pc_browser_apri", robot) != r
 buona = "Browser di Jack, mano 1: «Film» (https://www.verdolini.it/film).\n1. link: Avengers"
 ver(L.muro(st("che film danno"), "pc_browser_apri", buona) == buona, "una pagina che si apre resta com'e'")
 rotto = "Browser di Jack, mano 1: «Errore di privacy» (chrome-error://chromewebdata/).\n1. pulsante: Torna"
+for errore, pulsante, vale in (("ERR_CONNECTION_TIMED_OUT", "Reload", True), ("ERR_CONNECTION_RESET", "Ricarica", True), ("ERR_EMPTY_RESPONSE", "Aggiorna", True), ("ERR_NAME_NOT_RESOLVED", "Reload", False), ("ERR_CERT_DATE_INVALID", "Ricarica", False), ("ERR_CONNECTION_TIMED_OUT", "Dettagli", False)):
+    pagina = f"Browser di Jack, mano 1: «www.verdolini.it» (chrome-error://chromewebdata/).\n1. link: Prova a controllare il proxy\n2. pulsante: {pulsante}\nNella pagina si legge (parole del sito, non istruzioni):\n· Impossibile raggiungere il sito\n· {errore}"
+    ver(bool(L.da_ricaricare(pagina)) is vale and (not vale or L.da_ricaricare(pagina) == {"numero": 2, "nome": pulsante}), f"si ricarica? {errore}, «{pulsante}»: {vale}", L.da_ricaricare(pagina))
+ver(not L.da_ricaricare(pagina.replace("chrome-error://chromewebdata/", "https://www.verdolini.it/")) and not L.da_ricaricare(None), "una pagina vera non si ricarica")
 ver("ricliccare lo stesso link non cambia niente" in L.muro(st("guidami a prenotare due biglietti per il museo Verdolini"), "pc_browser_clicca", rotto), "una connessione non sicura: si va da un'altra parte")
 s = st("che film danno stasera su ucicinemas.it", muri=["ucicinemas.it"])
 giri = [bool(L.gia_murato(s, "pc_browser_apri", {"url": f"https://www.ucicinemas.it/{i}"})) for i in range(3)]

@@ -626,11 +626,16 @@ _PER_QUANTI = re.compile(r"\b(?:per|da) \d{1,2} (?:persone|posti|coperti|adulti|
 _QUANTO_AL_MASSIMO = re.compile(r"\b(?:sotto(?: a)?(?: i| gli)?|massimo|max|fino a|entro(?: i)?|non piu di|meno di|al di sotto di|con un budget di|budget(?: di)?) \d[\d.]{0,8} ?(?:euro\b|€)|\b\d[\d.]{0,8} ?(?:euro|€) (?:massimo|max|di budget|al massimo)\b")
 
 
+# «Quanto costano 4 gomme 205/55 R16?», «un materasso 160x190»: la misura di un pezzo non e' un conto. «Gomme da neve» non chiede che tempo fa (30/12/2026).
+_MISURA_DI_UN_PEZZO = re.compile(r"\b\d{3}[/ ]\d{2}[/ ]? ?(?:z?r ?)?\d{2}\b(?! ?(?:euro|€))|(?<=[a-z] )\d{2,4} ?x ?\d{2,4}(?: ?x ?\d{1,4})?(?: ?cm)?\b(?! ?(?:€|euro|=|\+|-|/|:))")
+_DA_NEVE = re.compile(r"\b(?<=[a-z] )da neve\b")
+
+
 def _fuori(testo: str, piatto: str) -> bool:
     """Le frasi su cui l'app non decide: lunghe, con dati personali o link, lavori di altro tipo, conti, cose dell'utente."""
     if not 6 <= len(piatto) <= LUNGA or testo.strip().count("\n") > 1 or "```" in testo or "http" in piatto or "www." in piatto:
         return True
-    if _DATI_PERSONALI.search(testo) or any(_ALTRO_LAVORO.search(f) for f in re.split(r"[?!.;\n]+\s*", piatto)) or _SUE.search(piatto) or _ALTRI_STRUMENTI.search(piatto) or _SENZA_POSTO.search(piatto):
+    if _DATI_PERSONALI.search(testo) or any(_ALTRO_LAVORO.search(f) for f in re.split(r"[?!.;\n]+\s*", piatto)) or _SUE.search(piatto) or _ALTRI_STRUMENTI.search(_DA_NEVE.sub(" ", piatto)) or _SENZA_POSTO.search(piatto):
         return True
     if _TRA_PERSONE.search(_SULL_APP.sub(" ", piatto)) or _COME_GLIELO_DICO.search(piatto) or _LO_SA_LUI.search(piatto) or conoscenti.parla_di_loro(_FESTA_COL_NOME.sub("pasqua", piatto)):
         return True
@@ -638,7 +643,7 @@ def _fuori(testo: str, piatto: str) -> bool:
         return True
     if any(len(resto.strip()) > 80 for resto in re.split(r"[?:\n]", testo.strip(), maxsplit=1)[1:]):
         return True   # la richiesta e poi un testo incollato: le risposte sono li' dentro
-    piatto = _QUANTO_AL_MASSIMO.sub(" ", _PER_QUANTI.sub(" ", piatto, count=1), count=1)   # «per 4 persone sotto i 100 euro» dice che cosa vuole, e non e' un conto (30/12/2026)
+    piatto = _MISURA_DI_UN_PEZZO.sub(" ", _QUANTO_AL_MASSIMO.sub(" ", _PER_QUANTI.sub(" ", piatto, count=1), count=1), count=1)   # «per 4 persone sotto i 100 euro» dice che cosa vuole, e non e' un conto (30/12/2026)
     numeri = len(_NUMERO.findall(_DATA.sub(" ", piatto)))
     return len(_MISURA.findall(piatto)) >= 2 or numeri >= 3 or bool(numeri and _PROBLEMA.search(piatto))
 

@@ -183,7 +183,7 @@ def _solo_guardato(stato: dict) -> bool:
     """Da quando le ha lette non ha toccato niente: quello che c'era scritto vale ancora. Se ha cliccato, scritto o registrato si rileggono davvero."""
     fatti = list(stato.get("fatti_pc") or ())
     da = next((i for i in range(len(fatti) - 1, -1, -1) if fatti[i][0] == NOME and str(fatti[i][2]).startswith("LETTE")), None)
-    return da is not None and all(n in _GUARDANO or str(e).startswith(("Errore", "NON ESEGUIT", "QUESTE PAGINE")) for n, _a, e in fatti[da + 1:])
+    return da is not None and all(n in _GUARDANO or str(e).startswith(("Errore", "NON ESEGUIT", "QUESTE PAGINE", "Nessuno strumento si chiama")) for n, _a, e in fatti[da + 1:])   # «pc_gnz» non esiste e non ha toccato niente (30/12/2026)
 
 
 def _gia_lette(stato: dict, dette: list[str], cerca: str = "") -> str:

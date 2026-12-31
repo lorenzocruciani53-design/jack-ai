@@ -2,7 +2,7 @@
 # giorno si conta, di ognuno e di tutti; chi esagera si ferma fino a domani, e gli altri non se ne accorgono. Si conta anche quello che
 # si riscrive in un minuto. E gli archivi del Team, che si riscrivono tutti a ogni cambiamento, hanno un peso massimo.
 import os; os.environ.update(SUPABASE_URL="", SUPABASE_KEY="", GROQ_API_KEY="", NVIDIA_NIM_API_KEY="", GOOGLE_API_KEY="", CLOUDFLARE_API_TOKEN="")  # Niente servizi veri nelle prove
-import json, pathlib, sys, tempfile
+import json, pathlib, sys, tempfile, time
 from urllib.parse import quote
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 os.environ.update(SECRET_KEY="k", OPENROUTER_API_KEY="x", DATI_LOCALI="0", DATI_LOCALI_DIR=tempfile.mkdtemp(), JACK_PERSONALE="", AMMINISTRATORI="capo@prova.it")
@@ -87,12 +87,15 @@ chk("quaranta salvataggi dello stesso file sono uno", set(stati) == {200} and db
 
 # ------------------------------------------------------------------ quello che si riscrive
 # Una riga cambiata resta per circa un minuto anche com'era prima: chi la cambia mille volte riempie il database senza mettere niente.
-azzera()
-argini.RISCRITTO.a_testa = 3 * MB
-stati = []
-while len(stati) < 60 and 429 not in stati:
-    r = elio.put(f"/api/codice/{pid}/file", json={"percorso": "a.txt", "contenuto": f"{len(stati)}{riga}"})
-    stati.append(r.status_code)
+for _ in range(4):   # si conta dentro a un minuto dell'orologio: se scatta a meta', il conto riparte e la prova si rifa'
+    azzera()
+    argini.RISCRITTO.a_testa = 3 * MB
+    stati, minuto = [], time.time() // 60
+    while len(stati) < 60 and 429 not in stati:
+        r = elio.put(f"/api/codice/{pid}/file", json={"percorso": "a.txt", "contenuto": f"{len(stati)}{riga}"})
+        stati.append(r.status_code)
+    if time.time() // 60 == minuto:
+        break
 chk("chi riscrive troppe volte lo stesso file aspetta un minuto", 9 <= len(stati) <= 16 and r.json()["error"] == argini.RISCRITTO.perche, (len(stati), r.text[:200]))
 chk("...anche per cancellare", elio.delete(f"/api/projects/{pid}").status_code == 429)
 chk("...ma intanto legge", elio.get("/api/conversations").status_code == 200)

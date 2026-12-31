@@ -184,7 +184,7 @@ def _dopo_un_controllo(messages) -> bool:
 # Il suo, e non quello di scuola: «- Italiano (quaderno a righe)» e «Stato del notebook: acceso» perdevano un pezzo (30/12/2026).
 _QUADERNO = re.compile(r"(?im)^[ \t]*(?:[#*_>\-]+[ \t]*)?(?:riassunto|riepilogo|stato|situazione|summary)\b[^\n]{0,60}\b(?:(?:dal|del|nel|sul|secondo il|mio) quaderno(?: di lavoro)?|quaderno di lavoro|(?:from (?:the|my)|working|work) notebook)\b[^\w\n]{0,12}\n+|"
                        r"(?<![ \t])[ \t]*\((?:(?:[^()\n]{0,80}\b)?quaderno di lavoro\b[^()\n]{0,80}|(?:[^()\n]{0,40}\b)?(?:dal(?: mio)?|vedi(?: il)?|come da|secondo il) quaderno\s?)\)")
-_OBIETTIVO = re.compile(r"(?i)^[\W_]*(?:l['’])?obiettivo\s+(?:è\s+)?(?:gi[àa]\s+)?(?:stato\s+)?(?:completat[oa]|raggiunt[oa])\s*[*_]*\s*[:.!,–—-]+\s*")
+_OBIETTIVO = re.compile(r"(?i)^[\W_]*(?:l['’])?obiettivo\s+(?:è\s+)?(?:gi[àa]\s+)?(?:stato\s+)?(?:completat|raggiunt|compiut|conseguit|terminat)[oa]\s*[*_]*\s*[:.!,–—-]+\s*")
 # «✓ hai già letto il prezzo: costa 6,50 €»: risponde al suo quaderno, che le cose fatte le segna cosi', e non a chi ha chiesto. «✅ Ho già scritto la lista: la trovi sopra», «✅ Hai già trovato casa: ora il mutuo»
 # lo dicono a lui (30/12/2026).
 _GIA_FATTO = re.compile(r"(?i)[✓✔☑✅][*_ \t]*(?:l['’])?(?:hai|ho|abbiamo)\s{1,3}gi[àa]\s{1,3}(?:lett|vist|apert|guardat|controllat|cercat|trovat|cliccat|verificat|visitat|raccolt|ottenut|recuperat)[oaie](?:\s{1,3}[^\s:.,;!?\d]{1,30}){0,3}\s{1,3}(?:l['’])?"
@@ -314,16 +314,21 @@ _DEL_TU = {"può": "puoi", "puo'": "puoi", "potrà": "potrai", "potrebbe": "potr
            "tornerà": "tornerai", "torna": "torni", "cerca": "cerchi", "legge": "leggi", "leggerà": "leggerai"}
 _L_UTENTE = re.compile(r"\b(?P<l>[Ll])['’]utente\s+(?P<in_mezzo>(?:(?:mi|me|lo|la|li|le|ne|ci|non|ora|adesso|poi|già|gia'|ancora|anche|stesso)\s+){0,3})(?P<verbo>" + "|".join(sorted(map(re.escape, _DEL_TU), key=len, reverse=True)) + r")(?!\w)")
 _DELL_UTENTE = re.compile(r"\b(?P<art>il|lo|la|i|gli|le|(?:su|ne|da|a|de)(?:l|llo|lla|i|gli|lle)|del|dal|al|sul|nel)\s+(?P<cosa>[^\W\d_]{2,20})\s+dell['’]utente\b", re.I)
-_TERZA = re.compile(r"(?i)\b(?:su[oaei]|suoi|loro|sé|si|gli)\b")
+_TERZA = re.compile(r"(?i)\b(?:su[oaei]|suoi|loro|sé|si|gli(?! (?:orari|altri|stessi|ultimi|appuntamenti|spettacoli|eventi|ordini|indirizzi|allegati|articoli|acquisti|aggiornamenti|errori|sconti|esami|anni)\b))\b")   # «gli orari» e' un articolo
 _ANCHE_D_ALTRI = {"è", "era", "ha", "aveva", "avrà", "sa", "sta", "stava", "sarà", "trova", "torna", "tornerà"}   # «… e sarà pronto domani»: il soggetto puo' essere un altro
 _VERBI_SUOI = "|".join(sorted(map(re.escape, set(_DEL_TU) - _ANCHE_D_ALTRI), key=len, reverse=True))
-_E_POI = re.compile(r"(?P<prima>\b(?:e|ed|o|oppure)\s+(?:(?:mi|me|lo|la|li|le|ne|ci|non|poi)\s+){0,2})(?P<verbo>" + _VERBI_SUOI + r")(?!\w)|(?P<virgola>,\s+)(?P<deve>deve|può|dovrà|potrà)(?=\s+\w{2,20}(?:mi|mel[oaie])\b)")
+_E_POI = re.compile(r"(?P<prima>\b(?:e|ed|o|oppure)\s+(?:(?:mi|me|lo|la|li|le|ne|ci|non|poi)\s+){0,2})(?P<verbo>" + _VERBI_SUOI + r")(?!\w)|(?P<virgola>,\s+)(?P<deve>deve|può|dovrà|potrà)(?=\s+(?:\w{2,20}(?:mi|mel[oaie])|dir[lm]\w{1,3}|(?:specificar|indicar|sceglier)\w{0,3})\b)")
 _QUANDO_VUOLE = re.compile(r"(?i)\b(quando|se|come|dove|cosa|quello che)\s+(vuole|vorrebbe|desidera|preferisce|può|deve)(?!\w)")
 _CHE_TU = re.compile(r"\b(?P<che>[Cc]he|[Pp]urché|[Aa]ffinché|[Ff]inché|[Nn]el caso) l['’]utente(?P<poi>\s+(?:(?:non|mi|me|ce|ci|lo|la|li|le|ne|ora|adesso)\s+){0,3}(?:abbia|sia|voglia|possa|debba|sappia|intenda|scelga|apra|confermi|decida|preferisca|dica|faccia|"
                      r"vada|dia|scriva|chieda|metta|prenda|legga|veda|risponda|indichi|clicchi|completi|acceda|entri|inserisca|mandi|invii|paghi|chiuda|accetti|specifichi)(?!\w))")
 _VOLEVA = re.compile(r"\A\s{0,3}[*_]{0,3}L['’]utente\s+(?:mi\s+)?(?:voleva|cercava|chiedeva|aveva chiesto)\b")
 _DI_LUI = re.compile(r"(?i)\bgli (?=(?:interessa(?:no)?|piace|piacciono|serv(?:e|ono)|convien(?:e|gono)|va bene|vanno bene)\b)")
 _ME_LO_DICE = re.compile(r"(?i)\b(?P<quando>(?:appena|quando|se|finché|una volta che)\s+(?:(?:mi|me|ce|ci|lo|la|li|le|ne|non)\s+){0,3})(?P<verbo>vuole|vorrebbe|preferisce|desidera|dice|conferma|indica|sceglie)(?!\w)")
+# «L'utente non deve fare nulla: gli ho già mostrato tutto», «L'utente deve accedere con la sua password»: il soggetto e' chi legge, e anche «gli» e «sua» sono i suoi (AI vera, 30/12/2026)
+_L_UTENTE_FA = re.compile(r"\A[\s*_>-]{0,6}(?:se |quando |ora |adesso )?l['’]utente\s", re.I)
+_GLI_HO = re.compile(r"\b(?P<g>[Gg])li (?=(?:ho|abbiamo|avevo) (?:già |gia' |appena |anche )?(?:mostrat|dett|dat|scritt|elencat|indicat|mess|rispost|spiegat|chiest|lasciat|mandat|preparat)[oaie]\b)")
+_LE_SUE_COSE = re.compile(r"\b(?P<v>[Ss]u(?:a|o|e|oi)) (?=(?:password|account|profilo|codic[ei]|credenziali|spid|cie|telefono|cellulare|e-?mail|posta|carta|area|pagina|computer|pc|browser|città|indirizzo|dati|prenotazion[ei]|ordin[ei]|carrello|abbonamento|scelta|risposta|conferma)\b)", re.I)
+_SE_VUOLE_DEVE = re.compile(r"\A(?P<prima>\s*Se vuoi(?: (?!(?:il|lo|la|i|gli|le|un|uno|una|deve|può)\b)[^\s.,;:!?]{1,30}){1,5},? )(?P<deve>deve|può|dovrà|potrà)(?!\w)")
 _A_LUI = {"dall": "da te", "all": "a te", "per l": "per te", "con l": "con te"}
 _PER_L_UTENTE = re.compile(r"(?i)(?<!risposta )(?<!messaggio )(?<!chiedi )(?<!citarla )(?<!citarlo )\b(?P<come>dall|all|per l|con l)['’]utente\b(?P<poi>[:*_ ]{1,6}(?:come|cosa|che cosa|se|quale|quali|quando|dove|quanto|quant[ie])\s+(?P<verbo>" + _VERBI_SUOI + r")(?!\w))?")
 _IO_A_LUI = re.compile(r"(?i)\b(?P<verbo>propongo|chiedo|chiederò|consiglio|suggerisco|segnalo|segnalerò|dico|dirò|ricordo|lascio|serve|servono|servirà)\s+all['’]utente\b(?=[:*_ ]{0,6}(?P<poi>))")
@@ -380,6 +385,9 @@ def del_tu(messages, testo: str, chiesto: str = "") -> str:
             frase, di_lui = frase[:m.start()] + f"{m['che']} tu{m['poi']}" + frase[m.end():], True
         if di_lui:
             frase = _ME_LO_DICE.sub(lambda v: v["quando"] + _DEL_TU[v["verbo"].lower()], _DI_LUI.sub(lambda v: "Ti " if v[0][0] == "G" else "ti ", frase))
+            frase = re.sub(r"\b([Ss]ta|[Tt]occa|[Ss]petta) a lui\b", r"\1 a te", _SE_VUOLE_DEVE.sub(lambda v: v["prima"] + _DEL_TU[v["deve"]], frase))
+        if _L_UTENTE_FA.match(frase) and " ".join(frase.lower().split())[:60] not in letto:
+            frase = _LE_SUE_COSE.sub(lambda v: v["v"][0].translate({83: "T", 115: "t"}) + v["v"][1:] + " ", _GLI_HO.sub(lambda v: "Ti " if v["g"] == "G" else "ti ", frase))
         if not _TERZA.search(frase) and not any(" ".join(frase[x.start():x.end() + 14].lower().split()) in letto for x in _PER_L_UTENTE.finditer(frase)):
             frase = _a_te(frase)
         m = _L_UTENTE.search(frase)
@@ -591,6 +599,26 @@ def senza_appunti(testo: str, chiesto: str = "") -> str:
     return resto if _lettere(resto) > max(80, _lettere(m[0]) if m else 0) and not _VUOLE_SUGGERIMENTI.search(chiesto) else testo
 
 
+# «Manca nulla per rispondere.», «**Rispondi all'utente: a Pescara stasera non danno film.**», «…, inclusi i dati appena letti», «Partendo dai dati che hai letto:»: sono le note dell'app («cosa manca ancora?», «quello che hai
+# letto»), ridette a chi non le ha viste (quattro risposte vere su 545, 30 e 31/12/2026).
+_NON_MANCA = re.compile(r"(?i)\A\W{0,4}(?:no,? )?(?:(?:non )?manca(?:va)? (?:pi[uù] |ancora )?(?:nulla|niente|altro)|(?:nulla|niente) manca)(?P<per> (?:per (?:poter )?(?:rispondere|completar\w{1,3}|concludere|finire)|per (?:la risposta|l['’]obiettivo)|all['’]obiettivo)\b[^.:!\n]{0,60})?\s{0,2}[.:!]\s+")
+_LO_CHIEDEVA_L_APP = re.compile(r"\bmanca (?:ancora|qualcosa|qualche)\b")
+_RISPONDIGLI = re.compile(r"(?i)\brispondi all['’]utente\b[*_ \t]{0,6}(?::|\bche\b)[*_ \t]{0,3}(?P<poi>\w?)")
+_APPENA_LETTI = re.compile(r"(?i),? (?:inclus[ie]|compres[ie]) (?:anche )?(?:i|quell[ei]) (?:dati |pagine )?(?:che ho )?(?:appena |gi[àa]'? )lett[ie]\b")
+_CHE_HAI_LETTO = re.compile(r"(?i)\A\W{0,4}(?:partendo|basando(?:mi|ci)|in base|stando) (?:da|dai|su|sui|a|ai) (?:quello|dati|numeri|risultati)(?: \w{3,12})? che hai (?:gi[àa]'? |appena )?(?:lett|trovat|raccolt)[oi]\s{0,2}[:,]\s*(?P<poi>\w?)")
+
+
+def senza_appunti_dell_app(messages, testo: str, chiesto: str = "") -> str:
+    if re.search(r"(?i)\butent[ei]\b", chiesto) or _UN_TESTO_SUO.search(chiesto):
+        return testo
+    pulito, grande = testo, lambda m: m["poi"].upper()  # noqa: E731
+    if (m := _NON_MANCA.match(pulito)) and (m["per"] or not re.search(r"(?i)\bmanc", chiesto) and any(x.get("role") == "user" and _LO_CHIEDEVA_L_APP.search(str(x.get("content"))) for x in messages or ())):
+        resto = pulito[m.end():]
+        pulito = resto[:1].upper() + resto[1:]
+    pulito = _CHE_HAI_LETTO.sub(grande, _APPENA_LETTI.sub("", _RISPONDIGLI.sub(grande, pulito))).strip()
+    return pulito if pulito != testo.strip() and _lettere(pulito) > 25 else testo
+
+
 def senza_la_domanda(testo: str, chiesto: str = "") -> str:
     """«L'utente mi chiede di riepilogare i numeri. Ecco i dati…»: la prima frase e' la domanda ricopiata per se', anche quando la risposta sta nello stesso capoverso (26/12/2026)."""
     m = _L_UTENTE_VUOLE.match(testo)
@@ -664,11 +692,15 @@ _DELLA_MANO = re.compile(r"\b(finestra|scheda|pagina) (?:della|nella|sulla) mano
 _NELLA_MANO = re.compile(r"\b([NnSs])(?:ell|ull)a mano \d{1,2}\b")
 
 
+_NUMERO_DEL_LINK = re.compile(r"[ \t]?\((?:link|pulsant[ei]|botton[ei]|element[oi]) (?:n\.? ?)?\d{1,4}(?:(?:, | e |,|-)\d{1,4}){0,6}\)", re.I)   # «Salute! (link 57 e 21)»: i numeri dell'elenco dei pulsanti li vede solo l'AI (30/12/2026)
+
+
 def senza_mani(messages, testo: str) -> str:
     """Solo in una chat dove il browser l'ha usato davvero: chi parla di una partita a carte non se ne accorge."""
-    if not re.search(r"(?i)\bman[oi] \d", testo) or not any(m.get("role") == "tool" and "mano " in str(m.get("content"))[:600] for m in messages or () if isinstance(m, dict)):
+    del_browser = lambda m: bool(re.search(r"\b[Mm]ano \d", str(m.get("content"))[:600])) if m.get("role") == "tool" else m.get("role") == "user" and bool(_NOTA.match(str(m.get("content"))[:300]) and re.search(r"\bmano \d", str(m.get("content"))[:9000]))  # noqa: E731
+    if not (re.search(r"(?i)\bman[oi] \d", testo) or _NUMERO_DEL_LINK.search(testo)) or not any(del_browser(m) for m in messages or () if isinstance(m, dict)):   # durante una guida la pagina gliela da' una nota dell'app (30/12/2026)
         return testo
-    return _NELLA_MANO.sub(lambda m: ("N" if m[1] in "NS" else "n") + "el browser", _DELLA_MANO.sub(r"\1", _MANO_IN_PARENTESI.sub("", testo)))
+    return _NELLA_MANO.sub(lambda m: ("N" if m[1] in "NS" else "n") + "el browser", _DELLA_MANO.sub(r"\1", _MANO_IN_PARENTESI.sub("", _NUMERO_DEL_LINK.sub("", testo))))
 
 
 def _senza_vuoti(testo: str) -> str:
@@ -709,7 +741,7 @@ def da_mostrare(messages, testo):
     testo = senza_mani(messages, senza_note_copiate(messages, senza_note_del_pc(_senza_parole_sue(testo, chiesto))))
     suo = _DEL_CONTROLLO.search(chiesto) and re.match(r"(?i)\W*il controllo\b", testo)
     testo = _senza_ripensamenti(messages, _senza_scuse_di_fuori(senza_scuse(testo)) if _dopo_un_controllo(messages) and not suo else testo, chiesto)
-    testo = senza_la_domanda(senza_se(_non_a_chi_controlla(messages, testo), chiesto), chiesto)
+    testo = senza_appunti_dell_app(messages, senza_la_domanda(senza_se(_non_a_chi_controlla(messages, testo), chiesto), chiesto), chiesto)
     testo = senza_ordini(messages, senza_quaderno(senza_giuramenti(messages, senza_eco(senza_quella_di_prima(testo) if _fermata_prima(messages) else testo, chiesto), chiesto), chiesto), chiesto).replace("compare sotto la tua risposta", "è qui sotto")
     return _detta_a_lui(messages, testo, chiesto)
 

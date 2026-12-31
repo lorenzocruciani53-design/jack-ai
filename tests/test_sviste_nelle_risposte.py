@@ -9,7 +9,7 @@ import pathlib
 
 from richiesta_intera import esci, in_chat, oggi_e   # prima di app: prepara le cartelle finte
 
-from app import ai_router, cerca_bene, cerco_ancora, dopo_la_domanda, giorno_giusto, pagina_del_dato, tempo, testo_interno, verita
+from app import ai_router, cerca_bene, cerco_ancora, dopo_la_domanda, giorno_giusto, pagina_del_dato, programma_film, tempo, testo_interno, verita
 
 _LA_CATENA = pathlib.Path(__file__).with_name("test_nella_sua_citta.py").read_text(encoding="utf-8").split("# ---- 1. ")[0]
 with contextlib.redirect_stdout(io.StringIO()):
@@ -104,14 +104,16 @@ ver(not di("sì", QUALE, [("user", VUOLE), ("assistant", LISTA.rsplit("Vuoi", 1)
 # ---- 5. la partita IVA non e' un telefono
 TELEFONO = [d for d in cerco_ancora._DATI if d.parola == "telefono"]
 PREZZO = [d for d in cerco_ancora._DATI if d.parola == "prezzo"]
-for riga, c_e in (("© Verdolini Retail Spa - Cap. Soc. Euro 4.002.026,88 - Cod. Fisc. e P. Iva 13925511001 | R.E.A. 1483249", False), ("Tel. 0832 555 0101 - P. IVA 01234567890", True), ("Chiama il numero 0832 555 0101", True)):
+for riga, c_e in (("© Verdolini Retail Spa - Cap. Soc. Euro 4.000.000,00 - Cod. Fisc. e P. Iva 12345678901 | R.E.A. 1234567", False), ("Tel. 0832 555 0101 - P. IVA 01234567890", True), ("Chiama il numero 0832 555 0101", True)):
     ver(bool(pagina_del_dato.col_dato([riga], TELEFONO)) is c_e, f"{'ha' if c_e else 'non ha'} un telefono: «{riga}»", pagina_del_dato.col_dato([riga], TELEFONO))
 ver(bool(pagina_del_dato.col_dato(["Villa a Lecce: 1.250.000 €"], PREZZO)), "un prezzo grande resta un prezzo")
 
 # ---- 6. i giorni giusti anche in Jack Code
 oggi_e(2026, 12, 30)
 FATTI.clear()
+da_sola, programma_film.gia_pronta = programma_film.gia_pronta, lambda _stato: ""   # la risposta scritta dall'AI: quella dell'app il giorno lo sa
 r, volte = jack(Italiana(), "vai su verdolinicinemas.it e dimmi quando danno Salsedine a Milano", [("pc_browser_apri", {"cosa": "verdolinicinemas.it"})], lambda _m, _t: "Salsedine! la danno sabato 3 gennaio 2027 alle 22:00 al Verdolini Aurora di Milano.")
+programma_film.gia_pronta = da_sola
 ver("domenica 3 gennaio 2027" in r["reply"] and "sabato 3" not in r["reply"], "«sabato 3 gennaio» e' una domenica", r["reply"][:300])
 NEL_FILE = "Nel file «turni.txt» c'è scritto: «sabato 3 gennaio 2027, turno di Fulvio»."
 giusti = lambda risposta, lette, coi_file: tempo.giorni_giusti(risposta, "che cosa c'è scritto in turni.txt?", datetime.datetime(2026, 12, 30, 18), lette, coi_file)  # noqa: E731
@@ -135,6 +137,9 @@ for fine, resta in (("Vuoi che ne chiami uno per chiedere disponibilità e preve
                     ("Se vuoi, chiamo io lo 0832 000000.", "Se vuoi, chiamo io lo 0832 000000."), ("Vuoi che li metta in una tabella?", "Vuoi che li metta in una tabella?")):
     ver((x := verita.senza_telefonate(f"{DUE}\n\n{fine}")) == (f"{DUE}\n\n{resta}" if resta else DUE), f"in fondo «{fine[:50]}»", x[-200:])
 ver(verita.senza_telefonate("Vuoi che chiami io la segreteria?") == "Vuoi che chiami io la segreteria?", "se era tutta la risposta non resta vuota")
+for fine, via in (("Vuoi che provi a sentire se qualcuno ha disponibilità per stasera o per domani a pranzo?", True), ("Vuoi che provi a chiamare il ristorante?", True), ("Posso sentire io il locale, se vuoi?", True), ("Vuoi che senta l'audio e te lo scriva?", False),
+                  ("Vuoi sentire anche la versione breve?", False), ("Vuoi che provi a cercare altri locali?", False), ("Vuoi che provi a chiamare il file «Spese»?", False)):   # AI vera, 31/12/2026
+    ver((verita.senza_telefonate(f"{DUE}\n\n{fine}") == DUE) == via, f"{'via' if via else 'resta'} «{fine[:60]}»", verita.senza_telefonate(f"{DUE}\n\n{fine}")[-160:])
 for frase, si in (("Vuoi che ne chiami uno per chiedere un preventivo?", True), ("Vuoi che lo chiami per sapere se è libero?", True), ("Vuoi che lo chiami io?", True), ("Vuoi che lo chiami così?", False)):
     ver(("telefonare a nessuno" in verita._promette_e_basta({"chiesto": "trovami un idraulico", "user_message": "trovami un idraulico", "messages": []}, f"{DUE}\n\n{frase}")) == si, f"«{frase}»: {'torna indietro' if si else 'va bene'}")
 r, volte = in_chat([], "trovami un idraulico a Lecce col numero", trovato=lambda q: DUE, poi=f"{DUE}\n\nVuoi che ne chiami uno per chiedere un preventivo?")
