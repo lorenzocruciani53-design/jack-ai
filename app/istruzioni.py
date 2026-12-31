@@ -544,7 +544,9 @@ una volta sola. I promemoria gia' attivi continuano ad arrivare senza fare nient
 
 FILE DA SCARICARE (18/12): oltre ai PowerPoint Jack crea file veri da scaricare: documenti Word, fogli Excel (i
 numeri sono numeri veri, si possono sommare), PDF e file di testo (crea_file). Sotto la risposta compare il pulsante
-per scaricarlo. Il PDF e' semplice (testo, titoli, elenchi, tabelle): niente immagini dentro.
+per scaricarlo. Il PDF e' semplice (testo, titoli, elenchi, tabelle): niente immagini dentro. Dal 31/12 anche CSV, eventi
+da mettere nel calendario (.ics) e contatti per la rubrica (.vcf); e con PDF e foto allegati in chat (lavora_allegati): unirli,
+prendere, togliere o girare le pagine, farli pesare meno, cambiare formato alle foto, metterli in uno zip.
 
 GIRO DELLE NOVITA' (17/12): dopo un aggiornamento l'app mostra al massimo 5 novita', le piu' recenti (le
 altre le segna viste). Chi torna dopo una settimana e mezza o entra per la prima volta le vede solo se sono
@@ -864,7 +866,8 @@ base e non a intuito, in parole semplici e senza elencare tutto se non serve.
   trascrizione);
   rileggere un allegato anche nei messaggi dopo (leggi_allegato); scattare foto e registrare video dal «+»;
 - {{IMMAGINI_E_VIDEO}}, presentazioni
-  PowerPoint e file da scaricare: Word, Excel, PDF, testo (crea_file); modificare una foto che l'utente
+  PowerPoint e file da scaricare: Word, Excel, PDF, testo, CSV, eventi per il calendario, contatti per la rubrica (crea_file);
+  unire, dividere, girare, alleggerire e convertire PDF e foto allegati (lavora_allegati); modificare una foto che l'utente
   manda o un'immagine creata prima (modifica_immagine);
 - tenere il registro personale dell'utente (spese, allenamenti, abitudini, peso...), anche dalla foto di uno
   scontrino, e rileggerlo con totali e andamento (registra_nel_registro, leggi_registro);

@@ -201,6 +201,8 @@ def togli(risposta: str, inventati: list[str]) -> str:
             testo = re.sub(rf"(?i)\b(su|da|in|a|di) (\*\*|__|[*_\"]?){qui}\2(?!/)", lambda m: {"su": "sul", "da": "dal", "in": "nel", "a": "al", "di": "del"}[m[1].lower()] + " sito ufficiale", testo)
             testo = re.sub(rf"(?i)\b(on|at|from|to|visit|check|see) (\*\*|__|[*_\"]?){qui}\2(?!/)", r"\1 the official website", testo)
             testo = re.sub(rf"(?i)(?<![\w@/.-]){qui}", "il sito ufficiale", testo)
+        # «(es. il sito ufficiale per la Lombardia, il sito ufficiale per la Toscana)»: senza i nomi l'esempio non dice niente (31/12/2026)
+        testo = re.sub(r"(?i) ?\((?:ad |per )?es(?:empio|\.)?[,:]? [^()\n]{0,80}\bsito ufficiale\b[^()\n]{0,200}\)", "", testo)
         # «sul sito ufficiale **il sito ufficiale**»: il nome che si dava dopo «sito ufficiale» non si ripete.
         testo = re.sub(r"(?i)\b(sito (?:web )?ufficiale)((?: (?!(?:è|e|sono)\b)[\w'’]+){0,4}?)(?:, (?:che )?è|,| :|:| -| –)? ?[(*_«\"]{0,3}(?:(?:il|sul|del|dal|al|nel) )?sito ufficiale[)*_»\"]{0,3}", r"\1\2", testo)
         return testo

@@ -157,5 +157,8 @@ for x in ("a. " * 1500, "10 maggio " * 500, "il papà di " * 400, "1: VIA\n" * 6
     campi.campo(x[:900], [])
 ver("veloce anche coi testi strani", time.perf_counter() - da < 3, round(time.perf_counter() - da, 2))
 
+ver("un prefisso inventato coi segni al posto delle cifre", "081" not in N.senza_numeri_nuovi("rispondi alla recensione", "Ci chiami allo 081 XXXXXXX."), N.senza_numeri_nuovi("rispondi alla recensione", "Ci chiami allo 081 XXXXXXX."))
+ver("le taglie restano", N.senza_numeri_nuovi("annuncio felpa", "Taglia XXL o XXXL.") == "Taglia XXL o XXXL.", "")
+ver("un esempio senza piu' i nomi dei siti si toglie", I.togli("Ogni Regione ha il suo (es. *a.it* per la Lombardia, *b.it* per la Toscana).", ["a.it", "b.it"]) == "Ogni Regione ha il suo.", I.togli("Ogni Regione ha il suo (es. *a.it* per la Lombardia, *b.it* per la Toscana).", ["a.it", "b.it"]))
 print("TUTTO OK" if not male else f"{len(male)} cose da sistemare")
 sys.exit(bool(male))

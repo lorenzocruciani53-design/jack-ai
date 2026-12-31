@@ -1060,6 +1060,11 @@ _IL_MANUALE_DICE = re.compile(r"(?im)(?P<prima>^[-*•> \t]*|[.!?] )il manuale(?
 _HO_VERIFICATO_SUL_MANUALE = re.compile(r"(?im)(?:^|(?<=[.!?]) )(?:ho|abbiamo) (?:verificat|controllat|ricavat|pres)[oaie] [^.!?\n]{0,60}(?:nel|dal|del|sul|col|con il) manuale(?: di jack)?\b(?! d[ei'])[^.!?\n]{0,160}[.!?]?")
 
 
+# «Per la normativa italiana (manuale Jack): …», «Tassi veri 2026 (manuale: conto deposito)» (31/12/2026).
+_FRA_PARENTESI_IL_MANUALE = re.compile(r"(?i) ?[(\[](?:fonte: ?|dal |dati dal |v\. |vedi |secondo il |come da )?(?:il )?manuale(?:(?: di)? jack)?(?:[:,–-] ?[^()\[\]\n]{0,120})?[)\]]")
+_MANUALE_JACK = re.compile(r"(?i)\b(?:secondo |come da |dal )(?:il )?manuale jack\b[,:]? ?(\w?)")
+
+
 def _senza_manuale(testo: str, chiesto: str) -> str:
     inizio, _, resto = testo.partition("\n\n")
     if len(inizio) <= 500 and re.search(r"(?i)\bignoro\b", inizio) and len(resto) >= 80 and _LE_IGNORO.search(inizio):
@@ -1071,6 +1076,7 @@ def _senza_manuale(testo: str, chiesto: str) -> str:
     if "manuale" not in testo.lower() or re.search(r"(?i)manual|istruzion|libretto", chiesto):
         return testo
     testo = re.sub(r"(?i)\b(segui) i passi del manuale\b(?! d[ei'])", r"\1 questi passi", _DAL_MANUALE.sub("", _USANDO_IL_MANUALE.sub("", _SCALATE_DAL_MANUALE.sub("", testo))))
+    testo = _MANUALE_JACK.sub(lambda m: m[1].upper() if m[0][:1].isupper() else m[1], _FRA_PARENTESI_IL_MANUALE.sub("", testo))
     testo = _IL_MANUALE_DICE.sub(lambda m: m["prima"] + m["segni"] + m["poi"].upper(), testo)
     testo = _HO_VERIFICATO_SUL_MANUALE.sub("", testo).strip() or testo
     return _COME_DICE_IL_MANUALE.sub(lambda m: (" " if m["dopo"] else ", ") + m["poi"] if m["prima"] else m["poi"].upper() if m[0][:1].isupper() else m["poi"], testo)

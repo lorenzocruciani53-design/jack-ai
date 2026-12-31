@@ -940,7 +940,7 @@ _NOMI_BLOCCHI = {**dict.fromkeys(("suggerimenti", "suggerimento", "suggestioni",
                  **dict.fromkeys(("scelta", "scelte", "opzioni"), "scelta"), **dict.fromkeys(("quiz", "questionario"), "quiz"), "testo": "testo", "opera": "opera"}
 _RE_NOME_SOTTO = re.compile(r"^\s*+[*_#]*+\s*+([A-Za-z]+)\s*+:?\s*+[*_]*+\s*+:?\s*$")
 _RE_DENTRO = re.compile(r"^\s*(?:[-*•+?]|\d+[.)]|[A-ZÀ-Þ«\"“])")
-_RE_APERTURA = re.compile(r"(?i)^(?:certo(?: che s[iì])?|certamente|assolutamente|volentieri|ottima domanda|bella domanda|sure|certainly|"
+_RE_APERTURA = re.compile(r"(?i)^(?:certo(?: che s[iì])?|certamente|assolutamente|volentieri|ottima domanda|bella domanda|(?:ottim|buon)[ei] (?:fonti|risultati|informazioni|dati)|sure|certainly|"
                           r"of course|great question)(?:\s*[!.]+\s*|,\s*(?=ecco\b|here\b))")
 _RE_ECCO = re.compile(r"(?i)^(?:ecco|here(?:'s| is| are))\b[^.!?\n]{0,90}:$")
 # «Ecco gli orari di domani, 31 dicembre:» e «Ecco gli ingredienti per 4 persone:» dicono il giorno e le dosi, che nell'elenco sotto non ci sono piu': restano. «Ecco 5 idee:» no (30/12/2026). Lo stesso in static/markdown.js.

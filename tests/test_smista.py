@@ -278,6 +278,10 @@ for atteso, ricerca, chiesto, storia in (
         (True, "mail depressione farmaco lavoro capo", "come suona questa mail?", [MAIL_SUA]), (True, "mail depressione farmaco lavoro capo", "correggila", [MAIL_SUA, NOTA_APP]), (True, "mail depressione farmaco lavoro capo", "suona bene?", [MAIL_SUA]),
         (False, "Verdolini orari concerto Lecce", "a che ora suona il gruppo Verdolini stasera a Lecce?", [NOTA_APP])):
     chk(f"parole prese dal suo testo: {'si' if atteso else 'no'}, «{chiesto}»", bool(smista.dal_suo_testo(ricerca, chiesto, [_u(x) for x in storia])) == atteso)
+# Come comportarsi con qualcuno non si cerca: arrivavano articoli e prezzi dei voli (31/12/2026).
+for si, parole in ((True, "relazione a distanza consigli Italia 2026"), (True, "come comunicare con chi non risponde"), (True, "gelosia nella coppia consigli"), (False, "comunicare con INPS cassetto"),
+                   (False, "visto relazione a distanza coppia"), (False, "gelosia fratellino neonato"), (False, "rapporto a distanza lavoro"), (False, "terapia crisi di coppia costo"), (False, "scadenza bollo auto"), (False, "")):
+    chk(f"fra persone: {parole}", smista.fra_persone(parole) == si)
 smista.ACCESO = False
 chiedi(TOPI)
 chk("spento: niente AI", not viste, viste)

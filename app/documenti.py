@@ -14,25 +14,43 @@ import json
 import re
 import unicodedata
 
-from . import tabelle_scritte
+from . import file_per_app, tabelle_scritte
 
 TIPI = {
     "word": ("application/vnd.openxmlformats-officedocument.wordprocessingml.document", "documento Word"),
     "excel": ("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "foglio Excel"),
     "pdf": ("application/pdf", "PDF"),
     "testo": ("text/plain", "file di testo"),
+    "csv": ("text/csv", "file CSV"),
+    "calendario": ("text/calendar", "file per il calendario"),
+    "contatti": ("text/vcard", "file per la rubrica"),
 }
 SINONIMI = {"docx": "word", "doc": "word", "documento": "word", "xlsx": "excel", "xls": "excel", "foglio": "excel",
-            "csv": "excel", "txt": "testo", "text": "testo", "md": "testo"}
+            "csv": "excel", "txt": "testo", "text": "testo", "md": "testo",   # csv: i controlli sulle righe sono quelli di un foglio, il file no (formato_di)
+            "ics": "calendario", "ical": "calendario", "calendar": "calendario", "eventi": "calendario", "vcf": "contatti", "vcard": "contatti", "rubrica": "contatti", "contacts": "contatti"}
 MAX_SEZIONI, MAX_RIGHE, MAX_COLONNE, MAX_CARATTERI = 60, 2000, 40, 200_000
 
 
 def formato_di(valore: str) -> str:
     v = str(valore or "").strip().lower().lstrip(".")
-    v = SINONIMI.get(v, v)
+    v = v if v in TIPI else SINONIMI.get(v, v)
     if v not in TIPI:
-        raise ValueError("Formato non previsto: scegli tra word, excel, pdf e testo.")
+        raise ValueError("Formato non previsto: scegli tra word, excel, pdf, testo, csv, calendario e contatti.")
     return v
+
+
+def quello_chiesto(formato, chiesto) -> str:
+    """«In CSV»: l'AI sceglieva «excel», e chi doveva caricarlo in un altro programma riceveva un file che quello non apre (31/12/2026)."""
+    detto = str(chiesto or "")[:3000]
+    if formato_di(formato) == "excel" and re.search(r"(?i)\bcsv\b", detto) and not re.search(r"(?i)\b(?:excel|xlsx?)\b|\b(?:dal|del|nel|questo|quel|il mio|leggi|apri) (?:file )?csv\b", detto):
+        return "csv"
+    return formato
+
+
+def separatore(chiesto) -> str:
+    """Le colonne di un CSV: col punto e virgola, se non ha chiesto la virgola o la tabulazione."""
+    detto = str(chiesto or "")[:3000]
+    return "," if re.search(r"(?i)(?<!punto e )\bvirgol[ae]\b|\bcomma[- ]separat|google contacts|shopify|mailchimp", detto) else "\t" if re.search(r"(?i)\btabulazion", detto) else ";"
 
 
 def _sezioni(sezioni) -> list[tuple[str, str]]:
@@ -552,12 +570,27 @@ def _senza_invisibili(x):
     return [_senza_invisibili(v) for v in x] if isinstance(x, (list, tuple)) else x
 
 
-def crea(formato: str, titolo: str = "", sezioni=None, fogli=None, tabella=None, guai: list | None = None) -> tuple[str, bytes, str]:
+def _per_un_app(f: str, titolo: str, sezioni, fogli, tabella, separatore: str) -> bytes:
+    """Calendario, rubrica e CSV: nascono da una tabella sola (file_per_app.py)."""
+    tutti = _i_fogli(titolo, fogli, tabella, sezioni)
+    if not tutti:
+        raise ValueError("Il file è vuoto: scrivi la «tabella», con i nomi delle colonne nella prima riga.")
+    if f == "csv":
+        if len(tutti) > 1:
+            raise ValueError("un CSV ha una tabella sola: fai un file per ogni tabella, o un Excel con più fogli.")
+        return file_per_app.csv(tutti[0][1], separatore)
+    righe = tutti[0][1] + [r for _n, altre in tutti[1:] for r in (altre[1:] if altre[0] == tutti[0][1][0] else altre)]
+    return file_per_app.calendario(righe, titolo) if f == "calendario" else file_per_app.contatti(righe)
+
+
+def crea(formato: str, titolo: str = "", sezioni=None, fogli=None, tabella=None, guai: list | None = None, separatore: str = ";") -> tuple[str, bytes, str]:
     """(content_type, dati, descrizione). ValueError se manca il contenuto. In «guai» le formule che non stavano in piedi (formule_da_dire)."""
     f = formato_di(formato)
     titolo, sezioni, fogli, tabella = map(_senza_invisibili, (str(titolo or "").strip()[:200], sezioni, fogli, tabella))
     if f == "excel":
         dati = _excel(titolo, fogli, tabella, sezioni, guai)
+    elif f in ("csv", "calendario", "contatti"):
+        dati = _per_un_app(f, titolo, sezioni, fogli, tabella, separatore)
     else:
         if not _sezioni(sezioni) and not _fogli([{"righe": tabella}]):
             raise ValueError("Il file è vuoto: scrivi tu il contenuto completo (sezioni con titolo e testo).")

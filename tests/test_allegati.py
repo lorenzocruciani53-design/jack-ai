@@ -306,6 +306,20 @@ chk("audio a pezzi (Range): 206", r.status_code == 206 and r.content == (b"ID3" 
 chk("Range oltre la fine: 416", c.get(url_mp3, headers={"Range": "bytes=999999-"}).status_code == 416)
 chk("il file di un altro account non si apre (database)", cliente("pia.plus").get(url_mp3).status_code == 404)
 
+# «Fanne un PDF» insieme a una foto: il giro intero, senza chiamare un'AI per rispondere (file_allegati.py, 31/12/2026).
+from PIL import Image as _Im
+import io as _io, re as _re
+_b = _io.BytesIO(); _Im.new("RGB", (600, 900), (10, 90, 200)).save(_b, "JPEG")
+visto["chiamate"].clear()
+r = c.post("/api/chat", data={"message": "fanne un pdf"}, files=[("file", ("ricevuta.jpg", _b.getvalue(), "image/jpeg"))])
+fatto = _re.search(r"\((/media/[^)\s]+\.pdf)", r.json().get("reply", ""))
+chk("una foto con «fanne un pdf»: ecco il PDF", r.status_code == 200 and fatto and "Ecco fatto" in r.json()["reply"], r.text[:400])
+giu = c.get(fatto[1] + "?come=ricevuta.pdf")
+chk("si scarica, è un PDF e ha il suo nome", giu.content[:4] == b"%PDF" and "ricevuta.pdf" in giu.headers.get("content-disposition", ""), dict(giu.headers))
+chk("nessuna AI ha guardato la foto", not any("image_url" in str(x["messaggi"]) for x in visto["chiamate"]), len(visto["chiamate"]))
+r2 = c.post("/api/chat", data={"message": "adesso giralo a sinistra", "conversation_id": r.json()["conversation_id"]})
+chk("e il messaggio dopo lavora quel PDF", "Girato di 270 gradi" in r2.json().get("reply", "") and _re.search(r"/media/[^)\s]+\.pdf", r2.json()["reply"]), r2.text[:400])
+
 # Testi di Excel e Blocco note: accenti ed euro anche in Windows-1252 e UTF-16.
 visto["chiamate"].clear()
 r = c.post("/api/chat", data={"message": "leggi"}, files=[("file", ("spese.csv", "Caffè;1,20 €\nPerché;è vero".encode("cp1252"), "text/csv"))])
