@@ -20,7 +20,7 @@ _I = re.IGNORECASE
 
 
 # Come si parla a Jack: «Nella cartella Foto vacanze rinomina tutte le foto» e' italiano anche senza un «che» o un «di». Niente «alla», «dal», «un»: sono parole anche svedesi, rumene…
-_ITALIANO = re.compile(r"\b(?:nell[aeo]|negli|nei|sull[aeo]|sugli|sul|dall[aeo]|dagli|dell[aeo]|degli|agli|allo|tutt[eio]|così|cosi'|quest[aeio]|quell[aeo]|apri|aprimi|chiudi|metti|mettimi|scrivi|"
+_ITALIANO = re.compile(r"\b(?:(?:trov|cerc|mostr|elenc|consigli)(?:ami|aci|amene)|nell[aeo]|negli|nei|sull[aeo]|sugli|sul|dall[aeo]|dagli|dell[aeo]|degli|agli|allo|tutt[eio]|così|cosi'|quest[aeio]|quell[aeo]|apri|aprimi|chiudi|metti|mettimi|scrivi|"
                        r"salva|dimmi|dammi|fammi|cerca|trova|rinomina|sposta|stampa|guarda|leggi|(?:nell|dell|all|sull|dall)['’]|riporta|compila|aggiorna|aggiungi|correggi|togli|controlla|riempi|segna|unisci|traduci|quant[aeio])\b|"
                        # corta corta: «stampami la lettera», «numera le foto», «cambia lo sfondo», «converti in pdf»
                        r"^\W*(?:(?:jack|ciao|ok|allora|senti|per favore)\W{1,3})?[^\W\d_]{2,12}(?:[ai]|[ai]mi|[ai]me[ln][aeio]|il[aoie]|al[aoie]|il[oi])\s+(?:i|gli|lo|la|le|un|una|uno|in|l['’]|quest\w|quell\w)\b", _I)
@@ -80,8 +80,9 @@ NIENTE_IMMAGINI = ("Nessuna immagine creata: l'utente non l'ha chiesta, e gli av
 
 def immagine_di_troppo(stato: dict) -> bool:
     """L'AI vuole disegnare, e nessuno ha parlato di figure? Solo dove si e' sicuri: una domanda la cui risposta sta sul web, o un lavoro sul suo PC. Nel dubbio («un drago rosso sopra Roma») si disegna."""
-    from . import mai_cercato   # solo qui: quello importa mezzo Jack
-    chiesto = str(stato.get("richiesta_intera") or stato.get("chiesto") or "")
+    from . import due_parole, mai_cercato   # solo qui: quello importa mezzo Jack
+    chiesto = str(stato.get("richiesta_intera") or stato.get("parole_sue") or stato.get("chiesto") or "")
+    chiesto = due_parole.per_intero(chiesto) or chiesto   # «ristoranti pesce Lecce» detto per intero: senza articoli non si capiva in che lingua era, e un disegno s'e' preso il posto dell'elenco (31/12/2026)
     if not chiesto.strip() or not si_capisce(chiesto) or stato.get("con_foto") or stato.get("con_allegati"):
         return False
     if any(_UNA_FIGURA.search(str(t or "")[:20_000]) for t in (chiesto, *(t for _chi, t in stato.get("detti_prima") or ()))) or _NE_FA_UNA.search(chiesto):

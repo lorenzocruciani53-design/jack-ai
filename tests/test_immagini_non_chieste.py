@@ -86,5 +86,14 @@ ver(not N.solo_figure(stato, msg("Cerco.", "genera_immagine")), "«Cerco.» non 
 ver(not N.solo_figure(stato, msg(GIUSTA, "genera_immagine", "ricerca_web")), "se cerca ancora, cerca")
 ver(not N.solo_figure(stato, msg(GIUSTA)) and not N.solo_figure(stato, {"role": "assistant", "content": None}), "senza chiamate, o senza testo, niente")
 
+# ---- «ristoranti pesce Lecce»: senza articoli non si capiva in che lingua era, e un disegno s'e' preso il posto dell'elenco (computer vero, 31/12/2026)
+CORTA = "ristoranti pesce Lecce"
+ELENCO = "Ecco dove mangiare pesce a Lecce:\n" + "\n".join(f"- **Osteria Verdolini {n}**, via del Porto {n}, 0832 0000{n}: pesce del giorno, chiuso il lunedì." for n in range(10, 18))
+PIATTO = ("genera_immagine", {"prompt": "a plate of fresh fish, restaurant by the sea"})
+r, volte = prova(CORTA, (ELENCO, [PIATTO]), "Ho elencato una ventina di ristoranti con indirizzo e telefono.", trovato=ELENCO)
+ver("Osteria Verdolini 17" in r["reply"] and not DISEGNI and not FOTO, "in chat resta l'elenco, e niente disegno", (DISEGNI, FOTO, r["reply"][:300]))
+r, volte = I.jack(I.Sito(), CORTA, [("ricerca_web", {"query": CORTA})], (ELENCO, [PIATTO]), "Ho elencato una ventina di ristoranti con indirizzo e telefono.")
+ver("Osteria Verdolini 17" in r["reply"], "in Jack Code anche", r["reply"][:300])
+
 print(f"{giuste}/{fatte}")
 sys.exit(giuste != fatte)

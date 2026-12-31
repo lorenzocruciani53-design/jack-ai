@@ -10,7 +10,7 @@ import os; os.environ.update(SUPABASE_URL="", SUPABASE_KEY="", DATI_LOCALI="", S
 import asyncio, json, pathlib, sys, time, warnings
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 warnings.filterwarnings("ignore")
-from app import ai_router as R, provider_ai, storage, testo_interno as I
+from app import ai_router as R, provider_ai, storage, testo_interno as I, voce_veloce as VV
 
 ok = True
 def chk(n, c, extra=""):
@@ -519,11 +519,37 @@ for scritto, resta in ((f"Manca nulla per rispondere. {NIENTE_FILM}\n\n**Rispond
 for chiesto, scritto in (("manca qualcosa nella lista della spesa?", "Non manca nulla. Ci sono il latte, il pane, le uova e il caffè."), ("scrivi un dialogo fra un barista e un cliente", "— Manca nulla per rispondere?\n— Rispondi all'utente: il caffè è pronto."),
                          ("come scrivo a un utente che chiede il rimborso?", "Rispondi all'utente: «Il rimborso arriva entro 14 giorni.» Così è chiaro."), ("quanto pesa la valigia?", "Partendo dai dati che mi hai dato: 18 kg in tutto, compreso il beauty case.")):
     chk(f"e questa resta com'è: {scritto[:44]!r}", I.da_mostrare(sul_web(chiesto, poi=(QUADERNO,)), scritto) == scritto, I.da_mostrare(sul_web(chiesto, poi=(QUADERNO,)), scritto))
+# i pezzi delle vecchie chat, e la nota che li accompagna, copiati davanti alla risposta (AI vera, 31/12/2026)
+NOTA = "Trovato automaticamente nelle conversazioni passate: lo usi solo se serve a questa risposta."
+VERA = "Sulla A14 oggi ci sono 4 eventi in corso:\n\n- Nebbia tra Verdolia e Riva, dalle 00:37\n- Lavori a Borgo Verdolini, dalle 00:01 alle 05:00"
+for scritto, resta in ((f"Aggiungi un'animazione di particelle al progetto Riva: rotonde e azzurre.\n\n{NOTA}\n\n{VERA}", VERA), (f"{NOTA}\n\n{VERA}", VERA), (f"Il traffico di oggi, in breve.\n\n({NOTA})\n\n{VERA}", f"Il traffico di oggi, in breve.\n\n{VERA}")):
+    chk(f"le vecchie chat non finiscono nella risposta: {scritto[:44]!r}", I.da_mostrare(sul_web("traffico A14 oggi", nome="ricerca_web"), scritto) == resta, I.da_mostrare(sul_web("traffico A14 oggi", nome="ricerca_web"), scritto))
 FERMO = {"role": "user", "content": "L'utente ti ha fermato. Rispondi senza strumenti, parlando con lui."}
 chk("dopo un «Ferma» gli da' del tu", I.del_tu(sul_web(poi=(FERMO,)), "Mi sono fermato: la pagina è aperta. Come vuole proseguire?") == "Mi sono fermato: la pagina è aperta. Come vuoi proseguire?", I.del_tu(sul_web(poi=(FERMO,)), "Mi sono fermato: la pagina è aperta. Come vuole proseguire?"))
 chk("altrimenti «come vuole» resta (parla di un altro)", I.del_tu(sul_web(poi=()), "Chiedi a Ines come vuole proseguire.") == "Chiedi a Ines come vuole proseguire.")
 for lungo in ("non manca nulla " * 5000, "inclusi i dati " * 5000, "partendo dai dati che hai " * 3000, "(link 1, 2" * 6000, "L'utente gli ho " * 5000, "Se vuoi " + "parole " * 9000 + "deve", "secondo le istruzioni " * 4000, "il quaderno di lavoro dice " * 3000, "nessun numero inventato " * 3000, "come vuole " * 6000, "Non ho usato lo strumento " * 3000, "non servono altri strumenti " * 3000, "quaderno di lavoro\n" * 5000, "✅ ho già " * 8000):
     t0 = time.perf_counter(); I.da_mostrare(sul_web(), lungo); s = time.perf_counter() - t0
     chk(f"una risposta lunghissima non lo ferma: {lungo[:24]!r}", s < 2, s)
+
+# il promemoria sulla lingua, se l'AI lo ricopia nella risposta (31/12/2026)
+for lingua, nota in VV._RISPONDI.items():
+    for scritto in (f"Aquí tienes tres hoteles.\n\n{nota}", f"{nota}\n\nAquí tienes tres hoteles."):
+        chk(f"il promemoria sulla lingua non si vede: {lingua}, {scritto[:20]!r}", I.da_mostrare(sul_web("hoteles baratos en Roma", nome="ricerca_web"), scritto).strip() == "Aquí tienes tres hoteles.", I.da_mostrare(sul_web("hoteles baratos en Roma", nome="ricerca_web"), scritto))
+chk("un altro testo fra quadre resta", I.da_mostrare(sul_web("hoteles baratos en Roma", nome="ricerca_web"), "[Hotel Verdolini](https://verdolini.test) [il tuo nome]") == "[Hotel Verdolini](https://verdolini.test) [il tuo nome]")
+
+# «Scusa l'errore. Oggi e' giovedi'…»: la scusa era per il controllo dell'app, l'utente non ne sa niente (31/12/2026)
+for f, resta in (("Scusa l'errore. Oggi è giovedì 31 dicembre, quindi domani è venerdì.", "Oggi è giovedì 31 dicembre, quindi domani è venerdì."), ("Scusami per la confusione. Il treno parte alle 6:05.", "Il treno parte alle 6:05."), ("Scusa la confusione! Il treno parte alle 6:05.", "Il treno parte alle 6:05."),
+                 ("Scusa il ritardo con cui ti scrivo, Fulvio: ci vediamo sabato.", "Scusa il ritardo con cui ti scrivo, Fulvio: ci vediamo sabato.")):
+    chk(f"dopo un controllo: {f[:40]}", I.senza_scuse(f) == resta, I.senza_scuse(f))
+
+# «Gli orari che ho scritto non vengono da nessuna pagina, e vanno tolti. Ecco la risposta corretta»: lo dice al controllo dell'app, e la risposta di prima l'utente non l'ha vista (AI vera, 31/12/2026)
+DOPO = [{"role": "user", "content": "ristoranti a Roma"}, {"role": "assistant", "content": "…"}, {"role": "user", "content": I.CONTROLLO + ", non dell'utente) Nella risposta ci sono orari che non stanno scritti da nessuna parte."}]
+ELENCO = "## Trattorie\n- Da Verdolini, via del Faro 7: cucina romana\n- All'Aurora, via Riva 12: pesce di giornata"
+for f, via in (("Gli orari generali che ho scritto (19h30–23h) non vengono da nessuna delle pagine lette, li ho dedotti per abitudine e vanno tolti. Ecco la risposta corretta, con solo le informazioni che ho trovato nelle fonti.", True),
+               ("I prezzi che ho messo (12.50 €) non stanno in nessuna pagina. Ecco la risposta corretta:", True), ("Il numero che ho dato non risulta nelle pagine lette: lo tolgo.", True),
+               ("Gli orari che ho scritto qui sotto non vengono dal sito ufficiale: telefona prima di andare.", False), ("I prezzi che ho trovato non comprendono il coperto.", False)):
+    chk(f"dopo un controllo: {f[:44]} {'via' if via else 'resta'}", I.da_mostrare(DOPO, f"{f}\n\n{ELENCO}") == (ELENCO if via else f"{f}\n\n{ELENCO}"), I.da_mostrare(DOPO, f"{f}\n\n{ELENCO}"))
+chk("senza un controllo prima, resta", "vanno tolti" in I.da_mostrare(DOPO[:1], f"Gli orari che ho scritto non vengono dalle pagine lette, e vanno tolti.\n\n{ELENCO}"))
+
 print("\nTUTTO OK" if ok else "\nCI SONO ERRORI")
 sys.exit(0 if ok else 1)

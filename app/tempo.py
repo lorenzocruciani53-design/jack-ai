@@ -8,6 +8,7 @@ un'altra ha messo un promemoria a un'ora che nessuno aveva detto, senza dirlo.
 - calcola(espressione, adesso): gli stessi conti, chiesti dall'AI con lo strumento «calcola»;
 - ora_scelta_da_jack(...): l'ora di un promemoria l'ha detta l'utente, o l'ha scelta Jack?
 - giorni_giusti(risposta, ...): «venerdì 26 dicembre» quando il 26 è sabato: si mette a posto prima che arrivi all'utente;
+- parola_giusta(risposta, ...): «domani 31 dicembre» quando il 31 è oggi;
 - giorni_a_meta(messaggio, adesso): «scrivi un avviso: il 15 manca l'acqua»: qual è il prossimo 15 e qual era quello passato. Le AI
   scrivevano il mese o l'anno sbagliato nel testo da mandare;
 
@@ -134,11 +135,11 @@ _DATA = re.compile(
     rf"diciassette|diciotto|diciannove|vent\w*|trent\w*)\s+(?:di\s+)?(?P<m>{'|'.join(MESI)})\b(?:\s+(?:del\s+)?(?P<a>\d{{4}}))?|"
     rf"(?<![\d/.,])(?P<g2>\d{{1,2}})/(?P<m2>\d{{1,2}})(?:/(?P<a2>\d{{4}}|\d{{2}}))?(?![\d/])|\b(?P<iso>\d{{4}}-\d{{2}}-\d{{2}})\b|"
     rf"\b(?P<festa>{'|'.join(f for f, _ in _FESTE)})\b(?:\s+(?:del\s+)?(?P<af>\d{{4}}))?|"
-    rf"\b(?P<vicino>oggi|stasera|stamattina|stanotte|adesso|domani|domattina|dopodomani|ieri|l['’]altro ieri|avantieri)\b|"
+    rf"\b(?P<vicino>oggi|stasera|stamattina|stanotte|adesso|dopo domani|domani l['’]altro|domani|domattina|dopodomani|posdomani|ieri|l['’]altro ieri|avantieri)\b|"
     rf"\b(?P<sett>luned[iì]|marted[iì]|mercoled[iì]|gioved[iì]|venerd[iì]|sabato|domenica)\b(?!\s+\d)(?P<quale>\s+(?:scors[oa]|passat[oa]))?")
 # «A fine giugno», «a meta' marzo»: l'ultimo del mese, il 15, il primo.
 _A_FINE_MESE = re.compile(rf"(?i)\b(?P<quando>fine|met[aà]|inizio|inizi)\s+(?:di\s+|del mese di\s+)?(?P<m>{'|'.join(MESI)})\b(?:\s+(?:del\s+)?(?P<a>\d{{4}}))?|\bfine (?P<questo>mese|anno)\b")
-_VICINI = {"oggi": 0, "stasera": 0, "stamattina": 0, "stanotte": 0, "adesso": 0, "domani": 1, "domattina": 1, "dopodomani": 2, "ieri": -1,
+_VICINI = {"oggi": 0, "stasera": 0, "stamattina": 0, "stanotte": 0, "adesso": 0, "domani": 1, "domattina": 1, "dopodomani": 2, "dopo domani": 2, "posdomani": 2, "domani l'altro": 2, "domani l’altro": 2, "ieri": -1,
            "avantieri": -2}
 
 
@@ -751,7 +752,7 @@ def _col_mese_accanto(risposta: str, chiesto: str, oggi: date, lette: str) -> st
             else:
                 return m[0]
             d = _che_giorno_e(oggi, m["n"], mese, anno)
-            if not d or abs((d - oggi).days) > 300 or suo(m["giorno"]) or f"{m['giorno']} {m['n']}".lower() in lette:
+            if not d or abs((d - oggi).days) > 300 or suo(m["giorno"]) or _giorno_scritto(m["giorno"].lower(), m["n"], mese, lette):
                 return m[0]
             return nome(d, m["giorno"]) + m["in_mezzo"] + m["n"]
         return _GIORNO_E_NUMERO.sub(giusto, testo)
@@ -837,7 +838,7 @@ def anno_giusto(risposta: str, chiesto: str, adesso: datetime, lette: str = "") 
         if any(g[:-1] in riga for g in GIORNI):   # «il 12 gennaio 2026 è lunedì, e il lunedì è chiuso»: con l'anno giusto il resto non torna piu'
             return m[0]
         suo_mese = re.search(rf"\b{mese}\b(?! (?:del )?(?:19|20)\d\d)", suo) and not re.search(rf"\d°? {mese}\b", suo) and _DATA_DA_PRENOTARE.search(m.string[max(0, m.start() - 40):m.start()])
-        if not (suo_mese or re.search(rf"(?<!\d){n}°? {mese}(?! (?:del )?(?:19|20)\d\d)", suo)) or m[0].lower() in lette or not oggi.year - 3 <= anno <= oggi.year:
+        if not (suo_mese or re.search(rf"(?<!\d){n}°? {mese}(?! (?:del )?(?:19|20)\d\d)", suo)) or _sta_scritto(m[0].lower(), lette) or not oggi.year - 3 <= anno <= oggi.year:
             return m[0]
         try:
             quando = date(anno, MESI.index(mese) + 1, n)
@@ -847,6 +848,70 @@ def anno_giusto(risposta: str, chiesto: str, adesso: datetime, lette: str = "") 
         return m[0] if quando >= oggi else f"{m['n']}{m['fra']}{m['mese']} {prossima.year}"
 
     return _GIORNO_MESE_ANNO.sub(a_posto, risposta)
+
+
+def _sta_scritto(data: str, lette: str) -> bool:
+    """La data com'e', in quello che ha letto. «3 gennaio 2026» non e' «13 gennaio 2026»."""
+    return data in lette and re.search(rf"(?<!\d){re.escape(data)}(?!\d)", lette) is not None
+
+
+_TRE_LETTERE = frozenset(m[:3] for m in MESI)
+
+
+def _giorno_scritto(giorno: str, n: str, mese: str, lette: str) -> bool:
+    """«Venerdì 2», cosi' com'e', in quello che ha letto. Non «venerdì 22/01», e non «venerdì 2 ottobre» se qui si parla di gennaio: e «venerdì 2 e domenica 3 gennaio 2027» restava sbagliato (31/12/2026)."""
+    return f"{giorno} {n}" in lette and any(not m[1] or m[1][:3] not in _TRE_LETTERE or m[1][:3] == mese.lower()[:3] for m in re.finditer(rf"(?<!\w){re.escape(giorno)} {n}(?!\d)(?:° ?)?(?: ([a-z]{{3,9}}))?", lette))
+
+
+_DOMATTINA, _DOPO_DOMANI = re.compile(r"\bdomattina\b", re.I), re.compile(r"\b(?:dopo\s{1,3}domani|domani\s{1,3}l['’]\s?altro|posdomani)\b", re.I)
+
+
+_AFTER_TOMORROW = re.compile(r"\b(?:(?:on|for)\s{1,3})?the day after tomorrow\b")   # tutto minuscolo: «The Day After Tomorrow» e' un film
+_IN_VIAGGIO = re.compile(r"\b(?:hotels?|hostels?|b&b|rooms?|trains?|bus(?:es)?|coach(?:es)?|flights?|ferr(?:y|ies))\b", re.I)
+_MONTHS = "January February March April May June July August September October November December".split()
+_COL_ST = re.compile(rf"\b(?P<m>{'|'.join(_MONTHS)}|Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sept?|Oct|Nov|Dec)(?P<p>\.?)\s{{1,3}}(?:the\s{{1,3}})?(?P<g>[0-3]?\d)(?:st|nd|rd|th)\b|\b(?:the\s{{1,3}})?(?P<g2>[0-3]?\d)(?:st|nd|rd|th)\s{{1,3}}(?:of\s{{1,3}})?(?P<m2>{'|'.join(_MONTHS)})\b", re.I)
+
+
+def giorni_in_chiaro(testo: str, oggi: date | None = None) -> str:
+    """«Treno Bari Roma domattina» apriva i treni di oggi, e «un hotel a Rimini dopo domani» la notte di domani: gli stessi giorni, con le parole che qui capiscono tutti (31/12/2026).
+    oggi: se c'e', «cheap hotel in Rome the day after tomorrow» diventa «… January 2»: anche per un motore di ricerca e' piu' chiaro."""
+    come = lambda nuova: lambda m: nuova.capitalize() if m[0][0].isupper() else nuova  # noqa: E731
+    if oggi and "after tomorrow" in testo and _IN_VIAGGIO.search(testo) and not re.search(r"\b(?:film|movie|trailer|streaming)\b", testo, re.I):
+        g = oggi + timedelta(days=2)
+        testo = _AFTER_TOMORROW.sub(f"{_MONTHS[g.month - 1]} {g.day}", testo)
+    testo = _COL_ST.sub(lambda m: f"{m['m']}{m['p']} {m['g']}" if m["m"] else f"{m['m2']} {m['g2']}", testo)   # «on January 2nd»: «January 2» lo capiscono tutti, e con «2nd» i treni di quel giorno non li cercava nessuno
+    return _DOMATTINA.sub(come("domani mattina"), _DOPO_DOMANI.sub(come("dopodomani"), testo))
+
+
+_ACCANTO = {-1: "ieri", 0: "oggi", 1: "domani", 2: "dopodomani"}
+_IL_SUO_GIORNO = rf"(?:(?:{'|'.join(g[:-1] + '[iì]' if g[-1] == 'ì' else g for g in GIORNI)})[*_]{{0,2}},?\s[*_]{{0,2}})?"
+_ACCANTO_ALLA_DATA = re.compile(
+    rf"(?i)(?<![\w'’])(?P<v>ieri|oggi|domani|dopodomani)(?P<mezzo>(?:\s(?:sera|mattina|pomeriggio|notte))?[*_]{{0,2}}(?:,\s|\s[(–—-]?\s?|\()(?:cioè\s)?[*_]{{0,2}}{_IL_SUO_GIORNO}(?:il\s)?)(?P<n>\d{{1,2}})°?\s(?P<m>{'|'.join(MESI)})\b(?:\s(?P<a>\d{{4}}))?|"
+    rf"(?<![\d.,/-])(?P<n2>\d{{1,2}})°?\s(?P<m2>{'|'.join(MESI)})\b(?:\s(?P<a2>\d{{4}}))?(?P<mezzo2>[*_]{{0,2}}\s?\((?:cioè\s|quindi\s)?[*_]{{0,2}})(?P<v2>ieri|oggi|domani|dopodomani)(?=[*_]{{0,2}}[),;])")
+
+
+def parola_giusta(risposta: str, chiesto: str, adesso: datetime) -> str:
+    """«La prossima sarà domani 31 dicembre», e il 31 e' oggi: la parola veniva da una pagina scritta il giorno prima. «Sabato 2 gennaio (domani)», detto il 31: dopodomani. La data e' sicura, la parola no.
+    Se la parola o la data le ha dette lui, o se sono parole di un altro fra virgolette, non si tocca niente. Non per un testo da mandare: «Oggi, 1 gennaio» si legge il primo (31/12/2026)."""
+    suo, oggi = (chiesto or "").lower(), adesso.date()
+
+    def a_posto(m: re.Match) -> str:
+        c = "" if m["v"] else "2"
+        parola, n, mese = m["v" + c].lower(), int(m["n" + c]), m["m" + c].lower()
+        prima = m.string[m.string.rfind("\n", 0, m.start()) + 1:m.start()]
+        if (re.search(rf"\b{parola}\b", suo) or re.search(rf"(?<!\d){n}(?!\d)", suo) or prima.lstrip()[:1] == ">" or prima.count("«") > prima.count("»")
+                or prima.count("“") > prima.count("”") or prima.count('"') % 2):
+            return m[0]
+        try:
+            data = min((date(a, MESI.index(mese) + 1, n) for a in ((int(m["a" + c]),) if m["a" + c] else (oggi.year - 1, oggi.year, oggi.year + 1))), key=lambda d: abs((d - oggi).days))
+        except ValueError:   # il 31 giugno
+            return m[0]
+        giusta = _ACCANTO.get((data - oggi).days)
+        if not giusta or giusta == parola:
+            return m[0]
+        da = m.start("v" + c) - m.start()
+        return m[0][:da] + (giusta.capitalize() if m["v" + c][0].isupper() else giusta) + m[0][da + len(parola):]
+    return _ACCANTO_ALLA_DATA.sub(a_posto, risposta) if isinstance(risposta, str) else risposta
 
 
 def giorni_giusti(risposta: str, chiesto: str, adesso: datetime, lette: str = "", coi_file: bool = False) -> str:
@@ -862,7 +927,7 @@ def giorni_giusti(risposta: str, chiesto: str, adesso: datetime, lette: str = ""
     def a_posto(m: re.Match) -> str:
         scritto = next(i for i, g in enumerate(GIORNI) if g[:3] == m["giorno"].lower()[:3])
         anno = int(m["anno"] or m["a"] or 0)
-        if (coi_file or not anno) and re.sub(r"[*_]", "", m[0]).lower() in lette:
+        if (coi_file or not anno) and _sta_scritto(re.sub(r"[*_]", "", m[0]).lower(), lette):
             return m[0]
         if anno and anno not in (oggi.year, oggi.year + 1) or not anno and lontani:
             return m[0]

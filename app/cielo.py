@@ -86,7 +86,7 @@ _FA_QUALCOSA = re.compile(
     r"(?:ha|hanno|aveva) (?:detto|invitato|chiesto|scritto|prenotato|organizzato|comprato|bisogno|la|una|il|un|i|le)\b|(?:compi\w*|si (?:spos|laure|trasfer)\w+|inaugur\w+|festeggi\w+|ospit\w+|organizz\w+|invit\w+|traslo\w+|battezz\w+|gioc(?:a|ano)|corr(?:e|ono)|lavor(?:a|ano)|"
     r"aspett\w+|dice|dicono|vuole|vogliono|vorrebbe\w*|pensa\w*|chiede\w*|viene|vengono|arriva(?:no)?|parte|partono|torna(?:no)?|porta(?:no)?|monta(?:no)?|fa(?:nno)? (?:la|una|il|un|i|le)|sta(?:nno)? \w+ndo|da(?:nno)? una \w+|e (?:sua|suo|la|il|io|mio|mia))\b)")
 # Davanti al nome di un posto: una preposizione, oppure niente («Vallerosa domani?», «meteo Vallerosa»). «Aiuto Verdolini a traslocare» e «Verdolini inaugura il negozio» no.
-_QUANDO_E_TEMPO = (r"(?:domani|dopodomani|oggi|stasera|stanotte|stamattina|stamani|adesso|ora|ieri|(?:lune|marte|mercole|giove|vener)di|sabato|domenica|mattina|pomeriggio|sera|notte|week ?-?end|fine settimana|settimana|"
+_QUANDO_E_TEMPO = (r"(?:domani|domattina|dopodomani|oggi|stasera|stanotte|stamattina|stamani|adesso|ora|ieri|(?:lune|marte|mercole|giove|vener)di|sabato|domenica|mattina|pomeriggio|sera|notte|week ?-?end|fine settimana|settimana|"
                    r"met(?:eo|o|io)|tempo|previsioni|temperatur\w+|pio(?:ve|ver|gg)\w*|nevic\w*|neve|sole|vento|nebbia|gradi|fa (?:freddo|caldo|bello|brutto)|fara)")
 _DAVANTI_A_UN_POSTO = re.compile(r"(?:^|[\s(«\"])(?:a|ad|in|da|di|del|dello|della|dei|degli|delle|dell'|d'|verso|su|per|zona|al|allo|alla|ai|agli|alle|all'|nel|nello|nella|nei|negli|nelle|nell'|sul|sullo|sulla|sui|sugli|sulle|sull'|tra|fra|lungo|sopra|sotto|"
                                  r"vicino|oltre|citta|paese|comune|localita|frazione|destinazione|partenza|arrivo|tappa|\d{1,5}(?:/?[a-z])?)$")

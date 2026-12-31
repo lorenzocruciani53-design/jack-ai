@@ -127,8 +127,30 @@ for riga, come in (("| Verdolini Art | 21 nov 2026 – 7 gen 2027 | Gratis (chiu
                    ("Aperto venerdì 2 e sabato 3 gennaio", "Aperto sabato 2 e domenica 3 gennaio"), ("Aperto **venerdì 1**, **sabato 2** e **domenica 3 gennaio 2027**", "Aperto **venerdì 1**, **sabato 2** e **domenica 3 gennaio 2027**"),
                    ("- Bari sotterranea – sabato 2", "- Bari sotterranea – sabato 2"), ("Il 6 marzo e il 6 gennaio: lunedì 6", "Il 6 marzo e il 6 gennaio: lunedì 6"), ("sabato 2 persone, il 2 gennaio", "sabato 2 persone, il 2 gennaio")):
     ver((x := tempo.giorni_giusti(riga, "che mostre ci sono?", sera)) == come, f"«{riga[:60]}»", x)
+for riga, pagina, come in (("Aperto venerdì 2 e domenica 3 gennaio 2027", "Prossima apertura: venerdì 22/01", "Aperto sabato 2 e domenica 3 gennaio 2027"), ("Aperto venerdì 2 e domenica 3 gennaio 2027", "Era aperto venerdì 2 ottobre", "Aperto sabato 2 e domenica 3 gennaio 2027"),
+                           ("Aperto venerdì 2 gennaio 2027", "il prossimo venerdì 25 dicembre 2026", "Aperto sabato 2 gennaio 2027"), ("Chiude venerdì 2 gennaio", "La mostra chiude venerdì 2 gennaio", "Chiude venerdì 2 gennaio")):   # un pezzo di un'altra data non e' quella (31/12/2026)
+    ver((x := tempo.giorni_giusti(riga, "che mostre ci sono?", sera, pagina.lower())) == come, f"«{riga}», e nella pagina «{pagina}»", x)
+ver(tempo._sta_scritto("3 gennaio 2026", "dal 3 gennaio 2026") and not tempo._sta_scritto("3 gennaio 2026", "dal 13 gennaio 2026") and not tempo._sta_scritto("3 gennaio 202", "dal 3 gennaio 2026"), "«3 gennaio 2026» non sta scritto in «13 gennaio 2026»")
 ver(tempo.giorni_giusti("Chiude lunedì 6 (6 gennaio)", "chiude lunedì 6?", sera) == "Chiude lunedì 6 (6 gennaio)", "il giorno che ha detto lui resta")
 ver(tempo.giorni_giusti("Chiude lunedì 6 (6 gennaio)", "quando chiude?", sera, "la mostra chiude lunedì 6") == "Chiude lunedì 6 (6 gennaio)", "e quello scritto cosi' nella pagina pure")
+
+oggi_31 = datetime.datetime(2026, 12, 31, 11)
+CAMBIA_PAROLA = (("La prossima sarà domani **31 dicembre**.", "La prossima sarà oggi **31 dicembre**."), ("Ci sono posti per **sabato 2 gennaio** (domani) o per un altro sabato.", "Ci sono posti per **sabato 2 gennaio** (dopodomani) o per un altro sabato."),
+                 ("Domani, venerdì 1° gennaio, e dopodomani, 1 gennaio", "Domani, venerdì 1° gennaio, e domani, 1 gennaio"), ("Oggi (30 dicembre 2026) si gioca.", "Ieri (30 dicembre 2026) si gioca."))
+RESTA_COSI = ("Oggi, 31 dicembre, chiude alle 18.", "Dal 5 dicembre al 6 gennaio 2027, quindi oggi 31 dicembre sono aperti.", "Va dal 5 dicembre 2026 al 6 gennaio 2027, quindi oggi sono aperti.", "Domani 6 gennaio è la Befana.", "Domani 31 dicembre 2025 si giocava.",
+              "L'avviso dice: «domani 31 dicembre gli uffici sono chiusi».", "> domani 31 dicembre chiudiamo alle 12", "Ha scritto \"domani 31 dicembre passo io\".", "Domani 31 giugno.", "Il 2 gennaio, domani no.")
+for riga, come in CAMBIA_PAROLA + tuple((x, x) for x in RESTA_COSI):
+    ver((x := tempo.parola_giusta(riga, "che numeri sono usciti al superenalotto", oggi_31)) == come, f"oggi è il 31: «{riga[:70]}»", x)
+for chiesto in ("che si fa domani?", "e il 31?"):
+    ver(tempo.parola_giusta("Domani 31 dicembre c'è il cenone.", chiesto, oggi_31) == "Domani 31 dicembre c'è il cenone.", f"«{chiesto}»: la parola o la data l'ha detta lui")
+for detto, fra in (("dopo domani", 2), ("domani l'altro", 2), ("posdomani", 2), ("domattina", 1), ("domani", 1), ("l'altro ieri", -2)):   # «dopo domani» si leggeva «domani» (31/12/2026)
+    ver([d for _a, _b, d, k in tempo._date(f"ci vediamo {detto} alle 9", oggi_31.date()) if k == "vicina"] == [oggi_31.date() + datetime.timedelta(fra)], f"«{detto}» vale {fra} giorni", tempo._date(f"ci vediamo {detto} alle 9", oggi_31.date()))
+ver([tempo.giorni_in_chiaro(x) for x in ("Domattina parto", "Dopo domani e domani l’altro", "dopo, domani si vedrà", "domani", "")] == ["Domani mattina parto", "Dopodomani e dopodomani", "dopo, domani si vedrà", "domani", ""], "le parole cambiano solo se sono quel giorno",
+    [tempo.giorni_in_chiaro(x) for x in ("Domattina parto", "Dopo domani e domani l’altro", "dopo, domani si vedrà", "domani", "")])
+oggi_e(2026, 12, 31, 11)
+for chiesto, giusto in (("che numeri sono usciti al superenalotto?", "sarà oggi 31 dicembre"), ("scrivi un post sul concorso per i miei clienti", "sarà domani 31 dicembre")):
+    r, volte = in_chat([], chiesto, "La prossima estrazione sarà domani 31 dicembre alle 20.", trovato="La prossima estrazione sarà domani 31 dicembre alle 20. (https://lotto.test/)", poi="La prossima estrazione sarà domani 31 dicembre alle 20.")
+    ver(giusto in r["reply"], f"«{chiesto}»: {giusto}", r["reply"][:300])
 
 # ---- 8. Jack telefona all'utente, e a nessun altro: se in fondo lo offre ancora, quella frase se ne va
 DUE = "- Idraulica Verdolini – 0832 000000\n- Idraulica Faro – 0832 111111\n\nTutti e due rispondono fino alle 20 e fanno il preventivo gratis."
@@ -142,6 +164,20 @@ for fine, via in (("Vuoi che provi a sentire se qualcuno ha disponibilità per s
     ver((verita.senza_telefonate(f"{DUE}\n\n{fine}") == DUE) == via, f"{'via' if via else 'resta'} «{fine[:60]}»", verita.senza_telefonate(f"{DUE}\n\n{fine}")[-160:])
 for frase, si in (("Vuoi che ne chiami uno per chiedere un preventivo?", True), ("Vuoi che lo chiami per sapere se è libero?", True), ("Vuoi che lo chiami io?", True), ("Vuoi che lo chiami così?", False)):
     ver(("telefonare a nessuno" in verita._promette_e_basta({"chiesto": "trovami un idraulico", "user_message": "trovami un idraulico", "messages": []}, f"{DUE}\n\n{frase}")) == si, f"«{frase}»: {'torna indietro' if si else 'va bene'}")
+# ---- 9. in chat i posti liberi non li vede e i biglietti non li compra: non lo offre. Ma solo se lo offre lui, e mai dentro a un testo che gli hanno chiesto (31/12/2026)
+SERA = "- UCI Verdolini: Salsedine alle 21:20, 9,90 €\n- Multisala Faro: Salsedine alle 22:00, 8,50 €\n\nIl prezzo intero è lo stesso anche a Capodanno, e la cassa apre alle 15."
+for fine, via in (("Vuoi che controlli la disponibilità dei posti?", True), ("Vuoi che verifichi se ci sono ancora posti per le 21:20?", True), ("Se vuoi, posso controllare i posti liberi.", True), ("Vuoi che prenoti due posti?", True), ("Posso prenotare i biglietti per te?", True), ("Se ti va, compro io i biglietti.", True), ("Vuoi che compri il buono da 50 € e te lo mandi via mail?", True),
+                  ("Se vuoi comprare i biglietti online, il sito è uffizi.it.", False), ("Se vuoi prenotare un posto auto, online costa meno.", False), ("Se vuoi verificare se ci sono ancora posti, chiedi in segreteria.", False), ("Vuoi che cerchi anche i film di domani?", False), ("Vuoi che ti segni il posto dove hai parcheggiato?", False),
+                  ("Posso prenotare un posto per un amico? No, ognuno prenota per sé.", False), ("I biglietti si comprano anche alla cassa.", False), ("Vuoi che ordini i cinema per prezzo?", False), ("Se vuoi comprare il buono regalo, si fa alla cassa.", False)):
+    ver((verita.senza_telefonate(f"{SERA}\n\n{fine}", senza_pc=True) == SERA) == via, f"in chat {'via' if via else 'resta'} «{fine[:60]}»", verita.senza_telefonate(f"{SERA}\n\n{fine}", senza_pc=True)[-160:])
+    ver(verita.senza_telefonate(f"{SERA}\n\n{fine}") == f"{SERA}\n\n{fine}", f"  e su un PC può farlo: resta «{fine[:40]}»")
+for frase, testo in (("scrivi un messaggio a Fulvio per proporgli il concerto di sabato a Lecce", "Ciao Fulvio! Sabato c'è il concerto a Lecce: vuoi che prenoti i posti anche per te? Se vuoi, prendo due biglietti stasera e poi mi dai i soldi con calma. Fammi sapere entro domani, che poi finiscono!"),
+                     ("scrivimi due righe per invitare i colleghi alla cena", "> Ciao a tutti! Venerdì cena da Verdolini alle 20:30. Vuoi che prenoti il posto anche per il tuo compagno? Scrivetemi entro giovedì, così confermo al ristorante il numero giusto."),
+                     ("prepara un messaggio per i colleghi", "Ciao a tutti, venerdì si va al concerto dei Verdolini a Lecce, alle 21 in piazza. Si parte alle 19 dal parcheggio dell'ufficio. Vuoi che compri i biglietti anche per te?\nRispondetemi entro mercoledì.")):
+    r, _volte = in_chat([], frase, poi=testo)
+    ver(r["reply"].strip() == testo, f"il testo resta intero: «{frase[:50]}»", r["reply"][-240:])
+ver(all(verita.chiede_un_messaggio({"chiesto": f}) for f in ("scrivimi due righe per la cena", "prepara un messaggio per i colleghi", "fammi un invito", "write a short message to Fulvio")) and not any(verita.chiede_un_messaggio({"chiesto": f}) for f in ("quanto costa entrare agli Uffizi?", "trovami un ristorante", "", None)), "che cosa e' un messaggio da scrivere")
+
 r, volte = in_chat([], "trovami un idraulico a Lecce col numero", trovato=lambda q: DUE, poi=f"{DUE}\n\nVuoi che ne chiami uno per chiedere un preventivo?")
 ver("0832 000000" in r["reply"] and "chiami" not in r["reply"], "in chat, anche se l'AI insiste", (len(volte), r["reply"][-300:]))
 oggi_e()

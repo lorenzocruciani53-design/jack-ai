@@ -14,7 +14,7 @@ os.environ.update({r.split("=", 1)[0].strip(): "" for r in (RADICE / ".env.examp
                    if "=" in r and not r.lstrip().startswith("#") and r.split("=", 1)[0].strip().endswith(("KEY", "TOKEN", "SECRET", "URL", "ID", "ACCOUNT", "PASSWORD", "PEM"))})
 os.environ.update({k: "" for k in ("SUPABASE_URL", "SUPABASE_KEY", "DATI_LOCALI", "JACK_PERSONALE", "OPENROUTER_API_KEY", "GROQ_API_KEY", "NVIDIA_NIM_API_KEY", "GOOGLE_API_KEY",
                                    "CLOUDFLARE_API_TOKEN", "CLOUDFLARE_ACCOUNT_ID", "BRAVE_API_KEY")})
-os.environ.update(SECRET_KEY="t", JACK_SENZA_CORNICE="1", JACK_PC_DATI=tempfile.mkdtemp(prefix="jack_diverso_"))
+os.environ.update(SECRET_KEY="t", JACK_PAGINE_DIRETTE="0", JACK_SENZA_CORNICE="1", JACK_PC_DATI=tempfile.mkdtemp(prefix="jack_diverso_"))
 sys.path.insert(0, str(RADICE))
 
 import asyncio  # noqa: E402

@@ -161,10 +161,58 @@ def _di_chi_cerca(testo: str) -> str:
     return migliore if punti[migliore] >= 2 and list(punti.values()).count(punti[migliore]) == 1 else ""
 
 
+# «Cheap hotels in Rome», «trenes de Lecce a Bari mañana», «hôtel pas cher à Rome»: cercano senza fare una domanda, e cominciano con la cosa che cercano. Un titolo («Train to Busan»), una marca o un modo di dire che usiamo noi
+# («flat tax 2027», «best seller», «low cost Bari Londra», «sushi all you can eat») cosi' non cominciano, o non hanno accanto le parole di chi cerca (31/12/2026, con un'AI vera: rispondeva in italiano).
+_CERCA_STRANIERO = {
+    "en": re.compile(r"^\W*(?:(?:the\s+)?(?:cheap(?:est)?(?!\s+monday)|nearest)\s|[a-z'-]{3,14}\s+(?:movies|films|restaurants|hotels|museums|beaches|flights|apartments)\s+(?:in|near|from|to|tonight|today|tomorrow|this|under|with)\b|(?:the\s+)?best\s+[\w-]{3,20}(?:\s+[\w-]{3,20})?\s+(?:in|near|around)\s|latest news\s|(?:hotels|hostels|rooms?|flats?|apartments?|houses|jobs|doctors?|places|events|concerts)\s+(?:in|near|for|to|on|from|around|under|with|available)\s|"
+                     r"(?:trains?|buses|flights?|ferry|ferries|weather(?!\s+report)|pharmac(?:y|ies)|restaurants|movies|plumbers?|electricians?|locksmiths?|dentists?|museums|beaches|supermarkets|things to (?:do|see)|recipes? for|airport (?:shuttle|transfer|taxi|parking))\s|[^\n]{2,60}\b(?:opening (?:hours|times)|ticket prices?|near me)\W*$)", re.I),
+    "es": re.compile(r"^\W*(?:(?:los\s+|las\s+)?mejores\s|(?:el\s+)?(?:tiempo|clima)\s+(?:en|hoy|mañana)\s|(?:cines?|cartelera|hoteles|hostales|habitaci(?:ón|ones)|pisos?|apartamentos|trenes|autobuses|vuelos?|restaurantes|billetes?|farmacias|farmacia (?:de guardia|abierta|en)|playas|museos|fontaneros?|películas)\s+\S)", re.I),
+    "fr": re.compile(r"^\W*(?:(?:les\s+)?meilleure?s\s|le temps à\s|la météo à\s|météo\s|que faire à\s|films\s+(?:d['’]|pour\s|à\s|ce\s)|(?:cinémas?|hôtels?|hotels|chambres?|appartements?|trains?|vols?|restaurants?|billets?(?!\s+doux)|horaires?|pharmacies?|musées?|plages|plombiers?)\s+\S)", re.I),
+    "de": re.compile(r"^\W*(?:(?:die\s+)?besten?\s|(?:günstige[rsn]?|billige[rsn]?|(?:kinder)?filme|kinos?\s+in|kinoprogramm|hotels|zimmer(?!\s+frei)|ferienwohnung(?:en)?|wohnung(?:en)?|züge|zug|flüge?|busse|wetter|restaurants|apotheken?|museen|strände|klempner)\s+\S)", re.I),
+    "pt": re.compile(r"^\W*(?:(?:os\s+|as\s+)?melhores\s|(?:filmes|hot[eé]is|quartos|apartamentos|comboios?|trens|voos?|autocarros?|restaurantes|bilhetes?|passagens|farmácias?|previsão|tempo em|praias|museus)\s+\S)", re.I)}
+# «Hotel in Rome tomorrow», «bus from Rome to Naples tonight»: queste parole sono anche nostre, e conta quello che c'e' accanto.
+_ANCHE_NOSTRE = re.compile(r"^\W*(?:hotel|bus|taxi|b&b|hostel|parking)\s", re.I)
+_IN_PIU_LINGUE = re.compile(r"^\W*(?:hotels|restaurants?|restaurantes|apartamentos|trains?|museums|movies|flights?)\s", re.I)   # da sole non dicono di che lingua e': «restaurant week Milano»
+_ACCANTO_STRANIERE = {"en": frozenset("tomorrow tonight today cheap near nearby from weekend night nights people price prices available open sale rent under next".split()), "es": frozenset("mañana hoy barato baratos cerca noche noches personas desde precio precios".split()),
+                      "fr": frozenset("demain cher près nuit nuits personnes depuis prix".split()), "de": frozenset("morgen heute günstig billig nähe nacht nächte personen nach".split()), "pt": frozenset("amanhã hoje barato perto noite noites pessoas preço preços".split())}
+
+
+# Come si dice «a Roma»: fra «restaurantes en Roma» e «restaurantes em Roma», fra «restaurants in Rome» e «restaurants in Rom», la lingua la dice questo.
+_NEL_POSTO = {"en": re.compile(r"\b(?:in|near|to|from)\s+(?:rome|milan|florence|venice|naples|turin|genoa|padua|mantua|syracuse|italy|tuscany|sicily|sardinia|apulia|london|paris|munich|vienna|barcelona|lisbon)\b", re.I),
+              "es": re.compile(r"\sen\s+[^\W\d_]{3,}", re.I), "fr": re.compile(r"\sà\s+[^\W\d_]{3,}", re.I),
+              "de": re.compile(r"\s(?:in|nach|bei)\s+(?:rom|mailand|florenz|venedig|neapel|genua|italien|sizilien|sardinien|apulien|münchen|wien|köln|zürich)\b", re.I),
+              "pt": re.compile(r"\sem\s+[^\W\d_]{3,}", re.I)}
+_CERCA_ITALIANO = frozenset("trovami cercami vicino economico economici economica economiche ristorante ristoranti aperto aperti aperta aperte prezzo prezzi offerte offerta orari orario stasera stanotte stamattina domattina dopodomani uscita stagione trama biglietti biglietto "
+                            "migliori migliore per nuovo nuova usato usata affitto vendita camera camere volo voli treno treni settimana mese notte persone gennaio febbraio aprile maggio giugno luglio settembre ottobre novembre dicembre film ita requisiti lavoro libro libri canzone significato traduzione serie puntata attori".split())
+_ALLA_NOSTRA = frozenset("roma milano napoli firenze venezia torino genova londra parigi berlino barcellona lisbona atene".split())   # «flights bari londra ryanair»: e' uno di noi
+
+
+def _di_chi_cerca_una_cosa(testo: str) -> str:
+    """La lingua di una ricerca senza domanda. "" = non comincia come una ricerca, c'e' una parola nostra, o non si capisce di che lingua e'."""
+    from . import in_che_citta, note_tradotte   # qui: si appoggiano a mezzo programma
+    parole = {p for p in re.findall(r"[a-zà-öø-ÿ]+", fine_sito.senza(testo).lower())}
+    if parole & (_SOLO_ITALIANE | _CERCA_ITALIANO):
+        return ""
+    certa, cosi = lingua_certa(testo), [lingua for lingua, regola in _CERCA_STRANIERO.items() if regola.match(testo)]
+    if not cosi:
+        vicine = {x: len(parole & sue) for x, sue in _ACCANTO_STRANIERE.items()} if _ANCHE_NOSTRE.match(testo) else {}
+        return certa if vicine.get(certa) else next((x for x, quante in vicine.items() if quante > 1 and not certa), "")
+    nel_posto = [x for x in cosi if _NEL_POSTO[x].search(testo)]
+    trovata = next((x for x in (certa, nel_posto[0] if len(nel_posto) == 1 else "", _di_chi_cerca(testo), note_tradotte._che_lingua(testo)) if x in cosi), "")
+    if trovata == "en" and not certa and parole & _ALLA_NOSTRA:
+        return ""
+    return trovata or (cosi[0] if len(cosi) == 1 and not certa and not _IN_PIU_LINGUE.match(testo) and in_che_citta._posti(testo) else "")
+
+
 def lingua_della_domanda(testo) -> str:
     """La lingua in cui ha scritto la domanda, se e' sua e non e' italiano: en, es, fr, de, pt. "" per un titolo («the final countdown»), una lettera incollata, o se non si capisce."""
-    if not isinstance(testo, str) or len(testo) > 400 or "\n" in testo.strip() or len(testo.split()) < 4 or _SCRITTA_DA_ALTRI.match(testo) or not _CHIEDE_STRANIERO.match(testo.replace("’", "'")):
+    if not isinstance(testo, str) or len(testo) > 400 or "\n" in testo.strip() or len(testo.split()) < 3 or _SCRITTA_DA_ALTRI.match(testo):
         return ""
+    if len(testo.split()) == 3:   # «restaurantes em Roma», «météo Rome demain»: bastano se la lingua la dicono in due
+        lingua = "" if _CHIEDE_STRANIERO.match(testo.replace("’", "'")) else _di_chi_cerca_una_cosa(testo)
+        return lingua if lingua and (_NEL_POSTO[lingua].search(testo) or _ACCANTO_STRANIERE[lingua] & set(testo.lower().strip(" ?!.").split())) else ""
+    if not _CHIEDE_STRANIERO.match(testo.replace("’", "'")):
+        return _di_chi_cerca_una_cosa(testo) if len(testo) <= 120 else ""
     return certa if (certa := lingua_certa(testo) or _di_chi_cerca(testo)) in ("en", "es", "fr", "de", "pt") else ""
 
 

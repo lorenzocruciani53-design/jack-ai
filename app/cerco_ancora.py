@@ -125,7 +125,7 @@ _UN_GIORNO = re.compile(rf"\b\d{{1,2}}°? (?:{_MESI})\b|\b\d{{1,2}}/\d{{1,2}}\b"
 _COI_DUE_PUNTI = re.compile(r"^\s*(?:[-*•]|\d{1,2}[.)])\s+(?:\*\*|__)[^*_\n]{2,60}(?::\s?(?:\*\*|__)|(?:\*\*|__)\s?:)")
 _CONTATTO = re.compile(r"^\W*(?:(?:tel|telefon\w|cell(?:ulare)?|e-?mail|mail|pec|whatsapp|indirizzo|segreteria|address|phone)\b(?:[^:|\n]{0,24}:|\W{0,4}\d)|\+?\d(?:[ ./-]{0,2}\d){6,13}\W*$|\S{2,40}@\S{3,40}\W*$)", _I)
 _UNA_VIA = re.compile(r"(?:Via|Viale|Piazza|Piazzale|Corso|Largo|Vicolo|Strada)\s(?:[a-zà-ú']{1,6}\s){0,2}[A-ZÀ-Þ0-9][^:\n]{1,50}\d")   # «Corso per bambini dai 4 anni» no
-_SOLO_QUANDO = re.compile(rf"\W{{0,9}}(?:(?:{_MESI}|(?:luned|marted|mercoled|gioved|venerd)i|sabato|domenica|oggi|domani|dopodomani|stasera|mattin[ao]|pomeriggio|sera|notte|weekend|fine settimana|settimana|mese|ore|dalle|alle|al|dal|il|di|e|questo|questa|prossim[oa]|20\d\d|\d{{1,2}})\b\W{{0,9}})+", _I)
+_SOLO_QUANDO = re.compile(rf"\W{{0,9}}(?:(?:{_MESI}|(?:luned|marted|mercoled|gioved|venerd)i|sabato|domenica|oggi|domani|domattina|dopodomani|stasera|mattin[ao]|pomeriggio|sera|notte|weekend|fine settimana|settimana|mese|ore|dalle|alle|al|dal|il|di|e|questo|questa|prossim[oa]|20\d\d|\d{{1,2}})\b\W{{0,9}})+", _I)
 
 
 def _che_sono(voci: list[str], titolo: str = "") -> str:
@@ -716,7 +716,11 @@ def recapiti(stato: dict, risposta) -> str:
     """L'app ha gia' cercato ancora, e nella risposta c'e' lo stesso un telefono o un indirizzo mai letto: prima di darlo all'utente l'AI lo rifa' con quelli veri (30/12/2026). "" = va bene cosi'."""
     if stato.get("recapiti_rimandati") or not (stato.get("cercato_da_capo") or stato.get("mai_cercato")) or not (fuori := _inventati(stato, risposta)):
         return ""
-    stato["recapiti_rimandati"] = True
+    from . import mai_cercato   # solo qui: si appoggia a questo
+    if not stato.get("letto_web") and not stato.get("recapiti_cercati") and (fai := mai_cercato.ricerca(stato, comunque=True)):   # non ha letto niente: cerca l'app, e poi risponde (31/12/2026)
+        stato["cerca_adesso"], stato["recapiti_cercati"] = fai, True
+    else:
+        stato["recapiti_rimandati"] = True
     letti = [t for m in stato.get("messages") or () if isinstance(m, dict) and m.get("role") == "tool" and isinstance(t := per_intero.di(m.get("content")), str)][-8:] + [t for t in (stato.get("letti_pc") or [])[-4:] if isinstance(t, str)]
     righe = [re.sub(r"[«»]", "", " ".join(r.split())[:150]) for t in letti for r in t.split("\n")[:900] if _un_recapito(r[:400])]
     veri = "; ".join(f"«{r}»" for r in list(dict.fromkeys(righe))[:6])
@@ -736,7 +740,7 @@ def _inventati(stato: dict, risposta) -> list[str]:
     if not mai_cercato._dal_web(stato, mai_cercato._richieste(stato)) and (not stato.get("letto_web") or basta_cosi.della_ditta(stato) or mai_cercato.nel_messaggio(stato) or basta_cosi.vuole_un_testo(stato) and not _A_CHI_SCRIVE.search(_liscio(lo_fa_jack.le_sue_parole(stato)))):
         return []
     noti = senza_prove._noti()   # il Telefono Amico, l'INPS: i numeri che l'app sa gia'. A chi sta male non si dice «questo non l'ho letto da nessuna parte» (30/12/2026)
-    return [y for y in dict.fromkeys(y for r in fuori for y in r) if re.search(r"[^\W\d_]{2}", y) or re.sub(r"\D", "", y) not in noti]
+    return [y for y in dict.fromkeys(y.lstrip("(") if ")" not in y else y for r in fuori for y in r) if re.search(r"[^\W\d_]{2}", y) or re.sub(r"\D", "", y) not in noti]
 
 
 def dillo(stato: dict, risposta):
@@ -840,6 +844,11 @@ def solo_categorie(chiesto: str, risposta: str) -> bool:
     return len(nude) >= 3 and len(nude) >= 0.7 * len(voci)
 
 
+def li_sa_gia(stato: dict) -> bool:
+    """I cinema della sua citta' li ha appena letti tutti il server (film_in_chat.py): «stasera per bambini non c'e' niente» e' la risposta. Cercando ancora si finiva su un altro sito, e un cartone di domani diventava di stasera (AI vera, 31/12/2026)."""
+    return "lette" in (stato.get("della_citta") or ()) and not stato.get("sul_pc")
+
+
 def che_cosa(stato: dict, risposta) -> Manca | None:
     """Che cosa manca alla risposta, se si puo' ancora cercare. None = va bene cosi', o non e' roba da web."""
     with tappe.come_da_sola(stato):
@@ -886,7 +895,7 @@ def _che_cosa(stato: dict, risposta) -> Manca | None:
         dove = cerca_bene.capisci(intera).dove
         return Manca("Nella risposta c'e' un telefono o un indirizzo che non sta in niente di quello che hai letto: un recapito a memoria non si da'.",
                      tuple(dict.fromkeys([*_in_altri_modi(intera, oggi)[:2], *(_per_una_riga(r, "indirizzo telefono", dove, "") for r in righe if _un_nome(r, intera))]))[:QUANTE])
-    if not cercato:
+    if not cercato or li_sa_gia(stato):
         return None
     if not secondo and (vecchie := _scadute(chiesto, risposta, oggi)):
         return Manca(f"L'utente lo vuole ancora aperto, e oggi e' {giorno_giusto.dice(oggi)}: {', '.join(vecchie[:4])} e' gia' passato, quindi quello non vale.", tuple(_in_altri_modi(intera, oggi)), True)

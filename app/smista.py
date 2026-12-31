@@ -13,7 +13,7 @@ import re
 import unicodedata
 from datetime import datetime
 
-from . import campi, cielo, conoscenti, da_cercare, manuale, regole, solo_la_cosa
+from . import campi, cielo, conoscenti, da_cercare, manuale, regole, solo_il_viaggio, solo_la_cosa, tempo
 
 LUNGA = 600          # una domanda vera e' corta: piu' lunga di cosi' e' quasi sempre un testo da lavorare
 TEMPO = 2.5          # secondi, poi si risponde senza
@@ -130,6 +130,7 @@ tac rmn ecg dsa adhd bes pei pdp dop igp bio fans tso nhs esta eta etias ehic te
 down asperger alzheimer parkinson crohn covid tourette basedow hashimoto erasmus
 gennaio febbraio marzo aprile maggio giugno luglio agosto settembre ottobre novembre dicembre lunedi martedi mercoledi giovedi venerdi sabato domenica natale pasqua pasquetta capodanno
 ferragosto epifania befana carnevale halloween immacolata santo stefano quaresima avvento
+january february march april june july august september october november december monday tuesday wednesday thursday friday saturday sunday easter christmas
 salento cilento versilia gargano maremma chianti langhe monferrato dolomiti brianza garda trasimeno bolsena etna vesuvio stromboli gennargentu ogliastra gallura barbagia amalfitana sorrentina cadore valtellina valsugana valpolicella irpinia sannio ciociaria garfagnana lunigiana mugello casentino pollino sila aspromonte
 madonie nebrodi egadi eolie pelagie pontine tremiti elba procida ponza pantelleria lampedusa favignana romagna adriatico tirreno ionio alpi appennini marmolada cervino santiago francigena camargue provenza andalusia baviera algarve cornovaglia
 """.split()) | (_PRODOTTI := frozenset("""
@@ -328,8 +329,11 @@ def dal_suo_testo(ricerca, chiesto, history=()) -> bool:
 def al_motore(ricerca, chiesto, history=()) -> str:
     """Quello che va al motore, chiunque cerchi (l'app da sola o l'AI): le parole com'erano, o solo quelle che contano se ripetono una frase in cui l'utente
     parla di se'. "" se non resta niente da cercare. Senza ricerca vale il messaggio dell'utente."""
-    chiesto = chiesto if isinstance(chiesto, str) else ""
-    ricerca = solo_la_cosa.senza_i_fatti_suoi(solo_la_cosa.senza_consegna((ricerca if isinstance(ricerca, str) and ricerca.strip() else chiesto)[:2000]), chiesto)
+    chiesto = tempo.giorni_in_chiaro(chiesto) if isinstance(chiesto, str) else ""
+    ricerca = solo_la_cosa.senza_recapiti(solo_la_cosa.senza_consegna(tempo.giorni_in_chiaro((ricerca if isinstance(ricerca, str) and ricerca.strip() else chiesto)[:2000])), chiesto)
+    viaggio = solo_il_viaggio.nella_ricerca(prima := ricerca, chiesto)
+    ricerca = solo_la_cosa.senza_i_fatti_suoi(viaggio, chiesto)
+    ricerca = solo_il_viaggio.col_suo_giorno(viaggio, ricerca) if viaggio != prima or solo_il_viaggio.senza_il_perche(chiesto) != chiesto else ricerca   # di un viaggio: il posto e il giorno, non perche' ci va e con chi (31/12/2026)
     if da_cercare._CERCA_TU.search(_senza_accenti(chiesto[:2000])):   # «cercami su internet…»: lo vuole lui, con le sue parole
         return ricerca
     return solo_la_cosa.per_il_motore(_senza_di_lui(ricerca, chiesto, history), chiesto)   # targhe, PIN, codici e chi conosce non escono nemmeno da una domanda che non parla di lui (30/12/2026)

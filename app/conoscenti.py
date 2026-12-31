@@ -41,7 +41,7 @@ _MESTIERI = (r"(?:suocer|cognat|cugin|nipot|fratell|sorell|marit|mogli|figli|idr
              r"architett|murator|tecnic|corrier|postin|padron|inquilin|vicin|colleg|cap[oa]\b|prof|maestr|insegnant|segretari|badant|babysitter|baby sitter|parrucchier|"
              r"estetist|ragazz|signor)")
 _TITOLI = r"(?:signor[ae]?|sig|dottor(?:e|essa)?|dott|prof\w*|ingegner\w*|geometra|architett[oa]|avvocat[oa]|notai[oa]|maestr[oa])"
-_ORA = r"(?:oggi|ieri|domani|dopodomani|stasera|stamattina|stanotte|adesso|ora|sabato|domenica|lunedi|martedi|mercoledi|giovedi|venerdi)"
+_ORA = r"(?:oggi|ieri|domani|domattina|dopodomani|stasera|stamattina|stamani|stanotte|adesso|ora|sabato|domenica|lunedi|martedi|mercoledi|giovedi|venerdi)"
 _VERBI = (r"(?:dic(?:e|ono)|scriv(?:e|ono)|rispond(?:e|ono)|vuole|vogliono|voleva|viene|vengono|verra|arriva|passa|torna|sta|fa|compie|sposa|pensa|prende|abita|vive|"
           r"lavora|studia|esce|parte|mangia|dorme|preferisce|deve|puo)")
 # Dopo un nome da solo c'e' una di queste parole, o niente. Se no quella dopo e' il cognome: «Marco Mengoni», «zio Paperone», «Lorenzo il Magnifico».

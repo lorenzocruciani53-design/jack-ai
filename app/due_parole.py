@@ -13,7 +13,7 @@ from . import da_cercare, in_che_citta
 
 _I = re.IGNORECASE
 PAROLE, LUNGA = 9, 90
-_PRIMA_DEL_POSTO = re.compile(r"(?:^|[\s'’])(?:a|ad|in|di|da|dal|dalla|del|della|dell|dello|dei|nel|nella|nello|al|alla|all|allo|per|su|sul|sulla|verso|vicino|zona|centro|provincia|dintorni|presso|tra|fra|e|o|con|contro|vs|via|piazza|corso|viale|to|from|in|at|near|the)['’]?\s{0,2}\Z|[-/–:,.]\s{0,2}\Z", _I)
+_PRIMA_DEL_POSTO = re.compile(r"(?:^|[\s'’])(?:a|ad|in|en|em|à|nach|im|von|di|da|dal|dalla|del|della|dell|dello|dei|nel|nella|nello|al|alla|all|allo|per|su|sul|sulla|verso|vicino|zona|centro|provincia|dintorni|presso|tra|fra|e|o|con|contro|vs|via|piazza|corso|viale|to|from|in|at|near|the)['’]?\s{0,2}\Z|[-/–:,.]\s{0,2}\Z", _I)
 # «Recensioni hotel Milano», «telefono ristorante Roma»: puo' essere il suo nome. All'inizio no: «hotel Rimini 2 gennaio».
 _FORSE_IL_SUO_NOME = re.compile(r"\S\s(?:hotel|albergo|ristorante|trattoria|osteria|pizzeria|bar|caff[eè]|cinema|teatro|villa|palazzo|stadio)\s\Z", _I)
 # Fra due posti ci si va: «treni Lecce Roma domani». «Como Lecce» e' una partita.
@@ -22,6 +22,13 @@ _REGIONI = re.compile(r"(?:abruzzo|basilicata|calabria|campania|emilia|friuli|la
 _QUANTO_COSTA = re.compile(r"(?:prezz[oi]|cost[oi])\s+(?:d(?:i|el|ella|ello|ei|egli|elle)\s+|dell['’]\s?)?(?P<dopo>.+)|(?P<prima>\S.{0,88}?)\s(?:prezz[oi]|cost[oi])(?P<resto>(?:\s(?:oggi|adesso|2\d{3}))?)", _I)
 # Il prezzo di una cosa che si riconosce: ha una sigla («iphone 17»), o sta fra quelle che si comprano. «Prezzo corretto», «costo lavoro» no.
 _UNA_COSA = re.compile(rf"\d|\b(?:{da_cercare._PRODOTTI}|{da_cercare._DA_COMPRARE}|{da_cercare._TARIFFE}|{da_cercare._SERVIZI}|{da_cercare._POSTI}|benzina|gasolio|diesel|metano|gpl|pellet|luce|gas|oro|argento|rame|sigarette|farina|latte|olio|pane|caff[eè]|abbonament\w|bigliett\w|bollo|passaporto|patente|revisione|tagliando|vaccin\w)", _I)
+_CHIEDE_A_LUI = re.compile(r"(?:\w{2,12}(?:mi|melo|mela|meli|mele|ci|celo)|fai|scrivi|crea|calcola|ordina\w*|confronta\w*|aggiungi|metti|apri|cerca|trova|mostra(?=\s+(?:i|gli|le|la|il|lo|un|una|uno|tutt\w|quant\w)\b|\s+l['’])|elenca|traduci|correggi|leggi|guarda|controlla|togli|cambia)\b|.*(?:%|\be\s+\w{3,}(?:ali|ale|ali|alo|ili|ila)\b)", _I)   # «fammi qualche esempio di hotel col prezzo» diventava «quanto costa fammi…»
+_VALE = re.compile(r"(?:la\s+)?quotazion[ei]\s+(?:d(?:i|el|ella|ello|ei|egli|elle)\s+|dell['’]\s?)?(?P<cosa>\S.{2,60})|(?P<cambio>(?:tasso\s+di\s+)?cambio\s+.{0,20}?\b(?:euro|dollar[oi]|sterlin[ae]|yen|franc(?:o|hi)|yuan|lira|lire|rubl[oi]|coron[ae])\b.{0,30})", _I)
+_CAMPIONATO = r"(?:serie\s+[abc]\d?|champions(?:\s+league)?|europa\s+league|conference\s+league|coppa\s+italia|premier\s+league|liga|bundesliga|ligue\s+1|mondial[ei]|europe[oi])"
+_GARE = re.compile(rf"(?:calendario|partit[ae]|programma|anticip[oi]|posticip[oi]|giornata)\b.{{0,40}}\b{_CAMPIONATO}\b.{{0,40}}|{_CAMPIONATO}\b.{{0,40}}\b(?:calendario|partit[ae]|giornata|turno)\b.{{0,30}}", _I)
+_MONETE = re.compile(r"(?:tasso|di|cambio|il|lo|la|del|della|dell['’]?euro|tra|fra|da|a|ad|in|con|contro|vs|e|euro|eur|usd|gbp|chf|dollar[oi]|sterlin[ae]|yen|franc(?:o|hi)|svizzer[oi]|yuan|lir[ae]|turc[ah]e?|rubl[oi]|coron[ae]|danes[ei]|svedes[ei]|norveges[ei]|cec(?:a|he)|american[oi]|canades[ei]|australian[oi]|ingles[ei]|"
+                     r"oggi|adesso|ora|ieri|attuale|ufficiale|tempo|reale|bce|storico|grafico|andamento|20\d\d|\d[\d.,]*|€|\$|£)", _I)
+_TRAFFICO = re.compile(r"(?:situazione\s+|info\s?)?(?:traffico|code)\s+(?:su(?:lla|ll['’])?\s*|in\s+)?(?P<dove>(?:autostrad[ae]\s+)?(?:a\s?\d{1,2}\b(?!\s*(?:giga|gb|mega|mb|euro|€|ore\b|minut|km|person))|tangenzial\w|raccordo|gra\b|autostrad\w).{0,40})", _I)
 _E_SUO = re.compile(r"\b(?:letter[ae]|e-?mail|mail|pec|messaggi?\w?|appuntament\w|visit[ae]|promemoria|ricord\w*|volantin\w|logo|loghi|slogan|nom[ei]|curriculum|cv|sit[oi]|contratt\w|preventiv\w|fattur\w|ricevut\w|scontrin\w|modul\w|test[oi]|post|insegna|annunci\w?|foto|immagin\w|disegn\w|video|presentazion\w|tema|"
                     r"riassunt\w|storia|poesia|canzon\w|business|pian[oi]|progett\w|elench?\w?|elenco|list[ae]|listin\w|tabell\w|file|fogli\w?|document\w|cartell\w|excel|word|pdf|client\w|fornitor\w|dipendent\w|colleg\w|riunion\w|lavoro\s+(?:mio|nostro)|compleann\w|cena|pranzo|turn[oi](?!\s*$)|incass\w|margin\w|"
                     r"ricaric\w|fiss[oi]|variabil\w|personale|calcol\w{1,4}|formula|traduzion\w|codice|script|gioco|quiz|ricett\w|menu|menù|ok|grazie|ciao)\b", _I)
@@ -41,6 +48,8 @@ _A_QUANDO = re.compile(r"(?<=[^\W\d_]\s)(?<!\ba\s)(?<!\bper\s)(?<!\bdi\s)(?<!\bp
 
 def _coi_posti(t: str) -> str:
     """«ristoranti pesce Lecce» -> «ristoranti pesce a Lecce», «treni Lecce Roma» -> «treni da Lecce a Roma». "" = il posto non c'e', ce n'e' piu' d'uno, o la preposizione ce l'ha gia' messa lui."""
+    if m := re.search(r"(?i)\bl['’]\s?aquila\b", t):   # «trovami un hotel a L'a Aquila»
+        return "" if m.start() == 0 or _PRIMA_DEL_POSTO.search(t[:m.start()]) or _FORSE_IL_SUO_NOME.search(t[:m.start()]) else f"{t[:m.start()]}a {t[m.start():]}"
     dove = [m for m in in_che_citta._PAROLA.finditer(t) if in_che_citta._posti(m[0]) or _REGIONI.fullmatch(m[0])]
     if not dove or any(m.start() == 0 or _PRIMA_DEL_POSTO.search(t[:m.start()]) or _FORSE_IL_SUO_NOME.search(t[:m.start()]) for m in dove):
         return ""
@@ -51,6 +60,7 @@ def _coi_posti(t: str) -> str:
 
 def _un_nome(t: str) -> bool:
     """«Dentista Verdolini Lecce»: chi sia lo sa lui, e decide l'AI come prima."""
+    t = re.sub(r"(?i)\bl['’]\s?aquila\b", " ", t)
     return any(p[0].isupper() and not in_che_citta._posti(p) and not _REGIONI.fullmatch(p) for p in re.findall(r"[^\W\d_]{3,}", t)[1:])
 
 
@@ -83,9 +93,19 @@ def _la_frase(testo) -> str:
         return f"che cosa danno in tv {m['quando'] or 'stasera'}".strip()
     if m := _ESTRATTI.fullmatch(t):
         return f"che numeri sono usciti al {m['gioco'].lower()}{m['quando'] or ''}"
+    from . import solo_il_viaggio   # qui: si appoggia a mezzo programma
+    if (_VALE.fullmatch(t) or _GARE.fullmatch(t) or _TRAFFICO.fullmatch(t)) and solo_il_viaggio.dice_di_lui(t):   # «quotazione oro fede di Fulvio Verdolini», «traffico tangenziale Bari per la chemio»
+        return ""
+    if (m := _VALE.fullmatch(t)) and (m["cosa"] or all(_MONETE.fullmatch(p) for p in t.split())):   # «cambio residenza 16 euro», «cambio gomme invernali 40 euro»: non sono monete
+        return f"quanto vale {m['cosa']}" if m["cosa"] and _UNA_COSA.search(da_cercare._piatto(m["cosa"])) else f"quanto vale il {m['cambio']}" if m["cambio"] else ""
+    if _GARE.fullmatch(t) and not re.search(r"(?i)\bgiornat[ae]\s+(?:mondial|europe)", t):   # «giornata mondiale della terra»
+        return f"che {t}" if t[:7].lower() == "partite" else f"che partite ci sono, {t}"
+    if m := _TRAFFICO.fullmatch(t):
+        return f"com'è il traffico {m['dove']}"
     con = _DI_CHE.sub(r"\1 di ", _coi_posti(t))
-    if m := _QUANTO_COSTA.fullmatch(con or t):
+    if (m := _QUANTO_COSTA.fullmatch(con or t)) and not _CHIEDE_A_LUI.match(t):
         cosa = m["dopo"] or f"{m['prima']}{m['resto'] or ''}"
+        cosa = re.sub(r"(?i)\b(spedi|invia|manda)(re|zione)\s+(?=pacc[oh])", lambda x: f"{x[0].rstrip()} {'di ' if x[2].lower() == 'zione' else ''}{'un ' if cosa[x.end():x.end() + 5].lower() == 'pacco' else ''}", cosa)   # «il pacco» e' il suo, «un pacco» uno qualunque
         return f"quanto costa {cosa}" if _UNA_COSA.search(da_cercare._piatto(cosa)) else ""
     if not con or _un_nome(t):
         return ""
@@ -117,6 +137,11 @@ def per_intero(testo, history=()) -> str:
         dove = film.removeprefix("che film danno ")
         return (f"what movies are playing in {re.sub(r'^(?:a|in) ', '', dove)}? {t}" if note_tradotte._che_lingua(t) == "en" else f"{film}? {t}")
     return _la_frase(testo)
+
+
+def accanto(frase: str) -> str:
+    """In Jack Code: accanto alle due parole, che cosa vogliono dire. Un'AI piccola a «hotel Rimini 2 gennaio» rispondeva «la cartella della sessione si chiama cosi': cosa ti serve?» (31/12/2026)."""
+    return f"\n\n(Scritto come in un motore di ricerca. Vuol dire: «{frase}». Cercalo tu adesso, e digli che cosa hai trovato.)"
 
 
 def cerca(testo, adesso, history=()) -> "da_cercare.Ricerca | None":

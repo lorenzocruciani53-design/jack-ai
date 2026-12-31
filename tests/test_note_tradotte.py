@@ -29,7 +29,7 @@ IT = "Ho aperto la cartella e ho letto i tre file che hai sul desktop."
 def piena(frase, valori=("Salva & chiudi", "relazione finale.txt", "Rossi | 12")):
     for v in valori:
         frase = frase.replace("«{}»", f"«{v}»", 1)
-    return frase.replace("{}", "«12 €» e «13,5»")
+    return frase.replace("]({})", "](https://www.verdolini.it/?ss=Rimini&notti=2)").replace("{}", "«12 €» e «13,5»")
 
 
 # ---- ogni nota, in ogni lingua
@@ -39,7 +39,7 @@ for f in N.FRASI:
     it = piena(f[0])
     for lingua, risposta in RISPOSTE.items():
         t = N.nella_sua(risposta + "\n\n" + it, "")
-        ver(t.startswith(risposta + "\n\n") and it not in t and "{}" not in t and all(v in t for v in ("Salva & chiudi", "relazione finale.txt", "Rossi | 12") if v in it), f"{lingua}: {f[0][:60]}", t[-300:])
+        ver(t.startswith(risposta + "\n\n") and it not in t and "{}" not in t and all(v in t for v in ("Salva & chiudi", "relazione finale.txt", "Rossi | 12", "](https://www.verdolini.it/?ss=Rimini&notti=2)") if v in it), f"{lingua}: {f[0][:60]}", t[-300:])
     ver(N.nella_sua(IT + "\n\n" + it, "") == IT + "\n\n" + it, f"in italiano resta com'e': {f[0][:60]}")
 ver(N.tradotta("Attenzione: «Glutine» non è spuntata, «Latte» è ancora spuntata.", "en") == "Note: “Glutine” isn't ticked; “Latte” is still ticked.", "due caselle insieme", N.tradotta("Attenzione: «Glutine» non è spuntata, «Latte» è ancora spuntata.", "en"))
 misto = "Attenzione: restano da spostare in «Foto 2026»: «a.jpg», «b; c.jpg»; ho spostato anche «c.pdf», che non volevi toccati."

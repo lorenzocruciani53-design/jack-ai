@@ -240,8 +240,14 @@ ver(gesti[2] == ("apri", "https://www.mymovies.it/cinema/pescara/provincia/") an
 # ---- ne' in citta' ne' in provincia: lo stesso si guarda subito su un altro sito (Pescara, dieci minuti dopo mezzanotte, 31/12/2026)
 testo, gesti, s = prova("che film danno stasera a Pescara", ("apri", CASA), ("leggi", NIENTE), ("apri", CASA), ("leggi", NIENTE))
 ver(len(gesti) == 4 and s.get("cerca_altrove", ("", {}))[0] == "pc_browser_apri" and s["cerca_altrove"][1]["url"] == "https://www.comingsoon.it/cinema/pescara/", "nessun film da nessuna parte: il prossimo passo e' l'altro sito", (gesti, s.get("cerca_altrove")))
-testo, gesti, s = prova("che film danno stasera a Pescara", ("apri", CASA), ("leggi", NIENTE), ("apri", CASA), ("leggi", "Mano 1: «Provincia» (x)\n" + PAGINA))
-ver("cerca_altrove" not in s, "se in provincia ci sono, basta cosi'", s.get("cerca_altrove"))
+COI_FILM = "Mano 1: «Cinema Pescara» (https://www.mymovies.it/cinema/pescara/)\n" + PAGINA
+for ore, letture, attesa, detto in ((17, [("apri", CASA), ("leggi", COI_FILM)], None, "di giorno, e in citta' ci sono: basta cosi'"),
+                                    (2, [("apri", CASA), ("leggi", COI_FILM)], "https://www.comingsoon.it/cinema/pescara/", "di notte quel sito e' ancora mezzo vuoto: si guarda anche l'altro"),
+                                    (17, [("apri", CASA), ("leggi", NIENTE), ("apri", CASA), ("leggi", "Mano 1: «Provincia» (x)\n" + PAGINA)], "https://www.comingsoon.it/cinema/pescara/", "in un capoluogo niente, e in provincia si': si guarda anche l'altro")):
+    prima = C.ADESSO.set(datetime.datetime(OGGI.year, OGGI.month, OGGI.day, ore, 10))
+    testo, gesti, s = prova("che film danno stasera a Pescara", *letture)
+    C.ADESSO.reset(prima)
+    ver(len(gesti) == len(letture) and "SALUTE!" in testo and (s.get("cerca_altrove") or ("", {"url": None}))[1]["url"] == attesa, detto, (gesti, s.get("cerca_altrove")))
 
 # ---- «su ucicinemas.it», e in citta' un UCI non c'e': sta in provincia (28/12/2026)
 UCI = PAGINA.replace("CINEMA EUROPA", "UCI CINEMAS MERIDIANA")
@@ -295,6 +301,19 @@ for frase, atteso, messo in (("un treno da Bologna a Roma per un sabato di febbr
 ver((v := C.capisci("una sala per 30 persone a Lecce a febbraio, un sabato sera", OGGI)).cosa == "sala" and v.ora == 18 and v.giorni == (giorno(2027, 2, 13),), "il mese e il giorno non restano fra le parole da cercare", v)
 ver("2027-02-13" in C.da_dove("trovami un hotel a Rimini un sabato di febbraio") and "l'ha messo l'app, 13/2/2027" in C.gia_filtrati("trovami un treno da Bologna a Roma per un sabato di febbraio"), "il giorno arriva nell'indirizzo, e l'AI sa che l'ha scelto l'app",
     (C.da_dove("trovami un hotel a Rimini un sabato di febbraio"), C.gia_filtrati("trovami un treno da Bologna a Roma per un sabato di febbraio")[:300]))
+# ---- «domattina», «dopo domani», «the day after tomorrow» (31/12/2026): erano oggi o domani, e l'albergo si cercava per la notte sbagliata. E un giorno di dicembre, detto il 31, non e' il 2 gennaio
+FINE_ANNO = giorno(2026, 12, 31)
+for quando, atteso in (("domattina", 1), ("domani mattina", 1), ("Domattina presto", 1), ("dopo domani", 2), ("Dopo Domani", 2), ("domani l'altro", 2), ("domani l’altro", 2), ("posdomani", 2), ("dopodomani", 2), ("domani", 1)):
+    v = C.capisci(f"trovami un hotel a Rimini {quando}", FINE_ANNO)
+    ver(v.giorni == (giorno(2027, 1, atteso),) and v.dove == "Rimini" and v.cosa == "hotel", f"«un hotel a Rimini {quando}»: è il {atteso} gennaio", v)
+ver([C.capisci(f"un treno da Lecce a Bari {x}", FINE_ANNO).ora for x in ("domattina", "domattina alle 8", "domani mattina", "domani")] == [6, 8, 6, None], "«domattina» dice anche da che ora", [C.capisci(f"un treno da Lecce a Bari {x}", FINE_ANNO).ora for x in ("domattina", "domattina alle 8", "domani mattina", "domani")])
+for frase, atteso in (("hotel in Rome the day after tomorrow", 2), ("hotel in Rome tomorrow", 1), ("hotel en Roma pasado mañana", 2), ("hotel en Roma mañana", 1), ("hôtel à Rome après-demain", 2), ("hôtel à Rome demain", 1), ("Hotel in Rom übermorgen", 2), ("Hotel in Rom morgen", 1), ("hotel em Roma depois de amanhã", 2), ("hotel em Roma amanhã", 1)):
+    ver((v := C.capisci(frase, FINE_ANNO)).giorni == (giorno(2027, 1, atteso),), f"«{frase}»: è il {atteso} gennaio", v)
+for frase, atteso in (("un hotel a Rimini un sabato di dicembre", ((2027, 12, 11),)), ("un hotel a Rimini il primo sabato di dicembre", ((2027, 12, 4),)), ("un hotel a Rimini un weekend di dicembre", ((2027, 12, 11), (2027, 12, 12))), ("un hotel a Rimini l'ultimo weekend di dicembre", ((2027, 12, 25), (2027, 12, 26))),
+                      ("un hotel a Rimini un sabato di dicembre 2026", ()), ("un hotel a Rimini un sabato di gennaio", ((2027, 1, 9),)), ("un hotel a Rimini sabato", ((2027, 1, 2),))):
+    ver((v := C.capisci(frase, FINE_ANNO)).giorni == tuple(giorno(*x) for x in atteso) and v.dove == "Rimini", f"detto il 31 dicembre: «{frase}»", v)
+ver("checkin=2027-01-02&checkout=2027-01-03" in C.da_dove("trovami un hotel a Rimini dopo domani", FINE_ANNO) and "checkin=2027-01-01&checkout=2027-01-02" in C.da_dove("trovami un hotel a Rimini per domattina", FINE_ANNO), "e nell'indirizzo c'è la notte giusta",
+    (C.da_dove("trovami un hotel a Rimini dopo domani", FINE_ANNO), C.da_dove("trovami un hotel a Rimini per domattina", FINE_ANNO)))
 detta = C.gia_filtrati("trovami un hotel a Rimini per un weekend di giugno")
 ver("quale weekend l'ha messo l'app" in detta and "2 " not in detta[:0], "e lo si dice", detta)
 MARE = "trovami un weekend al mare a giugno per una famiglia con due bambini, massimo 300 euro, e dimmi le tre soluzioni migliori"

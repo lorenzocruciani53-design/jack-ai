@@ -90,9 +90,9 @@ def dei_cinema(testo) -> Film:
     """I film di una citta', ognuno coi suoi cinema, come li da' cerca_bene.film_in_sala. {} = la pagina non e' cosi'."""
     un_film = bool(_MYMOVIES.search(testo))   # li' anche la pagina di un film solo e' fatta cosi', coi cinema della provincia uno sotto l'altro
     if un_film:
-        testo = cerca_bene.film_in_sala(testo)
+        testo = cerca_bene.film_in_sala(testo, 60)
     fuori: Film = {}
-    for m in (m for r in _righe(testo)[:400] if (m := _IN_UNA_RIGA.match(r[:3000]))):
+    for m in (m for r in _righe(testo)[:400] if (m := _IN_UNA_RIGA.match(r[:9000]))):
         sue = fuori.setdefault(_bello(m["t"].strip(" *-•·")), [])
         for sala in re.split(r";\s", m["sale"]):
             ore = list(_ORA.finditer(sala))
@@ -109,24 +109,39 @@ _IL_CINEMA_LI = re.compile(r"(?i)^Cinema (.{3,90}?) film in programmazione orari
 _CHIUSO_LI = re.compile(r"(?i)\bprogrammazione delle sale cinematografiche (?:è|e') temporaneamente sospesa\b")
 _TITOLO_ORIGINALE = re.compile(r"\( ?[^\n]{1,160} ?\)")
 _SOTTO_AL_TITOLO = re.compile(r"(?:Genere|Durata|Uscita al cinema|Cast|Regia):|Scheda Film$|Orari e prezzi$")
-_SALA_E_POSTI = re.compile(r"Sala\b[^\n]{0,60}|Posti:? \d{1,4}", _I)
+_FINITE_LE_SALE = re.compile(r"(?:Acquista\b.{0,20}\bbigliett\w|Trova in altri cinema|Informazioni su|Scheda Film|Trailer)\b", _I)
+_VO_LI = re.compile(r"\bV\.? ?O\b\.?")
 _ORE_COI_PREZZI = re.compile(r"(?:(?:^| - )\d{1,2}[.:]\d{2}(?: / \d{1,3}(?:[.,]\d{1,2})? ?€)?){1,24}")
 _UN_ORA_COL_PREZZO = re.compile(r"(\d{1,2}[.:]\d{2})(?: / (\d{1,3}(?:[.,]\d{1,2})?) ?€)?")
+_COMINCIA_CON_UN_ORA = re.compile(r"\d{1,2}[.:]\d{2}(?!\d)")
+RIGHE_PRIMA = 20   # fra «Orari e prezzi» e le ore: il nome della sala, i posti, «| V.O.», «Dolby Atmos»
 
 
 def _di_comingsoon(righe: list[str]) -> Film:
+    """{} = la pagina e' di un'altra cosa, o e' fatta in un modo che non si capisce: con un titolo che non si trova, le sue ore finivano sotto al film di prima (31/12/2026)."""
     fuori: Film = {}
-    titolo, ore = "", False
+    titolo, scheda, ore, com_e = "", False, 0, ""
     for i, r in enumerate(righe[:3000]):
         if i and i + 1 < len(righe) and _TITOLO_ORIGINALE.fullmatch(r) and _SOTTO_AL_TITOLO.match(righe[i + 1]):
-            titolo, ore = _bello(righe[i - 1]), False
+            titolo, scheda, ore, com_e = _bello(righe[i - 1]), True, 0, ""
             fuori.setdefault(titolo, [])
+        elif i and r != "Orari e prezzi" and _SOTTO_AL_TITOLO.match(r) and (not scheda or r.startswith("Genere:")) and not _TITOLO_ORIGINALE.fullmatch(righe[i - 1]):   # senza la riga fra parentesi
+            sopra = righe[i - 1]
+            titolo, scheda, ore, com_e = "" if len(sopra) > 120 or not re.search(r"\w", sopra) or sopra.endswith(":") or _SOTTO_AL_TITOLO.match(sopra) or _FINITE_LE_SALE.match(sopra) or _ORE_COI_PREZZI.fullmatch(sopra) else _bello(sopra), True, 0, ""
+            if titolo:
+                fuori.setdefault(titolo, [])
         elif r == "Orari e prezzi":
-            ore = bool(titolo)
+            if not (titolo and scheda):   # ci sono delle ore, e di che film non si sa
+                return {}
+            scheda, ore, com_e = False, RIGHE_PRIMA, ""   # di sale ce ne puo' essere piu' d'una
         elif ore and _ORE_COI_PREZZI.fullmatch(r[:600]):
-            fuori[titolo] += [x for m in _UN_ORA_COL_PREZZO.finditer(r[:600]) if (x := (_in_ore(m[1]), "", m[2] or "")) not in fuori[titolo]]
-        elif not _SALA_E_POSTI.fullmatch(r[:90]):
-            ore = False
+            fuori[titolo] += [x for m in _UN_ORA_COL_PREZZO.finditer(r[:600]) if (x := (_in_ore(m[1]), com_e, m[2] or "")) not in fuori[titolo]]
+            ore, com_e = RIGHE_PRIMA, ""
+        elif ore and _COMINCIA_CON_UN_ORA.match(r):   # delle ore scritte in un altro modo: saltarle direbbe che quel film finisce prima
+            return {}
+        elif ore:
+            ore = 0 if len(r) > 90 or _FINITE_LE_SALE.match(r) else ore - 1
+            com_e = "VO" if _VO_LI.search(r) else com_e
     return fuori if any(fuori.values()) else {}
 
 
@@ -137,10 +152,11 @@ def leggi(testo, giorno=None) -> Film:
         return citta if di_piu_cinema(citta) else {t: [(o, _del_cinema(c)[1], p) for o, c, p in ore] for t, ore in citta.items()}
     if _MYMOVIES.search(testo):   # quel giorno non lo danno: i voti dei critici («2.50») non sono orari
         return {}
-    if sue := _di_comingsoon(_righe(testo)):
+    righe = _righe(testo)
+    if (sue := _di_comingsoon(righe)) or "Orari e prezzi" in righe and any(r.startswith("Trova in altri cinema") for r in righe):   # e' la pagina di quel sito, e non si e' capita: gli altri modi di leggerla metterebbero le ore sotto al film sbagliato
         return sue
     fuori: Film = {}
-    for t, ore in pagina_del_dato.programma(_righe(testo), giorno).items():
+    for t, ore in pagina_del_dato.programma(righe, giorno).items():
         nudo, sala = _separa(t)
         qui = fuori.setdefault(_bello(nudo), [])
         qui += [x for o, come, costa in ore if (x := (_in_ore(o), f"{sala} {come}".strip(), costa)) not in qui]
@@ -163,7 +179,7 @@ def giorno_mostrato(testo) -> tuple[int, int] | None:
 # ------------------------------------------------------------------ che cosa vuole l'utente
 
 _CHE_FILM = re.compile(
-    r"\b(?:che|quali|quanti|tutti i|gli altri|i|elenco dei|lista dei) (?:\w+ )?(?:film|spettacoli|proiezioni|titoli)\b|\b(?:cosa|che cosa|che|quali) (?:danno|fanno|c'e|ci sono|proiettano|programmano|si puo vedere|posso vedere)\b|"
+    r"\b(?:che|quali|quanti|tutti i|gli altri|i|elenco dei|lista dei) (?:\w+ )?(?:film|spettacoli|proiezioni|titoli)\b|\b(?:cosa|che cosa|che|quali) (?:danno|fanno|c'e|ci sono|proiettano|programmano|mettono|trasmettono|si puo vedere|posso vedere)\b|"
     r"\b(?:programmazione|cartellone|palinsesto|programma del cinema)\b|\bfilm (?:in programma\w*|in sala|al cinema)\b|\bwhat(?:'s| is)? (?:on|playing|showing)\b|\b(?:what|which|all the) (?:movies|films)\b", _I)
 _GLI_ORARI = re.compile(r"\b(?:a che ora|a che ore|che ora|che orari|gli orari|orari\w?|quando|spettacoli|proiezioni|what time|when|showtimes?|times)\b", _I)
 _IN_INGLESE = re.compile(r"\b(?:in inglese|in english)\b", _I)
@@ -174,6 +190,8 @@ _ALTRA_LINGUA = re.compile(r"(?i)\b(?:hi|vo|v\. ?o\.?|originale|original|lingua 
 _DALLE = re.compile(r"\b(?:dopo|dalle|a partire dalle|after|from)\s(?:le\s|l')?(?P<o>\d{1,2})(?:[:.](?P<m>\d\d))?(?P<e> e mezz\w)?(?:\s?(?P<pm>pm))?\b(?!\s?(?:euro|€|film|anni|/|\.\d))", _I)
 _ENTRO_LE = re.compile(r"\b(?:prima delle|entro le|fino alle|before|until|by)\s(?P<o>\d{1,2})(?:[:.](?P<m>\d\d))?(?P<e> e mezz\w)?(?:\s?(?P<pm>pm))?\b(?!\s?(?:euro|€|film|anni))", _I)
 _FRA_LE = re.compile(r"\b(?:dalle|tra le|fra le|from|between)\s(?P<o>\d{1,2})(?:[:.](?P<m>\d\d))?\s(?:alle|e le|to|and)\s(?P<o2>\d{1,2})(?:[:.](?P<m2>\d\d))?\b", _I)
+_DOPO_MEZZANOTTE = re.compile(r"\b(?:dopo|dalla|passata|oltre)\s(?:la\s)?mezzanotte\b|\b(?:after|past) midnight\b", _I)
+_ENTRO_MEZZANOTTE = re.compile(r"\b(?:prima (?:di|della)|entro(?: la)?|fino a(?:lla)?)\smezzanotte\b|\b(?:before|by|until) midnight\b", _I)
 _POMERIGGIO = re.compile(r"\b(?:pomeriggi\w*|afternoon|dopo pranzo)\b", _I)
 _MATTINA = re.compile(r"\b(?:mattin\w*|morning)\b", _I)
 _SERA = re.compile(r"\b(?:sera|serata|pm|evening)\b", _I)
@@ -186,7 +204,7 @@ _SI_CAPISCE = frozenset(
     "cortesia piacere grazie ciao jack ehi ok che chi cosa quale quali quanti quanto quanta come dove quando ad al allo alla alle agli ai da dal dalla dalle dallo dagli dai di del dello della delle degli dei in nel nello nella nelle negli nei con "
     "col su sul sullo sulla sulle tra fra il lo la gli le un uno una sono sia siano ce ne qui li sito siti web internet online pagina sezione www https http com it film films spettacolo spettacoli proiezione proiezioni titolo titoli cinema cinemas sala sale "
     "multisala programma programmi programmazione cartellone palinsesto orario orari ora ore prezzo prezzi costo costi costa costano biglietto biglietti euro danno fanno dare proiettano programmano passano daranno faranno esserci disponibili "
-    "disponibile tutti tutto tutte lista elenco completo completa precisi preciso oggi stasera stanotte sera serata notte domani dopodomani pomeriggio mattina mattino giorno giornata lunedi martedi mercoledi giovedi venerdi sabato domenica gennaio "
+    "disponibile tutti tutto tutte qualsiasi qualunque qualche lista elenco completo completa precisi preciso oggi stasera stanotte sera serata notte domani dopodomani pomeriggio mattina mattino giorno giornata mettono trasmettono possono offrono lunedi martedi mercoledi giovedi venerdi sabato domenica gennaio "
     "febbraio marzo aprile maggio giugno luglio agosto settembre ottobre novembre dicembre questo questa quel quello quella inglese originale lingua versione sottotitoli sottotitolati "
     "coi vo adesso subito bene allora quindi portami scrivimi scrivi verifica consulta interessa interessano noi io tu te me mio mia attualmente momento corso relativi rispettivi ognuno ogni ciascuno ciascun nome nomi inizio inizia iniziano comincia "
     "cominciano partono stanno sta dando facendo proiettando previsti previste programmati programmate preciso esatti esatto esatta "
@@ -214,7 +232,7 @@ def _tardi(ora: Ora) -> int:
 
 def fascia(sue: str) -> tuple[int, int]:
     """(da, a) in minuti: «stasera» dalle 18, «dopo le 21», «prima delle 20», «nel pomeriggio». (0, 1800) = tutto il giorno. Fra piu' messaggi vale l'ultimo che parla di ore o di un giorno: «e domani?», sotto a «che film danno stasera», e' tutto domani."""
-    che = next((r for r in sue.split("\n") if any(x.search(r) for x in (solo_stasera._DI_STASERA, solo_stasera._ANCHE_PRIMA, _FRA_LE, _DALLE, _ENTRO_LE, _SERA, _POMERIGGIO, _MATTINA)) or cerca_bene.capisci(r).giorni), "")
+    che = next((r for r in sue.split("\n") if any(x.search(r) for x in (solo_stasera._DI_STASERA, solo_stasera._ANCHE_PRIMA, _FRA_LE, _DALLE, _ENTRO_LE, _DOPO_MEZZANOTTE, _ENTRO_MEZZANOTTE, _SERA, _POMERIGGIO, _MATTINA)) or cerca_bene.capisci(r).giorni), "")
     if m := _FRA_LE.search(che):
         da, a = (int(m[x]) * 60 + int(m[y] or 0) for x, y in (("o", "m"), ("o2", "m2")))
         da, a = (da + 720, a + 720) if a < 720 and not _MATTINA.search(che) else (da, a)
@@ -229,6 +247,10 @@ def fascia(sue: str) -> tuple[int, int]:
         da = _minuti(m, sera or int(m["o"]) < 10 and not _MATTINA.search(che))   # «dopo le 8»: al cinema sono le 20
     if m := _ENTRO_LE.search(che):
         a = _minuti(m, sera or int(m["o"]) < 10)
+    if _DOPO_MEZZANOTTE.search(che):   # le 0:10 sono della stessa sera: si contano come le 24:10 (_tardi)
+        da = 24 * 60
+    if _ENTRO_MEZZANOTTE.search(che):
+        a = 24 * 60
     return (da, a) if da < a else (0, 30 * 60)
 
 
@@ -280,7 +302,7 @@ _SOLO_QUELLI = re.compile(r"\b(?:(?:ma |e |pero |tutti |tutte )?(?:solo|soltanto
 def _che_altro(sue: str, programma: dict) -> list[str]:
     """Le parole della richiesta che qui non si capiscono: «per bambini», «all'Aurora» quando la pagina e' di tutta la citta'. I titoli dei film, i giorni, le ore e la citta' si capiscono."""
     t = _SOLO_QUELLI.sub(" ", sue)
-    for regola in (_FRA_LE, _DALLE, _ENTRO_LE, _UNA_DATA, lavoro_pc._INDIRIZZO):
+    for regola in (_FRA_LE, _DALLE, _ENTRO_LE, _DOPO_MEZZANOTTE, _ENTRO_MEZZANOTTE, _UNA_DATA, lavoro_pc._INDIRIZZO):
         t = regola.sub(" ", t)
     piatto = _piatto(t)
     for da, a, _chi in reversed(_dove_sono(piatto, _forme(programma["film"], True))) if _nominati(sue, programma["film"], nella_richiesta=True) else ():
@@ -374,6 +396,8 @@ _DOPO_MEZZOGIORNO = re.compile(r"(?i)\s?p\.?m\b")
 _SOLDI = re.compile(r"(?<![\d.,])(\d{1,3}[.,]\d\d)\s?(?:€|euro?\b)|€\s?(\d{1,3}[.,]\d\d)(?!\d)")
 _A_PARTIRE = re.compile(r"(?i)\b(?:da|from|ab|desde|dès|à partir de|a partire da|a partir de)\s?$")
 _NON_UNO_SPETTACOLO = re.compile(r"(?i)\b(?:verso|circa|intorno|attorno|finisc\w*|finir\w*|termin\w*|chiud\w*|apr(?:e|ono|ira)|apertura|chiusura|aggiornat\w*|vero inizio|pubblicit\w*|trailer|biglietteria|around|ends?|closes?|opens?|until)\b[^.;:\n]{0,24}$")   # «il film vero comincia verso le 21:45», «la biglietteria apre alle 15:30»
+# «Dopo le 18:30 non c'e' niente per bambini (Hexe e' alle 16:00)»: 18:30 e' un limite, non l'ora di un film. L'app lo dava al film dopo, e al posto di una risposta giusta metteva l'elenco di tutta Roma (AI vera, 31/12/2026)
+_UN_LIMITE = re.compile(r"(?:\b(?:dopo|oltre) le|\bprima delle|\bentro le|\bfino alle|\b(?:after|before|until|nach|vor|après|avant)|\b(?:después de|antes de|depois d|antes d)(?:e )?l?as)\s[*_]{0,3}$", _I)
 _UNA_VOCE = re.compile(r"^\s*(?:[-*•·–]\s|\d{1,2}[.)]\s|\||#{1,6}\s|\*\*|__)")
 _NON_E_UN_NOME = re.compile(
     r"\b(?:(?:sala|screen) ?\w{0,3}|[23]d|imax|4dx|xl|isense|screenx|luxe|dolby|atmos|infinity vision|ita|it|italian\w|en|eng|inglese|hindi|vos?t?|vo|versione|lingua|original\w|sottotitol\w+|sub|or[ae]|orari\w?|spettacol\w|proiezion\w|alle|dalle|prim\w|second\w|terz\w|ultim\w|di|del|della|e|ed|o|anche|poi|con|coi|"
@@ -395,7 +419,7 @@ def _segni(risposta: str, film: Film) -> list[tuple[int, list[tuple[int, str, ob
         qui: list[tuple[int, str, object]] = [(x - da, "t", chi) for x, _y, chi in dove if da <= x < a]
         for m in _ORA.finditer(riga):
             prima = max((y - da for x, y, _chi in dove if da <= x and y - da <= m.start()), default=0)   # «Jumanji - Open World: 21:00»: «Open» e' nel titolo, e non dice quando apre
-            if _NON_UNO_SPETTACOLO.search(riga[max(prima, m.start() - 60):m.start()]):
+            if _NON_UNO_SPETTACOLO.search(riga[max(prima, m.start() - 60):m.start()]) or _UN_LIMITE.search(riga[max(prima, m.start() - 24):m.start()]):
                 continue
             o, minuti = _in_ore(m[0])
             qui.append((m.start(), "o", (o + 12 if o < 12 and _DOPO_MEZZOGIORNO.match(riga, m.end()) else o, minuti)))
@@ -675,8 +699,11 @@ _BLOCCO = "IL PROGRAMMA DI QUESTA PAGINA, gia' messo insieme dall'app"
 
 def _quando(sue: str) -> str:
     da, a = fascia(sue)
+    if da == 24 * 60:
+        return ", dopo mezzanotte"
     ora = lambda m: scritta((m // 60 % 24, m % 60))  # noqa: E731
-    return f", dalle {ora(da)} in poi" if da and a >= 30 * 60 else f", dalle {ora(da)} alle {ora(a)}" if da else f", fino alle {ora(a)}" if a < 30 * 60 else ""
+    alle = "a mezzanotte" if a == 24 * 60 else f"alle {ora(a)}"
+    return f", dalle {ora(da)} in poi" if da and a >= 30 * 60 else f", dalle {ora(da)} {alle}" if da else f", fino {alle}" if a < 30 * 60 else ""
 
 
 def blocco(programma: dict, sue: str, giorno) -> str:
@@ -1051,6 +1078,15 @@ def _uno_sotto_l_altro(scelti: list[tuple[dict, Film]], lingua: str) -> str:
 
 
 _NIENTE_LI = {"": "Niente di quello che cerchi, invece, da {}.", "en": "Nothing like that at {}.", "de": "Nichts davon läuft im {}.", "fr": "Rien de tel au {}.", "es": "En {} no hay nada así.", "pt": "No {} não há nada assim."}
+# «Che film danno stasera a Bari?», l'ultimo dell'anno: al Galleria i film c'erano, ma tutti prima delle 18, e «niente di quello che cerchi» faceva pensare ad altro (31/12/2026).
+_STASERA_LI = {"": "Stasera niente, invece, da {}: gli spettacoli di oggi sono prima.", "en": "Nothing tonight at {}: today's shows are earlier.", "de": "Heute Abend läuft nichts im {}: Die Vorstellungen von heute sind früher.",
+               "fr": "Rien ce soir au {} : les séances d'aujourd'hui sont plus tôt.", "es": "En {} no hay nada esta noche: las sesiones de hoy son antes.", "pt": "No {} não há nada esta noite: as sessões de hoje são mais cedo."}
+
+
+def _solo_prima(film: Film, sue: str) -> bool:
+    """Vuole quelli di stasera, e li' oggi l'ultimo comincia prima."""
+    ore = [_tardi(o) for quando in film.values() for o, *_x in quando]
+    return bool(ore) and bool(solo_stasera._DI_STASERA.search(sue)) and max(ore) < solo_stasera.DALLE * 60 <= fascia(sue)[0]
 
 
 def _una_sola(stato: dict, fatte) -> bool:
@@ -1078,12 +1114,12 @@ def gia_dato(stato: dict, film: list[Film]) -> bool:
     return all(_piatto(t) in detto and {o for o, *_x in quando} <= ore for f in film for t, quando in f.items())
 
 
-def gia_pronta(stato: dict) -> str:
+def gia_pronta(stato: dict, una: bool | None = None, certa: bool = False) -> str:
     """I cinema della sua citta' li ha aperti tutti l'app (nella_sua_citta.py), e di ognuno ha capito il programma: l'elenco lo scrive lei, subito, e all'AI non si chiede piu' niente. "" = resta all'AI: voleva un consiglio, un confronto, altro oltre ai film, o di uno il programma non s'e' capito.
     Con un'AI piccola, su ucicinemas.it (30/12/2026): una volta «i dati li hai gia'», senza dirne nessuno; una volta otto letture sbagliate e due minuti d'attesa. E i dati c'erano gia' tutti."""
     fatte = stato.get("della_citta") or ()
     quante = next((x[1] for x in fatte if isinstance(x, tuple) and x[0] == "quante"), 0)
-    if any(stato.get(k) for k in ("film_non_capito", "vocale", "concluso", "schermo_fermato", "richiesta_intera")) or not (una := quante < 2 and _una_sola(stato, fatte)) and (quante < 2 or "lette" not in fatte):
+    if any(stato.get(k) for k in ("film_non_capito", "vocale", "concluso", "schermo_fermato", "richiesta_intera")) or not (una := quante < 2 and _una_sola(stato, fatte) if una is None else una) and (quante < 2 or "lette" not in fatte):
         return ""
     from . import basta_cosi, note_tradotte   # qui: si appoggiano a mezzo programma
     sue = _sue(stato)
@@ -1094,12 +1130,15 @@ def gia_pronta(stato: dict) -> str:
     if not any(v for _p, v in scelti) or gia_dato(stato, [v for _p, v in scelti]):   # di quello che ha chiesto non c'e' niente da nessuna parte: che cosa dirgli lo decide l'AI
         return ""
     lingua = note_tradotte.di_chi_legge(next((str(t) for chi, t in reversed(stato.get("detti_prima") or ()) if chi != "user"), ""), sue)
-    if una and not blocco(buoni[0], sue, giorno):   # un film solo, con un'ora o due: il titolo potrebbe averlo letto male, e guarda l'AI
+    if una and not certa and not blocco(buoni[0], sue, giorno):   # un film solo, con un'ora o due: il titolo potrebbe averlo letto male, e guarda l'AI
         return ""
     if una:   # il nome del cinema sta gia' nella prima riga
         return f"{_testa(buoni, sue, giorno, lingua)}\n\n{elenco(scelti[0][1], lingua)}"
-    vuoti = [f"**{_il_cinema(p['titolo'])}**" for p, v in scelti if not v]
-    return "\n\n".join([_testa(buoni, sue, giorno, lingua), _uno_sotto_l_altro(scelti, lingua), *([(_NIENTE_LI.get(lingua) or _NIENTE_LI["en"]).format(", ".join(vuoti) if lingua or len(vuoti) < 2 else f"{', '.join(vuoti[:-1])} e {vuoti[-1]}")] if vuoti else [])])
+    from . import film_in_chat   # qui: importa lui questo
+    insieme = lambda nomi: ", ".join(nomi) if lingua or len(nomi) < 2 else f"{', '.join(nomi[:-1])} e {nomi[-1]}"  # noqa: E731
+    di_chi = lambda come: [f"**{_il_cinema(p['titolo'])}**" for p, v in scelti if not v and (bool(p["film"]), _solo_prima(p["film"], sue)) == come]  # noqa: E731
+    prima, vuoti, senza_orari = di_chi((True, True)), di_chi((True, False)), di_chi((False, False))   # di chi li' oggi non ha nessun film non si sa: su un altro sito puo' averli
+    return "\n\n".join([_testa(buoni, sue, giorno, lingua), _uno_sotto_l_altro(scelti, lingua), *(frase.format(insieme(nomi)) for frase, nomi in ((_STASERA_LI.get(lingua) or _STASERA_LI["en"], prima), (_NIENTE_LI.get(lingua) or _NIENTE_LI["en"], vuoti), ((film_in_chat._FRASI.get(lingua) or film_in_chat._FRASI["en"])[1], senza_orari)) if nomi)])
 
 
 def aggiusta(stato: dict, risposta, alla_fine: bool = False):
@@ -1170,7 +1209,8 @@ def _aggiusta(stato: dict, risposta, coi_pulsanti: bool = False, alla_fine: bool
     while coda and coda[0].lstrip().startswith("|"):
         coda.pop(0)
     testo = _liscio("\n".join(capo))
-    if not testo or _CONTA_I_FILM.search(testo) or cerco_ancora._NON_C_E.search(testo):
+    from . import film_in_chat   # qui: importa lui questo
+    if not testo or (_CONTA_I_FILM.search(testo) or cerco_ancora._NON_C_E.search(testo)) and not film_in_chat._che_genere(sue):   # «di film per bambini stasera non ce n'e'»: ha chiesto quelli, e la risposta e' quella riga
         capo = [_testa(buoni, sue, giorno, lingua)]
     if len(scelti) > 1:
         corpo = _uno_sotto_l_altro(scelti, lingua)

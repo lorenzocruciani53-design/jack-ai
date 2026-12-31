@@ -986,7 +986,7 @@ async def _ciclo_team() -> None:
 
 @app.on_event("startup")
 async def _avvia_ciclo_promemoria() -> None:
-    from . import controllo_avvio, tentativi
+    from . import controllo_avvio, guida_strade, tentativi
     from .web_comune import allarga_thread
     allarga_thread()  # prima di tutto: piu' thread per le attese del database (web_comune.THREAD_ATTESE)
     argini.allaccia()  # la cintura: chi chiede troppa memoria riceve un errore, e Jack non cade per tutti
@@ -999,6 +999,7 @@ async def _avvia_ciclo_promemoria() -> None:
     asyncio.create_task(asyncio.to_thread(tentativi.carica))  # tentativi sbagliati di prima del riavvio
     asyncio.create_task(asyncio.to_thread(neuroni.carica))  # quanta quota gratuita era gia' usata prima del riavvio
     asyncio.create_task(asyncio.to_thread(ai_router.manuale.prepara))  # i fatti controllati: la prima domanda li trova gia' letti
+    asyncio.create_task(asyncio.to_thread(guida_strade._elenco))  # i nomi dei siti: se no il primo messaggio dopo un riavvio tiene fermi tutti per mezzo secondo (31/12/2026)
     if trasloco.attivo() and not trasloco.stesso_server():  # server vecchio: i lavori a orario li fa il nuovo (due server li farebbero due volte)
         print(f"[trasloco] server vecchio: le pagine vanno a {trasloco.NUOVO}", file=sys.stderr)
         return

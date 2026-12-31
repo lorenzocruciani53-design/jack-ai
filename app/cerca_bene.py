@@ -21,7 +21,7 @@ from urllib.parse import quote, quote_plus, unquote_plus
 
 import httpx
 
-from . import cielo, conti_detti, dove_eravamo, estranei, fine_sito, guida_strade, lavoro_pc, lo_fa_jack, ora_giusta, parole_pc, pc_pagina, solo_la_cosa
+from . import cielo, conti_detti, dove_eravamo, estranei, fine_sito, guida_strade, lavoro_pc, lo_fa_jack, ora_giusta, parole_pc, pc_pagina, solo_la_cosa, tempo
 
 _I = re.IGNORECASE
 
@@ -79,7 +79,10 @@ _QUANTI_KM = re.compile(r"[,;]?\s{0,3}\b(?:(?:e\s{1,3})?(?:con|che\s{1,3}abbia(?
 _TORNO = re.compile(r"[,;]?\s*\b(?:e\s+)?(?:(?:con\s+)?(?:il\s+)?ritorno|torn(?:o|iamo|are|ando)|rientr(?:o|iamo|are|ando)|return(?:ing)?|back)\s+(?:il\s+|l'\s*|on\s+(?:the\s+)?|the\s+)?(?P<n>\d{1,2})\b"
                     r"(?!\s*(?:[:./]\d|euro|€|notti|giorni|persone|gennaio|febbraio|marzo|aprile|maggio|giugno|luglio|agosto|settembre|ottobre|novembre|dicembre))", _I)   # «torno il 6»: il mese l'ha detto prima
 _OGGI = re.compile(r"\b(?:stasera|stanotte|oggi|in\s+questo\s+momento|today|tonight)\b", _I)
-_DOMANI = re.compile(r"\b(?:dopodomani|domani|tomorrow|ma[nñ]ana|demain|morgen)\b", _I)
+_DOMANI = re.compile(r"\b(?:dopodomani|domani|tomorrow|ma[nñ]ana|demain|morgen|amanh[aã])\b", _I)
+# «The day after tomorrow», «pasado mañana» e «après-demain» erano domani: l'albergo si cercava per la notte prima (31/12/2026).
+_FRA_DUE_GIORNI = re.compile(r"\b(?:(?:the\s{1,3})?day\s{1,3}after\s{1,3}tomorrow|pasado\s{1,3}ma[nñ]ana|apr[eè]s[-\s]{1,3}demain|[uü]bermorgen|depois\s{1,3}de\s{1,3}amanh[aã])\b", _I)
+_SUL_PRESTO = re.compile(r"\b(domani|mattin(?:a|ata|o)|pomeriggio|sera(?:ta)?|stasera)\s{1,3}(?:sul\s{1,3})?(?:presto|prestissimo|tardi)\b", _I)   # «un idraulico a Lecce domattina presto»: si cercava «idraulico presto»
 
 # «Guidami a trovare», «vai su Amazon e trovami», «mi serve»: come lo chiede, non che cosa.
 _CHIEDE = re.compile(r"^\W*(?:(?:dove|(?:in|da)\s{1,3}(?:che|quale)\s{1,3}negozio|su\s{1,3}(?:che|quale)\s{1,3}sito)\s{1,3}(?:(?:mi|ci|ne|si)\s{1,3})?(?:(?:posso|possiamo|pu[oò]|puoi|potrei|conviene)\s{1,3})?(?:trov|compr|acquist|prend|prenot|ordin)\w{1,6}\b[\s,:]*|"   # «dove trovo delle cuffie sotto i 50 euro»
@@ -160,12 +163,14 @@ def _weekend(t: str, oggi: datetime.date) -> tuple[tuple[datetime.date, ...], st
     if not mese:
         sabato = oggi + datetime.timedelta((5 - oggi.weekday()) % 7 + (7 if oggi.weekday() == 5 and re.search(r"(?i)prossimo|next", m[0]) else 0))   # «il prossimo weekend», detto di sabato
         return (sabato, sabato + datetime.timedelta(1)), senza, False
-    primo = mese + datetime.timedelta((5 - mese.weekday()) % 7)
-    tutti = [g for n in range(5) if (g := primo + datetime.timedelta(7 * n)).month == mese.month]
     q = quale["q"].lower() if quale else ""
-    sabato = tutti[-1] if q == "ultimo" else tutti[("primo", "secondo", "terzo", "quarto").index(q)] if q else tutti[1]
-    if sabato < oggi:
-        sabato = next((g for g in tutti if g >= oggi), oggi + datetime.timedelta((5 - oggi.weekday()) % 7))
+
+    def scelto(mese: datetime.date) -> datetime.date | None:
+        primo = mese + datetime.timedelta((5 - mese.weekday()) % 7)
+        tutti = [g for n in range(5) if (g := primo + datetime.timedelta(7 * n)).month == mese.month]
+        sabato = tutti[-1] if q == "ultimo" else tutti[("primo", "secondo", "terzo", "quarto").index(q)] if q else tutti[1]
+        return sabato if sabato >= oggi else next((g for g in tutti if g >= oggi), None)
+    sabato = scelto(mese) or scelto(mese.replace(year=mese.year + 1))   # «un weekend di dicembre», detto il 31: quello dell'anno dopo, non il 2 gennaio (31/12/2026)
     return (sabato, sabato + datetime.timedelta(1)), resto, not q
 
 
@@ -182,15 +187,16 @@ def _un_sabato_di(t: str, oggi: datetime.date) -> tuple[tuple[datetime.date, ...
     if not m or len(piatto) != len(t) or re.match(r"\s\d{1,2}\b", piatto[m.end():]):   # «a febbraio, sabato 13»: il giorno l'ha detto
         return (), t, False
     mese = _un_mese(f"a {m['m']} {m['a'] or ''}" if m["m"] else "il mese prossimo", oggi)[0]
-    primo = mese + datetime.timedelta((next(i for i, x in enumerate(giorno_giusto._SUOI_GIORNI) if re.fullmatch(x, m["g"])) - mese.weekday()) % 7)
-    tutti = [g for n in range(5) if (g := primo + datetime.timedelta(7 * n)).month == mese.month]
     q = x["q"] if (x := _QUALE_DEL_MESE.search(piatto[:m.start("g")])) else ""
-    giorno = tutti[-1] if q in ("ultim", "last") else tutti[{"prim": 0, "first": 0, "second": 1, "terz": 2, "third": 2, "quart": 3, "fourth": 3}[q]] if q else tutti[1]
-    if giorno < oggi:
-        giorno = next((g for g in tutti if g >= oggi), None)
-    if not giorno:
-        return (), t, False
-    return (giorno,), t[:_DAVANTI_AL_GIORNO.search(piatto[:m.start()]).start()] + " " + t[m.end():], not q
+
+    def scelto(mese: datetime.date) -> datetime.date | None:
+        primo = mese + datetime.timedelta((next(i for i, x in enumerate(giorno_giusto._SUOI_GIORNI) if re.fullmatch(x, m["g"])) - mese.weekday()) % 7)
+        tutti = [g for n in range(5) if (g := primo + datetime.timedelta(7 * n)).month == mese.month]
+        giorno = tutti[-1] if q in ("ultim", "last") else tutti[{"prim": 0, "first": 0, "second": 1, "terz": 2, "third": 2, "quart": 3, "fourth": 3}[q]] if q else tutti[1]
+        return giorno if giorno >= oggi else next((g for g in tutti if g >= oggi), None)
+    giorno = scelto(mese) or (scelto(mese.replace(year=mese.year + 1)) if m["m"] and not m["a"] else None)   # «un sabato di dicembre», detto il 31: quello dell'anno dopo, non il 2 gennaio (31/12/2026)
+    senza = t[:_DAVANTI_AL_GIORNO.search(piatto[:m.start()]).start()] + " " + t[m.end():]
+    return ((giorno,), senza, not q) if giorno else ((), senza, False)   # «un sabato di dicembre 2026», detto il 31: non ce n'e' piu', e «sabato» non e' il 2 gennaio
 
 
 def _il_ponte(t: str, oggi: datetime.date) -> tuple[tuple[datetime.date, ...], str]:
@@ -281,12 +287,13 @@ def _il_prossimo(n: int, da: datetime.date, mese: datetime.date | None = None) -
     return None
 
 
+_IL_PRIMO = re.compile(rf"\b(?:primo|1[°º]|1st|first)(?=\s{{1,3}}(?:di\s{{1,3}}|of\s{{1,3}})?(?:{'|'.join(_I_MESI)})\b)", _I)   # «il primo gennaio»
 _MESE_E_GIORNO = re.compile(r"\b(january|february|march|april|may|june|july|august|september|october|november|december)\s(\d{1,2})(?:st|nd|rd|th)?\b(?!\s?(?:€|:|[.,]\d|\d))", _I)
 
 
 def _coi_mesi(t: str, oggi: datetime.date) -> str:
     """«Il 16», «il 16/1», «dal 30 al 3 gennaio»: gli stessi giorni, col mese scritto. Un giorno senza il mese vale solo per chi viaggia o dorme fuori: «il 2 per mille» no."""
-    t = _MESE_E_GIORNO.sub(r"\2 \1", t)   # «on January 10»
+    t = _MESE_E_GIORNO.sub(r"\2 \1", _IL_PRIMO.sub("1", re.sub(r"(?i)\bnew\s{1,3}year['’]?s\s{1,3}day\b", "1 january", t)))   # «on January 10»
     t = _COL_NUMERO.sub(lambda m: f"{m['prima']}{int(m['g'])} {_MESI[int(m['m']) - 1]}" if 0 < int(m["g"]) < 32 and 0 < int(m["m"]) < 13 else m[0], t)
     fuori_casa = bool(_DORMIRE.search(t) or _IN_VACANZA.search(t) or _UN_SOGGIORNO.search(t) or _UNA_CASA.search(t) or guida_strade._UN_MEZZO.search(t))
     col_mese = lambda g: f"il {g.day} {_MESI[g.month - 1]}"  # noqa: E731
@@ -308,12 +315,13 @@ _DA_A = re.compile(r"\b(?:dal(?:l')?|from|tra\s{1,3}il|fra\s{1,3}il)\s{0,3}\d{1,
 
 def _giorni(t: str, oggi: datetime.date) -> tuple[tuple[datetime.date, ...], str]:
     """I giorni detti, in ordine, e la frase senza."""
+    t = _SUL_PRESTO.sub(r"\1", _FRA_DUE_GIORNI.sub("dopodomani", t))
     ponte, senza = _il_ponte(t, oggi)
     if ponte:
         return ponte, senza
-    uno, senza, _app = _un_sabato_di(t, oggi)
+    uno, t, _app = _un_sabato_di(t, oggi)
     if uno:
-        return uno, senza
+        return uno, t
     a_meta = _DAL_AL.search(t)   # «dal 28 al 3 gennaio»: il mese del primo l'abbiamo messo noi
     t = _coi_mesi(t, oggi)
     detti, com_era = ora_giusta.giorni_detti(t, oggi), t.lower()
@@ -495,7 +503,8 @@ _FAI_TU = re.compile(r"^\W{0,4}(?:(?:ok(?:ay)?|s[iì]|va bene|fai tu|fallo tu|fa
 
 def capisci(testo, oggi: datetime.date | None = None) -> Voluto:
     """«Una bici usata a Milano sotto i 200 euro» -> bici, Milano, 200, usata. Di «ho il diabete, trovami delle scarpe comode» conta quello che chiede (solo_la_cosa.py): il resto e' suo, e in un sito non si scrive."""
-    f, tutta = solo_la_cosa.leggi(testo), solo_la_cosa.senza_nomi(" ".join(str(testo or "").split())[:600])
+    testo = tempo.giorni_in_chiaro(str(testo or "")[:20_000])
+    f, tutta = solo_la_cosa.leggi(testo), solo_la_cosa.senza_nomi(" ".join(testo.split())[:600])
     if not f.chiede:
         return capisci_tutto(tutta, oggi)
     tutto, da_li = f.tutto, solo_la_cosa._parte_da_li(tutta)
@@ -515,9 +524,10 @@ _DA_REGALARE = re.compile(r"\b(?:regal|gioc[oh]|giocattol|modellin|libr[oi]|fume
 def capisci_tutto(testo, oggi: datetime.date | None = None) -> Voluto:
     """Lo stesso, di tutta la frase com'e'."""
     from . import si_corregge   # «dal 4 al 10 gennaio, anzi all'11»: vale l'ultima cosa detta
-    oggi, t = oggi or oggi_da_lui(), " ".join(str(testo or "").replace("’", "'").split())[:600]
+    oggi, t = oggi or oggi_da_lui(), tempo.giorni_in_chiaro(" ".join(str(testo or "").replace("’", "'").split())[:600])
     t = " ".join(si_corregge.con_l_ultima(t).split()) or t
     t = re.sub(r"(?i)\b(a|da|di)ll'aquila\b", lambda m: f"{m[1]} L'Aquila", t)
+    t = re.sub(r"(?<=\w )(?:en|à|em|nach) (?=[A-ZÀ-Þ][a-zß-ÿ])", "a ", t)   # «hotel en Roma», «hotel à Paris» (31/12/2026)
     t = _FAI_TU_IN_FONDO.sub("", t) or t
     t = _CHE_AMA.sub(" ", _FAI_TU.sub("", t, count=1) or t)
     viaggio = guida_strade.viaggio(t)
@@ -821,12 +831,29 @@ def _cinema(v: Voluto, casa: str) -> str:
     """Quello che danno oggi nei cinema di quella città."""
     if not v.dove or v.giorni and v.giorni[0] != oggi_da_lui():
         return ""
-    return f"https://www.mymovies.it/cinema/{_di_mymovies(_zona(v.dove).partition('/')[2] or v.dove)}/" if "mymovies" in casa or not casa else f"https://www.comingsoon.it/cinema/{_trattini(v.dove)}/"
+    return f"https://www.mymovies.it/cinema/{_di_mymovies(_zona(v.dove).partition('/')[2] or v.dove)}/" if "mymovies" in casa or not casa else f"https://www.comingsoon.it/cinema/{di_comingsoon(v.dove) or _trattini(v.dove)}/"
 
 
 # Le province che quel sito scrive a modo suo (viste tutte il 28/12/2026): con «/cinema/pesaro/» la pagina si apre lo stesso, ma vuota
 _PROVINCE_SUE = {"pesaro": "pesaroeurbino", "pesarourbino": "pesaroeurbino", "forli": "forlicesena", "massa": "massacarrara", "ascoli": "ascolipiceno", "vibo": "vibovalentia", "monzabrianza": "monza", "monzaebrianza": "monza", "monzaedellabrianza": "monza", "barletta": "barlettaandriatrani", "andria": "barlettaandriatrani",
                  "trani": "barlettaandriatrani", "reggionellemilia": "reggioemilia", "reggiodicalabria": "reggiocalabria", "bolzanobozen": "bolzano", "valledaosta": "aosta", "verbania": "verbanocusioossola", "carbonia": "carboniaiglesias", "sudsardegna": "cagliari", "olbia": "olbiatempio"}
+
+
+# Come le chiama comingsoon.it: quelle che non si trovano col nome della citta' («/cinema/pesaro/» non c'e', viste tutte il 31/12/2026).
+_LE_SUE_PROVINCE = ("agrigento alessandria ancona aosta arezzo ascoli-piceno asti avellino bari barletta-andria-trani belluno benevento bergamo biella bologna bolzano brescia brindisi cagliari caltanissetta campobasso "
+                    "carbonia-iglesias caserta catania catanzaro chieti como cosenza cremona crotone cuneo enna fermo ferrara firenze foggia forli frosinone genova gorizia grosseto imperia isernia l-aquila la-spezia latina "
+                    "lecce lecco livorno lodi lucca macerata mantova massa-carrara matera messina milano modena monza-brianza napoli novara nuoro ogliastra olbia-tempio oristano padova palermo parma pavia perugia "
+                    "pesaro-urbino pescara piacenza pisa pistoia pordenone potenza prato ragusa ravenna reggio-calabria reggio-emilia rieti rimini roma rovigo salerno sassari savona siena siracusa sondrio taranto teramo "
+                    "terni torino trapani trento treviso trieste udine varese venezia verbano-cusio-ossola vercelli verona vibo-valentia vicenza viterbo").split()
+_LI_E = {**{p.replace("-", ""): p for p in _LE_SUE_PROVINCE}, "forlicesena": "forli", "cesena": "forli", "pesaro": "pesaro-urbino", "urbino": "pesaro-urbino", "pesaroeurbino": "pesaro-urbino", "monza": "monza-brianza", "monzaebrianza": "monza-brianza",
+         "verbania": "verbano-cusio-ossola", "verbanocusioossola": "verbano-cusio-ossola", "massa": "massa-carrara", "carrara": "massa-carrara", "massaecarrara": "massa-carrara", "ascoli": "ascoli-piceno", "vibo": "vibo-valentia", "olbia": "olbia-tempio",
+         "carbonia": "carbonia-iglesias", "iglesias": "carbonia-iglesias", "barletta": "barletta-andria-trani", "andria": "barletta-andria-trani", "trani": "barletta-andria-trani", "barlettaandriatrani": "barletta-andria-trani",
+         "valledaosta": "aosta", "reggionellemilia": "reggio-emilia", "reggiodicalabria": "reggio-calabria", "bolzanobozen": "bolzano", "laquila": "l-aquila"}
+
+
+def di_comingsoon(posto: str) -> str:
+    """«Pesaro» -> «pesaro-urbino». "" = non e' una provincia: un paese sta nella pagina della sua."""
+    return _LI_E.get(_trattini(posto).replace("-", ""), "")
 
 
 def _di_mymovies(posto: str) -> str:
@@ -1075,11 +1102,21 @@ def _senza_il_perche(v: Voluto) -> Voluto:
 
 # «Cosa danno al cinema stasera a Lecce?», «film stasera Lecce», «orari cinema Lecce»: e' la domanda di «che film danno», detta in un altro modo. Di venti modi l'app ne capiva cinque: negli altri la pagina la doveva aprire l'AI, e se rispondeva
 # «guarda sul sito del cinema» non c'era niente che la fermasse (31/12/2026). Qui ogni parola si deve capire: con «in tv», «aprire un cinema», «ho visto un film» non e' piu' quella domanda.
-_CHE_DANNO = re.compile(r"\b(?:films?|movies?)\b(?=.{0,80}\b(?:cinema|sal[ae]|stasera|oggi|stanotte|tonight|today|danno|fanno|proiettano|ci\s+sono|c['’]\s?(?:è|e['’]?)|programma\w*|orari|playing|showing|are\s+on)\b|\s+(?:a|in|at)\s+[A-ZÀ-Ý])"
-                        r"|\b(?:stasera|oggi|tonight|today|orari|programmazione)\b.{0,80}\b(?:films?|movies?)\b|\bshowtimes\b|\b(?:playing|showing|on|danno|fanno|proiettano|c['’]\s?(?:è|e['’]?)|programmazione|programma|orari|spettacoli|cartellone)\b.{0,80}\b(?:cinema|multisala)\b|\b(?:cinema|multisala)\b.{0,80}\b(?:danno|fanno|proiettano|programmazione|programma|orari|spettacoli|cartellone|stasera|cosa\s+(?:c['’]\s?(?:è|e['’]?)|ci\s+sono))(?!\w)", _I)
+_CHE_DANNO = re.compile(r"\b(?:films?|movies?)\b(?=.{0,80}\b(?:cinema|sal[ae]|stasera|oggi|stanotte|tonight|today|danno|fanno|proiettano|mettono|trasmettono|ci\s+sono|c['’]\s?(?:è|e['’]?)|programma\w*|orari|playing|showing|are\s+on)\b|\s+(?:a|in|at)\s+[A-ZÀ-Ý])"
+                        r"|\b(?:stasera|oggi|tonight|today|orari|programmazione)\b.{0,80}\b(?:films?|movies?)\b|\bshowtimes\b|\b(?:playing|showing|on|danno|fanno|proiettano|mettono|trasmettono|c['’]\s?(?:è|e['’]?)|programmazione|programma|orari|spettacoli|cartellone)\b.{0,80}\b(?:cinema|multisala)\b|\b(?:cinema|multisala)\b.{0,80}\b(?:danno|fanno|proiettano|mettono|trasmettono|programmazione|programma|orari|spettacoli|cartellone|stasera|oggi|tonight|today|cosa\s+(?:c['’]\s?(?:è|e['’]?)|ci\s+sono))(?!\w)", _I)
 _UN_CINEMA_DETTO = re.compile(r"\b(?i:cinema|multisala|multiplex)\s+(?:[A-ZÀ-Ý][\w'’]+\s?){1,3}")   # «al cinema Massimo»: il suo nome
-_PER_CHI_E_COME = frozenset("bambini ragazzi famiglia famiglie piccoli adulti 3d imax 4k horror comici comico commedia commedie animazione cartoni thriller azione fantascienza belli bello nuovi nuovo adatti adatto doppiati".split())
-_NON_IN_SALA = re.compile(r"\bapr\w{1,4}\s+(?:un|il)\s+(?:nuovo\s+)?cinema\b|\bc['’]\s?(?:è|e['’]?)\s+(?:ancora\s+|almeno\s+)?(?:un|il|qualche)\s+(?:\w+\s+)?(?:cinema|multisala|multiplex)\b|\b(?:quant\w|prezz\w|cost\w{1,4})\b.{0,40}\bbigliett", _I)
+_PER_CHI_E_COME = frozenset("bambini ragazzi famiglia famiglie piccoli adulti 3d imax 4k horror comici comico commedia commedie animazione cartoni thriller azione fantascienza romantico romantici amore drammatico drammatici storico storici avventura guerra western musicale giallo gialli belli bello nuovi nuovo adatti adatto doppiati funny scary animated cartoons kids children family action comedy comedies romantic "
+                             "figlio figlia figli figlie bimbo bimba bimbi bimbe bambino bambina nipote nipoti nipotino nipotina nipotini".split())
+_NON_IN_SALA = re.compile(r"\bfilms?\s+su(?:l|llo|lla|i|gli|lle)?\s+(?!\S{2,40}\.\w{2,4}\b)|\bapr\w{1,4}\s+(?:un|il)\s+(?:nuovo\s+)?cinema\b|\bc['’]\s?(?:è|e['’]?)\s+(?:ancora\s+|almeno\s+)?(?:un|il|qualche)\s+(?:\w+\s+)?(?:cinema|multisala|multiplex)\b|\b(?:quant\w|prezz\w|cost\w{1,4})\b.{0,40}\bbigliett", _I)
+
+
+def dove_li_danno(t: str, posti: set[str]) -> str:
+    """La citta' com'e' scritta nella domanda: «a La Spezia», «film stasera Reggio Emilia»."""
+    from . import in_che_citta   # qui: si appoggia a questo
+    parole = re.findall(r"[^\W\d_]{2,30}", t)
+    if posti == {"aquila"}:   # «programmazione cinema L'Aquila oggi»: dava «Aquila», che non e' una provincia
+        return "L'Aquila"
+    return capisci(t).dove or next((f"{a} {b}" for a, b in zip(parole, parole[1:]) if a[0].isupper() and _zona(f"{a} {b}")), "") or next((p for p in parole if posti and in_che_citta._posti(p) == posti), "")
 
 
 def che_danno(testo) -> str:
@@ -1088,8 +1125,7 @@ def che_danno(testo) -> str:
     t = " ".join(str(testo or "").split())
     if not 8 < len(t) <= 140 or not _CHE_DANNO.search(t) or _NON_IN_SALA.search(t) or len(posti := in_che_citta._posti(t)) > 1:
         return ""
-    parole = re.findall(r"[^\W\d_]{2,30}", t)
-    dove = capisci(t).dove or next((f"{a} {b}" for a, b in zip(parole, parole[1:]) if a[0].isupper() and _zona(f"{a} {b}")), "") or next((p for p in parole if posti and in_che_citta._posti(p) == posti), "")   # «a La Spezia», «film stasera Reggio Emilia», «film stasera Lecce»
+    dove = dove_li_danno(t, posti)
     if not dove or posti and in_che_citta._posti(dove) != posti:
         return ""
     altre = programma_film._che_altro(lo_fa_jack._liscio(_UN_CINEMA_DETTO.sub("cinema ", t.replace(dove, " "))), {"parole": frozenset(), "film": {}})
@@ -1327,17 +1363,18 @@ async def anche_il_resto(testo: str, leggi, quanto: int = TUTTO) -> tuple[str, s
 
 
 _LE_ORE = re.compile(r"\s*\d{1,2}[:.]\d{2}(?:\s+\d{1,2}[:.]\d{2})*\s*")
-_IN_LINGUA = re.compile(r"(?i)^\W*(?:versione (?:originale|inglese)|v\.? ?o\.?\b|lingua originale|in (?:3d|imax)|3d\b|imax\b|dolby|screenx|4dx)")
-_NON_E_UNA_SALA = re.compile(r"(?i)^\W*(?:vai a|acquista|guardalo|ritira|scopri|ospiti\b|prezzo|prenota|biglietti|tel\W{0,3}\+?\d)")
+_IN_LINGUA = re.compile(r"(?i)^\W*(?:versione (?:originale|inglese|3d|imax)|v\.? ?o\.?\b|lingua originale|in (?:3d|imax)|3d\b|imax\b|dolby|screenx|4dx)")
+_NON_E_UNA_SALA = re.compile(r"(?i)^\W*+(?:vai a|acquista|guardalo|ritira|scopri|ospiti\b|prezzo|prenota|biglietti|chiudi$|atmos$|tel\W{0,3}\+?\d|[\d\s/.+-]{6,}$)")
 _BIGLIETTI_DA = re.compile(r"(?i)^\W*acquista da\W{0,3}(\d{1,3}(?:,\d{2})?)\s?€?$")
 BIGLIETTI = re.compile(r" \(biglietti (?:scontati )?da [\d,]+ €\)")
 _GENERI = re.compile(r"\b(?:Commedia|Drammatico|Azione|Avventura|Animazione|Fantascienza|Thriller|Horror|Documentario|Fantasy|Biografico|Storico|Musicale|Sentimentale|Western|Giallo|Guerra|Noir|Politico|Grottesco|Family|Sportivo)\b")
-_FINE_CINEMA = re.compile(r"(?i)^\W*(?:altri cinema|in provincia|anche a\b|recensione\b|cerca\b|guarda il trailer)")
+_ALTRI_CINEMA = re.compile(r"(?i)^\W*(?:altri cinema(?:\s+keyboard_arrow_down)?|keyboard_arrow_down)\W*$")
+_FINE_CINEMA = re.compile(r"(?i)^\W*(?:in provincia|anche a\b|recensione\b|cerca\b|guarda il trailer)")
 
 
-def film_in_sala(testo) -> str:
+def film_in_sala(testo, quanti: int = 12) -> str:
     """La pagina dei cinema di una citta' in righe corte: «SALUTE! (Commedia, 97 minuti): CINEMA EUROPA 15:30 17:30; …». Com'e' scritta sono quarantamila caratteri di recensioni, e gli orari di tutti i film
-    non ci stavano (28/12/2026). "" = non e' scritta cosi', o quel giorno non c'e' niente."""
+    non ci stavano (28/12/2026). "" = non e' scritta cosi', o quel giorno non c'e' niente. quanti: al massimo, i cinema di ogni film."""
     fuori = []
     for blocco in re.split(r"(?i)\n\W*guarda il trailer\W*\n", "\n" + str(testo or ""))[1:]:
         righe = [x for r in blocco.split("\n") if (x := " ".join(r.split())) and re.search(r"\w", x)]
@@ -1346,18 +1383,21 @@ def film_in_sala(testo) -> str:
         oggi = next((i for i, r in enumerate(righe) if re.match(r"(?i)oggi a(?:l cinema|\b)", r)), -1)
         if not titolo or oggi < 0:
             continue
-        sale, nome, ore, costa = [], [], [], ""
+        sale, nome, ore, costa, altri = [], [], [], "", -1
         for r in [*righe[oggi + 1:], ""]:
             if _LE_ORE.fullmatch(r or "-"):
                 ore.append(r)
                 continue
-            if _IN_LINGUA.match(r):
-                ore.append(f"({r.strip(' :').lower()}:")
+            if _IN_LINGUA.match(r):   # «Versione 3D:Versione originale con sottotitoli:»: conta l'ultima
+                ore.append(f"({r.strip(' :').rpartition(':')[2].strip().lower()}:")
                 continue
             if ore:
                 dette = " ".join(ore) + (")" if any(o.startswith("(") for o in ore) else "")
                 sale.append(f"{', '.join(nome[:2])}{costa if costa[-1:] == ')' else ''} {dette}".strip())
                 nome, ore, costa = [], [], ""
+            if _ALTRI_CINEMA.match(r):   # nel browser gli altri si aprono con quel pulsante; letta dal server, la pagina li ha gia' sotto: a Roma si leggevano 96 spettacoli su 509 (31/12/2026)
+                nome, altri = [], len(sale)
+                continue
             if not r or _FINE_CINEMA.match(r):
                 break
             if da := _BIGLIETTI_DA.match(r):
@@ -1370,7 +1410,7 @@ def film_in_sala(testo) -> str:
         durata = re.search(r"(?i)(?:\.\s|\n)durata (\d{2,3}) min", unite)   # letta dal server, la pagina ha il punto in una riga da solo: genere e durata non c'erano mai (30/12/2026)
         cose = ", ".join([*dict.fromkeys(_GENERI.findall(unite[max(0, durata.start() - 120):durata.start()].rpartition(".")[2])), f"{durata[1]} minuti"]) if durata else ""
         if sale:
-            fuori.append(f"{titolo[:90]}{f' ({cose})' if cose else ''}: {'; '.join(sale[:12])}" + ("; e in altri cinema" if re.search(r"(?im)^\W*altri cinema", blocco) else ""))
+            fuori.append(f"{titolo[:90]}{f' ({cose})' if cose else ''}: {'; '.join(sale[:quanti])}" + ("; e in altri cinema" if len(sale) > quanti or altri == len(sale) else ""))
     righe = "\n".join(dict.fromkeys(fuori))
     return BIGLIETTI.sub("", righe) if "\n" in righe else righe   # i prezzi solo nella pagina di un film solo: accanto a ogni cinema di quindici film sarebbero mezza pagina
 
@@ -1393,6 +1433,7 @@ async def _provincia(paese: str) -> str:
 
 
 # MYmovies, dieci minuti dopo mezzanotte: del giorno nuovo i film non li aveva ancora messi, e un'AI vera ha girato a vuoto un minuto e mezzo (31/12/2026).
+FINO_A_CHE_ORA = 8
 _NIENTE_IN_SALA = re.compile(r"(?i)\bnon (?:sono presenti|ci sono) film in programmazione\b")
 
 
@@ -1508,11 +1549,13 @@ async def risultati(stato: dict, a: dict, usa, da: str = "") -> str:
     if fermato:
         return fermato
     if al_cinema:
-        perche = "In citta' quel cinema non c'e': questi sono quelli della provincia." if film_in_sala(testo) else "In citta' oggi non danno niente: questi sono i cinema della provincia."
+        in_citta = film_in_sala(testo)
+        perche = "In citta' quel cinema non c'e': questi sono quelli della provincia." if in_citta else "In citta' oggi questo sito non ha niente: questi sono i cinema della provincia."
         testo, da_dove_viene = await _i_film(dritto, testo, usa, a, mano, chiesto)
         if not da_dove_viene:
             return testo
-        if _NIENTE_IN_SALA.search(testo) and not film_in_sala(testo) and lo_fa_jack._cerca_e_basta(stato) and (altro := altrove(chiesto, [*lo_fa_jack._muri(stato), *gia])) and casa(altro) not in gia:
+        a_meta = (not in_citta or (ADESSO.get() or datetime.datetime.now()).hour < FINO_A_CHE_ORA) and bool(_zona(che_danno(chiesto).removeprefix("che film danno a ") or capisci(chiesto).dove))   # a Bari, alle due di notte: «in citta' non danno niente», e i cinema aperti erano sette (31/12/2026)
+        if (a_meta or _NIENTE_IN_SALA.search(testo) and not film_in_sala(testo)) and lo_fa_jack._cerca_e_basta(stato) and (altro := altrove(chiesto, [*lo_fa_jack._muri(stato), *gia])) and casa(altro) not in gia:
             stato["cerca_altrove"] = ("pc_browser_apri", {"url": altro, "mano": mano, "spiegazione": "Guardo anche su un altro sito"})   # lo fa l'app al prossimo passo (al_posto_suo.subito)
         testa, testo = testa.replace(dritto, da_dove_viene) + (f"\n({perche})" if da_dove_viene != dritto else ""), testo[:TUTTO]
     uno = (f"{testa}\n({chiuso}{gia_filtrati(chiesto, pezzo and pezzo[1], dritto)}Se qui c'e' la risposta dalla adesso; se no vai avanti da qui.)\nCHE COSA C'E' SCRITTO:\n{testo}\n\nQUELLO CHE SI PUO' PREMERE:\n" + aperto.partition("\n")[2][:3500].rsplit("\n", 1)[0])

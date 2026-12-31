@@ -106,7 +106,7 @@ def senza_ragionamento(testo: str, chiesto: str = "") -> str:
 
 # ---- le scuse a chi non ha detto niente
 CONTROLLO = "(Controllo automatico di Jack"
-_SCUSE = re.compile(r"(?i)^[\W_]*(?:(?:il\s+controllo\s+|la\s+nota\s+)?(?:hai|ha)\s+(?:\w+mente\s+)?ragione(?:\s+su\s+(?:un|questo|quel|\w+)\s+punt[oi]\s*:[^.!?\n]*)?|ho\s+(?:scritto|messo|dato|riportato)\s+(?:una|un|delle|dei|due|alcun\w+)\s+(?:cifr\w|numer\w|prezz\w|dat[oaie]|orari\w?|range|intervall\w|fasci\w{1,2}|valor\w|stim\w|import\w|tariff\w|indirizz\w)(?:\s+[\w€–-]+){0,6}?\s+che\s+non\b[^.!?\n]*|ho\s+(?:ri)?(?:verificato|controllato|corretto)\s+(?:e\s+(?:corretto|verificato|sistemato)\s+)?(?:tutto|i\s+fatti|la\s+risposta)(?=\s*[.!:]\s*(?:\S|\Z))|(?:ti\s+|vi\s+)?chiedo\s+scusa|mi\s+scuso|scusa(?:mi|te|temi)?(?=\s*[,.!:;]|\s+(?:per|se)\b)|"
+_SCUSE = re.compile(r"(?i)^[\W_]*(?:(?:il\s+controllo\s+|la\s+nota\s+)?(?:hai|ha)\s+(?:\w+mente\s+)?ragione(?:\s+su\s+(?:un|questo|quel|\w+)\s+punt[oi]\s*:[^.!?\n]*)?|ho\s+(?:scritto|messo|dato|riportato|inserito|aggiunto|indicato)\s+(?:(?:una|un|delle|dei|degli|due|alcun\w+)\s+)?(?:cifr\w|numer\w|prezz\w|dat[oaie]|orari\w?|range|intervall\w|fasc\w{1,3}|valor\w|stim\w|import\w|tariff\w|indirizz\w)(?:\s+[\w€–-]+){0,6}?\s+che\s+non\b[^.!?\n]*|ho\s+(?:ri)?(?:verificato|controllato|corretto)\s+(?:e\s+(?:corretto|verificato|sistemato)\s+)?(?:tutto|i\s+fatti|la\s+risposta)(?=\s*[.!:]\s*(?:\S|\Z))|(?:ti\s+|vi\s+)?chiedo\s+scusa|mi\s+scuso|scusa(?:mi|te|temi)?(?:\s+(?:l['’]\s?|il\s+|la\s+|lo\s+)(?:error[ei]|sbaglio|svista|confusione|disguido|equivoco|imprecisione))?(?=\s*[,.!:;]|\s+(?:per|se)\b)|"
                     r"ho\s+(?:ri)?controllato\s+(?:di\s+nuovo|ancora(?:\s+una\s+volta)?|meglio|un['’]altra\s+volta)(?=\s*[.!:])|"
                     r"mi\s+dispiace(?=\s+(?:per|di\s+(?:aver|non\s+aver))\b)|errore\s+mio|(?:è\s+(?:stato\s+)?un\s+)?mio\s+errore|grazie\s+per\s+(?:la\s+(?:correzione|segnalazione|precisazione)|avermel[oa]\s+\w+)|"
                     r"you(?:['’]re|\s+are)\s+(?:\w+ly\s+)?right|(?:my\s+)?apologies|i\s+apologi[sz]e|i['’]m\s+sorry(?=\s+for\b)|sorry(?=\s*[,.!]|\s+for\b))"
@@ -118,12 +118,20 @@ _LA_RIFA = re.compile(r"(?i)\A[\W_]*(?:(?:aquí|aqui|voici|hier)\b[^.!?\n]{0,40}
                       r"(?:ri(?:scrivo|faccio|formulo)|correggo)\b[^.!?\n]{0,40}\b(?:usando|con|solo|soltanto|senza|tenendo)\b[^.!?\n]*[.:!]|ecco\s+(?:la\s+)?(?:risposta|versione)\s+(?:corretta|riscritta|rivista|sistemata|aggiornata)[^.!?:\n]*[.:!])[*_]{0,3}\s*")
 
 
+# «Gli orari generali che ho scritto (19h30–23h) non vengono da nessuna delle pagine lette, li ho dedotti per abitudine e vanno tolti. Ecco la risposta corretta…» (AI vera, 31/12/2026).
+_QUELLI_CHE_HO_SCRITTO = re.compile(r"(?i)\A[\W_]*(?:(?:il|lo|la|i|gli|le|quest[aeio]|quell[aeio]|quei|quegli)\s+|l['’]\s?)(?:[\w'’-]++\s+){1,4}che\s+(?:ho|avevo)\s+(?:scritto|messo|dato|riportato|indicato|inserito|aggiunto|citato)\b"
+                                    r"(?:[^.!?\n]|\.(?=\d)){0,120}?\bnon\s+(?:sta|stanno|c['’]\s?(?:è|era|erano)|compar\w+|risult\w+|viene|vengono|proviene|provengono|deriva\w*)\b(?P<poi>(?:[^.!?\n]|\.(?=\d)){0,200})[.!:]\s*")
+_VANNO_VIA = re.compile(r"(?i)\b(?:va|vanno)\s+(?:tolt|cancellat|corrett|eliminat)|\bl(?:[ieoa]\s+|['’]\s?)(?:ho\s+|avevo\s+)?(?:tolgo|cancello|elimino|correggo|tolt|cancellat|eliminat|dedott|inventat)")
+
+
 def _senza_scuse_di_fuori(testo: str) -> str:
     """Le stesse scuse dette in un'altra lingua, e chi annuncia che riscrive: si toglie la frase, e solo se sotto resta la risposta."""
     resto = testo
     if m := _SCUSE_DI_FUORI.match(resto):
         fine = re.compile(r"[.!:\n]").search(resto, m.end())
         resto = resto[fine.end():] if fine and fine.end() < 260 else resto
+    if (m := _QUELLI_CHE_HO_SCRITTO.match(resto)) and (_VANNO_VIA.search(m["poi"]) or _LA_RIFA.match(resto[m.end():])):   # un avviso per chi legge («non vengono dal sito ufficiale») resta
+        resto = resto[m.end():]
     for _ in range(3):
         if not (m := _LA_RIFA.match(resto)):
             break
@@ -608,10 +616,30 @@ _APPENA_LETTI = re.compile(r"(?i),? (?:inclus[ie]|compres[ie]) (?:anche )?(?:i|q
 _CHE_HAI_LETTO = re.compile(r"(?i)\A\W{0,4}(?:partendo|basando(?:mi|ci)|in base|stando) (?:da|dai|su|sui|a|ai) (?:quello|dati|numeri|risultati)(?: \w{3,12})? che hai (?:gi[àa]'? |appena )?(?:lett|trovat|raccolt)[oi]\s{0,2}[:,]\s*(?P<poi>\w?)")
 
 
+# «Aggiungi un'animazione di particelle al progetto… Trovato automaticamente nelle conversazioni passate: lo usi solo se serve a questa risposta. Sull'A14 oggi ci sono 4 eventi…»: la nota di ai_router._ricerca_automatica_passato, e un pezzo di un'altra
+# chat, davanti alla risposta sul traffico (AI vera, 31/12/2026).
+_TROVATO_DA_SOLO = re.compile(r"(?i)(?:\A|(?<=\n))[^\n]{0,24}\btrovat[oai]\s{1,3}automaticamente\s{1,3}nelle\s{1,3}conversazioni\s{1,3}passate[^\n]{0,400}(?:\n|\Z)")
+
+
+def _senza_le_vecchie_chat(testo: str, chiesto: str) -> str:
+    if not (m := _TROVATO_DA_SOLO.search(testo[:3000])):
+        return testo
+    parole = {p[:5].lower() for p in re.findall(r"[^\W\d_]{4,}", chiesto)}
+    prima = [p for p in testo[:m.start()].split("\n\n") if parole & {x[:5].lower() for x in re.findall(r"[^\W\d_]{4,}", p)}]   # quello che stava sopra resta solo se parla di quello che ha chiesto
+    resto = "\n\n".join([*(p.strip() for p in prima), testo[m.end():].strip()]).strip()
+    return resto if _lettere(resto) > 25 else testo
+
+
+# La nota sulla lingua (voce_veloce.py) o su una ricerca gia' fatta, ricopiata com'e' dentro alla risposta.
+_NOTA_DELL_APP = re.compile(r"\s{0,3}\[(?:App note|Nota (?:dell['’]app|de la app|da app)|Note de l['’]app|Hinweis der App)\s?:[^\[\]]{0,900}\]\s{0,3}")
+
+
 def senza_appunti_dell_app(messages, testo: str, chiesto: str = "") -> str:
+    if "[" in testo and _NOTA_DELL_APP.search(testo) and not _NOTA_DELL_APP.search(chiesto):
+        testo = _NOTA_DELL_APP.sub("\n\n", testo).strip()
     if re.search(r"(?i)\butent[ei]\b", chiesto) or _UN_TESTO_SUO.search(chiesto):
         return testo
-    pulito, grande = testo, lambda m: m["poi"].upper()  # noqa: E731
+    pulito, grande = _senza_le_vecchie_chat(testo, chiesto), lambda m: m["poi"].upper()  # noqa: E731
     if (m := _NON_MANCA.match(pulito)) and (m["per"] or not re.search(r"(?i)\bmanc", chiesto) and any(x.get("role") == "user" and _LO_CHIEDEVA_L_APP.search(str(x.get("content"))) for x in messages or ())):
         resto = pulito[m.end():]
         pulito = resto[:1].upper() + resto[1:]

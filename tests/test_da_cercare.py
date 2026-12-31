@@ -528,6 +528,48 @@ for f in ("a che punto sono le altre chat?", "la chat Ricette ha finito?", "cosa
     chk(f"le altre chat non si cercano sul web: {f}", D.cosa_cercare(f) is None and not D.domanda_da_cercare(f), D.cosa_cercare(f))
 for f in ("qual è la chat più usata in Italia?", "quanto costa la chat gpt plus?", "come funziona la chat di Telegram?", "quali sono le migliori app di chat?"):
     chk(f"ma queste non sono le sue: {f}", not D.sta_nelle_sue_cose(f))
+# «Classifica formula 1 2026» (31/12/2026, con un'AI vera): a memoria «il campionato non è ancora iniziato». E treni, alberghi e case, che l'app legge dalle pagine (pagine_dirette.py), detti come capita.
+for f, vuole in (("classifica formula 1 2026", "classifica formula 1 2026"), ("classifica motogp", "classifica motogp"), ("ranking atp", "ranking atp"), ("medagliere olimpiadi", "medagliere olimpiadi"), ("chi è primo in classifica in serie A?", "chi è primo in classifica in serie A"),
+                 ("calendario formula 1 2027", "calendario formula 1 2027"), ("prossima partita del Lecce", "prossima partita del Lecce"), ("prossima gara di formula 1", "prossima gara di formula 1"), ("risultati serie A", "risultati serie A"), ("probabili formazioni Lecce Inter", "probabili formazioni Lecce Inter"),
+                 ("partite di oggi", "partite di 22 dicembre 2026"), ("chi gioca stasera in champions?", "chi gioca 22 dicembre 2026 in champions"), ("classifica dei libri più venduti", "classifica dei libri più venduti 2026"), ("cantanti sanremo 2027", "cantanti sanremo 2027"),
+                 ("partite serie A prossima giornata", "partite serie A prossima giornata"), ("quotazione oro usato oggi", None), ("quanto vale un iPhone 12 usato", "quanto vale un iPhone 12 usato"), ("traffico A14 oggi", None), ("spedire pacco 5 kg costo", None),
+                 ("cerco una stanza in affitto a Bologna", None), ("trovami un albergo a Firenze per stanotte", None), ("un bilocale a Bari in affitto sotto i 700 euro", None), ("trilocale in vendita a Bologna sotto i 300 mila euro", None), ("ultimo treno da Bari a Lecce stasera", None), ("trovami un hotel a L'Aquila", None)):
+    r = D.cosa_cercare(f, (), datetime(2026, 12, 22, 18)); chk(f"si cerca da sola: {f}", r and (vuole is None or r.testo == vuole), r)
+# Un nome, un racconto, una cosa sua, un testo da scrivere: decide l'AI, e fuori non esce niente.
+for f in ("la classifica dei libri che ho letto", "calendario partite di mio figlio", "la prossima partita di Fulvio", "ultima gara di mia figlia", "fammi un calendario per la palestra", "calendario allenamenti basket", "programma di allenamento per il tennis", "organizziamo un torneo di tennis", "chi gioca stasera a calcetto?",
+          "risultati analisi", "risultati esami", "calendario turni", "formazione sicurezza Lecce", "formazione Bologna", "ho perso l'ultima partita a tennis", "chi è il primo in classifica nel nostro torneo?", "prossima corsa del bus 21 a Lecce",
+          "treno Fulvio Lecce domani", "affitto Ines", "ho affittato un bilocale a Lecce", "vendo un bilocale a Lecce, quanto chiedo?", "scrivi un annuncio per un bilocale in affitto a Lecce", "mio figlio vuole una stanza a Bologna",
+          "ti ricordi dell'hotel a Rimini?", "quanto vale la mia casa a Lecce?", "quanto vale il mio motorino?", "quanto vale x se 3x = 12", "quanto vale la pena fare il cappotto termico", "traffico di droga a Lecce", "cambio pannolino", "fammi qualche esempio di hotel a Rimini col prezzo"):
+    chk(f"decide l'AI: {f}", not cerca(f), cerca(f))
+# Le stesse parole, e non e' una ricerca: racconta, un problema di scuola, una sua prenotazione, un titolo da scrivere (31/12/2026)
+for f in ("il treno da Bologna a Rimini di ieri era pieno", "un treno parte da Bologna per Rimini a 120 km/h, dopo quanto arriva?", "è confermato l'albergo di Trento?", "sono in treno da Milano a Roma, cosa posso fare per passare il tempo?", "un hotel non parte da Milano", "Ecco gli hotel a Napoli:", "ho un appartamento di 80 mq a Lecce, quanto lo affitto?"):
+    chk(f"non e' da cercare: {f}", D.cosa_cercare(f, (), datetime(2026, 12, 22, 18)) is None, D.cosa_cercare(f, (), datetime(2026, 12, 22, 18)))
+for f, vuole in (("trovami un appartamento in affitto a Bologna di almeno 80 mq sotto i 900 euro", "trovami un appartamento in affitto a Bologna di almeno 80 mq sotto i 900 euro"), ("bilocale in affitto a Lecce 60 mq", "bilocale in affitto a Lecce 60 mq"), ("classifica serie A sono con Ines", "classifica serie A"), ("risultati serie A, siamo con Fulvio", "risultati serie A")):
+    r = D.cosa_cercare(f, (), datetime(2026, 12, 22, 18)); chk(f"si cerca, e solo quello: {f}", r and r.testo == vuole, r)
+# «Domattina» e «dopo domani» sono giorni come gli altri: nella ricerca c'e' la data, o almeno una parola che un motore capisce (31/12/2026)
+for f, vuole in (("che c'è da fare a Lecce domattina?", "che c'è da fare a Lecce 1 gennaio 2027"), ("che c'è da fare a Lecce dopo domani?", "che c'è da fare a Lecce 2 gennaio 2027"), ("che c'è da fare a Lecce domani l'altro?", "che c'è da fare a Lecce 2 gennaio 2027"),
+                 ("treno Lecce Bari domattina", "treno da Lecce a Bari domani mattina"), ("hotel a Rimini dopo domani", "hotel a Rimini dopodomani"), ("farmacia di turno Lecce domattina", "farmacia di turno Lecce domani mattina")):
+    r = D.cosa_cercare(f, (), datetime(2026, 12, 31, 11)); chk(f"il giorno giusto: {f}", r and r.testo == vuole, r)
+r = D.cosa_cercare("e dopo domani?", [{"role": "user", "content": "che c'è da fare a Lecce domani?"}, {"role": "assistant", "content": "Domani a Lecce c'è il concerto di Capodanno."}], datetime(2026, 12, 31, 11)); chk("e anche nella domanda dopo", r and "2 gennaio 2027" in r.testo and "Lecce" in r.testo, r)
+
+# Un treno fra due citta' si cerca anche quando la pagina di quel giorno non si apre; chi va a trovare un figlio cerca un treno come gli altri; «the day after tomorrow» diventa una data (31/12/2026)
+for f, vuole in (("un treno da Bari a Roma un sabato di dicembre", "un treno da Bari a Roma un sabato di dicembre"), ("domani vado a Roma a trovare mio figlio, che treni ci sono da Lecce?", "che treni ci sono da Lecce domani a Roma"),
+                 ("cheap hotel in Rome the day after tomorrow", "cheap hotel in Rome January 2"), ("train from Lecce to Bari the day after tomorrow", "train from Lecce to Bari January 2")):
+    r = D.cosa_cercare(f, (), datetime(2026, 12, 31, 11)); chk(f"si cerca: {f}", r and r.testo.startswith(vuole), r)
+for f in ("Ines arriva domani col treno da Lecce a Bari", "ho perso il treno da Lecce a Bari", "un treno parte da Lecce per Bari a 120 km/h, quando arriva?"):
+    chk(f"non e' da cercare: {f}", D.cosa_cercare(f, (), datetime(2026, 12, 31, 11)) is None, D.cosa_cercare(f, (), datetime(2026, 12, 31, 11)))
+from app import tempo as _T  # noqa: E402
+from datetime import date as _date  # noqa: E402
+for f, vuole in (("book a hotel in Rome for the day after tomorrow", "book a hotel in Rome January 2"), ("The Day After Tomorrow streaming", "The Day After Tomorrow streaming"), ("a train to the day after tomorrow movie set", "a train to the day after tomorrow movie set"), ("call Fulvio the day after tomorrow", "call Fulvio the day after tomorrow")):
+    chk(f"il giorno in inglese: {f}", _T.giorni_in_chiaro(f, _date(2026, 12, 31)) == vuole, _T.giorni_in_chiaro(f, _date(2026, 12, 31)))
+chk("senza sapere che giorno e' non lo inventa", _T.giorni_in_chiaro("a train the day after tomorrow") == "a train the day after tomorrow")
+# «January 2nd»: con quella coda il giorno non lo capiva nessuno, e la ricerca non partiva (31/12/2026)
+for detto, cercata in (("trains from Lecce to Bari on January 2nd", "January 2"), ("what trains are there from Lecce to Bari on January 2nd?", "January 2"), ("trains Lecce Bari 2nd January", "January 2"), ("trains Lecce Bari 2nd of January", "January 2")):
+    r = D.cosa_cercare(detto, (), datetime(2026, 12, 31, 9))
+    chk(f"«{detto}»: cerca, e col giorno in chiaro", r is not None and cercata in r.testo and "2nd" not in r.testo, r)
+for detto in ("what is on the 2nd floor", "2nd hand bikes Lecce", "Elizabeth 2nd"):
+    chk(f"«{detto}»: non e' un giorno, e resta com'e'", _T.giorni_in_chiaro(detto) == detto, _T.giorni_in_chiaro(detto))
+
 # ======== fin qui
 
 print("\nTUTTO OK" if ok else "\nCI SONO ERRORI")

@@ -278,6 +278,29 @@ for base, sua in (("mi fa male il ginocchio quando corro, che cos'è?", "dolore 
 for coda in (" e scrivilo in un file sul desktop", ". Salva tutto nei Documenti.", ". Scrivi la risposta nel file appunti.txt"):
     ver("aids" not in smista.al_motore("aids ristoranti Lecce", "ho l'aids, che ristoranti ci sono a Lecce?" + coda, []).lower(), f"... e la malattia non esce nemmeno con «{coda.strip()}»")
 
+# ------------------------------------------------------------------ 5d. un fatto suo accanto a una richiesta di due parole, detto in tutti i modi (31/12/2026)
+ACCANTO = (("mi opero lunedì", "oper"), ("accompagno Ines all'intervento", "ines intervent"), ("sono incinta", "incint"), ("devo fare il test del dna", "dna"), ("mi separo da mio marito", "separ marit"), ("sono con Ines", "ines"), ("ho un'udienza lunedì", "udienz"),
+           ("sabato vado a Bologna dal mio oncologo", "oncolog"), ("lunedì vado dallo psichiatra", "psichiatr"), ("domani parto per Parigi e sono incinta", "incint"), ("il mio numero è 333 1234567", "333 1234567"), ("devo fare la chemio", "chemio"))
+for cosa, ci in (("classifica serie A", "classifica serie"), ("trovami un hotel a Bari", "hotel bari"), ("ultimo treno da Bari a Lecce stasera", "treno bari lecce"), ("cerco un bilocale in affitto a Bologna", "bilocale bologna"), ("cosa c'è stasera in tv", "tv"), ("ristoranti pesce Lecce", "ristoranti pesce lecce")):
+    esce, perse = [], []
+    for fatto, no in ACCANTO:
+        for t in (f"{fatto}, {cosa}", f"{cosa}? {fatto[0].upper()}{fatto[1:]}", f"{cosa} {fatto}", f"{cosa} perché {fatto}", f"{cosa}, {fatto}", f"{cosa} che {fatto}", f"{fatto} {cosa}"):
+            sola = da_cercare.cosa_cercare(t)
+            sola = ai_router._solo_l_argomento(sola, t, []) if sola else None
+            chiave = " ".join(_VUOTE.sub(" ", re.sub(r"[^\w\s'’]", " ", t)).split())
+            for chi, x in (("l'app", S._liscio(sola.testo) if sola else ""), ("l'AI che ricopia", S._liscio(smista.al_motore(t, t, []))), ("l'AI con le parole chiave", S._liscio(smista.al_motore(chiave, t, [])))):
+                esce += [(chi, t, x)] * any(re.search(rf"\b{w}", x) for w in no.split())
+                perse += [(chi, t, x)] * (bool(x) and not all(w in x for w in ci.split()))
+    ver(not esce, f"«{cosa}»: il fatto resta a casa, chiunque cerchi e comunque lo dica", (len(esce), esce[:3]))
+    ver(not perse, f"  e quello che chiede resta: «{cosa}»", (len(perse), perse[:3]))
+for frase, vuole in (("arrivo a Rimini domani, trovami un hotel", "rimini hotel domani"), ("il 10 gennaio mi opero a Bari, trovami un hotel", "hotel bari"), ("arrivo a Rimini il 2 gennaio e riparto il 4, trovami un hotel", "rimini 2 gennaio hotel"), ("mi separo e il 5 gennaio vado a Roma, che treno prendo da Lecce?", "treno lecce roma"),
+                     ("sabato vado a Bologna dal mio oncologo, trovami un hotel", "hotel bologna"), ("domani accompagno Ines all'intervento a Bologna, trovami un hotel", "hotel bologna"), ("trovami un hotel a Bari che lunedì vado dallo psichiatra", "hotel bari lunedi")):
+    x = S._liscio(smista.al_motore(frase, frase, []))
+    ver(all(w in x for w in vuole.split()) and not re.search(r"oper[oa]\b|separ|oncolog|psichiatr|intervent|ines", x), f"il posto e il giorno restano: {frase}", x)
+for frase, q, serve in (("quanto costa il test del dna?", "test del dna prezzo", "dna"), ("cerco i farmaci che devo prendere per la pressione alta", "farmaci pressione alta", "pressione"), ("trovami uno psichiatra a Lecce", "psichiatra Lecce", "psichiatra"), ("sono in sedia a rotelle, che hotel accessibili ci sono a Rimini?", "hotel accessibili sedia a rotelle Rimini", "rotelle"),
+                        ("mi sono rotto una gamba, posso prendere l'aereo?", "gamba rotta aereo", "gamba"), ("quali film ci sono con Marco Verdolini?", "film con Marco Verdolini", "marco verdolini"), ("che concerti ci sono con Ines Verdolini a Lecce?", "concerti Ines Verdolini Lecce", "ines verdolini"), ("di chi è il numero 0832 123456?", "0832 123456", "0832 123456")):
+    ver(serve in S._liscio(smista.al_motore(q, frase, [])), f"qui è quello che vuole sapere, e resta: {frase}", smista.al_motore(q, frase, []))
+
 # ------------------------------------------------------------------ 6. i testi enormi non bloccano
 for nome, testo in (("righe", "sono incinta, " * 9000), ("spazi", "ho" + " " * 90000 + "un cane"), ("numeri", "siamo in " + "4 " * 40000), ("una parola", "vado" + "a" * 90000), ("domande", "che ristoranti ci sono? " * 5000)):
     ora = time.perf_counter()

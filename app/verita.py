@@ -213,17 +213,42 @@ _NON_TELEFONA = ("(Controllo automatico di Jack, non dell'utente) Hai scritto «
                  "da' all'utente il numero da chiamare e digli che cosa chiedere. Poi ridai la risposta intera, senza quella domanda e senza parlare di questo controllo.")
 
 
+# «Vuoi che controlli quanti posti restano?», «vuoi che ti prenoti due biglietti?»: nella chat normale non li puo' ne' vedere ne' prendere (31/12/2026, con un'AI vera, quattro volte su quattordici domande sui film). Sul PC le pagine le apre, e l'offerta resta.
+_IO_LO_FACCIO = r"(?:anche|io|direttamente|subito)\s+"
+_GUARDA_I_POSTI = re.compile(rf"(?i)\b(?:(?:vuoi|preferisci|ti va) che\s+(?:{_IO_LO_FACCIO})*(?:(?:ti|vi)\s+)?(?:provi\s+a\s+(?=\w+r)|(?=(?:controlli|verifichi|guardi|cerchi|prenoti|compri|acquisti)\s))|se (?:vuoi|ti va|preferisci),?\s+(?:{_IO_LO_FACCIO})*(?:(?:ti|vi)\s+)?(?:provo\s+a\s+(?=\w+r)|poss[oa]\s+(?:{_IO_LO_FACCIO})*(?:provare\s+a\s+)?(?=\w+r)|(?=(?:controllo|verifico|guardo|cerco|prenoto|compro|acquisto)\s))|"
+                             rf"(?:posso|potrei)\s+(?:{_IO_LO_FACCIO})*(?:provare\s+a\s+)?(?=\w+r))(?:"   # «Se vuoi comprare i biglietti online, il sito e' uffizi.it» parla a lui: resta (31/12/2026)
+                             r"(?:controll|verific|guard|cerc)\w{1,5}\s+(?:anche\s+)?(?:(?:la\s+)?disponibilit[aà]\s+(?:dei|di|per i)\s+(?:post[oi]|bigliett[oi])|quanti\s+(?:post[oi]|bigliett[oi])|(?:se\s+)?(?:ci\s+sono|restano)\s+(?:ancora\s+)?(?:post[oi]|bigliett[oi])|i\s+posti\s+(?:liberi|disponibili|rimasti))|"
+                             r"(?:prenot|compr|acquist)\w{1,5}\s+(?:io\s+)?(?:(?:i|dei|due|tre|quattro|un|il)\s+)?(?:post[oi]|bigliett[oi])|(?:compr|acquist)\w{1,5}\s+(?:io\s+)?(?:il|un|la|una|l['’])\s*(?:buono|gift card|voucher|regalo|abbonamento)\b)(?:[^.!?\n]|\.(?=\w)){0,160}[.?!]?")
+_SI_RISPONDE = re.compile(r"(?i)\s*(?:no|s[iì]|certo|certamente|dipende|purtroppo|in teoria|di solito)\b")   # «Posso prenotare un posto per un amico? No, ognuno prenota per sé.»: ripete la sua domanda
+
+
 _E_POI_CHIEDE = re.compile(r"(?i)[ \t]*(?:(?:vuoi|ti va|preferisci)(?: che (?:lo faccia|proceda|inizi|cominci|vada avanti|ci pensi io))?|procedo|va bene|che (?:ne )?dici|(?:lo|li) faccio|dimmi (?:tu|solo|pure)[^.!?\n]{0,60})[.!?]")
 _RESTA_UN_TITOLO = re.compile(r"\n+(?:#{1,5} [^\n]{0,120}|\*\*[^\n*]{0,120}\*\*:?|---+)[ \t]*\Z")
 
 
-def senza_telefonate(testo):
+_SCRIVIMI_UN_MESSAGGIO = re.compile(r"(?i)\b(?:scriv|prepar|fa(?:mmi|i|cci|tti)\b|butta|compon|inventa|write|draft|make)\w{0,6}\s+(?:(?:giù|un[oa]?|il|lo|la|i|le|due|tre|quattro|qualche|the|an?|some|bel(?:lo|la)?|breve|short)\s+){0,3}"
+                           r"(?:righe|messaggi\w*|invit[oi]|post|sms|e?-?mail|lettera|testo|bigliett(?:o|ino)\s+(?:d['’]\s?(?:invito|auguri)|di\s+(?:auguri|ringraziamento|scuse))|didascalia|annuncio|message|invitation|note|letter)\b")
+
+
+def chiede_un_messaggio(stato: dict) -> bool:
+    """«Scrivimi due righe per invitare i colleghi»: le parole che seguono le dice l'utente a qualcun altro."""
+    return any(isinstance(x, str) and _SCRIVIMI_UN_MESSAGGIO.search(x[:1500]) for x in (stato.get("parole_sue"), stato.get("chiesto"), stato.get("user_message")))
+
+
+def senza_telefonate(testo, senza_pc: bool = False, un_testo: bool = False):
     """L'ultima rete: la risposta e' finita, e in fondo offre ancora di telefonare a qualcuno (l'altra nota se l'era mangiata il limite dei richiami, AI vera, 30/12/2026). Via quella frase, col «vuoi che lo faccia?» che la segue;
-    se dentro c'e' un numero o un link, o se era tutta la risposta, resta."""
-    if not isinstance(testo, str) or not re.search(r"(?i)chiam|telefon|\bsent(?:a|o|ire)\b", testo[-700:]) or not (m := _CHIAMA_LUI.search(testo_in_chat.senza_il_testo(testo), max(0, len(testo) - 700))):
+    se dentro c'e' un numero o un link, o se era tutta la risposta, resta. un_testo: aveva chiesto un messaggio da mandare, e «vuoi che prenoti anche per te?» puo' essere una riga di quello: va via solo se sta da sola, in fondo."""
+    if not isinstance(testo, str) or not re.search(r"(?i)chiam|telefon|\bsent(?:a|o|ire)\b|\bpost[oi]\b|bigliett|\b(?:compr|acquist)\w{1,5}\b", testo[-700:]):
+        return testo
+    solo, da_qui = testo_in_chat.senza_il_testo(testo), max(0, len(testo) - 700)
+    if not (m := _CHIAMA_LUI.search(solo, da_qui) or senza_pc and _GUARDA_I_POSTI.search(solo, da_qui)):
+        return testo
+    if testo[testo.rfind("\n", 0, m.start()) + 1:].lstrip().startswith(">"):   # sta dentro a un testo riportato
         return testo
     da = max(testo.rfind("\n", 0, m.start()) + 1, *(testo.rfind(s, 0, m.start()) + 2 for s in (". ", "! ", "? ") if s in testo[:m.start()]), 0)
     a = dopo.end() if (dopo := _E_POI_CHIEDE.match(testo, m.end())) else m.end()
+    if un_testo and (testo[a:].strip() or testo[:da].strip() and not testo[:da].endswith("\n") or testo[da:].lstrip().startswith(">")) or m[0].endswith("?") and _SI_RISPONDE.match(testo, m.end()):
+        return testo
     via, resto = testo[da:a], (testo[:da].rstrip() + ("\n\n" + testo[a:].strip() if testo[a:].strip() else ""))
     if re.search(r"\d[\d ./-]{5,}\d|https?://|\]\(", via) or len(testo) - a > 250 or len(resto) < 80:
         return testo

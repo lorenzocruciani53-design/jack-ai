@@ -79,7 +79,7 @@ ALTRI_MODI = [
     ('sono italiano e vivo in Germania, come rinnovo la patente?', ['italiano come rinnovo la patente in Germania', 'come rinnovo la patente in Germania']),
     ('ho un cane di 40 kg. Quanto costa portarlo in aereo a New York?', ['cane 40 kg Quanto costa portarlo in aereo a New York']),
     ("mia madre ha 82 anni e non cammina: che agevolazioni ci sono per l'ascensore?", ["madre 82 anni agevolazioni per l'ascensore", "agevolazioni per l'ascensore"]),
-    ('vengo da Lecce e devo andare a Milano domani, che treni ci sono?', ['Lecce Milano che treni ci sono 31 dicembre 2026']),
+    ('vengo da Lecce e devo andare a Milano domani, che treni ci sono?', ['Lecce Milano che treni ci sono domani 31 dicembre 2026']),
     ("ho finito la benzina, dov'è il distributore più vicino?", ["dov'è il distributore più vicino"]),
     ('lavoro in un bar a Lecce, quanto mi spetta di ferie?', ['lavoro bar Lecce spetta ferie', 'spetta ferie']),
     ('Ciao Jack, sono Fulvio, che tempo fa a Lecce?', ['che tempo fa a Lecce']),

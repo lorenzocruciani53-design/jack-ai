@@ -141,6 +141,11 @@ chk("anche se l'elenco e' scritto come testo", u.get("file") == ["a.pdf"] and u.
 for dati in ({"azione": "rinomina", "file": ["a.pdf", "b.pdf -> c.pdf"]}, {"azione": "rinomina", "file": ["a.pdf -> b.pdf"], "nomi": ["z.pdf"]}, {"azione": "sposta", "file": ["a.pdf -> Fatture"]}, {"azione": "rinomina", "file": ["a.pdf -> resta com'e'"]}):
     chk(f"cosi' non si tocca: {dati}", _FILE(dati) == dati, _FILE(dati))
 
+# ---- meteo {"citta": "Roma"}: il nome giusto e' «luogo», e Jack rispondeva «dimmi di quale citta'» (AI vera, 31/12/2026)
+for altro in ("citta", "città", "city", "località"):
+    u = s.con_i_nomi_giusti("meteo", {altro: "Roma", "quando": "domani"}, ai_router.TOOLS)
+    chk(f"meteo con «{altro}»", u.get("luogo") == "Roma" and u.get("quando") == "domani" and altro not in u, u)
+
 # ---- la barra degli indirizzi nella pagina non c'e': scriverci e' aprire un sito, o cercare (28/12/2026)
 _SITO = lambda **a: s.correggi("pc_browser_scrivi", a, ai_router.TOOLS_SCHERMO)  # noqa: E731
 for dati, url in (({"mano": 1, "nome": "la barra degli indirizzi del browser", "testo": "verdolini disdetta modulo", "invio": True}, "verdolini disdetta modulo"), ({"mano": 1, "testo": "en.verdolini.org", "invio": True}, "en.verdolini.org"),

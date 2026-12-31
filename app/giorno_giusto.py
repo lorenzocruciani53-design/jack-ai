@@ -15,11 +15,11 @@ _NOMI = tuple(re.compile(x) for x in (r"luned|monday|montag|lundi|lunes|segunda"
                                       r"venerd|friday|freitag|vendredi|viernes|sexta", r"sabato|saturday|samstag|samedi|sabado", r"domenica|sunday|sonntag|dimanche|domingo"))
 _G = r"(?P<g>(?:luned|marted|mercoled|gioved|venerd)i|sabato|domenica|(?:mon|tues|wednes|thurs|fri|satur|sun)day|(?:mon|diens|donners|frei|sams|sonn)tag|mittwoch|lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche|lunes|martes|miercoles|jueves|viernes|sabado|domingo|(?:segunda|terca|quarta|quinta|sexta)(?:-feira)?)"
 _DATA = re.compile(rf"\b{_G}\b[\s,]{{0,3}}(?:(?:il|the|le|el|den|dem|der|dia|giorno)\s+)?(?:(?P<n>\d{{1,2}})(?:st|nd|rd|th|°|º|\.)?\s+(?:di\s+|de\s+|of\s+)?(?P<m>[a-z]{{3,12}})|(?P<m2>[a-z]{{3,12}})\s+(?P<n2>\d{{1,2}})(?:st|nd|rd|th)?(?!\d))(?:[\s,]{{0,2}}(?:de\s+|del\s+)?(?P<a>(?:19|20)\d\d)\b)?")
-_QUANDO = {"ieri": -1, "oggi": 0, "stasera": 0, "domani": 1, "dopodomani": 2, "yesterday": -1, "today": 0, "tomorrow": 1}
-_DOMANI = re.compile(rf"\b(?P<q>ieri|oggi|stasera|domani|dopodomani|yesterday|today|tomorrow)\b\s?[,(]?\s?{_G}\b(?!\s+(?:e|o|and|or)\b)")
+_QUANDO = {"ieri": -1, "oggi": 0, "stasera": 0, "domani": 1, "domattina": 1, "dopodomani": 2, "yesterday": -1, "today": 0, "tomorrow": 1}
+_DOMANI = re.compile(rf"\b(?P<q>ieri|oggi|stasera|domani|domattina|dopodomani|yesterday|today|tomorrow)\b\s?[,(]?\s?{_G}\b(?!\s+(?:e|o|and|or)\b)")
 
 
-_DOMANI_IL = re.compile(rf"\b(?P<q>ieri|oggi|stasera|domani|dopodomani|yesterday|today|tomorrow)\b(?:\s?[,(:]\s?|\s=\s|\s(?:sara|is|ossia)\s|\s)(?:(?:il|the)\s)?(?:{_G}\b\s?,?\s)?(?P<n>\d{{1,2}})\s(?:di\s)?(?P<m>[a-z]{{3,12}})\b(?:\s(?P<a>20\d\d)\b)?")
+_DOMANI_IL = re.compile(rf"\b(?P<q>ieri|oggi|stasera|domani|domattina|dopodomani|yesterday|today|tomorrow)\b(?:\s?[,(:]\s?|\s=\s|\s(?:sara|is|ossia)\s|\s)(?:(?:il|the)\s)?(?:{_G}\b\s?,?\s)?(?P<n>\d{{1,2}})\s(?:di\s)?(?P<m>[a-z]{{3,12}})\b(?:\s(?P<a>20\d\d)\b)?")
 _E_ACCENTATA = re.compile(r"[èÈ]|\b[eE]['’](?=\s)")   # «domani è mercoledì 30» e «domani e mercoledì 30» senza accenti sono uguali
 
 

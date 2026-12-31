@@ -112,7 +112,7 @@ _CHI = rf"(?:\b{_NOME}\b(?:\s+{_GRANDE}){{0,2}}|{_NON_IL_SUO_NOME}{_GRANDE}\s+(?
 _DI_UNO = (r"(?:" + _SUOI + r"|casa|compleanno|onomastico|laurea|matrimonio|nozze|battesimo|comunione|cresima|festa|anniversario|nascita|pensione|cane|gatto|stanza|camera|cameretta|parte|conto|posto|macchina|auto|nome)")
 # «Biglietti per Marco Verdolini», «un film con Marco Verdolini»: e' quello che cerca. «Un libro per Giulia Verdolini» no.
 _PER_VEDERLO = re.compile(r"\b(?:bigliett\w+|concert\w*|tour|spettacol\w*|mostr[ae]|event[oi]|date|fan|tickets?|shows?)\b", _I)
-_CI_LAVORA = re.compile(r"\b(?:bigliett\w+|concert\w*|spettacol\w*|film|serie|video|intervist\w+|canzon\w+|programm\w+|podcast|duett\w+|tickets?|movies?|shows?)\b", _I)
+_CI_LAVORA = re.compile(r"\b(?:bigliett\w+|concert\w*|spettacol\w*|film|serie(?!\s+[abcd]\b)|video|intervist\w+|canzon\w+|programm\w+|podcast|duett\w+|tickets?|movies?|shows?)\b", _I)
 _NON_E_UNA_PERSONA = r"(?<!san )(?<!santa )(?<!santo )(?<!villa )(?<!porto )(?<!monte )(?<!castel )(?<!piazza )(?<!via )(?<!corso )(?<!viale )(?<!borgo )(?<!isola )"
 
 
@@ -197,6 +197,8 @@ _PERSONE = (
     (re.compile(rf"(\b(?:{_MIO}\s+(?:\w+\s+)?)?{_SUOI}(?:\s+(?:si\s+chiama|di\s+nome))?)\s+{_NON_E_UNA_PERSONA}{_CHI}(?:(?:\s+(?:e|ed)|,)\s+{_CHI}){{0,3}}", _I), lambda m: m[0] if _IL_PAPA.match(m[0]) else m[1]),            # «mia moglie Giulia Verdolini» -> «mia moglie», «i miei suoceri Rocco e Assunta» -> «i miei suoceri»
     (re.compile(rf"(?P<prima>\b{_MIO}\s+(?:\w+\s+)?{_SUOI})\s+(?!San\b|Santa\b)(?P<chi>{_GRANDE}(?:\s+{_GRANDE})?)", _I), _dopo_un_parente),                                    # «mio zio Verdolini»
     (re.compile(rf"(?P<prima>\b{_DI_UNO})\s+(?:di|del|della)\s+(?:(?:mi[oa]|nostr[oa])\s+)?(?:{_TITOLO}\s+)?{_NON_E_UNA_PERSONA}(?P<chi>{_CHI})", _I), _di_qualcuno),        # «la figlia di Anna Verdolini» -> «la figlia»
+    (re.compile(rf"(?P<prima>\b(?:sped\w+|invi(?:a|are|o)|mand(?:a|are|o)|consegn\w+|recapit\w+|far\s+avere)\s+(?:(?:un|una|il|la|dei|delle|i|le)\s+)?(?:pacc[oh]\w{{0,3}}|letter[ae]|raccomandat[ae]|regal[oi]|fior[ie]|plico|valigi[ae]|cartolin[ae]|telegramm[ai]|soldi|bonifico|vaglia|document[oi]))\s+ad?\s+(?P<chi>{_GRANDE}(?:\s+{_GRANDE})?)", _I),
+     lambda m: m["prima"] if _liscio(m["chi"]) not in _CITTA_E_NOMI and _e_qualcuno(m["chi"], "a") else m[0]),   # «spedire un pacco a Ines Verdolini»; «a Milano» e «a Ginevra» no
     (_LO_PORTA, _porta_qualcuno),
     (_FRA_LORO, lambda m: m[0] if _liscio(m["chi"]) in _CITTA_E_NOMI or m["lite"] and not _LA_LITE_E_SUA.search(m.string) else m["prima"]),   # «la separazione da Fulvio Verdolini», «scrivo a Ginevra Verdolini»; «mando un pacco a Ginevra» e' la citta', «la causa contro Marco Verdolini» una notizia
     (_SI_PRESENTA, _si_presenta),
@@ -205,6 +207,10 @@ _PERSONE = (
     (re.compile(rf"\b(?:di\s+nome|si\s+chiama(?:no)?|mi\s+chiamo|chiamat[oa])\s+[^\W\d_]{{2,30}}(?:\s+{_GRANDE}){{0,2}}", _I), " "),
 )
 _PER_UNO = re.compile(rf"\b(?:(?P<per>per)|(?P<con>con)|(?:(?:per\s+)?(?:andare|vado|andiamo|stare|sto|stiamo|tornare|torno|passare|passo|dormire|dormo|venire|arrivare)\s+)da|insieme\s+a|assieme\s+a|a\s+casa\s+di|da\s+parte\s+di|per\s+conto\s+di)\s+{_NON_E_UNA_PERSONA}{_CHI}(?:\s+(?:e|ed)\s+{_CHI})?", _I)
+# «Classifica serie A, sono con Ines»: quella persona e' li' con lui, anche se la frase parla di serie, di film o di biglietti. «Quali film ci sono con Marco Verdolini?» cerca un attore (31/12/2026).
+_E_CON_LUI = re.compile(r"(?<!\bci\s)(?<!\bquali\s)(?<!\bfilm\s)(?<!\bfilm\sche\s)(?<!\bspettacoli\s)(?<!\bconcerti\s)\b(?:sono|siamo|sto|stiamo|vado|andiamo|vengo|veniamo|esco|usciamo|sar[oò]|saremo)\s{1,3}(?:(?:qui|fuori|in\s{1,3}giro|a\s{1,3}casa|a\s{1,3}cena)\s{1,3})?$", _I)
+SONO_CON_UNO = re.compile(rf"(?:^|[\s,;.?!]{{1,4}})(?:(?:che|e|ma|perch[eé]|siccome|io|noi|ora|adesso|oggi|stasera)\s{{1,3}}){{0,3}}(?:(?<!\bci\s)(?<!\bquali\s)(?<!\bfilm\s)(?<!\bfilm\sche\s)(?<!\bspettacoli\s)(?<!\bconcerti\s)(?:sono|siamo|sto|stiamo|vengo|veniamo|esco|usciamo|sar[oò]|saremo)|(?:ci\s{{1,3}})?(?:vado|andiamo))"
+                          rf"\s{{1,3}}(?:(?:qui|fuori|in\s{{1,3}}giro|a\s{{1,3}}casa|a\s{{1,3}}cena)\s{{1,3}})?con\s{{1,3}}(?:{_CHI}(?:\s{{1,3}}(?:e|ed)\s{{1,3}}{_CHI})?(?=\s*(?:[,;.?!]|$))|(?:(?:la|il|i|le|gli)\s{{1,3}})?{_MIO}\s{{1,3}}(?:(?:car[oa]|ex|nuov[oa]|futur[oa]|migliore?)\s{{1,3}})?(?!(?:figli|nipot))(?:{_SUOI})\b)", _I)   # chi ha con se' i figli piccoli cerca altro: quelli restano
 _VIAGGIA = re.compile(r"\b(?:vol[oi]|tren[oi]|aere[oi]|hotel|alberg\w+|bus|autobus|pullman|traghett\w+|viaggi\w*|vacanz\w+|weekend|flights?|trains?|hotels?)\b", _I)
 
 
@@ -219,7 +225,7 @@ def senza_nomi(testo: str) -> str:
             t = f"{_CHE_SONO.sub(' ', t[:m.start()])} {t[m.end():]}"
     for regola, resta in _PERSONE:
         t = regola.sub(resta, t)
-    t = _PER_UNO.sub(lambda m: m[0] if m["per"] and _PER_VEDERLO.search(t) or m["con"] and _CI_LAVORA.search(t) or _VIAGGIA.search(testo) and any(_liscio(p) in _CITTA_E_NOMI for p in m[0].split()) else " ", t)
+    t = _PER_UNO.sub(lambda m: m[0] if m["per"] and _PER_VEDERLO.search(t) or m["con"] and _CI_LAVORA.search(t) and not _E_CON_LUI.search(t[max(0, m.start() - 40):m.start()]) or _VIAGGIA.search(testo) and any(_liscio(p) in _CITTA_E_NOMI for p in m[0].split()) else " ", t)
     return re.sub(r"(?:\s?[,;]\s?){2,}", ", ", re.sub(r"\s+(?=[,;.!?])", "", " ".join(t.split()))).strip(" ,;") if t != testo else testo
 
 
@@ -231,12 +237,17 @@ def le_persone(testo: str) -> frozenset[str]:
 _DI_CHI_E = re.compile(r"\b(?:di\s+chi|chi\s+(?:è|e['’]|mi|ha|sono)|a\s+chi|cos['’]\s?[eè]|che\s+numero|spam|truffa|prefisso|whose|who)\b", _I)
 
 
+def senza_recapiti(ricerca: str, chiesto) -> str:
+    """«Il mio numero è 333 1234567»: via tutto insieme, prima che le parole si contino una per una (restava il «333»)."""
+    if not any(c.isdigit() or c == "@" for c in ricerca) or _DI_CHI_E.search(chiesto if isinstance(chiesto, str) else ""):
+        return ricerca
+    return " ".join(_RECAPITO.sub(" ", ricerca).split()) or ricerca
+
+
 def per_il_motore(ricerca: str, chiesto) -> str:
     """Quello che va a un motore di ricerca: «bici per Marco Verdolini» -> «bici», e il numero di telefono di chi scrive resta qui. «Di chi è il numero 050…?» com'e': e' quello che vuole sapere."""
     chiesto = chiesto if isinstance(chiesto, str) else ""
-    if any(c.isdigit() or c == "@" for c in ricerca) and not _DI_CHI_E.search(chiesto):
-        ricerca = " ".join(_RECAPITO.sub(" ", ricerca).split()) or ricerca
-    ricerca = senza_codici(ricerca, chiesto)
+    ricerca = senza_codici(senza_recapiti(ricerca, chiesto), chiesto)
     via = le_persone(chiesto[:1500]) if chiesto else frozenset()
     if not via or not via & frozenset(re.findall(r"[^\W\d_]{3,}", _liscio(ricerca))):
         return ricerca
@@ -303,6 +314,11 @@ def senza_i_fatti_suoi(ricerca: str, chiesto) -> str:
     chiesto = col_suo_nome(senza_la_frase_di_consegna(chiesto[:1500]))
     d = divisa(chiesto)
     d = d if d.racconto else _confessa(chiesto)
+    if not d.racconto and d.domanda and chiesto.endswith(d.domanda) and _FATTI_SUOI.search(_liscio(fuori := chiesto[:-len(d.domanda)])):   # «domani accompagno Ines all'intervento a Bologna, trovami un hotel»
+        d = d._replace(racconto=fuori)
+    if d.racconto and not d.basta and _BASTA_IL_POSTO.search(d.domanda) and (sue := _forme(" ".join(m[0] for m in _FATTI_SUOI.finditer(_liscio(d.racconto)))) - _forme(d.domanda)):   # «sabato vado a Bologna dal mio oncologo, trovami un hotel»: Bologna e sabato si', l'oncologo no
+        resta = " ".join(p for p in ricerca.split() if not sue & _forme(p))
+        return resta if len(re.findall(r"[^\W\d_]{3,}", resta)) > 1 else d.intera
     if not d.racconto or not d.basta:   # «sono incinta e non lo sa nessuno, come lo dico?»: la domanda parla proprio di quello, e ci pensa chi decide se si cerca
         return ricerca
     racconto, mie = _liscio(d.racconto), d.con_l_argomento(d.intera)
@@ -319,6 +335,7 @@ def senza_i_fatti_suoi(ricerca: str, chiesto) -> str:
     return resta if len(re.findall(r"[^\W\d_]{3,}", resta)) > 1 and not _LEGANO.search(ricerca) else mie   # «hotel per donne incinte Rimini»: senza una parola in mezzo direbbe un'altra cosa
 
 
+_BASTA_IL_POSTO = re.compile(r"^(?![^?]{0,200}\b(?:poss(?:o|iamo)|dev[oe]|dobbiamo|dovrei|rischi\w*|pericolos\w|serv(?:e|ono)|adatt\w|attrezzat\w|accessibil\w+|assistenza)\b).{0,200}?\b(?:hotel|alberg\w{1,3}|b\s?&\s?b|ostell\w|agriturism\w|dove\s+(?:dorm|parchegg|allogg)\w+|tren[oi]|vol[oi]|aere[oi]|autobus|bus|pullman|traghett\w|taxi|parchegg\w+|meteo|che\s+tempo\s+(?:fa|far[aà]|c['’]\s?[eè])|previsioni|piove|nevica)\b", _I)
 _DELLE_SUE_COSE = re.compile(r"\b(?:nell[ae]|negli|nei|nel|tra|fra|sull[ae]|sul|sui|dall[ae]|dal|dai)\s+(?:(?:l[ae]|i|gli|il)\s+)?(?:(?:mi[oae]|miei|nostr[oaie])\s+(?:\w+\s+)?(?:posta|mail|e-?mail|messagg\w+|chat|conversazion\w+|cartell\w+|file|document[oi]|download|"
                              r"calendario|agenda|note|appunti|foto|galleria|computer|pc|desktop|scrivania|drive|onedrive|rubrica|contatti|whatsapp|diario|memoria|foglio|tabella|archivio)\b|(?:cartella|file)\s+(?!condivis|di\s|temp)[«\"“]?(?-i:[A-Z0-9])|(?:desktop|scrivania)\b)", _I)
 _COME_SI_FA = re.compile(r"^\W*(?:come|perch[eé]|non\s+(?:si\s+|mi\s+)?(?:trov|apr|funzion|ved)|how|why)\b", _I)
@@ -881,6 +898,9 @@ def _per_tutti(domanda: str) -> bool:
 _UN_PAESE_LUNGO = re.compile(r"\b[Aa]d?\s{1,3}[A-ZÀ-Þ][\w'’-]{1,30}(?:\s{1,3}[A-ZÀ-Þ][\w'’-]{1,30}){0,2}\s{1,3}(?:di|del|della|dei|delle|degli|sul|in|al)\s{1,3}[A-ZÀ-Þ][\w'’-]{1,30}")   # «come si rifà a San Vito dei Normanni?»
 
 
+_IN_ONDA = re.compile(r"\b(?:in (?:tv|televisione|streaming|onda|prima serata)|alla (?:tv|televisione|radio)|su (?:rai\w*|canale 5|italia 1|rete 4|la7|netflix|sky|dazn|prime video)|al cinema)\b")   # «cosa c'e' stasera in tv, sono incinta»: usciva anche quello (31/12/2026)
+
+
 def _si_regge(domanda: str, innocuo: bool = False) -> bool:
     """La domanda dice da sola di che cosa parla. innocuo: quello che ha raccontato non e' un fatto delicato, e puo' uscire anche se di parole la domanda ne ha qualcuna."""
     from . import smista   # qui: lui passa da mezzo programma
@@ -889,7 +909,7 @@ def _si_regge(domanda: str, innocuo: bool = False) -> bool:
     if _CHE_TEMPO.search(piatta):
         return bool(_IN_UN_POSTO.search(domanda))
     piatta = _liscio(_DI_UN_POSTO.sub(" ", _UN_PAESE_LUNGO.sub(" ", domanda)))
-    if _LO_FA_PER_LAVORO.search(piatta):
+    if _LO_FA_PER_LAVORO.search(piatta) or _IN_ONDA.search(piatta):
         return True
     if _RIMANDA.search(piatta) or innocuo and _CI_VUOLE.search(piatta):
         return False
@@ -944,6 +964,7 @@ class Divisa(NamedTuple):
             return parole
         if not self.basta:
             sunto = _argomento(self.racconto, self.domanda)
+            parole = " ".join(filter(None, (parole, self._il_giorno(f"{sunto} {parole}"))))
             if _CHI_CONOSCE.search(self.racconto) and _ha_una_marca(self.racconto) and not _FATTI_SUOI.search(racconto):   # «mio padre ha un iPhone 12, quanto dura la batteria?»
                 sunto = _di_chi_conosce(self.racconto, self.domanda, False) or sunto
             return f"{sunto} {parole}" if sunto else f"{self.racconto}, {parole}"   # «sono celiaco, che posso mangiare?»: i fatti suoi li toglie chi manda la ricerca
@@ -956,7 +977,14 @@ class Divisa(NamedTuple):
             suo = _QUANTI_SIAMO.sub(" ", self.racconto) if quanti else self.racconto
             sunto = _argomento(suo, self.domanda) if serve or not delicato and _dipende_da_lui(self.domanda) else _di_lui(suo, self.domanda)
         posto = "" if sunto or self.dove else _dov_era(self.racconto, self.domanda)
-        return " ".join(x for x in (sunto, parole, posto, quanti) if x)
+        return " ".join(x for x in (sunto, parole, posto, self._il_giorno(f"{sunto} {parole} {posto}"), quanti) if x)
+
+    def _il_giorno(self, gia: str) -> str:
+        """«Arrivo a Rimini domani, trovami un hotel» cercava «Rimini trovami un hotel» (31/12/2026): il giorno, se cerca un viaggio e nelle parole non c'e'."""
+        if not (_VIAGGIA.search(gia) or _DI_VIAGGIO.search(gia)) or _IN_CHE_GIORNO.search(gia) or _PER_LA_FESTA.search(gia) or _FATTI_SUOI.search(_liscio(self.racconto)) or _NON_ADESSO.search(self.racconto):
+            return ""
+        g = _IN_CHE_GIORNO.search(self.racconto) or _PER_LA_FESTA.search(self.racconto)
+        return g[0].strip() if g and re.sub(r"\W+$", "", g[0]).split()[-1].lower() not in gia.lower().split() else ""   # «Parigi maggio … volo da Bari»: il mese c'e' gia'
 
 
 # «Soffro di emorroidi, che crema mi consigli?», «ho partorito da un mese, quando posso tornare in palestra?», «il cane ha la diarrea, che crocchette compro?»: senza il motivo la risposta non e' quella. Per la lavatrice, l'assicurazione e l'hotel non c'entra (30/12/2026).
@@ -1064,7 +1092,7 @@ _SI_ACCUSA = re.compile(
 
 
 # «Ho perso il portafoglio a Bologna, dov'è l'ufficio oggetti smarriti?»: il posto l'ha detto raccontando. Non dov'e' nato, ne' dov'era l'anno scorso.
-_SERVE_UN_POSTO = re.compile(r"\b(?:dov['’]\s?[eè]|dove|vicin[oaie]|vicinissim\w+|apert[oaie]|ci\s+sono|c['’]\s?[eè]|si\s+trova(?:no)?)(?![\w'’])", _I)
+_SERVE_UN_POSTO = re.compile(r"\b(?:hotels?|albergh?[oi]|ostell[oi]|agriturism[oi]|b\s?&\s?b|ristorant[ei]|pizzeri[ae]|trattori[ae]|parchegg\w{1,3}|dov['’]\s?[eè]|dove|vicin[oaie]|vicinissim\w+|apert[oaie]|ci\s+sono|c['’]\s?[eè]|si\s+trova(?:no)?)(?![\w'’])", _I)
 _NON_ADESSO = re.compile(r"\b(?:nat[oaie]|stat[oaie]|ero|eravamo|abitavo|vivevo|lavoravo|laureat\w+|diplomat\w+|studiat\w+|scors[oaie]|(?:ann[oi]|mes[ei]|settiman[ae])\s+fa|da\s+(?:bambin|piccol|giovan|ragazz)\w+|torn\w+\s+da|originari\w+)\b", _I)
 
 
@@ -1078,7 +1106,7 @@ def _dov_era(racconto: str, domanda: str) -> str:
     if _DI_VIAGGIO.search(domanda):
         mancano = [m["dove"] for r in (_DA_DOVE, _VERSO) if not r.search(domanda) and (m := r.search(racconto))]
         return " ".join(mancano)
-    posto = _IN_UN_POSTO.search(racconto) if _SERVE_UN_POSTO.search(domanda) and not _IN_UN_POSTO.search(domanda) else None
+    posto = next((m for m in _IN_UN_POSTO.finditer(racconto) if not _PER_LA_FESTA.match(m[0]) and not re.fullmatch(rf"\w+\s+{_MESE}", m[0], _I)), None) if _SERVE_UN_POSTO.search(domanda) and not _IN_UN_POSTO.search(domanda) else None   # «a Pasqua siamo a Rimini»: Rimini
     return posto["dove"] if posto else ""
 
 
@@ -1130,6 +1158,7 @@ _SALUTE = (
     r"autolesion|abbuff|bulimi|anoress|contraccett|pillola\b|fertilit|fecondaz|alito\b|verruc|ragad|stomia|catetere|parrucca|pannolon|pipi\b|cacca\b|feci\b|stitic|vado in bagno|perdite (?:di sangue|bianch|gialle)|le perdite\b|paura d|celiac|coeliac|allerg|intolleran|diabet|asm[ae]\b|asmatic|"
     r"febbre\b|febbricitant|influenza(?:t[oa])?\b|covid|pressione (?:alta|bassa|arterios|sanguign)|(?:la|della|per la|di) pressione\b(?! (?:a zero|atmosferic|dell[ae]? ?'? ?(?:acqua|olio|caldai|gomm|ruot|pomp|autoclav|impiant|aria|idropulitric)|dell'(?:acqua|olio|impianto|aria|autoclave)|de[il] (?:gas|pneumatic|termosifon|compressor|riscaldament|tubi|rubinett|turbo|carburant)|nelle gomme|nei termosifoni))|infart|ictus|cardiac|cardiopat|(?:operat|mal|problem|soffr|intervent|attacc|scompens|soffi)\w* (?:\w+ ){0,2}(?:al|di|dal|del) cuore\b|scleros|parkinson|alzheimer|demenz|autis(?:mo|tic)|(?:es|est|ist) autist|autism|"
     r"adhd|disabil|handicap|invalid(?:o|a|i|e|ita)\b|incint|gravidanz|parto (?:cesareo|naturale|prematur|in casa|indolore)|partorit|partorir|abort|malat|ammalat|cad[eo] (?:spesso|sempre|di continuo)|(?:e|sono) cadut[oa]\b|operat[oa] (?:di|al|alla|alle|agli|all'|per|un|d'|a un|da)|operar(?:mi|si|lo|la)\b|"
+    r"(?:mi|ti|si|ci|vi) oper(?:o|i|a|iamo|ano|ero|era|eranno|ai|arono)\b|"   # «il 10 gennaio mi opero a Bari, trovami un hotel» (31/12/2026)
     r"operazione (?:al|alla|alle|agli|all'|di (?:erni|catarat|prostat|appendic)|chirurg)|intervento (?:chirurg|al|alla|alle|agli|all'|di (?:erni|catarat|protes|bypass))|ricoverat|ricovero\b|chemio|radioterap|terapi|tumor|cancr|metastas|leucemi|hiv\b|aids\b|sieropositiv|sifilid|gonorre|clamid|piattol|pidocch|i vermi\b|"
     r"depress|suicid|ansia\b|ansios|panico\b|schizofren|bipolar|insonn|obes|emorroid|prostat|mestruaz|menopaus|cistit|candid[ao]\b|herpes|varicell|morbill|antidepress|artrit|artros|erni[ae]\b|frattur|(?:rott|ingessat|fasciat|bloccat|gonfi)\w* (?:\w+ ){0,2}(?:gamb|bracci|pied|pols|femor|spall|costol|cavigl|ginocchi|anca\b|dito\b|schien|collo\b)|"
     r"(?:gamba|braccio|schiena|spalla|ginocchio|collo|caviglia|polso) (?:rott|ingessat|bloccat|gonfi)|sanguin|vomit|diarre|ascess|farmac[oi]\b|peso \d|sovrappeso|puzz[oa]\b|sudo (?:molto|tanto|troppo|di notte|sempre|le)|russ[oa] (?:la notte|di notte|molto|tanto|troppo|forte|quando|come|sempre)|calv[oie]\b|dipendenza d|impoten|incontinen|"
@@ -1148,7 +1177,7 @@ _GUAI = (
     r"(?:una|in|avuto|la mia|la sua) relazione (?:con|extra|clandest|segret)|relazione extra|lasciat[oa] (?:mi[oa]|il mio|la mia)|mi ha lasciat|in causa (?:con|per)|eredit|testament|fin di vita|in coma\b|slot\b|azzardo|scommess|scommett|sesso\b|sessual|preservativ|(?:sono|troppo|mi sento|e) grass[oa]\b|fallend|povert|fine mese|non riesc[oe] a pagare|"
     r"non pag(?:o|hiamo|at[oaie]) (?:l'affitto|il mutuo|la rata|le rate|le bollette|le tasse|il canone|i contributi|gli alimenti|piu)|vergogn|di nascosto|nascost[oaie] (?:a |ai |al |alla |dai |dal |dalla |i soldi|la droga|dei soldi)|nascond(?:o|ermi|iamo)\b|(?:in|un|il mio) segreto\b|nessuno lo sa|lo sa nessuno|"
     r"bev[eo] (?:troppo|tanto|molto|ogni|tutti|sempre|e |per |da )(?! ?(?:caff|acqua|te\b|tisan|latte|succ|spremut))|bev[eo]\b(?=\W*$)|bev[eo] una bottigli|alcol(?:ist|izz|ism)|ubriac|drogo\b|droga\b|drogat|tossic|(?<!\bun )(?<!\bil )(?<!\bdel )picchi[oa]\b|picchia[tv]|violen[tz]|abus|molest|stupr|stalk|minacc|litig|denunc|arrestat|agli arresti|carcer|galer|processo (?:per|penal)|sotto processo|condann|indagat|querel|"
-    r"(?<!carta di )(?<!carte di )debit[oi]\b|pignor|(?:ho|abbiamo|sono|e|ditta|azienda|societa|attivita) (?:\w+ )?fallit|sfratt|usurai|licenziat|disoccupat|perso il (?:lavoro|posto)|cassa integrazione|divorzi|(?:mi sono|sono|si e|ci siamo|siamo|sto|stiamo|mi sto|ci stiamo|si sono|genitori) separa\w*|prigion|cartell[ae] (?:esattorial|di equitalia)|equitalia|(?:assegno di|per il|il|gli|del) mantenimento|bancarott|bocciat[aeio]\b(?! (?:(?:la|l|il|lo|una?)\W? ?(?:macchin|auto|moto|furgon|scooter|camper|progett|propost|domand)|alla revisione))|uomo sposato|donna sposata|ha un[' ]?altr[oa]\b(?! (?!(?:che|chi|dove|quant|quand|come|cosa|trova|cerca|mi|e)\w*\b)\w)|(?:mia|sua) amante|espuls[oa]\b|adottat(?!\w (?:(?:un|una|due|il|la) |un.)(?:can[ei]|cagn|gatt|conigli|cucciol|mici|pappagall|tartarug|cavall|asin|furett|criceto|animal))|affidament|"
+    r"(?<!carta di )(?<!carte di )debit[oi]\b|pignor|(?:ho|abbiamo|sono|e|ditta|azienda|societa|attivita) (?:\w+ )?fallit|sfratt|usurai|licenziat|disoccupat|perso il (?:lavoro|posto)|cassa integrazione|divorzi|(?:mi|ci|si) separ(?:o|a|iamo|ano)\b|(?:mi sono|sono|si e|ci siamo|siamo|sto|stiamo|mi sto|ci stiamo|si sono|genitori) separa\w*|prigion|cartell[ae] (?:esattorial|di equitalia)|equitalia|(?:assegno di|per il|il|gli|del) mantenimento|bancarott|bocciat[aeio]\b(?! (?:(?:la|l|il|lo|una?)\W? ?(?:macchin|auto|moto|furgon|scooter|camper|progett|propost|domand)|alla revisione))|uomo sposato|donna sposata|ha un[' ]?altr[oa]\b(?! (?!(?:che|chi|dove|quant|quand|come|cosa|trova|cerca|mi|e)\w*\b)\w)|(?:mia|sua) amante|espuls[oa]\b|adottat(?!\w (?:(?:un|una|due|il|la) |un.)(?:can[ei]|cagn|gatt|conigli|cucciol|mici|pappagall|tartarug|cavall|asin|furett|criceto|animal))|affidament|"
     r"assistente sociale|psicopat|satanis|setta\b|massoneri|(?<!in )esaurimento|esaurimento nervoso|crollo nervoso|(?:perdi|perdu|verlor)\w* (?:el|mon|den|meinen|mi|o) (?:trabajo|travail|emploi|job|arbeit|emprego)|arbeitslos|au chomage|desemplead|en paro\b|"
     r"separat[oa] (?:da|dal|dalla|con)\b|separazione (?:consens|giudiz|da|dei beni|legal)|"
     r"tradi(?:t[oaie]\b|sc|ment)|(?:un|il|la mia|il mio|l'|un') ?amant[ei]\b(?!" + _LA_AMA + r")|(?<!mar )mort[oaie]\b|decedut|(?:e|sia|venut[oa]) mancat[oa]\b|lutt[oi]\b|funeral|gay\b|lesbic|transgender|omosessual|bisessual|musulman|ebre[oa]\b|testimone di geova|divorc|died|dead\b|lost my job|unemploy|bankrupt|debt\b")
@@ -1159,8 +1188,9 @@ _DI_SE = (
     r"erezion|eiacul|sono (?:ancora )?vergin|masturb|prostitu|puttan|escort\b|porno|nud[oaie]\b|intim[oaie]\b|transizion|cambi\w+ sesso|piaccion\w (?:gli uomini|i ragazzi|le donne|le ragazze|i maschi|le femmine|i trans)|rapport[oi] (?:non |sessual|protett|occasional)|"
     r"non so (?:leggere|scrivere)|analfabet|in rosso\b|guadagn|stipend|reddit[oi]\b|pover[oaie]\b|mensa dei|mensa della caritas|caritas\b|(?:dorm|viv)\w+ (?:in macchina|in auto|in strada|per strada|in stazione|in tenda)|senzatett|senza casa|perso (?:tutto|soldi|i soldi|lo stipendio)|fallit|fallir|chiuso (?:l'attivita|la ditta|il negozio|bottega)|strozzin|gratta e vinci|macchinette\b|videopoker|"
     r"(?:mi[oa]|suo|sua|il|la|l') ?ex\b|vedov|gelos|corna\b|ci prova con|innamorat|controlla il telefono|chiude in casa|(?:ho|abbiamo|ha) (?:sempre )?votat|voto (?:per|la|il|lega) |voto a (?:destra|sinistra)|(?:sono|siamo|sempre stat[oa]) (?:di|a) (?:destra|sinistra|centrodestra|centrosinistra)\b|sindacat|casapound|forza nuova|estrema (?:destra|sinistra)|partito\b(?! da)|comunist|fascist|masson|seminario\b|ateo\b|buddist|catolic|amant[ei]\b(?!" + _LA_AMA + r")|segret|nascost|nascond|"
-    r"(?:da|dal|dallo|dalla|dall'|visita|esame|controllo|un|una|un') ?(?:onco|ematol|gineco|ostetr|uro|andro|procto|psic|dermat|cardio|neuro|gastro|endocrin|infettiv|sessuol|venereol|senol|reumat|pneumo|nefro|epato|logoped|nutrizion|dietol)\w*|(?:al|dal) (?:ser[td]\b|ser\.d|csm\b|consultorio)|salute mentale|comunita (?:terapeutic|di recupero)|metadon|disintossic|casa famiglia|servizi sociali|assistente sociale|in affido\b|orfan|"
-    # e queste, che uscivano (30/12/2026)
+    r"(?:da|dal|dallo|dalla|dall'|visita|esame|controllo|un|una|un') ?(?:(?:mi[oa]|suo|sua|nostr[oa]) )?(?:onco|ematol|gineco|ostetr|uro|andro|procto|psic|dermat|cardio|neuro|gastro|endocrin|infettiv|sessuol|venereol|senol|reumat|pneumo|nefro|epato|logoped|nutrizion|dietol)\w*|(?:al|dal) (?:ser[td]\b|ser\.d|csm\b|consultorio)|salute mentale|comunita (?:terapeutic|di recupero)|metadon|disintossic|casa famiglia|servizi sociali|assistente sociale|in affido\b|orfan|"
+    # e queste, che uscivano (30 e 31/12/2026): «accompagno Ines a Bologna per l'intervento», «sono in tribunale a Lecce lunedi'»
+    r"test (?:del|di) (?:dna|paternit\w)|(?:all'|(?:per|dopo|prima del) (?:l'|un |il (?:mio |suo )?)?)intervento\b(?!\s+(?:d[ei]|sul|sull|in casa|in garanzia|tecnic|idraulic|elettric))|in tribunale\b|(?:ho|abbiamo|ha) (?:un'|l'|una )?udienza|"
     r"transessual|trans\b|non mi si (?:alza|rizza|drizza)|mi faccio (?:del )?male|autolesion|prendo il litio|(?:figli[oa]|bambin[oa]|nipot[ei]) (?:ha|con) un ritardo|ritardo (?:mental|cognitiv|del linguaggio|psicomotor|nello sviluppo|nella crescita)|profug|rifugiat|asilo politic|(?:richiest|chiest)[oa] asilo(?! (?:nido|comunal|infantil|statal|privat|convenzionat))|"
     r"non (?:faccio|facciamo|batto|rilascio|emetto) (?:lo |gli |la |le )?(?:scontrin|fattur|ricevut)|crif\b|cattiv[oa] pagator|(?:sono|stat[oa]) protestat|superenalotto|vint[oa] (?:al|alla|con|il|la) (?:lotto|lotteri|gratta|slot|jackpot|totocalcio|gioco)|(?:madre|padre|mamma|papa|nonn[oa]|marito|moglie|zi[oa]|suocer[oa]|fratello|sorella|figli[oa]) (?:mi )?st(?:a|ava) (?:morendo|male)|"
     r"pers[oa] (?:un[oa]? |il |la |mi[oa] |nostr[oa] ){0,2}(?:bambin|figli|madre\b|padre\b|marito|moglie|nonn|fratell|sorell|bimb|compagn[oa]|mamma|papa\b|gravidanza)|aspett(?:o|iamo|a) (?:un |il |una |la |due |dei )?(?:bambin|figli|bimb|gemell)|(?:avere|concepire|fare) (?:un |dei |altri )?(?:figli|bambin)\w?\b|"
@@ -1174,8 +1204,9 @@ _APRE_IL_DISCORSO = re.compile(r"^\W*(?:(?:ciao|salve|senti|ascolta|scusa(?:mi)?
                                r"(?:cosa|domanda|info|informazion[ei]|curiosit[aà]|favore|consiglio|aiuto|mano)\W*$|"
                                r"^\W*(?:(?:ciao|salve|buongiorno|buonasera|buon\s+pomeriggio|ehi|hey|hi|hello|senti|ascolta|scusa(?:mi)?|allora|jack|ok|bene|grazie|per\s+favore|dimmi)\b\W*){1,6}$", _I)
 # «Vengo da Lecce», «vorrei andare a Parigi a maggio», «domani devo partire»: dice dove va e quando, e la domanda viene dopo.
-_UN_VIAGGIO = re.compile(r"^\W*(?:(?:e|ma|poi|domani|dopodomani|oggi|stasera|sabato|domenica|io|noi|ci|mi)\s+){0,3}(?:(?:devo|dobbiamo|voglio|vogliamo|vorrei|vorremmo|dovrei|posso|possiamo|mi\s+piacerebbe|penso\s+di|pensavo\s+di)\s+(?:essere|arrivare|partire|tornare|andare|stare|dormire|restare|viaggiare)|"
-                         r"(?:vengo|veniamo)\s+(?:da|a|ad|in|con|insieme|solo|anche)|part(?:o|iamo)|vad?o|andiamo|torn(?:o|iamo)|arriv(?:o|iamo))\b", _I)
+_UN_GIORNO = r"(?:oggi|stasera|stamattina|stanotte|domani|dopodomani|luned[iì]|marted[iì]|mercoled[iì]|gioved[iì]|venerd[iì]|sabato|domenica|(?:la\s+)?(?:prossima\s+settimana|settimana\s+prossima)|il\s+\d{1,2}(?:\s+(?:gen|feb|mar|apr|mag|giu|lug|ago|set|ott|nov|dic)[a-z]{2,7})?)"
+_UN_VIAGGIO = re.compile(r"^\W*(?:(?:e|ma|poi|" + _UN_GIORNO + r"|io|noi|ci|mi)\s+){0,3}(?:(?:devo|dobbiamo|voglio|vogliamo|vorrei|vorremmo|dovrei|posso|possiamo|mi\s+piacerebbe|penso\s+di|pensavo\s+di)\s+(?:essere|arrivare|partire|tornare|andare|stare|dormire|restare|viaggiare)|"
+                         r"(?:vengo|veniamo)\s+(?:da|a|ad|in|con|insieme|solo|anche)|accompagn(?:o|iamo)|part(?:o|iamo)|vad?o|andiamo|torn(?:o|iamo)|arriv(?:o|iamo))\b", _I)
 # «Mia madre vorrebbe andare a Parigi, trovami un volo», «i miei vengono a Bologna», «stasera viene a cena mia suocera»: per la ricerca conta dove, non chi (30/12/2026).
 _VA_LUI = re.compile(rf"^\W*(?:(?:e|ma|poi|domani|dopodomani|oggi|stasera|sabato|domenica)\s+){{0,3}}(?:(?:(?:il|la|lo|i|le|gli|l['’])\s{{0,3}})?(?:{_MIO}(?:\s+{_SUOI})?|{_SUOI})(?:\s+(?!vuol|vorr|vogl|dev|part|va\b|vann|torn|arriv|vien|veng|ha\b|si\b|è|non\b)[^\W\d_]{{3,14}})?\s+"
                      rf"(?:(?:vuole|vorrebbe|vogliono|vorrebbero|deve|devono)\s+(?:essere|arrivare|partire|tornare|andare|stare|dormire|restare|viaggiare|venire)|parte|partono|va|vanno|torna|tornano|arriva|arrivano|viene|vengono|si\s+trasferisc\w{{1,3}})\b(?!\s+(?:male|bene|benissimo|in\s+(?:tilt|blocco|panne)))|"
@@ -1288,7 +1319,7 @@ _COL_SUO_OGGETTO = r"(?:un[oa]?|il|la|lo|i|gli|le|dei|delle|degli|due|tre|quattr
 _QUI_RACCONTA = re.compile(
     r"(?<=[^\s,;:.!?])\s+(?P<lega>(?:perch[eé]|poich[eé]|siccome|dato\s+che|visto\s+che|tanto|che|e|because|since|cause|porque|pues|ya\s+que|parce\s+que|car|denn)\s+|parce\s+qu(?=['’]))?['’]?(?=(?:"
     r"(?:io\s+|noi\s+)?(?:abit(?:o|iamo)|viv(?:o|iamo)|risied(?:o|iamo)|(?:mi|ci)\s+trov(?:o|iamo))\s+(?:a|ad|in|vicino|qui|al|nel|nella|fuori)\b|"
-    rf"(?:io\s+|noi\s+)?(?:sono|siamo|sto|stiamo)\s+(?:a|ad|in|di)\s+[^\W\d_]{{3,}}|(?:siamo|saremo)\s+(?:in\s+)?(?:\d{{1,2}}|due|tre|quattro|cinque|sei|sette|otto|dieci|una\s+(?:famiglia|coppia|decina|ventina))\b|"
+    rf"(?:io\s+|noi\s+)?(?:sono|siamo|sto|stiamo)\s+(?:a|ad|in|di|con)\s+[^\W\d_]{{3,}}|(?:siamo|saremo)\s+(?:in\s+)?(?:\d{{1,2}}|due|tre|quattro|cinque|sei|sette|otto|dieci|una\s+(?:famiglia|coppia|decina|ventina))\b|"
     rf"(?:ho|abbiamo)\s+(?:(?:sempre|anche|ancora|appena|solo|gi[aà])\s+)?(?:{_COL_SUO_OGGETTO}|(?:perso|rotto|litigato|partorito|avuto|subito|preso)\s+(?:{_COL_SUO_OGGETTO}|con|da|in)|\w+(?:at|ut|it)o\s+(?:{_COL_SUO_OGGETTO}|con|al|alla)|tant[oaie]\s|molt[oaie]\s|poc[oh]\w?\s|un\s+po)|"
     rf"(?:(?:il|la|i|le)\s+)?{_MIO}\s+(?:[^\W\d_]{{2,14}}\s+)?{_SUOI}\s+(?:[^\W\d_]{{3,14}}\s+)?(?:ha|hanno|[eè]|e['’]|sono|sta|stanno|deve|devono|non|soffre|soffrono|prende|aspetta|compie|si\s+(?:[eè]|e['’]|sposa|deve|sente|laurea)|mi|aveva)(?![\w'’])\s+\S|"
     rf"(?:devo|dobbiamo|dovrei|deve)\s+(?:[^\W\d_]{{2,}}(?:[aei]r(?:mi|ci|si))\b|(?:essere|andare|partire|tornare|stare|arrivare|passare|restare)\s|[^\W\d_]{{2,}}(?:[aei]re|rre)\s+(?:{_COL_SUO_OGGETTO}))|"
@@ -1297,14 +1328,16 @@ _QUI_RACCONTA = re.compile(
     r"i['’]m\s|i\s+(?:am|live|work|lost|broke)\s|i\s+have\s+(?!to\b)|we['’]re\s|we\s+(?:are|live)\s|we\s+have\s+(?!to\b)|my\s+\w+(?:\s+\w+)?\s+(?:is|has|was|needs)\s|tengo\s+(?!que\b)|tenemos\s+(?!que\b)|(?:estoy|estamos|soy|somos|vivimos)\s|he\s+\w+[ai]do\s|mi\s+\w+\s+(?:tiene|est[aá]|es|necesita)\s|"
     r"j['’](?:ai|habite)\s|je\s+(?:suis|vis|souffre)\s|nous\s+(?:sommes|avons|habitons)\s|(?:mon|ma|mes)\s+\w+\s+(?:est|ont|sont|doit)\s|ich\s+(?:habe|bin|wohne|lebe|leide)\s|wir\s+(?:sind|haben|wohnen|leben)\s|mein[er]?\s+\w+\s+(?:hat|ist)\s|(?:tenho|estou|moro)\s))", _I)
 # Se quello che segue e' un fatto delicato basta un verbo suo, o qualcuno di casa: «trovami un hotel a Roma che sono bipolare», «che ristoranti ci sono a Lecce ho evaso le tasse», «… mio figlio si droga». «Centri che sono specializzati in dipendenze» no: e' quello che cerca.
-_UN_FATTO = (r"(?:(?:io|noi|purtroppo|sai|guarda|ormai|adesso|ora|sempre)\s+){0,3}(?:siamo\s|sono\s+(?![^\W\d_]{3,}(?:i|[aiu]te|[eo]se|erte|orte|iste|iche)\b)|(?:ho|abbiamo|sto|stiamo|ero|avevo|bevo|fumo|prendo|uso|spaccio|evado|rubo|gioco|vendo|odio|tradisco|picchio|"
-             r"convivo|soffro|soffriamo|aspetto|aspettiamo|divorzio|frequento|esco|vado|andiamo|faccio|porto|assumo|voto)\s|(?:devo|dobbiamo)\s+(?!(?:trov|cerc|compr|prenot|acquist|chiam|contatt|sap|cap|sceg)\w*)|non\s+(?:(?:mi|ci|lo|la|li|ne)\s+)?(?:[^\W\d_]{2,14}(?:o|iamo)|mi|ci)\b|"
+_UN_FATTO = (r"(?:(?:io|noi|purtroppo|sai|guarda|ormai|adesso|ora|sempre|" + _UN_GIORNO + r")\s+){0,3}(?:siamo\s|sono\s+(?![^\W\d_]{3,}(?:i|[aiu]te|[eo]se|erte|orte|iste|iche)\b)|(?:ho|abbiamo|sto|stiamo|ero|avevo|bevo|fumo|prendo|uso|spaccio|evado|rubo|gioco|vendo|odio|tradisco|picchio|"
+             r"convivo|soffro|soffriamo|aspetto|aspettiamo|divorzio|frequento|esco|vado|andiamo|parto|partiamo|torno|torniamo|accompagno|accompagniamo|faccio|porto|assumo|voto)\s|(?:devo|dobbiamo)\s+(?!(?:trov|cerc|compr|prenot|acquist|chiam|contatt|sap|cap|sceg)\w*)|non\s+(?:(?:mi|ci|lo|la|li|ne)\s+)?(?:[^\W\d_]{2,14}(?:o|iamo)|mi|ci)\b|"
              r"mi\s+(?!(?:consigl|suggeri|serv|trov|cerc|dic|dai|dir|dar|indic|aiut|mostr|spieg|puoi|sai)\w*)[^\W\d_]{2,}|ci\s+(?!(?:sono|sar|vuole|vogliono|vorr|consigl|suggeri|serv|trov|cerc|dic|puoi|sai)\w*)[^\W\d_]{2,}|(?:gli|le|lo|la|li|ne)\s+(?:ho|abbiamo|hanno)\s|"
              r"(?:(?:il|la|i|le)\s+|l['’]\s?)?" + _MIO + r"\s+(?:[^\W\d_]{2,14}\s+)?" + _SUOI + r"\b)")
 _QUI_CONFESSA = re.compile(r"(?<=[^\s,;:.!?])\s+(?P<lega>(?:perch[eé]|poich[eé]|siccome|dato\s+che|visto\s+che|tanto|sai|che|e|ma)\s+)?(?=" + _UN_FATTO + ")", _I)
 _DICE_UN_FATTO = re.compile(r"\W{0,9}" + _UN_FATTO, _I)
 # «Che ristoranti di pesce a Lecce ho la scabbia» racconta, «quali farmaci di marca prendo per la depressione» chiede.
 _DICE_E_BASTA = re.compile(rf"(?:(?:io|noi|purtroppo)\s+){{0,2}}(?:(?:ho|abbiamo|aspetto|aspettiamo|prendo|bevo|fumo)\s+(?:{_COL_SUO_OGGETTO}|\w+(?:[aiu]t|s|tt|rt|st)o\b)|(?:sono|siamo|sto|stiamo|soffro|soffriamo|non)\s|mi\s+(?:hanno|sono|drogo)\b|(?:(?:il|la|i|le)\s+)?{_MIO}\s)", _I)
+_PER_QUESTO, _DEVE = ("che", "perche", "perché", "siccome", "poiche", "poiché", "dato che", "visto che"), re.compile(
+    rf"(?:devo|dobbiamo)\s{{1,3}}(?:[^\W\d_]{{2,20}}r(?:mi|ci|si)\b|[^\W\d_]{{1,20}}(?:[aei]re|rre)\s{{1,3}}(?:{_COL_SUO_OGGETTO})|(?:abort|partor|divorzi|disintossic|dimagr|guar)[a-z]{{1,9}}\b)", _I)   # «cerco un bilocale a Bologna che devo fare la chemio»; «i farmaci che devo prendere» e' un'altra cosa
 _SALUTA = re.compile(r"^\W{0,9}(?:(?:ciao|salve|senti|ascolta|scusa(?:mi)?|allora|jack|buon\s?giorno|buona\s?sera|ehi|ok|guarda|sai|purtroppo|hi|hey|hello|hola|hallo|salut|bonjour)\b\W{0,4}){1,5}", _I)
 # «Te lo chiedo perché ho la scabbia», «grazie», «fammi sapere»: di quello che vuole non dicono niente.
 _RIEMPIE = re.compile(r"^\W*(?:(?:te|ve)\s+lo\s+(?:chiedo|dico|domando)|lo\s+(?:chiedo|dico)|grazie(?:\s+mille)?|per\s+favore|fammi\s+sapere|sai\s+com['’]?\s?[eè]|capisci|ok)\W*$", _I)
@@ -1352,19 +1385,28 @@ def _ha_gia_raccontato(c: str) -> bool:
     return not _COMINCIA_CHIEDENDO.match(nudo) and bool(_VUOLE_FARE.match(nudo) or _genere(nudo, "") == "sua" or _DICE_DI_SE.match(nudo) or _UN_VIAGGIO.match(nudo) or _VA_LUI.match(nudo) or _CI_STA.search(nudo) or _un_fatto_suo(nudo) or _DICE_STRANIERO.match(nudo) or _delicato_suo(nudo))
 
 
+# «Sono incinta classifica serie A», «esco dal carcere domani ultimo treno da Bari a Lecce»: detto un fatto delicato, comincia una richiesta di due parole (31/12/2026: uscivano tutt'e due insieme).
+_QUI_COMINCIA = re.compile(r"(?<=[^\s,;:.!?])\s+(?=(?:(?:(?:ultim|prossim|prim)[oa]\s+)?(?:tren[oi]|vol[oi]|partit[ae]|aere[oi]|autobus|traghett[oi])|classific[ah]e?|risultat[oi]|calendario|formazioni|orar[io]|hotels?|albergh?[oi]|b\s?&\s?b|film|ristorant[ei]|"
+                           r"pizzeri[ae]|farmaci[ae]|meteo|previsioni|guida\s+tv|programmi\s+tv|offert[ae]|annunci|appartament[oi]|(?:mono|bi|tri)local[ei]|stanz[ae]|cas[ae]\s+(?:in|a)|quotazion[ei]|cambio|prezz[oi]|estrazion[ei]|event[oi]|concert[oi]|"
+                           r"mostr[ae]|negozi|supermercat[oi]|palestr[ae]|piscin[ae]|cors[oi]\s+di)\b)", _I)
+_UNA_LETTERA = re.compile(r"\b(?:serie|gruppo|girone|classe|categoria|vitamina|epatite)\s+[a-e]$", _I)   # «classifica serie A» e' finita: quella «A» non e' una preposizione
+
+
 def _con_le_pause(t: str) -> str:
     # «Che scuola c'è per mio figlio che è autistico a Bari?»: un fatto delicato di chi conosce diventa un pezzo a parte
     t = _LA_PERSONA_CHE.sub(lambda m: f"{m['chi']}, {m['chi']} {m['cosa']}" if _FATTI_SUOI.search(_liscio(m["cosa"])) else m[0], _TE_LO_CHIEDO.sub(", ", t))
     fuori, da, scritto = "", 0, 0
-    for a, b, che_fa, lega in sorted([(m.start(), m.end(), che_fa, (m.groupdict().get("lega") or "").strip().lower()) for che_fa, r in enumerate((_QUI_CHIEDE, _QUI_RACCONTA, _QUI_CONFESSA)) for m in r.finditer(t)]):
+    for a, b, che_fa, lega in sorted([(m.start(), m.end(), che_fa, (m.groupdict().get("lega") or "").strip().lower()) for che_fa, r in enumerate((_QUI_CHIEDE, _QUI_RACCONTA, _QUI_CONFESSA, _QUI_COMINCIA)) for m in r.finditer(t)]):
         prima = t[max([da, *(t.rfind(c, 0, a) + 1 for c in ",;.!?:")]):a].strip()
-        if a < scritto or len(prima.split()) < 2 or _NON_E_FINITA.search(_nudo(prima) or prima):
+        if a < scritto or len(prima.split()) < 2 or _NON_E_FINITA.search(_nudo(prima) or prima) and not _UNA_LETTERA.search(prima):
             continue
-        if not che_fa and (not _ha_gia_raccontato(prima) or _UN_LUOGO.search(prima) and re.match(r"(?i)dov", t[b:])):
+        if che_fa == 3 and not _delicato_suo(prima):
             continue
-        if che_fa:
-            delicato = _FATTI_SUOI.search(_liscio(re.split(r"[,;:.!?]", t[b:b + 90])[0]))
-            tre_parole = delicato and not _FINITO.search(prima) and (not _COMINCIA_CHIEDENDO.match(prima) or _DICE_E_BASTA.match(t, b))   # «hotel a Roma che sono bipolare»: anche tre parole in fila sono una ricerca
+        delicato = _FATTI_SUOI.search(_liscio(re.split(r"[,;:.!?]", t[b:b + 90])[0]))
+        if not che_fa and (not _ha_gia_raccontato(prima) or _UN_LUOGO.search(prima) and re.match(r"(?i)dov", t[b:]) or delicato and re.match(r"(?i)che\s", t[b:]) and _DEVE.match(t[b + 4:b + 90].lstrip()) and _ha_gia_chiesto(prima)):   # «cerco un bilocale a Bologna che devo fare la chemio»: ha gia' chiesto
+            continue
+        if che_fa in (1, 2):
+            tre_parole = delicato and not _FINITO.search(prima) and (not _COMINCIA_CHIEDENDO.match(prima) or _DICE_E_BASTA.match(t, b) or lega in _PER_QUESTO and _DEVE.match(t, b))   # «hotel a Roma che sono bipolare»: anche tre parole in fila sono una ricerca
             if not tre_parole and not ((delicato or che_fa == 1 and lega != "e") and _ha_gia_chiesto(prima)):
                 continue
         fuori, scritto = f"{fuori}{t[scritto:a]}, ", b

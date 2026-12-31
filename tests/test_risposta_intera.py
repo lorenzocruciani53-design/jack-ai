@@ -3,6 +3,7 @@
 Dalle risposte dell'AI vera a 270 richieste nuove: la tabella dei telefoni persa perche' insieme l'AI si segnava una cosa, la cifra della TARI letta e poi buttata via, il ragionamento in inglese in cima,
 «Mario Rossi» al posto del nome, «per il 10 gennaio 2025», la riga «Tel.» rimasta vuota, un messaggio per prenotare senza dire in quale ristorante."""
 import datetime
+import json
 import sys
 
 sys.path[:0] = [".", ".."]
@@ -57,6 +58,43 @@ print("== nella lingua di chi chiede")
 for frase, lingua in (("busca un restaurante de tapas en Sevilla barato", "es"), ("busca un hotel barato en Bari", "es"), ("trouve un restaurant pas cher à Lyon", "fr"), ("suche ein günstiges Hotel in Rom", "de"), ("find a cheap hotel in Rome", "en"), ("procura um hotel barato em Bari", "pt"),
                       ("what time does the Colosseum close tomorrow?", "en"), ("i hotel a Roma in centro", ""), ("cerca un restaurant a Bari", ""), ("trovami un hotel a Bari", ""), ("metti the final countdown", "")):
     ver(V.lingua_della_domanda(frase) == lingua, f"«{frase}»: {lingua or 'italiano'}", V.lingua_della_domanda(frase))
+# cercano senza fare una domanda, e cominciano con la cosa che cercano (31/12/2026, con un'AI vera: rispondeva in italiano)
+CORTE = {"en": "trains from Lecce to Bari on January 2nd|cheap hotel in Rome the day after tomorrow|hotel in Rome tomorrow|weather in Milan tomorrow|cheap hotels in Rome|flat to rent in Bologna|best pizza in Naples|pharmacy open now in Bari|train Lecce Bari tomorrow|bus from Rome to Naples tonight|"
+               "restaurants near the Colosseum|plumber in Lecce open now|cheapest flights Rome London January|movies tonight in Lecce|things to do in Rome this weekend|rooms for rent in Bologna|taxi from Fiumicino to Rome price|Verdolini museum opening hours",
+         "es": "hoteles baratos en Roma|trenes de Lecce a Bari mañana|restaurantes en Roma cerca del Coliseo|vuelos de Roma a Madrid|mejores restaurantes de Roma|farmacia de guardia en Roma hoy", "fr": "hôtel pas cher à Rome demain|trains de Lecce à Bari demain|le temps à Rome demain|que faire à Rome ce week-end",
+         "de": "billiges Hotel in Rom morgen|günstige Hotels in Rom|Wetter in Rom morgen|Züge von Lecce nach Bari", "pt": "hotéis baratos em Roma|comboios de Lecce para Bari amanhã|tempo em Roma amanhã|quartos para alugar em Milão",
+         # parole straniere che usiamo anche noi, titoli, marche
+         "": "smart tv 55 offerte|low cost Bari Londra|Black Friday 2026|pet friendly hotel Rimini|last minute Sardegna|bed and breakfast a Lecce|best seller 2026|the voice of italy 2026 finale|House of the Dragon stagione 3|sushi all you can eat a Bari stasera|hotel Paris Disneyland offerte|flights bari londra ryanair|train to Busan streaming ita|"
+             "hotel The Westin Excelsior Roma|restaurant week Milano 2027|flat tax 2027 partite iva|best western hotel Lecce|bus Flixbus Lecce Roma domani|zimmer frei Rimini hotel|farmacia de Pace Lecce|weather report heavy weather|cheap monday jeans Lecce|Room in Rome film|volo Bari Paris domani|one day in rome tour prezzo"}
+for lingua, frasi in CORTE.items():
+    storte = [(f, V.lingua_della_domanda(f)) for f in frasi.split("|") if V.lingua_della_domanda(f) != lingua]
+    ver(not storte, f"{len(frasi.split('|'))} richieste corte: {lingua or 'italiano'}", storte)
+# tre parole sole, quando la lingua la dicono due volte
+for lingua, frasi in {"de": "Wetter in Rom", "es": "hoteles en Roma|restaurantes en Roma", "fr": "restaurants à Rome|hôtel à Rome", "pt": "restaurantes em Roma", "en": "plumber in Rome", "": "hotel in Roma|restaurant week Milano|train to Busan|museums card Torino|bus Lecce Bari|flights bari london|Milan in Champions"}.items():
+    storte = [(f, V.lingua_della_domanda(f)) for f in frasi.split("|") if V.lingua_della_domanda(f) != lingua]
+    ver(not storte, f"in tre parole: {lingua or 'italiano'}", storte)
+
+# i film: «scary movies tonight in Rome» restava senza lingua, e la risposta usciva in italiano
+for lingua, frasi in {"en": "scary movies tonight in Rome|vegan restaurants in Bologna|family hotels near Rimini|horror films in Rome today", "fr": "films d'horreur ce soir à Rome|films pour enfants à Milan|cinémas à Rome", "de": "Kinderfilme heute in Rom|Filme heute Abend in Mailand|Kinos in Rom|Kinoprogramm Rom heute",
+                      "pt": "filmes de terror hoje em Roma|filmes para crianças em Milão", "es": "cines en Roma hoy|cartelera de cine en Roma", "": "film horror stasera a Roma|cinema Roma|film in lingua originale a Roma|film per bambini a Lecce|horror a Lecce stasera"}.items():
+    storte = [(f, V.lingua_della_domanda(f)) for f in frasi.split("|") if V.lingua_della_domanda(f) != lingua]
+    ver(not storte, f"i film al cinema, {len(frasi.split('|'))} richieste: {lingua or 'italiano'}", storte)
+
+print("== la lingua ricordata in fondo all'ultima cosa che l'AI legge (un'AI vera, dopo i risultati in italiano, tornava all'italiano quattro volte su nove, 31/12/2026)")
+from app import ai_router, voce_veloce as VV  # noqa: E402
+for frase, storia, dice in (("hoteles baratos en Roma", (), "responde en español"), ("hôtel pas cher à Rome demain", (), "réponds en français"), ("Wetter in Rom morgen", (), "Antworte auf Deutsch"), ("restaurantes em Roma", (), "responda em português"), ("weather in Rome tomorrow", (), "reply in English"),
+                            ("and in Milan?", ("weather in Rome tomorrow", "Tomorrow in Rome it will be sunny, with a high of 14 degrees."), "reply in English"), ("alberghi economici a Roma", (), ""), ("e domani?", ("che tempo fa oggi a Roma?", "Oggi a Roma c'è il sole, 14 gradi."), ""), ("hotel Rimini 2 gennaio", (), "")):
+    visto = []
+    storia = [{"role": chi, "content": c} for chi, c in zip(("user", "assistant"), storia)]
+    in_chat(storia, frase, *[lambda _m, _t: (visto.append(ai_router._IN_CHE_LINGUA.get()), "Ok.")[1]] * 4, trovato="- Roma, domani: sole, massima 14 gradi (https://meteo.test/roma)")
+    ver(visto and all((dice in (x or "")) if dice else not x for x in visto), f"«{frase}»: {dice or 'niente nota'}", visto[:2])
+LETTI = [{"role": "system", "content": "Sei Jack."}, {"role": "user", "content": "hoteles baratos en Roma"}, {"role": "assistant", "content": "", "tool_calls": []}, {"role": "tool", "content": "- Hotel Verdolini, 48 euro"}]
+ai_router._IN_CHE_LINGUA.set(VV._RISPONDI["es"])
+dopo = ai_router._con_la_sua_lingua(LETTI, "un-modello")
+ver(dopo[-1]["content"].startswith("- Hotel Verdolini, 48 euro") and dopo[-1]["content"].endswith(VV._RISPONDI["es"]) and LETTI[-1]["content"] == "- Hotel Verdolini, 48 euro" and dopo[:-1] == LETTI[:-1], "sta in fondo all'ultimo risultato, e quello che si tiene non cambia", dopo[-1])
+ver(ai_router._con_la_sua_lingua(LETTI, ai_router.MODELLO_CLAUDE) == LETTI, "al modello a pagamento no: la sua memoria si paga")
+ai_router._IN_CHE_LINGUA.set("")
+ver(ai_router._con_la_sua_lingua(LETTI, "un-modello") == LETTI, "in italiano non si aggiunge niente")
 
 print("== trova e scrivi: due cose, tutte e due")
 D1 = "trova un ristorante di pesce a Monopoli e scrivi un messaggio per prenotare un tavolo per 4 sabato sera alle 21"
@@ -147,6 +185,36 @@ ver(not A.solo_categorie("che differenza c'è tra osterie e ristoranti a Lecce",
 m = A.che_cosa(stato("mi serve un idraulico a Lecce", "Verdolini impianti, via Porto 12 Lecce"), "Ti consiglio **Verdolini impianti**, in via Porto 12: per il telefono guarda sul suo sito.")
 ver(m and "telefono" in m.perche, "un idraulico senza il telefono non serve", m)
 ver(not A._inventati(stato("mi sento solo, con chi posso parlare?"), "Chiama il Telefono Amico, 02 2327 2327."), "il Telefono Amico non è un numero inventato")
+
+print("== la risposta scritta insieme a un disegno non si perde (31/12/2026)")
+RISTORANTI = "Ecco dove mangiare pesce a Lecce:\n" + "\n".join(f"- **Osteria Verdolini {n}**, via del Porto {n}, 0832 0000{n}: pesce del giorno." for n in range(10, 18))
+def col_disegno(testo, dopo, nome="genera_immagine"):
+    s = stato("ristoranti pesce Lecce", "- Osteria Verdolini 10, via del Porto 10")
+    G.tieni(s, {"role": "assistant", "content": testo, "tool_calls": [{"id": "1", "type": "function", "function": {"name": nome, "arguments": "{}"}}]})
+    return G.ridai(s, dopo)
+for dopo in ("Ho elencato una ventina di ristoranti con indirizzo e telefono.", "Ecco, ti ho riportato i ristoranti di pesce di Lecce.", "I've listed the restaurants above."):
+    ver("Osteria Verdolini 17" in str(col_disegno(RISTORANTI, dopo)), f"«{dopo[:45]}» non e' l'elenco", str(col_disegno(RISTORANTI, dopo))[:200])
+NUOVA = "Ho elencato i ristoranti:\n- Osteria del Faro, via Riva 7\n- Trattoria Aurora, via Mare 3"
+ver("Faro" in str(col_disegno(RISTORANTI, NUOVA)) and "Verdolini 17" not in str(col_disegno(RISTORANTI, NUOVA)), "se l'elenco lo riscrive vale quello nuovo", str(col_disegno(RISTORANTI, NUOVA))[:200])
+ver(str(col_disegno("Ti preparo un'immagine con un drago che vola sopra Roma al tramonto.", "Ecco il drago sopra Roma.")) == "Ecco il drago sopra Roma.", "«ti preparo un'immagine» non e' una risposta da tenere")
+
+print("== i suggerimenti «chiamati» come uno strumento, insieme alla risposta (31/12/2026)")
+ALBERGHI = "Ecco le opzioni che ho trovato per Napoli:\n\n| Albergo | Voto | Da |\n|---|---|---|\n" + "\n".join(f"| Albergo Verdolini {n} | 8,{n - 10} | {n * 4} € |" for n in range(10, 18))
+PROPOSTE = {"query": "- Filtra per zona (centro, Vomero)\n- Cerca anche B&B con cucina"}
+for quando, mosse in (("al primo colpo", ()), ("dopo una ricerca sua", ([("ricerca_web", {"query": "alberghi Napoli sotto 100 euro"})],))):
+    r, volte = in_chat([], "mi trovi un hotel a Napoli per due notti il 16 gennaio sotto i 100 euro", *mosse, (ALBERGHI, [("suggerimenti", PROPOSTE)]), "Nessun problema: i suggerimenti li scrivo direttamente qui.", trovato="- " + ", ".join(f"Albergo Verdolini {n} voto 8,{n - 10} da {n * 4} €" for n in range(10, 18)) + " (https://alberghi.test/)")
+    ver("Albergo Verdolini 17" in r["reply"] and "Nessun problema" not in r["reply"], f"l'elenco arriva, scritto {quando}", r["reply"][:300])
+    ver(r["reply"].count("```suggerimenti") == 1 and "- Cerca anche B&B con cucina" in r["reply"].partition("```suggerimenti")[2], "e le proposte stanno nel loro riquadro, in fondo", r["reply"][-260:])
+def riquadro(testo, nome="suggerimenti", dati=PROPOSTE, **altro):
+    m = {"role": "assistant", "content": testo, "tool_calls": [{"id": "1", "type": "function", "function": {"name": nome, "arguments": json.dumps(dati) if isinstance(dati, dict) else dati}}]}
+    return G.solo_il_riquadro({**stato("x"), **altro}, m), m["content"]
+ver(riquadro("Cerco subito.") == (False, "Cerco subito."), "«Cerco subito.» non e' una risposta")
+ver(riquadro(ALBERGHI, "ricerca_web", {"query": "- a"})[0] is False, "una ricerca vera resta una ricerca")
+ver(riquadro(ALBERGHI, dati="{rotto") == (True, ALBERGHI) == riquadro(ALBERGHI, dati={"query": "zona"}) == riquadro(ALBERGHI, vocale=True), "senza proposte da leggere, o a voce, resta la risposta com'e'")
+ver(riquadro(ALBERGHI + "\n```suggerimenti\n- Una\n- Due\n```")[1].count("```suggerimenti") == 1, "se il riquadro c'era gia' non se ne aggiunge un altro")
+ver(riquadro(ALBERGHI, "scelta", {"testo": "Quale ti apro?\n- Il primo\n- Un altro"})[1].endswith("```scelta\nQuale ti apro?\n- Il primo\n- Un altro\n```"), "lo stesso con la domanda a pulsanti")
+from app import ai_router as R  # noqa: E402
+ver("intera" in R._strumento_mancante("suggerimenti", {}) and "non puoi farlo" not in R._strumento_mancante("suggerimenti", {}), "e se la risposta non c'era ancora, all'AI si dice di scriverla", R._strumento_mancante("suggerimenti", {}))
 
 print("== le parole per il negozio e per l'AI")
 for frase, cosa in (("mi consigli un telefono sotto i 200 euro con una buona batteria", "telefono"), ("lavastoviglie da incasso con una buona classe energetica sotto i 500 euro", "lavastoviglie da incasso"), ("zaino con tante tasche", "zaino con tante tasche")):

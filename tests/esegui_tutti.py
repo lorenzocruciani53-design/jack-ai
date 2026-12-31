@@ -1,6 +1,7 @@
 """Esegue tutti i test Python di Jack (tests/test_*.py), quattro alla volta, con le chiavi dei servizi veri vuote:
 nessuna prova consuma le quote gratuite del Jack vero o scrive nei suoi dati. Lo usa anche la GitHub Action
 (.github/workflows/test.yml). Uso: python tests/esegui_tutti.py [nomi...]   (senza nomi: tutti)
+--pezzo 2/4: la seconda di quattro macchine. Su una sola, dal 30/12/2026, non finivano nei 40 minuti che da' GitHub.
 
 Restano fuori i test che hanno bisogno di un server finto acceso a parte (vedi tests/LEGGIMI.md) e, su Linux,
 quelli dell'app per PC.
@@ -40,7 +41,7 @@ def _uno(nome: str) -> tuple[str, bool, float, str]:
     # vera di questo PC, dove gira Jack in sottofondo (una prova lo chiudeva: il PC si scollegava a ogni giro).
     pc_finto = tempfile.mkdtemp(prefix=f"jack_{nome}_pc_")
     ambiente = {**os.environ, **{k: "" for k in CHIAVI_VUOTE}, "PYTHONIOENCODING": "utf-8", "DATI_LOCALI": "",
-                "JACK_PC_DATI": pc_finto}
+                "JACK_PC_DATI": pc_finto, "JACK_PAGINE_DIRETTE": "0"}   # i film, i treni e gli alberghi veri cambiano ogni giorno: chi li prova mette le sue pagine
     inizio = time.monotonic()
     try:
         r = subprocess.run([sys.executable, str(CARTELLA / f"{nome}.py")], cwd=CARTELLA.parent, env=ambiente,
@@ -58,10 +59,22 @@ def _caduti(uscita: str) -> list[str]:
     return list(dict.fromkeys(m[0][:200] for m in re.finditer(r"\[strumenti\] \S+ e' caduto: (?:Attribute|Name|UnboundLocal|Type|Key|Index|Import)Error[^\n]*", uscita)))[:4]
 
 
+def il_pezzo(nomi: list[str], quale: str) -> list[str]:
+    """«2/4»: le prove della seconda macchina di quattro. Una ogni quattro, in ordine: quelle lente, che si somigliano nel nome, non finiscono tutte insieme."""
+    n, quanti = map(int, quale.split("/"))
+    if not 1 <= n <= quanti:
+        raise SystemExit(f"--pezzo {quale}: la macchina va da 1 a {quanti}")
+    return nomi[n - 1::quanti]
+
+
 def main(nomi: list[str]) -> int:
+    pezzo = ""
+    if nomi and nomi[0] == "--pezzo":
+        pezzo, nomi = nomi[1], nomi[2:]
     if not nomi:
         fuori = A_PARTE | (SOLO_PC if sys.platform.startswith("linux") else set())
         nomi = sorted(p.stem for p in CARTELLA.glob("test_*.py") if p.stem not in fuori)
+    nomi = il_pezzo(nomi, pezzo) if pezzo else nomi
     falliti = []
     with ThreadPoolExecutor(max_workers=4) as gruppo:
         for nome, andato, secondi, uscita in chain(gruppo.map(_uno, [n for n in nomi if n not in DA_SOLE]), map(_uno, [n for n in nomi if n in DA_SOLE])):

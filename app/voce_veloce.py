@@ -91,6 +91,41 @@ def nota_lingua(messaggio: str, scelta: str = "", storia: list[dict] = (), scrit
     return f"\n\n{_PARLA[lingua]} Words they ask you to translate or quote stay in the language they ask for.]"
 
 
+# Strumenti, pagine e appunti dell'app sono in italiano, e un'AI piccola risponde nella lingua dell'ultima cosa che ha letto: «Wetter in Rom morgen» aveva la nota accanto, e dopo le
+# previsioni la risposta era in italiano; «hôtel pas cher à Rome demain» lo diventava dopo un controllo (31/12/2026, con un'AI vera). Sta in fondo all'ultimo messaggio, a ogni passo.
+_RISPONDI = {"en": "[App note: reply in English, even if the results and notes above are in Italian. A translation, or a text wanted in another language, stays in that language.]",
+             "es": "[Nota de la app: responde en español, aunque los resultados y las notas de arriba estén en italiano. Una traducción, o un texto pedido en otro idioma, se queda en ese idioma.]",
+             "fr": "[Note de l'app : réponds en français, même si les résultats et les notes ci-dessus sont en italien. Une traduction, ou un texte demandé dans une autre langue, reste dans cette langue.]",
+             "de": "[Hinweis der App: Antworte auf Deutsch, auch wenn die Ergebnisse und Notizen oben auf Italienisch sind. Eine Übersetzung oder ein in einer anderen Sprache gewünschter Text bleibt in dieser Sprache.]",
+             "pt": "[Nota da app: responda em português, mesmo que os resultados e as notas acima estejam em italiano. Uma tradução, ou um texto pedido noutra língua, fica nessa língua.]",
+             "altra": "[App note: reply in the language of the user's last sentence, even if the results and notes above are in Italian.]"}
+
+
+def _che_lingua_vuole(chiesto: str, prefs: dict, storia: list[dict]) -> str:
+    """La lingua della risposta quando non e' l'italiano, "" se e' l'italiano o non si sa. Vince quella delle impostazioni, poi quella in cui ha appena scritto; «and tomorrow?», o un messaggio che non dice niente, resta nella lingua della chat o dell'app."""
+    from . import fatto_lingue, note_tradotte, preferenze   # qui: si appoggiano a mezzo programma
+    if (scelta := prefs.get("lingua") or "") in preferenze.LINGUE:
+        return "" if scelta == "it" else scelta
+    if scritta := voce.lingua_della_domanda(chiesto):
+        return scritta
+    if nota_lingua(chiesto, "", storia, scritta=True):
+        return voce.lingua_certa(chiesto)
+    if fatto_lingue.lingua(chiesto) == "it" or set(re.findall(r"[a-zà-öø-ÿ]+", chiesto.lower())) & (voce._SOLO_ITALIANE | voce._CERCA_ITALIANO):
+        return ""
+    if len(chiesto.split()) <= 6:
+        prima = {chi: next((m["content"] for m in reversed(storia) if m.get("role") == chi and isinstance(m.get("content"), str)), "") for chi in ("user", "assistant")}
+        if (sua := voce.lingua_della_domanda(prima["user"])) and note_tradotte._che_lingua(prima["assistant"]) == sua:
+            return sua
+    return app if (app := prefs.get("lingua_app") or "") in preferenze.LINGUE and app != "it" else ""
+
+
+def in_fondo(chiesto, prefs: dict, storia: list[dict] = ()) -> str:
+    """Il promemoria da mettere in fondo all'ultimo messaggio a ogni passo. "" = si risponde in italiano, o non si sa in che lingua."""
+    from . import preferenze
+    lingua = _che_lingua_vuole(chiesto, prefs, storia) if isinstance(chiesto, str) and chiesto.strip() else ""
+    return lingua and (_RISPONDI.get(lingua) or f"[Nota dell'app: rispondi in {preferenze.LINGUE[lingua]}, anche se i risultati e le note qui sopra sono in italiano. Una traduzione, o un testo che vuole in un'altra lingua, resta in quella lingua.]")
+
+
 # Quando l'app ha gia' cercato sul web (ai_router, da_cercare): i risultati bastano quasi sempre, e qui l'italiano e' migliore e la
 # risposta immediata. Se non bastano il modello lo segnala, e si passa alla strada con gli strumenti.
 _DAL_WEB = (f"\n\n[Nota dell'app: la ricerca sul web per questa domanda e' gia' fatta, i risultati sono qui sotto. Rispondi con quelli, in 1-3 "

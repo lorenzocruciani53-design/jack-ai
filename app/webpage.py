@@ -245,6 +245,9 @@ def _posta_in_chiaro(html: str) -> str:
     return _POSTA_NASCOSTA.sub(leggi, html) if "data-cfemail" in html else html
 
 
+_UN_TELEFONO = re.compile(r"""\bhref\s?=\s?["']?tel:(\+?[\d\s./()-]{6,24})(?=["'\s>])""", re.I)   # «Chiama», «Telefono»: il numero sta solo nel link, e a chi lo chiedeva non arrivava (31/12/2026)
+
+
 def _leggi(html: str, massimo: int, tabelle: bool = False) -> tuple[str | None, str, bool]:
     """(endpoint oEmbed, testo, ha degli script): un pezzo di testo per ogni tratto fra un tag e l'altro, finche' bastano.
     L'endpoint oEmbed molte piattaforme (non solo quelle note qui sopra) lo dichiarano da sole nell'intestazione, con
@@ -253,13 +256,14 @@ def _leggi(html: str, massimo: int, tabelle: bool = False) -> tuple[str | None, 
     testi, scritti, saltati, oembed, con_script = [], 0, [], None, False
     inizio = i = 0  # da dove comincia il testo ancora da prendere, e fin dove si e' guardato
     celle: list[int] | None = None   # dove comincia ogni cella della riga di tabella aperta adesso
+    chiama: tuple[str, int] | None = None   # il numero del link aperto adesso, e dove comincia la sua scritta
     while inizio < len(html) and scritti <= massimo and time.monotonic() < scadenza:
         i = html.find("<", i)
         segno = _SEGNO.match(html, i) if i >= 0 else None
         if i >= 0 and not segno:  # un «<» qualsiasi: e' testo
             i += 1
             continue
-        fine, tag = i if i >= 0 else len(html), ""
+        fine, tag, chiuso = i if i >= 0 else len(html), "", False
         pezzi = [] if saltati or fine == inizio else [_chiaro(html[inizio:fine])]
         if not segno:
             inizio = fine
@@ -277,6 +281,10 @@ def _leggi(html: str, massimo: int, tabelle: bool = False) -> tuple[str | None, 
             tag = segno[1] + nome if tabelle and nome in ("tr", "td", "th", "table") else ""
             if nome in ("rt", "rp", "ruby"):  # la loro chiusura spesso manca
                 saltati = [s for s in saltati if s not in ("rt", "rp")]
+            if tabelle and nome == "a":
+                chiuso = bool(segno[1])
+                if not chiuso and not saltati:
+                    chiama = (" ".join(m[1].split()), len(testi) + bool(pezzi and pezzi[0])) if (m := _UN_TELEFONO.search(html, i, min(inizio, i + 2000))) else None
             if segno[1]:
                 if nome in saltati:
                     del saltati[len(saltati) - 1 - saltati[::-1].index(nome):]
@@ -295,6 +303,11 @@ def _leggi(html: str, massimo: int, tabelle: bool = False) -> tuple[str | None, 
             if pezzo:
                 testi.append(pezzo)
                 scritti += len(pezzo) + 1
+        if chiuso and chiama:
+            if len(re.findall(r"\d", " ".join(testi[chiama[1]:]))) < 6 and re.sub(r"\D", "", chiama[0])[-8:] not in re.sub(r"\D", "", " ".join(testi[-6:])):
+                testi.append(chiama[0])
+                scritti += len(chiama[0]) + 1
+            chiama = None
         if tag in ("tr", "/tr", "table", "/table"):   # la fine della riga spesso non e' scritta; una tabella dentro una cella: quella di fuori non e' una riga di dati
             if celle and tag != "table":
                 _riga_intera(testi, celle)

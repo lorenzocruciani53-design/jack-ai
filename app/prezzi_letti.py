@@ -452,6 +452,43 @@ def _quelli_letti(stato: dict) -> str:
     return "; ".join(f"«{re.sub(r'[«»]', '', r)}»" for r in list(dict.fromkeys(righe))[:5])
 
 
+# Chi le dice i prezzi li vuole, o cerca una cosa che si paga: allora servono quelli veri. «Ristoranti di pesce a Lecce, sono con la mia ragazza» no.
+_LI_CHIEDE = re.compile(r"\b(?:quant[oi]|prezz\w{1,3}|cost[aoi]\w{0,3}|spend\w{1,4}|spes[ae]|economic\w{1,2}|convenient\w|budget|euro|sotto (?:i|gli)|massimo|tariff\w{1,2}|cheap\w{0,3}|price[sd]?|how much|offert[ae]|scont\w{1,2}|compr\w{1,4}|acquist\w{1,4}|regal\w{1,3}|usat[oaie]|affitt\w{1,3}|"
+                        r"hotels?|albergh?[oi]|b ?& ?b|bigliett[oi]|vol[oi]|tren[oi]|traghett[oi]|aere[io]|noleggi\w{0,3}|vacanz[ae]|preventiv[oi]|abbonament[oi]|cors[oi]|paga\w{0,4}|vale|valgono|tass[ae]|iva|poco|caro|cari|soldi|gratis)\b|[€$]", _I)
+_FRA_PARENTESI = re.compile(r"\s?\((?:€{1,4}\s?[,–-]?\s?)?(?:circa |da |a partire da |in media |sui |sugli |intorno ai )?(?:€\s?)?\d[\d.,\s€–-]*(?:€|euro)?(?:,?\s?(?:a testa|a persona|a coppia|bevande escluse|vino escluso))*\)", _I)
+_IN_CODA = re.compile(r"(?:\s[–—-]|,|:)\s(?:prezzo |costo |spesa |fascia )?(?:circa |da |sui |sugli |in media )?(?:€\s?)?\d[\d.,\s€–-]*(?:€|euro)?(?:\s(?:a testa|a persona|a coppia))?(?=[.\s]*$)", _I | re.M)
+_TESTATA = re.compile(r"\b(?:prezz|cost|fascia|spesa|budget|price|tariff)|€", _I)
+
+
+def _senza(testo: str, fuori: list[str]) -> str:
+    """La risposta senza quei prezzi: la colonna della tabella, quelli fra parentesi, quelli in fondo alla riga. Dove stanno dentro a una frase restano."""
+    dentro = lambda t: any(x in " ".join(t.split()) for x in fuori)  # noqa: E731
+    righe, nuove, i = testo.split("\n"), [], 0
+    while i < len(righe):
+        j = i
+        while j < len(righe) and righe[j].strip().startswith("|") and righe[j].strip().endswith("|"):
+            j += 1
+        if j - i > 2:
+            celle = [[c.strip() for c in r.strip()[1:-1].split("|")] for r in righe[i:j]]
+            quante = len(celle[0])
+            via = {c for c in range(1, quante) if _TESTATA.search(celle[0][c]) and any(len(r) == quante and dentro(r[c]) for r in celle[2:])}
+            nuove += [f"| {' | '.join(c for n, c in enumerate(r) if n not in via)} |" if len(r) == quante else righe[i + k] for k, r in enumerate(celle)] if via and quante - len(via) > 1 else righe[i:j]
+            i = j
+            continue
+        nuove.append(_IN_CODA.sub(lambda m: "" if dentro(m[0]) else m[0], _FRA_PARENTESI.sub(lambda m: "" if dentro(m[0]) else m[0], righe[i])) if dentro(righe[i]) else righe[i])
+        i += 1
+    return "\n".join(nuove)
+
+
+def non_chiesti(stato: dict, risposta):
+    """«Ristoranti di pesce a Lecce»: i nomi erano giusti, e i prezzi li aveva messi a memoria, e nessuno li aveva chiesti. Rimandata indietro, la risposta tornava dopo altre sette ricerche con scritto «prezzo non trovato» in ogni riga
+    (31/12/2026, con un'AI vera, 51 secondi). Si tolgono, e il resto e' quello. Se non vengono via tutti, decide il controllo di sotto."""
+    if not isinstance(risposta, str) or "€" not in risposta and "euro" not in risposta or not (fuori := inventati(stato, risposta)) or _LI_CHIEDE.search(_liscio("\n".join(mai_cercato._richieste(stato)))):
+        return risposta
+    nuova = _senza(risposta, fuori)
+    return nuova if nuova != risposta and not inventati(stato, nuova) else risposta
+
+
 def manca(stato: dict, risposta) -> str:
     """Prima che la risposta arrivi all'utente: la nota per rifarla coi prezzi veri, "" se va bene cosi'."""
     if stato.get("prezzi_rimandati", 0) >= VOLTE or stato.get("schermo_fermato") or not (fuori := inventati(stato, risposta)):

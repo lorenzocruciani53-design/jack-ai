@@ -26,6 +26,12 @@ for scritto, attesa in (
         ("film stasera Lecce", "che film danno a Lecce 31 dicembre 2026"), ("dentista Lecce aperto sabato", "dentista a Lecce aperto sabato"), ("farmacia di turno Lecce", "farmacia di turno Lecce")):
     ver(cercato(scritto) == attesa, f"«{scritto}»: cerca subito", cercato(scritto))
 
+for scritto, ci in (("mostra Caravaggio Palazzo Barberini biglietto prezzo", "caravaggio"), ("quotazione oro", "oro"), ("giornata 18 serie a", "serie a"), ("traffico A14", "a14")):
+    ver(ci in cercato(scritto).lower(), f"«{scritto}»: cerca subito", cercato(scritto))
+# due parole che hanno anche un altro senso, e un fatto suo accanto (31/12/2026)
+for scritto in ("mostra le foto di Lecce", "giornata mondiale della terra", "cambio residenza 16 euro", "cambio gomme invernali 40 euro", "traffico a 5 giga", "traffico a 10 euro", "classifica serie a per mio figlio in carcere"):
+    ver(not (x := cercato(scritto)) or not any(p in x for p in ("che mostre", "che partite", "quanto vale", "Ines", "carcere", "traffico in tempo")), f"non e' quello: «{scritto}»", x)
+
 # ---- 2. non si capisce, o e' una cosa sua: decide l'AI, come prima
 for scritto in ("riunione Lecce", "fattura Lecce", "compleanno Lecce sabato", "Fulvio Lecce", "Como Lecce", "Lecce Juventus", "costo lavoro", "costi fissi", "prezzo listino clienti", "prezzo corretto", "lavoro Lecce", "lavoro consegnato Lecce", "Lecce", "Lecce calcio",
                 "contratto affitto Lecce", "lettera comune Lecce", "mail comune Lecce", "foto Lecce", "appuntamento dentista Lecce", "visita dentista Lecce martedì", "volantino pizzeria Lecce", "logo ristorante Lecce", "curriculum cameriere Lecce", "slogan pizzeria Lecce",
@@ -81,4 +87,17 @@ ELENCO = "**Hotel a Rimini, 2 gennaio**\n- Hotel Aurora: 72 € a notte, colazio
 SCUSE = "Ho messo un range per i 4 stelle che non c'era nei risultati. Ecco la risposta corretta solo con i prezzi che leggo davvero nelle fonti.\n\n"
 ver(testo_interno.da_mostrare([{"role": "user", "content": "hotel Rimini 2 gennaio"}, *passi], SCUSE + ELENCO) == ELENCO, "via le scuse, resta l'elenco", testo_interno.da_mostrare([{"role": "user", "content": "hotel Rimini 2 gennaio"}, *passi], SCUSE + ELENCO)[:90])
 ver(testo_interno.da_mostrare([{"role": "user", "content": "quel prezzo è sbagliato"}, *passi], SCUSE + ELENCO).startswith("Ho messo"), "se si era lamentato lui restano")
+ALTRE = "Ho inserito fasce e cifre che non vengono dalle fonti lette. "
+ver("Ho inserito" not in testo_interno.da_mostrare([{"role": "user", "content": "hotel Rimini 2 gennaio"}, *passi], ALTRE + ELENCO), "anche dette senza articolo", testo_interno.da_mostrare([{"role": "user", "content": "hotel Rimini 2 gennaio"}, *passi], ALTRE + ELENCO)[:200])
+# ---- 3. le vecchie chat: per una risposta presa dal web servono due parole in comune, per tutte le altre domande ne basta una come prima (31/12/2026)
+from app import ai_router  # noqa: E402
+
+chieste, vera = {}, ai_router._ricerca_automatica_passato
+ai_router._ricerca_automatica_passato = lambda utente, testo, chat="", protetta=False, simili=None, progetto="", stretta=False: chieste.update({testo: stretta}) or ""
+for testo, web in (("ristoranti pesce Lecce", True), ("che film danno stasera a Lecce?", True), ("che film danno stasera al cinema?", True), ("cosa danno stasera in tv?", True),
+                   ("ti ricordi che cosa volevo regalare a Ines per la laurea?", False), ("come va il trasloco di Fulvio?", False), ("che cosa avevamo deciso per il preventivo Verdolini?", False), ("scrivimi una poesia per Ines", False)):
+    in_chat((), testo, "Ecco.", "Ecco.", trovato="- Una pagina (https://verdolini.test/a)", poi="Ecco.")
+    ver(chieste.get(testo) is web, f"«{testo}»: {'due parole in comune' if web else 'una basta'}", chieste)
+ai_router._ricerca_automatica_passato = vera
+
 esci()

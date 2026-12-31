@@ -13,6 +13,7 @@ import re
 from . import al_posto_suo, cerca_bene, cerco_ancora, giorno_giusto, in_che_citta, lo_fa_jack, mai_cercato, pc_pagina, per_ognuno, programma_film
 
 SEDI = 6   # quante se ne leggono in una volta: le altre le dice pc_ognuno, e le chiede l'AI
+LI = 10   # su comingsoon: di venti capoluoghi guardati, in diciassette ci stanno tutti (31/12/2026)
 _I = re.IGNORECASE
 _liscio = lo_fa_jack._liscio
 _APRONO = ("link", "pulsante")
@@ -144,13 +145,14 @@ def _porta_alle_sedi(voce: str, sito: str, film: bool) -> bool:
 # Jack: con un'AI vera, «gli orari non sono scritti su quella pagina: prova a cercare sul sito del cinema» (Pescara), e venticinque domande all'AI per aprirne uno (The Space, Bologna; computer veri, 31/12/2026).
 _CITTA_LI = re.compile(r"//(?:www\.)?comingsoon\.it/cinema/[\w-]+/?$")
 _QUANTI_LI = re.compile(r"(\d{1,3}) Cinema a (\S.{1,49})")
+_UNA_RIGA_LI = re.compile(r"(?m)^\s{0,9}\d{1,3} Cinema a \S.{1,49}$")   # una riga intera: nell'elenco dei pulsanti c'e' «Cinema a Pescara (di: 3 Circus … 1 Cinema a Montesilvano The Spa)», e sembrava di averla gia' letta (computer vero, 31/12/2026)
 
 
 def _la_citta_letta(stato: dict, pagina: str) -> str:
-    return next((str(t)[:20_000] for t in reversed(stato.get("letti_pc") or ()) if pagina.rstrip("/") in str(t)[:900] and _QUANTI_LI.search(str(t)[:20_000])), "")
+    return next((str(t)[:20_000] for t in reversed(stato.get("letti_pc") or ()) if pagina.rstrip("/") in str(t)[:900] and _UNA_RIGA_LI.search(str(t)[:20_000])), "")
 
 
-def _su_comingsoon(letta: str, posti: set[str], vuole: str) -> list[str]:
+def _su_comingsoon(letta: str, posti: set[str], vuole: str, al_massimo: int = LI) -> list[str]:
     """I cinema da aprire: quello che ha detto lui («su thespacecinema.it, a Bologna»), se no tutti quelli della citta', con la provincia se in tutto sono pochi. [] = sono troppi."""
     righe, suoi, intorno = [" ".join(r.split()) for r in letta.split("\n")], [], []
     for i, r in enumerate(righe):
@@ -162,7 +164,7 @@ def _su_comingsoon(letta: str, posti: set[str], vuole: str) -> list[str]:
         return di_nome[:1]
     detto = _di_quale(list(dict.fromkeys(suoi)), _parole(vuole), posti | _DI_CONTORNO)
     tutti = detto or (list(dict.fromkeys(suoi + intorno)) if len(suoi + intorno) <= SEDI else list(dict.fromkeys(suoi)))
-    return tutti if len(tutti) <= SEDI else []
+    return tutti if len(tutti) <= al_massimo else []
 
 
 def adesso(stato: dict) -> tuple[str, dict] | None:
@@ -194,9 +196,11 @@ def adesso(stato: dict) -> tuple[str, dict] | None:
         if not (letta := _la_citta_letta(stato, pagina)) and ("letta", pagina) not in fatte and "pc_browser_leggi" in attivi and any(_nudo(v).startswith("cinema a ") for v in voci.values()):
             fatte.add(("letta", pagina))
             return "pc_browser_leggi", {"mano": mano, "spiegazione": "Leggo quali cinema ci sono"}
-        if (li := _su_comingsoon(letta, posti, vuole)) and all(v in voci.values() for v in li) and (len(li) == 1 or per_ognuno.NOME in attivi):
+        if (li := _su_comingsoon(letta, posti, vuole)) and sum(v in voci.values() for v in li) * 2 > len(li) and (len(li) == 1 or per_ognuno.NOME in attivi):   # in una pagina lunga l'elenco dei pulsanti finisce prima: quelli che mancano li cerca pc_ognuno per nome
             fatte |= {"lette", ("quante", len(li))}
-            return clicca(li[0]) if len(li) == 1 else (per_ognuno.NOME, {"dove": "browser", "mano": mano, "fai": "leggi", "voci": li, "al_massimo": SEDI, "spiegazione": "Guardo gli orari di ogni cinema"})
+            for chiave in [k for k in stato.get("programmi") or () if "mymovies.it" in str(k[0])]:   # quello che aveva MYmovies a quest'ora era a meta': qui ci sono tutti
+                stato["programmi"].pop(chiave)
+            return clicca(li[0]) if len(li) == 1 else (per_ognuno.NOME, {"dove": "browser", "mano": mano, "fai": "leggi", "voci": li, "al_massimo": LI, "spiegazione": "Guardo gli orari di ogni cinema"})
     if ci_siamo and (_parole(qui) - posti - {p for p in _parole(qui) if p in sito}) & (dette - _parole("cinema film programmazione orari negozi")):   # e' la pagina di quella che ha detto lui: «Bicocca | Milano»
         return None
     elenco = len(di) >= 4 and len(set().union(*di.values())) >= 3

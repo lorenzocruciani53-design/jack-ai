@@ -16,7 +16,7 @@ import random
 import re
 import string
 
-from . import azioni_pc, da_riga_a_campi, da_un_file, divisa_dall_app, elenco_visto, estranei, lavoro_pc, menu, nomi_da_esempio, non_trovato, parole_vicine, pc_pagina, pronti_fogli, quello_giusto, questo_computer, truffe, un_file_per_riga, voci_che_mostrano
+from . import avvisi, azioni_pc, da_riga_a_campi, da_un_file, divisa_dall_app, elenco_visto, estranei, lavoro_pc, menu, nomi_da_esempio, non_trovato, parole_vicine, pc_pagina, pronti_fogli, quello_giusto, questo_computer, truffe, un_file_per_riga, voci_che_mostrano
 from .quale_riga import liscio
 
 MASSIMO = 6   # passi fatti dall'app in una richiesta (o in una tappa)
@@ -325,12 +325,29 @@ def fuori_dal_vicolo(stato: dict) -> tuple[str, dict] | None:
     return fai
 
 
+def no_ai_cookie(stato: dict) -> tuple[str, dict] | None:
+    """Risposto di no, certi siti ne aprono un altro sopra: «ACCETTA COOKIE STRETTAMENTE NECESSARI», «ACCETTA TUTTI I COOKIE». Finche' e' li' il resto della pagina non si tocca, e un'AI vera s'e' fermata ai titoli dei film
+    (comingsoon.it, computer vero, 31/12/2026). Si risponde di no anche a quello, una volta per pagina. None = non c'e', o dei cookie ha parlato lui."""
+    chi = stato.get("elenco_davanti") or ("", "", "")
+    if chi[0] != "browser" or "pc_browser_clicca" not in str(stato.get("nomi_attivi") or "") or "cookie" in str(estranei.intera(stato) or "").lower():
+        return None
+    primi = [(n, str(v[1]).strip()) for n, v in sorted(((stato.get("elenchi_pc") or {}).get(chi) or {}).items(), key=lambda x: int(x[0]))[:8] if v[0] in ("pulsante", "link")]
+    no = next(((n, nome) for n, nome in primi if avvisi._COOKIE_NO.match(nome) and avvisi._SOLO_NECESSARI.search(nome)), None)
+    segno = re.sub(r"[?#].*", "", str((stato.get("dove_pc") or {}).get(chi) or ""))
+    if not no or segno in stato.setdefault("no_ai_cookie", set()) or not any(nome != no[1] and avvisi._ACCETTA.search(nome) for _n, nome in primi):
+        return None
+    stato["no_ai_cookie"].add(segno)
+    return "pc_browser_clicca", {"mano": int(chi[2]) if str(chi[2]).isdigit() else 1, "numero": no[0], "nome": no[1], "spiegazione": "Dico di no ai cookie"}
+
+
 def subito(stato: dict) -> tuple[str, dict] | None:
     """Quello che va guardato adesso, e non c'e' da pensarci: le pagine di un elenco, i documenti di una cartella, il foglio dove vanno i conti."""
     if not _si_puo(stato):
         return None
     if (altrove := stato.pop("cerca_altrove", None)) and altrove[0] in str(stato.get("nomi_attivi") or "") and altrove not in stato.setdefault("fatte_dall_app", []):   # il sito non fa entrare Jack (lo_fa_jack.muro): la stessa cosa si cerca subito, prima di ridare la parola all'AI
         return altrove
+    if fai := no_ai_cookie(stato):
+        return fai
     from . import dove_eravamo, nella_sua_citta   # solo qui: si appoggiano a questo
     if fai := dove_eravamo.non_c_e_piu(stato) or _comincia_la_tappa(stato) or fuori_dal_vicolo(stato):
         return fai

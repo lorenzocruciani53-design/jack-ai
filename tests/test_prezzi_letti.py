@@ -249,4 +249,25 @@ for nome, letto, r in (("una pagina lunga", ("Verdolini 40 € " * 8000), "Costa
     t0 = time.perf_counter()
     Z.dillo(st(QV, letto), r), Z.manca(st(QV, letto), r)
     ver(time.perf_counter() - t0 < 4, f"testi enormi: {nome}", round(time.perf_counter() - t0, 1))
+
+# ---- i prezzi che nessuno ha chiesto (31/12/2026): «ristoranti di pesce a Lecce» aveva una colonna di prezzi messi a memoria; rimandata indietro, la risposta tornava dopo altre sette ricerche con «prezzo non trovato» in ogni riga
+IN_DUE, PESCE = "ristoranti di pesce a Lecce, sono con la mia ragazza", "RISULTATI\n- I ristoranti di pesce a Lecce: Trattoria Aurora, sulla piazza, crudi e fritture. Osteria Salsedine, vicino al porto, il menu cambia ogni giorno. (https://guide.test/lecce)"
+TABELLA = ("Ecco due posti adatti a voi:\n\n| Ristorante | Perché va bene | Fascia prezzo (a testa) | Come si prenota |\n|---|---|---|---|\n| **Trattoria Aurora** | Crudi e fritture, sulla piazza | €€€ (40-60 €) | Telefono |\n| **Osteria Salsedine** | Il menu cambia ogni giorno | €€ (35-50 €) | Online |\n\n"
+           "Prenota con un giorno d'anticipo.")
+n = Z.non_chiesti(st(IN_DUE, PESCE), TABELLA)
+ver("€" not in n and "Fascia" not in n and all(x in n for x in ("| Ristorante | Perché va bene | Come si prenota |", "| **Trattoria Aurora** | Crudi e fritture, sulla piazza | Telefono |", "| **Osteria Salsedine** | Il menu cambia ogni giorno | Online |", "Prenota con un giorno d'anticipo.")), "la colonna dei prezzi se ne va, il resto resta", n)
+for riga, resta in (("- **Trattoria Aurora** (40 €): crudi e fritture", "- **Trattoria Aurora**: crudi e fritture"), ("- **Trattoria Aurora** (€€€, 40-60 € a testa, bevande escluse), sulla piazza", "- **Trattoria Aurora**, sulla piazza"), ("- **Osteria Salsedine** – 35 €", "- **Osteria Salsedine**"), ("- **Osteria Salsedine**: menu del giorno, 35-50 € a testa", "- **Osteria Salsedine**: menu del giorno")):
+    ver((n := Z.non_chiesti(st(IN_DUE, PESCE), riga)) == resta, f"«{riga}»", n)
+for che, chiesto, letto, r in (("li ha chiesti", "ristoranti di pesce a Lecce sotto i 50 euro", PESCE, TABELLA), ("li ha chiesti in inglese", "cheap fish restaurants in Lecce", PESCE, TABELLA), ("un albergo si paga", "un hotel a Rimini", PESCE, TABELLA), ("nella pagina c'erano", IN_DUE, PESCE + "\nTrattoria Aurora 40-60 €\nOsteria Salsedine 35-50 €", TABELLA),
+                               ("dentro a una frase non si taglia", IN_DUE, PESCE, "La **Trattoria Aurora** è sulla piazza e si spendono in media 45 € a testa, vino compreso."), ("senza prezzi", IN_DUE, PESCE, "La **Trattoria Aurora** è sulla piazza."), ("niente", IN_DUE, PESCE, None)):
+    ver(Z.non_chiesti(st(chiesto, letto), r) == r, f"resta com'e': {che}", Z.non_chiesti(st(chiesto, letto), r))
+r, volte = in_chat([], IN_DUE, TABELLA, trovato=PESCE)
+ver(len(volte) == 1 and "€" not in r["reply"] and "Trattoria Aurora" in r["reply"] and "Online" in r["reply"], "tutta la strada: una risposta sola, senza quei prezzi", (len(volte), r["reply"]))
+r, volte = in_chat([], IN_DUE, [("ricerca_web", {"query": "ristoranti di pesce Lecce romantici"})], TABELLA, trovato=PESCE)
+ver(len(volte) == 2 and "€" not in r["reply"] and "Osteria Salsedine" in r["reply"], "e anche dopo una ricerca dell'AI", (len(volte), r["reply"]))
+for che, enorme in (("righe di tabella", "| Aurora | 40 € |\n" * 20_000), ("parentesi aperte", "(40 € " * 40_000), ("euro", "€" * 200_000), ("numeri", "- Aurora, 40 " * 20_000 + "€")):
+    prima = time.process_time()
+    Z.non_chiesti(st(IN_DUE, PESCE), enorme)
+    ver(time.process_time() - prima < 6, f"un testo enorme, {che}", time.process_time() - prima)
+
 esci()

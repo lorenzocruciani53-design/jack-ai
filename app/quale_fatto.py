@@ -467,7 +467,7 @@ def _programmi(passi: list, chiesto: str, prima: str, agito: bool) -> Manca | No
 
 # ------------------------------------------------------------------ le persone
 _A = r"(?:(?:ad?|al|allo|alla)\s+|all'\s*)"
-_MANDA_A = re.compile(rf"(?i)\b(?P<v>(?:scriv|rispond|comunic|chied|dill|dirl)(?!\w*[ai]t[oaie]\b)\w*|fai\s+sapere|di['ì]|di(?=\s+(?:ad?|al|alla|allo)\s)|(?:mand|invi|sped|inoltr|gir|augur)(?!\w*[ai]t[oaie]\b)\w*|"
+_MANDA_A = re.compile(rf"(?i)\b(?P<v>(?:scriv|rispond|comunic|chied|dill|dirl)(?!\w*[ai]t[oaie]\b)\w*|fai\s+sapere|di['ì]|di(?=\s+(?:ad?|al|alla|allo)\s)|(?:mand|invi|sped|inoltr|gir(?!an|av|er|ass|[oò]\b|(?:a|i|are|iamo)\s+(?:(?:un|il|i|dei|la|le|una)\s+)?(?:film|serie|scen[ae]|documentari\w*|spot)\b)|augur)(?!\w*[ai]t[oaie]\b)\w*|"   # «dove girano film a Matera?», «che c'è in giro a Lecce?» (31/12/2026)
                       rf"(?<!una\s)(?<!la\s)(?<!le\s)(?:e-?mail|mail|messaggio|whatsapp|sms)(?=\s+(?:ad?|al|alla|allo)\s))(?=\W)[^.!?\n:]{{0,60}}?\b{_A}"
                       r"(?=(?P<e>[^.!?\n:«\"]{2,90}))")   # (?=...): «chiedi a Nando se viene e di' a Tina che ho prenotato» sono due
 _AVVISA = re.compile(r"(?i)\b(?P<v>(?:avvis|avvert|inform|contatt|salut|ringrazi)(?:a|are|i|iamo)?)\s+(?=(?P<e>[^.!?\n:«\"]{2,90}))")
@@ -505,13 +505,33 @@ _UN_VERBO = re.compile(r"(?i)(?:scriv|mand|svegli|ricord|apri|chiud|mett|alz|abb
 _NEL_TESTO = re.compile(r"(?i)\b(?:che|se|perch[eé]|dicendo\w*)\b|[:«\"]|\bdi\s+\w+[aei]re?\b")   # da li' in poi e' quello che c'e' scritto nel messaggio
 
 
+# «Quanto costa spedire un pacco a Milano?», «come si manda una raccomandata a Londra?», «mando mia figlia a Londra»: e sotto alla risposta c'era «non ho scritto a Milano» (31/12/2026).
+_PER_POSTA = re.compile(r"(?i)(?:mand|invi|sped|inoltr)\w*\s+(?:(?:un[oa']?|il|lo|la|i|gli|le|l'|dei|delle|degli|del|della|dell'|due|tre|quattro|cinque|sei|\d{1,4}|qualche|quest[oaie]|mi[oae]|grand[ei]|grosso|piccol[oi])\s*){0,3}\b"
+                        r"(?:pacc(?:o|hi|hett[oi])|raccomandat[ae]|plic(?:o|hi)|merc[ei]|vin[oi]|bottigli[ae]|fiori|valigi[ae]|bagagli\w*|cartolin[ae]|telegramm[ai]|vaglia|mobili|scatol\w{1,3}|bici\w*|moto|scooter|macchina|dolci|vestiti|scarpe|container|bancal[ei]|pallet)\b")
+_SI_LEGGE = re.compile(r"(?i)\b(?:foto|video|file|docum|messag|e?-?mail|link|indirizz|numer|pdf|audio|vocal|invit|augur|salut|bac[io]|appunt|list|ricett|preventiv|fattur|contratt|verbal|posizion|screenshot|immagin|curriculum|ricevut|bigliett|programm|orar|conferm|rispost|copi|not[ae]|test[oi]|report|relazion|whatsapp|sms|dat[oi]|"
+                       r"tutt|quest|quell|cos[ae]|sold|bonific|letter)")
+
+
+def _va_in_un_posto(m: re.Match) -> bool:
+    """Quello che si manda viaggia davvero, o «a Lecce» e' dove, non a chi."""
+    if _PER_POSTA.match(m[0]):
+        return True
+    if not re.match(r"(?i)mand|invi|sped|gir", m["v"]) or not (chi := re.match(r"[^\W\d_][\w'’]+(?:\s+[A-ZÀ-Ý][\w'’]+)?", m["e"])):
+        return False
+    from . import in_che_citta, solo_la_cosa   # qui: li conosce chi cerca sul web
+    in_mezzo = m[0][len(m["v"]):].rsplit(None, 1)[0].strip()
+    if _piatto(chi[0]).split()[0] in solo_la_cosa._CITTA_E_NOMI or not in_che_citta._posti(chi[0]):
+        return False
+    return bool(in_mezzo) and not _SI_LEGGE.search(in_mezzo) or m["v"].lower().startswith("gir") and not in_mezzo
+
+
 def _chiesti(chiesto: str, solo_da_mandare: bool = False) -> dict[str, bool]:
     """Le persone (e i gruppi) a cui voleva scrivere, come le ha chiamate, e se e' un dubbio: «scrivi a marco e a paola che arrivo», «... e a papà di prendere il pane».
     solo_da_mandare: con un verbo che vuol dire mandare davvero («avvisa», «di'»)."""
     testo, nomi = _INDIRIZZO.sub(lambda m: m.group(1).upper() + m.group(2), _MANDA_A_CAPO.sub(" ", chiesto.replace("’", "'"))), []
     trovati = sorted([*_MANDA_A.finditer(testo), *_AVVISA.finditer(testo)], key=lambda m: m.start())
     trovati = [m for m in trovati or filter(None, [_ANCHE_A.match(testo)])
-               if (not solo_da_mandare or _DI_MANDARE.match(m.group("v"))) and not _CI_PENSA_LUI.search(testo[max(0, m.start() - 120):m.start()])]
+               if (not solo_da_mandare or _DI_MANDARE.match(m.group("v"))) and not _CI_PENSA_LUI.search(testo[max(0, m.start() - 120):m.start()]) and not (m.re is _MANDA_A and _va_in_un_posto(m))]
     for m in trovati:
         primi = _FINE_NOMI.split(" " + m.group("e"))[0]
         pezzi = re.split(r"(?i)\s*[,&+/]\s*|\s+(?:e|ed|sia)\s+", re.sub(r"(?i)\s+(?:e|ed)\s*$", "", primi))

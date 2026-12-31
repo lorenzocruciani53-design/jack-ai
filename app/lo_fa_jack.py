@@ -665,7 +665,9 @@ def _cerca_lui(stato: dict, risposta) -> str:
     """Ha cercato sul web, un pezzo di quello che gli e' stato chiesto non l'ha trovato, e lo lascia all'utente o si offre di cercarlo."""
     if not isinstance(risposta, str) or stato.get("cercato_ancora") and stato.get("vuota_rimandata") or _vale(stato) or "ricerca_web" not in str(stato.get("nomi_attivi") or "") or _VUOLE_SAPERLO.search(_scelto_da_lui(stato)):
         return ""
-    from . import basta_cosi   # qui: si appoggia a questo
+    from . import basta_cosi, cerco_ancora   # qui: si appoggiano a questo
+    if cerco_ancora.li_sa_gia(stato):
+        return ""
     passi = [str(p[0]) for p in getattr(stato.get("quaderno"), "passi", None) or ()]
     piatta = _liscio(risposta[:12_000])
     mai_cercato = not any(_SUL_WEB.match(p) for p in passi)

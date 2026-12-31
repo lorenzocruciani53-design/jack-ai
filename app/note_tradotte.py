@@ -15,6 +15,18 @@ FRASI = (
      "Each cinema has its own showtimes: which city do you want to go to?", "Jedes Kino hat seine eigenen Uhrzeiten: In welche Stadt möchtest du gehen?",
      "Chaque cinéma a ses horaires : dans quelle ville veux-tu aller ?", "Cada cine tiene sus horarios: ¿a qué ciudad quieres ir?",
      "Cada cinema tem os seus horários: a que cidade queres ir?"),
+    ("Per i film al cinema, invece, dimmi in quale città.",
+     "For films at the cinema, just tell me which city.", "Für Kinofilme sag mir einfach, in welcher Stadt.",
+     "Pour les films au cinéma, dis-moi dans quelle ville.", "Para las películas en el cine, dime en qué ciudad.",
+     "Para os filmes no cinema, diz-me em que cidade."),
+    ("[Camere libere e prezzi per le tue date, su Booking]({})",
+     "[Available rooms and prices for your dates, on Booking]({})", "[Freie Zimmer und Preise für deine Daten, auf Booking]({})",
+     "[Chambres libres et prix pour tes dates, sur Booking]({})", "[Habitaciones libres y precios para tus fechas, en Booking]({})",
+     "[Quartos livres e preços para as tuas datas, na Booking]({})"),
+    ("[Camere libere e prezzi su Booking, con la città già messa]({})",
+     "[Available rooms and prices on Booking, with the city already set]({})", "[Freie Zimmer und Preise auf Booking, Stadt schon eingetragen]({})",
+     "[Chambres libres et prix sur Booking, avec la ville déjà indiquée]({})", "[Habitaciones libres y precios en Booking, con la ciudad ya puesta]({})",
+     "[Quartos livres e preços na Booking, com a cidade já indicada]({})"),
     ("Gli altri che ho trovato:",
      "The others I found:", "Die anderen, die ich gefunden habe:",
      "Les autres que j'ai trouvés :", "Los otros que he encontrado:",
@@ -356,9 +368,9 @@ _VIRGOLETTE = {"en": "“{}”", "de": "„{}“", "fr": "« {} »", "es": "«{}
 
 
 def _forma(frase: str) -> re.Pattern:
-    """La frase com'e', coi valori al posto di {}: uno fra virgolette non ne contiene altre, uno senza e' un elenco di nomi fra virgolette, o un numero."""
-    pezzi = re.split(r"(«\{\}»|\{\})", frase)
-    return re.compile("".join("«([^\\n]{1,400}?)»" if p == "«{}»" else "(«[^\\n]{1,900}»|\\d{1,4})" if p == "{}" else re.escape(p) for p in pezzi) + r"\Z")
+    """La frase com'e', coi valori al posto di {}: uno fra virgolette non ne contiene altre, uno senza e' un elenco di nomi fra virgolette, o un numero. ]({}) e' un indirizzo."""
+    pezzi = re.split(r"(«\{\}»|\]\(\{\}\)|\{\})", frase)
+    return re.compile("".join("«([^\\n]{1,400}?)»" if p == "«{}»" else r"\]\((https://[^\s()]{1,900})\)" if p == "]({})" else "(«[^\\n]{1,900}»|\\d{1,4})" if p == "{}" else re.escape(p) for p in pezzi) + r"\Z")
 
 
 _FORME = tuple((_forma(f[0]), dict(zip(LINGUE, f[1:]))) for f in FRASI)
@@ -455,7 +467,7 @@ def di_chi_legge(risposta: str, chiesto: str = "") -> str:
     return "" if lingua == "it" else lingua
 
 
-_FORSE = re.compile(r"Attenzione: |Gli altri che ho trovato:|Gli altri ci sono solo di pomeriggio|Nella pagina «|Questo vale per «|Per le altre:|Cambia da una sede |Ho guardato nella pagina «|mi sono dovuto fermare |Mi sono dovuto fermare |Il sito [^\n]{1,120} non mi lascia entrare|Dove c'è il trattino, la classe |non mi ha fatto entrare, quindi |(?:Alcuni|Gli) orari non li ho trovati |Gli orari che ho letto sono questi: |Ogni cinema ha i suoi orari: |L'ho appena cambiato io: |Fatto: «|_Nota: |Non l'ho fatto: |Non ho (?:visto nessuna conferma|prenotato niente|cambiato né disdetto|fatto nessuna iscrizione)|Non sono riuscito a |Ho fatto solo una parte|In questa chat non mi|I nomi giusti, adesso, ")
+_FORSE = re.compile(r"Attenzione: |\[Camere libere e prezzi |Per i film al cinema, invece|Gli altri che ho trovato:|Gli altri ci sono solo di pomeriggio|Nella pagina «|Questo vale per «|Per le altre:|Cambia da una sede |Ho guardato nella pagina «|mi sono dovuto fermare |Mi sono dovuto fermare |Il sito [^\n]{1,120} non mi lascia entrare|Dove c'è il trattino, la classe |non mi ha fatto entrare, quindi |(?:Alcuni|Gli) orari non li ho trovati |Gli orari che ho letto sono questi: |Ogni cinema ha i suoi orari: |L'ho appena cambiato io: |Fatto: «|_Nota: |Non l'ho fatto: |Non ho (?:visto nessuna conferma|prenotato niente|cambiato né disdetto|fatto nessuna iscrizione)|Non sono riuscito a |Ho fatto solo una parte|In questa chat non mi|I nomi giusti, adesso, ")
 
 
 def nella_sua(risposta, chiesto="") -> str:

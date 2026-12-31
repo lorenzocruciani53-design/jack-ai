@@ -143,8 +143,10 @@ r, v = jack(Sito(), CONCERTO, PRIMA, TAB, "Non deve arrivare qui.")
 ver(len(CERCATE) == 3 and len(v) == 2 and "Editors" in r["reply"], "se non salta fuori niente resta la risposta di prima", (r["reply"][:120], len(v)))
 NIENTE = False
 CERCATE.clear()
+oggi_e(2026, 12, 28)   # si cerca quello che scade il mese dopo: col giorno vero questa prova diventava rossa da sola il primo febbraio
 r, v = jack(Sito(), BANDO, [("ricerca_web", {"query": "concorso istruttore amministrativo"})], "C'è un concorso aperto a Valfresca: scade il 10 settembre 2026.", "Quello di Ferrarola scade il 14 gennaio 2027.")
 ver(any("gennaio 2027" in q for q in CERCATE) and "14 gennaio" in r["reply"], "il concorso ancora aperto", (CERCATE, r["reply"]))
+oggi_e()
 
 print("== i nomi di chi conosce non escono nemmeno cosi'")
 CERCATE.clear()
@@ -417,4 +419,12 @@ CERCATE.clear()
 r, v = jack(Sito(), "1. trovami un concerto a Milano a febbraio e dimmi quanto costano i biglietti\n2. trovami due dentisti a Lecce col numero di telefono\n3. guarda le foto della cartella Foto", a_pezzi)
 ver(len(CERCATE) == 4 and "22 €" in r["reply"] and "0832 555004" in r["reply"] and "TicketOne" not in r["reply"] and "PagineGialle" not in r["reply"], "richiesta intera: ogni tappa ha le sue ricerche, anche la seconda", (CERCATE, r["reply"]))
 oggi_e()
+
+# un numero inventato fra parentesi, «(0832 111111»: alla nota ne arrivava mezza (31/12/2026)
+oggi_e(2026, 12, 31, 12)
+IN_CHAT.clear()
+r, volte = in_chat([], "un idraulico a Lecce", "Puoi chiamare **Aurora Impianti** (0832 111111) o **Onda** (tel. 333 1234567).", "Aurora Impianti e Onda sono a Lecce.", trovato="RISULTATI: idraulici a Lecce. Aurora Impianti, in Via del Molo. Onda, in Via Salsedine. (https://ditte.test/lecce)")
+note = "\n".join(str(m[-1].get("content")) for m in volte[1:])
+ver("0832 111111" in note and "«(0832" not in note and "(0832 111111," not in note, "alla nota arriva il numero, senza la parentesi aperta", note[:900])
+
 esci()

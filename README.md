@@ -276,7 +276,7 @@ Così sul server e dentro le app entra solo quello che è stato scelto. Se una l
 Impostazioni › Gestione › Controlli. Vale anche per gli attrezzi di GitHub (`uses:` col codice esatto) e per l'app Android
 (`mobile/package-lock.json`): lo controlla `tests/test_pezzi_bloccati.py`.
 
-**Test prima del deploy.** A ogni push GitHub lancia tutti i test (`.github/workflows/test.yml`, a mano:
+**Test prima del deploy.** A ogni push GitHub lancia tutti i test, divisi su quattro macchine (`.github/workflows/test.yml`, a mano:
 `python tests/esegui_tutti.py`). Perché un push con un test rotto non arrivi agli utenti: su Render,
 Settings › Build & Deploy › Auto-Deploy = «After CI Checks Pass».
 

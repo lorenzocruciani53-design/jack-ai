@@ -63,6 +63,7 @@ _ALTRI_NOMI = {
     # «pc_browser_apri» con «cosa»: "ucicinemas.it" e «browser»: "chrome", che sono i dati di pc_apri: mancava l'indirizzo, e il sito non si apriva (28/12/2026)
     "url": "cosa sito indirizzo link pagina website site address web_address indirizzo_web indirizzo_sito sito_web pagina_web url_sito site_url uri href page dove",
     "query": "cerca ricerca parole parole_chiave keywords keyword q search_query testo_ricerca domanda argomento",
+    "luogo": "citta città city town place location localita località posto paese",   # «meteo» con «citta»: "Roma" si sentiva rispondere «di quale città?» (31/12/2026)
     "quale": "riga row quale_riga riga_da_cambiare", "valore": "value nuovo_valore valore_nuovo new_value", "colonna": "column nome_della_colonna campo_colonna", "righe": "rows dati_righe nuove_righe",
 }
 _ALTRI_NOMI = {altro: giusto for giusto, altri in _ALTRI_NOMI.items() for altro in altri.split()}

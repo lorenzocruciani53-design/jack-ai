@@ -20,6 +20,11 @@ jobs:
   test:
     runs-on: ubuntu-latest
     timeout-minutes: 40
+    # Quattro macchine insieme: su una sola, dal 30/12/2026, le prove non finivano in 40 minuti e GitHub le interrompeva.
+    strategy:
+      fail-fast: false
+      matrix:
+        pezzo: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803  # v6.1.0
         with:
@@ -34,4 +39,4 @@ jobs:
         env:
           SECRET_KEY: prova-ci
           TZ: Europe/Rome
-        run: python tests/esegui_tutti.py
+        run: python tests/esegui_tutti.py --pezzo ${{ matrix.pezzo }}/4

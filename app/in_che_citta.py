@@ -58,6 +58,8 @@ def _posti(testo, qualunque: bool = False) -> set[str]:
         if (liscia := _liscio(p := m[0])) in _DETTE_FUORI or liscia in _TUTTI and (qualunque or liscia not in _ANCHE_ALTRO or p[0].isupper()):
             if liscia not in ("milan", "genoa") or not _LA_SQUADRA.search(testo[max(0, m.start() - 12):m.start()]):
                 fuori.add(_DETTE_FUORI.get(liscia, liscia))
+    if {"reggio", "calabria"} <= fuori and not re.search(r"(?<!reggio )(?<!reggio di )\bcalabria\b", " ".join(testo.lower().split())):   # «Reggio Calabria» e' una citta' sola
+        fuori.discard("calabria")
     return fuori
 
 
