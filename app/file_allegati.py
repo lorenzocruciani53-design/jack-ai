@@ -8,6 +8,7 @@ from __future__ import annotations
 import contextlib
 import io
 import re
+import unicodedata
 import zipfile
 from pathlib import Path
 
@@ -23,7 +24,7 @@ Errore = pagine_pdf.Errore
 NON_QUI = "Questo si fa solo col programma che l'ha creato, o con Jack sul PC collegato"
 
 
-_RE_DETTO = re.compile(r"!\[([^\]]*)\]\((/media/[^)\s]+)\)|«([^»]*)» \((/media/[^)\s]+)\)|\[📎 ([^\]]*)\]\((/media/[^)\s]+)\)")
+_RE_DETTO = re.compile(r"!\[([^\[\]]{0,200})\]\((/media/[^)\s]{1,200})\)|«([^«»]{0,200})» \((/media/[^)\s]{1,200})\)|\[📎 ([^\[\]]{0,200})\]\((/media/[^)\s]{1,200})\)")
 
 
 def nella_chat(messaggi: list) -> list[list[tuple[str, str]]]:
@@ -62,6 +63,57 @@ def scelti(messaggi: list, nomi) -> list[tuple[str, str]]:
     return fuori
 
 
+# --- Chiesto insieme al file: si fa subito, senza un'AI. Quella che guarda le foto non ha strumenti: «fanne un PDF» restava una risposta a parole, e «trasformala in
+# PNG» la faceva ridisegnare (31/12/2026). Solo richieste corte e senz'altro dentro: il resto va all'AI, come sempre.
+_ALTRO = re.compile(r"\b(?:riassu\w+|spieg\w+|tradu\w+|trascri\w+|corregg\w+|scritt\w+|cosa|perche|chi|quant[oaie]|quale|come (?:si|faccio|posso|fare)|ritagli\w*|sfond\w+|testo|parol\w+|righ\w+|word|docx?|excel|xlsx?|"
+                    r"color\w+|bianco e nero|stile|cartone|disegn\w+|logo|firm\w+|testa|pagin\w+|video|audio|zero|non)\b|\b(?:e|poi|dopo) (?:dimmi|manda|invia|spedisci|scrivi|aggiungi|togli|metti|salva|leggi|fammi|rispondi)")
+_RIFIUTA = re.compile(r"\bnon (?:(?:me |ce |mi |ci )?(?:l[aoie]|l) ?)?(?:accett|prend|caric|pass|va\b|funzion|riesc|riesco|apr|legg|support)\w*")
+_INSIEME = re.compile(r"\bunisc\w*|\bunir\w*|\b(?:mett|metti|metter)\w* insieme|\buniscimel\w+|\baccorp\w+|\b(?:un|uno|unico|solo|singolo) (?:unico |solo |singolo )?(?:pdf|file|documento)\b")
+_LEGGERO = re.compile(r"\bpesa(?:no)? troppo|\btroppo pesant\w+|\bpiu legger\w+|\b(?:rend|fai|fall|famm|farl|fatt)\w* (?:\w+ ){0,2}piu piccol\w+|\balleggeri\w*|\bcomprimi\w*|\bcomprimer\w*|\brimpicciol\w+|\bridimension\w+|"
+                      r"\bridu(?:ci|rre|r)(?:l[aeio]|mel[aeio])\b|\bridu(?:ci|cimi|rre) (?:l[ae] |il |i |quest\w+ )?(?:foto|immagin\w+|pdf|file|peso|dimension\w+|grandezza)\b")
+_GIRA = re.compile(r"\b(?:gir|ruot|raddrizz)a(?:l[aeio]|mel[aeio])\b|^(?:(?:per favore|puoi|potresti|mi) )*(?:gir|ruot|raddrizz)(?:a|are|arla|armi|ami)\b")
+_PESO = re.compile(r"(\d+(?:[.,]\d+)?) ?(mb|mega\w*|kb|kilobyte|kbyte)\b")
+_PIXEL = re.compile(r"(\d{3,4})(?: ?[x×] ?(\d{3,4}))? ?(?:px|pixel)\b|(\d{3,4}) ?[x×] ?(\d{3,4})\b")
+
+
+def chiesto(testo, nomi: list[str]) -> dict | None:
+    """Cosa fare dei file appena mandati, se il messaggio chiede solo questo: gli argomenti di `lavora`. nomi: come si chiamano i file."""
+    if not isinstance(testo, str) or not nomi or not 3 <= len(testo.strip()) <= 200:
+        return None
+    piano = "".join(c for c in unicodedata.normalize("NFD", testo.lower()) if not unicodedata.combining(c))
+    t = _RIFIUTA.sub(" ", re.sub(r"\s+", " ", re.sub(r"[^\w.,×]+", " ", piano)).strip())
+    fini = [n.lower().split("?")[0].rsplit(".", 1)[-1] for n in nomi]
+    foto = [f in ("jpg", "jpeg", "png", "webp", "gif", "bmp", "heic", "heif", "avif", "tif", "tiff") for f in fini]
+    if _ALTRO.search(t):
+        return None
+    if re.search(r"\bzip\w*\b", t):
+        return {"azione": "zip"}
+    if not all(f or n == "pdf" for f, n in zip(foto, fini)):
+        return None
+    formato = re.search(r"\b(?:in|come|formato|diventare|un|uno) (?:formato |file |un |unico |solo |singolo )*(jpe?g|png|webp|pdf)\b", t)
+    formato = formato[1].replace("jpeg", "jpg") if formato else ""
+    if formato == "pdf" and any(foto):
+        if len(nomi) > 1 and re.search(r"\b(?:separat\w+|divers[ie]|ognun\w|ciascun\w|per ogni|per foto|uno per)\b", t):
+            return {"azione": "converti", "formato": "pdf", "separati": True}
+        return {"azione": "unisci"}
+    if formato and formato != "pdf" and all(foto):
+        return {"azione": "converti", "formato": formato}
+    if _INSIEME.search(t) and len(nomi) > 1 and (any(foto) or not re.search(r"\b(?:prima|poi|dopo|ordine|inizio|fondo)\b", t)):
+        return {"azione": "unisci"}
+    if _LEGGERO.search(t) or (_PESO.search(t) and re.search(r"\b(?:massimo|max|sotto|meno|entro|oltre|limite|superare)\b", t)):
+        a = {"azione": "alleggerisci"}
+        if p := _PESO.search(t):
+            a["peso_mb"] = float(p[1].replace(",", ".")) / (1 if p[2].startswith("m") else 1024)
+        if (p := _PIXEL.search(t)) and all(foto):
+            a["lato"] = max(int(x) for x in p.groups() if x)
+        return a
+    if _GIRA.search(t):
+        g = re.search(r"\b(90|180|270)\b", t)
+        gradi = int(g[1]) if g else 180 if re.search(r"sottosopra|capovolt|testa in giu|a rovescio", t) else 90
+        return {"azione": "gira", "gradi": (360 - gradi) % 360 if re.search(r"\bsinistra|\bantiorari", t) else gradi, "verso": bool(g or gradi == 180 or re.search(r"destra|sinistra|orari", t))}
+    return None
+
+
 def _nome(nome: str) -> str:
     return re.sub(r"\.\w{1,5}$", "", str(nome or "")).strip() or "file"
 
@@ -73,8 +125,8 @@ def _e_foto(tipo: str) -> bool:
 def _foto(dati: bytes, nome: str, lato: int = LATO, trasparenza: bool = False):
     try:
         return argini.apri_foto(dati, lato, trasparenza)
-    except argini.TroppoGrande:
-        raise
+    except argini.TroppoGrande as exc:
+        raise Errore(f"«{nome}» {exc}") from exc
     except Exception as exc:  # noqa: BLE001 - una HEIC, un file rovinato
         raise Errore(f"«{nome}» non si riesce ad aprire: se è una foto HEIC dell'iPhone, va mandata come JPG (nelle impostazioni della Fotocamera: Formati, «Più compatibile»).") from exc
 
@@ -96,7 +148,7 @@ def _letto(dati: bytes, nome: str):
     except Exception as exc:  # noqa: BLE001
         raise Errore(f"«{nome}» non si lascia leggere: forse è rovinato.") from exc
     if chiuso:
-        raise Errore(f"«{nome}» è protetto da una password: va salvato senza password dal suo programma, poi si rimanda. La password non chiederla.")
+        raise Errore(f"«{nome}» è protetto da una password: va salvato senza password dal suo programma, poi si rimanda qui.")
     if quante > MASSIME:
         raise Errore(f"«{nome}» ha {quante} pagine: qui arrivo a {MASSIME}.")
     return pdf

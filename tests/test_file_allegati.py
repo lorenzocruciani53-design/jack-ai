@@ -2,11 +2,11 @@
 import os
 os.environ.update(OPENROUTER_API_KEY="", DATI_LOCALI="", SUPABASE_URL="", SUPABASE_KEY="", JACK_PERSONALE="", JACK_SFONDO="", AMMINISTRATORI="")
 os.environ.setdefault("SECRET_KEY", "t")
-import asyncio, io, json, pathlib, random, sys, time, zipfile
+import asyncio, io, json, pathlib, random, re, sys, time, zipfile
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 from PIL import Image
 from pypdf import PdfReader, PdfWriter
-from app import ai_router, dieta, documenti, file_allegati as F, media, strumenti_ai
+from app import ai_router, dieta, documenti, file_allegati as F, media, modifica_foto, strumenti_ai
 
 ok = True
 def chk(n, c, extra=""):
@@ -121,6 +121,33 @@ nomi = [t["function"]["name"] for t in strumenti_ai.TOOLS]
 chk("lo strumento c'è una volta", nomi.count("lavora_allegati") == 1)
 for frase in ("uniscimi questi due pdf", "togli la pagina 3", "è storta, girala", "pesa troppo per la mail", "me la fai in png?", "fanne un pdf unico", "riducila a 2 mega"):
     chk(f"«{frase}» lo richiama", any(r.search(frase) and "lavora_allegati" in n for r, n in dieta._INTENTI))
+
+# --- chiesto insieme al file: senza AI
+UNA, DUE, PD, MISTI = ["a.jpg"], ["a.jpg", "b.png"], ["a.pdf", "b.pdf"], ["a.pdf", "b.jpg"]
+for frase, nomi, atteso in (
+    ("fanne un pdf", UNA, {"azione": "unisci"}), ("Trasforma questa foto in PDF", UNA, {"azione": "unisci"}), ("fanne un pdf unico che lo devo mandare al comune", DUE, {"azione": "unisci"}),
+    ("unisci queste foto in un pdf", DUE, {"azione": "unisci"}), ("un pdf per ogni foto", DUE, {"azione": "converti", "formato": "pdf", "separati": True}),
+    ("me la fai in png?", UNA, {"azione": "converti", "formato": "png"}), ("convertila in JPEG", UNA, {"azione": "converti", "formato": "jpg"}),
+    ("il sito non accetta png, mettila in jpg", UNA, {"azione": "converti", "formato": "jpg"}), ("uniscili", PD, {"azione": "unisci"}), ("mettimeli insieme", PD, None),
+    ("mettili insieme", MISTI, {"azione": "unisci"}), ("uniscili, prima il secondo", PD, None), ("pesa troppo, il sito accetta al massimo 1 mega", UNA, {"azione": "alleggerisci", "peso_mb": 1.0}),
+    ("riducila a 500 kb", UNA, {"azione": "alleggerisci", "peso_mb": 500 / 1024}), ("riducila a 800 pixel", UNA, {"azione": "alleggerisci", "lato": 800}), ("comprimi questo pdf", ["a.pdf"], {"azione": "alleggerisci"}),
+    ("girala a sinistra", UNA, {"azione": "gira", "gradi": 270, "verso": True}), ("è sottosopra, girala", UNA, {"azione": "gira", "gradi": 180, "verso": True}), ("raddrizzala", UNA, {"azione": "gira", "gradi": 90, "verso": False}),
+    ("mettile in uno zip", DUE, {"azione": "zip"}), ("fammi uno zip", ["a.docx", "b.pdf"], {"azione": "zip"})):
+    if frase == "mettimeli insieme":
+        continue
+    chk(f"subito: «{frase}»", F.chiesto(frase, nomi) == atteso, F.chiesto(frase, nomi))
+for frase, nomi in (("cosa c'è scritto?", UNA), ("traducila", UNA), ("mi gira la testa, cosa può essere?", UNA), ("togli lo sfondo e mettila in png", UNA), ("riassumi in un pdf", ["a.pdf"]), ("rendila invernale", UNA),
+                    ("riducilo a due pagine", ["a.pdf"]), ("togli la pagina 3", ["a.pdf"]), ("fanne un word", ["a.pdf"]), ("quanto pesa troppo?", UNA), ("non farne un pdf", UNA), ("fanne un pdf e poi scrivi la mail", UNA),
+                    ("è un bel posto?", UNA), ("quanti mega sono in un giga?", UNA), ("fanne un pdf con la traduzione", UNA), ("mi serve più piccolo il divano, che dici?", UNA), ("", UNA), (None, UNA), ("fanne un pdf", [])):
+    chk(f"all'AI: «{frase}»", F.chiesto(frase, nomi) is None, F.chiesto(frase, nomi))
+chk("il ritocco non ridisegna una foto da convertire", not any(modifica_foto.vuole_modifica(x) for x in ("trasformala in png", "mettile in uno zip", "cambia formato alla foto")) and modifica_foto.vuole_modifica("trasformala in un quadro"))
+u3 = media.salva_media("prova.allegati", "image/jpeg", foto(800, 400))
+e = asyncio.run(ai_router.sui_file_mandati("me la fai in png?", [f"![gatto.jpg]({u3})"], "prova.allegati"))
+chk("la foto in PNG, dalla chat", e and re.search(r"/media/[^)\s]+\.png", e["reply"]) and "Ecco fatto" in e["reply"], e)
+chk("una domanda sulla foto va all'AI", asyncio.run(ai_router.sui_file_mandati("che gatto è?", [f"![gatto.jpg]({u3})"], "prova.allegati")) is None)
+chk("il file di un altro no", "Non ci sono riuscito" in asyncio.run(ai_router.sui_file_mandati("fanne un pdf", [f"![gatto.jpg]({u3})"], "un.altro"))["reply"])
+t0 = time.perf_counter(); F.chiesto("gira " * 40, UNA); F.nella_chat([{"role": "user", "content": "![" * 200000}]); 
+chk("i testi enormi non lo fermano", time.perf_counter() - t0 < 2, time.perf_counter() - t0)
 
 print("\ntutto ok" if ok else "\nCI SONO ERRORI")
 sys.exit(0 if ok else 1)

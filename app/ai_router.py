@@ -9850,19 +9850,10 @@ async def _esegui_chiamata(stato: dict, call: dict) -> None:
                                          _parti_insieme(stato)))
     elif nome == "lavora_allegati":
         try:
-            presi = file_allegati.scelti(stato.get("messages") or [], argomenti.get("file"))
-            dentro = []
-            for detto, url in presi[:file_allegati.QUANTI + 1]:
-                if not (trovato := await asyncio.to_thread(media.ottieni_media, url.rsplit("/", 1)[-1], username)):
-                    raise ValueError(f"«{detto or 'il file'}» non c'è più: chiedi all'utente di rimandarlo.")
-                dentro.append((detto if detto and detto != "media" else "Foto" if str(trovato[0]).startswith("image/") else "File", trovato[0], trovato[1]))
-            nuovi, com_e_andata = await argini.in_corsia("documenti", file_allegati.lavora, dentro, argomenti)
+            nuovi, com_e_andata = await _lavora_allegati(stato, username, file_allegati.scelti(stato.get("messages") or [], argomenti.get("file")), argomenti)
         except (file_allegati.Errore, ValueError) as exc:
             risposta(f"NON FATTO: {exc}")
         else:
-            for col_nome, tipo, dati in nuovi:
-                stato["media"].append(await asyncio.to_thread(media.salva_media, username or "anonimo", tipo, dati))
-                stato.setdefault("nomi_file", {})[stato["media"][-1]] = re.sub(r"\s+(?=\.\w+\Z)", "", re.sub(r"\s+", " ", re.sub(r"[\[\]()`*_~!<>]+", " ", col_nome))).strip()[-90:]
             risposta(("Fatto. " if nuovi else "NESSUN FILE NUOVO. ") + com_e_andata + (" I file nuovi sono già sotto la tua risposta, da scaricare: non scrivere link. Quelli di prima restano com'erano. Dillo in una o due frasi." if nuovi else ""))
     elif nome == "genera_video":
         prompt_media = (argomenti.get("prompt") or user_message or "").strip()
@@ -9912,6 +9903,38 @@ def _ultima_immagine(stato: dict, cosa: str) -> str:
         if trovate:
             return trovate[-1]
     return ""
+
+
+async def _lavora_allegati(stato: dict, username: str, presi: list[tuple[str, str]], argomenti: dict) -> tuple[list, str]:
+    """I file nuovi (salvati, e col loro nome sul pulsante) e com'e' andata. file_allegati.Errore o ValueError se non riesce."""
+    dentro = []
+    for detto, url in presi[:file_allegati.QUANTI + 1]:
+        if not (trovato := await asyncio.to_thread(media.ottieni_media, url.rsplit("/", 1)[-1], username)):
+            raise ValueError(f"«{detto or 'il file'}» non c'è più: va rimandato qui.")
+        dentro.append((detto if detto and detto != "media" else "Foto" if str(trovato[0]).startswith("image/") else "File", trovato[0], trovato[1]))
+    nuovi, com_e_andata = await argini.in_corsia("documenti", file_allegati.lavora, dentro, argomenti)
+    for col_nome, tipo, dati in nuovi:
+        stato["media"].append(await asyncio.to_thread(media.salva_media, username or "anonimo", tipo, dati))
+        stato.setdefault("nomi_file", {})[stato["media"][-1]] = re.sub(r"\s+(?=\.\w+\Z)", "", re.sub(r"\s+", " ", re.sub(r"[\[\]()`*_~!<>]+", " ", col_nome))).strip()[-90:]
+    return nuovi, com_e_andata
+
+
+async def sui_file_mandati(testo: str, marcatori: list[str], username: str) -> dict | None:
+    """«Fanne un PDF», «in PNG», «pesa troppo» insieme al file: fatto subito, senza un'AI (file_allegati.chiesto). None = non e' questo."""
+    presi = [x for g in file_allegati.nella_chat([{"role": "user", "content": " ".join(marcatori)}]) for x in g]
+    if len(presi) != len(marcatori) or not (argomenti := file_allegati.chiesto(testo, [url for _n, url in presi])):
+        return None
+    _evento("stato", "Preparo il file…")
+    stato = {"username": username, "media": []}
+    try:
+        nuovi, detto = await _lavora_allegati(stato, username, presi, argomenti)
+    except (file_allegati.Errore, ValueError) as exc:
+        return {"reply": f"Non ci sono riuscito. {str(exc)[:1].upper()}{str(exc)[1:]}", "passi": [], "fonti": []}
+    if not nuovi:
+        return {"reply": detto[:1].upper() + detto[1:], "passi": [], "fonti": []}
+    if argomenti["azione"] == "gira" and not argomenti["verso"]:
+        detto += " Se andava dall'altra parte, dimmi «a sinistra»."
+    return {**_chiudi(stato, "Ecco fatto. " + detto.replace("NON è rispettato, dillo", "non è rispettato")), "passi": ["Preparo il file…"]}
 
 
 async def _modifica_e_salva(stato: dict, dati: bytes, istruzioni: str) -> str:

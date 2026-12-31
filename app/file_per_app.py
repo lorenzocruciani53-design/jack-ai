@@ -152,7 +152,7 @@ def calendario(righe: list[list], titolo: str = "") -> bytes:
         if not giorno:
             raise ValueError(f"riga {n} («{nome[:40]}»): la data «{v.get('data', '')[:30]}» non si capisce. Scrivila col giorno, il mese e l'anno: 12/01/2027.")
         dalle, alle = v.get("inizio", ""), v.get("fine", "")
-        if not alle and (m := re.match(r"(.+?)\s*(?:-|–|—|\balle\b|\ba\b)\s*(\d.*)$", re.sub(r"^\s*dalle\s+", "", dalle, flags=re.I))) and _ora(m[1]) and _ora(m[2]):   # «18:30-20:00»
+        if not alle and (m := re.match(r"([^-–—]{1,20}?) ?(?:-|–|—|\balle\b|\ba\b) ?(\d[^\n]{0,20})$", re.sub(r"^dalle ", "", " ".join(dalle.split()), flags=re.I))) and _ora(m[1]) and _ora(m[2]):   # «18:30-20:00»
             dalle, alle = m[1], m[2]
         ora = _ora(dalle) if dalle else _ora(v["data"])
         if dalle and not ora and not re.search(r"tutto il giorno|all day|giornata", dalle, re.I):

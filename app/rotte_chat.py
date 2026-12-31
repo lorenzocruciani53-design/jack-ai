@@ -792,7 +792,9 @@ async def _chat_core_interno(request, background_tasks, conversation_id, message
             nome_chat = {"solo": False, "nome": "", "detto": "Non è riuscito: la chat non è stata rinominata."}
         testo_per_ai += f"\n\n[Nota automatica, non dell'utente: il nome della chat l'ha gia' sistemato il programma. Dillo in una frase corta, con questo esito: {nome_chat['detto']} Poi rispondi al resto.]"
     try:
-        esito = {"reply": nome_chat["detto"]} if nome_chat and nome_chat["solo"] and not note_allegato else await _lavoro_col_credito(history, message, user, conv_id) if col_credito else await ai_router.chat_completion(
+        # Una foto o un PDF con «fanne un PDF», «in PNG», «pesa troppo»: si fa e basta. Chi guarda le foto non ha strumenti.
+        sui_file = await ai_router.sui_file_mandati(message or "", note_allegato, user) if note_allegato and not (luogo_pc or progetto_codice or nome_chat) else None
+        esito = sui_file if sui_file else {"reply": nome_chat["detto"]} if nome_chat and nome_chat["solo"] and not note_allegato else await _lavoro_col_credito(history, message, user, conv_id) if col_credito else await ai_router.chat_completion(
             history,
             testo_per_ai,
             image_data_url=image_data_url,
