@@ -520,6 +520,7 @@ if ("serviceWorker" in navigator) {
     { aperto: () => visibile("overlay-pin"), chiudi: () => btnPinAnnulla.click() },
     { aperto: () => visibile("overlay-progetto"), chiudi: () => btnProgettoAnnulla.click() },
     { aperto: () => !!document.querySelector(".lavori-scheda:not([hidden])"), chiudi: () => document.querySelector(".lavori-scheda .lavori-chiudi")?.click() },
+    { aperto: () => !!document.querySelector(".cam"), chiudi: () => document.querySelector(".cam .cam-chiudi").click() }, // fotocamera.js
     { aperto: () => !!perId("novita"), chiudi: () => perId("novita").chiudi() },
     { aperto: () => visibile("overlay-media"), chiudi: () => chiudiOverlayMedia() },
     { aperto: () => !!window.SchermoVivo?.grande(), chiudi: () => window.SchermoVivo.chiudiGrande() }, // lo schermo del PC in grande

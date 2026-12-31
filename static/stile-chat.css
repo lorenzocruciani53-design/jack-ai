@@ -316,14 +316,29 @@ img.media-generato.misurata {
 .msg img, .msg video, .msg iframe, .markdown img, .markdown svg { max-width: 100%; height: auto; }
 
 /* Foto e video in grande */
-.overlay-media { position: fixed; inset: 0; z-index: 1000; display: flex; flex-direction: column; background: rgba(0, 0, 0, 0.97); }
-.overlay-media-barra { flex-shrink: 0; display: flex; align-items: center; gap: 4px; padding: calc(10px + env(safe-area-inset-top)) 14px 10px; color: #eee; }
-.overlay-media-nome { flex: 1; font-size: 0.9em; opacity: 0.85; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.overlay-media-azione { display: flex; padding: 6px; border: none; border-radius: 8px; background: none; color: #eee; cursor: pointer; }
+.overlay-media:focus { outline: none; }
+.overlay-media { --via: 0; position: fixed; inset: 0; z-index: 1000; display: flex; flex-direction: column; background: rgba(0, 0, 0, calc(1 - 0.73 * var(--via))); color: #eee; }
+.overlay-media-barra { flex-shrink: 0; display: grid; grid-template-columns: 48px 1fr 48px; align-items: center; padding: calc(8px + env(safe-area-inset-top)) 8px 8px; }
+.overlay-media-conto { grid-column: 2; grid-row: 1; text-align: center; font-size: 0.9em; opacity: 0.8; font-variant-numeric: tabular-nums; }
+.overlay-media-azione { display: grid; place-items: center; width: 44px; height: 44px; border: none; border-radius: 50%; background: none; color: inherit; cursor: pointer; }
+#overlay-media-apri { grid-column: 3; }
 .overlay-media-azione:hover { background: rgba(255, 255, 255, 0.12); }
-@media (pointer: coarse) { .overlay-media-azione { padding: 11px; border-radius: 50%; } .overlay-media-barra { padding-left: 16px; padding-right: 6px; } }
-.overlay-media-contenuto { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; padding: 0 16px 16px; }
-.overlay-media-contenuto img, .overlay-media-contenuto video { max-width: 100%; max-height: 100%; object-fit: contain; border-radius: 8px; }
+.overlay-media-contenuto { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; }
+.overlay-media.pdf .overlay-media-contenuto { padding: 0 16px; }
+.overlay-media [hidden] { display: none !important; }
+.visore-nastro { direction: ltr; width: 100%; height: 100%; display: flex; overflow: auto hidden; scroll-snap-type: x mandatory; overscroll-behavior: contain; scrollbar-width: none; touch-action: pan-x; }
+.visore-nastro::-webkit-scrollbar { display: none; }
+.visore-nastro.ingrandita { overflow: hidden; touch-action: none; cursor: grab; }
+.visore-foglio { flex: 0 0 100%; min-width: 0; height: 100%; display: flex; align-items: center; justify-content: center; scroll-snap-align: center; scroll-snap-stop: always; }
+.visore-foglio img, .visore-foglio video { max-width: 100%; max-height: 100%; object-fit: contain; user-select: none; -webkit-user-drag: none; }
+.overlay-media-sotto { flex-shrink: 0; display: flex; justify-content: center; gap: 8px; padding: 8px 12px calc(12px + env(safe-area-inset-bottom)); }
+.overlay-media-sotto button { display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 92px; padding: 8px 10px; border: none; border-radius: 14px; background: none; color: inherit; font: inherit; font-size: 0.8em; cursor: pointer; }
+.overlay-media-sotto button:hover { background: rgba(255, 255, 255, 0.12); }
+.overlay-media-sotto button.in-corso { opacity: 0.45; }
+.overlay-media-freccia { position: absolute; top: 50%; display: grid; place-items: center; width: 44px; height: 44px; margin-top: -22px; border: none; border-radius: 50%; background: rgba(0, 0, 0, 0.5); color: #fff; cursor: pointer; }
+.overlay-media-freccia.prima { left: 14px; } .overlay-media-freccia.dopo { right: 14px; }
+@media (hover: none) { .overlay-media-freccia { display: none; } }
+.chip-allegato.si-apre { cursor: pointer; }
 .overlay-media-contenuto iframe { width: 100%; height: 100%; max-width: 900px; border: none; border-radius: 8px; background: #fff; }
 
 /* Modifica di un mio messaggio */
@@ -956,7 +971,14 @@ body.voce-coperta .area-principale { visibility: hidden; }
    -------------------------------------------------------------------------- */
 .cam { position: fixed; inset: 0; z-index: 1200; display: flex; align-items: center; justify-content: center; background: #05060a; color: #fff; animation: appare 0.18s ease-out; }
 .cam-vista, .cam-anteprima img, .cam-anteprima video { width: 100%; height: 100%; object-fit: contain; }
-.cam-vista.specchio { transform: scaleX(-1); }
+.cam-vista { transition: scale 0.2s ease-out, border-radius 0.2s; }
+.cam-vista.specchio, .cam-fermo.specchio { transform: scaleX(-1); }
+.cam-fermo { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; pointer-events: none; }
+.cam-fermo.via { opacity: 0; transition: opacity 0.22s; }
+/* Il flash davanti: lo schermo bianco intorno all'immagine */
+.cam.schermo-luce { background: #fff; }
+.cam.schermo-luce .cam-vista { width: auto; max-width: 100%; height: auto; max-height: 100%; scale: 0.74; border-radius: 40px; }
+.cam.schermo-luce .cam-scatta { border-color: #111; }
 .cam-anteprima { position: absolute; inset: 0; }
 .cam [hidden] { display: none !important; }
 .cam-lampo { position: absolute; inset: 0; background: #fff; opacity: 0; pointer-events: none; }
@@ -972,7 +994,6 @@ body.voce-coperta .area-principale { visibility: hidden; }
 .cam-flash[data-flash="acceso"] { background: #fff; color: #111; }
 .cam-flash[data-flash="acceso"] svg { fill: currentColor; }
 .cam-flash:not([data-flash="spento"]) .cam-barrato { display: none; }
-.cam.registra .cam-flash { visibility: hidden; }
 /* «Jack guarda dal vivo» (vista.js): fotocamera a tutto schermo, risposta in basso, tre comandi */
 dialog.vista { position: fixed; inset: 0; z-index: 1200; width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; padding: 0;
   border: none; background: #05060a; color: #fff; overflow: hidden; animation: appare 0.18s ease-out; }

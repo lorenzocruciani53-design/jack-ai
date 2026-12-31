@@ -168,6 +168,164 @@ public class IconaAppPlugin extends Plugin {
         call.resolve(r);
     }
 
+    // ---- Salvare e condividere una foto o un video della chat (static/visore.js): il browser dentro l'app non sa farlo.
+    // La pagina dice «percorso» (/media/..., preso qui dal server di Jack col tuo accesso) oppure «dati» (il file in base64,
+    // per quello che sta solo su questo telefono). Mai un indirizzo di un altro sito.
+
+    @PluginMethod
+    public void salvaMedia(PluginCall call) {
+        inDisparte(call, () -> {
+            File f = prendiMedia(call);
+            try {
+                String tipo = tipoDi(f.getName());
+                boolean video = tipo.startsWith("video/");
+                if (!video && !tipo.startsWith("image/")) throw new Exception("Non e' una foto ne' un video.");
+                if (Build.VERSION.SDK_INT < 29) {  // Android vecchio: senza permessi in piu' si passa dal menu «Condividi»
+                    condividi(f, tipo);
+                    return false;
+                }
+                android.content.ContentValues v = new android.content.ContentValues();
+                v.put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, "Jack-" + System.currentTimeMillis() + "-" + f.getName());
+                v.put(android.provider.MediaStore.MediaColumns.MIME_TYPE, tipo);
+                v.put(android.provider.MediaStore.MediaColumns.RELATIVE_PATH, video ? "Movies/Jack" : "Pictures/Jack");
+                v.put(android.provider.MediaStore.MediaColumns.IS_PENDING, 1);
+                android.content.ContentResolver galleria = getContext().getContentResolver();
+                Uri dove = galleria.insert(video ? android.provider.MediaStore.Video.Media.getContentUri(android.provider.MediaStore.VOLUME_EXTERNAL_PRIMARY)
+                        : android.provider.MediaStore.Images.Media.getContentUri(android.provider.MediaStore.VOLUME_EXTERNAL_PRIMARY), v);
+                if (dove == null) throw new Exception("La galleria non risponde.");
+                try (InputStream in = new java.io.FileInputStream(f); OutputStream out = galleria.openOutputStream(dove)) {
+                    copia(in, out);
+                } catch (Exception e) {
+                    galleria.delete(dove, null, null);  // niente foto a meta' nella galleria
+                    throw e;
+                }
+                v.clear();
+                v.put(android.provider.MediaStore.MediaColumns.IS_PENDING, 0);
+                galleria.update(dove, v, null, null);
+                return true;
+            } finally {
+                if (Build.VERSION.SDK_INT >= 29) f.delete();
+            }
+        });
+    }
+
+    @PluginMethod
+    public void condividiMedia(PluginCall call) {
+        inDisparte(call, () -> {
+            File f = prendiMedia(call);
+            condividi(f, tipoDi(f.getName()));
+            return false;
+        });
+    }
+
+    /** true se il file e' finito davvero nella galleria: la pagina lo dice solo allora. */
+    private interface Lavoro { boolean fai() throws Exception; }
+
+    private static void inDisparte(PluginCall call, Lavoro lavoro) {
+        new Thread(() -> {
+            try {
+                JSObject r = new JSObject();
+                r.put("salvato", lavoro.fai());
+                call.resolve(r);
+            } catch (Throwable e) {  // anche la memoria finita: l'app non si chiude
+                call.reject("Non riuscito.");
+            }
+        }).start();
+    }
+
+    private void condividi(File f, String tipo) {
+        Uri uri = FileProvider.getUriForFile(getContext(), getContext().getPackageName() + ".fileprovider", f);
+        Intent manda = new Intent(Intent.ACTION_SEND).setType(tipo).putExtra(Intent.EXTRA_STREAM, uri);
+        manda.setClipData(android.content.ClipData.newRawUri("", uri));
+        manda.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        Intent scelta = Intent.createChooser(manda, null);
+        scelta.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        getContext().startActivity(scelta);
+    }
+
+    private static String tipoDi(String nome) {
+        String est = nome.substring(nome.lastIndexOf('.') + 1).toLowerCase(java.util.Locale.ROOT);
+        String tipo = android.webkit.MimeTypeMap.getSingleton().getMimeTypeFromExtension(est);
+        return tipo != null && (tipo.startsWith("image/") || tipo.startsWith("video/") || tipo.equals("application/pdf")) ? tipo : "application/octet-stream";
+    }
+
+    private static long copia(InputStream in, OutputStream out) throws Exception {
+        byte[] buf = new byte[1 << 16];
+        int n;
+        long totale = 0;
+        while ((n = in.read(buf)) > 0) {
+            out.write(buf, 0, n);
+            totale += n;
+            if (totale > 2200L * 1024 * 1024) throw new Exception("File troppo grande.");
+        }
+        return totale;
+    }
+
+    /** Il file, in una cartella di passaggio che si svuota da sola: quelli di piu' di un'ora fa se ne vanno. */
+    private File prendiMedia(PluginCall call) throws Exception {
+        File cartella = new File(getContext().getCacheDir(), "media-jack");
+        cartella.mkdirs();
+        File[] vecchi = cartella.listFiles();
+        if (vecchi != null) for (File x : vecchi) if (x.lastModified() < System.currentTimeMillis() - 3600000L) x.delete();
+        String percorso = call.getString("percorso", ""), dati = call.getString("dati", ""), nome = call.getString("nome", "");
+        String est = "";
+        if (percorso != null && !percorso.isEmpty()) {
+            if (!percorso.matches("/media/[A-Za-z0-9._-]+")) throw new Exception("Indirizzo non valido.");
+            est = estensione(percorso);
+        }
+        if (est.isEmpty()) est = estensione(nome);
+        File f = File.createTempFile("foto", est.isEmpty() ? ".jpg" : "." + est, cartella);
+        try (OutputStream out = new FileOutputStream(f)) {
+            if (percorso != null && !percorso.isEmpty()) {
+                scaricaMedia(percorso, out);
+            } else {
+                if (dati == null || dati.isEmpty()) throw new Exception("Niente da salvare.");
+                out.write(android.util.Base64.decode(dati, android.util.Base64.DEFAULT));
+            }
+        } catch (Exception e) {
+            f.delete();
+            throw e;
+        }
+        return f;
+    }
+
+    private static String estensione(String nome) {
+        String e = nome == null || nome.lastIndexOf('.') < 0 ? "" : nome.substring(nome.lastIndexOf('.') + 1).toLowerCase(java.util.Locale.ROOT);
+        return e.matches("[a-z0-9]{2,5}") ? e : "";
+    }
+
+    private void scaricaMedia(String percorso, OutputStream out) throws Exception {
+        String base = getBridge().getConfig().getServerUrl();
+        if (base == null || !base.startsWith("https://")) throw new Exception("Indirizzo di Jack non valido.");
+        while (base.endsWith("/")) base = base.substring(0, base.length() - 1);
+        String indirizzo = base + percorso;
+        for (int salti = 0; salti < 5; salti++) {
+            HttpURLConnection c = (HttpURLConnection) new URL(indirizzo).openConnection();
+            try {
+                c.setInstanceFollowRedirects(false);
+                c.setConnectTimeout(20000);
+                c.setReadTimeout(60000);
+                if (indirizzo.startsWith(base + "/")) {  // il tuo accesso va solo al server di Jack, mai all'archivio dei file
+                    String biscotti = android.webkit.CookieManager.getInstance().getCookie(base);
+                    if (biscotti != null) c.setRequestProperty("Cookie", biscotti);
+                }
+                int codice = c.getResponseCode();
+                if (codice >= 300 && codice < 400) {
+                    String dove = c.getHeaderField("Location");
+                    if (dove == null || !dove.startsWith("https://")) throw new Exception("Indirizzo non valido.");
+                    indirizzo = dove;
+                    continue;
+                }
+                if (codice != 200) throw new Exception("File non disponibile (" + codice + ").");
+                try (InputStream in = c.getInputStream()) { copia(in, out); }
+                return;
+            } finally {
+                c.disconnect();
+            }
+        }
+        throw new Exception("Troppi rinvii.");
+    }
+
     @PluginMethod
     public void aggiorna(PluginCall call) {
         Context ctx = getContext();

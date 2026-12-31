@@ -63,6 +63,19 @@ function creaChip(f) {
     nome.textContent = f.file.name;
     chip.append(icona, nome);
   }
+  // Un tocco la apre grande: da li' si scorrono le altre da mandare, e si tolgono.
+  if (f.tipo === "immagine" || f.tipo === "video") {
+    chip.classList.add("si-apre");
+    chip.tabIndex = 0;
+    chip.setAttribute("role", "button");
+    chip.setAttribute("aria-label", f.tipo === "video" ? "Video" : "Foto");
+    chip.addEventListener("keydown", (e) => { if (e.target === chip && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); chip.click(); } });
+    chip.addEventListener("click", (e) => {
+      if (e.target.closest(".btn-chiudi-chip") || !f.anteprimaUrl) return;
+      apriOverlayMedia("", f.anteprimaUrl, f.tipo, fileInAttesa.filter((x) => x.anteprimaUrl && (x.tipo === "immagine" || x.tipo === "video"))
+        .map((x) => ({ nome: x.file.name, url: x.anteprimaUrl, tipo: x.tipo, qui: x === f, togli: () => rimuoviAllegatoSingolo(x) })));
+    });
+  }
   const chiudi = document.createElement("button");
   chiudi.type = "button";
   chiudi.className = "btn-chiudi-chip";
