@@ -74,6 +74,7 @@ def segna(stato: dict, pc: str, azione: str, a: dict | None, esito: dict) -> Non
         chi = _chiave(azione, pc, a)
         stato["titoli_pc"] = [*(stato.get("titoli_pc") or [])[-5:], (titolo["t"] or "")[:200]]
         stato.setdefault("dove_pc", {})[chi] = titolo["u"] or ""
+        stato.setdefault("finestre_pc", {})[chi] = (titolo["t"] or "")[:200]   # di che finestra sono quelle righe: titoli_pc mescola lo schermo e il browser di Jack
     if not nuovo:
         return
     stato.setdefault("schede_viste", set()).update(v[1] for v in nuovo.values() if v[0] == "scheda" and v[2])
