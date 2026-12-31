@@ -50,7 +50,7 @@ def manca(stato: dict, risposta) -> str:
     detto = " ".join(detto.split())
     if not detto or len(detto) > 200 or detto.endswith("?") or _LA_VUOLE_COSI.search(_liscio(detto)) or dopo_la_domanda._SOLO_NO.fullmatch(_liscio(detto)) or dopo_la_domanda._LASCIA.search(_liscio(detto)):
         return ""
-    if azioni_pc.offre_altro(dopo_la_domanda.coi_pulsanti(prima)):   # «C'è qualcos'altro che ti serve?»: cortesia, non una domanda da cui andare avanti
+    if gia_concluso.solo_cortesia(prima):   # «C'è qualcos'altro che ti serve?»: cortesia, non una domanda da cui andare avanti
         return ""
     chiuse = [gia_concluso._ultima_domanda(t) for t in (prima, risposta)]
     if any(azioni_pc.chiede_permesso(d) for d in chiuse if d):

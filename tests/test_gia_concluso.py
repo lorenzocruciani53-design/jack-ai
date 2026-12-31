@@ -94,8 +94,11 @@ for ultima, detto in ((f"{FATTO}\n\nC'è qualcos'altro che ti serve?", "sì"), (
     s, r, volte = due_giri(ultima, detto)
     ver(len(s.partite) == 1 and not volte, f"«{ultima[-30:]}», «{detto}»: niente rifatto, e nessuna domanda all'AI", (s.partite, len(volte)))
     ver(r == "Dimmi pure: che cosa ti serve?", f"«{detto}»: gli si chiede che cosa", r)
-for ultima, detto in ((f"{FATTO} C'è qualcos'altro che ti serve?", "sì, che tempo fa domani?"), (f"{FATTO} C'è qualcos'altro che ti serve?", "no"), (f"{FATTO} Vuoi che prenoti anche domenica?", "sì"), (FATTO, "sì"), (f"{FATTO} C'è qualcos'altro che ti serve?", "procedi")):
+for ultima, detto in ((f"{FATTO} C'è qualcos'altro che ti serve?", "sì, che tempo fa domani?"), (f"{FATTO} C'è qualcos'altro che ti serve?", "no"), (f"{FATTO} Vuoi che prenoti anche domenica?", "sì"), (FATTO, "sì"), (f"{FATTO} Vuoi che lo segni nel calendario, o che faccia altro?", "sì"), (f"{FATTO} Vuoi che cerchi altro in quel circolo?", "sì"), (f"{FATTO} C'è qualcos'altro che ti serve?", "procedi")):
     ver(G.vuole_altro(detto, ultima) == "", f"«{ultima[-34:]}», «{detto}»: ci pensa l'AI", G.vuole_altro(detto, ultima))
+for d in ("C'è qualcos'altro che ti serve?", "Ti serve altro?", "Vuoi che faccia altro?", "Hai bisogno di altro?", "Posso fare altro per te?", "C’è altro che posso fare per te?", "Is there anything else you need?", "Can I help you with anything else?", "Brauchst du noch etwas?",
+          "As-tu besoin d'autre chose ?", "¿Necesitas algo más?", "Precisa de mais alguma coisa?"):
+    ver(G.solo_cortesia(f"Fatto. {d}"), f"di cortesia: «{d}»")
 ver(G.vuole_altro("yes please", "Done. Is there anything else you need?", "en") == "Go ahead: what do you need?" and G.vuole_altro("sì", "Fatto. Ti serve altro?", "nl") == "", "nella lingua della chat; in una lingua che non conosce ci pensa l'AI")
 GIA = "L'ho già fatto prima:\n\n- Sul sito del circolo ho prenotato il campo per sabato alle 17.\n- La prenotazione è la CT-101.\n\nTi serve altro?"
 s, r, volte = due_giri(f"{FATTO} C'è qualcos'altro che ti serve?", "va bene, fallo", APRE, GIA, *TUTTO, "Ho prenotato il campo.")

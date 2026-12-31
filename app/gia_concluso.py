@@ -211,15 +211,26 @@ _SI_E_BASTA = re.compile(r"\W{0,4}(?:s[iì]|sí|yes|yeah|yep|sure|ja|oui|sim|cer
 _DIMMI = {"it": "Dimmi pure: che cosa ti serve?", "en": "Go ahead: what do you need?", "de": "Sag mir einfach, was du brauchst.", "fr": "Dis-moi : de quoi as-tu besoin ?", "es": "Dime: ¿qué necesitas?", "pt": "Pode falar: do que você precisa?"}
 
 
+# «Vuoi che lo apro davanti a te, o che aggiunga qualcos'altro?» invece propone una cosa vera: di cortesia e' solo una domanda fatta tutta di queste parole.
+_DI_CORTESIA = frozenset("c ce è e c'è c'e' altro altra altre qualcosa qualcos cosa cose che ti te mi serve servono occorre posso puoi fare farti faccia far fai per vuoi vorresti desideri hai bisogno di d cui aiutarti aiuto aiuti con in su sul questo oggi adesso ora ancora da qui pc computer jack "
+                         "is are there anything something else you your need can could i help with do for would like me to want today now other things that "
+                         "brauchst du noch etwas sonst was kann ich für dich tun gibt es möchtest dir helfen soll as tu t il a besoin autre chose puis je faire pour toi veux que fasse quelque y qu "
+                         "necesitas algo más puedo hacer por ti quieres haga hay ayudarte otra en precisa mais alguma coisa outra fazer você quer há de".split())
+
+
+def solo_cortesia(ultima) -> bool:
+    """«C'è qualcos'altro che ti serve?»: non propone niente."""
+    return azioni_pc.offre_altro(ultima) and all(p in _DI_CORTESIA for p in re.findall(r"[^\W_]+", _ultima_domanda(ultima).lower()))
+
+
 def vuole_altro(detto, ultima, lingua: str = "it") -> str:
     """«Ti serve altro?», «sì»: si chiede che cosa, senza AI e senza rifare niente. "" = ci pensa l'AI."""
-    from . import dopo_la_domanda   # solo qui: e' lui che chiama questo file
-    return _DIMMI.get(lingua, "") if _SI_E_BASTA.fullmatch(_detto(detto)) and azioni_pc.offre_altro(dopo_la_domanda.coi_pulsanti(ultima)) else ""
+    return _DIMMI.get(lingua, "") if _SI_E_BASTA.fullmatch(_detto(detto)) and solo_cortesia(ultima) else ""
 
 
 def _ne_offre_un_altro(ultima) -> bool:
     """«Vuoi che prenoti anche domenica?» si'. «C'è qualcos'altro che ti serve?» e' cortesia: non c'e' un altro lavoro."""
-    return bool(_UN_ALTRO.search(_ultima_domanda(ultima))) and not azioni_pc.offre_altro(ultima)
+    return bool(_UN_ALTRO.search(_ultima_domanda(ultima))) and not solo_cortesia(ultima)
 
 
 _DICE_GIA = re.compile(r"\bgi[aà]\s+(?:stat[oaie]\s+)?\w{2,20}[ts][oaie]\b|\balready\s+(?:been\s+)?(?:done|did|\w{2,20}ed|set|sent|made)\b|\bschon\s+(?:erledigt|gemacht)\b|\bdéjà\s+(?:été\s+)?(?:fait|\w{2,20}[ée]e?s?)\b", re.I)
