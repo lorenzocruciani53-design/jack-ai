@@ -18,6 +18,9 @@ MAX_ALLEGATO = 4000  # la domanda e la risposta, quando si segnala una risposta 
 DAL_SITO = "sito:"
 DAL_SITO_AL_GIORNO = 60   # in tutto: una valanga di messaggi finti non riempie il database
 DAL_SITO_MESI = 12        # poi si cancellano da soli (lo promette la Privacy)
+# «Avvisami quando apre» (sito_chiuso.py): «attesa:» e l'email. Stessa tabella, ma non sono messaggi a cui rispondere: fuori dagli elenchi.
+IN_ATTESA = "attesa:"
+IN_ATTESA_AL_GIORNO = 3000
 
 
 class Troppi(Exception):
@@ -35,7 +38,7 @@ class _BackendMemoria:
         return sum(1 for s in self._segnalazioni if s["username"] == username and s["creata_at"] >= dal)
 
     def elenco(self, limite: int, tipo: str = "", username: str = "") -> list[dict]:
-        righe = [dict(s) for s in self._segnalazioni if (not tipo or s["tipo"] == tipo) and (not username or s["username"] == username)]
+        righe = [dict(s) for s in self._segnalazioni if (not tipo or s["tipo"] == tipo) and (s["username"] == username if username else not s["username"].startswith(IN_ATTESA))]
         return sorted(righe, key=lambda s: s["creata_at"], reverse=True)[:limite]
 
     def elimina_di(self, username: str) -> None:
@@ -45,7 +48,13 @@ class _BackendMemoria:
         return sum(1 for s in self._segnalazioni if s["username"].startswith(DAL_SITO) and s["creata_at"] >= dal)
 
     def scadute_dal_sito(self, prima: str) -> None:
-        self._segnalazioni = [s for s in self._segnalazioni if not (s["username"].startswith(DAL_SITO) and s["creata_at"] < prima)]
+        self._segnalazioni = [s for s in self._segnalazioni if not (s["username"].startswith((DAL_SITO, IN_ATTESA)) and s["creata_at"] < prima)]
+
+    def conta_attesa(self, dal: str = "") -> int:
+        return sum(1 for s in self._segnalazioni if s["username"].startswith(IN_ATTESA) and s["creata_at"] >= dal)
+
+    def in_attesa(self, da: int, quante: int) -> list[dict]:
+        return sorted((dict(s) for s in self._segnalazioni if s["username"].startswith(IN_ATTESA)), key=lambda s: s["creata_at"])[da:da + quante]
 
 
 class _BackendSupabase:
@@ -65,6 +74,8 @@ class _BackendSupabase:
             q = q.eq("tipo", tipo)
         if username:
             q = q.eq("username", username)
+        else:
+            q = q.not_.like("username", IN_ATTESA + "%")
         return q.order("creata_at", desc=True).limit(limite).execute().data or []
 
     def elimina_di(self, username: str) -> None:
@@ -75,7 +86,16 @@ class _BackendSupabase:
         return len(resp.data or [])
 
     def scadute_dal_sito(self, prima: str) -> None:
-        self.client.table("segnalazioni").delete().like("username", DAL_SITO + "%").lt("creata_at", prima).execute()
+        for inizio in (DAL_SITO, IN_ATTESA):
+            self.client.table("segnalazioni").delete().like("username", inizio + "%").lt("creata_at", prima).execute()
+
+    def conta_attesa(self, dal: str = "") -> int:
+        q = self.client.table("segnalazioni").select("id", count="exact").like("username", IN_ATTESA + "%")
+        return (q.gte("creata_at", dal) if dal else q).limit(1).execute().count or 0
+
+    def in_attesa(self, da: int, quante: int) -> list[dict]:
+        return (self.client.table("segnalazioni").select("username,testo,creata_at").like("username", IN_ATTESA + "%").order("creata_at")
+                .range(da, da + quante - 1).execute().data or [])
 
 
 _backend = None
@@ -138,6 +158,29 @@ def elenco(limite: int = 100, tipo: str = "", username: str = "") -> list[dict]:
 def pulisci_dal_sito() -> None:
     """Dal giro di ogni ora: i messaggi del sito piu' vecchi di DAL_SITO_MESI si cancellano, anche se non ne arrivano altri."""
     _ottieni_backend().scadute_dal_sito((datetime.now(timezone.utc) - timedelta(days=30.5 * DAL_SITO_MESI)).isoformat())
+
+
+def aspetta(email: str, testo: str = "", dove: str = "") -> None:
+    """«Avvisami quando apre»: un'email una volta sola. Troppi: oggi basta. Se il database non risponde l'errore esce."""
+    adesso, backend = datetime.now(timezone.utc), _ottieni_backend()
+    if backend.conta_recenti(IN_ATTESA + email, "2000-01-01T00:00:00+00:00"):   # c'e' gia'; il database vuole una data intera
+        return
+    if backend.conta_attesa((adesso - timedelta(days=1)).isoformat()) >= IN_ATTESA_AL_GIORNO:
+        raise Troppi
+    backend.salva({"id": str(uuid.uuid4()), "username": IN_ATTESA + email, "tipo": "altro", "testo": " ".join((testo or "").split())[:300],
+                   "dove": ("sito · " + (dove or ""))[:200], "creata_at": adesso.isoformat()})
+
+
+def quanti_aspettano() -> int:
+    return _ottieni_backend().conta_attesa()
+
+
+def chi_aspetta() -> list[dict]:
+    """Tutti, dal primo arrivato: email, per cosa lo userebbe, quando. Mille alla volta: di piu' il database non ne da'."""
+    tutti: list[dict] = []
+    while pezzo := _ottieni_backend().in_attesa(len(tutti), 1000):
+        tutti += pezzo
+    return [{"email": r["username"].removeprefix(IN_ATTESA), "per_cosa": r.get("testo") or "", "quando": r["creata_at"]} for r in tutti]
 
 
 def invia_dal_sito(email: str, testo: str, dove: str = "") -> dict:

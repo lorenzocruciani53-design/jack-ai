@@ -57,9 +57,9 @@ def main() -> None:
                             da_prendere.add(q.path)
                     testo = testo.replace(VERO, NUOVO).replace("https://jackspace.onrender.com", NUOVO)
                     assert "onrender" not in testo, f"{p}: c'è ancora l'indirizzo vero"
-                    if p == "/static/sito-assistenza.js":   # una pagina ferma non riceve messaggi: vanno al server vero (testo semplice: niente domanda prima)
+                    if p in ("/static/sito-assistenza.js", "/static/sito-avvisami.js"):   # una pagina ferma non riceve messaggi: vanno al server vero (testo semplice: niente domanda prima)
                         testo = testo.replace('fetch("/api/', f'fetch("{VERO}/api/').replace('"Content-Type": "application/json"', '"Content-Type": "text/plain"')
-                        assert testo.count(f"{VERO}/api/assistenza/sito") == testo.count("text/plain") == 1
+                        assert testo.count(f"{VERO}/api/") == testo.count("text/plain") == 1
                     dati = testo.encode("utf-8")
                 f = pubblica / (p[1:] + FORME.get(tipo, ""))
                 f.parent.mkdir(parents=True, exist_ok=True)
