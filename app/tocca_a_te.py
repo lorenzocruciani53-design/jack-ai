@@ -1,4 +1,4 @@
-"""«Tocca a te»: nel browser di Jack una pagina non va avanti senza l'utente (31/12/2026, Lorenzo: «se non può entrare da una parte ti dice: quando hai fatto scrivimi fatto»).
+"""«Tocca a te»: nel browser di Jack una pagina non va avanti senza l'utente (chiesto così il 31/12/2026: «se non può entrare da una parte ti dice: quando hai fatto scrivimi fatto»).
 
 Un controllo «non sono un robot», un accesso, il codice arrivato per SMS, un sito che senza un sì ai cookie non va avanti: Jack non li fa. Prima lo diceva a fine risposta, il lavoro finiva li' e bisognava rispiegargli tutto. Adesso
 - mette la pagina davanti all'utente, col riquadro su quello che deve fare (la guida, guida.py), e in chat compare la scheda «Tocca a te» con «Fatto» e «Non adesso»;

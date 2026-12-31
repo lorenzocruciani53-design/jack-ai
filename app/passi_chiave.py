@@ -1,4 +1,4 @@
-"""«1 Copia → 2 Incolla → 3 Salva»: una chiave che passa da un sito a un altro (31/12/2026, Lorenzo: «mi dicevi copia questo, in enorme, e poi la schermata 2 in alto si chiamava 2 incolla»).
+"""«1 Copia → 2 Incolla → 3 Salva»: una chiave che passa da un sito a un altro (chiesto così il 31/12/2026: «mi dicevi copia questo, in enorme, e poi la schermata 2 in alto si chiamava 2 incolla»).
 
 Il pannello del Browser fa vedere a che punto si e', e le due schede prendono il nome del loro passo (static/pannello-browser.js). Vale quando la chiave la passa Jack (pc_browser_copia e
 pc_browser_incolla, da ai_router._esegui_browser) e quando la passa l'utente coi clic fatti vedere nella pagina (guida_chiave.py). Qui ci sono solo i nomi dei siti: la chiave il server non la vede mai."""
