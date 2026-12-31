@@ -54,6 +54,8 @@ show me where to click to change my password on Netflix|change my password|Netfl
 muéstrame dónde hacer clic para cambiar la contraseña de Netflix|cambiar la contraseña|Netflix
 montre-moi où cliquer pour changer le mot de passe sur Netflix|changer le mot de passe|Netflix
 zeig mir, wo ich klicken muss, um mein Passwort bei Netflix zu ändern|Passwort|Netflix
+Zeig mir, wo ich klicken muss, um mein Netflix-Passwort zu ändern|mein Passwort zu ändern|Netflix
+Zeig mir, wo ich klicken muss, um Netflix zu kündigen|kündigen|Netflix
 me mostra onde clicar para mudar a senha da Netflix|mudar a senha|Netflix
 vorrei che mi guidassi a cambiare la password di Netflix|cambiare la password|Netflix
 mi puoi guidare a cambiare la foto su Facebook?|cambiare la foto|Facebook

@@ -16,7 +16,7 @@ import re
 import time
 from collections import OrderedDict
 
-from . import elenco_visto, estranei, ha_risposto, pc_pagina, quanti_nel_modulo
+from . import azioni_pc, elenco_visto, estranei, ha_risposto, pc_pagina, quanti_nel_modulo
 
 MASSIMO_CHAT, PER_CHAT, DURA = 500, 40, 6 * 3600
 _FATTI: OrderedDict[tuple, list[dict]] = OrderedDict()
@@ -206,6 +206,36 @@ def risposta(username: str, conv_id: str, detto, ultimo_messaggio, ultima, lingu
     return _racconta(fatti, lingua, _da_il_via(detto) or not _VA_BENE.search(_ultima_domanda(ultima)))
 
 
+# «Fatto. C'è qualcos'altro che ti serve?», «sì»: che cosa gli serve non l'ha ancora detto. Preso per un «vai avanti», con un'AI vera ha creato una seconda chiave, e al posto di quella giusta ne ha messa una inventata (31/12/2026).
+_SI_E_BASTA = re.compile(r"\W*(?:s[iì]|sí|yes|yeah|yep|sure|ja|oui|sim|certo|claro)(?:\W{1,3}(?:s[iì]|grazie|jack|certo|thanks|please|danke|bitte|merci|gracias|obrigad[oa]))*\W*", re.I)
+_DIMMI = {"it": "Dimmi pure: che cosa ti serve?", "en": "Go ahead: what do you need?", "de": "Sag mir einfach, was du brauchst.", "fr": "Dis-moi : de quoi as-tu besoin ?", "es": "Dime: ¿qué necesitas?", "pt": "Pode falar: do que você precisa?"}
+
+
+def vuole_altro(detto, ultima, lingua: str = "it") -> str:
+    """«Ti serve altro?», «sì»: si chiede che cosa, senza AI e senza rifare niente. "" = ci pensa l'AI."""
+    from . import dopo_la_domanda   # solo qui: e' lui che chiama questo file
+    return _DIMMI.get(lingua, "") if _SI_E_BASTA.fullmatch(_detto(detto)) and azioni_pc.offre_altro(dopo_la_domanda.coi_pulsanti(ultima)) else ""
+
+
+def _ne_offre_un_altro(ultima) -> bool:
+    """«Vuoi che prenoti anche domenica?» si'. «C'è qualcos'altro che ti serve?» e' cortesia: non c'e' un altro lavoro."""
+    return bool(_UN_ALTRO.search(_ultima_domanda(ultima))) and not azioni_pc.offre_altro(ultima)
+
+
+_DICE_GIA = re.compile(r"\bgi[aà]\s+(?:stat[oaie]\s+)?\w{2,20}[ts][oaie]\b|\balready\s+(?:been\s+)?(?:done|did|\w{2,20}ed|set|sent|made)\b|\bschon\s+(?:erledigt|gemacht)\b|\bdéjà\s+(?:été\s+)?(?:fait|\w{2,20}[ée]e?s?)\b", re.I)
+_DI_SOLDI = re.compile(r"\b(?:pag[ao]\w*|bonific\w*|vers\w*|acquist\w*|compr\w*|paid|pay\w*|bought|bezahl\w*|pay[ée]\w*|achet\w*)\b", re.I)
+
+
+def lo_dice(stato: dict, risposta) -> bool:
+    """«L'ho già fatto prima: ho creato la chiave e l'ho messa sul server», e nella risposta di prima era partito davvero: e' vero, anche se adesso ha solo guardato. Mandato indietro, ne creava un'altra."""
+    if not isinstance(risposta, str) or not _DICE_GIA.search(risposta[:3000]) or _DI_SOLDI.search(risposta[:3000]):   # di un pagamento non si crede mai a una parola
+        return False
+    detti = [(chi, t) for chi, t in stato.get("detti_prima") or [] if isinstance(t, str)]
+    ultima, suo = next((t for chi, t in reversed(detti) if chi == "assistant"), ""), next((t for chi, t in reversed(detti) if chi == "user"), "")
+    detto = estranei._richiesta(stato)
+    return bool(suo) and (solo_un_si(detto) or _ripete(detto, suo)) and not _ne_offre_un_altro(ultima) and bool(_di_prima(_chat(stato), suo))
+
+
 def _ripete(detto, prima) -> bool:
     """«Sì sì, metti tutto come c'è scritto nella lettera!», e i cinque giochi della lettera li ha appena registrati: ogni parola che conta c'era gia' nella richiesta di prima. Senza saperlo un'AI vera ha creato una
     cartella «Scaffale D» sul Desktop e ha provato cinque volte a scriverci dentro (27/12/2026)."""
@@ -262,7 +292,7 @@ def fermo(stato: dict, nome: str, a: dict) -> str:
     ultima, suo = next((t for chi, t in reversed(prima) if chi == "assistant"), ""), next((t for chi, t in reversed(prima) if chi == "user"), "")
     si = solo_un_si(detto)
     uguale = lambda r: si or r["detto"] == _detto(detto)   # noqa: E731   «Rigenera», o la stessa frase mandata un'altra volta
-    if _UN_ALTRO.search(_detto(detto)) or si and _UN_ALTRO.search(_ultima_domanda(ultima)):
+    if _UN_ALTRO.search(_detto(detto)) or si and _ne_offre_un_altro(ultima):
         return ""
     if si and (gia := a_posto(_chat(stato), detto, suo, ultima)) and suoi[-1] in gia:
         r = suoi[-1]

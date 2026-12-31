@@ -56,7 +56,7 @@ _FORTE = [re.compile(r, _I) for r in (
     r"\bshow\s+me\s+(?:exactly\s+)?(?:where|which\s+(?:button|link|one))\s+(?:to\s+|i\s+(?:should|need\s+to|have\s+to|must)\s+)?(?:click|press|tap|go)\b|\b(?:guide|walk)\s+me\s+(?:through|to|on|in|step\s+by\s+step)\b|\bwhere\s+(?:do|should|must)\s+i\s+(?:click|press|tap)\b|\b(?:which|what)\s+button\s+(?:do|should|must)\s+i\s+(?:press|click)\b",
     r"\bgu[ií][ae]me\b|\b(?:mu[eé]strame|ens[eé][ñn]ame|dime)\s+(?:d[oó]nde|qu[eé]\s+bot[oó]n)\s+(?:(?:hago|hacer|tengo\s+que\s+hacer|debo\s+hacer)\s+clic|pulsar?|debo\s+pulsar)\b|\bd[oó]nde\s+(?:hago|debo\s+hacer|tengo\s+que\s+hacer)\s+clic\b|\bqu[eé]\s+bot[oó]n\s+(?:pulso|debo\s+pulsar|tengo\s+que\s+pulsar)\b",
     r"\bguide[sz]?[-\s]moi\b|\b(?:montre|dis)[-\s]moi\s+(?:o[uù]|quel\s+bouton)\s+(?:cliquer|appuyer|je\s+(?:dois|clique))\b|\bo[uù]\s+(?:est-ce\s+que\s+je\s+|dois-je\s+|je\s+dois\s+)?cliqu\w+\b|\bquel\s+bouton\s+(?:dois-je|je\s+dois)\b",
-    r"\bf[uü]hre?\s+mich\b|\bzeige?\s+mir,?\s+(?:wo|welche[nr]?\s+knopf)\b.{0,40}\bklick\w*|\bwo\s+(?:muss|soll|kann)\s+ich\s+(?:hin)?klicken\b|\bwelchen\s+(?:knopf|button)\s+(?:muss|soll)\s+ich\b",
+    r"\bf[uü]hre?\s+mich\b|\bzeige?\s+mir,?\s+(?:wo|welche[nr]?\s+knopf)\b.{0,40}\bklick\w*(?:\s+(?:muss|soll|kann|darf))?(?:,?\s+um\b(?=.{2,120}\bzu\b|.{2,120}\w+zu\w+))?|\bwo\s+(?:muss|soll|kann)\s+ich\s+(?:hin)?klicken\b|\bwelchen\s+(?:knopf|button)\s+(?:muss|soll)\s+ich\b",
     r"\b(?:me\s+guia|guia-?me|me\s+guie)\b|\b(?:me\s+mostr[ae]|mostr[ae]-me)\s+(?:onde|qual\s+bot[aã]o)\s+(?:(?:eu\s+)?(?:clico|devo\s+clicar|tenho\s+que\s+clicar)|clicar)\b|\bonde\s+(?:eu\s+)?(?:clico|devo\s+clicar|tenho\s+que\s+clicar)\b")]
 # Vuole vederlo fare, ma lo direbbe anche di una ricetta: vale solo se si parla di un sito.
 _MEDIA = [re.compile(r, _I) for r in (
@@ -369,10 +369,14 @@ def chiede(testo, fidati: bool = False) -> Richiesta | None:
     return replace(r, fa_jack=not lui) if r.modo != "offri" else r
 
 
+# «Mein Netflix-Passwort», «das Spotify-Konto»: in tedesco il nome del sito sta attaccato alla parola dopo (31/12/2026)
+_ATTACCATO = re.compile(r"\b([A-ZÄÖÜ]\w{1,30})-(?=(?:Passwort|Kennwort|Konto|Account|Abo|Abonnement|Mitgliedschaft|Profil|Rechnung)\w{0,6}\b)")
+
+
 def _chiede(testo, fidati: bool = False) -> Richiesta | None:
     if not isinstance(testo, str) or not 3 < len(testo) <= 1500:
         return None
-    t = _IMPRECA.sub(r"\1", " ".join(testo.replace("’", "'").replace("‘", "'").split()))
+    t = _ATTACCATO.sub(r"\1 ", _IMPRECA.sub(r"\1", " ".join(testo.replace("’", "'").replace("‘", "'").split())))
     if t.startswith("(Sto guidando"):   # in macchina non si clicca niente
         return None
     if _RIPRENDI.match(t) and "guida" in t.lower():

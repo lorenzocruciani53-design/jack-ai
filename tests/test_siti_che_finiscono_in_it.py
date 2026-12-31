@@ -89,6 +89,7 @@ for nome, dice, chiesto, prima_era, adesso_e, torna in (
         ("ha detto di no", "no", VUOLE, TUTTA, TUTTA, False),
         ("una domanda nuova", "che tempo fa domani?", VUOLE, TUTTA, "Domani piove.", False),
         ("due barzellette", "sì", "dimmi una barzelletta", "Un pesce entra in un bar e chiede da bere. Ne vuoi un'altra?", "Due gatti parlano sul tetto della luna piena. Ne vuoi un'altra?", False),
+        ("la domanda di cortesia non e' un via libera", "sì", "prendi una chiave nuova e mettila sul server", "Fatto: la chiave è sul server. C'è qualcos'altro che ti serve?", "La chiave è già sul server. C'è qualcos'altro che ti serve?", False),
         ("la risposta vera", "Milano", VUOLE, TUTTA, "A Milano danno Il faro spento alle 21:30.", False)):
     nota = ridetta.manca(stato_di(dice, chiesto, prima_era), adesso_e)
     ver(bool(nota) is torna, f"{nome}: {'torna indietro' if torna else 'va bene cosi'}", nota)

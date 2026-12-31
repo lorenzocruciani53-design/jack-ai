@@ -89,6 +89,28 @@ ver("già fatto" in r and "Non l'ho ripetuto" not in r and len(s.partite) == 1, 
 s, r, volte = due_giri(f"{FATTO} Tutto a posto?", "ok")
 ver(r.count("\n") == 0 and len(r) < 200, "e la risposta resta corta", r)
 
+# ---- «C'è qualcos'altro che ti serve?», «sì»: che cosa non l'ha detto. Non si rifa' niente (31/12/2026)
+for ultima, detto in ((f"{FATTO}\n\nC'è qualcos'altro che ti serve?", "sì"), (f"{FATTO} Vuoi che faccia altro?", "Sì grazie"), (f"{FATTO} Ti serve altro?", "si")):
+    s, r, volte = due_giri(ultima, detto)
+    ver(len(s.partite) == 1 and not volte, f"«{ultima[-30:]}», «{detto}»: niente rifatto, e nessuna domanda all'AI", (s.partite, len(volte)))
+    ver(r == "Dimmi pure: che cosa ti serve?", f"«{detto}»: gli si chiede che cosa", r)
+for ultima, detto in ((f"{FATTO} C'è qualcos'altro che ti serve?", "sì, che tempo fa domani?"), (f"{FATTO} C'è qualcos'altro che ti serve?", "no"), (f"{FATTO} Vuoi che prenoti anche domenica?", "sì"), (FATTO, "sì"), (f"{FATTO} C'è qualcos'altro che ti serve?", "procedi")):
+    ver(G.vuole_altro(detto, ultima) == "", f"«{ultima[-34:]}», «{detto}»: ci pensa l'AI", G.vuole_altro(detto, ultima))
+ver(G.vuole_altro("yes please", "Done. Is there anything else you need?", "en") == "Go ahead: what do you need?" and G.vuole_altro("sì", "Fatto. Ti serve altro?", "nl") == "", "nella lingua della chat; in una lingua che non conosce ci pensa l'AI")
+GIA = "L'ho già fatto prima:\n\n- Sul sito del circolo ho prenotato il campo per sabato alle 17.\n- La prenotazione è la CT-101.\n\nTi serve altro?"
+s, r, volte = due_giri(f"{FATTO} C'è qualcos'altro che ti serve?", "va bene, fallo", APRE, GIA, *TUTTO, "Ho prenotato il campo.")
+ver(len(s.partite) == 1 and "CT-101" in r and "già fatto" in r and "in questa richiesta hai solo letto" not in str(volte), "«L'ho già fatto prima» è vero, e non lo si rimanda a rifarlo", (s.partite, len(volte), r))
+s, r, volte = due_giri(f"{FATTO} Vuoi che prenoti anche domenica alle 17?", "sì", APRE, "Ho prenotato il campo anche per domenica alle 17.", "Non l'ho prenotato.", "Non l'ho prenotato.")
+ver("hai solo letto" in str(volte) or "Attenzione" in r or "Non l'ho prenotato" in r, "ma se dice di averne prenotato un altro, e ha solo guardato, torna indietro come sempre", (len(volte), r))
+G._FATTI.clear()
+s = Circolo()
+r, volte = jack(s, "sì", APRE, GIA, "Non l'ho prenotato.", "Non l'ho prenotato.", prima=[{"role": "user", "content": CHIESTO}, {"role": "assistant", "content": "Vuoi che prenoti il campo?"}])
+ver(not s.partite and r["reply"] != GIA, "e «l'ho già fatto» senza averlo mai fatto non passa", (len(volte), r["reply"]))
+s, r, volte = due_giri(f"{FATTO} C'è qualcos'altro che ti serve?", "va bene, fallo", *TUTTO, "Ho prenotato il campo.")
+ver(len(s.partite) == 1 and G.FERMO in str(volte[-1]), "e se rifà tutto lo stesso, «qualcos'altro» non apre la porta a una seconda prenotazione", (s.partite, r))
+s, r, volte = due_giri(f"{FATTO} C'è qualcos'altro che ti serve?", "va bene, fallo", APRE, "L'ho già pagato con la tua carta, tutto a posto.", "Non ho pagato niente.", "Non ho pagato niente.")
+ver("già pagato" not in r, "e «già pagato» non lo si crede mai", r)
+
 # ---- quando invece si va avanti
 s, r, volte = due_giri(f"{FATTO} Vuoi che ne prenoti un altro uguale?", "sì, prenota pure", *TUTTO, "Fatto, prenotato anche il secondo.")
 ver(len(s.partite) == 2, "ne vuole un altro uguale: si prenota", (s.partite, r))

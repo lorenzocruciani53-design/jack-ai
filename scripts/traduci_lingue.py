@@ -90,6 +90,7 @@ _PROGETTO = "In Jack, on the page of one project (a folder with the user's files
 _TMP = "In Jack, about a temporary chat: it lives only on this device and deletes itself after a while. "
 _COPIA = "In Jack Code, a coding assistant: in a temporary session Jack works on a copy of the user's project, then the user applies the changes or throws the copy away. "
 NOTE = {
+    "Quando serve la tua mano, Jack ti aspetta": "Title of a short tip. «la tua mano» = your help: when a website needs the person (sign in, robot check), Jack waits for them. Say it naturally, not literally «hand».",
     "senza carta": "Small label under the word Free on the download page: no payment card needed. «carta» is a credit/debit card, never paper.",
     "Senza carta.": "Short note next to the sign-up button: no payment card needed. «carta» is a credit/debit card, never paper.",
     "Gratis, senza carta.": "Short note under the sign-up button: free, no payment card needed. «carta» is a credit/debit card, never paper.",

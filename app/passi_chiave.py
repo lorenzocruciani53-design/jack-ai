@@ -5,8 +5,9 @@ pc_browser_incolla, da ai_router._esegui_browser) e quando la passa l'utente coi
 from __future__ import annotations
 
 import json
+import re
 
-from . import estranei
+from . import elenco_visto, estranei
 from . import guida_strade as strade
 from . import rischi
 
@@ -58,6 +59,46 @@ def al_gesto(stato: dict, nome: str, sito: str, elemento: str) -> None:
         _segna(stato, 2, a=sito)
     elif nome == "pc_browser_clicca" and p.get("fatti") == 2 and _casa(sito) == p["a"] and strade.la_salva([strade.piano(elemento)]):
         _segna(stato, 3)
+
+
+# La chiave l'AI non l'ha mai vista: quando la «scrive», la inventa. Con un'AI vera, nel campo «value»: prima niente, poi «chiave-api-modelliverdolini», e sul server e' finita quella (31/12/2026).
+_NE_PARLA = re.compile(r"\b(?:incoll\w*|past(?:e|ing|ed)|copiat\w*|copied|clipboard|chiav\w*|keys?|token|secret|segret\w*|credenzial\w*|api)\b", re.I)
+_E_LA_CHIAVE = re.compile(r"\b(?:value|valore|valor|wert|valeur|key|chiave|token|secret|segret\w*|password)\b", re.I)
+_ALTRO_CAMPO = re.compile(r"\b(?:name|nome|nombre|nom|label|etichett\w*|title|titolo|descri\w*|not[ae]|comment\w*|search|cerca|e-?mail|user\w*|utente|url|host|project|progetto)\b", re.I)
+_SEGNAPOSTO = re.compile(r"[\W_x•…]{3,}|sk-.*|[<\[{$].*", re.I | re.S)
+
+
+def _piano(testo) -> str:
+    return " ".join(re.sub(r"[_\-./]", " ", str(testo or "")).split())
+
+
+def da_incollare(stato: dict, a: dict, sito: str) -> dict | None:
+    """Sta per scrivere con le sue parole una chiave che ha copiato e non ancora incollato: si incolla quella vera. None = e' un altro campo, o lo ha detto l'utente."""
+    copiata, campo, testo = stato.get("chiave_copiata"), _piano(elenco_visto._senza_tipo(a.get("nome"))), str(a.get("testo") or "").strip()
+    if not copiata or (stato.get("passi_chiave") or {}).get("fatti") != 1 or not sito or _casa(sito) == _casa(copiata.get("da") or "") or a.get("file") or _ALTRO_CAMPO.search(campo):
+        return None
+    if testo and (testo.lower() in estranei.intera(stato).lower() or re.fullmatch(r"[A-Z][A-Z0-9_]{2,60}", testo)):   # il nome della variabile
+        return None
+    vicini = [_piano(v[1]).lower() for v in elenco_visto._elenco(stato, "pc_browser_scrivi", a).values() if "testo" in str(v[0])]
+    if campo.lower() == "key" and any(re.fullmatch(r"value|valore?", v) for v in vicini):   # «Key» e «Value»: nel primo va il nome
+        return None
+    dice = bool(_NE_PARLA.search(_piano(a.get("spiegazione"))))
+    if not (_E_LA_CHIAVE.search(campo) and (not testo or dice or _NE_PARLA.search(_piano(testo)) or _SEGNAPOSTO.fullmatch(testo)) or dice and (not testo or _NE_PARLA.search(_piano(testo)) or _SEGNAPOSTO.fullmatch(testo))):
+        return None
+    return {k: a[k] for k in ("mano", "nome", "numero", "spiegazione", "pc") if a.get(k)}
+
+
+_DICE_MESSA = re.compile(r"\b(?:inserit|mess|incollat|aggiunt|impostat|salvat|configurat|aggiornat|collegat)[oaie]\b|(?:^|[\n.!]\s{0,3})(?:fatto|done)\b|\b(?:added|pasted|saved|updated|configured|set up)\b", re.I)
+_DICE_DI_NO = re.compile(r"\b(?:non|manca|resta da|devi|not|n't|quando hai|scrivimi)\b", re.I)
+
+
+def manca(stato: dict, risposta: str) -> str:
+    """Dice che la chiave e' a posto, e l'ha soltanto copiata. "" = va bene."""
+    p, copiata = stato.get("passi_chiave") or {}, stato.get("chiave_copiata")
+    if not copiata or p.get("fatti") != 1 or not p.get("a") or p["a"] == p["da"] or not _DICE_MESSA.search(risposta) or _DICE_DI_NO.search(risposta):
+        return ""
+    return (f"La chiave l'hai copiata da {p['da']}, ma su {p['a']} non l'hai mai incollata: quello che c'e' la' non e' la chiave. Apri la pagina dove va messa, usa pc_browser_incolla nel campo giusto "
+            "(non scriverla tu: non l'hai mai vista), poi salva.")
 
 
 def resta(stato: dict) -> None:

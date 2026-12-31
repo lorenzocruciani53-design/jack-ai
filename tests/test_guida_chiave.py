@@ -216,6 +216,31 @@ VISTA = {"or_chiavi": {"titolo": "Chiavi API", "url": OR + "settings/keys", "tes
 p = Prova("vai su openrouter.ai e dimmi quante chiavi API ho", detto=[("pc_browser_apri", {"url": "https://openrouter.ai/settings/keys"}), ("pc_browser_leggi", {"mano": 1}), "Ne hai una."], pagine={**SITI, **VISTA}, apri="or_chiavi", come_il_pc=True, chat="k7")
 ver(any(a == "browser_leggi" for a, _x in p.al_pc) and "Copiala adesso" in p.all_ai() and SEGRETA not in json.dumps(p.volte, ensure_ascii=False) and "(una chiave: si copia con pc_browser_copia)" in p.all_ai(), "la pagina arriva all'AI, la chiave no", p.all_ai()[-400:])
 
+# ------------------------------------------------------------------ l'AI la chiave non la vede: nel campo «value» prima non ha scritto niente, poi ne ha inventata una e l'ha salvata (31/12/2026)
+PORTA = "prendi una chiave API nuova su openrouter.ai e mettila nelle variabili di render.com, chiamala MODELLI_API_KEY"
+VA = [("pc_browser_apri", {"url": "https://openrouter.ai/settings/keys"}), ("pc_browser_clicca", {"nome": "Create API Key"}), ("pc_browser_scrivi", {"nome": "Name", "testo": "Render"}), ("pc_browser_clicca", {"nome": "Create"}),
+      ("pc_browser_copia", {"nome": "Copy"}), ("pc_browser_apri", {"url": "https://dashboard.render.com/web/1/env"}), ("pc_browser_clicca", {"nome": "Add environment variable"}), ("pc_browser_scrivi", {"nome": "NAME_OF_VARIABLE", "testo": "MODELLI_API_KEY"})]
+SALVA = ("pc_browser_clicca", {"nome": "Save, rebuild, and deploy"})
+FATTA = "Fatto: ho creato la chiave e l'ho inserita su render.com come MODELLI_API_KEY."
+
+
+class DueSiti(chat_guida.Sito):
+    async def apri(self, dove):
+        self.aperti.append(dove)
+        self.adesso = "re_env" if "render" in dove else "or_chiavi"
+        return ""
+
+
+chat_guida.Sito, _uno = DueSiti, chat_guida.Sito
+for n, (che, mosse) in enumerate((("con le sue parole", [("pc_browser_scrivi", {"nome": "value", "testo": "chiave-api-openrouter", "sostituisci": True, "invio": True, "spiegazione": "Incollo la chiave API copiata"})]),
+                                  ("senza dire che cosa", [("pc_browser_scrivi", {"nome": "value", "invio": True, "spiegazione": "Incollo la chiave API copiata nel campo valore"})]), ("con lo strumento giusto", [("pc_browser_incolla", {"nome": "value"})]))):
+    p = Prova(PORTA, detto=[*VA, *mosse, SALVA, FATTA], pagine=SITI, apri="or_chiavi", chat=f"k9{n}", come_il_pc=True)
+    ver(p.sito.scritti == {"Name": "Render", "NAME_OF_VARIABLE": "MODELLI_API_KEY", "value": "(la chiave copiata)"}, f"{che}: nel campo finisce la chiave vera", p.sito.scritti)
+    ver(passi(p) and passi(p)[-1].get("fatti") == 3 and p.testo.startswith("Fatto"), f"{che}: copiata, incollata, salvata", (passi(p), p.testo[:300]))
+p = Prova(PORTA, detto=[*VA[:6], FATTA, *VA[6:], ("pc_browser_incolla", {"nome": "value"}), SALVA, FATTA], pagine=SITI, apri="or_chiavi", chat="k95", come_il_pc=True)
+ver("su render.com non l'hai mai incollata" in json.dumps(p.volte[-1], ensure_ascii=False) and p.sito.scritti.get("value") == "(la chiave copiata)" and p.testo.startswith("Fatto"), "dice «inserita» e l'ha soltanto copiata: torna indietro e la mette davvero", (p.sito.scritti, p.testo[:300]))
+chat_guida.Sito = _uno
+
 # ------------------------------------------------------------------ quando la porta Jack: i passi del pannello seguono i suoi gesti
 detti = []
 vero, R._evento = R._evento, lambda tipo, dato="": detti.append((tipo, json.loads(dato) if dato else {}))
@@ -245,6 +270,23 @@ try:
     nuovo = {}
     P.riprendi(nuovo, json.loads(json.dumps(salvati)))
     ver(nuovo["chiave_copiata"]["lungo"] == 73 and nuovo["passi_chiave"]["fatti"] == 1 and set(salvati) == {"chiave_copiata", "passi_chiave"}, "con «fatto» si riparte sapendo che la chiave c'è già", nuovo)
+    # la chiave non l'ha mai vista: se la «scrive» la inventa, e si incolla quella vera (31/12/2026)
+    chiesto = "prendi una chiave API nuova su openrouter.ai e mettila su render.com, chiamala MODELLI_API_KEY"
+    ha = lambda **k: {"user_message": chiesto, "chiesto": chiesto, "messages": [], "chiave_copiata": {"da": "openrouter.ai", "lungo": 73}, "passi_chiave": {"da": "openrouter.ai", "a": "render.com", "fatti": 1}, **k}  # noqa: E731
+    dove = "dashboard.render.com"
+    for che, a in (("vuoto", {"nome": "value", "invio": True, "spiegazione": "Incollo la chiave API copiata nel campo valore"}), ("inventata", {"nome": "area di testo: value", "testo": "chiave-api-modelliverdolini", "invio": True}),
+                   ("i puntini", {"nome": "Value", "testo": "••••••••••"}), ("un segnaposto", {"nome": "API key", "testo": "<la chiave copiata>"}), ("un campo senza nome giusto, ma lo dice lui", {"nome": "Inserisci qui", "testo": "", "spiegazione": "Incollo la chiave"})):
+        b = P.da_incollare(ha(), {"mano": 1, **a}, dove)
+        ver(b and b["nome"] == a["nome"] and b["mano"] == 1 and "testo" not in b and "invio" not in b, f"{che}: si incolla quella vera", b)
+    for che, a, s in (("il nome della variabile", {"nome": "NAME_OF_VARIABLE", "testo": "MODELLI_API_KEY", "spiegazione": "Inserisco il nome della chiave"}, ha()), ("il nome, in un campo «Key»", {"nome": "Key", "testo": "MODELLI_API_KEY"}, ha()),
+                      ("un valore che ha detto lui", {"nome": "value", "testo": "MODELLI_API_KEY"}, ha()), ("un numero qualunque", {"nome": "value", "testo": "3000"}, ha()), ("la descrizione", {"nome": "Description", "testo": "chiave di prova"}, ha()),
+                      ("la ricerca", {"nome": "Cerca", "testo": "chiave api"}, ha()), ("niente di copiato", {"nome": "value", "testo": "chiave"}, ha(chiave_copiata=None)),
+                      ("gia' incollata", {"nome": "value", "testo": "chiave"}, ha(passi_chiave={"da": "openrouter.ai", "a": "render.com", "fatti": 2})), ("un file", {"nome": "value", "file": "C:/chiave.txt"}, ha())):
+        ver(P.da_incollare(s, {"mano": 1, **a}, dove) is None, f"{che}: si scrive come sempre", P.da_incollare(s, {"mano": 1, **a}, dove))
+    ver(P.da_incollare(ha(), {"mano": 1, "nome": "Key", "testo": "chiave"}, OR) is None, "sul sito da dove viene non si incolla")
+    ver("pc_browser_incolla" in P.manca(ha(), "Fatto. Ho creato la chiave e l'ho inserita nelle variabili del server.") and "render.com" in P.manca(ha(), "Fatto."), "dice «inserita» e l'ha solo copiata: torna indietro")
+    for s, detto in ((ha(), "La chiave è copiata, ma manca ancora da incollare."), (ha(passi_chiave={"da": "openrouter.ai", "a": "render.com", "fatti": 3}), "Fatto."), (ha(), "Quale server uso?"), ({}, "Fatto.")):
+        ver(P.manca(s, detto) == "", f"«{detto[:40]}»: va bene", P.manca(s, detto))
     for storto in (None, "x", {"chiave_copiata": 3}, {"passi_chiave": {"da": 1}}, {"passi_chiave": {"da": "a", "a": "b", "fatti": 9}}):
         n = {}
         P.riprendi(n, storto)

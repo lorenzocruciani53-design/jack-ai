@@ -13,7 +13,7 @@ from . import argini, cerco_ora, codice, strumenti
 from . import azioni_pc, citazioni
 from . import campi, da_scrivere, testo_in_chat
 from . import controllo_finale, detto_fatto, fine_lavoro, lavoro_pc, pagamenti_detti
-from . import dopo_la_domanda, estranei, fatto_lingue, quale_fatto
+from . import dopo_la_domanda, estranei, fatto_lingue, gia_concluso, quale_fatto
 from . import team_accanto, team_conti
 from . import comando_esatto, lo_fa_jack, per_intero
 from .richieste_leggere import (
@@ -1844,7 +1844,7 @@ def _azione_inventata(stato: dict, testo, di_nuovo: bool = False) -> str:
     """La nota per rimandare Jack a fare (o a dire la verita') quando dice di aver fatto un'azione che nessuno
     strumento ha fatto, o promette di farsi vivo senza un promemoria; "" se va bene. Una spinta per richiesta (due
     nella prima risposta)."""
-    if stato.get("modo") == "piano" or (stato.get("spinta_fatto") and not di_nuovo):
+    if stato.get("modo") == "piano" or (stato.get("spinta_fatto") and not di_nuovo) or gia_concluso.lo_dice(stato, testo):
         return ""
     if (nel_team := stato.get("nel_team")) and nel_team.scrive and not _scritto_nel_team(stato) and (team_accanto.dice_scritto(testo) or team_accanto.lascia_li(testo)):
         stato["spinta_fatto"] = stato.get("spinta_fatto", 0) + 1
@@ -1892,7 +1892,7 @@ def _togli_azioni_finte(stato: dict, testo: str) -> str:
     """L'ultima difesa, sulla risposta finale: se dice ancora di aver fatto un'azione che nessuno strumento ha fatto
     (o promette di farsi vivo senza promemoria), quelle frasi spariscono e resta una nota onesta (se non resta niente,
     solo la verita'). Le altre frasi, anche quelle sulle azioni vere, restano."""
-    if not isinstance(testo, str) or stato.get("modo") == "piano":
+    if not isinstance(testo, str) or stato.get("modo") == "piano" or gia_concluso.lo_dice(stato, testo):
         return testo
     if stato.get("nel_team") and stato["nel_team"].suo:
         if team_accanto.INIZIO in testo and not (testo := team_accanto.senza_nota(testo)):

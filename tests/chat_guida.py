@@ -63,6 +63,11 @@ class Prova:
                 if p.fai == "scrivi":
                     self.sito.scritti[p.nome] = p.valore
                 return {"ok": True, "testo": self._intera() if come_il_pc else self._testa() + "Fatto. " + " ".join(f"{c}." for c in r.get("cambi") or ())}
+            if azione == "browser_copia":   # la chiave resta sul PC: qui arrivano solo da dove viene e quanto e' lunga
+                return {"ok": True, "copiato": {"da": G.rischi.casa(self.sito.pagina()["url"]), "lungo": 40}, "testo": self._testa() + "Copiata: 40 caratteri, li tiene il PC."}
+            if azione == "browser_incolla":
+                self.sito.scritti[a.get("nome") or ""] = "(la chiave copiata)"
+                return {"ok": True, "testo": self._testa() + "incollato: il campo adesso ha 40 caratteri. " + (self._intera() if come_il_pc else "")}
             if azione == "browser_leggi":
                 return {"ok": True, "testo": self._testa() + self.sito.pagina().get("testo", "")}
             if azione == "browser_elementi":

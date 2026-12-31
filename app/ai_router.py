@@ -3769,6 +3769,10 @@ async def chat_completion(
     # In Jack Code: le azioni sul PC che l'utente chiede adesso («chiudi whatsapp», o «sì, fallo» dopo una domanda di Jack).
     # Per quelle conta solo cio' che gli strumenti fanno in questa risposta; i comandi semplici si fanno subito, qui.
     chieste_pc, gia_provato, detto_si = frozenset(), "", False
+    if isinstance(chiesto, str) and len(chiesto) < 60 and not (image_data_url or video_frames or ripresa or per_lui) and history and history[-1].get("role") == "assistant" and isinstance(history[-1].get("content"), str):
+        if pronta := gia_concluso.vuole_altro(chiesto, history[-1]["content"], _lingua_della_chat(prefs, history[-1]["content"])):   # «Ti serve altro?», «sì»: ancora non ha detto che cosa
+            _evento("testo", pronta)
+            return {"reply": pronta, "passi": [], "fonti": [], "azioni": []}
     # «Chiudi le chat di code» parla delle chat di Jack: non e' un programma da chiudere sul PC.
     if (luogo_pc or progetto_codice) and not image_data_url and not video_frames and not sulle_chat and not ripresa and not per_lui:
         detti = [m for m in history if isinstance(m.get("content"), str)]
@@ -8708,6 +8712,8 @@ async def _esegui_browser(stato: dict, pc: dict, nome: str, argomenti: dict, mod
                 "quanto costa se la pagina lo dice, e che quel clic lo fa lui. Non dire che e' fatto.")
     chi = str(argomenti.get("mano") or 1)
     scritti, siti = stato.setdefault("browser_scritto", {}), stato.setdefault("browser_dove", {})
+    if nome == "pc_browser_scrivi" and (vera := passi_chiave.da_incollare(stato, argomenti, siti.get(chi) or "")):   # la chiave non l'ha mai vista: scriverla vuol dire inventarla
+        return passi_pc.DA_SOLO if argomenti.get("serie") else await _esegui_browser(stato, pc, "pc_browser_incolla", vera, modo)
     preme = argomenti if nome == "pc_browser_clicca" else voci_che_mostrano.da_tastiera(stato, elenco_visto._chiave(nome, str(stato.get("pc_id") or ""), argomenti), nome, argomenti)   # un patto si accetta anche con Invio
     if preme and (scelta := await tocca_a_te.ai_cookie(stato, pc, preme, modo)) is not None:   # «Accetta tutti»: ai cookie Jack dice di no, e se un «no» non c'e' sceglie l'utente (31/12/2026)
         return scelta
