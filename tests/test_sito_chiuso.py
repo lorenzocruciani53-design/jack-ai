@@ -56,6 +56,29 @@ for f in (RADICE / "static/lingue").glob("*.js"):
     mancano += [f.stem for frase in (sito_chiuso.NON_ANCORA, sito_chiuso.INTANTO) if not voci.get(frase)]
 ver(not mancano, "le due frasi ci sono in ogni lingua", mancano)
 
+# «Avvisami quando apre»: la casella c'e' in ogni pagina, l'email si salva una volta sola e non finisce tra i messaggi dell'assistenza
+from app import config, rotte_gestione, segnalazioni
+ver(all(t.count('id="avvisami-modulo"') == 1 and 'href="#avvisami"' in t and "sito-avvisami.js" in t for t in (c.get(i).text for i in PAGINE)), "«Avvisami» c'e' in ogni pagina")
+A = "/api/avvisami/sito"
+ver(c.post(A, json={"email": "Bea@Prova.it", "testo": "i preventivi"}).json() == {"ok": True} and c.post(A, json={"email": "bea@prova.it"}).status_code == 200, "l'email si lascia")
+chi = segnalazioni.chi_aspetta()
+ver(len(chi) == 1 and chi[0]["email"] == "bea@prova.it" and chi[0]["per_cosa"] == "i preventivi" and segnalazioni.quanti_aspettano() == 1, "una volta sola", chi)
+ver(not segnalazioni.elenco(), "non e' un messaggio a cui rispondere")
+ver(c.post(A, json={"email": "no"}).status_code == 400 and c.post(A, json={"email": "x@prova.it", "sito": "x"}).status_code == 200 and segnalazioni.quanti_aspettano() == 1, "email sbagliata e programmi: niente")
+ver(c.post(A, json={"email": "y@prova.it"}, headers={"sec-fetch-site": "cross-site", "origin": "https://altro.it"}).status_code == 403, "da un altro sito no")
+config.SITO_SOCIAL = "https://social.esempio.it"
+r = c.post(A, content='{"email": "z@prova.it"}', headers={"sec-fetch-site": "cross-site", "origin": "https://social.esempio.it", "content-type": "text/plain"})
+ver(r.status_code == 200 and r.headers.get("access-control-allow-origin") == "https://social.esempio.it" and segnalazioni.quanti_aspettano() == 2, "dal sito dei social si'", r.text)
+config.SITO_SOCIAL = ""
+ver(c.get("/api/gestione/aspettano").status_code in (401, 403) and d.get("/api/gestione/aspettano").status_code in (401, 403, 404), "l'elenco lo vede solo chi gestisce")
+rotte_gestione._IN_ATTESA.clear()
+prima, segnalazioni._ottieni_backend = segnalazioni._ottieni_backend, lambda: 1 / 0
+ver(c.post(A, json={"email": "w@prova.it"}).status_code == 503, "database fermo: non dice «fatto»")
+segnalazioni._ottieni_backend = prima
+segnalazioni._ottieni_backend()._segnalazioni[0]["creata_at"] = "2020-01-01T00:00:00+00:00"
+segnalazioni.pulisci_dal_sito()
+ver(segnalazioni.quanti_aspettano() == 1, "dopo 12 mesi si cancella")
+
 os.environ["JACK_APERTO"] = "1"
 for ind in PAGINE:
     ver("non-ancora" not in (t := c.get(ind).text) and 'href="/?modo=registrati"' in t, f"{ind}: aperto, torna com'era")

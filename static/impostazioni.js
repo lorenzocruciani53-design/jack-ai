@@ -3472,7 +3472,8 @@
         cifra(n.spesa_prove == null ? null : `${n.spesa_prove} $`, `per prove e regali questo mese, su ${n.tetto_prove} $`),
         ...(n.gratis ? [cifra(n.gratis.attivi_oggi, `con Gratis attivi oggi, su circa ${n.gratis.persone_che_reggono} che le AI gratuite reggono`)] : []),
         ...(n.posti && n.posti.liberi !== null ? [cifra(n.posti.liberi, "posti liberi per persone nuove"), cifra(n.posti.in_lista, "in lista d'attesa")] : []),
-        ...(n.aspettano_plus ? [cifra(n.aspettano_plus, "vogliono sapere quando apre Plus")] : []));
+        ...(n.aspettano_plus ? [cifra(n.aspettano_plus, "vogliono sapere quando apre Plus")] : []),
+        ...(n.aspettano_apertura ? [cifra(n.aspettano_apertura, "vogliono sapere quando apre Jack")] : []));
       if (n.gratis) numeri.after(contatoreGratis(n.gratis));
       if (n.gradini) numeri.after(massimoGratis(n.gradini));
       const elenco = [...r.dati.servizi].sort((a, b) => (a.acceso - b.acceso) || (b.importante - a.importante));
