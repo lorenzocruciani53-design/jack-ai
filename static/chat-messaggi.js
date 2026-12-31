@@ -880,6 +880,7 @@ function aggiungiContenutoTesto(div, testo, markdown) {
       v.src = url;
       v.controls = true;
       v.className = "media-generato";
+      if (nome) v.dataset.nome = nome;
       v.addEventListener("error", () => {
         if (!url.startsWith("/media/")) return;
         const nota = document.createElement("div");
@@ -891,7 +892,7 @@ function aggiungiContenutoTesto(div, testo, markdown) {
       }, { once: true });
       contenitore.appendChild(v);
       contenitore.appendChild(
-        creaPulsanteEspandi(() => apriOverlayMedia(nome, url, "video"))
+        creaPulsanteEspandi(() => { v.pause(); apriOverlayMedia(nome, url, "video", mediaDellaChat(v)); })
       );
       div.appendChild(contenitore);
     } else if (ESTENSIONI_AUDIO.includes(estensione)) {
@@ -904,7 +905,7 @@ function aggiungiContenutoTesto(div, testo, markdown) {
       daiPosto(img, misureFoto.get(url));
       if (!url.startsWith("blob:")) img.loading = "lazy"; // quelle appena scelte ci sono gia'
       img.dataset.ingrandibile = "1";
-      img.addEventListener("click", () => apriOverlayMedia(nome, url, "immagine"));
+      img.addEventListener("click", () => apriOverlayMedia(nome, url, "immagine", mediaDellaChat(img)));
       div.appendChild(img);
     } else {
       // Documento (PDF, Word, Excel, PowerPoint, testo, o tipo sconosciuto): link
@@ -949,51 +950,6 @@ function creaPulsanteEspandi(onClick) {
   });
   return b;
 }
-
-const overlayMedia = document.getElementById("overlay-media");
-const overlayMediaNome = document.getElementById("overlay-media-nome");
-const overlayMediaContenuto = document.getElementById("overlay-media-contenuto");
-const overlayMediaScarica = document.getElementById("overlay-media-scarica");
-const overlayMediaApri = document.getElementById("overlay-media-apri");
-
-// Apre un allegato (foto, video o PDF) ingrandito sopra tutta la chat, con i pulsanti
-// per scaricarlo o aprirlo in una scheda a parte, come nelle altre app di chat.
-function apriOverlayMedia(nome, url, tipo) {
-  overlayMediaNome.textContent = /^(media|immagine|foto|image|video)$/i.test(nome || "") ? "" : nome || ""; // un nome generico non dice niente
-  overlayMediaScarica.href = url;
-  overlayMediaScarica.download = nome || "";
-  overlayMediaApri.onclick = () => window.open(url, "_blank", "noopener,noreferrer");
-  overlayMediaContenuto.innerHTML = "";
-  if (tipo === "immagine") {
-    const img = document.createElement("img");
-    img.src = url;
-    img.alt = nome || "";
-    overlayMediaContenuto.appendChild(img);
-  } else if (tipo === "video") {
-    const v = document.createElement("video");
-    v.src = url;
-    v.controls = true;
-    v.autoplay = true;
-    overlayMediaContenuto.appendChild(v);
-  } else if (tipo === "pdf") {
-    const iframe = document.createElement("iframe");
-    iframe.src = url;
-    overlayMediaContenuto.appendChild(iframe);
-  }
-  overlayMedia.hidden = false;
-}
-
-function chiudiOverlayMedia() {
-  overlayMedia.hidden = true;
-  overlayMediaContenuto.innerHTML = ""; // ferma video/audio in riproduzione e scarica il PDF dalla memoria
-}
-document.getElementById("overlay-media-chiudi").addEventListener("click", chiudiOverlayMedia);
-overlayMedia.addEventListener("click", (e) => {
-  if (e.target === overlayMedia) chiudiOverlayMedia();
-});
-document.addEventListener("keydown", (e) => {
-  if (e.key === "Escape" && !overlayMedia.hidden) chiudiOverlayMedia();
-});
 
 // Testo di un messaggio: le risposte di Jack sono formattate (markdown), quelle dell'utente no.
 function creaBloccoTesto(testo, markdown) {

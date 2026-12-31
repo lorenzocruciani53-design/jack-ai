@@ -289,20 +289,24 @@
     </div>
   </div>
 
-  <div id="overlay-media" class="overlay-media" role="dialog" aria-modal="true" aria-labelledby="overlay-media-nome" hidden>
+  <div id="overlay-media" class="overlay-media" tabindex="-1" role="dialog" aria-modal="true" aria-label="Foto" hidden>
     <div class="overlay-media-barra">
-      <span id="overlay-media-nome" class="overlay-media-nome"></span>
-      <a id="overlay-media-scarica" class="overlay-media-azione" download title="Scarica" aria-label="Scarica">
-        <svg viewBox="0 0 24 24" class="icona"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-      </a>
-      <button type="button" id="overlay-media-apri" class="overlay-media-azione" title="Apri in una scheda nuova" aria-label="Apri in una scheda nuova">
-        <svg viewBox="0 0 24 24" class="icona"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
-      </button>
       <button type="button" id="overlay-media-chiudi" class="overlay-media-azione" title="Chiudi" aria-label="Chiudi">
         <svg viewBox="0 0 24 24" class="icona"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
       </button>
+      <span id="overlay-media-conto" class="overlay-media-conto" aria-live="polite"></span>
+      <button type="button" id="overlay-media-apri" class="overlay-media-azione" title="Apri in una scheda nuova" aria-label="Apri in una scheda nuova" hidden>
+        <svg viewBox="0 0 24 24" class="icona"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
+      </button>
     </div>
     <div id="overlay-media-contenuto" class="overlay-media-contenuto"></div>
+    <button type="button" id="overlay-media-prima" class="overlay-media-freccia prima" aria-label="Indietro" hidden><svg viewBox="0 0 24 24" class="icona"><path d="M15 5l-7 7 7 7"/></svg></button>
+    <button type="button" id="overlay-media-dopo" class="overlay-media-freccia dopo" aria-label="Avanti" hidden><svg viewBox="0 0 24 24" class="icona"><path d="M9 5l7 7-7 7"/></svg></button>
+    <div class="overlay-media-sotto">
+      <button type="button" id="overlay-media-salva"><svg viewBox="0 0 24 24" class="icona"><path d="M12 3v12M7 10l5 5 5-5"/><path d="M5 21h14"/></svg><span>Salva</span></button>
+      <button type="button" id="overlay-media-condividi"><svg viewBox="0 0 24 24" class="icona"><path d="M12 15V3M7.5 7.5 12 3l4.5 4.5"/><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/></svg><span>Condividi</span></button>
+      <button type="button" id="overlay-media-togli" hidden><svg viewBox="0 0 24 24" class="icona"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg><span>Togli</span></button>
+    </div>
   </div>
 
   <div id="avviso" class="avviso" role="status" hidden></div>
@@ -325,6 +329,7 @@
   <script src="/static/stato-chat.js"></script>
   <script src="/static/chat-menu.js"></script>
   <script src="/static/progetti.js"></script>
+  <script src="/static/visore.js"></script>
   <script src="/static/chat-messaggi.js"></script>
   <script src="/static/chat-invio.js"></script>
   <script src="/static/temporanee.js"></script>

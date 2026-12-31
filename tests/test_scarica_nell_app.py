@@ -11,7 +11,7 @@ RADICE = pathlib.Path(__file__).resolve().parents[1]
 for _riga in (RADICE / ".env").read_text(encoding="utf-8").splitlines() if (RADICE / ".env").exists() else ():
     if "=" in _riga and not _riga.lstrip().startswith("#"):
         os.environ[_riga.split("=", 1)[0].strip()] = ""
-os.environ.update(DATI_LOCALI="", SUPABASE_URL="", SUPABASE_KEY="", OPENROUTER_API_KEY="", GROQ_API_KEY="", NVIDIA_NIM_API_KEY="", GOOGLE_API_KEY="",
+os.environ.update(JACK_APERTO="1", DATI_LOCALI="", SUPABASE_URL="", SUPABASE_KEY="", OPENROUTER_API_KEY="", GROQ_API_KEY="", NVIDIA_NIM_API_KEY="", GOOGLE_API_KEY="",
                   CLOUDFLARE_API_TOKEN="", ANTHROPIC_API_KEY="", BREVO_API_KEY="", RENDER_EXTERNAL_URL="", SITE_URL="", JACK_PERSONALE="",
                   SECRET_KEY="prova-scarica", AMMINISTRATORI="lia@prova.it")
 import asyncio  # noqa: E402

@@ -30,7 +30,7 @@ from .rotte_legale import VERSIONE_LEGALE, _dati_titolare  # noqa: F401
 from .rotte_scarica import _ANDROID_PUBBLICATA, _APP_SCARICABILI  # noqa: F401
 from .rotte_voce import MAX_RICHIAMI_GIORNO, VOCE_MAX_AL_MINUTO, _RICHIAMI, _VOCE_USO  # noqa: F401
 from .web_comune import STATIC, _CorpoNonValido, _IN_CORSO, _LAVORI_IN_CORSO, _TESTI_IN_CORSO  # noqa: F401
-from .web_comune import _indirizzo_client, _pagina, scalda_sessione
+from .web_comune import _indirizzo_client, _pagina, pagina_che_non_ce, scalda_sessione  # noqa: F401
 
 # Niente /docs, /redoc, /openapi.json: regalavano a chiunque l'elenco di tutti gli indirizzi interni del server.
 # scalda_sessione: prima di ogni rotta il controllo della sessione si fa in un thread, cosi' le rotte async che
@@ -620,9 +620,7 @@ async def _pagina_non_trovata(request: Request, exc: ErroreHttp):
     inglese. Le pagine che hanno gia' il loro «non trovato» (chat condivise, app pubblicate, link del Team) rispondono
     da sole e non passano di qui."""
     if exc.status_code == 404 and _la_apre_una_persona(request):
-        risposta = _pagina("non-trovata.html")
-        risposta.status_code = 404
-        return risposta
+        return pagina_che_non_ce()
     if exc.status_code == 405 and _la_apre_una_persona(request):
         # Un indirizzo che serve solo ai moduli: dopo una password sbagliata nella barra resta /login, e chi riapriva la
         # scheda leggeva «Method Not Allowed». Si torna all'accesso (o in Jack, per chi e' gia' dentro).
