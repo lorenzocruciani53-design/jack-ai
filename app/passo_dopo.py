@@ -75,6 +75,8 @@ def aggiungi(stato: dict, testo: str) -> str:
         return testo
     if stato.get("disegni_fatti"):
         return disegni_chat.con_proposta(stato, testo)
+    if stato.get("file_suoi"):   # i suoi PDF uniti o le sue foto: «Faccio anche il Word?» e «Rendilo più breve» non c'entrano (31/12/2026)
+        return testo
     lavoro = _lavoro(stato)
     scritto = _MEDIA.sub("", testo).strip()
     if not lavoro or _PULSANTI.search(testo) or scritto.endswith("?") or len(scritto) < (500 if lavoro == "ricerca" else 8) or (

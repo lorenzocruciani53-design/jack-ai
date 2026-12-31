@@ -128,6 +128,10 @@ chk("col suo nome sul pulsante", "[📎 Tutto insieme.pdf](" in ai_router._chiud
 s, e = chiama("un.altro", {"azione": "unisci"}, T)
 chk("i file di un altro non si toccano", not s["media"] and "NON FATTO" in e, e)
 nomi = [t["function"]["name"] for t in strumenti_ai.TOOLS]
+from app import passo_dopo  # noqa: E402
+s = {"pulsanti": True, "prefs": {}, "media": ["/media/a.pdf"], "messages": [], "passi": []}
+chk("sotto un PDF scritto da Jack la proposta c'è", "Faccio anche il Word?" in passo_dopo.aggiungi(dict(s), "Ecco il file che mi hai chiesto."))
+chk("sotto i suoi PDF uniti no", passo_dopo.aggiungi({**s, "file_suoi": True}, "Ecco il file che mi hai chiesto.") == "Ecco il file che mi hai chiesto.")
 chk("lo strumento c'è una volta", nomi.count("lavora_allegati") == 1)
 for frase in ("uniscimi questi due pdf", "togli la pagina 3", "è storta, girala", "pesa troppo per la mail", "me la fai in png?", "fanne un pdf unico", "riducila a 2 mega"):
     chk(f"«{frase}» lo richiama", any(r.search(frase) and "lavora_allegati" in n for r, n in dieta._INTENTI))

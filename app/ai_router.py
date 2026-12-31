@@ -9929,6 +9929,7 @@ async def _lavora_allegati(stato: dict, username: str, presi: list[tuple[str, st
             raise ValueError(f"«{detto or 'il file'}» non c'è più: va rimandato qui.")
         dentro.append((detto if detto and detto != "media" else "Foto" if str(trovato[0]).startswith("image/") else "File", trovato[0], trovato[1]))
     nuovi, com_e_andata = await argini.in_corsia("documenti", file_allegati.lavora, dentro, argomenti)
+    stato["file_suoi"] = stato.get("file_suoi") or bool(nuovi)
     for col_nome, tipo, dati in nuovi:
         stato["media"].append(await asyncio.to_thread(media.salva_media, username or "anonimo", tipo, dati))
         stato.setdefault("nomi_file", {})[stato["media"][-1]] = re.sub(r"\s+(?=\.\w+\Z)", "", re.sub(r"\s+", " ", re.sub(r"[\[\]()`*_~!<>]+", " ", col_nome))).strip()[-90:]
