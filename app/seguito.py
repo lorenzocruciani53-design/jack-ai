@@ -14,7 +14,7 @@ import re
 
 from . import campi
 
-CAPITO, QUINDI, FALLO, ALTRE, CHE_FAI, AVVISO, MANCA, DIFFICILE, VOTO = "capito", "quindi", "fallo", "altre", "che_fai", "avviso", "manca", "difficile", "voto"
+CAPITO, QUINDI, FALLO, ALTRE, CHE_FAI, AVVISO, MANCA, DIFFICILE, VOTO, SCEGLI, RIFAI = "capito", "quindi", "fallo", "altre", "che_fai", "avviso", "manca", "difficile", "voto", "scegli", "rifai"
 PAROLE = (120, 70)   # la prima volta che non capisce, e dalla seconda in poi
 IN_CODE = (CAPITO, QUINDI)   # li' il resto lo fanno gia' le tappe, la guida e i controlli del lavoro
 CERCANO = ("", MANCA)   # per questi una ricerca puo' servire lo stesso; per gli altri la risposta sta gia' nella chat
@@ -30,7 +30,10 @@ _NON_CAPISCE = re.compile(_INIZIO + r"(?:(?:io )?(?:non|nn) (?:ho|o) (?:proprio 
 _NON_CAPITO_IN_FONDO = re.compile(r"\b(?:che|perche|xke|xche|,) ?(?:io )?(?:non|nn) (?:ho|ci ho|si) (?:capito|capisce)(?: (?:niente|nulla|bene|molto))?[ .!?…]*$")
 _DIFFICILE = re.compile(_INIZIO + r"(?:(?:per me|cosi|mi sembra|mi pare|e'|e|era|sono) ){0,3}troppo (?:complicat\w|difficil\w|tecnic\w|lung\w|lavoro|roba)(?: (?:cosi|per me|da fare|pero|tutto|questo|questa cosa))*" + _FINE)
 _VOTO = re.compile(r"\bda (?:1|uno|0|zero) a (?:10|dieci|100|cento)\b")
-_QUINDI = re.compile(_INIZIO + r"(?:quindi|e quindi|insomma|in conclusione|e allora|in sintesi|dunque)(?: (?:cosa|che) (?:faccio|devo fare|mi consigli|conviene|scelgo))?[ .!?…]*$")
+_QUINDI = re.compile(_INIZIO + r"(?:quindi|e quindi|insomma|in conclusione|e allora|in sintesi|dunque)(?: (?:io )?(?:cosa|che) (?:faccio|devo fare|mi consigli|conviene|scelgo))?[ .!?…]*$|" + _INIZIO + r"(?:e )?io (?:quindi |allora )?(?:cosa|che) (?:faccio|devo fare|scelgo)(?: (?:quindi|allora|adesso|ora))?[ .!?…]*$")
+_SCEGLI = re.compile(r"\b(?:scegli|decidi) (?:pure )?tu\b[ .!?…]*$")
+# «Ma che schifo, sembra scritta da un robot», su un testo solo: faceva quattro domande.
+_RIFAI = re.compile(_INIZIO + r"(?:(?:ma )?che schifo\b|fa (?:proprio )?(?:schifo|cagare|pena)\b|(?:non (?:mi )?piace|e' brutt\w|brutt\w)(?: (?:per niente|proprio|cosi))?\W*(?:$|sembra)|(?:sembra|pare) (?:scritt\w|fatt\w) (?:da|con|dall))")
 _FALLO = re.compile(_INIZIO + r"(?:(?:fallo|falla|falli|falle|scrivil[oaie]|scrivimel[oaie]|preparal[oaie]|preparamel[oaie]|creal[oaie]|sistemal[oaie]|completal[oaie]|decidil[oaie]|fai|pensaci|decidi|scegli)(?: (?:tutto|pure|direttamente|da solo))* tu(?: (?:tutto|direttamente|da solo|per me|al posto mio))*|"
                     r"(?:fai|fa'|fallo) (?:tutto )?(?:da solo|al posto mio)|lo (?:puoi|devi) fare tu|(?:non )?(?:puoi|potresti) (?:farlo|farla|scriverlo|scriverla|farmelo|farmela) (?:direttamente )?tu)" + _FINE)
 # Comincia col giudizio, e parla delle proposte: «rivedi le cose vecchie» e «sistema quelle che fanno schifo» sono lavori.
@@ -70,7 +73,9 @@ def quale(chiesto, history) -> str:
     if _VOTO.search(detto) and "?" in chiesto and not re.search(r"\b(?:numero|numeri|scegli|pensa a|conta)\b", detto):
         return VOTO
     if _QUINDI.match(detto):
-        return QUINDI if len(prima.split()) >= 25 else ""   # «Fatto.», «quindi?»: li' non c'e' niente da riassumere
+        return QUINDI if len(prima.split()) >= 15 else ""   # «Fatto.», «quindi?»: li' non c'e' niente da riassumere
+    if _SCEGLI.search(detto):   # «non lo so, 30 euro, scegli tu»: gliene dava cinque, in tabella
+        return SCEGLI
     if _FALLO.match(detto):
         return FALLO
     if _MANCA.match(detto) and not detto.startswith("quanto"):
@@ -80,6 +85,8 @@ def quale(chiesto, history) -> str:
     # «Non mi piace il pesce» non parla delle sue proposte: serve che prima ce ne fossero, e che il messaggio non porti un argomento suo.
     if _NON_PIACE.match(detto) and not re.search(r"\bnon mi piac(?:e|ciono) (?:il|lo|la|l'|i|gli|le) \w", detto) and _proposte(prima):
         return ALTRE
+    if _RIFAI.match(detto) and 8 <= len(prima.split()) <= 500 and not _proposte(prima):
+        return RIFAI
     return ""
 
 
@@ -128,6 +135,11 @@ Poi la parte che puoi fare tu al posto suo (per esempio scrivere il messaggio, p
     VOTO: """Vuole un voto. Prima frase: il numero, in grassetto, che daresti con quello che sai adesso, anche se sai poco (sapere poco abbassa il voto, non lo toglie). Un numero solo.
 Poi al massimo 80 parole a frasi: perche' non e' piu' alto, con parole di tutti i giorni e senza termini inglesi o tecnici che non ha usato lui, e la prima cosa che lo farebbe salire.
 Se ci sono di mezzo i suoi soldi, di' in una frase che cosa rischia. Niente titoli o elenchi.""",
+    SCEGLI: """Vuole che scelga tu. Prima frase, in grassetto: la tua scelta, una sola, precisa. Al massimo 70 parole in tutto, senza titoli, tabelle o elenchi di alternative.
+Poi perche' proprio quella, in una frase, coi dati che ti ha dato. Se dopo la scelta c'e' un pezzo che puoi fare tu, e basta quello che sai, fallo subito in poche righe; se no offrilo in una frase.""",
+    RIFAI: """Il testo che gli hai scritto non gli piace. Riscrivilo adesso, intero, molto diverso: parole che direbbe una persona a voce, frasi corte, cose che si vedono e si toccano, niente frasi da pubblicita' («vasta gamma», «soluzioni», «per ogni occasione»).
+Mettilo in un blocco che comincia con ```testo e finisce con ```. Non inventare nomi, luoghi, anni o servizi: se manca qualcosa mettilo fra parentesi quadre.
+Prima del blocco al massimo tre parole, sotto al blocco una frase sola: la cosa che, se te la dice, lo farebbe suonare ancora piu' suo. Niente altre domande, niente scuse.""",
     AVVISO: """Ha riportato un avviso scritto in inglese, e non ha detto su quale sito o app. Al massimo 90 parole, a frasi, senza titoli, tabelle o elenchi.
 Prima frase: che cosa dice l'avviso, in italiano e con parole semplici. Poi il motivo piu' probabile, in una frase, e la prima cosa da provare, una sola.
 Chiudi con una domanda sola: su quale sito o app gli e' uscito, cosi' gli dici il passo giusto. Niente telefoni, indirizzi o nomi di servizi a caso: non si sa di chi e' l'avviso.""",
@@ -156,8 +168,8 @@ def manca(stato: dict, risposta) -> str:
         return ""
     corpo = _corpo(risposta)
     parole, limite, nota = len(corpo.split()), stato.get("seguito_parole") or PAROLE[0], ""
-    if tipo in (CAPITO, QUINDI, DIFFICILE, VOTO):
-        limite = {QUINDI: 60, DIFFICILE: 100, VOTO: 110}.get(tipo, limite)
+    if tipo in (CAPITO, QUINDI, DIFFICILE, VOTO, SCEGLI):
+        limite = {QUINDI: 60, DIFFICILE: 100, VOTO: 110, SCEGLI: 90}.get(tipo, limite)
         sue = " ".join(str(t) for chi, t in stato.get("detti_prima") or () if chi == "user").upper()
         sigle = [x for x in dict.fromkeys(_SIGLA.findall(corpo)) if x not in _SIGLE_NOTE and x not in sue]
         if tipo == VOTO and not re.search(r"\d", " ".join(corpo.split()[:25])):
@@ -240,6 +252,7 @@ _LO_FA = re.compile(r"\b(?:fa(?:mmi|i|cci|rmi)|scriv(?:i|imi)|prepara(?:mi)?|cre
 _UNA_LETTERA = re.compile(r"\b(?:letter\w+|mail|e-?mail|pec|messaggio|all'amministratore|chiedere|modific\w+|contest\w+|proporre|proposta)\b")
 DOCUMENTO = ("\n\n[Nota dell'app, da seguire senza citarla: vuole il documento vero e proprio, da appendere o distribuire, non una lettera a qualcuno che lo chiede. Comincia col titolo, poi le regole o le voci che ha detto lui, una per punto, scritte come vanno lette da chi lo riceve. "
              "Niente saluti, destinatari, «con la presente» o regole che non ha detto. Se lo vuole in un file, nel file ci va questo.]")
+DA_STAMPARE = DOCUMENTO.replace("Se lo vuole in un file, nel file ci va questo.]", "E' da stampare: fai il PDF con crea_file, con righe corte e un titolo grande, e nella risposta di' solo che e' pronto e, in una frase, che cosa c'e' scritto.]")
 # «Non so programmare»: riceveva 579 parole e un programma che chiedeva di installarne altri due.
 _NON_PROGRAMMA = re.compile(r"\b(?:non (?:so|sono capace (?:di|a)|ho mai) (?:programm\w+|usare (?:python|il terminale)|scrivere codice)|non (?:me ne intendo|ci capisco (?:niente|nulla)) di (?:programm\w+|computer|informatica))\b")
 _PROGRAMMA = re.compile(r"\b(?:programm(?:a|ino)|script|codice|macro)\b")
@@ -255,6 +268,13 @@ LO_FA_GIA = ("\n\n[Nota dell'app, da seguire senza citarla: quello che vuole lo 
              "e di' che appena te lo scrive lo accendi. In una frase, in fondo: se lo vuole per forza su Telegram glielo costruisci, ma serve un computer sempre acceso. Al massimo 80 parole, niente elenchi e niente nomi di bot o servizi trovati sul web.]")
 
 
+# «Voglio un gestionale semplice per gli ordini, me lo fai?»: elencava sette programmi trovati sul web e chiedeva se poteva cominciare (31/12/2026).
+_GESTIONALE = re.compile(r"\b(?:gestionale|(?:programma|programmino|app|applicazione)(?: \w+){0,2} per (?:gestire|segnare|tenere|registrare|(?:gli |le |i |il )?(?:ordini|prenotazioni|magazzino|presenze|clienti|turni|incassi|spese)))\b")
+_ME_LO_FAI = re.compile(r"\b(?:me l[oa] (?:fai|crei|costruisci|prepari)|fammel[oa]|creamel[oa]|(?:puoi|potresti|riesci a) (?:farmel[oa]|crearmel[oa])|(?:fammi|creami|mi fai|mi crei|costruiscimi) un)")
+GESTIONALE = ("\n\n[Nota dell'app, da seguire senza citarla: vuole che il programma glielo faccia tu, adesso. Preparalo subito con fai_un_sito, come app, con quello che ha detto e le poche cose che servono per usarlo davvero. Non chiedere se puoi cominciare, non cercare sul web e non proporre programmi di altri. "
+              "Nella risposta: che cosa fa, in due frasi, e dove restano i dati.]")
+
+
 def accanto(chiesto) -> str:
     """Le richieste che l'AI prende per un'altra cosa."""
     piano = campi._piatto(chiesto) if isinstance(chiesto, str) and len(chiesto) <= 1500 else ""
@@ -262,6 +282,10 @@ def accanto(chiesto) -> str:
         return SENZA_CODICE
     if _BOT.search(piano) and _OGNI_GIORNO.search(piano) and _BUONGIORNO.search(piano) and re.search(r"\bmi (?:mand\w+|dic\w+|avvis\w+|scriv\w+|ricord\w+)\b", piano):
         return LO_FA_GIA
+    if _GESTIONALE.search(piano) and _ME_LO_FAI.search(piano) and not re.search(r"\b(?:excel|foglio|python|access|consigli\w*)\b", piano):
+        return GESTIONALE
+    if re.search(r"\b(?:volantin[oi]|locandin\w|cartell[oi]|listino)\b[^?]{0,60}\bda (?:stampare|appendere|attaccare|distribuire)\b", piano) and _LO_FA.search(piano):
+        return DA_STAMPARE
     if (fa := _LO_FA.search(piano)) and _DOCUMENTO.search(piano, fa.start(), fa.end() + 25) and not _UNA_LETTERA.search(piano):
         return DOCUMENTO
     return ""

@@ -94,6 +94,13 @@ for f, nota in (("fammi un pdf con il regolamento del condominio: silenzio dalle
                 ("fammi un programma in python che somma due numeri", ""), ("che tempo fa ogni mattina a Pisa?", "")):
     ok(f"accanto: {f[:50]}", s.accanto(f) == nota)
 
+TESTO = [{"role": "assistant", "content": "Il nostro negozio di fiori offre una vasta gamma di soluzioni floreali per ogni occasione."}]
+for f, prima, t in (("non lo so, 30 euro, scegli tu", PIANO, s.SCEGLI), ("scegli tu", PIANO, s.SCEGLI), ("ok ma io che faccio?", [{"role": "assistant", "content": "Fatto, il promemoria è salvato."}], ""), ("ma che schifo, sembra scritta da un robot", TESTO, s.RIFAI), ("che schifo il mio capo oggi mi ha urlato contro davanti a tutti i clienti del negozio, non ne posso proprio più", TESTO, ""),
+                    ("ok ma io che faccio?", [{"role": "assistant", "content": "parola " * 40}], s.QUINDI)):
+    ok(f"«{f[:44]}» = {t or 'niente'}", s.quale(f, prima) == t)
+ok("un gestionale lo fa lui", s.accanto("ho una pizzeria, voglio un gestionale semplice per gli ordini del telefono, me lo fai?") == s.GESTIONALE and not s.accanto("che gestionale mi consigli per un negozio?") and not s.accanto("il gestionale non si apre, me lo fai ripartire?".replace("fai ripartire", "sistemi")))
+ok("un volantino da stampare e' un file", "crea_file" in s.accanto("fammi un volantino da stampare per l'apertura della pizzeria di sabato"))
+
 # Dentro la chat vera: la forma arriva all'AI, e la risposta troppo lunga torna indietro.
 viste = []
 
