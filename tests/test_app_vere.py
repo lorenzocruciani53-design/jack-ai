@@ -81,6 +81,8 @@ r = usa(esempio["corpo"], esempio["js"].replace("spese.push({ cosa, quanto });",
 ok("un comando che non fa niente torna indietro", "non cambia niente" in r.get("v", ""), r)
 r = usa('<form id="f"><input id="chi"></form>', "window.inviati = 0; const f = document.getElementById('f'); f.addEventListener('submit', (e) => { e.preventDefault(); inviati++; }); f.append(J.nuovo('button', '', 'Margherita'));",
         "document.querySelector('#f button').click(); return { inviati };")
+r2 = usa("", "window.g = J.giorno(new Date(2027, 0, 5, 0, 20));", "return { g };")
+ok("dopo mezzanotte e' gia' il giorno nuovo", r2.get("g") == "2027-01-05", r2)
 ok("un bottone aggiunto dentro un modulo non lo invia", r.get("inviati") == 0, r)
 esempio = siti.pezzi_app(opere._ESEMPIO_GIOCO)
 r = usa(esempio["corpo"], esempio["js"], CONTROLLA)

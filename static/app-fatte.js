@@ -10,6 +10,7 @@ const J = (() => {
   const mischia = (a) => { for (let i = a.length - 1; i > 0; i--) { const j = caso(i + 1); [a[i], a[j]] = [a[j], a[i]]; } return a; };
   const nuovo = (tag, classe = "", testo = "") => { const e = document.createElement(tag); if (tag === "button") e.type = "button"; if (classe) e.className = classe; if (testo !== "") e.textContent = testo; return e; };
   const soldi = (n, moneta = "EUR") => new Intl.NumberFormat(document.documentElement.lang || "it", { style: "currency", currency: moneta }).format(n || 0);
+  const giorno = (d = new Date()) => `${d.getFullYear()}-${`${d.getMonth() + 1}`.padStart(2, "0")}-${`${d.getDate()}`.padStart(2, "0")}`; // il giorno di chi la usa, non quello di Londra
   const campo = () => app.querySelector(".gioco") || app.appendChild(nuovo("div", "gioco"));
 
   function punti(nome, valore) {
@@ -117,5 +118,5 @@ const J = (() => {
     dove.append(c);
     return c;
   }
-  return { app, leggi, scrivi, colore, caso, mischia, nuovo, soldi, punti, record, tela, frecce, tocco, giro, fotogrammi, cartello };
+  return { app, leggi, scrivi, colore, caso, mischia, nuovo, soldi, giorno, punti, record, tela, frecce, tocco, giro, fotogrammi, cartello };
 })();
