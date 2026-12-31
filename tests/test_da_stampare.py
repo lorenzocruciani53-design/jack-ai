@@ -158,6 +158,17 @@ for q in ("fammi un calendario editoriale per instagram di gennaio", "fammi il c
           "fammi un cartello col disegno di un cane con scritto attenti al cane", "come si gioca a tombola?", "fammi un'app per la tombola"):
     chk(f"non è suo: {q}", S.chiesto(q) is None, S.chiesto(q))
 
+# --- inviti e volantini: solo le parole sue, e solo se i dati ci sono (1/1/2027)
+c = S.chiesto("fammi un invito per il compleanno di Leo, sabato 16 gennaio alle 16, via Roma 3 Lecce, confermare al 333 0000000. Grazie")
+chk("l'invito coi suoi dati", c == {"tipo": "avviso", "che": "invito", "titolo": "Compleanno di Leo", "righe": ["sabato 16 gennaio alle 16", "via Roma 3 Lecce", "confermare al 333 0000000"]}, c)
+c = S.chiesto("crea un volantino per il torneo di calcetto\nsabato 20 marzo ore 15\niscrizione 10,50 euro a squadra")
+chk("il volantino a righe, col prezzo intero", c and c["righe"][1] == "iscrizione 10,50 euro a squadra", c)
+file, detto = S.fatto(c)
+chk("immagine e PDF", [t for _n, t, _d in file] == ["image/png", "application/pdf"] and "volantino" in detto, detto)
+for q in ("fammi un invito per il matrimonio", "scrivimi un invito per la cena, venerdì alle 20, casa mia", "fammi un volantino per la mia pizzeria con una foto, aperti dalle 18, via Roma 2", "fammi un invito per la festa, sabato alle 9, che sia simpatico, casa mia",
+          "ho perso l'invito per la festa, era sabato 3, alle 9", "fammi un volantino per la mia palestra", "voglio rispondere a un invito per la cena, sabato alle 20, in via Roma"):
+    chk(f"l'invito resta all'AI: {q[:50]}", S.chiesto(q) is None, S.chiesto(q))
+
 # --- attestato, menu, segnaposto, schemi
 for q, tipo in (("fammi un attestato di partecipazione in pdf per Leo Verdi, corso di nuoto 2026", "attestato"), ("fammi il menu del pranzo di natale da stampare: antipasto misto, lasagne, arrosto con patate, panettone", "menu"), ("mi servono i segnaposto per il matrimonio: Anna, Luca, Sara, Marco", "segnaposto")):
     c = S.chiesto(q)
@@ -223,5 +234,15 @@ prima = time.process_time()
 for t in ("fammi un grafico: " + "a 1, " * 170, "fammi un grafico: " + "9" * 800, "fammi " + "e " * 440, "timer " + "1 ora e " * 18, "fammi etichette con scritto " + ", grazie" * 100, "fammi un cruciverba su " + "a " * 180, "fammi un grafico: " + " " * 800 + "x", "calcola il codice fiscale di " + "a " * 130 + "nato a " + "b " * 60, "estrai a sorte tra " + "a, " * 480, "fammi un calendario 2027 " + "per il " * 120, "fammi un biglietto da visita per " + "a - " * 60, "fammi una password " + "di 8 " * 40):
     S.chiesto(t); T.chiesto(t); A.risposta(t); F.risposta(t); S.voci_dette(t); conti_detti.fatti(t); S.parole_dette(t * 9)
 chk("i testi strani non rallentano", time.process_time() - prima < 2, time.process_time() - prima)
+# Fino in fondo, dalla frase al file: qui un nome sbagliato in ai_router.py si vede (1/1/2027)
+import asyncio  # noqa: E402
+from app import ai_router as R, media as M  # noqa: E402
+messi_ = []
+M.salva_media = lambda chi, tipo, dati: messi_.append(tipo) or f"m{len(messi_)}"
+for q, quanti in (("fammi un invito per la festa, sabato 16 gennaio 2027, via Roma 3", 2), ("fammi un invito per la festa, sabato 31 giugno, via Roma 3", 0), ("fammi 2 sudoku facili", 2), ("fammi il menu del pranzo da stampare: lasagne, arrosto, panettone", 2)):
+    messi_.clear()
+    r = asyncio.run(R._disegnato(q, "prova", {}))
+    chk(f"dalla frase al file: {q[:50]}", len(messi_) == quanti and bool(r) == bool(quanti), (messi_, r))
+
 print("\ntutto ok" if ok else "\nCI SONO ERRORI")
 sys.exit(0 if ok else 1)

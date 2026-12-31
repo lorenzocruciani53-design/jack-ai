@@ -9963,6 +9963,8 @@ async def _disegnato(chiesto: str, username: str, prefs: dict, vocale: bool = Fa
         return {"reply": pronto, "passi": [], "fonti": [], "azioni": []}
     if vocale or not (cosa := da_stampare.chiesto(chiesto)):
         return None
+    if cosa["tipo"] == "avviso" and premesse.trova(chiesto, datetime.now(promemoria.fuso_da_preferenze(prefs)).date()):   # «sabato 31 giugno»: prima si dice che non torna, non si stampa
+        return None
     _evento("stato", "Disegno il grafico…" if cosa["tipo"] == "grafico" else "Preparo il foglio…")
     parole: list = []
     if cosa["tipo"] == "cruciverba" or cosa["tipo"] == "nascoste" and not cosa["parole"]:
