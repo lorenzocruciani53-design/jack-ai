@@ -91,7 +91,7 @@ ver(len(set(segnaposti)) == 4 and all(re.fullmatch(r"Es\. «.{8,60}»", s) for s
 ver(len(set(sezioni)) == 8, "i titoli delle sezioni parlano a quel mestiere, mai due uguali", sezioni)
 
 # ---------------------------------------------------------------- gli interruttori: ogni frase solo quando e' vera
-NOMI = ("top", "profondo", "vendita", "google", "apple", "posta", "supporto", "archivio", "posti", "chiamata")
+NOMI = ("top", "profondo", "vendita", "google", "apple", "posta", "supporto", "archivio", "gradini", "posti", "chiamata")
 veri = rotte_scarica.interruttori
 ver(set(veri()) == set(NOMI) and not any(veri().values()), "senza chiavi e' tutto spento", veri())
 
@@ -144,6 +144,7 @@ FRASI = [("vendita", "piani", "Scegli Pro", "Gli abbonamenti aprono a breve: int
          ("posta", "aiuto", "Come collego posta, Drive o calendario?", "Come collego le mie app?"),
          ("posta", "professionisti", "Posta e calendario", ""), ("profondo", "professionisti", "Ragionamento profondo", ""),
          ("profondo", "piani", "Ragionamento profondo", ""), ("profondo", "piani", "Risposte di tutti i giorni più brave di Gratis", ""),
+         ("gradini", "piani", "Circa 75 messaggi semplici a settimana", "Fino a 50 messaggi al giorno, i primi 20 al meglio"),
          ("supporto", "aiuto", "Non hai trovato la risposta?", ""),
          ("chiamata", "aiuto", "il telefono squilla come per una chiamata vera", "All'ora giusta ti arriva una notifica come una chiamata")]
 for nome, p, si, no in FRASI:

@@ -165,6 +165,9 @@ _SENZA_EMAIL = [(re.compile(frase.replace("LINK", r'<a href="mailto:\{\{EMAIL\}\
 
 def _pagina_legale(nome: str) -> HTMLResponse:
     corpo = (STATIC / "legale" / f"{nome}.html").read_text(encoding="utf-8")
+    if "<!--SE:" in corpo:  # le frasi che valgono solo col Gratis a gradini acceso (rotte_scarica.interruttori)
+        from . import gratis, rotte_scarica
+        corpo = rotte_scarica._solo_cose_vere(corpo, {"gradini": gratis.acceso()})
     titolare = html.escape(config.TITOLARE_NOME or "il gestore di Jack")
     email = html.escape(config.SUPPORTO_EMAIL or "")
     if email:

@@ -63,7 +63,8 @@ for acceso in (False, True):
     for r in re.findall(r"<tr.*?</tr>", piani_html[piani_html.index("<table"):piani_html.index("</table>")], re.S):
         celle = [pulito(x).strip() for x in re.findall(r"<t[hd][^>]*>(.*?)</t[hd]>", r, re.S)]
         righe[celle[0]] = celle[1:]
-    settimana = [crediti.CREDITI[x]["settimana"] for x in piani.ORDINE]
+    a_gradini = crediti.CREDITI["gratis_gradini"]   # con tutto acceso vale il Gratis a gradini
+    settimana = [(a_gradini if acceso and x == "gratis" else crediti.CREDITI[x])["settimana"] for x in piani.ORDINE]
     punti = lambda n: f"{n:,}".replace(",", ".")
     volte = lambda n: f"{n / settimana[1]:.1f}".replace(".", ",") + " volte Plus"
     vere = {"Messaggi a settimana": [punti(settimana[0]), punti(settimana[1]), volte(settimana[2]), volte(settimana[3])],
@@ -77,7 +78,8 @@ for acceso in (False, True):
     chk("lo spazio dei piani e' promesso solo se c'e' l'archivio", (" GB per i tuoi file" in piani_html) == ("Spazio per i tuoi file" in righe) == acceso)
     t = pulito(piani_html)
     gratis = crediti.CREDITI["gratis"]
-    attese = (f"Fino a {gratis['giorno']} messaggi al giorno, i primi {crediti.SOGLIA_RISERVE_GRATIS} al meglio", f"uno di poche ore ({crediti.CREDITI['plus']['ore']} con Plus, {crediti.CREDITI['pro']['ore']} con Pro), che si ricarica da solo",
+    attese = (f"Circa {a_gradini['settimana']} messaggi semplici a settimana, fino a {a_gradini['batteria']} ogni {a_gradini['ore']} ore" if acceso
+              else f"Fino a {gratis['giorno']} messaggi al giorno, i primi {crediti.SOGLIA_RISERVE_GRATIS} al meglio", f"uno di poche ore ({crediti.CREDITI['plus']['ore']} con {'Gratis e ' if acceso else ''}Plus, {crediti.CREDITI['pro']['ore']} con Pro), che si ricarica da solo",
               f"{credito.euro(credito.LISTINO['sito'])} un sito, {credito.euro(credito.LISTINO['app'])} un'app" if acceso else "Per ora sono gratis per tutti", "Inizia gratis, senza carta. Poi scegli tu" if acceso else "intanto inizi gratis, senza carta", f"{len(voce.VOCI)} voci",
               f"{squadra.MANI['plus']} mani", f"{squadra.MANI['pro']} mani", f"{squadra.MANI['max']} mani", *(f"{piani.PREZZI[x] // 100} €" for x in piani.ORDINE))
     chk("e anche le frasi: messaggi, ore, prezzi dei lavori, prova, voci, mani e prezzi", all(x in t for x in attese), [x for x in attese if x not in t])

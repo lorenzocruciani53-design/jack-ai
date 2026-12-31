@@ -2174,7 +2174,7 @@
   // «foto» e «video» si riempiono coi numeri del server (account.media), sempre allineati ai limiti veri.
   const PIANI = [
     { id: "gratis", nome: "Gratis", prezzo: "0 €", per: "Per conoscere Jack",
-      punti: ["Chat, ricerca sul web e lettura di file", "crediti", "Siti, app e giochi: tre bozze gratis ogni volta", "foto", "allegati", "Memoria, promemoria e voce"] },
+      punti: ["Chat, ricerca sul web e lettura di file", "crediti", "sito", "Siti, app e giochi: tre bozze gratis ogni volta", "foto", "allegati", "Memoria, promemoria e voce"] },
     // Dal Plus in su ogni carta dice cosa c'è IN PIÙ del piano sotto: le funzioni nuove e i numeri che crescono.
     { id: "plus", nome: "Plus", prezzo: "20 €", per: "Per chi lo usa ogni giorno", consigliato: true,
       aFondo: ["Ragiona a fondo sulle domande difficili"],
@@ -2194,7 +2194,16 @@
   const numero = (n) => Number(n || 0).toLocaleString(window.LOCALE_APP || "it-IT");
   // I crediti non si mostrano mai: si parla di «uso», in percentuale o in confronto tra piani. I numeri sono nei Termini.
   // Gratis: i primi messaggi del giorno con le risposte migliori, poi piu' semplici (crediti.SOGLIA_RISERVE_GRATIS).
-  const creditiTesto = (c) => (c?.soglia_riserve && c.piani?.gratis?.giorno
+  // Il Gratis a gradini (app/gratis.py) ha la settimana e le 6 ore, non il giorno: lo dice il server, e i testi lo seguono.
+  const gradini = (c) => !!c?.piani?.gratis?.extra;
+  const limitiTesto = (c) => (gradini(c)
+    ? "Gratis, Plus e Pro hanno due limiti: uno di poche ore (6 con Gratis e Plus, 4 con Pro), che si ricarica da solo, e uno della settimana, che riparte lunedì. Max ha solo quello della settimana. In «Il tuo uso» vedi a che punto sei, in percentuale. Le domande semplici consumano poco; il ragionamento profondo, i file lunghi e le chat lunghe di più. Le foto hanno i loro limiti a parte. Come si misura l'uso, piano per piano, è scritto nei Termini di servizio."
+    : "Plus e Pro hanno due limiti: uno di poche ore (6 con Plus, 4 con Pro), che si ricarica da solo, e uno della settimana, che riparte lunedì. Max ha solo quello della settimana, il Gratis solo quello del giorno, che riparte a mezzanotte. In «Il tuo uso» vedi a che punto sei, in percentuale. Le domande semplici consumano poco; il ragionamento profondo, i file lunghi e le chat lunghe di più. Le foto hanno i loro limiti a parte. Come si misura l'uso, piano per piano, è scritto nei Termini di servizio.");
+  const fermoTesto = (c) => (gradini(c)
+    ? "Jack si ferma finché il limite riparte: quello delle ore dopo 6 ore con Gratis e Plus e dopo 4 con Pro, quello della settimana lunedì. Se hai scritto qualcosa, puoi chiedergli di risponderti appena riparte. I lavori lunghi vanno in pausa e riprendono da soli. Se non vuoi aspettare, con Plus, Pro e Max puoi continuare subito usando il credito: vedi il prezzo prima."
+    : "Jack si ferma finché il limite riparte: quello delle ore dopo 6 ore con Plus e 4 con Pro, quello della settimana lunedì, quello di Gratis a mezzanotte. Se hai scritto qualcosa, puoi chiedergli di risponderti appena riparte. I lavori lunghi vanno in pausa e riprendono da soli. Se non vuoi aspettare, con Plus, Pro e Max puoi continuare subito usando il credito: vedi il prezzo prima.");
+  const creditiTesto = (c) => (gradini(c) ? "Un uso di base ogni settimana, che riparte il lunedì"
+    : c?.soglia_riserve && c.piani?.gratis?.giorno
     ? `${numero(c.soglia_riserve)} messaggi al giorno con le risposte migliori, poi più semplici fino a ${numero(c.piani.gratis.giorno)}`
     : "Un uso di base, che si ricarica da solo ogni poche ore");
   const volte = (r) => String(+r.toFixed(1)).replace(".", ",");
@@ -2210,6 +2219,7 @@
     if (!p.funzioni) {
       return p.punti.map((x) => (x === "foto" ? m && fotoTesto(m.foto[p.id])
         : x === "allegati" ? al && allegatiTesto(al.piani[p.id], al.archivio)
+        : x === "sito" ? gradini(c) && "Un sito a settimana con una modifica, finché c'è disponibilità nel mese"
         : x === "crediti" ? c && creditiTesto(c, p.id) : x)).filter(Boolean);
     }
     const sotto = PIANI[PIANI.findIndex((x) => x.id === p.id) - 1];
@@ -2749,7 +2759,7 @@
         testa = h("div", { class: "piani-testa" }, h("span", { class: "piani-etichetta" }, "Prova gratuita"),
           h("strong", {}, `Stai provando Plus · ${giorniRimasti(prova)}`),
           h("div", { class: "piani-avanzamento", style: `--p:${fatto.toFixed(3)}` }, h("i")),
-          !a.vendita_aperta ? h("p", {}, `Hai le funzioni di Plus, con ${a.crediti?.piani?.gratis?.giorno || 50} messaggi al giorno. Alla fine torni a Gratis senza pagare niente: le chat e i progetti restano tutti.`)
+          !a.vendita_aperta ? h("p", {}, `Hai le funzioni di Plus, con ${a.crediti?.regola?.giorno || a.crediti?.piani?.gratis?.giorno || 50} messaggi al giorno. Alla fine torni a Gratis senza pagare niente: le chat e i progetti restano tutti.`)
           : h("p", {}, "Alla fine scegli tu: ti abboni, oppure resti su Gratis senza pagare niente. Le chat e i progetti restano tutti."
             + (!compra ? "" : pag.plus_paghi_dal ? ` Se ti abboni a Plus adesso non perdi la prova: paghi solo dal ${pag.plus_paghi_dal}.`
               : " Se ti abboni adesso, paghi da oggi.")),
@@ -2878,7 +2888,9 @@
         cartaTeam ? h("section", { class: "imp-gruppo", "data-piano-team": "" }, cartaTeam) : "",
         h("section", { class: "imp-gruppo" }, tabella,
           h("p", { class: "imp-nota" }, (compra ? "Prezzi al mese, IVA inclusa. L'abbonamento si rinnova da solo ogni mese: lo disdici quando vuoi, con un clic, e resta attivo fino alla fine del mese pagato."
-            : "Prezzi al mese, IVA inclusa. Si potrà disdire quando vuoi, con un clic.") + " Il limite delle ore riparte dopo 6 ore con Plus e dopo 4 con Pro; Max non ce l'ha. Quello della settimana riparte lunedì; le foto e i file allegati ogni giorno a mezzanotte" + (a.media?.video_attivi ? ", i video ogni lunedì." : "."))),
+            : "Prezzi al mese, IVA inclusa. Si potrà disdire quando vuoi, con un clic.") + (gradini(a.crediti)
+            ? " Il limite delle ore riparte dopo 6 ore con Gratis e Plus e dopo 4 con Pro; Max non ce l'ha. Quello della settimana riparte lunedì; le foto e i file allegati ogni giorno a mezzanotte"
+            : " Il limite delle ore riparte dopo 6 ore con Plus e dopo 4 con Pro; Max non ce l'ha. Quello della settimana riparte lunedì; le foto e i file allegati ogni giorno a mezzanotte") + (a.media?.video_attivi ? ", i video ogni lunedì." : "."))),
         invitaUnAmico(viva),
         ui.gruppo("Domande", [
           ["Serve la carta per usare Jack?", "No. Il piano Gratis non chiede la carta e non scade."],
@@ -2891,8 +2903,8 @@
             + `Crescono anche le foto${a.media?.video_attivi ? ", i video" : ""} e i file al giorno. ` + (a.ragionamento_profondo ? "Jack ragiona a fondo più spesso. " : "")
             + "Fa più lavori in sottofondo insieme (5 con Pro, 8 con Max) e la sua squadra ha più mani (10 con Pro, 20 con Max)."],
           ["Jack Team è compreso nel mio piano?", `No. Jack Team è un abbonamento a parte, pagato una volta per tutto il Team (da ${fasceTeam[0] ? euro(fasceTeam[0].mese) : "49 €"} al mese). Due abbonamenti insieme non si possono avere: se hai Plus, Pro o Max e paghi il Team, il tuo piano non si rinnova più e resta fino alla fine del periodo già pagato. Chi è invitato in un Team non paga niente.`],
-          ["Come funzionano i limiti d'uso?", "Plus e Pro hanno due limiti: uno di poche ore (6 con Plus, 4 con Pro), che si ricarica da solo, e uno della settimana, che riparte lunedì. Max ha solo quello della settimana, il Gratis solo quello del giorno, che riparte a mezzanotte. In «Il tuo uso» vedi a che punto sei, in percentuale. Le domande semplici consumano poco; il ragionamento profondo, i file lunghi e le chat lunghe di più. Le foto hanno i loro limiti a parte. Come si misura l'uso, piano per piano, è scritto nei Termini di servizio."],
-          ["Cosa succede quando raggiungo il limite?", "Jack si ferma finché il limite riparte: quello delle ore dopo 6 ore con Plus e 4 con Pro, quello della settimana lunedì, quello di Gratis a mezzanotte. Se hai scritto qualcosa, puoi chiedergli di risponderti appena riparte. I lavori lunghi vanno in pausa e riprendono da soli. Se non vuoi aspettare, con Plus, Pro e Max puoi continuare subito usando il credito: vedi il prezzo prima."],
+          ["Come funzionano i limiti d'uso?", limitiTesto(a.crediti)],
+          ["Cosa succede quando raggiungo il limite?", fermoTesto(a.crediti)],
           ["Cosa succede quando finisco le foto?", a.media?.foto_qualita_attive
             ? "Da Plus in su le foto sono top, col modello migliore, e usano l'uso del piano come il ragionamento profondo: non c'è un numero fisso. Con un piano più alto hai più uso, quindi più foto top."
             : "Raggiunto il limite del giorno, le foto ripartono a mezzanotte. Con un piano più alto ne hai di più."],
@@ -3006,7 +3018,7 @@
         risposta: "Succede se la carta è scaduta o non ha fondi. Stripe riprova per qualche giorno e il piano resta attivo per 7 giorni: basta aggiornare la carta in «Carta e fatture».",
         azioni: pag.cliente ? [["Carta e fatture", apriPortale, "primario"]] : [["Scrivici", () => segnalaProblema("Il pagamento non va: ")]] },
       { id: "crediti", domanda: "Ho raggiunto il limite", parole: ["limite", "finit", "esaurit", "messaggi rimasti", "non posso scrivere", "peggio", "semplice"],
-        risposta: "Jack si ferma finché il limite riparte: quello delle ore dopo 6 ore con Plus e 4 con Pro, quello della settimana lunedì, quello di Gratis a mezzanotte. Se hai scritto qualcosa, puoi chiedergli di risponderti appena riparte. I lavori lunghi vanno in pausa e riprendono da soli. Se non vuoi aspettare, con Plus, Pro e Max puoi continuare subito usando il credito: vedi il prezzo prima.",
+        risposta: fermoTesto(a.crediti),
         azioni: [["Vedi il mio uso", apri("abbonamento"), "primario"]], poi: ["piano", "credito"] },
       { id: "credito", domanda: "Il credito e i prezzi dei lavori", parole: ["credit", "ricaric", "listino", "saldo", "extra", "quanto costa un sito", "quanto costa un app"],
         risposta: "Sono euro che carichi quando vuoi, come la ricarica del telefono, e non scadono. Servono per i lavori grossi, come un sito o un'app, quando il piano non li comprende: vedi il prezzo prima, e se il lavoro non ti piace non lo paghi. Lo trovi in Impostazioni › Credito.",

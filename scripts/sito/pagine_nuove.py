@@ -200,7 +200,8 @@ aiu += sezione("", "Piano e pagamenti", "", None, domande(
   no("vendita", domanda("Quando si può prendere un piano?", "Gli abbonamenti aprono a breve. Intanto usi Jack gratis, senza carta.")),
   se("vendita", domanda("Non riconosco un addebito", "Guarda la data e la cifra: può essere il rinnovo del piano, una ricarica del credito o l'acquisto di chi usa la tua stessa carta. In Impostazioni › Piano, «Carta e fatture», trovi tutte le ricevute. Se non torna, scrivici data, cifra e ultime 4 cifre della carta, mai il numero intero. Se la carta l'ha usata qualcuno senza permesso, bloccala subito con la tua banca.")),
   no("vendita", domanda("Non riconosco un addebito", "Per ora Jack non fa pagare niente, quindi l'addebito non è nostro. Chiedi alla tua banca chi l'ha fatto e, se non lo riconosci, blocca subito la carta.")),
-  ("Dove vedo quanto uso mi resta?", "In Impostazioni › Piano. Con Gratis contano i messaggi del giorno. Con Plus e Pro c'è il limite di poche ore e quello della settimana, che riparte lunedì. Con Max solo quello della settimana.")), id_="piano")
+  ("Dove vedo quanto uso mi resta?", o_se("gradini", "In Impostazioni › Piano. Con Gratis, Plus e Pro c'è il limite di poche ore e quello della settimana, che riparte lunedì. Con Max solo quello della settimana.",
+    "In Impostazioni › Piano. Con Gratis contano i messaggi del giorno. Con Plus e Pro c'è il limite di poche ore e quello della settimana, che riparte lunedì. Con Max solo quello della settimana."))), id_="piano")
 aiu += sezione("", "Account e privacy", "", None, domande(
   ("Come accendo la verifica in due passaggi?", "In Impostazioni › Privacy e sicurezza. Ti serve un'app di autenticazione sul telefono."),
   ("Come proteggo una chat col PIN?", "In Impostazioni › Privacy e sicurezza scegli il PIN per chat e progetti. Le chat protette si aprono solo col PIN."),
@@ -360,7 +361,7 @@ stu = per("Per studenti", "Ti spiega finché non capisci.", "Poi ti interroga.",
    ("Spiega come vuoi tu", "Più semplice, con un esempio, passo per passo: chiedi finché non è chiaro."),
    ("Lingue", "Jack parla 50 lingue: traduce, corregge, e ti fa fare conversazione a voce."),
    ("Presentazioni", "«Fammi un PowerPoint su…»: te lo prepara e lo scarichi."),
-   ("Gratis per iniziare", "Fino a 50 messaggi al giorno, senza pagare e senza carta.")],
+   ("Gratis per iniziare", o_se("gradini", "Circa 75 messaggi semplici a settimana, senza pagare e senza carta.", "Fino a 50 messaggi al giorno, senza pagare e senza carta."))],
   None,
   [("Da che età si può usare?", "Da 14 anni. Per comprare un piano servono 18 anni, oppure il permesso di un genitore."),
    ("Jack fa i compiti al posto mio?", "Può, ma non ti conviene: all'esame ci sei tu. Usalo per capire, ripassare e farti interrogare.")], scena=SCENA_STU,
