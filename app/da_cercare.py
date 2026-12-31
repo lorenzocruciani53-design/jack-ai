@@ -1016,7 +1016,7 @@ def _rate_della_tari(domanda: str, adesso: datetime) -> str:
     if len(piatto) > 200 or not _LA_TARI.search(piatto) or not _QUANDO_SI_PAGA.search(piatto):
         return ""
     from . import cerca_bene, in_che_citta
-    dove = cerca_bene.capisci(domanda).dove or " ".join(in_che_citta._posti(domanda))
+    dove = cerca_bene.capisci(domanda).dove or " ".join(in_che_citta._posti(domanda)).title()
     if not dove or len(in_che_citta._posti(dove)) != 1:
         return ""
     detto = re.search(r"\b20\d\d\b", piatto)
