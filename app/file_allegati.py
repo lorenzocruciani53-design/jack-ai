@@ -14,9 +14,9 @@ from pathlib import Path
 
 from . import argini, pagine_pdf
 
-AZIONI = ("unisci", "pagine", "gira", "alleggerisci", "converti", "zip")
+AZIONI = ("unisci", "pagine", "gira", "alleggerisci", "converti", "ritaglia", "bianco_nero", "collage", "zip")
 _ANCHE = {"merge": "unisci", "pdf": "unisci", "dividi": "pagine", "estrai": "pagine", "togli": "pagine", "split": "pagine", "ruota": "gira", "rotate": "gira", "comprimi": "alleggerisci",
-          "rimpicciolisci": "alleggerisci", "ridimensiona": "alleggerisci", "compress": "alleggerisci", "convert": "converti", "comprimi in zip": "zip"}
+          "rimpicciolisci": "alleggerisci", "ridimensiona": "alleggerisci", "compress": "alleggerisci", "convert": "converti", "comprimi in zip": "zip", "crop": "ritaglia", "bianco e nero": "bianco_nero"}
 QUANTI, PESO, FUORI = 30, 40 * 2**20, 12   # file per volta, byte di tutti insieme, file che nascono al massimo (oltre: uno zip)
 LATO, MASSIME = 2600, 1500
 _FORMATI = {"jpg": ("JPEG", "image/jpeg"), "jpeg": ("JPEG", "image/jpeg"), "png": ("PNG", "image/png"), "webp": ("WEBP", "image/webp")}
@@ -65,8 +65,8 @@ def scelti(messaggi: list, nomi) -> list[tuple[str, str]]:
 
 # --- Chiesto insieme al file: si fa subito, senza un'AI. Quella che guarda le foto non ha strumenti: «fanne un PDF» restava una risposta a parole, e «trasformala in
 # PNG» la faceva ridisegnare (31/12/2026). Solo richieste corte e senz'altro dentro: il resto va all'AI, come sempre.
-_ALTRO = re.compile(r"\b(?:riassu\w+|spieg\w+|tradu\w+|trascri\w+|corregg\w+|scritt\w+|cosa|perche|chi|quant[oaie]|quale|come (?:si|faccio|posso|fare)|ritagli\w*|sfond\w+|testo|parol\w+|righ\w+|word|docx?|excel|xlsx?|"
-                    r"color\w+|bianco e nero|stile|cartone|disegn\w+|logo|firm\w+|testa|pagin\w+|video|audio|zero|non)\b|\b(?:e|poi|dopo) (?:dimmi|manda|invia|spedisci|scrivi|aggiungi|togli|metti|salva|leggi|fammi|rispondi)")
+_ALTRO = re.compile(r"\b(?:riassu\w+|spieg\w+|tradu\w+|trascri\w+|corregg\w+|scritt\w+|cosa|perche|chi|quant[oaie]|quale|come (?:si|faccio|posso|fare)|sfond\w+|testo|parol\w+|righ\w+|word|docx?|excel|xlsx?|"
+                    r"color\w+|stile|cartone|disegn\w+|logo|firm\w+|testa|pagin\w+|video|audio|zero|non)\b|\b(?:e|poi|dopo) (?:dimmi|manda|invia|spedisci|scrivi|aggiungi|togli|metti|salva|leggi|fammi|rispondi)")
 _RIFIUTA = re.compile(r"\bnon (?:(?:me |ce |mi |ci )?(?:l[aoie]|l) ?)?(?:accett|prend|caric|pass|va\b|funzion|riesc|riesco|apr|legg|support)\w*")
 _INSIEME = re.compile(r"\bunisc\w*|\bunir\w*|\b(?:mett|metti|metter)\w* insieme|\buniscimel\w+|\baccorp\w+|\b(?:un|uno|unico|solo|singolo) (?:unico |solo |singolo )?(?:pdf|file|documento)\b")
 _LEGGERO = re.compile(r"\bpesa(?:no)? troppo|\btroppo pesant\w+|\bpiu legger\w+|\b(?:rend|fai|fall|famm|farl|fatt)\w* (?:\w+ ){0,2}piu piccol\w+|\balleggeri\w*|\bcomprimi\w*|\bcomprimer\w*|\brimpicciol\w+|\bridimension\w+|"
@@ -88,7 +88,15 @@ def chiesto(testo, nomi: list[str]) -> dict | None:
         return None
     if re.search(r"\bzip\w*\b", t):
         return {"azione": "zip"}
-    if not all(f or n == "pdf" for f, n in zip(foto, fini)):
+    if all(foto):
+        if len(nomi) > 1 and re.search(r"\bcollage\b", t):
+            return {"azione": "collage"}
+        if m := re.search(r"\britagli\w*\b.*?\b(quadrat[aoe]|fototessera|verticale|orizzontale|\d{1,2} ?[x×] ?\d{1,2})\b|\b(quadrat[ao]|fototessera)\b", t):
+            quale = m[1] or m[2]
+            return {"azione": "ritaglia", "formato": "quadrata" if quale.startswith("quadrat") else quale.replace(" ", "")}
+        if re.search(r"\bin bianco e nero\b", t) and not re.search(r"\b(?:ma|tranne|solo|lasci\w+|con)\b", t):
+            return {"azione": "bianco_nero"}
+    if re.search(r"\bbianco e nero\b|\britagli", t) or not all(f or n == "pdf" for f, n in zip(foto, fini)):
         return None
     formato = re.search(r"\b(?:in|come|formato|diventare|un|uno) (?:formato |file |un |unico |solo |singolo )*(jpe?g|png|webp|pdf)\b", t)
     formato = formato[1].replace("jpeg", "jpg") if formato else ""
@@ -345,7 +353,58 @@ def _zip(file: list, a: dict) -> tuple[list, str]:
     return [(_nome(a.get("nome") or "File") + ".zip", "application/zip", fuori.getvalue())], f"Uno zip con {len(file)} file."
 
 
-_FA = {"unisci": _unisci, "pagine": _pagine, "gira": _girate, "alleggerisci": _leggeri, "converti": _convertite, "zip": _zip}
+_MISURE = {"quadrata": (1, 1), "quadrato": (1, 1), "fototessera": (35, 45), "verticale": (9, 16), "orizzontale": (16, 9)}
+
+
+def _solo_foto(file: list) -> None:
+    if altri := [n for n, t, _d in file if not _e_foto(t)]:
+        raise Errore(f"«{altri[0]}» non è una foto: questo si fa solo con le foto.")
+
+
+def _ritagliate(file: list, a: dict) -> tuple[list, str]:
+    """Il centro della foto, nella forma detta. La foto non si ridisegna: i punti sono i suoi."""
+    _solo_foto(file)
+    detto = str(a.get("formato") or "quadrata").strip().lower()
+    m = re.fullmatch(r"(\d{1,4}) ?[:x×/] ?(\d{1,4})", detto)
+    forma = _MISURE.get(detto) or (m and (int(m[1]), int(m[2])))
+    if not forma or not min(forma) or not 0.1 <= forma[0] / forma[1] <= 10:
+        raise Errore("«formato» per ritagliare: quadrata, fototessera, verticale, orizzontale, o le proporzioni (4:5).")
+    fuori = []
+    for nome, tipo, dati in file:
+        im = _foto(dati, nome, 4000, tipo == "image/png")
+        larga = min(im.width, round(im.height * forma[0] / forma[1]))
+        alta = min(im.height, round(larga * forma[1] / forma[0]))
+        # Da una foto in piedi si tiene un po' piu' l'alto, dove stanno i visi.
+        x, y = (im.width - larga) // 2, round((im.height - alta) * (0.35 if im.height > im.width else 0.5))
+        fuori.append(_salvata(im.crop((x, y, x + max(1, larga), y + max(1, alta))), f"{_nome(nome)} ritagliata", "png" if tipo == "image/png" else "jpg", 93))
+    nota = " Per i documenti controlla che il viso sia centrato e riempia la foto." if detto == "fototessera" else ""
+    return fuori, f"Ritagliata al centro, {'quadrata' if forma == (1, 1) else f'{forma[0]}:{forma[1]}'}: " + ", ".join(f"«{n}»" for n, _t, _d in file) + "." + nota
+
+
+def _bianco_nero(file: list, _a: dict) -> tuple[list, str]:
+    _solo_foto(file)
+    return [_salvata(_foto(d, n, 4000).convert("L"), f"{_nome(n)} bianco e nero", "jpg", 93) for n, _t, d in file], "In bianco e nero: " + ", ".join(f"«{n}»" for n, _t, _d in file) + "."
+
+
+def _collage(file: list, a: dict) -> tuple[list, str]:
+    from PIL import Image, ImageOps
+    _solo_foto(file)
+    if not 2 <= len(file) <= 16:
+        raise Errore("Per un collage servono da 2 a 16 foto.")
+    colonne = 2 if len(file) <= 4 else 3 if len(file) <= 9 else 4
+    righe = [file[i:i + colonne] for i in range(0, len(file), colonne)]
+    larga, spazio = 2000, 16
+    foglio, y = Image.new("RGB", (larga, spazio + sum((larga - spazio) // len(r) * (3 if len(r) == 1 else 5) // 5 for r in righe)), "white"), spazio
+    for r in righe:   # l'ultima riga, se e' corta, si allarga: niente buchi
+        passo = (larga - spazio) // len(r)
+        alto = passo * 3 // 5 if len(r) == 1 else passo
+        for i, (nome, _tipo, dati) in enumerate(r):
+            foglio.paste(ImageOps.fit(_foto(dati, nome, 1400), (passo - spazio, alto - spazio), centering=(0.5, 0.4)), (spazio + i * passo, y))
+        y += alto
+    return [_salvata(foglio, _nome(a.get("nome") or "Collage"), "jpg", 92)], f"Un collage con {len(file)} foto."
+
+
+_FA = {"ritaglia": _ritagliate, "bianco_nero": _bianco_nero, "collage": _collage, "unisci": _unisci, "pagine": _pagine, "gira": _girate, "alleggerisci": _leggeri, "converti": _convertite, "zip": _zip}
 
 
 def lavora(file: list[tuple[str, str, bytes]], a: dict) -> tuple[list[tuple[str, str, bytes]], str]:

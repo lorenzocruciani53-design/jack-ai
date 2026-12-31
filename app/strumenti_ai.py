@@ -612,17 +612,17 @@ TOOLS = [
             "name": "lavora_allegati",
             "description": (
                 "Lavora i file che l'utente ha allegato in questa chat e gli dà quelli nuovi: unire PDF e foto in un PDF solo, prendere, togliere o separare pagine, girarle, far pesare meno "
-                "un PDF o una foto, cambiare formato a una foto (jpg, png, webp, pdf), metterli in uno zip. Usala subito, senza chiedere e senza mandarlo su altri siti."
+                "un PDF o una foto, cambiare formato a una foto (jpg, png, webp, pdf), ritagliarla, metterla in bianco e nero, farne un collage, metterli in uno zip. Usala subito, senza chiedere e senza mandarlo su altri siti."
             ),
             "parameters": {
                 "type": "object",
                 "properties": {
-                    "azione": {"type": "string", "enum": ["unisci", "pagine", "gira", "alleggerisci", "converti", "zip"]},
+                    "azione": {"type": "string", "enum": ["unisci", "pagine", "gira", "alleggerisci", "converti", "ritaglia", "bianco_nero", "collage", "zip"]},
                     "file": {"type": "array", "items": {"type": "string"}, "description": "i nomi degli allegati, nell'ordine giusto; vuoto = quelli dell'ultimo messaggio"},
                     "pagine": {"type": "string", "description": "«3-5» un file con quelle; «1-3; 4-6» due file; «2, 7»; «ultima»; vuoto = una per file. Con «gira»: quali girare"},
                     "togli": {"type": "boolean", "description": "true: le pagine dette si tolgono, le altre restano"},
                     "gradi": {"type": "integer", "description": "90 = verso destra, 180, 270 = verso sinistra"},
-                    "formato": {"type": "string", "description": "per «converti»: jpg, png, webp, pdf"},
+                    "formato": {"type": "string", "description": "per «converti»: jpg, png, webp, pdf; per «ritaglia»: quadrata, fototessera, verticale, orizzontale o 4:5"},
                     "peso_mb": {"type": "number", "description": "per «alleggerisci»: megabyte da non superare, se l'ha detto"},
                     "lato": {"type": "integer", "description": "per «alleggerisci» di una foto: pixel del lato lungo"},
                     "nome": {"type": "string", "description": "come chiamare il file nuovo, se l'ha detto"},

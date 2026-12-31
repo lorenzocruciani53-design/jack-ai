@@ -82,6 +82,16 @@ im = Image.open(io.BytesIO(f[0][2]))
 chk("PNG trasparente in JPG: fondo bianco", im.format == "JPEG" and min(im.getpixel((5, 5))) > 240 and f[0][0] == "logo.jpg", im.getpixel((5, 5)))
 f, t = F.lavora([("a.jpg", "image/jpeg", foto(300, 200))], {"azione": "converti", "formato": "png"})
 chk("JPG in PNG", Image.open(io.BytesIO(f[0][2])).format == "PNG" and f[0][1] == "image/png")
+G = ("gatto.jpg", "image/jpeg", foto(900, 1200))
+misura = lambda x: Image.open(io.BytesIO(x[2])).size
+chk("ritaglia: quadrata, fototessera, 16:9", [misura(F.lavora([G], {"azione": "ritaglia", "formato": x})[0][0]) for x in ("quadrata", "fototessera", "16:9")] == [(900, 900), (900, 1157), (900, 506)],
+    [misura(F.lavora([G], {"azione": "ritaglia", "formato": x})[0][0]) for x in ("quadrata", "fototessera", "16:9")])
+r, g_, b_ = Image.open(io.BytesIO(F.lavora([G], {"azione": "bianco_nero"})[0][0][2])).convert("RGB").getpixel((9, 9))
+chk("bianco e nero davvero", r == g_ == b_)
+for quante in (2, 3, 5, 16):
+    im = Image.open(io.BytesIO(F.lavora([G] * quante, {"azione": "collage"})[0][0][2])).convert("RGB")
+    chk(f"collage di {quante}, senza buchi", im.width == 2000 and min(im.getpixel((im.width - 60, im.height - 60))[1:]) < 90 and im.getpixel((im.width - 60, im.height - 60))[0] > 150, im.size)
+chk("una sola foto non è un collage", "da 2 a 16" in no([G], {"azione": "collage"}))
 f, t = F.lavora([A, A, ("x.docx", "application/x", b"ciao")], {"azione": "zip", "nome": "Documenti"})
 chk("uno zip, e due nomi uguali restano due file", f[0][0] == "Documenti.zip" and sorted(zipfile.ZipFile(io.BytesIO(f[0][2])).namelist()) == ["contratto 2.pdf", "contratto.pdf", "x.docx"])
 
@@ -132,13 +142,14 @@ for frase, nomi, atteso in (
     ("mettili insieme", MISTI, {"azione": "unisci"}), ("uniscili, prima il secondo", PD, None), ("pesa troppo, il sito accetta al massimo 1 mega", UNA, {"azione": "alleggerisci", "peso_mb": 1.0}),
     ("riducila a 500 kb", UNA, {"azione": "alleggerisci", "peso_mb": 500 / 1024}), ("riducila a 800 pixel", UNA, {"azione": "alleggerisci", "lato": 800}), ("comprimi questo pdf", ["a.pdf"], {"azione": "alleggerisci"}),
     ("girala a sinistra", UNA, {"azione": "gira", "gradi": 270, "verso": True}), ("è sottosopra, girala", UNA, {"azione": "gira", "gradi": 180, "verso": True}), ("raddrizzala", UNA, {"azione": "gira", "gradi": 90, "verso": False}),
-    ("mettile in uno zip", DUE, {"azione": "zip"}), ("fammi uno zip", ["a.docx", "b.pdf"], {"azione": "zip"})):
+    ("mettila in bianco e nero", UNA, {"azione": "bianco_nero"}), ("ritagliala quadrata", UNA, {"azione": "ritaglia", "formato": "quadrata"}), ("ritagliala 4x5", UNA, {"azione": "ritaglia", "formato": "4x5"}),
+    ("fanne una fototessera", UNA, {"azione": "ritaglia", "formato": "fototessera"}), ("fammi un collage", DUE, {"azione": "collage"}), ("mettile in uno zip", DUE, {"azione": "zip"}), ("fammi uno zip", ["a.docx", "b.pdf"], {"azione": "zip"})):
     if frase == "mettimeli insieme":
         continue
     chk(f"subito: «{frase}»", F.chiesto(frase, nomi) == atteso, F.chiesto(frase, nomi))
 for frase, nomi in (("cosa c'è scritto?", UNA), ("traducila", UNA), ("mi gira la testa, cosa può essere?", UNA), ("togli lo sfondo e mettila in png", UNA), ("riassumi in un pdf", ["a.pdf"]), ("rendila invernale", UNA),
                     ("riducilo a due pagine", ["a.pdf"]), ("togli la pagina 3", ["a.pdf"]), ("fanne un word", ["a.pdf"]), ("quanto pesa troppo?", UNA), ("non farne un pdf", UNA), ("fanne un pdf e poi scrivi la mail", UNA),
-                    ("è un bel posto?", UNA), ("quanti mega sono in un giga?", UNA), ("fanne un pdf con la traduzione", UNA), ("mi serve più piccolo il divano, che dici?", UNA), ("", UNA), (None, UNA), ("fanne un pdf", [])):
+                    ("è un bel posto?", UNA), ("quanti mega sono in un giga?", UNA), ("fanne un pdf con la traduzione", UNA), ("mi serve più piccolo il divano, che dici?", UNA), ("", UNA), (None, UNA), ("fanne un pdf", []), ("ritaglia solo il cane", UNA), ("mettila in bianco e nero ma lascia rossa la rosa", UNA), ("fammi un collage", UNA), ("mettilo in bianco e nero", ["a.pdf"])):
     chk(f"all'AI: «{frase}»", F.chiesto(frase, nomi) is None, F.chiesto(frase, nomi))
 chk("il ritocco non ridisegna una foto da convertire", not any(modifica_foto.vuole_modifica(x) for x in ("trasformala in png", "mettile in uno zip", "cambia formato alla foto")) and modifica_foto.vuole_modifica("trasformala in un quadro"))
 u3 = media.salva_media("prova.allegati", "image/jpeg", foto(800, 400))
