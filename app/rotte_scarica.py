@@ -54,12 +54,12 @@ def _scrivici(acceso: bool) -> str:
 
 def _pagina_sito(nome: str, **altri: bool) -> HTMLResponse:
     """Una pagina pubblica, col piè di pagina che dice chi gestisce Jack (nome, sede, P.IVA: dalle impostazioni)."""
-    from .config import SITE_URL, VETRINA
+    from .config import SITE_URL, SITO_SOCIAL
     from .rotte_legale import riga_titolare
     testo = (STATIC / nome).read_text(encoding="utf-8")
     # L'immagine dell'anteprima (WhatsApp, Telegram, social) vuole l'indirizzo intero del sito.
-    if VETRINA and nome != "scarica.html":  # chi condivide il link vede l'indirizzo pulito, quello dei profili social
-        testo = testo.replace('og:url" content="{{SITO}}', f'og:url" content="{VETRINA}')
+    if SITO_SOCIAL and nome != "scarica.html":  # chi condivide il link vede l'indirizzo pulito, quello dei profili social
+        testo = testo.replace('og:url" content="{{SITO}}', f'og:url" content="{SITO_SOCIAL}')
     testo = testo.replace("{{SITO}}", SITE_URL.rstrip("/"))
     accesi = {**interruttori(), **altri}
     testo = testo.replace("<!--TOP-->", "<!--SE:top-->").replace("<!--/TOP-->", "<!--/SE:top-->")  # il nome di prima

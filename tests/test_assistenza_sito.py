@@ -32,6 +32,12 @@ ver(c.post(B, json={**buono, "email": "non-valida"}).status_code == 400, "email 
 ver(c.post(B, json={**buono, "testo": "ab"}).status_code == 400, "messaggio vuoto: lo dice")
 ver(c.post(B, json={**buono, "testo": "x" * 2001}).status_code == 400, "messaggio troppo lungo: lo dice")
 ver(c.post(B, json=buono, headers={"sec-fetch-site": "cross-site"}).status_code == 403, "da un altro sito no")
+config.SITO_SOCIAL = "https://social.esempio.it"
+r = c.post(B, content=json.dumps({**buono, "email": "no"}), headers={"sec-fetch-site": "cross-site", "origin": "https://social.esempio.it", "content-type": "text/plain"})
+ver(r.status_code == 400 and r.headers.get("access-control-allow-origin") == "https://social.esempio.it", "dalla copia del sito dei social si', e legge la risposta", (r.status_code, dict(r.headers)))
+r = c.post(B, json=buono, headers={"sec-fetch-site": "cross-site", "origin": "https://altro.esempio.it"})
+ver(r.status_code == 403 and "access-control-allow-origin" not in r.headers, "da un altro sito ancora no")
+config.SITO_SOCIAL = ""
 ver(c.post(B, json={**buono, "sito": "x"}).status_code == 200 and len(segnalazioni.elenco()) == 1, "i programmi che riempiono tutto non scrivono niente")
 c.post(B, json=buono); c.post(B, json=buono)
 ver(c.post(B, json=buono).status_code == 429 and len(segnalazioni.elenco()) == 3, "tre all'ora dalla stessa rete")

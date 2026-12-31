@@ -50,6 +50,9 @@ SITE_URL = _SITO_SCRITTO or os.environ.get("RENDER_EXTERNAL_URL", "").rstrip("/"
 # L'indirizzo pulito che sta nei profili social (31/12): un sito gratuito di Render, dal ramo «vetrina», che mostra le sole pagine pubbliche
 # di questo server e il loro /static/. Con un dominio proprio (SITE_URL) non serve piu' e si spegne da solo.
 VETRINA = os.environ.get("VETRINA", "https://jackspace.onrender.com" if SITE_URL == "https://jack-ai-eu.onrender.com" else "").strip().rstrip("/")
+# Il sito che sta nei profili social (dal 31/12): una copia ferma delle pagine pubbliche su Firebase Hosting, gratis e senza il nome del
+# fornitore nell'indirizzo. Si rifa' con scripts/sito/copia_social.py dopo ogni modifica alle pagine del sito.
+SITO_SOCIAL = os.environ.get("SITO_SOCIAL", "https://jackspace-app.web.app" if SITE_URL == "https://jack-ai-eu.onrender.com" else "").strip().rstrip("/")
 SITE_NAME = os.environ.get("SITE_NAME", "Jack")
 # Le app pubblicate dagli utenti (/app/<id>) su un dominio a parte (es. https://jackapp.it): se una di loro venisse
 # segnalata come truffa, Google bloccherebbe quel dominio e non quello di Jack. Vuoto = stesso indirizzo di Jack.

@@ -18,12 +18,21 @@ DAL_SITO_PER_RETE = 3   # messaggi all'ora dalla stessa rete
 @router.post("/api/assistenza/sito")
 async def api_assistenza_sito(request: Request):
     """Il messaggio lasciato nell'assistenza del sito (static/sito-assistenza.js) da chi non ha un account o non riesce a entrare."""
-    if request.headers.get("sec-fetch-site", "") == "cross-site":
+    dai_social = bool(config.SITO_SOCIAL) and request.headers.get("origin", "") == config.SITO_SOCIAL   # la copia del sito dei profili social
+    risposta = await _messaggio_dal_sito(request, dai_social)
+    if dai_social:   # senza, il browser non le lascia leggere se il messaggio e' partito
+        risposta.headers["Access-Control-Allow-Origin"] = config.SITO_SOCIAL
+        risposta.headers["Vary"] = "Origin"
+    return risposta
+
+
+async def _messaggio_dal_sito(request: Request, dai_social: bool) -> JSONResponse:
+    if request.headers.get("sec-fetch-site", "") == "cross-site" and not dai_social:
         return JSONResponse({"error": "Scrivici dalla pagina Aiuto di Jack."}, status_code=403)
     body = await _corpo_json(request)
     email = str(body.get("email") or "").strip().lower()
     if str(body.get("sito") or "").strip():   # una casella che le persone non vedono: la riempiono solo i programmi
-        return {"ok": True}
+        return JSONResponse({"ok": True})
     if len(email) > 200 or not users.email_valida(email):
         return JSONResponse({"error": "Scrivi un'email valida, per esempio nome@esempio.it."}, status_code=400)
     rete = _indirizzo_client(request)
@@ -48,7 +57,7 @@ async def api_assistenza_sito(request: Request):
             with email_limiti.posto("segnalazione", config.SEGNALAZIONI_EMAIL, rete):
                 await email_sender.invia_email(config.SEGNALAZIONI_EMAIL, oggetto, corpo)
         email_sender.in_sottofondo(via())
-    return {"ok": True}
+    return JSONResponse({"ok": True})
 
 
 # La pagina pubblica «Jack funziona?»: solo i controlli che dicono qualcosa a chi usa Jack, senza numeri ne' dettagli interni.
