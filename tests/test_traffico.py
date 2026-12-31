@@ -1,6 +1,6 @@
 # Il traffico di Jack e' contato al mese ed e' di tutti: quello che esce (verso le persone, il database, le AI) e quello che si legge dal
 # database. Una persona sola ne ha una parte al giorno, e chi gestisce Jack viene avvisato quando se ne usa tanto.
-import os; os.environ.update(SUPABASE_URL="", SUPABASE_KEY="", GROQ_API_KEY="", NVIDIA_NIM_API_KEY="", GOOGLE_API_KEY="", CLOUDFLARE_API_TOKEN="", TRAFFICO_MESE_GB="")  # Niente servizi veri nelle prove
+import os; os.environ.update(JACK_APERTO="1", SUPABASE_URL="", SUPABASE_KEY="", GROQ_API_KEY="", NVIDIA_NIM_API_KEY="", GOOGLE_API_KEY="", CLOUDFLARE_API_TOKEN="", TRAFFICO_MESE_GB="")  # Niente servizi veri nelle prove
 import asyncio, contextvars, pathlib, sys, tempfile, threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
