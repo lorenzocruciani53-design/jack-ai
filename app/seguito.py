@@ -163,7 +163,7 @@ def _corpo(risposta: str) -> str:
 
 # «Come faccio a far pagare con carta sul mio sito?»: 539 parole. «Come tolgo una macchia di vino?»: 290 (31/12/2026). Chi vuole di piu' lo chiede.
 _VUOLE_TANTO = re.compile(r"\b(?:dettagliat\w*|nel dettaglio|dettagli|approfond\w*|complet[oa]|completamente|tutt[oiae]|guida|passo (?:per|dopo) passo|spiega\w* bene|per bene|(?:\w+ )?lung[oa]|elenc\w+|lista|confront\w*|tabella|"
-                           r"differenz[ae]|ricett[ae]|programma|scheda|menu|itinerario|tema|saggio|relazione|ricerca|riassu\w+|storia|favola|esercizi\w*|codice|script|formula|almeno \d+|\d+ (?:idee|modi|esempi|consigli|parole|righe))\b")
+                           r"ricett[ae]|programma|scheda|menu|itinerario|tema|saggio|relazione|ricerca|riassu\w+|storia|favola|esercizi\w*|codice|script|formula|almeno \d+|\d+ (?:idee|modi|esempi|consigli|parole|righe))\b")
 BREVE = "\n\n[Nota dell'app, da seguire senza citarla: la domanda e' corta. Prima frase: la risposta. Poi solo quello che serve per usarla, al massimo 110 parole in tutto, senza titoli. Se le strade sono tante di' quella che va bene quasi sempre e, in una frase, quando ne serve un'altra.]"
 _CORTI = (campi.DOMANDA, campi.PROCEDURA, campi.DECISIONE, campi.CHIACCHIERA, campi.ATTUALITA)
 

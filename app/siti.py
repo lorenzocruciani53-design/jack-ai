@@ -165,7 +165,8 @@ def pulisci_sezione(s) -> dict | None:
     fuori = {"t": t, "titolo": _testo(s.get("titolo"), 60)}
     voci = s.get("voci") or s.get("elementi") or s.get("righe")
     if t == "elenco":
-        fuori["voci"] = _voci(voci, 24, 70, 24, 110)
+        # Un listino senza prezzi: «Tagliando | controllo e revisione completa» finiva nel posto del prezzo, tagliato a meta' (31/12/2026).
+        fuori["voci"] = [v if len(v[1]) <= 24 else [v[0], "", f"{v[1]}. {v[2]}" if v[2] else v[1]] for v in _voci(voci, 24, 70, 110, 110)]
     elif t == "carte":
         fuori["voci"] = _voci(voci, 9, 50, 170)
     elif t == "orari":

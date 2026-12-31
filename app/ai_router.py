@@ -3590,7 +3590,7 @@ async def chat_completion(
     di_seguito = "" if (contestato or domanda is not None or image_data_url or video_frames or ripresa or guidata.nota or _IN_LAVORO.get() or _MANO.get()) else seguito.quale(chiesto, history)
     if (luogo_pc or progetto_codice) and di_seguito not in seguito.IN_CODE:
         di_seguito = ""
-    puo_cercare = (prefs["ricerca_web"] and di_seguito in seguito.CERCANO and not (seguito.app_senza_piano(chiesto, False) and not await asyncio.to_thread(connettori.compresi, username)) and domanda is None and not (image_data_url or video_frames or riservata or contestato or sul_suo)
+    puo_cercare = (prefs["ricerca_web"] and di_seguito in seguito.CERCANO and not (not luogo_pc and seguito.non_serve_cercare(chiesto)) and not (seguito.app_senza_piano(chiesto, False) and not await asyncio.to_thread(connettori.compresi, username)) and domanda is None and not (image_data_url or video_frames or riservata or contestato or sul_suo)
                    and not (luogo_pc or progetto_codice or _IN_LAVORO.get() or _MANO.get()))
     adesso_da_lui = datetime.now(promemoria.fuso_da_preferenze(prefs))
     # «Che film danno stasera?», «in quale città?», «Lecce»: si cerca come se l'avesse detto tutto insieme, con gli stessi divieti (in_due_volte.py, 30/12/2026).
@@ -4111,6 +4111,8 @@ async def chat_completion(
     if not _ha_allegati(history, user_message) and not del_progetto.get("file"):
         tools_base = [t for t in tools_base if t["function"]["name"] != "leggi_allegato"]
     tools = _strumenti_attivi(temporanee.strumenti(tools_base), prefs)
+    if not luogo_pc and seguito.non_serve_cercare(chiesto):   # «come chiedo un aumento al capo?»: con lo strumento davanti cercava, e faceva aspettare
+        tools = [t for t in tools if t["function"]["name"] not in ("ricerca_web", "ricerca_approfondita", "leggi_pagina_web")]
     # La squadra (piu' mani insieme): solo nelle chat normali e a chi ha un piano con piu' di una mano.
     if (conv_id_corrente and not vocale and not _IN_LAVORO.get() and not _MANO.get() and not luogo_pc
             and not progetto_codice and not temporanee.ADESSO.get() and squadra.mani_ora() > 1):

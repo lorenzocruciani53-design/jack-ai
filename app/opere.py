@@ -167,16 +167,17 @@ La pagina c'è già: colori, carattere, titolo, impaginazione in colonna e attre
 
 Classi già pronte per <main>: "gioco" (schermo di gioco quadrato), "caselle" con style="--n:4" (griglia di bottoni quadrati), "risposte" (colonna di bottoni per scegliere: a quello toccato aggiungi la classe "giusta" o "sbagliata"), "carta" (riquadro per i campi), "fila" (cose affiancate), "risultato" (un numero grande, senza parole), "lista" (<ul class="lista"><li><span>…</span><button>…), "nota" (una riga piccola). Bottoni, campi e label sono già belli: <button>, <button class="leggero">, <label>Importo<input type="number" inputmode="decimal"></label>. I punteggi e i totali non si scrivono in <main>: li disegna J.punti.
 Attrezzi già pronti nello script (oggetto J):
-- J.punti("Punti", 0) mostra o aggiorna un numero in alto (punteggio, tempo, totale: al massimo tre). J.record(120) salva il record e lo ritorna; J.record() lo legge.
+- J.punti("Punti", 0) mostra o aggiorna un numero in alto (punteggio, tempo, totale: al massimo tre). J.record(120) salva il record e lo ritorna; J.record() lo legge; J.record(tempo, true) quando vince il numero più piccolo.
 - J.leggi("lista", []) e J.scrivi("lista", dati): la memoria dell'app. Non usare localStorage.
 - const t = J.tela(18, 18, disegna): lo schermo di gioco a caselle (colonne, righe). disegna(t) usa t.pulisci(), t.quadro(x, y, colore), t.cerchio(x, y, colore), t.rettangolo(x, y, larga, alta, colore), t.testo(x, y, "ciao", colore, grandezza). Tutto in caselle, anche con la virgola. Colori: "a" (principale), "c" (secondo), "testo", oppure "#ff5c39".
-- J.frecce((dx, dy) => …): frecce della tastiera, dito e quattro bottoni sotto lo schermo, già disegnati. J.tocco(() => …): tocco sullo schermo di gioco o spazio.
+- J.frecce((dx, dy) => …): frecce della tastiera, dito e quattro bottoni sotto lo schermo, già disegnati. J.tocco(() => …): tocco sullo schermo di gioco o spazio; J.tocco((x, y) => …) dà la casella toccata, già contata dalla J.tela.
 - const g = J.giro(140, passo): chiama passo ogni 140 ms; g.parti(), g.ferma(), g.ritmo(100). const f = J.fotogrammi(dt => …): a ogni fotogramma, dt in secondi; f.parti(), f.ferma().
-- J.cartello("Fine!", "Hai fatto 12 punti", "Rigioca", ricomincia): il cartello di inizio e di fine di un gioco; in un'app non si usa. J.caso(6) dà un numero da 0 a 5. J.mischia(lista). J.soldi(16.5) scrive «16,50 €». J.nuovo("li", "classe", "testo") crea un elemento.
+- J.cartello("Fine!", "Hai fatto 12 punti", "Rigioca", ricomincia): il cartello di inizio e di fine di un gioco; in un'app non si usa. J.caso(6) dà un numero da 0 a 5. J.mischia(lista) la mischia e la ritorna. J.soldi(16.5) scrive «16,50 €». J.nuovo("li", "classe", "testo") crea un elemento.
 
 Regole:
-- Testi nella lingua dell'utente, frasi corte, niente emoji: per i disegni SVG o le forme di J.tela.
-- Un gioco parte da un cartello «Inizia» che dice come si gioca, ha punteggio, record, una fine e «Rigioca». Un'app si apre già piena di dati d'esempio, dà il risultato subito, ricorda quello che uno scrive e gestisce i campi vuoti o sbagliati.
+- Testi nella lingua dell'utente, frasi corte, niente emoji: per i disegni SVG o le forme di J.tela. Solo in un gioco, animali, frutti e oggetti da riconoscere sono un'emoji grande (nella tela t.testo(x + 0.5, y + 0.5, "🐱", "testo", 0.6)), non forme messe insieme. Le carte da girare sono bottoni in "caselle".
+- Il record è della cosa che cambia da una partita all'altra (i punti, o il tempo o le mosse se si finisce sempre), mai di un numero che è sempre lo stesso.
+- Un gioco parte da un cartello «Inizia» che dice come si gioca, ha punteggio, record, una fine e «Rigioca». Un'app si apre già piena di dati d'esempio, dà il risultato subito, ricorda quello che uno scrive e gestisce i campi vuoti o sbagliati, dicendo cosa manca. In un gestionale ogni riga si può segnare come fatta, correggere e togliere, quello che si vende ha la quantità, e «di oggi» o «della serata» conta solo le righe di oggi. Indirizzo, telefono e orari dell'attività che l'utente non ha detto non si scrivono.
 - Ogni bottone fa qualcosa. Le funzioni si chiamano dallo script con addEventListener, non da onclick. Dichiara ogni variabile prima di usarla.
 - Niente librerie, file esterni, alert, confirm, prompt, password o dati mandati fuori. Codice corto e chiaro: meglio poche cose che funzionano sempre. Prima di finire ricontrolla che ogni nome usato esista.
 
@@ -347,6 +348,21 @@ def _messaggi_app(o: dict, richiesta: str, prima: str = "") -> list[dict]:
     return messaggi
 
 
+# «Via Roma 12, 20100 Milano — Tel. 02 1234567» in fondo al gestionale di chi non l'aveva mai detto (31/12/2026). Il posto resta, perche' lo script puo' cercarlo.
+_RECAPITO = re.compile(r"\b(?:via|viale|piazza|corso|largo|street|avenue|rue|calle)\s+[^<,\n]{2,40},?\s*\d|(?:\btel\b|telefono|☎|📞)[^<\d\n]{0,12}\d[\d ./-]{5,}", re.I)
+
+
+def _senza_recapiti_inventati(corpo: str, detto: str) -> str:
+    detto = re.sub(r"[^a-z0-9]", "", detto.lower())
+
+    def guarda(m: re.Match) -> str:
+        trovato = _RECAPITO.search(m[3])
+        if not trovato or re.sub(r"[^a-z0-9]", "", re.sub(r"^\W*(?:tel(?:efono)?)\b", "", trovato[0].lower())) in detto:
+            return m[0]
+        return f"<{m[1]}{m[2]}></{m[1]}>"
+    return re.sub(r"<(p|footer|address|small|span|div|li)((?:\s[^<>]*)?)>([^<>]{6,300})</\1>", guarda, corpo)
+
+
 async def _scrivi(username: str, o: dict) -> dict | None:
     """Il lavoro vero e proprio: {"p": contenuti} o {"html": pagina}, con «fatto» per le modifiche. None se non riesce."""
     fa = o.get("fa") or {}
@@ -366,6 +382,7 @@ async def _scrivi(username: str, o: dict) -> dict | None:
         pezzi = siti.pezzi_app(await _chiedi(_messaggi_app(o, richiesta, vecchia), o, codice=True))
         if not pezzi:
             return None
+        pezzi["corpo"] = _senza_recapiti_inventati(pezzi["corpo"], f"{o['chiesto']} {json.dumps(o['c'].get('dati') or {}, ensure_ascii=False)} {testo}")
         pezzi = {**pezzi, "nome": pezzi["nome"] or (prima or {}).get("nome") or "", "motto": pezzi["motto"] or (prima or {}).get("motto") or ""}
         return {"html": siti.pagina_app(c, o["stile"], pezzi)} if pezzi != prima else None
     if cosa == "stile":  # un altro stile, stesse parole: lo disegna il programma
