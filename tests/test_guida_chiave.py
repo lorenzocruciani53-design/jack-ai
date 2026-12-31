@@ -233,7 +233,8 @@ class DueSiti(chat_guida.Sito):
 
 chat_guida.Sito, _uno = DueSiti, chat_guida.Sito
 for n, (che, mosse) in enumerate((("con le sue parole", [("pc_browser_scrivi", {"nome": "value", "testo": "chiave-api-openrouter", "sostituisci": True, "invio": True, "spiegazione": "Incollo la chiave API copiata"})]),
-                                  ("senza dire che cosa", [("pc_browser_scrivi", {"nome": "value", "invio": True, "spiegazione": "Incollo la chiave API copiata nel campo valore"})]), ("con lo strumento giusto", [("pc_browser_incolla", {"nome": "value"})]))):
+                                  ("senza dire che cosa", [("pc_browser_scrivi", {"nome": "value", "invio": True, "spiegazione": "Incollo la chiave API copiata nel campo valore"})]), ("con lo strumento giusto", [("pc_browser_incolla", {"nome": "value"})]),
+                                  ("col nome della variabile (con un'AI vera, 31/12/2026)", [("pc_browser_scrivi", {"nome": "value", "testo": "MODELLI_API_KEY", "in_fondo": "True", "spiegazione": "incolla il valore della chiave API copiata nel campo value della variabile"})]))):
     p = Prova(PORTA, detto=[*VA, *mosse, SALVA, FATTA], pagine=SITI, apri="or_chiavi", chat=f"k9{n}", come_il_pc=True)
     ver(p.sito.scritti == {"Name": "Render", "NAME_OF_VARIABLE": "MODELLI_API_KEY", "value": "(la chiave copiata)"}, f"{che}: nel campo finisce la chiave vera", p.sito.scritti)
     ver(passi(p) and passi(p)[-1].get("fatti") == 3 and p.testo.startswith("Fatto"), f"{che}: copiata, incollata, salvata", (passi(p), p.testo[:300]))
@@ -278,6 +279,9 @@ try:
                    ("i puntini", {"nome": "Value", "testo": "••••••••••"}), ("un segnaposto", {"nome": "API key", "testo": "<la chiave copiata>"}), ("un campo senza nome giusto, ma lo dice lui", {"nome": "Inserisci qui", "testo": "", "spiegazione": "Incollo la chiave"})):
         b = P.da_incollare(ha(), {"mano": 1, **a}, dove)
         ver(b and b["nome"] == a["nome"] and b["mano"] == 1 and "testo" not in b and "invio" not in b, f"{che}: si incolla quella vera", b)
+    for che, a, s in (("il nome della variabile nel campo del valore, detto «incolla»", {"nome": "value", "testo": "MODELLI_API_KEY", "spiegazione": "incolla il valore della chiave API copiata nel campo value"}, ha()),
+                      ("lo stesso testo appena scritto nel campo accanto", {"nome": "value", "testo": "MODELLI_API_KEY"}, ha(browser_scritto={"1": "MODELLI_API_KEY"}))):
+        ver(P.da_incollare(s, {"mano": 1, **a}, dove), f"{che}: si incolla quella vera", P.da_incollare(s, {"mano": 1, **a}, dove))
     for che, a, s in (("il nome della variabile", {"nome": "NAME_OF_VARIABLE", "testo": "MODELLI_API_KEY", "spiegazione": "Inserisco il nome della chiave"}, ha()), ("il nome, in un campo «Key»", {"nome": "Key", "testo": "MODELLI_API_KEY"}, ha()),
                       ("un valore che ha detto lui", {"nome": "value", "testo": "MODELLI_API_KEY"}, ha()), ("un numero qualunque", {"nome": "value", "testo": "3000"}, ha()), ("la descrizione", {"nome": "Description", "testo": "chiave di prova"}, ha()),
                       ("la ricerca", {"nome": "Cerca", "testo": "chiave api"}, ha()), ("niente di copiato", {"nome": "value", "testo": "chiave"}, ha(chiave_copiata=None)),

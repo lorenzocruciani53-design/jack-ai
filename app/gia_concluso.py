@@ -207,7 +207,7 @@ def risposta(username: str, conv_id: str, detto, ultimo_messaggio, ultima, lingu
 
 
 # «Fatto. C'è qualcos'altro che ti serve?», «sì»: che cosa gli serve non l'ha ancora detto. Preso per un «vai avanti», con un'AI vera ha creato una seconda chiave, e al posto di quella giusta ne ha messa una inventata (31/12/2026).
-_SI_E_BASTA = re.compile(r"\W*(?:s[iì]|sí|yes|yeah|yep|sure|ja|oui|sim|certo|claro)(?:\W{1,3}(?:s[iì]|grazie|jack|certo|thanks|please|danke|bitte|merci|gracias|obrigad[oa]))*\W*", re.I)
+_SI_E_BASTA = re.compile(r"\W{0,4}(?:s[iì]|sí|yes|yeah|yep|sure|ja|oui|sim|certo|claro)(?:\W{1,3}(?:s[iì]|grazie|jack|certo|thanks|please|danke|bitte|merci|gracias|obrigad[oa])){0,6}\W{0,6}", re.I)
 _DIMMI = {"it": "Dimmi pure: che cosa ti serve?", "en": "Go ahead: what do you need?", "de": "Sag mir einfach, was du brauchst.", "fr": "Dis-moi : de quoi as-tu besoin ?", "es": "Dime: ¿qué necesitas?", "pt": "Pode falar: do que você precisa?"}
 
 
