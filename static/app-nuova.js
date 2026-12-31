@@ -16,9 +16,17 @@
     } catch { return null; }
   }
 
+  // La galleria, i file o la fotocamera del telefono aperti da qui: la pagina risulta nascosta, ma sta aspettando la foto.
+  // Ricaricandola in quel momento la foto scelta si perdeva. Se il telefono non dice com'e' finita, vale dieci minuti.
+  let sceltaAperta = 0;
+  const sceglie = (e) => e.target instanceof HTMLInputElement && e.target.type === "file";
+  addEventListener("click", (e) => { if (sceglie(e)) sceltaAperta = Date.now(); }, true);
+  for (const ev of ["change", "cancel"]) addEventListener(ev, (e) => { if (sceglie(e)) sceltaAperta = 0; }, true);
+
   // Si ricarica solo se non si perde niente: niente testo a meta', Jack fermo, nessun pannello aperto.
   function libera() {
     if (typeof inviandoOra !== "undefined" && inviandoOra) return false;
+    if (Date.now() - sceltaAperta < 10 * 60e3) return false;
     // File gia' scelti da allegare o messaggi in coda: ricaricando andrebbero persi.
     if (typeof fileInAttesa !== "undefined" && fileInAttesa.length) return false;
     if (typeof codaMessaggi !== "undefined" && codaMessaggi.length) return false;
@@ -34,7 +42,7 @@
     if (imp && !imp.hidden) return false;
     // Finestre e fogli aperti (alcuni stanno sempre nella pagina, nascosti: contano solo quelli che si vedono). Anche
     // una chiamata che squilla: ricaricando sparirebbe.
-    const aperti = document.querySelectorAll(".overlay-conferma, .imp-foglio, .novita, .chiamata, dialog[open]");
+    const aperti = document.querySelectorAll(".cam, .overlay-conferma, .imp-foglio, .novita, .chiamata, dialog[open]");
     if ([...aperti].some((el) => !el.hidden && el.getClientRects().length)) return false;
     const attivo = document.activeElement;
     if (attivo && /^(INPUT|TEXTAREA)$/.test(attivo.tagName) && attivo.value) return false;

@@ -46,11 +46,24 @@ def ver(c, nome, extra=""):
 _DATA, _DATA_ORA = datetime.date, datetime.datetime
 
 
+def _calendario(data, data_ora) -> None:
+    """Anche a chi li ha presi per nome (from datetime import datetime) prima di oggi_e: con la data vera, a mezzanotte le prove cadevano (31/12/2026)."""
+    prima = datetime.date, datetime.datetime
+    datetime.date, datetime.datetime = data, data_ora
+    for nome, modulo in list(sys.modules.items()):
+        if nome.split(".")[0] != "app" or modulo is None:
+            continue
+        for k, v in list(vars(modulo).items()):
+            if v is prima[0]:
+                setattr(modulo, k, data)
+            elif v is prima[1]:
+                setattr(modulo, k, data_ora)
+
+
 def oggi_e(anno: int = 0, mese: int = 1, giorno: int = 1, ora: int | None = None) -> None:
     """Per Jack oggi e' quel giorno (senza niente: quello vero). Una prova con delle date scritte deve reggere anche a Capodanno, e quando quelle date sono passate (26/12/2026). ora: se conta anche quella; se no e' quella vera."""
     if not anno:
-        datetime.date, datetime.datetime = _DATA, _DATA_ORA
-        R.datetime = _DATA_ORA
+        _calendario(_DATA, _DATA_ORA)
         return
 
     class Comincia(type):
@@ -74,8 +87,7 @@ def oggi_e(anno: int = 0, mese: int = 1, giorno: int = 1, ora: int | None = None
         @classmethod
         def today(cls):
             return cls.now()
-    datetime.date, datetime.datetime = Data, DataOra
-    R.datetime = DataOra   # ai_router l'aveva gia' preso per nome: da li' viene «adesso» per l'utente (cerca_bene.ADESSO), e in una richiesta intera restava quello vero
+    _calendario(Data, DataOra)
 
 
 ARRIVATI, FATTI = [], []
