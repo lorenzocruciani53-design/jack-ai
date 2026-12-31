@@ -379,7 +379,7 @@ def senza_il_perche(testo):
     return _in_fila(_senza(unito, [(a, b + (unito[b:b + 1] in ("'", "’", "%", "€"))) for a, b in _tratti(brutti)]), unito)
 
 
-_COMINCIA = re.compile(r"(?s)(?P<dove>[^,;.:!?]{3,70}?)\s*[,;:.]\s*(?P<chiede>[^,;:!?]{6,}?)(?P<fine>\s*[?!.]*)$")
+_COMINCIA = re.compile(r"(?s)(?P<dove>[^,;.:!?]{2,69}?[^,;.:!?\s])\s*+[,;:.]\s*(?P<chiede>[^,;:!?]{6,}?)(?P<fine>\s*[?!.]*)$")
 
 
 def _in_fila(pulita: str, com_era: str) -> str:
