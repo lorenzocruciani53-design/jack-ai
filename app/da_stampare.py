@@ -4,11 +4,13 @@ Chiesti all'AI gratuita uscivano rotti: il grafico «non so farlo», il sudoku c
 Qui le caselle, i numeri e gli incroci li fa il programma e tornano sempre; all'AI si chiedono solo le parole e le definizioni. Un foglio e' un A4: la prima pagina si vede in chat, il PDF si stampa."""
 from __future__ import annotations
 
+import calendar
 import io
 import math
 import random
 import re
 import unicodedata
+from datetime import date, timedelta
 from pathlib import Path
 
 LARGO, ALTO, BORDO = 1654, 2339, 110   # un A4 a 200 punti per pollice
@@ -56,10 +58,32 @@ def _foglio():
     return im, ImageDraw.Draw(im)
 
 
-def in_pdf(fogli: list) -> bytes:
-    fuori = io.BytesIO()
-    fogli[0].save(fuori, "PDF", save_all=True, append_images=fogli[1:], resolution=200, quality=90)
+class Fogli(list):
+    """Le pagine, gia' chiuse in PDF una per una: dodici aperte insieme sono 140 MB, e il server ne ha pochi. In `prima` la prima, da mostrare."""
+
+    def append(self, im) -> None:
+        if not self:
+            self.prima = im
+        fuori = io.BytesIO()
+        im.save(fuori, "PDF", resolution=200, quality=90)
+        super().append(fuori.getvalue())
+
+
+def in_pdf(fogli: Fogli) -> bytes:
+    if len(fogli) == 1:
+        return fogli[0]
+    from pypdf import PdfReader, PdfWriter
+    tutto, fuori = PdfWriter(), io.BytesIO()
+    for f in fogli:
+        tutto.append(PdfReader(io.BytesIO(f)))
+    tutto.write(fuori)
     return fuori.getvalue()
+
+
+def _uno(im) -> Fogli:
+    fogli = Fogli()
+    fogli.append(im)
+    return fogli
 
 
 def in_png(im, largo: int = 1000) -> bytes:
@@ -248,7 +272,7 @@ def _disegna_sudoku(d, x: int, y: int, lato: int, righe: list, dati: list | None
 
 def fogli_sudoku(quanti: int = 1, livello: str = "facile") -> list:
     numeri = {"facile": 40, "medio": 33, "difficile": 27}.get(livello, 40)
-    fatti, fogli = [sudoku(numeri) for _ in range(max(1, min(8, quanti)))], []
+    fatti, fogli = [sudoku(numeri) for _ in range(max(1, min(8, quanti)))], Fogli()
     for n, (schema, _p) in enumerate(fatti, 1):
         im, d = _foglio()
         _centro(d, LARGO / 2, 230, f"Sudoku {livello}" + (f" · {n}" if len(fatti) > 1 else ""), _font(74, 700))
@@ -359,7 +383,7 @@ def fogli_cruciverba(parole: list[tuple[str, str]], titolo: str = "", quante: in
     celle = {(r + (0 if o else n), c + (n if o else 0)): x for p, (r, c, o) in scelte.items() for n, x in enumerate(p)}
     inizi = {q: n for n, q in enumerate(sorted({(r, c) for r, c, _o in scelte.values()}), 1)}
     R, C = max(r for r, _c in celle) + 1, max(c for _r, c in celle) + 1
-    fogli, titolo = [], _leggibile(titolo)[:60]
+    fogli, titolo = Fogli(), _leggibile(titolo)[:60]
     for risolto in (False, True):
         im, d = _foglio()
         _centro(d, LARGO / 2, 170, ("Soluzione" if risolto else "Cruciverba") + (f" · {titolo}" if titolo else ""), _font(60, 700))
@@ -437,7 +461,7 @@ def fogli_nascoste(parole: list[str], titolo: str = "", caso: random.Random | No
         raise ValueError("servono almeno tre parole.")
     lato = max(11, max(map(len, parole)) + 1, math.ceil(math.sqrt(sum(map(len, parole)) * 1.9)))
     griglia, dove = nascondi(parole, lato, caso)
-    fogli, titolo, c = [], _leggibile(titolo)[:60], 1300 / lato
+    fogli, titolo, c = Fogli(), _leggibile(titolo)[:60], 1300 / lato
     for risolto in (False, True):
         im, d = _foglio()
         _centro(d, LARGO / 2, 170, ("Soluzione" if risolto else "Trova le parole") + (f" · {titolo}" if titolo else ""), _font(60, 700))
@@ -461,14 +485,14 @@ def fogli_nascoste(parole: list[str], titolo: str = "", caso: random.Random | No
 
 def fogli_etichette(testi: list[str], quante: int = 24) -> tuple[list, int]:
     """Fogli A4 di etichette tutte uguali, o una per testo. (fogli, quante per foglio)"""
-    testi = [t for t in ("\n".join(filter(None, map(_leggibile, str(x or "").splitlines())))[:200] for x in testi) if t][:500]
+    testi = [t for t in ("\n".join(filter(None, map(_leggibile, str(x or "").splitlines())))[:200] for x in testi) if t][:240]
     if not testi:
         raise ValueError("manca cosa scrivere sulle etichette.")
     if len(testi) == 1:
-        testi = testi * max(1, min(500, quante))
+        testi = testi * max(1, min(240, quante))
     per_foglio = next((n for n in (8, 10, 14, 21, 24, 40, 65) if n >= len(testi)), 24)
     colonne = {8: 2, 10: 2, 14: 2, 21: 3, 24: 3, 40: 4, 65: 5}[per_foglio]
-    righe, fogli = per_foglio // colonne, []
+    righe, fogli = per_foglio // colonne, Fogli()
     larga, alta = (LARGO - 120) / colonne, (ALTO - 120) / righe
     for da in range(0, len(testi), per_foglio):
         im, d = _foglio()
@@ -484,6 +508,129 @@ def fogli_etichette(testi: list[str], quante: int = 24) -> tuple[list, int]:
                 _centro(d, x + larga / 2, y + alta / 2 + (i - (len(pezzi) - 1) / 2) * grande * 1.25, r, _font(grande, 600))
         fogli.append(im)
     return fogli, per_foglio
+
+
+# ------------------------------------------------------------------ calendario, cartello, tombola, biglietti da visita
+
+_MESI = "gennaio febbraio marzo aprile maggio giugno luglio agosto settembre ottobre novembre dicembre".split()
+
+
+def pasqua(anno: int) -> date:
+    a, b, c = anno % 19, anno // 100, anno % 100
+    h = (19 * a + b - b // 4 - (b - (b + 8) // 25 + 1) // 3 + 15) % 30
+    i = (32 + 2 * (b % 4) + 2 * (c // 4) - h - c % 4) % 7
+    m = (a + 11 * h + 22 * i) // 451
+    return date(anno, (h + i - 7 * m + 114) // 31, (h + i - 7 * m + 114) % 31 + 1)
+
+
+def feste(anno: int) -> dict[date, str]:
+    p = pasqua(anno)
+    f = {(1, 1): "Capodanno", (1, 6): "Epifania", (4, 25): "Liberazione", (5, 1): "Festa del lavoro", (6, 2): "Festa della Repubblica", (8, 15): "Ferragosto", (11, 1): "Ognissanti",
+         (12, 8): "Immacolata", (12, 25): "Natale", (12, 26): "Santo Stefano"}
+    if anno >= 2026:   # di nuovo festa nazionale dal 2026 (legge 151/2025)
+        f[10, 4] = "San Francesco"
+    return {**{date(anno, m, g): n for (m, g), n in f.items()}, p: "Pasqua", p + timedelta(1): "Pasquetta"}
+
+
+def fogli_calendario(anno: int, mesi: list[int]) -> list:
+    """Un foglio per mese, in orizzontale, con lo spazio per scriverci."""
+    from PIL import Image, ImageDraw
+    rosse, fogli = feste(anno), Fogli()
+    for mese in mesi:
+        im = Image.new("RGB", (ALTO, LARGO), "white")
+        d = ImageDraw.Draw(im)
+        d.text((90, 110), f"{_MESI[mese - 1].capitalize()} {anno}", font=_font(92, 700), fill=NERO, anchor="lm")
+        settimane = calendar.Calendar(0).monthdatescalendar(anno, mese)
+        larga, alta = (ALTO - 180) / 7, (LARGO - 340) / len(settimane)
+        for k, g in enumerate(("lunedì", "martedì", "mercoledì", "giovedì", "venerdì", "sabato", "domenica")):
+            _centro(d, 90 + (k + 0.5) * larga, 225, g, _font(32, 600), TINTE[3] if k == 6 else GRIGIO)
+        for r, giorni in enumerate(settimane):
+            for k, g in enumerate(giorni):
+                x, y = 90 + k * larga, 260 + r * alta
+                d.rectangle((x, y, x + larga, y + alta), outline=(190, 195, 205), width=3)
+                if g.month == mese:
+                    d.text((x + 20, y + 14), str(g.day), font=_font(52, 700), fill=TINTE[3] if k == 6 or g in rosse else NERO)
+                    if g in rosse:
+                        d.text((x + larga - 16, y + 32), rosse[g], font=_font(22, 500), fill=TINTE[3], anchor="ra")
+        fogli.append(im)
+    return fogli
+
+
+def foglio_cartello(scritta: str):
+    """Una scritta sola, piu' grande che si puo', in un A4 in orizzontale."""
+    from PIL import Image, ImageDraw
+    im = Image.new("RGB", (ALTO, LARGO), "white")
+    d, righe = ImageDraw.Draw(im), [r for r in map(_leggibile, scritta.splitlines()) if r]
+    if not righe:
+        raise ValueError("manca che cosa scrivere sul cartello.")
+    for alto in range(620, 40, -20):
+        f = _font(alto, 800)
+        pezzi = [p for r in righe for p in _a_capo(d, r, f, ALTO - 300)]
+        if len(pezzi) * alto * 1.18 <= LARGO - 260 and " ".join(pezzi).split() == " ".join(righe).split():
+            break
+    d.rounded_rectangle((60, 60, ALTO - 60, LARGO - 60), 50, outline=NERO, width=14)
+    for i, p in enumerate(pezzi):
+        _centro(d, ALTO / 2, LARGO / 2 + (i - (len(pezzi) - 1) / 2) * alto * 1.18, p, f)
+    return im
+
+
+def cartella(caso: random.Random) -> list[list[int]]:
+    """Una cartella della tombola: 3 file da 5 numeri, da uno a tre per colonna, in ordine dall'alto in basso."""
+    while True:
+        file = [set(caso.sample(range(9), 5)) for _ in range(3)]
+        if len(set.union(*file)) == 9:
+            break
+    griglia = [[0] * 9 for _ in range(3)]
+    for c in range(9):
+        qui = [r for r in range(3) if c in file[r]]
+        for r, n in zip(qui, sorted(caso.sample(range(1 if c == 0 else c * 10, 91 if c == 8 else c * 10 + 10), len(qui)))):
+            griglia[r][c] = n
+    return griglia
+
+
+def fogli_tombola(quante: int, caso: random.Random | None = None) -> list:
+    caso, fatte, fogli = caso or random.Random(), [], Fogli()
+    while len(fatte) < quante:
+        if (nuova := cartella(caso)) not in fatte:
+            fatte.append(nuova)
+    c = (LARGO - 200) / 9
+    for da in range(0, quante, 4):
+        im, d = _foglio()
+        for k, griglia in enumerate(fatte[da:da + 4]):
+            y0 = 90 + k * 555
+            d.text((100, y0), f"Cartella {da + k + 1}", font=_font(30, 600), fill=GRIGIO)
+            for r in range(3):
+                for j in range(9):
+                    x, y = 100 + j * c, y0 + 48 + r * 142
+                    d.rectangle((x, y, x + c, y + 142), outline=NERO, width=4, fill="white" if griglia[r][j] else CHIARO)
+                    if griglia[r][j]:
+                        _centro(d, x + c / 2, y + 71, str(griglia[r][j]), _font(74, 700))
+        fogli.append(im)
+    return fogli
+
+
+def fogli_biglietti(nome: str, mestiere: str, contatti: list[str]) -> tuple:
+    """(il biglietto da solo, il foglio A4 con dieci da ritagliare, 85 per 55 millimetri)."""
+    from PIL import Image, ImageDraw
+    L, A = 1338, 866   # 85x55 mm a 400 punti per pollice
+    uno = Image.new("RGB", (L, A), "white")
+    d = ImageDraw.Draw(uno)
+    d.rectangle((0, 0, 26, A), fill=TINTE[0])
+    nome, contatti = _leggibile(nome)[:60], [x for x in (_leggibile(c)[:70] for c in contatti) if x][:5]
+    if not nome:
+        raise ValueError("manca il nome per il biglietto.")
+    alto = next((n for n in range(110, 40, -6) if d.textlength(nome, font=_font(n, 700)) <= L - 220), 40)
+    d.text((110, 120), nome, font=_font(alto, 700), fill=NERO)
+    d.text((110, 120 + alto * 1.4), (_a_capo(d, _leggibile(mestiere)[:80], _font(52, 500), L - 220) or [""])[0], font=_font(52, 500), fill=TINTE[0])
+    for i, x in enumerate(contatti):
+        d.text((110, A - 110 - (len(contatti) - 1 - i) * 66), (_a_capo(d, x, _font(46), L - 220) or [""])[0], font=_font(46), fill=NERO, anchor="lm")
+    im, f = _foglio()
+    piccolo = uno.resize((669, 433), Image.LANCZOS)
+    for k in range(10):
+        x, y = 158 + k % 2 * 669, 87 + k // 2 * 433
+        im.paste(piccolo, (x, y))
+        f.rectangle((x, y, x + 669, y + 433), outline=(205, 209, 217), width=1)
+    return uno, im
 
 
 # ------------------------------------------------------------------ che cosa ha chiesto
@@ -519,7 +666,7 @@ def chiesto(testo) -> dict | None:
     if not isinstance(testo, str) or not 8 <= len(testo.strip()) <= 900 or "/media/" in testo:
         return None
     t = _piano(testo)
-    if not re.search(rf"^(?:ciao |ehi |jack |per favore |ok )*{_FAI}\b|^(?:un|una|due|tre|\d+) (?:sudoku|cruciverba|crucipuzzle|etichette|grafico)\b", t):
+    if not re.search(rf"^(?:ciao |ehi |jack |per favore |ok )*{_FAI}\b|^(?:un|una|due|tre|\d+) (?:sudoku|cruciverba|crucipuzzle|etichette|grafico|cartell[eoa]|calendario|biglietti?)\b", t):
         return None
     altro = _ALTRO.search(t.split(":")[0][:200])
     if re.search(r"\bsudoku\b", t):
@@ -539,12 +686,32 @@ def chiesto(testo) -> dict | None:
                 "tema": re.sub(r"(?i)\s+(?:da stampare|per (?:una?|i|mi[oa]) .*|con .*)$", "", tema[1]).strip() if tema else "",
                 "parole": [p for p in re.split(r"[,;\n]|\be\b", sue[1]) if lettere(p)][:24] if sue else [],
                 "bimbi": bool(re.search(r"\bbamb\w+|\bbimb\w+|\bfigli\w+|\bnipotin\w+|\b[4-9] anni|\belementar\w+|\bprimaria|\bscuola\b|\bclasse\b", t))}
+    if m := re.search(rf"\bcalendario (?:(?:di|del|per|da stampare|mensile|vuoto|stampabile|il|mese|tutto|anno) )*(?:({'|'.join(_MESI)}) ?)?(?:del )?((?:19|20)\d\d)?\b(.*)$", t):
+        if altro or re.search(r"[a-z]", re.sub(r"\b(?:da stampare|in|pdf|per favore|grazie|con le feste|con i giorni festivi|con le festivita|italiane?|a4|tutto|anno|intero|mensile|per|il|frigo|e|appendere|da|vuoto)\b", "", m[3])) or not (m[1] or m[2]):
+            return None
+        oggi = date.today()
+        mese, anno = _MESI.index(m[1]) + 1 if m[1] else 0, int(m[2]) if m[2] else oggi.year
+        return {"tipo": "calendario", "anno": anno + (1 if mese and not m[2] and mese < oggi.month else 0), "mesi": [mese] if mese else list(range(1, 13))}
+    if re.search(r"\bcartell[oi]\b", t) and not altro:
+        m = re.search(r"(?is)\b(?:con (?:su )?scritto|con scritta|con la scritta|che dic(?:e|a)|scritto)\s*:?\s*[«\"“]?(.{2,160}?)[»\"”]?\s*(?:,? da stampare.*|,? grazie.*|,? per favore.*|,? in pdf)?[.]?$", testo.strip())
+        return {"tipo": "cartello", "scritta": m[1].strip()} if m and not re.search(r"\bqr\b|\bfoto\b|\blogo\b|\bimmagin\w+|\bdisegn\w+ di\b", t) else None
+    if (m := re.search(r"\b(?:(\d{1,2}|una|due|tre|quattro|cinque|sei|otto|dieci|dodici|venti) )?cartell[ea] (?:della |per la |per giocare a |da |di )?tombola\b", t)) and not altro and len(t) < 140:
+        return {"tipo": "tombola", "quante": max(1, min(60, int(m[1]) if (m[1] or "").isdigit() else _NUM.get(m[1] or "", 1 if "cartella" in m[0] else 6)))}
+    if (m := re.search(r"(?is)\bbigliett[oi] da visita\s*(?:per|di|a nome(?: di)?|con|:)\s*(.{4,300})$", testo.strip())) and not altro and not re.search(r"\blogo\b|\bqr\b|\bfoto\b|\bcolor\w+|\bsfondo\b|\belegant\w+|\bstile\b", t):
+        pezzi = [p.strip(" .") for p in re.split(r"[,;\n]|\s-\s", m[1]) if p.strip(" .")]
+        dato = lambda p: bool(re.search(r"\d|@|www\.|\.(?:it|com)\b|^(?:via|viale|piazza|corso)\b", p, re.I))   # noqa: E731
+        if len(pezzi) < 2 or dato(pezzi[0]) or len(pezzi[0].split()) > 5 or not any(map(dato, pezzi)):
+            return None
+        resto = pezzi[1:]
+        mestiere = resto.pop(0) if not dato(resto[0]) else ""
+        return {"tipo": "biglietti", "nome": pezzi[0], "mestiere": mestiere[:1].upper() + mestiere[1:],
+                "contatti": [re.sub(r"(?i)^(?:il mio |numero di |numero )?(?:telefono|tel|cell|cellulare|numero)\.?:? ", "Tel. ", x) for x in resto]}
     if re.search(r"\betichett\w+\b", t) and not altro:
         m = re.search(r"(?is)\b(?:con (?:su )?scritto|con scritta|con la scritta|che dic(?:e|ano)|con il testo|scritto|con su)\s*:?\s*[«\"“]?(.{2,200}?)[»\"”]?\s*(?:,? da stampare.*|,? grazie.*|,? per favore.*)?[.!]?$", testo.strip())
         n = re.search(r"\b(\d{1,3}) (?:\w+ )?etichett", t)
         if not m or re.search(r"\bqr\b|\bnome di ogn|\blogo\b|\bfoto\b|\bnumer\w+ progress", t):
             return None
-        return {"tipo": "etichette", "testi": [m[1].strip()], "quante": int(n[1]) if n else 24}
+        return {"tipo": "etichette", "testi": [m[1].strip()], "quante": min(240, int(n[1])) if n else 24}
     if re.search(r"\b(?:grafic[oi]|diagramma a (?:torta|barre|colonne)|istogramma)\b", t) and not altro and not re.search(r"\bscaric\w+|\bpdf\b", t):
         m = re.search(r"(?is)(?:graf|diagr|istogr).{0,120}?:\s*(.{5,700})$", testo) or re.search(r"(?is)(?:graf|diagr|istogr)\w*[^\d]{0,60}? con (.{5,700})$", testo)
         voci, unita = voci_dette(m[1]) if m else ([], "")
@@ -573,7 +740,20 @@ def fatto(c: dict, parole: list[tuple[str, str]] | None = None) -> tuple[list[tu
         png = grafico(c["voci"], c.get("come", ""), c.get("titolo", ""), c.get("unita", ""))
         tot = sum(x for _n, x in c["voci"])
         return [("Grafico.png", "image/png", png)], "Ecco il grafico." + (f" In tutto sono **{scritto(tot, c.get('unita', ''))}**." if c.get("come") != "linee" and min(x for _n, x in c["voci"]) >= 0 else "")
-    if c["tipo"] == "sudoku":
+    if c["tipo"] == "biglietti":
+        uno, foglio = fogli_biglietti(c["nome"], c["mestiere"], c["contatti"])
+        return [("Biglietto da visita.png", "image/png", in_png(uno, 1200)), ("Biglietti da visita.pdf", "application/pdf", in_pdf(_uno(foglio)))], \
+            "Ecco il biglietto da visita. Nel PDF ce ne sono dieci per foglio, 85 × 55 millimetri, coi segni per ritagliarli: stampa «a dimensione reale» su cartoncino. L'immagine qui sotto la puoi mandare così com'è."
+    if c["tipo"] == "calendario":
+        fogli = fogli_calendario(c["anno"], c["mesi"])
+        nome = f"Calendario {_MESI[c['mesi'][0] - 1] + ' ' if len(c['mesi']) == 1 else ''}{c['anno']}"
+        detto = f"Ecco il calendario di {_MESI[c['mesi'][0] - 1]} {c['anno']}, con le feste in rosso e lo spazio per scrivere." if len(c["mesi"]) == 1 else f"Ecco il calendario del {c['anno']}: una pagina per mese, con le feste in rosso e lo spazio per scrivere."
+    elif c["tipo"] == "cartello":
+        fogli, nome, detto = _uno(foglio_cartello(c["scritta"])), "Cartello", "Ecco il cartello, un A4 in orizzontale con la scritta più grande possibile."
+    elif c["tipo"] == "tombola":
+        fogli, nome = fogli_tombola(c["quante"]), "Cartelle della tombola"
+        detto = f"Ecco {'la cartella' if c['quante'] == 1 else str(c['quante']) + ' cartelle, tutte diverse'}: 15 numeri, cinque per fila, come quelle vere. Stampale e ritagliale."
+    elif c["tipo"] == "sudoku":
         fogli = fogli_sudoku(c["quanti"], c["livello"])
         nome, detto = "Sudoku", (f"Ecco {'il sudoku' if c['quanti'] == 1 else str(c['quanti']) + ' sudoku'}, livello {c['livello']}: ognuno ha una soluzione sola, e {'sta' if c['quanti'] == 1 else 'le soluzioni stanno'} nell'ultima pagina."
                                  if c["quanti"] > 1 else f"Ecco il sudoku, livello {c['livello']}: ha una soluzione sola, che trovi nella seconda pagina.")
@@ -586,4 +766,4 @@ def fatto(c: dict, parole: list[tuple[str, str]] | None = None) -> tuple[list[tu
     else:
         fogli, per = fogli_etichette(c["testi"], c["quante"])
         nome, detto = "Etichette", f"Ecco {'le ' + str(c['quante']) + ' etichette' if len(c['testi']) == 1 else 'le etichette'}, {'tutte in un foglio A4' if len(fogli) == 1 else f'{per} per foglio A4'}, coi segni leggeri dove tagliare. Stampa «a dimensione reale», senza adattare alla pagina."
-    return [(nome + ".png", "image/png", in_png(fogli[0])), (nome + ".pdf", "application/pdf", in_pdf(fogli))], detto
+    return [(nome + ".png", "image/png", in_png(fogli.prima)), (nome + ".pdf", "application/pdf", in_pdf(fogli))], detto

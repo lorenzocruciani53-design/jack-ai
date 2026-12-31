@@ -23,6 +23,9 @@
   // Le risposte del manuale, i primi passi in un'emergenza e la rilettura valgono per chi usa Jack in italiano.
   const inItaliano = () => !document.body.classList.contains("app-code") && (window.LINGUA_APP || "it") === "it";
   const PASSI = [
+    { id: "fogli-da-stampare", dove: "#form-invio", solo: inItaliano, // le frasi che li fanno partire sono in italiano
+      titolo: "Fogli pronti da stampare", testo: "Cruciverba, sudoku, calendari, cartelli, etichette, cartelle della tombola: scrivi quale ti serve e hai il PDF. Se gli dai i numeri, Jack ti disegna anche il grafico.",
+      prova: "Fammi un cruciverba con 10 parole sul mare" },
     { id: "file-mandati-in-chat", dove: "#form-invio", solo: () => inItaliano() && !document.body.classList.contains("app-code"), // le frasi che lo fanno partire sono in italiano
       titolo: "PDF e foto, sistemati qui in chat", testo: "Allega i file e scrivi «uniscili», «fanne un PDF» o «pesa troppo»: Jack ti ridà quello pronto da scaricare. Niente siti a cui affidare i tuoi documenti." },
     { id: "serve-la-tua-mano", dove: "#form-invio", solo: () => document.body.classList.contains("app-code") && !matchMedia("(pointer: coarse)").matches, // il browser di Jack accanto alla chat c'e' solo al computer

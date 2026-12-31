@@ -137,6 +137,50 @@ for voci, bene in (([{"nome": "a", "valore": 1}, {"nome": "b", "valore": 2}], Tr
     chk(f"lo strumento con {str(voci)[:20]}", bool(s["media"]) == bene and ("NON FATTO" in str(s["messages"])) != bene, s["messages"])
 chk("«un grafico» lo richiama", any(x.search("mi fai un grafico a torta?") and "disegna_grafico" in n for x, n in dieta._INTENTI))
 
+# --- calendario, cartello, tombola, biglietti da visita
+from datetime import date  # noqa: E402
+chk("la Pasqua", [S.pasqua(a) for a in (2024, 2026, 2027, 2038)] == [date(2024, 3, 31), date(2026, 4, 5), date(2027, 3, 28), date(2038, 4, 25)])
+for seme in range(200):
+    c = S.cartella(random.Random(seme))
+    bene = all(sum(map(bool, r)) == 5 for r in c) and all((n := [r[k] for r in c if r[k]]) and n == sorted(set(n)) and all((k * 10 or 1) <= x <= (90 if k == 8 else k * 10 + 9) for x in n) for k in range(9))
+    if not bene:
+        break
+chk("la cartella della tombola è come quelle vere", bene, c)
+for q, tipo, pagine in (("fammi un calendario di gennaio 2027 da stampare", "calendario", 1), ("fammi un calendario 2027", "calendario", 12), ("fammi un cartello da stampare con scritto TORNO SUBITO", "cartello", 1), ("fammi 6 cartelle della tombola", "tombola", 2),
+                         ("fammi un biglietto da visita per Anna Bianchi, parrucchiera, tel 333 0000000", "biglietti", 1), ("fammi un cartello con scritto " + "attenzione al gradino " * 7, "cartello", 1)):
+    c = S.chiesto(q)
+    chk(f"{q[:50]}: {pagine} pagine", c and c["tipo"] == tipo and len(PdfReader(io.BytesIO(S.fatto(c)[0][1][2])).pages) == pagine, c)
+for q in ("fammi un calendario editoriale per instagram di gennaio", "fammi il calendario di gennaio con i turni di Anna", "fammi un calendario delle partite della Juve 2027", "fammi un biglietto da visita elegante col logo per Anna", "fammi un biglietto di auguri per Anna",
+          "fammi un cartello col disegno di un cane con scritto attenti al cane", "come si gioca a tombola?", "fammi un'app per la tombola"):
+    chk(f"non è suo: {q}", S.chiesto(q) is None, S.chiesto(q))
+
+# --- a caso
+from app import a_caso as A, codice_fiscale as F  # noqa: E402
+nuove = [A.password(20) for _ in range(300)]
+chk("password: tutte diverse, coi quattro tipi, senza segni che si confondono", len(set(nuove)) == 300 and all(len(p) == 20 and any(x.islower() for x in p) and any(x.isupper() for x in p) and any(x.isdigit() for x in p) and any(x in A._SEGNI for x in p) and not set(p) & set("0O1lI") for p in nuove))
+chk("password dalla chat", "```testo\n" in chat("generami una password sicura")["reply"])
+chk("password di 12", len(A.risposta("dammi una password di 12 caratteri").split("\n")[1]) == 12)
+gente = {"Anna", "Luca", "Sara", "Marco", "Leo", "Gino"}
+usciti = [set(__import__("re").findall(r"Anna|Luca|Sara|Marco|Leo", A.risposta("estrai a sorte 2 nomi tra Anna, Luca, Sara, Marco e Leo"))) for _ in range(200)]
+chk("sorteggio: sempre due, e prima o poi tutti", all(len(u) == 2 for u in usciti) and len(set.union(*usciti)) == 5)
+sq = A.risposta("dividi in 2 squadre a caso: Anna, Luca, Sara, Marco, Leo, Gino")
+chk("squadre: tutti e una volta sola", sorted(__import__("re").findall("|".join(gente), sq)) == sorted(gente) and sq.count("Squadra") == 2, sq)
+numeri = [A.risposta("dimmi un numero a caso tra 1 e 3") for _ in range(100)]
+chk("numeri: dal primo all'ultimo", {n[-4] for n in numeri} == {"1", "2", "3"}, set(numeri))
+for q in ("testa o croce?", "tira due dadi", "lancia una moneta", "scegli a caso tra pizza, sushi e hamburger", "estrai 6 numeri da 1 a 90", "fammi 3 gruppi a caso con Anna, Luca, Sara, Marco, Leo, Gino"):
+    chk(f"a caso: {q}", bool(A.risposta(q)))
+for q in ("la mia password è sicura?", "ho dimenticato la password", "come creo una password sicura?", "fammi un'app che estrae a sorte tra Anna e Luca", "scegli tra pizza e sushi", "crea una password facile da ricordare", "dividi in 2 squadre equilibrate: Anna, Luca, Sara, Leo", "quanti numeri ci sono tra 1 e 90?",
+          "scrivi una storia su un dado", "dividi 100 euro in 2 gruppi", "genera la password dell'app per gmail"):
+    chk(f"non è a caso: {q}", not A.risposta(q), A.risposta(q))
+
+# --- codice fiscale
+chk("codice fiscale noto", F.calcola("Rossi", "Mario", date(1985, 12, 10), False, "San Giuliano Terme") == "RSSMRA85T10A562S")
+chk("codice fiscale dalla chat", "RSSMRA85C03H501" + F.controllo("RSSMRA85C03H501") in chat("calcolami il codice fiscale di Mario Rossi nato a Roma il 3 marzo 1985")["reply"])
+chk("donna, cognome in due parole, data a numeri", "DLCNNA90S52H223" in F.risposta("dimmi il codice fiscale di Anna De Luca, nata il 12/11/1990 a Reggio nell'Emilia"), F.risposta("dimmi il codice fiscale di Anna De Luca, nata il 12/11/1990 a Reggio nell'Emilia"))
+chk("nome con quattro consonanti e cognome corto", F.calcola("Fo", "Gianfranco", date(2001, 1, 1), False, "Forlì").startswith("FOXGFR01A01D704"))
+for q in ("calcola il codice fiscale di Leo Verdi nato in Marocco il 3 marzo 1985", "calcola il codice fiscale di Leo Verdi nato a Roma il 31 febbraio 1985", "a cosa serve il codice fiscale di mio figlio?", "calcola il codice fiscale di Leo Verdi nato a Roma il 3 pippo 1985"):
+    chk(f"lo lascia all'AI: {q[:60]}", F.risposta(q) == "", F.risposta(q))
+
 # --- conti e ricevute
 f = conti_detti.fatti("dividi 187,50 euro in 5 ma Luca non ha bevuto e paga 10 euro in meno degli altri")
 chk("uno paga di meno: la somma torna", f and "29,5 euro" in f[0] and "39,5 euro" in f[0], f)
@@ -148,8 +192,8 @@ chk("la ricevuta corta diventa un PDF", fatto and fatto[0] == "application/pdf" 
 chk("un testo corto senza chiederlo in PDF no", file_promesso.dal_testo("scrivimi una ricevuta per 300 euro", R) is None)
 
 prima = time.process_time()
-for t in ("fammi un grafico: " + "a 1, " * 170, "fammi un grafico: " + "9" * 800, "fammi " + "e " * 440, "timer " + "1 ora e " * 18, "fammi etichette con scritto " + ", grazie" * 100, "fammi un cruciverba su " + "a " * 180, "fammi un grafico: " + " " * 800 + "x"):
-    S.chiesto(t); T.chiesto(t); S.voci_dette(t); conti_detti.fatti(t); S.parole_dette(t * 9)
+for t in ("fammi un grafico: " + "a 1, " * 170, "fammi un grafico: " + "9" * 800, "fammi " + "e " * 440, "timer " + "1 ora e " * 18, "fammi etichette con scritto " + ", grazie" * 100, "fammi un cruciverba su " + "a " * 180, "fammi un grafico: " + " " * 800 + "x", "calcola il codice fiscale di " + "a " * 130 + "nato a " + "b " * 60, "estrai a sorte tra " + "a, " * 480, "fammi un calendario 2027 " + "per il " * 120, "fammi un biglietto da visita per " + "a - " * 60, "fammi una password " + "di 8 " * 40):
+    S.chiesto(t); T.chiesto(t); A.risposta(t); F.risposta(t); S.voci_dette(t); conti_detti.fatti(t); S.parole_dette(t * 9)
 chk("i testi strani non rallentano", time.process_time() - prima < 2, time.process_time() - prima)
 print("\ntutto ok" if ok else "\nCI SONO ERRORI")
 sys.exit(0 if ok else 1)
