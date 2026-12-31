@@ -78,6 +78,15 @@ _BLOCCO = re.compile(r"(```(?:testo|text)?[ \t]*\n)(.*?)(\n```)", re.S)
 _SALUTO = re.compile(r"(?i)^(?:spett\.?\s?le|spettabile|gentil\w+|egregi\w*|buongiorno|salve)\b[^\n]{0,80}$")
 
 
+# «le scrivo per richiedere due giorni di ferie»: il saluto col nome fra parentesi era sparito, e la mail al capo cominciava a meta' frase (31/12/2026).
+_A_META = re.compile(r"(?P<chi>le|la|vi|ti)? ?(?:scriv|contatt|chied|vorrei|volevo|desider|mi (?:permett|rivolg)|con la presente|in (?:riferimento|merito)|a seguito|sono )")
+
+
+def _col_saluto(corpo: str) -> str:
+    m = _A_META.match(corpo)   # solo con la minuscola: dopo un saluto con la virgola
+    return f"{'Ciao' if m['chi'] == 'ti' else 'Buongiorno'},\n\n{corpo}" if m else corpo
+
+
 def in_ordine(risposta: str) -> str:
     """Una mail pronta comincia con «A:» e «Oggetto:», o il tasto «Apri nella posta» non compare. Un'AI metteva prima il saluto, e poi salutava di nuovo (25/12/2026)."""
     def rimetti(m):
@@ -89,7 +98,7 @@ def in_ordine(risposta: str) -> str:
         prima = [r for r in righe[:posto] if r.strip() and r not in testa]
         corpo = "\n".join(righe[posto + 1:]).strip("\n")
         if not prima:
-            return m[0]
+            return m[1] + "\n".join([*righe[:posto + 1], "", nuovo]) + m[3] if (nuovo := _col_saluto(corpo)) != corpo else m[0]
         primo = corpo.split("\n", 1)
         if len(prima) == 1 and _SALUTO.match(prima[0].strip()) and _SALUTO.match(primo[0].strip()):   # due saluti: resta quello col nome
             corpo = primo[1].strip("\n") if len(primo) > 1 else ""

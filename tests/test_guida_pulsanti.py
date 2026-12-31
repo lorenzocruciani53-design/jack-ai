@@ -1007,6 +1007,8 @@ def come_sta() -> None:
         ver("Non hai ancora fatto pagamenti" in lui("fatture")[1] and "quello del Team" in lui("fatture", paga=True)[1], "e di chi non ha mai pagato")
         p, t = lui("jack code", code=False)
         ver("dal piano Plus in su" in t and p.passi == guida_pulsanti._imp("abbonamento") and lui("jack code")[0] == di["jack code"], "Jack Code per chi non ce l'ha: i piani", t)
+        p, t = lui("connettori", code=False)
+        ver("dal piano Plus in su" in t and p.passi == guida_pulsanti._imp("abbonamento") and lui("connettori")[0] == di["connettori"], "i connettori per chi non li ha: i piani", t)
         ver(set(guida_pulsanti.ALTRIMENTI.values()) - dette == {guida_pulsanti.ALTRIMENTI["comincia"], guida_pulsanti.ALTRIMENTI["poi la cartella"]}, "ogni frase serve a qualcuno", set(guida_pulsanti.ALTRIMENTI.values()) - dette)
         ver("{}" not in "".join(guida_pulsanti.risposta(p, "it") for p in guida_pulsanti.POSTI), "nessuna frase resta coi buchi")
     finally:

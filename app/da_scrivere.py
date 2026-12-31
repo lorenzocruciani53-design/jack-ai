@@ -24,6 +24,8 @@ _FAMMI = (r"(?:scriv(?:i|imi|ere|ermi|ila|ilo|imela|imelo|ici|iamo|igli|ile|i a|
 _RE_FAMMI_TESTO = re.compile(rf"\b{_FAMMI} (?:(?!per\b)\w+ ){{0,3}}?(?:il |la |l' ?|lo |i |le )?{_TESTO}")
 _RE_ME_LA = re.compile(r"\b(?:me|ce) (?:la|lo|le|li|ne) (?:(?:puoi |potresti )?(?:scriv\w+|prepar\w+|sistem\w+|butt\w+|rifai|fai (?:piu|meglio|bene|per bene|elegante|carina))|metti (?:giu|bene|per bene))\b|\bscriv(?:imela|imelo|ila|ilo)\b(?! (?:in|nel|sul|su) (?:memoria|agenda|calendario))|"
                        r"\bcosi (?:la|lo|le|li) (?:consegn|mand|append|attacc|stamp|pubblic|firm|legg|metto)\w*|\b(?:continua|finisci|completa) tu\b|\bcon (?:tatto|garbo|parole (?:gentili|semplici))\b|\b(?:una riga|due righe|poche righe|tre righe)(?: e basta)?$|\bda (?:lasciar\w+ (?:a|al|alla|con|sul|sulla|sotto|nel|nella)|dare (?:a|ai|al|alla|agli|alle|all')|attaccare|appendere|mandare a|leggere (?:al|alla|in|davanti)|pubblicare|mettere (?:su|in|sul|sulla|nel|nella) \w+)|^firm(?:o|ato|a) |\bfirm(?:o|a|ato|ata) (?:io|solo|come)\b")
+# «Devo dire a mia madre che non torno a cena, scrivi tu»: spiegava anche perche' il messaggio funziona (31/12/2026).
+_RE_DEVE_DIRE = re.compile(r"\b(?:devo|dovrei|voglio|vorrei) (?:dire|far sapere|spiegare|comunicare) (?:a|al|alla|allo|all'|ai|agli|alle) ?\w[^?]{8,}\b(?:scrivi|fai|pensaci|scrivilo|fallo) tu\b")
 _A_MOLTI = r"(?:(?:i |gli |le |tutti (?:i |gli )?|tutte (?:le )?)(?:genitor|client|condomin|inquilin|soci\b|iscritt|dipendent|collegh|colleg|alliev|student|atlet|fornitor|vicin|partecipant|invitat|ragazz|mamme|famigli|residenti|volontar)\w*)"
 _RE_AVVISA = re.compile(_INIZIO + rf"(?:.{{0,60}}[,.] ?)?(?:avvis(?:a|are)|devo avvisare|dobbiamo avvisare|di' a|scrivi a|comunic(?:a|are) a|convoc(?:a|are)|invit(?:a|are)|ringrazi(?:a|are)) {_A_MOLTI}")
 _RE_RISPONDI = re.compile(r"\b(?:rispond(?:i|igli|ile|iamo|ere|ergli|erle)|mi aiuti a rispondere|voglio rispondere|devo rispondere|risposta) (?!(?:solo|soltanto|si\b|no\b|in|con (?:una|un numero|si)|alla (?:mia )?domanda|alle (?:mie )?domande|brevemente|a questa domanda|velocemente|subito|sinceramente|per favore)\b)")
@@ -109,7 +111,7 @@ def vuole_un_testo(piatto: str, piatti_prima: bool = False) -> bool:
     # «Non voglio più ricevere messaggi», «posso scrivere una recensione negativa», «devo fare la richiesta online»: ne parla, non la vuole scritta.
     if comanda and (re.search(r"\b(?:non(?: \w+)?|posso|puo|basta|deve|devono|a|per|di|senza|sbagliat\w a) $", capo[:comanda.start()][-14:]) or parole < 9 and re.match(r"(?:voglio|vorrei|devo|scrivere|mandare)\b", comanda[0]) and not re.search(r"\b(?:scriv|prepar)\w+ (?:un|due|tre)", comanda[0])):
         comanda = None
-    me_la = _RE_ME_LA.search(capo)
+    me_la = _RE_ME_LA.search(capo) or _RE_DEVE_DIRE.search(capo)
     if me_la and parole < 9 and not re.match(r"(?:me|ce) |scriv|con ", me_la[0]):
         me_la = None
     comanda = bool(comanda or me_la or _RE_RISPONDI.search(capo) and _RE_CITA.search(m))

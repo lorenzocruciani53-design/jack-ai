@@ -75,7 +75,7 @@ _INTENTI = [(re.compile(r, re.I), nomi) for r, nomi in (
     (r"\bword\b|\bexcel\b|\bpdf\b|\bfile\b|\bdocument|\bfoglio\b|\bcsv\b|\bscaric|\bstamp|\bcurricul|\bcv\b|\bcontratto\b|\bmodul[oi]\b|"
      r"\bletter[ae]\b|\bverbal[ei]\b|\bguida\b|\bmanuale\b|\bmodell[oi]\b|\bdiffid|\bregolament|\bdelega\b|\bdisdett|\bcontratti\b",
      ("crea_file",)),
-    (r"\bapp\b|\bsito\b|pagina web|\bgioc|\bquiz\b|\bonline\b|\blanding\b|\bhtml\b|\bsondaggi|\binvito\b",
+    (r"\bapp\b|\bsito\b|pagina web|\bgestionale\b|\bgioc|\bquiz\b|\bonline\b|\blanding\b|\bhtml\b|\bsondaggi|\binvito\b",
      ("fai_un_sito", "pubblica_app", "app_online")),
     (r"volantin|locandin|\bmenu\b|menù|\bprenot|\bvisite\b|\bcalcolatric", ("fai_un_sito",)),
     (r"interrog|ripass|\bsched[ae]\b|flashcard|\bstudi|\bverifica\b|\besam[ei]\b|\bimpar", ("ripasso", "crea_schede", "esito_scheda",

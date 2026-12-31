@@ -125,6 +125,10 @@ for frase in ("ho un affitto di 600 euro al mese che aumenta del 3% l'anno, tra 
     ver(f"non e' un risparmio che rende: «{frase[:40]}…»", not C._risparmi(C._liscia(frase)), C._risparmi(C._liscia(frase)))
 ver("senza contare le tasse: la scheda sul bollo non serve", C.solo_il_conto("metto 8000 euro in un conto che rende il 2% l'anno e lascio dentro anche gli interessi. tra 5 anni quanto ho, senza contare le tasse?")
     and not C.solo_il_conto("metto 8000 euro in un conto che rende il 2% l'anno per 5 anni, conviene?"))
+for frase, deve in (("se ritiro 100 euro al mese oppure lascio tutto dentro per un anno cambia qualcosa? ho 3000 euro e faccio il 2% al mese", ("3.804,73 €", "2.463,52 €")),
+                    ("parto da 5000 euro, guadagno il 2% al mese, reinvesto tutto: dopo 1, 2 e 5 anni? e se dal terzo anno mi prendo 100 euro al mese?", ("16.405,15 €", "11.205,72 €"))):
+    ver(f"un tanto per cento al mese: «{frase[:40]}…»", all(x in " ".join(C.fatti(frase)) for x in deve), C.fatti(frase))
+ver("un prestito al 2% al mese non e' un guadagno", not any("lasciando dentro" in x for x in C.fatti("prestito di 3000 euro al 2% al mese, quanto pago?")))
 ver("i numeri giusti sono accanto alla domanda", davanti and "5,08 € al kg" in davanti[0], davanti[:1])
 davanti.clear()
 asyncio.run(ai_router.chat_completion([], "se tre giorni fa era martedì che giorno sarà dopodomani", username=""))

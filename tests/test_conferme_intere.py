@@ -11,6 +11,7 @@ import asyncio, base64, email, json, secrets
 from email import policy
 import httpx
 from app import ai_router, collegamento_pc, config, connettori as c, connettori_strumenti as s, email_sender, mcp_client
+c.compresi = lambda u: True   # qui si provano le conferme: chi ha i connettori lo prova test_connettori_dal_plus.py
 
 assert not config.SUPABASE_URL
 email_sender.mittente = lambda: "jack@prova.it"

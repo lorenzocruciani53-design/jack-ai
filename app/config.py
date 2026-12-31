@@ -47,6 +47,9 @@ CLOUDFLARE_API_TOKEN = os.environ.get("CLOUDFLARE_API_TOKEN", "")
 # L'indirizzo d'esempio jack-ai.local (da .env.example) non vale: romperebbe Stripe, i link delle email e gli accessi.
 _SITO_SCRITTO = "" if "jack-ai.local" in os.environ.get("SITE_URL", "") else os.environ.get("SITE_URL", "").strip().rstrip("/")
 SITE_URL = _SITO_SCRITTO or os.environ.get("RENDER_EXTERNAL_URL", "").rstrip("/") or "https://jack-ai.local"
+# L'indirizzo pulito che sta nei profili social (31/12): un sito gratuito di Render, dal ramo «vetrina», che mostra le sole pagine pubbliche
+# di questo server e il loro /static/. Con un dominio proprio (SITE_URL) non serve piu' e si spegne da solo.
+VETRINA = os.environ.get("VETRINA", "https://jackspace.onrender.com" if SITE_URL == "https://jack-ai-eu.onrender.com" else "").strip().rstrip("/")
 SITE_NAME = os.environ.get("SITE_NAME", "Jack")
 # Le app pubblicate dagli utenti (/app/<id>) su un dominio a parte (es. https://jackapp.it): se una di loro venisse
 # segnalata come truffa, Google bloccherebbe quel dominio e non quello di Jack. Vuoto = stesso indirizzo di Jack.

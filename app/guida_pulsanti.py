@@ -313,6 +313,7 @@ ALTRIMENTI = {
     "fatture di prima": "Adesso non hai un abbonamento, ma le fatture restano: in **Impostazioni › Assistenza** scegli «Abbonamento e pagamenti», poi «Fatture e carta».",
     "senza fatture": "Non hai ancora fatto pagamenti, quindi qui non ci sono né una carta né fatture. Quando paghi, la ricevuta ti arriva per email.",
     "senza code": "Jack Code è compreso dal piano Plus in su. I piani li trovi in **Impostazioni › Piano**.",
+    "senza connettori": "Le app collegate sono comprese dal piano Plus in su. I piani li trovi in **Impostazioni › Piano**.",
     "ehi jack dal telefono": "Solo sul computer: sul telefono tocca il pulsante della voce.",
 }
 
@@ -338,6 +339,8 @@ def per_lui(p: Posto, utente: str, chat: str, in_code: bool, dal_telefono: bool,
         return p
     if p.nome == "jack code" and utente and not piani.ammette(utente, "jack_code"):
         return invece("senza code", *_imp("abbonamento"))
+    if p.nome == "connettori" and utente and not piani.ammette(utente, "connettori"):
+        return invece("senza connettori", *_imp("abbonamento"))
     if p.nome in ("disdici", "fatture") and utente:
         conto = pagamenti.stato(utente)
         ab = conto["abbonamento"]

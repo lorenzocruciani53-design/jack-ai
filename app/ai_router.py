@@ -23,7 +23,7 @@ from urllib.parse import unquote_plus, urlparse
 
 import httpx
 
-from . import argini, codice, config, documenti, temporanee, immagini, media, modifica_foto, registro, memoria, preferenze, presentazioni, promemoria, provider_ai, push, search, storage, strumenti, webpage, voce_veloce
+from . import argini, codice, codice_qr, programmi_pronti, config, documenti, temporanee, immagini, media, modifica_foto, registro, memoria, preferenze, presentazioni, promemoria, provider_ai, push, search, storage, strumenti, webpage, voce_veloce
 from . import lavori, memoria_semantica, provider_claude, ragionamento, ricerca_profonda
 from . import collegamento_pc, comandi_che_guardano, cornice, crediti, credito, domande, generatore, insieme, lingue, neuroni, permessi_code, piani, quote_ai
 from . import allegati, connettori, connettori_strumenti
@@ -60,6 +60,7 @@ from . import film_in_chat  # «Che film danno stasera a Lecce?»: i cinema li l
 from . import tv_stasera  # «Che danno stasera in tv?»: la guida la legge l'app, e l'elenco lo scrive lei
 from . import due_parole  # «ristoranti pesce Lecce», scritto come in un motore di ricerca: detto per intero
 from . import ridetta  # «Milano», e tornava la risposta di prima con la stessa domanda in fondo
+from . import seguito  # «non ho capito», «quindi?», «fallo tu», «troppo banali»: messaggi corti che parlano della risposta di prima
 from . import solo_la_cosa  # «ho il diabete, trovami delle scarpe comode»: a un sito e a un motore di ricerca va la cosa, e basta
 from . import voci_che_mostrano  # «Accetto i termini», «Attiva la prova gratuita»: impegnano l'utente, e prima glielo si domanda
 from . import patti_sul_pc  # lo stesso fuori dal browser di Jack: nel suo Chrome, nell'installazione di un programma, con Invio
@@ -3605,7 +3606,11 @@ async def chat_completion(
     # venire», lo confondevano (24/12/2026).
     versi_e_basta = isinstance(chiesto, str) and rime.sola(chiesto)
     sul_suo = isinstance(chiesto, str) and (versi_e_basta or formato.lavora_sul_suo(chiesto, history))
-    puo_cercare = (prefs["ricerca_web"] and domanda is None and not (image_data_url or video_frames or riservata or contestato or sul_suo)
+    # «Non ho capito», «quindi?», «fallo tu»: parla della risposta di prima, e sul web o nel manuale non c'e' (seguito.py, 31/12/2026).
+    di_seguito = "" if (contestato or domanda is not None or image_data_url or video_frames or ripresa or guidata.nota or _IN_LAVORO.get() or _MANO.get()) else seguito.quale(chiesto, history)
+    if (luogo_pc or progetto_codice) and di_seguito not in seguito.IN_CODE:
+        di_seguito = ""
+    puo_cercare = (prefs["ricerca_web"] and di_seguito in seguito.CERCANO and not (seguito.app_senza_piano(chiesto, False) and not await asyncio.to_thread(connettori.compresi, username)) and domanda is None and not (image_data_url or video_frames or riservata or contestato or sul_suo)
                    and not (luogo_pc or progetto_codice or _IN_LAVORO.get() or _MANO.get()))
     adesso_da_lui = datetime.now(promemoria.fuso_da_preferenze(prefs))
     # «Che film danno stasera?», «in quale città?», «Lecce»: si cerca come se l'avesse detto tutto insieme, con gli stessi divieti (in_due_volte.py, 30/12/2026).
@@ -3652,10 +3657,22 @@ async def chat_completion(
         certi += conti_comuni.accanto(chiesto, history)
     # «Quanto fa il 20% di 135?» lo sa il programma: subito, giusto, e senza consumare un'AI (conti_detti.py, 24/12/2026).
     if (isinstance(user_message, str) and domanda is None and not (image_data_url or video_frames or contestato or luogo_pc or progetto_codice or _IN_LAVORO.get() or _MANO.get())
-            and all(prefs.get(k) in (None, "", "it") for k in ("lingua", "lingua_app")) and not lingua_certa(chiesto) and (fatto := conti_detti.risposta(chiesto, vocale, primo=not history) or rime.pronta(chiesto, history, vocale))):
+            and all(prefs.get(k) in (None, "", "it") for k in ("lingua", "lingua_app")) and not lingua_certa(chiesto) and (fatto := conti_detti.risposta(chiesto, vocale, primo=not history) or rime.pronta(chiesto, history, vocale) or not vocale and programmi_pronti.risposta(chiesto))):
         if significato:
             significato.cancel()
         registro_ai.tipo("senza AI")
+        _evento("testo", fatto)
+        return {"reply": fatto, "passi": [], "fonti": [], "azioni": []}
+    # «Un QR code che apre il mio sito»: lo fa il programma, esatto. Quello del generatore di immagini non si leggeva (codice_qr.py, 31/12/2026).
+    if (isinstance(user_message, str) and domanda is None and not (vocale or image_data_url or video_frames or contestato or luogo_pc or progetto_codice or _IN_LAVORO.get() or _MANO.get())
+            and all(prefs.get(k) in (None, "", "it") for k in ("lingua", "lingua_app")) and not lingua_certa(chiesto) and (nel_qr := codice_qr.cosa_metterci(chiesto, history)) is not None):
+        if significato:
+            significato.cancel()
+        registro_ai.tipo("senza AI")
+        fatto = codice_qr.CHE_COSA
+        if nel_qr[0]:
+            disegno = await asyncio.to_thread(lambda: media.salva_media(username or "anonimo", "image/png", codice_qr.disegna(nel_qr[0])))
+            fatto = f"{codice_qr.detto(nel_qr[1])}\n\n![media]({disegno})"
         _evento("testo", fatto)
         return {"reply": fatto, "passi": [], "fonti": [], "azioni": []}
     # «Sì» alla domanda di Jack, e «chiudi/cancella le chat»: cosa vuol dire lo dice l'app, accanto al messaggio (22/12/2026).
@@ -3695,7 +3712,7 @@ async def chat_completion(
     lettera_nota, dillo, giusto = lettere.quale(chiesto) if lettera else None, "", ""   # una delle piu' chieste: scheda e frase sono gia' scelte
     if lettera_nota and not all(map(manuale.voce, lettera_nota.schede)):
         lettera_nota = None   # una sua scheda e' scaduta: la frase dice gli stessi numeri, e non si dice piu'
-    if (isinstance(user_message, str) and domanda is None and in_italia and not (image_data_url or video_frames or riservata or contestato or privata or nel_team.suo or ordine and not lettera or sul_suo or su_di_lui)
+    if (isinstance(user_message, str) and domanda is None and in_italia and not (image_data_url or video_frames or riservata or contestato or privata or di_seguito or nel_team.suo or ordine and not lettera or sul_suo or su_di_lui)
             and not (luogo_pc or progetto_codice or _IN_LAVORO.get() or _MANO.get() or campi.e_un_saluto(chiesto) or conti_detti.solo_un_conto(chiesto) or conti_comuni.solo_il_conto(chiesto))):
         if lettera_nota:
             sicure, dillo = [v for s in lettera_nota.schede if (v := manuale.voce(s))], lettere.col_giorno(lettera_nota, chiesto, adesso_da_lui.date())
@@ -4077,7 +4094,7 @@ async def chat_completion(
     proponi = None
     if (normale and in_chat and username and conv_id_corrente and not (conv_protetta or riservata or gia_proposta or contestato)
             and domanda is None and not image_data_url and not video_frames and not vicino
-            and (quale := risposta_a_fondo.quale(chiesto, campo, valutazione.difficolta))):
+            and not di_seguito and (quale := risposta_a_fondo.quale(chiesto, campo, valutazione.difficolta))):
         proponi = {"tipo": quale, "chiesto": chiesto, "paga": asyncio.create_task(asyncio.to_thread(risposta_a_fondo.la_pagherebbe, username))}
     # Il segnale «[CI PENSO]» (il modello stesso dice che la domanda e' insidiosa e si ricomincia col pensiero
     # acceso, vedi _prepara_ripensamento) e' SPENTO: _ATTENDI_SEGNALE resta falso (messo in cima) e l'istruzione
@@ -4163,6 +4180,8 @@ async def chat_completion(
     history = compatta_storia(history)
     messages = [{"role": "system", "content": prompt_sistema + riassunto_chat}, *history,
                 {"role": "user", "content": user_message + certi + _DETTATO.get() if isinstance(user_message, str) else user_message}]
+    if di_seguito and not normale and not vocale and isinstance(messages[-1]["content"], str):   # in Jack Code la forma non c'e': la nota va nel messaggio
+        messages[-1]["content"] += seguito.forma(di_seguito, history, True)
     storte_nel_testo = storte   # anche quando la frase da dire l'ha gia' la lettera
     if normale and in_chat and not vicino:
         # La stessa forma con qualunque AI risponda (formato.STAMPI), anche quella a pagamento, se non l'ha gia' decisa lui. La nota invece arriva sempre.
@@ -4175,10 +4194,15 @@ async def chat_completion(
             stampo = team_accanto.FORMA_CONSIGLIO if nel_team.consiglio else team_accanto.FORMA
         if storte and dillo:   # una lettera ha gia' la sua frase da dire per prima: si aggiunge li'
             dillo, storte = f"{dillo} {premesse.frasi(storte, True)}", []
-        if stampo := stampo + formato.nota(chiesto, campo, lettera and not dillo) + patti.nota(chiesto, campo, history, domanda is not None) + premesse.accanto(storte, campo == campi.TESTO) + (lettere.accanto(dillo, chiesto, adesso_da_lui.date()) if dillo and not vocale else ""):
+        ha_le_app = bool(app_collegate) or await asyncio.to_thread(connettori.compresi, username)
+        accanto_a_lui = (seguito.anche_in_italiano(chiesto) or seguito.avviso_in_inglese(chiesto) or seguito.sui_social(chiesto, [a.get("servizio") for a in app_collegate], ha_le_app)
+                         or seguito.app_senza_piano(chiesto, ha_le_app) or seguito.senza_idee(chiesto) or seguito.accanto(chiesto))
+        if stampo := stampo + accanto_a_lui + formato.nota(chiesto, campo, lettera and not dillo) + patti.nota(chiesto, campo, history, domanda is not None) + premesse.accanto(storte, campo == campi.TESTO) + (lettere.accanto(dillo, chiesto, adesso_da_lui.date()) if dillo and not vocale else ""):
             if senza_posta and not dillo:
                 stampo = posta_pronta.forma(*_chi_firma(prefs, username))
             _FORMA.set((messages[-1]["content"], stampo))
+        if di_seguito:   # la forma del campo (una tabella, dei passi) qui e' proprio quella che non andava
+            _FORMA.set((messages[-1]["content"], seguito.forma(di_seguito, history)))
     elif vocale:
         _FORMA.set((messages[-1]["content"], formato.A_VOCE))
     stato = {
@@ -4190,7 +4214,7 @@ async def chat_completion(
         "campo": campo, "campo_sicuro": sicuro, "dillo": dillo, "preavviso": giusto, "storte": storte, "storte_nel_testo": storte_nel_testo, "accanto": certi + ("\n---\n" + del_progetto["dai_file"][:12_000] if del_progetto.get("dai_file") else ""),
         "progetto": progetto, "file_progetto": del_progetto.get("file") or [], "separato": bool(del_progetto.get("separato")), "sa_di_lui": sa_di_lui[:1500] if prefs["memoria"] else "", "con_allegati": domanda is not None or _ha_allegati(history, user_message), "con_foto": bool(image_data_url or video_frames),
         "conv_protetta": conv_protetta, "apre_chiuse": apre_chiuse, "privata": privata, "azienda": azienda, "comincia": time.time(), "nel_team": nel_team, **({"riservato": True} if nel_team.testo or carte else {}),
-        "vocale": vocale,
+        "vocale": vocale, "seguito": di_seguito, "seguito_parole": seguito.quante_parole(history) if di_seguito else 0,
         "progetto_codice": progetto_codice,
         "luogo_pc": luogo_pc if not vocale else None,
         "modo": permessi_code.valido(modo_code), "pc_utente": pc_utente,
@@ -4340,7 +4364,7 @@ async def chat_completion(
         msg["content"] = prezzi_letti.non_chiesti(stato, msg.get("content"))   # i prezzi messi a memoria in un elenco dove non li aveva chiesti: si tolgono, e il resto resta (31/12/2026)
         rotta = _da_rifare(stato, msg)
         file_mai_fatto = "" if rotta else file_di_code.manca(stato, msg.get("content"))
-        ripete = "" if rotta or file_mai_fatto or mai else ridetta.manca(stato, msg.get("content"))   # la domanda a cui lui ha appena risposto (30/12/2026)
+        ripete = "" if rotta or file_mai_fatto or mai else ridetta.manca(stato, msg.get("content")) or seguito.manca(stato, msg.get("content"))   # la domanda a cui lui ha appena risposto (30/12/2026)
         posto = None if rotta or file_mai_fatto or mai or ripete else in_che_citta.manca(stato, msg.get("content"))   # «In quale citta'?», e non l'ha mai detta: la domanda e' giusta (30/12/2026)
         passo = "" if posto is not None else rotta or _annuncia_e_si_ferma(stato, msg.get("content")) or _mandato_a_parole(stato, msg.get("content"))
         nota_prima = (posto or orari_letti.manca(stato, msg.get("content")) or prezzi_letti.manca(stato, msg.get("content")) or cerco_ancora.recapiti(stato, msg.get("content")) if posto is not None else
@@ -4682,7 +4706,7 @@ async def _alla_misura(stato: dict, content: str) -> str:
     chiesto, campo = stato.get("chiesto"), stato.get("campo") or ""
     if not stato.get("normale") or stato.get("vocale") or stato["media"] or not isinstance(chiesto, str):
         return content
-    giusta, prima, di_lui = caselle.togli(chiesto, caselle.riempi(chiesto, formato.blocchi_a_capo(content))), stato.get("prima_in_chat") or "", str(stato.get("sa_di_lui") or "")
+    giusta, prima, di_lui = caselle.togli(chiesto, caselle.riempi(chiesto, formato.tabelle_fuori(formato.blocchi_a_capo(content)))), stato.get("prima_in_chat") or "", str(stato.get("sa_di_lui") or "")
     # «Trovami un ristorante a Lecce col telefono»: non è un testo da scrivere, e il numero letto sul web diventava «[il tuo numero]» (30/12/2026)
     da_trovare = campo in (campi.TESTO, campi.RIASSUNTO) and not da_scrivere.vuole_un_testo(campi._piatto(chiesto[:2600])) and (bool(stato.get("letto_web")) or mai_cercato.dal_web(stato))
     if campo in (campi.TESTO, campi.RIASSUNTO) and not da_trovare:
@@ -5125,7 +5149,7 @@ async def _prosegui(stato: dict) -> dict:
         if usa_tools and (li := un_file_per_riga.da_rileggere(stato)):   # «ho fatto tutti i cartellini»: contano quelli che ci sono davvero, anche scritti dal prompt dei comandi
             un_file_per_riga.riletta(stato, await _cartella_adesso(stato, li))
         troppe = stato.get("di_fila", 0) >= DI_FILA   # i controlli si fanno lo stesso (quello che non torna lo dice la risposta finale), ma non si richiede niente a un'AI che riscrive e basta
-        ripete = ridetta.manca(stato, msg.get("content")) if usa_tools and not troppe and not msg.get("chiamata_rotta") else ""   # la domanda a cui lui ha appena risposto (30/12/2026)
+        ripete = (ridetta.manca(stato, msg.get("content")) or seguito.manca(stato, msg.get("content"))) if usa_tools and not troppe and not msg.get("chiamata_rotta") else ""   # la domanda a cui lui ha appena risposto (30/12/2026)
         posto = in_che_citta.manca(stato, msg.get("content")) if usa_tools and not ripete and not msg.get("chiamata_rotta") else None   # «In quale citta'?», e non l'ha mai detta: la domanda e' giusta, e gli altri controlli non la rimandano indietro (30/12/2026)
         passo = (_da_rifare(stato, msg) or file_di_code.manca(stato, msg.get("content")) or posto or orari_letti.manca(stato, msg.get("content")) or prezzi_letti.manca(stato, msg.get("content")) or cerco_ancora.recapiti(stato, msg.get("content"))) if posto is not None else (
                  _da_rifare(stato, msg) or file_di_code.manca(stato, msg.get("content")) or ripete
@@ -9165,7 +9189,7 @@ def _strumento_mancante(nome: str, stato: dict) -> str:
         return ("Questo strumento c'e' solo in Jack Code (dal piano Plus), con un PC dell'utente acceso: da questa chat "
                 "non puoi usarlo. Diglielo con chiarezza e non dire di averlo fatto.")
     if nome in connettori_strumenti.NOMI:
-        return ("L'utente non ha collegato l'app che serve (Impostazioni › Connettori): da qui non puoi farlo. "
+        return ("L'utente non ha collegato l'app che serve (Impostazioni › Connettori, dal piano Plus in su): da qui non puoi farlo. "
                 "Diglielo e non dire di averlo fatto.")
     if nome == squadra.STRUMENTO["function"]["name"]:
         return "La squadra qui non c'e' (e' dal piano Plus, nella chat scritta): fai il lavoro tu, normalmente."
@@ -9635,6 +9659,13 @@ async def _esegui_chiamata(stato: dict, call: dict) -> None:
             _ricevuta(stato, "Promemoria eliminato")
     elif nome in ("genera_immagine", "genera_video") and non_chiesto.immagine_di_troppo(stato):
         risposta(non_chiesto.NIENTE_IMMAGINI)
+    elif nome == "genera_immagine" and re.search(r"(?i)\bqr\b", str(argomenti.get("prompt") or "")) and codice_qr.chiede(estranei.chiesto(stato)):
+        dentro = codice_qr.contenuto(estranei.chiesto(stato))
+        if dentro[0]:
+            stato["media"].append(await asyncio.to_thread(lambda: media.salva_media(username or "anonimo", "image/png", codice_qr.disegna(dentro[0]))))
+            risposta(f"Codice QR vero creato e gia' mostrato all'utente: chi lo inquadra {dentro[1]}.")
+        else:
+            risposta("Nessun codice creato: non si sa che cosa deve aprire. Chiedigli il link, il numero, il testo, o il nome e la password del Wi-Fi.")
     elif nome == "genera_immagine":
         prompt_media = (argomenti.get("prompt") or user_message or "").strip()
         try:

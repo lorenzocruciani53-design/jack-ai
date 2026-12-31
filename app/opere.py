@@ -1040,6 +1040,10 @@ _CAMBIA = re.compile(rf"{_PRIMA}(?:(?:{_POI})(?:\W|{_POI})*+)?(?:puoi |potresti 
                      r"ingrand|rimpicciol|rend|corregg|allarg|accorci|allung|color|fall[oa]|fai (?:il|la|i|le|gli|più)|scrivici|usa|vorrei|voglio)\w*\b|"
                      r"\b(?:più|meno) (?:grand|piccol|scur|chiar|colorat|elegant|semplic|allegr|seri|cort|lung|modern)\w*|"
                      r"^(?:l['’]indirizzo|il (?:telefono|numero|titolo|nome|colore|menu|menù)|la (?:mail|email|scritta)|gli orari|i (?:prezzi|piatti))\b.{0,60}\b(?:è|sono|dev\w+|va|vanno)\b", re.I)
+# «Voglio un gestionale semplice per gli ordini, me lo fai?»: l'AI elencava programmi trovati sul web, o dava per fatto un link che non c'era (31/12/2026).
+_GESTIONALE = re.compile(r"\b(?:gestionale|(?:programma|programmino|app|applicazione)(?: \w+){0,2} per (?:gestire|segnare|tenere|registrare|(?:gli |le |i |il )?(?:ordini|prenotazioni|magazzino|presenze|clienti|turni|incassi|spese)))\b", re.I)
+_ME_LO_FAI = re.compile(r"\bme l[oa] (?:fai|crei|costruisci|prepari)\b|\b(?:fammel|creamel)[oa]\b|\b(?:puoi|potresti|riesci a) (?:far|crear)mel[oa]\b|\b(?:fammi|creami|mi fai|mi crei|costruiscimi) un[ao']?\b", re.I)
+_NON_APP = re.compile(r"\b(?:excel|foglio|access|word|pdf|python|consigli\w*|quale|che gestionale|(?:il|nel|dal|sul|del|al) (?:mio |nostro )?gestionale)\b", re.I)
 _QUALE = ((r"prim[ao]|1|uno", 0), (r"second[ao]|2|due", 1), (r"terz[ao]|3|tre|ultim[ao]", 2))
 
 
@@ -1049,6 +1053,8 @@ def riconosci(testo: str) -> str:
     m = _CHIEDE.match(testo) if 6 < len(testo) < 1800 else None
     if not m and 6 < len(testo) < 1800 and (altra := _CHIEDE_FUORI.match(testo)) and not _NO.search(testo):
         return altra.lastgroup
+    if not m and 6 < len(testo) < 1800 and _GESTIONALE.search(testo) and _ME_LO_FAI.search(testo) and not _NON_APP.search(testo) and not _NO.search(testo):
+        return "app"
     if not m or _NO.search(testo):
         return ""
     return next(tipo for tipo, r in _COSE if re.match(r, m.group("cosa"), re.I))

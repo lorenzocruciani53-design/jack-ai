@@ -460,7 +460,7 @@ p = '''<section class="testata-pag">
   + card("Plus", M("20 €"), A("220 €", "18,33 €"), "Per ogni giorno", True, [
     ("profondo", "<b>Ragionamento profondo</b> per le domande difficili, col nostro modello più potente"),
     "<b>Jack Code</b>: lavora sul tuo computer, nei tuoi file",
-    "<b>Usa il tuo PC</b> anche dal telefono: Paint, schermo, mouse e tastiera", "<b>Squadra di Jack</b>: 4 mani che lavorano insieme",
+    "<b>Usa il tuo PC</b> anche dal telefono: Paint, schermo, mouse e tastiera", "<b>Squadra di Jack</b>: 4 mani che lavorano insieme", "Collega le tue app: social, cose da fare, file e tante altre",
     ("profondo", "Risposte di tutti i giorni più brave di Gratis"), "Fino a 1.800 messaggi a settimana, tutti al meglio", "100 foto al giorno<!--TOP--><span>, e le <b>foto top</b> col modello migliore</span><!--/TOP-->",
     "Fino a 3 lavori in sottofondo insieme", o_se("archivio", "200 file al giorno, audio fino a 1 ora e 25 GB per i tuoi file", "200 file al giorno, audio fino a 1 ora"), "Siti, app e giochi compresi, e un sito sempre online"], o_se("vendita", "Scegli Plus", "Inizia gratis"), "Tutto di Gratis, e in più:", "Con Jack Code sul tuo computer", badge="Il più completo per iniziare") \
   + card("Pro", M("100 €"), A("1.100 €", "91,67 €"), "Per tutto il giorno", False, [
@@ -506,7 +506,7 @@ p += sezione("Confronta", "Tutto, piano per piano.", "", None,
   + se("top", r("Foto top, col modello migliore", N, "Con l'uso del piano", "4,7 volte Plus", "9,4 volte Plus")) + r("Allegati al giorno", "20", "200", "500", "1.000")
   + r("Siti, app e giochi, con tre bozze", se("vendita", o_se("gradini", "Un sito a settimana, poi a prezzo fisso", "A prezzo fisso")) + no("vendita", "<span>Gratis per ora</span>"), S, S, S) + r("Un sito sempre online", o_se("vendita", "A prezzo fisso", "Gratis per ora"), S, S, S)
   + r("Audio lunghi fino a", "10 minuti", "1 ora", "1 ora", "1 ora") + se("archivio", r("Spazio per i tuoi file", "1 GB", "25 GB", "50 GB", "100 GB")) + no("archivio", r("Peso di ogni file, fino a", "20 MB", "20 MB", "20 MB", "20 MB"))
-  + g("Sul tuo computer") + r("Jack Code", N, S, S, S) + r("Usa il PC: Paint, schermo, mouse e tastiera", N, S, S, S)
+  + g("Sul tuo computer") + r("Jack Code", N, S, S, S) + r("Usa il PC: Paint, schermo, mouse e tastiera", N, S, S, S) + r("App collegate", N, S, S, S)
   + r("Lavori in sottofondo", "1 alla volta", "3 insieme", "5 insieme", "8 insieme")
   + '</tbody></table></div>'
   '<p class="nota-fondo">' + o_se("gradini", "Con Gratis le domande lunghe, le ricerche e le foto da leggere contano più di un messaggio.", "Con Gratis arrivi a 50 messaggi al giorno: dopo i primi 20 continui, ma le risposte sono un po\' più semplici.") + '</p>', id_="confronta")

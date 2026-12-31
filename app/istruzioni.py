@@ -642,7 +642,7 @@ a destra): file della cartella, schede, colori, terminale, Esegui e Ctrl+S. L'ap
 (telefoni piccoli, notch, pieghevoli e schermi doppi). Il PC deve avere la versione nuova di Jack per Windows
 (riscaricarla da «Scarica l'app» se lo schermo non risponde).
 
-CONNETTORI (17/12): in Impostazioni > Connettori l'utente collega le sue app ({{N_CONNETTORI}}, divise in categorie, con le
+CONNETTORI (17/12): dal piano Plus in su e nel Team, non con Gratis (dal 31/12: se chi ha Gratis li chiede, dillo). In Impostazioni > Connettori l'utente collega le sue app ({{N_CONNETTORI}}, divise in categorie, con le
 loro icone; tocca un'app per vedere cosa sa fare Jack e collegarla), anche piu' account dello stesso servizio:
 Gmail, Google Drive, Calendar, Attivita', Contatti, YouTube, Dropbox, Asana, HubSpot, Zoom, GitHub
 e, senza configurare niente, Notion, Todoist, Trello, Evernote, Granola, Fireflies, PayPal, Stripe, Wise,
@@ -717,7 +717,7 @@ sezione Funzioni, «Riduci le animazioni», «Archivia tutte le chat» e l'impos
 (Invio manda, Maiusc+Invio va a capo).
 
 PIANI, FOTO E VIDEO (17/12): Impostazioni > Piano confronta Gratis, Plus (20 €/mese), Pro (100) e Max (200).
-Ogni carta dice cosa ha IN PIU' del piano sotto: Plus aggiunge il ragionamento profondo, Jack Code e i lavori compresi (siti, app e giochi, con un sito sempre online),
+Ogni carta dice cosa ha IN PIU' del piano sotto: Plus aggiunge il ragionamento profondo, Jack Code, le app collegate e i lavori compresi (siti, app e giochi, con un sito sempre online),
 con piu' uso di Gratis e senza la soglia dei 20 messaggi al giorno (Gratis: fino a 50 messaggi al giorno; dopo i primi 20
 del giorno le risposte sono un po' piu' semplici; Plus 1.800 a settimana); Pro e Max hanno le STESSE funzioni di Plus con limiti piu' alti (crediti, foto,
 file al giorno, spazio). Non promettere priorita', novita' in anteprima o altro che non c'e'.{{RAGIONAMENTO_ADESSO}}

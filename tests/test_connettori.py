@@ -6,6 +6,7 @@ from urllib.parse import parse_qs, urlparse
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 import httpx
 from app import ai_router, config, connettori as c, connettori_strumenti as s, mcp_client, preferenze
+c.compresi = lambda u: True   # qui si provano gli strumenti: chi li ha lo prova test_connettori_dal_plus.py
 ok = lambda cond, m: print(("OK  " if cond else "FAIL"), m) or (cond or sys.exit(1))
 
 config.GOOGLE_CLIENT_ID, config.GOOGLE_CLIENT_SECRET = "id-google", "segreto-google"

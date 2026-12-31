@@ -1397,6 +1397,11 @@
 
       const intro = h("p", { class: "imp-nota conn-intro" },
         "Collega le tue app: Jack le usa quando glielo chiedi, anche con più account. Prima di mandare una mail o cambiare qualcosa ti chiede sempre.");
+      // Con Gratis l'elenco si guarda e basta: al posto di «Collega» c'è la strada per i piani.
+      const compresi = dati.compresi !== false;
+      const aiPiani = (prima) => h("div", { class: "imp-azioni conn-scheda-azioni" },
+        ui.bottone("Vedi i piani", () => { prima?.(); mostra("abbonamento"); }, "primario"));
+      const dalPlus = compresi ? "" : h("div", {}, h("p", { class: "imp-nota" }, "Le app collegate sono comprese dal piano Plus in su."), aiPiani());
 
       // Collegamento finito in Chrome: il codice da scrivere qui.
       let attesa = null;
@@ -1492,7 +1497,10 @@
         if (s.tipo === "alexa") azione = parteAlexa(() => chiudi());
         else if (s.tipo === "pc") azione = h("p", { class: "conn-presto ok" }, "Non c’è niente da collegare: apri Jack Code sul PC dove usi WhatsApp e chiedi a Jack.");
         else if (!s.attivo) azione = h("p", { class: "conn-presto" }, `Presto: il collegamento con ${s.nome} è quasi pronto e comparirà qui da solo.`);
-        else {
+        else if (!compresi) {
+          azione = aiPiani(() => chiudi());
+          nota = h("p", { class: "imp-nota" }, "Le app collegate sono comprese dal piano Plus in su.");
+        } else {
           azione = h("div", { class: "imp-azioni conn-scheda-azioni" },
             ui.bottone(gia.length ? "Collega un altro account" : `Collega ${s.nome}`, async (b) => {
               if (await collegaConnettore(s.id, {}, b)) {
@@ -1586,7 +1594,7 @@
       const personalizzato = ui.gruppo("Connettore personalizzato", [h("div", { class: "imp-riga conn-codice" }, indirizzo, aggiungi)],
         "L'indirizzo di un connettore MCP (lo trovi nelle istruzioni dell'app). Jack chiede il permesso all'app e poi ne usa gli strumenti.");
 
-      el.append(intro, attesa || "", gruppoCollegati || "", barra, inizio, ...sezioni, nessuno, personalizzato);
+      el.append(intro, dalPlus, attesa || "", gruppoCollegati || "", barra, inizio, ...sezioni, nessuno, compresi ? personalizzato : "");
       filtra();
       if (evidenzia && gruppoCollegati) {
         const tutte = [...gruppoCollegati.querySelectorAll(".conn-riga")].filter((r) => r.dataset.servizio === evidenzia.servizio);
@@ -2183,7 +2191,7 @@
     { id: "plus", nome: "Plus", prezzo: "20 €", per: "Per chi lo usa ogni giorno", consigliato: true,
       aFondo: ["Ragiona a fondo sulle domande difficili"],
       funzioni: ["Jack Code: crei siti, giochi e programmi", "La squadra di Jack: 4 mani che lavorano insieme",
-        "Siti, app e giochi compresi, e un sito sempre online"] },
+        "Collega le tue app: social, cose da fare, file e tante altre", "Siti, app e giochi compresi, e un sito sempre online"] },
     // I vantaggi di Pro e Max (21/12/2026): gli stessi numeri di ragionamento.SOGLIA_PIANO, lavori.MAX_ATTIVI_PIANO e squadra.MANI.
     { id: "pro", nome: "Pro", prezzo: "100 €", per: "Per lavori lunghi e difficili",
       aFondo: ["Ragiona a fondo più spesso, anche sulle domande a metà tra facili e difficili"],
@@ -2286,6 +2294,7 @@
       ["Parla con Jack a voce", 1, 1, 1, 1],
       ...(profondo ? [["Ragionamento profondo", 0, 1, 1, 1]] : []),
       ["Jack Code", 0, 1, 1, 1],
+      ["App collegate", 0, 1, 1, 1],
       ...(crediti.length ? [["Uso"], ...crediti] : []),
       ["Siti, app e giochi creati da Jack"],
       ["Tre bozze da scegliere", 1, 1, 1, 1],

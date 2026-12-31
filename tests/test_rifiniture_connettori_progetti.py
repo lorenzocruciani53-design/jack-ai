@@ -26,6 +26,7 @@ from unittest.mock import patch  # noqa: E402
 from urllib.parse import parse_qs, urlparse  # noqa: E402
 import httpx  # noqa: E402
 from app import config, connettori as c, connettori_strumenti as s, documenti, preferenze, presentazioni, proattivo, promemoria as pr, push, strumenti_ai  # noqa: E402
+c.compresi = lambda u: True   # qui si provano gli strumenti: chi li ha lo prova test_connettori_dal_plus.py
 assert not config.SUPABASE_URL, "la prova non deve mai usare il database vero"
 config.GOOGLE_CLIENT_ID, config.GOOGLE_CLIENT_SECRET = "cliente", "segreto"
 config.GITHUB_CLIENT_ID, config.GITHUB_CLIENT_SECRET = "cliente", "segreto"

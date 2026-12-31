@@ -28,7 +28,7 @@ async def api_connettori(request: Request):
         stato_alexa = {"attiva": alexa.attivo() and config.ALEXA_PUBBLICA, "collegata": False, "dal": ""}
     return JSONResponse({"catalogo": connettori.catalogo(), "collegati": collegati,
                          "in_attesa": connettori.in_attesa(user), "esito": connettori.prendi_esito(user),
-                         "alexa": stato_alexa},
+                         "alexa": stato_alexa, "compresi": await asyncio.to_thread(connettori.compresi, user)},
                         headers={"Cache-Control": "no-store"})
 
 
@@ -40,6 +40,8 @@ async def api_connettori_inizia(request: Request):
         return JSONResponse({"error": "non autenticato"}, status_code=401)
     if no := await sono_io.manca():  # un'app collegata resta anche dopo che chi l'ha collegata e' stato mandato fuori
         return JSONResponse({"error": no}, status_code=403)
+    if not await asyncio.to_thread(connettori.compresi, user):
+        return JSONResponse({"error": connettori.DAL_PLUS, "piano": True}, status_code=403)
     corpo = await _corpo_json(request)
     servizio = str(corpo.get("servizio") or "")
     if servizio not in connettori.CATALOGO and servizio != connettori.PERSONALIZZATO:
