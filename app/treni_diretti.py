@@ -359,6 +359,30 @@ async def _scarica(url: str) -> str:
         return webpage._decodifica(r.content, r.headers.get("content-type", "")) if r.status_code == 200 and str(r.url).startswith("https://www.e656.net/") else ""
 
 
+# Il prezzo (31/12/2026): e656.net non ce l'ha, trenitalia.com da qui non si apre. Trainline scrive nel titolo da quanto parte quella tratta: e' il biglietto piu' basso trovato prenotando prima, non quello di quel giorno, e si dice.
+PREZZI = "https://www.thetrainline.com/it/orari-treni/{}-a-{}"
+
+
+def _da_quanto(pagina: str, da: str, a: str) -> str:
+    """«23,70 €». "" = la pagina e' di un'altra tratta, o non c'e' scritto."""
+    titolo = re.search(r"<title[^>]{0,80}>([^<]{1,300})<", pagina)
+    t = " ".join(titolo[1].split()) if titolo else ""
+    m = re.search(r"\bda (\d{1,3}(?:[.,]\d{2})?)\s?€", t)
+    return f"{m[1].replace('.', ',')} €" if m and all(p in _piatto(t) for x in (da, a) for p in _piatto(x).split()[:1]) else ""
+
+
+async def _il_prezzo(da: str, a: str) -> str:
+    from . import dove_andare   # qui: porta con se' cerca_bene
+    url = PREZZI.format(*(cerca_bene._trattini(x) for x in (da, a)))
+    if not siti_lenti.si_aspetta(url):
+        return ""
+    try:
+        return _da_quanto(await siti_lenti.in_tempo(url, dove_andare.scarica(url, 60_000), 4), da, a)
+    except Exception as exc:  # noqa: BLE001 - senza prezzo restano gli orari
+        print(f"[treni] prezzo non letto: {type(exc).__name__}", flush=True)
+        return ""
+
+
 async def trova(domanda: str, detto: str = "") -> dict | None:
     """{"titolo", "url", "testo", "elenco"}, come una pagina trovata dal motore di ricerca. None = non e' un treno fra due citta', non si sa che giorno, o la pagina non c'e'. detto: vedi _voluto."""
     if not (voluto := _voluto(domanda, detto)):
@@ -368,19 +392,27 @@ async def trova(domanda: str, detto: str = "") -> dict | None:
     if not all(fra) or fra[0] == fra[1] or not siti_lenti.si_aspetta(DOVE):
         return None
     url = DOVE.format(*fra)
+    costa = asyncio.create_task(_il_prezzo(da, a))
     try:
         treni, dubbi = await asyncio.to_thread(_tutti, await siti_lenti.in_tempo(url, _scarica(url), 6), giorno, fra)
     except Exception as exc:  # noqa: BLE001 - sito lento o cambiato: restano le altre pagine
         print(f"[treni] orario non letto: {type(exc).__name__}", flush=True)
+        costa.cancel()
         return None
     if not treni:
+        costa.cancel()
         return None
     adesso, partiti = cerca_bene.ADESSO.get(), []
     if adesso and giorno == adesso.date():   # alle 21:22 l'ultimo treno era quello delle 20:45 (31/12/2026)
         adesso = adesso.strftime("%H:%M")
         partiti, treni, dubbi = [t for t in treni if t[0] < adesso], [t for t in treni if t[0] >= adesso], [t for t in dubbi if t[0] >= adesso]
-    testo = f"solo quelli che circolano quel giorno{' e devono ancora partire' if partiti else ''}, senza i prezzi; con un cambio possono essercene altri"
+    testo = f"solo quelli che circolano quel giorno{' e devono ancora partire' if partiti else ''}; con un cambio possono essercene altri"
     if dubbi:
         testo += "; altri" + (f" {len(dubbi)} diretti hanno" if len(dubbi) > 1 else " 1 diretto ha") + " una nota particolare da controllare sulla pagina: può darsi che quel giorno ci siano"
+    link = PREZZI.format(*(cerca_bene._trattini(x) for x in (da, a)))
+    costa = await costa
+    testo += "" if costa else ". I prezzi qui non ci sono"
     elenco = scritti(treni, domanda, ora, len(dubbi), bool(partiti)) if treni else f"nessuno: per oggi l'ultimo {'di quelli sicuri' if dubbi else 'diretto'} è partito alle {partiti[-1][0]}"
+    if costa:   # in fondo all'elenco, e chiaro: messo sopra, il minimo comprando prima diventava «il prezzo all'ultimo momento» (31/12/2026)
+        elenco += f"\n    (PREZZO: comprando con anticipo questa tratta parte da {costa}. Per {tempo.giorno_scritto(giorno)} il prezzo di ogni treno qui NON c'è, e di solito è più alto: dillo così, e che si vede su {link})"
     return {"titolo": f"Treni diretti da {da} a {a}, {tempo.giorno_scritto(giorno)}", "url": url, "testo": testo, "elenco": elenco}

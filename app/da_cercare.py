@@ -1005,6 +1005,24 @@ def _un_posto_adesso(domanda: str, adesso: datetime) -> Ricerca | None:
     return _da_sola(d.intera, adesso) if tipo and tipo.nome == "locali" and _APERTO_ADESSO.search(piatto) else None
 
 
+_LA_TARI = re.compile(r"\b(?:tari|tassa (?:sui|dei|per i) rifiuti|tassa (?:della )?spazzatura)\b")
+_QUANDO_SI_PAGA = re.compile(r"\b(?:quando|scad\w+|rat[ae]|entro (?:quando|che|il)|che giorn[oi]|che data|date)\b")
+
+
+def _rate_della_tari(domanda: str, adesso: datetime) -> str:
+    """«Come si paga la TARI a Bari e quando scade?»: le date le decide ogni comune, e le pubblica fra la primavera e l'estate. Il 31 dicembre 2026 si cercava «2027», che ancora non c'era, e la risposta era «guarda l'avviso»;
+    con «scadenze rate TARI 2026 Bari» la prima pagina e' quella del Comune, con tutte le rate, anche quella che deve ancora arrivare."""
+    piatto = _piatto(domanda)
+    if len(piatto) > 200 or not _LA_TARI.search(piatto) or not _QUANDO_SI_PAGA.search(piatto):
+        return ""
+    from . import cerca_bene, in_che_citta
+    dove = cerca_bene.capisci(domanda).dove or " ".join(in_che_citta._posti(domanda))
+    if not dove or len(in_che_citta._posti(dove)) != 1:
+        return ""
+    detto = re.search(r"\b20\d\d\b", piatto)
+    return f"scadenze rate TARI {detto[0] if detto else adesso.year - (adesso.month < 4)} {dove}"
+
+
 def cosa_cercare(domanda, history=(), adesso: datetime | None = None, passi: int = 4) -> Ricerca | None:
     """Cosa cercare prima di rispondere, o None se decide l'AI. adesso: l'ora di chi scrive («domani» diventa una data)."""
     if not isinstance(domanda, str) or not domanda.strip() or len(domanda) <= LUNGA and _segue_una_sua(_piatto(domanda), history):
@@ -1025,6 +1043,8 @@ def cosa_cercare(domanda, history=(), adesso: datetime | None = None, passi: int
     if si_accusa(_piatto(domanda)) or cerca_bene.e_un_conto(domanda) or sta_nelle_sue_cose(domanda):   # chi confessa di fare del male a qualcuno: gli risponde l'AI. «Il contratto dura 6 mesi dal 1 febbraio, quando finisce?»: si conta, e sul web non c'e'
         return None
     domanda, adesso = solo_la_cosa.col_suo_nome(domanda), adesso or datetime.now()   # «la lavatrice non va più, trovamene una» cerca una lavatrice
+    if rate := _rate_della_tari(domanda, adesso):
+        return Ricerca(rate, True, False)
     if (intera := con_quello_di_prima(domanda, history)) != domanda and (trovata := _da_sola(intera, adesso)):   # «sono a Otranto», e poi «a che ora chiude il castello?»
         return trovata
     from . import due_parole   # si appoggia a questo

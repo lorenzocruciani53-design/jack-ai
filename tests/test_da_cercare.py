@@ -570,6 +570,12 @@ for detto, cercata in (("trains from Lecce to Bari on January 2nd", "January 2")
 for detto in ("what is on the 2nd floor", "2nd hand bikes Lecce", "Elizabeth 2nd"):
     chk(f"«{detto}»: non e' un giorno, e resta com'e'", _T.giorni_in_chiaro(detto) == detto, _T.giorni_in_chiaro(detto))
 
+# La TARI: le date le decide il comune, e si cercano quelle che ci sono gia'. A fine dicembre si cercava «2027», e non si trovava niente (31/12/2026)
+for f, quando, vuole in (("come si paga la TARI a Bari e quando scade?", (2026, 12, 31), "scadenze rate TARI 2026 Bari"), ("quando scade la tassa sui rifiuti a Lecce", (2027, 2, 1), "scadenze rate TARI 2026 Lecce"), ("quando scade la tari a Lecce", (2027, 5, 1), "scadenze rate TARI 2027 Lecce"), ("rate TARI 2025 Roma, quando scadono?", (2026, 12, 31), "scadenze rate TARI 2025 Roma")):
+    r = D.cosa_cercare(f, (), datetime(*quando)); chk(f"le rate della TARI: {f}", r and r.testo == vuole, r)
+for f in ("la tari a Lecce è cara?", "quando si paga la tari?", "quando scade la tariffa del parcheggio a Lecce?", "Ines Verdolini deve pagare la tari entro il 30, ricordamelo"):
+    r = D.cosa_cercare(f, (), datetime(2026, 12, 31)); chk(f"non e' quella ricerca: {f}", not r or "scadenze rate" not in r.testo, r)
+
 # ======== fin qui
 
 print("\nTUTTO OK" if ok else "\nCI SONO ERRORI")

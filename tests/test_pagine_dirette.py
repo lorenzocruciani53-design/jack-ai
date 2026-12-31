@@ -361,49 +361,60 @@ ver(L(st(CON_DATE, vocale=True), DETTA) == DETTA, "a voce un indirizzo non si le
 ver(L(st(CON_DATE + "\n" + CON_DATE.replace("ss=Rimini", "ss=Riccione")), DETTA) == DETTA, "due citta': non se ne sceglie una")
 ver(L({"messages": [{"role": "user", "content": CON_DATE}]}, DETTA) == DETTA, "conta solo quello che ha letto l'app")
 
-# ---- dove si mangia: i motori danno TripAdvisor, TheFork e Yelp, che da qui non si leggono, e i nomi l'AI li inventava. PagineGialle si legge (31/12/2026)
-from app import elenchi_letti, ricerca_profonda, search  # noqa: E402
+# ---- dove si mangia: i motori danno TripAdvisor, TheFork e Yelp, che da qui non si leggono, e i nomi l'AI li inventava. Si leggono su sluurpy.it (31/12/2026): com'e' fatta la scheda si prova in test_dove_andare.py
+import json  # noqa: E402
 
-PG = "https://www.paginegialle.it/ricerca/"
+from app import dove_andare, elenchi_letti, ricerca_profonda, search  # noqa: E402
+
+SL = "https://www.sluurpy.it/"
 pagine_dirette.DETTO.set("")
 
 
-def locali(che, citta, sigla, *voci):
-    """Una pagina di PagineGialle, riga per riga come la legge il server: il nome (a volte in due righe), le recensioni, la categoria, la via col CAP, due parole, i servizi, il telefono."""
-    righe = [f"{che} a {citta} - Pagine Gialle", "PagineGialle", "Profilo PagineGialle", "Recensioni", "Categorie più cercate", "Farmacie", "Ristoranti", "Vedi tutte", "Vedi su mappa", "Aperto ora", "Quartiere Murat", "Mostra di più", che, "a", "             ", f"            {citta}",
-             "45", "risultati", "Rilevanza", "Distanza", "Popolarità", "Un assistente personale a tua disposizione!", "CHIAMA", "Per info su servizi e tariffe:"]
-    for n, (nome, via, tel) in enumerate(voci):
-        righe += [*nome.split("\n"), f"({30 - n})", "Ristoranti", f"{via} - 70126 {citta} ({sigla})", "Telefono", tel, "Prenota Tavolo"]
-    return "\n".join([*righe, "Mostra altri risultati", "Ricerche correlate"])
+async def scarica(url, *_a):
+    try:
+        return await leggi_pagina(url)
+    except webpage.LetturaLinkError:
+        return ""
+dove_andare.scarica = scarica
 
 
-SUSHI = [("Sushi\nMarea", "Via Salsedine, 145/147", "333 1234567"), ("Tokyo Aurora", "Via del Molo, 191", "080 5555555"), ("Onda Fusion Restaurant", "Via Fanale, 2/11", "0832 111111"), ("Cometa", "Viale Vela, 51", "0832 888888")]
-PAGINE |= {PG + "ristorante%20sushi/Bari": locali("Ristorante sushi", "Bari", "BA", *SUSHI), PG + "ristorante/Lecce": locali("Ristorante", "Lecce", "LE", *((f"Trattoria Verdolini {n}", f"Via Verdi, {n}", "0832 999999") for n in range(1, 15))),
-           PG + "ristorante%20greco/Lecce": locali("Ristorante greco", "Lecce", "LE", *SUSHI[:1])}
+def locali(citta, pagina, *voci):
+    """L'elenco di un paese, e le schede di ognuno."""
+    chi, dove = citta.lower().replace(" ", "-"), []
+    for n, (nome, via, tel, voto, voti, costa) in enumerate(voci):
+        dove.append(f"{SL}{chi}/ristorante/{n + 1}/{nome.lower().replace(' ', '-')}")
+        dati = {"@type": "Restaurant", "name": nome, "address": {"streetAddress": via}, "telephone": tel, "aggregateRating": {"ratingValue": voto, "ratingCount": voti}, "priceRange": costa, "openingHours": ["Th 12:30–15:00, 19:30–23:00", "Fr Chiuso"]}
+        PAGINE[dove[-1]] = f'<html><head><script type="application/ld+json">{json.dumps(dati)}</script></head></html>'
+    PAGINE[f"{SL}{chi}/{pagina}"] = f"<html><head><title>I migliori {len(voci)} Locali a {citta}</title></head><body>" + "".join(f'<a href="{u.removeprefix(SL[:-1])}">x</a>' for u in dove) + "</body></html>"
+
+
+SUSHI = [("Sushi Marea", "Via Salsedine, 145", "+39 333 1234567", 4.5, 900, "€€"), ("Tokyo Aurora", "Via del Molo, 191", "0805555555", 4.1, 300, "20-30 €"), ("Onda Fusion", "Via Fanale, 2", "0832111111", 3.2, 800, "€")]
+locali("Bari", "sushi", *SUSHI)
+locali("Lecce", "ristoranti", *((f"Trattoria Verdolini {n}", f"Via Verdi, {n}", "0832999999", 4, 100 + n, "€") for n in range(1, 15)))
 r = una("ristorante sushi a Bari")
-ver(CHIESTE == [PG + "ristorante%20sushi/Bari"] and r["url"] == CHIESTE[0] and r["elenco"].split("\n    ")[:2] == ["Sushi Marea, Via Salsedine, 145/147, Bari (BA): tel. 333 1234567", "Tokyo Aurora, Via del Molo, 191, Bari (BA): tel. 080 5555555"], "sushi a Bari: nome, via e telefono", r)
-ver("li' non ci sono" in r["testo"] and not re.search(r"\b(?:scrivi|dillo|di'|avvisa)\b", r["testo"]), "quello che la pagina non dice sta scritto come un fatto", r["testo"])
+ver(CHIESTE[0] == SL + "bari/sushi" == r["url"] and r["elenco"].split("\n    ")[0] == "Sushi Marea | voto 4,5 su 5 (900 recensioni) | spesa: €€ | Via Salsedine, 145 | 333 123 4567 | il giovedì 12:30-15:00 e 19:30-23:00", "sushi a Bari: nome, voto, spesa, via, telefono e orari", r)
 r = una("dove si mangia bene a Lecce?")
-ver(CHIESTE == [PG + "ristorante/Lecce"] and r["elenco"].count(": tel.") == pagine_dirette.RIGHE and r["elenco"].endswith(elenchi_letti.CONTINUA), "di quattordici i primi dieci, e si dice che continua", r)
-r = una("ristoranti a Lecce aperti stasera")
-ver(r["elenco"].count(": tel.") == pagine_dirette.RIGHE and r["elenco"].endswith("(qui non c'e' scritto: gli orari. Non darlo per certo)"), "aperti stasera: gli orari li' non ci sono, e si dice", r)
-ver(trova("ristorante greco a Lecce") == [] and CHIESTE == [PG + "ristorante%20greco/Lecce"], "un locale solo non e' un elenco: resta la ricerca")
-for domanda, giusto in (("ristoranti di pesce a Otranto", "ristorante%20di%20pesce/Otranto"), ("pizzeria senza glutine a Bari", "pizzeria%20senza%20glutine/Bari"), ("mi consigli una trattoria a Matera?", "trattoria/Matera"), ("un'osteria tipica a Bologna", "osteria/Bologna"),
-                        ("ristorante vegetariano a Firenze", "ristorante%20vegetariano/Firenze"), ("ristoranti a Reggio Calabria", "ristorante/Reggio%20Calabria"), ("ristoranti a San Vito lo Capo", "ristorante/San%20Vito%20lo%20Capo"), ("ristorante a Reggio nell'Emilia", "ristorante/Reggio%20Emilia"), ("ristoranti a La Spezia", "ristorante/La%20Spezia"), ("sushi Bari", "ristorante%20sushi/Bari"), ("best restaurants in Rome", "ristorante/Roma"),
-                        ("pizzeria a Lecce con Fulvio stasera", "pizzeria/Lecce"), ("ristorante a Lecce per il funerale di Fulvio Verdolini", "ristorante/Lecce"), ("ristorante a Bari, mia moglie è incinta", "ristorante/Bari"), ("un ristorante a Lecce dove portare Ines", "ristorante/Lecce")):
+ver(CHIESTE[0] == SL + "lecce/ristoranti" and r["elenco"].count("Trattoria Verdolini") == dove_andare.RIGHE and "Verdolini 14 " in r["elenco"].split("\n")[0], "di quattordici i primi otto, a pari voto chi ha piu' recensioni", r)
+ver(trova("ristorante greco a Lecce") == [] and CHIESTE == [SL + "lecce/greci"], "li' non ce n'e': resta la ricerca", CHIESTE)
+pagine_dirette.DETTO.set("ristorante a Lecce domani sera")
+ver("il venerdì di solito chiuso" in una("ristorante Lecce")["elenco"], "le parole da cercare non dicono piu' «domani»: il giorno e' quello che ha scritto lui")
+pagine_dirette.DETTO.set("")
+for domanda, giusto in (("ristoranti di pesce a Otranto", "otranto/pesce"), ("pizzeria senza glutine a Bari", "bari/senza-glutine"), ("mi consigli una trattoria a Matera?", "matera/trattorie"), ("un'osteria tipica a Bologna", "bologna/osterie"),
+                        ("ristorante vegetariano a Firenze", "firenze/vegetariani"), ("ristoranti a Reggio Calabria", "reggio-calabria/ristoranti"), ("ristoranti a San Vito lo Capo", "san-vito-lo-capo/ristoranti"), ("ristorante a Reggio nell'Emilia", "reggio-emilia/ristoranti"), ("ristoranti a La Spezia", "la-spezia/ristoranti"), ("sushi Bari", "bari/sushi"), ("best restaurants in Rome", "roma/ristoranti"),
+                        ("una pizzeria a Surbo per domani sera", "surbo/pizzerie"), ("pizzeria a Lecce con Fulvio stasera", "lecce/pizzerie"), ("ristorante a Lecce per il funerale di Fulvio Verdolini", "lecce/ristoranti"), ("ristorante a Bari, mia moglie è incinta", "bari/ristoranti"), ("un ristorante a Lecce dove portare Ines", "lecce/ristoranti")):
     trova(domanda)
-    ver(CHIESTE == [PG + giusto], f"«{domanda}»: nell'indirizzo il tipo di locale e il paese, e basta", CHIESTE)
+    ver(CHIESTE[:1] == [SL + giusto] and all("/ristorante/" in u for u in CHIESTE[1:]), f"«{domanda}»: nell'indirizzo il tipo di locale e il paese, e basta", CHIESTE)
 for domanda in ("ristorante Verdolini a Lecce", "trattoria da Verdolini a Lecce", "telefono della trattoria Verdolini a Lecce", "ristoranti di pesce", "un ristorante in centro", "ristorante per la cena di Capodanno a Lecce", "cenone a Bari", "ristorante a Lecce per San Valentino",
-                "ristoranti a Lecce o a Brindisi", "ristoranti nel Salento", "ristoranti tipici in Puglia", "ristorante a Londra", "ristorante da Paola a Lecce", "ricetta della pizza come in pizzeria a Napoli", "aprire un ristorante a Lecce", "scrivi una mail a un ristorante di Lecce", "lavorare in un ristorante a Lecce", "ristoranti" * 60):
+                "ristoranti a Lecce o a Brindisi", "ristoranti nel Salento", "ristoranti tipici in Puglia", "ristorante a Londra", "ristorante da Paola a Lecce", "ricetta della pizza come in pizzeria a Napoli", "aprire un ristorante a Lecce", "scrivi una mail a un ristorante di Lecce", "lavorare in un ristorante a Lecce", "una pizzeria a casa mia", "pizzeria Verdolini a Surbo", "ristoranti" * 60):
     ver(trova(domanda) == [] and not CHIESTE, f"«{domanda[:60]}»: un locale preciso, un'altra cosa, o il paese non si sa: nessuna pagina", CHIESTE)
 pagine_dirette.ACCESE = False
 ver(trova("ristorante sushi a Bari") == [] and not CHIESTE, "spente con JACK_PAGINE_DIRETTE=0: niente")
 pagine_dirette.ACCESE = True
 ver(trova("ristorante sushi a Bari", ["verdolini.test"]) == [] and not CHIESTE, "ha scelto lui i siti da usare: gli altri no")
 for guasto in (webpage.LetturaLinkError("chiuso"), "", "Pagina non trovata"):
-    PAGINE[PG + "ristorante%20sushi/Bari"] = guasto
+    PAGINE[SL + "bari/sushi"] = guasto
     ver(trova("ristorante sushi a Bari") == [], f"la pagina non si legge ({str(guasto)[:20]!r}): resta la ricerca")
-PAGINE[PG + "ristorante%20sushi/Bari"] = locali("Ristorante sushi", "Bari", "BA", *SUSHI)
+locali("Bari", "sushi", *SUSHI)
 
 # i siti che da qui non si leggono vanno in fondo, che resti il posto agli altri
 SITI = [{"titolo": n, "url": f"https://{n}/bari", "testo": ""} for n in ("www.tripadvisor.it", "www.thefork.it", "www.yelp.com", "guida.aurora.test", "blog.verdolini.test", "www.gamberorosso.it", "dove.cometa.test")]
@@ -416,7 +427,7 @@ ver(scelti[0] == "www.tripadvisor.it", "per le altre domande l'ordine e' quello 
 PAGINE["https://guida.aurora.test/bari"] = "\n".join(["Dove mangiare il sushi a Bari", "di Mario Verdolini", *(x for n, v in (("Nebbia Sushi", "Via Scoglio, 1"), ("Vela Sushi", "Vicolo Salsedine, 39"), ("Faro Sushi", "P.zza Fanale 8/A")) for x in (n, "Il pesce crudo e' del giorno.", v))])
 search.risultati_subito = lambda *_a, **_k: SITI[:4]
 testo = asyncio.run(ricerca_profonda.subito("ristorante sushi a Bari"))
-ver(testo.count(elenchi_letti.DILLO) == 1 and testo.index("Sushi Marea, Via Salsedine") < testo.index("guida.aurora.test") < testo.index("Nebbia Sushi, Via Scoglio, 1"), "all'AI arrivano i locali di PagineGialle, e quelli della guida", testo)
-ver(all(re.fullmatch(r"https://(?:www\.paginegialle\.it/ricerca/[a-z%20]+/[A-Za-z%20]+|www\.(?:momondo|casa)\.it/.+|[a-z.]+\.(?:test|it|com)/bari)", u) for u in TUTTE), "in tutta la prova nessun nome in un indirizzo", TUTTE)
+ver(testo.count(elenchi_letti.DILLO) == 1 and testo.index("Sushi Marea | voto 4,5") < testo.index("guida.aurora.test") < testo.index("Nebbia Sushi, Via Scoglio, 1"), "all'AI arrivano i locali letti qui, e quelli della guida", testo)
+ver(all(re.fullmatch(r"https://(?:www\.sluurpy\.it/[a-z-]+/(?:[a-z-]+|ristorante/\d+/[a-z0-9-]+)|www\.(?:momondo|casa)\.it/.+|[a-z.]+\.(?:test|it|com)/bari)", u) for u in TUTTE), "in tutta la prova nessun nome in un indirizzo", TUTTE)
 
 esci()

@@ -14,7 +14,7 @@ import re
 from dataclasses import replace
 from urllib.parse import quote
 
-from . import cerca_bene, elenchi_letti, in_che_citta, siti_lenti, solo_il_viaggio, solo_la_cosa, stazioni, tempo, treni_diretti, webpage
+from . import cerca_bene, dove_andare, elenchi_letti, film_altri_giorni, in_che_citta, siti_lenti, solo_il_viaggio, solo_la_cosa, stazioni, tempo, treni_diretti, webpage
 
 ACCESE = os.environ.get("JACK_PAGINE_DIRETTE", "1") != "0"   # con 0 non se ne apre nessuna, nemmeno quelle dei film (film_in_chat.py): per spegnerle senza pubblicare, e per le prove
 ATTESA, RIGHE = 5, 10   # secondi; quante case o quanti alberghi
@@ -247,7 +247,7 @@ async def _una(domanda: str, consentiti: list[str] | None = None) -> dict | None
     return {"titolo": titolo, "url": url, "testo": come, "elenco": "\n    ".join(righe)}
 
 
-# ---- dove si mangia (31/12/2026). Per «ristorante sushi a Bari» i motori danno quasi solo TripAdvisor, TheFork e Yelp, che da qui non si leggono: all'AI non arrivava un nome, e li inventava. PagineGialle si legge: il nome, la via e il telefono.
+# ---- dove si mangia (31/12/2026). Per «ristorante sushi a Bari» i motori danno quasi solo TripAdvisor, TheFork e Yelp, che da qui non si leggono: all'AI non arrivava un nome, e li inventava. Si leggono in dove_andare.py: voto, prezzo, via, telefono e orari.
 # Nell'indirizzo va una di queste parole, e il paese: niente altro di quello che ha scritto.
 _TAVOLE = tuple((re.compile(rf"\b(?:{come})"), che) for come, che in (
     ("sushi|sashimi|giappon", "ristorante sushi"), ("cines", "ristorante cinese"), ("indian", "ristorante indiano"), ("messican", "ristorante messicano"), (r"grec[oaih]\b", "ristorante greco"), ("thai", "ristorante thailandese"),
@@ -259,11 +259,17 @@ _QUEL_GIORNO_LI = re.compile(r"\b(?:cenon\w|capodann\w|natal\w{1,3}|vigilia|san 
 
 
 def _tavola(domanda) -> tuple[str, str] | None:
-    """(l'indirizzo della pagina, che cosa cerca) per chi vuole mangiare fuori in un paese che si conosce."""
-    if not isinstance(domanda, str) or not 6 < len(domanda) <= 300 or elenchi_letti._tipo(domanda) != "ristoranti":
+    """(il paese, che cosa cerca) per chi vuole mangiare fuori in un paese che si conosce."""
+    if not isinstance(domanda, str) or not 6 < len(domanda) <= 300:
         return None
+    if (tipo := elenchi_letti._tipo(domanda)) != "ristoranti":   # un paese piccolo quell'elenco non lo conosce: «una pizzeria a Surbo» (31/12/2026)
+        piccolo = "" if tipo else cerca_bene.capisci(domanda).dove
+        if not piccolo or len(piccolo) < 4 or not _un_paese(piccolo) or elenchi_letti._tipo(re.sub(rf"(?<!\w){re.escape(piccolo)}(?!\w)", "Lecce", domanda, flags=_I)) != "ristoranti":
+            return None
+    else:
+        piccolo = ""
     d = " ".join(re.sub(r"['’]", " ", elenchi_letti._piatto(domanda)).split())
-    paesi = {_citta(p) for p in elenchi_letti._paesi_detti(d)}
+    paesi = {_citta(piccolo)} if piccolo else {_citta(p) for p in elenchi_letti._paesi_detti(d)}
     if len(paesi) != 1 or _QUEL_GIORNO_LI.search(d):
         return None
     dove = next(iter(paesi))
@@ -275,25 +281,50 @@ def _tavola(domanda) -> tuple[str, str] | None:
     if not _un_paese(dove) or _ESTERO.fullmatch(dove.lower()) or _UN_LAGO.fullmatch(dove.lower()):
         return None
     che = next((nome for regola, nome in _TAVOLE if regola.search(d)), "ristorante") + (" senza glutine" if _SENZA_GLUTINE.search(d) else "")
-    return f"https://www.paginegialle.it/ricerca/{quote(che)}/{quote(dove)}", f"{che[0].upper()}{che[1:]} a {dove}"
+    return dove, che
 
 
 async def _una_tavola(domanda: str, consentiti: list[str] | None = None) -> dict | None:
-    if not (quale := _tavola(domanda)) or not _si_puo(quale[0], consentiti) or not siti_lenti.si_aspetta(quale[0]):
+    if not (quale := _tavola(domanda)) or not _si_puo(dove_andare.RISTORANTI, consentiti):
         return None
-    url, titolo = quale
-    try:
-        testo = await siti_lenti.in_tempo(url, webpage.leggi_pagina(url, 60_000), ATTESA)
-        righe = (await asyncio.to_thread(elenchi_letti.trova, testo, domanda, cerca_bene.oggi_da_lui()))[1].split("\n    ")[1:]
-    except Exception as exc:  # noqa: BLE001 - come sopra: restano le altre pagine
-        print(f"[dirette] pagina non letta: {type(exc).__name__}", flush=True)
-        return None
-    posti = [r for r in righe if r != elenchi_letti.CONTINUA and not r.startswith("(")]
-    if len(posti) < 3:
-        return None
-    manca = [r for r in righe if r.startswith("(")]
-    return {"titolo": titolo, "url": url, "testo": "nome, via e telefono, da PagineGialle. Come si mangia, i voti, i prezzi e gli orari li' non ci sono", "anche": True,
-            "elenco": "\n    ".join(posti[:RIGHE] + [elenchi_letti.CONTINUA] * (len(righe) - len(manca) > RIGHE) + manca)}
+    detto = _detto()
+    detto = detto if detto and len(detto) <= 300 and _tavola(detto) == quale else domanda   # le parole da cercare spesso non dicono piu' «stasera» o «spendendo poco»
+    giorni = cerca_bene.capisci(tempo.giorni_in_chiaro(detto, cerca_bene.oggi_da_lui())).giorni or [cerca_bene.oggi_da_lui()]
+    return await dove_andare.ristoranti(*quale, detto, giorni[0])
+
+
+def _in_quale(frase: str) -> str:
+    """La citta' di cui parla, se e' una sola e si conosce: nell'indirizzo un nome di persona non ci va mai."""
+    if len(posti := in_che_citta._posti(frase)) == 1:   # prima di «dove»: «una mostra a Palazzo Reale a Milano»
+        return _citta(next(iter(posti)))
+    dove = cerca_bene.capisci(frase).dove
+    if dove and (in_che_citta._posti(dove) or _un_paese(dove)) and not _ESTERO.fullmatch(dove.lower()):
+        return _citta(dove)
+    paesi = {_citta(p) for p in elenchi_letti._paesi_detti(" ".join(re.sub(r"['’]", " ", elenchi_letti._piatto(frase)).split()))}
+    return next(iter(paesi)) if len(paesi) == 1 else ""
+
+
+def _uscite(frase: str) -> str:
+    """Di che cosa parla: "film" di un altro giorno, "mostre", o ""."""
+    return "film" if film_altri_giorni.che_giorno(frase) else "mostre" if dove_andare.vuole_mostre(frase) else ""
+
+
+async def _una_uscita(domanda: str, consentiti: list[str] | None = None) -> dict | None:
+    """I film di un altro giorno, e le mostre."""
+    detto = _detto()
+    for frase in (detto, domanda) if detto and len(detto) <= 300 else (domanda,):   # la sua frase dice meglio il giorno, quella da cercare a volte la citta'
+        che, dove = _uscite(frase), _in_quale(frase) or _in_quale(domanda)
+        if not che or not dove or not _uscite(domanda) and not (_LE_USCITE.search(domanda) and _in_quale(domanda) == dove):
+            continue
+        if che == "film" and _si_puo("https://www.comingsoon.it", consentiti):
+            return await film_altri_giorni.trova(frase, dove)
+        if che == "mostre" and _si_puo(dove_andare.MOSTRE, consentiti):
+            oggi = cerca_bene.oggi_da_lui()
+            return await dove_andare.mostre(dove, frase, sorted(cerca_bene.capisci(tempo.giorni_in_chiaro(frase, oggi)).giorni or [oggi]))
+    return None
+
+
+_LE_USCITE = re.compile(r"\b(?:film|cinema|mostr[ae]|esposizion[ei])\b", _I)
 
 
 # «I prezzi sono "da", la disponibilità si vede su Booking», e il link no: cinque risposte vere su dieci (31/12/2026). Quello pronto, con la citta' e le date gia' messe, l'AI l'aveva davanti.
@@ -372,7 +403,7 @@ async def trova(domanda: str, consentiti: list[str] | None = None) -> list[dict]
     """[{"titolo", "url", "testo", "elenco"}], da mettere davanti alle pagine trovate dal motore di ricerca. [] = non serve, o la pagina non si e' letta."""
     try:
         chiesta, domanda = domanda, _la_frase(domanda)
-        trovate = await asyncio.gather(_una(domanda, consentiti), _una_tavola(chiesta, consentiti), *([treni_diretti.trova(domanda, _per_i_treni(domanda))] if _si_puo(treni_diretti.DOVE, consentiti) else []), return_exceptions=True)   # se una cade l'altra resta
+        trovate = await asyncio.gather(_una(domanda, consentiti), _una_tavola(chiesta, consentiti), _una_uscita(chiesta, consentiti), *([treni_diretti.trova(domanda, _per_i_treni(domanda))] if _si_puo(treni_diretti.DOVE, consentiti) else []), return_exceptions=True)   # se una cade l'altra resta
     except Exception as exc:  # noqa: BLE001 - quello che si aggiunge non deve mai togliere la risposta
         print(f"[dirette] {type(exc).__name__}", flush=True)
         return []

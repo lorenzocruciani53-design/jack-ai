@@ -205,7 +205,7 @@ for domanda, quali in (("regionali da Lecce a Bari domani", "7101 7103 7104"), (
     ver(re.findall(r"\b71\d\d\b", r) == quali.split(), f"«{domanda}»: solo quelli", r)
 
 # ---- 6. tutta la strada, con una rete finta
-CHIESTE, RISPONDE = [], {}
+CHIESTE, RISPONDE, AL_PREZZO, PREZZO = [], {}, [], [""]
 CASA = "https://www.e656.net/orario/collegamenti/"
 LECCE_BARI = CASA + "lecce/bari_centrale.html"
 
@@ -218,6 +218,11 @@ class Finto:
         return False
 
     async def get(self, url, **altro):
+        if url.startswith("https://www.thetrainline.com/"):   # il prezzo sta su un altro sito: vedi il punto 6 bis
+            AL_PREZZO.append(url)
+            if isinstance(PREZZO[0], Exception):
+                raise PREZZO[0]
+            return type("R", (), {"status_code": 200, "url": url, "content": PREZZO[0].encode(), "headers": {"content-type": "text/html; charset=utf-8"}})()
         CHIESTE.append((url, altro))
         r = {"stato": 200, "pagina": PAGINA, "url": url, "cade": None, "attesa": 0} | RISPONDE
         await asyncio.sleep(r["attesa"])
@@ -381,5 +386,17 @@ for detto, cerca, atteso in (("domani mattina vado a Bari da mia madre che è ma
     ver(r == atteso, f"ha scritto «{detto}»: {'nessun elenco' if atteso is None else ' > '.join(atteso[0]) + f' il {atteso[1]}'}", r)
     ver(not any(x in str(CHIESTE).lower() for x in ("madre", "malat", "figlio", "ines", "zia")), "... e di quello che ha raccontato al sito non arriva niente", CHIESTE)
 B.ADESSO.set(None)
+
+# ---- 6 bis. il prezzo: «da quanto parte» quella tratta, detto per quello che e' (31/12/2026)
+ver(AL_PREZZO and all(re.fullmatch(r"https://www\.thetrainline\.com/it/orari-treni/[a-z0-9-]+", u) for u in AL_PREZZO) and not re.search(r"ines|fulvio|verdolini|paola|visita|chemio|concerto|madre|figlio", " ".join(AL_PREZZO)), "in tutta la prova al sito dei prezzi arrivano solo le due citta'", AL_PREZZO)
+titolo = "<html><head><title>Treni Lecce - Bari da 12.30€ | Orari e biglietti</title></head></html>"
+PREZZO[0] = titolo
+r = trova("treni da Lecce a Bari domani")
+fondo = r["elenco"].split("\n")[-1]
+ver("parte da 12,30 €" in fondo and "NON c'è" in fondo and "venerdì 1 gennaio 2027" in fondo and "thetrainline.com/it/orari-treni/lecce-a-bari" in fondo and "12,30" not in r["testo"], "il prezzo piu' basso della tratta, e si dice che quello di quel giorno non c'e'", r)
+for che, x in (("un'altra tratta", titolo.replace("Lecce", "Pisa")), ("senza prezzo", "<title>Treni Lecce - Bari</title>"), ("vuota", ""), ("il sito cade", ConnectionError("giu'"))):
+    PREZZO[0] = x
+    r = trova("treni da Lecce a Bari domani")
+    ver(r and "€" not in r["elenco"] and "PREZZO" not in r["elenco"] and "I prezzi qui non ci sono" in r["testo"], f"{che}: gli orari restano, il prezzo non si inventa", r)
 
 esci()

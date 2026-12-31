@@ -28,7 +28,7 @@ SUBITO_PAGINE = 4.0
 SUBITO_BASTA = 1.5   # con due pagine gia' lette, le altre non si aspettano piu' di cosi'
 RICORDATA = 600   # secondi: la stessa domanda (rigenerata, o di un'altra persona) non si cerca due volte
 _LUNGO = 420      # caratteri di un passo
-_POTREBBE = re.compile(r"(?i)\b(?:tren[oi]|trains?|frecc|intercity|regional|hotels?|albergh?|b\s?(?:&|e|and)\s?b\b|ostell|dormire|allogg|affitt|vendita|compr|acquist|locazione|stanz|camer)")   # per chi non parla di questo non si carica niente
+_POTREBBE = re.compile(r"(?i)\b(?:tren[oi]|trains?|frecc|intercity|regional|hotels?|albergh?|b\s?(?:&|e|and)\s?b\b|ostell|dormire|allogg|affitt|vendita|compr|acquist|locazione|stanz|camer|cinema|film|mostr[ae]\b|esposizion|ristorant|pizzeri|trattori|osteri|mangia|mangeremo|cenar|cena\b|pranz|sushi|gelateri|agriturism|bracer)")   # per chi non parla di questo non si carica niente
 TUTTA = 40_000    # di una pagina, quando la risposta e' un elenco: la classifica puo' stare in fondo
 _VUOTE = {"come", "cosa", "quale", "quali", "quando", "dove", "perche", "della", "delle", "degli", "nella", "sono",
           "essere", "quanto", "quanta", "con", "per", "che", "del", "dei", "gli", "una", "uno", "the", "and", "what"}
