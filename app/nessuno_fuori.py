@@ -180,6 +180,10 @@ def _c_e(numeri: set, nomi: set, testa: str, testo: str, piatto: str, cifre: str
     return any(n in cifre for n in numeri) or len(trovati) >= 2 or any(n in testa for n in trovati)
 
 
+# «Ivo Conti non c'era: vuoi che lo aggiunga?»: nominarlo per chiedere il permesso di fare quello che ha gia' chiesto non e' averlo fatto (31/12/2026)
+_LO_CHIEDE = re.compile(r"[^.!?\n]*(?:\?|\b(?:vuoi che|se vuoi|preferisci che|desideri|posso (?:aggiunger|inserir|metter|farlo|procedere)|fammi sapere|dimmi se|shall i|do you want|let me know)\b[^.!?\n]*[.!?]?)", re.IGNORECASE)
+
+
 def _senza_posto(stato: dict, chiesto: str, anche: str) -> list[tuple[str, str]]:
     """I documenti letti di cui non c'e' niente ne' in quello che ha scritto, ne' nei fogli che c'erano gia', ne' in «anche» (la risposta)."""
     if not _IN_UN_POSTO.search(chiesto) or not _GRUPPO.search(chiesto) or _SOLO_ALCUNI.search(chiesto):
@@ -448,7 +452,7 @@ def manca(stato: dict, risposta, chiesto) -> str:
     if not chiesto or not isinstance(risposta, str) or not (stato.get("scritti_davvero") or stato.get("documenti_letti") or stato.get("mai_entrate")):
         return ""
     nome, (voluti, fatti) = _col_suo_nome(stato, chiesto), _pochi(stato, chiesto)
-    fuori = [] if "nel foglio" in (stato.get("rimandato") or ()) else _senza_posto(stato, chiesto, "" if nome else risposta)   # l'elenco non c'e': «Marini l'ho segnato nell'elenco» non vale
+    fuori = [] if "nel foglio" in (stato.get("rimandato") or ()) else _senza_posto(stato, chiesto, "" if nome else _LO_CHIEDE.sub(" ", risposta[:20_000]))   # l'elenco non c'e': «Marini l'ho segnato nell'elenco» non vale
     pezzi = []
     if nome:
         gia_pronto = chi_non_ha_messo_tutto(stato, chiesto)

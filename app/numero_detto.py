@@ -11,7 +11,7 @@ from __future__ import annotations
 import json
 import re
 
-from . import alle_italiano, conti_detti
+from . import alle_italiano, casella_di_chi, conti_detti
 from .quale_riga import liscio
 
 _NUMERO = re.compile(r"(?<![\w/:.,+-])(\d{1,3}(?:\.\d{3})+(?:,\d{1,2})?|\d{1,7}(?:[.,]\d{1,2})?)(?![\w/:]|[.,]\d)")
@@ -55,6 +55,9 @@ def fogli(testo) -> list[tuple[str, list[str], list[list[str]]]]:
     return fuori
 
 
+_NOME_E_COGNOME = re.compile(r"(?<!\w)([A-ZÀ-Ý][^\W\d_]{1,20}) (?=([A-ZÀ-Ý][^\W\d_]{2,30})(?!\w))")
+
+
 def _chiave(riga: list[str]) -> int:
     """La casella che dice di chi e' la riga: la prima con delle parole."""
     return next((i for i, c in enumerate(riga) if c not in _VUOTA and re.search(r"[^\W\d_]{2}", c)), -1)
@@ -71,7 +74,8 @@ def _nominate(chiesto: str, testo: str, righe: list[list[str]]) -> dict[str, tup
             for p in set(nome.split()):
                 pezzi.setdefault(p, set()).add((n, k))
     fuori = {nome: dove[0] for nome, dove in volte.items() if len(dove) == 1 and len(nome) >= 3 and re.search(rf"(?<!\w){re.escape(nome)}(?!\w)", testo)}
-    for p in {liscio(m[0]) for m in re.finditer(r"(?<!\w)[A-ZÀ-Ý][^\W\d_]{2,30}(?!\w)", chiesto)}:   # «Rossi 50 e Bianchi 30»
+    altri = {liscio(m[2]) for m in _NOME_E_COGNOME.finditer(chiesto) for r, k in pezzi.get(liscio(m[2])) or () if liscio(m[1]) in casella_di_chi._DI_PERSONA and liscio(m[1]) not in liscio(righe[r][k]).split()}   # «Ivo Conti» non e' «Ada Conti» (31/12/2026, controllo del codice)
+    for p in {liscio(m[0]) for m in re.finditer(r"(?<!\w)[A-ZÀ-Ý][^\W\d_]{2,30}(?!\w)", chiesto)} - altri:   # «Rossi 50 e Bianchi 30»
         if len(pezzi.get(p) or ()) == 1 and p not in fuori:
             fuori[p] = next(iter(pezzi[p]))
     return fuori

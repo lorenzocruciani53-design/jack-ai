@@ -123,6 +123,7 @@ from . import file_promesso, team_stampe  # il file promesso e non fatto; le sch
 from . import posta_pronta  # «manda una mail» senza la posta collegata: pronta, col tasto che la apre nella sua
 from . import veglia  # un programma in sottofondo e' finito: Jack riparte da solo
 from . import passo_dopo  # a lavoro finito, la cosa che servirebbe adesso, con i pulsanti
+from . import tabella_com_e  # un CSV diventa Excel (o il contrario) copiato dall'app, tutte le righe e gli zeri davanti
 from . import tabelle_scritte  # la tabella di un Excel scritta come testo, o coi nomi sbagliati: si capisce lo stesso
 from . import documento_di_prima  # «Sì, riassumi i numeri»: il foglio appena fatto si rilegge, i numeri non si inventano
 from . import sentinella  # avvisa chi gestisce Jack quando nessun servizio AI risponde
@@ -6361,6 +6362,7 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
         if azione == "elenca" and (letti := await _aperti_da_me(stato, pc, str(esito.get("testo") or ""))):
             return f"{pc['nome']}: {esito['testo']}{letti}"
         if esito.get("dati"):
+            tabella_com_e.tieni(stato, esito)
             uno, suo = await _leggi_documento(esito, {**argomenti, "cerca": a.get("cerca")}, estranei.chiesto(stato)), str(esito.get("dove") or "")
             dentro_i_documenti.segna(stato, uno, {suo: esito.get("parole", "")}, {suo} if esito.get("a_meta") else ())
             prezzi, uno = _righe_intere({str(esito.get("nome") or "il documento"): esito}), uno + _le_ore(stato, esito)
@@ -6398,7 +6400,7 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
         if no:
             return no
         in_piu += senza
-    if azione == "foglio" and not pronto and (no := await casella_di_chi.guarda(stato, a, argomenti.get("spiegazione"), del_foglio)):
+    if azione == "foglio" and not pronto and (no := await casella_di_chi.guarda(stato, a, argomenti.get("spiegazione"), del_foglio, estranei.intera(stato))):
         return no
     if azione in ("foglio", "scrivi") and not pronto and (no := await _prima_si_legge(stato, pc, "pc_foglio" if azione == "foglio" else nome, a)):
         return no
@@ -6824,7 +6826,7 @@ async def _le_schede_accanto(stato: dict, pc: dict | None, nome: str, a: dict, i
 
 async def _prima_si_legge(stato: dict, pc: dict | None, nome: str, a: dict) -> str:
     """Prima di scrivere: i documenti che non ha aperto. Per ultime le schede in una cartella accanto al foglio, quando i numeri non li ha detti ne' letti nessuno."""
-    return await _i_documenti_chiusi(stato, pc, nome, a) or await _le_schede_accanto(stato, pc if isinstance(pc, dict) else None, nome, a, True) or totali_insieme.non_suoi(stato, a, estranei.intera(stato))
+    return await _i_documenti_chiusi(stato, pc, nome, a) or await _le_schede_accanto(stato, pc if isinstance(pc, dict) else None, nome, a, True) or (await argini.in_corsia("documenti", totali_insieme.non_suoi, stato, a, estranei.intera(stato)) if len(stato.get("totali_letti") or ()) > 1 else "")
 
 
 async def _i_documenti_chiusi(stato: dict, pc: dict | None, nome: str, a: dict) -> str:
@@ -6927,6 +6929,7 @@ async def _leggi_documenti(stato: dict, esito: dict, argomenti: dict, pc: dict |
     spazio, pezzi, interi = max(1000, LETTERE_INSIEME // max(1, len(tutti))), [], {}
     for d in tutti:
         da_un_file.segna(stato, "leggi", True, str(d.get("dove") or ""))
+        tabella_com_e.tieni(stato, d)
         pezzi.append((await _leggi_documento(d, {"cerca": argomenti.get("cerca")}, estranei.chiesto(stato), max(spazio, int(d.get("spazio") or 0)))).replace(estranei.RICORDA, "").strip())
         mai_aperti.vuoto(stato, d.get("dove"), d.get("parole"))
         totali_insieme.segna(stato, estranei.intera(stato), {str(d.get("dove") or ""): "" if d.get("a_meta") else d.get("parole", "")})
@@ -7120,7 +7123,9 @@ async def _esegui_pc(stato: dict, nome: str, argomenti: dict) -> str:
         base["chat"] = base.get("chat") or str(stato["conv_id"])
     dove, rimesso = {"pc": luogo.get("pc_nome") or "PC", "cartella": luogo["cartella"]}, ""
     if nome == "modifica_file" and not a.get("tutte"):
-        a["nuovo"], rimesso = await _puo_partire(stato, luogo, dove, base, percorso, (a["vecchio"], a["nuovo"]))
+        a["vecchio"], a["nuovo"], rimesso = await _puo_partire(stato, luogo, dove, base, percorso, (a["vecchio"], a["nuovo"]))
+    elif nome in ("scrivi_file", "modifica_file"):
+        await _puo_partire(stato, luogo, dove, base, percorso, ())
     if nome in _SCRIVONO_PC:
         no = await _autorizza(stato, "file", "normale", {**dove, "tipo": "file", "perche": "",
                                                          "comando": f"{_SCRIVONO_PC[nome]} {percorso}"})
@@ -7206,18 +7211,20 @@ async def _ancora_li(stato: dict, luogo: dict, base: dict, a: dict) -> str:
         return ""
 
 
-async def _puo_partire(stato: dict, luogo: dict, dove: dict, base: dict, percorso: str, cambia: tuple[str, str] | None = None):
-    """Il programma scritto o cambiato si rilegge (programma_intero.py): se cosi' non parte Jack lo sa subito. cambia = (vecchio, nuovo): prima di cambiarlo; torna (il pezzo nuovo, con la funzione che spariva per sbaglio, che cosa dire)."""
+async def _puo_partire(stato: dict, luogo: dict, dove: dict, base: dict, percorso: str, cambia: tuple | None = None):
+    """Il programma scritto o cambiato si rilegge (programma_intero.py): se cosi' non parte Jack lo sa subito. cambia = (vecchio, nuovo): prima di cambiarlo; torna (il pezzo vecchio, quello nuovo con la funzione che spariva per sbaglio, che cosa dire). () = solo com'era."""
     async def leggi() -> str:
         e = await permessi_pc.comando(stato, _autorizza, dove, luogo["pc"], "leggi", {**base, "percorso": percorso, "da": 0, "a": 0})
         return str(e.get("testo") or "") if e.get("ok") else ""
     try:
         if cambia:
             return await programma_intero.prepara(stato, percorso, *cambia, estranei.intera(stato), leggi)
+        if cambia is not None:
+            return await programma_intero.ricorda(stato, percorso, leggi)
         return await programma_intero.dopo(stato, percorso, leggi)
     except Exception as exc:  # noqa: BLE001 - il file e' gia' scritto: un controllo che non riesce non lo rovina
         print(f"[programma] {percorso} non ricontrollato: {type(exc).__name__}: {exc}")
-        return (cambia[1], "") if cambia else ""
+        return (*cambia, "") if cambia else ""
 
 
 SEZIONI = {"modifiche": "Modifiche", "terminale": "Terminale", "attivita": "Attività in background", "browser": "Browser", "file": "File"}
@@ -9795,7 +9802,16 @@ async def _esegui_chiamata(stato: dict, call: dict) -> None:
             risposta(f"Non sono riuscito a creare la presentazione: {exc}")
     elif nome == "crea_file" and str(argomenti.get("formato") or "").strip().lower() in ("testo", "txt", "text") and not _vuole_un_file(stato):
         risposta("Non ha chiesto un file: scrivi il testo nella risposta, dentro un riquadro da copiare.")
+    elif nome == "crea_file" and (copia := await argini.in_corsia("documenti", tabella_com_e.da_sola, stato, estranei.intera(stato), argomenti)):
+        tipo, dati, detto = await argini.in_corsia("documenti", tabella_com_e.fatto, copia)
+        if (quale := f"copia di {copia['da']}") in (creati := stato.setdefault("creati_media", {})):
+            return risposta("L'hai gia' creato in questa risposta: non rifarlo.")
+        stato["media"].append(await asyncio.to_thread(media.salva_media, username or "anonimo", tipo, dati))
+        creati[quale] = stato["media"][-1]
+        _col_nome(stato, (di_chi := re.split(r"[\\/]", copia["da"])[-1].rpartition(".")[0]))
+        risposta(detto + await _sul_suo_pc(stato, {**argomenti, "titolo": argomenti.get("titolo") or di_chi}, tipo, dati))
     elif nome == "crea_file":
+        argomenti = tabella_com_e.con_gli_zeri(stato, argomenti)
         if no := foglio_dai_documenti.gia_fatto(stato, estranei.intera(stato), argomenti, True):
             return risposta(no)
         argomenti, dell_app = foglio_dai_documenti.al_posto(stato, estranei.intera(stato), argomenti)   # la ditta, il prezzo e la scadenza li legge l'app: con l'AI il foglio usciva giusto due volte su sei (28/12/2026)

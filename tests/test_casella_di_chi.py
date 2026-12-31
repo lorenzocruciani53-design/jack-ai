@@ -58,4 +58,20 @@ nuovo()
 _t, volte = jack(CHI, [("pc_foglio", {**F, "quale": "Piero Pace", "colonna": "Metri", "valore": "5"})], [("pc_foglio", {"file": "Documenti/Mercatino/bancarelle.xlsx", "azione": "annulla"})], "Fatto.")
 ver(dentro()[1][2] == "4", "«annulla» detto a pc_foglio annulla davvero, come dice l'esito", dentro())
 ver(Q.di_un_altro({}, {}, set(), "C", 3, "per Ivo Conti", "5") == "" and Q.di_un_altro({2: "Rita Bassi"}, {2: {"rita", "bassi"}}, set(), "C", 9, "per Ivo Conti", "5") == "", "una riga che non si conosce: niente")
+
+# ---- dal secondo controllo del codice (31/12/2026)
+def con(chiesto, spiega, casella="C3", valore="5"):
+    nuovo()
+    _t, volte = jack(chiesto, [("pc_foglio", {**F, "casella": casella, "valore": valore, "spiegazione": spiega})], "Fatto.")
+    return any("NON SCRITTO" in str(m["content"]) for m in volte[-1] if m.get("role") == "tool"), dentro()
+IVO = "Ivo Conti prende 5 metri, segnalo in Documenti/Mercatino/bancarelle.xlsx"
+for spiega in ("Ivo Conti: 5 metri", "Metri di IVO CONTI", "Aggiorno i metri", "Ivo Conti vende libri usati e giochi: 5 metri"):
+    no, d = con(IVO, spiega)
+    ver(no and d[1][2] == "4", f"Ivo non c'e', e Piero resta com'era: {spiega!r}", d)
+ver(con("Rita vuole 5 metri, segnalo in Documenti/Mercatino/bancarelle.xlsx", "Metri di Rita")[1][1][2] == "4", "«Metri di Rita» non e' la riga di Piero")
+PIERO = "Piero prende 5 metri, segnalo in Documenti/Mercatino/bancarelle.xlsx"
+for spiega in ("Il banco accanto a Rita Bassi passa a 5 metri", "Metri nuovi (richiesta di Luisa Neri del Comune di Pisa)", "Aggiorno i metri: Lunedì Mattina", "Aggiorno i metri per il Mercato Coperto", "Scrivo il valore nella cella C3 di Microsoft Excel", "Correggo il dato come da file Turni Dicembre", "I metri nuovi, dati da Luisa Neri"):
+    no, d = con(PIERO, spiega)
+    ver(not no and d[1][2] == "5", f"si scrive: {spiega!r}", d)
+
 fine()

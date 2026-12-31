@@ -114,4 +114,28 @@ _t, detto, f = prova("In pagina.js metti l'ora", [("modifica_file", {"percorso":
 ver(not any("ATTENZIONE" in d for d in detto), "gli altri linguaggi qui non si guardano")
 _t, detto, f = prova(CHI, ROTTO, "Ho cambiato i prezzi.")
 ver(sum("Il lavoro non e' finito" in d for d in dict.fromkeys(detto)) <= P.SPINTE, "non si insiste all'infinito")
+
+# ---- dal secondo controllo del codice (31/12/2026)
+CON_COMMENTO = "def stima(x):\n    y = x * 2\n##    y = x * 3\n    return y\n\n\ndef saluta():\n    print('ciao')\n\n\nsaluta()\nprint(stima(2))\n"
+_t, detto, f = prova("Fai che saluta dica arrivederci", [("modifica_file", {"percorso": "noleggio.py", "vecchio": CON_COMMENTO.partition("\n\n\nsaluta()")[0], "nuovo": "def saluta():\n    print('arrivederci')"})], "Fatto.", prima=CON_COMMENTO)
+ver(lancia(f) == "arrivederci\n4", "una riga commentata a inizio riga non taglia la funzione", (lancia(f), f.read_text("utf-8")))
+LISTINO = "PREZZI = {}\nPREZZI['sci'] = 22\n\n\ndef prezzo(x):\n    return PREZZI.get(x, 0)\n\n\nprint(prezzo('sci'))\n"
+_t, detto, f = prova("Fai lo sconto di un euro", [("modifica_file", {"percorso": "noleggio.py", "vecchio": LISTINO.partition("\n\n\nprint")[0], "nuovo": "def prezzo(x):\n    return PREZZI.get(x, 0) - 1"})], "Fatto.", prima=LISTINO)
+ver("PREZZI = {}" not in f.read_text("utf-8") and any("ATTENZIONE" in d and "«PREZZI»" in d for d in detto), "un listino riempito piu' sotto non si rimette vuoto: si dice", f.read_text("utf-8"))
+DUE = "def stima(x):\n    return x * 1.0\n\n\ndef fine():\n    print('fine')\n\n\nprint('ciao')\nprint(stima(100))\nfine()\n"
+_t, detto, f = prova("La stima adesso fa il dieci per cento in meno", [("modifica_file", {"percorso": "noleggio.py", "vecchio": DUE.partition("\n\n\nprint")[0], "nuovo": "def fine():\n    print('fine')"}),
+                     ("modifica_file", {"percorso": "noleggio.py", "vecchio": "def fine():\n", "nuovo": "def stima(x):\n    return x * 0.9\n\n\ndef fine():\n"})], "Fatto.", prima=DUE)
+ver(lancia(f) == "ciao\n90.0\nfine" and f.read_text("utf-8").count("def stima") == 1, "l'aveva rimessa l'app, e poi l'AI scrive la sua: resta la sua, una volta sola", (lancia(f), f.read_text("utf-8")))
+DECORATA = "REGISTRO = {}\n\n\ndef segna(nome):\n    def con(f):\n        REGISTRO[nome] = f\n        return f\n    return con\n\n\n@segna(\n    'stima'\n)\ndef stima():\n    return 22\n\n\ndef saluta():\n    print('ciao')\n\n\nsaluta()\nprint(stima(), list(REGISTRO))\n"
+_t, detto, f = prova("Fai che saluta dica arrivederci", [("modifica_file", {"percorso": "noleggio.py", "vecchio": DECORATA[DECORATA.index("@segna("):DECORATA.index("\n\n\nsaluta()")], "nuovo": "def saluta():\n    print('arrivederci')"})], "Fatto.", prima=DECORATA)
+ver(lancia(f) == "arrivederci\n22 ['stima']", "torna anche il suo decoratore su piu' righe", (lancia(f), f.read_text("utf-8")))
+ver("«totale»" in P.rotto("def scontrino():\n    totale = 3\n    return totale\n\n\nprint(scontrino())\nprint(totale(1))"), "un «totale» dentro a una funzione non vale per le altre")
+for t in ("class A:\n    n = __qualname__\nprint(A.n)", "from contextlib import suppress\nwith suppress(NameError):\n    print(foo)\nprint('ok')", "import sys\nsetattr(sys.modules[__name__], 'zeta', 3)\nprint(zeta)",
+          "def f():\n    x = 0\n    def g():\n        nonlocal x\n        x += 1\n    g()\n    return x\nprint(f())", "def g[K](x: K) -> K:\n    return x\nprint(g(1))", "class A:\n    x = 1\n    y = [x for _ in range(2)]\n    def f(self, z=x):\n        return z\nprint(A().f())"):
+    ver(P.rotto(t) == "", f"parte davvero: {t[:50]!r}", P.rotto(t))
+ver("«x»" in P.rotto("class A:\n    x = 1\n    def f(self):\n        return x\nA().f()"), "i nomi di una classe non si vedono dentro alle sue funzioni")
+ver(not P._VIA.search("Il programma si chiama noleggio.py: fai che saluta dica arrivederci") and P._VIA.search("Chiama la funzione totale invece di conto"), "«il programma si chiama…» non chiede di cambiare un nome")
+_t, detto, f = prova("Cambia ciao in salve", [("modifica_file", {"percorso": "noleggio.py", "vecchio": "ciao", "nuovo": "salve", "tutte": True})], "Fatto.", prima="def mai():\n    return manca_da_prima\n\n\nprint('ciao ciao')\n")
+ver(not any("ATTENZIONE" in d for d in detto) and lancia(f) == "salve salve", "quello che mancava gia' non l'ha rotto lui, neanche con «tutte»", [d[-200:] for d in detto])
+
 fine()

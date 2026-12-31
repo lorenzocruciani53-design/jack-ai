@@ -11,7 +11,7 @@ import re
 
 _I = re.IGNORECASE
 _DETTO = re.compile(r"\b(?:dappertutto|dovunque|ovunque|da tutte le parti|in ogni (?:file|pagina|document\w|foglio|posto|punto|parte)|tutte le volte che (?:c['’]è|compare|appare)|nelle pagine|nei file|in tutto il sito|everywhere|wherever|[üu]berall|partout|en todas partes|em todo lugar)\b|"
-                    r"\b(?:in|su|da|nei|nelle|negli)\s{0,2}(?:tutt[ie]\s{1,3}(?:(?:i|gli|le|quei|quelle)\s{1,3})?)(?:file|pagin\w{1,2}|document\w|fogli|post\w|punt\w)\b|\bin all (?:the )?(?:files|pages|documents)\b", _I)
+                    r"\b(?:in|su|da|nei|nelle|negli)\s{0,2}(?:tutt[ie]\s{1,3}(?:e\s{1,3}(?:due|tre|quattro|cinque|sei|sette|otto|nove|dieci|\d{1,3})\s{1,3})?(?:(?:i|gli|le|quei|quelle)\s{1,3})?)(?:file|pagin\w{1,2}|document\w|fogli|post\w|punt\w)\b|\b(?:in|per|su)\s{1,3}tutt[ao]\s{1,3}(?:la|il|lo|quella|quel)\s{1,3}(?:cartella|documento|file|foglio|sito|programma|progetto|elenco)\b|\bin all (?:the )?(?:files|pages|documents)\b", _I)
 _NUMERO = re.compile(r"(?<![\w.,])\d{1,7}(?:[.,]\d{1,3}){0,3}(?![\w]|[.,]\d)")
 _FILA = re.compile(r"\+?\d(?:[ ./\-]{0,2}\d){5,17}")
 # quello che c'e' accanto a qualunque numero, o in qualunque richiesta: non dice di che cosa si parla
@@ -54,8 +54,25 @@ def che_cosa(cerca, nuovo) -> tuple[str, str] | None:
         pa, pb = pa[1:], pb[1:]
     while pa and pb and pa[-1] == pb[-1]:
         pa, pb = pa[:-1], pb[:-1]
+    if not pa and pb:   # «Ditta Verdi» diventa «Ditta Verdi Srl»: quello di prima e' «ditta verdi», dove il resto non c'e'
+        return ("testo", v) if (v := _allungato(a, b)[0]) else None
     resto = " ".join(pa).strip(" .,;:!?\"'«»()<>/")
     return ("testo", resto) if len(re.sub(r"[\W_]", "", resto)) >= 4 else None
+
+
+def _allungato(a: str, b: str) -> tuple[str, str]:
+    """(quello di prima, com'e' adesso) quando si e' solo aggiunto qualcosa: con le due o tre parole che ha accanto. ("", "") = troppo poco per cercarlo."""
+    pa, pb, davanti = a.split(" "), b.split(" "), []
+    while pa and pb and pa[0] == pb[0]:
+        davanti, pa, pb = [*davanti, pa[0]], pa[1:], pb[1:]
+    if davanti:
+        prima, dopo = davanti[-3:], davanti[-3:] + pb[:len(pb) - len(pa)]
+    else:
+        n = len(pb) - len(pa)
+        prima, dopo = pa[:3], pb[:n] + pa[:3]
+    segni = " .,;:!?\"'«»()<>/"
+    prima, dopo = " ".join(prima).strip(segni), " ".join(dopo).strip(segni)
+    return (prima, dopo) if len(re.sub(r"[\W_]", "", prima)) >= 4 and prima != dopo else ("", "")
 
 
 def di_che_parla(cerca, righe, sue) -> list[str]:
@@ -63,6 +80,22 @@ def di_che_parla(cerca, righe, sue) -> list[str]:
     li = set(re.findall(r"[^\W\d_]{4,}", _liscio(f"{cerca} {' '.join(map(str, righe))}"[:4000])))
     dette = re.findall(r"[^\W\d_]{4,}", _liscio(sue if isinstance(sue, str) else " ".join(map(str, sue or ())))[:6000])
     return list(dict.fromkeys(p for p in dette if p in li and p not in _GENERICHE))[:6]
+
+
+_UN_PREZZO = re.compile(r"(?:[€$£]\s?)?\d{1,4}(?:[.,]\d{1,2})?\s?(?:€|\$|£|euro?|eur|%|cent\w*)?", _I)
+
+
+def di_altro(cerca, righe, sue) -> tuple[list[int], list[int]]:
+    """«6,00 euro» sta nella riga del ridotto e in quella della mazza rotta, e l'utente ha detto «ridotto»: (le righe che ne parlano, quelle che dicono altro). ([], []) = parlano tutte della stessa cosa, o non si sa (31/12/2026)."""
+    if not _UN_PREZZO.fullmatch(_liscio(cerca)) or len(righe) < 2:
+        return [], []
+    radice = lambda p: p[:-1] if len(p) > 4 else p  # noqa: E731
+    dette = {radice(p) for p in re.findall(r"[^\W\d_]{4,}", _liscio(sue if isinstance(sue, str) else " ".join(map(str, sue or ())))[:6000]) if p not in _GENERICHE}
+    nelle = [{radice(p) for p in re.findall(r"[^\W\d_]{4,}", _liscio(re.sub(r"<[^<>]{0,300}>", " ", str(r)))) if p not in _GENERICHE} for r in righe]
+    buone = {p for p in dette if 0 < sum(p in n for n in nelle) < sum(map(bool, nelle))}
+    ne_parlano = [i for i, n in enumerate(nelle) if n & buone]
+    altro = [i for i, n in enumerate(nelle) if n and not n & buone]   # una riga col solo numero non dice di che cosa parla
+    return (ne_parlano, altro) if ne_parlano and altro else ([], [])
 
 
 def _nella_riga(riga: str, che: str, vecchio: str, parole: list[str]) -> bool:
@@ -82,11 +115,12 @@ def restano(file, cerca, nuovo, righe=(), sue="") -> list[tuple[str, int, str]]:
     parole = di_che_parla(cerca, righe, sue) if cosa[0] == "numero" else []
     if cosa[0] == "numero" and not parole:
         return []
+    gia = _allungato(_liscio(cerca), _liscio(nuovo))[1] if cosa[0] == "testo" and cosa[1] in _liscio(nuovo) else ""   # «Ditta Verdi Srl» contiene «Ditta Verdi»: li' e' gia' a posto
     fuori = []
     for nome, testo in file:
         for n, riga in enumerate(testo, 1):
             n, riga = riga if isinstance(riga, tuple) else (n, riga)
-            if riga and _nella_riga(riga, *cosa, parole):
+            if riga and _nella_riga(_liscio(riga[:4000]).replace(gia, " ") if gia else riga, *cosa, parole):
                 fuori.append((nome, n, " ".join(riga.split())[:200]))
                 if len(fuori) >= MASSIMO:
                     return fuori

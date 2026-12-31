@@ -287,7 +287,7 @@ _SE_MANCA = re.compile(r"(?i)^(?:ma\s+)?(?:se|dove|quando|if|where|si|wenn|falls
 
 # «Firma Tiziana Leoni, agenzia…» dice come finisce la lettera appena chiesta; «firma il contratto» e' un'altra cosa.
 _LA_FIRMA = re.compile(r"^(?:[Ff]irma(?:l[oaei]|ti)?|[Ff]irmato)(?:\s*:)?\s+(?:(?:come|con|a\s+nome(?:\s+di)?|per|da\s+parte\s+di)\s+(?!il\s|la\s|lo\s|i\s|le\s|gli\s)|(?=[A-ZÀ-Ý][a-zà-ÿ])|"
-                       r"(?:il|la|lo|l['’])\s*(?=(?!contratt|document|modul|pdf|file|fogli|letter|ricevut|preventiv|verbal|fattur|deleg|copi|cart|ordin|bozz|liberatori|iscrizion)[a-zà-ÿ]{3,20}\s+[A-ZÀ-Ý][a-zà-ÿ]))")   # «firma la maestra Ines»
+                       r"(?:il|la|lo|l['’])\s*(?=(?!contratt|document|modul|pdf|file|fogli|letter|ricevut|preventiv|verbal|fattur|deleg|copi|cart|ordin|bozz|liberatori|iscrizion)[a-zà-ÿ]{3,20}\s+[A-ZÀ-Ý][a-zà-ÿ]))(?![^\n.!?]{0,40}:\s)")   # «firma la maestra Ines»
 
 _DA_FIRMARE = re.compile(r"(?i)\b(?:scriv|prepar|fammi|fai|crea|butta)\w*\b[^.!?\n]{0,60}?\b(?:avvis|cartell[oi]\b|letter|comunica|invit|messaggi|mail\b|circolar|volantin|bigliett|annunc|richiest|disdett|discors|rispost)")
 
@@ -310,7 +310,7 @@ def raggruppa(fette: list[str]) -> list[list[int]]:
         voce = bool(_VOCE.match(fetta.lstrip("\n")))
         comando, detta = _dal_comando(fetta, it), _a_posto(fetta)
         con_prima = bool(_CON_PRIMA.match(fetta)) and not _IN_FONDO.search(fetta) or bool(k and not voce and (
-            _A_CONDIZIONE.match(detta) or _SE_MANCA.match(detta) or (documento or gruppi and _DA_FIRMARE.search(fette[gruppi[-1][0]])) and _LA_FIRMA.match(detta)
+            _A_CONDIZIONE.match(detta) or _SE_MANCA.match(detta) or (documento or gruppi and _DA_FIRMARE.search(fette[gruppi[-1][0]])) and not fetta.rstrip().endswith(":") and _LA_FIRMA.match(detta)
             or _DOVE_LO_METTE.match(detta) and (any(_FA_USCIRE.match(_dal_comando(fette[j], it)) for j in (gruppi[-1] if _IL_PRONOME.match(detta) else [k - 1])) or _VUOLE.search(fette[k - 1]))))
         ritocco = documento and bool(_RITOCCA.match(fetta)) and not _DA_UN_ALTRA_PARTE.search(fetta) and not ((altro := _UN_ALTRO_FOGLIO.match(fetta)) and altro["d"].lower()[:5] not in "".join(fette[j] for j in gruppi[-1]).lower())
         if len(gruppi) > 1 and _SALVA.match(fetta) and _IL_PRONOME.match(_dal_comando(fette[gruppi[-1][0]], it)) and not any(_SALVA.match(fette[j]) for j in gruppi[-2]):

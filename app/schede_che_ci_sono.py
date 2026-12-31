@@ -21,6 +21,8 @@ _CHIUDE = re.compile(r"(?i)^\W*(?:annulla|chiudi|esci|cancel|close|abbrechen|sch
 _NOTE = re.compile(r"\b(?:note|nota|annotazion\w*|osservazion\w*|comment\w*|notes?|remarks?|bemerkung\w*|notiz\w*|remarques?|observa\w*|notas?)\b")
 _FONTE = r"(?:(?:aggiornat|inserit|registrat|importat|riportat|copiat|compilat|modificat|updated|imported|copied)[a-z]{0,2}\s{1,3}(?:(?:dati|i dati|tutto)\s{1,3})?)?(?:da|dal|dalla|dai|dagli|con|secondo|come da|vedi|from|by|as per)\s{1,3}(?:(?:il|la|file|documento|foglio|elenco|the)\s{1,3}){0,2}"
 _SOSTITUISCI = re.compile(r"\b(?:sostitu|riscriv|rimpiazz|cancell|togli|elimin|svuot|al posto|replace|rewrite|overwrite|instead)\w*")
+_DI_CHI = re.compile(r"\b(?:nome|cognome|nominativo|client[ei]|ospit[ei]|pazient[ei]|soci[oa]|alliev[oa]|alunn[oa]|iscritt[oa]|student[ei]|person[ae]|intestatari[oa]|prodott[oi]|articol[oi]|descrizion[ei]|titol[oi]|name|customer|guest|patient|member|student|product|item|title|"
+                     r"kunde|gast|mitglied|produkt|nom|client|produit|cliente|producto|artikel|article)\b")
 _VUOTE = frozenset("il lo la i gli le un una di del della dei delle da dal dalla e ed o in nel nella con per su sul al alla non si no arnia riga scheda dato dati file documento the of and to in on with is was".split())
 
 
@@ -48,6 +50,18 @@ def _lo_stesso_nome(a, b) -> bool:
     return len(a) >= 2 and a == b
 
 
+def _di_un_altro(r: dict, chiave: str, n: int, colonne: list[str], celle: list[list[str]]) -> bool:
+    """«Sposta Ugo Bo alle 11:00», e alle 11:00 c'e' Rita Bassi: la riga delle 11:00 non e' la sua, e Rita spariva (31/12/2026, controllo del codice). Se la riga la dice il nome, il resto sono i dati nuovi."""
+    if chiave.lower() == "riga" or _DI_CHI.search(liscio(chiave)):
+        return False
+    for j, c in enumerate(colonne):
+        k = next((k for k in r if k != chiave and _uguali(k, c)), "")
+        sue = [m for m, x in enumerate(celle) if k and r[k] and j < len(x) and (_uguali(r[k], x[j]) or _lo_stesso_nome(r[k], x[j]))]
+        if sue and n not in sue and _DI_CHI.search(liscio(c)):
+            return True
+    return False
+
+
 def trova(stato: dict, elenco: dict, righe: list[dict], apri: str, campo) -> Schede | None:
     """campo(nome) = il campo gia' davanti con quel nome, o None."""
     tabella = [str(v[1]) for v in (elenco or {}).values() if v[0] in _RIGHE and "|" in str(v[1])]
@@ -71,7 +85,13 @@ def trova(stato: dict, elenco: dict, righe: list[dict], apri: str, campo) -> Sch
     chiavi = [next((k for k in r if k.lower() == "riga"), "") or next((k for k in r if i >= 0 and _uguali(k, colonne[i])), "") for r in righe]
     if not all(chiavi):
         return None
+    if i >= 0 and all(k.lower() != "riga" for k in chiavi) and not _DI_CHI.search(liscio(colonne[i])):   # «Sposta Ugo Bo alle 12:00»: la prima colonna e' l'ora, ma e' il dato nuovo; di chi e' la riga lo dice il nome
+        suo = next((j for j, c in enumerate(colonne) if _DI_CHI.search(liscio(c)) and all(any(_uguali(k, c) for k in r) for r in righe)), -1)
+        if suo >= 0 and not any(_uguali(r[k], x) for r, k in zip(righe, chiavi) for x in di(i)):
+            i, chiavi = suo, [next(k for k in r if _uguali(k, colonne[suo])) for r in righe]
     quali = [[n for n in range(len(tabella)) if i >= 0 and (_uguali(r[k], di(i)[n]) or _lo_stesso_nome(r[k], di(i)[n])) or k.lower() == "riga" and _uguali(r[k], tabella[n])] for r, k in zip(righe, chiavi)]
+    if not all(len(q) == 1 for q in quali) or any(_di_un_altro(r, k, q[0], colonne, celle) for r, k, q in zip(righe, chiavi, quali)):
+        return None
     if all(len(q) == 1 for q in quali) and len({q[0] for q in quali}) == len(righe) and all(len(r) >= 2 for r in righe):
         return Schede(apri, {id(r): (tabella[q[0]], {n: celle[q[0]][j] for j, n in enumerate(colonne) if j < len(celle[q[0]])}) for r, q in zip(righe, quali)}, frozenset(chiavi))
     return None

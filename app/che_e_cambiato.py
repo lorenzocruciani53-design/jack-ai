@@ -31,8 +31,10 @@ _IN_COMUNE = re.compile(r"\b(?:in\s{1,3}tutt[ei]\s{1,3}e\s{1,3}due|in\s{1,3}entr
 
 _SEPARATORI = ("|", "\t", ";", " - ", " – ", " — ", ": ", ",")
 _VOCE = re.compile(r"^[\s>]{0,20}(?:[-•*–·]\s{1,4}|\d{1,4}\s{0,2}[.)\]]\s{1,4}|\[[ xX]?\]\s{0,4})")
+_SPUNTA = re.compile(r"^[\s>]{0,20}(?:[-•*–·]\s{1,4})?\[([ xX]?)\]\s{0,4}(?=\S)")
 _FOGLIO = re.compile(r"^\[(?:Foglio|Pagina)[^\]\n]{0,80}\]$|^[\s|=_*#-]+$", _I)
 _TOTALE = re.compile(r"^\W{0,4}(?:(?:total[ei]?|in\s+tutto|gesamt)\b|(?:somma|sum|summe)\b(?=[\s.]{0,3}(?:[:=|;,\t-]|€|\d|$)))", _I)   # «Somma Luigi» e' una persona
+_TOTALE_E_BASTA = re.compile(r"^\W{0,4}(?:total[ei]?|in\s+tutto|gesamt|somma|sum|summe)(?:\s+(?:general[ei]|complessiv[oaie]|final[ei]|parzial[ei]|in|euro|eur|iva|inclus[ao]|iscritti|persone|partecipanti|ore|spese|fatture|mese|anno|di|del))*\W*\d*\W*$", _I)
 _FRASE = re.compile(r"(?<=[.!?;])\s+(?=[A-ZÀ-Ý«\"“(\d])")
 _NUMERO = re.compile(r"[€$£]?\s{0,2}(-?\d{1,3}(?:[.\s]\d{3})+|-?\d+)(?:[.,](\d{1,2}))?\s{0,2}(?:€|euro|eur|\$|£)?", _I)
 _GIORNO = re.compile(r"(?:(?P<a>\d{4})-(?P<m>\d{1,2})-(?P<g>\d{1,2})(?:[T ]00:00(?::00)?)?|(?P<g2>\d{1,2})[/.-](?P<m2>\d{1,2})[/.-](?P<a2>\d{4}|\d{2}))")
@@ -46,7 +48,7 @@ def vuole(chiesto) -> bool:
 
 def _liscio(testo: str) -> str:
     senza = "".join(c for c in unicodedata.normalize("NFD", testo.casefold()) if not unicodedata.combining(c))
-    return " ".join(re.sub(r"[^\w€$%,./:+-]+", " ", senza.replace("’", " ").replace("'", " ")).split()).strip(" .,:")
+    return " ".join(re.sub(r"[^\w€$%,./:+<>=✓✔✗✘✕✖☑☐☒★☆✅❌⭐❗❤👍👎🟢🟡🔴⚠-]+", " ", senza.replace("’", " ").replace("'", " ")).split()).strip(" .,:")
 
 
 def _valore(testo: str) -> str:
@@ -58,7 +60,9 @@ def _valore(testo: str) -> str:
             return datetime.date(anno + 2000 if anno < 100 else anno, int(g["m"] or g["m2"]), int(g["g"] or g["g2"])).isoformat()
         except ValueError:
             return _liscio(t)
-    if n := _NUMERO.fullmatch(t):
+    if re.fullmatch(r"-?0[.,]\d{1,6}", t):   # 0,500 e 0,5
+        return f"{float(t.replace(',', '.')):g}"
+    if (n := _NUMERO.fullmatch(t)) and not re.match(r"0\d", n[1]):   # 00184 e 007 non sono 184 e 7
         return f"{float(re.sub(r'[.\s]', '', n[1]) + '.' + (n[2] or '0')):.2f}" + "".join(x for x in "$£" if x in t)
     return _liscio(t)
 
@@ -71,7 +75,10 @@ def _nome(testo: str) -> str:
 def _righe(testo) -> list[str]:
     fuori = []
     for riga in str(testo or "").replace("\r", "").split("\n"):
-        riga = _VOCE.sub("", riga).strip()
+        casella = _SPUNTA.match(riga)
+        riga = (riga[casella.end():] if casella else _VOCE.sub("", riga)).strip()
+        if casella and riga:   # «[ ] pane» e «[x] pane»: cambia proprio quello
+            riga = f"{riga} | {'spuntato' if casella[1].strip() else 'non spuntato'}"
         if riga and not _FOGLIO.match(riga):
             fuori.append(riga)
         if len(fuori) > RIGHE:
@@ -87,6 +94,17 @@ def _titolo(testo) -> str:
 
 def _taglia(riga: str, sep: str) -> list[str]:
     return [c.strip() for c in (re.split(r"(?<!\d),|,(?!\d)", riga) if sep == "," else riga.split(sep))]   # «Pane, 1,50»: la virgola dei decimali non divide le colonne
+
+
+def _celle(riga: str, sep: str, colonne: int) -> list[str]:
+    """«Anna, Roma, niente noci, vegetariana» fra righe di tre: quello in piu' sta nell'ultima. Persa, «in tutto» era sbagliato (31/12/2026, controllo del codice)."""
+    c = _taglia(riga, sep)
+    return c if len(c) <= colonne else [*c[:colonne - 1], (sep if sep.startswith(" ") else f"{sep} ").join(c[colonne - 1:])]
+
+
+def _e_totale(riga: str, sep: str, ultima: bool) -> bool:
+    """La riga dei totali: quella che dice solo «Totale», o l'ultima che comincia cosi'. «Totale Energia» in mezzo agli altri e' un fornitore."""
+    return bool(_TOTALE.match(riga)) and (ultima or bool(_TOTALE_E_BASTA.match(_taglia(riga, sep)[0])))
 
 
 def _tabella(a: list[str], b: list[str]) -> tuple[str, int] | None:
@@ -161,14 +179,27 @@ def _elenco(titolo: str, voci: list[str]) -> str:
     return f"- {titolo} ({len(voci)}): " + "; ".join(_corta(v) for v in voci[:VOCI]) + (f"; … e altre {len(voci) - VOCI}" if len(voci) > VOCI else "")
 
 
-def _a_colonne(a: list[str], b: list[str], na: str, nb: str, comuni_anche: bool, voci: dict) -> list[str] | None:
+def _numerati(testo) -> bool:
+    """Un elenco coi numeri davanti: una classifica, dove il posto conta."""
+    righe = [r for r in str(testo or "").splitlines() if r.strip()][:RIGHE]
+    return len(righe) > 1 and sum(bool(re.match(r"\s{0,20}\d{1,4}\s?[.)°]\s", r)) for r in righe) >= 0.8 * len(righe)
+
+
+def _spostate(prima: list[str], dopo: list[str], na: str, nb: str, come: dict[str, str]) -> list[str]:
+    posti = {k: n for n, k in enumerate(dopo, 1)}
+    mosse = [f"{come[k]} dal posto {i} al {posti[k]}" for i, k in enumerate(prima, 1) if posti.get(k, i) != i]
+    return [_elenco(f"Hanno cambiato posto (prima in «{na}», poi in «{nb}»)", mosse)] if mosse and set(prima) == set(dopo) else []
+
+
+def _a_colonne(a: list[str], b: list[str], na: str, nb: str, comuni_anche: bool, voci: dict, numerati: bool = False) -> list[str] | None:
     """Due elenchi con le stesse colonne: riga per riga, dal nome."""
     come = _tabella(a, b)
     if not come:
         return None
     sep, colonne = come
-    ra, rb = ([c for r in righe if not _TOTALE.match(r) and len(c := _taglia(r, sep)) == colonne] for righe in (a, b))
-    testa = ra[0] if ra and rb and [_liscio(x) for x in ra[0]] == [_liscio(x) for x in rb[0]] and not any(_NUMERO.fullmatch(x) for x in ra[0] if x) and len(ra) > 2 and sep in "|\t;" else None
+    totali = [{i for i, r in enumerate(righe) if _e_totale(r, sep, i == len(righe) - 1)} for righe in (a, b)]
+    ra, rb = ([c for i, r in enumerate(righe) if i not in t and len(c := _celle(r, sep, colonne)) == colonne] for righe, t in zip((a, b), totali))
+    testa = ra[0] if ra and rb and [_liscio(x) for x in ra[0]] == [_liscio(x) for x in rb[0]] and not any(_NUMERO.fullmatch(x) for x in ra[0] if x) and len(ra) > 2 and sep in "|\t;" and not ra[0][-1].endswith("spuntato") else None
     if testa:
         ra, rb = ra[1:], rb[1:]
     if not ra or not rb or not (chiave := _chiave(ra, rb, colonne)):
@@ -204,8 +235,11 @@ def _a_colonne(a: list[str], b: list[str], na: str, nb: str, comuni_anche: bool,
     if simili:
         fuori.append(_elenco("Forse la stessa, scritta in due modi (dillo, non dare per certo)", simili))
     fuori.append(f"- Uguali in tutti e due: {len(uguali)}" + (": " + "; ".join(uguali[:VOCI]) if comuni_anche and uguali else ""))
-    fuori.append(f"- In tutto: {len(rb)} in «{nb}», {len(ra)} in «{na}»" + (" (senza contare le intestazioni)" if testa or len(ra) < len(a) or len(rb) < len(b) else ""))
-    altre = [[r for r in righe if _TOTALE.match(r) or len(_taglia(r, sep)) != colonne] for righe in (a, b)]
+    if ferme or numerati:
+        fuori += _spostate(list(da), list(db), na, nb, come_si_chiama)
+    altre = [[r for i, r in enumerate(righe) if i in t or len(_celle(r, sep, colonne)) != colonne] for righe, t in zip((a, b), totali)]
+    if not any(i in t and not _TOTALE_E_BASTA.match(_taglia(r, sep)[0]) or i not in t and i > 0 and len(_celle(r, sep, colonne)) != colonne for righe, t in zip((a, b), totali) for i, r in enumerate(righe)):   # se una riga non si e' capita, il conto lo farebbe sbagliato
+        fuori.append(f"- In tutto: {len(rb)} in «{nb}», {len(ra)} in «{na}»" + (" (senza contare le intestazioni)" if testa or len(ra) < len(a) or len(rb) < len(b) else ""))
     lisce = [{_liscio(r) for r in x} for x in altre]
     for nome, righe, di_la in ((na, altre[0], lisce[1]), (nb, altre[1], lisce[0])):
         if diverse_fuori := [r for r in righe if _liscio(r) not in di_la]:
@@ -224,7 +258,7 @@ def _che_parole(prima: str, dopo: str) -> str:
     return ", ".join(f"«{_corta(' '.join(p[max(0, a - 3):b + 2]))}» → «{_corta(' '.join(d[max(0, c - 3):e + 2]))}»" for _, a, b, c, e in pezzi)
 
 
-def _a_frasi(a: list[str], b: list[str], na: str, nb: str, comuni_anche: bool, voci: dict) -> list[str] | None:
+def _a_frasi(a: list[str], b: list[str], na: str, nb: str, comuni_anche: bool, voci: dict, numerati: bool = False) -> list[str] | None:
     """Due testi, o due elenchi di una parola per riga: frase per frase."""
     fa, fb = ([f.strip() for r in righe for f in (_FRASE.split(r) if len(r) > 50 else [r]) if f.strip()] for righe in (a, b))
     if not fa or not fb:
@@ -233,18 +267,16 @@ def _a_frasi(a: list[str], b: list[str], na: str, nb: str, comuni_anche: bool, v
     ca, cb = Counter(la), Counter(lb)
     comuni = sum((ca & cb).values())
     resto_a, resto_b = ([f for f, k in zip(frasi, lisce) if not (via := conta[k]) or conta.subtract([k]) or via < 0] for frasi, lisce, conta in ((fa, la, Counter(ca & cb)), (fb, lb, Counter(ca & cb))))
-    cambiate = []
+    cambiate, quante = [], {g: Counter(g.split()) if len(g) <= 12 * PAROLE else Counter() for g in resto_b}
     if len(resto_a) * len(resto_b) <= 10_000:
         for f in list(resto_a):
             if not 4 <= len(f.split()) <= PAROLE:
                 continue   # «Bianchi Ugo» e «Bianchi Anna» sono due persone
-            quale, quanto = None, 0.55
-            for g in resto_b:
-                if len(g) > 12 * PAROLE:
-                    continue
-                s = difflib.SequenceMatcher(None, f.split(), g.split(), autojunk=False)
-                if s.real_quick_ratio() > quanto and s.quick_ratio() > quanto and (r := s.ratio()) > quanto:
-                    quale, quanto = g, r
+            quale, quanto, sue = None, 0.55, Counter(f.split())
+            simili = sorted(((2 * sum((sue & c).values()) / (sue.total() + c.total()), i) for i, g in enumerate(resto_b) if (c := quante[g]) and abs(c.total() - sue.total()) < 0.6 * (c.total() + sue.total())), reverse=True)[:3]
+            for almeno, i in simili:   # le tre che hanno piu' parole in comune: con tutte, novanta frasi lunghe tenevano fermo il server per mezzo minuto
+                if almeno > quanto and (r := difflib.SequenceMatcher(None, f.split(), resto_b[i].split(), autojunk=False).ratio()) > quanto:
+                    quale, quanto = resto_b[i], r
             if quale is not None:
                 cambiate.append(_che_parole(f, quale))
                 resto_a.remove(f)
@@ -257,6 +289,8 @@ def _a_frasi(a: list[str], b: list[str], na: str, nb: str, comuni_anche: bool, v
     if cambiate or max(map(len, fa)) > 60:
         fuori.append(_elenco(f"In tutti e due, ma cambiate (prima com'e' in «{na}», poi in «{nb}»)", cambiate))
     fuori.append(f"- Uguali in tutti e due: {comuni}" + (": " + "; ".join(_corta(f) for f, k in zip(fa, la) if cb[k])[:3000] if comuni_anche and comuni else ""))
+    if numerati and len(set(la)) == len(la):
+        fuori += _spostate(la, lb, na, nb, dict(zip(la, fa)))
     return fuori
 
 
@@ -272,7 +306,8 @@ def confronto(prima: str, dopo: str, nome_prima: str, nome_dopo: str, comuni_anc
         a, b = a[1:], b[1:]
     else:
         ta = tb = ""
-    fuori = _a_colonne(a, b, nome_prima, nome_dopo, comuni_anche, voci) or _a_frasi(a, b, nome_prima, nome_dopo, comuni_anche, voci)
+    numerati = _numerati(prima) and _numerati(dopo)
+    fuori = _a_colonne(a, b, nome_prima, nome_dopo, comuni_anche, voci, numerati) or _a_frasi(a, b, nome_prima, nome_dopo, comuni_anche, voci, numerati)
     if fuori and _liscio(ta) != _liscio(tb):
         fuori.append(f"- Il titolo in «{nome_prima}» e' «{_corta(ta)}», in «{nome_dopo}» e' «{_corta(tb)}»")
     return "\n".join(fuori) if fuori else ""

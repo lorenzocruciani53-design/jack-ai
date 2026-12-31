@@ -15,9 +15,9 @@ ROTTI = "programmi_rotti"
 SPINTE = 2
 MASSIMO = 200_000
 _SOLITI = frozenset(dir(builtins)) | {"__file__", "__name__", "__doc__", "__builtins__", "__package__", "__spec__", "__loader__", "__path__", "__annotations__", "WindowsError", "reveal_type", "__class__"}
-_A_SORPRESA = frozenset(("exec", "eval", "globals", "locals", "vars", "__import__", "setattr"))
+_A_SORPRESA = frozenset(("exec", "eval", "globals", "__import__"))
+_DI_CLASSE = frozenset(("__qualname__", "__module__"))
 _NUMERATA = re.compile(r" {0,5}\d{1,7}\| ?(.*)")
-_COMINCIA = re.compile(r"(?m)^(?:(?:async\s+)?def|class)\s+(?P<n>[A-Za-z_]\w*)|^(?P<v>[A-Za-z_]\w*)\s*(?::[^=\n]{1,80})?=(?!=)")
 
 
 def e_python(percorso) -> bool:
@@ -56,6 +56,8 @@ def _non_si_ferma(n, dentro: bool = False, futuro: bool = False) -> tuple:
         return ("body",)
     if isinstance(n, ast.If) and _PER_VERSIONE.search(ast.dump(n.test)[:2000]):
         return ("body", "orelse")
+    if isinstance(n, (ast.With, ast.AsyncWith)) and any("suppress" in (x := ast.dump(i.context_expr)[:600]) and any(f"'{e}'" in x for e in _PRENDE_TUTTO) for i in n.items):   # with suppress(NameError)
+        return ("body",)
     return ("annotation", "returns") if futuro or dentro and isinstance(n, ast.AnnAssign) else ()
 
 
@@ -98,20 +100,70 @@ def _scritti(nodi) -> set[str]:
     return ci_sono
 
 
+_FUNZIONI = (ast.FunctionDef, ast.AsyncFunctionDef)
+_ELENCHI = (ast.ListComp, ast.SetComp, ast.DictComp, ast.GeneratorExp)
+
+
+def _di_qui(corpo: list) -> list:
+    """I nodi di quel posto, senza entrare nelle funzioni e nelle classi scritte li' dentro."""
+    da_fare, fuori = list(corpo), []
+    while da_fare:
+        n = da_fare.pop()
+        fuori.append(n)
+        if isinstance(n, _FUNZIONI):
+            da_fare += [*n.decorator_list, *n.args.defaults, *(d for d in n.args.kw_defaults if d)]
+        elif isinstance(n, ast.ClassDef):
+            da_fare += [*n.decorator_list, *n.bases]
+        elif not isinstance(n, ast.Lambda):
+            da_fare += ast.iter_child_nodes(n)
+    return fuori
+
+
+def _argomenti(a: ast.arguments) -> set[str]:
+    return {x.arg for x in (*a.posonlyargs, *a.args, *a.kwonlyargs, a.vararg, a.kwarg) if x}
+
+
 def sconosciuti(testo: str) -> dict[str, int]:
-    """{nome: riga} usati nel file e mai scritti da nessuna parte: con quelli il programma si ferma."""
+    """{nome: riga} usati in un posto dove nessuno li ha scritti: quando arriva li' il programma si ferma. Un «totale» dentro a una funzione non vale per le altre."""
     albero, _ = _albero(testo)
     if albero is None:
         return {}
-    ci_sono, usati = _SOLITI | _scritti(_nodi(albero, True)), {}
-    for n in _nodi(albero, False):
-        if isinstance(n, ast.ImportFrom) and any(a.name == "*" for a in n.names):
-            return {}
-        if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Load):
-            if n.id in _A_SORPRESA and n.id not in ("setattr", "vars", "locals"):
-                return {}
-            usati[n.id] = min(n.lineno, usati.get(n.id, n.lineno))
-    return {n: r for n, r in sorted(usati.items(), key=lambda x: x[1]) if n not in ci_sono}
+    tutti, futuro = list(ast.walk(albero)), _rimandate(albero)
+    if any(isinstance(n, ast.ImportFrom) and any(a.name == "*" for a in n.names) or isinstance(n, ast.Name) and isinstance(n.ctx, ast.Load) and n.id in _A_SORPRESA for n in tutti):
+        return {}
+    if any(isinstance(n, ast.Attribute) and n.attr == "modules" for n in tutti) and any(isinstance(n, ast.Name) and n.id == "setattr" or isinstance(n, ast.Attribute) and n.attr == "__dict__" for n in tutti):
+        return {}
+    modulo = set(_SOLITI) | _scritti(_di_qui(albero.body)) | {x for n in tutti if isinstance(n, ast.Global) for x in n.names}
+    mancano: dict[str, int] = {}
+    da_fare = [(n, (modulo,), False) for n in albero.body]   # (il pezzo, i nomi che da li' si vedono, dentro a una funzione). Quelli di una classe si vedono solo nella classe: stanno in un frozenset
+    while da_fare:
+        n, mondo, dentro = da_fare.pop()
+        if isinstance(n, ast.Name):
+            if isinstance(n.ctx, ast.Load) and not any(n.id in m for m in mondo):
+                mancano[n.id] = min(n.lineno, mancano.get(n.id, n.lineno))
+            continue
+        salta, tipi = _non_si_ferma(n, dentro, futuro), {t.name for t in getattr(n, "type_params", ()) or ()}
+        fuori = (*mondo, tipi) if tipi else mondo
+        if isinstance(n, _FUNZIONI) or isinstance(n, ast.Lambda):
+            corpo = n.body if isinstance(n.body, list) else [n.body]
+            suoi, chiede = _di_qui(corpo), n.args
+            da_fuori = {x for y in suoi if isinstance(y, ast.Global) for x in y.names}
+            sotto = (*(m for m in fuori if not isinstance(m, frozenset)), (_scritti(suoi) | _argomenti(chiede)) - da_fuori)
+            da_fare += [(x, sotto, True) for x in corpo]
+            da_fare += [(x, fuori, dentro) for x in (*getattr(n, "decorator_list", ()), *chiede.defaults, *(d for d in chiede.kw_defaults if d))]
+            if not futuro and not isinstance(n, ast.Lambda):
+                da_fare += [(x, fuori, dentro) for x in (n.returns, *(a.annotation for a in (*chiede.posonlyargs, *chiede.args, *chiede.kwonlyargs, chiede.vararg, chiede.kwarg) if a)) if x]
+        elif isinstance(n, ast.ClassDef):
+            da_fare += [(x, fuori, dentro) for x in (*n.decorator_list, *n.bases, *(k.value for k in n.keywords))]
+            da_fare += [(x, (*fuori, frozenset(_scritti(_di_qui(n.body)) | _DI_CLASSE)), dentro) for x in n.body]
+        elif isinstance(n, _ELENCHI):
+            sotto = (*fuori, _scritti(y for g in n.generators for y in ast.walk(g.target)))
+            da_fare += [(x, sotto, dentro) for x in ast.iter_child_nodes(n)]
+        else:
+            for campo, v in ast.iter_fields(n):
+                if campo not in salta:
+                    da_fare += [(x, fuori, dentro) for x in (v if isinstance(v, list) else [v]) if isinstance(x, ast.AST)]
+    return dict(sorted(mancano.items(), key=lambda x: x[1]))
 
 
 def _troppo_presto(testo: str) -> bool:
@@ -134,23 +186,43 @@ def _troppo_presto(testo: str) -> bool:
     return False
 
 
-def _blocchi(pezzo: str) -> dict[str, str]:
-    """Le funzioni, le classi e i valori scritti a inizio riga in quel pezzo, ognuno col suo testo: {"stima": "def stima(…):…"}."""
-    righe, fuori, i = pezzo.replace("\r\n", "\n").split("\n"), {}, 0
-    while i < len(righe):
-        m, da = _COMINCIA.match(righe[i]), i
-        if not m:
-            i += 1
+def _riempie(n, nome: str) -> bool:
+    """PREZZI["sci"] = 22, PREZZI.update(…), PREZZI += […]: a quel valore manca un pezzo, se torna solo la prima riga."""
+    suo = lambda x: isinstance(x, (ast.Subscript, ast.Attribute)) and (suo(x.value) or isinstance(x.value, ast.Name) and x.value.id == nome)  # noqa: E731
+    for y in ast.walk(n):
+        if isinstance(y, (ast.Subscript, ast.Attribute)) and not isinstance(y.ctx, ast.Load) and suo(y) or isinstance(y, ast.Call) and isinstance(y.func, ast.Attribute) and suo(y.func) or isinstance(y, ast.AugAssign) and isinstance(y.target, ast.Name) and y.target.id == nome:
+            return True
+    return False
+
+
+def _intero(pezzo: str):
+    """(l'albero, le righe) della parte di quel pezzo che si legge: di solito tutta; senza la funzione tagliata in cima o in fondo, se no."""
+    righe = pezzo.replace("\r\n", "\n").split("\n")
+    inizi = [i for i, r in enumerate(righe) if r and not r[0].isspace() and r[0] not in ")]}#"]
+    for da in inizi[:6]:
+        if da and righe[da - 1].strip() and not righe[da - 1].lstrip().startswith("#"):   # attaccata a una riga che non si legge: puo' essere la fine del suo decoratore
             continue
-        i += 1
-        while i < len(righe) and (not righe[i].strip() or righe[i][0] in " \t)]}"):
-            i += 1
-        while da and righe[da - 1].startswith("@"):
-            da -= 1
-        testo = "\n".join(righe[da:i]).rstrip()
-        if _albero(testo)[0] is not None:   # tagliata a meta' non si rimette
-            fuori[m["n"] or m["v"]] = testo
-    return fuori
+        for fine in [len(righe), *[i for i in reversed(inizi) if i > da][:6]]:
+            if (albero := _albero("\n".join(righe[da:fine]))[0]) is not None:
+                return albero, righe[da:fine]
+    return None, []
+
+
+def _blocchi(pezzo: str) -> dict[str, str]:
+    """Le funzioni, le classi e i valori scritti a inizio riga in quel pezzo, ognuno col suo testo: {"stima": "def stima(…):…"}. Non quelli scritti due volte, ne' un elenco riempito piu' sotto: rimessi a meta' farebbero danno in silenzio."""
+    albero, righe = _intero(pezzo[:MASSIMO])
+    if albero is None:
+        return {}
+    fuori, doppi = {}, set()
+    for n in albero.body:
+        bersagli = n.targets if isinstance(n, ast.Assign) else [n.target] if isinstance(n, ast.AnnAssign) and n.value else []
+        nome = n.name if isinstance(n, (*_FUNZIONI, ast.ClassDef)) else bersagli[0].id if len(bersagli) == 1 and isinstance(bersagli[0], ast.Name) else ""
+        if not nome or nome in fuori:   # «a, b = 1, 2», o due volte lo stesso nome
+            doppi |= {nome} if nome else {y.id for b in bersagli for y in ast.walk(b) if isinstance(y, ast.Name) and isinstance(y.ctx, ast.Store)}
+        else:
+            fuori[nome] = "\n".join(righe[min([n.lineno, *(d.lineno for d in getattr(n, "decorator_list", ()))]) - 1:n.end_lineno]).rstrip()
+    altre = [n for n in albero.body if not isinstance(n, (*_FUNZIONI, ast.ClassDef))]
+    return {n: t for n, t in fuori.items() if t and n not in doppi and not any(_riempie(x, n) for x in altre)}
 
 
 def perse(vecchio: str, nuovo: str, dopo: str) -> dict[str, str]:
@@ -159,7 +231,7 @@ def perse(vecchio: str, nuovo: str, dopo: str) -> dict[str, str]:
     return {n: t for n, t in _blocchi(vecchio).items() if n in mancano} if mancano and vecchio else {}
 
 
-_VIA = re.compile(r"\b(?:togl\w+|levar?\w*|elimin\w+|cancell\w+|rimuov\w+|rinomin\w+|spost\w+|chiam(?:a|al[ao]|are|i|iamo)|sostitu\w+|riscriv\w+|rifa\w*|unisc\w+|divid\w+|remov\w+|delet\w+|renam\w+|mov(?:e|ing)|drop|replac\w+|rewrit\w+|refactor\w*|"
+_VIA = re.compile(r"\b(?:togl\w+|levar?\w*|elimin\w+|cancell\w+|rimuov\w+|rinomin\w+|spost\w+|(?<!si )(?<!mi )chiam(?:a|al[ao]|are|i|iamo)|sostitu\w+|riscriv\w+|rifa\w*|unisc\w+|divid\w+|remov\w+|delet\w+|renam\w+|mov(?:e|ing)|drop|replac\w+|rewrit\w+|refactor\w*|"
                   r"l[oö]sch\w+|entfern\w+|umbenenn\w+|supprim\w+|renomm\w+|elimina\w*|borr\w+|renombr\w+|apag\w+|cambi\w* (?:il )?nome)\b", re.IGNORECASE)
 
 
@@ -195,7 +267,11 @@ def rotto(dopo: str, prima: str | None = None) -> str:
     mancano = {n: r for n, r in sconosciuti(dopo).items() if n not in gia}
     if not mancano:
         return ""
-    return "; ".join(f"alla riga {r} usa «{n}», che nel file non c'e' da nessuna parte (ne' scritto ne' importato)" for n, r in list(mancano.items())[:4])
+    return "; ".join(f"alla riga {r} usa «{n}», che li' non c'e' (ne' scritto ne' importato)" for n, r in list(mancano.items())[:4])
+
+
+def _come_va(perche: str) -> str:
+    return "non parte" if "errore di scrittura" in perche else "si ferma"   # se quella funzione non la chiama nessuno, il programma intanto parte
 
 
 def segna(stato: dict, percorso: str, dopo: str | None) -> str:
@@ -206,26 +282,57 @@ def segna(stato: dict, percorso: str, dopo: str | None) -> str:
         rotti.pop(percorso, None)
         return ""
     rotti[percorso] = perche
-    return f"\nATTENZIONE: «{percorso}» adesso non parte: {perche}. Sistemalo prima di andare avanti."
+    return f"\nATTENZIONE: «{percorso}» adesso {_come_va(perche)}: {perche}. Sistemalo prima di andare avanti."
 
 
-async def prepara(stato: dict, percorso: str, vecchio: str, nuovo: str, chiesto, leggi) -> tuple[str, str]:
-    """Prima di cambiare un pezzo: (il pezzo nuovo, che cosa dire). Se ci stava una funzione che serve ancora la si rimette nella stessa modifica, cosi' «annulla» torna davvero a com'era. leggi() -> il file, come lo da' «leggi_file»."""
+async def ricorda(stato: dict, percorso: str, leggi) -> None:
+    """Com'era il programma prima di toccarlo: quello che non andava gia' allora non l'ha rotto Jack."""
+    if e_python(percorso) and percorso not in stato.setdefault("programmi_com_erano", {}) and (com_e := senza_numeri(await leggi())) is not None:
+        stato["programmi_com_erano"][percorso] = com_e
+
+
+def _senza_la_mia(com_e: str, vecchio: str, nuovo: str, mie: dict[str, str]) -> tuple[str, str, list[str]] | None:
+    """L'app aveva rimesso «stima», e adesso l'AI scrive la sua, nuova: quella di prima se ne va nella stessa modifica. Se no ce ne sono due, e vale quella piu' in basso."""
+    dove, fine, nomi, pezzi = com_e.index(vecchio), com_e.index(vecchio) + len(vecchio), [], [(com_e.index(vecchio), com_e.index(vecchio) + len(vecchio), nuovo)]
+    for n, t in mie.items():
+        if n in _blocchi(nuovo) and com_e.count(t) == 1 and ((i := com_e.index(t)) >= fine or i + len(t) <= dove):
+            resto = re.match(r"\n{1,3}", com_e[i + len(t):])
+            pezzi.append((i, i + len(t) + (resto.end() if resto else 0), ""))
+            nomi.append(n)
+    if not nomi:
+        return None
+    pezzi.sort()
+    if any(a[1] > b[0] for a, b in zip(pezzi, pezzi[1:])):   # si toccano: restano come stanno
+        return None
+    da, a, fuori, qui = pezzi[0][0], pezzi[-1][1], "", pezzi[0][0]
+    for i, f, t in pezzi:
+        fuori, qui = fuori + com_e[qui:i] + t, f
+    return (com_e[da:a], fuori, nomi) if com_e.count(com_e[da:a]) == 1 and not rotto(com_e.replace(com_e[da:a], fuori, 1)) else None
+
+
+async def prepara(stato: dict, percorso: str, vecchio: str, nuovo: str, chiesto, leggi) -> tuple[str, str, str]:
+    """Prima di cambiare un pezzo: (il pezzo vecchio, il pezzo nuovo, che cosa dire). Se ci stava una funzione che serve ancora la si rimette nella stessa modifica, cosi' «annulla» torna davvero a com'era. leggi() -> il file, come lo da' «leggi_file»."""
     if not e_python(percorso) or not vecchio:
-        return nuovo, ""
+        return vecchio, nuovo, ""
     com_e = senza_numeri(await leggi())
     if com_e is None or com_e.count(vecchio) != 1:
-        return nuovo, ""
+        return vecchio, nuovo, ""
     stato.setdefault("programmi_com_erano", {}).setdefault(percorso, com_e)
+    mie = stato.setdefault("rimesse_dall_app", {}).setdefault(percorso, {})
+    if mie and (senza := _senza_la_mia(com_e, vecchio, nuovo, mie)):
+        for n in senza[2]:
+            mie.pop(n)
+        return senza[0], senza[1], f"\n(Quella di prima, {', '.join(f'«{n}»' for n in senza[2])}, l'avevo rimessa io: adesso c'e' solo la tua.)"
     adesso = com_e.replace(vecchio, nuovo, 1)
     sparite = perse(vecchio, nuovo, adesso) if nuovo.strip() and not rotto(com_e) else {}
     if not sparite or _VIA.search(str(chiesto or "")[:6000]):   # «togli la funzione stima», in due mosse: rimessa, non se ne andava piu'
-        return nuovo, ""
+        return vecchio, nuovo, ""
     corpi = {_stesso_corpo(t) for t in _blocchi(nuovo).values()} - {""}
     if any(_stesso_corpo(t) in corpi for t in sparite.values()) or (intero := rimesse(adesso, nuovo, sparite)) is None:
-        return nuovo, ""
+        return vecchio, nuovo, ""
+    mie.update(sparite)
     nomi = ", ".join(f"«{n}»" for n in sparite)
-    return intero, f"\n(Col pezzo che hai sostituito spariva anche {nomi}, che il programma usa ancora: {'le ho rimesse io, com' + chr(39) + 'erano' if len(sparite) > 1 else 'l' + chr(39) + 'ho rimessa io, com' + chr(39) + 'era'}.)"
+    return vecchio, intero, f"\n(Col pezzo che hai sostituito spariva anche {nomi}, che il programma usa ancora: {'le ho rimesse io, com' + chr(39) + 'erano' if len(sparite) > 1 else 'l' + chr(39) + 'ho rimessa io, com' + chr(39) + 'era'}.)"
 
 
 async def dopo(stato: dict, percorso: str, leggi) -> str:
@@ -240,4 +347,4 @@ def manca(stato: dict) -> str:
         return ""
     stato["rotti_detti"] = stato.get("rotti_detti", 0) + 1
     percorso, perche = next(iter(rotti.items()))
-    return f"Il lavoro non e' finito: «{percorso}», che hai cambiato tu, adesso non parte: {perche}. Rileggilo con leggi_file, correggilo con modifica_file, e solo dopo rispondi."
+    return f"Il lavoro non e' finito: «{percorso}», che hai cambiato tu, adesso {_come_va(perche)}: {perche}. Rileggilo con leggi_file, correggilo con modifica_file, e solo dopo rispondi."

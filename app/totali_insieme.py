@@ -130,7 +130,7 @@ def _un_numero(v) -> float | None:
         return None
     if isinstance(v, (int, float)):
         return float(v)
-    m = re.fullmatch(r"\s*(?:€|\$|£|euro)?\s*(\d{1,3}(?:[.' ]\d{3})*(?:,\d{1,2})?|\d{1,7}(?:[.,]\d{1,2})?)\s*(?:€|\$|£|euro?|eur)?\s*", str(v)[:40], _I)
+    m = re.fullmatch(r"(?:€|\$|£|euro)? ?(\d{1,3}(?:[.' ]\d{3}){0,5}(?:,\d{1,2})?|\d{1,7}(?:[.,]\d{1,2})?) ?(?:€|\$|£|euro?|eur)?", " ".join(str(v)[:40].split()), _I)
     try:
         return float(conti_giusti.numero(re.sub(r"[ ']", "", m[1]))) if m else None
     except (ValueError, ArithmeticError):
@@ -156,6 +156,43 @@ def _parole(testo: str) -> set[str]:
     return {p for p in re.findall(r"[^\W_]{3,}", str(testo).lower())}
 
 
+_OGNI_NUMERO = re.compile(r"(?<!\d)(?:\d{1,3}(?:[.' ]\d{3}){1,3}(?:,\d{1,2})?|\d{1,3}(?:,\d{3}){1,3}(?:\.\d{1,2})?|\d{1,7}(?:[.,]\d{1,2})?)(?![.,]?\d)")
+
+
+def _tutti(testo: str) -> set[float]:
+    """Ogni numero scritto li', anche «1.000,00» e «1,220.00». Quello che si legge in due modi, in tutti e due."""
+    fuori = set()
+    for n in dict.fromkeys(_OGNI_NUMERO.findall(testo[:60_000])):
+        for x in (re.sub(r"[ ']", "", n), re.sub(r"[ '.]", "", n), re.sub(r"[ ',]", "", n)):
+            try:
+                fuori.add(round(float(conti_giusti.numero(x)), 2))
+            except (ValueError, ArithmeticError):
+                continue
+    return fuori
+
+
+def _anche(letti: dict, nomi: dict[str, set[str]], parole: set[str], chiesto: str) -> set[float]:
+    """Gli altri numeri giusti, dai totali letti: due scontrini dello stesso negozio o dello stesso mese insieme, il totale che cresce riga per riga, quanto manca dopo l'acconto, la rata, quello di prima piu' dieci euro."""
+    tutti = list(letti.items())
+    suoi = [v["totale"] for d, v in tutti if nomi[d] & parole]
+    fuori = {sum(suoi), sum(v["totale"] for v in letti.values())}
+    per_mese: dict[tuple, float] = {}
+    for ordine in (tutti, sorted(tutti, key=lambda x: (x[1]["quando"] is None, x[1]["quando"] or 0, x[1]["nome"].lower())), sorted(tutti, key=lambda x: x[1]["nome"].lower())):
+        somma = 0.0
+        for _d, v in ordine:
+            somma += v["totale"]
+            fuori.add(somma)
+    for _d, v in tutti:
+        if v["quando"]:
+            mese = (v["quando"].year, v["quando"].month)
+            per_mese[mese] = per_mese.get(mese, 0.0) + v["totale"]
+    fuori |= set(per_mese.values())
+    for x in [*fuori, *(v["totale"] for v in letti.values())]:
+        for q in sorted(_tutti(chiesto))[:20]:
+            fuori |= {x + q, x - q, x * q, x * q / 100, x * (100 + q) / 100, x * (100 - q) / 100} | ({x / q} if q else set())
+    return {round(x, 2) for x in fuori}
+
+
 def non_suoi(stato: dict, argomenti: dict, chiesto) -> str:
     """«gennaio | 120,50», e la bolletta di gennaio appena letta dice 81,40 (31/12/2026). Solo una riga che parla di un documento solo, con un numero che non sta in nessun posto. "" = si scrive. Una volta sola per le stesse righe."""
     letti = {d: v for d, v in (stato.get("totali_letti") or {}).items() if v["totale"] is not None}
@@ -164,7 +201,7 @@ def non_suoi(stato: dict, argomenti: dict, chiesto) -> str:
     nomi = {d: _parole(re.sub(r"\.\w{2,5}$", "", v["nome"])) | _parole(v["chi"]) for d, v in letti.items()}
     solo_sue = {d: pp - set().union(*(altre for e, altre in nomi.items() if e != d)) for d, pp in nomi.items()}
     visti = {str(chiesto or "")} | {str(t) for t in (stato.get("documenti_letti") or {}).values()}
-    ci_sono = {round(x, 2) for t in visti for x in (float(conti_giusti.numero(n)) for n in re.findall(r"\d{1,7}(?:[.,]\d{1,2})?(?![\d.,]*\d)", t[:60_000]))}
+    ci_sono = set().union(*map(_tutti, visti))
     ci_sono |= {round(v["totale"], 2) for v in letti.values()}
     no = []
     for r in _righe_scritte(argomenti):
@@ -173,11 +210,13 @@ def non_suoi(stato: dict, argomenti: dict, chiesto) -> str:
         if len(suoi) != 1:
             continue
         for c, v in r.items():
-            n = _un_numero(v) if _COLONNA_TOTALE.search(str(c)[:80]) else None
-            if n is not None and round(n, 2) not in ci_sono:
+            if not _COLONNA_TOTALE.search(str(c)[:80]) or (n := _un_numero(v)) is None:
+                continue
+            # solo la prima colonna di soldi: nelle altre ci sono i conti che ha chiesto lui (quanto manca, la rata)
+            if round(n, 2) not in ci_sono and round(n, 2) not in _anche(letti, nomi, parole, str(chiesto or "")[:6000]):
                 d = letti[suoi[0]]
                 no.append(f"«{next(iter(solo_sue[suoi[0]] & parole))}»: hai messo {_soldi(n, d['valuta'])}, e in «{d['nome']}» c'e' {_soldi(d['totale'], d['valuta'])}")
-                break
+            break
     if not no or stato.get("totali_non_suoi") == (firma := " ".join(no)[:4000]):
         return ""
     stato["totali_non_suoi"] = firma
