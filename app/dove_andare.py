@@ -183,8 +183,9 @@ def _elenco_mostre(pagina: str, citta: str) -> list[dict]:
 
 def _scheda_mostra(pagina: str) -> dict:
     def dopo(che: str, quanto: int) -> str:
-        m = re.search(rf'<span class="lato">{che}:</span>(.{{1,3000}}?)</p>', pagina, re.S)
-        t = _testo(m[1]) if m else ""
+        _, _, poi = pagina.partition(f'<span class="lato">{che}:</span>')   # la prima e basta: provarle tutte, in una pagina rotta, erano tre secondi
+        dentro, fine, _ = poi[:3010].partition("</p>")
+        t = _testo(dentro) if fine else ""
         return t if len(t) <= quanto else t[:quanto].rpartition(" ")[0] + "…"
     return {"orari": dopo("Orari", 260), "costa": dopo("Costo del biglietto", 200), "via": dopo("Indirizzo", 80)}
 
