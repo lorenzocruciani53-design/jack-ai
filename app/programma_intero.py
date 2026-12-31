@@ -123,6 +123,11 @@ def _argomenti(a: ast.arguments) -> set[str]:
     return {x.arg for x in (*a.posonlyargs, *a.args, *a.kwonlyargs, a.vararg, a.kwarg) if x}
 
 
+# I nomi che ci mette il programma che li fa girare: Home Assistant, PlatformIO, i quaderni di Databricks, Snakemake.
+_OSPITI = (frozenset(("hass", "data", "logger", "output")), frozenset(("Import", "Export", "env", "projenv", "Return", "SConscript")), frozenset(("dbutils", "spark", "display", "sc")), frozenset(("snakemake",)))
+_DEGLI_OSPITI = ("hass", "Import", "dbutils", "snakemake")
+
+
 def sconosciuti(testo: str) -> dict[str, int]:
     """{nome: riga} usati in un posto dove nessuno li ha scritti: quando arriva li' il programma si ferma. Un «totale» dentro a una funzione non vale per le altre."""
     albero, _ = _albero(testo)
@@ -163,6 +168,9 @@ def sconosciuti(testo: str) -> dict[str, int]:
             for campo, v in ast.iter_fields(n):
                 if campo not in salta:
                     da_fare += [(x, fuori, dentro) for x in (v if isinstance(v, list) else [v]) if isinstance(x, ast.AST)]
+    for gruppo, segno in zip(_OSPITI, _DEGLI_OSPITI):
+        if segno in mancano:
+            mancano = {n: r for n, r in mancano.items() if n not in gruppo}
     return dict(sorted(mancano.items(), key=lambda x: x[1]))
 
 
@@ -242,17 +250,40 @@ def _stesso_corpo(testo: str) -> str:
     return ast.dump(ast.Module(body=f.body, type_ignores=[])) if isinstance(f, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)) else ""
 
 
+def _tutto_a_posto(prima: str, dopo: str, sue: dict[str, str]) -> bool:
+    """Rimettendo un pezzo, gli altri restano com'erano: la funzione rimessa non finisce sotto al decoratore di un'altra, e la prima riga e la descrizione del programma restano le prime (31/12/2026, controllo del codice)."""
+    pa, da = _albero(prima)[0], _albero(dopo)[0]
+    if pa is None or da is None:
+        return da is not None   # il programma non si leggeva: guardano gli altri controlli
+    come = lambda a: {n.name: ast.dump(n) for n in a.body if isinstance(n, (*_FUNZIONI, ast.ClassDef))}  # noqa: E731
+    c_erano, ci_sono = come(pa), come(da)
+    return (all(ci_sono.get(n) == t for n, t in c_erano.items() if n not in sue) and all(n not in ci_sono or ci_sono[n] == come(x).get(n) for n, t in sue.items() if (x := _albero(t)[0]) is not None)
+            and ast.get_docstring(pa) == ast.get_docstring(da) and prima.startswith("#!") == dopo.startswith("#!"))
+
+
+def _testa_di(corpo: str) -> int:
+    """Quante righe, in cima, vanno lasciate per prime: «#!», la descrizione, gli import."""
+    righe = corpo.split("\n")
+    k = max((i + 1 for i, r in enumerate(righe) if re.match(r"(?:import|from)\s+[\w.]", r) and "(" not in r and not r.endswith("\\")), default=0)
+    k = max(k, next((i for i, r in enumerate(righe) if not re.match(r"#!|#.*coding[:=]", r)), len(righe)))
+    for n in (_albero(corpo)[0] or ast.Module(body=[], type_ignores=[])).body:
+        if not (isinstance(n, (ast.Import, ast.ImportFrom)) or isinstance(n, ast.Expr) and isinstance(n.value, ast.Constant) and isinstance(n.value.value, str)):
+            break
+        k = max(k, n.end_lineno)
+    return k
+
+
 def rimesse(adesso: str, nuovo: str, quali: dict[str, str]) -> str | None:
     """Il pezzo nuovo con quello che era sparito, in un posto dove il programma parte. None = da solo non si puo' rimettere."""
     corpo, sparito = nuovo.strip("\n"), "\n\n\n".join(quali.values())
     if adesso.count(nuovo) != 1 or not corpo.strip() or corpo[:1].isspace() or not re.search(rf"(?m)^{re.escape(corpo.split(chr(10))[0])}", adesso):
         return None
     righe = corpo.split("\n")
-    dopo_gli_import = max((i + 1 for i, r in enumerate(righe) if re.match(r"(?:import|from)\s+[\w.]", r) and "(" not in r and not r.endswith("\\")), default=0)
+    dopo_gli_import = _testa_di(corpo)
     for prova in ("\n".join([*righe[:dopo_gli_import], "", sparito, *([""] if righe[dopo_gli_import:][:1] != [""] else []), *righe[dopo_gli_import:]]) if dopo_gli_import else f"{sparito}\n\n\n{corpo}", f"{corpo}\n\n\n{sparito}"):
         prova = nuovo.replace(corpo, prova, 1)
         intero = adesso.replace(nuovo, prova, 1)
-        if not rotto(intero) and not _troppo_presto(intero):
+        if not rotto(intero) and not _troppo_presto(intero) and _tutto_a_posto(adesso, intero, quali):
             return prova
     return None
 
@@ -270,6 +301,11 @@ def rotto(dopo: str, prima: str | None = None) -> str:
     return "; ".join(f"alla riga {r} usa «{n}», che li' non c'e' (ne' scritto ne' importato)" for n, r in list(mancano.items())[:4])
 
 
+def _riga(testo: str, quale: int) -> str:
+    righe = testo.split("\n")
+    return righe[quale - 1].strip() if 0 < quale <= len(righe) else ""
+
+
 def _come_va(perche: str) -> str:
     return "non parte" if "errore di scrittura" in perche else "si ferma"   # se quella funzione non la chiama nessuno, il programma intanto parte
 
@@ -281,6 +317,9 @@ def segna(stato: dict, percorso: str, dopo: str | None) -> str:
     if not perche:
         rotti.pop(percorso, None)
         return ""
+    if com_era and (era := _albero(com_era)[1]) and (ora := _albero(dopo)[1]) and _riga(dopo, ora[0]) == _riga(com_era, era[0]):   # «print 'ciao'»: e' un programma per un altro Python, o era gia' cosi'
+        rotti.pop(percorso, None)
+        return f"\n(Era gia' cosi' prima di questa modifica: {perche}. Se l'utente ha chiesto di farlo partire correggila, se no lasciala com'e'.)"
     rotti[percorso] = perche
     return f"\nATTENZIONE: «{percorso}» adesso {_come_va(perche)}: {perche}. Sistemalo prima di andare avanti."
 
@@ -325,6 +364,8 @@ async def prepara(stato: dict, percorso: str, vecchio: str, nuovo: str, chiesto,
         return senza[0], senza[1], f"\n(Quella di prima, {', '.join(f'«{n}»' for n in senza[2])}, l'avevo rimessa io: adesso c'e' solo la tua.)"
     adesso = com_e.replace(vecchio, nuovo, 1)
     sparite = perse(vecchio, nuovo, adesso) if nuovo.strip() and not rotto(com_e) else {}
+    if sparite and (intere := _blocchi(com_e)) is not None:   # il pezzo finiva a meta' della funzione: rimessa cosi' tornava senza il suo «return», e il programma stampava None senza dire niente
+        sparite = {n: t for n, t in sparite.items() if intere.get(n) == t}
     if not sparite or _VIA.search(str(chiesto or "")[:6000]):   # «togli la funzione stima», in due mosse: rimessa, non se ne andava piu'
         return vecchio, nuovo, ""
     corpi = {_stesso_corpo(t) for t in _blocchi(nuovo).values()} - {""}

@@ -64,12 +64,13 @@ def _valore(testo: str) -> str:
         return f"{float(t.replace(',', '.')):g}"
     if (n := _NUMERO.fullmatch(t)) and not re.match(r"0\d", n[1]):   # 00184 e 007 non sono 184 e 7
         return f"{float(re.sub(r'[.\s]', '', n[1]) + '.' + (n[2] or '0')):.2f}" + "".join(x for x in "$£" if x in t)
-    return _liscio(t)
+    return _liscio(t) or t   # «?» non e' una casella vuota
 
 
 def _nome(testo: str) -> str:
-    """«Rossi Anna» e «Anna Rossi» sono la stessa persona."""
-    return " ".join(sorted(re.findall(r"\w+", _valore(testo))))
+    """«Rossi Anna» e «Anna Rossi» sono la stessa persona. I numeri no: il 3 maggio non e' il 5 marzo, e «via Roma 12, 3» non e' «via Roma 3, 12»."""
+    parole = re.findall(r"\w+", _valore(testo))
+    return " ".join([*sorted(p for p in parole if not p[0].isdigit()), *(p for p in parole if p[0].isdigit())]) or _valore(testo)
 
 
 def _righe(testo) -> list[str]:
@@ -117,6 +118,27 @@ def _tabella(a: list[str], b: list[str]) -> tuple[str, int] | None:
         if colonne == quante[1].most_common(1)[0][0] and all(q[colonne] >= max(2, 0.6 * len(righe)) for q, righe in zip(quante, (a, b))):
             return sep, colonne
     return None
+
+
+# La riga dei nomi delle colonne si riconosce da come si chiamano. «Rossi Anna; Pisa», uguale in tutti e due e senza numeri, era presa per quella: una persona spariva, e «in tutto» era uno in meno (31/12/2026, controllo del codice).
+_TESTATE = frozenset((
+    "nome nomi cognome nominativo nominativi cliente clienti socio soci allievo allievi alunno alunni iscritto iscritti partecipante partecipanti persona persone ospite ospiti invitato invitati paziente dipendente operaio volontario atleta giocatore bambino bambini figlio genitore referente responsabile autore "
+    "chi cosa quando dove data date giorno ora ore orario orari mese anno settimana scadenza inizio fine arrivo partenza prezzo prezzi costo costi importo importi totale quota quote euro eur € saldo acconto caparra tariffa sconto iva quantita qta q.ta qt pezzi numero num n nr id codice cod articolo prodotto prodotti voce voci descrizione "
+    "categoria tipo marca modello taglia colore misura peso stato note nota annotazioni telefono cellulare cell tel email mail e-mail indirizzo citta comune paese provincia cap fermata fermate pagato pagata turno ruolo mansione reparto classe corso livello attivita servizio servizi fornitore ditta azienda negozio posto camera stanza tavolo menu "
+    "allergie intolleranze dieta presenza presente firma posizione squadra gara tempo punti punteggio voto materia argomento titolo compito fatto spuntato risposta conferma ingrediente dose percorso mezzo targa km auto animale razza eta nascita sesso gruppo sezione parte "
+    "name names surname date day time price cost amount total quantity qty item product code phone address city notes status type category description "
+    "datum preis menge betrag telefon adresse stadt bemerkung nom prenom prix quantite montant ville adresse fecha nombre apellido precio cantidad importe direccion ciudad").split())
+_LEGA = frozenset("di del della dei delle da dal in a al e il la lo i le per con ultimo ultima prossimo prossima primo prima nuovo nuova medio media unitario unitaria of per the und".split())
+
+
+def _e_testata(riga: list[str]) -> bool:
+    """I nomi delle colonne: almeno meta' delle caselle sono parole da intestazione («Quota 2026», «Data di nascita»)."""
+    piene = [c for c in riga if c]
+    buone = 0
+    for c in piene:
+        parole = _liscio(re.sub(r"\([^)]{0,30}\)|\b(?:19|20)\d\d\b|[/.:]", " ", c)).split()
+        buone += bool(parole) and any(p in _TESTATE for p in parole) and all(p in _TESTATE or p in _LEGA for p in parole)
+    return len(piene) > 1 and 2 * buone >= len(piene)
 
 
 def _di_fila(valori: list[str]) -> bool:
@@ -191,6 +213,25 @@ def _spostate(prima: list[str], dopo: list[str], na: str, nb: str, come: dict[st
     return [_elenco(f"Hanno cambiato posto (prima in «{na}», poi in «{nb}»)", mosse)] if mosse and set(prima) == set(dopo) else []
 
 
+def _altro_ordine(prima: list[str], dopo: list[str], nb: str, come: dict[str, str]) -> list[str]:
+    """Le stesse, in un altro ordine: si dice, e com'e' quello nuovo."""
+    if prima == dopo or sorted(prima) != sorted(dopo):
+        return []
+    return [f"- Sono le stesse ma in un altro ordine. In «{nb}»: " + "; ".join(_corta(come[k]) for k in dopo[:VOCI]) + ("; …" if len(dopo) > VOCI else "")]
+
+
+def _solo_segni(a: list[str], b: list[str], na: str, nb: str) -> list[str]:
+    """Le stesse parole con accenti, apostrofi, maiuscole o punteggiatura diversi: «che cosa mi hanno corretto?»."""
+    di_la: dict[str, list[str]] = {}
+    for r in b:
+        di_la.setdefault(_liscio(r) or r, []).append(" ".join(r.split()))
+    cambi = []
+    for r in a:
+        if (altre := di_la.get(_liscio(r) or r)) and (sua := " ".join(r.split())) != (x := altre.pop(altre.index(sua)) if sua in altre else altre.pop(0)):
+            cambi.append(_che_parole(sua, x))
+    return [_elenco(f"Stesse parole, ma cambiano accenti, apostrofi, maiuscole o punteggiatura (prima in «{na}», poi in «{nb}»)", cambi)] if cambi else []
+
+
 def _a_colonne(a: list[str], b: list[str], na: str, nb: str, comuni_anche: bool, voci: dict, numerati: bool = False) -> list[str] | None:
     """Due elenchi con le stesse colonne: riga per riga, dal nome."""
     come = _tabella(a, b)
@@ -199,9 +240,10 @@ def _a_colonne(a: list[str], b: list[str], na: str, nb: str, comuni_anche: bool,
     sep, colonne = come
     totali = [{i for i, r in enumerate(righe) if _e_totale(r, sep, i == len(righe) - 1)} for righe in (a, b)]
     ra, rb = ([c for i, r in enumerate(righe) if i not in t and len(c := _celle(r, sep, colonne)) == colonne] for righe, t in zip((a, b), totali))
-    testa = ra[0] if ra and rb and [_liscio(x) for x in ra[0]] == [_liscio(x) for x in rb[0]] and not any(_NUMERO.fullmatch(x) for x in ra[0] if x) and len(ra) > 2 and sep in "|\t;" and not ra[0][-1].endswith("spuntato") else None
-    if testa:
-        ra, rb = ra[1:], rb[1:]
+    qui, li = (bool(len(r) > 1 and _e_testata(r[0])) for r in (ra, rb))
+    testa, altra = ra[0] if qui else None, rb[0] if li else None
+    forse = "" if qui or li or not ra or not rb or [_liscio(x) for x in ra[0]] != [_liscio(x) for x in rb[0]] or any(re.search(r"\d", x) for x in ra[0]) or sep not in "|\t;," or ra[0][-1].endswith("spuntato") else ", ".join(ra[0])
+    ra, rb = ra[qui:], rb[li:]
     if not ra or not rb or not (chiave := _chiave(ra, rb, colonne)):
         return None
     da, db = _per_nome(ra, chiave), _per_nome(rb, chiave)
@@ -213,9 +255,11 @@ def _a_colonne(a: list[str], b: list[str], na: str, nb: str, comuni_anche: bool,
         if k not in db:
             continue
         cambi = [(c, prima[c], db[k][c]) for c in range(colonne) if c not in chiave and c not in ferme and _valore(prima[c]) != _valore(db[k][c])]
+        if cambi and _che_e(prima, chiave) != _che_e(db[k], chiave):   # «12:30 (Zumba): in «A» Boxe, in «B» Zumba»
+            come_si_chiama[k] = " ".join(prima[c] for c in chiave)
         if cambi:
             dove_cambia[come_si_chiama[k]] = {c for c, _x, _y in cambi}
-            diverse.append(f"{come_si_chiama[k]}: " + ", ".join((f"{testa[c]} " if testa and testa[c] else "") + f"in «{na}» {x or 'vuoto'}, in «{nb}» {y or 'vuoto'}" for c, x, y in cambi))
+            diverse.append(f"{come_si_chiama[k]}: " + ", ".join((f"{(testa or altra)[c]} " if (testa or altra) and (testa or altra)[c] else "") + f"in «{na}» {x or 'vuoto'}, in «{nb}» {y or 'vuoto'}" for c, x, y in cambi))
         else:
             uguali.append(come_si_chiama[k])
     simili = []
@@ -237,9 +281,13 @@ def _a_colonne(a: list[str], b: list[str], na: str, nb: str, comuni_anche: bool,
     fuori.append(f"- Uguali in tutti e due: {len(uguali)}" + (": " + "; ".join(uguali[:VOCI]) if comuni_anche and uguali else ""))
     if ferme or numerati:
         fuori += _spostate(list(da), list(db), na, nb, come_si_chiama)
+    elif not solo_a and not solo_b and not diverse:
+        fuori += _altro_ordine(list(da), list(db), nb, come_si_chiama)
+    if testa and altra and [_liscio(x) for x in testa] != [_liscio(x) for x in altra]:
+        fuori.append(f"- I nomi delle colonne: in «{na}» {', '.join(testa)}; in «{nb}» {', '.join(altra)}")
     altre = [[r for i, r in enumerate(righe) if i in t or len(_celle(r, sep, colonne)) != colonne] for righe, t in zip((a, b), totali)]
     if not any(i in t and not _TOTALE_E_BASTA.match(_taglia(r, sep)[0]) or i not in t and i > 0 and len(_celle(r, sep, colonne)) != colonne for righe, t in zip((a, b), totali) for i, r in enumerate(righe)):   # se una riga non si e' capita, il conto lo farebbe sbagliato
-        fuori.append(f"- In tutto: {len(rb)} in «{nb}», {len(ra)} in «{na}»" + (" (senza contare le intestazioni)" if testa or len(ra) < len(a) or len(rb) < len(b) else ""))
+        fuori.append(f"- In tutto: {len(rb)} in «{nb}», {len(ra)} in «{na}»" + (" (senza contare le intestazioni)" if testa or altra or len(ra) < len(a) or len(rb) < len(b) else f" (contando anche la prima riga, «{_corta(forse)}»)" if forse else ""))
     lisce = [{_liscio(r) for r in x} for x in altre]
     for nome, righe, di_la in ((na, altre[0], lisce[1]), (nb, altre[1], lisce[0])):
         if diverse_fuori := [r for r in righe if _liscio(r) not in di_la]:
@@ -291,7 +339,9 @@ def _a_frasi(a: list[str], b: list[str], na: str, nb: str, comuni_anche: bool, v
     fuori.append(f"- Uguali in tutti e due: {comuni}" + (": " + "; ".join(_corta(f) for f, k in zip(fa, la) if cb[k])[:3000] if comuni_anche and comuni else ""))
     if numerati and len(set(la)) == len(la):
         fuori += _spostate(la, lb, na, nb, dict(zip(la, fa)))
-    return fuori
+    elif not cambiate and not resto_a and not resto_b and len(set(la)) == len(la):
+        fuori += _altro_ordine(la, lb, nb, dict(zip(lb, fb)))
+    return fuori + _solo_segni(fa, fb, na, nb)
 
 
 def confronto(prima: str, dopo: str, nome_prima: str, nome_dopo: str, comuni_anche: bool = False, voci: dict | None = None) -> str:
@@ -300,6 +350,8 @@ def confronto(prima: str, dopo: str, nome_prima: str, nome_dopo: str, comuni_anc
     if not a or not b:
         return ""
     if [_liscio(x) for x in a] == [_liscio(x) for x in b]:
+        if segni := _solo_segni(a, b, nome_prima, nome_dopo):
+            return f"- Le stesse {len(a)} righe, nello stesso ordine: le parole non cambiano.\n" + segni[0]
         return f"- Sono uguali: le stesse {len(a)} righe, nello stesso ordine."
     ta, tb = _titolo(prima), _titolo(dopo)
     if ta and tb and a[0] == ta and b[0] == tb:

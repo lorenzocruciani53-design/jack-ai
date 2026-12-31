@@ -85,12 +85,19 @@ def di_che_parla(cerca, righe, sue) -> list[str]:
 _UN_PREZZO = re.compile(r"(?:[€$£]\s?)?\d{1,4}(?:[.,]\d{1,2})?\s?(?:€|\$|£|euro?|eur|%|cent\w*)?", _I)
 
 
+# «Tutti i 10 euro diventano 12», «tutto quello che costa 10 euro»: le vuole tutte, qualunque cosa ci sia scritto accanto
+_TUTTI_QUELLI = re.compile(r"\btutt[aeio]\s{1,3}(?:(?:i|gli|le|quanti|da)\s{1,3})?(?:\d|prezz\w|import\w|cost\w|quell\w|cio|tariff\w)|\bogni\s{1,3}(?:\d|prezzo|importo|cosa|tariffa)|\bqualunque\b|\b(?:all|every)\s{1,3}(?:the\s{1,3})?(?:\d|[€$£]|price|amount)", _I)
+# «nel foglio delle iscrizioni», «nel file iscrizione»: e' il nome del file, non quello che costa
+_IL_FILE_DI = re.compile(r"\b(?:file|foglio|documento|cartella|elenco|modulo|tabella|listino|volantino|sito|programma)\s{1,3}(?:(?:d(?:i|el|ello|ella|ei|egli|elle)|per|su|chiamat\w|excel|word)\s{1,3}|dell['’]){0,2}[\w.-]{2,40}", _I)
+
+
 def di_altro(cerca, righe, sue) -> tuple[list[int], list[int]]:
     """«6,00 euro» sta nella riga del ridotto e in quella della mazza rotta, e l'utente ha detto «ridotto»: (le righe che ne parlano, quelle che dicono altro). ([], []) = parlano tutte della stessa cosa, o non si sa (31/12/2026)."""
-    if not _UN_PREZZO.fullmatch(_liscio(cerca)) or len(righe) < 2:
+    detto = _liscio(sue if isinstance(sue, str) else " ".join(map(str, sue or ())))[:6000]
+    if not _UN_PREZZO.fullmatch(_liscio(cerca)) or len(righe) < 2 or _TUTTI_QUELLI.search(detto):
         return [], []
     radice = lambda p: p[:-1] if len(p) > 4 else p  # noqa: E731
-    dette = {radice(p) for p in re.findall(r"[^\W\d_]{4,}", _liscio(sue if isinstance(sue, str) else " ".join(map(str, sue or ())))[:6000]) if p not in _GENERICHE}
+    dette = {radice(p) for p in re.findall(r"[^\W\d_]{4,}", _IL_FILE_DI.sub(" ", detto)) if p not in _GENERICHE}
     nelle = [{radice(p) for p in re.findall(r"[^\W\d_]{4,}", _liscio(re.sub(r"<[^<>]{0,300}>", " ", str(r)))) if p not in _GENERICHE} for r in righe]
     buone = {p for p in dette if 0 < sum(p in n for n in nelle) < sum(map(bool, nelle))}
     ne_parlano = [i for i, n in enumerate(nelle) if n & buone]

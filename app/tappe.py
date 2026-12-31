@@ -287,7 +287,7 @@ _SE_MANCA = re.compile(r"(?i)^(?:ma\s+)?(?:se|dove|quando|if|where|si|wenn|falls
 
 # «Firma Tiziana Leoni, agenzia…» dice come finisce la lettera appena chiesta; «firma il contratto» e' un'altra cosa.
 _LA_FIRMA = re.compile(r"^(?:[Ff]irma(?:l[oaei]|ti)?|[Ff]irmato)(?:\s*:)?\s+(?:(?:come|con|a\s+nome(?:\s+di)?|per|da\s+parte\s+di)\s+(?!il\s|la\s|lo\s|i\s|le\s|gli\s)|(?=[A-ZÀ-Ý][a-zà-ÿ])|"
-                       r"(?:il|la|lo|l['’])\s*(?=(?!contratt|document|modul|pdf|file|fogli|letter|ricevut|preventiv|verbal|fattur|deleg|copi|cart|ordin|bozz|liberatori|iscrizion)[a-zà-ÿ]{3,20}\s+[A-ZÀ-Ý][a-zà-ÿ]))(?![^\n.!?]{0,40}:\s)")   # «firma la maestra Ines»
+                       r"(?:il|la|lo|l['’])\s*(?=(?!contratt|document|modul|pdf|file|fogli|letter|ricevut|preventiv|verbal|fattur|deleg|copi|cart|ordin|bozz|liberatori|iscrizion|domand|petizion|registr|consens|richiest|autorizz|dichiaraz|informativ|adesion|polizz|mandat|procur|accord|convenz|rinnov|disdett|quietanz|bolla|sched|certificat|proposta|offerta)[a-zà-ÿ]{3,20}\s+[A-ZÀ-Ý][a-zà-ÿ]))(?![^\n.!?]{0,40}:\s)")   # «firma la maestra Ines»
 
 _DA_FIRMARE = re.compile(r"(?i)\b(?:scriv|prepar|fammi|fai|crea|butta)\w*\b[^.!?\n]{0,60}?\b(?:avvis|cartell[oi]\b|letter|comunica|invit|messaggi|mail\b|circolar|volantin|bigliett|annunc|richiest|disdett|discors|rispost)")
 

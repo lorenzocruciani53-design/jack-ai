@@ -22,7 +22,9 @@ _NOTE = re.compile(r"\b(?:note|nota|annotazion\w*|osservazion\w*|comment\w*|note
 _FONTE = r"(?:(?:aggiornat|inserit|registrat|importat|riportat|copiat|compilat|modificat|updated|imported|copied)[a-z]{0,2}\s{1,3}(?:(?:dati|i dati|tutto)\s{1,3})?)?(?:da|dal|dalla|dai|dagli|con|secondo|come da|vedi|from|by|as per)\s{1,3}(?:(?:il|la|file|documento|foglio|elenco|the)\s{1,3}){0,2}"
 _SOSTITUISCI = re.compile(r"\b(?:sostitu|riscriv|rimpiazz|cancell|togli|elimin|svuot|al posto|replace|rewrite|overwrite|instead)\w*")
 _DI_CHI = re.compile(r"\b(?:nome|cognome|nominativo|client[ei]|ospit[ei]|pazient[ei]|soci[oa]|alliev[oa]|alunn[oa]|iscritt[oa]|student[ei]|person[ae]|intestatari[oa]|prodott[oi]|articol[oi]|descrizion[ei]|titol[oi]|name|customer|guest|patient|member|student|product|item|title|"
-                     r"kunde|gast|mitglied|produkt|nom|client|produit|cliente|producto|artikel|article)\b")
+                     r"kunde|gast|mitglied|produkt|nom|client|produit|cliente|producto|artikel|article|"
+                     r"dipendent[ei]|condomin[oi]|autist[ai]|allenator[ei]|allenatrice|proprietari[oa]|responsabil[ei]|referent[ei]|operai[oa]|inquilin[oi]|titolar[ei]|fornitor[ei]|medic[oi]|dottor\w*|docent[ei]|insegnant[ei]|maestr[oa]|genitor[ei]|utent[ei]|conducent[ei]|collega|impiegat[oa]|tecnic[oi]|"
+                     r"atlet[ai]|giocator[ei]|operator[ei]|addett[oi]|assistit[oa]|volontari[oa]|barist[ai]|camerier[ei]|infermier[ei]|istruttor[ei]|padron[ei]|chi|employee|driver|coach|owner|teacher|tenant|fahrer|mitarbeiter)\b")
 _VUOTE = frozenset("il lo la i gli le un una di del della dei delle da dal dalla e ed o in nel nella con per su sul al alla non si no arnia riga scheda dato dati file documento the of and to in on with is was".split())
 
 
@@ -50,6 +52,10 @@ def _lo_stesso_nome(a, b) -> bool:
     return len(a) >= 2 and a == b
 
 
+def _senza_titoli(nome) -> set[str]:
+    return {p for p in re.findall(r"[^\W\d_]{2,}", liscio(str(nome or ""))) if p not in ("sig", "sigra", "ra", "signor", "signora", "dott", "dottor", "dottoressa", "ssa", "dr", "ing", "avv", "geom", "prof", "mr", "mrs", "herr", "frau", "di", "de", "del", "della")}
+
+
 def _di_un_altro(r: dict, chiave: str, n: int, colonne: list[str], celle: list[list[str]]) -> bool:
     """«Sposta Ugo Bo alle 11:00», e alle 11:00 c'e' Rita Bassi: la riga delle 11:00 non e' la sua, e Rita spariva (31/12/2026, controllo del codice). Se la riga la dice il nome, il resto sono i dati nuovi."""
     if chiave.lower() == "riga" or _DI_CHI.search(liscio(chiave)):
@@ -57,6 +63,8 @@ def _di_un_altro(r: dict, chiave: str, n: int, colonne: list[str], celle: list[l
     for j, c in enumerate(colonne):
         k = next((k for k in r if k != chiave and _uguali(k, c)), "")
         sue = [m for m, x in enumerate(celle) if k and r[k] and j < len(x) and (_uguali(r[k], x[j]) or _lo_stesso_nome(r[k], x[j]))]
+        if k and not sue and (detto := _senza_titoli(r[k])):   # «Ugo», «Sig. Ugo Bo»
+            sue = [m for m, x in enumerate(celle) if j < len(x) and (li := _senza_titoli(x[j])) and (detto <= li or li <= detto)]
         if sue and n not in sue and _DI_CHI.search(liscio(c)):
             return True
     return False

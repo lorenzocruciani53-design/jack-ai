@@ -44,13 +44,25 @@ def _righe(dati: bytes, a: dict):
 
 # «Lo stesso importo di Gennaio», «il doppio dei metri di Rita Bassi»: il nome dice da dove viene il dato, non di chi e' la casella.
 _PARAGONE = re.compile(r"\b(?:stess[oaie]|doppio|tripl\w+|meta|ugual\w*|come (?:dice|ha dett|ha chiest|quell|per|fatt|i |il |la |le )|quant[oaie](?![^.;:\n]{0,30}\b(?:vuol|vogl|chied|chiest|dett|dic|prend|pres|serv|occup|desider|want|ask|need))"
-                       r"|(?:dat|dett|chiest|comunicat|indicat|riferit|mandat|scritt|ricevut|arrivat|portat|segnalat|confermat|firmat)[oaie] da|richiest\w* (?:di|da)|secondo|accanto|vicin[oa]|fianco|di fronte|dietro|dopo|prima di|invece|insieme|al posto|sent by|asked by|next to|instead|rispetto|pari a|copi\w+|same|double|twice|half|like|than|equal|gleich\w*|doppelt\w*|m[eê]me|mismo|igual)[^.;:\n]{0,30}$")
+                       r"|(?:dat|dett|chiest|comunicat|indicat|riferit|mandat|scritt|ricevut|arrivat|portat|segnalat|confermat|firmat)[oaie] da|(?:ha|hanno|aveva) (?:dett|scritt|chiest|mandat|comunicat|segnalat|riferit|girat)\w*|(?:mail|email|messaggi\w*|letter[ae]|telefonat\w*|parol[ae]|nota|indicazion\w*|scheda|modulo) (?:di|da)|richiest\w* (?:di|da)|riport\w*|ripres\w*|ricav\w*|precedent\w*|"
+                       r"secondo|accanto|vicin[oa]|fianco|di fronte|dietro|dopo|prima di|invece|insieme|al posto|sent by|asked by|next to|instead|rispetto|pari a|copi\w+|same|double|twice|half|like|than|equal|gleich\w*|doppelt\w*|m[eê]me|mismo|igual)[^.;:\n]{0,30}$")
 
 
 def _parla_di_lei(parole: dict[int, set], colonne: set, riga: int, detto: str) -> bool:
     """Nella spiegazione c'e' una parola che ha solo quella riga: «i metri di Piero, come dice Anna Verdi», «il banco dei libri»."""
     sue = {p for p in parole.get(riga, set()) - colonne if len(p) >= 3}
     return any(p in sue and sum(p in x for x in parole.values()) == 1 for p in _parole(detto))
+
+
+def _nominate(chi: dict[int, str], frase: str) -> list[tuple[int, int]]:
+    """[(la riga, dove sta nella frase)]. «Il taglio uomo» non e' «Taglio»: vince il nome piu' lungo. frase: solo parole, con uno spazio davanti e uno in fondo."""
+    fuori = []
+    for r, n in sorted(((r, " ".join(re.findall(r"[^\W_]+", liscio(n)))) for r, n in chi.items()), key=lambda x: -len(x[1])):
+        dove = frase.find(f" {n} ") if n else -1
+        if dove >= 0:
+            fuori.append((r, dove))
+            frase = frase.replace(f" {n} ", f" {'#' * len(n)} ")
+    return sorted(fuori)
 
 
 def di_un_altro(chi: dict[int, str], parole: dict[int, set], colonne: set, lettere: str, riga: int, detto: str, valore) -> str:
@@ -63,7 +75,7 @@ def di_un_altro(chi: dict[int, str], parole: dict[int, set], colonne: set, lette
     detto, frase = str(detto or "")[:1000], f" {' '.join(re.findall(r'[^\W_]+', liscio(str(detto or ''))[:1000]))} "
     if riga not in chi:
         return ""
-    dette = [r for r, n in chi.items() if (dov_e := frase.find(f" {' '.join(re.findall(r'[^\W_]+', liscio(n)))} ")) >= 0 and not _PARAGONE.search(frase[max(0, dov_e - 60):dov_e + 1])]
+    dette = [r for r, dov_e in _nominate(chi, frase) if not _PARAGONE.search(frase[max(0, dov_e - 60):dov_e + 1])]
     if dette:
         return "" if riga in dette or len(dette) > 1 or _parole(chi[dette[0]]) & _parole(valore) else (
             f"NON SCRITTO: {lettere}{riga} e' nella riga di «{chi[riga][:60]}», e tu parli di «{chi[dette[0]][:60]}», che sta alla riga {dette[0]}: la sua casella e' {lettere}{dette[0]}." + insisti)
@@ -88,26 +100,64 @@ def di_un_altro(chi: dict[int, str], parole: dict[int, set], colonne: set, lette
     return ""
 
 
-_DA_AGGIUNGERE = re.compile(r"\b(?:aggiun\w*|inser\w*|nuov[oaie]|anche|tutt[oaie]|ognun\w*|add\w*|new|all)\b")   # Ivo e' da mettere in fondo, e intanto si sistemano gli altri
+_DA_AGGIUNGERE = re.compile(r"\b(?:aggiun\w*|inser\w*|nuov[oaie]|anche|tutt[oaie]|ognun\w*|ogni|altr[oaie]|rest[oi]|total\w*|somm\w*|ordin\w*|scambi\w*|add\w*|new|all|every|others?)\b")   # Ivo e' da mettere in fondo, e intanto si sistemano gli altri
 
 
-def _di_chi_parlava(dati: bytes, a: dict, chiesto: str, riga: int, spiegazione: str) -> str:
+# In minuscolo sono anche parole di tutti i giorni: «la rosa», «il viola», «la marina».
+_ANCHE_PAROLE = frozenset("""rosa viola bianca santa santo vittoria marina gemma perla stella luna fiore gloria grazia serena chiara clemente felice pia pio sole alba aurora angelo bruno leone margherita massimo massima costanza speranza libero libera franco franca guida mina
+    giusto giusta vera marca duca natale pasquale primo secondo quinto settimo domenica sabato italia asia africa neve celeste gioia letizia prudenza modesto onesto fortunato mare rocco salvatore benedetto benedetta bella fabbro ferro rossi bianchi neri verdi piatti conti pace costa
+    monti villa fontana ferrari sala testa basso basile gallo""".split())
+
+
+def _di_chi_parlava(dati: bytes, a: dict, chiesto: str, riga: int, spiegazione: str, lettere: str) -> str:
     """La spiegazione dice solo «Aggiorno i metri»: se l'utente ha nominato una persona sola, che nel foglio non c'e', e di quella riga non ha detto niente, la riga non e' la sua (31/12/2026)."""
     chi, parole, colonne = _righe(dati, a)
-    persone = {m[0] for m in _NOME.finditer(chiesto) if liscio(m[0].split()[0]) in _DI_PERSONA and not _NON_PERSONE.search(liscio(m[0]))}
-    if riga not in chi or len(persone) != 1 or _DA_AGGIUNGERE.search(liscio(chiesto)) or _parla_di_lei(parole, colonne, riga, f"{chiesto} {spiegazione}") or _parole(chi[riga]) & _parole(chiesto):
+    detto = liscio(chiesto)
+    if riga not in chi or _DA_AGGIUNGERE.search(detto) or re.search(rf"\b(?:casell[ae]|cell[ae]|righ?[ae]|cell|row|zelle|zeile)\b[^.;\n]{{0,20}}\b(?:[a-z]{{1,3}})?{riga}\b|\b{re.escape(lettere.lower())}{riga}\b", detto) or re.search(r"\b(?:total\w*|somma)\b", liscio(chi[riga])):
+        return ""   # la casella l'ha detta lui, o e' un conto
+    # Chi ha nominato, fra quelli del foglio: per intero, o col solo nome o cognome se e' una persona e ce n'e' una sola. Anche in minuscolo: chi parla a voce non mette maiuscole (1/1/2027, controllo del codice).
+    frase = f" {' '.join(re.findall(r'[^\W_]+', detto))} "
+    fonte = lambda dove: bool(_PARAGONE.search(frase[max(0, dove - 60):dove + 1]))  # noqa: E731
+    nominate = dict(_nominate(chi, frase))
+    pezzi: dict[str, set[int]] = {}
+    for r, n in chi.items():
+        if _NOME.fullmatch(n) or _parole(n) & _DI_PERSONA:
+            for p in _parole(n):
+                pezzi.setdefault(p, set()).add(r)
+    for p, rr in pezzi.items():
+        if len(rr) == 1 and len(p) >= 3 and p not in colonne and not rr & set(nominate) and (m := re.search(rf" {re.escape(p)} ", frase)) and (p in _DI_PERSONA or re.search(rf"(?<![^\W_]){p}(?![^\W_])", detto) and re.search(rf"(?<![^\W_]){p[:1].upper()}", chiesto)) and (p not in _ANCHE_PAROLE or re.search(rf"(?<=[^.!?\n] ){p.capitalize()}(?![^\W_])", chiesto)):
+            davanti = re.search(r"([^\W_]+) $", frase[:m.start() + 1])
+            if not (davanti and davanti[1] in _DI_PERSONA and davanti[1] not in _parole(chi[next(iter(rr))])):   # «ivo conti» non e' Ada Conti
+                nominate[next(iter(rr))] = m.start()
+    if riga in nominate or _parla_di_lei(parole, colonne, riga, f"{chiesto} {spiegazione}"):
         return ""
-    return di_un_altro(chi, parole, colonne, _CASELLA.fullmatch(str(a["casella"]).strip())[1].upper(), riga, f"per {next(iter(persone))}", a.get("valore"))
+    nominate = {r: d for r, d in nominate.items() if not fonte(d)}
+    fuori = {}
+    for m in _NOME.finditer(chiesto):
+        if liscio(m[0].split()[0]) in _DI_PERSONA and not _NON_PERSONE.search(liscio(m[0])):
+            fuori[" ".join(m[0].split())] = frase.find(f" {' '.join(re.findall(r'[^\W_]+', liscio(m[0])))} ")
+    if not fuori and not re.search(r"(?<=[^.!?\n] )[A-ZÀ-Ý]", chiesto.strip()):
+        for m in re.finditer(r" ([^\W\d_]{3,}) ([^\W\d_]{3,}) ", frase):
+            if m[1] in _DI_PERSONA and m[1] not in _ANCHE_PAROLE | set(pezzi) | colonne:
+                fuori[" ".join(x.capitalize() for x in m.groups() if x == m[1] or x in pezzi)] = m.start()
+    ignote = [n for n, d in fuori.items() if not fonte(max(d, 0)) and not any(_parole(n) <= _parole(x) or _parole(x) <= _parole(n) for x in chi.values()) and not _parole(n) <= parole[riga]]
+    if len(nominate) == 1 and not ignote:
+        r = next(iter(nominate))
+        return "" if _parole(chi[r]) & _parole(a.get("valore")) else (
+            f"NON SCRITTO: {lettere}{riga} e' nella riga di «{chi[riga][:60]}», e l'utente parla di «{chi[r][:60]}», che sta alla riga {r}: la sua casella e' {lettere}{r}. Se invece e' proprio la riga di «{chi[riga][:60]}» quella da cambiare, ripeti la stessa chiamata.")
+    if len(ignote) != 1 or nominate:
+        return ""
+    return di_un_altro(chi, parole, colonne, lettere, riga, f"per {ignote[0]}", a.get("valore"))
 
 
-def _dal_nome(dati: bytes, a: dict, detto: str) -> str:
+def _dal_nome(dati: bytes, a: dict, detto: str, chiesto: str = "") -> str:
     """Lo stesso con «quale»: «Piero Pace» e la spiegazione che parla di Ivo Conti, che nel foglio non c'e' ancora (31/12/2026: i suoi 5 metri sono finiti a Piero). Solo fra due persone."""
     chi, parole, colonne = _righe(dati, a)
     sue = [r for r, n in chi.items() if liscio(n) == liscio(a["quale"]).strip()]
     if len(sue) != 1 or not _NOME.fullmatch(chi[sue[0]]):
         return ""
     col = next((c for c, n in valori_mancanti._apri(dati, a)[2].nomi.items() if liscio(str(n or "")) == liscio(a.get("colonna") or "")), None)
-    return di_un_altro(chi, parole, colonne, _lettere(col), sue[0], detto, a.get("valore")) if col is not None else ""
+    return (di_un_altro(chi, parole, colonne, _lettere(col), sue[0], detto, a.get("valore")) or _di_chi_parlava(dati, a, chiesto, sue[0], detto, _lettere(col))) if col is not None else ""
 
 
 def _lettere(n) -> str:
@@ -133,9 +183,9 @@ async def guarda(stato: dict, a: dict, spiegazione, chiedi, chiesto: str = "") -
     if dati:
         with contextlib.suppress(Exception):   # un foglio che non si capisce: lo dice il PC
             spiegazione = spiegazione or ""
-            no = await argini.in_corsia("documenti", lambda: _dal_nome(dati, a, str(spiegazione)) if quale else di_un_altro(*_righe(dati, a), m[1].upper(), int(m[2]), str(spiegazione), a.get("valore")))
+            no = await argini.in_corsia("documenti", lambda: _dal_nome(dati, a, str(spiegazione), str(chiesto or "")[:4000]) if quale else di_un_altro(*_righe(dati, a), m[1].upper(), int(m[2]), str(spiegazione), a.get("valore")))
             if not no and m:
-                no = await argini.in_corsia("documenti", _di_chi_parlava, dati, a, str(chiesto or "")[:4000], int(m[2]), str(spiegazione)[:1000])
+                no = await argini.in_corsia("documenti", _di_chi_parlava, dati, a, str(chiesto or "")[:4000], int(m[2]), str(spiegazione)[:1000], m[1].upper())
     if no:
         stato.setdefault("caselle_di_altri", set()).add(questa)
     return no

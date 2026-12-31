@@ -13,10 +13,14 @@ from . import collegamento_pc, documenti_suoi, estranei, lavoro_pc
 _I = re.IGNORECASE
 _NEL_SITO = re.compile(r"\b(?:nel|sul|del|dal|al|il)\s{1,3}(?:mio\s{1,3}|nostro\s{1,3}|suo\s{1,3})?sit(?:o|arello|ino)\b|\bsito\s{1,3}(?:mio|nostro)\b|\b(?:on|in|to|from)\s{1,3}(?:the|my|our)\s{1,3}(?:web\s?)?site\b|\bthe\s{1,3}(?:web\s?)?site\b", _I)
 # un sito di altri, dove si entra: «cambia la password nel sito delle poste»
-_DI_ALTRI = re.compile(r"\b(?:password|account|profilo|abbonament\w*|prenotazion\w*|ordine|carrello|iscri\w*|registr\w*|login|accedi|entra\w*|compra\w*|acquist\w*|cerca\w*|guarda\w*|online|internet|browser|chrome|google|book\w*|order|sign)\b|https?:|www\.|\b[\w-]{2,40}\.(?:it|com|org|net|eu)\b", _I)
+_DI_ALTRI = re.compile(r"\b(?:password|account|profilo|abbonament\w*|prenotazion\w*|ordine|carrello|iscri\w*|registr\w*|login|accedi|entra\w*|compra\w*|acquist\w*|cerca\w*|guarda\w*|online|su internet|browser|chrome|google|book\w*|order|sign)\b|https?:|www\.|\b[\w-]{2,40}\.(?:it|com|org|net|eu)\b", _I)
 # «cambia l'ordine delle foto», «aggiungi una pagina con gli abbonamenti»: e' una pagina da scrivere, non un negozio dove entrare
-_DA_SCRIVERE = re.compile(r"\b(?:scritt[ae]|titol\w|pagin\w{1,2}|sezion\w|pulsant\w|bottone|testo|foto|immagin\w|color\w|men[uù]|orari|page|button|title|text)\b", _I)
+_DA_SCRIVERE = re.compile(r"\b(?:scritt[ae]|titol\w|pagin\w{1,2}|sezion\w|pulsant\w|bottone|testo|foto|immagin\w|color\w|men[uù]|orari|page|button|title|text|prezz\w|tariff\w|(?:numero|telefono|recapito|mail|email)\s(?:per|delle)|(?:mensil|annual|trimestral|settimanal)\w)\b|\bda\s{1,3}\d[\d.,]*(?:\s?(?:euro|€))?\s{1,3}a\s{1,3}\d|\d\s?(?:euro\b|€)", _I)
 _PAROLE_DA_PAGINA = re.compile(r"\b(?:abbonament\w*|prenotazion\w*|ordine|carrello|iscri\w*|registr\w*|compra\w*|acquist\w*|book\w*|order|sign)\b", _I)
+_IL_MIO = re.compile(r"\b(?:il\s{1,3}mio|la\s{1,3}mia|i\s{1,3}miei|le\s{1,3}mie|my)\s{1,3}(?:nuov\w\s{1,3})?(?:abbonament|prenotazion|ordin|carrell|iscrizion|acquist|annunc|profil|account|resid|medic|numero|dati|targ|volo|taglia|indirizz|iban|order|booking)", _I)   # «cambia il mio abbonamento sul sito»: e' il suo conto li' dentro
+_NOTI = re.compile(r"(?:amazon|ryanair|easyjet|wizz\w*|ita|trenitalia|italo|flixbus|booking|airbnb|expedia|ebay|subito|vinted|wallapop|idealista|immobiliare|aci|inps|inail|asl|spid|cup|anagraf\w*|agenzia|poste|enel|eni|tim|vodafone|wind\w*|iliad|fastweb|netflix|spotify|paypal|"
+                   r"facebook|instagram|tiktok|linkedin|youtube|google|ikea|zalando|decathlon|unieuro|mediaworld|esselunga|conad|coop|just\s?eat|deliveroo|glovo|tripadvisor|thefork|satispay|telepass|wikipedia)", _I)
+_SITO_E_NOME = re.compile(r"\b(?i:sito)\s{1,3}(?:(?i:web|internet|di|d[ae]l|dell[ao])\s{1,3}|(?i:dell)['’])?([\w'’-]{2,40})")
 _FRA_VIRGOLETTE = re.compile(r"[«“\"][^»”\"\n]{1,200}[»”\"]|[\w.+-]{1,60}@[\w.-]{1,80}")
 # «sul sito di Leaflet», «nel sito del comune»: di un altro, a meno che la cartella aperta si chiami cosi'
 _IL_SITO_DI = re.compile(r"\b(?i:sito)\s{1,3}(?:web\s{1,3})?(?:(?P<di>di|d['’]|of)|dell['’]|dell[oae]|degli|dei|del(?=\s))\s{0,3}(?P<chi>[\w'’-]{2,40})")
@@ -25,13 +29,23 @@ _UN_UFFICIO = re.compile(r"(?:comun|operator|ospedal|fornitor|inps|inail|agenzi|
 
 
 def _di_un_altro(chiesto: str, qui: str) -> bool:
-    """«sul sito di Leaflet», «nel sito del comune». «Il sito della pizzeria» invece puo' ben essere questo."""
+    """«sul sito di Leaflet», «nel sito del comune», «nel sito amazon». «Il sito della pizzeria» invece puo' ben essere questo."""
+    from . import tappe   # solo qui
+    for m in _SITO_E_NOME.finditer(chiesto):
+        nome = m[1]
+        if nome.lower()[:-1] in qui or tappe._COMANDO.fullmatch(nome):
+            continue
+        if _NOTI.fullmatch(nome) or nome[0].isupper() and re.search(r"(?i)sito\s{1,3}(?:web\s{1,3}|internet\s{1,3})?$", chiesto[:m.start(1)]) and nome.lower() not in ("il", "la", "ora", "adesso", "poi", "e"):
+            return True
     return any(m["chi"].lower()[:-1] not in qui and (bool(m["di"]) and m["chi"][0].isupper() or len(m["chi"]) > 2 and m["chi"].isupper() or bool(_UN_UFFICIO.match(m["chi"]))) for m in _IL_SITO_DI.finditer(chiesto))
 
 
 _UN_MOTORE = re.compile(r"\s*(?:https?://)?(?:www\.)?(?:google|bing|duckduckgo|ecosia|qwant|yahoo|startpage|search\.brave)\.[a-z]{2,6}(?:\.[a-z]{2})?(?:/(?:search|webhp|ricerca)?(?:\?\S{0,900})?)?\s*", _I)
 _TROVATA = re.compile(r"^\s*-\s*([^\n(]{1,200}?/index\.html?)\b", _I | re.MULTILINE)
 _PAGINA = re.compile(r"^\s*([^\n(]{1,120}\.(?:html?|php|jsx|tsx|vue|svelte|astro))\s*\(", _I | re.MULTILINE)
+
+
+_METTILO_NEL = re.compile(r"\b(?:mettil[oaie]|scrivil[oaie]|riportal[oaie]|aggiungil[oaie]|sistemal[oaie]|correggil[oaie])\s{1,3}(?:anche\s{1,3})?(?:nel|sul)\s", _I)
 
 
 def forse(stato: dict, nome: str, argomenti: dict) -> bool:
@@ -42,11 +56,15 @@ def forse(stato: dict, nome: str, argomenti: dict) -> bool:
     if nome != "ricerca_web" and not _UN_MOTORE.fullmatch(cosa) and not (lavoro_pc.da_cercare(cosa) if nome == "pc_browser_apri" else lavoro_pc._UN_BROWSER.fullmatch(cosa)):
         return False   # un indirizzo preciso, o un file della cartella
     chiesto = _FRA_VIRGOLETTE.sub(" ", estranei._richiesta(stato)[:3000])
+    if _IL_MIO.search(chiesto):
+        return False
+    qui = str(stato["luogo_pc"]["cartella"]).lower()
+    chiesto = re.sub(r"(?i)\b(?:www\.)?([\w-]{3,40})\.(?:it|com|org|net|eu)\b", lambda m: " " if m[1].lower() in qui else m[0], chiesto)   # «sul sito verdolini.it», e la cartella e' la sua
     if _DA_SCRIVERE.search(chiesto):
         chiesto = _PAROLE_DA_PAGINA.sub(" ", chiesto)
-    if _di_un_altro(chiesto, str(stato["luogo_pc"]["cartella"]).lower()):
+    if _di_un_altro(chiesto, qui):
         return False
-    return bool(_NEL_SITO.search(chiesto) and documenti_suoi._CAMBIA.search(chiesto) and not _DI_ALTRI.search(chiesto))
+    return bool(_NEL_SITO.search(chiesto) and (documenti_suoi._CAMBIA.search(chiesto) or _METTILO_NEL.search(chiesto)) and not _DI_ALTRI.search(chiesto))
 
 
 async def fermo(stato: dict, nome: str, argomenti: dict) -> str:

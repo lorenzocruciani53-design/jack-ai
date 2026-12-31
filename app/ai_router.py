@@ -52,6 +52,7 @@ from . import cerco_ancora  # «i prezzi li trovi su TicketOne»: le ricerche ch
 from . import pagina_del_dato  # «c'è una pagina Orari. Procedo?»: quella pagina la apre l'app, e la risposta si legge li' dentro
 from . import come_lo_voleva  # «per un bambino di 5 anni», «massimo 30 euro», «che arrivi entro tre giorni»: la risposta davanti a quello che ha chiesto
 from . import basta_cosi, solo_stasera  # la risposta bastava gia'; «che film danno stasera?» dalle 18 in poi
+from . import totale_in_fondo  # «e in fondo il totale?»: la riga che manca, e i nomi delle colonne
 from . import il_sito_e_questo  # «me lo cambi nel sito?»: con la cartella del sito aperta, il sito e' quella
 from . import in_che_citta  # «in quale citta'?»: la sa solo lui, e Jack non la sceglie
 from . import in_due_volte  # «In quale città?», «Lecce»: la richiesta e' quella di prima, con la citta' dentro
@@ -6400,6 +6401,8 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
         if no:
             return no
         in_piu += senza
+    if azione == "foglio" and a.get("righe"):   # «Ivo Conti (modificato)» (1/1/2027)
+        a = {**a, "righe": totale_in_fondo.senza_note(a["righe"], casella_di_chi.liscio(f"{estranei.intera(stato)} {' '.join(map(str, (stato.get('documenti_letti') or {}).values()))}"[:60_000]))}
     if azione == "foglio" and not pronto and (no := await casella_di_chi.guarda(stato, a, argomenti.get("spiegazione"), del_foglio, estranei.intera(stato))):
         return no
     if azione in ("foglio", "scrivi") and not pronto and (no := await _prima_si_legge(stato, pc, "pc_foglio" if azione == "foglio" else nome, a)):
@@ -9818,7 +9821,7 @@ async def _esegui_chiamata(stato: dict, call: dict) -> None:
         argomenti, messi = segnaposto_pieni.riempi(stato, argomenti, estranei.intera(stato))   # «Spett.le [NOME_DITTA]»: quel nome l'aveva appena letto (28/12/2026)
         argomenti, tolto, no = _ripulito_prima(stato, argomenti)
         argomenti, corretto = segnaposto_pieni.numero_suo(stato, argomenti, estranei.intera(stato))
-        tolto += messi + corretto + dell_app
+        tolto += messi + corretto + dell_app + tabella_com_e.di_quante(stato, argomenti)
         if no := no or aperti_dall_app.mai_visti(stato) or await _prima_si_legge(stato, None, nome, argomenti):
             return risposta(no)
         if documenti.SINONIMI.get(che := str(argomenti.get("formato") or "").strip().lower().lstrip("."), che) == "excel" and (no := tabelle_scritte.colonne_storte(argomenti, len(stato.get("documenti_letti") or {}) >= 3)):
@@ -9860,6 +9863,9 @@ async def _esegui_chiamata(stato: dict, call: dict) -> None:
         tolto += colonna_si_no.tolte(stato) + righe_adatte.tolte(stato) + ordine_chiesto.nel_documento(argomenti, estranei.intera(stato))
         argomenti, per_esteso = nomi_colonne.nel_foglio(argomenti, estranei.intera(stato))   # «prezzo_finan» (26/12/2026)
         tolto += per_esteso
+        if documenti.SINONIMI.get(che, che) == "excel":
+            argomenti, in_fondo = totale_in_fondo.nel_foglio(argomenti, estranei.intera(stato))   # «e in fondo il totale»: il foglio nasceva senza (1/1/2027)
+            tolto += in_fondo
         try:
             tipo, dati, descrizione = await asyncio.to_thread(
                 documenti.crea, documenti.quello_chiesto(argomenti.get("formato", ""), estranei.intera(stato)), "" if nella_cartella.e_una_lettera(argomenti.get("sezioni")) else argomenti.get("titolo", ""), argomenti.get("sezioni"),
@@ -10235,6 +10241,8 @@ async def _finale(stato: dict, msg: dict) -> dict:
             onesta = await _coi_siti_veri(stato, onesta)
         if mai := await _non_c_e(stato, file_di_code.mai_nati(stato, onesta)):
             onesta = f"{onesta.rstrip()}\n\nAttenzione: «{mai}» non l'ho creato, nella cartella non c'è."
+        if file_di_code.detto_e_non_fatto(stato, onesta):   # due spinte, e ancora «ho aggiunto» senza aver scritto niente
+            onesta = f"Non ho ancora cambiato niente: i file della cartella sono com'erano. Questo è quello che va fatto:\n\n{onesta.lstrip()}"
         if stato.get("pulsanti"):
             onesta = formato.scelta_nuda(onesta, basta_cosi.c_e_un_testo(stato))
         onesta = giorno_giusto.lo_dice(stato, solo_stasera.solo_quelli(stato, giorno_giusto.stasera(lo_fa_jack.le_sue_parole(stato), onesta)))

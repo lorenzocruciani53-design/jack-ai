@@ -29,6 +29,19 @@ _ALTRO = re.compile(r"\b(?:aggiun\w*|togli\w*|tolt\w*|toglier\w*|elimin\w*|cance
                     r"riepilog\w*|raggrupp\w*|filtr\w*|divid\w*|divis\w*|unisc\w*|unir\w*|unit[oaie]\b|insieme|per ogni|per ciascun\w*|doppion\w*|duplicat\w*|ripetut\w*|grafic\w*|tradu\w*|corregg\w*|sistem\w*|pulisc\w*|cambi\w*\b(?! (?:il |di )?formato)|"
                     r"sostitu\w*|rinomin\w*|calcol\w*|cont(?:a|ami|eggi\w*)\b|evidenzi\w*|color\w*|confront\w*|scegli\w*|prend\w* (?:sol[oaie]|i|le|gli)\b|estra\w*|colonna\b|raddoppi\w*|aument\w*|scont\w*|iva\b|only|just|without|sort\w*|sum\b|add\b|"
                     r"remove|delete|average|filter\w*|group\w*|merge|split|chart|translate|nur|ohne|sortier\w*|summe|gruppier\w*|seulement|sans|trie\w*|somme|sólo|sin|orden\w*|suma\w*)", _I)
+# «con i clienti di Milano», «quelli che non hanno pagato», «con nome e telefono»: un elenco di parole vietate non finisce mai. Si contano quelle che dicono solo «cambiami il formato»:
+# se ce n'e' una in piu' non e' una copia, e il foglio dell'AI non si tocca (31/12/2026, controllo del codice).
+_E_BASTA = frozenset((
+    "jack ciao buongiorno buonasera senti ehi scusa scusami allora ok per favore piacere cortesia grazie mille puoi potresti riesci sai mi me ti te ci ce si se lo la li le gli ne il i l un uno una d all dell nell sull dall quell del dello della dei degli delle di da dal dallo dalla dai dagli dalle a al "
+    "allo alla ai agli alle in nel nello nella nei negli nelle dentro su sul sullo sulla sui sugli sulle con e ed o ma che è c cosi così poi adesso ora subito qui qua lì là pure anche ancora già sono sta stanno era erano ho hai ha abbiamo trovi trova trovo questo questa questi queste quello quella stesso stessa stessi stesse mio mia miei mie suo sua "
+    "nostro nostra file files foglio fogli documento documenti tabella elenco lista dati riga righe colonne casella caselle excel xlsx xls csv tsv formato formati estensione cartella cartelle download downloads scaricati desktop scrivania computer pc tutto tutta tutti tutte intero intera uguale uguali identico com come cioè nuovo nuova versione vero vera "
+    "chiama chiamato bisogno possibile normale invece dovrei devo dovresti lascia lascialo lascialo lasciala lasciamelo lasciami originale "
+    "please can could you the this that my an to into as from of it its is for need want id like would sheet spreadsheet workbook folder table bitte kannst du diese dieser dieses diesen die der das den dem eine einen einem ein aus um nach als datei tabelle mir ich brauche möchte ordner dokumente es "
+    "s te plaît plait peux tu cet cette fichier les une des dans mon ma mes tableau j ai besoin veux dossier téléchargements moi por puedes este esta archivo el los las lo hoja tabla carpeta descargas necesito quiero favor").split())
+_CAMBIARE = re.compile(r"(?:prend(?:i|er|$)|convert|trasform|transform|diventa|esport|export|umwand|wand[el]|mach|enregistr|turn|save|make|haz|fais|convier|pass(?:a|i|ar|am)|port(?:a|i|ar)|mett(?:i|er)|salv(?:a|i|ar)|crea(?:$|m|l|re|rm|rl|to)|fa(?:i|m|r|t|ll|$|cc)|apr(?:i|ir|o)|serv(?:e|ireb|on)|vo(?:gli|rre)|cambi)\w{0,8}", _I)
+# Il perche' non cambia le righe: «lo devo mandare al commercialista», «cosi' si apre bene», «che si vede tutto in una riga».
+_IL_PERCHE = re.compile(r"[,;:]?\s(?:perch[eé]|siccome|visto che|dato che|cos[iì] (?:poi |almeno )?(?:lo|la|li|le|posso|mi|si|il|riesco)\b|(?:che )?(?:poi )?(?:lo |la |li )?(?:devo|dovrei) (?:mandar|dar|inviar|consegnar|girar|stampar|portar)|che (?:poi )?(?:si ved|non si ved|si apr|non si apr|non riesco|cos[iì])|"
+                        r"(?:mi |ci )?serv(?:e|ono) (?:al|alla|allo|all['’]|ai|per (?:il|la|lo|l['’]|un|una))|(?:[eè]['’]?|sono) per (?:il|la|lo|l['’]|un|una)\b|non (?:riesco|si apr|si ved|si legg))[^.,;!?\n]{0,160}", _I)
 _FORMATO = {"excel": re.compile(r"\b(?:excel|xlsx?)\b", _I), "csv": re.compile(r"\bcsv\b", _I)}
 _NOME_FILE = re.compile(r"[^\s«»\"]{1,80}\.(?:csv|tsv|xlsx?|xlsm)\b", _I)
 _CODICE = re.compile(r"0\d{1,40}")
@@ -41,7 +54,16 @@ def cambia_formato(chiesto, nomi=()) -> set[str]:
     for n in sorted((n for n in nomi if n), key=len, reverse=True):
         t = re.sub(re.escape(n) + r"(?!\w)", " FILE ", t, flags=_I)
     t = _NOME_FILE.sub(" FILE ", t)
-    return {che for che, r in _FORMATO.items() if r.search(t)} if _VERBO.search(t) and not _ALTRO.search(t) else set()
+    if not _VERBO.search(t) or _ALTRO.search(t):
+        return set()
+    detti = {che for che, r in _FORMATO.items() if r.search(t)}
+    t = _IL_PERCHE.sub(lambda m: m[0] if re.search(r"\b(?:quell[ie]|non hanno|con|chi)\b", m[0], _I) and not re.search(r"non (?:riesco|si)\b", m[0], _I) else " ", t)
+    detto = " ".join(re.findall(r"[^\W_]+", t.lower()))
+    suoi = set()
+    for n in (n for n in nomi if n):   # «l'elenco dei soci»: il file si chiama soci palestra.csv. Tutto il nome, o la prima parola
+        parole = [p for p in re.findall(r"[^\W_]+", str(n).lower()) if p not in ("csv", "tsv", "xlsx", "xlsm")]
+        suoi |= set(parole) if parole and " ".join(parole) in detto else set(parole[:1])
+    return detti if all(p in _E_BASTA or p == "file" or p in suoi or _CAMBIARE.fullmatch(p) for p in detto.split()) else set()
 
 
 def tieni(stato: dict, d: dict) -> None:
@@ -75,9 +97,11 @@ def righe_csv(dati: bytes) -> tuple[list[list[str]], str]:
         if not prime:
             return [], ""
 
+        spaiate = testo.count('"') % 2
+
         def quanto(s: str) -> tuple[int, int]:
             try:
-                larghe = [len(r) for r in csv.reader(prime, delimiter=s)]
+                larghe = [len(r) for r in csv.reader(prime, delimiter=s, quoting=csv.QUOTE_NONE if spaiate else csv.QUOTE_MINIMAL)]
             except csv.Error:
                 return 0, 0
             piu = max(set(larghe), key=larghe.count) if larghe else 0
@@ -90,6 +114,10 @@ def righe_csv(dati: bytes) -> tuple[list[list[str]], str]:
             segno = ";"   # una colonna sola
     try:
         righe = [[c.strip() for c in r] for r in csv.reader(io.StringIO(testo, newline=""), delimiter=segno)]
+        if testo.count('"') % 2 and any(c.count("\n") > 1 for r in righe for c in r):   # una virgoletta aperta e mai chiusa: da li' in poi era una casella sola
+            righe = [[c.strip() for c in r] for r in csv.reader(io.StringIO(testo, newline=""), delimiter=segno, quoting=csv.QUOTE_NONE)]
+            if any(c[:1] == '"' == c[-1:] and len(c) > 1 for r in righe for c in r) or len({len(r) for r in righe if any(r)}) > 1:
+                return [], ""
     except csv.Error:
         return [], ""
     while righe and not any(righe[-1]):
@@ -127,12 +155,15 @@ def _come_si_vede(v, formato: str) -> str:
         return ""
     if isinstance(v, bool):
         return "VERO" if v else "FALSO"
+    if isinstance(v, datetime.timedelta):   # [h]:mm, le ore del mese: 27:30, non «1 day, 3:30:00»
+        secondi = round(abs(v.total_seconds()))
+        return ("-" if v.total_seconds() < 0 else "") + f"{secondi // 3600}:{secondi % 3600 // 60:02d}" + (f":{secondi % 60:02d}" if secondi % 60 else "")
     if isinstance(v, datetime.datetime):
-        return v.strftime("%d/%m/%Y" if v.time() == datetime.time() else "%d/%m/%Y %H:%M")
+        return v.strftime("%d/%m/%Y" if v.time() == datetime.time() else "%d/%m/%Y %H:%M:%S" if v.second else "%d/%m/%Y %H:%M")
     if isinstance(v, datetime.date):
         return v.strftime("%d/%m/%Y")
     if isinstance(v, datetime.time):
-        return v.strftime("%H:%M")
+        return v.strftime("%H:%M:%S" if v.second else "%H:%M")
     if isinstance(v, (int, float)):
         if re.fullmatch(r"0{2,20}", formato) and float(v).is_integer() and v >= 0:   # 7 scritto «007»
             return str(int(v)).zfill(len(formato))
@@ -192,15 +223,45 @@ def da_sola(stato: dict, chiesto, argomenti: dict) -> dict | None:
 
 # ---- il file nuovo
 
-def _come(colonna: list[str], nome: str, segno: str) -> dict:
+_SOLDI = re.compile(r"\b(?:import\w*|prezz\w*|cost[oi]|total\w*|euro?|spes[ae]|stipendi\w*|sald\w*|budget|entrate|uscite|incass\w*|fatturat\w*|ricav\w*|affitt\w*|abitanti|pezzi|quantit\w*|q\.?t[aà]|copie|visite|passi|calorie|metri|mq)\b|€", _I)
+_DI_VOCE = re.compile(r"\b(?:voc[ei]|codic[ei]|version\w*|articol[oi]|capitol\w*|paragraf\w*|rif\w*|numero|n\.?|nr\.?|n°|id|punto)(?!\w)", _I)
+_DI_ORE = re.compile(r"\b(?:entrata|uscita|or[ae]|orari\w*|inizio|fine|dalle|alle|apertura|chiusura|arrivo|partenza|turno|time|start|end)\b", _I)
+
+
+def _sono_voci(piene: list[str], nome: str) -> bool:
+    """«1.1, 1.2, 1.10» sono le voci di un computo, «8.30» e' un'ora: diventati numeri perdono lo zero in fondo."""
+    col_punto = [c for c in piene if re.fullmatch(r"\d{1,4}\.\d{1,4}", c)]
+    if not col_punto or len(col_punto) < 0.6 * len(piene):
+        return False
+    if _DI_ORE.search(nome) and all(re.fullmatch(r"(?:[01]?\d|2[0-4])\.[0-5]\d", c) for c in col_punto):
+        return True
+    quanti: dict[float, set[str]] = {}
+    for c in col_punto:
+        quanti.setdefault(float(c), set()).add(c)
+    return bool(_DI_VOCE.search(nome)) or any(len(x) > 1 for x in quanti.values()) and not _SOLDI.search(nome)
+
+
+def _all_italiana(tutte: list[list[str]]) -> bool | None:
+    """Nel resto della tabella i decimali hanno la virgola? None = non si vede."""
+    prove = [c for r in tutte[1:2000] for c in r if len(c) <= 20]
+    si, no = any(re.fullmatch(r"(?:€\s?)?-?[\d.]*\d,\d{1,2}(?:\s?€)?", c) for c in prove), any(re.fullmatch(r"(?:[$£€]\s?)?-?[\d,]*\d\.\d{1,2}", c) for c in prove)
+    return None if si == no else si
+
+
+def _come(colonna: list[str], nome: str, segno: str, tutte: list[list[str]] = ()) -> dict:
     """Come si leggono i numeri e le date di una colonna: si guarda tutta, non una casella per volta."""
     piene = [c for c in colonna if c][:20_000]
     numeri = [re.sub(r"[€$£%\s]|(?i:\beuro?\b)", "", c) for c in piene if len(c) <= 40 and re.search(r"\d", c)]
     punto = any(re.fullmatch(r"[-+]?\d+\.(?:\d{1,2}|\d{4,20})|[-+]?(?:0|\d{4,20})\.\d+|[-+]?\d{1,3}(?:,\d{3})+\.\d+", n) for n in numeri)
     virgola = any(re.fullmatch(r"[-+]?\d+,(?:\d{1,2}|\d{4,20})|[-+]?(?:0|\d{4,20}),\d+|[-+]?\d{1,3}(?:\.\d{3})+,\d+", n) for n in numeri)
     date = [m for c in piene if (m := re.fullmatch(r"(\d{1,2})[/.-](\d{1,2})[/.-]\d{4}(?: .{1,12})?", c))]
-    return {"codice": any(_CODICE.fullmatch(c) for c in piene) or bool(documenti._SENZA_CONTI.search(nome)),
-            "decimali": "." if punto and not virgola or not punto and not virgola and segno == "," else "" if punto and virgola else ",",
+    dubbi = [n for n in numeri if re.fullmatch(r"[-+]?\d{1,3}\.\d{3}", n)] if segno == "," and not punto and not virgola else []
+    mille = None   # «1.200» in un CSV con la virgola: milleduecento, o un chilo e due etti? (31/12/2026)
+    if dubbi:
+        qui = _all_italiana(list(tutte))
+        mille = True if qui or qui is None and (_SOLDI.search(nome) or len(dubbi) < len(numeri)) else False if qui is False else None
+    return {"codice": any(_CODICE.fullmatch(c) for c in piene) or bool(documenti._SENZA_CONTI.search(nome)) or _sono_voci(piene, nome) or bool(dubbi) and mille is None,
+            "decimali": "," if mille else "." if punto and not virgola or not punto and not virgola and segno == "," else "" if punto and virgola else ",",
             "americane": any(int(m[2]) > 12 for m in date) and all(int(m[1]) <= 12 for m in date)}
 
 
@@ -241,7 +302,8 @@ def _valore(c: str, come: dict):
     if segno == "%":
         cifre = len(pulito.partition(".")[2])
         return round(v / 100, 10), "0" + ("." + "0" * cifre if cifre else "") + "%"
-    return v, documenti._SEGNI[segno] if segno else ""
+    dopo_la_virgola = pulito.partition(".")[2]
+    return v, documenti._SEGNI[segno] if segno else ("#,##0." if mille in n else "0.") + "0" * len(dopo_la_virgola) if dopo_la_virgola.endswith("0") and len(dopo_la_virgola) < 7 else ""   # «2,50» si vede ancora 2,50
 
 
 def foglio(righe: list[list[str]], segno: str, nome: str = "") -> bytes:
@@ -251,7 +313,7 @@ def foglio(righe: list[list[str]], segno: str, nome: str = "") -> bytes:
     from openpyxl.utils import get_column_letter
     larga = max(map(len, righe))
     testata = len(righe) > 1 and len([c for c in righe[0] if c]) > 1 and not any(_CIFRE.fullmatch(c) for c in righe[0] if c)
-    come = [_come([r[j] for r in righe[testata:] if j < len(r)], righe[0][j] if testata and j < len(righe[0]) else "", segno) for j in range(larga)]
+    come = [_come([r[j] for r in righe[testata:] if j < len(r)], righe[0][j] if testata and j < len(righe[0]) else "", segno, righe) for j in range(larga)]
     wb = Workbook(write_only=True)
     ws = wb.create_sheet(re.sub(r"[\[\]:*?/\\]", " ", nome).strip().strip("'")[:31] or "Foglio 1")
     for j in range(larga):
@@ -297,6 +359,23 @@ def fatto(suo: dict) -> tuple[str, bytes, str]:
     dati = foglio(suo["righe"], suo["segno"], nome.rpartition(".")[0]) if suo["che"] == "excel" else csv_da(suo["righe"])
     return tipo, dati, (f"{'Foglio Excel' if suo['che'] == 'excel' else 'File CSV'} creato: le righe di «{nome}» le ha copiate l'app, tutte e com'erano ({righe} con quella dei nomi, {colonne} colonne; i codici con gli zeri davanti sono rimasti interi). "
                         "Il pulsante per scaricarlo compare sotto la tua risposta. Non scrivere link e non rifarlo.")
+
+
+def di_quante(stato: dict, argomenti: dict) -> str:
+    """«Fammi un excel coi clienti di Milano»: il foglio e' dell'AI, e quante righe ci ha messo lo dice l'app. "" = tutte, o non e' quella tabella."""
+    li = [(d, b) for d, b in (stato.get("tabelle_aperte") or {}).items() if d.lower().endswith((".csv", ".tsv"))]
+    fogli = argomenti.get("fogli") if isinstance(argomenti, dict) else None
+    fogli = [f["righe"] for f in fogli if isinstance(f, dict) and isinstance(f.get("righe"), list)] if isinstance(fogli, list) else [argomenti["tabella"]] if isinstance(argomenti, dict) and isinstance(argomenti.get("tabella"), list) else []
+    if len(li) != 1 or len(fogli) != 1 or len(fogli[0]) < 2 or len(li[0][1]) > PESO:
+        return ""
+    righe, _segno = righe_csv(li[0][1])
+    prima = fogli[0][0]
+    sue = {_nudo(c) for c in (prima if isinstance(prima, (list, dict)) else [])} - {""}
+    if len(righe) < 3 or not sue or not sue <= {_nudo(c) for c in righe[0]}:
+        return ""
+    quante, di = len(fogli[0]) - isinstance(prima, list), len([r for r in righe[1:] if any(r)])
+    nome = re.split(r"[\\/]", li[0][0])[-1]
+    return f"\n(Nel foglio ci sono {quante} righe delle {di} di «{nome}»: dillo nella risposta, e di' quali sono.)" if quante < di else ""
 
 
 # ---- il foglio lo scrive l'AI, ma gli zeri davanti sono i suoi

@@ -72,6 +72,9 @@ def _colonne(nomi, numeri=frozenset()) -> dict[str, tuple[str, str]]:
     return fuori
 
 
+_VA_AVANTI = re.compile(r"(?i)\s{0,3}(?:[^\W\d_]{1,12}\s{1,2}(?:e|ed)\s{1,2}(?:mezz|\d|un[ao]?\b|due|tre|quarant|cinquant|sessant|settant|ottant|novant)|(?:e|ed)\s{1,2}(?:mezz|\d|un|tre)|[:/+x×*–-]\s{0,2}\w|bis\b|ter\b|quater\b|\d)")
+
+
 def _valore(testo: str, unita: str) -> str:
     """«17 metri» in una colonna in metri = 17; «2,18 m» in una in centimetri = 218. "" = non c'e' un numero, o e' un'altra misura."""
     testo = testo.strip(" .:=")
@@ -81,6 +84,8 @@ def _valore(testo: str, unita: str) -> str:
     if not m or not re.fullmatch(r"(?i)(?:di|circa|è|e'|=|~)?\s*", testo[:m.start()]):
         return ""
     detta = liscio(m[2]).strip(". ")
+    if _VA_AVANTI.match(testo, m.end(1)):   # «7:30», «5 e mezza», «0773 555070», «12/B», «7 bis», «3 + 2 di ingresso»: preso solo il primo numero, il dato giusto dell'AI diventava sbagliato (31/12/2026, controllo del codice)
+        return ""
     if not detta or unita in ("#", detta):
         return _senza_punti(m[1])
     (da, x), (a, y) = _MISURE.get(detta, ("", 1.0)), _MISURE.get(unita, ("?", 1.0))
