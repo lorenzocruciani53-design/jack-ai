@@ -76,14 +76,47 @@ _PESO = re.compile(r"(\d+(?:[.,]\d+)?) ?(mb|mega\w*|kb|kilobyte|kbyte)\b")
 _PIXEL = re.compile(r"(\d{3,4})(?: ?[x×] ?(\d{3,4}))? ?(?:px|pixel)\b|(\d{3,4}) ?[x×] ?(\d{3,4})\b")
 
 
+_PER_PAGINA = re.compile(r"\b(?:un|uno) (?:file|pdf|documento|foglio)? ?(?:per|a|ogni) (?:ogni |ciascuna )?pagina\b|\b(?:divid\w*|separa\w*|spezza\w*) (?:tutte |tutto )?(?:il |questo |i |le |il file |il pdf )?(?:file |pdf |pagine)? ?(?:in |per |una per |una )?(?:singole |ogni )?pagin[ae]\b|\bpagina per pagina\b")
+_VIA = re.compile(r"\b(?:togli|toglier|tolga|leva|levar|elimina|cancella|rimuov)\w*\b")
+_TIENI = re.compile(r"\b(?:estra(?:i|rre|imi)|tien\w*|ritaglia|prendi\w*|dammi|voglio|mi serv\w+|lascia\w*|separa\w*) (?:solo |soltanto |solamente )?(?:l[ae] |l |il |i )?")
+_ORDINE = {"prima": 1, "seconda": 2, "terza": 3, "quarta": 4, "quinta": 5, "sesta": 6, "settima": 7, "ottava": 8, "nona": 9, "decima": 10, "ultima": "ultima", "penultima": "penultima"}
+_LE_PAGINE = re.compile(r"\bpagin[ae] ((?:(?:da(?:lla)?|n|numero) )?\d{1,4}(?:(?: ?(?:,|-|e|a|alla|fino alla|al) ?| )(?:la )?\d{1,4}){0,12})(?=$|[ .,])|\b(prima|seconda|terza|quarta|quinta|sesta|settima|ottava|nona|decima|ultima|penultima)(?: (?:e|,) (?:l )?(?:la )?(ultima|seconda|terza))? pagina\b")
+
+
+def _le_pagine(t: str) -> dict | None:
+    """«Togli l'ultima pagina», «tieni solo le pagine 2-5», «un file per pagina»: solo se nel messaggio non c'e' altro da fare."""
+    if re.search(r"\b(?:riassu\w+|spieg\w+|tradu\w+|trascri\w+|corregg\w+|scritt\w+|cosa|perche|chi|quant[oaie]|quale|word|excel|testo|parol\w+|righ\w+|firm\w+|spost\w+|gir\w+|ruot\w+|numer[io]|frase|riga|foto|non)\b"
+                 r"|\b(?:e|poi|dopo) (?:dimmi|manda|invia|spedisci|scrivi|aggiungi|metti|salva|leggi|fammi|rispondi|unisci)|\b(?:nella|della|dalla|sulla|dalle|delle|nelle) (?:\w+ )?pagin", t):
+        return None
+    if _PER_PAGINA.search(t) and not re.search(r"\d", t):
+        return {"azione": "pagine", "pagine": ""}
+    trovate = list(_LE_PAGINE.finditer(t))
+    if len(trovate) != 1:
+        return None
+    m = trovate[0]
+    if m[1]:
+        quali = re.sub(r"^(?:dalla|da|n|numero) ", "", m[1])
+        quali = re.sub(r" ?(?:fino alla|alla|al|a|-) ?(?:la )?", "-", quali)
+        quali = re.sub(r" ?(?:,|\be\b) ?(?:la )?|(?<=\d) (?=\d)", ", ", quali)
+    else:
+        quali = ", ".join(str(_ORDINE[x]) for x in (m[2], m[3]) if x)
+    if _VIA.search(t[:m.start()]) and not _TIENI.search(t):
+        return {"azione": "pagine", "pagine": quali, "togli": True}
+    if _TIENI.search(t[:m.end()]) and not _VIA.search(t):
+        return {"azione": "pagine", "pagine": quali}
+    return None
+
+
 def chiesto(testo, nomi: list[str]) -> dict | None:
     """Cosa fare dei file appena mandati, se il messaggio chiede solo questo: gli argomenti di `lavora`. nomi: come si chiamano i file."""
     if not isinstance(testo, str) or not nomi or not 3 <= len(testo.strip()) <= 200:
         return None
     piano = "".join(c for c in unicodedata.normalize("NFD", testo.lower()) if not unicodedata.combining(c))
-    t = _RIFIUTA.sub(" ", re.sub(r"\s+", " ", re.sub(r"[^\w.,×]+", " ", piano)).strip())
+    t = _RIFIUTA.sub(" ", re.sub(r"\s+", " ", re.sub(r"[^\w.,×–-]+", " ", piano).replace("–", "-")).strip())
     fini = [n.lower().split("?")[0].rsplit(".", 1)[-1] for n in nomi]
     foto = [f in ("jpg", "jpeg", "png", "webp", "gif", "bmp", "heic", "heif", "avif", "tif", "tiff") for f in fini]
+    if all(n == "pdf" for n in fini) and "pagin" in t:
+        return _le_pagine(t)
     if _ALTRO.search(t):
         return None
     if re.search(r"\bzip\w*\b", t):

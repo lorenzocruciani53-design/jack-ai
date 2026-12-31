@@ -133,7 +133,7 @@ for frase in ("uniscimi questi due pdf", "togli la pagina 3", "è storta, girala
     chk(f"«{frase}» lo richiama", any(r.search(frase) and "lavora_allegati" in n for r, n in dieta._INTENTI))
 
 # --- chiesto insieme al file: senza AI
-UNA, DUE, PD, MISTI = ["a.jpg"], ["a.jpg", "b.png"], ["a.pdf", "b.pdf"], ["a.pdf", "b.jpg"]
+UNA, DUE, PD, MISTI, U = ["a.jpg"], ["a.jpg", "b.png"], ["a.pdf", "b.pdf"], ["a.pdf", "b.jpg"], ["a.pdf"]
 for frase, nomi, atteso in (
     ("fanne un pdf", UNA, {"azione": "unisci"}), ("Trasforma questa foto in PDF", UNA, {"azione": "unisci"}), ("fanne un pdf unico che lo devo mandare al comune", DUE, {"azione": "unisci"}),
     ("unisci queste foto in un pdf", DUE, {"azione": "unisci"}), ("un pdf per ogni foto", DUE, {"azione": "converti", "formato": "pdf", "separati": True}),
@@ -142,13 +142,17 @@ for frase, nomi, atteso in (
     ("mettili insieme", MISTI, {"azione": "unisci"}), ("uniscili, prima il secondo", PD, None), ("pesa troppo, il sito accetta al massimo 1 mega", UNA, {"azione": "alleggerisci", "peso_mb": 1.0}),
     ("riducila a 500 kb", UNA, {"azione": "alleggerisci", "peso_mb": 500 / 1024}), ("riducila a 800 pixel", UNA, {"azione": "alleggerisci", "lato": 800}), ("comprimi questo pdf", ["a.pdf"], {"azione": "alleggerisci"}),
     ("girala a sinistra", UNA, {"azione": "gira", "gradi": 270, "verso": True}), ("è sottosopra, girala", UNA, {"azione": "gira", "gradi": 180, "verso": True}), ("raddrizzala", UNA, {"azione": "gira", "gradi": 90, "verso": False}),
+    ("levami l'ultima pagina", U, {"azione": "pagine", "pagine": "ultima", "togli": True}), ("togli la pagina 3", U, {"azione": "pagine", "pagine": "3", "togli": True}),
+    ("toglimi le pagine 2, 4 e 7 per favore", U, {"azione": "pagine", "pagine": "2, 4, 7", "togli": True}), ("mi serve un file per ogni pagina", U, {"azione": "pagine", "pagine": ""}),
+    ("dividi il pdf in singole pagine", U, {"azione": "pagine", "pagine": ""}), ("tieni solo le pagine da 2 a 5", U, {"azione": "pagine", "pagine": "2-5"}), ("estrai le pagine 2-3", U, {"azione": "pagine", "pagine": "2-3"}),
+    ("mi serve solo la prima pagina", U, {"azione": "pagine", "pagine": "1"}), ("elimina la prima e l'ultima pagina", U, {"azione": "pagine", "pagine": "1, ultima", "togli": True}),
     ("mettila in bianco e nero", UNA, {"azione": "bianco_nero"}), ("ritagliala quadrata", UNA, {"azione": "ritaglia", "formato": "quadrata"}), ("ritagliala 4x5", UNA, {"azione": "ritaglia", "formato": "4x5"}),
     ("fanne una fototessera", UNA, {"azione": "ritaglia", "formato": "fototessera"}), ("fammi un collage", DUE, {"azione": "collage"}), ("mettile in uno zip", DUE, {"azione": "zip"}), ("fammi uno zip", ["a.docx", "b.pdf"], {"azione": "zip"})):
     if frase == "mettimeli insieme":
         continue
     chk(f"subito: «{frase}»", F.chiesto(frase, nomi) == atteso, F.chiesto(frase, nomi))
 for frase, nomi in (("cosa c'è scritto?", UNA), ("traducila", UNA), ("mi gira la testa, cosa può essere?", UNA), ("togli lo sfondo e mettila in png", UNA), ("riassumi in un pdf", ["a.pdf"]), ("rendila invernale", UNA),
-                    ("riducilo a due pagine", ["a.pdf"]), ("togli la pagina 3", ["a.pdf"]), ("fanne un word", ["a.pdf"]), ("quanto pesa troppo?", UNA), ("non farne un pdf", UNA), ("fanne un pdf e poi scrivi la mail", UNA),
+                    ("riducilo a due pagine", ["a.pdf"]), ("togli il nome dalla pagina 3", U), ("cosa c'è a pagina 3?", U), ("dammi il riassunto della pagina 3", U), ("togli la pagina 3 e gira la 4", U), ("spiegami la prima pagina", U), ("sposta la pagina 2 in fondo", U), ("dammi la pagina 3 in word", U), ("a pagina 3 non capisco", U), ("togli la frase a pagina 2", U), ("fanne un word", ["a.pdf"]), ("quanto pesa troppo?", UNA), ("non farne un pdf", UNA), ("fanne un pdf e poi scrivi la mail", UNA),
                     ("è un bel posto?", UNA), ("quanti mega sono in un giga?", UNA), ("fanne un pdf con la traduzione", UNA), ("mi serve più piccolo il divano, che dici?", UNA), ("", UNA), (None, UNA), ("fanne un pdf", []), ("ritaglia solo il cane", UNA), ("mettila in bianco e nero ma lascia rossa la rosa", UNA), ("fammi un collage", UNA), ("mettilo in bianco e nero", ["a.pdf"])):
     chk(f"all'AI: «{frase}»", F.chiesto(frase, nomi) is None, F.chiesto(frase, nomi))
 chk("il ritocco non ridisegna una foto da convertire", not any(modifica_foto.vuole_modifica(x) for x in ("trasformala in png", "mettile in uno zip", "cambia formato alla foto")) and modifica_foto.vuole_modifica("trasformala in un quadro"))
