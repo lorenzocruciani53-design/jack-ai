@@ -808,8 +808,8 @@ TOOLS_BROWSER = [
                "riquadro sul posto giusto, un passo alla volta. Quello che puoi cliccare, scrivere o cercare tu fallo tu, con gli altri strumenti. Una chiamata per tutto: poi ricevi com'e' andata e la pagina di adesso.",
                {"obiettivo": {"type": "string", "description": "che cosa deve riuscire a fare, es. «cambiare la password»"},
                 "url": {"type": "string", "description": "facoltativo: il sito, se non e' gia' aperto"}, "mano": _MANO_BROWSER}, ["obiettivo"]),
-    _strumento("pc_browser_chiudi", "Chiude la finestra di una mano quando ha finito (chiuse tutte, il browser di Jack "
-               "si chiude).", {"mano": _MANO_BROWSER}, []),
+    _strumento("pc_browser_chiudi", "Chiude la finestra di una mano: se l'utente chiede di chiuderla, o se le mani sono finite. "
+               "A lavoro finito non serve, ci pensa l'app.", {"mano": _MANO_BROWSER}, []),
 ]
 TOOLS_PASSI = [
     _strumento("pc_passi", "Fa PIU' GESTI DI FILA in una volta sola, molto piu' in fretta che uno alla volta: usalo OGNI VOLTA che sai "

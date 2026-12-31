@@ -1167,6 +1167,10 @@ _ETICHETTE_CODICE = {"leggi_file_progetto": "Leggo", "scrivi_file_progetto": "Sc
                      "mostra_anteprima": "Apro l'anteprima di", "mostra_nell_editor": "Apro nell'editor", "mostra_sezione": "Apro"}
 
 
+_PARLA_DI_LUI = re.compile(r"(?i)\b(?:(?:l|all|dell|dall|sull)['’]utente|the user)\b")   # «Porto davanti il browser dove l'utente era»: a leggerlo e' lui (computer vero, 31/12/2026)
+_RAGIONA_SU_DI_LUI = re.compile(r"(?i)\b(?:l['’]utente|the user)\s+(?:era|è|e'|vuole|voleva|chiede|chiedeva|intende|aveva|ha\s+(?:chiesto|detto|scritto|aperto|davanti|già)|sta\s+(?:guardando|chiedendo)|wants|asked|said|is\s+asking)(?!\w)")
+
+
 def _etichetta_passo(nome: str, argomenti: dict) -> str:
     """Cosa sta facendo Jack, detto in modo preciso ("Cerco sul web «meteo Roma»"),
     per l'indicatore mentre pensa e per il riepilogo "Ragionamento" sotto la risposta."""
@@ -1185,7 +1189,7 @@ def _etichetta_passo(nome: str, argomenti: dict) -> str:
         if nome in _NOMI_SCHERMO:
             if nome == "pc_browser_clicca" and tocca_a_te.li_accetterebbe(argomenti):   # lo vuole l'AI, e Jack poi non lo fa (tocca_a_te.ai_cookie)
                 return "Guardo la pagina"
-            if argomenti.get("spiegazione"):
+            if argomenti.get("spiegazione") and not _PARLA_DI_LUI.search(str(argomenti["spiegazione"])):
                 detta = corto(lavoro_pc.senza_motore(argomenti["spiegazione"]), 70)
                 return detta[:1].upper() + detta[1:]
             return {"pc_guarda_schermo": "Guardo lo schermo", "pc_leggi_schermo": "Leggo lo schermo",
@@ -4299,9 +4303,10 @@ async def chat_completion(
         _prepara_ripensamento(stato)
         data = await _chiama_con_riserve(messages, stato["model"], tools=tools if supporta_tool else None)
         msg = data["choices"][0]["message"]
-    if non_chiesto.solo_figure(stato, msg) or gia_scritta.solo_il_riquadro(stato, msg):   # la risposta e' gia' scritta: il disegno non l'ha chiesto nessuno, e «suggerimenti» non e' uno strumento
+    if non_chiesto.solo_figure(stato, msg) or gia_scritta.solo_il_riquadro(stato, msg) or gia_scritta.solo_chiude(stato, msg):   # la risposta e' gia' scritta: il disegno non l'ha chiesto nessuno, e «suggerimenti» non e' uno strumento
         gia_scritta.tieni(stato, msg)   # e se un controllo la rimanda indietro, «ho elencato una ventina di ristoranti» non prende il suo posto
         msg.pop("tool_calls")
+        _evento("testo", msg.get("content") or "")   # con uno strumento accanto era sparita dalla chat
     nota_prima = non_sa = ""
     if (puo_cercare and normale and supporta_tool and not msg.get("tool_calls") and not stato.get("letto_web") and not ricerca
             and (da_cercare.rinuncia(msg.get("content")) or cerco_ora.soltanto(stato, msg.get("content"))) and da_cercare.domanda_da_cercare(chiesto, history)):
@@ -4477,7 +4482,7 @@ def _commento(stato: dict, msg: dict) -> None:
     gia_scritta.tieni(stato, msg)   # qui passano tutte e due le strade: la prima risposta e i giri dopo
     lo_fa_jack.tieni(stato, msg.get("content"), intanto=True)
     testo = " ".join((msg.get("content") or "").split())
-    if testo and not ragionamento.e_segnale(testo):
+    if testo and not ragionamento.e_segnale(testo) and not _RAGIONA_SU_DI_LUI.search(testo):
         _passo(stato, testo if len(testo) <= 220 else testo[:219] + "…")
         stato["pensiero_schermo"] = testo[:160]  # sul PC, nel pannello dei passaggi, col prossimo gesto
 
@@ -5074,9 +5079,10 @@ async def _prosegui(stato: dict) -> dict:
             # Dopo aver cercato ha capito che va pensata: stesso lavoro, ma col pensiero acceso.
             _prepara_ripensamento(stato)
             continue
-        if usa_tools and msg.get("tool_calls") and (strumento_giusto.a_vuoto(msg, stato["tools"]) or non_chiesto.solo_figure(stato, msg) or gia_scritta.solo_il_riquadro(stato, msg)):
+        if usa_tools and msg.get("tool_calls") and (strumento_giusto.a_vuoto(msg, stato["tools"]) or non_chiesto.solo_figure(stato, msg) or gia_scritta.solo_il_riquadro(stato, msg) or gia_scritta.solo_chiude(stato, msg)):
             gia_scritta.tieni(stato, msg)
             msg.pop("tool_calls")
+            _evento("testo", msg.get("content") or "")   # con uno strumento accanto era sparita dalla chat
         if usa_tools and msg.get("tool_calls"):
             if giri_a_vuoto.va_avanti(stato, msg["tool_calls"]):
                 stato["di_fila"] = 0
@@ -5357,8 +5363,8 @@ def _prompt_pc_utente(pcs: list[dict], modo: str) -> str:
                   "Per piu' siti insieme usa una mano per sito (mano 1, 2, 3...) e chiamali nello STESSO passaggio: "
                   "lavorano in parallelo. pc_browser_leggi per il testo "
                   "(prezzi, risultati), con «cerca» se la pagina e' lunga. Anche qui dopo ogni gesto l'app aspetta la pagina e ti "
-                  "dice cosa e' cambiato. Arrivato al pagamento ti fermi: il clic per pagare lo fa l'utente. Alla fine "
-                  "chiudi le finestre (pc_browser_chiudi). Per i servizi dove l'utente e' gia' dentro (WhatsApp, la sua "
+                  "dice cosa e' cambiato. Arrivato al pagamento ti fermi: il clic per pagare lo fa l'utente. Le finestre a lavoro "
+                  "finito le sistema l'app: non chiuderle, se non te lo chiede l'utente. Per i servizi dove l'utente e' gia' dentro (WhatsApp, la sua "
                   "posta, i suoi social) usa invece pc_apri: nel tuo browser l'accesso non c'e' finche' non lo fa lui;\n"
                   "- scorciatoie: una mail con Gmail = pc_apri https://mail.google.com/mail/?view=cm&fs=1&to=INDIRIZZO&su="
                   "OGGETTO&body=TESTO (testi codificati per gli indirizzi: spazio = %20, a capo = %0A): la mail e' gia' "

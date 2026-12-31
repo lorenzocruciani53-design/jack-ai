@@ -424,6 +424,7 @@ body.con-titolo.in-progetto:not(.chat-vuota) .titolo-chat::before { content: "/"
 .elenco-conversazioni { overflow-x: hidden; }
 /* Menu «+» diviso in due gruppi: Aggiungi e Con Jack dal vivo (in Jack Code solo Aggiungi) */
 .menu-titolo { padding: 6px 10px 4px; font-size: 0.74em; font-weight: 600; letter-spacing: .02em; color: var(--muto); }
+@media (min-width: 761px) { #menu-piu { width: max-content; max-width: 320px; } }
 #menu-piu { min-width: 230px; max-height: calc(100dvh - 120px); overflow-y: auto; }
 #menu-piu .menu-separatore { margin: 6px 4px; }
 @media (max-width: 760px) {

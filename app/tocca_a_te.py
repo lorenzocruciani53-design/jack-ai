@@ -412,7 +412,7 @@ async def consegna(stato: dict, leggi: bool = True) -> str:
         return f"NON FATTO, E FERMATI QUI: {' '.join((fine.testo or g.avviso).split())} Diglielo cosi' com'e' scritto, e non andare avanti su questo sito."
     if g.basta_cosi and not fine.bene:
         return _basta_cosi(stato)
-    vuole_sapere = lo_fa_jack._cerca_e_basta(stato)
+    vuole_sapere = lo_fa_jack._cerca_e_basta(stato) and not (che in ("accesso", "codice") and _COSE_SUE.search(guida.piano(estranei.intera(stato))))   # le sue bollette stanno solo li': «adesso no» vuol dire dopo
     if not fine.bene and (g.come == "tardi" or (g.come == "chiudi" or g.smetti) and (g.altra_cosa or not vuole_sapere)):   # non c'e' nessuno, o adesso no: la pagina resta li', e riparte con «fatto»
         return await sospendi(stato, mani, rimandato=g.come != "tardi")
     if not fine.bene and (g.come in ("chiudi", "chiusa") or g.smetti):

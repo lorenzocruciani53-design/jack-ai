@@ -9,7 +9,9 @@ ridai(stato, risposta)     quella tenuta da parte, se la nuova rimanda a lei o d
 
 Lo stesso con un disegno: venti ristoranti con indirizzo e telefono scritti insieme a genera_immagine, e in chat e' rimasto «Ho elencato una ventina di ristoranti» con sotto la figura (computer vero, 31/12/2026).
 
-solo_il_riquadro(stato, messaggio)    ha scritto la risposta e «chiamato» il riquadro in fondo (```suggerimenti) come se fosse uno strumento: il riquadro va al suo posto, e quella e' la risposta."""
+solo_il_riquadro(stato, messaggio)    ha scritto la risposta e «chiamato» il riquadro in fondo (```suggerimenti) come se fosse uno strumento: il riquadro va al suo posto, e quella e' la risposta.
+solo_chiude(stato, messaggio)         ha scritto la risposta e insieme chiude la finestra del browser: le finestre a lavoro finito le sistema gia' il PC, e quella e' la risposta.
+senza_chiusure(stato, risposta)       via «dimmi se posso chiudere tutto» in fondo a una risposta finita."""
 from __future__ import annotations
 
 import json
@@ -52,6 +54,40 @@ def solo_il_riquadro(stato: dict, messaggio: dict) -> bool:
     if dentro and len(dentro) <= 600 and "```" not in testo + dentro and not stato.get("vocale"):
         messaggio["content"] = f"{testo.rstrip()}\n\n```{chiamate[0]['name']}\n{dentro}\n```"
     return True
+
+
+_CHIUDE = re.compile(r"(?i)\b(?:ri)?chiu(?:d|s|do\b)\w*|\bclos(?:e|ing)\b|\bcierr\w+|\bferm(?:e|er|é)\b|\bschlie(?:ß|ss)\w*")
+_UNA_FRASE = re.compile(r"[^\n.!?…]+(?:\.(?=\S)[^\n.!?…]*)*[.!?…]*")
+_ANCORA_DA_FARE = re.compile(r"(?i)\A\W*(?:e\s+)?(?:ora|adesso|poi|quindi|infine|intanto|procedo|passo|apro|cerco|vado|guardo|controllo|leggo|provo|faccio|now|next|then|let me|i['’]?ll)\b")
+_FINESTRE = r"(?:(?:l[ae]|il?|gli|quest[aeo]|quell[aeo]|tutt[eoi]|ogni)\s+){0,2}(?:finestr\w+|sched[ae]\b|browser|pagin[ae]\b|tab\b)"
+_POSSO_CHIUDERE = re.compile(rf"(?i)(?:\A|(?<=[.!?:\n])|(?<=[.!?:] ))[^\S\n]*(?:[^\w\s*]+[^\S\n]*)?(?:[^.!?\n]{{0,80}}\b)?(?:dimmi|fammi\s+sapere|posso|vuoi\s+che|se\s+vuoi|confermami)\b[^.!?\n]{{0,40}}\bchiud\w*\s+(?:tutto\b|{_FINESTRE})[^.!?\n]{{0,60}}[.!?]?\s*\Z")
+
+
+def _vuole_chiudere(stato: dict) -> bool:
+    from . import estranei   # solo qui: questo file lo usano in tanti
+    return bool(_CHIUDE.search(estranei.intera(stato)))
+
+
+def solo_chiude(stato: dict, messaggio: dict) -> bool:
+    """«Fatto. Ho creato la chiave e l'ho messa…», e insieme pc_browser_chiudi: la risposta spariva, diventava un passaggio, e per riaverla ci voleva un'altra domanda all'AI (computer vero, 31/12/2026).
+    Alla fine le schede vuote le chiude il PC da solo, e quella di cui parla resta davanti (pc_browser.via_le_vuote, chiudi_tutto)."""
+    nomi, testo = {str((c.get("function") or {}).get("name") or "") for c in messaggio.get("tool_calls") or () if isinstance(c, dict)}, messaggio.get("content")
+    if nomi != {"pc_browser_chiudi"} or not isinstance(testo, str) or _vuole_chiudere(stato):
+        return False
+    resta = re.sub(r"[^\S\n]{2,}", " ", _UNA_FRASE.sub(lambda m: "" if len(m[0]) < 120 and _CHIUDE.search(m[0]) else m[0], testo)).strip()
+    frasi = [f for f in _UNA_FRASE.findall(resta) if re.search(r"\w", f)]
+    if not frasi or _ANCORA_DA_FARE.match(frasi[-1]) or len(resta) < (40 if re.match(r"(?i)\W*fatto\b", resta) else 120):
+        return False
+    messaggio["content"] = resta
+    return True
+
+
+def senza_chiusure(stato: dict, risposta):
+    """«Riordina i passi già fatti e dimmi se posso chiudere tutto»: il browser e' di Jack, e di chiuderlo non chiede il permesso a nessuno."""
+    if not isinstance(risposta, str) or not (stato.get("browser_dove") or stato.get("sul_pc")) or not (m := _POSSO_CHIUDERE.search(risposta[-400:])) or _vuole_chiudere(stato):
+        return risposta
+    resta = risposta[:len(risposta) - len(risposta[-400:]) + m.start()].rstrip()
+    return resta if len(resta) >= 20 else risposta
 
 
 def ridai(stato: dict, risposta):

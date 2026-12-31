@@ -1960,8 +1960,10 @@ class Guida:
     def _ha_mandato_lui(self, p: Passo, r: dict, vista: Vista, cambi: list[str]) -> bool:
         """Davanti alla password ha scritto e premuto «Accedi» piu' in fretta della guida: la pagina e' gia' quella dopo, e il suo clic non l'ha sentito nessuno. Jack lo prendeva per uno che va da un'altra parte,
         e nella pagina delle bollette gli diceva «Aspetto che tu entri» (31/12/2026, con un'AI vera)."""
-        if p.fai != "scrivi" or p.modulo not in ("accesso", "codice") or not (r.get("altra") or cambi):
+        if p.fai != "scrivi" or p.modulo not in ("accesso", "codice", "recupero", "cambio") or not (r.get("altra") or cambi):
             return False
+        if p.modulo in ("recupero", "cambio"):   # scritta l'email ha premuto «Invia» da solo, e il sito dice gia' «Ti abbiamo mandato un link»
+            return not self._altra_porta(str(r.get("n") or "")) and self._che_dice(vista, cambi) is not None
         if n := piano(r.get("n")):
             return bool(strade.ACCEDI.match(n) or strade.MANDA_IL_MODULO.match(n)) and not strade.COL_SUO.search(n) and not self._altra_porta(n)
         campi = {q for _n, _v, q in self._campi(vista)}
@@ -3831,6 +3833,8 @@ class Guida:
                 return self.arrivata(vista, cambi) or vista
         if esito == "altrove" and self._ha_mandato_lui(p, r, vista, cambi):
             esito, r = "fatto", {**r, "tasto": "Enter", "mandato": True}
+            if p.modulo in ("recupero", "cambio"):
+                p = replace(p, cosa="manda")   # il pulsante l'ha premuto lui: e' quello che conta
             self.mani.tocca()
         if esito == "altrove":
             self.sbagliato = str(r.get("n") or "")

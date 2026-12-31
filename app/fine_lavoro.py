@@ -916,8 +916,8 @@ def la_verita(stato: dict, risposta: str) -> str:
     detti = stato.get("rimandato") or ()
     if not isinstance(risposta, str) or stato.get("schermo_fermato"):
         return risposta
-    from . import cerca_bene, cerco_ancora, classi_lette, come_lo_voleva, lo_fa_jack, orari_letti, pagina_del_dato, prezzi_letti, programma_film   # solo qui: si appoggiano a tante altre
-    risposta = lo_fa_jack.ha_detto_no(stato, risposta)
+    from . import cerca_bene, cerco_ancora, classi_lette, come_lo_voleva, gia_scritta, lo_fa_jack, orari_letti, pagina_del_dato, prezzi_letti, programma_film   # solo qui: si appoggiano a tante altre
+    risposta = lo_fa_jack.ha_detto_no(stato, gia_scritta.senza_chiusure(stato, risposta))
     risposta = cerco_ancora.dillo(stato, prezzi_letti.dillo(stato, come_lo_voleva.dillo(stato, risposta)))   # il telefono della farmacia di turno, a memoria; «arriva in tempo», e la consegna non l'ha letta nessuno; «si parte da 19 €», e nella pagina c'era 27 (29/12/2026)
     risposta = cerca_bene.dillo(stato, classi_lette.togli(stato, orari_letti.togli(stato, programma_film.aggiusta(stato, lo_fa_jack.ridai(stato, lo_fa_jack.in_chiaro(stato, lo_fa_jack.senza_ripetizioni(pagina_del_dato.dillo(stato, risposta), stato))), alla_fine=True))))   # gli orari dei film che nessuna pagina diceva (28/12/2026)
     if stato.get("sul_pc"):

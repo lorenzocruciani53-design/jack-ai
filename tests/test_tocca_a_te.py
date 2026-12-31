@@ -9,7 +9,7 @@ from chat_guida import G, LUOGO, PC, Prova, R, esci, ver  # vuota le chiavi: va 
 import json
 import re
 
-from app import attese, lingue, tocca_a_te as T
+from app import ai_router as A, attese, gia_scritta as GS, lingue, tocca_a_te as T
 from sito_guida import Sito, campo, link, puls
 
 CASA = "https://www.gestioneforniture.it"
@@ -340,6 +340,9 @@ ver(p.visti()[2:] == ["Scrivi qui la tua email", "Clicca «Invia»"] and [x["tit
 ver("Ti abbiamo mandato un link" in p.testo and "scrivimi «fatto»" in p.testo and p.esito["tappe"]["tocca"]["che"] == "accesso", "mandata la mail, Jack dice che cosa fare e poi va avanti lui", p.testo)
 q = prova("fatto", list(FATTO_ORDINE), chat="n11", pagine=FUORI, prima=storia(SEGNA, p), inizio="home")
 ver(q.testo.startswith("Fatto: l'ordine 42"), "e con «fatto» riparte", q.testo)
+MANDATA = "la pagina avvisa: «Ti abbiamo mandato un link per cambiare la password»"
+p = prova(SEGNA, [APRE, "NON DEVE ARRIVARE QUI"], apri="login", chat="n17", pagine=FUORI, utente={2: altrove("recupero", n="Hai dimenticato la password?"), 3: altrove("mandata", cambi=["il titolo ora e' «Recupera la password»", MANDATA])})
+ver("Ti abbiamo mandato un link" in p.testo and "scrivimi «fatto»" in p.testo, "preme «Invia» prima di Jack: che la mail è partita glielo dice lo stesso", (p.visti(), p.testo))
 p = prova(SEGNA + ". Accedi con ines@verdolini.it", [APRE, "NON DEVE ARRIVARE QUI"], apri="login", chat="n12", pagine=FUORI, utente={1: altrove("recupero", n="Hai dimenticato la password?")})
 ver(p.sito.scritti.get("Email") == "ines@verdolini.it" and p.visti()[1:] == ["Clicca «Invia»"], "l'email l'ha già detta: la scrive Jack", (p.sito.scritti, p.visti()))
 for che, chat, terzo in (("e poi torna da solo", "n13", {"esito": "fatto", "altra": True, "va": "login", "cambi": ["il titolo ora e' «Accedi»"]}), ("e poi preme «Torna indietro»", "n14", {"esito": "fallo"})):
@@ -350,6 +353,32 @@ p = prova(SEGNA, [APRE, *FATTO_ORDINE], apri="login", chat="n15", pagine=FUORI, 
 ver(p.visti()[2:] == [FA_LUI] and not p.sito.scritti and p.testo.startswith("Fatto: l'ordine 42"), "si fa l'account da solo: Jack aspetta, e quando è dentro va avanti", (p.visti(), p.sito.scritti, p.testo[:120]))
 p = prova(SEGNA, [APRE, "NON DEVE ARRIVARE QUI"], apri="login", chat="n16", pagine=FUORI, utente={2: altrove("iscrizione", n="Registrati"), 3: {"esito": "chiudi"}})
 ver(p.testo == T.ASPETTO, "e se rinuncia, la pagina resta lì", p.testo)
+
+# «Quanto devo pagare a dicembre?», nella sua area clienti: altrove non c'e' niente da cercare. «Adesso no» vuol dire dopo (computer vero, 31/12/2026: l'AI scriveva un riassunto di quello che non aveva fatto)
+MIE = "guarda nella mia area clienti di gestioneforniture.it quanto devo pagare a dicembre"
+p = prova(MIE, [APRE, "NON DEVE ARRIVARE QUI"], apri="login", chat="o1", scrive={1: ["non adesso"]})
+q = prova("fatto", [("pc_browser_leggi", {"mano": 1}), "A dicembre devi pagare 61,05 €."], chat="o2", prima=storia(MIE, p), inizio="home", pagine={"home": {**SITO["home"], "testo": "Le tue bollette. Dicembre: 61,05 € da pagare entro il 15 gennaio."}})
+ver(p.testo == T.ASPETTO and len(p.volte) <= 1 and q.testo.startswith("A dicembre devi pagare 61,05 €"), "le sue bollette, e «non adesso»: la pagina aspetta, e «fatto» riparte", (p.testo, len(p.volte), q.testo))
+
+# ------------------------------------------------------------------ la risposta finita non si ritira per chiudere una finestra (31/12/2026)
+FINITA = "Gestione Forniture è un gestionale per piccole aziende: dentro ci sono gli ordini, il magazzino e i listini. La prima pagina è semplice, con tre voci nel menu e un pulsante per l'ordine nuovo."
+p = prova(COM_E, [APRE, (FINITA, "pc_browser_chiudi", {"mano": 1}), "NON DEVE ARRIVARE QUI"], apri="home", chat="p1")
+ver(p.testo == FINITA and len(p.volte) == 2 and FINITA not in stati(p) and "Chiudo la finestra" not in stati(p), "ha già risposto, e chiude: quella è la risposta, senza un'altra domanda all'AI", (p.testo, len(p.volte), stati(p)))
+p = prova(COM_E + ", e poi chiudi il browser", [APRE, (FINITA, "pc_browser_chiudi", {"mano": 1}), FINITA], apri="home", chat="p2")
+ver(p.testo == FINITA and "Chiudo la finestra" in stati(p), "se chiudere l'ha chiesto lui si chiude davvero", (p.testo, stati(p)))
+CHIUDI = [{"function": {"name": "pc_browser_chiudi", "arguments": "{}"}}]
+for detto, altri, si in ((FINITA, [], True), (FINITA + " Chiudo la finestra.", [], True), ("Fatto: la chiave nuova adesso è nelle variabili del server.", [], True), ("Ho finito, chiudo la finestra.", [], False), ("Chiudo la finestra del browser.", [], False), ("", [], False), (None, [], False),
+                         (FINITA + " Adesso guardo il secondo sito.", [], False), (FINITA, [{"function": {"name": "pc_browser_leggi", "arguments": "{}"}}], False), ("Fatto.", [], False)):
+    m = {"role": "assistant", "content": detto, "tool_calls": [*CHIUDI, *altri]}
+    ver(GS.solo_chiude({"chiesto": COM_E, "user_message": COM_E}, m) == si and (not si or "chiudo" not in m["content"].lower()), f"{'è la risposta' if si else 'non è ancora la risposta'}: {str(detto)[-60:]!r}", m)
+for coda, via in (("\n👋 Riordina i passi già fatti e dimmi se posso chiudere tutto.", True), (" Dimmi se posso chiudere la finestra.", True), ("\n\nVuoi che chiuda il browser?", True), (" Se vuoi, chiudo la pagina.", True), (" Vuoi che chiuda il conto?", False),
+                  (" Vuoi che chiuda la pratica 42?", False), ("\n\nVuoi che ti prepari una lista?", False), (" Il negozio è chiuso il lunedì.", False)):
+    ver(GS.senza_chiusure({"chiesto": COM_E, "browser_dove": {"1": CASA}}, FINITA + coda) == (FINITA if via else FINITA + coda), f"in fondo {'non si legge' if via else 'resta'}: {coda.strip()!r}", GS.senza_chiusure({"chiesto": COM_E, "browser_dove": {"1": CASA}}, FINITA + coda)[-120:])
+ver(GS.senza_chiusure({"chiesto": "apri il sito e poi chiudilo"}, FINITA + " Dimmi se posso chiudere la finestra.").endswith("finestra."), "e se di chiudere ha parlato lui, la domanda resta")
+for nome, dati, letto in (("pc_finestre", {"porta_davanti": "Il Giornale", "spiegazione": "Porto davanti il browser dove l'utente era"}, "Porto davanti «Il Giornale»"), ("pc_browser_apri", {"url": "verdolini.it", "spiegazione": "Apro il sito dei Verdolini"}, "Apro il sito dei Verdolini")):
+    ver(A._etichetta_passo(nome, dati) == letto, f"il passaggio si legge così: {letto}", A._etichetta_passo(nome, dati))
+p = prova(COM_E, [APRE, ("L'utente vuole sapere com'è il sito: guardo gli ordini.", "pc_browser_clicca", {"nome": "Ordini"}), DESCRIVE], apri="home", chat="p3")
+ver(p.testo == DESCRIVE and not any("utente" in x.lower() for x in stati(p)), "e i ragionamenti sull'utente non si leggono", stati(p))
 
 # ------------------------------------------------------------------ «quando hai fatto dimmelo», su una pagina qualunque
 p = prova(SEGNA, [APRE, *["Per segnarlo devi prima collegare la chiavetta della firma: quando hai fatto scrivimi «fatto»."] * 4], apri="home", chat="l1")
