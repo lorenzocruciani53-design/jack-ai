@@ -109,7 +109,7 @@ from . import progetti_soli  # il progetto di cui si parla si ricontrolla da sol
 from . import progetti_vivi  # file, memoria e cose trovate del progetto in cui sta la chat
 from . import opere  # siti, pagine, app e giochi: tre bozze, e il lavoro si paga solo se piace
 from . import guida_pulsanti  # «dove cambio la voce?»: la strada nei pulsanti di Jack, col riquadro nella pagina
-from . import guida_chat  # «dove clicco?», «guidami»: in Jack Code glielo si fa vedere nella pagina vera, col riquadro sul pulsante
+from . import guida_chat, guida_strade  # «dove clicco?», «guidami»: in Jack Code glielo si fa vedere nella pagina vera, col riquadro sul pulsante
 from . import a_fondo as risposta_a_fondo  # sotto una domanda difficile: «Vuoi che ci ragioni a fondo?», a prezzo fisso
 from . import riassunto_chat as chat_lunghe  # le chat lunghe, e se dentro ci sono documenti o foto di chi scrive
 from . import file_promesso, team_stampe  # il file promesso e non fatto; le schede del Team in PDF
@@ -1183,6 +1183,8 @@ def _etichetta_passo(nome: str, argomenti: dict) -> str:
         if nome in _ETICHETTE_CODICE and argomenti.get("percorso"):
             return f"{_ETICHETTE_CODICE[nome]} {corto(argomenti['percorso'], 50)}"
         if nome in _NOMI_SCHERMO:
+            if nome == "pc_browser_clicca" and tocca_a_te.li_accetterebbe(argomenti):   # lo vuole l'AI, e Jack poi non lo fa (tocca_a_te.ai_cookie)
+                return "Guardo la pagina"
             if argomenti.get("spiegazione"):
                 detta = corto(lavoro_pc.senza_motore(argomenti["spiegazione"]), 70)
                 return detta[:1].upper() + detta[1:]
@@ -7414,6 +7416,8 @@ async def _chiedi_schermo(stato: dict, pc_id: str, azione: str, a: dict | None =
         return {"ok": False, "errore": no} if no else await _chiedi_schermo(stato, pc_id, azione, {**gesto, "comando_ok": True}, attesa)
     if gesto.get("comando_ok"):
         permessi_pc.com_e_andata(stato, esito)
+    if azione.startswith("browser_") and any(pc_pagina.chiavi_in(esito.get(k)) for k in ("testo", "errore")):   # il PC di adesso le toglie da solo, uno non ancora aggiornato no
+        esito = {**esito, **{k: pc_pagina.senza_chiavi(esito[k]) for k in ("testo", "errore") if isinstance(esito.get(k), str)}}
     elenco_visto.segna(stato, pc_id, azione, gesto, esito)
     return esito
 
@@ -7839,8 +7843,16 @@ def _dal_browser(nome: str, argomenti: dict) -> bool:
 
 def _nel_suo_browser(stato: dict, modo: str, nome: str, argomenti: dict) -> bool:
     """In Auto una domanda («a che ora fanno Avengers stasera?») e' gia' il permesso di guardare i siti nel browser di Jack: mouse, tastiera e programmi dell'utente non li tocca, e «Posso usare mouse e tastiera?»
-    chiedeva un'altra cosa (30/12/2026). Vale per quel gesto e basta: per lo schermo vero si chiede come sempre, e invii, condizioni e pagamenti hanno le loro conferme."""
-    return modo == "auto" and not stato.get("detto_no") and _dal_browser(nome, argomenti) and mai_cercato.dal_web(stato)
+    chiedeva un'altra cosa (30/12/2026). Uguale se il sito l'ha detto lui: «aggiungi su Render la variabile PORTA» (31/12/2026). Vale per quel gesto e basta: per lo schermo vero si chiede come sempre, e invii,
+    condizioni e pagamenti hanno le loro conferme."""
+    return modo == "auto" and not stato.get("detto_no") and _dal_browser(nome, argomenti) and (mai_cercato.dal_web(stato) or not stato.get("privata") and guida_strade.ci_manda(estranei.chiesto_da_lui(stato)))
+
+
+def _va_nel_suo(stato: dict, pc: dict, nome: str, cosa: str) -> bool:
+    """pc_apri con un sito che si apre nel browser di Jack, e non in quello dell'utente."""
+    versione = str(pc.get("versione") or "")
+    return nome == "pc_apri" and bool(_SITO.search(cosa)) and not (versione.isdigit() and int(versione) < 8) and lavoro_pc.nel_browser_di_jack(
+        estranei.chiesto(stato), cosa, estranei.chiesto_da_lui(stato))   # dopo un «si', procedi» conta quello che aveva chiesto prima
 
 
 _FORSE_DAL_PC = re.compile(r"non riesco ad aprire questo link|non risponde in tempo|errore (?:401|403|405|406|409|418|421|425|429|451|5\d\d)\b|javascript|testo leggibile|troppi redirect", re.IGNORECASE)
@@ -7900,7 +7912,7 @@ async def _esegui_schermo(stato: dict, nome: str, argomenti: dict) -> str:
         return permessi_code.motivo_blocco(modo, "normale")
     if al_posto and (vecchio := _troppo_vecchio(pc)):
         return vecchio + " Intanto si affiancano coi tasti: pc_finestre con porta_davanti, poi win+sinistra o win+destra."
-    if _nel_suo_browser(stato, modo, nome, argomenti):
+    if _nel_suo_browser(stato, modo, "pc_browser_apri" if _va_nel_suo(stato, pc, nome, " ".join(str(argomenti.get("cosa") or "").split())) else nome, argomenti):
         stato["browser_ok"] = True
         await _al_via(stato, pc["id"], attesa=15)
         _usa_schermo(stato, pc["id"])
@@ -8262,9 +8274,7 @@ async def _il_gesto(stato: dict, pc: dict, nome: str, argomenti: dict, modo: str
         argomenti = {**argomenti, "cosa": pagina}
     cosa = " ".join(str(argomenti.get("cosa") or "").split())
     sito = bool(_SITO.search(cosa))  # web.whatsapp.com non e' un programma «.com»
-    versione = str(pc.get("versione") or "")
-    if nome == "pc_apri" and sito and not (versione.isdigit() and int(versione) < 8) and lavoro_pc.nel_browser_di_jack(
-            estranei.chiesto(stato), cosa, estranei.chiesto_da_lui(stato)):   # dopo un «si', procedi» conta quello che aveva chiesto prima
+    if _va_nel_suo(stato, pc, nome, cosa):
         aperto = await _esegui_browser(stato, pc, "pc_browser_apri", {"url": cosa, "mano": 1, "spiegazione": argomenti.get("spiegazione") or ""}, modo)
         return aperto if aperto.startswith(("Errore", "FERMATO")) else ("Aperto nel browser di Jack, dove si lavora dentro la pagina senza mouse: vai avanti con pc_browser_clicca, "
                                                                         "pc_browser_scrivi e pc_passi (dove = browser).\n" + await _o_altrove(stato, pc, "pc_browser_apri", {**argomenti, "mano": 1}, await _cerca_nel_sito(stato, pc, "pc_browser_apri", argomenti, modo, aperto), modo))

@@ -1010,6 +1010,40 @@ _FORSE_ARRIVATO = re.compile(r"(?i)\b(?:inseri(?:sci|re)|digitar?e?|immett(?:i|e
 _UNA_CARTA = re.compile(r"4(?:\d{12}|\d{15}|\d{18})|(?:5[0-8]|2[2-7]|35|6\d)\d{14}|3[47]\d{13}|3(?:0[0-5]|[689]\d)\d{11}")   # come cominciano e quanto sono lunghe: un IMEI o un ordine non lo sono
 
 
+# Una chiave appena creata e' scritta li', per intero e una volta sola. Quelle di forma conosciuta («sk-…») le toglieva gia' pc_browser; questa no, e l'AI l'ha letta, riscritta lei nel secondo sito e messa
+# anche nella risposta (31/12/2026, con un'AI vera). Vale solo dove si parla di chiavi: un codice lungo da un'altra parte e' un ordine, un pacco, un file.
+UNA_CHIAVE = "(una chiave: si copia con pc_browser_copia)"
+_SI_PARLA_DI_CHIAVI = re.compile(
+    r"(?i)\b(?:(?:api|secret|access|private|new|deploy|service|auth|license)[ -]?keys?|(?:api|access|auth|personal|secret|bearer|new|refresh|deploy|bot)[ -]tokens?|(?:client|new|webhook|app|signing)[ -]secrets?|"
+    r"chiav[ei] (?:api|segret\w|private?|di accesso|di firma)|(?:nuova|tua|vostra|questa) chiave|token (?:api|di accesso|segreto|personale)|(?:nuovo|tuo) token|"
+    r"cl[ée]s? (?:api|secr[èe]te|priv[ée]e|d['’]acc[èe]s)|nouvelle cl[ée]|claves? (?:api|secreta|privada|de acceso)|nueva clave|chaves? (?:api|secreta|privada|de acesso)|nova chave|(?:api|zugriffs|geheim|privat)[- ]?schl[üu]ssel|neuer? schl[üu]ssel)\b")
+_LUNGA = re.compile(r"(?<![\w@./=%&+-])[\w-]{20,200}(?![\w@-]|\.\w)")
+_UN_IBAN = re.compile(r"[A-Z]{2}\d{2}[A-Z0-9]{11,30}")
+
+
+def e_un_codice(parola: str) -> bool:
+    """«come-cambiare-la-password-2024» e' fatta di parole, «a8f5f167-44f4964e6c99» no."""
+    if not re.search(r"\d", parola):
+        return sum(a.islower() and b.isupper() for a, b in zip(parola, parola[1:])) > 4   # «kQwZpLrXvBnTmYsDaGh»
+    return parola.isdigit() or any(len(p) > 7 and re.search(r"\d", p) and re.search(r"[A-Za-z]", p) for p in re.split(r"[-_]+", parola))
+
+
+def chiavi_in(testo: str) -> list[str]:
+    """Le chiavi scritte per intero in un testo che ne parla, li' vicino o nel titolo."""
+    if not isinstance(testo, str) or not _SI_PARLA_DI_CHIAVI.search(testo):
+        return []
+    dal_titolo = bool(_SI_PARLA_DI_CHIAVI.search(testo, 0, 300))
+    return list(dict.fromkeys(m[0] for m in _LUNGA.finditer(testo) if not m[0].isdigit() and not _UN_IBAN.fullmatch(m[0]) and e_un_codice(m[0])
+                              and (dal_titolo or _SI_PARLA_DI_CHIAVI.search(testo, max(0, m.start() - 240), m.end() + 80))))
+
+
+def senza_chiavi(testo: str) -> str:
+    """Quello che si dice a Jack di una pagina, senza le chiavi. La stessa funzione la usa il server per un PC non ancora aggiornato."""
+    for chiave in sorted(chiavi_in(testo), key=len, reverse=True):
+        testo = testo.replace(chiave, UNA_CHIAVE)
+    return testo
+
+
 def _e_una_carta(valore: str) -> bool:
     cifre = re.sub(r"[\s.-]", "", valore)
     return bool(_UNA_CARTA.fullmatch(cifre)) and sum(sum(divmod(int(c) * (1 + i % 2), 10)) for i, c in enumerate(reversed(cifre))) % 10 == 0
@@ -1258,11 +1292,24 @@ def del_calendario(dati: dict) -> dict | None:
     return next((e for e, n in premono if _VIA_IL_CALENDARIO.fullmatch(n)), {})
 
 
+def _righe_della_pagina(elementi: list[dict]) -> dict[int, float]:
+    """A che altezza sta la riga di ognuno. Due campi accanto non hanno mai proprio lo stesso centro: «NAME_OF_VARIABLE» stava un punto piu' giu' di «value», e finiva dopo di lui (31/12/2026). Uno sopra l'altro
+    hanno i centri lontani almeno quanto il piu' basso dei due; sulla stessa riga molto meno."""
+    riga, capo = {}, None
+    for e in sorted(elementi, key=lambda e: e.get("y", 0)):
+        y, alto = e.get("y", 0), max(1.0, float(e.get("h") or 0))
+        if capo is None or y - capo[0] > min(alto, capo[1]) / 2:
+            capo = (y, alto)
+        riga[id(e)] = capo[0]
+    return riga
+
+
 def ordina(elementi: list[dict], nuovi: set | None = None, massimo: int = MASSIMO_ELEMENTI) -> tuple[list[dict], int]:
-    """Quelli da mostrare, dall'alto in basso: prima la finestrella che sta davanti, poi cio' che si vede, poi piu' giu' nella pagina. Cio' che sta sotto una finestrella
-    si lascia fuori; cio' che e' appena comparso c'e' sempre. Ritorna (elenco, quanti ne restano fuori)."""
+    """Quelli da mostrare, dall'alto in basso: prima la finestrella che sta davanti, poi cio' che si vede, poi piu' giu' nella pagina; sulla stessa riga, nell'ordine della pagina. Cio' che sta sotto una
+    finestrella si lascia fuori; cio' che e' appena comparso c'e' sempre. Ritorna (elenco, quanti ne restano fuori)."""
     sopra = [e for e in elementi if not e.get("sotto")] or elementi
-    sopra = sorted(sopra, key=lambda e: (not e.get("d"), not e.get("vista"), e.get("y", 0)))
+    riga = _righe_della_pagina(sopra)
+    sopra = sorted(sopra, key=lambda e: (not e.get("d"), not e.get("vista"), riga[id(e)]))
     visti: set = set()   # lo stesso link due volte (in cima e nel testo) si mostra una volta
     sopra = [e for e in sopra if not e.get("va") or not e.get("n") or (chi := (e.get("t"), piano(e["n"]), e["va"])) not in visti and not visti.add(chi)]
     scelti = sopra[:massimo]
@@ -1294,7 +1341,13 @@ def lavora(novita: dict, dati: dict, premuto: dict | None = None) -> tuple[str, 
         puntini = bool(_PUNTINI.search(r))
         if len(r) <= 80 and (LAVORA.search(r) or FORSE_LAVORA.search(r) and (spento or puntini) or spento and puntini):
             return r, 12.0 if spento or not CARICA.search(r) else 4.0
-    return ("una rotellina che gira", 12.0 if spento else 2.0) if novita.get("gira") else ("", 0.0)
+    if novita.get("gira"):
+        return "una rotellina che gira", 12.0 if spento else 2.0
+    return (SI_E_SPENTO, 3.0) if spento and not novita.get("righe") else ("", 0.0)
+
+
+# «Create» si spegne e basta, e la chiave nuova compare mezzo secondo dopo: letta subito, la pagina diceva solo che il pulsante era spento, e «Save» risultava senza conferma (31/12/2026, con un'AI vera).
+SI_E_SPENTO = "il pulsante premuto si e' spento"
 
 
 def differenze(prima: dict | None, dopo: dict, novita: dict | None = None) -> list[str]:

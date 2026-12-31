@@ -1710,6 +1710,8 @@ def _un_refuso(detto: str, vero: str) -> bool:
 
 
 class Guida:
+    lo_accompagna = ("password dimenticata", "registrarsi")   # quello che si fa insieme, se davanti alla password lo sceglie lui
+
     def __init__(self, mani: Mani, richiesta: Richiesta, lingua: str = "it", chi: tuple = ("", ""), piano_solo: bool = False, gia_vista: dict | None = None, prima: "Guida | None" = None):
         self.mani, self.r, self.lingua, self.chi, self.solo_guarda = mani, richiesta, lingua, chi, piano_solo
         self.fa_jack = richiesta.fa_jack and not piano_solo   # in Piano Jack guarda e basta
@@ -1937,6 +1939,34 @@ class Guida:
             return None
         trovati = [(n, v) for n, v in vista.voci if v.get("t") in _SI_CLICCA and si_puo(v) and not _e_gia_li(v) and any(strade.ACCEDI.match(x) and not strade.COL_SUO.search(x) for x in nomi(v))]
         return min(trovati, key=lambda x: (_scorrendo(x[1]), not re.match(r"(?:accedi|entra|log ?in|sign ?in|ciao|hello|iniciar|anmelden|se connecter)", " ".join(nomi(x[1])))), default=None)
+
+    @staticmethod
+    def _c_e_esci(vista: Vista) -> bool:
+        return any(strade.ESCI.match(piano(x)) for x in (*(y for _n, v in vista.voci for y in nomi(v)), *(nome for nome, _da in vista.chiuse)))
+
+    def _dentro(self, vista: Vista) -> bool:
+        """La pagina di uno che e' entrato: c'e' «Esci», oppure non chiede piu' chi sei e c'e' altro da fare. Una pagina ancora vuota («Un attimo…») non dice niente."""
+        if vista.verifica or self._che_manca(vista) or any(q in ("password", "segreto", "vecchia", "nuova", "codice") for _n, _v, q in self._campi(vista)):
+            return False
+        if self._c_e_esci(vista):
+            return True
+        return not strade.E_ACCESSO.search(vista.chiara) and not self.fuori(vista) and not any(q == "utente" for _n, _v, q in self._campi(vista)) and sum(si_puo(v) for _n, v in vista.voci) > 2
+
+    @staticmethod
+    def _altra_porta(nome: str) -> "strade.Strada | None":
+        """Davanti alla password: «Password dimenticata?», «Registrati». Nel modulo per iscriversi «Registrati» lo manda, qui porta da un'altra parte."""
+        return next((s for s in map(strade.di_nome, ("password dimenticata", "registrarsi")) if s.livelli[0].match(piano(nome))), None)
+
+    def _ha_mandato_lui(self, p: Passo, r: dict, vista: Vista, cambi: list[str]) -> bool:
+        """Davanti alla password ha scritto e premuto «Accedi» piu' in fretta della guida: la pagina e' gia' quella dopo, e il suo clic non l'ha sentito nessuno. Jack lo prendeva per uno che va da un'altra parte,
+        e nella pagina delle bollette gli diceva «Aspetto che tu entri» (31/12/2026, con un'AI vera)."""
+        if p.fai != "scrivi" or p.modulo not in ("accesso", "codice") or not (r.get("altra") or cambi):
+            return False
+        if n := piano(r.get("n")):
+            return bool(strade.ACCEDI.match(n) or strade.MANDA_IL_MODULO.match(n)) and not strade.COL_SUO.search(n) and not self._altra_porta(n)
+        campi = {q for _n, _v, q in self._campi(vista)}
+        rifiutata = bool(campi & {"password", "segreto"}) and any(guida_esito.ERRORE.search(piano(a)) for a in vista.avvisi if a not in self.vista.avvisi)
+        return rifiutata or "codice" in campi and p.modulo == "accesso" or self._dentro(vista)
 
     def modulo(self, vista: Vista) -> list[Passo]:
         """L'accesso, l'iscrizione, il cambio della password: i campi in ordine, e poi il pulsante. [] = non e' uno di questi."""
@@ -3799,12 +3829,17 @@ class Guida:
                 self._segna(p, {})
                 self._segna(replace(p, nome=n, testo=self.d("scegli", corto(n)), perche="", cosa="scelta", valore=n), {})
                 return self.arrivata(vista, cambi) or vista
+        if esito == "altrove" and self._ha_mandato_lui(p, r, vista, cambi):
+            esito, r = "fatto", {**r, "tasto": "Enter", "mandato": True}
+            self.mani.tocca()
         if esito == "altrove":
             self.sbagliato = str(r.get("n") or "")
             if self.guaio:   # «mi dice password sbagliata»: quello che si legge nella pagina
                 self.lamento = next((a for a in vista.avvisi if guida_esito.ERRORE.search(piano(a)) and len(a) <= 160), "")
             if r.get("altra"):
                 self.prima_url = p.url or self.prima_url
+            if p.modulo == "accesso" and (r.get("altra") or cambi) and (sua := self._altra_porta(self.sbagliato)) and sua.nome in self.lo_accompagna and self.strada is not sua:
+                self._cambia_strada(sua)   # davanti alla password ha premuto lui «Password dimenticata?», o «Registrati»: e' come se l'avesse detto in chat
             return vista
         if p.aspetta and self.aspettato:   # adesso il sito ha risposto: e' la risposta al passo di prima
             p, self.aspettato = self.aspettato, None
@@ -3846,7 +3881,7 @@ class Guida:
         self.a_vuoto = None
         manda = p.cosa in ("manda", "conferma")
         # «Accedi», Invio dopo la password o il codice, il sito che parte da solo all'ultima cifra, il «si'» dal telefono
-        entra = p.cosa in ("entra", "approva") or p.solo_tu and (r.get("tasto") == "Enter" or r.get("altra") is True) and (p.modulo == "accesso" or p.modulo == "codice" and bool(self.accesso_mandato or self.strada and self.strada.nome == "entrare"))
+        entra = p.cosa in ("entra", "approva") or (p.solo_tu and (r.get("tasto") == "Enter" or r.get("altra") is True) or r.get("mandato") is True) and (p.modulo == "accesso" or p.modulo == "codice" and bool(self.accesso_mandato or self.strada and self.strada.nome == "entrare"))
         if entra or manda or p.fai == "scrivi" and p.solo_tu and r.get("tasto") == "Enter":
             segrete = [v for _n, v, q in self._campi(vista) if q in ("password", "segreto", "vecchia")]
             ancora_password = any(not pieno(v) for v in segrete) or bool(segrete and self.lamento and not manda)   # molti siti lasciano nel campo quella rifiutata: «gia' riempito» non vuol dire entrato

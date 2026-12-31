@@ -928,11 +928,7 @@ CODICE = "(un codice lungo)"
 COPERTO = re.compile(r"\((?:un codice lungo|una carta|nascosto)\)")   # il server quel nome non l'ha visto intero
 
 
-def _e_un_codice(parola: str) -> bool:
-    """«come-cambiare-la-password-2024» e' fatta di parole, «a8f5f167-44f4964e6c99» no."""
-    if not re.search(r"\d", parola):
-        return sum(a.islower() and b.isupper() for a, b in zip(parola, parola[1:])) > 4   # «kQwZpLrXvBnTmYsDaGh»
-    return parola.isdigit() or any(len(p) > 7 and re.search(r"\d", p) and re.search(r"[A-Za-z]", p) for p in re.split(r"[-_]+", parola))
+_e_un_codice = pc_pagina.e_un_codice
 
 
 def _e_una_carta(cifre: str) -> bool:

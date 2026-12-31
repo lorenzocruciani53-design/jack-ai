@@ -250,6 +250,12 @@ MODULO = "https://www.comune.verdolini.it/moduli/autocertificazione-residenza.pd
 LETTO = f"- Modulo di autocertificazione: scarica il fac simile ({MODULO})\n- Altro (https://www.verdolini.it/altro)"
 
 
+# «API» da sola vuol dire codice, e a chi dava due siti e una chiave si chiedeva «Posso usare mouse e tastiera?» (31/12/2026).
+for t, si in (("prendi una chiave API da OpenRouter e mettila su Render", True), ("crea una chiave API su openrouter.ai", True), ("copia il token da GitHub e mettilo su Netlify", True), ("metti la chiave API nel file config.py", False),
+              ("nel progetto usa le API di Stripe per i pagamenti", False), ("crea un sito con le API di Google Maps", False), ("fammi vedere dove clicco per mettere la chiave di OpenRouter su Render", False)):
+    ver(L.sul_web(t) == si, f"{'nel browser' if si else 'nel codice, o la guida'}: {t}", L.sul_web(t))
+
+
 def _sul_web(chiesto, **altro):
     return {"sul_pc": False, "luogo_pc": {"pc": "pc1", "tipo": "sessione"}, "nomi_attivi": {"ricerca_web", "leggi_pagina_web", "pc_browser_apri", "pc_browser_clicca", "pc_browser_leggi"}, "chiesto": chiesto, "user_message": chiesto, "modo": "auto",
             "fatti_pc": [("ricerca_web", "{}", LETTO)], "letti_pc": [LETTO], "quaderno": SimpleNamespace(passi=[("ricerca_web(query=modulo)", True, "")]), **altro}

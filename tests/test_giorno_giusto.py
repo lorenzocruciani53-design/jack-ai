@@ -79,6 +79,22 @@ for chiesto, testo in ((APRE, "Apre sabato 5 dicembre 2026 alle 10."), (APRE, "S
 ver(G.passata(None or {}, None) == "" and G.lo_dice({}, None) is None, "niente da guardare")
 
 # ---- quattro risposte vere del 30/12/2026, un mercoledì: i giorni del calendario dell'anno prima, un weekend di lunedì e martedì, e «la prossima» con la data una riga piu' giu'
+# «Quanto ho speso a novembre?», chiesto a dicembre, è quello appena passato: all'AI si diceva «novembre 2027» (31/12/2026).
+D = datetime.date
+for frase, mese, giorni in (
+        ("quanto ho speso a novembre?", D(2026, 11, 1), ()), ("entra nella mia area clienti su verdolinienergia.it e dimmi quanto ho speso a novembre", D(2026, 11, 1), ()), ("a novembre quanto ho speso?", D(2026, 11, 1), ()),
+        ("quanti km ho fatto a ottobre?", D(2026, 10, 1), ()), ("chi ha vinto il derby a novembre?", D(2026, 11, 1), ()), ("cos'è successo a giugno in Italia?", D(2026, 6, 1), ()), ("com'è andata la borsa a novembre?", D(2026, 11, 1), ()),
+        ("quanto ha piovuto a novembre a Bologna?", D(2026, 11, 1), ()), ("how much did I spend in November?", D(2026, 11, 1), ()), ("quanto è costata la luce a novembre?", D(2026, 11, 1), ()), ("che film sono usciti a novembre?", D(2026, 11, 1), ()),
+        ("quanto ho speso a novembre 2025?", D(2025, 11, 1), ()), ("dimmi cosa ho comprato il 3 novembre", None, (D(2026, 11, 3),)), ("quanto ho incassato dal 3 al 10 novembre?", None, (D(2026, 11, 3), D(2026, 11, 10))),
+        ("quando sono aperti i musei a gennaio?", D(2027, 1, 1), ()), ("dove ho messo il file? mi serve a giugno", D(2027, 6, 1), ()), ("un volo per Parigi a febbraio", D(2027, 2, 1), ()), ("quale hotel ho prenotato a giugno?", D(2027, 6, 1), ()),
+        ("dove ho visto che a marzo c'è la fiera?", D(2027, 3, 1), ()), ("mi hanno detto che a giugno chiude", D(2027, 6, 1), ()), ("quanto costa un volo a marzo?", D(2027, 3, 1), ()), ("ho speso troppo: trovami un hotel economico a Rimini a giugno", D(2027, 6, 1), ()),
+        ("quanto ho speso a dicembre?", D(2026, 12, 1), ()), ("chi ha il compleanno a marzo?", D(2027, 3, 1), ()), ("prenota un tavolo per il 3 gennaio", None, (D(2027, 1, 3),)), ("che cosa ho deciso per giugno?", D(2027, 6, 1), ()),
+        ("quanto ho risparmiato e quanto mi serve a marzo?", D(2027, 3, 1), ())):
+    v = cerca_bene.capisci(frase)
+    ver((v.mese, v.giorni) == (mese, giorni), f"che mese vuole: «{frase}»", (v.mese, v.giorni))
+ver("Novembre, nella richiesta, e' quello appena passato: novembre 2026." in G.nota("quanto ho speso a novembre?"), "e all'AI si dice che è quello passato", G.nota("quanto ho speso a novembre?"))
+ver("Giugno, nella richiesta, e' giugno 2027." in G.nota("trovami un hotel a Rimini a giugno") and "appena passato" not in G.nota("quanto ho speso a novembre 2025?"), "quello che viene resta quello che viene, e un anno detto è quello", (G.nota("trovami un hotel a Rimini a giugno"), G.nota("quanto ho speso a novembre 2025?")))
+
 cerca_bene.ADESSO.set(datetime.datetime(2026, 12, 30, 10, 0))
 detta = lambda testo, pc=False, prima=(): {"chiesto": testo, "user_message": testo, "messages": [], "sul_pc": pc, "detti_prima": [("user", t) for t in prima]}  # noqa: E731
 WEEKEND, SABATO, FEBBRAIO, JUVE, NAPOLI, LUNEDI = "che mostre ci sono a Milano questo weekend?", "cosa si fa a Bari sabato?", "a febbraio, un sabato sera", "quando gioca la prossima partita la Juventus?", "guardo la partita del Napoli, su che canale la danno e a che ora?", "la biblioteca è aperta il lunedì?"

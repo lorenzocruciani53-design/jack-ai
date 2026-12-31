@@ -148,6 +148,29 @@ def _un_mese(t: str, oggi: datetime.date) -> tuple[datetime.date | None, str]:
     return datetime.date(anno, n, 1), t[:m.start()] + " " + t[m.end():]
 
 
+# «Quanto ho speso a novembre?», chiesto il 31 dicembre, e' quello appena passato: qui un mese era sempre il prossimo, e all'AI si diceva «Novembre, nella richiesta, e' novembre 2027» (31/12/2026, con un'AI vera).
+_FATTO_ALLORA = (r"(?!(?:prenot|fiss|programm|organizz|pianific|annunci|conferm|rimand|spost|invit)at|(?:previst|decis|iscritt|promess)[oaie])(?:\w{1,14}(?:at|ut|it)|\w{0,6}(?:spes|pres|fatt|dett|scritt|lett|vist|mess|pers|vint|chius|apert|cors|scels|success|mort|rott|rimast|acces|moss))[oaie]\b")
+_SUCCESSO_ALLORA = r"(?:(?:stat|success|andat|uscit|venut|arrivat|partit|mort|nat|cambiat|costat|nevicat|piovut|salit|sces|cresciut|calat|aumentat|finit)[oaie])\b"
+_CHIEDE_DI_PRIMA = re.compile(rf"\b(?:quant[oaei]?|che|cosa|cos|quali?|dove|chi|come?|com|quando)\b(?:\W{{1,3}}\w{{1,20}}){{0,5}}?\W{{1,3}}(?:(?:ho|hai|ha|abbiamo|avete|hanno)\W{{1,3}}(?:(?:gia|mai|poi)\W{{1,3}})?{_FATTO_ALLORA}|(?:e|sono|siamo|siete)\W{{1,3}}(?:(?:gia|mai|poi)\W{{1,3}})?{_SUCCESSO_ALLORA})|"
+                              r"\b(?:how|what|which|where|who|when)\b(?:\W{1,3}\w{1,20}){0,4}?\W{1,3}(?:did|was|were)\b", _I)
+_QUEL_MESE = (rf"(?:\b(?:a|ad|in|nel|durante|il|l|del|dal|al|lo|on)\W{{1,3}}){{1,3}}(?:(?:scorso|mese|di|of)\W{{1,3}}){{0,3}}(?:\d{{1,2}}\W{{1,3}}(?:(?:e|al|a|to)\W{{1,3}}(?:il\W{{1,3}})?\d{{1,2}}\W{{1,3}})?)?(?:{'|'.join(_I_MESI)})\b")
+_POCO_DOPO = re.compile(rf"(?:\W{{1,3}}(?!(?:che|per|e|ed|ma|se|quando|mentre|poi|entro|and|but|for|that|if)\b)\w{{1,20}}){{0,5}}?\W{{1,3}}{_QUEL_MESE}", _I)
+_POCO_PRIMA = re.compile(rf"{_QUEL_MESE}(?:\W{{1,3}}(?!(?:e|ed|ma|se|poi|and|but)\b)\w{{1,20}}){{0,3}}\W{{1,3}}\Z", _I)
+
+
+def _gia_passato(testo: str) -> bool:
+    """Chiede di una cosa gia' successa in quel mese. «Dove ho messo il file? Mi serve a giugno» no: quello deve venire."""
+    f = pc_pagina.senza_accenti(testo[:600])
+    return any(_POCO_DOPO.match(f, m.end()) or _POCO_PRIMA.search(f[max(0, m.start() - 60):m.start()]) for m in _CHIEDE_DI_PRIMA.finditer(f))
+
+
+def _un_anno_prima(g: datetime.date) -> datetime.date:
+    try:
+        return g.replace(year=g.year - 1)
+    except ValueError:   # il 29 febbraio
+        return g
+
+
 _DI_MESE = re.compile(rf"\b(?:di|d')\s{{0,3}}(?P<m>{'|'.join(_I_MESI)})\b", _I)
 _QUALE_WEEKEND = re.compile(r"(?:\b(?:per\s{1,3}|nel\s{0,3})?(?:il\s{1,3}|l['’]\s{0,3}))?\b(?P<q>primo|secondo|terzo|quarto|ultimo)\s{1,3}(?=(?:week\s?-?end|fine\s+settimana)\b)", _I)
 
@@ -554,6 +577,8 @@ def capisci_tutto(testo, oggi: datetime.date | None = None) -> Voluto:
     if not giorni:
         giorni, resto, settimana = _contando(resto, oggi)
     mese, resto = _un_mese(resto, oggi) if not giorni else (None, resto)
+    if (mese and mese > oggi or giorni and min(giorni) > oggi) and not re.search(r"\b20\d\d\b", t) and _gia_passato(t):
+        mese, giorni = mese and _un_anno_prima(mese), tuple(_un_anno_prima(g) for g in giorni)
     fuori_casa = bool(viaggio or _DORMIRE.search(t) or _IN_VACANZA.search(t) or _UNA_CASA.search(t) or _UN_SOGGIORNO.search(t))   # un viaggio, o dove dormire: contano le notti e quanti sono
     if un_weekend and fuori_casa and (m := _NOTTI.search(resto)) and m["che"].lower().startswith("nott"):   # «un weekend, due notti»: dal venerdi'
         n, resto = int(m["n"]) if m["n"].isdigit() else _QUANTI.get(m["n"].lower(), 1), resto[:m.start()] + " " + resto[m.end():]

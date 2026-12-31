@@ -566,7 +566,7 @@ async def due_siti(u, apri):
     async def segue():
         prima = None
         while True:
-            m = pc_browser._MANI[f"m{MIA.get()}"]; qui = m.get("guida")
+            qui = (pc_browser._MANI.get(f"m{MIA.get()}") or {}).get("guida")   # fra il primo sito e il secondo quella mano non ha nessuna pagina
             if not qui or qui is prima or qui["successo"].is_set():
                 await asyncio.sleep(.05); continue
             prima, a = qui, qui["a"]
@@ -575,11 +575,16 @@ async def due_siti(u, apri):
             visti.append((a.get("tappa"), a["testo"], await u.scritto("nuvola"), fuoco)); await u.foto(f"80-{len(visti)}-{re.sub(r'[^a-z]+', '-', a['testo'].lower())[:24]}")
             if a.get("incolla"): await u.scorciatoia("paste"); continue
             x, y, w, h = await u.segno("segno"); await u.clic(x + w / 2, y + h / 2)
-    chi, t0 = asyncio.create_task(segue()), time.time()
-    try:
-        fine = await asyncio.wait_for(g.fai(), 90)
-    finally:
-        chi.cancel()
+    chi, fa, t0 = asyncio.create_task(segue()), asyncio.create_task(g.fai()), time.time()
+    await asyncio.wait({chi, fa}, timeout=90, return_when=asyncio.FIRST_COMPLETED)
+    if not fa.done():   # se si ferma, che si sappia dove
+        m = pc_browser._MANI.get(f"m{MIA.get()}") or {}
+        ver(False, "la guida arriva in fondo", ("l'utente: " + repr(chi.exception()) + " ".join(traceback.format_tb(chi.exception().__traceback__)[-2:]) if chi.done() else "l'utente aspetta", visti, detti[-6:], a_che_punto, str(usati[-1:])[:700], (m.get("guida") or {}).get("a")))
+        chi.cancel(); fa.cancel()
+        return
+    chi.cancel(); fine = fa.result()
+    if not fine.bene:   # tutto il racconto: che cosa ha detto Jack, e che cosa ha risposto il PC
+        print("    detti:", detti, "\n    il PC:", *[str({k: (list(v["voci"].items())[:14] if k == "pagina" and isinstance(v, dict) and v.get("voci") else str(v)[:160]) for k, v in r.items()})[:1500] for r in usati[-14:]], sep="\n      ", flush=True)
     ver(fine.bene and fine.testo.startswith("Fatto: la chiave di Modelli Verdolini adesso è su Nuvola Verdolini. Lì si chiama «"), f"una chiave da un sito all'altro, dal primo clic alla fine ({time.time() - t0:.0f}s)", (fine, visti, detti[-8:]))
     ver([v[1] for v in visti] == ["Clicca «Create API Key»", "Clicca «Create»", "Copia la chiave", "Clicca «Add environment variable»", "Incolla qui", "Salva"] and [v[0] for v in visti if v[0]] == [1, 2, 3], "sei clic in tutto, e i tre che contano sono numerati", visti)
     ver(visti[4][3] == "valore" and "È questa icona" in str(visti[2][2]) and "Save, rebuild, and deploy" in str(visti[5][2]), "l'icona per copiare e' riconosciuta, e da incollare il cursore e' gia' li'", visti)

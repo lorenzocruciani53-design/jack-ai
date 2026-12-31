@@ -59,7 +59,7 @@ def nella_pagina(e):
     return {"finestra": {"sx": 100, "sy": 50, "ow": 816, "oh": 700, "iw": 800, "ih": 600, "dpr": 1.25}, "misure": {"w": 800, "h": 600},
             "schermo": {"l": 0, "t": 0, "w": 1536, "h": 824}, "quiete": {"cambi": 1, "pronta": True}, "punto": {"l": 900, "d": 900, "n": 3, "t": 300}, "sorveglia": True, "cambi": pagina["cambi"],
             "novita": {"cambi": pagina["cambi"], "righe": [], "lampo": [], "andate": 0, "mosso": 0}, "seleziona": True, "infondo": True,
-            "leggi": {"titolo": "Voli economici", "url": "https://voli.example/"}, "testo": "Roma-Londra 39 €", "cookie": "", "pdf": False}.get(che)
+            "leggi": {"titolo": "Voli economici", "url": "https://voli.example/"}, "testo": "Roma-Londra 39 €", "scritto": "Roma-Londra 39 €", "cookie": "", "pdf": False}.get(che)
 
 
 non_apre = {}   # {indirizzo: l'errore del browser}
@@ -473,6 +473,26 @@ carte = [{"n": "Aggiungi al carrello", "t": "pulsante", "h": 31, "vista": True, 
 ver(pc_pagina.del_gruppo(carte, "Aggiungi al carrello (di: Lago 43 Tempo libero € 59)") == [carte[0]] and pc_pagina.del_gruppo(carte, "Aggiungi al carrello") == carte
     and pc_pagina.del_gruppo(carte, "Aggiungi al carrello (di: Bosco 41 Trekking)") != [carte[0]], "«(di: …)» dice di quale prodotto", pc_pagina.del_gruppo(carte, "Aggiungi al carrello (di: Bosco 41 Trekking)"))
 ver(len(pc_pagina.ordina(carte)[0]) == 3 and len(pc_pagina.ordina(due)[0]) == 1, "tre pulsanti uguali restano tre (contano i link per lo stesso posto, non le misure)", pc_pagina.ordina(carte))
+A = lambda n, y, h=36, t="campo di testo": {"n": n, "t": t, "y": y, "h": h, "vista": True}  # noqa: E731
+for che, voci in (("due campi accanto, uno un punto più giù", [A("NAME_OF_VARIABLE", 401), A("value", 400), A("Save", 480, t="pulsante")]), ("un'area alta accanto a un campo basso", [A("Nome", 420), A("Valore", 412, 90), A("Aggiungi", 560, t="pulsante")]),
+                  ("uno sotto l'altro", [A("Nome", 100), A("Cognome", 140), A("Email", 180)]), ("righe fitte", [A(f"riga {i}", 100 + 18 * i, 16, "link") for i in range(12)])):
+    ver([x["n"] for x in pc_pagina.ordina(voci)[0]] == [x["n"] for x in voci], f"in ordine di lettura: {che}", [x["n"] for x in pc_pagina.ordina(voci)[0]])
+ver([x["n"] for x in pc_pagina.ordina([A("sotto", 300), A("sopra", 100)])[0]] == ["sopra", "sotto"], "e quello che sta più in alto viene prima, anche se nel codice viene dopo")
+# «Create» si spegne e basta, e la chiave nuova compare mezzo secondo dopo (31/12/2026).
+premuto, acceso, spento = {"i": 7, "t": "pulsante"}, {"elementi": [{"i": 7, "s": ""}], "url": "u"}, {"elementi": [{"i": 7, "s": "spento"}], "url": "u"}
+ver(pc_pagina.lavora({"righe": []}, spento, premuto) == (pc_pagina.SI_E_SPENTO, 3.0) and pc_pagina.lavora({"righe": []}, acceso, premuto) == ("", 0.0) and pc_pagina.lavora({"righe": ["Chiave creata"]}, spento, premuto) == ("", 0.0),
+    "un pulsante che si spegne sta lavorando, finché la pagina non dice qualcosa")
+vere = {k: getattr(pc_browser, k) for k in ("_leggi_pagina", "_novita", "_assesta", "_deve_rispondere")}
+for che, quando_risponde, in_volo, vuole in (("risponde dopo un momento", 3, False, ["Chiave creata"]), ("sta ancora salvando, e ci mette di più", 16, True, ["Chiave creata"]), ("resta spento e basta", 999, False, [])):
+    giri = [0]
+    pc_browser._leggi_pagina = lambda m, **k: (giri.__setitem__(0, giri[0] + 1), spento if giri[0] < quando_risponde else acceso)[1]
+    pc_browser._novita = lambda m, r: {"righe": ["Chiave creata"] if giri[0] >= quando_risponde else [], "lampo": []}
+    pc_browser._assesta, pc_browser._deve_rispondere = lambda m, s=0: None, lambda m: in_volo
+    t0 = time.time()
+    novita, dice = pc_browser._finche_lavora({}, [], {"righe": []}, {"_elemento": premuto})
+    ver(novita["righe"] == vuole and dice == "" and time.time() - t0 < 6, f"un pulsante che si spegne: {che}", (novita, dice, time.time() - t0))
+for k, v in vere.items():
+    setattr(pc_browser, k, v)
 nomi = {"Aggiungi al carrello (di: Lago 43": "Aggiungi al carrello", "Corsa → https://sport.example/corsa": "Corsa", "Vento 2 (costa 39,90 €)": "Vento 2", "Mario (rossi)": "Mario (rossi)", "Offerte (di Natale)": "Offerte (di Natale)"}
 ver(all(pc_pagina.nome_pulito(k) == v for k, v in nomi.items()), "un nome copiato con le note di Jack torna quello vero", {k: pc_pagina.nome_pulito(k) for k in nomi})
 sito = {"url": casa, "elementi": [L("Home", casa), L("Trekking", casa + "trekking"), L("Corsa", casa + "corsa"), L("Carrello", casa + "carrello"), L("Facebook", "https://facebook.com/x"), L("Uomo", "https://altro.example/u")]}

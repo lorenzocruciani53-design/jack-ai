@@ -1875,15 +1875,21 @@ def _novita(m: dict, riquadri: list) -> dict:
     return novita
 
 
+def _deve_rispondere(m: dict) -> bool:
+    """Gli e' appena stato mandato qualcosa (un modulo, un salvataggio), e il sito non ha ancora risposto."""
+    adesso = time.monotonic()
+    return any(adesso - x[0] < 15 and (x[1] or x[4] != "GET") for x in list(_STATO["cdp"].pagina(m["sessione"])["in_volo"].values()))
+
+
 def _finche_lavora(m: dict, riquadri: list, novita: dict, a: dict) -> tuple[dict, str]:
     """Dopo «Prenota» il sito dice «Un attimo…»: si aspetta che abbia finito, e si racconta com'e' andata. Letta troppo presto, la pagina diceva solo quello: l'AI premeva di nuovo, e
     poi all'utente raccontava che la prenotazione non era riuscita (24/12/2026, e il tavolo c'era). (le novita' di adesso, che cosa dice ancora se non ha finito)."""
     premuto, inizio, detto = a.get("_elemento"), time.time(), []
-    if not novita["righe"] and not novita.get("gira"):
+    if not novita["righe"] and not novita.get("gira") and str((premuto or {}).get("t")) != "pulsante":
         return novita, ""
     dati = _leggi_pagina(m)
     dice, secondi = pc_pagina.lavora(novita, dati, premuto)
-    while dice and time.time() - inizio < secondi:
+    while dice and time.time() - inizio < (9.0 if dice == pc_pagina.SI_E_SPENTO and _deve_rispondere(m) else secondi):
         if cornice.fermato():
             raise Fermato()
         detto.append(dice)
@@ -1897,7 +1903,7 @@ def _finche_lavora(m: dict, riquadri: list, novita: dict, a: dict) -> tuple[dict
         _assesta(m, 2.0)   # quello che arriva insieme alla risposta
         novita = _novita(m, riquadri)
     novita["lampo"] = [r for r in novita.get("lampo") or [] if r not in detto]
-    return novita, dice
+    return novita, "" if dice == pc_pagina.SI_E_SPENTO else dice   # spento per sempre («Salva», quando non c'e' altro da salvare): non sta lavorando
 
 
 def _com_e_andata(m: dict, nome: str, a: dict, segni: dict, altro: dict) -> dict:
@@ -3096,8 +3102,8 @@ def _incolla(m: dict, a: dict) -> dict:
 
 
 def _senza_copiati(testo: str) -> str:
-    """Quello che si dice a Jack di una pagina, senza la chiave copiata (nemmeno tagliata a meta') e senza quelle che si riconoscono."""
-    testo = _CHIAVE_NOTA.sub("(una chiave: si copia con pc_browser_copia)", testo)
+    """Quello che si dice a Jack di una pagina, senza la chiave copiata (nemmeno tagliata a meta') e senza quelle che si riconoscono, dalla forma o perche' la pagina ne parla."""
+    testo = _CHIAVE_NOTA.sub(pc_pagina.UNA_CHIAVE, testo)
     for chat, c in list(_COPIATI.items()):
         if time.time() - c["quando"] > _COPIA_VALE:
             _COPIATI.pop(chat, None)
@@ -3109,7 +3115,7 @@ def _senza_copiati(testo: str) -> str:
                 j += 1
             testo = testo[:i] + al_posto + testo[j:]
             i += len(al_posto)
-    return testo
+    return pc_pagina.senza_chiavi(testo)
 
 
 def _password(m: dict) -> ErroreBrowser:
@@ -3275,14 +3281,17 @@ _RIMETTI = "/*jack:rimetti*/(globalThis.__sfocati || []).forEach(([e, v, p]) => 
 
 
 def _guarda(m: dict) -> dict:
-    sfocati, quadri, segreti = [], _riquadri(m), []
-    chiavi = json.dumps([c["testo"][:10] for c in _COPIATI.values() if len(c["testo"]) >= 8]), json.dumps(_CHIAVE_NOTA.pattern)
+    sfocati, quadri, segreti, viste = [], _riquadri(m), [], []
     try:
-        segreti = [(e.get("dove") or quadri[0], e["i"]) for e in _leggi_pagina(m, riquadri=quadri)["elementi"] if pc_pagina.detto(e) == pc_pagina.NASCOSTO]
+        dati = _leggi_pagina(m, riquadri=quadri)
+        segreti = [(e.get("dove") or quadri[0], e["i"]) for e in dati["elementi"] if pc_pagina.detto(e) == pc_pagina.NASCOSTO]
+        scritte = [str(_js(m, "/*jack:scritto*/(document.body ? document.body.innerText : '').slice(0, 60000)", 5, r) or "") for r in quadri[:3]]
+        viste = pc_pagina.chiavi_in("\n".join([str(dati.get("titolo") or ""), str(dati.get("davanti") or ""), *scritte, *(f"{e.get('n')}: {e.get('v')}" for e in dati["elementi"] if e.get("v"))]))
     except Domanda:
         raise
     except ErroreBrowser:   # una pagina che non si lascia leggere: la foto si fa lo stesso
         pass
+    chiavi = json.dumps([*(c["testo"][:10] for c in _COPIATI.values() if len(c["testo"]) >= 8), *(x[:18] for x in viste[:40])]), json.dumps(_CHIAVE_NOTA.pattern)
     try:
         for r in quadri:
             suoi = [i for dove, i in segreti if dove is r]

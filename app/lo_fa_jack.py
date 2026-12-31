@@ -1140,10 +1140,15 @@ _FAMMI_VEDERE = re.compile(r"\b(?:fammi vedere|mostrami|voglio vedere|vorrei ved
 
 
 def sul_web(testo) -> bool:
-    """«Guidami a trovare un treno per domani», «fammi vedere quanto costa Spotify»: un lavoro da fare nel browser. «Guidami a fare il pane» no, e nemmeno chi vuole sapere dove cliccare."""
-    if not isinstance(testo, str) or not testo.strip() or len(testo) > 1500 or guida.fa_da_se(testo) or lavoro_pc._CODICE.search(testo):
+    """«Guidami a trovare un treno per domani», «fammi vedere quanto costa Spotify», «prendi una chiave API da OpenRouter e mettila su Render»: un lavoro da fare nel browser. «Guidami a fare il pane» no, e
+    nemmeno chi vuole sapere dove cliccare."""
+    if not isinstance(testo, str) or not testo.strip() or len(testo) > 1500 or guida.fa_da_se(testo):
         return False
     from . import cerca_bene   # qui, perche' anche lui usa questo
+    if guida_strade.chiave_da_un_sito(testo) and not cerca_bene._SI_COSTRUISCE.search(testo):   # «API» da sola vuol dire codice, e a chi dava due siti e una chiave si chiedeva «Posso usare mouse e tastiera?» (31/12/2026)
+        return True
+    if lavoro_pc._CODICE.search(testo):
+        return False
     if cerca_bene._SI_COSTRUISCE.search(testo) or _SI_SCRIVE.search(t := _liscio(testo)):   # «guidami a scrivere una funzione che trova un treno», «…a scrivere la disdetta»: si scrive, non si naviga
         return False
     if _FAMMI_VEDERE.search(t) and da_guardare(testo):

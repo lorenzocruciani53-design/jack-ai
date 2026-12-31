@@ -72,8 +72,17 @@ r, volte = prova(DOMANDA, [("pc_clicca", {"x": 100, "y": 100, "spiegazione": "Cl
 ver(not any(a == "browser_apri" for a, _d in FATTI) and any("NON ha dato il permesso" in t for t in visti(volte)), "dopo un «no» non si passa dal browser", (CHIESTI, FATTI))
 NEGATI.clear()
 
+# ---- il sito l'ha detto lui: lavorarci e' quello che ha chiesto (31/12/2026: a «prendi una chiave da OpenRouter e mettila su Render» usciva «Posso usare mouse e tastiera?»)
+for t in ["aggiungi su Render la variabile PORTA con valore 8080", "crea una chiave API su openrouter.ai", "prendi il token da GitHub e mettilo su Netlify", "vai su trello.com e crea una scheda «Comprare il pane»"]:
+    r, volte = prova(t, APRE, "Ecco.")
+    ver("schermo" not in CHIESTI and any(a == "browser_apri" for a, _d in FATTI), f"«{t}»: nel browser di Jack, senza chiedere mouse e tastiera", (CHIESTI, FATTI))
+r, volte = prova("aggiungi su Render la variabile PORTA con valore 8080", [("pc_apri", {"cosa": "https://www.verdolinicinemas.test/meridiana"})], "Ecco.")
+ver("schermo" not in CHIESTI and ("browser_apri", "/meridiana") in FATTI, "anche se l'AI lo apre con «pc_apri»: finisce nello stesso browser", (CHIESTI, FATTI))
+r, volte = prova("aggiungi su Render la variabile PORTA con valore 8080", APRE, [("pc_clicca", {"x": 100, "y": 100, "spiegazione": "Clicco"})], "Ecco.")
+ver("schermo" in CHIESTI, "e il mouse vero si chiede sempre", CHIESTI)
+
 # ---- chi non ha chiesto niente da guardare fuori
-for t in ["scrivimi una poesia sul mare", "correggi il codice di main.py", "che appuntamenti ho domani?", "traduci «casa» in inglese", "quanti soldi ho sul conto?"]:
+for t in ["scrivimi una poesia sul mare", "correggi il codice di main.py", "che appuntamenti ho domani?", "traduci «casa» in inglese", "quanti soldi ho sul conto?", "nel progetto usa le API di Stripe per i pagamenti"]:
     r, volte = prova(t, APRE, "Ecco.")
     ver("schermo" in CHIESTI or not any(a == "browser_apri" for a, _d in FATTI), f"«{t}»: il browser non c'entra, si chiede", (CHIESTI, FATTI))
 
@@ -94,6 +103,7 @@ for t in [DOMANDA, "trovami un ristorante aperto stasera a Bologna e dammi il te
     ver(not basta(t, "pc_clicca") and not basta(t, "pc_apri") and not basta(t, "pc_comando") and not basta(t, "pc_guarda_schermo"), "ma non per gli altri strumenti")
     ver(not basta(t, modo="manuale") and not basta(t, modo="accetta") and not basta(t, modo="piano") and not basta(t, detto_no=True) and not basta(t, privata=True), "ne' nelle altre modalita', ne' dopo un «no», ne' per una cosa sua")
 ver(basta(DOMANDA, "pc_passi", {"mano": 1, "passi": []}) and basta(DOMANDA, "pc_ognuno", {"dove": "browser"}) and not basta(DOMANDA, "pc_passi", {"passi": []}) and not basta(DOMANDA, "pc_passi", {"dove": "schermo", "mano": 1}), "una fila: dipende da dove si fa")
+ver(not basta("correggi il login con Google nel mio sito") and not basta("aggiungi su Render la variabile PORTA", "pc_clicca") and not basta("aggiungi su Render la variabile PORTA", privata=True) and basta("aggiungi su Render la variabile PORTA"), "«il login con Google» non e' un sito dove andare, «su Render» si'")
 ver(permessi_code.decidi("auto", "schermo") == "chiedi", "la regola generale non cambia")
 
 esci()

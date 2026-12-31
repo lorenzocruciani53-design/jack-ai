@@ -35,6 +35,9 @@ for nome, dati, atteso in (
         ("pc_crea_file", {"file": "Desktop/licei.xlsx"}, None),
         ("pc-apri", {"cosa": "x"}, ("pc_apri", {"cosa": "x"})),
         ("pc_tasti", {"tasti": "invio"}, ("pc_premi_tasti", {"tasti": "invio"})),
+        # 31/12/2026: a «pc_browser_scrolla» si rispondeva proponendo copia e incolla
+        ("pc_browser_scrolla", {"mano": 1, "direzione": "giu"}, ("pc_browser_scorri", {"mano": 1, "direzione": "giu"})), ("pc_browser_scroll", {"direction": "down"}, ("pc_browser_scorri", {"direzione": "giu"})),
+        ("pc_browser_scroll_down", {"mano": 2}, ("pc_browser_scorri", {"mano": 2, "direzione": "giu"})), ("pc_scrolla", {}, ("pc_scorri", {"direzione": "giu"})),
         ("pc_apri", {"cosa": "x"}, None), ("pc_paga", {"importo": 3}, None), ("invia_mail", {"a": "x"}, None), ("pc_scrivi", {}, None)):
     avuto = s.correggi(nome, dati, T)
     chk(f"{nome} {json.dumps(dati, ensure_ascii=False)[:60]}: {atteso[0] if atteso else 'non si indovina'}", avuto == atteso, avuto)

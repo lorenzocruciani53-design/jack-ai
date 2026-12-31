@@ -41,7 +41,7 @@ class Chiave(guida.Guida):
         if isinstance(prima, Chiave) and prima.di_la:   # si riprende dal secondo sito
             self._passa_di_la()
             self.fatta, self.di_la, self.ripresa = max(prima.fatta, 1), True, True
-        self.detta_al_pannello = -1
+        self.detta_al_pannello, self.sta_salvando = -1, False
         self._dillo_al_pannello()
 
     # -------------------------------------------------------------- a che passo si e'
@@ -147,13 +147,21 @@ class Chiave(guida.Guida):
         return [self.su(*nome, "campo", valore=self.la, motivo=self.d("solo un nome")), *([self.su(*manda, "manda", fai="clicca")] if manda else [])]
 
     def _dove_va(self, vista: guida.Vista) -> tuple[tuple[int, dict], tuple[int, dict] | None] | None:
-        """Il campo della chiave, ancora vuoto, e quello del nome che gli sta prima: «Key» e «Value», «Name» e «Secret», o «API key» da solo."""
+        """Il campo della chiave, ancora vuoto, e quello del nome che gli sta accanto: «Key» e «Value», «Name» e «Secret», o «API key» da solo."""
         campi = self._campi_qui(vista)
         quali = [i for i, (_n, v) in enumerate(campi) if any(_VALORE.search(x) for x in _dice(v))] or [i for i, (_n, v) in enumerate(campi) if any(_SOLO_LEI.match(x) for x in _dice(v))]
         for i in quali:
             if not guida.pieno(campi[i][1]):
-                return campi[i], campi[i - 1] if i and i - 1 not in quali and any(_NOME.search(x) for x in _dice(campi[i - 1][1])) else None
+                return campi[i], self._il_suo_nome(campi, i, quali)
         return None
+
+    @staticmethod
+    def _il_suo_nome(campi: list[tuple[int, dict]], i: int, quali: list[int]) -> tuple[int, dict] | None:
+        """Il campo del nome che va con quella chiave. Quasi sempre sta prima; dove sta dopo, ci sta in tutte le righe (31/12/2026: due campi accanto raccontati al contrario, e «Salva» restava spento)."""
+        def nome(j: int) -> bool:
+            return 0 <= j < len(campi) and j not in quali and any(_NOME.search(x) for x in _dice(campi[j][1]))
+        verso = next((v for v in (-1, 1) if all(nome(k + v) for k in quali)), None) or next((v for v in (-1, 1) if nome(i + v)), None)
+        return campi[i + verso] if verso else None
 
     def _da_mettere(self, vista: guida.Vista):
         dove = self._dove_va(vista)
@@ -161,7 +169,8 @@ class Chiave(guida.Guida):
             self.fatta = 1
         self.ripresa = False
         if self.fatta >= 2:
-            return self._salva(vista, self._incollata_qui(vista)) if self.fatta == 2 else []
+            qui = self._incollata_qui(vista) if self.fatta == 2 else None
+            return [*self._manca_ancora(vista, qui), *self._salva(vista, qui)] if self.fatta == 2 else []
         if not dove:
             return []
         if guida.non_protetta(vista):
@@ -169,6 +178,18 @@ class Chiave(guida.Guida):
         (n, v), nome = dove
         qui = self._grande(n, v, "incolla", "incolla qui", self.d("premi", self._tasti("V")), fai="scrivi")
         return [*([self.su(*nome, "campo", valore=self.come_si_chiama, motivo=self.d("di solito"))] if nome and not guida.pieno(nome[1]) else []), qui, *self._salva(vista, n)]
+
+    def _manca_ancora(self, vista: guida.Vista, qui: int | None) -> list[guida.Passo]:
+        """Incollata, e «Salva» e' ancora spento: il sito vuole anche il nome, o un altro campo. «Clicca Salva», li', non lo farebbe nessuno."""
+        salva = next((v for p in self._salva(vista, qui) for n, v in vista.voci if n == p.numero), None)
+        if not salva or "spento" not in guida._stati(salva):
+            return []
+        campi = self._campi_qui(vista)
+        i = next((i for i, (n, _v) in enumerate(campi) if n == qui), None)
+        nome = None if i is None else self._il_suo_nome(campi, i, [i])
+        if nome and not guida.pieno(nome[1]):
+            return [self.su(*nome, "campo", valore=self.come_si_chiama, motivo=self.d("di solito"))]
+        return [p for p in self.mancano(vista) if p.numero != qui]
 
     def _incollata_qui(self, vista: guida.Vista) -> int | None:
         """Il campo dove l'ha incollata, se in questa pagina c'e' ancora."""
@@ -211,12 +232,25 @@ class Chiave(guida.Guida):
             return None
         fine = super().arrivata(vista, cambi, detto_dall_ai)
         if fine and not fine.bene:
+            self.fatta = 2   # il sito dice di no: nel pannello «3 · Salva» e' ancora da fare
+            self._dillo_al_pannello()
             return fine
         salva = next(p for p in reversed(self.fatti) if p.cosa == "salva")
-        if fine and not fine.debole or not any(guida.nomi(v) and piano(v.get("n")) == piano(salva.nome) and guida.si_puo(v) and "spento" not in guida._stati(v) for _n, v in vista.voci):
+        ancora = next((v for _n, v in vista.voci if guida.nomi(v) and piano(v.get("n")) == piano(salva.nome) and not v.get("sotto")), None)   # anche spento: vuol dire che sta salvando
+        self.sta_salvando = bool(ancora) and "spento" in guida._stati(ancora)
+        if fine and not fine.debole or not ancora:
             nome = next((p.valore for p in reversed(self.fatti[self.da_qui:]) if p.cosa == "campo" and p.mio), "")
             return self.bene(" ".join([self.dice("chiave passata", self.da, self.la), *([self.dice("si chiama", nome)] if nome else [])]))
         return guida.Fine(self.dice("chiave salvata", self.da, self.la, guida.corto(salva.nome)), bene=True, debole=True)   # il modulo e' ancora li' com'era
+
+    async def _ancora_un_attimo(self, fine: guida.Fine) -> guida.Vista | guida.Fine:
+        """Premuto «Save», il pulsante si spegne finche' il sito non ha finito: «Fatto» si dice dopo, quando si vede com'e' andata (31/12/2026: lo diceva mezzo secondo prima)."""
+        for _ in range(8):
+            dopo = await super()._ancora_un_attimo(fine)
+            if not self.sta_salvando or not isinstance(dopo, guida.Fine) or not dopo.debole:
+                break
+            fine = dopo
+        return dopo
 
     def _e_dopo(self, fine: guida.Fine) -> bool | guida.Fine:
         if self.prima_di_deviare or self.di_la:

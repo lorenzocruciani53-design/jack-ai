@@ -190,8 +190,9 @@ def nota(testo) -> str:
         return ""
     if (suoi := _di_quel_mese(testo, cerca_bene.oggi_da_lui())) is not None:
         return f"Oggi e' {dice(cerca_bene.oggi_da_lui())}. Per la richiesta: {_elenco(suoi)}." if suoi else ""
-    if not (giorni := (v := cerca_bene.capisci(testo)).giorni[:3]):   # «a giugno», detto a dicembre, e' quello dell'anno dopo
-        return f"Oggi e' {dice(cerca_bene.oggi_da_lui())}. {MESI[v.mese.month - 1].capitalize()}, nella richiesta, e' {MESI[v.mese.month - 1]} {v.mese.year}." if v.mese and v.mese.year != cerca_bene.oggi_da_lui().year else ""
+    if not (giorni := (v := cerca_bene.capisci(testo)).giorni[:3]):   # «a giugno», detto a dicembre, e' quello dell'anno dopo; «quanto ho speso a novembre» e' quello appena passato
+        oggi, passato = cerca_bene.oggi_da_lui(), "quello appena passato: " if v.mese and v.mese < cerca_bene.oggi_da_lui().replace(day=1) and str(v.mese.year) not in testo else ""
+        return f"Oggi e' {dice(oggi)}. {MESI[v.mese.month - 1].capitalize()}, nella richiesta, e' {passato}{MESI[v.mese.month - 1]} {v.mese.year}." if v.mese and (passato or v.mese.year != oggi.year) else ""
     return f"Oggi e' {dice(cerca_bene.oggi_da_lui())}. {'Il giorno della richiesta' if len(giorni) == 1 else 'I giorni della richiesta'}: {', '.join(dice(g) for g in giorni)}."
 
 

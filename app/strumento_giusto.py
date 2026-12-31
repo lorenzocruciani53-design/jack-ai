@@ -307,6 +307,10 @@ def correggi(nome: str, a: dict, tools: list[dict]) -> tuple[str, dict] | None:
     pulito = _PREFISSI.sub("", str(nome or "").strip()).replace("-", "_").replace(" ", "_").lower()
     if pulito in per_nome:
         return pulito, argomenti(per_nome[pulito], a)
+    if (m := _SCROLLA.fullmatch(pulito)) and (scorre := m["testa"] + "scorri") in per_nome:   # «pc_browser_scrolla»: si sentiva proporre copia e incolla (31/12/2026)
+        dati = argomenti(per_nome[scorre], a)
+        dove = str(dati.get("direzione") or m["dove"] or "giu").lower()
+        return scorre, {**{k: v for k, v in dati.items() if k in _dati(per_nome[scorre]) or k in _DI_TUTTI}, "direzione": {"down": "giu", "up": "su", "bottom": "fondo", "end": "fondo", "top": "cima"}.get(dove, dove)}
     if detto := _detto_fra_i_dati(a, per_nome):
         quale, suoi = detto
         return (quale, suoi) if suoi or quale in _GUARDANO_E_BASTA else None
@@ -449,6 +453,7 @@ def _da_aprire(a: dict) -> tuple[str, dict] | None:
 
 _SCORRE = {"pc_elementi": "pc_scorri", "pc_leggi_schermo": "pc_scorri", "pc_guarda_schermo": "pc_scorri", "pc_browser_elementi": "pc_browser_scorri",
            "pc_browser_leggi": "pc_browser_scorri", "pc_browser_guarda": "pc_browser_scorri"}
+_SCROLLA = re.compile(r"(?P<testa>pc_(?:browser_)?)(?:scroll(?:a|are)?|scorre(?:re)?)(?:_(?P<dove>giu|su|down|up|cima|fondo|bottom|top|end))?(?:_(?:pagina|page))?")
 _DI_FILE = {"file", "files", "cartella", "cartelle", "documento", "documenti", "zip"}
 
 

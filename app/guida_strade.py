@@ -7,7 +7,6 @@ lontano; se nella pagina non c'e' nessuno di quei nomi sceglie l'AI, con la stra
 from __future__ import annotations
 
 import functools
-import functools
 import re
 
 from . import guida_versi, pc_pagina, rischi
@@ -229,28 +228,76 @@ _SI_METTE = re.compile(r"(?i)\b(?:mett\w*|mess[oaie]\b|incoll\w*|aggiung\w*|inse
 PRENDERE_LA_CHIAVE = "prendere la chiave API"
 _LI_DENTRO = re.compile(r"(?i)(?<!\w)(?:su|sul|sulla|in|dentro(?:\s+a)?|nel|nella|a|al|alla|on|into|to|sull['’]|all['’]|nell['’])\s*(?:(?:il|la|the|my|mi[oa])\s+)?(?:(?:sito|account|progetto|server|servizio)\s+(?:(?:di|su|del)\s+)?)?$")
 _DA_LI = re.compile(r"(?i)(?<!\w)(?:da|dal|dalla|di|del|della|from|of|d['’]|dall['’]|dell['’])\s*(?:(?:il|la|the|my|mi[oa])\s+)?(?:(?:sito|account)\s+(?:di\s+)?)?$")
+# Il verbo piu' vicino, prima del nome, dice che cosa ci si fa li': «crea una chiave su OpenRouter e mettila nelle variabili di Render» (31/12/2026: cominciava da Render, dove la chiave non c'e').
+_LI_SI_PRENDE = re.compile(r"(?i)\b(?:cre(?:a|are|ami|ala|i|o|ata)|gener\w+|prend\w+|prelev\w+|copi(?:a|are|ala|alo|ami|o|ata)|trov\w+|recuper\w+|ricav\w+|ottien\w+|ottener\w+|vedo|get|grab|create|generate|copy|find|fetch)\b")
+_LI_SI_METTE = re.compile(r"(?i)\b(?:mett\w*|mess[oaie]|incoll\w*|aggiung\w*|inser\w*|salv\w*|port(?:a|are|al[aoe]|arl[aoe])|colleg\w*|configur\w*|impost\w*|us(?:a|are|al[ao]|arl[ao])|serve|variabil[ei]|put|paste|add|set|save|use)\b")
+_DELLA_CHIAVE = re.compile(rf"(?i){_UNA_CHIAVE.pattern[4:]}(?:\s+(?:api|segret[ao]|nuov[ao]|mi[ao]|privat[ao]))?\s+(?:di|del|della|dell['’]|da|dal|dalla|dall['’]|from|of)\s*(?:(?:il|la|the|my|mi[oa])\s+)?(?:(?:sito|account)\s+(?:di\s+)?)?$")
+_UN_INDIRIZZO = re.compile(r"(?i)(?<![\w@./-])(?:https?://)?(?P<nome>(?!\d)[a-z0-9][a-z0-9-]{0,62}(?:\.[a-z0-9-]{1,63}){0,5}\.(?:com|it|org|net|eu|io|app|dev|co|ai|me|tv|info|shop|store|online|site|gov|edu|uk|de|fr|es|pt|nl|ch|at|be|us|cloud|tech|xyz))(?![\w@-]|\.\w)(?P<poi>/[^\s,;:!?)»\"]*)?")
+_CI_VA = re.compile(r"(?i)\b(?:va(?:i|do|dai|ndo)|andare|va['’]|apr(?:i|o|ire|imi)|entr(?:a|o|are)|visit\w*|naviga\w*|go|open)\b")
+_LA_SUA_CHIAVE = re.compile(r"(?i)^(?:['’]s)?\s+(?:api[- ]?)?(?:keys?|tokens?|secrets?)\b")   # «my OpenAI API key»
 
 
-def da_e_a(testo) -> tuple[tuple[str, str], tuple[str, str]] | None:
-    """Da dove si prende la chiave e dove si mette: (nome, indirizzo) di tutti e due. None = non e' una chiave da portare da un sito a un altro, o uno dei due non si sa quale sia."""
-    t = str(testo or "")[:600]
-    if not (_UNA_CHIAVE.search(t) and _SI_METTE.search(t)):
-        return None
-    trovati, presi = {}, []
-    for r, nome, url in _elenco():
+def _nominati(t: str) -> list[tuple[int, int, str, str]]:
+    """I siti detti nella frase, in ordine, una volta sola: quelli conosciuti per nome, e gli altri con l'indirizzo («nuvolaverdolini.it»). (dove sta il nome, dove finisce, come si scrive, indirizzo)."""
+    trovati, presi, elenco = {}, [], _elenco()
+    ospite = lambda url: re.sub(r"(?i)^(?:https?://)?(?:www\.)?", "", url).split("/")[0].lower()  # noqa: E731
+    noti = {**{rischi.casa(url): (nome, url) for _r, nome, url in reversed(elenco)}, **{ospite(url): (nome, url) for _r, nome, url in reversed(elenco)}}
+    for m in _UN_INDIRIZZO.finditer(t):   # prima gli indirizzi: in «openrouter.ai» il nome da solo c'e' anche lui, e «mail.verdolini.it» non e' «Mail»
+        presi.append(m.span())
+        suo = ospite(m["nome"])
+        nome, url = noti.get(suo) or (rischi.casa(f"https://{suo}/"), f"https://{m['nome'].lower()}/")
+        url = f"https://{m['nome'].lower()}{m['poi']}" if len(m["poi"] or "") > 1 else url   # proprio quella pagina
+        trovati[nome] = (*trovati[nome][:3], url) if nome in trovati else (m.start("nome"), m.end(), nome, url)
+    for r, nome, url in elenco:
         for m in r.finditer(t):
             da, a = m.start("nome"), m.end("nome")
             if any(da < y and x < a for x, y in presi):   # «Google Cloud» e' gia' stato letto: li' dentro «Google» non e' un altro sito
                 continue
             presi.append((da, a))
-            trovati.setdefault(url, (da, nome, url))
-    if len(trovati) != 2:
+            if nome not in trovati or da < trovati[nome][0]:
+                trovati[nome] = (da, a, nome, trovati[nome][3] if nome in trovati else url)
+    return sorted(trovati.values())
+
+
+def _che_ci_si_fa(prima: str, poi: str) -> int:
+    """1 = da quel sito la chiave si prende, -1 = li' si mette, 0 = non si capisce. prima e poi: la frase intorno al suo nome, fino agli altri siti."""
+    if _DELLA_CHIAVE.search(prima) or _LA_SUA_CHIAVE.match(poi):   # «la chiave di OpenRouter», anche dopo «metti»
+        return 1
+    prende, mette, va = (max((m.start() for m in quale.finditer(prima)), default=-1) for quale in (_LI_SI_PRENDE, _LI_SI_METTE, _CI_VA))
+    if max(prende, mette) > va:
+        return 1 if prende > mette else -1
+    prende, mette = (min((m.start() for m in quale.finditer(poi)), default=len(poi)) for quale in (_LI_SI_PRENDE, _LI_SI_METTE))   # «vai su Render e mettila nelle variabili»
+    return 0 if prende == mette else 1 if prende < mette else -1
+
+
+def da_e_a(testo) -> tuple[tuple[str, str], tuple[str, str]] | None:
+    """Da dove si prende la chiave e dove si mette: (nome, indirizzo) di tutti e due. None = non e' una chiave da portare da un sito a un altro, o uno dei due non si sa quale sia."""
+    t = str(testo or "")[:600]
+    if not (_UNA_CHIAVE.search(t) and _SI_METTE.search(t)) or len(trovati := _nominati(t)) != 2:
         return None
-    primo, secondo = sorted(trovati.values())
+    primo, secondo = trovati
+    fa = _che_ci_si_fa(t[:primo[0]], t[primo[1]:secondo[0]]), _che_ci_si_fa(t[primo[1]:secondo[0]], t[secondo[1]:])
     come = [(bool(_DA_LI.search(t[:x[0]])), bool(_LI_DENTRO.search(t[:x[0]]))) for x in (primo, secondo)]
-    if come[0][1] and not come[1][1] or come[1][0] and not come[0][0]:   # «metti su Render la chiave di OpenRouter»
+    if fa[0] < fa[1] if fa[0] != fa[1] else come[0][1] and not come[1][1] or come[1][0] and not come[0][0]:   # «metti su Render la chiave di OpenRouter»
         primo, secondo = secondo, primo
-    return primo[1:], secondo[1:]
+    return primo[2:], secondo[2:]
+
+
+_DA_UN_SITO = re.compile(r"(?i)(?<!\w)(?:da|dal|dalla|from|dall['’])\s*$")
+_FAMMI_UNA_CHIAVE = re.compile(rf"(?i)(?:^|[.,;:!?]\s*|\b(?:e|poi|jack|puoi|potresti|vorrei che|dovresti)\s+)(?:mi\s+)?(?:cre(?:a|are|ami|armi)|gener(?:a|are|ami|armi)|prend(?:i|ere|imi|ermi)|copi(?:a|are|ami|armi)|recuper(?:a|are|ami|armi)|otten(?:ere|ermi)|ottieni(?:mi)?|get|create|generate|grab|copy)\b"
+                               rf"[^.;:!?\n]{{0,40}}?{_UNA_CHIAVE.pattern[4:]}")
+
+
+def ci_manda(testo) -> bool:
+    """La frase dice in quale sito lavorare: con l'indirizzo, o «su Render», «da GitHub». «Il login con Google» no."""
+    t = str(testo or "")[:600]
+    return any("." in t[da:a] or _LI_DENTRO.search(t[:da]) or _DA_UN_SITO.search(t[:da]) for da, a, _nome, _url in _nominati(t))
+
+
+def chiave_da_un_sito(testo) -> bool:
+    """«Crea una chiave API su OpenRouter», «prendi il token da GitHub e mettilo su Netlify»: si fa nel sito, e non scrivendo del codice."""
+    t = str(testo or "")[:600]
+    return bool(da_e_a(t)) or bool(_FAMMI_UNA_CHIAVE.search(t)) and ci_manda(t)
 
 
 _SALVA = re.compile(r"^(?:save|salva|guardar|enregistrer|speichern|salvar)\b.{0,40}$")   # «Save, rebuild, and deploy» (render.com)

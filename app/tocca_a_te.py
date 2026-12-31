@@ -160,6 +160,8 @@ async def al_blocco(stato: dict, pc: dict, nome: str, argomenti: dict, esito, mo
     # Anche una pagina che si legge puo' avere il suo accesso in un angolo: se poi e' l'AI a chiederglielo a parole, si sa quale pagina e' (glielo_chiede).
     stato["bloccato"] = {"che": che, "casa": casa, "mano": int(dove["mano"]), "pc": pc, "modo": modo, "si_entra": bool(che == "accesso" or "[password]" in esito or _CI_SI_ENTRA.search(esito)),
                          "cookie": bool((m := _DAVANTI.search(esito)) and avvisi.parla_di_cookie(m["che"]))}
+    if not che and nome == "pc_browser_clicca" and (m := _COPERTO.match(esito)) and avvisi.parla_di_cookie(m["da"]) and not argomenti.get("serie"):
+        return await _coperto_dai_cookie(stato, pc, esito, casa, int(dove["mano"]), modo)
     if not che or argomenti.get("serie") or not _si_puo(stato, pc, modo) or not _tocca_a_lui(stato, che, casa):
         return None
     return await consegna(stato)
@@ -176,6 +178,9 @@ def _si_puo(stato: dict, pc: dict, modo: str) -> bool:
 # ------------------------------------------------------------------ i cookie, dove un «no» non c'e'
 _DAVANTI = re.compile(r"(?m)^\(Davanti c'e' «(?P<che>[^\n]{0,400}?)»: qui sotto")
 _DEI_COOKIE = re.compile(r"(?i)\bcookies?\b")
+_ACCETTO_I_COOKIE = re.compile(r"(?i)\b(?:accett\w+|acconsent\w+|accept\w*|agree\w*)\b[^.]{0,50}\b(?:cookies?|privacy|consens\w+)\b|\bcookies?\b[^.]{0,30}\b(?:accett\w+|accept\w*)\b")
+_ACCETTA_TUTTI = re.compile(r"(?i)^\W*(?:accett\w+|accept|agree|allow|consenti)\W+(?:\w+\W+){0,3}?(?:tutt[oi]|all|cookies?)\b[^.]{0,24}$")
+_COPERTO = re.compile(r"\s*(?:Errore: )?NON CLICCATO: «[^\n]{0,300}?» [eè]'? coperto da «(?P<da>[^\n]{0,400}?)»")
 _C_E_IL_NO = "NON CLICCATO: ai cookie Jack dice di no. Premi «{nome}» (numero {n})."
 _STA_DIETRO = "NON CLICCATO: ai cookie Jack dice di no, e qui il «no» sta dietro a «{nome}» (numero {n}): aprilo, lascia spento tutto quello che si puo' spegnere, e salva."
 _NON_COPRE = "NON CLICCATO: ai cookie Jack non dice di sì, e quell'avviso non copre la pagina: lascialo li' e vai avanti."
@@ -183,10 +188,15 @@ _SOTTO_SI_LEGGE = "(NON CLICCATO: ai cookie Jack non dice di sì al posto dell'u
 _SOLO_COI_COOKIE = "NON CLICCATO: ai cookie Jack non dice di sì al posto dell'utente, e qui un «no» non c'e'. "
 
 
+def li_accetterebbe(argomenti: dict) -> bool:
+    """Un clic su «Accetta tutti», detto cosi' o spiegato dall'AI: in chat non si scrive «Accetto i cookie», perche' Jack non lo fa."""
+    return bool(_ACCETTO_I_COOKIE.search(str(argomenti.get("spiegazione") or "")[:200]) or _ACCETTA_TUTTI.match(str(argomenti.get("nome") or "")[:80]))
+
+
 async def ai_cookie(stato: dict, pc: dict, argomenti: dict, modo: str) -> str | None:
     """L'AI sta per premere «Accetta tutti». Ai cookie Jack dice di no: se il «no» c'e' le si dice dov'e', se basta leggere si legge quello che sta sotto, e se senza non si va avanti sceglie l'utente.
     None = non sono i cookie, l'ha ordinato lui, o non c'e' nessuno a cui chiederlo: si preme."""
-    from . import elenco_visto, passi_pc, ultimo_clic   # solo qui: si appoggiano a tante altre
+    from . import elenco_visto, ultimo_clic   # solo qui: si appoggiano a tante altre
     elenco = elenco_visto._elenco(stato, "pc_browser_clicca", argomenti)
     trovato = elenco_visto._di_chi(elenco, argomenti, False)
     tipo, nome = (trovato[1], str(trovato[2]).strip()) if trovato[0] else ("", str(argomenti.get("nome") or "").strip())
@@ -208,13 +218,28 @@ async def ai_cookie(stato: dict, pc: dict, argomenti: dict, modo: str) -> str | 
     if not davanti and "non copre" not in provato:
         provato.add("non copre")
         return _NON_COPRE
+    return await _senza_un_no(stato, pc, casa, mano, modo, bool(argomenti.get("serie")))
+
+
+async def _coperto_dai_cookie(stato: dict, pc: dict, esito: str, casa: str, mano: int, modo: str) -> str | None:
+    """L'AI ha premuto «Sport», e davanti c'e' l'avviso dei cookie. Se un «no» c'e' lo preme lei; se non c'e' si sa gia' come va a finire: senza aspettare che ci arrivi con altri tre tentativi (31/12/2026)."""
+    tasti = [m["nome"].strip() for m in _VOCE.finditer(esito) if m["tipo"] in ("pulsante", "link")]
+    if _DEI_COOKIE.search(estranei.intera(stato)) or not any(avvisi._ACCETTA.search(x) for x in tasti) or any(avvisi._COOKIE_NO.match(x) or avvisi._SCEGLIE.search(x) for x in tasti):
+        return None
+    return await _senza_un_no(stato, pc, casa, mano, modo)
+
+
+async def _senza_un_no(stato: dict, pc: dict, casa: str, mano: int, modo: str, serie: bool = False) -> str | None:
+    """Un avviso dei cookie davanti, e nessun «no». Chi vuole solo sapere una cosa legge quello che sta sotto; se non basta, o c'e' da fare qualcosa li', sceglie l'utente."""
+    from . import passi_pc
+    provato = stato.setdefault("cookie_provati", {}).setdefault(casa, set())
     stato["bloccato"], volte = {"che": "cookie", "casa": casa, "mano": mano, "pc": pc, "modo": modo, "si_entra": False, "cookie": True}, stato.setdefault("consegne", {})
     sapere = lo_fa_jack._cerca_e_basta(stato)
     if volte.get(("cookie", casa), 0) >= VOLTE and "non c'e'" not in provato:   # gliel'ha gia' chiesto
         return _SOLO_COI_COOKIE + (_ALTROVE if sapere else _FIN_QUI)
     if not casa or "non c'e'" in provato or not _si_puo(stato, pc, modo):
         return None
-    if argomenti.get("serie"):
+    if serie:
         return passi_pc.DA_SOLO
     if sapere and "letta" not in provato:
         provato.add("letta")
@@ -234,10 +259,15 @@ def _ferma(che: str, vista: "guida.Vista") -> bool:
 
 
 # ------------------------------------------------------------------ la pagina in mano a lui
+_PER_CONTO_SUO = "per conto suo"
+
+
 class Consegna(guida.Guida):
     """La guida per un blocco solo: gli fa vedere che cosa deve fare, aspetta che la pagina vada avanti, e finisce li'. Per un accesso e' la guida di sempre: scrive lui la password, preme Jack «Accedi». Per un codice uguale."""
 
     che = "robot"
+    lo_accompagna = ("password dimenticata",)   # a farsi l'account no: quei dati Jack non li sa, e li sta gia' scrivendo lui
+    si_iscrive = False   # si sta facendo l'account da solo
     ancora = 0       # quante volte ha detto «fatto», e il controllo era ancora li'
     da_quando_c_e = 0.0
 
@@ -248,7 +278,16 @@ class Consegna(guida.Guida):
 
     async def scegli(self, vista):
         if self.che == "accesso":
-            return await super().scegli(vista)
+            if self._e_entrato(vista):   # qui la guida ha finito: il resto e' di Jack
+                return self.bene("")
+            if not self._per_conto_suo(vista):
+                self.da_quando_c_e = 0.0
+                return await super().scegli(vista)
+            self.senza_passi, self.da_quando_c_e = 0, self.da_quando_c_e or time.monotonic()
+            if time.monotonic() - self.da_quando_c_e > guida.PAZIENZA:   # una pagina che si muove sempre (la chat dell'assistenza) non finirebbe mai
+                self.come = "tardi"
+                return guida.Fine("", riprende=True)
+            return [guida.Passo(fai="tu", testo=self.d("fuori"), cosa=_PER_CONTO_SUO, fallo=self.d("indietro"), solo_tu=True, url=vista.url)]
         if not _ferma(self.che, vista) and vista.verifica < 2:
             return self.bene("")
         if self.che == "codice":
@@ -262,6 +301,33 @@ class Consegna(guida.Guida):
             self.come = "tardi"
             return guida.Fine("", riprende=True)
         return [guida.Passo(fai="tu", testo=self.d("robot"), perche=self.d("robot sotto"), cosa="robot", solo_tu=True, robot=True, avanti=True, url=vista.url)]
+
+    def _e_entrato(self, vista):
+        """Dentro davvero? «Assistenza», che ha premuto lui, e' una pagina dove non chiedono chi sei: non vuol dire essere entrati."""
+        suo = self.ora and (self.ora.cosa == _PER_CONTO_SUO or self.come == "altrove" and self.sbagliato)
+        return bool(self.ora) and self._dentro(vista) and (not suo or self.si_iscrive or self._c_e_esci(vista))
+
+    def _per_conto_suo(self, vista):
+        """Invece di entrare e' andato lui da un'altra parte (si iscrive, guarda l'assistenza, legge le condizioni): la pagina non gliela si porta via, e si aspetta. Dove si entra, o si recupera la password, si va avanti insieme."""
+        if not self.ora or not self.prima_url or self.come != "altrove" and self.ora.cosa != _PER_CONTO_SUO or self.prima_di_deviare or not vista.voci or vista.verifica or self._che_manca(vista):
+            return False
+        quali = {q for _n, _v, q in self._campi(vista)}
+        self.si_iscrive = bool(guida._E_ISCRIZIONE.search(vista.chiara) and (quali & {"nuova", "nome", "cognome"} or not strade.E_ACCESSO.search(vista.chiara)))
+        if self.si_iscrive:
+            return True
+        return not (self.modulo(vista) or self.fuori(vista) or strade.E_ACCESSO.search(vista.chiara) or quali & set(guida._SEGRETI))
+
+    async def prosegue(self, p, r):
+        if p.cosa != _PER_CONTO_SUO or self.torna or self.devia or not r.get("ok") or r.get("esito") not in ("fatto", "altrove", "fallo"):
+            return await super().prosegue(p, r)
+        self.come = str(r["esito"])
+        if self.come == "fallo":   # «Torna indietro»
+            return await self._apri(self.prima_url)
+        await asyncio.sleep(guida.RIGUARDA)   # una pagina che cambia da sola di continuo non deve tenere occupato nessuno
+        return guida.Vista(r["pagina"]) if r.get("pagina") else await self._riguarda()
+
+    def che_tocca(self, p):
+        return "accesso" if p.cosa == _PER_CONTO_SUO else super().che_tocca(p)
 
     def nota_in_chat(self, p):
         return ANCORA if self.ancora and self.che == "robot" else super().nota_in_chat(p)
@@ -352,6 +418,8 @@ async def consegna(stato: dict, leggi: bool = True) -> str:
     if not fine.bene and (g.come in ("chiudi", "chiusa") or g.smetti):
         volte[che, casa] = VOLTE
         return _NON_LO_FA.format(casa=casa, che=_CHE_SERVE[che], perche="quella pagina non c'e' piu': l'ha chiusa" if g.come == "chiusa" else "ha detto che adesso non lo fa", altrove=_FIN_QUI if not vuole_sapere else _ALTROVE if che == "robot" else _QUELLO_CHE_VEDI)
+    if che == "accesso" and g.prima_di_deviare and not (fine.bene and g._dentro(g.dopo or g.vista)):   # sta recuperando la password: la mail gli arriva fra poco, e quella nuova la sceglie lui
+        return await sospendi(stato, mani, prima=fine.testo)
     if not fine.bene:   # ci ha provato, e non passa: basta cosi'
         volte[che, casa] = VOLTE
     elif che == "robot" and (g.vista.url, g.vista.titolo) == (prima.url, prima.titolo):   # spuntato adesso: certi siti vanno avanti da soli un attimo dopo
@@ -412,10 +480,10 @@ def basta_li(stato: dict, casa: str) -> None:
         stato.setdefault("consegne", {})[che, casa] = VOLTE
 
 
-async def sospendi(stato: dict, mani: "guida.Mani | None" = None, rimandato: bool = False) -> str:
+async def sospendi(stato: dict, mani: "guida.Mani | None" = None, rimandato: bool = False, prima: str = "") -> str:
     """La risposta finisce qui, con le parole del codice (da_dire). La scheda del browser resta li' ad aspettarlo."""
     b = stato["bloccato"]
-    stato["consegna_sospesa"] = {"che": b["che"], "casa": b["casa"], "mano": b["mano"], "chiesto": _la_richiesta(stato), "rimandato": rimandato}
+    stato["consegna_sospesa"] = {"che": b["che"], "casa": b["casa"], "mano": b["mano"], "chiesto": _la_richiesta(stato), "rimandato": rimandato, **({"prima": prima} if prima else {})}
     if mani:
         await mani.usa("fine", di_jack=True, tocca_a_lui=True)
     return FERMO_QUI
@@ -442,7 +510,7 @@ def da_dire(stato: dict) -> str:
     if s.get("rimandato"):
         return lingue.tr(lingua, ASPETTO)
     serve = lingue.tr(lingua, _DA_DIRE[s["che"]], s["casa"]) if s["che"] in _DA_DIRE else lingue.tr(lingua, _ALTRO_DA_DIRE, s["casa"], lingue.tr(lingua, guida.IN_CHAT[s["che"]][0]))
-    testo = f"{serve} {lingue.tr(lingua, _E_POI_AL_PC if guida_chat._lontano(stato) else _E_POI)}"
+    testo = " ".join(x for x in (s.get("prima"), serve, lingue.tr(lingua, _E_POI_AL_PC if guida_chat._lontano(stato) else _E_POI)) if x)
     return testo if stato.get("vocale") else f"{testo}\n\n```scelta\n- {si}\n- {no}\n```"
 
 

@@ -44,6 +44,12 @@ class Vero(Sito):
         self.adesso = "home" if self.dentro else self.apre
         return ""
 
+    def _fa(self, a, quale):
+        p = self.pagine[self.adesso]
+        if quale == -1 and a.get("nome") in p.get("dietro", ()):   # preme Jack, e davanti c'e' l'avviso: come lo scrive il PC (pc_browser._clicca)
+            return {"ok": False, "errore": f"NON CLICCATO: «{a['nome']}» è coperto da «{p['davanti']}». Chiudi o rispondi prima a quello.\nBrowser di Jack, mano 1: «{p['titolo']}» ({p['url']}). Per cliccare usa pc_browser_clicca con mano, numero e nome:\n" + self.elenco()}
+        return super()._fa(a, quale)
+
 
 chat_guida.Sito = Vero
 
@@ -279,6 +285,71 @@ p = prova(SEGNA, [APRE, ("pc_browser_clicca", {"nome": "Accetta tutti i cookie"}
 ver(not schede(p) and "non copre la pagina" in p.all_ai() and p.testo.startswith("Fatto: l'ordine 42"), "un avviso in un angolo non ferma niente: resta lì", (schede(p), p.all_ai()[-300:]))
 p = prova(SEGNA, [APRE, ("pc_browser_clicca", {"nome": "Accetto i termini"}), "Ecco."], apri="patto", chat="i12", pagine={"patto": {"titolo": "Condizioni", "url": f"{CASA}/", "voci": [puls("Accetto i termini")], "va": {"*": "home"}}})
 ver(not schede(p) and "consenso" not in str(p.eventi) and p.chiesti and p.sito.fatti == ["Accetto i termini"], "i termini di un contratto sono un'altra cosa: una domanda sola, e poi preme Jack", (p.chiesti, p.sito.fatti))
+
+# Premuto «Ordini», e davanti c'è l'avviso: si sa già come va a finire, senza aspettare che l'AI ci arrivi con altri tre tentativi (31/12/2026).
+SOPRA = {**BISCOTTI, "voci": [*BISCOTTI["voci"], *MENU], "dietro": [v["n"] for v in MENU]}
+ORDINI = FATTO_ORDINE[0]
+p = prova(SEGNA, [APRE, ORDINI, *FATTO_ORDINE], apri="biscotti", chat="i13", pagine={"biscotti": SOPRA})
+ver([x["titolo"] for x in schede(p)] == ["Scegli che cosa fare con i cookie"] and "Accetta tutti" not in p.sito.fatti and p.testo.startswith("Fatto: l'ordine 42"), "il clic finisce sull'avviso, e un «no» non c'è: sceglie subito lui", (schede(p), p.sito.fatti, p.testo))
+p = prova(COM_E, [APRE, ORDINI, DESCRIVE], apri="biscotti", chat="i14", pagine={"biscotti": SOPRA})
+ver(not schede(p) and SOTTO[:60] in p.all_ai() and p.testo.startswith(DESCRIVE), "se basta leggere, si legge quello che c'è sotto", (schede(p), p.all_ai()[-300:], p.testo))
+p = prova(SEGNA, [APRE, ORDINI, ("pc_browser_clicca", {"numero": 2, "nome": "Rifiuta"}), *FATTO_ORDINE], apri="biscotti", chat="i15", pagine={"biscotti": {**SOPRA, "voci": [puls("Accetta tutti", d=True), puls("Rifiuta", d=True), *MENU]}})
+ver(not schede(p) and "coperto da" in p.all_ai() and "Rifiuta" in p.sito.fatti and p.testo.startswith("Fatto: l'ordine 42"), "col «no» lo preme Jack, e poi va avanti", (schede(p), p.sito.fatti, p.testo))
+p = prova(SEGNA, [APRE, ORDINI, ("pc_browser_clicca", {"numero": 1, "nome": "Chiudi"}), *FATTO_ORDINE], apri="biscotti", chat="i16", pagine={"biscotti": {**SOPRA, "davanti": "Iscriviti alla newsletter", "cookie": False, "voci": [puls("Chiudi", d=True), *MENU]}})
+ver(not schede(p) and "Chiudi" in p.sito.fatti and p.testo.startswith("Fatto: l'ordine 42"), "davanti c'è un'altra cosa: la chiude Jack", (schede(p), p.sito.fatti, p.testo))
+p = prova(SEGNA, [APRE, SI, *FATTO_ORDINE], apri="biscotti", chat="i17", pagine={"biscotti": BISCOTTI})
+ver("Guardo la pagina" in stati(p) and not any("Accett" in x for x in stati(p)), "e in chat non si legge «Accetto i cookie»: non lo fa", stati(p))
+for dati, si in (({"nome": "Accetta tutti"}, True), ({"nome": "Accept all cookies"}, True), ({"nome": "Accetta e continua con tutti i cookie"}, True), ({"nome": "OK", "spiegazione": "Accetto i cookie per vedere la pagina"}, True), ({"nome": "Accetta l'invito"}, False),
+                 ({"nome": "Accetto i termini"}, False), ({"nome": "Ordini", "spiegazione": "Apro gli ordini"}, False), ({"nome": None, "numero": 3}, False), ({}, False)):
+    ver(T.li_accetterebbe(dati) == si, f"{'un sì ai cookie' if si else 'un clic come gli altri'}: {dati}")
+
+# ------------------------------------------------------------------ davanti alla password: chi fa prima di Jack, chi sbaglia, chi va da un'altra parte (31/12/2026)
+ENTRATO = ["il titolo ora e' «Gestione Forniture»", "comparsi «Ordini», «Magazzino», «Listini»", "spariti «Email», «Password», «Accedi»"]
+LOGIN = {**SITO["login"], "voci": [*SITO["login"]["voci"], link("Hai dimenticato la password?"), link("Registrati"), link("Assistenza")]}
+DUE = {"uno": {"titolo": "Accedi", "url": f"{CASA}/login", "voci": [campo("Email", a="email"), puls("Continua")], "va": {"Continua": "due"}},
+       "due": {"titolo": "Scrivi la password", "url": f"{CASA}/login/password", "voci": [campo("Password", p=True, a="current-password"), puls("Accedi")], "va": {"Accedi": "home"}}}
+FUORI = {"login": LOGIN, "no": {**LOGIN, "avvisi": ["Email o password errati"]},
+         "recupero": {"titolo": "Recupera la password", "url": f"{CASA}/recupera", "voci": [campo("Email", a="email"), puls("Invia")], "va": {"Invia": ("mandata", ["si legge in piu': «Ti abbiamo mandato un link per cambiare la password»"])}},
+         "mandata": {"titolo": "Recupera la password", "url": f"{CASA}/recupera", "testo": "Ti abbiamo mandato un link per cambiare la password", "voci": [link("Torna all'accesso")], "va": {"Torna all'accesso": "login"}},
+         "aiuto": {"titolo": "Assistenza", "url": f"{CASA}/assistenza", "voci": [link("Come si usa"), link("Contatti"), link("Orari"), link("Fatture")]},
+         "iscrizione": {"titolo": "Registrati", "url": f"{CASA}/registrati", "voci": [campo("Nome", "obbligatorio", a="given-name"), campo("Email", "obbligatorio", a="email"), campo("Password", p=True, a="new-password"), puls("Crea account")]},
+         "carica": {"titolo": "Un attimo…", "url": f"{CASA}/entra", "voci": [], "dopo": [*MENU, puls("Nuovo ordine")], "va": {"Ordini": "ordini"}},
+         "google": {"titolo": "Accedi - Account Google", "url": "https://accounts.google.com/signin", "voci": [campo("Email o telefono", a="username"), puls("Avanti")], "va": {"Avanti": "home"}},
+         "vetrina": {"titolo": "Gestione Forniture", "url": f"{CASA}/", "voci": [link("Home"), link("Prezzi"), link("Assistenza"), puls("Accedi")], "va": {"Accedi": "login"}}}
+DENTRO_, FA_LUI = "E' APPENA ENTRATO", "Qui non sei ancora entrato"
+
+
+def altrove(va, **k):
+    return {"esito": "altrove", "va": va, "altra": True, "cambi": ["il titolo ora e' «Altro»"], **k}
+
+
+for che, chat, quale, pagine, utente, quanti in (
+        ("davanti alla password entra prima lui", "n1", "login", {}, {2: altrove("home", altra=False, cambi=ENTRATO)}, 2), ("già davanti all'email", "n2", "login", {}, {1: altrove("home", altra=False, cambi=ENTRATO)}, 1),
+        ("preme Invio, o «Accedi»", "n3", "login", {}, {2: altrove("home", n="Accedi", cambi=ENTRATO)}, 2), ("in due pagine", "n4", "uno", DUE, {}, 2),
+        ("in due pagine, più in fretta di Jack", "n5", "uno", DUE, {1: altrove("due", cambi=["il titolo ora e' «Scrivi la password»"]), 2: altrove("home", cambi=ENTRATO)}, 2),
+        ("entra con Google", "n6", "login", FUORI, {2: altrove("google", n="Continua con Google", cambi=["il titolo ora e' «Accedi - Account Google»"])}, 3), ("torna sulla Home, e poi rientra", "n7", "login", FUORI, {2: altrove("vetrina", n="Home")}, 3)):
+    p = prova(SEGNA, [APRE, *FATTO_ORDINE], apri=quale, chat=chat, pagine=pagine, utente=utente)
+    ver(p.testo.startswith("Fatto: l'ordine 42") and DENTRO_ in p.all_ai() and "NON FINITO" not in p.all_ai() and len(p.visti()) == quanti, f"{che}: Jack se ne accorge, e va avanti lui", (p.visti(), p.testo[:200], p.all_ai()[-200:]))
+p = prova(SEGNA, [APRE, *FATTO_ORDINE], apri="login", chat="n8", pagine=FUORI, utente={2: altrove("no", altra=False, cambi=["la pagina avvisa: «Email o password errati»"])})
+ver(p.visti()[2:] == ["Il sito non l'ha accettata. Riprova."] and schede(p)[-1]["titolo"] == G.IN_CHAT["riprova"][0] and p.testo.startswith("Fatto: l'ordine 42"), "l'ha sbagliata: glielo dice, e riparte da lì", (p.visti(), schede(p)[-1:], p.testo[:120]))
+p = prova(SEGNA, [APRE, *FATTO_ORDINE], apri="login", chat="n9", pagine=FUORI, utente={2: altrove("carica", altra=False, cambi=["il titolo ora e' «Un attimo…»"])})
+ver(p.testo.startswith("Fatto: l'ordine 42") and "NON FINITO" not in p.all_ai(), "la pagina dopo ci mette a caricarsi: si aspetta", (p.visti(), p.testo[:200]))
+
+p = prova(SEGNA, [APRE, "NON DEVE ARRIVARE QUI"], apri="login", chat="n10", pagine=FUORI, utente={2: altrove("recupero", n="Hai dimenticato la password?")})
+ver(p.visti()[2:] == ["Scrivi qui la tua email", "Clicca «Invia»"] and [x["titolo"] for x in schede(p)][2] == G.IN_CHAT["recupero"][0], "«Password dimenticata?»: si va avanti insieme anche lì", (p.visti(), schede(p)))
+ver("Ti abbiamo mandato un link" in p.testo and "scrivimi «fatto»" in p.testo and p.esito["tappe"]["tocca"]["che"] == "accesso", "mandata la mail, Jack dice che cosa fare e poi va avanti lui", p.testo)
+q = prova("fatto", list(FATTO_ORDINE), chat="n11", pagine=FUORI, prima=storia(SEGNA, p), inizio="home")
+ver(q.testo.startswith("Fatto: l'ordine 42"), "e con «fatto» riparte", q.testo)
+p = prova(SEGNA + ". Accedi con ines@verdolini.it", [APRE, "NON DEVE ARRIVARE QUI"], apri="login", chat="n12", pagine=FUORI, utente={1: altrove("recupero", n="Hai dimenticato la password?")})
+ver(p.sito.scritti.get("Email") == "ines@verdolini.it" and p.visti()[1:] == ["Clicca «Invia»"], "l'email l'ha già detta: la scrive Jack", (p.sito.scritti, p.visti()))
+for che, chat, terzo in (("e poi torna da solo", "n13", {"esito": "fatto", "altra": True, "va": "login", "cambi": ["il titolo ora e' «Accedi»"]}), ("e poi preme «Torna indietro»", "n14", {"esito": "fallo"})):
+    p = prova(SEGNA, [APRE, *FATTO_ORDINE], apri="login", chat=chat, pagine=FUORI, utente={2: altrove("aiuto", n="Assistenza"), 3: terzo})
+    ver(p.visti()[2:3] == [FA_LUI] and p.sito.visti[2]["fallo"] == "Torna indietro" and not p.sito.chieste[1:] and p.testo.startswith("Fatto: l'ordine 42"), f"va a leggere l'assistenza, {che}: la pagina non gliela porta via nessuno", (p.visti(), len(p.sito.chieste), p.testo[:120]))
+    ver(schede(p)[2]["titolo"] == G.IN_CHAT["accesso"][0], "e in chat la scheda resta quella dell'accesso", schede(p)[2])
+p = prova(SEGNA, [APRE, *FATTO_ORDINE], apri="login", chat="n15", pagine=FUORI, utente={2: altrove("iscrizione", n="Registrati"), 3: {"esito": "fatto", "altra": True, "va": "home", "cambi": ENTRATO}})
+ver(p.visti()[2:] == [FA_LUI] and not p.sito.scritti and p.testo.startswith("Fatto: l'ordine 42"), "si fa l'account da solo: Jack aspetta, e quando è dentro va avanti", (p.visti(), p.sito.scritti, p.testo[:120]))
+p = prova(SEGNA, [APRE, "NON DEVE ARRIVARE QUI"], apri="login", chat="n16", pagine=FUORI, utente={2: altrove("iscrizione", n="Registrati"), 3: {"esito": "chiudi"}})
+ver(p.testo == T.ASPETTO, "e se rinuncia, la pagina resta lì", p.testo)
 
 # ------------------------------------------------------------------ «quando hai fatto dimmelo», su una pagina qualunque
 p = prova(SEGNA, [APRE, *["Per segnarlo devi prima collegare la chiavetta della firma: quando hai fatto scrivimi «fatto»."] * 4], apri="home", chat="l1")

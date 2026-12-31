@@ -5,6 +5,7 @@ niente browser, niente rete. Il disegno nella pagina lo prova test_guida_pc.py, 
 
     python tests/test_guida_chiave.py
 """
+import chat_guida
 from chat_guida import C, G, PC, Prova, R, esci, ver  # noqa: F401 - vuota le chiavi: va per primo
 
 import json
@@ -19,7 +20,25 @@ CHIEDE = "fammi vedere dove clicco per mettere la chiave di OpenRouter su Render
 for frase, da, a in (("metti la chiave di OpenRouter su Render", "OpenRouter", "Render"), ("metti su Render la chiave API di OpenRouter", "OpenRouter", "Render"), ("prendi il token da GitHub e mettilo su Netlify", "GitHub", "Netlify"),
                      ("copia la chiave da Groq e incollala su Vercel", "Groq", "Vercel"), ("put my OpenAI API key on Vercel", "OpenAI", "Vercel"), ("mi serve la chiave di openrouter dentro render, la metti?", "OpenRouter", "Render")):
     ver((due := T.da_e_a(frase)) and (due[0][0], due[1][0]) == (da, a), f"«{frase}»: da {da} a {a}", due)
-for frase in ("crea una chiave API su OpenRouter", "metti la chiave nel progetto", "ho messo le chiavi di casa su un tavolo di Ikea", "cambia la password di Netflix", "metti su Render, Vercel e Netlify la chiave di OpenRouter", "quanto costa Render?", ""):
+# Da dove si prende e dove va lo dice il verbo piu' vicino al nome (31/12/2026: «crea una chiave su OpenRouter e mettila nelle variabili di Render» cominciava da Render).
+for frase, da, a in (("crea una chiave su openrouter e mettila nelle variabili di render", "OpenRouter", "Render"), ("prendi una chiave API nuova su OpenRouter e mettila nelle variabili del mio server su Render", "OpenRouter", "Render"),
+                     ("vai su openrouter, crea una chiave api e poi vai su render e mettila nelle variabili", "OpenRouter", "Render"), ("vai su render e metti la chiave che crei su openrouter", "OpenRouter", "Render"),
+                     ("prendi una chiave API nuova su modelliverdolini.it e mettila nelle variabili del mio server su nuvolaverdolini.it, chiamala MODELLI_API_KEY", "modelliverdolini.it", "nuvolaverdolini.it"),
+                     ("copia la chiave da openrouter.ai a render.com", "OpenRouter", "Render"), ("aggiungi a Render la chiave di OpenRouter", "OpenRouter", "Render"), ("get an API key from Groq and paste it into Vercel", "Groq", "Vercel"),
+                     ("su render mi serve la chiave di openrouter, dove la metto?", "OpenRouter", "Render"), ("incolla su Vercel il token che trovi su GitHub", "GitHub", "Vercel"), ("la chiave di Groq va messa su Render", "Groq", "Render"),
+                     ("voglio usare la chiave di OpenRouter su Render, dove la metto?", "OpenRouter", "Render"), ("https://openrouter.ai/settings/keys: prendi la chiave e mettila su https://dashboard.render.com/web/srv-1/env", "OpenRouter", "Render")):
+    ver((due := T.da_e_a(frase)) and (due[0][0], due[1][0]) == (da, a), f"«{frase}»: da {da} a {a}", due)
+for frase, url_da, url_a in (("prendi la chiave su https://openrouter.ai/settings/keys e mettila su https://dashboard.render.com/web/srv-1/env", "https://openrouter.ai/settings/keys", "https://dashboard.render.com/web/srv-1/env"),
+                             ("copia la chiave da console.cloud.google.com e mettila su nuvolaverdolini.it", "https://console.cloud.google.com/", "https://nuvolaverdolini.it/"),
+                             ("lancia deploy.sh e poi metti la chiave di OpenRouter su Render", "https://openrouter.ai/", "https://dashboard.render.com/")):
+    ver((due := T.da_e_a(frase)) and (due[0][1], due[1][1]) == (url_da, url_a), f"gli indirizzi li ha detti lui: «{frase[:60]}»", due)
+r = G.chiede("fammi vedere dove clicco per mettere la chiave API di modelliverdolini.it su nuvolaverdolini.it")
+ver(r and not r.fa_jack and r.url == "https://modelliverdolini.it/" and r.porta_a == ("nuvolaverdolini.it", "https://nuvolaverdolini.it/"), "due siti che Jack non conosce, detti con l'indirizzo", r)
+for frase, si in (("crea una chiave API su openrouter.ai", True), ("prendi il token da GitHub e mettilo su Netlify", True), ("metti la chiave nel progetto", False), ("nel progetto usa le API di Stripe per i pagamenti", False), ("correggi il login con Google nel mio sito", False)):
+    ver(T.chiave_da_un_sito(frase) == si, f"«{frase}»: {'si fa nel sito' if si else 'è lavoro di codice'}")
+for frase, si in (("aggiungi su render la variabile PORTA con valore 8080", True), ("vai su trello.com e crea una scheda", True), ("correggi il login con Google nel mio sito", False), ("scrivimi una poesia", False), ("scrivi a mario@verdolini.it che arrivo tardi", False)):
+    ver(T.ci_manda(frase) == si, f"«{frase}»: {'dice in quale sito' if si else 'non è un sito dove andare'}")
+for frase in ("metti la chiave API nel file config.py e salva su GitHub", "manda la chiave a mario@verdolini.it e mettila su Render", "crea una chiave API su OpenRouter", "metti la chiave nel progetto", "ho messo le chiavi di casa su un tavolo di Ikea", "cambia la password di Netflix", "metti su Render, Vercel e Netlify la chiave di OpenRouter", "quanto costa Render?", ""):
     ver(T.da_e_a(frase) is None, f"«{frase}»: non è una chiave da portare da un sito a un altro", T.da_e_a(frase))
 r = G.chiede(CHIEDE)
 ver(r.modo == "guida" and not r.fa_jack and (r.sito, r.url) == ("OpenRouter", OR) and r.porta_a == ("Render", RE) and not r.poi, "«dove clicco»: i clic li fa lui, e si comincia da dove sta la chiave", r)
@@ -94,6 +113,38 @@ p = Prova(CHIEDE, chat="k4", pagine=SENZA, apri="", detto=("",))
 a_mano = [a for a in p.sito.visti if a["fai"] == "tu" and a["testo"] == "Copia la chiave"]
 ver(a_mano and a_mano[0]["perche"] == "Selezionala, poi premi Ctrl + C" and a_mano[0].get("copia") and a_mano[0].get("avanti"), "un pulsante per copiarla non c'è: la seleziona lui", [(a["testo"], a.get("perche")) for a in p.sito.visti][-4:])
 
+# Premuto «Save» il pulsante si spegne finché il sito non ha finito: «Fatto» detto lì era mezzo secondo troppo presto, e certe volte poi non salva (31/12/2026).
+class Salva(chat_guida.Sito):
+    """Il sito ci mette qualche occhiata a rispondere."""
+    porta_a, occhiate = "re_salvata", 4
+
+    async def usa(self, che, **a):
+        if che == "vedi" and self.adesso == "re_salva" and self.lette.get("re_salva", 0) >= self.occhiate:
+            self.adesso = self.porta_a
+        return await super().usa(che, **a)
+
+
+class NonSalva(Salva):
+    porta_a = "re_no"
+
+
+class Fermo(Salva):
+    occhiate = 999
+
+
+SPENTO = [{**v, "s": "spento"} if v["n"].startswith("Save") else v for v in SITI["re_campi"]["voci"]]
+LENTI = {**SITI, "re_campi": {**SITI["re_campi"], "va": {"Save, rebuild, and deploy": "re_salva"}}, "re_salva": {**SITI["re_campi"], "voci": SPENTO, "va": {}},
+         "re_no": {**SITI["re_campi"], "avvisi": ["Something went wrong: could not save"], "voci": [{**v, "s": ""} for v in SITI["re_campi"]["voci"]]}}
+vero, detti = chat_guida.Sito, {}
+for chi, sito in (("salva", Salva), ("non salva", NonSalva), ("resta lì", Fermo)):
+    chat_guida.Sito = sito
+    p = detti[chi] = Prova(CHIEDE, chat=f"k6{chi[:2]}", pagine=LENTI, apri="", detto=("",) * 3)
+    ver(p.sito.lette.get("re_salva", 0) >= 4, f"il sito sta ancora salvando ({chi}): si aspetta che risponda", p.sito.lette)
+chat_guida.Sito = vero
+ver(detti["salva"].testo.startswith("Fatto: la chiave di OpenRouter adesso è su Render.") and detti["salva"].sito.adesso == "re_salvata", "e «Fatto» si dice quando il sito ha salvato davvero", (detti["salva"].testo[:200], detti["salva"].sito.adesso))
+ver(not any(detti[x].testo.startswith("Fatto: la chiave di OpenRouter adesso è su Render") for x in ("non salva", "resta lì")), "se il sito dice di no, o non risponde, «Fatto» non si dice", [detti[x].testo[:200] for x in ("non salva", "resta lì")])
+ver("could not save" in detti["non salva"].testo and passi(detti["non salva"])[-1]["fatti"] == 2 and passi(detti["salva"])[-1]["fatti"] == 3, "se ha detto di no, nel pannello «3 · Salva» non è verde", [passi(p)[-1] for p in detti.values()])
+
 # ------------------------------------------------------------------ smette a metà, e riprende dal sito dov'era
 G._SOSPESE.clear()
 p = Prova(CHIEDE, chat="k5", pagine=SITI, apri="", utente={12: {"ok": True, "esito": "chiudi"}})
@@ -130,6 +181,10 @@ for che, voci, vuole in (
         ("solo la ricerca", [campo("Search variables", ty="search"), puls("Add variable")], []),
         ("la password dell'account", [campo("Password", p=True, a="current-password"), puls("Sign in")], [])):
     ver(mette(*voci) == vuole, f"dove si mette: {che}", mette(*voci))
+ver(mette(cosa("area di testo", "value"), campo("NAME_OF_VARIABLE"), puls("Save")) == [("campo", "NAME_OF_VARIABLE"), ("incolla", "value"), ("salva", "Save")], "anche se il campo del nome viene dopo quello della chiave", mette(cosa("area di testo", "value"), campo("NAME_OF_VARIABLE"), puls("Save")))
+g, vista = guida({"voci": [campo("Key"), campo("Value", "gia' riempito"), puls("Save", "spento")], "capo": "Settings"}, di_la=True, fatta=2)
+g.fatti = [G.Passo(fai="scrivi", numero=2, nome="Value", cosa="incolla", url=vista.url)]
+ver([(p.cosa, p.nome, p.valore) for p in g._da_mettere(vista)][:1] == [("campo", "Key", "OPENROUTER_API_KEY")], "incollata, e «Salva» è ancora spento: manca il nome, non «Clicca Salva»", [(p.cosa, p.nome) for p in g._da_mettere(vista)])
 g, vista = guida({"voci": [campo("Key", "gia' riempito"), campo("Value", "gia' riempito"), campo("Key"), campo("Value"), puls("Save changes")]}, di_la=True)
 ver([p.numero for p in g._da_mettere(vista)] == [3, 4, 5], "proprio la riga vuota", [p.numero for p in g._da_mettere(vista)])
 ver(isinstance(f := mette(campo("Key"), campo("Value"), puls("Save"), url="http://www.verdolini.it/env"), G.Fine) and "non è protetto" in f.testo, "in una pagina http la chiave non si incolla", f)
@@ -154,6 +209,12 @@ for che, voci, pagina in (("la documentazione", [puls("Copy code"), puls("Copy")
     ver(copia(*voci, **pagina) == [], f"non è la chiave: {che}", copia(*voci, **pagina))
 ver([K.Chiave(G.Mani(None, None, None, None), G.replace(G.chiede(CHIEDE), sito=s, sue=""), segna=lambda n: None).come_si_chiama for s in ("OpenRouter", "Google AI Studio", "openai.com", "Verdolini.it")] ==
     ["OPENROUTER_API_KEY", "GOOGLE_AI_STUDIO_API_KEY", "OPENAI_API_KEY", "VERDOLINI_API_KEY"], "come si chiama di solito")
+
+# ------------------------------------------------------------------ un PC non ancora aggiornato manda la chiave scritta nella pagina: la toglie il server (31/12/2026)
+SEGRETA = "vrd_" + "8fK2mQ9xT4b" * 3
+VISTA = {"or_chiavi": {"titolo": "Chiavi API", "url": OR + "settings/keys", "testo": f"La tua nuova chiave API\n{SEGRETA}\nCopiala adesso: dopo non si vede piu'.", "voci": [puls("Copia"), campo("Chiave API"), link("Impostazioni")]}}
+p = Prova("vai su openrouter.ai e dimmi quante chiavi API ho", detto=[("pc_browser_apri", {"url": "https://openrouter.ai/settings/keys"}), ("pc_browser_leggi", {"mano": 1}), "Ne hai una."], pagine={**SITI, **VISTA}, apri="or_chiavi", come_il_pc=True, chat="k7")
+ver(any(a == "browser_leggi" for a, _x in p.al_pc) and "Copiala adesso" in p.all_ai() and SEGRETA not in json.dumps(p.volte, ensure_ascii=False) and "(una chiave: si copia con pc_browser_copia)" in p.all_ai(), "la pagina arriva all'AI, la chiave no", p.all_ai()[-400:])
 
 # ------------------------------------------------------------------ quando la porta Jack: i passi del pannello seguono i suoi gesti
 detti = []
