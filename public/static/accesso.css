@@ -1,0 +1,280 @@
+/* Pagine di accesso di Jack (entra, registrati, conferma email, password dimenticata).
+   Stesso stile dell'app: pulito e neutro, chiaro o scuro come scelto in Aspetto
+   (aspetto.js mette data-tema su <html>). */
+:root {
+  --a-sfondo: #ffffff; /* gli stessi colori dell'app (stile-base.css): entrando non cambia niente */
+  --a-testo: #12151d;
+  --a-muto: #5d6577;
+  --a-bordo: #e1e6f0;
+  --a-campo: #ffffff;
+  --a-campo-bordo: #cbd2e1;
+  --a-tenue: #f1f4fa;
+  --a-scelto: #ffffff;
+  --a-primario: #12151d;
+  --a-primario-testo: #ffffff;
+  --a-errore-sfondo: #fef3f2;
+  --a-errore-bordo: #fecdca;
+  --a-errore-testo: #b42318;
+  --a-ok-sfondo: #ecfdf3;
+  --a-ok-bordo: #abefc6;
+  --a-ok-testo: #067647;
+  color-scheme: light;
+}
+html[data-tema="scuro"] {
+  --a-sfondo: #11141c;
+  --a-testo: #edf0f7;
+  --a-muto: #959eb2;
+  --a-bordo: #212737;
+  --a-campo: #191d28;
+  --a-campo-bordo: #343c50;
+  --a-tenue: #1d2230;
+  --a-scelto: #343c50;
+  --a-primario: #edf0f7;
+  --a-primario-testo: #11141c;
+  --a-errore-sfondo: #2b1715;
+  --a-errore-bordo: #5c2b26;
+  --a-errore-testo: #fda29b;
+  --a-ok-sfondo: #10251a;
+  --a-ok-bordo: #1f4d32;
+  --a-ok-testo: #75e0a7;
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; scrollbar-width: thin; scrollbar-color: var(--a-campo-bordo) transparent; }
+/* Col mouse: la barra di scorrimento dell'app (stile-base.css), non quella del sistema con le freccette. */
+@media (hover: hover) and (pointer: fine) {
+  @supports selector(::-webkit-scrollbar) {
+    * { scrollbar-width: auto; scrollbar-color: auto; }
+    ::-webkit-scrollbar { width: 10px; height: 10px; }
+    ::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: transparent; }
+    ::-webkit-scrollbar-thumb { border: 3px solid transparent; border-radius: 99px; background: var(--a-campo-bordo) padding-box; }
+    ::-webkit-scrollbar-thumb:hover { background-color: var(--a-muto); }
+  }
+}
+[hidden] { display: none !important; }
+html, body { margin: 0; min-height: 100%; }
+body.pagina-accesso {
+  font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, system-ui, sans-serif;
+  font-size: 15px;
+  line-height: 1.45;
+  color: var(--a-testo);
+  background: var(--a-sfondo);
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Una sola colonna al centro. */
+.a-pagina { min-height: 100vh; min-height: 100dvh; display: flex; }
+.a-colonna { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 40px 20px; }
+.a-scheda {
+  width: 100%;
+  max-width: 360px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  animation: a-entra 0.32s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+@keyframes a-entra { from { opacity: 0; transform: translateY(8px); } }
+.a-logo { display: block; width: 52px; height: 52px; border-radius: 24%; margin: 0 auto 4px; }
+.a-icona-grande {
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  margin: 0 auto;
+  display: grid;
+  place-items: center;
+  background: var(--a-tenue);
+  color: var(--a-testo);
+}
+.a-scheda h1 { margin: 0; text-align: center; font-size: 1.6em; line-height: 1.2; letter-spacing: -0.02em; font-weight: 700; }
+.a-sotto { margin: -8px 0 4px; text-align: center; text-wrap: balance; color: var(--a-muto); }
+.a-sotto strong { color: var(--a-testo); font-weight: 600; word-break: break-all; }
+/* La richiesta scritta sul sito prima di entrare: al massimo due righe. */
+.a-primo { padding: 10px 14px 11px; border-radius: 12px; background: var(--a-tenue); }
+.a-primo span { display: block; font-size: 0.82em; color: var(--a-muto); }
+.a-primo p { margin: 2px 0 0; font-weight: 500; line-height: 1.4; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
+.a-centrato { text-align: center; }
+
+.a-schede {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 12px;
+  background: var(--a-tenue);
+}
+.a-schede button {
+  border: none;
+  background: transparent;
+  color: var(--a-muto);
+  padding: 8px;
+  border-radius: 9px;
+  font: inherit;
+  font-size: 0.92em;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s, box-shadow 0.15s;
+}
+.a-schede button[aria-selected="true"] { background: var(--a-scelto); color: var(--a-testo); font-weight: 600; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.1); }
+
+.a-esterni { display: grid; gap: 10px; }
+.a-esterno {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  height: 46px;
+  border-radius: 12px;
+  font-size: 0.95em;
+  font-weight: 600;
+  text-decoration: none;
+  transition: transform 0.12s, background 0.15s, box-shadow 0.15s, border-color 0.15s;
+}
+.a-esterno:active { transform: scale(0.985); }
+.a-esterno.apple { background: var(--a-primario); color: var(--a-primario-testo); }
+.a-esterno.apple:hover { opacity: 0.88; }
+.a-esterno.google { background: var(--a-campo); color: var(--a-testo); border: 1px solid var(--a-campo-bordo); }
+.a-esterno.google:hover { background: var(--a-tenue); }
+
+.a-separatore { display: flex; align-items: center; gap: 14px; color: var(--a-muto); font-size: 0.82em; text-transform: lowercase; }
+.a-separatore::before, .a-separatore::after { content: ""; flex: 1; height: 1px; background: var(--a-bordo); }
+
+.a-modulo { display: grid; gap: 14px; }
+.a-campo { display: grid; gap: 6px; }
+.a-campo > span:first-child { font-size: 0.86em; font-weight: 600; }
+.a-etichetta-riga { display: flex; justify-content: space-between; align-items: baseline; }
+.a-etichetta-riga a { font-size: 0.84em; font-weight: 500; }
+.a-modulo input {
+  width: 100%;
+  height: 46px;
+  padding: 0 14px;
+  border-radius: 12px;
+  border: 1px solid var(--a-campo-bordo);
+  background: var(--a-campo);
+  color: var(--a-testo);
+  font: inherit;
+  font-size: 0.98em;
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+.a-modulo input::placeholder { color: color-mix(in srgb, var(--a-muto) 75%, transparent); }
+.a-modulo input:focus { outline: none; border-color: var(--accento, #2563eb); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accento, #2563eb) 18%, transparent); }
+.a-modulo .a-cifre { height: 58px; font-size: 1.5em; font-weight: 600; text-align: center; letter-spacing: 0.24em; text-indent: 0.24em; font-variant-numeric: tabular-nums; }
+.a-modulo .a-cifre::placeholder { font-weight: 400; }
+
+.a-password { position: relative; }
+.a-password input { padding-right: 50px; }
+.a-occhio {
+  position: absolute;
+  top: 50%;
+  right: 6px;
+  transform: translateY(-50%);
+  width: 38px;
+  height: 36px;
+  display: grid;
+  place-items: center;
+  border: none;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--a-muto);
+  cursor: pointer;
+  transition: color 0.15s, background 0.15s;
+}
+.a-occhio:hover, .a-occhio[aria-pressed="true"] { color: var(--a-testo); background: color-mix(in srgb, var(--a-testo) 7%, transparent); }
+.a-occhio:focus-visible { outline: 2px solid var(--accento, #2563eb); outline-offset: 1px; }
+
+.a-forza { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; margin-top: 2px; }
+.a-forza i { height: 4px; border-radius: 4px; background: var(--a-bordo); transition: background 0.2s; }
+.a-forza[data-livello="1"] i:nth-child(-n+1) { background: #dc4a33; }
+.a-forza[data-livello="2"] i:nth-child(-n+2) { background: #e3a02f; }
+.a-forza[data-livello="3"] i:nth-child(-n+3) { background: #6fae4a; }
+.a-forza[data-livello="4"] i { background: #2f9a4c; }
+.a-forza-testo { font-size: 0.8em; color: var(--a-muto); min-height: 1.2em; }
+
+.a-primario, .a-secondario {
+  height: 46px;
+  border-radius: 12px;
+  font: inherit;
+  font-size: 0.98em;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s, transform 0.12s, opacity 0.15s, border-color 0.15s;
+}
+.a-primario { border: none; background: var(--a-primario); color: var(--a-primario-testo); }
+.a-primario:hover { opacity: 0.88; }
+.a-secondario { border: 1px solid var(--a-campo-bordo); background: var(--a-campo); color: var(--a-testo); }
+.a-secondario:hover { background: var(--a-tenue); }
+.a-primario:active, .a-secondario:active { transform: scale(0.985); }
+.a-primario.in-corso, .a-secondario.in-corso { opacity: 0.6; cursor: progress; }
+
+/* Come gli avvisi dentro Jack (sistema.css): una scheda chiara col segno davanti. */
+.a-avviso {
+  display: flex; align-items: center; gap: 12px; margin: 0; padding: 11px 15px 11px 12px;
+  border: 1px solid var(--a-campo-bordo); border-radius: 16px; background: var(--a-campo); color: var(--a-testo);
+  font-size: 0.92em; line-height: 1.4; text-align: start; text-wrap: pretty;
+}
+.a-avviso::before {
+  content: "!"; flex: none; display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%;
+  background: var(--a-errore-sfondo); color: var(--a-errore-testo); font-weight: 700;
+}
+.a-avviso.ok::before { content: "✓"; background: var(--a-ok-sfondo); color: var(--a-ok-testo); }
+
+.a-nota { margin: 0; font-size: 0.84em; color: var(--a-muto); text-align: center; text-wrap: balance; }
+.a-cambia { margin: 2px 0 0; text-align: center; font-size: 0.9em; color: var(--a-muto); }
+.a-cambia button { border: none; background: none; padding: 0; font: inherit; font-weight: 600; color: var(--a-testo); cursor: pointer; }
+.a-scheda a, .a-cambia button:hover { color: var(--accento, #2563eb); }
+.a-scheda a.a-esterno.google { color: var(--a-testo); }
+.a-scheda a.a-esterno.apple, .a-scheda a.a-primario { color: var(--a-primario-testo); }
+.a-scheda a { text-decoration: none; }
+.a-scheda a:hover { text-decoration: underline; }
+.a-scheda a:is(.a-esterno, .a-primario):hover { text-decoration: none; }
+/* Le pagine di passaggio (web_comune.pagina_piccola): il pulsante e' un link, e il codice da scrivere in Jack. */
+.a-scheda a.a-primario { display: grid; place-items: center; }
+.a-codice { text-align: center; font-size: 2.5em; line-height: 1.2; font-weight: 700; letter-spacing: 0.1em; font-variant-numeric: tabular-nums; }
+.a-link-centrato { text-align: center; font-size: 0.9em; }
+.a-link-centrato :is(a, button) { display: inline-block; } /* dove non ci stanno tutti e due, va a capo uno intero */
+.a-link-centrato button { border: none; background: none; padding: 0; font: inherit; color: var(--accento, #2563eb); cursor: pointer; }
+.a-link-centrato button:hover { text-decoration: underline; }
+/* Un'altra app che si collega (Alexa): il suo segno e quello di Jack, uniti da un filo; sotto, che cosa si consente. */
+.a-coppia { display: flex; align-items: center; justify-content: center; gap: 10px; margin-bottom: 4px; }
+.a-coppia img { width: 52px; height: 52px; margin: 0; }
+.a-coppia > :first-child { padding: 11px; border: 1px solid var(--a-bordo); border-radius: 24%; background: var(--a-campo); }
+.a-coppia > :last-child { order: 2; }
+.a-coppia::after { content: ""; order: 1; width: 24px; height: 2px; border-radius: 2px; background: var(--a-campo-bordo); }
+.a-elenco { display: grid; gap: 9px; margin: 0; padding: 14px 16px; border-radius: 14px; background: var(--a-tenue); font-size: 0.93em; list-style: none; text-wrap: pretty; }
+.a-elenco li { display: flex; gap: 11px; }
+.a-elenco li::before { content: ""; flex: none; width: 6px; height: 6px; margin-top: 0.52em; border-radius: 50%; background: var(--accento, #2563eb); }
+
+@media (max-width: 560px) {
+  /* Il modulo sta un po' sotto il bordo in alto, i documenti in fondo alla pagina: niente vuoto a meta'. */
+  .a-colonna { justify-content: flex-start; padding: clamp(40px, 9dvh, 84px) 22px calc(20px + env(safe-area-inset-bottom)); }
+  .a-scheda { max-width: 400px; }
+  .a-modulo input { height: 50px; font-size: 16px; }
+  .a-primario, .a-secondario, .a-esterno { height: 50px; }
+  .a-etichetta-riga a { margin: -8px 0; padding: 8px 0; }
+}
+/* Con la richiesta del sito in alto, su un telefono basso il pulsante per entrare deve restare sullo schermo. */
+@media (max-width: 560px) and (max-height: 760px) {
+  .con-primo:is([data-modo="accedi"], [data-modo="registrati"]) .a-colonna { padding-top: 20px; }
+  .con-primo:is([data-modo="accedi"], [data-modo="registrati"]) .a-scheda { gap: 13px; }
+  .con-primo:is([data-modo="accedi"], [data-modo="registrati"]) .a-logo { width: 40px; height: 40px; margin-bottom: 0; }
+}
+@media (prefers-reduced-motion: reduce) { .a-scheda { animation: none; } }
+
+/* Consenso e documenti legali */
+.a-accetto { display: flex; align-items: flex-start; gap: 10px; font-size: 0.86em; line-height: 1.45; color: var(--a-muto); cursor: pointer; }
+.a-accetto input { flex: none; width: 18px; height: 18px; margin: 1px 0 0; accent-color: var(--a-testo); cursor: pointer; }
+.a-accetto a, .a-legale a, .a-piede-legale a { color: var(--a-testo); }
+.a-legale { margin: -4px 0 0; font-size: 0.78em; line-height: 1.45; color: var(--a-muto); text-align: center; }
+/* In tante lingue questi nomi sono piu' lunghi: vanno a capo interi, col puntino in fondo alla riga (in tedesco allargavano la pagina) */
+.a-piede-legale { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 8px; margin-top: 28px; font-size: 0.8em; color: var(--a-muto); }
+.a-piede-legale a:not(:last-child)::after { content: "·"; content: "·" / ""; display: inline-block; margin-inline-start: 8px; }
+@media (max-width: 560px) { .a-piede-legale { margin-top: auto; padding-top: 28px; } }
+/* Per chi arriva qui senza sapere cos'e' Jack: un invito piano, subito sopra i documenti. */
+.a-scopri { margin-top: 28px; font-size: 0.86em; font-weight: 500; color: var(--a-muto); text-decoration: none; text-align: center; }
+.a-scopri:hover { color: var(--a-testo); text-decoration: underline; }
+.a-scopri:not([hidden]) + .a-piede-legale { margin-top: 12px; }
+@media (max-width: 560px) {
+  .a-scopri { margin-top: auto; padding-top: 24px; }
+  .a-scopri:not([hidden]) + .a-piede-legale { margin-top: 10px; padding-top: 0; }
+}
+.a-piede-legale a { color: var(--a-muto); text-decoration: none; }
+.a-piede-legale a:hover { color: var(--a-testo); text-decoration: underline; }
