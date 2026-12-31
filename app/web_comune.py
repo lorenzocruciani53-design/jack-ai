@@ -16,7 +16,7 @@ from fastapi.responses import HTMLResponse, JSONResponse
 from pathlib import Path
 from starlette.requests import HTTPConnection
 
-from . import argini, auth, config, moduli, piani, protezione, regole_pagine, sono_io
+from . import argini, auth, config, moduli, piani, protezione, regole_pagine, sito_chiuso, sono_io
 
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -48,7 +48,7 @@ def _pagina(nome: str) -> HTMLResponse:
 def pagina_che_non_ce(titolo: str = "", sito: str = "", forse: bool = True) -> HTMLResponse:
     """404 per una persona (static/non-trovata.html), col suo titolo: un link spento, un'app tolta. sito: l'indirizzo di Jack
     davanti ai link, se la pagina si apre da un altro dominio. forse: la riga «Forse il link è vecchio…» (no se e' spento apposta)."""
-    testo = (STATIC / "non-trovata.html").read_text(encoding="utf-8")
+    testo = sito_chiuso.senza_apri((STATIC / "non-trovata.html").read_text(encoding="utf-8"))
     if titolo:
         testo = testo.replace("Questa pagina non c'è.", titolo).replace("Pagina non trovata · Jack", titolo)
     if not forse:

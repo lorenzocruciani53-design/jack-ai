@@ -48,5 +48,9 @@ nome = re.search(r"/media/([\w.]+)", r["reply"])
 tipo, dati = media.ottieni_media(nome[1], "prova_qr") if nome else ("", b"")
 ver(tipo == "image/png" and dati == q.disegna("https://www.comune.pisa.it"), "in chat arriva il codice vero, senza AI", r["reply"])
 ver(asyncio.run(ai_router.chat_completion([], "fammi un qr code", username="prova_qr"))["reply"] == q.CHE_COSA, "se non dice che cosa, lo chiede")
+from app import programmi_pronti
+r = asyncio.run(ai_router.chat_completion([], "mi fai un programma che rinomina tutte le foto di una cartella con la data in cui sono state fatte? ho windows e non so programmare", username="prova_qr"))["reply"]
+ver("36867" in r and "Rename-Item -LiteralPath" in r and r.count("```") == 2, "il programma per le foto e' quello provato", r)
+ver(not any(programmi_pronti.risposta(f) for f in ("fammi uno script python che rinomina le foto con la data", "rinomina le foto della cartella Mare con la data", "come cambio la data di una foto?")), "non per le altre richieste")
 print("TUTTO BENE" if ok else "FAIL: qualcosa non va")
 sys.exit(not ok)

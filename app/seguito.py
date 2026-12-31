@@ -245,7 +245,8 @@ _NON_PROGRAMMA = re.compile(r"\b(?:non (?:so|sono capace (?:di|a)|ho mai) (?:pro
 _PROGRAMMA = re.compile(r"\b(?:programm(?:a|ino)|script|codice|macro)\b")
 SENZA_CODICE = ("\n\n[Nota dell'app, da seguire senza citarla: vuole un programma e non sa programmare. Usa solo quello che c'e' gia' nel suo computer, senza niente da installare (su Windows: un file .bat o PowerShell; su Mac: Automator o il Terminale). "
                 "Prima i passi, da 3 a 5, numerati e con parole comuni: dove si incolla, con che nome si salva, come si fa partire. Poi il codice, corto e intero, in un blocco solo. Il programma deve lavorare su una copia o dire prima che cosa cambiera', e tu di' di provarlo su pochi file. "
-                "Non spiegare come funziona il codice.]")
+                "In PowerShell: il codice si incolla nella finestra aperta dentro la cartella (Shift + tasto destro sullo sfondo), perche' un file .ps1 di solito e' bloccato; i file si prendono con Get-ChildItem -Path .\\* -Include (senza \\* non ne trova nessuno); "
+                "la data di scatto letta con GetDetailsOf ha caratteri invisibili, da togliere con -replace '[^\\d/: ]','' prima di convertirla; due foto nello stesso secondo prendono un numero in piu', e nessun file si sovrascrive. Non spiegare come funziona il codice.]")
 # «Un bot Telegram che ogni mattina mi manda il meteo e le cose da fare»: lo fa gia' Jack, e consigliava bot trovati sul web.
 _OGNI_GIORNO = re.compile(r"\b(?:ogni (?:mattina|mattino|giorno|sera)|tutt[ie] (?:le mattine|i giorni|le sere)|la mattina alle)\b")
 _BUONGIORNO = re.compile(r"\b(?:meteo|tempo che fa|previsioni|cose da fare|impegni|promemoria|notizie|agenda)\b")
