@@ -36,6 +36,9 @@ for ind in PAGINE:
         if n[0] != n[1]:
             ver(False, f"{ind}: ogni <{tag}> si chiude", n)
 
+for ind in ("/termini", "/privacy", "/scopri/niente"):
+    t = c.get(ind, headers={"accept": "text/html"}).text
+    ver("Apri Jack" not in t and 'href="/scopri"' in t, f"{ind}: riporta al sito, non dentro Jack")
 r = c.get("/scarica")
 ver(r.status_code == 302 and r.headers["location"] == "/scopri" and "no-store" in r.headers["cache-control"], "la pagina Scarica riporta al sito", r.headers)
 ver(c.get("/scarica/windows").status_code != 404, "gli aggiornamenti delle app gia' installate restano al loro indirizzo")

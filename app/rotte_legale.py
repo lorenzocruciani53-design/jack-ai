@@ -6,7 +6,7 @@ import re
 from fastapi import APIRouter
 from fastapi.responses import HTMLResponse
 
-from . import config, credito, crediti, pagamenti, piani
+from . import config, credito, crediti, pagamenti, piani, sito_chiuso
 from .web_comune import STATIC
 
 router = APIRouter()
@@ -198,7 +198,7 @@ def _pagina_legale(nome: str) -> HTMLResponse:
                           f"{pagamenti._euro(team_pagamenti.prezzo_potenziato('anno'))} all'anno")
                  .replace("{{PLUS_TEAM}}", pagamenti._numero(crediti.CREDITI["plus_team"]["settimana"]))
                  .replace("{{LIMITE_PREDEFINITO}}", "un quarto"))
-    pagina = (STATIC / "legale" / "pagina.html").read_text(encoding="utf-8")
+    pagina = sito_chiuso.senza_apri((STATIC / "legale" / "pagina.html").read_text(encoding="utf-8"))
     base = html.escape(config.SITE_URL.rstrip("/"))
     pagina = (pagina.replace("{{DESCRIZIONE}}", _DESCRIZIONI[nome]).replace("{{CANONICO}}", base + _INDIRIZZI[nome]).replace("{{BASE}}", base)
               .replace("{{TITOLO}}", _PAGINE_LEGALI[nome]).replace("{{CORPO}}", corpo)

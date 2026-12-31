@@ -61,3 +61,8 @@ def chiudi(testo: str) -> str:
         testo = testo.replace(prima, dopo)
     testo = _PRESTO.sub("", testo)
     return _LINK.sub("", testo)
+
+
+def senza_apri(testo: str) -> str:
+    """Le pagine legali e «pagina non trovata», che si aprono anche dal sito: senza «Apri Jack» finche' non e' aperto."""
+    return testo if aperto() else re.sub(r'(?: · )?<a(?: class="primo")? href="/">Apri Jack</a>', "", testo)
