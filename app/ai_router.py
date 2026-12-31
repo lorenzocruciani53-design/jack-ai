@@ -9920,10 +9920,17 @@ async def _lavora_allegati(stato: dict, username: str, presi: list[tuple[str, st
     return nuovi, com_e_andata
 
 
-async def sui_file_mandati(testo: str, marcatori: list[str], username: str) -> dict | None:
+async def sui_file_mandati(testo: str, marcatori: list[str], username: str, history: list | None = None) -> dict | None:
     """«Fanne un PDF», «in PNG», «pesa troppo» insieme al file: fatto subito, senza un'AI (file_allegati.chiesto). None = non e' questo."""
-    presi = [x for g in file_allegati.nella_chat([{"role": "user", "content": " ".join(marcatori)}]) for x in g]
-    if len(presi) != len(marcatori) or not (argomenti := file_allegati.chiesto(testo, [url for _n, url in presi])):
+    if marcatori:
+        presi = [x for g in file_allegati.nella_chat([{"role": "user", "content": " ".join(marcatori)}]) for x in g]
+        if len(presi) != len(marcatori):
+            return None
+    else:   # «adesso togli l'ultima pagina»: il file e' nei due messaggi appena sopra
+        presi = (file_allegati.nella_chat((history or [])[-2:]) or [[]])[-1]
+    argomenti = file_allegati.chiesto(testo, [url for _n, url in presi])
+    # Senza un file nuovo «fanne un PDF» puo' voler dire il testo che Jack ha appena scritto: decide l'AI, che lo legge.
+    if not argomenti or not marcatori and (argomenti["azione"] == "unisci" or argomenti.get("formato") == "pdf"):
         return None
     _evento("stato", "Preparo il file…")
     stato = {"username": username, "media": []}

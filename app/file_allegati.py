@@ -113,6 +113,7 @@ def chiesto(testo, nomi: list[str]) -> dict | None:
         return None
     piano = "".join(c for c in unicodedata.normalize("NFD", testo.lower()) if not unicodedata.combining(c))
     t = _RIFIUTA.sub(" ", re.sub(r"\s+", " ", re.sub(r"[^\w.,×–-]+", " ", piano).replace("–", "-")).strip())
+    t = re.sub(r"^(?:(?:ok|perfetto|grazie|bene|adesso|ora|poi|e|anche)[ ,.]+)+", "", t)
     fini = [n.lower().split("?")[0].rsplit(".", 1)[-1] for n in nomi]
     foto = [f in ("jpg", "jpeg", "png", "webp", "gif", "bmp", "heic", "heif", "avif", "tif", "tiff") for f in fini]
     if all(n == "pdf" for n in fini) and "pagin" in t:

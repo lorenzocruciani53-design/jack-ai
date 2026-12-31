@@ -159,6 +159,13 @@ chk("il ritocco non ridisegna una foto da convertire", not any(modifica_foto.vuo
 u3 = media.salva_media("prova.allegati", "image/jpeg", foto(800, 400))
 e = asyncio.run(ai_router.sui_file_mandati("me la fai in png?", [f"![gatto.jpg]({u3})"], "prova.allegati"))
 chk("la foto in PNG, dalla chat", e and re.search(r"/media/[^)\s]+\.png", e["reply"]) and "Ecco fatto" in e["reply"], e)
+S = [{"role": "user", "content": f"![contratto.pdf]({u1}) guarda"}, {"role": "assistant", "content": "È un contratto."}]
+e = asyncio.run(ai_router.sui_file_mandati("ok, adesso levami l'ultima pagina", [], "prova.allegati", S))
+chk("il file del messaggio prima", e and "Ecco fatto" in e["reply"] and pagine(media.ottieni_media(re.search(r"/media/([\w.]+)", e["reply"])[1])[1]) == ["Uno", "Due", "Tre"], e)
+S2 = [*S, {"role": "user", "content": "grazie"}, {"role": "assistant", "content": "Prego."}]
+chk("un file di molto prima, o «fanne un PDF» senza file: all'AI", asyncio.run(ai_router.sui_file_mandati("togli la pagina 3", [], "prova.allegati", S2)) is None
+    and asyncio.run(ai_router.sui_file_mandati("fanne un pdf", [], "prova.allegati", [{"role": "user", "content": f"![r.jpg]({u3}) trascrivila"}, {"role": "assistant", "content": "Farina 200 g"}])) is None)
+chk("una chat senza file", asyncio.run(ai_router.sui_file_mandati("girala", [], "prova.allegati", [])) is None)
 chk("una domanda sulla foto va all'AI", asyncio.run(ai_router.sui_file_mandati("che gatto è?", [f"![gatto.jpg]({u3})"], "prova.allegati")) is None)
 chk("il file di un altro no", "Non ci sono riuscito" in asyncio.run(ai_router.sui_file_mandati("fanne un pdf", [f"![gatto.jpg]({u3})"], "un.altro"))["reply"])
 t0 = time.perf_counter(); F.chiesto("gira " * 40, UNA); F.nella_chat([{"role": "user", "content": "![" * 200000}]); 
