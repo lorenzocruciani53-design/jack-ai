@@ -1115,6 +1115,18 @@ _RE_APRE_ATTACCATO = re.compile(r"^([ \t]*)```(?:(?:testo|text|txt)[ \t]+(?=\S)|
 _RE_CHIUDE_ATTACCATO = re.compile(r"(?<=[^\s`])[ \t]*```[ \t]*$")
 
 
+# Il menu della settimana in un blocco da copiare: la tabella si leggeva a stanghette, e il controllo delle lettere le toglieva delle righe (31/12/2026).
+_RE_BLOCCO_TESTO = re.compile(r"(?ms)^```(?:testo|text|txt|markdown|md)[ \t]*\n(.*?)\n```[ \t]*$")
+_RE_RIGA_TABELLA = re.compile(r"(?m)^[ \t]*\|(?:[ \t]*:?-{2,}:?[ \t]*\|){1,12}[ \t]*$")
+
+
+def tabelle_fuori(testo: str) -> str:
+    """Una tabella non sta in un blocco da copiare: si vede solo fuori. Le mail restano dove sono."""
+    if not isinstance(testo, str) or "```" not in testo or "|" not in testo:
+        return testo
+    return _RE_BLOCCO_TESTO.sub(lambda m: m[1].strip("\n") if _RE_RIGA_TABELLA.search(m[1]) and not re.search(r"(?mi)^\W{0,3}oggetto\W{0,3}:", m[1]) else m[0], testo)
+
+
 def blocchi_a_capo(testo: str) -> str:
     """I blocchi di testo da copiare con le virgolette sulla loro riga. Il codice non si tocca."""
     if not isinstance(testo, str) or "```" not in testo:

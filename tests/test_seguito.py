@@ -103,7 +103,10 @@ ok("un gestionale lo fa lui", opere.riconosci("ho una pizzeria, voglio un gestio
 ok("non i gestionali degli altri", not any(opere.riconosci(f) for f in ("che gestionale mi consigli per un negozio?", "il gestionale non si apre, me lo sistemi?", "mi fai un excel per gestire gli incassi?", "nel gestionale c'è un ordine sbagliato, fammi un riassunto")))
 ok("un volantino da stampare e' un file", "crea_file" in s.accanto("fammi un volantino da stampare per l'apertura della pizzeria di sabato"))
 
-from app import posta_pronta
+from app import formato, posta_pronta
+TAB = "| Giorno | Cena |\n|---|---|\n| Lunedì | Risotto |"
+ok("una tabella esce dal blocco da copiare", formato.tabelle_fuori(f"Ecco.\n\n```testo\n{TAB}\n```\n\nBuona cena.") == f"Ecco.\n\n{TAB}\n\nBuona cena.")
+ok("mail, testi e codice restano nel blocco", all(formato.tabelle_fuori(t) == t for t in (f"```testo\nOggetto: Menu\n\n{TAB}\n```", "```testo\nCiao | a dopo\n```", f"```python\nx = 1  # {TAB}\n```")))
 MAIL = "```testo\nA: [indirizzo]\nOggetto: Ferie\n\n%s\n\nCordiali saluti\n```"
 ok("una mail comincia col saluto", posta_pronta.in_ordine(MAIL % "le scrivo per due giorni di ferie.") == MAIL % "Buongiorno,\n\nle scrivo per due giorni di ferie.")
 ok("a un amico «Ciao»", "Ciao,\n\nti scrivo" in posta_pronta.in_ordine(MAIL % "ti scrivo per le ferie."))

@@ -4677,7 +4677,7 @@ async def _alla_misura(stato: dict, content: str) -> str:
     chiesto, campo = stato.get("chiesto"), stato.get("campo") or ""
     if not stato.get("normale") or stato.get("vocale") or stato["media"] or not isinstance(chiesto, str):
         return content
-    giusta, prima, di_lui = caselle.togli(chiesto, caselle.riempi(chiesto, formato.blocchi_a_capo(content))), stato.get("prima_in_chat") or "", str(stato.get("sa_di_lui") or "")
+    giusta, prima, di_lui = caselle.togli(chiesto, caselle.riempi(chiesto, formato.tabelle_fuori(formato.blocchi_a_capo(content)))), stato.get("prima_in_chat") or "", str(stato.get("sa_di_lui") or "")
     # «Trovami un ristorante a Lecce col telefono»: non è un testo da scrivere, e il numero letto sul web diventava «[il tuo numero]» (30/12/2026)
     da_trovare = campo in (campi.TESTO, campi.RIASSUNTO) and not da_scrivere.vuole_un_testo(campi._piatto(chiesto[:2600])) and (bool(stato.get("letto_web")) or mai_cercato.dal_web(stato))
     if campo in (campi.TESTO, campi.RIASSUNTO) and not da_trovare:
