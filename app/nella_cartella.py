@@ -14,7 +14,8 @@ from . import documenti, lavoro_pc, permessi_code, presentazioni, pronti_file, t
 from .quale_riga import liscio
 
 MASSIMO = 8 * 1024 ** 2   # il filo col computer non porta di piu'
-EST = {documenti.TIPI["word"][0]: ".docx", documenti.TIPI["excel"][0]: ".xlsx", documenti.TIPI["pdf"][0]: ".pdf", presentazioni.TIPO: ".pptx"}
+EST = {documenti.TIPI["word"][0]: ".docx", documenti.TIPI["excel"][0]: ".xlsx", documenti.TIPI["pdf"][0]: ".pdf", presentazioni.TIPO: ".pptx",
+       **{documenti.TIPI[k][0]: e for k, e in (("csv", ".csv"), ("calendario", ".ics"), ("contatti", ".vcf"))}}
 _I = re.IGNORECASE
 
 # Chi vuole un documento fatto e finito: gli strumenti per crearlo ci sono subito, senza doverli chiedere. Non «apri Word e scrivi…», ne' «esporta l'elenco in Excel»: quello si fa nel programma.
@@ -238,8 +239,15 @@ def nome(chiesto: str, titolo, est: str, usati=()) -> str:
         detto = ""
     come = detto or str(titolo or "")
     come = re.sub(r"\s+", " ", re.sub(r"[\\/:*?\"<>|\x00-\x1f]+", " ", come)).strip(" .")
-    come = re.sub(r"(?i)\.(?:docx?|xlsx?|pptx?|pdf|txt)$", "", come).strip(" .")[:90].strip()
-    return (come or {".xlsx": "Foglio", ".pptx": "Presentazione"}.get(est, "Documento")) + est
+    come = re.sub(r"(?i)\.(?:docx?|xlsx?|pptx?|pdf|txt|csv|ics|vcf)$", "", come).strip(" .")[:90].strip()
+    return (come or {".xlsx": "Foglio", ".pptx": "Presentazione", ".csv": "Tabella", ".ics": "Eventi", ".vcf": "Contatti", ".txt": "Testo"}.get(est, "Documento")) + est
+
+
+def da_scaricare(chiesto, titolo, estensione: str) -> str:
+    """Il nome con cui un file si scarica dalla chat: «Contratto di affitto.docx». Prima si chiamavano tutti «Scarica il documento Word» (31/12/2026). "" = non ne ha uno suo."""
+    n = nome(chiesto if isinstance(chiesto, str) else "", titolo, "." + estensione)
+    n = re.sub(r"\s+", " ", re.sub(r"[\[\]()`*_~!<>]+", " ", n[:-len(estensione) - 1])).strip(" .-")
+    return f"{n[:70].strip()}.{estensione}" if re.search(r"\w{2}", n) and n not in ("Documento", "Foglio", "Presentazione", "Testo") else ""
 
 
 def _solo_un_segno(file: str, detto: str) -> bool:

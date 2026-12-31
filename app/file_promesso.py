@@ -124,6 +124,12 @@ def _chiamata_scritta(risposta: str, formato: str, chiesto="") -> tuple[str, byt
     return None
 
 
+def nome_di(risposta, chiesto) -> str:
+    """Come si chiama il documento preso dalla risposta: il suo titolo."""
+    titolo = _titolo(_il_documento(str(risposta or "")), str(chiesto or ""))[0]
+    return "" if titolo == "Documento" else titolo
+
+
 def dal_testo(chiesto, risposta) -> tuple[str, bytes, str, str] | None:
     """(tipo, dati, descrizione, la risposta senza «non posso creare file»). None = non serve, o nella risposta un documento non c'e'."""
     formato = formato_chiesto(chiesto)

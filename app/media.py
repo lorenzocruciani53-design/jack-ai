@@ -51,6 +51,9 @@ ESTENSIONE = {
     "audio/webm": "weba",
     "application/pdf": "pdf",
     "text/plain": "txt",
+    "text/calendar": "ics",
+    "text/vcard": "vcf",
+    "text/csv": "csv",
     "application/vnd.openxmlformats-officedocument.wordprocessingml.document": "docx",
     "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": "xlsx",
     "application/vnd.openxmlformats-officedocument.presentationml.presentation": "pptx",
@@ -82,6 +85,8 @@ def tipo_sicuro(tipo: str) -> tuple[str, bool]:
         return tipo, True
     if tipo == "text/plain":
         return "text/plain; charset=utf-8", True
+    if tipo in ("text/calendar", "text/vcard", "text/csv"):   # col tipo vero il telefono propone il calendario o la rubrica; si scarica sempre, non si apre in pagina
+        return f"{tipo}; charset=utf-8", False
     return "application/octet-stream", False
 
 

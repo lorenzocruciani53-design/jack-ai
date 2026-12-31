@@ -4759,6 +4759,16 @@ async def _alla_misura(stato: dict, content: str) -> str:
     return giusta
 
 
+def _col_nome(stato: dict, titolo) -> None:
+    """Il file appena messo in stato["media"] si scarica col suo nome. Due con lo stesso nome: «Preventivo (2).docx»."""
+    percorso = stato["media"][-1]
+    if n := nella_cartella.da_scaricare(estranei.chiesto(stato), titolo, percorso.rsplit(".", 1)[-1]):
+        nomi, base, k = stato.setdefault("nomi_file", {}), n.rsplit(".", 1), 2
+        while n in [x for p, x in nomi.items() if p in stato["media"]]:
+            n, k = f"{base[0]} {k}.{base[1]}", k + 1
+        nomi[percorso] = n
+
+
 def _vuole_un_file(stato: dict) -> bool:
     """L'ha chiesto adesso, o ha detto «sì» a Jack che glielo proponeva."""
     chiesto = str(stato.get("chiesto") or stato.get("user_message") or "file")
@@ -9722,6 +9732,7 @@ async def _esegui_chiamata(stato: dict, call: dict) -> None:
             dati = await asyncio.to_thread(presentazioni.crea, argomenti.get("titolo", ""),
                                            argomenti.get("diapositive"), argomenti.get("sottotitolo", ""))
             stato["media"].append(await asyncio.to_thread(media.salva_media, username or "anonimo", presentazioni.TIPO, dati))
+            _col_nome(stato, argomenti.get("titolo"))
             risposta("Presentazione creata: il pulsante per scaricarla compare sotto la tua risposta. Non scrivere link." + await _sul_suo_pc(stato, argomenti, presentazioni.TIPO, dati, "a") + tolto)
         except ValueError as exc:
             risposta(f"Non sono riuscito a creare la presentazione: {exc}")
@@ -9778,14 +9789,15 @@ async def _esegui_chiamata(stato: dict, call: dict) -> None:
         tolto += per_esteso
         try:
             tipo, dati, descrizione = await asyncio.to_thread(
-                documenti.crea, argomenti.get("formato", ""), "" if nella_cartella.e_una_lettera(argomenti.get("sezioni")) else argomenti.get("titolo", ""), argomenti.get("sezioni"),
-                argomenti.get("fogli"), argomenti.get("tabella"), guai := [])
+                documenti.crea, documenti.quello_chiesto(argomenti.get("formato", ""), estranei.intera(stato)), "" if nella_cartella.e_una_lettera(argomenti.get("sezioni")) else argomenti.get("titolo", ""), argomenti.get("sezioni"),
+                argomenti.get("fogli"), argomenti.get("tabella"), guai := [], documenti.separatore(estranei.intera(stato)))
             stato["media"].append(await asyncio.to_thread(media.salva_media, username or "anonimo", tipo, dati))
             uno = nella_cartella.uno_di_questi(estranei.intera(stato), nella_cartella.EST.get(tipo, ""))
             rifatto = copie_inutili.rifatto(stato, quale := copie_inutili.quale(stato, tipo, argomenti, uno, estranei.intera(stato)), argomenti, uno, estranei.intera(stato))   # quale: anche con un altro titolo e' quello di prima
             if (era := (da_rifare := stato.setdefault("fogli_da_rifare", {})).pop(quale, None)) in stato["media"] or rifatto and (era := stato.setdefault("creati_media", {}).get(quale)) in stato["media"]:   # rifatto con le formule giuste: quello di prima non serve piu'
                 stato["media"].remove(era)
             stato.setdefault("creati_media", {})[quale] = stato["media"][-1]
+            _col_nome(stato, argomenti.get("titolo"))   # dopo aver tolto quello rifatto: non diventa «Preventivo 2»
             if guai:
                 da_rifare[quale] = stato["media"][-1]
             risposta(f"{descrizione[0].upper()}{descrizione[1:]} creato: il pulsante per scaricarlo compare sotto la "
@@ -9855,7 +9867,8 @@ async def _esegui_chiamata(stato: dict, call: dict) -> None:
 
 
 _DA_SCARICARE = {"pptx": "Scarica la presentazione", "docx": "Scarica il documento Word", "xlsx": "Scarica il foglio Excel",
-                 "pdf": "Scarica il PDF", "txt": "Scarica il file di testo"}
+                 "pdf": "Scarica il PDF", "txt": "Scarica il file di testo", "csv": "Scarica il file CSV",
+                 "ics": "Aggiungi al calendario", "vcf": "Aggiungi alla rubrica"}
 
 
 _RE_IMMAGINE = re.compile(r"\((/media/[^)\s]+\.(?:jpe?g|png|webp|gif|heic|heif|avif|bmp))\)", re.I)
@@ -9995,7 +10008,7 @@ def _chiudi(stato: dict, testo: str) -> dict:
     for percorso in stato["media"]:
         estensione = percorso.split("?")[0].rsplit(".", 1)[-1].lower()
         if estensione in _DA_SCARICARE:
-            allegati_pronti += f"\n\n[📎 {_DA_SCARICARE[estensione]}]({percorso})"
+            allegati_pronti += f"\n\n[📎 {(stato.get('nomi_file') or {}).get(percorso) or _DA_SCARICARE[estensione]}]({percorso})"
         else:
             allegati_pronti += f"\n\n![media]({percorso})"
     content = opere.RE_BLOCCO.sub("", content).rstrip() if stato.get("in_fondo") else content  # se l'AI ha provato a scriverla da se'
@@ -10131,6 +10144,7 @@ async def _finale(stato: dict, msg: dict) -> dict:
         if senza_file and (fatto := await asyncio.to_thread(file_promesso.dal_testo, stato.get("chiesto"), content) or await asyncio.to_thread(file_promesso.foglio_vuoto, stato.get("chiesto"))):
             tipo, dati, _, pulita = fatto
             stato["media"].append(await asyncio.to_thread(media.salva_media, stato.get("username") or "anonimo", tipo, dati))
+            _col_nome(stato, file_promesso.nome_di(content, stato.get("chiesto")))
             await _sul_suo_pc(stato, {}, tipo, dati)
             if pulita != content:
                 _evento("reset")

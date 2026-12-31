@@ -8,14 +8,23 @@ import sys
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse, RedirectResponse, Response, StreamingResponse
 
+from urllib.parse import quote
+
 from . import allegati, archivio, argini, media, piani, progetti_vivi, storage, temporanee
 from .web_comune import _corpo_json, _require_user
 
 router = APIRouter()
 
 
+def _col_nome(nome: str, come: str) -> str:
+    """Il nome con cui si salva il file («Contratto.docx»), chiesto dalla pagina. L'estensione e' sempre quella vera."""
+    est = nome.rsplit(".", 1)[-1].lower()
+    pulito = re.sub(r"[^\w .,'’&+-]", "", str(come or "")[:120]).strip(" .")
+    return pulito if pulito.lower().endswith("." + est) and len(pulito) > len(est) + 1 else ""
+
+
 @router.get("/media/{nome}")
-def serve_media(request: Request, nome: str):
+def serve_media(request: Request, nome: str, come: str = ""):
     # I media generati (immagini/video creati da Jack) sono accessibili solo da
     # chi è loggato: non sono URL pubblici.
     user = _require_user(request)
@@ -26,7 +35,7 @@ def serve_media(request: Request, nome: str):
     if media.e_archivio(nome):
         # Nell'archivio R2: si manda li', con un indirizzo firmato che vale un'ora (anche per scorrere un video).
         mio = media.proprietario_ok(nome, user)
-        indirizzo = media.indirizzo_lettura(nome) if mio and media.archivio_attivo() else None
+        indirizzo = media.indirizzo_lettura(nome, _col_nome(nome, come)) if mio and media.archivio_attivo() else None
         if not indirizzo:
             return JSONResponse({"error": "media non trovato"}, status_code=404)
         return RedirectResponse(indirizzo, status_code=302, headers={"Cache-Control": "private, max-age=600"})
@@ -37,6 +46,8 @@ def serve_media(request: Request, nome: str):
     if not trovato:
         return JSONResponse({"error": "media non trovato"}, status_code=404)
     risposta = risposta_media(request, *trovato)
+    if col_nome := _col_nome(nome, come):
+        risposta.headers["Content-Disposition"] = f"{'inline' if media.tipo_sicuro(trovato[0])[1] else 'attachment'}; filename*=UTF-8''{quote(col_nome, safe='')}"
     if temporanee.e_un_file(nome.split(".")[0]):   # chat temporanea: il browser non se ne tiene una copia per conto suo
         risposta.headers["Cache-Control"] = "no-store"
     return risposta
