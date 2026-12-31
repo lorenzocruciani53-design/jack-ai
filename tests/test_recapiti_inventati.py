@@ -90,7 +90,7 @@ for pagina, risposta, inventato in (
         ("aperto 09.00-13.00", "tel 080.5551234", "080.5551234"), ("niente", "Numero verde 800.123.456", "800.123.456"), ("info@verdolini.it", "museo@verdolini.it", "museo@verdolini.it")):
     ver(mai_visti(pagina, risposta) == inventato, f"questo invece non l'ha letto: {risposta!r}", mai_visti(pagina, risposta))
 
-ver(not __import__("app.recapiti_inventati", fromlist=["x"]).telefoni("usa la carta 4242 4242 4242 4242") and len(__import__("app.recapiti_inventati", fromlist=["x"]).telefoni("chiama 050 123 4567 o 333 1234567")) == 2, "una carta di prova non e' un telefono")
+ver(not X.telefoni("usa la carta 4242 4242 4242 4242") and len(X.telefoni("chiama 050 123 4567 o 333 1234567")) == 2, "una carta di prova non e' un telefono")
 
 # ---- testi enormi
 for pagina, riga in (("via via " * 100_000, "Via Roma 12 e V.le Marche 14"), ("via roma 1 " * 100_000, "Via Roma 12"), ("12 " * 300_000, "tel. 080 5551234"), ("niente", "via Roma 1/1 " * 45), ("niente", "Via " + "A " * 300), ("niente", "09.00-" * 100)):
