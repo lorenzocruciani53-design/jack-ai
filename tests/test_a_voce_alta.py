@@ -39,6 +39,11 @@ for t in ("Apro la pagina degli orari.", "Ho trovato il sito ufficiale, guardo s
     ver(a.pulito(t, IT) == t, f"si vede: {t}", a.pulito(t, IT))
 ver(a.pulito("The user wants hours. Apro la pagina degli orari.", IT) == "Apro la pagina degli orari.", "resta solo la frase per lui")
 ver(a.pulito("Queste sono le mostre aperte a Milano. L'utente vuole gli orari. Clicco sul link numero 28. Meglio vuoto se non so.", IT) == "Queste sono le mostre aperte a Milano.", "prima del pensiero resta, dopo no")
+MOSTRE = ("Queste sono le mostre aperte a Milano. **Ultimo weekend (molte chiudono dopo).** *Palazzo Reale* - **Dalí e la Moda** – oltre 200 opere. Biglietti: Open 17 €, intero 15 €, ridotto 10-13 €. "
+          "«Matisse» è al MUDEC. 10:00-19:30 gli orari di tutte. mediaworld.it non mi fa entrare: vado su idealo.it.")
+ver(a.pulito(MOSTRE, IT) == MOSTRE, "una risposta buona resta intera", a.pulito(MOSTRE, IT))
+ver(a.pulito(MOSTRE + " L'utente vuole altro.", IT) == MOSTRE, "e anche se poi viene un pensiero", a.pulito(MOSTRE + " L'utente vuole altro.", IT))
+ver(a.pulito("Il quaderno dice: se manca, cerca.", IT) == a.pulito("Vado a leggere la pagina davanti all'utente.", IT) == "", "gli appunti interni no")
 ver(a.pulito("Devo decidere cosa fare. Leggo la pagina. Leggo la pagina per vedere i campi. Lascio vuoto.", IT) == "Leggo la pagina.", "dopo un pensiero, una frase sola")
 ver(a.pulito("mediaworld.it non mi fa entrare: vado su idealo.it. mediaworld.it non mi fa entrare: vado su idealo.it.", IT).count("idealo") == 1, "la stessa frase una volta sola")
 ver(a.pulito("Opening the official page to check the hours.", "what time does the library open tomorrow?") != "", "a chi scrive in inglese l'inglese va bene")
