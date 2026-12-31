@@ -239,7 +239,7 @@ from . import tempo  # conti con date e ore, e l'ora dei promemoria: detta dall'
 from . import da_cercare  # i fatti che a memoria si sbagliano: li cerca l'app, prima che l'AI risponda
 from . import smista  # quando le parole non bastano, un'AI svelta dice se prima di rispondere conviene guardare sul web
 from . import lettere  # disdette, reclami, deleghe: la voce del manuale che serve e la frase da sapere prima di mandarle
-from . import non_detto, indirizzi  # «prezzo trattabile», «sono il papà di Bea», un sito che non esiste: quello che non ha detto nessuno
+from . import dimenticato, non_detto, indirizzi  # «prezzo trattabile», «sono il papà di Bea», un sito che non esiste: quello che non ha detto nessuno
 from . import correzioni  # «correggi questo testo»: che cosa e' cambiato lo dice il programma, che ha davanti le due versioni
 from . import regole  # le regole italiane chieste parlando di se': si cerca la regola, mai la frase dell'utente
 from . import manuale  # i fatti gia' controllati (dosi, scadenze, leggi, rimedi che non funzionano), accanto alla domanda
@@ -3199,6 +3199,8 @@ async def _testo_a_voce(chiesto: str, history: list[dict], messaggio: str, conte
     detto = non_detto.senza_aggiunte(chiesto, non_detto.a_posto(chiesto, detto, prima, datetime.now(fuso).date(), di_lui, di_lui), prima, di_lui)
     if richiesta := non_detto.richiesta(chiesto, detto, prima, di_lui):   # come in chat: i particolari mai detti si tolgono anche qui
         detto = non_detto.scegli(chiesto, detto, await _una_riga(richiesta, riservati, da_scrivere.TEMPO_CONTROLLO, non_detto.GETTONI, campo=campi.TESTO), prima, di_lui)
+    if richiesta := dimenticato.richiesta(chiesto, detto):
+        detto = dimenticato.scegli(chiesto, detto, await _una_riga(richiesta, riservati, da_scrivere.TEMPO_CONTROLLO, dimenticato.GETTONI, campo=campi.TESTO))
     return correggi_identita(non_detto.col_prezzo(chiesto, detto))
 
 
@@ -4747,6 +4749,10 @@ async def _alla_misura(stato: dict, content: str) -> str:
             and (richiesta := non_detto.richiesta(chiesto, giusta, prima, di_lui, str(stato.get('accanto') or '')))):
         _passo(stato, "Ricontrollo la risposta")
         giusta = non_detto.scegli(chiesto, giusta, await _una_riga(richiesta, _solo_riservate(stato), non_detto.TEMPO, non_detto.GETTONI, campo=campi.TESTO), prima, di_lui)
+    if (campo == campi.TESTO and not (gia_riletto or da_trovare or stato.get("versi") or stato.get("dillo") or stato.get("vicino") or misura.chiesta(chiesto) or formato.da_correggere(chiesto))
+            and da_scrivere.vuole_un_testo(campi._piatto(chiesto[:2600])) and (richiesta := dimenticato.richiesta(chiesto, giusta))):   # «90 euro», e l'annuncio non lo diceva
+        _passo(stato, "Ricontrollo la risposta")
+        giusta = dimenticato.scegli(chiesto, giusta, await _una_riga(richiesta, _solo_riservate(stato), dimenticato.TEMPO, dimenticato.GETTONI, campo=campi.TESTO))
     giusta = patti.a_posto(chiesto, patti.una_volta_sola(non_detto.col_saluto(non_detto.col_prezzo(chiesto, giusta) if campo == campi.TESTO else giusta)))   # «in due frasi» e ne ha scritte tre; la lettera scritta due volte
     if campo != campi.CODICE and not stato.get("versi") and (richiesta := patti.richiesta(chiesto, giusta)):   # «senza scrivere mi dispiace» e l'ha scritto
         _passo(stato, "Ricontrollo la risposta")
