@@ -25,16 +25,21 @@ _COSA = r"(?: (?:niente|nulla|un tubo|una mazza|bene|molto|tanto|proprio|ancora|
 _NON_CAPISCE = re.compile(_INIZIO + r"(?:(?:io )?(?:non|nn) (?:ho|o) (?:proprio |ancora )?capito" + _COSA + r"|(?:io )?(?:non|nn) (?:lo |ti )?(?:capisco|sto capendo|riesco a capire|si capisce)" + _COSA + r"|(?:non|nn) ci (?:sto capendo|capisco|ho capito)" + _COSA +
                           r"|(?:me lo |me la |lo |la )?(?:puoi |potresti )?(?:ri)?spieg(?:a|ami|amelo|amela|armelo|armela|hi|are|armi)? ?(?:un po' |ancora |di nuovo )?(?:piu (?:semplice|semplicemente|facile|facilmente|chiaro|chiaramente|terra terra)|meglio|in (?:modo|maniera) (?:piu )?(?:semplice|facile|chiar[oa])|(?:in|con) parole (?:piu )?(?:semplici|povere|facili)|come (?:a|se avessi) (?:un bambino|\d+ anni)|facile|semplice)"
                           r"|(?:in|con) parole (?:piu )?(?:semplici|povere|facili)|piu semplice|parla (?:piu )?(?:semplice|facile|chiaro)|(?:e |era )?troppo (?:complicat[oa]|difficile|tecnic[oa])|cioe|in che senso|che (?:vuol dire|significa)|cosa (?:vuol dire|significa|vuoi dire|intendi))" + _FINE)
-_QUINDI = re.compile(_INIZIO + r"(?:quindi|e quindi|insomma|in conclusione|e allora|in sintesi|morale|risultato|dunque)(?: (?:cosa|che) (?:faccio|devo fare|mi consigli|conviene|scelgo))?[ .!?…]*$")
+_QUINDI = re.compile(_INIZIO + r"(?:quindi|e quindi|insomma|in conclusione|e allora|in sintesi|dunque)(?: (?:cosa|che) (?:faccio|devo fare|mi consigli|conviene|scelgo))?[ .!?…]*$")
 _FALLO = re.compile(_INIZIO + r"(?:(?:fallo|falla|falli|falle|scrivil[oaie]|scrivimel[oaie]|preparal[oaie]|preparamel[oaie]|creal[oaie]|sistemal[oaie]|completal[oaie]|decidil[oaie]|fai|pensaci|decidi|scegli)(?: (?:tutto|pure|direttamente|da solo))* tu(?: (?:tutto|direttamente|da solo|per me|al posto mio))*|"
                     r"(?:fai|fa'|fallo) (?:tutto )?(?:da solo|al posto mio)|lo (?:puoi|devi) fare tu|(?:non )?(?:puoi|potresti) (?:farlo|farla|scriverlo|scriverla|farmelo|farmela) (?:direttamente )?tu)" + _FINE)
-_NON_PIACE = re.compile(r"\b(?:fanno? schifo|fa cagare|non mi piac(?:e|ciono)|non me ne piace|troppo banal[ei]|(?:troppo |sono |e' |e )?(?:banal[ei]|brutt[oaie]|noios[oaie]|vecchi[oae]?|scontat[oaie])|qualcosa di (?:piu|meglio)|(?:dammene|dimmene|fammene|proponimene|trovane) (?:altr[eio]|di piu)|ne voglio altr[eio]|altre (?:idee|proposte)|altri (?:nomi|esempi))\b")
+# Comincia col giudizio, e parla delle proposte: «rivedi le cose vecchie» e «sistema quelle che fanno schifo» sono lavori.
+_NON_PIACE = re.compile(_INIZIO + r"(?:(?:queste|questi|quelle|quelli|tutte|tutti|mi|a me) ){0,3}(?:fanno? (?:proprio |tutti |tutte )?(?:schifo|cagare|pena)|non (?:mi |ci )(?:piac(?:e|ciono)|convinc(?:e|ono))|non me ne piace|"
+                        r"(?:sono |e' |e )?(?:troppo|un po'|tutti|tutte|davvero|molto) (?:banal[ei]|brutt[ei]|noios[ei]|vecchi[oe]?|scontat[ei]|seri[oe]?|normali|semplici|lungh[ei])|(?:sono )?(?:banali|brutti|brutte|noiosi|noiose|scontati|scontate)|"
+                        r"(?:voglio |vorrei |fammi |dammi )?qualcosa di (?:piu|meglio|diverso)|(?:dammene|dimmene|fammene|proponimene|trovane) (?:altr[eio]|di piu|ancora)|ne voglio altr[eio]|(?:dammi |dimmi |fammi )?(?:altre (?:idee|proposte)|altri (?:nomi|esempi)))\b")
 _MANCA = re.compile(_INIZIO + r"(?:(?:mi )?(?:dimmi|dici|spiegami|elencami) )?(?:adesso |ora |ancora )?(?:(?:che )?cosa|che|quanto) (?:(?:mi |ci )?(?:manca|resta|rimane)|(?:devo|dobbiamo) (?:ancora fare|fare ancora)|c'e' (?:ancora da fare|da fare ancora))(?: (?:ancora|da fare|adesso|ora|per finire|per partire|per aprire))*" + _FINE)
-_CHE_FAI = re.compile(_INIZIO + r"(?:(?:che|cosa|che cosa) (?:stai facendo|fai|stai a fare|hai fatto)|a che punto (?:sei|siamo)|hai (?:finito|fatto)|(?:ci )?sei ancora (?:li|la)|stai (?:ancora )?lavorando|quanto (?:manca|ci metti)|come (?:va|procede|sta andando))(?: (?:adesso|ora|finora|in questo momento))?" + _FINE)
+_CHE_FAI = re.compile(_INIZIO + r"(?:(?:che|cosa|che cosa) (?:stai facendo|stai a fare|hai fatto)|a che punto (?:sei|siamo)|hai (?:finito|fatto)|(?:ci )?sei ancora (?:li|la)|stai (?:ancora )?lavorando|quanto (?:manca|ci metti)|come (?:procede|sta andando))(?: (?:adesso|ora|finora|in questo momento))?" + _FINE)
 
 _ELENCO = re.compile(r"(?m)^\s*(?:[-*•]|\d{1,2}[.)])\s+\S")
 _CHIEDE_DATI = re.compile(r"\b(?:manc(?:a|ano)\b|mi serv\w+|ho bisogno di|dimmi|mi dici|fammi sapere|indicami|dammi|raccontami|butta li|scrivimi|quali? (?:e'|e|sono)|che (?:tipo|stile|genere))")
 _TABELLA = re.compile(r"(?m)^\s*\|.*\|\s*$")
+_SIGLA = re.compile(r"\b[A-Z][A-Z/]{1,6}\b")
+_SIGLE_NOTE = frozenset("PC TV OK SMS PDF USB IVA SPID INPS GPS CD DVD WC AI IA UE ATM CAP PIN QR ID DI IN IL LA LO UN SE NO SI E' NON SOLO MAI".split())
 _BLOCCO = re.compile(r"```\w*\n.*?(?:```|\Z)", re.S)
 
 
@@ -64,7 +69,7 @@ def quale(chiesto, history) -> str:
     if _CHE_FAI.match(detto):
         return CHE_FAI
     # «Non mi piace il pesce» non parla delle sue proposte: serve che prima ce ne fossero, e che il messaggio non porti un argomento suo.
-    if _NON_PIACE.search(detto) and not re.search(r"\bnon mi piac(?:e|ciono) (?:il|lo|la|l'|i|gli|le) \w", detto) and _proposte(prima):
+    if _NON_PIACE.match(detto) and not re.search(r"\bnon mi piac(?:e|ciono) (?:il|lo|la|l'|i|gli|le) \w", detto) and _proposte(prima):
         return ALTRE
     return ""
 
@@ -94,7 +99,7 @@ Poi il perche', con un esempio di tutti i giorni o coi suoi numeri. Ogni parola 
 Se c'e' da fare qualcosa: solo il primo passo, uno, e «quando l'hai fatto scrivimi e ti dico il prossimo». Gli altri passi non elencarli.
 Niente tabelle, titoli, elenchi, casi particolari, e niente di nuovo che prima non c'era. Al massimo una domanda, in fondo, solo se senza la risposta non puoi andare avanti.""",
     QUINDI: """Vuole la conclusione della tua risposta di prima. Al massimo 60 parole.
-Prima frase, in grassetto: che cosa fare, scelto da te per il caso piu' probabile.
+Prima frase, in grassetto: che cosa fare, scelto da te per il caso piu' probabile, con parole di tutti i giorni (niente sigle o termini tecnici che non ha usato lui).
 Poi una frase col motivo, e una sul caso in cui cambieresti idea. Niente tabelle, titoli o elenchi, e non ripetere la risposta di prima.""",
     FALLO: """Vuole che lo faccia tu, adesso: il lavoro finito, non altri consigli. Il lavoro e' quello di cui parlavate nei messaggi di prima.
 Se e' un testo: scrivilo intero, pronto da usare, in un blocco che comincia con ```testo e finisce con ```. Se c'e' una scelta, falla tu.
@@ -132,9 +137,14 @@ def manca(stato: dict, risposta) -> str:
     parole, limite, nota = len(corpo.split()), stato.get("seguito_parole") or PAROLE[0], ""
     if tipo in (CAPITO, QUINDI):
         limite = limite if tipo == CAPITO else 60
+        sue = " ".join(str(t) for chi, t in stato.get("detti_prima") or () if chi == "user").upper()
+        sigle = [x for x in dict.fromkeys(_SIGLA.findall(corpo)) if x not in _SIGLE_NOTE and x not in sue]
         if parole > limite * 1.4 or _TABELLA.search(corpo) or len(_ELENCO.findall(corpo)) > 3:
             nota = (f"E' ancora troppo: {parole} parole{', con una tabella' if _TABELLA.search(corpo) else ''}. Riscrivila in al massimo {limite} parole, a frasi, come a voce a un amico che non ne sa niente: prima che cosa fare, poi il perche' con un esempio. "
                     "Un passo solo, niente tabelle, titoli, elenchi o parole tecniche.")
+        elif sigle:   # «lo metti nel campo CNAME»: e' proprio la parola che non aveva capito
+            nota = (f"Ci sono ancora parole che chi non ha capito non conosce: {', '.join(f'«{x}»' for x in sigle[:5])}. Riscrivila in al massimo {limite} parole senza queste ne' altre parole tecniche: di' a che cosa servono, con parole di tutti i giorni, "
+                    "e se riguardano un passo che viene dopo non parlarne ancora.")
     elif tipo == MANCA and parole > 270:
         nota = f"E' troppo: {parole} parole. Vuole solo l'elenco di quello che manca: una riga su quello che c'e' gia', da 3 a 7 punti di una riga dal piu' urgente, e una frase su quello da fare per primo. Al massimo 180 parole."
     elif tipo in (FALLO, ALTRE) and not (stato.get("media") or stato["quaderno"].passi if stato.get("quaderno") else stato.get("media")):

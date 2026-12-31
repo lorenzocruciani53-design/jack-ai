@@ -41,6 +41,10 @@ for f in ("dimmi cosa manca", "cosa manca?", "ok cosa manca ancora?", "che cosa 
     ok(f"manca: {f}", s.quale(f, LUNGA) == s.MANCA)
 ok("cosa manca a un'altra cosa no", s.quale("cosa manca all'Inter per vincere?", LUNGA) == "" and s.quale("quanto manca a Natale?", LUNGA) == "")
 ok("cosa manca, troppo lunga", bool(s.manca({"seguito": s.MANCA}, "parola " * 300)) and s.manca({"seguito": s.MANCA}, "parola " * 150) == "")
+for f in ("puoi sistemare tutte le cose che fanno schifo?", "sei sicuro sia solo questo, magari rivedi le cose vecchie", "cancella pure le due cartelle vecchie", "si sistemale e poi dimmi altre idee da implementare", "come va?", "cosa fai?", "vecchio"):
+    ok(f"non parla delle proposte: {f}", s.quale(f, NOMI) == "")
+ok("una sigla mai detta da lui torna indietro", "CNAME" in s.manca({"seguito": s.CAPITO, "seguito_parole": 120}, "Scrivi l'indirizzo nel campo CNAME."))
+ok("una sigla sua no", s.manca({"seguito": s.CAPITO, "seguito_parole": 120, "detti_prima": [("user", "fondo o etf?")]}, "Scegli l'ETF.") == "")
 ok("senza una risposta di prima non vale", s.quale("non ho capito", []) == "" and s.quale("fallo tu", [U("ciao")]) == "")
 ok("«quindi?» dopo «Fatto.» no", s.quale("quindi?", [U("x"), A("Fatto.")]) == "")
 ok("«non mi piacciono» senza proposte no", s.quale("non mi piacciono", LUNGA) == "")
