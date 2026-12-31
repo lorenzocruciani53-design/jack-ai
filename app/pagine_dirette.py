@@ -14,7 +14,7 @@ import re
 from dataclasses import replace
 from urllib.parse import quote
 
-from . import cerca_bene, dove_andare, elenchi_letti, film_altri_giorni, in_che_citta, siti_lenti, solo_il_viaggio, solo_la_cosa, stazioni, tempo, treni_diretti, webpage
+from . import cerca_bene, dove_andare, elenchi_letti, in_che_citta, siti_lenti, solo_il_viaggio, solo_la_cosa, stazioni, tempo, treni_diretti, webpage
 
 ACCESE = os.environ.get("JACK_PAGINE_DIRETTE", "1") != "0"   # con 0 non se ne apre nessuna, nemmeno quelle dei film (film_in_chat.py): per spegnerle senza pubblicare, e per le prove
 ATTESA, RIGHE = 5, 10   # secondi; quante case o quanti alberghi
@@ -306,6 +306,7 @@ def _in_quale(frase: str) -> str:
 
 def _uscite(frase: str) -> str:
     """Di che cosa parla: "film" di un altro giorno, "mostre", o ""."""
+    from . import film_altri_giorni   # qui: si appoggia a film_in_chat, che si appoggia a questo
     return "film" if film_altri_giorni.che_giorno(frase) else "mostre" if dove_andare.vuole_mostre(frase) else ""
 
 
@@ -317,6 +318,7 @@ async def _una_uscita(domanda: str, consentiti: list[str] | None = None) -> dict
         if not che or not dove or not _uscite(domanda) and not (_LE_USCITE.search(domanda) and _in_quale(domanda) == dove):
             continue
         if che == "film" and _si_puo("https://www.comingsoon.it", consentiti):
+            from . import film_altri_giorni
             return await film_altri_giorni.trova(frase, dove, detto)
         if che == "mostre" and _si_puo(dove_andare.MOSTRE, consentiti):
             oggi = cerca_bene.oggi_da_lui()
