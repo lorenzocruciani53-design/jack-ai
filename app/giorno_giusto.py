@@ -571,9 +571,25 @@ def _un_testo_da_mandare(stato: dict) -> bool:
 _IN_CODA = re.compile(r"\s*(?:\n[ \t]*```(?:scelta|suggerimenti)\b[^`]{0,2000}```\s*)?\Z")
 
 
+_DATA_E_QUANDO = re.compile(rf"(?i)(?<![\w./:-])(?P<n>\d{{1,2}})°?\s(?P<m>{'|'.join(MESI)})(?:\s(?P<a>20\d\d))?(?P<via>\s?\((?P<q>ieri|oggi|domani|dopodomani)\))")
+
+
+def senza_ieri(testo):
+    """«Il saldo il 4 dicembre (ieri)», scritto il 31 (un'AI vera, 31/12/2026): se non e' ieri, la parentesi si toglie."""
+    if not isinstance(testo, str) or "(" not in testo:
+        return testo
+    oggi = cerca_bene.oggi_da_lui()
+
+    def via(m: re.Match) -> str:
+        quando = _data(int(m["n"]), m["m"].lower(), m["a"], oggi)
+        return m[0] if quando == oggi + datetime.timedelta(_QUANDO[m["q"].lower()]) else m[0][:m.start("via") - m.start()]
+    return _DATA_E_QUANDO.sub(via, testo)
+
+
 def lo_dice(stato: dict, testo):
     """Se la data passata e' rimasta anche dopo il controllo, l'utente almeno lo sa. Una data passata data per «la prossima», o per «questo weekend», si dice comunque: la prima volta la risposta era tornata indietro per un'altra cosa
     («Quale partita?»), e quella dopo non la riguardava nessuno (30/12/2026)."""
+    testo = testo if _un_testo_da_mandare(stato) else senza_ieri(testo)
     quale, prossima, suo = _vecchia(stato, testo) if isinstance(testo, str) else ("", False, "")
     if not quale or not (prossima or suo or stato.get("gia_passata")) or re.search(r"(?i)già passat|gia' passat|already past", testo):
         return testo

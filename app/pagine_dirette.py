@@ -317,7 +317,7 @@ async def _una_uscita(domanda: str, consentiti: list[str] | None = None) -> dict
         if not che or not dove or not _uscite(domanda) and not (_LE_USCITE.search(domanda) and _in_quale(domanda) == dove):
             continue
         if che == "film" and _si_puo("https://www.comingsoon.it", consentiti):
-            return await film_altri_giorni.trova(frase, dove)
+            return await film_altri_giorni.trova(frase, dove, detto)
         if che == "mostre" and _si_puo(dove_andare.MOSTRE, consentiti):
             oggi = cerca_bene.oggi_da_lui()
             return await dove_andare.mostre(dove, frase, sorted(cerca_bene.capisci(tempo.giorni_in_chiaro(frase, oggi)).giorni or [oggi]))

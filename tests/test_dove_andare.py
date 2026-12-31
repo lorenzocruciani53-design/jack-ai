@@ -119,6 +119,10 @@ ver(len(r) == 1 and "venerdì 1 gennaio 2027" in r[0]["titolo"] and r[0]["elenco
 ver(r and "Cometa" not in r[0]["elenco"] and "Cinema Onda" in r[0]["elenco"].split("(")[-1], "un film che domani non c'e' no; e del cinema senza orari si dice", r)
 r = trova("che film danno domani sera a Lecce?")
 ver(r and "| 21:30" in r[0]["elenco"] and "16:00" not in r[0]["elenco"], "domani sera: solo la sera", r)
+P.DETTO.set("e domani sera?")
+r = trova("che film danno 1 gennaio 2027 a Lecce")
+P.DETTO.set("")
+ver(r and "| 21:30" in r[0]["elenco"] and "16:00" not in r[0]["elenco"], "«e domani sera?», cercato senza «sera»: resta la sera", r)
 r = trova("film al cinema a Lecce sabato")
 ver(r and "| Salsedine | 15:00" in r[0]["elenco"], "sabato: gli orari di sabato", r)
 for t in ("che film danno stasera a Lecce?", "che film danno domani?", "che film danno domani in tv a Lecce?", "film da vedere", "che film danno a Lecce il 20 marzo?", "concerti domani a Lecce", None):

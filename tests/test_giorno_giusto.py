@@ -151,5 +151,12 @@ for chiesto, testo in (("quanto costano i biglietti del museo?", "Il biglietto c
                        ("quando ha suonato Ultimo a Roma?", "Ultimo ha suonato a Roma sabato 4 luglio 2026."), ("quando è stato l'ultimo concerto dei Verdolini?", "L'ultimo concerto dei Verdolini è stato sabato 4 luglio 2026."), ("quando suonano i Verdolini?", "L'ultimo concerto era sabato 4 luglio 2026: per ora non ci sono altre date.")):
     ver(G.manca(detta(chiesto), testo) == "" and G.lo_dice(detta(chiesto), testo) == testo, f"l'ultimo concerto di qualcuno resta l'ultimo: «{testo[:60]}»", G.manca(detta(chiesto), testo) or G.lo_dice(detta(chiesto), testo))
 
+# «il saldo il 4 dicembre (ieri)», scritto il 31
+cerca_bene.ADESSO.set(datetime.datetime(2026, 12, 31, 10, 0))
+for testo, giusto in (("L'acconto il 10 luglio e il saldo il 4 dicembre (ieri).", "L'acconto il 10 luglio e il saldo il 4 dicembre."), ("Il 30 dicembre (ieri) e il 1 gennaio 2027 (domani).", "Il 30 dicembre (ieri) e il 1 gennaio 2027 (domani)."), ("Il 5 gennaio 2027 (oggi) apre.", "Il 5 gennaio 2027 apre."),
+                      ("Il 40 gennaio (ieri).", "Il 40 gennaio."), ("Il 4 dicembre (venerdì).", "Il 4 dicembre (venerdì)."), ("", ""), (None, None)):
+    ver(G.senza_ieri(testo) == giusto, f"ieri, oggi, domani fra parentesi: {testo}", G.senza_ieri(testo))
+ver(G.lo_dice(detta("quando scade la tari?"), "Il saldo era il 4 dicembre (ieri), mi risulta.").startswith("Il saldo era il 4 dicembre, mi"), "e nella risposta che parte")
+
 print(f"{giuste}/{fatte}")
 sys.exit(giuste != fatte)

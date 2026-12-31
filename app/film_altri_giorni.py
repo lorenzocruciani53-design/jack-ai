@@ -46,7 +46,8 @@ def _del_film(pagina: str, giorno: datetime.date) -> tuple[str, list[str]] | Non
     return dove_andare._testo(m[1]), sorted(set(ore), key=_minuti)
 
 
-async def trova(domanda: str, citta: str) -> dict | None:
+async def trova(domanda: str, citta: str, detto: str = "") -> dict | None:
+    """detto: la frase dell'utente. «E sabato sera?» diventa «che film danno sabato 2 gennaio a Pisa»: il giorno resta, e la sera si perdeva."""
     giorno = che_giorno(domanda)
     if not giorno or not citta or not siti_lenti.si_aspetta(film_in_chat._CASA):
         return None
@@ -69,6 +70,8 @@ async def trova(domanda: str, citta: str) -> dict | None:
     non_letti = len(da_aprire[PAGINE:])
     letti = await dove_andare.insieme([u for _n, u in da_aprire[:PAGINE]], lambda p: _del_film(p, giorno), 8, dove_andare.ATTESA)
     da, a = programma_film.fascia(programma_film._liscio(domanda))
+    if detto and len(detto) <= 300 and (sua := programma_film.fascia(programma_film._liscio(detto))) != (0, 1800):
+        da, a = sua
     righe, con_orari, persi = [], [], non_letti
     for (n, _u), letto in zip(da_aprire, letti):
         persi += letto is None
