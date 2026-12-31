@@ -113,9 +113,9 @@ def _unite(testo: str) -> str:
     return _MILLE_SPAZIO.sub(r"\1.", _MILLE_FISSO.sub(".", testo))
 
 
-# «Aperto 9.00-19.00», «4,5 stelle», «4,7 su 5»: non sono prezzi, e «9 €», «19 €», «4,50 €» risultavano letti (30/12/2026).
+# «Aperto 9.00-19.00», «4,5 stelle», «4,7 su 5»: non sono prezzi, e «9 €», «19 €», «4,50 €» risultavano letti (30/12/2026). «18.20 / 10,90€» invece e' un'ora col suo prezzo, e non «18,20 su 10»: Jack diceva di non averlo letto (31/12/2026).
 _NON_PREZZI = re.compile(r"(?:\b(?:ore|dalle|alle|h|at|from|to|um|von|bis|de|a|las?)\s)?(?<![\d.,])[0-2]?\d[.:][0-5]\d\s?(?:[-–—/]|alle|to|bis|a)\s?[0-2]?\d[.:][0-5]\d(?!\d|[.,]\d|\s?(?:€|euro\b|eur\b|\$|£))|\b(?:ore|dalle|alle|ultimo ingresso|apertura|chiusura|inizio|partenz\w+|arriv\w+)\s[0-2]?\d[.:,][0-5]\d(?!\d|[.,]\d|\s?(?:€|euro\b|eur\b))|"
-                         r"(?<![\d.,])\d{1,2}[.,]\d\d?\s?(?:/\s?(?:5|10)\b|(?:su|out of|von|sur|de) (?:5|10)\b|stell\w+|stars?\b|sterne\b|etoiles\b|★|⭐|punti\b)", _I)
+                         r"(?<![\d.,])\d{1,2}[.,]\d\d?\s?(?:/\s?(?:5|10)\b(?![.,]\d|\s?(?:€|euro\b|eur\b))|(?:su|out of|von|sur|de) (?:5|10)\b(?![.,]\d|\s?(?:€|euro\b|eur\b))|stell\w+|stars?\b|sterne\b|etoiles\b|★|⭐|punti\b)", _I)
 
 
 def _interi(i: int) -> set[str]:
