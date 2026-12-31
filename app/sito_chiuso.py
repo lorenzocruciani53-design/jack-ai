@@ -53,7 +53,7 @@ def chiudi(testo: str) -> str:
         return "" if via else d
     testo = _DOMANDA.sub(domanda, testo)
     testo = _FINALE.sub(_FONDO, testo)
-    testo = _CASELLA.sub(_FONDO.replace(" entra", ""), testo)
+    testo = _CASELLA.sub(f'<section class="finale"><h2>{NON_ANCORA}</h2></section>', testo)  # la frase la dicono gia' i piani, subito sotto
     testo = _SENZA_CARTA.sub("", testo)
     testo = _AZIONI_CASA.sub(_CARTELLO, testo)
     testo = re.sub(r'(<section class="testata-pag[^"]*"[^>]*>)', lambda m: m[1] + "\n  " + _CARTELLO, testo, count=1)
