@@ -94,6 +94,7 @@ def _ore(scritte) -> dict[int, str]:
         g, _, quando = str(r).partition(" ")
         if g in _GIORNI_LI:
             quando = re.sub(r"(?<=[-–])00(?::00)?(?![:\d])", "24", quando)
+            quando = re.sub(r"(?<![\d:])00(?=(?::\d\d)?\s?[-–]\s?1[2-7])", "12", quando)   # «00:00–15:00» in un ristorante e' mezzogiorno, scritto male
             fuori[_GIORNI_LI.index(g)] = "" if "chius" in quando.lower() else " e ".join(x.strip().replace("–", "-") for x in re.split(r"[,|]", quando) if re.search(r"\d", x))[:60]
     return fuori
 

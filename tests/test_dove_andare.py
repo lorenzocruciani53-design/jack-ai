@@ -58,6 +58,7 @@ ver(nomi("ristorante", giorno=DOMENICA)[0] == "Nebbia", "di domenica quello e' a
 ver(nomi("ristorante", "senza spendere poco? no: economico")[0] == "Molo" and nomi("ristorante", "un posto elegante")[0] == "Onda", "economico, elegante")
 r = righe("ristorante")
 ver("il venerdì 19:30-24" in r[0] and "il venerdì di solito chiuso" in r[-1] and "gratis" not in r[3] and "altrove" not in str(CHIESTE), "gli orari di quel giorno, e un prezzo che non e' un prezzo non si dice", r)
+ver(D._ore(["Mo 00:00–15:00, 19:00–23:00", "Tu 10–00", "We Chiuso", "boh", 3]) == {0: "12:00-15:00 e 19:00-23:00", 1: "10-24", 2: ""} and D._ore(None) == {}, "mezzogiorno scritto 00:00, e la mezzanotte", D._ore(["Mo 00:00–15:00, 19:00–23:00", "Tu 10–00", "We Chiuso"]))
 ver(righe("ristorante cinese") == [] and righe("astronave") == [], "una cucina che li' non c'e': niente")
 PAGINE[D.RISTORANTI + "lecce/pizzerie"] = PAGINE[D.RISTORANTI + "lecce/ristoranti"].replace("a Lecce<", "a Milano<")
 ver(righe("pizzeria") == [], "il titolo parla di un'altra citta': niente")

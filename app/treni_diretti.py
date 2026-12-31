@@ -123,9 +123,14 @@ def _il_tre(m: re.Match) -> str:
     return f"il {n} {tempo.MESI[dopo.month - 1]}" if dopo else m[0]
 
 
+# «Quanto si spende per andare in treno…», «quanto viene il treno…»: e' «quanto costa» (31/12/2026). E «costo biglietto treno Lecce Roma» comincia da «treno», se no i due posti non si vedono
+_QUANTO_SPENDE = re.compile(r"^quanto (?:(?:mi |ci )?(?:viene|verrebbe|verra|verrà)(?: a costare)?|(?:si|mi|ci) (?:spende|paga|costa|costerebbe)|(?:pago|spendo|spenderei|pagherei|dovrei (?:spendere|pagare)))(?: di| per)? (?=(?:(?:andare|viaggiare) )?(?:in |il |un |del )?tren[oi]\b)|^(?:costo|prezzo) (?:del )?bigliett[oi] (?:per )?(?:il )?(?=tren[oi]\b)|^bigliett[oi] (?=tren[oi]\b)", _I)
+
+
 def _in_chiaro(testo: str) -> str:
     """La stessa frase, coi giorni scritti come li legge cerca_bene: «5/1» e «il sei gennaio» li perdeva, e «a capodanno» per lui e' la sera prima."""
     t = tempo.giorni_in_chiaro(" ".join(testo.replace("’", "'").split()))
+    t = _QUANTO_SPENDE.sub("quanto costa ", t)
     t = _ALL_INGLESE.sub(lambda m: f"il {m[1] or m[4]} {tempo.MESI[_MONTHS.index((m[2] or m[3]).lower())]}", t)
     t = re.sub(r"\b(?:a|(?:nel|il) giorno di) capodanno\b(?: (?:del )?20\d\d)?|\b(?:il )?primo (?:giorno )?dell'anno\b", "il primo gennaio", t, flags=_I)
     t = re.sub(r"\bl'ultimo (?:giorno )?dell'anno\b", "il 31 dicembre", t, flags=_I)
