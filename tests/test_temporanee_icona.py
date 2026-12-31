@@ -34,6 +34,7 @@ import httpx  # noqa: E402
 import uvicorn  # noqa: E402
 
 from app import ai_router, auth, config, preferenze, storage, temporanee, users  # noqa: E402
+import in_prova; in_prova.account_registrati()  # chi si registra qui ha ancora la prova di Plus in corso  # noqa: E402,E702
 from app.main import app as sito  # noqa: E402
 
 assert not config.SUPABASE_URL

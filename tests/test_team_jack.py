@@ -12,6 +12,7 @@ os.environ.update(SUPABASE_URL="", SUPABASE_KEY="", DATI_LOCALI="0", DATI_LOCALI
                   SECRET_KEY="k", OPENROUTER_API_KEY="", JACK_PERSONALE="", JACK_SFONDO="", PIANI_ASSEGNATI="")
 sys.path.insert(0, str(RADICE))
 from app import push, team, team_chat, team_jack as J, team_schede, users
+import in_prova; in_prova.team_creati()  # un Team in prova: quelli nuovi partono pagando  # noqa: E402,E702
 
 conti = {"ok": 0, "fail": 0}
 

@@ -140,12 +140,13 @@ def _():
 @prova("prove gratuite")
 def _():
     c, nome = nuovo("mario.verdolini@prova.it")
-    piani.piano_di(nome)
-    ver(piani.prova(nome) and not piani.prova(nome).get("gia_usata"), "la prima volta la prova c'e'")
-    piani.prova_team_gia_usata(nome)
+    # Quello che era stato scritto quando le prove gratis si davano ancora (fino al 30/12/2026)
+    casella = piani._impronta_email("mario.verdolini@prova.it")
+    preferenze.aggiorna_interni(piani._PROVA_EMAIL + casella, lambda d: d.__setitem__("_di", nome))
+    preferenze.aggiorna_interni(nome, lambda d: d.__setitem__("_prova_casella", casella))
+    preferenze.aggiorna_interni(piani._PROVE_USATE, lambda d: d.__setitem__("team", {f"u:{nome.lower()}": "2026-12-20", f"e:{casella}": "2026-12-20"}))
     di_prima = piani._impronta_email("vecchia@prova.it")
     preferenze.aggiorna_interni(piani._PROVE_USATE, lambda d: d.setdefault("impronte", {}).update({di_prima: nome}))
-    piani._impronte_di_prima = None
     users.imposta_email(nome, "un-altra@prova.it")   # l'email di quando e' iniziata la prova non e' piu' quella dell'account
     elimina(c, nome)
     archivio = preferenze._ottieni_backend()._dati
@@ -153,11 +154,8 @@ def _():
     rimasto = {k: v for k, v in archivio.items() if nome in json.dumps([k, v], default=str)}
     ver(not rimasto, "eliminato l'account il nome non resta da nessuna parte", rimasto)
     ver(archivio.get(piani._PROVA_EMAIL + piani._impronta_email("mario.verdolini@prova.it"), {}).get("_di"), "l'impronta della casella resta")
-    for email in ("mario.verdolini@prova.it", "Mario.Verdolini+due@prova.it", "vecchia@prova.it"):
-        _c, altro = nuovo(email.lower())
-        piani.piano_di(altro)
-        ver((piani.prova(altro) or {}).get("gia_usata") is True, f"e la prova non si rifa' ({email})")
-    ver(piani.prova_team_gia_usata(users.trova_da_email("mario.verdolini@prova.it")["username"]) is True, "nemmeno quella del Team")
+    _c, altro = nuovo("mario.verdolini@prova.it")
+    ver(piani.piano_di(altro) == "gratis" and not piani.prova(altro), "e chi rifa' l'account ha Gratis")
 
 
 @prova("prove gratuite, database fermo")

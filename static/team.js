@@ -13,6 +13,7 @@
   let team = null;
   let catalogo = null;
   let inviti = [];          // chi non e' in un Team: gli inviti per la sua email confermata
+  let siCrea = false;       // si puo' creare un Team nuovo? Solo se adesso si puo' pagare (app/team.py, si_crea)
   let creaComunque = false; // ha visto gli inviti e preferisce creare un Team suo
   const viste = {};  // nome -> funzione che disegna (team-schede.js e gli altri ne aggiungono)
   window.JackTeam = { viste, get team() { return team; }, api, h, avviso, vai, ricarica, formatoData, formatoEuro };
@@ -172,13 +173,10 @@
 
   async function ricarica() {
     const dati = await api("/api/team");
-    team = dati.team;
-    inviti = dati.inviti || [];
-    disegnaMenu();
-    mostra();
+    aggiornaDa(dati);
   }
   function aggiorna(nuovo) { team = nuovo; disegnaMenu(); mostra(); }
-  function aggiornaDa(dati) { team = dati.team; inviti = dati.inviti || []; disegnaMenu(); mostra(); }
+  function aggiornaDa(dati) { team = dati.team; inviti = dati.inviti || []; siCrea = !!dati.si_crea; disegnaMenu(); mostra(); }
 
   // ------------------------------------------------------------------ inviti (per chi non e' ancora in un Team)
   function mostraInviti() {
@@ -200,7 +198,7 @@
         } }))));
     titolo.textContent = inviti.length === 1 ? "Hai un invito" : "Hai degli inviti";
     document.title = "Inviti · Jack Team";
-    contenuto.replaceChildren(...schede, h("p", { class: "tm-muto tm-piccolo" }, "Preferisci un Team tuo? ",
+    contenuto.replaceChildren(...schede, !siCrea ? "" : h("p", { class: "tm-muto tm-piccolo" }, "Preferisci un Team tuo? ",
       h("button", { type: "button", class: "tm-link", testo: "Crealo", onclick: () => { creaComunque = true; mostra(); } })));
   }
   JackTeam.aggiorna = aggiorna;
@@ -605,6 +603,17 @@
       } })));
   }
 
+  // Un Team nuovo parte pagando la fascia. Finche' non si puo' pagare lo si dice qui, prima di far compilare qualcosa.
+  function nonAncora() {
+    $("tm-cambia").hidden = false;
+    titolo.textContent = "Jack Team";
+    document.title = "Jack Team · Jack";
+    contenuto.replaceChildren(h("div", { class: "tm-avvio" }, h("h2", { class: "tm-avvio-titolo", testo: "Jack Team arriva presto" }),
+      h("p", { testo: "Per ora non si può creare un Team nuovo: Jack Team apre insieme agli abbonamenti." }),
+      h("p", { class: "tm-muto", testo: "Se qualcuno ti invita nel suo Team, l'invito lo trovi qui." }),
+      h("div", { class: "tm-azioni" }, h("a", { class: "tm-bottone", href: "/scopri/team", testo: "Guarda cosa fa Jack Team" }))));
+  }
+
   // ------------------------------------------------------------------ avvio guidato: 4 schermate
   async function caricaCatalogo() {
     if (!catalogo) catalogo = await api("/api/team/catalogo");
@@ -612,6 +621,7 @@
   }
   const bozza = { passo: 0, nome: "", tipo: "", settore: "", descrizione: "", azienda: {}, moduli: null, logo: null };
   async function avvioGuidato() {
+    if (!siCrea) return nonAncora();
     $("tm-cambia").hidden = false;
     await caricaCatalogo();
     const passi = [passoNome, passoSettore, passoAzienda, passoModuli];
@@ -650,7 +660,7 @@
     nome.addEventListener("keydown", (e) => { if (e.key === "Enter" && !vai_.disabled) vai_.click(); });
     return h("div", {}, h("h2", { class: "tm-avvio-titolo", testo: "Come si chiama il Team?" }), nome,
       h("h2", { class: "tm-avvio-titolo", testo: "Chi siete?" }), tipi,
-      h("p", { class: "tm-muto tm-piccolo", testo: `${catalogo.giorni_prova} giorni di prova gratuita, senza carta.` }),
+      h("p", { class: "tm-muto tm-piccolo", testo: `Il Team parte quando scegliete e pagate una fascia, da ${catalogo.prezzo_da} € al mese.` }),
       h("p", { class: "tm-muto tm-piccolo", testo: "Jack Team è un abbonamento a parte: Plus, Pro e Max non lo comprendono." }),
       h("div", { class: "tm-azioni" }, vai_));
   }
@@ -729,8 +739,8 @@
         team = dati.team;
         if (bozza.logo) { try { await mandaLogo(bozza.logo); team.ha_logo = true; } catch (e) { avviso(e.message, true); } }
         disegnaMenu();
-        vai("oggi");
-        avviso("Il Team è pronto");
+        vai("impostazioni");  // la' si sceglie la fascia: senza, il Team non parte
+        avviso("Il Team è creato: scegli la fascia per farlo partire");
       } catch (e) {
         crea.disabled = false;
         avviso(e.message, true);
@@ -748,9 +758,7 @@
   // se la risposta arrivasse prima di loro, un modulo aperto da un link si vedrebbe senza le sue schede.
   const pronta = document.readyState === "loading" ? new Promise((r) => document.addEventListener("DOMContentLoaded", r, { once: true })) : null;
   Promise.all([api("/api/team"), pronta]).then(([dati]) => {
-    team = dati.team;
-    disegnaMenu();
-    mostra();
+    aggiornaDa(dati);
     if (team) caricaCatalogo().catch(() => {});
   }).catch((e) => {
     contenuto.replaceChildren(h("p", { class: "tm-muto", testo: e.message }));

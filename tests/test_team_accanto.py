@@ -11,6 +11,7 @@ RADICE = pathlib.Path(__file__).resolve().parent.parent
 sys.path[:0] = [str(RADICE), str(RADICE / "scripts")]
 import banco_team as B
 from app import config, dieta, preferenze, push, team, team_accanto as A, team_catalogo, team_fatture as F, team_jack as J, team_schede as TS, users, verita
+import in_prova; in_prova.team_creati()  # un Team in prova: quelli nuovi partono pagando  # noqa: E402,E702
 
 assert not config.SUPABASE_URL
 conti = {"ok": 0, "fail": 0}

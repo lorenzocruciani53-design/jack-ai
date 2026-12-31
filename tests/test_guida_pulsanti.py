@@ -24,6 +24,7 @@ os.environ.update(DATI_LOCALI="", SUPABASE_URL="", SUPABASE_KEY="", OPENROUTER_A
                   STRIPE_SECRET_KEY="", RENDER_EXTERNAL_URL="", SITE_URL="", JACK_PERSONALE="", JACK_SENZA_CORNICE="1", SECRET_KEY="prova-guida-jack")
 sys.path[:0] = [str(RADICE), str(RADICE / "tests")]
 from app import config, guida, guida_pulsanti, pagamenti, piani, preferenze, storage, team_pagamenti, temporanee  # noqa: E402
+import in_prova; in_prova.account_registrati()  # chi si registra qui ha ancora la prova di Plus in corso  # noqa: E402,E702
 
 assert not config.SUPABASE_URL and not config.DATI_LOCALI, "mai i dati veri"
 ko = fatti = 0

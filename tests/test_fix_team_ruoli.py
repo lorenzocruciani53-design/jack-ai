@@ -22,6 +22,7 @@ sys.path.insert(0, str(RADICE))
 from datetime import datetime, timedelta, timezone
 
 from app import ai_router, config, preferenze, push, team, team_chat as C, team_pagamenti, team_resoconto as R
+import in_prova; in_prova.team_creati()  # un Team in prova: quelli nuovi partono pagando  # noqa: E402,E702
 from app import team_tavoli as V, users
 
 assert not config.SUPABASE_URL, "il test non deve mai usare il database vero"

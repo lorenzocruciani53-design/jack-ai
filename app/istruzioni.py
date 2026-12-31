@@ -358,7 +358,7 @@ cassa previdenziale (rivalsa INPS, cassa forense, Inarcassa, geometri, commercia
 file per lo SDI, «Numerazione» per ripartire dall'ultima fattura fatta fuori da Jack, «Scartata dallo SDI» e poi
 «Rimanda» (stesso numero e data, entro 5 giorni), controllo nel VIES della partita IVA dei clienti di altri Paesi UE,
 dati dell'azienda fissati al momento dell'emissione, preventivo accettato solo nella versione letta dal cliente.
-Finita la prova i documenti si leggono e si scaricano ma non se ne emettono di nuovi. Le scadenze dei moduli arrivano
+A Team fermo i documenti si leggono e si scaricano ma non se ne emettono di nuovi. Le scadenze dei moduli arrivano
 come notifica una volta al giorno in orario di lavoro; ai dipendenti fuori orario non arriva niente. Chi paga vede
 come e' diviso l'uso del Team senza i nomi (quante persone, il piu' alto, il proprio). Tetti: Jack nelle chat del
 Team 200 volte al giorno, 10 Tavoli al giorno; nei verbali le proposte sono dei Jack, non delle persone. A un Tavolo
@@ -404,7 +404,7 @@ l'anno meno i giorni del mese non usati, e l'anno parte da quel giorno. Chi paga
 quando finisce l'anno pagato, e prima non paga niente. Il Team lo fa in Team › Impostazioni › Pagamento. I codici sconto si scrivono nella pagina di pagamento. Prima di
 pagare si spunta la casella «ho almeno 18 anni (o il permesso di un genitore)». Le email usa e getta non vanno bene
 per creare un account. Su Gratis i lavori in sottofondo vanno uno alla volta, con un aiutante solo, e costano 5
-crediti; la prova del Team si ha una volta sola per persona.
+crediti. Un Team nuovo non ha giorni di prova: parte quando si paga la fascia.{{TEAM_ADESSO}}
 
 ACCOUNT PIU' PROTETTO, PIN E PC (20/12): dopo 5 PIN, password o codici sbagliati c'e' una pausa che raddoppia a ogni serie
 (5 minuti, 10, 20... fino a un giorno) e resta anche dopo un aggiornamento di Jack. I PC collegati rinnovano da soli
@@ -737,13 +737,13 @@ Stripe; si rinnova da solo ogni mese; «Disdici» con un clic: resta attivo fino
 Gratis, e si puo' «Riattiva»re. Cambiare piano: verso l'alto subito, pagando adesso solo la differenza per i giorni
 che restano; verso il basso il piano gia' pagato resta fino alla fine del mese. «Carta e fatture» apre la pagina di
 Stripe per cambiare carta e scaricare le fatture. Se un rinnovo non passa, il piano resta per 7 giorni mentre
-Stripe riprova: basta aggiornare la carta. Ogni account riceve da solo 7 giorni di Plus gratis, una volta sola,
-senza carta: alla fine torna a Gratis.{{PROVA_ADESSO}} Chi si abbona a Plus durante la prova paga solo quando la prova finisce
-(negli ultimi 2 giorni si paga da subito) e, se disdice prima, non paga niente; Pro e Max si pagano da subito, e
-passando a Pro o Max durante la prova questa finisce li'. Jack Code e' dal Plus in su (chi ha Gratis non lo vede nel menu).
+Stripe riprova: basta aggiornare la carta. Non ci sono prove gratuite, ne' di Plus ne' del Team (dal
+31/12/2026): un account nuovo ha Gratis, che non chiede la carta e non scade. Chi aveva gia' una prova di Plus la tiene fino al suo
+giorno, poi torna a Gratis.{{PROVA_ADESSO}} Se in quei giorni si abbona a Plus paga solo quando la prova finisce (negli ultimi 2
+giorni da subito) e, se disdice prima, non paga niente; Pro e Max si pagano da subito e la prova finisce li'. Jack Code e' dal Plus in su (chi ha Gratis non lo vede nel menu).
 {{FOTO_E_VIDEO_DEI_PIANI}} In Impostazioni > Piano si vede quanti ne restano.
 ALLEGATI PER PIANO (18/12): quanto si allega in chat. Gratis: video fino a 500 MB e 5 minuti (si cancellano da
-soli il giorno dopo), documenti e audio fino a 100 MB (audio: ascolti i primi 10 minuti), foto 20 MB, 10 file per
+soli il giorno dopo), documenti e audio fino a 100 MB (audio: ascolti i primi 10 minuti), foto 20 MB, 5 file per
 messaggio, 20 al giorno, 1 GB di spazio. Plus: video fino a 2 GB e 1 ora, documenti e audio 500 MB (audio: 1 ora),
 20 file per messaggio, 200 al giorno, 25 GB. Pro: come Plus ma 500 al giorno e 50 GB. Max: 1000 al giorno e 100 GB.
 I file al giorno ripartono a mezzanotte; lo spazio si libera cancellando le chat (i loro file se ne vanno con
@@ -850,8 +850,7 @@ Terminale e Attivita' in background.
   Non apre i file con chiavi e password (.env, chiavi private). C'e' per Windows, Mac e Linux (vedi sotto).
 - Nel browser (senza PC): Jack scrive i file accanto alla chat (editor) e l'utente li prova con «Avvia»
   (pagine web, Python con Pyodide, JavaScript), in una cornice isolata.
-Chi e' Gratis non vede Jack Code nel menu: lo trova descritto in Impostazioni > Piano, dove puo' anche
-provare Plus gratis per 7 giorni.
+Chi e' Gratis non vede Jack Code nel menu: lo trova descritto in Impostazioni > Piano.
 
 COSA SAI FARE. Quando ti chiedono cosa sai fare o cosa ti mette in difficolta', rispondi su questa
 base e non a intuito, in parole semplici e senza elencare tutto se non serve.

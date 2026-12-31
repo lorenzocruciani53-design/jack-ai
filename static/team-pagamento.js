@@ -137,7 +137,7 @@
       parti.push(h("h2", { testo: "Posti potenziati" }),
         h("p", { class: "tm-muto", testo: `Per chi lavora tanto con Jack: 2,5 volte l'uso di Plus tutto suo, che non tocca la scorta del Team. ${prezzoPot} in più a posto.` }));
       if (ab?.stato !== "active") {
-        parti.push(h("p", { class: "tm-muto tm-piccolo", testo: "Si possono dare quando il Team è attivo e pagato, dopo la prova." }));
+        parti.push(h("p", { class: "tm-muto tm-piccolo", testo: "Si possono dare quando il Team è attivo e pagato." }));
       } else {
         parti.push(h("div", { class: "tm-potenziati" }, pot.membri.map((p) => {
           const si = pot.scelti.includes(p.username);

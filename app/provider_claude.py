@@ -271,6 +271,10 @@ def _conta(usage, veloce: bool = False, piu_forte: bool = False, medio: bool = F
              + (getattr(usage, "output_tokens", 0) or 0) * uscita
              + (getattr(usage, "cache_read_input_tokens", 0) or 0) * letta
              + (getattr(usage, "cache_creation_input_tokens", 0) or 0) * scritta) / 1_000_000
+    if crediti.coi_gradini():  # chi ha Gratis ha il suo massimo del mese: qui dentro toglierebbe spazio a chi paga
+        from . import gratis
+        gratis.segna(costo, crediti.nell_extra())
+        return costo
     with _lock:
         if _spesa["mese"] != _mese():
             _spesa.update(mese=_mese(), dollari=0.0, richieste=0, prove=0.0)
@@ -296,15 +300,18 @@ def _pausa(secondi: float) -> None:
     _ferma_fino = time.monotonic() + secondi
 
 
-def acceso() -> bool:
+def acceso(chi_paga: bool = False) -> bool:
     """C'e' la chiave, non e' in pausa per un errore e non si e' superato il tetto del mese di chi sta scrivendo: prove e regali
-    hanno il loro, a parte da quello di chi paga."""
+    hanno il loro, a parte da quello di chi paga. chi_paga: guarda quello di chi paga, chiunque stia scrivendo."""
     import time
 
     if not getattr(config, "ANTHROPIC_API_KEY", "") or time.monotonic() < _ferma_fino:
         return False
+    if crediti.coi_gradini() and not chi_paga:
+        from . import gratis
+        return gratis.base_aperta()
     s = spesa()
-    return s["prove"] < s["tetto_prove"] if crediti.non_pagante() else s["paganti"] < s["tetto"]
+    return s["prove"] < s["tetto_prove"] if crediti.non_pagante() and not chi_paga else s["paganti"] < s["tetto"]
 
 
 def disponibile() -> bool:
@@ -490,6 +497,8 @@ async def chiama(messages: list[dict], tools: list[dict] | None = None, effort: 
     testo man mano che arriva. Solleva ClaudeNonDisponibile se non si puo' usare o non risponde."""
     if not disponibile():
         raise ClaudeNonDisponibile("Claude non configurato o tetto di spesa del mese raggiunto")
+    if crediti.solo_veloce():   # Gratis a gradini: chiunque chiami, risponde quello che costa meno
+        veloce, piu_forte, medio = True, False, False
     import anthropic
 
     sistema, msgs = converti(messages)
@@ -525,19 +534,37 @@ async def chiama(messages: list[dict], tools: list[dict] | None = None, effort: 
     stima = crediti.riserva_claude(veloce, massimo)  # piu' passi insieme (gli aiutanti dei lavori) non superano i crediti
     if stima is None:
         raise ClaudeNonDisponibile("crediti gia' impegnati da altri passi in corso")
+    impegnati = 0.0
+    if crediti.coi_gradini():
+        from . import gratis
+        impegnati = massimo / crediti.CREDITI_PER_DOLLARO if massimo is not None else _massimo_veloce(sistema, msgs, lista, parametri["max_tokens"])
+        if not await asyncio.to_thread(gratis.impegna, impegnati):
+            crediti.libera_claude(stima)
+            raise ClaudeNonDisponibile("finito il massimo del mese per il Gratis")
     try:
         risposta = await _flusso(anthropic, parametri, su_testo, veloce, piu_forte)
     except (anthropic.APIStatusError, anthropic.APIConnectionError) as exc:
         raise _errore_servizio(anthropic, exc) from exc
+    else:
+        uso = getattr(risposta, "usage", None)
+        costo = _conta(uso, veloce, piu_forte, medio)   # prima di liberare quello che si era impegnato: in mezzo sembrerebbe avanzato
     finally:
         crediti.libera_claude(stima)
-    uso = getattr(risposta, "usage", None)
-    await crediti.addebita_dollari(_conta(uso, veloce, piu_forte, medio), veloce, **_segno(piu_forte))  # i crediti di chi la usa
+        if impegnati:
+            gratis.libera(impegnati)
+    await crediti.addebita_dollari(costo, veloce, **_segno(piu_forte))  # i crediti di chi la usa
     nuovi, letti, scritti = (getattr(uso, k, 0) or 0 for k in ("input_tokens", "cache_read_input_tokens", "cache_creation_input_tokens"))
     if isinstance(parametri.get("system"), list) and letti + scritti > 0:
         _IN_MEMORIA[_impronta(veloce, tools, piu_forte, medio)] = time.monotonic()
     return {**_risposta_openai(risposta), "usage": {"prompt_tokens": nuovi + letti + scritti, "completion_tokens": getattr(uso, "output_tokens", 0) or 0,
                                                     "dalla_memoria": letti}}
+
+
+def _massimo_veloce(sistema, msgs: list, strumenti_: list, uscita: int) -> float:
+    """Quanto puo' costare al massimo una risposta del modello veloce, in dollari (tutto come scritto in memoria, il caso peggiore)."""
+    token = _stima_ingresso(sistema, msgs, strumenti_) / PREZZO_INGRESSO * 1_000_000
+    volte = 5 if token > 100_000 else 1
+    return volte * (token * PREZZI_VELOCE[3] + uscita * PREZZI_VELOCE[1]) / 1_000_000
 
 
 def _segno(piu_forte: bool) -> dict:

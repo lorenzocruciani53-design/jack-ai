@@ -13,6 +13,7 @@ from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 from fastapi.testclient import TestClient
 from app import main, users, piani, preferenze, ai_router, crediti, provider_claude, config
+import in_prova; in_prova.account_registrati()  # chi si registra qui ha ancora la prova di Plus in corso  # noqa: E402,E702
 from app import pagamenti as _pagamenti
 _pagamenti.vendita_aperta = lambda: True  # qui si prova l'uso pieno di Plus: la prova prima che si venda e' in test_prova_stretta.py
 

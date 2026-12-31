@@ -52,7 +52,7 @@ def api_team(request: Request):
     if not user:
         return _non_autenticato()
     v = team.vista(user)
-    return {"team": v} if v else {"team": None, "inviti": team.inviti_per(user)}
+    return {"team": v} if v else {"team": None, "inviti": team.inviti_per(user), "si_crea": team.si_crea(user)}
 
 
 def _manda_invito(request: Request, invito: dict, user: str) -> None:
@@ -81,7 +81,7 @@ def api_catalogo(request: Request):
     if not _require_user(request):
         return _non_autenticato()
     dati = {"settori": team_catalogo.settori_per_pagina(), "moduli": team_catalogo.moduli_per_pagina(),
-            "sempre": list(team_catalogo.SEMPRE), "giorni_prova": team.GIORNI_PROVA}
+            "sempre": list(team_catalogo.SEMPRE), "prezzo_da": min(team_pagamenti.TEAM_FASCE.values()) // 100}
     return JSONResponse(dati, headers={"Cache-Control": "private, max-age=3600"})
 
 
@@ -94,6 +94,8 @@ async def api_team_azione(request: Request):
     azione = str(body.get("azione") or "")
     try:
         if azione == "crea":
+            if not await asyncio.to_thread(team.si_crea, user):
+                raise ValueError(team.NON_SI_CREA)
             moduli = body.get("moduli")
             await asyncio.to_thread(team.crea, user, str(body.get("nome") or ""), str(body.get("tipo") or ""),
                                     str(body.get("settore") or ""), body.get("azienda") or {},

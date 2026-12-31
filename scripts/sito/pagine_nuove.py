@@ -11,7 +11,7 @@ def testata(occhiello, titolo, scuro, testo, azioni=True, secondo=None):
     if azioni:
         a = '<div class="azioni">' + prova("Prova Jack gratis")
         if secondo: a += f'<a class="bottone secondo" href="{secondo[1]}">{secondo[0]}</a>'
-        a += '</div>\n  <p class="sotto-cta solo-nuovi">Gratis, con 7 giorni di Plus in regalo. Senza carta.</p>'
+        a += '</div>\n  <p class="sotto-cta solo-nuovi">Gratis, senza carta.</p>'
     return f'''<section class="testata-pag">
   <span class="occhiello">{occhiello}</span>
   <h1>{titolo} <span>{scuro}</span></h1>
@@ -162,7 +162,7 @@ aiu += sezione("", "Non riesco a entrare", "", None, domande(
   ("Jack non si apre o è lento", "<a href=\"/stato\">Guarda se Jack funziona</a>. Se è tutto a posto, prova a ricaricare la pagina o a cambiare rete.")), id_="entrare")
 aiu += sezione("", "Iniziare", "", None, domande(
   ("In cosa è diverso da una normale chat AI?", "Una chat ti risponde e basta. Jack fa anche il lavoro: prepara i file, si ricorda di te, ti avvisa all'ora giusta e, da Plus in su, lavora sul tuo computer mentre sei fuori."),
-  ("Come comincio?", "<span>Crea l'account con la tua email: è gratis, e per i primi 7 giorni hai Plus in regalo, senza carta.</span>"
+  ("Come comincio?", "<span>Crea l'account con la tua email: è gratis, e non serve la carta.</span>"
     + se("google", " <span>Puoi entrare anche con Google.</span>") + se("apple", " <span>Puoi entrare anche con Apple.</span>")
     + se("posti", ' <span>Se i posti sono finiti ti mettiamo in lista, e ti scriviamo appena se ne libera uno.</span>')
     + ' <a class="solo-nuovi" href="/?modo=registrati">Prova Jack</a>'),
@@ -197,7 +197,7 @@ aiu += sezione("", "Piano e pagamenti", "", None, domande(
   se("vendita", domanda("Come cambio o disdico il piano?", "In Impostazioni › Piano. Se sali, il nuovo piano parte subito e paghi solo la differenza; se scendi, cambia dal rinnovo. Se disdici, il piano resta fino alla fine del periodo pagato.")
     + domanda("Cos'è il credito?", "Sono euro che carichi quando vuoi, come la ricarica del telefono, e non scadono. Servono per i lavori grossi, come un sito o un'app, quando il piano non li comprende: vedi il prezzo prima, e se il lavoro non ti piace non lo paghi. Lo trovi in Impostazioni › Credito.")
     + domanda("Posso avere un rimborso?", "Entro 14 giorni dall'acquisto puoi recedere e avere indietro la parte non usata. <a href=\"/vendita\">Condizioni di vendita</a>")),
-  no("vendita", domanda("Quando si può prendere un piano?", "Gli abbonamenti aprono a breve. Intanto usi Jack gratis, e per i primi 7 giorni hai Plus in regalo, senza carta.")),
+  no("vendita", domanda("Quando si può prendere un piano?", "Gli abbonamenti aprono a breve. Intanto usi Jack gratis, senza carta.")),
   se("vendita", domanda("Non riconosco un addebito", "Guarda la data e la cifra: può essere il rinnovo del piano, una ricarica del credito o l'acquisto di chi usa la tua stessa carta. In Impostazioni › Piano, «Carta e fatture», trovi tutte le ricevute. Se non torna, scrivici data, cifra e ultime 4 cifre della carta, mai il numero intero. Se la carta l'ha usata qualcuno senza permesso, bloccala subito con la tua banca.")),
   no("vendita", domanda("Non riconosco un addebito", "Per ora Jack non fa pagare niente, quindi l'addebito non è nostro. Chiedi alla tua banca chi l'ha fatto e, se non lo riconosci, blocca subito la carta.")),
   ("Dove vedo quanto uso mi resta?", "In Impostazioni › Piano. Con Gratis contano i messaggi del giorno. Con Plus e Pro c'è il limite di poche ore e quello della settimana, che riparte lunedì. Con Max solo quello della settimana.")), id_="piano")
@@ -207,7 +207,8 @@ aiu += sezione("", "Account e privacy", "", None, domande(
   ("Come scarico i miei dati?", "In Impostazioni › Privacy e sicurezza tocca «Scarica i miei dati»: chat, promemoria, app collegate e piano in un file."),
   ("Come elimino l'account?", "In Impostazioni › Account, «Elimina l'account». Ti arriva un codice per email per conferma, e poi si cancella subito tutto. Nelle copie di sicurezza sparisce da solo entro poche settimane.")), id_="account")
 aiu += sezione("", "Jack Team", "", None, domande(
-  ("Come creo un Team?", "Da Impostazioni › Piano tocca «Scopri Jack Team» e di' a Jack che lavoro fate: prepara le schede giuste per il vostro settore. Ci sono 14 giorni di prova gratis, senza carta."),
+  ("Come creo un Team?", o_se("vendita", "Da Impostazioni › Piano tocca «Scopri Jack Team» e di' a Jack che lavoro fate: prepara le schede giuste per il vostro settore. Il Team parte quando pagate la fascia.",
+    "Per ora non si può creare un Team nuovo: Jack Team apre insieme agli abbonamenti.")),
   ("Come invito le persone?", "Da Team › Persone scrivi la loro email. L'invito lo vede solo chi entra con quell'indirizzo, e lo accetta con un tocco. Niente link da girare."),
   ("Chi entra nel Team deve pagare?", "No. Si fa un account Jack gratis e accetta l'invito: finché è nel Team ha Jack con le funzioni di Plus. Jack Code si accende tra i moduli del Team."),
   ("Cosa succede se disdico il Team?", "Funziona fino alla fine del periodo pagato. Poi avete 30 giorni per esportare tutto; dopo resta solo in lettura. <a href=\"/scopri/team\">Apri la pagina del Team</a>")), id_="team")
@@ -235,6 +236,8 @@ _VIA_ID = {
     "otto-voci-nuove", "chat-in-finestre", "piani-e-prova", "pc-collegato-da-solo", "pc-pronto", "pulsanti-veri", "schermo-diretta",
     "schermo-diretta-2", "siti-aperti", "cornice-blu", "cornice-animata", "pannello-pc", "app-vera-android", "assistenza-che-risponde", "dettatura-casella", "voce-italiano", "invio-piu-comodo-touch",
     "gratis-tetto-giorno",
+    # dal 30/12/2026 non ci sono piu' prove gratuite
+    "plus-gratis-7-giorni",
 }
 # Queste ci sono solo quando la cosa e' accesa sul server (gli interruttori di app/rotte_scarica.py).
 _NOV_SE = {"mail-e-documenti": "posta", "pro-max-ragiona-di-piu": "profondo", "piani-anno-e-sconti": "vendita", "abbonamenti-e-ricarica": "vendita",
@@ -243,15 +246,14 @@ _NOV_SE = {"mail-e-documenti": "posta", "pro-max-ragiona-di-piu": "profondo", "p
 _NOV_TESTI = {
     "jack-team-tra-i-piani": "Jack Team fa preventivi e fatture, tiene clienti e scadenze e ti consiglia sui numeri veri. È un abbonamento a parte: lo trovi in Impostazioni › Piano, sotto gli altri piani.",
     "piani-anno-e-sconti": "Con Plus, Pro o Max puoi pagare una volta l'anno e hai un mese in regalo.",
-    "jack-team": "Per chi lavora con soci o dipendenti: chat, clienti, preventivi che il cliente accetta da un link, fatture e scadenze, coi moduli del vostro mestiere. 14 giorni di prova, senza carta.",
+    "jack-team": "Per chi lavora con soci o dipendenti: chat, clienti, preventivi che il cliente accetta da un link, fatture e scadenze, coi moduli del vostro mestiere.",
     "dipinge-in-paint": "Sui PC Windows: manda una foto e scrivi «disegnala in Paint», oppure descrivi cosa vuoi vedere. Jack la dipinge col mouse, colore per colore, in una decina di minuti.",
     "jack-nella-vita-di-tutti-i-giorni": "Digli «il passaporto è nel secondo cassetto», e mesi dopo chiedigli dov'è. «Fammi le schede di questi appunti», e poi «interrogami». «Chiamami alle 7», e all'ora giusta te lo dice a voce.",
     "prenota-e-scrivi-a-tutti": "Scrivi «prenotami un tavolo da Mario per sabato alle 20»: Jack trova il contatto e prepara il messaggio. Da Plus in su, col PC acceso, su WhatsApp lo manda lui, dopo il tuo OK.",
-    "invita-un-amico": "In Impostazioni › Piano trovi il tuo link: mandalo a un amico. Lui parte con Plus gratis per 7 giorni, e quando si abbona tu ricevi 7 giorni di Plus in più.",
+    "invita-un-amico": "In Impostazioni › Piano trovi il tuo link: mandalo a un amico. Quando si abbona, tu ricevi 7 giorni di Plus in più.",
     "jack-si-fa-vivo": "Ogni tanto Jack ti scrive per primo: per un compleanno che si avvicina, per chiederti com'è andata una visita, e la domenica sera con la settimana che arriva. Al massimo una volta al giorno, mai di notte. Lo regoli in Impostazioni › Notifiche.",
     "avvisami-se-e-buongiorno": "Scrivi «avvisami se il volo per Londra scende sotto 80 €»: Jack controlla da solo ogni tanto, anche di notte, e ti scrive solo quando succede. Oppure «fammi il buongiorno ogni mattina alle 7»: tempo, impegni e notizie.",
     "pensa-prima-di-rispondere": "Alle domande vere Jack ora ci pensa un attimo prima di rispondere: cade molto meno nei trabocchetti e nei conti. Ai saluti risponde subito, come prima.",
-    "plus-gratis-7-giorni": "Ogni account ha 7 giorni di Plus gratis, che partono da soli: Jack Code compreso, senza carta. Alla fine torni a Gratis da solo, senza pagare niente.",
     "code-modalita-permessi": "In Jack Code scegli la modalità: Auto, Manuale, Accetta modifiche, Pianificazione o Ignora autorizzazioni. I comandi pericolosi li vedi sempre in rosso. Al computer la cambi anche con Maiusc+Tab.",
     "pagina-credito": "Sono euro che carichi quando vuoi, come la ricarica del telefono, e non scadono. Servono per i lavori grossi, come un sito o un'app, quando il piano non li comprende: vedi il prezzo prima, e se il lavoro non ti piace non lo paghi. Lo trovi in Impostazioni › Credito.",
     "recesso-14-giorni": "Dopo un acquisto, in Impostazioni › Piano compare «Recedi dal contratto qui»: entro 14 giorni chiudi e ti rimborsiamo quello che non hai usato.",
@@ -358,7 +360,7 @@ stu = per("Per studenti", "Ti spiega finché non capisci.", "Poi ti interroga.",
    ("Spiega come vuoi tu", "Più semplice, con un esempio, passo per passo: chiedi finché non è chiaro."),
    ("Lingue", "Jack parla 50 lingue: traduce, corregge, e ti fa fare conversazione a voce."),
    ("Presentazioni", "«Fammi un PowerPoint su…»: te lo prepara e lo scarichi."),
-   ("Gratis per iniziare", "Fino a 50 messaggi al giorno, senza pagare. E i primi 7 giorni hai Plus in regalo, senza carta.")],
+   ("Gratis per iniziare", "Fino a 50 messaggi al giorno, senza pagare e senza carta.")],
   None,
   [("Da che età si può usare?", "Da 14 anni. Per comprare un piano servono 18 anni, oppure il permesso di un genitore."),
    ("Jack fa i compiti al posto mio?", "Può, ma non ti conviene: all'esame ci sei tu. Usalo per capire, ripassare e farti interrogare.")], scena=SCENA_STU,

@@ -12,6 +12,7 @@ os.environ.update(SUPABASE_URL="", SUPABASE_KEY="", DATI_LOCALI="", SECRET_KEY="
 from datetime import datetime, timedelta, timezone
 from fastapi.testclient import TestClient
 from app import config, interprete, main, piani, preferenze, rotte_voce as rv, users, voce
+import in_prova; in_prova.account_registrati()  # chi si registra qui ha ancora la prova di Plus in corso  # noqa: E402,E702
 assert not config.SUPABASE_URL, "il test non deve mai usare il database vero"
 
 ok = True

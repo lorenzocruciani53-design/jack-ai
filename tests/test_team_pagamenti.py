@@ -18,6 +18,7 @@ sys.path.insert(0, str(RADICE))
 import httpx
 
 from app import crediti, pagamenti, piani, push, team, team_pagamenti as TP, users
+import in_prova; in_prova.team_creati()  # un Team in prova: quelli nuovi partono pagando  # noqa: E402,E702
 
 conti = {"ok": 0, "fail": 0}
 

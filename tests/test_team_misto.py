@@ -13,6 +13,7 @@ os.environ.update(SUPABASE_URL="", SUPABASE_KEY="", DATI_LOCALI="0", DATI_LOCALI
                   ANTHROPIC_API_KEY="", JACK_PERSONALE="", JACK_SFONDO="", PIANI_ASSEGNATI="")
 sys.path.insert(0, str(RADICE))
 from app import ai_router, config, crediti, piani, preferenze, push, team, team_catalogo, team_chat, team_consigli, team_pagamenti as TP, team_tavoli as V, users
+import in_prova; in_prova.team_creati()  # un Team in prova: quelli nuovi partono pagando  # noqa: E402,E702
 
 assert not config.SUPABASE_URL
 ok = True

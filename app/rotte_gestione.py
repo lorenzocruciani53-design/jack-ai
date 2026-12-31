@@ -113,6 +113,21 @@ async def api_gestione_panoramica(request: Request):
     return {"servizi": servizi, "numeri": {**numeri, **soldi}}
 
 
+@router.post("/api/gestione/gratis")
+async def api_gestione_gratis(request: Request):
+    """Il massimo al mese per il Gratis, per tutti insieme (gratis.py). 0 = spento."""
+    chi, no = await _gestore(request)
+    if no:
+        return no
+    from . import gratis
+    try:
+        await asyncio.to_thread(gratis.imposta_tetto, (await _corpo_json(request)).get("tetto"))
+    except ValueError as exc:
+        return JSONResponse({"error": str(exc)}, status_code=400)
+    print(f"[gestione] {chi}: massimo del Gratis a {gratis.tetto():.2f} al mese", file=sys.stderr)
+    return await asyncio.to_thread(gratis.stato)
+
+
 @router.get("/api/gestione/servizi-ai")
 async def api_gestione_servizi_ai(request: Request):
     """Quali servizi di AI rispondono, quanti errori, tempi medi e token (da quando il server e' partito)."""

@@ -29,6 +29,7 @@ import pilota  # noqa: E402
 import uvicorn  # noqa: E402
 
 from app import auth, config, main, pagamenti, preferenze, team, users  # noqa: E402
+import in_prova; in_prova.team_creati()  # un Team in prova: quelli nuovi partono pagando  # noqa: E402,E702
 
 ko = fatti = 0
 

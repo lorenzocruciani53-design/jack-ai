@@ -7,7 +7,7 @@ Pagamento
 - Due abbonamenti insieme no (Lorenzo, 24/12): chi paga il Team non paga anche Plus, Pro o Max. Se ne ha uno, prima di
   aprire Stripe gli si dice che non si rinnovera' piu' (lascia_piano), e si disdice solo a Team pagato; finche' il Team
   si rinnova non ne puo' prendere un altro (paga_team). Vale per chi paga: chi e' invitato non ha un secondo abbonamento.
-- I primi GIORNI_PROVA giorni (team.py) sono gratis: chi si abbona durante la prova paga quando finisce.
+- Un Team nuovo non ha giorni di prova (dal 30/12/2026): parte quando si paga. Chi aveva gia' la prova la finisce, e se si abbona paga quel giorno.
 - Si raccolgono la partita IVA e l'indirizzo per la fattura (pagina di Stripe).
 - Cambio di fascia: salendo si paga subito la differenza dei giorni che restano; scendendo, dal rinnovo dopo.
   Non si scende sotto le persone che ci sono.

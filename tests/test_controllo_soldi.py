@@ -33,18 +33,9 @@ chk("l'amministratore invece puo' provare", not pagamenti._solo_prove_per("capo.
 os.environ["STRIPE_SECRET_KEY"] = "sk_live_finta"
 chk("con la chiave vera vale per tutti", not pagamenti._solo_prove_per("anna.soldi"))
 
-# ---- prova di Plus: una volta per casella email, non per account
+# ---- niente prove gratis nuove: chi si iscrive ha Gratis
 users.registra("primo.prova", "mario.rossi+a@gmail.com", "x", confermata=True)
-chk("il primo account ha la prova", piani.piano_di("primo.prova") == "plus")
-users.registra("secondo.prova", "MarioRossi@googlemail.com", "x", confermata=True)
-chk("la stessa email scritta diversa non ha una seconda prova", piani.piano_di("secondo.prova") == "gratis")
-try:
-    piani.avvia_prova("secondo.prova"); chk("ne' la puo' avviare a mano", False)
-except ValueError:
-    chk("ne' la puo' avviare a mano", True)
-users.registra("terzo.prova", "altra.persona@x.it", "x", confermata=True)
-chk("un'altra email la prova ce l'ha", piani.piano_di("terzo.prova") == "plus")
-chk("lo stesso account non perde la sua prova", piani.piano_di("primo.prova") == "plus")
+chk("un account nuovo ha Gratis, senza prove", piani.piano_di("primo.prova") == "gratis" and not piani.prova("primo.prova"))
 
 # ---- rimborsi e contestazioni tolgono i crediti comprati
 os.environ["STRIPE_SECRET_KEY"] = "sk_test_finta"

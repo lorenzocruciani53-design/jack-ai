@@ -4,14 +4,14 @@ Il piano di ognuno, nell'ordine: quello assegnato a mano con la variabile d'ambi
 ad esempio «lorenzo:max,amico:plus» (utile per il proprietario e per chi prova in anteprima); quello
 salvato a mano nel profilo (colonna `piano` della tabella users, vuota = Gratis); quello dell'ABBONAMENTO
 pagato con Stripe (lo salva pagamenti.py in preferenze.interni «_abbonamento»: vedi piano_abbonamento);
-la prova gratuita. Il Jack personale sul PC del proprietario (JACK_PERSONALE=1) ha tutto acceso.
+la prova gratuita, per chi ne aveva gia' una in corso. Il Jack personale sul PC del proprietario (JACK_PERSONALE=1) ha tutto acceso.
 
 Sviluppatori e amministratori: gli sviluppatori di Jack (SVILUPPATORI, per nome utente) e chi e'
 nella variabile AMMINISTRATORI (nomi utente o email, separati da virgola) hanno tutto, come il piano
 Max, senza pagare: Jack Code compreso.
-Prova gratuita: ogni account riceve Plus per GIORNI_PROVA giorni, da solo, la prima volta che usa
-Jack (anche gli account creati prima di questa regola), una volta sola. Alla fine o si abbona o
-resta su Gratis.
+Prove gratuite: dal 30/12/2026 non ne partono piu', ne' di Plus ne' del Team (Lorenzo: «togli solo le prove
+gratis, lascia il piano Gratis»). Un account nuovo ha Gratis. Chi ne aveva gia' una (preferenze.interni «_prova»)
+la tiene fino al giorno promesso, poi torna a Gratis.
 """
 from __future__ import annotations
 
@@ -21,8 +21,7 @@ from datetime import datetime, timedelta, timezone
 
 from . import config, preferenze, users
 
-GIORNI_PROVA = 7
-PIANO_PROVA = "plus"
+PIANO_PROVA = "plus"  # quello che provava chi ha una prova ancora in corso
 
 ORDINE = ("gratis", "plus", "pro", "max")
 NOMI = {"gratis": "Gratis", "plus": "Plus", "pro": "Pro", "max": "Max"}
@@ -149,17 +148,10 @@ def prova_attiva(username: str) -> dict | None:
     return p if _in_corso(p) else None
 
 
-def _nuova_prova() -> dict:
-    adesso = datetime.now(timezone.utc)
-    return {"piano": PIANO_PROVA, "fino": (adesso + timedelta(days=GIORNI_PROVA)).isoformat(),
-            "iniziata": adesso.isoformat()}
-
-
 _PROVE_USATE = "_prove_usate"  # «utente» interno: le prove del Team (e, prima, le impronte delle email)
-# Una riga per casella email: prima le impronte stavano tutte in una riga sola, con una serratura sola. In un'ondata di
-# iscrizioni ognuno aspettava gli altri, e ogni volta si leggeva e riscriveva l'elenco intero (che cresce sempre).
+# Chi aveva avuto la prova di Plus, una riga per casella email. Non se ne scrivono piu' di nuove: restano per togliere il nome a chi
+# elimina l'account (dimentica_nome).
 _PROVA_EMAIL = "_prova_email:"
-_impronte_di_prima: dict | None = None  # l'elenco vecchio non cresce piu': si legge una volta sola
 
 
 def _impronta_email(email: str) -> str:
@@ -183,7 +175,6 @@ _ELIMINATO = "(eliminato)"
 def dimentica_nome(username: str) -> None:
     """Account eliminato: dalle prove gia' usate sparisce il suo nome, e restano le impronte delle caselle. Va chiamata prima di cancellare
     account e preferenze, che dicono quali caselle sono."""
-    global _impronte_di_prima
     caselle = {_impronta_email((users.ottieni_utente(username) or {}).get("email") or ""),
                str(preferenze.interni(username).get("_prova_casella") or "")} - {""}
 
@@ -201,105 +192,6 @@ def dimentica_nome(username: str) -> None:
     for casella in caselle:
         preferenze.aggiorna_interni(_PROVA_EMAIL + casella, togli)
     preferenze.aggiorna_interni(_PROVE_USATE, togli_di_prima)
-    _impronte_di_prima = None
-
-
-def _prova_gia_usata(username: str) -> bool:
-    """Questa email ha gia' avuto la prova con un altro account (eliminato e rifatto, o con un alias)?
-    Se no, la segna adesso: la prova si da' una volta per casella email, non per account."""
-    profilo = _profilo(username) or {}
-    impronta = _impronta_email(profilo.get("email") or "")
-    if not impronta:
-        return False
-    gia = _impronte_prima().get(impronta)
-    if gia and gia != username:
-        return True
-    esito = {"usata": False}
-
-    def segna(dati: dict) -> None:
-        chi = dati.get("_di")
-        if chi and chi != username:
-            esito["usata"] = True
-        elif not chi:
-            dati["_di"] = username
-
-    preferenze.aggiorna_interni(_PROVA_EMAIL + impronta, segna)
-    return esito["usata"]
-
-
-def _impronte_prima() -> dict:
-    """Le impronte salvate col sistema di prima (tutte in una riga): servono ancora, ma non cambiano piu'."""
-    global _impronte_di_prima
-    if _impronte_di_prima is None:
-        letti: dict = {}
-        preferenze.aggiorna_interni(_PROVE_USATE, lambda d: letti.update(d.get("impronte") or {}))
-        _impronte_di_prima = letti
-    return _impronte_di_prima
-
-
-def prova_team_gia_usata(username: str) -> bool:
-    """La prova di un Team si da' una volta per persona (e per casella email): chi chiude il Team e ne apre un
-    altro, o rifa' l'account, parte senza prova. La segna adesso. (Non si somma a niente: la prova personale
-    e' per la persona, questa per il Team.)"""
-    profilo = _profilo(username) or {}
-    chiavi = [f"u:{username.lower()}"] + ([f"e:{i}"] if (i := _impronta_email(profilo.get("email") or "")) else [])
-    esito = {"usata": False}
-
-    def segna(dati: dict) -> None:
-        usate = dati.setdefault("team", {})
-        esito["usata"] = any(k in usate for k in chiavi)
-        for k in chiavi:
-            usate.setdefault(k, datetime.now(timezone.utc).isoformat()[:10])
-
-    preferenze.aggiorna_interni(_PROVE_USATE, segna)
-    return esito["usata"]
-
-
-def _prova_automatica(username: str, letti: dict | None = None) -> dict | None:
-    """La prova salvata; se l'account non l'ha mai avuta, la fa partire adesso (una volta sola).
-    None se il database non risponde: meglio Gratis per un momento che una prova regalata due volte.
-    `letti`: i dati interni gia' letti (si evita di rileggerli)."""
-    try:
-        salvata = (letti if letti is not None else preferenze.interni(username)).get("_prova")
-    except Exception:  # noqa: BLE001
-        return None
-    if salvata:
-        return salvata
-    esito: dict = {}
-
-    try:
-        gia_usata = _prova_gia_usata(username)
-    except Exception:  # noqa: BLE001
-        return None
-    casella = _impronta_email((_profilo(username) or {}).get("email") or "")
-
-    def metti(dati: dict) -> None:
-        # Si ricontrolla dentro la serratura: due richieste insieme non fanno partire due prove.
-        if not dati.get("_prova"):
-            adesso = datetime.now(timezone.utc).isoformat()
-            # Email che l'ha gia' avuta: la prova risulta gia' finita (Gratis subito, ma si puo' abbonare).
-            dati["_prova"] = ({"piano": PIANO_PROVA, "fino": adesso, "iniziata": adesso, "gia_usata": True}
-                              if gia_usata else _nuova_prova())
-            if casella:
-                dati["_prova_casella"] = casella  # l'email puo' cambiare: eliminando l'account si ritrova la riga giusta (dimentica_nome)
-        esito["prova"] = dati["_prova"]
-
-    try:
-        preferenze.aggiorna_interni(username, metti)
-    except Exception:  # noqa: BLE001
-        return None
-    return esito.get("prova")
-
-
-def avvia_prova(username: str) -> dict:
-    """Inizia la prova di Plus. ValueError (messaggio per l'utente) se non si puo'."""
-    if prova(username) or _prova_gia_usata(username):
-        raise ValueError("Hai già usato la prova gratuita.")
-    if ORDINE.index(piano_di(username)) >= ORDINE.index(PIANO_PROVA):
-        raise ValueError("Hai già tutto quello che la prova comprende.")
-    dati = _nuova_prova()
-    preferenze.aggiorna_interni(username, lambda d: d.__setitem__("_prova", dati))
-    return dati
 
 
 def piano_di(username: str) -> str:
@@ -320,12 +212,6 @@ def _dal_team(username: str) -> bool:
         return False
     from . import team  # qui dentro: team usa piani
     return team.attivo(team.di(username))
-
-
-def _team_attivo(username: str, tid: str) -> bool:
-    from . import team
-    t = team.leggi(tid)
-    return bool(t and username in t.get("membri", {}) and team.attivo(t))
 
 
 def nella_prova(username: str) -> bool:
@@ -359,7 +245,7 @@ def _piano_proprio(username: str) -> str:
     piano = piano if piano in ORDINE else "gratis"
     try:
         letti = preferenze.interni(username)
-    except Exception:  # noqa: BLE001 - database irraggiungibile: ci pensa la prova (prudente)
+    except Exception:  # noqa: BLE001 - database irraggiungibile: Gratis per un momento
         letti = None
     regalo = piano_regalato(letti)  # dal pannello di gestione, senza riavviare il server
     if regalo and ORDINE.index(regalo) > ORDINE.index(piano):
@@ -367,10 +253,8 @@ def _piano_proprio(username: str) -> str:
     pagato = piano_abbonamento((letti or {}).get("_abbonamento"))
     if pagato and ORDINE.index(pagato) > ORDINE.index(piano):
         return pagato  # chi ha un piano regalato e ne paga uno piu' alto, ha quello che paga
-    if piano == "gratis" and (letti or {}).get("_team") and not (letti or {}).get("_prova") and _team_attivo(username, letti["_team"]):
-        return "gratis"  # ha gia' Plus dal suo Team: la prova personale resta per quando ne avra' bisogno
     if piano == "gratis":
-        p = _prova_automatica(username, letti)
+        p = (letti or {}).get("_prova")  # solo chi ce l'aveva gia': non ne partono di nuove
         if _in_corso(p) and p.get("piano") in ORDINE:
             return p["piano"]
         if _regalo_in_corso(letti):  # 7 giorni per ogni amico invitato che ha pagato (inviti.py)
@@ -427,7 +311,7 @@ def messaggio_blocco(funzione: str, username: str = "") -> str:
 # solo dal Plus in su. Numeri scelti guardando ChatGPT, Gemini, Grok e Midjourney, e i costi nel caso
 # peggiore: MOTORI_AI.md, «Divisione dei piani».
 FOTO = {
-    "gratis": {"al_giorno": 20},
+    "gratis": {"al_giorno": 15},   # 31/12/2026, deciso da Lorenzo (prima 20)
     "plus": {"al_giorno": 100},
     "pro": {"al_giorno": 300},
     "max": {"al_giorno": 1000},
@@ -676,7 +560,7 @@ MB = 1024 * 1024
 GB = 1024 * MB
 ALLEGATI = {
     "gratis": {"video_mb": 500, "video_minuti": 5, "file_mb": 100, "audio_minuti": 10, "foto_mb": 20,
-               "per_messaggio": 10, "al_giorno": 20, "spazio_gb": 1, "leggi_subito": 30_000, "video_un_giorno": True},
+               "per_messaggio": 5, "al_giorno": 20, "spazio_gb": 1, "leggi_subito": 30_000, "video_un_giorno": True},
     "plus": {"video_mb": 2048, "video_minuti": 60, "file_mb": 500, "audio_minuti": 60, "foto_mb": 20,
              "per_messaggio": 20, "al_giorno": 200, "spazio_gb": 25, "leggi_subito": 100_000, "video_un_giorno": False},
     "pro": {"video_mb": 2048, "video_minuti": 60, "file_mb": 500, "audio_minuti": 60, "foto_mb": 20,

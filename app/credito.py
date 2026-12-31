@@ -224,7 +224,7 @@ def si_vende() -> bool:
     """I lavori hanno un prezzo adesso? Solo coi pagamenti accesi e il cervello migliore disponibile. Con la chiave di prova di Stripe
     su Jack online no: vedrebbero tutti un prezzo che nessuno puo' pagare."""
     from . import pagamenti, provider_claude  # qui dentro: pagamenti usa crediti
-    return pagamenti.attivi() and not pagamenti._solo_prove_per("") and provider_claude.acceso()
+    return pagamenti.attivi() and not pagamenti._solo_prove_per("") and provider_claude.acceso(chi_paga=True)
 
 
 def in_prova(dati: dict) -> bool:
@@ -250,6 +250,66 @@ def offerta(username: str, tipo: str) -> dict:
     return fuori
 
 
+# ------------------------------------------------------------------ il sito della settimana di chi ha Gratis (gratis.py)
+
+def _siti(c: dict) -> list:
+    """[settimana, i siti presi, quanti dollari sono costati]: quella di adesso."""
+    voce = list(c.get("siti") or [])
+    return voce if len(voce) == 3 and voce[0] == crediti._settimana() else [crediti._settimana(), [], 0.0]
+
+
+def _siti_della_settimana(c: dict) -> list[str]:
+    return list(_siti(c)[1])
+
+
+def costato_sito(username: str, dollari: float) -> None:
+    """Il sito della settimana e' costato questo (crediti.addebita_dollari, a ogni passo: anche un riavvio a meta' non lo perde)."""
+    def fai(s: dict, c: dict) -> None:
+        voce = _siti(c)
+        c["siti"] = [voce[0], voce[1], round(float(voce[2]) + dollari, 5)]
+    _fai(username, fai)
+
+
+def resta_al_sito(username: str, modifica: bool = False) -> float:
+    """Dollari che questa settimana possono ancora andare nel suo sito, contando anche i tentativi non riusciti; la modifica ha i suoi."""
+    from . import gratis
+    costati = float(_siti(preferenze.interni(username).get("_credito") or {})[2])
+    if modifica:
+        return max(0.0, min(gratis.TETTO_MODIFICA, gratis.TETTO_SITO + gratis.TETTO_MODIFICA - costati))
+    return max(0.0, gratis.TETTO_SITO - costati)
+
+
+def sito_compreso(username: str, id: str) -> bool:
+    """Questo sito (o pagina) lo fa il cervello migliore senza pagare? Uno a settimana col Gratis a gradini, finche' ci sono i soldi del
+    mese. Quello gia' cominciato resta suo anche dopo."""
+    from . import gratis
+    if not username or not gratis.acceso() or piani._senza_limiti(username) or crediti._piano(username) != "gratis_gradini":
+        return False
+    fatti = _siti_della_settimana(preferenze.interni(username).get("_credito") or {})
+    return id in fatti or len(fatti) < gratis.SITI_A_SETTIMANA and gratis.siti_aperti()
+
+
+def prendi_sito(username: str, id: str) -> bool:
+    """Lo comincia adesso. False se nel frattempo se n'e' preso un altro (due schede aperte)."""
+    from . import gratis
+
+    def fai(s: dict, c: dict) -> bool:
+        fatti = _siti_della_settimana(c)
+        if id not in fatti:
+            if len(fatti) >= gratis.SITI_A_SETTIMANA:
+                return False
+            c["siti"] = [crediti._settimana(), [*fatti, id], _siti(c)[2]]
+        return True
+    return sito_compreso(username, id) and _fai(username, fai)
+
+
+def lascia_sito(username: str, id: str) -> None:
+    """Non e' riuscito: il sito della settimana torna libero."""
+    def fai(s: dict, c: dict) -> None:
+        c["siti"] = [crediti._settimana(), [x for x in _siti_della_settimana(c) if x != id], _siti(c)[2]]
+    _fai(username, fai)
+
+
 # ------------------------------------------------------------------ a limite finito: «Continua subito» e «Finiscilo adesso»
 
 def _continua(username: str, dati: dict) -> tuple[int, int] | None:
@@ -263,7 +323,7 @@ def _continua(username: str, dati: dict) -> tuple[int, int] | None:
     if piani.piano_abbonamento(dati.get("_abbonamento")) == piano:
         return CONTINUA.get(piano)
     from . import team_pagamenti
-    return CONTINUA["plus"] if dati.get("_team") and piano != "gratis" and team_pagamenti.col_team_pagato(username) else None
+    return CONTINUA["plus"] if dati.get("_team") and not crediti.del_gratis(piano) and team_pagamenti.col_team_pagato(username) else None
 
 
 def per_continuare(username: str) -> dict | None:

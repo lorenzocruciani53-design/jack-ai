@@ -793,7 +793,7 @@ async def _credito_attivita(user: str) -> bool:
     pagamento non lavora mai). A limite finito l'attivita' aspetta che riparta (riparte.rimanda, prima di qui).
     True = tolto (se poi l'attivita' fallisce, torna indietro)."""
     try:
-        if await asyncio.to_thread(lavori.e_gratis, user):
+        if await asyncio.to_thread(crediti._piano, user) == "gratis":   # a gradini (gratis.py) invece il modello a pagamento lavora
             return False
         await asyncio.to_thread(crediti.prenota_messaggio, user, "lavoro")
         return True

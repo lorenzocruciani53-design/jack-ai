@@ -81,13 +81,12 @@ listino = re.search(r'<div class="g-listino.*?</div>', casa, re.S)[0]
 ver([int(x) for x in re.findall(r"<strong>(\d+) €", listino)] == [piani.PREZZI[p] // 100 for p in piani.ORDINE], "i prezzi sono quelli dell'app")
 piu_basso = min(team_pagamenti.TEAM_FASCE.values()) // 100
 ver(f"da {piu_basso} € al mese" in casa, "il prezzo del Team parte dalla fascia piu' bassa", piu_basso)
-giorni = {int(x) for x in re.findall(r"(?:primi|per) (\d+) giorni", casa)}
-ver(giorni == {piani.GIORNI_PROVA}, "i giorni di Plus gratis sono quelli veri", giorni)
+ver(not re.search(r"(?:primi|per) \d+ giorni", casa), "nessuna prova gratis promessa")
 vere = rotte_scarica.interruttori
 for aperti in (False, True):
     rotte_scarica.interruttori = lambda: {**vere(), "vendita": aperti}
     t = c.get("/scopri").text
-    ver(("Gli abbonamenti aprono a breve" in t) != aperti and ("hai Plus in regalo" in t) == aperti,
+    ver(("Gli abbonamenti aprono a breve" in t) != aperti and ("<span>Inizi gratis, senza carta.</span>" in t) == aperti,
         f"pagamenti {'aperti' if aperti else 'chiusi'}: la frase sopra i prezzi dice il vero")
 rotte_scarica.interruttori = vere
 

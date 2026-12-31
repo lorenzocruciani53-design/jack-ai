@@ -532,6 +532,14 @@ def _parti(username: str, id: str) -> None:
     compito.add_done_callback(lambda t: _IN_CORSO.pop(id, None) if _IN_CORSO.get(id) is t else None)
 
 
+def _offerta(username: str, o: dict) -> dict:
+    """Come si paga questo lavoro: come sempre (credito.offerta), o e' il sito della settimana di chi ha Gratis (gratis.py)."""
+    fuori = credito.offerta(username, o["tipo"])
+    if fuori["come"] != "piano" and o["tipo"] in ("sito", "pagina") and credito.sito_compreso(username, o["id"]):
+        return {**fuori, "come": "piano", "percento": 0, "settimana": True}
+    return fuori
+
+
 async def _prova_a_farlo(username: str, o: dict, mossa: str = "") -> dict | None:
     """mossa: una modifica che si paga a parte, col suo tetto. Tutto il resto (rifacimenti e modifica compresa) sta nel tetto del
     lavoro, contando quello che e' gia' costato («costo»): prima ogni «Rifallo» ne aveva uno intero, senza fine."""
@@ -539,6 +547,8 @@ async def _prova_a_farlo(username: str, o: dict, mossa: str = "") -> dict | None
     if o.get("come") == "paga":
         resta = max(0.0, credito.tetto(o["tipo"]) - float(o.get("costo") or 0))
         conto = crediti.a_carico_del_prezzo(username, credito.tetto("modifica") if mossa else min(resta, credito.tetto("modifica")) if tenuto else resta)
+    elif o.get("settimana"):
+        conto = crediti.a_carico_del_prezzo(username, await asyncio.to_thread(credito.resta_al_sito, username, tenuto), gradini=True)
     elif o.get("come") == "piano":
         await crediti.inizia(username)
     _HANNO_SCRITTO.set([])
@@ -549,7 +559,7 @@ async def _prova_a_farlo(username: str, o: dict, mossa: str = "") -> dict | None
             print(f"[credito] {o['tipo']} {o['id']}: costato {conto['costato']:.3f} $", file=sys.stderr)
             if not mossa:
                 await asyncio.to_thread(cambia, username, o["id"], lambda x: x.update(costo=round(float(x.get("costo") or 0) + conto["costato"], 5)))
-            if mossa or not tenuto:
+            if (mossa or not tenuto) and not o.get("settimana"):
                 await asyncio.to_thread(credito.consumato, username, mossa or o["id"], conto["costato"])
             o["costato"] = conto["costato"]
 
@@ -615,6 +625,8 @@ async def _lavora(username: str, id: str) -> None:
             await credito.con(credito.rendi, username, id, "errore")
         else:
             await asyncio.to_thread(credito.segna, username, id, o["tipo"], o["c"]["titolo"], "errore")
+            if dopo.get("settimana"):
+                await asyncio.to_thread(credito.lascia_sito, username, id)
             if dopo.get("come") == "gratis":
                 await asyncio.to_thread(crediti.restituisci_messaggio, username, "lavoro")
     _avvisa(username, dopo)
@@ -647,7 +659,9 @@ async def comincia(username: str, id: str, stile: str = "", semplice: bool = Fal
             cambia(username, id, fatta)
             return pubblica(username, id)
         return await asyncio.to_thread(gratis)
-    offerta = await asyncio.to_thread(credito.offerta, username, o["tipo"])
+    offerta = await asyncio.to_thread(_offerta, username, o)
+    if offerta.get("settimana") and not await asyncio.to_thread(credito.prendi_sito, username, id):
+        offerta = await asyncio.to_thread(credito.offerta, username, o["tipo"])   # l'ha appena preso un altro lavoro
     if offerta["come"] == "paga":
         messi = await credito.con(credito.metti_da_parte, username, id, o["tipo"], o["c"]["titolo"])
         if not messi["ok"]:
@@ -663,6 +677,9 @@ async def comincia(username: str, id: str, stile: str = "", semplice: bool = Fal
             return False
         for k in ("p", "male", "avviso", "rifatto", "usato", "costo"):
             x.pop(k, None)
+        x.pop("settimana", None)
+        if offerta.get("settimana"):
+            x["settimana"] = True
         x.update(stato="lavora", stile=stile, come=offerta["come"], inizio=int(time.time()), fa={"cosa": "tutto"}, riprese=0)
     dopo = await asyncio.to_thread(cambia, username, id, parte)
     _parti(username, id)
@@ -798,6 +815,10 @@ _CAMBIANO: set[str] = set()   # una modifica alla volta per lavoro: due insieme 
 
 async def _una_modifica(username: str, id: str, o: dict, testo: str) -> tuple[dict, str]:
     offerta = await asyncio.to_thread(credito.offerta, username, "modifica")
+    if o.get("settimana") and not int(o.get("cambi") or 0) and offerta["come"] != "piano":
+        offerta = {**offerta, "come": "piano"}   # il sito della settimana ha la prima modifica compresa
+    else:
+        o = {**o, "settimana": False}
     da_pagare = offerta["come"] == "paga" and int(o.get("cambi") or 0) >= 1
     mossa, nuovo = f"{id}-{secrets.token_hex(4)}", None
     if da_pagare:
@@ -882,6 +903,8 @@ def _riprendi(username: str, o: dict) -> dict:
     dopo = cambia(username, o["id"], conta) or o
     if dopo["stato"] == "errore" and dopo.get("come") == "paga":
         credito.rendi(username, o["id"], "errore")
+    if dopo["stato"] == "errore" and dopo.get("settimana"):
+        credito.lascia_sito(username, o["id"])
     return dopo
 
 
@@ -908,7 +931,7 @@ def vista(username: str, o: dict) -> dict:
         "id": o["id"], "tipo": o["tipo"], "stato": o["stato"], "titolo": o["c"]["titolo"], "nome": c["nome"], "lingua": c.get("lingua") or "it", "v": int(o.get("v") or 0),
         "stile": stile_di(o), "stili": [_disegno(c, s) for s in (o["c"]["stili"] if aperte else [stile_di(o)])],
         "che": next((s["che"] for s in c["sezioni"] if s["t"] == "modulo"), ""), "sezioni": [s["titolo"] for s in c["sezioni"] if s["t"] != "conto"], "esempi": c.get("esempi") or "", "dati": c.get("dati") or {}, "mancano": siti.mancano(c) if finito else [],
-        "offerta": credito.offerta(username, o["tipo"]), "come": o.get("come") or "", "dura": DURATA[o["tipo"]], "cosa": (o.get("fa") or {}).get("cosa") or "",
+        "offerta": _offerta(username, o), "come": o.get("come") or "", "dura": DURATA[o["tipo"]], "cosa": (o.get("fa") or {}).get("cosa") or "",
         "passati": max(0, int(time.time()) - int(o.get("inizio") or 0)) if o["stato"] == "lavora" else 0,
         "tempo": max(0, int(o.get("fine") or 0) - int(o.get("inizio") or 0)), "rifatto": bool(o.get("rifatto")), "male": bool(o.get("male")),
         "pagato": int(o.get("pagato") or 0), "cambi": int(o.get("cambi") or 0), "avviso": o.get("avviso") or "", "figli": o.get("figli") or [], "di": o.get("di") or "",
@@ -1053,7 +1076,7 @@ async def a_parole(username: str, id: str, testo: str, history: list[dict] = (),
         return None
     if o["stato"] in FERMI:
         scelto = _bozza_detta(testo, o)
-        if scelto and (await asyncio.to_thread(credito.offerta, username, o["tipo"]))["come"] != "paga":
+        if scelto and (await asyncio.to_thread(_offerta, username, o))["come"] != "paga":
             return await comincia(username, id, scelto), dice(username, "finisco")
         if scelto:  # costa: il prezzo si accetta dal bottone, mai da una frase
             return await asyncio.to_thread(cambia, username, id, lambda x: x.update(stile=scelto)), dice(username, "prezzo")

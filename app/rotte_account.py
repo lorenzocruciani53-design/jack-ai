@@ -248,7 +248,6 @@ def api_whoami(request: Request):
         "pc_locale": collegamento_pc.locale(),  # app di Jack sul PC: si collega da sola a Jack online
         "amministratore": piani.amministratore(user, profilo),
         "prova": piani.prova(user),
-        "giorni_prova": piani.GIORNI_PROVA,
         "vendita_aperta": pagamenti.vendita_aperta(),  # Plus si puo' prendere davvero? Se no: «Avvisami quando apre Plus»
         "avvisami_plus": avvisami.chiesto(interni),
         "ragionamento_profondo": piani.ragionamento_profondo_attivo(),  # le carte dei piani lo promettono solo se c'e'

@@ -10,6 +10,7 @@ from datetime import datetime, timedelta, timezone
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 warnings.filterwarnings("ignore")
 from fastapi.testclient import TestClient
+import in_prova
 from app import ai_router, avvisami, crediti, email_sender, gestione, main, pagamenti, piani, preferenze, tappe, users
 
 falliti = 0
@@ -24,7 +25,7 @@ def ver(cond, nome, extra=""):
 domani = (datetime.now(timezone.utc) + timedelta(days=20)).isoformat()
 for n in ("prova", "dono", "paga", "regalo"):
     users.registra(n, f"{n}@prova.it", "segreta123", confermata=True)
-    piani.piano_di(n)   # parte la prova
+in_prova.account("prova", "paga", "regalo")   # la prova era gia' in corso
 preferenze.aggiorna_interni("paga", lambda d: d.__setitem__("_abbonamento", {"id": "s", "piano": "plus", "stato": "active", "fine": domani}))
 preferenze.aggiorna_interni("regalo", lambda d: d.__setitem__("_piano_regalato", {"piano": "plus", "fino": domani}))
 
@@ -47,6 +48,7 @@ preferenze.aggiorna_interni("prova", lambda d: d["_prova"].__setitem__("fino", d
 ver(crediti._piano("prova") == "gratis" and crediti.stato("prova")["giorno_rimasti"] == 0, "finita la prova non si ricomincia da capo", crediti.stato("prova"))
 
 users.registra("anna", "anna@prova.it", "segreta123", confermata=True)
+in_prova.account("anna")
 asyncio.run(crediti.inizia("anna"))
 
 

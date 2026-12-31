@@ -15,6 +15,7 @@ from esegui_tutti import CHIAVI_VUOTE  # noqa: E402
 os.environ.update({k: "" for k in CHIAVI_VUOTE})
 os.environ.update(SECRET_KEY="t", DATI_LOCALI="", JACK_DIETA="1", DATI_LOCALI_DIR=tempfile.mkdtemp())
 from app import ai_router, config, crediti, dieta, provider_claude, users  # noqa: E402
+import in_prova; in_prova.account_registrati()  # chi si registra qui ha ancora la prova di Plus in corso  # noqa: E402,E702
 
 assert not config.SUPABASE_URL
 config.ANTHROPIC_API_KEY = "finta"

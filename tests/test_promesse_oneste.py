@@ -18,6 +18,7 @@ def chk(nome, cond, dettaglio=""):
 
 config.POLLINATIONS_API_KEY = ""
 users.registra("ada", "ada@example.com", "password123", confermata=True)
+import in_prova; in_prova.account("ada")  # la sua prova era gia' in corso  # noqa: E402,E702
 chk("ada e' in prova Plus", piani.piano_di("ada") == "plus")
 chk("senza modello migliore le foto di qualita' non ci sono", not piani.foto_qualita_attive())
 prenotazioni = [piani.prenota_foto("ada") for _ in range(25)]
@@ -77,7 +78,7 @@ for acceso in (False, True):
     t = pulito(piani_html)
     gratis = crediti.CREDITI["gratis"]
     attese = (f"Fino a {gratis['giorno']} messaggi al giorno, i primi {crediti.SOGLIA_RISERVE_GRATIS} al meglio", f"uno di poche ore ({crediti.CREDITI['plus']['ore']} con Plus, {crediti.CREDITI['pro']['ore']} con Pro), che si ricarica da solo",
-              f"{credito.euro(credito.LISTINO['sito'])} un sito, {credito.euro(credito.LISTINO['app'])} un'app" if acceso else "Per ora sono gratis per tutti", f"primi {piani.GIORNI_PROVA} giorni" if acceso else f"provi Plus gratis per {piani.GIORNI_PROVA} giorni", f"{len(voce.VOCI)} voci",
+              f"{credito.euro(credito.LISTINO['sito'])} un sito, {credito.euro(credito.LISTINO['app'])} un'app" if acceso else "Per ora sono gratis per tutti", "Inizia gratis, senza carta. Poi scegli tu" if acceso else "intanto inizi gratis, senza carta", f"{len(voce.VOCI)} voci",
               f"{squadra.MANI['plus']} mani", f"{squadra.MANI['pro']} mani", f"{squadra.MANI['max']} mani", *(f"{piani.PREZZI[x] // 100} €" for x in piani.ORDINE))
     chk("e anche le frasi: messaggi, ore, prezzi dei lavori, prova, voci, mani e prezzi", all(x in t for x in attese), [x for x in attese if x not in t])
 rotte_scarica.interruttori = lambda: dict.fromkeys(nomi_interruttori, False)

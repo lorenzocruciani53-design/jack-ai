@@ -137,7 +137,7 @@ for accesi in ((), NOMI, *((n,) for n in NOMI)):
     ver(not male, f"accesi {', '.join(accesi) or 'nessuno'}: nessun segnaposto in pagina, tutto chiuso bene", male)
 
 # (interruttore, pagina, cosa si legge quando e' acceso, cosa si legge al suo posto)
-FRASI = [("vendita", "piani", "Scegli Pro", "Gli abbonamenti aprono a breve: intanto provi Plus gratis per 7 giorni, senza carta."),
+FRASI = [("vendita", "piani", "Scegli Pro", "Gli abbonamenti aprono a breve: intanto inizi gratis, senza carta."),
          ("vendita", "piani", "Con le pagine sicure di Stripe: carta e gli altri metodi che Stripe ti propone.", "Per ora non si paga niente: gli abbonamenti aprono a breve."),
          ("vendita", "aiuto", "Come cambio o disdico il piano?", "Quando si può prendere un piano?"),
          ("google", "aiuto", "Puoi entrare anche con Google.", ""), ("apple", "aiuto", "Puoi entrare anche con Apple.", ""),

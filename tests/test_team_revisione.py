@@ -16,6 +16,7 @@ os.environ.update(SUPABASE_URL="", SUPABASE_KEY="", DATI_LOCALI="0", DATI_LOCALI
 sys.path.insert(0, str(RADICE))
 
 from app import ai_router, push, team, team_chat as C, team_schede as S, team_tavoli as V, users  # noqa: E402
+import in_prova; in_prova.team_creati()  # un Team in prova: quelli nuovi partono pagando  # noqa: E402,E702
 
 conti = {"ok": 0, "fail": 0}
 

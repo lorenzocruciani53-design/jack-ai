@@ -30,6 +30,7 @@ import httpx  # noqa: E402
 import uvicorn  # noqa: E402
 
 from app import ai_router, auth, config, piani, push, team, team_jack, team_schede, temporanee, users  # noqa: E402
+import in_prova; in_prova.team_creati()  # un Team in prova: quelli nuovi partono pagando  # noqa: E402,E702
 from app.main import app as sito  # noqa: E402
 
 assert not config.SUPABASE_URL, "le prove non devono mai toccare il database vero"

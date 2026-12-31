@@ -14,6 +14,7 @@ import asyncio, base64, http.server, io, socket, threading, time, zlib
 from PIL import Image, ImageDraw
 from pypdf import PdfReader, PdfWriter
 from app import allegati, attachments, config, documenti, generatore, immagini, media, pubblicate, users, webpage
+import in_prova; in_prova.account_registrati()  # chi si registra qui ha ancora la prova di Plus in corso  # noqa: E402,E702
 
 assert not config.SUPABASE_URL and not config.SERVER_PUBBLICO, "il test non deve mai usare i servizi veri"
 

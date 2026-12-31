@@ -21,7 +21,7 @@ import tempfile
 import threading
 import time
 import unicodedata
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone
 
 RADICE = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(RADICE))
@@ -569,6 +569,7 @@ def main() -> None:
             preferenze.imposta(u, {"nome_preferito": nome})
         t = team.crea(capo, "Rossi e figli", "azienda", d["settore"], azienda={"ragione_sociale": "Rossi e figli Srl", "piva": "12345678903", "indirizzo": "Via Roma 1",
                       "cap": "20100", "comune": "Milano", "provincia": "MI", "iban": "IT60X0542811101000000123456"}, moduli=["conti"] if d["settore"] == "altro" else None)
+        team.cambia(t["id"], lambda x: x.__setitem__("prova_fino", (datetime.now(timezone.utc) + timedelta(days=1)).isoformat()))  # un Team nuovo e' fermo finche' non paga
         for u in ("l", "p"):
             team._aggiungi_membro(t["id"], capo + u, "dipendente")
         titoli = {}

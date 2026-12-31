@@ -21,6 +21,7 @@ import httpx  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 
 from app import auth, conferme, email_limiti as L, email_sender as E, main, preferenze, rotte_accesso as ra, sentinella, sono_io, team, tentativi, users  # noqa: E402
+import in_prova; in_prova.team_creati()  # un Team in prova: quelli nuovi partono pagando  # noqa: E402,E702
 
 ko = fatti = 0
 

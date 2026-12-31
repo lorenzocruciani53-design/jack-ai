@@ -15,6 +15,7 @@ import time
 from datetime import datetime, timedelta, timezone
 from fastapi.testclient import TestClient
 from app import abbonati, ai_router, config, credito, crediti, lavori, main, pagamenti, piani, preferenze, promemoria, provider_claude, push, rotte_chat, storage, users
+import in_prova; in_prova.team_creati()  # un Team in prova: quelli nuovi partono pagando  # noqa: E402,E702
 assert not config.SUPABASE_URL, "il test non deve mai usare il database vero"
 
 ok = True

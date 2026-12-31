@@ -9,6 +9,7 @@ os.environ.update(DATI_LOCALI="0", DATI_LOCALI_DIR=tempfile.mkdtemp(prefix="team
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 from app import (config, connettori, posta_pronta as P, preferenze, push, team, team_accanto as A, team_catalogo as T, team_consigli as C,  # noqa: E402
                  team_fatture as F, team_jack as J, team_mestieri as M, team_schede as S, users)
+import in_prova; in_prova.team_creati()  # un Team in prova: quelli nuovi partono pagando  # noqa: E402,E702
 
 assert not config.SUPABASE_URL
 push.manda = lambda *a, **k: 1

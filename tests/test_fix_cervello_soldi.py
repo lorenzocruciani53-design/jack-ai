@@ -9,6 +9,7 @@ os.environ.update(SUPABASE_URL="", SUPABASE_KEY="", DATI_LOCALI="", SECRET_KEY="
                   OPENROUTER_API_KEY="", GROQ_API_KEY="", GEMINI_API_KEY="", GOOGLE_API_KEY="", NVIDIA_API_KEY="",
                   CLOUDFLARE_API_TOKEN="", CLOUDFLARE_ACCOUNT_ID="", ANTHROPIC_API_KEY="finta", CLAUDE_TETTO_MESE="1000")
 from app import ai_router, config, crediti, preferenze, provider_ai, provider_claude, riassunto_chat, storage, titolo_chat, users
+import in_prova; in_prova.account_registrati()  # chi si registra qui ha ancora la prova di Plus in corso  # noqa: E402,E702
 from app import pagamenti as _pagamenti
 _pagamenti.vendita_aperta = lambda: True  # qui si prova l'uso pieno di Plus: la prova prima che si venda e' in test_prova_stretta.py
 assert not config.SUPABASE_URL, "il test non deve mai usare il database vero"

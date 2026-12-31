@@ -25,6 +25,7 @@ sys.path.insert(0, str(RADICE))
 from datetime import date, timedelta  # noqa: E402
 from xml.etree import ElementTree as ET  # noqa: E402
 from app import config, push, team, team_accanto, team_fatture as F, team_jack, team_resoconto, team_schede as S, users  # noqa: E402
+import in_prova; in_prova.team_creati()  # un Team in prova: quelli nuovi partono pagando  # noqa: E402,E702
 assert not config.SUPABASE_URL, "la prova non deve mai usare il database vero"
 push.manda = lambda *a, **k: 1
 F.partita_iva_nel_vies = lambda nazione, piva: None

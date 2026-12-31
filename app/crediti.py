@@ -48,6 +48,10 @@ CREDITI = {
     # Dal 27/12/2026 (deciso con Lorenzo; prima 1.500, 5.500 e 10.000, tutti ogni 6 ore): le ore cambiano col piano, e ogni volta si
     # puo' usare un quinto della settimana. Con Max non fermano mai («ore»: 0): conta solo la settimana.
     "plus": {"batteria": 360, "settimana": 1800, "ore": 6},
+    # Il Gratis a gradini (gratis.py, 31/12/2026, deciso con Lorenzo), quando chi gestisce Jack lo accende: l'AI a pagamento anche a chi
+    # non paga, con un massimo al mese per tutti insieme. Per le persone resta «Gratis». «extra»: quanto si aggiunge alla settimana
+    # quando nel barattolo c'e' qualcosa (_tetto_settimana).
+    "gratis_gradini": {"batteria": 25, "settimana": 75, "ore": 6, "extra": 75},
     # La prova di Plus finche' gli abbonamenti non sono aperti (30/12/2026, deciso con Lorenzo): le funzioni di Plus con l'uso di Gratis.
     # Usa le stesse AI gratuite di tutti, e con 1.800 messaggi a settimana ognuno ne prendeva cinque volte tanto. Quando si vende davvero
     # (pagamenti.vendita_aperta) torna da sola l'uso di Plus. Per le persone resta «Plus».
@@ -123,6 +127,15 @@ def conta_ore(regola: dict) -> bool:
     if regola.get("ore") == 0:
         return False
     return not regola.get("giorno") or regola["batteria"] < regola["giorno"]
+
+
+def _tetto_settimana(regola: dict) -> int:
+    """L'uso della settimana di un piano. Col Gratis a gradini si aggiungono gli extra, finche' il barattolo e' aperto."""
+    if regola.get("extra"):
+        from . import gratis  # qui dentro: gratis usa crediti
+        if gratis.extra_aperti():
+            return regola["settimana"] + regola["extra"]
+    return regola["settimana"]
 
 
 def _secondi(regola: dict) -> int:
@@ -245,7 +258,22 @@ def _piano(username: str) -> str:
             return "plus_team"
     elif piano == piani.PIANO_PROVA and not _si_vende() and piani.nella_prova(username):
         return "plus_prova"
+    if piano == "gratis":
+        from . import gratis  # qui dentro: gratis usa crediti
+        if gratis.acceso():
+            return "gratis_gradini"
     return piano
+
+
+def del_gratis(piano: str) -> bool:
+    """E' uno dei due Gratis (quello di sempre o quello a gradini)?"""
+    return piano in ("gratis", "gratis_gradini")
+
+
+def regola_del_gratis() -> dict:
+    """I limiti di Gratis come sono adesso, per chi li deve raccontare (pagina Piano, assistenza, Termini, Jack)."""
+    from . import gratis
+    return CREDITI["gratis_gradini" if gratis.acceso() else "gratis"]
 
 
 def _voce(tipo: str, claude: bool) -> str:
@@ -356,7 +384,7 @@ def _stato(dati: dict, piano: str) -> dict:
     if s.get("settimana") != _settimana():
         # Lo sforamento (una risposta gia' partita che costava piu' dei crediti rimasti) passa alla settimana nuova:
         # prima il lunedi' spariva, e ogni settimana si poteva andare oltre il tetto di una risposta grossa.
-        sforato = max(0, int(s.get("settimana_usati") or 0) - regola["settimana"]) if s.get("settimana") else 0
+        sforato = max(0, int(s.get("settimana_usati") or 0) - regola["settimana"] - regola.get("extra", 0)) if s.get("settimana") else 0
         s.update(settimana=_settimana(), settimana_usati=sforato, per_tipo={}, avviso_settimana=0, forti=[0, 0])
         _conto_nuovo(s, "settimana_usati")
     if s.get("giorno") != _oggi():
@@ -406,7 +434,7 @@ def _margini_piano(s: dict, piano: str) -> float:
     regola = CREDITI[piano]
     limiti = [] if regola.get("ore") == 0 else [regola["batteria"] - s["batteria_usata"]]
     if conta_settimana(regola):
-        limiti.append(regola["settimana"] - s["settimana_usati"])
+        limiti.append(_tetto_settimana(regola) - s["settimana_usati"])
     if regola.get("giorno"):
         limiti.append(regola["giorno"] - int(s.get("giorno_usati") or 0))
     return min(limiti)
@@ -459,7 +487,7 @@ def _fermo(s: dict, piano: str) -> tuple[str, float] | None:
 def _limite_finito(s: dict, piano: str) -> tuple[str, float] | None:
     """Quale limite e' finito e quando si puo' scrivere di nuovo; None se ne resta. Se ne e' finito piu' d'uno, l'ultimo a ripartire."""
     regola, finiti = CREDITI[piano], []
-    if conta_settimana(regola) and regola["settimana"] - s["settimana_usati"] < 1:
+    if conta_settimana(regola) and _tetto_settimana(regola) - s["settimana_usati"] < 1:
         finiti.append(("settimana", _lunedi_prossimo().timestamp()))
     if regola.get("giorno") and regola["giorno"] - int(s.get("giorno_usati") or 0) < 1:
         finiti.append(("giorno", _mezzanotte().timestamp()))
@@ -552,7 +580,10 @@ def prenota_messaggio(username: str, tipo: str = "chat", quanti: int = 1, regalo
         if finto := limite_finto(username):
             raise Esauriti(_messaggio_finiti(*finto), *finto)
         return dopo
-    piano = _piano(username)
+    piano, gratuite = _piano(username), False
+    if piano == "gratis_gradini":
+        from . import gratis
+        quanti, gratuite = 1, not gratis.base_aperta()   # un lavoro lungo non si paga prima: toglie quello che costa davvero
     finiti: list[Esauriti] = []
 
     def conta(dati: dict) -> None:
@@ -574,7 +605,7 @@ def prenota_messaggio(username: str, tipo: str = "chat", quanti: int = 1, regalo
         elif not regalato:
             _togli(s, piano, quanti, _voce(tipo, False))
         # Gratis oltre i primi messaggi del giorno: chi chiama fa rispondere prima le riserve (ai_router.solo_riserve).
-        dopo["solo_riserve"] = piano == "gratis" and int(s.get("giorno_usati") or 0) > SOGLIA_RISERVE_GRATIS
+        dopo["solo_riserve"] = del_gratis(piano) and int(s.get("giorno_usati") or 0) > SOGLIA_RISERVE_GRATIS and (piano == "gratis" or gratuite)
         dati[_CHIAVE] = s
 
     preferenze.aggiorna_interni(username, conta)
@@ -588,6 +619,8 @@ def restituisci_messaggio(username: str, tipo: str = "chat", quanti: int = 1) ->
     if not username or piani._senza_limiti(username):
         return
     piano = _piano(username)
+    if piano == "gratis_gradini":
+        quanti = 1
 
     def ridai(dati: dict) -> None:
         s = _stato(dati, piano)
@@ -648,7 +681,7 @@ def _chi(username: str) -> dict | None:
             # Il banco di prova («banco_...») non usa mai il modello a pagamento: le sue domande difficili
             # finivano sul modello forte a spese di chi gestisce Jack, senza che nessuno le pagasse.
             return {"username": username, "interno": True, "claude": not username.startswith("banco_"), "tipo": TIPO.get()}
-        return {"username": username, "piano": "gratis", "claude": False, "tipo": TIPO.get()}
+        return {"username": username, "piano": "gratis", "conto": "gratis", "claude": False, "tipo": TIPO.get()}
     if piani._senza_limiti(username):
         return {"username": username, "senza_limiti": True, "claude": True, "tipo": TIPO.get()}
     piano = _piano(username)  # database irraggiungibile: Gratis, cioe' prudenti
@@ -661,12 +694,16 @@ def _chi(username: str) -> dict | None:
         from . import team_pagamenti  # qui dentro: team_pagamenti usa crediti
         tid = team_pagamenti.dal_monte(username)
     conti = _del_team(s) if tid else s
-    chi = {"username": username, "piano": piano, "claude": piano != "gratis" and _puo_finire(conti, piano), "tipo": TIPO.get(),
+    gradini = piano == "gratis_gradini"
+    # «piano»: quello che la persona ha (a gradini resta «gratis», per tutto quello che guarda cosa puo' fare). «conto»: con che limiti si conta.
+    chi = {"username": username, "piano": "gratis" if gradini else piano, "conto": piano,
+           "claude": piano != "gratis" and _puo_finire(conti, piano), "tipo": TIPO.get(),
+           **({"gradini": True, "in_extra": s["settimana_usati"] > CREDITI[piano]["settimana"]} if gradini else {}),
            "forti": s.get("forti") or [0, 0],
            "disponibili": _disponibili_piano(conti, piano), "in_fondo": _in_fondo(conti, piano, TIPO.get()), "fermo": _fermo(s, piano),
            # Prova, regalo per un invito o piano assegnato: si', ma senza finire il tetto di chi paga (provider_claude)
            # Anche chi si e' abbonato durante la prova: finche' dura non ha ancora pagato niente.
-           "non_pagante": piano != "gratis" and not dati.get("_team") and (not piani.piano_abbonamento(dati.get("_abbonamento"))
+           "non_pagante": not del_gratis(piano) and not dati.get("_team") and (not piani.piano_abbonamento(dati.get("_abbonamento"))
                                                                           or dati["_abbonamento"].get("stato") == "trialing")}
     if tid:  # Jack solo grazie al Team: il ragionamento profondo si scala anche dal monte del Team
         chi["team"] = tid
@@ -704,11 +741,13 @@ async def inizia(username: str) -> None:
     _UTENTE.set(chi)
 
 
-def a_carico_del_prezzo(username: str, tetto: float) -> dict:
+def a_carico_del_prezzo(username: str, tetto: float, gradini: bool = False) -> dict:
     """Un lavoro col suo prezzo (opere.py, a_fondo.py): lo fa il cervello migliore senza togliere niente dal piano, la spesa e' nel
     prezzo. tetto: i dollari che puo' costare; oltre, lo finiscono i modelli gratuiti. Ritorna il conto, con quanto e' «costato».
     Vale anche dentro ogni risposta (crediti_liberi): prima si guardava solo dopo, e una sola risposta lunghissima lo passava di dieci volte."""
     chi = {"username": username, "interno": True, "claude": tetto > 0, "tipo": "lavoro", "prezzo": True, "tetto": tetto, "costato": 0.0, "in_volo": 0}
+    if gradini:  # il sito della settimana di chi ha Gratis: non lo paga nessuno, conta nel massimo del mese (gratis.py)
+        chi["gradini"] = True
     _UTENTE.set(chi)
     return chi
 
@@ -789,7 +828,7 @@ def puo_il_piu_forte() -> bool:
     pagato, ne' un lavoro col suo prezzo: il prezzo e' fatto sull'altro. Di chi usa la scorta del Team solo chi lo paga, due come con
     Plus: spende piu' di un Plus e un piano suo non lo puo' prendere. Per gli altri no, finirebbero la scorta a tutti."""
     chi = _UTENTE.get()
-    if not chi or chi.get("prezzo"):
+    if not chi or chi.get("prezzo") or chi.get("gradini"):
         return False
     if chi.get("senza_limiti"):
         return True
@@ -805,11 +844,27 @@ def col_medio(veloce: bool) -> bool:
     """Tocca al modello di mezzo? Nei messaggi normali (veloce) con Pro, Max e il posto potenziato, al posto di quello veloce; in quelli impegnativi con
     Plus, al posto di quello forte. Le mani della squadra restano col veloce: sono tante, e il loro costo si dice prima."""
     chi = _UTENTE.get()
-    if not chi or chi.get("prezzo") or chi.get("interno"):
+    if not chi or chi.get("prezzo") or chi.get("interno") or chi.get("gradini"):
         return False
     if veloce:
         return chi.get("tipo") != "squadra" and (bool(chi.get("senza_limiti")) or chi.get("piano") in ("pro", "max", "plus_potenziato") and not chi.get("non_pagante"))
     return chi.get("piano") in ("plus", "plus_team") or bool(chi.get("piano") and chi.get("non_pagante"))
+
+
+def coi_gradini() -> bool:
+    """In questa risposta scrive chi ha il Gratis a gradini (o si fa il suo sito): la spesa e' quella di gratis.py, non quella di chi paga."""
+    return bool((_UTENTE.get() or {}).get("gradini"))
+
+
+def nell_extra() -> bool:
+    """Come sopra, e i messaggi suoi della settimana sono finiti: questa risposta la paga il barattolo."""
+    return bool((_UTENTE.get() or {}).get("in_extra"))
+
+
+def solo_veloce() -> bool:
+    """Col Gratis a gradini risponde sempre il modello veloce: una sola risposta degli altri finirebbe la settimana."""
+    chi = _UTENTE.get() or {}
+    return bool(chi.get("gradini")) and not chi.get("prezzo")
 
 
 def non_pagante() -> bool:
@@ -832,6 +887,9 @@ async def addebita_dollari(costo: float, veloce: bool = False, piu_forte: bool =
     if chi and chi.get("prezzo"):
         chi["costato"] += max(0.0, costo)
         chi["claude"] = chi["claude"] and chi["costato"] < chi["tetto"]
+        if chi.get("gradini") and costo > 0:
+            from . import credito
+            await asyncio.to_thread(credito.costato_sito, chi["username"], costo)
         return
     if not chi or chi.get("interno") or chi.get("senza_limiti") or costo <= 0:
         return
@@ -851,7 +909,7 @@ async def addebita_dollari(costo: float, veloce: bool = False, piu_forte: bool =
         quanti -= coperti
         if quanti <= 0:
             return
-    piano = chi["piano"]
+    piano = chi.get("conto") or chi["piano"]
 
     def togli(dati: dict) -> None:
         s = _stato(dati, piano)
@@ -864,6 +922,8 @@ async def addebita_dollari(costo: float, veloce: bool = False, piu_forte: bool =
         conti = _del_team(s) if chi.get("team") else s
         chi["claude"] = _puo_finire(conti, piano)  # finito a meta': questa risposta arriva in fondo cosi' (MARGINE)
         chi["disponibili"], chi["in_fondo"] = _disponibili_piano(conti, piano), _in_fondo(conti, piano, chi.get("tipo") or "chat")
+        if chi.get("gradini"):
+            chi["in_extra"] = s["settimana_usati"] > CREDITI[piano]["settimana"]
         chi["fermo"] = _fermo(s, piano)  # i lavori lunghi si mettono in pausa (lavori.py)
 
     await asyncio.to_thread(preferenze.aggiorna_interni, chi["username"], togli)
@@ -981,9 +1041,10 @@ def _previsione_settimana(s: dict, regola: dict) -> tuple[datetime | None, str]:
     """(quando finiscono, frase): a questo ritmo i crediti della settimana arrivano a lunedi'?"""
     usati = int(s["settimana_usati"])
     giorni = max(0.25, (_adesso() - _inizio_settimana()).total_seconds() / 86400)
-    if usati <= 0 or regola["settimana"] - usati < 1:  # niente da prevedere: non cominciata, o gia' finita
+    settimana = _tetto_settimana(regola)
+    if usati <= 0 or settimana - usati < 1:  # niente da prevedere: non cominciata, o gia' finita
         return None, ""
-    fine = _adesso() + timedelta(days=max(0, regola["settimana"] - usati) / (usati / giorni))
+    fine = _adesso() + timedelta(days=max(0, settimana - usati) / (usati / giorni))
     if fine >= _lunedi_prossimo():
         return None, "A questo ritmo arrivi tranquillo a lunedì."
     return fine, f"A questo ritmo finisce {_giorno(fine)}."
@@ -1019,7 +1080,7 @@ def avvisi(username: str, messaggi_prima: int = 0, caratteri_prima: int = 0, car
                 s["avviso_giorno"] = s.get("giorno")
                 fuori.append({"tipo": "crediti", "testo": FRASI_GRATIS["restano"].format(round(100 - 100 * restano / regola["giorno"]))})
             uso_b = s["batteria_usata"] / regola["batteria"] if conta_ore(regola) or regola.get("giorno") else 0
-            uso_s = int(s["settimana_usati"]) / regola["settimana"] if conta_settimana(regola) else 0
+            uso_s = int(s["settimana_usati"]) / _tetto_settimana(regola) if conta_settimana(regola) else 0
             # Settimana: al 50% solo se a questo ritmo non arriva a lunedi'; al 75% e al 90% sempre.
             soglia = next((x for x in (90, 75, 50) if uso_s * 100 >= x), 0)
             if soglia > int(s.get("avviso_settimana") or 0):
@@ -1045,7 +1106,7 @@ def avvisi(username: str, messaggi_prima: int = 0, caratteri_prima: int = 0, car
         preferenze.aggiorna_interni(username, guarda)
     if (caratteri_prima < CHAT_LUNGA_CARATTERI <= caratteri_dopo
             or messaggi_prima < CHAT_LUNGA_MESSAGGI <= messaggi_prima + 2):
-        costo = (", così consuma meno" if piano != "gratis" and not senza else "")
+        costo = (", così consuma meno" if piano != "gratis" and not senza else "")  # a gradini si': li' una chat lunga costa
         fuori.append({"tipo": "chat_lunga", "testo": "Questa chat è diventata lunga: Jack ora ne ricorda l'inizio con un riassunto "
                       f"(le tue richieste restano parola per parola){costo}. Per un argomento nuovo conviene comunque una chat nuova."})
     return fuori
@@ -1053,7 +1114,7 @@ def avvisi(username: str, messaggi_prima: int = 0, caratteri_prima: int = 0, car
 
 def stato(username: str) -> dict:
     """Per Impostazioni › Piano: quanto resta nelle due barre, quando si ricaricano, il credito e le regole."""
-    regole = {"piani": {k: v for k, v in CREDITI.items() if k in piani.ORDINE}, "pacchetti": PACCHETTI, "fasce": FASCE_EXTRA,
+    regole = {"piani": {k: regola_del_gratis() if k == "gratis" else v for k, v in CREDITI.items() if k in piani.ORDINE}, "pacchetti": PACCHETTI, "fasce": FASCE_EXTRA,
               "euro_min": EXTRA_EURO_MIN, "euro_max": EXTRA_EURO_MAX, "soglia_riserve": SOGLIA_RISERVE_GRATIS}
     if not username:
         return {"senza_limiti": False, **regole}
@@ -1063,6 +1124,8 @@ def stato(username: str) -> dict:
     piano = _piano(username)
     s = _stato(preferenze.interni(username), piano)
     regola = CREDITI[piano]
+    if regola.get("extra"):  # gli extra allungano la settimana: la barra si misura su quella vera
+        regola = {k: v for k, v in regola.items() if k != "extra"} | {"settimana": _tetto_settimana(regola)}
     piena = s["batteria_fine"]
     finisce, previsione = _previsione_settimana(s, regola)
     fermo = _fermo(s, piano)

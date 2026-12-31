@@ -1,4 +1,4 @@
-"""Piani: amministratori (AMMINISTRATORI), prova di Plus che parte da sola una volta sola, Jack Code e utilizzo giorno per giorno."""
+"""Piani: amministratori (AMMINISTRATORI), prova di Plus per chi l'aveva gia' in corso (test_niente_prove.py: chi e' nuovo), Jack Code e utilizzo giorno per giorno."""
 import pathlib as _pl
 RADICE = _pl.Path(__file__).resolve().parent.parent
 import os; os.environ.update(OPENROUTER_API_KEY="", DATI_LOCALI="", SUPABASE_URL="", SUPABASE_KEY="", GROQ_API_KEY="", NVIDIA_NIM_API_KEY="", GOOGLE_API_KEY="", CLOUDFLARE_ACCOUNT_ID="", CLOUDFLARE_API_TOKEN="", VAPID_PRIVATE_KEY_PEM="", VAPID_PUBLIC_KEY="", VAPID_CONTACT_EMAIL="", BREVO_API_KEY="", RESEND_API_KEY="", JACK_PERSONALE="", PIANI_ASSEGNATI="")
@@ -9,6 +9,7 @@ os.environ.setdefault("SECRET_KEY", "t")
 from datetime import datetime, timedelta, timezone
 from fastapi.testclient import TestClient
 from app import main, users, piani, preferenze, storage
+import in_prova
 
 ok = True
 def chk(n, c, extra=""):
@@ -18,10 +19,11 @@ users.registra("capo", "capo@prova.it", "segreta123", confermata=True)
 users.registra("vice", "vice@prova.it", "segreta123", confermata=True)
 users.registra("carla", "carla@prova.it", "segreta123", confermata=True)
 users.registra("dino", "dino@prova.it", "segreta123", confermata=True)
+in_prova.account("carla", "dino")
 
 chk("admin per email (maiuscole indifferenti)", piani.amministratore("capo") and piani.piano_di("capo") == "max")
 chk("admin per nome utente", piani.amministratore("vice") and piani.piano_di("vice") == "max")
-chk("non admin: la prova di Plus parte da sola", not piani.amministratore("carla") and piani.piano_di("carla") == "plus")
+chk("non admin con la prova in corso: Plus", not piani.amministratore("carla") and piani.piano_di("carla") == "plus")
 chk("admin ha Jack Code", piani.ammette("capo", "jack_code"))
 # Gli sviluppatori hanno tutto anche senza la variabile AMMINISTRATORI.
 users.registra("lorenzo.cruciani", "l@prova.it", "segreta123", confermata=True)
@@ -40,34 +42,20 @@ for c, u in ((capo, "capo"), (carla, "carla"), (dino, "dino")):
 w = capo.get("/api/whoami").json()
 chk("whoami admin", w["amministratore"] and w["piano"] == "max" and w["jack_code"], w)
 w = dino.get("/api/whoami").json()
-chk("whoami account nuovo: gia' in prova Plus con Jack Code", not w["amministratore"] and w["piano"] == "plus" and w["jack_code"]
-    and w["prova"]["piano"] == "plus" and w["giorni_prova"] == 7, w)
+chk("whoami con la prova in corso: Plus con Jack Code", not w["amministratore"] and w["piano"] == "plus" and w["jack_code"]
+    and w["prova"]["piano"] == "plus" and "giorni_prova" not in w, w)
 fino = datetime.fromisoformat(w["prova"]["fino"])
 chk("dura 7 giorni", timedelta(days=6, hours=23) < fino - datetime.now(timezone.utc) <= timedelta(days=7))
 chk("non riparte a ogni richiesta", dino.get("/api/whoami").json()["prova"] == w["prova"])
 chk("progetto di codice in prova", carla.post("/api/projects", json={"name": "x", "tipo": "codice"}).status_code == 200)
-r = carla.post("/api/prova", json={})
-chk("prova una volta sola", r.status_code == 400 and "già" in r.json()["error"], r.text)
-chk("admin non fa la prova", capo.post("/api/prova", json={}).status_code == 400)
 
-# Prova scaduta: si torna a Gratis, e non si rifa', ne' da sola ne' a mano.
+# Prova scaduta: si torna a Gratis, e non riparte.
 preferenze.aggiorna_interni("carla", lambda d: d["_prova"].__setitem__("fino", (datetime.now(timezone.utc) - timedelta(minutes=1)).isoformat()))
 chk("prova finita -> gratis", piani.piano_di("carla") == "gratis" and not piani.ammette("carla", "jack_code"))
 w = carla.get("/api/whoami").json()
 chk("whoami a prova finita: gratis, prova ricordata", w["piano"] == "gratis" and not w["jack_code"] and w["prova"], w)
 chk("gratis non ha Jack Code", carla.post("/api/projects", json={"name": "y", "tipo": "codice"}).status_code == 402)
-chk("prova finita: niente seconda prova", carla.post("/api/prova", json={}).status_code == 400)
 chk("prova finita: non riparte da sola", piani.piano_di("carla") == "gratis")
-chk("senza login", TestClient(main.app).post("/api/prova", json={}).status_code == 401)
-
-# Tante richieste insieme sullo stesso account nuovo: una prova sola.
-import threading
-users.registra("elio", "elio@prova.it", "segreta123", confermata=True)
-esiti = []
-fili = [threading.Thread(target=lambda: esiti.append(piani.piano_di("elio"))) for _ in range(8)]
-[f.start() for f in fili]; [f.join() for f in fili]
-iniziata = piani.prova("elio")["iniziata"]
-chk("in parallelo: tutti plus, una prova sola", esiti == ["plus"] * 8 and piani.prova("elio")["iniziata"] == iniziata)
 
 # Utilizzo: messaggi e titoli delle chat per giorno, senza le chat bloccate.
 conv = dino.post("/api/conversations", json={}).json()["id"]
