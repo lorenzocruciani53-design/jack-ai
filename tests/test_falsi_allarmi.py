@@ -1,0 +1,24 @@
+"""Quello che il programma fa senza AI (fogli, sorteggi, conti, timer) non parte da solo: si prova su tutte le frasi delle schede e delle domande (31/12/2026).
+
+«Pesce fresco: come si riconosce, quanto dura» diventava un sorteggio, «un regalo per la nonna, le piacciono i cruciverba» un cruciverba."""
+import os
+os.environ.update(OPENROUTER_API_KEY="", DATI_LOCALI="", SUPABASE_URL="", SUPABASE_KEY="", JACK_PERSONALE="", JACK_SFONDO="", AMMINISTRATORI="")
+os.environ.setdefault("SECRET_KEY", "t")
+import json, pathlib, re, sys
+RADICE = pathlib.Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(RADICE))
+from app import a_caso, codice_fiscale, conti_esatti, da_stampare, timer_detto
+
+GIUSTE = {"metti un timer di 10 minuti"}
+frasi = set()
+for f in [*RADICE.glob("scripts/**/*.json"), *RADICE.glob("app/manuale_dati/*.json")]:
+    for x in re.findall(r'"((?:[^"\\]|\\.){8,600})"', f.read_text(encoding="utf-8", errors="replace")):
+        try:
+            frasi.add(json.loads(f'"{x}"'))
+        except ValueError:
+            pass
+prese = [(m.__name__, x[:120]) for x in sorted(frasi - GIUSTE) for m, g in ((da_stampare, da_stampare.chiesto), (a_caso, a_caso.risposta), (conti_esatti, conti_esatti.risposta), (codice_fiscale, codice_fiscale.risposta), (timer_detto, timer_detto.chiesto)) if g(x)]
+bene = len(frasi) > 20_000 and not prese
+print(("OK  " if bene else "FAIL"), f"nessun falso allarme su {len(frasi)} frasi", prese[:8] or "")
+print("\ntutto ok" if bene else "\nCI SONO ERRORI")
+sys.exit(0 if bene else 1)
