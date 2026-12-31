@@ -367,6 +367,62 @@ def _risparmi(t: str) -> list[str]:
     return [riga + (f", {_euro(composto)} se restano dentro e si sommano" if anni > 1 else "") + f"; le tasse sugli interessi sono il {scritto(quota)}%, quindi netti {_euro(semplice * (1 - quota / 100))}" + (f" o {_euro(composto * (1 - quota / 100))}" if anni > 1 else "")]
 
 
+_AL_MESE = r"(?:al mese|ogni mese|mensil[ei]|per mese|tutti i mesi)"
+_RENDE_AL_MESE = re.compile(rf"{_N} ?(?:%|per ?cento) ?(?:\w+ )?{_AL_MESE}\b|\b{_AL_MESE} (?:mi )?(?:guadagn\w+|rend\w+|fa|faccio|fanno|prend\w+) (?:circa )?(?:il |del )?{_N} ?(?:%|per ?cento)")
+_SOLDI = re.compile(rf"(?:€ ?{_N}|{_N} ?(k|mila|€|euro)\b)", re.I)
+_TOGLIE = re.compile(r"\b(?:ritir\w+|prelev\w+|prend\w+|tolg\w+|togli\w+|tir\w+ (?:fuori|via|su)|lev\w+|spend\w+|stipendio)\b")
+_AGGIUNGE = re.compile(r"\b(?:aggiung\w+|mett\w+|vers\w+|deposit\w+|ricaric\w+)\b")
+_ORDINALI = {"secondo": 2, "terzo": 3, "quarto": 4, "quinto": 5, "sesto": 6}
+
+
+def _crescita(t: str) -> list[str] | None:
+    """«3000 euro al 2% al mese: se ne ritiro 100 al mese o lascio tutto, dopo un anno?». L'AI diceva 2.540 e sono 2.463 (31/12/2026). None = non parla di un tanto per cento al mese."""
+    quote = [_num(m[1] or m[2]) for m in _RENDE_AL_MESE.finditer(t)]
+    if not quote or re.search(r"\b(?:prestit\w+|mutu\w+|rat[ae]|debit\w+|carta di credito|inflazion\w+|sconto|affitt\w+)\b", t):
+        return None
+    if len(quote) != 1 or not 0 < quote[0] <= 30:
+        return []
+    capitali, ogni, segno = [], [], -1
+    for m in _SOLDI.finditer(t):
+        v = _num(m[1] or m[2]) * (1000 if (m[3] or "").lower() in ("k", "mila") else 1)
+        if re.match(rf"(?: euro| €)? {_AL_MESE}\b", t[m.end():]):
+            prima = t[max(0, m.start() - 45):m.start()]
+            if not (toglie := _TOGLIE.search(prima)) and not _AGGIUNGE.search(prima):
+                return []
+            ogni.append(v)
+            segno = -1 if toglie else 1
+        else:
+            capitali.append(v)
+    if len(capitali) != 1 or len(ogni) > 1 or capitali[0] < 50:
+        return []
+    c, q, mossa = capitali[0], quote[0] / 100, segno * ogni[0] if ogni else 0
+    durate = [int(x) * 12 for lista in re.findall(r"\b((?:\d{1,2}(?:, ?| e | o ))*\d{1,2}) anni\b", t) for x in re.findall(r"\d+", lista)] + [int(x) for x in re.findall(r"\b(\d{1,3}) mesi\b", t)]
+    if re.search(r"\bun anno\b", t):
+        durate.append(12)
+    durate = sorted({d for d in durate if 1 <= d <= 360})[:5] or [12]
+    da = next((12 * (_ORDINALI[m[1]] - 1) for m in re.finditer(r"\bdal (\w+) anno\b", t) if m[1] in _ORDINALI), 0)
+
+    def dopo(mesi: int, con: bool) -> float:
+        v = c
+        for i in range(mesi):
+            v = v * (1 + q) + (mossa if con and i >= da else 0)
+            if v <= 0:
+                return 0.0
+        return v
+
+    def detto(mesi: int) -> str:
+        return ("un anno" if mesi == 12 else f"{mesi // 12} anni") if mesi % 12 == 0 else f"{mesi} mesi"
+    note = [f"{_euro(c)} al {scritto(quote[0])}% al mese lasciando dentro tutto: " + "; ".join(f"dopo {detto(d)} {_euro(dopo(d, False))}" for d in durate)]
+    if mossa:
+        verbo = "togliendo" if mossa < 0 else "aggiungendo"
+        note.append(f"{verbo} {_euro(abs(mossa))} al mese" + (f" dall'inizio dell'anno {da // 12 + 1}" if da else "") + ": " + "; ".join(
+            f"dopo {detto(d)} restano {_euro(dopo(d, True))}" + (f", e ne ha presi {_euro(abs(mossa) * max(0, d - da))}" if mossa < 0 and d > da and dopo(d, True) else "") for d in durate))
+        if mossa < 0:
+            note.append(f"il primo mese il guadagno e' {_euro(c * q)}: togliendo di piu' il capitale scende, togliendo di meno cresce")
+    note.append(f"il {scritto(quote[0])}% al mese sono il {scritto(((1 + q) ** 12 - 1) * 100, 1)}% l'anno, tasse escluse: un guadagno cosi' tutti i mesi non lo garantisce nessuno, e va detto in una frase")
+    return note
+
+
 def _tfr(t: str) -> list[str]:
     if not re.search(r"\b(?:tfr|liquidazione|trattamento di fine rapporto)\b", t) or not re.search(r"\blord\w+|\bral\b|\bstipendio\b|\bprendo\b|\bguadagn\w+", t) or re.search(r"\banticip\w+|\btass\w+|\bnett[oi]\b", t):
         return []
@@ -826,6 +882,8 @@ def fatti(messaggio: str, prima: list[str] = ()) -> list[str]:
         return note
     vecchie = [_liscia(p) for p in list(prima)[:4] if isinstance(p, str) and len(p) <= LUNGA]
     if note := _uno_ha_preso_poco(t, messaggio):
+        return note
+    if (note := _crescita(t)) is not None:
         return note
     if note := _lavoro(t):
         return note

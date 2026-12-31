@@ -493,9 +493,29 @@ def elenco(username: str) -> list[dict]:
     return [vista(v) for v in _salvati(username)] if username else []
 
 
+DAL_PLUS = "Le app collegate sono comprese dal piano Plus in su."
+_compresi: dict[str, tuple[float, bool]] = {}
+
+
+def compresi(username: str) -> bool:
+    """Le app collegate ci sono da Plus in su, e per chi e' in un Team (deciso da Lorenzo il 31/12/2026). Si ricorda per poco: chi prende Plus le ritrova subito, coi
+    collegamenti che aveva gia'."""
+    if not username:
+        return False
+    scade, si = _compresi.get(username, (0.0, False))
+    if time.monotonic() > scade:
+        from . import piani   # solo qui
+        si = piani.ammette(username, "connettori")
+        if len(_compresi) > 5000:
+            _compresi.clear()
+        _compresi[username] = (time.monotonic() + (60 if si else 10), si)
+    return si
+
+
 def collegati(username: str) -> list[dict]:
-    """I collegamenti con tutto quello che serve agli strumenti (senza gettoni in chiaro)."""
-    return list(_salvati(username)) if username else []
+    """I collegamenti che Jack puo' usare, con tutto quello che serve agli strumenti (senza gettoni in chiaro). Con Gratis nessuno: quelli di prima restano salvati, si vedono
+    e si scollegano (elenco)."""
+    return list(salvati) if username and (salvati := _salvati(username)) and compresi(username) else []
 
 
 def _scheda(s: str) -> dict:

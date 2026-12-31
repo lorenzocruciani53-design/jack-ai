@@ -189,8 +189,8 @@ aiu += sezione("", "Ogni giorno", "", None, domande(
   ("Come cancello quello che Jack ricorda?", "In Impostazioni › Memoria vedi i ricordi divisi per argomento: li correggi, li cancelli uno a uno, o spegni la memoria."),
   ("Come faccio le foto?", "Scrivi «fammi una foto di…»: Jack la crea, gratis, fino al numero al giorno del tuo piano.<!--TOP--><span> Da Plus in su, le foto top col modello migliore consumano l'uso del piano.</span><!--/TOP-->")), id_="ogni-giorno")
 aiu += sezione("", "App collegate", "", None, domande(
-  se("posta", domanda("Come collego posta, Drive o calendario?", "In Impostazioni › Connettori scegli l'app e approvi i permessi sulla sua pagina. Puoi collegare anche più account.")),
-  no("posta", domanda("Come collego le mie app?", "In Impostazioni › Connettori scegli l'app, per esempio Notion, Todoist, pCloud o Trello, e approvi i permessi sulla sua pagina. Puoi collegare anche più account.")),
+  se("posta", domanda("Come collego posta, Drive o calendario?", "<span>Le app collegate sono comprese dal piano Plus in su.</span> <span>In Impostazioni › Connettori scegli l'app e approvi i permessi sulla sua pagina. Puoi collegare anche più account.</span>")),
+  no("posta", domanda("Come collego le mie app?", "<span>Le app collegate sono comprese dal piano Plus in su.</span> <span>In Impostazioni › Connettori scegli l'app, per esempio Notion, Todoist, pCloud o Trello, e approvi i permessi sulla sua pagina. Puoi collegare anche più account.</span>")),
   ("Jack cambia cose nelle mie app da solo?", "No: prima di cambiare, mandare o cancellare qualcosa ti chiede l'OK, con un pulsante in chat."),
   ("Come scollego un'app?", "In Impostazioni › Connettori tocca «Scollega»: l'autorizzazione si cancella. Puoi ritirarla anche dalle impostazioni del servizio.")), id_="app")
 aiu += sezione("", "Piano e pagamenti", "", None, domande(

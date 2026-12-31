@@ -16,6 +16,7 @@ from urllib.parse import parse_qs
 import httpx
 from PIL import Image, ImageDraw
 from app import attachments, config, connettori as c, connettori_strumenti as s, documenti
+c.compresi = lambda u: True   # qui si provano gli strumenti: chi li ha lo prova test_connettori_dal_plus.py
 
 assert not config.SUPABASE_URL, "il test non deve mai usare il database vero"
 config.GOOGLE_CLIENT_ID, config.GOOGLE_CLIENT_SECRET = "id-google", "segreto-google"

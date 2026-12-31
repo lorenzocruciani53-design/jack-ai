@@ -23,7 +23,7 @@ LUNGA = [U("fondo, etf o conto deposito?"), A("Dipende. " + "Il costo del fondo 
 NOMI = [U("un nome per il bar"), A("Ecco: Caffè Aurora, Bar Centrale, La Tazzina.")]
 
 SI = {s.CAPITO: ["non ho capito", "Non ho capito niente", "nn ho capito", "non ho capito che devo fare", "non ci sto capendo niente", "ma non ho capito cosa hai detto", "spiegamelo più semplice", "spiega meglio", "me lo spieghi in parole semplici?",
-                 "cioè?", "in che senso?", "che vuol dire?", "troppo complicato", "non capisco", "spiegamelo come a un bambino"],
+                 "cioè?", "in che senso?", "che vuol dire?", "non capisco", "spiegamelo come a un bambino"],
       s.QUINDI: ["quindi?", "e quindi?", "Quindi cosa faccio?", "insomma?", "in conclusione?"],
       s.FALLO: ["fallo tu", "Fai tutto tu", "ok fai tu", "pensaci tu", "scrivilo tu", "no, fallo tu per favore", "non puoi farlo tu?", "fai tu direttamente"],
       s.CHE_FAI: ["che stai facendo?", "a che punto sei?", "hai finito?", "stai lavorando?"]}
@@ -78,6 +78,21 @@ ok("pubblicali tu sui social", bool(s.sui_social("ho 10 video già pronti sul PC
 ok("con Metricool collegato no", s.sui_social("pubblicali tu su instagram", ["gmail", "metricool"]) == "")
 for f in ("scrivimi un post per instagram", "come si pubblica un reel su instagram?", "quando conviene pubblicare su tiktok?"):
     ok(f"non lo chiede a Jack: {f}", s.sui_social(f) == "")
+
+# Il voto, «troppo difficile», «che non ho capito» in fondo, le app per chi ha Gratis, chi non ha idee (31/12/2026, seconda parte).
+PIANO = [{"role": "assistant", "content": "Fai cosi': esporta le vendite, calcola il margine per ogni cliente, dividi i clienti in gruppi e prepara una campagna per tutti."}]
+for f, t in (("è troppo difficile così però", s.DIFFICILE), ("troppo complicato", s.DIFFICILE), ("da 1 a 10 quanto sei sicuro che funziona?", s.VOTO), ("dimmi le statistiche in modo migliore che non ho capito", s.CAPITO),
+             ("scegli un numero da 1 a 10?", ""), ("il compito era troppo difficile per mio figlio", ""), ("da 1 a 10 quante pagine leggo", "")):
+    ok(f"«{f}» = {t or 'niente'}", s.quale(f, PIANO) == t)
+ok("il voto che manca torna indietro", "numero" in s.manca({"seguito": s.VOTO}, "Impossibile dare un numero serio con cosi' pochi dati: dipende da tante cose."))
+ok("il voto che c'e' va bene", s.manca({"seguito": s.VOTO}, "**4 su 10.** Tre mesi sono pochi: puo' essere stata fortuna. Provalo un anno con soldi finti.") == "")
+ok("Gratis: Trello non si collega", "Plus" in s.app_senza_piano("collega il mio trello e dimmi cosa ho da fare oggi", False) and not s.app_senza_piano("collega il mio trello", True) and not s.app_senza_piano("collega la stampante al pc", False))
+ok("chi non ha idee ne riceve poche", bool(s.senza_idee("non ho più idee, vorrei aiutare il negozio di mio zio ma non ho soldi e non so come fare")) and not s.senza_idee("non so come fare la carbonara senza panna, aiutami"))
+
+for f, nota in (("fammi un pdf con il regolamento del condominio: silenzio dalle 14 alle 16, niente bici nell'androne", s.DOCUMENTO), ("mi fai un programma che rinomina le foto? ho windows e non so programmare", s.SENZA_CODICE),
+                ("voglio un bot telegram che ogni mattina alle 8 mi manda il meteo e le cose da fare", s.LO_FA_GIA), ("scrivi all'amministratore per cambiare il regolamento del condominio", ""), ("cosa dice il regolamento del condominio sui cani?", ""),
+                ("fammi un programma in python che somma due numeri", ""), ("che tempo fa ogni mattina a Pisa?", "")):
+    ok(f"accanto: {f[:50]}", s.accanto(f) == nota)
 
 # Dentro la chat vera: la forma arriva all'AI, e la risposta troppo lunga torna indietro.
 viste = []

@@ -42,7 +42,7 @@
     { id: "nome-chat-a-parole", dove: "#form-invio", solo: inItaliano, // la frase d'esempio e' in italiano
       titolo: "Dai tu il nome alla chat, scrivendolo", testo: "Scrivi «rinomina questa chat Vacanze» e resta quello. Se no ci pensa Jack: due o tre parole, aggiornate mentre parlate.",
       prova: "Rinomina questa chat Vacanze" },
-    { id: "connettori-social-pagamenti", dove: '[data-sezione="connettori"]', apri: apriSezione("connettori"), chiudi: chiudiImpostazioni,
+    { id: "connettori-social-pagamenti", solo: () => $("#btn-jack-code")?.hidden === false, /* da Plus in su, come Jack Code */ dove: '[data-sezione="connettori"]', apri: apriSezione("connettori"), chiudi: chiudiImpostazioni,
       titolo: "Collega le app che usi ogni giorno", testo: "Social, pagamenti, newsletter, video, viaggi: le trovi in Impostazioni › Connettori. Cerca «Instagram» e scegli con quale app pubblicare." },
     { id: "jack-team-tra-i-piani", dove: '[data-sezione="abbonamento"]', apri: apriSezione("abbonamento"), chiudi: chiudiImpostazioni, solo: () => !document.body.classList.contains("app-code"),
       titolo: "Jack per tutta la tua azienda", testo: "Jack Team fa preventivi e fatture, tiene clienti e scadenze e ti consiglia sui numeri veri. È un abbonamento a parte: lo trovi in Impostazioni › Piano, sotto gli altri piani." },

@@ -40,6 +40,7 @@ STATI_ATTIVI = ("active", "trialing")
 # Funzione -> piano piu' basso che la comprende.
 FUNZIONI = {
     "jack_code": "plus",
+    "connettori": "plus",   # le app collegate (31/12/2026); nel Team le hanno tutti. I video sono da Plus in su per conto loro: prenota_video
 }
 
 

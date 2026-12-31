@@ -23,7 +23,7 @@ from urllib.parse import unquote_plus, urlparse
 
 import httpx
 
-from . import argini, codice, config, documenti, temporanee, immagini, media, modifica_foto, registro, memoria, preferenze, presentazioni, promemoria, provider_ai, push, search, storage, strumenti, webpage, voce_veloce
+from . import argini, codice, codice_qr, config, documenti, temporanee, immagini, media, modifica_foto, registro, memoria, preferenze, presentazioni, promemoria, provider_ai, push, search, storage, strumenti, webpage, voce_veloce
 from . import lavori, memoria_semantica, provider_claude, ragionamento, ricerca_profonda
 from . import collegamento_pc, comandi_che_guardano, cornice, crediti, credito, domande, generatore, insieme, lingue, neuroni, permessi_code, piani, quote_ai
 from . import allegati, connettori, connettori_strumenti
@@ -3590,7 +3590,7 @@ async def chat_completion(
     di_seguito = "" if (contestato or domanda is not None or image_data_url or video_frames or ripresa or guidata.nota or _IN_LAVORO.get() or _MANO.get()) else seguito.quale(chiesto, history)
     if (luogo_pc or progetto_codice) and di_seguito not in seguito.IN_CODE:
         di_seguito = ""
-    puo_cercare = (prefs["ricerca_web"] and di_seguito in seguito.CERCANO and domanda is None and not (image_data_url or video_frames or riservata or contestato or sul_suo)
+    puo_cercare = (prefs["ricerca_web"] and di_seguito in seguito.CERCANO and not (seguito.app_senza_piano(chiesto, False) and not await asyncio.to_thread(connettori.compresi, username)) and domanda is None and not (image_data_url or video_frames or riservata or contestato or sul_suo)
                    and not (luogo_pc or progetto_codice or _IN_LAVORO.get() or _MANO.get()))
     adesso_da_lui = datetime.now(promemoria.fuso_da_preferenze(prefs))
     # «Che film danno stasera?», «in quale città?», «Lecce»: si cerca come se l'avesse detto tutto insieme, con gli stessi divieti (in_due_volte.py, 30/12/2026).
@@ -3641,6 +3641,18 @@ async def chat_completion(
         if significato:
             significato.cancel()
         registro_ai.tipo("senza AI")
+        _evento("testo", fatto)
+        return {"reply": fatto, "passi": [], "fonti": [], "azioni": []}
+    # «Un QR code che apre il mio sito»: lo fa il programma, esatto. Quello del generatore di immagini non si leggeva (codice_qr.py, 31/12/2026).
+    if (isinstance(user_message, str) and domanda is None and not (vocale or image_data_url or video_frames or contestato or luogo_pc or progetto_codice or _IN_LAVORO.get() or _MANO.get())
+            and all(prefs.get(k) in (None, "", "it") for k in ("lingua", "lingua_app")) and not lingua_certa(chiesto) and (nel_qr := codice_qr.cosa_metterci(chiesto, history)) is not None):
+        if significato:
+            significato.cancel()
+        registro_ai.tipo("senza AI")
+        fatto = codice_qr.CHE_COSA
+        if nel_qr[0]:
+            disegno = await asyncio.to_thread(lambda: media.salva_media(username or "anonimo", "image/png", codice_qr.disegna(nel_qr[0])))
+            fatto = f"{codice_qr.detto(nel_qr[1])}\n\n![media]({disegno})"
         _evento("testo", fatto)
         return {"reply": fatto, "passi": [], "fonti": [], "azioni": []}
     # «Sì» alla domanda di Jack, e «chiudi/cancella le chat»: cosa vuol dire lo dice l'app, accanto al messaggio (22/12/2026).
@@ -4158,7 +4170,9 @@ async def chat_completion(
             stampo = team_accanto.FORMA_CONSIGLIO if nel_team.consiglio else team_accanto.FORMA
         if storte and dillo:   # una lettera ha gia' la sua frase da dire per prima: si aggiunge li'
             dillo, storte = f"{dillo} {premesse.frasi(storte, True)}", []
-        accanto_a_lui = seguito.anche_in_italiano(chiesto) or seguito.avviso_in_inglese(chiesto) or seguito.sui_social(chiesto, [a.get("servizio") for a in app_collegate])
+        ha_le_app = bool(app_collegate) or await asyncio.to_thread(connettori.compresi, username)
+        accanto_a_lui = (seguito.anche_in_italiano(chiesto) or seguito.avviso_in_inglese(chiesto) or seguito.sui_social(chiesto, [a.get("servizio") for a in app_collegate], ha_le_app)
+                         or seguito.app_senza_piano(chiesto, ha_le_app) or seguito.senza_idee(chiesto) or seguito.accanto(chiesto))
         if stampo := stampo + accanto_a_lui + formato.nota(chiesto, campo, lettera and not dillo) + patti.nota(chiesto, campo, history, domanda is not None) + premesse.accanto(storte, campo == campi.TESTO) + (lettere.accanto(dillo, chiesto, adesso_da_lui.date()) if dillo and not vocale else ""):
             if senza_posta and not dillo:
                 stampo = posta_pronta.forma(*_chi_firma(prefs, username))
@@ -9104,7 +9118,7 @@ def _strumento_mancante(nome: str, stato: dict) -> str:
         return ("Questo strumento c'e' solo in Jack Code (dal piano Plus), con un PC dell'utente acceso: da questa chat "
                 "non puoi usarlo. Diglielo con chiarezza e non dire di averlo fatto.")
     if nome in connettori_strumenti.NOMI:
-        return ("L'utente non ha collegato l'app che serve (Impostazioni › Connettori): da qui non puoi farlo. "
+        return ("L'utente non ha collegato l'app che serve (Impostazioni › Connettori, dal piano Plus in su): da qui non puoi farlo. "
                 "Diglielo e non dire di averlo fatto.")
     if nome == squadra.STRUMENTO["function"]["name"]:
         return "La squadra qui non c'e' (e' dal piano Plus, nella chat scritta): fai il lavoro tu, normalmente."
@@ -9574,6 +9588,13 @@ async def _esegui_chiamata(stato: dict, call: dict) -> None:
             _ricevuta(stato, "Promemoria eliminato")
     elif nome in ("genera_immagine", "genera_video") and non_chiesto.immagine_di_troppo(stato):
         risposta(non_chiesto.NIENTE_IMMAGINI)
+    elif nome == "genera_immagine" and re.search(r"(?i)\bqr\b", str(argomenti.get("prompt") or "")) and codice_qr.chiede(estranei.chiesto(stato)):
+        dentro = codice_qr.contenuto(estranei.chiesto(stato))
+        if dentro[0]:
+            stato["media"].append(await asyncio.to_thread(lambda: media.salva_media(username or "anonimo", "image/png", codice_qr.disegna(dentro[0]))))
+            risposta(f"Codice QR vero creato e gia' mostrato all'utente: chi lo inquadra {dentro[1]}.")
+        else:
+            risposta("Nessun codice creato: non si sa che cosa deve aprire. Chiedigli il link, il numero, il testo, o il nome e la password del Wi-Fi.")
     elif nome == "genera_immagine":
         prompt_media = (argomenti.get("prompt") or user_message or "").strip()
         try:
