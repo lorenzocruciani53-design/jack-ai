@@ -1,7 +1,7 @@
 """La copia ferma del sito pubblico che sta nei profili social (config.SITO_SOCIAL, Firebase Hosting gratuito).
 
     python scripts/sito/copia_social.py CARTELLA     # scarica le pagine vere e le prepara
-    cd CARTELLA && firebase deploy --only hosting --project jackspace-app
+    python scripts/sito/pubblica_social.py CARTELLA CHIAVE.json     # la mette online
 
 Le pagine arrivano dal server vero, quindi si rifa' solo dopo la pubblicazione. Si ferma se manca qualcosa o se resta l'indirizzo vero.
 """
@@ -11,6 +11,7 @@ import pathlib
 import re
 import subprocess
 import sys
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -23,10 +24,14 @@ FORME = {"text/html": ".html"}
 
 def prendi(p: str):
     r = urllib.request.Request(VERO + p, headers={"User-Agent": "Mozilla/5.0", "Accept-Language": "it"})
-    try:
-        risposta = urllib.request.urlopen(r, timeout=60)
-    except urllib.error.HTTPError as errore:
-        raise SystemExit(f"{p}: il server risponde {errore.code}") from None
+    for volta in range(4):
+        try:
+            risposta = urllib.request.urlopen(r, timeout=60)
+            break
+        except urllib.error.HTTPError as errore:   # 502 e simili: il server sta ripartendo
+            if errore.code < 500 or volta == 3:
+                raise SystemExit(f"{p}: il server risponde {errore.code}") from None
+            time.sleep(5)
     with risposta:
         assert urllib.parse.urlsplit(risposta.url).path == p, f"{p} porta a {risposta.url}"
         return p, risposta.read(), risposta.headers.get_content_type()
@@ -39,7 +44,7 @@ def main() -> None:
     # I file che il codice chiama componendo il nome (lingue, foto): si prendono tutti.
     elenco = subprocess.run(["git", "ls-files", "static/lingue/*.js", "static/sito-img/*"], cwd=RADICE, capture_output=True, text=True, check=True)
     da_prendere |= {"/" + f for f in elenco.stdout.split()}
-    with cf.ThreadPoolExecutor(8) as insieme:
+    with cf.ThreadPoolExecutor(3) as insieme:
         while da_prendere:
             giro, da_prendere = da_prendere, set()
             presi |= giro
