@@ -74,7 +74,9 @@ ok("la prova di Jack si accorge di un gioco che si rompe al primo tocco", r.get(
 
 esempio = siti.pezzi_app(opere._ESEMPIO_APP)
 r = usa(esempio["corpo"], esempio["js"], CONTROLLA)
-ok("l'app d'esempio: si aggiunge una spesa e la prova non dice niente", r.get("v") == "" and "Prova" in r.get("dopo", "") and "Prova" not in r.get("prima", "Prova") and not r.get("errori"), r)
+ok("la prova di Jack sull'app d'esempio non dice niente", r.get("v") == "" and not r.get("errori"), r)
+r = usa(esempio["corpo"], esempio["js"], "document.getElementById('cosa').value = 'Latte'; document.getElementById('quanto').value = '1.5'; document.querySelector('#nuova button').click(); return { dopo: document.getElementById('app').innerText };")
+ok("nell'app d'esempio si aggiunge una spesa e il totale cambia", "Latte" in r.get("dopo", "") and "10,00" in r["dopo"] and not r.get("errori"), r)
 r = usa(esempio["corpo"], esempio["js"].replace("spese.push({ cosa, quanto });", ""), CONTROLLA)
 ok("un comando che non fa niente torna indietro", "non cambia niente" in r.get("v", ""), r)
 r = usa('<form id="f"><input id="chi"></form>', "window.inviati = 0; const f = document.getElementById('f'); f.addEventListener('submit', (e) => { e.preventDefault(); inviati++; }); f.append(J.nuovo('button', '', 'Margherita'));",

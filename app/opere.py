@@ -349,7 +349,7 @@ def _messaggi_app(o: dict, richiesta: str, prima: str = "") -> list[dict]:
 
 
 # «Via Roma 12, 20100 Milano — Tel. 02 1234567» in fondo al gestionale di chi non l'aveva mai detto (31/12/2026). Il posto resta, perche' lo script puo' cercarlo.
-_RECAPITO = re.compile(r"\b(?:via|viale|piazza|corso|largo|street|avenue|rue|calle)\s+[^<,\n]{2,40},?\s*\d|(?:\btel\b|telefono|☎|📞)[^<\d\n]{0,12}\d[\d ./-]{5,}", re.I)
+_RECAPITO = re.compile(r"\b(?:via|viale|piazza|corso|largo|street|avenue|rue|calle)\s{1,3}(?=\S)[^<,\n]{2,40},?\s{0,3}\d|(?:\btel\b|telefono|☎|📞)[^<\d\n]{0,12}\d[\d ./-]{5,}", re.I)
 
 
 def _senza_recapiti_inventati(corpo: str, detto: str) -> str:
