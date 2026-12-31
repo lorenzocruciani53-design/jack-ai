@@ -268,13 +268,6 @@ LO_FA_GIA = ("\n\n[Nota dell'app, da seguire senza citarla: quello che vuole lo 
              "e di' che appena te lo scrive lo accendi. In una frase, in fondo: se lo vuole per forza su Telegram glielo costruisci, ma serve un computer sempre acceso. Al massimo 80 parole, niente elenchi e niente nomi di bot o servizi trovati sul web.]")
 
 
-# «Voglio un gestionale semplice per gli ordini, me lo fai?»: elencava sette programmi trovati sul web e chiedeva se poteva cominciare (31/12/2026).
-_GESTIONALE = re.compile(r"\b(?:gestionale|(?:programma|programmino|app|applicazione)(?: \w+){0,2} per (?:gestire|segnare|tenere|registrare|(?:gli |le |i |il )?(?:ordini|prenotazioni|magazzino|presenze|clienti|turni|incassi|spese)))\b")
-_ME_LO_FAI = re.compile(r"\b(?:me l[oa] (?:fai|crei|costruisci|prepari)|fammel[oa]|creamel[oa]|(?:puoi|potresti|riesci a) (?:farmel[oa]|crearmel[oa])|(?:fammi|creami|mi fai|mi crei|costruiscimi) un)")
-GESTIONALE = ("\n\n[Nota dell'app, da seguire senza citarla: vuole che il programma glielo faccia tu, adesso. Preparalo subito con fai_un_sito, come app, con quello che ha detto e le poche cose che servono per usarlo davvero. Non chiedere se puoi cominciare, non cercare sul web e non proporre programmi di altri. "
-              "Nella risposta: che cosa fa, in due frasi, e dove restano i dati.]")
-
-
 def accanto(chiesto) -> str:
     """Le richieste che l'AI prende per un'altra cosa."""
     piano = campi._piatto(chiesto) if isinstance(chiesto, str) and len(chiesto) <= 1500 else ""
@@ -282,8 +275,6 @@ def accanto(chiesto) -> str:
         return SENZA_CODICE
     if _BOT.search(piano) and _OGNI_GIORNO.search(piano) and _BUONGIORNO.search(piano) and re.search(r"\bmi (?:mand\w+|dic\w+|avvis\w+|scriv\w+|ricord\w+)\b", piano):
         return LO_FA_GIA
-    if _GESTIONALE.search(piano) and _ME_LO_FAI.search(piano) and not re.search(r"\b(?:excel|foglio|python|access|consigli\w*)\b", piano):
-        return GESTIONALE
     if re.search(r"\b(?:volantin[oi]|locandin\w|cartell[oi]|listino)\b[^?]{0,60}\bda (?:stampare|appendere|attaccare|distribuire)\b", piano) and _LO_FA.search(piano):
         return DA_STAMPARE
     if (fa := _LO_FA.search(piano)) and _DOCUMENTO.search(piano, fa.start(), fa.end() + 25) and not _UNA_LETTERA.search(piano):

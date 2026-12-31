@@ -98,7 +98,9 @@ TESTO = [{"role": "assistant", "content": "Il nostro negozio di fiori offre una 
 for f, prima, t in (("non lo so, 30 euro, scegli tu", PIANO, s.SCEGLI), ("scegli tu", PIANO, s.SCEGLI), ("ok ma io che faccio?", [{"role": "assistant", "content": "Fatto, il promemoria è salvato."}], ""), ("ma che schifo, sembra scritta da un robot", TESTO, s.RIFAI), ("che schifo il mio capo oggi mi ha urlato contro davanti a tutti i clienti del negozio, non ne posso proprio più", TESTO, ""),
                     ("ok ma io che faccio?", [{"role": "assistant", "content": "parola " * 40}], s.QUINDI)):
     ok(f"«{f[:44]}» = {t or 'niente'}", s.quale(f, prima) == t)
-ok("un gestionale lo fa lui", s.accanto("ho una pizzeria, voglio un gestionale semplice per gli ordini del telefono, me lo fai?") == s.GESTIONALE and not s.accanto("che gestionale mi consigli per un negozio?") and not s.accanto("il gestionale non si apre, me lo fai ripartire?".replace("fai ripartire", "sistemi")))
+from app import opere
+ok("un gestionale lo fa lui", opere.riconosci("ho una pizzeria, voglio un gestionale semplice per gli ordini del telefono, me lo fai?") == opere.riconosci("mi fai un programma per gestire i turni del bar?") == "app")
+ok("non i gestionali degli altri", not any(opere.riconosci(f) for f in ("che gestionale mi consigli per un negozio?", "il gestionale non si apre, me lo sistemi?", "mi fai un excel per gestire gli incassi?", "nel gestionale c'è un ordine sbagliato, fammi un riassunto")))
 ok("un volantino da stampare e' un file", "crea_file" in s.accanto("fammi un volantino da stampare per l'apertura della pizzeria di sabato"))
 
 # Dentro la chat vera: la forma arriva all'AI, e la risposta troppo lunga torna indietro.
