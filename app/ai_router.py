@@ -1123,7 +1123,7 @@ _STATO_STRUMENTI = {
     "ricerca_web": "Cerco sul web…", "leggi_pagina_web": "Leggo la pagina…", "ricerca_approfondita": "Leggo più fonti insieme…",
     "crea_presentazione": "Preparo le diapositive…", "crea_file": "Preparo il file…", "modifica_immagine": "Modifico la foto…", "registra_nel_registro": "Lo segno nel registro…",
     "leggi_registro": "Guardo il registro…", "elimina_dal_registro": "Tolgo dal registro…", "genera_immagine": "Creo l'immagine…", "genera_video": "Creo il video…",
-    "leggi_allegato": "Rileggo l'allegato…", "lavora_allegati": "Preparo il file…", "disegna_grafico": "Disegno il grafico…",
+    "leggi_allegato": "Rileggo l'allegato…", "lavora_allegati": "Preparo il file…", "disegna_grafico": "Disegno il grafico…", "disegna_schema": "Disegno lo schema…",
     "ricorda_informazione": "Memoria aggiornata", "calcola": "Faccio il calcolo…",
     "meteo": "Controllo il meteo…", "data_ora": "Controllo la data…",
     "cerca_nelle_conversazioni_passate": "Cerco nelle chat passate…",
@@ -9638,6 +9638,8 @@ async def _esegui_chiamata(stato: dict, call: dict) -> None:
                          "non sei riuscito a crearlo e che puo' riprovare, senza dire che e' salvato.")
         except ValueError as exc:
             risposta(f"Non sono riuscito a creare il promemoria: {exc}")
+    elif nome == "pubblica_app" and username and (no := non_chiesto.online(argomenti, estranei.intera(stato))):
+        risposta(no)
     elif nome == "pubblica_app" and username:
         from . import pubblicate  # idea → app online
         # Una pagina online non si collega ad altri siti (pubblicate.CSP): lo dice prima, una volta sola, cosi' non nasce rotta.
@@ -9856,6 +9858,13 @@ async def _esegui_chiamata(stato: dict, call: dict) -> None:
         file = _trova_allegato(stato, str(argomenti.get("file") or ""))
         risposta(await asyncio.to_thread(allegati.leggi_parte, username, file, parte, str(argomenti.get("cerca") or ""),
                                          _parti_insieme(stato)))
+    elif nome == "disegna_schema":
+        try:
+            png = await argini.in_corsia("documenti", da_stampare.schema, argomenti.get("voci") or [], str(argomenti.get("tipo") or ""), str(argomenti.get("titolo") or ""))
+            stato["media"].append(await asyncio.to_thread(media.salva_media, username or "anonimo", "image/png", png))
+            risposta("Fatto: il disegno è già sotto la tua risposta. Non scrivere link e non ripetere lo schema a parole: una o due frasi.")
+        except ValueError as exc:
+            risposta(f"NON FATTO: {exc}")
     elif nome == "disegna_grafico":
         try:
             voci = [(v.get("nome"), v.get("valore")) if isinstance(v, dict) else v for v in (argomenti.get("voci") or []) if isinstance(v, dict) or isinstance(v, (list, tuple)) and len(v) == 2]

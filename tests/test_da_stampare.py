@@ -154,6 +154,30 @@ for q in ("fammi un calendario editoriale per instagram di gennaio", "fammi il c
           "fammi un cartello col disegno di un cane con scritto attenti al cane", "come si gioca a tombola?", "fammi un'app per la tombola"):
     chk(f"non è suo: {q}", S.chiesto(q) is None, S.chiesto(q))
 
+# --- attestato, menu, segnaposto, schemi
+for q, tipo in (("fammi un attestato di partecipazione in pdf per Leo Verdi, corso di nuoto 2026", "attestato"), ("fammi il menu del pranzo di natale da stampare: antipasto misto, lasagne, arrosto con patate, panettone", "menu"), ("mi servono i segnaposto per il matrimonio: Anna, Luca, Sara, Marco", "segnaposto")):
+    c = S.chiesto(q)
+    chk(f"{tipo}: {q[:50]}", c and c["tipo"] == tipo and len(PdfReader(io.BytesIO(S.fatto(c)[0][1][2])).pages) == 1, c)
+chk("l'attestato ha nome e corso", S.chiesto("fammi un attestato di partecipazione in pdf per Leo Verdi, corso di nuoto 2026") == {"tipo": "attestato", "che": "partecipazione", "nome": "Leo Verdi", "per": "corso di nuoto 2026"})
+for q in ("fammi un menu settimanale da stampare: niente glutine, niente latte", "mi serve un attestato di malattia", "fammi il menu del ristorante da stampare: pasta 8 €, pizza 7 €", "idee per i segnaposto: matrimonio al mare", "fammi un attestato"):
+    chk(f"non è suo: {q}", S.chiesto(q) is None, S.chiesto(q))
+alb = [{"nome": "Anna", "nota": "Titolare"}, {"nome": "Luca", "sotto": "anna"}, {"nome": "Sara", "sotto": "Anna"}, {"nome": "Leo", "sotto": "Luca"}]
+chk("l'albero", apre(S.schema(alb, "albero", "Negozio"))[0] >= 700)
+chk("un albero che gira su se stesso non si blocca", apre(S.schema([{"nome": "a", "sotto": "b"}, {"nome": "b", "sotto": "a"}, {"nome": "c", "sotto": "c"}, {"nome": "d", "sotto": "chissà"}]))[0] >= 700)
+chk("un albero largo o profondo", apre(S.schema([{"nome": "capo"}] + [{"nome": f"persona {k}", "sotto": "capo"} for k in range(59)]))[1] > 3000 and apre(S.schema([{"nome": f"n{k}", "sotto": f"n{k - 1}"} for k in range(60)]))[1] > 3000)
+chk("il Gantt", apre(S.schema([{"nome": "Scavi", "inizio": "2027-03-01", "fine": "2027-03-10"}, {"nome": "Muri", "inizio": "2027-03-26", "fine": "2029-04-20"}], "gantt"))[0] == 1500)
+for male in (([], "albero"), ("ciao", "gantt"), ([{"nome": "a"}, {"nome": "b"}], "gantt"), ([{"nome": "a", "inizio": "1000-01-01"}, {"nome": "b", "inizio": "2027-01-01"}], "gantt"), ([None, {"nome": ""}], "albero")):
+    try:
+        S.schema(*male); chk(f"schema, si ferma: {str(male)[:40]}", False)
+    except ValueError:
+        chk(f"schema, si ferma: {str(male)[:40]}", True)
+from app import non_chiesto as NC  # noqa: E402
+FIRMA = {"html": "<p>Anna Bianchi 333 0000000 anna@example.com</p>"}
+for q, ferma in (("fammi una firma per le mail: Anna Bianchi, tel 333 0000000, anna@example.com", True), ("fammi un organigramma: titolare Anna, sotto Luca", True), ("fammi un sito per la parrucchiera Anna, tel 333 0000000", False), ("fammi un invito online per la festa", False),
+                 ("fammi una pagina con l'organigramma da mandare ai soci", False), ("fammi un gioco del serpente", False), ("fammi una lista delle cose da portare", False), ("", False)):
+    chk(f"online {'no' if ferma else 'sì'}: {q[:50]}", bool(NC.online(FIRMA, q)) == ferma, NC.online(FIRMA, q))
+chk("una pagina già online si corregge", NC.online({**FIRMA, "id": "abc"}, "correggi la firma") == "")
+
 # --- a caso
 from app import a_caso as A, codice_fiscale as F  # noqa: E402
 nuove = [A.password(20) for _ in range(300)]

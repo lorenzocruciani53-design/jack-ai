@@ -39,6 +39,22 @@ _CARTELLE_NUOVE = re.compile(r"\b(?:il|un)\s+posto\s+(?:per|dove)\b|\buno\s+spaz
                              r"\b(?:crea|fa(?:i|mmi|nne|rmi)?|prepara|make|create|erstell|anleg|cr[ée]e|cria)\w* [^.!?\n]{0,30}(?:cartell|director|folder|ordner|verzeichnis|dossier|carpet|pasta)", _I)
 
 
+# Una firma per le mail e un organigramma finivano in una pagina online coi nomi e il telefono, e nessuno l'aveva chiesto (AI vera, 31/12/2026).
+_ONLINE = re.compile(r"\b(?:app|applicazion\w+|sit[oi]|pagin\w+|web|link|on-?line|internet|html|gioc\w+|quiz|sondaggi\w*|invit\w+|volantin\w+|calcolator\w+|calcolatric\w+|cronometr\w+|pubblic\w+|condivid\w+|landing|blog|negozio|portfolio|interattiv\w+|telefono di chi|qr|site|page|game|website|webseite|seite|spiel|p[aá]gina|juego|jeu|jogo)\b", _I)
+_DI_CARTA = re.compile(r"\b(?:firma|organigramm\w+|alber[oi] genealogic\w+|gantt|diagramm\w+|schem[ai]|mapp[ae] (?:concettual\w+|mental\w+)|attestat\w+|letter[ae]|curriculum|cv|segnapost\w+|biglietti? da visita|tabell\w+|ricevut\w+|contratt\w+|preventiv\w+)\b", _I)
+_DATI_SUOI = re.compile(r"[\w.+-]+@[\w-]+\.\w{2,}|(?<!\d)(?:\+39 ?)?3\d{2}[ .]?\d{6,7}(?!\d)|(?<!\d)3\d{2}[ .]\d{3}[ .]\d{3,4}(?!\d)")
+
+
+def online(argomenti: dict, chiesto: str) -> str:
+    """Perche' questa pagina non si mette su internet. "" = l'ha chiesta, o non si puo' dire."""
+    if argomenti.get("id") or not isinstance(chiesto, str) or not chiesto.strip() or _ONLINE.search(chiesto):
+        return ""
+    if not (_DI_CARTA.search(chiesto) or _ITALIANO.search(chiesto) and _DATI_SUOI.search(chiesto) and _DATI_SUOI.search(str(argomenti.get("html") or ""))):
+        return ""
+    return ("NON PUBBLICATA: l'utente non ha chiesto una pagina su internet, e lì la vedrebbe chiunque abbia il link. Dagli il risultato qui in chat: un testo pronto da copiare in un blocco ```testo, "
+            "un disegno con disegna_schema (organigramma, albero, mappa, Gantt) o un file con crea_file. Non parlare di pagine online.")
+
+
 def _nome_nuovo(argomenti: dict) -> str:
     file = argomenti.get("file")
     dove = str(argomenti.get("cartella") or argomenti.get("in") or (file if isinstance(file, str) else next((str(x) for x in file or []), "")) or "")

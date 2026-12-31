@@ -206,6 +206,130 @@ def grafico(voci: list, tipo: str = "barre", titolo: str = "", unita: str = "") 
     return fuori.getvalue()
 
 
+# ------------------------------------------------------------------ caselle collegate e fasi nel tempo
+
+def schema(voci: list, tipo: str = "albero", titolo: str = "") -> bytes:
+    """Un PNG. ValueError, con quello che manca, se non si puo' disegnare."""
+    voci = [v for v in list(voci or [])[:60] if isinstance(v, dict) and _leggibile(v.get("nome"))] if isinstance(voci, list) else []
+    if len(voci) < 2:
+        raise ValueError("servono almeno due voci, ognuna col suo «nome».")
+    return _gantt(voci, _leggibile(titolo)[:90]) if str(tipo).lower() == "gantt" else _albero(voci, _leggibile(titolo)[:90])
+
+
+def _albero(voci: list[dict], titolo: str) -> bytes:
+    from PIL import Image, ImageDraw
+    nomi = [_leggibile(v["nome"])[:80] for v in voci]
+    primo: dict[str, int] = {}
+    for i, n in enumerate(nomi):
+        primo.setdefault(n.casefold(), i)
+    padre = [primo.get(_leggibile(v.get("sotto")).casefold(), -1) for v in voci]
+    for i in range(len(voci)):   # chi dipende da se stesso, anche alla lontana, torna in cima
+        visti, p = {i}, padre[i]
+        while p >= 0:
+            if p in visti:
+                padre[i] = -1
+                break
+            visti.add(p)
+            p = padre[p]
+    figli: dict[int, list[int]] = {}
+    for i, p in enumerate(padre):
+        figli.setdefault(p, []).append(i)
+    posto, livello, prossimo = {}, {}, 0.0
+    fila = [(i, 0, False) for i in reversed(figli.get(-1, []))]
+    while fila:
+        i, liv, dopo = fila.pop()
+        livello[i] = liv
+        if dopo:
+            posto[i] = (posto[figli[i][0]] + posto[figli[i][-1]]) / 2
+        elif i in figli:
+            fila += [(i, liv, True), *((f, liv + 1, False) for f in reversed(figli[i]))]
+        else:
+            posto[i], prossimo = prossimo, prossimo + 1
+    giu, W, H = prossimo <= 6, 270, 104   # dall'alto in basso finche' ci sta; se no da sinistra a destra
+    passo, salto = (W + 34, H + 90) if giu else (H + 22, W + 110)
+    alto = 130 if titolo else 50
+    punto = {i: (60 + posto[i] * passo, alto + livello[i] * salto) if giu else (60 + livello[i] * salto, alto + posto[i] * passo) for i in posto}
+    im = Image.new("RGB", (int(max(max(x for x, _y in punto.values()) + W + 60, 700)), int(max(y for _x, y in punto.values()) + H + 50)), "white")
+    d = ImageDraw.Draw(im)
+    if titolo:
+        d.text((60, 62), (_a_capo(d, titolo, _font(42, 700), im.width - 120) or [""])[0], font=_font(42, 700), fill=NERO, anchor="lm")
+    for i, p in enumerate(padre):
+        if p < 0:
+            continue
+        (x, y), (px, py) = punto[i], punto[p]
+        if giu:
+            m = py + H + 45
+            punti = [(px + W / 2, py + H), (px + W / 2, m), (x + W / 2, m), (x + W / 2, y)]
+        else:
+            m = px + W + 55
+            punti = [(px + W, py + H / 2), (m, py + H / 2), (m, y + H / 2), (x, y + H / 2)]
+        for (ax, ay), (bx, by) in zip(punti, punti[1:]):
+            d.rectangle((int(min(ax, bx)) - 2, int(min(ay, by)) - 2, int(max(ax, bx)) + 1, int(max(ay, by)) + 1), fill=(170, 176, 190))
+    for i, (x, y) in punto.items():
+        tinta = TINTE[livello[i] % 7]
+        d.rounded_rectangle((x, y, x + W, y + H), 18, fill="white", outline=tinta, width=5)
+        nota = _leggibile(voci[i].get("nota"))[:60]
+        spazio = 1 if nota else 3
+        for alto_n in range(30, 14, -2):
+            righe = _a_capo(d, nomi[i], _font(alto_n, 600), W - 28)
+            if len(righe) <= spazio and " ".join(righe).split() == nomi[i].split():
+                break
+        righe = righe[:spazio]
+        for k, r in enumerate(righe):
+            _centro(d, x + W / 2, y + H / 2 + (k - (len(righe) - 1) / 2) * alto_n * 1.2 - (16 if nota else 0), r, _font(alto_n, 600))
+        if nota:
+            _centro(d, x + W / 2, y + H / 2 + 24, (_a_capo(d, nota, _font(21), W - 24) or [""])[0], _font(21), GRIGIO)
+    fuori = io.BytesIO()
+    im.save(fuori, "PNG", optimize=True)
+    return fuori.getvalue()
+
+
+def _gantt(voci: list[dict], titolo: str) -> bytes:
+    from PIL import Image, ImageDraw
+    fasi = []
+    for v in voci:
+        try:
+            a = date.fromisoformat(str(v.get("inizio") or "")[:10])
+            b = date.fromisoformat(str(v.get("fine") or v.get("inizio"))[:10])
+        except ValueError:
+            raise ValueError(f"per «{_leggibile(v['nome'])[:40]}» servono «inizio» e «fine» scritti AAAA-MM-GG. Se l'utente non ha detto le date, chiedigliele.") from None
+        fasi.append((_leggibile(v["nome"])[:60], *sorted((a, b))))
+    da, al = min(a for _n, a, _b in fasi), max(b for _n, _a, b in fasi)
+    giorni = (al - da).days + 1
+    if giorni > 3700:
+        raise ValueError("le date vanno oltre i dieci anni: controllale.")
+    alto = 190 if titolo else 120
+    im = Image.new("RGB", (1500, alto + len(fasi) * 74 + 50), "white")
+    d = ImageDraw.Draw(im)
+    if titolo:
+        d.text((60, 62), (_a_capo(d, titolo, _font(42, 700), 1380) or [""])[0], font=_font(42, 700), fill=NERO, anchor="lm")
+    x0 = 60 + min(420, max(d.textlength(n, font=_font(26, 600)) for n, _a, _b in fasi) + 30)
+    largo = 1500 - 60 - x0
+    dove = lambda g: x0 + largo * (g - da).days / giorni   # noqa: E731
+    ogni = 1 if giorni <= 12 else 7 if giorni <= 80 else 0
+    tacche = [da + timedelta(k) for k in range(0, giorni, ogni)] if ogni else [date(a, m, 1) for a in range(da.year, al.year + 1) for m in range(1, 13) if da <= date(a, m, 1) <= al]
+    while len(tacche) > 14:
+        tacche = tacche[::2]
+    for g in tacche:
+        d.line((dove(g), alto - 20, dove(g), im.height - 40), fill=CHIARO, width=2)
+        d.text((dove(g) + 4, alto - 44), f"{g.day} {_MESI[g.month - 1][:3]}" if ogni else f"{_MESI[g.month - 1][:3]} {g.year}", font=_font(21), fill=GRIGIO)
+    for k, (n, a, b) in enumerate(fasi):
+        y = alto + k * 74
+        d.text((60, y + 26), (_a_capo(d, n, _font(26, 600), x0 - 80) or [""])[0], font=_font(26, 600), fill=NERO, anchor="lm")
+        x1, x2 = dove(a), max(dove(b + timedelta(1)), dove(a) + 12)
+        d.rounded_rectangle((x1, y, x2, y + 52), 12, fill=TINTE[k % 7])
+        quando = f"{a.day} {_MESI[a.month - 1][:3]} – {b.day} {_MESI[b.month - 1][:3]}" if a != b else f"{a.day} {_MESI[a.month - 1][:3]}"
+        lungo = d.textlength(quando, font=_font(21, 600))
+        if x2 - x1 > lungo + 20:
+            _centro(d, (x1 + x2) / 2, y + 26, quando, _font(21, 600), (255, 255, 255))
+        else:
+            fuori_a_destra = x2 + lungo + 20 < 1490
+            d.text((x2 + 10 if fuori_a_destra else x1 - 10, y + 26), quando, font=_font(21, 600), fill=NERO, anchor="lm" if fuori_a_destra else "rm")
+    fuori = io.BytesIO()
+    im.save(fuori, "PNG", optimize=True)
+    return fuori.getvalue()
+
+
 # ------------------------------------------------------------------ il sudoku
 
 def _quante_soluzioni(righe: list[list[int]], massimo: int = 2) -> int:
@@ -633,6 +757,67 @@ def fogli_biglietti(nome: str, mestiere: str, contatti: list[str]) -> tuple:
     return uno, im
 
 
+# ------------------------------------------------------------------ attestato, menu, segnaposto
+
+def foglio_attestato(nome: str, per: str, che: str = "partecipazione"):
+    from PIL import Image, ImageDraw
+    im = Image.new("RGB", (ALTO, LARGO), "white")
+    d, m = ImageDraw.Draw(im), ALTO / 2
+    d.rectangle((70, 70, ALTO - 70, LARGO - 70), outline=TINTE[0], width=12)
+    d.rectangle((98, 98, ALTO - 98, LARGO - 98), outline=TINTE[0], width=3)
+    _centro(d, m, 330, "ATTESTATO", _font(130, 800), TINTE[0])
+    _centro(d, m, 450, f"di {_leggibile(che)[:40]}", _font(56, 500), GRIGIO)
+    _centro(d, m, 640, "si attesta che", _font(44), GRIGIO)
+    nome = _leggibile(nome)[:60]
+    alto = next((n for n in range(130, 50, -6) if d.textlength(nome, font=_font(n, 700)) <= ALTO - 400), 50)
+    _centro(d, m, 780, nome, _font(alto, 700))
+    _centro(d, m, 920, "ha partecipato a" if che == "partecipazione" else "per", _font(44), GRIGIO)
+    for i, r in enumerate(_a_capo(d, _leggibile(per)[:160], _font(66, 600), ALTO - 460)[:2]):
+        _centro(d, m, 1030 + i * 84, r, _font(66, 600))
+    for x, t in ((560, "Data"), (ALTO - 560, "Firma")):
+        d.line((x - 260, 1400, x + 260, 1400), fill=GRIGIO, width=3)
+        _centro(d, x, 1440, t, _font(36), GRIGIO)
+    return im
+
+
+def foglio_menu(titolo: str, piatti: list[str]):
+    im, d = _foglio()
+    piatti = [x for x in map(_leggibile, piatti) if x][:16]
+    d.rounded_rectangle((80, 80, LARGO - 80, ALTO - 80), 40, outline=TINTE[0], width=6)
+    alto = next((n for n in range(110, 50, -6) if d.textlength(titolo, font=_font(n, 700)) <= LARGO - 320), 50)
+    _centro(d, LARGO / 2, 330, titolo, _font(alto, 700), TINTE[0])
+    d.line((LARGO / 2 - 120, 440, LARGO / 2 + 120, 440), fill=TINTE[0], width=5)
+    passo = min(260, (ALTO - 820) / len(piatti))
+    y = 620 + max(0, (ALTO - 820 - passo * len(piatti)) / 2)
+    for p in piatti:
+        righe = _a_capo(d, p[:1].upper() + p[1:], _font(int(min(64, passo * 0.42)), 600), LARGO - 360)[:2]
+        for i, r in enumerate(righe):
+            _centro(d, LARGO / 2, y + (i - (len(righe) - 1) / 2) * passo * 0.45, r, _font(int(min(64, passo * 0.42)), 600))
+        y += passo
+    return im
+
+
+def fogli_segnaposto(nomi: list[str]) -> Fogli:
+    """Da ritagliare e piegare a meta': il nome si legge da tutti e due i lati."""
+    from PIL import Image, ImageDraw
+    fogli, nomi = Fogli(), [n for n in (_leggibile(x)[:40] for x in nomi) if n][:120]
+    larga, alta = 717, 550   # 91 per 70 millimetri aperto
+    for da in range(0, len(nomi), 8):
+        im, d = _foglio()
+        for k, n in enumerate(nomi[da:da + 8]):
+            x, y = 110 + k % 2 * larga, 70 + k // 2 * alta
+            alto = next((a for a in range(96, 30, -4) if d.textlength(n, font=_font(a, 700)) <= larga - 90), 30)
+            mezzo = Image.new("RGB", (larga, alta // 2), "white")
+            _centro(ImageDraw.Draw(mezzo), larga / 2, alta / 4, n, _font(alto, 700))
+            im.paste(mezzo.rotate(180), (x, y))
+            im.paste(mezzo, (x, y + alta // 2))
+            d.rectangle((x, y, x + larga, y + alta), outline=(190, 195, 205), width=2)
+            for t in range(x + 10, x + larga - 10, 26):   # la piega
+                d.line((t, y + alta // 2, t + 12, y + alta // 2), fill=(190, 195, 205), width=2)
+        fogli.append(im)
+    return fogli
+
+
 # ------------------------------------------------------------------ che cosa ha chiesto
 
 _FAI = r"(?:fa(?:mmi|i|cci|resti)?|fammene|crea(?:mi)?|genera(?:mi)?|disegna(?:mi)?|prepara(?:mi)?|voglio|vorrei|mi serv(?:e|ono)|dammi|stampa(?:mi)?|puoi farmi|mi fai|riesci a farmi|puoi (?:fare|creare|disegnare))"
@@ -666,7 +851,7 @@ def chiesto(testo) -> dict | None:
     if not isinstance(testo, str) or not 8 <= len(testo.strip()) <= 900 or "/media/" in testo:
         return None
     t = _piano(testo)
-    if not re.search(rf"^(?:ciao |ehi |jack |per favore |ok )*{_FAI}\b|^(?:un|una|due|tre|\d+) (?:sudoku|cruciverba|crucipuzzle|etichette|grafico|cartell[eoa]|calendario|biglietti?)\b", t):
+    if not re.search(rf"^(?:ciao |ehi |jack |per favore |ok )*{_FAI}\b|^(?:un|una|due|tre|\d+) (?:sudoku|cruciverba|crucipuzzle|etichette|grafico|cartell[eoa]|calendario|biglietti?|attestato|segnaposto)\b", t):
         return None
     altro = _ALTRO.search(t.split(":")[0][:200])
     if re.search(r"\bsudoku\b", t):
@@ -706,6 +891,19 @@ def chiesto(testo) -> dict | None:
         mestiere = resto.pop(0) if not dato(resto[0]) else ""
         return {"tipo": "biglietti", "nome": pezzi[0], "mestiere": mestiere[:1].upper() + mestiere[1:],
                 "contatti": [re.sub(r"(?i)^(?:il mio |numero di |numero )?(?:telefono|tel|cell|cellulare|numero)\.?:? ", "Tel. ", x) for x in resto]}
+    if re.search(r"\battestato\b", t) and not altro:
+        m = re.search(r"(?is)\battestato(?: di (partecipazione|frequenza|merito|ringraziamento))?(?: in pdf| da stampare)?\s*(?:per|a|a nome di|di|:)\s+([^,;:\n]{3,60}?)\s*(?:[,;:\n]|\bche ha partecipato (?:al|a|alla)\b|\bper (?=il |la |l['’]|aver ))\s*(.{4,160}?)(?:,? (?:in pdf|da stampare|grazie|per favore))*[.!]?$", testo.strip())
+        return {"tipo": "attestato", "che": (m[1] or "partecipazione").lower(), "nome": m[2].strip(), "per": re.sub(r"(?i)^(?:per |ha partecipato (?:al |a |alla ))", "", m[3].strip())} if m and len(m[2].split()) <= 5 else None
+    if re.search(r"\bsegnapost[oi]\b", t) and not altro and not re.search(r"\bcolor\w+|\bfoto\b|\bidee\b|\bfior\w+", t):
+        nomi = [x.strip(" .!") for x in re.split(r"[,;\n]|\s+e\s+", testo.split(":", 1)[1])] if ":" in testo else []
+        nomi = [x for x in nomi if x]
+        return {"tipo": "segnaposto", "nomi": nomi} if nomi and all(len(x) <= 40 and len(x.split()) <= 4 for x in nomi) else None
+    if re.search(r"\bmenu\b", t) and ":" in testo and re.search(r"\bstamp\w+|\bpdf\b|\bcartaceo\b", t) and not altro and not re.search(r"\bprezz\w+|\d ?€|\beuro\b|\bqr\b|\bonline\b|\bsettiman\w+|\bidee\b", t):
+        prima, dopo = testo.split(":", 1)
+        piatti = [re.sub(r"(?i)^(?:e |poi )", "", x.strip(" .!")) for x in re.split(r"[,;\n]", dopo)]
+        piatti = [x for x in piatti if x]
+        titolo = re.search(r"(?i)\bmen[uù] (?:del(?:la|lo|l['’])?|di|per (?:il|la|lo|l['’])?)\s*(.{3,40}?)(?:\s+(?:da stampare|in pdf).*)?$", prima.strip())
+        return {"tipo": "menu", "titolo": _leggibile(titolo[1])[:1].upper() + _leggibile(titolo[1])[1:] if titolo else "Menu", "piatti": piatti} if 2 <= len(piatti) <= 16 and all(len(x) <= 90 for x in piatti) else None
     if re.search(r"\betichett\w+\b", t) and not altro:
         m = re.search(r"(?is)\b(?:con (?:su )?scritto|con scritta|con la scritta|che dic(?:e|ano)|con il testo|scritto|con su)\s*:?\s*[«\"“]?(.{2,200}?)[»\"”]?\s*(?:,? da stampare.*|,? grazie.*|,? per favore.*)?[.!]?$", testo.strip())
         n = re.search(r"\b(\d{1,3}) (?:\w+ )?etichett", t)
@@ -750,6 +948,13 @@ def fatto(c: dict, parole: list[tuple[str, str]] | None = None) -> tuple[list[tu
         detto = f"Ecco il calendario di {_MESI[c['mesi'][0] - 1]} {c['anno']}, con le feste in rosso e lo spazio per scrivere." if len(c["mesi"]) == 1 else f"Ecco il calendario del {c['anno']}: una pagina per mese, con le feste in rosso e lo spazio per scrivere."
     elif c["tipo"] == "cartello":
         fogli, nome, detto = _uno(foglio_cartello(c["scritta"])), "Cartello", "Ecco il cartello, un A4 in orizzontale con la scritta più grande possibile."
+    elif c["tipo"] == "attestato":
+        fogli, nome, detto = _uno(foglio_attestato(c["nome"], c["per"], c["che"])), f"Attestato {_leggibile(c['nome'])}", f"Ecco l'attestato per {_leggibile(c['nome'])}, un A4 in orizzontale. Data e firma le metti tu a penna."
+    elif c["tipo"] == "menu":
+        fogli, nome, detto = _uno(foglio_menu(c["titolo"], c["piatti"])), "Menu", "Ecco il menu, un foglio A4 pronto da stampare."
+    elif c["tipo"] == "segnaposto":
+        fogli, nome = fogli_segnaposto(c["nomi"]), "Segnaposto"
+        detto = f"Ecco {len(c['nomi'])} segnaposto, otto per foglio. Ritagliali lungo i bordi e piegali a metà sul tratteggio: il nome si legge da tutti e due i lati."
     elif c["tipo"] == "tombola":
         fogli, nome = fogli_tombola(c["quante"]), "Cartelle della tombola"
         detto = f"Ecco {'la cartella' if c['quante'] == 1 else str(c['quante']) + ' cartelle, tutte diverse'}: 15 numeri, cinque per fila, come quelle vere. Stampale e ritagliale."
