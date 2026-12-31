@@ -80,6 +80,10 @@ for q, tipo in (("fammi un sudoku difficile", "sudoku"), ("mi servono 3 sudoku p
 for q in ("come si risolve un sudoku?", "fammi un'app per giocare a sudoku", "fammi il grafico del bitcoin", "fammi un excel con un grafico: a 3, b 4", "aiutami con questo cruciverba: fiume di 2 lettere", "scrivi una storia sul sudoku",
           "fammi un grafico delle vendite", "mi servono 20 etichette col logo", "fammi un grafico: il 45% da Instagram e il resto da Google", "disegnami un gatto", "fammi 10 etichette con scritto i nomi e un codice qr", "che grafico uso per le spese?"):
     chk(f"non è suo: {q}", S.chiesto(q) is None, S.chiesto(q))
+for q in ("mi serve un regalo per mia nonna, fa 80 anni. spendo massimo 30 euro, le piacciono i cruciverba e l'orto", "voglio regalare a mia nipote un calendario 2027", "fammi un riassunto del libro sul sudoku", "dammi un consiglio: comprare le etichette con scritto il nome?",
+          "vorrei sapere quanto costa un cartello con scritto affittasi", "voglio andare a giocare a tombola con le cartelle della tombola di mia zia", "fammi un esempio di lettera per il menu da stampare: pasta, pizza", "mi serve una mano, ho perso il biglietto da visita di Anna Bianchi, idraulico, tel 333 0000000",
+          "attestato di lingua per l'università", "cartello bianco scritto a mano al posto della targa", "crea una storia dove un bimbo trova un attestato per Leo, corso di nuoto"):
+    chk(f"ne parla e basta: {q[:60]}", S.chiesto(q) is None, S.chiesto(q))
 chk("i nomi restano interi", S.voci_dette("gennaio 120, aprile 210,50 e agosto 3")[0] == [("Gennaio", 120.0), ("Aprile", 210.5), ("Agosto", 3.0)], S.voci_dette("gennaio 120, aprile 210,50 e agosto 3"))
 chk("i mesi vanno in linea", S.chiesto("fammi un grafico: gennaio 1, febbraio 3, marzo 2, aprile 5")["come"] == "linee")
 
@@ -194,7 +198,7 @@ chk("numeri: dal primo all'ultimo", {n[-4] for n in numeri} == {"1", "2", "3"}, 
 for q in ("testa o croce?", "tira due dadi", "lancia una moneta", "scegli a caso tra pizza, sushi e hamburger", "estrai 6 numeri da 1 a 90", "fammi 3 gruppi a caso con Anna, Luca, Sara, Marco, Leo, Gino"):
     chk(f"a caso: {q}", bool(A.risposta(q)))
 for q in ("la mia password è sicura?", "ho dimenticato la password", "come creo una password sicura?", "fammi un'app che estrae a sorte tra Anna e Luca", "scegli tra pizza e sushi", "crea una password facile da ricordare", "dividi in 2 squadre equilibrate: Anna, Luca, Sara, Leo", "quanti numeri ci sono tra 1 e 90?",
-          "scrivi una storia su un dado", "dividi 100 euro in 2 gruppi", "genera la password dell'app per gmail"):
+          "scrivi una storia su un dado", "dividi 100 euro in 2 gruppi", "genera la password dell'app per gmail", "mi serve aiuto con la password di windows", "Pesce fresco: come si riconosce, quanto dura", "Vecchi estratti conto: averne una copia o contestarli", "il pesce va bene tra carne e verdura?", "Creare una password sicura, e ricordarsela", "scegli tu tra mare e montagna", "voglio sapere se la password va cambiata"):
     chk(f"non è a caso: {q}", not A.risposta(q), A.risposta(q))
 
 # --- codice fiscale

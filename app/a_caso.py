@@ -11,9 +11,9 @@ from . import conti_detti
 _CASO = secrets.SystemRandom()
 _PIANO = str.maketrans("àèéìòùÀÈÉÌÒÙ", "aeeiouAEEIOU")
 _SEGNI = "!#$%&*+-=?@_"
-_NON_QUI = re.compile(r"\b(?:app|sito|programma|codice|script|python|javascript|html|funzione|excel|word|formula|generatore|come (?:si|faccio|posso|fai)|perche|dimentica\w+|recuper\w+|cambi\w+|wi-?fi del|sicura e'|e sicura|e' sicura)\b")
-_PASSWORD = re.compile(r"\b(?:fammi|dammi|crea\w*|genera\w*|invent\w+|mi serve|suggerisc\w+|voglio|vorrei|mi fai|scrivi\w*|puoi (?:farmi|darmi|generarmi|crearmi))\b[^.!?]{0,30}\b(?:(\d{1,2}|una?|due|tre|quattro|cinque) )?(?:nuov[ae] )?password\b")
-_SORTE = re.compile(r"\b(?:(?:estra\w+|sorteggi\w*|scegli\w*|pesc\w+|tir\w+)\b[^:.!?]{0,40}|a (?:sorte|caso)\b[^:.!?]{0,30})(?:\b(?:tra|fra)\b|:) ?(?:questi |queste |i seguenti )?(?:nomi|persone|amici)? ?:? ?")
+_NON_QUI = re.compile(r"\b(?:app|sito|gioco|indovin\w+|programma|codice|script|python|javascript|html|funzione|excel|word|formula|generatore|come (?:si|faccio|posso|fai)|perche|dimentica\w+|recuper\w+|cambi\w+|wi-?fi del|sicura e'|e sicura|e' sicura)\b")
+_PASSWORD = re.compile(r"\b(?:fammi|dammi|crea(?:mi|ne)?|genera(?:mi|ne)?|inventa(?:mi|ne)?|mi serve|suggerisci(?:mi)?|voglio|vorrei|mi fai|scrivi\w*|puoi (?:farmi|darmi|generarmi|crearmi))\b(?: (?:tu|un|una|delle|qualche|per favore|a caso|bella|buona|nuova))*? (?:(\d{1,2}|una?|due|tre|quattro|cinque) )?(?:nuov[ae] )?password\b")
+_SORTE = re.compile(r"\b(?:(?:estrai(?:mi|ne)?|estrarre|sorteggi(?:a|ami|ane|are)?|scegli(?:mi|ne)?|pesca(?:mi|ne)?|tira(?:mi)? (?:a sorte|fuori))\b[^:.!?]{0,40}|\ba (?:sorte|caso)\b[^:.!?]{0,30})(?:\b(?:tra|fra)\b|:) ?(?:questi |queste |i seguenti )?(?:nomi|persone|amici)? ?:? ?")
 _SQUADRE = re.compile(r"\b(\d{1,2}) (squadre|gruppi|team|coppie)\b")
 _NUMERI = re.compile(r"\b(?:(\d{1,2}|un|uno) )?(?:numer[oi]|estrazion[ei])\b[^.!?\d]{0,30}(?:a caso|casual\w+|a sorte|random)?[^.!?\d]{0,20}\b(?:tra|fra|da|dall?')(?: l'| il)? ?(\d{1,7}) (?:e|a|al|ed)(?: il)? ?(\d{1,7})\b")
 
@@ -62,7 +62,7 @@ def risposta(testo) -> str:
             return ""
         usciti = [secrets.randbelow(facce) + 1 for _ in range(n)]
         return f"È uscito **{usciti[0]}**." if n == 1 else f"Sono usciti **{_elenco([str(x) for x in usciti])}**, in tutto {sum(usciti)}."
-    if (m := _NUMERI.search(t)) and re.search(r"\b(?:a caso|casual\w+|a sorte|random|estra\w+|sorteggi\w*)\b", t) and len(t) < 160:
+    if (m := _NUMERI.search(t)) and re.search(r"\b(?:a caso|casual\w+|a sorte|random|estrai(?:mi|ne)?|sorteggi(?:a|ami)?)\b", t) and len(t) < 110:
         n, a, b = int(m[1]) if (m[1] or "").isdigit() else 1, int(m[2]), int(m[3])
         if not (a < b and 1 <= n <= b - a + 1 and n <= 50):
             return ""
@@ -76,7 +76,7 @@ def risposta(testo) -> str:
         _CASO.shuffle(nomi)
         nome = {"gruppi": "Gruppo", "coppie": "Coppia"}.get(m[2], "Squadra")
         return "Sorteggio fatto:\n\n" + "\n".join(f"- **{nome} {k + 1}:** {_elenco(nomi[k::n])}" for k in range(n)) + ("" if len(nomi) % n == 0 else "\n\nNon si dividono in parti uguali: le prime hanno una persona in più.")
-    if (m := _SORTE.search(t)) and re.search(r"\b(?:a sorte|a caso|sorteggi\w*|estra\w+|pesc\w+)\b", t):
+    if (m := _SORTE.search(t)) and re.search(r"\b(?:a sorte|a caso|sorteggi(?:a|ami|ane|are)?|estrai(?:mi|ne)?|estrarre|pesca(?:mi|ne)?)\b", t):
         vero = _SORTE.search(originale.lower())
         nomi = _nomi(originale[vero.end():]) if vero else []
         quanti = re.search(r"\b(\d{1,2}) (?:nomi|persone|vincitor\w+|di loro|amic\w+)\b", t[:m.end()])

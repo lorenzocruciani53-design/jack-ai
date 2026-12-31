@@ -827,6 +827,12 @@ _TEMPO = re.compile(r"(?i)^(?:gen|feb|mar|apr|mag|giu|lug|ago|set|ott|nov|dic|lu
 _NUM = {"un": 1, "uno": 1, "una": 1, "due": 2, "tre": 3, "quattro": 4, "cinque": 5, "sei": 6, "sette": 7, "otto": 8, "dieci": 10, "dodici": 12, "quindici": 15, "venti": 20}
 
 
+# La cosa da disegnare viene subito dopo «fammi»: «mi serve un regalo per la nonna, le piacciono i cruciverba» non ne chiede uno (31/12/2026).
+_COSA = r"(?:sudoku|cruciverb\w+|parole (?:crociate|intrecciate|nascoste)|crucipuzzle|crucinteressi|cerca ?parole|trova le parole|word ?search|etichett\w+|grafic[oi]|istogramm\w+|diagramma a|cartell[ioae]|calendario|bigliett[oi] da visita|attestato|segnapost[oi]|menu)\b"
+_IN_MEZZO = r"(?:(?:un|uno|una|il|lo|la|i|gli|le|dei|delle|degli|del|qualche|altr[oaie]|nuov[oaie]|bel|bell[oaie]|piccol[oaie]|semplic[ei]|facil[ei]|medi[oa]|difficil[ei]|per favore|vedere|foglio|pagina|schema|pdf|in|con|di|\d{1,3}|due|tre|quattro|cinque|sei|otto|dieci|dodici|venti) )*"
+_LO_CHIEDE = re.compile(rf"(?:\b{_FAI} (?:(?:mi|me) )?{_IN_MEZZO}|^{_IN_MEZZO}){_COSA}")
+
+
 def _piano(t: str) -> str:
     return " ".join("".join(c for c in unicodedata.normalize("NFD", t.lower()) if not unicodedata.combining(c)).replace("'", " ").replace("’", " ").split())
 
@@ -851,7 +857,7 @@ def chiesto(testo) -> dict | None:
     if not isinstance(testo, str) or not 8 <= len(testo.strip()) <= 900 or "/media/" in testo:
         return None
     t = _piano(testo)
-    if not re.search(rf"^(?:ciao |ehi |jack |per favore |ok )*{_FAI}\b|^(?:un|una|due|tre|\d+) (?:sudoku|cruciverba|crucipuzzle|etichette|grafico|cartell[eoa]|calendario|biglietti?|attestato|segnaposto)\b", t):
+    if not _LO_CHIEDE.search(t) or not re.search(rf"\b{_FAI}\b", t) and re.search(r"\b(?:cartello|attestato|menu|segnapost\w+|bigliett\w+|cartell\w+)\b", t):
         return None
     altro = _ALTRO.search(t.split(":")[0][:200])
     if re.search(r"\bsudoku\b", t):
@@ -893,7 +899,7 @@ def chiesto(testo) -> dict | None:
                 "contatti": [re.sub(r"(?i)^(?:il mio |numero di |numero )?(?:telefono|tel|cell|cellulare|numero)\.?:? ", "Tel. ", x) for x in resto]}
     if re.search(r"\battestato\b", t) and not altro:
         m = re.search(r"(?is)\battestato(?: di (partecipazione|frequenza|merito|ringraziamento))?(?: in pdf| da stampare)?\s*(?:per|a|a nome di|di|:)\s+([^,;:\n]{3,60}?)\s*(?:[,;:\n]|\bche ha partecipato (?:al|a|alla)\b|\bper (?=il |la |l['’]|aver ))\s*(.{4,160}?)(?:,? (?:in pdf|da stampare|grazie|per favore))*[.!]?$", testo.strip())
-        return {"tipo": "attestato", "che": (m[1] or "partecipazione").lower(), "nome": m[2].strip(), "per": re.sub(r"(?i)^(?:per |ha partecipato (?:al |a |alla ))", "", m[3].strip())} if m and len(m[2].split()) <= 5 else None
+        return {"tipo": "attestato", "che": (m[1] or "partecipazione").lower(), "nome": m[2].strip(), "per": re.sub(r"(?i)^(?:per |ha partecipato (?:al |a |alla ))", "", m[3].strip())} if m and len(m[2].split()) <= 5 and m[2].strip()[0].isupper() else None
     if re.search(r"\bsegnapost[oi]\b", t) and not altro and not re.search(r"\bcolor\w+|\bfoto\b|\bidee\b|\bfior\w+", t):
         nomi = [x.strip(" .!") for x in re.split(r"[,;\n]|\s+e\s+", testo.split(":", 1)[1])] if ":" in testo else []
         nomi = [x for x in nomi if x]
