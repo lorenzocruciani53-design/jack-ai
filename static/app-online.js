@@ -33,7 +33,8 @@
   if (!prova && !/^\/app\/[\w-]+$/.test(location.pathname)) return;
   const DELLE_APP = prova ? "jack-prova:" : "app-online:", MIA = DELLE_APP + (prova ? prova[1] : location.pathname.slice(5));
   const UNA = 500000, TUTTE = 1500000; // caratteri; UNA e' anche in _MEMORIA
-  if (prova && location.hash) app.src += location.hash; // il punto della pagina da mostrare: al server non arriva
+  let punto = prova && location.hash; // il punto della pagina da mostrare: al server non arriva
+  if (punto) app.src += punto;
   const cassetto = () => (prova ? sessionStorage : localStorage); // una funzione: dove il browser non tiene niente anche solo nominarlo e' un errore
   // L'indirizzo di chi chiede i dati, se e' una pagina di quest'app o di questo progetto. Una furba potrebbe scriverci dei «..»: conta dove porta davvero.
   const suo = (d) => {
@@ -70,7 +71,8 @@
       if (coppie.length) scrivi(coppie); // usata adesso
       aperta = true;
       manda({ ricordi: coppie, apre: !!navigator.userActivation }); // apre: i collegamenti toccati li apre il pezzo qui sopra
-      if (prova) history.replaceState(null, "", chi); // toccato un collegamento e' un'altra pagina del progetto: ricaricando si riapre lei
+      // Toccato un collegamento e' un'altra pagina del progetto: ricaricando si riapre lei. Su un computer lento la pagina chiede quando il punto non ce l'ha ancora: nella barra resta.
+      if (prova && !(punto && chi === location.href.split("#")[0])) { history.replaceState(null, "", chi); punto = ""; }
     } else if (Array.isArray(d.ricorda) && typeof d.ricorda[0] === "string" && (d.ricorda[1] === null || typeof d.ricorda[1] === "string")) {
       const [k, v] = d.ricorda, dati = new Map(leggi());
       if (v === null) dati.delete(k); else dati.set(k, v);

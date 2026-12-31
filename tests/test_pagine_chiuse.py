@@ -712,6 +712,14 @@ async def provate_in_code(b, qui: str) -> None:
         passi = [await ancora("pronta", "location.href = 'altra.html?x=1#giu'"), await fai(s, "document.title + localStorage.b + location.search + location.hash"), (await s.valuta("location.href")).rsplit("/", 1)[1],
                  await ancora("pronta", "F5"), await fai(s, "document.title + localStorage.b + location.hash")]
         ver(passi == [True, "Altradue?x=1#giu", "altra.html?x=1#giu", True, "Altradue#giu"], f"{chi}: un'altra pagina dello stesso progetto ha gli stessi dati, e ricaricando si riapre lei", passi)
+        # Su un computer lento la pagina chiede i suoi dati quando il punto (#giu) non ce l'ha ancora: nella barra resta lo stesso (GitHub, 31/12/2026).
+        intera = pubblicate._MEMORIA
+        pubblicate._MEMORIA = intera.replace("location.search + location.hash", "location.search")
+        lenta = [pubblicate._MEMORIA != intera, await ancora("pronta", "F5"), (await s.valuta("location.href")).rsplit("/", 1)[1]]
+        pubblicate._MEMORIA = intera
+        ver(lenta == [True, True, "altra.html?x=1#giu"], f"{chi}: su un computer lento il punto della pagina resta nella barra", lenta)
+        await s.valuta("history.replaceState(null, '', location.pathname + location.search + '#giu')")
+        await ancora("pronta", "F5")
         await fai(s, "parent.postMessage({ ricordi: location.pathname + '/../../../../accedi' }, '*'); parent.postMessage({ ricordi: location.pathname, resto: '/../../../../accedi' }, '*')")
         ver((await s.valuta("location.href")).endswith("/altra.html?x=1#giu"), f"{chi}: la pagina non puo' far comparire nella barra un altro indirizzo di Jack", await s.valuta("location.href"))
         await s.valuta("postMessage({ ricorda: ['a', 'falso'] }, '*'); postMessage({ ricordi: location.pathname }, '*')")
