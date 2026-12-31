@@ -43,6 +43,8 @@ MOSTRE = ("Queste sono le mostre aperte a Milano. **Ultimo weekend (molte chiudo
           "«Matisse» è al MUDEC. 10:00-19:30 gli orari di tutte. mediaworld.it non mi fa entrare: vado su idealo.it.")
 ver(a.pulito(MOSTRE, IT) == MOSTRE, "una risposta buona resta intera", a.pulito(MOSTRE, IT))
 ver(a.pulito(MOSTRE + " L'utente vuole altro.", IT) == MOSTRE, "e anche se poi viene un pensiero", a.pulito(MOSTRE + " L'utente vuole altro.", IT))
+DUE = "Boldini a Palazzo Reale. Chiude il 10 gennaio. Fabro al MUDEC. Chiude il 10 gennaio."
+ver(a.pulito(DUE, IT) == DUE, "due mostre con la stessa data la tengono tutte e due", a.pulito(DUE, IT))
 ver(a.pulito("Il quaderno dice: se manca, cerca.", IT) == a.pulito("Vado a leggere la pagina davanti all'utente.", IT) == "", "gli appunti interni no")
 ver(a.pulito("Devo decidere cosa fare. Leggo la pagina. Leggo la pagina per vedere i campi. Lascio vuoto.", IT) == "Leggo la pagina.", "dopo un pensiero, una frase sola")
 ver(a.pulito("mediaworld.it non mi fa entrare: vado su idealo.it. mediaworld.it non mi fa entrare: vado su idealo.it.", IT).count("idealo") == 1, "la stessa frase una volta sola")

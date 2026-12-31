@@ -49,7 +49,7 @@ def pulito(testo, chiesto="") -> str:
         return sua not in ("", "en") and len(nuda.split()) >= 4 and bool(_INGLESE.search(nuda)) and fatto_lingue.lingua(nuda) == "en"   # un pensiero in inglese a chi scrive in italiano
     tagli = [0, *(m.end() for m in _FRASI.finditer(coperto)), len(testo)]
     pezzi = [(testo[a:b].strip(), coperto[a:b].strip()) for a, b in zip(tagli, tagli[1:]) if b > a]
-    pezzi = [p for n, p in enumerate(pezzi) if p[0] not in (x[0] for x in pezzi[:n])] if len(pezzi) < 60 else pezzi   # la stessa frase due volte
+    pezzi = [p for n, p in enumerate(pezzi) if not n or p[0] != pezzi[n - 1][0]]   # la stessa frase due volte di fila. Lontane no: due mostre possono chiudere lo stesso giorno
     primo = next((n for n, (f, nuda) in enumerate(pezzi) if pensiero(f, nuda)), None)
     if primo is None:
         return " ".join(f for f, _nuda in pezzi)
