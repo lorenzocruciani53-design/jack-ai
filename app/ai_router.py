@@ -4172,7 +4172,7 @@ async def chat_completion(
             dillo, storte = f"{dillo} {premesse.frasi(storte, True)}", []
         ha_le_app = bool(app_collegate) or await asyncio.to_thread(connettori.compresi, username)
         accanto_a_lui = (seguito.anche_in_italiano(chiesto) or seguito.avviso_in_inglese(chiesto) or seguito.sui_social(chiesto, [a.get("servizio") for a in app_collegate], ha_le_app)
-                         or seguito.app_senza_piano(chiesto, ha_le_app) or seguito.senza_idee(chiesto) or seguito.accanto(chiesto))
+                         or seguito.app_senza_piano(chiesto, ha_le_app) or seguito.senza_idee(chiesto) or seguito.accanto(chiesto) or ("" if stampo or delicata or nel_team.testo else seguito.breve(chiesto, campo, sicuro, prefs["stile_risposte"])))
         if stampo := stampo + accanto_a_lui + formato.nota(chiesto, campo, lettera and not dillo) + patti.nota(chiesto, campo, history, domanda is not None) + premesse.accanto(storte, campo == campi.TESTO) + (lettere.accanto(dillo, chiesto, adesso_da_lui.date()) if dillo and not vocale else ""):
             if senza_posta and not dillo:
                 stampo = posta_pronta.forma(*_chi_firma(prefs, username))
@@ -9163,6 +9163,8 @@ def _non_si_cerca(stato: dict, nome: str, cercato) -> str:
         return smista.DAL_SUO_TESTO
     if team_jack.non_sul_web(cercato, stato.get("azienda")):
         return team_jack.NON_SUL_WEB
+    if seguito.non_serve_cercare(intera):
+        return seguito.RISPONDI_TU
     if nome in giri_a_vuoto.RICERCHE:  # la fattura di un cliente sta nel suo gestionale: il nome del cliente non va in un motore di ricerca
         cercato = cercato or stato["user_message"]
         return lavoro_pc.sta_da_lui(intera, cercato, bool(stato.get("luogo_pc")), stato.get("muri") or ()) or giri_a_vuoto.gia_cercata(stato, cercato)

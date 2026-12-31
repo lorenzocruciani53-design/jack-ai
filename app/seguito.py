@@ -161,9 +161,53 @@ def _corpo(risposta: str) -> str:
     return re.sub(r"```(?:suggeriment\w+|scelta|quiz)\n.*?(?:```|\Z)", " ", risposta, flags=re.S)
 
 
+# «Come faccio a far pagare con carta sul mio sito?»: 539 parole. «Come tolgo una macchia di vino?»: 290 (31/12/2026). Chi vuole di piu' lo chiede.
+_VUOLE_TANTO = re.compile(r"\b(?:dettagliat\w*|nel dettaglio|dettagli|approfond\w*|complet[oa]|completamente|tutt[oiae]|guida|passo (?:per|dopo) passo|spiega\w* bene|per bene|(?:\w+ )?lung[oa]|elenc\w+|lista|confront\w*|tabella|"
+                           r"differenz[ae]|ricett[ae]|programma|scheda|menu|itinerario|tema|saggio|relazione|ricerca|riassu\w+|storia|favola|esercizi\w*|codice|script|formula|almeno \d+|\d+ (?:idee|modi|esempi|consigli|parole|righe))\b")
+BREVE = "\n\n[Nota dell'app, da seguire senza citarla: la domanda e' corta. Prima frase: la risposta. Poi solo quello che serve per usarla, al massimo 110 parole in tutto, senza titoli. Se le strade sono tante di' quella che va bene quasi sempre e, in una frase, quando ne serve un'altra.]"
+_CORTI = (campi.DOMANDA, campi.PROCEDURA, campi.DECISIONE, campi.CHIACCHIERA, campi.ATTUALITA)
+
+
+# «Come chiedo un aumento al capo?», «che differenza c'e' tra api e webhook?»: cercava sul web e aspettava, per cose che non cambiano mai (31/12/2026).
+_NON_CAMBIA = re.compile(r"^\W*(?:ma |e |senti |scusa )?(?:come (?:glielo |lo |gli |le )?(?:chied|dic|rispond|spieg|convinc|comport|perdon|parl)\w+\b|come faccio a (?:chiedere|dire|rispondere|spiegare|convincere|parlare)\b|(?:che|qual e la|qual e) differenza (?:c'?e|ce|passa|c e)?\b)")
+_CAMBIA_SPESSO = re.compile(r"\d|\b(?:cost\w+|prezz\w+|tariff\w+|legg[ei]|bonus|tass\w+|impost\w+|scad\w+|normativ\w+|pension\w+|inps|isee|spid|cie|oggi|adesso|ultim\w+|nuov\w+|miglior\w*|compr\w+|modell\w+|version\w+|pian[oi]|abbonament\w*|contratt\w+|bollett\w+|rimbors\w+|"
+                            r"assicuraz\w+|visto|passaport\w+|banc[ah]\w*|comune|agenzia|ufficio|ospedale|medic\w+|farmac\w+|cerca\w*|online|sito|telefono|numero)\b")
+RISPONDI_TU = "Questa ricerca non serve: e' una cosa che non cambia nel tempo, e la sai. Rispondi adesso con quello che sai, in poche righe, senza dire che non hai cercato."
+
+
+def non_serve_cercare(chiesto) -> bool:
+    if not isinstance(chiesto, str) or not 10 <= len(chiesto) <= 160 or re.search(r"(?<=[a-zà-ù,] )[A-ZÀ-Þ]", chiesto):   # un nome proprio: puo' essere un prodotto, o un ufficio
+        return False
+    piano = campi._piatto(chiesto)
+    return bool(_NON_CAMBIA.search(piano)) and not _CAMBIA_SPESSO.search(piano)
+
+
+def _domanda_corta(chiesto) -> bool:
+    return isinstance(chiesto, str) and len(chiesto.split()) <= 25 and "\n" not in chiesto.strip() and not _VUOLE_TANTO.search(campi._piatto(chiesto))
+
+
+def breve(chiesto, campo: str, sicuro: int, stile: str = "") -> str:
+    """Le domande corte che non hanno un modulo loro: senza questa nota l'AI scriveva una pagina."""
+    return BREVE if sicuro < 2 and campo in _CORTI and stile != "dettagliato" and "?" in str(chiesto) and _domanda_corta(chiesto) else ""
+
+
+def _troppo_lunga(stato: dict, risposta) -> str:
+    if (stato.get("seguito_detto") or stato.get("vocale") or not stato.get("normale") or stato.get("campo") not in _CORTI or stato.get("luogo_pc") or stato.get("progetto_codice") or stato.get("dillo") or stato.get("con_allegati")
+            or stato.get("delicata") or stato.get("media") or stato.get("coda") or (stato.get("prefs") or {}).get("stile_risposte") == "dettagliato" or not isinstance(risposta, str) or not _domanda_corta(stato.get("chiesto")) or "```testo" in risposta or getattr(stato.get("nel_team"), "testo", "")):
+        return ""
+    quante = len(_corpo(risposta).split())
+    if quante <= 210:
+        return ""
+    stato["seguito_detto"] = True
+    return (f"(Controllo automatico di Jack, non dell'utente) La domanda e' corta e la risposta e' di {quante} parole: chi la legge dal telefono si perde. Riscrivila in al massimo 130 parole: per prima la risposta, poi la strada piu' semplice, una sola, con i passi che servono davvero. "
+            "Tieni giusti i numeri, i nomi e gli avvertimenti di sicurezza, e non aggiungere niente di nuovo; quello che togli non lo nominare. Rispondi solo con la risposta nuova, senza scusarti e senza parlare di questo controllo.")
+
+
 def manca(stato: dict, risposta) -> str:
     """La nota per l'AI quando la risposta ha rifatto lo stesso errore, una volta sola; "" = va bene."""
     tipo = stato.get("seguito") or ""
+    if not tipo and (nota := _troppo_lunga(stato, risposta)):
+        return nota
     if not tipo or stato.get("seguito_detto") or stato.get("vocale") or not isinstance(risposta, str) or not risposta.strip():
         return ""
     corpo = _corpo(risposta)
