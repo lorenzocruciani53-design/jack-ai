@@ -62,6 +62,7 @@ from . import due_parole  # «ristoranti pesce Lecce», scritto come in un motor
 from . import ridetta  # «Milano», e tornava la risposta di prima con la stessa domanda in fondo
 from . import solo_la_cosa  # «ho il diabete, trovami delle scarpe comode»: a un sito e a un motore di ricerca va la cosa, e basta
 from . import voci_che_mostrano  # «Accetto i termini», «Attiva la prova gratuita»: impegnano l'utente, e prima glielo si domanda
+from . import patti_sul_pc  # lo stesso fuori dal browser di Jack: nel suo Chrome, nell'installazione di un programma, con Invio
 from . import cerco_ora  # «Cerco ora.», e la risposta finiva li'
 from . import mai_cercato  # «Ho cercato: 19 €», e non aveva cercato niente
 from . import chiamate_scritte  # «funzione: pc_browser_apri / parametri: …», scritto nella risposta invece di farlo
@@ -8203,7 +8204,7 @@ async def _il_gesto(stato: dict, pc: dict, nome: str, argomenti: dict, modo: str
     if nome != "pc_apri":
         _fai_vedere(stato, pc, nome, argomenti)
     if nome in ("pc_finestra_leggi", "pc_finestra_usa"):
-        return await _senza_mouse(stato, pc, nome, argomenti)
+        return await _senza_mouse(stato, pc, nome, argomenti, modo)
     if nome == "pc_messaggio":
         return await pc_veloce.messaggio(stato, argomenti, _esegui_schermo)
     if nome == "pc_leggi_schermo" and argomenti.get("indietro"):
@@ -8296,6 +8297,11 @@ async def _il_gesto(stato: dict, pc: dict, nome: str, argomenti: dict, modo: str
     invio = await _invio_a_qualcuno(stato, pc, nome, argomenti)
     if invio and argomenti.get("serie"):
         return passi_pc.DA_SOLO
+    no, chiesto_adesso = await _un_patto_sullo_schermo(stato, pc_nome, modo, nome, argomenti, bool(invio))
+    if no:
+        return no
+    if chiesto_adesso and invio and not str(invio.get("testo") or "").strip():
+        invio = None   # «Accetta e invia»: per lo stesso clic ha appena detto di si'
     chiave_mandati = (utente, chat)
     mandati_qui = [m for m in _GIA_MANDATI.get(chiave_mandati, []) if time.time() - m[2] < _MANDATO_DA_POCO]
     if invio and "chieste" in stato and not stato["chieste"] and any(
@@ -8393,6 +8399,7 @@ async def _il_gesto(stato: dict, pc: dict, nome: str, argomenti: dict, modo: str
         davanti = next((f[2:] for f in esito.get("finestre") or [] if str(f).startswith("» ")), "")
         if davanti:
             stato["finestra_vista"] = davanti
+        stato["finestra_in_foto"] = davanti
         descrizione = await _descrivi_schermo(esito, str(argomenti.get("domanda") or ""), stato=stato)
         stato["ultimo_schermo"], stato["punti_visti"] = descrizione, True
         return descrizione
@@ -8558,7 +8565,7 @@ async def _aspetta_risposta(stato: dict, pc_id: str, a_chi: str, testo: str) -> 
 _NON_PARTITO = re.compile(r"(?m)^\s*(?:Errore: )?(?:PAUSA|FERMATO|BLOCCATO|NON CLICCATO|(?:INVIO )?NON PREMUTO|NON FATTO|Quello è un campo password|NON MANDATO)\b")
 
 
-async def _senza_mouse(stato: dict, pc: dict, nome: str, argomenti: dict) -> str:
+async def _senza_mouse(stato: dict, pc: dict, nome: str, argomenti: dict, modo: str = "auto") -> str:
     """Una finestra letta o usata da dentro, anche dietro (senza_mouse.py, sul PC). Messaggi e pagamenti mai da qui: quelli hanno
     i loro controlli, e la conferma dell'utente."""
     elemento = _TIPO_ELEMENTO.sub("", str(argomenti.get("nome") or ""))
@@ -8568,6 +8575,8 @@ async def _senza_mouse(stato: dict, pc: dict, nome: str, argomenti: dict) -> str
         if _PULSANTE_INVIO.search(elemento) or argomenti.get("manda_a"):
             return (f"NON PREMUTO: «{elemento}» manda qualcosa, e da qui non si puo'. Per un messaggio usa pc_messaggio; se no porta "
                     "davanti la finestra (pc_finestre) e usa pc_clicca_elemento con «manda_a»: l'utente conferma.")
+        if no := (await _un_patto_sullo_schermo(stato, pc["nome"], modo, nome, argomenti))[0]:
+            return no
     a = {k: v for k, v in argomenti.items() if k in ("finestra", "cerca", "numero", "testo", "sostituisci", "spiegazione", "mi_aspetto")}
     esito = await _chiedi_schermo(stato, pc["id"], _AZIONI_SCHERMO[nome], {**a, "nome": elemento} if elemento else a, attesa=60)
     if esito.get("ok"):
@@ -8583,17 +8592,31 @@ async def _senza_mouse(stato: dict, pc: dict, nome: str, argomenti: dict) -> str
 
 
 async def _se_e_un_patto(stato: dict, pc_nome: str, modo: str, sito: str, elemento: str, argomenti: dict) -> str:
-    """«Accetto i termini», «Attiva la prova gratuita»: impegnano lui, e se non l'ha chiesto prima di premerli glielo si domanda, una volta sola. "" = si preme (rilettura del 29/12/2026).
-    Conta il nome che sta nell'elenco, non quello che scrive l'AI; un «no» vale per tutta la richiesta, e un «sì» anche, tranne che per un abbonamento o una prova saltati fuori dopo: quelli poi si pagano (30/12/2026)."""
-    elenco, gia = elenco_visto._elenco(stato, "pc_browser_clicca", argomenti), stato.setdefault("patti_chiesti", {})
+    """«Accetto i termini», «Attiva la prova gratuita», nel browser di Jack. "" = si preme (rilettura del 29/12/2026). Conta il nome che sta nell'elenco, non quello che scrive l'AI (30/12/2026)."""
+    elenco = elenco_visto._elenco(stato, "pc_browser_clicca", argomenti)
     vero, che = voci_che_mostrano.che_impegna(stato, elenco_visto._chiave("pc_browser_clicca", str(stato.get("pc_id") or ""), argomenti), elenco, elenco_visto._di_chi(elenco, argomenti, False), elemento)
-    if not che or not gia.get("no") and (gia.get("si") and (che != "prova" or gia["si"] == "prova") or che not in ("patto", "prova") and (argomenti.get("manda_a") or not argomenti.get("dal_campo") and _PULSANTE_INVIO.search(vero))):   # quello che parte ha gia' la sua conferma (non con Invio in un campo)
+    parte = bool(argomenti.get("manda_a") or not argomenti.get("dal_campo") and _PULSANTE_INVIO.search(vero))   # quello che parte ha gia' la sua conferma (non con Invio in un campo)
+    return await _chiedi_il_patto(stato, pc_nome, modo, sito or "questo sito", vero, che, parte, che and voci_che_mostrano.l_ha_ordinato(stato, che, vero), argomenti.get("spiegazione"))
+
+
+async def _un_patto_sullo_schermo(stato: dict, pc_nome: str, modo: str, nome: str, argomenti: dict, parte: bool = False) -> tuple[str, bool]:
+    """Lo stesso fuori dal browser di Jack: nel Chrome dell'utente, nell'installazione di un programma, con Invio (patti_sul_pc.py, 31/12/2026). (il motivo per cui non si preme, se gliel'ha chiesto adesso)."""
+    if nome not in ("pc_clicca", "pc_clicca_elemento", "pc_finestra_usa", "pc_premi_tasti", "pc_scrivi_testo"):
+        return "", False
+    dove = patti_sul_pc.finestra(stato, nome, argomenti)
+    vero, che = patti_sul_pc.quale(stato, nome, argomenti, dove, _etichetta_vicina(stato, argomenti.get("x"), argomenti.get("y")) if nome == "pc_clicca" else "")
+    prima = (stato.get("patti_chiesti") or {}).get("si")
+    no = await _chiedi_il_patto(stato, pc_nome, modo, _senza_browser(dove)[:60] or pc_nome, vero, che, parte, che and patti_sul_pc.l_ha_ordinato(stato, che, vero, dove), argomenti.get("spiegazione"))
+    return no, modo != "ignora" and stato["patti_chiesti"].get("si") != prima
+
+
+async def _chiedi_il_patto(stato: dict, pc_nome: str, modo: str, dove: str, vero: str, che: str, parte: bool, ordinato: bool | None, perche) -> str:
+    """Impegna lui, e se non l'ha chiesto prima di premerlo glielo si domanda, una volta sola. "" = si preme. Un «no» vale per tutta la richiesta, e un «sì» anche, tranne che per un abbonamento o una prova saltati
+    fuori dopo: quelli poi si pagano (30/12/2026). parte: e' un invio, che ha gia' la sua conferma."""
+    gia = stato.setdefault("patti_chiesti", {})
+    if not che or not gia.get("no") and (ordinato or gia.get("si") and (che != "prova" or gia["si"] == "prova") or parte and che not in ("patto", "prova")):
         return ""
-    ordinato = voci_che_mostrano.l_ha_ordinato(stato, che)
-    if ordinato and not gia.get("no"):
-        return ""
-    dettagli = {"tipo": "sito", "rischio": "normale", "una_volta": True, "che": "altro", "comando": vero[:80], "dove": sito or "questo sito", "pc": pc_nome, "modo": modo, "cartella": "",
-                "perche": " ".join(str(argomenti.get("spiegazione") or "").split())[:300]}
+    dettagli = {"tipo": "sito", "rischio": "normale", "una_volta": True, "che": "altro", "comando": vero[:80], "dove": dove, "pc": pc_nome, "modo": modo, "cartella": "", "perche": " ".join(str(perche or "").split())[:300]}
     if gia.get("no") or ordinato is False or modo != "ignora" and not await collegamento_pc.chiedi_consenso(stato["username"], f"{stato.get('conv_id') or ''}#messaggio#{secrets.token_hex(8)}", lambda d: _evento("consenso", d), dettagli):
         stato["detto_no"] = gia["no"] = True
         return f"L'utente NON vuole premere «{vero[:80]}»: non premerlo e non riprovare. Se senza non si va avanti digli dove sei arrivato, e chiedigli in chat come vuole procedere."
