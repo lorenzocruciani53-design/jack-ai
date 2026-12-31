@@ -51,7 +51,7 @@ albero = ast.parse((RADICE / "app" / "voce.py").read_text(encoding="utf-8"))
 VOCI = next(ast.literal_eval(n.value) for n in albero.body
             if isinstance(n, ast.Assign) and any(getattr(t, "id", None) == "VOCI" for t in n.targets))
 chk("app/voce.py ha 8 voci con due colori", len(VOCI) == 8 and all(len(v["colori"]) == 2 for v in VOCI), len(VOCI))
-FONDI = {"chiaro": "#fdfdfc", "scuro": "#1a1a19", "chiamata": "#101012"}
+FONDI = {"chiaro": "#ffffff", "scuro": "#11141c", "chiamata": "#101012"}
 TABELLA = {"Sofia": "#9b83ea", "Giulia": "#f1627f", "Marta": "#f36600", "Elena": "#5a6cf0",  # §12, «Davanti» nel chiaro
            "Luca": "#38a397", "Marco": "#2a99e4", "Pietro": "#3a2f8f", "Nico": "#e8458b"}
 
@@ -101,7 +101,7 @@ for v in VOCI:
 PAGINA = r"""<!DOCTYPE html>
 <html lang="it" data-tema="chiaro"><head><meta charset="utf-8"><title>Sfera</title>
 <style>
-  body { margin: 0; background: #fdfdfc; }
+  body { margin: 0; background: #ffffff; }
   .riga { display: flex; flex-wrap: wrap; gap: 8px; }
   canvas { display: block; width: 240px; height: 240px; }
   #g { position: absolute; top: 3000px; left: 0; }
@@ -503,7 +503,7 @@ else:
         if isinstance(colori, list) and len(colori) == len(VOCI):
             for v, c in zip(VOCI, colori):
                 nome = v["nome"]
-                chk(f"{nome}, tema chiaro: davanti almeno 3:1 sul fondo #fdfdfc ({c['chiaro'][0]}, {contrasto(c['chiaro'][0], FONDI['chiaro']):.2f}:1)",
+                chk(f"{nome}, tema chiaro: davanti almeno 3:1 sul fondo #ffffff ({c['chiaro'][0]}, {contrasto(c['chiaro'][0], FONDI['chiaro']):.2f}:1)",
                     contrasto(c["chiaro"][0], FONDI["chiaro"]) >= 3)
                 chk(f"{nome}, tema chiaro: dietro almeno 1,6:1", contrasto(c["chiaro"][1], FONDI["chiaro"]) >= 1.6, c["chiaro"])
                 for tema in ("scuro", "chiamata"):

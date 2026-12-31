@@ -80,7 +80,7 @@ public class IconaAppPlugin extends Plugin {
         }
         int notte = attivita.getResources().getConfiguration().uiMode & android.content.res.Configuration.UI_MODE_NIGHT_MASK;
         boolean scuro = notte == android.content.res.Configuration.UI_MODE_NIGHT_YES;
-        colora(attivita, scuro, scuro ? "#1a1a19" : "#fdfdfc");
+        colora(attivita, scuro, scuro ? "#11141c" : "#ffffff");
     }
 
     private static void colora(android.app.Activity attivita, boolean scuro, String colore) {

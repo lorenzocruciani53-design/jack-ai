@@ -260,21 +260,26 @@ html[data-animazioni="off"] .imp-mem-gruppo { animation: none; }
 /* --------------------------------------------------------------------------
    Jack Code: la sua schermata, i PC collegati e il permesso per i comandi
    -------------------------------------------------------------------------- */
-/* Chat | Code: due app, come Claude e Claude Code. «Jack Code» non e' piu' una voce del menu. */
+/* Chat | Code: due app. «Jack Code» non e' piu' una voce del menu. Solo i nomi: accanto a quello scelto c'e' il suo pianeta. */
 #btn-jack-code { display: none !important; }
-.cambia-app { position: relative; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 3px; margin: 0 12px 8px; padding: 3px; border-radius: 12px; background: var(--bg-tenue); }
+.cambia-app { position: relative; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 3px; margin: 2px 12px 12px; padding: 3px; border-radius: 999px; background: var(--sul-cielo); }
 .cambia-app[hidden], .cambia-app a[hidden] { display: none; }
 /* La pastiglia della scheda scelta scorre da una all'altra (passaggio.js dice quante sono e quale e'). */
 .cambia-pastiglia {
-  position: absolute; left: 3px; top: 3px; bottom: 3px; width: calc((100% - 6px - 3px * (var(--quante) - 1)) / var(--quante)); border-radius: 9px;
+  position: absolute; left: 3px; top: 3px; bottom: 3px; width: calc((100% - 6px - 3px * (var(--quante) - 1)) / var(--quante)); border-radius: 999px;
   background: var(--bg-scelto, var(--bg-card)); box-shadow: var(--ombra-piccola); transform: translateX(calc((100% + 3px) * var(--quale)));
   transition: transform 0.16s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 .cambia-app a {
-  position: relative; display: flex; align-items: center; justify-content: center; gap: 7px; height: 32px; border-radius: 9px;
-  color: var(--muto); font-size: 0.88em; font-weight: 500; text-decoration: none; transition: color 0.2s;
+  position: relative; display: flex; align-items: center; justify-content: center; height: 32px; border-radius: 999px;
+  color: var(--muto); font-size: 0.88em; font-weight: 550; text-decoration: none; transition: color 0.2s;
 }
-.cambia-app a .icona { width: 15px; height: 15px; }
+.cambia-app a .icona { display: none; }
+.cambia-app a::before {
+  content: ""; width: 5px; height: 5px; margin-inline: -12px 7px; border-radius: 50%; background: var(--accento); transform: scale(0);
+  transition: transform 0.24s cubic-bezier(0.3, 1.6, 0.5, 1);
+}
+.cambia-app a.attiva::before { transform: none; }
 .cambia-app a:hover { color: var(--testo); }
 .cambia-app a.attiva { color: var(--testo); }
 /* La pagina di la' tarda ad arrivare (rete ferma) */
@@ -285,54 +290,93 @@ body.app-code #btn-nuova-chat { display: flex; } /* in Code «Nuova sessione» s
 /* Il menu di Jack Code: sessioni divise per cartella */
 .code-gruppo { margin-bottom: 2px; }
 .code-gruppo-testa {
-  display: flex; align-items: center; gap: 7px; min-height: 32px; padding: 3px 4px 3px 8px; border-radius: 9px;
+  position: relative; display: flex; align-items: center; gap: 7px; min-height: 32px; padding: 3px 11px 3px 8px; border-radius: 9px;
   color: var(--muto); font-size: 0.85em; cursor: pointer; user-select: none; outline: none;
 }
-.code-gruppo-testa:hover, .code-gruppo-testa:focus-visible { background: var(--bg-sopra); }
+.code-gruppo-testa:hover, .code-gruppo-testa:focus-visible { background: var(--sul-cielo); }
 .code-gruppo-testa > .icona { flex: none; width: 15px; height: 15px; }
-.code-gruppo-testa > .icona:first-child { width: 12px; height: 12px; transition: transform 0.15s; }
+/* Un segno solo: la cartella, che sotto il mouse diventa la freccia per chiudere il gruppo. */
+.code-gruppo-testa > .icona:first-child { width: 13px; height: 13px; margin: 0 -21px 0 1px; opacity: 0; transition: transform 0.15s, opacity 0.15s; }
+.code-gruppo-testa > .icona:nth-child(2) { transition: opacity 0.15s; }
+.code-gruppo-testa:is(:hover, :focus-visible) > .icona:first-child { opacity: 1; }
+.code-gruppo-testa:is(:hover, :focus-visible) > .icona:nth-child(2) { opacity: 0; }
+@media (hover: none) { .code-gruppo-testa > .icona:first-child { opacity: 1; } .code-gruppo-testa > .icona:nth-child(2) { opacity: 0; } }
 .code-gruppo.chiuso .code-gruppo-testa > .icona:first-child { transform: rotate(-90deg); }
 .code-gruppo-nome { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--testo); font-weight: 600; }
-.code-gruppo-pc { flex: none; margin-left: auto; padding: 1px 7px; border-radius: 999px; background: var(--bg-tenue); font-size: 0.86em; }
-.code-gruppo-nuova { width: 26px; height: 26px; margin-left: -2px; opacity: 0; transition: opacity 0.15s; }
+.code-gruppo-pc { flex: 0 1 auto; min-width: 0; margin-left: auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.88em; opacity: 0.85; transition: opacity 0.15s; }
+.code-gruppo-nuova { position: absolute; inset-inline-end: 4px; top: 50%; width: 26px; height: 26px; margin-top: -13px; opacity: 0; transition: opacity 0.15s; }
+.code-gruppo-testa:is(:hover, :focus-within) .code-gruppo-pc { opacity: 0; }
 .code-gruppo-nuova .icona { width: 15px; height: 15px; }
 .code-gruppo-testa:hover .code-gruppo-nuova, .code-gruppo-nuova:focus-visible { opacity: 1; }
-.code-gruppo-sessioni { margin: 1px 0 4px 14px; padding-left: 7px; border-left: 1px solid var(--bordo); }
+.code-gruppo-sessioni { margin: 1px 0 6px; }
+.code-gruppo-sessioni > .voce-conversazione { padding-inline-start: 30px; } /* il titolo sotto il nome della cartella */
 .code-gruppo.chiuso .code-gruppo-sessioni { display: none; }
 .code-quando { flex: none; color: var(--muto); font-size: 0.8em; }
 .voce-conversazione:hover .code-quando { display: none; }
-@media (hover: none) { .code-gruppo-nuova { opacity: 1; } }
+@media (hover: none) { .code-gruppo-testa { padding-inline-end: 4px; } .code-gruppo-nuova { position: static; margin: 0; opacity: 1; } .code-gruppo-testa .code-gruppo-pc { opacity: 0.85 !important; } .code-gruppo-pc:empty + .code-gruppo-nuova { margin-inline-start: auto; } }
 
 .code-testa { display: none; }
 body.app-code .benvenuto-titolo { display: none; } /* (per classe: vale anche per la copia che sfuma quando parte il messaggio) */
-body.app-code .code-testa { display: flex; flex-direction: column; align-items: center; gap: 6px; animation: code-entra 0.32s ease-out; }
-.code-logo {
-  display: grid; place-items: center; width: 46px; height: 46px; margin-bottom: 4px;
-  border: 1px solid var(--bordo); border-radius: 14px; background: var(--bg-card); box-shadow: var(--ombra-piccola);
+body.app-code .code-testa { position: relative; isolation: isolate; display: flex; flex-direction: column; align-items: center; gap: 6px; animation: code-entra 0.32s ease-out; }
+.code-logo { display: none; } /* (nelle copie salvate prima del 31/12/2026: passaggio.js) */
+/* Il segno di Jack, grande: la casella e' il nucleo, e attorno passano due orbite larghe che sfumano una da una parte e una dall'altra. Stanno fuori dalle parole.
+   Entrano girando, poi restano ferme; gira solo il pianeta. Sul telefono, dove la casella sta in basso, girano attorno al titolo. */
+.code-orbite {
+  --piega: 10deg; position: absolute; left: 50%; top: calc(100% + 22px); z-index: -1; aspect-ratio: 112 / 46; min-height: 330px; max-height: 78vh;
+  width: max(min(1120px, 100%), min(900px, 126%)); /* dove il foglio e' stretto passano oltre i bordi, se no toccavano la casella */
+  pointer-events: none; transform: translate(-50%, -50%); animation: orbite-entrano 1.5s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
-.code-logo .icona { width: 22px; height: 22px; }
-.code-nome { font-size: 1.7em; font-weight: 600; letter-spacing: -0.025em; }
+body.app-code .benvenuto { overflow-x: clip; }
+@media (max-width: 760px) { .code-orbite { --piega: 14deg; top: 50%; width: 470px; min-height: 280px; } }
+.code-orbite > span { position: absolute; inset: 0; transform: rotate(calc(var(--piega) * -1)); }
+.code-orbite > span:first-child { transform: rotate(var(--piega)); }
+.code-orbite > span::before {
+  content: ""; position: absolute; inset: 0; border: 1px solid color-mix(in srgb, var(--accento) var(--orbite), var(--bordo-forte)); border-radius: 50%;
+  -webkit-mask: linear-gradient(to right, #000 12%, transparent 80%); mask: linear-gradient(to right, #000 12%, transparent 80%);
+}
+.code-orbite > span:first-child::before { -webkit-mask-image: linear-gradient(to left, #000 12%, transparent 80%); mask-image: linear-gradient(to left, #000 12%, transparent 80%); }
+.code-orbite i { position: absolute; inset: 0; transform: translate(-18.4%, 46.5%); } /* parte da li', e con le animazioni spente ci resta */
+.code-orbite b { position: absolute; left: 50%; top: 50%; width: 7px; height: 7px; margin: -3.5px 0 0 -3.5px; border-radius: 50%; background: var(--accento); }
+@keyframes orbite-entrano { from { opacity: 0; transform: translate(-50%, -50%) rotate(-16deg) scale(0.94); } }
+:root { --orbite: 42%; }
+html[data-tema="scuro"] { --orbite: 52%; }
+.code-nome { font-size: 1.85em; font-weight: 650; letter-spacing: -0.032em; }
 .code-sotto { max-width: 430px; color: var(--muto); font-size: 0.95em; line-height: 1.5; }
 @keyframes code-entra { from { opacity: 0; transform: translateY(6px); } }
 
+/* Dove lavora: una vaschetta sola, che esce da sotto la casella. */
 .code-luogo {
-  display: flex; flex-wrap: wrap; align-items: center; gap: 6px;
-  max-width: calc(var(--larghezza-chat) - 2 * var(--spazio-laterale)); margin: 10px auto 0; padding: 0 4px;
+  display: flex; flex-wrap: wrap; align-items: center; gap: 2px; width: calc(100% - 40px);
+  max-width: calc(var(--larghezza-chat) - 2 * var(--spazio-laterale) - 40px); margin: -18px auto 0; padding: 24px 8px 6px;
+  border: 1px solid var(--bordo); border-top: 0; border-radius: 0 0 22px 22px; background: color-mix(in srgb, var(--bg-lato) 55%, var(--bg));
   animation: code-entra 0.32s ease-out;
 }
+body.app-code #form-invio { position: relative; z-index: 1; }
 .code-luogo[hidden] { display: none; }
 .code-chip {
   display: inline-flex; align-items: center; gap: 6px; max-width: 260px; height: 32px; padding: 0 11px;
-  border: 1px solid var(--bordo); border-radius: 999px; background: var(--bg-input); color: var(--testo);
-  font: inherit; font-size: 0.86em; cursor: pointer; transition: background 0.15s, border-color 0.15s;
+  border: 0; border-radius: 10px; background: none; color: var(--testo);
+  font: inherit; font-size: 0.86em; cursor: pointer; transition: background 0.15s, color 0.15s;
 }
 .code-chip span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .code-chip .icona { flex: none; width: 15px; height: 15px; color: var(--muto); }
 .code-chip .icona:last-child { width: 13px; height: 13px; margin-left: -1px; }
-.code-chip:hover { background: var(--bg-tenue); border-color: var(--bordo-forte); }
-.code-chip.da-scegliere { border-color: color-mix(in srgb, var(--accento) 45%, var(--bordo)); color: var(--accento); }
+.code-chip:hover { background: var(--sul-cielo); color: var(--testo); }
+.code-chip.da-scegliere { background: var(--accento-tenue); color: var(--accento); }
 .code-chip.da-scegliere .icona { color: var(--accento); }
-.code-chip-tenue { border-style: dashed; background: none; color: var(--muto); }
+.code-chip-tenue { color: var(--muto); }
+.code-chip .code-punto + .icona { display: none; }
+@media (max-width: 480px) { /* tutto su una riga: di «Temporanea» resta l'icona, e i nomi lunghi si accorciano */
+  .code-luogo { flex-wrap: nowrap; width: calc(100% - 16px); padding-inline: 5px; }
+  .code-chip { flex: 0 1 auto; min-width: 0; padding: 0 8px; }
+  .code-chip-prova { flex: none; margin-inline-start: auto; }
+  .code-chip-prova.code-chip-tenue span { display: none; }
+}
+/* Lo stesso con la chat stretta accanto al pannello. */
+body.colonna-stretta .code-luogo { flex-wrap: nowrap; width: calc(100% - 16px); padding-inline: 5px; }
+body.colonna-stretta .code-chip { flex: 0 1 auto; min-width: 0; padding: 0 8px; }
+body.colonna-stretta .code-chip-prova { flex: none; margin-inline-start: auto; }
+body.colonna-stretta .code-chip-prova.code-chip-tenue span { display: none; }
 .code-chip-tenue .icona:last-child { width: 15px; height: 15px; }
 .code-punto { flex: none; width: 8px; height: 8px; border-radius: 50%; background: color-mix(in srgb, var(--muto) 55%, transparent); }
 .code-punto.acceso { background: #22c55e; box-shadow: 0 0 0 3px rgba(34, 197, 94, 0.18); }
@@ -342,22 +386,21 @@ body.app-code .code-testa { display: flex; flex-direction: column; align-items: 
 .voce-menu.code-scelta { background: var(--bg-tenue); font-weight: 600; }
 .voce-menu .code-punto { margin: 0 5px; } /* largo quanto un'icona: i nomi restano in colonna */
 
-@media (max-width: 760px) { .code-luogo { margin-top: 8px; } }
 @media (max-width: 560px) { body.code-sessione header .marchio { display: none; } }
 /* La colonna della chat stretta (editor o anteprima larghi accanto): via le scritte, restano i pulsanti. */
 body.colonna-stretta.code-sessione header .marchio { display: none; }
 body.colonna-strettissima .code-pill .code-pill-sep, body.colonna-strettissima .code-pill .code-pill-sep ~ * { display: none; }
 
 .code-pill {
-  display: inline-flex; align-items: center; gap: 6px; min-width: 0; max-width: min(360px, 52vw); margin-left: 6px; padding: 5px 11px;
-  border: 1px solid var(--bordo); border-radius: 999px; background: var(--bg-card); color: var(--testo);
-  font: inherit; font-size: 0.84em; cursor: pointer;
+  display: inline-flex; align-items: center; gap: 6px; min-width: 0; max-width: min(360px, 52vw); height: 32px; padding: 0 9px;
+  border: 0; border-radius: 9px; background: none; color: var(--muto);
+  font: inherit; font-size: 0.84em; cursor: pointer; transition: background 0.15s, color 0.15s;
 }
 .code-pill[hidden] { display: none; }
 .code-pill span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.code-pill .icona { flex: none; width: 14px; height: 14px; color: var(--muto); }
-.code-pill-sep { color: var(--muto); }
-.code-pill:hover { background: var(--bg-tenue); }
+.code-pill .icona { display: none; }
+.code-pill .code-punto { width: 7px; height: 7px; margin-inline-end: 2px; }
+.code-pill:hover { background: var(--sul-cielo); color: var(--testo); }
 
 /* Finestre: scelta della cartella e PC collegati */
 .code-finestra-sfondo { animation: code-sfuma 0.15s ease-out; }
@@ -481,24 +524,26 @@ html[data-animazioni="off"] .code-finestra-sfondo .pannello-conferma { animation
 #btn-pannello-pc[hidden] { display: none; }
 #btn-pannello-pc.attiva { color: var(--accento); }
 #btn-pannello-pc.novita-file::after, .pp-scheda-vista.novita::after { content: ""; position: absolute; top: 7px; right: 7px; width: 7px; height: 7px; border-radius: 50%; background: var(--accento); }
-.pp-scheda-vista.novita::after { top: 4px; right: 4px; }
-.pannello-pc .pc-testa { gap: 4px; padding: 8px 8px 8px 12px; }
+.pp-scheda-vista.novita::after { top: 6px; right: 3px; width: 6px; height: 6px; }
+.pannello-pc .pc-testa { gap: 2px; padding: 8px 8px 8px 6px; container-type: inline-size; }
 .pannello-pc .icona-azione[hidden] { display: none; }
 .pannello-pc .pc-testa .icona-azione { width: 34px; height: 34px; }
 .pannello-pc .pc-testa .icona-azione .icona { width: 17px; height: 17px; }
-/* Le sezioni del pannello: schede con la loro x, e il + per aggiungerne. Se non ci stanno resta il nome di quella davanti. */
-.pp-schede { flex: 0 1 auto; min-width: 0; display: flex; gap: 2px; container-type: normal; overflow: hidden; }
-.pp-scheda-vista { position: relative; flex: 0 1 auto; min-width: 0; display: flex; align-items: center; border-radius: 9px; color: var(--muto); }
-.pp-scheda-vista:hover { background: var(--bg-tenue); color: var(--testo); }
-.pp-scheda-vista.selezionato { flex-shrink: 0; background: var(--bg-sopra); color: var(--testo); }
-.pp-scheda-vista [data-vista] { display: inline-flex; align-items: center; gap: 7px; min-width: 0; height: 32px; padding: 0 10px; border: 0; background: none; color: inherit; font: inherit; font-size: 0.86em; font-weight: 550; white-space: nowrap; cursor: pointer; }
-.pp-scheda-vista .icona { flex: none; width: 15px; height: 15px; }
-.pp-scheda-vista:not(.selezionato) [data-vista] > span:not(.pp-conta) { display: none; }
-.pp-togli { display: none; place-items: center; width: 20px; height: 20px; margin: 0 6px 0 -4px; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--muto); cursor: pointer; }
-.pp-togli .icona { width: 12px; height: 12px; }
-.pp-togli:hover { background: var(--bg-tenue); color: var(--testo); }
-.pp-scheda-vista.selezionato .pp-togli { display: grid; }
-.pp-conta { min-width: 18px; padding: 0 5px; border-radius: 999px; background: var(--accento); color: #fff; font-size: 0.74em; font-weight: 700; line-height: 18px; }
+/* Le sezioni del pannello: i loro nomi, tutti e cinque, e un pianeta sotto quello davanti. Nel pannello stretto restano le icone. */
+.pp-schede { flex: 0 1 auto; min-width: 0; display: flex; overflow: hidden; }
+.pp-scheda-vista { position: relative; flex: 0 1 auto; min-width: 0; color: var(--muto); transition: color 0.15s; }
+.pp-scheda-vista:hover { color: var(--testo); }
+.pp-scheda-vista.selezionato { flex-shrink: 0; color: var(--testo); }
+.pp-scheda-vista [data-vista] { display: inline-flex; align-items: center; gap: 6px; min-width: 0; height: 36px; padding: 0 10px; border: 0; border-radius: 9px; background: none; color: inherit; font: inherit; font-size: 0.87em; font-weight: 500; white-space: nowrap; cursor: pointer; }
+.pp-scheda-vista [data-vista]:focus-visible { outline-offset: -3px; }
+.pp-scheda-vista.selezionato [data-vista] { font-weight: 620; }
+.pp-scheda-vista.selezionato::before { content: ""; position: absolute; left: 50%; bottom: 2px; width: 5px; height: 5px; margin-left: -2.5px; border-radius: 50%; background: var(--accento); }
+.pp-scheda-vista .icona { display: none; flex: none; width: 16px; height: 16px; }
+.pp-conta { color: var(--muto); font-size: 0.92em; font-weight: 500; font-variant-numeric: tabular-nums; }
+@container (max-width: 470px) {
+  .pp-scheda-vista:not(.selezionato) .icona { display: block; }
+  .pp-scheda-vista:not(.selezionato) [data-vista] > span:not(.pp-conta) { display: none; }
+}
 .pp-conta[hidden] { display: none; }
 .pp-spazio { flex: 1; }
 .pp-vista { flex: 1; min-height: 0; display: flex; flex-direction: column; }
@@ -521,11 +566,11 @@ html[data-animazioni="off"] .code-finestra-sfondo .pannello-conferma { animation
 .pp-foglio iframe[hidden] { display: none; }
 .pannello-pc .pp-vuoto { margin: auto; max-width: 300px; padding: 24px; text-align: center; animation: code-entra 0.25s ease-out; }
 .pp-vuoto[hidden] { display: none; }
-.pp-vuoto-icona {
-  display: grid; place-items: center; width: 44px; height: 44px; margin: 0 auto 12px;
-  border: 1px solid var(--bordo); border-radius: 14px; background: var(--bg-card); color: var(--muto); box-shadow: var(--ombra-piccola);
-}
-.pp-vuoto-icona .icona { width: 20px; height: 20px; }
+.pp-vuoto-icona { position: relative; display: grid; place-items: center; width: 96px; height: 96px; margin: 0 auto 10px; color: var(--testo); }
+.pp-vuoto-icona .icona { width: 21px; height: 21px; }
+/* Una schermata vuota ha lo stesso segno del logo: l'icona e' il nucleo, attorno le due orbite e un pianeta. */
+.pp-vuoto-icona::before { content: ""; position: absolute; inset: 0; background: var(--bordo-forte); -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 96 96' fill='none' stroke='%23000' stroke-width='1.1'%3E%3Cellipse cx='48' cy='48' rx='45' ry='17' transform='rotate(-30 48 48)'/%3E%3Cellipse cx='48' cy='48' rx='45' ry='17' transform='rotate(30 48 48)'/%3E%3C/svg%3E") center / contain no-repeat; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 96 96' fill='none' stroke='%23000' stroke-width='1.1'%3E%3Cellipse cx='48' cy='48' rx='45' ry='17' transform='rotate(-30 48 48)'/%3E%3Cellipse cx='48' cy='48' rx='45' ry='17' transform='rotate(30 48 48)'/%3E%3C/svg%3E") center / contain no-repeat; }
+.pp-vuoto-icona::after { content: ""; position: absolute; left: 83px; top: 21px; width: 7px; height: 7px; border-radius: 50%; background: var(--accento); }
 .pp-vuoto-titolo { margin-bottom: 6px; font-weight: 600; }
 .pp-vuoto-testo { color: var(--muto); font-size: 0.9em; line-height: 1.5; }
 .pannello-pc.in-caricamento .pp-foglio, .pannello-pc.in-caricamento .pp-elenco { opacity: 0.6; transition: opacity 0.2s; }
@@ -580,17 +625,24 @@ html[data-animazioni="off"] .code-finestra-sfondo .pannello-conferma { animation
 html[data-animazioni="off"] .pannello-pc .pp-vuoto, html[data-animazioni="off"] .pp-diff { animation: none; }
 
 /* Jack Code: il pannello accanto alla chat (solo al computer) */
-@media (min-width: 761px) { .pannello-pc { position: relative; } }
+@media (min-width: 761px) {
+  .pannello-pc { position: relative; }
+  html:not(.rq, .finestra) body > .pannello-pc { margin-block-start: 0; overflow: visible; border: 0; background: none; box-shadow: none; }
+  html:not(.rq, .finestra) .pannello-pc .pc-testa { min-height: var(--cielo); padding: 8px 0 4px; border-bottom: 0; }
+  html:not(.rq, .finestra) .pannello-pc .pp-vista { overflow: hidden; border: 1px solid var(--bordo); border-radius: var(--raggio-foglio); background: var(--bg); box-shadow: var(--ombra-foglio); }
+}
 .pannello-pc.largo { --pc-largo: clamp(520px, 56vw, 1400px); }
-.pp-maniglia { position: absolute; top: 0; bottom: 0; left: -4px; width: 8px; z-index: 6; cursor: col-resize; touch-action: none; }
-.pp-maniglia::after { content: ""; position: absolute; top: 0; bottom: 0; left: 3px; width: 2px; background: transparent; transition: background 0.15s; }
-.pp-maniglia:hover::after, body.pp-trascino .pp-maniglia::after { background: var(--accento); }
+/* Fra la chat e il pannello: lo stesso trattino che c'e' fra due chat affiancate (finestre.css). */
+.pp-maniglia { position: absolute; top: var(--cielo); bottom: 0; left: -9px; width: 10px; z-index: 6; cursor: col-resize; touch-action: none; }
+.pp-maniglia::after { content: ""; position: absolute; top: 50%; left: 3px; width: 4px; height: 44px; margin-top: -22px; border-radius: 4px; background: var(--bordo-forte); opacity: 0; transition: opacity 0.15s, background 0.15s; }
+.pp-maniglia:hover::after, body.pp-trascino .pp-maniglia::after { opacity: 1; }
+body.pp-trascino .pp-maniglia::after { background: var(--accento); }
 body.pp-trascino { cursor: col-resize; user-select: none; }
 body.pp-trascino iframe { pointer-events: none; }
 .pp-codice { flex-direction: row; }
-.ec-albero { flex: none; width: 220px; overflow: auto; padding: 6px 6px 14px; border-right: 1px solid var(--bordo); background: var(--bg-lato); font-size: 0.86em; }
+.ec-albero { flex: none; width: 220px; overflow: hidden auto; padding: 6px 6px 14px; border-right: 1px solid var(--bordo); background: color-mix(in srgb, var(--bg-lato) 45%, var(--bg)); font-size: 0.86em; }
 .ec-albero.in-caricamento { opacity: 0.6; }
-.ec-albero-testa { display: flex; align-items: center; gap: 4px; padding: 2px 2px 6px 8px; color: var(--muto); font-size: 0.82em; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; }
+.ec-albero-testa { display: flex; align-items: center; gap: 4px; padding: 3px 2px 6px 8px; color: var(--muto); font-size: 0.92em; font-weight: 600; }
 .ec-albero-testa span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ec-albero-testa .icona-azione { width: 26px; height: 26px; }
 .ec-albero-testa .icona-azione .icona { width: 14px; height: 14px; }
@@ -598,8 +650,8 @@ body.pp-trascino iframe { pointer-events: none; }
   display: flex; align-items: center; gap: 5px; width: 100%; min-height: 27px; padding: 3px 8px; border: none; border-radius: 6px;
   background: none; color: var(--testo); font: inherit; text-align: left; cursor: pointer;
 }
-.ec-voce:hover { background: var(--bg-sopra); }
-.ec-voce.attivo { background: color-mix(in srgb, var(--accento) 13%, transparent); }
+.ec-voce:hover { background: var(--sul-cielo); }
+.ec-voce.attivo { background: var(--bg-voce); box-shadow: 0 0 0 1px var(--bordo), var(--ombra-piccola); }
 .ec-voce.ignorata { opacity: 0.55; }
 .ec-voce .icona { flex: none; width: 14px; height: 14px; color: var(--muto); }
 .ec-voce.sporco .ec-nome::after { content: " •"; color: var(--accento); }
@@ -609,15 +661,15 @@ body.pp-trascino iframe { pointer-events: none; }
 .ec-nome { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ec-nota { padding: 10px; color: var(--muto); font-size: 0.92em; line-height: 1.45; }
 .ec-lavoro { flex: 1; min-width: 0; display: flex; flex-direction: column; }
-.ec-barra { flex: none; display: flex; align-items: stretch; gap: 6px; min-height: 38px; padding-right: 8px; border-bottom: 1px solid var(--bordo); background: var(--bg-lato); }
-.ec-schede { flex: 1; min-width: 0; display: flex; overflow-x: auto; scrollbar-width: none; }
+.ec-barra { flex: none; display: flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 8px; }
+.ec-schede { flex: 1; min-width: 0; display: flex; gap: 2px; overflow-x: auto; scrollbar-width: none; }
 .ec-schede::-webkit-scrollbar { display: none; }
 .ec-scheda {
-  flex: none; display: flex; align-items: center; gap: 4px; max-width: 220px; padding: 0 6px 0 12px; border-right: 1px solid var(--bordo);
+  flex: none; display: flex; align-items: center; gap: 4px; max-width: 220px; height: 32px; padding: 0 6px 0 9px; border-radius: 10px;
   color: var(--muto); font-size: 0.84em; cursor: pointer; user-select: none;
 }
 .ec-scheda:hover { color: var(--testo); }
-.ec-scheda.attiva { background: var(--bg); color: var(--testo); box-shadow: inset 0 2px 0 var(--accento); }
+.ec-scheda.attiva { background: var(--bg-tenue); color: var(--testo); font-weight: 550; } /* come le schede del browser */
 .ec-scheda.novita::before { content: ""; flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--accento); }
 .ec-scheda-nome { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ec-scheda-x { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; padding: 0; border: none; border-radius: 5px; background: none; color: inherit; cursor: pointer; opacity: 0; }
@@ -631,7 +683,7 @@ body.pp-trascino iframe { pointer-events: none; }
 .ec-scheda.sporca .ec-scheda-x:hover::before { display: none; }
 .ec-esegui {
   flex: none; align-self: center; display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 12px; border: none;
-  border-radius: 8px; background: #16a34a; color: #fff; font: inherit; font-size: 0.82em; font-weight: 650; cursor: pointer;
+  border-radius: 999px; background: var(--accento); color: #fff; font: inherit; font-size: 0.82em; font-weight: 650; cursor: pointer;
 }
 .ec-esegui[hidden], .ec-finestra[hidden] { display: none; }
 .ec-esegui .icona { width: 11px; height: 11px; fill: currentColor; }
@@ -669,12 +721,7 @@ html:not(.computer) #btn-pannello-pc, html:not(.computer) #btn-pannello-code, ht
 /* Jack Code al computer: il pulsante del pannello c'e' sempre, anche nella schermata iniziale (a destra, in alto). */
 html.computer body.app-code.code-home .header-azioni { display: flex; }
 body.app-code.code-home #btn-nuova-chat-header { display: none; }
-@media (min-width: 761px) {
-  html.computer body.app-code.code-home .sidebar:not(.chiusa) ~ .area-principale header { display: flex; }
-  html.computer body.app-code.code-home .sidebar:not(.chiusa) ~ .area-principale #btn-menu,
-  html.computer body.app-code.code-home .sidebar:not(.chiusa) ~ .area-principale header .marchio { display: none; }
-  html.computer body.app-code.code-home .sidebar:not(.chiusa) ~ .area-principale main { padding-top: 0; }
-}
+@media (min-width: 761px) { body.app-code.code-home .sidebar:not(.chiusa) ~ .area-principale main { padding-top: 0; } }
 .ec-vuoto .ec-nuovo { display: inline-flex; align-items: center; gap: 6px; margin-top: 14px; padding: 8px 14px; font-size: 0.9em; }
 .ec-vuoto .ec-nuovo .icona { width: 15px; height: 15px; }
 /* Menu di Code: il «+» accanto a «Progetti», e un progetto ancora senza sessioni. */
@@ -691,34 +738,41 @@ body.app-code.code-home #btn-nuova-chat-header { display: none; }
 .browser-vero .pb-nota:not([hidden]) { display: flex; }
 .browser-vero .pb-area { display: grid; }
 .browser-vero .pp-anteprima > :is(.pp-barra, .pp-foglio) { display: none; }
-.pb-schede { flex: none; align-items: center; gap: 2px; padding: 6px 8px 0; min-width: 0; }
+.pb-schede { flex: none; align-items: center; gap: 2px; padding: 7px 8px 0; min-width: 0; }
 .pb-fila { display: flex; gap: 2px; min-width: 0; overflow-x: auto; scrollbar-width: none; }
-.pb-scheda { flex: 0 1 auto; width: 190px; min-width: 64px; overflow: hidden; display: flex; align-items: center; gap: 7px; height: 30px; padding: 0 5px 0 9px; border-radius: 8px; color: var(--muto); font-size: 0.82em; cursor: default; transition: background 0.15s; }
+.pb-scheda { flex: 0 1 auto; width: 190px; min-width: 64px; overflow: hidden; display: flex; align-items: center; gap: 7px; height: 32px; padding: 0 6px 0 10px; border-radius: 10px; color: var(--muto); font-size: 0.82em; cursor: default; transition: background 0.15s; }
 .pb-scheda:hover { background: var(--bg-tenue); }
-.pb-scheda.selezionata { background: var(--bg-sopra); color: var(--testo); }
+.pb-scheda.selezionata { background: var(--bg-tenue); color: var(--testo); font-weight: 550; }
 .pb-scheda:focus-visible { outline: 2px solid var(--accento); outline-offset: -2px; }
 .pb-icona { position: relative; flex: none; display: grid; place-items: center; width: 14px; height: 14px; }
 .pb-icona :is(.icona, img) { width: 14px; height: 14px; border-radius: 3px; }
 .pb-scheda.carica .pb-icona > * { opacity: 0; }
 .pb-scheda.carica .pb-icona::after { content: ""; position: absolute; inset: 1px; border: 1.6px solid var(--bordo); border-top-color: var(--accento); border-radius: 50%; animation: pb-gira 0.7s linear infinite; }
 @keyframes pb-gira { to { transform: rotate(1turn); } }
-.pb-scheda.di-jack .pb-nome { color: var(--accento); }
+/* Una scheda di Jack ha una luna accanto all'icona del sito; mentre ci lavora la luna le gira attorno. */
+.pb-scheda.di-jack { padding-inline-start: 12px; gap: 10px; }
+.pb-scheda.di-jack .pb-icona::before { content: ""; position: absolute; left: 50%; top: 50%; width: 5px; height: 5px; margin: -2.5px 0 0 -2.5px; border-radius: 50%; background: var(--accento); transform: rotate(38deg) translateX(10.5px); }
+.al-lavoro .pb-scheda.di-jack .pb-icona::before { animation: pb-luna 2.2s linear infinite; }
+@keyframes pb-luna { from { transform: rotate(38deg) translateX(10.5px); } to { transform: rotate(398deg) translateX(10.5px); } }
 .pb-nome { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; mask-image: linear-gradient(to left, transparent, #000 14px); }
 .pb-x { flex: none; display: grid; place-items: center; width: 18px; height: 18px; margin-inline-start: -25px; padding: 0; border: 0; border-radius: 5px; background: none; color: var(--muto); cursor: pointer; opacity: 0; pointer-events: none; }
 .pb-scheda:is(:hover, .selezionata) .pb-x { margin-inline-start: 0; opacity: 1; pointer-events: auto; }
 .pb-x:hover { background: var(--bg-tenue); color: var(--testo); }
 .pb-x .icona { width: 11px; height: 11px; }
-.pb-barra { flex: none; align-items: center; gap: 2px; margin: 0; padding: 6px 8px; border-bottom: 1px solid var(--bordo); }
+.pb-barra { flex: none; align-items: center; gap: 2px; margin: 0; padding: 6px 8px 8px; }
 .pannello-pc :is(.pb-schede, .pb-barra, .pb-nota, .pt-testa, .pa) .icona-azione { flex: none; width: 30px; height: 30px; }
 .pannello-pc :is(.pb-schede, .pb-barra, .pb-nota, .pt-testa, .pa) .icona-azione .icona { width: 15px; height: 15px; }
 .pb-barra .icona-azione:disabled { opacity: 0.35; pointer-events: none; }
-.pb-barra input { flex: 1; min-width: 0; height: 32px; margin: 0 4px; padding: 0 13px; border: 1px solid transparent; border-radius: 999px; outline: none; background: var(--bg-tenue); color: var(--testo); font: inherit; font-size: 0.85em; text-overflow: ellipsis; }
+.pb-barra input { flex: 1; min-width: 0; height: 32px; margin: 0 4px; padding: 0 12px; border: 1px solid transparent; border-radius: 10px; outline: none; background: var(--bg-tenue); color: var(--testo); font: inherit; font-size: 0.85em; text-overflow: ellipsis; }
 .pb-barra input:focus { border-color: var(--accento); background: var(--bg-input); }
 .pb-nota { flex: none; align-items: center; gap: 8px; padding: 4px 8px 4px 14px; border-bottom: 1px solid var(--bordo); color: var(--muto); font-size: 0.82em; }
 .pb-nota span { flex: 1; min-width: 0; }
 .pb-nota .pb-voce { flex: none; height: 26px; }
 .pb-nota .pb-voce[hidden] { display: none; }
-.pb-area { position: relative; flex: 1; min-height: 0; background: var(--bg); overflow: hidden; }
+/* Il sito sta in una cornice staccata dai bordi del foglio; mentre Jack ci lavora la cornice si accende. */
+.pb-area { position: relative; flex: 1; min-height: 0; margin: 0 7px 7px; border-radius: 9px; background: var(--bg); box-shadow: 0 0 0 1px var(--bordo); overflow: hidden; transition: box-shadow 0.3s; }
+.pb-area.vuota { box-shadow: 0 0 0 1px transparent; }
+.al-lavoro .pb-area.di-jack:not(.vuota) { box-shadow: 0 0 0 1.5px var(--accento), 0 0 0 5px color-mix(in srgb, var(--accento) 16%, transparent); }
 .pb-area > * { grid-area: 1 / 1; }
 .pb-area > img { display: none; width: 100%; height: 100%; object-fit: cover; object-position: top left; }
 .pb-area.coperta > img { display: block; }
@@ -736,7 +790,7 @@ body.app-code.code-home #btn-nuova-chat-header { display: none; }
 .pt-scheda { flex: 0 1 auto; min-width: 0; display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 6px 0 11px; border: 0; border-radius: 8px; background: none; color: var(--muto); font: inherit; font-size: 0.82em; cursor: pointer; }
 .pt-scheda span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pt-scheda:hover { background: var(--bg-tenue); }
-.pt-scheda.selezionata { background: var(--bg-sopra); color: var(--testo); }
+.pt-scheda.selezionata { background: var(--bg-tenue); color: var(--testo); font-weight: 550; }
 .pt-scheda.accesa::before { content: ""; flex: none; width: 6px; height: 6px; border-radius: 50%; background: #22a55a; }
 .pt-scheda i { display: grid; place-items: center; width: 18px; height: 18px; border-radius: 5px; }
 .pt-scheda i:hover { background: var(--bg-tenue); }
@@ -762,5 +816,5 @@ body.app-code.code-home #btn-nuova-chat-header { display: none; }
 .pa-sotto { margin-top: 2px; color: var(--muto); font-size: 0.8em; overflow-wrap: anywhere; }
 .pa-ultima { margin-top: 5px; color: var(--muto); font-size: 0.78em; }
 .pa-azioni { flex: none; display: flex; }
-html[data-animazioni="off"] :is(.pb-casa, .pb-scheda.carica .pb-icona::after) { animation: none; }
+html[data-animazioni="off"] :is(.pb-casa, .pb-scheda.carica .pb-icona::after, .pb-scheda .pb-icona::before, .code-orbite) { animation: none; }
 .browser-vero:has(> .pp-anteprima:not([hidden])) :is(.pp-ricarica, .pp-fuori) { display: none; }

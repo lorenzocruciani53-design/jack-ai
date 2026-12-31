@@ -70,7 +70,9 @@ chk("a menu chiuso il segno arancione dell'elenco non bussa", ".sidebar.chiusa:n
 moto = leggi("static/moto.js")
 chk("chi ha «riduci movimento» o un telefono debole non aspetta nessuna animazione", "prefers-reduced-motion: reduce" in moto and 'dataset.animazioni === "off"' in moto)
 chk("le parole affiorano per lo stesso tempo in moto.css e in chat-invio.js", re.search(r"const AFFIORA = (\d+)", leggi("static/chat-invio.js")).group(1) + "ms" in re.search(r"parola-affiora (\d+ms)", stili["moto.css"]).group(0))
-chk("mai il colore dell'app mentre Jack pensa e scrive: solo grigi", not re.search(r"--(oro|accento|arancio|viola)", stili["moto.css"]))
+colorati = [r.strip() for r in re.sub(r"/\*.*?\*/", "", stili["moto.css"], flags=re.S).splitlines() if re.search(r"--(oro|accento|arancio|viola)", r)]
+chk("mentre Jack pensa il colore dell'app ce l'ha solo il punto in cui e' arrivato: il resto e' grigio", len(colorati) == 2
+    and all(r.startswith((".ragiona.vivo .ragiona-elenco li:nth-last-child(1) {", ".ragiona-rotta i:last-child {")) for r in colorati), colorati)
 
 # --- I passaggi di Jack nelle altre lingue ---------------------------------------------------------------------------------------
 # Il server li manda in italiano; scrittaPasso (moto.js) li traduce col dizionario della pagina.
@@ -86,12 +88,10 @@ for f in sorted((RADICE / "static" / "lingue").glob("*.js")):
     if manca := [x for x in PASSI if not voci.get(x) or voci[x].count("{") != x.count("{}")]:
         senza[f.stem] = manca
 chk("tradotti in tutte le 49 lingue, con i nomi al loro posto", not senza and len(list((RADICE / "static" / "lingue").glob("*.js"))) == 49, senza)
-# Accanto a «Cerco Verdolini» (su WhatsApp) c'era il mappamondo: e' solo per chi va davvero sul web.
-regole = re.findall(r"^  \[/(.+)/i, '(.+)'\],$", moto[moto.index("const ICONE_PASSI = ["):moto.index("const iconaPasso")], re.M)
-icona = lambda frase: next((disegno for r, disegno in regole if re.search(r, re.sub(r"«[^»]*»?", "", frase), re.I)), "")  # noqa: E731
-chk("il mappamondo solo per il web, la lente per tutto il resto che cerca", len(regole) == 14 and icona("Cerco sul web «meteo»") == icona("Leggo più fonti su «Lisbona»")
-    and len({icona(f) for f in ("Cerco Verdolini", "Cerco nei file «web»", "Cerco nelle mail")}) == 1 and icona("Cerco Verdolini") not in ("", icona("Cerco sul web «x»")), len(regole))
-chk("contano le parole di Jack, non quelle tra virgolette", icona("Scrivo «guarda lo schermo»") == icona("Scrivo la pagina") and icona("Aspetto «apro il mouse»") == "")
+# Un passaggio e' un pianeta grande quanto ci ha messo: cresce col tempo, e non diventa mai piu' largo della sua colonna (20px).
+soglie = re.search(r"const pianetaPasso = \(secondi\) => `<i style=\"--g:\$\{(.+?)\}px\"></i>`", moto)[1]
+misure = [float(x) for x in re.findall(r"[?:] ([\d.]+)(?= |$)", soglie)]
+chk("i pianeti dei passaggi crescono col tempo", len(misure) == 5 and misure == sorted(misure, reverse=True) and max(misure) < 20, soglie)
 lingua = leggi("static/lingua.js")
 chk("un nome in fondo tra virgolette resta com'e' («Preparo il percorso «stazione»»)", "esatte.get(pezzi[1])" in lingua and "b.lunga - a.lunga" in lingua)
 chk("una scritta gia' tradotta non si traduce di nuovo («New chat» diventava «New chats»)", "tradotte.has(pulita)" in lingua)

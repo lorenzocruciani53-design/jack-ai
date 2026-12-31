@@ -754,9 +754,7 @@ function filtraSchedeProgetti(griglia) {
 const titoloChatEl = document.getElementById("titolo-chat");
 function aggiornaTitoloChat(conv) {
   if (!titoloChatEl) return;
-  // (in Code il titolo della sessione serve solo quando ce ne sono piu' d'una aperte: finestre.js)
-  const conTitolo = !APP_CODE || document.documentElement.classList.contains("rq");
-  const titolo = conTitolo && !modoProtetto && conv && !conv.nascosta ? conv.title || "" : "";
+  const titolo = !modoProtetto && conv && !conv.nascosta ? conv.title || "" : "";
   titoloChatEl.hidden = !titolo;
   document.body.classList.toggle("con-titolo", !!titolo);
   const scritta = titoloChatEl.firstElementChild;

@@ -143,9 +143,10 @@ ver(colore is not None and manifest["theme_color"].lower() == colore.group(1).lo
 # Le barre del telefono (sopra e sotto) seguono lo sfondo: nel browser theme-color, nell'app Android il guscio (22/12).
 aspetto = leggi("aspetto.js")
 base = leggi("stile-base.css")
-sfondi = re.findall(r"--bg: (#[0-9a-f]{6});", base)[:2]
-ver(re.search(r'const sfondo = scuro \? "(#\w{6})" : "(#\w{6})"', aspetto).groups() == (sfondi[1], sfondi[0]) and colore.group(1) == sfondi[0],
-    "le barre del telefono hanno lo stesso colore dello sfondo, chiaro e scuro", sfondi)
+sfondi, cieli = re.findall(r"--bg: (#[0-9a-f]{6});", base)[:2], re.findall(r"--bg-lato: (#[0-9a-f]{6});", base)[:2]
+ver(re.search(r'const sfondo = cielo \? \(scuro \? "(#\w{6})" : "(#\w{6})"\) : scuro \? "(#\w{6})" : "(#\w{6})"', aspetto).groups()
+    == (cieli[1], cieli[0], sfondi[1], sfondi[0]) and colore.group(1) == sfondi[0],
+    "le barre del telefono hanno lo stesso colore dello sfondo, chiaro e scuro; al computer quello del cielo dietro i fogli", (sfondi, cieli))
 guscio = (RADICE / "mobile" / "android-extra" / "IconaAppPlugin.java").read_text(encoding="utf-8")
 ver("IconaApp?.barre?.({ scuro, colore: sfondo })" in aspetto and "public void barre(PluginCall call)" in guscio and "setNavigationBarColor(c)" in guscio
     and "IconaAppPlugin.coloraDaMemoria(this)" in (RADICE / "mobile" / "prepara_android.py").read_text(encoding="utf-8"),

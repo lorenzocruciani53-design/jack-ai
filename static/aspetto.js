@@ -73,9 +73,9 @@ const COLORI_APP = [
   ["neutro", "Grafite", "#1f1f1f", "#ececec"],
 ];
 
-// Colori dei miei messaggi: "grigio" = bolla neutra (i colori stanno in style.css).
+// Colori dei miei messaggi: "grigio" = il colore dell'app, appena accennato (stile-base.css).
 const COLORI_MESSAGGI = [
-  ["grigio", "Grigio", null, null],
+  ["grigio", "Tenue", null, null],
   ["blu", "Blu", "#2563eb", "#2f5fd0"],
   ["viola", "Viola", "#7c3aed", "#6d3fd1"],
   ["verde", "Verde", "#16a34a", "#15803d"],
@@ -174,7 +174,7 @@ function applicaAspetto(a) {
   radice.style.setProperty("--accento", accento);
   radice.style.setProperty("--accento-testo", testoLeggibileSu(accento));
 
-  // La bolla dei miei messaggi: grigia (dal CSS) oppure colorata, col testo che si legge.
+  // La bolla dei miei messaggi: tenue (dal CSS) oppure colorata, col testo che si legge.
   const msg = COLORI_MESSAGGI.find(([id]) => id === a.messaggi) || COLORI_MESSAGGI[0];
   if (msg[0] === "grigio") {
     radice.style.removeProperty("--bolla-utente");
@@ -195,7 +195,9 @@ function applicaAspetto(a) {
   // Le barre del telefono (in alto con l'ora, in basso quella per chiudere l'app) prendono il colore dello sfondo. Nel
   // browser basta theme-color; nell'app Android le colora il guscio (IconaAppPlugin.barre): prima, col tema scuro, in
   // basso restava una striscia bianca (22/12). Un'app vecchia senza «barre» resta com'era.
-  const sfondo = scuro ? "#1a1a19" : "#fdfdfc"; // come --bg in stile-base.css
+  // Sul telefono sopra la barra c'e' il foglio (--bg, stile-base.css); al computer il cielo (--bg-lato).
+  const cielo = /^\/(chat|code|team)\b/.test(location.pathname) && window.matchMedia("(min-width: 761px)").matches;
+  const sfondo = cielo ? (scuro ? "#090b11" : "#edf0f7") : scuro ? "#11141c" : "#ffffff";
   const barra = () => {
     document.querySelector('meta[name="theme-color"]')?.setAttribute("content", sfondo);
     try {

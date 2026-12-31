@@ -241,8 +241,8 @@ def aperte() -> list[str]:
 # ------------------------------------------------------------------ la finestra
 
 PAGINA = """<!doctype html><html lang="it"><meta charset="utf-8"><title>Le chiavi di Jack</title><style>
-:root { --bg: #fdfdfc; --testo: #1c1b19; --muto: #6d6a64; --bordo: #d6d3cc; --campo: #fff; --pieno: #1c1b19; --su-pieno: #fff; --rosso: #b42318; --verde: #067647; }
-@media (prefers-color-scheme: dark) { :root { --bg: #1b1b1b; --testo: #ececec; --muto: #a3a3a0; --bordo: #3d3d3d; --campo: #242424; --pieno: #ececec; --su-pieno: #1b1b1b; --rosso: #f97066; --verde: #4ade80; } }
+:root { --bg: #fff; --testo: #12151d; --muto: #5d6577; --bordo: #cbd2e1; --campo: #fff; --pieno: #12151d; --su-pieno: #fff; --rosso: #b42318; --verde: #067647; }
+@media (prefers-color-scheme: dark) { :root { --bg: #11141c; --testo: #edf0f7; --muto: #959eb2; --bordo: #343c50; --campo: #191d28; --pieno: #edf0f7; --su-pieno: #11141c; --rosso: #f97066; --verde: #4ade80; } }
 * { box-sizing: border-box; } html, body { height: 100%; margin: 0; }
 body { display: grid; place-items: center; padding: 28px; background: var(--bg); color: var(--testo); font: 15px/1.55 "Segoe UI", system-ui, sans-serif; user-select: none; }
 main { width: 100%; max-width: 380px; } img { width: 52px; height: 52px; display: block; margin-bottom: 18px; }

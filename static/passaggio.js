@@ -75,7 +75,7 @@ const Passaggio = (() => {
     // La prima volta non c'e' ancora: il minimo, uguale a come la disegna jackcode.js.
     if (!f?.testa) {
       f = {
-        testa: `<div class="code-testa"><div class="code-logo">${IC.codice}</div><div class="code-nome">Jack Code</div>
+        testa: `<div class="code-testa"><div class="code-nome">Jack Code</div>
           <div class="code-sotto">Jack lavora sui file del tuo computer: legge, modifica e prova. Tu guardi e decidi.</div></div>`,
         modo: "", luogo: "", titolo: "Jack Code", segnaposto: "Cosa programmiamo?",
       };
@@ -83,7 +83,7 @@ const Passaggio = (() => {
     messaggiEl.replaceChildren();
     document.getElementById("benvenuto").insertAdjacentHTML("beforeend", f.testa);
     formEl.querySelector(".piu-wrap")?.insertAdjacentHTML("afterend", f.modo);
-    barra?.insertAdjacentHTML("beforeend", f.luogo);
+    formEl.insertAdjacentHTML("afterend", f.luogo);
     document.body.classList.remove("con-titolo");
     document.body.classList.add("app-code", "code-home", "chat-vuota", "code-facciata");
     const marchio = document.querySelector("header .marchio");

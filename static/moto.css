@@ -1,5 +1,5 @@
 /* Chat: il movimento (moto.js, chat-invio.js). Il pensiero con i passaggi, le parole che affiorano, il passaggio da una
-   chat all'altra e da Chat a Code. Colori neutri: qui dentro non c'e' mai il colore dell'app. */
+   chat all'altra e da Chat a Code. Colori neutri; quello dell'app ce l'ha solo il punto in cui Jack e' arrivato. */
 
 /* --------------------------------------------------------------------------
    L'atomo di Jack: gira mentre lavora
@@ -19,25 +19,36 @@ html[data-animazioni="off"] .atomo svg g { opacity: 0.7; }
 @media (prefers-reduced-motion: reduce) { .atomo, .atomo b { animation: none !important; } .atomo i { display: none; } .atomo svg g { opacity: 0.7; } }
 
 /* --------------------------------------------------------------------------
-   Il pensiero: dal vivo i passaggi in ordine e in fondo quello in corso; poi una riga sola, che si riapre
+   Il pensiero: una rotta. Ogni passaggio e' un pianeta, grande quanto ci ha messo; il filo che li unisce verso il passato svanisce, e in fondo
+   c'e' l'atomo col passaggio in corso. Poi resta una riga sola, coi pianeti in fila, che si riapre.
    -------------------------------------------------------------------------- */
 .riga.jack > .msg { position: relative; }
-.ragiona { font-size: 0.92em; line-height: 1.5; color: var(--muto); }
+.ragiona { --pianeta: color-mix(in srgb, var(--muto) 72%, var(--bg)); --filo: var(--bordo-forte); font-size: 0.92em; line-height: 1.5; color: var(--muto); }
 .ragiona-testa { display: flex; align-items: center; gap: 10px; min-height: 28px; max-width: 100%; }
 .ragiona-frase { min-width: 0; overflow-wrap: anywhere; }
 .ragiona-tempo, .ragiona-quanto { flex: none; font-variant-numeric: tabular-nums; font-size: 0.92em; opacity: 0.72; }
 .ragiona-elenco { list-style: none; margin: 0; padding: 0; }
 .ragiona-elenco li { position: relative; display: flex; align-items: flex-start; gap: 10px; padding: 3px 0 5px; font-size: 0.96em; overflow-wrap: anywhere; }
-.ragiona-elenco li + li { margin-top: 2px; }
-.ragiona-icona { flex: none; display: grid; place-items: center; width: 20px; height: 1.5em; }
-.ragiona-icona .icona { width: 15px; height: 15px; stroke-width: 1.7; }
+.ragiona-icona { position: relative; z-index: 1; flex: none; display: grid; place-items: center; width: 20px; height: 1.5em; }
+.ragiona-icona i { width: var(--g); height: var(--g); border-radius: 50%; background: var(--pianeta); box-shadow: 0 0 0 3px var(--bg); transition: background 0.3s; }
 .ragiona-cosa { min-width: 0; }
-.ragiona-quanto { line-height: 1.63; }
-/* Il filo che unisce un passaggio al successivo. */
+.ragiona-quanto { margin-inline-start: auto; padding-inline-start: 14px; line-height: 1.63; }
+/* Il filo va dal centro di un pianeta a quello del successivo; attorno a ognuno c'e' un po' di vuoto (l'ombra qui sopra). */
 .ragiona-elenco li:not(:last-child)::after, .ragiona.vivo .ragiona-elenco li::after {
-  content: ""; position: absolute; inset-inline-start: 9.5px; top: calc(1.5em + 5px); bottom: -5px; width: 1px; background: var(--bordo-forte); opacity: 0.8;
+  content: ""; position: absolute; inset-inline-start: 9.25px; top: calc(0.75em + 3px); bottom: calc(-0.75em - 3px); width: 1.5px; background: var(--filo);
 }
-.ragiona-altri { padding-inline-start: 30px !important; opacity: 0.8; }
+/* Dal vivo: niente tempi (li ha gia' quello in corso) e il passato che svanisce, un passaggio alla volta. */
+.ragiona.vivo .ragiona-quanto { display: none; }
+.ragiona.vivo .ragiona-elenco li { --resta: 100%; transition: color 0.3s; }
+.ragiona.vivo .ragiona-elenco li:last-child::after { bottom: -5px; }
+.ragiona.vivo .ragiona-elenco li:nth-last-child(1) { --pianeta: var(--accento); --filo: linear-gradient(var(--accento), color-mix(in srgb, var(--accento) 35%, var(--bg))); }
+.ragiona.vivo .ragiona-elenco li:nth-last-child(3) { --resta: 78%; }
+.ragiona.vivo .ragiona-elenco li:nth-last-child(4) { --resta: 60%; }
+.ragiona.vivo .ragiona-elenco li:nth-last-child(n+5) { --resta: 44%; }
+.ragiona.vivo .ragiona-elenco li:nth-last-child(n+3) {
+  --pianeta: color-mix(in srgb, var(--muto) calc(var(--resta) * 0.72), var(--bg)); --filo: color-mix(in srgb, var(--bordo-forte) var(--resta), var(--bg)); color: color-mix(in srgb, var(--muto) var(--resta), var(--bg));
+}
+.ragiona-altri { padding-inline-start: 30px !important; opacity: 0.6; }
 .ragiona-altri::after { content: none !important; }
 
 /* Il riflesso che passa sulla frase e' un velo del colore dello sfondo che scorre sopra: lo muove la scheda video da
@@ -66,8 +77,14 @@ button.ragiona-testa {
   gap: 7px; margin: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: start; cursor: pointer; transition: color 0.15s;
 }
 @media (hover: hover) { button.ragiona-testa:hover { color: var(--testo); } }
-.ragiona-conta { flex: none; opacity: 0.8; }
+.ragiona-conta { flex: none; opacity: 0.8; font-variant-numeric: tabular-nums; }
 .ragiona-conta::before { content: "·"; margin-inline-end: 7px; }
+/* La rotta raccolta: gli stessi pianeti, piu' piccoli e in fila; quello d'arrivo e' acceso. */
+.ragiona-rotta { flex: none; display: inline-flex; align-items: center; margin-inline-end: 3px; }
+.ragiona-rotta i { position: relative; width: calc(var(--g) * 0.78); height: calc(var(--g) * 0.78); border-radius: 50%; background: var(--pianeta); transition: background 0.15s; }
+.ragiona-rotta i + i { margin-inline-start: 11px; }
+.ragiona-rotta i + i::before { content: ""; position: absolute; inset-inline-end: calc(100% + 2px); top: 50%; width: 7px; height: 1px; margin-top: -0.5px; background: var(--filo); }
+.ragiona-rotta i:last-child { background: var(--accento); }
 .ragiona-freccia { flex: none; display: inline-flex; transition: transform 0.22s cubic-bezier(0.2, 0.8, 0.2, 1); }
 .ragiona-freccia .icona { width: 13px; height: 13px; }
 [dir="rtl"] .ragiona:not(.aperto) .ragiona-freccia { transform: scaleX(-1); }
@@ -75,7 +92,7 @@ button.ragiona-testa {
 .ragiona-piega { display: grid; grid-template-rows: 0fr; }
 .ragiona-piega > .ragiona-elenco { min-height: 0; overflow: hidden; opacity: 0; }
 .ragiona.aperto .ragiona-piega { grid-template-rows: 1fr; }
-.ragiona.aperto .ragiona-elenco { opacity: 1; padding: 4px 0 6px; }
+.ragiona.aperto .ragiona-elenco { max-width: 520px; padding: 4px 0 6px; opacity: 1; }
 @media (prefers-reduced-motion: no-preference) {
   html[data-animazioni="on"] .ragiona-piega { transition: grid-template-rows 0.24s cubic-bezier(0.2, 0.8, 0.2, 1); }
   html[data-animazioni="on"] .ragiona-piega > .ragiona-elenco { transition: opacity 0.2s, padding 0.24s; }
@@ -174,7 +191,7 @@ body.chat-vuota .torna-in-fondo { display: none; }
 @media (prefers-reduced-motion: no-preference) { @view-transition { navigation: auto; } }
 /* Di base (telefono, dove la schermata di arrivo e' gia' disegnata; pagina che si aggiorna) una dissolvenza breve. */
 ::view-transition-group(root) { animation-duration: 0.16s; }
-html.arrivo :is(.code-testa, .code-luogo), body.code-facciata :is(.code-testa, .code-luogo) { animation: none !important; } /* c'erano gia' */
+html.arrivo :is(.code-testa, .code-luogo, .code-orbite), body.code-facciata :is(.code-testa, .code-luogo, .code-orbite) { animation: none !important; } /* c'erano gia' */
 html.passa { --lato: 1; }
 html.passa[data-verso="indietro"] { --lato: -1; }
 html.passa #sidebar { view-transition-name: menu; }

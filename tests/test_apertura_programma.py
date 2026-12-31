@@ -39,7 +39,7 @@ chk("senza rete: lo dice e prova da sola", all(x in sigla.senza_rete("https://ja
 base = (RADICE / "static" / "stile-base.css").read_text(encoding="utf-8")
 qui, la = [m.start() for m in re.finditer(r"(?m)^\s*--bg:", base)][:2]  # prima il chiaro, poi lo scuro
 chiaro, scuro = base[qui:la], base[la:]
-nella_pagina = {"fondo": "--bg", "scheda": "--bg-card", "tenue": "--bg-tenue", "testo": "--testo", "muto": "--muto", "bordo": "--bordo"}
+nella_pagina = {"fondo": "--bg-lato", "scheda": "--bg-card", "tenue": "--bg-tenue", "testo": "--testo", "muto": "--muto", "bordo": "--bordo"}
 diversi = [(nome, var) for tema, css in ((sigla.CHIARO, chiaro), (sigla.SCURO, scuro)) for nome, var in nella_pagina.items()
            if (re.search(rf"{var}:\s*(#[0-9a-fA-F]{{6}})", css) or [None, ""])[1].lower() != tema[nome]]
 chk("i colori sono quelli dell'app", not diversi, diversi)
@@ -134,7 +134,7 @@ ctypes.windll = types.SimpleNamespace(dwmapi=types.SimpleNamespace(DwmSetWindowA
 sigla.os, f, coppie = Os(), Finestra(), []; f.native = types.SimpleNamespace(Handle=types.SimpleNamespace(ToInt64=lambda: 7))
 for comparsa in (False, True):
     f.events.shown.is_set = lambda si=comparsa: si; presi.clear(); sigla.barra(f, SCURO); coppie.append((presi.get(35), presi.get(34)))
-chk("il bordo prende il suo colore solo quando la finestra e' comparsa (prima ci sarebbe un lampo)", coppie[0][0] == coppie[0][1] == coppie[1][0] == 0x191A1A and coppie[1][1] == 0x2A2D2E, coppie)
+chk("il bordo prende il suo colore solo quando la finestra e' comparsa (prima ci sarebbe un lampo)", coppie[0][0] == coppie[0][1] == coppie[1][0] == 0x110B09 and coppie[1][1] == 0x372721, coppie)
 sigla.os = os
 if vere is None: del ctypes.windll
 else: ctypes.windll = vere

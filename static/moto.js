@@ -228,9 +228,9 @@ function sfumaVia(riga, dove) {
 }
 
 // --- Il pensiero -----------------------------------------------------------------------------------------------------
-// Mentre Jack lavora si vede cosa sta facendo e da quanto: i passaggi finiti salgono in ordine, con la loro icona e il
-// loro tempo, e in fondo c'e' quello in corso accanto all'atomo. Quando comincia a rispondere tutto si raccoglie in una
-// riga («Ha ragionato per 7 s · 3 passaggi»), che resta in cima alla risposta e si riapre con un tocco.
+// Mentre Jack lavora si vede cosa sta facendo e da quanto. I passaggi sono una rotta: ognuno e' un pianeta, grande quanto ci ha messo,
+// uniti da un filo che verso il passato svanisce; in fondo, accanto all'atomo, quello in corso. Quando comincia a rispondere la rotta si
+// raccoglie in una riga (i pianeti in fila, «5 passaggi · 13 s»), che resta in cima alla risposta e si riapre con un tocco.
 const FRASI_ATTESA = ["Sto pensando", "Ci ragiono su", "Metto in ordine le idee", "Preparo la risposta"];
 const PASSI_A_VISTA = 5; // dal vivo: gli altri si contano nella prima riga
 
@@ -275,25 +275,9 @@ function accendiAtomo(atomo) {
 }
 const spegniAtomo = smettiDiGirare;
 
-// Un'icona per ogni tipo di passaggio, riconosciuto da come comincia la frase (le scrive ai_router.py; sul PC anche Jack stesso: «Cerco
-// Verdolini»). Vale la prima che va bene: il mappamondo e' solo per chi va davvero sul web.
-const ICONE_PASSI = [
-  [/^(cerco sul web|ricerca|leggo più fonti)/i, '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18a14 14 0 0 1 0-18z"/>'],
-  [/^cerco/i, '<circle cx="11" cy="11" r="7"/><path d="M20.5 20.5L16 16"/>'],
-  [/^controllo il meteo/i, '<path d="M7 19a4.2 4.2 0 0 1-.4-8.4 6 6 0 0 1 11.6 1.5A3.5 3.5 0 0 1 17.5 19z"/>'],
-  [/^controllo il prezzo/i, '<path d="M4 20h16M5 15l4.5-5 3.5 3L19 6"/><path d="M15 6h4v4"/>'],
-  [/(musica|spotify|youtube|ascoltando|playlist|in pausa|faccio partire)/i, '<path d="M9 18V5.5L20 3v12.5"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="15.5" r="2.5"/>'],
-  [/^(elimino|tolgo|dimentico|disinstallo)/i, '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/>'],
-  [/(schermo|clicc|scorro|trascin|premo|finestra|mouse|computer|\bpc\b|paint|accendo|entro in|apro )|^(aggiorno(?! le schede)|installo|avvio|riavvio|spengo|chiudo|eseguo|volume|luminosità|batteria|audio|porto davanti|faccio più|controllo il disco)/i, '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/>'],
-  [/(penso|ripenso|ragion|ricontroll|confront|ostico|corretto|un'altra strada|idee)/i, '<path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-3.6 10.8c.6.5 1 1.2 1 2h5.2c0-.8.4-1.5 1-2A6 6 0 0 0 12 3z"/>'],
-  [/(calcol|conto)/i, '<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 7h6M9 12h.01M12 12h.01M15 12h.01M9 16h.01M12 16h.01M15 16h.01"/>'],
-  [/(foto|immagine|disegn|dipin|video|opera)/i, '<rect x="3" y="4" width="18" height="16" rx="2.5"/><circle cx="9" cy="10" r="1.6"/><path d="M4 18l5-4.5 3.5 3L16 12l4 4.5"/>'],
-  [/(mail|posta|messagg|risposta di|whatsapp|destinatario)/i, '<path d="M21 11.5a8.5 8.5 0 0 1-12.2 7.7L3 21l1.8-5.8A8.5 8.5 0 1 1 21 11.5z"/>'],
-  [/(promemoria|data|calendario|posto libero|memoria|ricord|chat passate|registro)/i, '<circle cx="12" cy="12" r="9"/><path d="M12 7.5V12l3 2"/>'],
-  [/(scriv|modific|crea|creo|prepar|elimin|riport|aggiun|online|squadra|lavoro)/i, '<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/>'],
-  [/(legg|guardo|rileggo|document|allegat|pagina|file)|^(copio|sposto|rinomino)/i, '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/>'],
-];
-const iconaPasso = (testo) => svg((ICONE_PASSI.find(([re]) => re.test(testo.replace(/«[^»]*»?/g, ""))) || [0, '<polyline points="20 6 9 17 4 12"/>'])[1]);
+// Quanto e' grande il pianeta di un passaggio: cosi' si vede a colpo d'occhio dove e' andato il tempo. (Le icone, una per ogni tipo di passaggio,
+// sono state tolte il 31/12/2026: lo dice gia' la frase, e una colonna di icone unite da una riga l'hanno tutti.)
+const pianetaPasso = (secondi) => `<i style="--g:${secondi >= 20 ? 11 : secondi >= 8 ? 9.5 : secondi >= 3 ? 8 : secondi >= 1 ? 6.5 : 5}px"></i>`;
 
 // «7 s», «1 min 5 s»; sotto i 10 secondi col decimale se «fine» (il tempo di un passaggio).
 function quantoTempo(secondi, fine = false) {
@@ -305,7 +289,7 @@ function quantoTempo(secondi, fine = false) {
 
 function creaVocePasso(testo, secondi) {
   const li = document.createElement("li");
-  li.innerHTML = `<span class="ragiona-icona" aria-hidden="true">${iconaPasso(testo)}</span><span class="ragiona-cosa"></span>`;
+  li.innerHTML = `<span class="ragiona-icona" aria-hidden="true">${pianetaPasso(secondi)}</span><span class="ragiona-cosa"></span>`;
   li.lastChild.textContent = scrittaPasso(testo);
   if (secondi >= 0.1) {
     const t = document.createElement("span");
@@ -328,15 +312,25 @@ function creaTracciaRagionamento(passi, tempi, secondi) {
   testa.type = "button";
   testa.className = "ragiona-testa";
   testa.setAttribute("aria-expanded", "false");
-  const ragionato = passi.some((p) => /pens|ragion|ricontroll|confront/i.test(p));
+  // «Ha ragionato per 7 s» quando ha solo pensato; se ha fatto delle cose, quante e in quanto: la rotta davanti dice il resto.
+  const fatte = passi.filter((p) => !/^(pens|ripens|ragion|ci ragiono|metto in ordine|preparo la risposta)/i.test(p));
+  const tempo = secondi >= 1 && quantoTempo(secondi);
+  if (fatte.length || !tempo) {
+    // in fila ce ne stanno sette: di una rotta piu' lunga restano i passaggi piu' lunghi, al loro posto
+    const lunghi = passi.map((_, i) => i).sort((x, y) => (tempi?.[y] || 0) - (tempi?.[x] || 0)).slice(0, 7).sort((x, y) => x - y);
+    testa.insertAdjacentHTML("beforeend", `<span class="ragiona-rotta" aria-hidden="true">${lunghi.map((i) => pianetaPasso(tempi?.[i])).join("")}</span>`);
+  }
   const frase = document.createElement("span");
   frase.className = "ragiona-frase";
-  const tempo = secondi >= 1 && quantoTempo(secondi);
-  frase.textContent = !tempo ? "Ragionamento" : ragionato ? `Ha ragionato per ${tempo}` : `Ha lavorato per ${tempo}`;
-  const conta = document.createElement("span");
-  conta.className = "ragiona-conta";
-  conta.textContent = passi.length === 1 ? "1 passaggio" : `${passi.length} passaggi`;
-  testa.append(frase, conta);
+  const quanti = passi.length === 1 ? "1 passaggio" : `${passi.length} passaggi`;
+  frase.textContent = fatte.length || !tempo ? quanti : `Ha ragionato per ${tempo}`;
+  testa.appendChild(frase);
+  if (tempo && fatte.length) {
+    const conta = document.createElement("span");
+    conta.className = "ragiona-conta";
+    conta.textContent = tempo;
+    testa.appendChild(conta);
+  }
   testa.insertAdjacentHTML("beforeend", `<span class="ragiona-freccia" aria-hidden="true">${IC.freccia}</span>`);
   const piega = document.createElement("div");
   piega.className = "ragiona-piega";

@@ -30,6 +30,10 @@ window.PannelloCode = (function () {
     let vero = false;            // il programma ha il browser dentro
     let schede = new Map();      // numero -> notizie dal programma
     let davanti = 0, visibile = false, chatAdesso = "", mostrabile = false, coperto = false, mandato = "", mandando = false, fotoDi = 0, fotoQuando = 0;
+    // Jack sta rispondendo in questa chat: la luna gira attorno alla sua scheda e la cornice del sito si accende (stile-piani-code.css)
+    const casella = document.getElementById("form-invio"), segnaLavoro = () => pannello.classList.toggle("al-lavoro", !!casella?.classList.contains("occupata"));
+    if (casella) new MutationObserver(segnaLavoro).observe(casella, { attributes: true, attributeFilter: ["class"] });
+    segnaLavoro();
     let perTe = 0;               // il sito che ti ha messo davanti Jack (la guida, o dove lavora): fino a fine risposta l'anteprima non lo copre
 
     const ponte = () => window.pywebview?.api?.browser;
@@ -158,6 +162,7 @@ window.PannelloCode = (function () {
         rotta.querySelector(".pp-vuoto-titolo").textContent = s?.guasto || "";
         casa.hidden = !vuota || !rotta.hidden;
         area.classList.toggle("vuota", vuota);
+        area.classList.toggle("di-jack", !!s?.jack);
         nota.hidden = !s?.fermata || zitte.has(quale(s));
         nota.querySelector(".pb-voce").hidden = s?.fermata === "about:blank"; // l'avrebbe riempita il sito: aprirla adesso non mostra niente
         posto();

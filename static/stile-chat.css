@@ -16,7 +16,7 @@ main {
 .msg { line-height: 1.65; white-space: pre-wrap; overflow-wrap: anywhere; }
 .testo-msg { white-space: pre-wrap; }
 .riga.utente .msg {
-  max-width: 78%; padding: 10px 17px; border-radius: 22px;
+  max-width: 78%; padding: 10px 17px; border-radius: 20px; border-end-end-radius: 7px; /* l'angolo da cui parte, dalla tua parte */
   background: var(--bolla-utente); color: var(--bolla-utente-testo);
 }
 .riga.utente .msg a { color: inherit; }
@@ -497,7 +497,7 @@ body.trascinando .area-principale::after {
 .barra-inferiore { position: relative; flex-shrink: 0; padding: 6px var(--spazio-laterale) calc(18px + env(safe-area-inset-bottom)); }
 /* I messaggi sfumano sotto la casella invece di finire tagliati di netto. */
 .barra-inferiore::before {
-  content: ""; position: absolute; left: 0; right: 0; bottom: 100%; height: 22px; pointer-events: none;
+  content: ""; position: absolute; left: 1px; right: 1px; bottom: 100%; height: 22px; pointer-events: none;
   background: linear-gradient(to top, var(--bg), color-mix(in srgb, var(--bg) 0%, transparent));
 }
 body.chat-vuota .barra-inferiore::before { display: none; }
@@ -507,8 +507,8 @@ body.chat-vuota .barra-inferiore::before { display: none; }
   box-shadow: var(--ombra); transition: border-color 0.2s, box-shadow 0.2s;
 }
 #form-invio:focus-within {
-  border-color: color-mix(in srgb, var(--testo) 22%, var(--bordo-forte));
-  box-shadow: var(--ombra), 0 0 0 4px color-mix(in srgb, var(--testo) 5%, transparent);
+  border-color: color-mix(in srgb, var(--accento) 46%, var(--bordo-forte));
+  box-shadow: var(--ombra), 0 0 0 4px color-mix(in srgb, var(--accento) 9%, transparent);
 }
 #input-messaggio {
   flex: 1; min-width: 0; max-height: 200px; padding: 8px 6px; resize: none; border: none; outline: none;
@@ -552,13 +552,14 @@ body.chat-vuota .barra-inferiore::before { display: none; }
 }
 
 /* Come nelle altre app, a destra c'e' un solo cerchio: a casella vuota la conversazione a voce, appena scrivi
-   (o alleghi, o Jack sta rispondendo) Invia. Bianco su nero, tranquillo. Solo CSS: niente lavoro in piu' a ogni tasto. */
+   (o alleghi, o Jack sta rispondendo) Invia. E' un pianeta di notte, con la luce che sale dall'orizzonte; al buio, la luna.
+   Solo CSS: niente lavoro in piu' a ogni tasto. */
 #form-invio #btn-mic { order: 2; }
 #form-invio #btn-voce, #form-invio #btn-invia { order: 3; }
 #btn-invia, #form-invio #btn-voce {
-  width: 36px; height: 36px; border-radius: 50%; background: var(--testo); color: var(--bg); flex-shrink: 0;
+  width: 36px; height: 36px; border-radius: 50%; background: var(--pianeta-tasto); color: var(--su-pianeta); flex-shrink: 0;
 }
-#form-invio #btn-voce:hover { background: var(--testo); opacity: 0.88; }
+#form-invio #btn-voce:hover { background: var(--pianeta-tasto); opacity: 0.88; }
 #form-invio #btn-voce .icona { width: 18px; height: 18px; stroke-width: 2.2; }
 /* (Con fratelli e classi, non con :has(): con :has() ogni tasto e ogni invio facevano ricalcolare lo stile di tutti i
    messaggi della chat, e in una chat lunga si sentiva.) */
@@ -1155,6 +1156,7 @@ dialog.interprete { position: fixed; inset: 0; z-index: 1200; display: flex; fle
   position: fixed; inset: 0; z-index: 2000; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px;
   background: var(--bg); cursor: pointer; animation: apertura-via 0.3s ease 3s forwards; /* 3 s: solo se lo script non c'e' */
 }
+@media (min-width: 761px) { #apertura { background: var(--bg-lato); } } /* al computer si apre sul cielo, poi ci si posano i fogli */
 #apertura.via { pointer-events: none; animation: apertura-via 0.24s ease-out forwards; }
 .apertura-logo { width: 72px; height: 72px; border-radius: 24%; animation: apertura-entra 0.36s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
 .apertura-nome { font-size: 18px; font-weight: 500; letter-spacing: -0.01em; color: var(--testo); animation: apertura-sale 0.36s cubic-bezier(0.2, 0.8, 0.2, 1) 0.06s both; }

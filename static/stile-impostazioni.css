@@ -859,7 +859,7 @@ html[data-animazioni="off"] *, html[data-animazioni="off"] *::before, html[data-
 /* Anteprima di Jack Code come un foglio staccato dal bordo, non un riquadro bianco incollato. */
 .pc-esegui iframe { margin: 10px; width: calc(100% - 20px); border-radius: 12px; box-shadow: 0 0 0 1px var(--bordo), 0 6px 24px rgba(0, 0, 0, 0.22); }
 /* Casella di scrittura: angoli morbidi che restano belli anche su piu' righe. */
-#form-invio { border-radius: 24px; }
+#form-invio { border-radius: 26px; }
 /* Saluto della chat nuova un po' piu' deciso. */
 .benvenuto-titolo { font-weight: 600; letter-spacing: -0.025em; }
 /* Avatar neutro: il colore resta solo dove serve (pulsanti, i tuoi messaggi). */

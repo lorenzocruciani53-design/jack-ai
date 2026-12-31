@@ -1,37 +1,48 @@
 /* Stile (1/5): variabili, base, barra laterale, intestazione. Le parti si caricano in ordine. */
 /* ==========================================================================
    Jack — interfaccia
-   Pulita e calma: grigi appena caldi (non il grigio freddo di prima), poche ombre morbide, niente decorazioni.
+   Il cielo e i fogli: la finestra e' un cielo appena tinto del colore scelto dall'utente (--bg-lato), e quello che si legge sta
+   su fogli (--bg) appoggiati sopra. I segni sono solo quelli di Jack: orbite, pianeti, la cometa. Poche ombre morbide.
    Le scelte dell'utente (tema, colore dell'app, colore dei miei messaggi,
    dimensione del testo) arrivano da aspetto.js come variabili su <html>.
    ========================================================================== */
 
 :root {
-  --bg: #fdfdfc;
-  --bg-lato: #f6f5f2;
+  --bg: #ffffff;        /* il foglio */
+  --bg-lato: #edf0f7;   /* il cielo */
   --bg-card: #ffffff;
   --bg-input: #ffffff;
-  --bg-tenue: #f3f2ef;
-  --bg-sopra: #ebe9e5;
+  --bg-tenue: #f1f4fa;
+  --bg-sopra: #e5e9f3;
+  --bg-voce: #ffffff;   /* quello che nel menu sta in rilievo sul cielo: «Nuova chat», la chat aperta */
   --bg-scelto: #ffffff; /* la voce scelta di un selettore a segmenti: sempre piu' chiara del suo fondo */
-  --bg-codice: #f8f7f4;
+  --bg-codice: #f6f8fc;
   --traccia: color-mix(in srgb, var(--testo) 9%, transparent); /* il fondo di barre e misuratori, su qualsiasi sfondo */
-  --testo: #1c1b19;
-  --muto: #6d6a64;
-  --bordo: #e7e5e0;
-  --bordo-forte: #d6d3cc;
+  --testo: #12151d;
+  --muto: #5d6577;
+  --bordo: #e1e6f0;
+  --bordo-forte: #cbd2e1;
   --accento: #2563eb;
   --accento-testo: #ffffff;
   --accento-tenue: color-mix(in srgb, var(--accento) 12%, transparent);
-  --bolla-utente: #efede8;
+  --bolla-utente: color-mix(in srgb, var(--accento) 10%, #ffffff);
   --bolla-utente-testo: var(--testo);
   --pericolo: #d92d20;
   --pericolo-tenue: color-mix(in srgb, var(--pericolo) 10%, transparent);
   --ok: #15803d;
-  --ombra-piccola: 0 1px 2px rgba(28, 25, 20, 0.05);
-  --ombra: 0 1px 2px rgba(28, 25, 20, 0.04), 0 8px 28px rgba(28, 25, 20, 0.07);
-  --ombra-grande: 0 18px 50px rgba(28, 25, 20, 0.16);
-  --velo: rgba(0, 0, 0, 0.32);
+  --ombra-piccola: 0 1px 2px rgba(24, 34, 66, 0.07);
+  --ombra: 0 1px 2px rgba(24, 34, 66, 0.04), 0 8px 28px rgba(24, 34, 66, 0.08);
+  --ombra-grande: 0 18px 50px rgba(24, 34, 66, 0.18);
+  --ombra-foglio: 0 1px 2px rgba(24, 34, 66, 0.03), 0 6px 22px rgba(24, 34, 66, 0.05);
+  --velo: rgba(14, 19, 34, 0.34);
+  --sul-cielo: color-mix(in srgb, var(--testo) 6%, transparent); /* il passaggio del mouse sopra il cielo */
+  --aria: 9%;                                                    /* quanto colore c'e' nell'aria, in basso a sinistra: viene dall'orizzonte */
+  --orlo: 38%;                                                   /* e sulla linea dell'orizzonte, in fondo al menu */
+  --pianeta-tasto: radial-gradient(circle at 50% 128%, color-mix(in srgb, var(--accento) 78%, #ffffff) 0 12%, color-mix(in srgb, var(--accento) 62%, #0d1122) 38%, #0d1122 74%);
+  --su-pianeta: #ffffff;
+  --raggio-foglio: 16px;
+  --fra: 8px;                                                    /* fra un foglio e l'altro, e dai bordi della finestra */
+  --cielo: 52px;                                                 /* la riga in alto di Jack Code, sopra i fogli */
 
   --font-corpo: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, Roboto, sans-serif;
   --font-codice: ui-monospace, "Cascadia Code", Consolas, Menlo, monospace;
@@ -48,28 +59,34 @@
 }
 
 html[data-tema="scuro"] {
-  --bg: #1a1a19;
-  --bg-lato: #141413;
-  --bg-card: #232321;
-  --bg-input: #242422;
+  --bg: #11141c;
+  --bg-lato: #090b11;
+  --bg-card: #181c27;
+  --bg-input: #191d28;
   /* Passaggio del mouse, pillole e riquadri dentro una scheda: devono staccare dalla scheda (prima erano dello
      stesso colore e non si vedevano). */
-  --bg-tenue: #2b2a27;
-  --bg-sopra: #353430;
-  --bg-scelto: #41403b;
-  --bg-codice: #151514;
-  --testo: #edece8;
-  --testo-risposta: #e4e2dd;
-  --muto: #a09d97;
-  --bordo: #2e2d2a;
-  --bordo-forte: #3e3d39;
-  --bolla-utente: #2d2c29;
+  --bg-tenue: #1d2230;
+  --bg-sopra: #272d3d;
+  --bg-voce: #191e2a;
+  --bg-scelto: #343c50;
+  --bg-codice: #0c0f16;
+  --testo: #edf0f7;
+  --testo-risposta: #dfe3ed;
+  --muto: #959eb2;
+  --bordo: #212737;
+  --bordo-forte: #343c50;
+  --bolla-utente: color-mix(in srgb, var(--accento) 24%, #11141c);
   --pericolo: #f97066;
   --ok: #4ade80;
   --ombra-piccola: 0 1px 2px rgba(0, 0, 0, 0.4);
   --ombra: 0 1px 2px rgba(0, 0, 0, 0.3), 0 10px 30px rgba(0, 0, 0, 0.32);
   --ombra-grande: 0 20px 60px rgba(0, 0, 0, 0.55);
-  --velo: rgba(0, 0, 0, 0.55);
+  --ombra-foglio: none;
+  --pianeta-tasto: radial-gradient(circle at 34% 26%, #ffffff, #dfe5f2 58%, #b9c3da);
+  --su-pianeta: #11141c;
+  --velo: rgba(3, 5, 10, 0.6);
+  --aria: 12%;
+  --orlo: 62%;
   --c-k: #c4a5ff; --c-s: #86efac; --c-n: #fdba74; --c-c: #8a8a87;
 }
 
@@ -91,7 +108,9 @@ html[data-tema="scuro"] { --voce-davanti: var(--voce-scuro, var(--accento)); }
     ::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: transparent; }
     ::-webkit-scrollbar-thumb { border: 3px solid transparent; border-radius: 99px; background: var(--bordo-forte) padding-box; }
     ::-webkit-scrollbar-thumb:hover { background-color: var(--muto); }
-    :is(.elenco-conversazioni, .imp-menu, .sidebar-protetta):not(:hover)::-webkit-scrollbar-thumb { background-color: transparent; }
+    :is(.elenco-conversazioni, .imp-menu, .sidebar-protetta, .ec-albero):not(:hover)::-webkit-scrollbar-thumb { background-color: transparent; }
+    #messaggi:not(:hover)::-webkit-scrollbar-thumb { background-color: color-mix(in srgb, var(--bordo-forte) 45%, transparent); }
+    #messaggi::-webkit-scrollbar-track { margin-block: 10px 2px; } /* non tocca gli angoli tondi del foglio */
   }
 }
 html { -webkit-tap-highlight-color: transparent; }
@@ -152,7 +171,6 @@ body {
   display: flex;
   flex-direction: column;
   background: var(--bg-lato);
-  border-right: 1px solid var(--bordo);
   transition: margin-left 0.2s ease;
 }
 .sidebar.chiusa { margin-left: calc(-1 * var(--larghezza-sidebar)); }
@@ -166,7 +184,7 @@ body {
 @keyframes entra-sidebar { from { transform: translateX(-24px); opacity: 0.5; } }
 .overlay-sidebar { position: fixed; inset: 0; background: var(--velo); z-index: 9; }
 
-.sidebar-riga-alta { display: flex; align-items: center; justify-content: space-between; padding: 14px 12px 8px 16px; }
+.sidebar-riga-alta { display: flex; align-items: center; justify-content: space-between; padding: 10px 12px 8px 16px; }
 .marchio { display: inline-flex; align-items: center; gap: 8px; font-size: 1.08em; font-weight: 650; letter-spacing: -0.01em; color: var(--testo); white-space: nowrap; }
 .logo-jack { display: block; border-radius: 24%; object-fit: cover; }
 html[data-tema="scuro"] .logo-jack { box-shadow: 0 0 0 1px var(--bordo-forte); }
@@ -179,7 +197,11 @@ html[data-tema="scuro"] .logo-jack { box-shadow: 0 0 0 1px var(--bordo-forte); }
   color: var(--testo); font: inherit; font-size: 0.92em; font-weight: 500; text-align: left; cursor: pointer;
 }
 a.voce-sidebar { text-decoration: none; }
-.voce-sidebar:hover { background: var(--bg-sopra); }
+.voce-sidebar:hover { background: var(--sul-cielo); }
+/* «Nuova chat» e' il gesto di ogni volta: sta in rilievo, come un foglio ancora da scrivere. */
+#btn-nuova-chat { min-height: 38px; background: var(--bg-voce); box-shadow: 0 0 0 1px var(--bordo), var(--ombra-piccola); font-weight: 550; }
+#btn-nuova-chat .icona { color: var(--accento); }
+@media (hover: hover) { #btn-nuova-chat:hover { background: var(--bg-voce); box-shadow: 0 0 0 1px var(--bordo-forte), var(--ombra-piccola); } }
 .voce-sidebar > span:not(.freccia-gruppo) { flex: 1; }
 .voce-sidebar .icona { width: 17px; height: 17px; color: var(--muto); }
 .voce-sidebar kbd {
@@ -213,8 +235,8 @@ a.voce-sidebar { text-decoration: none; }
   padding: 7px 10px; border-radius: 10px; cursor: pointer;
   font-size: 0.9em; color: var(--testo);
 }
-.voce-conversazione:hover { background: var(--bg-sopra); }
-.voce-conversazione.attiva { background: var(--bg-sopra); font-weight: 550; }
+.voce-conversazione:hover { background: var(--sul-cielo); }
+.voce-conversazione.attiva { background: var(--bg-voce); box-shadow: 0 0 0 1px var(--bordo), var(--ombra-piccola); font-weight: 600; }
 .fissati > .voce-conversazione .icone-stato { display: none; }
 .titolo-conv { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .voce-conversazione.bloccata .titolo-conv { color: var(--muto); font-style: italic; }
@@ -238,25 +260,32 @@ a.voce-sidebar { text-decoration: none; }
   display: flex; align-items: center; gap: 6px; padding: 7px 10px; border-radius: 10px;
   cursor: pointer; font-size: 0.9em; font-weight: 500;
 }
-.voce-progetto:hover { background: var(--bg-sopra); }
+.voce-progetto:hover { background: var(--sul-cielo); }
 .freccia-progetto { display: inline-flex; color: var(--muto); transition: transform 0.15s; }
 .freccia-progetto .icona { width: 14px; height: 14px; }
 .progetto.aperto > .voce-progetto .freccia-progetto { transform: rotate(90deg); }
 .icona-cartella { display: inline-flex; color: var(--muto); }
 .progetto.bloccato .titolo-conv { color: var(--muto); font-style: italic; font-weight: 400; }
 .progetto.in-uso > .voce-progetto { background: var(--bg-sopra); }
-.chat-progetto { margin-left: 14px; padding-left: 8px; border-left: 1px solid var(--bordo); }
+.chat-progetto { margin-inline-start: 22px; }
 .voce-progetto .azioni-conversazione { display: flex; }
 .voce-progetto .azioni-conversazione .btn-altro { visibility: hidden; }
 .voce-progetto:hover .azioni-conversazione .btn-altro { visibility: visible; }
 
-.sidebar-piede { padding: 8px; border-top: 1px solid var(--bordo); }
+/* In fondo al menu c'e' l'orizzonte: il bordo di un pianeta con la sua luce, e tu ci stai sopra. Niente riga di separazione. */
+.sidebar-piede { position: relative; padding: 10px 8px 8px; }
+.sidebar-piede::before {
+  content: ""; position: absolute; inset: -30px 0 0; z-index: -1; pointer-events: none;
+  background: radial-gradient(circle at 50% 648px, color-mix(in srgb, var(--accento) 5%, transparent) 0 618px,
+    color-mix(in srgb, var(--accento) var(--orlo), transparent) 619px 619.8px, color-mix(in srgb, var(--accento) calc(var(--aria) + 3%), transparent) 621px, transparent 647px);
+  -webkit-mask: linear-gradient(to right, transparent, #000 32% 68%, transparent); mask: linear-gradient(to right, transparent, #000 32% 68%, transparent);
+}
 .btn-utente {
   display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px 10px;
   border: none; border-radius: 10px; background: none; color: var(--testo);
   font: inherit; font-size: 0.92em; text-align: left; cursor: pointer;
 }
-.btn-utente:hover { background: var(--bg-sopra); }
+.btn-utente:hover { background: var(--sul-cielo); }
 .btn-utente .icona { width: 15px; height: 15px; color: var(--muto); }
 .nome-utente { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
 .piano-utente { flex: none; padding: 1px 8px; border-radius: 999px; background: var(--traccia); color: var(--muto); font-size: 0.8em; font-weight: 550; }
@@ -287,7 +316,7 @@ body.modo-protetto .sidebar-nav, body.modo-protetto #elenco-conversazioni { disp
 @media (max-width: 760px) {
   /* Sul telefono il menu scorre con transform (fluido: niente ricalcolo della pagina a ogni fotogramma)
      e da chiuso non si disegna proprio. */
-  .sidebar { position: fixed; inset: 0 auto 0 0; z-index: 10; box-shadow: var(--ombra-grande); transition: transform 0.22s cubic-bezier(0.2, 0.9, 0.3, 1); }
+  .sidebar { position: fixed; inset: 0 auto 0 0; z-index: 10; border-radius: 0 20px 20px 0; box-shadow: var(--ombra-grande); transition: transform 0.22s cubic-bezier(0.2, 0.9, 0.3, 1); }
   .sidebar.chiusa { margin-left: 0; transform: translateX(-100%); box-shadow: none; visibility: hidden; transition: transform 0.2s ease, visibility 0s linear 0.2s; }
   .sidebar.chiusa.anteprima { transform: none; visibility: visible; }
   :root { --larghezza-sidebar: min(84vw, 320px); } /* piu' largo: i titoli si leggono interi */
@@ -310,6 +339,13 @@ body.modo-protetto .sidebar-nav, body.modo-protetto #elenco-conversazioni { disp
 .area-principale { position: relative; flex: 1; min-width: 0; display: flex; flex-direction: column; }
 header { display: flex; align-items: center; gap: 8px; min-height: 52px; padding: 8px 12px; flex-shrink: 0; }
 header .marchio { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+/* In alto i messaggi sfumano sotto la riga, come in basso sotto la casella. */
+.area-principale > header { position: relative; z-index: 2; }
+.area-principale > header::after {
+  content: ""; position: absolute; inset: 100% 1px auto; height: 14px; border-radius: var(--raggio-foglio) var(--raggio-foglio) 0 0; pointer-events: none;
+  background: linear-gradient(var(--bg), color-mix(in srgb, var(--bg) 0%, transparent));
+}
+body.chat-vuota .area-principale > header::after { display: none; }
 /* Il titolo della chat aperta (chat-menu.js): prende il posto di «Jack», e toccandolo si apre il suo menu. */
 .titolo-chat {
   display: inline-flex; align-items: center; gap: 4px; min-width: 0; height: 36px; padding: 0 8px; margin-left: -8px; border: none; border-radius: 10px;
@@ -317,7 +353,7 @@ header .marchio { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 }
 .titolo-chat span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .titolo-chat .icona { width: 14px; height: 14px; color: var(--muto); }
-.titolo-chat:hover { background: var(--bg-tenue); }
+.titolo-chat:hover { background: var(--sul-cielo); }
 body.chat-vuota .titolo-chat { display: none; }
 body.con-titolo:not(.chat-vuota) header .marchio { display: none; }
 .header-azioni { display: flex; align-items: center; gap: 6px; margin-inline-start: auto; }
@@ -327,11 +363,58 @@ body.code-sessione.chat-vuota .header-azioni { display: flex; }
   .sidebar:not(.chiusa) ~ .area-principale header { display: none; }
   .sidebar:not(.chiusa) ~ .area-principale main { padding-top: 24px; }
 }
-/* Jack Code, dentro una sessione su un PC: la riga in alto resta (dove sei, Editor, pannello). */
+/* In Jack Code la riga in alto resta sempre (la sessione, dove lavora, il pannello), anche nell'attimo in cui una sessione si apre: se no i fogli saltavano. */
 @media (min-width: 761px) {
-  body.code-sessione .sidebar:not(.chiusa) ~ .area-principale header { display: flex; }
-  body.code-sessione .sidebar:not(.chiusa) ~ .area-principale #btn-menu { display: none; }
-  body.code-sessione .sidebar:not(.chiusa) ~ .area-principale main { padding-top: 0; }
+  body.app-code .sidebar:not(.chiusa) ~ .area-principale header { display: flex; }
+  body.app-code .sidebar:not(.chiusa) ~ .area-principale header :is(#btn-menu, #btn-nuova-chat-header, .marchio) { display: none; }
+  body.app-code .sidebar:not(.chiusa) ~ .area-principale main { padding-top: 22px; }
+}
+body.app-code.code-home header .marchio { display: none; } /* il nome e' gia' grande, in mezzo */
+
+/* --------------------------------------------------------------------------
+   Il cielo e i fogli, al computer. Il menu sta sul cielo senza bordi; la chat, il pannello, la lavagna e il Team sono fogli staccati. Le chat
+   affiancate (finestre.css) sono gli stessi fogli, in piu'. Sul telefono il foglio e' tutto lo schermo.
+   -------------------------------------------------------------------------- */
+@media (min-width: 761px) {
+  html:not(.finestra) body:not(.condivisa) {
+    background: radial-gradient(900px 640px at 0 100%, color-mix(in srgb, var(--accento) var(--aria), transparent), transparent 72%) var(--bg-lato);
+  }
+  .sidebar:not(.anteprima) { background: none; }
+  .sidebar.chiusa.anteprima { border-radius: 0 var(--raggio-foglio) var(--raggio-foglio) 0; }
+  html:not(.rq, .finestra) :is(.area-principale, .tm-principale, body > .pannello-code, body > .lavagna) {
+    margin-block: var(--fra); margin-inline: 0 var(--fra); overflow: hidden;
+    border: 1px solid var(--bordo); border-radius: var(--raggio-foglio); background: var(--bg); box-shadow: var(--ombra-foglio);
+  }
+  .area-principale { transition: margin 0.2s ease; }
+  html:not(.rq, .finestra) .sidebar.chiusa ~ .area-principale { margin-inline-start: var(--fra); }
+
+  :is(.sidebar, .app-code header, .pannello-pc > .pc-testa) .icona-azione:hover { background: var(--sul-cielo); }
+
+  /* Jack Code: anche la riga in alto sta nel cielo. A sinistra la sessione e dove lavora, a destra le sezioni del pannello; sotto, alla stessa
+     altezza, i due fogli. Quello della chat e' disegnato dietro (z-index -1: sopra il cielo, sotto a tutto il resto). */
+  html:not(.rq, .finestra) body.app-code .area-principale {
+    margin-block-start: 0; overflow: visible; border: 0; background: none; box-shadow: none;
+  }
+  html:not(.rq, .finestra) body.app-code .area-principale::before {
+    content: ""; position: absolute; inset: var(--cielo) 0 0; z-index: -1; pointer-events: none;
+    border: 1px solid var(--bordo); border-radius: var(--raggio-foglio); background: var(--bg); box-shadow: var(--ombra-foglio);
+  }
+  html:not(.rq, .finestra) body.app-code .area-principale > header { min-height: var(--cielo); padding: 8px 2px 4px 14px; }
+  html:not(.rq, .finestra) body.app-code .area-principale > header::after { margin-top: 1px; } /* sotto il bordo del foglio */
+  html:not(.rq, .finestra) body.app-code .area-principale > main { margin-block-start: 1px; }  /* e i messaggi non ci passano sopra */
+  /* Nella Chat, col menu aperto, la riga in alto non c'e': i messaggi sfumano sotto il bordo del foglio. */
+  html:not(.rq, .finestra) body:not(.app-code, .chat-vuota) .area-principale::before {
+    content: ""; position: absolute; inset: 0 0 auto; z-index: 2; height: 16px; pointer-events: none;
+    background: linear-gradient(var(--bg), color-mix(in srgb, var(--bg) 0%, transparent));
+  }
+}
+/* Sul telefono, in una sessione, il titolo sta sopra e dove lavora sotto, piccolo: in una riga sola restavano tutti e due a meta'. */
+@media (max-width: 760px) {
+  body.code-sessione.con-titolo:not(.chat-vuota) header { display: grid; grid-template: "menu titolo azioni" 25px "menu luogo azioni" 21px / auto minmax(0, 1fr) auto; row-gap: 0; }
+  body.code-sessione.con-titolo:not(.chat-vuota) header > #btn-menu { grid-area: menu; align-self: center; }
+  body.code-sessione.con-titolo:not(.chat-vuota) header > .titolo-chat { grid-area: titolo; justify-self: start; max-width: 100%; height: 25px; }
+  body.code-sessione.con-titolo:not(.chat-vuota) header > .code-pill { grid-area: luogo; justify-self: start; max-width: 100%; height: 21px; margin-inline-start: -8px; padding: 0 8px; font-size: 0.78em; }
+  body.code-sessione.con-titolo:not(.chat-vuota) header > .header-azioni { grid-area: azioni; align-self: center; }
 }
 .pill-protetta { display: none; }
 body.modo-protetto .pill-protetta {

@@ -56,7 +56,7 @@
 .code-modo {
   --m: var(--accento);
   flex: none; align-self: center; display: inline-flex; align-items: center; gap: 5px; height: 30px; margin: 0 2px; padding: 0 8px 0 9px;
-  border: 1px solid color-mix(in srgb, var(--m) 30%, transparent); border-radius: 999px;
+  border: 0; border-radius: 999px;
   background: color-mix(in srgb, var(--m) 10%, transparent); color: var(--m);
   font: inherit; font-size: 0.8em; font-weight: 650; white-space: nowrap; cursor: pointer;
   transition: background 0.15s, border-color 0.15s, color 0.15s, transform 0.12s;
@@ -233,25 +233,22 @@
 .ec-tipo-vuoto { background: none; }
 .ec-tipo-vuoto .icona { width: 14px; height: 14px; color: var(--muto); }
 .ec-voce { border-radius: 8px; transition: background 0.12s, color 0.12s, box-shadow 0.15s; }
-.ec-voce.attivo { box-shadow: inset 2px 0 0 var(--accento); color: var(--testo); font-weight: 600; }
+.ec-voce.attivo { color: var(--testo); font-weight: 600; }
 .ec-voce:active { transform: scale(0.99); }
 .ec-albero-testa .icona-azione { border-radius: 8px; transition: background 0.15s, color 0.15s, transform 0.15s; }
 .ec-albero-testa .icona-azione:hover { background: var(--accento-tenue); color: var(--accento); transform: rotate(90deg); }
 .ec-scheda { gap: 6px; transition: background 0.15s, color 0.15s; animation: scheda-entra 0.2s ease-out; }
 @keyframes scheda-entra { from { opacity: 0; transform: translateY(4px); } }
-.ec-scheda.attiva { box-shadow: inset 0 -2px 0 var(--accento); }
 .ec-scheda:not(.attiva) .ec-tipo { filter: saturate(0.6); opacity: 0.8; }
 .ec-esegui {
-  height: 30px; padding: 0 14px 0 12px; border-radius: 999px; background: linear-gradient(135deg, #22c55e, #15803d);
-  box-shadow: 0 2px 8px rgba(22, 163, 74, 0.32); transition: transform 0.14s, box-shadow 0.18s, filter 0.15s;
+  height: 30px; padding: 0 14px 0 12px; border-radius: 999px; transition: transform 0.14s, filter 0.15s;
 }
-.ec-esegui:hover { filter: none; transform: translateY(-1px); box-shadow: 0 5px 14px rgba(22, 163, 74, 0.4); }
-.ec-esegui:active { transform: scale(0.95); box-shadow: 0 1px 4px rgba(22, 163, 74, 0.3); }
+.ec-esegui:active { transform: scale(0.95); }
 .ec-esegui .icona { transition: transform 0.2s; }
 .ec-esegui:hover .icona { transform: scale(1.15); }
 .ec-esegui.in-corso { opacity: 1; animation: esegue 1.2s ease-in-out infinite; }
 .ec-esegui.in-corso .icona { animation: esegue-icona 0.9s linear infinite; }
-@keyframes esegue { 50% { box-shadow: 0 0 0 5px rgba(34, 197, 94, 0.18); } }
+@keyframes esegue { 50% { box-shadow: 0 0 0 5px color-mix(in srgb, var(--accento) 18%, transparent); } }
 @keyframes esegue-icona { 50% { opacity: 0.35; } }
 .ec-finestra { border-radius: 999px !important; }
 .pp-codice .pp-vuoto-icona {
@@ -374,7 +371,8 @@ body.con-titolo.in-progetto:not(.chat-vuota) .titolo-chat::before { content: "/"
   .pp-griglia { grid-template-columns: 1fr; }
   .pp-scheda { min-height: 0; }
 }
-#btn-progetti.attiva { background: var(--bg-sopra); }
+#btn-progetti.attiva { background: color-mix(in srgb, var(--accento) 11%, transparent); }
+#btn-progetti.attiva .icona { color: var(--accento); }
 /* Nella chat di un progetto la riga in alto mostra il progetto anche col menu aperto */
 @media (min-width: 761px) {
   body.in-progetto .sidebar:not(.chiusa) ~ .area-principale header { display: flex; }

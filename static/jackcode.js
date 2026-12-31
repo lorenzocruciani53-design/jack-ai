@@ -594,14 +594,20 @@
   $("cerca-input")?.setAttribute("placeholder", "Cerca nelle sessioni e nelle chat…");
 
   // ------------------------------------------------------------------ pezzi della schermata
-  const testa = el("div", "code-testa", `<div class="code-logo">${IC.codice}</div>
+  const testa = el("div", "code-testa", `<div class="code-orbite" aria-hidden="true"><span></span><span><i><b></b></i></span></div>
     <div class="code-nome">Jack Code</div>
     <div class="code-sotto">Jack lavora sui file del tuo computer: legge, modifica e prova. Tu guardi e decidi.</div>`);
   benvenuto.appendChild(testa);
+  // Attorno alla casella passano due orbite; un pianeta ne percorre una in un minuto, e solo finche' si vede (giraSeSiVede, moto.js).
+  const pianeta = testa.querySelector(".code-orbite i"); // grande come l'orbita: spostarlo di meta' della sua misura vuol dire stare sulla linea
+  if (!senzaMoto()) giraSeSiVede(pianeta, [pianeta.animate?.(Array.from({ length: 73 }, (_, k) => {
+    const t = Math.PI * (0.62 + k / 36); // parte in basso a sinistra: li' si vede anche dove l'orbita esce dal foglio (stile-piani-code.css)
+    return { transform: `translate(${(50 * Math.cos(t)).toFixed(2)}%, ${(50 * Math.sin(t)).toFixed(2)}%)` };
+  }), { duration: 60000, iterations: Infinity })]);
   const luogoEl = el("div", "code-luogo");
   luogoEl.id = "code-luogo";
   luogoEl.hidden = true;
-  barra.appendChild(luogoEl);
+  form.after(luogoEl); // attaccato sotto la casella: ne esce come una vaschetta
   const pill = el("button", "code-pill");
   pill.type = "button";
   pill.hidden = true;
@@ -892,7 +898,9 @@
 
     // Come nella chat: in alto «Progetti», poi le cartelle, poi «Nessuna cartella»; i titoli
     // si chiudono toccandoli (freccia) e il + accanto crea un progetto o una sessione nuova.
-    const nodiP = progettiG.map((g) => gruppo(g, g.p.name, g.p.luogo ? (g.p.luogo.pc_nome || "PC") : "Nel browser", IC.cartella, "", "Nuova sessione nel progetto"));
+    const doveSta = (p) => (p.luogo ? p.luogo.pc_nome || "PC" : "Nel browser");
+    const posti = new Set(progettiG.map((g) => doveSta(g.p))); // il nome dello stesso PC accanto a ogni progetto non dice niente
+    const nodiP = progettiG.map((g) => gruppo(g, g.p.name, posti.size > 1 ? doveSta(g.p) : "", IC.cartella, "", "Nuova sessione nel progetto"));
     if (!progettiG.length) {
       const nuovo = el("button", "voce-fondo-progetti", `${IC.piu}<span>Nuovo progetto</span>`);
       nuovo.type = "button";
@@ -1027,8 +1035,9 @@
       luogoEl.appendChild(chipC);
     }
     if (!puoCopia()) temporanea = false;
-    const chipT = el("button", "code-chip" + (temporanea ? " da-scegliere" : " code-chip-tenue"), `${window.JackTemporanee.icona}<span>Temporanea</span>`);
+    const chipT = el("button", "code-chip code-chip-prova" + (temporanea ? " da-scegliere" : " code-chip-tenue"), `${window.JackTemporanee.icona}<span>Temporanea</span>`);
     chipT.type = "button";
+    chipT.setAttribute("aria-label", "Temporanea"); // sul telefono la scritta non ci sta
     chipT.setAttribute("aria-pressed", String(temporanea));
     chipT.dataset.tip = "Prova su una copia"; // corto: un suggerimento lungo sul telefono allarga la pagina
     chipT.addEventListener("click", () => {
@@ -1589,7 +1598,6 @@
   pannello.innerHTML = `
     <div class="pc-testa">
       <div class="pp-schede" role="tablist"></div>
-      <button type="button" class="icona-azione pp-piu-viste" data-tip="Aggiungi">${IC.piu}</button>
       <span class="pp-spazio"></span>
       <button type="button" class="icona-azione pp-ricarica" data-tip="Ricarica">${IC.ricarica}</button>
       <button type="button" class="icona-azione pp-fuori" data-tip="Apri in una scheda">${IC.fuori}</button>
@@ -1689,30 +1697,22 @@
   let timerRicarica = 0;
   const WEB = /\.(html?|css|m?js|json|svg|png|jpe?g|gif|webp|avif|ico|woff2?|ttf)$/i;
 
-  // Le sezioni del pannello, come in Claude Code: una scheda ciascuna, si chiudono con la x e si riaprono col +.
+  // Le sezioni del pannello: ci sono sempre tutte e cinque, anche prima di scrivere a Jack (nasconderne qualcuna li' sembrava averle tolte,
+  // 26/12/2026). Fino al 31/12 si chiudevano con una x e si riaprivano con un +: due pulsanti per togliere una parola. L'ultimo nome e' quello corto.
   const VISTE = { anteprima: ["Browser", IC.browser, ".pp-anteprima"], modifiche: ["Modifiche", IC.modifiche, ".pp-modifiche"], codice: ["File", IC.file, ".pp-codice"],
-    terminale: ["Terminale", IC.terminale, ".pt"], attivita: ["Attività in background", IC.attivita, ".pa"] };
-  let viste = leggi("jack_code_viste", null);
-  viste = Array.isArray(viste) && viste.some((v) => VISTE[v]) ? viste.filter((v) => VISTE[v]) : ["anteprima", "modifiche", "codice", "terminale"];
+    terminale: ["Terminale", IC.terminale, ".pt"], attivita: ["Attività in background", IC.attivita, ".pa", "Attività"] };
   let accese = 0;
   const novita = new Set(); // le sezioni dove Jack ha messo qualcosa mentre scrivevi in un'altra
   const schedePan = pannello.querySelector(".pp-schede");
-  // Ci sono sempre tutte, anche prima di scrivere a Jack: nasconderne qualcuna li' sembrava averle tolte (26/12/2026).
   function disegnaViste() {
-    localStorage.setItem("jack_code_viste", JSON.stringify(viste));
-    schedePan.replaceChildren(...viste.map((v) => {
-      const b = el("div", "pp-scheda-vista" + (v === vista ? " selezionato" : "") + (novita.has(v) ? " novita" : ""), `<button type="button" role="tab" aria-selected="${v === vista}" data-vista="${v}" title="${VISTE[v][0]}">${VISTE[v][1]}<span>${VISTE[v][0]}</span></button>${
-        viste.length > 1 ? `<button type="button" class="pp-togli" data-togli="${v}" aria-label="Chiudi ${VISTE[v][0]}">${IC.x}</button>` : ""}`);
+    schedePan.replaceChildren(...Object.entries(VISTE).map(([v, [nome, icona, , corto = nome]]) => {
+      const b = el("div", "pp-scheda-vista" + (v === vista ? " selezionato" : "") + (novita.has(v) ? " novita" : ""),
+        `<button type="button" role="tab" aria-selected="${v === vista}" data-vista="${v}" title="${nome}">${icona}<span>${corto}</span></button>`);
       const n = v === "modifiche" ? modificheViste.length : v === "attivita" ? accese : 0;
       if (n) b.firstChild.appendChild(el("span", "pp-conta", String(n)));
       return b;
     }));
-    pannello.querySelector(".pp-piu-viste").hidden = Object.keys(VISTE).every((v) => viste.includes(v));
   }
-  pannello.querySelector(".pp-piu-viste").addEventListener("click", (e) => {
-    const r = e.currentTarget.getBoundingClientRect();
-    mostraMenu(r.left, r.bottom + 6, Object.keys(VISTE).filter((v) => !viste.includes(v)).map((v) => ({ icona: VISTE[v][1], testo: VISTE[v][0], azione: () => mostraVista(v, true) })));
-  });
   // Una sezione che si apre senza passare dal menu. tu: l'hai chiesto con un clic. Se e' Jack il cursore resta dov'e'; se stai scrivendo in un'altra
   // sezione non te la cambia sotto le dita, e un pannello che avevi chiuso la prossima volta si trova chiuso. true: adesso e' davanti.
   function apriSezione(v, tu) {
@@ -1793,12 +1793,6 @@
   });
   pannello.querySelector(".pp-chiudi").addEventListener("click", () => mostraPannello(false));
   pannello.querySelector(".pp-schede").addEventListener("click", (e) => {
-    const via = e.target.closest("[data-togli]")?.dataset.togli;
-    if (via) {
-      viste = viste.filter((v) => v !== via);
-      if (via === vista) mostraVista(viste[0]); else disegnaViste();
-      return;
-    }
     const b = e.target.closest("button[data-vista]");
     if (b) mostraVista(b.dataset.vista, true);
   });
@@ -1807,7 +1801,6 @@
     segnaScorsoEd();
     vista = v;
     novita.delete(v);
-    if (!viste.includes(v)) viste = Object.keys(VISTE).filter((x) => x === v || viste.includes(x));
     disegnaViste();
     for (const [k, x] of Object.entries(VISTE)) pannello.querySelector(x[2]).hidden = k !== v;
     pannello.querySelector(".pp-ricarica").hidden = v === "terminale" || v === "attivita" || (v === "anteprima" && pan.vero());
@@ -1829,7 +1822,8 @@
   function spazio() {
     const p = pannello.getBoundingClientRect(), c = document.querySelector(".area-principale")?.getBoundingClientRect();
     if (document.documentElement.classList.contains("rq") && p.width && c?.width && p.right > c.right) return { fine: p.right, tutto: p.right - c.left, editor: 0.62 * (p.right - c.left) };
-    return { fine: window.innerWidth, tutto: window.innerWidth - lato(), editor: 0.56 * window.innerWidth };
+    const fra = mobile() ? 0 : 8; // fra un foglio e l'altro, e dal bordo della finestra (--fra, stile-base.css)
+    return { fine: window.innerWidth - fra, tutto: window.innerWidth - lato() - 2 * fra, editor: 0.56 * window.innerWidth };
   }
   function limitaLargo(w) {
     return Math.round(Math.max(340, Math.min(w, spazio().tutto - 320)));
@@ -1996,6 +1990,8 @@
         <div class="pp-vuoto-testo">Quando Jack cambia un file in questa sessione lo trovi qui, con le righe aggiunte e tolte.</div></div>`;
   }
   // Aprendo la sezione, con Ricarica, dopo «Annulla» e cambiando chat si riparte dall'elenco.
+  // «+9 −0» di un file nuovo: lo zero non dice niente
+  const piuMeno = (piu, meno) => `${piu || !meno ? `<span class="pp-piu">+${piu || 0}</span>` : ""}${meno ? `<span class="pp-meno">−${meno}</span>` : ""}`;
   async function caricaModifiche() {
     if (!sessione) return;
     chiudiDiff();
@@ -2026,7 +2022,7 @@
     const tot = modificheViste.reduce((s, f) => [s[0] + (f.piu || 0), s[1] + (f.meno || 0)], [0, 0]);
     const nuovo = document.createDocumentFragment();
     nuovo.appendChild(el("div", "pp-riassunto", `${modificheViste.length} ${modificheViste.length === 1 ? "file cambiato" : "file cambiati"}
-      <span class="pp-piu">+${tot[0]}</span><span class="pp-meno">−${tot[1]}</span>`));
+      ${piuMeno(tot[0], tot[1])}`));
     for (const f of modificheViste) {
       const cartellaFile = f.percorso.includes("/") ? f.percorso.slice(0, f.percorso.lastIndexOf("/")) : "";
       const nome = f.percorso.split("/").pop();
@@ -2034,7 +2030,7 @@
         <span class="pp-file-dove">${esc(cartellaFile)}</span>
         ${f.anche ? '<span class="pp-stato pp-anche">anche altre chat</span>' : ""}
         ${f.stato !== "modificato" ? `<span class="pp-stato">${f.stato}</span>` : ""}
-        <span class="pp-numeri">${f.piu != null ? `<span class="pp-piu">+${f.piu}</span><span class="pp-meno">−${f.meno}</span>` : ""}</span>${IC.destra}`);
+        <span class="pp-numeri">${f.piu != null ? piuMeno(f.piu, f.meno) : ""}</span>${IC.destra}`);
       b.type = "button";
       b.title = f.percorso;
       b.addEventListener("click", () => apriDiff(f));
@@ -2088,7 +2084,7 @@
     diffEl.innerHTML = `<div class="pd-testa">
         <button type="button" class="icona-azione pd-indietro" data-tip="Tutte le modifiche">${IC.indietro}</button>
         <span class="pd-nome" title="${esc(d.percorso)}">${esc(d.percorso)}</span>
-        ${d.binario ? "" : `<span class="pp-piu">+${d.piu}</span><span class="pp-meno">−${d.meno}</span>`}
+        ${d.binario ? "" : piuMeno(d.piu, d.meno)}
         ${d.comando ? "" : `<button type="button" class="pd-annulla">${IC.annulla}<span>Annulla</span></button>`}
       </div><div class="pd-corpo"></div>`;
     diffEl.querySelector(".pd-indietro").addEventListener("click", chiudiDiff);

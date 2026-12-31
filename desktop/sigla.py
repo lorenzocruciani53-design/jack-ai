@@ -3,7 +3,7 @@ il computer. Lo usano Jack.exe e Jack.app (jack_windows.py) e il Jack della cart
 
 Ha lo stile dell'app e il tema scelto in Jack: il logo sta dove lo mette la pagina (static/stile-chat.css, #apertura), che poi
 continua da li' senza rifarlo entrare (static/apertura.js, «#aperta»). Niente scritte d'attesa: se ci vuole di piu', il pianeta
-gira sulla sua orbita. I colori sono quelli di static/stile-base.css.
+gira sulla sua orbita. I colori sono quelli di static/stile-base.css: «fondo» e' il cielo (--bg-lato), la barra della finestra ci si perde dentro.
 """
 from __future__ import annotations
 
@@ -15,8 +15,8 @@ import subprocess
 import sys
 from pathlib import Path
 
-CHIARO = {"fondo": "#fdfdfc", "scheda": "#ffffff", "tenue": "#f3f2ef", "testo": "#1c1b19", "muto": "#6d6a64", "bordo": "#e7e5e0", "accento": "#2563eb"}
-SCURO = {"fondo": "#1a1a19", "scheda": "#232321", "tenue": "#2b2a27", "testo": "#edece8", "muto": "#a09d97", "bordo": "#2e2d2a", "accento": "#5b8def"}
+CHIARO = {"fondo": "#edf0f7", "scheda": "#ffffff", "tenue": "#f1f4fa", "testo": "#12151d", "muto": "#5d6577", "bordo": "#e1e6f0", "accento": "#2563eb"}
+SCURO = {"fondo": "#090b11", "scheda": "#181c27", "tenue": "#1d2230", "testo": "#edf0f7", "muto": "#959eb2", "bordo": "#212737", "accento": "#5b8def"}
 CARATTERE = 'Inter, "Segoe UI Variable Text", "Segoe UI", -apple-system, system-ui, sans-serif'
 DA_QUI = "#aperta"  # in fondo all'indirizzo: alla pagina dice che il logo e' gia' a schermo
 _COLORE = re.compile(r"#[0-9a-fA-F]{6}")

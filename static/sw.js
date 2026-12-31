@@ -35,7 +35,7 @@ async function primaLaCache(request) {
 // Senza rete e senza una copia (la prima volta, o dopo «Esci»): lo dice una pagina di Jack, non quella del browser. Si riapre
 // da sola quando torna la rete. Le scritte sono nella lingua dell'app, se il dispositivo ne ha gia' il dizionario.
 const SENZA_RETE = `<!DOCTYPE html><html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><title>Jack</title>
-<style>:root{color-scheme:light dark;--b:#fdfdfc;--c:#fff;--t:#1b1b1a;--m:#6b6b66;--r:#e5e4df}@media (prefers-color-scheme:dark){:root{--b:#1b1b1b;--c:#242424;--t:#ececec;--m:#a3a3a0;--r:#363636}}
+<style>:root{color-scheme:light dark;--b:#fff;--c:#fff;--t:#12151d;--m:#5d6577;--r:#e1e6f0}@media (prefers-color-scheme:dark){:root{--b:#11141c;--c:#181c27;--t:#edf0f7;--m:#959eb2;--r:#212737}}
 body{display:grid;place-items:center;min-height:100vh;min-height:100dvh;margin:0;padding:24px;box-sizing:border-box;background:var(--b);color:var(--t);font:16px/1.45 Inter,-apple-system,"Segoe UI",system-ui,sans-serif}
 main{display:grid;justify-items:center;gap:20px;max-width:300px;text-align:center;text-wrap:balance}
 svg{width:30px;height:30px;padding:17px;border-radius:50%;background:var(--c);border:1px solid var(--r);color:var(--m);fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round}

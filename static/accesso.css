@@ -2,15 +2,15 @@
    Stesso stile dell'app: pulito e neutro, chiaro o scuro come scelto in Aspetto
    (aspetto.js mette data-tema su <html>). */
 :root {
-  --a-sfondo: #fdfdfc; /* gli stessi grigi caldi dell'app (stile-base.css): entrando non cambia il colore */
-  --a-testo: #1c1b19;
-  --a-muto: #6d6a64;
-  --a-bordo: #e7e5e0;
+  --a-sfondo: #ffffff; /* gli stessi colori dell'app (stile-base.css): entrando non cambia niente */
+  --a-testo: #12151d;
+  --a-muto: #5d6577;
+  --a-bordo: #e1e6f0;
   --a-campo: #ffffff;
-  --a-campo-bordo: #d6d3cc;
-  --a-tenue: #f3f2ef;
+  --a-campo-bordo: #cbd2e1;
+  --a-tenue: #f1f4fa;
   --a-scelto: #ffffff;
-  --a-primario: #1c1b19;
+  --a-primario: #12151d;
   --a-primario-testo: #ffffff;
   --a-errore-sfondo: #fef3f2;
   --a-errore-bordo: #fecdca;
@@ -21,16 +21,16 @@
   color-scheme: light;
 }
 html[data-tema="scuro"] {
-  --a-sfondo: #1a1a19;
-  --a-testo: #edece8;
-  --a-muto: #a09d97;
-  --a-bordo: #2e2d2a;
-  --a-campo: #242422;
-  --a-campo-bordo: #3e3d39;
-  --a-tenue: #2b2a27;
-  --a-scelto: #41403b;
-  --a-primario: #edece8;
-  --a-primario-testo: #1a1a19;
+  --a-sfondo: #11141c;
+  --a-testo: #edf0f7;
+  --a-muto: #959eb2;
+  --a-bordo: #212737;
+  --a-campo: #191d28;
+  --a-campo-bordo: #343c50;
+  --a-tenue: #1d2230;
+  --a-scelto: #343c50;
+  --a-primario: #edf0f7;
+  --a-primario-testo: #11141c;
   --a-errore-sfondo: #2b1715;
   --a-errore-bordo: #5c2b26;
   --a-errore-testo: #fda29b;

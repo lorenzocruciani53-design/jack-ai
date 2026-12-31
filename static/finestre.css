@@ -5,8 +5,7 @@
 /* --- La pagina che li contiene --- */
 #riquadri { position: fixed; inset: 0; z-index: 1; pointer-events: none; }
 .rq-spinta { flex: none; width: 0; }
-html.rq:not(.finestra) body { background: var(--bg-lato); }
-html.rq:not(.finestra) :is(.sidebar, .tm-lato) { border-color: transparent; transition: none; }
+html.rq:not(.finestra) :is(.sidebar, .tm-lato) { transition: none; }
 .rq-foglio, html.rq:not(.finestra) :is(.area-principale, .tm-principale) {
   box-sizing: border-box; overflow: hidden; border: 1px solid var(--bordo); border-radius: 14px; background: var(--bg);
 }

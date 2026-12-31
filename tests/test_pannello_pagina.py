@@ -70,7 +70,7 @@ ver(nata?.pc === "p1" && !pCasa.hidden && !pCasa.querySelector(".pt").hidden && 
 window.nuovaConversazione = nuovaVera;
 uno("#input-messaggio").value = "";
 delete prog[nP]; nP = 0;
-pCasa.querySelector('[data-togli="attivita"]').click();
+pCasa.querySelector('[data-vista="attivita"]').click();
 await menu(uno("#btn-pannello-pc"), "Terminale");
 conversazioneAttivaId = "A";
 window.dispatchEvent(new CustomEvent("jack-progetto", { detail: { id: "s1", nome: "Prova", luogo: { pc: "p1", pc_nome: "PC", cartella: "C:\\prova", tipo: "cartella" } } }));
@@ -166,9 +166,9 @@ ver(await finche(() => !pan.querySelector(".pt-stop").hidden), "un programma che
 comando("si");
 ver(await finche(() => scritto().includes("letto si")), "e gli si risponde", scritto());
 
-pan.querySelector(".pp-piu-viste").click();
-const voce = await (async () => { await finche(() => tutti("button").some((b) => b.textContent.trim() === "Attività in background")); return tutti("button").find((b) => b.textContent.trim() === "Attività in background"); })();
-voce?.click();
+const nomi = tutti("#pannello-pc .pp-scheda-vista").map((x) => x.textContent.replace(/\d+$/, ""));
+ver(nomi.join() === "Browser,Modifiche,File,Terminale,Attività" && !pan.querySelector(".pp-scheda-vista button + button"), "nel pannello le cinque sezioni si leggono sempre tutte, e nessuna ha una x per toglierla", nomi);
+vista("attivita").click();
 ver(await finche(() => tutti(".pa-voce").length === 2), "attivita' in background", pan.querySelector(".pa").textContent);
 ver(vista("attivita").querySelector(".pp-conta")?.textContent === "1", "quante sono accese");
 uno(".pa-voce.accesa .pa-azioni button").click();
@@ -176,8 +176,7 @@ ver(await finche(() => ultimo("nuova").url === "http://localhost:4567/"), "un se
 ver(await finche(() => vista("anteprima").closest(".selezionato")), "e il browser viene davanti");
 vista("attivita").click();
 await pausa(50);
-pan.querySelector('[data-togli="attivita"]').click();
-ver(await finche(() => !vista("attivita")), "una sezione si toglie");
+ver(vista("attivita").closest(".selezionato") && vista("anteprima") && !vista("anteprima").closest(".selezionato"), "una sezione aperta non fa sparire le altre");
 
 // Jack apre da solo una sezione, e riparte quando un programma e' finito
 const apri = (x) => window.dispatchEvent(new CustomEvent("jack-sezione", { detail: JSON.stringify(x) }));

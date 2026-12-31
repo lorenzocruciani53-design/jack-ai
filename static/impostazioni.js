@@ -913,7 +913,11 @@
   function sezioneAspetto(el, viva) {
     const colApp = (id, scuro) => { const c = COLORI_APP.find((x) => x[0] === id); return scuro ? c[3] : c[2]; };
     const colMsg = (id, scuro) => {
-      if (id === "grigio") return scuro ? "#2c2c2c" : "#f1f1f0";
+      if (id === "grigio") {   // il colore dell'app appena accennato: qui un po' piu' carico che nella chat, se no il tondo non si vede
+        const [a, b, quanto] = [colApp(aspetto.app, scuro), scuro ? "#11141c" : "#ffffff", scuro ? 0.36 : 0.24];
+        const pezzo = (c, i) => parseInt(c.slice(1 + i * 2, 3 + i * 2), 16);
+        return "#" + [0, 1, 2].map((i) => Math.round(pezzo(a, i) * quanto + pezzo(b, i) * (1 - quanto)).toString(16).padStart(2, "0")).join("");
+      }
       const c = COLORI_MESSAGGI.find((x) => x[0] === id);
       return scuro ? c[3] : c[2];
     };

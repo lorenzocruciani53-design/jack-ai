@@ -987,8 +987,8 @@ SCENARI = r'''
       occhio.disconnect();
       ver(ultima("jack") === riga && riga.isConnected, "dal pensiero alla risposta e' sempre la stessa riga: niente si toglie e si rimette");
       ver(!sporchi.size, "mentre arriva non si vede mai un simbolo di formattazione a meta'", [...sporchi].join(" "));
-      ver(riga.querySelector(".ragiona-conta")?.textContent === "2 passaggi" && /^Ha ragionato per \d s$/.test(riga.querySelector(".ragiona-frase")?.textContent || ""),
-        "sopra la risposta resta quanto ha ragionato e in quanti passaggi", riga.querySelector(".ragiona")?.textContent);
+      ver(riga.querySelector(".ragiona-frase")?.textContent === "2 passaggi" && /^\d s$/.test(riga.querySelector(".ragiona-conta")?.textContent || "") && riga.querySelectorAll(".ragiona-rotta i").length === 2,
+        "sopra la risposta resta la rotta: quanti passaggi e in quanto tempo", riga.querySelector(".ragiona")?.textContent);
       const attesa = document.createElement("div");
       attesa.append(window.renderizzaMarkdown(testo));
       const piatto = (x) => x.textContent.replace(/\s+/g, " ").trim();
