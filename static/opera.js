@@ -301,7 +301,7 @@ window.JackOpera = (() => {
     if (!prova && b.vera?.dataset.v === `${s.v.v}`) return "";
     b.vera?.remove();
     f.style.opacity = 0;
-    f.setAttribute("sandbox", "allow-scripts allow-forms");
+    f.setAttribute("sandbox", "allow-scripts allow-forms" + (prova ? "" : " allow-modals")); // «Stampa» si apre quando la usa lui, non mentre Jack la prova
     f.setAttribute("scrolling", "no"); // nel telefonino niente barra di lato
     f.tabIndex = -1;
     f.title = s.v.nome;

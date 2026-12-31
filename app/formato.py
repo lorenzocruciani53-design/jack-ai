@@ -104,9 +104,9 @@ STAMPI = {
     campi.CHIACCHIERA: "Da 1 a 3 frasi, come in un messaggio tra amici. Niente titoli, elenchi, grassetti o consigli non chiesti.",
     campi.DOMANDA: """Prima riga: la risposta secca, in una frase (se esce da un conto: prima il conto, in 1-3 righe, poi la risposta in grassetto).
 Poi al massimo 2 paragrafi brevi che la spiegano, con un esempio concreto se aiuta (coi numeri solo se il conto sta in un passaggio, mai con tassi o prezzi inventati).
-Se la domanda e' piccola bastano 2 o 3 frasi: niente regole vicine, eccezioni o curiosita' che non ha chiesto. Solo se l'argomento e' grande: da 2 a 4 parti con «## ». Solo se confronti due o piu' cose: in fondo una tabella.""",
+Se la domanda e' piccola bastano 2 o 3 frasi: niente regole vicine, eccezioni o curiosita' che non ha chiesto. Al massimo 120 parole; solo se chiede una spiegazione completa o approfondita: da 2 a 4 parti con «## ». Solo se confronti due o piu' cose: in fondo una tabella.""",
     campi.ATTUALITA: """Prima riga: il dato o la notizia, con il giorno a cui si riferisce.
-Poi, solo se servono, da 2 a 4 punti «- » con i dettagli, una frase l'uno.
+Poi, solo se servono, da 2 a 4 punti «- » con i dettagli, una frase l'uno. Al massimo 120 parole: dei prezzi e dei casi che hai letto solo quelli che ha chiesto.
 Le fonti le mostra gia' l'app: non elencarle.""",
     campi.CONTI: """Prima i passaggi numerati, uno per riga, con i numeri veri: «1. Sconto: 120 × 0,30 = 36 €». Al massimo 6; se ne basta uno, una riga sola.
 **Risultato:** il numero con l'unita' di misura, preso dall'ultimo passaggio.
@@ -134,15 +134,16 @@ Poi il codice intero, in un solo blocco ``` col linguaggio. I nomi di file, tabe
 Se manca un dato (la lettera di un disco, un percorso, un nome) mettine uno d'esempio: il codice c'e' sempre, mai solo domande.
 ## Come usarlo
 Da 1 a 3 frasi: che cosa cambiare coi suoi dati e, se deve partire da solo a un'ora, come si programma. Niente altre versioni.""",
-    campi.PROCEDURA: """Prima riga: in una frase come si fa e quanto ci vuole.
+    campi.PROCEDURA: """Al massimo 130 parole in tutto: la strada che scegli tu, una sola, quella piu' semplice e che funziona quasi sempre; le altre non si elencano.
+Prima riga: in una frase come si fa e quanto ci vuole.
 ## Cosa serve
-- le cose che servono, con le quantita' (se non serve niente salta questa parte)
+- solo le cose da procurarsi, con le quantita', al massimo 4 righe (se sono ovvie o non serve niente salta questa parte, titolo compreso)
 ## Come si fa
-1. una sola azione per passo, al massimo 8 passi
+1. una sola azione per passo, in una frase corta, al massimo 6 passi
 Se c'e' un errore che rovina tutto o fa male, chiudi con una riga: «Attenzione: …». Non ripetere in cima i passi che scrivi sotto; i nomi di pulsanti e menu solo se li sai per certo.""",
     campi.IDEE: """Una frase di apertura, poi l'elenco numerato, con le voci tutte della stessa lunghezza:
 1. **Nome**: perche' va bene, in una frase, col prezzo o il dettaglio che conta
-Cinque voci se non dice quante. Se e' un programma (viaggio, allenamento, menu'), invece dell'elenco una parte «## » per ogni giorno con 2-4 punti «- ».
+Cinque voci se non dice quante, ognuna in non piu' di 20 parole. Se e' un programma (viaggio, allenamento, menu'), invece dell'elenco una parte «## » per ogni giorno con 2-4 punti «- ».
 Chiudi con una frase: quale sceglieresti tu e perche'.""",
     campi.DELICATO: """Prima riga: la risposta diretta alla domanda, in una frase (si', no, quanto, entro quando, o cosa fare adesso). Se puo' essere un'emergenza: «Chiama subito il 112 se ...».
 Poi al massimo 4 punti, una frase l'uno («1. » se sono passi in ordine, se no «- »): che cosa fare, la regola che decide il suo caso, il segnale o la scadenza che cambia tutto. Una medicina si nomina senza dose, a meno che l'utente chieda proprio quella (allora: da controllare sul foglietto).

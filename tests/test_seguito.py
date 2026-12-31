@@ -112,6 +112,16 @@ ok("una mail comincia col saluto", posta_pronta.in_ordine(MAIL % "le scrivo per 
 ok("a un amico «Ciao»", "Ciao,\n\nti scrivo" in posta_pronta.in_ordine(MAIL % "ti scrivo per le ferie."))
 ok("chi il saluto ce l'ha resta com'e'", all(posta_pronta.in_ordine(MAIL % c) == MAIL % c for c in ("Gentile Verdolini,\n\nle scrivo per le ferie.", "Buongiorno,\nle scrivo.", "Le scrivo per le ferie.")))
 
+ok("non si cerca quello che non cambia", all(s.non_serve_cercare(f) for f in ("come chiedo un aumento al capo?", "che differenza c'è tra api e webhook?", "come dico a mia madre che mi trasferisco?")))
+ok("si cerca quello che cambia", not any(s.non_serve_cercare(f) for f in ("che differenza c'è tra spid e cie?", "che differenza c'è tra iphone 16 e 17?", "come chiedo il bonus psicologo?", "che differenza c'è tra Netflix e Disney?", "quanto costa il passaporto?", "come chiedo il rimborso del treno?")))
+from app import campi
+lunga = {"normale": True, "campo": campi.PROCEDURA, "chiesto": "come pulisco il forno?", "prefs": {}}
+ok("una risposta lunghissima a una domanda corta torna indietro, una volta sola", "130 parole" in s.manca(d := dict(lunga), "parola " * 300) and s.manca(d, "parola " * 300) == "")
+ok("non se va bene, se vuole i dettagli o se e' un testo", not any(s.manca({**lunga, **p}, r) for p, r in (({}, "parola " * 180), ({"chiesto": "spiegami nel dettaglio come pulisco il forno"}, "parola " * 300), ({"campo": campi.TESTO}, "parola " * 300), ({"delicata": True}, "parola " * 300),
+    ({"prefs": {"stile_risposte": "dettagliato"}}, "parola " * 300), ({}, "```testo\n" + "parola " * 300 + "```"))))
+ok("la nota breve solo senza modulo", s.breve("si possono collegare whatsapp e excel?", campi.CHIACCHIERA, 0) and not s.breve("si possono collegare whatsapp e excel?", campi.DOMANDA, 2) and not s.breve("ciao, come va oggi", campi.CHIACCHIERA, 0))
+ok("il curriculum senza esperienza e' un consiglio", campi.campo("cosa scrivo nel curriculum se non ho esperienza?", [])[0] == campi.DOMANDA and campi.campo("scrivimi il curriculum da cameriere", [])[0] == campi.TESTO)
+
 # Dentro la chat vera: la forma arriva all'AI, e la risposta troppo lunga torna indietro.
 viste = []
 

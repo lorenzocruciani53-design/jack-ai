@@ -156,6 +156,8 @@ async def scopri(url: str, controlla=None, registrazione: bool = True) -> dict:
         if risorsa_meta and risorsa_meta.get("authorization_servers"):
             break
         risorsa_meta = None
+    if r.status_code >= 500 and not risorsa_meta:   # e' il loro server a essere fermo: l'indirizzo e' giusto
+        raise ErroreMCP("Il servizio non risponde: controlla l'indirizzo o riprova tra poco.")
     if strano and not risorsa_meta:  # chi pubblica la sua carta d'accesso e' un connettore, qualunque cosa risponda alla prima domanda
         raise ErroreMCP("A questo indirizzo non c'è un connettore MCP: controlla che sia giusto.")
     if pubblico and not risorsa_meta:

@@ -6,9 +6,11 @@ const J = (() => {
   const scrivi = (nome, valore) => { memoria[nome] = valore; try { localStorage.setItem("jack:" + nome, JSON.stringify(valore)); } catch { /* resta finche' la pagina e' aperta */ } return valore; };
   const colore = (nome) => getComputedStyle(document.querySelector(".sito")).getPropertyValue("--" + nome).trim() || nome;
   const caso = (n) => Math.floor(Math.random() * n);
-  const mischia = (lista) => { const a = [...lista]; for (let i = a.length - 1; i > 0; i--) { const j = caso(i + 1); [a[i], a[j]] = [a[j], a[i]]; } return a; };
-  const nuovo = (tag, classe = "", testo = "") => { const e = document.createElement(tag); if (classe) e.className = classe; if (testo !== "") e.textContent = testo; return e; };
+  // Mischia la lista stessa e la ritorna: chi scrive «J.mischia(carte)» senza usare quello che torna si ritrovava le carte in ordine (31/12/2026).
+  const mischia = (a) => { for (let i = a.length - 1; i > 0; i--) { const j = caso(i + 1); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+  const nuovo = (tag, classe = "", testo = "") => { const e = document.createElement(tag); if (tag === "button") e.type = "button"; if (classe) e.className = classe; if (testo !== "") e.textContent = testo; return e; };
   const soldi = (n, moneta = "EUR") => new Intl.NumberFormat(document.documentElement.lang || "it", { style: "currency", currency: moneta }).format(n || 0);
+  const giorno = (d = new Date()) => `${d.getFullYear()}-${`${d.getMonth() + 1}`.padStart(2, "0")}-${`${d.getDate()}`.padStart(2, "0")}`; // il giorno di chi la usa, non quello di Londra
   const campo = () => app.querySelector(".gioco") || app.appendChild(nuovo("div", "gioco"));
 
   function punti(nome, valore) {
@@ -26,12 +28,14 @@ const J = (() => {
     if (valore === undefined) return prima ?? 0;
     return prima === null || (vinceIlMinore ? valore < prima : valore > prima) ? scrivi("record", valore) : prima;
   }
+  let schermo = null; // l'ultima J.tela: J.tocco ci trova la casella
   function tela(colonne, righe, disegna) {
     const box = campo(), tela = box.appendChild(nuovo("canvas")), c = tela.getContext("2d"), t = { c, colonne, righe, lato: 1 };
     box.style.aspectRatio = colonne + " / " + righe;
     t.pulisci = () => c.clearRect(0, 0, colonne * t.lato, righe * t.lato);
     t.quadro = (x, y, col = colore("a"), pieno = 0.88, tondo = 0.24) => { const l = t.lato * pieno, m = (t.lato - l) / 2; c.fillStyle = colore(col); c.beginPath(); c.roundRect(x * t.lato + m, y * t.lato + m, l, l, l * tondo); c.fill(); };
-    t.cerchio = (x, y, col = colore("a"), pieno = 0.8) => { c.fillStyle = colore(col); c.beginPath(); c.arc((x + 0.5) * t.lato, (y + 0.5) * t.lato, (t.lato * pieno) / 2, 0, 7); c.fill(); };
+    // Anche «centro e raggio» (x, y, 0.35, "c"), come lo scrive chi pensa alla tela normale.
+    t.cerchio = (x, y, col = colore("a"), pieno = 0.8) => { if (typeof col === "number") [x, y, col, pieno] = [x - 0.5, y - 0.5, typeof pieno === "string" ? pieno : "a", col * 2]; c.fillStyle = colore(col); c.beginPath(); c.arc((x + 0.5) * t.lato, (y + 0.5) * t.lato, (t.lato * pieno) / 2, 0, 7); c.fill(); };
     t.rettangolo = (x, y, larga, alta, col = colore("a"), tondo = 0.2) => { c.fillStyle = colore(col); c.beginPath(); c.roundRect(x * t.lato, y * t.lato, larga * t.lato, alta * t.lato, Math.min(larga, alta) * t.lato * tondo); c.fill(); };
     t.testo = (x, y, testo, col = colore("testo"), grande = 1) => { c.fillStyle = colore(col); c.font = `700 ${t.lato * grande}px Inter, system-ui, sans-serif`; c.textAlign = "center"; c.textBaseline = "middle"; c.fillText(testo, x * t.lato, y * t.lato); };
     const misura = () => {
@@ -43,6 +47,7 @@ const J = (() => {
       c.setTransform(d, 0, 0, d, 0, 0);
       try { disegna?.(t); } catch { /* il gioco non e' ancora partito */ }
     };
+    schermo = { tela, colonne, righe };
     new ResizeObserver(misura).observe(box);
     queueMicrotask(misura);
     return t;
@@ -75,10 +80,17 @@ const J = (() => {
     }
     box.after(p);
   }
-  // Un tocco sullo schermo di gioco, spazio o invio.
+  // Un tocco sullo schermo di gioco, spazio o invio. Chi vuole sapere dove, «J.tocco((x, y) => …)», riceve la casella toccata.
   function tocco(fai) {
-    campo().addEventListener("pointerdown", (e) => { if (!e.target.closest(".cartello")) fai(e); });
-    addEventListener("keydown", (e) => { if ((e.key === " " || e.key === "Enter") && !/^(input|textarea|select|button)$/i.test(e.target.tagName || "")) { e.preventDefault?.(); fai(e); } });
+    const dove = fai.length > 1;
+    campo().addEventListener("pointerdown", (e) => {
+      if (e.target.closest(".cartello")) return;
+      if (!dove) return fai(e);
+      if (!schermo) return;
+      const r = schermo.tela.getBoundingClientRect(), qui = (da, lungo, quante) => Math.max(0, Math.min(quante - 1, Math.floor((da / lungo) * quante)));
+      if (r.width && r.height) fai(qui(e.clientX - r.left, r.width, schermo.colonne), qui(e.clientY - r.top, r.height, schermo.righe));
+    });
+    if (!dove) addEventListener("keydown", (e) => { if ((e.key === " " || e.key === "Enter") && !/^(input|textarea|select|button)$/i.test(e.target.tagName || "")) { e.preventDefault?.(); fai(e); } });
   }
   function giro(ms, fai) {
     let timer = 0, ogni = ms;
@@ -106,5 +118,5 @@ const J = (() => {
     dove.append(c);
     return c;
   }
-  return { app, leggi, scrivi, colore, caso, mischia, nuovo, soldi, punti, record, tela, frecce, tocco, giro, fotogrammi, cartello };
+  return { app, leggi, scrivi, colore, caso, mischia, nuovo, soldi, giorno, punti, record, tela, frecce, tocco, giro, fotogrammi, cartello };
 })();
