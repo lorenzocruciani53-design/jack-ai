@@ -103,6 +103,12 @@ ok("un gestionale lo fa lui", opere.riconosci("ho una pizzeria, voglio un gestio
 ok("non i gestionali degli altri", not any(opere.riconosci(f) for f in ("che gestionale mi consigli per un negozio?", "il gestionale non si apre, me lo sistemi?", "mi fai un excel per gestire gli incassi?", "nel gestionale c'è un ordine sbagliato, fammi un riassunto")))
 ok("un volantino da stampare e' un file", "crea_file" in s.accanto("fammi un volantino da stampare per l'apertura della pizzeria di sabato"))
 
+from app import posta_pronta
+MAIL = "```testo\nA: [indirizzo]\nOggetto: Ferie\n\n%s\n\nCordiali saluti\n```"
+ok("una mail comincia col saluto", posta_pronta.in_ordine(MAIL % "le scrivo per due giorni di ferie.") == MAIL % "Buongiorno,\n\nle scrivo per due giorni di ferie.")
+ok("a un amico «Ciao»", "Ciao,\n\nti scrivo" in posta_pronta.in_ordine(MAIL % "ti scrivo per le ferie."))
+ok("chi il saluto ce l'ha resta com'e'", all(posta_pronta.in_ordine(MAIL % c) == MAIL % c for c in ("Gentile Verdolini,\n\nle scrivo per le ferie.", "Buongiorno,\nle scrivo.", "Le scrivo per le ferie.")))
+
 # Dentro la chat vera: la forma arriva all'AI, e la risposta troppo lunga torna indietro.
 viste = []
 
