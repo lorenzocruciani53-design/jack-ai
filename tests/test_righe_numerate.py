@@ -50,8 +50,26 @@ ver(N.nella_risposta(M, "Fatto", "Aggiungi i posti nel foglio") == "", "se non h
 from app import note_tradotte  # noqa: E402
 ver(all(any(f.replace("{}", "")[:40] in v.replace("«posti»", "«»") for v in [N.verita(M, "Fatto", CHI)]) for f in ("Attenzione: nel foglio «{}» non ci sono ancora",)), "la nota per l'utente e' una di quelle tradotte", N.verita(M, "Fatto", CHI))
 for k, righe in (("Giorno", [{"Giorno": "3", "Spesa": "4"}, {"Giorno": "4", "Spesa": "4"}]), ("Barca", [{"Barca": "Zoe", "Metri": "4"}]), ("N.", [{"N.": "3", "Barca": "a"}, {"N.": "3", "Barca": "b"}]), ("N.", [["3", "a"]])):
-    ver(N._chiave(righe) == "", f"non e' il numero della riga: {k} {righe}")
-ver(N._chiave([P3, P4]) == "N.", "questo si'")
+    ver(N._chiavi(righe) == [], f"non e' il numero della riga: {k} {righe}")
+ver(N._chiavi([P3, P4]) == ["N."] and N._chiavi([dict(reversed(P3.items())), dict(reversed(P4.items()))]) == ["N."], "questo si', in qualunque ordine l'AI metta i dati")
+
+# ---- le domande del mercatino: «Metri» scritto per primo dall'AI, ed Elena non e' mai entrata perche' «3 c'era gia'» (31/12/2026)
+def mercatino():
+    w = openpyxl.Workbook()
+    for r in (("Nome", "Cosa vende", "Posti", "Cellulare"), ("Rita Bassi", "miele", 3, "333 5550111"), ("Piero Pace", "libri usati", 4, "333 5550112")):
+        w.active.append(r)
+    w.save(li / "bancarelle.xlsx")
+    return {"file": "Documenti/Porto/bancarelle.xlsx", "che": "aggiungi"}
+
+
+for misura in ("Posti", "Metri"):
+    B_ = mercatino()
+    if misura != "Posti":
+        w_ = openpyxl.load_workbook(li / "bancarelle.xlsx"); w_.active["C1"] = misura; w_.save(li / "bancarelle.xlsx")
+    _t, volte = H.jack("Nei Documenti, in Porto, c'è bancarelle.xlsx: aggiungi Lucia Serra, saponi, 2, 333 5550113 ed Elena Riva, bigiotteria, 3, 333 5550115.",
+                       [("pc_foglio", {**B_, "righe": [{misura: "2", "Nome": "Lucia Serra", "Cellulare": "333 5550113", "Cosa vende": "saponi"}, {"Cellulare": "333 5550115", misura: "3", "Nome": "Elena Riva", "Cosa vende": "bigiotteria"}]})], "Aggiunte Lucia Serra ed Elena Riva.")
+    righe_ = [[str(c or "") for c in r] for r in openpyxl.load_workbook(li / "bancarelle.xlsx").active.iter_rows(values_only=True)]
+    ver([r[0] for r in righe_] == ["Nome", "Rita Bassi", "Piero Pace", "Lucia Serra", "Elena Riva"], f"«{misura}» uguale a quello di un altro non vuol dire che la persona c'e' gia'", (righe_, [str(m.get("content"))[-500:] for m in volte[-1] if m.get("role") == "tool"]))
 nuovo()
 _t, volte = H.jack("Aggiungi al foglio posti.xlsx in Documenti/Porto dieci righe vuote, da 10 a 12", [("pc_foglio", {**F, "righe": [R(10), R(11), R(12)]})], "Fatto.")
 ver([r[0] for r in dentro()[4:]] == ["10", "11", "12"], "se le vuole vuote entrano vuote", dentro())

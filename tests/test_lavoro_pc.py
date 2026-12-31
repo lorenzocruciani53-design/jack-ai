@@ -208,6 +208,12 @@ for t, v in (("Me lo scrive bene in un foglio Word, uno solo per tutte e cinque,
              ("Scrivi la lettera, ma non me la lasci sul desktop", ""), ("Le foto sul desktop lasciale lì, e scrivimi la lettera", ""), ("I file sul desktop lasciali dove sono", ""), ("La foto la voglio cancellare", ""),
              ("Lasciali sul desktop e fammi l'elenco", "")):
     ver(lavoro_pc.cartella_chiesta(t) == v, f"dove lasciarlo: {v or 'non detto'} — {t}", lavoro_pc.cartella_chiesta(t))
+# la cartella nominata dice dove stanno le cose da leggere, il desktop dove va il foglio nuovo (AI vera, 31/12/2026: il foglio era finito fra i foglietti)
+for t, v in (("Nella cartella Rimborsi, nei Documenti, ci sono i foglietti. Mi fai un foglio Excel sul desktop con nome e importo?", "Desktop"), ("Nei Documenti ho la cartella Analisi miele con le schede: fammi un documento Word sul desktop con i valori.", "Desktop"),
+             ("Prendi i dati dalla cartella Verifiche nei documenti e fammi una tabella in Excel, sul desktop.", "Desktop"), ("In the folder Receipts in my documents there are six files: make me a spreadsheet on the desktop.", "Desktop"),
+             ("Le ricevute sono nella cartella Condominio, nei Documenti. Fammi l'Excel e mettilo nella cartella Conti sul desktop.", ""), ("Nella cartella Cucito sul desktop metti i PDF in Schemi e le foto in Immagini", ""),
+             ("Nella cartella Foto, sul desktop, quante ce ne sono?", ""), ("Nella cartella Ricette nei Documenti ci sono cinque file. Fammi un Word con tutte le ricette.", ""), ("Prendi le foto dalla cartella Mare e fammi una cartella Scelte sul desktop", "")):
+    ver(lavoro_pc.cartella_chiesta(t) == v, f"dove va il foglio, non dove stanno le cose: {v or 'non detto'} — {t[:90]}", lavoro_pc.cartella_chiesta(t))
 for azione, t, v in (("sposta", "Stampa la foto del gatto che è nei download con la stampante", True), ("sposta", "Dal gestionale esporta l'elenco e salvalo sul desktop", True), ("rinomina", "Apri la foto del gatto", True),
                      ("sposta", "stampa la foto nella cartella download", True), ("sposta", "open the cat picture", True), ("sposta", "Metti le fatture in una cartella", False), ("sposta", "Sistema i download", False),
                      ("rinomina", "Rinomina le foto", False), ("sposta", "Crea sul desktop una cartella «Fatture»", False), ("sposta", "Zoek mijn foto's uit", False), ("copia", "stampa la foto", False), ("sposta", None, False)):

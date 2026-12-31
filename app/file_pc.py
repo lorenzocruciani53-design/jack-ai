@@ -2205,6 +2205,20 @@ def _metti_da_parte(dati: bytes) -> str:
     return nome
 
 
+def _cose_diverse(cerca: str, righe: list[str]) -> str:
+    """Un numero corto da solo, che in quelle righe conta cose diverse («6 euro», «6 anni», «mazza: 6»). Torna un esempio con le parole accanto. "" = e' sempre la stessa cosa, o non e' un numero corto."""
+    if not re.fullmatch(r"\d{1,2}", cerca):
+        return ""
+    accanto, esempi = set(), []
+    for r in righe:
+        r = re.sub(r"&nbsp;|\u00a0", " ", re.sub(r"(?i)&euro;|\beuro\b", "€", str(r)))
+        for m in re.finditer(rf"(?<![\w.,/:]){cerca}(?![\w]|[.,/:]\d)", r):
+            dopo, prima = re.match(r"\s*([^\W\d_]{2,}|€|%)", r[m.end():]), re.search(r"([^\W\d_]{2,}|€)[\s:=\"'>«(]*$", r[:m.start()])
+            accanto.add("€" if (dopo and dopo[1] == "€") or (prima and prima[1] == "€") else (dopo or prima)[1].lower() if dopo or prima else "")
+            esempi.append(" ".join((r[:m.start()][-24:] + r[m.start():m.end() + 14]).split()))
+    return esempi[0] if len(accanto) > 1 else ""
+
+
 def cambia_testo(a: dict) -> dict:
     """Una parola, un importo o una frase diversa dentro a uno o piu' file che ci sono gia': il resto non si tocca (vedi cambia_parole)."""
     cerca, nuovo = str(a.get("cerca") or "").strip(), str(a.get("testo") or "").strip("\r\n")
@@ -2214,14 +2228,15 @@ def cambia_testo(a: dict) -> dict:
         raise Errore("Manca «testo»: che cosa ci va al posto di quelle parole. Se invece vanno tolte e basta: «togli»: true. Se la riga va spostata sotto a un altro titolo: azione «sposta_righe», "
                      f"«righe»: [{{\"riga\": \"{cerca[:60]}\", \"sotto\": \"il titolo del gruppo dove va\"}}].")
     quali = [p for p in _quali(a, cambiare=True, massimo=200) if p.is_file()]
-    if len(quali) > 1:
-        quali = [p for p in quali if p.suffix.lower() in cambia_parole.TIPI]
+    detti = {re.split(r"[\\/]", str(f).strip())[-1].lower() for f in ([a["file"]] if isinstance(a.get("file"), str) else a.get("file") or [])}
+    saltati = [p for p in quali if p.suffix.lower() not in cambia_parole.TIPI] if len(quali) > 1 else []
+    quali = [p for p in quali if p not in saltati]
     if not quali:
         raise Errore("Li' non c'e' un file dove cambiare delle parole.")
     if sum(p.stat().st_size for p in quali) > 400 * 1024 ** 2:
         raise Errore("Sono troppo grandi per farli tutti insieme: fallo in piu' volte, pochi file alla volta.")
     che = f"«{cerca[:80]}»" + (f" → «{nuovo[:80]}»" if nuovo.strip() else " (tolto)")
-    pronti, no, gia = [], [], []
+    pronti, no, gia = [], [f"«{p.name}» e' rimasto com'era: dentro a un file {p.suffix.lower() or 'cosi'} da qui non si cambiano parole." for p in saltati if p.name.lower() in detti], []   # detto per nome, e saltato senza dirlo (31/12/2026)
     for p in quali:
         try:
             prima = p.read_bytes()
@@ -2250,6 +2265,9 @@ def cambia_testo(a: dict) -> dict:
         raise Errore((no[0][:1].upper() + no[0][1:]) if len(no) == 1 else f"In nessuno di quei {len(quali)} file: " + " ".join(no[:6]))
     punti = sum(x[3] for x in pronti)
     righe = [(p, prima, dopo) for p, _b, _d, _n, rr in pronti for prima, dopo in rr]
+    if punti > 1 and nuovo.strip() and (diverse := _cose_diverse(cerca, [r[1] for r in righe])):   # «6» → «7», e i «bambini sotto i 6 anni» diventavano 7 (31/12/2026)
+        raise Errore(f"«{cerca}» da solo sta in {punti} punti che dicono cose diverse, e non ho cambiato niente:\n" + "\n".join(f"- {bella(p)}: {prima}" for p, prima, _d in righe[:12])
+                     + f"\nCambia solo quelli giusti, uno per volta: in «cerca» metti il numero con le parole che ha accanto li' (per esempio «{diverse[:60]}»), e in «testo» le stesse parole col numero nuovo.")
     if a.get("prova"):
         return _anteprima("Cambiare", [x[0] for x in pronti], altro=f"{', '.join(bella(x[0]) for x in pronti[:6])}: {che}, in {_quanti(punti, 'punto', 'punti')}.\n"
                           + "\n".join(f"- com'e': {prima}\n- come sara': {dopo}" for _p, prima, dopo in righe[:5]))

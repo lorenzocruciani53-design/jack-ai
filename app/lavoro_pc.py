@@ -479,9 +479,35 @@ def _dove_salva(chiesto: str, m: re.Match) -> str:
     return "" if dove != "Desktop" and _COME_ARGOMENTO.match(m["prep"]) else dove   # «fammi una presentazione su musica e arte», «un riassunto in immagini»
 
 
+# «Nella cartella Rimborsi, nei Documenti, ci sono i foglietti. Mi fai un foglio Excel sul desktop?»: la cartella dice dove stanno le cose da leggere, il desktop dove va il foglio (31/12/2026: finiva fra i foglietti).
+_FA_O_METTE = re.compile(r"\b(?:salv|esport|mett|port|scaric|registr|save|export|put\b|store\b|guard[ai]|speicher|enregistr|lasci|spost|copi|crea|fa(?:mmi|i|rmi|re|lla|llo|cci)\b|prepar|scriv|gener|compil|realizz|make|creat|write|move|leg(?:e|en)?\b)\w*", _I)
+_UN_FOGLIO_NUOVO = re.compile(r"\b(?:un[ao]?|an?|another|un['’]altr[ao]|ein(?:e|en)?|une|uma?)\s{1,3}(?:\w{1,16}\s{1,3}){0,2}(?:fogli|excel|word|pdf|document|letter|tabell|elenc|file|riassunt|relazion|presentazion|volantin|testo|nota|programm|calendari|sheet|spreadsheet|table|list|summary|report|note|"
+                              r"dokument|tableau|hoja|tabla|planilha)|\b(?:salv|mett|lasci)\w{0,4}l[oaei]\b|\b(?:save|put|leave)\s{1,3}it\b", _I)
+_SOLO_IL_POSTO = re.compile(r"\s*(?:(?:dentro|in|e|on|in the|in my)\s+)?(?:(?:nei|sul(?:la)?|nel(?:la|le)?|in|on)\s+)?(?:(?:miei|mie|mia|mio|my|the)\s+)?(?:" + "|".join(come for _n, come in _CARTELLE) + r")\s*\Z", _I)
+
+
+_E_POI_FA = re.compile(r"(?<=\w)\s{1,3}(?:e|ed|and|und|et|y)\s{1,3}(?=(?:poi\s{1,3}|then\s{1,3})?(?:fa(?:mmi|i|cci)|prepara(?:mi)?|scrivi(?:mi)?|crea(?:mi)?|make|write|create)\s{1,3}(?:un|una|an?)\b)()", _I)
+
+
+def _senza_dove_stanno(chiesto: str) -> str:
+    """La richiesta senza i pezzi che dicono in che cartella sono le cose. "" = una cartella sua e' (anche) dove le vuole."""
+    fuori, tolto = [], False
+    for pezzo in re.findall(r"(?:[^.,!?;:\n]|[.,:](?=\w))+[.,!?;:\n]*|[.,!?;:\n]+", _E_POI_FA.sub(r", \1", chiesto)):   # «prendi i dati dalla cartella Verifiche e fammi una tabella sul desktop»: due cose anche senza la virgola
+        solo = pezzo.rstrip(".,!?;:\n ")
+        if _ALTRA_CARTELLA.search(solo):
+            if _FA_O_METTE.search(solo):
+                return ""
+            tolto = True
+        elif not (tolto and _SOLO_IL_POSTO.fullmatch(solo)):
+            fuori.append(pezzo)
+            tolto = False
+    resta = "".join(fuori)
+    return resta if _UN_FOGLIO_NUOVO.search(resta) else ""   # «nella cartella Cucito metti i PDF in Schemi e le foto in Immagini»: quelle sono cartelle li' dentro
+
+
 def cartella_chiesta(chiesto) -> str:
     """«Esporta l'elenco e salvalo sul desktop»: "Desktop". "" = non l'ha detto, o ha detto una cartella sua (allora decide l'AI, che la scrive intera)."""
-    if not isinstance(chiesto, str) or _ALTRA_CARTELLA.search(chiesto):
+    if not isinstance(chiesto, str) or _ALTRA_CARTELLA.search(chiesto) and not (chiesto := _senza_dove_stanno(chiesto[:3000])):
         return ""
     chiesto = _UN_TIPO.sub("_", chiesto[:3000])   # «la traduzione di welcome.txt sul desktop»: quel punto non finisce la frase
     dette = {_dove_salva(chiesto, m) for m in _SALVA_LI.finditer(chiesto[:3000])} - {""} or {next(n for n, come in _CARTELLE if re.fullmatch(come, m["dove"], _I)) for m in _PREPARA_LI.finditer(chiesto[:3000])

@@ -7,7 +7,7 @@ from casa_finta import CHIESTE, DOC, SC, fine, jack, leggi, pulita, stato, usa, 
 import re
 import time
 
-from app import dentro_i_documenti, fine_lavoro, mai_aperti as M
+from app import dentro_i_documenti, documento_detto, fine_lavoro, mai_aperti as M
 
 PORTA = DOC / "Portoncino"
 AMBRA = ("Nei Documenti c'è la cartella Portoncino, coi preventivi per la porta d'ingresso nuova. Ai nomi dei file non farci caso, ognuno li ha chiamati come gli pareva. Quali sono ancora validi a marzo, e qual è il meno caro col montaggio e l'IVA?")
@@ -54,7 +54,16 @@ ver(not dentro_i_documenti.serve(VERA) and "LI HO GIA' APERTI IO" not in strumen
 porta()
 CHIESTE.clear()
 r, volte = jack(VERA, [("pc_file_leggi", {"azione": "leggi", "file": [f"Documenti/Portoncino/{n}"]}) for n in NOMI[:7]], "Il meno caro è la Scansione Ditta Sarti, 1.430 euro.")
-ver(sorted(re.split(r"[\\/]", str(f))[-1] for f in letti_dal_pc()) == sorted(NOMI) and "Scansione Ditta Sarti" in " ".join(strumenti(volte[-1])) and "Attenzione: quest" not in r["reply"], "sette in un colpo solo: l'ottavo dopo l'ultimo, e nessuno due volte", (letti_dal_pc(), r["reply"]))
+porta()   # senza dire dove sta la cartella, invece, la trova l'AI
+documento_detto._LETTI.clear()   # quelli della richiesta di prima li rileggerebbe l'app
+CHIESTE.clear()
+r2, volte2 = jack(VERA.replace("Nei Documenti c'è la cartella Portoncino, coi", "Ho una cartella, Portoncino, coi"), [("pc_file_leggi", {"azione": "leggi", "file": [f"Documenti/Portoncino/{n}"]}) for n in NOMI[:7]], "Il meno caro è la Scansione Ditta Sarti, 1.430 euro.")
+ver(sorted(re.split(r"[\\/]", str(f))[-1] for f in letti_dal_pc()) == sorted(NOMI) and "Scansione Ditta Sarti" in " ".join(strumenti(volte2[-1])) and "Attenzione: quest" not in r2["reply"], "sette in un colpo solo, scelti dall'AI: l'ottavo dopo l'ultimo, e nessuno due volte", (letti_dal_pc(), r2["reply"]))
+porta()
+CHIESTE.clear()
+r, volte = jack(VERA, [("pc_file_leggi", {"azione": "leggi", "file": [f"Documenti/Portoncino/{n}"]}) for n in NOMI[:7]], "Il meno caro è la Scansione Ditta Sarti, 1.430 euro.")
+da_jack = letti_dal_pc()[:len(NOMI)]   # la cartella nominata la guarda e la legge l'app, prima ancora dell'AI (31/12/2026)
+ver(sorted(re.split(r"[\\/]", str(f))[-1] for f in da_jack) == sorted(NOMI) and "Scansione Ditta Sarti" in " ".join(strumenti(volte[-1])) and "Attenzione: quest" not in r["reply"], "sette in un colpo solo: l'ottavo dopo l'ultimo, e nessuno due volte", (letti_dal_pc(), r["reply"]))
 
 porta()
 CHIESTE.clear()
