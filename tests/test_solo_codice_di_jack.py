@@ -88,6 +88,11 @@ ver("form-action" not in web_comune.pagina_piccola("Alexa", "", esce=True).heade
 for sito, atteso in {"jack.esempio.it": "jack.esempio.it/static/", "127.0.0.1:8000": "127.0.0.1:8000/static/", "localhost:8000": "localhost:8000/static/", "192.168.1.20:8000": "'self'",
                      "[::1]:8000": "'self'", "": "'self'", "a.it; script-src *": "'self'", "a.it 'unsafe-inline'": "'self'", "a.it/": "'self'"}.items():
     ver(regola(regole_pagine.pagina(sito), "script-src").split()[0] == atteso and regole_pagine.pagina(sito).count(";") == regole.count(";"), f"indirizzo «{sito}»", regole_pagine.pagina(sito)[:200])
+# L'indirizzo pulito dei social ripete le sole pagine pubbliche: i loro file si prendono anche da li', in ogni altra pagina no.
+vetrina_prima, config.VETRINA = config.VETRINA, "https://vetrina.esempio.it"
+ver(all(" vetrina.esempio.it/static/ " in regola(c.get(p).headers["content-security-policy"], "script-src") for p in ("/scopri", "/scopri/piani", "/privacy"))
+    and not any("vetrina" in c.get(p).headers["content-security-policy"] for p in ("/", "/stato", "/login", "/p/non-esiste", "/code/riquadro?v=2")), "l'indirizzo pulito vale solo per le pagine pubbliche")
+config.VETRINA = vetrina_prima
 prima = {k: getattr(config, k) for k in ("R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY", "R2_ACCOUNT_ID", "HOST_APP", "SITE_URL")}
 config.R2_ACCESS_KEY_ID = config.R2_SECRET_ACCESS_KEY = "x"
 config.R2_ACCOUNT_ID = "conto"

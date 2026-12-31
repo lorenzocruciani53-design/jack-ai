@@ -65,6 +65,8 @@ _PAGINE_PUBBLICHE = ("/scopri", "/scopri/funzioni", "/scopri/team", "/scopri/pia
                      "/scopri/novita", "/scopri/artigiani", "/scopri/professionisti", "/scopri/studenti", "/scopri/attivita",
                      "/scarica", "/termini", "/privacy",
                      "/vendita", "/note-legali", "/condizioni-team")
+# Le stesse, meno i programmi da scaricare, si aprono anche dall'indirizzo pulito dei social (config.VETRINA).
+_IN_VETRINA = frozenset(_PAGINE_PUBBLICHE) - {"/scarica"}
 # Se static/robots.txt non si legge: mai un errore (per un motore di ricerca vorrebbe dire «non leggere niente»).
 _ROBOTS_DI_RISERVA = "User-agent: *\nDisallow: /api/\n"
 
@@ -675,7 +677,7 @@ async def _intestazioni_sicurezza(request: Request, call_next):
     if "content-security-policy" not in risposta.headers:
         cornici = "'none'" if risposta.headers["x-frame-options"] == "DENY" else "'self'"
         risposta.headers["Content-Security-Policy"] = (
-            regole_pagine.pagina(request.headers.get("host", ""), cornici) if risposta.headers.get("content-type", "").startswith("text/html")
+            regole_pagine.pagina(request.headers.get("host", ""), cornici, vetrina=request.url.path in _IN_VETRINA) if risposta.headers.get("content-type", "").startswith("text/html")
             else f"object-src 'none'; base-uri 'self'; frame-ancestors {cornici}")
     if not _da_indicizzare(request.url.path):
         # Chat condivise, link privati, pagine dell'account: se qualcuno ne mette il link su un sito, i motori di

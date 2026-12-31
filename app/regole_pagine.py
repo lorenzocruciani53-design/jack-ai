@@ -64,16 +64,18 @@ def di_jack(sito: str) -> str:
     return " ".join(dove)
 
 
-def pagina(sito: str = "", cornici: str = "'self'", moduli: str = "'self'") -> str:
+def pagina(sito: str = "", cornici: str = "'self'", moduli: str = "'self'", vetrina: bool = False) -> str:
     """Le regole di una pagina di Jack aperta all'indirizzo «sito». cornici: chi puo' metterla in una cornice. moduli: dove puo'
-    mandare un suo modulo; '' = ovunque (Alexa: dopo il «Consenti» si torna da Amazon)."""
+    mandare un suo modulo; '' = ovunque (Alexa: dopo il «Consenti» si torna da Amazon). vetrina: la pagina si vede anche da
+    config.VETRINA, che ripete i nostri file: li' deve poter prendere quelli."""
     p = _pezzi()
+    altra = f"{urlparse(config.VETRINA).netloc}/static/" if vetrina and config.VETRINA else ""
     file = f"https://{archivio._host()}" if archivio.attivo() else ""  # i file degli utenti, quando stanno nell'archivio
     regole = {
         "default-src": "'self'",
         # 'unsafe-eval' serve alle app per computer: il programma parla con la pagina cosi' (pywebview). Un testo infilato nella pagina
         # non se ne fa niente: per usarlo dovrebbe gia' girare.
-        "script-src": f"{di_jack(sito)} {p['impronte']} 'unsafe-eval' {p['mani']}",
+        "script-src": f"{di_jack(sito)} {altra} {p['impronte']} 'unsafe-eval' {p['mani']}",
         "worker-src": "'self'",
         "style-src": f"'self' 'unsafe-inline' https://{urlparse(siti.CARATTERI).netloc}",
         "font-src": f"'self' data: https://{urlparse(siti.CARATTERI).netloc}",
