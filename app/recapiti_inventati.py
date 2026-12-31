@@ -128,9 +128,12 @@ def _via_letta(detta: str, sa: tuple) -> bool:
     return bool(da_solo and not _DI_CHE_TIPO.search(sa[3][max(0, da_solo.start() - 30):da_solo.start()]))
 
 
+_CARTA = re.compile(r"(?<!\d)[2-6]\d{3}(?:[ -]\d{4}){3}(?!\d)")   # «4242 4242 4242 4242», la carta di prova: non e' un telefono (31/12/2026)
+
+
 def telefoni(riga: str) -> list[re.Match]:
     """I numeri che si possono chiamare: non gli orari, le date, gli anni e le migliaia."""
-    return list(_TEL.finditer(_ORE_E_DATE.sub(lambda m: "x" * len(m[0]), riga)))
+    return list(_TEL.finditer(_ORE_E_DATE.sub(lambda m: "x" * len(m[0]), _CARTA.sub(lambda m: "x" * len(m[0]), riga))))
 
 
 def _mail_letta(mail: str, sa: tuple) -> bool:
