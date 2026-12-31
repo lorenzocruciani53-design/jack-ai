@@ -3,7 +3,7 @@ Senza, Jack non dice «finite quelle di qualita'» e le pagine non parlano di vi
 Piani sono quelli che l'app applica davvero, e nessuna pagina parla di funzioni tolte o si vanta. Nessuna chiamata vera."""
 import os, sys, pathlib, tempfile
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
-os.environ.update(SUPABASE_URL="", SUPABASE_KEY="", JACK_PERSONALE="", DATI_LOCALI="", SECRET_KEY="t", POLLINATIONS_API_KEY="",
+os.environ.update(JACK_APERTO="1", SUPABASE_URL="", SUPABASE_KEY="", JACK_PERSONALE="", DATI_LOCALI="", SECRET_KEY="t", POLLINATIONS_API_KEY="",
                   DATI_LOCALI_DIR=tempfile.mkdtemp())
 for k in [k for k in os.environ if k.startswith(("FOTO_MODELLO_", "VIDEO_MODELLO_"))] + ["POLLINATIONS_VIDEO_MODEL"]:
     os.environ.pop(k, None)

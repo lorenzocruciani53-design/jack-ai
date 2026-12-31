@@ -1,6 +1,6 @@
 """I testi pubblici col Gratis a gradini (app/gratis.py): spento si legge quello di sempre, acceso i limiti nuovi, coi numeri veri di
 crediti.py. Sito, pagina Piano, Termini e privacy."""
-import os; os.environ.update(SUPABASE_URL="", SUPABASE_KEY="", DATI_LOCALI="", SITE_URL="", RENDER_EXTERNAL_URL="", SECRET_KEY="k",
+import os; os.environ.update(JACK_APERTO="1", SUPABASE_URL="", SUPABASE_KEY="", DATI_LOCALI="", SITE_URL="", RENDER_EXTERNAL_URL="", SECRET_KEY="k",
                              OPENROUTER_API_KEY="", GROQ_API_KEY="", GOOGLE_API_KEY="", MISTRAL_API_KEY="", NVIDIA_NIM_API_KEY="",
                              CLOUDFLARE_API_TOKEN="", BREVO_API_KEY="", SMTP_HOST="", RESEND_API_KEY="", JACK_PERSONALE="", ANTHROPIC_API_KEY="",
                              AMMINISTRATORI="capo", STRIPE_SECRET_KEY="", STRIPE_WEBHOOK_SECRET="", R2_ACCESS_KEY_ID="", GRATIS_TETTO_MESE="")

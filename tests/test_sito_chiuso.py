@@ -1,0 +1,60 @@
+"""Finche' Jack non e' aperto a tutti (app/sito_chiuso.py) il sito lo dice in grande, non porta dentro Jack, non invita a cominciare
+gratis e non promette nessuna data, neanche «a breve». Con JACK_APERTO=1 torna tutto com'era. Niente servizi veri."""
+import html, json, os, pathlib, re, sys
+RADICE = pathlib.Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(RADICE))
+os.environ.update(SUPABASE_URL="", SUPABASE_KEY="", DATI_LOCALI="", SECRET_KEY="t", RENDER_EXTERNAL_URL="", JACK_PERSONALE="", SITE_URL="",
+                  OPENROUTER_API_KEY="", GROQ_API_KEY="", NVIDIA_NIM_API_KEY="", GOOGLE_API_KEY="", ANTHROPIC_API_KEY="", MISTRAL_API_KEY="",
+                  CLOUDFLARE_API_TOKEN="", BREVO_API_KEY="", RESEND_API_KEY="", SMTP_HOST="", STRIPE_SECRET_KEY="", STRIPE_WEBHOOK_SECRET="",
+                  R2_ACCESS_KEY_ID="", AMMINISTRATORI="", PIANI_ASSEGNATI="", SUPPORTO_EMAIL="", JACK_APERTO="")
+from fastapi.testclient import TestClient
+from app import main, sito_chiuso, users
+from app.rotte_scarica import PAGINE_SITO
+
+ok = True
+
+
+def ver(c, m, extra=""):
+    global ok
+    print(("OK   " if c else "FAIL ") + m, "" if c else extra)
+    ok &= bool(c)
+
+
+c = TestClient(main.app, base_url="https://testserver", follow_redirects=False)
+PAGINE = ["/scopri"] + [f"/scopri/{p}" for p in PAGINE_SITO]
+for ind in PAGINE:
+    r = c.get(ind)
+    t = html.unescape(r.text)
+    corpo = re.sub(r"<(script|style).*?</\1>", "", t, flags=re.S)
+    ver(r.status_code == 200 and '<p class="non-ancora">' in t and f"<h2>{sito_chiuso.NON_ANCORA}</h2>" in t, f"{ind}: lo dice in cima e in fondo")
+    dentro = re.findall(r'(?:href|action)="/(?:\?[^"]*|scarica[^"]*|team|code|chat[^"]*|password-dimenticata)?"', corpo)
+    ver(not dentro, f"{ind}: nessun ingresso in Jack", dentro)
+    inviti = re.findall(r"a breve|In arrivo|[Ii]nizi\w* gratis|[Pp]rova Jack|[Cc]omincia gratis|Crea l'account|14 giorni gratis|giorni di prova|[Pp]rova gratuita|Gratis per ora", corpo)
+    ver(not inviti, f"{ind}: nessun invito a cominciare, nessuna promessa", inviti)
+    for tag in ("section", "div", "a", "p", "details", "form", "nav", "span"):
+        n = len(re.findall(rf"<{tag}\b", corpo)), len(re.findall(rf"</{tag}>", corpo))
+        if n[0] != n[1]:
+            ver(False, f"{ind}: ogni <{tag}> si chiude", n)
+
+r = c.get("/scarica")
+ver(r.status_code == 302 and r.headers["location"] == "/scopri" and "no-store" in r.headers["cache-control"], "la pagina Scarica riporta al sito", r.headers)
+ver(c.get("/scarica/windows").status_code != 404, "gli aggiornamenti delle app gia' installate restano al loro indirizzo")
+ver(c.get("/").status_code == 200, "chi ha un account entra come sempre")
+users.registra("dentro", "dentro@prova.it", "segreta123", confermata=True)
+d = TestClient(main.app, base_url="https://testserver", headers={"Origin": "https://testserver"}, follow_redirects=False)
+d.post("/login", data={"username": "dentro", "password": "segreta123"})
+r = d.get("/scarica")
+ver(r.status_code == 200 and "no-store" in r.headers["cache-control"], "chi e' gia' dentro la vede", r.status_code)
+
+mancano = []
+for f in (RADICE / "static/lingue").glob("*.js"):
+    t = f.read_text(encoding="utf-8")
+    voci = json.loads(t[t.index("{"):t.rindex("}") + 1])
+    mancano += [f.stem for frase in (sito_chiuso.NON_ANCORA, sito_chiuso.INTANTO) if not voci.get(frase)]
+ver(not mancano, "le due frasi ci sono in ogni lingua", mancano)
+
+os.environ["JACK_APERTO"] = "1"
+for ind in PAGINE:
+    ver("non-ancora" not in (t := c.get(ind).text) and 'href="/?modo=registrati"' in t, f"{ind}: aperto, torna com'era")
+ver(c.get("/scarica").status_code == 200, "aperto, la pagina Scarica torna per tutti")
+sys.exit(0 if ok else 1)

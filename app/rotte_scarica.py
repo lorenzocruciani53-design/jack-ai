@@ -8,7 +8,7 @@ import re
 import time
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, StreamingResponse
-from . import argini
+from . import argini, sito_chiuso
 from .web_comune import STATIC
 
 router = APIRouter()
@@ -64,6 +64,8 @@ def _pagina_sito(nome: str, **altri: bool) -> HTMLResponse:
     testo = _solo_cose_vere(testo, accesi)
     testo = testo.replace("<!--SCRIVICI--><!--/SCRIVICI-->", _scrivici(accesi["supporto"]))
     testo = re.sub(r"<!--DATI_TITOLARE-->.*?<!--/DATI_TITOLARE-->", lambda _: riga_titolare(), testo, flags=re.S)
+    if not sito_chiuso.aperto() and nome != "scarica.html":
+        testo = sito_chiuso.chiudi(testo)
     return HTMLResponse(testo, headers={"Cache-Control": "public, max-age=600"})
 
 
@@ -98,7 +100,15 @@ def _linux_pubblicato() -> bool:
 
 @router.get("/scarica", response_class=HTMLResponse)
 def pagina_scarica():
-    """Pagina pubblica «Scarica l'app»: riconosce il dispositivo e spiega come avere Jack come app."""
+    """Pagina pubblica «Scarica l'app»: riconosce il dispositivo e spiega come avere Jack come app. Finche' Jack non e' aperto
+    (sito_chiuso.py) la vede solo chi e' gia' dentro; gli altri tornano al sito."""
+    if not sito_chiuso.aperto():
+        from .rotte_accesso import _dentro
+        if not _dentro():
+            return RedirectResponse("/scopri", status_code=302, headers={"Cache-Control": "no-store"})
+        pagina = _pagina_sito("scarica.html", linux=_linux_pubblicato())
+        pagina.headers["Cache-Control"] = "private, no-store"  # e' solo per chi e' dentro
+        return pagina
     return _pagina_sito("scarica.html", linux=_linux_pubblicato())
 
 
