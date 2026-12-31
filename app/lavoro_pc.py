@@ -468,10 +468,13 @@ _NON_LI = re.compile(r"(?:\b(?:non|senza|don['’]?t|do not|not|never|without|ni
 _COME_ARGOMENTO = re.compile(r"(?:sul(?:la)?|su|on|auf|sur|in)$", _I)
 
 
+_SI_SPOSTA = re.compile(r"\bspost\w+", _I)   # «mettici le pile stilo, e la foto del tetto spostamela nelle immagini»: li' va la foto, non quello che si scrive
+
+
 def _dove_salva(chiesto: str, m: re.Match) -> str:
     """La cartella di un «salvala nei Documenti». "" = li' non la vuole («non metterla sul desktop»), o e' l'argomento («crea una ricerca sulla musica»)."""
     dove = next(n for n, come in _CARTELLE if re.fullmatch(come, m["dove"], _I))
-    if _NON_LI.search(chiesto[:m.start("prep")]) or re.match(r"[ -]?publishing\b", chiesto[m.end():], _I):
+    if _NON_LI.search(chiesto[:m.start("prep")]) or re.match(r"[ -]?publishing\b", chiesto[m.end():], _I) or _SI_SPOSTA.search(m["in_mezzo"]):
         return ""
     salva = [v for v in _VERBI_SALVA.finditer(chiesto, m.start(), m.start("prep"))]
     if salva:
@@ -505,11 +508,23 @@ def _senza_dove_stanno(chiesto: str) -> str:
     return resta if _UN_FOGLIO_NUOVO.search(resta) else ""   # «nella cartella Cucito metti i PDF in Schemi e le foto in Immagini»: quelle sono cartelle li' dentro
 
 
+# «La foto che sta nei download spostamela nelle immagini», «il file della spesa, quello nei documenti»: li' ci sono gia', non e' dove le vuole. Le pile da aggiungere alla spesa dei Documenti andavano a cercarla nei Download (1/1/2027).
+_STA_GIA_LI = re.compile(r"\b(?:(?P<verbo>\w{1,20})\s{1,3})?(?:(?:quell[oaie]\s{1,3})?(?:che|dove)\s{1,3}(?:(?:mi|ci|c['’]|già|gia['’]?|io|tu|adesso|ora)\s{0,3}){0,2}(?:st(?:a|anno|ava|avano)|è|e['’]|sono|er(?:a|ano)|ho|abbiamo|hai|avevo|tengo|teniamo|trov(?:i|o|ate)|vedi|si\s{1,3}trova(?:no)?)"
+                         r"(?:\s{1,3}(?:già|gia['’]?|adesso|ora|messo|messa|messi|messe|salvato|salvata|salvati|salvate|scaricato|scaricata|scaricati|scaricate)){0,2}|(?P<nudo>quell[oaie]))"
+                         r"\s{1,3}(?:sul(?:la)?|nel(?:la|le)?|nei|in|dentro)\s{1,3}(?:(?:ai?|al|alla|i|il|la|le|mio|mia|miei|mie|cartella)\s{1,3}){0,2}(?:" + "|".join(come for _n, come in _CARTELLE) + r")\b", _I)
+_METTE_LI = re.compile(r"(?:salv|esport|mett|scaric|registr|lasci|spost|copi|port|cre[ao]|fa)\w*\Z", _I)
+
+
+def _senza_quello_che_c_e(chiesto: str) -> str:
+    """La richiesta senza «che sta nei download»; «metti quello sul desktop» resta."""
+    return _STA_GIA_LI.sub(lambda m: m[0] if m["nudo"] and _METTE_LI.match(m["verbo"] or "") else (m["verbo"] or "") + " ", chiesto)
+
+
 def cartella_chiesta(chiesto) -> str:
     """«Esporta l'elenco e salvalo sul desktop»: "Desktop". "" = non l'ha detto, o ha detto una cartella sua (allora decide l'AI, che la scrive intera)."""
     if not isinstance(chiesto, str) or _ALTRA_CARTELLA.search(chiesto) and not (chiesto := _senza_dove_stanno(chiesto[:3000])):
         return ""
-    chiesto = _UN_TIPO.sub("_", chiesto[:3000])   # «la traduzione di welcome.txt sul desktop»: quel punto non finisce la frase
+    chiesto = _senza_quello_che_c_e(_UN_TIPO.sub("_", chiesto[:3000]))   # «la traduzione di welcome.txt sul desktop»: quel punto non finisce la frase
     dette = {_dove_salva(chiesto, m) for m in _SALVA_LI.finditer(chiesto[:3000])} - {""} or {next(n for n, come in _CARTELLE if re.fullmatch(come, m["dove"], _I)) for m in _PREPARA_LI.finditer(chiesto[:3000])
                                                                                        if not _NON_LI.search(chiesto[:m.start()]) and (re.fullmatch(_CARTELLE[0][1], m["dove"], _I) or not _COME_ARGOMENTO.match(m["prep"]))} or {
         next(n for n, come in _CARTELLE if re.fullmatch(come, m["dove"], _I)) for m in _ALLA_FINE_LI.finditer(chiesto[:3000]) if _FA_QUALCOSA.search(prima := re.split(r"[.!?;:\n]", chiesto[:m.start()])[-1]) and not _NON_LI.search(prima)} or {

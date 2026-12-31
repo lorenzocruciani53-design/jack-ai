@@ -14,7 +14,10 @@ from .quale_riga import liscio
 _CASELLA = re.compile(r"(?:.*!)?\$?([A-Za-z]{1,3})\$?(\d{1,6})")
 _NOME = re.compile(r"(?<![^\W_])[A-ZÀ-Ý](?:[a-zà-ÿ'’]{1,20}|[A-ZÀ-Ý'’]{1,20})(?:\s[A-ZÀ-Ý](?:[a-zà-ÿ'’]{1,20}|[A-ZÀ-Ý'’]{1,20})){1,3}(?![^\W_])")
 _DI_PERSONA = conoscenti.NOMI | nomi_da_dentro._ALTRI_NOMI | frozenset("""ivo ada elsa ines dante oscar igor nora gina pino tito olga irma ida iole lea noa nives zoe leda dino nello alida arturo augusto carla ugo ezio enzo nando sandro sandra tonino
-    peppe pippo totò gigi beppe mimmo ciro gennaro carmine carmela concetta assunta immacolata addolorata agostino alfio alfonso amalia ambrogio anselmo armando""".split())   # «Mercato Coperto», «Microsoft Excel», «Enel Energia» sono cose (31/12/2026, controllo del codice)
+    peppe pippo totò gigi beppe mimmo ciro gennaro carmine carmela concetta assunta immacolata addolorata agostino alfio alfonso amalia ambrogio anselmo armando
+    mohamed mohammed muhammad ahmed hassan hussein omar youssef yusuf ibrahim khalid karim rachid said mustafa abdul amir samir tarik fatima samira aisha amina khadija leila layla nadia yasmin nour zahra mariam salma
+    andrei ion vasile florin mihai bogdan radu alina ioana mihaela elisabeta oksana olena svetlana natalia irina tatiana dmitri ivan sergei piotr agnieszka malgorzata katarzyna
+    carlos jose juan miguel pedro diego fernando javier pablo carmen lucia maria pilar rosario joao thiago wang chen liu zhang singh kumar priya raj deepak john james michael david robert william sarah emily anne peter thomas hans klaus jurgen pierre jean francois""".split())   # «Mercato Coperto», «Microsoft Excel», «Enel Energia» sono cose (31/12/2026, controllo del codice)
 _NON_PERSONE = re.compile(r"\b(?:microsoft|google|excel|word|windows|office|apple|adobe|(?:lun|mart|mercol|giov|ven)edi|sabato|domenica|gennaio|febbraio|marzo|aprile|maggio|giugno|luglio|agosto|settembre|ottobre|novembre|dicembre|"
                           r"turni?|mercat\w+|comune|ditta|societa|negozio|banc[ao]|scuola|foglio|file|colonna|riga|cella|casella|totale|sede)\b")
 
@@ -141,11 +144,15 @@ def _di_chi_parlava(dati: bytes, a: dict, chiesto: str, riga: int, spiegazione: 
             if m[1] in _DI_PERSONA and m[1] not in _ANCHE_PAROLE | set(pezzi) | colonne:
                 fuori[" ".join(x.capitalize() for x in m.groups() if x == m[1] or x in pezzi)] = m.start()
     ignote = [n for n, d in fuori.items() if not fonte(max(d, 0)) and not any(_parole(n) <= _parole(x) or _parole(x) <= _parole(n) for x in chi.values()) and not _parole(n) <= parole[riga]]
+    di_persone = 2 * sum(bool(_parole(n) & _DI_PERSONA) for n in chi.values()) >= len(chi)   # «Rita mi ha dato 30 euro per l'affitto», in un foglio di spese: la riga «Casa» non e' di nessuno
+    valore = str(a.get("valore") if a.get("valore") is not None else "").strip().lower().replace(".", ",")
+    if not di_persone and re.fullmatch(r"-?\d+(?:,\d+)?|=.*", valore) and not re.search(rf"(?<![\d,.]){re.escape(re.sub(r',0+$', '', valore))}(?![\d]|[,.]\d)", detto.replace(".", ",")):
+        return ""   # un numero che non ha detto lui: e' un conto (il saldo che passa al mese dopo)
     if len(nominate) == 1 and not ignote:
         r = next(iter(nominate))
         return "" if _parole(chi[r]) & _parole(a.get("valore")) else (
             f"NON SCRITTO: {lettere}{riga} e' nella riga di «{chi[riga][:60]}», e l'utente parla di «{chi[r][:60]}», che sta alla riga {r}: la sua casella e' {lettere}{r}. Se invece e' proprio la riga di «{chi[riga][:60]}» quella da cambiare, ripeti la stessa chiamata.")
-    if len(ignote) != 1 or nominate:
+    if len(ignote) != 1 or nominate or not di_persone:
         return ""
     return di_un_altro(chi, parole, colonne, lettere, riga, f"per {ignote[0]}", a.get("valore"))
 

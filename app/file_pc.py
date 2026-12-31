@@ -1990,6 +1990,7 @@ def _aggiungi(p: Path, testo: str, a: dict) -> dict:
         nuovo = "\n".join(righe).strip("\n")
         if not nuovo.strip():
             return {"testo": f"In {bella(p)} c'e' gia' tutto questo, e non ho cambiato niente. Se manca una riga, ripeti con «testo» = solo quella.", "quanti": 0, "in": bella(p.parent), "file": [], "no": 0}
+    nuovo = come_le_altre_righe(vecchio, nuovo, p.suffix)
     ultimo = (_FATTI.get(insieme.chat_adesso() or "") or [{}])[-1]
     if ultimo.get("aggiunto") == [str(p), nuovo] and time.time() - (ultimo.get("quando") or 0) < 900 and lisce(vecchio)[-len(lisce(nuovo)):] == lisce(nuovo):
         return {"testo": f"E' gia' in fondo a {bella(p)}: l'hai aggiunto un momento fa, e non lo ripeto.", "quanti": 0, "in": bella(p.parent), "file": [], "no": 0}
@@ -2021,6 +2022,41 @@ def _aggiungi(p: Path, testo: str, a: dict) -> dict:
     quante = len(lisce(nuovo))
     return {"testo": f"Aggiunt{'a 1 riga' if quante == 1 else f'e {quante} righe'} in fondo a {bella(p)}, controllato: il resto e' rimasto com'era. Adesso finisce cosi':\n" + "\n".join(r[:200] for r in fine),
             "quanti": 1, "in": bella(p.parent), "file": [p.name], "no": 0}
+
+
+_PUNTO_ELENCO = re.compile(r"[ \t]*(?:(?P<segno>[-*•–·])[ \t]+|(?P<n>\d{1,3})(?P<dopo>[.)])[ \t]+)(?=\S)")
+_NON_E_UNA_VOCE = re.compile(r"\s*(?:total|somma\b|nota\b|note\b|n\.?b\b|p\.?s\b|firm|aggiornat|saluti|grazie)|.*:\s*\Z", re.I)
+
+
+def come_le_altre_righe(vecchio: str, nuovo: str, tipo: str) -> str:
+    """«Aggiungi le pile alla lista»: una riga come quelle che ci sono. Senza trattino se non ce l'hanno, col trattino o col numero dopo se ce l'hanno (1/1/2027). Nel dubbio resta com'e'."""
+    if tipo.lower() not in (".txt", ".md", "") or not nuovo.strip() or len(nuovo) > 4000:
+        return nuovo
+    blocco = []
+    for r in reversed(vecchio.replace("\r\n", "\n").rstrip().split("\n")[-60:]):
+        if not r.strip():
+            break
+        blocco.append(r)
+    blocco.reverse()
+    blocco = blocco[1:] if len(blocco) > 2 and blocco[0].rstrip().endswith(":") else blocco   # «Da comprare:»
+    righe = nuovo.split("\n")
+    if len(blocco) < 2 or any(not r.strip() for r in righe) or max(map(len, blocco)) > 90:
+        return nuovo
+    loro, sue = [_PUNTO_ELENCO.match(r) for r in blocco], [_PUNTO_ELENCO.match(r) for r in righe]
+    if not any(loro):
+        return "\n".join(r[m.end():] for r, m in zip(righe, sue)) if tipo.lower() != ".md" and all(m and m["segno"] for m in sue) else nuovo
+    if not all(loro) or any(map(_NON_E_UNA_VOCE.match, righe)) or max(map(len, righe)) > 90:
+        return nuovo
+    if len(segni := {m["segno"] for m in loro}) != 1:
+        return nuovo
+    testi = [r[m.end():] if m else r.strip() for r, m in zip(righe, sue)]
+    if segni != {None}:
+        return "\n".join(loro[-1][0] + t for t in testi)
+    numeri = [int(m["n"]) for m in loro]
+    if numeri != list(range(numeri[0], numeri[0] + len(numeri))) or any(m and m["n"] is None for m in sue):
+        return nuovo
+    fine = loro[-1]
+    return "\n".join(f"{numeri[-1] + i}{fine['dopo']} {t}" for i, t in enumerate(testi, 1))
 
 
 def _posto_detto(a: dict) -> str:

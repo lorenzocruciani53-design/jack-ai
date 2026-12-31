@@ -701,10 +701,10 @@ def righe_di(dati: bytes, nome: str) -> list[str]:
 def rimaste(dati: bytes, nome: str, cerca: str, nuovo: str) -> list[str]:
     """Nel file gia' cambiato: le stesse parole scritte in un altro modo («ROSSI», «€ 480,00»), che sono rimaste com'erano. Senza guardare, «tutti quelli che c'erano» poteva non essere vero."""
     tipo = ("." + nome.rsplit(".", 1)[-1].lower()) if "." in nome else ""
-    cerca, nuovo = _spoglia(cerca), _spoglia(nuovo)
+    cerca, nuovo = _spoglia(cerca).replace("\r\n", "\n"), _spoglia(nuovo).replace("\r\n", "\n")
     try:
         famiglia = next((f for f, tipi in (("word", _WORD), ("pagine", _PAGINE), ("fogli", _FOGLI), ("libre", _LIBRE)) if tipo in tipi), "")
-        testi = _apri_documento(dati, lambda z: ["".join(n.testo for n in nodi) for _x, _c, gg in _pezzi(z, famiglia).values() for nodi, r in gg if not r]) if famiglia else [_di_testo(dati, nome)[0]]
+        testi = _apri_documento(dati, lambda z: ["".join(n.testo for n in nodi) for _x, _c, gg in _pezzi(z, famiglia).values() for nodi, r in gg if not r]) if famiglia else [_di_testo(dati, nome)[0].replace("\r\n", "\n")]   # con gli a capo di Windows una riga aggiunta sotto sembrava «ancora scritto in un altro modo» (1/1/2027)
     except Errore:
         return []
     elastico, importo, fuori = _come(_liscio(cerca)), _solo_un_importo(cerca), {}
