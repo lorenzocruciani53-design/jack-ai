@@ -497,7 +497,7 @@ async def chiama(messages: list[dict], tools: list[dict] | None = None, effort: 
     testo man mano che arriva. Solleva ClaudeNonDisponibile se non si puo' usare o non risponde."""
     if not disponibile():
         raise ClaudeNonDisponibile("Claude non configurato o tetto di spesa del mese raggiunto")
-    if crediti.solo_veloce():   # Gratis a gradini: chiunque chiami, risponde quello che costa meno
+    if crediti.solo_veloce():   # Gratis a gradini, e l'ultimo pezzo della scorta del Team: chiunque chiami, risponde quello che costa meno
         veloce, piu_forte, medio = True, False, False
     import anthropic
 
@@ -522,7 +522,7 @@ async def chiama(messages: list[dict], tools: list[dict] | None = None, effort: 
         # Il ragionamento profondo parte solo se i crediti che restano bastano anche nel caso peggiore: la risposta
         # non puo' essere piu' lunga di quello che resta (max_tokens). Prima un passo poteva costare piu' di un
         # dollaro anche con pochi crediti rimasti, e si finiva sotto lo zero (a spese di chi gestisce Jack).
-        liberi = crediti.crediti_liberi(in_fondo=True)
+        liberi = crediti.liberi_per_pensare()
         if liberi is not None:
             costa_leggere, costa_scrivere = _prezzi(piu_forte=piu_forte, medio=medio)[:2]
             ingresso = _stima_ingresso(sistema, msgs, lista) * costa_leggere / PREZZO_INGRESSO

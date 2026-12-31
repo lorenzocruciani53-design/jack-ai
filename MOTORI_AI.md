@@ -200,6 +200,10 @@ conservano i dati, e tra le riserve restano solo Groq e Cloudflare.
   - chi usa la scorta: come Plus, senza Fable, se no pochi finirebbero la scorta a tutti;
   - chi paga il Team: come Plus, con le sue 2 risposte Fable a settimana (paga più di un Plus, e un piano suo non lo può prendere);
   - posto potenziato: come Pro. Costa circa mezzo Pro (49 € contro 100) e ha circa metà del suo uso (4.500 contro 8.500);
+  - **@Jack nelle chat del Team, «Cosa mi sono perso» e i Tavoli** (dal 31/12/2026, prima solo gratuiti): Haiku, e Sonnet per la sintesi di un
+    Tavolo. Paga la scorta, sulla parte di chi chiama o apre il Tavolo, anche se ha un piano suo o il posto potenziato (`ai_router.chiamata_del_team`);
+  - **l'ultimo 10% della scorta**, e della parte di ognuno, è solo per Haiku (`team_pagamenti.DA_PARTE`): coi dati dell'azienda i gratuiti sono
+    pochi e in comune con tutto Jack. Finito anche quello rispondono i gratuiti fino a lunedì. Prova: `tests/test_team_scorta.py`;
   - «Continua subito» col credito personale, al prezzo di Plus: quell'uso lo paga la persona e la scorta non si tocca.
 - Le mani della squadra e i lavori interni di Jack usano sempre Haiku per le cose normali.
 - Se i crediti rimasti non bastano per il modello previsto, risponde quello sotto.

@@ -9,7 +9,7 @@ Tutto resta anche in memoria (il server e' un solo processo): chi tiene la chat 
 Regole:
 - un messaggio si modifica o si cancella entro 15 minuti (poi resta, con «modificato»);
 - nel tipo «azienda» nessuno vede chi ha letto cosa (niente «visto da»): non e' uno strumento per controllare;
-- Jack parla solo se lo si chiama («@Jack»), con un modello gratuito, e sa solo quello che tutti i presenti
+- Jack parla solo se lo si chiama («@Jack»), sulla scorta del Team, e sa solo quello che tutti i presenti
   possono sapere (il nome del Team, il settore, la memoria del Team): i dati dei moduli restano fuori;
 - le notifiche: fuori dall'orario di lavoro i dipendenti non ricevono niente (lo trovano dopo), salvo i messaggi
   «urgenti» del titolare; chi silenzia una chat riceve solo le menzioni.
@@ -532,8 +532,8 @@ def _testo_chat(t: dict, messaggi: list[dict]) -> str:
     return "\n".join(righe)
 
 
-# Quante volte si chiama Jack (in chat e «Cosa mi sono perso»): i modelli gratuiti hanno una quota al giorno condivisa
-# con tutto Jack, e una persona sola non deve poterla finire per tutti.
+# Quante volte si chiama Jack (in chat e «Cosa mi sono perso»): li paga la scorta del Team e, finita quella, i gratuiti,
+# che hanno una quota al giorno in comune con tutto Jack: una persona sola non deve poterle finire per tutti.
 PER_PERSONA_ORA, PER_TEAM_ORA = 20, 60
 PER_TEAM_GIORNO = 200  # senza, 60 all'ora facevano 1440 al giorno per un Team solo
 _chiamate: dict[str, list[float]] = {}
@@ -554,7 +554,7 @@ def _entro_il_limite(tid: str, username: str) -> bool:
 
 
 async def risposta_di_jack(username: str, cid: str) -> dict | None:
-    """Chiamato con «@Jack» o «Intervieni»: legge gli ultimi messaggi e risponde nella chat. Modello gratuito."""
+    """Chiamato con «@Jack» o «Intervieni»: legge gli ultimi messaggi e risponde nella chat. Lo paga la scorta del Team."""
     import asyncio
     from . import ai_router, team_catalogo
     t = _team(username)
@@ -573,10 +573,10 @@ async def risposta_di_jack(username: str, cid: str) -> dict | None:
     persone = ", ".join(team.nome_di(u) for u in _membri(t, c))
     memoria = "\n".join("- " + x["testo"] for x in t.get("memoria", [])[-30:]) or "(niente)"
     settore = team_catalogo.SETTORI.get(t["settore"], {}).get("nome", t["settore"])
-    risposta = await ai_router.chiamata_di_servizio([
+    risposta = await ai_router.chiamata_del_team(t["id"], username, [
         {"role": "system", "content": ISTRUZIONI_JACK.format(nome=t["nome"], settore=settore, persone=persone, memoria=memoria)},
         {"role": "user", "content": "La chat finora:\n" + _testo_chat(t, ultimi) + "\n\nOra rispondi tu, Jack, all'ultima richiesta."},
-    ], riservata=True)
+    ])
     # Qui Jack non ha strumenti: «ho mandato la mail», «ti avviso domani» sarebbero falsi (21/12/2026).
     risposta = ai_router.onesta_fuori_chat(re.sub(r"^\s*Jack\s*:\s*", "", (risposta or "").strip()),
                                            (ultimi[-1].get("testo") if ultimi else "") or "",
@@ -587,7 +587,7 @@ async def risposta_di_jack(username: str, cid: str) -> dict | None:
 
 
 async def cosa_mi_sono_perso(username: str) -> str:
-    """Un riassunto, solo per chi lo chiede, di quello che non ha letto in tutte le chat. Modello gratuito."""
+    """Un riassunto, solo per chi lo chiede, di quello che non ha letto in tutte le chat. Lo paga la scorta del Team."""
     from . import ai_router
     t = _team(username)
     if not team.attivo(t):
@@ -609,10 +609,10 @@ async def cosa_mi_sono_perso(username: str) -> str:
     if not _entro_il_limite(t["id"], username):
         return "Hai chiesto tanti riassunti in quest'ora: riprova tra un po'."
     testo = "\n\n".join(pezzi)[:18000]
-    risposta = await ai_router.chiamata_di_servizio([
+    risposta = await ai_router.chiamata_del_team(t["id"], username, [
         {"role": "system", "content": "Riassumi in italiano, in pochi punti, cosa e' successo in queste chat di lavoro: "
                                       "decisioni, richieste fatte a chi legge, cose da fare, problemi. Niente chiacchiere. "
                                       "Una sezione breve per chat, con il nome della chat."},
         {"role": "user", "content": testo},
-    ], riservata=True)
+    ])
     return (risposta or "").strip() or "Adesso non riesco a fare il riassunto: riprova tra un minuto."

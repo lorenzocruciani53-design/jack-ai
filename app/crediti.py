@@ -707,7 +707,7 @@ def _chi(username: str) -> dict | None:
                                                                           or dati["_abbonamento"].get("stato") == "trialing")}
     if tid:  # Jack solo grazie al Team: il ragionamento profondo si scala anche dal monte del Team
         chi["team"] = tid
-        chi["team_rimasti"] = team_pagamenti.rimasti(tid, username)
+        chi["team_rimasti"], chi["team_pensare"] = team_pagamenti.rimasti(tid, username), team_pagamenti.per_pensare(tid, username)
         chi["paga_team"] = team_pagamenti.chi_paga(tid) == username
         if team_pagamenti.in_prova(tid):
             # Team in prova: nessuno ha ancora pagato. Come la prova personale, non puo' finire il tetto di spesa
@@ -763,6 +763,30 @@ _IN_VOLO: dict[str, int] = {}
 IN_FONDO_AL_PREZZO = 1.15
 
 
+def conto_del_team(tid: str, username: str) -> dict:
+    """Chi paga @Jack nelle chat del Team, i riassunti e i Tavoli: solo la scorta del Team, sulla parte di chi li chiede. Il suo piano, se ne ha
+    uno, e il suo limite della settimana non c'entrano (ai_router.chiamata_del_team)."""
+    from . import team_pagamenti
+    restano = team_pagamenti.rimasti(tid, username)
+    return {"username": username, "piano": "plus_team", "conto": "plus_team", "tipo": "team", "team": tid, "solo_scorta": True, "claude": restano > 0,
+            "team_rimasti": restano, "team_pensare": team_pagamenti.per_pensare(tid, username), "disponibili": restano, "in_fondo": restano,
+            "non_pagante": team_pagamenti.in_prova(tid)}
+
+
+def liberi_per_pensare() -> int | None:
+    """Come crediti_liberi(in_fondo=True), per i modelli che costano di piu': nel Team l'ultimo pezzo della scorta resta al veloce."""
+    chi, liberi = _UTENTE.get(), crediti_liberi(in_fondo=True)
+    if liberi is None or not chi.get("team") or chi.get("prezzo") or chi.get("team_pensare") is None:
+        return liberi
+    return min(liberi, int(chi["team_pensare"]) - _IN_VOLO.get(chi["username"], 0))
+
+
+def dalla_scorta() -> bool:
+    """Questa risposta la paga la scorta del Team?"""
+    chi = _UTENTE.get() or {}
+    return bool(chi.get("team")) and not chi.get("prezzo")
+
+
 def crediti_liberi(in_fondo: bool = False) -> int | None:
     """Quanti crediti puo' ancora spendere adesso chi sta usando Jack: quelli del piano, non oltre quello che
     gli resta nel monte del Team, meno quelli gia' impegnati dagli altri passi in corso. None = senza conti.
@@ -793,7 +817,7 @@ def riserva_claude(veloce: bool = False, massimo: int | None = None) -> int | No
         return 0
     stima = massimo if massimo is not None else STIMA_CLAUDE["veloce" if veloce else "profondo"]
     impegnati = _IN_VOLO.get(chi["username"], 0)
-    if massimo is not None and (crediti_liberi(in_fondo=True) or 0) < massimo:
+    if massimo is not None and (liberi_per_pensare() or 0) < massimo:
         return None
     if impegnati and int(chi.get("in_fondo") or 0) - impegnati < 1:
         return None
@@ -862,9 +886,10 @@ def nell_extra() -> bool:
 
 
 def solo_veloce() -> bool:
-    """Col Gratis a gradini risponde sempre il modello veloce: una sola risposta degli altri finirebbe la settimana."""
+    """Col Gratis a gradini risponde sempre il modello veloce: una sola risposta degli altri finirebbe la settimana. E cosi' nel Team, quando
+    della scorta resta solo il pezzo messo da parte (team_pagamenti.DA_PARTE)."""
     chi = _UTENTE.get() or {}
-    return bool(chi.get("gradini")) and not chi.get("prezzo")
+    return not chi.get("prezzo") and (bool(chi.get("gradini")) or bool(chi.get("team")) and chi.get("team_pensare") == 0)
 
 
 def non_pagante() -> bool:
@@ -902,7 +927,10 @@ async def addebita_dollari(costo: float, veloce: bool = False, piu_forte: bool =
         from . import team_pagamenti
         await asyncio.to_thread(team_pagamenti.addebita, chi["team"], chi["username"], quanti)
         chi["team_rimasti"] = await asyncio.to_thread(team_pagamenti.rimasti, chi["team"], chi["username"])
+        chi["team_pensare"] = await asyncio.to_thread(team_pagamenti.per_pensare, chi["team"], chi["username"])
         chi["claude"] = chi["claude"] and chi["team_rimasti"] > 0
+        if chi.get("solo_scorta"):
+            return
     if veloce:
         coperti = min(quanti, int(chi.get("prepagati") or 0))
         chi["prepagati"] = int(chi.get("prepagati") or 0) - coperti

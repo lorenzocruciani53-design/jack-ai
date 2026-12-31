@@ -14,7 +14,8 @@ Come funziona:
   dipendente al Tavolo, se no deciderebbe per gli altri. Il dipendente da' un parere;
 - i compiti del verbale hanno una persona e una scadenza: alla persona arriva un promemoria.
 - i giri girano in sottofondo (come i lavori di Jack): se il server riparte, riprendono da dove erano.
-I modelli sono quelli gratuiti di servizio: un Tavolo non costa crediti a nessuno.
+Lo paga la scorta del Team, sulla parte di chi l'ha aperto: i Jack parlano col modello veloce, la sintesi la fa quello di mezzo; se la
+scorta e' finita, i gratuiti (ai_router.chiamata_del_team, dal 31/12/2026).
 """
 from __future__ import annotations
 
@@ -32,8 +33,8 @@ GIRI_MASSIMI = 3
 MAX_TAVOLI = 200
 TAVOLI_AL_GIORNO = 10  # ogni Tavolo sono fino a 3 giri per partecipante, piu' la sintesi: un tetto per Team
 MAX_INTERVENTO = 1500
-# In ogni giro parla il Jack di ogni partecipante, con modelli gratuiti dalla quota piccola e condivisa con tutto
-# Jack: senza un tetto un Tavolo da 50 persone la finiva per tutti.
+# In ogni giro parla il Jack di ogni partecipante, sulla scorta del Team o, se e' finita, coi gratuiti, che hanno
+# una quota piccola in comune con tutto Jack: senza un tetto un Tavolo da 50 persone la finiva per tutti.
 MAX_PARTECIPANTI = 8
 JACK_INSIEME = 4  # quanti Jack parlano nello stesso momento (gli altri subito dopo, nello stesso giro)
 _compiti_in_corso: dict[str, asyncio.Task] = {}
@@ -279,7 +280,7 @@ async def _parla(t: dict, v: dict, chi: str) -> str:
     storia = _contesto(t, v)
     domanda = (f"La discussione finora:\n{storia}\n\n" if storia else "Siete i primi a parlare.\n\n") + \
         f"Giro {len(v['giri']) + 1} di {v['giri_previsti']}. Ora parla tu, Jack di {team.nome_di(chi)}."
-    testo = await ai_router.chiamata_di_servizio([{"role": "system", "content": sistema}, {"role": "user", "content": domanda}], riservata=True)
+    testo = await ai_router.chiamata_del_team(t["id"], v["creato_da"], [{"role": "system", "content": sistema}, {"role": "user", "content": domanda}])
     testo = re.sub(r"^\s*\[?Jack di [^\]:]+\]?\s*:\s*", "", (testo or "").strip())
     return ai_router.onesta_fuori_chat(testo, v["obiettivo"], letti=[p["testo"] for p in v["interventi"]])[:2000]
 
@@ -308,9 +309,9 @@ def _json(testo: str) -> dict | None:
 async def _sintesi(t: dict, v: dict) -> dict:
     from . import ai_router
     persone = ", ".join(team.nome_di(u) for u in v["partecipanti"])
-    testo = await ai_router.chiamata_di_servizio([
+    testo = await ai_router.chiamata_del_team(t["id"], v["creato_da"], [
         {"role": "system", "content": PROMPT_SINTESI.format(team=t["nome"], obiettivo=v["obiettivo"], persone=persone)},
-        {"role": "user", "content": _contesto(t, v) or "(nessun intervento)"}], riservata=True)
+        {"role": "user", "content": _contesto(t, v) or "(nessun intervento)"}], concludi=True)
     x = _json(testo) or {}
     nomi = {team.nome_di(u).lower(): u for u in v["partecipanti"]}
     nomi.update({team.nome_di(u).lower().split(" ")[0]: u for u in v["partecipanti"]})
@@ -358,7 +359,7 @@ async def esegui_giri(tid: str, vid: str) -> None:
             sintesi = await _sintesi(t, v)
             esito = await asyncio.to_thread(_salva_sintesi, tid, vid, sintesi, interventi_prima)
             if esito == "fatto":
-                await asyncio.to_thread(_avvisa, t, v, "", f"Il Tavolo «{v['obiettivo'][:80]}» ha la sintesi: ci sono le proposte da decidere.")
+                await asyncio.to_thread(_avvisa, t, v, "", lambda l, o=v["obiettivo"][:80]: tr(l, "Tavolo «{}»: la sintesi è pronta, ci sono le proposte da decidere.", o))
                 return
             if esito == "basta":
                 return

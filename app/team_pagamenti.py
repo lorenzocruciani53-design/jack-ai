@@ -16,8 +16,10 @@ Pagamento
 Monte crediti
 - Chi ha Jack solo grazie al Team (piano personale Gratis) usa i crediti di Plus per i messaggi, come sempre; le
   risposte col ragionamento profondo (che costano davvero) si scalano ANCHE dal monte del Team, uno per tutti,
-  che riparte ogni lunedi'. Finito il monte, Jack risponde coi modelli gratuiti fino a lunedi' (o finche' chi
-  paga aggiunge crediti). Chi ha un suo piano Plus/Pro/Max usa il suo e non tocca il monte.
+  che riparte ogni lunedi'. L'ultimo pezzo (DA_PARTE) e' solo per il modello veloce, che costa pochissimo: cosi' un'azienda non resta
+  subito coi gratuiti, che coi suoi dati sono pochi e in comune con tutto Jack (31/12/2026). Finito anche quello, i gratuiti fino a
+  lunedi' (o finche' chi paga aggiunge crediti). Dal monte si pagano anche @Jack nelle chat del Team, i riassunti e i Tavoli
+  (ai_router.chiamata_del_team), sul conto di chi li chiede: qualunque piano abbia lui, sono cose del Team. Chi ha un suo piano Plus/Pro/Max usa il suo e non tocca il monte.
 - La scorta paga TUTTO il costo di Jack per queste persone (anche la parte del credito del messaggio): cosi' la
   spesa vera di una fascia non supera mai la sua scorta, qualunque sia il numero di persone (crediti.addebita_dollari).
 - Un limite a persona (impostazioni del Team: «limite_persona», crediti a settimana): se il titolare non l'ha
@@ -56,6 +58,7 @@ MONTE = {5: 5000, 15: 10000, 50: 20000}            # crediti a settimana del mon
 MONTE_PROVA = 2000                                 # in prova: un assaggio
 VERSIONE_CONDIZIONI_TEAM = "2026-12-27"  # le condizioni del Team (/condizioni-team) che chi paga ha accettato
 POTENZIATO = 4900                                  # centesimi al mese per un posto potenziato (l'anno: 11 mesi)
+DA_PARTE = 0.10                                    # l'ultimo pezzo della scorta (e della parte di ognuno): solo il modello veloce
 LIMITE_PREDEFINITO = 0.25                          # senza un limite scelto: un quarto della scorta a persona
 PACCHETTI_TEAM = (25, 50, 100)                     # euro: crediti in piu' per il Team (crediti.crediti_per_euro)
 PERIODI = ("mese", "anno")
@@ -876,6 +879,20 @@ def rimasti(tid: str, username: str) -> int:
     return max(0, min(resto, limite - mio) if limite else resto)
 
 
+def per_pensare(tid: str, username: str) -> int:
+    """Di quelli rimasti, quanti possono andare ai modelli che pensano: DA_PARTE della scorta, e della parte di questa persona, resta al
+    modello veloce. 0 = da qui in poi risponde solo lui. L'uso comprato in piu' si puo' usare tutto."""
+    t = team.leggi(tid)
+    if not t:
+        return 0
+    with team.serratura("monte" + tid):
+        m = _leggi_monte(tid)
+        usati, extra, mio = m["usati"], m["extra"], int(m["per_persona"].get(username) or 0)
+    tetto, limite = monte_settimana(t), limite_persona(t)
+    resto = max(0, tetto - usati) + max(0, extra) - math.ceil(tetto * DA_PARTE)
+    return max(0, min(resto, limite - mio - math.ceil(limite * DA_PARTE)) if limite else resto)
+
+
 def puo_ragionare(tid: str, username: str) -> bool:
     """C'e' ancora monte (e la persona non ha passato il suo limite)? Se no, i modelli gratuiti."""
     return rimasti(tid, username) > 0
@@ -895,7 +912,7 @@ def addebita(tid: str, username: str, quanti: int) -> None:
         m["extra"] = max(0, m["extra"] - (quanti - dal_monte))
         m["per_persona"][username] = int(m["per_persona"].get(username) or 0) + quanti
         uso = m["usati"] / tetto if tetto else 1
-        if uso >= 1 and m["extra"] <= 0 and m["avviso"] < 100:
+        if uso >= 1 - DA_PARTE and m["extra"] <= 0 and m["avviso"] < 100:  # da qui solo il modello veloce
             m["avviso"] = 100
             avviso = lambda l: tr(l, "Il Team ha raggiunto il limite settimanale del ragionamento profondo: fino a lunedì Jack risponde con i modelli veloci. Se serve subito, in Team › Impostazioni potete aggiungere uso extra.")  # noqa: E731
         elif uso >= 0.8 and m["avviso"] < 80:

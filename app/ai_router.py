@@ -1859,7 +1859,9 @@ async def _chiama_claude(messages: list[dict], tools: list[dict] | None, veloce:
             registro_ai.segna("anthropic", modello, inizio, exc)
         if scritto:
             _evento("reset")
-        if veloce and medio:   # un messaggio normale con quello di mezzo non ci sta piu' nell'uso rimasto: lo fa il veloce
+        # Un messaggio normale con quello di mezzo non ci sta piu' nell'uso rimasto: lo fa il veloce. Nel Team vale per ogni domanda: coi dati
+        # dell'azienda i gratuiti sono pochi.
+        if veloce and medio or exc.__cause__ is None and not veloce and not piu_forte and crediti.dalla_scorta():
             print(f"[claude] {exc}: provo col modello veloce", file=sys.stderr)
             return await _chiama_claude(messages, tools, veloce=True, medio=False)
         print(f"[claude] {exc}: proseguo con i modelli gratuiti", file=sys.stderr)
@@ -10051,6 +10053,26 @@ async def chiamata_di_servizio(messaggi: list[dict], riservata: bool = False) ->
         _PENSIERO.reset(segni[2])
         _ATTENDI_SEGNALE.reset(segni[1])
         _EVENTI.reset(segni[0])
+
+
+async def chiamata_del_team(tid: str, chi: str, messaggi: list[dict], concludi: bool = False) -> str:
+    """@Jack nelle chat del Team, i riassunti e i Tavoli: il modello veloce a pagamento, sulla scorta del Team (fino al 31/12/2026 rispondevano solo
+    i gratuiti, anche a chi pagava). concludi: la sintesi di un Tavolo, col modello di mezzo. Se non si puo' (scorta o parte di chi chiede
+    finita, chiave o servizio che mancano), i gratuiti che non addestrano coi testi. '' se non risponde nessuno."""
+    if provider_claude.acceso(chi_paga=True):
+        segni = [(v, v.set(x)) for v, x in ((_EVENTI, None), (_ATTENDI_SEGNALE, False), (_PENSIERO, "medio" if concludi else "spento"), (_SOLO_VELOCE, False),
+                                            (_DI_SERVIZIO, True), (_RISERVATO, True), (_MODELLO_FISSO, None))]
+        try:
+            segni.append((crediti._UTENTE, crediti._UTENTE.set(await asyncio.to_thread(crediti.conto_del_team, tid, chi))))
+            data = await _chiama_claude(messaggi, None, veloce=True, medio=concludi)
+            if testo := str(((data or {}).get("choices") or [{}])[0].get("message", {}).get("content") or "").strip():
+                return testo
+        except Exception as exc:  # noqa: BLE001 - la risposta al Team arriva lo stesso, dai gratuiti
+            print(f"[team] modello a pagamento: {exc}", file=sys.stderr)
+        finally:
+            for v, segno in reversed(segni):
+                v.reset(segno)
+    return await chiamata_di_servizio(messaggi, riservata=True)
 
 
 # Per i lavoretti fatti a ogni messaggio (il nome della chat). Groq da' 100 risposte al giorno per ogni AI (misurato il 26/12/2026): con le AI delle
