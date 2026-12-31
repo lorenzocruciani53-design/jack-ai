@@ -210,6 +210,23 @@ _QUEL_ANNO_LI = re.compile(r"\b(?:legg[ei]|decret\w|dl|dlgs|bilancio|manovra|fin
                            r"romanz\w|canzon\w|episodi\w?|stagione|puntat\w|censiment\w|istat|terremot\w|alluvion\w|strage|guerra|storic\w|storia|archivio|isee|730|cu|redditi|dichiarazion\w|imposta|modello|immatricolat\w|usat\w|vintage|annata|vendemmia|nat[oaie]|mort[oaie]|law|movie|book|song|election\w?)\b")
 
 
+# «Eventi Capodanno 2025 Lecce», cercato il 31 dicembre 2026 per chi aveva scritto «eventi Lecce capodanno»: sono i concerti di due anni prima, o di uno (AI vera, 31/12/2026).
+_LA_FESTA_E_L_ANNO = re.compile(r"\b(?P<f>capodanno|san silvestro|natale|vigilia|santo stefano|befana|epifania|carnevale|pasqua|pasquetta|ferragosto|halloween|ognissanti|immacolata|san valentino)(?P<tra>\s)(?P<a>20\d\d)(?P<b>\s?[-/–]\s?(?:20)?\d\d)?(?![\d/-])")
+
+
+def _la_festa_che_viene(cerca: str, chiesto: str, oggi: datetime.date) -> str:
+    piana = _piano(cerca)
+    if len(piana) != len(cerca) or _QUEL_ANNO_LI.search(chiesto):
+        return cerca
+    for m in reversed(list(_LA_FESTA_E_L_ANNO.finditer(piana))):
+        giusto = cerca_bene.di_festa(m["f"], oggi)[1]
+        ultimo = 2000 + int(m["b"][-2:]) if m["b"] else int(m["a"])
+        if giusto and giusto - 3 < ultimo < giusto:
+            due = (giusto - 1, giusto) if m["f"] == "capodanno" else (giusto, giusto + 1)
+            cerca = cerca[:m.start("a")] + (f"{due[0]}-{due[1]}" if m["b"] else str(giusto)) + cerca[m.end():]
+    return cerca
+
+
 def _senza_anni_vecchi(cerca: str, chiesto: str, oggi: datetime.date) -> str:
     """Solo dove si parla di com'e' adesso, e l'anno non e' il nome di qualcosa («legge di bilancio 2025», «Sanremo 2024»). Nel dubbio resta com'e'."""
     piana = _piano(cerca)
@@ -248,7 +265,7 @@ def anno_giusto(cerca, chiesto, oggi: datetime.date | None = None) -> str:
         if (anno, mese) >= (oggi.year, oggi.month) or anno < oggi.year - 1 or not any(p == mese for nome, p in cerca_bene._I_MESI.items() if re.search(rf"\b{nome}\b", detto)):
             return m[0]
         return f"{m['m']} {oggi.year + (mese < oggi.month)}"
-    return _senza_anni_vecchi(_MESE_E_ANNO.sub(giusto, cerca), detto, oggi)
+    return _senza_anni_vecchi(_la_festa_che_viene(_MESE_E_ANNO.sub(giusto, cerca), detto, oggi), detto, oggi)
 
 
 def sbagliati(testo, oggi: datetime.date | None = None, sicuri: bool = False) -> list[tuple[str, datetime.date]]:
@@ -300,6 +317,7 @@ _LO_DICE_AL_PRESENTE = re.compile(r"\b(?:e'?|c'e|sara|cad(?:e|ono|ra)|gioca\w{0,
                                   r"starts?|begins?|expires?|will)\b")
 # «Quando suona Ultimo a Roma?» — «Ultimo suona a Roma sabato 4 luglio 2026», detto il 30 dicembre: quell'«ultimo» e' come si chiama, e la data passata restava li' come se dovesse venire (AI vera, 30/12/2026).
 _E_UN_CANTANTE = re.compile(r"\b(?:suona|suonera|canta|cantera|(?:concert[oi]|tour|live|date|bigliett[oi]|data) (?:di|per|a vedere)|si esibisce|si esibira|quando (?:e|viene|arriva|torna)) ultimo\b(?! (?:giorno|concerto|treno|bus|volo|spettacolo|turno))")
+_UN_TITOLO = re.compile(r"\"[^\"\n\d]{1,80}\"|«[^»\n\d]{1,80}»|“[^”\n\d]{1,80}”")   # «il Raduno degli Ultimi», «L'ultimo ballo»: fra virgolette e' un nome, e non dice quando (AI vera, 31/12/2026)
 _AL_PASSATO = re.compile(r"\b(?:e'?|sono|si e|si sono|ha|hanno|aveva|avevano|era|erano|fu|furono|venne|was|were|had|has|have)\s(?:gia'?\s|stat[oaie]\s|been\s)?(?!(?:previst|fissat|aperti|aperta|aperto|aperte|chius|programmat|attes|luned|marted|mercoled|gioved|sabat)\w*\b)\w{2,20}(?:at|it|ut|st|rs|nt|tt|rt|lt|s|ed)[oaie]?\b|\b(?:scors|ultim|precedent|last|previous)\w*")
 # «Ha aperto sabato 12 dicembre», «la mostra ha chiuso domenica 20», «hanno riaperto»: e' successo. «E' aperta domenica 20» invece e' com'e' adesso (il revisore, 30/12/2026).
 _E_SUCCESSO = re.compile(r"\b(?:ha|hanno|aveva|avevano|has|have|had|hat|haben|a|ont|avait|abrio|cerro|abrieron|cerraron)\s(?:gia'?\s|already\s|deja\s|bereits\s|schon\s|ormai\s|appena\s|just\s)?(?:ri)?(?:apert|chius|inizi|cominc|debutt|opened|closed|reopened|started|ended|ouvert|ferme|rouvert|commence|debute)\w*|"
@@ -382,6 +400,8 @@ def _quando_lo_vuole(stato: dict, oggi: datetime.date) -> tuple[list[datetime.da
         return suoi if da_fare or _UN_SABATO.search(detto) else [], None
     if not da_fare and not _DA_OGGI.search(detto):
         return [], None
+    if festa := cerca_bene.di_festa(sue, oggi)[0]:   # «eventi a Lecce a capodanno»: la notte che viene, non quella di un anno fa
+        return [g for g in festa if g >= oggi], None
     v = cerca_bene.capisci(sue, oggi)
     return [g for g in v.giorni if g >= oggi], v.mese
 
@@ -459,8 +479,9 @@ def _vecchia(stato: dict, risposta, oggi: datetime.date | None = None) -> tuple[
         return "", False, ""
     for d in tutte:
         frase = testo[max(testo.rfind(c, 0, d.start()) for c in ".!?\n") + 1:min([x for x in (testo.find(c, d.end()) for c in ".!?\n") if x >= 0] or [len(testo)])]
+        frase = _UN_TITOLO.sub(" ", frase)
         if _E_UN_CANTANTE.search(chiesto):
-            frase = re.sub(r"(?<!l')\bultimo\b", "lui", frase)
+            frase = re.sub(r"(?<!l')\bultimo\b|(?<=raduno degli )ultimi\b", "lui", frase)
         if evento and not _SI_ESIBISCE.search(frase):
             continue
         sicura = d["a"] or _COL_GIORNO.search(testo, max(0, d.start() - 30), d.start()) or letti.get((_mese_detto(d), int(d["n"])))

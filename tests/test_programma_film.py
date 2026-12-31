@@ -564,4 +564,24 @@ for q in ("che film danno stasera a Roma? solo quelli belli", "che film danno st
     ver(not F._li_vuole(q, UNO), f"c'e' una condizione che qui non si capisce: «{q}»", F._li_vuole(q, UNO))
 for titolo, nome in (("UCI Cinemas | UCI Luxe Maximo | Roma", "UCI Luxe Maximo, Roma"), ("UCI Cinemas | UCI Cinemas Bicocca | Milano", "UCI Cinemas Bicocca, Milano"), ("UCI Cinemas | UCI Cinemas Roma Est | Roma", "UCI Cinemas Roma Est"), ("Cinema Cinelandia Como | Cinema, fast food", "Cinema Cinelandia Como"), ("Cinema Aurora | Lecce", "Cinema Aurora, Lecce")):
     ver(F._il_cinema(titolo) == nome, f"il cinema si chiama «{nome}»", F._il_cinema(titolo))
+
+# ---- 22. la pagina di un cinema su comingsoon.it: l'ora e il prezzo stanno insieme, una riga per sala (fatta come quella vera; cinema e film sono inventati). Qui Jack non metteva insieme niente, e l'AI doveva farlo da sola (31/12/2026)
+def su_comingsoon(*film, titolo="Cinema Verdolini Aurora Lecce film in programmazione orari sale"):
+    righe = ["Film", "Serie TV", "Trova cinema", "Home | Cinema | Trova Cinema | Lecce | Verdolini Aurora Lecce", "Cinema Verdolini Aurora Lecce", "Via del Faro - Lecce, LE", "4.4 16 voti", "Film in programmazione Cinema Verdolini Aurora Lecce:", "scopri gli orari e acquista il biglietto"]
+    for t, originale, sale in film:
+        righe += [t, f"( {originale} )", "Genere: Commedia", "Durata: 97 Minuti", "Uscita al cinema: 25/12/2026", "Cast: Bianca Verdolini, Fulvio Aurora", "Scheda Film", "Trailer", "Orari e prezzi", *[r for s in sale for r in s], "Acquista biglietto e vedi tutte le date", "Trova in altri cinema a Lecce"]
+    return f"Mano 1: «{titolo}» (https://www.comingsoon.it/cinema/lecce/verdolini-aurora-lecce/171/)\n" + "\n".join([*righe, "Il primo spettacolo disponibile inizia alle 11.00 e l'ultimo spettacolo viene proiettato alle 22.50.", "Nel cinema sono presenti 9 sale."])
+
+
+DUE_FILM = (("Il faro spento", "The Dead Lighthouse", (("Sala 1 | Posti 598", "11.35 / 10,90€ - 18.20 / 10,90€ - 21.45 / 10,90€"), ("Sala 6", "22.30 / 10,90€"))), ("SALSEDINE!", "Salsedine!", (("Sala 2 | Posti 223", "11.00 / 8,50€ - 20.00 / 8,50€"),)), ("Nonna al volante", "Nonna al volante", ()))
+film = F.leggi(su_comingsoon(*DUE_FILM))
+ver(film == {"Il faro spento": [((11, 35), "", "10,90"), ((18, 20), "", "10,90"), ((21, 45), "", "10,90"), ((22, 30), "", "10,90")], "Salsedine!": [((11, 0), "", "8,50"), ((20, 0), "", "8,50")], "Nonna al volante": []}, "comingsoon: ogni film coi suoi orari e il prezzo", film)
+ver(F.leggi(su_comingsoon(("Il faro spento", "Il faro spento", (("Sala 1", "18.20 - 21.45"),)))) == {"Il faro spento": [((18, 20), "", ""), ((21, 45), "", "")]}, "anche senza il prezzo", F.leggi(su_comingsoon(("Il faro spento", "Il faro spento", (("Sala 1", "18.20 - 21.45"),)))))
+a, st = letta(STASERA, su_comingsoon(*DUE_FILM))
+programmi = list(st["programmi"].values())
+ver(len(programmi) == 1 and programmi[0]["titolo"] == "Verdolini Aurora Lecce" and F._il_cinema(programmi[0]["titolo"]) == "Verdolini Aurora Lecce" and programmi[0]["giorno"], "il cinema si chiama col suo nome, e il programma e' di oggi", programmi)
+ver("- **Il faro spento** – 18:20, 21:45, 22:30 (10,90 €)\n- **Salsedine!** – 20:00 (8,50 €)" in a and "18.20 / 10,90€" not in a, "all'AI arriva gia' messo insieme", a[:700])
+STORTA = "Stasera all'Aurora:\n\n- **Il faro spento** – 20:00 (10,90 €)\n- **Salsedine!** – 18:20, 21:45 (8,50 €)"
+ver("- **Il faro spento** – 18:20, 21:45, 22:30 (10,90 €)\n- **Salsedine!** – 20:00 (8,50 €)" in F.aggiusta(st, STORTA), "e se l'AI li scambia li rimette a posto l'app", F.aggiusta(st, STORTA))
+ver(not F.leggi("Mano 1: «Il blog» (https://www.verdolini.test/)\nIl faro spento\n( The Dead Lighthouse )\nBello, ma lungo.\nOrari e prezzi\nda definire\n18.20 / 10,90€"), "senza la scheda sotto al titolo non si indovina")
 esci()

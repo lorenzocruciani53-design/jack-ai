@@ -54,6 +54,7 @@ from . import come_lo_voleva  # «per un bambino di 5 anni», «massimo 30 euro�
 from . import basta_cosi, solo_stasera  # la risposta bastava gia'; «che film danno stasera?» dalle 18 in poi
 from . import in_che_citta  # «in quale citta'?»: la sa solo lui, e Jack non la sceglie
 from . import in_due_volte  # «In quale città?», «Lecce»: la richiesta e' quella di prima, con la citta' dentro
+from . import due_parole  # «ristoranti pesce Lecce», scritto come in un motore di ricerca: detto per intero
 from . import ridetta  # «Milano», e tornava la risposta di prima con la stessa domanda in fondo
 from . import solo_la_cosa  # «ho il diabete, trovami delle scarpe comode»: a un sito e a un motore di ricerca va la cosa, e basta
 from . import voci_che_mostrano  # «Accetto i termini», «Attiva la prova gratuita»: impegnano l'utente, e prima glielo si domanda
@@ -4074,6 +4075,8 @@ async def chat_completion(
     }
     chiamate_scritte.STATO.set(stato)
     estranei.inizio(stato, immagini=bool(image_data_url or video_frames or del_progetto.get("dai_file")), lavoro=bool(_IN_LAVORO.get() or _MANO.get()))
+    if domanda is None and not ripresa and not isinstance(stato.get("parole_sue"), str) and stato["chiesto"] == user_message and (frase := due_parole.per_intero(chiesto, history)):
+        stato["parole_sue"] = frase   # i controlli sulla risposta sanno che cosa voleva; all'AI arriva quello che ha scritto lui (31/12/2026)
     if isinstance(user_message, str) and len(user_message) < 90 and (tutta := " ".join(lo_fa_jack.le_sue_parole(stato).split())):   # «Obiettivo: fai tu»: e all'AI sembrava di non avere niente da fare (28/12/2026)
         stato["quaderno"].obiettivo = tutta
     if guidata.di_altri:   # quello che c'e' scritto nella pagina che gli si faceva vedere l'ha scritto il sito

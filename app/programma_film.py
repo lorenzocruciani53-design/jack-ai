@@ -48,18 +48,19 @@ def _righe(testo: str) -> list[str]:
     return righe[1:] if righe and _DOVE_SIAMO.match(righe[0]) else righe
 
 
-_PICCOLE = frozenset("a ad al allo alla ai agli alle di del dello della dei degli delle da dal dalla in nel nella nei sul sulla con per e ed o il lo la i gli le un uno una the of and to at".split())
+_PICCOLE = frozenset("a ad al allo alla ai agli alle di del dello della dei degli delle da dal dallo dalla dai dagli dalle in nel nello nella nei negli nelle su sul sullo sulla sui sugli sulle con per tra fra e ed o il lo la i gli le un uno una the of and to at".split())
 _FORMATI = rf"(?:{pagina_del_dato._UN_FORMATO}|{pagina_del_dato._CON_UN_FORMATO})(?:\s(?:{pagina_del_dato._UN_FORMATO}|{pagina_del_dato._CON_UN_FORMATO}))*"
 _IN_TESTA = re.compile(rf"(?i)^\W*(?P<f>{_FORMATI})(?:\)\s|\s?[-–—:|]\s)(?=\S)")
 _IN_CODA = re.compile(rf"(?i)(?<=\S)(?:\s[-–—|]\s|\s\()(?P<f>{_FORMATI})\W*$")
 
 
 def _bello(titolo: str) -> str:
-    """«BENTORNATI AL SUD» -> «Bentornati al Sud»."""
+    """«BENTORNATI AL SUD» -> «Bentornati al Sud»; «HEXE – IL REGNO» -> «Hexe – Il Regno»."""
     if not titolo.isupper():
         return titolo
     parole = titolo.split()
-    return " ".join(p if re.fullmatch(r"[IVX]{2,4}\W?|[^A-Z]*", p) else p.lower() if n and p.lower() in _PICCOLE else re.sub(r"[^\W\d_]+", lambda m: m[0].capitalize(), p) if "'" not in p and "’" not in p else p[:1] + p[1:].lower() for n, p in enumerate(parole))
+    return " ".join(p if re.fullmatch(r"[IVX]{2,4}\W?|[^A-Z]*", p) else p.lower() if n and p.lower() in _PICCOLE and parole[n - 1][-1] not in "-–—:.!?" else
+                    re.sub(r"(?<!\d)[^\W\d_]+|[^\W\d_]{2,}", lambda m: m[0].lower() if m.start() and m.string[m.start() - 1].isdigit() else m[0].capitalize(), p) if "'" not in p and "’" not in p else p[:1] + p[1:].lower() for n, p in enumerate(parole))
 
 
 def _separa(titolo: str) -> tuple[str, str]:
@@ -102,6 +103,33 @@ def dei_cinema(testo) -> Film:
     return fuori if sum(map(bool, fuori.values())) >= (1 if un_film else 2) and quante * 2 >= len(_ORA.findall(testo)) else {}   # «Biglietteria: Lun 15:30» in una pagina fatta diversamente: non e' un elenco di film
 
 
+# comingsoon.it, la pagina di un cinema: il titolo, sotto fra parentesi quello originale, la scheda, e poi una riga per ogni sala: «18.20 / 10,90€ - 21.45 / 10,90€» (31/12/2026).
+_SU_COMINGSOON = re.compile(r"(?i)\(https?://(?:www\.)?comingsoon\.it/cinema/")
+_IL_CINEMA_LI = re.compile(r"(?i)^Cinema (.{3,90}?) film in programmazione orari sale$")
+_CHIUSO_LI = re.compile(r"(?i)\bprogrammazione delle sale cinematografiche (?:è|e') temporaneamente sospesa\b")
+_TITOLO_ORIGINALE = re.compile(r"\( ?[^\n]{1,160} ?\)")
+_SOTTO_AL_TITOLO = re.compile(r"(?:Genere|Durata|Uscita al cinema|Cast|Regia):|Scheda Film$|Orari e prezzi$")
+_SALA_E_POSTI = re.compile(r"Sala\b[^\n]{0,60}|Posti:? \d{1,4}", _I)
+_ORE_COI_PREZZI = re.compile(r"(?:(?:^| - )\d{1,2}[.:]\d{2}(?: / \d{1,3}(?:[.,]\d{1,2})? ?€)?){1,24}")
+_UN_ORA_COL_PREZZO = re.compile(r"(\d{1,2}[.:]\d{2})(?: / (\d{1,3}(?:[.,]\d{1,2})?) ?€)?")
+
+
+def _di_comingsoon(righe: list[str]) -> Film:
+    fuori: Film = {}
+    titolo, ore = "", False
+    for i, r in enumerate(righe[:3000]):
+        if i and i + 1 < len(righe) and _TITOLO_ORIGINALE.fullmatch(r) and _SOTTO_AL_TITOLO.match(righe[i + 1]):
+            titolo, ore = _bello(righe[i - 1]), False
+            fuori.setdefault(titolo, [])
+        elif r == "Orari e prezzi":
+            ore = bool(titolo)
+        elif ore and _ORE_COI_PREZZI.fullmatch(r[:600]):
+            fuori[titolo] += [x for m in _UN_ORA_COL_PREZZO.finditer(r[:600]) if (x := (_in_ore(m[1]), "", m[2] or "")) not in fuori[titolo]]
+        elif not _SALA_E_POSTI.fullmatch(r[:90]):
+            ore = False
+    return fuori if any(fuori.values()) else {}
+
+
 def leggi(testo, giorno=None) -> Film:
     """Ogni film della pagina con le sue proiezioni. Quelli che quel giorno non ci sono restano, senza ore. {} = la pagina non e' il programma di un cinema."""
     testo = str(testo or "")[:200_000]
@@ -109,6 +137,8 @@ def leggi(testo, giorno=None) -> Film:
         return citta if di_piu_cinema(citta) else {t: [(o, _del_cinema(c)[1], p) for o, c, p in ore] for t, ore in citta.items()}
     if _MYMOVIES.search(testo):   # quel giorno non lo danno: i voti dei critici («2.50») non sono orari
         return {}
+    if sue := _di_comingsoon(_righe(testo)):
+        return sue
     fuori: Film = {}
     for t, ore in pagina_del_dato.programma(_righe(testo), giorno).items():
         nudo, sala = _separa(t)
@@ -154,7 +184,7 @@ _SI_CAPISCE = frozenset(
     "guidami guidarmi guida aiutami aiutarmi aiuti fammi farmi fai fare dimmi dirmi dire dici dicci dammi darmi vai vado andare andiamo apri aprire aprimi entra entrare cerca cercami cercare trova trovami trovare guarda guardami guardare controlla "
     "controllami leggi leggimi mostra mostrami mostrarmi elenca elencami vedi vedere vedermi vediamo sapere saper scopri puoi potresti riesci vorrei voglio vogliamo vorremmo devo dovrei posso possiamo mi ci ti si se ed anche poi pure per favore "
     "cortesia piacere grazie ciao jack ehi ok che chi cosa quale quali quanti quanto quanta come dove quando ad al allo alla alle agli ai da dal dalla dalle dallo dagli dai di del dello della delle degli dei in nel nello nella nelle negli nei con "
-    "col su sul sullo sulla sulle tra fra il lo la gli le un uno una sono sia siano ce ne qui li sito siti web internet online pagina sezione www https http com it film spettacolo spettacoli proiezione proiezioni titolo titoli cinema cinemas sala sale "
+    "col su sul sullo sulla sulle tra fra il lo la gli le un uno una sono sia siano ce ne qui li sito siti web internet online pagina sezione www https http com it film films spettacolo spettacoli proiezione proiezioni titolo titoli cinema cinemas sala sale "
     "multisala programma programmi programmazione cartellone palinsesto orario orari ora ore prezzo prezzi costo costi costa costano biglietto biglietti euro danno fanno dare proiettano programmano passano daranno faranno esserci disponibili "
     "disponibile tutti tutto tutte lista elenco completo completa precisi preciso oggi stasera stanotte sera serata notte domani dopodomani pomeriggio mattina mattino giorno giornata lunedi martedi mercoledi giovedi venerdi sabato domenica gennaio "
     "febbraio marzo aprile maggio giugno luglio agosto settembre ottobre novembre dicembre questo questa quel quello quella inglese originale lingua versione sottotitoli sottotitolati "
@@ -730,10 +760,23 @@ def quanto(stato: dict) -> dict:
     return {"massimo": QUANTO} if solo_stasera._SPETTACOLI.search(_sue(stato)) else {}
 
 
+def _non_danno_niente(stato: dict, esito: str) -> bool:
+    """Su comingsoon.it un cinema con la programmazione sospesa: li' stasera non danno niente, e la pagina lo dice. Va segnato: senza, l'elenco degli altri cinema restava da scrivere all'AI (due su cinque a Pescara, 31/12/2026)."""
+    titolo, url = _titolo(esito)
+    if not _SU_COMINGSOON.search(f"({url})") or not _CHIUSO_LI.search(esito[:20_000]):
+        return False
+    oggi, dove, tutti = cerca_bene.oggi_da_lui(), re.sub(r"[?#].*", "", url), stato.setdefault("programmi", {})
+    if not any(u == dove for u, _n in tutti):
+        tutti[(dove, len(tutti))] = {"film": {}, "giorno": (oggi.day, oggi.month), "titolo": _IL_CINEMA_LI.sub(r"\1", titolo), "parole": frozenset(), "piu_cinema": False, "righe": {}}
+    return True
+
+
 async def con_la_pagina(stato: dict, nome: str, argomenti: dict, esito, leggi_tutto: Callable[[object], Awaitable[str]] | None = None):
     """Quello che ha dato lo strumento, col programma gia' messo insieme davanti. leggi_tutto(mano): la pagina intera, dal PC."""
     dal_server = nome == "leggi_pagina_web"
     corto = lambda t: t[:webpage.MAX_CHARS] if dal_server and isinstance(t, str) else t  # noqa: E731
+    if isinstance(esito, str) and _LETTA.match(esito) and _non_danno_niente(stato, esito):
+        return corto(esito)
     if not isinstance(esito, str) or not dal_server and nome not in DOVE and "Browser di Jack, mano " not in esito[:900] or _NON_ANDATA.match(esito) or _BLOCCO in esito or (quante := len(_ORA.findall(esito[:200_000]))) < (1 if _LETTA.match(esito) else 2):
         return corto(esito)
     sue, (titolo, url) = _sue(stato), _titolo(esito)
@@ -758,10 +801,10 @@ async def con_la_pagina(stato: dict, nome: str, argomenti: dict, esito, leggi_tu
     if not tutte or len(tutte) == 1 and quante == 1 and not tutte[0][1] and not tutte[0][2]:   # un'ora sola in tutta la pagina: e' una proiezione se c'e' anche com'e' o quanto costa. «Info e prenotazioni: dalle 17:00» no
         return corto(esito)
     stato["film_non_capito"], stato["orari_sparsi"] = False, sparsi
-    titolo = titolo or _titolo(intera)[0] or (_nome_del_cinema(intera, url) if dal_server else "")
+    titolo = _IL_CINEMA_LI.sub(r"\1", titolo or _titolo(intera)[0] or (_nome_del_cinema(intera, url) if dal_server else ""))
     via = "\n".join(r for r in intera.split("\n")[:120] if re.search(r"(?i)^\W*(?:via|viale|piazza|corso|largo|strada|centro commerciale)\b", r))
     oggi = cerca_bene.oggi_da_lui()
-    suo = mostra[:2] if mostra else (giorno.day, giorno.month) if a_giorni else (oggi.day, oggi.month) if _MYMOVIES.search(intera) else None   # li' c'e' solo «OGGI AL CINEMA»
+    suo = mostra[:2] if mostra else (giorno.day, giorno.month) if a_giorni else (oggi.day, oggi.month) if _MYMOVIES.search(intera) or _SU_COMINGSOON.search(f"({url})") else None   # li' c'e' solo «OGGI AL CINEMA», e gli altri giorni stanno dietro a «vedi tutte le date»
     tutti = stato.setdefault("programmi", {})
     qui = next((p for (u, _n), p in tutti.items() if u == dove and p["giorno"] == suo and (_dentro(film, p["film"]) or _dentro(p["film"], film))), None)   # la stessa pagina, con un filtro in piu' o in meno. Lo stesso indirizzo con altri orari e' un altro cinema («?cinema=12»)
     if qui is None:

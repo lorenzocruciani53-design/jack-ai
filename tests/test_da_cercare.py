@@ -500,8 +500,8 @@ def anno(f, quando):
     return D._anno(D._piatto(f), quando)
 
 
-for quando, vuole, frasi in ((FINE, 2027, ("quando comincia il Giro d'Italia?", "quando finisce la scuola in Puglia?", "quando cambia l'ora?", "quando è la notte della Taranta?", "quando cade il mercoledì delle ceneri?", "quando esce il bando per il servizio civile?", "quando c'è il prossimo concorso per infermieri a Bari?", "quando si vota?")),
-                             (FINE, 2026, ("che cosa è successo nel 2026?", "quando è successo il terremoto?", "quando è uscito il nuovo telefono?", "quando è stato il Giro d'Italia?", "quando è il concerto di Capodanno a Lecce?", "quando arriva la tredicesima?", "cosa danno in tv stasera?", "quando fanno i mercatini di Natale a Lecce?")),
+for quando, vuole, frasi in ((FINE, 2027, ("quando è il concerto di Capodanno a Lecce?", "quando comincia il Giro d'Italia?", "quando finisce la scuola in Puglia?", "quando cambia l'ora?", "quando è la notte della Taranta?", "quando cade il mercoledì delle ceneri?", "quando esce il bando per il servizio civile?", "quando c'è il prossimo concorso per infermieri a Bari?", "quando si vota?")),
+                             (FINE, 2026, ("che cosa è successo nel 2026?", "quando è successo il terremoto?", "quando è uscito il nuovo telefono?", "quando è stato il Giro d'Italia?", "quando arriva la tredicesima?", "cosa danno in tv stasera?", "quando fanno i mercatini di Natale a Lecce?")),
                              (ORA, 2027, ("quando comincia il Giro d'Italia?", "quando cambia l'ora?")), (ORA, 2026, ("quando gioca il Lecce", "entro quando si paga il canone rai")), (datetime(2026, 4, 2, 18, 0), 2026, ("quando comincia il Giro d'Italia?", "quando esce il bando?", "quando finisce la scuola?"))):
     for f in frasi:
         chk(f"l'anno giusto, il {quando:%d/%m}: {f}", anno(f, quando) == vuole or "2026" in f and vuole == 2026 and anno(f, quando) in (None, 2026), anno(f, quando))

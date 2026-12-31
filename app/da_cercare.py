@@ -494,6 +494,9 @@ _ANCORA_DI_QUESTO = re.compile(r"\b(?:natal\w+|vigilia|santo stefano|san silvest
 
 def _anno(piatto: str, adesso: datetime) -> int:
     """L'anno da scrivere accanto alla domanda. «Quando riaprono le scuole a gennaio?», chiesto a dicembre, e' l'anno dopo."""
+    from . import cerca_bene   # qui: come in cosa_cercare
+    if not _E_GIA_STATO.search(piatto) and "cinese" not in piatto and "anno prossimo" not in piatto and "prossimo anno" not in piatto and (festa := cerca_bene.di_festa(piatto, adesso.date(), "prossim" in piatto)[1]):
+        return festa
     mesi = [i + 1 for i, m in enumerate(_MESI) if re.search(rf"\b{m}\b", piatto)]
     dopo = ("anno prossimo" in piatto or "prossimo anno" in piatto or bool(mesi and max(mesi) < adesso.month - 1)
             or bool(not mesi and adesso.month >= 11 and _A_INIZIO_ANNO.search(piatto) and not _E_GIA_STATO.search(piatto)) or bool(not mesi and (adesso.month, adesso.day) >= (12, 27) and _GUARDA_AVANTI.search(piatto) and not _ANCORA_DI_QUESTO.search(piatto)))
@@ -736,7 +739,9 @@ def _da_sola(testo: str, adesso: datetime) -> Ricerca | None:
         cerca = _con_le_date(cerca, adesso)
     if tipo and tipo.nome in ("eventi", "in tv"):
         cerca = _col_giorno_che_viene(cerca, adesso)
-    if tipo and tipo.anno and not re.search(r"\b(?:19|20)\d\d\b", cerca):
+    from . import cerca_bene   # qui: come in cosa_cercare
+    quando_e = tipo and (tipo.anno or tipo.nome == "eventi" and (cerca_bene.di_festa(piatto, adesso.date())[1] or any(re.search(rf"\b{m}\b", piatto) for m in _MESI)))   # «che eventi ci sono a Lecce a capodanno», «concerti a Lecce a gennaio» (31/12/2026)
+    if quando_e and not re.search(r"\b(?:19|20)\d\d\b", cerca):
         cerca = f"{cerca[:_QUERY]} {_anno(piatto, adesso)}"
     return Ricerca(cerca[:_QUERY + 5].strip(), bool(tipo and tipo.recente), not tipo or tipo.cambia)
 
@@ -968,7 +973,8 @@ def cosa_cercare(domanda, history=(), adesso: datetime | None = None, passi: int
     domanda, adesso = solo_la_cosa.col_suo_nome(domanda), adesso or datetime.now()   # «la lavatrice non va più, trovamene una» cerca una lavatrice
     if (intera := con_quello_di_prima(domanda, history)) != domanda and (trovata := _da_sola(intera, adesso)):   # «sono a Otranto», e poi «a che ora chiude il castello?»
         return trovata
-    trovata = _da_sola(domanda, adesso) or _un_posto_adesso(domanda, adesso)
+    from . import due_parole   # si appoggia a questo
+    trovata = _da_sola(domanda, adesso) or _un_posto_adesso(domanda, adesso) or due_parole.cerca(domanda, adesso, history)   # «ristoranti pesce Lecce»
     if trovata:
         return trovata
     # «E la domenica?», «e quanto costa il biglietto?»: vale quello di cui si parlava, se era una domanda da cercare.

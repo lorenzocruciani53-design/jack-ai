@@ -140,10 +140,14 @@ def pronta(stato: dict) -> str:
     film = _senza_doppioni(principale[1])
 
     def riga(t: str, come: list[str]) -> str:
-        return f"- {t}" + (f" ({anche} {', '.join(come)})" if come else "")
+        return f"- {programma_film._bello(t)}" + (f" ({anche} {', '.join(come)})" if come else "")   # «JUMANJI: OPEN WORLD» come lo scrive poi coi suoi orari
     adesso, poi = [riga(t, come) for t, d, come in film if not d], [riga(t, come) for t, d, come in film if d]
     if not adesso or programma_film.gia_dato(stato, [{t: [] for t, _d, _c in film}]):   # «non lo so», «sì»: l'elenco ce l'ha gia' davanti
         return ""
     pezzi = [ecco.format(casa), "\n".join(adesso), *([f"{dopo}\n" + "\n".join(poi)] if poi else [])]
-    pezzi += [f"**{nome}:** {', '.join(t for t, _d in altri)}" for nome, altri in lette if altri and altri is not principale[1] and nome]
+    # La prima e' la pagina dov'e' arrivato: porta il titolo del sito, e di solito le locandine di quelli che sono gia' nell'elenco (cinelandia.it, 31/12/2026).
+    if (qui := lette[0])[1] is not principale[1]:
+        gia = [_piatto(t) for t, _d, _c in film]
+        lette[0] = (qui[0].split("|")[0].strip(), [(t, d) for t, d in qui[1] if not any(_piatto(t).endswith(g) for g in gia)])
+    pezzi += [f"**{nome}:** {', '.join(programma_film._bello(t) for t, _d in altri)}" for nome, altri in lette if altri and altri is not principale[1] and nome]
     return "\n\n".join([*pezzi, in_che_citta.GLI_ORARI])

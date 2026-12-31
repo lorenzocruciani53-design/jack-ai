@@ -140,6 +140,31 @@ def _porta_alle_sedi(voce: str, sito: str, film: bool) -> bool:
     return any(_LE_SEDI.fullmatch(f) or film and _LE_SALE.fullmatch(f) for f in forme)
 
 
+# comingsoon.it, la pagina di una citta': «3 Cinema a Pescara», e sotto i loro nomi. Li' gli orari stanno nella pagina di ogni cinema. Ci si arriva quando MYmovies non ha ancora i film del giorno, o il sito che voleva lui non fa entrare
+# Jack: con un'AI vera, «gli orari non sono scritti su quella pagina: prova a cercare sul sito del cinema» (Pescara), e venticinque domande all'AI per aprirne uno (The Space, Bologna; computer veri, 31/12/2026).
+_CITTA_LI = re.compile(r"//(?:www\.)?comingsoon\.it/cinema/[\w-]+/?$")
+_QUANTI_LI = re.compile(r"(\d{1,3}) Cinema a (\S.{1,49})")
+
+
+def _la_citta_letta(stato: dict, pagina: str) -> str:
+    return next((str(t)[:20_000] for t in reversed(stato.get("letti_pc") or ()) if pagina.rstrip("/") in str(t)[:900] and _QUANTI_LI.search(str(t)[:20_000])), "")
+
+
+def _su_comingsoon(letta: str, posti: set[str], vuole: str) -> list[str]:
+    """I cinema da aprire: quello che ha detto lui («su thespacecinema.it, a Bologna»), se no tutti quelli della citta', con la provincia se in tutto sono pochi. [] = sono troppi."""
+    righe, suoi, intorno = [" ".join(r.split()) for r in letta.split("\n")], [], []
+    for i, r in enumerate(righe):
+        if m := _QUANTI_LI.fullmatch(r):
+            (suoi if in_che_citta._posti(m[2]) & posti else intorno).extend(x for x in righe[i + 1:i + 1 + int(m[1])] if x and len(x) <= 80 and not _QUANTI_LI.fullmatch(x))
+    attaccate = "".join(_nudo(vuole).split())
+    di_nome = [v for v in dict.fromkeys(suoi) if len(uno := "".join(p for p in _nudo(v).split() if p not in posti)) > 5 and uno in attaccate]
+    if di_nome or not suoi:
+        return di_nome[:1]
+    detto = _di_quale(list(dict.fromkeys(suoi)), _parole(vuole), posti | _DI_CONTORNO)
+    tutti = detto or (list(dict.fromkeys(suoi + intorno)) if len(suoi + intorno) <= SEDI else list(dict.fromkeys(suoi)))
+    return tutti if len(tutti) <= SEDI else []
+
+
 def adesso(stato: dict) -> tuple[str, dict] | None:
     """Il passo che porta alle sedi del suo posto, o che le legge. None = resta all'AI."""
     chi, attivi = stato.get("elenco_davanti") or ("", "", ""), str(stato.get("nomi_attivi") or "")
@@ -165,6 +190,13 @@ def adesso(stato: dict) -> tuple[str, dict] | None:
             and not any(u == pagina for u, _n in stato.get("programmi") or ())):   # l'ha aperta l'app, ed e' una sola: gli orari stanno piu' giu' delle prime righe, e la legge subito (31/12/2026)
         fatte.add(("letta", pagina))
         return "pc_browser_leggi", {"mano": mano, "spiegazione": "Leggo gli orari"}
+    if film and ci_siamo and "lette" not in fatte and _CITTA_LI.search(pagina) and all(g == cerca_bene.oggi_da_lui() for g in programma_film.che_giorni(programma_film._sue(stato))):   # li' danno solo quelli di oggi
+        if not (letta := _la_citta_letta(stato, pagina)) and ("letta", pagina) not in fatte and "pc_browser_leggi" in attivi and any(_nudo(v).startswith("cinema a ") for v in voci.values()):
+            fatte.add(("letta", pagina))
+            return "pc_browser_leggi", {"mano": mano, "spiegazione": "Leggo quali cinema ci sono"}
+        if (li := _su_comingsoon(letta, posti, vuole)) and all(v in voci.values() for v in li) and (len(li) == 1 or per_ognuno.NOME in attivi):
+            fatte |= {"lette", ("quante", len(li))}
+            return clicca(li[0]) if len(li) == 1 else (per_ognuno.NOME, {"dove": "browser", "mano": mano, "fai": "leggi", "voci": li, "al_massimo": SEDI, "spiegazione": "Guardo gli orari di ogni cinema"})
     if ci_siamo and (_parole(qui) - posti - {p for p in _parole(qui) if p in sito}) & (dette - _parole("cinema film programmazione orari negozi")):   # e' la pagina di quella che ha detto lui: «Bicocca | Milano»
         return None
     elenco = len(di) >= 4 and len(set().union(*di.values())) >= 3

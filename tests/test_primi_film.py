@@ -65,13 +65,38 @@ class Lampioni(Sito):
 
 APRE = [[("pc_browser_apri", {"cosa": "verdolinilandia.test"})], [("pc_browser_clicca", {"mano": 1, "nome": "Film in sala"})], [("pc_browser_leggi", {"mano": 1})]]
 r, volte = jack(Lampioni(), "vai su verdolinilandia.test e dimmi che film danno stasera", *APRE, "Non ci sono orari: se vuoi cerco altrove.")
-ver(r["reply"] == f"Ecco i film in programma su verdolinilandia.test:\n\n- IL MARE DI BIANCA (anche ATMOS)\n- VERDOLINI: LA RESA (anche INFINITY VISION, 4 SENSES)\n- NONNA – PARTE TRE (anche LINGUA ORIGINALE)\n- SALSEDINE!\n- EXIT 8\n\n{I.GLI_ORARI}",
+ver(r["reply"] == f"Ecco i film in programma su verdolinilandia.test:\n\n- Il Mare di Bianca (anche ATMOS)\n- Verdolini: La Resa (anche INFINITY VISION, 4 SENSES)\n- Nonna – Parte Tre (anche LINGUA ORIGINALE)\n- Salsedine!\n- Exit 8\n\n{I.GLI_ORARI}",
     "la risposta intera, scritta dall'app", r["reply"])
 ver(len(volte) <= 3, "all'AI si chiede solo la strada, e non di riscrivere l'elenco", len(volte))
 r, volte = jack(Lampioni(), "go to verdolinilandia.test and tell me what movies are showing tonight", *APRE, "There are no showtimes.")
 ver(r["reply"].startswith("Here are the films listed on verdolinilandia.test:") and "(also ATMOS)" in r["reply"] and r["reply"].rstrip().endswith("?") and "quale città" not in r["reply"], "a chi scrive in inglese, in inglese: anche la domanda", r["reply"])
 r, volte = jack(Lampioni(), "vai su verdolinilandia.test e dimmi che film danno stasera e quanto costa il popcorn", *APRE, "Il popcorn non l'ho trovato.")
 ver("Ecco i film in programma su" not in r["reply"], "voleva anche altro: risponde l'AI", r["reply"])
+
+# la pagina dov'e' arrivato ha le locandine di qualche film che nell'elenco c'e' gia': in fondo veniva ridetto, col titolo del sito davanti (cinelandia.it, computer vero, 31/12/2026)
+from app import programma_film as PF
+def due_pagine(*locandine, sezione=()):
+    prima = "\n".join(["Prenota", "IN SALA", "FILM IN PROGRAMMAZIONE", *locandine, "SCEGLI IL CINEMA"])
+    altra = "\n".join(sezione)
+    return (f"Mano 1: «Cinema Verdolinilandia | Il mondo del divertimento» (https://www.verdolinilandia.test/cinema/)\n{prima}\nNELLA PAGINA «Al Cinema» (https://www.verdolinilandia.test/al-cinema):\n" + "\n".join(DI_FILA)
+            + (f"\nNELLA PAGINA «Lingua originale» (https://www.verdolinilandia.test/vo):\n{altra}" if altra else ""))
+
+
+def scritta(letta):
+    q = "guidami a vedere che film danno stasera su verdolinilandia.test"
+    return F.pronta({"user_message": q, "chiesto": q, "messages": [{"role": "user", "content": q}], "detti_prima": [], "letti_pc": [letta], "sul_pc": True, "nomi_attivi": "pc_browser_leggi pc_browser_clicca"})
+
+
+GIA = ("INFINITY VISION – VERDOLINI: LA RESA", "SALSEDINE!", "EXIT 8", "IL MARE DI BIANCA", "NONNA – PARTE TRE")
+r = scritta(due_pagine(*GIA))
+ver(r.startswith("Ecco i film in programma su verdolinilandia.test:") and "Il mondo del divertimento" not in r and r.count("Salsedine!") == 1 and "SALSEDINE" not in r, "le locandine della prima pagina non si ridicono", r)
+r = scritta(due_pagine(*GIA, "LA NOTTE DEI LAMPIONI"))
+ver("**Cinema Verdolinilandia:** La Notte dei Lampioni\n" in r and r.count("Salsedine!") == 1, "quello che c'e' solo nella prima pagina si dice, e solo quello", r)
+r = scritta(due_pagine(*GIA, sezione=("FILM IN PROGRAMMAZIONE", "SALSEDINE!", "EXIT 8", "IL MARE DI BIANCA", "NONNA – PARTE TRE", "VERDOLINI: LA RESA", "SCEGLI IL CINEMA")))
+ver("**Lingua originale:** Salsedine!, Exit 8, Il Mare di Bianca" in r, "una sezione col suo nome resta: dice quali sono in lingua originale", r)
+for grande, bello in (("HEXE – IL REGNO DELLE STREGHE", "Hexe – Il Regno delle Streghe"), ("2001: ODISSEA NELLO SPAZIO", "2001: Odissea nello Spazio"), ("M3GAN", "M3gan"), ("AVATAR 3D", "Avatar 3D"), ("X-MEN II", "X-Men II"), ("L'ULTIMO BALLO", "L'ultimo Ballo"), ("È STATA LA MANO DI DIO", "È Stata la Mano di Dio"),
+                      ("SALUTE!", "Salute!"), ("U.S. PALMESE", "U.S. Palmese"), ("Dune - Parte Tre", "Dune - Parte Tre")):
+    ver(PF._bello(grande) == bello, f"{grande} -> {bello}", PF._bello(grande))
 
 # «non lo so», «sì», e l'elenco ce l'ha gia' davanti: lo stesso da capo no, anche se la pagina l'AI l'ha riletta
 VAI = "vai su verdolinilandia.test e dimmi che film danno stasera"

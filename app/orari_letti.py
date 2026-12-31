@@ -143,7 +143,7 @@ _A_QUEST_ORA = re.compile(r"(?:\b(?:à|dès|vers|ore|alle|dalle|at|um|ab|las|às
 _DE_A = re.compile(r"\s?(?:à|a|-|–)\s?\d{1,2}\s?h", _I)   # «de 9h30 à 17h30»: un orario. «Un film de 1h50» no
 _DOPO_DURATA = re.compile(r"\s?(?:min\w*\b|m\b|')|\s(?:ore|h)\b(?!\s?\d)", _I)
 _NON_E_UN_ORA = re.compile(r"\b(?:version[ei]?|release|capitolo|paragrafo|art|articolo|voto|punteggio|valutazion[ei]|rating|media|score|bewertung|note|nota|classe|euro\s6)\W{0,4}$", _I)   # «versione 2.10», «voto 4.50 su 5»
-_DOPO_UN_VOTO = re.compile(r"\s?(?:su\s(?:5|10)\b|/\s?(?:5|10)\b|out of\b|stell[ae]\b|stars?\b|⭐|★)", _I)
+_DOPO_UN_VOTO = re.compile(r"\s?(?:(?:su\s|/\s?)(?:5|10)\b(?![.,]\d|\s?(?:€|euro\b))|out of\b|stell[ae]\b|stars?\b|⭐|★)", _I)   # «18.20 / 10,90€»: l'ora e il prezzo, non un voto (31/12/2026)
 _PRIMA_DURATA = re.compile(r"\b(?:durat[ae]|dura|duration|dauer|duree|viaggio di|volo di|in sole?)\W{0,4}$", _I)
 # «Di solito apre alle 9:00», «verso le 18»: dice da se' che non l'ha letto.
 _A_OCCHIO = re.compile(r"\b(?:circa|verso|intorno a\w*|attorno a\w*|di solito|solitamente|in genere|generalmente|normalmente|di norma|spesso|quasi sempre|tipicamente|probabil\w+|dovrebb\w+|potrebb\w+|indicativ\w*|a memoria|usually|typically|normally|generally|about|around|probably|"
