@@ -12,9 +12,15 @@
   };
   let aperta = null;
 
+  // Il flash: automatico (si accende se nell'inquadratura c'e' poca luce), acceso o spento. Resta come lo lasci.
+  const FLASH = { auto: "Automatico", acceso: "Acceso", spento: "Spento" };
+  const BUIO = 60; // luce media dell'inquadratura, da 0 a 255
+  const flashScelto = () => { try { const v = localStorage.getItem("jack_flash"); return FLASH[v] ? v : "auto"; } catch { return "auto"; } };
+
   const ICONE = {
     chiudi: '<svg viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg>',
     gira: '<svg viewBox="0 0 24 24"><path d="M20 11a8 8 0 0 0-14.9-3M4 4v4h4M4 13a8 8 0 0 0 14.9 3M20 20v-4h-4"/></svg>',
+    flash: '<svg viewBox="0 0 24 24"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/><path class="cam-barrato" d="M4 4l16 16"/></svg>',
   };
 
   function crea(tag, classe, testo) {
@@ -75,6 +81,10 @@
     const avviso = crea("div", "cam-avviso");
     avviso.hidden = true;
     const chiudi = bottone("cam-tondo cam-chiudi", "Chiudi la fotocamera", ICONE.chiudi);
+    const bFlash = bottone("cam-flash", "Flash", ICONE.flash);
+    const scrittaFlash = crea("span");
+    bFlash.append(scrittaFlash);
+    bFlash.hidden = true; // compare solo se questa fotocamera ce l'ha (davanti di solito no)
     const modi = crea("div", "cam-modi");
     const bFoto = crea("button", "", "Foto");
     const bVideo = crea("button", "", "Video");
@@ -90,7 +100,7 @@
     const ok = crea("button", "primario", "Usa");
     rifai.type = ok.type = "button";
     scelta.append(rifai, ok);
-    sfondo.append(vista, anteprima, lampo, tempo, avviso, chiudi, modi, comandi, scelta);
+    sfondo.append(vista, anteprima, lampo, tempo, avviso, chiudi, bFlash, modi, comandi, scelta);
     document.body.appendChild(sfondo);
 
     let flusso = null;
@@ -121,12 +131,46 @@
     function non(testo) {
       spegni();
       vista.hidden = true;
-      comandi.hidden = modi.hidden = true;
+      comandi.hidden = modi.hidden = bFlash.hidden = true;
       avviso.hidden = false;
       const b = crea("button", "primario", "Apri la fotocamera del telefono");
       b.type = "button";
       b.onclick = () => { const m = modo; chiusa(); fotocameraDelTelefono(m, usa); };
       avviso.replaceChildren(crea("p", "", testo), b);
+    }
+
+    function segnaFlash() {
+      const v = flashScelto();
+      bFlash.dataset.flash = v;
+      scrittaFlash.textContent = FLASH[v];
+    }
+    // Il telefono dice se la luce c'e' solo un momento dopo aver acceso la fotocamera: si guarda piu' volte.
+    async function cercaFlash(mia) {
+      bFlash.hidden = true;
+      for (const attesa of [0, 300, 700, 1500]) {
+        await new Promise((ok) => setTimeout(ok, attesa));
+        if (finita || mia !== accensioni || preso) return;
+        if (flusso?.getVideoTracks()[0]?.getCapabilities?.().torch) { bFlash.hidden = false; return; }
+      }
+    }
+    function pocaLuce() {
+      const t = crea("canvas");
+      t.width = t.height = 24;
+      const p = t.getContext("2d", { willReadFrequently: true });
+      p.drawImage(vista, 0, 0, 24, 24);
+      const d = p.getImageData(0, 0, 24, 24).data;
+      let luce = 0;
+      for (let i = 0; i < d.length; i += 4) luce += 0.21 * d[i] + 0.72 * d[i + 1] + 0.07 * d[i + 2];
+      return luce / 576 < BUIO;
+    }
+    // Accende la luce se serve, e aspetta che la fotocamera ci si abitui. Se non ci riesce si scatta lo stesso.
+    async function illumina() {
+      const scelto = flashScelto();
+      if (bFlash.hidden || scelto === "spento" || (scelto === "auto" && !pocaLuce())) return;
+      try {
+        await flusso.getVideoTracks()[0].applyConstraints({ advanced: [{ torch: true }] });
+        await new Promise((ok) => setTimeout(ok, 500));
+      } catch { /* si scatta senza */ }
     }
 
     // Due tocchi veloci (Foto/Video, Gira, Chiudi) fanno partire piu' richieste insieme: ogni
@@ -144,6 +188,7 @@
         vista.srcObject = nuovo;
         vista.classList.toggle("specchio", lato === "user");
         vista.play().catch(() => {});
+        cercaFlash(mia);
       } catch {
         if (!finita && mia === accensioni) non("Non posso usare la fotocamera da qui (permesso negato o nessuna fotocamera).");
       }
@@ -167,8 +212,18 @@
       if (e.tagName === "VIDEO") { e.controls = true; e.playsInline = true; e.autoplay = true; e.loop = true; }
       anteprima.replaceChildren(e);
       anteprima.hidden = scelta.hidden = false;
-      vista.hidden = comandi.hidden = modi.hidden = true;
+      vista.hidden = comandi.hidden = modi.hidden = bFlash.hidden = true;
       spegni(); // la luce della fotocamera non resta accesa
+    }
+
+    // Un tocco alla volta: mentre la luce si accende, il secondo non conta.
+    let inScatto = false;
+    async function conLuce(fai) {
+      if (inScatto) return;
+      inScatto = true;
+      const mia = accensioni;
+      try { await illumina(); } finally { inScatto = false; }
+      if (!finita && mia === accensioni) fai();
     }
 
     function foto() {
@@ -213,7 +268,16 @@
     chiudi.onclick = chiusa;
     bFoto.onclick = () => scegliModo("foto");
     bVideo.onclick = () => scegliModo("video");
-    scatta.onclick = () => (modo === "video" ? registra() : foto());
+    scatta.onclick = () => {
+      if (registratore?.state === "recording") return registra(); // si ferma subito
+      if (vista.videoWidth) conLuce(modo === "video" ? registra : foto);
+    };
+    bFlash.onclick = () => {
+      const giro = Object.keys(FLASH);
+      try { localStorage.setItem("jack_flash", giro[(giro.indexOf(flashScelto()) + 1) % giro.length]); } catch { /* resta com'e' */ }
+      segnaFlash();
+    };
+    segnaFlash();
     gira.onclick = () => {
       if (registratore?.state === "recording") return;
       lato = lato === "environment" ? "user" : "environment";

@@ -142,6 +142,41 @@ async def main():
         chk("e la foto arriva lo stesso", await s.finche("fileInAttesa[0]?.anteprimaUrl && !allegatoAnteprima.querySelector('.in-preparazione')", 15))
         await s.valuta("rimuoviAllegato(); 1")
 
+        # Il flash: una fotocamera finta con la luce, al buio o alla luce.
+        await s.valuta("""(() => {
+          window.__luce = [];
+          MediaStreamTrack.prototype.getCapabilities = () => ({ torch: window.__conFlash });
+          MediaStreamTrack.prototype.applyConstraints = async (c) => { window.__luce.push(c.advanced[0].torch); };
+          navigator.mediaDevices.getUserMedia = async () => {
+            const t = document.createElement("canvas"); t.width = 320; t.height = 240;
+            const p = t.getContext("2d"), giro = setInterval(() => { p.fillStyle = window.__scena; p.fillRect(0, 0, 320, 240); }, 40), f = t.captureStream(25);
+            setTimeout(() => clearInterval(giro), 20000);
+            return f;
+          };
+          window.__scatto = async (scena, giri) => {
+            window.__scena = scena; window.__luce = []; let arrivata = null;
+            JackFotocamera.apri({ modo: "foto", usa: (f) => { arrivata = f; } });
+            const q = (x) => document.querySelector(x), presto = async (c) => { for (let i = 0; i < 200 && !c(); i++) await new Promise((ok) => setTimeout(ok, 30)); };
+            await presto(() => q(".cam-vista")?.videoWidth && (!q(".cam-flash").hidden || !window.__conFlash));
+            await new Promise((ok) => setTimeout(ok, 200));
+            for (let i = 0; i < giri; i++) q(".cam-flash").click();
+            const detto = q(".cam-flash").hidden ? "nascosto" : q(".cam-flash").dataset.flash;
+            q(".cam-scatta").click(); q(".cam-scatta").click();
+            await presto(() => !q(".cam-scelta").hidden);
+            q(".cam-scelta .primario").click();
+            return [detto, window.__luce.length, !!arrivata].join(" ");
+          };
+          window.__conFlash = true; return 1;
+        })()""")
+        for nome, chiama, vuole in (("automatico, al buio: si accende", "'#111', 0", "auto 1 true"), ("automatico, con la luce: resta spento", "'#ddd', 0", "auto 0 true"),
+                                    ("acceso: anche con la luce", "'#ddd', 1", "acceso 1 true"), ("spento: nemmeno al buio", "'#111', 1", "spento 0 true"),
+                                    ("resta come l'hai lasciato", "'#111', 0", "spento 0 true"), ("un altro tocco e torna automatico", "'#111', 1", "auto 1 true")):
+            r = await s.valuta(f"window.__scatto({chiama})")
+            chk("flash " + nome, r == vuole, r)
+        await s.valuta("window.__conFlash = false; 1")
+        r = await s.valuta("window.__scatto('#111', 0)")
+        chk("dove il flash non c'e' il pulsante non compare, e si scatta lo stesso", r == "nascosto 0 true", r)
+
         # Un Jack nuovo esce mentre scegli la foto: la pagina, che dietro la galleria risulta nascosta, non deve ricaricarsi.
         await s.valuta("""window.__vera = 1; Object.defineProperty(document, 'visibilityState', { get: () => window.__vedo || 'visible', configurable: true });
             window.__passa = async (come) => { window.__vedo = come; document.dispatchEvent(new Event('visibilitychange')); await new Promise((ok) => setTimeout(ok, 500)); }; 1""")
