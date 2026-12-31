@@ -3238,6 +3238,8 @@ async def _smista_e_cerca(chiesto: str, history: list[dict], adesso: datetime, p
     if probabili:
         return None, None, manuale.testo(probabili, in_forse)
     sue = smista.pulisci(detto, smista.ha_letto(chiesto, history))
+    if smista.fra_persone(sue):
+        return None, None, manuale.testo([], in_forse)
     parole = sue or (regola if not detto or regole.basta(chiesto) else "")
     cerca = da_cercare.Ricerca(parole, False, False) if parole else None
     # Le parole scelte dall'AI chiamano la cosa col suo nome: la voce che non ha visto, o che non era nell'elenco, si ritrova con quelle.

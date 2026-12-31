@@ -348,6 +348,10 @@ def _nuovi(pezzo: str, detti: set[float]) -> list[str]:
     return [n for n in _RE_NUMERO.findall(re.sub(r"^[ \t]*\d{1,2}[.)] ", "", pezzo)) if (v := _valori(n)) and not v <= detti]
 
 
+# «ci chiami allo 081 XXXXXXX»: il prefisso e' inventato, e in fretta uno la manda cosi' (31/12/2026).
+_RE_TELEFONO_FINTO = re.compile(r"(?<![\w+])(?:\+?\d{2,4}[ ./-]?){0,3}[xX](?:[ .-]?[xX]){4,}(?!\w)")
+
+
 def senza_numeri_nuovi(domanda: str, testo: str, tutto: str = "", oggi=None) -> str:
     """Il testo senza indirizzi email, telefoni, parentesi e voci d'elenco coi numeri che non ha detto nessuno. Le frasi intere restano, e le guarda l'AI svelta."""
     suo = re.sub(r"(?i)\s*\bchiocciola\b\s*", "@", f"{domanda}\n{tutto}")   # a voce: «urgenze chiocciola studiobassani punto it»
@@ -356,6 +360,7 @@ def senza_numeri_nuovi(domanda: str, testo: str, tutto: str = "", oggi=None) -> 
     testo = _RE_EMAIL.sub(lambda m: m[0] if m[0].lower() in minuscolo else "[la tua email]", testo)
     testo = _RE_SITO.sub(lambda m: m[0] if m[0].lower().split("://")[-1].removeprefix("www.").rstrip("/.") in minuscolo else "[il tuo sito]", testo)
     testo = _RE_TELEFONO.sub(lambda m: m[0] if re.sub(r"\D", "", m[0]).removeprefix("39") in solo_cifre else "[il tuo numero]", testo)
+    testo = _RE_TELEFONO_FINTO.sub("[il tuo numero]", testo)
     detti, sue = _detti(suo, oggi), _cinque(suo)
     testo = _RE_FRA_PARENTESI.sub(lambda m: "" if _nuovi(m[1], detti) or re.match(r"(?i)(?:ad )?es(?:\.|empio|\b)", m[1].strip()) and not _cinque(m[1]) <= sue else m[0], testo)
     fuori = []
