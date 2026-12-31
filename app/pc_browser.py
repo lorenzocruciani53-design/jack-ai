@@ -180,7 +180,8 @@ class _Cdp:
         return self.pagine.setdefault(sessione, {"in_volo": {}, "partite": 0, "domanda": None, "detti": [], "riquadri": {}, "http": 0, "errori": [], "rete": {}, "ascolta": False,
                                                  "target": "", "al_lavoro": 0, "file": None,
                                                  # di chi e' il gesto: se adesso la muove Jack, i suoi gesti qui ([dal, al], in secondi come time.time()), e se in questa pagina ce l'ha portata l'utente
-                                                 "mossa": False, "miei": [], "usata": False})
+                                                 "mossa": False, "miei": [], "usata": False,
+                                                 "non_aperta": ""})   # l'indirizzo chiesto da Jack che non si e' aperto: al suo posto c'e' la pagina d'errore del browser
 
     def intera(self, sessione: str) -> dict:
         """La pagina intera, anche se quello e' un riquadro di un altro sito."""
@@ -283,6 +284,8 @@ class _Cdp:
             if not quadro.get("parentId"):  # e' un'altra pagina: di quella di prima non si aspetta piu' niente
                 pag = self.pagina(sessione)
                 pag["in_volo"] = {k: v for k, v in pag["in_volo"].items() if v[3] == quadro.get("loaderId")}
+                guasto = str(quadro.get("unreachableUrl") or "")   # puo' arrivare quando _apri ha gia' detto che il sito non si apre
+                pag["non_aperta"] = guasto if guasto and (pag["mossa"] or _nudo(guasto).split("/")[0] == _nudo(pag["non_aperta"]).split("/")[0]) else ""
                 self._chi_ce_l_ha_portata(pag, quadro)
         elif metodo in ("Network.loadingFinished", "Network.loadingFailed"):
             self.pagina(sessione)["in_volo"].pop(p.get("requestId"), None)
@@ -316,6 +319,7 @@ class _Cdp:
         chi, da, clic, jack = pag.pop("partita", None) or (None, "", False, False)
         if chi != quadro.get("loaderId"):   # tornando indietro la pagina ricompare, senza richiederla
             da, clic, jack = "", False, pag["mossa"]
+        jack = jack or bool(pag["non_aperta"])   # l'errore di un sito chiesto da Jack: se arrivava un attimo dopo la sua risposta sembrava una pagina dell'utente, e la scheda non si usava piu' (31/12/2026)
         (chiesta, dopo_jack), era, pag["url"] = pag.pop("chiesta", None) or (None, False), pag.get("url"), _nudo(quadro.get("url"))
         pag["usata"] = not jack and (pag["usata"] or pag["url"] != era and (clic and not dopo_jack or chiesta != da))
 
@@ -780,8 +784,89 @@ def _passa(x: dict, schede: list[dict], lei: dict | None = None) -> dict:
 def _libera(x: dict) -> bool:
     """Una scheda di Jack che l'utente non ha usato: ci si puo' aprire un altro sito, o chiuderla. Una che ha usato da qui in poi e' sua."""
     if x["dove"] and _viva(x) and not x.get("dell_utente"):
+        if rimasta := _rimasta(x):
+            return rimasta == "vuota"
         x["dell_utente"] = _l_ha_usata(x)
     return _viva(x) and not x.get("dell_utente")
+
+
+CI_PROVA = 45.0   # secondi dall'ultimo gesto: fino ad allora un «non sono un robot» lo sta ancora risolvendo l'utente
+
+
+def _rimasta(x: dict) -> str:
+    """Una scheda di Jack dove non si e' entrati. "vuota": il sito non si e' aperto, o c'e' solo «non sono un robot»; non serve a nessuno, nemmeno se l'utente ci ha provato: ci si apre il sito dopo, e
+    a lavoro finito si chiude (31/12/2026: ne restava una per ogni sito che non andava). "sua": quel controllo lo sta facendo l'utente, adesso o perche' gliel'ha chiesto Jack. "" = tutte le altre."""
+    pag = _STATO["cdp"].pagina(x["sessione"])
+    if x.get("dell_utente") or x.get("guidata") or pag["domanda"]:
+        return ""
+    if x.get("tocca_a_lui"):
+        return "sua"
+    if pag["non_aperta"]:
+        return "vuota"
+    if int((x.get("vista") or {}).get("verifica") or 0) < 2:
+        return ""
+    try:
+        if int(_leggi_pagina(x).get("verifica") or 0) < 2:   # intanto e' passato
+            return ""
+        return "vuota" if time.time() - max(_suoi_gesti(x), default=0.0) > CI_PROVA else "sua"
+    except ErroreBrowser:
+        return ""
+
+
+def _a_vuoto(x: dict) -> bool:
+    """A risposta finita: una scheda di Jack senza niente da vedere. Oltre a quelle di _rimasta, una dove non si e' aperto niente e una pagina che non esiste."""
+    if rimasta := _rimasta(x):
+        return rimasta == "vuota"
+    pag = _STATO["cdp"].pagina(x["sessione"])
+    if x.get("dell_utente") or x.get("guidata") or pag["domanda"]:
+        return False
+    return _mai_aperta(x) or pag["http"] >= 400 and not x.get("toccata") and not _l_ha_usata(x)
+
+
+def _mai_aperta(x: dict) -> bool:
+    return not x.get("vista") and _pagina(x["target"])[1] in ("", "about:blank")
+
+
+def via_le_vuote() -> None:
+    """Finita la risposta (e prima di cominciarne un'altra) si chiudono le schede rimaste senza niente dentro. L'ultima dove Jack ha lavorato resta: e' quella di cui parla. Una pagina d'errore resta solo se
+    non c'e' altro da vedere: cosi' l'utente sa che cos'e' successo, e puo' riprovare."""
+    schede = [x for m in (*_di_questa_chat(), *_di_nessuna_mano()) for x in (m, *m["altre"]) if _viva(x)]
+    for dove in sorted({x["dove"] for x in schede}):
+        segno = _DOVE.set(dove)
+        try:
+            qui, guasta = sorted((x for x in schede if x["dove"] == dove), key=lambda x: x["ultimo"]), lambda x: bool(_STATO["cdp"].pagina(x["sessione"])["non_aperta"])
+            ultima = next((x for x in reversed(qui) if not guasta(x) and not _mai_aperta(x)), None)
+            # nel browser a parte dei gesti dell'utente non si sa niente: li' si chiudono solo le pagine d'errore, e mai tutte
+            via = [x for x in qui if x is not ultima and (_a_vuoto(x) if dove else guasta(x) and (ultima or x is not qui[-1]))]
+            restano = [x["target"] for x in qui if not any(x is y for y in via)]
+            for x in via:
+                _toglie(x, restano[-1] if restano else "")
+        except ErroreBrowser:
+            pass
+        finally:
+            _DOVE.reset(segno)
+
+
+def _toglie(x: dict, poi: str) -> None:
+    """Chiude quella scheda. Se l'aveva aperta un clic di Jack, la mano torna da sola alla pagina da cui veniva (_viva). «poi»: quale viene davanti, se davanti c'era lei."""
+    if x["dove"]:
+        if not pannello.chiudi_scheda(x["target"], poi, se_altre=True):   # e' l'unica: resta, e il sito dopo si apre li'
+            return
+    else:
+        _chiudi_scheda(x["target"])
+    if x["dietro"]:
+        return
+    with _LOCK:
+        for chiave, m in list(_MANI.items()):
+            if m is x:
+                del _MANI[chiave]
+                if x["altre"]:
+                    _LIBERE[chiave] = _tiene(x["altre"])
+            else:
+                m["altre"] = [y for y in m["altre"] if y is not x]
+        for chiave, libere in list(_LIBERE.items()):
+            _LIBERE[chiave] = [y for y in libere if y is not x]
+        _aggiorna_frecce()
 
 
 def _pari(indirizzo: str) -> str:
@@ -806,7 +891,8 @@ def _per_aprire(chi: str, indirizzo: str) -> bool:
         _prima()
     if not scelta:
         _MANI.pop(_chiave(chi), None)
-        _tiene(schede)
+        if schede := _tiene(schede):   # un «non sono un robot» che sta risolvendo l'utente: non e' sua, e non la si perde di vista
+            _LIBERE[_chiave(chi)] = schede
     elif scelta is not m:
         _passa(scelta, schede)
     return bool(detta)
@@ -823,21 +909,25 @@ def _l_ha_usata(m: dict) -> bool:
             if not pag["domanda"]["jack"]:
                 return True
             _rispondi(m, pag["domanda"]["tipo"] == "alert")   # l'aveva aperta un clic di Jack e nessuno ha risposto: «Annulla», se no la pagina non si lascia guardare
-        for r in _riquadri(m):
-            try:
-                gesti = _js(m, _TOCCATA, 5, r) or []
-            except Domanda:
-                raise
-            except ErroreBrowser:
-                if not r["padre"]:
-                    raise
-                continue   # un riquadro che se n'e' appena andato
-            # I gesti di Jack la pagina li segna da 3 millesimi dopo l'ordine a 2 dopo la risposta (misurato): prima di quello c'era gia' l'utente.
-            if any(not any(da - 0.03 <= dal / 1000 and al / 1000 <= a + 0.1 for da, a in pag["miei"]) for dal, al in gesti):
-                return True
-        return False
+        return any(_suoi_gesti(m))
     except ErroreBrowser:   # non si lascia guardare: nel dubbio e' sua
         return True
+
+
+def _suoi_gesti(m: dict):
+    """I gesti dell'utente in questa pagina, cioe' quelli che non ha fatto Jack: quando e' finito ognuno, in secondi."""
+    miei = _STATO["cdp"].pagina(m["sessione"])["miei"]
+    for r in _riquadri(m):
+        try:
+            gesti = _js(m, _TOCCATA, 5, r) or []
+        except Domanda:
+            raise
+        except ErroreBrowser:
+            if not r["padre"]:
+                raise
+            continue   # un riquadro che se n'e' appena andato
+        # I gesti di Jack la pagina li segna da 3 millesimi dopo l'ordine a 2 dopo la risposta (misurato): prima di quello c'era gia' l'utente.
+        yield from (al / 1000 for dal, al in gesti if not any(da - 0.03 <= dal / 1000 and al / 1000 <= a + 0.1 for da, a in miei))
 
 
 def _di_quella_davanti(azione: str, a: dict) -> bool:
@@ -2335,6 +2425,7 @@ def _apri(m: dict, a: dict) -> dict:
                 esito, dove = con_altro, altro
         pag["resta"], errore = False, str(esito.get("errorText") or "")
         if errore and "ABORTED" not in errore:
+            pag["non_aperta"] = dove
             cornice.esito(segno, 2)
             perche = next((p for c, p in _NON_SI_APRE if c in errore), "") or errore.replace("net::ERR_", "").replace("_", " ").lower()
             raise ErroreBrowser(f"«{dove[:100]}» non si apre: {perche}. Controlla l'indirizzo, o cerca il sito con pc_browser_apri scrivendo le parole.")
@@ -3482,6 +3573,7 @@ def chiudi_tutto() -> None:
 
 def da_capo() -> None:
     """Comincia una richiesta nuova. Una scheda chiusa fra una richiesta e l'altra non e' un lavoro interrotto: si riparte da quella che l'utente ha davanti."""
+    via_le_vuote()
     with _LOCK:
         _MOSTRATE.discard(insieme.chat_adesso())
         for n in range(1, MASSIMO_MANI + 1):

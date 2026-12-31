@@ -97,7 +97,12 @@ class Finestra:
         if chi not in self.schede:
             return {}
         if fai == "chiudi":
+            if c.get("se_altre") and len(self.schede) < 2 and "se_altre" not in self.sorda:
+                return {"ok": False}
+            era, poi = self.davanti == chi, c.get("poi") if "poi" not in self.sorda else ""
             self.chiudi(chi)
+            if era and poi in self.schede:
+                self.davanti = poi
         elif fai == "mostra":
             self.davanti = chi
         elif fai == "figlia":
@@ -182,6 +187,7 @@ PAGINE = {
         <script>toccata = 0; for (const t of ["pointerdown", "keydown", "input", "wheel"]) addEventListener(t, () => toccata++, true)</script>""",
     "/entra": """<title>Entra</title><h1>Entra</h1><input type="password" aria-label="Password"><textarea aria-label="Lettera"></textarea><button onclick="confirm('Sicuro?')">Elimina</button>""",
     "/robot": """<title>Controllo</title><h1>Verifica di essere umano</h1><button>Riprova</button>""",
+    "/non-esiste": """<title>Pagina non trovata</title><h1>Pagina non trovata</h1><p>Forse l'indirizzo è cambiato.</p><a href="/modulo">Torna alla home</a>""",
     "/foto": """<title>Foto</title><h1>La tua foto</h1><input type="file" aria-label="Foto"><button onclick="window.open('/accesso')">Leggi le regole</button><button onclick="confirm('Sicuro?')">Elimina</button>
         <button onclick="confirm('Al posto di quella di adesso?') && document.querySelector('[type=file]').click()">Cambia</button>""",
     "/negozio": """<title>Negozio</title><meta name="viewport" content="width=device-width"><h1>Negozio</h1><input aria-label="Cerca"><button onclick="document.body.append('Aperto')">Menu</button><button onclick="window.open('/accesso')">Regole</button>""",
@@ -208,8 +214,9 @@ class Sito(http.server.BaseHTTPRequestHandler):
     def log_message(self, *a): pass
 
     def do_GET(self):
-        corpo = PAGINE.get(self.path.split("?")[0], "").replace("PORTA", str(self.server.server_port)).encode()
-        self.send_response(200 if corpo else 404)
+        via = self.path.split("?")[0]
+        corpo = PAGINE.get(via, "").replace("PORTA", str(self.server.server_port)).encode()
+        self.send_response(200 if corpo and via != "/non-esiste" else 404)
         self.send_header("Content-Type", "text/html; charset=utf-8")
         self.send_header("Content-Length", str(len(corpo)))
         self.end_headers()
@@ -744,6 +751,107 @@ def di_chi_e_la_scheda_nata() -> None:
     ver(f.schede == [mia, sua] and "lasciata aperta" in r["testo"], "e nemmeno quella da cui l'ha aperta", (r, f.schede))
 
 
+def i_siti_che_non_vanno() -> None:
+    """«Entra nel sito di Verdolini Forniture e dimmi com'e'» (31/12/2026): il primo non si apre, il secondo vuole sapere se sei un robot, il terzo va bene. I primi due restavano li'."""
+    rotto, muro, buono, finita = "http://127.0.0.1:9/", sito + "/robot", sito + "/modulo", lambda: pc_schermo.esegui("schermo_fine", {})["ok"]
+
+    def dove_sono(quante: int) -> list:
+        fine = time.time() + 6
+        while len(f.schede) != quante and time.time() < fine:
+            time.sleep(0.05)
+        return [f.js("location.pathname", t) for t in f.schede]
+
+    def aspetta_l_errore() -> None:
+        fine = time.time() + 5
+        while not str(f.js("location.href", b._MANI["A/m1"]["target"])).startswith("chrome-error:") and time.time() < fine:
+            time.sleep(0.05)
+        time.sleep(0.3)   # la notizia della pagina d'errore arriva dopo la risposta
+    # quella della richiesta di prima l'utente l'ha usata: e' sua
+    fai("apri", url=sito + "/posta")
+    sua = f.davanti
+    f.preme("button")
+    nuova_richiesta()
+    r = fai("apri", url=rotto)
+    aspetta_l_errore()
+    ver(not r["ok"] and len(f.schede) == 2 and f.davanti != "", "il primo sito non si apre", (r, f.schede))
+    r = fai("apri", url=muro)
+    ver(r["ok"] and "TOCCA ALL'UTENTE" in r["testo"] and len(f.schede) == 2, "il secondo si apre nella scheda di quello che non andava, non in un'altra", (len(f.schede), r))
+    f.preme("button", b._MANI["A/m1"]["target"])   # l'utente intanto prova lui
+    r = fai("apri", url=buono)
+    ver(r["ok"] and dove_sono(3) == ["/posta", "/robot", "/modulo"], "se intanto l'utente ci sta provando quella resta dov'e', e il terzo va in un'altra", dove_sono(3))
+    assert finita()
+    ver(dove_sono(3) == ["/posta", "/robot", "/modulo"], "e finche' ci prova non gli sparisce sotto le dita", dove_sono(3))
+    time.sleep(0.4)
+    prima, b.CI_PROVA = getattr(b, "CI_PROVA", 45.0), 0.2
+    try:
+        assert finita()
+        ver(dove_sono(2) == ["/posta", "/modulo"] and f.schede[0] == sua and f.davanti == f.schede[1], "finita la risposta restano la pagina dell'utente e il sito buono, che e' davanti", (dove_sono(2), f.davanti == f.schede[1]))
+        nuova_richiesta()
+        ver("Prenota un tavolo" in fai("leggi")["testo"] and fai("clicca", nome="Avanti")["ok"] and len(f.schede) == 2, "e la richiesta dopo riparte da li'")
+
+        # tre frecce insieme, una per sito
+        da_capo()
+        for n, dove in enumerate((buono, rotto, muro, sito + "/non-esiste", sito + "/accesso", sito + "/vuota"), 1):   # «/vuota» risponde 404 e basta: la pagina d'errore la disegna il browser
+            fai("apri", url=dove, mano=n)
+        assert finita()
+        ver(dove_sono(2) == ["/modulo", "/accesso"] and not {"A/m2", "A/m3", "A/m4", "A/m6"} & set(b._MANI), "con piu' frecce insieme: via l'errore, il «robot» e la pagina che non esiste, restano le altre", (dove_sono(2), sorted(b._MANI)))
+        ver(fai("elementi", mano=1)["ok"] and fai("elementi", mano=5)["ok"], "e le frecce dei siti rimasti ci sono ancora")
+
+        # davanti c'era quella che si chiude: viene avanti il sito buono, non la vicina
+        da_capo()
+        fai("apri", url=buono, mano=1)
+        fai("apri", url=sito + "/accesso", mano=2)
+        fai("apri", url=rotto, mano=3)
+        fai("leggi", mano=1)
+        guasta, f.davanti = b._MANI["A/m3"]["target"], b._MANI["A/m3"]["target"]
+        assert finita()
+        ver(dove_sono(2) == ["/modulo", "/accesso"] and f.davanti == b._MANI["A/m1"]["target"] and guasta not in f.schede, "davanti viene l'ultimo sito dove ha lavorato", (dove_sono(2), f.schede.index(f.davanti)))
+        da_capo("poi", "se_altre")   # un Jack.exe di prima
+        fai("apri", url=buono, mano=1)
+        fai("apri", url=rotto, mano=2)
+        assert finita()
+        ver(dove_sono(1) == ["/modulo"], "e con un Jack.exe di prima", dove_sono(1))
+
+        # l'utente guarda altro: non gli si cambia niente davanti
+        da_capo()
+        fai("apri", url=buono, mano=1)
+        fai("apri", url=rotto, mano=2)
+        sua = f.apri(sito + "/ferie")
+        assert finita()
+        ver(dove_sono(2) == ["/modulo", "/ferie"] and f.davanti == sua, "se l'utente guarda una pagina sua resta davanti quella", (dove_sono(2), f.davanti == sua))
+        fai("apri", url=rotto, mano=1)
+        aspetta_l_errore()
+        assert finita()
+        ver(dove_sono(1) == ["/ferie"], "se Jack non ha trovato niente resta solo quella dell'utente", dove_sono(1))
+
+        # non c'e' altro da vedere: resta, cosi' si capisce perche'
+        da_capo()
+        fai("apri", url=rotto)
+        aspetta_l_errore()
+        assert finita()
+        ver(len(f.schede) == 1 and "A/m1" in b._MANI, "un sito che non si apre, se e' l'unica scheda, resta li'", f.schede)
+        nuova_richiesta()
+        ver(fai("apri", url=buono)["ok"] and dove_sono(1) == ["/modulo"], "e il sito dopo si apre al suo posto", dove_sono(1))
+        for dove, che in ((muro, "un «non sono un robot» che e' l'ultima cosa trovata"), (sito + "/non-esiste", "una pagina che non esiste, se Jack si e' fermato li'")):
+            fai("apri", url=dove)
+            f.preme("body", b._MANI["A/m1"]["target"])
+            time.sleep(0.4)
+            assert finita()
+            ver(len(f.schede) == 1, che + ": resta, ne sta parlando", f.schede)
+            da_capo()
+
+        # quella che gli ho lasciato da fare non si tocca, qualunque cosa succeda intanto
+        fai("apri", url=muro)
+        b._MANI["A/m1"]["tocca_a_lui"] = True
+        fai("apri", url=buono)
+        assert finita()
+        nuova_richiesta()
+        ver(dove_sono(2) == ["/robot", "/modulo"], "quella dove tocca all'utente aspetta li'", dove_sono(2))
+        b._LIBERE.clear()
+    finally:
+        b.CI_PROVA = prima
+
+
 def mentre_ci_scrive() -> None:
     tasto, sempre, rimasta, vere = [0.0], [False], [], (mano._sente, mano._fermo_da, mano._utente_al_lavoro, mano.RIPOSO, mano.ATTESA)
     mano._sente, mano._fermo_da, mano.RIPOSO = lambda: True, lambda: 0.0 if sempre[0] else time.time() - tasto[0], 0.8
@@ -1030,7 +1138,7 @@ def la_guida_comincia_da() -> None:
     ver(r["esito"] == "altrove" and f.js("document.querySelector('input').value") == "bolletta", "la scheda della guida l'ha chiusa: lo si sa, e quella che ha davanti non si tocca", r)
 
 
-PROVE = (carte_e_codici, la_guida_comincia_da, chiusa_a_meta_lavoro, chiusa_fra_due_richieste, conferma_detta_in_chat, accesso_che_si_chiude, quella_che_ha_davanti, un_gesto_detto_subito, indietro_e_della_pagina, dopo_che_l_ha_usata, cambia_da_sola, nessuno_l_ha_usata, chiude_solo_le_sue, le_schede_non_si_ammucchiano, di_chi_e_la_scheda_nata, mentre_ci_scrive, il_secondo_sito_si_vede, quando_tocca_a_lui, dove_indica_la_freccia, come_sul_telefono, finito_il_lavoro, in_tanti)
+PROVE = (carte_e_codici, la_guida_comincia_da, chiusa_a_meta_lavoro, chiusa_fra_due_richieste, conferma_detta_in_chat, accesso_che_si_chiude, quella_che_ha_davanti, un_gesto_detto_subito, indietro_e_della_pagina, i_siti_che_non_vanno, dopo_che_l_ha_usata, cambia_da_sola, nessuno_l_ha_usata, chiude_solo_le_sue, le_schede_non_si_ammucchiano, di_chi_e_la_scheda_nata, mentre_ci_scrive, il_secondo_sito_si_vede, quando_tocca_a_lui, dove_indica_la_freccia, come_sul_telefono, finito_il_lavoro, in_tanti)
 
 eseguibile = b.trova_browser()
 if not eseguibile:

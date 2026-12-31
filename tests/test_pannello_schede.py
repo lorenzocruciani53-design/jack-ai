@@ -871,6 +871,17 @@ ver(tasti(s) == "jack", "l'anteprima che si aggiorna non ruba la tastiera a chi 
 s.comando({"fai": "vai", "n": x["n"], "url": "https://verdolini.it/tre"})
 ver(tasti(s) == x["n"], "un indirizzo scritto dall'utente si': adesso legge la pagina", tasti(s))
 
+# Finita la risposta Jack chiude quelle rimaste vuote (pc_browser.via_le_vuote): davanti viene la pagina di cui parla, e l'ultima scheda resta
+s, d = nuove()
+una, due, tre = (apri(s, f"https://uno{k}.it/") for k in range(3))
+fatte = [mani(s, "chiudi", tre, poi=una["bersaglio"], se_altre=True), s.scelta["c"] == una["n"], mani(s, "chiudi", due, poi="mai-vista", se_altre=True), s.scelta["c"] == una["n"],
+         mani(s, "chiudi", una, se_altre=True), list(s.schede) == [una["n"]]]
+ver(fatte == [{"ok": True}, True, {"ok": True}, True, {"ok": False}, True], "chiude quella vuota, davanti viene quella che dice Jack, e l'ultima non si chiude", fatte)
+altra = apri(s, "https://quattro.it/")
+s.comando({"fai": "scegli", "n": una["n"]})
+mani(s, "chiudi", altra, poi="mai-vista", se_altre=True)
+ver(s.scelta["c"] == una["n"], "se l'utente ne guarda un'altra resta davanti quella", s.scelta)
+
 s, d = nuove()
 tre = [apri(s, f"https://uno{k}.it/")["n"] for k in range(3)]
 s.finestra.native.webview.Focus()

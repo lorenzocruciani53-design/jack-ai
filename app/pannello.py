@@ -158,8 +158,9 @@ def figlia(bersaglio: str, dal: float = 0.0) -> str:
     return str((chiedi({"fai": "figlia", "bersaglio": bersaglio, "dal": dal}) or {}).get("bersaglio") or "")
 
 
-def chiudi_scheda(bersaglio: str) -> bool:
-    return bool((chiedi({"fai": "chiudi", "bersaglio": bersaglio}, 5) or {}).get("ok"))
+def chiudi_scheda(bersaglio: str, poi: str = "", se_altre: bool = False) -> bool:
+    """«poi»: la scheda che viene davanti, se davanti c'era questa (se no una vicina). «se_altre»: l'unica scheda di quella sessione non si chiude."""
+    return bool((chiedi({"fai": "chiudi", "bersaglio": bersaglio, **({"poi": poi} if poi else {}), **({"se_altre": True} if se_altre else {})}, 5) or {}).get("ok"))
 
 
 # ------------------------------------------------------------------ chi risponde (la finestra di Jack)

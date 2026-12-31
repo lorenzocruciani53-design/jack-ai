@@ -374,7 +374,8 @@ class Schede:
                     "indietro": bool(m and m.CanGoBack), "avanti": bool(m and m.CanGoForward),
                     "davanti": self.scelta.get(s["chat"]) == s["n"], "jack": bool(s["jack"]) and time.time() - s["jack"] < LAVORO})
 
-    def _chiudi(self, n: int) -> None:
+    def _chiudi(self, n: int, poi: int = 0) -> None:
+        """«poi»: quella che viene davanti, se davanti c'era questa."""
         s = self.schede.pop(n, None)
         if not s:
             return
@@ -389,7 +390,7 @@ class Schede:
             else:
                 self.guide.pop(s["chat"], None)   # chiusa la sua pagina, la guida e' finita
                 if sue:
-                    self.scelta[s["chat"]] = next((k for k in reversed(sue) if k < n), sue[0])
+                    self.scelta[s["chat"]] = poi if poi in sue else next((k for k in reversed(sue) if k < n), sue[0])
                 else:
                     self.scelta.pop(s["chat"], None)
         self.dillo({"che": "chiusa", "n": n, "chat": s["chat"], "davanti": self.scelta.get(s["chat"], 0)})
@@ -790,7 +791,11 @@ class Schede:
             return {"bersaglio": s["bersaglio"]}
         s = next((x for x in list(self.schede.values()) if x["bersaglio"] and x["bersaglio"] == c.get("bersaglio")), None)
         if s and fai == "chiudi":
-            self._fa(lambda: self._chiudi(s["n"]))
+            tutte = list(self.schede.values())
+            if c.get("se_altre") and not any(x is not s and x["chat"] == s["chat"] for x in tutte):
+                return {"ok": False}
+            poi = next((x["n"] for x in tutte if c.get("poi") and x["bersaglio"] == c["poi"]), 0)
+            self._fa(lambda: self._chiudi(s["n"], poi))
             return {"ok": True}
         if s and fai == "mostra":   # l'utente la deve vedere: la guida gli indica dove cliccare, o adesso tocca a lui
             if c.get("guida"):
