@@ -163,7 +163,7 @@ def pulisci_dal_sito() -> None:
 def aspetta(email: str, testo: str = "", dove: str = "") -> None:
     """«Avvisami quando apre»: un'email una volta sola. Troppi: oggi basta. Se il database non risponde l'errore esce."""
     adesso, backend = datetime.now(timezone.utc), _ottieni_backend()
-    if backend.conta_recenti(IN_ATTESA + email, "2000"):   # c'e' gia'
+    if backend.conta_recenti(IN_ATTESA + email, "2000-01-01T00:00:00+00:00"):   # c'e' gia'; il database vuole una data intera
         return
     if backend.conta_attesa((adesso - timedelta(days=1)).isoformat()) >= IN_ATTESA_AL_GIORNO:
         raise Troppi

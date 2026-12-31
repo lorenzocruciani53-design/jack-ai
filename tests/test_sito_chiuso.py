@@ -72,6 +72,12 @@ ver(r.status_code == 200 and r.headers.get("access-control-allow-origin") == "ht
 config.SITO_SOCIAL = ""
 ver(c.get("/api/gestione/aspettano").status_code in (401, 403) and d.get("/api/gestione/aspettano").status_code in (401, 403, 404), "l'elenco lo vede solo chi gestisce")
 rotte_gestione._IN_ATTESA.clear()
+from datetime import datetime
+date, vero = [], segnalazioni._ottieni_backend().conta_recenti
+segnalazioni._ottieni_backend().conta_recenti = lambda chi, dal: date.append(dal) or vero(chi, dal)
+c.post(A, json={"email": "bea@prova.it"})
+ver(date and all(len(x) >= 19 and datetime.fromisoformat(x).tzinfo for x in date), "al database si chiede con una data intera (31/12: «2000» la rifiutava)", date)
+del segnalazioni._ottieni_backend().conta_recenti
 prima, segnalazioni._ottieni_backend = segnalazioni._ottieni_backend, lambda: 1 / 0
 ver(c.post(A, json={"email": "w@prova.it"}).status_code == 503, "database fermo: non dice «fatto»")
 segnalazioni._ottieni_backend = prima
