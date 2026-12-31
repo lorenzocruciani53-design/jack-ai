@@ -134,10 +134,14 @@ _LEGA = frozenset("di del della dei delle da dal in a al e il la lo i le per con
 def _e_testata(riga: list[str]) -> bool:
     """I nomi delle colonne: almeno meta' delle caselle sono parole da intestazione («Quota 2026», «Data di nascita»)."""
     piene = [c for c in riga if c]
+    if any(re.search(r"\d", re.sub(r"\([^)]{0,30}\)|\b(?:19|20)\d\d\b", " ", c)) and not re.search(r"[^\W\d_]{3,}", re.sub(r"(?i)\b(?:euro?|eur|pezzi|kg|ore)\b", " ", c)) for c in piene):
+        return False   # «Auto | 300», «Acconto | 500 euro»: un importo e' un dato, e quella e' una riga come le altre (1/1/2027)
     buone = 0
     for c in piene:
         parole = _liscio(re.sub(r"\([^)]{0,30}\)|\b(?:19|20)\d\d\b|[/.:]", " ", c)).split()
         buone += bool(parole) and any(p in _TESTATE for p in parole) and all(p in _TESTATE or p in _LEGA for p in parole)
+    if buone:   # «Voce | 2025 | 2026»
+        buone += sum(bool(re.fullmatch(r"(?:19|20)\d\d", c.strip())) for c in piene)
     return len(piene) > 1 and 2 * buone >= len(piene)
 
 

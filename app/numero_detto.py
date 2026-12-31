@@ -61,7 +61,8 @@ _PRIMA_DEL_COGNOME = re.compile(r"([^\W\d_][\w'’]{0,20})\s{1,3}(?:(?:[Dd][eio]
 _DOPO_IL_COGNOME = re.compile(r"\s{1,3}([A-ZÀ-Ý][^\W\d_]{1,20})(?!\w)")
 _TITOLI = frozenset("sig sigra sigr signor signora signorina sigg dott dottor dottoressa dr ing avv geom arch prof professor professoressa maestro maestra don suor zio zia nonno nonna mr mrs ms herr frau monsieur madame señor señora".split())
 _NOMI_DI_DITTE = frozenset("ditta ditte fratelli fratello sorelle studio impresa azienda bar famiglia eredi officina negozio salone farmacia figli figlio figlia moglie marito societa".split())
-_NON_UN_NOME = re.compile(r"(?:il|lo|la|l|i|gli|le|un|una|uno|per|a|ad|al|alla|e|ed|o|poi|anche|invece|da|di|del|della|oggi|ora|adesso|allora|ciao|jack|quindi|infine|inoltre|se|che|con|su|riga|quota|cliente|socio|signori|for|to|and|the)", re.IGNORECASE)
+_NON_UN_NOME = re.compile(r"(?:il|lo|la|l|i|gli|le|un|una|uno|per|a|ad|al|alla|e|ed|o|poi|anche|invece|da|di|del|della|oggi|ora|adesso|allora|ciao|jack|quindi|infine|inoltre|se|che|con|su|riga|quota|cliente|socio|signori|for|to|and|the|domani|ieri|stamattina|stasera|stamani|dopo|prima|s[iì]|no|ok|okay|bene|"
+                          r"lunedi|martedi|mercoledi|giovedi|venerdi|sabato|domenica|gennaio|febbraio|marzo|aprile|maggio|giugno|luglio|agosto|settembre|ottobre|novembre|dicembre)", re.IGNORECASE)
 _NUOVO = re.compile(r"(?:aggiung\w*|inserisc\w*|inserir\w*|nuov[oa]|add)\s{1,3}(?:(?:anche|il|la|un|una|cliente|soci[oa]|signor\w?)\s{1,3}){0,2}$", re.IGNORECASE)
 
 
@@ -109,11 +110,16 @@ def _nominate(chiesto: str, testo: str, righe: list[list[str]]) -> dict[str, tup
     return fuori
 
 
+def _una_persona(nome) -> bool:
+    """«Ada Conti», «Pace Piero»: e' una riga di qualcuno, e dopo il suo nome viene quello che fa («prende», «vuole»)."""
+    return bool(set(re.findall(r"\w+", liscio(nome))) & casella_di_chi._DI_PERSONA)
+
+
 def coppie(chiesto, righe: list[list[str]]) -> list[tuple[int, int, float]]:
     """[(riga, la casella col nome, il numero detto)]. [] = non si capisce di sicuro."""
     chiesto = str(chiesto or "")[:4000]
     testo = re.sub(r"[ \t]+", " ", liscio(conti_detti.cifre(chiesto)).replace("’", "'"))
-    testo = _E_MEZZO.sub(lambda m: f"{m[1]},{'25' if m[3].startswith('un') else '75' if m[3].startswith('tre') else '5'}{m[2] or ''}", testo)   # «5 metri e mezzo»: 5,5
+    testo = _E_MEZZO.sub(lambda m: m[0] if m[3] == "mezza" and (m[2] or "").strip()[-1:] in ("i", "o") and (m[2] or "").strip() else f"{m[1]},{'25' if m[3].startswith('un') else '75' if m[3].startswith('tre') else '5'}{m[2] or ''}", testo)   # «5 metri e mezzo»: 5,5
     if not re.search(r"\d", testo) or not righe:
         return []
     nomi, fuori = _nominate(chiesto, testo, righe), {}
@@ -121,10 +127,10 @@ def coppie(chiesto, righe: list[list[str]]) -> list[tuple[int, int, float]]:
         return []
     trova = re.compile("|".join(rf"(?<!\w){re.escape(n)}(?!\w)" for n in sorted(nomi, key=len, reverse=True)[:60]))
     for frase in re.split(r"[;!?\n]|\.(?!\d)", testo):
-        if _RELATIVO.search(frase):
+        if _RELATIVO.search(frase) or any(not _una_persona(righe[nomi[m[0]][0]][nomi[m[0]][1]]) and (d := re.match(r"\s{1,2}([^\W\d_]{4,})", frase[m.end():])) and not _DOPO_LA_VOCE.match(d[1]) and not trova.match(frase, m.end() + d.start(1)) for m in trova.finditer(frase)):   # «taglio donna 25», e nel foglio c'e' «Taglio»: non e' lui
             continue
         frase = _DA_A.sub("", frase)
-        pezzi = [(m.start(), "n", nomi[m[0]]) for m in trova.finditer(frase)]
+        pezzi = [(m.start(), "n", nomi[m[0]]) for m in trova.finditer(frase) if set(m[0].split()) & casella_di_chi._DI_PERSONA or not casella_di_chi._DICE_DOVE.search(frase[max(0, m.start() - 40):m.start()])]   # «70 euro di benzina tornando a casa»: la riga «Casa» non c'entra (1/1/2027)
         for m in _NUMERO.finditer(frase):
             v = _valore(m[1])
             if v is None or _NON_UN_VALORE.search(frase[max(0, m.start() - 12):m.start()]) or _DOPO_NON.match(frase, m.end()) or 1990 <= v <= 2100 and not re.match(r"\s?(?:€|euro)", frase[m.end():m.end() + 6]):
@@ -139,6 +145,11 @@ def coppie(chiesto, righe: list[list[str]]) -> list[tuple[int, int, float]]:
                     return []
                 fuori[n] = (n, k, v)
     return list(fuori.values())
+
+
+# «la piega passa a 22», «il taglio adesso lo faccio 16»: dopo il nome della voce viene un verbo, o una parola che non le cambia nome
+_DOPO_LA_VOCE = re.compile(r"(?:pass|cost|divent|sal|scend|vien|port|mett|segn|sar|dev|dovr|aument|camb|facc|vend|paga|chied|adess|invec|anch|solo|sono|quest|euro|vorre|vogli|bisogn|scriv|aggiorn|corregg|cambi|torn|rest|riman|arriv|costerà|alla|allo|dalla|della|dello|delle|degli|"
+                           r"nella|nello|sulla|insieme|mentre|oggi|domani|dopo|prima|entro|circa|sempre|ancora|quindi|cioe|from|cost|goes|will|should|becomes|kostet|wird|coute|cuesta)\w*")
 
 
 def _corto(f) -> str:

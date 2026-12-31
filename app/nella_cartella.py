@@ -109,7 +109,11 @@ _NON_DEL_NOME = frozenset("che con di del dei della delle degli dello nei nel ne
 
 
 _UNA_PAROLA = re.compile(r"\s{1,3}([a-zà-ÿ0-9][\w'’-]{0,20})")
-_CHIEDE_QUANTO = re.compile(r"(?:quant[oaie]|qual[ei]?|chi|cosa|quand|perch[eé]|dimm\w*|dammi|facc\w+|famm\w+|fai|somm\w+|cont\w{1,3}|guard\w*|legg\w*|trov\w*|mett\w*|apr\w*|manc\w*|serv\w*|c['’].{0,6})", _I)
+_CHIEDE_QUANTO = re.compile(r"(?:quant[oaie]|qual[ei]?|chi|cosa|quand|perch[eé]|dimm\w*|dammi|facc\w+|famm\w+|fai|somm\w+|cont\w{1,3}|guard\w*|legg\w*|trov\w*|mett\w*|apr\w*|manc\w*|serv\w*|ved\w{1,4}|sai|sapete|sapresti|ricav\w*|ricopi\w*|riport\w*|calcol\w*|control+\w*|cerc\w*|prend\w*|estra\w*|elenc\w*|c['’].{0,6})", _I)
+
+
+# «bollette luce e gas dimmi…», «ricevute del condominio quanto…»: «e» e «del» in mezzo al nome, con una parola sua dopo
+_IN_MEZZO = re.compile(r"\s{1,3}(?:e|del|della|dei|delle|di)\s{1,3}(?!(?:dimm|quant|fai|famm|somm|cont|guard|legg|trov|mett|apr|poi|che|cos|chi|qual|sai|ved|calcol|control|cerc|prend|elenc|ricav|ricop|riport|document|desktop|download|scrivania|scaricati|immagini)\w*)[a-zà-ÿ]\w{2,20}\s{1,3}(?:quant|dimm|famm|fai|somm|qual|che\b|cosa|ved|sai|ricav|calcol|elenc|cont)", _I)
 
 
 def _per_esteso(chiesto: str, m: re.Match) -> str:
@@ -117,10 +121,10 @@ def _per_esteso(chiesto: str, m: re.Match) -> str:
     from . import tappe   # solo qui
     altre = _ANCORA_NOME.match(chiesto, m.end())
     parole = altre[1].split() if altre else []
-    if not parole or any(p.lower() in _NON_DEL_NOME for p in parole) or any(tappe._COMANDO.fullmatch(p) for p in parole):   # senza virgole, come si parla: «nella cartella fatture 2026 dimmi quanto ho speso»
+    if not parole or any(p.lower() in _NON_DEL_NOME or _CHIEDE_QUANTO.fullmatch(p) for p in parole) or any(tappe._COMANDO.fullmatch(p) for p in parole) or _IN_MEZZO.match(chiesto, altre.end()):   # senza virgole, come si parla: «nella cartella fatture 2026 dimmi quanto ho speso»
         fine, contate = m.end(), 0
         while contate < 4 and (p := _UNA_PAROLA.match(chiesto, fine)):
-            if p[1].lower() in _NON_DEL_NOME or _CHIEDE_QUANTO.fullmatch(p[1]) or tappe._COMANDO.fullmatch(p[1]):
+            if _CHIEDE_QUANTO.fullmatch(p[1]) or tappe._COMANDO.fullmatch(p[1]) or p[1].lower() in _NON_DEL_NOME and not _IN_MEZZO.match(chiesto, p.start()):
                 return chiesto[m.end():fine]
             fine, contate = p.end(), contate + 1
         return ""
@@ -180,8 +184,8 @@ _CI_VA_ANCHE = re.compile(r"\b(?:tien\w{0,4}(?:l[oaie])|tieniteli|lasci\w{0,4}l[
 # «le ricevute della cartella Casa», «i verbali che stanno nella cartella Condominio»: e' da dove si prendono, anche dopo «metti»
 _DA_LI = re.compile(r"\b(?:della|dalla|from|che (?:sono|sta(?:nno)?|trovi|ho|c['’][eè]|ci sono|tengo)(?:\s(?:gi[aà]|sempre|messo|salvato|tutt[ie])){0,2}|(?:file|testi|foto|documenti|fatture|ricevute|lettere|contratti|bollette|scansioni|verbali|appunti)\s{1,3}(?:nella|dentro (?:alla|la)|in))\s{0,3}(?:(?:nella|in|dentro|dentro la)\s{1,3})?$", _I)
 # «Ignora la cartella Vecchie», «senza guardare nella cartella Vecchie», «la cartella Vecchie lasciala stare»: e' proprio quella da non aprire (1/1/2027, controllo del codice)
-_NON_QUELLA = re.compile(r"\b(?:ignor\w*|salt(?:a|ate|iamo|ando)|trascur\w*|evit\w*|tralasci\w*|lasci\w{0,4}\s{1,3}(?:stare|perdere)|a parte|tolta|tolto|senza\s{1,3}(?:guard\w*|apr\w*|tocc\w*|cont\w*|legg\w*|consider\w*)|fuorch[eé]|all['’]infuori d\w{1,4}|skip|ignore|except|apart from|leave out)\b(?:\s{1,3}(?:in|la|nella|quello|che|c['’]è|dentro|alla|sta|il|contenuto|della|the|folder)){0,5}\s{0,3}$", _I)
-_LASCIALA = re.compile(r"^[^.;:!?\n]{0,40}?\b(?:(?:lasci|ignor|salt|tralasci|trascur|evit)\w{0,3}la\b|non\s{1,3}(?:la\s{1,3}(?:guard|tocc|apr|cont|consider|legg)\w*|(?:guard|tocc|apr|cont|consider|legg)\w{1,5}la\b|serve\b|c['’]entra|va (?:guardat|contat|apert)a))", _I)
+_NON_QUELLA = re.compile(r"\b(?:senza|meno|ignor\w*|salt(?:a|ate|iamo|ando)|trascur\w*|evit\w*|tralasci\w*|lasci\w{0,4}\s{1,3}(?:stare|perdere|fuori)|a parte|tolta|tolto|senza\s{1,3}(?:guard\w*|apr\w*|tocc\w*|cont\w*|legg\w*|consider\w*)|fuorch[eé]|all['’]infuori d\w{1,4}|skip|ignore|except|apart from|leave out)\b(?:\s{1,3}(?:in|la|nella|quello|che|c['’]è|dentro|alla|sta|il|contenuto|della|the|folder)){0,5}\s{0,3}$", _I)
+_LASCIALA = re.compile(r"^\s{0,3},?\s{0,3}no\b|^[^.;:!?\n]{0,40}?\b(?:(?:lasci|ignor|salt|tralasci|trascur|evit)\w{0,3}la\b|non\s{1,3}(?:la\s{1,3}(?:guard|tocc|apr|cont|consider|legg)\w*|(?:guard|tocc|apr|cont|consider|legg)\w{1,5}la\b|serve\b|c['’]entra|(?:mi\s{1,3}|ci\s{1,3})(?:serve|interessa)\b|va (?:guardat|contat|apert)a))", _I)
 # «Il risultato deve stare nella cartella Conti»: li' ci va, non c'e' ancora
 _DEVE_STARE = re.compile(r"\b(?:dev[eo]\w*|dovr\w+|va(?:nno)?|vorrei|voglio)\s{1,3}(?:che\s{1,3})?(?:(?:poi|anche)\s{1,3})?(?:stare|stia|andare|vada|finire|finisca|essere (?:mess|salvat)\w|mess[oaie]|salvat[oaie]|trovarl\w|avere)\b(?:\s{1,3}[\w'’]{1,12}){0,3}?\s{0,3}(?:nella|dentro (?:alla|la)|in)?\s{0,3}$", _I)
 _APRI_E_POI = re.compile(r"^[^.!?\n]{0,80}?\b(?:e|poi|,)\s{1,3}(?:dimmi|fammi|fai|somma\w*|conta\w*|guarda\w*|legg\w+|calcola\w*|controlla\w*|trova\w*|rinomin\w*|tell|sum|count|find)\b", _I)

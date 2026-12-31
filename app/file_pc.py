@@ -2322,7 +2322,7 @@ def cambia_testo(a: dict) -> dict:
     if punti > 1 and nuovo.strip() and re.fullmatch(r"\d{1,2}", cerca) and (diverse := _cose_diverse(cerca, [r for p, b, *_x in pronti for r in cambia_parole.righe_di(b, p.name) if cerca in r])):   # «6» → «7», e i «bambini sotto i 6 anni» diventavano 7 (31/12/2026)
         raise Errore(f"«{cerca}» da solo sta in {punti} punti che dicono cose diverse, e non ho cambiato niente:\n" + "\n".join(f"- {bella(p)}: {prima}" for p, prima, _d in righe[:12])
                      + f"\nCambia solo quelli giusti, uno per volta: in «cerca» metti il numero con le parole che ha accanto li' (per esempio «{diverse[:60]}»), e in «testo» le stesse parole col numero nuovo.")
-    sue, altre = dappertutto.di_altro(cerca, [prima for _p, prima, _d in righe], a.get("parole_sue")) if punti > 1 and nuovo.strip() else ([], [])
+    sue, altre = dappertutto.di_altro(cerca, [prima for _p, prima, _d in righe], a.get("frase_sua") or a.get("parole_sue"), [x[0].stem for x in pronti]) if punti > 1 and nuovo.strip() else ([], [])
     if altre:   # «6,00 euro» → «7,00 euro» per il ridotto, ed era aumentata anche la mazza rotta (31/12/2026)
         detta = lambda i: f"\n- {bella(righe[i][0])}: {righe[i][1]}"  # noqa: E731
         raise Errore(f"«{cerca}» sta in righe che parlano di cose diverse, e non ho cambiato niente. Queste parlano di quello che ha chiesto l'utente:" + "".join(map(detta, sue[:12])) + "\nQueste no:" + "".join(map(detta, altre[:12]))

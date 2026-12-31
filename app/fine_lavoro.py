@@ -584,6 +584,22 @@ def _racconta(stato: dict, risposta: str) -> str:
     return ""
 
 
+def _senza_il_racconto(stato: dict, risposta: str, vero: str) -> str:
+    """«Ho spostato la seduta. Attenzione: non ho cambiato niente»: due cose opposte. La frase falsa si toglie, e resta quella vera (1/1/2027)."""
+    testo, blocchi = risposta, ""
+    if m := re.search(r"\n*```(?:suggerimenti|scelta)\b.*\Z", testo, re.S):
+        testo, blocchi = testo[:m.start()], m[0].strip("\n")
+    for _ in range(8):
+        if not (frase := _racconta(stato, testo)):
+            break
+        come = re.compile(r"\s+".join(map(re.escape, frase.split())) + (r"[^.!?\n]*" if len(frase) >= 150 else "") + r"[.!?:]{0,3}")
+        if (tolto := come.sub("", testo, count=1)) == testo:
+            return f"{risposta.rstrip()}\n\n{vero}"
+        testo = tolto
+    testo = re.sub(r"\n{3,}", "\n\n", re.sub(r"(?m)^[ \t]*[-*•✅✓]*[ \t]*$", "", testo)).strip()
+    return "\n\n".join(x for x in (testo if len(testo) > 25 else "", vero, blocchi) if x)
+
+
 def controllo_finale_da_fare(chiesto) -> bool:
     from . import controllo_finale
     return controllo_finale.da_fare(chiesto) or lavoro_pc.va_fatto_li(chiesto) and bool(_NON_DEVE.search(str(chiesto or "")))
@@ -964,8 +980,8 @@ def la_verita(stato: dict, risposta: str) -> str:
             return risposta.rstrip() + "\n\n" + vero
     if (stato.get(rimaste_fuori.CHIAVE) or stato.get("da_registrare")) and (vero := rimaste_fuori.verita(stato, risposta)):   # tre schede su cinque, e «le ho messe tutte»
         return risposta.rstrip() + "\n\n" + vero
-    if "solo guardato" in detti and _racconta(stato, risposta):   # non ha cambiato niente: detto questo, il resto non serve
-        return risposta.rstrip() + "\n\nAttenzione: ho solo guardato. Sul computer non ho cambiato niente."
+    if ("solo guardato" in detti or stato.get("sul_pc") and stato.get("arrivate_vuote")) and _racconta(stato, risposta):   # non ha cambiato niente: detto questo, il resto non serve
+        return _senza_il_racconto(stato, risposta, "Attenzione: ho solo guardato. Sul computer non ho cambiato niente.")
     if stato.get("file_per_riga"):
         from . import un_file_per_riga
         if vero := un_file_per_riga.verita(stato, risposta):
@@ -1064,7 +1080,7 @@ def la_verita(stato: dict, risposta: str) -> str:
     if "mai cominciato" in detti or "il passo dopo" in detti:
         from . import mai_cominciato
         if vero := mai_cominciato.verita(stato, risposta):
-            return risposta.rstrip() + "\n\n" + vero
+            return _senza_il_racconto(stato, risposta, vero)
     if "nomi veri" in detti:
         from . import nomi_veri
         if vero := nomi_veri.verita(stato, risposta, estranei.intera(stato)):

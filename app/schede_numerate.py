@@ -75,6 +75,19 @@ def _colonne(nomi, numeri=frozenset()) -> dict[str, tuple[str, str]]:
 _VA_AVANTI = re.compile(r"(?i)\s{0,3}(?:[^\W\d_]{1,12}\s{1,2}(?:e|ed)\s{1,2}(?:mezz|\d|un[ao]?\b|due|tre|quarant|cinquant|sessant|settant|ottant|novant)|(?:e|ed)\s{1,2}(?:mezz|\d|un|tre)|[:/+x×*–-]\s{0,2}\w|bis\b|ter\b|quater\b|\d)")
 
 
+# quello che viene dopo il numero lo cambia: «5mila», «5 euro 50», «7 euro e venti», «3 metri più 2 di ingresso», «4 stelle su 5», «15 euro l'ora», «1° piano» (1/1/2027)
+_UN_ALTRO_NUMERO = re.compile(r"(?i)\d|\b(?:mezz\w|quart[oi]|un[oa]?|due|tre|quattro|cinque|sei|sette|otto|nove|dieci|undici|dodici|tredici|quattordici|quindici|sedici|diciassette|diciotto|diciannove|vent\w*|trent\w*|quarant\w*|cinquant\w*|sessant\w*|settant\w*|ottant\w*|novant\w*|"
+                              r"cent(?:o|inai\w|esim\w)?|mill[ei]|mila|milion[ei]|miliard[oi]|virgola|half|thousand|million)\b")
+_LO_CAMBIA = re.compile(r"(?i)[+×*/%°ªº:²³]|\b(?:pi[uù]|meno|per|x|su|al|alla|allo|a|ogni|cadaun\w|cad|bis|ter|quater|plus|minus|per|each)\b|\b(?:l|all|un)['’]")
+_UN_COMMENTO = re.compile(r"\s{0,3}[(\[]|\s[-–—]\s|[,;]\s")
+
+
+def _altro_dopo(coda: str) -> bool:
+    c = _UN_COMMENTO.search(coda)
+    detto, commento = (coda[:c.start()], coda[c.start():]) if c else (coda, "")
+    return bool(_UN_ALTRO_NUMERO.search(detto) or _LO_CAMBIA.search(detto) or _UN_ALTRO_NUMERO.search(commento))
+
+
 def _valore(testo: str, unita: str) -> str:
     """«17 metri» in una colonna in metri = 17; «2,18 m» in una in centimetri = 218. "" = non c'e' un numero, o e' un'altra misura."""
     testo = testo.strip(" .:=")
@@ -84,6 +97,8 @@ def _valore(testo: str, unita: str) -> str:
     if not m or not re.fullmatch(r"(?i)(?:di|circa|è|e'|=|~)?\s*", testo[:m.start()]):
         return ""
     detta = liscio(m[2]).strip(". ")
+    if _altro_dopo(testo[m.end(1):]) or not detta and re.fullmatch(r"\d{1,2}\.\d\d", m[1]):   # «18.30» puo' essere un'ora
+        return ""
     if _VA_AVANTI.match(testo, m.end(1)):   # «7:30», «5 e mezza», «0773 555070», «12/B», «7 bis», «3 + 2 di ingresso»: preso solo il primo numero, il dato giusto dell'AI diventava sbagliato (31/12/2026, controllo del codice)
         return ""
     if not detta or unita in ("#", detta):

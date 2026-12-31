@@ -121,11 +121,12 @@ def insieme(stato: dict) -> str:
 
 # ---- sta per scrivere un totale che in quel documento non c'e'
 
-_COLONNA_TOTALE = re.compile(r"\b(?:total[ei]?|import[oi]|spes[aeo]|costo|cost|euro?|prezzo|da pagare|pagat[oa]|amount|betrag|summe|montant|importe|valor)\b|^\s*(?:€|\$|£)\s*$", _I)
-_ALTRI_CONTI = re.compile(r"%|\bper cento\b|\bpercent|\b(?:a testa|a persona|per persona|a famiglia|per famiglia|a coppia|quot[ae]|parti uguali|ciascun[oa]|ognun[oa] (?:di noi|deve|dei|paga)|siamo (?:in )?(?:\d+|due|tre|quattro|cinque|sei|sette|otto|nove|dieci)|(?:io|tra me|fra me) e (?:mi[ao]|il|la|un[ao]?)|"
-                          r"al mese|mensil\w*|bimestral\w*|trimestral\w*|semestral\w*|annu\w*|all['’]\s?anno|(?:in|per) un anno|ogni (?:mese|anno|giorno|settimana)|al giorno|giornalier\w*|a settimana|settimanal\w*|al (?:litro|chilo|metro|pezzo|kg|km)|centesimi|"
-                          r"commission\w*|manci[ae]|differenz\w*|manca(?:no)?|rest(?:o|a|ano)\b|rimane|avanz\w*|accont\w*|anticip\w*|caparr\w*|rat[ae]|interess[ei]|mora|penal[ei]|rimbors\w*|moltiplic\w*|raddoppi\w*|"
-                          r"met[aà]|divi(?:d|s)\w*|scont(?:[oi]|a|at\w*|are|arl\w|istica)|aument\w*|arrotond\w*|iva|imponibil\w*|nett[oi]|convert\w*|cambio|in (?:dollari|sterline|franchi)|per person|each owes|split|half|round\w*|discount\w*|vat|net)\b", _I)
+_COLONNA_TOTALE = re.compile(r"\b(?:total[ei]?|import[oi]|spes[aeo]|costo|cost|euro?|prezzo|da pagare|a pagare|pagat[oa]|amount|betrag|summe|montant|importe|valor)\b|^\s*(?:€|\$|£)\s*$", _I)
+_ALTRI_CONTI = re.compile(r"%|\bper cento\b|\bpercent|\b(?:a testa|a persona|per persona|a famiglia|per famiglia|a coppia|quot[ae]|parti uguali|ciascun[oa]|ognun[oa] (?:di noi|deve|dei|paga)|siamo (?:in )?(?:\d+|due|tre|quattro|cinque|sei|sette|otto|nove|dieci)|"
+                          # «quanto viene al mese», «il costo mensile» e' un altro conto; «le bollette mensili», «ogni mese pago le bollette» no
+                          r"(?:cost\w{1,3}|medi[ao]|quant[oa]|spes[ae]|speso|spendo|import[oi]|rat[ae]|quot[ae]|viene|totale)\b[^.;:!?\n]{0,25}\b(?:al mese|mensil\w*|bimestral\w*|trimestral\w*|semestral\w*|annu\w*|all['’]\s?anno|(?:in|per) un anno|ogni (?:mese|anno|giorno|settimana)|al giorno|giornalier\w*|a settimana|settimanal\w*)|al (?:litro|chilo|metro|pezzo|kg|km)|centesimi|"
+                          r"commission\w*|manci[ae]|differenz\w*|(?:quanto|che|cosa) (?:mi |ci |gli |le |ne )?(?:manca(?:no)?|resta(?:no)?|rimane)|(?:mi|ci|gli) (?:manca(?:no)?|resta(?:no)?|rimane)\b(?! (?:solo|soltanto|quest[aoei]|quell[aoei]|il|la|un[ao]?)\b)|resto (?:da|che)|manca(?:no)? (?:da|ancora)|resta(?:no)? da|avanz\w*|accont\w*|anticip\w*|caparr\w*|rat[ae]|interess[ei]|mora|penal[ei]|rimbors\w*|moltiplic\w*|raddoppi\w*|"
+                          r"met[aà]|divi(?:d|s)\w*|scont(?:[oi]|a|at\w*|are|arl\w|istica)|aument\w*|arrotond\w*|iva\b(?!\s{1,3}(?:compres|inclus|gi[aà] compres))|imponibil\w*|nett[oi]|convert\w*|cambio|in (?:dollari|sterline|franchi)|per person|each owes|split|half|round\w*|discount\w*|vat|net)\b", _I)
 
 
 def _un_numero(v) -> float | None:
@@ -156,7 +157,7 @@ def _righe_scritte(argomenti: dict) -> list[dict]:
 
 
 # Il nome della colonna dice che e' un altro conto: «Importo per persona», «Costo al mese», «Quota», «Senza IVA».
-_ALTRA_COLONNA = re.compile(r"\b(?:per|a|al|ad|alla|di|senza|quot[ae]|rat[ae]|rest[oa]|manc\w*|differenz\w*|medi[ao]|iva|imponibile|nett[oi]|scont\w*|spes[ae] di|test[ae]|personal?e?|mensil\w*|annu\w*|each|per person|share)\b", _I)
+_ALTRA_COLONNA = re.compile(r"\b(?:per|a|al|ad|alla|di(?!\s{1,3}(?:gennaio|febbraio|marzo|aprile|maggio|giugno|luglio|agosto|settembre|ottobre|novembre|dicembre|quest\w|ogni|ciascun\w|spesa|\d))|senza|quot[ae]|rat[ae]|rest[oa]|manc\w*|differenz\w*|medi[ao]|iva|imponibile|nett[oi]|scont\w*|spes[ae] di|test[ae]|personal?e?|mensil\w*|annu\w*|each|per person|share)\b", _I)
 _NUMERI_A_PAROLE = dict(zip("un uno una due tre quattro cinque sei sette otto nove dieci undici dodici quindici venti trenta quaranta cinquanta cento duecento mille".split(), (1, 1, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 15, 20, 30, 40, 50, 100, 200, 1000)))
 
 

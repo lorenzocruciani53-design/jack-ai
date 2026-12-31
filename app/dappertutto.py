@@ -15,7 +15,7 @@ _DETTO = re.compile(r"\b(?:dappertutto|dovunque|ovunque|da tutte le parti|in ogn
 _NUMERO = re.compile(r"(?<![\w.,])\d{1,7}(?:[.,]\d{1,3}){0,3}(?![\w]|[.,]\d)")
 _FILA = re.compile(r"\+?\d(?:[ ./\-]{0,2}\d){5,17}")
 # quello che c'e' accanto a qualunque numero, o in qualunque richiesta: non dice di che cosa si parla
-_GENERICHE = frozenset("euro euros prezzo prezzi costo costa costano cifra importo totale anno anni mese mesi giorno giorni ore minuti metri litri chili persona persone dalle alle dopo prima fino oltre sotto sopra cambia cambiare cambi cambiami passa passano "
+_GENERICHE = frozenset("euro euros prezzo prezzi costo costi costa costano cifra importo totale anno anni mese mesi settimana settimane giorno giorni volta volte notti posti ore minuti metri litri chili persona persone dalle alle dopo prima fino oltre sotto sopra cambia cambiare cambi cambiami passa passano "
                        "diventa sito pagina pagine file foglio documento documenti cartella testo nome tutto tutti tutte ogni quello quella questo questa solo della delle dello degli nella nelle nello price cost total year month from with that this change page".split())
 SEGNO = "ANCORA DA CAMBIARE"
 MASSIMO = 12
@@ -82,26 +82,61 @@ def di_che_parla(cerca, righe, sue) -> list[str]:
     return list(dict.fromkeys(p for p in dette if p in li and p not in _GENERICHE))[:6]
 
 
-_UN_PREZZO = re.compile(r"(?:[€$£]\s?)?\d{1,4}(?:[.,]\d{1,2})?\s?(?:€|\$|£|euro?|eur|%|cent\w*)?", _I)
+# un valore solo, coi soldi o con un'altra misura: «10 euro», «2 giorni», «12 persone» (la disdetta passava da 2 a 5 giorni, e con lei le prenotazioni, i guasti e le chiavi, 1/1/2027)
+_UN_VALORE = re.compile(r"(?:[€$£]\s?)?(?:\d{1,4}(?:[.,]\d{1,2})?|due|tre|quattro|cinque|sei|sette|otto|nove|dieci|quindici|venti|trenta)\s?(?:€|\$|£|euro?|eur|%|cent\w*|giorn[oi]|settiman[ae]|mes[ei]|ann[oi]|or[ae]|minut[oi]|second[oi]|km|chilometri|m|mt|metri|cm|mm|mq|l|litri|kg|"
+                        r"chil[oi]|g|grammi|etti|person[ae]|post[oi]|volt[ae]|copi[ae]|pezz[oi]|punt[oi]|notti|gradi|days?|weeks?|months?|years?|hours?|minutes?|people)?", _I)
 
 
 # «Tutti i 10 euro diventano 12», «tutto quello che costa 10 euro»: le vuole tutte, qualunque cosa ci sia scritto accanto
 _TUTTI_QUELLI = re.compile(r"\btutt[aeio]\s{1,3}(?:(?:i|gli|le|quanti|da)\s{1,3})?(?:\d|prezz\w|import\w|cost\w|quell\w|cio|tariff\w)|\bogni\s{1,3}(?:\d|prezzo|importo|cosa|tariffa)|\bqualunque\b|\b(?:all|every)\s{1,3}(?:the\s{1,3})?(?:\d|[€$£]|price|amount)", _I)
+# «Tutti i prezzi restano uguali», «la tessera lasciala stare»: di quelle righe parla per dire che non si toccano
+_RESTANO = re.compile(r"\b(?:rest(?:a|ano|i|ino|are|er[àa]|eranno)|riman\w{2,8}|lasci\w{1,8}|uguali?|invariat\w|fermi|com['’]è|com['’]e['’]?|come (?:sono|stanno|era|erano)|stess[ieao]|non (?:\w{1,4} )?(?:cambi\w*|tocc\w*|modific\w*|aument\w*|si tocc\w*|si cambi\w*|vann?o)|stays?|same|unchanged|keep|leave)\b|\bno$|^(?:e )?non (?:(?:il|lo|la|le|i|gli) |l['’]|quell)", _I)
+_TRANNE = re.compile(r"\b(?:tranne|eccetto|salvo|a parte|escluso|esclusa|esclusi|escluse|meno che|fuorch[eé]|except|but not)\b", _I)
 # «nel foglio delle iscrizioni», «nel file iscrizione»: e' il nome del file, non quello che costa
-_IL_FILE_DI = re.compile(r"\b(?:file|foglio|documento|cartella|elenco|modulo|tabella|listino|volantino|sito|programma)\s{1,3}(?:(?:d(?:i|el|ello|ella|ei|egli|elle)|per|su|chiamat\w|excel|word)\s{1,3}|dell['’]){0,2}[\w.-]{2,40}", _I)
+_IL_FILE_DI = re.compile(r"\b(?:file|foglio|documento|cartella|elenco|modulo|tabella|listino|volantino|regolamento|sito|programma)\s{1,3}(?:(?:d(?:i|el|ello|ella|ei|egli|elle)|per|su|chiamat\w|excel|word)\s{1,3}|dell['’]){0,2}(?P<nome>[\w.-]{2,40})", _I)
+_FRASI = re.compile(r"[.;:!?\n]\s|,\s|\b(?:ma|per[òo]|invece|mentre|solo|soltanto|only|but)\b|(?=\b(?:tranne|eccetto|salvo|a parte|esclus[aoei]|fuorch[eé]|except)\b)", _I)
 
 
-def di_altro(cerca, righe, sue) -> tuple[list[int], list[int]]:
-    """«6,00 euro» sta nella riga del ridotto e in quella della mazza rotta, e l'utente ha detto «ridotto»: (le righe che ne parlano, quelle che dicono altro). ([], []) = parlano tutte della stessa cosa, o non si sa (31/12/2026)."""
-    detto = _liscio(sue if isinstance(sue, str) else " ".join(map(str, sue or ())))[:6000]
-    if not _UN_PREZZO.fullmatch(_liscio(cerca)) or len(righe) < 2 or _TUTTI_QUELLI.search(detto):
+def _radice(p: str) -> str:
+    return p[:-1] if len(p) > 4 else p
+
+
+def _parole(testo: str) -> set[str]:
+    return {_radice(p) for p in re.findall(r"[^\W\d_]{4,}", testo) if p not in _GENERICHE}
+
+
+def di_altro(cerca, righe, sue, nomi=None) -> tuple[list[int], list[int]]:
+    """«6,00 euro» sta nella riga del ridotto e in quella della mazza rotta, e l'utente ha detto «ridotto»: (le righe che ne parlano, quelle che dicono altro). ([], []) = parlano tutte della stessa cosa, o non si sa (31/12/2026).
+    sue: la frase dell'utente, o le sue parole; nomi: come si chiamano i file che si cambiano («nel file iscrizione»: li' e' il file, non quello che costa)."""
+    detto = (sue if isinstance(sue, str) else " ".join(map(str, sue or ())))[:6000]
+    if not _UN_VALORE.fullmatch(_liscio(cerca)) or len(righe) < 2:
         return [], []
-    radice = lambda p: p[:-1] if len(p) > 4 else p  # noqa: E731
-    dette = {radice(p) for p in re.findall(r"[^\W\d_]{4,}", _IL_FILE_DI.sub(" ", detto)) if p not in _GENERICHE}
-    nelle = [{radice(p) for p in re.findall(r"[^\W\d_]{4,}", _liscio(re.sub(r"<[^<>]{0,300}>", " ", str(r)))) if p not in _GENERICHE} for r in righe]
-    buone = {p for p in dette if 0 < sum(p in n for n in nelle) < sum(map(bool, nelle))}
-    ne_parlano = [i for i, n in enumerate(nelle) if n & buone]
-    altro = [i for i, n in enumerate(nelle) if n and not n & buone]   # una riga col solo numero non dice di che cosa parla
+    nelle = [_parole(_liscio(re.sub(r"<[^<>]{0,300}>", " ", str(r)))) for r in righe]
+    qualcuna = {p for n in nelle for p in n if sum(p in x for x in nelle) < sum(map(bool, nelle))}   # le parole che distinguono una riga dall'altra
+    dei_file = _parole(_liscio(re.sub(r"[\W_]+", " ", " ".join(map(str, nomi))))) if nomi is not None else None
+    senza_file = lambda t: _IL_FILE_DI.sub(lambda m: " " if dei_file is None or _parole(_liscio(re.sub(r"\.\w{1,5}$", "", m["nome"]))) & dei_file else m[0], t)  # noqa: E731
+    si, no, tutte, ferma = set(), set(), False, False
+    for frase in _FRASI.split(detto + " "):
+        f = _liscio(frase or "")
+        if not f:
+            continue
+        if _TRANNE.match(f):   # «tutti a 12 tranne la tessera»: la tessera no; «tutti uguali tranne la tessera»: la tessera si'
+            ferma = not ferma and not re.search(r"\d", f)
+        else:
+            ferma = bool(_RESTANO.search(f))
+        sono = _parole(senza_file(f)) & qualcuna
+        if ferma:
+            no |= sono
+        else:
+            si |= sono
+            tutte = tutte or bool(_TUTTI_QUELLI.search(f)) and not sono
+    no -= si
+    if tutte:
+        si = set()
+    if not si and not no:
+        return [], []
+    ne_parlano = [i for i, n in enumerate(nelle) if n and (n & si if si else not n & no)]
+    altro = [i for i, n in enumerate(nelle) if n and i not in ne_parlano]   # una riga col solo numero non dice di che cosa parla
     return (ne_parlano, altro) if ne_parlano and altro else ([], [])
 
 

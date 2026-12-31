@@ -75,6 +75,7 @@ from . import tocca_a_te  # «non sono un robot», un accesso: la pagina la si p
 from . import lo_fa_jack  # «premi tu Domani», «cercalo su Google», «vuoi che lo apra io?»: quello che puo' fare Jack lo fa Jack
 from . import dove_disegnare  # «in GIMP», «su Krita», «sulla lavagna»: in quale programma va fatto il disegno
 from . import dove_rompe  # i file in cui un programma si e' rotto, letti insieme alle sue scritte
+from . import data_in_fondo  # «in fondo mettici la data»: in fondo davvero, e al posto di quella vecchia
 from . import dappertutto  # «cambialo dappertutto»: dove c'e' ancora quello di prima lo conta l'app
 from . import casella_di_chi  # «i metri di Ivo Conti», e C3 era di Piero Pace
 from . import programma_intero  # la funzione cancellata per sbaglio, e il programma non partiva piu'
@@ -4513,6 +4514,16 @@ MAX_GIRI_PROFONDO = 10
 MODELLO_FORTE = MODELLI_ALTERNATIVI[0]
 
 
+def _arrivata_vuota(stato: dict, msg: dict) -> str:
+    """A meta' di un lavoro l'AI ha mandato indietro niente: ne' parole ne' strumenti. Si riprende da li' con un'altra; senza strumenti raccontava di aver spostato la seduta, e aveva solo scelto la riga (1/1/2027)."""
+    if (msg.get("content") or "").strip() or msg.get("tool_calls") or stato.get("arrivate_vuote", 0) >= 2 or not (stato.get("fatti_pc") or file_di_code.al_lavoro(stato)):
+        return ""
+    stato["arrivate_vuote"] = stato.get("arrivate_vuote", 0) + 1
+    _tocca_a_un_altra(stato)
+    return ("(Controllo automatico di Jack, non dell'utente) L'ultima risposta e' arrivata vuota: ne' parole ne' strumenti. Riprendi da dove eri. Se manca ancora qualcosa di quello che ha chiesto l'utente, chiama adesso lo strumento "
+            "che serve; se hai gia' fatto tutto, scrivi la risposta per l'utente, dicendo solo quello che gli strumenti hanno fatto davvero.")
+
+
 def _da_rifare(stato: dict, msg: dict) -> str:
     """La nota per una chiamata scritta come testo e non partita: chi l'ha scritta cosi' la riscriverebbe uguale, quindi la rifa' un'altra AI."""
     nota = _chiamata_rotta(stato, msg)
@@ -5184,7 +5195,7 @@ async def _prosegui(stato: dict) -> dict:
         ripete = (ridetta.manca(stato, msg.get("content")) or seguito.manca(stato, msg.get("content"))) if usa_tools and not troppe and not msg.get("chiamata_rotta") else ""   # la domanda a cui lui ha appena risposto (30/12/2026)
         posto = in_che_citta.manca(stato, msg.get("content")) if usa_tools and not ripete and not msg.get("chiamata_rotta") else None   # «In quale citta'?», e non l'ha mai detta: la domanda e' giusta, e gli altri controlli non la rimandano indietro (30/12/2026)
         passo = (_da_rifare(stato, msg) or file_di_code.manca(stato, msg.get("content")) or posto or orari_letti.manca(stato, msg.get("content")) or prezzi_letti.manca(stato, msg.get("content")) or cerco_ancora.recapiti(stato, msg.get("content"))) if posto is not None else (
-                 _da_rifare(stato, msg) or file_di_code.manca(stato, msg.get("content")) or ripete
+                 _arrivata_vuota(stato, msg) or _da_rifare(stato, msg) or file_di_code.manca(stato, msg.get("content")) or ripete
                  or mai_cominciato.spiega(stato, msg.get("content")) or pagina_del_dato.manca(stato, msg.get("content")) or _annuncia_e_si_ferma(stato, msg.get("content")) or _lasciato_a_meta(stato, msg.get("content"))
                  or _mandato_a_parole(stato, msg.get("content")) or controllo_finale.rinnega(stato, msg.get("content")) or lo_fa_jack.da_leggere(stato, msg.get("content")) or orari_letti.manca(stato, msg.get("content")) or prezzi_letti.manca(stato, msg.get("content")) or cerco_ancora.recapiti(stato, msg.get("content")) or classi_lette.manca(stato, msg.get("content")) or sito_ufficiale.manca(stato, msg.get("content")) or fine_lavoro.manca(stato, msg.get("content")) or lo_fa_jack.manca(stato, msg.get("content")) or cerco_ancora.si_offre(stato, msg.get("content")) or giorno_giusto.manca(stato, msg.get("content")) or come_lo_voleva.manca(stato, msg.get("content"))
                  or _azione_inventata(stato, msg.get("content")) or fine_lavoro.per_ultimo(stato, msg.get("content")) or mai_cominciato.annuncera(stato, msg.get("content")) or _promette_e_basta(stato, msg.get("content")) or (not troppe and await _secondo_sguardo(stato, msg.get("content"))) or "" if usa_tools else "")
@@ -5203,7 +5214,8 @@ async def _prosegui(stato: dict) -> dict:
         if passo and not troppe:  # «Provo con python -m pip.» e poi si fermava: lo fa davvero
             stato["di_fila"] = stato.get("di_fila", 0) + 1
             _evento("reset")   # quello che aveva gia' scritto non e' la risposta
-            messages.append({"role": "assistant", "content": msg.get("content") or ""})
+            if (msg.get("content") or "").strip():
+                messages.append({"role": "assistant", "content": msg["content"]})
             messages.append({"role": "user", "content": passo})
             continue
         if usa_tools and await _guarda_la_pagina(stato):
@@ -6146,6 +6158,8 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
     utente, in_piu = stato["username"], ""
     if (a.get("file") or azione == "cerca") and not pronto:   # se il nome che scrive l'AI non c'e', il PC guarda quello che ha scritto l'utente; e fra i documenti trovati, quello piu' vicino alle sue parole
         a["parole_sue"] = list(dict.fromkeys(re.findall(r"[^\W\d_]+|\d+", estranei.intera(stato)[:3000].lower())))[:120]
+        if azione == "cambia_testo":   # con le virgole e i «tranne»: «tutti i prezzi restano uguali, solo l'iscrizione passa a 12» (1/1/2027)
+            a["frase_sua"] = estranei.intera(stato)[:3000]
         if azione == "cambia_testo" and dappertutto.chiesto(estranei.intera(stato)):   # il PC guarda anche gli altri file di quella cartella, e dice dove c'e' ancora
             a["dappertutto"] = True
     if no := await documento_detto.col_nome_vero(stato, azione, a, lambda x: collegamento_pc.chiedi(utente, pc["id"], "file_pc", x, attesa=20)):   # «*dicembre.txt»: qual e' davvero (26/12/2026)
@@ -6173,6 +6187,17 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
                 return giusta
             if giusta:
                 a, azione, da_dire = {**giusta[0], **(stato["chi"].argomenti if stato.get("chi") else {})}, "scrivi", giusta[1]
+        if azione == "cambia_testo" and (aggiunta := data_in_fondo.sistema(a, intero)):   # «in fondo mettici la data», e l'aveva messa sotto all'articolo 5 (1/1/2027)
+            a, azione = aggiunta, "scrivi"
+        if azione == "scrivi" and data_in_fondo.solo_una_data(a, intero):
+            com_e = await collegamento_pc.chiedi(utente, pc["id"], "file_pc", {**{k: v for k, v in a.items() if k in ("file", "cartella", "parole_sue")}, "azione": "leggi"}, attesa=40)
+            scritto = ""
+            if com_e.get("dati"):
+                with contextlib.suppress(attachments.AttachmentError, ValueError):
+                    scritto = (await _parole_di(com_e))[0]
+            if quella := data_in_fondo.la_vecchia(a, scritto or com_e.get("testo")):
+                (a, detto_li), azione = quella, "cambia_testo"
+                da_dire += detto_li
         if azione == "cambia_testo":
             a = da_non_scrivere.senza_vicine(stato, a)
         if no := annullare.a_sproposito(stato, azione) or documenti_suoi.fermo(stato, azione, a) or righe_dette.prima(stato, azione, a) or pronti_file.sistema(stato, azione, a, chiesto) or da_un_file.prima_questo(stato, azione, chiesto) or (azione == "cambia_testo" and da_non_scrivere.ripete(stato, a)):
@@ -10242,7 +10267,7 @@ async def _finale(stato: dict, msg: dict) -> dict:
         if mai := await _non_c_e(stato, file_di_code.mai_nati(stato, onesta)):
             onesta = f"{onesta.rstrip()}\n\nAttenzione: «{mai}» non l'ho creato, nella cartella non c'è."
         if file_di_code.detto_e_non_fatto(stato, onesta):   # due spinte, e ancora «ho aggiunto» senza aver scritto niente
-            onesta = f"Non ho ancora cambiato niente: i file della cartella sono com'erano. Questo è quello che va fatto:\n\n{onesta.lstrip()}"
+            onesta = file_di_code.senza_il_fatto(stato, onesta)
         if stato.get("pulsanti"):
             onesta = formato.scelta_nuda(onesta, basta_cosi.c_e_un_testo(stato))
         onesta = giorno_giusto.lo_dice(stato, solo_stasera.solo_quelli(stato, giorno_giusto.stasera(lo_fa_jack.le_sue_parole(stato), onesta)))

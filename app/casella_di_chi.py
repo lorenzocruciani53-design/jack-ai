@@ -112,6 +112,37 @@ _ANCHE_PAROLE = frozenset("""rosa viola bianca santa santo vittoria marina gemma
     monti villa fontana ferrari sala testa basso basile gallo""".split())
 
 
+# «rosa ha pagato», «la signora Conti deve 40 euro»: li' e' una persona anche se la parola e' di tutti i giorni (1/1/2027)
+_AGISCE = re.compile(r"(?:(?:non|mi|ci|ti|gli|le|si|ne|lo|la|oggi|ieri|poi|invece|anche|adesso|ora) ){0,2}(?:ha|deve|paga|versa|vuole|prende|passa|viene|arriva|lascia|disdice|salda|torna|compra|rinuncia|e (?:venut|passat|arrivat|torna)[oa]|has|paid|pays)\b")
+_SIGNORA = re.compile(r"\b(?:signor[aei]?|sig|sigra|dottor\w*|dott|avvocat\w|maestr[oa]|zi[oa]|nonn[oa]|suor|don) $")
+# «era quello sotto», «è l'ultimo della lista»: la riga l'ha detta col posto, non col nome
+_COL_POSTO = re.compile(r"\bquell[oaie] (?:che|di sotto|di sopra|sotto|sopra|dopo|prima|accanto|in fondo|in cima)\b|\b(?:l |il |la |all |al |alla )(?:ultim[oa]|penultim[oa]|prim[oa]|second[oa]|terz[oa])\b|\b(?:riga|nome) (?:sotto|sopra|dopo|prima)\b")
+_GIORNI_E_MESI = frozenset("lunedi martedi mercoledi giovedi venerdi sabato domenica gennaio febbraio marzo aprile maggio giugno luglio agosto settembre ottobre novembre dicembre".split())
+# fra il nome della voce e la cifra: «casa 310», «l'olio passa a 9», «70 euro di benzina»
+_COLLA = frozenset("a ad al alla alle ai agli e ora adesso passa passano costa costano diventa diventano sono sta stanno fa fanno vale valgono di del della dei delle da euro eur il lo la i gli le l un una per in quest anno mese metti segna scrivi aggiorna porta portalo portala su c ne ho abbiamo speso pagato".split())
+
+
+# «tornando a casa», «il pranzo portato a casa», «il bar sotto casa»: dice dove, non di quale voce si parla
+_DICE_DOVE = re.compile(r"\b(?:\w+(?:are|ere|ire|ando|endo|ato|ata|ati|ate|uto|uta)|torno|vado|vengo|torna|tornavo|andavo) (?:a|da|in|verso) $|\b(?:sotto|vicino|vicino a|davanti a|fuori|dietro|di fronte a|accanto a) $")
+
+
+def _con_la_cifra(frase: str, dove: int, nome: str, valore: str) -> bool:
+    """In un foglio di spese la riga e' quella nominata accanto alla cifra: «ho speso 125 per il pranzo portato a casa» non parla della casa."""
+    prima, dopo = frase[:dove + 1], frase[dove + 1 + len(nome):]
+    if _DICE_DOVE.search(prima):
+        return False
+    if not re.fullmatch(r"-?\d+(?:,\d+)?", valore):
+        return True
+    cifre = [p for p in re.findall(r"\d+", valore) if int(p)]
+    if not cifre:
+        return True
+    for pezzo in (dopo, " ".join(reversed(prima.split()))):
+        parole = pezzo.split()
+        if cifre[0] in parole and all(p in _COLLA for p in parole[:parole.index(cifre[0])]):
+            return True
+    return False
+
+
 def _di_chi_parlava(dati: bytes, a: dict, chiesto: str, riga: int, spiegazione: str, lettere: str) -> str:
     """La spiegazione dice solo «Aggiorno i metri»: se l'utente ha nominato una persona sola, che nel foglio non c'e', e di quella riga non ha detto niente, la riga non e' la sua (31/12/2026)."""
     chi, parole, colonne = _righe(dati, a)
@@ -120,7 +151,15 @@ def _di_chi_parlava(dati: bytes, a: dict, chiesto: str, riga: int, spiegazione: 
         return ""   # la casella l'ha detta lui, o e' un conto
     # Chi ha nominato, fra quelli del foglio: per intero, o col solo nome o cognome se e' una persona e ce n'e' una sola. Anche in minuscolo: chi parla a voce non mette maiuscole (1/1/2027, controllo del codice).
     frase = f" {' '.join(re.findall(r'[^\W_]+', detto))} "
+    if _COL_POSTO.search(frase):
+        return ""
+    sue_parole = {p[:5] for p in _parole(chi[riga])}
+    if len(sue_parole) > 1 and all(any(q.startswith(p[:4]) for q in frase.split()) for p in sue_parole):   # «di vino bianchi ne ho 20», e la riga e' «Vino bianco»
+        return ""
     fonte = lambda dove: bool(_PARAGONE.search(frase[max(0, dove - 60):dove + 1]))  # noqa: E731
+    di_persone = 2 * sum(bool(_parole(n) & _DI_PERSONA) for n in chi.values()) >= len(chi)   # «Rita mi ha dato 30 euro per l'affitto», in un foglio di spese: la riga «Casa» non e' di nessuno
+    di_cognome = lambda p: p in _ANCHE_PAROLE or p in _DI_PERSONA or bool(re.search(rf"(?<![^\W_]){re.escape(p.capitalize())}(?![^\W_])", chiesto))  # noqa: E731
+    omonimi = []   # «rita neri ha pagato», e nel foglio c'e' Rita Bassi: non e' lei
     nominate = dict(_nominate(chi, frase))
     pezzi: dict[str, set[int]] = {}
     for r, n in chi.items():
@@ -128,13 +167,23 @@ def _di_chi_parlava(dati: bytes, a: dict, chiesto: str, riga: int, spiegazione: 
             for p in _parole(n):
                 pezzi.setdefault(p, set()).add(r)
     for p, rr in pezzi.items():
-        if len(rr) == 1 and len(p) >= 3 and p not in colonne and not rr & set(nominate) and (m := re.search(rf" {re.escape(p)} ", frase)) and (p in _DI_PERSONA or re.search(rf"(?<![^\W_]){p}(?![^\W_])", detto) and re.search(rf"(?<![^\W_]){p[:1].upper()}", chiesto)) and (p not in _ANCHE_PAROLE or re.search(rf"(?<=[^.!?\n] ){p.capitalize()}(?![^\W_])", chiesto)):
+        if len(rr) == 1 and len(p) >= 3 and p not in colonne and not rr & set(nominate) and (m := re.search(rf" {re.escape(p)} ", frase)) and (p in _DI_PERSONA or re.search(rf"(?<![^\W_]){p}(?![^\W_])", detto) and re.search(rf"(?<![^\W_]){p[:1].upper()}", chiesto)) and (p not in _ANCHE_PAROLE or re.search(rf"(?<=[^.!?\n] ){p.capitalize()}(?![^\W_])", chiesto)) or \
+                len(rr) == 1 and di_persone and len(p) >= 3 and p not in colonne and not rr & set(nominate) and (m := re.search(rf" {re.escape(p)} ", frase)) and (_SIGNORA.search(frase[:m.end() - len(p) - 1]) or _AGISCE.match(frase[m.end():]) and not re.search(r" (?:i|gli|le|dei|delle|un|una) $", frase[:m.start() + 1])):
             davanti = re.search(r"([^\W_]+) $", frase[:m.start() + 1])
             if not (davanti and davanti[1] in _DI_PERSONA and davanti[1] not in _parole(chi[next(iter(rr))])):   # «ivo conti» non e' Ada Conti
+                lui = _parole(chi[next(iter(rr))])
+                if di_persone and p in _DI_PERSONA and len(lui) > 1 and (d := re.match(r"([^\W\d_]{3,}) ", frase[m.end():])) and d[1] not in lui and d[1] not in colonne and di_cognome(d[1]) and not _AGISCE.match(f"{d[1]} "):
+                    omonimi.append((f"{p.capitalize()} {d[1].capitalize()}", m.start()))
+                    continue
                 nominate[next(iter(rr))] = m.start()
-    if riga in nominate or _parla_di_lei(parole, colonne, riga, f"{chiesto} {spiegazione}"):
+    senza = chiesto
+    for n, _d in omonimi:
+        senza = re.sub(rf"(?i){n.replace(' ', r'\s+')}", " ", senza)
+    if riga in nominate or _parla_di_lei(parole, colonne, riga, f"{senza} {spiegazione}" if not omonimi else senza):
         return ""
-    nominate = {r: d for r, d in nominate.items() if not fonte(d)}
+    valore = str(a.get("valore") if a.get("valore") is not None else "").strip().lower().replace(".", ",")
+    nominate = {r: d for r, d in nominate.items() if not fonte(d) and not (liscio(chi[r]).strip() in _GIORNI_E_MESI and re.search(r" (?:da|dal|dalla|fino a|entro|dopo|prima di) $", frase[:d + 1]))
+                and (di_persone or _con_la_cifra(frase, d, " ".join(re.findall(r"[^\W_]+", liscio(chi[r]))), valore))}
     fuori = {}
     for m in _NOME.finditer(chiesto):
         if liscio(m[0].split()[0]) in _DI_PERSONA and not _NON_PERSONE.search(liscio(m[0])):
@@ -142,10 +191,12 @@ def _di_chi_parlava(dati: bytes, a: dict, chiesto: str, riga: int, spiegazione: 
     if not fuori and not re.search(r"(?<=[^.!?\n] )[A-ZÀ-Ý]", chiesto.strip()):
         for m in re.finditer(r" ([^\W\d_]{3,}) ([^\W\d_]{3,}) ", frase):
             if m[1] in _DI_PERSONA and m[1] not in _ANCHE_PAROLE | set(pezzi) | colonne:
-                fuori[" ".join(x.capitalize() for x in m.groups() if x == m[1] or x in pezzi)] = m.start()
+                fuori[" ".join(x.capitalize() for x in m.groups() if x == m[1] or x in pezzi or x in _ANCHE_PAROLE)] = m.start()
+        for m in re.finditer(r" ([^\W\d_]{3,})(?= )", frase):   # «giovanni ha pagato 50»
+            if di_persone and m[1] in _DI_PERSONA and m[1] not in _ANCHE_PAROLE | set(pezzi) | colonne and _AGISCE.match(frase[m.end() + 1:]) and not any(liscio(n).startswith(m[1]) for n in fuori):
+                fuori[m[1].capitalize()] = m.start()
+    fuori.update({n: d for n, d in omonimi if not any(liscio(n) == liscio(x) for x in fuori)})
     ignote = [n for n, d in fuori.items() if not fonte(max(d, 0)) and not any(_parole(n) <= _parole(x) or _parole(x) <= _parole(n) for x in chi.values()) and not _parole(n) <= parole[riga]]
-    di_persone = 2 * sum(bool(_parole(n) & _DI_PERSONA) for n in chi.values()) >= len(chi)   # «Rita mi ha dato 30 euro per l'affitto», in un foglio di spese: la riga «Casa» non e' di nessuno
-    valore = str(a.get("valore") if a.get("valore") is not None else "").strip().lower().replace(".", ",")
     if not di_persone and re.fullmatch(r"-?\d+(?:,\d+)?|=.*", valore) and not re.search(rf"(?<![\d,.]){re.escape(re.sub(r',0+$', '', valore))}(?![\d]|[,.]\d)", detto.replace(".", ",")):
         return ""   # un numero che non ha detto lui: e' un conto (il saldo che passa al mese dopo)
     if len(nominate) == 1 and not ignote:
@@ -154,7 +205,10 @@ def _di_chi_parlava(dati: bytes, a: dict, chiesto: str, riga: int, spiegazione: 
             f"NON SCRITTO: {lettere}{riga} e' nella riga di «{chi[riga][:60]}», e l'utente parla di «{chi[r][:60]}», che sta alla riga {r}: la sua casella e' {lettere}{r}. Se invece e' proprio la riga di «{chi[riga][:60]}» quella da cambiare, ripeti la stessa chiamata.")
     if len(ignote) != 1 or nominate or not di_persone:
         return ""
-    return di_un_altro(chi, parole, colonne, lettere, riga, f"per {ignote[0]}", a.get("valore"))
+    if (no := di_un_altro(chi, parole, colonne, lettere, riga, f"per {ignote[0]}", a.get("valore"))) or _parole(ignote[0]) & _parole(a.get("valore")):
+        return no
+    return (f"NON SCRITTO: {lettere}{riga} e' nella riga di «{chi[riga][:60]}», e l'utente parla di «{ignote[0]}», che in questo foglio non c'e'. Se va messo nel foglio e' una riga nuova: pc_foglio con «che»: «aggiungi»; se non si capisce chi e', chiedilo all'utente. "
+            f"Se invece e' proprio la riga di «{chi[riga][:60]}» quella da cambiare, ripeti la stessa chiamata.")
 
 
 def _dal_nome(dati: bytes, a: dict, detto: str, chiesto: str = "") -> str:

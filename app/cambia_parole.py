@@ -707,6 +707,8 @@ def rimaste(dati: bytes, nome: str, cerca: str, nuovo: str) -> list[str]:
         testi = _apri_documento(dati, lambda z: ["".join(n.testo for n in nodi) for _x, _c, gg in _pezzi(z, famiglia).values() for nodi, r in gg if not r]) if famiglia else [_di_testo(dati, nome)[0].replace("\r\n", "\n")]   # con gli a capo di Windows una riga aggiunta sotto sembrava «ancora scritto in un altro modo» (1/1/2027)
     except Errore:
         return []
+    if "\n" in nuovo and any(_liscio(r).strip() == _liscio(cerca).strip() for r in nuovo.split("\n")):
+        return []   # la riga cercata e' rimasta apposta, con altre sotto: non e' «ancora da cambiare» (1/1/2027)
     elastico, importo, fuori = _come(_liscio(cerca)), _solo_un_importo(cerca), {}
     for g in testi:
         for a, b in [*_posti(elastico, _liscio(g), g), *(_importi(g, importo, bool(_MONETA.search(cerca))) if importo else ())]:
