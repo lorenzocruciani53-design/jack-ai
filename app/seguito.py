@@ -16,6 +16,7 @@ from . import campi
 
 CAPITO, QUINDI, FALLO, ALTRE, CHE_FAI, AVVISO, MANCA = "capito", "quindi", "fallo", "altre", "che_fai", "avviso", "manca"
 PAROLE = (120, 70)   # la prima volta che non capisce, e dalla seconda in poi
+IN_CODE = (CAPITO, QUINDI)   # li' il resto lo fanno gia' le tappe, la guida e i controlli del lavoro
 CERCANO = ("", MANCA)   # per questi una ricerca puo' servire lo stesso; per gli altri la risposta sta gia' nella chat
 MAX_PAROLE = 14      # un messaggio piu' lungo dice gia' da solo che cosa vuole
 
@@ -119,8 +120,14 @@ Chiudi con una domanda sola: su quale sito o app gli e' uscito, cosi' gli dici i
 }
 
 
-def forma(tipo: str, history) -> str:
-    """La forma della risposta, da mettere in fondo al suo messaggio come formato.stampo."""
+_PASSO_SUO = "Se c'e' da fare qualcosa: solo il primo passo, uno, e «quando l'hai fatto scrivimi e ti dico il prossimo». Gli altri passi non elencarli."
+_PASSO_DI_JACK = "Se c'e' da fare qualcosa e puoi farla tu, di' in una frase che la fai tu e che cosa cambia per lui; a lui lascia solo password, codici, pagamenti e scelte, una alla volta. Niente nomi di file, comandi o codice."
+
+
+def forma(tipo: str, history, in_code: bool = False) -> str:
+    """La forma della risposta, da mettere in fondo al suo messaggio come formato.stampo. In Jack Code le cose da fare le fa Jack."""
+    if in_code and tipo == CAPITO:
+        return forma(tipo, history).replace(_PASSO_SUO, _PASSO_DI_JACK)
     return ("\n\n[COME RISPONDERE (nota dell'app: seguila senza citarla). " + _FORME[tipo].replace("{parole}", str(quante_parole(history))) + "]") if tipo in _FORME else ""
 
 

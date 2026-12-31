@@ -93,5 +93,15 @@ r = asyncio.run(ai_router.chat_completion(LUNGA, "non ho capito", username="prov
 testi = [str(m.get("content")) for m in viste[0]] if viste else []
 ok("la forma arriva all'AI", any("Non ha capito la tua risposta" in t for t in testi))
 ok("quella lunga non passa", len(viste) >= 2 and "conto deposito" in r["reply"] and len(r["reply"].split()) < 40)
+
+# In Jack Code, sul suo computer: la stessa cosa, ma i passi li fa Jack.
+viste.clear()
+LUOGO = {"pc": "pc-finto", "pc_nome": "PC", "cartella": "C:/prova"}
+r = asyncio.run(ai_router.chat_completion(LUNGA, "non ho capito", username="prova_seguito", luogo_pc=LUOGO))
+ok("in Jack Code la nota arriva", any("la fai tu" in str(m.get("content")) and "Non ha capito" in str(m.get("content")) for v in viste for m in v))
+ok("in Jack Code quella lunga non passa", len(viste) >= 2 and len(r["reply"].split()) < 40)
+viste.clear()
+asyncio.run(ai_router.chat_completion(LUNGA, "fallo tu", username="prova_seguito", luogo_pc=LUOGO))
+ok("in Jack Code «fallo tu» resta com'era", not any("Vuole che lo faccia tu, adesso: il lavoro finito" in str(m.get("content")) for v in viste for m in v))
 print("FAIL" if male else "TUTTO BENE", male)
 sys.exit(bool(male))

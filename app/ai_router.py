@@ -3587,7 +3587,9 @@ async def chat_completion(
     versi_e_basta = isinstance(chiesto, str) and rime.sola(chiesto)
     sul_suo = isinstance(chiesto, str) and (versi_e_basta or formato.lavora_sul_suo(chiesto, history))
     # «Non ho capito», «quindi?», «fallo tu»: parla della risposta di prima, e sul web o nel manuale non c'e' (seguito.py, 31/12/2026).
-    di_seguito = "" if (contestato or domanda is not None or image_data_url or video_frames or luogo_pc or progetto_codice or _IN_LAVORO.get() or _MANO.get()) else seguito.quale(chiesto, history)
+    di_seguito = "" if (contestato or domanda is not None or image_data_url or video_frames or ripresa or guidata.nota or _IN_LAVORO.get() or _MANO.get()) else seguito.quale(chiesto, history)
+    if (luogo_pc or progetto_codice) and di_seguito not in seguito.IN_CODE:
+        di_seguito = ""
     puo_cercare = (prefs["ricerca_web"] and di_seguito in seguito.CERCANO and domanda is None and not (image_data_url or video_frames or riservata or contestato or sul_suo)
                    and not (luogo_pc or progetto_codice or _IN_LAVORO.get() or _MANO.get()))
     adesso_da_lui = datetime.now(promemoria.fuso_da_preferenze(prefs))
@@ -4142,6 +4144,8 @@ async def chat_completion(
     history = compatta_storia(history)
     messages = [{"role": "system", "content": prompt_sistema + riassunto_chat}, *history,
                 {"role": "user", "content": user_message + certi + _DETTATO.get() if isinstance(user_message, str) else user_message}]
+    if di_seguito and not normale and not vocale and isinstance(messages[-1]["content"], str):   # in Jack Code la forma non c'e': la nota va nel messaggio
+        messages[-1]["content"] += seguito.forma(di_seguito, history, True)
     storte_nel_testo = storte   # anche quando la frase da dire l'ha gia' la lettera
     if normale and in_chat and not vicino:
         # La stessa forma con qualunque AI risponda (formato.STAMPI), anche quella a pagamento, se non l'ha gia' decisa lui. La nota invece arriva sempre.
