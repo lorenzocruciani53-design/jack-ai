@@ -28,15 +28,19 @@ for t in ("The user wants the opening hours, so I should search.", "Devo usare r
           "Non diciamo niente all'utente finché non abbiamo fatto.", "Ora le organizzo per rispondere all'utente.", "Ragiono su cosa non va: il click sul link \"Cerca in tutta la provincia di Pescara\" non ha prodotto effetti (SENZA EFFETTO).",
           "L'obiettivo è completato: ho letto tutta la pagina principale di Cinelandia.it", "Il controllo ha ragione: nella pagina aperta del browser di Jack ho solo raggiunto la sezione biglietti", "Non insistere lì: cerco lo stesso contenuto su un altro canale",
           "Guardo ora la pagina di Verdolini Energia che hai davanti e che è ancora aperta nella mano 1.", "L'errore non significa che manca: `pc_leggi_schermo` con `cerca` trova solo le scritte… Devi leggere tutto i…",
+          "L'utente dice che non ha lo SPID sul computer.", "Dobbiamo scorrere i film della mano 1 per il 31 dicembre", "Jack ha usato il browser su mymovies.it",
           "30 dicembre 2026\". So the weekend is Saturday and we should check the dates of it."):
     ver(a.pulito(t, IT) == "", f"non si vede: {t}", a.pulito(t, IT))
 for t in ("Apro la pagina degli orari.", "Ho trovato il sito ufficiale, guardo se domani è festa.", "Leggo il file spese_casa.xlsx.", "Controllo anche il secondo negozio, così confrontiamo i prezzi.", "Cerco «The Dark Knight» nei cinema di Pisa.",
           "Adesso apro il sito nuvolaverdolini.it per inserire la chiave nelle variabili del server, chiamata MODELLI_API_KEY.", "Apro package.json per vedere quali librerie usa il progetto.", "Leggo il file dati.json e ne faccio una tabella.",
           "Correggo la query che legge gli ordini dal database.", "Aggiungo il parametro della data alla funzione che calcola il totale.", "Rinomino user_id in cliente_id dentro app.py.", "Imposto la variabile DATABASE_URL sul server.",
           "Il test test_ordini_vuoti non passa: guardo perché.", "Ho trovato l'errore: nella riga 40 manca il controllo su total_price.", "Quando l'utente preme «Salva» faccio comparire il messaggio.", "Aggiungo lo strumento gomma alla lavagna.",
-          "Secondo le istruzioni del README installo prima le librerie.", "Cerco sul web «Mimmo Rotella. On the road to the city»"):
+          "Cerco The Space Cinema Bologna", "Apro The Space Cinema Bologna", "Imposto check-out 14 marzo 2027", "Secondo le istruzioni del README installo prima le librerie.", "Cerco sul web «Mimmo Rotella. On the road to the city»"):
     ver(a.pulito(t, IT) == t, f"si vede: {t}", a.pulito(t, IT))
 ver(a.pulito("The user wants hours. Apro la pagina degli orari.", IT) == "Apro la pagina degli orari.", "resta solo la frase per lui")
+ver(a.pulito("Queste sono le mostre aperte a Milano. L'utente vuole gli orari. Clicco sul link numero 28. Meglio vuoto se non so.", IT) == "Queste sono le mostre aperte a Milano.", "prima del pensiero resta, dopo no")
+ver(a.pulito("Devo decidere cosa fare. Leggo la pagina. Leggo la pagina per vedere i campi. Lascio vuoto.", IT) == "Leggo la pagina.", "dopo un pensiero, una frase sola")
+ver(a.pulito("mediaworld.it non mi fa entrare: vado su idealo.it. mediaworld.it non mi fa entrare: vado su idealo.it.", IT).count("idealo") == 1, "la stessa frase una volta sola")
 ver(a.pulito("Opening the official page to check the hours.", "what time does the library open tomorrow?") != "", "a chi scrive in inglese l'inglese va bene")
 ver(a.pulito(None) == a.pulito("") == a.pulito(7) == "", "niente non rompe niente")
 
