@@ -1,0 +1,323 @@
+"""I file allegati in chat, lavorati senza un PC: «unisci questi due PDF», «fai un PDF con queste foto», «togli la pagina 3», «girala», «pesa troppo per la mail», «mettila in PNG» (31/12/2026).
+
+Jack lo sapeva fare solo sul computer collegato (converti.py, pagine_pdf.py): dal telefono non poteva, e chi non sa come fare carica il contratto o il referto sul primo sito che trova.
+Qui si lavora sui file che l'utente ha gia' mandato: quelli di prima restano com'erano, quello nuovo si scarica dal pulsante. Le pagine si capiscono come sul computer (pagine_pdf.pagine_dette).
+Il server e' piccolo: ogni file prende il suo posto in memoria (argini.posto), le foto si aprono gia' ridotte, e una cosa troppo grande si rifiuta dicendo il perche'."""
+from __future__ import annotations
+
+import contextlib
+import io
+import re
+import zipfile
+from pathlib import Path
+
+from . import argini, pagine_pdf
+
+AZIONI = ("unisci", "pagine", "gira", "alleggerisci", "converti", "zip")
+_ANCHE = {"merge": "unisci", "pdf": "unisci", "dividi": "pagine", "estrai": "pagine", "togli": "pagine", "split": "pagine", "ruota": "gira", "rotate": "gira", "comprimi": "alleggerisci",
+          "rimpicciolisci": "alleggerisci", "ridimensiona": "alleggerisci", "compress": "alleggerisci", "convert": "converti", "comprimi in zip": "zip"}
+QUANTI, PESO, FUORI = 30, 40 * 2**20, 12   # file per volta, byte di tutti insieme, file che nascono al massimo (oltre: uno zip)
+LATO, MASSIME = 2600, 1500
+_FORMATI = {"jpg": ("JPEG", "image/jpeg"), "jpeg": ("JPEG", "image/jpeg"), "png": ("PNG", "image/png"), "webp": ("WEBP", "image/webp")}
+Errore = pagine_pdf.Errore
+NON_QUI = "Questo si fa solo col programma che l'ha creato, o con Jack sul PC collegato"
+
+
+_RE_DETTO = re.compile(r"!\[([^\]]*)\]\((/media/[^)\s]+)\)|«([^»]*)» \((/media/[^)\s]+)\)|\[📎 ([^\]]*)\]\((/media/[^)\s]+)\)")
+
+
+def nella_chat(messaggi: list) -> list[list[tuple[str, str]]]:
+    """Gli allegati di ogni messaggio che ne ha, dal piu' vecchio: [[(nome, indirizzo)]]. Anche i file fatti da Jack («adesso uniscilo a questo»)."""
+    fuori, visti = [], set()
+    for m in messaggi or []:
+        testo = m.get("content") if isinstance(m, dict) and m.get("role") in ("user", "assistant") else ""
+        if isinstance(testo, list):
+            testo = "\n".join(str(p.get("text") or "") for p in testo if isinstance(p, dict))
+        qui = []
+        for a, b, c, d, e, f in _RE_DETTO.findall(testo if isinstance(testo, str) else ""):
+            url = (b or d or f).split("?")[0]
+            if url not in visti:
+                visti.add(url)
+                qui.append(((a or c or e).strip(), url))
+        if qui:
+            fuori.append(qui)
+    return fuori
+
+
+def scelti(messaggi: list, nomi) -> list[tuple[str, str]]:
+    """Quelli detti, nell'ordine in cui sono detti; senza nomi, quelli dell'ultimo messaggio che ne ha. ValueError se uno non c'e'."""
+    gruppi = nella_chat(messaggi)
+    nomi = [str(n).strip() for n in (nomi if isinstance(nomi, (list, tuple)) else [nomi]) if str(n or "").strip()]
+    if not nomi:
+        return gruppi[-1] if gruppi else []
+    tutti = [x for g in reversed(gruppi) for x in g]
+    fuori = []
+    for n in nomi:
+        piano, solo = n.lower(), n.split("?")[0].rsplit("/", 1)[-1].lower()
+        trovato = (next((x for x in tutti if x[1].rsplit("/", 1)[-1].lower() == solo), None) or next((x for x in tutti if x[0].lower() == piano and x not in fuori), None)
+                   or next((x for x in tutti if x[0] and piano in x[0].lower() and x not in fuori), None))
+        if not trovato:
+            raise Errore(f"«{n[:80]}» non è fra gli allegati di questa chat. Ci sono: " + (", ".join(f"«{x[0] or x[1]}»" for x in tutti[:12]) or "nessuno") + ".")
+        fuori.append(trovato)
+    return fuori
+
+
+def _nome(nome: str) -> str:
+    return re.sub(r"\.\w{1,5}$", "", str(nome or "")).strip() or "file"
+
+
+def _e_foto(tipo: str) -> bool:
+    return str(tipo).startswith("image/")
+
+
+def _foto(dati: bytes, nome: str, lato: int = LATO, trasparenza: bool = False):
+    try:
+        return argini.apri_foto(dati, lato, trasparenza)
+    except argini.TroppoGrande:
+        raise
+    except Exception as exc:  # noqa: BLE001 - una HEIC, un file rovinato
+        raise Errore(f"«{nome}» non si riesce ad aprire: se è una foto HEIC dell'iPhone, va mandata come JPG (nelle impostazioni della Fotocamera: Formati, «Più compatibile»).") from exc
+
+
+def _foto_in_pdf(dati: bytes, nome: str) -> bytes:
+    im = _foto(dati, nome).convert("RGB")
+    larga, alta = (8.27, 11.69) if im.height >= im.width else (11.69, 8.27)   # al massimo un A4, per il verso della foto
+    fuori = io.BytesIO()
+    im.save(fuori, "PDF", resolution=max(im.width / larga, im.height / alta), quality=88)
+    return fuori.getvalue()
+
+
+def _letto(dati: bytes, nome: str):
+    from pypdf import PdfReader
+    try:
+        pdf = PdfReader(io.BytesIO(dati))
+        chiuso = pdf.is_encrypted and not pdf.decrypt("")
+        quante = 0 if chiuso else len(pdf.pages)
+    except Exception as exc:  # noqa: BLE001
+        raise Errore(f"«{nome}» non si lascia leggere: forse è rovinato.") from exc
+    if chiuso:
+        raise Errore(f"«{nome}» è protetto da una password: va salvato senza password dal suo programma, poi si rimanda. La password non chiederla.")
+    if quante > MASSIME:
+        raise Errore(f"«{nome}» ha {quante} pagine: qui arrivo a {MASSIME}.")
+    return pdf
+
+
+def _scritto(nuovo, quante: int) -> bytes:
+    """Il PDF finito, riletto: se le pagine non tornano non si da'."""
+    from pypdf import PdfReader
+    fuori = io.BytesIO()
+    nuovo.write(fuori)
+    dati = fuori.getvalue()
+    if (venute := len(PdfReader(io.BytesIO(dati)).pages)) != quante:
+        raise Errore(f"è venuto con {venute} pagine invece di {quante}: non l'ho tenuto.")
+    return dati
+
+
+def _solo_pdf(file: list, che: str) -> None:
+    if altri := [n for n, t, _d in file if t != "application/pdf"]:
+        raise Errore(f"«{altri[0]}» non è un PDF: {che} si può fare solo con un PDF. {NON_QUI}.")
+
+
+def _unisci(file: list, a: dict) -> tuple[list, str]:
+    from pypdf import PdfWriter
+    if altri := [n for n, t, _d in file if t != "application/pdf" and not _e_foto(t)]:
+        raise Errore(f"«{altri[0]}» non è un PDF né una foto: prima va salvato in PDF dal suo programma. {NON_QUI}.")
+    insieme, dentro = PdfWriter(), []
+    for nome, tipo, dati in file:
+        pdf = _letto(dati if tipo == "application/pdf" else _foto_in_pdf(dati, nome), nome)
+        insieme.append(pdf)
+        dentro.append((nome, len(pdf.pages)))
+    quante = sum(n for _n, n in dentro)
+    titolo = _nome(a.get("nome") or (dentro[0][0] if len(dentro) == 1 else f"{_nome(dentro[0][0])} e altri {len(dentro) - 1}"))
+    return [(titolo + ".pdf", "application/pdf", _scritto(insieme, quante))], f"Un PDF solo di {pagine_pdf._conta(quante)}, in quest'ordine: " + ", ".join(f"«{n}» ({pagine_pdf._conta(q)})" for n, q in dentro[:QUANTI]) + "."
+
+
+def _girate(file: list, a: dict) -> tuple[list, str]:
+    giro = pagine_pdf._giro(a.get("gradi") or 90)
+    fuori, detto = [], []
+    for nome, tipo, dati in file:
+        if _e_foto(tipo):
+            im = _foto(dati, nome, 4000, True).rotate(-giro, expand=True)
+            fuori.append(_salvata(im, nome, "png" if tipo == "image/png" else "jpg"))
+            detto.append(f"«{nome}»")
+            continue
+        _solo_pdf([(nome, tipo, dati)], "girare le pagine")
+        pdf = _letto(dati, nome)
+        quante = len(pdf.pages)
+        quali = {n for g in pagine_pdf.pagine_dette(a.get("pagine"), quante) for n in g} if str(a.get("pagine") or "").strip() else set(range(1, quante + 1))
+        fuori.append((f"{_nome(a.get('nome') or nome)}{'' if a.get('nome') else ' girato'}.pdf", "application/pdf", _pezzo(pdf, list(range(1, quante + 1)), giro, quali)))
+        detto.append(f"«{nome}» ({'tutte le pagine' if len(quali) == quante else 'pagine ' + pagine_pdf._si_legge(sorted(quali))})")
+    return fuori, f"Girato di {giro} gradi in senso orario: " + ", ".join(detto) + "."
+
+
+def _pezzo(pdf, pagine: list[int], giro: int = 0, quali=frozenset()) -> bytes:
+    from pypdf import PdfWriter
+    nuovo = PdfWriter()
+    nuovo.append(pdf, pages=[n - 1 for n in pagine], import_outline=False)
+    if giro:
+        for n, pagina in zip(pagine, nuovo.pages):
+            if n in quali:
+                pagina.rotate(giro)
+    return _scritto(nuovo, len(pagine))
+
+
+def _pagine(file: list, a: dict) -> tuple[list, str]:
+    _solo_pdf(file, "prendere o togliere le pagine")
+    fuori, detto = [], []
+    togli = a.get("togli") is True or str(a.get("togli")).lower() in ("true", "si", "sì", "1", "yes")
+    for nome, _tipo, dati in file:
+        pdf = _letto(dati, nome)
+        quante = len(pdf.pages)
+        gruppi = pagine_pdf.pagine_dette(a.get("pagine"), quante)
+        if togli:
+            via = {n for g in gruppi for n in g}
+            gruppi = [[n for n in range(1, quante + 1) if n not in via]]
+            if not str(a.get("pagine") or "").strip() or not gruppi[0]:
+                raise Errore("Di' in «pagine» quali togliere: non possono essere tutte.")
+        base = _nome(a.get("nome") or nome)
+        for g in gruppi:
+            q = f"{base} - {'pagina' if len(g) == 1 else 'pagine'} {pagine_pdf._si_legge(g)}" if len(gruppi) > 1 or not a.get("nome") else base
+            fuori.append((q.replace(", ", " ") + ".pdf", "application/pdf", _pezzo(pdf, g)))
+        detto.append(f"«{nome}» aveva {pagine_pdf._conta(quante)}: " + "; ".join(f"un file con {'la pagina' if len(g) == 1 else 'le pagine'} {pagine_pdf._si_legge(g)}" for g in gruppi[:8]) + ("…" if len(gruppi) > 8 else ""))
+    return fuori, " ".join(detto) + "."
+
+
+def _salvata(im, nome: str, formato: str, qualita: int = 90) -> tuple[str, str, bytes]:
+    tipo_pil, tipo = _FORMATI[formato]
+    if tipo_pil == "JPEG" and im.mode != "RGB":
+        from PIL import Image
+        if im.mode in ("RGBA", "LA", "P"):   # il JPG non ha il trasparente: il fondo e' bianco, non nero
+            sopra = im.convert("RGBA")
+            sotto = Image.new("RGB", im.size, "white")
+            sotto.paste(sopra, mask=sopra.getchannel("A"))
+            im = sotto
+        else:
+            im = im.convert("RGB")
+    fuori = io.BytesIO()
+    im.save(fuori, tipo_pil, **({"optimize": True} if tipo_pil == "PNG" else {"quality": qualita}))
+    return f"{_nome(nome)}.{'jpg' if formato == 'jpeg' else formato}", tipo, fuori.getvalue()
+
+
+def _convertite(file: list, a: dict) -> tuple[list, str]:
+    formato = str(a.get("formato") or "").strip().lower().lstrip(".")
+    if formato == "pdf":
+        return _unisci(file, a) if len(file) == 1 or not a.get("separati") else ([(f"{_nome(n)}.pdf", "application/pdf", _unisci([(n, t, d)], {})[0][0][2]) for n, t, d in file], "Un PDF per ogni file.")
+    if formato not in _FORMATI:
+        raise Errore("«formato»: qui si può fare jpg, png, webp o pdf. Per un Word o un Excel leggi il documento e usa crea_file.")
+    if altri := [n for n, t, _d in file if not _e_foto(t)]:
+        raise Errore(f"«{altri[0]}» non è una foto. Un PDF diventa un Word leggendolo (leggi_allegato) e riscrivendolo con crea_file; le pagine come immagini si fanno solo con Jack sul PC collegato.")
+    return [_salvata(_foto(d, n, 5000, formato != "jpg"), n, formato) for n, _t, d in file], f"In {formato.upper()}: " + ", ".join(f"«{n}»" for n, _t, _d in file) + "."
+
+
+def _mb(n: int) -> str:
+    return f"{n / 2**20:.1f} MB".replace(".", ",") if n >= 100_000 else f"{max(1, round(n / 1024))} KB"
+
+
+def _pdf_leggero(dati: bytes, nome: str, lato: int, quanto: int) -> bytes:
+    from pypdf import PdfWriter
+    nuovo, gia = PdfWriter(clone_from=_letto(dati, nome)), set()
+    for pagina in nuovo.pages:
+        with contextlib.suppress(Exception):   # una pagina coi comandi fatti male si lascia com'e'
+            pagina.compress_content_streams()
+        try:
+            dentro = pagina["/Resources"]["/XObject"].get_object()
+            chiavi = [k for k in dentro if dentro[k].get_object().get("/Subtype") == "/Image"]
+        except Exception:  # noqa: BLE001 - una pagina senza immagini
+            continue
+        for k in chiavi:   # una alla volta: tutte quelle di una pagina insieme riempirebbero la memoria
+            with contextlib.suppress(Exception):
+                rif, o = dentro.raw_get(k), dentro[k].get_object()
+                if getattr(rif, "idnum", None) in gia or "/SMask" in o or "/Mask" in o or not 250_000 < int(o["/Width"]) * int(o["/Height"]) < 26_000_000:
+                    continue
+                gia.add(getattr(rif, "idnum", None))
+                im = pagina.images[k]
+                if im.image is None or im.image.mode not in ("RGB", "L"):
+                    continue
+                prima, vecchia = len(o._data), (dict(o), o._data)
+                piccola = im.image.copy()
+                piccola.thumbnail((lato, lato))
+                im.replace(piccola, quality=quanto)
+                dopo = im.indirect_reference.get_object()
+                if len(dopo._data) >= prima:   # era gia' piu' leggera: si rimette
+                    dopo.clear()
+                    dopo.update(vecchia[0])
+                    dopo._data = vecchia[1]
+    with contextlib.suppress(Exception):
+        nuovo.compress_identical_objects(remove_identicals=True, remove_orphans=True)
+    return _scritto(nuovo, len(nuovo.pages))
+
+
+def _leggeri(file: list, a: dict) -> tuple[list, str]:
+    try:
+        tetto = int(float(str(a.get("peso_mb") or 0).replace(",", ".")) * 2**20)
+        lato = max(0, min(5000, int(float(a.get("lato") or 0))))
+    except (TypeError, ValueError):
+        raise Errore("«peso_mb» e «lato» sono numeri: 2 vuol dire al massimo 2 MB.") from None
+    fuori, detto = [], []
+    for nome, tipo, dati in file:
+        if tipo == "application/pdf":
+            meglio = dati
+            for misura, quanto in ((1800, 70), (1300, 55), (900, 40)):
+                fatto = _pdf_leggero(dati, nome, misura, quanto)
+                meglio = min(meglio, fatto, key=len)
+                if not tetto and len(meglio) < len(dati) * 0.7 or tetto and len(meglio) <= tetto:
+                    break
+            nuovo = (f"{_nome(nome)} leggero.pdf", tipo, meglio)
+        elif _e_foto(tipo):
+            nuovo = None
+            for misura, quanto in (((lato, 88), (lato, 75), (lato, 60)) if lato else ((2000, 82), (1600, 75), (1200, 68), (900, 60), (600, 50))):
+                prova = _salvata(_foto(dati, nome, misura), f"{_nome(nome)} piccola", "jpg", quanto)
+                nuovo = prova if nuovo is None or len(prova[2]) < len(nuovo[2]) else nuovo
+                if not tetto or len(nuovo[2]) <= tetto:
+                    break
+        else:
+            raise Errore(f"«{nome}» non è un PDF né una foto: per mandarlo più leggero si può fare uno zip.")
+        if len(nuovo[2]) >= len(dati) and not lato:
+            detto.append(f"«{nome}» è già leggero ({_mb(len(dati))}): non si riesce a farlo pesare meno senza rovinarlo")
+            continue
+        detto.append(f"«{nome}» da {_mb(len(dati))} a {_mb(len(nuovo[2]))}" + (f" (più di così non scende: il limite di {_mb(tetto)} NON è rispettato, dillo)" if tetto and len(nuovo[2]) > tetto else ""))
+        fuori.append(nuovo)
+    return fuori, "; ".join(detto) + "."
+
+
+def _zip(file: list, a: dict) -> tuple[list, str]:
+    fuori, usati = io.BytesIO(), set()
+    with zipfile.ZipFile(fuori, "w", zipfile.ZIP_DEFLATED) as z:
+        for nome, _tipo, dati in file:
+            n, k = re.sub(r"[\\/:*?\"<>|\x00-\x1f]+", " ", nome).strip(" .") or "file", 2
+            base = Path(n)
+            while n.lower() in usati:
+                n, k = f"{base.stem} {k}{base.suffix}", k + 1
+            usati.add(n.lower())
+            z.writestr(n, dati)
+    return [(_nome(a.get("nome") or "File") + ".zip", "application/zip", fuori.getvalue())], f"Uno zip con {len(file)} file."
+
+
+_FA = {"unisci": _unisci, "pagine": _pagine, "gira": _girate, "alleggerisci": _leggeri, "converti": _convertite, "zip": _zip}
+
+
+def lavora(file: list[tuple[str, str, bytes]], a: dict) -> tuple[list[tuple[str, str, bytes]], str]:
+    """([(nome, tipo, dati)] nuovi, com'e' andata). file: [(nome, tipo, dati)] nell'ordine giusto. ValueError con quello che non va."""
+    che = str(a.get("azione") or "").strip().lower()
+    che = che if che in _FA else _ANCHE.get(che, "")
+    if not che:
+        raise Errore("«azione»: una fra " + ", ".join(AZIONI) + ".")
+    if che == "pagine" and str(a.get("azione")).strip().lower() == "togli":
+        a = {**a, "togli": True}
+    if not file:
+        raise Errore("Non trovo file allegati in questa chat: chiedi all'utente di mandarli qui.")
+    if len(file) > QUANTI or (peso := sum(len(d) for _n, _t, d in file)) > PESO:
+        raise Errore(f"Sono troppi per volta: al massimo {QUANTI} file e {_mb(PESO)} in tutto.")
+    # Le foto si prendono il loro posto da sole (argini.apri_foto): contarle anche qui le farebbe aspettare se stesse.
+    with argini.posto(min(2 * sum(len(d) for _n, t, d in file if not _e_foto(t)), 60_000_000)):
+        try:
+            fuori, detto = _FA[che](file, a)
+        except (Errore, argini.TroppoGrande):
+            raise
+        except Exception as exc:  # noqa: BLE001 - un file fatto male non ferma la risposta
+            raise Errore(f"Non ci sono riuscito ({type(exc).__name__}): uno dei file è fatto in un modo che non si lascia lavorare.") from exc
+        if len(fuori) > FUORI:
+            quanti = len(fuori)
+            fuori, _ = _zip(fuori, {"nome": a.get("nome") or f"{_nome(file[0][0])} diviso"})
+            detto += f" Sono {quanti} file: stanno tutti in uno zip."
+    return fuori, detto

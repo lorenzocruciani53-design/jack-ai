@@ -239,6 +239,7 @@ from . import tempo  # conti con date e ore, e l'ora dei promemoria: detta dall'
 from . import da_cercare  # i fatti che a memoria si sbagliano: li cerca l'app, prima che l'AI risponda
 from . import smista  # quando le parole non bastano, un'AI svelta dice se prima di rispondere conviene guardare sul web
 from . import lettere  # disdette, reclami, deleghe: la voce del manuale che serve e la frase da sapere prima di mandarle
+from . import file_allegati  # «unisci questi due PDF», «togli la pagina 3», «pesa troppo»: sui file mandati in chat, senza un PC
 from . import dimenticato, non_detto, indirizzi  # «prezzo trattabile», «sono il papà di Bea», un sito che non esiste: quello che non ha detto nessuno
 from . import correzioni  # «correggi questo testo»: che cosa e' cambiato lo dice il programma, che ha davanti le due versioni
 from . import regole  # le regole italiane chieste parlando di se': si cerca la regola, mai la frase dell'utente
@@ -1122,7 +1123,7 @@ _STATO_STRUMENTI = {
     "ricerca_web": "Cerco sul web…", "leggi_pagina_web": "Leggo la pagina…", "ricerca_approfondita": "Leggo più fonti insieme…",
     "crea_presentazione": "Preparo le diapositive…", "crea_file": "Preparo il file…", "modifica_immagine": "Modifico la foto…", "registra_nel_registro": "Lo segno nel registro…",
     "leggi_registro": "Guardo il registro…", "elimina_dal_registro": "Tolgo dal registro…", "genera_immagine": "Creo l'immagine…", "genera_video": "Creo il video…",
-    "leggi_allegato": "Rileggo l'allegato…",
+    "leggi_allegato": "Rileggo l'allegato…", "lavora_allegati": "Preparo il file…",
     "ricorda_informazione": "Memoria aggiornata", "calcola": "Faccio il calcolo…",
     "meteo": "Controllo il meteo…", "data_ora": "Controllo la data…",
     "cerca_nelle_conversazioni_passate": "Cerco nelle chat passate…",
@@ -4138,7 +4139,7 @@ async def chat_completion(
     elif pc_utente and not vocale:  # chat normale, PC alla schermata di accesso: solo per entrarci
         tools_base = [*tools_base, *(x for x in TOOLS_SISTEMA if x["function"]["name"] == "pc_accedi")]
     if not _ha_allegati(history, user_message) and not del_progetto.get("file"):
-        tools_base = [t for t in tools_base if t["function"]["name"] != "leggi_allegato"]
+        tools_base = [t for t in tools_base if t["function"]["name"] not in ("leggi_allegato", "lavora_allegati")]
     tools = _strumenti_attivi(temporanee.strumenti(tools_base), prefs)
     if not luogo_pc and seguito.non_serve_cercare(chiesto):   # «come chiedo un aumento al capo?»: con lo strumento davanti cercava, e faceva aspettare
         tools = [t for t in tools if t["function"]["name"] not in ("ricerca_web", "ricerca_approfondita", "leggi_pagina_web")]
@@ -9847,6 +9848,22 @@ async def _esegui_chiamata(stato: dict, call: dict) -> None:
         file = _trova_allegato(stato, str(argomenti.get("file") or ""))
         risposta(await asyncio.to_thread(allegati.leggi_parte, username, file, parte, str(argomenti.get("cerca") or ""),
                                          _parti_insieme(stato)))
+    elif nome == "lavora_allegati":
+        try:
+            presi = file_allegati.scelti(stato.get("messages") or [], argomenti.get("file"))
+            dentro = []
+            for detto, url in presi[:file_allegati.QUANTI + 1]:
+                if not (trovato := await asyncio.to_thread(media.ottieni_media, url.rsplit("/", 1)[-1], username)):
+                    raise ValueError(f"«{detto or 'il file'}» non c'è più: chiedi all'utente di rimandarlo.")
+                dentro.append((detto if detto and detto != "media" else "Foto" if str(trovato[0]).startswith("image/") else "File", trovato[0], trovato[1]))
+            nuovi, com_e_andata = await argini.in_corsia("documenti", file_allegati.lavora, dentro, argomenti)
+        except (file_allegati.Errore, ValueError) as exc:
+            risposta(f"NON FATTO: {exc}")
+        else:
+            for col_nome, tipo, dati in nuovi:
+                stato["media"].append(await asyncio.to_thread(media.salva_media, username or "anonimo", tipo, dati))
+                stato.setdefault("nomi_file", {})[stato["media"][-1]] = re.sub(r"\s+(?=\.\w+\Z)", "", re.sub(r"\s+", " ", re.sub(r"[\[\]()`*_~!<>]+", " ", col_nome))).strip()[-90:]
+            risposta(("Fatto. " if nuovi else "NESSUN FILE NUOVO. ") + com_e_andata + (" I file nuovi sono già sotto la tua risposta, da scaricare: non scrivere link. Quelli di prima restano com'erano. Dillo in una o due frasi." if nuovi else ""))
     elif nome == "genera_video":
         prompt_media = (argomenti.get("prompt") or user_message or "").strip()
         try:
@@ -9874,7 +9891,7 @@ async def _esegui_chiamata(stato: dict, call: dict) -> None:
 
 _DA_SCARICARE = {"pptx": "Scarica la presentazione", "docx": "Scarica il documento Word", "xlsx": "Scarica il foglio Excel",
                  "pdf": "Scarica il PDF", "txt": "Scarica il file di testo", "csv": "Scarica il file CSV",
-                 "ics": "Aggiungi al calendario", "vcf": "Aggiungi alla rubrica"}
+                 "ics": "Aggiungi al calendario", "vcf": "Aggiungi alla rubrica", "zip": "Scarica i file"}
 
 
 _RE_IMMAGINE = re.compile(r"\((/media/[^)\s]+\.(?:jpe?g|png|webp|gif|heic|heif|avif|bmp))\)", re.I)

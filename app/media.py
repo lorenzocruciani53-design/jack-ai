@@ -54,6 +54,7 @@ ESTENSIONE = {
     "text/calendar": "ics",
     "text/vcard": "vcf",
     "text/csv": "csv",
+    "application/zip": "zip",
     "application/vnd.openxmlformats-officedocument.wordprocessingml.document": "docx",
     "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": "xlsx",
     "application/vnd.openxmlformats-officedocument.presentationml.presentation": "pptx",

@@ -1,0 +1,126 @@
+"""I file allegati in chat lavorati senza un PC (app/file_allegati.py). Senza AI e senza dati veri."""
+import os
+os.environ.update(OPENROUTER_API_KEY="", DATI_LOCALI="", SUPABASE_URL="", SUPABASE_KEY="", JACK_PERSONALE="", JACK_SFONDO="", AMMINISTRATORI="")
+os.environ.setdefault("SECRET_KEY", "t")
+import asyncio, io, json, pathlib, random, sys, time, zipfile
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
+from PIL import Image
+from pypdf import PdfReader, PdfWriter
+from app import ai_router, dieta, documenti, file_allegati as F, media, strumenti_ai
+
+ok = True
+def chk(n, c, extra=""):
+    global ok; print("OK  " if c else "FAIL", n, "" if c else extra); ok &= bool(c)
+
+
+def pdf(*testi) -> bytes:
+    insieme = PdfWriter()
+    for t in testi:
+        insieme.append(PdfReader(io.BytesIO(documenti.crea("pdf", "", sezioni=[{"titolo": "", "testo": t}])[1])))
+    b = io.BytesIO(); insieme.write(b)
+    return b.getvalue()
+
+
+def foto(larga, alta, formato="JPEG", rumore=False, modo="RGB") -> bytes:
+    if rumore:
+        random.seed(1)
+        im = Image.frombytes("RGB", (larga // 4, alta // 4), random.randbytes((larga // 4) * (alta // 4) * 3)).resize((larga, alta))
+    else:
+        im = Image.new(modo, (larga, alta), (200, 30, 30, 0) if modo == "RGBA" else (200, 30, 30))
+    b = io.BytesIO(); im.save(b, formato, **({"quality": 96} if formato == "JPEG" else {}))
+    return b.getvalue()
+
+
+def pagine(dati: bytes) -> list[str]:
+    return [p.extract_text().strip() for p in PdfReader(io.BytesIO(dati)).pages]
+
+
+def no(file, a) -> str:
+    try:
+        F.lavora(file, a)
+        return ""
+    except (F.Errore, ValueError) as e:
+        return str(e)
+
+
+P = "application/pdf"
+A, B = ("contratto.pdf", P, pdf("Uno", "Due", "Tre", "Quattro")), ("allegato.pdf", P, pdf("Cinque"))
+f, t = F.lavora([B, A], {"azione": "unisci"})
+chk("unisce nell'ordine detto", len(f) == 1 and pagine(f[0][2]) == ["Cinque", "Uno", "Due", "Tre", "Quattro"] and "5 pagine" in t, t)
+f, t = F.lavora([A, ("foto.jpg", "image/jpeg", foto(900, 1200)), ("due.png", "image/png", foto(1200, 900, "PNG", modo="RGBA"))], {"azione": "unisci", "nome": "Pratica"})
+r = PdfReader(io.BytesIO(f[0][2]))
+chk("PDF e foto insieme, e ogni foto col suo verso", f[0][0] == "Pratica.pdf" and len(r.pages) == 6 and r.pages[4].mediabox.height > r.pages[4].mediabox.width and r.pages[5].mediabox.width > r.pages[5].mediabox.height, t)
+f, _ = F.lavora([("ricetta.jpg", "image/jpeg", foto(900, 1200))], {"azione": "converti", "formato": "pdf"})
+chk("una foto diventa un PDF", f[0][0] == "ricetta.pdf" and len(PdfReader(io.BytesIO(f[0][2])).pages) == 1)
+f, t = F.lavora([A], {"azione": "pagine", "pagine": "2-3"})
+chk("prende le pagine", len(f) == 1 and pagine(f[0][2]) == ["Due", "Tre"], t)
+f, t = F.lavora([A], {"azione": "pagine", "pagine": "ultima", "togli": True})
+chk("toglie l'ultima", pagine(f[0][2]) == ["Uno", "Due", "Tre"], t)
+f, t = F.lavora([A], {"azione": "togli", "pagine": "1"})
+chk("«togli» come azione", pagine(f[0][2]) == ["Due", "Tre", "Quattro"], t)
+f, t = F.lavora([A], {"azione": "pagine"})
+chk("una per file, coi nomi", len(f) == 4 and f[1][0] == "contratto - pagina 2.pdf" and pagine(f[1][2]) == ["Due"], [x[0] for x in f])
+f, t = F.lavora([("lungo.pdf", P, pdf(*[f"Pagina {i}" for i in range(1, 15)]))], {"azione": "pagine"})
+chk("tanti file: uno zip", len(f) == 1 and f[0][0].endswith(".zip") and len(zipfile.ZipFile(io.BytesIO(f[0][2])).namelist()) == 14 and "zip" in t, t)
+f, t = F.lavora([A], {"azione": "gira", "gradi": 90, "pagine": "2"})
+r = PdfReader(io.BytesIO(f[0][2]))
+chk("gira solo la pagina detta", [p.rotation for p in r.pages] == [0, 90, 0, 0], [p.rotation for p in r.pages])
+f, t = F.lavora([("storta.jpg", "image/jpeg", foto(800, 400))], {"azione": "gira", "gradi": 270})
+chk("gira una foto", Image.open(io.BytesIO(f[0][2])).size == (400, 800) and f[0][0] == "storta.jpg")
+g = foto(3000, 2200, rumore=True)
+f, t = F.lavora([("grande.jpg", "image/jpeg", g)], {"azione": "alleggerisci", "peso_mb": 0.5})
+chk("una foto sotto al peso detto", len(f[0][2]) <= 0.5 * 2**20 and "NON" not in t, (len(g), len(f[0][2]), t))
+f, t = F.lavora([("grande.jpg", "image/jpeg", g)], {"azione": "alleggerisci", "lato": 800})
+chk("il lato detto", max(Image.open(io.BytesIO(f[0][2])).size) == 800)
+pesante = F.lavora([("a.jpg", "image/jpeg", g)], {"azione": "converti", "formato": "pdf"})[0][0][2]
+f, t = F.lavora([("scansione.pdf", P, pesante)], {"azione": "alleggerisci"})
+chk("un PDF di foto pesa meno e resta di una pagina", f and len(f[0][2]) < len(pesante) * 0.7 and len(PdfReader(io.BytesIO(f[0][2])).pages) == 1, (len(pesante), t))
+f, t = F.lavora([A], {"azione": "alleggerisci", "peso_mb": 0.0001})
+chk("un limite che non si raggiunge si dice", "NON è rispettato" in t or "già leggero" in t, t)
+f, t = F.lavora([("logo.png", "image/png", foto(300, 200, "PNG", modo="RGBA"))], {"azione": "converti", "formato": "JPG"})
+im = Image.open(io.BytesIO(f[0][2]))
+chk("PNG trasparente in JPG: fondo bianco", im.format == "JPEG" and min(im.getpixel((5, 5))) > 240 and f[0][0] == "logo.jpg", im.getpixel((5, 5)))
+f, t = F.lavora([("a.jpg", "image/jpeg", foto(300, 200))], {"azione": "converti", "formato": "png"})
+chk("JPG in PNG", Image.open(io.BytesIO(f[0][2])).format == "PNG" and f[0][1] == "image/png")
+f, t = F.lavora([A, A, ("x.docx", "application/x", b"ciao")], {"azione": "zip", "nome": "Documenti"})
+chk("uno zip, e due nomi uguali restano due file", f[0][0] == "Documenti.zip" and sorted(zipfile.ZipFile(io.BytesIO(f[0][2])).namelist()) == ["contratto 2.pdf", "contratto.pdf", "x.docx"])
+
+chk("un Word non si unisce, e lo dice", "x.docx" in no([A, ("x.docx", "application/x", b"ciao")], {"azione": "unisci"}))
+chk("una pagina che non c'è", "La pagina 9" in no([A], {"azione": "pagine", "pagine": "9"}))
+chk("togliere tutto no", "tutte" in no([A], {"azione": "pagine", "pagine": "1-4", "togli": True}) and "tutte" in no([A], {"azione": "pagine", "togli": True}))
+chk("un PDF rovinato", "rovinato" in no([("r.pdf", P, b"%PDF-1.4 niente")], {"azione": "pagine", "pagine": "1"}))
+chiuso = PdfWriter(clone_from=PdfReader(io.BytesIO(A[2]))); chiuso.encrypt("segreta", algorithm="RC4-128"); b = io.BytesIO(); chiuso.write(b)
+chk("con la password lo dice, e non la chiede", "password" in no([("c.pdf", P, b.getvalue())], {"azione": "pagine", "pagine": "1"}))
+chk("una foto che non si apre", "HEIC" in no([("i.heic", "image/heic", b"ftypheic" * 20)], {"azione": "converti", "formato": "jpg"}))
+chk("azione sconosciuta, niente file, troppi", "azione" in no([A], {"azione": "balla"}) and "Non trovo" in no([], {"azione": "unisci"}) and "troppi" in no([A] * 31, {"azione": "zip"}))
+chk("numeri scritti male", "numeri" in no([A], {"azione": "alleggerisci", "peso_mb": "poco"}))
+
+# --- quali file: dalla chat
+CHAT = [{"role": "user", "content": "![vecchio.pdf](/media/aaa.pdf) guarda"}, {"role": "assistant", "content": "Ecco [📎 Lettera.pdf](/media/ddd.pdf)"},
+        {"role": "user", "content": [{"type": "text", "text": "![uno.pdf](/media/bbb.pdf) ![due.pdf](/media/ccc.pdf) uniscili"}]}]
+chk("senza nomi: quelli dell'ultimo messaggio", F.scelti(CHAT, []) == [("uno.pdf", "/media/bbb.pdf"), ("due.pdf", "/media/ccc.pdf")], F.nella_chat(CHAT))
+chk("per nome, nell'ordine detto, anche quello fatto da Jack", [x[1] for x in F.scelti(CHAT, ["due.pdf", "lettera", "/media/aaa.pdf"])] == ["/media/ccc.pdf", "/media/ddd.pdf", "/media/aaa.pdf"])
+try:
+    F.scelti(CHAT, ["tre.pdf"]); chk("un nome che non c'è", False)
+except F.Errore as e:
+    chk("un nome che non c'è: dice quali ci sono", "uno.pdf" in str(e), e)
+
+# --- la strada vera
+u1, u2 = media.salva_media("prova.allegati", P, A[2]), media.salva_media("prova.allegati", P, B[2])
+def chiama(chi, a, testo):
+    s = {"messages": [{"role": "user", "content": testo}], "username": chi, "prefs": {}, "user_message": testo, "chiesto": testo, "media": [], "passi": [], "fonti": [], "nomi_attivi": {"lavora_allegati"}}
+    asyncio.run(ai_router._esegui_chiamata(s, {"id": "c", "function": {"name": "lavora_allegati", "arguments": json.dumps(a)}}))
+    return s, s["messages"][-1]["content"]
+T = f"![contratto.pdf]({u1}) ![allegato.pdf]({u2}) uniscili in un pdf solo"
+s, e = chiama("prova.allegati", {"azione": "unisci", "nome": "Tutto [insieme]"}, T)
+chk("dalla chat: un PDF solo da scaricare", len(s["media"]) == 1 and len(pagine(media.ottieni_media(s["media"][0].rsplit("/", 1)[-1])[1])) == 5 and "Fatto" in e, e)
+chk("col suo nome sul pulsante", "[📎 Tutto insieme.pdf](" in ai_router._chiudi(s, "Fatto.")["reply"], ai_router._chiudi(s, "Fatto.")["reply"])
+s, e = chiama("un.altro", {"azione": "unisci"}, T)
+chk("i file di un altro non si toccano", not s["media"] and "NON FATTO" in e, e)
+nomi = [t["function"]["name"] for t in strumenti_ai.TOOLS]
+chk("lo strumento c'è una volta", nomi.count("lavora_allegati") == 1)
+for frase in ("uniscimi questi due pdf", "togli la pagina 3", "è storta, girala", "pesa troppo per la mail", "me la fai in png?", "fanne un pdf unico", "riducila a 2 mega"):
+    chk(f"«{frase}» lo richiama", any(r.search(frase) and "lavora_allegati" in n for r, n in dieta._INTENTI))
+
+print("\ntutto ok" if ok else "\nCI SONO ERRORI")
+sys.exit(0 if ok else 1)
