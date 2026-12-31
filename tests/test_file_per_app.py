@@ -82,6 +82,8 @@ s, e = chiama({"formato": "excel", "titolo": "Prezzi", "fogli": PREZZI}, "fammi 
 chk("chiede un CSV e l'AI sceglie Excel: nasce un CSV", s["media"] and s["media"][0].endswith(".csv") and file_di(s)[1].decode("utf-8-sig").startswith("Nome;Prezzo\r\n\"Pane; integrale\""), e)
 s, e = chiama({"formato": "excel", "titolo": "Prezzi", "fogli": PREZZI}, "leggi il csv dei prezzi e fammi un excel")
 chk("dal CSV a Excel resta Excel", s["media"] and s["media"][0].endswith(".xlsx"), e)
+chk("i decimali all'italiana: «3.5» in Excel diventa una data", F.csv([["pane", 3.5], ["x", 40], ["y", "v1.2"]]).decode("utf-8-sig") == "pane;3,5\r\nx;40\r\ny;v1.2\r\n" and "3.5" in F.csv([["pane", 3.5]], ",").decode())
+chk("e lo dice", "doppio clic" in e or "doppio clic" in chiama({"formato": "csv", "titolo": "Prezzi", "fogli": PREZZI}, "fammi un csv con pane integrale 1,50 e latte 2")[1])
 chk("la virgola se la chiede", documenti.separatore("un csv separato da virgole") == "," and documenti.separatore("un csv col punto e virgola") == ";" and documenti.separatore("un csv") == ";")
 
 # --- i nomi

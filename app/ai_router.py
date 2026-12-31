@@ -9808,7 +9808,8 @@ async def _esegui_chiamata(stato: dict, call: dict) -> None:
             if guai:
                 da_rifare[quale] = stato["media"][-1]
             risposta(f"{descrizione[0].upper()}{descrizione[1:]} creato: il pulsante per scaricarlo compare sotto la "
-                     "tua risposta. Non scrivere link." + await _sul_suo_pc(stato, argomenti, tipo, dati, rifatto=rifatto) + tolto + documenti.formule_da_dire(guai))
+                     "tua risposta. Non scrivere link."
+                     + (" Separato dal punto e virgola: Excel in italiano lo apre col doppio clic, gia' in colonne." if tipo == "text/csv" and documenti.separatore(estranei.intera(stato)) == ";" else "") + await _sul_suo_pc(stato, argomenti, tipo, dati, rifatto=rifatto) + tolto + documenti.formule_da_dire(guai))
             if documenti.SINONIMI.get(che, che) == "excel":
                 chi_costa_meno.segna(stato, argomenti, estranei.intera(stato))
                 foglio_dai_documenti.nato(stato, next((str(n) for n in reversed(list(stato.get("messi_sul_pc") or ())) if str(n).lower().endswith(".xlsx")), ""))

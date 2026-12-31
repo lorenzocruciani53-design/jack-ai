@@ -213,6 +213,9 @@ def contatti(righe: list[list]) -> bytes:
 
 def csv(righe: list[list], separatore: str = ";") -> bytes:
     """Una tabella per gli altri programmi. Col punto e virgola: e' quello che Excel in italiano apre gia' diviso in colonne."""
+    def casella(c):
+        # Col punto e virgola i decimali vanno con la virgola: «3.5» in Excel italiano diventa il 3 maggio.
+        return "" if c is None else f"{c!r}".replace(".", ",") if isinstance(c, float) and separatore == ";" else c
     fuori = io.StringIO()
-    _csv.writer(fuori, delimiter=separatore, lineterminator="\r\n").writerows([["" if c is None else c for c in r] for r in righe])
+    _csv.writer(fuori, delimiter=separatore, lineterminator="\r\n").writerows([[casella(c) for c in r] for r in righe])
     return fuori.getvalue().encode("utf-8-sig")
