@@ -49,6 +49,8 @@ _INTENTI = [(re.compile(r, re.I), nomi) for r, nomi in (
      r"\bavatar\b|\bvideo\b", ("genera_immagine", "modifica_immagine", "genera_video")),
     (r"\bunisc|\bunir|\bunion|\bunific|\bmett\w+ insieme|\bdivid|\bsepar|\bspezz|\bestra[ei]|\bpagin[ae]\b|\bruot|\bgira|\bstort|\braddrizz|\bpesa|\bpeso\b|\blegger|\balleger|\balleggeri|\bcomprim|\bridu[cr]|\brimpicciol|\bridimension|"
      r"\bconvert|\btrasform|\bjpe?g\b|\bpng\b|\bwebp\b|\bheic\b|\bpdf\b|\bzip\b|\bmega\b|\bmegabyte|\b\d+ ?mb\b|\bmerge|\bsplit|\brotate|\bcompress|\bresize|\britagli|\bquadrat|\bbianco e nero|\bcollage|\bfototessera", ("lavora_allegati",)),
+    (r"\bgrafic[oi]\b|\bistogramm|\bdiagramma a|\ba torta\b|\bchart\b|\bgraph\b|\bplot\b|\bgráfic|\bgraphique|\bdiagramm", ("disegna_grafico",)),
+    (r"\borganigramm|\balber[oi] genealogic|\bgenealogic|\bgantt\b|\bmapp[ae] (?:concettual|mental)|\bdiagramm|\bcronoprogramm|\bschema (?:ad albero|dei|delle|della|del)\b|\borg ?chart|\bfamily tree|\bmind ?map", ("disegna_schema",)),
     (r"\bin quell[ao]\b|\bquell[ao] di prima\b|\brendil[ao]\b|\bcolor[ei]\b", ("modifica_immagine",)),
     (r"\bmeteo\b|che tempo|\bpiov|\bpiogg|\bnevic|\bneve\b|temperatur|previsioni|ombrello|\bvento\b|\bgradi\b|\bgiacca\b|"
      r"\bcappotto\b|\bcome mi vesto|\b(?:fa|far[aà]) (?:cald|fredd)",

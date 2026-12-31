@@ -716,7 +716,7 @@ async def _ciclo_promemoria() -> None:
         except Exception as exc:  # noqa: BLE001
             print(f"[promemoria] giro fallito: {exc!r}", file=sys.stderr)
         await asyncio.to_thread(neuroni.salva)
-        await asyncio.sleep(_INTERVALLO_PROMEMORIA_SECONDI)
+        await asyncio.sleep(promemoria.attesa(_INTERVALLO_PROMEMORIA_SECONDI))
 
 
 async def _esegui_attivita(p: dict) -> None:

@@ -207,6 +207,21 @@ def fuso_di(username: str) -> ZoneInfo:
     return fuso
 
 
+PRECISI: list[float] = []   # quando suonano i timer: il giro dei promemoria si sveglia in quel momento, non al minuto dopo
+
+
+def al_secondo(quando: float) -> None:
+    PRECISI.append(quando)
+    del PRECISI[:-500]
+
+
+def attesa(ogni: float) -> float:
+    """Quanto dormire prima del prossimo giro."""
+    adesso = time.time()
+    PRECISI[:] = [t for t in PRECISI if t > adesso]
+    return max(0.5, min([ogni, *(t - adesso + 0.3 for t in PRECISI)]))
+
+
 def di_jack(p: dict) -> bool:
     return da_eseguire(p).startswith(_DI_JACK)
 

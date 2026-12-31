@@ -152,6 +152,8 @@ _INTENTI_STRUMENTI = [(re.compile(r, re.I), nomi) for r, nomi in (
     (r"presentazion|\bslide|powerpoint", ("crea_presentazione",)),
     (r"\bword\b|\bexcel\b|\bpdf\b|\bfile\b|\bdocumento\b|foglio di calcolo|\brubrica\b|\b(?:nel|al|per il) calendario\b|\bcsv\b", ("crea_file",)),
     (r"\bunisc|\bunir|\bdivid|\bsepar|\bestra[ei]|\bpagin[ae]\b|\bruot|\bgira|\bstort|\bpesa\b|\blegger|\balleger|\bcomprim|\briduci|\brimpicciol|\bconvert|\btrasform|\bjpe?g\b|\bpng\b|\bpdf\b|\bzip\b|\b\d+ ?mb\b", ("lavora_allegati",)),
+    (r"\borganigramm|\balber[oi] genealogic|\bgenealogic|\bgantt\b|\bmapp[ae] (?:concettual|mental)|\bdiagramm|\bcronoprogramm|\bschema (?:ad albero|dei|delle|della|del)\b", ("disegna_schema",)),
+    (r"\bgrafic[oi]\b|\bistogramm|\bdiagramma a|\ba torta\b", ("disegna_grafico",)),
     (r"\bapp\b|\bsito\b|pagina web|\bgioco\b|volantin|\binvito\b", ("fai_un_sito", "pubblica_app")),
     (r"interrogami|ripass|\bschede\b|flashcard", ("ripasso", "crea_schede", "esito_scheda", "programma_ripasso")),
     (r"\bdiario\b", ("scrivi_diario", "leggi_diario")),

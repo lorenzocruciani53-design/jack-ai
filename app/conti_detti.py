@@ -382,6 +382,9 @@ _RE_PRIMA_DEL_CONTO = re.compile(r"(?:\d ?[:%]|[-−+*×/÷^(]|\b(?:meno|piu|per
 _RE_DOPO_IL_CONTO = re.compile(r" ?(?:[-−+*×:/÷^)]|(?:meno|piu|per|x|diviso|fratto|elevato|al quadrato|al cubo)\b) ?[\d(a]|,\d|\^")
 
 
+_RE_UNO_DIVERSO = re.compile(rf"\b(?:divid\w*|spartir\w*|spartisc\w*|conto (?:di|da)) (?:il conto (?:di|da) )?(?:€ ?)?{_N}{_EURO}? (?:in|tra|fra) (\d{{1,3}})\b(?! ?(?:rate|mesi|anni))[^.!?]{{0,90}}?\b(?:€ ?)?{_N}{_EURO}? (?:in )?(meno|piu) (?:degli altri|di tutti|di noi|rispetto)")
+
+
 def fatti(messaggio: str) -> list[str]:
     """I conti gia' fatti, da dare all'AI. [] se la domanda non ne ha."""
     testo = messaggio or ""
@@ -391,6 +394,11 @@ def fatti(messaggio: str) -> list[str]:
     if not re.search(r"\d", t) or _RE_PER_MILLE.search(testo) or re.search(r"\d ?(?:mila|milion|miliard)", t):
         return []
     note: list[str] = []
+    if m := _RE_UNO_DIVERSO.search(t):   # «187,50 in 5, Luca paga 10 euro in meno degli altri»: l'AI toglieva 10 dalla quota uguale, e la somma non era piu' quella che diceva lui (31/12/2026)
+        totale, n, diff = _num(m[1]), int(m[2]), _num(m[3]) * (-1 if m[4] == "meno" else 1)
+        altri = (totale - diff) / n
+        if 2 <= n <= 100 and altri > 0 and altri + diff >= 0:
+            return [f"{scritto(totale)} euro in {n}, con uno che paga {scritto(abs(diff))} euro in {m[4]} degli altri: lui {_circa(altri + diff)} euro, ognuno degli altri {n - 1} {_circa(altri)} euro (la differenza è proprio {scritto(abs(diff))} e la somma torna {scritto(totale)})"]
     for m in _RE_IVA.finditer(t):
         base, quota = _num(m[1]), _num(m[2]) if m[2] else 22
         note.append(f"{scritto(base)} più IVA al {scritto(quota)}% fa {_circa(base * (1 + quota / 100))} (l'IVA è {_circa(base * quota / 100)})")

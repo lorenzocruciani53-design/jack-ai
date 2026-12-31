@@ -609,6 +609,43 @@ TOOLS = [
     {
         "type": "function",
         "function": {
+            "name": "disegna_schema",
+            "description": "Disegna caselle collegate e le mostra in chat come immagine. «albero»: organigramma, albero genealogico, mappa concettuale o mentale (ogni voce dice sotto quale sta). «gantt»: le fasi di un lavoro nel tempo, ognuna con data d'inizio e di fine. Usala sempre per questi, mai genera_immagine né una pagina online.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "tipo": {"type": "string", "enum": ["albero", "gantt"]},
+                    "titolo": {"type": "string"},
+                    "voci": {"type": "array", "items": {"type": "object", "properties": {
+                        "nome": {"type": "string", "description": "il testo della casella, corto; una coppia di nonni sta in una casella sola: «Gino e Pina»"},
+                        "nota": {"type": "string", "description": "seconda riga: il ruolo, l'anno"},
+                        "sotto": {"type": "string", "description": "albero: il nome esatto della casella da cui dipende; vuoto per quella in cima"},
+                        "inizio": {"type": "string", "description": "gantt: AAAA-MM-GG"}, "fine": {"type": "string", "description": "gantt: AAAA-MM-GG"}}, "required": ["nome"]}},
+                },
+                "required": ["tipo", "voci"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "disegna_grafico",
+            "description": "Disegna un grafico coi numeri dati e lo mostra nella chat come immagine: barre per confrontare, torta per le parti di un totale, linee per l'andamento nel tempo. Usala ogni volta che l'utente chiede un grafico, coi numeri che ha scritto, di un allegato o di una tabella qui sopra. Mai numeri inventati.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "tipo": {"type": "string", "enum": ["barre", "torta", "linee"]},
+                    "titolo": {"type": "string"},
+                    "voci": {"type": "array", "items": {"type": "object", "properties": {"nome": {"type": "string"}, "valore": {"type": "number"}}, "required": ["nome", "valore"]}},
+                    "unita": {"type": "string", "description": "€, %, kg… vuoto se non c'e'"},
+                },
+                "required": ["tipo", "voci"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
             "name": "lavora_allegati",
             "description": (
                 "Lavora i file che l'utente ha allegato in questa chat e gli dà quelli nuovi: unire PDF e foto in un PDF solo, prendere, togliere o separare pagine, girarle, far pesare meno "

@@ -164,7 +164,7 @@ chi canta in piazza a Lecce il 31 dicembre?|concerto piazza Lecce 31 dicembre
 dove compro una carta regalo per Decathlon?|carta regalo Decathlon dove si compra
 regali a Milano aperti la domenica|negozi regali Milano domenica
 voglio regalare a mio figlio Minecraft, quanto costa?|Minecraft Nintendo Switch prezzo
-""".strip().split("\n")
+""".replace("spese 2026", f"spese {__import__('time').localtime().tm_year}").strip().split("\n")   # l'anno vecchio Jack lo aggiorna da solo: la prova cadeva a Capodanno
 CODE = ("", " e scrivilo in un file sul desktop", ", poi crea un foglio Excel sul desktop con quello che trovi", ". Salva tutto nei Documenti.", ". Scrivi la risposta nel file appunti.txt", " e mettimelo in un documento Word sulla scrivania")
 
 

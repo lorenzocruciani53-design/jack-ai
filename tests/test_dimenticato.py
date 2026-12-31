@@ -35,6 +35,15 @@ for nome, q, t in (("quante frasi e quante versioni", "scrivi un messaggio ai vi
                    ("una cosa falsa", "lettera di referenze che dice che ho lavorato 5 anni da lui, in realtà erano 8 mesi", "Ha lavorato con noi con serietà e puntualità."),
                    ("il giorno col mese a numeri", "disdetta della palestra dal 12 marzo 2027, grazie davvero", "Disdico l'abbonamento dal 12/03/2027.")):
     chk(f"non conta: {nome}", D.manca(q, t) == [], D.manca(q, t))
+LEGGE = "scrivi al sito Scarpamia che voglio restituire le scarpe, consegnate 20 giorni fa e per legge ho 30 giorni di ripensamento. ordine 7718. Ilaria Corti"
+chk("una legge che crede lui non si rimette", D.manca(LEGGE, "Gentile Scarpamia, recedo dall'ordine 7718, consegnato 20 giorni fa. Ilaria Corti") == [], D.manca(LEGGE, "Gentile Scarpamia, recedo dall'ordine 7718, consegnato 20 giorni fa. Ilaria Corti"))
+CASA = "scrivi al padrone di casa che lascio l'appartamento, ho un 4+4 e basta avvisare un mese prima quindi me ne vado il 29 gennaio. Andrea Conti"
+chk("nemmeno il preavviso", D.manca(CASA, "Lascio la casa con 6 mesi di preavviso, vorrei andare via il 29 gennaio. Andrea Conti") == [], D.manca(CASA, "Lascio la casa con 6 mesi di preavviso, vorrei andare via il 29 gennaio. Andrea Conti"))
+chk("ma il giorno sì", D.manca(CASA, "Lascio la casa. Andrea Conti") == ["29 gennaio"], D.manca(CASA, "Lascio la casa. Andrea Conti"))
+chk("il portafoglio trovato: soldi e nome non si dicono", D.manca("ho trovato un portafoglio al parco, voglio mettere un post: dentro ci sono 70 euro e una tessera a nome Bianchi", "Ho trovato un portafoglio al parco: ditemi com'è fatto.") == [])
+chk("«non ho scuse» non chiede di scusarsi", D.manca("mail alla prof, il capitolo non è pronto, non ho scuse sono rimasto indietro e basta", "Gentile prof, il capitolo non è pronto: sono rimasto indietro.") == [])
+chk("un numero che c'era non si cambia", D.scegli(VENDO, "```testo\n" + A + " Pesa 30 chili.\n```", A + " Prezzo: 90 euro.") == "```testo\n" + A + " Pesa 30 chili.\n```")
+chk("un consiglio non è un testo da mandare", D.richiesta(VENDO, "Dipende da dove lo metti.\n\n- **Scegli** il gruppo di Chieri.") == [])
 prima = time.process_time()
 for t in ("9 " * 750, "'" * 1500, "a'b " * 370, "Anna " * 300, "«" * 1400, "12.30 " * 250, "senza " * 250):
     D.manca(t, t * 3); D.manca(t, "x"); D.scegli(t, f"```testo\n{t}\n```", t + " 7")
