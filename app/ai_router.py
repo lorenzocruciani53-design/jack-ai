@@ -23,7 +23,7 @@ from urllib.parse import unquote_plus, urlparse
 
 import httpx
 
-from . import argini, codice, codice_qr, programmi_pronti, config, documenti, temporanee, immagini, media, modifica_foto, registro, memoria, preferenze, presentazioni, promemoria, provider_ai, push, search, storage, strumenti, webpage, voce_veloce
+from . import argini, codice, codice_qr, da_stampare, timer_detto, programmi_pronti, config, documenti, temporanee, immagini, media, modifica_foto, registro, memoria, preferenze, presentazioni, promemoria, provider_ai, push, search, storage, strumenti, webpage, voce_veloce
 from . import lavori, memoria_semantica, provider_claude, ragionamento, ricerca_profonda
 from . import collegamento_pc, comandi_che_guardano, cornice, crediti, credito, domande, generatore, insieme, lingue, neuroni, permessi_code, piani, quote_ai
 from . import allegati, connettori, connettori_strumenti
@@ -1123,7 +1123,7 @@ _STATO_STRUMENTI = {
     "ricerca_web": "Cerco sul web…", "leggi_pagina_web": "Leggo la pagina…", "ricerca_approfondita": "Leggo più fonti insieme…",
     "crea_presentazione": "Preparo le diapositive…", "crea_file": "Preparo il file…", "modifica_immagine": "Modifico la foto…", "registra_nel_registro": "Lo segno nel registro…",
     "leggi_registro": "Guardo il registro…", "elimina_dal_registro": "Tolgo dal registro…", "genera_immagine": "Creo l'immagine…", "genera_video": "Creo il video…",
-    "leggi_allegato": "Rileggo l'allegato…", "lavora_allegati": "Preparo il file…",
+    "leggi_allegato": "Rileggo l'allegato…", "lavora_allegati": "Preparo il file…", "disegna_grafico": "Disegno il grafico…",
     "ricorda_informazione": "Memoria aggiornata", "calcola": "Faccio il calcolo…",
     "meteo": "Controllo il meteo…", "data_ora": "Controllo la data…",
     "cerca_nelle_conversazioni_passate": "Cerco nelle chat passate…",
@@ -3681,6 +3681,13 @@ async def chat_completion(
             fatto = f"{codice_qr.detto(nel_qr[1])}\n\n![media]({disegno})"
         _evento("testo", fatto)
         return {"reply": fatto, "passi": [], "fonti": [], "azioni": []}
+    # Un grafico coi numeri dati, un sudoku, un cruciverba, le etichette, un timer: li fa il programma, e tornano (da_stampare.py, timer_detto.py, 31/12/2026).
+    if (isinstance(user_message, str) and domanda is None and not (image_data_url or video_frames or contestato or luogo_pc or progetto_codice or _IN_LAVORO.get() or _MANO.get())
+            and all(prefs.get(k) in (None, "", "it") for k in ("lingua", "lingua_app")) and not lingua_certa(chiesto) and (fatto := await _disegnato(chiesto, username, prefs, vocale))):
+        if significato:
+            significato.cancel()
+        registro_ai.tipo("senza AI")
+        return fatto
     # «Sì» alla domanda di Jack, e «chiudi/cancella le chat»: cosa vuol dire lo dice l'app, accanto al messaggio (22/12/2026).
     sulle_chat = elimina_chat.cosa_vuole(chiesto) if conv_id_corrente and not vocale else ""
     if isinstance(user_message, str) and modo_code != "piano" and not (_IN_LAVORO.get() or _MANO.get()):
@@ -9849,6 +9856,14 @@ async def _esegui_chiamata(stato: dict, call: dict) -> None:
         file = _trova_allegato(stato, str(argomenti.get("file") or ""))
         risposta(await asyncio.to_thread(allegati.leggi_parte, username, file, parte, str(argomenti.get("cerca") or ""),
                                          _parti_insieme(stato)))
+    elif nome == "disegna_grafico":
+        try:
+            voci = [(v.get("nome"), v.get("valore")) if isinstance(v, dict) else v for v in (argomenti.get("voci") or []) if isinstance(v, dict) or isinstance(v, (list, tuple)) and len(v) == 2]
+            png = await argini.in_corsia("documenti", da_stampare.grafico, voci, str(argomenti.get("tipo") or ""), str(argomenti.get("titolo") or ""), str(argomenti.get("unita") or ""))
+            stato["media"].append(await asyncio.to_thread(media.salva_media, username or "anonimo", "image/png", png))
+            risposta("Fatto: il grafico è già sotto la tua risposta. Non scrivere link e non spiegare come farlo in Excel: di' in una o due frasi che cosa si vede.")
+        except ValueError as exc:
+            risposta(f"NON FATTO: {exc}")
     elif nome == "lavora_allegati":
         try:
             nuovi, com_e_andata = await _lavora_allegati(stato, username, file_allegati.scelti(stato.get("messages") or [], argomenti.get("file")), argomenti)
@@ -9918,6 +9933,37 @@ async def _lavora_allegati(stato: dict, username: str, presi: list[tuple[str, st
         stato["media"].append(await asyncio.to_thread(media.salva_media, username or "anonimo", tipo, dati))
         stato.setdefault("nomi_file", {})[stato["media"][-1]] = re.sub(r"\s+(?=\.\w+\Z)", "", re.sub(r"\s+", " ", re.sub(r"[\[\]()`*_~!<>]+", " ", col_nome))).strip()[-90:]
     return nuovi, com_e_andata
+
+
+async def _disegnato(chiesto: str, username: str, prefs: dict, vocale: bool = False) -> dict | None:
+    """Il timer partito, il grafico, il foglio da stampare. None = non e' questo, o non e' venuto: ci pensa l'AI."""
+    if username and (timer := timer_detto.chiesto(chiesto)):
+        try:
+            detto = await asyncio.to_thread(timer_detto.metti, username, *timer)
+        except ValueError as exc:
+            detto = f"Il timer non è partito. {str(exc)[:1].upper()}{str(exc)[1:]}"
+        detto = detto.replace("**", "") if vocale else detto
+        _evento("testo", detto)
+        return {"reply": detto, "passi": [], "fonti": [], "azioni": []}
+    if vocale or not (cosa := da_stampare.chiesto(chiesto)):
+        return None
+    _evento("stato", "Disegno il grafico…" if cosa["tipo"] == "grafico" else "Preparo il foglio…")
+    parole: list = []
+    if cosa["tipo"] == "cruciverba" or cosa["tipo"] == "nascoste" and not cosa["parole"]:
+        for calore in (0.4, 0.9):   # la seconda volta altre parole, se quelle buone sono troppo poche
+            parole += [x for x in da_stampare.parole_dette(await _una_riga(da_stampare.domanda_parole(cosa), False, 14.0, 900, calore, campo=campi.TESTO)) if x[0] not in {p for p, _d in parole}]
+            if len(parole) >= cosa["quante"] + 2:
+                break
+    try:
+        file, detto = await argini.in_corsia("documenti", da_stampare.fatto, cosa, parole)
+    except ValueError:
+        return None
+    stato: dict = {"username": username, "media": []}
+    for nome, tipo, dati in file:
+        stato["media"].append(await asyncio.to_thread(media.salva_media, username or "anonimo", tipo, dati))
+        if tipo != "image/png":
+            stato.setdefault("nomi_file", {})[stato["media"][-1]] = nome
+    return {**_chiudi(stato, detto), "passi": []}
 
 
 async def sui_file_mandati(testo: str, marcatori: list[str], username: str, history: list | None = None) -> dict | None:

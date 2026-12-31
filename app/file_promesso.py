@@ -11,7 +11,7 @@ from . import documenti, nella_cartella, tabelle_scritte
 
 _I = re.IGNORECASE
 _FORMATI = (("pdf", re.compile(r"\bpdf\b", _I)), ("word", re.compile(r"\bword\b|\bdocx?\b", _I)), ("excel", re.compile(r"\bexcel\b|\bxlsx?\b|\bfoglio di calcolo\b", _I)))
-_CARTE = r"guida|manuale|contratto|lettera|modulo|regolamento|verbale|offerta|preventivo|listino|delega|diffida|informativa|checklist|elenco|tabella|registro|menu|menù|relazione|ordine|proposta|circolare|comunicazione|scheda|dichiarazione|disdetta|capitolato|privacy|volantino"
+_CARTE = r"guida|manuale|contratto|lettera|modulo|regolamento|verbale|offerta|preventivo|listino|delega|diffida|informativa|checklist|elenco|tabella|registro|menu|menù|relazione|ordine|proposta|ricevuta|quietanza|circolare|comunicazione|scheda|dichiarazione|disdetta|capitolato|privacy|volantino"
 _FALLO = re.compile(r"\b(?:fa(?:i|mmi|cci|mmelo|mmela|re|rmi)|crea\w*|scriv(?:i|imi|ere|ermi)|prepar\w+|gener\w+|compil\w+|butta(?:mi)? gi[uù]|mi serve|mi servirebbe|ho bisogno di|vorrei|voglio|dammi|"
                     r"make|create|write|draft|prepare|generate)\b|^\W*(?:(?:una?|il|la|lo) )?(?:" + _CARTE + r")\b", _I)   # anche «Verbale di assemblea in Word: …», senza verbo
 # Si parla di un file che c'e' gia', o si chiede come si fa.
@@ -24,6 +24,8 @@ _NON_PUO = re.compile(r"[^.!?\n]*\bnon (?:posso|riesco|sono in grado|ho modo)\b[
 _TABELLA = re.compile(r"(?:^[ \t]*\|.+\|[ \t]*\n){2,}(?:^[ \t]*\|.+\|[ \t]*$)?", re.M)
 _MINIMO = 450
 # Parla del documento invece di scriverlo: «Conferma che vuoi che generi il file», «Scarica il file e consegnalo».
+# Una ricevuta o un cartello sono corti: bastano poche righe, se stanno nel loro riquadro (31/12/2026).
+_CORTE = re.compile(r"\b(?:ricevut\w+|quietanz\w+|deleg\w+|dichiarazion\w+|autocertificazion\w+|cartell[oi]|avvis[oi]|invit[oi]|attestat[oi]|disdett\w+|biglietti?n?i?|letter\w+)\b", _I)
 _NE_PARLA = re.compile(r"\bconferma (?:che|se)\b[^.\n]{0,40}\b(?:file|word|pdf|excel|genero|generi)\b|\b(?:vuoi|confermi) che (?:generi|crei|prepari|scriva)\b|\bti (?:preparo|creo|genero) (?:il|la|un|una) (?:documento|file|word|pdf|lettera|guida|contratto)\b|"
                         r"\bnon ti scrivo\b|\b(?:scarica|apri) il file\b|\bprocedo (?:con|a) (?:la )?(?:crea|gener|scriv)", _I)
 _DICE_FATTO = re.compile(r"\bscaricarl[oa]\b|\b(?:ho (?:gi[aà] )?(?:preparat|creat|scritt|generat|compilat)[oa]|(?:e|è) pront[oa])\b[^.\n]{0,90}\b(?:pdf|word|excel|file)\b", _I)
@@ -73,9 +75,11 @@ def riscrivi(chiesto) -> str:
     return RISCRIVI + (" Mettilo tutto in una tabella con le barre «|», la prima riga coi nomi delle colonne." if formato_chiesto(chiesto) == "excel" else "")
 
 
-def _il_documento(risposta: str) -> str:
+def _il_documento(risposta: str, chiesto="") -> str:
     """Il documento dentro alla risposta: senza «Ecco la guida» sopra e «Vuoi che…» sotto."""
     riquadri = [r for r in re.findall(r"```[a-z]*\n(.*?)```", risposta, re.S) if len(r) > _MINIMO or len(r) > 150 and nella_cartella.e_una_lettera([r])]
+    if not riquadri and _CORTE.search(str(chiesto or "")):
+        riquadri = [r for r in re.findall(r"```testo\n(.*?)```", risposta, re.S) if len(r.strip()) > 80]
     if riquadri:
         return max(riquadri, key=len).strip()
     parti = [p for p in re.split(r"\n\s*\n", re.sub(r"```.*?(?:```|\Z)", "", _NON_PUO.sub("", risposta), flags=re.S)) if p.strip() and not re.fullmatch(r"\s*[-*_]{3,}\s*", p)]
@@ -126,7 +130,7 @@ def _chiamata_scritta(risposta: str, formato: str, chiesto="") -> tuple[str, byt
 
 def nome_di(risposta, chiesto) -> str:
     """Come si chiama il documento preso dalla risposta: il suo titolo."""
-    titolo = _titolo(_il_documento(str(risposta or "")), str(chiesto or ""))[0]
+    titolo = _titolo(_il_documento(str(risposta or ""), chiesto), str(chiesto or ""))[0]
     return "" if titolo == "Documento" else titolo
 
 
@@ -137,7 +141,8 @@ def dal_testo(chiesto, risposta) -> tuple[str, bytes, str, str] | None:
         return None
     if scritta := _chiamata_scritta(risposta, formato, chiesto):
         return scritta
-    testo = _il_documento(risposta)
+    testo = _il_documento(risposta, chiesto)
+    corta = _CORTE.search(chiesto) and f"```testo\n{testo}" in risposta.replace("```testo\n\n", "```testo\n")
     if _NE_PARLA.search(testo):
         return None
     tabelle = [r for m in _TABELLA.finditer(testo + "\n") if (r := tabelle_scritte.dal_testo(m[0]))]
@@ -145,7 +150,7 @@ def dal_testo(chiesto, risposta) -> tuple[str, bytes, str, str] | None:
     if formato == "excel":
         if not tabelle:
             return None
-    elif len(testo) < _MINIMO and not (len(testo) > 150 and nella_cartella.e_una_lettera([testo])) and not (tabelle and len(tabelle[0]) > 2):
+    elif len(testo) < _MINIMO and not corta and not (len(testo) > 150 and nella_cartella.e_una_lettera([testo])) and not (tabelle and len(tabelle[0]) > 2):
         return None
     titolo, corpo = _titolo(testo, chiesto)
     if nella_cartella.e_una_lettera([testo]):   # in cima a una lettera non ci va «Lettera»

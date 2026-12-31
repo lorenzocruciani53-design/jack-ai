@@ -222,6 +222,10 @@ _NE_PARLA = re.compile(rf"(?i)\b(?:pag[ahou]|piano|sald|compr|acquist|bonific|ab
 _SOLO_GRAZIE = re.compile(r"(?i)\W*(?:grazie|thanks|thank you)(?:\W+(?:mille|tante|infinite|jack|ciao|di tutto|a lot|so much))*\W*")   # «grazie», sotto a «vuoi che proceda con l'acquisto?»: saluta, non ordina
 
 
+# «Dividi 187,50 in 5, Luca paga 10 euro in meno degli altri»: e' un conto da fare, non un pagamento (31/12/2026).
+_UN_CONTO = re.compile(r"(?i)\bpag(?:a|o|ano|hi|iamo|he?r[aà]|are)\b(?=[^.!?\n]{0,30}\b(?:in\s+)?(?:meno|pi[uù])\s+(?:degli\s+altri|di\s+tutti|di\s+noi|rispetto))")
+
+
 def genere(messaggio, prima=(), risposta: str = "") -> str:
     """Di che pagamento o prenotazione parla l'utente (PAGA, PAGATO, ESITO, PRENOTA, PRENOTATO), "" se non ne parla o vuole una
     spiegazione, un testo, una notizia. prima: i suoi messaggi di prima, dal piu' recente, e risposta: l'ultima di Jack, per capire
@@ -230,7 +234,7 @@ def genere(messaggio, prima=(), risposta: str = "") -> str:
         return ""
     if len(messaggio) > 1000:    # in un messaggio lungo la richiesta sta all'inizio o in fondo
         messaggio = messaggio[:500] + "\n" + messaggio[-400:]
-    testo = azioni_pc.senza_errori(messaggio)
+    testo = azioni_pc.senza_errori(_UN_CONTO.sub("mette", messaggio))
     if _NE_PARLA.search(testo) and (che := _di_che(testo)):
         return che
     prima = [p for p in prima if isinstance(p, str)][:3]
@@ -256,7 +260,7 @@ _SE_NE_PARLA = re.compile(r"(?i)\b(?:compr\w+|acquist\w+|ordin(?:a|are|ami|armi|
 
 def fuori_posto(domanda: str, risposta: str) -> str:
     """La risposta senza le frasi su chi paga, quando nessuno ha chiesto a Jack di pagare o comprare. Dentro i blocchi non si tocca niente."""
-    if not isinstance(risposta, str) or not isinstance(domanda, str) or not _NON_PAGO_IO.search(risposta) or genere(domanda) or _SE_NE_PARLA.search(domanda):
+    if not isinstance(risposta, str) or not isinstance(domanda, str) or not _NON_PAGO_IO.search(risposta) or genere(domanda) or _SE_NE_PARLA.search(_UN_CONTO.sub("mette", domanda)):
         return risposta
     pezzi = re.split(r"(```.*?(?:```|\Z))", risposta, flags=re.S)
     for i in range(0, len(pezzi), 2):

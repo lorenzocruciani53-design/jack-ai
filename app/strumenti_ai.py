@@ -609,6 +609,23 @@ TOOLS = [
     {
         "type": "function",
         "function": {
+            "name": "disegna_grafico",
+            "description": "Disegna un grafico coi numeri dati e lo mostra nella chat come immagine: barre per confrontare, torta per le parti di un totale, linee per l'andamento nel tempo. Usala ogni volta che l'utente chiede un grafico, coi numeri che ha scritto, di un allegato o di una tabella qui sopra. Mai numeri inventati.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "tipo": {"type": "string", "enum": ["barre", "torta", "linee"]},
+                    "titolo": {"type": "string"},
+                    "voci": {"type": "array", "items": {"type": "object", "properties": {"nome": {"type": "string"}, "valore": {"type": "number"}}, "required": ["nome", "valore"]}},
+                    "unita": {"type": "string", "description": "€, %, kg… vuoto se non c'e'"},
+                },
+                "required": ["tipo", "voci"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
             "name": "lavora_allegati",
             "description": (
                 "Lavora i file che l'utente ha allegato in questa chat e gli dà quelli nuovi: unire PDF e foto in un PDF solo, prendere, togliere o separare pagine, girarle, far pesare meno "
