@@ -40,6 +40,11 @@ O = datetime.date(2026, 12, 31)
 for t, n in (("31 dic (mer): 8-15. 1 gen (gio): chiuso. 2–3 gen (ven–sab): normale", 3), ("31 dic (gio) e 2–3 gen (sab–dom)", 0), ("Venerdì 1 gennaio simile. Da lunedì 5 torna il sole", 1),
              ("Venerdì 1 gennaio: aperto. Lunedì 8-18, sabato 10 euro, lunedì 4 riapre", 0), ("sabato 5 arriva Marta", 0), ("mer 31 dic", 1), ("Fri 1 Jan (chiuso)", 0)):
     ver(len(g.sbagliati(t, O)) == n, f"{n} giorni sbagliati in «{t}»", g.sbagliati(t, O))
+vera, g.cerca_bene.oggi_da_lui = g.cerca_bene.oggi_da_lui, lambda: O
+S = {"chiesto": "que tiempo hara en Roma esta semana?", "messages": [{"role": "user", "content": "que tiempo hara en Roma esta semana?"}]}
+ver("5 gennaio 2027 è martedì" in g.manca(dict(S), "Oggi giovedì 31 dicembre nuvoloso, venerdì 1 gennaio simile. A partire dal lunedì 5 gennaio tempo più stabile."), "«a partire dal lunedì 5 gennaio» torna indietro")
+ver(g.manca(dict(S), "Oggi giovedì 31 dicembre nuvoloso, venerdì 1 gennaio simile. A partire dal lunedì 4 gennaio tempo più stabile.") == "", "col giorno giusto no")
+g.cerca_bene.oggi_da_lui = vera
 import time  # noqa: E402
 t0 = time.process_time()
 for t in ("31 dic ( " * 3000, "lunedi 5 " * 3000, "a_b " * 5000, ". " * 5000, "1 gen (" + " " * 9000):

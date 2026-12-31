@@ -591,7 +591,13 @@ def _di_questi_giorni(stato: dict, risposta: str) -> list[tuple[str, datetime.da
         if len({g for m in [*_FRA_PARENTESI.finditer(t.replace("*", "")), *_DATA.finditer(t)] if (g := (m.groupdict().get("n") or m.groupdict().get("n2"))) and any(int(g) == (oggi + datetime.timedelta(n)).day for n in range(14))}) < 2:
             return []
     t = t.replace("*", "")
-    return [(come, g) for come, g in sbagliati(risposta, oggi) if 0 <= (g - oggi).days < 15 and not re.search(r"\d{4}", come) and not _DOPO_QUELLA.search(t, max(0, (da := t.find(come)) - 60), max(0, da)) and not _AL_PASSATO.search(t, max(0, da - 60), da + len(come) + 40)]
+
+    def di_adesso(come: str, g: datetime.date) -> bool:
+        da = max(0, t.find(come))
+        if not 0 <= (g - oggi).days < 15 or re.search(r"\d{4}", come) or _AL_PASSATO.search(t, max(0, da - 60), da + len(come) + 40):
+            return False
+        return not any(x[0] not in ("dal", "dall", "from", "since") for x in _DOPO_QUELLA.finditer(t, max(0, da - 60), da))   # «a partire dal lunedi' 5» deve venire
+    return [x for x in sbagliati(risposta, oggi) if di_adesso(*x)]
 
 
 def manca(stato: dict, risposta) -> str:
