@@ -44,6 +44,8 @@ DOMANDE, CHIESTE, RISPOSTA = [], [], [""]   # quello che si e' chiesto all'utent
 
 async def _chiedi(utente, pc, azione, a=None, attesa=0, **_):
     CHIESTE.append(dict(a or {}))
+    if azione.startswith(("browser_", "schermo_")) or azione in ("comando_pc", "sveglia"):   # questa casa e' fatta di file: mai un browser, un programma o un comando veri sul computer di chi prova (31/12/2026: si era aperto Chrome)
+        return {"ok": False, "errore": "in questa prova non ci sono browser ne' programmi"}
     return pc_strumenti.esegui(azione, dict(a or {}))
 
 

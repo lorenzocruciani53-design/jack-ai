@@ -116,6 +116,11 @@ def _italiano(testo: str) -> bool:
     return len(_PAROLE_ITALIANE.findall(testo)) > len(_PAROLE_DI_ALTRI.findall(testo))
 
 
+# «I file spostati ieri», «ognuno li ha chiamati come gli pareva»: raccontano. Un ordine con «ti» ha davanti un taglio e dopo la cosa: «annotati il numero», «collegati al sito» (31/12/2026)
+_RACCONTATO = re.compile(r"(?i)\w+ati")
+_DOVE_VA = re.compile(r"(?i)\s{1,3}(?:(?:a|al|allo|alla|ai|agli|alle|in|nel|nello|nella|nei|nelle|su|sul|sullo|sulla|con)\s|(?:all|nell|sull)['’])")
+
+
 _TANTO_FA = re.compile(r"(?i)\b(?:ann[oi]|mes[ei]|giorn[oi]|settiman[ae]|or[ae]|minut[oi]|second[oi]|decenni|secoli|tempo|poco)\s{1,3}$")   # «una fattura di due anni fa»
 
 
@@ -127,6 +132,8 @@ def _comandi(testo: str, italiano: bool | None = None):
             continue
         dopo = testo[m.end():m.end() + 40]
         if m[0].lower() == "fa" and _TANTO_FA.search(testo[max(0, m.start() - 14):m.start()]):
+            continue
+        if _RACCONTATO.fullmatch(m[0]) and not ((_LA_COSA_DOPO.match(dopo) or _DOVE_VA.match(dopo)) and _DOPO_UN_TAGLIO.search(testo[max(0, m.start() - 40):m.start()])):
             continue
         if _ABITUDINE.match(dopo) or _ANCHE_ALTRO.fullmatch(m[0]) and (
                 _E_UN_NOME.match(dopo) or not _LA_COSA_DOPO.match(dopo) and not _DOPO_UN_TAGLIO.search(testo[max(0, m.start() - 40):m.start()])):
@@ -259,6 +266,8 @@ _IN_FONDO = re.compile(r"(?i)\b(?:chiudi|close|ferme|schließe|cierra|feche)\s+(
 _UN_DOCUMENTO = re.compile(r"(?i)\.(?:docx?|xlsx?|pptx?|odt|ods|csv|txt|rtf)\b|\b(?:document|fogli[oa]\b|letter[ae]\b|contratt|modell[oi]\b|verbal|presentazion|tabell|preventiv|disegn|\bpaint\b|dipin|spreadsheet|\bsheet|\btable|drawing|dokument|tabelle|tableau|hoja|planilha)")
 _RITOCCA = re.compile(rf"(?i)^(?:[\s,.;:]|{_LEGA}[\s,])*(?:cambia|modifica|correggi|sostituisci|togli|metti|mett[ie]|aggiungi|evidenzia|sottolinea|centra|colora|riempi|inserisci|cancella|allinea|riordina|ordina|numera|scrivi|"
                       rf"fa(?:i|cci)?\s+(?:il|la|i|le|un)\s+(?:total|somm|cont|medi)\w*|change|replace|add|remove|fix|highlight|color|sort|ändere|ersetze|füge|ajoute|change|remplace|cambia|añade|quita|mude|adicione){_CLITICI}(?![\w-])")
+# «Fammi un foglio Excel coi preventivi validi. Poi scrivimi la lettera in Word per la ditta che costa meno»: non e' un ritocco al foglio, e' un altro documento (31/12/2026)
+_UN_ALTRO_FOGLIO = re.compile(rf"(?i)^[\s,.;:]{{0,9}}+(?:{_LEGA}[\s,]{{1,5}}+){{0,4}}(?:scrivi|write){_CLITICI}\s{{1,3}}(?:anche\s{{1,3}}|pure\s{{1,3}}|me\s{{1,3}})?(?:la|un[ao]?|il|le|due|an?|the)\s{{0,2}}['’]?\s{{0,2}}(?:\w{{1,30}}\s{{1,3}})?(?P<d>letter|e?-?mail\b|messaggio|relazion|riassunt|avvis|bigliett|presentazion|verbal|disdett|circolar|invit|comunicat|report|summary|message)")
 _DA_UN_ALTRA_PARTE = re.compile(r"(?i)\b(?:cartell|desktop|scrivania|calendari|carrell|sfond|gestional|programma\b|sito\b|promemori|posta\b|mail\b|whatsapp|messaggi|volume|luminosit|un(?:o|a)?\s+(?:altr[oa]|nuov[oa])|folder|calendar|cart\b|wallpaper|settings)")
 # «Crea una lista con: - latte - pane»: le righe sono un documento solo. «Nel gestionale inserisci questi clienti: - Anna - Ugo»: una per una.
 _IN_UNO = re.compile(r"(?i)\b(?:scriv|document|list[ae]\b|elenc|fogli|file\b|tabell|messaggi|e?-?mail\b|not[ae]\b|appunt|presentazion|letter|cartell|write|list\b|sheet|table|folder|message|schreib|liste\b|écri|escrib|escrev)")
@@ -266,7 +275,7 @@ _VALE_SEMPRE = re.compile(r"(?i)^\W*(?:non|senza|niente|mi\s+raccomando|attent[o
 
 
 # «Scarica il modulo e mettilo nei Documenti», «convertila e metti il risultato sul desktop», «se c'è già, sostituiscilo»: dove va quello che ha appena fatto, e a che condizione.
-_FA_USCIRE = re.compile(r"(?i)^(?:crea|convert|scaric|unisc|estra|scompatta|esport|fan?(?:i|ne|mmi|lo|la)\b|prepara|disegn|traduc|riassum|copi|stamp|download|make|create|export|merge|extract|descarg|convier|erstell|télécharg|baix|cr[ée])")
+_FA_USCIRE = re.compile(r"(?i)^(?:crea|convert|scaric|unisc|estra|scompatta|esport|scrivi(?:mi|gli|le)\b|fan?(?:i|ne|mmi|lo|la)\b|prepara|disegn|traduc|riassum|copi|stamp|download|make|create|export|merge|extract|descarg|convier|erstell|télécharg|baix|cr[ée])")
 _DOVE_LO_METTE = re.compile(r"(?i)^(?:(?:mett|salv|port|lasci|spost|copi)[ai]?(?:l[oaie]|mel[oaie])\b|(?:mett|spost|copi|salv|aggiung|inserisc)[ai]ci\b|(?:metti|salva|sposta|lascia)\s+(?:tutto|(?:il|la|i|le)\s+(?:risultat|file|foto|cop|pdf|zip|documento)\w*)\b|(?:put|save)\s+(?:it|them|the\s+result)\b|gu[aá]rdal[oa]|ponl[oa])")
 _A_CONDIZIONE = re.compile(r"(?i)^(?:se|ma\s+se)\s+(?:(?:non\s+)?(?:c['’]|ce\s+n['’])[eè]['’]?|(?:non\s+)?(?:ci\s+sono|ce\s+ne\s+sono|esist\w+|serve|bast\w+|riesc\w+|trov\w+)|gi[aà]|no\b|manca)|^(?:altrimenti|se\s+no|sennò|otherwise|if\s+(?:it|there|they|not|you\s+can['’]t)|falls|sonst|sinon|s['’]il|si\s+(?:ya|no)\b|se\s+(?:já|não))")
 
@@ -274,6 +283,13 @@ _A_CONDIZIONE = re.compile(r"(?i)^(?:se|ma\s+se)\s+(?:(?:non\s+)?(?:c['’]|ce\s
 # «Se di qualcuno non si trova, scrivi che non si sa»: dice come fare la cosa di prima, non e' un altro lavoro. «Se piove scrivi a Marta che non andiamo» invece si'.
 _SE_MANCA = re.compile(r"(?i)^(?:ma\s+)?(?:se|dove|quando|if|where|si|wenn|falls)\s[^,;:.\n]{1,90}(?:,\s*|\s)(?:(?:scriv|mett|segn)[aei](?:ci|l[oaie])?\s+(?:che|solo|soltanto|un\s+(?:trattin|punto)\w*|zero|0\b|«|\"|“|come)|lascia(?:l[oaie]|ci)?\b|salta(?:l[oaie])?\b|"
                        r"write\s+(?:that|only|\"|“)|leave\s+(?:it|them|the)\b|skip\b|escribe\s+que\b|d[eé]jal[oa]s?\b|écris\s+(?:que|qu['’])|laisse\b|schreib\w*,?\s+dass\b|lass\b|escreva\s+que\b|deixe\b)")
+
+
+# «Firma Tiziana Leoni, agenzia…» dice come finisce la lettera appena chiesta; «firma il contratto» e' un'altra cosa.
+_LA_FIRMA = re.compile(r"^(?:[Ff]irma(?:l[oaei]|ti)?|[Ff]irmato)(?:\s*:)?\s+(?:(?:come|con|a\s+nome(?:\s+di)?|per|da\s+parte\s+di)\s+(?!il\s|la\s|lo\s|i\s|le\s|gli\s)|(?=[A-ZÀ-Ý][a-zà-ÿ])|"
+                       r"(?:il|la|lo|l['’])\s*(?=(?!contratt|document|modul|pdf|file|fogli|letter|ricevut|preventiv|verbal|fattur|deleg|copi|cart|ordin|bozz|liberatori|iscrizion)[a-zà-ÿ]{3,20}\s+[A-ZÀ-Ý][a-zà-ÿ]))")   # «firma la maestra Ines»
+
+_DA_FIRMARE = re.compile(r"(?i)\b(?:scriv|prepar|fammi|fai|crea|butta)\w*\b[^.!?\n]{0,60}?\b(?:avvis|cartell[oi]\b|letter|comunica|invit|messaggi|mail\b|circolar|volantin|bigliett|annunc|richiest|disdett|discors|rispost)")
 
 
 _IL_PRONOME = re.compile(r"(?i)(?!salva|chiudi)\w{3,}(?<!g)l[oaie]\b")
@@ -294,8 +310,9 @@ def raggruppa(fette: list[str]) -> list[list[int]]:
         voce = bool(_VOCE.match(fetta.lstrip("\n")))
         comando, detta = _dal_comando(fetta, it), _a_posto(fetta)
         con_prima = bool(_CON_PRIMA.match(fetta)) and not _IN_FONDO.search(fetta) or bool(k and not voce and (
-            _A_CONDIZIONE.match(detta) or _SE_MANCA.match(detta) or _DOVE_LO_METTE.match(detta) and (_FA_USCIRE.match(_dal_comando(fette[k - 1], it)) or _VUOLE.search(fette[k - 1]))))
-        ritocco = documento and bool(_RITOCCA.match(fetta)) and not _DA_UN_ALTRA_PARTE.search(fetta)
+            _A_CONDIZIONE.match(detta) or _SE_MANCA.match(detta) or (documento or gruppi and _DA_FIRMARE.search(fette[gruppi[-1][0]])) and _LA_FIRMA.match(detta)
+            or _DOVE_LO_METTE.match(detta) and (any(_FA_USCIRE.match(_dal_comando(fette[j], it)) for j in (gruppi[-1] if _IL_PRONOME.match(detta) else [k - 1])) or _VUOLE.search(fette[k - 1]))))
+        ritocco = documento and bool(_RITOCCA.match(fetta)) and not _DA_UN_ALTRA_PARTE.search(fetta) and not ((altro := _UN_ALTRO_FOGLIO.match(fetta)) and altro["d"].lower()[:5] not in "".join(fette[j] for j in gruppi[-1]).lower())
         if len(gruppi) > 1 and _SALVA.match(fetta) and _IL_PRONOME.match(_dal_comando(fette[gruppi[-1][0]], it)) and not any(_SALVA.match(fette[j]) for j in gruppi[-2]):
             gruppi[-2:] = [[*gruppi[-2], *gruppi[-1]]]   # «inserisci il cliente…, iscrivilo alla newsletter, e salva»: e' lo stesso modulo
         if gruppi and (in_uno if voce else aperto or con_prima or ritocco):

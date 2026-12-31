@@ -150,7 +150,7 @@ d = cartella("Falegnameria", ROBA)
 r, volte = jack(FALEGNAMERIA, GUARDA, "Ho diviso tutto: 2 file in Foto, 2 in Carte e 2 in Conti. note mie.txt è rimasto lì, perché non me ne hai parlato.")
 ver(com_e(d) == ROBA, "ognuno al posto suo", com_e(d))
 ver(len(volte) == 2, "l'AI ha guardato la cartella e ha risposto: spostare non e' toccato a lei", len(volte))
-dopo = str(volte[1][-1]["content"])
+dopo = next((x for m in volte[1] if m["role"] != "system" and ("gia' divisi l'app" in (x := str(m["content"])) or "gia' spostati l'app" in x or "non si capisce dove vanno" in x)), "")
 ver("li ha gia' spostati l'app" in dopo and "2 in «Foto»" in dopo and "note mie.txt" in dopo and "pc_file_cambia" not in dopo, "e sa che cosa e' gia' fatto e che cosa resta", dopo)
 ver(not PERMESSI and "Attenzione" not in r["reply"], "niente domande e niente avvisi in fondo", (PERMESSI, r["reply"]))
 
@@ -177,7 +177,7 @@ ver(len({c for _t, c in LETTURE}) == 2, "le due letture cominciano da due AI div
 risponde(SUOI, {1: {"catasto Orsini.pdf": "Verdolini"}, 2: {"catasto Orsini.pdf": "Bassetti"}, 3: {"catasto Orsini.pdf": "?"}})
 d = cartella("Geometra", SUOI, DOC)
 r, volte = jack(STUDIO, GUARDA_G, "Fatto. Di catasto Orsini.pdf non ho capito dove va, e l'ho lasciato lì.")
-dopo = str(volte[1][-1]["content"])
+dopo = next((x for m in volte[1] if m["role"] != "system" and ("gia' divisi l'app" in (x := str(m["content"])) or "gia' spostati l'app" in x or "non si capisce dove vanno" in x)), "")
 ver(com_e(d) == {**SUOI, "catasto Orsini.pdf": "RESTA"} and "non si capisce dove vanno: «catasto Orsini.pdf»" in dopo, "quello in dubbio resta li', e l'AI lo sa", (com_e(d), dopo))
 # ha risposto una sola delle due AI, e anche a richiederlo: un parere solo non basta, e decide l'AI come prima
 risponde(SUOI, {2: None, 3: None})

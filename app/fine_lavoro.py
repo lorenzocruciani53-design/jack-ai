@@ -704,6 +704,12 @@ def _versione(stato: dict, risposta: str) -> str:
     return "" if _a_mano(stato) else quale_versione.manca(stato, risposta, estranei.intera(stato))
 
 
+def _confronto(stato: dict, risposta: str) -> str:
+    """«Si sono aggiunti Irma e Ugo», e nel confronto fatto dal programma c'e' anche Elena."""
+    from . import che_e_cambiato
+    return che_e_cambiato.saltate(stato, risposta)
+
+
 def _tutte(stato: dict, risposta: str) -> str:
     """«Il meno caro e' il Quadrifoglio», e delle quattro pagine non ne ha aperta nessuna."""
     from . import per_ognuno   # solo qui: si appoggia a questo
@@ -873,7 +879,7 @@ def _la_chiave(stato: dict, risposta: str) -> str:
     return passi_chiave.manca(stato, risposta)
 
 
-_CONTROLLI = {"la chiave": _la_chiave, "modulo vuoto": _modulo_vuoto, "modulo a lui": _modulo_a_lui, "restano fuori": _restano_fuori, "domanda aperta": _domanda_aperta, "ricopiato": _ricopiato, "mai aperti": _mai_aperti, "del computer": _del_computer, "impostazione": _impostazione, "mai salvato": _mai_salvato, "ultimo clic": _ultimo_clic, "mai scritti": _mai_scritti, "un giorno": _giorno_mai_messo, "spunte": _spunte, "un file per riga": _un_file_per_riga, "da aprire": _da_aprire, "appunti": _appunti, "pezzi e prezzi": _pezzi_e_prezzi, "un numero": _un_numero, "altre righe": _altre_righe, "un ordine": _un_ordine, "di un altro": _di_un_altro, "quella giusta": _quella_giusta, "la sua riga": _la_sua_riga, "in ordine": _in_ordine, "mai spostati": _mai_spostati, "nomi puliti": _nomi_puliti, "nomi veri": _nomi_veri, "versione": _versione, "era li'": _era_li, "tutte": _tutte, "altro posto": _altro_posto, "nel foglio": _nel_foglio, "nessuno fuori": _nessuno_fuori, "il passo dopo": _il_passo_dopo, "cerca ancora": _cerca_ancora, "mai aperto": _mai_aperto, "dove": _dove, "non cambiato": _non_cambiato, "disegno": _disegno, "file": _dei_file, "mai nato": _mai_nato, "fallita": _fallita, "rifiutato": _si_e_lamentato, "senza conferma": _senza_conferma, "sito": _non_cercato, "quando": _quando, "scheda": _altra_scheda, "ce l'ha": _ce_l_ha, "a meta'": _a_meta, "pulsante": _pulsante, "numero": _numero, "prezzo": _prezzo, "taglia": _taglia, "non detto": _non_detto, "strumento": _strumento, "aperto": _aperto, "a persona": _a_persona, "due colonne": _due_colonne, "somma": _a_mente, "bastano": _bastano,
+_CONTROLLI = {"la chiave": _la_chiave, "modulo vuoto": _modulo_vuoto, "modulo a lui": _modulo_a_lui, "restano fuori": _restano_fuori, "domanda aperta": _domanda_aperta, "ricopiato": _ricopiato, "mai aperti": _mai_aperti, "del computer": _del_computer, "impostazione": _impostazione, "mai salvato": _mai_salvato, "ultimo clic": _ultimo_clic, "mai scritti": _mai_scritti, "un giorno": _giorno_mai_messo, "spunte": _spunte, "un file per riga": _un_file_per_riga, "da aprire": _da_aprire, "appunti": _appunti, "pezzi e prezzi": _pezzi_e_prezzi, "un numero": _un_numero, "altre righe": _altre_righe, "un ordine": _un_ordine, "di un altro": _di_un_altro, "quella giusta": _quella_giusta, "la sua riga": _la_sua_riga, "in ordine": _in_ordine, "mai spostati": _mai_spostati, "nomi puliti": _nomi_puliti, "nomi veri": _nomi_veri, "versione": _versione, "confronto": _confronto, "era li'": _era_li, "tutte": _tutte, "altro posto": _altro_posto, "nel foglio": _nel_foglio, "nessuno fuori": _nessuno_fuori, "il passo dopo": _il_passo_dopo, "cerca ancora": _cerca_ancora, "mai aperto": _mai_aperto, "dove": _dove, "non cambiato": _non_cambiato, "disegno": _disegno, "file": _dei_file, "mai nato": _mai_nato, "fallita": _fallita, "rifiutato": _si_e_lamentato, "senza conferma": _senza_conferma, "sito": _non_cercato, "quando": _quando, "scheda": _altra_scheda, "ce l'ha": _ce_l_ha, "a meta'": _a_meta, "pulsante": _pulsante, "numero": _numero, "prezzo": _prezzo, "taglia": _taglia, "non detto": _non_detto, "strumento": _strumento, "aperto": _aperto, "a persona": _a_persona, "due colonne": _due_colonne, "somma": _a_mente, "bastano": _bastano,
               "documento chiesto": _documento_chiesto, "mai cominciato": _mai_cominciato}   # per ultimo: gli altri sanno dire meglio che cosa manca
 
 

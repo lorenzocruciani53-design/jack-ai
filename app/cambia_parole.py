@@ -21,7 +21,10 @@ from xml.etree import ElementTree
 
 MASSIMO = 80 * 1024 ** 2          # un documento piu' grande si apre col suo programma
 _PEZZO_MASSIMO = 60 * 1024 ** 2   # un pezzo dentro al documento
-TESTI = (".txt", ".md", ".csv", ".tsv", ".log", ".json", ".xml", ".html", ".htm", ".srt", ".ics", ".vcf", ".tex", ".ini", ".yaml", ".yml")
+# Il sito e i programmi dell'utente: «calcolo.js» restava col prezzo vecchio, e nessuno lo diceva (31/12/2026). Quelli che partono da soli con due clic (.bat, .ps1, .vbs) no.
+# Si cambiano solo se il file e' detto per nome: «Rossi» → «De Rossi» in una cartella intera rompeva «const Rossi = 1».
+PROGRAMMI = (".js", ".mjs", ".cjs", ".ts", ".tsx", ".jsx", ".vue", ".svelte", ".css", ".scss", ".less", ".py", ".pyw", ".php", ".svg", ".java", ".kt", ".c", ".h", ".cpp", ".hpp", ".cs", ".go", ".rb", ".rs", ".swift", ".dart", ".lua", ".sql", ".toml", ".ino")
+TESTI = (".txt", ".md", ".csv", ".tsv", ".log", ".json", ".xml", ".html", ".htm", ".srt", ".ics", ".vcf", ".tex", ".ini", ".yaml", ".yml", *PROGRAMMI)
 _WORD, _PAGINE, _FOGLI, _LIBRE = (".docx", ".docm", ".dotx", ".dotm"), (".pptx", ".pptm", ".potx"), (".xlsx", ".xlsm"), (".odt", ".ott", ".odp")
 TIPI = (*TESTI, *_WORD, *_PAGINE, *_FOGLI, *_LIBRE)
 
@@ -683,6 +686,18 @@ def _si_legge(tipo: str, dati: bytes) -> bool:
         return False
 
 
+def righe_di(dati: bytes, nome: str) -> list[str]:
+    """Che cosa c'e' scritto, riga per riga, in un file di testo o in un documento. [] = non si legge."""
+    tipo = ("." + nome.rsplit(".", 1)[-1].lower()) if "." in nome else ""
+    famiglia = next((f for f, tipi in (("word", _WORD), ("pagine", _PAGINE), ("fogli", _FOGLI), ("libre", _LIBRE)) if tipo in tipi), "")
+    try:
+        if famiglia:
+            return _apri_documento(dati, lambda z: ["".join(n.testo for n in nodi) for _x, _c, gg in _pezzi(z, famiglia).values() for nodi, _r in gg])
+        return _di_testo(dati, nome)[0].splitlines()
+    except Exception:  # noqa: BLE001 - un file fatto male non dice niente
+        return []
+
+
 def rimaste(dati: bytes, nome: str, cerca: str, nuovo: str) -> list[str]:
     """Nel file gia' cambiato: le stesse parole scritte in un altro modo («ROSSI», «€ 480,00»), che sono rimaste com'erano. Senza guardare, «tutti quelli che c'erano» poteva non essere vero."""
     tipo = ("." + nome.rsplit(".", 1)[-1].lower()) if "." in nome else ""
@@ -727,7 +742,7 @@ def cambia(dati: bytes, nome: str, cerca: str, nuovo: str, tanti: bool = False) 
         cambi, punti = a_caselle
     else:
         trova = _come_cercare([prima], cerca, nuovo, tanti)
-        if trova is None and tipo in (".xml", ".html", ".htm") and (scritto := _chiudi(cerca)) != cerca and not _SEGNI_SUOI.search(cerca):
+        if trova is None and tipo in (".xml", ".html", ".htm", ".svg", ".vue") and (scritto := _chiudi(cerca)) != cerca and not _SEGNI_SUOI.search(cerca):
             trova = _come_cercare([prima], scritto, _chiudi(nuovo), tanti)   # «Rossi & Figli», e nel file e' «Rossi &amp; Figli»
         if trova is None and sep and "|" in cerca and "|" in nuovo and not any(c in cerca + nuovo for c in (sep, '"')):   # una riga di un CSV, scritta come quando si legge
             cerca, nuovo = (sep.join(caselle_di(r)) for r in (cerca, nuovo))

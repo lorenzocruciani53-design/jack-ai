@@ -121,7 +121,7 @@ for detto, si in (("vai su verdolinilandia.test e dimmi che film danno stasera",
     ver(ES._un_seguito(detto) is si, f"«{detto}»: {'conta la richiesta di prima' if si else 'e una richiesta nuova'}")
 PRIMA = [("user", "Nella cartella Conto vendita, sul desktop, mi serve un foglio Excel, sempre in Conto vendita, con quanto mi deve ciascuno: loro tengono il 30 per cento."), ("assistant", LUNGA)]
 ver("30 per cento" in ES.intera({"chiesto": "Faccia come le ho detto, nient'altro. Grazie.", "detti_prima": PRIMA}), "«come le ho detto» si porta dietro la richiesta")
-ver(NC.dove({"sul_pc": True}, PRIMA[0][1])[0] == "Conto vendita", "la cartella col nome di due parole", NC.dove({"sul_pc": True}, PRIMA[0][1]))
+ver(NC.dove({"sul_pc": True}, PRIMA[0][1])[0] == "Desktop/Conto vendita", "la cartella col nome di due parole", NC.dove({"sul_pc": True}, PRIMA[0][1]))
 ver(NC.dove({"sul_pc": True, "documenti_letti": {"Desktop/Conto vendita/Tufo/a.docx": ""}}, PRIMA[0][1])[0] == "Desktop/Conto vendita", "e il percorso intero, se ci ha letto dentro")
 ver(NC.dove({"sul_pc": True}, "Mettilo nella cartella Fatture, grazie")[0] == "Fatture", "una parola sola resta una")
 from app import dentro_i_documenti as DD  # noqa: E402

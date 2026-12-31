@@ -145,6 +145,15 @@ modulo = elementi._etichette([el("Text", "Nome:", 100, 100, 60), el("Edit", "", 
 ver([e["n"] for e in modulo if e["t"] != "Text"] == ["Nome", "Telefono", "Accetto le condizioni", ""], "un campo senza nome prende la scritta accanto o sopra, una casella quella a destra",
     [e["n"] for e in modulo])
 ver(modulo[1]["vero"] == "" and "vero" not in modulo[0], "e si ricorda come lo chiama il programma")
+# la scheda dell'arnia: le scritte messe tutte prima dei campi, e il programma chiama «Note» il campo della data (31/12/2026)
+scheda = elementi._etichette([el("Text", "Data visita", 90, 100, 80), el("Edit", "Note", 250, 100, 180), el("Text", "Telaini di covata", 90, 146, 120), el("Edit", "", 230, 146, 80), el("Text", "Note", 90, 238, 60), el("Edit", "Note", 260, 238, 200)])
+ver([e["n"] for e in scheda if e["t"] == "Edit"] == ["Data visita", "Telaini di covata", "Note"] and scheda[1]["vero"] == "Note" and "vero" not in scheda[5], "il campo chiamato con la scritta di un altro prende la sua", scheda)
+unita = elementi._etichette([x for i, u in enumerate(("ore", "minuti", "secondi")) for x in (el("Edit", u, 35 + 95 * i, 20, 50), el("Text", u, 77 + 95 * i, 20, 26))])
+ver(not any("vero" in e for e in unita) and [e["n"] for e in unita if e["t"] == "Edit"] == ["ore", "minuti", "secondi"], "«[ ] ore [ ] minuti»: la scritta a destra e' la sua, e i nomi non si spostano di un posto", unita)
+due = elementi._etichette([el("Text", "Indirizzo", 90, 100, 80), el("Edit", "Città", 250, 100, 180), el("Text", "Città", 600, 400, 60)])
+ver(due[1]["n"] == "Città", "se quella scritta non e' di un altro campo il nome resta quello del programma", due)
+giusta = elementi._etichette([el("Text", "Nome", 90, 100, 80), el("Edit", "Nome", 250, 100, 180), el("Text", "Cognome", 90, 146, 80), el("Edit", "Cognome", 250, 146, 180)])
+ver(not any("vero" in e for e in giusta), "chi ha gia' il nome giusto non si tocca", giusta)
 fila = elementi._etichette([el("Text", "Nome:", 100, 100, 60), el("Edit", "Via", 200, 100, 80), el("Edit", "", 300, 100, 80)])
 ver(fila[2]["n"] == "", "con un altro campo in mezzo la scritta non e' la sua", fila)
 

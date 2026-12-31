@@ -12,12 +12,29 @@ from .quale_riga import liscio
 
 _TESTA = re.compile(r"(?i)^[ \t*#•-]{0,6}(?P<che>[^\W\d_]{1,16})?[ \t]{0,3}(?:(?:n|nr|num|numero|no)?[.°]?[ \t]{0,3})?[:=#]?[ \t]{0,3}(?P<n>\d{1,4})[ \t]{0,3}(?:[:.)–-][ \t]{1,3}(?P<resto>[^\n]{0,400}))?$")
 _NUMERO = frozenset("n nr num numero no number nummer numéro".split())
+_ETICHETTA = re.compile(r"([^\W\d_]{2,20}(?:[ '’][^\W\d_]{1,20}){1,4})\s{0,3}[:=]\s{0,3}")
 _COLONNA = re.compile(r"([^()\[\]]{2,40}+)(?:[(\[]([^()\[\]]{1,16}+)[)\]])?")
 _QUANTO = re.compile(r"(?<![\d.,])(\d{1,7}(?:[.,]\d{1,3})?)\s{0,3}([^\W\d_]{0,12}|€|%)")
 _MISURE = {"mm": ("l", 0.001), "millimetri": ("l", 0.001), "cm": ("l", 0.01), "centimetri": ("l", 0.01), "m": ("l", 1.0), "mt": ("l", 1.0), "metri": ("l", 1.0), "metro": ("l", 1.0), "km": ("l", 1000.0), "chilometri": ("l", 1000.0),
            "g": ("p", 0.001), "gr": ("p", 0.001), "grammi": ("p", 0.001), "kg": ("p", 1.0), "chili": ("p", 1.0), "chilo": ("p", 1.0), "q": ("p", 100.0), "quintali": ("p", 100.0)}
 _UN_FOGLIO = re.compile(r"(?i)\.(?:xlsx?|xlsm|csv|ods)$")
 _SOLO_ALCUNI = re.compile(r"(?i)\b(?:sol[oaie]|soltanto|solamente|only|tranne|tolt[oaie]|escluso|except)\b")
+
+
+# «Modulo 3», «scheda 2», «foto 5»: e' il posto della carta nella pila, non il numero della cosa. Un foglio di soci con le tessere dal 31 in poi si riempiva di tessere 1, 2, 3 (31/12/2026)
+_LA_CARTA = re.compile(r"(?:modul|sched|foto|pag|allegat|documen|file|scan|img|image|form|iscrizion|ricevut|scontrin|fattur|bollett|letter|mail|fogli|copia|page|doc|receipt|invoice|formular|blatt|seite|fiche|hoja|ficha)")
+_NOME_DI_NUMERO = re.compile(r"(?:n|nr|no|num|numero|number|nummer|id|cod|codice|progr|progressivo|#)?[.°º#]*")
+
+
+def _numerati_cosi(fuori: dict, chi: dict[int, str], k, c_e: dict) -> dict:
+    """Solo le schede il cui numero e' davvero quello della riga: la colonna si chiama «N.» e la scheda e' della cosa («barca 4»), o tutte e due dicono «Posto», o quelle che nel foglio ci sono gia' dicono le stesse cose."""
+    k = liscio(str(k)).strip()
+    in_comune = [n for n in fuori if n in c_e]
+    tornano = [n for n in in_comune if any(str(c_e[n].get(c) or "").strip() and _uguali(c_e[n][c], v) for c, v in fuori[n][0].items())]
+    if in_comune and 2 * len(tornano) >= len(in_comune):
+        return fuori
+    vale = lambda parola: not parola or (parola[:4] == k[:4] or not _LA_CARTA.match(parola) and _NOME_DI_NUMERO.fullmatch(k.replace(" ", "")))  # noqa: E731
+    return {n: x for n, x in fuori.items() if vale(chi.get(n, ""))}
 
 
 def di_numeri(c_e: dict) -> frozenset:
@@ -57,26 +74,35 @@ def _valore(testo: str, unita: str) -> str:
 
 def _campi(testo: str, colonne: dict[str, tuple[str, str]]) -> dict[str, str]:
     """Una scheda, nelle colonne del foglio. Quello che non ha un nome davanti («platano») va nell'unica colonna di parole rimasta."""
-    fuori, senza = {}, []
+    fuori, senza, a_meta = {}, [], set()
     for pezzo in re.split(r"\n|;\s|,\s", testo[:1500]):
         pezzo = pezzo.strip(" \t.*•-")
         m = re.match(r"([^\W\d_]{2,20})\s{0,3}[:=]?\s{0,3}", pezzo)
         c = next((c for c, (r, _u) in colonne.items() if m and liscio(m[1])[:3] == r), None)
+        lunga = _ETICHETTA.match(pezzo) if c else None   # «Data di nascita: 12/05/1988»: l'etichetta e' tutta quella, e «di nascita» non e' la data (31/12/2026)
+        if lunga and not {*liscio(lunga[1]).split()[1:]} <= {*re.findall(r"\w+", liscio(c))}:
+            continue   # «Data di iscrizione» non e' la «Data di nascita»
+        if c and re.search(r"\s(?:e|ed|and|und|et|y)\s|[/+&]", liscio(c)) and len(re.findall(r"\w+", liscio(lunga[1] if lunga else m[1]))) < 2:
+            a_meta.add(c)
+            continue   # «Cognome: Testa» e' mezza casella di «Cognome e nome»: resta quello che ha scritto l'AI
+        m = lunga or m
         if c is None:
             senza += [pezzo] if pezzo else []
         elif c not in fuori:
             fuori[c] = _valore(pezzo[m.end():], colonne[c][1])
     mute = [c for c, (_r, u) in colonne.items() if not u and c not in fuori]
-    if len(mute) == 1 and senza and re.fullmatch(r"[^\W\d_]+(?:[ '’][^\W\d_]+){0,2}", senza[0]):
+    senza = [x for x in senza if not _LA_CARTA.match(liscio(x))]   # «Modulo di iscrizione» non e' un nome
+    if len(mute) == 1 and mute[0] not in a_meta and senza and re.fullmatch(r"[^\W\d_]+(?:[ '’][^\W\d_]+){0,2}", senza[0]):
         fuori[mute[0]] = senza[0]
     return {c: v for c, v in fuori.items() if v}
 
 
-def schede(documenti: dict, colonne, chiesto, numeri=frozenset()) -> dict[int, tuple[dict[str, str], str, str]]:
-    """{numero: (i valori nelle colonne, il testo della scheda, il documento)}. colonne: quelle del foglio, senza il numero."""
+def schede(documenti: dict, colonne, chiesto, numeri=frozenset(), k=None, c_e: dict | None = None) -> dict[int, tuple[dict[str, str], str, str]]:
+    """{numero: (i valori nelle colonne, il testo della scheda, il documento)}. colonne: quelle del foglio, senza il numero. k, c_e: la colonna del numero e quello che nel foglio c'e' gia'."""
     colonne, detto = _colonne(colonne, numeri), liscio(str(chiesto or "")[:6000])
     fuori: dict[int, tuple] = {}
     contese: set[int] = set()
+    chi: dict[int, str] = {}   # di che cosa e' il numero: «barca», «modulo»
     if len(colonne) < 2:
         return {}
     for dove, testo in list((documenti or {}).items())[:80]:
@@ -88,12 +114,12 @@ def schede(documenti: dict, colonne, chiesto, numeri=frozenset()) -> dict[int, t
             m = _TESTA.match(riga) if len(riga) < 460 else None
             che = liscio(m["che"] or "") if m else ""
             if m and (che in _NUMERO or not che or len(che) >= 4 and che[:-1] in detto + liscio(nome)) and not any(che[:3] == r for r, _u in colonne.values() if che):
-                pezzi.append([int(m["n"]), [m["resto"] or ""]])
+                pezzi.append([int(m["n"]), [m["resto"] or ""], "" if che in _NUMERO else che])
             elif pezzi:
                 pezzi[-1][1].append(riga)
         if not pezzi and len(nn := re.findall(r"\d+", nome.rpartition(".")[0])) == 1 and len(nn[0]) <= 4:
-            pezzi = [[int(nn[0]), str(testo or "").splitlines()]]
-        for n, righe in pezzi:
+            pezzi = [[int(nn[0]), str(testo or "").splitlines(), next(iter(re.findall(r"[^\W\d_]{2,}", liscio(nome.rpartition(".")[0]))), "")]]
+        for n, righe, parola in pezzi:
             intero = "\n".join(righe)
             campi = _campi(intero, colonne)
             if len(campi) < 2:
@@ -101,7 +127,9 @@ def schede(documenti: dict, colonne, chiesto, numeri=frozenset()) -> dict[int, t
             if n in fuori and fuori[n][0] != campi:
                 contese.add(n)
             fuori.setdefault(n, (campi, intero, nome))
-    return {n: x for n, x in fuori.items() if n not in contese}
+            chi.setdefault(n, parola)
+    fuori = {n: x for n, x in fuori.items() if n not in contese}
+    return fuori if k is None else _numerati_cosi(fuori, chi, k, c_e or {})
 
 
 def _uguali(a, b) -> bool:
@@ -116,7 +144,7 @@ def a_posto(righe: list[dict], k: str, numero, c_e: dict, documenti: dict, chies
     """(le righe nuove coi dati della loro scheda, che cosa e' cambiato). Le righe che nel foglio ci sono gia' non si toccano.
     numero: da «N. 4» a 4. c_e: {numero: {colonna: scritto}} di quello che nel foglio c'e' gia'."""
     colonne = list(dict.fromkeys([*(c for r in c_e.values() for c in r)]))
-    lette = schede(documenti, colonne, chiesto, solo_numeri := di_numeri(c_e))
+    lette = schede(documenti, colonne, chiesto, solo_numeri := di_numeri(c_e), k, c_e)
     if len([n for n in lette if n not in c_e]) < 2:
         return righe, []
     loro, misure = {c.strip().lower(): c for c in colonne}, {c for c, (_r, u) in _colonne(colonne, solo_numeri).items() if u}
@@ -160,7 +188,7 @@ def inventati(righe: list[dict], k: str, numero, c_e: dict, documenti: dict, chi
     """(le righe senza quello che la loro scheda non dice, che cosa e' stato tolto). La circonferenza della 12 nessuno l'ha misurata, e un'AI ci ha messo il 127 della 9 (27/12/2026). Si guardano solo le righe del foglio con la
     loro scheda, le caselle ancora vuote e le misure; un numero detto dall'utente resta."""
     colonne = list(dict.fromkeys([*(c for r in c_e.values() for c in r)]))
-    lette = schede(documenti, colonne, chiesto, solo_numeri := di_numeri(c_e))
+    lette = schede(documenti, colonne, chiesto, solo_numeri := di_numeri(c_e), k, c_e)
     if len(lette) < 2:
         return righe, []
     loro, misure = {c.strip().lower(): c for c in colonne}, {c for c, (_r, u) in _colonne(colonne, solo_numeri).items() if u}

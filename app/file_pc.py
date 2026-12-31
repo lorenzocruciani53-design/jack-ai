@@ -19,6 +19,7 @@ import errno
 import fnmatch
 import hashlib
 import io
+import itertools
 import json
 import os
 import re
@@ -34,7 +35,7 @@ from collections import OrderedDict
 from datetime import datetime
 from pathlib import Path
 
-from . import cambia_parole, cestino, doppioni, gesti_delicati, insieme, mani_file, nel_foglio, parole_dentro, programmi, righe_intere, scritte_foto
+from . import cambia_parole, cestino, dappertutto, doppioni, gesti_delicati, insieme, mani_file, nel_foglio, parole_dentro, programmi, righe_intere, scritte_foto
 from .programmi import piatto
 
 WINDOWS, SU_MAC = os.name == "nt", sys.platform == "darwin"
@@ -808,7 +809,7 @@ def _elenco_di(detti) -> list[str]:
                 detti = re.split(r"'\s*,\s*'", dentro[1:-1])
             elif re.search(r"\.\w{1,5}$", dentro):
                 detti = [dentro]   # se sono piu' d'uno li divide _piu_d_uno
-    voci = [x.strip().strip("\"'«»") for x in ([detti] if isinstance(detti, str) else [str(x) for x in detti or []]) if x.strip()]
+    voci = [x.strip().strip("\"'«»") for x in ([detti] if isinstance(detti, str) else [str(x) for x in (detti if isinstance(detti, (list, tuple, set, dict)) else [detti] if detti else [])]) if x.strip()]
     return [y for x in voci for y in _piu_d_uno(x)]
 
 
@@ -2205,6 +2206,35 @@ def _metti_da_parte(dati: bytes) -> str:
     return nome
 
 
+def _cose_diverse(cerca: str, righe: list[str]) -> str:
+    """Un numero corto da solo, che in quelle righe conta cose diverse («6 euro», «6 anni», «mazza: 6»). Torna un esempio con le parole accanto. "" = e' sempre la stessa cosa, o non e' un numero corto."""
+    if not re.fullmatch(r"\d{1,2}", cerca):
+        return ""
+    accanto, esempi = set(), []
+    pulita = lambda t: re.sub(r"&nbsp;|\u00a0", " ", re.sub(r"(?i)&euro;|\beuro\b", "€", t))  # noqa: E731
+    for r in righe:
+        r = str(r)
+        for m in itertools.islice(re.finditer(rf"(?<![\w.,/:]){cerca}(?![\w]|[.,/:]\d)", r), 2000):
+            dopo, prima = re.match(r"\s*([^\W\d_]{2,}|€|%)", pulita(r[m.end():m.end() + 40])), re.search(r"([^\W\d_]{2,}|€)[\s:=\"'>«(]*$", pulita(r[max(0, m.start() - 40):m.start()]))
+            accanto.add("€" if (dopo and dopo[1] == "€") or (prima and prima[1] == "€") else (dopo or prima)[1].lower() if dopo or prima else "")
+            if len(esempi) < 1:   # com'e' scritto nel file, parola per parola: copiato in «cerca» si deve trovare
+                esempi.append((re.search(r"(?:[^\s<>]+[ \u00a0]){0,3}[^\s<>]*$", r[max(0, m.start() - 30):m.start()])[0] + m[0] + re.match(r"[^\s<>]{0,20}(?:[ \u00a0][^\s<>]{1,20})?", r[m.end():])[0]).strip())
+    return esempi[0] if len(accanto) > 1 else ""
+
+
+def _nei_programmi(quali: list[Path], cerca: str) -> list[str]:
+    """Dove sta anche in un programma della cartella: li' non si tocca da soli, ma si dice."""
+    fuori = []
+    for p in quali[:60]:
+        try:
+            righe = [(n, " ".join(r.split())[:120]) for n, r in enumerate(cambia_parole.righe_di(p.read_bytes(), p.name), 1) if cerca.casefold() in r.casefold()] if p.stat().st_size < 3_000_000 else []
+        except OSError:
+            continue
+        if righe:
+            fuori.append(f"«{p.name}» e' un pezzo di programma, e l'ho lasciato com'era: c'e' alla riga {'; alla riga '.join(f'{n}: {r}' for n, r in righe[:3])}. Se va cambiato anche li', ripeti con «file»: [\"{p.name}\"] e in «cerca» le parole che ha accanto.")
+    return fuori
+
+
 def cambia_testo(a: dict) -> dict:
     """Una parola, un importo o una frase diversa dentro a uno o piu' file che ci sono gia': il resto non si tocca (vedi cambia_parole)."""
     cerca, nuovo = str(a.get("cerca") or "").strip(), str(a.get("testo") or "").strip("\r\n")
@@ -2214,14 +2244,17 @@ def cambia_testo(a: dict) -> dict:
         raise Errore("Manca «testo»: che cosa ci va al posto di quelle parole. Se invece vanno tolte e basta: «togli»: true. Se la riga va spostata sotto a un altro titolo: azione «sposta_righe», "
                      f"«righe»: [{{\"riga\": \"{cerca[:60]}\", \"sotto\": \"il titolo del gruppo dove va\"}}].")
     quali = [p for p in _quali(a, cambiare=True, massimo=200) if p.is_file()]
-    if len(quali) > 1:
-        quali = [p for p in quali if p.suffix.lower() in cambia_parole.TIPI]
+    detti = {re.split(r"[\\/]", str(f).strip())[-1].lower() for f in ([a["file"]] if isinstance(a.get("file"), str) else a.get("file") or [])}
+    saltati = [p for p in quali if p.suffix.lower() not in cambia_parole.TIPI] if len(quali) > 1 else []
+    quali = [p for p in quali if p not in saltati]
+    programmi_li = [p for p in quali if p.suffix.lower() in cambia_parole.PROGRAMMI and not any(fnmatch.fnmatch(p.name.lower(), d) for d in detti)] if len(quali) > 1 else []
+    quali = [p for p in quali if p not in programmi_li]
     if not quali:
-        raise Errore("Li' non c'e' un file dove cambiare delle parole.")
+        raise Errore("Li' non c'e' un file dove cambiare delle parole." + "".join(f" {x}" for x in _nei_programmi(programmi_li, cerca)[:6]))
     if sum(p.stat().st_size for p in quali) > 400 * 1024 ** 2:
         raise Errore("Sono troppo grandi per farli tutti insieme: fallo in piu' volte, pochi file alla volta.")
     che = f"«{cerca[:80]}»" + (f" → «{nuovo[:80]}»" if nuovo.strip() else " (tolto)")
-    pronti, no, gia = [], [], []
+    pronti, gia, no = [], [], [*_nei_programmi(programmi_li, cerca), *(f"«{p.name}» e' rimasto com'era: dentro a un file {p.suffix.lower() or 'cosi'} da qui non si cambiano parole." for p in saltati if p.name.lower() in detti)]   # detto per nome, e saltato senza dirlo (31/12/2026)
     for p in quali:
         try:
             prima = p.read_bytes()
@@ -2250,6 +2283,9 @@ def cambia_testo(a: dict) -> dict:
         raise Errore((no[0][:1].upper() + no[0][1:]) if len(no) == 1 else f"In nessuno di quei {len(quali)} file: " + " ".join(no[:6]))
     punti = sum(x[3] for x in pronti)
     righe = [(p, prima, dopo) for p, _b, _d, _n, rr in pronti for prima, dopo in rr]
+    if punti > 1 and nuovo.strip() and re.fullmatch(r"\d{1,2}", cerca) and (diverse := _cose_diverse(cerca, [r for p, b, *_x in pronti for r in cambia_parole.righe_di(b, p.name) if cerca in r])):   # «6» → «7», e i «bambini sotto i 6 anni» diventavano 7 (31/12/2026)
+        raise Errore(f"«{cerca}» da solo sta in {punti} punti che dicono cose diverse, e non ho cambiato niente:\n" + "\n".join(f"- {bella(p)}: {prima}" for p, prima, _d in righe[:12])
+                     + f"\nCambia solo quelli giusti, uno per volta: in «cerca» metti il numero con le parole che ha accanto li' (per esempio «{diverse[:60]}»), e in «testo» le stesse parole col numero nuovo.")
     if a.get("prova"):
         return _anteprima("Cambiare", [x[0] for x in pronti], altro=f"{', '.join(bella(x[0]) for x in pronti[:6])}: {che}, in {_quanti(punti, 'punto', 'punti')}.\n"
                           + "\n".join(f"- com'e': {prima}\n- come sara': {dopo}" for _p, prima, dopo in righe[:5]))
@@ -2273,7 +2309,29 @@ def cambia_testo(a: dict) -> dict:
     return {"testo": f"Cambiato {che} in {', '.join(bella(x[0]) for x in fatti[:8])}, controllato: {_quanti(quanti, 'punto', 'punti')}{', tutti quelli che c’erano' if quanti > 1 and not altre else ''}, e il resto e' rimasto com'era. "
             f"Adesso dice:\n{adesso}" + (f"\nC'e' ancora {', '.join(f'«{x[:60]}»' for x in altre)}, scritto in un altro modo, e non l'ho toccato: se va cambiato anche quello, ripeti con «cerca» scritto cosi'; se no dillo all'utente." if altre else "")
             + (f"\nGia' cosi': {', '.join(bella(p) for p in gia[:6])}." if gia else "")
-            + (f"\nNON cambiati {len(no)}: " + " ".join(no[:6]) if no else ""), "quanti": len(fatti), "in": bella(fatti[0][0].parent), "file": [x[0].name for x in fatti], "no": len(no)}
+            + (f"\nNON cambiati {len(no)}: " + " ".join(no[:6]) if no else "") + _ancora_li(a, fatti[0][0].parent, cerca, nuovo, [d for p, _p, d in righe if p in buoni]), "quanti": len(fatti), "in": bella(fatti[0][0].parent), "file": [x[0].name for x in fatti], "no": len(no)}
+
+
+def _ancora_li(a: dict, dove: Path, cerca: str, nuovo: str, righe: list[str]) -> str:
+    """«Dappertutto»: quello di prima c'e' ancora, in un altro file della stessa cartella? (dappertutto.py)"""
+    if str(a.get("dappertutto")).lower() not in _SI or not dappertutto.che_cosa(cerca, nuovo):
+        return ""
+    fine, file, peso = time.monotonic() + 3, [], 0
+    sole = dove in {Path(v) for v in _VERE.values()} or dove == Path.home()   # il Desktop e i Documenti: solo quelli li', non tutto quello che c'e' sotto
+    for cartella, sotto, nomi in os.walk(dove):
+        sotto[:] = [] if sole or len(Path(cartella).relative_to(dove).parts) >= 3 else sorted(s for s in sotto if not s.startswith((".", "__", "node_modules")))
+        for n in sorted(nomi):
+            p = Path(cartella) / n
+            if p.suffix.lower() not in cambia_parole.TIPI or n.startswith((".", "~$")):
+                continue
+            try:
+                grande = p.stat().st_size
+                if grande > 5_000_000 or len(file) >= 200 or (peso := peso + grande) > 30_000_000 or time.monotonic() > fine:
+                    continue
+                file.append((p.relative_to(dove).as_posix(), cambia_parole.righe_di(p.read_bytes(), n)))
+            except OSError:
+                continue
+    return dappertutto.nota(dappertutto.restano(file, cerca, nuovo, righe, a.get("parole_sue") or ""))
 
 
 def sposta_righe(a: dict) -> dict:

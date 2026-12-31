@@ -117,3 +117,68 @@ def insieme(stato: dict) -> str:
     nota += "\nSe ne ha chiesti solo alcuni (un mese, un negozio), somma solo quelli."
     stato["letti_pc"] = [*(stato.get("letti_pc") or [])[-60:], nota]   # sono numeri che ha davanti, non inventati
     return nota
+
+
+# ---- sta per scrivere un totale che in quel documento non c'e'
+
+_COLONNA_TOTALE = re.compile(r"\b(?:total[ei]?|import[oi]|spes[ae]|costo|cost|euro?|prezzo|da pagare|pagat[oa]|amount|betrag|summe|montant|importe|valor)\b|^\s*(?:€|\$|£)\s*$", _I)
+_ALTRI_CONTI = re.compile(r"%|\bper cento\b|\bpercent|\b(?:a testa|a persona|ciascun[oa]|ognun[oa] deve|met[aà]|divi(?:d|s)\w*|scont\w*|aument\w*|arrotond\w*|iva|imponibil\w*|nett[oi]|convert\w*|cambio|in (?:dollari|sterline|franchi)|per person|each owes|split|half|round\w*|discount\w*|vat|net)\b", _I)
+
+
+def _un_numero(v) -> float | None:
+    if isinstance(v, bool) or v is None:
+        return None
+    if isinstance(v, (int, float)):
+        return float(v)
+    m = re.fullmatch(r"\s*(?:€|\$|£|euro)?\s*(\d{1,3}(?:[.' ]\d{3})*(?:,\d{1,2})?|\d{1,7}(?:[.,]\d{1,2})?)\s*(?:€|\$|£|euro?|eur)?\s*", str(v)[:40], _I)
+    try:
+        return float(conti_giusti.numero(re.sub(r"[ ']", "", m[1]))) if m else None
+    except (ValueError, ArithmeticError):
+        return None
+
+
+def _righe_scritte(argomenti: dict) -> list[dict]:
+    """Ogni riga che sta per scrivere, {colonna: valore}, da un foglio nuovo, da una tabella o da «pc_foglio»."""
+    fuori: list[dict] = []
+    tabelle = [f.get("righe") for f in argomenti.get("fogli") or [] if isinstance(f, dict)] if isinstance(argomenti.get("fogli"), list) else []
+    tabelle += [argomenti.get("tabella"), argomenti.get("righe")]
+    for righe in tabelle:
+        if not isinstance(righe, list):
+            continue
+        fuori += [r for r in righe[:400] if isinstance(r, dict)]
+        liste = [r for r in righe[:400] if isinstance(r, list)]
+        if len(liste) > 1 and all(isinstance(c, str) for c in liste[0]):
+            fuori += [{str(c): v for c, v in zip(liste[0], r)} for r in liste[1:]]
+    return fuori
+
+
+def _parole(testo: str) -> set[str]:
+    return {p for p in re.findall(r"[^\W_]{3,}", str(testo).lower())}
+
+
+def non_suoi(stato: dict, argomenti: dict, chiesto) -> str:
+    """«gennaio | 120,50», e la bolletta di gennaio appena letta dice 81,40 (31/12/2026). Solo una riga che parla di un documento solo, con un numero che non sta in nessun posto. "" = si scrive. Una volta sola per le stesse righe."""
+    letti = {d: v for d, v in (stato.get("totali_letti") or {}).items() if v["totale"] is not None}
+    if len(letti) < 2 or not isinstance(argomenti, dict) or _ALTRI_CONTI.search(str(chiesto or "")[:6000]):
+        return ""
+    nomi = {d: _parole(re.sub(r"\.\w{2,5}$", "", v["nome"])) | _parole(v["chi"]) for d, v in letti.items()}
+    solo_sue = {d: pp - set().union(*(altre for e, altre in nomi.items() if e != d)) for d, pp in nomi.items()}
+    visti = {str(chiesto or "")} | {str(t) for t in (stato.get("documenti_letti") or {}).values()}
+    ci_sono = {round(x, 2) for t in visti for x in (float(conti_giusti.numero(n)) for n in re.findall(r"\d{1,7}(?:[.,]\d{1,2})?(?![\d.,]*\d)", t[:60_000]))}
+    ci_sono |= {round(v["totale"], 2) for v in letti.values()}
+    no = []
+    for r in _righe_scritte(argomenti):
+        parole = _parole(" ".join(str(v) for v in r.values() if isinstance(v, str)))
+        suoi = [d for d, pp in solo_sue.items() if pp & parole]
+        if len(suoi) != 1:
+            continue
+        for c, v in r.items():
+            n = _un_numero(v) if _COLONNA_TOTALE.search(str(c)[:80]) else None
+            if n is not None and round(n, 2) not in ci_sono:
+                d = letti[suoi[0]]
+                no.append(f"«{next(iter(solo_sue[suoi[0]] & parole))}»: hai messo {_soldi(n, d['valuta'])}, e in «{d['nome']}» c'e' {_soldi(d['totale'], d['valuta'])}")
+                break
+    if not no or stato.get("totali_non_suoi") == (firma := " ".join(no)[:4000]):
+        return ""
+    stato["totali_non_suoi"] = firma
+    return "NON SCRITTO: i totali non sono quelli dei documenti che hai letto. " + "; ".join(no[:12]) + ". Rifai la stessa chiamata coi numeri giusti."

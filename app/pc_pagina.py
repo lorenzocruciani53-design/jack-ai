@@ -1502,6 +1502,7 @@ def pezzo(testo: str, testa: str, cerca="", parte=1, massimo: int = 12000) -> st
 
 
 ESTRATTO = 700            # caratteri: quanto si dice di una pagina appena aperta
+_RIPETUTE = 5             # quante righe gia' dette si tengono sotto a una nuova: prezzo, disponibile, spedizione…
 
 
 def estratto(testo: str, elementi: list[dict], parole=(), massimo: int = ESTRATTO) -> str:
@@ -1522,9 +1523,15 @@ def estratto(testo: str, elementi: list[dict], parole=(), massimo: int = ESTRATT
             p = p.replace(n, " ")
         return not re.search(r"\w\w", p)
 
+    di_fila = _RIPETUTE   # le righe gia' viste da quando ce n'e' stata una nuova
     for r in (" ".join(r.split()) for r in str(testo or "")[:60_000].split("\n")):
         p = piano(r)
-        if len(p) > 1 and p not in viste and not gia_detta(p):
+        if len(p) < 2 or gia_detta(p):
+            continue
+        di_fila = di_fila + 1 if p in viste else 0
+        # «Fico Dottato · 18,50 € · Autofertile · Disponibile subito»: anche se «Autofertile» c'era gia' sotto a un altro albero, qui parla di questo. Prima si diceva solo la prima volta, e il fico sembrava non
+        # esserlo (31/12/2026: due alberi giusti rimasti fuori). Il menu ripetuto in fondo alla pagina, invece, resta fuori.
+        if di_fila <= _RIPETUTE and (not di_fila or p != piano(righe[-1])):
             viste.add(p)
             righe.append(r)
     if not righe:
