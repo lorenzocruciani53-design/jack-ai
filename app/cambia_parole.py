@@ -21,7 +21,9 @@ from xml.etree import ElementTree
 
 MASSIMO = 80 * 1024 ** 2          # un documento piu' grande si apre col suo programma
 _PEZZO_MASSIMO = 60 * 1024 ** 2   # un pezzo dentro al documento
-TESTI = (".txt", ".md", ".csv", ".tsv", ".log", ".json", ".xml", ".html", ".htm", ".srt", ".ics", ".vcf", ".tex", ".ini", ".yaml", ".yml")
+TESTI = (".txt", ".md", ".csv", ".tsv", ".log", ".json", ".xml", ".html", ".htm", ".srt", ".ics", ".vcf", ".tex", ".ini", ".yaml", ".yml",
+         # Il sito e i programmi dell'utente: «calcolo.js» restava col prezzo vecchio, e nessuno lo diceva (31/12/2026). Quelli che partono da soli con due clic (.bat, .ps1, .vbs) no.
+         ".js", ".mjs", ".cjs", ".ts", ".tsx", ".jsx", ".vue", ".svelte", ".css", ".scss", ".less", ".py", ".pyw", ".php", ".svg", ".java", ".kt", ".c", ".h", ".cpp", ".hpp", ".cs", ".go", ".rb", ".rs", ".swift", ".dart", ".lua", ".sql", ".toml", ".ino")
 _WORD, _PAGINE, _FOGLI, _LIBRE = (".docx", ".docm", ".dotx", ".dotm"), (".pptx", ".pptm", ".potx"), (".xlsx", ".xlsm"), (".odt", ".ott", ".odp")
 TIPI = (*TESTI, *_WORD, *_PAGINE, *_FOGLI, *_LIBRE)
 
@@ -727,7 +729,7 @@ def cambia(dati: bytes, nome: str, cerca: str, nuovo: str, tanti: bool = False) 
         cambi, punti = a_caselle
     else:
         trova = _come_cercare([prima], cerca, nuovo, tanti)
-        if trova is None and tipo in (".xml", ".html", ".htm") and (scritto := _chiudi(cerca)) != cerca and not _SEGNI_SUOI.search(cerca):
+        if trova is None and tipo in (".xml", ".html", ".htm", ".svg", ".vue") and (scritto := _chiudi(cerca)) != cerca and not _SEGNI_SUOI.search(cerca):
             trova = _come_cercare([prima], scritto, _chiudi(nuovo), tanti)   # «Rossi & Figli», e nel file e' «Rossi &amp; Figli»
         if trova is None and sep and "|" in cerca and "|" in nuovo and not any(c in cerca + nuovo for c in (sep, '"')):   # una riga di un CSV, scritta come quando si legge
             cerca, nuovo = (sep.join(caselle_di(r)) for r in (cerca, nuovo))

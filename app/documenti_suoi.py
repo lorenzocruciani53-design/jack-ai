@@ -148,11 +148,16 @@ _VA_NEL_PROGRAMMA = re.compile(r"\b(?:(?:nel|sul|[eè] il) (?:mio |nostro |suo )
                                r"(?:program|app|window|website) (?:i have|that is|that['’]s|which is) open|(?:in|into|on) (?:the|my|our) (?:program|app|software|website))\b(?! (?:di|del|della) (?:viaggio|gita|giornata|scuola|studio|lavoro)\b)", _I)
 
 
+_E_IL_SITO = re.compile(r"\.(?:html?|css|scss|less|m?js|cjs|jsx|tsx?|php|vue|svelte|pyw?|java|cs|cpp|c|h|go|rb|rs|kt|swift|dart|lua|sql|json|ya?ml|toml|ini)\s*[\"'»]?\s*$", _I)
+
+
 def _solo_da_leggere(stato: dict, azione: str, a: dict, chiesto: str) -> str:
     """Con un'AI vera, a meta' dei giochi da registrare ha scritto dentro alla lettera di chi li ha regalati (27/12/2026). "" = si puo' fare."""
     if azione not in ("cambia_testo", "sposta_righe") or not _VA_NEL_PROGRAMMA.search(chiesto):
         return ""
     for f in [a["file"]] if isinstance(a.get("file"), str) else [str(x) for x in a.get("file") or []]:
+        if _E_IL_SITO.search(f):   # «me lo cambi nel sito?»: il sito sono quei file (31/12/2026: rifiutato quattro volte)
+            continue
         if riga_aperta.e_il_programma(stato, {"file": [f]}, "non trovo"):   # «Mensa scolastica» e' il programma aperto: piu' avanti ci si va a scrivere davvero (27/12/2026)
             continue
         sue = _radici(_gambo(f))

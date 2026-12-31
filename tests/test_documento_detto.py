@@ -78,6 +78,18 @@ ver("AGENDA" not in letto(volte[0]), "a un «grazie» non si rilegge niente", le
 MOSTRA = ("Per la mostra mi servono i cartellini. L'elenco delle opere è opere.xlsx, nella cartella Mostra dei Documenti. Se di un'opera manca la tecnica il cartellino non farlo: scrivi il titolo e che cosa manca in un file mancanti.txt, "
           "nella cartella Mostra.")
 ver([str(x).rsplit("*", 1)[-1] for x in D.nominati(MOSTRA)] == ["opere.xlsx"], "«scrivi… in un file mancanti.txt»: quello lo deve fare, non leggere", D.nominati(MOSTRA))
+# ---- la cartella nominata: guardarci dentro e' il primo passo di chiunque (31/12/2026)
+from app import nella_cartella as NC  # noqa: E402
+for detto, dove in (("Nella cartella Rimborsi, nei Documenti, ci sono i foglietti dei volontari: quanto fa in tutto?", "Documenti/Rimborsi"), ("Nei Documenti, cartella Analisi miele, ci sono i fogli: quale ha più acqua?", "Documenti/Analisi miele"),
+                    ("sono nei Download, cartella Fatture elettroniche. rinominale col nome di chi le ha fatte", "Download/Fatture elettroniche"), ("Le buste stanno nei Documenti, nella cartella Buste paga: anno e mese", "Documenti/Buste paga"),
+                    ("La cartella Segreteria che ho sul desktop è un macello, me la sistemi?", "Desktop/Segreteria"), ("Nei Documenti c'è la cartella Presepi e dentro le domande", "Documenti/Presepi"), ("Avrei la cartella Spartiti nei Documenti, ingestibile", "Documenti/Spartiti"),
+                    ("Nella cartella «Foto vacanze» sul desktop rinomina tutte le foto", "Desktop/Foto vacanze"), ("In the folder Invoices in my Documents there are twelve files", "Documenti/Invoices"),
+                    ("Crea una cartella Voli sul desktop", ""), ("Sul desktop fammi una cartella Viaggio Sicilia con dentro tre cartelle", ""), ("Comprimi la cartella «Foto vacanze» che sta sul desktop", ""), ("estrailo in una cartella Nonna sul desktop", ""),
+                    ("Elimina la cartella Bozze sul desktop", ""), ("Cosa c'è nella cartella Download?", ""), ("Nella cartella Copie ci sono le versioni", ""), ("Quanti cartellini servono per la mostra?", ""), ("", "")):
+    ver(NC.da_guardare(detto) == dove, f"cartella da guardare: «{detto[:60]}» -> «{dove}»", NC.da_guardare(detto))
+for detto, nome_ in (("Nella cartella Foto rinomina tutto con la data", "Foto"), ("Nella cartella Buste paga ci sono quelle del 2025", "Buste paga"), ("Metti tutto nella cartella Lavoro per favore", "Lavoro"), ("Nella cartella Casa voglio solo le bollette", "Casa"),
+                     ("Nella cartella Conto vendita, sul desktop, non si capisce niente", "Desktop/Conto vendita")):
+    ver(NC._cartella_sua(detto) == nome_, f"il nome della cartella, intero: «{detto[:50]}»", NC._cartella_sua(detto))
 # ---- un nome nuovo che nessuno ha chiesto
 from app import non_chiesto as N  # noqa: E402
 RIN = {"azione": "rinomina", "file": "agenda.txt", "nomi": ["agenda nuova.txt"]}
