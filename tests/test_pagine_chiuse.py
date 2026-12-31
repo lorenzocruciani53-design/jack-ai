@@ -730,7 +730,11 @@ async def provate_in_code(b, qui: str) -> None:
         # Un modulo o un rimando verso un altro sito la cornice lo ferma. Il padrone dalla sua scheda ci e' sempre andato: gli torna la pagina da sola, e riprovando ci va.
         bussate.clear()
         rimando = f"location.href = '{FUORI}/rimando'; 1"
-        await fai(s, rimando)
+        try:
+            await fai(s, rimando)
+        except RuntimeError as x:   # al padrone la pagina torna da sola, a volte prima che il browser abbia finito di rispondere: e' proprio quello che si guarda qui sotto (GitHub, 31/12/2026)
+            if "navigated or closed" not in str(x):
+                raise
         sola = await s.finche("location.pathname.includes('~/') && document.title === 'Uno' && !document.querySelector('iframe')", 5 if chi == "il padrone" else 1)
         if sola:
             await s.valuta(rimando)
