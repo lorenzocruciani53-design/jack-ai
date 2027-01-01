@@ -895,11 +895,17 @@ def _la_chiave(stato: dict, risposta: str) -> str:
     return passi_chiave.manca(stato, risposta)
 
 
-_CONTROLLI = {"la chiave": _la_chiave, "modulo vuoto": _modulo_vuoto, "modulo a lui": _modulo_a_lui, "restano fuori": _restano_fuori, "domanda aperta": _domanda_aperta, "ricopiato": _ricopiato, "mai aperti": _mai_aperti, "del computer": _del_computer, "impostazione": _impostazione, "mai salvato": _mai_salvato, "ultimo clic": _ultimo_clic, "mai scritti": _mai_scritti, "un giorno": _giorno_mai_messo, "spunte": _spunte, "un file per riga": _un_file_per_riga, "da aprire": _da_aprire, "appunti": _appunti, "pezzi e prezzi": _pezzi_e_prezzi, "un numero": _un_numero, "altre righe": _altre_righe, "un ordine": _un_ordine, "di un altro": _di_un_altro, "quella giusta": _quella_giusta, "la sua riga": _la_sua_riga, "in ordine": _in_ordine, "mai spostati": _mai_spostati, "nomi puliti": _nomi_puliti, "nomi veri": _nomi_veri, "versione": _versione, "confronto": _confronto, "era li'": _era_li, "tutte": _tutte, "altro posto": _altro_posto, "nel foglio": _nel_foglio, "nessuno fuori": _nessuno_fuori, "il passo dopo": _il_passo_dopo, "cerca ancora": _cerca_ancora, "mai aperto": _mai_aperto, "dove": _dove, "non cambiato": _non_cambiato, "disegno": _disegno, "file": _dei_file, "mai nato": _mai_nato, "fallita": _fallita, "rifiutato": _si_e_lamentato, "senza conferma": _senza_conferma, "sito": _non_cercato, "quando": _quando, "scheda": _altra_scheda, "ce l'ha": _ce_l_ha, "a meta'": _a_meta, "pulsante": _pulsante, "numero": _numero, "prezzo": _prezzo, "taglia": _taglia, "non detto": _non_detto, "strumento": _strumento, "aperto": _aperto, "a persona": _a_persona, "due colonne": _due_colonne, "somma": _a_mente, "bastano": _bastano,
+def _non_ho_accesso(stato: dict, risposta: str) -> str:
+    """«Non ho accesso ai file del tuo computer. Puoi incollare qui il contenuto?», col computer li' collegato (1/1/2027)."""
+    from . import non_ho_accesso   # solo qui
+    return non_ho_accesso.manca(stato, risposta)
+
+
+_CONTROLLI = {"non ho accesso": _non_ho_accesso, "la chiave": _la_chiave, "modulo vuoto": _modulo_vuoto, "modulo a lui": _modulo_a_lui, "restano fuori": _restano_fuori, "domanda aperta": _domanda_aperta, "ricopiato": _ricopiato, "mai aperti": _mai_aperti, "del computer": _del_computer, "impostazione": _impostazione, "mai salvato": _mai_salvato, "ultimo clic": _ultimo_clic, "mai scritti": _mai_scritti, "un giorno": _giorno_mai_messo, "spunte": _spunte, "un file per riga": _un_file_per_riga, "da aprire": _da_aprire, "appunti": _appunti, "pezzi e prezzi": _pezzi_e_prezzi, "un numero": _un_numero, "altre righe": _altre_righe, "un ordine": _un_ordine, "di un altro": _di_un_altro, "quella giusta": _quella_giusta, "la sua riga": _la_sua_riga, "in ordine": _in_ordine, "mai spostati": _mai_spostati, "nomi puliti": _nomi_puliti, "nomi veri": _nomi_veri, "versione": _versione, "confronto": _confronto, "era li'": _era_li, "tutte": _tutte, "altro posto": _altro_posto, "nel foglio": _nel_foglio, "nessuno fuori": _nessuno_fuori, "il passo dopo": _il_passo_dopo, "cerca ancora": _cerca_ancora, "mai aperto": _mai_aperto, "dove": _dove, "non cambiato": _non_cambiato, "disegno": _disegno, "file": _dei_file, "mai nato": _mai_nato, "fallita": _fallita, "rifiutato": _si_e_lamentato, "senza conferma": _senza_conferma, "sito": _non_cercato, "quando": _quando, "scheda": _altra_scheda, "ce l'ha": _ce_l_ha, "a meta'": _a_meta, "pulsante": _pulsante, "numero": _numero, "prezzo": _prezzo, "taglia": _taglia, "non detto": _non_detto, "strumento": _strumento, "aperto": _aperto, "a persona": _a_persona, "due colonne": _due_colonne, "somma": _a_mente, "bastano": _bastano,
               "documento chiesto": _documento_chiesto, "mai cominciato": _mai_cominciato}   # per ultimo: gli altri sanno dire meglio che cosa manca
 
 
-_ANCHE_SE_CHIEDE = ("modulo a lui", "domanda aperta", "del computer", "impostazione", "quella giusta", "la sua riga", "in ordine", "era li'", "tutte", "cerca ancora", "da aprire", "due colonne")
+_ANCHE_SE_CHIEDE = ("non ho accesso", "modulo a lui", "domanda aperta", "del computer", "impostazione", "quella giusta", "la sua riga", "in ordine", "era li'", "tutte", "cerca ancora", "da aprire", "due colonne")
 
 
 def manca(stato: dict, risposta) -> str:
@@ -949,7 +955,8 @@ def la_verita(stato: dict, risposta: str) -> str:
     risposta = cerco_ancora.dillo(stato, prezzi_letti.dillo(stato, come_lo_voleva.dillo(stato, risposta)))   # il telefono della farmacia di turno, a memoria; «arriva in tempo», e la consegna non l'ha letta nessuno; «si parte da 19 €», e nella pagina c'era 27 (29/12/2026)
     risposta = cerca_bene.dillo(stato, classi_lette.togli(stato, orari_letti.togli(stato, programma_film.aggiusta(stato, lo_fa_jack.ridai(stato, lo_fa_jack.in_chiaro(stato, lo_fa_jack.senza_ripetizioni(pagina_del_dato.dillo(stato, risposta), stato))), alla_fine=True))))   # gli orari dei film che nessuna pagina diceva (28/12/2026)
     if stato.get("sul_pc"):
-        from . import rimasta_vuota   # solo qui: si appoggia a questo
+        from . import non_ho_accesso, rimasta_vuota   # solo qui: si appoggiano a questo
+        risposta = non_ho_accesso.verita(stato, risposta)
         risposta = risposta if _a_mano(stato) else rimasta_vuota.dillo(stato, risposta)   # «per «Neonato» non ho trovato nessun file» (26/12/2026)
         risposta = dove_sta.dillo(stato, requisiti.dritta(stato, somme.corretta(stato, aggiunti_da_me.corretta(stato, risposta))), estranei.intera(stato))
         if stato.get("gia_concluso"):   # il modulo era gia' partito, e non gliel'ho fatto rimandare

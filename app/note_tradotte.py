@@ -311,6 +311,18 @@ FRASI = (
      "Je n'ai pas réussi à revérifier maintenant sur le PC, et je ne veux pas te dire quelque chose de dépassé. Redemande-le-moi dans un instant.",
      "No he podido volver a mirar ahora en el PC, y no quiero decirte algo antiguo. Pregúntamelo otra vez dentro de un momento.",
      "Não consegui voltar a ver agora no PC, e não quero dizer-te uma coisa antiga. Pergunta-me outra vez daqui a pouco."),
+    ("Questa volta non sono riuscito a guardare sul computer, e non voglio risponderti a caso. Chiedimelo di nuovo tra un momento.",
+     "I couldn't look on the computer this time, and I don't want to guess. Ask me again in a moment.",
+     "Diesmal konnte ich nicht am Computer nachsehen, und raten will ich nicht. Frag mich gleich noch einmal.",
+     "Cette fois, je n'ai pas réussi à regarder sur l'ordinateur, et je ne veux pas te répondre au hasard. Redemande-le-moi dans un instant.",
+     "Esta vez no he podido mirar en el ordenador, y no quiero responderte al azar. Pregúntamelo otra vez dentro de un momento.",
+     "Desta vez não consegui ver no computador, e não quero responder-te ao acaso. Pergunta-me outra vez daqui a pouco."),
+    ("Al tuo computer ci arrivo, ma questa volta non sono andato fino in fondo. Scrivimi «riprova» e ricomincio da lì.",
+     "I can reach your computer, but this time I didn't see it through. Write “try again” and I'll pick it up from there.",
+     "Ich komme an deinen Computer heran, aber diesmal habe ich es nicht zu Ende gebracht. Schreib „noch einmal“, dann mache ich dort weiter.",
+     "J'ai bien accès à ton ordinateur, mais cette fois je ne suis pas allé jusqu'au bout. Écris « réessaie » et je reprends de là.",
+     "A tu ordenador sí llego, pero esta vez no lo he terminado. Escríbeme «inténtalo otra vez» y sigo desde ahí.",
+     "Ao teu computador eu chego, mas desta vez não fui até ao fim. Escreve-me «tenta outra vez» e recomeço daí."),
     ("Ho fatto solo una parte di quello che avevo scritto: il resto non l'ho fatto. Dimmi se vuoi che ci riprovi.",
      "I did only part of what I had written: the rest isn't done. Tell me if you want me to try again.",
      "Ich habe nur einen Teil von dem gemacht, was ich geschrieben hatte: Der Rest ist nicht erledigt. Sag mir, ob ich es noch einmal versuchen soll.",
@@ -467,7 +479,7 @@ def di_chi_legge(risposta: str, chiesto: str = "") -> str:
     return "" if lingua == "it" else lingua
 
 
-_FORSE = re.compile(r"Attenzione: |\[Camere libere e prezzi |Per i film al cinema, invece|Gli altri che ho trovato:|Gli altri ci sono solo di pomeriggio|Nella pagina «|Questo vale per «|Per le altre:|Cambia da una sede |Ho guardato nella pagina «|mi sono dovuto fermare |Mi sono dovuto fermare |Il sito [^\n]{1,120} non mi lascia entrare|Dove c'è il trattino, la classe |non mi ha fatto entrare, quindi |(?:Alcuni|Gli) orari non li ho trovati |Gli orari che ho letto sono questi: |Ogni cinema ha i suoi orari: |L'ho appena cambiato io: |Fatto: «|_Nota: |Non l'ho fatto: |Non ho (?:visto nessuna conferma|prenotato niente|cambiato né disdetto|fatto nessuna iscrizione)|Non sono riuscito a |Ho fatto solo una parte|In questa chat non mi|I nomi giusti, adesso, ")
+_FORSE = re.compile(r"Attenzione: |Questa volta non sono riuscito a guardare sul|Al tuo computer ci arrivo|\[Camere libere e prezzi |Per i film al cinema, invece|Gli altri che ho trovato:|Gli altri ci sono solo di pomeriggio|Nella pagina «|Questo vale per «|Per le altre:|Cambia da una sede |Ho guardato nella pagina «|mi sono dovuto fermare |Mi sono dovuto fermare |Il sito [^\n]{1,120} non mi lascia entrare|Dove c'è il trattino, la classe |non mi ha fatto entrare, quindi |(?:Alcuni|Gli) orari non li ho trovati |Gli orari che ho letto sono questi: |Ogni cinema ha i suoi orari: |L'ho appena cambiato io: |Fatto: «|_Nota: |Non l'ho fatto: |Non ho (?:visto nessuna conferma|prenotato niente|cambiato né disdetto|fatto nessuna iscrizione)|Non sono riuscito a |Ho fatto solo una parte|In questa chat non mi|I nomi giusti, adesso, ")
 
 
 def nella_sua(risposta, chiesto="") -> str:

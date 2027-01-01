@@ -297,7 +297,7 @@ from .verita import (  # noqa: F401
     _FATTO_A_VUOTO, _FATTO_FUORI, _FATTO_IN_PARTE, _FATTO_PC, _FATTO_SU, _FA_DI_TUTTO, _FILE_NOMINATO, _GIA_FATTO,
     _GUARDA_ADESSO, _GUARDA_ADESSO_ANCORA, _GUARDA_DOVE, _HA_MANDATO, _INVIATO, _IN_LAVORO, _IO_HO, _IO_INVIATO,
     _LA_SVEGLIA, _MAIL, _MANO, _MESSAGGI, _NON_C_ERA_ANCORA, _NON_C_E_NIENTE, _NON_FATTO, _NON_FA_VEDERE,
-    _NON_HAI_MANDATO, _NON_HO_GUARDATO, _NON_L_HAI_LETTO, _NON_MANDATO, _NON_RISULTA, _NOTA_ONESTA,
+    _NON_HAI_MANDATO, _NON_HO_GUARDATO, _NON_L_HAI_LETTO, _NON_L_HO_VISTO, a_mani_vuote, _NON_MANDATO, _NON_RISULTA, _NOTA_ONESTA,
     _NOTA_PROMESSA, _NOTA_TOLTA, _OFFERTA, _OFFRE_DI_FARE, _OGGETTI_AZIONI, _ORA, _PAGAMENTI, _PEZZI, _PRIMA_NEGA,
     _PROMEMORIA, _PROMESSA_CORTA, _PROMESSA_DOPO, _PROMESSA_SENZA_FARE, _PROMETTE, _PROMETTE_DOPO, _PUO_MANDARE,
     _QUALCOSA, _QUANDO_DOPO, _QUELLO_CHE_HA_SCRITTO, _SALVO, _SCRITTO_NON_MANDATO, _SE_NON_PUOI, _SE_O_QUANDO,
@@ -4453,7 +4453,7 @@ async def chat_completion(
         # Due spinte e promette ancora («Lo faccio subito.» tre volte, 21/12): la promessa non resta come risposta.
         _evento("reset")
         a_vuoto = not stato["sul_pc"] and cerco_ora.soltanto(stato, msg.get("content"))   # «Cerco ora.» tre volte, a una domanda: non c'era niente da far partire, la risposta la scrive un'altra AI con quello che si e' trovato
-        msg = {"role": "assistant", "content": _NON_HO_GUARDATO if nota_prima == _GUARDA_ADESSO_ANCORA else "" if a_vuoto else _NON_FATTO}
+        msg = {"role": "assistant", "content": _NON_HO_GUARDATO if nota_prima == _GUARDA_ADESSO_ANCORA else "" if a_vuoto else a_mani_vuote(stato)}
     if supporta_tool and (msg.get("tool_calls") or tappe.attive(stato)):
         try:
             if msg.get("tool_calls"):
@@ -4986,7 +4986,7 @@ async def _chiudi_tappa(stato: dict, msg: dict, usa_tools: bool = True) -> bool:
         t["chiede"] = not stato.get("schermo_fermato")
         t["intanto"] = _riga_onesta(stato, testo)[0] if testo else ""
         return False
-    a_vuoto, gia = testo in (_NON_FATTO, _NON_HO_GUARDATO), False   # la prima tappa: due spinte, e niente
+    a_vuoto, gia = testo in (_NON_FATTO, _NON_HO_GUARDATO, _NON_L_HO_VISTO), False   # la prima tappa: due spinte, e niente
     if testo and usa_tools and not quaderno.passi and not a_vuoto:
         gia = await controllo_finale.gia_fatta(stato, testo, lambda m: _una_riga(m, _solo_riservate(stato), controllo_finale.TEMPO, controllo_finale.GETTONI))
         spinte = stato.get("tappa_a_vuoto", 0)

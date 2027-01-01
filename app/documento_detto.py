@@ -36,6 +36,12 @@ _NUOVO = re.compile(r"(?i)\b(?:(?:chiam|nomin|intitol|battezz)(?:al|arl|andol|ia
 _COL_FILE_IN_MANO = re.compile(r"(?i)\b(?:mett(?:i|imi|ere|iamo|ete)|infil(?:a|ami|are)|ficc(?:a|are)|put|leg|lege|mets|pon|coloca)\s+(?:(?:il|lo|la|i|gli|le|l['’]|quel|quello|the|my|mio|mia|file|documento|foglio|di|e|anche|pure)\s+){0,4}(?:[^\s«»]+\.\w{2,4}[»\"”]?(?:\s+e|\s*,)\s+){0,3}[«\"“„]?$")
 _DOV_E = re.compile(r"^(?:\w+ ){0,4}?(?:dov(?:e\b|'e')|in che cartela\b|quando (?:ho|e' stato|hai)\b|quanto pesa\b|c'e' (?!scrit)|esiste\b|where(?:'s| is)\b)")
 
+_C_E = re.compile(r"^(?:\w+ ){0,4}?c'e'")
+
+
+# «Nei Documenti c'è turni.txt: chi c'è martedì?», «sul desktop c'è spese.csv, quanto ho speso?»: dopo il nome comincia la domanda vera. «C'è turni.txt nei Documenti?», «c'è spese.csv, vero?» no (1/1/2027: non lo apriva nessuno).
+_POI_CHIEDE = re.compile(r"^[»\"”)]{0,2}(?:\s+[^\s:;,.!?]+){0,6}\s*[:;,.!\n]\s*(?!(?:vero|giusto|no|per favore|grazie|o no|o sbaglio|right)\b)[^\s?]+\s+\S")
+
 
 def _serve_dentro(chiesto: str, inizio: int, fine: int) -> bool:
     """C'e' da sapere che cosa c'e' scritto? «Stampa contratto.pdf», «mettilo in Scuola» no; «le ore stanno in ore.xlsx, fammi la relazione» si'."""
@@ -45,7 +51,7 @@ def _serve_dentro(chiesto: str, inizio: int, fine: int) -> bool:
     t = chiesto if fatto_lingue.lingua(chiesto) in ("", "it") else in_italiano.traduci(chiesto)
     verbi, piano = [v for v in map(vuole_fare._quale, vuole_fare._frasi(t)) if v], vuole_fare._piatta(t)
     if not verbi:
-        return not _DOV_E.search(piano) and not _APRE_E_BASTA.search(liscio(t))
+        return (not _DOV_E.search(piano) or bool(_C_E.search(piano) and _POI_CHIEDE.search(chiesto[fine:fine + 400]))) and not _APRE_E_BASTA.search(liscio(t))
     if _UN_PEZZO.search(piano):
         return True
     return any(not _TUTTO_INTERO.match(vuole_fare._s(v)) for v in verbi) or bool(re.search(r"\b(?:e|poi|così) (?:mi )?(?:dimmi|dici|leggi|leggimi|spiegami|riassumi)", t))

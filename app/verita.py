@@ -498,6 +498,15 @@ _GUARDA_ADESSO_ANCORA = ("(Controllo automatico di Jack, non dell'utente) Ancora
                          "(o pc_elementi), senza scrivere niente prima.")
 _NON_HO_GUARDATO = ("Non sono riuscito a riguardare adesso sul PC, e non voglio dirti una cosa vecchia. Chiedimelo di nuovo "
                     "tra un momento.")
+_NON_L_HO_VISTO = "Questa volta non sono riuscito a guardare sul computer, e non voglio risponderti a caso. Chiedimelo di nuovo tra un momento."
+
+
+def a_mani_vuote(stato: dict) -> str:
+    """Due spinte, e nessuno strumento. «Quanto ho speso a novembre?» e' una domanda: «non l'ho fatto, non e' cambiato niente» non le risponde (1/1/2027)."""
+    from . import mai_cominciato   # solo qui: si appoggia a questo
+    chiesto = str(stato.get("chiesto") or "").strip()
+    domanda = stato.get("sul_pc") and re.search(r"\?\W*$", chiesto) and not mai_cominciato.vuole(chiesto) and not re.match(r"(?i)\W*(?:jack\W+)?(?:(?:mi |ci )?(?:apri|avvi|lanci|chiud|accend|spegn|disegn|mett|aument|abbass|alz)|(?:puoi|potresti|riesci a|can you|could you)\b)", chiesto)
+    return _NON_L_HO_VISTO if domanda else _NON_FATTO
 
 
 def _parole_sue(stato: dict):
