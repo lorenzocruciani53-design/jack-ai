@@ -173,4 +173,12 @@ for brutto in ("chiuso il " * 20_000, "dal 8 al " * 20_000, "1, 2, 3, " * 20_000
     G.conta(CHIEDE, {"a": brutto}, OGGI)
     G.conta("tutti i martedì dal 12 gennaio al 25 marzo " + brutto, {"a": AVVISO}, OGGI)
 ver(time.time() - t0 < 4, "svelto anche coi testi enormi", round(time.time() - t0, 2))
+# ---- mesi interi, e un giorno della settimana in un mese solo (1/1/2027)
+import datetime as _dt  # noqa: E402
+ESTATE = (_dt.date(2027, 6, 1), _dt.date(2027, 9, 30))
+quanti = lambda t: None if (r := G.chiusure(t, *ESTATE)) is None else [(min(g).isoformat()[5:], max(g).isoformat()[5:], len(g)) for g, _o, _f in r]  # noqa: E731
+for detto, atteso in (("Il centro è chiuso ad agosto.", [("08-01", "08-31", 31)]), ("Chiuso per tutto il mese di luglio", [("07-01", "07-31", 31)]), ("La piscina resta chiusa a luglio e agosto", [("07-01", "08-31", 62)]), ("Chiuso da luglio a settembre", [("07-01", "09-30", 92)]),
+                      ("Chiusi in agosto, riapriamo il 1 settembre", [("08-01", "08-31", 31)]), ("Chiuso il lunedì ad agosto", [("08-02", "08-30", 5)]), ("Chiuso il lunedì", [("06-07", "09-27", 17)]), ("Chiuso il lunedì a gennaio", []), ("Chiuso a dicembre", []), ("Aperto ad agosto", []),
+                      ("Chiuso due settimane ad agosto", None), ("Chiuso per ferie ad agosto", None), ("Chiuso i primi quindici giorni di agosto", None), ("Chiuso ad agosto e il 24 giugno", None), ("Chiuso il primo lunedì di agosto", None)):
+    ver(quanti(detto) == atteso, f"mesi: {detto}", quanti(detto))
 fine()

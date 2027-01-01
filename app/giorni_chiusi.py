@@ -171,6 +171,26 @@ def _fila(x: datetime.date, y: datetime.date) -> set[datetime.date]:
     return {x + datetime.timedelta(k) for k in range((y - x).days + 1)}
 
 
+# «Chiuso ad agosto», «chiusi per tutto il mese di luglio», «a luglio e agosto», «da luglio a settembre»: mesi interi. «Due settimane ad agosto», «per ferie ad agosto», «il lunedì ad agosto»: quali giorni non si sa (1/1/2027)
+_MESI_INTERI = re.compile(rf"\b(?:(?:per |in |durante )?(?:tutt[oi] |l'intero )(?:il mese di |i mesi di |il mese d')?|(?:per |durante )?(?:nel |nei |il |i )?mes[ei] (?:di |d')|ad? |in )(?P<m>{_M}(?:(?: ?, ?| ed? )(?:ad? |in |tutto |di )?{_M}){{0,5}})\b(?! ?\d)(?: (?P<anno>(?:19|20)\d\d)\b)?")
+_NON_TUTTO = re.compile(rf"\b(?:settiman\w*|giorn\w+|meta|inizio|fine|prim[aoie]|second[aoie]|ultim[aoie]|qualche|alcun\w|solo|weekend|mattin\w|pomerigg\w+|sera|{_G})\b|\d")
+
+
+def _mesi_interi(pezzo: str, da: datetime.date, a: datetime.date) -> set[datetime.date]:
+    """I giorni dei mesi in cui e' chiuso sempre. Vuoto = non lo dice, o non e' chiaro."""
+    senza_anno = re.sub(r"\b(?:19|20)\d\d\b", " ", pezzo)
+    if _NON_TUTTO.search(senza_anno) or len(tratti := list(_DA_MESE.finditer(pezzo))) > 1:
+        return set()
+    if tratti:
+        m = tratti[0]
+        x, y = _MESI.index(m[1]) + 1, _MESI.index(m[3]) + 1
+        return {d for d in _fila(da, a) if (x <= d.month <= y if x <= y else d.month >= x or d.month <= y) and not (m[2] or m[4] and x > y or m[4] and int(m[4]) != d.year)}
+    trovati = list(_MESI_INTERI.finditer(pezzo))
+    if len(trovati) != 1 or re.search(r"\bper (?:le |i |dei |delle |alcuni )?(?:ferie|lavori|manutenzion\w|inventario|ristruttur\w+|pulizi\w|restaur\w)\b", pezzo) and not re.search(r"\btutt|\bmes[ei]\b|\bintero\b", trovati[0][0]) or len(re.findall(_M, pezzo)) != len(re.findall(_M, trovati[0]["m"])):
+        return set()
+    return {d for d in _fila(da, a) if _MESI[d.month - 1] in re.findall(_M, trovati[0]["m"]) and (not trovati[0]["anno"] or int(trovati[0]["anno"]) == d.year)}
+
+
 def _giorni_scritti(riga: str, da: datetime.date, a: datetime.date, riapre: datetime.date | None = None) -> tuple[set[datetime.date], str, bool, bool]:
     """(i giorni detti in quella riga che cadono fra da e a, quello che resta della riga, se c'era una data, se qualcosa non si capisce)"""
     anni, giorni, lette, strano = sorted({da.year, a.year, a.year - 1}), set(), [], []
@@ -304,7 +324,7 @@ def _non_detti(resto: str, lette: bool, da: datetime.date, a: datetime.date) -> 
     if _GIORNO_SOLO.search(resto) or _A_ORE.search(resto):
         return True
     if lette:
-        return any(m[1] in mesi for m in re.finditer(rf"\b(?:tutto|mese di|a|in|per) ({_M})\b", resto)) or bool(_ANCHE_OGNI.search(resto))
+        return any(m[1] in mesi for m in re.finditer(rf"\b(?:tutto|mese di|ad?|in|per) ({_M})\b", resto)) or bool(_ANCHE_OGNI.search(resto))
     if detti := set(re.findall(_M, resto)):
         return bool(detti & mesi)
     for parole, prima, dopo in ((r"carneval\w*|grasso|ceneri", -56, -40), (r"pasqu\w+", -7, 7)):
@@ -328,6 +348,9 @@ def _ogni_settimana(pezzo: str, da: datetime.date, a: datetime.date) -> set[date
     m = _DAL_AL.search(pezzo)
     x, y = (_SETTIMANA.index(m[1]), _SETTIMANA.index(m[2])) if m else (0, -1)
     quali = {k % 7 for k in range(x, y + 1 if y >= x else y + 8)} if m else {_SETTIMANA.index(g) for g in _SETTIMANALE.findall(pezzo)}
+    if quali and re.search(rf"\b{_M}\b", pezzo):   # «chiuso il lunedì ad agosto»: toglieva tutti i lunedì dell'estate (1/1/2027)
+        mesi = _mesi_interi(" ".join(re.sub(rf"\b(?:(?:il|tutti i|ogni|i|la|di|e|nei|solo) )*{_G}\b", " ", pezzo).split()), da, a)
+        return {d for d in mesi if d.weekday() in quali} if mesi else set() if not set(re.findall(_M, pezzo)) & {_MESI[d.month - 1] for d in _fila(da, a)} else None
     return {d for d in _fila(da, a) if d.weekday() in quali}
 
 
@@ -354,6 +377,9 @@ def _della_riga(riga: str, da: datetime.date, a: datetime.date, piano: str) -> l
             continue
         if strano:
             return None
+        if not lette and not giorni and (mesi := _mesi_interi(pezzo, da, a)):
+            voci.append([mesi, "chiuso", pezzo])
+            continue
         if not lette and not giorni:
             if (giorni := _ogni_settimana(pezzo, da, a)) is None:
                 return None
