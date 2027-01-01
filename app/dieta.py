@@ -37,7 +37,7 @@ IN_BREVE = {
     "crea_promemoria": "Crea un promemoria o una sveglia: Jack avvisa l'utente all'ora detta. Anche «devo fare X alle 8», «tra un'ora», «ogni lunedì».",
     "genera_immagine": "Crea un'immagine (disegno, foto, logo) e la mostra all'utente. Il prompt va scritto in inglese, molto dettagliato.",
     "registra_nel_registro": "Segna nel registro dell'utente un dato che ti racconta: spese, peso, passi, allenamenti, ore di lavoro.",
-    "fai_programma": "Scrive ed esegue un programma Python per ottenere un risultato che nessun altro strumento sa dare: calcoli lunghi, simulazioni, combinazioni, dati da elaborare, file particolari. Non dire «non posso» prima di averci provato.",
+    "fai_programma": "Scrive ed esegue un programma Python per ottenere un risultato che nessun altro strumento sa dare: calcoli lunghi, simulazioni, combinazioni, dati da elaborare, file particolari. Non dire «non posso» prima di averci provato. Riempi sempre tutti i campi: nome, cosa_fa, codice, dati, prova.",
     "posta_cerca": "Cerca nelle mail dell'utente (chi gli ha scritto, mail nuove).",
     "calendario_eventi": "Gli impegni nel calendario dell'utente.",
     "team_scrivi": "Scrive un messaggio nel Team dell'utente (a tutti, a un gruppo o a una persona).",
@@ -50,7 +50,7 @@ _INTENTI = [(re.compile(r, re.I), nomi) for r, nomi in (
      r"\bavatar\b|\bvideo\b", ("genera_immagine", "modifica_immagine", "genera_video")),
     (r"\bunisc|\bunir|\bunion|\bunific|\bmett\w+ insieme|\bdivid|\bsepar|\bspezz|\bestra[ei]|\bpagin[ae]\b|\bruot|\bgira|\bstort|\braddrizz|\bpesa|\bpeso\b|\blegger|\balleger|\balleggeri|\bcomprim|\bridu[cr]|\brimpicciol|\bridimension|"
      r"\bconvert|\btrasform|\bjpe?g\b|\bpng\b|\bwebp\b|\bheic\b|\bpdf\b|\bzip\b|\bmega\b|\bmegabyte|\b\d+ ?mb\b|\bmerge|\bsplit|\brotate|\bcompress|\bresize|\britagli|\bquadrat|\bbianco e nero|\bcollage|\bfototessera", ("lavora_allegati",)),
-    (r"\bsimul|\bottimizz|\bcombinazion|\bpermutazion|\bprobabilit|\bstatistic|\balgoritm|\bprogramma (?:che|per|python)|\bpython\b|\bscript\b|\bequazion|\bintegral[ei]|\bderivat[ae]|\bmatric[ei]\b|\bsequenz|\bdecifr|\bcifrar|\bcifrat|\bcodice segreto|\bmessaggio segreto|\bvenerd\S* 13|\bsomma\b|\bcifre\b|\bin quanti (?:modi|casi)|\bquanti modi|\bnumer[oi] prim[oi]|"
+    (r"\bsimul|\bottimizz|\bcombinazion|\bpermutazion|\bprobabilit|\bstatistic|\balgoritm|\bprogramma (?:che|per|python)|\bpython\b|\bscript\b|\bequazion|\bintegral[ei]|\bderivat[ae]|\bmatric[ei]\b|\bsequenz|\bdecifr|\bcifrar|\bcifrat|\bcodice segreto|\bmessaggio segreto|\bvenerd\S* 13|\bsomma\b|\bcifre\b|\bin quanti (?:modi|casi)|\brat[ae]\b|\binteress[ie]\b|\bcapitalizz|\banagramm|\bmedia ponderata|\bpixel\b|\bpercorso\b|\bcome minimo\b|\bquanti modi|\bnumer[oi] prim[oi]|"
      r"\bcodific|\bordin(?:a|ami|are)\b|\bduplicat|\bdoppion|\braggrupp|\bsmist|\babbin|\bincastr|\bturni\b|\bcalendario (?:delle )?partite|\bgirone|\btorneo|\bdistribui|\bripart|\bpercorso (?:più|piu) (?:breve|corto)|\bschema di|"
      r"\bpattern\b|\bsimulat|\boptimi[sz]|\bcombination|\bschedul|\bsolve\b|\brisolv|\bcostruisc|\bgenera(?:mi|re)?\b|\banalizza", ("fai_programma",)),
     (r"\bgrafic[oi]\b|\bistogramm|\bdiagramma a|\ba torta\b|\bchart\b|\bgraph\b|\bplot\b|\bgráfic|\bgraphique|\bdiagramm", ("disegna_grafico",)),

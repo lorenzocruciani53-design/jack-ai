@@ -97,8 +97,35 @@ chk("tre volte di fila: non si propone più, ma c'è ancora", A.vicine("ada", "d
 
 r = fai({"username": "ada"}, {**TURNI, "nome": "altra"}, conserva=False)
 chk("chat temporanea o col PIN: risponde e non conserva", r.startswith("Fatto") and not A.trova("ada", "altra"))
-r = fai({"username": "ada"}, {**TURNI, "nome": "senza prova", "prova": ""})
+r = fai({"username": "ada", "abilita_incomplete": True}, {**TURNI, "nome": "senza prova", "prova": ""})
 chk("senza prova: lo dice e non conserva", "non è controllato" in r and not A.trova("ada", "senza prova"), r)
+
+visti, s = [], {"username": "ada"}
+r = fai(s, {"codice": "print(23400 * 2)"}, visti=visti)
+chk("solo il codice: si chiede una volta il resto, senza farlo girare", r.startswith("Errore: mancano nome, cosa_fa, dati, prova") and not visti, r)
+r = fai(s, {"codice": "print(23400 * 2)"}, visti=visti)
+chk("la seconda volta si fa lo stesso: meglio un risultato che niente", "46800" in r and len(visti) == 1, r)
+fai_subito, fai = fai, lambda stato, a, **k: fai_subito(stato if stato.setdefault("abilita_incomplete", True) else stato, a, **k)
+
+RATA = "c, t, n = dati['c'], dati['t'] / 1200, dati['n']\nrata = c * t / (1 - (1 + t) ** -n)\nprint(round(rata, 2))"
+GIUSTA = "resto = dati['c']\nfor _ in range(dati['n']):\n    resto = resto * (1 + t) - rata\nassert abs(resto) < 0.01"
+for p, vera in ((GIUSTA, True), ("assert abs(338.0 - 338.0) < 1", False), ("rata = 338.0\nassert abs(rata - 338.0) < 1", False), ("atteso = 338\nassert atteso > 0", False), ("x = rata * 2\nassert x > 0", True),
+                ("import os\nassert os.path.getsize('a.png') > 0", True), ("for v in [1, 2]:\n    assert v > 0", False), ("print(rata)", False), ("assert dati['c'] > 0", False), ("def giusto():\n    return rata > 0\nassert giusto()", True)):
+    chk(f"prova {'vera' if vera else 'finta'}: {p[:45]!r}", A.prova_vera(RATA, p) is vera)
+chk("prova coi numeri di quella volta", A.prova_fissa("assert abs(rata - 338.0) < 1") and not A.prova_fissa(GIUSTA) and not A.prova_fissa("assert somma % 10 == 0 and g <= 366"))
+uno = {"nome": "rata prestito", "cosa_fa": "rata di un prestito", "codice": RATA, "dati": {"c": 23400, "t": 5.7, "n": 84}}
+visti, s = [], {"username": "rita"}
+r = fai(s, {**uno, "prova": "assert abs(338.0 - 338.0) < 1"}, visti=visti)
+chk("prova finta: si chiede quella vera, senza far girare niente", r.startswith("Errore: la prova non controlla niente") and not visti, r)
+r = fai(s, {**uno, "prova": "assert 1 == 1"}, visti=visti)
+chk("ancora finta: il risultato si da', detto non controllato, e non si impara", "338.48" in r and "non è controllato" in r and not A.trova("rita", "rata prestito"), r)
+r = fai({"username": "rita"}, {**uno, "prova": "assert abs(rata - 338.0) < 1"})
+chk("imparata con una prova coi numeri suoi", "controllato con la prova" in r and A.trova("rita", "rata prestito"), r)
+due = {"nome": "rata prestito", "dati": {"c": 9650, "t": 8.3, "n": 48}}
+r = fai({"username": "rita"}, due)
+chk("coi dati nuovi la prova vecchia non la boccia", "236.95" in r and "non è controllato" in r, r)
+r = fai({"username": "rita"}, {**due, "prova": GIUSTA})
+chk("... e vale quella nuova", "236.95" in r and "controllato con la prova" in r, r)
 
 A.ATTESA_PRESO = 0.2
 s = {"username": "ada"}

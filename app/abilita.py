@@ -45,8 +45,8 @@ STRUMENTO = {"type": "function", "function": {
         "codice": {"type": "string", "description": "Python 3. Legge tutto dalla variabile «dati», gia' pronta: nessun dato dell'utente scritto nel codice, cosi' vale anche la prossima volta. "
                                                      "Vuoto per riusare un'abilita' che c'e' gia'"},
         "dati": {"type": "object", "description": "i dati di questa richiesta, presi dalle parole dell'utente"},
-        "prova": {"type": "string", "description": "Python eseguito dopo il programma, con le stesse variabili: degli assert che controllano il risultato per un'altra strada (somme, vincoli, casi noti)"},
-    }, "required": ["nome", "dati"]}}}
+        "prova": {"type": "string", "description": "Python eseguito dopo il programma, con le stesse variabili: degli assert che controllano le variabili del programma per un'altra strada, partendo da «dati» (somme, vincoli), senza scrivere a mano il risultato atteso"},
+    }, "required": ["nome", "cosa_fa", "codice", "dati", "prova"]}}}
 
 # Quello che si puo' dare all'utente, riconosciuto da come comincia e non dal nome. Niente html e svg: dentro ci puo' stare del codice.
 _FIRME = (("png", b"\x89PNG\r\n\x1a\n", "image/png"), ("jpg", b"\xff\xd8\xff", "image/jpeg"), ("gif", b"GIF8", "image/gif"),
@@ -250,6 +250,47 @@ def _file(mandati) -> tuple[list[tuple[str, str, bytes]], list[str]]:
     return buoni, no
 
 
+def _nomi(nodo) -> set:
+    return {n.id for n in ast.walk(nodo) if isinstance(n, ast.Name)}
+
+
+def prova_vera(codice: str, prova: str) -> bool:
+    """La prova guarda davvero quello che ha fatto il programma? «assert abs(338.0 - 338.0) < 1» passa sempre e non controlla niente (AI vera, 1/1/2027)."""
+    del_programma = {n.id for n in ast.walk(ast.parse(codice)) if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Store)}
+    del_programma |= {n.name for n in ast.parse(codice).body if isinstance(n, (ast.FunctionDef, ast.ClassDef))}
+    del_programma -= {"dati"}
+
+    def legge_file(nodo) -> bool:
+        return any(isinstance(n, ast.Call) and (getattr(n.func, "id", "") == "open" or getattr(n.func, "attr", "") in ("open", "read_bytes", "read_text", "getsize", "exists")) for n in ast.walk(nodo))
+
+    buoni = set(del_programma)
+    for riga in ast.parse(prova).body:
+        dentro = bool(_nomi(riga) & buoni) or legge_file(riga)
+        if isinstance(riga, (ast.Assign, ast.AnnAssign)):
+            dentro = riga.value is not None and (bool(_nomi(riga.value) & buoni) or legge_file(riga.value))
+            suoi = {n.id for b in (riga.targets if isinstance(riga, ast.Assign) else [riga.target]) for n in ast.walk(b) if isinstance(n, ast.Name)}
+            buoni = buoni | suoi if dentro else buoni - suoi
+        elif isinstance(riga, ast.Assert):
+            if bool(_nomi(riga.test) & buoni) or legge_file(riga.test):
+                return True
+        elif dentro:
+            if any(isinstance(n, (ast.Assert, ast.Raise)) for n in ast.walk(riga)) and not isinstance(riga, (ast.FunctionDef, ast.ClassDef)):
+                return True
+            buoni |= {n.id for n in ast.walk(riga) if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Store)}
+            if isinstance(riga, (ast.FunctionDef, ast.ClassDef, ast.Import, ast.ImportFrom)):
+                buoni |= {getattr(riga, "name", "")}
+    return False
+
+
+def prova_fissa(prova: str) -> bool:
+    """Una prova coi numeri di quella volta («la rata è circa 338»): coi dati nuovi direbbe che è sbagliato quello che è giusto."""
+    for n in ast.walk(ast.parse(prova)):
+        if isinstance(n, ast.Constant) and type(n.value) in (int, float) and abs(n.value) not in (365, 366, 360, 255, 256, 110, 1024):
+            if len(str(n.value).replace(".", "").strip("0")) >= 3:
+                return True
+    return False
+
+
 def _sbagliato(codice: str, dove: str) -> str:
     """Un errore di scrittura si vede gia' qui, senza disturbare il browser. Si legge soltanto: non si esegue."""
     try:
@@ -277,10 +318,21 @@ async def esegui(stato: dict, argomenti: dict, avvisa, salva_file, conserva: boo
     dati = {} if dati is None else dati
     gia = await asyncio.to_thread(trova, utente, nome)
     riuso = not codice
+    if not riuso and not stato.get("abilita_incomplete") and (mancano := [c for c, v in (("nome", nome), ("cosa_fa", str(argomenti.get("cosa_fa") or "").strip()), ("dati", "dati" in codice and dati), ("prova", prova)) if not v]):
+        # Solo il codice, coi numeri scritti dentro: il conto tornava, ma nessuno lo controllava e non si imparava niente (AI vera, 1/1/2027). Si chiede una volta sola.
+        stato["abilita_incomplete"] = True
+        stato["abilita_provate"] = fatti - 1
+        return (f"Errore: mancano {', '.join(mancano)}. Richiama subito {NOME} con lo stesso programma e tutti i campi: «nome» e «cosa_fa» in generale, «dati» coi valori di questa richiesta "
+                "(il codice li legge da dati['...'], nessun valore scritto nel codice), «prova» con degli assert che controllano il risultato per un'altra strada.")
     if riuso:
         if not gia:
             return f"Errore: nessuna abilità si chiama «{nome[:60]}». Scrivi tu il codice e richiama {NOME}."
-        codice, prova = gia["codice"], gia.get("prova", "")
+        nuova, codice, prova = prova, gia["codice"], gia.get("prova", "")
+        try:
+            if prova and prova_fissa(prova):   # i numeri dell'altra volta: vale quella scritta adesso, se guarda il risultato
+                prova = nuova if nuova and prova_vera(codice, nuova) else ""
+        except (SyntaxError, ValueError, RecursionError):
+            prova = ""
     if len(codice) > MASSIMO_CODICE or len(prova) > MASSIMO_CODICE:
         return f"Errore: il programma è troppo lungo. Scrivilo più corto e richiama {NOME}."
     scritti = json.dumps(dati, ensure_ascii=False)
@@ -288,6 +340,13 @@ async def esegui(stato: dict, argomenti: dict, avvisa, salva_file, conserva: boo
         return f"Errore: i dati sono troppi per un programma solo. Passane meno e richiama {NOME}."
     if no := _sbagliato(codice, " programma") or _sbagliato(prova, "la prova"):
         return no
+    if not riuso and prova and not prova_vera(codice, prova):
+        if not stato.get("abilita_prova_finta"):
+            stato["abilita_prova_finta"] = True
+            stato["abilita_provate"] = fatti - 1
+            return (f"Errore: la prova non controlla niente, perché non guarda il risultato del programma. Richiama subito {NOME} con lo stesso programma e una prova che usi le sue variabili e rifaccia "
+                    "il conto per un'altra strada, partendo da «dati» (niente numeri scritti a mano: deve valere anche con dati diversi).")
+        prova = ""   # si fa lo stesso, ma si dice che non e' controllato e non si impara
     esito = await _nel_browser(utente, avvisa, {"codice": codice, "prova": prova, "dati": scritti})
     if esito.get("manca") or esito.get("senza_python"):
         stato["abilita_provate"] = TENTATIVI   # qui non si puo': inutile riprovare in questa risposta
