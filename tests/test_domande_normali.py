@@ -6,13 +6,14 @@ Uso: python test_domande_normali.py [1|2|3|4]   (senza numero: tutte)."""
 import datetime
 import shutil
 import sys
+import zoneinfo
 
 import docx
 import openpyxl
 from casa_finta import DOC, DOWN, SC, fine, jack, pulita, ver
 
 PARTE = sys.argv[1] if len(sys.argv) > 1 and sys.argv[1] in "1234" else ""
-_ORA = datetime.datetime.now()   # scritta a mano, a mezzanotte diventava sbagliata, e Jack la correggeva (2/1/2027)
+_ORA = datetime.datetime.now(zoneinfo.ZoneInfo("Europe/Rome"))   # scritta a mano, a mezzanotte diventava sbagliata, e Jack la correggeva (2/1/2027)
 OGGI_E = f"Oggi è {('lunedì', 'martedì', 'mercoledì', 'giovedì', 'venerdì', 'sabato', 'domenica')[_ORA.weekday()]} {_ORA.day} {('gennaio', 'febbraio', 'marzo', 'aprile', 'maggio', 'giugno', 'luglio', 'agosto', 'settembre', 'ottobre', 'novembre', 'dicembre')[_ORA.month - 1]} {_ORA.year}."
 
 # ---- domande senza file: una risposta, un giro solo
