@@ -23,6 +23,7 @@ import re
 from dataclasses import dataclass, field
 from datetime import datetime
 
+from . import date_piccole
 from . import conti_detti, tempo
 
 # ---------------------------------------------------------------- 1. smistamento
@@ -292,7 +293,8 @@ def fatti_certi(messaggio: str, adesso: datetime | None = None) -> str:
                  + ". Usa questo numero, non ricontare a mente.]")
     if conti := conti_detti.fatti(testo):
         fuori += "\n\n[Nota dell'app, conti esatti fatti da un programma: " + "; ".join(conti) + ". Se servono alla risposta usa questi numeri, non rifarli a mente.]"
-    if con_date := tempo.fatti(testo, adesso or datetime.now()):
+    sua = date_piccole.gravidanza(testo, (adesso or datetime.now()).date()) or date_piccole.volo(testo)   # li' la data detta e' passata, e l'ora e' quella di un altro posto
+    if con_date := [sua] if sua else tempo.fatti(testo, adesso or datetime.now()):
         fuori += ("\n\n[Nota dell'app, conti esatti con date e ore fatti da un programma: " + "; ".join(con_date)
                   + ". Usa questi, non rifarli a mente. Se l'utente intendeva un altro giorno o un'altra ora, rifalli con calcola.]")
     elif a_meta := tempo.giorni_a_meta(testo, adesso or datetime.now()):
