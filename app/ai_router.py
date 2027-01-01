@@ -9984,21 +9984,13 @@ async def _disegnato(chiesto: str, username: str, prefs: dict, vocale: bool = Fa
         detto = detto.replace("**", "") if vocale else detto
         _evento("testo", detto)
         return {"reply": detto, "passi": [], "fonti": [], "azioni": []}
-    # «Ricordami di chiamare Ada domani alle 9», «che promemoria ho?», «togli la sveglia»: il giorno e l'ora detti, senza un'AI che li sbaglia (1/1/2027)
+    # «Che promemoria ho?», «togli la sveglia» (1/1/2027). Metterli: subito.da_segnare, coi controlli e la ricevuta di sempre.
     if username:
         adesso = datetime.now(promemoria.fuso_da_preferenze(prefs))
-        detto = ""
-        if nuovo := promemoria_detto.chiesto(chiesto, adesso):
-            try:
-                detto = await asyncio.to_thread(promemoria_detto.metti, username, nuovo, adesso)
-            except ValueError as exc:
-                detto = f"Il promemoria non è stato messo. {str(exc)[:1].upper()}{str(exc)[1:]}"
-        elif suoi := promemoria_detto.gestisce(chiesto):
-            detto = await asyncio.to_thread(promemoria_detto.gestisci, username, suoi, adesso)
-        if detto:
+        if (suoi := promemoria_detto.gestisce(chiesto)) and (detto := await asyncio.to_thread(promemoria_detto.gestisci, username, suoi, adesso)):
             detto = detto.replace("**", "") if vocale else detto
             _evento("testo", detto)
-            return {"reply": detto, "passi": [], "fonti": [], "azioni": []}
+            return {"reply": detto, "passi": [], "fonti": [], "azioni": ["elimina_promemoria"] if detto.startswith("Tolto: ") else []}
     if pronto := pronte.risposta(chiesto, datetime.now(promemoria.fuso_da_preferenze(prefs))):
         if vocale and re.search(r"[π√×]", pronto) and len(esce := re.findall(r"\*\*([^*²³⁰¹⁴-⁹]+)\*\*", pronto)) == 1 and "\n" not in pronto:
             pronto = f"Fa {esce[0]}."   # a voce la formula non si legge: si dice quanto fa

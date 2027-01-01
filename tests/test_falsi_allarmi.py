@@ -14,7 +14,8 @@ from zoneinfo import ZoneInfo
 ORA = datetime(2027, 1, 1, 9, 20, tzinfo=ZoneInfo("Europe/Rome"))
 GIUSTE = {"metti un timer di 10 minuti", "quando torna l'ora solare", "quando è Pasquetta nel 2027", "quando è carnevale 2027", "quando è pasqua nel 2027",
           "logaritmo in base 2 di 8", "numero antiviolenza", "numero dei pompieri", "numero dell'ambulanza", "seno di 30 gradi",
-          "arancie o arance", "ciliege o ciliegie si scrive", "il plurale di camicia?", "nessun altro con l'apostrofo o senza", "nessun altro o nessun'altro", "plurale di dialogo", "plurale di osso", "plurale di psicologo"}
+          "arancie o arance", "ciliege o ciliegie si scrive", "il plurale di camicia?", "nessun altro con l'apostrofo o senza", "nessun altro o nessun'altro", "plurale di dialogo", "plurale di osso", "plurale di psicologo", "plurale di spiaggia", "plurale di uovo",
+          "si scrive qual è o qual'è con l'apostrofo", "un amico o un'amico con l'apostrofo"}
 frasi = set()
 for f in [*RADICE.glob("scripts/**/*.json"), *RADICE.glob("app/manuale_dati/*.json")]:
     for x in re.findall(r'"((?:[^"\\]|\\.){8,600})"', f.read_text(encoding="utf-8", errors="replace")):

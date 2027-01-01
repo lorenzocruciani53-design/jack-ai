@@ -9,7 +9,7 @@ from datetime import datetime
 
 from . import a_caso, codice_fiscale, conti_detti, conti_di_scuola, conti_esatti, conti_piccoli, date_piccole, dubbi_di_italiano, elenchi_piccoli, lettere_e_parole, maniere, risposte_svelte, testi_piccoli
 
-_PRIMA = re.compile(r"(?i)\A(?:(?:allora|senti|ehm+|eh|ecco|dunque|ma|e|ok|okay|ciao|ehi|jack|scusa(?:mi)?|per favore|mi (?:dici|sai dire|puoi dire|diresti)|sai dirmi|dimmi|sapresti dirmi|sai|vorrei sapere|volevo sapere|volevo chiederti|ti volevo chiedere|una cosa|un'informazione|secondo te)[ ,:]{1,3}){1,6}")
+_PRIMA = re.compile(r"(?i)\A(?:(?:allora|senti|ehm+|eh|ecco|dunque|ma|e|ok|okay|ciao|ehi|jack|scusa(?:mi)?|per favore|mi (?:dici|sai dire|puoi dire|diresti)|sai dirmi|puoi dirmi|potresti dirmi|mi sapresti dire|mi potresti dire|mi ricordi|ricordami|toglimi una curiosità|(?:una )?curiosità|domanda veloce|dimmi un po'?|dimmi|sapresti dirmi|sai|vorrei sapere|volevo sapere|volevo chiederti|ti volevo chiedere|una cosa|un'informazione|secondo te)[ ,:]{1,3}){1,6}")
 _DOPO = re.compile(r"(?i)(?:[ ,]{1,3}(?:secondo te|per favore|per piacere|grazie(?: mille)?|scusa|jack|lo sai|me lo dici|dai|in tutto)){1,3}[ ?!.]{0,4}\Z")
 _PAROLE_VERE = re.compile(r"(?i)\b(?:letter[ae]|parol[ae]|fras[ei]|test[oi]|morse|spelling|sillab\w+|farfallino|scritt[oa]|acronimo|sigla|iniziali|vocali|consonanti|alfabetic\w+|nomi|maiuscol\w+|minuscol\w+)\b|[«\"“:\n]")
 

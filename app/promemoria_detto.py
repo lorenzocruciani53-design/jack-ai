@@ -187,28 +187,33 @@ def _giorno_detto(quando: datetime, adesso: datetime) -> str:
 _OGNI = {"giorno": "ogni giorno", "lavorativi": "dal lunedì al venerdì", "mese": "ogni mese"}
 
 
-def metti(username: str, p: dict, adesso: datetime) -> str:
-    """Lo mette davvero, lo rilegge e dice quando suona. ValueError se non si puo'."""
-    from . import promemoria, push, quotidiano
-    quando, ora = p["quando"], f"alle **{p['quando']:%H:%M}**"
+def da_creare(testo, adesso: datetime) -> dict | None:
+    """Gli argomenti di crea_promemoria (subito.da_segnare). Le chiavi con «_» servono a dirlo."""
+    from . import quotidiano
+    if not (p := chiesto(testo, adesso)):
+        return None
+    quando = p["quando"]
     suona = quotidiano.PREFISSO_CHIAMATA if p["sveglia"] else ""   # una sveglia squilla come una telefonata
-    detto_li = suona + ("È ora di alzarsi" if p["testo"] == "Sveglia" else p["testo"])
-    gia = next((x for x in promemoria.elenca(username) if datetime.fromisoformat(x["quando"]) == quando and promemoria.testo_chiaro(x).casefold() == detto_li.casefold()), None)
-    if not gia:
-        nuovo = promemoria.crea(username, detto_li, quando.isoformat(), ripeti=p["ripeti"])
-        if not any(str(x.get("id")) == str(nuovo["id"]) for x in promemoria.elenca(username)):
-            raise ValueError("il promemoria non risulta salvato: riprova.")
+    args = {"testo": suona + ("È ora di alzarsi" if p["testo"] == "Sveglia" else p["testo"]), "quando": f"{quando:%Y-%m-%dT%H:%M}" + (f":{quando:%S}" if quando.second else "")}
+    if p["ripeti"]:
+        args["ripeti"] = p["ripeti"]
+    ora = f"alle {quando:%H:%M}"
     if p["ripeti"]:
         quali = f"ogni {_GIORNI[quando.weekday()]}" if p["ripeti"] == "settimana" else _OGNI[p["ripeti"]] + (f" il {quando.day}" if p["ripeti"] == "mese" else "")
         quali = f"{quali} {ora}, da {_giorno_detto(quando, adesso).rstrip(',')}"
     else:
         quali = f"{_giorno_detto(quando, adesso)} {ora}"
-    detto = "C'era già: " if gia else ""
-    detto += (f"sveglia {quali}." if p["sveglia"] and p["testo"] == "Sveglia" else f"ti avviso {quali}: {p['testo'][:1].lower() + p['testo'][1:] if p['testo'].split()[0].lower().endswith(('are', 'ere', 'ire', 'rre')) else p['testo']}.")
-    detto = detto[:1].upper() + detto[1:]
-    if not (push.qualche_via() and push.sottoscrizioni_di(username)):
-        detto += " Le notifiche sono spente: l'avviso lo vedi quando apri Jack. Per riceverlo anche con Jack chiuso, accendile in Impostazioni > Notifiche."
-    return detto
+    if p["testo"] == "Sveglia":
+        return args | {"_detto": f"sveglia {quali}."}
+    cosa = p["testo"][:1].lower() + p["testo"][1:]
+    return args | {"_detto": f"{quali} ti ricordo di {cosa}." if re.match(r"(?i)\w+(?:[aei]r(?:e|mi|ti|ci|vi|si|lo|la|li|le|gli|ne)|rre)\b", cosa) else f"{quali} ti avviso: {p['testo']}."}
+
+
+def detto(a: dict, esito: str) -> str:
+    spente = " Le notifiche sono spente: l'avviso lo vedrai quando apri Jack. Le accendi in Impostazioni › Notifiche." if "Le notifiche non sono attive" in esito else ""
+    if esito.startswith("Promemoria creato"):
+        return f"Va bene: {a['_detto']}{spente}"
+    return f"Questo promemoria c'era già: {a['_detto']}{spente}" if esito.startswith("C'era gia'") else ""
 
 
 _QUALI = re.compile(rf"(?i)\A{_PREGO}(?:(?:che|quali|quanti) (?:promemoria|sveglie) (?:ho|ci sono|hai|mi hai messo)(?: (?:attivi|attive|in attesa|impostati|segnati))?|(?:mostrami|elencami|dimmi|fammi vedere|leggimi|elenca) (?:i miei|i|tutti i(?: miei)?) promemoria|i miei promemoria|(?:ho|ci sono) (?:dei )?promemoria)\Z")

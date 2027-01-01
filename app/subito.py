@@ -20,7 +20,7 @@ from . import campi, cielo, conti_detti, quotidiano, strumenti, tempo
 
 ASPETTA = 4.0   # secondi, per il cambio e per il tempo: se il servizio tace, risponde l'AI
 
-_PRIMA = re.compile(r"^(?:(?:ehi|ciao|ok|okay|allora|senti|scusa|scusami|jack|per favore|mi (?:sai dire|dici|diresti|puoi dire)|sai dirmi|sapresti dirmi|dimmi|puoi dirmi|sai)[ ,]+)+")
+_PRIMA = re.compile(r"^(?:(?:ehi|ciao|ok|okay|allora|senti|scusa|scusami|jack|per favore|mi (?:sai dire|dici|diresti|puoi dire)|sai dirmi|sapresti dirmi|dimmi|puoi dirmi|potresti dirmi|mi ricordi|toglimi una curiosita:?|domanda veloce:?|secondo te|sai)[ ,]+)+")
 _DOPO = re.compile(r"(?:[ ,]+(?:per favore|per piacere|grazie(?: mille)?|jack|esattamente|di preciso|precisamente))+$")
 
 
@@ -467,9 +467,10 @@ async def risposta(messaggio: str, adesso: datetime, username: str = "", vocale:
 
 def da_segnare(messaggio: str, adesso: datetime) -> tuple[str, dict] | None:
     """(strumento, argomenti) se la frase chiede solo di segnare una cosa, e c'e' tutto. Le chiavi con «_» servono a dirlo (detto), non allo strumento."""
+    from . import promemoria_detto
     if not _puo_servire(messaggio):
         return None
-    if p := promemoria(messaggio, adesso):
+    if p := promemoria(messaggio, adesso) or promemoria_detto.da_creare(messaggio, adesso):   # il secondo: le sveglie, «fra due ore», «ogni lunedì alle 19» (1/1/2027)
         return "crea_promemoria", p
     if v := spesa(_domanda(messaggio)):
         return "registra_nel_registro", v
@@ -485,6 +486,9 @@ def argomenti(nome: str, a: dict) -> dict:
 
 def detto(nome: str, a: dict, esito: str, oggi: date) -> str:
     """Quello che si dice, guardando com'e' andata davvero. "" se non e' riuscito: ci pensa l'AI."""
+    if nome == "crea_promemoria" and "_detto" in a:
+        from . import promemoria_detto
+        return promemoria_detto.detto(a, esito)
     if nome == "crea_promemoria":
         g = a["_giorno"]
         n = (g - oggi).days
