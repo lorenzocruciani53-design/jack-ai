@@ -951,11 +951,12 @@ def _senza_accenti(t: str) -> str:
 
 
 _ricordati = functools.lru_cache(maxsize=4096)(_senza_accenti)
+_DOVE_ACCENTI = re.compile(r"[^\x00-\x7f]{1,40}")
 
 
 def senza_accenti(t: str) -> str:
-    """Gli stessi nomi si rileggono migliaia di volte per scegliere un passo (27/12/2026: su una pagina grande il server restava fermo piu' di un secondo): quelli corti si tengono."""
-    return t if t.isascii() else _ricordati(t) if len(t) < 300 else _senza_accenti(t)
+    """Gli stessi nomi si rileggono migliaia di volte per scegliere un passo (27/12/2026: su una pagina grande il server restava fermo piu' di un secondo): quelli corti si tengono. Di uno lungo si guarda solo dove un accento puo' esserci (1/1/2027)."""
+    return t if t.isascii() else _ricordati(t) if len(t) < 300 else _DOVE_ACCENTI.sub(lambda m: _ricordati(m[0]), t)
 
 
 def piano(testo) -> str:

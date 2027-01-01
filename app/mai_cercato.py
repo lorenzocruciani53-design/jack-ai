@@ -8,6 +8,7 @@ adesso. Allora la ricerca la fa l'app, con tutti i controlli di sempre su quello
 - nel_messaggio(): la cosa da guardare l'ha scritta l'utente, e «ho controllato la frase» e' vero."""
 from __future__ import annotations
 
+import functools
 import re
 
 from . import basta_cosi, cambia_discorso, campi, cerca_bene, cerco_ancora, da_cercare, dopo_la_domanda, estranei, giorno_giusto, giri_a_vuoto, guida_strade, in_due_volte, lavoro_pc, lo_fa_jack, recapiti_inventati, smista, solo_la_cosa
@@ -136,7 +137,16 @@ def _la_domanda(testo: str) -> str:
 
 
 def _intera(testo: str) -> bool:
-    """Una richiesta che si capisce da sola: «trovami un dentista a Lecce» si', «mi dai il numero?» e «solo andata, una persona» no."""
+    """Una richiesta che si capisce da sola: «trovami un dentista a Lecce» si', «mi dai il numero?» e «solo andata, una persona» no. Un testo lungo incollato si guarda una volta: qui ci si passa venti volte a messaggio."""
+    return _lunga_intera(testo) if len(testo) > 800 else _si_capisce_da_sola(testo)   # quelli corti no: «per domani» cambia col giorno
+
+
+@functools.lru_cache(maxsize=64)
+def _lunga_intera(testo: str) -> bool:
+    return _si_capisce_da_sola(testo)
+
+
+def _si_capisce_da_sola(testo: str) -> bool:
     testo = _la_domanda(testo)
     f, p = _liscio(testo), da_cercare._piatto(testo)
     if len(f.split()) < 3 or _CONTINUA.search(f) or _SCELTA.search(f) or _QUALE_DEI.search(f) or _RITOCCO.search(f) and len(f.split()) < 8:
