@@ -12,7 +12,7 @@ import re
 from fractions import Fraction
 from typing import NamedTuple
 
-from . import conti_pratici, problemi, problemi_brevi
+from . import conti_pratici, indovinelli, problemi, problemi_brevi
 from .conti_detti import _N, _num, cifre, scritto
 
 LUNGA = 600   # caratteri: in un testo piu' lungo i numeri sono di un'altra cosa
@@ -891,7 +891,7 @@ def fatti(messaggio: str, prima: list[str] = ()) -> list[str]:
     if not isinstance(messaggio, str) or not 5 <= len(messaggio) <= LUNGA or "```" in messaggio or "http" in messaggio:
         return []
     t = re.sub(r"\b(\d{1,2} or[ae]) e (\d{1,2})(?=$| ?[?.,](?!\d)| (?:che|quant\w+|a che|di media|qual)\b)", r"\1 e \2 minuti", _liscia(messaggio))   # «200 km in 2 ore e 30»
-    if indovinello := _indovinello(t):
+    if indovinello := _indovinello(t) or indovinelli.fatti(t):
         return indovinello
     if not re.search(r"\d", t):
         return []
@@ -923,7 +923,7 @@ def solo_il_conto(messaggio: str) -> bool:
         return False
     if _SENZA_TASSE.search(t) and _risparmi(t) and not re.search(r"\bconvien\w+|\bmeglio\b|\bsicur\w+|\brisch\w+|\bbollo\b", t):   # «metto 8000 euro al 2%… senza contare le tasse»: la scheda sul bollo confonde
         return True
-    return bool(gioco_dei_giorni(messaggio) or _equazioni(messaggio) or _lavoro(t) and "ritenut" not in t or _uno_ha_preso_poco(t, messaggio) or fatti(messaggio) and (_solo_conti(t, []) or _prezzi(t)))
+    return bool(gioco_dei_giorni(messaggio) or indovinelli.fatti(t) or _equazioni(messaggio) or _lavoro(t) and "ritenut" not in t or _uno_ha_preso_poco(t, messaggio) or fatti(messaggio) and (_solo_conti(t, []) or _prezzi(t)))
 
 
 def accanto(messaggio: str, history: list[dict] = ()) -> str:

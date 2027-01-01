@@ -102,7 +102,7 @@ async def finta_facile(messages, model, tools):
 
 
 r._chiama_con_riserve = finta_facile
-esito = asyncio.run(r.chat_completion([], "Chi ha dipinto la Gioconda?", username="prova_ragionamento"))
+esito = asyncio.run(r.chat_completion([], "Perché gli uccelli cantano al mattino?", username="prova_ragionamento"))
 ok(chiamate == [r.MODELLO_GENERICO] and esito["reply"] == "Leonardo." and not esito["passi"], "domanda facile: una chiamata sola")
 
 # Livelli: 3 pensa piu' a fondo di 2.

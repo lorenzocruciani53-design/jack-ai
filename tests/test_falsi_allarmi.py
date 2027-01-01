@@ -7,7 +7,7 @@ os.environ.setdefault("SECRET_KEY", "t")
 import json, pathlib, re, sys
 RADICE = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(RADICE))
-from app import comuni, cose_fisse, frasario, parole_italiane, santi, si_sa, sole_e_luna, verbi_inglesi
+from app import comuni, cose_fisse, frasario, indovinelli, parole_italiane, santi, si_sa, sole_e_luna, verbi_inglesi
 from app import a_caso, codice_fiscale, coniugazioni, cucina, feste_e_giorni, formule_svelte, giochi, luoghi, misure_svelte, soldi_svelti, turni, conti_di_scuola, conti_esatti, da_stampare, dubbi_di_italiano, lettere_e_parole, pronte, risposte_svelte, timer_detto
 
 from datetime import datetime

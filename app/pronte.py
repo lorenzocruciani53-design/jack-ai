@@ -7,7 +7,7 @@ from __future__ import annotations
 import re
 from datetime import datetime
 
-from . import a_caso, codice_fiscale, comuni, conti_detti, conti_di_scuola, conti_esatti, conti_piccoli, date_piccole, cucina, dubbi_di_italiano, elenchi_piccoli, feste_e_giorni, formule_svelte, frasario, coniugazioni, cose_fisse, lettere_e_parole, luoghi, maniere, misure_svelte, ore_e_minuti, parole_italiane, risposte_svelte, santi, si_sa, soldi_svelti, sole_e_luna, testi_piccoli, turni, verbi_inglesi
+from . import a_caso, codice_fiscale, comuni, conti_detti, conti_di_scuola, conti_esatti, conti_piccoli, date_piccole, cucina, dubbi_di_italiano, elenchi_piccoli, feste_e_giorni, formule_svelte, frasario, indovinelli, coniugazioni, cose_fisse, lettere_e_parole, luoghi, maniere, misure_svelte, ore_e_minuti, parole_italiane, risposte_svelte, santi, si_sa, soldi_svelti, sole_e_luna, testi_piccoli, turni, verbi_inglesi
 
 _PRIMA = re.compile(r"(?i)\A(?:(?:allora|senti|ehm+|eh|ecco|dunque|ma|e|ok|okay|ciao|ehi|jack|scusa(?:mi)?|per favore|mi (?:dici|sai dire|puoi dire|diresti)|sai dirmi|puoi dirmi|potresti dirmi|mi sapresti dire|mi potresti dire|mi ricordi|ricordami|toglimi una curiosità|(?:una )?curiosità|domanda veloce|dimmi un po'?|dimmi|sapresti dirmi|sai|vorrei sapere|volevo sapere|volevo chiederti|ti volevo chiedere|una cosa|un'informazione|secondo te)[ ,:]{1,3}){1,6}")
 _DOPO = re.compile(r"(?i)(?:[ ,]{1,3}(?:secondo te|per favore|per piacere|grazie(?: mille)?|scusa|jack|lo sai|me lo dici|dai|in tutto)){1,3}[ ?!.]{0,4}\Z")
@@ -40,8 +40,8 @@ def risposta(testo, adesso: datetime) -> str:
 
 
 def _risposta(testo: str, adesso: datetime) -> str:
-    if pronta := _sui_numeri(testo, adesso) or testi_piccoli.risposta(testo) or lettere_e_parole.risposta(testo) or parole_italiane.risposta(testo) or dubbi_di_italiano.risposta(testo) or cucina.risposta(testo) or luoghi.risposta(testo) or formule_svelte.risposta(testo) or coniugazioni.risposta(testo) or misure_svelte.risposta(testo) or cose_fisse.risposta(testo) or frasario.risposta(testo) or verbi_inglesi.risposta(testo) or comuni.risposta(testo) or sole_e_luna.risposta(testo, adesso) or santi.risposta(testo, adesso) or si_sa.risposta(testo):
+    if pronta := _sui_numeri(testo, adesso) or testi_piccoli.risposta(testo) or lettere_e_parole.risposta(testo) or parole_italiane.risposta(testo) or dubbi_di_italiano.risposta(testo) or cucina.risposta(testo) or luoghi.risposta(testo) or formule_svelte.risposta(testo) or coniugazioni.risposta(testo) or misure_svelte.risposta(testo) or cose_fisse.risposta(testo) or frasario.risposta(testo) or verbi_inglesi.risposta(testo) or comuni.risposta(testo) or sole_e_luna.risposta(testo, adesso) or santi.risposta(testo, adesso) or si_sa.risposta(testo) or indovinelli.risposta(testo):
         return pronta
     if len(testo) > 220 or "\n" in testo.strip() or (t := pulita(testo)).lower() == testo.strip().lower() or len(t) < 6:
         return ""
-    return _sui_numeri(t, adesso) or lettere_e_parole.risposta(t) or parole_italiane.risposta(t) or dubbi_di_italiano.risposta(t) or cucina.risposta(t) or luoghi.risposta(t) or formule_svelte.risposta(t) or coniugazioni.risposta(t) or misure_svelte.risposta(t) or cose_fisse.risposta(t) or frasario.risposta(t) or verbi_inglesi.risposta(t) or comuni.risposta(t) or sole_e_luna.risposta(t, adesso) or santi.risposta(t, adesso) or si_sa.risposta(t)
+    return _sui_numeri(t, adesso) or lettere_e_parole.risposta(t) or parole_italiane.risposta(t) or dubbi_di_italiano.risposta(t) or cucina.risposta(t) or luoghi.risposta(t) or formule_svelte.risposta(t) or coniugazioni.risposta(t) or misure_svelte.risposta(t) or cose_fisse.risposta(t) or frasario.risposta(t) or verbi_inglesi.risposta(t) or comuni.risposta(t) or sole_e_luna.risposta(t, adesso) or santi.risposta(t, adesso) or si_sa.risposta(t) or indovinelli.risposta(t)

@@ -1,9 +1,10 @@
 """La stessa domanda detta in un altro modo, e i problemi con somma e differenza (1/1/2027)."""
 import os, sys
 from datetime import datetime
+from zoneinfo import ZoneInfo
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 from app import conti_comuni, conti_detti, battitura, pronte
-O = datetime(2027, 1, 1, 15); male = 0
+O = datetime(2027, 1, 1, 15, tzinfo=ZoneInfo("Europe/Rome")); male = 0
 def chk(q, c, r):
     global male
     if (c not in r) if c else r:
