@@ -59,7 +59,7 @@ Scrivi il programmino che calcola tutte le righe della tabella che chiede. I num
 Niente import, niente file, niente classi, niente print. Ci sono len, sum, min, max, round, sorted, abs, divmod, next, enumerate, zip, range, any, all, int, float, str, i cicli «for» e «while», i metodi normali dei testi, delle liste e dei dizionari, e queste:
 - data(anno, mese, giorno): una data, con .year .month .day .weekday() (0 = lunedi', 6 = domenica); timedelta(days=7) si somma a una data; (a - b).days sono i giorni fra due date. Il mese dopo si fa contando i mesi: m = m + 1, e dopo il 12 si torna a 1 con l'anno dopo;
 - festivo(x): True se quella data e' domenica o una festa italiana. I giorni di festa si saltano solo se l'ha detto l'utente;
-- tondo(x, 2): arrotonda ai centesimi.
+- round(x, 2): arrotonda ai centesimi.
 Alla fine devono esistere:
 - righe = una lista di dizionari, uno per ogni riga della tabella, nell'ordine giusto. Le chiavi sono i nomi delle colonne chieste, con parole corte e con la maiuscola (per esempio "Data", "Rata", "Resta"), uguali in tutte le righe. Le date lasciale date, i numeri numeri;
 - totali = un dizionario coi numeri che l'utente vuole sapere o che servono a controllare (quante righe, la somma, l'ultima data);
@@ -98,7 +98,7 @@ def fai(prog: str) -> dict:
     for r in righe:
         for k, v in r.items():
             if isinstance(v, float):
-                r[k] = int(v) if v == int(v) else round(v, 2) if abs(v) >= 1 or re.search(r"rat|rest|import|quot|interess|total|euro", liscio(k)) else round(v, 4)
+                r[k] = int(v) if v == int(v) else round(v, 2) if not re.search(r"\btass|\btaeg|\btan\b|percent|%|\bsconto\b", liscio(k)) and (abs(v) >= 1 or re.search(r"rat|rest|import|quot|interess|total|euro", liscio(k))) else round(v, 4)
     return fatti
 
 
@@ -153,27 +153,81 @@ def nota(fatti: dict) -> str:
             + f"; un Word o un PDF: \"tabella\": \"{PRONTE}\". Nella risposta di' in una o due frasi quello che voleva sapere, coi numeri di qui. Se una regola non e' quella che ha detto l'utente, scrivi tu le righe giuste.)")
 
 
+def _sotto_la_testata(v) -> bool:
+    """[["Data", "Rata", "Resta"], ["PRONTE"]], e anche {"Data": "PRONTE"}: la testata e' gia' nelle righe vere."""
+    if not isinstance(v, list) or not 1 <= len(v) <= 3:
+        return False
+    vale = lambda r: [str(x).strip(" \"'«».…").upper() for x in (r.values() if isinstance(r, dict) else r if isinstance(r, (list, tuple)) else [r]) if str(x if x is not None else "").strip()]  # noqa: E731
+    ultima = vale(v[-1])
+    return bool(ultima) and set(ultima) == {PRONTE} and all(PRONTE not in vale(r) for r in v[:-1])
+
+
+def _nel_testo(testo: str, fatti: dict, tipo: str) -> str:
+    """Un .csv col suo separatore, un testo semplice con le righe allineate a « | », una sezione di Word con la tabella."""
+    righe = re.split(r"\r?\n", testo)
+    i = next((i for i, r in enumerate(righe) if r.strip(" \"'«».…-|*").upper() == PRONTE), None)
+    if i is None:
+        return testo
+    tab = [["" if x is None else str(x).replace(".", ",") if isinstance(x, float) else str(x) for x in r] for r in _tabella(fatti)]
+    prima = next((r for r in reversed(righe[:i]) if r.strip()), "")
+    segno = (next((s for s in (";", "\t", ",") if s in prima), ";") if tipo == ".csv" else " | ")
+    testata = len(re.split(r"\s*[;,\t|]\s*", prima.strip(" |"))) == len(tab[0]) and len(tab[0]) > 1
+    pezzi = [segno.join(f'"{x}"' if tipo == ".csv" and (segno in x or '"' in x) else x for x in r) for r in tab[1 if testata else 0:]]
+    return "\n".join([*righe[:i], *pezzi, *righe[i + 1:]])
+
+
 def metti(stato: dict, a: dict) -> dict:
-    """Le righe vere al posto di «PRONTE»."""
+    """Le righe vere al posto di «PRONTE», da sola o sotto a una testata scritta dall'AI; e in un testo («spese.csv», «rate.txt») le stesse righe coi loro separatori."""
     fatti = stato.get("conti_dalla_richiesta")
     if not fatti or not isinstance(a, dict):
         return a
-    e_lei = lambda v: isinstance(v, str) and v.strip(" \"'«».…").upper() == PRONTE or isinstance(v, list) and len(v) == 1 and (isinstance(v[0], str) and v[0].strip().upper() == PRONTE or isinstance(v[0], list) and len(v[0]) == 1 and str(v[0][0]).strip().upper() == PRONTE)  # noqa: E731
+    e_lei = lambda v: _sotto_la_testata(v) or isinstance(v, str) and v.strip(" \"'«».…").upper() == PRONTE or isinstance(v, list) and len(v) == 1 and (isinstance(v[0], str) and v[0].strip().upper() == PRONTE or isinstance(v[0], list) and len(v[0]) == 1 and str(v[0][0]).strip().upper() == PRONTE)  # noqa: E731
     fuori = dict(a)
     for k in ("righe", "tabella", "fogli"):
         if e_lei(fuori.get(k)):
             fuori[k] = [{"nome": "Foglio 1", "righe": _tabella(fatti)}] if k == "fogli" else _tabella(fatti)
             stato["righe_pronte_usate"] = True
-    if isinstance(fuori.get("fogli"), str) and PRONTE in fuori["fogli"][:20_000]:   # l'elenco scritto come testo
-        try:
-            fuori["fogli"] = json.loads(fuori["fogli"])
-        except ValueError:
-            return fuori
+    for k in ("fogli", "sezioni"):
+        if isinstance(fuori.get(k), str) and PRONTE in fuori[k][:20_000]:   # l'elenco scritto come testo
+            try:
+                fuori[k] = json.loads(fuori[k])
+            except ValueError:
+                return fuori
     for k in ("fogli", "sezioni"):
         if isinstance(fuori.get(k), list):
             stato["righe_pronte_usate"] = stato.get("righe_pronte_usate") or any(isinstance(f, dict) and any(e_lei(f.get(q)) for q in ("righe", "tabella")) for f in fuori[k])
             fuori[k] = [{**f, **{q: _tabella(fatti) for q in ("righe", "tabella") if e_lei(f.get(q))}} if isinstance(f, dict) else f for f in fuori[k]]
+            for f in fuori[k]:   # «PRONTE» scritto come testo della sezione: diventa la sua tabella
+                if isinstance(f, dict) and not f.get("tabella") and not f.get("righe") and isinstance(f.get("testo"), str) and re.search(rf"(?m)^\W*{PRONTE}\W*$", f["testo"]):
+                    f["testo"], f["tabella"] = re.sub(rf"(?m)^\W*{PRONTE}\W*$\n?", "", f["testo"]).strip(), _tabella(fatti)
+                    stato["righe_pronte_usate"] = True
+    for k in ("testo", "contenuto"):
+        if isinstance(fuori.get(k), str) and PRONTE in fuori[k][:20_000]:
+            nome = fuori.get("file")
+            nome = str(nome[0] if isinstance(nome, list) and nome else nome or fuori.get("percorso") or "")
+            if (nuovo := _nel_testo(fuori[k], fatti, ".csv" if nome.lower().endswith(".csv") or str(fuori.get("formato") or "").lower().strip(".") == "csv" else "")) != fuori[k]:
+                fuori[k], stato["righe_pronte_usate"] = nuovo, True
     return fuori
+
+
+def rimasta(stato: dict, a: dict) -> str:
+    """«PRONTE» e' ancora li', in un posto dove le righe non si sanno mettere: il file non si scrive cosi'. "" = a posto."""
+    if not stato.get("conti_dalla_richiesta") or not isinstance(a, dict):
+        return ""
+    return (f"NON SCRITTO ANCORA: la parola {PRONTE} finirebbe cosi' com'e' nel file. Mettila da sola al posto di tutte le righe: «righe»: \"{PRONTE}\" (o «tabella»: \"{PRONTE}\" in una sezione), senza testata e senza altre righe accanto; le mette l'app."
+            if any(_c_e(a.get(k)) for k in ("righe", "tabella", "fogli", "sezioni", "testo", "contenuto", "valori", "valore")) else "")
+
+
+def _c_e(v) -> bool:
+    """La parola da sola, in una casella o in una riga: «PIZZE PRONTE» e' un'altra cosa."""
+    if isinstance(v, str):
+        if v.lstrip()[:1] in "[{" and PRONTE in v:
+            try:
+                return _c_e(json.loads(v))
+            except ValueError:
+                pass
+        return any(r.strip(" \"'«».…-|*") == PRONTE for r in v[:40_000].split("\n"))
+    return any(map(_c_e, v.values() if isinstance(v, dict) else v)) if isinstance(v, (dict, list, tuple)) else False
 
 
 def _date_e_numeri(r) -> tuple[datetime.date | None, list[float]]:

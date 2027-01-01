@@ -14,24 +14,48 @@ from .quale_riga import liscio
 _DI_ADESSO = r"(?:di (?:adesso|ora|prima|partenza|oggi)|attual\w|vecchi\w|original\w|che (?:c'e|ho|abbiamo)(?: gia| adesso| ora)?)"
 # «L'originale», «il file di adesso»: e' il file. «Quello di adesso» puo' essere un prezzo: conta solo se si parla anche di un file nuovo, di una copia, dell'archivio
 _QUELLO = rf"(?:l'?original(?:e|i)\b|(?:il file|il documento|il word|l'excel|il foglio|la versione|la lettera|il contratto) {_DI_ADESSO}|il vecchio (?:file|documento|word|foglio)|the (?:original|old|current)(?: one| file| version)?)"
-_QUELLO_E_BASTA = rf"(?:quell[oa] {_DI_ADESSO}|quell[oa] vecchi\w|(?:il|la) vecchi[oa])"
-_UN_ALTRO_FILE = re.compile(r"\b(?:(?:file|documento|word|pdf|copia|versione) (?:nuov\w|divers\w|a parte|separat\w)|(?:nuov\w|altr\w|seconda|un') (?:file|documento|copia|versione)|una copia|(?:in|per l')\s?archivio|altro nome|nome (?:nuovo|diverso)|new (?:file|copy|version)|copy)\b")
-_RESTA = (r"(?:cosi com\W?e|com\W?e(?:ra)?\b|cosi com\W?e(?:ra)?|(?:non|senza) (?:\w{2,5} ){0,2}(?:tocc|cambi|modific|rovin|sovrascriv|perd)\w*|lasci\w+|tien\w+|tener\w*|conserv\w+|mi serv\w+|ci serv\w+|deve restare|rest(?:a|i|are)\b|rimang\w+|riman\w+|intatt\w|"
-          r"don'?t (?:touch|change)|keep|leave|untouched|as it is)")
-_legame = lambda q: rf"\b{q}\b[^.;\n]{{0,70}}?\b{_RESTA}|\b{_RESTA}[^.;:\n]{{0,25}}\b{q}\b"  # noqa: E731
-_VUOLE = re.compile(_legame(_QUELLO) + r"|\b(?:senza|non) (?:\w{2,5} )?(?:sovrascriver|sostituir)\w* (?:il (?:file|documento|foglio|vecchio|word)|l'(?:original|excel))|\b(?:salv\w+|fa\w+) (?:\w+ )?con un altro nome\b|\bsave (?:it )?(?:as|under) (?:a )?(?:new|another|different)\b")
-_VUOLE_SE = re.compile(_legame(_QUELLO_E_BASTA))
-_COPIA_E_CAMBIA = re.compile(r"\b(?:fa\w*|prepar\w*|crea\w*|make) (?:\w{2,4} )?una copia\b(?! (?:di (?:sicurezza|riserva|backup|scorta)|(?:in|nell'|per l')\s?archivio|(?:in|nella|nell'|sul|sulla|dentro)\b))[^.;\n]{0,60}\b(?:e|and|dove|con)\b[^.;\n]{0,30}\b(?:cambi|modific|togli|aggiung|corregg|sostitu|aggiorn|lavor|chang|edit|remov|updat)\w*")
+_QUELLO_E_BASTA = rf"(?:quell[oa] {_DI_ADESSO}|quell[oa] vecchi\w|(?:il|la) vecchi[oa](?=[ ]?(?:$|[.,;:!?)]| (?:lasci|tien|ten|non|mi|ci|deve|dev|resta|rest|cosi|conserv|com|lo|la|va)\w*)))"
+_UN_ALTRO_FILE = re.compile(r"\b(?:(?:file|documento|word|pdf|copia|versione) (?:nuov\w|divers\w|a parte|separat\w)|(?:nuov\w|altr\w|seconda|un') (?:file|documento|copia|versione)|una copia|un'?altr[oa] uguale|(?:in|per l')\s?archivio|altro nome|nome (?:nuovo|diverso)|new (?:file|copy|version)|copy)\b")
+_TOCCA = r"(?:tocc|cambi|modific|rovin|sovrascriv|perd|sostitu|touch|chang)"
+# Il file prima, il verbo dopo: il verbo deve parlare di lui («lascialo», «non toccarlo», «mi serve»). «Il contratto che ho ha la data sbagliata, mettici 3 marzo e lascia tutto il resto» vuole cambiare proprio quello (1/1/2027)
+_RESTA_LUI = (rf"(?<!\bil )(?:(?:non|senza) (?:\w{{2,5}} )?{_TOCCA}\w*(?:lo|la)\b|non (?:me |ce )?(?:lo|la) (?:\w{{2,8}} )?{_TOCCA}\w*|non (?:va|deve|si|dev'essere) (?:\w{{2,8}} )?{_TOCCA}\w*|(?:lascia|lasciar|lasciate|lasciami|tieni|tienimi|tener|tenete|tengo|conserva|conservar|conservami|mantieni|mantener)(?:me|te|ce)?l[oa]\b(?! (?:in (?:formato|word|pdf|excel|una|due)|di (?:una|due)|vuot|apert|chius|bianc))|"
+              r"(?<!non )(?<!non ce )(?:mi|ci) serv\w+|(?:lo|la) (?:voglio|vorrei|vogliamo|devo|dobbiamo|tengo|teniamo) (?:tener|conserv)?\w*|(?:voglio|vorrei|devo) (?:tener|conserv)\w+|(?:deve|dovrebbe|ha da) (?:restar|rimaner)\w*|(?:resta|resti|restare|rimane|rimanga|rimanere) (?:com\W?e|cosi|intatt|dov\W?e|in archivio|nell'archivio|quell)\w*|cosi com\W?e|intatt\w|"
+              r"(?:keep|leave) it|don'?t (?:touch|change) it|must stay|untouched|as it is)")
+_LASCIA = rf"(?:(?:non|senza) (?:\w{{2,5}} ){{0,2}}{_TOCCA}\w*|(?:lascia|lasciar|lasciam|lasciate|tieni|tienim|tener|tenete|conserv|mantieni|mantener)\w*(?: (?:anche|pure|sempre|comunque|stare|intatt\w|cosi|com'e))*|keep|leave|don'?t (?:touch|change)|without (?:touch|chang)ing)"
+_NIENTE_COPIE = re.compile(r"\b(?:non|senza|niente|no) (?:\w{2,6} ){0,2}(?:copi[ae]\b|cop(?:y|ies)\b|copiar\w*)|\b(?:direttamente|proprio) (?:l'|il |la |sull'|nell'|sul |nel )?original|\b(?:sullo|nello|lo) stesso file\b|\blasciami solo quell")
+_NOME = r"(?:[^.;\n]|\.(?=\w))"   # «una copia di contratto.docx e lì…»: il punto del nome non chiude la frase
+
+
+def _legame(q: str, testo: str) -> bool:
+    """Il file e «deve restare» stanno insieme, e fra l'uno e l'altro non c'e' un'altra cosa: «il foglio di adesso: la domenica lasciala vuota»."""
+    if re.search(rf"\b{_LASCIA} {q}", testo):
+        return True
+    for m in re.finditer(rf"\b{q}({_NOME}{{0,70}}?)(?<![\w'])({_RESTA_LUI})", testo):
+        donna = re.match(r"(?:la|quella) ", m[0])
+        suo = re.search(r"l([oa])$", m[2].split(" ")[0]) or re.match(rf"non (?:me |ce )?l([oa]) ", m[2]) or re.search(r"l([oa])$", m[2])
+        if suo and (suo[1] == "a") != bool(donna) or re.search(r"(?:^|[ ,:])(?:il|lo|la|i|gli|le|l'|un|una) ?[\w.]+(?: \w+)? $", m[1]) and not re.match(r"(?:mi|ci) serv", m[2]):
+            continue
+        return True
+    return False
+
+
+_NON_SOPRA = re.compile(r"\b(?:senza|non) (?:\w{2,5} )?(?:sovrascriver|sostituir)\w* (?:il (?:file|documento|foglio|vecchio|word)|l'(?:original|excel))|\b(?:salv\w+|fa\w+) (?:\w+ )?con un altro nome\b|\bsave (?:it )?(?:as|under) (?:a )?(?:new|another|different)\b")
+_COPIA_E_CAMBIA = re.compile(rf"\b(?:fa\w*|prepar\w*|crea\w*|make|voglio|vorrei) (?:\w{{2,4}} )?(?:una copia|a copy)\b(?! (?:di (?:sicurezza|riserva|backup|scorta)|(?:in|nell'|per l')\s?archivio|(?:in|nella|nell'|sul|sulla|dentro)\b)){_NOME}{{0,60}}\b(?:e|and|dove|con)\b{_NOME}{{0,30}}\b(?:cambi|modific|togli|aggiung|corregg|sostitu|aggiorn|lavor|chang|edit|remov|updat|alza|abbass|aument|mett)\w*")
+_NELLA_SUA_COPIA = re.compile(rf"\b(?:copia|duplica)\w*\b{_NOME}{{1,90}}\b(?:nella|sulla|dalla) copia\b")
 _NELLA_COPIA = re.compile(r"\b(?:nella|sulla|quella|la|the|dalla) cop(?:ia|y)\b|\bin quella\b")
-_COPIATO = re.compile(r"Copiat\w in (.{1,300}?): 1\b.{0,120}?«([^»]{1,200})»")
+_COPIATO = re.compile(r"Copiat\w in (.{1,300}?): 1\b[^«(.]{0,60}(?: ?\(.{0,900}?\))?\. «([^»]{1,200})»")   # il nome e' quello dopo la parentesi: dentro c'e' quello che c'era gia'
 _MODIFICA = ("cambia_testo", "sposta_righe", "foglio", "scrivi")
 _SI = ("true", "si", "sì", "1")
 _TIPI = (".docx", ".docm", ".odt", ".xlsx", ".xlsm", ".ods", ".txt", ".md", ".csv", ".rtf", ".pptx")
 
 
+def _ha_detto(piano: str) -> bool:
+    return bool(_NON_SOPRA.search(piano) or _NELLA_SUA_COPIA.search(piano)) or _legame(_QUELLO, piano) or bool(_UN_ALTRO_FILE.search(piano)) and _legame(_QUELLO_E_BASTA, piano)
+
+
 def vuole(chiesto) -> bool:
     piano = liscio(str(chiesto or "")[:6000]).replace("’", "'")
-    return bool(_VUOLE.search(piano) or _COPIA_E_CAMBIA.search(piano) or _UN_ALTRO_FILE.search(piano) and _VUOLE_SE.search(piano))
+    return not _NIENTE_COPIE.search(piano) and (_ha_detto(piano) or bool(_COPIA_E_CAMBIA.search(piano)))
 
 
 def solo(p) -> str:
@@ -51,10 +75,16 @@ def copiato(stato: dict, azione: str, a: dict, testo) -> None:
         stato.setdefault("copie_fatte", {})[liscio(solo(di[0]))] = f"{m[1].strip()}/{m[2]}"
 
 
+def dove_e_andata(testo) -> str:
+    """Il nome che la copia ha avuto davvero: «contratto (versione nuova).docx» c'era gia' da un altro giorno, e quella di oggi e' «… (2)» (1/1/2027)."""
+    m = _COPIATO.search(str(testo or ""))
+    return f"{m[1].strip()}/{m[2]}" if m else ""
+
+
 def forte(chiesto) -> bool:
     """«L'originale non toccarlo», «cambialo nella copia»; non solo «fanne una copia e cambia la data»."""
     piano = liscio(str(chiesto or "")[:6000]).replace("’", "'")
-    return bool(_VUOLE.search(piano) or _NELLA_COPIA.search(piano) or _UN_ALTRO_FILE.search(piano) and _VUOLE_SE.search(piano))
+    return _ha_detto(piano) or bool(_NELLA_COPIA.search(piano))
 
 
 def _suo(stato: dict, file: str) -> bool:

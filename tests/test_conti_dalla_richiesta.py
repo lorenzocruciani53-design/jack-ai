@@ -58,7 +58,7 @@ for a in ({"fogli": [{"nome": "Rate", "righe": "PRONTE"}]}, {"fogli": '[{"nome":
     m = C.metti({"conti_dalla_richiesta": fatti}, a)
     righe = m.get("righe") or m.get("tabella") or (m["fogli"][0]["righe"] if "fogli" in m else m["sezioni"][0]["tabella"])
     ver(righe[:2] == TAB and len(righe) == 14, f"messe: {a}", righe)
-ver(C.metti({}, {"righe": "PRONTE"}) == {"righe": "PRONTE"} and C.metti({"conti_dalla_richiesta": fatti}, {"righe": [["a"], [1]], "testo": "PRONTE"}) == {"righe": [["a"], [1]], "testo": "PRONTE"}, "le righe scritte dall'AI restano le sue")
+ver(C.metti({}, {"righe": "PRONTE"}) == {"righe": "PRONTE"} and C.metti({"conti_dalla_richiesta": fatti}, {"righe": [["a"], [1]], "testo": "Le torte sono PRONTE"}) == {"righe": [["a"], [1]], "testo": "Le torte sono PRONTE"}, "le righe scritte dall'AI restano le sue")
 
 # un foglio diverso si ferma una volta sola
 SUE = C._tabella(fatti)

@@ -6102,7 +6102,7 @@ def _ripulito_prima(stato: dict, a: dict) -> tuple[dict, str, str]:
         if no:
             return a, "", no
         note += nota
-    return a, note, chi_non_ci_va.fermo(stato, a, estranei.intera(stato)) or chi_non_viene.fermo(stato, a, estranei.intera(stato)) or il_documento_c_e.fermo(stato, str(a.get("azione") or "crea_file"), a) or sottotitoli.fermo(stato, a) or file_preparato.fermo(stato, a) or da_modello.fermo(stato, str(a.get("azione") or "crea_file"), a) or conti_dalla_richiesta.fermo(stato, a) or contro_i_conti.fermo(stato, a) or somme_scritte.fermo(stato, a)   # «quello di Elio non metterlo», e i totali sommati a mente (1/1/2027)
+    return a, note, conti_dalla_richiesta.rimasta(stato, a) or chi_non_ci_va.fermo(stato, a, estranei.intera(stato)) or chi_non_viene.fermo(stato, a, estranei.intera(stato)) or il_documento_c_e.fermo(stato, str(a.get("azione") or "crea_file"), a) or sottotitoli.fermo(stato, a) or file_preparato.fermo(stato, a) or da_modello.fermo(stato, str(a.get("azione") or "crea_file"), a) or conti_dalla_richiesta.fermo(stato, a) or contro_i_conti.fermo(stato, a) or somme_scritte.fermo(stato, a)   # «quello di Elio non metterlo», e i totali sommati a mente (1/1/2027)
 
 
 _FILE_DATI = ("azione", "cartella", "cerca", "ordina", "file", "in", "nomi", "per", "testo", "lingua", "togli", "sostituisci", "in_fondo", "in_cima", "formato", "lato", "peso", "pagine", "gira", "stampante", "copie", "per_foglio", "bianco_nero", "sotto", "con", "stesse_cartelle", *pronti_fogli.DATI)
@@ -6261,6 +6261,8 @@ async def _nella_versione_nuova(stato: dict, pc: dict, azione: str, a: dict, di_
         esito = await _esegui_file(stato, "pc_file_cambia", {"azione": "copia", "file": [dove], "in": nuovo}, pronto=True)
         if ragionamento.fallito("pc_file_cambia", esito):
             return a, "", esito
+        nuovo = originale_resta.dove_e_andata(esito) or nuovo   # c'era gia' un «(versione nuova)» di un altro giorno: quello non si tocca
+    nuovo = nuovi.get(corto(di_prima)) or nuovo
     gia = nuovi.get(corto(di_prima))
     nuovi[corto(di_prima)] = nuovo
     return {**a, "file": [nuovo], **({"sostituisci": True} if gia and azione == "scrivi" and not any(a.get(k) for k in ("in_fondo", "in_cima", "cerca")) else {})}, (
