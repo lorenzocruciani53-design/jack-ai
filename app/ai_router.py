@@ -2016,6 +2016,8 @@ async def _chiama_con_riserve(messages: list[dict], model: str, tools: list[dict
     if tools and (lavoro := _LAVORO_PC.get()):
         # A tutte le AI, anche a quella a pagamento: qui strumenti e istruzioni restano uguali per tutto il lavoro, e sono un terzo di prima.
         messages, tools = lavoro_pc.richiesta(messages, tools, lavoro["finestre"], lavoro["cartella_sua"], lavoro.get("fogli"), lavoro.get("eravamo") or "")
+        if lavoro.get("senza_occhi"):   # le foto adesso non le guarda nessuno: scriverlo non bastava, e lo schermo veniva riguardato cinque volte di fila (1/1/2027)
+            tools = [t for t in tools if (t.get("function") or {}).get("name") != "pc_guarda_schermo"]
     elif tools and _IN_CODE.get():
         messages, tools = per_il_codice(messages, tools)
     elif tools and _A_DIETA.get() and model not in (MODELLO_CLAUDE, MODELLO_CLAUDE_VELOCE):
@@ -7459,6 +7461,8 @@ async def _descrivi_schermo(dati: dict, domanda: str = "", pagina: str = "", sta
         descrizione = provider_ai.testo_risposta(risposta).strip() or "(il modello non ha descritto niente)"
     except (AIRouterError, asyncio.TimeoutError) as exc:
         stato["immagini_ferme"] = True
+        if lavoro := _LAVORO_PC.get():
+            lavoro["senza_occhi"] = True
         descrizione = (f"(adesso le immagini non si riescono a guardare: {exc or 'nessuno ha risposto in tempo'}). Il PC funziona: vai avanti con pc_elementi (anche con «cerca», che guarda "
                        "pure nei menu chiusi) e pc_leggi_schermo, che non guardano immagini, e con le scritte qui sotto. In questa risposta non richiamare pc_guarda_schermo.")
     if isinstance(w, int) and isinstance(h, int):
