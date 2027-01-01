@@ -184,7 +184,7 @@ def _mensilita(t: str) -> list[str]:
     m = re.search(rf"\b{_N}{_E}?(?: (?:nett[oi]|lord[oi]))?(?: al mese)? (?:per|x|su) (1[2-5]) mensilita\b", t)
     if not m or _numeri(t) != 2 or _num(m[1]) < 100 or re.search(r"\b(?:debito|tasse)\b", t):
         return []
-    if re.search(r"\bral\b|\bannu\w+|\b(?:l'|all')anno\b", t) or _num(m[1]) > 12000:   # 28.000 l'anno in 14 mesi
+    if _num(m[1]) > 12000 or _num(m[1]) > 5000 and re.search(r"\bral\b|\bannu\w+|\bl'anno\b", t):   # 28.000 l'anno in 14 mesi
         return [f"{_euro(_num(m[1]))} l'anno : {m[2]} mensilità = {_euro(_num(m[1]) / int(m[2]))} al mese, lordi se la cifra è lorda"]
     if re.search(r"\bquanto\b.*\bal mese\b", t):
         return []
