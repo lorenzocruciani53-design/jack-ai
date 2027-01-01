@@ -61,6 +61,15 @@ casa()
 (DOC / "gennaio ore Rita.xlsx").write_bytes((DOC / "ore Rita gennaio.xlsx").read_bytes())
 r, volte = jack(CHIEDE, [("pc_file_leggi", {"azione": "leggi", "file": "Documenti/Rita ore gennaio.xlsx"})], "Ce ne sono due: quale vuoi?")
 ver("non c'e' in Documenti" in str([m for m in volte[1] if m["role"] == "tool"][-1]["content"]), "se sono due non si indovina")
+# la colonna l'aveva fatta Jack poco prima, coi conti sbagliati: si rifa' (1/1/2027: «c'e' gia'», e restavano quelli di prima)
+casa("aprile")
+r, volte = jack(CHIEDE, [("pc_file_leggi", {"azione": "leggi", **SUO})], [("pc_foglio", {**SUO, "che": "colonna", "nome_colonna": "Ore", "valori": "=ORA(C2)-ORA(B2)"})], METTI(), DICE)
+lib = openpyxl.load_workbook(DOC / SUO["file"][0].split("/")[1])
+ver(colonna() == [3, 4, 2.75] and [c.value for c in lib.active[1]] == ["Giorno", "Entrata", "Uscita", "Note", "Ore"], "la colonna sbagliata si rifa' al suo posto", (colonna(), [c.value for c in lib.active[1]]))
+ver(not any(isinstance(c.value, str) and "HOUR" in c.value for riga in lib.active for c in riga), "e delle formule di prima non resta niente", [c.value for c in lib.active["E"]])
+r, volte = jack("In ore Rita aprile, nei Documenti, aggiungi la colonna Ore con 1, 2 e 3.", [("pc_foglio", {**SUO, "che": "colonna", "nome_colonna": "Ore", "valori": [1, 2, 3]})], "La colonna Ore c'è già: vuoi che la cambi?")
+ver(colonna() == [3, 4, 2.75], "una che c'era già prima non si tocca", colonna())
+
 # due cartelle da confrontare: il primo passo lo fa l'app (1/1/2027: l'AI ne elencava una e si inventava i nomi)
 for dove, file in ((SC / "Pennetta", {"Ricette/torta.txt": "nuova", "Ricette/pane.txt": "uguale", "listino.csv": "a;1"}), (DOC / "Forno", {"Ricette/pane.txt": "uguale", "listino.csv": "a;2"})):
     for nome, dentro in file.items():

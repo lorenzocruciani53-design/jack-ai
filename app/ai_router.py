@@ -6467,6 +6467,9 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
     if modo == "piano":
         return permessi_code.motivo_blocco(modo, "normale")
     del_foglio = lambda x: collegamento_pc.chiedi(utente, pc["id"], "file_pc", x, attesa=40)  # noqa: E731
+    la_colonna = (re.split(r"[\\/]", str((a["file"] or [""])[0] if isinstance(a.get("file"), list) else a.get("file") or ""))[-1].lower(), quale_riga.liscio(str(a.get("nome_colonna") or "")).strip()) if azione == "foglio" and a.get("che") == "colonna" else None
+    if la_colonna in stato.get("colonne_mie", ()):   # l'ha aggiunta Jack poco fa, e la rifa' coi conti giusti (1/1/2027: «c'e' gia'», e restavano quelli sbagliati)
+        a["rifai"] = True
     if azione == "foglio":   # «compila» coi nomi delle righe e senza valori, o coi puntini della chiamata pronta (26/12/2026)
         a = valori_in_fila.in_lista(a)   # «3;3,5;3;4» dove ci va una lista (1/1/2027)
         if not pronto and a.get("che") in ("aggiungi", "scrivi", "compila", "colonna") and len(quale := a["file"] if isinstance(a.get("file"), list) else [a.get("file")]) == 1 and (letto := await _letto_per_contare(stato, pc, "/".join(filter(None, (str(a.get("cartella") or "") if "/" not in str(quale[0]) else "", str(quale[0] or "")))))):
@@ -6603,6 +6606,8 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
     nomi_veri.segna(stato, azione, esito)
     cambi_di_parole.segna(stato, azione, a, esito)
     resta_nel_testo.segna(stato, azione, a, esito)
+    if la_colonna and int(esito.get("quanti") or 0):
+        stato.setdefault("colonne_mie", set()).add(la_colonna)
     in_piu += resta_nel_testo.nota(stato, a, estranei.intera(stato)) if azione == "cambia_testo" else ""   # «Renato» cambiato in alto, e in fondo c'e' ancora (1/1/2027)
     una_sola_riga.segna(stato, azione, a, esito)
     riga_nominata.segna(stato, azione, a, esito)
