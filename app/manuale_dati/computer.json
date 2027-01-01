@@ -604,7 +604,7 @@
   "fonte": "https://learn.microsoft.com/it-it/windows-server/administration/windows-commands/del"},
  {"nome": "Portatile collegato ma «non in carica»",
   "chiede": ["il portatile è attaccato ma non carica", "dice collegato, non in carica", "la batteria del pc resta ferma all'80%", "il caricatore è inserito e la percentuale non sale", "notebook che non si ricarica più", "la batteria si ferma al 60 per cento"],
-  "anche": ["spina nel muro e la batteria del computer non cresce", "alimentatore del laptop attaccato a vuoto", "icona della pila con la presa ma sempre uguale", "il mio pc portatile non prende la corrente per ricaricarsi", "la carica si blocca prima del pieno", "lucina del caricabatterie spenta sul notebook", "ricarica interrotta a metà sul computer", "usb-c inserita e non fa il pieno"],
+  "anche": ["il portatile non carica", "spina nel muro e la batteria del computer non cresce", "alimentatore del laptop attaccato a vuoto", "icona della pila con la presa ma sempre uguale", "il mio pc portatile non prende la corrente per ricaricarsi", "la carica si blocca prima del pieno", "lucina del caricabatterie spenta sul notebook", "ricarica interrotta a metà sul computer", "usb-c inserita e non fa il pieno"],
   "sapere": "Se è ferma al 60 o 80% spesso non è un guasto: è un limite che salva la batteria, da cercare nell'app della marca (per esempio Lenovo Vantage). Altrimenti: provare un'altra presa senza ciabatta, controllare cavo e porta, usare l'alimentatore originale (con USB-C anche un'altra porta). Poi spegnere, staccare alimentatore e accessori, tenere premuto il tasto di accensione 20 secondi e riaccendere. Se non basta: aggiornamenti, diagnostica della marca, assistenza. Batteria gonfia, trackpad sollevato o odore strano: spegnerlo, non usarlo né caricarlo e portarlo in assistenza.",
   "fonte": "https://www.dell.com/support/contents/it-it/article/product-support/self-support-knowledgebase/battery-and-power/ac-adapter"},
  {"nome": "Windows riparte sempre in Ripristino automatico",
@@ -895,5 +895,10 @@
   "chiede": ["fare un'app", "creare un'app quanto costa", "come si crea un'app", "pubblicare un'app sugli store"],
   "anche": ["fare un'app senza programmare", "quanto costa sviluppare un'app"],
   "sapere": "Prima scrivere in una frase che problema risolve e per chi, poi disegnare 4-5 schermate su carta e farle vedere a dieci persone. All'inizio spesso basta un sito che va bene sul telefono. Senza programmare: FlutterFlow, Glide, Adalo, di solito da 25 a 100 dollari al mese per pubblicare. Programmando: Flutter o React Native fanno Android e iPhone insieme. Un'azienda chiede da poche migliaia a decine di migliaia di euro. Pubblicare: Google Play 25 dollari una volta sola, Apple 99 dollari l'anno. Sulle vendite gli store tengono dal 15 al 30%. Se raccoglie dati serve la privacy.",
-  "fonte": "https://www.choicely.com/tutorials/how-much-does-it-cost-to-publish-an-app"}
+  "fonte": "https://www.choicely.com/tutorials/how-much-does-it-cost-to-publish-an-app"},
+ {"nome": "Word o Excel che non si apre o resta bloccato",
+  "chiede": ["word non si apre", "excel non si apre", "word non risponde", "office non parte"],
+  "anche": ["word si chiude da solo", "un file word non si apre"],
+  "sapere": "Capire se è il programma o il file: aprire Word da solo, senza file. Se parte, è il file: File > Apri > Sfoglia, selezionarlo, freccia accanto ad «Apri» > «Apri e ripristina»; se è in OneDrive, vedere la cronologia versioni. Se Word non parte: chiuderlo da Gestione attività (Ctrl+Maiusc+Esc), riavviare il PC, poi Win+R e scrivere winword /safe (excel /safe per Excel). Se così si apre, è un componente aggiuntivo: File > Opzioni > Componenti aggiuntivi, e toglierli uno alla volta. Se no: Impostazioni > App, Microsoft 365 > Modifica > Ripristino rapido, poi quello online.",
+  "fonte": "https://support.microsoft.com/it-IT/Office/lifecycle/repair-an-office-application"}
 ]
