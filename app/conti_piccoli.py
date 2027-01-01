@@ -320,6 +320,41 @@ def _spiccioli(t: str) -> str:
     return ""
 
 
+def _ogni_giorno(t: str) -> str:
+    """Tre per due, dividere la spesa, da un prezzo all'altro, bottiglie in litri, ipotenusa, cucchiai in millilitri, come si fa la media."""
+    euro = r" ?(?:€|euro)?"
+    if m := re.fullmatch(rf"(?i)(?:quanto (?:pago|costa|viene|spendo|risparmio) (?:con )?)?(?:il |un |offerta |sconto )?([2-9]) ?[x×] ?([1-8]) (?:su|per|con) (?:un |una )?(?:prodott[oi]|articol[oi]|cos[ae]|pezz[oi]|confezion[ei])? ?(?:da|che cost[ao]|a) {_N}{euro}(?: l'un[oa]| ciascun[oa])?(?:,? quanto (?:pago|spendo|viene|costa|risparmio))?", t):
+        prendi, paghi, v = int(m[1]), int(m[2]), _num(m[3])
+        if prendi <= paghi:
+            return ""
+        return f"Ne prendi {prendi} e paghi **{_eur(paghi * v)} €** invece di {_eur(prendi * v)}: {_eur(paghi * v / prendi)} € l'uno, cioè il {scritto((prendi - paghi) * 100 / prendi, 1)}% in meno."
+    if m := re.fullmatch(rf"(?i)(?:siamo )?(?:in )?(\d{{1,3}}) (?:persone|amici|ragazzi)(?: (?:che )?(?:divid\w+|devono dividere|per dividere)|,? dividere) {_N}{euro}(?:,? quanto (?:a testa|ciascuno|l'uno|pagano|paga ognuno|viene a testa|fa a testa))?", t):
+        n, v = int(m[1]), _num(m[2])
+        if n < 2 or not v:
+            return ""
+        uno = int(v * 100 / n + 1e-6) / 100; resta = round(v * 100 - uno * 100 * n)
+        return f"**{_eur(uno)} € a testa**" + ("." if not resta else f": manca{'no' if resta > 1 else ''} {resta} centesim{'i' if resta > 1 else 'o'}, che mette qualcuno.")
+    if m := re.fullmatch(rf"(?i)da {_N}{euro} a {_N}{euro}(?:,? (?:quanto (?:è|e|fa) (?:di|lo) sconto|che sconto è|quanto è in percentuale|che percentuale è|quanto (?:è|e) in (?:meno|più)|di quanto è (?:sceso|calato|salito|aumentato)))", t):
+        a, b = _num(m[1]), _num(m[2])
+        if not a or a == b or (b > a and "scont" in t.lower()):
+            return ""
+        return f"È il **{scritto(abs(a - b) * 100 / a, 1)}% in {'meno' if b < a else 'più'}**: {_eur(abs(a - b))} di differenza su {_eur(a)}."
+    if m := re.fullmatch(rf"(?i)quanti litri (?:sono|fanno|ci sono in) (\d{{1,4}}) (?:bottigli[ae]|lattin[ae]|bicchier[ei]|bottigliett[ae]|brick|confezion[ei])(?: d'acqua| di [a-zà-ù]{{3,12}})? da {_N} ?(cl|ml|centilitri|millilitri|litri|litro|l)", t):
+        u = m[3].lower(); v = int(m[1]) * _num(m[2]) / (100 if u[0] == "c" else 1000 if u[0] == "m" else 1)
+        return f"**{scritto(v, 3)} litri**."
+    if m := re.fullmatch(rf"(?i)(?:qual è |quanto (?:è|misura|fa) |calcola(?:re)? |trova(?:re)? )?(?:l')?ipotenusa(?: (?:di un triangolo(?: rettangolo)?)?)?(?: ?(?:con|di|coi|se i))?(?: (?:i )?cateti(?: (?:di|sono|misurano))?)? {_N}(?: cm| m)? e {_N}( cm| m)?", t):
+        a, b = _num(m[1]), _num(m[2]); c = math.sqrt(a * a + b * b); u = m[3] or ""
+        return f"**{'' if abs(c - round(c, 2)) < 1e-9 else 'circa '}{scritto(c, 2)}{u}**: è la radice di {scritto(a * a, 4)} + {scritto(b * b, 4)} = {scritto(a * a + b * b, 4)}." if a and b else ""
+    if m := re.fullmatch(rf"(?i)quanti (cucchiai|cucchiaini)(?: (?:sono|fanno|servono per|ci vogliono per|per))? {_N} ?(ml|millilitri|cl|centilitri)(?: (?:di|d') ?(?:acqua|latte|olio|vino|brodo|aceto))?", t):
+        ml = _num(m[2]) * (10 if m[3].lower()[0] == "c" else 1); piccoli = m[1].lower() == "cucchiaini"
+        if not 5 <= ml <= 500:
+            return ""
+        return f"Circa **{scritto(ml / (5 if piccoli else 10), 1)} {m[1].lower()}** da cucina ({5 if piccoli else 10} ml l'uno)." + ("" if piccoli else f" Con i misurini da 15 ml sono {scritto(ml / 15, 1)}.")
+    if re.fullmatch(r"(?i)come (?:si )?(?:calcol\w|fa|trova|faccio a calcolare) (?:a calcolare )?(?:la|una) media(?: aritmetica| dei voti| di più numeri)?", t):
+        return "Si sommano tutti i numeri e si divide per **quanti sono**. Con 6, 7 e 8: 21 diviso 3 fa **7**.\n\nSe i voti hanno un peso diverso, per esempio i crediti, si moltiplica ogni voto per il suo peso, si somma e si divide per la somma dei pesi: 28 da 6 crediti e 30 da 12 fanno (168 + 360) diviso 18, cioè 29,33."
+    return ""
+
+
 def _ore(t: str) -> str:
     """«quante ore ho lavorato: 8:30-13:00 e 14:15-18:00»."""
     m = re.fullmatch(r"(?i)(?:quant[eo] (?:ore )?(?:ho|ha|abbiamo) (?:lavorato|fatto)(?: in tutto| oggi| ieri)?|quante ore (?:sono|fanno)|somma(?:mi)? (?:queste |le )?ore)(?: in tutto)?\s*[:,]?\s*(?:se (?:ho fatto|faccio) )?(.+)", t, re.S)
@@ -391,6 +426,6 @@ def risposta(testo, oggi: date | None = None) -> str:
     for forma in dict.fromkeys((breve, _INIZIO.sub("", breve, count=1))):
         una = re.sub(r"\s+", " ", forma).strip()
         una = _E_MEZZO.sub(lambda m: f"{m[1] if m[1].isdigit() else 1},5 {m[2]}", una) if len(una) <= 120 else una   # «2 etti e mezzo», «un chilo e mezzo»
-        if fatto := _ore(una) or (len(una) <= 120 and (_numeri(una) or _spiccioli(una) or _forme(una) or _misure(una) or _soldi_e_date(una, oggi or date.today()))):
+        if fatto := _ore(una) or (len(una) <= 120 and (_numeri(una) or _spiccioli(una) or _ogni_giorno(una) or _forme(una) or _misure(una) or _soldi_e_date(una, oggi or date.today()))):
             return fatto
     return ""

@@ -32,6 +32,11 @@ for chiesto, dentro in {
     r = C.risposta(chiesto, OGGI)
     chk(chiesto.replace("\n", " / ")[:60], dentro in r, r)
 
+for chiede, vuole in (("3x2 su un prodotto da 4,50", "**9 €** invece di 13,50"), ("5 persone dividono 87,50", "**17,50 € a testa**."), ("3 persone dividono 100", "manca 1 centesimo"), ("da 80 a 60 quanto è di sconto", "**25% in meno**"),
+                      ("da 60 a 80 quanto è in percentuale", "**33,3% in più**"), ("quanti litri sono 3 bottiglie da 75 cl", "**2,25 litri**"), ("ipotenusa 6 e 8", "**10**"), ("quanti cucchiai sono 50 ml", "**5 cucchiai**"), ("come si calcola la media", "**quanti sono**")):
+    chk(f"conti di ogni giorno: {chiede}", vuole in C.risposta(chiede, OGGI), C.risposta(chiede, OGGI))
+chk("... e tacciono quando non torna", not any(C.risposta(x, OGGI) for x in ("2x3 su un prodotto da 4", "da 60 a 80 quanto è di sconto", "4 persone dividono una casa da 800 euro", "1 persone dividono 30", "quanti cucchiai di zucchero sono 50 ml", "da 0 a 50 quanto è in più", "ipotenusa 0 e 3")))
+
 for altro in ("quanto costa 340 euro senza iva al 22%?", "1010 in binario", "metti in ordine la cartella Download", "metti in ordine alfabetico i file", "togli i doppioni dal foglio", "scrivi un messaggio in maiuscolo per Ada: auguri",
               "che segno è?", "scrivi in lettere", "quante ore ho lavorato questa settimana?", "scrivi 5 idee per cena", "converti il file in pdf", "quanto fa MIMI?", "quanti metri sono 3 kg?", "che numero è CIAO?",
               "scomponi il problema in passi", "metti in ordine crescente: mela, 3", "conta le parole del documento", "il 2027 è un buon anno?", "quanti giorni mancano al 2028?", "ho lavorato 8:30-13, quanto mi devono?",
