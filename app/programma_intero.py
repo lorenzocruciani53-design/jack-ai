@@ -11,6 +11,8 @@ import ast
 import builtins
 import re
 
+from . import pagina_intera
+
 ROTTI = "programmi_rotti"
 SPINTE = 2
 MASSIMO = 200_000
@@ -306,13 +308,38 @@ def _riga(testo: str, quale: int) -> str:
     return righe[quale - 1].strip() if 0 < quale <= len(righe) else ""
 
 
-def _come_va(perche: str) -> str:
+def _come_va(perche: str, percorso: str = "") -> str:
+    if pagina_intera.guarda(percorso):
+        return "non funziona"
     return "non parte" if "errore di scrittura" in perche else "si ferma"   # se quella funzione non la chiama nessuno, il programma intanto parte
+
+
+def _si_rilegge(percorso) -> bool:
+    return e_python(percorso) or pagina_intera.guarda(percorso)
+
+
+def _pagina(stato: dict, percorso: str, dopo: str | None, rotti: dict) -> str:
+    """Una pagina, un JavaScript, un CSS, un JSON. Una funzione che adesso sta in un altro file scritto in questa richiesta non e' sparita."""
+    adesso = stato.setdefault("pagine_adesso", {})
+    if dopo is None:
+        rotti.pop(percorso, None)
+        adesso.pop(percorso, None)
+        return ""
+    adesso[percorso] = dopo
+    for p in [percorso, *(x for x in list(rotti) if x != percorso and x in adesso)]:   # «salva» e' passata in utili.js: anche quello che prima mancava adesso c'e'
+        perche = pagina_intera.rotto(p, adesso[p], (stato.get("programmi_com_erano") or {}).get(p), [t for x, t in adesso.items() if x != p])
+        if perche:
+            rotti[p] = perche
+        else:
+            rotti.pop(p, None)
+    return f"\nATTENZIONE: «{percorso}» adesso non funziona: {rotti[percorso]}. Sistemalo prima di andare avanti." if percorso in rotti else ""
 
 
 def segna(stato: dict, percorso: str, dopo: str | None) -> str:
     """La riga da mettere sotto all'esito. "" = va bene, o non si sa."""
     rotti, com_era = stato.setdefault(ROTTI, {}), (stato.get("programmi_com_erano") or {}).get(percorso)
+    if pagina_intera.guarda(percorso):
+        return _pagina(stato, percorso, dopo, rotti)
     perche = rotto(dopo, com_era) if dopo is not None else ""
     if not perche:
         rotti.pop(percorso, None)
@@ -326,7 +353,7 @@ def segna(stato: dict, percorso: str, dopo: str | None) -> str:
 
 async def ricorda(stato: dict, percorso: str, leggi) -> None:
     """Com'era il programma prima di toccarlo: quello che non andava gia' allora non l'ha rotto Jack."""
-    if e_python(percorso) and percorso not in stato.setdefault("programmi_com_erano", {}) and (com_e := senza_numeri(await leggi())) is not None:
+    if _si_rilegge(percorso) and percorso not in stato.setdefault("programmi_com_erano", {}) and (com_e := senza_numeri(await leggi())) is not None:
         stato["programmi_com_erano"][percorso] = com_e
 
 
@@ -352,6 +379,7 @@ def _senza_la_mia(com_e: str, vecchio: str, nuovo: str, mie: dict[str, str]) -> 
 async def prepara(stato: dict, percorso: str, vecchio: str, nuovo: str, chiesto, leggi) -> tuple[str, str, str]:
     """Prima di cambiare un pezzo: (il pezzo vecchio, il pezzo nuovo, che cosa dire). Se ci stava una funzione che serve ancora la si rimette nella stessa modifica, cosi' «annulla» torna davvero a com'era. leggi() -> il file, come lo da' «leggi_file»."""
     if not e_python(percorso) or not vecchio:
+        await ricorda(stato, percorso, leggi)   # una pagina: si guarda dopo, e serve sapere com'era
         return vecchio, nuovo, ""
     com_e = senza_numeri(await leggi())
     if com_e is None or com_e.count(vecchio) != 1:
@@ -378,7 +406,14 @@ async def prepara(stato: dict, percorso: str, vecchio: str, nuovo: str, chiesto,
 
 async def dopo(stato: dict, percorso: str, leggi) -> str:
     """Il programma appena scritto o cambiato si rilegge. Torna che cosa dire sotto all'esito."""
-    return segna(stato, percorso, senza_numeri(await leggi())) if e_python(percorso) else ""
+    return segna(stato, percorso, senza_numeri(await leggi())) if _si_rilegge(percorso) else ""
+
+
+def nel_progetto(stato: dict, percorso: str, prima: str | None, dopo: str | None) -> str:
+    """Lo stesso, per i progetti coi file su Jack: li' il file e' gia' in mano."""
+    if prima is not None:
+        stato.setdefault("programmi_com_erano", {}).setdefault(percorso, prima)
+    return segna(stato, percorso, dopo) if _si_rilegge(percorso) else ""
 
 
 def manca(stato: dict) -> str:
@@ -388,4 +423,5 @@ def manca(stato: dict) -> str:
         return ""
     stato["rotti_detti"] = stato.get("rotti_detti", 0) + 1
     percorso, perche = next(iter(rotti.items()))
-    return f"Il lavoro non e' finito: «{percorso}», che hai cambiato tu, adesso {_come_va(perche)}: {perche}. Rileggilo con leggi_file, correggilo con modifica_file, e solo dopo rispondi."
+    qui = "_progetto" if stato.get("progetto_codice") and not stato.get("luogo_pc") else ""
+    return f"Il lavoro non e' finito: «{percorso}», che hai cambiato tu, adesso {_come_va(perche, percorso)}: {perche}. Rileggilo con leggi_file{qui}, correggilo con modifica_file{qui}, e solo dopo rispondi."

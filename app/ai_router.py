@@ -7249,7 +7249,8 @@ async def _ancora_li(stato: dict, luogo: dict, base: dict, a: dict) -> str:
 async def _puo_partire(stato: dict, luogo: dict, dove: dict, base: dict, percorso: str, cambia: tuple | None = None):
     """Il programma scritto o cambiato si rilegge (programma_intero.py): se cosi' non parte Jack lo sa subito. cambia = (vecchio, nuovo): prima di cambiarlo; torna (il pezzo vecchio, quello nuovo con la funzione che spariva per sbaglio, che cosa dire). () = solo com'era."""
     async def leggi() -> str:
-        e = await permessi_pc.comando(stato, _autorizza, dove, luogo["pc"], "leggi", {**base, "percorso": percorso, "da": 0, "a": 0})
+        senza_chat = {k: v for k, v in base.items() if k not in ("chat", "titolo")}   # e' l'app che guarda: se il file l'ha cambiato un'altra chat, questa non l'ha ancora visto (1/1/2027: le cancellava le modifiche)
+        e = await permessi_pc.comando(stato, _autorizza, dove, luogo["pc"], "leggi", {**senza_chat, "percorso": percorso, "da": 0, "a": 0})
         return str(e.get("testo") or "") if e.get("ok") else ""
     try:
         if cambia:
@@ -9122,6 +9123,16 @@ async def fine_schermo(utente: str, chat: str | None = None, fermato: bool = Fal
     await _di_a_tutti(utente, "schermo_ferma" if fermato else "schermo_fine", schermi)
 
 
+async def _del_progetto(stato: dict, percorso: str, adesso: bool = False) -> str | None:
+    """Un programma o una pagina del progetto online, com'e' (programma_intero.py). None = non c'e', non e' uno di quelli, o si sa gia' com'era."""
+    if not programma_intero._si_rilegge(percorso) or not adesso and percorso in (stato.get("programmi_com_erano") or {}):
+        return None
+    try:
+        return await asyncio.to_thread(codice.leggi, stato["username"], stato["progetto_codice"], percorso)
+    except Exception:  # noqa: BLE001 - nuovo, o non si legge: si scrive lo stesso
+        return None
+
+
 async def _esegui_codice(stato: dict, nome: str, argomenti: dict) -> str:
     """Strumenti di Jack Code: lavorano solo sui file del progetto, mai sul server o su un computer."""
     utente, pid, chi = stato["username"], stato["progetto_codice"], stato.get("chi")
@@ -9137,16 +9148,18 @@ async def _esegui_codice(stato: dict, nome: str, argomenti: dict) -> str:
         if nome == "leggi_file_progetto":
             letto = await asyncio.to_thread(codice.leggi_per_jack, utente, pid, percorso, chi)
             return letto + await argini.in_corsia("documenti", conta_righe.del_codice, letto, percorso, estranei.chiesto(stato))
+        if nome in ("scrivi_file_progetto", "modifica_file_progetto"):
+            com_era = await _del_progetto(stato, percorso)
         if nome == "scrivi_file_progetto":
             esito = await asyncio.to_thread(codice.scrivi, utente, pid, percorso, str(argomenti.get("contenuto") or ""), chi)
             _evento("file", esito["percorso"])
             return (f"{'Creato' if esito['nuovo'] else 'Riscritto'} {esito['percorso']} ({esito['righe']} righe)."
-                    f"{_riscritto(esito)}")
+                    f"{_riscritto(esito)}") + programma_intero.nel_progetto(stato, esito["percorso"], com_era, str(argomenti.get("contenuto") or ""))
         if nome == "modifica_file_progetto":
             esito = await asyncio.to_thread(codice.modifica, utente, pid, percorso,
                                             str(argomenti.get("vecchio") or ""), str(argomenti.get("nuovo") or ""), chi)
             _evento("file", esito["percorso"])
-            return f"Modificato {esito['percorso']} (ora {esito['righe']} righe).{_intanto(esito)}"
+            return f"Modificato {esito['percorso']} (ora {esito['righe']} righe).{_intanto(esito)}" + programma_intero.nel_progetto(stato, esito["percorso"], com_era, await _del_progetto(stato, esito["percorso"], True))
         if nome == "elimina_file_progetto":
             await asyncio.to_thread(codice.elimina, utente, pid, percorso, chi)
             _evento("file", "")
