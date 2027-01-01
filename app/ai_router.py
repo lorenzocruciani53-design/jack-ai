@@ -5267,25 +5267,26 @@ _LIMITE_DISPOSITIVI = ("In questa chat non comandi il computer, il telefono o al
                        "I PC si comandano da Jack Code (dal piano Plus), con Jack per Windows, Mac o Linux acceso su quel PC. Se te lo chiedono,\n"
                        "dillo con chiarezza. Se invece vuole un consiglio su un suo dispositivo (e' lento, non si accende, come si fa una cosa),\n"
                        "rispondi a quello e basta: che cosa comandi tu non c'entra, non dirlo.")
-_LIMITE_CODICE = "- non esegui codice e non vedi i file sul dispositivo (solo gli allegati);\n"
+_LIMITE_CODICE = "- del codice esegui solo i piccoli programmi di fai_programma, e non vedi i file sul dispositivo (solo gli allegati);\n"
 _LIMITE_MESSAGGI = ("- WhatsApp, Telegram, SMS e chiamate da qui non li vedi, e da solo non li leggi mai. Le chat di WhatsApp e Telegram le leggi, o ci\n"
                     "  scrivi, solo da Jack Code (dal piano Plus), su un suo PC con Jack acceso, e solo quando te lo chiede;\n")
 _IN_JACK_CODE = ("Qui sei in JACK CODE: lavori sui file, sui comandi e sui PC dell'utente con i tuoi strumenti (vedi "
                  "sotto). Usali: non dire mai che non puoi usare il computer se c'e' un PC acceso.")
 # Altre due frasi della chat normale che in Jack Code dicono il contrario del vero: il punto 6 delle istruzioni
-# («Non puoi eseguirlo...», mentre le regole del PC dicono «Prova i programmi DAVVERO») e «ma non lo esegui» in
+# («Se non l'hai eseguito con fai_programma...», mentre le regole del PC dicono «Prova i programmi DAVVERO») e «quello lungo lo prova l'utente» in
 # COSA SAI FARE.
-_LIMITE_ESEGUIRE = ("Non puoi\n"
-                    "   eseguirlo: non dire che \"funziona\" o che l'hai provato, di' come provarlo.")
+_LIMITE_ESEGUIRE = ("Se non\n"
+                    "   l'hai eseguito con fai_programma non dire che \"funziona\" o che l'hai provato, di' come provarlo.")
 _ESEGUIRE_IN_CODE = ("Non dire\n"
                      "   che \"funziona\" o che l'hai provato se non l'hai eseguito davvero con i tuoi strumenti: dove non\n"
                      "   puoi eseguirlo, di' come provarlo.")
-_LIMITE_PROGRAMMARE = "(scrivi e correggi\n  codice in chat, ma non lo esegui)"
+_LIMITE_PROGRAMMARE = "(scrivi e correggi\n  codice in chat; quello lungo lo prova l'utente)"
+_SOLO_IN_CHAT = re.compile(r"- quando nessuno strumento sa fare una cosa, costruirti da solo.*?non si conservano;\n", re.S)   # fai_programma in Jack Code non c'e'
 _PROGRAMMARE_IN_CODE = "(in Jack Code scrivi i file\n  veri e, su un PC collegato, li provi davvero)"
 
 
 def _prompt_per_code(prompt: str) -> str:
-    return (prompt.replace(_LIMITE_DISPOSITIVI, _IN_JACK_CODE).replace(_LIMITE_CODICE, "").replace(_LIMITE_MESSAGGI, "")
+    return (_SOLO_IN_CHAT.sub("", prompt).replace(_LIMITE_DISPOSITIVI, _IN_JACK_CODE).replace(_LIMITE_CODICE, "").replace(_LIMITE_MESSAGGI, "")
             .replace(_LIMITE_ESEGUIRE, _ESEGUIRE_IN_CODE).replace(_LIMITE_PROGRAMMARE, _PROGRAMMARE_IN_CODE))
 
 

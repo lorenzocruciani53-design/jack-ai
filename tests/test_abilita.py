@@ -156,6 +156,9 @@ async def dalla_chat():
 arrivati = asyncio.run(dalla_chat())
 chk("dalla chat: l'evento parte e il risultato torna", "programma" in arrivati and "'Ada': 3" in s["messages"][-1]["content"] and A.trova("ada", "dalla chat"), (arrivati, s["messages"]))
 
+from app import istruzioni
+base = next(v for v in vars(istruzioni).values() if isinstance(v, str) and "costruirti da solo" in v)
+chk("le istruzioni della chat lo sanno e non dicono il contrario, quelle di Jack Code non lo nominano", A.NOME in base and "non esegui codice" not in base and A.NOME not in ai_router._prompt_per_code(base), ai_router._prompt_per_code(base)[:0])
 js = (RADICE / "static/abilita.js").read_text(encoding="utf-8")
 chk("lo stesso Python di Jack Code", 'const PYTHON = "https://cdn.jsdelivr.net/pyodide/v0.27.2/full/"' in js and '"https://cdn.jsdelivr.net/pyodide/v0.27.2/full/"' in (RADICE / "static/code.js").read_text(encoding="utf-8"))
 print("TUTTO OK" if ok else "QUALCOSA NON VA")
