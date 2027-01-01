@@ -135,6 +135,7 @@ _RE_PERCENTO_DI = re.compile(rf"{_N}% (?:di|su|dei|degli|delle|del|della|dello|s
 _RE_SCONTO_SU = re.compile(rf"\b(sconto|ribasso|riduzione|aumento|rincaro|maggiorazione) (?:del |di |pari al )?{_UN}{_N}%.{{1,30}}?\b(?:su|di|da|a) (?:\w+ ){{0,3}}?(?:€ ?)?{_N}(?!%)")
 _RE_SCONTATO = re.compile(rf"{_N}{_EURO}[^.?!\d]{{0,40}}?(?:\b(meno|scontat\w+|ribassat\w+|con (?:lo |uno )?sconto|piu|aumentat\w+|rincarat\w+|con (?:l'|un )?aumento)|([-+−])) ?(?:del |dell'|di )?{_UN}{_N}%(?! ?(?:di|del|dei|su|sul|sui) ?(?:€ ?)?\d)")
 _RE_IVA = re.compile(rf"{_N}{_EURO} (?:piu |\+ ?)(?:l')?iva\b(?: ?\(?(?:agevolata |ridotta |ordinaria )?(?:al |del |all'|dell')?{_N}%)?")
+_CONTINUA = re.compile(r" ?/ ?\d| (?:mezz[io]|terz[io]|quart[io]|quint[io]|sest[io]|settim[io]|ottav[io]|non[io]|decim[io])\b| \w+ e (?:mezz[oa]|un quarto|tre quarti)\b| (?:alla (?:seconda|terza|quarta|quinta)|al (?:quadrato|cubo)|elevat\w+)\b")
 _RE_CHE_PERCENTUALE = re.compile(rf"\b(?:che|quale|quanto in) percentuale\b[^\d?!.]{{0,20}}{_N}{_EURO} (?:su|di|rispetto a) {_N}|{_N}{_EURO} (?:su|di) {_N}{_EURO}[^\d?!.]{{0,25}}\b(?:in percentuale|che percentuale)")
 _RE_PARTE = re.compile(rf"\b(?:({'|'.join(_VOLTE)})|(un|[1-9]) ({'|'.join(_DI_QUANTI)})[oi]) di (?:€ ?)?{_N}(?!%)")
 _RE_DIVISO_TRA = re.compile(rf"(?:\b(?:divid|spart)\w+ {_N}{_EURO}|{_N}{_EURO} (?:divis[oaie]|da dividere|dividere|spartit\w+|da spartire)) (?:in|tra|fra) (?:noi )?{_N}(?!%)")
@@ -459,6 +460,8 @@ def fatti(messaggio: str) -> list[str]:
         if b:
             note.append(f"{scritto(a)} su {scritto(b)} è il {_circa(a / b * 100)}%".replace("il circa", "circa il"))
     for m in _RE_PARTE.finditer(t):
+        if _CONTINUA.match(t[m.end():]):   # «la meta' di tre quarti» non e' la meta' di 3, «un quarto di 1 chilo e mezzo» non e' un quarto di 1
+            continue
         quanto = _VOLTE[m[1]] if m[1] else (1 if m[2] == "un" else int(m[2])) / _DI_QUANTI[m[3]]
         note.append(f"{re.sub(r' di [^ ]*$', '', m[0]).replace('la meta', 'meta').replace('meta', 'la metà')} di {scritto(_num(m[4]))} è {_circa(_num(m[4]) * quanto)}")
     for m in _RE_DIVISO_TRA.finditer(t):

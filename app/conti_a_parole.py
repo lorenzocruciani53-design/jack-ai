@@ -1,0 +1,168 @@
+"""Altri conti detti a parole, gia' fatti accanto alla domanda (1/1/2027): uno paga solo 10 e gli altri?, quanto prendo al mese, in che anno sono nato, 240 e' quanto per cento di 800, da 36 a 42 che aumento e',
+1000 euro in parti 2 a 3, il trapezio, le ore da lunedi' alle 9 a mercoledi' alle 17, due caffe' al giorno per un anno.
+
+Come in problemi_svelti.py: ogni regola conta i numeri della domanda, e se ne avanza uno tace."""
+from __future__ import annotations
+
+import re
+
+from .conti_detti import _N, _num, scritto
+from .conti_pratici import _euro, _numeri, _un_solo
+
+_E = r"(?: ?(?:€|euro))"
+_GIORNI = ("lunedi", "martedi", "mercoledi", "giovedi", "venerdi", "sabato", "domenica")
+_G = "|".join(_GIORNI)
+
+
+def _uno_paga_solo(t: str) -> list[str]:
+    n = _un_solo(r"\b(?:siamo|eravamo|saremo) (?:in )?(\d{1,2})\b", t)
+    p = _un_solo(rf"\b(?:uno|una|un amico|un'amica|mio \w+|mia \w+)(?: di noi)? (?:paga|mette|da|ha|puo mettere|puo dare|ha messo|ha pagato)(?: solo| solamente| soltanto| gia)? {_N}{_E}?", t)
+    c = _un_solo(rf"\b(?:conto|totale|spesa|cena|pranzo)(?: e| di| totale| viene| e di| era| era di)* {_N}{_E}?", t)
+    if not (n and p and c) or _numeri(t) != 3 or not re.search(r"\bquanto (?:pagano|mettono|tocca|devono \w+|paghiamo|viene a testa|a testa)\b", t):
+        return []
+    persone, tolto, conto = int(n[1]), _num(p[1]), _num(c[1])
+    if persone < 3 or tolto >= conto:
+        return []
+    return [f"{_euro(conto)} meno {_euro(tolto)} = {_euro(conto - tolto)}, diviso gli altri {persone - 1} = {_euro((conto - tolto) / (persone - 1))} a testa"]
+
+
+def _paga_al_mese(t: str) -> list[str]:
+    o, g, e = _un_solo(r"\b(\d{1,2}) ore al giorno\b", t), _un_solo(r"\b(\d) giorni(?: a(?:lla)? settimana)?\b", t), _un_solo(rf"\b{_N}{_E}? (?:l'ora|all'ora|a ora|orari)\b", t)
+    if not (o and g and e) or _numeri(t) != 3 or not re.search(r"\bquanto (?:\w+ ){0,3}(?:al|in un) mese\b", t) or not 0 < int(g[1]) <= 7:
+        return []
+    ore = int(o[1]) * int(g[1]); sett = ore * _num(e[1])
+    return [f"{ore} ore a settimana × {_euro(_num(e[1]))} = {_euro(sett)} a settimana; in un mese ci sono in media 4,33 settimane (52 : 12), quindi circa {_euro(round(sett * 52 / 12))} al mese lordi, se la paga oraria è lorda"]
+
+
+def _anno_di_nascita(t: str) -> list[str]:
+    a, y = _un_solo(r"\bh[ao] (\d{1,3}) anni\b", t), _un_solo(r"\bnel ((?:19|20)\d\d)\b", t)
+    if not (a and y) or _numeri(t) != 2 or not re.search(r"\b(?:in )?che anno (?:sono|e) nat[oa]\b|\bquando (?:sono|e) nat[oa]\b", t):
+        return []
+    n = int(y[1]) - int(a[1])
+    return [f"chi ha {a[1]} anni nel {y[1]} è del {n} se il compleanno di quell'anno è già passato, del {n - 1} se deve ancora arrivare"]
+
+
+def _quanto_per_cento(t: str) -> list[str]:
+    m = re.search(rf"\b{_N}{_E}? (?:e |sono |che )?(?:quanto|a quanto|che|quale|il quanto) ?(?:per cento|percento|%|percentuale)(?: e| sono)? (?:di|su|rispetto a) {_N}{_E}?(?=$| ?[?.])", t)
+    if not m or _numeri(t) != 2 or not _num(m[2]):
+        return []
+    a, b = _num(m[1]), _num(m[2])
+    return [f"{scritto(a)} diviso {scritto(b)} × 100 = {scritto(100 * a / b, 2)}%"]
+
+
+def _da_a(t: str) -> list[str]:
+    m = re.search(rf"\bda {_N}{_E}? a {_N}{_E}?\b", t)
+    if not m or _numeri(t) != 2 or not re.search(r"\bche (?:aumento|calo|differenza|percentuale|diminuzione|variazione|rincaro|sconto)\b|\b(?:aumento|calo|variazione|differenza|rincaro) (?:in )?(?:percentuale|per cento|percento)\b|\bdi quanto (?:e )?(?:aumentat|salit|sces|calat|diminuit)\w+", t):
+        return []
+    a, b = _num(m[1]), _num(m[2])
+    if not a or a == b or re.search(r"\b(?:or[ae]|minuti|anni|gradi|taglia|km|metri)\b", t):
+        return []
+    return [f"da {scritto(a)} a {scritto(b)}: {'+' if b > a else '−'}{scritto(abs(b - a))}, cioè {'un aumento' if b > a else 'un calo'} del {scritto(100 * abs(b - a) / a, 2)}% (si divide per il numero di partenza)"]
+
+
+def _in_parti(t: str) -> list[str]:
+    m = re.search(r"\b(?:in parti|in proporzione|in rapporto|nel rapporto|in proporzione di|in quote)(?: di)? (\d{1,3}) (?:a|e) (\d{1,3})\b", t)
+    s = _un_solo(rf"\b(?:divid\w+|ripart\w+|spartir\w+|dividere) {_N}{_E}?", t)
+    if not m or not s or _numeri(t) != 3 or not int(m[1]) or not int(m[2]):
+        return []
+    a, b, x = int(m[1]), int(m[2]), _num(s[1])
+    dire = _euro if re.search(r"€|\beuro\b", t) else scritto
+    return [f"{a} + {b} = {a + b} parti, da {dire(x / (a + b))} l'una: {dire(x * a / (a + b))} e {dire(x * b / (a + b))}"]
+
+
+def _trapezio(t: str) -> list[str]:
+    b, h = _un_solo(rf"\bbasi (?:di |da )?{_N}(?: ?(?:cm|m|metri))? e (?:di )?{_N}", t), _un_solo(rf"\balt(?:ezza|o)(?: di| e)? {_N}", t)
+    if "trapezio" not in t or not b or not h or _numeri(t) != 3 or not re.search(r"\b(?:area|superficie)\b", t):
+        return []
+    x, y, z = _num(b[1]), _num(b[2]), _num(h[1])
+    return [f"area del trapezio = ({scritto(x)} + {scritto(y)}) × {scritto(z)} : 2 = {scritto((x + y) * z / 2)}"]
+
+
+def ore_fra_giorni(t: str) -> list[str]:
+    m = re.search(rf"\bda(?:l|lla)? ({_G}) (?:alle|all'|a) ?(\d{{1,2}})(?:[:.](\d\d))? (?:al|alla|a|fino a|fino al|fino alla) ({_G}) (?:alle|all'|a) ?(\d{{1,2}})(?:[:.](\d\d))?\b", t)
+    if not m or not re.search(r"\bquant[eo] (?:ore|tempo)\b", t) or len(re.findall(r"\d+", t)) != sum(1 for i in (2, 3, 5, 6) if m[i]):
+        return []
+    h1, h2, m1, m2 = int(m[2]), int(m[5]), int(m[3] or 0), int(m[6] or 0)
+    if max(h1, h2) > 24 or max(m1, m2) > 59:
+        return []
+    minuti = (_GIORNI.index(m[4]) - _GIORNI.index(m[1])) % 7 * 1440 + (h2 - h1) * 60 + m2 - m1
+    minuti += 7 * 1440 if minuti <= 0 else 0
+    o, r = divmod(minuti, 60)
+    return [f"da {m[1]} a {m[4]}, con le ore dette, passano {o} ore" + (f" e {r} minuti" if r else "") + f" in tutto (notti comprese)"]
+
+
+def _ogni_giorno(t: str) -> list[str]:
+    q = _un_solo(r"\b(\d{1,2}) ([a-z]{3,14}) al giorno\b", t)
+    p = _un_solo(rf"\b(?:a|da|che costa|che costano|costano|costa)(?: circa)? {_N}{_E}?(?: l'un[oa]| ciascun[oa]| a pacchetto)?", t)
+    f = re.search(r"\b(?:in un|all'|al|per un) ?(anno|mese)\b", t)
+    if not q or not p or not f or _numeri(t) != 2 or not re.search(r"\bquanto (?:mi |ci )?(?:spendo|costa|costano|spenderei|mi costa|spende|fa|fanno)\b", t) or q[2] in ("ore", "volte", "km", "chilometri", "litri", "minuti"):
+        return []
+    al_giorno = int(q[1]) * _num(p[1]); giorni = 365 if f[1] == "anno" else 30
+    return [f"{q[1]} × {_euro(_num(p[1]))} = {_euro(al_giorno)} al giorno; × {giorni} giorni = {_euro(al_giorno * giorni)} {'in un anno' if giorni == 365 else 'in un mese'}"]
+
+
+def _resa(t: str) -> list[str]:
+    m, r = _un_solo(rf"\b{_N} (?:metri quadr[iati]+|mq|m2)\b", t), _un_solo(rf"\b(?:con )?(?:una )?resa (?:di )?{_N}", t)
+    u = re.search(r"\bquant[ie] (kg|chili|litri)\b", t)
+    if not m or not r or not u or _numeri(t) != 2 or not _num(r[1]):
+        return []
+    x = _num(m[1]) / _num(r[1]); cosa = "kg" if u[1] != "litri" else "litri"
+    return [f"{scritto(_num(m[1]))} mq diviso una resa di {scritto(_num(r[1]))} mq = {scritto(x, 2)} {cosa} per una mano, {scritto(2 * x, 2)} {cosa} per due mani"]
+
+
+def _al_giorno(t: str) -> list[str]:
+    m = re.search(r"\b(\d{1,3}) ore in (\d{1,2}) giorni\b", t)
+    if not m or _numeri(t) != 2 or not int(m[2]) or not re.search(r"\bquant[eo] (?:ore )?(?:\w+ )?al giorno\b", t):
+        return []
+    minuti = round(int(m[1]) * 60 / int(m[2])); o, r = divmod(minuti, 60)
+    return [f"{m[1]} ore diviso {m[2]} giorni = {scritto(int(m[1]) / int(m[2]), 2)}, cioè {o} ore" + (f" e {r} minuti" if r else "") + " al giorno"]
+
+
+def _a_testa(t: str) -> list[str]:
+    m = re.search(rf"\b{_N}{_E} in (\d{{1,3}})\b", t)
+    if not m or _numeri(t) != 2 or int(m[2]) < 2 or not re.search(r"\bquanto (?:\w+ ){0,2}(?:a testa|ciascuno|ognuno|per uno)\b", t):
+        return []
+    return [f"{_euro(_num(m[1]))} diviso {m[2]} = {_euro(_num(m[1]) / int(m[2]))} a testa"]
+
+
+def _bottiglie(t: str) -> list[str]:
+    m = re.search(rf"\bquant[ei] (bottigli[ae]|bicchieri|lattine|taniche|caraffe|borracce|fiaschi) da {_N}(?: ?(l|litri|litro|cl|ml))? (?:per fare|per|servono per|ci vogliono per|fanno|in) {_N} litri\b", t)
+    if not m or _numeri(t) != 2 or not _num(m[2]):
+        return []
+    una = _num(m[2]) * {"cl": 0.01, "ml": 0.001}.get(m[3], 1); n = _num(m[4]) / una
+    if not 0.01 <= una <= 50 or n > 100000:
+        return []
+    intere = round(n) if abs(n - round(n)) < 1e-9 else int(n) + 1
+    return [f"{scritto(_num(m[4]))} litri diviso {scritto(una, 3)} = {scritto(n, 2)}: servono {intere} {m[1]}"]
+
+
+def _volte_gli_anni(t: str) -> list[str]:
+    m = re.search(r"\bh[ao] (?:il )?(doppio|triplo|quadruplo) (?:degli anni|dell'eta) (?:di |del |della |dei )(?:mi[oa] |su[oa] )?\w+,? che (?:ne ha|ha) (\d{1,2})(?: anni)?\b", t)
+    if not m or _numeri(t) != 1:
+        return []
+    k = {"doppio": 2, "triplo": 3, "quadruplo": 4}[m[1]]
+    return [f"{k} × {m[2]} = {k * int(m[2])} anni"]
+
+
+def _tornare_pari(t: str) -> list[str]:
+    m = _un_solo(r"\b(?:perdo|perde|perso|cala|calato|scende|sceso|crolla|crollato)(?: del| il| di)*(?: l')? ?(\d{1,2}(?:[.,]\d)?) ?(?:%|per cento|percento)", t)
+    if not m or not re.search(r"\bquanto (?:\w+ ){0,3}(?:guadagnare|salire|risalire|crescere|recuperare|fare)\b", t) or not re.search(r"\btornare\b|\bpari\b|\brecuperare\b|\brifarmi\b", t) or _numeri(t) > 3:
+        return []
+    p = _num(m[1])
+    return [f"dopo un calo del {scritto(p)}% restano {scritto(100 - p)} ogni 100: per tornare a 100 bisogna salire del {scritto(100 * p / (100 - p), 2)}%, non del {scritto(p)}%"] if 0 < p < 100 else []
+
+
+def _straordinario(t: str) -> list[str]:
+    o, e = _un_solo(r"\b(\d{1,3}) ore\b", t), _un_solo(rf"\b(?:a|da) {_N}{_E}", t)
+    p = _un_solo(r"(?:\bpiu|\+|\bmaggiorat[eoi]|\bmaggiorazione|\bcon)(?: il| del| la)?(?: maggiorazione)?(?: del)? ?(\d{1,3}) ?(?:%|per cento|percento)", t)
+    if not (o and e and p) or _numeri(t) != 3 or "straordinari" not in t:
+        return []
+    ora = _num(e[1]) * (1 + int(p[1]) / 100)
+    return [f"{_euro(_num(e[1]))} più il {p[1]}% = {_euro(ora)} l'ora; × {o[1]} ore = {_euro(ora * int(o[1]))} lordi"]
+
+
+def fatti(t: str) -> list[str]:
+    for regola in (_uno_paga_solo, _paga_al_mese, _anno_di_nascita, _quanto_per_cento, _da_a, _in_parti, _trapezio, ore_fra_giorni, _ogni_giorno, _resa, _al_giorno, _a_testa, _bottiglie, _volte_gli_anni, _tornare_pari, _straordinario):
+        if note := regola(t):
+            return note
+    return []

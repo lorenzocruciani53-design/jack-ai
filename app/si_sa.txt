@@ -258,3 +258,4 @@ ogni quanto olimpiadi | ogni quanti anni olimpiadi => **Ogni 4 anni**. Quelle in
 ogni quanto mondiali calcio | ogni quanti anni mondiali calcio | ogni quanto mondiali => **Ogni 4 anni**.
 fiume più lungo mondo => Il **Nilo**, circa 6.650 km, seguito dal Rio delle Amazzoni, circa 6.400. C'è chi li mette al contrario: dipende da dove si fa cominciare il Rio delle Amazzoni.
 fiume più lungo europa => Il **Volga**, in Russia: circa 3.530 km. Nell'Unione europea il **Danubio**, circa 2.850.
+quanti metri quadri ettaro | quanto grande ettaro | quanto grande ettaro metri quadri | quanti metri quadrati ettaro => **10.000 metri quadri**: un quadrato di 100 metri per 100, poco più di un campo da calcio.

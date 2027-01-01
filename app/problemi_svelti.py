@@ -26,7 +26,7 @@ _SPESE = r"affitto|mutuo|bollett[ae]|spesa|luce|gas|acqua|internet|telefono|macc
 
 def _mi_resta(t: str) -> list[str]:
     """«Affitto 650, bollette 120, spesa 300, guadagno 1400, quanto mi resta?»"""
-    dentro = list(re.finditer(rf"\b(?:guadagno|prendo|stipendio|stipendio di|entrate|entrate di|ho uno stipendio di|busta paga di|pensione|pensione di)(?: e di| netto di| netto)? {_N}", t))
+    dentro = list(re.finditer(rf"\b(?:guadagno|prendo|stipendio|stipendio di|entrate|entrate di|ho uno stipendio di|busta paga di|pensione|pensione di)(?: e di| netto di| netto)? {_N}", t)) or list(re.finditer(rf"\b(?:ho preso|prendo|guadagno|ho|entrano) {_N}{_E}? di (?:stipendio|pensione|busta paga)\b", t))
     fuori = list(re.finditer(rf"\b({_SPESE})(?: (?:di|da|a|e|sono|costa))? {_N}|{_N}{_E}? (?:di|per) (?:l'|il |la |le |lo )?({_SPESE})\b", t))
     if len(dentro) != 1 or len(fuori) < 2 or _numeri(t) != 1 + len(fuori) or not re.search(r"\bquanto (?:mi |ci )?(?:resta|rimane|avanza)\b|\bquanto posso (?:mettere da parte|risparmiare)\b|\bquanto riesco a risparmiare\b", t) or re.search(r"\bsettiman\w+|\bogni (?:due|tre|2|3)\b|\ball'anno\b|\bl'anno\b|\bin (?:due|2|tre|3|4)\b", t):
         return []

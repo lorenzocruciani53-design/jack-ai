@@ -12,7 +12,7 @@ import re
 from fractions import Fraction
 from typing import NamedTuple
 
-from . import compiti_svelti, conti_pratici, indovinelli, problemi, problemi_brevi, problemi_misti, problemi_scuola, problemi_svelti
+from . import compiti_svelti, conti_a_parole, conti_pratici, indovinelli, problemi, problemi_brevi, problemi_misti, problemi_scuola, problemi_svelti
 from .conti_detti import _N, _num, cifre, scritto
 
 LUNGA = 600   # caratteri: in un testo piu' lungo i numeri sono di un'altra cosa
@@ -900,6 +900,8 @@ def fatti(messaggio: str, prima: list[str] = ()) -> list[str]:
         return []
     if note := _equazioni(messaggio):
         return note
+    if note := conti_a_parole.fatti(t):
+        return note
     vecchie = [_liscia(p) for p in list(prima)[:4] if isinstance(p, str) and len(p) <= LUNGA]
     if note := _uno_ha_preso_poco(t, messaggio):
         return note
@@ -909,6 +911,11 @@ def fatti(messaggio: str, prima: list[str] = ()) -> list[str]:
         return note
     note = [*_prestiti(t, vecchie), *_risparmi(t), *_tfr(t), *_rete(t), *_corpo_e_cucina(t, vecchie), *_corrente(t), *_un_po_alla_volta(t), *_solo_conti(t, vecchie)]
     return list(dict.fromkeys(note or _prezzi(t) or problemi_misti.quale_conviene(t)))[:4]
+
+
+def ore_fra_giorni(messaggio: str) -> bool:
+    """«Da lunedì alle 9 a mercoledì alle 17»: le ore le conta conti_a_parole.py, e «dalle 9 alle 17 sono 8 ore» sarebbe sbagliato."""
+    return isinstance(messaggio, str) and len(messaggio) <= LUNGA and bool(conti_a_parole.ore_fra_giorni(_liscia(messaggio)))
 
 
 def _solo_conti(t: str, vecchie: list[str]) -> list[str]:

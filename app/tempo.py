@@ -420,7 +420,7 @@ _IN_FILA = ("lun", "mar", "mer", "gio", "ven", "sab", "dom")
 
 def _da_quel_giorno(testo: str, oggi: date) -> str:
     """«Non parlo con nessuno da venerdì», scritto di mercoledì: sono cinque giorni, e l'AI ne contava tre (30/12/2026). "" se non lo dice."""
-    if not (m := _DA_QUEL_GIORNO.search(testo)):
+    if not (m := _DA_QUEL_GIORNO.search(testo)) or re.search(r"(?i)\A[^.!?\n]{0,30}\b(?:fino )?(?:a|al|alla) (?:luned|marted|mercoled|gioved|venerd|sabato|domenica)", testo[m.end():]):   # «da lunedi' alle 9 a mercoledi'» non arriva a oggi
         return ""
     n = (oggi.weekday() - _IN_FILA.index(m["g"][:3].lower())) % 7
     return f"da {giorno_scritto(oggi - timedelta(days=n))} a oggi sono passati {_giorni_scritti(n)}" if n > 1 else ""

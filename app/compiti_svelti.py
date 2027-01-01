@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import math
 import re
+from datetime import date
 from fractions import Fraction
 
 _N = r"-?\d{1,9}(?:[.,]\d{1,6})?"
@@ -172,12 +173,60 @@ def _divisori(t: str) -> str:
     return ""
 
 
+_PARTI = {"la metà": Fraction(1, 2), "un terzo": Fraction(1, 3), "due terzi": Fraction(2, 3), "un quarto": Fraction(1, 4), "tre quarti": Fraction(3, 4), "un quinto": Fraction(1, 5), "due quinti": Fraction(2, 5), "tre quinti": Fraction(3, 5), "quattro quinti": Fraction(4, 5),
+          "un sesto": Fraction(1, 6), "cinque sesti": Fraction(5, 6), "un ottavo": Fraction(1, 8), "tre ottavi": Fraction(3, 8), "un decimo": Fraction(1, 10), "il doppio": Fraction(2), "il triplo": Fraction(3), "un mezzo": Fraction(1, 2)}
+_P = "|".join(_PARTI)
+_COSE = {"chilo": ("g", 1000), "chilogrammo": ("g", 1000), "litro": ("ml", 1000), "ora": ("minuti", 60), "metro": ("cm", 100), "etto": ("g", 100)}
+_ANNI = range(1900, 2200)
+
+
+def _it(f: Fraction) -> str:
+    return str(f.numerator) if f.denominator == 1 else f"{float(f):.4f}".rstrip("0").rstrip(".").replace(".", ",")
+
+
+def _parti_e_primi(t: str) -> str:
+    """La meta' di tre quarti, un quarto di un chilo e mezzo, 91 e' primo?, quante volte 0,25 sta in 10, quanti venerdi' 13 nel 2027."""
+    b = t.lower()
+    quanto = r"(?:quanto (?:è|fa|sono) )?"
+    if m := re.fullmatch(rf"{quanto}({_P}) (?:di|dei|del) (?:({_P})|(\d{{1,4}}) ?/ ?(\d{{1,4}}))", b):
+        di = _PARTI[m[2]] if m[2] else Fraction(int(m[3]), int(m[4]))
+        f = _PARTI[m[1]] * di
+        return f"**{f.numerator}/{f.denominator}**, cioè {'circa ' if f * 10000 % 1 else ''}{_it(f)}." if f.denominator != 1 else f"**{f.numerator}**."
+    if m := re.fullmatch(rf"{quanto}({_P}) di (?:(un|uno|una|1|due|2|tre|3) )?(chil|litr|or|metr|ett|chilogramm)([oia])(?: e (mezzo|mezza|un quarto|tre quarti))?", b):
+        cosa = m[3] + ("a" if m[3] == "or" else "o")
+        n = {"un": 1, "uno": 1, "una": 1, "1": 1, "due": 2, "2": 2, "tre": 3, "3": 3}.get(m[2] or "un")
+        v = _PARTI[m[1]] * (n + {"mezzo": Fraction(1, 2), "mezza": Fraction(1, 2), "un quarto": Fraction(1, 4), "tre quarti": Fraction(3, 4)}.get(m[5], 0)) * _COSE[cosa][1]
+        return f"**{'circa ' if v.denominator != 1 else ''}{round(float(v), 1):g} {_COSE[cosa][0]}**.".replace("e+", "") if v < 100000 else ""
+    if m := re.fullmatch(r"(?:il )?(?:numero )?(\d{1,12}) (?:è )?(?:un )?(?:numero )?primo|(?:è )?(?:un )?(?:numero )?primo (?:il )?(\d{1,12})|è primo (?:il numero )?(\d{1,12})", b):
+        n = int(m[1] or m[2] or m[3])
+        if n < 2:
+            return f"**No**: {n} non è un numero primo; il più piccolo è 2."
+        d = next((i for i in range(2, math.isqrt(n) + 1) if n % i == 0), 0)
+        return f"**No**: {n} = {d} × {n // d}." if d else f"**Sì**, {n} è un numero primo: si divide solo per 1 e per se stesso."
+    if m := re.fullmatch(r"quante volte (?:ci )?(?:sta|entra|c'è)(?: lo| il)? (\d+(?:[.,]\d+)?) (?:in|nel|nello|dentro) (\d+(?:[.,]\d+)?)", b):
+        a, c = _num(m[1]), _num(m[2])
+        if not a:
+            return ""
+        v = c / a
+        return f"**{_it(v)} volte**." if v.denominator == 1 else f"**{int(v)} volte** intere (il risultato esatto è {'circa ' if v * 10000 % 1 else ''}{_it(v)})."
+    if m := re.fullmatch(r"(?:quanti|quali|quando sono i) venerdì (13|17)(?: ci sono| cadono| sono)? (?:nel|del) (\d{4})", b):
+        g, anno = int(m[1]), int(m[2])
+        if anno not in _ANNI:
+            return ""
+        mesi = [n for k, n in enumerate("gennaio febbraio marzo aprile maggio giugno luglio agosto settembre ottobre novembre dicembre".split(), 1) if date(anno, k, g).weekday() == 4]
+        return f"Nel {anno} {'ce n’è **uno**' if len(mesi) == 1 else f'ce ne sono **{len(mesi)}**'}: {', '.join(f'{g} {x}' for x in mesi)}.".replace("’", "'") if mesi else f"Nel {anno} **nessuno**."
+    if m := re.fullmatch(r"quanti cubetti (?:da|di) (\d{1,3}) ?(?:cm|centimetri)?(?: ci stanno| stanno| entrano)? in un cubo (?:da|di) (\d{1,4}) ?(?:cm|centimetri)?", b):
+        a, c = int(m[1]), int(m[2])
+        return f"**{(c // a) ** 3}**: ce ne stanno {c // a} per lato, e {c // a} × {c // a} × {c // a} = {(c // a) ** 3}." if a and c >= a else ""
+    return ""
+
+
 def risposta(testo) -> str:
     if not isinstance(testo, str) or not 5 <= len(testo) <= 140 or "\n" in testo.strip():
         return ""
     t = " ".join(testo.replace("’", "'").replace("–", "-").split()).strip().rstrip("?!").rstrip()
     t = t[:-1].rstrip() if t.endswith(".") else t
     try:
-        return proporzione(t) or _analisi(t) or _frazioni(t) or _scritti_diversi(t) or _divisori(t)
+        return proporzione(t) or _analisi(t) or _frazioni(t) or _scritti_diversi(t) or _divisori(t) or _parti_e_primi(t)
     except (ValueError, ZeroDivisionError, OverflowError):
         return ""

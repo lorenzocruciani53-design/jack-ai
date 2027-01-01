@@ -84,6 +84,8 @@ def _paga(t: str) -> list[str]:
     if not (m and p and g) or _quanti_numeri(t) != 3 or not re.search(r"\b(?:lavor\w+|guadagn\w+|pag\w+|prend\w+|stipendio|turn[oi])\b", t):
         return []
     h, e, n = _num(m[1]), _num(p[1] or p[2]), int(g[1])
+    if re.search(r"\b(?:al|in un) mese\b", t):   # ci pensa conti_a_parole.py, con le settimane di un mese
+        return []
     return [f"{scritto(h)} ore × {n} giorni = {scritto(h * n)} ore; a {_euro(e)} l'ora fanno {_euro(h * n * e)}"]
 
 
