@@ -366,7 +366,7 @@ _IN_CSV, _IN_EXCEL = re.compile(r"\b(?:in|un|come|formato) csv\b"), re.compile(r
 _UNISCI = re.compile(r"\bunisci\w*|\bmett\w* insieme\b|\buno solo\b|\bun (?:solo|unico) (?:file|excel|foglio|elenco)\b|\baccorpa\w*")
 _CONFRONTA = re.compile(r"\bconfronta\w*|\bdifferenz[ae]\b|\bcosa (?:e )?cambia\w*|\bcos e cambiato\b|\bcosa e cambiato\b|\bchi manca\b|\bcosa manca\b")
 _TUTTI = (_ORDINA, _DOPPI, _CI_SONO_DOPPI, *(r for _n, r in _FA), _CONTA, _GRAFICO, _FILTRA, _DIVIDI, _UN_FOGLIO_PER, _TOGLI_COL, _IN_CSV, _IN_EXCEL, _CHI, _QUANTI, _RINOMINA, _EVIDENZIA, _RIGHE_VUOTE)
-_PAROLE_DOCX = re.compile(r"\bquante parole\b|\bconta\w* le parole\b|\bquanto e lungo\b")
+_PAROLE_DOCX = re.compile(r"\bquante parole\b|\bconta\w* le parole\b|\bquanto e lungo\b(?= *(?:$|il |questo |documento|file|testo))")
 _CAMBIA = re.compile(r"(?i)^(?:per favore )?(?:sostituisci|cambia|rimpiazza|metti)\s+(?:la parola |il nome |ogni |tutti i |tutte le )?[«\"“']?([^«»\"“”]{2,60}?)[»\"”']?\s+(?:con|in|al posto di)\s+[«\"“']?([^«»\"“”]{1,60}?)[»\"”']?(?:\s+(?:dappertutto|ovunque|in tutto il (?:documento|testo|file)))?[.!]?$")
 
 
@@ -378,7 +378,7 @@ def chiesto(testo: str, t: str, fini: list[str]) -> dict | None:
         if any(r.search(t) for r in ((_UNISCI, _CONFRONTA) if len(fini) > 1 else _TUTTI)):
             return {"azione": "foglio", "testo": testo}
     elif fini == ["docx"]:
-        if re.search(r"\b(?:in|un|come|formato) pdf\b", t) and len(t.split()) <= 7:
+        if re.search(r"\b(?:in|un|come|formato) pdf\b", t) and not [p for p in piatto(t).split() if p not in _VUOTE and not re.match(r"(?:pdf|word|docx?|documento|formato|trasform|convert|salva|esport|pass|cambia|port|fanne|farne|come)", p)]:
             return {"azione": "word_pdf"}
         if _PAROLE_DOCX.search(t) or re.match(r"\s*(?:sostituisci|cambia|rimpiazza)\b", t) and _CAMBIA.match(" ".join(testo.split())):
             return {"azione": "word_testo", "testo": testo}

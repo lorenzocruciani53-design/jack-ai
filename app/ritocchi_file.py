@@ -627,7 +627,7 @@ _TANTE: tuple = (
     (r"\b(?:affianca\w*|(?:una|l una) (?:accanto|vicino|di fianco|a fianco) (?:all|a l|al|alla|dell)? ?altra|fianco a fianco|di fianco|prima e dopo)\b", lambda m: {"azione": "affianca"}),
     (r"\b(?:una|l una) sotto (?:all|a l|l)? ?altra\b|\bin colonna\b|\bin verticale\b", lambda m: {"azione": "affianca", "sotto": True}),
 )
-_FILIGRANA = re.compile(r"(?i)(?:^|\b(?:metti\w*|aggiungi\w*|scrivi\w*|inserisci\w*|stampa\w*|voglio|vorrei|puoi|per favore|con)\s{1,2})(?:sopra\s|su ogni pagina\s|in ogni pagina\s)?(?:(?:la |una |come |in )?(?:filigrana|scritta|timbro|dicitura|testo)|scrivi(?:ci|mi)?(?: sopra)?)\b\s{0,2}:?\s{0,2}(?:con (?:scritto|su scritto)\s)?[«\"“']?(.{1,80}?)[»\"”']?"
+_FILIGRANA = re.compile(r"(?i)(?:^|\b(?:metti\w*|aggiungi\w*|scrivi\w*|inserisci\w*|stampa\w*|voglio|vorrei|puoi|per favore)\s{1,2}|^con\s)(?:sopra\s|su ogni pagina\s|in ogni pagina\s)?(?:(?:la |una |come |in )?(?:filigrana|scritta|timbro|dicitura|testo)|scrivi(?:ci|mi)?(?: sopra)?)\b\s{0,2}:?\s{0,2}(?:con (?:scritto|su scritto)\s)?[«\"“']?(.{1,80}?)[»\"”']?"
                         r"(?:\s(?:in|al|di|su|sulla|sul|a)\s(alto|basso|fondo|centro|traverso|cima|ogni pagina|tutte le pagine|foto|pdf))?(?:,? (?:per favore|grazie))?[.!]?$")
 _PAROLA_CHIAVE = re.compile(r"(?i)\bpassword\b(?:\s(?:è|e'|e|di|del pdf))?\s{0,2}[:=]?\s{0,2}[«\"“']?([^\s«»\"“”]{1,127})[»\"”']?[.!]?$")
 

@@ -180,6 +180,8 @@ except F.Errore as exc:
     chk("parola che non c'e'", "non c'è" in str(exc))
 chk("quante parole", "**" in (x := fa("quante parole ha?", W))[1] and "parole" in x[1], x)
 
+for detto in ("fammi un pdf con la richiesta di rimborso", "quanto è lungo un anno luce?", "trasformalo in pdf e traducilo"):
+    chk(f"Word, all'AI: {detto}", F.chiesto(detto, ["a.docx"]) is None, F.chiesto(detto, ["a.docx"]))
 for v, n in (("1.234,50 €", 1234.5), ("1,234.50", 1234.5), ("12%", 12), ("1.234", 1234), ("3.5", 3.5), ("-7", -7), ("12/03/2026", None), ("A1", None), ("", None), (True, None), ("1.2.3", None)):
     chk(f"numero {v!r}", R.numero(v) == n, R.numero(v))
 t0 = time.perf_counter()

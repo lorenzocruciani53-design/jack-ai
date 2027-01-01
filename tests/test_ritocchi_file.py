@@ -164,7 +164,7 @@ for nomi, detto, atteso in (
         (Tre, "mettile una accanto all'altra", {"azione": "affianca"}), (Tre, "fanne un pdf", {"azione": "unisci"})):
     chk(f"capito: {detto}", F.chiesto(detto, nomi) == atteso, F.chiesto(detto, nomi))
 for nomi, detto in ((Un, "riassumi il contratto"), (Un, "come si mette una password a un pdf?"), (Un, "trasformalo in word e traducilo in inglese"), (Un, "estrai il testo della prima clausola"), (Un, "quante pagine parlano del recesso?"),
-                    (Un, "qual è la password del wifi scritta qui?"), (Un, "correggi la scritta in alto"), (Un, "dividi la spesa in due"), (Foto, "che cosa c'è in questa foto?"), (Foto, "toglile lo sfondo"),
+                    (Un, "qual è la password del wifi scritta qui?"), (Un, "correggi la scritta in alto"), (Un, "dividi la spesa in due"), (Un, "ogni mese mi prelevano 9,99 con la dicitura apple com bill"), (Foto, "che cosa c'è in questa foto?"), (Foto, "toglile lo sfondo"),
                     (Foto, "fammi più bella"), (Foto, "cosa dice la scritta?"), (Foto, "togli la scritta"), (Foto, "cambia il colore della maglia in rosso"), (Foto, "traduci la scritta"), (Foto, "il bordo bianco è rovinato?"),
                     (Foto, "mettimi un cappello e schiariscila"), (Foto, "aggiungi un gatto accanto al bordo"), (Tre, "quale è più nitida?"), (Tre, "fai una gif di un gatto che balla")):
     chk(f"all'AI: {detto}", F.chiesto(detto, nomi) is None, F.chiesto(detto, nomi))

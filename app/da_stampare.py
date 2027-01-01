@@ -925,7 +925,14 @@ def chiesto(testo) -> dict | None:
     """«Un sudoku facile», «24 etichette con scritto…», «un grafico: affitto 700, cibo 350»: che cosa disegnare. None = non e' questo."""
     if not isinstance(testo, str) or not 8 <= len(testo.strip()) <= 900 or "/media/" in testo:
         return None
+    from . import fogli_da_scrivere   # solo qui: disegna con le funzioni di questo file
+    if foglio := fogli_da_scrivere.chiesto(testo):   # a righe, planning, liste, esercizi, labirinti, ricevute... (1/1/2027)
+        return foglio
     t = _piano(testo)
+    if re.match(r"(?:un |il )?cartello ?[:«\"“]", t):   # «un cartello "Torno subito"», senza «fammi»
+        testo, t = "fammi " + testo.strip(), "fammi " + t
+    if re.search(r"\bdiploma (?:per|a|di merito)\b", t) and not re.search(r"\b(?:laurea|maturita|superiori|scuola|tecnico|liceo|terza media|scrutin\w+)\b", t):
+        testo, t = re.sub(r"(?i)\bdiploma\b", "attestato", testo), t.replace("diploma", "attestato")
     if not _LO_CHIEDE.search(t) or not re.search(rf"\b{_FAI}\b", t) and re.search(r"\b(?:cartello|attestato|menu|segnapost\w+|bigliett\w+|cartell\w+|invit\w+|volantin\w+|locandin\w+)\b", t) and "tombola da stampare" not in t:
         return None
     altro = _ALTRO.search(t.split(":")[0][:200])
@@ -1020,6 +1027,9 @@ def domanda_parole(c: dict) -> list[dict]:
 
 def fatto(c: dict, parole: list[tuple[str, str]] | None = None) -> tuple[list[tuple[str, str, bytes]], str]:
     """([(nome, tipo, dati)], la frase per l'utente): prima l'immagine da vedere, poi il PDF da stampare. ValueError se non viene."""
+    if c["tipo"] == "foglio":
+        from . import fogli_da_scrivere
+        return fogli_da_scrivere.fatto(c)
     if c["tipo"] == "grafico":
         png = grafico(c["voci"], c.get("come", ""), c.get("titolo", ""), c.get("unita", ""))
         tot = sum(x for _n, x in c["voci"])
