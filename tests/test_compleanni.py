@@ -17,7 +17,7 @@ for chiede, vuole in (("chi compie gli anni a febbraio 2027?", ("2027-02-01", "2
                       ("i compleanni del mese prossimo", ("2027-02-01", "2027-02-28")), ("compleanni di questa settimana", ("2026-12-28", "2027-01-03")), ("chi compie gli anni nei prossimi 15 giorni?", ("2027-01-01", "2027-01-16")), ("chi compie gli anni oggi?", ("2027-01-01", "2027-01-01")),
                       ("i compleanni di febbraio e marzo", ("2027-02-01", "2027-03-31")), ("whose birthday is in February?", ("2027-02-01", "2027-02-28")), ("fammi l'elenco dei compleanni", None), ("la festa è il 5 febbraio: chi compie gli anni oggi?", ("2027-01-01", "2027-01-01"))):
     p = C._giorni_di(chiede, OGGI)
-    ver((p and (str(p[0]), str(p[1]))) == vuole, f"«{chiede}»", p)
+    ver((p and (str(p[0][0][0]), str(p[0][-1][1]))) == vuole, f"«{chiede}»", p)
 
 SOCI = [("Bassi", "Carlo", D(1951, 11, 3)), ("Conti", "Ida", D(1972, 2, 27)), ("Pace", "Renzo", D(1955, 2, 19)), ("Riva", "Lea", "12.2.1961"), ("Serra", "Ivo", D(1966, 3, 1)), ("Tozzi", "Bruno", D(1947, 2, 4)), ("Villa", "Nora", D(1988, 2, 9)), ("Villa", "Sergio", "boh")]
 w = openpyxl.Workbook()
@@ -58,4 +58,10 @@ RIGHE = [["Chi", "Giorno", "Anni"], ["Bruno Tozzi", "4 febbraio", "80"], ["Nora 
 CORTA = "Il foglio «Compleanni di febbraio» è nei Documenti: cinque soci, dal 4 febbraio (Bruno Tozzi, 80 anni) al 27 (Ida Conti, 55)."
 r, volte = jack("In soci bocciofila.xlsx, nei Documenti, c'è quando sono nati tutti. Mi fai un foglio con chi compie gli anni a febbraio 2027, che giorno, e quanti ne fa?", LEGGI, [("crea_file", {"formato": "excel", "titolo": "Compleanni di febbraio", "righe": RIGHE})], *[CORTA] * 4)
 ver(r["reply"].startswith(CORTA) and not any("compie gli anni" in x for x in note(volte)) and "Attenzione" not in r["reply"], "se sono nel file, la risposta corta va bene", (note(volte), r["reply"][-250:]))
+for chiede, vuole in (("chi è nato a Gaeta?", ""), ("aggiungi Ada Neri nata a Gaeta il 3 maggio 1980", ""), ("mettili in ordine di età", ""), ("fammi gli auguri di compleanno per Ada", ""), ("chi è nato prima del 1960?", "Ada Rossi: 3 febbraio 1950"),
+                      ("quanti sono nati negli anni 50?", "nati dal 1950 al 1959, contati su tutte le 3 date"), ("i nati dal 2000 in poi", "Ines Verdolini: 5 febbraio 2012"), ("il prossimo compleanno di chi è?", "3 febbraio 2027 (mercoledì): Ada Rossi, ne compie 77"),
+                      ("chi compie gli anni dal 1 al 4 febbraio?", "dal 1 febbraio al 4 febbraio 2027, contato su tutte le 3 date del documento, comunque siano scritte: 1."), ("chi ha compiuto gli anni a febbraio?", "a febbraio 2026"), ("chi è nato a febbraio o a maggio?", "a febbraio e maggio 2027"),
+                      ("compleanni da gennaio a marzo", "a gennaio, febbraio e marzo 2027"), ("quando compie gli anni Ugo?", "28 febbraio 2027 (domenica): Ugo Berti, ne compie 67")):
+    n = C.nota({}, chiede, {"a": T}, OGGI)
+    ver(vuole in n if vuole else not n, f"«{chiede}»", n[:300])
 fine()
