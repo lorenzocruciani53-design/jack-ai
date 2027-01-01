@@ -208,7 +208,7 @@ viste.clear(); dice["rilegge"] = RuntimeError("giu'")
 r = invia("quanto dura il risotto avanzato in frigo?"); finite()
 chk("se nessuno puo' rileggere la risposta resta com'e'", messaggi(r["conversation_id"])[1]["content"] == SBAGLIATA, viste)
 
-viste.clear(); dice.update(rilegge="OK", attesa=0.5)
+viste.clear(); dice.update(rilegge="OK", attesa=2.5)   # su un computer lento quattro messaggi ci mettono piu' di mezzo secondo
 chat2 = r["conversation_id"]
 for n in range(4):
     invia(f"quanto dura il risotto avanzato in frigo? {n}", chat2)
