@@ -5275,7 +5275,7 @@ async def _prosegui(stato: dict) -> dict:
             continue
         if stato.get("luogo_pc") and con_calma.serve(stato, msg.get("content")):   # «quale sera lo metto fuori?»: un documento pieno di regole, e aveva risposto d'istinto (1/1/2027)
             _passo(stato, "Ricontrollo tutto")
-            ragionata = await con_calma.ripensaci(stato, msg["content"], oggi_per_jack(), lambda m: _una_riga(m, _solo_riservate(stato), con_calma.TEMPO, con_calma.GETTONI, campo=scelta_ai.RILEGGE, pensa=con_calma.PENSA))
+            ragionata = await con_calma.ripensaci(stato, msg["content"], oggi_per_jack(), lambda m, come=con_calma: _una_riga(m, _solo_riservate(stato), come.TEMPO, come.GETTONI, campo=scelta_ai.RILEGGE, pensa=come.PENSA))
             if ragionata != msg["content"]:
                 msg["content"] = ragionata
                 _evento("reset")

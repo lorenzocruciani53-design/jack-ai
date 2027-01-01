@@ -295,6 +295,17 @@ def _solo_un_bisogno(frasi: list[str]) -> bool:
     return any(_INFO.search(t := _piatta(_CITATO.sub("«…»", f))) and not _VUOLE.search(t) for f in frasi)
 
 
+# «Devo comprare l'armadio. Mi dici qual e' quello che costa meno?»: l'armadio lo compra lui, e a Jack chiede solo quale (1/1/2027: «Attenzione: ho solo guardato», e la risposta giusta tornava indietro)
+_DEVE_LUI = re.compile(r"^\W*(?:(?:ciao|alora|jack|senti|scusa|buongiorno|ehi|oggi|domani|stasera|sabato|domenica|questa setimana|io|noi|poi|e) ?,? ?){0,3}(?:devo|dobiamo|dovrei|dovremo|dovrem?mo) (?!(?:dir|chieder|sap|cap|ved|aver|eser)\w*)\w{3,}")
+_TOCCA_A_TE = re.compile(r"\b(?:pensaci|pensateci|ci pensi|fal[aeio]|fam?mel[aeio]|facel[aeio]|ocupat\w*|lo fai|la fai|li fai|le fai|farlo tu|farla tu|al posto mio|per conto mio|per me)\b")
+
+
+def _premessa(frase: str, frasi: list[str]) -> bool:
+    if not _DEVE_LUI.search(t := _piatta(frase)) or _FILE.search(t) or re.search(rf"\b{_DOCUMENTO}\b|\b(?:foto|rubrica|elenco|agenda|calendario|nota|note|carteli?a|computer|pc|desktop)\b", t) or any(_TOCCA_A_TE.search(_piatta(f)) or _RIESCI.search(_piatta(f)) for f in frasi):
+        return False
+    return any(f is not frase and not _quale(f) and (f.rstrip("»”\")' ").endswith("?") and not per_favore.chiede_di_fare(f) or _INFO.search(a := _piatta(_CITATO.sub("«…»", f))) or _INFO_ANCHE.search(a)) for f in frasi)
+
+
 _SI_PUO_FARE = re.compile(r"\bsi pu?o'? far(?:e)? (?:che|in modo|si' che)\b|\bfare in modo (?:che|di)\b")
 # «Falla arrivare sabato», «fammi mettere le arance», «fai in modo che non si spenga»: scriverlo in chat non basta
 _FA_FARE = re.compile(r"\b(?:ri)?(?:fai|fa'|facia|fal[aeio]|fami|famel[aeio]|facel[aeio]|fagli\w{0,5}|fate\w{0,2}) (?!saper|veder|capir|aver|pensar|provar|dir|leger|sentir)\w{2,14}(?:are|ere|ire|r(?:l[aeio]|si))\b|\bfa(?:i|cia)? in modo (?:che|di)\b|\bfa(?:i)? si' che\b")
@@ -333,7 +344,7 @@ def fare(chiesto, anche_davanti: bool = True) -> str:
         return ""
     frasi, serve = list(_frasi(chiesto)), ""
     for f in frasi:
-        if not (q := _quale(f)) or not anche_davanti and _davanti(q, f):
+        if not (q := _quale(f)) or not anche_davanti and _davanti(q, f) or _premessa(f, frasi):
             continue
         if q != "serve":
             return " ".join(f.split())
@@ -389,7 +400,7 @@ def cambiare(chiesto) -> str:
     da_qualche_parte, frasi = None, list(_frasi(chiesto))
     for f in frasi:
         if quale := _quale(f):
-            if _davanti(quale, f) or quale == "serve" and _solo_un_bisogno(frasi) or quale == "chiede" and _BASTA_RISPONDERE.search(_piatta(f)):
+            if _davanti(quale, f) or _premessa(f, frasi) or quale == "serve" and _solo_un_bisogno(frasi) or quale == "chiede" and _BASTA_RISPONDERE.search(_piatta(f)):
                 continue
             if (quale in ("vorrei", "serve", "nomi", "chiede") or _SCRIVE.match(quale) or _LE_DOSI.match(quale) and re.search(r"\b(?:dos[ei]|ingredient[ei])\b", _piatta(f))) and not _FA_FARE.search(_piatta(f)):
                 if da_qualche_parte is None:

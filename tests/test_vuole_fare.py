@@ -52,4 +52,9 @@ for detto in ("Crea sul desktop una cartella per ogni mese dell'anno", "Mettimi 
               "Sposta contratto NOCERA nella cartella Carte dentro Cantieri", "Per ogni opera fai un file di testo dentro la cartella Cartellini", "Ordina i file per data di ultima modifica", "Come faccio a dividere le foto per anno?", "how do I sort files into folders by date?",
               "ricavami la lista della spesa, divisa per reparto, e salvala nella cartella Cucina", "smista le mail di oggi", "", None):
     ver(not Q.vuole(detto), f"qui non c'e' niente da dividere: {str(detto)[:70]}")
+# «Devo comprare l'armadio. Qual e' quello che costa meno?» (1/1/2027): il bisogno e' suo, a Jack chiede solo di dirglielo
+for detto in ("Devo comprare l'armadio per la camera. Mi dici qual è quello che costa meno?", "Devo prenotare il dentista. A che ora apre?", "Devo spedire il pacco domani: quanto costa?", "Dobbiamo cambiare le gomme. Nel foglio revisioni quando scadono?"):
+    ver(not V.fare(detto) and not V.cambiare(detto), "una premessa non è un ordine", detto)
+for detto in ("Devo mandare il preventivo a Ines. Preparalo.", "Devo rinominare le foto del viaggio. Da quale comincio? Anzi, pensaci tu", "Devo aggiungere Fulvio al registro. Quanti siamo adesso?", "Devo prenotare il dentista. Me lo prenoti tu per martedì?", "Devo cambiare il numero di Ines nella rubrica: è 333 5550001"):
+    ver(V.fare(detto) and V.cambiare(detto), "ma se è per Jack sì", (detto, V.fare(detto), V.cambiare(detto)))
 fine()
