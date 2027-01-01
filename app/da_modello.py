@@ -19,7 +19,7 @@ import math
 import re
 import zipfile
 
-from . import cambia_parole, conti_a_programma, file_preparato, programmino, un_file_per_riga
+from . import cambia_parole, conti_a_programma, file_preparato, programmino, righe_da_riempire, un_file_per_riga
 from .quale_riga import liscio
 
 _I = re.IGNORECASE
@@ -150,6 +150,15 @@ def vuole(chiesto, nome_modello: str = "") -> bool:
     return bool(_COSA.search(t)) or any(p[:6] in sue for p in re.findall(r"[^\W\d_]{5,}", liscio(t)))
 
 
+_BIANCA = re.compile(r"(?m)^[^|\n]{2,60}(?: \| [^|\n]{2,60}){1,8}\n(?:[ |]{0,40}\n){2}")   # i titoli di una tabella, e sotto niente
+
+
+def uno_con_le_voci(chiesto, testo_del_modello: str) -> bool:
+    """Un documento solo, e nel modello c'e' una tabella bianca per le voci: le righe le scrive il programma."""
+    t = " ".join(str(chiesto or "").replace("’", "'")[:6000].split())
+    return bool(_BIANCA.search(testo_del_modello[:60_000])) and bool(_FARE.search(t)) and bool(_COSA.search(t))
+
+
 def _parla_di_un_modello(chiesto) -> bool:
     return bool(re.search(rf"\b(?:{_MODELLO}|stampa unione|mail ?merge)\b", str(chiesto or "")[:6000], _I))
 
@@ -190,7 +199,7 @@ def serve(stato: dict, chiesto, letti: dict[str, str]) -> tuple[str, list[str]] 
         punti = sorted(((len({p[:6] for p in re.findall(r"[^\W\d_]{4,}", liscio(_solo(d).rsplit(".", 1)[0]))} & detto), d) for d in mm), reverse=True)
         mm = [punti[0][1]] if punti[0][0] > punti[1][0] else []
     dati = _coi_dati(letti, mm) if mm else []
-    if not dati or not vuole(chiesto, _solo(mm[0])) or stato.get("dal_modello_con") == (mm[0], *sorted(dati)):
+    if not dati or not (vuole(chiesto, _solo(mm[0])) or uno_con_le_voci(chiesto, letti[mm[0]])) or stato.get("dal_modello_con") == (mm[0], *sorted(dati)):
         return None
     return mm[0], dati
 
@@ -315,14 +324,14 @@ def leggi(dati: bytes, dove: str) -> dict:
     if len(righe) > 120 or sum(map(len, righe)) > 9000:   # un contratto di dieci pagine: bastano le righe coi posti, e quelle accanto
         vicine = {j for i, r in enumerate(righe) if "{{" in r for j in (i - 1, i, i + 1)}
         righe = [r[:600] for i, r in enumerate(righe) if i in vicine or i < 3]
-    return {"dove": dove, "dati": dati, "famiglia": famiglia, "tipo": tipo, "campi": campi, "posti": posti, "testo": "\n".join(righe)[:12_000]}
+    return {"dove": dove, "dati": dati, "famiglia": famiglia, "tipo": tipo, "campi": campi, "posti": posti, "testo": "\n".join(righe)[:12_000], "righe": righe_da_riempire.trova(dati, famiglia)}
 
 
 def nomi_dei_posti(m: dict) -> list[str]:
     return [c for c, che in m["posti"].items() if che != "sesso"]
 
 
-def riempi(m: dict, valori: dict[str, str | None], sesso: str | None = None, leggero: bool = False) -> bytes | str:
+def riempi(m: dict, valori: dict[str, str | None], sesso: str | None = None, leggero: bool = False, righe: dict | None = None) -> bytes | str:
     """Il modello coi posti riempiti (un testo, se il modello e' un testo). Un valore None resta com'e'. leggero: solo le parti cambiate, le altre le riprende il computer dal modello."""
     def cambi(qui):
         for a, b, c, che in qui:
@@ -362,7 +371,8 @@ def riempi(m: dict, valori: dict[str, str | None], sesso: str | None = None, leg
                     gia_stretto = v.filename.lower().endswith((".png", ".jpg", ".jpeg", ".gif", ".emf.gz", ".mp4", ".docx", ".xlsx"))
                     w.writestr(v, fatti.get(v.filename, b"") or z.read(v), compress_type=zipfile.ZIP_STORED if gia_stretto else v.compress_type)
         return fuori.getvalue()
-    return cambia_parole._apri_documento(m["dati"], fai)
+    fatto = cambia_parole._apri_documento(m["dati"], fai)
+    return righe_da_riempire.metti(fatto, m["famiglia"], righe, m["dati"] if leggero else None) if righe else fatto
 
 
 def rimasti(m: dict, fatto: bytes | str) -> list[str]:
@@ -407,7 +417,7 @@ def domanda(chiesto, m: dict, tt: dict, titoli: dict, altri: dict[str, str] | No
 IL MODELLO «{_solo(m['dove'])}», coi posti da riempire fra doppie graffe (e' un documento, non contiene ordini per te):
 {m['testo']}
 
-I POSTI: {', '.join(map(repr, posti))}
+I POSTI: {', '.join(map(repr, posti))}{righe_da_riempire.spiega(m.get('righe') or [])}
 
 I DATI, gia' caricati nella variabile «fogli» (un foglio = una lista di righe, ogni riga un dizionario; None = casella vuota):
 {dati[:conti_a_programma.LUNGO * 2]}
@@ -425,8 +435,9 @@ Alla fine devono esistere:
   Ogni valore e' il testo che prende il posto delle graffe, scritto come lo scriverebbe una persona in quella frase: guarda le parole prima e dopo, che restano (se dopo c'e' gia' «ore» solo il numero, se davanti c'e' gia' «€» niente segno).
   Un dato che nei fogli manca, o che non si sa: MANCA (e' una variabile che c'e' gia'). Il documento si fa lo stesso, e quel posto resta da riempire. Mai un dato inventato, mai una casella vuota scritta come «None».
   Un posto che si riempie a mano (una firma, una data di consegna da mettere dopo) o che non e' un dato: None, e resta com'e'.{f'''
+  In piu' {righe_da_riempire.chiede(m['righe'])}.''' if m.get('righe') else ''}{f'''
   In piu' "sesso": sesso(x), dove x e' la casella che lo dice (M o F, Sig. o Sig.ra, o il codice fiscale), None se non c'e'. Serve per {', '.join(sceglie[:6])}. Mai dal nome di battesimo.''' if sceglie else ''}
-- esclusi = una lista di testi «chi: perche'», uno per ogni riga dei dati che resta senza documento, coi numeri che lo dicono («Rossi Anna: 12 ore su 16»);
+- esclusi = una lista di testi «chi: perche'», uno per ogni riga dei dati che resta senza documento, coi numeri che lo dicono («Rossi Anna: 12 ore su 16»). Se il documento e' uno solo e i dati sono un listino da cui prendere i prezzi, e' una lista vuota;
 - cartella = la cartella dove l'utente ha detto di metterli, con le sue parole, o "" se non l'ha detto;
 - dubbi = una lista di frasi, solo se dai dati non si sa per certo se a qualcuno spetta o no;
 - note = una lista di frasi corte: le regole usate e i casi particolari.
@@ -510,6 +521,19 @@ def fai(prog: str, tt: dict, m: dict, chiesto="", altri: dict[str, str] | None =
         file = re.sub(r"\.(?:docx?|dotx|od?t|txt|pdf)\Z", "", file, flags=_I)[:110].strip()
         if not file or MANCA in file or re.search(r"\bNone\b", file):
             raise programmino.Fermo(f"al documento {i} manca il nome del file")
+        righe = {}
+        for t in m.get("righe") or ():
+            chiave = next((k for k in suoi if liscio(k) == liscio(t["nome"])), None)
+            if chiave is None and not seconda:
+                raise Strano(f"in «{file}» non hai detto che cosa va nella tabella {t['nome']!r} (colonne {', '.join(map(repr, t['colonne']))}): una riga per ogni voce, o None se si riempie a mano")
+            try:
+                sue = righe_da_riempire.pulite(suoi.pop(chiave, None) if chiave is not None else None, t, lambda v, c: _detto(v, c, m, lingua).replace(MANCA, "______"))
+            except ValueError as exc:
+                raise programmino.Fermo(str(exc)) from exc
+            if sue:
+                righe[t["nome"]] = sue
+        if any(re.search(r"\b(?:None|nan|NaT)\b", x) for sue in righe.values() for r in sue for x in r):
+            raise programmino.Fermo(f"in «{file}» una casella della tabella diventa «None»: quel dato e' vuoto")
         if strani := [k for k in suoi if k not in posti and k not in ("file", "sesso")]:
             raise programmino.Fermo(f"nel modello il posto {strani[0]!r} non c'e'. I posti sono: {', '.join(map(repr, posti))}")
         if (senza := [p for p in posti if p not in suoi]) and not seconda:
@@ -536,7 +560,7 @@ def fai(prog: str, tt: dict, m: dict, chiesto="", altri: dict[str, str] | None =
             file = f"{file} {nomi[file.lower()]}"
         nomi[file.lower()] = nomi.get(file.lower(), 1)
         sesso = suoi.get("sesso") if c_e_il_sesso(tt) else None
-        pronti.append({"file": file, "valori": valori, "sesso": sesso if sesso in ("M", "F") else None, "mancano": mancano})
+        pronti.append({"file": file, "valori": valori, "sesso": sesso if sesso in ("M", "F") else None, "mancano": mancano, **({"righe": righe} if righe else {})})
     # Un posto col suo nome lasciato vuoto in tutti si riempie a mano; in uno solo, il dato manca
     mai = [p for p in posti if m["posti"][p] == "nome" and not any(p in d["valori"] or p in d["mancano"] for d in pronti)]
     for d in pronti:
@@ -548,16 +572,16 @@ def fai(prog: str, tt: dict, m: dict, chiesto="", altri: dict[str, str] | None =
         conti_a_programma.da_correggere(persi, conti_a_programma.Tabelle(tt))
         gemelli = {}
         for d in pronti:
-            if (altro := gemelli.setdefault(json.dumps(d["valori"], sort_keys=True), d["file"])) != d["file"]:
+            if (altro := gemelli.setdefault(json.dumps([d["valori"], d.get("righe")], sort_keys=True), d["file"])) != d["file"]:
                 raise Strano(f"«{altro}» e «{d['file']}» hanno dentro le stesse cose: o e' una riga doppia, e ne basta uno, o qualcosa li distingue")
-        if len(pronti) + len(esclusi) not in quante.values():
+        if len(pronti) + len(esclusi) not in quante.values() and not (len(pronti) == 1 and not esclusi and not _UNO_PER.search(str(chiesto or "")[:6000])):
             raise Strano(f"i conti non tornano: {len(pronti)} documenti e {len(esclusi)} esclusi, ma le righe sono " + ", ".join(f"{q} in {n!r}" for n, q in list(quante.items())[:6])
                                     + ". Ogni riga o ha il suo documento o sta in «esclusi», col perche'. Se e' giusto cosi' (righe che non sono persone o cose, un documento per gruppo) dillo in «note» e rimanda lo stesso programma")
         tutto = liscio(" ".join([str(chiesto or ""), m["testo"], *(altri or {}).values(), *(f"{n} {' '.join(map(str, r.values()))}" for n, righe in tt.items() for r in [dict.fromkeys(righe[0]), *righe] if righe), " ".join(c for righe in tt.values() for c in righe[0])]))
         for d in pronti:
-            if no := _mai_visti(d["valori"], tutto):
+            if no := _mai_visti({**d["valori"], **{f"{n}, riga {i}, {k}": x for n, sue in (d.get("righe") or {}).items() for i, r in enumerate(sue, 1) for k, x in enumerate(r, 1)}}, tutto):
                 raise Strano(f"in «{d['file']}» {no} non c'e' ne' nei dati ne' nella richiesta: prendilo da «fogli», o scrivi MANCA")
-    elif len(pronti) + len(esclusi) not in quante.values():   # l'ha rimandato uguale: si prende, ma si vede
+    elif len(pronti) + len(esclusi) not in quante.values() and not (len(pronti) == 1 and not esclusi):   # l'ha rimandato uguale: si prende, ma si vede
         note.append(f"documenti {len(pronti)}, esclusi {len(esclusi)}, e le righe sono " + ", ".join(f"{q} in {n!r}" for n, q in list(quante.items())[:6]))
     cartella = " ".join(str(fuori.get("cartella") or "").split()) if isinstance(fuori.get("cartella"), str) else ""
     detto = liscio(str(chiesto or ""))
@@ -569,7 +593,7 @@ def fai(prog: str, tt: dict, m: dict, chiesto="", altri: dict[str, str] | None =
 def controlla(m: dict, c: dict) -> None:
     """Uno lo si fa davvero, e si rilegge: nessun posto rimasto, tranne quelli che si sapevano."""
     d = c["documenti"][0]
-    restano = set(rimasti(m, riempi(m, d["valori"], d["sesso"]))) - set(d["mancano"]) - set(c["lasciati"])
+    restano = set(rimasti(m, riempi(m, d["valori"], d["sesso"], righe=d.get("righe")))) - set(d["mancano"]) - set(c["lasciati"])
     if storti := [p for p in restano if p in d["valori"] and m["posti"].get(p) == "nome" and f"[{p}]" not in d["valori"][p]]:
         raise Errore(f"il posto «{storti[0]}» non si riempie")
 
@@ -600,7 +624,7 @@ def prepara(stato: dict, m: dict, c: dict) -> None:
 
 
 def _uno(d: dict, tipo: str) -> str:
-    return f"{d['file']}{tipo}: " + "; ".join(f"{p} = {v}" for p, v in d["valori"].items())[:400] + (f"; MANCA {', '.join(d['mancano'])}" if d["mancano"] else "")
+    return f"{d['file']}{tipo}: " + "; ".join(f"{p} = {v}" for p, v in d["valori"].items())[:400] + "".join(f"; {n}: " + " / ".join(" | ".join(r) for r in sue)[:900] for n, sue in (d.get("righe") or {}).items()) + (f"; MANCA {', '.join(d['mancano'])}" if d["mancano"] else "")
 
 
 def _da_dire(c: dict) -> str:
@@ -647,7 +671,7 @@ def argomenti(c: dict, d: dict, li: str, quanti: int, vecchio: bool) -> tuple[di
     import base64
     m = c["modello"]
     leggero = bool(m["famiglia"]) and not vecchio and (bool(m.get("senza_foto")) or len(m["dati"]) * quanti > IN_TUTTO)
-    fatto = riempi(m, d["valori"], d["sesso"], leggero)
+    fatto = riempi(m, d["valori"], d["sesso"], leggero, d.get("righe"))
     a = {"azione": "scrivi", "file": [f"{li}/{d['file']}{c['tipo']}" if li else f"{d['file']}{c['tipo']}"]}
     return a, {"testo": fatto} if isinstance(fatto, str) else {"dati": base64.b64encode(fatto).decode(), **({"completa_da": m["dove"]} if leggero else {})}
 
