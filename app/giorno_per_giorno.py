@@ -128,12 +128,60 @@ def _dette(a: dict, testo: str, oggi: datetime.date) -> list[datetime.date]:
     return [g for s in _sezioni(a) if (g := prima("\n".join([str(s.get("titolo") or ""), nessuno_fuori._tutto(s)])))]
 
 
+_COL_NOME = re.compile(r"\b(luned[iì]|marted[iì]|mercoled[iì]|gioved[iì]|venerd[iì]|sabato|domenica)('?\s*,?\s+(?:il\s+)?(\d{1,2})[°º]?\s+(" + "|".join(_MESI) + r")\b(?:\s+(20\d\d))?)", _I)
+_LASCIATA_FUORI = re.compile(r"\bfuori\b|\bnon (?:fa|fanno|c['’]entra\w*|e['’]|è|riguarda\w*)\b|\besclus\w+|\baltro viaggio\b|\bnot part\b|\bleft out\b", _I)
+
+
+def _ovunque(x, fai):
+    """La stessa correzione in ogni testo della chiamata."""
+    return fai(x) if isinstance(x, str) else [y for v in x if (y := _ovunque(v, fai)) not in ("", None) or v in ("", None)] if isinstance(x, list) else {k: _ovunque(v, fai) for k, v in x.items()} if isinstance(x, dict) else x
+
+
+def _raddrizza(a: dict, giorni: dict, altri: list[dict]) -> tuple[dict, str]:
+    """«lunedì 18 aprile 2027» era una domenica, e in fondo al foglio per i genitori «l'albergo di Trieste l'ho lasciato fuori»: il giorno lo sa il calendario, e quello che Jack ha lasciato fuori lo dice in chat (1/1/2027, con un'AI vera, due volte su due)."""
+    primo, ultimo, cambiati, tolte = min(giorni), max(giorni), {}, []
+    segni = [s.lower() for e in altri for s in (e["codice"], e["titolo"]) if len(s) > 3] + [p.lower() for e in altri for p in re.findall(r"\b[A-ZÀ-Ý][a-zà-ÿ]{4,}\b", e["titolo"])]
+
+    def giorno(m: re.Match) -> str:
+        try:
+            g = datetime.date(int(m[5] or primo.year), _MESI.index(m[4].lower()) + 1, int(m[3]))
+        except ValueError:
+            return m[0]
+        giusto = _GIORNI["it"][g.weekday()]
+        if not primo - datetime.timedelta(1) <= g <= ultimo + datetime.timedelta(1) or m[1].lower()[:4] == giusto[:4]:
+            return m[0]
+        cambiati[f"{m[1]} {m[3]}"] = f"{giusto} {m[3]}"
+        return (giusto.upper() if m[1].isupper() else giusto.capitalize() if m[1][0].isupper() else giusto) + m[2].lstrip("'")
+
+    def testo(t: str) -> str:
+        righe = []
+        for r in t.split("\n"):
+            pezzi = re.split(r"(?<=[.!?])\s+(?=[A-ZÀ-Ý])", r)
+            resta = [p for p in pezzi if not (_LASCIATA_FUORI.search(p) and any(s in p.lower() for s in segni))]
+            if len(resta) < len(pezzi):
+                tolte.append(" ".join(p for p in pezzi if p not in resta)[:160])
+                if not resta:
+                    continue
+            righe.append(_COL_NOME.sub(giorno, " ".join(resta) if len(resta) < len(pezzi) else r))
+        return "\n".join(righe)
+    nuovo = {k: _ovunque(v, testo) if k in ("sezioni", "testo", "titolo", "tabella", "fogli", "righe", "diapositive") else v for k, v in a.items()}
+    if tolte and isinstance(nuovo.get("sezioni"), list):   # «Nota», e sotto non c'e' piu' niente
+        nuovo["sezioni"] = [s for v, s in zip(a["sezioni"], nuovo["sezioni"]) if not isinstance(s, dict) or v == s or nessuno_fuori._tutto({k: x for k, x in s.items() if k != "titolo"}).strip()] if len(nuovo["sezioni"]) == len(a["sezioni"]) else nuovo["sezioni"]
+    if not cambiati and not tolte:
+        return a, ""
+    return nuovo, (("\nIL GIORNO DELLA SETTIMANA l'ha corretto l'app nel documento, col calendario: " + ", ".join(f"«{v}» e' «{n}»" for v, n in list(cambiati.items())[:8]) + ". Dillo giusto anche nella risposta." if cambiati else "")
+                   + ("\nTOLTO DAL DOCUMENTO quello che riguarda solo te e l'utente (dillo nella risposta, non li'): «" + "»; «".join(tolte[:3]) + "»." if tolte else ""))
+
+
 def in_fila(stato: dict, a: dict) -> tuple[dict, str, str]:
     """Sta per scrivere il programma: (gli argomenti, la nota, il rifiuto). Una volta sola: se lo rifa' uguale passa."""
     from . import estranei   # solo qui: si appoggia a tante altre
     chiesto, oggi = estranei.intera(stato), datetime.date.today()
-    if stato.get("giorni_detti") or not vuole(chiesto) or a.get("azione") == "cambia_testo" or len(giorni := (di_che := del_viaggio(eventi(stato), chiesto))[0]) < 2 or sum(map(len, giorni.values())) < 3:
+    if not vuole(chiesto) or a.get("azione") == "cambia_testo" or len(giorni := (di_che := del_viaggio(eventi(stato), chiesto))[0]) < 2 or sum(map(len, giorni.values())) < 3:
         return a, "", ""
+    a, detto = _raddrizza(a, giorni, [e for lista in eventi(stato).values() for e in lista if e["doc"] in di_che[1]] if di_che[1] else [])
+    if stato.get("giorni_detti"):
+        return a, detto, ""
     testo = nessuno_fuori._tutto(a)
     scritti = {g for r in testo.splitlines()[:600] for _da, g, _f in numeri_in_ordine._date(" ".join(r.split()), oggi)}
     ore = {f"{h}:{m:02d}" for h, m in ((int(x[1] or x[3]), int(x[2] or 0)) for x in numeri_in_ordine._UN_ORA.finditer(testo))}
@@ -145,7 +193,7 @@ def in_fila(stato: dict, a: dict) -> tuple[dict, str, str]:
     chiamato = bool(re.search(r"(?i)programm|itinerar|giorn|schedule|day|plan|roteiro", f"{a.get('titolo') or ''} {a.get('file') or ''}"))
     sue_ore = sum("%d:%02d" % e["ora"] in ore for e in con_ora)
     if not (len(scritti & set(giorni)) * 2 >= len(giorni) or chiamato) or not (sue_ore * 2 >= len(con_ora) and con_ora or len(messi) * 2 >= len(codici) and codici):
-        return a, "", ""
+        return a, detto, ""
     dette, guai = _dette(a, testo, oggi), []
     if any(x > y for x, y in zip(dette, dette[1:])):
         guai.append("i giorni non sono in fila (" + ", ".join(f"{g.day}/{g.month}" for g in dette[:10]) + ")")
@@ -156,7 +204,7 @@ def in_fila(stato: dict, a: dict) -> tuple[dict, str, str]:
     if di_troppo := [d for d in di_che[1] if (e := next((x for lista in eventi(stato).values() for x in lista if x["doc"] == d), None)) and (e["codice"] and e["codice"].lower() in testo.lower() or len(e["titolo"]) > 9 and e["titolo"].lower() in testo.lower())]:
         guai.append("c'e' la prenotazione di un altro viaggio (" + ", ".join(f"«{d}»" for d in di_troppo[:5]) + "): toglila")
     if not guai:
-        return a, "", ""
+        return a, detto, ""
     stato["giorni_detti"] = True
     return a, "", (f"NON SCRITTO: l'utente lo vuole giorno per giorno, e nel tuo testo {'; '.join(guai)}. Ecco i giorni in ordine, con quello che c'e' scritto nei documenti:\n{_detto(giorni)}\n"
                    "Rimanda la chiamata cosi': un titolo per ogni giorno, in quest'ordine, e sotto le ore, che cosa e i codici. Se invece va bene com'era, ripeti questa stessa chiamata: la prossima volta passa.")

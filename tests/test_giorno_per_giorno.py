@@ -96,4 +96,16 @@ sbagliato = {**giusto, "sezioni": [*giusto["sezioni"], {"titolo": "giovedì 3 gi
 ver("altro viaggio" in G.in_fila(con_altro(), sbagliato)[2], "e se ce lo mette, si dice di toglierlo", G.in_fila(con_altro(), sbagliato)[2][:200])
 ver(G.del_viaggio(G.eventi(con_altro(), OGGI), "il programma del viaggio di giugno, giorno per giorno")[1] != ["conferma.txt"], "se ha detto giugno, vale giugno")
 ver(G.del_viaggio({datetime.date(2027, 3, 1): [{"doc": "a"}], datetime.date(2027, 5, 1): [{"doc": "b"}]}, "giorno per giorno")[1] == [], "due gite lontane e basta: restano tutte e due")
+# ---- il giorno della settimana lo sa il calendario, e «l'ho lasciata fuori» si dice in chat (AI vera, due volte su due, 1/1/2027)
+GIUSTI = [s["titolo"] for s in giusto["sezioni"]]
+spostati = {**giusto, "sezioni": [{**s, "titolo": " ".join([G._GIORNI["it"][(G._GIORNI["it"].index(s["titolo"].split()[0]) + 1) % 7], *s["titolo"].split()[1:]])} for s in giusto["sezioni"]]}
+a, nota, no = G.in_fila(con_altro(), spostati)
+ver([s["titolo"] for s in a["sezioni"]] == GIUSTI and not no and "l'ha corretto l'app" in nota, "i giorni della settimana tornano quelli veri", ([s["titolo"] for s in a["sezioni"]], nota, no))
+con_nota = {**giusto, "sezioni": [*giusto["sezioni"][:-1], {**giusto["sezioni"][-1], "testo": giusto["sezioni"][-1]["testo"] + "\nBuon viaggio! Conferma albergo a Trieste (giugno, codice 77120): non fa parte di questo viaggio, l'ho lasciata fuori."}, {"titolo": "Nota", "testo": "L'albergo di Trieste l'ho lasciato fuori."}]}
+a, nota, no = G.in_fila(con_altro(), con_nota)
+ver(not no and "Trieste" not in str(a) and "77120" not in str(a) and "Buon viaggio!" in str(a) and len(a["sezioni"]) == len(giusto["sezioni"]) and "TOLTO DAL DOCUMENTO" in nota, "la nota sull'altro viaggio non resta nel foglio, il resto si'", (a["sezioni"][-1], nota, no))
+ver(G.in_fila(con_altro(), giusto)[:2] == (giusto, ""), "a quello giusto non si tocca una virgola", G.in_fila(con_altro(), giusto)[1])
+s = con_altro()
+G.in_fila(s, sbagliato)
+ver([x["titolo"] for x in G.in_fila(s, spostati)[0]["sezioni"]] == GIUSTI, "anche la seconda volta, dopo che si e' gia' fermato")
 fine()
