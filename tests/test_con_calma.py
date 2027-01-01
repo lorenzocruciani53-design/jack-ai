@@ -41,6 +41,8 @@ ver(len(sentite) == 1 and "ZONA C" in str(sentite[0][0]) and "Glicini 27" in str
 ver(sentite[0][1].get("pensa") == C.PENSA, "col tempo di pensarci", sentite[0][1])
 r, _ = prova(GIUSTA, "Sei in zona C. L'umido passa lunedì 4 e giovedì 7: fuori domenica 3 e mercoledì 6, dalle 20. Niente secco.")
 ver(r.startswith("Sei in zona C."), "gli stessi giorni possono stare accanto alla cosa sbagliata: vale sempre quella ragionata", r)
+r, _ = prova(ISTINTO + "\n\n---\n\n```suggerimenti\n- Mettilo nel calendario\n```", GIUSTA)
+ver("Il secco quella settimana non passa" in r and "```suggerimenti\n- Mettilo nel calendario\n```" in r and "---" not in r, "le proposte in fondo restano", r)
 for storta in ("NON BASTA", "", None, "<think>boh", "Non ho trovato il documento.", "Quale via?"):
     ver(prova(ISTINTO, storta)[0].startswith("Abiti in zona C. Lunedì 4 passa il secco"), f"se non risponde bene resta la prima: {storta!r}")
 ver(not prova("Il foglio parla della raccolta dei rifiuti del comune di Borgo Vecchio, zona per zona.", GIUSTA, chiede="Che cos'è il file rifiuti.txt che ho nei Documenti?")[1], "«che cos'è questo file» non ha un caso suo da cercare")

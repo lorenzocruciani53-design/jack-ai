@@ -61,7 +61,8 @@ def scelta(prima: str, calma) -> str:
     t = re.sub(r"(?s)<think>.*?(?:</think>|\Z)", "", str(calma or "")).strip()
     if len(t) < 30 or _NON_BASTA.search(t) or azioni_pc.domanda_vera(t) or controllo_finale.ammette(t) or t.count("```") % 2:
         return prima
-    return t
+    dopo = re.search(r"\n\s*(?:---\s*\n\s*)?```suggerimenti\n[^`]{1,600}```\s*\Z", prima)   # le proposte per il passo dopo, che stavano in fondo alla prima
+    return t + "\n\n" + dopo[0].strip().lstrip("-").strip() if dopo and "```suggerimenti" not in t else t
 
 
 async def ripensaci(stato: dict, risposta, oggi: str, chiedi) -> str:
