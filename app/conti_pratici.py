@@ -303,7 +303,7 @@ def _piedi_e_pollici(t: str) -> list[str]:
 def _durata(secondi: float) -> str:
     s = round(secondi)
     o, m, s = s // 3600, s % 3600 // 60, s % 60
-    pezzi = [f"{o} {'ora' if o == 1 else 'ore'}"] * bool(o) + [f"{m} {'minuto' if m == 1 else 'minuti'}"] * bool(m) + [f"{s} secondi"] * bool(s and not o or not (o or m))
+    pezzi = [f"{o} {'ora' if o == 1 else 'ore'}"] * bool(o) + [f"{m} {'minuto' if m == 1 else 'minuti'}"] * bool(m) + [f"{s} {'secondo' if s == 1 else 'secondi'}"] * bool(s and not o or not (o or m))
     return " e ".join(pezzi)
 
 
@@ -562,6 +562,92 @@ def _resto_semplice(t: str) -> list[str]:
     return [f"{_euro(_num(m[2]))} meno {_euro(_num(m[1]))} = {_euro(_num(m[2]) - _num(m[1]))} di resto"]
 
 
+def _rate_rimaste(t: str) -> list[str]:
+    m = re.search(rf"\b(\d{{1,3}}) rate (?:su|di) (\d{{1,3}}) (?:da|di) {_SOLDI}", t)
+    if not m or _numeri(t) != 3 or not int(m[1]) < int(m[2]) or not re.search(r"\b(?:manca\w*|rest\w+|riman\w+)\b", t):
+        return []
+    a, b, v = int(m[1]), int(m[2]), _num(m[3])
+    return [f"restano {b - a} rate da {_euro(v)} = {_euro((b - a) * v)}; già pagati {_euro(a * v)}"]
+
+
+def _volte_al_giorno(t: str) -> list[str]:
+    """«20 gocce 3 volte al giorno, il flacone ne ha 600»."""
+    m = re.search(r"\b(\d{1,4}) (gocce|ml|compresse|pastiglie|capsule|bustine|cucchiai) (\d{1,2}|due|tre|quattro) volte al giorno\b", t)
+    if not m:
+        return []
+    volte, resto = {"due": 2, "tre": 3, "quattro": 4}.get(m[3]) or int(m[3]), t[:m.start()] + " " + t[m.end():]
+    p = re.search(r"\b(?:flacone|scatola|confezione|boccetta|pacco|tubetto)\b[^.?!\d]{0,20}\b(\d{1,5})\b", resto)
+    a = int(m[1]) * volte
+    if not p or _numeri(resto) != 1 or not a or not re.search(r"\bdura\b|\bgiorni\b|\bbasta\b", resto) or m[2] in ("gocce", "ml", "cucchiai") and (m[2] == "ml") != bool(re.match(r" ?ml\b", resto[p.end():])):
+        return []
+    return [f"{m[1]} × {volte} = {a} {m[2]} al giorno; {p[1]} diviso {a} = {scritto(int(p[1]) / a, 1)} giorni"]
+
+
+def _un_tanto_al_giorno(t: str) -> list[str]:
+    """«15 euro al giorno, per quanti giorni mi bastano 200 euro?», «20 pagine al giorno, il libro ne ha 480»."""
+    g = _un_solo(rf"{_N} ?(€|euro|pagine|capitoli|esercizi|parole) al giorno\b", t)
+    if not g or _numeri(t) != 2 or not _num(g[1]):
+        return []
+    resto = t[:g.start()] + " " + t[g.end():]
+    v, soldi = _num(re.search(_N, resto)[1]), g[2] in ("€", "euro")
+    if soldi and not re.search(r"\bbast\w+|\bquanti giorni\b|\bdur\w+", t) or not soldi and not re.search(r"\b(?:libro|romanzo|manuale|ne ha|in tutto|totale)\b", t) or v < _num(g[1]) or re.search(r"\b(?:mesi|mese|anni|anno|settiman\w+)\b", resto):
+        return []
+    n = v / _num(g[1])
+    return [f"{scritto(v)} diviso {scritto(_num(g[1]))} al giorno = {scritto(n, 1)} giorni" + (f" ({int(n)} interi)" if soldi and n != int(n) else f", quindi {math.ceil(n)} giorni" if n != int(n) else "")]
+
+
+def _stipendio_meno_voci(t: str) -> list[str]:
+    m = re.search(rf"\b(?:stipendio|guadagn\w+|prendo|entrate|pensione)\b[^.?!\d]{{0,20}}{_SOLDI}((?:[^.?!\d]{{1,40}}\d[\d.,]*){{1,8}})[^.?!\d]{{0,15}}[,.?]? ?(?:e )?quant[oi] (?:mi |ne )?(?:mi )?(?:rest\w+|riman\w+|avanz\w+)", t)
+    if not m or re.search(r"%|\b(?:al giorno|settiman\w+|all'anno|ore|anni|rate)\b", t):
+        return []
+    usciti = [_num(x) for x in re.findall(_N, m[2])]
+    if _numeri(t) != len(usciti) + 1 or sum(usciti) > _num(m[1]):
+        return []
+    return [f"{_euro(_num(m[1]))} meno {' meno '.join(_euro(x) for x in usciti)} = {_euro(_num(m[1]) - sum(usciti))}"]
+
+
+def _tornare_pari(t: str) -> list[str]:
+    q = _un_solo(rf"\b(?:perso|perdo|sceso|scende|calato|cala|perdita)[^.?!\d]{{0,20}}{_N}%", t)
+    if not q or not re.search(r"\btornar\w* (?:in |a )?(?:pari|pareggio|prima)\b|\brecuper\w+", t) or _numeri(t) > 2 or not 0 < _num(q[1]) < 100:
+        return []
+    p = _num(q[1])
+    nota = f"dopo un calo del {scritto(p)}% per tornare pari serve un aumento del {scritto((1 / (1 - p / 100) - 1) * 100)}%, non del {scritto(p)}%"
+    altro = re.search(_N, t[:q.start()] + " " + t[q.end():])
+    return [nota + (f": {_euro(_num(altro[1]))} diventano {_euro(_num(altro[1]) * (1 - p / 100))}" if altro and _num(altro[1]) > 100 else "")]
+
+
+def _pagano_meno(t: str) -> list[str]:
+    """«Siamo 7, 210 euro, 2 non bevono e pagano 5 euro in meno»."""
+    m = re.search(rf"\bsiamo (?:in )?(\d{{1,2}})\b[^.?!\d]{{0,25}}{_SOLDI}[^.?!\d]{{0,20}}\b(\d{{1,2}}) [^.?!\d]{{0,30}}\bpagano {_SOLDI} in meno\b", t)
+    if not m or _numeri(t) != 4 or not int(m[3]) < int(m[1]):
+        return []
+    n, tot, k, d = int(m[1]), _num(m[2]), int(m[3]), _num(m[4])
+    a = (tot + k * d) / n
+    return [f"({_euro(tot)} + {k} × {_euro(d)}) diviso {n} = {_euro(a)} chi paga intero ({n - k}), {_euro(a - d)} gli altri {k}"] if a > d else []
+
+
+def _ettari(t: str) -> list[str]:
+    m = _un_solo(rf"{_N} ?(?:m|metri)? ?(?:x|per) ?{_N}", t)
+    if not m or _numeri(t) != 2 or not re.search(r"\bettar\w+", t):
+        return []
+    v = _num(m[1]) * _num(m[2])
+    return [f"{scritto(_num(m[1]))} × {scritto(_num(m[2]))} metri = {scritto(v)} metri quadrati, cioè {scritto(v / 10000, 4)} ettari (un ettaro è 10.000 metri quadrati)"]
+
+
+def _passo_tenuto(t: str) -> list[str]:
+    m = re.search(rf"{_N} ?km in (\d{{1,2}}):(\d{{2}})(?::(\d{{2}}))?(?![\d:])", t)
+    if not m or not _num(m[1]) or _numeri(t) != 3 + bool(m[4]):
+        return []
+    km = _num(m[1])
+    s = int(m[2]) * 3600 + int(m[3]) * 60 + int(m[4]) if m[4] else int(m[2]) * 60 + int(m[3])
+    if not 120 <= s / km <= 1200:   # «10 km in 1:05» e' un'ora e cinque
+        s = int(m[2]) * 3600 + int(m[3]) * 60
+        if m[4] or not 120 <= s / km <= 1200:
+            return []
+    passo = round(s / km)
+    return [f"{scritto(km)} km in {_durata(s)} sono {passo // 60}:{passo % 60:02d} al km, cioè {scritto(km / s * 3600, 1)} km/h"]
+
+
 def _comprato_a_rate(t: str) -> list[str]:
     """«Una bici da 400 euro in 10 rate da 45»: 400 e' il prezzo, non si somma alle rate."""
     r = _un_solo(rf"\b(\d{{1,3}}) rate (?:mensili |fisse )?(?:da|di) {_SOLDI}", t)
@@ -733,7 +819,8 @@ def _tasso_zero(t: str) -> list[str]:
 
 
 def fatti(t: str) -> list[str]:
-    for regola in (_uno_paga_tanto, _resto_diviso, _in_quote, _piu_commissione, _albergo, _uova, _orario_arrivo, _tempo_per_prezzo, _percento_e_poi, _mutuo_che_serve, _resto_semplice, _comprato_a_rate, _al_banco, _ogni_tanti_mesi, _mensilita, _casa, _calo, _fette, _strada_fatta, _consumo, _giorni_al_mese, _ore_al_giorno, _secondo_pezzo, _sconto_e_coupon, _media_materie, _parti_diverse, _prezzo_di_prima, _tre_per_due, _in_piu_persone, _media_pesata, _vasca_e_pavimento, _su_e_giu, _prima_ora, _eta,
+    for regola in (_uno_paga_tanto, _resto_diviso, _in_quote, _piu_commissione, _albergo, _uova, _orario_arrivo, _tempo_per_prezzo, _percento_e_poi, _mutuo_che_serve, _resto_semplice, _rate_rimaste, _volte_al_giorno, _un_tanto_al_giorno, _stipendio_meno_voci, _tornare_pari,
+                   _pagano_meno, _ettari, _passo_tenuto, _comprato_a_rate, _al_banco, _ogni_tanti_mesi, _mensilita, _casa, _calo, _fette, _strada_fatta, _consumo, _giorni_al_mese, _ore_al_giorno, _secondo_pezzo, _sconto_e_coupon, _media_materie, _parti_diverse, _prezzo_di_prima, _tre_per_due, _in_piu_persone, _media_pesata, _vasca_e_pavimento, _su_e_giu, _prima_ora, _eta,
                    _una_scontata, _resto_scontato, _una_voce_non_di_tutti, _composto, _in_proporzione, _parete, _scala, _guadagno, _avanzano, _col_cambio, _rincaro, _paga_mensile, _piedi_e_pollici,
                    _gara, _file, _batteria, _calorie, _tasso_zero, _minuti_in_ore,
                    _in_tasca, _tanti_a_tanto, _iva, _che_percentuale, _figure):
