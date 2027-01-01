@@ -27,10 +27,17 @@ _TITOLO = re.compile(rf"(?:\W{{0,4}}(?:\d{{1,2}}|[ivx]{{1,4}})\W{{0,3}}\s?)?\W{{
 _METTI = r"(?:mett|rimett|riordin|ordin(?!e\b|i\b)|sistem|dispon|vogli|vorre|sort|put|order|arrang)\w*"
 _IN_ORDINE = re.compile(rf"\b{_METTI}\b[^.;!?\n]{{0,70}}\b(?:in ordine|alfabetic\w+|alphabetical\w*|per (?:cognome|autore))\b|\b(?:ri)?ordin(?:a|ala|ale|ami|amela|are|arla|armi|armela|ata)\b[^.;!?\n]{{0,60}}\b(?:cognom|autor|alfabetic)\w*|\balphabeti[sz]e\b")
 _PER_NOME = re.compile(r"\b(?:alfabetic\w+|alphabetical\w*|(?:per|di) (?:cognom|autor)\w*|by (?:author|surname|last name))\b")
-_ALTRO_ORDINE = re.compile(r"\b(?:cronologic\w+|al contrario|inverso|dalla z|decrescente|per (?:titol|editor|argoment|capitol|importanz|tip)\w*|(?:di|in) ordine (?:di )?(?:titol|apparizion|citazion|comparsa)\w*|by title|chronological\w*)\b")
+_ALTRO_ORDINE = re.compile(r"\b(?:cronologic\w+|al contrario|inverso|dalla z|decrescente|per (?:titol|editor|argoment|capitol|importanz|tip)\w*|(?:di|in) ordine (?:di )?(?:titol|apparizion|citazion|comparsa)\w*|by title|chronological\w*|ordine non alfabetic\w+|(?:secondo (?:il|i)|in base a[li]) titol\w*|(?:ordine|alfabetic\w+|alphabetical\w*)(?: alfabetic\w+| order| crescente)? (?:di|per|del|dei|by|of|secondo (?:il|i|la|l')|in base (?:al|ai|alla|all')) ?(?:the )?(?:titol|title|editor|publisher|argoment|capitol|casa editrice|collan|lingu|luog)\w*)\b")
 _PER_ANNO = re.compile(r"\b(?:per|di|secondo|in base al?l?') ?(?:anno|data)\b|\bdal (?:piu|meno) (?:vecchi|recent)\w*")
 _DOPPI = re.compile(r"\b(?:(?:due|2|piu|tre) volte|doppion\w|doppi[ae]?\b|ripetut\w|ripetizion\w|duplicat\w*|duplicates?|twice)\b")
-_TOGLI_DOPPI = re.compile(r"\b(?:lasci|tien|ten|togli|tolg|lev|elimin|cancell|rimuov|via|remov|delet|keep)\w*\b")
+_TOGLI = re.compile(r"\b(?:(?:togli|tolg|lev[aio]|elimin|cancell|rimuov|butt[aio]|remov|delet)\w*|via(?! (?:e-?mail|mail|posta|whatsapp)))\b")
+_LASCIA_UNO = re.compile(r"\b(?:lasci|tien|ten|keep)\w* (?:(?:ne|solo|soltanto|solamente|pure|only|just|il|la|the|di|ogni|of|each) ){0,3}(?:un[oa]\b(?= (?:sol|copi|volt|voc|per|di|in|nella|e)\w*|\s?(?:[,.;:!?\n]|$))|un (?:sol|libr)\w*|1\b|one\b|prim[oa]\b|ultim[oa]\b|first\b|last\b|miglior\w*|quell[oa] (?:piu|giust|complet|miglior|inter|scritt|con|che|buon)\w*|piu (?:complet|inter)\w*)")
+_FINE_PEZZO = r"[,;:!?\n]|\.(?=\s|$)|\b(?:ma|poi|pero|anzi|but|then)\s"
+_NEGA = re.compile(r"\b(?:non|senza|evit\w{1,5}(?: di)?|mai|prima di|don't|not|never|without|before|dovrei|posso|potrei|conviene)\s(?:[\w']+\s){0,4}$")
+_CON_LI = re.compile(r"[aeior](?:me|ce)?(?:l[aoie]|ne)$")   # «toglili», «toglierli», «levane»
+_LA_COPIA = re.compile(r"^ (?:(?:il |lo |la |i |gli |le |l'|un |uno |una |quell\w |the )(?:altr|second|copi|di troppo|in piu|meno|ripetut|ugual|extra|other)|(?:copi|ripetut)\w)")   # «l'altro»; «togliere altro» no
+_SEGNALA = re.compile(r"\b(?:segn|evidenzi|dimm|dirm|mostr|indic|sottoline|elenc|color|fammi|scriv|controll|cerc|trov|conta|show|tell|highlight|mark)\w*")
+_ALTRA_ROBA = re.compile(r"\b(?:il |lo |la |i |gli |le |l')(?!libr|voc|doppi|copi|ripet|altr|second|stess|titol|test[io]\b|oper|duplicat)\w+(?: \w+)?\s$")   # «e gli spazi toglili»
 _NE_AGGIUNGE = re.compile(r"\b(?:aggiung|inseri|metti(?:ci|mi)? (?:anche|dentro|pure)|mettici|add\b|insert)\w*|\b(?:scriv|prepar|crea|compil|fa)\w* (?:\w+ )?(?:una|la) (?:\w+ )?bibliografia\b|\b(?:cambia|converti|trasforma|riscrivi|metti)\w*\b[^.;\n]{0,50}\b(?:stile|apa|mla|chicago|harvard|vancouver)\b")
 _ALTRA_COSA = re.compile(r"\b(?:in ordine|alfabetic\w+)(?: (?:alfabetico|per \w+))? (?:anche )?(?:il |lo |la |i |gli |le |l')(?!bibliograf|libr|voc|autor|oper|riferiment|font|test[io]|stess|tutt)\w+")   # «in ordine alfabetico il glossario»
 _SOLO_UNA_DOMANDA = re.compile(r"\b(?:e'|e|sia|sono|era) (?:gia |tutt\w )?in ordine\b(?!,? (?:mett|sistem|ordin))")
@@ -56,9 +63,54 @@ def chiesto_cosa(chiesto) -> tuple[bool, bool] | None:
     piano = liscio(str(chiesto or "")[:6000]).replace("’", "'")
     if not _LA_BIBLIO.search(piano) or _NE_AGGIUNGE.search(piano) or _ALTRA_COSA.search(piano) or _NON.search(piano) or _ALTRO_ORDINE.search(piano) or _PER_ANNO.search(piano) and not _PER_NOME.search(piano):
         return None
-    fila = bool(_IN_ORDINE.search(piano)) and not (_SOLO_UNA_DOMANDA.search(piano) and not _PER_NOME.search(piano))
-    doppi = any(_TOGLI_DOPPI.search(piano[max(0, m.start() - 60):m.end() + 60]) for m in _DOPPI.finditer(piano))
+    fila = any(not _non_in_fila(piano, m.end()) for m in _IN_ORDINE.finditer(piano)) and not (_SOLO_UNA_DOMANDA.search(piano) and not _PER_NOME.search(piano))
+    doppi = _via_i_doppi(piano)
     return (fila, doppi) if fila or doppi else None
+
+
+def _non_in_fila(piano: str, fine: int) -> bool:
+    """«Non metterla in ordine alfabetico», «senza riordinarla per cognome». «Non e' ordinata per cognome» invece e' il motivo per cui lo chiede."""
+    pezzo = re.split(_FINE_PEZZO, piano[max(0, fine - 160):fine])[-1]
+    if not (no := re.search(r"\b(?:non|senza|evit\w{1,5}|don't|not|without)\b(?! (?:e'|sono|era|mi sembra|risulta) (?:\w+ )?(?:ordinat|sistemat|dispost|mess))", pezzo)):
+        return False
+    poi = pezzo[no.end():]
+    ordine = re.search(r"\b(?:rimetti|metti|riordina|ordina|sistema|disponi|put|sort)(?:mi|me)?(?:l[aei])?\b", poi)   # «senza toccare i titoli mettila in ordine»
+    return not ordine or ordine.start() <= 1 or bool(re.match(r" (?:\w+ )?(?:vogli|vorre|serv|occorr|bisogn|dev)", poi))
+
+
+def _nega(piano: str, m) -> bool:
+    """«Non toglierli», «senza togliere», «li ho gia' eliminati», «prima di toglierli dimmelo»: quel verbo non e' un ordine."""
+    davanti = piano[max(0, m.start() - 90):m.start()]
+    if re.search(r"at[oaie]$", m[0]):
+        return bool(re.search(r"\b(?:ho|hai|ha|abbiamo|hanno|avevo|non)\s(?:\w+\s){0,3}$", davanti))
+    infinito = bool(re.search(r"r(?:e|(?:me|ce)?l[aoie]|ne|mi)$", m[0]))
+    pezzo = re.split(_FINE_PEZZO if infinito else _FINE_PEZZO + r"|\b(?:e|and)\s", davanti)[-1]
+    if _CON_LI.search(m[0]) and not infinito:   # «non mi piacciono i doppioni toglili»
+        return bool(re.search(r"\bnon\s$", pezzo))
+    return bool(_NEGA.search(pezzo)) or infinito and bool(re.search(r"\bne\s$", pezzo))
+
+
+def _via_i_doppi(piano: str) -> bool:
+    """«Toglili», «lasciane uno»: si'. «I doppioni non toglierli», «lasciali», «senza togliere niente», «togli la pagina bianca e segnami i doppioni»: no. Nel dubbio no: un libro cancellato non si vede."""
+    togli = False
+    for d in _DOPPI.finditer(piano):
+        da, a = max(0, d.start() - 60), d.end() + 60
+        if any(not _nega(piano, m) for m in _LASCIA_UNO.finditer(piano, da, a)):
+            return True
+        if re.search(r"\b(?:non|senza) (?:\w+ ){0,2}(?:lasci|ten|tien)\w* (?:\w+ ){0,3}$", piano[da:d.start()]):   # «non lasciare doppioni»
+            togli = True
+        for m in _TOGLI.finditer(piano, da, a):
+            dopo = re.split(_FINE_PEZZO + r"|\b(?:e|and)\s", piano[m.end():m.end() + 90])[0]
+            suoi = bool(_CON_LI.search(m[0]) or re.search(r"\b(?:l[aoie]|ne)\s$", piano[:m.start()][-5:]) or _LA_COPIA.match(dopo) or re.match(r" (?:them|it)\b", dopo))
+            if _nega(piano, m) or re.search(r"\bno\s*$", dopo):
+                if suoi or _DOPPI.search(dopo):
+                    return False
+            elif m.start() < d.start():
+                fra = piano[m.end():d.start()]
+                togli = togli or not re.search(r"[;!?\n]|\.\s", fra) and not _SEGNALA.search(fra) and not re.search(r"(?:,|\be) (?:se|quando|dove|quali|quant\w)\b", fra)
+            elif suoi or not dopo.strip():
+                togli = togli or not _ALTRA_ROBA.search(piano[d.end():m.start()])
+    return togli
 
 
 # ------------------------------------------------------------------ una voce
@@ -99,7 +151,7 @@ def voce(riga: str, prima_il_nome: bool | None = None) -> dict | None:
     resto = r[m.end():]
     altri = re.match(rf"(?:\s?(?:,|;|&|–|-|\be\b|\bed\b|\band\b)\s?(?:{_COGNOME},?\s{_INIZIALI}|{_INIZIALI}\s?{_COGNOME})(?=[\s,:;(&–-]|$)){{1,8}}", resto)
     titolo = re.split(r"[,.;:]\s|\s[–-]\s|[,.;]$", re.sub(r"^[\s,.;:–-]*(?:\((?:1[5-9]|20)\d\d[a-z]?\))?[\s,.;:–-]*", "", resto[altri.end():] if altri else resto))[0]
-    return {"cognome": _nudo(cognome), "nome": _nudo(nome), "altri": _nudo(altri[0]) if altri else "", "anno": anni[-1] if anni else "", "titolo": _nudo(titolo), "resto": " ".join(re.findall(r"\w+", liscio(resto))), "come": come}
+    return {"cognome": _nudo(cognome), "nome": _nudo(nome), "altri": _nudo(altri[0]) if altri else "", "anno": anni[-1] if anni else "", "titolo": _nudo(titolo), "resto": " ".join(re.findall(r"\w+", liscio(resto))), "parole": frozenset(re.findall(r"\w+", liscio(resto))), "intero": resto, "come": come}
 
 
 def _le_voci(righe: list[str]) -> list[dict] | None:
@@ -115,31 +167,98 @@ def _le_voci(righe: list[str]) -> list[dict] | None:
     return prove if sum(bool(v["anno"]) for v in prove) * 10 >= len(prove) * 7 else None
 
 
+# parole che fanno di due voci due libri: «vol. 2», «seconda edizione», «in Rivista», «pp. 10-20», «tradotto da»
+_ALTRO_LIBRO = re.compile(r"in|vol\w{0,5}|tom[oi]|part[ei]|libro|ed|ediz|edizione|edition|edn|rist\w{0,8}|reprint\w{0,2}|rived\w{0,4}|aggiornat\w|ampliat\w|corrett\w|accresciut\w|nuov[aoe]|(?:prim|second|terz|quart|quint|sest|ultim)[ao]|pp?|pagg?|pagin[ae]|cap\w{0,7}|nn?|num\w{0,4}|fasc\w{0,7}|trad\w{0,8}|translat\w{0,3}"
+                          r"|version[ei]|cura|curator[ei]|introduzion[ei]|prefazion[ei]|postfazion[ei]|not[ae]|illustrat\w|tesi|atti|convegno|serie|allegat\w|appendic[ei]|supplement\w|quadern\w|audiolibr\w|ebook|cd|dvd|isbn|doi|www|https?|consultat\w|estratt\w")
+_CASA = re.compile(r"edizioni|editor[ei]|editric[ei]|editorial[ei]|casa|libri|publish\w{0,5}|press|books|verlag|spa|srl")
+_PICCOLE = frozenset("di del della dello dell dei degli delle e il lo la l i gli le the of".split())
+
+
+def _un_altro(parola: str) -> bool:
+    return any(c.isdigit() for c in parola) or bool(_ALTRO_LIBRO.fullmatch(parola))
+
+
+def _pezzi(v: dict) -> dict[str, str]:
+    """{«editrice molo»: «Editrice Molo»}: il titolo, l'editore, il luogo; l'anno no."""
+    fuori = {}
+    for p in re.split(r"[,.;:()«»\"“”]|\s[–-]\s", v["intero"]):
+        parole = [w for w in re.findall(r"[^\W_]+", p) if w != v["anno"]]
+        if parole:
+            fuori[" ".join(map(liscio, parole))] = " ".join(parole)
+    return fuori
+
+
+def _editore(pezzo: str) -> bool:
+    """«Molo», «Edizioni del Porto», «Milano». «Una storia» no: potrebbe essere il titolo che continua."""
+    parole = pezzo.split()
+    return len(parole) <= 5 and not any(_un_altro(liscio(w)) or re.fullmatch(r"[IVXLC]+", w) for w in parole) and all(w[0].isupper() or _CASA.fullmatch(liscio(w)) or len(w) < 4 and i > 0 for i, w in enumerate(parole))
+
+
+def _in_piu(a: dict, b: dict) -> list[str] | None:
+    """I pezzi interi che una voce ha e l'altra no. None = ognuna ha qualcosa di suo."""
+    corta, lunga = sorted((_pezzi(a), _pezzi(b)), key=len)
+    return [lunga[p] for p in lunga if p not in corta] if all(p in lunga for p in corta) else None
+
+
+def _uno_nell_altro(a: dict, b: dict) -> bool:
+    return a["parole"] <= b["parole"] or b["parole"] <= a["parole"]
+
+
 def _stesso_libro(a: dict, b: dict) -> bool:
     if not a["cognome"] or a["cognome"] != b["cognome"] or a["nome"][:1] != b["nome"][:1] or a["altri"] != b["altri"] or a["anno"] != b["anno"] or a["titolo"] != b["titolo"] or not a["titolo"]:
         return False
     if len(a["nome"]) > 1 < len(b["nome"]) and not a["nome"].startswith(b["nome"]) and not b["nome"].startswith(a["nome"]) and min(len(a["nome"]), len(b["nome"])) > 3:
         return False   # Ferri Luisa e Ferri Lucio
+    if max(len(a["nome"]), len(b["nome"])) <= 3 and not a["nome"].startswith(b["nome"]) and not b["nome"].startswith(a["nome"]):
+        return False   # Ferri L.M. e Ferri L.A.
+    if a["resto"] == b["resto"]:
+        return True
+    if not _uno_nell_altro(a, b):
+        return False
     corto, lungo = sorted((a["resto"].split(), b["resto"].split()), key=len)
-    return corto == lungo or bool(a["anno"]) and not Counter(corto) - Counter(lungo)   # lo stesso, e una volta manca l'editore
+    if not a["anno"] or Counter(corto) - Counter(lungo):
+        return False
+    if not (solo := list((Counter(lungo) - Counter(corto)).elements())):   # le stesse parole in un altro ordine: «Molo, Milano» e «Milano, Molo»
+        return not any(_un_altro(w) for w in corto if w != a["anno"])
+    if any(map(_un_altro, solo)):
+        return False
+    if all(_CASA.fullmatch(w) or w in _PICCOLE for w in solo) and any(map(_CASA.fullmatch, solo)):   # «Molo» e «Editrice Molo»
+        return True
+    return (piu := _in_piu(a, b)) is not None and all(map(_editore, piu))   # lo stesso, e una volta manca l'editore o la citta'
+
+
+def _uguali(voci: list[dict]) -> list[tuple[int, int]]:
+    """[(quella da togliere, quella che resta)]. «Ferri L.», «Ferri Lucio» e «Ferri Luisa» con lo stesso libro: chi dei due sia «L.» non si sa, e restano tutti."""
+    mucchi, fuori = {}, []
+    for i, v in enumerate(voci):
+        if v["cognome"] and v["titolo"]:
+            mucchi.setdefault((v["cognome"], v["nome"][:1], v["altri"], v["anno"], v["titolo"]), {}).setdefault((v["nome"], v["resto"]), []).append(i)
+    corte = sum(len(v["nome"]) <= 3 for v in voci) * 2 >= len(voci)
+    meglio = lambda k: (len(voci[k]["resto"]), (len(voci[k]["nome"]) <= 3) == corte, -k)  # noqa: E731 - quella piu' intera; a pari, quella scritta come le altre; a pari, la prima
+    for mucchio in mucchi.values():
+        scritte = list(mucchio.values())
+        vicine = [{y for y in range(len(scritte)) if y == x or _stesso_libro(voci[scritte[x][0]], voci[scritte[y][0]])} for x in range(len(scritte))]
+        for x, sue in enumerate(vicine):
+            if x != min(sue):
+                continue
+            insieme = all(vicine[y] == sue for y in sue)   # ognuna uguale a tutte le altre
+            for gruppo in ([[i for y in sue for i in scritte[y]]] if insieme else []):
+                tiene = max(gruppo, key=meglio)
+                fuori += [(k, tiene) for k in gruppo if k != tiene]
+        fatte = {k for coppia in fuori for k in coppia}
+        for gruppo in scritte:   # scritte proprio uguali: una basta comunque
+            if len(gruppo) > 1 and not fatte & set(gruppo):
+                fuori += [(k, gruppo[0]) for k in gruppo[1:]]
+    return sorted(fuori)
 
 
 def ordine(righe: list[str], in_fila: bool = True, senza_doppi: bool = True) -> tuple[list[int], list[tuple[int, int]]] | None:
     """(i numeri delle righe, come vanno messe; [(quella tolta, quella rimasta)]). None = non si capisce."""
     if not 3 <= len(righe) <= MASSIMO or not (voci := _le_voci(righe)):
         return None
-    resta, doppi = list(range(len(righe))), []
-    corte = sum(len(v["nome"]) <= 3 for v in voci) * 2 >= len(voci)
-    for i, v in enumerate(voci):
-        for j in [x for x in resta if x < i]:
-            if i in resta and _stesso_libro(voci[j], v):
-                # resta quella piu' intera; a pari, quella scritta come le altre; a pari, la prima
-                meglio = lambda k: (len(voci[k]["resto"]), (len(voci[k]["nome"]) <= 3) == corte)  # noqa: E731
-                via, tiene = (j, i) if meglio(i) > meglio(j) else (i, j)
-                doppi.append((via, tiene))
-                resta.remove(via)
-    if not senza_doppi:
-        resta = list(range(len(righe)))
+    doppi = _uguali(voci)
+    via = {v for v, _t in doppi} if senza_doppi else set()
+    resta = [k for k in range(len(righe)) if k not in via]
     if in_fila:
         resta.sort(key=lambda k: (voci[k]["cognome"], voci[k]["nome"][:1], voci[k]["altri"], voci[k]["anno"] or "9999", voci[k]["resto"]))
     return resta, doppi
@@ -256,21 +375,24 @@ def _simile(righe) -> set[str]:
 
 
 def _quasi(righe: list[str]) -> list[str]:
-    """Lo stesso titolo dello stesso autore, con un anno diverso: possono essere due edizioni, e lo decide l'utente."""
+    """Lo stesso titolo dello stesso autore, ma con un anno diverso, o con «seconda edizione», «vol. 2», le pagine scritti una volta sola: possono essere due libri, e lo decide l'utente."""
     voci, fuori = _le_voci(righe) or [], []
+    tolte = {v for v, _t in _uguali(voci)}
     for i, b in enumerate(voci):
-        for a in voci[:i]:
-            if a["cognome"] and a["cognome"] == b["cognome"] and a["titolo"] == b["titolo"] and len(a["titolo"]) > 5 and a["anno"] != b["anno"]:
+        for a in (voci[j] for j in range(i) if i not in tolte and j not in tolte):
+            if a["cognome"] and a["cognome"] == b["cognome"] and a["titolo"] == b["titolo"] and len(a["titolo"]) > 5 and (
+                    a["anno"] != b["anno"] or a["nome"][:1] == b["nome"][:1] and a["altri"] == b["altri"] and _uno_nell_altro(a, b) and (_stesso_libro(a, b) or bool(_in_piu(a, b)))):
                 fuori.append(righe[i])
+                break
     return fuori[:4]
 
 
 def _racconto(c: dict) -> str:
     fila, doppi, manca = c["che"][0], c["doppi"], c["mancano"]
     return ((f" Le voci adesso sono {len(c['voci'])}" + (", in ordine di cognome: " if fila else ": ") + " / ".join(v[:70] for v in c["voci"][:40]) + ".")
-            + (" Tolte perche' erano lo stesso libro scritto due volte: " + "; ".join(f"«{v}» (resta «{t}»)" for v, t in doppi[:8]) + ". I libri diversi dello stesso autore restano tutti." if c["che"][1] and doppi else " Non c'erano libri scritti due volte." if c["che"][1] else
+            + (" Tolte perche' erano lo stesso libro scritto due volte: " + "; ".join(f"«{v}» (resta «{t}»)" for v, t in doppi[:8]) + ". I libri diversi dello stesso autore restano tutti." if c["che"][1] and doppi else (" Non ho tolto nessun libro." if c["quasi"] else " Non c'erano libri scritti due volte.") if c["che"][1] else
                " DA DIRE ALL'UTENTE: c'e' due volte lo stesso libro, e l'ho lasciato: " + "; ".join(f"«{v}»" for v, _t in doppi[:4]) + "." if doppi else "")
-            + (" DA DIRE ALL'UTENTE: questo c'e' due volte con un anno diverso, possono essere due edizioni e non l'ho tolto: " + "; ".join(f"«{v}»" for v in c["quasi"]) + "." if c["quasi"] else "")
+            + (" DA DIRE ALL'UTENTE: lo stesso titolo c'e' anche in un'altra voce, ma con qualcosa di diverso (l'anno, l'edizione, il volume, le pagine o il nome): possono essere due libri e non l'ho tolto: " + "; ".join(f"«{v}»" for v in c["quasi"]) + "." if c["quasi"] else "")
             + ("" if manca is None else " Citati nel testo, ma in bibliografia non ci sono (DA DIRE ALL'UTENTE, lo ha chiesto): " + "; ".join(manca) + "." if manca else " Tutti quelli citati nel testo fra parentesi ci sono anche in bibliografia."))
 
 
