@@ -475,7 +475,7 @@ def chiesto(testo: str) -> dict | None:
     testa = _prima(t)[:220]
     if re.search(r"\b(?:come (?:si|faccio|posso|funzion\w*|costruisc\w+)|perche|cos e|che cos|spieg\w+|regole|excel|word|app|sito|codice|html|python|gioco online|scriv\w+ (?:un|una|il|la) (?:mail|lettera|messaggio)|non)\b", testa):
         return None
-    stampa = bool(_STAMPA.search(t))
+    stampa = bool(_STAMPA.search(t)) or bool(re.search(rf"\b{S._FAI}\b", t) and (re.search(r"\bbattaglia navale\b|\bpentagramm\w+\b|\btessere del domino\b", t) or re.search(r"\b(?:\d{1,3}|dieci|venti|trenta) \w+", t) and re.search(r"\bcon (?:le |i )?(?:soluzion\w+|risultat\w+)\b", t)))
     f = lambda quale, **k: {"tipo": "foglio", "quale": quale, **k}  # noqa: E731
     foglio = bool(re.search(r"\bfogl[io]\w*\b|\bpagin[ae]\b", testa))
     # fogli vuoti
@@ -554,7 +554,7 @@ def chiesto(testo: str) -> dict | None:
         livello = "facile" if re.search(r"\bfacil\w+|\bpiccol\w+|\b[3-6] anni|\bbimb\w+|\bbambin\w+", t) else "difficile" if re.search(r"\bdifficil\w+|\bcomplicat\w+|\bgrande\b", t) else "medio"
         return f("labirinto", livello=livello) if _solo(t, r"\blabirint[oi]\b", r"\b(?:facil\w+|difficil\w+|medi[oa]|complicat\w+|grande|piccol\w+|con (?:la )?soluzione)\b", r"\b(?:di )?\d{1,2} anni\b") else None
     if stampa and ":" not in t:
-        for quale, r in (("tris", r"\b(?:griglie? (?:del |di |per il )?)?tris\b"), ("battaglia", r"\b(?:griglie? (?:della |di |per la )?)?battaglia navale\b"), ("domino", r"\b(?:tessere (?:del |di )?)?domino\b"), ("righello", r"\brighello\b(?: (?:di|da) \d{1,2} ?(?:cm|centimetri))?")):
+        for quale, r in (("tris", r"\b(?:griglie? (?:del |di |per il )?)?tris\b"), ("battaglia", r"\b(?:un |una |le |due )?(?:griglie? (?:della |di |per la |per giocare a )?)?battaglia navale\b"), ("domino", r"\b(?:tessere (?:del |di )?)?domino\b"), ("righello", r"\brighello\b(?: (?:di|da) \d{1,2} ?(?:cm|centimetri))?")):
             if re.search(r, t):
                 return f(quale) if _solo(t, r, r"\b(?:tessere|gioco|griglie|griglia)\b") else None
     # scuola

@@ -7,7 +7,7 @@ from __future__ import annotations
 import io
 import re
 
-from . import campi
+from . import campi, maniere
 
 _QR = r"(?:qr ?-?(?: ?code)?|codice qr|codici qr)"
 _LO_VUOLE = re.compile(rf"\b(?:fa(?:mmi|i|cci|re|rmi)|crea(?:mi|re|rmi)?|gener(?:a|ami|are|armi)|mi serv(?:e|irebbe)|vorrei|voglio|dammi|manda(?:mi)?|prepara(?:mi)?|ho bisogno di|puoi farmi|mi fai|mi crei) (?:\w+ ){{0,3}}?{_QR}\b|^\W*(?:un )?{_QR} (?:per|con|che|del|di) ")
@@ -82,7 +82,9 @@ def cosa_metterci(chiesto, history=()) -> tuple[str, str] | None:
     ultima = next((m for m in reversed(list(history or ())) if m.get("role") == "assistant"), {})
     risponde = isinstance(chiesto, str) and len(chiesto) <= 400 and str(ultima.get("content") or "").startswith(CHE_COSA[:40])
     if not chiede(chiesto) and not risponde:
-        return None
+        if not isinstance(chiesto, str) or len(chiesto) > 600 or not (liscia := maniere.liscia(chiesto)) or not chiede(liscia):
+            return None
+        chiesto = liscia   # «mi potresti fare un QR per…»
     dentro = contenuto(chiesto)
     if dentro[0] or _WIFI.search(chiesto):
         return dentro

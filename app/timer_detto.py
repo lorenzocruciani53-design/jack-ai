@@ -6,7 +6,7 @@ from __future__ import annotations
 import re
 from datetime import datetime, timedelta, timezone
 
-from . import conti_detti
+from . import conti_detti, maniere
 
 _N = r"(\d{1,3}(?:[.,]\d)?)"
 _DURATA = re.compile(rf"(?:{_N} ?(?:ore|ora|h)\b)?(?: ?e (mezza|mezzo|un quarto|tre quarti)\b)?(?: ?e? ?{_N} ?(?:minut[oi]|min|m)\b)?(?: ?e (mezzo)\b)?")
@@ -15,6 +15,10 @@ _FINE = re.compile(r"\A(?:,? ?(?:per favore|grazie|adesso|ora|subito))*\Z")
 
 
 def chiesto(testo) -> tuple[int, str] | None:
+    return _chiesto(testo) or (_chiesto(liscia) if (liscia := maniere.liscia(testo)) else None)
+
+
+def _chiesto(testo) -> tuple[int, str] | None:
     """(minuti, per che cosa). None = non e' un timer, o non si capisce di quanto."""
     if not isinstance(testo, str) or not 5 <= len(testo) <= 160 or "\n" in testo.strip():
         return None

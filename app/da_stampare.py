@@ -13,6 +13,8 @@ import unicodedata
 from datetime import date, timedelta
 from pathlib import Path
 
+from . import maniere
+
 LARGO, ALTO, BORDO = 1654, 2339, 110   # un A4 a 200 punti per pollice
 NERO, GRIGIO, CHIARO = (28, 30, 38), (112, 118, 130), (226, 229, 235)
 TINTE = ((74, 108, 247), (242, 140, 40), (38, 166, 134), (222, 82, 105), (142, 92, 214), (60, 160, 214), (196, 160, 32), (120, 130, 146))
@@ -927,6 +929,11 @@ _CARTELLO_DIRETTO = re.compile(r"(?i)\bcartell[oi]\s{1,3}[«\"“:]{0,2}\s{0,2}(
 
 
 def chiesto(testo) -> dict | None:
+    """Com'e' scritto, o tolta la maniera di chiedere: «mi potresti fare un sudoku?» vale «fammi un sudoku» (maniere.py)."""
+    return (_chiesto(liscia) if (liscia := maniere.liscia(testo)) else None) or _chiesto(testo)
+
+
+def _chiesto(testo) -> dict | None:
     """«Un sudoku facile», «24 etichette con scritto…», «un grafico: affitto 700, cibo 350»: che cosa disegnare. None = non e' questo."""
     if not isinstance(testo, str) or not 8 <= len(testo.strip()) <= 12000 or "/media/" in testo:
         return None

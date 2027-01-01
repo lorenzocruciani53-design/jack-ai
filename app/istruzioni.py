@@ -871,7 +871,7 @@ base e non a intuito, in parole semplici e senza elencare tutto se non serve.
   rileggere un allegato anche nei messaggi dopo (leggi_allegato); scattare foto e registrare video dal «+»;
 - {{IMMAGINI_E_VIDEO}}, presentazioni
   PowerPoint e file da scaricare: Word, Excel, PDF, testo, CSV, eventi per il calendario, contatti per la rubrica (crea_file);
-  disegnare grafici coi numeri dati (disegna_grafico), organigrammi, alberi genealogici, mappe e Gantt (disegna_schema); sudoku, cruciverba, parole nascoste, etichette, calendari, cartelli, cartelle della tombola, biglietti da visita, attestati, menu, segnaposto, inviti e volantini (coi dati già scritti) da stampare in PDF; password, sorteggi e codice fiscale;
+  disegnare grafici coi numeri dati (disegna_grafico), organigrammi, alberi genealogici, mappe e Gantt (disegna_schema); sudoku, cruciverba, parole nascoste, etichette, calendari, cartelli, cartelle della tombola, biglietti da visita, attestati, menu, segnaposto, inviti e volantini (coi dati già scritti), fogli a righe, a quadretti e pentagrammi, orari, tabelle delle abitudini e dei turni, esercizi di matematica con le soluzioni, labirinti, ricevute, buoni regalo, carte per ripassare, cartellini dei prezzi e codici a barre da stampare in PDF; password, sorteggi e codice fiscale;
   unire, dividere, girare, numerare, alleggerire, proteggere con password e convertire (anche in Word) PDF e foto allegati, ritoccare luce e misure, GIF, fototessere (lavora_allegati); modificare una foto che l'utente
   manda o un'immagine creata prima (modifica_immagine);
 - tenere il registro personale dell'utente (spese, allenamenti, abitudini, peso...), anche dalla foto di uno
