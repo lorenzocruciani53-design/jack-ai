@@ -82,6 +82,15 @@ ver(com_e == DOPO, "guarda il foglio, e poi la chiamata pronta", {k: (DOPO.get(k
 ver(domande == ["programma", "programma"] and "Flauto - Ada" in strumenti[0] and "CAMBI PRONTI" in strumenti[0] and "cambiate 6 caselle su 6" in strumenti[1], "le righe davanti anche guardando, e una scrittura sola", (domande, [x[:300] for x in strumenti]))
 r, volte, com_e = prova([("pc_file_leggi", {"azione": "leggi", "file": ["Documenti/orario musica.xlsx"]})])
 ver(com_e == DOPO, "letto, e poi risponde senza scrivere: li scrive l'app", {k: (DOPO.get(k), com_e.get(k)) for k in DOPO | com_e if DOPO.get(k) != com_e.get(k)})
+# l'AI non usa la chiamata pronta e fa a modo suo, una colonna alla volta: si scrivono quelli trovati, e basta
+A_MODO_SUO = lambda colonna, chi, valore, **k: ("pc_foglio", {"file": "Documenti/orario musica.xlsx", "che": "scrivi", "quale": chi, "colonna": colonna, "valore": valore, "tutte": True, **k})   # noqa: E731
+r, volte, com_e = prova(GUARDA, [A_MODO_SUO("B", "Ada", "Lea"), A_MODO_SUO("C", "Ada", "Ivo", foglio="Settimana")], [A_MODO_SUO("A", "Ada", "Lea")])
+strumenti = [str(m["content"]) for m in volte[-1] if m.get("role") == "tool"]
+ver(com_e == DOPO and "cambiate 6 caselle su 6" in strumenti[2] and len(strumenti) == 5 and all("GIA' FATTO" in x for x in strumenti[3:]), "a modo suo: si scrivono i cambi trovati, e non i suoi", ({k: (DOPO.get(k), com_e.get(k)) for k in DOPO | com_e if DOPO.get(k) != com_e.get(k)}, [x[:200] for x in strumenti]))
+c_ = {"doc": "Documenti/orario musica.xlsx", "fatti": {"nuovi": {("S", "B2"): "Flauto - Lea"}}}
+ver(K.di_quelli(c_, A_MODO_SUO("B", "Ada", "Lea")[1]) and not K.di_quelli(c_, A_MODO_SUO("B", "Ada", "Lea")[1]), "rifatta uguale: la vuole davvero")
+for sua in ({"casella": "B9"}, {"valore": "333 5550101"}, {"file": "Documenti/altro.xlsx"}):
+    ver(not K.di_quelli(dict(c_), {**A_MODO_SUO("B", "Ugo", "Lea")[1], **sua}), "una casella detta per nome, un valore che non c'entra, un altro foglio", sua)
 
 storto = True
 r, volte, com_e = prova(GUARDA, [("pc_foglio", {"file": "Documenti/orario musica.xlsx", "che": "scrivi", "valore": "CAMBI PRONTI"})])

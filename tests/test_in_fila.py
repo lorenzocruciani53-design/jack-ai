@@ -1,4 +1,5 @@
 """Un ordine con delle regole, e i turni: li cerca il computer (1/1/2027). L'AI sceglieva a occhio, e chi ballava due volte di fila c'era sempre."""
+import datetime
 import itertools
 import random
 import time
@@ -134,4 +135,104 @@ import pypdf  # noqa: E402
 dentro = "\n".join(p.extract_text() for p in pypdf.PdfReader(str(nati[0])).pages) if nati else ""
 ver(len(viste) == 1 and "Girotondo" in viste[0], "l'AI scrive il programma coi balli davanti", len(viste))
 ver(all(x["Ora"] in dentro and x["Ballo"] in dentro for x in f["righe"]), "nel PDF le righe del computer", dentro[:400])
+
+# ---- il ricontrollo dell'1/1/2027
+TRE, FERIALI = ["Ada", "Bice", "Ciro"], ["lunedì 4 gennaio", "martedì 5 gennaio", "mercoledì 6 gennaio", "giovedì 7 gennaio", "venerdì 8 gennaio"]
+
+
+def o_perche(che):
+    """Il risultato, o il testo di chi si e' tirato indietro."""
+    try:
+        return che()
+    except (F.Impossibile, programmino.Fermo) as exc:
+        return str(exc)
+
+
+def nota(t) -> str:
+    return " ".join(t["note"]) if isinstance(t, dict) else str(t)
+
+
+# 7. «non può il lunedì» vale anche se i posti sono «lunedì 4 gennaio»; quello che non si capisce si dice
+DATE = [datetime.date(2027, 1, 4) + datetime.timedelta(days=i) for i in range(5)]
+for posti, no in ((FERIALI, ["lunedì", "martedì"]), (FERIALI, "Lunedi' e martedi'"), (DATE, [4, 5]), (DATE, ["4 gennaio", "05/01/2027"]), (FERIALI, [DATE[0], DATE[1]]), ([f"{d.day:02}/01/2027" for d in DATE], ["lunedì", "mar"])):
+    t = o_perche(lambda: F.turni(posti, TRE, non_puo={"Ada": no}, riposo=1))  # noqa: B023
+    ver(isinstance(t, dict) and not any("Ada" in t[p] for p in posti[:2]), "Ada non puo' il 4 e il 5, comunque sia scritto", (no, t))
+ver(isinstance(F.turni(DATE, TRE, non_puo={"Ada": [datetime.date(2027, 2, 1)]}), dict), "un giorno fuori dal periodo non da' fastidio")
+for no in ("ferie", "dal 4 al 6 gennaio", ["solo lunedì"], ["notte"]):
+    t = o_perche(lambda: F.turni(FERIALI, TRE, non_puo={"Ada": no}))  # noqa: B023
+    ver(isinstance(t, str) and "non si capisce" in t and "lunedì 4 gennaio" in t, "se non si capisce lo dice, e dice com'e' scritto", (no, t))
+for k, perche in (({"fissi": {FERIALI[0]: ["Ada"]}, "non_puo": {"Ada": [FERIALI[0]]}}, "fissa dove non puo'"), ({"fissi": {FERIALI[0]: ["Ada", "Bice"]}}, "due fisse dove ne serve una"), ({"fissi": {FERIALI[0]: ["Ada"], FERIALI[1]: ["Ada"]}, "riposo": 1}, "fissa due giorni di fila, col riposo")):
+    ver(isinstance(t := o_perche(lambda: F.turni(FERIALI, TRE, **k)), str) and "fissi" in t, perche, t)  # noqa: B023
+t = o_perche(lambda: F.turni(FERIALI, TRE, {"lunedì": 2}))
+ver(isinstance(t, dict) and [len(v) for v in t.values()] == [2, 1, 1, 1, 1], "due persone il lunedì", t)
+# 17. «servono più persone» solo se e' vero: contro tutte le soluzioni possibili
+DIFFICILE = {"Elio": [2, 3, 5], "Fede": [2, 4], "Gino": [3, 6, 7, 8], "Ada": [1, 4, 7, 8], "Ciro": [4, 5], "Bice": [1, 5, 6, 8], "Dino": [1, 3, 8]}
+t = o_perche(lambda: F.turni(list(range(1, 9)), ["Ada", "Bice", "Ciro", "Dino", "Elio", "Fede", "Gino"], 2, non_puo=DIFFICILE, riposo=2))
+ver(isinstance(t, dict) and all(len(v) == 2 and not any(p in DIFFICILE[x] for x in v) for p, v in t.items()) and not any(set(t[a]) & set(t[b]) for a in t for b in t if 0 < b - a <= 2), "otto posti stretti, e una soluzione c'e'", t)
+
+
+def si_puo(quanti, no, riposo, fatti=()):
+    i = len(fatti)
+    return i == len(quanti) or any(si_puo(quanti, no, riposo, (*fatti, c)) for c in itertools.combinations(range(len(no)), quanti[i]) if not any(i in no[k] or any(k in x for x in fatti[max(0, i - riposo):i]) for k in c))
+
+
+sbagliati = []
+for _ in range(1500):
+    quanti, riposo = [a_caso.choice([1, 1, 2]) for _x in range(a_caso.randint(2, 7))], a_caso.choice([0, 1, 2])
+    no = [{i for i in range(len(quanti)) if a_caso.random() < .35} for _x in range(a_caso.randint(2, 5))]
+    t = o_perche(lambda: F.turni(list(range(len(quanti))), [f"P{k}" for k in range(len(no))], dict(enumerate(quanti)), non_puo={f"P{k}": v for k, v in enumerate(no)}, riposo=riposo))  # noqa: B023
+    if isinstance(t, str) and si_puo(quanti, no, riposo) or isinstance(t, dict) and any(len(set(v)) != quanti[i] or any(i in no[int(p[1:])] for p in v) or any(set(v) & set(t[j]) for j in range(max(0, i - riposo), i)) for i, v in t.items()):
+        sbagliati.append((quanti, no, riposo, t))
+ver(not sbagliati, "1500 turni: se si puo' li trova, e sono giusti", sbagliati[:1])
+t = o_perche(lambda: F.turni(list(range(20)), TRE, non_puo={"Ada": list(range(1, 20))}))
+ver(isinstance(t, dict) and t[0] == ["Ada"], "chi puo' un giorno solo fa quello, e gli altri il resto", t)
+# 18. il pianista suona in tutti i brani: il minimo di contatti si conta, non si cerca
+for n, suona, distanza in ((24, 24, 1), (40, 40, 1), (80, 80, 3), (80, 60, 2)):
+    da = time.thread_time()   # il tempo di processore: un PC occupato non fa fallire la prova
+    _f, vicini, certo = F.in_fila([f"b{i}" for i in range(n)], chi={f"b{i}": ["Ada", f"x{i}"] if i < suona else [f"x{i}"] for i in range(n)}, distanza=distanza)
+    ver((quanto := time.thread_time() - da) < 2.4 and (suona < n or certo), f"{n} brani, lo stesso in {suona}, distanza {distanza}", (quanto, len(vicini), certo))
+    if suona == n == 24:
+        ver(len(vicini) == 23, "ventitre' contatti, e non si puo' fare meglio", len(vicini))
+# 16. «rispetta tutte le regole» solo se le regole le ha avute
+BALLI = PROG.split("righe = []")[0].split("ordine =")[0]
+RIGHE = '\nrighe = [{"Ballo": b, "Chi": balli[b][1]} for b in ordine]\ntotali = {}\nnote = []'
+for ordine, perche in (("metti_in_fila(list(balli))", "nessuna regola"), ('metti_in_fila(list(balli), primo="Girotondo")', "manca quella che ha chiesto l'utente"), ("list(balli)  # metti_in_fila(balli)", "non l'ha chiamata")):
+    t = o_perche(lambda: I.fai(BALLI + "ordine = " + ordine + RIGHE, TESTO, CHIEDE))  # noqa: B023
+    ver(isinstance(t, str), f"si ferma: {perche}", t)
+t = I.fai(BALLI + 'ordine = metti_in_fila(list(balli), chi={k: v[1] for k, v in balli.items()})' + RIGHE, TESTO, CHIEDE)
+ver("nessuno sta in due cose" in nota(t) and "apre" not in nota(t) and "non sono controllate" in nota(t), "dice quali regole ha controllato, e quali no", nota(t))
+fila, vicini, _c = F.in_fila(["Girotondo", "Tango", "Pausa"], chi={"Girotondo": "tutti", "Tango": "Ada, Ugo", "Pausa": ""})
+ver(not vicini and fila[1] == "Pausa", "«tutti» balla anche Ada", (fila, vicini))
+fila, vicini, _c = F.in_fila(["Girotondo", "Tango", "Samba"], chi={"Girotondo": "tutti tranne Ada", "Tango": "Ada", "Samba": "Ugo"})
+ver(not vicini and fila[1] == "Tango", "«tutti tranne Ada» no", (fila, vicini))
+DUE = BALLI + """sabato = ["Tango", "Samba", "Mambo"]
+domenica = ["Girotondo", "Finale"]
+chi = {k: v[1] for k, v in balli.items()}
+uno = metti_in_fila(sabato, chi={k: chi[k] for k in sabato})
+due = metti_in_fila(domenica, chi={k: chi[k] for k in domenica})
+righe = [{"Ballo": b} for b in %s + due]
+totali = {}
+note = []"""
+ver(isinstance(o_perche(lambda: I.fai(DUE % "uno", TESTO, CHIEDE)), dict), "due scalette nello stesso programma")
+ver("non sono nell'ordine" in str(o_perche(lambda: I.fai(DUE % "sabato", TESTO, CHIEDE))), "la prima scritta a occhio si vede", o_perche(lambda: I.fai(DUE % "sabato", TESTO, CHIEDE)))
+TURNI = 'giorni = ["lunedì", "martedì", "mercoledì", "giovedì"]\nt = turni(giorni, ["Ada", "Bice", "Ciro"], riposo=1)\nrighe = %s\ntotali = {}\nnote = []'
+CHIEDE_T = "Siamo Ada, Bice e Ciro: fammi i turni delle pulizie da lunedì a giovedì, e mai due giorni di fila la stessa persona."
+for righe in ('[{"Giorno": g, "Chi": t[g][0]} for g in giorni]', '[{"Chi": p, **{g: "x" if p in t[g] else "" for g in giorni}} for p in ["Ada", "Bice", "Ciro"]]', '[{"Chi": p, "Giorni": ", ".join([g for g in giorni if p in t[g]])} for p in ["Ada", "Bice", "Ciro"]]', '[{"Giorno": g, "Di turno": t[g][0], "Riposa": ", ".join([p for p in ["Ada", "Bice", "Ciro"] if p not in t[g]])} for g in giorni]'):
+    t = o_perche(lambda: I.fai(TURNI % righe, {}, CHIEDE_T))  # noqa: B023
+    ver(isinstance(t, dict) and "c'e' il riposo" in nota(t) and "quando non puo'" not in nota(t), "gli stessi turni scritti in un altro modo", nota(t))
+for prog, perche in ((TURNI % '[{"Giorno": g, "Chi": p} for g, p in zip(giorni, ["Ciro", "Ciro", "Ada", "Bice"])]', "le righe scritte a mano dopo averli chiesti al computer"), (TURNI.replace(", riposo=1", "") % '[{"Giorno": g, "Chi": t[g][0]} for g in giorni]', "nessuno gli ha detto «mai due di fila»")):
+    ver(isinstance(t := o_perche(lambda: I.fai(prog, {}, CHIEDE_T)), str), f"si ferma: {perche}", t)  # noqa: B023
+ver(not I.vuole("Mi dividi gli invitati in due tavoli da quattro? Disponili a tavola così: Ugo e Lea non allo stesso tavolo, che hanno litigato."), "chi sta a quale tavolo non lo sa fare, e non lo dice")
+# 20. richieste normali in cui non scattava
+for chiede in ("Mettimi in ordine i pezzi del concerto: chi suona in un pezzo deve avere almeno un pezzo di riposo prima del successivo.", "Fammi la scaletta: fra un ballo e l'altro della stessa persona ci deve essere almeno un numero in mezzo.",
+               "Mi organizzi i turni del bar? Siamo Ada, Ugo, Lea e Pia, e a Ugo il sabato non va bene.", "Mi fai i turni? Due volte di fila la stessa persona no.", "Chi suona due pezzi deve avere il tempo di cambiarsi: mi fai la scaletta del saggio?"):
+    ver(I.vuole(chiede), "serve", chiede)
+for chiede in ("Fammi il programma del viaggio a Siena, con almeno un'ora di pausa fra un museo e l'altro.", "Mi scrivi il programma della festa? Il sabato a Ugo piace ballare."):
+    ver(not I.vuole(chiede), "non serve", chiede)
+for brutto in ("turni di fila " * 14_000, "non " * 50_000, "almeno un " * 20_000, "scaletta nessuno " * 11_000, "ordine almeno un riposo " * 200):
+    da = time.thread_time()
+    I.vuole(brutto)
+    I.vuole(brutto[:5000])
+    o_perche(lambda: F.turni(["lunedì", "martedì"], ["Ada", "Bice"], non_puo={"Ada": brutto}))  # noqa: B023
+    ver(time.thread_time() - da < .5, "testi enormi", (brutto[:14], time.thread_time() - da))
 fine()

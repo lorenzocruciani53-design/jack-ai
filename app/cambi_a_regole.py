@@ -244,6 +244,17 @@ def e_lei(a: dict) -> bool:
     return str(a.get("valore") or "").strip().strip("«»\"'").upper() == PRONTI
 
 
+def di_quelli(c: dict, a: dict) -> bool:
+    """L'AI fa a modo suo uno dei cambi gia' trovati: «Sara» → «Dario» in tutta la colonna. Una colonna alla volta, in trentacinque domande, li sbagliava (1/1/2027). Una casella detta per nome, o un valore che non c'entra, sono suoi."""
+    file, v = a["file"] if isinstance(a.get("file"), list) else [a.get("file")], liscio(str(a.get("valore") or "")).strip()
+    if c.get("solo_dirlo") or len(file) != 1 or a.get("casella") or not v or re.split(r"[\\/]", str(file[0] or ""))[-1].lower() != re.split(r"[\\/]", str(c.get("doc") or ""))[-1].lower():
+        return False
+    if (chiave := repr(sorted((k, str(x)) for k, x in a.items() if k not in ("spiegazione", "pc")))) in c.setdefault("fermate", []):   # la rifa' uguale: lo vuole davvero
+        return False
+    c["fermate"].append(chiave)
+    return any(n and (v in n or n in v) for n in (liscio(str(x)).strip() for x in c["fatti"]["nuovi"].values()))
+
+
 def _a_capo(vero: str, nuovo: str) -> str:
     """«Flauto⏎Ada» che diventa «Flauto Lea» resta su due righe."""
     spazi, prima, dopo = re.split(r"\S+", vero.strip())[1:], vero.split(), nuovo.split()

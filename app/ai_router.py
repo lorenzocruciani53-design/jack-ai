@@ -6499,7 +6499,7 @@ async def _modulo_riempito(stato: dict, pc: dict | str, a: dict) -> tuple[str, b
     letto = await collegamento_pc.chiedi(stato["username"], pc["id"], "file_pc", {"azione": "leggi", "file": [dove]}, attesa=40)
     if not letto.get("ok") or not letto.get("dati"):
         return None
-    fatto = await argini.in_corsia("documenti", modulo_com_e.fai, base64.b64decode(str(letto["dati"])), dove, str(a.get("testo") or "") or nessuno_fuori._tutto(a))
+    fatto = await argini.in_corsia("documenti", modulo_com_e.fai, base64.b64decode(str(letto["dati"])), dove, modulo_com_e.testo_di(a))
     return (dove, *fatto) if fatto else None
 
 
@@ -6875,10 +6875,10 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
     if modo == "piano":
         return permessi_code.motivo_blocco(modo, "normale")
     del_foglio = lambda x: collegamento_pc.chiedi(utente, pc["id"], "file_pc", x, attesa=40)  # noqa: E731
+    if azione == "foglio" and not pronto and a.get("che") == "scrivi" and not a.get("come_prova") and (stato.get("cambi_a_regole") or {}).get("fatti") and (cambi_a_regole.e_lei(a) or cambi_a_regole.di_quelli(stato["cambi_a_regole"], a)):
+        return await _scrivi_i_cambi(stato, pc)
     if azione == "foglio" and not pronto and a.get("che") == "scrivi" and not a.get("come_prova") and (no := casella_di_altri.fermo(stato, a)):   # «Dario» sopra a «Posturale - Irma» (1/1/2027)
         return no
-    if azione == "foglio" and not pronto and a.get("che") == "scrivi" and (stato.get("cambi_a_regole") or {}).get("fatti") and cambi_a_regole.e_lei(a):
-        return await _scrivi_i_cambi(stato, pc)
     la_colonna = (re.split(r"[\\/]", str((a["file"] or [""])[0] if isinstance(a.get("file"), list) else a.get("file") or ""))[-1].lower(), quale_riga.liscio(str(a.get("nome_colonna") or "")).strip()) if azione == "foglio" and a.get("che") == "colonna" else None
     if la_colonna in stato.get("colonne_mie", ()):   # l'ha aggiunta Jack poco fa, e la rifa' coi conti giusti (1/1/2027: «c'e' gia'», e restavano quelli sbagliati)
         a["rifai"] = True
@@ -7836,7 +7836,7 @@ async def _scrivi_i_cambi(stato: dict, pc: dict) -> str:
     """Tutti i cambi trovati, una casella per volta, con un permesso solo e davanti l'elenco."""
     c = stato["cambi_a_regole"]
     if c.get("scritti"):
-        return "GIA' FATTO: quei cambi sono gia' scritti tutti nel foglio. Di' all'utente che cosa e' cambiato."
+        return "GIA' FATTO: quei cambi sono gia' scritti tutti nel foglio, ognuno nella sua casella. Di' all'utente che cosa e' cambiato. Se una casella non va bene correggi solo quella (che=\"scrivi\", casella=…)."
     if c.get("solo_dirlo"):
         return "NON CAMBIATO ANCORA: l'utente ha chiesto solo che cosa cambierebbe. Rispondigli coi cambi trovati, e chiedigli se li deve scrivere."
     tutte = cambi_a_regole.chiamate(c["fatti"], c["doc"], c.get("celle"))
