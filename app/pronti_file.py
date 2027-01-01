@@ -345,6 +345,33 @@ def doppi(chiesto) -> dict | None:
     return {"cartella": _cartella(_pezzi(testo)[_suo(testo, _dove_i_doppi(testo))]) or _cartella(testo)}
 
 
+DA_VERSIONE = 28   # pc_strumenti.VERSIONE: «doppioni» con «in»
+_DA_PARTE = re.compile(r"\b(?:met+i|met+er|spost|raccogl|sposter|tien|lasci|move|put)\w*\b[^.;!?\n]{0,40}?\b(?:in|dentro|nella|into|in the) (?:una |un'|la |a |the )?(?:nuova |altra |new )?(?:cartella|sottocartella|folder)(?: nuova| a parte)? (?:(?:chiamata|che si chiama|di nome|dal nome|called|named) )?[«\"“']?"
+                       r"(?P<nome>(?:(?<=[«\"“'])|(?!(?:sul|sulla|nel|nella|nei|di|dei|a|da|che|con|dove|per|on|in)\b))[^\W_][\w'’ -]{0,40}?)[»\"”']?(?=\s+(?:sul|sulla|nel|nella|nei|dentro|che|così|cosi|perch[ée]|e|ma|poi|on|in|so)\b|[.,;:!?]|$)(?:\s+(?:sul|sulla|nel|nella|nei|on the|in the|on my|in my)\s+(?:mi[oe]i?\s+)?(?P<dove>\w+))?", _I)
+_A_FONDO = re.compile(r"\bsottocartell|\bsparsi\b|\b(?:nelle|dentro (?:al)?le|in tutte le|in) cartelle\b|\bdappertutto\b|\bovunque\b|\bsubfolders?\b|\beverywhere\b", _I)
+
+
+def da_parte(chiesto) -> dict | None:
+    """«Le copie in più non cancellarle, mettile in una cartella Doppioni sul desktop»: {"cartella", "in", "anche_dentro"}. L'AI guardava i nomi, e spostava anche un file unico che si chiamava «lettura (1)» (1/1/2027)."""
+    testo = _testo(chiesto)
+    doppi_qui = next(iter(_DOPPI.finditer(testo)), None)
+    if not doppi_qui or _NON_FILE.search(re.sub(r"(?i)\bsched[ae]\b", "", testo)) or da_un_file.nomi(testo) or not (_COSE.search(testo) or _IN_CARTELLE.search(testo)):
+        return None
+    m = next((m for m in _DA_PARTE.finditer(testo) if m.start() > doppi_qui.start() and (re.search(r"(?i)(?:l[eoai]|l[eoai] copie|copi(?:a|e)\b.{0,25}|doppion\w+|duplicat\w|them|cop(?:y|ies)\b.{0,25})\s(?:in|dentro|nella|into)\b", m[0]) or re.search(r"(?i)\b(?:copie|doppion\w|duplicat\w)\b[^.;!?]{0,60}$", testo[:m.start()]))), None)
+    if not m:
+        return None
+    sta = _cartella(testo[:m.start()] + " · " + testo[m.end():])
+    posto = next((n for n, come in lavoro_pc._CARTELLE if m["dove"] and re.fullmatch(come, m["dove"], _I)), "") if m["dove"] else ""
+    nome = m["nome"].strip()
+    if not sta or not nome or m["dove"] and not posto:
+        return None
+    return {"cartella": sta, "in": f"{posto or sta}/{nome}", "anche_dentro": bool(_A_FONDO.search(testo))}
+
+
+def _chiama_da_parte(d: dict) -> str:
+    return "pc_file_cambia con " + _json({"azione": "sposta", "cartella": d["cartella"], "file": ["doppioni"], "in": d["in"], **({"anche_dentro": True} if d["anche_dentro"] else {})})
+
+
 # ------------------------------------------------------------------ la chiamata gia' scritta
 def _json(d: dict) -> str:
     return json.dumps({k: v for k, v in d.items() if v not in ("", None, [])}, ensure_ascii=False)
@@ -412,6 +439,8 @@ def pronte(chiesto) -> str:
         return due
     if g := gruppi(chiesto):
         return f"si fa con una chiamata: {_chiama_gruppi(g)}. Crea lui una cartella per ogni {g['per']}, con le date e i tipi veri dei file: non creare tu altre cartelle."
+    if d := da_parte(chiesto):
+        return f"si fa con una chiamata: {_chiama_da_parte(d)}. Quali sono doppi lo decide il contenuto, non il nome: di ogni gruppo ne resta uno, le copie in piu' vanno li', e quelli diversi non si toccano."
     if d := doppi(chiesto):
         return f"si fa con una chiamata: {_chiama_doppi(d)}. Quali sono doppi lo decide il contenuto, non il nome: di ogni gruppo ne resta uno, e quelli diversi non si toccano."
     return ""
@@ -446,12 +475,21 @@ def _gia_partito(stato: dict, che: str, azioni: set) -> bool:
     return che in (stato.get("pronti_partiti") or ()) and bool(azioni & set(stato.get("fatto_ai_file") or ()))
 
 
-def sistema(stato: dict, azione: str, a: dict, chiesto) -> str:
+def sistema(stato: dict, azione: str, a: dict, chiesto, vecchio: bool = False) -> str:
     """La chiamata sbagliata per uno di questi tre lavori: quello che si risponde. "" = va bene, e «a» puo' essere stato completato."""
     if not da_un_file.sul_computer(stato):
         return ""
     fatti, volte, testo = stato.get("fatto_ai_file") or (), stato.setdefault("pronti_file", []), _testo(chiesto)
-    if azione == "cestina" and (d := doppi(chiesto)):
+    if azione in ("sposta", "copia", "cestina") and not vecchio and "da_parte" not in (stato.get("pronti_partiti") or ()) and (d := da_parte(chiesto)):
+        stato.setdefault("pronti_partiti", set()).add("da_parte")
+        if azione == "cestina":
+            stato["pronti_partiti"].discard("da_parte")
+            return f"NON FATTO: l'utente le copie non le vuole nel cestino, le vuole da parte. Adesso: {_chiama_da_parte(d)}." if "da_parte" not in volte and not volte.append("da_parte") else ""
+        for k in ("nomi", "per", "cerca"):
+            a.pop(k, None)
+        a.update(azione="sposta", cartella=d["cartella"], file=["doppioni"], doppioni=True, **{"in": d["in"]}, **({"anche_dentro": True} if d["anche_dentro"] else {}))   # l'elenco fatto guardando i nomi non conta
+        return ""
+    if azione == "cestina" and (d := doppi(chiesto)) and not da_parte(chiesto):
         file = [str(x) for x in ([a["file"]] if isinstance(a.get("file"), str) else a.get("file") or [])]
         suoi = any(_DOPPI.fullmatch(x.strip()) for x in file)   # «doppioni», come gliel'abbiamo scritto
         if not suoi and (_altro_lavoro(testo, _dove_i_doppi(testo), a) or _gia_partito(stato, "doppi", {"cestina"}) and _POI.search(testo)):
@@ -505,6 +543,8 @@ def manca(stato: dict, chiesto) -> str:
             return f"Dentro «{c['nome']}» manca ancora «{resta[0][0]}» → «{resta[0][1]}». Adesso: {_chiama_cambio({**c, 'cerca': resta[0][0], 'testo': resta[0][1], 'anche': resta[1:]})}."
     if not ({"sposta", "copia"} & fatti and "gruppi" in (stato.get("pronti_partiti") or ())) and (g := gruppi(chiesto)):
         return f"I file non sono ancora divisi per {g['per']}. Adesso: {_chiama_gruppi(g)}."
-    if not ("cestina" in fatti and "doppi" in (stato.get("pronti_partiti") or ())) and (d := doppi(chiesto)):
+    if (d := da_parte(chiesto)) and not stato.get("doppi_vecchio"):
+        return "" if "sposta" in fatti and "da_parte" in (stato.get("pronti_partiti") or ()) else f"I doppioni sono ancora li'. Adesso: {_chiama_da_parte(d)}."
+    if not ("cestina" in fatti and "doppi" in (stato.get("pronti_partiti") or ())) and (d := doppi(chiesto)) and not da_parte(chiesto):
         return f"I doppioni sono ancora li'. Adesso: {_chiama_doppi(d)}."
     return ""

@@ -1,6 +1,11 @@
 """«È un PDF solo con le ricevute di tutti i bambini: me lo dividi in un PDF per ognuno, col suo nome? Qualcuna è di due pagine, non me le spezzare» (1/1/2027). Buste paga, fatture, pagelle, attestati: lo stesso lavoro.
 L'AI divideva una persona per volta (otto chiamate), una volta aveva messo due persone nello stesso PDF, e poi rifaceva tutto da capo. Di chi e' ogni pagina sta scritto li': qui si legge, si mettono insieme le pagine che
-continuano, e all'AI si da' la chiamata gia' pronta, una sola. Se di una pagina non si capisce di chi e', non si dice niente e decide l'AI."""
+continuano, e all'AI si da' la chiamata gia' pronta, una sola. Se di una pagina non si capisce di chi e', non si dice niente e decide l'AI.
+
+Le carte di uno non devono finire nel PDF di un altro, e allora si tace, per tutto il PDF, se (ricontrollo del 1/1/2027: il riepilogo riservato della ditta finiva nell'ultima busta paga, e la divisione giusta dell'AI veniva fermata):
+- una pagina non ha un nome, e non c'e' scritto che continua quella di prima («pagina 2 di 2» dopo «pagina 1 di 2»); o ne ha due;
+- due pagine con lo stesso nome hanno un altro codice fiscale, un'altra matricola, un'altra nascita, un altro indirizzo: sono due persone;
+- ha detto «per ogni bambino» e il nome vicino a «Bambino» manca da qualche parte, o nel foglio c'e' solo chi paga; se non ha detto per chi, e due etichette dividono in due modi diversi."""
 import json
 import re
 
@@ -12,11 +17,27 @@ _TAGLIATO = re.compile(r"(?m)^\[Lette? le prime \d+")
 _CHI = (r"persona|bambin\w|dipendent\w|client\w|soci[oa]?|alunn\w|student\w+|pazient\w|condomin\w|inquilin\w|famigli\w|lavorator\w|operai\w?|iscritt\w|partecipant\w|genitor\w|collaborator\w|atlet\w|invitat\w|ragazz\w|socia|associat\w|"
         r"intestatari\w?|nominativ\w|nome|person|child|customer|client|employee|student|member")
 _CARTA = r"ricevut\w|fattur\w|busta|buste|pagell\w|attestat\w|certificat\w|cedolin\w|letter\w|document\w|scheda|schede|bollett\w+|receipt|invoice|payslip"
+# di chi ha detto -> le etichette che parlano proprio di lui; e se potrebbe essere un altro a pagare (un genitore)
+_DI_CHI = tuple((re.compile(rf"(?:{chi})"), frozenset(quali.split("|")), paga_un_altro) for chi, quali, paga_un_altro in (
+    (r"bambin\w|alunn\w|student\w*|ragazz\w|atlet\w|child|pupil", "bambino|bambina|bambino/a|alunno|alunna|alunno/a|studente|studentessa|atleta|iscritto|partecipante|student", True),
+    (r"pazient\w|assistit\w|patient", "paziente|assistito|assistita|patient", True),
+    (r"dipendent\w|lavorator\w|operai\w?|collaborator\w|employee", "dipendente|lavoratore|lavoratrice|collaboratore|employee", False),
+    (r"soci[oa]?|associat\w|iscritt\w|partecipant\w|member", "socio|socia|socio/a|iscritto|partecipante|member", False),
+    (r"condomin\w|inquilin\w", "condomino|condomina|inquilino|conduttore", False),
+    (r"client\w?|customer", "cliente|committente|client|customer", False)))
+_PAGA = frozenset(("intestatario", "intestataria", "intestata a", "intestato a", "cliente", "committente", "destinatario", "beneficiario", "ricevuto da", "customer", "client", "bill to", "spett"))
+_OGNI = r"\b(?:per|a|ad|by|for|ogni|ciascun\w*|singol\w|each|every) "
+# quello che e' di una persona sola: il codice fiscale, la partita IVA, la matricola, la nascita, la classe, l'indirizzo
+_SUOI = tuple(re.compile(c, re.I) for c in (
+    r"\b([a-z]{6}[\dl-v]{2}[a-z][\dl-v]{2}[a-z][\dl-v]{3}[a-z])\b", r"\b(?:p(?:artita|\.)? ?iva|codice fiscale|c\. ?f\.)\W{0,12}(\d{11})\b",
+    r"\b(?:matricola|matr\.|tessera|codice (?:cliente|dipendente|soci[oa]|alunn[oa]|paziente|assistit[oa]|utente))\s{0,3}(?:n(?:umero|\.|°|r\.?)?)?\s{0,3}[:.]?\s{0,20}([\w/-]{0,20}\d[\w/-]{0,20})",
+    r"\b(?:nat[oa]\b[^\n\d]{0,60}|data di nascita\W{0,20})(\d{1,2}\W{1,2}\w{1,9}\W{1,2}\d{2,4})", r"\bclasse\s{0,3}:?\s{0,10}(\d\s?[a-z]?)\b", r"\b((?:via|viale|piazza|corso|vicolo|largo)\s[^\n,;:]{2,40}?,?\s(?:n\.\s?)?\d{1,4})\b"))
 # «un PDF per ogni bambino», «dividilo per dipendente», «uno per ognuno», «separami le fatture»
 _SERVE = re.compile(rf"\b(?:divid|divis|separ|spez|spac|estra|stac|smist|split)\w*\b[^.?!\n]{{0,140}}?\b(?:per|a|di|by|per ogni|ogni|ciascun\w*) (?:ogni |ciascun\w* |singol\w )?(?:{_CHI}|{_CARTA}|ognun\w|ciascun\w)\b"
                     rf"|\b(?:un|uno|una|one|a)\b[^.?!\n]{{0,30}}\b(?:per|a|ad|for) (?:ogni|ciascun\w*|each|every) (?:{_CHI}|{_CARTA})\b|\b(?:un|uno|one) (?:pdf |file )?(?:per|a|for) (?:ognun\w|ciascun\w|testa|each)\b"
                     rf"|\b(?:divid|separ|split)\w* (?:\w+ ){{0,3}}(?:le|i|gli|the) (?:{_CARTA}|{_CHI})\b")
 _A_PAGINE = re.compile(r"\b(?:per|a|in|ogni) (?:ogni )?(?:\d+ )?pagin\w\b(?! (?:intera|sola))|\buna pagina per (?:file|pdf)\b|\bper (?:ogni )?(?:mese|anno|reparto|capitolo|argomento|materia)\b")
+_DA_QUELLE = re.compile(r"\b(?:divid|separ|stac)\w*\b[^.?!\n]{0,90}\b(?:da|dal|dai|dalle|dalla) (?:quell\w|altr\w)\b")   # «separa le fatture pagate da quelle da pagare»: due mucchi, non uno per ognuno
 _PER_CARTA = re.compile(rf"\b(?:per|a) (?:ogni|ciascun\w*|singol\w) (?:{_CARTA})\b")
 _ETICHETTE = ("cognome e nome", "nome e cognome", "nominativo", "intestatario", "intestataria", "intestata a", "intestato a", "dipendente", "lavoratore", "lavoratrice", "alunno", "alunna", "alunno/a", "studente", "studentessa", "bambino", "bambina", "bambino/a",
               "paziente", "assistito", "assistita", "socio", "socia", "socio/a", "iscritto", "partecipante", "condomino", "condomina", "inquilino", "conduttore", "cliente", "committente", "destinatario", "beneficiario", "collaboratore", "atleta", "nome", "per", "a",
@@ -34,20 +55,84 @@ def _nome(t: str) -> str:
     return " ".join(p.title() for p in t.split()) if t.isupper() else t
 
 
-def _trovati(pagina: str) -> dict[str, str]:
-    """{etichetta: nome} di una pagina: il primo per ogni etichetta."""
-    fuori = {}
+def _trovati(pagina: str) -> dict[str, list[str]]:
+    """{etichetta: i nomi che ha accanto} di una pagina. Due nomi con la stessa etichetta: e' un riepilogo, non la carta di uno."""
+    fuori: dict[str, list[str]] = {}
     for riga in pagina.splitlines()[:200]:
         riga = riga[:220]
-        if (m := _RIGA.match(riga)) and (che := " ".join(liscio(m["che"]).split())) in _ETICHETTE and (n := _nome(m["chi"])):
-            fuori.setdefault(che, n)
-        elif (m := _SPETT.match(riga)) and (n := _nome(m["chi"])):
-            fuori.setdefault("spett", n)
+        if (m := _RIGA.match(riga)) and (che := " ".join(liscio(m["che"]).split())) in _ETICHETTE and (n := _nome(m["chi"])) or (m := _SPETT.match(riga)) and (che := "spett") and (n := _nome(m["chi"])):
+            if all(_chi(n) != _chi(x) for x in fuori.setdefault(che, [])):
+                fuori[che].append(n)
     return fuori
 
 
-def gruppi(testo, per_carta: bool = False) -> list[tuple[str, list[int]]]:
-    """[(«Mattia Ferri», [3, 4]), …] nell'ordine delle pagine. [] = di qualche pagina non si sa di chi e'. per_carta: uno per ogni ricevuta, e chi ne ha due ha due file."""
+def _chi(nome: str) -> str:
+    """Lo stesso nome scritto con altri accenti o segni: «Niccolò Bo'» e «NICCOLO' BO»."""
+    return " ".join(re.findall(r"\w+", liscio(nome)))
+
+
+def _continua(quale_di: list, n: int) -> bool:
+    """La pagina n (da 0) dice «2 di 2», e quella prima «1 di 2»."""
+    return n > 0 and bool(quale_di[n] and quale_di[n - 1]) and quale_di[n][0] > 1 and quale_di[n - 1] == (quale_di[n][0] - 1, quale_di[n][1])
+
+
+def _divise(trovati: list[dict], quale_di: list, e: str, per_carta: bool) -> list[tuple[str, list[int]]]:
+    """Le pagine divise secondo un'etichetta. [] = di qualcuna non si capisce di chi e'."""
+    fuori: list[tuple[str, list[int]]] = []
+    ultimo: tuple[str, list[int]] = ("", [])
+    for n, t in enumerate(trovati):
+        nomi, segue = t.get(e, []), _continua(quale_di, n)
+        lo_stesso = len(nomi) == 1 and _chi(nomi[0]) == _chi(ultimo[0])
+        if len(nomi) > 1 or not nomi and not segue or segue and nomi and not lo_stesso:
+            return []
+        if segue:
+            ultimo[1].append(n + 1)
+            continue
+        if per_carta and lo_stesso and not quale_di[n]:   # un'altra ricevuta, o la seconda pagina di quella? Non c'e' scritto
+            return []
+        if (gia := None if per_carta else next((g for g in fuori if _chi(g[0]) == _chi(nomi[0])), None)) is None:   # la stessa persona piu' avanti: il suo PDF e' uno
+            fuori.append(gia := (nomi[0], []))
+        gia[1].append(n + 1)
+        ultimo = gia
+    diversi = {_chi(c) for c, _nn in fuori}
+    return fuori if 2 <= len(fuori) <= PERSONE and 2 <= len(diversi) == len({" ".join(sorted(c.split())) for c in diversi}) else []   # «Conti Anna» e «Anna Conti»: una o due?
+
+
+def _due_persone(quali: list[tuple[str, list[int]]], pagine: list[str]) -> bool:
+    """Lo stesso nome, e un altro codice fiscale: due «Anna Conti». Quello che c'e' in ogni pagina e' di chi le ha fatte, e non conta."""
+    for come in _SUOI:
+        ognuna = [{re.sub(r"\W+", "", liscio(x)) for x in come.findall(p[:20_000])} for p in pagine]
+        di_tutti = set.intersection(*ognuna)
+        for _c, nn in quali:
+            suoi = [s for n in nn if (s := ognuna[n - 1] - di_tutti)]
+            if any(not s & suoi[0] for s in suoi):
+                return True
+    return False
+
+
+def _ha_detto_per(chiesto) -> tuple[frozenset, bool]:
+    """(le etichette di chi ha detto, se potrebbe pagare un altro): «per ogni bambino», o «le ricevute dei bambini, uno per ognuno». Vuoto = non si sa."""
+    piano = liscio(str(chiesto or "")[:4000])
+    for davanti in (_OGNI, r"\b"):
+        dette = [x[1:] for x in _DI_CHI if re.search(rf"{davanti}{x[0].pattern}\b", piano)]
+        if dette:
+            return dette[0] if len(dette) == 1 else (frozenset(), any(p for _q, p in dette))
+    return frozenset(), False
+
+
+def _in_un_altro_modo(quali: list[tuple[str, list[int]]], trovati: list[dict], e: str) -> bool:
+    """Un'altra etichetta mette insieme quello che questa divide, o il contrario: il genitore e i suoi due bambini."""
+    di = {n: k for k, (_c, nn) in enumerate(quali) for n in nn}
+    for altra in {x for t in trovati for x in t} - {e}:
+        coppie = {(di[n], _chi(t[altra][0])) for n, t in enumerate(trovati, 1) if len(t.get(altra, [])) == 1}
+        nomi = {c for _k, c in coppie}
+        if len(nomi) > 1 and len(coppie) > min(len(nomi), len({k for k, _c in coppie})):
+            return True
+    return False
+
+
+def gruppi(testo, per_carta: bool = False, chiesto="") -> list[tuple[str, list[int]]]:
+    """[(«Mattia Ferri», [3, 4]), …] nell'ordine delle pagine. [] = di qualche pagina non si sa di chi e'. per_carta: uno per ogni ricevuta, e chi ne ha due ha due file. chiesto: «per ogni bambino» conta il nome del bambino."""
     if not isinstance(testo, str) or len(testo) > LETTERE or _TAGLIATO.search(testo):
         return []
     pezzi = _PAGINA.split(testo)
@@ -55,35 +140,22 @@ def gruppi(testo, per_carta: bool = False) -> list[tuple[str, list[int]]]:
     if not 2 <= len(numeri) <= PAGINE or numeri != list(range(1, len(numeri) + 1)) or any(not p.strip() for p in pagine):
         return []
     trovati, quale_di = [_trovati(p) for p in pagine], [next(((int(m[1]), int(m[2])) for m in _QUANTE.finditer(p) if 1 <= int(m[1]) <= int(m[2])), None) for p in pagine]
-    if quale_di and all(q and q[1] == len(pagine) for q in quale_di):   # «pagina 3 di 9» di tutto il PDF: non dice dove comincia una ricevuta
+    if all(q and q[1] == len(pagine) for q in quale_di):   # «pagina 3 di 9» di tutto il PDF: non dice dove comincia una ricevuta
         quale_di = [None] * len(pagine)
-    comincia = [q is not None and q[0] == 1 for q in quale_di]
-    segnate = any(comincia)
-    buone = [(e, {t[e] for t in trovati if e in t}) for e in (*_ETICHETTE, "spett") if any(e in t for t in trovati)]
-    for e, valori in buone:
-        if len({liscio(v) for v in valori}) < 2 or e not in trovati[0] or segnate and any(c and e not in t for c, t in zip(comincia, trovati)) or not segnate and sum(e in t for t in trovati) * 2 < len(pagine):
+    sue, paga_un_altro = _ha_detto_per(chiesto)
+    ci_sono = [e for e in (*_ETICHETTE, "spett") if any(e in t for t in trovati)]
+    proprie = [e for e in ci_sono if e in sue]
+    for e in proprie or [x for x in ci_sono if not (paga_un_altro and x in _PAGA)]:
+        if not (quali := _divise(trovati, quale_di, e, per_carta)):
             continue
-        fuori: list[tuple[str, list[int]]] = []
-        for n, (t, c) in enumerate(zip(trovati, comincia), 1):
-            chi = t.get(e, "")
-            if not fuori or c or chi and liscio(chi) != liscio(fuori[-1][0]):
-                if not chi:
-                    return []
-                if not per_carta and (gia := next((g for g in fuori if liscio(g[0]) == liscio(chi)), None)):   # la stessa persona piu' avanti: il suo PDF e' uno
-                    fuori.remove(gia)
-                    fuori.append((gia[0], [*gia[1], n]))
-                    continue
-                fuori.append((chi, [n]))
-            else:
-                fuori[-1][1].append(n)
-        if 2 <= len(fuori) <= PERSONE:
-            return sorted(fuori, key=lambda g: g[1][0])
+        solo = trovati if not proprie else [{k: v for k, v in t.items() if k in sue} for t in trovati]   # ha detto «per ogni bambino»: chi paga non conta
+        return [] if _due_persone(quali, pagine) or _in_un_altro_modo(quali, solo, e) else quali
     return []
 
 
 def serve(chiesto) -> bool:
     piano = liscio(str(chiesto or "")[:4000]).replace("’", "'")
-    return bool(_SERVE.search(piano)) and not _A_PAGINE.search(piano)
+    return bool(_SERVE.search(piano)) and not _A_PAGINE.search(piano) and not _DA_QUELLE.search(piano)
 
 
 def _pagine(nn: list[int]) -> str:
@@ -111,7 +183,7 @@ def nota(stato: dict, chiesto, testi: dict[str, str]) -> str:
         return ""
     fuori, per_carta = "", bool(_PER_CARTA.search(liscio(str(chiesto or "")[:4000])))
     for dove, testo in list(testi.items())[:6]:
-        if not str(dove).lower().endswith(".pdf") or not (quali := gruppi(testo, per_carta)):
+        if not str(dove).lower().endswith(".pdf") or not (quali := gruppi(testo, per_carta, chiesto)):
             continue
         stato.setdefault("pdf_per_ognuno", {})[str(dove)] = quali
         lunghi = [f"{chi} (pagine {_pagine(nn)})" for chi, nn in quali if len(nn) > 1]

@@ -1291,8 +1291,15 @@ def sposta(a: dict, copia: bool = False) -> dict:
         return due_cartelle.al_suo_posto(a, copia)
     if str(a.get("sostituisci")).lower() in _SI and (al_posto := _da_sostituire(a, quali := _quali(a, cambiare=False))) is not None:
         return _al_posto_di(quali[0], al_posto, a)
-    quali, mancano = _quali_ci_sono(a, cambiare=not copia)
-    if not copia:
+    doppi = ""
+    if not copia and str(a.get("in") or "").strip() and not a.get("come_prova") and _vuole_i_doppi(a):   # «le copie in più non cancellarle, mettile in una cartella Doppioni» (1/1/2027)
+        quali, doppi, resta, certo = _solo_i_doppi(a, _percorso(str(a["in"]).strip()))
+        if not quali:
+            return {"testo": ("Nessun doppione: i file sono tutti diversi fra loro" if certo else "Fra i file che ho potuto confrontare non ci sono doppioni") + ", e non ho spostato niente." + doppi, "quanti": 0, "in": "", "file": [], "no": 0}
+        doppi, mancano = f" Di ognuno ne e' rimasto uno dov'era: {_elenco(sorted(set(resta.values())), 20)}. Gli altri file sono tutti diversi fra loro, anche quelli che si chiamano uguale.{doppi}", []
+    else:
+        quali, mancano = _quali_ci_sono(a, cambiare=not copia)
+    if not copia and not doppi:
         _solo_i_nuovi(quali, a)
     # «Documenti/Contratto 2026.pdf» come posto: e' la cartella E il nome nuovo, non una cartella che si chiama cosi'.
     detto, col_nome = str(a.get("in") or "").strip().strip("\"'«»"), ""
@@ -1341,7 +1348,7 @@ def sposta(a: dict, copia: bool = False) -> dict:
         da_sapere.append(altrove.rstrip("."))
     cambiati = da_sapere + [f"«{come(p)}» c'era gia': il nuovo si chiama «{q.name}»" for p, q in veri if come(p) != q.name] \
         + ([f"i nomi sono rimasti quelli: i nomi nuovi erano {len(nomi)} e i file {len(quali)}; per cambiarli usa «rinomina»"] if nomi and not nuovi else [])
-    return {"testo": _fatto(f"{'Copiati' if copia else 'Spostati'} in {bella(dove)}", [q.name for _, q in veri], no, (["cartella creata adesso"] if nuove else []) + cambiati), "quanti": len(veri),
+    return {"testo": _fatto(f"{'Copiati' if copia else 'Spostati'} in {bella(dove)}", [q.name for _, q in veri], no, (["cartella creata adesso"] if nuove else []) + cambiati) + doppi, "quanti": len(veri),
             "in": bella(dove), "file": [q.name for _, q in veri], "erano": [p.name for p, _ in veri], "no": len(no)}
 
 
@@ -1689,7 +1696,7 @@ def _vuole_i_doppi(a: dict) -> bool:
     return bool(detti) and not (str(a.get("cartella") or "").strip() and any(_dentro_a(cartella(a["cartella"]), t) for t in detti))
 
 
-def _solo_i_doppi(a: dict) -> tuple[list[Path], str, dict[Path, str], bool]:
+def _solo_i_doppi(a: dict, tranne: Path | None = None) -> tuple[list[Path], str, dict[Path, str], bool]:
     """«Butta i doppioni»: di ogni gruppo di file identici uno resta, e quello che si somiglia solo nel nome non si tocca.
     -> (da buttare, che cosa dire, {file: chi resta al suo posto}, li ho confrontati proprio tutti?)."""
     detti = [t for t in _elenco_di(a.get("file")) if not _DOPPI.match(t)]
@@ -1700,13 +1707,16 @@ def _solo_i_doppi(a: dict) -> tuple[list[Path], str, dict[Path, str], bool]:
     if len(scelti) == 1 and scelti[0].is_dir():
         base, detti, scelti = scelti[0], [], []
     dove, programmi = [base] if base and not detti else list(dict.fromkeys(p.parent for p in scelti)), []
-    tutti = [p for d in dove for p in (v["p"] for v in _dentro(d) if not v["d"])]
-    uguali, intero, saltati = doppioni.gruppi(tutti, 30)
+    fuori = lambda p: tranne is not None and (p == tranne or tranne in p.parents)  # noqa: E731
+    tutti = [p for d in dove for p in (v["p"] for v in _dentro(d) if not v["d"]) if not fuori(p)]
+    a_fondo = str(a.get("anche_dentro") or "").lower() in _SI   # «sparsi nelle sottocartelle» (1/1/2027)
+    uguali, intero, saltati = ([], True, []) if a_fondo else doppioni.gruppi(tutti, 30)
+    solo_qui = bool(uguali) and not detti and any(v["d"] for d in dove for v in _dentro(d))
     if not uguali and not detti:   # in quella cartella no: in quelle dentro?
         tutti, visti = [], intero
         for d in dove:
             file, suoi, tutto = doppioni.sotto(d)
-            tutti, programmi, visti = tutti + file, programmi + suoi, visti and tutto
+            tutti, programmi, visti = tutti + [p for p in file if not fuori(p)], programmi + suoi, visti and tutto
         uguali, intero, saltati = doppioni.gruppi(tutti, 30)
         intero = intero and visti
     chiesti, via, resta, protetti = {str(p).lower() for p in scelti if p.is_file()} if detti else set(), [], {}, []
@@ -1728,6 +1738,7 @@ def _solo_i_doppi(a: dict) -> tuple[list[Path], str, dict[Path, str], bool]:
     unici = [p.name for p in scelti if p.is_file() and not any(p == x or str(p).lower() == str(x).lower() for g in uguali for x in g)] if detti else []
     nota = (f" NON {'e un doppione' if len(unici) == 1 else 'sono doppioni'}, il contenuto e' diverso da tutti gli altri, e {'resta' if len(unici) == 1 else 'restano'} dov'{'e' if len(unici) == 1 else 'erano'}: {_elenco(unici, 8)}."
             .replace("NON e un", "NON e' un").replace("dov'e:", "dov'e':") if unici else "") + ("" if intero else " Il confronto non e' finito, sono tanti o molto grandi: qualcuno puo' essere sfuggito.")
+    nota += " Ho confrontato solo i file di questa cartella, non quelli nelle cartelle dentro." if solo_qui else ""
     nota += f" Non confrontati {len(saltati)}: {_elenco([come(p) for p in saltati], 6)}, {_perche_saltati(saltati)}." if saltati else ""
     nota += f" Dentro {_elenco([come(p) for p in programmi], 4)} non ho guardato: li' c'e' un programma, e le sue copie gli servono." if programmi else ""
     nota += f" Lasciati dove sono, perche' possono contenere chiavi o password: {_elenco([come(p) for p in protetti], 4)}." if protetti else ""
