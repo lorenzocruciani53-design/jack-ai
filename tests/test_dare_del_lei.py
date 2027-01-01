@@ -157,6 +157,13 @@ LETTO = {"Documenti/lettera direttore.docx": "\n".join(nudo(LETTERA))}
 scritti = []
 
 
+# un pezzo solo, o un parere: non si cambia tutta la lettera (1/1/2027)
+for t in ("Nella lettera al direttore dagli del lei solo nel saluto", "metti al lei solo la prima riga", "Secondo te dovrei metterla al lei?", "La lettera è al tu: è meglio se la passo al lei?", "mi conviene dargli del lei nella lettera?", "che ne dici di passarla al lei?"):
+    ver(L.verso(t) is None, f"non tutta, o non ancora: {t[:60]}", L.verso(t))
+for t in ("La lettera è al tu, mettila al lei. Secondo te va bene così?", "Passa la lettera dal tu al lei, solo che le frasi fra virgolette restano", "È meglio se gli diamo del lei? Se sì, passala dal tu al lei", "mettimela al lei, e dimmi se secondo te suona bene"):
+    ver(L.verso(t) == ("tu", "lei"), f"questa la vuole: {t[:60]}", L.verso(t))
+
+
 async def prendi(_dove):
     return dati, "lettera direttore.docx", "Documenti/lettera direttore.docx"
 
@@ -166,7 +173,7 @@ async def esegui(_stato, _nome, a, pronto=False, suoi=None):
     return "Scritto Documenti/lettera direttore.docx (9 KB), controllato."
 s = stato(CHIESTO)
 detto = asyncio.run(L.nota(s, CHIESTO, LETTO, prendi, chi_risponde("NIENTE")))
-ver("E' GIA' PRONTA" in detto and '"testo": "PRONTO"' in detto and "non c'e' piu' niente al «tu»" in detto and "qualcun altro" in detto and len(chiamate) == 1, "la nota", (detto[-900:], len(chiamate)))
+ver("E' GIA' PRONTA" in detto and '"testo": "PRONTO"' in detto and "non trova piu' niente al «tu»" in detto and "qualcun altro" in detto and len(chiamate) == 1, "la nota", (detto[-900:], len(chiamate)))
 for t, testi, come in (("correggi gli errori nella lettera", LETTO, "non lo chiede"), (CHIESTO, {"a.pdf": LETTO["Documenti/lettera direttore.docx"]}, "un PDF"), (CHIESTO, {"Documenti/x.docx": "Il pranzo costa 12 euro."}, "li' non c'e' nessun tu"),
                        ("Passa la lettera dal tu al lei", {"Documenti/a.docx": "ti scrivo\nti saluto", "Documenti/b.docx": "ti scrivo\nti saluto"}, "due, e non dice quale")):
     ver(asyncio.run(L.nota(stato(t), t, testi, prendi, chi_risponde())) == "" and not chiamate, f"niente nota: {come}")

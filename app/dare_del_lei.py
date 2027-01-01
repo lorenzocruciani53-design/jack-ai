@@ -42,12 +42,18 @@ _NUOVO = re.compile(r"\b(?:(?:scrivi|scrivimi|scrivigli|scrivile|scrivete|prepar
 _CAMBIA = re.compile(r"\b(?:sistem|corregg|cambi|riscriv|rived|ritocc|pass|volt|gir|trasform|mett|modific|aggiust|rifa|rif[ae]|convert|port|bisogna|deve|dovre|vorre|vogli|serve|dar|dagli|dalle|copia|versione|rend|sostitu|usa|fai\b|fammel|farmel)\w*")
 
 
+# «Dagli del lei solo nel saluto»: un pezzo solo, e lo cambia l'AI. «Secondo te dovrei metterla al lei?»: chiede un parere, e non e' ancora un sì
+_SOLO_UN_PEZZO = re.compile(r"\b(?:solo|soltanto|solamente|unicamente|giusto) (?:(?:ne[li]|nell[aeo']|negli|al|all[a']|a|in|il|la|l'|i|le|gli) ?){0,2}(?:\w+ )?(?:salut\w|inizi\w|apertur\w|intestazion\w|chiusur\w|fine|final\w|firma|prim[aoie]|ultim[aoie]|second[ao]|fras[ei]|rig[ah]e?|paragraf\w|parte|part[ie]|pezz\w|oggetto|titolo|qui|li)\b")
+_UN_PARERE = re.compile(r"\b(?:secondo te|a tuo (?:parere|avviso)|che (?:ne )?(?:dici|pensi)|tu che dici|(?:mi )?(?:conviene|converrebbe|consigli|consiglieresti|suggerisci)|(?:e'?|sarebbe) (?:meglio|il caso|giusto|opportuno|piu \w+)|dovrei|devo|dovremmo|va bene se|ha senso)\b[^.!?\n]{0,160}\?")
+_E_POI_FALLO = re.compile(r"\?[^?]{0,200}\b(?:fallo|falla|procedi|cambiala|mettila|passala|sistemala|se si\b|in quel caso)|\b(?:mettila|passala|cambiala|mettimela|passamela|dagli|dalle) (?:\w+ ){0,2}(?:al|del) (?:tu|lei|voi)\b")
+
+
 def verso(chiesto) -> tuple[str, str] | None:
     """(«tu», «lei»): com'e' adesso e come deve diventare. None = non lo chiede, o vuole un testo nuovo."""
     piano = liscio(str(chiesto or "")[:6000]).replace("’", "'")
     for come, nuovo in _CORTESIA:
         piano = come.sub(nuovo, piano)
-    if _NUOVO.search(piano) or not _CAMBIA.search(piano):
+    if _NUOVO.search(piano) or not _CAMBIA.search(piano) or _SOLO_UN_PEZZO.search(piano) or _UN_PARERE.search(piano) and not _E_POI_FALLO.search(piano):
         return None
     if any(not re.search(r"\b(?:non|senza|invece di|anziche|al posto di|evit\w{1,5}(?: di)?|basta|smett\w{1,5}(?: di)?)\s(?:\w+\s){0,3}$", piano[max(0, m.start() - 60):m.start()])
            and not re.search(r"\b(?:virgolette|citazion\w|fras[ei] (?:di|del|della|dett\w|che ha)|dett[oaie])\b", piano[max(0, m.start() - 60):m.end()]) for m in _LASCIA.finditer(piano)):
@@ -593,7 +599,7 @@ async def nota(stato: dict, chiesto, testi: dict[str, str], prendi, chiedi) -> s
 
 def _racconto(c: dict) -> str:
     return ((" Le frasi fra virgolette le ha dette qualcun altro, e sono rimaste uguali." if c["dette"] else "")
-            + (f" DA DIRE ALL'UTENTE, qui c'e' ancora qualcosa che sembra al «{c['verso'][0]}»: " + "; ".join(f"«{r}» ({', '.join(ww)})" for r, ww in c["ancora"]) + "." if c["ancora"] else f" Riletta riga per riga: fuori dalle virgolette non c'e' piu' niente al «{c['verso'][0]}»." if c["verso"][0] != "lei" else "")
+            + (f" DA DIRE ALL'UTENTE, qui c'e' ancora qualcosa che sembra al «{c['verso'][0]}»: " + "; ".join(f"«{r}» ({', '.join(ww)})" for r, ww in c["ancora"]) + "." if c["ancora"] else f" Riletta riga per riga: fuori dalle virgolette il programma non trova piu' niente al «{c['verso'][0]}»." if c["verso"][0] != "lei" else "")
             + (f" DA DIRE ALL'UTENTE: in cima c'e' ancora «{c['saluto']}», che non va molto d'accordo col «{c['verso'][1]}»: se vuole cambiarlo, che dica come." if c["saluto"] else ""))
 
 
