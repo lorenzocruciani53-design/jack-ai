@@ -437,7 +437,7 @@ class Rete:
 rete, chiave, voce_veloce._rete, R.config.GROQ_API_KEY = voce_veloce._rete, R.config.GROQ_API_KEY, lambda: Rete(), "finta"
 for web, atteso in ((RISULTATO, "i risultati sono qui sotto"), ("", "non e' uscito niente")):
     trova = web
-    e = chiedi("A che ora apre la biblioteca di Montelupo?" if web else "Quanti abitanti ha Matera?", ["x"], vocale=True)
+    e = chiedi("A che ora apre la biblioteca di Montelupo?" if web else "Chi è il sindaco di Matera?", ["x"], vocale=True)
     chk(f"alla strada veloce arriva quello che serve ({'trovato' if web else 'niente'})", len(mandati) == 1 and atteso in mandati[0] and web in mandati[0] and e["reply"] == "Alle 14:30.", (mandati, e))
     mandati.clear()
 voce_veloce._rete, R.config.GROQ_API_KEY, trova = rete, chiave, RISULTATO

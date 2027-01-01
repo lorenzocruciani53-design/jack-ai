@@ -13,6 +13,8 @@ import unicodedata
 from datetime import date, timedelta
 from pathlib import Path
 
+from . import maniere
+
 LARGO, ALTO, BORDO = 1654, 2339, 110   # un A4 a 200 punti per pollice
 NERO, GRIGIO, CHIARO = (28, 30, 38), (112, 118, 130), (226, 229, 235)
 TINTE = ((74, 108, 247), (242, 140, 40), (38, 166, 134), (222, 82, 105), (142, 92, 214), (60, 160, 214), (196, 160, 32), (120, 130, 146))
@@ -607,14 +609,14 @@ def fogli_nascoste(parole: list[str], titolo: str = "", caso: random.Random | No
 
 # ------------------------------------------------------------------ le etichette
 
-def fogli_etichette(testi: list[str], quante: int = 24) -> tuple[list, int]:
+def fogli_etichette(testi: list[str], quante: int = 24, almeno: int = 8) -> tuple[list, int]:
     """Fogli A4 di etichette tutte uguali, o una per testo. (fogli, quante per foglio)"""
     testi = [t for t in ("\n".join(filter(None, map(_leggibile, str(x or "").splitlines())))[:200] for x in testi) if t][:240]
     if not testi:
         raise ValueError("manca cosa scrivere sulle etichette.")
     if len(testi) == 1:
         testi = testi * max(1, min(240, quante))
-    per_foglio = next((n for n in (8, 10, 14, 21, 24, 40, 65) if n >= len(testi)), 24)
+    per_foglio = next((n for n in (8, 10, 14, 21, 24, 40, 65) if n >= max(len(testi), almeno)), 24)
     colonne = {8: 2, 10: 2, 14: 2, 21: 3, 24: 3, 40: 4, 65: 5}[per_foglio]
     righe, fogli = per_foglio // colonne, Fogli()
     larga, alta = (LARGO - 120) / colonne, (ALTO - 120) / righe
@@ -797,6 +799,29 @@ def foglio_menu(titolo: str, piatti: list[str]):
     return im
 
 
+def foglio_avviso(sopra: str, titolo: str, righe: list[str]):
+    """Un invito o un volantino: il titolo grande in alto, sotto i dati uno per riga. Le parole sono le sue, qui non si aggiunge niente."""
+    im, d = _foglio()
+    d.rectangle((0, 0, LARGO, 900), fill=TINTE[0])
+    if sopra := _leggibile(sopra)[:40]:
+        _centro(d, LARGO / 2, 230, sopra, _font(72, 600), "white")
+    titolo = _leggibile(titolo)[:90]
+    alto, pezzi = next(((a, p) for a in range(180, 70, -8) if len(p := _a_capo(d, titolo, _font(a, 800), LARGO - 240)) <= 3 and len(p) * a * 1.15 <= 500
+                        and all(d.textlength(x, font=_font(a, 800)) <= LARGO - 240 for x in p)), (70, _a_capo(d, titolo, _font(70, 800), LARGO - 240)[:4]))
+    for i, r in enumerate(pezzi):
+        _centro(d, LARGO / 2, (560 if sopra else 450) + (i - (len(pezzi) - 1) / 2) * alto * 1.15, r, _font(alto, 800), "white")
+    righe = [x for x in map(_leggibile, righe) if x][:8]
+    passo = min(250, (ALTO - 1180) / max(1, len(righe)))
+    y = 1040 + max(0, (ALTO - 1180 - passo * len(righe)) / 2) + passo / 2
+    for r in righe:
+        corpo = int(min(84, passo * 0.42))
+        scritte = _a_capo(d, r[:1].upper() + r[1:], _font(corpo, 600), LARGO - 260)[:2]
+        for i, x in enumerate(scritte):
+            _centro(d, LARGO / 2, y + (i - (len(scritte) - 1) / 2) * corpo * 1.15, x, _font(corpo, 600))
+        y += passo
+    return im
+
+
 def fogli_segnaposto(nomi: list[str]) -> Fogli:
     """Da ritagliare e piegare a meta': il nome si legge da tutti e due i lati."""
     from PIL import Image, ImageDraw
@@ -828,7 +853,7 @@ _NUM = {"un": 1, "uno": 1, "una": 1, "due": 2, "tre": 3, "quattro": 4, "cinque":
 
 
 # La cosa da disegnare viene subito dopo «fammi»: «mi serve un regalo per la nonna, le piacciono i cruciverba» non ne chiede uno (31/12/2026).
-_COSA = r"(?:sudoku|cruciverb\w+|parole (?:crociate|intrecciate|nascoste)|crucipuzzle|crucinteressi|cerca ?parole|trova le parole|word ?search|etichett\w+|grafic[oi]|istogramm\w+|diagramma a|cartell[ioae]|calendario|bigliett[oi] da visita|attestato|segnapost[oi]|menu)\b"
+_COSA = r"(?:sudoku|cruciverb\w+|parole (?:crociate|intrecciate|nascoste)|crucipuzzle|crucinteressi|cerca ?parole|trova le parole|word ?search|etichett\w+|grafic[oi]|istogramm\w+|diagramma a|cartell[ioae]|calendario|bigliett[oi] da visita|attestato|segnapost[oi]|tombola da stampare|menu|invit[oi]|volantin[oi]|locandin[ae])\b"
 _IN_MEZZO = r"(?:(?:un|uno|una|il|lo|la|i|gli|le|dei|delle|degli|del|qualche|altr[oaie]|nuov[oaie]|bel|bell[oaie]|piccol[oaie]|semplic[ei]|facil[ei]|medi[oa]|difficil[ei]|per favore|vedere|foglio|pagina|schema|pdf|in|con|di|\d{1,3}|due|tre|quattro|cinque|sei|otto|dieci|dodici|venti) )*"
 _LO_CHIEDE = re.compile(rf"(?:\b{_FAI} (?:(?:mi|me) )?{_IN_MEZZO}|^{_IN_MEZZO}){_COSA}")
 
@@ -854,6 +879,7 @@ def voci_dette(testo: str) -> tuple[list[tuple[str, float]], str]:
 
 _ATTESTATO = re.compile(r"(?i)\battestato(?: di (partecipazione|frequenza|merito|ringraziamento))?(?: in pdf| da stampare)? ?(?:per|a nome di|a|di|:) ")
 _FINE_NOME = re.compile(r"(?i)[,;:] ?| che ha partecipato (?:alla|al|a) | per (?=il |la |l['’]|aver )")
+_CORTESIE_SOLE = r"(?i)(?:in pdf|da stampare|grazie|per favore)"
 _CORTESIE = re.compile(r"(?i),? ?(?:in pdf|da stampare|grazie|per favore)[.!]?$")
 
 
@@ -869,14 +895,70 @@ def _attestato(testo: str) -> dict | None:
     return {"tipo": "attestato", "che": (m[1] or "partecipazione").lower(), "nome": nome, "per": per}
 
 
-def chiesto(testo) -> dict | None:
-    """«Un sudoku facile», «24 etichette con scritto…», «un grafico: affitto 700, cibo 350»: che cosa disegnare. None = non e' questo."""
-    if not isinstance(testo, str) or not 8 <= len(testo.strip()) <= 900 or "/media/" in testo:
+_AVVISO = re.compile(r"(?i)\b(invito|volantino|locandina)(?: in pdf| da stampare| stampabile| semplice)* ?(?:per|al|alla|all'|allo|a|di|:) ?")
+# Chi vuole un testo, un'idea, un disegno o una pagina da aprire col telefono non vuole questo foglio: ci pensa l'AI.
+_AVVISO_NO = re.compile(r"(?i)\b(?:scriv\w+|scritt\w+|test[oi]|messaggi\w*|e?-?mail|whatsapp|frase|frasi|rim[ae]|simpatic\w+|divertent\w+|spiritos\w+|formal\w+|elegant\w+|foto|immagin\w+|disegn\w+|color\w+|sfond\w+|qr|online|link|word|"
+                        r"inglese|tedesco|francese|spagnolo|mettici|metti|aggiungi|invent\w+|che|se|poi|dove|come|cosa|quando|perch[eé]|tema|stile|tipo|usa|usando|allegat\w+|file|logo)\b|[?\[]")
+
+_GIORNO_ATTACCATO = re.compile(rf"(?i) (?:per |di |il |l['’])?((?:lunedì|martedì|mercoledì|giovedì|venerdì|sabato|domenica)(?: \d{{1,2}}(?: (?:{'|'.join(_MESI)}))?)?|\d{{1,2}} (?:{'|'.join(_MESI)})|domani|oggi|stasera)(?: (dalle \d{{1,2}}(?:[:.]\d\d)? alle \d{{1,2}}(?:[:.]\d\d)?|(?:alle|dalle|ore|alle ore) \d{{1,2}}(?:[:.]\d\d)?))?(?: [^\d]{{0,0}})?$")
+
+
+def _avviso(testo: str) -> dict | None:
+    """«Un invito per il compleanno di Leo, sabato 16 gennaio alle 16, via Roma 3»: il titolo e le righe, solo se i dati ci sono gia' (1/1/2027)."""
+    if not (m := _AVVISO.search(testo)) or len(testo) > 500 or _AVVISO_NO.search(testo):
         return None
+    pezzi = [p.strip(" .!") for p in re.split(r"[,;:]\s+|\n+|\s[-–•]\s|\.\s+(?=[A-ZÀ-Þ])", testo[m.end():])]
+    if pezzi:
+        for _ in range(3):
+            pezzi[-1] = _CORTESIE.sub("", pezzi[-1]).strip(" .!")
+    pezzi = [re.sub(r"(?i)^e (?=\w)", "", p) for p in pezzi if p and not re.fullmatch(_CORTESIE_SOLE, p)]
+    titolo, righe = (re.sub(r"(?i)^(?:il|lo|la|i|gli|le|un|una|uno) |^l['’]", "", pezzi[0]), pezzi[1:]) if pezzi else ("", [])
+    # «per il compleanno di Leo sabato alle 16»: il giorno e l'ora sono attaccati al titolo (1/1/2027)
+    if (m2 := _GIORNO_ATTACCATO.search(titolo)) and re.search(r"\d{1,2}", m2[0]) and (m2[2] or righe):
+        titolo, righe = titolo[:m2.start()].strip(), [x[:1].upper() + x[1:] for x in (m2[1], m2[2]) if x] + righe
+    # senza un giorno, un'ora, un prezzo o un numero non e' ancora un invito: l'AI chiede quello che manca
+    if not 3 <= len(titolo) <= 90 or not 2 <= len(righe) <= 8 or any(len(r) > 90 for r in righe) or not re.search(r"\d", " ".join(righe)):
+        return None
+    return {"tipo": "avviso", "che": m[1].lower(), "titolo": titolo[:1].upper() + titolo[1:], "righe": righe}
+
+
+# «Come si risolve un sudoku?», «cruciverba: cinque lettere, capitale della Norvegia»: vuole una mano, non un foglio nuovo (1/1/2027).
+_VUOLE_AIUTO = re.compile(r"\b(?:risolv\w+|trucc\w+|strategi\w+|orizzontal\w+|vertical\w+|definizione|giornale|enigmistic\w+|finir\w+|nel testo|regole|si gioca)\b")
+_LETTERE_DETTE = re.compile(r"\b(?:\d{1,2}|due|tre|quattro|cinque|sei|sette|otto|nove|dieci|undici|dodici) lettere\b")
+_CARTELLO_DIRETTO = re.compile(r"(?i)\bcartell[oi]\s{1,3}[«\"“:]{0,2}\s{0,2}((?:vietat[oa]|attenzione|attenti|chius[oi]|apert[oi]|torno|non|si prega|vendesi|affittasi|in vendita|lavori in corso|guasto|fuori servizio|proprietà privata|divieto|silenzio|benvenut[oiae])\b[^?\n]{0,90})$")
+
+
+def chiesto(testo) -> dict | None:
+    """Com'e' scritto, o tolta la maniera di chiedere: «mi potresti fare un sudoku?» vale «fammi un sudoku» (maniere.py)."""
+    return (_chiesto(liscia) if (liscia := maniere.liscia(testo)) else None) or _chiesto(testo)
+
+
+def _chiesto(testo) -> dict | None:
+    """«Un sudoku facile», «24 etichette con scritto…», «un grafico: affitto 700, cibo 350»: che cosa disegnare. None = non e' questo."""
+    if not isinstance(testo, str) or not 8 <= len(testo.strip()) <= 12000 or "/media/" in testo:
+        return None
+    if len(testo.strip()) > 900:   # solo un testo lungo da mettere in un file
+        from . import file_dettato
+        return file_dettato.chiesto(testo)
+    from . import fogli_da_scrivere   # solo qui: disegna con le funzioni di questo file
+    if foglio := fogli_da_scrivere.chiesto(testo):   # a righe, planning, liste, esercizi, labirinti, ricevute... (1/1/2027)
+        return foglio
+    from . import cartoncini   # buono regalo, flashcard, prezzi, codici a barre, linea del tempo
+    if cartoncino := cartoncini.chiesto(testo):
+        return cartoncino
+    from . import file_dettato   # «un Word con scritto: …»: quelle parole, e basta
+    if dettato := file_dettato.chiesto(testo):
+        return dettato
     t = _piano(testo)
-    if not _LO_CHIEDE.search(t) or not re.search(rf"\b{_FAI}\b", t) and re.search(r"\b(?:cartello|attestato|menu|segnapost\w+|bigliett\w+|cartell\w+)\b", t):
+    if re.fullmatch(r"(?i)(?:un |il )?cartello ?(?:: ?[«\"“]?|[«\"“])[^«»\"“”]{2,120}[»\"”]?(?: da stampare| in pdf)?[.!]?", testo.strip()):   # «un cartello "Torno subito"», senza «fammi»
+        testo, t = "fammi " + testo.strip(), "fammi " + t
+    if re.search(r"\bdiploma (?:per|a|di merito)\b", t) and not re.search(r"\b(?:laurea|maturita|superiori|scuola|tecnico|liceo|terza media|scrutin\w+)\b", t):
+        testo, t = re.sub(r"(?i)\bdiploma\b", "attestato", testo), t.replace("diploma", "attestato")
+    if not _LO_CHIEDE.search(t) or not re.search(rf"\b{_FAI}\b", t) and re.search(r"\b(?:cartello|attestato|menu|segnapost\w+|bigliett\w+|cartell\w+|invit\w+|volantin\w+|locandin\w+)\b", t) and "tombola da stampare" not in t:
         return None
     altro = _ALTRO.search(t.split(":")[0][:200])
+    if re.search(r"\b(?:sudoku|cruciverb\w+|parole (?:crociate|nascoste|intrecciate))\b", t) and (_VUOLE_AIUTO.search(t) or _LETTERE_DETTE.search(t) and not re.search(rf"\b{_FAI}\b", t)):
+        return None
     if re.search(r"\bsudoku\b", t):
         m = re.search(r"\b(\d{1,2}|un|uno|una|due|tre|quattro|cinque|sei|sette|otto|dieci) (?:\w+ )?sudoku\b", t)
         if altro or len(t) > 160 or re.search(r"\b(?:4x4|6x6|16x16|killer|colori|animali|lettere)\b", t):
@@ -888,7 +970,11 @@ def chiesto(testo) -> dict | None:
             return None
         nascoste = not re.match(r"cruciverb|parole crociate", m[1])
         quante = re.search(r"\b(\d{1,2}|cinque|sei|sette|otto|dieci|dodici|quindici|venti) (?:parole|definizioni)\b", t)
-        sue = re.search(r"(?is)\b(?:con|usando) (?:queste |le |le seguenti )?parole\s*:?\s*([^.!?]{8,400})", testo) if not quante else None
+        sue = re.search(r"(?is)\b(?:con|usando) (?:queste |le |le seguenti )?parole\s*+:?\s*+(?!di |del|su|che |facili|difficili|semplici)([^.!?]{8,400})", testo) if not quante else None
+        if nascoste and not sue and not quante and ":" in testo and len(elenco := [p.strip(" .!?") for p in re.split(r"[,;\n]", testo.split(":", 1)[1]) if lettere(p)]) >= 3 and all(len(p.split()) == 1 for p in elenco):   # «parole nascoste: casa, mare, sole»
+            return {"tipo": "nascoste", "quante": len(elenco[:24]), "tema": "", "parole": elenco[:24], "bimbi": False}
+        if not nascoste and not quante and ":" in testo and len(elenco := list(dict.fromkeys(p.strip(" .!?") for p in re.split(r"[,;\n]|\s+e\s+", testo.split(":", 1)[1]) if lettere(p)))) >= 3 and all(len(p.split()) == 1 and 2 < len(lettere(p)) < 14 for p in elenco):   # le parole le ha date lui: l'AI scrive solo le definizioni
+            return {"tipo": "cruciverba", "quante": len(elenco[:20]), "tema": "", "parole": elenco[:20], "bimbi": False}
         tema = re.search(r"(?is)\b(?:sul(?:la|le|l['’]| ?gli)?|sui|sugli|a tema|tema|su|dedicat\w+ a(?:l|lla|i)?|che parl\w+ di)\s+([^.,;:!?\n]{2,60})", testo[max(0, testo.lower().find(m[1][:6])):])
         return {"tipo": "nascoste" if nascoste else "cruciverba", "quante": min(20, max(5, int(quante[1]) if quante[1].isdigit() else _NUM[quante[1]])) if quante else 10,
                 "tema": re.sub(r"(?i)\s+(?:da stampare|per (?:una?|i|mi[oa]) .*|con .*)$", "", tema[1]).strip() if tema else "",
@@ -901,9 +987,10 @@ def chiesto(testo) -> dict | None:
         mese, anno = _MESI.index(m[1]) + 1 if m[1] else 0, int(m[2]) if m[2] else oggi.year
         return {"tipo": "calendario", "anno": anno + (1 if mese and not m[2] and mese < oggi.month else 0), "mesi": [mese] if mese else list(range(1, 13))}
     if re.search(r"\bcartell[oi]\b", t) and not altro:
-        m = re.search(r"(?is)\b(?:con (?:su )?scritto|con scritta|con la scritta|che dic(?:e|a)|scritto)\s{0,9}:?\s{0,9}[«\"“]?(.{2,160}?)[»\"”]?\s{0,9}(?:,? da stampare.*|,? grazie.*|,? per favore.*|,? in pdf)?[.]?$", testo.strip())
-        return {"tipo": "cartello", "scritta": m[1].strip()} if m and not re.search(r"\bqr\b|\bfoto\b|\blogo\b|\bimmagin\w+|\bdisegn\w+ di\b", t) else None
-    if (m := re.search(r"\b(?:(\d{1,2}|una|due|tre|quattro|cinque|sei|otto|dieci|dodici|venti) )?cartell[ea] (?:della |per la |per giocare a |da |di )?tombola\b", t)) and not altro and len(t) < 140:
+        m = re.search(r"(?is)\b(?:con (?:su )?scritto|con scritta|con la scritta|che dic(?:e|a)|scritto)\s{0,3}:?\s{0,3}[«\"“]?(.{2,160}?)[»\"”]?\s{0,3}(?:,? da stampare.*|,? grazie.*|,? per favore.*|,? in pdf)?[.]?$", testo.strip())
+        m = m or _CARTELLO_DIRETTO.search(re.sub(r"(?i)(?:,? (?:da stampare|in pdf|grazie|per favore))+[.!]?$", "", " ".join(testo.split())))
+        return {"tipo": "cartello", "scritta": m[1].strip(" «»\"“”")[:1].upper() + m[1].strip(" «»\"“”")[1:]} if m and not re.search(r"\bqr\b|\bfoto\b|\blogo\b|\bimmagin\w+|\bdisegn\w+ di\b", t) else None
+    if (m := re.search(r"\b(?:(\d{1,2}|una|due|tre|quattro|cinque|sei|otto|dieci|dodici|venti) )?cartell[ea] (?:della |per la |per giocare a |da |di )?tombola\b", t) or re.search(r"\btombola da stampare,? (?:con )?(\d{1,2}|due|tre|quattro|cinque|sei|otto|dieci|dodici|venti) cartelle\b", t)) and not altro and len(t) < 140:
         return {"tipo": "tombola", "quante": max(1, min(60, int(m[1]) if (m[1] or "").isdigit() else _NUM.get(m[1] or "", 1 if "cartella" in m[0] else 6)))}
     if (m := re.search(r"(?is)\bbigliett[oi] da visita\s*(?:per|di|a nome(?: di)?|con|:)\s*(.{4,300})$", testo.strip())) and not altro and not re.search(r"\blogo\b|\bqr\b|\bfoto\b|\bcolor\w+|\bsfondo\b|\belegant\w+|\bstile\b", t):
         pezzi = [p.strip(" .") for p in re.split(r"[,;\n]|\s-\s", m[1]) if p.strip(" .")]
@@ -916,8 +1003,11 @@ def chiesto(testo) -> dict | None:
                 "contatti": [re.sub(r"(?i)^(?:il mio |numero di |numero )?(?:telefono|tel|cell|cellulare|numero)\.?:? ", "Tel. ", x) for x in resto]}
     if re.search(r"\battestato\b", t) and not altro:
         return _attestato(" ".join(testo.split()))
+    if re.search(r"\b(?:invito|volantino|locandina)\b", t) and not altro:
+        return _avviso(testo.strip())
     if re.search(r"\bsegnapost[oi]\b", t) and not altro and not re.search(r"\bcolor\w+|\bfoto\b|\bidee\b|\bfior\w+", t):
-        nomi = [x.strip(" .!") for x in re.split(r"[,;\n]|\s+e\s+", testo.split(":", 1)[1])] if ":" in testo else []
+        detti = testo.split(":", 1)[1] if ":" in testo else m[1] if (m := re.search(r"(?i)\bsegnapost[oi](?: da stampare)? (?:per|con|con i nomi(?: di)?|di) ((?:[A-ZÀ-Þ][\w'’]{1,20}(?: [A-ZÀ-Þ][\w'’]{1,20})?(?:, ?| e |$)){2,40})$", _CORTESIE.sub("", " ".join(testo.split())).strip(" .!"))) else ""
+        nomi = [x.strip(" .!") for x in re.split(r"[,;\n]|\s+e\s+", detti)]
         nomi = [x for x in nomi if x]
         return {"tipo": "segnaposto", "nomi": nomi} if nomi and all(len(x) <= 40 and len(x.split()) <= 4 for x in nomi) else None
     if re.search(r"\bmenu\b", t) and ":" in testo and re.search(r"\bstamp\w+|\bpdf\b|\bcartaceo\b", t) and not altro and not re.search(r"\bprezz\w+|\d ?€|\beuro\b|\bqr\b|\bonline\b|\bsettiman\w+|\bidee\b", t):
@@ -927,8 +1017,13 @@ def chiesto(testo) -> dict | None:
         titolo = re.search(r"(?i)\bmen[uù] (?:del(?:la|lo|l['’])?|di|per (?:il|la|lo|l['’])?)\s*(.{3,40}?)(?:\s+(?:da stampare|in pdf).*)?$", prima.strip())
         return {"tipo": "menu", "titolo": _leggibile(titolo[1])[:1].upper() + _leggibile(titolo[1])[1:] if titolo else "Menu", "piatti": piatti} if 2 <= len(piatti) <= 16 and all(len(x) <= 90 for x in piatti) else None
     if re.search(r"\betichett\w+\b", t) and not altro:
-        m = re.search(r"(?is)\b(?:con (?:su )?scritto|con scritta|con la scritta|che dic(?:e|ano)|con il testo|scritto|con su)\s{0,9}:?\s{0,9}[«\"“]?(.{2,200}?)[»\"”]?\s{0,9}(?:,? da stampare.*|,? grazie.*|,? per favore.*)?[.!]?$", testo.strip())
+        m = re.search(r"(?is)\b(?:con (?:su )?scritto|con scritta|con la scritta|che dic(?:e|ano)|con il testo|scritto|con su)\s{0,3}:?\s{0,3}[«\"“]?(.{2,200}?)[»\"”]?\s{0,3}(?:,? da stampare.*|,? grazie.*|,? per favore.*)?[.!]?$", testo.strip())
         n = re.search(r"\b(\d{1,3}) (?:\w+ )?etichett", t)
+        # «etichette per i barattoli: sale, zucchero, farina»: una per nome
+        nomi = [x.strip(" .!") for x in re.split(r"[,;\n]|\s+e\s+", testo.split(":", 1)[1])] if not m and not n and testo.count(":") == 1 and re.search(r"\betichett\w+ (?:da stampare )?(?:per|dei|delle|degli|da (?:attaccare|mettere))\b", t) else []
+        nomi = [x[:1].upper() + x[1:] for x in nomi if x]
+        if 2 <= len(nomi) <= 65 and all(len(x) <= 40 and len(x.split()) <= 4 for x in nomi) and not re.search(r"\bqr\b|\blogo\b|\bfoto\b|\bcolor\w+|\bdisegn\w+", t):
+            return {"tipo": "etichette", "testi": nomi, "quante": len(nomi)}
         if not m or re.search(r"\bqr\b|\bnome di ogn|\blogo\b|\bfoto\b|\bnumer\w+ progress", t):
             return None
         return {"tipo": "etichette", "testi": [m[1].strip()], "quante": min(240, int(n[1])) if n else 24}
@@ -948,6 +1043,9 @@ def chiesto(testo) -> dict | None:
 def domanda_parole(c: dict) -> list[dict]:
     """Le parole le sa l'AI: una per riga, con la definizione."""
     servono = c["quante"] + 8
+    if c.get("parole"):
+        return [{"role": "system", "content": "Scrivi definizioni per un cruciverba in italiano. Vere, e senza la parola dentro."},
+                {"role": "user", "content": f"Una definizione per ognuna di queste parole, nessuna esclusa: {', '.join(c['parole'])}.\nUna per riga, cosi':\nPAROLA: definizione corta, al massimo 9 parole\nNient'altro."}]
     bimbi = " Le legge un bambino: parole facili, frasi corte." if c.get("bimbi") else ""
     return [{"role": "system", "content": "Scrivi parole e definizioni per un cruciverba in italiano. Solo parole vere, scritte giuste, e definizioni vere."},
             {"role": "user", "content": f"{servono} parole italiane singole{' sul tema «' + c['tema'][:80] + '»' if c.get('tema') else ' di uso comune'}, da 3 a 11 lettere, di lunghezza diversa, tutte differenti, senza spazi e senza sigle.{bimbi}\n"
@@ -956,6 +1054,12 @@ def domanda_parole(c: dict) -> list[dict]:
 
 def fatto(c: dict, parole: list[tuple[str, str]] | None = None) -> tuple[list[tuple[str, str, bytes]], str]:
     """([(nome, tipo, dati)], la frase per l'utente): prima l'immagine da vedere, poi il PDF da stampare. ValueError se non viene."""
+    if c["tipo"] == "foglio":
+        from . import fogli_da_scrivere
+        return fogli_da_scrivere.fatto(c)
+    if c["tipo"] == "dettato":
+        from . import file_dettato
+        return file_dettato.fatto(c)
     if c["tipo"] == "grafico":
         png = grafico(c["voci"], c.get("come", ""), c.get("titolo", ""), c.get("unita", ""))
         tot = sum(x for _n, x in c["voci"])
@@ -974,6 +1078,10 @@ def fatto(c: dict, parole: list[tuple[str, str]] | None = None) -> tuple[list[tu
         fogli, nome, detto = _uno(foglio_attestato(c["nome"], c["per"], c["che"])), f"Attestato {_leggibile(c['nome'])}", f"Ecco l'attestato per {_leggibile(c['nome'])}, un A4 in orizzontale. Data e firma le metti tu a penna."
     elif c["tipo"] == "menu":
         fogli, nome, detto = _uno(foglio_menu(c["titolo"], c["piatti"])), "Menu", "Ecco il menu, un foglio A4 pronto da stampare."
+    elif c["tipo"] == "avviso":
+        invito = c["che"] == "invito"
+        fogli, nome = _uno(foglio_avviso("Sei invitato!" if invito else "", c["titolo"], c["righe"])), c["che"].capitalize()
+        detto = f"Ecco {'l’invito' if invito else 'il volantino' if c['che'] == 'volantino' else 'la locandina'}: il PDF è un A4 da stampare, l'immagine la puoi mandare così com'è. Ho usato solo quello che mi hai scritto."
     elif c["tipo"] == "segnaposto":
         fogli, nome = fogli_segnaposto(c["nomi"]), "Segnaposto"
         detto = f"Ecco {len(c['nomi'])} segnaposto, otto per foglio. Ritagliali lungo i bordi e piegali a metà sul tratteggio: il nome si legge da tutti e due i lati."
@@ -991,6 +1099,6 @@ def fatto(c: dict, parole: list[tuple[str, str]] | None = None) -> tuple[list[tu
         fogli, n = fogli_nascoste(c.get("parole") or [p for p, _d in (parole or [])][:c["quante"]], c.get("tema", ""))
         nome, detto = "Trova le parole", f"Ecco lo schema con {n} parole da trovare: in orizzontale, in verticale e in diagonale. La soluzione è nella seconda pagina."
     else:
-        fogli, per = fogli_etichette(c["testi"], c["quante"])
+        fogli, per = fogli_etichette(c["testi"], c["quante"], 14)
         nome, detto = "Etichette", f"Ecco {'le ' + str(c['quante']) + ' etichette' if len(c['testi']) == 1 else 'le etichette'}, {'tutte in un foglio A4' if len(fogli) == 1 else f'{per} per foglio A4'}, coi segni leggeri dove tagliare. Stampa «a dimensione reale», senza adattare alla pagina."
     return [(nome + ".png", "image/png", in_png(fogli.prima)), (nome + ".pdf", "application/pdf", in_pdf(fogli))], detto

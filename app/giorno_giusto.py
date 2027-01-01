@@ -60,7 +60,7 @@ _DEI_GIORNI = rf"(?P<giorni>{_PEZZO}(?:[\s,/–—-]{{1,3}}(?:(?:e|ed|o|al?|dal?
 _UN_WEEKEND = re.compile(r"\b(?:(?P<q>questo|prossimo|this coming|this|coming|next|dieses|kommendes|nachstes|ce|prochain|este|proximo)\s)?(?:week\s?-?\s?ends?|fine settimana|wochenende|fin de semaine|fin de semana|fim de semana)\b(?P<q2>\s(?:prossimo|prochain|che viene|que viene))?")
 _POI_I_GIORNI = re.compile(rf"(?:\s?[(:,;=–—-]{{1,2}}\s?|\s)(?:(?:cioe|ossia|ovvero|quindi|e'?|sara|is|on|di|del|dal|da|of|du|vom|am|do|the|il|lo)\s|dell'|l'){{0,3}}{_DEI_GIORNI}")
 _PRIMA_I_GIORNI = re.compile(rf"(?<![\w.:/-]){_DEI_GIORNI}\s?[(,–—-]{{1,2}}\s?(?:(?:cioe|ossia|ovvero|e'?|is|il|the)\s){{0,2}}\Z")
-_FESTE = {(1, 1), (1, 6), (4, 25), (5, 1), (6, 2), (8, 15), (11, 1), (12, 8), (12, 25), (12, 26)}
+_FESTE = {(1, 1), (1, 6), (4, 25), (5, 1), (6, 2), (8, 15), (10, 4), (11, 1), (12, 8), (12, 25), (12, 26)}
 
 
 def _quei_giorni(pezzo: str, oggi: datetime.date) -> tuple[list[datetime.date], bool, bool]:

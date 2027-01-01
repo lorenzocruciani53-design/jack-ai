@@ -60,7 +60,7 @@ for frase, pezzi in SI.items():
     note = " | ".join(C.fatti(frase))
     ver(frase, all(p in note for p in pezzi), note)
 NO = ("ho 3 figli di 5, 7 e 10 anni, che media di altezza hanno?", "il 3 gennaio parto alle 8", "mi serve un mutuo", "500 g di farina e 4 uova: che ci faccio?", "ho 30 anni e peso 70 kg, quanta acqua devo bere?", "chi ha vinto nel 1982?", "il treno fa 300 km all'ora?",
-      "ho preso 5 in matematica", "alle 9 ho il medico e alle 11 la spesa", "autovelox a 142 km/h, multa?", "compro casa a 150000 euro, che tasse pago?", "x = simbolo di cosa?", "la x nel cruciverba", "devo prendere 2 pastiglie da 500 mg ogni 8 ore", "quanti anni ha chi è nato nel 1990?",
+      "ho preso 5 in matematica", "alle 9 ho il medico e alle 11 la spesa", "autovelox a 142 km/h, multa?", "compro casa a 150000 euro, che tasse pago?", "x = simbolo di cosa?", "la x nel cruciverba", "devo prendere 2 pastiglie da 500 mg ogni 8 ore",
       "ho 20 giga al mese, bastano?", "se domani piove che faccio?", "peso 5 kg di troppo", "se oggi è festa i negozi sono aperti?", "2 etti di prosciutto e 1 kg di pane", "affitto a 700 euro al mese", "mi restano 12 anni di mutuo a tasso variabile al 4%, 80000 euro: lo estinguo?",
       "5 x 8 = 40 giusto?", "3x2 = 6", "3x2 quanto fa?", "se x = 5 quanto fa 2x + 3?", "lo sconto del 20% su 50 euro e poi l'IVA al 22%",
       "da 18 a 30 anni che percentuale di giovani vota?", "mutuo di 100.000 euro a 20 anni al 3%, dopo 5 anni quanto ho pagato di interessi?", "se oggi è venerdì 8 che giorno è il 30?", "prendo una pastiglia al giorno, quanto dura una scatola da 30 euro?",

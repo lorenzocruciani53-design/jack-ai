@@ -28,7 +28,7 @@ from functools import lru_cache
 from operator import mul
 from pathlib import Path
 
-from . import fine_sito, situazioni
+from . import fine_sito, scritto_di_fretta, situazioni
 
 DATI = Path(__file__).with_name("manuale_dati")
 QUANTE = 3          # voci accanto a una domanda scritta
@@ -197,6 +197,11 @@ def parole(testo: str) -> list[str]:
     return [radice(p) for p in _PAROLA.findall(_senza_accenti(testo)) if p not in _VUOTE and (len(p) > 1 or p.isdigit())]
 
 
+def _in_fila(testo: str) -> tuple[tuple[str, str], ...]:
+    """Le parole piene nel loro ordine, ognuna con le sue prime lettere: «foto cancellate» non e' «cancellare foto», «forare» non e' «for»."""
+    return tuple(dict.fromkeys((radice(p), p[:4]) for p in _PAROLA.findall(_senza_accenti(testo)) if p not in _VUOTE and (len(p) > 1 or p.isdigit())))
+
+
 _COMUNI = frozenset(map(radice, _senza_accenti(_COMUNI_SCRITTE).split()))
 _GENERICHE = _COMUNI | frozenset(map(radice, _DI_OGNI_COSA.split()))
 
@@ -238,6 +243,23 @@ def leggi_significati(f: Path) -> dict[bytes, tuple[float, array]]:
     return fuori
 
 
+def _piatta(testo: str) -> str:
+    return " ".join(re.findall(r"[a-z0-9]+", _senza_accenti(testo)))
+
+
+_SI_FA = re.compile(r"\bcome (?:si fanno|si fa|faccio(?: a fare)?|fai|fa|posso fare|si puo fare|devo fare|si prepara|preparo|preparare)\b")
+_PRIMA_DI_CHIEDERE = re.compile(r"(?:(?:jack|ciao|ehi|ehy|hey|raga|ragazzi|senti|scusa|scusami|allora|buongiorno|buonasera|salve|una domanda|ti chiedo|volevo (?:sapere|chiederti)|vorrei sapere|mi (?:sapresti|sai|puoi) (?:dire|spiegare)|sai|dimmi|ma|per favore|aiuto|praticamente) )+(?=\w+ \w)")
+
+
+def _tale(testo: str) -> str:
+    """«Raga, come si fa la besciamella?» e «come fare la besciamella» sono la stessa domanda."""
+    t = _PRIMA_DI_CHIEDERE.sub("", _piatta(testo) + " ", count=1) if testo else ""
+    return " ".join(x for x in _SI_FA.sub("come fare", t).split() if x not in _ARTICOLI)
+
+
+_ARTICOLI = frozenset("il lo la i gli le l un uno una".split())
+
+
 class _Indice:
     """Le voci di tutti gli argomenti, pronte da cercare. Si legge una volta sola, alla prima domanda."""
 
@@ -246,6 +268,9 @@ class _Indice:
         self.chiavi: list[list[frozenset]] = []   # di ogni voce: il nome e ogni modo di chiederla
         self.testi: list[frozenset] = []
         self.significati: list[tuple[float, array] | None] = []
+        self.tali_e_quali: dict[str, set[int]] = {}
+        come: dict[frozenset, list[tuple[int, str]]] = {}
+        self.conosciute: dict[str, int] = Counter()   # le parole dei titoli e dei modi di chiedere, per raddrizzare «ho la febre» (scritto_di_fretta.py)
         self.detti: set[str] = set()   # i modi di dire scritti e basta
         self.vuole: dict[int, frozenset] = {}   # voci che escono solo se la domanda ha almeno una di queste parole
         for f in sorted(cartella.glob("*.json")):
@@ -262,8 +287,16 @@ class _Indice:
                 if v.get("detto"):
                     self.detti.update(_senza_accenti(x).strip(" ?!.") for x in (v["nome"], *v["chiede"]))
                 self.significati.append(significati.get(impronta(v)))
-                self.chiavi.append(list(dict.fromkeys(k for t in (v["nome"], *v["chiede"], *v.pop("anche", ())) if (k := frozenset(parole(t))))))
+                anche = v.pop("anche", ())
+                self.chiavi.append(list(dict.fromkeys(k for t in (v["nome"], *v["chiede"], *anche) if (k := frozenset(parole(t))))))
+                self.conosciute.update(x for t in (v["nome"], *v["chiede"], *anche) for x in re.findall(r"[a-z]{4,}", _senza_accenti(t)))
+                for t in (*v["chiede"], *anche):   # «come fare uno screenshot»: una parola piena sola, conta la frase tale e quale
+                    if len(k := frozenset(parole(t))) > 1:
+                        come.setdefault(k, []).append((len(self.voci) - 1, t))
+                    elif k and (len(_piatta(t).split()) > 2 or _piatta(t).startswith(("come ", "perche "))):   # «come licenziarsi», «perché sogniamo»
+                        self.tali_e_quali.setdefault(_tale(t), set()).add(len(self.voci) - 1)
                 self.testi.append(frozenset(parole(v["sapere"] + " " + v.get("mai", ""))))
+        self.senza_doppie = scritto_di_fretta.doppie(self.conosciute)
         self.dove: dict[str, list[int]] = {}
         conta: Counter = Counter()
         for n, chiavi in enumerate(self.chiavi):
@@ -277,11 +310,22 @@ class _Indice:
         self.tutte = [frozenset().union(*chiavi) for chiavi in self.chiavi]
         self.pesi = [[sum(map(self.peso, sorted(k))) for k in chiavi] for chiavi in self.chiavi]
         self.titoli = [self._titolo(v["nome"]) for _, v in self.voci]
+        self.capi: tuple[dict[tuple, set[int]], dict[tuple, set[int]]] = ({}, {})   # il titolo prima dei due punti; lo stesso senza l'ultima parola piena
+        for n, (capitolo, v) in enumerate(self.voci):
+            capo = re.split(r"[:(,;]", v["nome"])[0]
+            if v.get("detto") or not (piene := _in_fila(capo)):
+                continue
+            self.capi[0].setdefault(piene, set()).add(n)
+            # «ragù» e' quello alla bolognese; «stipendio» non e' quello in malattia: una parola sola non basta fuori dalla cucina
+            if len(piene) > (1 if capitolo == "cucina" else 2) and not re.search(r"(?i)\b(?:non|senza|niente|dopo)\b", capo):
+                self.capi[1].setdefault(piene[:-1], set()).add(n)
         self.uguali: dict[frozenset, set[int]] = {}   # un modo di chiederla, con almeno due parole → le voci che ce l'hanno scritto
         for n, chiavi in enumerate(self.chiavi):
             for k in chiavi:
                 if len(k) > 1:
                     self.uguali.setdefault(k, set()).add(n)
+        # «il coltello non taglia» e «mi sono tagliato col coltello»: le stesse parole piene, due cose diverse. Si tengono le frasi intere.
+        self.come = {k: [(n, frozenset(_piatta(t).split())) for n, t in come.get(k, ())] for k, v in self.uguali.items() if len(v) > 1}
 
     def _titolo(self, nome: str) -> list[frozenset]:
         """Di cosa parla la voce secondo il suo titolo: «Scheggia o spina: come toglierla» parla di schegge e di spine. Una parola sola conta se non e' di tutti i giorni."""
@@ -496,13 +540,72 @@ _DI_CHI = re.compile(rf"\b((?i:cliente|fornitore|ditta|impresa|societ[àa]|azien
 
 
 def _la_stessa(domanda: str) -> list[dict]:
-    """La domanda ha proprio le parole di un modo di chiederla scritto in una voce sola: e' quella. Restava fra le «forse» quando ne aveva una simile accanto (30/12/2026)."""
+    """La domanda ha proprio le parole di un modo di chiederla scritto in una voce sola, o in due gemelle: sono quelle. Restava fra le «forse» quando ne aveva una simile accanto (30/12/2026)."""
     ind, sue = _carica(), frozenset(parole(domanda))
-    n = next(iter(quali)) if len(quali := ind.uguali.get(sue, set())) == 1 else -1
-    if n < 0 or not _c_entra(n, domanda) or n in ind.vuole and not ind.vuole[n] & sue:
+    quali = len(sue) > 1 and ind.uguali.get(sue) or (ind.tali_e_quali.get(_tale(domanda), ()) if sue and len(domanda) <= 200 else ())
+    if not 0 < len(quali) <= QUANTE:
         return []
-    v = ind.voci[n][1]
-    return [v] if v.get("fino", "9999") >= date.today().isoformat() and (not v.get("detto") or _un_detto(domanda)) else []
+    if len(quali) > 1 and (frasi := ind.come.get(sue)):
+        dette = frozenset(_piatta(domanda).split())
+        simili = [(len(dette & f) / len(dette | f), n) for n, f in frasi]
+        quali = {n for p, n in simili if p >= max(simili)[0]}
+    oggi, e_un_detto = date.today().isoformat(), _un_detto(domanda)
+    buone = [v for n in sorted(quali) if _c_entra(n, domanda) and not (n in ind.vuole and not ind.vuole[n] & sue)
+             and (v := ind.voci[n][1]).get("fino", "9999") >= oggi and (not v.get("detto") or e_un_detto)]
+    return buone if len(buone) == len(quali) or len(quali) == 1 else []
+
+
+_NIENT_ALTRO = frozenset("il lo la i gli le l un uno una di del della dei delle a al alla in casa come si fa fanno fare fatto fatta fatti fatte ricetta ricette riassunto "
+                         "spiegazione spiegato spiegata semplice breve cos cosa che e sono".split())
+
+
+# la parola di un titolo lungo che da sola non dice niente
+_DA_SOLA_NO = frozenset("piatto piatti olio impasto insalata menu analisi crema brutto pane acqua carne pesce".split())
+
+
+def _stessa_parola(dette: list[str], titolo: str) -> bool:
+    """Una parola sola deve essere proprio quella, al piu' al plurale: «la peste» non e' il pesto (1/1/2027)."""
+    del_titolo = _PAROLA.findall(_senza_accenti(titolo))
+    for p in dette:
+        if p not in _NIENT_ALTRO and p not in _DA_SOLA_NO and any(p == t or p[:-1] == t[:-1] and {p[-1], t[-1]} in ({"o", "i"}, {"a", "e"}, {"e", "i"}) for t in del_titolo):
+            return True
+    return False
+
+
+def _il_titolo(domanda: str) -> list[dict]:
+    """«pesto», «la cellula», «prima guerra mondiale riassunto»: poche parole, e sono proprio il titolo di una scheda sola. Restavano fra le «forse» perche'
+    quelle parole stanno anche altrove (la cipolla del ragu' fa male al cane) (1/1/2027)."""
+    dette = _PAROLA.findall(_senza_accenti(domanda))
+    if not 0 < len(dette) <= 8:
+        return []
+    sue = _in_fila(" ".join(p for p in dette if p not in _NIENT_ALTRO))
+    if not sue or _GENERICHE.issuperset(x[0] for x in sue) or sum(p not in _NIENT_ALTRO for p in dette) > len(sue):   # «quanto», «perche'», «con»: chiede una cosa precisa
+        return []
+    ind, oggi = _carica(), date.today().isoformat()
+    for capi in ind.capi:
+        # una parola sola basta per un piatto o per una materia; «whatsapp», «albero», «doccia» non dicono che cosa si vuole sapere
+        buone = [n for n in capi.get(sue, ()) if ind.voci[n][1].get("fino", "9999") >= oggi]
+        uguale = len(dette) > 1 and any(_PAROLA.findall(_senza_accenti(re.split("[:(,;]", ind.voci[n][1]["nome"])[0])) == dette for n in buone)   # «sono stressato»
+        if buone and len(sue) == 1 and not uguale and any(ind.voci[n][0] not in ("cucina", "scuola", "cultura") or not _stessa_parola(dette, ind.voci[n][1]["nome"]) for n in buone):
+            return []
+        if buone:
+            return [ind.voci[buone[0]][1]] if len(buone) == 1 and not (buone[0] in ind.vuole and not ind.vuole[buone[0]] & {x[0] for x in sue}) else []
+    return []
+
+
+# «Programmami 3 giorni a Lisbona a fine aprile, budget basso»: il mese e il budget facevano restare la scheda fra le «forse», e l'AI mandava su un ascensore fermo (1/1/2027).
+_UN_GIRO = re.compile(r"(?=.*\b(?:programm\w*|organizz\w+|pianific\w+|itinerari\w*|prepar\w+|piano|giro|tour|cosa (?:vedere|visitare|fare|vedo|visito|faccio)|vorrei visitare|consigli\w*)\b)(?=.*\b(?:giorn\w+|week ?-?end|fine settimana|ponte|nott[ei])\b)")
+_ALTRO_CHE_UN_GIRO = re.compile(r"\b(?:vol[oi]|tren[oi]|hotel|albergh?[oi]|affitt\w+|lavor\w+|ospedal\w*|mult\w+|traslo\w+|concors\w+|mete[o]|che tempo|congress\w*|riunion\w*|matrimoni\w*|univers\w+|e poi|valigia|storia)\b")
+
+
+def _il_viaggio(domanda: str) -> list[dict]:
+    t = _senza_accenti(domanda)
+    if len(t) > 300 or not _UN_GIRO.search(t) or _ALTRO_CHE_UN_GIRO.search(t):
+        return []
+    oggi = date.today().isoformat()
+    trovate = [v for _, v in _carica().voci if v["nome"].endswith("giorni: itinerario") or v["nome"].endswith("giorno: itinerario") if v.get("fino", "9999") >= oggi
+               if re.search(rf"\b(?:a|ad|in|per|di|su) {re.escape(_senza_accenti(re.split(' in (?:un|due|tre|cinque)', v['nome'])[0]))}\b", t)]
+    return trovate if len(trovate) == 1 else []
 
 
 def _senza_nomi(domanda: str) -> str:
@@ -590,7 +693,27 @@ def _c_entra(n: int, domanda: str) -> bool:
     return serve is None or bool(serve.search(domanda))
 
 
+def dritta(domanda) -> str:
+    """La frase raddrizzata (scritto_di_fretta.py), o "" se andava bene cosi'."""
+    if not isinstance(domanda, str) or _in_lettura and _indice is None:
+        return ""
+    ind = _carica()
+    return scritto_di_fretta.raddrizza(domanda, ind.conosciute, ind.senza_doppie)
+
+
 def scelte(domanda: str, history: list[dict] | None = None, vocale: bool = False, vettore=None) -> tuple[list[dict], list[tuple[float, dict]]]:
+    """Come _scelte; se non trova niente di sicuro riprova con la frase raddrizzata: «lantibiotico», «febre», «nn» (1/1/2027)."""
+    sicure, forse = _scelte(domanda, history, vocale, vettore)
+    if sicure or vocale or not isinstance(domanda, str) or _in_lettura and _indice is None:
+        return sicure, forse
+    ind = _carica()
+    if not (dritta := scritto_di_fretta.raddrizza(domanda, ind.conosciute, ind.senza_doppie)):
+        return sicure, forse
+    sue, magari = _scelte(dritta, history, vocale, vettore)
+    return (sue, magari) if sue or magari else (sicure, forse)
+
+
+def _scelte(domanda: str, history: list[dict] | None = None, vocale: bool = False, vettore=None) -> tuple[list[dict], list[tuple[float, dict]]]:
     """(le voci da mettere accanto alla domanda, quelle che forse c'entrano coi loro punti). A voce non c'e' il tempo di chiedere: quelle sicure o niente."""
     if not isinstance(domanda, str) or not domanda.strip() or _in_lettura and _indice is None or e_un_comando(domanda):
         return [], []
@@ -605,7 +728,7 @@ def scelte(domanda: str, history: list[dict] | None = None, vocale: bool = False
     intera, domanda = domanda, _senza_nomi(domanda)
     if (continua := _continuando(domanda, history, vocale)) is not None:
         return continua
-    if stessa := _la_stessa(domanda):
+    if stessa := _la_stessa(domanda) or _il_titolo(domanda) or _il_viaggio(domanda):
         return stessa, []
     pesate = [x for x in _pesa(domanda) if _c_entra(x[1], domanda)]
     parole_e_basta = _bastano(pesate, domanda, QUANTE)

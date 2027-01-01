@@ -12,9 +12,9 @@ import unicodedata
 import zipfile
 from pathlib import Path
 
-from . import argini, pagine_pdf
+from . import argini, attachments, pagine_pdf, ritocchi_file, ritocchi_fogli, sottotitoli
 
-AZIONI = ("unisci", "pagine", "gira", "alleggerisci", "converti", "ritaglia", "bianco_nero", "collage", "zip")
+AZIONI = ("unisci", "pagine", "gira", "alleggerisci", "converti", "ritaglia", "bianco_nero", "collage", "zip", *ritocchi_file.FA, *ritocchi_fogli.FA)
 _ANCHE = {"merge": "unisci", "pdf": "unisci", "dividi": "pagine", "estrai": "pagine", "togli": "pagine", "split": "pagine", "ruota": "gira", "rotate": "gira", "comprimi": "alleggerisci",
           "rimpicciolisci": "alleggerisci", "ridimensiona": "alleggerisci", "compress": "alleggerisci", "convert": "converti", "comprimi in zip": "zip", "crop": "ritaglia", "bianco e nero": "bianco_nero"}
 QUANTI, PESO, FUORI = 30, 40 * 2**20, 12   # file per volta, byte di tutti insieme, file che nascono al massimo (oltre: uno zip)
@@ -116,8 +116,14 @@ def chiesto(testo, nomi: list[str]) -> dict | None:
     t = re.sub(r"^(?:(?:ok|perfetto|grazie|bene|adesso|ora|poi|e|anche)[ ,.]+)+", "", t)
     fini = [n.lower().split("?")[0].rsplit(".", 1)[-1] for n in nomi]
     foto = [f in ("jpg", "jpeg", "png", "webp", "gif", "bmp", "heic", "heif", "avif", "tif", "tiff") for f in fini]
+    if all(n == "pdf" for n in fini) and "pagin" in t and (quali := _le_pagine(t)):
+        return quali
+    if altro := ritocchi_file.chiesto(testo, t, foto, fini):   # numeri di pagina, scritte, password, luce, misure, GIF... (1/1/2027)
+        return altro
+    if foglio := ritocchi_fogli.chiesto(testo, t, fini):   # «ordina per data», «totale per cliente»: se lo sa fare si vede aprendo il foglio (AllAI se no)
+        return foglio
     if all(n == "pdf" for n in fini) and "pagin" in t:
-        return _le_pagine(t)
+        return None
     if _ALTRO.search(t):
         return None
     if re.search(r"\bzip\w*\b", t):
@@ -438,7 +444,21 @@ def _collage(file: list, a: dict) -> tuple[list, str]:
     return [_salvata(foglio, _nome(a.get("nome") or "Collage"), "jpg", 92)], f"Un collage con {len(file)} foto."
 
 
-_FA = {"ritaglia": _ritagliate, "bianco_nero": _bianco_nero, "collage": _collage, "unisci": _unisci, "pagine": _pagine, "gira": _girate, "alleggerisci": _leggeri, "converti": _convertite, "zip": _zip}
+def _sottotitoli(file: list, a: dict) -> tuple[list, str]:
+    """«Arrivano 3 secondi in ritardo»: i tempi si spostano tutti, il testo non si tocca (sottotitoli.py)."""
+    nome, _tipo, dati = file[0]
+    if not (f := sottotitoli.sposta(attachments.decodifica_testo(dati), float(a["secondi"]))):
+        raise ritocchi_fogli.AllAI()
+    di = abs(float(a["secondi"]))
+    quanto = f"{di:g}".replace(".", ",") + (" secondo" if di == 1 else " secondi")
+    detto = f"I sottotitoli ora arrivano {quanto} {'prima' if float(a['secondi']) < 0 else 'dopo'}: {f['quanti']} in tutto, il testo è quello di prima."
+    if f["via"]:
+        detto += f" {len(f['via'])} finivano prima dell'inizio del video e li ho tolti." if len(f["via"]) > 1 else " Uno finiva prima dell'inizio del video e l'ho tolto."
+    fine = ".vtt" if f["testo"].lstrip().upper().startswith("WEBVTT") else ".srt"
+    return [(f"{_nome(nome)} a tempo{fine}", "text/plain", f["testo"].encode("utf-8"))], detto
+
+
+_FA = {"sottotitoli": _sottotitoli, "ritaglia": _ritagliate, "bianco_nero": _bianco_nero, "collage": _collage, "unisci": _unisci, "pagine": _pagine, "gira": _girate, "alleggerisci": _leggeri, "converti": _convertite, "zip": _zip, **ritocchi_file.FA, **ritocchi_fogli.FA}
 
 
 def lavora(file: list[tuple[str, str, bytes]], a: dict) -> tuple[list[tuple[str, str, bytes]], str]:
@@ -454,10 +474,10 @@ def lavora(file: list[tuple[str, str, bytes]], a: dict) -> tuple[list[tuple[str,
     if len(file) > QUANTI or (peso := sum(len(d) for _n, _t, d in file)) > PESO:
         raise Errore(f"Sono troppi per volta: al massimo {QUANTI} file e {_mb(PESO)} in tutto.")
     # Le foto si prendono il loro posto da sole (argini.apri_foto): contarle anche qui le farebbe aspettare se stesse.
-    with argini.posto(min(2 * sum(len(d) for _n, t, d in file if not _e_foto(t)), 60_000_000)):
+    with argini.posto(min((60 if che in ritocchi_fogli.FA else 2) * sum(len(d) for _n, t, d in file if not _e_foto(t)), 60_000_000)):   # un Excel aperto pesa decine di volte il file
         try:
             fuori, detto = _FA[che](file, a)
-        except (Errore, argini.TroppoGrande):
+        except (Errore, argini.TroppoGrande, ritocchi_fogli.AllAI):
             raise
         except Exception as exc:  # noqa: BLE001 - un file fatto male non ferma la risposta
             raise Errore(f"Non ci sono riuscito ({type(exc).__name__}): uno dei file è fatto in un modo che non si lascia lavorare.") from exc

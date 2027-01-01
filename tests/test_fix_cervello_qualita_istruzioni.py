@@ -158,12 +158,12 @@ async def chiedi(testo, **altro):
 asyncio.run(chiedi("crea una pagina web con un orologio", progetto_codice="progetto-finto"))
 ver(visti and "\nJACK CODE SUI PC" in visti[0] and "\nFATTURE DEL TEAM" not in visti[0] and "{{" not in visti[0],
     "risposta in Jack Code: istruzioni con le novita' sui PC, non tutte")
-ver(visti and "Non puoi\n   eseguirlo" not in visti[0] and "Qui sei in JACK CODE" in visti[0],
+ver(visti and "l'hai eseguito con fai_programma" not in visti[0] and "Qui sei in JACK CODE" in visti[0],
     "risposta in Jack Code: niente «non puoi eseguirlo»")
 ver(visti and len(visti[0]) < len(ai_router.SYSTEM_PROMPT) + len(TUTTE) - 15000,
     "risposta in Jack Code: istruzioni molto piu' corte di prima", len(visti[0]) if visti else 0)
 asyncio.run(chiedi("crea una pagina web con un orologio"))
-ver(visti and "Non puoi\n   eseguirlo" in visti[0] and "\nJACK CODE SUI PC" not in visti[0],
+ver(visti and "Se non\n   l'hai eseguito con fai_programma" in visti[0] and "\nJACK CODE SUI PC" not in visti[0],
     "risposta in chat: istruzioni come prima")
 
 # ------------------------------------------------------------------ 10. Titoli italiani: l'esempio e' quello giusto

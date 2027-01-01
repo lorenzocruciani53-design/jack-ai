@@ -33,6 +33,11 @@ from . import azioni_pc, citazioni, conoscenti, emergenze, formato, misura, pc_v
 # «Chiamami», «svegliami»...: l'utente vuole che il telefono squilli (vedi crea_promemoria).
 _CHIEDE_CHIAMATA = re.compile(r"\b(?:chiamami|richiamami|svegliami|telefonami|fammi uno squillo)\b", re.IGNORECASE)
 from . import elimina_chat
+from . import testi_piccoli  # «estrai le email da…», «sostituisci X con Y», il girone di un torneo
+from . import elenchi_piccoli  # «somma 12,50 8,30 e 45», «quante vocali in…», «SOS in codice Morse»
+from . import date_piccole  # «se qui sono le 9 che ore sono a New York?», «l'ultimo venerdì di marzo», «quando cambia l'ora?»
+from . import conti_piccoli  # «1994 in numeri romani», «mcm di 12 e 18», «metti in ordine alfabetico: …»: una risposta sola, subito
+from . import abilita  # il programma che Jack si scrive per una cosa che nessuno strumento sa fare, e che si tiene
 from . import negozi  # i prodotti da comprare: annunci veri col prezzo, accanto ai risultati della ricerca
 from . import senza_prove  # articoli di legge e telefoni scritti a memoria
 from . import altre_chat  # le altre chat dell'utente: a che punto sono, e scrivere a una da un'altra
@@ -279,6 +284,14 @@ from . import tempo  # conti con date e ore, e l'ora dei promemoria: detta dall'
 from . import da_cercare  # i fatti che a memoria si sbagliano: li cerca l'app, prima che l'AI risponda
 from . import smista  # quando le parole non bastano, un'AI svelta dice se prima di rispondere conviene guardare sul web
 from . import lettere  # disdette, reclami, deleghe: la voce del manuale che serve e la frase da sapere prima di mandarle
+from . import promemoria_detto  # «svegliami alle 7», «ricordami di…»: il giorno e l'ora detti, senza AI
+from . import giochi  # tris, impiccato, indovina il numero: li tiene il programma, e non bara
+from . import lista_spesa  # «aggiungi il latte alla lista della spesa»: resta, e si ritrova in ogni chat
+from . import battitura  # «fammi un sudocu»: la frase coi tasti giusti, solo per chi risponde senza AI
+from . import pronte  # le risposte che il programma da' da solo, anche ai numeri detti a parole
+from . import lettere_e_parole  # sillabe, morse, sigle, elenco puntato, dal piu' grande al piu' piccolo: lettera per lettera, senza AI
+from . import risposte_svelte  # «quanti giorni ha il 2028?», «lunedì prossimo che giorno è?», «quanti ml sono due cucchiai?»
+from . import ritocchi_fogli  # ordinare, totali, doppioni, confronti sugli Excel e CSV mandati in chat
 from . import file_allegati  # «unisci questi due PDF», «togli la pagina 3», «pesa troppo»: sui file mandati in chat, senza un PC
 from . import dimenticato, non_detto, indirizzi  # «prezzo trattabile», «sono il papà di Bea», un sito che non esiste: quello che non ha detto nessuno
 from . import correzioni  # «correggi questo testo»: che cosa e' cambiato lo dice il programma, che ha davanti le due versioni
@@ -287,6 +300,7 @@ from . import manuale  # i fatti gia' controllati (dosi, scadenze, leggi, rimedi
 from . import vicinanza  # chi sta male, chi e' solo, chi ha paura per qualcuno: come stargli vicino, e i numeri da chiamare
 from . import conti_giusti  # l'ultima cifra dei conti scritti nelle risposte, rifatta da un programma
 from .voce import lingua_certa, lingua_della_domanda
+from . import conto_di_seguito  # «e se siamo in 8?», «e a Tokyo?»: la domanda intera, ripresa da quella di prima
 from . import conti_comuni  # il prezzo al chilo, la benzina, il mutuo, i voti, le equazioni: gia' fatti accanto alla domanda
 from . import premesse  # il 31 giugno, le nozze d'argento dopo 50 anni, l'annuncio che la legge vieta: si dice prima di scrivere
 from . import subito  # ora, date, conversioni, cambio, tempo, promemoria precisi: risponde il programma, senza AI
@@ -319,6 +333,8 @@ from .richieste_leggere import (  # noqa: F401
     in_jack_code, per_il_codice, richiesta_per_riserve,
 )
 from .verita import (  # noqa: F401
+    un_piano_da_scrivere,
+
     _ANCORA_A_VUOTO, _ANCORA_PROMESSA_DOPO, _ANCORA_PROMESSE, _ANCORA_SENZA_FARE, _ANCORA_UN_SI, _ANNUNCIA_E_SI_FERMA,
     _AZIONI_SALVATE, _A_PAROLE, _A_QUALCUNO, _CASELLA_MESSAGGIO, _CHIAMATA_NON_PARTITA, _CHIAMATA_SCRITTA,
     _CHIEDEVA_COM_E, _CHIEDEVA_SE_FATTO, _CHIEDEVA_SE_MANDATO, _CHIEDE_COM_E, _CHIEDE_DI_FARE, _CHIEDE_DI_UN_INVIO,
@@ -1163,7 +1179,7 @@ _STATO_STRUMENTI = {
     "ricerca_web": "Cerco sul web…", "leggi_pagina_web": "Leggo la pagina…", "ricerca_approfondita": "Leggo più fonti insieme…",
     "crea_presentazione": "Preparo le diapositive…", "crea_file": "Preparo il file…", "modifica_immagine": "Modifico la foto…", "registra_nel_registro": "Lo segno nel registro…",
     "leggi_registro": "Guardo il registro…", "elimina_dal_registro": "Tolgo dal registro…", "genera_immagine": "Creo l'immagine…", "genera_video": "Creo il video…",
-    "leggi_allegato": "Rileggo l'allegato…", "lavora_allegati": "Preparo il file…", "disegna_grafico": "Disegno il grafico…", "disegna_schema": "Disegno lo schema…",
+    "leggi_allegato": "Rileggo l'allegato…", "lavora_allegati": "Preparo il file…", abilita.NOME: "Costruisco quello che serve e lo provo…", "disegna_grafico": "Disegno il grafico…", "disegna_schema": "Disegno lo schema…",
     "ricorda_informazione": "Memoria aggiornata", "calcola": "Faccio il calcolo…",
     "meteo": "Controllo il meteo…", "data_ora": "Controllo la data…",
     "cerca_nelle_conversazioni_passate": "Cerco nelle chat passate…",
@@ -3653,7 +3669,7 @@ async def chat_completion(
     sul_fatto = _sul_fatto(domanda if domanda is not None else user_message, history, bool(luogo_pc))
     # Le cose che l'utente chiede di fare adesso: per quelle, una frase «fatto» vuole uno strumento di questa richiesta.
     chieste = cose_chieste(domanda if domanda is not None else user_message)
-    ordine = bool(chieste) and ordina(domanda if domanda is not None else user_message)   # «chi paga?», «come si registra?» hanno quei verbi ma sono domande
+    ordine = bool(chieste) and not un_piano_da_scrivere(domanda if domanda is not None else user_message, chieste) and ordina(domanda if domanda is not None else user_message)   # «chi paga?», «come si registra?» hanno quei verbi ma sono domande
     history = [{k: v for k, v in m.items() if k not in ("azioni", "ricevute", "tappe")} if ("azioni" in m or "ricevute" in m or "tappe" in m)
                else m for m in history]
     fissa_modello()  # da qui alla risposta finale, lo stesso modello (vedi _MODELLO_FISSO)
@@ -3751,7 +3767,8 @@ async def chat_completion(
     # L'ora a Tokyo, 5 miglia in km, «ricordami domani alle 9 di…»: se c'e' tutto lo fa il programma, senza nessuna AI (subito.py, 26/12/2026).
     if (isinstance(user_message, str) and domanda is None and not (image_data_url or video_frames or contestato or luogo_pc or progetto_codice or _IN_LAVORO.get() or _MANO.get() or nel_team.testo)
             and all(prefs.get(k) in (None, "", "it") for k in ("lingua", "lingua_app")) and not lingua_certa(chiesto)
-            and (pronta := await _senza_ai(chiesto, adesso_da_lui, username, conv_id_corrente, prefs, vocale))):
+            and (pronta := await _senza_ai(chiesto, adesso_da_lui, username, conv_id_corrente, prefs, vocale)
+                 or (battuta := battitura.corretta(chiesto)) and await _senza_ai(battuta, adesso_da_lui, username, conv_id_corrente, prefs, vocale))):   # «sveglia ore 7 dmn» (1/1/2027)
         for compito in (significato, lettura_app):
             if compito:
                 compito.cancel()
@@ -3761,14 +3778,15 @@ async def chat_completion(
     guarda = cielo.cosa_guardare(intera or chiesto, adesso_da_lui) if puo_cercare and isinstance(user_message, str) else None
     previsioni, cielo_visto = asyncio.create_task(cielo.guarda(guarda, adesso_da_lui.date())) if guarda else None, ""
     # I conti gia' fatti (lettere di una parola, date e ore) vanno accanto alla domanda: in fondo a istruzioni lunghe si ignoravano.
-    certi = ragionamento.fatti_certi(chiesto, adesso_da_lui) if isinstance(user_message, str) and isinstance(chiesto, str) and not conti_comuni.gioco_dei_giorni(chiesto) else ""
+    sul_conto = conto_di_seguito.conto(chiesto, history) if isinstance(user_message, str) and domanda is None else chiesto   # «e se siamo in 8?»: la domanda intera (1/1/2027)
+    certi = ragionamento.fatti_certi(sul_conto, adesso_da_lui) if isinstance(user_message, str) and isinstance(chiesto, str) and not conti_comuni.gioco_dei_giorni(chiesto) else ""
     certi += (_RITARDO.get() if isinstance(user_message, str) else "") + guidata.nota
     # Il prezzo al chilo, la benzina, la rata del mutuo, i voti, le equazioni: li fa il programma, l'AI li spiega (conti_comuni.py, 24/12/2026).
     if isinstance(user_message, str) and domanda is None and not (sul_suo or luogo_pc or progetto_codice or _IN_LAVORO.get() or _MANO.get()):
-        certi += conti_comuni.accanto(chiesto, history)
+        certi += conti_comuni.accanto(chiesto, history) or (conti_comuni.accanto(sul_conto, history) if sul_conto != chiesto else "")
     # «Quanto fa il 20% di 135?» lo sa il programma: subito, giusto, e senza consumare un'AI (conti_detti.py, 24/12/2026).
     if (isinstance(user_message, str) and domanda is None and not (image_data_url or video_frames or contestato or luogo_pc or progetto_codice or _IN_LAVORO.get() or _MANO.get())
-            and all(prefs.get(k) in (None, "", "it") for k in ("lingua", "lingua_app")) and not lingua_certa(chiesto) and (fatto := conti_detti.risposta(chiesto, vocale, primo=not history) or rime.pronta(chiesto, history, vocale) or not vocale and programmi_pronti.risposta(chiesto))):
+            and all(prefs.get(k) in (None, "", "it") for k in ("lingua", "lingua_app")) and not lingua_certa(chiesto) and (fatto := conti_detti.risposta(sul_conto, vocale, primo=not history or sul_conto != chiesto) or rime.pronta(chiesto, history, vocale) or not vocale and programmi_pronti.risposta(chiesto))):
         if significato:
             significato.cancel()
         registro_ai.tipo("senza AI")
@@ -3788,7 +3806,8 @@ async def chat_completion(
         return {"reply": fatto, "passi": [], "fonti": [], "azioni": []}
     # Un grafico coi numeri dati, un sudoku, un cruciverba, le etichette, un timer: li fa il programma, e tornano (da_stampare.py, timer_detto.py, 31/12/2026).
     if (isinstance(user_message, str) and domanda is None and not (image_data_url or video_frames or contestato or luogo_pc or progetto_codice or _IN_LAVORO.get() or _MANO.get())
-            and all(prefs.get(k) in (None, "", "it") for k in ("lingua", "lingua_app")) and not lingua_certa(chiesto) and (fatto := await _disegnato(chiesto, username, prefs, vocale))):
+            and all(prefs.get(k) in (None, "", "it") for k in ("lingua", "lingua_app")) and not lingua_certa(chiesto)
+            and (fatto := _gioco(chiesto, history, vocale) or await _la_spesa(chiesto, history, username, vocale) or await _disegnato(sul_conto, username, prefs, vocale) or (battuta := battitura.corretta(sul_conto)) and await _disegnato(battuta, username, prefs, vocale))):
         if significato:
             significato.cancel()
         registro_ai.tipo("senza AI")
@@ -3839,7 +3858,7 @@ async def chat_completion(
             sicure, forse = manuale.scelte(consegna, history, vocale, None if vocale or consegna != chiesto else await _se_e_arrivato(significato))
             if lettera and not sicure:
                 sicure, forse = manuale.scelte(lettere.di_cosa_parla(chiesto), history, vocale)
-            sicure = emergenze.con_la_sua(chiesto, sicure, bool(history))
+            sicure = emergenze.con_la_sua(chiesto, sicure, bool(history), forse)
         dal_manuale = manuale.testo(sicure) + (lettere.accanto(dillo if vocale else "") if lettera and sicure and (vocale or not dillo) else "")
         giusto, nel_testo = lettere.preavviso(lettera_nota, chiesto, adesso_da_lui.date())   # «con un mese di preavviso, tanto basta, no?»: anche nella lettera sono sei mesi
         if lettera and sicure and (nel_testo or premesse.da_per_vero(chiesto)):
@@ -4262,6 +4281,10 @@ async def chat_completion(
     if normale and in_chat and username and conv_id_corrente and not conv_protetta:
         # Un'app o un sito nuovi passano dalle bozze (opere.py); mettere online del codice gia' scritto resta a pubblica_app, in Code.
         tools = [*(t for t in tools if t["function"]["name"] != "pubblica_app"), opere.STRUMENTO]
+    # Il programma gira nella pagina di chi scrive (app/abilita.py): solo nella chat scritta, mai dove la pagina non c'e'.
+    sa_costruire = bool(normale and in_chat and username and conv_id_corrente and not vocale and not _IN_LAVORO.get() and not _MANO.get() and _EVENTI.get())
+    if sa_costruire:
+        tools = [*tools, abilita.STRUMENTO]
     # App collegate (Impostazioni > Connettori): i loro strumenti arrivano solo a chi le ha collegate.
     app_collegate = await lettura_app if lettura_app else []
     # Vita di tutti i giorni (app/quotidiano.py).
@@ -4307,7 +4330,7 @@ async def chat_completion(
         # La stessa forma con qualunque AI risponda (formato.STAMPI), anche quella a pagamento, se non l'ha gia' decisa lui. La nota invece arriva sempre.
         stampo = "" if formato.vuole_altra_forma(chiesto, campo) and not da_cercare.cerca_e_scrive(chiesto) else formato.stampo(
             campo, sicuro, prefs["stile_risposte"], in_chat, formato.testo_lungo(chiesto, history), formato.coi_numeri(chiesto), formato.da_correggere(chiesto),
-            formato.da_riscrivere(chiesto, history), formato.speciale(chiesto))
+            formato.da_riscrivere(chiesto, history), formato.CONTO_PRONTO if campo == campi.CONTI and "conti esatti" in certi else formato.speciale(chiesto))
         if (campo == campi.CHIACCHIERA or sicuro < 2 and not sicure) and not vicinanza.chiede(chiesto) and vicinanza.anche_come_sta(chiesto):   # «sono esausta, non ho mai un momento per me»
             stampo = vicinanza.FORMA_RACCONTO
         if nel_team.testo:
@@ -4358,6 +4381,10 @@ async def chat_completion(
         stato["quaderno"].obiettivo = tutta
     if guidata.di_altri:   # quello che c'e' scritto nella pagina che gli si faceva vedere l'ha scritto il sito
         stato.setdefault("di_altri", []).append((-1, estranei.ripulito(guidata.di_altri)))
+    if sa_costruire and isinstance(messages[-1]["content"], str) and not conv_protetta and not temporanee.ADESSO.get():
+        messages[-1]["content"] += abilita.nota(await asyncio.to_thread(abilita.vicine, username, chiesto))
+    if sa_costruire and isinstance(messages[-1]["content"], str):
+        messages[-1]["content"] += abilita.spinta(chiesto)
     if luogo_pc and not vocale and (nota := veglia.accanto(chiesto, bool(luogo_pc.get("telefono")), _evento)):
         if isinstance(messages[-1]["content"], str):
             messages[-1]["content"] += "\n\n" + nota
@@ -5412,25 +5439,26 @@ _LIMITE_DISPOSITIVI = ("In questa chat non comandi il computer, il telefono o al
                        "I PC si comandano da Jack Code (dal piano Plus), con Jack per Windows, Mac o Linux acceso su quel PC. Se te lo chiedono,\n"
                        "dillo con chiarezza. Se invece vuole un consiglio su un suo dispositivo (e' lento, non si accende, come si fa una cosa),\n"
                        "rispondi a quello e basta: che cosa comandi tu non c'entra, non dirlo.")
-_LIMITE_CODICE = "- non esegui codice e non vedi i file sul dispositivo (solo gli allegati);\n"
+_LIMITE_CODICE = "- del codice esegui solo i piccoli programmi di fai_programma, e non vedi i file sul dispositivo (solo gli allegati);\n"
 _LIMITE_MESSAGGI = ("- WhatsApp, Telegram, SMS e chiamate da qui non li vedi, e da solo non li leggi mai. Le chat di WhatsApp e Telegram le leggi, o ci\n"
                     "  scrivi, solo da Jack Code (dal piano Plus), su un suo PC con Jack acceso, e solo quando te lo chiede;\n")
 _IN_JACK_CODE = ("Qui sei in JACK CODE: lavori sui file, sui comandi e sui PC dell'utente con i tuoi strumenti (vedi "
                  "sotto). Usali: non dire mai che non puoi usare il computer se c'e' un PC acceso.")
 # Altre due frasi della chat normale che in Jack Code dicono il contrario del vero: il punto 6 delle istruzioni
-# («Non puoi eseguirlo...», mentre le regole del PC dicono «Prova i programmi DAVVERO») e «ma non lo esegui» in
+# («Se non l'hai eseguito con fai_programma...», mentre le regole del PC dicono «Prova i programmi DAVVERO») e «quello lungo lo prova l'utente» in
 # COSA SAI FARE.
-_LIMITE_ESEGUIRE = ("Non puoi\n"
-                    "   eseguirlo: non dire che \"funziona\" o che l'hai provato, di' come provarlo.")
+_LIMITE_ESEGUIRE = ("Se non\n"
+                    "   l'hai eseguito con fai_programma non dire che \"funziona\" o che l'hai provato, di' come provarlo.")
 _ESEGUIRE_IN_CODE = ("Non dire\n"
                      "   che \"funziona\" o che l'hai provato se non l'hai eseguito davvero con i tuoi strumenti: dove non\n"
                      "   puoi eseguirlo, di' come provarlo.")
-_LIMITE_PROGRAMMARE = "(scrivi e correggi\n  codice in chat, ma non lo esegui)"
+_LIMITE_PROGRAMMARE = "(scrivi e correggi\n  codice in chat; quello lungo lo prova l'utente)"
+_SOLO_IN_CHAT = re.compile(r"- quando nessuno strumento sa fare una cosa, costruirti da solo.*?non si conservano;\n", re.S)   # fai_programma in Jack Code non c'e'
 _PROGRAMMARE_IN_CODE = "(in Jack Code scrivi i file\n  veri e, su un PC collegato, li provi davvero)"
 
 
 def _prompt_per_code(prompt: str) -> str:
-    return (prompt.replace(_LIMITE_DISPOSITIVI, _IN_JACK_CODE).replace(_LIMITE_CODICE, "").replace(_LIMITE_MESSAGGI, "")
+    return (_SOLO_IN_CHAT.sub("", prompt).replace(_LIMITE_DISPOSITIVI, _IN_JACK_CODE).replace(_LIMITE_CODICE, "").replace(_LIMITE_MESSAGGI, "")
             .replace(_LIMITE_ESEGUIRE, _ESEGUIRE_IN_CODE).replace(_LIMITE_PROGRAMMARE, _PROGRAMMARE_IN_CODE))
 
 
@@ -11124,9 +11152,17 @@ async def _esegui_chiamata(stato: dict, call: dict) -> None:
             risposta("Fatto: il grafico è già sotto la tua risposta. Non scrivere link e non spiegare come farlo in Excel: di' in una o due frasi che cosa si vede.")
         except ValueError as exc:
             risposta(f"NON FATTO: {exc}")
+    elif nome == abilita.NOME:
+        async def da_scaricare(tipo: str, dati: bytes, col_nome: str) -> None:
+            stato["media"].append(await asyncio.to_thread(media.salva_media, username or "anonimo", tipo, dati))
+            stato.setdefault("nomi_file", {})[stato["media"][-1]] = col_nome
+        risposta(await abilita.esegui(stato, argomenti, lambda d: _evento("programma", d), da_scaricare,
+                                      conserva=not (stato.get("conv_protetta") or temporanee.ADESSO.get())))
     elif nome == "lavora_allegati":
         try:
             nuovi, com_e_andata = await _lavora_allegati(stato, username, file_allegati.scelti(stato.get("messages") or [], argomenti.get("file")), argomenti)
+        except ritocchi_fogli.AllAI as exc:
+            risposta(f"NON FATTO ({exc}): con «foglio» si fa una cosa sola, coi nomi veri delle colonne. Se non basta leggi il file con leggi_allegato e fai il nuovo con crea_file.")
         except (file_allegati.Errore, ValueError) as exc:
             risposta(f"NON FATTO: {exc}")
         else:
@@ -11196,6 +11232,31 @@ async def _lavora_allegati(stato: dict, username: str, presi: list[tuple[str, st
     return nuovi, com_e_andata
 
 
+def _gioco(chiesto: str, history: list[dict], vocale: bool) -> dict | None:
+    """«Giochiamo a tris», e poi «5» (giochi.py)."""
+    if not (detto := giochi.risposta(chiesto, history, vocale)):
+        return None
+    detto = detto.replace("**", "") if vocale else detto
+    _evento("testo", detto)
+    return {"reply": detto, "passi": [], "fonti": [], "azioni": []}
+
+
+async def _la_spesa(chiesto: str, history: list[dict], username: str, vocale: bool) -> dict | None:
+    """«Aggiungi latte e uova alla lista della spesa» (lista_spesa.py). Chi ha collegato un'app per le cose da fare la usa da li': ci pensa l'AI."""
+    if not username or temporanee.ADESSO.get():
+        return None
+    voluto = lista_spesa.chiesto(chiesto, history) or lista_spesa.chiesto(battitura.corretta(chiesto), history)
+    if not voluto or any(v.get("servizio") in ("google_tasks", "microsoft_todo", "todoist") for v in await asyncio.to_thread(connettori.collegati, username)):
+        return None
+    try:
+        detto, ricevuta = await asyncio.to_thread(lista_spesa.fai, username, *voluto, vocale)
+    except ValueError as exc:
+        detto, ricevuta = f"Non l'ho segnato: {exc}.", ""
+    _evento("testo", detto)
+    return {"reply": detto, "passi": [], "fonti": [], "azioni": [{"aggiungi": "registra_nel_registro"}.get(voluto[0], "elimina_dal_registro")] if ricevuta else [],
+            "ricevute": [{"testo": ricevuta[:160], "visto": True}] if ricevuta else []}
+
+
 async def _disegnato(chiesto: str, username: str, prefs: dict, vocale: bool = False) -> dict | None:
     """Il timer partito, il grafico, il foglio da stampare. None = non e' questo, o non e' venuto: ci pensa l'AI."""
     if username and (timer := timer_detto.chiesto(chiesto)):
@@ -11206,20 +11267,34 @@ async def _disegnato(chiesto: str, username: str, prefs: dict, vocale: bool = Fa
         detto = detto.replace("**", "") if vocale else detto
         _evento("testo", detto)
         return {"reply": detto, "passi": [], "fonti": [], "azioni": []}
-    if pronto := a_caso.risposta(chiesto) or codice_fiscale.risposta(chiesto) or conti_esatti.risposta(chiesto):
-        if vocale and "```" in pronto:   # una password non si legge ad alta voce
+    # «Che promemoria ho?», «togli la sveglia» (1/1/2027). Metterli: subito.da_segnare, coi controlli e la ricevuta di sempre.
+    if username:
+        adesso = datetime.now(promemoria.fuso_da_preferenze(prefs))
+        if (suoi := promemoria_detto.gestisce(chiesto)) and (detto := await asyncio.to_thread(promemoria_detto.gestisci, username, suoi, adesso)):
+            detto = detto.replace("**", "") if vocale else detto
+            _evento("testo", detto)
+            return {"reply": detto, "passi": [], "fonti": [], "azioni": ["elimina_promemoria"] if detto.startswith("Tolto: ") else []}
+    if pronto := pronte.risposta(chiesto, datetime.now(promemoria.fuso_da_preferenze(prefs))):
+        if vocale and re.search(r"[π√×]", pronto) and len(esce := re.findall(r"\*\*([^*²³⁰¹⁴-⁹]+)\*\*", pronto)) == 1 and "\n" not in pronto:
+            pronto = f"Fa {esce[0]}."   # a voce la formula non si legge: si dice quanto fa
+        if vocale and re.search(r"```|[π√²³×]|\n(?:- |\|)", pronto):   # una password non si legge ad alta voce, e una formula nemmeno
             return None
-        pronto = pronto.replace("**", "") if vocale else pronto
+        if vocale:   # «circa 28 grammi», non «circa 28,35»
+            pronto = re.sub(r"\bcirca (\d{2,3}),(\d{1,2})\b", lambda m: f"circa {round(float(f'{m[1]}.{m[2]}'))}", pronto.replace("**", ""))
         _evento("testo", pronto)
         return {"reply": pronto, "passi": [], "fonti": [], "azioni": []}
     if vocale or not (cosa := da_stampare.chiesto(chiesto)):
         return None
-    _evento("stato", "Disegno il grafico…" if cosa["tipo"] == "grafico" else "Preparo il foglio…")
+    if cosa["tipo"] == "avviso" and premesse.trova(chiesto, datetime.now(promemoria.fuso_da_preferenze(prefs)).date()):   # «sabato 31 giugno»: prima si dice che non torna, non si stampa
+        return None
+    _evento("stato", "Disegno il grafico…" if cosa["tipo"] == "grafico" else "Preparo il file…" if cosa["tipo"] == "dettato" else "Preparo il foglio…")
     parole: list = []
     if cosa["tipo"] == "cruciverba" or cosa["tipo"] == "nascoste" and not cosa["parole"]:
         for calore in (0.4, 0.9):   # la seconda volta altre parole, se quelle buone sono troppo poche
             parole += [x for x in da_stampare.parole_dette(await _una_riga(da_stampare.domanda_parole(cosa), False, 14.0, 900, calore, campo=campi.TESTO)) if x[0] not in {p for p, _d in parole}]
-            if len(parole) >= cosa["quante"] + 2:
+            if cosa["parole"]:   # le sue parole, e solo quelle
+                parole = [x for x in parole if x[0] in {da_stampare.lettere(p) for p in cosa["parole"]}]
+            if len(parole) >= cosa["quante"] + (0 if cosa["parole"] else 2):
                 break
     try:
         file, detto = await argini.in_corsia("documenti", da_stampare.fatto, cosa, parole)
@@ -11242,18 +11317,22 @@ async def sui_file_mandati(testo: str, marcatori: list[str], username: str, hist
     else:   # «adesso togli l'ultima pagina»: il file e' nei due messaggi appena sopra
         presi = (file_allegati.nella_chat((history or [])[-2:]) or [[]])[-1]
     argomenti = file_allegati.chiesto(testo, [url for _n, url in presi])
+    if not argomenti and len(presi) == 1 and presi[0][1].split("?")[0].lower().endswith(".txt") and len(testo) <= 300 and (secondi := sottotitoli.di_quanto(testo)) is not None:
+        argomenti = {"azione": "sottotitoli", "secondi": secondi}   # se non sono sottotitoli decide l'AI (1/1/2027)
     # Senza un file nuovo «fanne un PDF» puo' voler dire il testo che Jack ha appena scritto: decide l'AI, che lo legge.
-    if not argomenti or not marcatori and (argomenti["azione"] == "unisci" or argomenti.get("formato") == "pdf"):
+    if not argomenti or not marcatori and (argomenti["azione"] in ("unisci", "testo") or argomenti.get("formato") == "pdf"):
         return None
     _evento("stato", "Preparo il file…")
     stato = {"username": username, "media": []}
     try:
         nuovi, detto = await _lavora_allegati(stato, username, presi, argomenti)
+    except ritocchi_fogli.AllAI:   # aperto il foglio, la richiesta dice altro o non e' una tabella semplice
+        return None
     except (file_allegati.Errore, ValueError) as exc:
         return {"reply": f"Non ci sono riuscito. {str(exc)[:1].upper()}{str(exc)[1:]}", "passi": [], "fonti": []}
     if not nuovi:
         return {"reply": detto[:1].upper() + detto[1:], "passi": [], "fonti": []}
-    if argomenti["azione"] == "gira" and not argomenti["verso"]:
+    if argomenti["azione"] == "gira" and not argomenti.get("verso"):
         detto += " Se andava dall'altra parte, dimmi «a sinistra»."
     return {**_chiudi(stato, "Ecco fatto. " + detto.replace("NON è rispettato, dillo", "non è rispettato")), "passi": ["Preparo il file…"]}
 
@@ -11345,6 +11424,7 @@ def _chiudi(stato: dict, testo: str) -> dict:
     if not voce:
         content = pagamenti_detti.fuori_posto(stato.get("chiesto"), content)
         content = lettere.col_preavviso(lettere.con_la_frase(formato.rifinita(stato.get("chiesto"), content), stato.get("dillo") or ""), stato.get("preavviso") or "")
+        content = formato.senza_prezzi_a_memoria(stato.get("chiesto"), content, "\n".join((vecchi, str(stato.get("accanto") or ""), str(stato.get("dal_manuale") or ""))))
         content = premesse.testo_giusto(premesse.con_la_frase(content, stato.get("storte") or [], stato.get("campo") == campi.TESTO), stato.get("storte_nel_testo") or [])
     if stato.get("normale") and not voce:
         # «= 26,7» quando fa 26,8, «venerdì 26» quando il 26 e' sabato: li rifa' un programma (23/12/2026). A voce sono gia' stati detti.

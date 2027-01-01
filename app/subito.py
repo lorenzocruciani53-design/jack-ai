@@ -20,7 +20,7 @@ from . import campi, cielo, conti_detti, quotidiano, strumenti, tempo
 
 ASPETTA = 4.0   # secondi, per il cambio e per il tempo: se il servizio tace, risponde l'AI
 
-_PRIMA = re.compile(r"^(?:(?:ehi|ciao|ok|okay|allora|senti|scusa|scusami|jack|per favore|mi (?:sai dire|dici|diresti|puoi dire)|sai dirmi|sapresti dirmi|dimmi|puoi dirmi|sai)[ ,]+)+")
+_PRIMA = re.compile(r"^(?:(?:ehi|ciao|ok|okay|allora|senti|scusa|scusami|jack|per favore|mi (?:sai dire|dici|diresti|puoi dire)|sai dirmi|sapresti dirmi|dimmi|puoi dirmi|potresti dirmi|mi ricordi|toglimi una curiosita:?|domanda veloce:?|secondo te|sai)[ ,]+)+")
 _DOPO = re.compile(r"(?:[ ,]+(?:per favore|per piacere|grazie(?: mille)?|jack|esattamente|di preciso|precisamente))+$")
 
 
@@ -65,7 +65,8 @@ _COMPOSTI = frozenset(("sri lanka", "hong kong", "kuala lumpur", "citta del mess
 _DOVE = {v: fuso for fuso, testo in _FUSI.items() for v in _voci(testo)}
 _ORA_QUI = re.compile(r"che or[ae] (?:sono|e|fa|si e fatta|abbiamo)(?: (?:adesso|ora|qui))?|(?:adesso |ora )che or[ae] (?:sono|e)")
 _ORA_LA = re.compile(r"(?:adesso |ora )?che or[ae] (?:sono|e|fa|fanno)(?: (?:adesso|ora))? (?:a|ad|in|nel|nelle|negli|alle|al) (?P<p>[a-z' ]{3,24}?)(?: (?:adesso|ora|in questo momento))?")
-_DATA = re.compile(r"(?:che (?:giorno|data) (?:e|era|sara)|quanti ne abbiamo|che giorno abbiamo)(?: (?P<q>oggi|domani|dopodomani|ieri|l'altro ieri|avantieri))?")
+_SE_QUI = re.compile(r"(?:se |quando )?(?:qui|da me|da noi|in italia) (?:sono|e|fossero) (?:le |l')(?P<h>\d{1,2})(?:[:.](?P<m>\d{2}))?,? (?:a|ad|in) (?P<p>[a-z' ]{3,24}?) (?:che or[ae] (?:sono|e|fa|fanno|sarebbero)|quanto fa)")
+_DATA = re.compile(r"(?:che (?:giorno(?: della settimana)?|data) (?:e|era|sara)|quanti ne abbiamo|che giorno abbiamo)(?: (?P<q>oggi|domani|dopodomani|ieri|l'altro ieri|avantieri))?")
 _SCARTI = {"oggi": 0, "domani": 1, "dopodomani": 2, "ieri": -1, "l'altro ieri": -2, "avantieri": -2}
 _ANNO = re.compile(r"in che (anno|mese) siamo")
 _QUANTO_MANCA = re.compile(r"(?:quant[oi](?: giorni)? manca(?:no)?|quanti giorni (?:manca(?:no)?|ci sono)|tra quanti giorni (?:e|cade|arriva)|fra quanti giorni (?:e|cade|arriva)) (?:all'|alla |al |a |per )?(?P<d>.{4,30})")
@@ -128,6 +129,14 @@ def orologio(t: str, adesso: datetime, vocale: bool = False) -> str:
         ore, minuti = divmod(abs(scarto), 60)
         quanto = " e ".join(x for x in ((f"{ore} or{'a' if ore == 1 else 'e'}" if ore else ""), (f"{minuti} minuti" if minuti else "")) if x)
         return f"{detto}: {quanto} {'avanti' if scarto > 0 else 'indietro'} rispetto a te."
+    if m := _SE_QUI.fullmatch(t):   # «se qui sono le 15 a new york che ore sono»
+        fuso, ore, minuti = _DOVE.get(m["p"].strip()), int(m["h"]), int(m["m"] or 0)
+        if not fuso or ore > 24 or minuti > 59:
+            return ""
+        qui = adesso.replace(hour=ore % 24, minute=minuti, second=0, microsecond=0)
+        la = qui.astimezone(ZoneInfo(fuso))
+        giorno = (la.date() - qui.date()).days
+        return f"A {_maiuscole(m['p'].strip())} {_verbo(la, vocale)}{_ora(la, vocale)}" + (f" del giorno {'dopo' if giorno > 0 else 'prima'}" if giorno else "") + "."
     oggi = adesso.date()
     if m := _DATA.fullmatch(t):
         quale = m["q"] or "oggi"
@@ -174,6 +183,8 @@ _metti("lungo", 1852, "miglia nautiche", "miglia nautiche", "miglia marine", "mi
 _metti("lungo", 0.3048, "piedi", "piedi", "piede", "ft", "feet")
 _metti("lungo", 0.0254, "pollici", "pollici", "pollice", "inch", "inches")
 _metti("lungo", 0.9144, "iarde", "iarde", "iarda", "yard", "yards")
+_metti("potente", 1, "kW", "kw", "kilowatt", "chilowatt")
+_metti("potente", 0.73549875, "cavalli", "cavalli", "cavallo", "cv")
 _metti("pesa", 1, "grammi", "g", "gr", "grammi", "grammo")
 _metti("pesa", 1000, "kg", "kg", "chili", "chilo", "chilogrammi", "chilogrammo")
 _metti("pesa", 100, "etti", "etti", "etto", "hg")
@@ -196,6 +207,8 @@ _metti("corre", 1.609344, "miglia orarie", "mph", "miglia orarie", "miglia all'o
 _metti("corre", 3.6, "metri al secondo", "m/s", "metri al secondo")
 _metti("corre", 1.852, "nodi", "nodi", "nodo")
 _metti("scalda", 0, "°C", "°c", "c", "gradi celsius", "gradi centigradi", "celsius", "centigradi", "gradi c")
+for _n, _v, _s, *_altri in ((100_000, "bar", "bar"), (100, "mbar", "mbar", "millibar"), (100, "hPa", "hpa", "hectopascal", "ettopascal"), (1, "Pa", "pa", "pascal"), (6894.757293, "psi", "psi"), (101_325, "atm", "atm", "atmosfere", "atmosfera"), (133.322387, "mmHg", "mmhg")):
+    _metti("preme", _n, _v, _s, *_altri)
 _metti("scalda", 1, "°F", "°f", "f", "gradi fahrenheit", "fahrenheit", "gradi f")
 _metti("scalda", 2, "K", "kelvin", "gradi kelvin")
 _NOMI = "|".join(sorted(map(re.escape, _UNITA), key=len, reverse=True))
@@ -467,9 +480,12 @@ async def risposta(messaggio: str, adesso: datetime, username: str = "", vocale:
 
 def da_segnare(messaggio: str, adesso: datetime) -> tuple[str, dict] | None:
     """(strumento, argomenti) se la frase chiede solo di segnare una cosa, e c'e' tutto. Le chiavi con «_» servono a dirlo (detto), non allo strumento."""
+    from . import battitura, promemoria_detto
     if not _puo_servire(messaggio):
         return None
-    if p := promemoria(messaggio, adesso):
+    if re.search(r"(?i)\b(?:ricorda|svegl|promemor|avvisa)", corretto := battitura.corretta(messaggio)):   # «ricordami dmn alle 18»: prima si capisce il giorno, se no «dmn» finiva nel testo
+        messaggio = corretto
+    if p := promemoria(messaggio, adesso) or promemoria_detto.da_creare(messaggio, adesso):   # il secondo: le sveglie, «fra due ore», «ogni lunedì alle 19» (1/1/2027)
         return "crea_promemoria", p
     if v := spesa(_domanda(messaggio)):
         return "registra_nel_registro", v
@@ -485,6 +501,9 @@ def argomenti(nome: str, a: dict) -> dict:
 
 def detto(nome: str, a: dict, esito: str, oggi: date) -> str:
     """Quello che si dice, guardando com'e' andata davvero. "" se non e' riuscito: ci pensa l'AI."""
+    if nome == "crea_promemoria" and "_detto" in a:
+        from . import promemoria_detto
+        return promemoria_detto.detto(a, esito)
     if nome == "crea_promemoria":
         g = a["_giorno"]
         n = (g - oggi).days

@@ -52,5 +52,11 @@ from app import programmi_pronti
 r = asyncio.run(ai_router.chat_completion([], "mi fai un programma che rinomina tutte le foto di una cartella con la data in cui sono state fatte? ho windows e non so programmare", username="prova_qr"))["reply"]
 ver("36867" in r and "Rename-Item -LiteralPath" in r and r.count("```") == 2, "il programma per le foto e' quello provato", r)
 ver(not any(programmi_pronti.risposta(f) for f in ("fammi uno script python che rinomina le foto con la data", "rinomina le foto della cartella Mare con la data", "come cambio la data di una foto?")), "non per le altre richieste")
+for chiesto, atteso in {"qr code per il wifi, rete Casa password ciao1234": "WIFI:T:WPA;S:Casa;P:ciao1234;;", "fammi un qr per il wifi: rete Casa Verdolini, password pippo12345": "WIFI:T:WPA;S:Casa Verdolini;P:pippo12345;;",
+                        "qr del wifi: nome rete Fastweb-12AB e password abcdefgh99": "WIFI:T:WPA;S:Fastweb-12AB;P:abcdefgh99;;", "fammi il qr del wifi di casa": ""}.items():   # la rete «Casa» sembrava una parola qualunque (1/1/2027)
+    ver(q.cosa_metterci(chiesto)[0] == atteso, f"il Wi-Fi: {chiesto[:50]}", q.cosa_metterci(chiesto))
+ver(q.cosa_metterci("mi fai un qr? a cosa serve?") is None, "chi chiede a che serve non vuole il codice")
+from app import codice_fiscale
+ver("VRDDAA90E43H501V" in codice_fiscale.risposta("codice fiscale di Ada Verdolini nata a Roma il 3/5/1990") and not codice_fiscale.risposta("codice fiscale per mio figlio, dove lo chiedo?"), "il codice fiscale anche senza «calcola»")
 print("TUTTO BENE" if ok else "FAIL: qualcosa non va")
 sys.exit(not ok)

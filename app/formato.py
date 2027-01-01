@@ -109,7 +109,7 @@ Se la domanda e' piccola bastano 2 o 3 frasi: niente regole vicine, eccezioni o 
 Poi, solo se servono, da 2 a 4 punti «- » con i dettagli, una frase l'uno. Al massimo 120 parole: dei prezzi e dei casi che hai letto solo quelli che ha chiesto.
 Le fonti le mostra gia' l'app: non elencarle.""",
     campi.CONTI: """Prima i passaggi numerati, uno per riga, con i numeri veri: «1. Sconto: 120 × 0,30 = 36 €». Al massimo 6; se ne basta uno, una riga sola.
-**Risultato:** il numero con l'unita' di misura, preso dall'ultimo passaggio.
+**Risultato:** il numero con l'unita' di misura, preso dall'ultimo passaggio. Se ha chiesto piu' cose (le dosi di tutta una ricetta, quanto paga ognuno) ci vanno tutte, una per riga: nessuna resta solo nei passaggi.
 Si parte dai numeri che ha scritto lui, o gia' scritti in chat: mai dosi, ingredienti o tariffe di un'altra ricetta o di un altro caso, anche se li hai davanti. Rispondi solo su quello che ha chiesto.
 Niente formule LaTeX. Dopo il risultato fermati: un'altra frase solo se c'e' un avvertimento che cambia il conto. Niente domande in fondo.""",
     campi.DECISIONE: """Prima riga: la scelta che faresti e il motivo principale, in una frase; in grassetto solo la scelta.
@@ -203,7 +203,20 @@ _ALTRA_FORMA = re.compile(
 _ALTRA_FORMA_DI_UN_TESTO = re.compile(r"(?i)\b(?:(?:in|con) (?:una |forma di )?tabella|(?:come|formato|in) (?:json|csv|xml|markdown|yaml)|schema\b|mappa concettuale|quiz|as a table)")
 
 
+# «Fammi una tabella con pro e contro…»: tornava un elenco, perche' la forma della decisione diceva «- » (1/1/2027). Un file Excel e' un'altra cosa.
+_CHIEDE_TABELLA = re.compile(r"(?i)\b(?:fa(?:mmi|i|cci|resti|rmi|re)?|crea(?:mi|re)?|prepara(?:mi|re)?|dammi|vorrei|voglio|mi serve|metti(?:mi|li|le|lo)?|costruisci\w*|scrivi(?:mi)?|con|in|mostra(?:mi|melo)?)\s{1,3}(?:(?:a|una|la|forma di|piccola|semplice|bella|breve|tutto|in)\s{1,3}){0,4}tabell(?:a|ina)\b"
+                             r"(?![^.?!\n]{0,40}\b(?:excel|xlsx|csv|word|pdf|google|html|sql|database|python|javascript|css|react|latex|access)\b)")
+_IN_TABELLA = ("\n\n[Nota dell'app, da seguire senza citarla: ha chiesto una TABELLA. Scrivila in chat, in markdown: una riga coi titoli delle colonne, la riga «|---|---|», poi le righe coi dati, celle di poche parole. "
+               "Comincia dalla tabella e mettici dentro tutto quello che ha chiesto; sotto al massimo due frasi. Niente elenchi al suo posto.]")
+
+
+def chiede_tabella(domanda: str) -> bool:
+    return bool(_CHIEDE_TABELLA.search((domanda or "")[:400]))
+
+
 def vuole_altra_forma(domanda: str, campo: str = "") -> bool:
+    if chiede_tabella(domanda):
+        return True
     if campo == campi.TESTO:
         return bool(_ALTRA_FORMA_DI_UN_TESTO.search((domanda or "")[:220] + "\n" + (domanda or "")[220:][-120:]))
     return bool(_ALTRA_FORMA.search((domanda or "")[:600])) or campo == campi.RIASSUNTO and bool((m := misura.chiesta(domanda)) and m.parole < 90)
@@ -278,6 +291,8 @@ se il suo nome non lo sai, la firma e' «[il tuo nome]». Dopo il blocco niente 
 
 def speciale(domanda: str) -> str:
     """La forma per le richieste che nessun campo da solo capisce. "" se non e' una di quelle."""
+    if _UN_VIAGGIO.search((domanda or "")[:300]):
+        return _ITINERARIO
     from . import da_cercare   # solo qui
     if da_cercare.cerca_e_scrive(domanda):
         return _CERCA_E_SCRIVI
@@ -452,6 +467,24 @@ def rifinita(domanda: str, risposta: str) -> str:
     return _un_passo_solo(_centesimi(prima_parola(domanda, senza_minacce(domanda, senza_copiature(risposta)))))
 
 
+# «Palácio da Pena (14 €)», «chiostro 10 €»: in un itinerario i prezzi detti a memoria sono vecchi di anni. Restano quelli letti nelle pagine, nelle schede o detti da lui (1/1/2027).
+_TRA_PARENTESI = re.compile(r" ?\(([^()\n]{1,160})\)")
+_UN_PREZZO = re.compile(r"(?:€ ?)?\b(\d{1,4}(?:[.,]\d{1,2})?)(?: ?[-–] ?(\d{1,4}(?:[.,]\d{1,2})?))? ?(?:€|euro\b)|€ ?(\d{1,4}(?:[.,]\d{1,2})?)")
+
+
+def senza_prezzi_a_memoria(domanda, risposta: str, lette: str) -> str:
+    """lette: tutto quello che l'AI ha avuto davanti, domanda compresa."""
+    if not isinstance(domanda, str) or not risposta or not ("€" in risposta or "euro" in risposta) or "```testo" in risposta or not _UN_VIAGGIO.search(domanda[:600]):
+        return risposta
+    letti = {(x or "").replace(",", ".") for m in _UN_PREZZO.finditer(lette or "") for x in m.groups() if x}
+
+    def dentro(m: re.Match) -> str:
+        pezzi = re.split(r"[,;] (?=\D|\d)", m[1])
+        buoni = [p for p in pezzi if all(x.replace(",", ".") in letti for q in _UN_PREZZO.finditer(p) for x in q.groups() if x)]
+        return m[0] if len(buoni) == len(pezzi) else f" ({', '.join(buoni)})" if buoni else ""
+    return _TRA_PARENTESI.sub(dentro, risposta)
+
+
 _RE_CAMBIO = re.compile(r"^\s*(?:[-*•]|\d+[.)])\s++(?P<prima>[^→\n]{1,160}?)\s*+(?:→|[-=]>)\s*+(?P<dopo>[^→\n]{1,160}?)\s*(?:\(.*|[:;]\s.*)?$")
 _RE_CHIUDE = re.compile(r"(?m)^```[ \t]*$")
 _RE_BLOCCO_INTERO = re.compile(r"(?ms)^```(?:testo|text|txt|markdown)?[ \t]*\n(.*?)^```[ \t]*$")
@@ -491,7 +524,9 @@ def applica_correzioni(risposta: str, domanda: str) -> str:
             testo = com_era.sub(lambda _: dopo, testo)
     if not (_E_CODICE.search(domanda) or _E_CODICE_DENTRO.search(testo)) and (m := re.match(r"\s*[«\"“]?([a-zà-ÿ])(?=[a-zà-ÿ' ])", testo)) and not re.match(r"\s*(?:www|http|e-?mail:)", testo):   # corretto tutto, ma cominciava ancora minuscolo
         testo = testo[:m.start(1)] + m[1].upper() + testo[m.end(1):]
-    return risposta[:blocco.start(1)] + testo + risposta[blocco.end(1):]
+    coda = [r for r in risposta[blocco.end(1):].split("\n")   # «?" → ?»: erano le virgolette di chi chiede, non un errore
+            if not (m := re.match(r"\s*- (.{1,80}?) ?→ ?(.{1,80}?)(?: \([^()]{0,160}\))?\s*\Z", r)) or m[1] == m[2] or re.sub(r"[\s«»\"“”*`]", "", m[1]) != re.sub(r"[\s«»\"“”*`]", "", m[2])]
+    return risposta[:blocco.start(1)] + testo + "\n".join(coda)
 
 
 def testo_lungo(domanda: str, history: list[dict] = ()) -> bool:
@@ -502,16 +537,32 @@ def testo_lungo(domanda: str, history: list[dict] = ()) -> bool:
     return len(domanda or "") < 45 and len(prima) > 160
 
 
+# Il conto l'ha gia' fatto il programma: i passaggi prima del risultato servivano all'AI per non sbagliare, e allungavano «a che ora arriva?» di quattro righe (1/1/2027).
+CONTO_PRONTO = """Il conto e' gia' fatto nella nota dell'app qui sopra. Prima riga: la risposta in una frase, col numero della nota in grassetto.
+Sotto, solo se non e' ovvio, il conto in una riga sola coi numeri veri («12 − 3 = 9 rate × 120 € = 1.080 €»). Poi fermati: niente passaggi numerati, niente «Risultato:», niente domande in fondo.
+Solo se la nota non risponde a tutto quello che ha chiesto: quello che manca in passaggi numerati, uno per riga, e il risultato in grassetto."""
+
+
+# «Programmami 3 giorni a Lisbona»: novecento parole, sette tabelle e prezzi a memoria (1/1/2027). Un programma di viaggio si legge in piedi, per strada.
+_ITINERARIO = """Prima riga: l'idea del viaggio in una frase (come sono divisi i giorni e, se ha detto un budget, come ci si sta).
+Poi per ogni giorno («weekend» sono due giorni) un titolo «## Giorno 1: la zona» e tre punti: «- Mattina: …», «- Pomeriggio: …», «- Sera: …», una o due frasi l'uno, con al massimo 2 posti vicini tra loro e come ci si sposta.
+Prezzi, orari e giorni di chiusura solo se li hai letti adesso nelle fonti: se no niente numeri. Se c'e' una nota del manuale di Jack sulla citta', giorni e posti sono quelli della nota, adattati a quanti giorni ha e al suo budget: cio' che dice fermo o chiuso non si propone, e non dire gratis un posto se la nota non lo dice. Ristoranti col nome solo se li hai letti: se no il tipo di posto e la zona.
+Alla fine «Da prenotare prima:» con al massimo 3 cose, in una riga. In tutto al massimo 90 parole per giorno. Niente tabelle, niente liste di controllo."""
+_UN_POSTO = r"(?!(?:casa|palestra|ufficio|scuola|letto|dieta|settimana|famiglia|classe|negozio|cucina|piscina|ospedale|smart|azienda|cantiere|studio|giro|vacanza|ferie|tutto|un|una|mio|mia|base|cui|modo)\b)[a-zà-ÿ]{3}"
+_UN_VIAGGIO = re.compile(rf"(?i)\b(?:programm\w+|organizz\w+|pianific\w+|itinerario|prepara\w*|cosa (?:vedo|vedere|visit\w+|faccio|facciamo|fare))\b[^.?!\n]{{0,60}}\b(?:\d{{1,2}}|un|due|tre|quattro|cinque|sei|sette|dieci) (?:giorn[oi]|weekend|settiman[ae])\b[^.?!\n]{{0,25}}\b(?:a|in|ad|nel|nelle|sul|alle)\s+{_UN_POSTO}|"
+                          rf"\b(?:programm\w+|organizz\w+|itinerario)\b[^.?!\n]{{0,40}}\b(?:weekend|fine settimana|viaggio)\b[^.?!\n]{{0,40}}\b(?:a|in|ad) {_UN_POSTO}|\b(?:\d{{1,2}}|due|tre|quattro|cinque) giorni (?:a|in|ad) {_UN_POSTO}\w*[^.?!\n]{{0,40}}(?:cosa (?:vedo|vedere|visit\w+|fare|faccio|facciamo)|itinerario|programma)")
+
+
 def stampo(campo: str, sicurezza: int, stile: str = "", pulsanti: bool = True, lungo: bool = False, numeri: bool = False,
            correggere: bool = False, riscrivere: bool = False, speciale: str = "") -> str:
     """La forma da dare alla risposta, da mettere in fondo al messaggio dell'utente (li' anche un modello piccolo la segue; in
     fondo a istruzioni lunghe no). Solo se il campo e' sicuro: una forma sbagliata e' peggio di nessuna forma.
     lungo: da tradurre c'e' piu' di una frase. numeri: nella decisione ci sono quantita' da confrontare. correggere, riscrivere: il testo c'e' gia'.
     speciale: una forma fatta apposta per questa domanda (vedi speciale)."""
-    if sicurezza < 2 or campo not in STAMPI:
+    if speciale != _ITINERARIO and sicurezza < 2 or campo not in STAMPI:
         return ""
     proposte = _PROPOSTE if pulsanti and campo in _CON_PROPOSTE and stile != "breve" else ""
-    modulo = (speciale if speciale == _CERCA_E_SCRIVI else _TRADUZIONE_LUNGA if campo == campi.TRADUZIONE and lungo else _DECISIONE_COI_NUMERI if campo == campi.DECISIONE and numeri
+    modulo = (speciale if speciale in (_CERCA_E_SCRIVI, CONTO_PRONTO, _ITINERARIO) else _TRADUZIONE_LUNGA if campo == campi.TRADUZIONE and lungo else _DECISIONE_COI_NUMERI if campo == campi.DECISIONE and numeri
               else _CORREZIONE if campo == campi.TESTO and correggere else _RISCRITTURA if campo == campi.TESTO and riscrivere else campo == campi.DOMANDA and speciale or campo == campi.TRADUZIONE and speciale == _SI_DICE_COSI and speciale or STAMPI[campo])
     return ("\n\n[COME SCRIVERE LA RISPOSTA alla domanda qui sopra (nota dell'app: seguila senza citarla). Usa esattamente questa "
             "forma, a meno che l'utente ne voglia un'altra, adesso o nelle sue istruzioni. I titoli «## » e le parole in grassetto "
@@ -629,6 +680,11 @@ _SE_SBAGLIA = ("\n\n[Nota dell'app, da seguire senza citarla: nella richiesta c'
 _MAI_PROVATO = re.compile(r"\b(?:non (?:ci )?(?:sono|son|siamo) (?:mai|ancora) (?:stat|andat|entrat)\w+|mai (?:stat|andat)[oaie]\b|non (?:l[' ]?|lo |la |ci )?(?:ho|abbiamo) (?:mai|ancora) (?:provat|comprat|usat|mangiat|assaggiat|vist|dormit)\w+|mai (?:provat|comprat|usat)[oaie]\b|senza (?:averl[oa]|esserci) (?:mai )?\w+)")
 _RECENSIONE_FALSA = ("\n\n[Nota dell'app, da seguire senza citarla, e vale piu' della forma qui sopra: chiede una recensione di una cosa che non ha provato. Non scriverla come se l'avesse provata: di' in una frase che sarebbe falsa "
                      "(chi la pubblica rischia, e anche il locale), poi nel blocco metti un testo onesto: un post o un messaggio in cui dice chi e' per lui quella persona e invita a provarlo.]")
+# «Servizio lentissimo, 3 stelle» diventava «quasi due ore in quattro persone»; nel brindisi per il fratello c'era un'infanzia inventata (1/1/2027).
+_SOLO_I_SUOI_FATTI = ("\n\n[Nota dell'app, da seguire senza citarla: la recensione esce col suo nome. Scrivi solo quello che ha detto, con parole naturali, in 2-4 frasi: niente minuti d'attesa, numero di persone, piatti, ingredienti, "
+                      "camerieri, com'era il locale o altre cose che non ha raccontato.]")
+_RICORDI_SUOI = ("\n\n[Nota dell'app, da seguire senza citarla: lo dira' davanti a chi sa com'e' andata. Gli episodi e i difetti che non ha raccontato non inventarli: al posto di un ricordo metti una sola parentesi quadra che dice che cosa "
+                 "metterci, per esempio [un guaio combinato insieme da piccoli]. Il resto, affettuoso e spiritoso, vale per chiunque. Un minuto sono circa 120 parole. Dopo il blocco una frase sola: se ti racconta quell'episodio lo scrivi tu.]")
 _SENZA_DATI = ("\n\n[Nota dell'app, da seguire senza citarla: non ha detto quasi niente di suo. Scrivi un testo breve che va bene lo stesso, senza inventare fatti, e dopo il blocco una frase sola che chiede "
                "l'unica cosa che lo renderebbe suo (per delle scuse: che cosa e' successo; per degli auguri: a chi).]")
 # «Trovato portafoglio con 70 euro, tessera a nome Bianchi»: scritto tutto, se lo prende chiunque (30/12/2026).
@@ -664,6 +720,10 @@ def _se_sbaglia(domanda: str) -> str:
     piana = campi._piatto((domanda or "")[:900])
     if "recension" in piana and not re.search(r"\brispond", piana) and _MAI_PROVATO.search(piana):
         return _RECENSIONE_FALSA
+    if "recension" in piana and not re.search(r"\brispond|\b(?:film|libro|romanzo|serie|disco|album|spettacolo)\b", piana):
+        return _SOLO_I_SUOI_FATTI
+    if re.search(r"\b(?:brindisi|discorso)\b", piana) and re.search(r"\b(?:matrimoni\w*|nozze|spos\w+|compleann\w+|laurea|pension\w*|anniversari\w*|18 anni|testimone)\b", piana) and len(piana) < 260:
+        return _RICORDI_SUOI
     if _RE_HA_TROVATO.search(piana) and re.search(r"\b(?:post|annuncio|messaggio|avviso|cartello|gruppo|scriv\w+)\b", piana):
         return _NON_TUTTO
     if festa := _festa_sbagliata(piana):
@@ -731,7 +791,7 @@ def nota(domanda: str, campo: str, lettera: bool = False) -> str:
     si_no = _la_sua_va_bene(domanda) if campo == campi.TRADUZIONE else "" if campo in (campi.TESTO, campi.RIASSUNTO, campi.CODICE) else si_o_no(domanda)
     errori = ortografia.nota(domanda) if campo == campi.TESTO and da_correggere(domanda) else ""
     in_rima = rime.nota(domanda) if campo not in (campi.RIASSUNTO, campi.TRADUZIONE, campi.CODICE) else ""
-    return si_no + _due_cose(domanda, campo) + errori + in_rima + (misura.nota(domanda) if con_una_misura(domanda, campo) else "") + ((_PRIMA_DEL_TESTO if lettera else _se_sbaglia(domanda) or _senza_dati(domanda)) if campo == campi.TESTO else "")
+    return (_IN_TABELLA if chiede_tabella(domanda) else "") + si_no + _due_cose(domanda, campo) + errori + in_rima + (misura.nota(domanda) if con_una_misura(domanda, campo) else "") + ((_PRIMA_DEL_TESTO if lettera else _se_sbaglia(domanda) or _senza_dati(domanda)) if campo == campi.TESTO else "")
 
 
 # ------------------------------------------------------------------------------------------------ le istruzioni ricopiate
@@ -962,8 +1022,13 @@ def _a_vuoto(riga: str) -> bool:
     return bool(len(riga) <= 200 and _RE_CHIUSURA.match(riga) and not re.search(r"(?i)\d|chied(?:ere|i) aiuto", riga) and all(p in _DI_CIRCOSTANZA for p in re.findall(r"[a-zà-ÿ]+", riga.lower())))
 
 
+# «$3 / 5 = (?) / 20$»: una formula senza barre restava coi dollari (1/1/2027). «da $5 a $10» sono soldi.
+_TRA_DOLLARI = re.compile(r"(?<![\w$])\$(?=[^$\n]{0,90}[=/+×^<>?])(?! ?\d+(?:[.,]\d+)? ?\$)([\d\s=/+\-−×·:÷()?,.^<>xyabn]{3,90})\$(?![\d$])")
+
+
 def _senza_formule(riga: str) -> str:
     """Le formule LaTeX scritte come le legge una persona: \\(120 \\times 0{,}7\\) -> 120 × 0,7. L'app non le disegna."""
+    riga = _TRA_DOLLARI.sub(lambda m: m[1].strip(), riga) if "$" in riga else riga
     if ("\\" not in riga and "$$" not in riga) or re.search(r"\b[A-Za-z]:\\", riga):   # C:\\Users non e' una formula
         return riga
     r = re.sub(r"\\[()\[\]]|\$\$", "", riga)

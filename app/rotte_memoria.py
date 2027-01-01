@@ -6,7 +6,7 @@ import time
 from fastapi import APIRouter, BackgroundTasks, Request
 from fastapi.responses import JSONResponse, StreamingResponse
 
-from . import ai_router, argini, auth, backup, collegamento_pc, config, email_sender, email_temporanee, memoria, sono_io, storage, users
+from . import abilita, ai_router, argini, auth, backup, collegamento_pc, config, email_sender, email_temporanee, memoria, sono_io, storage, users
 from .rotte_accesso import _ULTIMO_INVIO, _codice_email, _controlla_password, _manda_conferma
 from .web_comune import _corpo_json, _require_user
 
@@ -21,7 +21,19 @@ def api_memoria(request: Request):
     return {
         "fatti": [_vista_fatto(f) for f in memoria.elenca_fatti(ai_router._chiave_memoria(user))],
         "categorie": [{"id": k, "nome": v} for k, v in memoria.CATEGORIE.items()],
+        "abilita": [{"id": a["nome"], "testo": a.get("cosa") or a["nome"]} for a in reversed(abilita.tutte(user))],
     }
+
+
+@router.delete("/api/abilita/{nome}")
+def api_dimentica_abilita(request: Request, nome: str):
+    """Una cosa che Jack ha imparato a fare (abilita.py), tolta dalle Impostazioni."""
+    user = _require_user(request)
+    if not user:
+        return JSONResponse({"error": "non autenticato"}, status_code=401)
+    if not abilita.dimentica(user, nome):
+        return JSONResponse({"error": "informazione non trovata"}, status_code=404)
+    return {"ok": True}
 
 
 def _vista_fatto(f: dict) -> dict:
@@ -85,6 +97,7 @@ async def api_cancella_memoria(request: Request):
     errore = await asyncio.to_thread(_controlla_password, user, body.get("password") or "", request)  # lenta apposta
     if errore:
         return errore
+    await asyncio.to_thread(abilita.dimentica, user)
     return {"eliminate": await asyncio.to_thread(memoria.elimina_tutti, ai_router._chiave_memoria(user))}
 
 

@@ -988,6 +988,9 @@ _RE_FAI = re.compile(r"\b(?:scriv|traduc|corregg|riassum|mand|rispond|riscriv|pr
 _RE_COSA_NEL_CV = re.compile(r"\W*(?:ma |e |ok )?(?:che )?cosa (?:ci )?(?:scrivo|metto|si (?:scrive|mette)|devo (?:scrivere|mettere)|posso (?:scrivere|mettere)) (?:nel|sul|in un) (?:mio )?(?:curriculum|cv)\b")
 
 
+_RE_COLLOQUIO = re.compile(r"\b(?:colloqui\w*|intervista|esame orale|interrogazion\w+)\b.{0,160}\bdomand[ae]\b|\bdomand[ae]\b.{0,160}\b(?:colloqui\w*|esame orale|intervista)\b")
+
+
 def campo(messaggio: str | None, prima: list[str] | tuple[str, ...] | str = (), allegato: bool = False,
           vettore=None) -> tuple[str, int]:
     """Il campo del messaggio e quanto e' sicuro (0, 1, 2). `prima`: i messaggi dell'utente nella stessa chat, dal piu'
@@ -1003,6 +1006,8 @@ def campo(messaggio: str | None, prima: list[str] | tuple[str, ...] | str = (), 
     if len(testo) > 40 and (_RE_RIFARE.match(comincia) or in_altro_tono(testo)) or "?" not in testo[:160] and _RE_UN_TESTO_PER.match(comincia):
         return TESTO, 2
     if come_dirlo(testo) or che_non_torna(testo) or _RE_COSA_NEL_CV.match(comincia):
+        return DOMANDA, 2
+    if len(testo) <= 400 and _RE_COLLOQUIO.search(_piatto(testo)) and not re.search(r"\b(?:mail|e-mail|email|lettera|messaggio|scriv\w+)\b", comincia):   # «quali domande mi faranno al colloquio e come rispondo?»: consigli, non un testo da copiare
         return DOMANDA, 2
     if len(testo) <= 400 and not allegato and _RE_ENTRO_QUANDO.search(piatto := _piatto(testo)) and not _RE_FAI.search(piatto):
         return DELICATO, 2

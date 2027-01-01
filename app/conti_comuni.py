@@ -12,6 +12,7 @@ import re
 from fractions import Fraction
 from typing import NamedTuple
 
+from . import compiti_svelti, conti_a_parole, conti_da_controllare, conti_pratici, indovinelli, lavoro_in_tanti, problemi, problemi_brevi, problemi_misti, problemi_scuola, problemi_svelti
 from .conti_detti import _N, _num, cifre, scritto
 
 LUNGA = 600   # caratteri: in un testo piu' lungo i numeri sono di un'altra cosa
@@ -105,6 +106,8 @@ def _spesa(t: str, coppie: list[tuple[_Quanto, float]]) -> str:
         costo = q.quanto / per * _num(m[1])
         cose[q.da] = (q, costo, f"{_euro(_num(m[1]))} al {m[2]} = {_euro(costo)}")
     if len(cose) < 2 or len(cose) != len([q for q in tutte if not any(m.start() <= q.da < m.end() for m in _PREZZO_UNITARIO.finditer(t))]) or len(cose) == len(coppie) and _CONFRONTA.search(t):
+        return ""
+    if sum(q.tipo != "pezzi" and q.quanto not in (100, 1000) for q, p, d in cose.values() if d == _euro(p)) > 1:   # «2 kg a 1,80 e 3 kg a 2,20»: sono prezzi al chilo, non del sacchetto
         return ""
     return "; ".join(f"{q.detto} a {detto}" for q, _, detto in (cose[k] for k in sorted(cose))) + f": in tutto {_euro(sum(p for _, p, _ in cose.values()))}"
 
@@ -210,6 +213,8 @@ def _strada(t: str, prima: list[str]) -> list[str]:
 
     def al_litro(s):
         tutti = {v for m in _AL_LITRO.finditer(s) if 0.3 <= (v := _num(m[1] or m[2])) <= 4}
+        if not tutti and (_KM_LITRO.search(s) or _CONSUMO.search(s)) and re.search(r"\b(?:cost\w+|spend\w+|quanto)\b", s):   # «un'auto che fa 15 km al litro, a 1,80»: il prezzo detto senza euro
+            tutti = {_num(x) for x in re.findall(r"(?<![\w,.])(?:a|con (?:la |il )?(?:benzina|diesel|gasolio) a) ([12][.,]\d{2,3})(?![\d,.]|\s?(?:km|litri|l\b|m\b|metri|%))", s)}
         return tutti.pop() if len(tutti) == 1 else None
     km = [m for m in _KM.finditer(_CONSUMO.sub(" ", _KM_LITRO.sub(" ", t)))]
     note = []
@@ -451,7 +456,7 @@ def _voti(t: str) -> list[str]:
             or not re.search(r"\bmedia\b|\bche voto (?:devo|dovrei|mi serve|serve)\b", t) or re.search(r"\b(?:km|kg|euro|ore|cfu|crediti|velocita|eta|anni|gradi|mg)\b|€", t):
         return []
     obiettivo = None
-    if m := re.search(rf"\b(?:per (?:avere|arrivare|portar\w+|ottenere|prendere)|arrivare|alzar\w+|portar\w+) (?:\w+ ){{0,4}}?(?:il |al |a |la media (?:del |al |a )|di )?{_VOTO}", t):
+    if m := re.search(rf"\b(?:per (?:avere|arrivare|portar\w+|ottenere|prendere)|arrivare|alzar\w+|portar\w+) (?:\w+ ){{0,4}}?(?:il |al |a |(?:la |una )?media (?:del |dell ?'? ?|al |all ?'? ?|a |di )|di )?{_VOTO}", t):
         obiettivo = float(m[1]) + (float("0" + m[2].replace(",", ".")) if m[2] else 0.5 if (m[3] or "").endswith("mezzo") else 0)
         t = t[:m.start()] + t[m.end():]
     if m := re.search(rf"\bmedia (?:del |di |dell')?{_VOTO}.{{0,30}}?\b(\d{{1,2}}) (?:voti|verifiche|interrogazioni|compiti)\b", t):
@@ -521,6 +526,12 @@ def _f(v: Fraction) -> str:
 
 def _equazioni(testo: str) -> list[str]:
     t = testo.lower().replace("−", "-").replace("–", "-")
+    t = re.sub(r"\b([xy]) ?(?:al quadrato|alla seconda|quadro|quadrato)\b", r"\1^2", t)   # senza, «x al quadrato - 5x + 6 = 0» diventava 5x + 6 = 0
+    if m := re.search(r"(?:-?\d+(?:,\d+)?|x) ?: ?(?:-?\d+(?:,\d+)?|x) ?= ?(?:-?\d+(?:,\d+)?|x) ?: ?(?:-?\d+(?:,\d+)?|x)(?![\w,])", t):   # «3 : 5 = x : 20» diventava 5 = x
+        detto = compiti_svelti.proporzione(m[0])
+        return [detto.replace("**", "").replace("\n", ". ").rstrip(".")] if detto else []
+    if re.search(r"\b(?:al cubo|alla terza|alla quarta|sotto radice|radice)\b", t):
+        return []
     trovate = []
     for m in _EQUAZIONE.finditer(t):
         pezzo = re.sub(r"(?:[+*/.,(\- ]+)$", "", m[1])
@@ -628,6 +639,9 @@ def _misure(t: str) -> list[str]:
     gradi = r"(?:gradi )?(?:°|gradi)? ?"
     if m := re.search(rf"(?<![\d.,])(-?\d{{1,4}}(?:[.,]\d)?) ?{gradi}(?:f|fahrenheit)\b", t):
         v = float(m[1].replace(",", "."))
+        note.append(f"{scritto(v)} °F sono {scritto((v - 32) * 5 / 9, 1)} °C")
+    elif (m := re.search(rf"\b(?:da |dai )?(?:gradi )?fahrenheit (?:(?:a|in) (?:gradi )?(?:celsius|centigradi):? )?(-?\d{{1,4}}(?:[.,]\d)?)(?![\d.,])", t)) and re.search(r"(?:a|in) (?:gradi )?(?:celsius|centigradi)\b", t):   # «da fahrenheit 98.6 a celsius»
+        v = _num(m[1])
         note.append(f"{scritto(v)} °F sono {scritto((v - 32) * 5 / 9, 1)} °C")
     elif "fahrenheit" in t and (m := re.search(rf"(?<![\d.,])(-?\d{{1,4}}(?:[.,]\d)?) ?{gradi}(?:c|centigradi|celsius)?\b", t)):
         v = float(m[1].replace(",", "."))
@@ -761,10 +775,16 @@ def _un_po_alla_volta(t: str) -> list[str]:
         return []
     soldi = [_num(m[1] or m[2]) for m in _PREZZO.finditer(t)]
     al_giorno = _AL_GIORNO.search(t)
+    if al_giorno and re.search(r"\b(?:g|gr|grammi|kg|chil[io]|ml|cl|litr[io]|km)\b", al_giorno[0]) or re.search(r"\bgiorni (?:al|a|ogni) (?:mese|settimana)\b", t):   # 300 grammi non sono 300 pezzi
+        return []
     if al_giorno and len(soldi) == 1 and re.search(r"\b(?:spend\w+|cost\w+|risparmi\w+)\b", t) and re.search(r"\bann[oi]\b|\bmes[ei]\b", t) and not re.search(r"\bkwh?\b|\bwatt\b|\bore\b", t):
         al_di = (_num(al_giorno[1]) if al_giorno[1] else 1) * soldi[0]
         if al_giorno[1] and re.search(r"\beuro al giorno\b|€ al giorno", t):
             al_di = soldi[0]
+        if confezione := re.search(r"\b(?:pacchett\w+|confezion\w+|scatol\w+|pacc\w+|stecc\w+|barattol\w+|flacon\w+) (?:da|di|con) (\d{1,4})\b(?! ?(?:€|euro|[.,]\d))", t):   # 10 sigarette, 6 euro il pacchetto da 20
+            if not al_giorno[1] or not int(confezione[1]):
+                return []
+            al_di /= int(confezione[1])
         return [f"{_euro(al_di)} al giorno sono circa {_euro(al_di * 30)} al mese e {_euro(al_di * 365)} all'anno"]
     al_mese = [_num(m[1] or m[2]) for m in re.finditer(rf"(?:€ ?{_N}|{_N} ?(?:€|euro)?) (?:al|ogni) mese\b", t)]
     if len(al_mese) != 1 or not al_mese[0]:
@@ -873,12 +893,14 @@ def fatti(messaggio: str, prima: list[str] = ()) -> list[str]:
     """I conti pronti per questa domanda. prima: le ultime domande dell'utente, dalla piu' recente («e se lo faccio di 30 anni?»)."""
     if not isinstance(messaggio, str) or not 5 <= len(messaggio) <= LUNGA or "```" in messaggio or "http" in messaggio:
         return []
-    t = _liscia(messaggio)
-    if indovinello := _indovinello(t):
+    t = re.sub(r"\b(\d{1,2} or[ae]) e (\d{1,2})(?=$| ?[?.,](?!\d)| (?:che|quant\w+|a che|di media|qual)\b)", r"\1 e \2 minuti", _liscia(messaggio))   # «200 km in 2 ore e 30»
+    if indovinello := _indovinello(t) or indovinelli.fatti(t):
         return indovinello
     if not re.search(r"\d", t):
         return []
     if note := _equazioni(messaggio):
+        return note
+    if note := conti_a_parole.fatti(t):
         return note
     vecchie = [_liscia(p) for p in list(prima)[:4] if isinstance(p, str) and len(p) <= LUNGA]
     if note := _uno_ha_preso_poco(t, messaggio):
@@ -887,11 +909,20 @@ def fatti(messaggio: str, prima: list[str] = ()) -> list[str]:
         return note
     if note := _lavoro(t):
         return note
+    if note := lavoro_in_tanti.fatti(t) or conti_da_controllare.fatti(t):
+        return note
     note = [*_prestiti(t, vecchie), *_risparmi(t), *_tfr(t), *_rete(t), *_corpo_e_cucina(t, vecchie), *_corrente(t), *_un_po_alla_volta(t), *_solo_conti(t, vecchie)]
-    return list(dict.fromkeys(note or _prezzi(t)))[:4]
+    return list(dict.fromkeys(note or _prezzi(t) or problemi_misti.quale_conviene(t)))[:4]
+
+
+def ore_fra_giorni(messaggio: str) -> bool:
+    """«Da lunedì alle 9 a mercoledì alle 17»: le ore le conta conti_a_parole.py, e «dalle 9 alle 17 sono 8 ore» sarebbe sbagliato."""
+    return isinstance(messaggio, str) and len(messaggio) <= LUNGA and bool(conti_a_parole.ore_fra_giorni(_liscia(messaggio)))
 
 
 def _solo_conti(t: str, vecchie: list[str]) -> list[str]:
+    if note := conti_pratici.fatti(t) or problemi.fatti(t) or problemi_brevi.fatti(t) or problemi_svelti.fatti(t) or problemi_misti.fatti(t) or problemi_scuola.fatti(t):
+        return note
     return [*_voti(t), *_strada(t, vecchie), *_percentuali(t), *_superfici(t), *_pittura(t), *_insieme(t), *_misure(t)]
 
 
@@ -904,7 +935,7 @@ def solo_il_conto(messaggio: str) -> bool:
         return False
     if _SENZA_TASSE.search(t) and _risparmi(t) and not re.search(r"\bconvien\w+|\bmeglio\b|\bsicur\w+|\brisch\w+|\bbollo\b", t):   # «metto 8000 euro al 2%… senza contare le tasse»: la scheda sul bollo confonde
         return True
-    return bool(gioco_dei_giorni(messaggio) or _equazioni(messaggio) or _lavoro(t) and "ritenut" not in t or _uno_ha_preso_poco(t, messaggio) or fatti(messaggio) and (_solo_conti(t, []) or _prezzi(t)))
+    return bool(gioco_dei_giorni(messaggio) or indovinelli.fatti(t) or _equazioni(messaggio) or _lavoro(t) and "ritenut" not in t or _uno_ha_preso_poco(t, messaggio) or fatti(messaggio) and (_solo_conti(t, []) or _prezzi(t)))
 
 
 def accanto(messaggio: str, history: list[dict] = ()) -> str:

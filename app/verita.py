@@ -905,6 +905,17 @@ _IMPERATIVO = re.compile(rf"(?:([\w']+) )?\b({_IN_ARE}a|{_IN_ERE}i)\b(?!')")
 _CON_SOGGETTO = re.compile(rf"(?:^|[.?!,;:] ?|\b(?:e|ma|se|che|quando|perche|o|poi|ora|adesso) )(?:l'|(?:il|lo|la|un|una|uno|quest[oa]|quel|quell[oa]|ogni) )(?:\w+ ){{1,3}}(?:{_IN_ARE})a\b")
 
 
+# «Programmami 3 giorni a Lisbona», «preparami un menu per 3 giorni»: si risponde scrivendo, e le schede del manuale servono. Prese per ordini, restavano senza (1/1/2027).
+_UN_PIANO = re.compile(r"(?i)\b(?:programma|prepara|crea|genera|organizza)(?:mi|ci)?\s+(?:(?:un[ao]?|il|la|dei|delle|\d{1,2}|due|tre|quattro|cinque|sette|dieci)\s+)?(?:bel\w*\s+|piccol\w\s+|semplice\s+|buon\w*\s+)?"
+                       r"(?:giorn[oi]|itinerari\w*|week ?-?end|viaggi\w*|vacanz\w+|men[uù]|diet[ae]|scheda (?:di |per )?(?:allenament|palestra|esercizi)\w*|piano (?:di |per |da )?\w+|allenament\w+|ricett\w+|lezion\w+|percors\w+)(?!\w)")
+_E_ANCHE_ALTRO = re.compile(r"(?i)\b(?:promemoria|sveglia|ricordam\w+|avvis\w+|whatsapp|mail|email|pdf|excel|word|file|foglio|calendario|agenda|ogni (?:giorno|mattina|sera|luned|marted|mercoled|gioved|venerd|sabato|domenica|settimana)\w*|alle \d|salva\w*|manda\w*|invia\w*|pc|computer|cartella|sito|app)\b")
+
+
+def un_piano_da_scrivere(messaggio, chieste: frozenset) -> bool:
+    """Chiede un programma, un menu, un itinerario: niente da fare fuori dalla risposta."""
+    return chieste == frozenset({_QUALCOSA}) and isinstance(messaggio, str) and bool(_UN_PIANO.search(messaggio[:400])) and not _E_ANCHE_ALTRO.search(messaggio[:1500])
+
+
 def ordina(messaggio) -> bool:
     """Chiede a Jack di fare una di quelle cose, o ne parla e basta?"""
     if not cose_chieste(messaggio):

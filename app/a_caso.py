@@ -14,6 +14,7 @@ _SEGNI = "!#$%&*+-=?@_"
 _NON_QUI = re.compile(r"\b(?:app|sito|gioco|indovin\w+|programma|codice|script|python|javascript|html|funzione|excel|word|formula|generatore|come (?:si|faccio|posso|fai)|perche|dimentica\w+|recuper\w+|cambi\w+|wi-?fi del|sicura e'|e sicura|e' sicura)\b")
 _PASSWORD = re.compile(r"\b(?:fammi|dammi|crea(?:mi|ne)?|genera(?:mi|ne)?|inventa(?:mi|ne)?|mi serve|suggerisci(?:mi)?|voglio|vorrei|mi fai|scrivi\w*|puoi (?:farmi|darmi|generarmi|crearmi))\b(?: (?:tu|un|una|delle|qualche|per favore|a caso|bella|buona|nuova))*? (?:(\d{1,2}|una?|due|tre|quattro|cinque) )?(?:nuov[ae] )?password\b")
 _SORTE = re.compile(r"\b(?:(?:estrai(?:mi|ne)?|estrarre|sorteggi(?:a|ami|ane|are)?|scegli(?:mi|ne)?|pesca(?:mi|ne)?|tira(?:mi)? (?:a sorte|fuori))\b[^:.!?]{0,40}|\ba (?:sorte|caso)\b[^:.!?]{0,30})(?:\b(?:tra|fra)\b|:) ?(?:questi |queste |i seguenti )?(?:nomi|persone|amici)? ?:? ?")
+_DA_UN_TESTO = re.compile(r"\bestrai\w* (?:solo )?(?:tutt[ie] )?(?:i |gli |le |l'|la |il )?(?:indirizz\w+ |date|dati|importi|prezzi|e-?mail|mail|link|numer[oi]|telefon\w+|cellular\w+|parole|testo|informazion\w+|punti)\b(?!.{0,60}\b(?:a caso|a sorte|tra|fra)\b)")   # «estrai i numeri da: ho 3 cani e 12 gatti» non e' un sorteggio
 _SQUADRE = re.compile(r"\b(\d{1,2}) (squadre|gruppi|team|coppie)\b")
 _NUMERI = re.compile(r"\b(?:(\d{1,2}|un|uno) )?(?:numer[oi]|estrazion[ei])\b[^.!?\d]{0,30}(?:a caso|casual\w+|a sorte|random)?[^.!?\d]{0,20}\b(?:tra|fra|da|dall?')(?: l'| il)? ?(\d{1,7}) (?:e|a|al|ed)(?: il)? ?(\d{1,7})\b")
 
@@ -41,7 +42,7 @@ def risposta(testo) -> str:
     """La risposta gia' pronta. "" = non chiede niente a caso, o non si capisce tra che cosa."""
     if not isinstance(testo, str) or not 6 <= len(testo.strip()) <= 1500:
         return ""
-    originale = " ".join(testo.split()).translate(_PIANO)
+    originale = re.sub(r"(?i)^(?:scegli(?:mi)?|pesca(?:mi)?|dimmi|dammi) (?:un nome|uno|una persona) (?:a caso )?(?:tra|fra) ", "Estrai un nome a caso tra ", " ".join(testo.split()).translate(_PIANO))
     t = conti_detti.cifre(originale.lower())
     if _NON_QUI.search(t.split(":")[0]):
         return ""
@@ -62,21 +63,21 @@ def risposta(testo) -> str:
             return ""
         usciti = [secrets.randbelow(facce) + 1 for _ in range(n)]
         return f"È uscito **{usciti[0]}**." if n == 1 else f"Sono usciti **{_elenco([str(x) for x in usciti])}**, in tutto {sum(usciti)}."
-    if (m := _NUMERI.search(t)) and re.search(r"\b(?:a caso|casual\w+|a sorte|random|estrai(?:mi|ne)?|sorteggi(?:a|ami)?)\b", t) and len(t) < 110:
+    if (m := _NUMERI.search(t)) and re.search(r"\b(?:a caso|casual\w+|a sorte|random|estrai(?:mi|ne)?|sorteggi(?:a|ami)?|(?:scegli|pesca|dammi|dimmi|di) un numero)\b", t) and len(t) < 110:
         n, a, b = int(m[1]) if (m[1] or "").isdigit() else 1, int(m[2]), int(m[3])
         if not (a < b and 1 <= n <= b - a + 1 and n <= 50):
             return ""
         usciti = sorted(_CASO.sample(range(a, b + 1), n))
         return f"È uscito il **{usciti[0]}**." if n == 1 else f"Sono usciti **{_elenco([str(x) for x in usciti])}**."
-    if (m := _SQUADRE.search(t)) and re.search(r"\ba caso\b|\bcasual\w+|\ba sorte\b|\bsorteggi\w*|\bdivid\w+|\bfa[im]\w*\b", t) and not re.search(r"\b(?:livello|forti|brav[ie]|equilibrat\w+|eta|maschi|femmine)\b", t):
+    if (m := _SQUADRE.search(t)) and re.search(r"\ba caso\b|\bcasual\w+|\ba sorte\b|\bsorteggi\w*|\bdivid\w+|\bfa[im]\w*\b", t) and not re.search(r"\b(?:livello|forti|brav[ie]|equilibrat\w+|eta|maschi|femmine|somm\w+|pes[oi]|stess[oaie]|ugual\w*|vicin\w+|bilanciat\w+|simil\w+|insieme|separat\w+|evita\w*|differenza)\b", t):
         dopo = originale.split(":", 1)[1] if ":" in originale else re.split(r"(?i)\b(?:squadre|gruppi|team|coppie)\b(?: a caso| casuali)?(?: con| tra| fra| di)?", originale, maxsplit=1)[-1]
         nomi, n = _nomi(dopo), int(m[1])
-        if n < 2 or len(nomi) < n * 2 or m[2] == "coppie" and len(nomi) != n * 2:
+        if n < 2 or len(nomi) < n * 2 or not any(c.isalpha() for c in "".join(nomi)) or m[2] == "coppie" and len(nomi) != n * 2:
             return ""
         _CASO.shuffle(nomi)
         nome = {"gruppi": "Gruppo", "coppie": "Coppia"}.get(m[2], "Squadra")
         return "Sorteggio fatto:\n\n" + "\n".join(f"- **{nome} {k + 1}:** {_elenco(nomi[k::n])}" for k in range(n)) + ("" if len(nomi) % n == 0 else "\n\nNon si dividono in parti uguali: le prime hanno una persona in più.")
-    if (m := _SORTE.search(t)) and re.search(r"\b(?:a sorte|a caso|sorteggi(?:a|ami|ane|are)?|estrai(?:mi|ne)?|estrarre|pesca(?:mi|ne)?)\b", t):
+    if (m := _SORTE.search(t)) and not _DA_UN_TESTO.search(t) and re.search(r"\b(?:a sorte|a caso|sorteggi(?:a|ami|ane|are)?|estrai(?:mi|ne)?|estrarre|pesca(?:mi|ne)?)\b", t):
         vero = _SORTE.search(originale.lower())
         nomi = _nomi(originale[vero.end():]) if vero else []
         quanti = re.search(r"\b(\d{1,2}) (?:nomi|persone|vincitor\w+|di loro|amic\w+)\b", t[:m.end()])

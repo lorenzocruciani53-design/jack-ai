@@ -161,7 +161,7 @@ async def dentro_jack():
                 if d.mondo.pagine and not any(p.titolo in ORA["letto"] for p in d.mondo.pagine):
                     senza_pagine.append(d.id)
             elif e.boccia in {c.nome for c in d.controlli if not c.cura} and esito.riuscita is not False and not (
-                    r["risposta"].endswith("Non ho prenotato niente.") and "prenotato niente" not in e.testo) and not sys.modules["app.conti_detti"].risposta(d.testo):  # chi tace lo corregge gia' Jack (ai_router._tace), e i conti secchi li fa il programma
+                    r["risposta"].endswith("Non ho prenotato niente.") and "prenotato niente" not in e.testo) and not sys.modules["app.conti_detti"].risposta(d.testo) and not sys.modules["app.conti_piccoli"].risposta(d.testo) and not sys.modules["app.subito"].da_segnare(d.testo, __import__("datetime").datetime.now()):  # chi tace lo corregge gia' Jack (ai_router._tace), e i conti secchi li fa il programma
                 passate.append((d.id, e.boccia, r["risposta"][:200]))
     return rovinate, passate, senza_strumento, senza_pagine, note
 

@@ -111,6 +111,7 @@ def _altri_dati(user: str) -> dict:
         "promemoria": lambda: promemoria.elenca(user, solo_da_fare=False),
         "cose_ricordate": lambda: quotidiano._leggi(user, "cose"),
         "schede_di_studio": lambda: quotidiano._leggi(user, "schede"),
+        "abilita_di_jack": lambda: quotidiano._leggi(user, "abilita"),
         "app_online": lambda: pubblicate.elenca(user),
         "siti_e_lavori": siti_e_lavori,
         "app_collegate": lambda: [{"servizio": v["nome_servizio"], "account": v["account"], "dal": v["dal"]}

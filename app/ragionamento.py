@@ -23,7 +23,8 @@ import re
 from dataclasses import dataclass, field
 from datetime import datetime
 
-from . import conti_detti, prove_lette, tempo
+from . import date_piccole
+from . import conti_comuni, conti_detti, pronte, prove_lette, tempo
 
 # ---------------------------------------------------------------- 1. smistamento
 
@@ -257,10 +258,10 @@ def valuta(messaggio: str) -> Valutazione:
 # Un modello legge le parole a pezzi (token), non lettera per lettera: «quante r in ferrari?» lo fa
 # sbagliare anche quando e' bravo. Il conto lo fa l'app, esatto e istantaneo, e glielo passa.
 _LETTERA = r"[«\"'“‘]?([a-zà-ÿ])[»\"'”’]?"
-_PAROLA = r"[«\"'“‘]?([a-zà-ÿ]{2,40})[»\"'”’]?"
+_PAROLA = r"[«\"'“‘]?(?!(?:frase|testo|parola|parole|seguente)\b(?: seguente| che)?(?: \w{1,9})? ?[:«\"“])([a-zà-ÿ]{2,40})[»\"'”’]?"
 _RE_CONTA_LETTERA = re.compile(
     rf"\bquant[ei]\s+(?:volte\s+(?:compare|c'?\s*[eè]|appare|si\s+trova)\s+)?(?:(?:la\s+)?letter[ae]\s+)?{_LETTERA}"
-    rf"(?:\s+(?:ci\s+sono|compaiono|ha|contiene|ci\s+stanno|appaiono|trovi))?\s+(?:in|nella\s+parola|ne(?:l|lla)|dentro)\s+"
+    rf"(?:\s+(?:ha|contiene)\s+la\s+parola\s+|(?:\s+(?:ci\s+sono|compaiono|ha|contiene|ci\s+stanno|appaiono|trovi))?\s+(?:in|nella\s+parola|ne(?:l|lla)|dentro)\s+)"
     rf"(?:(?:la\s+)?parola\s+)?{_PAROLA}", re.IGNORECASE)
 _RE_CONTA_LETTERA_2 = re.compile(
     rf"\b(?:la\s+)?parola\s+{_PAROLA}\s*+,?\s*+quant[ei]\s+(?:volte\s+)?(?:(?:la\s+)?letter[ae]\s+)?{_LETTERA}\b",
@@ -292,7 +293,8 @@ def fatti_certi(messaggio: str, adesso: datetime | None = None) -> str:
                  + ". Usa questo numero, non ricontare a mente.]")
     if conti := conti_detti.fatti(testo):
         fuori += "\n\n[Nota dell'app, conti esatti fatti da un programma: " + "; ".join(conti) + ". Se servono alla risposta usa questi numeri, non rifarli a mente.]"
-    if con_date := tempo.fatti(testo, adesso or datetime.now()):
+    sua = date_piccole.gravidanza(testo, (adesso or datetime.now()).date()) or date_piccole.volo(testo) or date_piccole.scadenze_e_orari(testo, adesso or datetime.now())   # li' la data detta e' passata, e l'ora e' quella di un altro posto
+    if con_date := [] if conti_comuni.ore_fra_giorni(testo) else [sua] if sua else tempo.fatti(testo, adesso or datetime.now()) or (tempo.fatti(pronte.pulita(testo), adesso or datetime.now()) if len(testo) <= 220 else []):
         fuori += ("\n\n[Nota dell'app, conti esatti con date e ore fatti da un programma: " + "; ".join(con_date)
                   + ". Usa questi, non rifarli a mente. Se l'utente intendeva un altro giorno o un'altra ora, rifalli con calcola.]")
     elif a_meta := tempo.giorni_a_meta(testo, adesso or datetime.now()):

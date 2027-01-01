@@ -134,7 +134,7 @@ _DATA = re.compile(
     rf"(?i)\b(?P<g>\d{{1,2}}|primo|1[°º]|uno|due|tre|quattro|cinque|sei|sette|otto|nove|dieci|undici|dodici|tredici|quattordici|quindici|sedici|"
     rf"diciassette|diciotto|diciannove|vent\w*|trent\w*)\s+(?:di\s+)?(?P<m>{'|'.join(MESI)})\b(?:\s+(?:del\s+)?(?P<a>\d{{4}}))?|"
     rf"(?<![\d/.,])(?P<g2>\d{{1,2}})/(?P<m2>\d{{1,2}})(?:/(?P<a2>\d{{4}}|\d{{2}}))?(?![\d/])|\b(?P<iso>\d{{4}}-\d{{2}}-\d{{2}})\b|"
-    rf"\b(?P<festa>{'|'.join(f for f, _ in _FESTE)})\b(?:\s+(?:del\s+)?(?P<af>\d{{4}}))?|"
+    rf"\b(?P<festa>{'|'.join(f for f, _ in _FESTE)})\b(?:\s+(?:(?:del|nel|di)\s+)?(?P<af>\d{{4}}))?|"
     rf"\b(?P<vicino>oggi|stasera|stamattina|stanotte|adesso|dopo domani|domani l['’]altro|domani|domattina|dopodomani|posdomani|ieri|l['’]altro ieri|avantieri)\b|"
     rf"\b(?P<sett>luned[iì]|marted[iì]|mercoled[iì]|gioved[iì]|venerd[iì]|sabato|domenica)\b(?!\s+\d)(?P<quale>\s+(?:scors[oa]|passat[oa]))?")
 # «A fine giugno», «a meta' marzo»: l'ultimo del mese, il 15, il primo.
@@ -216,6 +216,7 @@ def _ore(testo: str) -> list[tuple[int, int, int]]:
     """(dove comincia, dove finisce, minuti dalla mezzanotte) per ogni ora detta."""
     fuori = []
     sera = re.search(r"(?i)\b(?:stasera|di sera|sera)\b", testo)
+    gia_sera = -1   # «dalle undici e mezza di sera alle sette»: le sette sono del mattino, «dalle 8 di sera alle 10» no
     for m in _ORA.finditer(testo):
         if m["fissa"]:
             t = 720 if m["fissa"].lower() == "mezzogiorno" else 0
@@ -231,7 +232,8 @@ def _ore(testo: str) -> list[tuple[int, int, int]]:
         if h > 24 or mm > 59:
             continue
         if parte in ("pomeriggio", "sera") and h < 12 or not parte and sera and 5 <= h < 12 and not re.search(r"(?i)mattin", testo):
-            h += 12
+            h += 12 if parte or (h + 12) * 60 + mm > gia_sera else 0
+            gia_sera = max(gia_sera, h * 60 + mm) if parte == "sera" else gia_sera
         elif parte == "notte" and h == 12:
             h = 0
         fuori.append((m.start(), m.end(), h % 24 * 60 + mm))
@@ -250,6 +252,8 @@ _LUNGA = re.compile(rf"(?i)(?<![\w:.,/])(?P<n>{_N})\s*(?P<u>giorn[oi]|gg\b|setti
 def _durate(testo: str) -> list[tuple[int, int, int]]:
     """(dove comincia, dove finisce, minuti) per ogni durata in ore e minuti."""
     fuori = []
+    if re.search(rf"(?i)\b{_N}\s+(?:ore|lezioni|turni)\s+da\s+{_N}\s*(?:minuti|min)\b", testo):   # «3 ore da 50 minuti» non sono 3 ore e 50: con le pause di mezzo non si sa
+        return fuori
     for m in _DURATA.finditer(testo):
         if m["mezz"]:
             minuti = 30.0
@@ -277,7 +281,7 @@ def _sposta(t, n: float, unita: str):
 
 # --------------------------------------------------------------------------------------------- i conti che servono per rispondere
 _CHIEDE_TEMPO = re.compile(
-    r"(?i)\b(?:che giorno|che data|quando|a che or[ae]|quant[io] (?:giorn|mes[ei]|ann[io]|minut|manc)|quante (?:or[ae]|settiman|nott|volte)|quanto (?:manca|tempo|dura|ci "
+    r"(?i)\b(?:che giorno|che data|quando|(?:tra|fra) quanto|a che or[ae]|quant[io] (?:giorn|mes[ei]|ann[io]|minut|manc)|quante (?:or[ae]|settiman|nott|volte)|quanto (?:manca|tempo|dura|ci "
     r"(?:mett|vuole))|che or[ae] (?:sar\w+|sono|è|fa)\b|manca(?:no)?\b|cade\b|scad\w+|ultim[ao]\b|finisc\w+|termin\w+|arriv\w+|part(?:o|ire|iamo|enza)\b|svegli\w+|puntare la sveglia|conto alla rovescia|"
     r"giorno della settimana|quanti anni)")
 _OGNI = re.compile(rf"(?i)\bogni\s+(?:(?P<n>{_N})\s*)?(?P<u>or[ae]\b|minut[oi]\b|giorn[oi]\b|h\b)")
@@ -341,6 +345,8 @@ def _ogni_tanto(testo: str, adesso: datetime) -> str:
     fatto = f"una volta ogni {_durata_scritta(passo)} per {volte} volte: tra la prima e l'ultima ci sono {volte - 1} intervalli, cioè {_durata_scritta(totale)}"
     if totale % 1440 and totale > 1440:
         fatto += f" ({totale / 60:g} ore in tutto)"
+    if re.search(r"(?i)\b(?:quanti giorni|quanto dur|per quanto|mi bast)", testo):   # quanto dura la scatola: ogni dose copre anche le ore dopo di se'
+        fatto += f"; {volte} dosi bastano per {_durata_scritta(volte * passo)}"
     ore, giorni = _ore(resto), _date(resto, adesso.date())
     giorno = giorni[0][2] if giorni else adesso.date()
     if ore:
@@ -414,19 +420,38 @@ _IN_FILA = ("lun", "mar", "mer", "gio", "ven", "sab", "dom")
 
 def _da_quel_giorno(testo: str, oggi: date) -> str:
     """«Non parlo con nessuno da venerdì», scritto di mercoledì: sono cinque giorni, e l'AI ne contava tre (30/12/2026). "" se non lo dice."""
-    if not (m := _DA_QUEL_GIORNO.search(testo)):
+    if not (m := _DA_QUEL_GIORNO.search(testo)) or re.search(r"(?i)\A[^.!?\n]{0,30}\b(?:fino )?(?:a|al|alla) (?:luned|marted|mercoled|gioved|venerd|sabato|domenica)", testo[m.end():]):   # «da lunedi' alle 9 a mercoledi'» non arriva a oggi
         return ""
     n = (oggi.weekday() - _IN_FILA.index(m["g"][:3].lower())) % 7
     return f"da {giorno_scritto(oggi - timedelta(days=n))} a oggi sono passati {_giorni_scritti(n)}" if n > 1 else ""
 
 
+# «Nato il dodici maggio del duemila»: l'anno a parole si perdeva, e i conti partivano dal maggio scorso (1/1/2027).
+_ANNO_DETTO = re.compile(rf"(?i)(?<![a-zà-ÿ])((?:{'|'.join(MESI)}|nel|anno|dal|del)\s{{1,3}}(?:del\s{{1,3}})?)(duemila[a-zé]{{0,20}}|mille(?:sette|otto|nove)cento[a-zé]{{0,20}})(?![a-zà-ÿ]| ?(?:euro|lire|metri|person|abitant|volt|passi|pezzi))")
+
+# «Il quindici agosto del novanta», «il 3 maggio dell'85» (1/1/2027)
+_DECINE = "trenta|quaranta|cinquanta|sessanta|settanta|ottanta|novanta"
+_ANNO_CORTO = re.compile(rf"(?i)((?<![a-zà-ÿ])(?:{'|'.join(MESI)})\s{{1,3}}del(?:l['’]|\s{{1,3}})['’]?)(\d\d|(?:{_DECINE})(?:uno|due|tré|tre|quattro|cinque|sei|sette|nove)?|(?:trent|quarant|cinquant|sessant|settant|ottant|novant)(?:uno|otto))(?![a-zà-ÿ\d]| ?(?:euro|%|per ?cento|metri|person))")
+
+
+def anni_in_cifre(testo: str) -> str:
+    from .conti_detti import _parola   # qui, perche' conti_detti si porta dietro strumenti
+    testo = _ANNO_CORTO.sub(lambda m: m[1] + str(n + (1900 if n > 30 else 2000)) if (n := int(m[2]) if m[2].isdigit() else _parola(m[2].lower()) or 0) else m[0], testo)
+    return _ANNO_DETTO.sub(lambda m: m[1] + str(n) if (n := _parola(m[2].lower())) and 1700 <= n <= 2100 else m[0], testo)
+
+
+# «Ho letto 3/5 di un libro»: una parte, non il 3 maggio
+_UNA_PARTE = re.compile(r"(?i)(?<![\d/])(?<!\bil )(?<!\bal )(?<!\bdal )(?<!\bdel )\b[1-9]\d?/[1-9]\d?(?= (?:di|d'|dei|degli|delle|del|della|dell')(?! ?(?:quest|20\d\d|prossim|scors)))")
+
+
 def fatti(messaggio: str, adesso: datetime) -> list[str]:
     """I conti con date e ore utili per rispondere a questa domanda ([] se non ce ne sono). Ogni riga dice anche da dove parte
     il conto: se l'utente intendeva un'altra cosa, l'AI se ne accorge."""
-    testo = _DAL_AL.sub(r"\1 \2 \5 \3 \4 \5", " ".join((messaggio or "").split()))
+    testo = _DAL_AL.sub(r"\1 \2 \5 \3 \4 \5", anni_in_cifre(" ".join((messaggio or "").split())[:700]))
+    testo = _UNA_PARTE.sub("una parte", testo)
     if len(testo) <= 600 and (quanto := _da_quel_giorno(testo, adesso.date())):
         return [quanto]
-    if not 8 <= len(testo) <= 600 or not re.search(r"(?i)\d|\bmezz(?:anotte|ogiorno)\b", testo) and not _DATA.search(testo) and not _A_FINE_MESE.search(testo) and not _LUNGA.search(testo) and not _DURATA.search(testo):
+    if not 8 <= len(testo) <= 600 or not re.search(r"(?i)\d|\bmezz(?:anotte|ogiorno)\b", testo) and not _DATA.search(testo) and not _A_FINE_MESE.search(testo) and not _LUNGA.search(testo) and not _DURATA.search(testo) and len(_ore(testo)) < 2:
         return []
     if ogni := _ogni_tanto(testo, adesso):
         return [ogni]
@@ -440,7 +465,10 @@ def fatti(messaggio: str, adesso: datetime) -> list[str]:
     fuori += _tra_quanto(testo, oggi, dette)
     if not fuori:
         if len(precise) == 2 and re.search(r"(?i)\b(?:dal|dall['’]|da|tra|fra)\b", testo[:precise[0][0]]):
-            a, b = sorted((precise[0][2], precise[1][2]))
+            a, b = precise[0][2], precise[1][2]
+            if a > b and precise[0][3] == precise[1][3] == "senza anno":   # «dal 28 dicembre al 3 gennaio»: a cavallo di due anni, non 359 notti
+                a, b = (_stesso_giorno(a, a.year - 1), b) if b >= oggi else (a, _stesso_giorno(b, b.year + 1))
+            a, b = sorted((a, b))
             n = (b - a).days
             fuori.append(f"da {giorno_scritto(a)} a {giorno_scritto(b)} passano {_giorni_scritti(n)}: {_conta(n, 'notte', 'notti')}, "
                          f"{_conta(n + 1, 'giorno', 'giorni')} contando il primo e l'ultimo")
@@ -450,6 +478,9 @@ def fatti(messaggio: str, adesso: datetime) -> list[str]:
                 quanto = "oggi" if not n else f"tra {_giorni_scritti(n)}" if n > 0 else f"{_giorni_scritti(-n)} fa"
                 if abs(n) > 60:
                     quanto += f", cioè {_anni_mesi_giorni(min(g, oggi), max(g, oggi))}"
+                if n < -60 and re.search(r"(?i)\bquanti mesi\b", testo):   # «quanti mesi ha?»: 7 anni, 7 mesi e 20 giorni sono 91 mesi
+                    mesi = (oggi.year - g.year) * 12 + oggi.month - g.month
+                    quanto += f"; in mesi sono {mesi - (_piu_mesi(g, mesi) > oggi)}"
                 if n < -365 and _NASCITA.search(testo):  # «quanti anni ha?»: 75 giusti, e poi «al compleanno mancano 86 giorni», inventato (24/12/2026)
                     festa = next(d for anno in (oggi.year, oggi.year + 1) if (d := _stesso_giorno(g, anno)) >= oggi)
                     quanto += f"; {'oggi' if festa == oggi else ''} ne compie {festa.year - g.year}".replace(";  ", "; ") + ("" if festa == oggi else f" {giorno_scritto(festa)}, tra {_giorni_scritti((festa - oggi).days)}")

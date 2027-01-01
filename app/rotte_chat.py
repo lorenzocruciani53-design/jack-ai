@@ -12,6 +12,7 @@ from fastapi import APIRouter, BackgroundTasks, File, Form, Request, UploadFile
 from fastapi.responses import JSONResponse, StreamingResponse
 
 from . import ai_router, allegati, argini, attachments, attese, auth, campi, collegamento_pc, crediti, credito, diretta, guida_chat, immagini, lavoro_pc, opere, pagamenti, parole_sue, piani, preferenze, push, registro_ai, riassunto_chat, rilettura, riparte, sono_io, storage, team, users, temporanee
+from . import accanto_agli_allegati, media
 from . import tocca_a_te
 from . import titolo_chat as nomi
 from .rotte_conversazioni import _ERRORE_PIN, _bloccata_e_chiusa, _e_codice
@@ -719,11 +720,21 @@ async def _chat_core_interno(request, background_tasks, conversation_id, message
             f"(Le foto allegate sono {len(foto)}: le vedi unite in {len(immagini_ai)} fogli, ognuna col suo numero in alto a sinistra.)"
         )
 
+    conti_di_prima = ""
+    if letti.documenti:   # «quanto ho speso a novembre?», «che cosa è cambiato fra i due?»: lo conta il programma (1/1/2027)
+        if fatti := await argini.in_corsia("documenti", accanto_agli_allegati.note, message or "", letti.documenti):
+            pezzi_testo_allegati.append(fatti)
+    elif message and not note_allegato and not luogo_pc and not progetto_codice and accanto_agli_allegati.servono(message):   # il foglio e' qualche messaggio piu' su
+        with contextlib.suppress(Exception):   # l'archivio non risponde: Jack il file lo rilegge da solo
+            conti_di_prima = await asyncio.wait_for(asyncio.to_thread(
+                accanto_agli_allegati.di_prima, message, [*prima_del_padre, *tutti], lambda url: media.leggi_testo(url) if media.proprietario_ok(url, user) else None), 6)
     testo_per_ai = message
     if ctx.get("guida"):  # modalita' guida: davanti alla domanda (a voce le istruzioni lunghe si tagliano)
         testo_per_ai = "(Sto guidando: rispondimi in una o due frasi, senza farmi guardare lo schermo.) " + message
     if pezzi_testo_allegati:
         testo_per_ai = (message + "\n\n" + "\n\n".join(pezzi_testo_allegati)).strip()
+    if conti_di_prima:
+        testo_per_ai += f"\n\n[Nota automatica, non dell'utente: sui file allegati prima in questa chat. Se la domanda non riguarda quei file, ignorala.]\n{conti_di_prima}"
     nota_allegato = (" ".join(note_allegato) + " ") if note_allegato else ""
     image_data_url = image_data_urls if len(image_data_urls) > 1 else (image_data_urls[0] if image_data_urls else None)
     messaggio_utente_salvato = f"{nota_allegato}{message}".strip() or nota_allegato.strip()
@@ -812,7 +823,7 @@ async def _chat_core_interno(request, background_tasks, conversation_id, message
             modo_code=str(ctx.get("modo") or ""),
             riassunto_chat=riassunto_breve if ctx.get("vocale") else riassunto_lungo,
             # Con un allegato di testo: vigile e scelta del modello guardano la domanda scritta, non il file.
-            domanda=message if pezzi_testo_allegati or nome_chat else None,
+            domanda=message if pezzi_testo_allegati or nome_chat or conti_di_prima else None,
             # Posta, Drive o Team gia' letti in questa chat (anche se ormai nel riassunto): solo chi non conserva i dati.
             riservata=riassunto_chat.riservata([*prima_del_padre, *tutti]),
             allegati=riassunto_chat.con_allegati([*prima_del_padre, *tutti, {"role": "user", "content": nota_allegato}]),

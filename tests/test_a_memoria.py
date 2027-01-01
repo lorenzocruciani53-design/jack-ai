@@ -106,8 +106,8 @@ quando esce il nuovo film?""".split("\n"):
 
 print("== quello che si puo' dire a memoria resta com'e'")
 for q, r in (("quanto costa rifare un bagno?", "In media tra 5.000 e 8.000 euro."), ("quanto costa un caffè a Lecce?", "Di solito tra 1,10 e 1,30 €."), ("quanto costa di solito un idraulico?", "Più o meno 40-60 € l'ora."),
-             ("3 magliette da 12 euro e 2 da 9, quanto spendo?", "In tutto 54 €: 36 € più 18 €."), ("ho 100 euro, ne spendo 37, quanto mi resta?", "Ti restano 63 €."), ("quando è scoppiata la prima guerra mondiale?", "Il 28 luglio 1914."), ("quando è nato Dante?", "Tra maggio e giugno del 1265."),
-             ("quanti giorni ha febbraio?", "28, e 29 negli anni bisestili."), ("scrivimi un invito per una cena sabato", "Ciao! Sabato 2 gennaio alle 20:30 ti aspetto a cena da me."), ("fammi un programma di allenamento", "Lunedì alle 18:00 corsa, mercoledì pesi, venerdì riposo."), ("a che ora è meglio cenare?", "Tra le 19:30 e le 20:30, almeno due ore prima di dormire."),
+             ("3 magliette da 12 euro e 2 da 9, quanto spendo?", "In tutto 54 €: 36 € più 18 €."), ("ho 100 euro, ne spendo 37, quanto mi resta?", "Ti restano 63 €."), ("quando è scoppiata la guerra di Crimea?", "Il 4 ottobre 1853."), ("quando è nato il mercato di Rialto?", "Intorno al 1097."),
+             ("quanti mesi hanno 31 giorni?", "Sette: gennaio, marzo, maggio, luglio, agosto, ottobre e dicembre."), ("scrivimi un invito per una cena sabato", "Ciao! Sabato 2 gennaio alle 20:30 ti aspetto a cena da me."), ("fammi un programma di allenamento", "Lunedì alle 18:00 corsa, mercoledì pesi, venerdì riposo."), ("a che ora è meglio cenare?", "Tra le 19:30 e le 20:30, almeno due ore prima di dormire."),
              ("a che ora mi sveglio se il treno è alle 8:10 e ci metto 40 minuti?", "Svegliati alle 6:45 ed esci alle 7:20: così sei in stazione alle 8:00."), ("quando è meglio seminare i pomodori in vaso?", "In semenzaio dal 15 febbraio al 15 marzo, poi fuori da fine aprile."),
              ("che cos'è il TFR?", "È una parte dello stipendio che il datore mette da parte per te.")):
     CERCATE.clear()
@@ -136,7 +136,7 @@ def gira(che, prima, q, *mosse):
 # Un conto fatto coi numeri che ha detto lui, o un consiglio: niente ricerche, e la risposta resta la sua.
 for q, r in (("la pizza costa 8 euro e siamo in 7, quanto spendiamo?", "Spendete 56 €."), ("parto alle 8 e ci metto 4 ore, a che ora arrivo?", "Arrivi alle 12:00."), ("ho 3 mesi di preavviso, se mi licenzio il 7 gennaio quando finisco?", "Finisci il 7 aprile 2027."),
              ("a che ora metto a letto un bambino di 5 anni?", "Di solito tra le 19:30 e le 20:30."), ("quanto pago al mese se 1200 euro li divido in 4 rate?", "Sono 300 € al mese."), ("quanto pago di affitto?", "Non lo so: non me l'hai mai detto."), ("quanto ho pagato a ottobre?", "Non lo so con certezza."),
-             ("quanto spendo di benzina da Lecce a Bari?", "Sono circa 150 km: con 15 km al litro e la benzina a circa 1,80 € al litro spendi circa 18 €."), ("chi ha scritto Il fu Mattia Pascal?", "L'ha scritto Luigi Pirandello nel 1904. Per le edizioni più recenti puoi guardare il sito della casa editrice.")):
+             ("quanto spendo di benzina da Lecce a Bari?", "Sono circa 150 km: con 15 km al litro e la benzina a circa 1,80 € al litro spendi circa 18 €."), ("chi ha scritto Suo marito?", "L'ha scritto Luigi Pirandello nel 1911. Per le edizioni più recenti puoi guardare il sito della casa editrice.")):
     detto, giri, cercate = gira(q, [], q, r)
     ver(r[:12] in detto and giri == 1 and not cercate, f"resta com'e': {q}", (detto[:120], giri, cercate))
 

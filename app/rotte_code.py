@@ -17,7 +17,7 @@ from pathlib import Path, PurePosixPath
 from urllib.parse import quote
 from starlette.concurrency import run_in_threadpool
 
-from . import agente_pc, argini, auth, codice, collegamento_pc, config, diretta, insieme, lingue, piani, preferenze, push, regole_pagine, sono_io, storage, veglia
+from . import abilita, agente_pc, argini, auth, codice, collegamento_pc, config, diretta, insieme, lingue, piani, preferenze, push, regole_pagine, sono_io, storage, veglia
 from .rotte_conversazioni import _ERRORE_PIN, _bloccata_e_chiusa, _e_codice, _nome_leggibile, _segna_codice
 from .web_comune import _corpo_json, _indirizzo_client, _require_user, pagina_che_non_ce
 
@@ -578,6 +578,29 @@ def riquadro_dei_programmi():
     risposta = _risposta_anteprima(_RIQUADRO.replace("MEMORIA", pubblicate._MEMORIA).encode(), "text/html; charset=utf-8")
     risposta.headers["Cache-Control"] = "public, max-age=31536000, immutable"  # il browser la tiene: si avvia anche senza rete
     return risposta
+
+
+# La stessa pagina per i programmi che Jack si scrive da solo in chat (app/abilita.py, static/abilita.js), con in piu' il divieto di
+# parlare con chiunque: dentro ci sono i dati dell'utente. Se cambia, cambia anche il numero nell'indirizzo in abilita.js.
+_RIQUADRO_CHIUSO = ("default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' blob:; worker-src blob:; connect-src 'none'; form-action 'none'; "
+                    "base-uri 'none'; frame-ancestors 'self'")
+
+
+@router.get("/code/riquadro/chiuso")
+def riquadro_senza_rete():
+    risposta = _risposta_anteprima(_RIQUADRO.replace("    if (e.data.ricorda) return MEMORIA(function () {}, e.data.riquadro);\n", "").encode(),
+                                   "text/html; charset=utf-8", regole=_RIQUADRO_CHIUSO)
+    risposta.headers["Cache-Control"] = "public, max-age=31536000, immutable"
+    return risposta
+
+
+@router.post("/api/programma/{numero}")
+async def api_programma(numero: str, request: Request):
+    """La pagina prende un programma da far girare, o ne porta l'esito (abilita.arrivato)."""
+    user = _require_user(request)
+    if not user:
+        return JSONResponse({"error": "non autenticato"}, status_code=401)
+    return {"ok": abilita.arrivato(user, numero, await _corpo_json(request))}
 
 
 # --- App online (app/pubblicate.py): l'app che Jack ha scritto, aperta da chiunque abbia il link ---
