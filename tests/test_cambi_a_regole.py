@@ -89,6 +89,10 @@ strumenti = [str(m["content"]) for m in volte[-1] if m.get("role") == "tool"]
 ver(com_e == DOPO and "cambiate 6 caselle su 6" in strumenti[2] and len(strumenti) == 5 and all("GIA' FATTO" in x for x in strumenti[3:]), "a modo suo: si scrivono i cambi trovati, e non i suoi", ({k: (DOPO.get(k), com_e.get(k)) for k in DOPO | com_e if DOPO.get(k) != com_e.get(k)}, [x[:200] for x in strumenti]))
 c_ = {"doc": "Documenti/orario musica.xlsx", "fatti": {"nuovi": {("S", "B2"): "Flauto - Lea"}}}
 ver(K.di_quelli(c_, A_MODO_SUO("B", "Ada", "Lea")[1]) and not K.di_quelli(c_, A_MODO_SUO("B", "Ada", "Lea")[1]), "rifatta uguale: la vuole davvero")
+RIGHE = {"file": "Documenti/orario musica.xlsx", "che": "scrivi", "foglio": "Settimana", "righe": [{"quale": "Lunedì", "Ora": "15:00", "C": "Flauto - Lea"}, {"quale": "Martedì", "D": "Piano - Ivo"}]}
+r, volte, com_e = prova(GUARDA, [("pc_foglio", RIGHE)])
+ver(com_e == DOPO, "a modo suo, tutti in una tabella con le colonne sbagliate", {k: (DOPO.get(k), com_e.get(k)) for k in DOPO | com_e if DOPO.get(k) != com_e.get(k)})
+ver(K.di_quelli(dict(c_), {"file": "orario musica.xlsx", "che": "scrivi", "foglio": "S", "casella": "B2", "valore": "Flauto - Lea"}) and not K.di_quelli(dict(c_), {"file": "orario musica.xlsx", "che": "scrivi", "foglio": "S", "casella": "B2", "valore": "Flauto - Ivo"}), "una casella alla volta: gli stessi si', una correzione no")
 for sua in ({"casella": "B9"}, {"valore": "333 5550101"}, {"file": "Documenti/altro.xlsx"}):
     ver(not K.di_quelli(dict(c_), {**A_MODO_SUO("B", "Ugo", "Lea")[1], **sua}), "una casella detta per nome, un valore che non c'entra, un altro foglio", sua)
 

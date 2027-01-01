@@ -6875,7 +6875,7 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
     if modo == "piano":
         return permessi_code.motivo_blocco(modo, "normale")
     del_foglio = lambda x: collegamento_pc.chiedi(utente, pc["id"], "file_pc", x, attesa=40)  # noqa: E731
-    if azione == "foglio" and not pronto and a.get("che") == "scrivi" and not a.get("come_prova") and (stato.get("cambi_a_regole") or {}).get("fatti") and (cambi_a_regole.e_lei(a) or cambi_a_regole.di_quelli(stato["cambi_a_regole"], a)):
+    if azione == "foglio" and not pronto and a.get("che") in ("scrivi", "compila") and not a.get("come_prova") and (stato.get("cambi_a_regole") or {}).get("fatti") and (cambi_a_regole.e_lei(a) or cambi_a_regole.di_quelli(stato["cambi_a_regole"], a)):
         return await _scrivi_i_cambi(stato, pc)
     if azione == "foglio" and not pronto and a.get("che") == "scrivi" and not a.get("come_prova") and (no := casella_di_altri.fermo(stato, a)):   # «Dario» sopra a «Posturale - Irma» (1/1/2027)
         return no

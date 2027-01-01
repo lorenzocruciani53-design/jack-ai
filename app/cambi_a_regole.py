@@ -244,15 +244,32 @@ def e_lei(a: dict) -> bool:
     return str(a.get("valore") or "").strip().strip("«»\"'").upper() == PRONTI
 
 
+def _scritti(x, dentro: int = 0):
+    """Tutti i testi che la chiamata vuole scrivere: «valore», o le righe di una tabella."""
+    for v in ((v for k, v in x.items() if k not in _DOVE) if isinstance(x, dict) else x if isinstance(x, (list, tuple)) else ()):
+        if isinstance(v, (dict, list, tuple)) and dentro < 4:
+            yield from _scritti(v, dentro + 1)
+        elif isinstance(v, (str, int, float)) and not isinstance(v, bool) and (t := liscio(str(v)[:400]).strip()):
+            yield t
+
+
+_DOVE = ("file", "che", "foglio", "pc", "spiegazione", "azione", "cartella", "quale", "casella", "colonna", "tutte", "riga")
+
+
 def di_quelli(c: dict, a: dict) -> bool:
-    """L'AI fa a modo suo uno dei cambi gia' trovati: «Sara» → «Dario» in tutta la colonna. Una colonna alla volta, in trentacinque domande, li sbagliava (1/1/2027). Una casella detta per nome, o un valore che non c'entra, sono suoi."""
-    file, v = a["file"] if isinstance(a.get("file"), list) else [a.get("file")], liscio(str(a.get("valore") or "")).strip()
-    if c.get("solo_dirlo") or len(file) != 1 or a.get("casella") or not v or re.split(r"[\\/]", str(file[0] or ""))[-1].lower() != re.split(r"[\\/]", str(c.get("doc") or ""))[-1].lower():
+    """L'AI fa a modo suo i cambi gia' trovati: «Sara» → «Dario» in tutta la colonna, o tutti in una tabella con le colonne sbagliate. In trentacinque domande non ci riusciva (1/1/2027). Un'altra casella, o un valore che non c'entra, sono suoi."""
+    file = a["file"] if isinstance(a.get("file"), list) else [a.get("file")]
+    nomi = [re.split(r"[\\/]", str(x or ""))[-1].lower() for x in (*file, c.get("doc"))]
+    testi = list(dict.fromkeys(_scritti(a)))
+    if c.get("solo_dirlo") or len(nomi) != 2 or nomi[0] != nomi[1] or not testi:
         return False
     if (chiave := repr(sorted((k, str(x)) for k, x in a.items() if k not in ("spiegazione", "pc")))) in c.setdefault("fermate", []):   # la rifa' uguale: lo vuole davvero
         return False
     c["fermate"].append(chiave)
-    return any(n and (v in n or n in v) for n in (liscio(str(x)).strip() for x in c["fatti"]["nuovi"].values()))
+    nuovi = {(liscio(foglio), casella): liscio(str(v)).strip() for (foglio, casella), v in c["fatti"]["nuovi"].items()}
+    if casella := str(a.get("casella") or "").replace("$", "").strip().upper():
+        return any(k[1] == casella and v == testi[0] and k[0] in (liscio(str(a.get("foglio") or k[0])), ) for k, v in nuovi.items())
+    return any(t in nuovi.values() for t in testi) or len(testi) == 1 and any(v and (testi[0] in v or v in testi[0]) for v in nuovi.values())
 
 
 def _a_capo(vero: str, nuovo: str) -> str:

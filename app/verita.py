@@ -551,7 +551,7 @@ def a_mani_vuote(stato: dict) -> str:
     """Due spinte, e nessuno strumento. «Quanto ho speso a novembre?» e' una domanda: «non l'ho fatto, non e' cambiato niente» non le risponde (1/1/2027)."""
     from . import mai_cominciato   # solo qui: si appoggia a questo
     chiesto = str(stato.get("chiesto") or "").strip()
-    domanda = stato.get("sul_pc") and re.search(r"\?\W*$", chiesto) and not mai_cominciato.vuole(chiesto) and not re.match(r"(?i)\W*(?:jack\W+)?(?:(?:mi |ci )?(?:apri|avvi|lanci|chiud|accend|spegn|disegn|mett|aument|abbass|alz)|(?:puoi|potresti|riesci a|can you|could you)\b)", chiesto)
+    domanda = stato.get("sul_pc") and re.search(r"\?\W{0,40}$", chiesto) and not mai_cominciato.vuole(chiesto) and not re.match(r"(?i)\A\W*(?:jack\W+)?(?:(?:mi |ci )?(?:apri|avvi|lanci|chiud|accend|spegn|disegn|mett|aument|abbass|alz)|(?:puoi|potresti|riesci a|can you|could you)\b)", chiesto)
     return _NON_L_HO_VISTO if domanda else _NON_FATTO
 
 

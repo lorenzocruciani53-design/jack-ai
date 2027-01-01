@@ -88,7 +88,7 @@ _ALTRO_SENSO = re.compile(
     r"checkout (?:to|branch|from|code|commit|tag|revision|remote|pull|local|tracking|main|master|origin|new|detached)\b.*|"
     r"(?:pagament\w+|ordin[ei]|bonific\w+|acquist[oi]|payments?|orders?|transfers?) (?:gi[aà] |already )?(?:ricevut|incassat|evas|annullat|rimborsat|received|refunded|cancel)\w*)")
 # Una parola sola che e' la cassa di un negozio; fuori da un browser e' la scheda di un gestionale, o git.
-_CASSA = re.compile(r"(?i)\W*(?:checkout|check out|(?:vai )?alla cassa|pagamento|payment|paiement|zahlen|zahlung|zur kasse|pago|оплата|πληρωμή|ödeme|płatność|platba|(?:अभी )?भुगतान(?: करें)?|जमा करें)\W*")
+_CASSA = re.compile(r"(?i)\A\W*(?:checkout|check out|(?:vai )?alla cassa|pagamento|payment|paiement|zahlen|zahlung|zur kasse|pago|оплата|πληρωμή|ödeme|płatność|platba|(?:अभी )?भुगतान(?: करें)?|जमा करें)\W*")
 _NEGOZIO_DI_APP = re.compile(r"(?i)\b(?:google play|play store|app store|microsoft store|galaxy store)\b")
 
 # ------------------------------------------------------------------ dove si muovono soldi con una parola sola

@@ -77,7 +77,7 @@ def _riempi(stato: dict, righe: list, k: str) -> tuple[list, list[str]]:
         if any(righe_vuote._vuota(v) for c, v in r.items() if str(c) != k) and any(not righe_vuote._vuota(v) for c, v in r.items() if str(c) != k):
             nome, testo = _nei_letti(stato, _n(r[k]), k)
             for c, v in r.items() if nome else ():
-                m = re.fullmatch(r"\s*([^()\[\]]{3,40}?)\s*(?:[(\[]\s*([^()\[\]]{1,8}?)\s*[)\]])?\s*", str(c))
+                m = re.fullmatch(r"([^()\[\]]{3,40}?) ?(?:[(\[] ?([^()\[\]]{1,8}?) ?[)\]])?", " ".join(str(c)[:400].split()))
                 if str(c) == k or not righe_vuote._vuota(v) or not m:
                     continue
                 trovati = {x["v"] for x in re.finditer(rf"(?i)(?:^| · ){re.escape(m[1])}\s{{0,3}}[:=]?\s{{0,3}}(?P<v>\d{{1,7}}(?:[.,]\d{{1,3}})?)\s{{0,3}}(?P<u>[^\s·]{{0,8}})(?= · |$)", testo) if x["u"].lower().strip(".") == (m[2] or "").lower().strip(".")}
