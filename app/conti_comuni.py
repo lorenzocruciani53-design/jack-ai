@@ -211,6 +211,8 @@ def _strada(t: str, prima: list[str]) -> list[str]:
 
     def al_litro(s):
         tutti = {v for m in _AL_LITRO.finditer(s) if 0.3 <= (v := _num(m[1] or m[2])) <= 4}
+        if not tutti and _KM_LITRO.search(s) and re.search(r"\b(?:cost\w+|spend\w+|quanto)\b", s):   # «un'auto che fa 15 km al litro, a 1,80»: il prezzo detto senza euro
+            tutti = {_num(x) for x in re.findall(r"(?<![\w,.])(?:a|con (?:la |il )?(?:benzina|diesel|gasolio) a) ([12][.,]\d{2,3})(?![\d,.]|\s?(?:km|litri|l\b|m\b|metri|%))", s)}
         return tutti.pop() if len(tutti) == 1 else None
     km = [m for m in _KM.finditer(_CONSUMO.sub(" ", _KM_LITRO.sub(" ", t)))]
     note = []

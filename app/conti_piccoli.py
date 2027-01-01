@@ -242,7 +242,7 @@ def _misure(t: str) -> str:
     if m := re.fullmatch(r"(?i)(?:quant[iae] (cm|centimetri|metri|m) (?:sono|è|fa|fanno) |(?:quanto è (?:alto )?)?)(\d) pied[ei](?: e)? (\d{1,2})(?: pollic[ei])?(?: in (?:cm|centimetri|metri))?", t):
         cm = (int(m[2]) * 12 + int(m[3])) * 2.54
         return f"{m[2]} piedi e {m[3]} pollici sono circa **{scritto(cm, 1)} cm**, cioè {scritto(cm / 100)} metri."
-    if m := re.fullmatch(rf"(?i)quant[iae] (second|minut|or|giorn|settiman)[iea] (?:ci sono|ci stanno|ha|sono|dura|ci sono in tutto)(?: in)? (?:un |una |un'|uno )?{_N}? ?(minut|or|giorn|settiman|ann|mes)[oaie](?: (?:di )?(\d+) giorni)?", t):
+    if m := re.fullmatch(rf"(?i)quant[iae] (second|minut|or|giorn|settiman)[iea] (?:(?:ci sono|ci stanno|ha|sono|dura|ci sono in tutto)(?: in)?|in) (?:un |una |un'|uno )?{_N}? ?(minut|or|giorn|settiman|ann|mes)[oaie](?: (?:di )?(\d+) giorni)?", t):
         quanti, a = _num(m[2]) if m[2] else 1.0, m[1].lower()
         da = m[3].lower()
         if da == "mes" and not m[4] or da != "mes" and m[4]:
