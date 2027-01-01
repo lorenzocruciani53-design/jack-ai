@@ -256,4 +256,9 @@ for pezzo in ("<", "<a", "<style>", "<head ", "a", " ", "&", "<br", "</p", "\n",
     prima = time.thread_time()
     M.senza_codice(t), x.vuole(t), x.dove(t), M.apri(b"From: a\r\nSubject: " + t[:60_000].encode() + b"\r\n\r\n" + t.encode())
     ver(time.thread_time() - prima < 1.5, f"in poco tempo: {pezzo!r}", round(time.thread_time() - prima, 2))
+# ---- il freno: la mail spostata al posto dei suoi allegati, ma non se va spostata anche lei
+FRENO = lambda detto: x.fermo({"allegati_da_tirare": ["Download/a.eml"]}, "sposta", {"azione": "sposta", "file": ["Download/a.eml"], "in": "Documenti/Archivio"}, detto)  # noqa: E731
+ver(FRENO("Mettimi gli allegati delle mail in una cartella sul desktop").startswith("NON FATTO") and FRENO("Metti i PDF che stanno nelle mail in una cartella").startswith("NON FATTO"), "gli allegati, non le mail")
+for detto in ("Tirami fuori gli allegati e poi sposta le mail in Archivio", "Salvami gli allegati sul desktop e archivia anche le tre mail", "Estrai gli allegati, e copia quelle mail nei Documenti"):
+    ver(FRENO(detto) == "", f"vanno spostate anche le mail: {detto[-35:]}", FRENO(detto))
 fine()

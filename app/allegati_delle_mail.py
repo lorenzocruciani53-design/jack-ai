@@ -140,10 +140,14 @@ def segna(stato: dict, azione: str, esito: dict) -> None:
         stato["allegati_fuori"] = True
 
 
+# «Tirami fuori gli allegati e poi sposta le mail in Archivio»: le mail vanno spostate davvero
+_ANCHE_LE_MAIL = re.compile(r"(?i)\b(?:spost|copi|mett|archivi|zipp|comprim|convert|trasform|salv)\w{0,8} (?:anche |poi |pure |tutte )?(?:le|quelle|queste|tre|due) (?:\w{1,10} )?(?:e-?mail|mail|messaggi|posta)\b(?! (?:dei|degli|con gli|senza) )")
+
+
 def fermo(stato: dict, azione: str, a: dict, chiesto) -> str:
     """Le mail copiate o zippate al posto dei loro allegati. Una volta sola. "" = si puo' fare."""
     file = [str(f) for f in ([a["file"]] if isinstance(a.get("file"), str) else a.get("file") or [])]
-    if azione not in ("copia", "sposta", "comprimi", "scrivi", "converti") or not stato.get("allegati_da_tirare") or stato.get("allegati_fuori") or stato.get("allegati_fermato") or not file or not all(mail_salvata.e_una_mail(f) for f in file):
+    if azione not in ("copia", "sposta", "comprimi", "scrivi", "converti") or not stato.get("allegati_da_tirare") or stato.get("allegati_fuori") or stato.get("allegati_fermato") or not file or not all(mail_salvata.e_una_mail(f) for f in file) or _ANCHE_LE_MAIL.search(str(chiesto or "")[:6000]):
         return ""
     stato["allegati_fermato"] = True
     return "NON FATTO: cosi' si sposta la mail intera, e l'utente vuole i suoi allegati. Si tirano fuori con: pc_file_cambia " + json.dumps(chiamata(stato["allegati_da_tirare"], dove(chiesto)), ensure_ascii=False)
