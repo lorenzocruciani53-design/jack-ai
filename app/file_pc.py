@@ -1478,8 +1478,9 @@ def _altrove(quali: list[Path]) -> str:
 
 def comprimi(a: dict) -> dict:
     """Uno o piu' file, o una cartella intera, in uno zip accanto (o dove dice «in»)."""
-    nomi = [str(x) for x in ([a["nomi"]] if isinstance(a.get("nomi"), str) else a["nomi"] if isinstance(a.get("nomi"), list) else []) if str(x or "").strip()]   # come si chiamano li' dentro: i suoi file restano col loro nome (1/1/2027)
-    if len(nomi) == 1 and nomi[0].lower().rstrip().endswith(".zip"):   # e' il nome dello zip, non di quello che ci va dentro
+    nomi = [str(x or "").strip() for x in ([a["nomi"]] if isinstance(a.get("nomi"), str) else a["nomi"] if isinstance(a.get("nomi"), list) else [])]   # una casella vuota = quel file tiene il suo nome. Come si chiamano li' dentro: i suoi file restano col loro nome (1/1/2027)
+    nomi = nomi if any(nomi) else []
+    if len(nomi) == 1 and nomi[0].lower().endswith(".zip"):   # e' il nome dello zip, non di quello che ci va dentro
         detto, nomi, nome_zip = str(a.get("in") or "").strip(), [], _nome_buono(re.split(r"[\\/]", nomi[0])[-1])
         if not detto.lower().endswith(".zip"):
             a = {**a, "in": detto.rstrip("/\\") + "/" + nome_zip if detto else nome_zip}
@@ -1501,14 +1502,17 @@ def comprimi(a: dict) -> dict:
     z = _libero(z)
     if len(nomi) == 1 and (len(quali) > 1 or "{n}" in nomi[0]):
         modello = nomi[0] if "{n}" in nomi[0] else re.sub(r"(\.\w{1,5})?$", r" {n}\1", nomi[0], count=1)
-        nomi = [modello.replace("{n}", str(i)) for i in range(1, len(quali) + 1)]
+        foto = (".jpg", ".jpeg", ".png", ".webp", ".heic", ".bmp", ".tif", ".tiff", ".gif")
+        che, k = Path(modello).suffix.lower(), iter(range(1, len(quali) + 1))   # «COGNOME_{n}.jpg» con dentro anche titoli.txt: quello non e' una foto, e resta com'e'
+        nomi = ["" if che in foto and p.suffix.lower() not in foto and p.is_file() else modello.replace("{n}", str(next(k))) for p in quali]
     if nomi and len(nomi) != len(quali):
         raise Errore(f"I file sono {len(quali)} ({_elenco([p.name for p in quali], 12)}) e i nomi {len(nomi)}: devono essere uno per ognuno, nello stesso ordine di «file».")
     lato = int(m[0]) if (m := re.search(r"\d{2,5}", str(a.get("lato") or ""))) else 0
     dentro, presi = [], set()
     for i, p in enumerate(quali):
-        nome, n = _nome_buono(nomi[i], p) if nomi else p.name, 1
-        if nomi and nome.lower() in presi:
+        suo = nomi[i] if nomi else ""
+        nome, n = _nome_buono(suo, p) if suo else p.name, 1
+        if suo and nome.lower() in presi:
             raise Errore(f"Due file nello zip avrebbero lo stesso nome, «{nome}».")
         while nome.lower() in presi:   # due «foto.jpg» da due cartelle: nello zip il secondo prenderebbe il posto del primo
             n += 1
@@ -1531,8 +1535,11 @@ def comprimi(a: dict) -> dict:
                 if time.monotonic() > fine:
                     raise Errore("Sono troppe foto da rimpicciolire in una volta: falle un po' per volta.")
                 q, nome, com_e = rifare.per_lo_zip(vero, come.name, lato, str(a.get("formato") or "").lower().strip(" .*"), Path(cassetto.name), i)
-                if nome != come.name and any(j != i and x.as_posix().lower() == come.with_name(nome).as_posix().lower() for j, (_v, x) in enumerate(dentro)):   # «mare.png» diventa «mare.jpg», e c'era gia'
-                    nome = f"{Path(nome).stem} (2){Path(nome).suffix}"
+                if nome != come.name:   # «mare.png» diventa «mare.jpg», e c'era gia' (anche due volte, con «mare.webp»)
+                    occupati, base, n = {x.as_posix().lower() for j, (_v, x) in enumerate(dentro) if j != i}, Path(nome), 1
+                    while come.with_name(nome).as_posix().lower() in occupati:
+                        n += 1
+                        nome = f"{base.stem} ({n}){base.suffix}"
                 dentro[i] = (q, come.with_name(nome))
                 venute[i] = com_e
         with zipfile.ZipFile(provvisorio, "w", zipfile.ZIP_DEFLATED, compresslevel=5, strict_timestamps=False) as f:

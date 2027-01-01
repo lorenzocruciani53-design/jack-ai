@@ -67,4 +67,13 @@ ver("Desktop/Porto.zip" in testo and sorted(z) == sorted(TRE), "anche con la car
 for strano in (None, 3, {"a": 1}, [None, ""], [3, None], ""):
     testo, z = fai(file=TRE[1:], nomi=strano, lato={"x": 1}, formato=["zip"])
     ver(sorted(z) == sorted(TRE[1:]) or "devono essere uno per ognuno" in testo or len(z) == 2, f"nomi={strano!r}: non cade", (testo[:200], list(z)))
+testo, z = fai(file=["faro di notte.png", "gabbiano.jpg", "titoli.txt"], nomi=["A_1.jpg", None, None])
+ver(list(z) == ["A_1.jpg", "gabbiano.jpg", "titoli.txt"], "una casella vuota: quel file tiene il suo nome", (testo, list(z)))
+testo, z = fai(file=QUATTRO, nomi=["BASSI_{n}.jpg"])
+ver(list(z) == ["BASSI_1.jpg", "BASSI_2.jpg", "BASSI_3.jpg", "titoli.txt"], "un testo fra le foto non diventa «BASSI_4.jpg»", (testo, list(z)))
+(LI / "uguali").mkdir()
+for est in ("png", "webp", "jpg"):
+    Image.new("RGB", (300, 200), (90, 90, 90)).save(LI / "uguali" / f"mare.{est}")
+testo, z = fai(file=["uguali/mare.png", "uguali/mare.webp", "uguali/mare.jpg"], formato="jpg")
+ver(len(z) == 3 and all(n.endswith(".jpg") for n in z), "mare.png, mare.webp e mare.jpg diventano tre foto", (testo, list(z)))
 fine()

@@ -29,7 +29,7 @@ ver(b"20270222T150000" in dentro and b"20270219" not in dentro and dentro.count(
 note = [str(m["content"])[50:260] for v in volte for m in v if m.get("role") == "user" and "Jack, non dell'utente" in str(m.get("content"))]
 ver(not note and r["reply"].startswith(DETTO) and "Attenzione" not in r["reply"], "al primo colpo", (note, r["reply"][-300:]))
 
-for detta, vuole in (("Data gg/mm/aaaa", "data"), ("Data (gg/mm/aaaa)", "data"), ("Inizio hh:mm", "inizio"), ("Data dd/mm/yyyy", "data"), ("Data", "data"), ("Ora inizio", "inizio")):
+for detta, vuole in (("Data gg/mm/aaaa", "data"), ("Data (gg/mm/aaaa)", "data"), ("Inizio hh:mm", "inizio"), ("Data GG/MM/AAAA", "data"), ("Data dd/mm/yyyy", "data"), ("Data", "data"), ("Ora inizio", "inizio")):
     voci = file_per_app._voci([["Titolo", *(["Data"] if vuole != "data" else []), detta], ["Cena", *(["01/02/2027"] if vuole != "data" else []), "x"]], file_per_app._COLONNE_EVENTI, "data")
     ver(voci[0].get(vuole) == "x", f"la colonna «{detta}»", voci)
 ver(nella_cartella.da_mandare("elenco.csv", "\ufeffNome;Città\r\nAda;Forlì\r\n".encode()) == {"testo": "Nome;Città\nAda;Forlì\n"}, "una tabella .csv viaggia da testo")

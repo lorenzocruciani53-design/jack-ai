@@ -8,6 +8,7 @@ Solo regole, niente AI. Sta sul server: vale per ogni computer."""
 from __future__ import annotations
 
 import csv
+import functools
 import io
 import itertools
 import re
@@ -566,15 +567,21 @@ _PERIODI = ((re.compile(r"\bbim(?:estr\w*|ensil\w*)\b", _I), 2), (re.compile(r"\
             (re.compile(r"\b(?:ann[oi]|annu\w+|year\w*|mes[ei]|mensil\w*|month\w*)\b", _I), 12), (re.compile(r"\b(?:met[aà]|doppi\w|raddoppi\w*|half|twice|double|coppia)\b", _I), 2))
 
 
+@functools.lru_cache(maxsize=4)
+def _quanti_e_letti(chiesto: str, risposta: str, fonti: tuple) -> tuple[frozenset, frozenset]:
+    """Una volta per risposta: con quaranta cifre «al mese» e quattro documenti grandi si rileggeva tutto quaranta volte, quattro secondi (1/1/2027)."""
+    dove = " \n ".join([chiesto, risposta, *fonti])
+    quanti = {int(x[1]) for x in _QUANTI.finditer(_UNA_PAROLA.sub(lambda x: _A_PAROLE[x[0].lower()], dove))} | {n for r, n in _PERIODI if r.search(dove)}
+    return frozenset(quanti - {0, 1}), frozenset(v for t in fonti for x in list(_SOLDI.finditer(t))[:400] if (v := float(conti_giusti.numero(x[1] or x[2] or x[3]))) > 0)
+
+
 def _la_sua_parte(chiesto: str, risposta: str, detto: str, fonti: list) -> bool:
     """La cifra detta e' una di quelle lette, divisa o moltiplicata per un numero che sta scritto nella richiesta, nella risposta o in quello che ha letto."""
     if not _A_PARTI.search(chiesto[:4000]):
         return False
-    dove = " \n ".join([chiesto[:4000], risposta[:8000], *(str(t)[:20_000] for t in fonti[:12])])
-    quanti = {int(x[1]) for x in _QUANTI.finditer(_UNA_PAROLA.sub(lambda x: _A_PAROLE[x[0].lower()], dove))} | {n for r, n in _PERIODI if r.search(dove)}
+    quanti, letti = _quanti_e_letti(chiesto[:4000], risposta[:8000], tuple(str(t)[:20_000] for t in fonti[:12]))
     voluto = float(conti_giusti.numero(detto))
-    letti = {float(conti_giusti.numero(x[1] or x[2] or x[3])) for t in fonti[:12] for x in list(_SOLDI.finditer(str(t)[:20_000]))[:400]}
-    return any(abs(v / n - voluto) < 0.0051 or abs(v * n - voluto) < 0.0051 for n in quanti - {0, 1} for v in letti if v > 0)
+    return any(abs(v / n - voluto) < 0.0051 or abs(v * n - voluto) < 0.0051 for n in quanti for v in letti)
 
 
 def _inventato(stato: dict, chiesto: str, risposta: str, m: re.Match) -> str:
