@@ -806,7 +806,7 @@
   "fonte": "https://www.smartworld.it/guide/come-disinstallare-programma-windows-11.html"},
  {"nome": "Fare una bella presentazione",
   "chiede": ["come si fa una presentazione powerpoint", "come fare delle belle slide", "quante slide per 10 minuti", "quanto testo in una slide", "regola 10 20 30"],
-  "anche": ["presentazione per la tesi", "come si fa un powerpoint", "come presentare un progetto", "grandezza del carattere nelle slide"],
+  "anche": ["come si fa una presentazione", "presentazione per la tesi", "come si fa un powerpoint", "come presentare un progetto", "grandezza del carattere nelle slide"],
   "sapere": "Prima decidere in una frase che cosa devono ricordare, poi le slide. Una sola idea per slide, titolo che la dice per intero («Le vendite sono salite del 20%», non «Vendite»), poche parole o un'immagine grande. Una slide ogni uno o due minuti: una regola famosa dice 10 slide, 20 minuti, carattere da almeno 30. Due colori, un carattere, niente animazioni inutili. Un grafico semplice vale più di una tabella. Le slide aiutano chi parla: non si leggono. Provarla ad alta voce col timer almeno due volte, e portare anche una copia in PDF.",
   "fonte": "https://ahaslides.com/it/blog/10-20-30-rule-presentations"},
  {"nome": "Imparare a programmare da zero",
@@ -839,5 +839,10 @@
   "chiede": ["come si collega una stampante", "collegare la stampante al wifi", "installare la stampante su windows 11", "il pc non trova la stampante"],
   "anche": ["aggiungere una stampante", "stampante nuova come si installa", "collegare la stampante al telefono", "stampante col cavo usb come si installa"],
   "sapere": "Prima la stampante va messa sullo stesso Wi-Fi del computer: dal suo schermo, menu Rete o Wi-Fi; se non ha schermo, con l'app della marca. Poi su Windows 11: Start, Impostazioni, Bluetooth e dispositivi, Stampanti e scanner, Aggiungi dispositivo; quando compare si sceglie e si stampa una pagina di prova. Col cavo USB si attacca e di solito Windows fa da solo. Su Mac: Impostazioni di Sistema, Stampanti e scanner, Aggiungi. Se non la trova: spegnere e riaccendere stampante e router, controllare che la rete sia la stessa (non quella degli ospiti), scaricare il programma dal sito della marca.",
-  "fonte": "https://www.smartworld.it/guide/come-configurare-stampante-windows-11.html"}
+  "fonte": "https://www.smartworld.it/guide/come-configurare-stampante-windows-11.html"},
+ {"nome": "Excel: i primi passi",
+  "chiede": ["come si usa excel", "excel per principianti", "imparare excel da zero", "come si scrive una formula in excel"],
+  "anche": ["non so usare excel", "cosa serve sapere di excel", "cos'è una cella in excel", "excel per un colloquio di lavoro"],
+  "sapere": "Il foglio è una griglia: ogni casella (cella) ha un nome, come B3: colonna B, riga 3. 1) Si clicca, si scrive, Invio. 2) Una formula comincia sempre con =: =B2+B3, =B2*3, =SOMMA(B2:B10); se cambia un numero, il risultato si aggiorna. 3) Si copia in basso trascinando il quadratino nell'angolo della cella. 4) Il $ blocca una cella: $B$1 non si sposta copiando. 5) Prima riga con i titoli, una cosa per colonna, niente righe vuote in mezzo. Poi, in ordine: ordinare e filtrare, MEDIA, SE, CERCA.VERT, grafici, tabelle pivot. Per provare: le spese del mese, con il totale in fondo. Ctrl+Z annulla.",
+  "fonte": "https://www.aranzulla.it/come-usare-excel-17592.html"}
 ]

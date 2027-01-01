@@ -1082,5 +1082,15 @@
   "anche": ["cos'è la borsa", "come si guadagna con le azioni", "cosa sono i dividendi", "giocare in borsa"],
   "sapere": "Un'azione è un pezzetto di un'azienda: chi la compra ne diventa socio. La Borsa è il mercato dove questi pezzetti passano di mano: il prezzo sale se tanti comprano e scende se tanti vendono. Si guadagna in due modi: rivendendo a un prezzo più alto o con il dividendo, la parte di utili che alcune aziende danno ai soci. Si può perdere anche molto, fino a tutto se l'azienda fallisce: per questo ci vanno solo soldi che non servono per anni, divisi fra tante aziende. Per comprare serve un conto titoli in banca o un intermediario autorizzato: il controllo si fa sul sito della Consob.",
   "mai": "Dire quali azioni comprare, o promettere un guadagno.",
-  "fonte": "https://www.consob.it/web/investor-education/i-mercati-finanziari"}
+  "fonte": "https://www.consob.it/web/investor-education/i-mercati-finanziari"},
+ {"nome": "Notaio: quanto costa per comprare casa",
+  "chiede": ["quanto costa un notaio", "quanto costa il notaio per comprare casa", "parcella del notaio", "chi sceglie il notaio"],
+  "anche": ["preventivo del notaio", "chi paga il notaio", "spese notarili per il mutuo", "risparmiare sul notaio"],
+  "sapere": "Dal 2012 non ci sono tariffe fisse: ogni notaio fa il suo prezzo, quindi conviene chiedere due o tre preventivi scritti, gratis. Cambia col valore della casa. Per una casa normale la parcella è di solito fra 1.500 e 3.500 euro; col mutuo c'è un secondo atto da pagare. Attenzione: nel conto ci sono anche le tasse, che il notaio incassa per lo Stato e che non si possono trattare. Farsi scrivere separati parcella, IVA, tasse e visure. Lo sceglie e lo paga chi compra: né agenzia né banca possono imporlo.",
+  "fonte": "https://www.money.it/quanto-costa-notaio-acquisto-casa-donazioni-testamento"},
+ {"nome": "Vendere su Vinted: da dove cominciare",
+  "chiede": ["come si vende su vinted", "come funziona vinted per vendere", "quanto trattiene vinted", "come spedire con vinted"],
+  "anche": ["foto per vinted", "quando arrivano i soldi di vinted", "non vendo niente su vinted", "che prezzo mettere su vinted"],
+  "sapere": "Chi vende non paga commissioni: protezione e spedizione le paga chi compra. 1) Foto alla luce del giorno: davanti, dietro, etichetta, difetti. 2) Titolo con marca, capo, taglia e colore; difetti scritti chiari. 3) Prezzo: guardare gli stessi capi già in vendita e stare un po' sotto, lasciando spazio all'offerta. 4) Venduto: si stampa o si mostra il codice dell'etichetta, si imballa bene e si porta al punto entro i giorni indicati. 5) I soldi si sbloccano quando chi compra conferma, o dopo 2 giorni senza reclami; poi si passano sul conto. Mai accordarsi o farsi pagare fuori dall'app.",
+  "fonte": "https://www.smartworld.it/guide/come-vendere-su-vinted-tutti-passaggi-consigli.html"}
 ]
