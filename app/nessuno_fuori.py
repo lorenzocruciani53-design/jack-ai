@@ -198,6 +198,12 @@ def _senza_offerte(risposta: str) -> str:
     return " ".join(fuori)
 
 
+def _col_nome_del_file(dove: str, righe: list[set[str]]) -> bool:
+    """«luce gennaio.pdf», e nel foglio c'e' la riga «Luce, gennaio»: e' lei, anche se l'importo li' e' portato al mese (1/1/2027)."""
+    parole = {p for p in _in_parole(re.split(r"[\\/]", dove)[-1].rsplit(".", 1)[0].replace("_", " ")) if len(p) > 2 and not p.isdigit()}
+    return len(parole) >= 2 and any(parole <= r for r in righe)
+
+
 def _senza_posto(stato: dict, chiesto: str, anche: str) -> list[tuple[str, str]]:
     """I documenti letti di cui non c'e' niente ne' in quello che ha scritto, ne' nei fogli che c'erano gia', ne' in «anche» (la risposta)."""
     if not _IN_UN_POSTO.search(chiesto) or not _GRUPPO.search(chiesto) or _SOLO_ALCUNI.search(chiesto):
@@ -210,6 +216,7 @@ def _senza_posto(stato: dict, chiesto: str, anche: str) -> list[tuple[str, str]]
     altri = [t for t in map(str, stato.get("letti_pc") or ()) if (m := re.match(r"\s{0,3}«([^»\n]{1,300})»", t)) and m[1] not in suoi and not any(f"«{d}»" in t for d in suoi)]   # il foglio com'era: chi c'e' gia' non manca
     piatti = [(liscio(t), re.sub(r"\D", "", t), t) for t in (scritto, "\n".join(altri), anche)]
     fuori, messi, detto = [], 0, liscio(chiesto)
+    righe = [set(_in_parole(r)) for r in scritto.splitlines()[:2000] if r.strip()]
     for dove, testo in insieme:
         numeri, nomi = dentro_i_documenti._segni(testo, [t for d, t in insieme if d != dove])
         testa = liscio("\n".join([r for r in testo.splitlines() if r.strip()][:6]))
@@ -218,7 +225,7 @@ def _senza_posto(stato: dict, chiesto: str, anche: str) -> list[tuple[str, str]]
             continue
         if any(re.search(rf"(?<!\w){re.escape(n)}(?!\w)", detto) for n in (di_lui & _in_parole(_chi(testo)) or di_lui - _SALUTI)):   # «aggiungi Testa»: ne vuole uno, non tutti. «Ciao» non e' un nome
             return []
-        if _c_e(numeri, nomi, testa, testo, *piatti[0]):
+        if _c_e(numeri, nomi, testa, testo, *piatti[0]) or _col_nome_del_file(dove, righe):
             messi += 1
         elif not any(_c_e(numeri, nomi, testa, testo, *p) for p in piatti[1:]):
             fuori.append((dove, testo))

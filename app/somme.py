@@ -559,6 +559,24 @@ def _torna_a_parole(risposta: str, m: re.Match, detto: str, fonti: list) -> bool
     return any(uguale(sum(v for i, v in enumerate(altri) if quali >> i & 1)) for quali in range(3, 1 << len(altri)) if quali & (quali - 1))
 
 
+# «Quanto viene al mese», «a testa», «metà per uno»: la cifra giusta e' una di quelle lette divisa (o moltiplicata) per quanti sono, e non sta scritta da nessuna parte (1/1/2027: «42,10 al mese», da una bolletta di due mesi, passava per inventata).
+_A_PARTI = re.compile(r"\b(?:al|ogni|per|a|in un) (?:mes[ei]|giorn[oi]|settiman\w|ann[oi]|trimestr\w|bimestr\w|test[ae]|persona|uno|ciascun\w|ognun\w)\b|\ball[ao]? ?['’]?(?:settimana|anno|ora)\b|\b(?:mensil\w*|settimanal\w*|giornalier\w*|annual\w*|annu[oaie]|ciascun\w|ognun\w|met[aà]|divid\w*|divis\w*|ripart\w*|"
+                      r"spartit\w*|spett\w*|quota|quote|rat[ae]|doppi\w|raddoppi\w*|per (?:month|week|day|year|person|head)|each|monthly|weekly|yearly|split|half|twice|double)\b", _I)
+_PERIODI = ((re.compile(r"\bbim(?:estr\w*|ensil\w*)\b", _I), 2), (re.compile(r"\b(?:trimestr\w*|quarter\w*)\b", _I), 3), (re.compile(r"\bquadrimestr\w*\b", _I), 4), (re.compile(r"\bsemestr\w*\b", _I), 6), (re.compile(r"\b(?:settiman\w*|weekly|week)\b", _I), 7),
+            (re.compile(r"\b(?:ann[oi]|annu\w+|year\w*|mes[ei]|mensil\w*|month\w*)\b", _I), 12), (re.compile(r"\b(?:met[aà]|doppi\w|raddoppi\w*|half|twice|double|coppia)\b", _I), 2))
+
+
+def _la_sua_parte(chiesto: str, risposta: str, detto: str, fonti: list) -> bool:
+    """La cifra detta e' una di quelle lette, divisa o moltiplicata per un numero che sta scritto nella richiesta, nella risposta o in quello che ha letto."""
+    if not _A_PARTI.search(chiesto[:4000]):
+        return False
+    dove = " \n ".join([chiesto[:4000], risposta[:8000], *(str(t)[:20_000] for t in fonti[:12])])
+    quanti = {int(x[1]) for x in _QUANTI.finditer(_UNA_PAROLA.sub(lambda x: _A_PAROLE[x[0].lower()], dove))} | {n for r, n in _PERIODI if r.search(dove)}
+    voluto = float(conti_giusti.numero(detto))
+    letti = {float(conti_giusti.numero(x[1] or x[2] or x[3])) for t in fonti[:12] for x in list(_SOLDI.finditer(str(t)[:20_000]))[:400]}
+    return any(abs(v / n - voluto) < 0.0051 or abs(v * n - voluto) < 0.0051 for n in quanti - {0, 1} for v in letti if v > 0)
+
+
 def _inventato(stato: dict, chiesto: str, risposta: str, m: re.Match) -> str:
     """Quella cifra non l'ha letta, non l'ha detta l'utente, e non e' il risultato di un conto. Prima si guardava solo la prima, e in «0,42 € al km fa 191,52 €» la prima l'aveva detta lui (25/12/2026)."""
     detto = m[1] or m[2] or m[3]
@@ -568,7 +586,7 @@ def _inventato(stato: dict, chiesto: str, risposta: str, m: re.Match) -> str:
         return ""
     try:
         fonti = [chiesto, *(stato.get("letti_pc") or []), *(str(t) for _chi, t in stato.get("detti_prima") or [])]
-        if _c_era(detto, fonti) or _torna_a_parole(risposta, m, detto, fonti):
+        if _c_era(detto, fonti) or _torna_a_parole(risposta, m, detto, fonti) or _la_sua_parte(chiesto, risposta, detto, fonti):
             return ""
     except ValueError:
         return ""
