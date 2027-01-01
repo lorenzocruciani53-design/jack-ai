@@ -1,5 +1,6 @@
 """Togliere una riga intera da una tabella di un Word o di una presentazione (1/1/2027): «15:00 | Tombola | Piazza» diceva sempre che non c'era."""
 import io
+import zipfile
 
 from casa_finta import DOC, fine, jack, pulita, ver  # noqa: I001 - per prima: vuota le chiavi
 
@@ -77,6 +78,44 @@ try:
     ver([r.cells[1].text for r in t.rows] == ["Che cosa", "Santa messa", "Concerto"], "anche in una presentazione")
 except ImportError:
     pass
+
+# Le righe di una tabella dentro a un'altra, e quelle coperte da una casella unita di sopra
+d = docx.Document()
+t = d.add_table(rows=3, cols=2)
+for i, r in enumerate((("Uno", "Due"), ("Tre", "Quattro"), ("Cinque", "Sei"))):
+    t.cell(i, 0).text, t.cell(i, 1).text = r
+n = t.cell(1, 1).add_table(rows=2, cols=2)
+for i, r in enumerate((("x1", "x2"), ("y1", "y2"))):
+    n.cell(i, 0).text, n.cell(i, 1).text = r
+b = io.BytesIO()
+d.save(b)
+x = righe(C.senza_la_riga(b.getvalue(), "a.docx", "Tre | Quattro\nx1 | x2")[0])
+ver(x == [("Uno", "Due"), ("Cinque", "Sei")], "la riga e quella dentro di lei, insieme: le righe dopo restano", x)
+
+
+def odt(corpo) -> bytes:
+    b = io.BytesIO()
+    with zipfile.ZipFile(b, "w") as z:
+        z.writestr("mimetype", "application/vnd.oasis.opendocument.text")
+        z.writestr("content.xml", '<?xml version="1.0" encoding="UTF-8"?><office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0"><office:body><office:text>'
+                   f'<table:table table:name="T"><table:table-column table:number-columns-repeated="3"/>{corpo}</table:table></office:text></office:body></office:document-content>', zipfile.ZIP_DEFLATED)
+        z.writestr("META-INF/manifest.xml", "<manifest/>")
+    return b.getvalue()
+
+
+casella = lambda t, a="": f"<table:table-cell{a}><text:p>{t}</text:p></table:table-cell>"  # noqa: E731
+fila = lambda *k: "<table:table-row>" + "".join(k) + "</table:table-row>"  # noqa: E731
+COPERTA = "<table:covered-table-cell/>"
+su = odt(fila(casella("Sabato", ' table:number-rows-spanned="2"'), casella("Cena"), casella("Tendone")) + fila(COPERTA, casella("Ballo"), casella("Piazza")) + fila(casella("Domenica"), casella("Messa"), casella("Chiesa")))
+try:
+    C.senza_la_riga(su, "festa.odt", "Ballo | Piazza")
+    no = ""
+except C.Errore as e:
+    no = str(e)
+ver("unite" in no, "LibreOffice: la riga coperta da una casella di sopra non si toglie, la tabella si romperebbe", no)
+x = C.senza_la_riga(odt(fila(casella("A"), casella("B"), casella("C")) + fila(casella("Titolo", ' table:number-columns-spanned="2"'), COPERTA, casella("Piazza"))), "festa.odt", "Titolo | Piazza")
+x = zipfile.ZipFile(io.BytesIO(x[0])).read("content.xml").decode() if x else ""
+ver("Titolo" not in x and "<text:p>A</text:p>" in x, "LibreOffice: una casella larga, unita di lato, si toglie con la sua riga", x[-300:])
 
 pulita()
 DOC.mkdir(parents=True, exist_ok=True)

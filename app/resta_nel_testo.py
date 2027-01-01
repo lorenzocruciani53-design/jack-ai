@@ -92,6 +92,11 @@ def segna(stato: dict, azione: str, a: dict, esito: dict) -> None:
     qui[chi] = c
 
 
+def adesso(stato: dict, a: dict) -> str:
+    """Il testo del documento com'e' adesso, coi cambi fatti in questa richiesta. "" = non l'ha letto."""
+    return str(((stato.get("testo_cambiato") or {}).get(_file(a)) or {}).get("adesso") or "")
+
+
 def _rimasti(c: dict, chiesto: str) -> list[tuple[str, str]]:
     """[(il dato di prima, la riga dove c'e' ancora)]."""
     righe, fuori = [" ".join(r.split()) for r in c["adesso"].split("\n")[:6000] if r.strip()], []

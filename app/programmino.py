@@ -1,24 +1,35 @@
 """Un programmino di conti scritto da un'AI, fatto girare in un recinto (1/1/2027).
 
 Le medie coi voti «6-», le bottiglie a casse da sei, le ore a cavallo della mezzanotte: a mente un'AI le sbaglia, ma il programma che le calcola lo scrive bene. Questo lo esegue, un pezzo alla volta, senza mai passare da exec:
-si leggono solo i pezzi di Python che servono a fare conti (cicli, condizioni, funzioni, liste, dizionari), con le sole funzioni di questo elenco. Niente import, niente file, niente rete, niente attributi: quello che non c'e'
-qui fa fermare tutto. Passi, grandezza dei testi, delle liste e dei numeri hanno un tetto.
+si leggono solo i pezzi di Python che servono a fare conti (cicli, condizioni, funzioni, liste, dizionari), con le sole funzioni di questo elenco. Niente file, niente rete, niente attributi: quello che non c'e' qui fa fermare tutto.
+Il server e' di tutti, e ogni cosa si paga prima di farla:
+- il tempo: ogni passo, e ogni cosa che Python fa in un colpo solo (ordinare, confrontare, copiare) vale i passi che merita; ogni 300 si guarda l'orologio;
+- la memoria: ogni lista o testo che nasce si conta una volta, e non si restituisce: cosi' non importa chi la tiene;
+- la profondita': confrontare o usare come chiave una cosa dentro l'altra cinquantamila volte fa cadere Python intero, non solo il programmino.
 esegui(codice, nomi) -> i nomi alla fine. Fermo = non si puo' eseguire, col perche' (da ridare all'AI)."""
 from __future__ import annotations
 
 import ast
 import datetime
+import gc
+import math
 import operator
 import re
+import time
+import types
 from decimal import ROUND_HALF_UP, Decimal
+from sys import getsizeof
+from zoneinfo import ZoneInfo
 
-PASSI, GRANDE, FONDO = 400_000, 60_000, 24
-_SVELTE = frozenset(("len", "isinstance", "range", "numero", "ore", "data", "durata", "festivo", "print", "bool"))
-_GUARDANO_TUTTO = frozenset("sort index count remove copy union intersection difference issubset reverse split replace find".split())
+PASSI, TEMPO, SPAZIO, GRANDE, FONDO = 4_000_000, 2.5, 120_000_000, 60_000, 24
+_INTERO = 1 << 200
 
 
 class Fermo(Exception):
     """Non si puo' eseguire."""
+
+    def __init__(self, perche=""):
+        super().__init__(str(perche)[:1500])
 
 
 class _Ritorna(Exception):
@@ -35,39 +46,44 @@ class _Continua(Exception):
     pass
 
 
-_DUE = {ast.Add: operator.add, ast.Sub: operator.sub, ast.Mult: operator.mul, ast.Div: operator.truediv, ast.FloorDiv: operator.floordiv, ast.Mod: operator.mod, ast.Pow: operator.pow, ast.BitOr: operator.or_, ast.BitAnd: operator.and_}
+_DUE = {ast.Add: operator.add, ast.Sub: operator.sub, ast.Mult: operator.mul, ast.Div: operator.truediv, ast.FloorDiv: operator.floordiv, ast.Mod: operator.mod, ast.Pow: operator.pow, ast.BitOr: operator.or_, ast.BitAnd: operator.and_, ast.BitXor: operator.xor}
 _CONFRONTI = {ast.Eq: operator.eq, ast.NotEq: operator.ne, ast.Lt: operator.lt, ast.LtE: operator.le, ast.Gt: operator.gt, ast.GtE: operator.ge, ast.Is: operator.is_, ast.IsNot: operator.is_not, ast.In: lambda a, b: a in b, ast.NotIn: lambda a, b: a not in b}
-_METODI = {str: set("zfill strip lstrip rstrip lower upper split replace startswith endswith find join isdigit isalpha title capitalize count index partition rpartition removeprefix removesuffix splitlines casefold".split()), list: set("append extend sort index count pop insert reverse copy remove".split()),
-           dict: set("get items keys values setdefault update pop copy".split()), set: set("add update discard union intersection difference copy issubset".split()), tuple: {"index", "count"}, float: {"is_integer"},
-           datetime.date: {"weekday", "isoweekday", "isoformat"}}
-_CAMPI = {datetime.date: {"year", "month", "day"}, datetime.timedelta: {"days"}}
-_ERRORI = {"ValueError": ValueError, "TypeError": TypeError, "KeyError": KeyError, "IndexError": IndexError, "ZeroDivisionError": ZeroDivisionError, "AttributeError": AttributeError, "Exception": Exception}
+_METODI = {str: frozenset("zfill ljust rjust center strip lstrip rstrip lower upper swapcase split rsplit replace startswith endswith find rfind index rindex count join isdigit isdecimal isnumeric isalpha isalnum isspace isupper islower title capitalize partition rpartition removeprefix removesuffix splitlines casefold".split()),
+           list: frozenset("append extend insert sort index count pop remove reverse copy clear".split()), dict: frozenset("get items keys values setdefault update pop popitem copy clear most_common".split()), tuple: frozenset(("index", "count")), float: frozenset(("is_integer",)), int: frozenset(("is_integer",)),
+           set: frozenset("add update discard remove pop clear copy union intersection difference symmetric_difference issubset issuperset isdisjoint intersection_update difference_update symmetric_difference_update".split()),
+           datetime.date: frozenset("weekday isoweekday isoformat isocalendar replace strftime date toordinal".split()), datetime.timedelta: frozenset(("total_seconds",))}
+_CAMPI = {datetime.date: ("year", "month", "day"), datetime.timedelta: ("days", "seconds")}
+_ERRORI = {e.__name__: e for e in (ValueError, TypeError, KeyError, IndexError, ZeroDivisionError, AttributeError, OverflowError, ArithmeticError, LookupError, AssertionError, StopIteration, Exception)}
+_SUL_POSTO = {ast.BitOr: "update", ast.BitAnd: "intersection_update", ast.Sub: "difference_update", ast.BitXor: "symmetric_difference_update"}
+_COPPIE, _VISTE, _LETTORE = type({}.items()), (type({}.keys()), type({}.values()), type({}.items())), type(iter([]))
+_PIENE = (str, list, dict, set, tuple, *_VISTE)
+_SEMPLICI = (str, int, float, type(None), datetime.date, datetime.timedelta)   # quello che si puo' scrivere in un testo
+_FORMA = re.compile(r"(?:[ 0*]?[<>^])?[+ -]?(?:\d{1,2})?[,_]?(?:\.\d{1,2})?[fdgse%]?")
+_NUMERO = re.compile(r"(?:€|eur|euro)? {0,2}([+-]?) {0,2}(?:€ {0,2})?(\d{1,3}(?:\.\d{3}){1,4}(?:,\d{1,6})?|\d{1,3}(?:,\d{3}){1,4}\.\d{1,6}|\d{1,12}(?:[.,]\d{1,6})?) {0,2}(?:€|euro|eur|kg|h|ore|%|pz)?", re.I)
 
 
-def _tipi(x):
-    return tuple(t for t in (x if isinstance(x, tuple) else (x,)))
-
-
-def numero(x) -> float | None:
-    """«1.234,50 €», «7», 7.5 → il numero; None se non e' un numero."""
-    if isinstance(x, bool) or x is None:
-        return None
-    if isinstance(x, (int, float)):
+def numero(x, punto: bool = False) -> float | None:
+    """«1.234,50 €», «€ 12», «7», 7.5 → il numero; None se non e' un numero. «1.125» sono millecentoventicinque; con punto=True (un file che scrive «36.00») e' uno virgola uno."""
+    if isinstance(x, (int, float)) and not isinstance(x, bool):
         return float(x)
-    m = re.fullmatch(r"(-?) {0,2}(\d{1,3}(?:\.\d{3}){1,4}(?:,\d{1,6})?|\d{1,12}(?:[.,]\d{1,6})?) {0,2}(?:€|euro|eur|kg|h|ore|%|pz)?", " ".join(str(x)[:60].split()), re.I)
-    if not m:
-        return None
+    m = _NUMERO.fullmatch(" ".join(x[:60].split())) if isinstance(x, str) else None
+    if not m:   # il voto «6-», «7 +»: il numero, e il segno lo guarda chi scrive il programma. «12,50-», il meno in fondo della contabilita', no: sarebbe il contrario
+        v = re.fullmatch(r"\s{0,3}(\d{1,2}(?:[.,]\d)?) ?[+-]\s{0,3}", x) if isinstance(x, str) and len(x) < 12 else None
+        return n if v and (n := float(v[1].replace(",", "."))) <= 30 else None
     t = m[2]
-    t = t.replace(".", "").replace(",", ".") if re.fullmatch(r"\d{1,3}(?:\.\d{3})+(?:,\d{1,6})?", t) else t.replace(",", ".")
-    return float(m[1] + t)
+    if "," in t and "." in t:   # l'ultimo dei due segni e' quello dei decimali
+        t = t.replace(".", "").replace(",", ".") if t.rfind(",") > t.rfind(".") else t.replace(",", "")
+    elif t.count(".") > 1 or not punto and re.fullmatch(r"\d{1,3}\.\d{3}", t):
+        t = t.replace(".", "")
+    return float(m[1] + t.replace(",", "."))
 
 
 def ore(x) -> float | None:
-    """«9:30» → 9.5; «00:30» → 0.5."""
+    """«9:30» → 9.5; «00:30» → 0.5; «9» → 9."""
     if isinstance(x, (int, float)) and not isinstance(x, bool):
         return float(x)
-    m = re.match(r"\s*(\d{1,3})[:.](\d{2})(?::(\d{2}))?\s*$", str(x)[:20])
-    return int(m[1]) + int(m[2]) / 60 + int(m[3] or 0) / 3600 if m else None
+    m = re.fullmatch(r"\s*(\d{1,3})(?:[:.]([0-5]\d)(?::([0-5]\d))?)?\s*", x[:20]) if isinstance(x, str) else None
+    return int(m[1]) + int(m[2] or 0) / 60 + int(m[3] or 0) / 3600 if m else None
 
 
 def durata(da, a) -> float | None:
@@ -80,9 +96,14 @@ class Riga(dict):
     """Una riga dei dati. Una colonna che non c'e' si dice, anche con .get(): «m.get("Annata")» in un foglio senza annate dava sempre niente, e le bottiglie rimaste erano quelle di partenza (1/1/2027)."""
 
 
+class _Pronto(dict):
+    """defaultdict e Counter: quello che manca nasce da solo."""
+    nasce = None
+
+
 def tondo(x, n=None):
     """round() come lo fanno tutti: 6,125 → 6,13. Quello di Python, a meta' esatta, va al pari."""
-    if not isinstance(x, (int, float)) or isinstance(x, int) and not (n or 0) < 0:
+    if not isinstance(x, (int, float)) or isinstance(x, int) and not (n or 0) < 0 or not abs(x) < 1e15:
         return round(x, n) if n else round(x)
     n = max(-12, min(int(n or 0), 12))
     v = Decimal(str(round(x, 9))).quantize(Decimal(1).scaleb(-n), ROUND_HALF_UP)
@@ -104,85 +125,511 @@ def data(x, *resto) -> datetime.date | None:
         return x.date()
     if isinstance(x, datetime.date):
         return x
-    t = str(x or "")[:30]
+    t = x[:30] if isinstance(x, str) else ""
     try:
-        if m := re.match(r"\s*(\d{4})-(\d{1,2})-(\d{1,2})", t):
+        if m := re.match(r"\s*(\d{4})-(\d{1,2})-(\d{1,2})(?!\d)", t):
             return datetime.date(int(m[1]), int(m[2]), int(m[3]))
-        if m := re.match(r"\s*(\d{1,2})[/.-](\d{1,2})[/.-](\d{2,4})\s*$", t):
+        if m := re.match(r"\s*(\d{1,2})[/.-](\d{1,2})[/.-](\d{4}|\d{2})(?:\s+\d{1,2}:\d{2}(?::\d{2})?)?\s*$", t):
             return datetime.date(int(m[3]) + (2000 if len(m[3]) < 3 else 0), int(m[2]), int(m[1]))
     except ValueError:
         pass
     return None
 
 
-def _misura(v):
-    """Niente di enorme."""
-    if isinstance(v, (str, list, dict, set, tuple)) and len(v) > GRANDE:
-        raise Fermo("qualcosa e' diventato troppo grande")
-    if isinstance(v, int) and not isinstance(v, bool) and v.bit_length() > 200:
-        raise Fermo("un numero e' diventato troppo grande")
-    return v
+def oggi() -> datetime.date:
+    return datetime.datetime.now(ZoneInfo("Europe/Rome")).date()
+
+
+def _in_lettere(d: datetime.date, come: str) -> str:
+    """strftime coi soli segni delle date in cifre: quello vero, su Linux, con «%999999999d» si prende un giga."""
+    if re.search(r"%(?![dmYy%])", come) or len(come) > 60:
+        raise Fermo("le date si scrivono con %d, %m, %Y e %y; i nomi dei giorni e dei mesi mettili tu in una lista")
+    return re.sub(r"%(.)", lambda m: {"d": f"{d.day:02}", "m": f"{d.month:02}", "Y": f"{d.year:04}", "y": f"{d.year % 100:02}", "%": "%"}[m[1]], come)
+
+
+def _dalle_lettere(x, come):
+    """datetime.strptime, per le date."""
+    if not isinstance(x, str) or not isinstance(come, str):
+        raise TypeError("strptime() vuole due testi")
+    if re.search(r"%[^dmYy]", come) or len(come) > 30:
+        raise Fermo("strptime qui legge solo le date (%d, %m, %Y, %y): per gli orari ci sono ore() e durata()")
+    return datetime.datetime.strptime(x[:60], come).date()
+
+
+class _Classe:
+    """«math», «date», «timedelta»…: un nome con dentro altre cose, che a volte si chiama e a volte fa da tipo."""
+    def __init__(self, cose=None, fa=None, tipo=None):
+        self.cose, self.fa, self.tipo = cose or {}, fa, tipo
+
+
+class _Metodo:
+    """«conta.get» dato come key=, o «str.lower»."""
+    def __init__(self, di, nome, tipo=None):
+        self.di, self.nome, self.tipo = di, nome, tipo
+
+
+class _Funzione:
+    def __init__(self, nomi, fissi, corpo, dove):
+        self.nomi, self.fissi, self.corpo, self.sopra = nomi, fissi, corpo, (dove, *dove.get("__sopra__", ()))
+
+    def chiama(self, giro: _Giro, a: list, k: dict):
+        if len(a) > len(self.nomi) or k and (set(k) - set(self.nomi) or set(k) & set(self.nomi[:len(a)])):
+            raise TypeError("i parametri non sono quelli della funzione")
+        qui = {"__sopra__": self.sopra}
+        if self.fissi:
+            qui.update(zip(self.nomi[-len(self.fissi):], self.fissi))
+        qui.update(zip(self.nomi, a))
+        qui.update(k)
+        if any(x not in qui for x in self.nomi):
+            raise TypeError("manca un parametro")
+        giro.profonde += 1
+        if giro.profonde > FONDO:
+            raise Fermo("troppe funzioni una dentro l'altra")
+        try:
+            giro.corpo(self.corpo, qui)
+        except _Ritorna as r:
+            return r.v
+        except (_Esce, _Continua):
+            raise Fermo("«break» o «continue» fuori posto") from None
+        finally:
+            giro.profonde -= 1
+        return None
 
 
 class _Giro:
-    def __init__(self, nomi: dict, passi: int):
-        self.passi, self.fondo, self.mondo = passi, 0, dict(nomi)
-        finiti = lambda x: list(x) if isinstance(x, (list, tuple, set, dict, str, range)) or type(x).__name__ in ("dict_items", "dict_keys", "dict_values", "list_reverseiterator", "generator") else list(iter(x))  # noqa: E731
-        self.sue = {
-            "len": len, "sum": lambda x, da=0: _misura(sum(finiti(x), da) if not isinstance(da, (str, list)) else self._no("sum")), "abs": abs, "bool": bool, "any": lambda x: any(finiti(x)), "all": lambda x: all(finiti(x)),
-            "min": lambda *x, **k: min(*x, **self._chiave(k)), "max": lambda *x, **k: max(*x, **self._chiave(k)), "sorted": lambda x, **k: sorted(finiti(x), **self._chiave(k)), "round": tondo,
-            "int": lambda x=0: int(x) if not isinstance(x, str) or len(x) < 30 else self._no("int"), "float": lambda x=0.0: float(x), "str": lambda x="": _misura(str(x)), "list": lambda x=(): _misura(finiti(x)), "tuple": lambda x=(): _misura(tuple(finiti(x))), "set": lambda x=(): _misura(set(finiti(x))),
-            "dict": lambda x=(), **k: _misura({**dict(finiti(x) if not isinstance(x, dict) else x), **k}), "range": lambda *x: range(*x) if len(range(*x)) <= GRANDE else self._no("range"), "enumerate": lambda x, start=0: list(enumerate(finiti(x), start)), "zip": lambda *x: list(zip(*map(finiti, x))),
-            "map": lambda f, *x: [self._chiama(f, list(v), {}) for v in zip(*map(finiti, x))], "filter": lambda f, x: [v for v in finiti(x) if (self._chiama(f, [v], {}) if f else v)], "reversed": lambda x: finiti(x)[::-1], "isinstance": lambda x, t: isinstance(x, _tipi(t)),
-            "print": lambda *x, **k: None, "numero": numero, "ore": ore, "data": data, "festivo": festivo, "durata": durata}
+    def __init__(self, nomi: dict, passi: int, punto: bool):
+        self.passi, self.prossimo, self.fine, self.spazio, self.punto = passi, passi, time.thread_time() + TEMPO, SPAZIO, punto
+        self.fondo, self.profonde, self.mondo, self.come = 0, 0, dict(nomi), {}
+        self.persi, self.ultimo = {}, ""
+        fogli = nomi.get("fogli")
+        self.celle = {id(v) for righe in (fogli.values() if isinstance(fogli, dict) else ()) if isinstance(righe, list) for r in righe if isinstance(r, dict) for v in r.values() if isinstance(v, str)}
+        self.sue = {n[2:]: getattr(self, n) for n in dir(type(self)) if n.startswith("f_")}
+        self.quale = {id(f): n for n, f in self.sue.items()}
         self.tipi = {"int": int, "float": float, "str": str, "list": list, "dict": dict, "bool": bool, "tuple": tuple, "set": set}
+        self.quale.update({id(t): n for n, t in self.tipi.items()})
+        s = self.sue
+        giorno = _Classe({"today": s["oggi"], "fromisoformat": s["data"]}, s["data"], datetime.date)
+        durano, contano, pronti = _Classe(fa=self._tempo, tipo=datetime.timedelta), _Classe(fa=self._conta, tipo=dict), _Classe(fa=self._pronto, tipo=dict)
+        ora = _Classe({"strptime": _dalle_lettere, "today": s["oggi"], "now": s["oggi"]}, s["data"], datetime.date)
+        soli = {"ceil": math.ceil, "floor": math.floor, "trunc": math.trunc, "sqrt": math.sqrt, "fabs": math.fabs, "isnan": math.isnan, "isinf": math.isinf}
+        self.semplici = {id(f) for f in (_dalle_lettere, *soli.values())}
+        self.moduli = {"math": _Classe({**soli, "inf": math.inf, "pi": math.pi}), "datetime": _Classe({"date": giorno, "timedelta": durano, "datetime": ora}), "collections": _Classe({"defaultdict": pronti, "Counter": contano})}
+        self.altri = {"math": self.moduli["math"], "date": giorno, "timedelta": durano, "datetime": ora, "defaultdict": pronti, "Counter": contano}
 
-    def _costa(self, *vv):
-        """Quello che si legge tutto in un colpo (sommare, ordinare, confrontare) conta per quanto e' grande: una lista che contiene se stessa cento volte fermerebbe il server."""
-        da_vedere, visti = [v for v in vv if isinstance(v, (str, list, dict, set, tuple))], 0
-        while da_vedere:
-            v = da_vedere.pop()
-            visti += 1 + (len(v) // 40 if isinstance(v, str) else len(v))
-            if visti > 2 * GRANDE:
-                raise Fermo("qualcosa e' diventato troppo grande")
-            if not isinstance(v, str):
-                da_vedere += [x for x in (v.values() if isinstance(v, dict) else v) if isinstance(x, (str, list, dict, set, tuple)) and len(x) > (400 if isinstance(x, str) else 0)]
-        self.passi -= visti // 20
-        if self.passi < 0:
+    def chiudi(self):
+        """Le funzioni e il mondo si tengono l'un l'altro: senza scioglierli, la memoria di un programma grande resterebbe occupata."""
+        for d in (self.mondo, self.sue, self.come, self.quale, self.altri, self.moduli):
+            d.clear()
+        if self.spazio < SPAZIO // 2:
+            gc.collect()
+
+    # ---- quello che costa
+    def _orologio(self):
+        if self.passi < 0 or time.thread_time() > self.fine:
             raise Fermo("troppi passi: c'e' un ciclo che non finisce, o i dati sono troppi")
+        self.prossimo = self.passi - 300
+
+    def _paga(self, n: int):
+        self.passi -= n
+        if self.passi < self.prossimo:
+            self._orologio()
+
+    def _occupa(self, n: int):
+        self.spazio -= n
+        if self.spazio < 0:
+            raise Fermo("troppa memoria: i dati che crea sono troppi")
+
+    def _nato(self, v, di: int = 0):
+        """Una cosa appena fatta: niente di enorme, e quello che pesa («di» = quanto pesa ognuna delle cose nuove dentro)."""
+        t = type(v)
+        if t is int:
+            if not -_INTERO < v < _INTERO:
+                raise Fermo("un numero e' diventato troppo grande")
+        elif t is complex:
+            raise Fermo("la radice di un numero negativo non si fa")
+        elif isinstance(v, (str, list, dict, set, tuple)):
+            if len(v) > GRANDE:
+                raise Fermo("qualcosa e' diventato troppo grande")
+            self._occupa(getsizeof(v) + di * len(v))
+            if len(v) > 200:
+                self._paga(len(v) // 50)
+        return v
+
+    def _costa(self, *vv, chiave: bool = False):
+        """Quello che si legge tutto, anche dentro (confrontare, ordinare, fare da chiave), conta per quanto e' grande e per quanto va in fondo: una lista che contiene se stessa cento volte fermerebbe il server."""
+        livello, visti, fondo = [v for v in vv if isinstance(v, _PIENE)], 0, 0
+        if chiave and any(type(v) is int and v.bit_length() > 60 for v in vv):   # 2**61-1, e i suoi multipli, per un dizionario sono tutti uguali
+            raise Fermo("un numero cosi' grande non puo' fare da chiave")
+        while livello:
+            fondo, sotto = fondo + 1, []
+            if fondo > 30:
+                raise Fermo("troppe cose una dentro l'altra")
+            for v in livello:
+                if isinstance(v, str):
+                    visti += len(v) // 40
+                    continue
+                visti += 1 + len(v)
+                if visti > 2 * GRANDE:
+                    raise Fermo("qualcosa e' diventato troppo grande")
+                for x in v.values() if isinstance(v, dict) else v:
+                    if isinstance(x, _PIENE):
+                        if not isinstance(x, str) or len(x) > 40:
+                            sotto.append(x)
+                    elif chiave and type(x) is int and x.bit_length() > 60:
+                        raise Fermo("un numero cosi' grande non puo' fare da chiave")
+            livello = sotto
+        if visti > 7:
+            self._paga(visti // 8)
+
+    def _sta(self, n: int):
+        if n > GRANDE:
+            raise Fermo("qualcosa e' diventato troppo grande")
+        self._paga(n // 40)
+
+    def _leggibile(self, x):
+        """Quello che si puo' scorrere, cosi' com'e'."""
+        if isinstance(x, types.GeneratorType):   # «sum(… for …)»: un pezzo alla volta, paga da solo
+            return x
+        if type(x) is _LETTORE:
+            return self._nato(list(x))
+        if not isinstance(x, (*_PIENE, range)):
+            raise TypeError(f"'{type(x).__name__}' object is not iterable")
+        self._sta(len(x))
+        return x
+
+    def _fila(self, x) -> list:
+        """Le cose dentro, in una lista nuova."""
+        if isinstance(x, types.GeneratorType):
+            fuori = []
+            for v in x:
+                fuori.append(v)
+                if len(fuori) > GRANDE:
+                    raise Fermo("qualcosa e' diventato troppo grande")
+            return self._nato(fuori)
+        x = self._leggibile(x)
+        self._occupa(8 * len(x))
+        return self._nato(list(x), 32 if isinstance(x, range) else 76 if isinstance(x, (str, _COPPIE)) else 0)
+
+    def _scorre(self, x):
+        """Quello che legge un «for»: una lista che cresce intanto si vede crescere, come in Python."""
+        return x if isinstance(x, (list, tuple, str, range, _LETTORE)) else self._fila(x)
 
     def _no(self, che):
         raise Fermo(f"«{che}» usato cosi' non va bene")
 
-    def _chiave(self, k: dict) -> dict:
-        if set(k) - {"key", "reverse", "default"}:
-            raise Fermo("parametri che non conosco")
-        f = k.get("key")
-        return {**k, "key": (lambda v: self._chiama(f, [v], {}))} if f is not None else k
+    def _chiavi(self, x: list, k: dict, che: str) -> dict:
+        """key= e reverse=: le chiavi si calcolano prima, e si paga quello che costa confrontarle."""
+        if set(k) - {"key", "reverse"}:
+            raise TypeError(f"{che}() ha dei parametri che non conosco")
+        if k.get("key") is None:
+            self._costa(x)
+            fuori = {}
+        else:
+            chiavi = [self._chiama(k["key"], [v], {}) for v in x]
+            self._costa(chiavi)
+            lette = iter(chiavi)
+            fuori = {"key": lambda _v: next(lette)}
+        self._paga(len(x) * len(x).bit_length() // 16)
+        return {**fuori, "reverse": bool(k["reverse"])} if "reverse" in k else fuori
 
-    def _passo(self):
-        self.passi -= 1
-        if self.passi < 0:
-            raise Fermo("troppi passi: c'e' un ciclo che non finisce, o i dati sono troppi")
+    # ---- le funzioni che ci sono
+    def f_len(self, x):
+        return len(x)
+
+    def f_sum(self, x, /, start=0):
+        if isinstance(start, str):
+            raise TypeError("sum() can't sum strings")
+        if isinstance(start, (list, tuple)):   # «sum(liste, [])»: una lista sola, senza rifarla ogni volta
+            fuori = list(start)
+            for v in self._leggibile(x):
+                if type(v) is not type(start):
+                    raise TypeError("sum() di cose diverse")
+                fuori += v
+                self._paga(1 + len(v) // 40)
+                if len(fuori) > GRANDE:
+                    raise Fermo("qualcosa e' diventato troppo grande")
+            return self._nato(type(start)(fuori))
+        return self._nato(sum(self._leggibile(x), start))
+
+    def f_any(self, x):
+        return any(self._leggibile(x))
+
+    def f_all(self, x):
+        return all(self._leggibile(x))
+
+    def _estremo(self, quale, x, k):
+        if "default" in k and len(x) == 1:
+            k, riserva = {n: v for n, v in k.items() if n != "default"}, [k["default"]]
+        else:
+            riserva = None
+        vv = self._fila(x[0]) if len(x) == 1 else list(x)
+        if not vv and riserva:
+            return riserva[0]
+        if "reverse" in k:
+            raise TypeError("min() e max() non hanno reverse")
+        return quale(vv, **self._chiavi(vv, k, "max"))
+
+    def f_min(self, *x, **k):
+        return self._estremo(min, x, k)
+
+    def f_max(self, *x, **k):
+        return self._estremo(max, x, k)
+
+    def f_sorted(self, x, /, **k):
+        vv = self._fila(x)
+        return sorted(vv, **self._chiavi(vv, k, "sorted"))
+
+    def f_next(self, x, *se_no):
+        if not isinstance(x, (types.GeneratorType, _LETTORE)):
+            x = iter(self._fila(x))
+        return next(x, *se_no[:1])
+
+    def f_iter(self, x):
+        return iter(self._fila(x))
+
+    def f_int(self, x=0):
+        return int(x) if not isinstance(x, str) or len(x) < 30 else self._no("int")
+
+    def f_float(self, x=0.0):
+        return float(x) if not isinstance(x, str) or len(x) < 60 else self._no("float")
+
+    def f_str(self, x=""):
+        return self._testo(x)
+
+    def f_bool(self, x=False):
+        return bool(x)
+
+    def f_list(self, x=()):
+        return self._fila(x)
+
+    def f_tuple(self, x=()):
+        return self._nato(tuple(self._fila(x)))
+
+    def f_set(self, x=()):
+        vv = self._fila(x)
+        self._costa(vv, chiave=True)
+        return self._nato(set(vv))
+
+    def f_dict(self, x=(), /, **k):
+        if not isinstance(x, dict):
+            x = self._fila(x)
+            self._costa([v[0] if isinstance(v, (list, tuple)) and v else v for v in x], chiave=True)
+        else:
+            self._sta(len(x))
+        return self._nato({**dict(x), **k}, 40)
+
+    def f_range(self, *x):
+        return range(*x)
+
+    def f_enumerate(self, x, start=0):
+        return self._nato(list(enumerate(self._leggibile(x) if not isinstance(x, types.GeneratorType) else self._fila(x), start)), 100)
+
+    def f_zip(self, *x, strict=False):
+        vv = [self._fila(v) for v in x]
+        self._occupa(min(map(len, vv), default=0) * (48 + 8 * len(vv)))
+        return self._nato(list(zip(*vv, strict=bool(strict))))
+
+    def f_map(self, f, *x):
+        return self._nato([self._chiama(f, list(v), {}) for v in zip(*[self._fila(v) for v in x])])
+
+    def f_filter(self, f, x):
+        return self._nato([v for v in self._fila(x) if (self._chiama(f, [v], {}) if f is not None else v)])
+
+    def f_reversed(self, x):
+        return self._fila(x)[::-1]
+
+    def f_isinstance(self, x, t):
+        tt = [q.tipo if isinstance(q, _Classe) else q for q in (t if isinstance(t, tuple) else (t,))]
+        if not all(isinstance(q, type) for q in tt):
+            raise TypeError("isinstance() vuole un tipo")
+        return isinstance(x, tuple(tt))
+
+    def f_type(self, x):
+        if isinstance(x, dict):
+            return dict
+        return type(x) if type(x) in self.tipi.values() else self._no("type")
+
+    def f_abs(self, x):
+        return abs(x)
+
+    def f_divmod(self, a, b):
+        return divmod(a, b)
+
+    def f_pow(self, a, b):
+        return self._due(ast.Pow, a, b)
+
+    def f_ord(self, x):
+        return ord(x)
+
+    def f_chr(self, x):
+        return chr(x)
+
+    def f_round(self, x, ndigits=None):
+        return tondo(x, ndigits)
+
+    def f_print(self, *_x, **_k):
+        return None
+
+    def _letto(self, v, *testi):
+        """Un testo con dentro una cifra a cui si risponde None si segna: il programma di solito lo salta, e «12,50-» sparirebbe dal conto senza dirlo (1/1/2027). Se subito dopo ne legge un pezzo fatto da lui (non un'altra casella: dopo «7½» puo' venire un «7»), l'ha spezzato."""
+        for x in testi:
+            if not isinstance(x, str):
+                continue
+            if v is not None:
+                if self.ultimo and id(x) not in self.celle and x and x in self.ultimo and not re.search(r"\d", self.ultimo.replace(x, "", 1)) and self.persi.get(self.ultimo):
+                    self.persi[self.ultimo] -= 1
+                self.ultimo = ""
+            elif re.search(r"\d", x[:60]) and (x in self.persi or len(self.persi) < 200):
+                self.ultimo = x[:60]
+                self.persi[self.ultimo] = self.persi.get(self.ultimo, 0) + 1
+        return v
+
+    def f_numero(self, x):
+        return self._letto(numero(x, self.punto), x)
+
+    def f_ore(self, x):
+        return self._letto(ore(x), x)
+
+    def f_durata(self, da, a):
+        v = durata(da, a)
+        return v if v is not None else self._letto(v, *(x for x in (da, a) if ore(x) is None))
+
+    def f_data(self, x, *resto, **k):
+        return data(x, *resto, *(k[n] for n in ("year", "month", "day") if n in k)) if resto or k else self._letto(data(x), x)
+
+    def f_festivo(self, x):
+        self._letto(data(x), x)
+        return festivo(x)
+
+    def f_oggi(self, *_x):
+        return oggi()
+
+    def _tempo(self, days=0, seconds=0, minutes=0, hours=0, weeks=0):
+        return datetime.timedelta(days=days, seconds=seconds, minutes=minutes, hours=hours, weeks=weeks)
+
+    def _conta(self, x=()):
+        vv, fuori = self._fila(x) if not isinstance(x, dict) else x, _Pronto()
+        fuori.nasce = 0
+        self._costa(vv, chiave=True)
+        for v in vv:
+            fuori[v] = fuori.get(v, 0) + 1 if vv is not x else x[v]
+        return self._nato(fuori, 40)
+
+    def _pronto(self, nasce=None, x=()):
+        fuori = _Pronto(self.f_dict(x))
+        fuori.nasce = nasce
+        return fuori
+
+    def _testo(self, v) -> str:
+        if isinstance(v, _SEMPLICI):
+            return v if isinstance(v, str) else str(v)
+        raise Fermo("un testo si fa da un valore solo, non da una lista")
 
     def _chiama(self, f, a: list, k: dict):
-        self._passo()
+        self._paga(1)
         if isinstance(f, _Funzione):
             return f.chiama(self, a, k)
-        nome = next((n for n, g in self.sue.items() if g is f), "") or next((n for n, t in self.tipi.items() if f is t), "")
+        if isinstance(f, _Classe) and f.fa is not None:
+            f = f.fa
+            if getattr(f, "__self__", None) is self and id(f) not in self.quale:
+                return f(*[self._fila(x) if type(x) is _LETTORE else x for x in a], **k)
+        if isinstance(f, _Metodo):
+            if f.tipo is None:
+                return self._metodo(f.di, f.nome, a, k)
+            if not a or not isinstance(a[0], f.tipo):
+                raise TypeError(f"«{f.nome}» vuole un valore di quel tipo")
+            return self._metodo(a[0], f.nome, a[1:], k)
+        if id(f) in self.semplici:
+            return self._nato(f(*a, **k))
+        nome = self.quale.get(id(f))
         if nome:
-            if nome not in _SVELTE:
-                self._costa(*a)
-            if nome == "str" and a and isinstance(a[0], (list, dict, set, tuple)):
-                raise Fermo("un testo si fa da un valore solo, non da una lista")
-            return self.sue[nome](*a, **k)
+            v = self.sue[nome](*a, **k)
+            return self._nato(v) if type(v) in (int, str) else v
         raise Fermo("si possono chiamare solo le funzioni dell'elenco")
+
+    def _metodo(self, v, nome: str, a: list, k: dict):
+        """v.nome(…), coi soli metodi dell'elenco, e quello che costa pagato prima."""
+        t = next((t for t, quali in _METODI.items() if isinstance(v, t)), None)
+        if t is None or nome not in _METODI[t]:
+            if nome.startswith("_") or hasattr(type(v), nome) or not any(nome in quali for quali in _METODI.values()):
+                raise Fermo(f"«.{nome}()» non si puo' usare qui")
+            raise AttributeError(f"'{type(v).__name__}' object has no attribute '{nome}'")
+        a = [self._nato(list(x)) if type(x) is _LETTORE else x for x in a]
+        if t is str:
+            self._paga(len(v) // 200)
+            self._costa(*a)
+            if nome == "join":
+                vv = self._leggibile(a[0]) if a else ()
+                if isinstance(vv, str) or all(isinstance(x, str) for x in vv):
+                    self._sta(sum(map(len, vv)) + len(v) * len(vv))
+            elif nome in ("zfill", "ljust", "rjust", "center") and a and isinstance(a[0], int):
+                self._sta(a[0])
+            elif nome == "replace" and len(a) > 1 and isinstance(a[0], str) and isinstance(a[1], str) and len(a[1]) > len(a[0]):
+                self._sta(len(v) + (v.count(a[0]) if a[0] else len(v) + 1) * (len(a[1]) - len(a[0])))
+            if "split" in nome or "partition" in nome:   # i pezzi, tutti insieme, pesano quanto il testo
+                self._occupa(getsizeof(v))
+            return self._nato(getattr(v, nome)(*a, **k), 60 if "split" in nome else 0)
+        if t is list:
+            if nome == "sort":
+                v.sort(**self._chiavi(v, k, "sort"))
+                return None
+            if nome in ("index", "count", "remove"):
+                self._costa(v, *a)
+            elif nome == "extend" and a:
+                a = [self._fila(a[0])]
+                self._sta(len(v) + len(a[0]))
+            else:
+                self._occupa(60)
+                self._paga(len(v) // 400)
+        elif t is dict:
+            if nome == "most_common":
+                if not isinstance(v, _Pronto):
+                    raise AttributeError("'dict' object has no attribute 'most_common'")
+                fuori = sorted(self._nato(list(v.items()), 72), key=lambda c: c[1], reverse=True)
+                self._paga(len(v))
+                return fuori[:a[0]] if a and a[0] is not None else fuori
+            if isinstance(v, Riga) and nome == "get" and a and isinstance(a[0], str) and a[0] not in v:
+                raise Fermo(f"la colonna {a[0][:80]!r} in quel foglio non c'e'. Ci sono: {', '.join(map(repr, v))}")
+            if nome in ("get", "pop", "setdefault"):
+                self._costa(*a[:1], chiave=True)
+                self._occupa(60 if nome == "setdefault" else 0)
+            elif nome == "update" and a:
+                a = [self.f_dict(a[0])]
+                self._sta(len(v) + len(a[0]))
+            elif nome == "copy":
+                self._sta(len(v))
+        elif t is set:
+            self._costa(*a, chiave=True)
+            if nome in ("add", "discard", "remove"):
+                self._occupa(60)
+            elif nome not in ("pop", "clear"):
+                a = [x if isinstance(x, (set, dict)) else self._fila(x) for x in a]
+                self._sta(len(v))
+                self._sta(len(v) + sum(map(len, a)) if nome in ("update", "union", "symmetric_difference", "symmetric_difference_update") else 0)
+                self._occupa(64 * sum(map(len, a)))
+        elif t is tuple:
+            self._costa(v, *a)
+        elif t is datetime.date:
+            if nome == "strftime":
+                return self._nato(_in_lettere(v, self._testo(a[0] if a else k.get("format", ""))))
+            if nome == "date":
+                return v
+            if nome == "isocalendar":
+                return tuple(v.isocalendar())
+        fuori = getattr(v, nome)(*a, **k)
+        if t in (list, dict, set) and len(v) > GRANDE:
+            raise Fermo("qualcosa e' diventato troppo grande")
+        return self._nato(fuori) if nome in ("copy", "union", "intersection", "difference", "symmetric_difference") else fuori
 
     # ---- le istruzioni
     def corpo(self, righe, qui: dict):
         for r in righe:
-            self._passo()
-            getattr(self, "i_" + type(r).__name__, self._mai)(r, qui)
+            self._paga(1)
+            (self.come.get(type(r)) or self._cerca("i_", r))(r, qui)
+
+    def _cerca(self, che: str, n):
+        f = self.come[type(n)] = getattr(self, che + type(n).__name__, self._mai)
+        return f
 
     def _mai(self, n, _qui):
         raise Fermo(f"«{type(n).__name__}» non si puo' usare qui")
@@ -195,8 +642,16 @@ class _Giro:
         pass
 
     def i_Import(self, n, qui):
-        if any(a.name not in ("datetime", "math") or a.asname for a in n.names):
-            raise Fermo("niente import: usa le funzioni dell'elenco")
+        for a in n.names:
+            if a.name not in self.moduli:
+                raise Fermo("niente import: usa le funzioni dell'elenco" + (" (le cifre di un testo: ''.join(c for c in x if c.isdigit()))" if a.name == "re" else ""))
+            qui[a.asname or a.name] = self.moduli[a.name]
+
+    def i_ImportFrom(self, n, qui):
+        for a in n.names:
+            if n.level or n.module not in self.moduli or a.name not in self.moduli[n.module].cose:
+                raise Fermo("niente import: usa le funzioni dell'elenco")
+            qui[a.asname or a.name] = self.moduli[n.module].cose[a.name]
 
     def i_Break(self, n, qui):
         raise _Esce
@@ -207,11 +662,15 @@ class _Giro:
     def i_Return(self, n, qui):
         raise _Ritorna(self.vale(n.value, qui) if n.value else None)
 
+    def _parametri(self, a: ast.arguments, qui) -> tuple[list, list]:
+        if a.vararg or a.kwarg or a.posonlyargs or a.kwonlyargs:
+            raise Fermo("una funzione semplice, senza parametri con l'asterisco")
+        return [x.arg for x in a.args], [self.vale(d, qui) for d in a.defaults]
+
     def i_FunctionDef(self, n, qui):
-        a = n.args
-        if n.decorator_list or a.vararg or a.kwarg or a.posonlyargs or a.kwonlyargs:
-            raise Fermo("una funzione semplice, senza decoratori ne' parametri con l'asterisco")
-        qui[n.name] = _Funzione([x.arg for x in a.args], [self.vale(d, qui) for d in a.defaults], n.body, qui)
+        if n.decorator_list:
+            raise Fermo("una funzione semplice, senza decoratori")
+        self._dove(n.name, qui)[n.name] = _Funzione(*self._parametri(n.args, qui), n.body, qui)
 
     def i_Assign(self, n, qui):
         v = self.vale(n.value, qui)
@@ -223,33 +682,95 @@ class _Giro:
             self._metti(n.target, self.vale(n.value, qui), qui)
 
     def i_AugAssign(self, n, qui):
-        if type(n.op) not in _DUE:
+        t, op = n.target, type(n.op)
+        if op not in _DUE:
             self._mai(n.op, qui)
-        vecchio = self.vale(ast.Name(n.target.id, ast.Load()) if isinstance(n.target, ast.Name) else n.target, qui)
-        self._metti(n.target, self._due(type(n.op), vecchio, self.vale(n.value, qui)), qui)
-
-    def _metti(self, t, v, qui):
         if isinstance(t, ast.Name):
-            (self.mondo if t.id in qui.get("__globali__", ()) else qui)[t.id] = _misura(v)
-        elif isinstance(t, (ast.Tuple, ast.List)):
-            vv = list(v)
-            if len(vv) != len(t.elts):
-                raise ValueError("i valori non sono tanti quanti i nomi")
-            for x, y in zip(t.elts, vv):
-                self._metti(x, y, qui)
+            if "__sopra__" in qui and t.id not in qui and t.id not in qui.get("__globali__", ()) and t.id not in qui.get("__fuori__", ()):   # in Python e' un errore; qui il totale di fuori restava a zero, zitto (1/1/2027)
+                raise Fermo(f"«{t.id}» dentro alla funzione non ha ancora un valore: se e' quella di fuori, nella funzione scrivi prima «global {t.id}»")
+            self._metti(t, self._piu(op, self.v_Name(t, qui), self.vale(n.value, qui)), qui)
         elif isinstance(t, ast.Subscript) and not isinstance(t.slice, ast.Slice):
-            dove = self.vale(t.value, qui)
-            if not isinstance(dove, (list, dict)):
-                raise Fermo("li' non si puo' scrivere")
-            chiave = self.vale(t.slice, qui)
-            self._costa(chiave)
-            dove[chiave] = _misura(v)
-            _misura(dove)
+            dove, chiave = self.vale(t.value, qui), self.vale(t.slice, qui)
+            self._scrivi(dove, chiave, self._piu(op, self._prendi(dove, chiave), self.vale(n.value, qui)))
         else:
             self._mai(t, qui)
 
+    def _piu(self, op, a, b):
+        """«+=»: una lista resta quella, e cresce."""
+        if op is ast.Add and isinstance(a, list):
+            self._metodo(a, "extend", [b], {})
+        elif isinstance(a, set) and op in _SUL_POSTO and isinstance(b, (set, *_VISTE)):
+            self._metodo(a, _SUL_POSTO[op], [b], {})
+        elif isinstance(a, dict) and op is ast.BitOr and isinstance(b, dict):
+            self._metodo(a, "update", [b], {})
+        else:
+            return self._due(op, a, b)
+        return a
+
+    def _dove(self, nome: str, qui: dict) -> dict:
+        """Dove sta scritto quel nome: qui, se non ha detto «global» o «nonlocal»."""
+        if nome in qui.get("__globali__", ()):
+            return self.mondo
+        if nome in qui.get("__fuori__", ()):
+            return next((s for s in qui["__sopra__"] if nome in s), qui)
+        return qui
+
+    def _metti(self, t, v, qui):
+        if isinstance(t, ast.Name):
+            (self._dove(t.id, qui) if "__sopra__" in qui else qui)[t.id] = v
+        elif isinstance(t, (ast.Tuple, ast.List)):
+            stella = next((i for i, x in enumerate(t.elts) if isinstance(x, ast.Starred)), None)
+            if stella is None and isinstance(v, (*_PIENE, range)) and len(v) != len(t.elts):
+                raise ValueError("i valori non sono tanti quanti i nomi")
+            vv = v if type(v) in (list, tuple) and len(v) < 50 else self._fila(v)
+            if stella is not None:
+                dopo = len(t.elts) - stella - 1
+                if len(vv) < stella + dopo:
+                    raise ValueError("i valori non sono tanti quanti i nomi")
+                vv = [*vv[:stella], vv[stella:len(vv) - dopo], *vv[len(vv) - dopo:]]
+            if len(vv) != len(t.elts):
+                raise ValueError("i valori non sono tanti quanti i nomi")
+            for x, y in zip(t.elts, vv):
+                self._metti(x.value if isinstance(x, ast.Starred) else x, y, qui)
+        elif isinstance(t, ast.Subscript) and not isinstance(t.slice, ast.Slice):
+            self._scrivi(self.vale(t.value, qui), self.vale(t.slice, qui), v)
+        else:
+            self._mai(t, qui)
+
+    def _scrivi(self, dove, chiave, v):
+        if not isinstance(dove, (list, dict)):
+            raise TypeError("li' non si puo' scrivere") if isinstance(dove, (str, tuple, int, float, type(None))) else Fermo("li' non si puo' scrivere")
+        if isinstance(dove, dict):
+            self._costa(chiave, chiave=True)
+            self._occupa(100)
+        dove[chiave] = v
+        if len(dove) > GRANDE:
+            raise Fermo("qualcosa e' diventato troppo grande")
+
+    def i_Delete(self, n, qui):
+        for t in n.targets:
+            if isinstance(t, ast.Name):
+                dove = self._dove(t.id, qui)
+                if t.id not in dove:
+                    raise Fermo(f"«{t.id}» non esiste")
+                del dove[t.id]
+            elif isinstance(t, ast.Subscript) and isinstance(v := self.vale(t.value, qui), (list, dict)):
+                chiave = self._fetta(t.slice, qui) if isinstance(t.slice, ast.Slice) else self.vale(t.slice, qui)
+                self._costa(chiave, chiave=True)
+                self._paga(len(v) // 400)
+                del v[chiave]
+            else:
+                self._mai(t, qui)
+
+    def i_Assert(self, n, qui):
+        if not self.vale(n.test, qui):
+            raise AssertionError(self._testo(self.vale(n.msg, qui))[:200] if n.msg else "")
+
     def i_Global(self, n, qui):
         qui["__globali__"] = {*qui.get("__globali__", ()), *n.names}
+
+    def i_Nonlocal(self, n, qui):
+        qui["__fuori__"] = {*qui.get("__fuori__", ()), *n.names}
 
     def i_If(self, n, qui):
         self.corpo(n.body if self.vale(n.test, qui) else n.orelse, qui)
@@ -264,7 +785,8 @@ class _Giro:
         return True
 
     def i_For(self, n, qui):
-        for v in list(self.vale(n.iter, qui)):
+        for v in self._scorre(self.vale(n.iter, qui)):
+            self._paga(1)
             self._metti(n.target, v, qui)
             if not self._cicla(n, qui):
                 return
@@ -272,15 +794,25 @@ class _Giro:
 
     def i_While(self, n, qui):
         while self.vale(n.test, qui):
-            self._passo()
+            self._paga(1)
             if not self._cicla(n, qui):
                 return
         self.corpo(n.orelse, qui)
 
     def i_Try(self, n, qui):
         try:
+            self._prova(n, qui)
+        except (Fermo, RecursionError, MemoryError):
+            raise
+        except BaseException:
+            self.corpo(n.finalbody, qui)
+            raise
+        self.corpo(n.finalbody, qui)
+
+    def _prova(self, n, qui):
+        try:
             self.corpo(n.body, qui)
-        except (Fermo, _Ritorna, _Esce, _Continua):
+        except (Fermo, _Ritorna, _Esce, _Continua, RecursionError, MemoryError):
             raise
         except Exception as exc:  # noqa: BLE001 - solo gli errori che il programmino dice di aspettarsi
             for h in n.handlers:
@@ -289,49 +821,91 @@ class _Giro:
                     if h.name:
                         qui[h.name] = str(exc)[:200]
                     self.corpo(h.body, qui)
-                    break
-            else:
-                raise
-        else:
-            self.corpo(n.orelse, qui)
-        self.corpo(n.finalbody, qui)
+                    if h.name:
+                        qui.pop(h.name, None)
+                    return
+            raise
+        self.corpo(n.orelse, qui)
+
+    def i_Match(self, n, qui):
+        v = self.vale(n.subject, qui)
+        for c in n.cases:
+            if self._somiglia(c.pattern, v, qui) and (c.guard is None or self.vale(c.guard, qui)):
+                return self.corpo(c.body, qui)
+
+    def _somiglia(self, p, v, qui) -> bool:
+        self._paga(1)
+        if isinstance(p, ast.MatchValue):
+            return self._confronta(ast.Eq, v, self.vale(p.value, qui))
+        if isinstance(p, ast.MatchSingleton):
+            return v is p.value
+        if isinstance(p, ast.MatchOr):
+            return any(self._somiglia(x, v, qui) for x in p.patterns)
+        if isinstance(p, ast.MatchSequence) and not any(isinstance(x, ast.MatchStar) for x in p.patterns):
+            return isinstance(v, (list, tuple)) and len(v) == len(p.patterns) and all(self._somiglia(x, y, qui) for x, y in zip(p.patterns, v))
+        if isinstance(p, ast.MatchAs):
+            if p.pattern is not None and not self._somiglia(p.pattern, v, qui):
+                return False
+            if p.name:
+                self._dove(p.name, qui)[p.name] = v
+            return True
+        raise Fermo("«match» qui confronta solo dei valori: usa if ed elif")
 
     # ---- i valori
     def vale(self, n, qui: dict):
-        self._passo()
+        self.passi -= 1
+        if self.passi < self.prossimo:
+            self._orologio()
+        t = type(n)
+        if t is ast.Constant:
+            return n.value
+        if t is ast.Name:
+            return self.v_Name(n, qui)
         self.fondo += 1
         if self.fondo > 400:
             raise Fermo("troppe cose una dentro l'altra")
         try:
-            return getattr(self, "v_" + type(n).__name__, self._mai)(n, qui)
+            return (self.come.get(t) or self._cerca("v_", n))(n, qui)
         finally:
             self.fondo -= 1
 
-    def v_Constant(self, n, qui):
-        if not isinstance(n.value, (int, float, str, bool, type(None))):
-            raise Fermo("un valore che non serve ai conti")
-        return _misura(n.value)
-
     def v_Name(self, n, qui):
-        for dove in (qui, *qui.get("__sopra__", ()), self.mondo):
-            if n.id in dove and not n.id.startswith("__"):
-                return dove[n.id]
-        if n.id in self.tipi:
-            return self.tipi[n.id]
-        if n.id in self.sue:
-            return self.sue[n.id]
-        raise Fermo(f"«{n.id}» non esiste: usa solo i dati e le funzioni dell'elenco")
+        nome = n.id
+        if nome in qui:
+            return qui[nome]
+        for dove in qui.get("__sopra__", ()):
+            if nome in dove:
+                return dove[nome]
+        for dove in (self.mondo, self.tipi, self.sue, self.altri):
+            if nome in dove:
+                return dove[nome]
+        raise Fermo(f"«{nome[:80]}» non esiste: usa solo i dati e le funzioni dell'elenco")
 
     def _due(self, op, a, b):
-        if op is ast.Mult and (isinstance(a, (str, list, tuple)) or isinstance(b, (str, list, tuple))):
-            quante = a if isinstance(a, int) else b if isinstance(b, int) else 0
-            if max(0, quante) * max(len(x) for x in (a, b) if isinstance(x, (str, list, tuple))) > GRANDE:
-                raise Fermo("qualcosa e' diventato troppo grande")
-        if isinstance(a, (str, list, tuple, set)) or isinstance(b, (str, list, tuple, set)):
-            self._costa(a, b)
-        if op is ast.Mod and isinstance(a, str) or op is ast.Pow and (abs(b) > 12 or abs(a) > 1e9):
-            raise Fermo("questo calcolo non si fa qui")
-        return _misura(_DUE[op](a, b))
+        ta, tb = type(a), type(b)
+        if op is ast.Pow:
+            if not isinstance(a, (int, float)) or not isinstance(b, (int, float)):
+                raise TypeError("la potenza si fa fra due numeri")
+            if ta is int and tb is int and b > 0 and a.bit_length() * b > 400:
+                raise Fermo("un numero e' diventato troppo grande")
+        elif ta in (int, float) and tb in (int, float):
+            pass
+        elif op is ast.Mult:
+            if isinstance(a, (str, list, tuple)) or isinstance(b, (str, list, tuple)):
+                fila, quante = (a, b) if isinstance(a, (str, list, tuple)) else (b, a)
+                if isinstance(quante, int):
+                    self._sta(max(0, quante) * len(fila))
+        elif op is ast.Add:
+            if isinstance(a, (str, list, tuple)) and isinstance(b, (str, list, tuple)):
+                self._sta(len(a) + len(b))
+        elif op is ast.Mod and isinstance(a, str):
+            raise Fermo("il «%» coi testi non si usa qui: scrivi f\"{x:.2f}\"")
+        elif op is ast.BitOr and all(isinstance(x, (type, _Classe)) or isinstance(x, tuple) and x and all(isinstance(y, (type, _Classe)) for y in x) for x in (a, b)):   # isinstance(x, int | float)
+            return (*(a if isinstance(a, tuple) else (a,)), *(b if isinstance(b, tuple) else (b,)))
+        elif isinstance(a, (dict, set, *_VISTE)) or isinstance(b, (dict, set, *_VISTE)):
+            self._costa(a, b, chiave=True)
+            self._occupa(64 * sum(len(x) for x in (a, b) if isinstance(x, (dict, set, *_VISTE))))
+        return self._nato(_DUE[op](a, b))
 
     def v_BinOp(self, n, qui):
         if type(n.op) not in _DUE:
@@ -340,7 +914,9 @@ class _Giro:
 
     def v_UnaryOp(self, n, qui):
         v = self.vale(n.operand, qui)
-        return not v if isinstance(n.op, ast.Not) else -v if isinstance(n.op, ast.USub) else +v
+        if isinstance(n.op, ast.Not):
+            return not v
+        return -v if isinstance(n.op, ast.USub) else +v if isinstance(n.op, ast.UAdd) else self._mai(n.op, qui)
 
     def v_BoolOp(self, n, qui):
         v = None
@@ -350,13 +926,28 @@ class _Giro:
                 return v
         return v
 
+    def _confronta(self, op, a, b):
+        if op in (ast.In, ast.NotIn):
+            if isinstance(b, range):   # «0.5 in range(60000)» li guarderebbe tutti
+                dentro = isinstance(a, (int, float)) and a == a and abs(a) < 1e18 and int(a) == a and int(a) in b
+                return dentro is (op is ast.In)
+            if type(b) is _LETTORE:
+                b = self._fila(b)
+            if isinstance(b, (dict, set, _VISTE[0])):
+                self._costa(a, chiave=True)
+            elif isinstance(b, str):
+                self._paga(len(b) // 200)
+            else:
+                self._costa(a, b)
+        elif op not in (ast.Is, ast.IsNot) and isinstance(a, _PIENE) and isinstance(b, _PIENE) and not (type(a) is type(b) is str and len(a) < 1000):
+            self._costa(a, b)
+        return _CONFRONTI[op](a, b)
+
     def v_Compare(self, n, qui):
         a = self.vale(n.left, qui)
         for op, x in zip(n.ops, n.comparators):
             b = self.vale(x, qui)
-            if isinstance(a, (list, tuple, dict, set)) or isinstance(b, (str, list, tuple)) or isinstance(b, (dict, set)) and not isinstance(op, (ast.In, ast.NotIn)):
-                self._costa(a, b)
-            if not _CONFRONTI[type(op)](a, b):
+            if not self._confronta(type(op), a, b):
                 return False
             a = b
         return True
@@ -364,162 +955,218 @@ class _Giro:
     def v_IfExp(self, n, qui):
         return self.vale(n.body if self.vale(n.test, qui) else n.orelse, qui)
 
+    def _tutti(self, nodi, qui) -> list:
+        """I valori uno per uno, aprendo quelli con la stella."""
+        fuori = []
+        for x in nodi:
+            if isinstance(x, ast.Starred):
+                vv = self._fila(self.vale(x.value, qui))
+                self._sta(len(fuori) + len(vv))
+                fuori += vv
+            else:
+                fuori.append(self.vale(x, qui))
+        return fuori
+
     def v_List(self, n, qui):
-        return _misura([y for x in n.elts for y in (list(self.vale(x.value, qui)) if isinstance(x, ast.Starred) else [self.vale(x, qui)])])
+        return self._nato(self._tutti(n.elts, qui))
 
     def v_Tuple(self, n, qui):
-        return tuple(self.v_List(n, qui))
+        return self._nato(tuple(self._tutti(n.elts, qui)))
 
     def v_Set(self, n, qui):
-        fuori = self.v_List(n, qui)
-        self._costa(fuori)
-        return set(fuori)
+        return self.f_set(self._tutti(n.elts, qui))
 
     def v_Dict(self, n, qui):
         fuori = {}
         for k, v in zip(n.keys, n.values):
             if k is None:
-                fuori.update(self.vale(v, qui))
+                v = self.vale(v, qui)
+                if not isinstance(v, dict):
+                    raise TypeError("dopo ** ci va un dizionario")
+                self._sta(len(fuori) + len(v))
+                fuori.update(v)
             else:
                 chiave = self.vale(k, qui)
-                self._costa(chiave)
+                self._costa(chiave, chiave=True)
                 fuori[chiave] = self.vale(v, qui)
-        return _misura(fuori)
+        return self._nato(fuori)
+
+    def _fetta(self, s, qui) -> slice:
+        return slice(*(self.vale(x, qui) if x else None for x in (s.lower, s.upper, s.step)))
+
+    def _prendi(self, v, chiave):
+        if not isinstance(v, (list, dict, str, tuple, range)):
+            raise TypeError(f"'{type(v).__name__}' object is not subscriptable")
+        if isinstance(v, dict):
+            self._costa(chiave, chiave=True)
+            if isinstance(v, (_Pronto, Riga)) and chiave not in v:
+                if isinstance(v, Riga):
+                    raise KeyError(f"{str(chiave)[:80] if isinstance(chiave, _SEMPLICI) else '?'}: in quel foglio le colonne sono {', '.join(map(str, v))}"[:900])
+                if v.nasce is None:
+                    raise KeyError("la chiave non c'e'")
+                if v.nasce == 0 and type(v.nasce) is int:
+                    return 0
+                self._scrivi(v, chiave, self._chiama(v.nasce, [], {}))
+        return v[chiave]
 
     def v_Subscript(self, n, qui):
         v = self.vale(n.value, qui)
-        if not isinstance(v, (list, dict, str, tuple)):
-            raise TypeError("li' dentro non si prende niente con le quadre")
         if isinstance(n.slice, ast.Slice):
-            self.passi -= len(v) // 20
-            return v[slice(*(self.vale(x, qui) if x else None for x in (n.slice.lower, n.slice.upper, n.slice.step)))]
-        chiave = self.vale(n.slice, qui)
-        self._costa(chiave)
-        return v[chiave]
+            if not isinstance(v, (list, str, tuple, range)):
+                raise TypeError("li' dentro non si prende un pezzo")
+            self._paga(len(v) // 50)
+            return self._nato(v[self._fetta(n.slice, qui)])
+        return self._prendi(v, self.vale(n.slice, qui))
 
     def v_JoinedStr(self, n, qui):
-        return _misura("".join(str(x.value) if isinstance(x, ast.Constant) else self._in_testo(x, qui) for x in n.values))
+        pezzi, lungo = [], 0
+        for x in n.values:
+            pezzi.append(str(x.value) if isinstance(x, ast.Constant) else self._in_testo(x, qui))
+            lungo += len(pezzi[-1])
+            self._sta(lungo)
+        return self._nato("".join(pezzi))
 
     def _in_testo(self, n, qui) -> str:
-        come = self.v_JoinedStr(n.format_spec, qui) if n.format_spec else ""
-        if not re.fullmatch(r"[+,]?(?:\d{1,2})?,?(?:\.\d{1,2})?[fdg%s]?", come):
+        v, come = self.vale(n.value, qui), self.v_JoinedStr(n.format_spec, qui) if n.format_spec else ""
+        if n.conversion == 115 or n.conversion in (97, 114) and not isinstance(v, str):
+            v = self._testo(v)
+        elif n.conversion in (97, 114):
+            v = self._nato(repr(v))
+        t = self._testo(v)
+        if isinstance(v, datetime.date) and "%" in come:
+            return _in_lettere(v, come)
+        if not _FORMA.fullmatch(come):
             raise Fermo("quel modo di scrivere i numeri non si usa qui")
-        v = self.vale(n.value, qui)
-        if isinstance(v, (list, dict, set, tuple)):
-            raise Fermo("un testo si fa da un valore solo, non da una lista")
-        return format(v if isinstance(v, (int, float, str)) else str(v), come)
+        if not come:
+            return t
+        if not isinstance(v, (int, float, str)):
+            raise TypeError(f"unsupported format string passed to {type(v).__name__}.__format__")
+        return format(v, come)
 
     def v_Lambda(self, n, qui):
-        return _Funzione([x.arg for x in n.args.args], [self.vale(d, qui) for d in n.args.defaults], [ast.Return(n.body)], qui)
+        return _Funzione(*self._parametri(n.args, qui), [ast.Return(n.body)], qui)
+
+    def v_NamedExpr(self, n, qui):
+        v, dove = self.vale(n.value, qui), qui
+        while "__piccolo__" in dove:   # dentro a una lista «per ogni», il nome resta fuori
+            dove = dove["__sopra__"][0]
+        self._dove(n.target.id, dove)[n.target.id] = v
+        return v
 
     def _pieni(self, generatori, qui: dict):
         if not generatori:
             yield qui
             return
         g = generatori[0]
-        for v in list(self.vale(g.iter, qui)):
-            self._passo()
+        for v in self._scorre(self.vale(g.iter, qui)):
+            self._paga(1)
             self._metti(g.target, v, qui)
             if all(self.vale(c, qui) for c in g.ifs):
                 yield from self._pieni(generatori[1:], qui)
 
     def _dentro(self, qui: dict) -> dict:
-        return {"__sopra__": ({k: v for k, v in qui.items() if not k.startswith("__")}, *qui.get("__sopra__", ()))}
+        return {"__sopra__": (qui, *qui.get("__sopra__", ())), "__piccolo__": True}
+
+    def _genera(self, n, qui):
+        """I valori di «… for …», uno alla volta. Lo leggono subito sum, any, all, next, min e max: al programmino non arriva mai."""
+        for q in self._pieni(n.generators, self._dentro(qui)):
+            yield self.vale(n.elt, q)
 
     def v_ListComp(self, n, qui):
-        fuori = []
-        for q in self._pieni(n.generators, self._dentro(qui)):
-            fuori.append(self.vale(n.elt, q))
-            _misura(fuori)
-        return fuori
+        return self._fila(self._genera(n, qui))
 
-    v_GeneratorExp = v_ListComp
+    def v_GeneratorExp(self, n, qui):
+        return iter(self.v_ListComp(n, qui))
 
     def v_SetComp(self, n, qui):
-        fuori = self.v_ListComp(n, qui)
-        self._costa(fuori)
-        return set(fuori)
+        return self.f_set(self.v_ListComp(n, qui))
 
     def v_DictComp(self, n, qui):
         fuori = {}
         for q in self._pieni(n.generators, self._dentro(qui)):
-            chiave = self.vale(n.key, q)
-            self._costa(chiave)
-            fuori[chiave] = self.vale(n.value, q)
-        return _misura(fuori)
+            self._scrivi(fuori, self.vale(n.key, q), self.vale(n.value, q))
+        return self._nato(fuori)
 
     def v_Attribute(self, n, qui):
         v = self.vale(n.value, qui)
+        if isinstance(v, _Classe):
+            if n.attr in v.cose:
+                return v.cose[n.attr]
+            raise Fermo(f"«.{n.attr[:60]}» non si puo' usare qui")
         for t, quali in _CAMPI.items():
             if isinstance(v, t) and n.attr in quali:
                 return getattr(v, n.attr)
-        raise Fermo(f"«.{n.attr}» non si puo' usare qui")
+        if isinstance(v, type) and n.attr in _METODI.get(v, ()):   # key=str.lower
+            return _Metodo(None, n.attr, v)
+        if any(isinstance(v, t) and n.attr in quali for t, quali in _METODI.items()):   # key=conta.get
+            return _Metodo(v, n.attr)
+        if v is None and any(n.attr in quali for quali in (*_METODI.values(), *_CAMPI.values())):
+            raise AttributeError(f"'NoneType' object has no attribute '{n.attr}'")
+        raise Fermo(f"«.{n.attr[:60]}» non si puo' usare qui")
 
     def v_Call(self, n, qui):
-        a = [y for x in n.args for y in (list(self.vale(x.value, qui)) if isinstance(x, ast.Starred) else [self.vale(x, qui)])]
-        k = {x.arg: self.vale(x.value, qui) for x in n.keywords if x.arg} if all(x.arg for x in n.keywords) else self._no("**")
-        if isinstance(n.func, ast.Attribute):
-            v = self.vale(n.func.value, qui)
-            for t, quali in _METODI.items():
-                if isinstance(v, t) and n.func.attr in quali:
-                    if isinstance(v, Riga) and n.func.attr == "get" and a and isinstance(a[0], str) and a[0] not in v:
-                        raise Fermo(f"la colonna {a[0]!r} in quel foglio non c'e'. Ci sono: {', '.join(map(repr, v))}")
-                    self._costa(*a, *([v] if n.func.attr in _GUARDANO_TUTTO else []))
-                    if n.func.attr == "sort":
-                        v.sort(**self._chiave(k))
-                        return None
-                    if n.func.attr == "join":
-                        a = [list(a[0])]
-                    if n.func.attr == "replace" and len(a) > 1 and len(str(v)) * (len(str(a[1])) + 1) > GRANDE * 4:
-                        self._no("replace")
-                    return _misura(getattr(v, n.func.attr)(*a, **k))
-            raise Fermo(f"«.{n.func.attr}()» non si puo' usare qui")
-        return _misura(self._chiama(self.vale(n.func, qui), a, k))
+        metodo = isinstance(n.func, ast.Attribute)
+        f = self.vale(n.func.value if metodo else n.func, qui)
+        if metodo and isinstance(f, (type, _Classe)):   # str.strip(x), date.today(), dict.fromkeys(x)
+            if f is dict and n.func.attr == "fromkeys":
+                vv = self._tutti(n.args, qui)
+                chiavi = self._fila(vv[0]) if vv else self._no("fromkeys")
+                self._costa(chiavi, chiave=True)
+                return self._nato(dict.fromkeys(chiavi, *vv[1:2]), 40)
+            f, metodo = self.v_Attribute(n.func, qui), False
+        if not metodo and len(n.args) and isinstance(n.args[0], ast.GeneratorExp) and self.quale.get(id(f)) in ("sum", "any", "all", "next", "min", "max"):
+            a = [self._genera(n.args[0], qui), *self._tutti(n.args[1:], qui)]
+        else:
+            a = self._tutti(n.args, qui)
+        k = {}
+        for x in n.keywords:
+            if x.arg:
+                k[x.arg] = self.vale(x.value, qui)
+            else:
+                dd = self.vale(x.value, qui)
+                if not isinstance(dd, dict) or len(dd) > 200 or not all(isinstance(q, str) for q in dd):
+                    self._no("**")
+                k.update(dd)
+        return self._metodo(f, n.func.attr, a, k) if metodo else self._chiama(f, a, k)
 
 
-class _Funzione:
-    def __init__(self, nomi, fissi, corpo, dove):
-        self.nomi, self.fissi, self.corpo, self.dove = nomi, fissi, corpo, dove
-
-    def chiama(self, giro: _Giro, a: list, k: dict):
-        if len(a) > len(self.nomi) or set(k) - set(self.nomi):
-            raise TypeError("i parametri non sono quelli della funzione")
-        qui = {"__sopra__": (self.dove, *self.dove.get("__sopra__", ()))}
-        if self.fissi:
-            qui.update(zip(self.nomi[-len(self.fissi):], self.fissi))
-        qui.update(zip(self.nomi, a))
-        qui.update(k)
-        if any(x not in qui for x in self.nomi):
-            raise TypeError("manca un parametro")
-        giro.profonde = getattr(giro, "profonde", 0) + 1
-        if giro.profonde > FONDO:
-            raise Fermo("troppe funzioni una dentro l'altra")
-        try:
-            giro.corpo(self.corpo, qui)
-        except _Ritorna as r:
-            return r.v
-        finally:
-            giro.profonde -= 1
-        return None
+_NOMI = ("id", "arg", "name", "attr", "asname", "module", "rest", "kwd_attrs", "names")
 
 
-def esegui(codice: str, nomi: dict, passi: int = PASSI) -> dict:
-    """I nomi che ci sono alla fine. Fermo = non si puo', col perche'."""
+def _controlla(albero) -> None:
+    """Prima di partire: nessun nome di quelli interni («__x__»), nessun valore che non serve ai conti."""
+    for n in ast.walk(albero):
+        if isinstance(n, ast.Constant) and (not isinstance(n.value, (int, float, str, type(None))) and n.value is not ... or isinstance(n.value, int) and not -_INTERO < n.value < _INTERO):
+            raise Fermo("un valore che non serve ai conti")
+        for c in _NOMI:
+            v = getattr(n, c, None)
+            for x in v if isinstance(v, list) else (v,):
+                if isinstance(x, str) and x.startswith("__") and x.strip("_"):
+                    raise Fermo(f"«{x[:60]}» non si puo' usare qui")
+
+
+def esegui(codice: str, nomi: dict, passi: int = PASSI, punto: bool = False, persi: list | None = None) -> dict:
+    """I nomi che ci sono alla fine. Fermo = non si puo', col perche'. «punto»: nei dati «1.125» e' uno virgola uno (numero()). In «persi» finiscono i testi con una cifra che numero(), ore(), durata() e data() non hanno letto."""
     if len(codice) > 12_000:
         raise Fermo("il programma e' troppo lungo")
     try:
         albero = ast.parse(codice)
     except (SyntaxError, ValueError, RecursionError, MemoryError) as exc:
-        raise Fermo(f"non si legge: {type(exc).__name__} alla riga {getattr(exc, 'lineno', '?')}") from exc
-    giro = _Giro(nomi, passi)
+        raise Fermo(f"non si legge: {type(exc).__name__} alla riga {getattr(exc, 'lineno', '?')}") from None
+    _controlla(albero)
+    giro = _Giro(nomi, passi, punto)
     try:
         giro.corpo(albero.body, giro.mondo)
-    except (_Ritorna, _Esce, _Continua) as exc:
-        raise Fermo("«return», «break» o «continue» fuori posto") from exc
-    except Fermo:
-        raise
-    except RecursionError as exc:
-        raise Fermo("troppe cose una dentro l'altra") from exc
+        if persi is not None:
+            persi += [x for x, n in giro.persi.items() if n > 0]
+        return {k: v for k, v in giro.mondo.items() if not k.startswith("__") and not isinstance(v, (_Funzione, _Classe, _Metodo, type)) and not callable(v)}
+    except (_Ritorna, _Esce, _Continua):
+        raise Fermo("«return», «break» o «continue» fuori posto") from None
+    except Fermo as exc:
+        raise Fermo(str(exc)) from None
+    except RecursionError:
+        raise Fermo("troppe cose una dentro l'altra") from None
     except Exception as exc:  # noqa: BLE001 - l'errore e' del programmino: torna a chi l'ha scritto
-        raise Fermo(f"{type(exc).__name__}: {str(exc)[:160]}") from exc
-    return {k: v for k, v in giro.mondo.items() if not k.startswith("__")}
+        raise Fermo(f"{type(exc).__name__}: {str(exc)[:900]}") from None
+    finally:
+        giro.chiudi()

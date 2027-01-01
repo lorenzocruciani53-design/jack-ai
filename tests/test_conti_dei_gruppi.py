@@ -67,6 +67,31 @@ st = {"documenti_letti": {"ordini.csv": "1;Rita Villa;Roma\n2;Elio Ferri;Latina"
 ver(F.fermo(st, {"testo": "Nome;Città\nRita Villa;Roma\nFerri Elio;Latina"}, DI).startswith("NON FATTO") and F.fermo(st, {"testo": "Elio Ferri;Latina"}, DI) == "", "si ferma una volta sola")
 ver(F.fermo({"documenti_letti": {"o": "Elio Ferri"}}, {"testo": "Rita Villa;Roma"}, DI) == "" and F.fermo({}, {"testo": "Elio Ferri;Latina"}, DI) == "", "se non c'è, o non l'ha letto da nessuna parte, va bene")
 
+# ricontrollato l'1/1/2027: togliere uno che ci andava e' peggio che lasciarne uno di troppo
+for t in ("Marta Pini non metterla per ultima, è la capogruppo", "Marta Pini non va messa al tavolo 3", "Togli tutti tranne Marta Pini", "Tranne Marta Pini togli tutti", "Non mettere Marta Pini vicino a Lia Salici", "Non mettere Marta Pini e Lia Salici allo stesso tavolo", "Tutti pagano 20 euro tranne Marta Pini che paga 10",
+          "Quello di Marta Pini non metterlo. Anzi no, mettilo, ha cambiato idea", "Marta Pini non metterla... no aspetta, mettila pure", "Metti a parte Marta Pini", "Il regalo di Lia e Tino non metterlo", "Non lasciare fuori Marta Pini", "Manda la mail a tutti tranne Marta Pini e poi fammi la lista", "Metti tutti in rosso tranne Marta Pini",
+          "Delete everyone except Anna Reed", "Everyone pays 20 except Anna Reed who pays 10", "Marta Pini non serve che la avvisi", "Lunedì, Marta Pini non metterla di mattina"):
+    ver(F.detti(t) == [], f"non ha detto di lasciarla fuori: {t}", F.detti(t))
+for t, chi in (("Crea l'elenco dei volontari, tutti tranne Nino Carli, Bea Lotti e Ada Renzi.", ["Nino Carli", "Bea Lotti", "Ada Renzi"]), ("Lia e Tino non metterli", ["Lia", "Tino"]), ("Rifai la tabella senza Gino Faggi che è in ferie", ["Gino Faggi"]), ("Put everyone in the sheet except Jim Holt, he cancelled.", ["Jim Holt"]), ("Bea Lotti non metterla che ha già pagato a me", ["Bea Lotti"])):
+    ver(F.detti(t) == chi, f"fuori {chi}", F.detti(t))
+LETTO = {"o": "1;Rita Villa;Roma\n2;Elio Ferri;Latina\n3;Ugo Bassi\nElio Pace | 4"}
+for nome, a, di, si in (("due persone in fila", {"testo": "Presenti: Dina Ferri, Elio Pace"}, DI, False), ("cognome e nome in due caselle", {"tabella": {"intestazioni": ["Cognome", "Nome"], "righe": [["Ferri", "Elio"]]}}, DI, True), ("dice che non c'è", {"testo": "Escluso: Elio Ferri, passa lui"}, DI, False), ("una lettera a lui", {"titolo": "Lettera a Elio Ferri", "testo": "Gentile Elio Ferri"}, DI, False),
+                        ("prezzi bassi", {"testo": "Prezzi bassi per tutti"}, "Fai la lista di tutti escluso Bassi", False), ("Bassi", {"testo": "Ugo Bassi 20"}, "Fai la lista di tutti escluso Bassi", True), ("due Elio", {"testo": "Elio Pace 4"}, "Fai la lista. Elio non metterlo", False)):
+    ver(bool(F.fermo({"documenti_letti": dict(LETTO)}, a, di)) == si, f"{nome}: {'si ferma' if si else 'va bene'}")
+OP = "Operaio | Cantiere | Ore\nUgo | Scuola | 8\nIvo | scuola | 4\nLea | villa | 6\nUgo | villa | 1\n"
+somme = lambda t, f: {g: [sum(v[i] for _n, v in x) for i in range(len(x[0][1]))] for g, x in G.conto(t, f).get("dentro", {}).items()}  # noqa: E731
+ver(somme("quante ore in totale per ogni cantiere?", OP) == {"Scuola": [12.0], "villa": [7.0]}, "«Scuola» e «scuola» sono lo stesso cantiere", somme("quante ore in totale per ogni cantiere?", OP))
+for t, f in (("quante ore ha fatto Ugo per ogni cantiere?", OP), ("quante ore in totale per ogni cantiere tranne Ugo?", OP), ("quante ore per ogni cantiere a dicembre?", "Operaio | Cantiere | Mese | Ore\nUgo | scuola | novembre | 8\nIvo | scuola | dicembre | 4\nLea | villa | dicembre | 6\n"), ("che età hanno in totale per ogni squadra?", "Nome | Squadra | Età\nA | x | 10\nB | x | 12\nC | y | 9\n"),
+             ("quante ore per ogni cantiere?", "Cantiere | Operaio | Ore\nscuola | Ugo | 8\n(vuota) | Ivo | 4\nvilla | Lea | 6\n"), ("quante ore per ogni cantiere?", "Operaio | Cantiere | Ore\nUgo | scuola | 3.30\nIvo | scuola | 4.45\nLea | villa | 6.00\n")):
+    ver(G.conto(t, f) == {}, f"ne vuole una parte, o non si sa: {t}", somme(t, f))
+ver(somme("quante ore per ogni cantiere?", "Operaio | Cantiere | Ore\nUgo | scuola | 8\nIvo | scuola | 4\nsubtotale | scuola | 12\nLea | villa | 6\n") == {"scuola": [12.0], "villa": [6.0]}, "la riga del subtotale non si conta due volte")
+CH = [("Paola", "chi vuole?"), ("Ivo", "due S e una M"), ("Ivo", "la M non la voglio più"), ("Lea", "M"), ("Ada", "due S"), ("Bea", "ciao")]
+quanti = lambda a: {k: sum(v.values()) for k, v in M.conto(a, CH).get("cose", {}).items()}  # noqa: E731
+ver(quanti("1 | .\n2 | + 2 x S, 1 x M\n3 | - 1 x M\n4 | + 1 x M\n5 | + 2 x S (una per lei e una per il figlio)\n6 | .") == {"S": 4, "M": 1}, "la virgola, chi toglie una cosa sola, la spiegazione fra parentesi", quanti("1 | .\n2 | + 2 x S, 1 x M\n3 | - 1 x M\n4 | + 1 x M\n5 | + 2 x S (una per lei e una per il figlio)\n6 | ."))
+c = M.conto("1 | .\n2 | + 2S\n3 | .\n4 | + 1 x M\n5 | + 2 x XXL verde\n6 | .", CH)
+ver(c["saltati"] == [2] and "contato come «XXL verde»" in M.nota(c, CH), "«2S» non si capisce, e una taglia che nessuno ha scritto si dice", c)
+ver([x[0] for x in M.messaggi('27/12/26, 18:09 - Dina: L\n27/12/26, 18:10 - Ugo ha abbandonato il gruppo\n27/12/26, 18:12 - Paola ha cambiato l\'oggetto in "Corsa: 6 gennaio"\n27/12/26, 18:13 - Ada: M')] == ["Dina", "Ada"] and "abbandonato" not in str(M.messaggi("27/12/26, 18:09 - Dina: L\n27/12/26, 18:10 - Ugo ha abbandonato il gruppo")), "le righe di WhatsApp non sono messaggi")
+
 pulita()
 DOC.mkdir(parents=True, exist_ok=True)
 lib = openpyxl.Workbook()

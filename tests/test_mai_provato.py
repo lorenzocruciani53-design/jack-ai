@@ -50,4 +50,30 @@ r, volte = jack("Il programma classifica.py sbaglia i punti: la vittoria ne vale
 ver(not any("non l'hai lanciato" in d for d in scritte(volte)), "nessuno ha detto come si lancia: niente")
 r, volte = jack(CHIEDE, APRI, "Il punto da cambiare è la riga con + 2: con + 3 la vittoria vale tre punti. Vuoi che lo cambi io?", DETTO, DETTO, cartella=cartella("domanda"))
 ver(not any("non l'hai lanciato" in d for d in scritte(volte)), "non ha cambiato niente: non c'è niente da lanciare")
+
+# ricontrollato l'1/1/2027: lanciare per prova non deve cambiare niente di vero
+for t, come in (("python classifica.py mi dà errore alla riga 3", "python classifica.py"), ("python classifica.py funziona ma sbaglia", "python classifica.py"), ("con node server.js parte il sito", "node server.js"), ("lo uso con python conta.py dati.csv --anno 2026", "python conta.py dati.csv --anno 2026")):
+    ver(M._come(t, {})[0] == come, f"solo il comando: {t}", M._come(t, {}))
+
+
+def dice(testo, chiede=CHIEDE, letto=True, risposta=DETTO):
+    import json
+    passi = ([("leggi_file", {"percorso": "classifica.py"}, "classifica.py (9 righe; i numeri a sinistra NON fanno parte del file):\n    1| x")] if letto else []) + [("scrivi_file", {"percorso": "classifica.py" if letto else "utili.py", "contenuto": testo}, "Creato")]
+    mm = [m for i, (s, a, e) in enumerate(passi) for m in ({"role": "assistant", "tool_calls": [{"id": str(i), "function": {"name": s, "arguments": json.dumps(a)}}]}, {"role": "tool", "tool_call_id": str(i), "content": e})]
+    return M.manca({"messages": mm, "nomi_attivi": ["esegui_comando"], "chiesto": chiede, "richiesta_intera": chiede}, risposta)
+
+
+REGISTRO = "import csv\ndef leggi(nome):\n    with open(CARTELLA / nome, newline='') as f:\n        return list(csv.DictReader(f))\ndef scrivi(nome, righe):\n    with open(CARTELLA / nome, 'w', newline='') as f:\n        csv.writer(f).writerows(righe)\n"
+ver("non l'hai lanciato" in dice("print(1)"), "di solito glielo fa lanciare")
+for nome, t in (("riscrive i dati che legge", REGISTRO), ("aggiunge a un registro", "open('registro.txt', 'a').write('x')"), ("non finisce", "import time\nwhile True:\n    time.sleep(5)"), ("sposta file", "import os\nos.rename('a', 'b')"), ("manda dati", "import requests\nrequests.Session()\ns.post('x')"), ("cambia un archivio", "cur.execute('DELETE FROM clienti')"), ("lancia altri programmi", "import subprocess\nsubprocess.run(['x'])")):
+    ver(dice(t) == "", f"non si lancia per prova: {nome}", dice(t)[:200])
+ver(dice("print(1)", letto=False) == "", "quello che si lancia non l'ha mai guardato: niente")
+ver("«ingresso»" in dice("nome = input('Nome? ')\nprint(nome)"), "se chiede di scrivere, le risposte si passano")
+for chiede in ("non serve che lo provi", "lo faccio girare io", "ci penso io a lanciarlo"):
+    ver(dice("print(1)", CHIEDE + ". " + chiede) == "", f"non lo vuole lanciato: {chiede}")
+ver(dice("print(1)", CHIEDE + ". Non riesco a lanciarlo bene da solo") != "", "«non riesco a lanciarlo» non è un divieto")
+CAMPI = "import csv\nfor r in csv.DictReader(open('clienti.csv')):\n    print(r['nome'], r['citta'], r['pagato'])\n"
+passi = lambda *x: [(s, a, e) for s, a, e in x]  # noqa: E731
+ver(M.chiave(passi(("leggi_file", {"percorso": "LEGGIMI.txt"}, "LEGGIMI.txt (1 righe; i numeri a sinistra NON fanno parte del file):\n    1| nome e citta"), ("scrivi_file", {"percorso": "a.py", "contenuto": CAMPI}, "Creato"))) is None, "le colonne stanno in un file che non ha letto: non si sa")
+ver(M.chiave(passi(("scrivi_file", {"percorso": "a.py", "contenuto": "for p in [{'casa': 1, 'fuori': 2}]:\n    print(p['casa'], p['fuori'], p.get('nota', ''))\n"}, "Creato"))) is None, "get con quello che vale se manca: lo sa già")
 fine()

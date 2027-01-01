@@ -11,10 +11,12 @@ from . import da_non_scrivere
 from .quale_riga import liscio
 
 # «non viene» e poi la frase finisce, o dice dove e perche': «non viene usata», «non vengono serviti» e' un'altra cosa
-_NO = r"(?:non (?:viene|vengono)(?=\s?(?:[),;.]|$|(?:piu|per|perche|al?|alla|con|ma|quindi|sabato|domenica|stasera)\b))|non (?:verra|verranno|ci sara|ci saranno|partecipa|partecipano|sara presente)|(?:ha|hanno) (?:detto (?:di )?no|disdetto|rinunciato)|assent[ei]|not coming|won't come|can't come)"
+_NO = r"(?:non (?:viene|vengono)(?=\s?(?:[(),;.]|$|(?:piu|per|perche|al?|alla|con|ma|quindi|sabato|domenica|stasera)\b))|non (?:verra|verranno|ci sara|ci saranno|partecipa|partecipano|sara presente)|(?:ha|hanno) (?:detto (?:di )?no|disdetto|rinunciato)|assent[ei]|not coming|won't come|can't come)"
 # una nota accanto a un nome: fra parentesi, o dopo una virgola o un trattino in fondo alla riga. «Chi non viene avvisi entro venerdi» e' per chi legge.
 _PAROLE = ("non", "not ", "n't", "assent", "disdett", "rinunciat", "detto")
-_NOTA = re.compile(rf"\((?:[^()\n]{{0,60}}[\s,;:-])?{_NO}\b[^()\n]{{0,60}}\)|[,;:–—-]\s{{0,2}}{_NO}\s{{0,2}}[.;]?\s{{0,2}}$")
+_NOTA = re.compile(rf"\((?:[^()\n]{{0,60}}[\s,;:-])?{_NO}\b[^()\n]{{0,60}}\)|[,;:–—-]\s{{0,2}}{_NO}\s{{0,2}}[.;]?\s{{0,2}}$"
+                   # «- Lea intollerante al lattosio non viene (Tavolo 2)»: la riga parla di lei, e finisce li'
+                   rf"|^(?=\s{{0,4}}[-•*–—]|[^()\n]{{2,90}}\([^()\n]{{0,40}}\)\W{{0,3}}$)\W{{0,6}}(?=\w)(?!(?:chi|se|quando|qualcuno|nessuno|quell\w|tutti|e|il|la|lo|le|gli|i)\b)[^.!?\n]{{2,70}}?\s{_NO}\s{{0,2}}(?:\([^()\n]{{0,40}}\))?\s{{0,2}}[.;]?\s{{0,2}}$")
 _LI_VUOLE = re.compile(r"\b(?:anche|segna\w*|scriv\w*|mett\w*|indic\w*|elenc\w*|lista|nota|foglio|documento|presenze|assenze|assenti)\b[^.!?\n]{0,60}\b(?:(?:chi|quell[iae] che|se)\b[^.!?\n]{0,20}\bnon (?:viene|vengono|c'e|ci sono|ci sara|ci saranno|partecip\w+)|assen\w+|ha(?:nno)? disdetto|ha(?:nno)? detto (?:di )?no)")
 _NEGATO = re.compile(r"\bnon\s(?:ci\s|li\s|lo\s|la\s)?(?:mett\w+|scriv\w+|segn\w+|indic\w+|elenc\w+|nomin\w+|va|vanno)\b|\b(?:togli\w*|lascia\w* fuori|escludi\w*|senza)\b")
 

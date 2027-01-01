@@ -8,13 +8,11 @@ from __future__ import annotations
 import json
 import re
 
-_FILA = re.compile(r"^\s*=?\s*(\[.*\]|\{.*\})\s*;?\s*$", re.S)
-
 
 def _spezza(t: str) -> list | None:
     """Una riga sola che ne contiene tante."""
-    if m := _FILA.match(t):
-        dentro = m[1]
+    dentro = t.strip().removeprefix("=").strip().removesuffix(";").strip()
+    if dentro[:1] + dentro[-1:] in ("[]", "{}"):   # a pezzi, senza un'espressione sola: su duecentomila spazi non finiva piu' (1/1/2027)
         try:
             v = json.loads(dentro)
             if isinstance(v, list):
@@ -30,7 +28,10 @@ def _spezza(t: str) -> list | None:
     t = t.strip().strip("\n")
     for segno in ("\n", ";", "|", "\t"):
         if segno in t:
-            return [p.strip().strip("\"'«»") for p in (t.strip(segno + " ") if segno == "|" else t.rstrip(segno + " ")).split(segno)]
+            pezzi = [p.strip() for p in (t.strip(segno + " ") if segno == "|" else t.rstrip(segno + " ")).split(segno)]
+            if segno == "\n" and len(pezzi) > 2 and all(p[-1:] in (",", ";") for p in pezzi[:-1]):   # «"3",» una per riga
+                pezzi = [p.rstrip(",;") for p in pezzi]
+            return [p.strip("\"'«»") for p in pezzi]
     return [p.strip().strip("\"'«»") for p in re.split(r",\s+", t)] if re.search(r",\s+\S", t) else None
 
 

@@ -1,6 +1,7 @@
 """Un file nel formato voluto da un altro: le righe le trasforma un programma (1/1/2027)."""
 import io
 import csv
+import time
 
 from casa_finta import DOWN, RIGA, fine, jack, pulita, ver  # noqa: I001 - per prima: vuota le chiavi
 
@@ -70,6 +71,44 @@ suo = VERO.replace("1200;", "1200;48,00")
 no = F.fermo(st, {"testo": suo})
 ver(no.startswith("NON FATTO") and "Rita Bassi" in no and "Dina" not in no and F.fermo(st, {"testo": suo}) == "", "se la riga sua è diversa glielo si dice, una volta", no)
 ver(F.fermo({"file_preparato": c}, {"testo": VERO + "\n"}) == "" and F.fermo({"file_preparato": c}, {"testo": "Cara Rita, ecco il file."}) == "" and F.fermo({}, {"testo": suo}) == "", "uguale, o un'altra cosa: niente")
+
+# ---- istruzioni e file come capitano
+for come, campi in (("Attenzione; leggere bene; grazie\nCODICE;NOME;PREZZO;IVA\nA1;Miele;5,00;10", ["CODICE", "NOME", "PREZZO", "IVA"]), ("| Codice | Nome | Prezzo € |\n|---|---|---|\n| A1 | Miele | 5 |", ["Codice", "Nome", "Prezzo €"]), ("Intestazione: codice;nome;prezzo", ["codice", "nome", "prezzo"]),
+                    ("I campi sono:\nNOME;COGNOME;CAP.", ["NOME", "COGNOME", "CAP"]), ("nome\tcognome\tcap", ["nome", "cognome", "cap"]), ("SKU|Nome prodotto|Q.tà|Sconto %", ["SKU", "Nome prodotto", "Q.tà", "Sconto %"])):
+    ver((F._testa(come) or ("", []))[1] == campi, f"i campi: {come[:40]!r}", F._testa(come))
+r = F.righe_csv('\ufeffNome;Note;CAP\r\n"Bassi; Rita";"uno\n\ndue ""tre""";00185\r\nMoro;;4016\r\n')
+ver([x["Nome"] for x in r] == ["Bassi; Rita", "Moro"] and r[0]["Note"] == 'uno\n\ndue "tre"' and r[0]["CAP"] == "00185" and r[1]["Note"] is None, "BOM, virgolette, a capo dentro", r)
+ver(F.righe_csv('Nome;Note;CAP\nAda;"mai chiusa;00185\nBea;x;00186\nCiro;y;00187') == [], "una virgoletta mai chiusa si mangerebbe le righe dopo: niente")
+ver(F.righe_csv("a;b;c\n" + "1;2;3\n" * 5001) == [] and len(F.righe_csv("a;b;c\n" + "1;2;3\n" * 5000)) == 5000, "un file troppo lungo non si prepara a metà")
+ver(F.righe_csv("Nome;;CAP;CAP\nAda;x;1;2\nBea;y;3;4")[0] == {"Nome": "Ada", "colonna 2": "x", "CAP": "1", "CAP (2)": "2"}, "colonne senza nome o doppie")
+ver(F.serve({}, CHIEDE, {"ordini.csv": "Nome;Città;CAP\nAda;Roma;00185", "clienti.csv": ORDINI}) is None and F.serve({}, CHIEDE, {"modello corriere.csv": "Nome;Città;CAP\nAda;Roma;00185", "clienti.csv": ORDINI}) == ("clienti.csv", "modello corriere.csv"), "un file con un ordine solo non è un'istruzione, un modello sì")
+pesi = F.i_dati("Nome;Peso;Totale\nAda;1.125;36.00\nBea;2.7;4.50")
+PESI = "campi = ['A', 'B', 'C']\nrighe = [[r['Nome'], str(round(numero(r['Peso']) * 1000)), ''] for r in fogli['dati']]\nsaltate = []\nnote = []"
+ver(F.fai(PESI, pesi, "A;B;C")["righe"] == [["Ada", "1125", ""], ["Bea", "2700", ""]], "«1.125» in un file col punto è un chilo e cento, non mille", F.fai(PESI, pesi, "A;B;C")["righe"])
+ver(F.fai(PESI, F.i_dati("Nome;Peso;Totale\nAda;1.125;36,00\nBea;2;4,50"), "A;B;C")["righe"][0][1] == "1125000", "e in uno con la virgola è mille")
+ver("FERMO" not in F.fermo({"file_preparato": c}, {"testo": VERO}) and "Dina Moro" in F.fermo({"file_preparato": c}, {"testo": VERO + "\n" + VERO.split("\n")[2]}), "una riga scritta due volte si vede")
+ver("DESTINATARIO" in F.fermo({"file_preparato": c}, {"testo": VERO.replace("DESTINATARIO", "Destinatario")}), "e anche la testa scritta in un altro modo")
+annidata = "x = [1]\nfor i in range(60):\n    x = [x, x]\ncampi = ['A', 'B', 'C']\nrighe = [['a', 'b', x]]"
+prima = time.perf_counter()
+try:
+    F.fai(annidata, pesi, "A;B;C")
+    no = ""
+except P.Fermo as e:
+    no = str(e)
+ver("non una lista" in no and time.perf_counter() - prima < 3, "una lista dentro l'altra sessanta volte non ferma il server", no)
+for t in ("a" * 200_000, ";" * 200_000, "a;" * 100_000, " " * 200_000, '"' * 200_000, "a: " * 66_000):
+    prima = time.perf_counter()
+    F._testa(t), F.righe_csv(t), F.serve({}, CHIEDE, {"a": t, "b": t}), F.metti({"file_preparato": c}, {"testo": t}), F.fermo({"file_preparato": c}, {"testo": t})
+    ver(time.perf_counter() - prima < 0.5, f"un testo enorme: {t[:4]!r}", time.perf_counter() - prima)
+persi = F.i_dati("Nome;Peso;Totale\nAda;12,50-;36,00\nBea;2;4,50")
+PERSO = "campi = ['A', 'B', 'C']\nrighe = [[r['Nome'], numero(r['Peso']) or '', ''] for r in fogli['dati']]"
+try:
+    F.fai(PERSO, persi, "A;B;C")
+    no = ""
+except P.Fermo as e:
+    no = str(e)
+F.domanda("x", persi, "A;B;C", no, PERSO)
+ver("«12,50-» (in «Peso»)" in no and "Non letti" in F.nota(F.fai(PERSO, persi, "A;B;C")), "un importo che non si legge: prima si corregge, poi si dice", no)
 
 # ---- con Jack, tutto intero
 LEGGI = [("pc_file_leggi", {"azione": "leggi", "cartella": "Download", "file": ["ordini gennaio.csv"]})], [("pc_file_leggi", {"azione": "leggi", "cartella": "Download", "file": ["istruzioni corriere.txt"]})]

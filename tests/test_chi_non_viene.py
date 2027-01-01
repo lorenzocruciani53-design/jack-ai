@@ -11,9 +11,9 @@ def ferma(testo, chiesto=PER_LORO, **altro):
     return N.fermo({}, {**SCRIVE, "testo": testo, **altro}, chiesto)
 
 
-for riga in ("Intolleranza al lattosio: Mia (tavolo 2, non viene)", "- Famiglia Sarti (2 adulti) - non vengono", "Ada Corti, assente", "Tavolo 3: Piero (ha disdetto)", "- Gino Valli (ha detto di no)", "Nora (non ci sarà)", "Rina and Tom (not coming)"):
+for riga in ("Intolleranza al lattosio: Mia (tavolo 2, non viene)", "- Famiglia Sarti (2 adulti) - non vengono", "Ada Corti, assente", "Tavolo 3: Piero (ha disdetto)", "- Gino Valli (ha detto di no)", "Nora (non ci sarà)", "Rina and Tom (not coming)", "- Mia intollerante al lattosio non viene (Tavolo 2)", "Mia, intollerante al lattosio non viene (Tavolo 2)", "- Zio Alvaro non viene"):
     ver("chi non viene" in ferma(f"Tavoli per sabato\nTavolo 1: Nonni Galli, 2 adulti\n{riga}"), f"si ferma: {riga}")
-for riga in ("Chi non viene avvisi entro venerdì", "Tavolo 2: Mia, intollerante al lattosio", "Ugo (allergico alle noci, non mangia pesce)", "Il dolce non viene servito prima delle 16", "Non ci saranno musica e balli", "Sala Verde (non viene usata la terrazza)", "Assenti: nessuno"):
+for riga in ("Chi non viene avvisi entro venerdì", "Tavolo 2: Mia, intollerante al lattosio", "Ugo (allergico alle noci, non mangia pesce)", "Il dolce non viene servito prima delle 16", "Non ci saranno musica e balli", "Sala Verde (non viene usata la terrazza)", "Assenti: nessuno", "Domenica il parroco non ci sarà", "- Se piove la banda non verrà", "- Chi non viene", "Il pane non viene (dal forno)"):
     ver(not ferma(f"Tavoli per sabato\nTavolo 1: Nonni Galli, 2 adulti\n{riga}"), f"tace: {riga}", ferma(f"Tavoli\n{riga}"))
 RIGA = "Ada Corti, assente"
 for chiesto in ("Fammi in Word il foglio presenze da mandare alla scuola, segna anche chi è assente", "Prepara per il mister la lista con chi viene e chi non viene", "Scrivi il verbale da mandare ai soci e metti gli assenti", "Fammi un foglio per me coi tavoli della festa"):

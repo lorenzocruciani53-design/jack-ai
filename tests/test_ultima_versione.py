@@ -61,4 +61,35 @@ ver(set(qui("Romanzo/Consegna")) == {"capitolo 2.docx"}, "la vecchia al posto de
 cartella()
 r, volte = jack("Nella cartella Romanzo sposta capitolo 2.docx in una cartella Vecchie", [ELENCA], [SPOSTA("capitolo 2.docx")], "Fatto.")
 ver(set(qui("Romanzo/Vecchie")) == {"capitolo 2.docx"}, "se dice lui quale, si fa", qui("Romanzo/Vecchie"))
+
+# ricontrollato l'1/1/2027: cose diverse che si chiamano quasi uguale, e cartelle dove va proprio l'ultima
+ELENCO = lambda *f: f"PC1: Documenti/Libro (C:\\x): 1 cartella, {len(f)} file.\n" + "\n".join(f"- {n} — 12 KB, {d}/2026 20:00" for n, d in f)  # noqa: E731
+for a, b in (("verbale 12-03-2026.docx", "verbale 15-04-2026.docx"), ("fattura 3.pdf", "fattura 3 bis.pdf"), ("lettera vecchia casa.docx", "lettera nuova casa.docx"), ("Foto (1).jpg", "Foto (2).jpg"), ("capitolo 1.docx", "capitolo 11.docx"), ("Rossi 2025.xlsx", "Rossi 2026.xlsx"), ("Anna.docx", "Di Anna.docx"), ("curriculum.docx", "curriculum.pdf")):
+    ver(U.gruppi(ELENCO((a, "01/02"), (b, "03/02"))) == {}, f"sono due cose: {a}, {b}", U.gruppi(ELENCO((a, "01/02"), (b, "03/02"))))
+ver(len(U.gruppi(ELENCO(("cap 1.docx", "01/02"), ("capitolo 1 def.docx", "03/02"), ("capitolo 1.pdf", "05/02"), ("capitolo 1 finale.pdf", "06/02")))) == 2, "lo stesso capitolo in Word e in PDF: due gruppi, e nessuno dei due sparisce")
+for t in ("di ogni capitolo mi serve la versione più vecchia, non l'ultima", "Apri l'ultima versione di Word con ogni file", "di ogni capitolo l'ultima parola qual è?"):
+    ver(not U.vuole(t), f"non vuole l'ultima versione: {t}")
+LIBRO = ELENCO(("cap 1 DEFINITIVO.docx", "15/11"), ("cap 1 rivisto.docx", "02/12"), ("cap 1.docx", "01/11"), ("cap 2 finale.docx", "20/11"), ("cap 2.docx", "03/12"))
+NUOVE, VECCHIE = ["cap 1 rivisto.docx", "cap 2.docx"], ["cap 1 DEFINITIVO.docx", "cap 1.docx", "cap 2 finale.docx"]
+
+
+def ferma(chiede, a):
+    st = {}
+    return bool(U.nota(st, chiede, LIBRO)) and bool(U.fermo(st, "pc_file_cambia", a, chiede))
+
+
+IN = lambda f, dove, che="sposta": {"azione": che, "file": f, "cartella": "Documenti/Libro", "in": f"Documenti/Libro/{dove}"}  # noqa: E731
+for chiede, a, si in (("L'ultima versione di ogni capitolo mettila in Consegna e le altre in Archivio", IN(NUOVE, "Consegna"), False), ("L'ultima versione di ogni capitolo mettila in Consegna e le altre in Archivio", IN(VECCHIE, "Archivio"), False), ("L'ultima versione di ogni capitolo mettila in Consegna e le altre in Archivio", IN(VECCHIE, "Consegna"), True),
+                      ("Metti l'ultima versione di ogni capitolo nella cartella Archivio", IN(NUOVE, "Archivio"), False), ("Metti l'ultima versione di ogni capitolo nella cartella Archivio", IN(VECCHIE, "Archivio", "copia"), True), ("Sposta tutte le versioni tranne l'ultima di ogni capitolo in Archivio", IN(NUOVE, "Archivio"), True),
+                      (TIENI, {"azione": "rinomina", "file": ["cap 2 finale.docx"], "nomi": ["Capitolo 2 bozza.docx"]}, False), (TIENI, {"azione": "rinomina", "file": ["cap 2 finale.docx"], "nomi": ["Capitolo 2.docx"]}, True)):
+    ver(ferma(chiede, a) == si, f"{'si ferma' if si else 'va bene'}: {chiede[:60]} / {a['azione']} {a['file'][0]} {a.get('in') or a.get('nomi')}")
+st = {"fatti_pc": [("pc_file_cambia", "{}", "PC1: Spostati in Documenti/Libro/Vecchie: 3, controllato. " + ", ".join(f"«{f}»" for f in VECCHIE) + ". Per tornare")]}
+ver(U.nota(st, TIENI, ELENCO(("cap 1 DEFINITIVO.docx", "15/11"), ("cap 1.docx", "01/11"), ("cap 2 finale.docx", "20/11"))) == "", "nella cartella Vecchie appena riempita non c'è un'ultima versione")
+st = {}
+U.nota(st, TIENI, LIBRO)
+st["fatti_pc"] = [("pc_file_cambia", "{}", "PC1: Spostati in Documenti/Libro/Vecchie: 1, controllato. «cap 2.docx». Per")]
+ver(bool(U.manca(dict(st), TIENI)), "alla fine: l'ultima è stata messa via")
+st["fatti_pc"].append(("pc_file_cambia", "{}", "PC1: Spostati in Documenti/Libro: 1, controllato. «cap 2.docx». Per"))
+ver(U.manca(st, TIENI) == "", "se l'ha già rimessa a posto non si dice più")
+ver(U.nota({}, TIENI, LIBRO + "\n… altri 180: restringi con «cerca».") == "", "un elenco tagliato non dice qual è l'ultima")
 fine()

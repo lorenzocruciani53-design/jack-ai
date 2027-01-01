@@ -199,7 +199,7 @@ from . import lettera_di_prima  # al posto della lettera, un testo che non dice 
 from . import documento_detto  # i documenti di cui parla si leggono subito, anche quando risponde a una domanda di Jack
 from . import dopo_la_domanda  # «Paolo, quello dell'interno 11»: risponde a Jack, e la richiesta e' quella di prima
 from . import biglietto  # «dividi le foto come dice lei», e lei l'ha scritto in un file: «dalla 420 alla 424 il mare, però la 422 no» (1/1/2027)
-from . import chi_non_ci_va, chi_non_viene, conta_messaggi, conti_a_programma, conto_dritto, file_preparato, lasciali_stare, per_gruppo, programmino, resta_nel_testo, somme_scritte, tratto_di_giorni, ultima_versione, valori_in_fila  # «copiamelo» che spostava, «dal 19 al 22» segnato solo il 19, la tassa che veniva -6
+from . import chi_non_ci_va, chi_non_viene, conta_messaggi, conti_a_programma, conti_fatti, conto_dritto, file_preparato, lasciali_stare, per_gruppo, programmino, resta_nel_testo, riga_al_posto, scritto_e_detto, somme_scritte, tratto_di_giorni, ultima_versione, valori_in_fila  # «copiamelo» che spostava, «dal 19 al 22» segnato solo il 19, la tassa che veniva -6
 from . import orari_a_lettere, presenze  # «c'e' qualche giorno che in magazzino restano in meno di due?»: lo conta il programma, sul foglio riletto
 from . import due_colonne  # «riempi la colonna e dimmi quali non tornano»: le due colonne le confronta il programma, sul foglio riletto
 from . import riga_in_casella  # «Mercato» → «Mercato | 113,30 | 103,30» in un foglio: ogni valore va nella sua casella, non tutti dentro a una
@@ -4735,6 +4735,9 @@ async def _secondo_parere(stato: dict, content: str) -> str:
     if corretta and prove_lette.perde_un_dato(stato, content, corretta):
         print("[ai] secondo parere scartato: butta via un dato letto davvero", file=sys.stderr)
         corretta = ""
+    if corretta and conti_fatti.rovina(stato, content, corretta, stato.get("user_message")):
+        print("[ai] secondo parere scartato: cambia un conto fatto dal programma", file=sys.stderr)
+        corretta = ""
     if not corretta:
         return content
     _passo(stato, "Ho corretto un errore prima di risponderti")
@@ -6467,9 +6470,12 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
     if modo == "piano":
         return permessi_code.motivo_blocco(modo, "normale")
     del_foglio = lambda x: collegamento_pc.chiedi(utente, pc["id"], "file_pc", x, attesa=40)  # noqa: E731
+    la_colonna = (re.split(r"[\\/]", str((a["file"] or [""])[0] if isinstance(a.get("file"), list) else a.get("file") or ""))[-1].lower(), quale_riga.liscio(str(a.get("nome_colonna") or "")).strip()) if azione == "foglio" and a.get("che") == "colonna" else None
+    if la_colonna in stato.get("colonne_mie", ()):   # l'ha aggiunta Jack poco fa, e la rifa' coi conti giusti (1/1/2027: «c'e' gia'», e restavano quelli sbagliati)
+        a["rifai"] = True
     if azione == "foglio":   # «compila» coi nomi delle righe e senza valori, o coi puntini della chiamata pronta (26/12/2026)
         a = valori_in_fila.in_lista(a)   # «3;3,5;3;4» dove ci va una lista (1/1/2027)
-        if not pronto and a.get("che") in ("aggiungi", "scrivi", "compila", "colonna") and len(quale := a["file"] if isinstance(a.get("file"), list) else [a.get("file")]) == 1 and (letto := await _letto_per_contare(stato, pc, "/".join(filter(None, (str(a.get("cartella") or "") if "/" not in str(quale[0]) else "", str(quale[0] or "")))))):
+        if not pronto and scritto_e_detto.alla_cieca(a, stato.get("colonne_mie") or ()) and len(quale := a["file"] if isinstance(a.get("file"), list) else [a.get("file")]) == 1 and (letto := await _letto_per_contare(stato, pc, "/".join(filter(None, (str(a.get("cartella") or "") if "/" not in str(quale[0]) else "", str(quale[0] or "")))))):
             return f"NON SCRITTO ANCORA: questo foglio non l'avevi mai letto, e l'utente vuole dei conti su quello che c'e' scritto. L'ho aperto io:\n\n{letto}\nAdesso fai quello che ha chiesto, con questi numeri."
         no = "" if pronto else await _le_schede_accanto(stato, pc, "pc_foglio", a)
         if no or a.get("che") == "compila":   # le schede numerate appena aperte: le righe le prepara l'app, senza un altro giro (27/12/2026)
@@ -6603,7 +6609,11 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
     nomi_veri.segna(stato, azione, esito)
     cambi_di_parole.segna(stato, azione, a, esito)
     resta_nel_testo.segna(stato, azione, a, esito)
+    scritto_e_detto.segna(stato, azione, a, esito)
+    if la_colonna and int(esito.get("quanti") or 0):
+        stato.setdefault("colonne_mie", set()).add(la_colonna)
     in_piu += resta_nel_testo.nota(stato, a, estranei.intera(stato)) if azione == "cambia_testo" else ""   # «Renato» cambiato in alto, e in fondo c'e' ancora (1/1/2027)
+    in_piu += riga_al_posto.nota(a, esito, resta_nel_testo.adesso(stato, a)) if azione == "cambia_testo" else ""   # la tombola del sabato finita sotto la domenica (1/1/2027)
     una_sola_riga.segna(stato, azione, a, esito)
     riga_nominata.segna(stato, azione, a, esito)
     aggiunti_da_me.segna(stato, {**a, "azione": azione}, esito.get("testo"))

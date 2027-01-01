@@ -65,6 +65,9 @@ _MAIUSCOLA = re.compile(r"(?<=[a-zà-ÿ,;(] )([A-ZÀ-Þ][a-zà-ÿ'’]{2,20})(?!
 _IN_TESTA = re.compile(r"(?m)^[ \t]{0,8}(?:[-*•]|\d{1,2}[.)]|\|)?[ \t]{0,3}\**([A-ZÀ-Þ][a-zà-ÿ'’]{2,20})(?: [A-ZÀ-Þ][a-zà-ÿ'’]{2,20})?\**[ \t]{0,3}([(:|–-][^\n]{6,200})$")
 
 
+_NON_E_UN_NOME = frozenset("lunedì martedì mercoledì giovedì venerdì sabato domenica gennaio febbraio marzo aprile maggio giugno luglio agosto settembre ottobre novembre dicembre attenzione nota buona buon totale euro italia inoltre quindi infine".split())
+
+
 def documenti(stato: dict) -> str:
     """I testi letti in questa richiesta, interi: per chi ricontrolla una risposta nata dai file. "" se non ha letto file (le pagine del web sono lunghe, e di quelle basta righe())."""
     if not (stato.get("sul_pc") or stato.get("letti_pc") or stato.get("documenti_letti")) or not (testi := _testi(stato)):
@@ -85,7 +88,7 @@ def nomi_inventati(corretta, bozza, *noti) -> list[str]:
     if not isinstance(corretta, str) or not isinstance(bozza, str):
         return []
     saputo = " ".join(str(t or "") for t in (bozza, *noti)).lower().replace("’", "'")
-    nuovo = lambda n: not re.search(rf"(?<!\w){re.escape(n.lower().replace('’', chr(39)))}(?!\w)", saputo)  # noqa: E731
+    nuovo = lambda n: n.lower() not in _NON_E_UN_NOME and not re.search(rf"(?<!\w){re.escape(n.lower().replace('’', chr(39)))}(?!\w)", saputo)  # noqa: E731
     in_mezzo = [m[1] for m in itertools.islice(_MAIUSCOLA.finditer(corretta[:20_000]), 200) if nuovo(m[1])]
     code = {re.sub(r"\W+", " ", m[2]).strip().lower() for m in _IN_TESTA.finditer(bozza[:20_000])}   # «- Nora (scuola media): 110 euro» diventata «- Maria (scuola media): 110 euro»
     in_testa = [m[1] for m in _IN_TESTA.finditer(corretta[:20_000]) if nuovo(m[1]) and re.sub(r"\W+", " ", m[2]).strip().lower() in code]

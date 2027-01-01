@@ -20,6 +20,10 @@ _GIA = re.compile(r"\b(?:l['’]ho|li\s{1,3}ho|le\s{1,3}ho|ho)\s{1,3}(?:gi[aà]\
 _DEL_SUO = re.compile(r"\b(?:tu[oaie]|tuoi|hai\s{1,3}(?:scritto|fatto|messo|mandato)|che\s{1,3}(?:hai|avevi)|originale|allegat[oi]|your)\b", _I)   # «nel tuo foglio il totale e' sbagliato, lo correggo?»: e' dell'utente
 
 
+# «la lettera chiede di correggere l'importo sbagliato»: e' quello che c'e' scritto dentro, e lo deve correggere un altro
+_LO_FA_UN_ALTRO = re.compile(r"\b(?:chied\w{1,5}|contest\w{1,5}|reclam\w{1,5}|sollecit\w{1,5}|segnal\w{1,5}|in cui|nell[ao] quale|deve|debba|devono|se|if|asks?|asking)\b", _I)
+
+
 def _creati(stato: dict) -> list[str]:
     """I titoli dei documenti creati in questa richiesta."""
     return [k.split(" ", 1)[1] for k in stato.get("creati_qui") or {} if " " in k and k.split(" ", 1)[1] not in ("", "None")]
@@ -31,7 +35,7 @@ def manca(stato: dict, risposta) -> str:
         return ""
     for m in _RIFA.finditer(risposta[:20_000]):
         intorno = risposta[max(0, m.start() - 170):m.end() + 130]
-        if _SBAGLIATO.search(intorno) and re.search(rf"\b{_DOCUMENTO}\b", intorno, _I) and not _DEL_SUO.search(intorno) and not re.search(r"\b(?:se\s{1,3}(?:vuoi|preferisci|cambi)|if\s{1,3}you)\b", risposta[max(0, m.start() - 60):m.start()], _I):
+        if _SBAGLIATO.search(intorno) and re.search(rf"\b{_DOCUMENTO}\b", intorno, _I) and not _DEL_SUO.search(intorno) and not _LO_FA_UN_ALTRO.search(re.split(r"[.!?:\n]", risposta[max(0, m.start() - 300):m.start()])[-1]) and not re.search(r"\b(?:se\s{1,3}(?:vuoi|preferisci|cambi)|if\s{1,3}you)\b", risposta[max(0, m.start() - 60):m.start()], _I):
             return (f"Il documento l'hai creato tu adesso («{titoli[-1][:120]}»), e hai appena scritto che dentro c'e' qualcosa di sbagliato: l'utente lo vuole giusto, e non serve chiederglielo. Rifallo subito con crea_file, con lo STESSO titolo e "
                     "tutto il contenuto, coi numeri giusti: prende il posto di quello di prima. Poi rispondi dicendo com'e' adesso, senza raccontare della versione sbagliata.")
     return ""

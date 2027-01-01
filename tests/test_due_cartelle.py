@@ -242,6 +242,8 @@ s = stato("Guarda che cosa c'è nella cartella Tablet del desktop che nella cart
 leggi(s, azione="confronta", cartella="Desktop/Tablet", con="Documenti/Spartiti")
 usa(s, azione="copia", file=[str(SC / "Tablet/Canti/alba.txt"), str(SC / "Tablet/Prove/marzo/turni.txt")], **{"in": str(DOC / "Spartiti")})
 ver({"Canti/alba.txt", "Prove/marzo/turni.txt"} <= set(foto(DOC / "Spartiti")), "fra le due confrontate basta «al suo posto», anche coi percorsi interi", sorted(foto(DOC / "Spartiti")))
+ver(S._da_dove({"file": ["/home/io/Tablet/Canti/alba.txt", "/home/io/Tablet/Prove/marzo/turni.txt"]}) == "/home/io/Tablet" and S._da_dove({"file": [r"\\nas\foto\mare\a.jpg", r"\\nas\foto\neve\b.jpg"]}) == "//nas/foto"
+    and S._sotto("/home/io/Foto/a.jpg", "/home/io/Foto/") == "a.jpg" and S._liscio("/Documenti/Lavoro") == "Documenti/Lavoro" and S._in_o_sotto("/home/io/Documents/Lavoro/x", "Documenti/Lavoro"), "e il «/» davanti non si perde (Mac e Linux)", S._da_dove({"file": ["/home/io/Tablet/Canti/alba.txt", "/home/io/Tablet/Prove/marzo/turni.txt"]}))
 usa(s, azione="copia", cartella="Desktop/Tablet", file=["Organo/preludio.txt"], **{"in": "Documenti/Da guardare"})
 ver((DOC / "Da guardare/preludio.txt").is_file(), "   ma non per un'altra cartella", sorted(foto(DOC)))
 

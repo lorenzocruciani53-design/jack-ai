@@ -41,6 +41,6 @@ LUNGO = {"sul_pc": True, "messages": [{"role": "tool", "tool_call_id": str(i), "
 t = P.documenti(LUNGO)
 ver(len(t) < P.TUTTO + 800 and "NON e' un errore" in t and "numero 3" in t, "troppo lungo: si taglia, e si dice che manca un pezzo", len(t))
 ver(P.documenti({"messages": LETTO["messages"]}) == "", "le pagine del web restano com'erano: bastano le righe coi numeri")
-for corretta, nomi in (("Il totale è 320 euro, e Nora prende 110.", []), ("Il totale va chiesto a Giulia Serra.", ["Giulia"]), ("Il totale è 320. Poi c'è Marta Serra.", []), ("Quindi:\n- Totale: 320 euro in tutto\n- Scadenza: il 29 gennaio", []), ("- Maria (scuola media): **110 euro**", ["Maria"])):
+for corretta, nomi in (("Il totale è 320 euro, e Nora prende 110.", []), ("Il totale va chiesto a Giulia Serra.", ["Giulia"]), ("Il totale è 320. Poi c'è Marta Serra.", []), ("Quindi:\n- Totale: 320 euro in tutto\n- Scadenza: il 29 gennaio", []), ("- Maria (scuola media): **110 euro**", ["Maria"]), ("Il totale è 320 euro: entro Lunedì, di Gennaio.", [])):
     ver(P.nomi_inventati(corretta, BOZZA, BANDO, DOMANDA) == nomi, f"nomi dal niente: {corretta[:50]!r}", P.nomi_inventati(corretta, BOZZA, BANDO, DOMANDA))
 fine()

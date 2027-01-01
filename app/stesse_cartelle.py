@@ -354,11 +354,14 @@ def serve(intera, le_due: bool = False) -> bool:
 
 
 def _liscio(p) -> str:
-    """«scrivania\\Chiavetta\\» e «Desktop/Chiavetta» sono la stessa."""
-    pezzi = [x for x in re.split(r"[\\/]+", str(p or "").strip().strip("\"'«»")) if x and x != "."]
-    if pezzi:
-        pezzi[0] = next((n for n, come in lavoro_pc._CARTELLE if re.fullmatch(come, pezzi[0], _I)), pezzi[0])
-    return "/".join(pezzi)
+    """«scrivania\\Chiavetta\\» e «Desktop/Chiavetta» sono la stessa. Un percorso intero resta intero: «/home/io/Foto» col suo «/» davanti (su Mac e Linux), «\\\\nas\\foto» coi suoi due."""
+    detto = str(p or "").strip().strip("\"'«»")
+    pezzi = [x for x in re.split(r"[\\/]+", detto) if x and x != "."]
+    if not pezzi:
+        return ""
+    conosciuta = next((n for n, come in lavoro_pc._CARTELLE if re.fullmatch(come, pezzi[0], _I)), "")
+    davanti = "" if conosciuta or detto[0] not in "\\/" else "//" if detto[:2] in ("//", "\\\\") else "/"
+    return davanti + "/".join([conosciuta or pezzi[0], *pezzi[1:]])
 
 
 def _sotto(p: str, base: str) -> str | None:

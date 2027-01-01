@@ -1,0 +1,113 @@
+"""«Conti Ivan: 5,50», e nel foglio accanto a Conti Ivan Jack ha scritto 5,60 (1/1/2027).
+
+Provando Jack con un'AI vera: le medie le aveva scritte nel foglio, e poi nella risposta le ha rifatte a mente, con altri numeri. Chi legge non sa a quale credere. Qui si tiene a mente quello che e' stato scritto in un foglio
+in questa richiesta, riga per riga, e si guarda se la risposta, nella stessa colonna e accanto allo stesso nome, dice un altro numero. Una volta sola. Solo regole, sta sul server."""
+from __future__ import annotations
+
+import re
+
+from .quale_riga import liscio
+
+_NUMERO = re.compile(r"(?:€ ?)?(-?)(\d{1,3}(?:\.\d{3})+|\d{1,9})(?:([.,])(\d{1,4}))?(?: ?(?:€|euro|eur|%|h|ore|ora|kg|g|pz|pezzi|bottiglie|punti|l|m|mq|km|°))?", re.IGNORECASE)
+_RILETTA = re.compile(r"^\s*- riga \d+: (.+)$", re.M)   # «- riga 4: Giorno: 01/12/2026 | Entrata: 09:00 | Ore: 3»
+_SOMMA = re.compile(r"\s*=.{0,200}?[A-Z]{1,3}\$?\d{1,7}\s?:\s?\$?[A-Z]", re.S)   # una formula su un pezzo di colonna
+_MASSIMO = 2000
+
+
+def _quanto(x) -> tuple[float, int] | None:
+    """(il numero, quante cifre dopo la virgola)."""
+    if isinstance(x, (int, float)) and not isinstance(x, bool):
+        return float(x), 9
+    m = _NUMERO.fullmatch(" ".join(str(x or "")[:40].replace("*", "").split()))
+    if not m:
+        return None
+    intero, segno, dopo = m[2].replace(".", ""), m[3], m[4] or ""
+    if segno == "." and "." in m[2]:
+        return None
+    return float(f"{m[1]}{intero}.{dopo or 0}"), len(dopo)
+
+
+def _coppie(righe) -> list[dict[str, str]]:
+    return [r for r in righe if isinstance(r, dict)] if isinstance(righe, (list, tuple)) else []
+
+
+def alla_cieca(a: dict, colonne_sue=()) -> bool:
+    """Scrive in piu' righe dei numeri che ha fatto lui, o la somma di caselle che non ha letto. Una casella sola col dato dell'utente, o una formula riga per riga, no: quella la calcola il foglio."""
+    che, valori = a.get("che"), a.get("valori")
+    if che == "scrivi":
+        return not colonne_sue and bool(_SOMMA.match(str(a.get("valore") or "")))
+    if che == "colonna":
+        return isinstance(valori, (list, tuple)) and sum(_quanto(v) is not None for v in valori) >= 2
+    if che == "aggiungi" and not colonne_sue and any(isinstance(v, str) and _SOMMA.match(v) for r in _coppie(a.get("righe")) for v in r.values()):   # il totale di una colonna appena fatta da Jack va bene
+        return True
+    return che in ("compila", "aggiungi") and sum(any(_quanto(v) is not None for v in r.values()) for r in _coppie(a.get("righe"))) >= 2
+
+
+def segna(stato: dict, azione: str, a: dict, esito) -> None:
+    """Dopo una chiamata riuscita: che numero c'e' adesso accanto a ogni nome."""
+    if azione == "annulla":
+        stato.pop("numeri_scritti", None)
+        return
+    if azione != "foglio" or not isinstance(esito, dict) or not int(esito.get("quanti") or 0) or len(stato.get("numeri_scritti") or ()) > _MASSIMO:
+        return
+    righe, che = [], str(a.get("che") or "")
+    if che in ("compila", "aggiungi"):
+        righe = _coppie(a.get("righe"))
+    elif che == "scrivi" and a.get("quale") and a.get("colonna") and not a.get("tutte"):
+        righe = [{"": a["quale"], str(a["colonna"]): a.get("valore")}]
+    elif che == "colonna":
+        righe = [dict(p.split(": ", 1) for p in r.split(" | ") if ": " in p) for r in _RILETTA.findall(str(esito.get("testo") or "")[:60_000])]
+        righe = [{k: v for k, v in r.items() if k == str(a.get("nome_colonna")) or _quanto(v) is None} for r in righe]
+    for r in righe[:_MASSIMO]:
+        nomi = [liscio(str(v)).strip() for v in r.values() if isinstance(v, str) and len(v) < 80 and re.search(r"[^\W\d_]{2}", v) and not v.lstrip().startswith("=")]
+        for colonna, v in r.items():
+            if (q := _quanto(v)) is None or not (dove := liscio(str(colonna)).strip()):
+                continue
+            for n in nomi[:3]:
+                stato.setdefault("numeri_scritti", {}).setdefault(n, {})[dove] = q[0]
+
+
+def _uguali(detto: tuple[float, int], scritto: float) -> bool:
+    """«5,6» e 5,60 si'; «7,1» e 7,06 anche: l'ha arrotondato chi racconta."""
+    n, cifre = detto
+    return abs(n - scritto) <= 0.5 * 10 ** -min(cifre, 4) + 1e-9
+
+
+def diversi(stato: dict, risposta) -> list[tuple[str, str, str, float]]:
+    """[(il nome, la colonna, il numero detto, quello scritto nel foglio)]."""
+    gente = stato.get("numeri_scritti") or {}
+    if not gente or not isinstance(risposta, str):
+        return []
+    fuori, testa = [], []
+    for riga in risposta[:40_000].split("\n"):
+        if riga.count("|") >= 2:
+            celle = [" ".join(c.replace("*", "").split()) for c in riga.strip().strip("|").split("|")]
+            if all(re.fullmatch(r":?-{2,}:?", c) for c in celle if c):
+                continue
+            if not testa:
+                testa = [liscio(c).strip() for c in celle]
+                continue
+            chi = next((n for c in celle if (n := liscio(c).strip()) in gente), None)
+            for i, c in enumerate(celle):
+                if chi and i < len(testa) and testa[i] in gente[chi] and (q := _quanto(c)) and not _uguali(q, gente[chi][testa[i]]):
+                    fuori.append((next(x for x in celle if liscio(x).strip() == chi), testa[i], c, gente[chi][testa[i]]))
+            continue
+        testa = []
+        # «- **Conti Ivan**: 5,50»: un nome e un numero soli, e di lui ne e' stato scritto uno solo
+        m = re.fullmatch(r"\s*(?:[-*•]\s+|\d{1,3}[.)]\s+)?(.{3,70}?)\s*(?::|→|=| [–—-] )\s*(\S.{0,24}?)\s*[.;,]?\s*", riga.replace("*", "")) if len(riga) < 120 else None
+        if m and (sua := gente.get(liscio(m[1]).strip())) and len(sua) == 1 and (q := _quanto(m[2])) and not _uguali(q, next(iter(sua.values()))):
+            fuori.append((m[1].strip(), next(iter(sua)), m[2], next(iter(sua.values()))))
+    return fuori
+
+
+def _bello(n: float) -> str:
+    return f"{n:.4f}".rstrip("0").rstrip(".").replace(".", ",")
+
+
+def manca(stato: dict, risposta) -> str:
+    """Che cosa non va nella risposta. "" = dice quello che ha scritto. Una volta sola."""
+    if stato.get("scritto_e_detto") or not (no := diversi(stato, risposta)):
+        return ""
+    stato["scritto_e_detto"] = True
+    return ("nella risposta dici " + "; ".join(f"«{chi}», {dove}: {detto}, e nel foglio hai scritto {_bello(vero)}" for chi, dove, detto, vero in no[:8])
+            + ". Dev'essere lo stesso numero. Se fra i CONTI GIA' FATTI c'è quello del foglio, correggi la risposta e non rifare il conto a mente; se invece è sbagliato il foglio, correggilo adesso con pc_foglio e poi rispondi")

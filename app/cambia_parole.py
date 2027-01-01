@@ -408,6 +408,13 @@ _UNITE = re.compile(r"<w:vMerge\b|\srowSpan=\"|\svMerge=\"|\stable:number-rows-(
 _COPPIE_DI_SEGNI = (("w:bookmarkStart", "w:bookmarkEnd"), ("w:commentRangeStart", "w:commentRangeEnd"), ("text:bookmark-start", "text:bookmark-end"), ("office:annotation", "office:annotation-end"))
 
 
+def _coperta_da_sopra(riga: str) -> bool:
+    """LibreOffice: in questa riga c'e' una casella nascosta che non e' coperta da una larga di qui: e' il seguito di una unita di sopra."""
+    quante = lambda m: int(n[1]) if (n := re.search(r"\stable:number-columns-repeated=\"(\d{1,5})\"", m)) else 1  # noqa: E731
+    larghe = sum(int(n) - 1 for n in re.findall(r"\stable:number-columns-spanned=\"(\d{1,5})\"", riga))
+    return sum(map(quante, re.findall(r"<table:covered-table-cell\b[^<>]*>", riga))) > larghe
+
+
 def _dove_sono_le_righe(x: str, famiglia: str) -> list[tuple[int, int, int]]:
     """(inizio, fine, quale tabella) di ogni riga, nello stesso ordine di _tabelle."""
     riga, tabella = _IN_TABELLA[famiglia][0], _E_LA_TABELLA[famiglia]
@@ -469,9 +476,10 @@ def _via_le_righe(z: zipfile.ZipFile, famiglia: str, volute: list[list[str]], ce
             dove = posti[n]
             if len(dove) != sum(1 for t in tutte if t[0] == n) or any(not dove[k][1] for k in kk):
                 return None
-            for k in sorted(set(kk), reverse=True):
+            dentro = {k for k in kk for j in kk if dove[j][0] < dove[k][0] and dove[k][1] <= dove[j][1]}   # la riga di una tabella dentro a una riga che se ne va: va via con lei. Tolta prima, spostava la fine dell'altra, che si mangiava le righe dopo (1/1/2027)
+            for k in sorted(set(kk) - dentro, reverse=True):
                 a, b, tab = dove[k]
-                if _UNITE.search(x[a:b]):
+                if _UNITE.search(x[a:b]) or famiglia == "libre" and _coperta_da_sopra(x[a:b]):
                     raise Errore("in quella riga ci sono caselle unite con quelle sopra o sotto, e togliendola la tabella si rompe: falla togliere all'utente, dal suo programma")
                 if all(j in kk for j, d in enumerate(dove) if d[2] == tab):
                     raise Errore("quella e' l'unica riga della tabella: toglila dal suo programma, insieme alla tabella")

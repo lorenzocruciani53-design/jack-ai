@@ -68,7 +68,7 @@ ver(len(d) == 2, "un altro lavoro con lo stesso titolo non cancella il primo", l
 # dove non c'entra
 S = {"creati_qui": {"application/word Lettera al condominio": {"riga"}}}
 for t in ("La lettera è pronta in Documenti. Vuoi che la mandi all'amministratore?", "Ho corretto il totale sbagliato e il Word è aggiornato.", "Nel tuo foglio il totale è sbagliato: 120 invece di 130. Lo correggo nel file?",
-          "Il Word è pronto. Se vuoi lo rifaccio con un totale corretto dell'IVA.", "Ho messo nel documento il totale giusto, 130 euro.", "Il documento è pronto. Lo rifaccio più corto?", "Ho rifatto il Word col totale giusto: 1.006 euro."):
+          "Il Word è pronto. Se vuoi lo rifaccio con un totale corretto dell'IVA.", "Ho messo nel documento il totale giusto, 130 euro.", "Il documento è pronto. Lo rifaccio più corto?", "Ho rifatto il Word col totale giusto: 1.006 euro.", "Ho scritto la lettera in cui chiedi di correggere l'importo sbagliato della bolletta.", "La lettera contesta la fattura sbagliata e chiede di rifare il conteggio."):
     ver(not D.manca(S, t), "non si ferma: " + t[:70], D.manca(S, t)[:200])
 for t in ("Il PDF però ha un errore nel totale: vuoi che lo corregga?", "Mi sono accorto che nella lettera la data è sbagliata. La rifaccio?", "Attenzione: nel Word c'è ancora il vecchio importo. Lo aggiorno?", "The Word file has the wrong total: shall I redo it?"):
     ver(bool(D.manca(S, t)), "lo rifà: " + t[:70])

@@ -5036,7 +5036,14 @@ def _nuova_colonna(L: _Lavoro) -> None:
         raise Errore("manca «nome_colonna»: il titolo della colonna nuova")
     if not t or not t.testa:
         raise Errore(f"nel foglio «{f.nome}» non trovo una tabella coi nomi delle colonne in cima: scrivi le caselle una per una, con che=\"scrivi\" e «casella»")
-    if gia := [c for c, n in t.nomi.items() if cambia_parole._liscio(n).strip() == cambia_parole._liscio(nome).strip()]:
+    gia = [c for c, n in t.nomi.items() if cambia_parole._liscio(n).strip() == cambia_parole._liscio(nome).strip()]
+    if gia == [t.c2] and a.get("rifai") is True and t.c2 > t.c1 and not t.oggetto:   # l'ha appena fatta Jack, in questa stessa richiesta, e i conti erano sbagliati: si rifa' al suo posto (1/1/2027)
+        for r in range(t.testa, max(t.fine, *t.totali, 0) + 1):
+            if t.c2 in f.celle.get(r, {}):
+                L.metti(r, t.c2, None)
+        t.nomi.pop(t.c2, None)
+        t.c2 -= 1
+    elif gia:
         raise Errore(f"la colonna «{nome}» c'e' gia', e' la {lettera(gia[0])}: per cambiarla usa che=\"scrivi\" con colonna=\"{nome}\"")
     if t.oggetto and t.oggetto.di_fuori:
         raise Errore(f"la tabella «{t.oggetto.nome}» la riempie un collegamento a un'altra fonte: {_A_MANO}")
