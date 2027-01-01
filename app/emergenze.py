@@ -35,8 +35,9 @@ _TREMA = r"\bterremoto (?:adesso|ora|in corso|aiuto)\b|\b(?:c'e|sento|sta arriva
 # «Mio marito non si sveglia», «e' caduta e non si muove», la gola gonfia dopo una puntura, il ladro alla porta: nessuna faceva partire i passi (1/1/2027).
 _NON_SVEGLIA, _PUNTO, _ENTRANO, _SEGUITO, _PRESA = ("Persona che non si sveglia o a terra che non si muove", "Shock anafilattico: allergia che toglie il respiro", "Qualcuno sta entrando in casa adesso",
                                                     "Qualcuno mi segue per strada: cosa fare", "Fumo o fiamme da una presa elettrica")
-_NON_SI_SVEGLIA = (r"^(?!.*\b(?:mattin\w+|mai|(?<!si )sveglia|presto|tardi|scuola|lavoro|nott[ei]|per (?:mangiare|andare|fare|la|il|colazione)|telefon\w+|cellular\w+|schermo|pc|computer|portatile|mac|monitor|standby|poppat\w+|pisolin\w+|facilmente|interesse|situazione|traffico|classifica|squadra|borsa|mercato|titolo|euro|azion[ei]|drone|foglia|governo)\b)"
-                   r".*(?:\bnon si sveglia\b|\bnon (?:riesco|riusciamo) (?:piu )?a svegliar(?:l[oa]|e (?:mi[oa]|la|il|lo|l')\b ?(?:\w+)?)\b|\b(?:cadut\w+|a terra|per terra|crollat\w+|accasciat\w+|svenut\w+)\b.{0,40}\bnon (?:si muove|reagisce|risponde)\b)")
+_NON_SI_SVEGLIA = (r"^(?!.*\b(?:mattin\w+|mai|(?<!si )sveglia|presto|tardi|scuola|lavoro|nott[ei]|per (?:mangiare|andare|fare|la|il|colazione)|telefon\w+|cellular\w+|schermo|pc|computer|portatile|mac|monitor|standby|poppat\w+|pisolin\w+|facilmente|interesse|situazione|traffico|classifica|squadra|borsa|mercato|titolo|euro|azion[ei]|drone|foglia|governo|elemosina|sedut[oa]|gioco|partita|film|sogn\w+|quadro|foto)\b)"
+                   r".*(?:\bnon si sveglia\b|\bnon (?:riesco|riusciamo) (?:piu )?a svegliar(?:l[oa]|e (?:mi[oa]|la|il|lo|l')\b ?(?:\w+)?)\b|\b(?:cadut\w+|a terra|per terra|crollat\w+|accasciat\w+|svenut\w+)\b.{0,40}\bnon (?:si muove|reagisce|risponde)\b"
+                   r"|\bc'e (?:una persona|un uomo|una donna|un signore|una signora|un ragazzo|una ragazza|un anzian[oa]|qualcuno) (?:\w+ )?(?:a|per) terra\b)")
 _GOLA_GONFIA = (r"^(?=.*\b(?:punt[oa]|ape|vespa|calabrone|insetto|mangiat\w+|antibiotic\w+|medicin\w+|allergi\w+)\b)(?=.*(?:\b(?:gola|lingua)\b.{0,20}\b(?:gonfi\w+|si (?:sta )?(?:chiud\w+|string\w+|gonfi\w+))|"
                 r"\bgonfi\w+ (?:la |in |alla )?(?:gola|lingua)\b|\b(?:non (?:riesco a |riesce a )?respir\w+|(?:fatico|fatica|faccio fatica|fa fatica) a respirare|(?:mi|gli|le) manca il (?:respiro|fiato))\b))")
 _STANNO_ENTRANDO = (r"\b(?:qualcuno|(?:un |dei |i |il )?ladr[oi]|uno sconosciuto|un uomo|degli uomini)\b.{0,20}\b(?:sta|stanno|cerca di|cercano di|prova a|provano a) (?:entr\w+|forz\w+)\b(?! (?:nel|nella|sul|in) (?:mio |mia )?(?:account|profilo|computer|pc|telefono|wifi|banca|conto|facebook|instagram|whatsapp|sito))|"
@@ -57,6 +58,8 @@ _FRA_LA_GENTE = r"(?:centro commerciale|supermercato|spiaggia|negozio|mercato|fi
 _BAMBINO_PERSO = (r"^(?!.*\b(?:incinta|gravidanza|aborto|lutto|guerra|partita|morte|telefono|zaino|giacca|scarp\w+|custodia|tribunale|affidamento|trovat[oa] (?:subito|dopo))\b)"
                   r".*(?:\b(?:ho|abbiamo) perso (?:di vista )?" + _PICCOLO + r"\b(?! (?:di|che) ).{0,20}\b" + _FRA_LA_GENTE + r"\b|\b(?:ho|abbiamo) perso di vista " + _PICCOLO
                   + r"\b|\bnon (?:trovo|troviamo|vedo) piu " + _PICCOLO + r"\b|\b" + _PICCOLO + r" (?:si e|e) pers[oa] .{0,8}\b" + _FRA_LA_GENTE + r"\b)")
+_BRACCIO_E_SUDO = r"^(?!.*\b(?:palestra|pesi|allenament\w+|corsa|partita|cadut\w+|botta|vaccin\w+)\b)(?=.*\bbraccio sinistro\b)(?=.*(?:\bsud(?:o|a|at[oa]|ore|ando)\b|\b(?:fiato|nausea|mandibola|petto)\b))"
+_MONOSSIDO_SUONA = r"\ballarme (?:del |di |per il )?monossido\b.{0,20}\b(?:suona\w*|scattat\w+)\b|\b(?:suona\w*|scattat\w+)\b.{0,20}\b(?:allarme|rilevatore|sensore) (?:del |di |per il )?monossido\b"
 # voce del manuale: (la prima riga, i segni che devono esserci, la riga in fondo)
 _ADESSO: dict[str, tuple[str, str, str]] = {
     _NEONATO: ("Subito, senza aspettare. Se c'è un'altra persona, chiama lei il 112 in vivavoce.", _SOFFOCA, ""),
@@ -69,7 +72,7 @@ _ADESSO: dict[str, tuple[str, str, str]] = {
     "Persona che non risponde ma respira: metterla su un fianco": ("Subito il 112 in vivavoce.",
         r"(?:non (?:mi )?risponde|non si svegli\w+|incoscient\w+|svenut\w+|priv\w di sensi|perso (?:i sensi|conoscenza)).{0,80}respira|respira.{0,60}(?:non (?:mi )?risponde|non si svegli\w+|incoscient\w+)", ""),
     "Infarto: come riconoscerlo e cosa fare": ("Subito il 112.",
-        r"\b(?:ha|sta avendo|sto avendo|ho) un infarto\b|(?=.*\b(?:petto|torace|sterno)\b)(?=.*(?:\bpeso\b|stringe|stretta|strett\w|oppress\w+|schiacci\w+|morsa|macigno|braccio|mandibola|schiena|sud(?:a|o|at\w+|ore)\b|fiato|affann\w+|nausea|vomit\w+|pallid\w+|forte|fortissim\w+))", ""),
+        _BRACCIO_E_SUDO + r"|\b(?:ha|sta avendo|sto avendo|ho) un infarto\b|(?=.*\b(?:petto|torace|sterno)\b)(?=.*(?:\bpeso\b|stringe|stretta|strett\w|oppress\w+|schiacci\w+|morsa|macigno|braccio|mandibola|schiena|sud(?:a|o|at\w+|ore)\b|fiato|affann\w+|nausea|vomit\w+|pallid\w+|forte|fortissim\w+))", ""),
     "Ictus: i segnali e cosa fare": ("Subito il 112.",
         r"^(?!.*\b(?:cadut\w+|botta|tirat\w+|strattone|gesso|dentist\w+|anestesi\w+)\b).*(?:bocca (?:storta|di traverso|tutta storta|che cade|cadente)|(?:meta|un lato|una parte|mezz\w) (?:del |della |di )?(?:viso|faccia|bocca|corpo)|(?:viso|faccia) (?:storta|storto|che cade|cadente)|parla (?:strano|male|a fatica|impastat\w+|come (?:un )?ubriac\w+)|non (?:riesce|riesco) (?:piu )?a (?:parlare|muovere)|confus[oa].{0,25}non parla|parole (?:impastate|senza senso|strane)|braccio (?:che )?(?:non si muove|gli cade|le cade)|non (?:muove|sente) (?:piu )?(?:un|il|una|la|mezz\w) (?:braccio|gamba|lato|parte))", ""),
     "Shock anafilattico: allergia che toglie il respiro": ("Subito il 112, e la penna di adrenalina se c'è.",
@@ -85,7 +88,7 @@ _ADESSO: dict[str, tuple[str, str, str]] = {
     "Incendio in casa o nel palazzo": ("Subito il 112 o il 115. Se brucia casa tua, esci e chiudi le porte. Se c'è fumo sulle scale, resta in casa con la porta chiusa.", _FUOCO, ""),
     "Puzza di gas in casa": ("Niente luci, niente fiamme, e fuori di casa.", r"^(?!.*\b(?:scarico|macchina|auto|marmitta|motore|gpl)\b).*(?:\b(?:puzza|odore|sento|sente|fuga|perde|perdita)\b.{0,30}\bgas\b|\bgas\b.{0,40}\b(?:puzza|odore|sento|si sente|perde|aperto)\b)", ""),
     "Monossido di carbonio: sintomi e cosa fare": ("Fuori tutti all'aria aperta, e subito il 112.",
-        r"^(?=.*(?:monossido|caldaia|stufa|camino|braciere|scaldabagno|barbecue|carbonella|allarme|generatore))(?=.*(?:mal di testa|nausea|vomit\w+|gira(?:no)? la testa|girament\w+|sven\w+|sonnolen\w+|assonnat\w+|confus\w+|stordit\w+|suona|star\w* male|stiamo male|sta(?:nno)? male|debol\w+))", ""),
+        r"^(?=.*(?:monossido|caldaia|stufa|camino|braciere|scaldabagno|barbecue|carbonella|allarme|generatore))(?=.*(?:mal di testa|nausea|vomit\w+|gira(?:no)? la testa|girament\w+|sven\w+|sonnolen\w+|assonnat\w+|confus\w+|stordit\w+|suona\w*|scattat\w+|star\w* male|stiamo male|sta(?:nno)? male|debol\w+))", ""),
     "Fumo o fiamme dal cofano: cosa fare subito": ("Accosta, spegni il motore e scendete tutti.",
         r"^(?!.*\b(?:scarico|marmitta|sigarett\w+|fumare|fumatore)\b)(?=.*\b(?:cofano|motore|macchina|auto|automobile|cruscotto|abitacolo|furgone|camper|camion)\b)(?=.*\b(?:fumo|fuma|fumano|fiamm\w+|fuoco|brucia|bruciando|incendi\w*)\b)", ""),
     "Persona che prende la scossa": ("Non toccarlo: prima si stacca la corrente.",
@@ -160,7 +163,7 @@ _DA_SOLE = tuple((re.compile(x), nome) for x, nome in (
     (r"\b(?:ha|sta avendo|gli sono venute|le sono venute|in preda a)(?: le| delle| una| un)? (?:convulsion\w+|crisi epilettica|attacco epilettico)\b", "Crisi epilettica o convulsioni: come aiutare"),
     (r"\b(?:padell\w+|pentol\w+|friggitrice|olio)\b[^.!?]{0,30}\b(?:(?:va|andando|andat\w) a fuoco|in fiamme|(?:preso|prende|prendendo) fuoco)\b(?! (?:lent|bass|medi|alt|viv|dolc|moderat|fort))", "Olio o padella che prende fuoco"),
     (_SI_E_PERSO, _PERSI), (_LA_CORRENTE, _CORRENTE), (_LA_VALANGA, "Valanga: cosa fare subito"), (_TREMA, "Terremoto mentre si è in casa"), (_IN_ACQUA, "Auto finita in un canale, un fiume o un lago"), (_GOLA_GONFIA, _PUNTO),
-    (_BAMBINO_PERSO, "Bambino perso fra la gente"), (_STANNO_ENTRANDO, _ENTRANO), (_MI_SEGUE, _SEGUITO), (_FUMO_PRESA, _PRESA), (_PARLA_MALE, "Ictus: i segnali e cosa fare"), (_FUNGHI, "Funghi raccolti: star male dopo averli mangiati"), (_VIPERA, "Morso di vipera"),
+    (_BRACCIO_E_SUDO, "Infarto: come riconoscerlo e cosa fare"), (_MONOSSIDO_SUONA, "Monossido di carbonio: sintomi e cosa fare"), (_BAMBINO_PERSO, "Bambino perso fra la gente"), (_STANNO_ENTRANDO, _ENTRANO), (_MI_SEGUE, _SEGUITO), (_FUMO_PRESA, _PRESA), (_PARLA_MALE, "Ictus: i segnali e cosa fare"), (_FUNGHI, "Funghi raccolti: star male dopo averli mangiati"), (_VIPERA, "Morso di vipera"),
     (r"\b(?:ha|sta avendo|sto avendo|ho) un infarto\b", "Infarto: come riconoscerlo e cosa fare"),
     (rf"^(?=.*\b(?:{_CHI}|svenut[oa]|a terra|incoscient\w+|accasciat\w+|crollat\w+)\b|.*\bnon (?:mi |ci )?(?:risponde|si sveglia|si muove)\b)(?=.*" + _NON_RESPIRA.pattern + ")", _MASSAGGIO),
     (_NON_SI_SVEGLIA, _NON_SVEGLIA), (_E_SVENUTO, "Svenimento: cosa fare"), (_NON_RESPIRO, "Fiato corto: quando è un'emergenza"),
