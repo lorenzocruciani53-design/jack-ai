@@ -331,6 +331,8 @@ from .richieste_leggere import (  # noqa: F401
     in_jack_code, per_il_codice, richiesta_per_riserve,
 )
 from .verita import (  # noqa: F401
+    un_piano_da_scrivere,
+
     _ANCORA_A_VUOTO, _ANCORA_PROMESSA_DOPO, _ANCORA_PROMESSE, _ANCORA_SENZA_FARE, _ANCORA_UN_SI, _ANNUNCIA_E_SI_FERMA,
     _AZIONI_SALVATE, _A_PAROLE, _A_QUALCUNO, _CASELLA_MESSAGGIO, _CHIAMATA_NON_PARTITA, _CHIAMATA_SCRITTA,
     _CHIEDEVA_COM_E, _CHIEDEVA_SE_FATTO, _CHIEDEVA_SE_MANDATO, _CHIEDE_COM_E, _CHIEDE_DI_FARE, _CHIEDE_DI_UN_INVIO,
@@ -3665,7 +3667,7 @@ async def chat_completion(
     sul_fatto = _sul_fatto(domanda if domanda is not None else user_message, history, bool(luogo_pc))
     # Le cose che l'utente chiede di fare adesso: per quelle, una frase «fatto» vuole uno strumento di questa richiesta.
     chieste = cose_chieste(domanda if domanda is not None else user_message)
-    ordine = bool(chieste) and ordina(domanda if domanda is not None else user_message)   # «chi paga?», «come si registra?» hanno quei verbi ma sono domande
+    ordine = bool(chieste) and not un_piano_da_scrivere(domanda if domanda is not None else user_message, chieste) and ordina(domanda if domanda is not None else user_message)   # «chi paga?», «come si registra?» hanno quei verbi ma sono domande
     history = [{k: v for k, v in m.items() if k not in ("azioni", "ricevute", "tappe")} if ("azioni" in m or "ricevute" in m or "tappe" in m)
                else m for m in history]
     fissa_modello()  # da qui alla risposta finale, lo stesso modello (vedi _MODELLO_FISSO)

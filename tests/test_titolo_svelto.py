@@ -17,5 +17,14 @@ for domanda, atteso in (("pesto", "Pesto"), ("ragù", "Ragù"), ("fascismo", "Fa
         ok = ok or any(v["nome"].startswith("Hummus") for v in manuale._la_stessa(domanda))
     fallite += not ok
     print("ok  " if ok else "FAIL", domanda, trovate)
+from app import verita  # noqa: E402
+for domanda, si in (("Programmami 3 giorni a Lisbona a fine aprile, budget basso", True), ("Preparami un menu per 3 giorni", True), ("programmami una dieta di 7 giorni", True), ("programmami un promemoria ogni lunedì a Roma", False),
+                    ("preparami un menu in pdf e mandalo a Marco", False), ("programma un messaggio per domani", False), ("creami un piano di studio e salvalo nel calendario", False)):
+    ok = verita.un_piano_da_scrivere(domanda, verita.cose_chieste(domanda)) is si
+    fallite += not ok
+    print("ok  " if ok else "FAIL", domanda)
+ok = [v["nome"][:7] for v in manuale.scelte("Programmami 3 giorni a Lisbona a fine aprile, budget basso")[0]] == ["Lisbona"]
+fallite += not ok
+print("ok  " if ok else "FAIL", "l'itinerario della città, anche con mese e budget")
 print("\nTutto a posto." if not fallite else f"\n{fallite} da guardare")
 sys.exit(bool(fallite))
