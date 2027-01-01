@@ -47,9 +47,9 @@ _FUMO_PRESA = r"\b(?:presa|prese|spina|ciabatta|prolunga|interruttore|quadro ele
 _NON_RESPIRO = (r"^(?!.*\b(?:naso|narici|raffreddor\w+|raffreddat\w+|mascherina|allergia ai pollini|sott'?acqua|apnea|russ\w+|emozione|gioia|felicita|caldo|aria condizionata|smog|ansia|panico|casa|ufficio|relazione|lavoro|dormire|corsa|corro|palestra|nuot\w+)\b)"
                 r".*(?:\bnon (?:riesco|riesce) (?:piu )?a respirare\b|\b(?:mi|gli|le) manca (?:il respiro|il fiato|l'aria)\b|\b(?:faccio|fa) (?:molta |tanta )?fatica a respirare\b)")
 _E_SVENUTO = r"\b(?:e|mi e|ci e) (?:appena )?svenut[oa]\b(?! (?:dal|dalla|per la|per l') ?(?:gioia|emozione|ridere|risate|felicita|bolletta|conto|prezzo))"
-_PARLA_MALE = (r"(?=.*\b(?:confus[oa]|di colpo|all'improvviso|improvvisamente|braccio|faccia|viso)\b)(?=.*\b(?:non (?:parla (?:bene|piu)|riesce (?:piu )?a parlare|si capisce (?:quello )?(?:che|quando|come) (?:dice|parla))|parla male)\b)"
+_PARLA_MALE = (r"^(?=.*\b(?:confus[oa]|di colpo|all'improvviso|improvvisamente|braccio|faccia|viso)\b)(?=.*\b(?:non (?:parla (?:bene|piu)|riesce (?:piu )?a parlare|si capisce (?:quello )?(?:che|quando|come) (?:dice|parla))|parla male)\b)"
                r"(?=.*\b(?:nonn[oa]|padre|madre|mamma|papa|marito|moglie|zi[oa]|suocer[oa]|signor[ae]|uomo|donna|amic[oa]|colleg[ao]|compagn[oa]|fratello|sorella)\b)")
-_FUNGHI = r"(?=.*\b(?:mangiat[oiae]|mangiando) (?:dei |i |un |tanti )?fungh\w+)(?=.*\b(?:sto|stiamo|sta|stanno) (?:\w+ )?male\b|.*\bvomit\w+|.*\bdiarrea\b|.*\bmal di pancia\b)"
+_FUNGHI = r"^(?=.*\b(?:mangiat[oiae]|mangiando) (?:dei |i |un |tanti )?fungh\w+)(?=.*\b(?:sto|stiamo|sta|stanno) (?:\w+ )?male\b|.*\bvomit\w+|.*\bdiarrea\b|.*\bmal di pancia\b)"
 _VIPERA = r"\b(?:mors[oa]|morsicat[oa]|punt[oa]) (?:da )?(?:una |un |la )?(?:vipera|serpente)\b"
 # voce del manuale: (la prima riga, i segni che devono esserci, la riga in fondo)
 _ADESSO: dict[str, tuple[str, str, str]] = {
