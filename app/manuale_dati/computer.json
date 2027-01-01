@@ -808,5 +808,21 @@
   "chiede": ["come si fa una presentazione powerpoint", "come fare delle belle slide", "quante slide per 10 minuti", "quanto testo in una slide", "regola 10 20 30"],
   "anche": ["presentazione per la tesi", "come si fa un powerpoint", "come presentare un progetto", "grandezza del carattere nelle slide"],
   "sapere": "Prima decidere in una frase che cosa devono ricordare, poi le slide. Una sola idea per slide, titolo che la dice per intero («Le vendite sono salite del 20%», non «Vendite»), poche parole o un'immagine grande. Una slide ogni uno o due minuti: una regola famosa dice 10 slide, 20 minuti, carattere da almeno 30. Due colori, un carattere, niente animazioni inutili. Un grafico semplice vale più di una tabella. Le slide aiutano chi parla: non si leggono. Provarla ad alta voce col timer almeno due volte, e portare anche una copia in PDF.",
-  "fonte": "https://ahaslides.com/it/blog/10-20-30-rule-presentations"}
+  "fonte": "https://ahaslides.com/it/blog/10-20-30-rule-presentations"},
+ {"nome": "Imparare a programmare da zero",
+  "chiede": ["come si impara a programmare", "cos'è python", "quale linguaggio di programmazione imparare per primo", "diventare programmatore da zero"],
+  "anche": ["python a cosa serve", "imparare python da zero", "voglio imparare a programmare", "quanto ci vuole per imparare a programmare"],
+  "sapere": "Python è il linguaggio più usato per cominciare: si legge quasi come l'inglese e serve per automatizzare lavori noiosi, analizzare dati, fare siti e intelligenza artificiale. Chi vuole fare pagine web parte invece da HTML, CSS e JavaScript. Scegliere in fretta: le basi sono le stesse. Mezz'ora al giorno batte cinque ore la domenica. Ordine: variabili, condizioni, cicli, liste, funzioni, file; poi subito un progetto piccolo e proprio, come un programma che rinomina le foto o conta le spese. Gli errori sono normali: leggerli dall'ultima riga. Le basi vengono in qualche mese.",
+  "fonte": "https://coddy.tech/blog/it/programmazione-per-principianti/quale-linguaggio-di-programmazione-imparare-per-primo"},
+ {"nome": "Fare un sito web: come e quanto costa",
+  "chiede": ["come si crea un sito web", "quanto costa un sito web", "sito per la mia attività", "dominio e hosting cosa sono", "conviene wordpress"],
+  "anche": ["quanto costa fare un sito", "farsi fare un sito da un'agenzia", "aprire un sito per il negozio", "quanto costa fare un'app"],
+  "sapere": "Servono un nome (dominio, spesso 10-20 euro l'anno) e uno spazio dove metterlo (hosting, da pochi euro al mese). Da soli, con un costruttore di siti o WordPress: in genere sotto i 200-300 euro l'anno. Fatto fare: da circa 500 euro per poche pagine a diverse migliaia; un negozio online o un'app costano molto di più. Guardare il prezzo del rinnovo, non solo del primo anno, e l'IVA. Dominio e accessi vanno intestati a chi ha l'attività, non a chi fa il sito. Per un negozio o un artigiano, prima di tutto la scheda gratuita su Google Maps. Servono privacy, cookie e partita IVA in fondo alla pagina.",
+  "fonte": "https://www.punto-informatico.it/quanto-costa-un-sito-web/"},
+ {"nome": "Intelligenza artificiale: che cos'è e quando fidarsi",
+  "chiede": ["cos'è l'intelligenza artificiale", "come funziona l'intelligenza artificiale", "l'intelligenza artificiale sbaglia", "l'intelligenza artificiale ruba il lavoro"],
+  "anche": ["intelligenza artificiale spiegata semplice", "come fa un'intelligenza artificiale a rispondere", "posso fidarmi dell'intelligenza artificiale"],
+  "sapere": "Sono programmi che imparano da moltissimi esempi invece di seguire regole scritte una per una: riconoscono foto e voci, traducono, consigliano film. Quelli che scrivono, come me, hanno imparato da tantissimi testi a continuare un discorso in modo sensato: non pensano come una persona e non «sanno» se una cosa è vera. Per questo possono sbagliare con tono sicuro, soprattutto su numeri, citazioni e fatti recenti. Ottimi per bozze, idee, riassunti. Per salute, soldi e legge la risposta si controlla su una fonte o con un professionista. Cambia soprattutto singoli compiti, meno interi mestieri.",
+  "mai": "Non scriverci password, codici o dati privati di altre persone.",
+  "fonte": "https://it.wikipedia.org/wiki/Intelligenza_artificiale"}
 ]

@@ -1137,5 +1137,10 @@
   "anche": ["voglio iniziare a correre", "quante volte a settimana correre all'inizio", "non riesco a correre più di due minuti", "tabella per iniziare a correre"],
   "sapere": "Tre volte a settimana, mai due giorni di fila, 25-30 minuti in tutto alternando corsa lenta e camminata. Prima settimana: 1 minuto di corsa e 2 di cammino, 7-8 volte. Ogni settimana si allunga un po' la corsa: verso la quarta 3 minuti di fila, verso l'ottava 10-15; i 5 km arrivano dopo un paio di mesi o più. Il ritmo giusto è quello in cui si riesce ancora a parlare. Cinque minuti di cammino prima e dopo. Se una settimana è troppo dura, si ripete. Scarpe da corsa; un dolore che peggiora correndo vuol dire fermarsi qualche giorno.",
   "mai": "Prima dal medico chi ha problemi di cuore, pressione alta, diabete, molti chili in più o è fermo da anni. Dolore al petto o svenimento correndo: fermarsi, 112.",
-  "fonte": "https://www.my-personaltrainer.it/allenamento/tabella-settimanale-per-cominciare-a-correre-partendo-da-zero.html"}
+  "fonte": "https://www.my-personaltrainer.it/allenamento/tabella-settimanale-per-cominciare-a-correre-partendo-da-zero.html"},
+ {"nome": "Come funziona un vaccino",
+  "chiede": ["come funziona un vaccino", "cosa c'è in un vaccino", "differenza tra vaccino e antibiotico", "perché si fanno i richiami", "come funziona un vaccino a mrna"],
+  "anche": ["il vaccino può far venire la malattia", "cos'è l'immunità", "a cosa servono i vaccini", "il vaccino a mrna cambia il dna"],
+  "sapere": "Mostra al corpo un pezzetto innocuo di virus o batterio, o il germe ucciso o indebolito, così le difese lo imparano senza la malattia. Nascono anticorpi e cellule della memoria: quando arriva quello vero, la risposta parte in fretta e la malattia non viene o è più leggera. I richiami rinfrescano la memoria. Quelli a mRNA portano l'istruzione per costruire una sola proteina del virus: non entra nel nucleo, non cambia il DNA e si disfa in pochi giorni. Braccio che duole, stanchezza o un po' di febbre per uno o due giorni sono normali. Il vaccino previene, l'antibiotico cura i batteri.",
+  "fonte": "https://www.epicentro.iss.it/vaccini/VacciniCosaSono"}
 ]

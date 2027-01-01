@@ -1132,5 +1132,17 @@
   "chiede": ["come si traduce una pagina web", "tradurre un sito in italiano", "il sito è in inglese come lo leggo", "traduzione automatica di chrome"],
   "anche": ["la pagina è in un'altra lingua", "tradurre un sito su iphone", "chrome non mi traduce più le pagine", "togliere la traduzione automatica"],
   "sapere": "Chrome sul computer: pulsante «Traduci» a destra nella barra dell'indirizzo, o tasto destro sulla pagina > Traduci in italiano. Chrome sul telefono: tre puntini > Traduci. iPhone con Safari: il menu nella barra dell'indirizzo > Traduci in italiano. Se Chrome non lo propone più: Impostazioni > Lingue, e riaccendere Google Traduttore. Solo un pezzo: selezionarlo, tasto destro > Traduci. Le foto con scritte: app Google Traduttore o Lens. La traduzione può sbagliare numeri, «non» e termini di legge: per contratti e medicine ricontrollare.",
-  "fonte": "https://support.google.com/chrome/answer/173424?hl=it"}
+  "fonte": "https://support.google.com/chrome/answer/173424?hl=it"},
+ {"nome": "Aprire un canale YouTube e guadagnarci",
+  "chiede": ["come si apre un canale youtube", "quanti iscritti servono per guadagnare su youtube", "come si guadagna con youtube", "monetizzare youtube requisiti"],
+  "anche": ["aprire un canale", "quanto paga youtube", "diventare youtuber", "guadagnare con gli short"],
+  "sapere": "Aprirlo è gratis: entrare con un account Google, toccare la propria foto > Crea un canale, scegliere nome e immagine. Per la pubblicità servono 1.000 iscritti e 4.000 ore di visione pubblica in 12 mesi, oppure 10 milioni di visualizzazioni degli Short in 90 giorni. Prima, con 500 iscritti, 3 video in 90 giorni e 3.000 ore in un anno (o 3 milioni di Short in 90 giorni), ci sono abbonamenti e Super Chat. Poi YouTube controlla il canale. Quello che cresce: un argomento solo, titolo e copertina chiari, i primi secondi che dicono perché guardare, costanza. I guadagni vanno dichiarati.",
+  "fonte": "https://support.google.com/youtube/answer/72851?hl=it",
+  "fino": "2027-12-31"},
+ {"nome": "Crescere su Instagram: più follower, quelli veri",
+  "chiede": ["come aumentare i follower su instagram", "come crescere su instagram", "conviene comprare follower", "perché i miei post non li vede nessuno"],
+  "anche": ["avere più like su instagram", "quante volte pubblicare su instagram", "far crescere la pagina del mio negozio", "come diventare influencer"],
+  "sapere": "I reel sono quello che arriva di più a chi non ti segue: brevi, con la cosa interessante nei primi due secondi e le scritte per chi guarda senza audio. Un argomento riconoscibile, e una biografia che dica in una riga che cosa si trova. Meglio tre post a settimana per mesi che dieci in tre giorni. Rispondere ai commenti, fare video con altri della stessa zona o dello stesso tema. Guardare nelle statistiche quali contenuti vengono salvati e condivisi, e farne altri così. Per un negozio: posizione, orari e foto vere del lavoro. I primi mesi crescono piano per quasi tutti.",
+  "mai": "Non comprare follower o like: sono account finti, non comprano e abbassano la visibilità.",
+  "fonte": "https://buffer.com/it/resources/come-aumentare-follower-instagram"}
 ]

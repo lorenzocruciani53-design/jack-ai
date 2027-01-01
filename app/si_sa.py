@@ -24,7 +24,7 @@ _UGUALI = (
     (r"\bquant[oi] (?:tempo |anni |mesi |ore |minuti |giorni )?(?:dura|durano|durò|è durata)\b|\bdurata\b", "dura "),
     (r"\bquanto (?:è|sono) (?:lung[oa]|lunghe)\b|\blunghezza\b", "lunghezza "),
     (r"\ba (?:che|quale|quanti gradi|quanta) temperatura\b|\ba quanti gradi\b|\bpunto di (?=fusione|ebollizione)", "temperatura "),
-    (r"\bquanto dista(?:no)?\b|\bdistanza\b|\bquanto è (?:lontan|distant)[oa]\b", "distanza "),
+    (r"\bquanto dista(?:no)?\b|\bdistanza\b|\bquanto è (?:lontan|distant)[oae]\b", "distanza "),
     (r"\bnumero (?:delle |dei |degli |di )\b", "quanti "),
 )
 
