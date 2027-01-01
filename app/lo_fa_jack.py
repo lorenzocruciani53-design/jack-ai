@@ -82,7 +82,7 @@ _SOLO_SUO = re.compile(
     r"\biban\b|\bbonific|\bfirm(?:a|are|i)\b|\bidentita\b|\bimpronta\b|\bqr\b|\btelecamera\b|\bfotocamera\b|\bmicrofono\b|\bconferma(?:re)? (?:tu|l'|il|la)|\bsul (?:tuo )?telefono\b|\bdal telefono\b|\btelefona|\bchiama(?:re|li|lo|la)?\b|\bdi persona\b|\bsportello\b|"
     r"\bsign in\b|\bpay\b|\bcard\b|\bpurchase\b|\bcontrasena\b|\biniciar sesion\b|\bpagar\b|\btarjeta\b|\bmot de passe\b|\bpayer\b|\bconnexion\b|\bpasswort\b|\banmeld|\bbezahl|\bsenha\b|\bentrar na (?:sua )?conta\b", _I)
 # «Come si fa a mettere Wikipedia in inglese?», «voglio imparare a fare un grafico»: vuole saperlo, e la spiegazione e' la risposta giusta.
-_VUOLE_SAPERLO = re.compile(r"^\W*(?:(?:ciao|senti|scusa|jack|ehi|ok|e|ma)\W+){0,3}(?:(?:mi )?(?:sai|puoi) (?:dire|spiegare)(?:mi)? )?(?:(?:voglio|vorrei|mi piacerebbe|devo) (?:imparare|capire|sapere) (?:a|ad|come) |i (?:want|would like|need) to (?:learn|know|understand) how |come (?:si (?!dice|chiama|trova|sta)\w+|faccio|posso|fare|funziona|devo|cambio|metto|tolgo|attivo|disattivo|elimino|prenoto|disdico|scarico|installo|entro|trovo|compro)|in che modo|spiegami|dimmi come|che cosa devo fare per|cosa devo fare per|"
+_VUOLE_SAPERLO = re.compile(r"^\W*(?:(?:in|su|con|nel|sul) \w{2,14} )?come (?!allegat|test[oa]|modell|titol|prim|ultim|quest|quell|esempi|promess|dett|richiest|nuov|sol|tutt|piu)[a-zà-ù]{3,14}o (?:il|lo|la|l['’]|i|gli|le|un|una|due|in|su|da|tutt)\b[^?\n]{0,100}\?|^\W*(?:(?:ciao|senti|scusa|jack|ehi|ok|e|ma)\W+){0,3}(?:(?:mi )?(?:sai|puoi) (?:dire|spiegare)(?:mi)? )?(?:(?:voglio|vorrei|mi piacerebbe|devo) (?:imparare|capire|sapere) (?:a|ad|come) |i (?:want|would like|need) to (?:learn|know|understand) how |come (?:si (?!dice|chiama|trova|sta)\w+|faccio|posso|fare|funziona|devo|cambio|metto|tolgo|attivo|disattivo|elimino|prenoto|disdico|scarico|installo|entro|trovo|compro)|in che modo|spiegami|dimmi come|che cosa devo fare per|cosa devo fare per|"
                             r"how (?:do|can|to|does)|what do i|explain|como (?:se|puedo|hago)|explicame|comment (?:on|je|faire|puis)|explique|wie (?:kann|macht|mache|geht|funktioniert)|erklar|como (?:faco|posso)|explique)\b", _I)
 
 
@@ -95,7 +95,7 @@ def _scelto_da_lui(stato: dict) -> str:
     """Che lavoro vuole: le parole sue e, dopo un «sì», quelle di Jack a cui risponde. «Milano», detto a «in quale città?», risponde a una domanda, e di quello che aveva scritto Jack conta solo quella: fra i film di
     stasera c'era «Cambiare l'acqua ai fiori», passava per una cosa da cambiare, e i cinema di Milano non li apriva nessuno (30/12/2026, con un'AI vera)."""
     detto, prima = estranei._richiesta(stato), stato.get("detti_prima") or []
-    if stato.get("richiesta_intera") or not estranei._un_seguito(detto) or not prima:
+    if stato.get("richiesta_intera") or not estranei._continua(stato, detto) or not prima:
         return _liscio(estranei.chiesto(stato))[:1500]
     ultima = next((str(t) for chi, t in reversed(prima) if chi != "user"), "")
     if not estranei._SEGUITO.match(detto):

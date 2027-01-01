@@ -26,6 +26,16 @@ def _testi(stato: dict) -> list[str]:
     return [t[:200_000] for m in stato.get("messages") or () if isinstance(m, dict) and m.get("role") == "tool" and isinstance(t := per_intero.di(m.get("content")), str)][-12:]
 
 
+def coperta(stato: dict, bozza, domanda="") -> bool:
+    """«Corretta: la benzina è 45 €. Il totale viene 76,40 €.»: corta, il conto l'ha fatto il programma e gli altri numeri li ha letti o detti lui. Farla rileggere a un'altra AI e' solo attesa."""
+    if not isinstance(bozza, str) or not 0 < len(bozza) <= 350:
+        return False
+    testi = _testi(stato)
+    fatti = {n for t in testi for b in _BLOCCO.findall(t) for n in _numeri(b)}
+    suoi = _numeri(bozza)
+    return bool(suoi & fatti) and suoi <= fatti | _numeri(domanda) | {n for t in testi for n in _numeri(t)}
+
+
 def rovina(stato: dict, bozza, corretta, domanda="") -> bool:
     """La correzione butta un conto fatto dal programma e ci mette un numero che nessuno ha visto."""
     testi = _testi(stato)

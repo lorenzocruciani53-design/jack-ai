@@ -118,4 +118,12 @@ ver("Fulvio" not in t and "5550101" not in t and "12.30" not in t and "12:30" no
 casa()
 r, volte = jack(INTERA, [("pc_file_leggi", {"azione": "leggi", "file": FILE})], [("pc_file_cambia", {**SUO, "cerca": "Fulvio, 333 5550101", "testo": "Ines, 333 5550102"})], "Fatto.", [("pc_file_cambia", {**SUO, "cerca": "Fulvio 333 5550101", "testo": "Ines 333 5550102"})], "Fatto: adesso c'è Ines dappertutto.")
 ver("Fulvio" not in adesso(), "risponde troppo presto: torna a cambiarlo", adesso())
+# «togli il servizio audio»: in tabella e' il nome della riga, e se ne va la riga (1/1/2027)
+ERR = "«preventivo.docx» «Servizio audio» e' una casella di una tabella, e toglierla da sola lascerebbe il buco. Sta in questa riga: «Servizio audio | 1 | 280,00 €». Per togliere una riga intera ripeti con «cerca» = tutta quella riga"
+VIA = {"azione": "cambia_testo", "file": ["p.docx"], "cerca": "Servizio audio", "togli": True}
+for detto in ("togli il servizio audio", "il servizio audio non lo vogliono più", "leva l'audio dal preventivo", "remove the audio service"):
+    ver((R.la_riga_intera(VIA, ERR, detto) or {}).get("cerca") == "Servizio audio | 1 | 280,00 €", f"tutta la riga: {detto}")
+ver(R.la_riga_intera({**VIA, "cerca": "280,00 €"}, ERR, "togli il prezzo dell'audio") is None, "una casella in mezzo alla riga no")
+ver(R.la_riga_intera(VIA, ERR, "il servizio audio lo fa Ugo") is None, "se non ha chiesto di togliere no")
+ver(R.la_riga_intera({**VIA, "togli": None}, ERR, "togli il servizio audio") is None and R.la_riga_intera(VIA, "Errore: il PC e' spento", "togli il servizio audio") is None and R.la_riga_intera({}, None, None) is None, "un altro errore no, e non cade")
 fine()

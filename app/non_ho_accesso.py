@@ -55,7 +55,7 @@ def _spento(stato: dict, risposta) -> str:
     fatti = [(n, str(e)) for n, _a, e in stato.get("fatti_pc") or [] if n.startswith("pc_")]
     if not isinstance(risposta, str) or not fatti or re.match(r"\s*(?:Errore|NON |FERMATO|PAUSA)", fatti[-1][1]) or any(re.search(r"(?i)\bspento\b|scollegat|ricollega", e[:400]) for _n, e in fatti):
         return ""
-    nomi = {m[1].strip().lower() for _n, e in fatti if (m := re.match(r"\s*([\w .-]{2,30}): ", e))}
+    nomi = {m[1].strip().lower() for _n, e in fatti if (m := re.match(r"\s{0,9}([\w .-]{2,30}): ", e))}
     if re.search(r"\b(?:spegn\w*|spent\w*|scolleg\w*|altro (?:pc|computer))\b", str(stato.get("chiesto") or ""), _I) or len(nomi) > 1:
         return ""
     for m in _FRASI.finditer(risposta[:8000]):

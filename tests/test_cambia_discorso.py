@@ -1,0 +1,49 @@
+"""Un messaggio corto che parla d'altro non si porta dietro la richiesta di prima (1/1/2027): «aggiungi il sale alla lista», «Aggiunto», «dimmi una barzelletta», e sotto la barzelletta usciva «Ho solo guardato, sul computer
+non ho cambiato niente». E quello a cui manca un pezzo resta un seguito, com'era."""
+import pathlib
+import sys
+
+RADICE = pathlib.Path(__file__).resolve().parent.parent
+sys.path[:0] = [str(RADICE), str(RADICE / "tests")]
+from casa_finta import DOC, fine, jack, pulita, ver  # noqa: E402
+
+from app import cambia_discorso as C  # noqa: E402
+from app import estranei  # noqa: E402
+
+SALE = [("user", "aggiungi il sale alla lista.txt nei documenti"), ("assistant", "Aggiunto il sale: la lista adesso ha latte, pane, uova e sale.")]
+CARTELLA = [("user", "crea una cartella Viaggio sul desktop"), ("assistant", "La cartella «Viaggio» è sul desktop.")]
+VERBALE = [("user", "riassumimi il verbale che ho nei documenti"), ("assistant", "Ada, Ugo e Lea rifanno il tetto entro marzo. Ugo chiama la ditta. Prossima riunione il 20 gennaio.")]
+QUALE = [("user", "segna che Conti ha pagato in soci.xlsx"), ("assistant", "Quale Conti? C'è Paolo e c'è Rita.")]
+VUOI = [("user", "fammi un riassunto del verbale"), ("assistant", "Ecco il riassunto: il tetto si rifà entro marzo. Vuoi che lo salvi in un file Word?")]
+HOTEL = [("user", "cerca un albergo a Rimini per sabato"), ("assistant", "L'Hotel Aurora costa 80 € a notte.")]
+
+# Cose nuove: la richiesta di prima non c'entra piu'.
+for prima, detto in (
+        (SALE, "dimmi una barzelletta"), (SALE, "qual è la scorciatoia per salvare?"), (SALE, "che cosa ho nei documenti?"), (SALE, "quanto manca a Pasqua?"), (SALE, "che cosa c'è nella lista?"), (SALE, "ok, dimmi una barzelletta"),
+        (SALE, "grazie! che ore sono a Tokyo?"), (SALE, "raccontami una storia di pirati"), (SALE, "consigliami un film di paura"), (SALE, "come si cuoce il farro?"), (SALE, "in soci.xlsx quanti hanno pagato?"), (SALE, "chi ha vinto il mondiale 2006?"),
+        (SALE, "scrivimi gli auguri per Ada"), (SALE, "converti 5 miglia in chilometri"), (SALE, "no lascia stare, faccio io"), (SALE, "perfetto, adesso spiegami le frazioni"), (SALE, "quanto fa 15 per 12?"), (CARTELLA, "come si chiama la capitale del Perù?"),
+        (CARTELLA, "cancella l'uovo dalla lista.txt"), (VERBALE, "dimmi un proverbio sulla pazienza"), (QUALE, "che tempo fa a Lecce domani?"), (VERBALE, "quante pagine ha la Divina Commedia?"), (SALE, "non ho capito"), (SALE, "in che senso?"), (SALE, "bravo!"), (SALE, "hai cancellato qualcosa?"), (SALE, "che cosa hai fatto?"), (SALE, "quanto fa il 22% di 350?"), (SALE, "tell me a joke"), (SALE, "what's the capital of Peru?")):
+    ver(not estranei._continua({"detti_prima": prima}, detto), f"parla d'altro: «{detto}»", C.si_capisce(detto))
+# Seguiti: manca un pezzo, o risponde a Jack.
+for prima, detto in (
+        (SALE, "togli il pane"), (SALE, "anche l'olio"), (SALE, "sì"), (SALE, "ok fallo"), (SALE, "e il burro"), (SALE, "l'hai fatto?"), (SALE, "sei sicuro?"), (SALE, "metti anche lo zucchero"), (SALE, "anzi no, toglilo"), (SALE, "aggiungi il burro"),
+        (CARTELLA, "anzi chiamala Vacanze"), (CARTELLA, "cancellala"), (CARTELLA, "spostala nei documenti"), (CARTELLA, "mettici le foto"), (VERBALE, "fammi un riassunto più corto"), (VERBALE, "in inglese"), (VERBALE, "fammi una tabella"),
+        (VERBALE, "salvalo in un file word"), (VERBALE, "chi chiama la ditta?"), (VERBALE, "quand'è la prossima riunione?"), (QUALE, "Paolo"), (QUALE, "quello dell'interno 11"), (QUALE, "la seconda"), (QUALE, "scrivi Paolo"), (QUALE, "dimmi Rita Conti"),
+        (VUOI, "sì, sul desktop"), (VUOI, "sì, scrivimi il file Word"), (VUOI, "va bene"), (HOTEL, "quanto costa la doppia?"), (HOTEL, "e a Riccione?"), (HOTEL, "un altro più economico"), (SALE, "non funziona"), (SALE, "non lo vedo"), (QUALE, "non ho capito"), (VERBALE, "non ho capito"), (VERBALE, "di nuovo"), (VERBALE, "più corto")):
+    ver(estranei._continua({"detti_prima": prima}, detto) or detto == "quanto costa la doppia?" and not C.fuori_dal_pc(detto, [{"role": r, "content": t} for r, t in prima]), f"resta un seguito: «{detto}»", C.si_capisce(detto))
+# Un lavoro coi file e poi una domanda qualunque: niente controlli dei file. In un sito o in un programma si continua.
+for prima, detto, fuori in ((SALE, "se compro 3 magliette a 12 euro l'una quanto spendo?", True), (SALE, "nella tabella degli elementi il ferro che numero ha?", True), (SALE, "vado dal dottore o aspetto domani? ho 37 e mezzo", True),
+                            (SALE, "quanto costa stampare un pdf di 20 pagine in copisteria?", True), (SALE, "aggiungi le olive alla lista: pane, uova", True), (SALE, "togli dalla lista il latte: pane, latte, uova", True), (SALE, "metti al presente: sono partito", True),
+                            (SALE, "aggiungi alla lista: olive, capperi", False), (SALE, "aggiungi due prodotti alla lista: olive, capperi", False), (SALE, "aggiungi i prodotti alla lista: olive, capperi", False), (SALE, "metti il burro in lista.txt", False),
+                            (HOTEL, "c'è il parcheggio custodito?", False), (HOTEL, "quanto costa la camera doppia?", False)):
+    ver(C.fuori_dal_pc(detto, [{"role": r, "content": t} for r, t in prima]) == fuori, f"{'fuori dal PC' if fuori else 'ancora sul PC'}: «{detto}»", C.si_capisce(detto))
+# Dopo «un'altra», la richiesta vera e' l'ultima che si capiva da sola.
+ver(estranei._richiesta_vera([*SALE, ("user", "dimmi una barzelletta"), ("assistant", "«Ho troppi problemi».")]) == "dimmi una barzelletta", "«un'altra»: un'altra barzelletta, non altro sale")
+# Tutto il giro.
+pulita()
+(DOC / "lista.txt").write_text("latte\npane\n", encoding="utf-8")
+prima = [{"role": "user" if r == "user" else "assistant", "content": t} for r, t in SALE]
+for detto, risposta in (("dimmi una barzelletta", "Un libro di matematica dice a un altro: «Ho troppi problemi»."), ("grazie!", "Di niente!"), ("se compro 3 magliette a 12 euro l'una quanto spendo?", "Spendi 36 €.")):
+    r, volte = jack(detto, *[risposta] * 4, prima=prima)
+    ver(r["reply"].strip() == risposta and len(volte) == 1, f"la risposta resta com'e': «{detto}»", (len(volte), r["reply"]))
+fine()

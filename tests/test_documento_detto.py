@@ -99,4 +99,17 @@ for detto, fermo in ((PRIMA, True), ("Quello dal notaio, il 21.", True), ("In ca
     s = {}
     primo = N.nome_nuovo(s, "rinomina", RIN, detto)
     ver(bool(primo) == fermo and not N.nome_nuovo(s, "rinomina", RIN, detto) and not N.nome_nuovo({}, "copia", RIN, detto), f"{'nome mai chiesto' if fermo else 'nome chiesto'}: «{detto[:60]}»", primo)
+# «anzi chiamala Vacanze», di una cartella: nel verbale letto prima c'era «Ugo chiama la ditta», e l'app lo riapriva da sola (1/1/2027)
+from app import documento_detto as DD  # noqa: E402
+VERBALE = {"documenti_letti": {"Documenti/verbale.docx": "Verbale della riunione. Ugo chiama la ditta per il tetto, Lea raccoglie le quote."}}
+for prima, detto, riapre in (
+        ([("user", "crea una cartella Viaggio sul desktop"), ("assistant", "La cartella «Viaggio» è sul desktop.")], "anzi chiamala Vacanze", False),
+        ([("user", "crea una cartella Viaggio sul desktop"), ("assistant", "La cartella «Viaggio» è sul desktop.")], "anzi no, cancellala", False),
+        ([("user", "nel verbale sposta la ditta al posto di Lea"), ("assistant", "Quale delle due righe?")], "la seconda", True),
+        ([("user", "riassumimi il verbale"), ("assistant", "Ugo chiama la ditta, Lea raccoglie le quote.")], "aggiungi che il tetto si fa a marzo", True)):
+    DD._LETTI.clear()
+    DD.ricorda({"username": "marta", "conv_id": "c77", **VERBALE})
+    s = {"username": "marta", "conv_id": "c77", "sul_pc": True, "chiesto": detto, "user_message": detto, "detti_prima": prima}
+    ver(bool(DD.ripresi(s)) == riapre, f"{'si riapre' if riapre else 'non si riapre'}: «{detto}»", DD.ripresi(s))
+DD._LETTI.clear()
 fine()

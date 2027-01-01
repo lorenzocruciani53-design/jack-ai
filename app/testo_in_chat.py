@@ -301,6 +301,32 @@ def consegna(livello: int, risposta) -> Consegna | None:
     return Consegna(livello, "```" in risposta, quanto == 2) if quanto else None
 
 
+_RIFAI_LA_FRASE = re.compile(
+    r"(?is)^\W*(?:(?:mi |puoi |ora |adesso |jack\W)\s?){0,2}(?:(?P<t>traduc\w{1,4}|translate)|riscriv\w{1,4}|riformul\w{1,4}|corregg\w{1,4}|accorci\w{0,3}|semplific\w{1,3}|riassum\w{1,4}|volgi\w{0,2}|(?:mett|trasform|pass|port|cambi)\w{1,4}\s(?:tutto\s|questa frase\s|la frase\s)?(?:al|alla|in|nel|nella)\b|"
+    r"togli\w{0,2}\s(?:le|gli|i|la)\s(?:ripetizion|error|avverb|aggettiv|virgol|parol)\w+|rend\w{1,3}|sistem\w{1,3}|miglior\w{1,3}|rewrite|correct|fix|shorten)\b[^:\n]{0,80}(?::|\n)\s*(?P<sua>\S.{7,2000})$")
+
+
+_PARLA_JACK = re.compile(r"(?i)^[\W_]*(?:fatto|ecco\w*|ok(?:ay)?|certo|perfetto|a posto|gliel['’]?|te l['’]|l['’]ho|done|sent|inviat|mandat|tutto fatto)\b")
+_ITALIANE = re.compile(r"(?i)(?<!\w)(?:il|gli|che|di|è|non|per|con|ho|della?|sono|una|alla|questo|questa|gliel)(?!\w)")
+
+
+def tutta_riscritta(chiesto, risposta) -> bool:
+    """«Metti al passato: parto domani e scrivo a Ugo» → «Sono partito ieri e ho scritto a Ugo.»: la risposta e' la frase dell'utente rifatta, e non un racconto di quello che ha fatto Jack (1/1/2027)."""
+    m = _RIFAI_LA_FRASE.match(chiesto) if isinstance(chiesto, str) and len(chiesto) < 2200 and isinstance(risposta, str) else None
+    if not m:
+        return False
+    inizi = lambda t: [p[:3] for p in re.findall(r"[^\W\d_]{3,}", t.lower())]  # noqa: E731
+    sue, mie = inizi(m["sua"]), inizi(risposta)
+    if not mie or len(mie) > 3 * len(sue) + 6:
+        return False
+    if _PARLA_JACK.match(risposta) and not _PARLA_JACK.match(m["sua"]):   # «Fatto! Gliel'ho mandato»: questo lo dice di se'
+        return False
+    if m["t"]:
+        in_italiano = re.search(r"(?i)\bitalian", chiesto[:m.start("sua")])
+        return len(mie) >= 0.4 * len(sue) and bool(in_italiano or len(_ITALIANE.findall(risposta)) < 2)   # chiesta in inglese, e risponde in italiano: non e' la traduzione
+    return sum(p in sue for p in mie) >= 0.3 * len(mie)
+
+
 # ---------------------------------------------------------------- quali parole sono di Jack
 # «Ecco la mail:», «Ho modificato il testo cosi':», «Fatto! Versione corta:»: la riga che presenta il testo.
 _PRESENTA = re.compile(r"(?i)\b(?:ecco\w*|fatto|cos[iì]'?|version[ei]|corrett\w*|riscritt\w*|tradott\w*|traduzione|test[oi]|mail|messaggio|"

@@ -295,9 +295,17 @@ class _Carta:
         return False
 
     def _davvero_vuota(self, b) -> bool:
-        """Un paragrafo vuoto vuoto: ne' un segnalibro, ne' una foto, ne' un salto di pagina."""
+        """Un paragrafo vuoto vuoto: ne' un segnalibro, ne' una foto, ne' un salto di pagina, ne' una riga disegnata da un margine all'altro."""
         pezzo = self.x[b.da:b.a]
-        return self.tipo == "testo" or not _nomi(pezzo) - {"w:p", "w:r", "text:p", "text:span", "w:proofErr", "w:lastRenderedPageBreak", "text:soft-page-break"} and "<w:sectPr" not in pezzo and not self._salta_pagina(pezzo)
+        return self.tipo == "testo" or not self._ha_una_linea(pezzo) and not _nomi(pezzo) - {"w:p", "w:r", "text:p", "text:span", "w:proofErr", "w:lastRenderedPageBreak", "text:soft-page-break"} and "<w:sectPr" not in pezzo and not self._salta_pagina(pezzo)
+
+    def _ha_una_linea(self, pezzo: str) -> bool:
+        """«---» battuto in Word: un paragrafo vuoto col bordo sotto."""
+        if self.tipo == "word":
+            return "<w:pBdr>" in pezzo
+        stile = re.match(r'<text:[ph]\b[^<>]*?\stext:style-name="([^"]*)"', pezzo)
+        come = stile and re.search(rf'<style:style\b[^<>]*\sstyle:name="{re.escape(stile[1])}"[^<>]*(?<!/)>(?:(?!</style:style>).)*', self.x, re.S)
+        return bool(stile and "horizontal" in stile[1].lower() or come and re.search(r'\sfo:border(?:-top|-bottom)?="(?!none)', come[0]))
 
     def _via(self, i: int) -> tuple[int, int]:
         """Che cosa si taglia togliendo quel blocco: anche una delle due righe vuote, se stava da solo in mezzo."""

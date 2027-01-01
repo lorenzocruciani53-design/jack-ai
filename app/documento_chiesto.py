@@ -20,7 +20,7 @@ _IN_WORD = re.compile(r"\b(?:in|su|con|formato|in formato|file|documento|un|il|a
 # «apri il file Word che ho sul desktop», «nella lettera in Word che c'e' nei Documenti», «il documento Word di ieri»: c'e' gia'
 # «gli appunti, che sono i file di testo e quelli di Word, in una cartella Appunti»: sono i suoi file, da spostare (visto sulle richieste vere, 27/12/2026)
 _C_E_GIA = re.compile(r"\b(?:quell[ie]|(?:i|gli|le|dei|degli|delle|tutti i|tutte le|questi|queste)\s(?:file|documenti|lettere|testi)|files|documents)\s(?:(?:di|in|fatti con|fatti in|scritti in)\s)?word\b|"
-                      r"\bword\b(?:\s[^\s.!?;,:]{1,14}){0,2}?\s(?:che (?:ho|c['’ ]?e|ce|sta|si chiama|trovi|ti ho|avevo|abbiamo)|gia|esistente|allegat\w|aperto|che e)\b|\bword\sdi (?:ieri|prima|stamattina|oggi)\b|"
+                      r"\bword\b(?:\s[^\s.!?;,:]{1,14}){0,2}?\s(?:che (?:ho|c['’ ]?e|ce|sta|si chiama|trovi|ti ho|avevo|abbiamo)|gia|esistente|allegat\w|aperto|che e)\b|\b(?:il|nel|sul|del|dal|al)\s(?:mio|suo|tuo|nostro|vostro)\s(?:file\s)?word\b|\bword\sdi (?:ieri|prima|stamattina|oggi)\b|"
                       r"\b(?:apri\w{0,3}|aprimi|leggi\w{0,3}|guarda\w{0,3}|controlla\w{0,3}|correggi\w{0,3}|modifica\w{0,3}|cambia\w{0,3}|aggiorna\w{0,3}|rinomina\w{0,3}|sposta\w{0,3}|stampa\w{0,3}|open|read|edit|fix|print)\b[^.!?;\n]{0,60}\bword\b|"
                       r"\b(?:nel|nella|dal|dalla|sul|sulla|del|della|quel|quella|questo|questa|that|this|from the|in the)\s(?:\w{2,14}\s){0,2}(?:in\s)?word\b")
 # la risposta dice da se' che non c'e', o che non e' riuscita
@@ -44,6 +44,10 @@ _VUOLE_SAPERLO = re.compile(r"\b(?:imparar\w*|insegna\w*|come (?:si (?:fa|fanno|
 _DENTRO_A_UNO = re.compile(r"\b(?:spieg\w{1,4}|riassum\w{1,4}|raccont\w{1,4}|mett\w{1,5}|raccogl\w{1,5}|riport\w{1,4}|traduc\w{1,4}|elenc\w{1,4}|trascriv\w{1,4}|explain|summari[sz]e|put|translate|list)\b[^.!?;\n]{0,80}?\b(?:in|su|into) (?:un[ao]?|a) (?:nuovo |new )?(?:documento |file |foglio )?(?:di |in )?word\b")
 
 
+# «Un messaggio coi prezzi di listino.xlsx», «scrivi a chi non ha pagato, guarda soci.xlsx»: quelli ci sono gia' (1/1/2027)
+_DA_LEGGERE = re.compile(r"\b(?:di|del|dal|dalla|da|from|of|guarda\w{0,2}|leggi\w{0,2}|vedi|apri\w{0,2}|usa|usando|prendi|controlla\w{0,2}|sta in|e' in|sono in|read|check|use|using)\s(?:il |la |lo |i |le |file |foglio |documento )*[«\"“']?(?:[\w-]{1,40}\s){0,3}?[\w-]{1,40}\.(?:xlsx?|csv|ods|docx?|odt)\b")
+
+
 def _come_word(t: str) -> str:
     """La frase del foglio Excel, letta con le stesse regole di Word: «un foglio Excel con…» = «un file word con…»."""
     return _FOGLIO_EXCEL.sub("file word", re.sub(r"\bword\b|\.docx?\b", " ", t)).replace("file file word", "file word").replace(".xlsx", ".docx")
@@ -55,6 +59,7 @@ def _lo_chiede(chiesto, tipo: str = "word") -> str:
         return ""
     for frase in _FRASI.split(chiesto[:6000]):
         t = pc_pagina.piano(frase[:600])
+        t = _DA_LEGGERE.sub(" ", t)
         t = _come_word(t) if tipo == "excel" else t
         m = _IN_WORD.search(t)
         if m and not _VUOLE_SAPERLO.search(t[:m.start()]) and (_VA_FATTO.search(t[:m.start()]) or _IN_TESTA.match(t) or _DENTRO_A_UNO.search(t)) and not _C_E_GIA.search(t):   # in testa: la tappa «Una lettera in Word per il Centro…», tagliata da «fammi un foglio…, e una lettera…»
@@ -70,6 +75,8 @@ def _nato(stato: dict, tipo: str = "word") -> bool:
         return True   # ha lavorato su un foglio che c'era gia', o l'ha convertito
     if any(e_lui.search(str(k)) for k in stato.get("creati_qui") or ()):
         return True
+    if tipo == "word" and any(isinstance(f, (list, tuple)) and len(f) == 3 and f[0] == "pc_file_cambia" and re.search(r"(?i)\.(?:docx?|odt|rtf)\b|\bword\b", str(f[1])[:20_000]) and not str(f[2]).lstrip().startswith(("Errore", "NON ")) for f in stato.get("fatti_pc") or ()):
+        return True   # «scrivi in fondo ad avviso.docx…»: ha lavorato dentro a quello che c'era gia' (1/1/2027)
     scritti = stato.get("scritti_qui") or {}
     if any(e_lui.search(str(k)) or isinstance(v, dict) and e_lui.search(str(v.get("file") or "")) for k, v in scritti.items()):
         return True

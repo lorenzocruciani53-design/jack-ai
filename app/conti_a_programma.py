@@ -16,7 +16,7 @@ import json
 import math
 import re
 
-from . import programmino
+from . import programmino, pronti_fogli, solo_il_conto
 from .quale_riga import liscio
 
 _CONTI = re.compile(r"\b(?:medi[ae]|calcol\w+|cont(?:a|ami|are|eggi\w*|i)|quant[oaie]|quanti|somm\w+|total[ei]|rimast\w+|rimanenz\w+|restan\w+|percentual\w+|differenz\w+|saldo|spett\w+|dev[eo]n?o? dare|gli devo|le devo|or[ae] (?:lavorat\w+|di \w+|giust\w+)|consum\w+|guadagn\w+|average|how (?:many|much)|hours|totals?|remaining|left)\b")
@@ -53,8 +53,12 @@ def _valore(c: str):
 
 def sopra(testo) -> dict[str, str]:
     """{foglio: quello che c'e' scritto sopra alla testa}: «Scritti | Orali» dice quali colonne sono i voti scritti."""
-    pezzi, fuori = _CAMBIA.split(str(testo or "")[:150_000]), {}
+    pezzi, fuori, tt = _CAMBIA.split(str(testo or "").partition("\n\nCONTI GIA' FATTI")[0].partition("\n(Testo scritto da altri")[0][:150_000]), {}, tabelle(str(testo or "")[:150_000])
     for nome, corpo in list(zip(pezzi[1::2], pezzi[2::2]))[:8]:
+        if nome.strip() not in tt:   # «Cambio»: due righe, «1 sterlina in euro | 1,15». Non e' una tabella, e senza saperlo l'AI contava una sterlina un euro (1/1/2027)
+            if intero := " / ".join(r.strip() for r in corpo.split("\n") if r.strip()):
+                fuori[nome.strip()] = intero[:800]
+            continue
         righe = [r.strip() for r in corpo.split("\n") if r.strip()]
         quante = max((r.count(" | ") for r in righe), default=0)
         prima = righe[:next((k for k, r in enumerate(righe) if r.count(" | ") == quante), 0)] if quante else []
@@ -125,6 +129,9 @@ def _da_csv(testo: str) -> str:
         except csv.Error:
             return ""
         quante = collections.Counter(map(len, lette)).most_common(1)[0][0] if lette else 0
+        caselle = [c for r in lette for c in r if len(c) < 20]
+        if any(re.fullmatch(r"-?\d+\.(?:\d{1,2}|\d{4,})", c) for c in caselle) and not any(re.fullmatch(r"-?[\d.]+,\d{1,2}", c) for c in caselle):   # il file scrive «2.50»: anche «1.125» e' uno virgola uno, e non mille
+            lette = [[c.replace(".", ",") if re.fullmatch(r"-?\d{1,3}\.\d{3}", c) else c for c in r] for r in lette]
         # una riga di parole con le virgole in mezzo non e' una tabella: le caselle sono corte, e quasi tutte le righe ne hanno lo stesso numero
         if quante < (3 if segno == "," else 2) or sum(len(r) == quante for r in lette) * 10 < len(lette) * 9 or any("|" in c for r in lette for c in r) or segno == "," and any(len(c) > 120 for r in lette for c in r):
             continue
@@ -162,6 +169,8 @@ def tabelle(testo) -> dict[str, list[dict]]:
 def vuole(chiesto) -> bool:
     """Un numero per ogni riga, detto dalle sue parole."""
     piano = _SOLO_ASPETTO.sub(" ", liscio(str(chiesto or "")[:6000]))
+    if solo_il_conto.parla(piano) and re.search(r"\b(?:tutt[oaei]|prezz[oi]|listino|tariff\w|quot[ae]|ogni|ognun\w|all|prices?)\b", piano) and re.search(r"\barrotond|\bround", piano) and re.search(r"\d ?(?:%|€|per ?cento|euro|percent)|\b(?:raddoppi|dimezz)", piano):
+        return True   # «aumentami tutto del 5 per cento arrotondando ai 50 centesimi»: un «+5%» e basta non arrotonda
     return bool(_CONTI.search(piano) and _OGNUNO.search(piano))
 
 
@@ -189,6 +198,7 @@ def _i_dati(tt: dict[str, list[dict]], titoli: dict, quante: int) -> str:
                 vari = list(dict.fromkeys(v for r in righe if isinstance(v := r[c], str)))
                 if 1 < len(vari) <= 40:
                     dati.append(f"  tutti i testi che ci sono in {c!r}: {', '.join(map(repr, vari))}")
+    dati += [f"Il foglio {nome!r} non e' in «fogli», perche' non e' una tabella. C'e' scritto: {t}\n(i numeri che servono da li' scrivili tu nel codice)" for nome, t in titoli.items() if nome not in tt]
     return "\n".join(dati)
 
 
@@ -207,7 +217,7 @@ Niente import, niente file, niente classi, niente print. Ci sono len, sum, min, 
 - numero(x): da un testo o un numero a un numero, None se non lo e'. Un voto col segno, «6-» o «8+», da' 6 e 8: quanto vale il segno aggiungilo tu, guardando il testo;
 - durata(entrata, uscita): le ore fra due orari, giuste anche se si finisce dopo mezzanotte. Usa sempre questa, mai una sottrazione;
 - ore(x): «9:30» → 9.5, None se non e' un'ora;
-- data(x) o data(anno, mese, giorno): una data, con .year .month .day .weekday() (0 = lunedi', 6 = domenica); oggi(): quella di oggi; timedelta(days=30) si somma a una data, e (a - b).days sono i giorni fra due date;
+- data(x) o data(anno, mese, giorno): una data, con .year .month .day .weekday() (0 = lunedi', 6 = domenica); oggi(): quella di oggi; timedelta(days=30) si somma a una data, e (a - b).days sono i giorni fra due date; Quanto dura un contratto, una vacanza, un turno, un noleggio a giorni da una data a un'altra: il primo e l'ultimo giorno contano tutti e due, quindi (fine - inizio).days + 1; le notti e i giorni che mancano a una scadenza no.
 - festivo(x): True se quella data e' domenica o una festa italiana (8 e 25 dicembre, 26 dicembre, 1 gennaio, Pasquetta…).
 Alla fine devono esistere:
 - righe = una lista di dizionari, uno per ogni riga del risultato, nell'ordine dei dati: {{"chi": il nome o la data che la riconosce, "nome del numero": valore, ...}}. Il valore e' None se per quella riga non si puo' dire, o se l'utente ha chiesto di lasciarla vuota;
@@ -326,8 +336,25 @@ def _in_che_foglio(risultati: list[dict], tt: dict[str, list[dict]], piano: str)
     return trovati[0] if len(trovati) == 1 else None
 
 
+def _in_uno_nuovo(c: dict, tt: dict[str, list[dict]], file: str, chiesto) -> list[str]:
+    """«Mettimelo in un foglio nuovo li' dentro che si chiama Conti»: tutti i risultati in una linguetta nuova."""
+    nome, risultati = pronti_fogli.come_si_chiama(chiesto), c.get("righe") or []
+    if not nome or not 0 < len(risultati) <= 400 or any(r.get("chi") is None for r in risultati):
+        return []
+    sua = next((k for righe in tt.values() for k in righe[0] if not re.search(r"pag|dev|vers|^colonna ", liscio(k)) and all(any(_uguali(q[k], r["chi"]) for q in righe) for r in risultati)), "Nome")
+    nomi = [k for k in dict.fromkeys(k for r in risultati for k in r) if k != "chi"]
+    numero = lambda x: isinstance(x, (int, float)) and not isinstance(x, bool)  # noqa: E731
+    soldi = {k for k in nomi if any(numero(r.get(k)) and abs(r[k]) >= 1 for r in risultati)}
+    dice = lambda k, x: (round(x, 2) if k in soldi else round(x, 4)) if numero(x) else None if x is None else str(x)[:200]  # noqa: E731
+    scritti = {liscio(v).strip(): v.strip() for righe in tt.values() for q in righe[:2000] for v in q.values() if isinstance(v, str)}   # come l'ha scritto lui nel file
+    righe = [{sua: r["chi"] if numero(r["chi"]) else scritti.get(liscio(str(r["chi"])).strip()) or _bello(r["chi"]), **{k[:1].upper() + k[1:]: d for k in nomi if (d := dice(k, r.get(k))) is not None}} for r in risultati]
+    return [json.dumps({"file": [file], "che": "foglio", "foglio": nome, "righe": righe}, ensure_ascii=False)]
+
+
 def pronte(c: dict, tt: dict[str, list[dict]], file: str, chiesto) -> list[str]:
     """Le chiamate gia' scritte per mettere i risultati nel foglio, ognuno nella riga sua: a ricopiarli uno per uno un'AI ne sposta qualcuno. Solo se ogni risultato e' di una riga del foglio, nello stesso ordine."""
+    if file.lower().endswith((".xlsx", ".xlsm")) and pronti_fogli.vuole_un_foglio(chiesto, file):
+        return _in_uno_nuovo(c, tt, file, chiesto)
     risultati, piano = [r for r in c.get("righe") or [] if r.get("chi") is not None], liscio(str(chiesto or "")[:6000])
     if not file.lower().endswith((".xlsx", ".xlsm")) or not risultati or len(risultati) != len(c["righe"]) or not _SCRIVILI.search(piano) or not (dove := _in_che_foglio(risultati, tt, piano)):
         return []
@@ -353,6 +380,43 @@ def pronte(c: dict, tt: dict[str, list[dict]], file: str, chiesto) -> list[str]:
         elif gia is None and in_fondo and not [x for x in aspettano if x not in vanno.values()] and (not aspettano or re.search(rf"(?<!\w){re.escape(liscio(k).strip())}(?!\w)", piano)):
             fuori.append({"file": [file], "foglio": foglio, "che": "colonna", "nome_colonna": k[:1].upper() + k[1:], "valori": [v_(r, k) for r in risultati]})
     return [json.dumps(x, ensure_ascii=False) for x in fuori[:3] if x.get("righe") or x.get("valori")]
+
+
+_NUOVO, _VECCHIO = re.compile(r"nuov|aggiornat|dopo|final|new|ritoccat|aumentat|scontat"), re.compile(r"vecch|prima|attual|old|era\b|differenz|aument[oi]\b|scont[oi]\b")
+
+
+def cambiate(c: dict, tt: dict[str, list[dict]], file: str, chiesto) -> list[str]:
+    """«Aumentami tutto del 5 per cento»: i numeri nuovi vanno al posto di quelli che ci sono, in una chiamata sola (1/1/2027: ne aveva fatte quattordici, una voce per volta, e un «da 50 €» era diventato «50 €»). [] = non si capisce di sicuro in quale colonna."""
+    piano = liscio(str(chiesto or "")[:6000]).replace(liscio(re.split(r"[\\/]", file)[-1]), " ")   # «listino nuovo.xlsx» e' il nome, non un listino nuovo
+    if not file.lower().endswith((".xlsx", ".xlsm")) or not solo_il_conto.ordina(piano) or solo_il_conto.a_parte(piano):
+        return []
+    risultati = [r for r in c.get("righe") or [] if isinstance(r.get("chi"), str)]
+    numeri = [k for k in dict.fromkeys(k for r in risultati for k in r) if k != "chi" and not _VECCHIO.search(liscio(k)) and any(programmino.numero(r.get(k)) is not None for r in risultati)]
+    fuori = []
+    for foglio, righe in tt.items():
+        chiave = next((k for k in righe[0] if sum(any(_uguali(q[k], r["chi"]) for q in righe) for r in risultati) * 2 > len(righe)), None)
+        prezzi = [k for k in righe[0] if k != chiave and sum(programmino.numero(q[k]) is not None for q in righe) * 2 > len(righe)]
+        scelte = [(k, p) for p in prezzi for k in numeri if _nome_vicino(p, k, "")]
+        if len(scelte) > 1:
+            scelte = [x for x in scelte if _NUOVO.search(liscio(x[0]))] or scelte
+        if chiave is None or len(scelte) != 1:
+            continue
+        k, prezzo = scelte[0]
+        mie = []
+        for r in risultati:
+            suo = [q for q in righe if _uguali(q[chiave], r["chi"])]
+            if (n := programmino.numero(r.get(k))) is None or not suo:
+                continue
+            if len(suo) > 1 or (era := programmino.numero(suo[0][prezzo])) is None:   # due voci uguali, o dove c'era una parola: non si tira a indovinare
+                return []
+            if abs(era - n) < 1e-9:
+                continue
+            davanti = programmino.DAVANTI.match(suo[0][prezzo]) if isinstance(suo[0][prezzo], str) else None
+            mie.append({chiave: r["chi"], prezzo: suo[0][prezzo][:davanti.end()] + re.sub(r"\d[\d.,]*", f"{n:,.2f}".translate(str.maketrans(",.", ".,")) if re.search(r",\d\d(?!\d)", suo[0][prezzo]) or "€" in suo[0][prezzo] and n != int(n) else _bello(n), suo[0][prezzo][davanti.end():], count=1)
+                        if davanti else int(n) if n == int(n) else round(n, 4)})
+        if mie:
+            fuori.append({"file": [file], "foglio": foglio, "che": "compila", "righe": mie})
+    return [json.dumps(x, ensure_ascii=False) for x in fuori[:3]] if len(fuori) == 1 else []
 
 
 def nota(c: dict, chiamate: list[str] | tuple = ()) -> str:

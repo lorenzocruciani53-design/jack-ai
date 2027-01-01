@@ -14,7 +14,7 @@ import re
 from . import conti_detti, dagli_appunti, dentro_i_documenti, nomi_da_esempio, per_intero
 
 _SCRIVONO = ("pc_foglio", "pc_file_cambia", "crea_file", "crea_presentazione", "scrivi_file", "modifica_file_progetto")
-_CHE = ("scrivi", "compila", "aggiungi", "colonna")
+_CHE = ("scrivi", "compila", "aggiungi", "colonna", "foglio")
 _NON_SONO_DATI = ("file", "cartella", "che", "azione", "spiegazione", "pc", "foglio", "colonna", "casella", "quale", "tranne", "nome", "titolo", "formato", "cerca", "in", "nomi", "copie", "pagine", "nome_colonna")
 # Tutta la casella e' un numero: «48», «1.200,50 €», «7 kg». Un codice, una data, un telefono, «+10%» e una formula no.
 _UN_NUMERO = re.compile(r"\s{0,3}(?:[€$£]\s?)?(\d{1,3}(?:[.,' ]\d{3})+(?:[.,]\d{1,3})?|\d{1,7}(?:[.,]\d{1,3})?)\s?(?:€|\$|£|euro?s?|kg|g|l|lt|m|mq|pz|pezzi|colli|km|ore|h)?\s{0,3}", re.IGNORECASE)

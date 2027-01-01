@@ -16,7 +16,7 @@ import json
 import re
 import time
 
-from . import da_un_file, documenti_suoi, dopo_la_domanda, estranei, fatto_lingue, in_italiano, lavoro_pc, nella_cartella, stesse_cartelle, un_file_per_riga, vuole_fare
+from . import cambia_discorso, da_un_file, documenti_suoi, dopo_la_domanda, estranei, fatto_lingue, in_italiano, lavoro_pc, nella_cartella, stesse_cartelle, un_file_per_riga, vuole_fare
 from .quale_riga import liscio
 
 MASSIMO = 4
@@ -208,6 +208,7 @@ def _di_prima(stato: dict) -> dict[str, frozenset]:
 
 
 _COMUNI = frozenset("sposta metti cambia aggiun anche adesso quello quella quelli quelle stesso stessa sempre ancora allora grazie favore invece giorno mattin pomeri sera notte alle fare fatto documen docume foglio file testo riga"
+                    " cartel deskto downlo scriva chiama rinomi nomina crea creami copia copiam cancel elimin cestin butta apri april salva salval stampa manda mandal invece anzi"   # «anzi chiamala Vacanze», di una cartella: nel verbale letto prima c'era «Ugo chiama la ditta», e lo riapriva (1/1/2027)
                     " lunedi marted mercol gioved venerd sabato domeni gennai febbra marzo aprile maggio giugno luglio agosto settem ottobr novemb dicemb".split())
 
 
@@ -230,7 +231,7 @@ def ripresi(stato: dict) -> list[str]:
     if not letti or stato.get("richiesta_intera"):
         return []
     detto = estranei._richiesta(stato)
-    if da_un_file.nomi(detto):   # parla di un altro
+    if da_un_file.nomi(detto) or cambia_discorso.si_capisce(detto) == "testo" or cambia_discorso.nuovo(detto, stato.get("detti_prima") or []):   # parla di un altro; «metti al presente: sono partito e ho scritto a Ugo» ce l'ha scritto li'
         return []
     prima = dopo_la_domanda.lavoro(stato)
     sue = (_radici(detto) | _radici(prima)) - {p[:6] for p in _COMUNI}
@@ -238,7 +239,8 @@ def ripresi(stato: dict) -> list[str]:
     buoni = [d for d, parole in letti.items() if sue & parole]
     if not prima and not vuole_fare.fare(detto):
         return []
-    return (buoni or (list(letti) if prima else []))[-MASSIMO:]
+    chiedeva = "?" in next((str(c) for r, c in reversed(stato.get("detti_prima") or []) if r == "assistant"), "")
+    return (buoni or (list(letti) if prima and chiedeva else []))[-MASSIMO:]   # senza una parola in comune, solo se risponde a una domanda di Jack
 
 
 def parole_sue(stato: dict) -> str:

@@ -71,7 +71,7 @@ def _diviso(stato: dict) -> tuple[list[str], list[str], str, dict] | None:
             if _SPOSTATI.match(esito):
                 dove.setdefault(cartella, {}).setdefault(_corto(a.get("in")), []).extend(file)
                 interi[_corto(a.get("in"))], interi[cartella] = str(a.get("in") or ""), str(a.get("cartella") or "")
-        elif azione not in ("elenca", "leggi", "cerca", "confronta") and not re.match(r"\s*(?:[^\n:]{1,40}: )?(?:Errore|NON |FERMATO|(?:Sono|E'|Era|Erano) gi[aà])", esito):   # «sono già in Mare»: li aveva già messi l'app
+        elif azione not in ("elenca", "leggi", "cerca", "confronta") and not re.match(r"\s{0,9}(?:[^\n:]{1,40}: )?(?:Errore|NON |FERMATO|(?:Sono|E'|Era|Erano) gi[aà])", esito):   # «sono già in Mare»: li aveva già messi l'app
             return None   # rinominati, zippati, annullati: i nomi di prima non valgono piu'
     if len(dove) != 1:
         return None

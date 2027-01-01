@@ -47,6 +47,14 @@ def vuole(chiesto) -> bool:
     return bool(_VUOLE.search(str(chiesto or "")[:4000]))
 
 
+_CHIEDE_QUANTO = re.compile(r"(?i)\bquant[oaie]\b|\b(?:dimmi|dammi|fammi sapere|mi dici|calcola\w*|tell me|how much)\b[^.!?\n]{0,40}\b(?:total\w*|somma|media|saldo)\b|\bin tutto\b")
+
+
+def chiede_quanto(chiesto) -> bool:
+    """Vuole sentirselo dire: «metti il totale in fondo» no, «dimmi quanto viene» sì."""
+    return bool(_CHIEDE_QUANTO.search(str(chiesto or "")[:4000]))
+
+
 def classifica(chiesto) -> bool:
     c = str(chiesto or "")[:4000]
     return bool(_CLASSIFICA.search(c) and _SI_SOMMANO.search(c))

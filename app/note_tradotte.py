@@ -31,6 +31,10 @@ FRASI = (
      "Le travail sur l'ordinateur en est là. Écris-moi « vérifie » et je regarde qu'il ne manque rien.",
      "El trabajo en el ordenador ha llegado hasta aquí. Escríbeme «comprueba» y miro que no falte nada.",
      "O trabalho no computador chegou até aqui. Escreve-me «verifica» e vejo se não falta nada."),
+    ("Queste parole le ho scritte io: «{}». Controlla che sia giusto.",
+     "I wrote these words myself: “{}”. Please check that it's right.", "Diese Worte habe ich selbst geschrieben: „{}“. Prüf bitte, ob es stimmt.",
+     "Ces mots, c'est moi qui les ai écrits : « {} ». Vérifie que c'est juste.", "Estas palabras las he escrito yo: «{}». Comprueba que sea correcto.",
+     "Estas palavras fui eu que escrevi: «{}». Confirma que está certo."),
     ("Nel foglio manca «{}» di {}: quella riga non è nel conto.",
      "In the sheet, “{}” is missing for {}: that row isn't included in the total.", "In der Tabelle fehlt „{}“ bei {}: Diese Zeile ist nicht mitgerechnet.",
      "Dans la feuille, « {} » manque pour {} : cette ligne n'est pas comptée.", "En la hoja falta «{}» de {}: esa fila no está en la cuenta.",
@@ -503,7 +507,7 @@ def di_chi_legge(risposta: str, chiesto: str = "") -> str:
     return "" if lingua == "it" else lingua
 
 
-_FORSE = re.compile(r"Attenzione: |Il lavoro sul computer è andato avanti fin qui|Nel foglio manca «|Per la prova ho usato i tuoi dati|Questa volta non sono riuscito a guardare sul|Al tuo computer ci arrivo|\[Camere libere e prezzi |Per i film al cinema, invece|Gli altri che ho trovato:|Gli altri ci sono solo di pomeriggio|Nella pagina «|Questo vale per «|Per le altre:|Cambia da una sede |Ho guardato nella pagina «|mi sono dovuto fermare |Mi sono dovuto fermare |Il sito [^\n]{1,120} non mi lascia entrare|Dove c'è il trattino, la classe |non mi ha fatto entrare, quindi |(?:Alcuni|Gli) orari non li ho trovati |Gli orari che ho letto sono questi: |Ogni cinema ha i suoi orari: |L'ho appena cambiato io: |Fatto: «|_Nota: |Non l'ho fatto: |Non ho (?:visto nessuna conferma|prenotato niente|cambiato né disdetto|fatto nessuna iscrizione)|Non sono riuscito a |Ho fatto solo una parte|In questa chat non mi|I nomi giusti, adesso, ")
+_FORSE = re.compile(r"Attenzione: |Queste parole le ho scritte io: |Il lavoro sul computer è andato avanti fin qui|Nel foglio manca «|Per la prova ho usato i tuoi dati|Questa volta non sono riuscito a guardare sul|Al tuo computer ci arrivo|\[Camere libere e prezzi |Per i film al cinema, invece|Gli altri che ho trovato:|Gli altri ci sono solo di pomeriggio|Nella pagina «|Questo vale per «|Per le altre:|Cambia da una sede |Ho guardato nella pagina «|mi sono dovuto fermare |Mi sono dovuto fermare |Il sito [^\n]{1,120} non mi lascia entrare|Dove c'è il trattino, la classe |non mi ha fatto entrare, quindi |(?:Alcuni|Gli) orari non li ho trovati |Gli orari che ho letto sono questi: |Ogni cinema ha i suoi orari: |L'ho appena cambiato io: |Fatto: «|_Nota: |Non l'ho fatto: |Non ho (?:visto nessuna conferma|prenotato niente|cambiato né disdetto|fatto nessuna iscrizione)|Non sono riuscito a |Ho fatto solo una parte|In questa chat non mi|I nomi giusti, adesso, ")
 
 
 def nella_sua(risposta, chiesto="") -> str:

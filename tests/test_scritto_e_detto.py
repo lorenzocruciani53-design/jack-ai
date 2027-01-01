@@ -52,5 +52,12 @@ r, volte = jack("Nel file voti 2C, nei Documenti, mi riempi la colonna Media, co
                 [("pc_foglio", {**SUO, "che": "compila", "righe": [{"Alunno": "Conti Ivan", "Media": "5,67"}, {"Alunno": "Ferri Lea", "Media": "8,33"}]})],
                 "Ho riempito la colonna Media.\n\n| Alunno | Media |\n|---|---|\n| Conti Ivan | 5,50 |\n| Ferri Lea | 8,33 |", "Ho riempito la colonna Media.\n\n| Alunno | Media |\n|---|---|\n| Conti Ivan | 5,67 |\n| Ferri Lea | 8,33 |")
 ver("5,67" in r["reply"] and "5,50" not in r["reply"], "la risposta esce coi numeri del foglio", r)
-ver(any("nel foglio hai scritto 5,67" in str(m.get("content")) for v in volte for m in v), "e all'AI e' stato detto quale")
+ver(any("nel foglio c'e' 5,67" in str(m.get("content")) for v in volte for m in v), "e all'AI e' stato detto quale")
+# un conto che il foglio rifa' da solo: 62, e la risposta sommava a mente 24 + 42 (1/1/2027)
+st = {"documenti_letti": {"l.xlsx": "[Foglio: Offerte]\nOfferta | Comprende | Prezzo\nCasa nuova | Chiave blindata + telecomando | 60\nScarpe | Mezze suole + tacchi | 24"}}
+S.segna(st, "foglio", {"che": "scrivi", "quale": "40", "colonna": "Prezzo", "valore": "42"}, {"quanti": 1, "testo": "PC1: Cambiata 1 riga\nSi sono aggiornati da soli i conti: Offerte!C4 («Chiave blindata + telecomando») da 60,00 € a 62,00 €; Offerte!C2 («Mezze suole + tacchi») da 24,00 € a 24,50 €.\nIl resto"})
+ver({n: next(iter(v.values()))[0] for n, v in st["rifatti_dal_foglio"].items()} == {"chiave blindata + telecomando": 62.0, "casa nuova": 62.0, "mezze suole + tacchi": 24.5, "scarpe": 24.5}, "i conti rifatti dal foglio, col nome della riga", st.get("rifatti_dal_foglio"))
+ver([x[3] for x in S.diversi(st, "- **Casa nuova**: 66,00 € (chiave blindata 24 € + telecomando 42 €)\n- Scarpe: 24,50 €")] == [62.0], "66 non e' 62", S.diversi(st, "- **Casa nuova**: 66,00 € (chiave blindata 24 € + telecomando 42 €)"))
+ver(not S.diversi(st, "- Casa nuova: 62 € (era 60 €)\n- Scarpe: 24,50 €\n- Casa nuova e scarpe insieme: 86,50 €"), "giusti")
+
 fine()

@@ -76,4 +76,10 @@ CAMPI = "import csv\nfor r in csv.DictReader(open('clienti.csv')):\n    print(r[
 passi = lambda *x: [(s, a, e) for s, a, e in x]  # noqa: E731
 ver(M.chiave(passi(("leggi_file", {"percorso": "LEGGIMI.txt"}, "LEGGIMI.txt (1 righe; i numeri a sinistra NON fanno parte del file):\n    1| nome e citta"), ("scrivi_file", {"percorso": "a.py", "contenuto": CAMPI}, "Creato"))) is None, "le colonne stanno in un file che non ha letto: non si sa")
 ver(M.chiave(passi(("scrivi_file", {"percorso": "a.py", "contenuto": "for p in [{'casa': 1, 'fuori': 2}]:\n    print(p['casa'], p['fuori'], p.get('nota', ''))\n"}, "Creato"))) is None, "get con quello che vale se manca: lo sa già")
+LETTO = "a.csv (2 righe; i numeri a sinistra NON fanno parte del file):\n    1| casa;fuori\n    2| Tigli;Pini"
+RIPETUTO = "a.csv ce l'hai gia' qui sopra, letto un attimo fa ed e' ancora cosi': vai avanti."
+due = passi(("leggi_file", {"percorso": "a.csv"}, LETTO), ("leggi_file", {"percorso": "a.csv"}, RIPETUTO))
+ver(M._testi(due) == {"a.csv": "casa;fuori\nTigli;Pini"}, "riletto senza ricevere il testo: vale quello di prima", M._testi(due))
+META = passi(("leggi_file", {"percorso": "a.csv"}, LETTO.replace("(2 righe; i numeri a sinistra NON fanno parte del file):", "(900 righe; i numeri a sinistra NON fanno parte del file), righe 1-2:")), ("leggi_file", {"percorso": "a.csv"}, RIPETUTO))
+ver(M._letti_a_meta(META) == {"a.csv"}, "e quello letto a meta' resta letto a meta'", M._letti_a_meta(META))
 fine()
