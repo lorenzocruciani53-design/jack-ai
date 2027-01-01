@@ -123,9 +123,9 @@ def _fra_due(t: str, oggi: date) -> str:
     if " " in m[1]:
         rosse = {d for anno in range(a.year, b.year + 1) for d in da_stampare.feste(anno)}
         n = sum((x := a + timedelta(k)).weekday() < 5 and x not in rosse for k in range((b - a).days + 1))
-        return f"**{n} giorni lavorativi**, dal {_detta(a)} al {_detta(b, True)} compresi. Ho contato dal lunedì al venerdì, senza le feste nazionali."
+        return f"**{n} giorni lavorativi**, da {_detta(a)} a {_detta(b, True)} compresi. Ho contato dal lunedì al venerdì, senza le feste nazionali."
     n = (b - a).days
-    return f"**{n} giorni** dal {_detta(a)} al {_detta(b, True)}" + (f", cioè {n // 7} settimane{f' e {n % 7} giorn' + ('o' if n % 7 == 1 else 'i') if n % 7 else ''}" if n >= 14 else "") + f". Contando anche il primo giorno sono {n + 1}."
+    return f"**{n} giorni** da {_detta(a)} a {_detta(b, True)}" + (f", cioè {n // 7} settimane{f' e {n % 7} giorn' + ('o' if n % 7 == 1 else 'i') if n % 7 else ''}" if n >= 14 else "") + f". Contando anche il primo giorno sono {n + 1}."
 
 
 def _eta(t: str, oggi: date) -> str:

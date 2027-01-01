@@ -9,6 +9,9 @@ _N = r"(?P<n>-?\d{1,3}(?:\.\d{3})+(?:,\d{1,4})?|-?\d{1,9}(?:[.,]\d{1,4})?)"
 _MISURA = r"(?:gradi )?[a-zà-ù²°/]{1,14}(?: quadrat[ie]| cub[ie]| nautiche)?"
 _FORME = (
     (re.compile(rf"(?:converti |conversione |converti da |da )?(?P<da>{_MISURA}) (?:in|a) (?P<a>{_MISURA}):? {_N}"), "{n} {da} in {a}"),
+    (re.compile(rf"(?:velocità|pressione|potenza|peso|lunghezza|altezza|temperatura|distanza|superficie) (?:di |da )?{_N} ?(?P<da>{_MISURA}) (?:in|a) (?P<a>{_MISURA})"), "{n} {da} in {a}"),
+    (re.compile(rf"(?P<da>{_MISURA}) {_N} (?:in|a) (?P<a>{_MISURA})"), "{n} {da} in {a}"),
+    (re.compile(rf"(?P<da>{_MISURA}) (?:in|a) (?P<a>{_MISURA}) {_N}"), "{n} {da} in {a}"),
     (re.compile(r"(?:numero |numeri |cifr[ae] )?(?:in )?roman[oi] (?:di |del )?(?P<n>\d{1,4})|(?P<n2>\d{1,4}) (?:in )?(?:numero |numeri )?roman[oi]"), "{n} in numeri romani"),
     (re.compile(r"(?P<n>[mdclxvi]{2,15}) (?:in (?:numeri|numero|cifre)(?: arabi| normali| normale)?|in arabo|che numero è|numero romano)"), "quanto vale {N}"),
     (re.compile(r"(?:segno(?: zodiacale)?|zodiaco|che segno) (?:del |dell'|di chi (?:è )?nat[oa] (?:il |l')|nat[oi] (?:il |l'))?(?P<n>\d{1,2}°? [a-z]{5,9}|\d{1,2}/\d{1,2})"), "che segno è il {n}"),

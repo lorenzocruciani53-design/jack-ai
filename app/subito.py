@@ -207,6 +207,8 @@ _metti("corre", 1.609344, "miglia orarie", "mph", "miglia orarie", "miglia all'o
 _metti("corre", 3.6, "metri al secondo", "m/s", "metri al secondo")
 _metti("corre", 1.852, "nodi", "nodi", "nodo")
 _metti("scalda", 0, "°C", "°c", "c", "gradi celsius", "gradi centigradi", "celsius", "centigradi", "gradi c")
+for _n, _v, _s, *_altri in ((100_000, "bar", "bar"), (100, "mbar", "mbar", "millibar"), (100, "hPa", "hpa", "hectopascal", "ettopascal"), (1, "Pa", "pa", "pascal"), (6894.757293, "psi", "psi"), (101_325, "atm", "atm", "atmosfere", "atmosfera"), (133.322387, "mmHg", "mmhg")):
+    _metti("preme", _n, _v, _s, *_altri)
 _metti("scalda", 1, "°F", "°f", "f", "gradi fahrenheit", "fahrenheit", "gradi f")
 _metti("scalda", 2, "K", "kelvin", "gradi kelvin")
 _NOMI = "|".join(sorted(map(re.escape, _UNITA), key=len, reverse=True))
