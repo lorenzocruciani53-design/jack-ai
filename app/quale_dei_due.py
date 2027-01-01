@@ -177,7 +177,8 @@ def _uguali(stato: dict, righe: dict[int, list[str]], numero: int, chiesto: str)
         return niente
     stessa = all(any(liscio(a) == liscio(b) and nome <= _parole(a) for a in mia for b in righe[n]) for n in altre)
     # Cognome e nome in due colonne: «il signor Rinaldi» fra Sandra e Sergio e' Sergio, e glielo chiedeva lo stesso (1/1/2027)
-    nomi = {n: {p for c in righe[n] if len(pp := _parole(c)) == 1 for p in pp if p in _DI_BATTESIMO and p not in nome} for n in (numero, *altre)}
+    accanto = lambda celle: {p for i in {_la_cella(celle, x)[0] for x in nome} for c in (*celle[max(0, i - 1):i], *celle[i + 1:i + 2]) if len(pp := _parole(c)) == 1 for p in pp if p in _DI_BATTESIMO and p not in nome}  # noqa: E731 - in fondo alla riga c'e' l'istruttore
+    nomi = {n: pp if len(pp := accanto(righe[n])) == 1 else set() for n in (numero, *altre)}
     if all(nomi.values()) and len({frozenset(x) for x in nomi.values()}) == len(nomi):
         vanno = {n: _va_bene(chiesto, nome, nomi[n]) for n in nomi}
         if vanno[numero] and not any(vanno[n] for n in altre):

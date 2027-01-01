@@ -59,8 +59,11 @@ _INIZIO_FINE = re.compile(r"(?<![\d.,:/])(?P<ao>[0-2]?\d)[:.](?P<am>[0-5]\d)(?P<
 
 # Accanto all'orario c'e' scritto com'e' andata davvero (1/1/2027, un'AI vera coi turni di un portiere di notte): «22-6, però sono andato via alle 7.15», «22-6 no, ho fatto cambio», «malato, sono rimasto a casa».
 _A_CASA = re.compile(r"\b(?:malat\w|malattia|ferie|permesso|riposo|libero|sciopero|a casa|sick|holiday|day off|off|krank|urlaub|frei|malade|conge|repos|enferm\w|vacaciones|libre|doente|folga)\b")
-_FINITO_ALLE = re.compile(r"\b(?:andat\w via|venut\w via|uscit\w|finit\w|staccat\w|smontat\w|rimast\w|restat\w|left|finished|stayed|gegangen|parti\w?|sali|saiu)\b(?: \w{2,8}){0,2}? (?:fino )?(?:alle?|all'|at|till?|until|um|bis|a|as|las) ?" + _ORA.format("b") + r"(?![\w:/]|[.,]\d)")
-_MA = re.compile(r"\b(?:pero|ma|invece|anzi|cambio|cambiat\w|scambi\w*|sostituit\w|al (?:mio )?posto mio|al mio posto|l'ha fatt\w|prima del previsto|in anticipo|in ritardo|tardi|but|instead|swap\w*|late|early|aber|getauscht|mais|echang\w*|pero|troc\w*)\b")
+_FINITO_ALLE = re.compile(r"\b(?P<che>andat\w via|venut\w via|uscit\w|finit\w|staccat\w|smontat\w|rimast\w|restat\w|left|finished|stayed|gegangen|parti\w?|sali|saiu)\b(?P<mezzo>(?: \w{2,8}){0,2}?) (?:fino )?(?:alle?|all'|at|till?|until|um|bis|a|as|las) ?" + _ORA.format("b") + r"(?![\w:/]|[.,]\d)")
+_MA = re.compile(r"\b(?:cambio|cambiat\w|scambi\w*|sostituit\w|al (?:mio )?posto mio|al mio posto|l'ha fatt\w|prima del previsto|in anticipo|in ritardo|(?:finit|iniziat|cominciat|arrivat|uscit|staccat|andat|smess)\w(?: via)? (?:un po' |piu |molto )?(?:prima|dopo|tardi|presto)|swap\w*|(?:left|came) (?:late|early)|getauscht|echang\w*|troc\w*)\b|"
+                 r"\b(?:pero|ma|invece|anzi|but|instead|aber|mais)\b[^.;]{0,60}?(?:\d|\b(?:ore|ora|orario|mezz'?ora|turno|straordinari\w|hours?|stunden?|heures?|horas?)\b)")   # «ma pioveva» non cambia niente
+# fra l'orario e «andato via alle 17», e fra «andato via» e l'ora, non c'e' nessun altro: «uscita da scuola alle 16.30» e' della bambina (il quinto ricontrollo, 1/1/2027)
+_SUE_PAROLE = re.compile(r"(?:\W|\d|\b(?:pero|ma|poi|e|ed|anzi|invece|sono|ero|son|mi|ho|che|solo|gia|prima|dopo|presto|tardi|circa|quasi|verso|a casa|casa|via|di la|dal lavoro|dal turno|in realta|ore|ora|mezz'?ora|pausa|pranzo|con|di|i|was|but|then|aber|dann|um|mais|suis|luego|turno|mattina|pomeriggio|sera|notte)\b)*")
 
 
 def _com_e_andata(resto: str, minuti: int) -> tuple[int, str]:
@@ -69,11 +72,12 @@ def _com_e_andata(resto: str, minuti: int) -> tuple[int, str]:
     if len(tratti) != 1:
         return minuti, ""
     dopo = resto[tratti[0].end():]
-    if re.match(r"\W{0,3}(?:no|nein|non|nao)\b(?! (?:stop|paus))", dopo):
+    if re.match(r"\W{0,3}(?:no|nein|nao)\b(?=\s*(?:[,.;:!)]|$)|\s(?:ho|ha|l'ha|perche|sono|era|c'era)\b)", dopo):   # «no straordinario», «non pagato»: il turno l'ha fatto
         return 0, "no"
-    if (m := _FINITO_ALLE.search(dopo)) and (fine := _minuti(m, "b")) and (inizio := _minuti(tratti[0], "a")):
-        quanti = (fine[0] - inizio[0]) % 1440
-        return (quanti, "fino") if 0 < quanti <= 960 and abs(quanti - minuti) <= 360 else (minuti, "?")
+    if (m := _FINITO_ALLE.search(dopo)) and (fine := _minuti(m, "b")) and (scritta := _minuti(tratti[0], "b")):
+        suo = (_SUE_PAROLE.fullmatch(dopo[:m.start()]) or re.search(r"\b(?:(?:mi )?(?:sono|ero|son)|ho|abbiamo|siamo|i|ich bin|je suis|he|estoy)(?: gia| poi)? $", dopo[:m.start()])) and _SUE_PAROLE.fullmatch(m["mezzo"]) and not (m["che"] == "uscita" and not re.search(r"\bsono $", dopo[:m.start()]))
+        quanti = minuti + (fine[0] - scritta[0] + 720) % 1440 - 720   # la pausa resta tolta
+        return (quanti, "fino") if suo and 0 < quanti <= 960 and abs(quanti - minuti) <= 360 else (minuti, "?")
     return minuti, "?" if _MA.search(dopo) else ""
 
 
@@ -324,7 +328,11 @@ def nota(stato: dict, chiesto, dove: str, testo, a_meta: bool = False) -> str:
         return ""
     nuovo = dove not in letti
     if c["dubbie"]:   # il totale non e' certo: si dice com'e' stato contato, e non si corregge chi ne scrive un altro
-        return (f"\n\nLE ORE, contate da Jack coi soli orari: {_ore(c['totale'])} in tutto. Ma accanto a {'queste righe' if len(c['dubbie']) > 1 else 'questa riga'} c'e' scritto anche altro: {'; '.join(f'«{x}»' for x in c['dubbie'][:6])}. "
+        fuori, corrette = [x for g in c["gruppi"].values() for x in g["fuori"]], [x for g in c["gruppi"].values() for x in g["forse"] if x not in {d[:120] for d in c["dubbie"]}]
+        mesi = "; ".join(f"{_nome(k, g)} {_ore(g['minuti'])}" for k, g in sorted(c["gruppi"].items(), key=lambda x: x[0] if isinstance(x[0], tuple) else (0, 0))) if len(c["gruppi"]) > 1 else ""
+        return (f"\n\nLE ORE, contate da Jack coi soli orari: {_ore(c['totale'])} in tutto{f' ({mesi})' if mesi else ''}."
+                + (f" Queste le ha gia' tolte: {'; '.join(f'«{x}»' for x in fuori[:6])}." if fuori else "") + (f" In queste ha gia' contato l'ora scritta accanto: {'; '.join(f'«{x}»' for x in corrette[:6])}." if corrette else "")
+                + f" Ma accanto a {'queste righe' if len(c['dubbie']) > 1 else 'questa riga'} c'e' scritto anche altro: {'; '.join(f'«{x}»' for x in c['dubbie'][:6])}. "
                 "Leggi tu quante ore sono davvero, togli o aggiungi la differenza con calcola, e di' all'utente come le hai contate.")
     letti[dove] = c
     if not nuovo:

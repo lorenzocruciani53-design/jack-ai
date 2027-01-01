@@ -3375,8 +3375,12 @@ class _Lavoro:
 
     def _come_si_chiama(self, g, r: int, c: int) -> str:
         """«Quota per ragazza»: la scritta a sinistra del conto. Senza, un'AI vera ha detto «Prima rata (settembre)», e li' c'era scritto «a gennaio» (1/1/2027)."""
-        for k in sorted((x for x in g.celle.get(r, {}) if x < c), reverse=True):
-            v = g.leggi_valore(g.celle[r][k])
+        nei_dati = self.t and g is self.f and self.t.prima <= r <= self.t.fine and r not in self.t.totali   # a sinistra c'e' «Affitto», una voce: il conto accanto alla tabella non e' suo (il quinto ricontrollo, 1/1/2027)
+        vicine = [(r, k) for k in sorted((x for x in g.celle.get(r, {}) if x < c and not (nei_dati and self.t.c1 <= x <= self.t.c2)), reverse=True)]
+        if not vicine or nei_dati:
+            vicine += [(q, c) for q in range(r - 1, max(0, r - 200), -1) if c in g.celle.get(q, {})]
+        for q, k in vicine:
+            v = g.leggi_valore(g.celle[q][k])
             if isinstance(v, str) and re.search(r"[^\W\d_]{2}", v) and not v.startswith("="):
                 return " ".join(v.split())[:50]
         return ""

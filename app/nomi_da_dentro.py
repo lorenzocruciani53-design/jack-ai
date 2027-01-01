@@ -1461,10 +1461,10 @@ def del_suo_tipo(a: dict, chiesto) -> tuple[dict, str]:
     file, nomi = _lista_di(a.get("file")), _lista_di(a.get("nomi"))
     if a.get("azione") != "rinomina" or len(file) != len(nomi) or not nomi or _ALTRO_TIPO.search(str(chiesto or "")[:6000]):
         return a, ""
-    fuori, rimessi = [], []
+    fuori, rimessi, detto = [], [], " ".join(liscio(str(chiesto or "")[:6000]).split())
     for f, n in zip(file, nomi):
         tipo, suo = _gambo(f)[1], re.search(r"\.([A-Za-z0-9]{2,5})\s*\Z", n)
-        if tipo[1:].lower() in _TIPI_VERI and suo and suo[1].lower() in _TIPI_VERI and suo[1].lower() != tipo[1:].lower():
+        if tipo[1:].lower() in _TIPI_VERI and suo and suo[1].lower() in _TIPI_VERI and suo[1].lower() != tipo[1:].lower() and " ".join(liscio(n).split()) not in detto and not re.search(rf"(?<!\w)\.{re.escape(suo[1].lower())}\b", detto):   # «rinomina clienti.txt in clienti.csv» (il quinto ricontrollo)
             n = n[:suo.start()].rstrip() + tipo
             rimessi.append(n)
         fuori.append(n)

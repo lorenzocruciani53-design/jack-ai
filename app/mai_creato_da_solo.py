@@ -20,10 +20,20 @@ _SEGNAPOSTO = re.compile(
     r"\s{0,3}(?:[(\[<{]\s{0,2}(?:da\s)?(?:inserir\w*|inserisc\w*|metter\w*|scriver\w*|completar\w*|compilar\w*|definir\w*|specificar\w*|nome|descrizione|titolo|codice|prezzo|insert|enter|add|your|name|description|tbd|todo|placeholder|eintragen|[àa]\scompl[eé]ter|nombre|nome)\b[^)\]>}\n]{0,50}[)\]>}]"
     r"|(?:nome\s(?:articolo\s|prodotto\s|cliente\s)?)?(?:da\s(?:inserire|definire|completare|compilare|specificare|aggiornare)|placeholder|segnaposto|lorem ipsum|to be (?:defined|completed)|tbd)|x{3,10}|\?{2,10})\s{0,3}", _I)
 _NUOVO = re.compile(r"(?:crea(?:re)?\s|aggiungi\s|inserisci\s)?(?:nuov[oaie]\b|new\b|neue?[rsn]?\b|nouvel\w*|nuev[oa]\b|nov[oa]\b)|(?:aggiungi|crea|inserisci|add|create|hinzuf\w+|ajouter|a[ñn]adir|agregar|adicionar|criar)\b", _I)
-_NON_C_E = re.compile(r"\b(?:ness?un[oa']?\s?[^.\n»]{0,40}?(?:con|trovat|corrisp|risultat|element)|non\s(?:\w+\s)?(?:trovat|esist|c['’]\s?[eè]|presente)|(?:0|zero)\srisultati|trovat[iea]:?\s0\b|no\s(?:\w+\s){1,3}(?:found|with|match)|not\sfound|does\snot\sexist|nicht\sgefunden|kein\w*\s[^.\n»]{0,30}gefunden|"
+_NON_C_E = re.compile(r"\b(?:ness?un[oa']?\s?[^.\n»]{0,40}?(?:con\b|trovat|corrisp|risultat|element)|non\s(?:\w+\s)?(?:trovat|esist|c['’]\s?[eè]|presente)|(?:0|zero)\srisultati|trovat[iea]:?\s0\b|no\s(?:\w+\s){1,3}(?:found|with|match)|not\sfound|does\snot\sexist|nicht\sgefunden|kein\w*\s[^.\n»]{0,30}gefunden|"
                       r"aucun\w*\s[^.\n»]{0,30}|introuvable|no\sencontrad\w|ning[uú]n\w*\s|n[aã]o\sencontrad\w|nenhum\w?\s)", _I)
-_VUOLE_CREARE = re.compile(r"\b(?:aggiung\w*|aggiunt\w*|cre[ao]\w*|cre(?:i|are)\b|nuov[oaie]\b|inserisc\w*|inserir\w*|inseriscil\w|registr\w*|iscriv\w*|segna(?:mi|re)?\b|mett\w*|carica(?:re|lo|la|li|le|mi)?\b|scrivi(?:mi|lo|la)?\b|apri(?:mi|re)?\s(?:una|un)\s(?:scheda|pratica)|se\snon\s(?:c['’]\s?[eè]|esiste|ci\ssono)|"
+_VUOLE_CREARE = re.compile(r"\b(?:aggiung\w*|aggiunt\w*|cre[ao]\w*|cre(?:i|are)\b|nuov[oaie]\b|inserisc\w*|inserir\w*|inseriscil\w|registr\w*|iscriv\w*|segna(?:mi|re)?\b|mett\w*|carica(?:re|lo|la|li|le|mi)?\b|scrivi(?:mi|lo|la)?\b|apri(?:mi|re)?\s(?:una|un)\s(?:scheda|pratica)|fiss(?:a|ami|are|iamo|ale|agli)\b|prenot\w*|emett\w*|fattura(?:re|gli|le)?\s(?:a|al|alla|ai)\b|compr(?:a|ami|are|iamo)\b|acquist\w*|se\snon\s(?:c['’]\s?[eè]|esiste|ci\ssono)|"
                            r"add|create|new|insert|register|anleg\w*|hinzuf\w*|neue?[rsn]?|ajout\w*|cr[eé]e\w*|nouve\w*|a[ñn]ad\w*|agreg\w*|nuev\w|adicion\w*|cri[ae]\w*|nov[oa]s?)\b", _I)
+
+
+# «Fai la fattura a Bassi», «dammi un appuntamento»: il pulsante crea proprio quello. Nel carrello e fra i preferiti non si crea niente.
+_FAI_UN = r"\b(?:fai|fammi|fagli|falle|fare|faccio|facciamo|facci|prend\w*|dai|dammi|dagli|dalle|dare|prepar\w*|ordin(?:a|ami|are)|stil\w*|apr\w{1,4}|vogli(?:o|amo)|vorre\w{1,3}|(?:mi|ci)\sserve|book|make|prepare|schedule)\b[^.;!?\n]{0,40}?\b"
+_NON_CREA = re.compile(r"\b(?:carrello|preferit\w|lista dei desideri|cart|basket|wish ?list|warenkorb|panier|carrito|carrinho)\b", _I)
+
+
+def _ha_chiesto_quello(pulsante: str, chiesto: str) -> bool:
+    nomi = [p for p in re.findall(r"[^\W\d_]{4,}", liscio(_NUOVO.sub(" ", pulsante)))]
+    return any(re.search(_FAI_UN + re.escape(p[:-1]), liscio(chiesto), _I) for p in nomi[:3])
 
 
 def _scritti(nome: str, a: dict) -> list[str]:
@@ -70,7 +80,7 @@ def fermo(stato: dict, nome: str, a: dict, chiesto) -> str:
             return (f"NON FATTO: «{testo.strip()}» e' un segnaposto, non un dato: in un programma resterebbe scritto cosi'. Se quel dato non lo sai e non e' obbligatorio lascia il campo vuoto; se serve, non salvare questa voce, "
                     "finisci il resto e di' all'utente che cosa manca.")
     for pulsante in _premuti(nome, a):
-        if not _NUOVO.match(pulsante.strip()) or _VUOLE_CREARE.search(chiesto) or not (risposta := _detto_dal_programma(stato)):
+        if not _NUOVO.match(pulsante.strip()) or _VUOLE_CREARE.search(chiesto) or _NON_CREA.search(pulsante) or _ha_chiesto_quello(pulsante, chiesto) or not (risposta := _detto_dal_programma(stato)):
             continue
         if (chiave := liscio(pulsante)) in stato.setdefault("nuovi_fermati", set()):
             continue

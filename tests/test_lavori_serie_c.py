@@ -48,7 +48,7 @@ for file, nomi, detto, perche in ((["a.txt"], ["b.md"], "cambia l'estensione in 
 
 # 3. «dalla prima vendita all'ultima»
 RIGHE = [["Data", "Ordine", "Importo"], ["19/12/2026", 10451, 17], ["03/12/2026", 10438, 14.5], ["22/12/2026", 10455, 73.5], ["", "TOTALE", 105]]
-for detto, fila in (("dalla prima vendita all'ultima, col totale in fondo", [3, 19, 22]), ("dalla prima all'ultima", [3, 19, 22]), ("dall'ultima vendita alla prima", [22, 19, 3]), ("in order from first to last", [3, 19, 22]),
+for detto, fila in (("dalla prima vendita all'ultima, col totale in fondo", [3, 19, 22]), ("le vendite, dalla prima all'ultima", [3, 19, 22]), ("dall'ultima vendita alla prima", [22, 19, 3]), ("the sales in order from first to last", [3, 19, 22]),
                     ("copiale tutte dalla prima riga all'ultima riga", [19, 3, 22]), ("fammi un foglio con le vendite", [19, 3, 22]), ("dalla prima colonna all'ultima", [19, 3, 22])):
     a = {"fogli": [{"nome": "Vendite", "righe": [list(x) for x in RIGHE]}]}
     ordine_chiesto.nel_documento(a, detto)

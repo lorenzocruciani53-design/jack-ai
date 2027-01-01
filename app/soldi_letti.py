@@ -37,6 +37,15 @@ def quali(stato: dict) -> str:
     return "I soldi scritti in quello che hai letto: " + "; ".join(f"«{nome}»: {' / '.join(righe)}" for nome, righe in letti[:14]) + "." if letti else ""
 
 
+def _per_quanto(espressione: str, m: re.Match, fonti: list[str]) -> bool:
+    """«88*9.50»: e' la paga, e nessuno l'ha detta. «8.5*9», con «9 euro l'ora» scritto li', invece sono le ore (il quinto ricontrollo, 1/1/2027)."""
+    vicino = re.search(r"([\d.,]{1,9})\s{0,2}[*×x:/]\s{0,2}$", espressione[:m.start()]) or re.match(r"\s{0,2}[*×x:/]\s{0,2}([\d.,]{1,9})", espressione[m.end():])
+    if not vicino:
+        return bool(re.search(r"[*×x:/]\s{0,2}$", espressione[:m.start()]) or re.match(r"\s{0,2}[*×x:/]", espressione[m.end():]))
+    altro = vicino[1].strip(".,")
+    return not any(somme._c_era(altro, [s[0]]) for t in fonti for s in _SOLDI.finditer(t[:200_000]))
+
+
 def sconosciuti(stato: dict, chiesto, espressione) -> list[str]:
     """Le cifre del conto che non ha letto e che nessuno le ha detto. Quelle piccole e intere no: sono le persone, i giorni, i pezzi."""
     fonti, fuori = _fonti(stato, chiesto), []
@@ -44,7 +53,7 @@ def sconosciuti(stato: dict, chiesto, espressione) -> list[str]:
     for m in list(_CIFRA.finditer(str(espressione or "")[:1000]))[:60]:
         try:
             v = conti_giusti.numero(m[0])
-            if di_ore and v <= 24 and v * 4 == int(v * 4):
+            if di_ore and v <= 24 and v * 4 == int(v * 4) and not _per_quanto(str(espressione), m, fonti):
                 continue
             if v >= 2 and v not in _DI_TUTTI and (v != int(v) or v >= 100) and not somme._c_era(m[0], fonti):
                 fuori.append(m[0])

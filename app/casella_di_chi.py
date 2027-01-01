@@ -263,6 +263,30 @@ _COMUNI_DI_VOCE = frozenset("totale totali somma resto spese costi costo spesa p
 _DI_TANTI = re.compile(r"\b(?:aggiun\w*|inser\w*|nuov[oaie]|anche|tutt[oaie]|ognun\w*|ogni|altr[oaie]|rest[oi]|scambi\w*|add\w*|new|all|every|others?)\b")
 
 
+# Le parole come le lascia «sola»: senza doppie («affitto» → «afito»)
+_PAGAMENTI = re.compile(r"(?:afit|bolet|rat[ae]$|cost|spes|quot|canon|abonament|prez|tarif|pagament|contribut|rimbors|serviz|mensil|noleg|acquist)")
+_DICE_QUANTO = re.compile(r"(?<![^\W_])(?:cost\w*|e|va|vano|pasa\w*|sale|salgono|salit\w|scende|sces\w|viene|vengono|fa|fano|diventa\w*|sta|stano|sono|era|meti\w*|segna\w*|pag\w+|scriv\w+|coregi\w*|agiorna\w*|porta\w*|cost|is|now)(?![^\W_])|[:=]")
+_ALTRA_COSA = re.compile(r"(?<![^\W_])(?:un|una|uno)(?![^\W_])|\d")
+_UN_POSTO = re.compile(r"(?<![^\W_])(?:dopo|prima|in|a|al|ala|ale|ai|da|dal|dala|verso|vicino|davanti|soto|sopra|con|col|nel|nela)(?:\s(?:di|del|dela|a|al|ala|la|il|lo|le|i))?\s{0,2}$")
+
+
+def _e_di_lei(frase: str, parola: str, nome: str, numero: str) -> bool:
+    """In «la palestra per la pallavolo ci costa 780» quel numero e' della palestra. «Per la moto 210 e per la macchina 400», «dopo la palestra una pizza, 18 euro», «la bolletta della luce è 85» con la riga «Bolletta acqua»: no."""
+    sue = [p for p in re.findall(r"[^\W\d_]{4,}", nome) if p not in _COMUNI_DI_VOCE and not re.fullmatch(r"(?:del|dal|nel|sul|al|col|per|con|tra|fra|sopra|soto|ogni|from|with)\w{0,2}", p)]
+    nude = [p for p in sue if not _PAGAMENTI.match(p)]
+    if not nude or not all(re.search(rf"(?<![^\W_]){re.escape(p[:max(4, len(p) - 1)])}[^\W\d_]{{0,2}}(?![^\W_])", frase) for p in nude):
+        return False   # «Patate al forno», e lui ha detto «la pasta al forno»
+    for m in re.finditer(rf"(?<![^\W_]){re.escape(parola)}[^\W\d_]{{0,2}}(?![^\W_])", frase):
+        for n in re.finditer(rf"(?<![\d,.]){re.escape(numero)}(?!\d|[,.]\d*[1-9])", frase):
+            if n.start() > m.end():
+                mezzo = frase[m.end():n.start()]
+                if len(mezzo) <= 70 and _DICE_QUANTO.search(mezzo) and not _ALTRA_COSA.search(mezzo) and not _UN_POSTO.search(frase[:m.start()]):
+                    return True
+            elif re.fullmatch(r"\s{0,2}(?:euro?|€)?\s{0,2}(?:a|ala|al|per|di|dela|del|sula|sul|nela|nel|for|to)(?:\s(?:la|il|lo|l'|le|i|the))?\s{0,2}", frase[n.end():m.start()]):
+                return True
+    return False
+
+
 def _di_un_altra_voce(chi: dict[int, str], colonne: set, riga: int, chiesto: str, valore, lettere: str) -> str:
     """«La palestra per la pallavolo ci costa 780 euro, non 640», e l'AI sta per cambiare «Pullmino per le trasferte», che e' 640 anche lui (1/1/2027): l'utente ha nominato una voce sola del foglio, e non e' questa."""
     sola = lambda t: re.sub(r"([^\W\d_])\1", r"\1", liscio(t))  # noqa: E731 - «pulmino» e «pullmino»
@@ -277,7 +301,8 @@ def _di_un_altra_voce(chi: dict[int, str], colonne: set, riga: int, chiesto: str
         return ""
     numero = re.sub(r",0+$", "", str(valore if valore is not None else "").strip().replace(".", ",").replace("€", "").strip())
     la_frase = next((f for f in re.split(r"[!?;\n]|\.(?!\d)", detto) if re.search(rf"(?<![\d,.]){re.escape(numero)}(?!\d|[,.]\d*[1-9])", f.replace(".", ","))), "") if re.fullmatch(r"-?\d+(?:,\d+)*", numero) else ""
-    if not la_frase or _DI_TANTI.search(la_frase):
+    la_frase = la_frase.replace(".", ",")
+    if not la_frase or _DI_TANTI.search(la_frase) or not any(_e_di_lei(la_frase, p, sola(chi[altre[0]]), numero) for p in dette(altre[0])):
         return ""   # un numero che non ha detto lui (un conto, un altro lavoro), o che vale per piu' righe
     return (f"NON SCRITTO: questa e' la riga di «{chi[riga][:60]}», e l'utente parla di «{chi[altre[0]][:60]}», che sta alla riga {altre[0]}: la sua casella e' {lettere}{altre[0]}. Se invece e' proprio la riga di «{chi[riga][:60]}» quella da cambiare, ripeti la stessa chiamata.")
 
