@@ -10,11 +10,12 @@ import re
 from .conti_detti import _N, _num, scritto
 
 _E = r" ?(?:€|euro)?"
+_SOLDI = rf"(?:€ ?)?{_N} ?(?:€|euro)?"
 _QUANTO = re.compile(r"\bquant\w*\b|\?")
 
 
 def _euro(v: float) -> str:
-    t = scritto(round(v, 2))
+    t = scritto(round(v + 1e-9, 2))   # 24,90 × 0,15 fa 3,735: si arrotonda a 3,74
     return (t + "0" if "," in t and len(t.split(",")[1]) == 1 else t) + " €"
 
 
@@ -458,7 +459,94 @@ def _media_materie(t: str) -> list[str]:
     return [f"media: ({' + '.join(scritto(x) for x in v)}) : {len(v)} = {scritto(sum(v) / len(v))}"]
 
 
-_SOLDI = rf"(?:€ ?)?{_N} ?(?:€|euro)?"
+def _comprato_a_rate(t: str) -> list[str]:
+    """«Una bici da 400 euro in 10 rate da 45»: 400 e' il prezzo, non si somma alle rate."""
+    r = _un_solo(rf"\b(\d{{1,3}}) rate (?:mensili |fisse )?(?:da|di) {_SOLDI}", t)
+    if not r or _numeri(t) != 3 or re.search(r"\b(?:anticip\w+|accont\w+|subito|prestit\w+|finanziament\w+|mutuo|maxirata|piu)\b(?! (?:rispetto|del)|[ ?.]*$)", t):
+        return []
+    p = _num(re.search(_N, t[:r.start()] + " " + t[r.end():])[1])
+    tutto = int(r[1]) * _num(r[2])
+    if not p or not .7 * p <= tutto <= 3 * p:
+        return []
+    d = tutto - p
+    return [f"{r[1]} rate da {_euro(_num(r[2]))} sono {_euro(tutto)}: " + (f"{_euro(d)} in più del prezzo di {_euro(p)}, cioè il {scritto(d / p * 100)}%" if d > .004 else f"come il prezzo di {_euro(p)}, senza interessi" if abs(d) < .005 else f"{_euro(-d)} in meno di {_euro(p)}")]
+
+
+def _al_banco(t: str) -> list[str]:
+    """«Prosciutto a 24,90 al kg, un etto e mezzo»."""
+    kg = _un_solo(rf"{_SOLDI} (?:al|il|per) (?:kg|chilo)\b", t)
+    if not kg:
+        return []
+    e = _un_solo(rf"(?:{_N}|\b(un|mezzo)) ett[oi](?: (e mezzo))?\b", t[:kg.start()] + " # " + t[kg.end():])
+    if not e or _numeri(t) != 1 + bool(e[1]):
+        return []
+    etti = (_num(e[1]) if e[1] else .5 if e[2] == "mezzo" else 1) + (.5 if e[3] else 0)
+    return [f"{scritto(etti)} {'etto' if etti == 1 else 'etti'} sono {scritto(etti * 100)} grammi: a {_euro(_num(kg[1]))} al kg fanno {_euro(_num(kg[1]) * etti / 10)}"]
+
+
+def _ogni_tanti_mesi(t: str) -> list[str]:
+    m = _un_solo(rf"{_SOLDI} ogni (\d{{1,2}}) mesi\b", t)
+    if not m or _numeri(t) != 2 or not int(m[2]) or not _QUANTO.search(t):
+        return []
+    v = _num(m[1]) / int(m[2])
+    return [f"{_euro(_num(m[1]))} ogni {m[2]} mesi sono {_euro(v)} al mese e {_euro(v * 12)} all'anno"]
+
+
+def _mensilita(t: str) -> list[str]:
+    m = _un_solo(r"\b(1[2-6]) mensilita\b", t)
+    if not m or _numeri(t) != 2:
+        return []
+    v = _num(re.search(_N, t[:m.start()] + " " + t[m.end():])[1])
+    if re.search(r"\b(?:ral|all'anno lordi|annu[oai]\w*)\b", t) and re.search(r"\bal mese\b|\bmensil\w+", t[:m.start()]):
+        return [f"{_euro(v)} diviso {m[1]} mensilità = {_euro(v / int(m[1]))} a mensilità, lordi se la cifra è lorda"] if v > 5000 else []
+    return [f"{_euro(v)} × {m[1]} mensilità = {_euro(v * int(m[1]))} all'anno"] if re.search(r"\b(?:all'|in un |ogni |l')anno\b|\bannu\w+", t) and v < 20000 else []
+
+
+def _casa(t: str) -> list[str]:
+    mq = r"(?:mq|m2|metri quadr\w+)"
+    m = re.search(rf"{_N} ?{mq}\b[^.?!\d]{{0,15}}\ba {_SOLDI} (?:al|a) {mq}", t)
+    if m and _numeri(re.sub(r"\bm2\b", "mq", t)) == 2:
+        return [f"{scritto(_num(m[1]))} metri quadrati a {_euro(_num(m[2]))} l'uno = {_euro(_num(m[1]) * _num(m[2]))}"]
+    q = _un_solo(rf"{_N}%", t)
+    if q and re.search(r"\b(?:agenzia|provvigion\w+|commission\w+)\b", t) and re.search(r"\bpiu (?:l')?iva\b|\+ ?iva\b", t) and _numeri(t) == 2:
+        v = _num(re.search(_N, t[:q.start()] + " " + t[q.end():])[1])
+        a = v * _num(q[1]) / 100
+        return [f"il {scritto(_num(q[1]))}% di {_euro(v)} è {_euro(a)}; con l'IVA al 22% {_euro(a * 1.22)}"]
+    return []
+
+
+def _calo(t: str) -> list[str]:
+    """«Ho perso 4 chili su 82», «pagata 15000, ora vale 9000», «da 50 a 35 litri»."""
+    if _numeri(t) != 2:
+        return []
+    if m := re.search(rf"\b(?:perso|presi|preso|guadagnato|risparmiato|tolto) {_N} ?(?:[a-z€]+ )?su {_N}", t):
+        a, b = _num(m[1]), _num(m[2])
+        return [f"{scritto(a)} su {scritto(b)} è il {scritto(a / b * 100)}%"] if b and a <= b and re.search(r"\bpercentual\w+|%", t) else []
+    if (m := re.search(rf"\b(?:pagat\w+|comprat\w+|cost\w+) {_SOLDI}[^?!\d]{{0,15}}\b(?:ora|adesso|oggi)\b[^?!\d]{{0,12}}\b(?:vale|valgono|costa|costano) {_SOLDI}", t)) or (
+            m := re.search(rf"\bda {_N} ?([a-z]+)? a {_N} ?(?:[a-z]+)?\b[^?!\d]{{0,20}}\bpercentual\w+", t)):
+        a, b = _num(m[1]), _num(m[m.lastindex])
+        if not a or a == b or re.search(r"\b(?:ore|minuti|anni|giorni)\b", t):
+            return []
+        return [f"da {scritto(a)} a {scritto(b)}: {scritto(abs(a - b))} in {'meno' if b < a else 'più'}, cioè il {scritto(abs(a - b) / a * 100)}%"]
+    return []
+
+
+def _fette(t: str) -> list[str]:
+    m = re.search(r"\b(\d{1,3}) (?:pizze|torte|confezioni|scatole|pacchi|casse) (?:da|con|di) (\d{1,3}) (fette|pezzi|bottiglie|biscotti|cioccolatini|uova)\b", t)
+    gente = _un_solo(r"\b(?:siamo in |in )?(\d{1,3})\b", t[:m.start()] + " # " + t[m.end():]) if m else None
+    if not gente or _numeri(t) != 3 or not int(gente[1]) or not re.search(r"\b(?:a testa|ciascuno|ognuno|per uno)\b", t):
+        return []
+    n, g = int(m[1]) * int(m[2]), int(gente[1])
+    return [f"{m[1]} × {m[2]} = {n} {m[3]}, diviso {g} = {n // g} a testa" + (f" e ne avanzano {n % g}" if n % g else "")]
+
+
+def _strada_fatta(t: str) -> list[str]:
+    v, m = _un_solo(rf"{_N} ?(?:km/h|km all'ora|chilometri all'ora|all'ora)", t), _un_solo(r"\b(\d{1,3}) minuti\b", t)
+    if not v or not m or _numeri(t) != 2 or not re.search(r"\bquant[ie] (?:km|chilometri|strada)\b", t):
+        return []
+    return [f"{m[1]} minuti a {scritto(_num(v[1]))} km/h sono {scritto(_num(v[1]) * int(m[1]) / 60)} km"]
+
+
 
 
 def _in_tasca(t: str) -> list[str]:
@@ -542,7 +630,7 @@ def _tasso_zero(t: str) -> list[str]:
 
 
 def fatti(t: str) -> list[str]:
-    for regola in (_consumo, _giorni_al_mese, _ore_al_giorno, _secondo_pezzo, _sconto_e_coupon, _media_materie, _parti_diverse, _prezzo_di_prima, _tre_per_due, _in_piu_persone, _media_pesata, _vasca_e_pavimento, _su_e_giu, _prima_ora, _eta,
+    for regola in (_comprato_a_rate, _al_banco, _ogni_tanti_mesi, _mensilita, _casa, _calo, _fette, _strada_fatta, _consumo, _giorni_al_mese, _ore_al_giorno, _secondo_pezzo, _sconto_e_coupon, _media_materie, _parti_diverse, _prezzo_di_prima, _tre_per_due, _in_piu_persone, _media_pesata, _vasca_e_pavimento, _su_e_giu, _prima_ora, _eta,
                    _una_scontata, _resto_scontato, _una_voce_non_di_tutti, _composto, _in_proporzione, _parete, _scala, _guadagno, _avanzano, _col_cambio, _rincaro, _paga_mensile, _piedi_e_pollici,
                    _gara, _file, _batteria, _calorie, _tasso_zero, _minuti_in_ore,
                    _in_tasca, _tanti_a_tanto, _iva, _che_percentuale, _figure):

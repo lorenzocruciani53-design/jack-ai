@@ -29,7 +29,10 @@ for chiesto, dentro in {
     "5 kg di mele a 2,30 al kg": ("11,50 €",), "x al quadrato - 5x + 6 = 0": ("x = 2 e x = 3",),     "bevo 2 caffè al giorno, capsule da 10 a 3,50 euro, quanto al mese?": ("0,70 €", "21 €"), "prendo 3 pastiglie al giorno, scatola da 30, quanto dura?": ("10 giorni",), "spendo 8 euro al giorno di pranzo per 20 giorni al mese, quanto all'anno?": ("160 €", "1.920 €"),
     "cane mangia 300 g al giorno, sacco da 12 kg a 40 euro, quanto spendo al mese?": ("40 giorni", "30 €"), "ho preso 7 in italiano e 5 in matematica, che media ho?": ("= 6",), "200 km in 2 ore e 30 che media?": ("80 km/h",),
     "sconto 20% sul secondo pezzo, compro 2 a 50 euro": ("90 €",), "sconto del 20% e coupon da 10 euro su 80 euro": ("54 €", "56 €"), "da lunedì a venerdì 8 ore al giorno a 12 euro l'ora, quanto a settimana?": ("480 €", "2.080 €"),
-"un film di 148 minuti quante ore sono?": ("2 ore e 28 minuti",), "in quanto tempo finisco una mezza maratona a 5:30 al km?": ("1:56:02",), "10 km a 6 minuti al km quanto ci metto?": ("1:00:00",), "quanto dura la batteria da 5000 mAh con 250 mA?": ("20 ore",),
+"compro una bici da 400 euro in 10 rate da 45, quanto pago in più?": ("450 €: 50 € in più",), "bolletta luce 90 euro ogni 2 mesi quanto all'anno?": ("540 €",), "stipendio 1600 per 14 mensilità quanto all'anno?": ("22.400 €",),
+    "ral 28000 quanto è al mese lordo su 13 mensilità?": ("2.153,85 €",), "prosciutto 24,90 al kg, 1 etto e mezzo quanto viene?": ("150 grammi", "3,74 €"), "casa di 85 mq a 2100 euro al mq": ("178.500 €",), "vendo casa a 180000, agenzia 3% più iva": ("5.400 €", "6.588 €"),
+    "ho perso 4 chili su 82 che percentuale è?": ("4,88%",), "auto pagata 15000 ora vale 9000 quanto ha perso?": ("il 40%",), "5 amici, 3 pizze da 8 fette, quante fette a testa?": ("24 fette", "4 a testa", "avanzano 4"),
+    "se corro 30 minuti a 10 km/h quanti km faccio?": ("sono 5 km",), "un film di 148 minuti quante ore sono?": ("2 ore e 28 minuti",), "in quanto tempo finisco una mezza maratona a 5:30 al km?": ("1:56:02",), "10 km a 6 minuti al km quanto ci metto?": ("1:00:00",), "quanto dura la batteria da 5000 mAh con 250 mA?": ("20 ore",),
     "velocità di download 50 mega, file da 4 GB quanto ci mette?": ("6,25 megabyte", "10 minuti e 40 secondi"), "quanti gb sono 2500 mb?": ("2,5 GB",), "quante foto da 4 MB stanno in 64 GB?": ("16.000",),
     "quante calorie devo mangiare uomo 30 anni 80 kg 175 cm?": ("1.750", "2.100", "stima"), "calorie al giorno donna 40 anni 60 kg 1,65": ("1.270",), "rateizzo 900 euro in 12 mesi tasso zero": ("75 €",),
     "mio figlio ha 8 anni e io 41, tra quanti anni avrò il doppio della sua età?": ("fra 25 anni",),
@@ -41,6 +44,7 @@ for chiesto in ("devo imbiancare una stanza 4x5 alta 2,70, due mani, la pittura 
                 "compro 6 magliette da 20 euro, la terza a metà prezzo, quanto spendo?", "affitto 650 euro dal 2024, aumento 1,4%", "scala 1:50", "1000 euro al 3% per 5 anni", "affitto 650 euro, la mail per l'aumento",
                 "quante calorie donna incinta 30 anni 60 kg 165 cm", "calorie ragazza 15 anni 50 kg 160 cm", "quante calorie ha una pizza da 300 g", "fibra da 1000 mega a 25 euro", "900 euro in 12 mesi", "una maratona di film",
                 "auto con la legge 104: iva al 4%, detrazione e bollo", "totale con iva al 22%: 257,54 euro", "ho 200 euro, spendo il 10% e poi 30, quanto mi resta?", "stipendio 1500 al mese quanto in un anno?", "20 kg a 30 metri di altezza",
+                "anticipo di 400 euro e 10 rate da 45", "20 euro al kg", "ho perso 2 treni su 3 binari diversi",
                 "quanto costava prima il pane?", "3x2 metri di tappeto a 40 euro", "ha 8 anni e io 41"):
     chk(f"zitto: {chiesto[:60]}", P.fatti(C._liscia(chiesto)) == [], P.fatti(C._liscia(chiesto)))
 for chiesto in ("sconto 20% sul secondo pezzo, compro 2 a 50 euro", "sconto del 20% e coupon da 10 euro su 80 euro"):
