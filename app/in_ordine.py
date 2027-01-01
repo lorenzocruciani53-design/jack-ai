@@ -839,12 +839,13 @@ def _e_questa(chiesto, cartella: str, dove: str) -> bool:
     return liscio(re.split(r"[\\/]", cartella.rstrip("\\/"))[-1]) == liscio(dove) and not _posto(chiesto, dove)
 
 
-def mossa(chiesto, cartella: str, dove: str, file: list[str]) -> dict:
-    return {"azione": "sposta", "cartella": cartella, "file": file, "in": _arrivo(chiesto, cartella, dove)}
+def mossa(chiesto, cartella: str, dove: str, file: list[str], nomi: dict | None = None) -> dict:
+    """nomi: come si chiamera' ognuno, se l'utente ha chiesto anche di rinominarli (a_intervalli.py)."""
+    return {"azione": "sposta", "cartella": cartella, "file": file, "in": _arrivo(chiesto, cartella, dove), **({"nomi": [nomi[f] for f in file]} if nomi and all(f in nomi for f in file) else {})}
 
 
-def _chiamata(chiesto, cartella: str, dove: str, file: list[str]) -> str:
-    return "pc_file_cambia " + json.dumps(mossa(chiesto, cartella, dove, file), ensure_ascii=False)
+def _chiamata(chiesto, cartella: str, dove: str, file: list[str], nomi: dict | None = None) -> str:
+    return "pc_file_cambia " + json.dumps(mossa(chiesto, cartella, dove, file, nomi), ensure_ascii=False)
 
 
 def _posto(chiesto, dove: str) -> str:
@@ -885,7 +886,7 @@ def sotto_l_elenco(stato: dict, chiesto, testo: str, testi: dict) -> str:
     if prima.get("decisa"):   # divisa file per file: riguardandola si vede solo che cosa resta. Prima si rifaceva il conto con le sole parole, e «restano» si perdeva (26/12/2026)
         prima["file"] = file
         mancano = fuori_posto(stato)[0]
-        return "\n\nRestano da spostare, da quello che ha detto l'utente:\n" + "\n".join(_chiamata(chiesto, cartella, c, ff) for c, ff in mancano.items()) if mancano else ""
+        return "\n\nRestano da spostare, da quello che ha detto l'utente:\n" + "\n".join(_chiamata(chiesto, cartella, c, ff, prima.get("nomi")) for c, ff in mancano.items()) if mancano else ""
     d = dividi(chiesto, file, testi, cartella)   # senza quella stessa: «le ho salvate nella cartella Lisbona» e' dove sono gia'
     bene = bool(regole(chiesto)) and capite(chiesto)
     stato["in_ordine"] = {"cartella": cartella, "chiesto": str(chiesto or ""), "file": file, "va_in": {**prima.get("va_in", {}), **{f: c for c, ff in d["piano"].items() for f in ff}}, "fermi": sorted({*prima.get("fermi", []), *d["fermi"]}),
@@ -1005,14 +1006,14 @@ def prima(stato: dict, a: dict) -> str:
     mancano = fuori_posto(stato)[0]
     if storti and not fermi and all(_ultima(o["dove"].get(f, "")) == _ultima(c) for f, c in storti.items()):   # li ha appena spostati l'app, e l'AI li vuole mettere altrove
         return f"NON SPOSTATO: questi sono gia' al loro posto, da quello che ha detto l'utente: {'; '.join(f'«{f}» in «{c}»' for f, c in list(storti.items())[:12])}. " + (
-            "Mancano solo questi:\n" + "\n".join(_chiamata(o["chiesto"], o["cartella"], c, ff) for c, ff in mancano.items()) if mancano else "Non c'e' altro da spostare: rispondi all'utente.")
+            "Mancano solo questi:\n" + "\n".join(_chiamata(o["chiesto"], o["cartella"], c, ff, o.get("nomi")) for c, ff in mancano.items()) if mancano else "Non c'e' altro da spostare: rispondi all'utente.")
     dove: dict[str, list[str]] = {}
     for f, c in storti.items():
         dove.setdefault(c, []).append(f)
     detti, dubbi = [f for f in fermi if f in o["fermi"]], [f for f in fermi if f not in o["fermi"]]   # «riepilogo (3).xlsx»: l'utente non ne aveva detto niente, era Jack a non sapere dove andasse (27/12/2026)
     return ("NON SPOSTATO: " + (f"questi l'utente non li vuole toccati: {_virgolette(detti, 8)}. " if detti else "") + (f"di questi, da quello che ha detto l'utente, non e' chiaro dove vanno: {_virgolette(dubbi, 8)}. Aprili con pc_file_leggi: se c'e' scritto, spostali uno per uno; se no chiediglielo. " if dubbi else "")
             + ("da quello che ha detto l'utente " + "; ".join(f"{_virgolette(ff, 8)} va in «{c}»" for c, ff in dove.items()) + ". " if dove else "")
-            + ("Le chiamate giuste, tutte insieme:\n" + "\n".join(_chiamata(o["chiesto"], o["cartella"], c, ff) for c, ff in mancano.items()) if mancano else "Gli altri sono gia' al loro posto."))
+            + ("Le chiamate giuste, tutte insieme:\n" + "\n".join(_chiamata(o["chiesto"], o["cartella"], c, ff, o.get("nomi")) for c, ff in mancano.items()) if mancano else "Gli altri sono gia' al loro posto."))
 
 
 _CREATA = re.compile(r"Creata la cartella ([^,\n]{1,300}), controllato|Spostati in ([^:\n]{1,300}): [^\n]*\(cartella creata adesso\)")
@@ -1134,7 +1135,7 @@ def da_rimettere(stato: dict) -> list[tuple[str, dict]]:
         li = o["dove"].get(f)
         if li and not _sta_in(o, li, c) and f in (o.get("sicuri") or ()) and _ultima(c) in dette and [liscio(p) for p in _PARTI.split(li) if p][-2:-1] in ([_ultima(o["cartella"])], [_ultima(_arrivo(o["chiesto"], o["cartella"], c).rpartition("/")[0])]):
             per.setdefault(c, []).append(f"{li}/{adesso.get(f, f)}")
-    return [("pc_file_cambia", a) for a in [*(mossa(o["chiesto"], o["cartella"], c, ff) for c, ff in mancano.items()), *({"azione": "sposta", "file": ff, "in": _arrivo(o["chiesto"], o["cartella"], c)} for c, ff in per.items()),
+    return [("pc_file_cambia", a) for a in [*(mossa(o["chiesto"], o["cartella"], c, ff, o.get("nomi")) for c, ff in mancano.items()), *({"azione": "sposta", "file": ff, "in": _arrivo(o["chiesto"], o["cartella"], c)} for c, ff in per.items()),
                                             *([{"azione": "sposta", "file": toccati, "in": o["cartella"]}] if toccati else [])]]
 
 
@@ -1172,7 +1173,7 @@ def manca(stato: dict, risposta: str, chiesto="") -> str:
     if not (mancano or altrove or toccati):
         from . import rimasta_vuota   # solo qui: si appoggia a questo
         return rimasta_vuota.manca(stato, risposta)
-    chiamate = [_chiamata(o["chiesto"], o["cartella"], c, ff) for c, ff in mancano.items()]
+    chiamate = [_chiamata(o["chiesto"], o["cartella"], c, ff, o.get("nomi")) for c, ff in mancano.items()]
     chiamate += ["pc_file_cambia " + json.dumps({"azione": "sposta", "file": ff, "in": _arrivo(o["chiesto"], o["cartella"], c)}, ensure_ascii=False) for c, ff in altrove.items()]
     chiamate += ["pc_file_cambia " + json.dumps({"azione": "sposta", "file": toccati, "in": o["cartella"]}, ensure_ascii=False)] if toccati else []
     quanti, forse = sum(map(len, mancano.values())), _forse_ha_ragione(o)

@@ -588,12 +588,13 @@ def _dice_com_e(stato: dict, risposta: str, verbo: str, frase: str) -> bool:
 
 def _racconta(stato: dict, risposta: str) -> str:
     """La frase che racconta un cambiamento, quando ha solo guardato."""
-    from . import gia_concluso, mai_cominciato   # solo qui: si appoggiano a questo
+    from . import gia_concluso, mai_cominciato, totale_che_non_torna   # solo qui: si appoggiano a questo
     if gia_concluso.lo_dice(stato, risposta) or not controllo_finale_da_fare(estranei.chiesto(stato)) or not (solo_guardato(stato) or mai_cominciato.niente_cambiato(stato)):
         return ""
     for m in (*_DICE_CAMBIATO.finditer(risposta), *_E_STATO_CAMBIATO.finditer(risposta)):
         inizio = max(risposta.rfind(c, 0, m.start() + 1) for c in ".!?\n") + 1
         fine = min([x for x in (risposta.find(c, m.end()) for c in ".!?\n") if x >= 0] or [len(risposta)])
+        inizio, fine = totale_che_non_torna.frase_intera(risposta, m.start(), m.end())   # «2.910,95»: quel punto non chiude la frase (1/1/2027)
         # «Eliminata la voce: non si aprira' piu'»: quel «non» parla di dopo, non di quello che ha fatto
         if m.re is _E_STATO_CAMBIATO and _dice_com_e(stato, risposta, m[0], risposta[inizio:fine]):
             continue
@@ -603,7 +604,7 @@ def _racconta(stato: dict, risposta: str) -> str:
         # «Ecco cosa c'è scritto dentro:», «sul contratto è scritto che…»: quello lo legge (30/12/2026)
         if not re.search(r"(?i)\b(?:non|nessun\w*|niente|senza|se|quando|vuoi|puoi|posso|era|erano|gi[aà]|not|n't|if|already)\b|(?<!\w)(?:c['’]\s?)?(?:è|e['’]|sono) scritt[oaie]\b", gesto):
             return " ".join(risposta[inizio:fine].split())[:150]
-    return ""
+    return totale_che_non_torna.raccontato(risposta)   # «ho corretto la formula che non arrivava in fondo», «adesso il totale è giusto» (1/1/2027)
 
 
 def _senza_il_racconto(stato: dict, risposta: str, vero: str) -> str:
@@ -976,7 +977,10 @@ def _ultima_versione(stato: dict, risposta: str) -> str:
 def _scadenze_contate(stato: dict, risposta: str) -> str:
     """«Fino al 10 gennaio 2026, piu' altri 3 anni: fino al 10 gennaio 2027» (1/1/2027)."""
     from . import appello, che_si_ripete, da_ogni_data, entro_giorni, giudicati, piano_a_settimane, scadenze_contate
-    return che_si_ripete.manca(stato, risposta) or appello.manca(stato, risposta) or giudicati.manca(stato, risposta) or entro_giorni.manca(stato, risposta) or da_ogni_data.manca(stato, risposta) or piano_a_settimane.manca(stato, risposta) or scadenze_contate.manca(stato, risposta)
+    from . import classifica, pagina_stampata, questionari
+    from . import totale_che_non_torna
+    from . import allegato_che_manca, orari_scelti
+    return orari_scelti.manca(stato, risposta) or allegato_che_manca.manca(stato, risposta) or totale_che_non_torna.manca(stato, risposta) or questionari.manca(stato, risposta) or pagina_stampata.manca(stato, risposta) or classifica.manca(stato, risposta) or che_si_ripete.manca(stato, risposta) or appello.manca(stato, risposta) or giudicati.manca(stato, risposta) or entro_giorni.manca(stato, risposta) or da_ogni_data.manca(stato, risposta) or piano_a_settimane.manca(stato, risposta) or scadenze_contate.manca(stato, risposta)
 
 
 def _file_e_risposta(stato: dict, risposta: str) -> str:
@@ -1124,6 +1128,9 @@ def la_verita(stato: dict, risposta: str) -> str:
         from . import dato_mai_detto, l_ho_fatto_io, rimasti_li, scritto_da_me
         from . import compleanni   # solo qui
         risposta = scritto_da_me.dillo(stato, dato_mai_detto.dillo(stato, rimasti_li.dillo(stato, compleanni.dillo(stato, l_ho_fatto_io.verita(stato, risposta)))))
+        if stato.get("totale_storto"):   # che cosa non andava nel foglio, se non l'ha detto (1/1/2027)
+            from . import totale_che_non_torna
+            risposta = totale_che_non_torna.dillo(stato, risposta)
         if stato.get("appello"):   # «dimmi chi non me l'ha mandata», e ne diceva uno su tre (1/1/2027)
             from . import appello
             risposta = appello.aggiungi(stato, risposta)

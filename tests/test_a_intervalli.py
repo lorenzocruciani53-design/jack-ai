@@ -1,0 +1,98 @@
+"""«Da che foto a che foto va ogni casa»: divise e rinominate coi numeri da-a (app/a_intervalli.py, 1/1/2027). Senza AI e senza rete; i file sono veri, nella casa finta."""
+from __future__ import annotations
+
+import time
+
+import casa_finta
+from casa_finta import *  # noqa: F401,F403
+
+from app import a_intervalli as x
+
+CHIEDE = ("Ho fotografato quattro case. Le foto sono nei Documenti, nella cartella giro case, tutte insieme, e lì dentro negli appunti ho segnato da che foto a che foto va ogni casa. Me le sposti in una cartella per ogni casa e le rinomini "
+          "col nome della via e un numero, tipo Mameli 1, Mameli 2 e avanti, nell'ordine che le ho scattate? Quelle che ho scartato o che non sono di nessuna casa lasciale dove stanno e dimmi quali sono.")
+GIRO = "via Mameli 8, trilocale: foto dalla 9996 alla 9998\nviale Europa 31, attico: dalla 9999 alla 0003\npiazza Dante 5, bilocale: dalla 0005 alla 0008, la 0006 è mossa e non la uso\n"
+FOTO = [f"IMG_{n:04d}.JPG" for n in (1, 2, 3, 4, 5, 6, 7, 8, 9, 9996, 9997, 9998, 9999)]
+F60 = [f"DSC{n:05d}.jpg" for n in range(1, 61)]
+quante = lambda d: d and {c: len(f) for c, f in d["piano"].items()}  # noqa: E731
+
+
+# ---- 1. come lo puo' dire
+for detto, voglio in (
+        ("Le foto dalla 12 alla 30 sono il battesimo e dalla 31 alla 50 la cresima", {"Battesimo": 19, "Cresima": 20}),
+        ("mettimi le foto in cartelle: mare dalla 1 alla 20 tranne la 7 e la 9, montagna dalla 21 alla 40 e anche la 55, il resto lascialo", {"Mare": 18, "Montagna": 21}),
+        ("dividi le foto: 1-10 cucina, 11-25 bagno, 26-60 giardino", {"Cucina": 10, "Bagno": 15, "Giardino": 35}),
+        ("Sort the photos into folders: from 1 to 20 are the wedding, from 21 to 60 are the party", {"Wedding": 20, "Party": 40}),
+        ("via Mameli 8 dalla 1 alla 9, viale Europa 31 dalla 10 alla 20 tranne la 12, piazza Dante dalla 21 alla 30", {"via Mameli 8": 9, "viale Europa 31": 10, "piazza Dante": 10}),
+        ("dalla 1 alla 20 Mare\ndalla 21 alla 40 Montagna", {"Mare": 20, "Montagna": 20}),
+        ("Battesimo: 1-20 (la 7 no, è sfocata)\nCresima: 21-40\nComunione: 41-60, la 45 e la 46 sono doppie, da buttare", {"Battesimo": 19, "Cresima": 20, "Comunione": 18}),
+        ("le foto dalla DSC00001 alla DSC00010 mettile in Nonna, dalla DSC00011 alla DSC00060 in Zia", {"Nonna": 10, "Zia": 50})):
+    ver(quante(x.trova("", F60, {"note.txt": detto})) == voglio, f"capito: {detto[:70]!r}", quante(x.trova("", F60, {"note.txt": detto})))
+d = x.trova(CHIEDE, ["appunti.txt", *FOTO], {"appunti.txt": GIRO})
+ver(d and d["piano"] == {"via Mameli 8": ["IMG_9996.JPG", "IMG_9997.JPG", "IMG_9998.JPG"], "viale Europa 31": ["IMG_9999.JPG", "IMG_0001.JPG", "IMG_0002.JPG", "IMG_0003.JPG"], "piazza Dante 5": ["IMG_0005.JPG", "IMG_0007.JPG", "IMG_0008.JPG"]},
+    "la macchina arriva a 9999 e ricomincia: in ordine di scatto", d)
+ver(d and d["restano"] == ["IMG_0004.JPG", "IMG_0006.JPG", "IMG_0009.JPG"], "la scartata e quelle di nessuno restano", d and d["restano"])
+ver(d and [d["nomi"][f] for f in d["piano"]["viale Europa 31"]] == ["Europa 1", "Europa 2", "Europa 3", "Europa 4"], "i nomi come nell'esempio", d and d["nomi"])
+
+# ---- 2. quando tace
+for detto in ("dalla 1 alla 20 Mare", "Mare: 1 - 20, la 22 forse\nMonti: 30 - 40", "Mare: 1-20\nMonti: 15-40", "Mare: 1-20\nMonti: 30-90", "Mare dalla 20 alla 1\nMonti dalla 30 alla 40", "Gita dal 12 al 15 agosto\nMare dal 20 al 22 agosto",
+              "Aperto dalle 9 alle 12 e dalle 15 alle 19", "via Roma 1, mq 80-90\nvia Po 2, mq 30-40", "Mare: 1-20\nmare: 21-30"):
+    ver(x.trova("", F60, {"n": detto}) is None, f"tace: {detto[:60]!r}", x.trova("", F60, {"n": detto}))
+ver(x.trova("", ["IMG_0001.JPG", "DSC_0001.JPG", *F60], {"n": "Mare: 1-20\nMonti: 21-40"}) is None, "due foto con lo stesso numero: tace")
+ver(x.trova("", ["20270112_1019.jpg", "WhatsApp Image 3.jpeg", "a.jpg"], {"n": "Mare: 1-20\nMonti: 21-40"}) is None, "nomi senza il numero dello scatto: tace")
+ver(x.nomi_nuovi("spostale e basta", d["piano"]) == {} and x.nomi_nuovi("rinominale meglio", d["piano"]) == {}, "se non chiede il numero nel nome, i nomi restano")
+ver(x.nomi_nuovi("rinominale tipo via Mameli 8 - 01", d["piano"])["IMG_0003.JPG"] == "viale Europa 31 - 04", "l'esempio col nome intero e due cifre", x.nomi_nuovi("rinominale tipo via Mameli 8 - 01", d["piano"]))
+due = {"via Roma 3": ["a"], "via Roma 12": ["b"]}
+ver(len(set(x.nomi_nuovi("rinominale col nome della via e un numero", due).values())) == 2, "due case nella stessa via: nomi diversi", x.nomi_nuovi("rinominale col nome della via e un numero", due))
+for no in ("dividi le foto per mese", "metti in ordine il desktop", "quante foto ho?", "scrivi negli appunti di comprare il latte"):
+    ver(not x.vuole(no), f"non c'entra: {no}")
+
+
+# ---- 3. il giro intero: l'AI guarda la cartella, e poi dice solo «fatto»
+def prepara(note: str, foto=FOTO) -> None:
+    pulita()
+    li = DOC / "giro case"
+    li.mkdir(parents=True, exist_ok=True)
+    for f in foto:
+        (li / f).write_bytes(b"foto " + f.encode())
+    (li / "appunti.txt").write_text(note, encoding="utf-8")
+
+
+def dove_sono() -> dict[str, str]:
+    """{com'era: dov'e' adesso}, letto dentro ai file."""
+    li = DOC / "giro case"
+    return {p.read_bytes()[5:].decode(): p.relative_to(li).as_posix() for p in li.rglob("*.*") if p.suffix.lower() == ".jpg"}
+
+
+GIUSTO = {"IMG_9996.JPG": "via Mameli 8/Mameli 1", "IMG_9997.JPG": "via Mameli 8/Mameli 2", "IMG_9998.JPG": "via Mameli 8/Mameli 3", "IMG_9999.JPG": "viale Europa 31/Europa 1", "IMG_0001.JPG": "viale Europa 31/Europa 2", "IMG_0002.JPG": "viale Europa 31/Europa 3",
+          "IMG_0003.JPG": "viale Europa 31/Europa 4", "IMG_0005.JPG": "piazza Dante 5/Dante 1", "IMG_0007.JPG": "piazza Dante 5/Dante 2", "IMG_0008.JPG": "piazza Dante 5/Dante 3", "IMG_0004.JPG": "IMG_0004", "IMG_0006.JPG": "IMG_0006", "IMG_0009.JPG": "IMG_0009"}
+ELENCA = [("pc_file_leggi", {"azione": "elenca", "cartella": "Documenti/giro case"})]
+FATTO = "Fatto: ogni casa ha la sua cartella. Sono rimaste dov'erano IMG_0004, IMG_0006 (mossa) e IMG_0009."
+prepara(GIRO)
+r, volte = jack(CHIEDE, ELENCA, *[FATTO] * 4)
+ora = {k: v.rpartition(".")[0] for k, v in dove_sono().items()}
+ver(ora == GIUSTO, "l'AI non ha spostato niente: le sposta l'app, al posto giusto e col nome giusto", {k: v for k, v in ora.items() if GIUSTO.get(k) != v})
+ver(len(casa_finta.DOMANDE) == 0, "in Auto senza chiedere", casa_finta.DOMANDE[:2])
+
+prepara(GIRO)
+mossa = ("pc_file_cambia", {"azione": "sposta", "cartella": "Documenti/giro case", "file": ["IMG_9999.JPG", "IMG_0001.JPG", "IMG_0002.JPG", "IMG_0003.JPG"], "in": "Documenti/giro case/viale Europa 31", "nomi": ["Europa 1", "Europa 2", "Europa 3", "Europa 4"]})
+r, volte = jack(CHIEDE, ELENCA, [mossa], *[FATTO] * 4)
+ora = {k: v.rpartition(".")[0] for k, v in dove_sono().items()}
+ver(ora == GIUSTO, "l'AI ne fa una giusta: passa, e le altre le fa l'app", {k: v for k, v in ora.items() if GIUSTO.get(k) != v})
+
+prepara(GIRO)
+mossa = ("pc_file_cambia", {"azione": "sposta", "cartella": "Documenti/giro case", "file": ["IMG_0005.JPG", "IMG_0006.JPG", "IMG_0007.JPG", "IMG_0008.JPG"], "in": "Documenti/giro case/piazza Dante 5"})
+r, volte = jack(CHIEDE, ELENCA, [mossa], *[FATTO] * 4)
+ora = {k: v.rpartition(".")[0] for k, v in dove_sono().items()}
+ver(ora == GIUSTO, "l'AI prende anche la foto mossa: fermata, e poi tutto giusto", {k: v for k, v in ora.items() if GIUSTO.get(k) != v})
+
+prepara("via Mameli 8: le foto belle\nviale Europa 31: le altre\n")
+r, volte = jack(CHIEDE, ELENCA, *["Negli appunti non ci sono i numeri: quali foto sono di via Mameli?"] * 3)
+ver(all("/" not in v for v in dove_sono().values()), "appunti senza numeri: non si sposta niente", dove_sono())
+
+# ---- 4. i testi enormi
+for pezzo in (" ", "1 ", "dalla 1 alla ", "a", "- ", " e ", "via ", "dalla 1 alla 2 ", "1-2 ", ", la 7"):
+    t = pezzo * (60_000 // len(pezzo))
+    prima = time.thread_time()
+    x.vuole(t), x.intervalli(t), x.trova(t, F60, {"n": t}), x.nomi_nuovi(t, due)
+    ver(time.thread_time() - prima < .5, f"in poco tempo: {pezzo!r}", round(time.thread_time() - prima, 2))
+fine()
