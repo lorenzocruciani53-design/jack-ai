@@ -8,12 +8,13 @@ Solo regole, niente AI. Sta sul server: vale per ogni computer."""
 from __future__ import annotations
 
 import csv
+import functools
 import io
 import itertools
 import re
 from collections import Counter
 
-from . import conta_righe, conti_giusti, date_campo, quale_media, venduti_a_prezzo
+from . import conta_righe, conti_giusti, date_campo, quale_media, stesso_nome, venduti_a_prezzo
 
 _I = re.IGNORECASE
 _VUOLE = re.compile(r"\bquant[oaie]\b|\btotal\w*|\bsomm[aei]\w{0,4}\b|\bin tutto\b|\bcomplessiv\w*|\bmedi[ao]\b|\briepilog\w*|\bresocont\w*|\bbilanci\w*|\banalizz\w*|\bstatistic\w*|\breport\b|\bhow (?:much|many)\b|\bsum(?:mar\w+)?\b|"
@@ -45,6 +46,14 @@ _PER_GIORNO = re.compile(r"\bgiorn[oi]\b|\bdays?\b|\btage?n?\b|\bjours?\b|\bd[i�
 
 def vuole(chiesto) -> bool:
     return bool(_VUOLE.search(str(chiesto or "")[:4000]))
+
+
+_CHIEDE_QUANTO = re.compile(r"(?i)\bquant[oaie]\b|\b(?:dimmi|dammi|fammi sapere|mi dici|calcola\w*|tell me|how much)\b[^.!?\n]{0,40}\b(?:total\w*|somma|media|saldo)\b|\bin tutto\b")
+
+
+def chiede_quanto(chiesto) -> bool:
+    """Vuole sentirselo dire: «metti il totale in fondo» no, «dimmi quanto viene» sì."""
+    return bool(_CHIEDE_QUANTO.search(str(chiesto or "")[:4000]))
 
 
 def classifica(chiesto) -> bool:
@@ -270,7 +279,7 @@ def _di_tabella(righe: list[list[str]], inglese: bool, excel: bool, chiesto: str
         elif colonna := _numeri(nome, celle, inglese, excel):
             somme.append(colonna)
         elif not all(_cifra(c) for c in piene):
-            voci.append((nome, celle))
+            voci.append((nome, stesso_nome.in_colonna(celle)))
     somme = [c for c in somme if not _MAI_SOMMATE.match(c.nome.strip())]
     quanti = next((c for c in somme if _QUANTITA.fullmatch(c.nome.strip()) and not c.ore), None)
     prezzo = next((c for c in somme if _PREZZO.fullmatch(c.nome.strip()) and not c.ore), None)
@@ -519,6 +528,7 @@ def a_mente(stato: dict, chiesto: str, risposta: str) -> str:
 
 _A_PAROLE = {"due": "2", "tre": "3", "quattro": "4", "cinque": "5", "sei": "6", "sette": "7", "otto": "8", "nove": "9", "dieci": "10", "undici": "11", "dodici": "12", "two": "2", "three": "3", "four": "4", "five": "5", "six": "6", "seven": "7", "eight": "8", "nine": "9", "ten": "10"}
 _UNA_PAROLA = re.compile(r"\b(?:" + "|".join(_A_PAROLE) + r")\b", _I)
+_PERCENTO = re.compile(r"(?<![\d.,])(\d{1,2}(?:[.,]\d{1,2})?)\s?(?:%|per\s?cento\b|percent\b|prozent\b)", _I)
 _QUANTI = re.compile(r"(?<![\d.,/:€-])(\d{1,2})\s(?:x\s|per\s)?(?!(?:euro|eur|€|gennaio|febbraio|marzo|aprile|maggio|giugno|luglio|agosto|settembre|ottobre|novembre|dicembre|anni)\b)[^\W\d_]{3,}", _I)
 
 
@@ -539,16 +549,41 @@ def _torna_a_parole(risposta: str, m: re.Match, detto: str, fonti: list) -> bool
             altri.append(v)
     if not 2 <= len(altri) <= 8:
         return False
-    uguale = lambda v: abs(v - voluto) < 0.006  # noqa: E731
+    cento = [conti_giusti.numero(x) / 100 for x in dict.fromkeys(_PERCENTO.findall(frase))][:3]   # «tre mensilità da 650 euro più la mora del 5 per cento: 2.047,50» (1/1/2027: passava per inventato)
+    uguale = lambda v: abs(v - voluto) < 0.006 or any(abs(v * q - voluto) < 0.0061 for p in cento for q in (1 + p, 1 - p, p))  # noqa: E731
     due = [(a * b, {i, j}) for i, a in enumerate(altri) for j, b in enumerate(altri) if i < j]
     tre = [(p * c, usati | {k}) for p, usati in due for k, c in enumerate(altri) if k not in usati]
     if any(uguale(abs(a - b)) for i, a in enumerate(altri) for b in altri[i + 1:]):   # incasso, quota del negozio, quota sua: nella stessa riga di tabella, e la differenza torna (27/12/2026)
         return True
-    if any(uguale(v) for v, _u in (*due, *tre)):
+    if any(uguale(v) for v, _u in (*due, *tre)) or cento and any(uguale(v) for v in altri):
         return True
     if any(uguale(p + c) or uguale(p - c) for p, usati in due for k, c in enumerate(altri) if k not in usati) or any(uguale(p + q) for p, u in (*due, *tre) for q, w in (*due, *tre) if not u & w):
         return True
     return any(uguale(sum(v for i, v in enumerate(altri) if quali >> i & 1)) for quali in range(3, 1 << len(altri)) if quali & (quali - 1))
+
+
+# «Quanto viene al mese», «a testa», «metà per uno»: la cifra giusta e' una di quelle lette divisa (o moltiplicata) per quanti sono, e non sta scritta da nessuna parte (1/1/2027: «42,10 al mese», da una bolletta di due mesi, passava per inventata).
+_A_PARTI = re.compile(r"\b(?:al|ogni|per|a|in un) (?:mes[ei]|giorn[oi]|settiman\w|ann[oi]|trimestr\w|bimestr\w|test[ae]|persona|uno|ciascun\w|ognun\w)\b|\ball[ao]? ?['’]?(?:settimana|anno|ora)\b|\b(?:mensil\w*|settimanal\w*|giornalier\w*|annual\w*|annu[oaie]|ciascun\w|ognun\w|met[aà]|divid\w*|divis\w*|ripart\w*|"
+                      r"spartit\w*|spett\w*|quota|quote|rat[ae]|doppi\w|raddoppi\w*|per (?:month|week|day|year|person|head)|each|monthly|weekly|yearly|split|half|twice|double)\b", _I)
+_PERIODI = ((re.compile(r"\bbim(?:estr\w*|ensil\w*)\b", _I), 2), (re.compile(r"\b(?:trimestr\w*|quarter\w*)\b", _I), 3), (re.compile(r"\bquadrimestr\w*\b", _I), 4), (re.compile(r"\bsemestr\w*\b", _I), 6), (re.compile(r"\b(?:settiman\w*|weekly|week)\b", _I), 7),
+            (re.compile(r"\b(?:ann[oi]|annu\w+|year\w*|mes[ei]|mensil\w*|month\w*)\b", _I), 12), (re.compile(r"\b(?:met[aà]|doppi\w|raddoppi\w*|half|twice|double|coppia)\b", _I), 2))
+
+
+@functools.lru_cache(maxsize=4)
+def _quanti_e_letti(chiesto: str, risposta: str, fonti: tuple) -> tuple[frozenset, frozenset]:
+    """Una volta per risposta: con quaranta cifre «al mese» e quattro documenti grandi si rileggeva tutto quaranta volte, quattro secondi (1/1/2027)."""
+    dove = " \n ".join([chiesto, risposta, *fonti])
+    quanti = {int(x[1]) for x in _QUANTI.finditer(_UNA_PAROLA.sub(lambda x: _A_PAROLE[x[0].lower()], dove))} | {n for r, n in _PERIODI if r.search(dove)}
+    return frozenset(quanti - {0, 1}), frozenset(v for t in fonti for x in list(_SOLDI.finditer(t))[:400] if (v := float(conti_giusti.numero(x[1] or x[2] or x[3]))) > 0)
+
+
+def _la_sua_parte(chiesto: str, risposta: str, detto: str, fonti: list) -> bool:
+    """La cifra detta e' una di quelle lette, divisa o moltiplicata per un numero che sta scritto nella richiesta, nella risposta o in quello che ha letto."""
+    if not _A_PARTI.search(chiesto[:4000]):
+        return False
+    quanti, letti = _quanti_e_letti(chiesto[:4000], risposta[:8000], tuple(str(t)[:20_000] for t in fonti[:12]))
+    voluto = float(conti_giusti.numero(detto))
+    return any(abs(v / n - voluto) < 0.0051 or abs(v * n - voluto) < 0.0051 for n in quanti for v in letti)
 
 
 def _inventato(stato: dict, chiesto: str, risposta: str, m: re.Match) -> str:
@@ -560,7 +595,7 @@ def _inventato(stato: dict, chiesto: str, risposta: str, m: re.Match) -> str:
         return ""
     try:
         fonti = [chiesto, *(stato.get("letti_pc") or []), *(str(t) for _chi, t in stato.get("detti_prima") or [])]
-        if _c_era(detto, fonti) or _torna_a_parole(risposta, m, detto, fonti):
+        if _c_era(detto, fonti) or _torna_a_parole(risposta, m, detto, fonti) or _la_sua_parte(chiesto, risposta, detto, fonti):
             return ""
     except ValueError:
         return ""

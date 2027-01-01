@@ -337,7 +337,8 @@ class Altrove(http.server.BaseHTTPRequestHandler):
     """Il sito di un altro: risponde a tutti e segna chi arriva."""
 
     def _segna(self):
-        bussate.append(self.path)
+        if self.path != "/favicon.ico":   # quella la chiede Chrome da solo, quando vuole lui: la prova andava e veniva
+            bussate.append(self.path)
         n = int(self.headers.get("Content-Length") or 0)
         self.rfile.read(n)
         self.send_response(200)

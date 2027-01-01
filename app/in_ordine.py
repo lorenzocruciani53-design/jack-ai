@@ -48,7 +48,8 @@ _NON_E_DEL_NOME = rf"(?:{'|'.join(sorted(_DOPO_IL_NOME))}|[a-zà-ÿ]{{2,}}mente|
 _POI_ALTRO = (r"[ \t]{0,3}(?:\Z|[.,;:!?()\n»\"”]|(?:e|ed|o|and|und|et|y)[ \t]{1,3}(?:(?:il|lo|la|i|gli|le|un|una|dei|delle|the|those|all|die|der|das|les|las|los|el|as|os|o|in|nel|nella)(?!\w)|l['’]|(?:quell|quest|tutt|mett|spost|lasci)\w)|"
               r"(?:ma|mentre|perch[ée]|però|pero|poi|invece|sul|sulla|sui|nel|nella|nei|nelle|dentro|così|cosi|quando|anche|qualunque|qualsiasi|but|if|because|on|inside|while|aber|wenn|mais|si|mas)(?!\w))")
 _ANCORA_UNA = rf"(?:(?<![\d ]) (?!{_NON_NEL_NOME}|{_NON_E_DEL_NOME})(?-i:[a-zà-ÿ]{{3,}}+)(?!['’])(?={_POI_ALTRO}))?"
-_NOME = rf"(?:{_IN_CORSO}|" + r"(?-i:[A-ZÀ-Ý0-9][\w'’&.-]*[\w])(?:\s+(?:(?:di|del|della|dei|delle|e|of|the|de|du|des|do|da|and|und|y|et)\s+)?(?!(?:excel|pdfs?|word|powerpoint|zips?|dwg|csv|jpe?gs?|photos?|foto)\b)(?-i:[A-ZÀ-Ý0-9][\w'’&-]*)){0,4}" + _ANCORA_UNA + ")"
+_DENTRO_A_QUELLA = r"(?:[\\/](?!(?:excel|pdfs?|word|powerpoint|zips?|dwg|csv|jpe?gs?|photos?)\b)(?-i:[A-ZÀ-Ý][\w'’&-]{2,30})(?:\s(?-i:[A-ZÀ-Ý0-9][\w'’&-]{0,30})){0,3}){0,3}"   # «nella cartella Temi/Vecchi»: finivano in «Temi» (1/1/2027)
+_NOME = rf"(?:{_IN_CORSO}|" + r"(?-i:[A-ZÀ-Ý0-9][\w'’&.-]*[\w])(?:\s+(?:(?:di|del|della|dei|delle|e|of|the|de|du|des|do|da|and|und|y|et)\s+)?(?!(?:excel|pdfs?|word|powerpoint|zips?|dwg|csv|jpe?gs?|photos?|foto)\b)(?-i:[A-ZÀ-Ý0-9][\w'’&-]*)){0,4}" + _DENTRO_A_QUELLA + _ANCORA_UNA + ")"
 _DOVE = re.compile(rf"(?i)(?<![\w/\\]){_IN}\s+(?:{_ART}{{0,3}}(?:{_CARTELLA}\s+)?(?:{_CHIAMATA}\s+)?)(?:[«\"“„]\s*+(?P<a>[^\s»\"”“][^»\"”“\n]{{0,59}}?)\s*+[»\"”“]|(?P<b>{_NOME}))")
 _NON_CARTELLE = re.compile(r"(?i)^(?:desktop|scrivania|escritorio|bureau|schreibtisch|download|downloads|scaricati|documenti|documents|pdf|word|excel|powerpoint|jpe?g|png|zip|italia\w*|ingles\w*|english|gennaio|febbraio|marzo|aprile|maggio|"
                            r"giugno|luglio|agosto|settembre|ottobre|novembre|dicembre|january|february|march|april|june|july|august|september|october|november|december|\d{1,4}|"
@@ -135,6 +136,8 @@ _STA_LI = re.compile(r"(?i)(?<!\w)(?:è|e['’]|sta|stanno|sono|si trova(?:no)?|
 _NEL = r"(?:nei|nel|nell[ao]|nelle|negli|sul|sull[ao]|dentro|in|on|inside)\s(?:(?:i|il|la|my|the|miei|mio|mia)\s)?"
 _DOVE_SONO = re.compile(rf"(?i)^\W{{0,6}}(?:(?:(?:adesso|ora|per ora|now)\s)?(?:è|e['’]|sta|stanno|sono|si trova(?:no)?|c['’]è|ci sono|l['’]ho|l[aei] ho|l[aeio] trovi|it['’]?s|it is|they are|they['’]re)\s(?:tutt\w\s)?"
                         rf"(?:{_NEL}(?:[\w'’-]++\s?){{1,3}}?(?:,\s?(?:(?:nella|la|dentro la|in)\s)?(?:cartella|folder)\s[\w'’-]++(?:\s[\w'’-]++)?){{0,2}})?,?|{_NEL}(?:cartella\s)?[\w'’-]++,)\s*$")   # e «Nei Documenti, in Clienti, …»
+# «I temi sono nella cartella Temi, nei Download»: dove stanno, non dove vanno. La versione vecchia da spostare in «Temi/Vecchi» veniva rifiutata: «va in Temi» (1/1/2027)
+_STANNO_LI = re.compile(r"(?i)^\W{0,6}(?:[\w'’-]{1,30}\s){1,7}(?:(?:ce )?l[ei] (?:ho|tengo|trovi)|sono|stanno|si trova(?:no)?)(?:\stutt\w)?\s*$")
 # «Le cartelle nuove falle dentro Uncinetto»: li' ci vanno le cartelle, non i file
 _CI_FA_LE_CARTELLE = re.compile(r"\bcartelle\b(?: \w+){0,3}? (?:falle|fai|fare|farle|crea\w*|mettile|metti|vanno|vorrei|voglio|stiano|stanno)\b[^,;:]*$|\b(?:fai|fam+i|fare|crea\w*|metti|mettimi|voglio|vorrei) (?:\w+ ){0,3}?cartelle\b[^,;:]*$|\b(?:falle|farle|creale|crearle)\b[^,;:]*$")
 
@@ -231,7 +234,7 @@ def _regole(chiesto: str) -> tuple[dict, ...]:
             prima = che
         if not _parole(che) and not i:   # «Nella cartella Cantieri mettimi le foto in Foto»: Cantieri e' quella da dividere, e non e' una parola da cercare nei nomi (26/12/2026)
             fine = m.end()
-        if not che.strip() or _SCRIVE.search(che) or _STA_LI.search(che) or _DOVE_SONO.search(che):
+        if not che.strip() or _SCRIVE.search(che) or _STA_LI.search(che) or _DOVE_SONO.search(che) or _STANNO_LI.search(che) and not _SI_MUOVE.search(che):
             continue
         if fine and che == testo[fine:m.start()]:   # segue la cartella di prima, senza un punto in mezzo
             che = cose_insieme.senza_la_coda(che)
@@ -823,7 +826,13 @@ def da_leggere(chiesto, file: list[str], foto: bool = False) -> list[str]:
 # ---- quello che si dice a Jack
 
 def _arrivo(chiesto, cartella: str, dove: str) -> str:
-    return f"{_posto(chiesto, dove) or cartella.rstrip(chr(92) + '/')}/{dove}"
+    li, parti = _posto(chiesto, dove), re.split(r"[\\/]", dove)
+    if len(parti) > 1 and not li:   # «Temi/Vecchi», e i file stanno in «Download/Temi»; «Documenti/Contratti», e stanno nei Download
+        if re.fullmatch(r"desktop|scrivania|document[is]|downloads?|scaricati|immagini|pictures", liscio(parti[0])):
+            return "/".join([{"scrivania": "Desktop", "scaricati": "Download"}.get(liscio(parti[0]), parti[0]), *parti[1:]])
+        if liscio(parti[0]) == _ultima(cartella):
+            dove = "/".join(parti[1:])
+    return f"{li or cartella.rstrip(chr(92) + '/')}/{dove}"
 
 
 def _e_questa(chiesto, cartella: str, dove: str) -> bool:
@@ -1041,6 +1050,7 @@ def gia_visti(stato: dict, azione: str, a: dict) -> bool:
     file = a.get("file")
     suoi = [nome(f) for f in (file if isinstance(file, list) else [file]) if f]
     letti = {nome(d) for d in stato.get("documenti_letti") or ()} | {nome(f) for f in (stato.get("in_ordine") or {}).get("va_in") or ()}
+    letti |= {nome(f) for v in (stato.get("ultime_versioni") or {}).values() for f, _quando in v}   # «l'ultima versione di ogni capitolo»: «cap 3.docx» e' un capitolo (1/1/2027)
     return azione in ("sposta", "copia") and bool(suoi) and all(f in letti for f in suoi)
 
 

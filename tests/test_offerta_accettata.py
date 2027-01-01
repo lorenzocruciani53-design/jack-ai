@@ -122,4 +122,13 @@ for prima, detto in (("Ho preparato la mail per Marco. Vuoi che la invii?", "sì
 for detto, cerca in (("sì", False), ("ok", False), ("va bene grazie", False), ("tutti i cinema di Lecce", True)):
     ver(f"«{detto}» {'si cerca' if cerca else 'non si cerca'}", bool(L._per_cercare({"chiesto": detto, "user_message": detto, "messages": [{"role": "user", "content": detto}], "detti_prima": []})) == cerca, L._per_cercare({"chiesto": detto, "user_message": detto, "messages": [], "detti_prima": []}))
 
+# «Vuoi che elimini anche il file «cosa sono.txt»?»: il controllo di fine lavoro rileggeva tutto il lavoro di prima senza i suoi passi, e Jack diceva che non era fatto (1/1/2027)
+from app import controllo_finale as CF  # noqa: E402
+FOTO = "Mi dividi le foto in cartelle? E se ce n'è qualcuna doppia tienine una sola."
+for prima, vuole in (("Le foto sono divise nelle cartelle, e l'ho messa nel cestino la doppia. Vuoi che elimini anche il file cosa sono.txt?", True), ("Ho trovato le foto doppie. Vuoi che le elimini?", False), ("Ho spostato le prime tre. Vuoi che continui anche con le altre?", False),
+                     ("Non sono riuscito a spostare la 412. Vuoi che elimini anche il file di testo?", False)):
+    stato = {"chiesto": "Sì, procedi.", "user_message": "Sì, procedi.", "messages": [{"role": "user", "content": "Sì, procedi."}], "detti_prima": [("user", FOTO), ("assistant", prima)]}
+    che = CF._che_cosa(stato)
+    ver(f"«{prima[-44:]}»: {'un\'altra cosa' if vuole else 'è ancora il lavoro di prima'}", bool(D.gia_finito(stato)) == vuole and ((FOTO not in che and "cosa sono.txt" in che) if vuole else FOTO in che), che)
+
 esci()

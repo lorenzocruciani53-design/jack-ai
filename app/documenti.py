@@ -8,6 +8,7 @@ completo servirebbe un componente nuovo): un testo in russo, greco, arabo, cines
 di «?», ma un errore che dice a Jack di farlo in Word, che scrive tutti gli alfabeti."""
 from __future__ import annotations
 
+import contextvars
 import datetime
 import io
 import json
@@ -156,6 +157,10 @@ def _righe_di(testo: str) -> list[tuple[str, str]]:
     return fuori
 
 
+# «Scritto bello grande»: quante volte i caratteri di sempre, per il documento che si sta creando (scritto_grande.py)
+SCALA: contextvars.ContextVar[float] = contextvars.ContextVar("grandezza", default=1.0)
+
+
 # ------------------------------------------------------------------ Word
 def _word(titolo: str, sezioni, tabella) -> bytes:
     from docx import Document
@@ -165,7 +170,11 @@ def _word(titolo: str, sezioni, tabella) -> bytes:
 
     d = Document()
     d.styles["Normal"].font.name = "Calibri"
-    d.styles["Normal"].font.size = Pt(11)
+    grande = SCALA.get()
+    d.styles["Normal"].font.size = Pt(round(11 * grande))
+    if grande > 1:   # i titoli restano piu' grandi del testo
+        for stile, quanto in (("Title", 30), ("Heading 1", 25)):
+            d.styles[stile].font.size = Pt(quanto)
     if titolo:
         d.add_heading(titolo, level=0)
     # Come d.add_paragraph(riga, style=...), ma lo stile si mette col suo codice e la riga va dritta in fondo: la libreria a ogni
@@ -477,6 +486,7 @@ def _testi_pdf(titolo: str, sezioni, tabella) -> tuple[str, list[tuple[str, str]
 def _pdf(titolo: str, sezioni, tabella) -> bytes:
     L, A, M = 595.0, 842.0, 56.0  # A4 in punti, margine 2 cm
     utile = L - 2 * M
+    grande = SCALA.get()
     pagine: list[list[str]] = [[]]
     y = [A - M]
     titolo, parti, righe = _testi_pdf(titolo, sezioni, tabella)
@@ -496,36 +506,39 @@ def _pdf(titolo: str, sezioni, tabella) -> bytes:
         y[0] -= dopo
 
     if titolo:
-        scrivi(titolo, 20, True, dopo=10)
+        scrivi(titolo, 20 if grande <= 1 else 28, True, dopo=10)
     for nome, testo in parti:
         if nome:
-            scrivi(nome, 14, True, prima=6, dopo=4)
+            scrivi(nome, 14 if grande <= 1 else 24, True, prima=6, dopo=4)
         n = 0
         for tipo, riga in _righe_di(testo):
             if tipo == "vuota":
                 y[0] -= 6
             elif tipo == "punto":
-                scrivi("- " + riga, 11, rientro=12, dopo=1)
+                scrivi("- " + riga, 11 * grande, rientro=12, dopo=1)
             elif tipo == "numero":
                 n += 1
-                scrivi(riga, 11, rientro=12, dopo=1)
+                scrivi(riga, 11 * grande, rientro=12, dopo=1)
             else:
-                scrivi(riga, 11)
+                scrivi(riga, 11 * grande)
     if righe:
         colonne = max(len(r) for r in righe)
         cella = utile / colonne
+        corpo = 9.5 * (grande if colonne <= 4 else min(grande, 1.3))   # una tabella larga, coi caratteri grandi, andrebbe a capo a ogni parola
+        passo = 12 * corpo / 9.5
+        insieme = max(8, int(55 * 12 / passo))
         y[0] -= 8
         for i, r in enumerate(righe):
-            testi = [_a_capo(str(r[j]) if j < len(r) else "", 9.5, cella - 6, i == 0) for j in range(colonne)]
-            for da in range(0, max(len(t) for t in testi), 55):   # tutto il testo della casella; se non sta in una pagina continua in quella dopo
-                parte = [t[da:da + 55] for t in testi]
-                alta = max(len(t) for t in parte) * 12 + 6
+            testi = [_a_capo(str(r[j]) if j < len(r) else "", corpo, cella - 6, i == 0) for j in range(colonne)]
+            for da in range(0, max(len(t) for t in testi), insieme):   # tutto il testo della casella; se non sta in una pagina continua in quella dopo
+                parte = [t[da:da + insieme] for t in testi]
+                alta = max(len(t) for t in parte) * passo + 6
                 spazio(alta)
                 for j, t in enumerate(parte):
                     x = M + j * cella
                     pagine[-1].append(f"0.8 G {x:.1f} {y[0] - alta:.1f} {cella:.1f} {alta:.1f} re S 0 G")
                     for k, pezzo in enumerate(t):
-                        pagine[-1].append(f"BT /{'F2' if i == 0 else 'F1'} 9.5 Tf {x + 3:.1f} {y[0] - 12 - k * 12:.1f} Td "
+                        pagine[-1].append(f"BT /{'F2' if i == 0 else 'F1'} {corpo:g} Tf {x + 3:.1f} {y[0] - passo - k * passo:.1f} Td "
                                           f"{_pdf_str(pezzo)} Tj ET")
                 y[0] -= alta
 

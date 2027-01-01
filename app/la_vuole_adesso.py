@@ -253,7 +253,7 @@ def lascia_stare(stato: dict) -> bool:
         pass
     if no and len(piatto) - no.end() <= 80 and not la_ordina(piatto[no.end():]):
         return True
-    return not stato.get("richiesta_intera") and estranei._un_seguito(detto) and bool(_HA_RIMANDATO.search(piatto))
+    return not stato.get("richiesta_intera") and estranei._continua(stato, detto) and bool(_HA_RIMANDATO.search(piatto))
 
 
 def aspetta(stato: dict) -> bool:
@@ -261,7 +261,7 @@ def aspetta(stato: dict) -> bool:
     detto = stato.get("richiesta_intera") or estranei._richiesta(stato)
     if vuole_vederla_prima(detto) or lascia_stare(stato):
         return True
-    if stato.get("richiesta_intera") or not estranei._un_seguito(detto):
+    if stato.get("richiesta_intera") or not estranei._continua(stato, detto):
         return False
     return vuole_vederla_prima(estranei._richiesta_vera(stato.get("detti_prima") or [])) and not _da_il_via(detto)
 
@@ -282,7 +282,7 @@ def non_adesso(stato: dict) -> bool:
     """Le regole le ha dette, ma a Jack non ha chiesto di farlo adesso: «devo metterle in ordine, lo faccio domani», «come faccio a…?», «secondo te ha senso?», «…anzi no, lascia stare»; e dopo una proposta «ok grazie, ci penso», «e le note?».
     L'app allora non sposta niente da sola, e sotto l'elenco non mette chiamate pronte: ogni chiamata pronta e' anche una promessa, e l'app la farebbe quando l'AI risponde senza averla fatta (27/12/2026)."""
     detto = estranei._richiesta(stato)
-    if not stato.get("richiesta_intera") and estranei._un_seguito(detto):
+    if not stato.get("richiesta_intera") and estranei._continua(stato, detto):
         piatto = liscio(detto)
         dopo_altro = any(c[0] == "user" for c in stato.get("detti_prima") or [])   # un primo messaggio corto («sposta solo le foto in Foto») non risponde a niente
         if dopo_altro and _A_META.search(piatto) or _NON_E_UN_VIA.search(piatto) or _CI_RIPENSA.search(piatto):   # «annulla», «no, rimettili com'erano», «sì ma le foto no», «ok, ti faccio sapere»
@@ -297,7 +297,7 @@ def non_adesso(stato: dict) -> bool:
 def subito(stato: dict, cartelle: list[str]) -> bool:
     """L'ha chiesto lui, con questo messaggio o dicendo di si', e non c'e' altro da fare prima. cartelle: come si chiamano quelle dove vanno («Da buttare» non chiede di buttare niente)."""
     sue, detto = estranei.chiesto_da_lui(stato), estranei._richiesta(stato)
-    seguito = not stato.get("richiesta_intera") and estranei._un_seguito(detto)
+    seguito = not stato.get("richiesta_intera") and estranei._continua(stato, detto)
     if non_adesso(stato) or seguito and (_A_META.search(liscio(detto)) or not la_ordina(detto) and not _VIA_LIBERA.match(liscio(detto))):   # «annulla», «e le note?», «no, rimettili com'erano», «ok grazie, ci penso»
         return False
     senza = liscio(sue[:6000])

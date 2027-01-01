@@ -228,6 +228,25 @@ def _formato(a: dict, nome: str) -> str:
     return detto
 
 
+def per_lo_zip(p: Path, nome: str, lato: int, formato: str, cassetto: Path, n: int = 0) -> tuple[Path, str, str]:
+    """(la foto da mettere nello zip, il suo nome li' dentro, com'e' venuta). Piu' piccola se passa «lato», in un altro formato se lo dicono «formato» o il nome nuovo. Se cosi' com'e' va gia' bene e' proprio
+    la sua, byte per byte, e com'e' venuta e' "" (1/1/2027: il regolamento di un concorso, «il lato piu' lungo non deve superare i 1920 pixel»)."""
+    from PIL import Image
+    gia, nuovo = _ANCHE.get(p.suffix[1:].lower(), p.suffix[1:].lower()), nome.rsplit(".", 1)[-1].lower() if "." in nome else ""
+    vuole = next((f for f in (_ANCHE.get(formato, formato), _ANCHE.get(nuovo, nuovo)) if f in FORMATI), gia)
+    if p.suffix.lower() not in IMMAGINI or vuole == gia and not lato:
+        return p, nome, ""
+    if vuole == gia:
+        try:
+            with Image.open(p) as im:
+                if max(im.size) <= lato or gia not in FORMATI:
+                    return p, nome, ""
+        except Exception as exc:  # noqa: BLE001 - rovinata, o non e' un'immagine
+            raise Errore(f"«{p.name}» non si apre come immagine: non so se e' della misura giusta.") from exc
+    q, venuta = _salva(_apri(p, cassetto), vuole, cassetto / f"{n}{FORMATI[vuole][1]}", lato, p)
+    return q, nome if _ANCHE.get(nuovo, nuovo) == vuole else Path(nome).stem + FORMATI[vuole][1] if nuovo == p.suffix[1:].lower() else nome + FORMATI[vuole][1], venuta
+
+
 def converti(a: dict) -> dict:
     """«file» e «cartella» come per gli altri; «formato», «in» (se manca: accanto a quella di prima), «lato» (il piu' lungo, in pixel) per rimpicciolire."""
     quali = file_pc._quali(a, massimo=MASSIME)
@@ -353,7 +372,7 @@ def _pagine(p: Path, cassetto: Path):
 
 def unisci(a: dict) -> dict:
     """Piu' PDF (e foto) in un PDF solo, nell'ordine in cui sono detti. Le pagine restano com'erano: il testo si cerca e si copia ancora."""
-    quali = [q for p in file_pc._quali(a, massimo=MASSIME) for q in (sorted((x for x in p.iterdir() if x.suffix.lower() == ".pdf"), key=lambda x: x.name.lower()) if p.is_dir() else [p])]
+    quali = [q for p in file_pc._quali(a, massimo=MASSIME, ripetuti=not any(c in str(a.get("file")) for c in "*?")) for q in (sorted((x for x in p.iterdir() if x.suffix.lower() == ".pdf"), key=lambda x: x.name.lower()) if p.is_dir() else [p])]
     if altri := [p.name for p in quali if p.suffix.lower() != ".pdf" and p.suffix.lower() not in IMMAGINI]:
         raise Errore(f"{file_pc._elenco(altri, 5)}: non e' un PDF ne' una foto. Prima va salvato in PDF dal suo programma («File», «Esporta» o «Salva con nome»), poi si unisce.")
     if len(quali) < 2:

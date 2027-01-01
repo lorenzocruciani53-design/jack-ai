@@ -409,6 +409,13 @@ def parole_del_file(dati: bytes, nome: str) -> tuple[str, str]:
         return testo_pdf(dati, 400_000)
     if fine in _UFFICIO:
         return testo_ufficio(dati, fine)
+    if fine in ("odt", "ott"):   # i documenti di LibreOffice: Jack li sapeva cambiare e non leggere (1/1/2027)
+        from . import cambia_parole, nel_documento   # solo qui: servono di rado
+        try:
+            righe = nel_documento.righe_e_vuote(dati, "documento.odt")
+        except cambia_parole.Errore as exc:
+            raise AttachmentError(str(exc)[:300]) from None
+        return re.sub(r"\n{3,}", "\n\n", "\n".join(righe)).strip()[:400_000], ""
     if fine in ("jpg", "jpeg", "png", "gif", "webp", "bmp", "heic", "heif", "tif", "tiff", "avif"):
         raise AttachmentError("e' una foto, non un testo")
     if fine in ("xml", "p7m") and (fattura := fattura_elettronica.letta(dati)):   # non il codice: chi l'ha fatta, quando, quanto

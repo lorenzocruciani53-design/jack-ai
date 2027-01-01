@@ -400,7 +400,7 @@ def al_suo_posto(argomenti: dict, chiesto) -> str:
     dove = lavoro_pc.cartella_chiesta(chiesto) if isinstance(chiesto, str) and not _CARTELLA.search(chiesto) else ""
     file = argomenti.get("file")
     file = [file] if isinstance(file, str) else [str(x) for x in file or []]
-    if not dove or len(file) != 1 or not file[0].strip():
+    if not dove or len(file) != 1 or not file[0].strip() or str(argomenti.get("in_fondo")).strip().lower() in ("true", "si", "sì", "1"):   # si aggiunge a un file che c'e' gia': sta dove sta
         return ""
     pezzi = [x for x in re.split(r"[\\/]+", file[0].strip().strip("\"'«»")) if x]
     prima = pezzi[:-1] or [x for x in re.split(r"[\\/]+", str(argomenti.get("cartella") or "").strip()) if x]

@@ -1230,5 +1230,10 @@
   "chiede": ["numero sconosciuto chi è", "chi mi ha chiamato da questo numero", "come scopro di chi è un numero di telefono", "mi chiama un numero che non conosco"],
   "anche": ["di chi è questo numero", "devo richiamare un numero sconosciuto", "chiamata persa da un numero strano"],
   "sapere": "1) Cercare il numero fra virgolette su internet: su Tellows e siti simili la gente segnala call center e truffe. 2) Salvarlo in rubrica per un momento: su WhatsApp possono comparire nome e foto. 3) Se è importante, richiamano o lasciano un messaggio. Uno squillo solo dall'estero (+216, +44, +373, +383, +53) è spesso una truffa: non richiamare, costa. Le app come Truecaller riconoscono chi chiama ma vogliono la rubrica, cioè i numeri di tutti. Un numero nascosto non si può scoprire da soli: in caso di molestie si fa denuncia. Il nome che compare può essere falso, anche quello della banca.",
-  "fonte": "https://www.smartworld.it/guide/come-identificare-numero-cellulare-sconosciuto.html"}
+  "fonte": "https://www.smartworld.it/guide/come-identificare-numero-cellulare-sconosciuto.html"},
+ {"nome": "Telefono che scalda: cosa fare",
+  "chiede": ["telefono si scalda", "il telefono scotta", "telefono surriscaldato", "telefono caldo mentre carica"],
+  "anche": ["iphone troppo caldo", "batteria del telefono gonfia"],
+  "sapere": "Tiepido mentre carica, gioca o fa da navigatore è normale. Se scotta: togliere la cover, staccarlo dal caricatore, portarlo all'ombra, chiudere giochi e fotocamera, lasciarlo fermo. Mai in frigo o nel freezer: dentro si forma acqua. Se scalda anche senza usarlo: Impostazioni, Batteria, guardare quale app consuma; aggiornarla o toglierla, riavviare, aggiornare il telefono. Non caricarlo sotto il cuscino, e non lasciarlo in auto al sole. Se lo schermo si alza, la scocca si deforma o c'è odore chimico la batteria è gonfia: spegnerlo, non caricarlo, non schiacciarlo, portarlo in assistenza.",
+  "fonte": "https://www.geopop.it/perche-il-cellulare-si-surriscalda-e-cosa-fare-quando-succede/"}
 ]

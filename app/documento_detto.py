@@ -16,7 +16,7 @@ import json
 import re
 import time
 
-from . import da_un_file, documenti_suoi, dopo_la_domanda, estranei, fatto_lingue, in_italiano, lavoro_pc, nella_cartella, un_file_per_riga, vuole_fare
+from . import cambia_discorso, da_un_file, documenti_suoi, dopo_la_domanda, estranei, fatto_lingue, il_documento_c_e, in_italiano, lavoro_pc, nella_cartella, stesse_cartelle, un_file_per_riga, vuole_fare
 from .quale_riga import liscio
 
 MASSIMO = 4
@@ -36,6 +36,12 @@ _NUOVO = re.compile(r"(?i)\b(?:(?:chiam|nomin|intitol|battezz)(?:al|arl|andol|ia
 _COL_FILE_IN_MANO = re.compile(r"(?i)\b(?:mett(?:i|imi|ere|iamo|ete)|infil(?:a|ami|are)|ficc(?:a|are)|put|leg|lege|mets|pon|coloca)\s+(?:(?:il|lo|la|i|gli|le|l['’]|quel|quello|the|my|mio|mia|file|documento|foglio|di|e|anche|pure)\s+){0,4}(?:[^\s«»]+\.\w{2,4}[»\"”]?(?:\s+e|\s*,)\s+){0,3}[«\"“„]?$")
 _DOV_E = re.compile(r"^(?:\w+ ){0,4}?(?:dov(?:e\b|'e')|in che cartela\b|quando (?:ho|e' stato|hai)\b|quanto pesa\b|c'e' (?!scrit)|esiste\b|where(?:'s| is)\b)")
 
+_C_E = re.compile(r"^(?:\w+ ){0,4}?c'e'")
+
+
+# «Nei Documenti c'è turni.txt: chi c'è martedì?», «sul desktop c'è spese.csv, quanto ho speso?»: dopo il nome comincia la domanda vera. «C'è turni.txt nei Documenti?», «c'è spese.csv, vero?» no (1/1/2027: non lo apriva nessuno).
+_POI_CHIEDE = re.compile(r"^[»\"”)]{0,2}(?:\s+[^\s:;,.!?]+){0,6}\s*[:;,.!\n]\s*(?!(?:vero|giusto|no|per favore|grazie|o no|o sbaglio|right)\b)[^\s?]+\s+\S")
+
 
 def _serve_dentro(chiesto: str, inizio: int, fine: int) -> bool:
     """C'e' da sapere che cosa c'e' scritto? «Stampa contratto.pdf», «mettilo in Scuola» no; «le ore stanno in ore.xlsx, fammi la relazione» si'."""
@@ -45,7 +51,7 @@ def _serve_dentro(chiesto: str, inizio: int, fine: int) -> bool:
     t = chiesto if fatto_lingue.lingua(chiesto) in ("", "it") else in_italiano.traduci(chiesto)
     verbi, piano = [v for v in map(vuole_fare._quale, vuole_fare._frasi(t)) if v], vuole_fare._piatta(t)
     if not verbi:
-        return not _DOV_E.search(piano) and not _APRE_E_BASTA.search(liscio(t))
+        return (not _DOV_E.search(piano) or bool(_C_E.search(piano) and _POI_CHIEDE.search(chiesto[fine:fine + 400]))) and not _APRE_E_BASTA.search(liscio(t))
     if _UN_PEZZO.search(piano):
         return True
     return any(not _TUTTO_INTERO.match(vuole_fare._s(v)) for v in verbi) or bool(re.search(r"\b(?:e|poi|così) (?:mi )?(?:dimmi|dici|leggi|leggimi|spiegami|riassumi)", t))
@@ -59,7 +65,7 @@ def nominati(chiesto) -> list[str]:
     nuovo, fuori = lavoro_pc.salva_come(c).lower(), []
     for nome, sicuro, inizio, fine in da_un_file.nomi(c)[:12]:
         solo = re.split(r"[\\/]", nome)[-1]
-        if solo.rpartition(".")[2].lower() not in _SI_LEGGONO or solo.lower() == nuovo or da_un_file._E_LA_META.search(c[max(0, inizio - 140):inizio]) or da_un_file._COL_NOME.search(c[max(0, inizio - 40):inizio]) or _NUOVO.search(c[max(0, inizio - 80):inizio]):
+        if solo.rpartition(".")[2].lower() not in _SI_LEGGONO or solo.lower() == nuovo or da_un_file._E_LA_META.search(c[max(0, inizio - 140):inizio]) or da_un_file._COL_NOME.search(c[max(0, inizio - 40):inizio]) or _NUOVO.search(c[max(0, inizio - 80):inizio]) or _LO_FA.search(c[max(0, inizio - 80):inizio]):
             continue
         if not _serve_dentro(c, inizio, fine):
             continue
@@ -68,6 +74,8 @@ def nominati(chiesto) -> list[str]:
     return list(dict.fromkeys(fuori))[:MASSIMO + 1]
 
 
+# «scrivi un promemoria ritiro.txt», «crea una nota spesa.txt»: lo deve ancora fare, e prima lo cercava (1/1/2027: «in Documenti non c'e' niente come ritiro.txt»)
+_LO_FA = re.compile(r"(?i)\b(?:scriv(?:i|imi|ere)|crea(?:mi|re)?|prepar(?:a|ami|are)|fai|fammi|fare|gener(?:a|ami|are)|create|write|make)\s{1,3}(?:una?o?|an?)\s{1,3}(?:(?:nuov[oa]|breve|new)\s{1,3})?(?!(?:copia|versione|riassunto|sintesi|traduzione|correzione|controllo|backup|stampa|summary|copy)\b)[^\W\d_]{3,20}\s{1,3}[«\"“']?$")
 COL_NOME_VERO = ("leggi", "foglio", "cambia_testo", "sposta_righe", "traduci", "correggi", "riscrivi")
 _INCERTO = re.compile(r"(?:(?P<dove>[^*?\n]{1,200})[\\/])?\*(?P<nome>[^*?\\/\n]{1,120}\.\w{2,5})")
 
@@ -127,12 +135,30 @@ def _incerti(chiesto) -> set[str]:
     return {re.split(r"[\\/]", n)[-1].lower() for n, sicuro, *_x in da_un_file.nomi(chiesto) if not sicuro}
 
 
+def _le_parole(nome: str) -> tuple[list[str], str]:
+    senza, _p, tipo = nome.rpartition(".") if re.search(r"\.\w{2,5}$", nome) else (nome, "", "")
+    return sorted(p for p in re.findall(r"[^\W_]+", liscio(senza)) if p not in _NON_NEL_NOME), tipo.lower()
+
+
+async def _girato(nome: str, stato: dict, chiedi) -> list[str]:
+    """«Irina ore dicembre.xlsx», e si chiama «ore Irina dicembre.xlsx»: le stesse parole, in un altro ordine (1/1/2027)."""
+    parole, tipo = _le_parole(nome)
+    if len(parole) < 2:
+        return []
+    esito = await chiedi({"azione": "cerca", "cerca": f"*{max(parole, key=len)}*", "tempo": 3})
+    trovati = dict.fromkeys(re.findall(r"(?m)^- ([^\n]{1,400}?) — ", str(esito.get("testo") or "")[:60_000]))
+    quali = [q for q in trovati if (p := _le_parole(re.split(r"[\\/]", q)[-1]))[0] == parole and (not tipo or p[1] == tipo)]
+    return quali if len(quali) == 1 else []
+
+
 async def tagliato(stato: dict, a: dict, chiedi) -> list[str]:
     """L'AI ha scritto «dicembre.txt», che non c'e': l'utente aveva detto «giro di dicembre.txt». Il percorso vero, se e' uno solo."""
     file = [a["file"]] if isinstance(a.get("file"), str) else list(a.get("file") or [])
     nome = re.split(r"[\\/]", str(file[0]))[-1] if len(file) == 1 else ""
-    if not nome or "*" in nome or nome.lower() not in _incerti(estranei.intera(stato)):
+    if not nome or "*" in nome:
         return []
+    if nome.lower() not in _incerti(estranei.intera(stato)):
+        return await _girato(nome, stato, chiedi)
     return quali if len(quali := await veri(f"*{nome}", estranei.intera(stato), chiedi)) == 1 else []
 
 
@@ -184,7 +210,44 @@ def _di_prima(stato: dict) -> dict[str, frozenset]:
 
 
 _COMUNI = frozenset("sposta metti cambia aggiun anche adesso quello quella quelli quelle stesso stessa sempre ancora allora grazie favore invece giorno mattin pomeri sera notte alle fare fatto documen docume foglio file testo riga"
+                    " cartel deskto downlo scriva chiama rinomi nomina crea creami copia copiam cancel elimin cestin butta apri april salva salval stampa manda mandal invece anzi"   # «anzi chiamala Vacanze», di una cartella: nel verbale letto prima c'era «Ugo chiama la ditta», e lo riapriva (1/1/2027)
                     " lunedi marted mercol gioved venerd sabato domeni gennai febbra marzo aprile maggio giugno luglio agosto settem ottobr novemb dicemb".split())
+
+
+_MESI = ("gennai", "febbra", "marzo", "aprile", "maggio", "giugno", "luglio", "agosto", "settem", "ottobr", "novemb", "dicemb")
+
+
+def _altro_periodo(nome: str, detto: str) -> bool:
+    """«In ore Rita febbraio», e si era letto «ore Rita gennaio»: e' un altro foglio, e coi numeri dell'altro mese si risponde il falso (1/1/2027)."""
+    nome, detto = liscio(re.split(r"[\\/]", nome)[-1]), liscio(detto)
+    for trova in (lambda t: {m for m in _MESI if re.search(rf"\b{m}", t)}, lambda t: set(re.findall(r"(?<!\d)20\d\d(?!\d)", t))):
+        suoi, detti = trova(nome), trova(detto)
+        if suoi and detti and not suoi & detti:
+            return True
+    return False
+
+
+_POSTI = {"documenti": "document", "desktop": "desktop|scrivania", "download": "download|scaricati", "immagini": "immagini|pictures"}
+
+
+_CHE_DOCUMENTO = re.compile(r"\b(?:verbale|curriculum|contratto|menu|diario|listino|preventivo|fattura|bolletta|statuto|regolamento|inventario|bilancio|rubrica|ricetta|tesina|testamento|ricevuta)\b")
+
+
+_LI_DUE_PUNTI = re.compile(r"(?i)\b(?:in|ne[il]|nell[ao]|su[li]?|sull[ao]|nell'|sull')\s{1,3}((?:\w{2,20}\s{1,3}){1,4}\w{2,20})\s?:")   # «in medicine nonna: aggiungi…»
+
+
+def _un_altro_ancora(nome: str, parole, detto: str) -> bool:
+    """«Traduci in inglese il verbale»: nel curriculum letto prima c'e' «Inglese di base», ma non e' un verbale, e non lo dice da nessuna parte (1/1/2027)."""
+    nominato, sue = {x[:6] for x in _CHE_DOCUMENTO.findall(liscio(detto))}, set(parole) | _radici(re.split(r"[\\/]", nome)[-1])
+    li = _radici(m[1]) - {p[:6] for p in _COMUNI} if (m := _LI_DUE_PUNTI.search(detto[:400])) else set()
+    return bool(nominato) and not nominato & sue or len(li) > 1 and not li & sue
+
+
+def _altrove(nome: str, detto: str) -> bool:
+    """«Butta la foto del lago che sta nei download»: il curriculum con dentro la Trattoria del Lago sta nei Documenti (1/1/2027)."""
+    nome, detto = liscio(re.split(r"[\\/]", nome)[0]), liscio(detto)
+    detti = [k for k, r in _POSTI.items() if re.search(rf"\b(?:ne[il]|nella|su[li]|sulla|dal|dai|dalla|in) (?:mi[oe]i? )?(?:{r})", detto)]
+    return bool(detti) and any(re.match(r, nome) for r in _POSTI.values()) and not any(re.match(_POSTI[k], nome) for k in detti)
 
 
 def ripresi(stato: dict) -> list[str]:
@@ -193,19 +256,33 @@ def ripresi(stato: dict) -> list[str]:
     if not letti or stato.get("richiesta_intera"):
         return []
     detto = estranei._richiesta(stato)
-    if da_un_file.nomi(detto):   # parla di un altro
+    if da_un_file.nomi(detto) or cambia_discorso.si_capisce(detto) == "testo" or cambia_discorso.nuovo(detto, stato.get("detti_prima") or []):   # parla di un altro; «metti al presente: sono partito e ho scritto a Ugo» ce l'ha scritto li'
         return []
     prima = dopo_la_domanda.lavoro(stato)
     sue = (_radici(detto) | _radici(prima)) - {p[:6] for p in _COMUNI}
-    buoni = [d for d, parole in letti.items() if sue & parole]
+    letti = {d: p for d, p in letti.items() if not _altro_periodo(d, detto) and not _altrove(d, detto) and not _un_altro_ancora(d, p, detto)}
+    lunga = len(re.findall(r"\w+", detto)) > 11   # «il dottore ha cambiato le medicine della nonna: …»: in tante parole una in comune col verbale di prima c'e' per caso
+    buoni = [d for d, parole in letti.items() if sue & parole and (not lunga or prima or len(sue & parole) >= 3 or sue & _radici(re.split(r"[\\/]", d)[-1]))]
     if not prima and not vuole_fare.fare(detto):
         return []
-    return (buoni or (list(letti) if prima else []))[-MASSIMO:]
+    chiedeva = "?" in next((str(c) for r, c in reversed(stato.get("detti_prima") or []) if r == "assistant"), "")
+    return (buoni or (list(letti) if prima and chiedeva else []))[-MASSIMO:]   # senza una parola in comune, solo se risponde a una domanda di Jack
 
 
 def parole_sue(stato: dict) -> str:
     """Quello che ha detto lui, senza i racconti di Jack: la risposta («quello dal notaio, il 21») e la richiesta che aspettava."""
     return "\n".join(dict.fromkeys(x for x in (estranei.chiesto_da_lui(stato), dopo_la_domanda.lavoro(stato)) if x))
+
+
+def _detti_per_nome(chiesto: str, visti: set[str]) -> list[str]:
+    """«Si chiama delega ritiro, è un word», a voce: senza «.docx» (1/1/2027). Solo se di quello che c'e' dentro ha bisogno, e non l'ha gia' visto."""
+    fuori = []
+    for f in il_documento_c_e.nominato(chiesto):
+        nome = f.partition("/")[2]
+        i = chiesto.find(nome)
+        if i >= 0 and _serve_dentro(chiesto[:6000], i, i + len(nome)) and not any(v.rpartition(".")[0] == nome.lower() or v == nome.lower() for v in visti):
+            fuori.append(f)
+    return fuori
 
 
 def subito(stato: dict) -> tuple[str, dict] | None:
@@ -218,7 +295,9 @@ def subito(stato: dict) -> tuple[str, dict] | None:
         visti = set()
     if da_un_file.rifatto(chiesto):   # «traduci welcome.txt»: quello si fa in una chiamata sola, senza leggerlo prima
         return None
-    file = [f for f in nominati(chiesto) if re.split(r"[\\/]", f)[-1].lstrip("*").lower() not in visti and not any(v.endswith(re.split(r"[\\/]", f)[-1].lstrip("*").lower()) for v in visti)] or ripresi(stato) or _a_parole(estranei._richiesta(stato))
+    file = [f for f in nominati(chiesto) if re.split(r"[\\/]", f)[-1].lstrip("*").lower() not in visti and not any(v.endswith(re.split(r"[\\/]", f)[-1].lstrip("*").lower()) for v in visti)] or _detti_per_nome(chiesto, visti) or ripresi(stato) or _a_parole(estranei._richiesta(stato))
     if stato.get("luogo_pc"):   # Jack Code: «vendite.csv» sta nella cartella del progetto, e quella la legge l'AI. Qui solo «nei Documenti», «sul desktop»
         file = [f for f in file if re.match(r"(?i)(?:documenti|documents|desktop|scrivania|downloads?|scaricati)[\\/]", f)]
+    if not file and not stesse_cartelle.chiamata(chiesto) and (li := nella_cartella.da_guardare(chiesto)):   # «nella cartella Rimborsi, nei Documenti, ci sono i foglietti…»: il primo passo di chiunque e' guardarci dentro (31/12/2026)
+        return "pc_file_leggi", {"azione": "elenca", "cartella": li}
     return ("pc_file_leggi", {"azione": "leggi", "file": file}) if 1 <= len(file) <= MASSIMO else None

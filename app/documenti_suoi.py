@@ -24,7 +24,7 @@ _COSA = (r"(?:document[oi]?s?|dokumente?|documentos?|file|fogli(?:o|a|etto|etti)
 _FANNE = re.compile(rf"\b{_VUOLE}\b[^.!?\n]{{0,60}}?(?<!\w){_NUOVO}\s{{0,2}}(?:(?!{_COSA}\b)\w{{1,20}}\s{{1,3}}){{0,2}}{_COSA}\b", _I)
 
 # Cambiare quello che c'e' scritto dentro. «Cambia i nomi», «togli il numero dal nome» parlano di come si chiamano i file.
-_CAMBIA = re.compile(r"\b(?:cambi(?:a|ami|are|ando|amo|ate|al[oaie])\b(?!\s{1,3}(?:(?:i|il|l[ae]|loro|tutti)\s{1,3}){0,2}(?:nom[ei]|cartell))|modific\w*|corregg\w*|corre(?:tto|tti|zion\w)\b|sostitu\w*|rimpiazz\w*|aggiorn\w*|aggiung\w*|inseri\w*|"
+_CAMBIA = re.compile(r"\b(?:(?:(?:mi|ci|l[oaie])\s{1,3}|l['’])cambi\b(?!\s{1,3}(?:(?:i|il|l[ae]|loro|tutti)\s{1,3}){0,2}(?:nom[ei]|cartell))|cambi(?:a|ami|are|ando|amo|ate|al[oaie])\b(?!\s{1,3}(?:(?:i|il|l[ae]|loro|tutti)\s{1,3}){0,2}(?:nom[ei]|cartell))|modific\w*|corregg\w*|corre(?:tto|tti|zion\w)\b|sostitu\w*|rimpiazz\w*|aggiorn\w*|aggiung\w*|inseri\w*|"
                      r"togli\w*(?!\s{1,3}(?:\w{1,20}\s{1,3}){0,4}(?:dal|dai)\s{1,3}nom)|cancell\w*|elimina\w*|complet(?:a|al[oaie]|are|ami)\b|compil\w*|riempi\w*|annot\w*|segna(?:l[oaie]|re|mi|ci)?\b|riscriv\w*|integra\w*|"
                      r"change\b(?!\s{1,3}(?:(?:the|their|all|its)\s{1,3}){0,2}(?:file\s{0,2})?names?)|edit|modify|correct|fix|replace|update|add|insert|remove|delete|complete|fill|rewrite|append|[äa]nder\w*|korrigier\w*|ersetz\w*|aktualisier\w*|erg[äa]nz\w*|modifi\w*|corrig\w*|remplac\w*|ajout\w*|"
                      r"reemplaz\w*|a[ñn]ad\w*|agreg\w*|actualiz\w*|substitu\w*|adicion\w*|atualiz\w*)", _I)
@@ -148,11 +148,16 @@ _VA_NEL_PROGRAMMA = re.compile(r"\b(?:(?:nel|sul|[eè] il) (?:mio |nostro |suo )
                                r"(?:program|app|window|website) (?:i have|that is|that['’]s|which is) open|(?:in|into|on) (?:the|my|our) (?:program|app|software|website))\b(?! (?:di|del|della) (?:viaggio|gita|giornata|scuola|studio|lavoro)\b)", _I)
 
 
+_E_IL_SITO = re.compile(r"\.(?:html?|css|scss|less|m?js|cjs|jsx|tsx?|php|vue|svelte|pyw?|java|cs|cpp|c|h|go|rb|rs|kt|swift|dart|lua|sql|json|ya?ml|toml|ini)\s*[\"'»]?\s*$", _I)
+
+
 def _solo_da_leggere(stato: dict, azione: str, a: dict, chiesto: str) -> str:
     """Con un'AI vera, a meta' dei giochi da registrare ha scritto dentro alla lettera di chi li ha regalati (27/12/2026). "" = si puo' fare."""
     if azione not in ("cambia_testo", "sposta_righe") or not _VA_NEL_PROGRAMMA.search(chiesto):
         return ""
     for f in [a["file"]] if isinstance(a.get("file"), str) else [str(x) for x in a.get("file") or []]:
+        if _E_IL_SITO.search(f):   # «me lo cambi nel sito?»: il sito sono quei file (31/12/2026: rifiutato quattro volte)
+            continue
         if riga_aperta.e_il_programma(stato, {"file": [f]}, "non trovo"):   # «Mensa scolastica» e' il programma aperto: piu' avanti ci si va a scrivere davvero (27/12/2026)
             continue
         sue = _radici(_gambo(f))

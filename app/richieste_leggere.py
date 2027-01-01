@@ -13,6 +13,7 @@ from . import file_di_code
 from . import in_italiano
 from . import lavoro_pc
 from . import per_intero
+from . import testo_interno
 from .istruzioni import (
     SYSTEM_PROMPT, _PAROLE_VUOTE, _RE_DOMANDA_SU_JACK, _RE_PIANI_E_APP, _RE_TITOLO_NOVITA,
 )
@@ -283,6 +284,32 @@ def _strumenti_per_riserve(messages: list[dict], tools: list[dict] | None,
         scelti.add(i)
     tolti = [t["function"]["name"] for i, t in enumerate(tools) if i not in scelti]
     return [dieta.con_anche(t, tolti) if t["function"]["name"] == dieta.ALTRI else t for i, t in enumerate(tools) if i in scelti] or None
+
+
+# Ogni AI, non solo le riserve piccole (1/1/2027): in Jack Code a ogni passo partivano 96 strumenti e 190.000 lettere, quasi tutte su piani, disegni, finanza e novita' dell'app. Un passo di un lavoro
+# con dieci passi costava quanto tutto il lavoro, e con tutto quello davanti un'AI sceglie peggio.
+_ANCHE_IN_CODE = frozenset({"elenca_cartella", "cerca_file", "cerca_nel_codice", "cerca_nel_progetto", "ripristina_file", "elimina_file", "programma_acceso", "calcola", "ricerca_web", "leggi_pagina_web"})
+_MINIMO_IN_CODE = 24   # con meno strumenti di cosi' non c'e' niente da alleggerire
+
+
+def per_il_codice(messages: list[dict], tools: list[dict] | None) -> tuple[list[dict], list[dict] | None]:
+    """La richiesta di Jack Code con davanti solo quello che serve a lavorare sui file; il resto si chiede con «altri_strumenti». I messaggi e gli strumenti dati non si toccano."""
+    if (not tools or len(tools) < _MINIMO_IN_CODE or not in_jack_code(tools) or not messages or messages[0].get("role") != "system" or not isinstance(messages[0].get("content"), str)
+            or lavoro_pc.INIZIO in messages[0]["content"][:60_000]):
+        return messages, tools
+    di_lui = [m for m in _senza_la_forma(messages) if not (m.get("role") == "user" and isinstance(m.get("content"), str) and _NOTA_AUTOMATICA.match(m["content"]))]
+    ci_sono = {t["function"]["name"] for t in tools}
+    tenuti = {t["function"]["name"] for t in _strumenti_per_riserve(di_lui, tools) or []} | (_ANCHE_IN_CODE | SEMPRE_IN_CODE) & ci_sono
+    for m in messages[1:]:   # «Aprilo con mostra_anteprima», in un controllo dell'app: quello strumento ci vuole
+        if m.get("role") == "user" and isinstance(m.get("content"), str) and (m["content"].startswith(dieta._CONTROLLO) or testo_interno.e_una_nota(m["content"])):
+            tenuti |= ci_sono & set(_NOME_STRUMENTO.findall(m["content"]))
+    fuori = [n for n in dict.fromkeys(t["function"]["name"] for t in tools) if n not in tenuti and n != dieta.ALTRI]
+    if len(fuori) < 5:
+        return messages, tools
+    domanda = _testo_utente(di_lui, 1)
+    su_jack = bool(_RE_DOMANDA_SU_JACK.search(domanda) or _RE_PIANI_E_APP.search(domanda))
+    testo = _solo_per_code(messages[0]["content"], tenuti, ci_sono, domanda, su_jack)
+    return [{**messages[0], "content": testo}, *messages[1:]], [t for t in tools if t["function"]["name"] in tenuti] + [dieta._altri(fuori)]
 
 
 def _solo_per_code(testo: str, tenuti: set[str], tutti: set[str], domanda: str, su_jack: bool) -> str:

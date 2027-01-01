@@ -106,6 +106,9 @@ _DOCUMENTO = (r"(?:leter(?:a|ina)|verific[ah]e?|sched\w|schedin\w|scalet\w|preve
               r"presentazion\w|slide\w?|riasunt\w|quiz|eserciz\w|cruciverba|cacia al tesoro|modul[oi]|atestat\w|diplom\w|map[ae]|orari\w?|turni|inventari\w|catalog\w|glosari\w|questionari\w|comunicat\w|convocazion\w|avis[oi]|manifest\w|pieghevol\w|brochure|segnaposto|tesera|tesere|pergamen\w|foglio (?:firm|present|turn)\w*|"
               r"registr[oi]|prospet\w|promemoria|biglietin\w|cartolin\w|letera|sommario|scritta|poesi\w|filastroc\w|raconto|storiel\w|piano|programma di|libreto|manual\w|istruzion\w)")
 _SOLO_NOMI = re.compile(rf"^\W*(?:(?:buongiorno|buonasera|ciao|salve|jack|alora|per favore|urgente|senti)\W+)*(?:(?:un|una|uno|un'|il|la|lo|le|i|gli|due|tre|quatro|cinque|\d{{1,3}}|nuov\w|bel\w?|sempli\w+|mini)\W+){{0,3}}{_DOCUMENTO}\b(?P<dopo>.*)$", re.S)
+# «Il contratto è contratto.txt nei Documenti», «la scheda sta sul desktop»: dice qual e' e dove sta, non che ne vuole uno (1/1/2027)
+_QUAL_E_DOVE = re.compile(rf"^\W*(?:(?:il|la|lo|l'|le|i|gli) ?)(?:\w+ ){{0,1}}{_DOCUMENTO}(?: \w+){{0,4}}? (?:e'|sta|stano|sono|si trova|si chiama|ce l'ho|l'ho)(?: \w+)? ?(?:nei|nel|nela|nele|sul|sula|in|su|[«\"]?[\w' -]{{1,60}}\.\w{{2,5}})(?:\b|$)"
+                          r"|^\W*[\w' -]{1,60}\.(?:docx?|xlsx?|xlsm|pdf|txt|csv|odt|ods|rtf|md|pptx?)\b[»\"]?(?:,? (?:nei|nel|nela|nele|sul|sula|in|tra i|fra i) [\w ]{1,40})?\W*$")
 _HA_UN_VERBO = re.compile(r"^(?:\W*+\w++){0,7}?\W*+(?:e'|era|erano|sono|sara|ha|hano|aveva\w*|ci sono|dice|dicono|scade|scadono|sta|stano|non|mi|ci|gli|si|vi|ti|risulta\w*|dove|quando|quanto|costa\w*|parla\w*|manca\w*|viene|vengono|arriva\w*|ariva\w*|funziona\w*|serve|piace\w*)\b")
 _FORMATI = r"(?:word|docx?|pdf|jpe?g|jpg|png|excel|xlsx?|csv|mp3|mp4|wav|odt|ods|pptx?|power ?point|heic|tif\w*|gif|txt|webp|avi|mov|epub)"
 # Un messaggio senza verbi che dice com'e' il risultato: «quattro copie della locandina», «le tesine in pdf, tutte e nove», «logo nuovo sulla carta intestata al posto del vecchio», «spartiti dal desktop alla cartella Coro»
@@ -270,7 +273,7 @@ def _quale(frase: str) -> str:
         return "vorrei"
     if (m := _VUOLE.search(t)) and (not _VUOLE_SAPERE.search(m["dopo"]) or _DOVE_LO_VUOLE.search(t)) and not re.search(r"\b(?:non|se|che|chi|quando|quant\w|come) (?:\w+ ){0,2}$", t[:m.start()]) or _LEI_VUOLE.search(t) or _NON_PIU.search(t):
         return "serve" if m and _BISOGNO.match(m[0]) and not _NON_PIU.search(t) and not re.search(rf"\b{_DOCUMENTO}\b", m["dopo"]) and not _FILE.search(m["dopo"]) and not _LEI_VUOLE.search(t) else "vorrei"
-    if (m := _SOLO_NOMI.match(t)) and not _HA_UN_VERBO.match(m["dopo"]) and not re.match(r" (?:se|che|quant\w|qual\w?|chi|dove|quando|come)\b", m["dopo"]):
+    if (m := _SOLO_NOMI.match(t)) and not _QUAL_E_DOVE.match(t) and not _HA_UN_VERBO.match(m["dopo"]) and not re.match(r" (?:se|che|quant\w|qual\w?|chi|dove|quando|come)\b", m["dopo"]):
         return "nomi"
     if _DOMANDA.match(t) or _INFO.search(t):
         return ""
@@ -290,6 +293,24 @@ _BISOGNO = re.compile(r"(?:mi|ci) (?:serv|ocor)|serv|ci (?:vuole|vogliono|vorebe
 def _solo_un_bisogno(frasi: list[str]) -> bool:
     """Dice che gli serve una cosa, e l'unica che chiede a Jack e' di guardare e dirgli."""
     return any(_INFO.search(t := _piatta(_CITATO.sub("«…»", f))) and not _VUOLE.search(t) for f in frasi)
+
+
+# «Devo comprare l'armadio. Mi dici qual e' quello che costa meno?»: l'armadio lo compra lui, e a Jack chiede solo quale (1/1/2027: «Attenzione: ho solo guardato», e la risposta giusta tornava indietro)
+_DEVE_LUI = re.compile(r"^\W*(?:(?:ciao|alora|jack|senti|scusa|buongiorno|ehi|oggi|domani|stasera|sabato|domenica|questa setimana|io|noi|poi|e) ?,? ?){0,3}(?:devo|dobiamo|dovrei|dovremo|dovrem?mo) (?!(?:dir|chieder|sap|cap|ved|aver|eser)\w*)\w{3,}")
+_TOCCA_A_TE = re.compile(r"\b(?:pensaci|pensateci|ci pensi|fal[aeio]|fam?mel[aeio]|facel[aeio]|ocupat\w*|lo fai|la fai|li fai|le fai|farlo tu|farla tu|al posto mio|per conto mio|per me)\b")
+
+
+# «Devo cambiare il prezzo del cornetto a 1,40 nel listino. Quanto ci guadagno?»: quello che cambia e' scritto da qualche parte, e allora e' un ordine (1/1/2027)
+_COSA_SCRITTA = re.compile(r"\b(?:cambiar|modificar|coreger|agiornar|agiunger|inserir|scriver|segnar|metter|meter|toglier|levar|canc?elar|eliminar|corregger|alzar|abasar|sostituir|rinominar|spostar|ordinar)\w{0,4}\b[^.?!]{0,80}?"
+                           r"\b(?:listin\w|iscrit\w|prez[oi]|tarif\w|orari?o?|turni|turno|registr\w|tabel\w|righ?[ae]|colon\w|casel\w|menu'?|volantin\w|cartel[oi]|preventiv\w|fatur\w|contrat\w|inventari\w|giacenz\w|rubric\w|lista|prima nota|regolament\w|verbal\w|letera|testo|titolo|scheda|anagrafic\w)\b")
+
+
+def _premessa(frase: str, frasi: list[str]) -> bool:
+    if _COSA_SCRITTA.search(_piatta(frase)):
+        return False
+    if not _DEVE_LUI.search(t := _piatta(frase)) or _FILE.search(t) or re.search(rf"\b{_DOCUMENTO}\b|\b(?:foto|rubrica|elenco|agenda|calendario|nota|note|carteli?a|computer|pc|desktop)\b", t) or any(_TOCCA_A_TE.search(_piatta(f)) or _RIESCI.search(_piatta(f)) for f in frasi):
+        return False
+    return any(f is not frase and not _quale(f) and (f.rstrip("»”\")' ").endswith("?") and not per_favore.chiede_di_fare(f) or _INFO.search(a := _piatta(_CITATO.sub("«…»", f))) or _INFO_ANCHE.search(a)) for f in frasi)
 
 
 _SI_PUO_FARE = re.compile(r"\bsi pu?o'? far(?:e)? (?:che|in modo|si' che)\b|\bfare in modo (?:che|di)\b")
@@ -330,7 +351,7 @@ def fare(chiesto, anche_davanti: bool = True) -> str:
         return ""
     frasi, serve = list(_frasi(chiesto)), ""
     for f in frasi:
-        if not (q := _quale(f)) or not anche_davanti and _davanti(q, f):
+        if not (q := _quale(f)) or not anche_davanti and _davanti(q, f) or _premessa(f, frasi):
             continue
         if q != "serve":
             return " ".join(f.split())
@@ -358,9 +379,25 @@ _SUL_SITO = re.compile(rf"(?i)\b(?:su(?:l|lla)?|(?:entra|entrare|entri|vai|andar
 _CI_SCRIVE = re.compile(r"(?i)\b(?:pubblic|mett|metti|caric|inser|scriv|post[ai]|compil|registr|iscriv|prenot|aggiung|modific|cambi|aggiorn|elimin|cancell|togl|rispond)\w*")
 
 
+# «Nei documenti c'è spese.xlsx: fammi il totale», «dal verbale nei documenti fammi la lista», «traducimi la lettera che ho sul desktop»: dove sta il file da leggere (1/1/2027). «…e salvala sul desktop» resta un lavoro.
+_POSTO = r"(?:nei (?:miei )?(?:documenti|download|scaricati)|nella (?:mia )?cartella (?:documenti|download|scaricati)|sul (?:mio )?(?:desktop|computer|pc)|sulla (?:mia )?scrivania|in documenti)"
+_STA_LI = re.compile(rf"(?i)\b{_POSTO}\s(?:\w{{1,9}}\s)?(?:c['’]\s?[eè]['’]?|ci sono|ho|abbiamo|trovi|sta|stanno|vedi)(?!\w)(?:[^.,;:!?\n]|\.(?=\w)){{1,120}}(?=[,;:!?\n]|\.(?:\s|$)|\se\s|$)|"
+                     rf"\b(?:che|quell[oaei] che)\s(?:\w{{1,6}}\s)?(?:ho|abbiamo|c['’]\s?[eè]['’]?|ci sono|sta|stanno|trovi|[eè]|sono)\s(?:\w{{1,12}}\s){{0,2}}?{_POSTO}\b|"
+                     rf"\bda(?:l|llo|lla|i|gli|lle|ll['’])?\s?(?:(?!\se\s)[^.,;:!?\n]|\.(?=\w)){{1,70}}?\s{_POSTO}\b|"
+                     rf"(?<=\b)(?P<cosa>(?:traduc|rias+um|calcol|ricav|tir)\w*\s(?:[^.,;:!?\n]|\.(?=\w)){{0,40}}?\b(?:il|lo|la|i|gli|le|l['’]|quest\w|quel\w*))\s?(?:(?!\se\s)[^.,;:!?\n]|\.(?=\w)){{1,60}}?\s{_POSTO}(?=\s?(?:[.,;:!?\n]|$))")
+# «Raddoppiami le dosi della torta»: le vuole lette, non riscritte nella ricetta
+_LE_DOSI = re.compile(r"^(?:radop|dimez|triplic|moltiplic|divid)\w*$")
+
+
 def _senza_dove_guardare(testo: str) -> str:
+    testo = _STA_LI.sub(lambda m: m["cosa"] or " ", testo)
     testo = _IN_CHAT.sub(lambda m: m["che"], _DOVE_GUARDARE.sub(" ", testo))
     return testo if _CI_SCRIVE.search(testo) else _SUL_SITO.sub(" ", testo)
+
+
+# «Mi calcoli quanto devo pagare? contratto.txt nei Documenti», «mi confronti le due offerte?»: basta la risposta (1/1/2027: «Attenzione: ho solo guardato»). «… e mettilo nel foglio» no
+_BASTA_RISPONDERE = re.compile(r"\b(?:mi|ci|me l[aeio]|ce l[aeio]) (?:confronti|paragoni|calcoli|conti|somi|stimi|dici|spieghi|legi|controli|verifichi|guardi|cerchi|trovi|consigli|indichi|confronteresti|calcoleresti|diresti|spiegheresti)\b(?!.{0,200}\b(?:e|poi|e poi|e anche|,) (?:\w+ )?"
+                               r"(?:met\w*|scriv\w*|salv\w*|segn\w*|agiung\w*|cambi\w*|corregg\w*|corregi\w*|agiorn\w*|fa(?:i|m+i|llo|lo|melo)|prepar\w*|cre[ai]\w*|mand\w*|stamp\w*|compil\w*|riempi\w*|tog\w*|spost\w*|rinomin\w*|divid\w*|evidenzi\w*|colora\w*)\b)")
 
 
 def cambiare(chiesto) -> str:
@@ -370,9 +407,9 @@ def cambiare(chiesto) -> str:
     da_qualche_parte, frasi = None, list(_frasi(chiesto))
     for f in frasi:
         if quale := _quale(f):
-            if _davanti(quale, f) or quale == "serve" and _solo_un_bisogno(frasi):
+            if _davanti(quale, f) or _premessa(f, frasi) or quale == "serve" and _solo_un_bisogno(frasi) or quale == "chiede" and _BASTA_RISPONDERE.search(_piatta(f)):
                 continue
-            if (quale in ("vorrei", "serve", "nomi", "chiede") or _SCRIVE.match(quale)) and not _FA_FARE.search(_piatta(f)):
+            if (quale in ("vorrei", "serve", "nomi", "chiede") or _SCRIVE.match(quale) or _LE_DOSI.match(quale) and re.search(r"\b(?:dos[ei]|ingredient[ei])\b", _piatta(f))) and not _FA_FARE.search(_piatta(f)):
                 if da_qualche_parte is None:
                     da_qualche_parte = bool(_DA_QUALCHE_PARTE.search(_piatta(_senza_dove_guardare(chiesto[:6000]))) or _IN_UN_POSTO.search(_senza_dove_guardare(chiesto[:6000])))
                 if not da_qualche_parte:

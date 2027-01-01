@@ -180,6 +180,30 @@ def _c_e(numeri: set, nomi: set, testa: str, testo: str, piatto: str, cifre: str
     return any(n in cifre for n in numeri) or len(trovati) >= 2 or any(n in testa for n in trovati)
 
 
+# «Ivo Conti non c'era: vuoi che lo aggiunga?»: nominarlo per chiedere il permesso di fare quello che ha gia' chiesto non e' averlo fatto (31/12/2026)
+_LO_CHIEDE = re.compile(r"\b(?:vuoi (?:che|farlo)|se vuoi|preferisci che|desideri|posso (?:aggiunger|inserir|metter|farlo|procedere)|fammi sapere|dimmi se|shall i|should i|do you want|let me know)", re.IGNORECASE)
+_DI_AGGIUNGERLO = re.compile(r"aggiun|inser|mett|segn|scriv|registr|proced|includ|riport|compil|lo facci|farlo|\badd\b|includ|enter|proceed|go ahead", re.IGNORECASE)
+_IL_MOTIVO = re.compile(r"\b(?:perch[eé]|poich[eé]|visto che|dato che|non si legge|illeggibil\w*|because|since|manca(?:no)?\s{1,3}(?:il|la|lo|i|le|gli|l['’]|un|una|solo|ancora)\b|(?:non ha|senza)\s{1,3}(?:il |la |un |una )?(?:telefono|numero|mail|email|data|firma|indirizzo|importo|codice))", re.IGNORECASE)
+
+
+def _senza_offerte(risposta: str) -> str:
+    """La risposta senza le frasi in cui chiede se aggiungere qualcuno. Se nella stessa frase ha gia' detto perche' non l'ha fatto («nel modulo manca il telefono: se vuoi la aggiungo lo stesso») il motivo resta: e' averlo detto."""
+    fuori = []
+    for frase in re.findall(r"[^.!?\n]+[.!?\n]*", risposta):
+        m = _LO_CHIEDE.search(frase)
+        if not (m or "?" in frase) or not _DI_AGGIUNGERLO.search(frase):
+            fuori.append(frase)
+        elif _IL_MOTIVO.search(prima := frase[:m.start()] if m else ""):
+            fuori.append(prima)
+    return " ".join(fuori)
+
+
+def _col_nome_del_file(dove: str, righe: list[set[str]]) -> bool:
+    """«luce gennaio.pdf», e nel foglio c'e' la riga «Luce, gennaio»: e' lei, anche se l'importo li' e' portato al mese (1/1/2027)."""
+    parole = {p for p in _in_parole(re.split(r"[\\/]", dove)[-1].rsplit(".", 1)[0].replace("_", " ")) if len(p) > 2 and not p.isdigit()}
+    return len(parole) >= 2 and any(parole <= r for r in righe)
+
+
 def _senza_posto(stato: dict, chiesto: str, anche: str) -> list[tuple[str, str]]:
     """I documenti letti di cui non c'e' niente ne' in quello che ha scritto, ne' nei fogli che c'erano gia', ne' in «anche» (la risposta)."""
     if not _IN_UN_POSTO.search(chiesto) or not _GRUPPO.search(chiesto) or _SOLO_ALCUNI.search(chiesto):
@@ -192,6 +216,7 @@ def _senza_posto(stato: dict, chiesto: str, anche: str) -> list[tuple[str, str]]
     altri = [t for t in map(str, stato.get("letti_pc") or ()) if (m := re.match(r"\s{0,3}«([^»\n]{1,300})»", t)) and m[1] not in suoi and not any(f"«{d}»" in t for d in suoi)]   # il foglio com'era: chi c'e' gia' non manca
     piatti = [(liscio(t), re.sub(r"\D", "", t), t) for t in (scritto, "\n".join(altri), anche)]
     fuori, messi, detto = [], 0, liscio(chiesto)
+    righe = [set(_in_parole(r)) for r in scritto.splitlines()[:2000] if r.strip()]
     for dove, testo in insieme:
         numeri, nomi = dentro_i_documenti._segni(testo, [t for d, t in insieme if d != dove])
         testa = liscio("\n".join([r for r in testo.splitlines() if r.strip()][:6]))
@@ -200,7 +225,7 @@ def _senza_posto(stato: dict, chiesto: str, anche: str) -> list[tuple[str, str]]
             continue
         if any(re.search(rf"(?<!\w){re.escape(n)}(?!\w)", detto) for n in (di_lui & _in_parole(_chi(testo)) or di_lui - _SALUTI)):   # «aggiungi Testa»: ne vuole uno, non tutti. «Ciao» non e' un nome
             return []
-        if _c_e(numeri, nomi, testa, testo, *piatti[0]):
+        if _c_e(numeri, nomi, testa, testo, *piatti[0]) or _col_nome_del_file(dove, righe):
             messi += 1
         elif not any(_c_e(numeri, nomi, testa, testo, *p) for p in piatti[1:]):
             fuori.append((dove, testo))
@@ -448,7 +473,7 @@ def manca(stato: dict, risposta, chiesto) -> str:
     if not chiesto or not isinstance(risposta, str) or not (stato.get("scritti_davvero") or stato.get("documenti_letti") or stato.get("mai_entrate")):
         return ""
     nome, (voluti, fatti) = _col_suo_nome(stato, chiesto), _pochi(stato, chiesto)
-    fuori = [] if "nel foglio" in (stato.get("rimandato") or ()) else _senza_posto(stato, chiesto, "" if nome else risposta)   # l'elenco non c'e': «Marini l'ho segnato nell'elenco» non vale
+    fuori = [] if "nel foglio" in (stato.get("rimandato") or ()) else _senza_posto(stato, chiesto, "" if nome else _senza_offerte(risposta[:20_000]))   # l'elenco non c'e': «Marini l'ho segnato nell'elenco» non vale
     pezzi = []
     if nome:
         gia_pronto = chi_non_ha_messo_tutto(stato, chiesto)

@@ -15,7 +15,7 @@ from __future__ import annotations
 import difflib
 import re
 
-from . import alle_italiano, conti_detti, controllo_finale, date_campo, elenco_visto, guarda_sul_sito, pc_pagina, quando_detto
+from . import alle_italiano, conoscenti, conti_detti, controllo_finale, date_campo, elenco_visto, guarda_sul_sito, pc_pagina, quando_detto
 from .quale_riga import liscio
 
 _I = re.IGNORECASE
@@ -42,6 +42,7 @@ _TITOLO = r"(?:signor[aei]?|sig\.?(?:ra|na|ri)?|dott\.?(?:or|oressa|ssa)?|avv\.?
 # «La signora Conti», «il signor Conti»: dei nomi in -a e in -o si sa chi e'.
 _DONNA = re.compile(r"\b(?:signora|signorina|sig\.? ?(?:ra|na)\b|dottoressa|dott\.? ?ssa|avvocata|professoressa|mrs|ms|miss|frau|madame|mademoiselle|senora|senhora)\.? ?$|\bla $", _I)
 _UOMO = re.compile(r"\b(?:signore?|sig|dottore?|dott|avvocato|avv|professore?|mr|herrn?|monsieur|senor|senhor)\.? ?$|\bil $", _I)
+_DI_BATTESIMO = conoscenti.NOMI | frozenset("sandra sandro sergio ivo ada elsa ines dante oscar igor nora gina pino tito olga irma ida iole lea zoe leda dino renzo enzo rita bruno silvio silvia ugo elda marta piero nino tina lina".split())
 _UOMINI_IN_A = frozenset("""andrea luca nicola mattia elia tobia enea gianluca battista giambattista zaccaria isaia geremia barnaba gianmaria joshua noa sasha simone davide giuseppe michele gabriele raffaele daniele samuele emanuele
                          pasquale cesare ettore salvatore achille ercole oreste clemente felice carmine giovanni luigi gianni gigi nanni dionigi ivan christian cristian kevin thomas manuel samuel gabriel daniel david michael omar""".split())
 _DONNE = frozenset("adele irene beatrice alice matilde rachele clotilde cloe zoe noemi ester esther miriam carmen ines iris nives agnese dafne penelope celeste selene edith judith ingrid sarah deborah rachel nicole michelle maribel mercedes consuelo rosario".split())
@@ -175,6 +176,15 @@ def _uguali(stato: dict, righe: dict[int, list[str]], numero: int, chiesto: str)
     if not altre:
         return niente
     stessa = all(any(liscio(a) == liscio(b) and nome <= _parole(a) for a in mia for b in righe[n]) for n in altre)
+    # Cognome e nome in due colonne: «il signor Rinaldi» fra Sandra e Sergio e' Sergio, e glielo chiedeva lo stesso (1/1/2027)
+    accanto = lambda celle: {p for i in {_la_cella(celle, x)[0] for x in nome} for c in (*celle[max(0, i - 1):i], *celle[i + 1:i + 2]) if len(pp := _parole(c)) == 1 for p in pp if p in _DI_BATTESIMO and p not in nome}  # noqa: E731 - in fondo alla riga c'e' l'istruttore
+    nomi = {n: pp if len(pp := accanto(righe[n])) == 1 else set() for n in (numero, *altre)}
+    if all(nomi.values()) and len({frozenset(x) for x in nomi.values()}) == len(nomi):
+        vanno = {n: _va_bene(chiesto, nome, nomi[n]) for n in nomi}
+        if vanno[numero] and not any(vanno[n] for n in altre):
+            return niente
+        if not vanno[numero] and sum(vanno.values()) == 1:
+            return [], next(n for n in altre if vanno[n]), False
     if not stessa:
         solo = {n: set().union(*(_parole(_la_cella(righe[n], p)[1]) for p in nome)) - nome for n in (numero, *altre)}
         vanno = {n: _va_bene(chiesto, nome, solo[n]) for n in solo}   # «Conti P.», «la signora Conti», «Paolino Conti»
@@ -329,6 +339,37 @@ def _vuole_cambiare(chiesto: str) -> bool:
     return controllo_finale.da_fare(chiesto) or bool(_E_SUCCESSO.search(chiesto[:1500])) and not _SOLO_GUARDA.search(chiesto[:1500])
 
 
+# «Bruno quello del magazzino», «il Conti di Latina», «Serra, la maestra»: dopo il nome dice lui quale, con una parola che sta nella sua riga. «Conti ha pagato» no: quello e' il lavoro da fare.
+_POI_DICE = r"(?: ?\((?=\w)|[\s,(–-]{1,4}(?:quell[oa] (?:li |la )?)?(?:di|del|dello|della|dell'|dei|degli|delle|al|allo|alla|all'|in|nel|nella|a|da|il|la|lo|l'|che (?:sta|lavora|abita|vive|fa|e'|viene)(?: (?:in|a|al|alla|nel|nella|il|la|di|del|della))?|from|of|the|in the|from the) ?)((?:[\w']+ ?){1,3})"
+
+
+_LO_METTE = re.compile(r"\b(?:spost|mett|segn|assegn|pass|cambi|port|aggiung|iscriv|mand|invi|da(?:i|gli|lle)?\b|fiss|prenot|inser|scriv|registr|promuov|trasfer|togl|lev|move|put|set|assign|add|mark)\w*\b[^.;\n]{0,45}$")
+_DICE_QUALE = re.compile(r" ?\(|\s?,|[\s,(–-]{1,4}(?:quell[oa]\b|di\b|del\b|dello\b|della\b|dell'|dei\b|degli\b|delle\b|che\b|from\b|of\b)")
+
+
+def _della_sua_riga(stato: dict, chiavi: list[frozenset], nome: set[str], tutto: str) -> frozenset | None:
+    """Chi e', da quello che l'utente ha detto subito dopo il nome e che sta scritto solo nella riga di uno di loro. None = non si sa (1/1/2027: «Bruno quello del magazzino», e chiedeva quale dei due Bruno)."""
+    piano = " ".join(liscio(tutto[:6000]).split())
+    dette = set()
+    for m in re.finditer(rf"\b(?:{'|'.join(map(re.escape, sorted(nome, key=len, reverse=True)))})\b(?P<come>{_POI_DICE})", piano):
+        if _LO_METTE.search(piano[max(0, m.start() - 70):m.start()]) and not _DICE_QUALE.match(m["come"]):   # «sposta Conti al giovedì»: e' dove deve andare, non quale dei due
+            continue
+        dette |= _parole(m[2])
+    for m in re.finditer(rf"\b(?:{'|'.join(map(re.escape, sorted(nome, key=len, reverse=True)))})\b (?:dal|dalla|dall'|dallo|da|from) ?([\w']{{4,}}) (?:al|alla|all'|allo|a|to)\b", piano):   # «sposta Conti dal martedì al giovedì»: e' quello del martedi'
+        dette |= _parole(m[1])
+    dette = dette - _COMUNI - nome
+    dette = {p for p in dette if len(p) >= 4 and not p.isdigit()}
+    if not dette:
+        return None
+    sue: dict[frozenset, set[str]] = {k: set() for k in chiavi}
+    for t in [*(stato.get("letti_pc") or [])[-20:], *list((stato.get("documenti_letti") or {}).values())[-10:]]:
+        for riga in str(t)[-60_000:].splitlines():
+            if len(riga) < 2000 and (di_chi := [k for k in chiavi if k <= (pp := _parole(riga))]) and len(di_chi) == 1:
+                sue[di_chi[0]] |= pp & dette
+    con = [k for k, v in sue.items() if v - set().union(*(x for j, x in sue.items() if j != k))]
+    return con[0] if len(con) == 1 else None
+
+
 def _omonimi(stato: dict, testo, tutto: str) -> tuple[set[str], list[str]]:
     """L'AI sta per scrivere «Conti Sara», e l'utente ha detto «Conti»: ({"conti"}, ["Conti Sara", "Conti Paolo"]) se fra le cose lette ce n'e' un altro. Solo nomi propri: 2-5 parole, quelle in piu' con la maiuscola."""
     testo = " ".join(str(testo or "").split()) if isinstance(testo, str) else ""
@@ -353,6 +394,11 @@ def _omonimi(stato: dict, testo, tutto: str) -> tuple[set[str], list[str]]:
     altri = [k for k in trovati if not suo <= k and not any(x < k and x != nome for x in trovati)]   # «Conti Paolo ha versato» e' ancora Conti Paolo
     if not altri or len(altri) > MASSIMO - 1:
         return set(), []
+    if giusto := _della_sua_riga(stato, [frozenset(suo), *altri], nome, tutto):
+        if giusto == frozenset(suo):
+            return set(), []
+        stato["sua_riga"] = trovati[giusto]
+        return nome, [testo, trovati[giusto]]
     solo = {k: set(k) - nome for k in (frozenset(suo), *altri)}
     vanno = {k: _va_bene(tutto, nome, v) for k, v in solo.items()}
     if vanno[frozenset(suo)] and not all(vanno[k] for k in altri) or _lo_sa(stato, in_piu, [solo[k] - in_piu for k in altri], nome):
@@ -434,6 +480,8 @@ def nel_file(stato: dict, a: dict, chiesto, tutto) -> str:
         nome, belle = _omonimi(stato, testo, tutto)
         if testo and not belle:
             _risolto(stato, [str(testo)[:300]])
+        if sua := stato.pop("sua_riga", ""):   # dice lui quale, e l'AI ha preso l'altro
+            return f"NON FATTO: questo è «{' '.join(str(testo).split())[:60]}», ma da come l'ha detto l'utente è «{sua}»: nella sua riga c'è scritto quello che ha detto lui. Rifai la stessa chiamata con «{sua}», senza chiedere niente."
         if belle and not _dice_quale(chiesto, tutto, nome, False) and (no := _chiedi(stato, tutto, nome, belle, frozenset(belle))):
             return no
     return ""
@@ -458,6 +506,8 @@ def fermo(stato: dict, nome: str, a: dict, chiesto, tutto=None) -> str:
         numero = next((k for k, v in righe.items() if scelta and pc_pagina.piano(v[0]) == scelta), 0)
     elif a.get("testo") or nome in _SCRIVE:
         nomi, belle = _omonimi(stato, a.get("testo"), tutto)
+        if sua := stato.pop("sua_riga", ""):
+            return f"NON FATTO: da come l'ha detto l'utente è «{sua}»: nella sua riga c'è scritto quello che ha detto lui. Rifai la stessa chiamata con «{sua}», senza chiedere niente."
         return _chiedi(stato, tutto, nomi, belle, frozenset(belle)) if belle and not a.get("al_posto_di") and not _dice_quale(chiesto, tutto, nomi, False) else ""
     elif tipo in _RIGHE:
         righe = {n: [c for c in (x.strip() for x in v[1].split("|"))] for n, v in elenco.items() if v[0] == tipo and v[1].strip()}

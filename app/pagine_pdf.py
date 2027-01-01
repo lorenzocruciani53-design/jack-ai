@@ -194,6 +194,61 @@ def _di_queste(letto, pagine: list[int], giro: int = 0, da_girare: set[int] = fr
     return scrivi
 
 
+def _sotto(o, nome: str):
+    """Quello che in un pezzo di PDF sta sotto a quel nome. None = non c'e'."""
+    x = o.get(nome) if hasattr(o, "get") else None
+    return x.get_object() if x is not None else None
+
+
+def _segno(o, crudo: bool = True) -> str:
+    import hashlib
+    dati = getattr(o, "_data", b"") if crudo else o.get_data() if hasattr(o, "get_data") else b""
+    return hashlib.sha1(bytes(dati or b"")).hexdigest()
+
+
+def _risorse(dove, giro: int = 0) -> list[str]:
+    """Le immagini, i disegni (coi loro, uno dentro all'altro) e i caratteri: LibreOffice numera le lettere come vengono, e fra «1.270» e «1.280» le istruzioni sono le stesse e cambia solo il carattere."""
+    fuori, risorse = [], _sotto(dove, "/Resources") if giro < 5 else None
+    for _nome, o in sorted((_sotto(risorse, "/XObject") or {}).items())[:60]:
+        fuori += [_segno(o.get_object()), *_risorse(o.get_object(), giro + 1)]
+    for _nome, o in sorted((_sotto(risorse, "/Font") or {}).items())[:60]:
+        for f in (o.get_object(), *(x.get_object() for x in _sotto(o.get_object(), "/DescendantFonts") or ())):
+            di = _sotto(f, "/FontDescriptor") or {}
+            fuori += [_segno(x) for x in (_sotto(f, "/ToUnicode"), *(_sotto(di, k) for k in sorted(di) if k.startswith("/FontFile"))) if x is not None]
+    return fuori
+
+
+def _sopra(o) -> tuple:
+    """Quello che sta sopra alla pagina (il campo di un modulo, un timbro, una nota): dov'e', che cosa c'e' scritto, come si vede. Il valore puo' stare nel campo di cui fa parte."""
+    valore, suo, giri = None, o, 0
+    while suo is not None and valore is None and giri < 8:
+        valore, suo, giri = _sotto(suo, "/V"), _sotto(suo, "/Parent"), giri + 1
+    si_vede = _sotto(_sotto(o, "/AP"), "/N")
+    if not hasattr(si_vede, "get_data"):   # una casella da spuntare ha un disegno per il si' e uno per il no
+        si_vede = _sotto(si_vede, str(o.get("/AS")))
+    return (str(o.get("/Subtype")), tuple(round(float(x), 1) for x in o.get("/Rect") or ()), _segno(valore, False) if hasattr(valore, "get_data") else str(valore), str(_sotto(o, "/Contents")), str(o.get("/AS")),
+            str(_sotto(_sotto(o, "/A"), "/URI")), _segno(si_vede, False))
+
+
+def _impronta(pagina) -> tuple:
+    """Quello che c'e' in una pagina: le istruzioni, le immagini, i caratteri, la misura, com'e' girata. E quello che ci sta sopra: in un modulo compilato le parole stanno li' (1/1/2027: corretto «Ines Neri» in
+    «Ines Nerini», la pagina sembrava la stessa e restava il PDF di prima)."""
+    sopra = [_sopra(x.get_object()) for x in (_sotto(pagina, "/Annots") or ())[:2000]]
+    return (tuple(round(float(x), 1) for x in pagina.mediabox), int(pagina.rotation or 0) % 360, _segno(pagina.get_contents(), False), *_risorse(pagina),
+            *(x for x in sopra if x[0] != "/Link" or x[5] != "None"))   # il collegamento a un'altra pagina, dividendo, puo' sparire
+
+
+def _c_e_gia(q: Path, letto, pagine: list[int]) -> bool:
+    """Quel PDF c'e' gia', con quelle pagine: rifarlo lascerebbe «Anna Conti (2).pdf» accanto a uno uguale (1/1/2027)."""
+    if not q.is_file() or len(pagine) > 60:
+        return False
+    try:
+        di_la = _leggi(q).pages
+        return len(di_la) == len(pagine) and all(_impronta(di_la[i]) == _impronta(letto.pages[n - 1]) for i, n in enumerate(pagine))
+    except Exception:  # noqa: BLE001 - uno che non si legge non e' uguale
+        return False
+
+
 def dividi(a: dict) -> dict:
     """«file», «pagine» («» = una per file; «3-5»; «1-3; 4-6»; «ogni 2»), «togli»: tutte tranne quelle, «gira»: 90, 180, 270 (e «pagine» = quali girare), «in», «nomi»."""
     quali = [p for p in file_pc._quali(a, massimo=60) if p.is_file()]
@@ -234,20 +289,29 @@ def dividi(a: dict) -> dict:
     li = dove or (quali[0].parent / file_pc._nome_buono(f"{quali[0].stem} (pagine)") if quanti >= CARTELLA_DA and not giro and not togli else None)
     if li is not None and dove is None:
         li = file_pc._libero(li)
+    gia = []
     for p, letto, pezzi in lavori:
         for pagine, girate, come in pezzi:
-            base = re.sub(r"(?i)\.pdf$", "", nomi[len(giri)] if nomi else nome if nome and quanti == 1 else f"{re.sub(r'(?i)[.]pdf$', '', nome) or p.stem} - {come}" if come.startswith("pagin") else f"{p.stem} ({come})")
-            q = file_pc._libero((li or p.parent) / (file_pc._nome_buono(base) + ".pdf"), presi)
+            base = re.sub(r"(?i)\.pdf$", "", nomi[len(giri) + len(gia)] if nomi else nome if nome and quanti == 1 else f"{re.sub(r'(?i)[.]pdf$', '', nome) or p.stem} - {come}" if come.startswith("pagin") else f"{p.stem} ({come})")
+            voluto = (li or p.parent) / (file_pc._nome_buono(base) + ".pdf")
+            if not giro and voluto not in presi and voluto != p and _c_e_gia(voluto, letto, pagine):
+                presi.add(voluto)
+                gia.append(voluto)
+                continue
+            q = file_pc._libero(voluto, presi)
             presi.add(q)
             giri.append((q, _di_queste(letto, pagine, giro, girate), _con_tante_pagine(len(pagine))))
             detti.append((q, pagine))
+    detto_gia = f" {len(gia)} c'era{'no' if len(gia) > 1 else ''} gia', ugual{'i' if len(gia) > 1 else 'e'}, e non {'li ho' if len(gia) > 1 else "l'ho"} rifatt{'i' if len(gia) > 1 else 'o'}: {file_pc._elenco([q.name for q in gia], 12)}." if gia else ""
+    if not giri:
+        return {"testo": f"FATTO: in {file_pc.bella(gia[0].parent)} non c'e' niente da rifare.{detto_gia}", "quanti": len(gia), "pdf": True, "file": [q.name for q in gia], "in": file_pc.bella(gia[0].parent), "no": 0}
     qui = giri[0][0].parent
     if a.get("prova"):
         return file_pc._anteprima("Girare" if giro else "Togliere pagine da" if togli else f"Dividere in {quanti} PDF", quali, qui, not qui.is_dir())
     fatti = _tutti_o_nessuno(giri, qui)
     dentro = ", ".join(f"«{q.name}» ({_si_legge(g) if len(g) < 60 else _conta(len(g))})" for q, (_v, g) in list(zip(fatti, detti))[:12])
-    return {"testo": f"FATTO, controllato sul disco: {file_pc._quanti(len(fatti), 'PDF', 'PDF')} in {file_pc.bella(qui)}" + (f", da {_conta(tutte)}" if len(quali) == 1 else "") + f": {dentro}" + (f" e altri {len(fatti) - 12}" if len(fatti) > 12 else "")
-            + ". Fra parentesi ci sono le pagine di prima. L'originale e' ancora al suo posto, intero.", "quanti": len(fatti), "pdf": True, "file": [q.name for q in fatti], "in": file_pc.bella(qui), "no": 0}
+    return {"testo": f"FATTO, controllato sul disco: {file_pc._quanti(len(fatti), 'PDF', 'PDF')} in {file_pc.bella(qui)}" + (f", da {_conta(tutte)}" if len(quali) == 1 else "") + f": {dentro}" + (f" e altri {len(fatti) - 12}" if len(fatti) > 12 else "") + "." + detto_gia
+            + " Fra parentesi ci sono le pagine di prima. L'originale e' ancora al suo posto, intero.", "quanti": len(fatti) + len(gia), "pdf": True, "file": [q.name for q in (*gia, *fatti)], "in": file_pc.bella(qui), "no": 0}
 
 
 # ------------------------------------------------------------------ piu' leggero

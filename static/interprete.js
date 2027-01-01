@@ -59,14 +59,14 @@
 
     function lato(chi) {
       const box = crea("section", `int-lato int-${chi}`);
-      const scegli = crea("select", "int-lingua");
-      scegli.setAttribute("aria-label", chi === "mio" ? "La tua lingua" : "La lingua dell'altra persona");
-      for (const l of lingue) {
-        const o = crea("option", "", l.nativo === l.nome ? l.nome : `${l.nativo} · ${l.nome}`);
-        o.value = l.id;
-        scegli.append(o);
-      }
-      scegli.value = scelte[chi];
+      const scegli = crea("button", "int-lingua");
+      scegli.type = "button";
+      scegli.setAttribute("aria-haspopup", "menu");
+      const nomeDi = (l) => (l.nativo === l.nome ? l.nome : `${l.nativo} · ${l.nome}`);
+      const nome = crea("span");
+      scegli.append(nome);
+      scegli.insertAdjacentHTML("beforeend", '<svg viewBox="0 0 24 24" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>');
+      const chiE = chi === "mio" ? "La tua lingua" : "La lingua dell'altra persona";
       const grande = crea("p", "int-grande");
       const piccolo = crea("p", "int-piccolo");
       const mic = crea("button", "int-mic");
@@ -74,15 +74,25 @@
       mic.innerHTML = MIC;
       box.append(scegli, crea("div", "int-testi"), mic);
       box.querySelector(".int-testi").append(grande, piccolo);
-      const l = { box, scegli, grande, piccolo, mic, lingua: () => scegli.value };
+      const l = { box, grande, piccolo, mic, lingua: () => scelte[chi] };
       const etichette = () => {
+        const ora = lingue.find((x) => x.id === scelte[chi]) || lingue[0];
+        nome.textContent = nomeDi(ora);
+        scegli.setAttribute("aria-label", `${window.traduciTesto?.(chiE) || chiE}: ${nome.textContent}`);
         mic.setAttribute("aria-label", frase(l.lingua(), "tocca"));
         if (!grande.dataset.pieno) grande.textContent = frase(l.lingua(), "tocca");
       };
-      scegli.addEventListener("change", () => {
-        scelte[chi] = scegli.value;
+      l.cambia = (id) => {
+        scelte[chi] = id;
         localStorage.setItem(CHIAVE, JSON.stringify(scelte));
         etichette();
+      };
+      scegli.addEventListener("click", () => {
+        const r = scegli.getBoundingClientRect();
+        mostraMenu(r.left, r.bottom + 6, lingue.map((x) => ({ testo: nomeDi(x), scelta: x.id === scelte[chi], azione: () => l.cambia(x.id) })), { titolo: chiE });
+        const m = document.getElementById("menu-contestuale");
+        m?.classList.add("lingue");
+        m?.querySelector(".scelta")?.scrollIntoView({ block: "center" });
       });
       mic.addEventListener("click", () => parla(chi));
       etichette();
@@ -179,9 +189,9 @@
     dlg.focus({ preventScroll: true });
 
     scambia.addEventListener("click", () => {
-      [scelte.mio, scelte.loro] = [scelte.loro, scelte.mio];
-      localStorage.setItem(CHIAVE, JSON.stringify(scelte));
-      for (const chi of ["mio", "loro"]) { lati[chi].scegli.value = scelte[chi]; lati[chi].scegli.dispatchEvent(new Event("change")); }
+      const { mio, loro } = scelte;
+      lati.mio.cambia(loro);
+      lati.loro.cambia(mio);
     });
 
     function esci() {
@@ -191,10 +201,12 @@
       ascolto?.annulla();
       fermaVoce();
       document.removeEventListener("keydown", tasti);
-      dlg.remove();
+      window.chiudiMenu?.();
+      dlg.classList.add("esce");
+      setTimeout(() => dlg.remove(), 170);
       aperto = null;
     }
-    const tasti = (e) => { if (e.key === "Escape") { e.preventDefault(); esci(); } };
+    const tasti = (e) => { if (e.key === "Escape" && !document.getElementById("menu-contestuale")) { e.preventDefault(); esci(); } };
     document.addEventListener("keydown", tasti);
     dlg.addEventListener("cancel", (e) => e.preventDefault());
     chiudi.addEventListener("click", esci);

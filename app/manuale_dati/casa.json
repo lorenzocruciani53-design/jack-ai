@@ -1299,5 +1299,15 @@
   "anche": ["come spendere meno per il trasloco", "trasloco fai da te quanto costa", "preventivo trasloco"],
   "sapere": "Prezzi indicativi. Nella stessa città: monolocale o bilocale 350-750 euro, trilocale 450-850, casa di 100 metri quadri 500-1.200. Fuori città: 700-1.000, 1.100-1.500 e 1.400-2.000. Se la ditta imballa, smonta e rimonta tutto, per un trilocale si va da 1.200 a 2.000 e oltre. Contano volume, piani senza ascensore, distanza, scala esterna, pianoforte. Per spendere meno: buttare e regalare prima, fare gli scatoloni da soli, evitare fine mese e sabato. Almeno 3 preventivi scritti dopo che hanno visto la casa, con IVA, assicurazione sui danni e che cosa è escluso. Da soli: furgone a noleggio.",
   "fino": "2028-07-01",
-  "fonte": "https://www.switcho.it/blog/trasloco/costo-trasloco/"}
+  "fonte": "https://www.switcho.it/blog/trasloco/costo-trasloco/"},
+ {"nome": "Alexa o altoparlante che non risponde",
+  "chiede": ["alexa non risponde", "alexa non si collega al wifi", "echo dot non funziona", "google home non risponde"],
+  "anche": ["alexa luce rossa", "alexa luce arancione", "alexa luce gialla"],
+  "sapere": "Guardare la luce. Rossa: il microfono è spento, premere il tasto col microfono. Arancione che gira: sta cercando il Wi-Fi. Gialla che lampeggia: c'è un messaggio, chiedere «che notifiche ho». Viola: non riesce a finire il collegamento al Wi-Fi, oppure è acceso Non disturbare. Poi: staccare la spina 30 secondi, riavviare il router, avvicinare l'altoparlante e tenerlo a 20 cm dal muro. Se è cambiata la password del Wi-Fi: app Alexa, Dispositivi, Echo, Impostazioni, Rete, Cambia. Se non sente il nome, controllare nell'app la parola di attivazione. Per ultimo il ripristino.",
+  "fonte": "https://www.fastweb.it/fastweb-plus/digital-magazine/alexa-cosa-significano-i-colori-e-come-disattivare-i-segnali-luminosi/"},
+ {"nome": "PlayStation o Xbox che non si accende",
+  "chiede": ["ps5 non si accende", "ps4 non si accende", "xbox non si accende", "ps5 si spegne da sola"],
+  "anche": ["ps5 schermo nero", "console si accende ma non si vede"],
+  "sapere": "Staccare il cavo di corrente dalla console per un minuto, poi attaccarla dritta al muro, senza ciabatta, e provare un'altra presa o un cavo uguale. Accenderla dal tasto sulla console, non dal controller. Se si accende ma lo schermo è nero: altro cavo HDMI, altra porta della TV, e modalità sicura: PS5 spenta, tenere premuto il tasto finché si sente il secondo suono (circa 7 secondi), poi riavviare o cambiare risoluzione. Se si spegne da sola di solito è calda: liberare le griglie, togliere la polvere da fuori, 10 cm d'aria intorno. Non aprirla. Nuova: garanzia di 2 anni del negozio.",
+  "fonte": "https://www.playstation.com/it-ch/support/hardware/cannot-start-playstation-safe-mode/"}
 ]

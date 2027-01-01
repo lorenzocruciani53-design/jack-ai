@@ -1028,7 +1028,7 @@ def _chiesto(testo) -> dict | None:
             return None
         return {"tipo": "etichette", "testi": [m[1].strip()], "quante": min(240, int(n[1])) if n else 24}
     if re.search(r"\b(?:grafic[oi]|diagramma a (?:torta|barre|colonne)|istogramma)\b", t) and not altro and not re.search(r"\bscaric\w+|\bpdf\b", t):
-        m = re.search(r"(?is)(?:graf|diagr|istogr).{0,120}?:\s*(.{5,700})$", testo) or re.search(r"(?is)(?:graf|diagr|istogr)\w*[^\d]{0,60}? con (.{5,700})$", testo)
+        m = re.search(r"(?is)(?:graf|diagr|istogr).{0,120}?:\s*(.{5,700})$", testo) or re.search(r"(?is)(?:graf|diagr|istogr)\w{0,20}[^\d]{0,60}? con (.{5,700})$", testo)
         voci, unita = voci_dette(m[1]) if m else ([], "")
         if len(voci) < 2:
             return None

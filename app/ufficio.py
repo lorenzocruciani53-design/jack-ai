@@ -12,14 +12,19 @@ tempo. Quelle librerie restano per CREARE i documenti (documenti.py, presentazio
 sorgente: i byte, o il percorso di un file su disco. TroppoGrande se il file e' fatto in un modo che un documento vero non ha."""
 from __future__ import annotations
 
+import collections
 import contextlib
+import datetime
 import io
+import itertools
 import posixpath
 import re
 import time
 import zipfile
+import zlib
 from xml.parsers import expat
 
+from . import foglio
 from .argini import TroppoGrande
 
 SECONDI = 30                # oltre, si tiene quello che si e' letto
@@ -221,6 +226,9 @@ class _Testo:
 
 # ------------------------------------------------------------------ Word
 
+_RICHIAMI = {"w:footnoteReference": "footnote", "w:endnoteReference": "endnote", "w:commentReference": "comment"}
+
+
 class _Word(_Testo):
     # Tabulazioni e misure del paragrafo, e il testo che risulta spostato altrove.
     SALTA = _Testo.SALTA | {"w:pPr", "w:moveFrom", "w:sectPr", "w:tblPr", "w:tblGrid", "w:rPr"}
@@ -231,6 +239,7 @@ class _Word(_Testo):
         self.sopra: list[dict[int, str]] = []   # per ogni tabella aperta: colonna -> testo della cella sopra
         self.celle: list[list] = []             # per ogni cella aperta: [larga quante colonne, unita a quella sopra?]
         self.colonna: list[int] = []            # per ogni riga aperta
+        self.richiami: dict[tuple[str, str], str] = {}   # (che nota, il suo numero dentro al file) -> le parole a cui e' attaccata
 
     def apre(self, nome, attributi):
         if self.saltati or nome in self.SALTA:
@@ -239,6 +248,9 @@ class _Word(_Testo):
             self.prende = True
         elif nome == "w:p":
             self.paragrafi.append([])
+        elif nome in _RICHIAMI:
+            if self.paragrafi and len(self.richiami) < 300:
+                self.richiami[_RICHIAMI[nome], _attributo(attributi, "id") or ""] = " ".join("".join(self.paragrafi[-1]).split())[-45:]
         elif nome in self.SEGNI:
             if self.paragrafi:
                 self.scrivi(self.SEGNI[nome])
@@ -287,17 +299,85 @@ class _Word(_Testo):
             self.sopra.pop()
 
 
+class _NoteDiWord(_Word):
+    """Le note a pie' di pagina, quelle in fondo e i commenti: ognuna col suo numero, e i commenti con chi li ha scritti."""
+
+    def __init__(self, massimo):
+        super().__init__(massimo)
+        self.note: list[tuple[str, str, str]] = []   # (numero dentro al file, di chi, testo)
+        self.adesso = None
+
+    def apre(self, nome, attributi):
+        if nome in ("w:footnote", "w:endnote", "w:comment"):
+            self.adesso = None if (_attributo(attributi, "type") or "normal") != "normal" else (_attributo(attributi, "id") or "", " ".join((_attributo(attributi, "author") or "").split())[:60])   # la riga che le divide dalla pagina non e' una nota
+            self.aperti = [[]]
+        else:
+            super().apre(nome, attributi)
+
+    def chiude(self, nome):
+        if nome in ("w:footnote", "w:endnote", "w:comment"):
+            if self.adesso and (testo := " ".join(" ".join(self.aperti[0]).split())):
+                self.note.append((*self.adesso, testo))
+            self.adesso, self.aperti = None, [[]]
+        else:
+            super().chiude(nome)
+
+
+def _le_note(pacco: _Pacco, richiami: dict) -> str:
+    """Le note e i commenti, dopo il testo: «l'importo e' IVA esclusa» stava li', e Jack non lo vedeva (1/1/2027). Nel testo non ci sono segni in piu': le parole da cambiare restano quelle vere."""
+    fuori = []
+    for che, come in (("footnote", "Nota a piè di pagina"), ("endnote", "Nota in fondo"), ("comment", "Commento")):
+        if f"word/{che}s.xml" not in pacco.pezzi:
+            continue
+        lettore = _NoteDiWord(40_000)
+        try:
+            pacco.passa(f"word/{che}s.xml", lettore)
+        except _Basta:
+            pass
+        except (ValueError, TroppoGrande, expat.ExpatError, zipfile.BadZipFile, zlib.error, OSError):
+            continue
+        ordine = [n for c, n in richiami if c == che]
+        for numero, chi, testo in sorted(lettore.note, key=lambda x: ordine.index(x[0]) if x[0] in ordine else 999):
+            if numero in ordine:   # quella rimasta nel file dopo che il suo richiamo e' stato tolto non si vede nella pagina
+                dopo = richiami[che, numero]
+                fuori.append(f"({come}{f' {ordine.index(numero) + 1}' if che != 'comment' else f' di {chi}' if chi else ''}{f', dopo «{dopo}»' if dopo else ''}: {testo[:1500]})")
+    return "\n".join(fuori[:200])
+
+
+_SOLO_IL_NUMERO = re.compile(r"(?i)\b(?:pagina|pag|page|seite|di|of|von|de)\b|[\W\d_]+")
+
+
+def _in_ogni_pagina(pacco: _Pacco) -> str:
+    """Le righe in cima e in fondo a ogni pagina: il telefono da cambiare c'era anche li', e chi aveva letto il documento non lo sapeva (1/1/2027)."""
+    fuori = []
+    for come, dove in (("header", "In cima"), ("footer", "In fondo")):
+        for pezzo in sorted(p for p in pacco.pezzi if re.fullmatch(rf"word/{come}\d{{0,3}}\.xml", p))[:6]:
+            lettore = _Word(2000)
+            try:
+                pacco.passa(pezzo, lettore)
+            except _Basta:
+                lettore.finisci()
+            except (ValueError, TroppoGrande, expat.ExpatError, zipfile.BadZipFile, zlib.error, OSError):
+                continue
+            testo = " / ".join(" ".join(r.split()) for r in lettore.aperti[0] if r.strip())
+            if len(_SOLO_IL_NUMERO.sub("", testo)) >= 3:
+                fuori.append(f"({dove} a ogni pagina: {testo[:1000]})")
+    return "\n".join(dict.fromkeys(fuori))
+
+
 def testo_word(sorgente, massimo: int, secondi: float = SECONDI) -> tuple[str, bool]:
     """(testo, letto tutto?) di un .docx: paragrafi e tabelle nell'ordine in cui sono nella pagina, una riga per ogni riga di
-    tabella («cella | cella»)."""
-    lettore, tutto = _Word(massimo), True
+    tabella («cella | cella»). Per ultime le scritte che si ripetono in cima e in fondo alle pagine."""
+    lettore, tutto, pagine = _Word(massimo), True, ""
     with _Pacco(sorgente, secondi) as pacco:
         try:
             pacco.passa(pacco.principale(), lettore)
+            pagine = "\n".join(x for x in (_le_note(pacco, lettore.richiami) if lettore.richiami else "", _in_ogni_pagina(pacco)) if x)
         except _Basta:
             tutto = False
             lettore.finisci()
-    return "\n".join(lettore.aperti[0]).strip()[:massimo], tutto
+    testo = "\n".join(lettore.aperti[0]).strip()
+    return (f"{testo}\n{pagine}".strip() if pagine and testo else testo)[:massimo], tutto
 
 
 # ------------------------------------------------------------------ PowerPoint
@@ -613,9 +693,34 @@ def _con_le_vuote(riga: list, testata: list | None) -> str:
 
 
 def _e_una_testata(riga: list) -> bool:
-    """Almeno due parole di fila, corte, una per colonna: i nomi delle colonne."""
+    """Almeno due parole di fila, corte, una per colonna: i nomi delle colonne. Anche «Cognome e nome | 7/11 | 14/11 | 21/11», le date delle lezioni: sotto, di «x | x | x» non si sapeva a quali era mancato (1/1/2027)."""
     piene = [v for v in riga if v is not None]
+    if sum(isinstance(v, (datetime.date, datetime.time)) for v in piene) > 1:
+        piene = [str(v) if isinstance(v, (datetime.date, datetime.time)) else v for v in piene]
     return len(piene) > 1 and all(isinstance(v, str) and v.strip() and len(v) <= 60 and not v.rstrip().endswith(":") for v in piene) and len({v.strip().lower() for v in piene}) == len(piene)
+
+
+def _a_giorni(riga: list, prossime: list[list]):
+    """Se quella riga ha in cima i giorni del mese: (da che posto, quanti, i nomi di tutte le colonne). Serve a dire di ogni «F» di che giorno e' (1/1/2027)."""
+    if len(riga) < 8 or not foglio.giorni_in_fila(riga) or not (trovati := foglio.giorni_in_cima(riga, [r for r in prossime if not ((q := foglio.giorni_in_fila(riga)) and foglio.le_iniziali(r, q[0], len(q[1])))])):
+        return None
+    da, giorni = trovati
+    nomi = ["" if v is None else " ".join(str(v).split()) for v in riga]
+    detti = nomi[da:da + len(giorni)]
+    if any(len(n) > 8 for n in detti) or len(set(detti)) < len(detti):   # «2027-01-19 00:00:00»
+        nomi[da:da + len(giorni)] = foglio.nomi_dei_giorni(giorni)
+    return da, len(giorni), nomi
+
+
+def _coi_giorni(riga: list, griglia) -> str:
+    """«Bruno Sala | Magazzino | 4: F | 5: F | 13: P | Giorni di ferie: 2»: le caselle vuote erano sparite, e «F | F | P» non dice di che giorno sono."""
+    da, quanti, nomi = griglia
+    if not any(v is not None for v in riga[da:]) and sum(v is not None for v in riga) < 2:   # «MAGAZZINO», un titolo in mezzo
+        return " | ".join(str(v) for v in riga if v is not None)
+    if foglio.le_iniziali(riga, da, quanti):   # «v | s | d | l»: che giorno e' ognuno
+        return " | ".join(["(giorni della settimana)", *(f"{nomi[i]}: {riga[i]}" for i in range(da, min(len(riga), da + quanti)) if riga[i] is not None)])
+    prima = [VUOTA if v is None else str(v) for i, v in enumerate([*riga[:da], *([None] * (da - len(riga)))]) if v is not None or nomi[i]]
+    return " | ".join([*prima, *(f"{nomi[i] if i < len(nomi) and nomi[i] else 'colonna ' + foglio.lettera(i + 1)}: {v}" for i, v in enumerate(riga) if i >= da and v is not None)])
 
 
 def testo_excel(sorgente, massimo: int, secondi: float = SECONDI) -> tuple[str, bool]:
@@ -624,9 +729,22 @@ def testo_excel(sorgente, massimo: int, secondi: float = SECONDI) -> tuple[str, 
     for nome, righe in fogli_excel(sorgente, secondi=secondi, tagliato=lambda: tagli.append(nome)):
         pezzi.append(f"[Foglio: {nome}]")
         scritti += len(pezzi[-1]) + 1
-        testata = None
-        for riga in righe:
-            pezzi.append(_con_le_vuote(riga, testata))
+        testata = griglia = None
+        sue = 0   # le righe gia' lette sotto ai giorni
+        attesa = collections.deque()   # le righe dopo, lette solo quando servono a capire se questa e' la riga dei giorni
+        while (riga := attesa.popleft() if attesa else next(righe, None)) is not None:
+            nuova = None
+            if (testata is None or griglia or len(testata) * 2 < len(riga)) and len(riga) > 7 and foglio.giorni_in_fila(riga):
+                attesa.extend(itertools.islice(righe, max(0, 6 - len(attesa))))
+                nuova = _a_giorni(riga, list(attesa))
+            if nuova:   # «Nome | Reparto | 1 | 2 | … | 31»
+                testata, griglia, sue = riga, nuova, 0
+                pezzi.append(" | ".join(n for n in nuova[2] if n))
+            else:
+                if griglia and sue and any(v is not None for v in riga[griglia[0]:]) and foglio.altri_titoli(riga):   # sotto ai turni c'e' un'altra tabella: «Ada | 1: 333111» non e' il primo del mese (1/1/2027)
+                    testata, griglia = riga, None
+                pezzi.append(_coi_giorni(riga, griglia) if griglia else _con_le_vuote(riga, testata))
+                sue += not pezzi[-1].startswith("(giorni della settimana)")
             if testata is None and _e_una_testata(riga):
                 testata = riga
             scritti += len(pezzi[-1]) + 1

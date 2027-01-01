@@ -190,6 +190,11 @@ def segna(stato: dict, li: str, letti: list, non_letti=(), provati=()) -> list[s
     return _restano(stato, li)[:max(0, QUANTI - len(dati))]
 
 
+def senza_niente(esito: dict) -> list[str]:
+    """Quelli che il PC ha aperto, e pesano zero: vuoti, non «mai aperti» (31/12/2026: Jack ne chiedeva la lettura due volte, e poi diceva all'utente che non li aveva aperti)."""
+    return [_nome(d["dove"]) for d in (esito.get("documenti") or [esito]) if isinstance(d, dict) and d.get("dove") and "dati" in d and not d["dati"]]
+
+
 def vuoto(stato: dict, dove, parole) -> None:
     """Un documento appena letto, e dentro non c'e' scritto niente (una scansione): si dira' all'utente."""
     for li, c in (stato.get(CHIAVE) or {}).items():

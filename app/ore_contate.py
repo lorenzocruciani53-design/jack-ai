@@ -39,7 +39,7 @@ _QUANTE = re.compile(r"(?<![\w.,:/])(?:" + _NUMERO + r" ?(?:ore|ora|h|hours?|hrs
                      r"|(?P<h>\d{1,3})h(?P<hm>[0-5]\d)|(?P<soli>\d{1,3}) ?(?:min(?:uti|uto|utes?|uten|utos?)?|')(?![a-z])|(?P<una>un'ora|an hour|eine stunde|une heure|una hora|uma hora)(?P<unam> e mezz[oa]| and a half)?|(?P<mez>mezz'ora|mezzora|half an hour|eine halbe stunde|une demi-heure|media hora|meia hora))")
 _SOLDI = re.compile(r"(?:€|\beuro?\b|\beur\b|\$|£) ?\d{1,5}(?:[.,]\d{1,2})?|\d{1,5}(?:[.,]\d{1,2})? ?(?:€|euro?\b|eur\b|\$|£)(?: ?(?:/ ?(?:h|ora)|all'ora|l'ora|per hour|an hour)\b)?")
 _PAUSA = re.compile(r"\b(?:paus[ae]|pranzo|break|lunch|mittagspause|dejeuner|descanso|almoco|almuerzo|comida)\b")
-_NON_FATTO = re.compile(r"\bnon (?:(?:e'?|ha|ho|c'era|si e'?|sono|siamo|hanno|abbiamo) )?(?:mai )?(?:venut\w|lavorat\w|fatt\w|andat\w|stat\w|potut\w|presentat\w|c'era|fatta)\b|\bassente?\b|\bassenza\b|\bannullat\w\b|\bsaltat\w\b|\bdisdett\w\b|\bnon cont\w+\b|\bda non contare\b|\bbuca\b|"
+_NON_FATTO = re.compile(r"\bnon (?:ci |mi )?(?:(?:e'?|ha|ho|c'era|si e'?|sono|siamo|hanno|abbiamo) )?(?:mai )?(?:venut\w|lavorat\w|fatt\w|andat\w|stat\w|potut\w|presentat\w|c'era|fatta)\b|\bassente?\b|\bassenza\b|\bannullat\w\b|\bsaltat\w\b|\bdisdett\w\b|\bnon cont\w+\b|\bda non contare\b|\bbuca\b|"
                         r"\b(?:did not|didn't|didnt) (?:come|work|show|happen)\b|\bno.show\b|\babsent\b|\bcancell?ed\b|\bcalled off\b|\bnicht (?:gekommen|gearbeitet|da|gewesen)\b|\babgesagt\b|\bausgefallen\b|\bgefehlt\b|\b(?:pas|jamais) venue?\b|\bannulee?\b|\babsente?\b|\bpas travaille\b|"
                         r"\bno (?:vino|trabajo|ha venido|estuvo)\b|\bcancelad\w\b|\banulad\w\b|\bausente\b|\bfaltou\b|\bnao (?:veio|trabalhou|foi)\b")
 _FORSE = re.compile(r"\bmalat\w\b|\bmalattia\b|\binfluenza\b|\bferie\b|\bpermesso\b|\bsciopero\b|\bfestivo\b|\bforse\b|\bcirca\b|\bda (?:confermare|verificare|recuperare|decidere)\b|\bsick\b|\bholiday\b|\bmaybe\b|\babout\b|\bkrank\b|\burlaub\b|\bvielleicht\b|\betwa\b|\bmalade\b|\bconge\b|\bpeut-etre\b|\benferm\w\b|"
@@ -55,6 +55,55 @@ _ETICHETTE = r"(?:mattin\w|pomeriggi\w|sera|notte|matt|pom|am|pm|ore|orario|turn
 
 _OROLOGIO = re.compile(r"(?<![\d.,:/])[0-2]?\d[:.][0-5]\d(?![\d:/])")
 _INIZIO_FINE = re.compile(r"(?<![\d.,:/])(?P<ao>[0-2]?\d)[:.](?P<am>[0-5]\d)(?P<aq>)(?P<ay>)(?P<ap>)(?P<an>) ?\|? ?(?P<bo>[0-2]?\d)[:.](?P<bm>[0-5]\d)(?P<bq>)(?P<by>)(?P<bp>)(?P<bn>)(?![\d:/])")
+
+
+# Accanto all'orario c'e' scritto com'e' andata davvero (1/1/2027, un'AI vera coi turni di un portiere di notte): «22-6, però sono andato via alle 7.15», «22-6 no, ho fatto cambio», «malato, sono rimasto a casa».
+_A_CASA = re.compile(r"\b(?:malat\w|malattia|ferie|permesso|riposo|libero|sciopero|a casa|sick|holiday|day off|off|krank|urlaub|frei|malade|conge|repos|enferm\w|vacaciones|libre|doente|folga)\b")
+_FINITO_ALLE = re.compile(r"\b(?P<che>andat\w via|venut\w via|uscit\w|finit\w|staccat\w|smontat\w|rimast\w|restat\w|left|finished|stayed|gegangen|parti\w?|sali|saiu)\b(?P<mezzo>(?: \w{2,8}){0,2}?) (?:fino )?(?:alle?|all'|at|till?|until|um|bis|a|as|las) ?" + _ORA.format("b") + r"(?![\w:/]|[.,]\d)")
+_MA = re.compile(r"\b(?:cambio|cambiat\w|scambi\w*|sostituit\w|al (?:mio )?posto mio|al mio posto|l'ha fatt\w|prima del previsto|in anticipo|in ritardo|(?:finit|iniziat|cominciat|arrivat|uscit|staccat|andat|smess)\w(?: via)? (?:un po' |piu |molto )?(?:prima|dopo|tardi|presto)|swap\w*|(?:left|came) (?:late|early)|getauscht|echang\w*|troc\w*)\b|"
+                 r"\b(?:pero|ma|invece|anzi|but|instead|aber|mais)\b[^.;]{0,60}?(?:\d|\b(?:ore|ora|orario|mezz'?ora|turno|straordinari\w|hours?|stunden?|heures?|horas?)\b)")   # «ma pioveva» non cambia niente
+# fra l'orario e «andato via alle 17», e fra «andato via» e l'ora, non c'e' nessun altro: «uscita da scuola alle 16.30» e' della bambina (il quinto ricontrollo, 1/1/2027)
+_SUE_PAROLE = re.compile(r"(?:\W|\d|\b(?:pero|ma|poi|e|ed|anzi|invece|sono|ero|son|mi|ho|che|solo|gia|prima|dopo|presto|tardi|circa|quasi|verso|a casa|casa|via|di la|dal lavoro|dal turno|in realta|ore|ora|mezz'?ora|pausa|pranzo|con|di|i|was|but|then|aber|dann|um|mais|suis|luego|turno|mattina|pomeriggio|sera|notte)\b)*")
+
+
+# «15-20 no cena», «9-12 no km» (1/1/2027): manca la cena, il turno l'ha fatto. Non l'ha fatto se «no» sta da solo, o con una virgola, o se dopo c'e' il perche'. Prima toglieva due turni su quattro, e diceva «esatte»
+_NO = re.compile(r"\W{0,3}(?P<no>no|nein|nao)\b(?P<poi>.*)", re.S)
+_RESTA_FATTO = re.compile(r"\W{0,3}(?:straordinari|extra|overtime|uberstunden|buon[oi]|ticket|pranzo|paus|stop\b|mensa|lunch|break|problem|pagat|pagad|dubb)")   # «no straordinario», «non pagato»
+_NO_PERCHE = re.compile(r"\s{1,20}(?:(?:perche|xche|xke|poiche|siccome|causa|ho|l'ho|ha|hanno|abbiamo|ero|era|erano|eravamo|stavo|avevo|dovevo|potevo|volevo|c'er\w+|sono|sto|sta|stat[oaie]|stanc[oaie]|non|mi|ci|si|io|lei|lui|loro|malat[oaie]|assent\w+|venut[oaie]|lavorat[oaie]|fatt[oaie]|andat[oaie]|potut[oaie]|presentat[oaie]|riuscit[oaie]|"
+                        r"saltat[oaie]|annullat[oaie]|disdett[oaie]|rimandat[oaie]|rinviat[oaie]|spostat[oaie]|chius[oaie]|impegnat[oaie]|cont(?:are|at[oaie]|eggi\w+)|valid[oa]|festa|a casa|in (?:ferie|malattia|permesso)|di riposo|grazie|\w{2,12}(?:ava|eva)(?:no|mo)?|"
+                        r"because|was|were|she|he|they|we|had|sick|ill|i (?:was|had|am|did\w*|could\w*)|weil|war|waren|ich|sie|krank|hatte|porque|estuv\w+|enferm[oa]|fue|fui|pud[eo]|hubo|habia|vine|tuv[eo]|pois|foi|fiz|tinha|consegui\w*|deu)\b"
+                        r"|(?:e|s'e)' |(?:per|x) (?:malattia|ferie|sciopero|permesso|pioggia|neve|maltempo|influenza|febbre|motiv\w+|un)\b|(?:lavoro|turno|servizio|work|shift)\W*$)")
+# «no ferie», «no turno di notte», «no il pomeriggio», «no ma…»: puo' voler dire tutte e due le cose, e lo guarda chi legge
+_NO_FORSE = re.compile(r"\s{1,20}(?:\d|(?:il|lo|la|le|gli|i|un\w{0,2}|di|del\w*|da|dal\w*|con|in|a|al\w*|su|per|ma|pero|invece|poi|anzi|solo|oggi|quel\w*|quest\w|turno|servizio|lavoro|cambi\w*|scambi\w*|recuper\w*|ferie|permess[oi]|malattia|influenza|febbre|riposo|sciopero|visit[ae]|medic[oa]|dottor\w*|dentista|"
+                       r"ospedale|funerale|matrimonio|lutto|vacanz[ae]|feste|pioggia|neve|maltempo|allerta|emergenza|and|but|the|one|holiday|vacation|leave|rain|snow|doctor|vacaciones|lluvia|clase)\b)")
+_CON_UN_PERCHE = re.compile(r"\b(?:perche|xche|because|weil|porque|venut[oaie]|assent[ei])\b")
+
+
+def _che_no(no: str, poi: str) -> str:
+    """Che cosa vuol dire il «no» accanto a un orario: «no» = quel turno non l'ha fatto, "" = l'ha fatto e manca un'altra cosa, «?» = non si sa."""
+    if _RESTA_FATTO.match(poi):
+        return ""
+    if re.match(r"\s?\?", poi):
+        return "?"
+    if not re.match(r"\s+\w", poi) or _NO_PERCHE.match(poi):
+        return "no"
+    return "?" if no != "no" or _NO_FORSE.match(poi) or _CON_UN_PERCHE.search(poi) or _A_CASA.search(poi) else ""   # «no Giulia, malata»
+
+
+def _com_e_andata(resto: str, minuti: int) -> tuple[int, str]:
+    """(minuti, che cosa ne dice il commento): "" = l'orario vale com'e', «no» = quel turno non l'ha fatto, «fino» = e' finito a un'altra ora, «?» = lo deve capire chi legge."""
+    tratti = [*_DA_A.finditer(resto), *_TRATTO.finditer(_DA_A.sub(lambda m: " " * len(m[0]), resto))]
+    dopo = resto[max((t.end() for t in tratti), default=0):]
+    if len(tratti) != 1:
+        return minuti, "?" if len(tratti) > 1 and _FINITO_ALLE.search(dopo) else ""
+    if (m := _NO.match(dopo)) and (che := _che_no(m["no"], m["poi"])):
+        return 0 if che == "no" else minuti, che
+    if (m := _FINITO_ALLE.search(dopo)) and (fine := _minuti(m, "b")) and (scritta := _minuti(tratti[0], "b")):
+        suo = (_SUE_PAROLE.fullmatch(dopo[:m.start()]) or re.search(r"\b(?:(?:mi )?(?:sono|ero|son)|ho|abbiamo|siamo|i|ich bin|je suis|he|estoy)(?: gia| poi)? $", dopo[:m.start()])) and _SUE_PAROLE.fullmatch(m["mezzo"]) and not (m["che"] == "uscita" and not re.search(r"\bsono $", dopo[:m.start()])) \
+            and not (re.search(r"[ie](?: via)?$", m["che"]) and re.search(r"\bsono(?: gia| poi)? $", dopo[:m.start()]))   # «i bambini sono usciti alle 12»: loro, non lui
+        quanti = minuti + (fine[0] - scritta[0] + 720) % 1440 - 720   # la pausa resta tolta
+        return (quanti, "fino") if suo and 0 < quanti <= 960 and abs(quanti - minuti) <= 360 else (minuti, "?")
+    return minuti, "?" if _MA.search(dopo) else ""
 
 
 def _piatta(riga: str) -> str:
@@ -188,7 +237,7 @@ def conta(testo) -> dict | None:
     """{"gruppi": {chiave: {"nome", "minuti", "volte", "fuori", "forse"}}, "totale": minuti, "scritto": minuti o None}. None = non e' un elenco di ore, o una riga non si capisce."""
     if not isinstance(testo, str) or len(testo) > 400_000:
         return None
-    gruppi, titolo, chi_c_e, viste, scritto, vuota, usati, datate = {}, ("", ""), Counter(), 0, None, True, [], 0
+    gruppi, titolo, chi_c_e, viste, scritto, vuota, usati, datate, dubbie = {}, ("", ""), Counter(), 0, None, True, [], 0, []
     for riga in testo.splitlines()[:RIGHE]:
         t = _piatta(riga[:400])
         if not t:
@@ -200,7 +249,14 @@ def conta(testo) -> dict | None:
         suo, resto, col_giorno = _data_davanti(t)
         if not col_giorno and (m := _MESE_E_BASTA.match(t)) and m.end() < len(t):   # «Luglio: 12 ore»
             suo, resto = (int(m["a"] or 0), _QUALE_MESE[m["m"]]), t[m.end():]
-        ore = _della_riga(resto if not totale else t)
+        ore, fino = _della_riga(resto if not totale else t), ""
+        if ore is None and col_giorno and _A_CASA.search(resto):   # «gio 10  malato, sono rimasto a casa»: quel giorno zero ore
+            ore, no = (0, ""), True
+        if ore and not totale and not no:
+            quanti, fino = _com_e_andata(resto, ore[0])
+            if fino == "?":
+                dubbie.append(" ".join(riga.split())[:140])
+            ore, no = (quanti, ore[1]), fino == "no"
         if ore is None:
             if col_giorno and not no and (re.search(r"\d", resto) or not re.search(r"[a-z]{3}", resto)):   # «lun 9/12» e basta: una data, o tre ore?
                 return None
@@ -247,7 +303,7 @@ def conta(testo) -> dict | None:
             chi_c_e[chi.split()[0]] += 1
         g["minuti"] += minuti
         g["volte"] += 1
-        if _FORSE.search(t):
+        if _FORSE.search(t) or fino in ("fino", "?"):
             g["forse"].append(corta)
     if viste < (2 if datate == viste else 3) or not gruppi or sum(g["volte"] for g in gruppi.values()) < 2:
         return None
@@ -267,7 +323,7 @@ def conta(testo) -> dict | None:
         elif 0 in anni:
             return None
     totale = sum(g["minuti"] for g in gruppi.values())
-    return {"gruppi": gruppi, "totale": totale, "scritto": scritto if scritto and scritto > 0 else None}
+    return {"gruppi": gruppi, "totale": totale, "scritto": scritto if scritto and scritto > 0 else None, "dubbie": dubbie}
 
 
 # ---- come si dicono
@@ -296,6 +352,13 @@ def nota(stato: dict, chiesto, dove: str, testo, a_meta: bool = False) -> str:
     if len(letti) >= QUANTI and dove not in letti:
         return ""
     nuovo = dove not in letti
+    if c["dubbie"]:   # il totale non e' certo: si dice com'e' stato contato, e non si corregge chi ne scrive un altro
+        fuori, corrette = [x for g in c["gruppi"].values() for x in g["fuori"]], [x for g in c["gruppi"].values() for x in g["forse"] if x not in {d[:120] for d in c["dubbie"]}]
+        mesi = "; ".join(f"{_nome(k, g)} {_ore(g['minuti'])}" for k, g in sorted(c["gruppi"].items(), key=lambda x: x[0] if isinstance(x[0], tuple) else (0, 0))) if len(c["gruppi"]) > 1 else ""
+        return (f"\n\nLE ORE, contate da Jack coi soli orari: {_ore(c['totale'])} in tutto{f' ({mesi})' if mesi else ''}."
+                + (f" Queste le ha gia' tolte: {'; '.join(f'«{x}»' for x in fuori[:6])}." if fuori else "") + (f" In queste ha gia' contato l'ora scritta accanto: {'; '.join(f'«{x}»' for x in corrette[:6])}." if corrette else "")
+                + f" Ma accanto a {'queste righe' if len(c['dubbie']) > 1 else 'questa riga'} c'e' scritto anche altro: {'; '.join(f'«{x}»' for x in c['dubbie'][:6])}. "
+                "Leggi tu quante ore sono davvero, togli o aggiungi la differenza con calcola, e di' all'utente come le hai contate.")
     letti[dove] = c
     if not nuovo:
         return ""

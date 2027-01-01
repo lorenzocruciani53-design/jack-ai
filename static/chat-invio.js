@@ -2090,8 +2090,28 @@ const sceltaVoce = (() => {
 })();
 const salvaSceltaVoce = () => { try { localStorage.setItem("jack_mic", JSON.stringify(sceltaVoce)); } catch { /* memoria piena o bloccata */ } };
 
+// Finito di parlare la casella torna al posto della barra: stessa cornice, e quello che c'e' dentro rientra (stile-chat.css, .torna).
+let casellaTorna = 0;
+function tornaCasella() {
+  clearTimeout(casellaTorna);
+  formEl.classList.add("torna");
+  casellaTorna = setTimeout(() => formEl.classList.remove("torna"), 320);
+}
 let inviaAllaFine = false;
 let testoDettato = ""; // l'ultima dettatura: se e' (quasi tutta) dentro il messaggio, Jack sa che una parola puo' essere trascritta male
+// Le parole mentre parli: quelle gia' scritte restano ferme, le nuove affiorano. Prima si riscriveva tutto a ogni parola.
+function scriviDettato(testo) {
+  const c = testoDettatura, gia = c.textContent;
+  if (testo === gia) return;
+  let uguali = 0;
+  while (uguali < gia.length && gia[uguali] === testo[uguali]) uguali += 1;
+  uguali = testo.lastIndexOf(" ", uguali) + 1; // una parola non si spezza a meta'
+  const nuove = document.createElement("span");
+  nuove.className = "dettatura-nuove";
+  nuove.textContent = testo.slice(uguali);
+  c.replaceChildren(testo.slice(0, uguali), nuove);
+  c.scrollTop = c.scrollHeight;
+}
 function avviaDettatura() {
   if (vocale) return;
   // Se Jack sta leggendo ad alta voce smette: la sua voce finiva nel testo dettato (dettatura-b9).
@@ -2101,8 +2121,7 @@ function avviaDettatura() {
   const unisci = (testo) => {
     inputEl.value = [prima, testo].filter(Boolean).join(" ");
     ridimensionaInputMessaggio();
-    testoDettatura.textContent = inputEl.value;
-    testoDettatura.scrollTop = testoDettatura.scrollHeight;
+    scriviDettato(inputEl.value);
   };
   testoDettatura.textContent = prima;
   inviaAllaFine = false;
@@ -2124,6 +2143,7 @@ function avviaDettatura() {
     dettatura = null;
     barraDettatura.hidden = true;
     formEl.classList.remove("in-dettatura");
+    tornaCasella();
     btnMic.classList.remove("attivo");
     ridimensionaInputMessaggio(); // con la casella di nuovo visibile
     if (!TASTIERA_TOUCH) inputEl.focus(); // sul computer si continua a scrivere, o Invio lo manda (dettatura-e4)
@@ -2407,6 +2427,7 @@ function chiudiVocale(v, sfuma = false) {
     barraVocale.hidden = true;
     barraVocale.classList.remove("via", "bloccato");
     formEl.classList.remove("in-vocale");
+    tornaCasella();
     ridimensionaInputMessaggio();
   };
   clearTimeout(sfumaVocale);

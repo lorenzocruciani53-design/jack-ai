@@ -40,7 +40,8 @@ def _voci(righe: list[list], colonne: dict[str, str], serve: str) -> list[dict]:
     campo_di = {n: campo for campo, nomi in colonne.items() for n in nomi.split()}
     testa, visti = [], set()
     for c in righe[0] if righe else []:
-        campo = campo_di.get(re.sub(r"\(.*", "", _nudo(re.sub(r"\(.*?\)", "", str(c)))), "")
+        detta = re.sub(r"\(.*?\)|\b(?:gg|dd|g{1,2}|mm|hh)\s?[/.:-]\s?[a-zA-Z]{1,4}(?:\s?[/.:-]\s?[a-zA-Z]{1,4})?\b", "", str(c), flags=re.I)   # «Data gg/mm/aaaa», com'e' scritto nella descrizione dello strumento (1/1/2027)
+        campo = campo_di.get(_nudo(detta.split("(")[0]), "")
         testa.append(campo if campo not in visti else "")
         visti.add(campo)
     if serve not in testa:

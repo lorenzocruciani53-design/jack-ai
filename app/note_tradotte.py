@@ -11,6 +11,34 @@ from . import fatto_lingue, quale_fatto, voce
 LINGUE = ("en", "de", "fr", "es", "pt")
 # {} = il valore, nello stesso ordine in tutte le lingue. Le virgolette le mette la lingua: «…» “…” „…“.
 FRASI = (
+    ("Per la prova ho usato i tuoi dati, poi li ho rimessi com'erano: {}.",
+     "I used your data for the test, then put it back as it was: {}.", "Für den Test habe ich deine Daten benutzt und danach wieder in den alten Zustand gebracht: {}.",
+     "Pour l'essai j'ai utilisé tes données, puis je les ai remises comme avant : {}.", "Para la prueba usé tus datos y luego los dejé como estaban: {}.",
+     "Para o teste usei os teus dados e depois repu-los como estavam: {}."),
+    ("Attenzione: la prova ha cambiato anche i tuoi dati, e non sono riuscito a rimetterli com'erano: {}.",
+     "Careful: the test also changed your data, and I couldn't put it back as it was: {}.", "Achtung: Der Test hat auch deine Daten geändert, und ich konnte sie nicht wiederherstellen: {}.",
+     "Attention : l'essai a aussi modifié tes données, et je n'ai pas réussi à les remettre comme avant : {}.", "Atención: la prueba también cambió tus datos y no he podido dejarlos como estaban: {}.",
+     "Atenção: o teste também mudou os teus dados e não consegui repô-los como estavam: {}."),
+    ("Attenzione: provando il programma ho scritto anche in {}, e dopo l'ho cambiato ancora: controlla che i dati siano giusti.",
+     "Careful: while testing the program I also wrote to {}, and then changed it again: please check that the data is right.",
+     "Achtung: Beim Testen des Programms habe ich auch in {} geschrieben und es danach noch einmal geändert: Prüf bitte, ob die Daten stimmen.",
+     "Attention : en essayant le programme j'ai aussi écrit dans {}, puis je l'ai encore modifié : vérifie que les données sont justes.",
+     "Atención: al probar el programa también escribí en {}, y después lo volví a cambiar: comprueba que los datos sean correctos.",
+     "Atenção: ao testar o programa também escrevi em {} e depois voltei a alterá-lo: confirma que os dados estão certos."),
+    ("Il lavoro sul computer è andato avanti fin qui. Scrivimi «controlla» e guardo che non manchi niente.",
+     "That's how far the work on your computer has got. Write «check» and I'll make sure nothing is missing.",
+     "So weit ist die Arbeit am Computer gekommen. Schreib mir «prüfen», dann sehe ich nach, ob noch etwas fehlt.",
+     "Le travail sur l'ordinateur en est là. Écris-moi « vérifie » et je regarde qu'il ne manque rien.",
+     "El trabajo en el ordenador ha llegado hasta aquí. Escríbeme «comprueba» y miro que no falte nada.",
+     "O trabalho no computador chegou até aqui. Escreve-me «verifica» e vejo se não falta nada."),
+    ("Queste parole le ho scritte io: «{}». Controlla che sia giusto.",
+     "I wrote these words myself: “{}”. Please check that it's right.", "Diese Worte habe ich selbst geschrieben: „{}“. Prüf bitte, ob es stimmt.",
+     "Ces mots, c'est moi qui les ai écrits : « {} ». Vérifie que c'est juste.", "Estas palabras las he escrito yo: «{}». Comprueba que sea correcto.",
+     "Estas palavras fui eu que escrevi: «{}». Confirma que está certo."),
+    ("Nel foglio manca «{}» di {}: quella riga non è nel conto.",
+     "In the sheet, “{}” is missing for {}: that row isn't included in the total.", "In der Tabelle fehlt „{}“ bei {}: Diese Zeile ist nicht mitgerechnet.",
+     "Dans la feuille, « {} » manque pour {} : cette ligne n'est pas comptée.", "En la hoja falta «{}» de {}: esa fila no está en la cuenta.",
+     "Na folha falta «{}» de {}: essa linha não está na conta."),
     ("Ogni cinema ha i suoi orari: in quale città vuoi andare?",
      "Each cinema has its own showtimes: which city do you want to go to?", "Jedes Kino hat seine eigenen Uhrzeiten: In welche Stadt möchtest du gehen?",
      "Chaque cinéma a ses horaires : dans quelle ville veux-tu aller ?", "Cada cine tiene sus horarios: ¿a qué ciudad quieres ir?",
@@ -271,6 +299,9 @@ FRASI = (
      "Achtung: Ich habe die falsche Zeile geändert: „{}“, vorher stand dort „{}“. Die, die du wolltest, ist noch „{}“.",
      "Attention : j'ai changé la mauvaise ligne, « {} », qui était avant « {} ». Celle que tu voulais est encore « {} ».",
      "Atención: he cambiado la fila equivocada, «{}», que antes era «{}». La que querías sigue siendo «{}».", "Atenção: mudei a linha errada, «{}», que antes era «{}». A que querias ainda é «{}»."),
+    ("Attenzione: compie gli anni in quei giorni anche {}.",
+     "Note: {} also has a birthday in those days.", "Achtung: In diesen Tagen hat auch {} Geburtstag.",
+     "Attention : ces jours-là, c'est aussi l'anniversaire de {}.", "Atención: en esos días también cumple años {}.", "Atenção: nesses dias também faz anos {}."),
     ("Attenzione: «{}» non l'ho trovato scritto da nessuna parte. Controlla prima di usarlo.",
      "Note: I didn't find “{}” written anywhere. Check it before you use it.", "Achtung: „{}“ habe ich nirgends gefunden. Prüf es, bevor du es verwendest.",
      "Attention : je n'ai trouvé « {} » écrit nulle part. Vérifie avant de t'en servir.", "Atención: no he encontrado «{}» escrito en ninguna parte. Compruébalo antes de usarlo.",
@@ -311,6 +342,18 @@ FRASI = (
      "Je n'ai pas réussi à revérifier maintenant sur le PC, et je ne veux pas te dire quelque chose de dépassé. Redemande-le-moi dans un instant.",
      "No he podido volver a mirar ahora en el PC, y no quiero decirte algo antiguo. Pregúntamelo otra vez dentro de un momento.",
      "Não consegui voltar a ver agora no PC, e não quero dizer-te uma coisa antiga. Pergunta-me outra vez daqui a pouco."),
+    ("Questa volta non sono riuscito a guardare sul computer, e non voglio risponderti a caso. Chiedimelo di nuovo tra un momento.",
+     "I couldn't look on the computer this time, and I don't want to guess. Ask me again in a moment.",
+     "Diesmal konnte ich nicht am Computer nachsehen, und raten will ich nicht. Frag mich gleich noch einmal.",
+     "Cette fois, je n'ai pas réussi à regarder sur l'ordinateur, et je ne veux pas te répondre au hasard. Redemande-le-moi dans un instant.",
+     "Esta vez no he podido mirar en el ordenador, y no quiero responderte al azar. Pregúntamelo otra vez dentro de un momento.",
+     "Desta vez não consegui ver no computador, e não quero responder-te ao acaso. Pergunta-me outra vez daqui a pouco."),
+    ("Al tuo computer ci arrivo, ma questa volta non sono andato fino in fondo. Scrivimi «riprova» e ricomincio da lì.",
+     "I can reach your computer, but this time I didn't see it through. Write “try again” and I'll pick it up from there.",
+     "Ich komme an deinen Computer heran, aber diesmal habe ich es nicht zu Ende gebracht. Schreib „noch einmal“, dann mache ich dort weiter.",
+     "J'ai bien accès à ton ordinateur, mais cette fois je ne suis pas allé jusqu'au bout. Écris « réessaie » et je reprends de là.",
+     "A tu ordenador sí llego, pero esta vez no lo he terminado. Escríbeme «inténtalo otra vez» y sigo desde ahí.",
+     "Ao teu computador eu chego, mas desta vez não fui até ao fim. Escreve-me «tenta outra vez» e recomeço daí."),
     ("Ho fatto solo una parte di quello che avevo scritto: il resto non l'ho fatto. Dimmi se vuoi che ci riprovi.",
      "I did only part of what I had written: the rest isn't done. Tell me if you want me to try again.",
      "Ich habe nur einen Teil von dem gemacht, was ich geschrieben hatte: Der Rest ist nicht erledigt. Sag mir, ob ich es noch einmal versuchen soll.",
@@ -467,7 +510,7 @@ def di_chi_legge(risposta: str, chiesto: str = "") -> str:
     return "" if lingua == "it" else lingua
 
 
-_FORSE = re.compile(r"Attenzione: |\[Camere libere e prezzi |Per i film al cinema, invece|Gli altri che ho trovato:|Gli altri ci sono solo di pomeriggio|Nella pagina «|Questo vale per «|Per le altre:|Cambia da una sede |Ho guardato nella pagina «|mi sono dovuto fermare |Mi sono dovuto fermare |Il sito [^\n]{1,120} non mi lascia entrare|Dove c'è il trattino, la classe |non mi ha fatto entrare, quindi |(?:Alcuni|Gli) orari non li ho trovati |Gli orari che ho letto sono questi: |Ogni cinema ha i suoi orari: |L'ho appena cambiato io: |Fatto: «|_Nota: |Non l'ho fatto: |Non ho (?:visto nessuna conferma|prenotato niente|cambiato né disdetto|fatto nessuna iscrizione)|Non sono riuscito a |Ho fatto solo una parte|In questa chat non mi|I nomi giusti, adesso, ")
+_FORSE = re.compile(r"Attenzione: |Queste parole le ho scritte io: |Il lavoro sul computer è andato avanti fin qui|Nel foglio manca «|Per la prova ho usato i tuoi dati|Questa volta non sono riuscito a guardare sul|Al tuo computer ci arrivo|\[Camere libere e prezzi |Per i film al cinema, invece|Gli altri che ho trovato:|Gli altri ci sono solo di pomeriggio|Nella pagina «|Questo vale per «|Per le altre:|Cambia da una sede |Ho guardato nella pagina «|mi sono dovuto fermare |Mi sono dovuto fermare |Il sito [^\n]{1,120} non mi lascia entrare|Dove c'è il trattino, la classe |non mi ha fatto entrare, quindi |(?:Alcuni|Gli) orari non li ho trovati |Gli orari che ho letto sono questi: |Ogni cinema ha i suoi orari: |L'ho appena cambiato io: |Fatto: «|_Nota: |Non l'ho fatto: |Non ho (?:visto nessuna conferma|prenotato niente|cambiato né disdetto|fatto nessuna iscrizione)|Non sono riuscito a |Ho fatto solo una parte|In questa chat non mi|I nomi giusti, adesso, ")
 
 
 def nella_sua(risposta, chiesto="") -> str:

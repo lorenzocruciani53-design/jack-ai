@@ -53,4 +53,30 @@ for p, testo in TRE.items():
 r, v = jack("Quanto ho speso in tutto con le ricevute della cartella Ricevute, nei Documenti?", [("pc_file_leggi", {"azione": "leggi", "cartella": "Documenti/Ricevute", "file": ["idraulico.txt", "ferramenta.txt", "luce.txt"]})], "In tutto hai speso 359,84 euro.")
 detti = [str(m["content"]) for m in v[-1] if m["role"] == "tool"]
 ver("359,84" in detti[0] and "359,84" in r["reply"] and "Attenzione" not in r["reply"] and len(v) == 2, "il conto e' gia' sotto ai documenti, e la risposta passa subito", (detti[0][-500:], r["reply"], len(v)))
+# ---- un foglio nuovo coi totali inventati, e le bollette le ha gia' davanti (31/12/2026)
+from app import totali_insieme as TI  # noqa: E402
+
+BOLLE = {"Documenti/Bollette/bolletta gennaio.txt": "Fornitura luce\nTotale da pagare: 81,40 euro", "Documenti/Bollette/bolletta febbraio.txt": "Fornitura gas\nTotale da pagare: 64,15 euro", "Documenti/Bollette/bolletta marzo.txt": "Fornitura acqua\nImponibile 35,00\nTotale da pagare: 39,90 euro"}
+CHI_B = "nella cartella Bollette ci sono tre bollette: fammi una tabella excel con il totale di ognuna"
+
+
+def letti(chiesto=CHI_B):
+    s = {"documenti_letti": dict(BOLLE)}
+    TI.segna(s, CHI_B, BOLLE)
+    return s
+
+
+def foglio(*righe, colonna="Totale"):
+    return {"formato": "excel", "titolo": "bollette", "fogli": [{"nome": "Bollette", "righe": [["Bolletta", colonna], *righe]}]}
+
+
+s = letti()
+no = TI.non_suoi(s, foglio(["gennaio", 120.5], ["febbraio", 64.15], ["marzo", "45,75 €"]), CHI_B)
+ver(no.startswith("NON SCRITTO") and "81,40" in no and "39,90" in no and "febbraio" not in no, "i totali inventati si fermano, coi giusti accanto", no)
+ver(TI.non_suoi(s, foglio(["gennaio", 120.5], ["febbraio", 64.15], ["marzo", "45,75 €"]), CHI_B) == "", "una volta sola: se insiste avra' i suoi motivi")
+for perche, a, chiesto in (("giusti", foglio(["gennaio", 81.4], ["febbraio", "64,15"], ["marzo", "€ 39,90"]), CHI_B), ("un numero di quel documento", foglio(["marzo", 35]), CHI_B), ("a testa", foglio(["gennaio", 40.7]), CHI_B + ", diviso per due a testa"),
+                           ("un'altra colonna", foglio(["gennaio", 31], colonna="Giorni"), CHI_B), ("la riga del totale", foglio(["In tutto", 185.45]), CHI_B), ("una riga che ne nomina due", foglio(["gennaio e febbraio", 145.55]), CHI_B), ("una formula", foglio(["gennaio", "=B1*2"]), CHI_B),
+                           ("niente", {}, CHI_B), ("righe storte", {"fogli": [None, {"righe": [1, None, ["a"]]}], "tabella": "x", "righe": {}}, CHI_B)):
+    ver(TI.non_suoi(letti(), a, chiesto) == "", f"si scrive: {perche}", TI.non_suoi(letti(), a, chiesto))
+ver("81,40" in TI.non_suoi(letti(), {"file": "spese.xlsx", "che": "aggiungi", "righe": [{"Che cosa": "bolletta di gennaio", "Importo": "18,40"}]}, CHI_B), "anche in un foglio che c'e' gia'")
 fine()

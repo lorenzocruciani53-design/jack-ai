@@ -8,9 +8,10 @@ adesso. Allora la ricerca la fa l'app, con tutti i controlli di sempre su quello
 - nel_messaggio(): la cosa da guardare l'ha scritta l'utente, e «ho controllato la frase» e' vero."""
 from __future__ import annotations
 
+import functools
 import re
 
-from . import basta_cosi, campi, cerca_bene, cerco_ancora, da_cercare, dopo_la_domanda, estranei, giorno_giusto, giri_a_vuoto, guida_strade, in_due_volte, lavoro_pc, lo_fa_jack, recapiti_inventati, smista, solo_la_cosa
+from . import basta_cosi, cambia_discorso, campi, cerca_bene, cerco_ancora, da_cercare, dopo_la_domanda, estranei, giorno_giusto, giri_a_vuoto, guida_strade, in_due_volte, lavoro_pc, lo_fa_jack, recapiti_inventati, smista, solo_la_cosa
 
 _I = re.IGNORECASE
 _liscio = lo_fa_jack._liscio
@@ -136,7 +137,16 @@ def _la_domanda(testo: str) -> str:
 
 
 def _intera(testo: str) -> bool:
-    """Una richiesta che si capisce da sola: «trovami un dentista a Lecce» si', «mi dai il numero?» e «solo andata, una persona» no."""
+    """Una richiesta che si capisce da sola: «trovami un dentista a Lecce» si', «mi dai il numero?» e «solo andata, una persona» no. Un testo lungo incollato si guarda una volta: qui ci si passa venti volte a messaggio."""
+    return _lunga_intera(testo) if len(testo) > 800 else _si_capisce_da_sola(testo)   # quelli corti no: «per domani» cambia col giorno
+
+
+@functools.lru_cache(maxsize=64)
+def _lunga_intera(testo: str) -> bool:
+    return _si_capisce_da_sola(testo)
+
+
+def _si_capisce_da_sola(testo: str) -> bool:
     testo = _la_domanda(testo)
     f, p = _liscio(testo), da_cercare._piatto(testo)
     if len(f.split()) < 3 or _CONTINUA.search(f) or _SCELTA.search(f) or _QUALE_DEI.search(f) or _RITOCCO.search(f) and len(f.split()) < 8:
@@ -171,6 +181,8 @@ def _richieste(stato: dict) -> tuple[str, str]:
     adesso = _messaggio(stato)
     if _intera(adesso) or stato.get("richiesta_intera") or _parla_d_altro(_liscio(adesso)):
         return adesso, ""
+    if (cambia_discorso.si_capisce(adesso) not in ("", "domanda") or cambia_discorso.un_conto(adesso)) and cambia_discorso.nuovo(adesso, stato.get("detti_prima") or []):   # «aggiungi le olive alla lista: pane, uova» dopo «chi c'è al banco il 6 gennaio? sta in turni.xlsx»: cercava sul web chi c'era al banco (1/1/2027)
+        return adesso, ""
     sue = [_corto(t.split("\n\n[Nota automatica")[0]) for chi, t in stato.get("detti_prima") or [] if chi == "user" and isinstance(t, str)]
     da = next((i for i in range(len(sue) - 1, -1, -1) if _intera(sue[i])), None)
     detti = [(chi, t) for chi, t in stato.get("detti_prima") or [] if isinstance(t, str)]
@@ -180,6 +192,8 @@ def _richieste(stato: dict) -> tuple[str, str]:
     if da is None or len(sue) - da > 5:
         prima = dopo_la_domanda.aspettava(stato)
         return adesso, "" if _liscio(prima) == _liscio(adesso) else prima.strip()[:1500]
+    if cambia_discorso.su_un_file(sue[da], proprio=True):   # «chi non ha pagato la quota? guarda soci.xlsx»: la risposta stava li', e «come unisco due pdf?» non si cerca insieme ai soci (1/1/2027)
+        return adesso, ""
     ultima = next((str(t) for chi, t in reversed(stato.get("detti_prima") or []) if chi == "assistant"), "")
     if len(adesso.split()) > (30 if _CHIEDEVA.search(ultima[-400:]) and not adesso.endswith("?") else 12):   # un discorso nuovo, e lungo
         return adesso, ""
@@ -339,7 +353,7 @@ def _a_mente(stato: dict, risposta: str) -> str:
     """«Trovami un frullatore sotto i 50 euro» → «il Verdolini X200 a 39,90 €», senza aver guardato da nessuna parte: prezzi e orari cambiano ogni giorno, e a memoria sono inventati (30/12/2026).
     Quelli detti «circa», i limiti che ha dato lui e i conti no: li riconoscono prezzi_letti e orari_letti."""
     from . import orari_letti, prezzi_letti   # qui: usano gia' questo file
-    if _VA_BENE_A_OCCHIO.search(chiesto := _liscio(" ".join(_richieste(stato)))) or _UN_CONSIGLIO_SULLE_ORE.search(chiesto):
+    if _VA_BENE_A_OCCHIO.search(chiesto := _liscio(" ".join(_richieste(stato)))) or _UN_CONSIGLIO_SULLE_ORE.search(chiesto) or _NEL_SUO_PROGRAMMA.search(chiesto) and not re.search(r"€|\beuro\b", risposta):
         return ""
     if (festa := cerco_ancora.la_festa(chiesto, cerca_bene.oggi_da_lui())) and re.search(rf"\b{festa.day} {giorno_giusto.MESI[festa.month - 1]}\b", _liscio(risposta)):   # «quando è martedì grasso nel 2027?» → «Il 9 febbraio 2027.»: e' giusto, lo dice il calendario (30/12/2026)
         return ""
@@ -356,6 +370,8 @@ def _recapiti_a_mente(stato: dict, risposta: str) -> str:
 # «Voglio andare a vedere l'Opera a Roma a gennaio» → titoli, venti date, orari e prezzi, senza aver guardato da nessuna parte (30/12/2026). Come lo chiede non conta: conta che la risposta e' un cartellone.
 _IN_CARTELLONE = re.compile(r"\b(?:in (?:programma|scena|cartellone|replica|tournee)|replich?e|recite|cartellone|botteghino|prevendit\w+|biglietteria|(?:prenota|compra|acquista)\w* (?:subito |online )?(?:i |il |un )?(?:post[oi]|bigliett[oi])|bigliett[oi]\W{0,4}(?:in vendita|da|a partire|online))\b")
 _QUANDO_E_QUANTO = re.compile(r"\b\d{1,2}[:.][0-5]\d\b|\b\d{1,2}(?:°|º)? (?:gennaio|febbraio|marzo|aprile|maggio|giugno|luglio|agosto|settembre|ottobre|novembre|dicembre)\b|(?<![\d.,])\d{1,4}(?:,\d\d)? ?€")
+# «Aggiungi al programma di domani una visita al museo»: gli orari li propone Jack, sono del suo programma e non del museo (1/1/2027)
+_NEL_SUO_PROGRAMMA = re.compile(r"\b(?:aggiung\w+|mett\w+|inseri\w+|togli\w*|spost\w+|infila\w*)\b[^.?!\n]{0,60}\b(?:(?:nel|al|dal) (?:mio |nostro )?(?:programma|itinerario|piano|calendario|giro)|(?:nella|alla|dalla) (?:mia |nostra )?(?:scaletta|lista|giornata|agenda))\b")
 _LO_INVENTA_JACK = re.compile(r"\b(?:organizz\w+|invent\w+|ipotizz\w+|immagin\w+|esempi\w*|simul\w+|(?:fammi|fai|crea\w*|prepara\w*|scriv\w+|proponi\w*|butta\w* giu) (?:(?:un|uno|una|il|la|lo) |l')?(?:\w+ )?(?:programma|scaletta|locandina|calendario|evento|serata|festa|spettacolo|concerto))\b")
 
 
@@ -434,7 +450,7 @@ def _l_aveva_promesso(stato: dict, risposta: str) -> str:
     """La frase di prima in cui diceva che avrebbe cercato appena lui gli diceva una cosa: gliel'ha detta, e non ha cercato. Una domanda corta che gli serve ancora («in che zona?») va bene."""
     from . import dove_eravamo   # solo qui
     prima, adesso = stato.get("detti_prima") or [], _la_domanda(_messaggio(stato))
-    if len(prima) < 2 or prima[-1][0] != "assistant" or not isinstance(prima[-1][1], str) or not adesso.strip() or dove_eravamo.solo_grazie(adesso) or len(risposta) < 260 and risposta.rstrip().endswith("?"):
+    if len(prima) < 2 or prima[-1][0] != "assistant" or not isinstance(prima[-1][1], str) or not adesso.strip() or dove_eravamo.solo_grazie(adesso) or cambia_discorso.nuovo(adesso, prima) or len(risposta) < 260 and risposta.rstrip().endswith("?"):
         return ""
     return next((" ".join(f.split())[:200] for f in lo_fa_jack._frasi(prima[-1][1][-6_000:]) if _CERCO_SE_MI_DICI.search(_liscio(f))), "")
 
@@ -477,11 +493,11 @@ def _non_letto(stato: dict, risposta: str, usato: bool) -> str:
     chiesto = "\n".join(_richieste(stato))
     f, testo = _liscio(chiesto), risposta[:8_000]
     quali = [r for r in (_COM_E_FINITA, _NUMERI_USCITI, _UNO_SCONTO, _UNA_MONETA) if r.search(f)]
-    chi = _CHI_C_E.search(chiesto)
+    chi = None if cambia_discorso._COL_SUO_FILE.search(chiesto) else _CHI_C_E.search(chiesto)   # «sta in turni.xlsx»: in rete non c'e'
     if not quali and not chi or _VA_BENE_A_OCCHIO.search(f):
         return ""
     if chi and len(testo) < 500 and not re.search(r"\b(?:non|nessun\w*|niente|not|no)\b", _liscio(testo)) and not [n for n in re.findall(r"(?<![.!?:] )(?<!^)\b[A-ZÀ-Ý][\w'’]{2,}", testo.strip()) if _liscio(n) not in f]:
-        return lo_fa_jack._frasi(testo)[0]   # «Stasera ci sono due cantanti e un'attrice.»: nemmeno un nome
+        return next(iter(lo_fa_jack._frasi(testo)), testo.strip()[:200])   # «Stasera ci sono due cantanti e un'attrice.»: nemmeno un nome
     letto = "\n".join(prezzi_letti._davanti(stato))[:prezzi_letti.QUANTO_SI_GUARDA]
     if _COM_E_FINITA in quali and not _TEMPO_FA.search(f):
         for m in _UN_PUNTEGGIO.finditer(testo):
@@ -521,10 +537,14 @@ def _chiede_e_basta(stato: dict, risposta: str) -> str:
 _DEL_DATO = frozenset("quanto quanta quanti quante costa costano costo costi costerebbe prezzo prezzi pago paga paghiamo spendo spendiamo viene vengono orario orari quando apre aprono chiude chiudono inizia comincia dove trova indirizzo telefono numero dimmi dammi sapere vorrei sono della dello delle degli dalla dalle nella nelle questo questa quello quella circa esatto esatta".split())
 
 
+# «Hai cancellato qualcosa?», «No, in questa chat non ho cancellato niente»: lo sa lui, in rete non c'e' (1/1/2027)
+_CHE_HAI_FATTO = re.compile(r"^\W*(?:(?:ma|scusa|senti|jack|ehi|allora|e)\W+){0,3}(?:mi |me l[oaie] |l[oaie] |ne )?(?:hai|avevi|have you|did you) (?:gia |mica |per caso |poi |anche )?(?:cancel|spost|cambiat|modific|elimin|salvat|tolt|mandat|inviat|toc+at|apert|chius|creat|mes+[oaie]|rinomin|copiat|scrit|fat+[oaie]|delet|mov|chang|sent|send)\w*[^.!\n]{0,80}\?")
+
+
 def dice(stato: dict, risposta) -> str:
     """La frase in cui dice di aver cercato, guardato o trovato, e non l'ha fatto; o i prezzi e gli orari detti a memoria. "" = va bene cosi', o non c'e' con che cosa cercare."""
     if (not isinstance(risposta, str) or not risposta.strip() or stato.get("mai_cercato", 0) >= VOLTE or stato.get("vocale") or stato.get("modo") == "piano" or stato.get("detto_no")
-            or "ricerca_web" not in str(stato.get("nomi_attivi") or "")):
+            or "ricerca_web" not in str(stato.get("nomi_attivi") or "") or _CHE_HAI_FATTO.search(_liscio(_messaggio(stato)[:300]))):
         return ""
     usato = _ha_usato(stato)
     if (mai := _non_letto(stato, risposta, usato)) and _dal_web(stato, _richieste(stato), lambda _r: True):

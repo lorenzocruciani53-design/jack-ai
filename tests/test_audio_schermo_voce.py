@@ -288,7 +288,12 @@ window.inviaMessaggioJack = async (testo, opzioni) => {
     ok("ed e' davvero al centro delle carte", Math.abs(mezzo(gal.querySelector(".vg-carta.attiva")) - mezzo(gal.querySelector(".vg-pista"))) < 8, mezzo(gal.querySelector(".vg-carta.attiva")) - mezzo(gal.querySelector(".vg-pista")));
     ok("conv-b17: la presentazione suona dall'altoparlante di Jack", await aspetta(() => JackAudio.inCorso(), 4000));
     gal.querySelector(".vg-chiudi").click();
-    ok("chiudendo le carte la presentazione tace", gal.hidden && !JackAudio.inCorso());
+    ok("chiudendo le carte la presentazione tace subito", !JackAudio.inCorso());
+    await JackVoce.scegliVoce();
+    await pausa(300);
+    ok("riaprendole mentre svaniscono restano aperte", !gal.hidden && !gal.classList.contains("esce"));
+    gal.querySelector(".vg-chiudi").click();
+    ok("chiudendole svaniscono e poi non ci sono piu'", await aspetta(() => gal.hidden, 1500));
     await JackVoce.scegliVoce();
     ok("§6: riaprendo, le stesse carte (niente sfere nuove)", !gal.hidden && PuntiniVoce.quante === 5 && gal.querySelectorAll(".vg-carta").length === 3, PuntiniVoce.quante);
     gal.querySelector(".vg-chiudi").click();

@@ -16,7 +16,7 @@ import random
 import re
 import string
 
-from . import avvisi, azioni_pc, da_riga_a_campi, da_un_file, divisa_dall_app, elenco_visto, estranei, lavoro_pc, menu, nomi_da_esempio, non_trovato, parole_vicine, pc_pagina, pronti_fogli, quello_giusto, questo_computer, truffe, un_file_per_riga, voci_che_mostrano
+from . import avvisi, azioni_pc, da_riga_a_campi, da_un_file, divisa_dall_app, elenco_visto, estranei, lavoro_pc, menu, nomi_da_esempio, non_trovato, parole_vicine, pc_pagina, pronti_fogli, quello_giusto, questo_computer, stesse_cartelle, truffe, un_file_per_riga, voci_che_mostrano
 from .quale_riga import liscio
 
 MASSIMO = 6   # passi fatti dall'app in una richiesta (o in una tappa)
@@ -265,6 +265,8 @@ def primo_sguardo(stato: dict) -> tuple[str, dict] | None:
     attivi = str(stato.get("nomi_attivi") or "")
     if stato.get("modo") == "piano" or not isinstance(chiesto, str) or _NON_LI.search(_A_CHE_ORA_CHIUDE.sub(" ", chiesto) if dopo or lavoro_pc._INDIRIZZO.search(chiesto) else chiesto):
         return None
+    if "pc_file_leggi" in attivi and da_un_file.sul_computer(stato) and estranei.chiesto_da_lui(stato) == chiesto and (due := stesse_cartelle.chiamata(chiesto)):
+        return "pc_file_leggi", due
     if not stato.get("sul_pc"):   # per cercare in un file non serve nessun programma: «mi serve il codice, l'avevo scritto in un file, non mi ricordo dove» (26/12/2026)
         parole = parole_vicine.da_cercare(chiesto) if "pc_file_leggi" in attivi and da_un_file.sul_computer(stato) else ""
         return ("pc_file_leggi", {"azione": "cerca", "cerca": parole}) if parole else None
@@ -469,6 +471,26 @@ def _di_quello_che_vuole(stato: dict, visto: dict, chiesto: str) -> tuple[bool, 
 
 # ---- il passo che non fa
 
+def _a_meta(stato: dict, a: dict) -> bool:
+    """«Aumenta tutto del 5 per cento», e ne ha scritto uno su quattro: quelli scritti sono uguali a questi, e gli altri mancano (ricontrollo dell'1/1/2027)."""
+    if a.get("che") != "compila" or not isinstance(a.get("righe"), list) or not (scritti := stato.get("numeri_scritti")):
+        return False
+    si = no = 0
+    for r in a["righe"][:2000]:
+        if not isinstance(r, dict):
+            return False
+        suo = next((scritti[n] for v in r.values() if isinstance(v, str) and (n := liscio(v).strip()) in scritti), {})
+        for k, v in r.items():
+            if isinstance(v, (int, float)) and not isinstance(v, bool):
+                if (c := suo.get(liscio(str(k)).strip())) is None:
+                    no += 1
+                elif abs(c - v) > 0.006:   # lei ne ha scritto un altro: il suo conto puo' essere quello giusto
+                    return False
+                else:
+                    si += 1
+    return bool(si and no)
+
+
 def _gia_fatta(stato: dict, nome: str, a: dict) -> bool:
     """L'ha gia' fatta lei, magari con parole un po' diverse: lo stesso campo, lo stesso file. Rifarla aggiungerebbe le righe due volte."""
     if stato.get("quaderno") and stato["quaderno"].gia_fallito(nome, a):
@@ -488,7 +510,7 @@ def _gia_fatta(stato: dict, nome: str, a: dict) -> bool:
                 return True
         elif nome in ("pc_foglio", "pc_file_cambia") and not (nome == "pc_foglio" and '"guarda"' in fatto):
             if not file or any(f in fatto for f in file):
-                return True
+                return not (nome == "pc_foglio" and _a_meta(stato, a))
         elif json.dumps(detti, ensure_ascii=False, default=str).lower()[:300].rstrip("}") in fatto:
             return True
     return False
@@ -546,6 +568,10 @@ def _nominato_adesso(stato: dict, c: tuple[str, dict]) -> bool:
             and not any(str(f[0]).startswith("pc_browser_") for f in stato.get("fatti_pc") or ()))
 
 
+# «I prezzi nuovi sono questi. Li scrivo nel file?»: l'ha gia' chiesto, e i numeri li ha contati il programma (1/1/2027)
+_CHIEDE_SE_FARLO = re.compile(r"\b(?:scriv|aggiorn|mett|salv|applic|proced|inser|modific|cambi|riport|facci|write|update|apply|save|proceed)\w{0,8}\b[^?\n]{0,100}\?", _I)
+
+
 def chiamata(stato: dict, nota, risposta=None) -> tuple[str, dict] | None:
     """Sta per chiudere: il passo che l'app puo' fare adesso al posto suo. nota: che cosa manca, detto dai controlli ("" = niente). None = si dice a lei, o la risposta va bene."""
     if nota and stato.get("cerca_adesso") and (fai := da_cercare_adesso(stato)):
@@ -560,6 +586,10 @@ def chiamata(stato: dict, nota, risposta=None) -> tuple[str, dict] | None:
     for c in pronte(nota):
         if (c[0] in _GUARDANO or c == stato.get("da_guardare") or c[0] == "pc_ognuno" and c[1].get("fai") == "leggi" or _nominato_adesso(stato, c)) and va(c):
             return c
+    if isinstance(risposta, str) and _CHIEDE_SE_FARLO.search(risposta[-1500:]) and risposta.count("?") <= 2 and (c := next((c for c in stato.get("gia_chieste") or () if va(c) and _tocca_adesso(stato, c)), None)):
+        return c
+    if isinstance(risposta, str) and (c := next((c for c in stato.get("da_fare_comunque") or () if va(c) and _tocca_adesso(stato, c)), None)):   # i documenti dal modello: la domanda su uno non ferma gli altri (da_modello.py, 1/1/2027)
+        return c
     if isinstance(risposta, str) and azioni_pc.domanda_vera(risposta):   # chiede una cosa vera all'utente: aspetta lui
         return None
     from . import mai_salvato   # solo qui: si appoggia a tante altre
@@ -594,7 +624,8 @@ def messaggio(stato: dict, fai: tuple[str, dict], detto: str = "", altre=()) -> 
     """La chiamata dell'app, scritta come quelle dell'AI. altre: quelle da fare subito dopo, nello stesso giro."""
     stato["dall_app"] = stato.get("dall_app", 0) + 1
     tutte = [*([(fai[0], a) for a in da_riga_a_campi.insieme(stato, fai[1])] if fai[0] == "pc_passi" else [fai]), *altre]
-    insieme = _sposta if _sposta(fai) else (lambda c: un_file_per_riga.suo(stato, c)) if un_file_per_riga.suo(stato, fai) else None
+    colonna = lambda c: c[0] == "pc_foglio" and c[1] in (stato.get("colonne_pronte") or ())  # noqa: E731 - due colonne chieste: l'app ne metteva una sola (1/1/2027)
+    insieme = _sposta if _sposta(fai) else (lambda c: un_file_per_riga.suo(stato, c)) if un_file_per_riga.suo(stato, fai) else colonna if colonna(fai) else None
     if insieme:   # la cartella divisa dall'app: tutti gli spostamenti insieme, e non una cartella per giro. E cosi' i file da scrivere, uno per ogni riga dell'elenco
         divisi, mancano = (stato.pop("divisi_adesso", ()), stato.get("manca_di_sicuro") or ()) if insieme is _sposta else ((), ())   # di questi si sa gia' che sono ancora li'
         tutte += [c for c in stato.get("da_fare_lei") or [] if insieme(c) and c not in tutte and c not in (stato.get("fatte_dall_app") or ()) and (c in divisi or c in mancano or not _gia_fatta(stato, *c))][:None if insieme is _sposta else un_file_per_riga.INSIEME]

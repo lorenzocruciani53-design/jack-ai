@@ -89,7 +89,7 @@ def pulito(stato: dict, argomenti: dict) -> tuple[dict, str, str]:
         if not modello:
             dentro.extend(m[0] for r in tenute for m in _SEGNAPOSTO.finditer(r))
         return "\n".join(tenute).rstrip() if len(tenute) < len(righe) else testo
-    nuovi = {k: _in_ogni_testo(v if k in ("testo", "contenuto") else _vero(v), fai) if k in ("sezioni", "testo", "tabella", "fogli", "diapositive", "contenuto") else v for k, v in argomenti.items()}
+    nuovi = {k: _in_ogni_testo(v if k in ("testo", "contenuto") and not re.match(r"\s*\[\s*\[", v if isinstance(v, str) else "") else _vero(v), fai) if k in ("sezioni", "testo", "tabella", "fogli", "diapositive", "contenuto") else v for k, v in argomenti.items()}
     if dentro and not stato.get("segnaposto_detto"):
         stato["segnaposto_detto"] = True
         return argomenti, "", (f"NON SCRITTO: nel testo hai lasciato {', '.join(f'«{d}»' for d in dict.fromkeys(dentro))}. Scrivi al suo posto quello vero: sta nella richiesta dell'utente o nei file che hai letto. Se non lo sai togli quella parte e, "
@@ -142,6 +142,15 @@ _NON_METTERLO = re.compile(r"\b(?:(?<!cose )(?<!frasi )da non (?:scriver|metter|
                            r"|nicht(?= (?:ins?|in (?:den|das|die)|auf den) )|nicht aufnehmen\b|weglassen\b|ne (?:l'|le |la |les )(?:mets|mettez) pas\b|ne pas (?:le |la |les )mettre\b|no (?:lo|la|los|las) pongas\b|no ponerl[oa]s?\b|nao (?:coloc|coloqu|escrev|mencion|inclu|ponh)[a-z]{1,4}\b)")
 _PER_CHI_LEGGE = re.compile(r"\b(?:password|codic[ei]|pin|credenzial[ei]|passwort|kennwort|mot de passe|contrasena|senha|clave|code)\b")   # «Il codice è personale, non dirlo a nessuno»
 _UNA_SORPRESA = re.compile(r"\b(?:a |una |di )?sorpres[ae]\b|\b(?:surprise|uberraschung\w{0,6}|surpresa)\b")   # «Festa a sorpresa per Nora: non dirlo a Nora!» va nell'invito
+# L'avviso della tombola da appendere in bacheca diceva «sorpresa per i 70 anni di Piero (acqua in bocca!)», e Piero la bacheca la legge (1/1/2027)
+_LO_LEGGONO_TUTTI = re.compile(r"\b(?:bachec\w*|append\w*|affigg\w*|affiss\w*|locandin\w*|manifest\w*|cartell[oi]\b|volantin\w*|avvis[oi]\b|facebook|instagram|sul sito|pubblic\w+|notice ?board|poster|flyer|aushang|affiche\w*|cartel(?:es)?\b|cartaz\w*)")
+# «Pesca a sorpresa, 2 euro a biglietto», «uova di Pasqua con sorpresa»: si vendono, non si tacciono (il quinto ricontrollo, 1/1/2027)
+_SORPRESE_DI_TUTTI = re.compile(r"\b(?:pesca|uov[ao]|sacchett\w|pentolacc\w|bust[ae]|scatol[ae]|pacc(?:o|hi)|calz[ae]|ovett\w|menu|estrazion\w|lotteria|ospit[ei]|premi\w?|regal\w|eggs?|bags?)(?: [a-z]{2,12}){0,2}? (?:a|con|con la|con le|e|di) sorpres[ae]\b|\bsorpres[ae] final[ei]\b|\bsorpres[ae] (?:per|a) (?:tutt[ie]|ognuno|chi)\b")
+_LUI_NON_LO_SA = re.compile(r"\bnon (?!dite che\b)(?:ne |lo )?(?:sa|dite|ditegli|ditele|dire|dirgli|deve)\b")
+_PER_UNO = re.compile(r"\s(?:a|ad|per|for|für|pour|para)\s(?:(?:il|la|lo|mio|mia|nostr[oa])\s){0,2}(?!(?:Capodanno|Natale|Pasqu|Ferragosto|Carnevale|Halloween|Epifania|Befana|San(?:t[oa'’i]|\s)|Silvestro|Immacolata|Ognissanti|Black|Festa|Saldi|Luned|Marted|Mercoled|Gioved|Venerd|Sabato|Domenica|"
+                      r"Gennaio|Febbraio|Marzo|Aprile|Maggio|Giugno|Luglio|Agosto|Settembre|Ottobre|Novembre|Dicembre|Tutt|Soci|Client|Bambin|Ospiti|Christmas|Easter|New\s|Weihnacht|Silvester|No[ëe]l|Navidad|Reyes|Ano\s|Año\s))[A-ZÀ-Ý][a-zà-ÿ]")
+_LA_FESTA_E_QUELLA = re.compile(r"\b(?:invit\w*|festa a sorpresa|surprise party|uberraschungs\w*|fete surprise|fiesta sorpresa|festa surpresa)\b")
+_NON_LO_SA = re.compile(r"\bacqua in bocca\b|\b(?:non (?:ne )?sa (?:ancora )?(?:niente|nulla)(?! (?:del|dell\w|dei|degli|di)\b)|non (?:lo )?deve (?:sapere|sapere niente|scoprir\w+)|non dit[eo](?:gli|le)? (?:niente|nulla)(?! a chi\b)(?! a \w{2,20} (?:del|dell\w|dei|degli|di)\b)|(?:non|senza) farglielo sapere|mi raccomando (?:il )?(?:silenzio|segreto)(?=\s?(?:[.!)]|$|con\s))|e' un segreto|keep it (?:a )?secret|don'?t tell (?:him|her|them)|(?:he|she) doesn'?t know)\b")
 _INCISO = re.compile(r"\(([^()\n]{3,140})\)")
 _UN_COMMENTO = re.compile(r"(?:tanto (?:non|nessuno|ormai|e' inutile)|boh|mah|bah|uffa|figurat\w{1,3}|mannaggia|che (?:palle|noia|barba|rottura)|ma dubito|chissa (?:se|quando|come)|ah(?:ah){1,5}|lol|sob|non so (?:se|ancora)|who knows|ugh|keine ahnung)\b")
 _PER_ALTRI = re.compile(r"\b(?:convoc|avvis|cartell[oi]\b|letter[ae]\b|invit|volantin|manifest|comunicat|comunicazion|circolar|annunci|locandin|append|affigg|bachec|mandar|inviar|spedir|pubblicar|consegnar|da dare|preventiv|offerta|relazion|verbale|bella (?:forma|copia)|presentabil"
@@ -243,15 +252,41 @@ def _del_non_scriverlo(vera: str, piana: str, sorpresa: bool = False) -> tuple[i
     return None
 
 
+# «bagno: la signora ci deve pensare, per adesso NON metterlo»: nel preventivo c'era una riga «Bagno | – | –» (1/1/2027)
+_UNA_VOCE = re.compile(r"\W{0,4}(?P<voce>[a-z][a-z']{2,20}(?: [a-z']{2,20}){0,2})\s?(?::|\s[–-]\s)\s?(?=\S)")
+_PER_ADESSO_NO = re.compile(r"\b(?:per (?:adesso|ora|il momento)|(?:ci|se ci) (?:dev\w+|vuol\w*|vogliono) pensare|ci (?:pensa|pensano)|da (?:decidere|confermare)|non (?:lo|la|li|le) (?:fa|fanno|vuole|vogliono)|ha(?:nno)? cambiato idea|ci ha(?:nno)? ripensato|"
+                            r"for now|not (?:sure|decided)|thinking about it|undecided|vorerst|pour l'instant|por ahora|por enquanto)\b")
+
+
+def _una_voce(piana: str) -> str:
+    """La voce che per adesso non va messa: "" = non e' questo."""
+    m = _UNA_VOCE.match(piana)
+    resto = piana[m.end():] if m else ""
+    if not m or not _PER_ADESSO_NO.search(resto):
+        return ""
+    # «non metterlo in laminato ma in parquet», «non scriverlo a nome del marito»: la voce ci va, e' il come che cambia
+    return m["voce"] if any(_BASTA.match(dopo := resto[x.end():]) and not re.match(r"\W{0,3}(?:ma|pero|bensi|piuttosto|but|sondern|mais|sino)\b", dopo) for r in (_NON_METTERLO, _NON_SCRIVERLO) for x in r.finditer(resto)) else ""
+
+
 def _private(testo: str, chiesto: str = "") -> list[tuple[int, str]]:
     """(numero di riga, il pezzo che chi l'ha scritta vuole tenere per se')."""
     vere = [unicodedata.normalize("NFC", " ".join(r.split())) for r in str(testo or "")[:200_000].split("\n")]
     piane, piano, fuori, sue = [_piatto(r) for r in vere], _piatto(str(chiesto or "")[:3000]), [], set()
-    sorpresa = any(_UNA_SORPRESA.search(p) for p in piane)
+    sorpresa = any(_UNA_SORPRESA.search(_SORPRESE_DI_TUTTI.sub(" ", p)) or (q := _UNA_SORPRESA.search(p)) and _PER_UNO.match(v[q.end():q.end() + 60]) for v, p in zip(vere, piane))
+    if sorpresa and _LO_LEGGONO_TUTTI.search(piano) and not _LA_FESTA_E_QUELLA.search(piano):
+        for i, (vera, piana) in enumerate(zip(vere, piane)):
+            for m in re.finditer(r"(?:[^.!?;]|[.!?;](?!\s))+(?:[.!?;]{1,3}|\Z)", piana):
+                # «regalo a sorpresa per Piero, che non sa niente»: si dice regalo, ma e' la sorpresa di uno solo (il sesto ricontrollo, 1/1/2027)
+                per_uno = (q := _UNA_SORPRESA.search(m[0])) and _PER_UNO.match(vera[m.start() + q.end():m.start() + q.end() + 60])
+                if _UNA_SORPRESA.search(m[0] if per_uno else _SORPRESE_DI_TUTTI.sub(" ", m[0])) and (_NON_LO_SA.search(m[0]) or _NON_LO_SA.search(piana[m.end():m.end() + 90]) or per_uno and _LUI_NON_LO_SA.search(piana[m.start():m.end() + 60])):
+                    fuori.append((i, vera[m.start():m.end()].strip()))
     for i, (vera, piana) in enumerate(zip(vere, piane)):
         if len(fuori) >= 40:
             break
         if not piana or i in sue:
+            continue
+        if _una_voce(piana):
+            fuori.append((i, vera))
             continue
         if (m := _PER_SE.match(piana)):
             if not re.search(r"\w", piana[m.end():]):
@@ -323,7 +358,7 @@ def solo_per_se(stato: dict, argomenti: dict) -> tuple[dict, str, str]:
     file = file if isinstance(file, str) else next(iter(file), "") if isinstance(file, (list, tuple)) else ""
     suo = liscio(re.split(r"[\\/]", str(file or ""))[-1]).strip()
     fonti = [*(t for nome, t in _letti(stato) if not (suo and suo in liscio(nome))), *([chiesto] if chiesto.count("\n") >= 2 else [])]
-    private, incisi, resto, quanto = [], set(), [] if chiesto.count("\n") >= 2 else [chiesto], 0
+    private, incisi, voci, resto, quanto = [], set(), set(), [] if chiesto.count("\n") >= 2 else [chiesto], 0
     for t in fonti:
         if (quanto := quanto + len(t)) > 600_000:
             break
@@ -331,11 +366,14 @@ def solo_per_se(stato: dict, argomenti: dict) -> tuple[dict, str, str]:
         for i, pezzo in sue:
             righe[i] = " ".join(righe[i].split()).replace(pezzo, " ")
         private += [p for _i, p in sue]
+        voci |= {v for _i, p in sue if (v := _una_voce(_piatto(p)))}
         incisi |= {" ".join(liscio(i).split()) for i in _incisi(t)}
         resto.append("\n".join(righe))
     if not private and not incisi:
         return argomenti, "", ""
     altrove = _sue("\n".join(resto))
+    voci = {v for v in voci if not _sue(v) & altrove}   # «bagno» detto anche in un'altra riga: allora c'e' dell'altro, e non si tocca
+    della_voce = re.compile(rf"\W{{0,4}}(?:{'|'.join(map(re.escape, voci))})(?:\Z|\s?[:(,–-]| (?:escluso|esclusa|per ora|per adesso|da confermare|da decidere)\b)") if voci else None
     cose = [(tutte, tutte - altrove, {liscio(n) for n in re.findall(r"(?<!\A)(?<![.!?:] )\b[A-ZÀ-Þ][a-zà-ÿ]{2,}|\A[A-ZÀ-Þ][a-zà-ÿ]{2,}(?= (?:è|ha|deve|non)\b)|(?<=: )[A-ZÀ-Þ][a-zà-ÿ]{2,}", p)}) for p in dict.fromkeys(private[:60]) if (tutte := _sue(p))]
     via, dentro = [], []
 
@@ -354,6 +392,9 @@ def solo_per_se(stato: dict, argomenti: dict) -> tuple[dict, str, str]:
         return False
 
     def riga_buona(riga: str) -> str | None:
+        if della_voce and della_voce.match(_piatto(riga)):
+            via.append(" ".join(riga.split())[:100])
+            return None
         frasi = re.split(r"(?<=[.!?;])(\s{1,3})", riga)
         tenute = [f for f in frasi if not re.search(r"\w", f) or not privata(f)]
         if len(tenute) == len(frasi):
@@ -376,7 +417,7 @@ def solo_per_se(stato: dict, argomenti: dict) -> tuple[dict, str, str]:
 
     def tutto(x, quanto: int = 0):
         if isinstance(x, list) and any(isinstance(r, list) for r in x):   # una tabella: «Serra | 3 rate arretrate» si guarda tutta insieme
-            fila = [r for r in x if not (isinstance(r, list) and cose and privata(" ".join(str(c) for c in r if isinstance(c, (str, int, float)))))]
+            fila = [r for r in x if not (isinstance(r, list) and (r and della_voce and della_voce.match(_piatto(str(r[0]))) or cose and privata(" ".join(str(c) for c in r if isinstance(c, (str, int, float))))))]
             via.extend(" ".join(str(c) for c in r)[:100] for r in x if r not in fila)
             x = fila
         if isinstance(x, str) or quanto > 8:

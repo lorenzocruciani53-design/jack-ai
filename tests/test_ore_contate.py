@@ -86,6 +86,22 @@ def a_caso(seme):
 esiti = [a_caso(s) for s in range(600)]
 ver(False not in esiti and esiti.count(True) > 560, "600 elenchi inventati: mai un numero sbagliato", (esiti.count(True), esiti.count(False), esiti.count(None)))
 
+# ---- «no» accanto a un orario (1/1/2027): «15-20 no cena» e' un turno fatto
+def col_no(commento):
+    """(ore di gennaio, righe non contate, righe da guardare) di quattro turni, 15 ore, e il commento accanto a quello di 5."""
+    c = O.conta(f"Ore di gennaio\n4/1 8-12\n5/1 15-20 {commento}\n7/1 9-12\n8/1 9-12")
+    return c and (c["totale"] / 60, sum(len(g["fuori"]) for g in c["gruppi"].values()), len(c["dubbie"]))
+
+
+for commento in ("", "no cena", "no km", "no rimborso", "no auto", "no festivo", "no trasferta", "no macchina", "no notte", "no bambini", "no ritardo", "no scuola", "no IVA", "no dinner", "no Ada, da sola", "no rimborso km", "no pagata", "no straordinario", "ma no caffè", "(no compiti)"):
+    ver(col_no(commento) == (15, 0, 0), f"«15-20 {commento}»: il turno l'ha fatto", col_no(commento))
+for commento in ("no", "NO", "no.", "NO!", "no, malata", "no malata", "no perché pioveva", "no xché ero via", "no ho fatto cambio", "no, ho fatto cambio", "no era malata", "no è malata", "no c'era sciopero", "no (malata)", "no - ferie", "no stavo male", "no per malattia", "no lei malata", "no venuta", "no andata", "nein, krank", "no because sick", "no pude ir", "no lavoro"):
+    ver(col_no(commento) == (10, 1, 0), f"«15-20 {commento}»: quel turno non l'ha fatto", col_no(commento))
+for commento in ("no?", "no ferie", "no il pomeriggio", "no turno di notte", "no Giulia, malata", "no ma poi recuperata", "não jantar"):
+    ver(col_no(commento) == (15, 0, 1), f"«15-20 {commento}»: lo guarda chi legge, e non si dice «esatte»", col_no(commento))
+n = O.nota({}, "quante ore ho fatto a gennaio?", "ore.txt", "Ore di gennaio\n4/1 8-12\n5/1 15-20 no cena\n7/1 9-12\n8/1 9-12 no km\n")
+ver("Gennaio: 15 ore (4 volte)" in n and "NON contata" not in n, "«no cena» e «no km»: 15 ore, e non 7", n)
+
 # ---- quando se ne parla
 for chiesto, si in ((CHIESTO, True), ("Quante ore ha fatto Giulia a dicembre?", True), ("Sposta Marini alle ore 17", False), ("A che ora viene l'idraulico?", False), ("Il negozio è aperto 24 ore?", False), ("Calcola gli straordinari di marzo", True),
                     ("How many hours did she work?", True), ("What are the opening hours?", False), ("Wie viele Stunden hat sie gearbeitet?", True), ("Riassumi il verbale", False)):

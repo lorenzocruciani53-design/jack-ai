@@ -132,6 +132,30 @@ ver("semaforo?" in chieste[0] and "Massimo 40" not in chieste[0] and "[500,350]"
 asyncio.run(R._descrivi_schermo({"larghezza": 1280, "altezza": 720, "finestre": []}))
 ver("Massimo 40" in chieste[1], "senza domanda (e coi PC di prima): la descrizione di sempre")
 
+# --- le foto adesso non le guarda nessuno: una volta provato, lo strumento non c'e' piu' fino alla fine del lavoro (1/1/2027, l'AI lo richiamava cinque volte)
+async def mai(*_a, **_k):
+    raise R.AIRouterError("pieno")
+
+
+async def lavora():
+    visti = []
+
+    async def subito(_messages, _model, tools):
+        visti.append({t["function"]["name"] for t in tools or []})
+        return {"choices": [{"message": {"role": "assistant", "content": "ok"}}]}
+    R._chiama_con_riserve_subito, R._chiama_muta = subito, mai
+    R._LAVORO_PC.set({"finestre": [], "cartella_sua": False})
+    domanda = [{"role": "system", "content": "Sei Jack."}, {"role": "user", "content": "nel gestionale aperto sul pc quante righe ci sono?"}]
+    await R._chiama_con_riserve(domanda, "m", R.TOOLS_SCHERMO)
+    detto = await R._descrivi_schermo({"larghezza": 1280, "altezza": 720, "finestre": []}, "Quante righe?", stato=(st := {}))
+    await R._chiama_con_riserve(domanda, "m", R.TOOLS_SCHERMO)
+    return visti, detto, st
+_suoi = R._chiama_con_riserve_subito, R._chiama_muta
+visti, d, st = asyncio.run(lavora())
+R._chiama_con_riserve_subito, R._chiama_muta = _suoi
+ver("pc_guarda_schermo" in visti[0] and "pc_guarda_schermo" not in visti[1] and "pc_leggi_schermo" in visti[1] and len(visti[1]) >= len(visti[0]) - 1 and "non si riescono a guardare" in d and st["immagini_ferme"],
+    "le foto non si leggono: da li' in poi pc_guarda_schermo non c'e', e tutto il resto si'", (sorted(visti[0] ^ visti[1]), d[:200]))
+
 # --- dal server: lo strumento c'e', chiede l'azione giusta, e un clic su «Invia» letto cosi' si riconosce
 fatte = []
 

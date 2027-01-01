@@ -24,7 +24,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 
 from . import date_piccole
-from . import conti_comuni, conti_detti, pronte, tempo
+from . import conti_comuni, conti_detti, pronte, prove_lette, tempo
 
 # ---------------------------------------------------------------- 1. smistamento
 
@@ -469,8 +469,9 @@ class Quaderno:
     _COMANDI = {"esegui_comando", "pc_comando"}
     # «Non l'ho riscritto: il file e' cambiato, guardalo»: guardato il file, la stessa identica chiamata e' giusta.
     # Lo stesso sullo schermo: «Non ho toccato niente: davanti c'e' un'altra finestra», con l'elenco nuovo.
+    # «NON SCRITTO ANCORA: quel foglio non l'avevi letto, l'ho aperto io»: coi numeri davanti la stessa chiamata puo' essere quella giusta, e veniva respinta come gia' fallita (1/1/2027).
     # Le fermate che valgono una volta sola («NON CREATO: le ore non tornano», «NON RINOMINATO ANCORA»): la stessa chiamata, ripetuta, puo' essere quella giusta. Alla terza basta.
-    _DA_RIVEDERE = re.compile(r"NON (?:RINOMINATO|SPOSTATO|CREAT[OA]|AGGIUNTO|SCELTO|SALVATO)\b|NON CAMBIATO: quest[ae] rig(?:a c'e'|he ci sono) gia' nel foglio|NON PREMUTO: (?:prima controlla\.|da quando questa pagina)|NON HO CAMBIATO PAGINA: prima salva\.|NON ACCETTATO: |Errore: (Non l'ho (riscritto|scritto|eliminato)\b|(non ho potuto cliccare il campo [^\n]*?: )?"
+    _DA_RIVEDERE = re.compile(r"NON (?:SCRITTO ANCORA|RINOMINATO|SPOSTATO|CREAT[OA]|AGGIUNTO|SCELTO|SALVATO)\b|NON CAMBIATO ANCORA\b|NON CAMBIATO: quest[ae] rig(?:a c'e'|he ci sono) gia' nel foglio|NON PREMUTO: (?:prima controlla\.|da quando questa pagina)|NON HO CAMBIATO PAGINA: prima salva\.|NON ACCETTATO: |Errore: (Non l'ho (riscritto|scritto|eliminato)\b|(non ho potuto cliccare il campo [^\n]*?: )?"
                               r"Non ho toccato niente\b)")
     _MUOVONO = {"pc_clicca", "pc_clicca_elemento", "pc_scrivi_testo", "pc_premi_tasti", "pc_scorri", "pc_trascina", "pc_apri",
                 "pc_finestre", "pc_chiudi", "pc_messaggio", "pc_finestra_usa", "pc_browser_apri", "pc_browser_clicca", "pc_browser_scrivi",
@@ -480,7 +481,7 @@ class Quaderno:
     _PASSA_DA_SOLO = re.compile(r"Errore: [^\n]*(altro lavoro di Jack|L'utente sta usando il PC)")
     # Chi dice «rifai questa stessa chiamata: questa volta parte», e chi ferma una volta sola per come e' scritta una cosa: rifatta uguale trovava «hai gia' provato esattamente questa azione»,
     # e il promemoria delle 17 non nasceva mai (26/12/2026). Le altre fermate restano ferme: chi ripete uguale di solito sta girando a vuoto.
-    _INVITA = re.compile(r"\b(?:rifai|ripeti) (?:questa|la) stessa (?:identica )?(?:chiamata|azione)(?! (?:con|co[il]|ma|senza|usando)\b)|^NON FATTO: mentre lo diceva l'utente si e' corretto|"
+    _INVITA = re.compile(r"\b(?:rifai|ripeti|rimanda) (?:questa|la) stessa (?:identica )?(?:chiamata|azione)(?! (?:con|co[il]|ma|senza|usando)\b)|^NON FATTO: mentre lo diceva l'utente si e' corretto|"
                          r"^NON SCRITTO: (?:nel testo hai lasciato «|«[^\n]{1,400}» (?:racconta una cosa che l'utente ha detto solo a te|dice agli altri una cosa che negli appunti))")
 
     def registra(self, nome: str, argomenti: dict, risultato: str, errore_extra: str = "") -> str:
@@ -612,14 +613,14 @@ def con_i_messaggi_di_prima(domanda: str, prima: str) -> str:
 
 
 async def secondo_parere(domanda: str, bozza: str, dati: str, chiama, indipendente: str = "",
-                         insidiosa: bool = False, prima: str = "") -> str | None:
+                         insidiosa: bool = False, prima: str = "", dai_documenti: bool = False) -> str | None:
     """Ritorna la risposta corretta oppure None se la bozza va bene (o il revisore non risponde
-    in tempo: meglio consegnare la bozza che far aspettare). `chiama(messages)` -> testo."""
+    in tempo: meglio consegnare la bozza che far aspettare). `chiama(messages)` -> testo. dai_documenti: la risposta viene da file letti per intero, e un nome che li' non c'e' e' inventato."""
     if not bozza or len(bozza) < 40:
         return None
     contenuto = (AVVISO_TRABOCCHETTO if insidiosa else "") + (_DI_PRIMA.format(prima) if prima else "") + f"DOMANDA:\n{domanda[:4000]}\n\n"
     if dati:
-        contenuto += f"DATI RACCOLTI CON GLI STRUMENTI:\n{dati[:6000]}\n\n"
+        contenuto += f"DATI RACCOLTI CON GLI STRUMENTI:\n{dati[:24000 if dai_documenti else 9600]}\n\n"
     if indipendente:
         contenuto += f"SOLUZIONE INDIPENDENTE DI UN ALTRO MODELLO:\n{indipendente[:4000]}\n\n"
     contenuto += f"BOZZA:\n{bozza[:12000]}"
@@ -639,6 +640,8 @@ async def secondo_parere(domanda: str, bozza: str, dati: str, chiama, indipenden
     if not errore or len(errore.group(1).strip()) < 15:
         return None
     corretta = m.group(1).strip()
+    if dai_documenti and prove_lette.nomi_inventati(f"{errore.group(1)}\n{corretta}", bozza, domanda, dati, prima, indipendente):
+        return None
     # Un revisore che taglia mezza risposta non la sta correggendo: la sta peggiorando.
     if len(corretta) < max(40, len(bozza) * 0.6):
         return None

@@ -1,86 +1,52 @@
-"""Archivio vero (Supabase, imitato: niente servizi veri): una chat con piu' di 1000 messaggi si legge tutta (prima
-mancavano proprio i piu' recenti, Supabase ne da' 1000 per richiesta) e con centinaia di chat la ricerca manda gli
-id a gruppi (prima l'indirizzo diventava troppo lungo)."""
-import os, pathlib, sys
-sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
-os.environ.update(SUPABASE_URL="", SUPABASE_KEY="", DATI_LOCALI="", SECRET_KEY="t")
-from app import storage
+"""Tante richieste normali una dopo l'altra nella stessa chat (1/1/2027): ognuna con la mossa giusta e la risposta giusta. Nessun controllo deve fermarla, rimandarla o aggiungerci una nota per colpa di quello che si era
+detto prima. Alla prima prova ne rovinava una su dodici: «dimmi una barzelletta», dopo «aggiungi il sale alla lista», usciva con «Ho solo guardato, sul computer non ho cambiato niente».
 
-ok = True
+python test_chat_lunghe.py [quante chat] [seme]"""
+import io
+import contextlib
+import pathlib
+import random
+import sys
 
+QUI = pathlib.Path(__file__).resolve().parent
+QUANTE, SEME = int(sys.argv[1]) if len(sys.argv) > 1 else 5, int(sys.argv[2]) if len(sys.argv) > 2 else 7
+sys.argv[1:] = ["nessuna"]   # di test_domande_normali servono solo gli elenchi
+testo = (QUI / "test_domande_normali.py").read_text(encoding="utf-8")
+inizio, chiacchiere = testo.index('\nif PARTE in ("", "3"):'), testo.index("# ---- chiacchiere a piu' battute")
+spazio = {"__file__": str(QUI / "test_domande_normali.py"), "__name__": "elenchi"}
+with contextlib.redirect_stdout(io.StringIO()):
+    exec(compile(testo[:inizio] + "\n" + testo[chiacchiere:testo.index("\nif PARTE in", chiacchiere)], "test_domande_normali.py", "exec"), spazio)
+jack, ver, fine, da_leggere, da_cambiare = (spazio[n] for n in ("jack", "ver", "fine", "da_leggere", "da_cambiare"))
+import casa_finta  # noqa: E402
 
-def ver(c, m, extra=""):
-    global ok
-    print(("OK   " if c else "FAIL ") + m, "" if c else extra)
-    ok &= bool(c)
-
-
-RICHIESTE = []
-
-
-class _Query:
-    def __init__(s, db, tabella):
-        s.db, s.tabella, s.filtri, s.n, s.ordini, s.da, s.a, s.cancella, s.conta = db, tabella, [], None, [], None, None, False, False
-    def select(s, *_a, count=None): s.conta = count == "exact"; return s
-    def eq(s, col, v): s.filtri.append(lambda r: r.get(col) == v); return s
-    def gte(s, col, v): s.filtri.append(lambda r: (r.get(col) or "") >= v); return s
-    def in_(s, col, vals):
-        RICHIESTE.append(len(vals))
-        vals = set(vals); s.filtri.append(lambda r: r.get(col) in vals); return s
-    def ilike(s, col, modello): t = modello.strip("%").lower(); s.filtri.append(lambda r: t in r[col].lower()); return s
-    def order(s, col, desc=False): s.ordini.append((col, desc)); return s
-    def limit(s, n): s.n = n; return s
-    def range(s, da, a): s.da, s.a = da, a; return s
-    def delete(s): s.cancella = True; return s
-    def execute(s):
-        righe = [r for r in s.db[s.tabella] if all(f(r) for f in s.filtri)]
-        if s.cancella:
-            s.db[s.tabella] = [r for r in s.db[s.tabella] if r not in righe]
-            return type("R", (), {"data": righe, "count": None})()
-        for col, desc in reversed(s.ordini):
-            righe.sort(key=lambda r: r.get(col) if r.get(col) is not None else "", reverse=desc)
-        conta = len(righe)
-        righe = righe[:1000]  # come Supabase: mai piu' di 1000 righe
-        if s.da is not None:
-            righe = [r for r in s.db[s.tabella] if all(f(r) for f in s.filtri)]
-            for col, desc in reversed(s.ordini):
-                righe.sort(key=lambda r: r.get(col) if r.get(col) is not None else "", reverse=desc)
-            righe = righe[s.da:s.a + 1][:1000]
-        if s.n:
-            righe = righe[:s.n]
-        return type("R", (), {"data": righe, "count": conta if s.conta else None})()
-
-
-class _Client:
-    def __init__(s, db): s.db = db
-    def table(s, nome): return _Query(s.db, nome)
-
-
-db = {"conversations": [{"id": "lunga", "title": "Lunga", "username": "eva", "updated_at": "2026-12-01"}], "messages": []}
-for i in range(2500):
-    db["messages"].append({"id": i, "conversation_id": "lunga", "role": "user" if i % 2 == 0 else "assistant",
-                           "content": f"messaggio {i}", "created_at": f"2026-12-01T{i // 3600:02d}:{i // 60 % 60:02d}:{i % 60:02d}"})
-b = storage._BackendSupabase.__new__(storage._BackendSupabase)
-b.client = _Client(db)
-b.conv_bloccate = lambda _u: set()
-
-tutti = b.tutti_messaggi("lunga")
-ver(len(tutti) == 2500 and tutti[-1]["content"] == "messaggio 2499", "si leggono tutti i 2500 messaggi, anche gli ultimi", len(tutti))
-ver(len(b.messaggi("lunga")) == 2500, "messaggi() senza limite: tutti")
-ultimi = b.messaggi("lunga", limit=3)
-ver([m["content"] for m in ultimi] == ["messaggio 2497", "messaggio 2498", "messaggio 2499"], "con il limite: gli ultimi, in ordine", ultimi)
-ver(len(b.messaggi_per_ai("lunga")) == 2500, "per l'AI: tutti")
-b.tronca_messaggi("lunga", 2400)
-ver(len(b.tutti_messaggi("lunga")) == 2400, "tronca dopo il 2400° messaggio")
-
-for i in range(300):
-    db["conversations"].append({"id": f"c{i:03d}", "title": f"Chat {i}", "username": "eva", "updated_at": f"2026-11-{i % 28 + 1:02d}"})
-    db["messages"].append({"id": 10000 + i, "conversation_id": f"c{i:03d}", "role": "user", "content": f"la torta {i}",
-                           "created_at": f"2026-11-{i % 28 + 1:02d}T10:00:00"})
-RICHIESTE.clear()
-trovati = b.cerca_messaggi("eva", "torta", limit=40, per_chat=2)
-ver(len(trovati) == 40 and max(RICHIESTE) <= 80, f"300 chat: la ricerca manda gli id a gruppi (al massimo {max(RICHIESTE)})")
-ver([t["data"] for t in trovati] == sorted([t["data"] for t in trovati], reverse=True), "risultati dal piu' recente")
-ver(len(b.elenca_conversazioni("eva")) == 301, "tutte le chat in elenco")
-print("TUTTO OK" if ok else "QUALCOSA NON VA")
-sys.exit(0 if ok else 1)
+for nome in ("ESITI", "esiti", "_ESITI"):   # le prove di prima non si ricontano
+    if isinstance(getattr(casa_finta, nome, None), list):
+        getattr(casa_finta, nome).clear()
+A_PAROLE = [("parole", che, [], risposta) for che, risposta in spazio["A_VOCE"]]
+COI_FILE = [("leggere", x[0], [x[1]], x[2]) for x in spazio["SUI_FILE"]] + [("cambiare", x[0], x[1], x[2]) for x in spazio["LAVORI"]]
+altri = (QUI / "test_lavori_normali.py").read_text(encoding="utf-8")
+with contextlib.redirect_stdout(io.StringIO()):
+    exec(compile(altri[:altri.index("\nfrom app import documento_detto")], "test_lavori_normali.py", "exec"), curricula := {"__name__": "elenchi"})
+COI_FILE += [("curriculum", x[0], x[1], x[2]) for x in curricula["LAVORI"]]
+LE_CASE = {"leggere": da_leggere, "cambiare": da_cambiare, "curriculum": curricula["casa"]}
+caso = random.Random(SEME)
+for chat in range(QUANTE):
+    storia, richieste = [], caso.sample(COI_FILE, 9) + caso.sample(A_PAROLE, 6)
+    caso.shuffle(richieste)
+    for tipo, che, mosse, risposta in richieste:
+        LE_CASE.get(tipo, da_cambiare)()
+        r, volte = jack(che, *mosse, *[risposta] * 4, prima=storia[-20:])
+        storti = [str(m.get("content"))[:160] for m in volte[-1] if m.get("role") == "tool" and (str(m.get("content")).startswith(("Errore", "NON ")) or "caduto" in str(m.get("content")))]
+        note = [str(m["content"])[50:230] for v in volte for m in v if m.get("role") == "user" and "Jack, non dell'utente" in str(m.get("content"))]
+        ver(len(volte) == len(mosse) + 1 and r["reply"].strip() == risposta.strip() and not storti, f"chat {chat + 1}: «{che[:60]}» dopo «{storia[-2]['content'][:40] if storia else ''}»", (len(volte), note[:1], storti, r["reply"][-120:]))
+        storia += [{"role": "user", "content": che}, {"role": "assistant", "content": risposta, "azioni": r.get("azioni") or []}]   # come si salva la chat vera
+# «Anche l'olio», «no niente febbre», «anzi chiamala Vacanze»: a che cosa rispondono non cambia, qualunque cosa ci fosse prima nella chat.
+DETTE = [(x[1], x[3], [] if x[0] == "parole" else ["pc_file_leggi"] if x[0] == "leggere" else ["pc_file_cambia"]) for x in COI_FILE + A_PAROLE]
+for prima, che, mosse, risposta in spazio["SEGUITI"]:
+    da_cambiare()
+    (casa_finta.SC / "Viaggio").mkdir(exist_ok=True)
+    storia = [m for q, r, a in caso.sample(DETTE, caso.randint(1, 5)) for m in ({"role": "user", "content": q}, {"role": "assistant", "content": r, "azioni": a})] + list(prima)
+    r, volte = jack(che, *mosse, *[risposta] * 4, prima=storia[-20:])
+    note = [str(m["content"])[50:230] for v in volte for m in v if m.get("role") == "user" and "Jack, non dell'utente" in str(m.get("content"))]
+    ver(len(volte) == len(mosse) + 1 and r["reply"].strip() == risposta.strip(), f"un seguito, in una chat lunga: «{che[:60]}»", ([m["content"][:60] for m in storia if m["role"] == "user"][-3:], note[:1], r["reply"][-120:]))
+fine()

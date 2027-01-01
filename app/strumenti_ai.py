@@ -951,10 +951,11 @@ TOOLS_SISTEMA = [
                 "secondi": {"type": "integer", "description": "tempo massimo (predefinito 60)"}}, ["comando"]),
     # I file dell'utente (app/file_pc.py sul PC, ai_router._esegui_file qui)
     _strumento("pc_file_leggi", "Guarda tra i FILE DELL'UTENTE sul suo PC, senza mouse: elenca una cartella, cerca un file sapendo solo qualche "
-               "parola del nome o di quello che c'e' scritto dentro, leggi che cosa c'e' scritto (anche PDF, Word, Excel, PowerPoint, e le foto di scontrini e documenti, le schermate salvate, le scansioni). Le cartelle si dicono per nome: Desktop, "
+               "parola del nome o di quello che c'e' scritto dentro, leggi che cosa c'e' scritto (anche PDF, Word, Excel, PowerPoint, e le foto di scontrini e documenti, le schermate salvate, le scansioni), confronta due cartelle con quelle dentro (che cosa manca, che cosa e' diverso). Le cartelle si dicono per nome: Desktop, "
                "Download, Documenti, Immagini, Musica, Video, o «Desktop/Fatture». Usalo al posto di Esplora file e dei comandi.",
-               {"pc": _PC_SCELTA, "azione": {"type": "string", "enum": ["elenca", "cerca", "leggi"]},
+               {"pc": _PC_SCELTA, "azione": {"type": "string", "enum": ["elenca", "cerca", "leggi", "confronta"]},
                 "cartella": {"type": "string", "description": "dove guardare; per «cerca» si puo' lasciare vuota: guarda dappertutto"},
+                "con": {"type": "string", "description": "confronta: l'altra cartella"},
                 "cerca": {"type": "string", "description": "cerca: parole del nome («contratto affitto»), o scritte dentro («garanzia caldaia»), o «*.pdf»; elenca: solo quelli cosi'; "
                           "leggi: solo i punti del testo che ne parlano"},
                 "file": {"type": "string", "description": "leggi: il nome o il percorso del file. Piu' d'uno si leggono in UN colpo (fino a 12): «*.pdf» con la sua «cartella», o i nomi separati da «;»"},
@@ -980,11 +981,12 @@ TOOLS_SISTEMA = [
                 "in": {"type": "string", "description": "dove metterli, o dove aprire lo zip («Desktop/Fatture»): se la cartella non c'e' la crea. Per comprimi anche il nome "
                        "dello zip («Desktop/foto.zip»)"},
                 "per": {"type": "string", "enum": ["anno", "mese", "giorno", "tipo", "formato", "iniziale"], "description": "sposta o copia: una cartella per ogni anno, mese, tipo…: le crea e le riempie da solo"},
+                "stesse_cartelle": {"type": "boolean", "description": "sposta o copia: true = ognuno in «in» nella stessa sottocartella che ha in «cartella»; quello che c'e' gia' non si tocca"},
                 "cerca": {"type": "string", "description": "cambia_testo: le parole da cambiare, come sono scritte adesso nel file; scrivi: le parole della riga dopo cui aggiungere «testo»"},
                 "pagine": {"type": "string", "description": "dividi: quali, es. «3-5», «2, 7», «ultima», «1-3; 4-6» (due file), «ogni 2»; vuoto = un file per ogni pagina"},
                 "gira": {"type": "string", "enum": ["90", "180", "270"], "description": "dividi: gira le pagine (90 = verso destra)"},
                 "nomi": {"type": "array", "items": {"type": "string"}, "description": "rinomina: i nomi nuovi nello stesso ordine di «file», oppure uno "
-                         "solo con {n} per numerarli tutti («Sardegna {n}»)"},
+                         "solo con {n} per numerarli tutti («Sardegna {n}»); comprimi: come si chiamano dentro allo zip"},
                 "ordina": {"type": "string", "enum": ["nome", "data", "recenti", "grandezza"], "description": "in che ordine numerarli (data = dal piu' vecchio)"},
                 "testo": {"type": "string", "description": "scrivi: il testo del file; cambia_testo: come devono diventare quelle parole; traduci: «in inglese»; riscrivi: come («piu' formale»)"},
                 "righe": {"type": "array", "items": {"type": "object"}, "description": "sposta_righe: quali righe, e sotto a quale titolo vanno"},
@@ -994,7 +996,7 @@ TOOLS_SISTEMA = [
                 "in_cima": {"type": "boolean", "description": "scrivi: true per aggiungerlo in cima"},
                 "sostituisci": {"type": "boolean", "description": "scrivi: true solo se l'utente vuole cambiare il file che c'e' gia'"},
                 "formato": {"type": "string", "description": "converti: jpg, png, webp, gif, bmp, tiff, ico o pdf"},
-                "lato": {"type": "integer", "description": "converti: il lato piu' lungo in pixel, per rimpicciolire (per una mail 1600)"},
+                "lato": {"type": "integer", "description": "converti, comprimi: il lato piu' lungo in pixel, per rimpicciolire (per una mail 1600)"},
                 "peso": {"type": "string", "description": "converti un PDF in PDF: quanti megabyte al massimo"},
                 "stampante": {"type": "string", "description": "stampa: quale (vuoto = la predefinita). «pdf» = ne fa un PDF, in «in» col nome in «nomi»"},
                 "copie": {"type": "integer"},
@@ -1005,18 +1007,19 @@ TOOLS_SISTEMA = [
                "c'e' gia' usa questo, mai crea_file. «che»: aggiungi (righe nuove: «righe» = [{colonna: valore}], in fondo ai dati e prima dei totali); compila (tante caselle insieme: «righe» = [{la colonna che dice quale "
                "riga: com'e' scritto li', colonna da riempire: valore}], TUTTE le righe in una chiamata sola); scrivi (una casella, o lo stesso cambio su piu' righe: «quale» = le parole della riga, «colonna», «valore»; "
                "per alzare o abbassare dei numeri il valore e' «+2», «-1,50», «+10%», con «tutte»: true e, se serve, «tranne»); togli (le righe di «quale»); colonna (una nuova: «nome_colonna» e «valori», uno per riga o "
-               "una formula coi nomi delle colonne, =Quantità*Prezzo); ordina (per «colonna»); guarda (com'e' fatto: fogli, colonne, righe, totali).",
+               "una formula coi nomi delle colonne, =Quantità*Prezzo); foglio (una linguetta nuova in questo file: «foglio» = il suo nome, «righe»); grafico (li' dentro, accanto ai dati: «tipo», «valori» = le colonne dei numeri, «nomi» = quella dei mesi o delle voci); ordina (per «colonna»); guarda (com'e' fatto: fogli, colonne, righe, totali).",
                {"pc": _PC_SCELTA, "file": {"type": "string", "description": "quale foglio, col percorso («Documenti/cassa.xlsx»)"},
-                "che": {"type": "string", "enum": ["guarda", "aggiungi", "compila", "scrivi", "togli", "colonna", "ordina"]},
+                "che": {"type": "string", "enum": ["guarda", "aggiungi", "compila", "scrivi", "togli", "colonna", "foglio", "grafico", "ordina"]},
                 "foglio": {"type": "string", "description": "il nome della linguetta, se ce n'e' piu' d'una"},
-                "righe": {"type": "array", "items": {"type": "object"}, "description": "aggiungi, compila: una per riga, {nome della colonna: valore}"},
+                "righe": {"type": "array", "items": {"type": "object"}, "description": "aggiungi, compila, foglio: una per riga, {nome della colonna: valore}"},
                 "quale": {"type": "string", "description": "scrivi, togli: le parole che stanno scritte nella riga («Rossi»), o in tutte quelle da cambiare («torte intere»)"},
                 "tranne": {"type": "string", "description": "le parole delle righe da lasciare com'erano («senza glutine»)"},
                 "colonna": {"type": "string", "description": "scrivi: quale cambiare; ordina: per quale"},
                 "valore": {"type": "string", "description": "scrivi: quello che ci va; «+2», «-10%» partono dal numero che c'e'"},
-                "casella": {"type": "string", "description": "scrivi: «B7», al posto di «quale» e «colonna»"},
+                "casella": {"type": "string", "description": "scrivi: «B7», al posto di «quale» e «colonna»; grafico: dove, solo se l'utente lo dice"},
                 "tutte": {"type": "boolean", "description": "scrivi, togli: true se le righe sono piu' d'una"},
-                "nome_colonna": {"type": "string"}, "valori": {"type": "string", "description": "colonna: la formula («=Quantità*Prezzo»), o un elenco di valori, uno per riga"},
+                "nome_colonna": {"type": "string"}, "valori": {"type": "string", "description": "colonna: la formula («=Quantità*Prezzo»), o un elenco di valori, uno per riga; grafico: i nomi delle colonne dei numeri («Entrate, Uscite»)"},
+                "tipo": {"type": "string", "enum": ["colonne", "barre", "linee", "torta"], "description": "grafico"}, "nomi": {"type": "string", "description": "grafico: la colonna che va sotto («Mese»)"}, "titolo": {"type": "string", "description": "grafico"},
                 "al_contrario": {"type": "boolean", "description": "ordina: dal piu' grande, o dalla Z"},
                 "solo_vuote": {"type": "boolean", "description": "compila: true per non toccare le caselle dove c'e' gia' scritto qualcosa"},
                 "anche_doppie": {"type": "boolean", "description": "aggiungi: true se la riga c'e' gia' e l'utente la vuole due volte"},

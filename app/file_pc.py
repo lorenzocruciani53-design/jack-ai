@@ -19,6 +19,7 @@ import errno
 import fnmatch
 import hashlib
 import io
+import itertools
 import json
 import os
 import re
@@ -26,6 +27,7 @@ import secrets
 import shutil
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 import unicodedata
@@ -34,7 +36,7 @@ from collections import OrderedDict
 from datetime import datetime
 from pathlib import Path
 
-from . import cambia_parole, cestino, doppioni, gesti_delicati, insieme, mani_file, nel_foglio, parole_dentro, programmi, righe_intere, scritte_foto
+from . import cambia_parole, cestino, dappertutto, doppioni, gesti_delicati, insieme, mani_file, nel_foglio, parole_dentro, programmi, righe_intere, scritte_foto
 from .programmi import piatto
 
 WINDOWS, SU_MAC = os.name == "nt", sys.platform == "darwin"
@@ -583,6 +585,17 @@ def _di_una_chat(p: Path) -> bool:
         return False
 
 
+_SIGLE = frozenset("haccp isee imu tari tasi iva cud cu irpef inps inail spid cie pec asl ags durc scia cila ape rspp dvr rca rc gdpr iban bic ral tfr naspi unico dsu cqc pos pin puk ddt pdf isbn ean sdi aire ztl usb".split())
+
+
+def _e_una_sigla(filtro: str) -> bool:
+    """«haccp», «isee», «730», una parola sola e precisa: chi ce l'ha scritta dentro e' quello giusto, e uno con altre parole della richiesta non gli passa davanti (1/1/2027: fra due attestati aveva aperto quello sbagliato)."""
+    t = filtro.strip()
+    if not re.fullmatch(r"\w{2,40}", t) or re.fullmatch(r"(?:19|20)\d\d", t):   # un anno sta scritto dappertutto
+        return False
+    return t.lower() in _SIGLE or any(c.isdigit() for c in t) or len(t) <= 6 and (t.isupper() or not re.search(r"[aeiouyàèéìòù]", t.lower()))   # «casa», «luce», «mutuo» sono parole come le altre
+
+
 def cerca(a: dict) -> dict:
     """Un file di cui si sa solo qualche parola, anche senza sapere dove sta: contano il nome e le cartelle in cui si trova."""
     filtro = str(a.get("cerca") or "").strip()
@@ -618,9 +631,11 @@ def cerca(a: dict) -> dict:
         tutte = dentro[0]["voto"] >= 0.99
         a_pezzi = [v for v in dentro if v["voto"] < 0.99] if tutte else []
         dentro = dentro[:len(dentro) - len(a_pezzi)]
+        sigle = [w for w in filtro.split() if _e_una_sigla(w)] if tutte and len(filtro.split()) > 1 else []
+        sigle = [w for w in sigle if not any(piatto(w) in piatto(v["riga"] or "") for v in a_pezzi)]   # «attestato haccp»: chi ha solo «attestato» non e' quello (1/1/2027)
         trovati_dentro = [f"C'E' SCRITTO DENTRO {'questo documento' if len(dentro) == 1 else 'questi documenti'}" + ("" if tutte else f" (non tutte le parole di «{filtro}»)") + (", ma non ho fatto in tempo a guardarli tutti" if a_meta else "") + ":",
                           *map(uno, dentro[:12]), *([f"… altri {len(dentro) - 12}: aggiungi una parola."] if len(dentro) > 12 else []),
-                          *([f"Questi non hanno tutte le parole di «{filtro}», ma altre che ha detto l'utente, o che vogliono dire lo stesso, e possono essere PIU' VICINI a quello che cerca:", *map(uno, a_pezzi)] if a_pezzi else []),
+                          *([f"Questi non hanno tutte le parole di «{filtro}», ma altre che ha detto l'utente, o che vogliono dire lo stesso, e possono essere PIU' VICINI a quello che cerca:" if not sigle and (not _e_una_sigla(filtro) or any(v.get("cioe") for v in a_pezzi)) else f"In questi «{sigle[0] if sigle else filtro}» NON c'e' scritto: hanno solo altre parole che ha detto l'utente (se cerca proprio «{sigle[0] if sigle else filtro}», il file e' quello di sopra):", *map(uno, a_pezzi)] if a_pezzi else []),
                           "Se la risposta e' gia' in quelle righe, dalla" + (": guarda quale riga parla proprio di quella cosa, non di un'altra" if len(dentro) + len(a_pezzi) > 1 else "") + "; per leggerne uno per intero: azione «leggi»."]
         if not buoni or tutte and not esatti:
             nomi_vicini = [f"- {bella(v['p'])}{'/' if v['d'] else ''}, {_data(v['t'])}" for v in buoni[:4] if vicine and v["voto"] >= 0.75]   # «assicurazione auto.pdf», cercando la polizza della macchina
@@ -808,7 +823,7 @@ def _elenco_di(detti) -> list[str]:
                 detti = re.split(r"'\s*,\s*'", dentro[1:-1])
             elif re.search(r"\.\w{1,5}$", dentro):
                 detti = [dentro]   # se sono piu' d'uno li divide _piu_d_uno
-    voci = [x.strip().strip("\"'«»") for x in ([detti] if isinstance(detti, str) else [str(x) for x in detti or []]) if x.strip()]
+    voci = [x.strip().strip("\"'«»") for x in ([detti] if isinstance(detti, str) else [str(x) for x in (detti if isinstance(detti, (list, tuple, set, dict)) else [detti] if detti else [])]) if x.strip()]
     return [y for x in voci for y in _piu_d_uno(x)]
 
 
@@ -819,6 +834,7 @@ def _piu_d_uno(t: str) -> list[str]:
 
 
 _MANCANO: OrderedDict[str, list[str]] = OrderedDict()   # di quella prova, i file detti che non ci sono: si ridice dopo averla fatta
+_IN_FILA: dict[str, list[Path]] = {}   # di quella prova, i file nell'ordine detto, anche due volte lo stesso: il canto che apre e chiude la serata (1/1/2027)
 _PROVE: OrderedDict[str, dict[Path, str]] = OrderedDict()   # quello che si e' fatto vedere all'utente, da rifare uguale dopo il suo «si'»
 
 
@@ -826,9 +842,9 @@ def _come_visto(quali: list[Path], nomi: dict | None = None, mancano=()) -> dict
     """Il segno per rifare proprio quello che l'utente ha visto: quei file, e i nomi nuovi che ha letto («a.txt» → «primo.txt»)."""
     segno = secrets.token_hex(8)
     _PROVE[segno] = {p: (nomi or {}).get(p, "") for p in quali}
-    _MANCANO[segno] = list(mancano)
+    _MANCANO[segno], _IN_FILA[segno] = list(mancano), list(quali)
     while len(_PROVE) > 40:
-        _PROVE.popitem(last=False)
+        _IN_FILA.pop(_PROVE.popitem(last=False)[0], None)
         _MANCANO.popitem(last=False)
     return {"come_prova": segno}
 
@@ -969,13 +985,13 @@ def _quali_ci_sono(a: dict, cambiare: bool) -> tuple[list[Path], list[str]]:
         return list(dict.fromkeys(ci_sono)), no
 
 
-def _quali(a: dict, cambiare: bool = False, massimo: int = MASSIMO_FILE) -> list[Path]:
+def _quali(a: dict, cambiare: bool = False, massimo: int = MASSIMO_FILE, ripetuti: bool = False) -> list[Path]:
     """I file detti da Jack: percorsi, nomi dentro «cartella», o un gruppo («*.pdf», «foto»). Se uno non c'e' non si comincia nemmeno."""
     if a.get("come_prova"):   # l'utente ha detto di si' a un elenco preciso: quello, anche se nel frattempo ne e' arrivato un altro che somiglia
         visti = _PROVE.get(str(a["come_prova"]))
         if visti is None:
             raise Errore("Nel frattempo Jack su questo PC e' ripartito: rifai la stessa chiamata.")
-        scelti = [_si_puo(p, cambiare) for p in visti if os.path.lexists(p)]
+        scelti = [_si_puo(p, cambiare) for p in (_IN_FILA.get(str(a["come_prova"]), visti) if ripetuti else visti) if os.path.lexists(p)]
         if not scelti:
             raise Errore("Quei file non ci sono piu': qualcuno li ha gia' spostati o tolti.")
         return scelti
@@ -1015,7 +1031,7 @@ def _quali(a: dict, cambiare: bool = False, massimo: int = MASSIMO_FILE) -> list
         if not os.path.lexists(p):
             raise Errore(f"«{t}» non c'e'{_dove_l_ho_messo(p)} in {bella(p.parent)}" + (f": li'{_che_c_e(p.parent)}." if p.parent.is_dir() else ", e nemmeno quella cartella."))
         scelti.append(p)
-    scelti = [_si_puo(mani_file.senza_seguire(p), cambiare) for p in dict.fromkeys(scelti)]
+    scelti = [_si_puo(mani_file.senza_seguire(p), cambiare) for p in (scelti if ripetuti else dict.fromkeys(scelti))]
     if not cambiare:
         for p in scelti:   # si va a leggere quello che c'e' dietro
             _si_puo(p.resolve())
@@ -1164,6 +1180,8 @@ def _gruppo_di(p: Path, per: str, italiano: bool) -> str:
     """In quale cartella va: «2024», «2024-08», «Foto», «JPG», «R»."""
     tipo = p.suffix.lower().lstrip(".")
     if per in ("anno", "mese", "giorno"):
+        if (m := re.match(r"((?:19|20)\d\d)[-_. ](0[1-9]|1[0-2])[-_. ](0[1-9]|[12]\d|3[01])(?!\d)", p.name)):   # «2026-03-12 - Idraulica Bassi.pdf»: la sua data e' quella, non il giorno in cui e' stato salvato (1/1/2027)
+            return "-".join(m.groups()[:{"anno": 1, "mese": 2, "giorno": 3}[per]])
         return datetime.fromtimestamp(_quando(p, p.stat())).strftime({"anno": "%Y", "mese": "%Y-%m", "giorno": "%Y-%m-%d"}[per])
     if per == "tipo":
         chi = "programmi" if tipo in ("exe", "msi", "msix", "dmg", "pkg", "deb", "rpm", "appimage", "apk") else next((k for k, v in _TIPI.items() if tipo in v), "altro")
@@ -1271,10 +1289,20 @@ def _al_posto_di(p: Path, q: Path, a: dict) -> dict:
 def sposta(a: dict, copia: bool = False) -> dict:
     if str(a.get("per") or "").strip():
         return _smista(a, copia)
+    if str(a.get("stesse_cartelle")).lower() in _SI:   # «nella stessa sottocartella» (1/1/2027)
+        from . import due_cartelle
+        return due_cartelle.al_suo_posto(a, copia)
     if str(a.get("sostituisci")).lower() in _SI and (al_posto := _da_sostituire(a, quali := _quali(a, cambiare=False))) is not None:
         return _al_posto_di(quali[0], al_posto, a)
-    quali, mancano = _quali_ci_sono(a, cambiare=not copia)
-    if not copia:
+    doppi = ""
+    if not copia and str(a.get("in") or "").strip() and not a.get("come_prova") and _vuole_i_doppi(a):   # «le copie in più non cancellarle, mettile in una cartella Doppioni» (1/1/2027)
+        quali, doppi, resta, certo = _solo_i_doppi(a, _percorso(str(a["in"]).strip()))
+        if not quali:
+            return {"testo": ("Nessun doppione: i file sono tutti diversi fra loro" if certo else "Fra i file che ho potuto confrontare non ci sono doppioni") + ", e non ho spostato niente." + doppi, "quanti": 0, "in": "", "file": [], "no": 0}
+        doppi, mancano = f" Di ognuno ne e' rimasto uno dov'era: {_elenco(sorted(set(resta.values())), 20)}. Gli altri file sono tutti diversi fra loro, anche quelli che si chiamano uguale.{doppi}", []
+    else:
+        quali, mancano = _quali_ci_sono(a, cambiare=not copia)
+    if not copia and not doppi:
         _solo_i_nuovi(quali, a)
     # «Documenti/Contratto 2026.pdf» come posto: e' la cartella E il nome nuovo, non una cartella che si chiama cosi'.
     detto, col_nome = str(a.get("in") or "").strip().strip("\"'«»"), ""
@@ -1323,7 +1351,7 @@ def sposta(a: dict, copia: bool = False) -> dict:
         da_sapere.append(altrove.rstrip("."))
     cambiati = da_sapere + [f"«{come(p)}» c'era gia': il nuovo si chiama «{q.name}»" for p, q in veri if come(p) != q.name] \
         + ([f"i nomi sono rimasti quelli: i nomi nuovi erano {len(nomi)} e i file {len(quali)}; per cambiarli usa «rinomina»"] if nomi and not nuovi else [])
-    return {"testo": _fatto(f"{'Copiati' if copia else 'Spostati'} in {bella(dove)}", [q.name for _, q in veri], no, (["cartella creata adesso"] if nuove else []) + cambiati), "quanti": len(veri),
+    return {"testo": _fatto(f"{'Copiati' if copia else 'Spostati'} in {bella(dove)}", [q.name for _, q in veri], no, (["cartella creata adesso"] if nuove else []) + cambiati) + doppi, "quanti": len(veri),
             "in": bella(dove), "file": [q.name for _, q in veri], "erano": [p.name for p, _ in veri], "no": len(no)}
 
 
@@ -1460,6 +1488,12 @@ def _altrove(quali: list[Path]) -> str:
 
 def comprimi(a: dict) -> dict:
     """Uno o piu' file, o una cartella intera, in uno zip accanto (o dove dice «in»)."""
+    nomi = [str(x or "").strip() for x in ([a["nomi"]] if isinstance(a.get("nomi"), str) else a["nomi"] if isinstance(a.get("nomi"), list) else [])]   # una casella vuota = quel file tiene il suo nome. Come si chiamano li' dentro: i suoi file restano col loro nome (1/1/2027)
+    nomi = nomi if any(nomi) else []
+    if len(nomi) == 1 and nomi[0].lower().endswith(".zip"):   # e' il nome dello zip, non di quello che ci va dentro
+        detto, nomi, nome_zip = str(a.get("in") or "").strip(), [], _nome_buono(re.split(r"[\\/]", nomi[0])[-1])
+        if not detto.lower().endswith(".zip"):
+            a = {**a, "in": detto.rstrip("/\\") + "/" + nome_zip if detto else nome_zip}
     quali = _quali(a)
     primo, detto = quali[0], str(a.get("in") or "").strip()
     nome = primo.name if primo.is_dir() else primo.stem
@@ -1476,9 +1510,20 @@ def comprimi(a: dict) -> dict:
     if not z.parent.is_dir() and not a.get("prova"):
         _crea(z.parent)
     z = _libero(z)
+    if len(nomi) == 1 and (len(quali) > 1 or "{n}" in nomi[0]):
+        modello = nomi[0] if "{n}" in nomi[0] else re.sub(r"(\.\w{1,5})?$", r" {n}\1", nomi[0], count=1)
+        foto = (".jpg", ".jpeg", ".png", ".webp", ".heic", ".bmp", ".tif", ".tiff", ".gif")
+        che, k = Path(modello).suffix.lower(), iter(range(1, len(quali) + 1))   # «COGNOME_{n}.jpg» con dentro anche titoli.txt: quello non e' una foto, e resta com'e'
+        nomi = ["" if che in foto and p.suffix.lower() not in foto and p.is_file() else modello.replace("{n}", str(next(k))) for p in quali]
+    if nomi and len(nomi) != len(quali):
+        raise Errore(f"I file sono {len(quali)} ({_elenco([p.name for p in quali], 12)}) e i nomi {len(nomi)}: devono essere uno per ognuno, nello stesso ordine di «file».")
+    lato = int(m[0]) if (m := re.search(r"\d{2,5}", str(a.get("lato") or ""))) else 0
     dentro, presi = [], set()
-    for p in quali:
-        nome, n = p.name, 1
+    for i, p in enumerate(quali):
+        suo = nomi[i] if nomi else ""
+        nome, n = _nome_buono(suo, p) if suo else p.name, 1
+        if suo and nome.lower() in presi:
+            raise Errore(f"Due file nello zip avrebbero lo stesso nome, «{nome}».")
         while nome.lower() in presi:   # due «foto.jpg» da due cartelle: nello zip il secondo prenderebbe il posto del primo
             n += 1
             nome = f"{p.stem} ({n}){p.suffix}" if p.is_file() else f"{p.name} ({n})"
@@ -1490,24 +1535,41 @@ def comprimi(a: dict) -> dict:
     if peso > MASSIMO_ZIP:
         raise Errore(f"Sono {_peso(peso)}: troppi per uno zip solo.")
     if a.get("prova"):
-        return _anteprima("Comprimere", quali, altro=f"{_elenco([p.name for p in quali], 10)} ({len(dentro)} file, {_peso(peso)}) in «{z.name}», in {bella(z.parent)}")
+        return _anteprima("Comprimere", quali, altro=f"{_elenco([p.name + (f' (li’ dentro «{x}»)' if x and x != p.name else '') for p, x in zip(quali, nomi or [''] * len(quali))], 10)} ({len(dentro)} file, {_peso(peso)}) in «{z.name}», in {bella(z.parent)}")
     fine, provvisorio = time.monotonic() + TEMPO_ZIP, mani_file.provvisorio(z)
+    cassetto, venute = tempfile.TemporaryDirectory(prefix="jack-zip-", ignore_cleanup_errors=True), {}
     try:
+        if lato or nomi or a.get("formato"):   # le foto piu' grandi del lato, e quelle di un altro formato, ci vanno rifatte: le sue non si toccano
+            from . import converti as rifare
+            for i, (vero, come) in enumerate(dentro):
+                if time.monotonic() > fine:
+                    raise Errore("Sono troppe foto da rimpicciolire in una volta: falle un po' per volta.")
+                q, nome, com_e = rifare.per_lo_zip(vero, come.name, lato, str(a.get("formato") or "").lower().strip(" .*"), Path(cassetto.name), i)
+                if nome != come.name:   # «mare.png» diventa «mare.jpg», e c'era gia' (anche due volte, con «mare.webp»)
+                    occupati, base, n = {x.as_posix().lower() for j, (_v, x) in enumerate(dentro) if j != i}, Path(nome), 1
+                    while come.with_name(nome).as_posix().lower() in occupati:
+                        n += 1
+                        nome = f"{base.stem} ({n}){base.suffix}"
+                dentro[i] = (q, come.with_name(nome))
+                venute[i] = com_e
         with zipfile.ZipFile(provvisorio, "w", zipfile.ZIP_DEFLATED, compresslevel=5, strict_timestamps=False) as f:
             for vero, come in dentro:
                 if time.monotonic() > fine:
                     raise Errore(f"Sono {_peso(peso)}: ci vuole troppo per farlo da qui. Fallo con Esplora file (tasto destro, «Comprimi»).")
                 f.write(vero, come.as_posix())
         with zipfile.ZipFile(provvisorio) as f:
-            if len(f.namelist()) != len(dentro):
+            if len(set(f.namelist())) != len(dentro):
                 raise Errore("Lo zip e' venuto incompleto: non l'ho tenuto.")
         z = mani_file.sposta(provvisorio, z)[0]
     except OSError as exc:
         raise Errore("Non compresso: " + _spiega(exc, primo)) from exc
     finally:
         provvisorio.unlink(missing_ok=True)
+        cassetto.cleanup()
     _segna({"che": "copia", "coppie": [("", str(z))], "nuove": [], "detto": f"creato {bella(z)}"})
     fuori = _altrove(quali)
+    if venute:   # che cosa c'e' dentro, com'e' venuto
+        fuori = " Li' dentro: " + ", ".join(f"«{come.as_posix()}»" + (f" ({venute[i]})" if venute.get(i) else "") for i, (_q, come) in enumerate(dentro[:30])) + (f" e altri {len(dentro) - 30}" if len(dentro) > 30 else "") + "." + fuori
     return {"testo": f"Creato {bella(z)}: {len(dentro)} file, {_peso(z.stat().st_size)}, controllato. Gli originali sono ancora al loro posto.{fuori}", "quanti": len(dentro), "in": bella(z.parent), "file": [z.name], "no": 0}
 
 
@@ -1637,7 +1699,7 @@ def _vuole_i_doppi(a: dict) -> bool:
     return bool(detti) and not (str(a.get("cartella") or "").strip() and any(_dentro_a(cartella(a["cartella"]), t) for t in detti))
 
 
-def _solo_i_doppi(a: dict) -> tuple[list[Path], str, dict[Path, str], bool]:
+def _solo_i_doppi(a: dict, tranne: Path | None = None) -> tuple[list[Path], str, dict[Path, str], bool]:
     """«Butta i doppioni»: di ogni gruppo di file identici uno resta, e quello che si somiglia solo nel nome non si tocca.
     -> (da buttare, che cosa dire, {file: chi resta al suo posto}, li ho confrontati proprio tutti?)."""
     detti = [t for t in _elenco_di(a.get("file")) if not _DOPPI.match(t)]
@@ -1648,13 +1710,16 @@ def _solo_i_doppi(a: dict) -> tuple[list[Path], str, dict[Path, str], bool]:
     if len(scelti) == 1 and scelti[0].is_dir():
         base, detti, scelti = scelti[0], [], []
     dove, programmi = [base] if base and not detti else list(dict.fromkeys(p.parent for p in scelti)), []
-    tutti = [p for d in dove for p in (v["p"] for v in _dentro(d) if not v["d"])]
-    uguali, intero, saltati = doppioni.gruppi(tutti, 30)
+    fuori = lambda p: tranne is not None and (p == tranne or tranne in p.parents)  # noqa: E731
+    tutti = [p for d in dove for p in (v["p"] for v in _dentro(d) if not v["d"]) if not fuori(p)]
+    a_fondo = str(a.get("anche_dentro") or "").lower() in _SI   # «sparsi nelle sottocartelle» (1/1/2027)
+    uguali, intero, saltati = ([], True, []) if a_fondo else doppioni.gruppi(tutti, 30)
+    solo_qui = bool(uguali) and not detti and any(v["d"] for d in dove for v in _dentro(d))
     if not uguali and not detti:   # in quella cartella no: in quelle dentro?
         tutti, visti = [], intero
         for d in dove:
             file, suoi, tutto = doppioni.sotto(d)
-            tutti, programmi, visti = tutti + file, programmi + suoi, visti and tutto
+            tutti, programmi, visti = tutti + [p for p in file if not fuori(p)], programmi + suoi, visti and tutto
         uguali, intero, saltati = doppioni.gruppi(tutti, 30)
         intero = intero and visti
     chiesti, via, resta, protetti = {str(p).lower() for p in scelti if p.is_file()} if detti else set(), [], {}, []
@@ -1676,6 +1741,7 @@ def _solo_i_doppi(a: dict) -> tuple[list[Path], str, dict[Path, str], bool]:
     unici = [p.name for p in scelti if p.is_file() and not any(p == x or str(p).lower() == str(x).lower() for g in uguali for x in g)] if detti else []
     nota = (f" NON {'e un doppione' if len(unici) == 1 else 'sono doppioni'}, il contenuto e' diverso da tutti gli altri, e {'resta' if len(unici) == 1 else 'restano'} dov'{'e' if len(unici) == 1 else 'erano'}: {_elenco(unici, 8)}."
             .replace("NON e un", "NON e' un").replace("dov'e:", "dov'e':") if unici else "") + ("" if intero else " Il confronto non e' finito, sono tanti o molto grandi: qualcuno puo' essere sfuggito.")
+    nota += " Ho confrontato solo i file di questa cartella, non quelli nelle cartelle dentro." if solo_qui else ""
     nota += f" Non confrontati {len(saltati)}: {_elenco([come(p) for p in saltati], 6)}, {_perche_saltati(saltati)}." if saltati else ""
     nota += f" Dentro {_elenco([come(p) for p in programmi], 4)} non ho guardato: li' c'e' un programma, e le sue copie gli servono." if programmi else ""
     nota += f" Lasciati dove sono, perche' possono contenere chiavi o password: {_elenco([come(p) for p in protetti], 4)}." if protetti else ""
@@ -1946,6 +2012,14 @@ _A_RIGHE = (".txt", ".md", ".csv", ".tsv", ".log", ".ini", ".yaml", ".yml", ".sr
 _SI = ("true", "si", "sì", "1")
 
 
+_PAROLINE = frozenset("il lo la i gli le l un uno una di del dello della dei degli delle d da dal dalla a al alla ai alle in nel nella su sul sulla per con e ed the of for to and a an der die das fur von und le les du des pour et el los las de para y o os as do da dos das em".split())
+
+
+def _che_contano(nome: str) -> frozenset:
+    """«spesa per la baita» e «spesa baita»: lo stesso nome, per chi parla (1/1/2027: la riga e' finita in un file nuovo, accanto a quello vero)."""
+    return frozenset(p for p in re.findall(r"[^\W_]+", nome) if p not in _PAROLINE)
+
+
 def _a_cui_aggiungere(a: dict, t: str) -> Path | None:
     """Il file di testo che c'e' gia': dove ha detto Jack, o dove sta davvero. None = non c'e' da nessuna parte, e si fa nuovo."""
     nome = [x for x in re.split(r"[\\/]+", t) if x][-1]
@@ -1955,7 +2029,8 @@ def _a_cui_aggiungere(a: dict, t: str) -> Path | None:
         if "piu' posti" in str(exc) or "Ho trovato" in str(exc):
             raise
     ceppo = piatto(nome.rsplit(".", 1)[0] if _CON_TIPO.search(nome) else nome)
-    altri, _t = _gira(cartelle().values(), lambda n, p: not p.is_dir() and difflib.SequenceMatcher(None, piatto(n.rsplit(".", 1)[0]), ceppo).ratio() >= 0.85, tempo=2.0)
+    sue = _che_contano(ceppo)
+    altri, _t = _gira(cartelle().values(), lambda n, p: not p.is_dir() and (difflib.SequenceMatcher(None, piatto(n.rsplit(".", 1)[0]), ceppo).ratio() >= 0.85 or len(sue) >= 2 and _che_contano(piatto(n.rsplit(".", 1)[0])) == sue), tempo=2.0)
     if altri:   # «diario.txt» sul Desktop non c'e': sta nei Documenti, o e' un Word. Farne uno nuovo sarebbe un doppione
         raise Errore(f"«{t}» non c'e'. C'e' {', '.join(bella(v['p']) for v in altri[:5])}: se e' quello, ripeti con quel percorso in «file».")
     return None
@@ -1989,6 +2064,7 @@ def _aggiungi(p: Path, testo: str, a: dict) -> dict:
         nuovo = "\n".join(righe).strip("\n")
         if not nuovo.strip():
             return {"testo": f"In {bella(p)} c'e' gia' tutto questo, e non ho cambiato niente. Se manca una riga, ripeti con «testo» = solo quella.", "quanti": 0, "in": bella(p.parent), "file": [], "no": 0}
+    nuovo = come_le_altre_righe(vecchio, nuovo, p.suffix)
     ultimo = (_FATTI.get(insieme.chat_adesso() or "") or [{}])[-1]
     if ultimo.get("aggiunto") == [str(p), nuovo] and time.time() - (ultimo.get("quando") or 0) < 900 and lisce(vecchio)[-len(lisce(nuovo)):] == lisce(nuovo):
         return {"testo": f"E' gia' in fondo a {bella(p)}: l'hai aggiunto un momento fa, e non lo ripeto.", "quanti": 0, "in": bella(p.parent), "file": [], "no": 0}
@@ -2020,6 +2096,41 @@ def _aggiungi(p: Path, testo: str, a: dict) -> dict:
     quante = len(lisce(nuovo))
     return {"testo": f"Aggiunt{'a 1 riga' if quante == 1 else f'e {quante} righe'} in fondo a {bella(p)}, controllato: il resto e' rimasto com'era. Adesso finisce cosi':\n" + "\n".join(r[:200] for r in fine),
             "quanti": 1, "in": bella(p.parent), "file": [p.name], "no": 0}
+
+
+_PUNTO_ELENCO = re.compile(r"[ \t]*(?:(?P<segno>[-*•–·])[ \t]+|(?P<n>\d{1,3})(?P<dopo>[.)])[ \t]+)(?=\S)")
+_NON_E_UNA_VOCE = re.compile(r"\s*(?:total|somma\b|nota\b|note\b|n\.?b\b|p\.?s\b|firm|aggiornat|saluti|grazie)|.*:\s*\Z", re.I)
+
+
+def come_le_altre_righe(vecchio: str, nuovo: str, tipo: str) -> str:
+    """«Aggiungi le pile alla lista»: una riga come quelle che ci sono. Senza trattino se non ce l'hanno, col trattino o col numero dopo se ce l'hanno (1/1/2027). Nel dubbio resta com'e'."""
+    if tipo.lower() not in (".txt", ".md", "") or not nuovo.strip() or len(nuovo) > 4000:
+        return nuovo
+    blocco = []
+    for r in reversed(vecchio.replace("\r\n", "\n").rstrip().split("\n")[-60:]):
+        if not r.strip():
+            break
+        blocco.append(r)
+    blocco.reverse()
+    blocco = blocco[1:] if len(blocco) > 2 and blocco[0].rstrip().endswith(":") else blocco   # «Da comprare:»
+    righe = nuovo.split("\n")
+    if len(blocco) < 2 or any(not r.strip() for r in righe) or max(map(len, blocco)) > 90:
+        return nuovo
+    loro, sue = [_PUNTO_ELENCO.match(r) for r in blocco], [_PUNTO_ELENCO.match(r) for r in righe]
+    if not any(loro):
+        return "\n".join(r[m.end():] for r, m in zip(righe, sue)) if tipo.lower() != ".md" and all(m and m["segno"] for m in sue) else nuovo
+    if not all(loro) or any(map(_NON_E_UNA_VOCE.match, righe)) or max(map(len, righe)) > 90:
+        return nuovo
+    if len(segni := {m["segno"] for m in loro}) != 1:
+        return nuovo
+    testi = [r[m.end():] if m else r.strip() for r, m in zip(righe, sue)]
+    if segni != {None}:
+        return "\n".join(loro[-1][0] + t for t in testi)
+    numeri = [int(m["n"]) for m in loro]
+    if numeri != list(range(numeri[0], numeri[0] + len(numeri))) or any(m and m["n"] is None for m in sue):
+        return nuovo
+    fine = loro[-1]
+    return "\n".join(f"{numeri[-1] + i}{fine['dopo']} {t}" for i, t in enumerate(testi, 1))
 
 
 def _posto_detto(a: dict) -> str:
@@ -2165,7 +2276,7 @@ def scrivi(a: dict) -> dict:
     if a.get("prova"):
         return _anteprima("Scrivere", [p], altro=f"«{p.name}» in {bella(p.parent)}" + (" al posto di quello che c'e' (va nel cestino)" if c_era and sostituisci else ""))
     nuove, vecchio = _crea(p.parent), b""
-    dati = fatto or testo.replace("\r\n", "\n").replace("\n", "\r\n" if WINDOWS else "\n").encode("utf-8-sig" if WINDOWS and p.suffix.lower() == ".csv" else "utf-8", "replace")
+    dati = fatto or testo.replace("\r\n", "\n").replace("\n", "\r\n" if WINDOWS or p.suffix.lower() in (".ics", ".vcf") else "\n").encode("utf-8-sig" if WINDOWS and p.suffix.lower() == ".csv" else "utf-8", "replace")
     provvisorio, tolto = mani_file.provvisorio(p), False
     try:
         provvisorio.write_bytes(dati)   # prima quello nuovo, intero: se il disco e' pieno quello che c'era non e' ancora stato toccato
@@ -2205,8 +2316,51 @@ def _metti_da_parte(dati: bytes) -> str:
     return nome
 
 
+def _cose_diverse(cerca: str, righe: list[str]) -> str:
+    """Un numero corto da solo, che in quelle righe conta cose diverse («6 euro», «6 anni», «mazza: 6»). Torna un esempio con le parole accanto. "" = e' sempre la stessa cosa, o non e' un numero corto."""
+    if not re.fullmatch(r"\d{1,2}", cerca):
+        return ""
+    accanto, esempi = set(), []
+    pulita = lambda t: re.sub(r"&nbsp;|\u00a0", " ", re.sub(r"(?i)&euro;|\beuro\b", "€", t))  # noqa: E731
+    for r in righe:
+        r = str(r)
+        for m in itertools.islice(re.finditer(rf"(?<![\w.,/:]){cerca}(?![\w]|[.,/:]\d)", r), 2000):
+            dopo, prima = re.match(r"\s*([^\W\d_]{2,}|€|%)", pulita(r[m.end():m.end() + 40])), re.search(r"([^\W\d_]{2,}|€)[\s:=\"'>«(]*$", pulita(r[max(0, m.start() - 40):m.start()]))
+            accanto.add("€" if (dopo and dopo[1] == "€") or (prima and prima[1] == "€") else (dopo or prima)[1].lower() if dopo or prima else "")
+            if len(esempi) < 1:   # com'e' scritto nel file, parola per parola: copiato in «cerca» si deve trovare
+                esempi.append((re.search(r"(?:[^\s<>]+[ \u00a0]){0,3}[^\s<>]*$", r[max(0, m.start() - 30):m.start()])[0] + m[0] + re.match(r"[^\s<>]{0,20}(?:[ \u00a0][^\s<>]{1,20})?", r[m.end():])[0]).strip())
+    return esempi[0] if len(accanto) > 1 else ""
+
+
+def _chi_resta_accanto(prima: bytes, nome: str, tolta: str) -> str:
+    """Tolta «Baby sitter, famiglia privata», il suo periodo e la sua descrizione erano rimasti li' da soli, e la risposta diceva «tolta» (1/1/2027). Le due righe attaccate si fanno vedere."""
+    from . import nel_documento
+    if "\n" in tolta or " | " in tolta or " (e quello che le stava sotto" in tolta or not nome.lower().endswith((".docx", ".odt", ".txt", ".md")):
+        return ""
+    try:
+        vicine = nel_documento.chi_resta_accanto(prima, nome, tolta)
+    except (cambia_parole.Errore, UnicodeDecodeError, ValueError):
+        return ""
+    return ("\n  ATTENZIONE: attaccat" + ("a a quella riga c'e' ancora: " if len(vicine) == 1 else "e a quella riga ci sono ancora: ") + " e ".join(f"«{r[:120]}»" for r in vicine)
+            + ". Se parlavano della stessa cosa, togli anche quelle: «cerca» = tutte le righe insieme, una sotto l'altra, e «togli»: true.") if vicine else ""
+
+
+def _nei_programmi(quali: list[Path], cerca: str) -> list[str]:
+    """Dove sta anche in un programma della cartella: li' non si tocca da soli, ma si dice."""
+    fuori = []
+    for p in quali[:60]:
+        try:
+            righe = [(n, " ".join(r.split())[:120]) for n, r in enumerate(cambia_parole.righe_di(p.read_bytes(), p.name), 1) if cerca.casefold() in r.casefold()] if p.stat().st_size < 3_000_000 else []
+        except OSError:
+            continue
+        if righe:
+            fuori.append(f"«{p.name}» e' un pezzo di programma, e l'ho lasciato com'era: c'e' alla riga {'; alla riga '.join(f'{n}: {r}' for n, r in righe[:3])}. Se va cambiato anche li', ripeti con «file»: [\"{p.name}\"] e in «cerca» le parole che ha accanto.")
+    return fuori
+
+
 def cambia_testo(a: dict) -> dict:
     """Una parola, un importo o una frase diversa dentro a uno o piu' file che ci sono gia': il resto non si tocca (vedi cambia_parole)."""
+    from . import nel_documento
     cerca, nuovo = str(a.get("cerca") or "").strip(), str(a.get("testo") or "").strip("\r\n")
     if not cerca:
         raise Errore("Manca «cerca»: le parole da cambiare, com'e' scritto adesso nel file." + (" Se in «testo» c'e' il file intero, riscritto: azione «scrivi», con «sostituisci»: true." if nuovo.count("\n") > 1 or len(nuovo) > 200 else ""))
@@ -2214,19 +2368,25 @@ def cambia_testo(a: dict) -> dict:
         raise Errore("Manca «testo»: che cosa ci va al posto di quelle parole. Se invece vanno tolte e basta: «togli»: true. Se la riga va spostata sotto a un altro titolo: azione «sposta_righe», "
                      f"«righe»: [{{\"riga\": \"{cerca[:60]}\", \"sotto\": \"il titolo del gruppo dove va\"}}].")
     quali = [p for p in _quali(a, cambiare=True, massimo=200) if p.is_file()]
-    if len(quali) > 1:
-        quali = [p for p in quali if p.suffix.lower() in cambia_parole.TIPI]
+    detti = {re.split(r"[\\/]", str(f).strip())[-1].lower() for f in ([a["file"]] if isinstance(a.get("file"), str) else a.get("file") or [])}
+    saltati = [p for p in quali if p.suffix.lower() not in cambia_parole.TIPI] if len(quali) > 1 else []
+    quali = [p for p in quali if p not in saltati]
+    programmi_li = [p for p in quali if p.suffix.lower() in cambia_parole.PROGRAMMI and not any(fnmatch.fnmatch(p.name.lower(), d) for d in detti)] if len(quali) > 1 else []
+    quali = [p for p in quali if p not in programmi_li]
     if not quali:
-        raise Errore("Li' non c'e' un file dove cambiare delle parole.")
+        raise Errore("Li' non c'e' un file dove cambiare delle parole." + "".join(f" {x}" for x in _nei_programmi(programmi_li, cerca)[:6]))
     if sum(p.stat().st_size for p in quali) > 400 * 1024 ** 2:
         raise Errore("Sono troppo grandi per farli tutti insieme: fallo in piu' volte, pochi file alla volta.")
     che = f"«{cerca[:80]}»" + (f" → «{nuovo[:80]}»" if nuovo.strip() else " (tolto)")
-    pronti, no, gia = [], [], []
+    pronti, gia, no = [], [], [*_nei_programmi(programmi_li, cerca), *(f"«{p.name}» e' rimasto com'era: dentro a un file {p.suffix.lower() or 'cosi'} da qui non si cambiano parole." for p in saltati if p.name.lower() in detti)]   # detto per nome, e saltato senza dirlo (31/12/2026)
     for p in quali:
         try:
             prima = p.read_bytes()
-            if not nuovo.strip() and (tolta := righe_intere.togli(prima, p.name, cerca)):   # una riga intera se ne va tutta: non resta il buco, ne' il trattino da solo
-                pronti.append((p, prima, tolta[0], 1, [(tolta[1], f"(via tutto questo: «{tolta[1].strip(chr(0xfeff) + ' ')[:400]}»)")]))   # quello che se n'e' andato con lei l'utente lo deve sapere
+            if not nuovo.strip() and (tolta := righe_intere.togli(prima, p.name, cerca) or cambia_parole.senza_la_riga(prima, p.name, cerca)):   # una riga intera se ne va tutta: non resta il buco, ne' il trattino da solo
+                pronti.append((p, prima, tolta[0], 1, [(tolta[1], f"(via tutto questo: «{tolta[1].strip(chr(0xfeff) + ' ')[:400]}»)" + (_chi_resta_accanto(prima, p.name, tolta[1]) if len(quali) == 1 else ""))]))   # quello che se n'e' andato con lei l'utente lo deve sapere
+                continue
+            if insieme_ := nel_documento.piu_righe(prima, p.name, cerca, nuovo):   # un blocco intero, ogni riga col suo aspetto
+                pronti.append((p, prima, insieme_[0], 1, [(cerca.replace("\n", " / "), insieme_[1].replace("\n", "\n  ") if nuovo.strip() else f"(via tutte quelle righe; adesso li' c'e': {insieme_[1].replace(chr(10), ' / ')})")]))
                 continue
             pronti.append((p, prima, *cambia_parole.cambia(prima, p.name, cerca, nuovo, len(quali) > 1)))
         except OSError as exc:
@@ -2250,6 +2410,14 @@ def cambia_testo(a: dict) -> dict:
         raise Errore((no[0][:1].upper() + no[0][1:]) if len(no) == 1 else f"In nessuno di quei {len(quali)} file: " + " ".join(no[:6]))
     punti = sum(x[3] for x in pronti)
     righe = [(p, prima, dopo) for p, _b, _d, _n, rr in pronti for prima, dopo in rr]
+    if punti > 1 and nuovo.strip() and re.fullmatch(r"\d{1,2}", cerca) and (diverse := _cose_diverse(cerca, [r for p, b, *_x in pronti for r in cambia_parole.righe_di(b, p.name) if cerca in r])):   # «6» → «7», e i «bambini sotto i 6 anni» diventavano 7 (31/12/2026)
+        raise Errore(f"«{cerca}» da solo sta in {punti} punti che dicono cose diverse, e non ho cambiato niente:\n" + "\n".join(f"- {bella(p)}: {prima}" for p, prima, _d in righe[:12])
+                     + f"\nCambia solo quelli giusti, uno per volta: in «cerca» metti il numero con le parole che ha accanto li' (per esempio «{diverse[:60]}»), e in «testo» le stesse parole col numero nuovo.")
+    sue, altre = dappertutto.di_altro(cerca, [prima for _p, prima, _d in righe], a.get("frase_sua") or a.get("parole_sue"), [x[0].stem for x in pronti]) if punti > 1 and nuovo.strip() else ([], [])
+    if altre:   # «6,00 euro» → «7,00 euro» per il ridotto, ed era aumentata anche la mazza rotta (31/12/2026)
+        detta = lambda i: f"\n- {bella(righe[i][0])}: {righe[i][1]}"  # noqa: E731
+        raise Errore(f"«{cerca}» sta in righe che parlano di cose diverse, e non ho cambiato niente. Queste parlano di quello che ha chiesto l'utente:" + "".join(map(detta, sue[:12])) + "\nQueste no:" + "".join(map(detta, altre[:12]))
+                     + "\nCambia solo quelle giuste, una per volta: in «cerca» metti la riga com'e' scritta li', con le parole che ha accanto, e in «testo» la stessa col valore nuovo.")
     if a.get("prova"):
         return _anteprima("Cambiare", [x[0] for x in pronti], altro=f"{', '.join(bella(x[0]) for x in pronti[:6])}: {che}, in {_quanti(punti, 'punto', 'punti')}.\n"
                           + "\n".join(f"- com'e': {prima}\n- come sara': {dopo}" for _p, prima, dopo in righe[:5]))
@@ -2273,7 +2441,29 @@ def cambia_testo(a: dict) -> dict:
     return {"testo": f"Cambiato {che} in {', '.join(bella(x[0]) for x in fatti[:8])}, controllato: {_quanti(quanti, 'punto', 'punti')}{', tutti quelli che c’erano' if quanti > 1 and not altre else ''}, e il resto e' rimasto com'era. "
             f"Adesso dice:\n{adesso}" + (f"\nC'e' ancora {', '.join(f'«{x[:60]}»' for x in altre)}, scritto in un altro modo, e non l'ho toccato: se va cambiato anche quello, ripeti con «cerca» scritto cosi'; se no dillo all'utente." if altre else "")
             + (f"\nGia' cosi': {', '.join(bella(p) for p in gia[:6])}." if gia else "")
-            + (f"\nNON cambiati {len(no)}: " + " ".join(no[:6]) if no else ""), "quanti": len(fatti), "in": bella(fatti[0][0].parent), "file": [x[0].name for x in fatti], "no": len(no)}
+            + (f"\nNON cambiati {len(no)}: " + " ".join(no[:6]) if no else "") + _ancora_li(a, fatti[0][0].parent, cerca, nuovo, [d for p, _p, d in righe if p in buoni]), "quanti": len(fatti), "in": bella(fatti[0][0].parent), "file": [x[0].name for x in fatti], "no": len(no)}
+
+
+def _ancora_li(a: dict, dove: Path, cerca: str, nuovo: str, righe: list[str]) -> str:
+    """«Dappertutto»: quello di prima c'e' ancora, in un altro file della stessa cartella? (dappertutto.py)"""
+    if str(a.get("dappertutto")).lower() not in _SI or not dappertutto.che_cosa(cerca, nuovo):
+        return ""
+    fine, file, peso = time.monotonic() + 3, [], 0
+    sole = dove in {Path(v) for v in _VERE.values()} or dove == Path.home()   # il Desktop e i Documenti: solo quelli li', non tutto quello che c'e' sotto
+    for cartella, sotto, nomi in os.walk(dove):
+        sotto[:] = [] if sole or len(Path(cartella).relative_to(dove).parts) >= 3 else sorted(s for s in sotto if not s.startswith((".", "__", "node_modules")))
+        for n in sorted(nomi):
+            p = Path(cartella) / n
+            if p.suffix.lower() not in cambia_parole.TIPI or n.startswith((".", "~$")):
+                continue
+            try:
+                grande = p.stat().st_size
+                if grande > 5_000_000 or len(file) >= 200 or (peso := peso + grande) > 30_000_000 or time.monotonic() > fine:
+                    continue
+                file.append((p.relative_to(dove).as_posix(), cambia_parole.righe_di(p.read_bytes(), n)))
+            except OSError:
+                continue
+    return dappertutto.nota(dappertutto.restano(file, cerca, nuovo, righe, a.get("parole_sue") or ""))
 
 
 def sposta_righe(a: dict) -> dict:
@@ -2489,6 +2679,11 @@ def converti(a: dict) -> dict:
     return da_convertire.converti(a)
 
 
+def confronta(a: dict) -> dict:
+    from . import due_cartelle
+    return due_cartelle.confronta(a)
+
+
 def unisci(a: dict) -> dict:
     from . import converti as da_unire
     return da_unire.unisci(a)
@@ -2499,7 +2694,7 @@ def dividi(a: dict) -> dict:
     return pagine_pdf.dividi(a)
 
 
-AZIONI = {"elenca": elenca, "cerca": cerca, "leggi": leggi, "stampa": stampa, "converti": converti, "unisci": unisci, "dividi": dividi, "sposta": sposta, "copia": lambda a: sposta(a, copia=True), "rinomina": rinomina, "comprimi": comprimi, "estrai": estrai, "cestina": cestina,
+AZIONI = {"elenca": elenca, "cerca": cerca, "leggi": leggi, "confronta": confronta, "stampa": stampa, "converti": converti, "unisci": unisci, "dividi": dividi, "sposta": sposta, "copia": lambda a: sposta(a, copia=True), "rinomina": rinomina, "comprimi": comprimi, "estrai": estrai, "cestina": cestina,
           "scrivi": scrivi, "cambia_testo": cambia_testo, "sposta_righe": sposta_righe, "foglio": nel_foglio.fai, "crea_cartella": crea_cartella, "ripristina": ripristina, "annulla": annulla}
 
 

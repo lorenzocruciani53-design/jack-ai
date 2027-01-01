@@ -15,7 +15,7 @@ import ast
 import json
 import re
 
-from . import al_posto_suo, azioni_pc, estranei, per_intero
+from . import al_posto_suo, azioni_pc, dappertutto, estranei, mai_provato, per_intero, prima_riga, programma_intero, prova_riletta
 
 _I = re.IGNORECASE
 SPINTE = 2   # note per richiesta: alla terza risposta a vuoto vale la verita', non un'altra spinta
@@ -221,7 +221,7 @@ _HANNO_SCRITTO = frozenset(("scrivi_file", "modifica_file", "scrivi_file_progett
 def _detto(stato: dict) -> str:
     """Quello che ha chiesto adesso. In un «sì, vai» conta la richiesta di prima, ma solo se rispondendo a quella non e' stato scritto niente: se no quel file c'e' gia'."""
     ora = estranei._richiesta(stato)
-    if stato.get("richiesta_intera") or not estranei._un_seguito(ora) or voluti(ora) or da_cambiare(ora) or _HANNO_SCRITTO & set(stato.get("usate_prima") or ()):
+    if stato.get("richiesta_intera") or not estranei._continua(stato, ora) or voluti(ora) or da_cambiare(ora) or (_BASTA_COSI.search(ora) or _GRAZIE.search(ora)) and not _ha_detto_si(stato) or _HANNO_SCRITTO & set(stato.get("usate_prima") or ()):
         return ora
     return estranei.chiesto_da_lui(stato)
 
@@ -297,8 +297,202 @@ def _mancano(stato: dict, passi: list) -> list[str]:
     return [n for n in voluti(_detto(stato)) if not _c_e(n, passi) and not _provato(n, passi)]
 
 
+# «Ho aggiunto la funzione di rientro in `noleggio.py`», e aveva solo letto due file: niente era cambiato (1/1/2027, AI vera)
+_COSE_FATTE = "aggiunt|modificat|corrett|cambiat|aggiornat|creat|implementat|inserit|sistemat|risolt|riscritt|scritt|rimoss|tolt|eliminat|cancellat|sostituit|adattat|integrat|completat|mess|spostat|rinominat|unit|divis|separat|convertit|introdott|migliorat|riparat|aggiustat|applicat|salvat|collegat|semplificat|estes|abilitat|attivat|ingrandit|centrat|colorat|res"
+_POI = r"(?:(?:ora|adesso|anche|quindi|poi|subito|appena|inoltre|infine|pure)\s{1,3}){0,2}"
+_HO_CAMBIATO = re.compile(rf"(?<!non )(?<!non l['’])(?<!non l[eiao] )(?<!non gli )(?<!non [tvmcn][iei] )(?<!se )(?<!se l['’])\b(?:ho|abbiamo)\s{{1,3}}{_POI}(?:provveduto\s{{1,3}}a\w{{0,2}}\s{{1,3}}\w{{4,20}}|finito\s{{1,3}}di\b|fatto(?=\s{{0,2}}[:.!]|\s{{1,3}}(?:tutt|quell|le modific|la modific|il cambi))|(?:{_COSE_FATTE})[oaie]\b)[^.!?\n]{{0,90}}|"
+                          # «Aggiunta la funzione», «Fatto!», «Modifica completata», in cima a una frase
+                          rf"(?:^|[.!?:\n]\s{{0,3}})\W{{0,6}}(?:(?:{_COSE_FATTE})[oaie]\s{{1,3}}(?:il|lo|la|i|gli|le|l['’]|un|uno|una|anche|in|nel\w{{0,3}}|tutt\w)\b|(?:ecco |tutto |è )?fatto\b|tutto\s{{1,3}}(?:pronto|a posto|sistemato)\b|(?:la\s{{1,3}})?modific(?:a|he)\s{{1,3}}(?:completat|eseguit|fatt|applicat|salvat|riuscit)[ae]\b|(?:errore|bug|problema|file|codice|programma)\s{{1,3}}(?:corrett|sistemat|risolt|aggiornat|modificat)o\b(?=\s{{0,3}}(?:[.!]|$|in\s)))[^.!?\n]{{0,90}}|"
+                          # «e' stata aggiunta», «e' ora presente nel file»; «e' gia' stata aggiunta» dice che c'era
+                          rf"(?<!non )(?:è|sono|e['’])\s{{1,3}}(?:(?:ora|adesso)\s{{1,3}}(?!gi[aà]\b)\w{{3,20}}|(?:(?:ora|adesso)\s{{1,3}})?stat[oaie]\s{{1,3}}(?:{_COSE_FATTE})[oaie])\b[^.!?\n]{{0,90}}|"
+                          # «ora noleggio.py ha anche il rientro», «il programma adesso gestisce»
+                          r"\b(?:ora|adesso)\s{1,3}(?:(?:il|lo|la|l['’])\s{0,3})?(?:[\w-]{1,40}\.[a-z]{1,5}|programma|script|pagina|sito|gioco|codice|file|app|funzione|bottone|pulsante)\b[^.!?\n]{0,90}|\b(?:[\w-]{1,40}\.[a-z]{1,5}|programma|script|pagina|sito|gioco|codice|file|app)\s{1,3}(?:ora|adesso)\s{1,3}\w[^.!?\n]{0,90}|"
+                          r"\b(?:i['’]ve|i have|i)\s{1,3}(?:just\s{1,3}|also\s{1,3})?(?:added|modified|fixed|changed|updated|created|implemented|rewritten|written|removed|replaced)\b[^.!?\n]{0,90}", _I)
+_SOLO_GUARDANO = frozenset("leggi_file cerca_nel_codice cerca_file elenca_cartella leggi_file_progetto elenca_file_progetto cerca_nel_progetto altri_strumenti calcola ricerca_web leggi_pagina git_stato".split())
+_DI_PRIMA = re.compile(r"\b(?:hai (?:gi[aà] )?(?:fatto|aggiunt|cambiat|modificat|scritt|corrett|creat|sistemat)\w*|(?:cosa|che) (?:hai|avevi)|riassum\w*|riepilog\w*|did you|have you|what did)\b", _I)
+# Le richieste che si fanno scrivendo nei file. «-i»: solo un ordine («aggiungi»); «-a» puo' essere quello che fa il programma («crea un file ma e' vuoto»), e conta solo in cima
+_CI, _RE = r"(?:mi|ci|lo|la|li|le|ne|gli|glielo|celo|cela|melo|mela)?", r"r(?:e|mi|ci|lo|la|li|le|ne)"
+_ORDINE = re.compile(rf"\b(?:(?:aggiung|mett|togl|corregg|sostituisc|inserisc|riscriv|rimuov|rend|risolv|ripulisc|unisc|divid|ingrandisc|sped)i{_CI}|(?:aggiunge|mette|toglie|corregge|sostitui|inseri|riscrive|rimuove|rende|risolve|ripuli|uni|divide|ingrandi|modifica|cambia|sistema|aggiusta|"
+                     rf"aggiorna|migliora|crea|implementa|elimina|cancella|sposta|ripara|separa|completa|rinomina|centra|colora|collega|attiva){_RE}|fa(?:i|['’])?\s{{1,3}}(?:in modo|s[iì])\s{{1,3}}che|(?:vorrei|voglio)\s{{1,3}}che|deve\s{{1,3}}(?:anche\s{{1,3}})?(?:essere|avere|diventare|poter|far)\w*|"
+                     r"fix|add|modify|remove|replace|implement|refactor|rewrite)\b", _I)
+_ORDINE_IN_CIMA = re.compile(rf"\b(?:modific|cambi|sistem|aggiust|aggiorn|miglior|cre|implement|elimin|cancell|spost|ripar|separ|complet|rinomin|centr|color|colleg|attiv)a{_CI}\b", _I)
+# «Il totale mi viene negativo. Me lo sistemi?»: una domanda solo per gentilezza
+_ME_LO_FAI = re.compile(r"\b(?:(?:me|ce|te) l[oaie]|mi|ci)\s{1,3}(?:(?:sistem|aggiust|corregg|modifich|ripar|aggiung|togl|complet|miglior|risolv)i|cambi|aggiorni(?!\s{1,3}su(?:l|llo|lla|i|gli|lle)?\b))\b(?!\s{1,3}(?:(?:un|una|il|lo|quel|qualche|questo|questa|anche)\s{1,3}){0,2}(?:dubbi\w?|curiosit\w{1,2}|pensiero|sfizio)\b|\s{1,3}un peso\b|\s{1,3}su\s{1,3}(?:come|cosa|che|quant\w|dove|a che)\b)(?:[^.!?\n]|\.(?=\w)){0,160}\?|\b(?:me|ce) l[oaie]\s{1,3}(?:rif|f)ai(?: tu)?\s{0,2}\?|"
+                        r"\b(?:me|ce) l[oaie] (?:puoi|potresti|riesci a) (?:sistem|aggiust|corregg|modific|cambi|ripar|aggiung|togl|complet|miglior|risolv|aggiorn)\w{2,4}\b", _I)
+_SOLO_MOSTRARE = re.compile(r"\b(?:come (?:sarebbe|verrebbe|diventerebbe|si (?:fa|potrebbe)|faccio|potrei|dovrei)|senza (?:toccar|modificar|cambiar|scriver|salvar)\w*|non (?:toccare|modificare|cambiare|salvare)\s{1,3}(?:il |i |nessun |niente|nulla)\w*|lo (?:incollo|copio|metto|cambio|faccio|modifico) io|"
+                            r"(?:mostra|fa)(?:mi|mmi)\s{1,3}(?:solo |vedere |prima )|(?:scriv\w{0,3}|prepara|fam|dam|trova|butta gi[uù]|suggerisci)(?:mi|ci)\s{1,3}(?:una|un|la|il|due|tre|quattro|qualche)\s{1,3}(?:mail|email|e-mail|messaggi\w{0,4}|post|riassunto|spiegazione|traduzione|righe|testo|frasi|lettera|commento)\b)", _I)
+# «Perfetto, grazie!», «ok, lascia così»: ha finito, non ha detto di farlo (il quinto ricontrollo, 1/1/2027)
+_BASTA_COSI = re.compile(r"\b(?:lascia(?:l[oa])?\s(?:stare|perdere|cos[iì]|com['’]è)|(?:va\s)?ben(?:e|issimo)\scos[iì]|non\s(?:serve|occorre)(?!\s(?:che|a)\b)|non\simporta(?!\s(?:come|quale|se)\b)|basta(?:\scos[iì]|\W*$)|never\s?mind)", _I)
+_GRAZIE = re.compile(r"\b(?:grazie|a posto|thanks|thank you|danke|merci|gracias|obrigad[oa])\b", _I)   # «sì grazie» e' un si', «perfetto, grazie!» no
+_DOMANI = r"(?!\W{1,3}(?:domani|dopo|poi|pi[uù] tardi|un['’]altra|no\b|che no))"
+_SI_FORTE = re.compile(r"\W{0,4}(?:(?:ok(?:ay)?|va bene(?:\scos[iì])?|certo|dai|perfetto|ma)\W{1,4}){0,2}(?:s[iì]\b|vai\b|procedi\b|fall[oaie]\b|fai\b|aggiung\w+|mett\w+|sistem\w+|corregg\w+|yes\b|go\b|do it\b|"
+                       rf"(?:certo|certamente|volentieri|magari|ovvio|assolutamente s[iì]|sure|of course)\b{_DOMANI}|dai\b(?=\W*$|\W{{1,4}}(?:s[iì]\b|cos[iì]|pure)))", _I)
+_UN_SI = re.compile(r"\W{0,4}(?:ma )?(?:s[iì]|ok(?:ay)?|va bene|vai|procedi|fall[oaie]|fai pure|certo|certamente|volentieri|magari|ovvio|assolutamente s[iì]|dai|perfetto|yes|sure|of course|go)\b[^?]{0,40}", _I)
+_SOLO_UN_SI = re.compile(r"\W{0,4}(?:(?:ma )?(?:s[iì]|ok(?:ay)?|certo|perfetto|dai|yes|sure)\b\W{0,4}){1,3}", _I)
+
+
+# «Sì ma non adesso», «certo domani», «ok, ma prima spiegami perché», «certo che no» (il settimo ricontrollo, 1/1/2027)
+_SI_MA_NO = re.compile(r"\bnon (?:adesso|ora|subito|oggi|per ora)\b|\bnon tocc\w+ (?:niente|nulla)\b(?!\s(?:altro|di altro|d['’]altro|di pi[uù]|oltre|che|del|nel))|\b(?:un['’]altra|la prossima) volta\b|\bho capito\b|\bprima (?:fammi|spiegami|dimmi|mostrami|mi (?:spieghi|dici|mostri|fai)|voglio|vorrei)\b|\b(?:certo|magari|ovvio) (?:che )?no\b|"
+                       r"\A\W*(?:\w+\W{1,3}){1,2}(?:domani|dopo|pi[uù] tardi|poi)\W*\Z|\A\W*perfetto(?:,? (?:va bene )?cos[iì])?\W*\Z|\b(?:not now|not yet|later|tomorrow|first (?:show|explain|tell))\b", _I)
+
+
+def _da_scrivere_nei_file(stato: dict) -> bool:
+    """In questa richiesta ha chiesto di cambiare i file della cartella: «controlla che sia giusto», «scrivimi una mail che lo spiega», «come lo lancio?» no."""
+    chiesto = _detto(stato)[:6000]
+    if _SOLO_DA_LEGGERE.search(chiesto) or _DI_PRIMA.search(chiesto):
+        return False
+    if _SOLO_MOSTRARE.search(chiesto):
+        return False
+    if da_cambiare(chiesto) or voluti(chiesto):
+        return True
+    t, _trovati = _i_file(chiesto)
+    if _ME_LO_FAI.search(t):
+        return True
+    for m in [*_ORDINE.finditer(t), *_ORDINE_IN_CIMA.finditer(t)]:
+        prima = t[max((x.end() for x in _FINE_FRASE.finditer(t, 0, m.start())), default=0):m.start()]
+        if not (_NON_LO_VUOLE.search(prima) or _CHIEDE_COME.search(prima)) and (m.re is _ORDINE or _COMINCIA.search(prima) or prima.rstrip().endswith("§")):
+            return True
+    return _ha_detto_si(stato)
+
+
+_PROPONE = re.compile(r"\b(?:vuoi che|preferisci che|posso|procedo|se vuoi|lo faccio|la aggiungo|lo aggiungo)\b", _I)
+
+
+def _ha_detto_si(stato: dict) -> bool:
+    """«Vuoi che lo aggiunga?», «sì», e anche «sì, va bene, fallo come ti viene più comodo»: a quel sì un'AI vera ha inventato il programma intero, senza aprirlo (1/1/2027)."""
+    ora = estranei._richiesta(stato).strip()
+    if len(ora) > 200 or "?" in ora or not _UN_SI.match(ora) or _SI_MA_NO.search(ora):
+        return False
+    forte = bool(_SI_FORTE.match(ora))
+    # «sì ma lascia stare i colori», «sì, non serve la ricevuta però»: e' un si'. «Sì, va bene così», «ok, lascia stare»: no (il sesto ricontrollo, 1/1/2027)
+    resto = ora[m.end():] if (m := _SOLO_UN_SI.match(ora)) else ora
+    if _BASTA_COSI.search(ora) and (not forte or (b := _BASTA_COSI.match(resto)) and not re.search(r"\w{3}", _GRAZIE.sub("", resto[b.end():]))):
+        return False
+    visto = False
+    detto = ""   # l'ultima cosa che Jack gli aveva scritto prima di quel si', non quelle di questa richiesta
+    for m in reversed(stato.get("messages") or []):
+        if m.get("role") == "assistant" and not m.get("tool_calls"):
+            detto = str(m.get("content") or "")[-600:]
+            if visto:
+                break
+        elif m.get("role") == "user" and str(per_intero.di(m.get("content")) or "").lstrip().startswith(ora[:60]):
+            visto = True
+    tutte = [f for f in re.split(r"(?<=[.!?])\s+|\n+", _BLOCCO.sub(" ", detto)) if re.search(r"\w{2}", f)]
+    frasi = tutte[-2:]   # la proposta sta in fondo
+    chiede = next((f for f in reversed(tutte[-4:]) if re.search(r"\?[*_)»\"\s]*(?:\(|$)", f) and _PROPONE.search(f)), "")   # «Vuoi che lo aggiunga? Ci metto poco!»
+    offre = next((f for f in reversed(tutte[-5:]) if _PROPONE.search(f)), "") if forte else ""   # «Se vuoi posso aggiungerlo io. Basta un tuo sì. Altrimenti lo lasciamo così.»
+    detto = chiede or offre or " ".join(frasi)
+    if not forte and not chiede and not (frasi and frasi[-1].rstrip(" *_)»\"").endswith("?")):   # «ok», dopo «se vuoi posso aggiungere anche…»
+        return False
+    return bool(_PROPONE.search(detto)
+                and re.search(r"\b(?:aggiung|modific|corregg|cambi|sistem|sostitu|inser|tolg|togli|rimuov|implement|applic|aggiorn)\w*", detto, _I))
+
+
+def al_lavoro(stato: dict) -> bool:
+    """Sta lavorando coi file di una cartella: ha gia' letto o scritto qualcosa in questa richiesta."""
+    return bool(_strumento(stato) and _passi(stato))
+
+
+# «Nessun file è stato modificato», «la funzione c'è già: è stata scritta alla riga 4», «ho finito di leggere»: dicono la verita' (il quarto ricontrollo, 1/1/2027)
+_PRIMA_NEGA = re.compile(r"\b(?:nessun\w{0,2}|niente|nulla|non|mai|senza|n[eé]|gi[aà]|no|not|never|already|se|quando|forse)\b", _I)
+_DENTRO_NEGA = re.compile(r"\b(?:niente|nulla|nessun\w{0,2}|gi[aà]|already|nothing)\b|\bnon\s(?:stampa|funziona|parte|va|fa|trova|serve|c['’]è)|\bfinito\s{1,3}di\s{1,3}(?:legger|guardar|controllar|veder|analizzar|esaminar|studiar|cercar)|"
+                          r"\b(?:mess|scritt|preparat|aggiunt|riportat|lasciat)[oaie]\s{1,3}(?:qui|qua|sotto|di seguito|in fondo alla risposta)\b|\brisolto il dubbio\b", _I)
+_DI_ALTRI = re.compile(r"\b(?:da te|da lei|dall['’]autore|da chi l['’]ha|da (?:qualcun\w|altri|un altro)|nella versione (?:di|del|prec)\w*|ieri)\b", _I)
+_ADESSO = re.compile(r"\b(?:ora|adesso|now)\b", _I)
+
+
+def _ho_cambiato(testo: str) -> re.Match | None:
+    """La prima frase che racconta davvero di aver cambiato i file."""
+    for m in _HO_CAMBIATO.finditer(testo):
+        davanti = re.split(r"[.!?\n]", testo[max(0, m.start() - 200):m.start()])[-1]
+        if _PRIMA_NEGA.search(davanti) or _DI_ALTRI.search(m[0]) and not re.match(r"(?i)\W*(?:ho|abbiamo)\b", m[0]) or _DENTRO_NEGA.search(m[0] if _ADESSO.search(m[0][:60]) or re.match(r"(?i)\W*(?:ho|abbiamo)\b", m[0]) and not re.search(r"(?i)\b(?:e|ma|poi)\b.*\b(?:niente|nulla|nessun|gi[aà])", m[0]) else ""):
+            continue
+        return m
+    return None
+
+
+def detto_e_non_fatto(stato: dict, risposta) -> str:
+    """Racconta di aver cambiato i file della cartella, e in questa richiesta nessuno strumento ha scritto niente. "" = l'ha fatto, o non si sa."""
+    if not (strumento := _strumento(stato)) or not _si_puo(stato, risposta):
+        return ""
+    passi = _passi(stato)
+    if not passi and not _ha_detto_si(stato) or any(s not in _SOLO_GUARDANO and not _ANDATA_MALE.match(e) for s, _a, e in passi) or not _da_scrivere_nei_file(stato):
+        return ""
+    m = _ho_cambiato(_BLOCCO.sub(" ", risposta[:8000]))
+    if not m:
+        return ""
+    letti = list(dict.fromkeys(str(a.get("percorso")) for s, a, e in passi if s.startswith("leggi_file") and a.get("percorso") and not _ANDATA_MALE.match(e)))
+    return (f"(Controllo automatico di Jack, non dell'utente) Hai scritto «{m[0].strip()[:90]}», ma nessuno strumento ha scritto niente: i file della cartella sono com'erano. Fallo adesso con {strumento.replace('scrivi', 'modifica')}"
+            + (f" su {_elenco(letti[:3])}, che hai gia' letto" if letti else f", e prima leggi il file con {strumento.replace('scrivi', 'leggi')}: quello che ricordi non e' il file vero" if not passi else "") + f" (o con {strumento}, se il file e' nuovo), poi lancialo per vedere che funzioni. La risposta di prima l'utente non l'ha vista: alla fine racconta solo quello che hai fatto davvero.")
+
+
+# Se non ha scritto niente non ha nemmeno provato niente: «Prova fatta: ha funzionato», «Vuoi che lo provi con un altro attrezzo?»
+_HA_PROVATO = re.compile(r"\b(?:prov[ae] fatt[ae]|(?:l['’]ho|ho) (?:gi[aà] )?(?:provat|testat|lanciat|eseguit)\w(?! a (?:capir|veder|trovar|cercar|legger|seguir|ricostruir|guardar|immaginar|ragionar)\w*)(?! a\b[^.\n]{0,80}\b(?:ma|per[oò]|non|errore|purtroppo)\b)|ho (?:anche |poi )?(?:verificat|controllat)\w\b[^.\n]{0,70}\b(?:funziona|giust[oaie]|corrett[oaie]|nessun(?:o|a)? (?:errore|problema)|a posto|va bene|tutto bene)|ha funzionato|(?<!resto del programma )(?<!il resto )(?<!resto del codice )(?:tutto )?funziona (?:bene|corretta\w*|come (?:volevi|previsto))|file (?:toccat|modificat|cambiat)[oi]|"
+                         r"vuoi che (?:lo |la |li |le )?(?:ri)?prov\w+|(?:ora|adesso) (?:puoi|lo puoi) (?:usar|lanciar|provar)\w*|com['’]erano (?:prima|dopo)|tested|it works)\b|"
+                         r"\b(?:comando|funzione|pulsante|bottone|pagina)\s{1,3}[`«\"*]{0,3}[\w-]{1,30}[`»\"*]{0,3}\s{1,3}(?:ora|adesso)\s", _I)
+
+
+_FA_SCEGLIERE = re.compile(r"\b(?:quale (?:preferisci|vuoi|scegli|ti (?:va|piace|convince))|(?:che )?cosa preferisci|dimmi (?:tu )?quale (?:fra|tra|d(?:ei|elle|i)|strada|modo|soluzione)|dimmi (?:tu )?quale\W*$|scegli quale|which (?:one )?(?:do you prefer|would you))\b", _I)
+_UN_PASSO = re.compile(r"(?m)^\s{0,6}(?:\*\*)?(?:passo )?\d{1,2}[.):]\s{1,3}\S", _I)
+
+
+def _fa_scegliere(risposta: str) -> bool:
+    """In fondo gli chiede quale strada vuole. «Scegli una riga dopo la funzione», dentro a un passo, no (il sesto ricontrollo, 1/1/2027)."""
+    tutte = [r for r in _BLOCCO.sub(" ", risposta[-4000:]).splitlines() if re.search(r"\w{2}", r)]
+    primo = next((i for i, r in enumerate(tutte) if _UN_PASSO.match(r)), 0)
+    righe = tutte[-2:] + ([tutte[primo - 1]] if primo and tutte[primo - 1].rstrip(" *_").endswith(":") else [])   # «dimmi quale preferisci:», e sotto le strade
+    return any(_FA_SCEGLIERE.search(r) and not _UN_PASSO.match(r) for r in righe)
+
+
+def spiega_soltanto(stato: dict, risposta) -> str:
+    """«Me lo sistemi?», e la risposta e' «1. Apri il file. 2. Cerca la riga…»: il file e' li', e lo cambia Jack (1/1/2027). Una volta sola."""
+    if stato.get("spiega_codice") or not (strumento := _strumento(stato)) or not _si_puo(stato, risposta) or _fa_scegliere(risposta) or len(_UN_PASSO.findall(_BLOCCO.sub(" ", risposta[:8000]))) < 3:
+        return ""
+    if any(s not in _SOLO_GUARDANO and not _ANDATA_MALE.match(e) for s, _a, e in _passi(stato)) or not _da_scrivere_nei_file(stato):
+        return ""
+    stato["spiega_codice"] = True
+    return (f"(Controllo automatico di Jack, non dell'utente) Gli hai spiegato i passaggi, ma l'utente ha chiesto a te di farlo, e i file sono qui: leggi quelli che servono con {strumento.replace('scrivi', 'leggi')}, cambiali con "
+            f"{strumento.replace('scrivi', 'modifica')} e prova che funzioni. Se davvero non si puo', dillo in due frasi e di' perche'.")
+
+
+def senza_il_fatto(stato: dict, risposta: str) -> str:
+    """Due spinte, e ancora «ho aggiunto» senza aver scritto niente: le frasi false si tolgono, e si dice com'e' davvero. Il codice che ha preparato resta."""
+    blocchi = list(_BLOCCO.finditer(risposta))
+    testo = _BLOCCO.sub(lambda m: f"\x00{next(i for i, b in enumerate(blocchi) if b.start() == m.start())}\x00", risposta)
+    for _ in range(20):
+        prova = _HA_PROVATO.search(testo)
+        if not (m := prova or _ho_cambiato(testo)):
+            break
+        inizio = max((x.end() for x in re.finditer(r"[.!?]\s|\n|\x00", testo[:m.start() + 1])), default=0)
+        fine = next((m.end() + x.end() for x in re.finditer(r"[.!?](?=\s|$)|(?=[\n\x00])" if prova else r"[.!?:](?=\s|$)|(?=[\n\x00])", testo[m.end():])), len(testo))
+        testo = testo[:inizio] + testo[max(fine, inizio + 1):]
+    testo = re.sub(r"\x00(\d+)\x00", lambda m: blocchi[int(m[1])][0], testo)
+    testo = re.sub(r"\n{3,}", "\n\n", re.sub(r"(?m)^[ \t]*[-*•✅✓]*[ \t]*$", "", testo)).strip()
+    vero = "Non ho ancora cambiato niente: i file della cartella sono com'erano."
+    if not _passi(stato):   # il file non l'ha nemmeno aperto: il codice che ha scritto e' un altro programma
+        return f"{vero} Scrivimi «riprova» e lo rifaccio."
+    if "```" in re.sub(r"```(?:suggerimenti|scelta)\b.*?(?:```|\Z)", "", testo, flags=re.S):
+        return f"{vero} Questo è quello che va fatto:\n\n{testo}"
+    return f"{vero}\n\n{testo}" if len(testo) > 40 else f"{vero} Scrivimi «riprova» e lo rifaccio."
+
+
 def manca(stato: dict, risposta) -> str:
     """Sta per rispondere, e un file chiesto per nome nessuno l'ha scritto (o aperto, se andava cambiato). "" = va bene."""
+    if isinstance(risposta, str) and (rotto := programma_intero.manca(stato)):   # quello che ha cambiato non parte piu' (31/12/2026)
+        return f"(Controllo automatico di Jack, non dell'utente) {rotto}"
+    if isinstance(risposta, str) and (sola := prima_riga.manca(stato)):   # il rientro di un attrezzo gia' uscito due volte (1/1/2027)
+        return f"(Controllo automatico di Jack, non dell'utente) {sola}"
+    if isinstance(risposta, str) and (ancora := prova_riletta.manca(stato, risposta)):   # l'uscita dice che e' ancora sbagliato (1/1/2027)
+        return ancora
+    if isinstance(risposta, str) and (mai := mai_provato.manca(stato, risposta)):   # ha cambiato il programma, e non l'ha mai lanciato (1/1/2027)
+        return mai
+    if isinstance(risposta, str) and (resta := dappertutto.manca(stato)):   # «dappertutto dove sta», e in altri file c'e' ancora (31/12/2026)
+        return resta
+    if (niente := detto_e_non_fatto(stato, risposta)) and stato.get("scritto_detto", 0) < SPINTE:
+        stato["scritto_detto"] = stato.get("scritto_detto", 0) + 1
+        return niente
+    if spiegato := spiega_soltanto(stato, risposta):
+        return spiegato
     if stato.get("file_detti", 0) >= SPINTE or not (strumento := _strumento(stato)) or not _si_puo(stato, risposta):
         return ""
     chiesto, passi = _detto(stato), _passi(stato)

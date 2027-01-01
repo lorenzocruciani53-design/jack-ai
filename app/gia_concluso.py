@@ -207,12 +207,13 @@ def risposta(username: str, conv_id: str, detto, ultimo_messaggio, ultima, lingu
 
 
 # «Fatto. C'è qualcos'altro che ti serve?», «sì»: che cosa gli serve non l'ha ancora detto. Preso per un «vai avanti», con un'AI vera ha creato una seconda chiave, e al posto di quella giusta ne ha messa una inventata (31/12/2026).
-_SI_E_BASTA = re.compile(r"\W{0,4}(?:s[iì]|sí|yes|yeah|yep|sure|ja|oui|sim|certo|claro)(?:\W{1,3}(?:s[iì]|grazie|jack|certo|thanks|please|danke|bitte|merci|gracias|obrigad[oa])){0,6}\W{0,6}", re.I)
+_SI_E_BASTA = re.compile(r"\W{0,4}(?:s[iì]|sí|yes|yeah|yep|sure|ja|oui|sim|certo|claro)(?:\W{1,3}(?:s[iì]|grazie|jack|certo|ok|procedi|vai|va bene|pure|thanks|please|danke|bitte|merci|gracias|obrigad[oa])){0,6}\W{0,6}", re.I)
 _DIMMI = {"it": "Dimmi pure: che cosa ti serve?", "en": "Go ahead: what do you need?", "de": "Sag mir einfach, was du brauchst.", "fr": "Dis-moi : de quoi as-tu besoin ?", "es": "Dime: ¿qué necesitas?", "pt": "Pode falar: do que você precisa?"}
 
 
 # «Vuoi che lo apro davanti a te, o che aggiunga qualcos'altro?» invece propone una cosa vera: di cortesia e' solo una domanda fatta tutta di queste parole.
 _DI_CORTESIA = frozenset("c ce è e c'è c'e' altro altra altre qualcosa qualcos cosa cose che ti te mi serve servono occorre posso puoi fare farti faccia far fai per vuoi vorresti desideri hai bisogno di d cui aiutarti aiuto aiuti con in su sul questo oggi adesso ora ancora da qui pc computer jack "
+                         "queste questi questa quelle quelli quella quel foto immagini file files cartella cartelle documento documenti foglio fogli tabella lista elenco lavoro nel nella nei nelle sulla sui sulle il la i le gli "
                          "is are there anything something else you your need can could i help with do for would like me to want today now other things that "
                          "brauchst du noch etwas sonst was kann ich für dich tun gibt es möchtest dir helfen soll as tu t il a besoin autre chose puis je faire pour toi veux que fasse quelque y qu "
                          "necesitas algo más puedo hacer por ti quieres haga hay ayudarte otra en precisa mais alguma coisa outra fazer você quer há de".split())

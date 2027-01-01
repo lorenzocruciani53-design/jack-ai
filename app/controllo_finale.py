@@ -165,7 +165,7 @@ def da_fare(chiesto) -> bool:
     return any(per_favore.chiede_di_fare(f) if f.rstrip().endswith("?") else _DA_FARE.search(f) for f in re.split(r"(?<=[.!?;:])\s+|\n", chiesto[:3000]))   # «Mi segni che Conti ha pagato?» e' una richiesta
 
 
-def domanda(chiesto: str, fatti: list, risposta: str, intera: str = "", prima: list | tuple = (), certo: str = "") -> list[dict]:
+def domanda(chiesto: str, fatti: list, risposta: str, intera: str = "", prima: list | tuple = (), certo: str = "", gia: list | tuple = ()) -> list[dict]:
     """intera, prima: quando «chiesto» e' una tappa sola di un lavoro piu' lungo (tappe.py), tutta la richiesta e quello che hanno gia' cambiato le altre tappe. certo: quello che il programma ha gia' visto da
     se' nella pagina davanti (ultimo_clic.fatto_certo). Sta in fondo: messo fra i fatti, un'AI vera e piccola ha risposto «ok, l'utente ha premuto Conferma» (26/12/2026)."""
     righe = [f"{k}. {nome} {a}\n   → {esito if k > len(fatti) - 2 else _breve(esito, 420)}" for k, (nome, a, esito) in enumerate(fatti, 1)]
@@ -178,6 +178,8 @@ def domanda(chiesto: str, fatti: list, risposta: str, intera: str = "", prima: l
                  f"mancano non e' un errore):\n{_breve(intera, 2000)}")
         if prima:
             parte += "\n\nGIA' SUCCESSO NELLE ALTRE PARTI:\n" + "\n".join(f"- {nome} {_breve(a, 200)} → {_breve(esito, 260)}" for nome, a, esito in prima[-10:])
+    if gia:   # «Sì, procedi»: la foto doppia l'aveva buttata nella risposta di prima, e qui risultava che mancava (1/1/2027)
+        parte += "\n\nGIA' FATTO NELLA RISPOSTA DI PRIMA, riuscito e sicuro (non manca, e non si rifa'):\n" + "\n".join(f"- {_breve(p, 200)}" for p in gia[-14:])
     return [{"role": "system", "content": ISTRUZIONI},
             {"role": "user", "content": f"{parte}\n\nFATTI (che cosa ha fatto, e che cosa ha risposto il computer):\n{testo}\n\nRISPOSTA che sta per dare:\n{_breve(risposta, 1200)}" + (f"\n\nVISTO ADESSO DAL PROGRAMMA, e' sicuro: {certo} Questo va in «manca»." if certo else "")}]
 
@@ -238,6 +240,20 @@ def inventa(stato: dict, detto: str, risposta) -> bool:
     return bool(importi - noti)
 
 
+_LA_DOMANDA = re.compile(r"(?:[^.!?\n]|\.(?=\w)){3,400}\?")   # «cosa sono.txt?»: quel punto non chiude la frase
+
+
+def _che_cosa(stato: dict) -> str:
+    """La richiesta da controllare. Dopo «Vuoi che elimini anche cosa sono.txt?», «sì», il controllore rileggeva tutto il lavoro di prima, i cui passi non stanno piu' fra i fatti, e lo dava per non fatto: Jack
+    ha risposto che una foto doppia era ancora li', e non era vero (1/1/2027)."""
+    if not estranei._gia_finito(stato):
+        return estranei.chiesto(stato)
+    ultima = next((str(t).split("\n\n[Nota automatica")[0] for chi, t in reversed(stato.get("detti_prima") or []) if chi != "user"), "")
+    offerta = (_LA_DOMANDA.findall(ultima[-1500:]) or [""])[-1].strip()
+    return (f"{estranei._richiesta(stato)}\n(Risponde a questa domanda dell'assistente: «{offerta}» Il lavoro di prima era gia' finito e controllato, e i suoi passi qui sotto non ci sono: controlla solo questo.)"
+            if offerta else estranei.chiesto(stato))
+
+
 async def guarda(stato: dict, risposta, chiedi) -> str:
     """La nota per l'altro giro. "" = va bene cosi'. «chiedi» fa la domanda all'AI (messaggi → testo)."""
     if not serve(stato, risposta):
@@ -246,7 +262,7 @@ async def guarda(stato: dict, risposta, chiedi) -> str:
     detto, certo = "", ultimo_clic.fatto_certo(stato)
     stato["controllo_finale"] = True if stato.get("controllo_finale") else _cambiati(stato)   # una volta sola per richiesta; una seconda se dopo cambia altro, e poi basta
     try:
-        detto = manca(await chiedi(domanda(estranei.chiesto(stato), stato["fatti_pc"], risposta, stato.get("richiesta_intera") or "", stato.get("fatti_prima") or (), certo)))
+        detto = manca(await chiedi(domanda(_che_cosa(stato), stato["fatti_pc"], risposta, stato.get("richiesta_intera") or "", stato.get("fatti_prima") or (), certo, dove_eravamo.fatti_prima(stato))))
     except Exception as exc:  # noqa: BLE001 - un controllo in piu' non deve mai far cadere un lavoro gia' fatto
         print(f"[controllo finale] saltato: {type(exc).__name__}")
     if detto and inventa(stato, detto, risposta):
@@ -290,4 +306,16 @@ async def gia_fatta(stato: dict, risposta, chiedi) -> bool:
     except Exception as exc:  # noqa: BLE001
         print(f"[controllo finale] saltato: {type(exc).__name__}")
         return False
-    return bool(re.search(r"\{.*\}", str(testo or ""), re.S)) and not manca(testo)
+    stato["tappa_non_fatta"] = manca(testo)
+    return bool(re.search(r"\{.*\}", str(testo or ""), re.S)) and not stato["tappa_non_fatta"]
+
+
+_DICE_FATTO = re.compile(r"(?i)(?<![\w'’])(?:l['’]ho|li ho|le ho|lo ho|la ho|ho|abbiamo|è stat[oa]|e' stat[oa]|sono stat[ei])\s+(?:gi[àa]\s+|anche\s+)?(?!lett|trovat|guardat|controllat|vist|cercat|verificat|capit|provat)\w{2,}(?:t|s)[oaie]\b|\bnon c['’](?:è|e')\s+pi[ùu]\b|^\W*fatto\b")
+
+
+def detto_e_non_fatto(stato: dict, risposta) -> str:
+    """«L'ho tolta dal curriculum: non c'è più la baby sitter», senza aver toccato niente; chi rilegge l'aveva visto, e nessuno gli dava retta (1/1/2027). "" = non e' il caso."""
+    no = stato.pop("tappa_non_fatta", "")
+    if not no or not isinstance(risposta, str) or not _DICE_FATTO.search(risposta) or ammette(risposta) or _NON_SERVIVA.search(risposta):
+        return ""
+    return f"(Controllo automatico di Jack, non dell'utente) In questa tappa non hai usato nessuno strumento, e fra le cose fatte prima non c'e': «{no}». Fallo adesso davvero, con lo strumento giusto. Se invece non si puo' fare, di' in una frase perche'."

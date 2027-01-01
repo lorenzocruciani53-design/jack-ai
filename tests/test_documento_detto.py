@@ -78,6 +78,18 @@ ver("AGENDA" not in letto(volte[0]), "a un «grazie» non si rilegge niente", le
 MOSTRA = ("Per la mostra mi servono i cartellini. L'elenco delle opere è opere.xlsx, nella cartella Mostra dei Documenti. Se di un'opera manca la tecnica il cartellino non farlo: scrivi il titolo e che cosa manca in un file mancanti.txt, "
           "nella cartella Mostra.")
 ver([str(x).rsplit("*", 1)[-1] for x in D.nominati(MOSTRA)] == ["opere.xlsx"], "«scrivi… in un file mancanti.txt»: quello lo deve fare, non leggere", D.nominati(MOSTRA))
+# ---- la cartella nominata: guardarci dentro e' il primo passo di chiunque (31/12/2026)
+from app import nella_cartella as NC  # noqa: E402
+for detto, dove in (("Nella cartella Rimborsi, nei Documenti, ci sono i foglietti dei volontari: quanto fa in tutto?", "Documenti/Rimborsi"), ("Nei Documenti, cartella Analisi miele, ci sono i fogli: quale ha più acqua?", "Documenti/Analisi miele"),
+                    ("sono nei Download, cartella Fatture elettroniche. rinominale col nome di chi le ha fatte", "Download/Fatture elettroniche"), ("Le buste stanno nei Documenti, nella cartella Buste paga: anno e mese", "Documenti/Buste paga"),
+                    ("La cartella Segreteria che ho sul desktop è un macello, me la sistemi?", "Desktop/Segreteria"), ("Nei Documenti c'è la cartella Presepi e dentro le domande", "Documenti/Presepi"), ("Avrei la cartella Spartiti nei Documenti, ingestibile", "Documenti/Spartiti"),
+                    ("Nella cartella «Foto vacanze» sul desktop rinomina tutte le foto", "Desktop/Foto vacanze"), ("In the folder Invoices in my Documents there are twelve files", "Documenti/Invoices"),
+                    ("Crea una cartella Voli sul desktop", ""), ("Sul desktop fammi una cartella Viaggio Sicilia con dentro tre cartelle", ""), ("Comprimi la cartella «Foto vacanze» che sta sul desktop", ""), ("estrailo in una cartella Nonna sul desktop", ""),
+                    ("Elimina la cartella Bozze sul desktop", ""), ("Cosa c'è nella cartella Download?", ""), ("Nella cartella Copie ci sono le versioni", ""), ("Quanti cartellini servono per la mostra?", ""), ("", "")):
+    ver(NC.da_guardare(detto) == dove, f"cartella da guardare: «{detto[:60]}» -> «{dove}»", NC.da_guardare(detto))
+for detto, nome_ in (("Nella cartella Foto rinomina tutto con la data", "Foto"), ("Nella cartella Buste paga ci sono quelle del 2025", "Buste paga"), ("Metti tutto nella cartella Lavoro per favore", "Lavoro"), ("Nella cartella Casa voglio solo le bollette", "Casa"),
+                     ("Nella cartella Conto vendita, sul desktop, non si capisce niente", "Desktop/Conto vendita")):
+    ver(NC._cartella_sua(detto) == nome_, f"il nome della cartella, intero: «{detto[:50]}»", NC._cartella_sua(detto))
 # ---- un nome nuovo che nessuno ha chiesto
 from app import non_chiesto as N  # noqa: E402
 RIN = {"azione": "rinomina", "file": "agenda.txt", "nomi": ["agenda nuova.txt"]}
@@ -87,4 +99,20 @@ for detto, fermo in ((PRIMA, True), ("Quello dal notaio, il 21.", True), ("In ca
     s = {}
     primo = N.nome_nuovo(s, "rinomina", RIN, detto)
     ver(bool(primo) == fermo and not N.nome_nuovo(s, "rinomina", RIN, detto) and not N.nome_nuovo({}, "copia", RIN, detto), f"{'nome mai chiesto' if fermo else 'nome chiesto'}: «{detto[:60]}»", primo)
+# «anzi chiamala Vacanze», di una cartella: nel verbale letto prima c'era «Ugo chiama la ditta», e l'app lo riapriva da sola (1/1/2027)
+from app import documento_detto as DD  # noqa: E402
+VERBALE = {"documenti_letti": {"Documenti/verbale.docx": "Verbale della riunione. Ugo chiama la ditta per il tetto, Lea raccoglie le quote."}}
+for prima, detto, riapre in (
+        ([("user", "crea una cartella Viaggio sul desktop"), ("assistant", "La cartella «Viaggio» è sul desktop.")], "anzi chiamala Vacanze", False),
+        ([("user", "crea una cartella Viaggio sul desktop"), ("assistant", "La cartella «Viaggio» è sul desktop.")], "anzi no, cancellala", False),
+        ([("user", "nel verbale sposta la ditta al posto di Lea"), ("assistant", "Quale delle due righe?")], "la seconda", True),
+        ([("user", "riassumimi il verbale"), ("assistant", "Ugo chiama la ditta, Lea raccoglie le quote.")], "aggiungi che il tetto si fa a marzo", True),
+        ([("user", "nel verbale metti che la cena è il 20"), ("assistant", "Ho messo la cena il 20.")], "il pranzo della riunione in medicine nonna: aggiungi Vitar 1 compressa", False),
+        ([("user", "nel verbale metti che la cena è il 20"), ("assistant", "Ho messo la cena il 20.")], "nel verbale della riunione: aggiungi che Lea porta le quote", True),
+        ([("user", "nel verbale metti che la cena è il 20"), ("assistant", "Ho messo la cena il 20.")], "in fondo: aggiungi che Lea raccoglie le quote", True)):
+    DD._LETTI.clear()
+    DD.ricorda({"username": "marta", "conv_id": "c77", **VERBALE})
+    s = {"username": "marta", "conv_id": "c77", "sul_pc": True, "chiesto": detto, "user_message": detto, "detti_prima": prima}
+    ver(bool(DD.ripresi(s)) == riapre, f"{'si riapre' if riapre else 'non si riapre'}: «{detto}»", DD.ripresi(s))
+DD._LETTI.clear()
 fine()

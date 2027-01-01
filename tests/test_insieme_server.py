@@ -78,6 +78,14 @@ try:
     A, B = stato("chat-a", "Sito del bar"), stato("chat-b", "Colori nuovi")
 
     # ------------------------------------------------------------ gli strumenti di Jack su un PC
+    for nome, prima, sua, mia in (("orari.py", "A = 1\nB = 2\n", "B = 20", "A = 5\nB = 2\n"), ("orari.js", "let a = 1;\nlet b = 2;\n", "b = 20", "let a = 5;\nlet b = 2;\n")):   # il controllo che il programma parta rilegge il file: non conta come «l'ha visto questa chat» (1/1/2027)
+        (QUI / nome).write_text(prima, encoding="utf-8")
+        usa(A, "leggi_file", percorso=nome)
+        usa(B, "leggi_file", percorso=nome)
+        usa(B, "modifica_file", percorso=nome, vecchio=sua.replace("20", "2"), nuovo=sua)
+        r = usa(A, "scrivi_file", percorso=nome, contenuto=mia)
+        chk(f"{nome}: la modifica dell'altra chat non si cancella", sua in (QUI / nome).read_text(encoding="utf-8") and not r.startswith("Riscritto"), r)
+        (QUI / nome).unlink()
     (QUI / "index.html").write_text("<h1>Bar</h1>\n<p>uno</p>\n<p>due</p>\n", encoding="utf-8")
     usa(A, "leggi_file", percorso="index.html")
     usa(B, "leggi_file", percorso="index.html")

@@ -52,4 +52,14 @@ for detto in ("Crea sul desktop una cartella per ogni mese dell'anno", "Mettimi 
               "Sposta contratto NOCERA nella cartella Carte dentro Cantieri", "Per ogni opera fai un file di testo dentro la cartella Cartellini", "Ordina i file per data di ultima modifica", "Come faccio a dividere le foto per anno?", "how do I sort files into folders by date?",
               "ricavami la lista della spesa, divisa per reparto, e salvala nella cartella Cucina", "smista le mail di oggi", "", None):
     ver(not Q.vuole(detto), f"qui non c'e' niente da dividere: {str(detto)[:70]}")
+# «Devo comprare l'armadio. Qual e' quello che costa meno?» (1/1/2027): il bisogno e' suo, a Jack chiede solo di dirglielo
+for detto in ("Devo comprare l'armadio per la camera. Mi dici qual è quello che costa meno?", "Devo prenotare il dentista. A che ora apre?", "Devo spedire il pacco domani: quanto costa?", "Dobbiamo cambiare le gomme. Nel foglio revisioni quando scadono?"):
+    ver(not V.fare(detto) and not V.cambiare(detto), "una premessa non è un ordine", detto)
+for detto in ("Devo mandare il preventivo a Ines. Preparalo.", "Devo rinominare le foto del viaggio. Da quale comincio? Anzi, pensaci tu", "Devo aggiungere Fulvio al registro. Quanti siamo adesso?", "Devo prenotare il dentista. Me lo prenoti tu per martedì?", "Devo cambiare il numero di Ines nella rubrica: è 333 5550001"):
+    ver(V.fare(detto) and V.cambiare(detto), "ma se è per Jack sì", (detto, V.fare(detto), V.cambiare(detto)))
+# ---- quello che cambia sta scritto da qualche parte: e' un ordine, non una premessa (ricontrollo dell'1/1/2027)
+for ordine in ("Devo cambiare il prezzo del cornetto a 1,40 nel listino. Quanto ci guadagno a pezzo?", "Devo aggiungere Ada Conti agli iscritti. Mi dici quanti sono diventati?", "Devo togliere il martedì dagli orari. Quante ore restano?"):
+    ver(V.cambiare(ordine), "e' un ordine", ordine)
+for premessa in ("Devo cambiare la caldaia. Quale costa meno in un anno?", "Devo comprare l'armadio per la camera. Quale ci sta e costa meno?", "Devo mettere la moquette in camera. Quanta ne serve?"):
+    ver(not V.cambiare(premessa), "e' una premessa", premessa)
 fine()

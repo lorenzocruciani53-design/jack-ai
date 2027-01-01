@@ -44,6 +44,8 @@ DOMANDE, CHIESTE, RISPOSTA = [], [], [""]   # quello che si e' chiesto all'utent
 
 async def _chiedi(utente, pc, azione, a=None, attesa=0, **_):
     CHIESTE.append(dict(a or {}))
+    if azione.startswith(("browser_", "schermo_")) or azione in ("comando_pc", "sveglia"):   # questa casa e' fatta di file: mai un browser, un programma o un comando veri sul computer di chi prova (31/12/2026: si era aperto Chrome)
+        return {"ok": False, "errore": "in questa prova non ci sono browser ne' programmi"}
     return pc_strumenti.esegui(azione, dict(a or {}))
 
 
@@ -80,6 +82,9 @@ def leggi(s, **a):
     return usa(s, "pc_file_leggi", **a)
 
 
+RIGA = [None]
+
+
 def pulita():
     """Una casa vuota, e niente di fatto prima."""
     for d in (SC, DOC, DOWN):
@@ -90,7 +95,7 @@ def pulita():
     RISPOSTA[0] = ""
 
 
-def jack(testo, *mosse, prima=(), cartella="C:\\x"):
+def jack(testo, *mosse, prima=(), cartella="C:\\x", modo="auto"):
     """Una richiesta intera su questa casa (cartella: quella aperta in Jack Code). mosse: una stringa e' la risposta, una lista sono le chiamate di un giro. Finite quelle, l'AI ripete l'ultima risposta. Ritorna (la risposta, quello che ha visto l'AI ogni volta)."""
     coda, volte, ultima = list(mosse), [], ["Fatto, è tutto a posto."]
     R._pc_dell_utente = lambda u: [{"id": "pc1", "nome": "PC1", "acceso": True, "versione": pc_strumenti.VERSIONE, "sistema": "Windows"}]
@@ -106,14 +111,16 @@ def jack(testo, *mosse, prima=(), cartella="C:\\x"):
     async def consenso(*_a, **_k):
         return True
 
-    async def riga(*_a, **_k):
+    async def riga(*a, **k):
+        if RIGA[0] and (detto := RIGA[0](*a, **k)) is not None:   # una prova che risponde lei alle domande a parte
+            return detto
         return json.dumps({"pezzi": [], "manca": ""})
     R._chiama_con_riserve, collegamento_pc.chiedi_consenso, R._una_riga = modello, consenso, riga
     DOMANDE.clear()
 
     async def tutto():
         R._EVENTI.set(lambda tipo, dato="": None)
-        return await R.chat_completion(list(prima), testo, username="marta", conv_id_corrente="c1", progetto_codice="pr", modo_code="auto", luogo_pc={"pc": "pc1", "pc_nome": "PC1", "cartella": cartella, "tipo": "sessione"})
+        return await R.chat_completion(list(prima), testo, username="marta", conv_id_corrente="c1", progetto_codice="pr", modo_code=modo, luogo_pc={"pc": "pc1", "pc_nome": "PC1", "cartella": cartella, "tipo": "sessione"})
     return asyncio.run(tutto()), volte
 
 

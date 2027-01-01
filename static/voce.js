@@ -181,7 +181,7 @@
     const t = tr(testo || "");
     if (testoStato.textContent === t) return;
     testoStato.textContent = t;
-    if (t && !el.hidden && !fermo()) testoStato.animate?.([{ opacity: 0 }, { opacity: 1 }], { duration: 160, easing: "linear" });
+    if (t && !el.hidden && !fermo()) testoStato.animate?.([{ opacity: 0, transform: "translateY(6px)" }, { opacity: 1, transform: "none" }], { duration: 220, easing: "cubic-bezier(0.2, 0.8, 0.2, 1)" });
   }
 
   // Il tasto a sinistra: «Pausa»/«Riprendi»; in chiamata «Muto», che spegne il microfono senza chiudere la linea.
@@ -338,8 +338,16 @@
   const RE_FOTO = /!\[[^\]]*\]\((\/media\/[A-Za-z0-9._-]+\.(?:jpe?g|png|webp|gif))\)/i;
   function mostraFoto(testo) {
     const m = RE_FOTO.exec(testo || "");
+    const sfera = $(".voce-sfera");
+    const prima = el.hidden || fermo() || !m === foto.hidden ? null : sfera.getBoundingClientRect();
+    const scivola = () => {
+      const dopo = prima?.width ? sfera.getBoundingClientRect() : null;
+      if (!dopo?.width || Math.abs(dopo.width - prima.width) < 2) return;
+      const dy = prima.top + prima.height / 2 - (dopo.top + dopo.height / 2);
+      anima(sfera, [{ transform: `translateY(${dy}px) scale(${prima.width / dopo.width})` }, { transform: "none" }], { duration: 340, easing: "cubic-bezier(0.2, 0.8, 0.2, 1)" });
+    };
     if (!m) {
-      if (!foto.hidden) { foto.hidden = true; foto.classList.remove("grande"); foto.replaceChildren(); }
+      if (!foto.hidden) { foto.hidden = true; foto.classList.remove("grande"); foto.replaceChildren(); scivola(); }
       return;
     }
     const img = document.createElement("img");
@@ -348,6 +356,7 @@
     img.decoding = "async";
     foto.replaceChildren(img);
     foto.hidden = false;
+    scivola();
   }
   foto.addEventListener("click", () => foto.classList.toggle("grande"));
 
@@ -836,6 +845,7 @@
   async function apriGalleria() {
     sbloccaAudio(); // dentro il tocco, prima di aspettare le voci: poi la presentazione suona anche su iPhone
     const elenco = await caricaVoci();
+    if (galleria.classList.contains("esce")) galleriaVia(); // riaperta mentre svaniva
     if (!galleria.hidden) return;
     if (!elenco.length) {
       const frase = "Non riesco a caricare le voci: controlla la connessione.";
@@ -859,9 +869,19 @@
       tastoScegli.focus({ preventScroll: true }); // le frecce della tastiera scorrono le carte
     });
   }
-  function chiudiGalleria() {
-    if (galleria.hidden) return;
+  let galleriaEsce = 0;
+  function galleriaVia() {
+    clearTimeout(galleriaEsce);
     galleria.hidden = true;
+    galleria.classList.remove("esce");
+  }
+  function chiudiGalleria() {
+    if (galleria.hidden || galleria.classList.contains("esce")) return;
+    if (fermo()) galleriaVia();
+    else {
+      galleria.classList.add("esce");
+      galleriaEsce = setTimeout(galleriaVia, 180);
+    }
     togliCarte?.();
     togliCarte = null;
     nuvole.forEach((n) => n.attivo(false));
@@ -1559,7 +1579,11 @@
     const copri = () => { if (mio === giro && !el.hidden && stato !== "spento") document.body.classList.add("voce-coperta"); };
     setTimeout(copri, 220);
     if (subito || fermo()) return;
-    anima(el, [{ opacity: 0 }, { opacity: 1 }], { duration: 220, easing: "cubic-bezier(0.2, 0.8, 0.2, 1)" });
+    const curva = "cubic-bezier(0.2, 0.8, 0.2, 1)";
+    anima(el, [{ opacity: 0 }, { opacity: 1 }], { duration: 220, easing: curva });
+    // Attorno alla sfera arrivano il titolo dall'alto, e dal basso i due tasti, uno dopo l'altro.
+    anima($(".voce-alto"), [{ opacity: 0, transform: "translateY(-10px)" }, { opacity: 1, transform: "none" }], { duration: 300, delay: 60, easing: curva, fill: "backwards" });
+    el.querySelectorAll(".voce-comando").forEach((t, i) => anima(t, [{ opacity: 0, transform: "translateY(26px) scale(0.86)" }, { opacity: 1, transform: "none" }], { duration: 360, delay: 90 + i * 45, easing: curva, fill: "backwards" }));
     if (!partenza?.width) return;
     const sfera = $(".voce-sfera");
     const arrivo = sfera.getBoundingClientRect();
@@ -1589,6 +1613,16 @@
       const a = anima(sfera, [{ transform: "scale(1)", opacity: 1 }, { transform: "scale(0)", opacity: 0 }], { ...uscita, duration: 250 });
       if (a) a.onfinish = svanisci; else svanisci();
     } else {
+      // La sfera torna nel pulsante da cui era uscita, mentre la chat ricompare sotto.
+      const casa = btn.getBoundingClientRect(), qui = sfera.getBoundingClientRect();
+      if (casa.width && qui.width && !livelloZero()) {
+        const dx = casa.left + casa.width / 2 - (qui.left + qui.width / 2), dy = casa.top + casa.height / 2 - (qui.top + qui.height / 2);
+        anima(sfera, [{ transform: "none" }, { transform: `translate(${dx}px, ${dy}px) scale(${Math.max(0.05, casa.width / qui.width)})` }], { duration: 280, easing: "cubic-bezier(0.5, 0, 0.3, 1)", fill: "forwards" });
+        for (const n of [$(".voce-alto"), $(".voce-basso"), testoStato, sottotitolo]) anima(n, [{ opacity: 1 }, { opacity: 0 }], { duration: 110, easing: "linear", fill: "forwards" });
+        const a = anima(el, [{ backgroundColor: getComputedStyle(el).backgroundColor, opacity: 1 }, { opacity: 1, offset: 0.55 }, { backgroundColor: "transparent", opacity: 0 }], { duration: 290, easing: "linear", fill: "forwards" });
+        if (a) a.onfinish = fine; else fine();
+        return;
+      }
       anima(sfera, [{ transform: "scale(1)" }, { transform: "scale(0.92)" }], uscita);
       svanisci();
     }

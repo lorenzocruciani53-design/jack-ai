@@ -21,7 +21,10 @@ from xml.etree import ElementTree
 
 MASSIMO = 80 * 1024 ** 2          # un documento piu' grande si apre col suo programma
 _PEZZO_MASSIMO = 60 * 1024 ** 2   # un pezzo dentro al documento
-TESTI = (".txt", ".md", ".csv", ".tsv", ".log", ".json", ".xml", ".html", ".htm", ".srt", ".ics", ".vcf", ".tex", ".ini", ".yaml", ".yml")
+# Il sito e i programmi dell'utente: «calcolo.js» restava col prezzo vecchio, e nessuno lo diceva (31/12/2026). Quelli che partono da soli con due clic (.bat, .ps1, .vbs) no.
+# Si cambiano solo se il file e' detto per nome: «Rossi» → «De Rossi» in una cartella intera rompeva «const Rossi = 1».
+PROGRAMMI = (".js", ".mjs", ".cjs", ".ts", ".tsx", ".jsx", ".vue", ".svelte", ".css", ".scss", ".less", ".py", ".pyw", ".php", ".svg", ".java", ".kt", ".c", ".h", ".cpp", ".hpp", ".cs", ".go", ".rb", ".rs", ".swift", ".dart", ".lua", ".sql", ".toml", ".ino")
+TESTI = (".txt", ".md", ".csv", ".tsv", ".log", ".json", ".xml", ".html", ".htm", ".srt", ".ics", ".vcf", ".tex", ".ini", ".yaml", ".yml", *PROGRAMMI)
 _WORD, _PAGINE, _FOGLI, _LIBRE = (".docx", ".docm", ".dotx", ".dotm"), (".pptx", ".pptm", ".potx"), (".xlsx", ".xlsm"), (".odt", ".ott", ".odp")
 TIPI = (*TESTI, *_WORD, *_PAGINE, *_FOGLI, *_LIBRE)
 
@@ -377,6 +380,10 @@ def _in_una_riga(pezzi: dict, famiglia: str, cerca: str, nuovo: str) -> tuple[li
                     continue
                 pp = [(nodi, "".join(x.testo for x in nodi)) for nodi in tabelle[k][i + j]]
                 pp = [(nodi, t) for nodi, t in pp if t.strip()]
+                if pp and not voluto.strip():   # «15:00 |  | Piazza»: quella casella si svuota
+                    cambi += [(nodi, [(0, len(t), "")]) for nodi, t in pp]
+                    scritte[k][i + j] = ""
+                    continue
                 if not pp:
                     raise Errore(f"in quella riga la casella dove va «{voluto[:60]}» e' vuota, e qui si cambiano solo parole che ci sono gia': aprilo col suo programma")
                 a, b, resto = 0, len(pp), voluto   # piu' righe nella stessa casella: resta quella che cambia
@@ -394,6 +401,97 @@ def _in_una_riga(pezzi: dict, famiglia: str, cerca: str, nuovo: str) -> tuple[li
     if gia and not cambi:
         raise GiaCosi("GIA' COSI'")
     return (cambi, dette) if cambi else None
+
+
+_E_LA_TABELLA = {"word": "w:tbl", "pagine": "a:tbl", "libre": "table:table"}
+_UNITE = re.compile(r"<w:vMerge\b|\srowSpan=\"|\svMerge=\"|\stable:number-rows-(?:spanned|repeated)=\"(?!1\")")
+_COPPIE_DI_SEGNI = (("w:bookmarkStart", "w:bookmarkEnd"), ("w:commentRangeStart", "w:commentRangeEnd"), ("text:bookmark-start", "text:bookmark-end"), ("office:annotation", "office:annotation-end"))
+
+
+def _coperta_da_sopra(riga: str) -> bool:
+    """LibreOffice: in questa riga c'e' una casella nascosta che non e' coperta da una larga di qui: e' il seguito di una unita di sopra."""
+    quante = lambda m: int(n[1]) if (n := re.search(r"\stable:number-columns-repeated=\"(\d{1,5})\"", m)) else 1  # noqa: E731
+    larghe = sum(int(n) - 1 for n in re.findall(r"\stable:number-columns-spanned=\"(\d{1,5})\"", riga))
+    return sum(map(quante, re.findall(r"<table:covered-table-cell\b[^<>]*>", riga))) > larghe
+
+
+def _dove_sono_le_righe(x: str, famiglia: str) -> list[tuple[int, int, int]]:
+    """(inizio, fine, quale tabella) di ogni riga, nello stesso ordine di _tabelle."""
+    riga, tabella = _IN_TABELLA[famiglia][0], _E_LA_TABELLA[famiglia]
+    fuori, righe, quali, n = [], [], [], 0
+    for m in re.finditer(rf"<(/?)({riga}|{tabella})(?![\w-])[^<>]*?(/?)>", x):
+        if m[3]:
+            continue
+        if m[2] == tabella:
+            if m[1]:
+                del quali[-1:]
+            else:
+                n += 1
+                quali.append(n)
+        elif m[1]:
+            if righe:
+                k = righe.pop()
+                fuori[k] = (fuori[k][0], m.end(), fuori[k][2])
+        else:
+            righe.append(len(fuori))
+            fuori.append((m.start(), 0, quali[-1] if quali else 0))
+    return fuori
+
+
+def senza_la_riga(dati: bytes, nome: str, cerca: str) -> tuple[bytes, str] | None:
+    """«Togli la tombola della domenica»: la riga intera di una tabella se ne va, e non resta una riga vuota (1/1/2027: «15:00 | Tombola | Piazza» diceva sempre che non c'era, e le righe «che gli somigliano» erano quella).
+    Anche piu' righe, una per linea. None = non e' una riga di tabella."""
+    tipo = ("." + nome.rsplit(".", 1)[-1].lower()) if "." in nome else ""
+    famiglia = next((f for f, tipi in (("word", _WORD), ("pagine", _PAGINE), ("libre", _LIBRE)) if tipo in tipi), None)
+    volute = [[_liscio(p) for p in caselle_di(r)] for r in cerca.split("\n") if r.strip()]
+    if famiglia not in _IN_TABELLA or not volute or len(dati) > MASSIMO:
+        return None
+    return _apri_documento(dati, lambda z: _via_le_righe(z, famiglia, volute, cerca))
+
+
+def _via_le_righe(z: zipfile.ZipFile, famiglia: str, volute: list[list[str]], cerca: str) -> tuple[bytes, str] | None:
+    with z:
+        si_puo_toccare(z)
+        pezzi = _pezzi(z, famiglia)
+        trovate: list[tuple[str, int, list[str]]] = []
+        posti = {n: _dove_sono_le_righe(x, famiglia) for n, (x, _c, _g) in pezzi.items()}
+        tutte = [(n, k, r) for n, (x, _c, gg) in pezzi.items() for k, r in enumerate(_scritte(_tabelle(x, gg, famiglia)))]
+        for v in volute:
+            sue = [t for t in tutte if [_liscio(p) for p in t[2]] == v] if len(v) > 1 else []
+            if not sue and len(volute) == 1 and len(v) == 1 and (di := [t for t in tutte if v[0] and any(_liscio(p) == v[0] for p in t[2]) and sum(bool(p.strip()) for p in t[2]) > 1]):
+                righe = ", ".join(f"«{' | '.join(r)[:160]}»" for _n, _k, r in di[:6])
+                raise Errore(f"«{cerca.strip()[:60]}» e' una casella di una tabella, e toglierla da sola lascerebbe il buco. Sta in {'questa riga' if len(di) == 1 else f'queste {len(di)} righe'}: {righe}. Per togliere una riga intera ripeti con «cerca» = tutta quella riga, "
+                             "scritta come qui, e «togli»; per svuotare solo la casella «cerca» = la riga, e «testo» = la stessa riga con quella casella vuota")
+            if not sue:
+                return None
+            if len(sue) > 1:
+                raise Errore(f"«{' | '.join(sue[0][2])[:80]}» c'e' in {len(sue)} righe uguali, e non so quale togliere: chiedilo all'utente")
+            trovate.append(sue[0])
+        via: dict[str, list[int]] = {}
+        for n, k, _r in trovate:
+            via.setdefault(n, []).append(k)
+        fatti = {}
+        for n, kk in via.items():
+            x, come, _g = pezzi[n]
+            dove = posti[n]
+            if len(dove) != sum(1 for t in tutte if t[0] == n) or any(not dove[k][1] for k in kk):
+                return None
+            dentro = {k for k in kk for j in kk if dove[j][0] < dove[k][0] and dove[k][1] <= dove[j][1]}   # la riga di una tabella dentro a una riga che se ne va: va via con lei. Tolta prima, spostava la fine dell'altra, che si mangiava le righe dopo (1/1/2027)
+            for k in sorted(set(kk) - dentro, reverse=True):
+                a, b, tab = dove[k]
+                if _UNITE.search(x[a:b]) or famiglia == "libre" and _coperta_da_sopra(x[a:b]):
+                    raise Errore("in quella riga ci sono caselle unite con quelle sopra o sotto, e togliendola la tabella si rompe: falla togliere all'utente, dal suo programma")
+                if all(j in kk for j, d in enumerate(dove) if d[2] == tab):
+                    raise Errore("quella e' l'unica riga della tabella: toglila dal suo programma, insieme alla tabella")
+                if any(len(re.findall(rf"<{p}\b", x[a:b])) != len(re.findall(rf"<{q}\b", x[a:b])) for p, q in _COPPIE_DI_SEGNI):
+                    raise Errore("su quella riga c'e' un segnalibro o un commento che comincia li' e finisce altrove: toglila dal suo programma")
+                x = x[:a] + x[b:]
+            fatti[n] = x.encode(come)
+        fuori = io.BytesIO()
+        with zipfile.ZipFile(fuori, "w") as w:
+            for v in z.infolist():
+                w.writestr(v, fatti.get(v.filename, z.read(v)), compress_type=v.compress_type)
+    return fuori.getvalue(), "\n".join(" | ".join(r) for _n, _k, r in trovate)
 
 
 def _scritte(tabelle) -> list[list[str]]:
@@ -530,6 +628,9 @@ def _nel_documento(z: zipfile.ZipFile, famiglia: str, cerca: str, nuovo: str, ta
         trova = _come_cercare(testi, cerca, nuovo, tanti) if in_riga is None else None
         if trova is None and not celle and in_riga is None:
             in_fila = [" | ".join(r) for x, _c, gg in pezzi.values() for r in _scritte(_tabelle(x, gg, famiglia))] if famiglia in _IN_TABELLA else []
+            lisce = {_liscio(t) for t in (*in_fila, *testi)}
+            if len(volute := [_liscio(" | ".join(caselle_di(r)) if "|" in r else r) for r in cerca.split("\n") if r.strip()]) > 1 and all(r in lisce for r in volute):   # le righe ci sono tutte: insieme no
+                raise Errore("quelle righe ci sono, ma si cambiano una per volta. Ripeti con «cerca» = una riga sola, com'e' scritta li', e «testo» = come deve diventare; per toglierne una «testo» vuoto e «togli»: true; per aggiungerne una sotto, «testo» = quella riga e poi la nuova")
             raise Errore("NON C'E'\n" + _vicine([*in_fila, *testi], cerca))
         punti, righe = 0, []
         for nodi, cc in in_riga[0] if in_riga else ():
@@ -683,15 +784,29 @@ def _si_legge(tipo: str, dati: bytes) -> bool:
         return False
 
 
+def righe_di(dati: bytes, nome: str) -> list[str]:
+    """Che cosa c'e' scritto, riga per riga, in un file di testo o in un documento. [] = non si legge."""
+    tipo = ("." + nome.rsplit(".", 1)[-1].lower()) if "." in nome else ""
+    famiglia = next((f for f, tipi in (("word", _WORD), ("pagine", _PAGINE), ("fogli", _FOGLI), ("libre", _LIBRE)) if tipo in tipi), "")
+    try:
+        if famiglia:
+            return _apri_documento(dati, lambda z: ["".join(n.testo for n in nodi) for _x, _c, gg in _pezzi(z, famiglia).values() for nodi, _r in gg])
+        return _di_testo(dati, nome)[0].splitlines()
+    except Exception:  # noqa: BLE001 - un file fatto male non dice niente
+        return []
+
+
 def rimaste(dati: bytes, nome: str, cerca: str, nuovo: str) -> list[str]:
     """Nel file gia' cambiato: le stesse parole scritte in un altro modo («ROSSI», «€ 480,00»), che sono rimaste com'erano. Senza guardare, «tutti quelli che c'erano» poteva non essere vero."""
     tipo = ("." + nome.rsplit(".", 1)[-1].lower()) if "." in nome else ""
-    cerca, nuovo = _spoglia(cerca), _spoglia(nuovo)
+    cerca, nuovo = _spoglia(cerca).replace("\r\n", "\n"), _spoglia(nuovo).replace("\r\n", "\n")
     try:
         famiglia = next((f for f, tipi in (("word", _WORD), ("pagine", _PAGINE), ("fogli", _FOGLI), ("libre", _LIBRE)) if tipo in tipi), "")
-        testi = _apri_documento(dati, lambda z: ["".join(n.testo for n in nodi) for _x, _c, gg in _pezzi(z, famiglia).values() for nodi, r in gg if not r]) if famiglia else [_di_testo(dati, nome)[0]]
+        testi = _apri_documento(dati, lambda z: ["".join(n.testo for n in nodi) for _x, _c, gg in _pezzi(z, famiglia).values() for nodi, r in gg if not r]) if famiglia else [_di_testo(dati, nome)[0].replace("\r\n", "\n")]   # con gli a capo di Windows una riga aggiunta sotto sembrava «ancora scritto in un altro modo» (1/1/2027)
     except Errore:
         return []
+    if "\n" in nuovo and any(_liscio(r).strip() == _liscio(cerca).strip() for r in nuovo.split("\n")):
+        return []   # la riga cercata e' rimasta apposta, con altre sotto: non e' «ancora da cambiare» (1/1/2027)
     elastico, importo, fuori = _come(_liscio(cerca)), _solo_un_importo(cerca), {}
     for g in testi:
         for a, b in [*_posti(elastico, _liscio(g), g), *(_importi(g, importo, bool(_MONETA.search(cerca))) if importo else ())]:
@@ -727,7 +842,7 @@ def cambia(dati: bytes, nome: str, cerca: str, nuovo: str, tanti: bool = False) 
         cambi, punti = a_caselle
     else:
         trova = _come_cercare([prima], cerca, nuovo, tanti)
-        if trova is None and tipo in (".xml", ".html", ".htm") and (scritto := _chiudi(cerca)) != cerca and not _SEGNI_SUOI.search(cerca):
+        if trova is None and tipo in (".xml", ".html", ".htm", ".svg", ".vue") and (scritto := _chiudi(cerca)) != cerca and not _SEGNI_SUOI.search(cerca):
             trova = _come_cercare([prima], scritto, _chiudi(nuovo), tanti)   # «Rossi & Figli», e nel file e' «Rossi &amp; Figli»
         if trova is None and sep and "|" in cerca and "|" in nuovo and not any(c in cerca + nuovo for c in (sep, '"')):   # una riga di un CSV, scritta come quando si legge
             cerca, nuovo = (sep.join(caselle_di(r)) for r in (cerca, nuovo))

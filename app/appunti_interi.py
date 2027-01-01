@@ -17,8 +17,8 @@ from .quale_riga import liscio
 
 _I = re.IGNORECASE
 _RIGHE, _LETTERE = 45, 3500   # oltre non sono piu' appunti: e' un documento, e in un altro documento non ci va tutto
-_APPUNTI = re.compile(r"\b(?:appunt\w*|not[ae]\b|bozz[ae]\b|scalett\w*|tracci\w*|brutta\b|buttat\w* gi[uù]|dati\b|punti\b|bella (?:forma|copia)|notes?\b|draft\b|details\b|notiz\w*|stichpunkt\w*|entwurf\b|brouillon\b|apuntes\b|borrador\b|rascunho\b|anota\w*)", _I)
-_FORTE = re.compile(r"\b(?:appunt\w*|bozz[ae]\b|scalett\w*|brutta\b|buttat\w* gi[uù]|bella (?:forma|copia)|notes\b|draft\b|notizen\b|stichpunkt\w*|entwurf\b|brouillon\b|apuntes\b|borrador\b|rascunho\b)", _I)
+_APPUNTI = re.compile(r"\b(?:appunt(?!am)\w*|not[ae]\b|bozz[ae]\b|scalett\w*|tracci\w*|brutta\b|buttat\w* gi[uù]|dati\b|punti\b|bella (?:forma|copia)|notes?\b|draft\b|details\b|notiz\w*|stichpunkt\w*|entwurf\b|brouillon\b|apuntes\b|borrador\b|rascunho\b|anota\w*)", _I)
+_FORTE = re.compile(r"\b(?:appunt(?!am)\w*|bozz[ae]\b|scalett\w*|brutta\b|buttat\w* gi[uù]|bella (?:forma|copia)|notes\b|draft\b|notizen\b|stichpunkt\w*|entwurf\b|brouillon\b|apuntes\b|borrador\b|rascunho\b)", _I)
 _SOLO_PARTE = re.compile(r"\b(?:riassu\w*|sintesi|sintetizz\w*|sintetic\w*|in breve|brevissim\w*|accorci\w*|stringat\w*|sol[oaie]\b|soltanto|solamente|senza\b|tranne|eccetto|esclus\w*|escludi\w*|esclu[ds]\w*|togli\w*|estra(?:i|rre)\b|l'essenzial\w*|il necessario|"
                          r"anonim\w*|una frase|due righe|tre righe|slogan|summar\w*|only\b|just\b|without\b|except\b|short(?:er)?\b|brief\w*|zusammenfass\w*|kurz\w*|nur\b|ohne\b|résum\w*|resum\w*|seulement|sans\b|s[oó]lo\b|sin\b|apenas\b|sem\b)", _I)
 _CAMBIA = re.compile(r"\b(?:invece|anzi|cambi\w*|spostat\w*|al posto d\w*|corregg\w*|aggiorn\w*|instead|chang\w*|moved|statt|geändert|au lieu|en vez|em vez)\b", _I)
@@ -131,20 +131,35 @@ def _fonti(stato: dict, chiesto: str) -> list[tuple[str, str]]:
     return suoi or (letti if len({n for n, _ in letti}) == 1 else [])
 
 
-def righe_fuori(testo: str, documento: str, forte: bool = True) -> list[tuple[str, list[str]]]:
+# «corridoio 4,30 x 1,20 no, rimisurato, è 4,50 x 1,20», «posa 20, prima era 18»: nel documento ci va solo la misura giusta (1/1/2027: l'app pretendeva anche quella sbagliata, e nel preventivo c'erano due corridoi)
+_MISURA = r"\d[\d.,]{0,9}(?:\s?[x×*]\s?\d[\d.,]{0,9}){0,2}(?:\s?(?:€|euro|m|mq|cm|metri|kg|pezzi)\b)?"
+_NO_E_POI = re.compile(rf"(?<![\w.,]){_MISURA}\s?[,;(–-]{{0,2}}\s?\b(?:no|anzi|macch[eé]|sbagliat[oaie]|rimisurat[oaie]|corrett[oaie]|scusa)\b[^\d\n]{{0,60}}(?=\d)", re.IGNORECASE)
+_PRIMA_ERA = re.compile(rf"[,;(\s]{{1,3}}(?:prima\s)?(?:era|erano|non(?:\s(?:più|piu))?|invece di|al posto di)\s{_MISURA}\)?(?=\s|[,.;)]|\Z)", re.IGNORECASE)
+
+
+_SEGNO = re.compile(r"\s{0,3}\[(?:Pagina|Foglio|Diapositiva|Scheda|Tabella)\b[^\]\n]{0,80}\]\s{0,3}\Z")   # lo mette l'app quando legge, non sta nel documento (1/1/2027: «[Pagina 2]» mancava, e il file per il calendario non si faceva)
+
+
+def _con_la_giusta(riga: str) -> str:
+    return _PRIMA_ERA.sub(" ", _NO_E_POI.sub(" ", riga)) if len(riga) < 400 else riga
+
+
+def righe_fuori(testo: str, documento: str, forte: bool = True, chiesto: str = "") -> list[tuple[str, list[str]]]:
     """[(la riga degli appunti, che cosa manca)]. [] = c'e' tutto, o il documento non viene da li'."""
     testo = testo.replace("\r", "")
     if len(testo) > _LETTERE or sum(1 for r in testo.split("\n") if " | " in r) * 2 > testo.count("\n") + 1:
         return []
     sue = {" ".join(r.split()) for r in da_non_scrivere._righe_per_se(testo)}
     incisi = da_non_scrivere._incisi(testo)
+    # «Dopo la tombola regalo a sorpresa per Piero, che non sa niente!», in un avviso da appendere: l'app diceva all'AI di rimettercelo (1/1/2027)
+    sue |= {" ".join(r.split()) for r in testo.split("\n") for p in da_non_scrivere._righe_per_se(testo, chiesto) if p and len(p) * 2 > len(" ".join(r.split())) and p in " ".join(r.split())} if chiesto else set()
     righe = []
     for r in testo.split("\n"):
-        if not r.strip() or " ".join(r.split()) in sue or _DA_FARE.match(r) or r.rstrip().endswith("?"):
+        if not r.strip() or _SEGNO.match(r) or " ".join(r.split()) in sue or _DA_FARE.match(r) or r.rstrip().endswith("?"):
             continue
         for i in incisi:
             r = r.replace(f"({i})", " ")
-        righe.append(r.strip())
+        righe.append(_con_la_giusta(r).strip())
     if not 2 <= len(righe) <= _RIGHE:
         return []
     scritto, tedesco = _Scritto(documento), _tedesco(testo)
@@ -164,10 +179,10 @@ def interi(stato: dict, a: dict) -> tuple[dict, str, str]:
     """Sta per scrivere il documento: (gli argomenti, la nota per Jack, il rifiuto). Il rifiuto e' uno solo: se lo rifa' uguale passa, e alla fine l'utente sa che cosa non c'e'."""
     from . import estranei   # solo qui: si appoggia a tante altre
     chiesto = estranei.intera(stato)
-    if a.get("azione") == "cambia_testo" or any(nessuno_fuori._si(a.get(k)) for k in ("in_fondo", "in_cima")) or not isinstance(chiesto, str) or not _APPUNTI.search(chiesto) or _SOLO_PARTE.search(chiesto):
+    if str(a.get("formato") or "") in ("calendario", "contatti") or a.get("azione") == "cambia_testo" or any(nessuno_fuori._si(a.get(k)) for k in ("in_fondo", "in_cima")) or not isinstance(chiesto, str) or not _APPUNTI.search(chiesto) or _SOLO_PARTE.search(chiesto):
         return a, "", ""
     documento = nessuno_fuori._tutto(a)
-    fuori = [(n, r, m) for n, t in _fonti(stato, chiesto) for r, m in righe_fuori(t, documento, bool(_FORTE.search(chiesto)))]
+    fuori = [(n, r, m) for n, t in _fonti(stato, chiesto) for r, m in righe_fuori(t, documento, bool(_FORTE.search(chiesto)), chiesto)]
     if _CAMBIA.search(chiesto):   # «l'ora però è cambiata, alle 19»: negli appunti c'e' quella vecchia
         fuori = [(n, r, tenuti) for n, r, m in fuori if (tenuti := [x for x in m if not re.search(r"\d", x)])]
     stato["appunti_fuori"] = [r for _n, r, _m in fuori]

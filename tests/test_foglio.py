@@ -563,7 +563,29 @@ def a_catena(W):
 
 
 CATENA = F.riempi_conti(libro(a_catena))
-ver("C4" in no(CATENA, "togli", quale="b") and not no(CATENA, "togli", quale="c") and no(CATENA, "ordina", colonna="Entrata"), "un saldo che guarda la riga di sopra: toglierla o cambiare l'ordine lo romperebbe", (no(CATENA, "togli", quale="b"), no(CATENA, "ordina", colonna="Entrata")))
+for come, formule, saldi in (({"che": "togli", "quale": "b"}, ["=B2", "=C2+B3"], [10, 17]), ({"che": "togli", "quale": "c"}, ["=B2", "=C2+B3"], [10, 15]), ({"che": "togli", "quale": "a"}, ["=B2", "=C2+B3"], [5, 12]), ({"che": "togli", "quale": ["a", "b"]}, ["=B2"], [7]),
+                             ({"che": "ordina", "colonna": "Entrata"}, ["=B2", "=C2+B3", "=C3+B4"], [5, 12, 22])):   # fino al 31/12 non si poteva: «lo romperebbe». Adesso il saldo resta del posto, e si rifa' (1/1/2027)
+    _n, r, w, v = fai(CATENA, come["che"], **{k: x for k, x in come.items() if k != "che"})
+    s, q = w.active, v.active
+    ver([s.cell(i, 3).value for i in range(2, 2 + len(formule))] == formule and [q.cell(i, 3).value for i in range(2, 2 + len(saldi))] == saldi and s.cell(2 + len(formule), 3).value is None, f"un saldo che guarda la riga di sopra, {come}", ([[x.value for x in y] for y in s.iter_rows()], [[x.value for x in y] for y in q.iter_rows()]))
+
+
+def cassa(W):
+    s = W.active
+    s.title = "Cassa"
+    for r in (["Data", "Voce", "Entrate", "Uscite", "Saldo"], ["1/10", "inizio", None, None, 100], ["3/10", "a", 10, None, "=E2+C3-D3"], ["5/10", "b", None, 5, "=E3+C4-D4"], ["7/10", "c", 7, None, "=E4+C5-D5"], [], [None, "Totale", "=SUM(C2:C5)", "=SUM(D2:D5)"], [None, "In cassa", None, None, "=E5"], [None, "Saldo al 31/12/2026", None, None, "=E5"]):
+        s.append(r)
+
+
+CASSA = F.riempi_conti(libro(cassa))
+for quale, saldi, tot in (("b", [100, 110, 117], [17, 0]), ("c", [100, 110, 105], [10, 5]), (["a", "c"], [100, 95], [0, 5])):
+    _n, r, w, v = fai(CASSA, "togli", quale=quale)
+    q = [[x.value for x in y] for y in v["Cassa"].iter_rows(min_row=2)]
+    ver([x[4] for x in q[:len(saldi)]] == saldi and next(x for x in q if x[1] == "In cassa")[4] == saldi[-1] and next(x for x in q if x[1] == "Totale")[2:4] == tot, f"cassa, via {quale}: saldo, totali e «in cassa» tornano", q)
+ver("E3" in no(CASSA, "togli", quale="inizio"), "la riga da cui parte il saldo non si toglie", no(CASSA, "togli", quale="inizio"))
+_n, r, w, v = fai(CASSA, "aggiungi", righe=[["9/10", "d", 3, None]])
+q = {x[1].value: x[4].value for x in v["Cassa"].iter_rows(min_row=2)}
+ver(q["In cassa"] == 115 and q["Saldo al 31/12/2026"] == 112 and q["d"] == 115, "una riga in piu': «in cassa» e' il saldo nuovo, quello di una data resta il suo", q)
 n, r, w, v = fai(CATENA, righe=[["d", 1]])
 ver(w.worksheets[0]["C5"].value == "=C4+B5" and v.worksheets[0]["C5"].value == 23, "aggiungere invece lo continua")
 
@@ -622,6 +644,130 @@ def rovinabile(W, che):
 for che in ("unite", "colore di una riga sola", "convalida di una riga sola", "riga nascosta", "immagine", "nota accanto", "formula di fuori"):
     e = no(libro(rovinabile, che), "ordina", colonna="Cosa")
     ver(e, f"ordina: {che}, no", e)
+
+# ---- mettere in ordine senza rovinare i conti (1/1/2027, il settimo ricontrollo)
+
+def registro(W, primo="=1000+C2-D2", giorni=(1, 5, 9, 12, 20), poi=None, righe=None):
+    """Una cassa di gennaio, col saldo riga per riga, i totali alla 8 e alla 9."""
+    s = W.active
+    s.title = "Cassa"
+    s.append(["Data", "Voce", "Entrate", "Uscite", "Saldo"])
+    for i, (g, (v, e, u)) in enumerate(zip(giorni, righe or (("Riporto", None, None), ("Quote", 100, None), ("Luce", None, 30), ("Lotteria", 50, None), ("Gas", None, 45))), 2):
+        s.append([G(2027, 1, g), v, e, u, primo if i == 2 else f"=E{i - 1}+C{i}-D{i}"])
+        s.cell(i, 1).number_format = "dd/mm/yyyy"
+    for r in ([], [None, "Totale", "=SUM(C2:C6)", "=SUM(D2:D6)"], [None, "In cassa", None, None, "=E6"]):
+        s.append(r)
+    W.create_sheet("Prima")["B1"] = 1250
+    if poi:
+        poi(W, s)
+
+
+def scheda(W, nome, righe):
+    f = W.create_sheet(nome)
+    for r in righe:
+        f.append(r)
+
+
+def reg(**a) -> bytes:
+    return F.riempi_conti(libro(lambda W: registro(W, **a)))
+
+
+def valori(dati, foglio="Cassa"):
+    return [[c.value for c in r] for r in openpyxl.load_workbook(io.BytesIO(dati), data_only=True)[foglio].iter_rows()]
+
+
+for inizio in ("=1000+250", "=Prima!B1", "=ROUND(1250,0)", "=1250+C2"):   # «=1000+250» non conta il movimento della sua riga: e' come un saldo scritto a mano
+    in_piu = F.fai(reg(primo=inizio), "a.xlsx", {"che": "aggiungi", "righe": [["31/12/2026", "Tombola", None, 200]]})[0]
+    e = no(in_piu, "ordina", colonna="Data")
+    ver("«Saldo»" in e and "riga 2" in e and valori(in_piu)[9][4] == valori(in_piu)[6][4] == 1125, f"il primo saldo e' «{inizio}»: quella riga resta la prima, e i 200 euro si contano", (e, valori(in_piu)))
+    ver("«Saldo»" in no(in_piu, "ordina", colonna="Data", al_contrario=True), f"nemmeno dal piu' nuovo («{inizio}»)")
+    ver("E3" in no(reg(primo=inizio), "togli", quale="Riporto"), f"e non si toglie: sotto, le 100 euro delle quote non le conterebbe nessuno («{inizio}»)", no(reg(primo=inizio), "togli", quale="Riporto"))
+in_piu = F.fai(reg(primo="=1000+250"), "a.xlsx", {"che": "aggiungi", "righe": [["6/1/2027", "Tombola", None, 200]]})[0]
+t = valori(F.fai(in_piu, "a.xlsx", {"che": "ordina", "colonna": "Data"})[0])
+ver([q[1] for q in t[1:7]] == ["Riporto", "Quote", "Tombola", "Luce", "Lotteria", "Gas"] and [q[4] for q in t[1:7]] == [1250, 1350, 1150, 1120, 1170, 1125] and t[9][4] == 1125, "se la prima resta la prima, le altre si ordinano", t)
+in_piu = F.fai(reg(), "a.xlsx", {"che": "aggiungi", "righe": [["31/12/2026", "Tombola", None, 200]]})[0]
+t = valori(F.fai(in_piu, "a.xlsx", {"che": "ordina", "colonna": "Data"})[0])
+ver([q[4] for q in t[1:7]] == [800, 800, 900, 870, 920, 875] and t[9][4] == 875, "«=1000+C2-D2» invece conta anche la sua riga: la spesa puo' andare li'", t)
+
+MISTI = (1, 20, 5, 12, 9)   # da mettere in ordine
+for chi, guarda in (("Novembre", "=Cassa!E4"), ("Saldo a meta' mese", "=Cassa!E4+Prima!B1"), ("Il quarto", "=INDEX(Cassa!E2:E6,4)"), ("Alla cieca", '=INDIRECT("Cassa!E4")'), ("Tre piu' giu'", "=OFFSET(Cassa!E1,3,0)"), ("Le prime tre", "=MIN(Cassa!E2:E4)")):
+    e = no(reg(giorni=MISTI, poi=lambda W, s: scheda(W, "Mesi", [[chi, guarda]])), "ordina", colonna="Data")
+    ver("Mesi!B1" in e, f"un altro foglio guarda una riga precisa del saldo ({guarda}): non si ordina, e si dice chi", e)
+e = no(reg(giorni=MISTI, poi=lambda W, s: (s.append([None, "Saldo a fine ottobre", None, None, "=E5"]))), "ordina", colonna="Data")
+ver("E10" in e and "«Saldo a fine ottobre»" in e, "nemmeno se lo guarda una casella sotto alla tabella", e)
+e = no(reg(giorni=MISTI, poi=lambda W, s: W.defined_names.add(DefinedName("SaldoNovembre", attr_text="Cassa!$E$4"))), "ordina", colonna="Data")
+ver("SaldoNovembre" in e, "ne' un nome dato a quella casella", e)
+
+
+def in_un_grafico(W, s):
+    g = LineChart()
+    g.add_data(Reference(s, min_col=5, min_row=2, max_row=4))
+    s.add_chart(g, "H2")
+
+
+e = no(reg(giorni=MISTI, poi=in_un_grafico), "ordina", colonna="Data")
+ver("grafico" in e, "ne' un grafico delle prime tre righe", e)
+buono = reg(giorni=(1, 5, 20, 9, 12), poi=lambda W, s: scheda(W, "Mesi", (["Dopo le quote", "=Cassa!E3"], ["Adesso", "=Cassa!E6"], ["Il piu' basso", "=MIN(Cassa!E2:E6)"], ["Coperto", '=IF(B3<1060,"no","si")'], ["Da sopra", "=Cassa!E2+Cassa!C8-Cassa!D8"])))
+t = valori(F.fai(buono, "a.xlsx", {"che": "ordina", "colonna": "Data"})[0], "Mesi")
+ver([q[1] for q in t] == [1100, 1075, 1000, "no", 1075], "chi guarda l'ultimo saldo, tutta la colonna, o una riga che resta dov'era non da' fastidio", t)
+
+# «=SE(E6<0;…)» teneva scritto il risultato che aveva prima di spostarsi
+ROSSO = reg(primo="=C2-D2", giorni=(1, 20, 5, 9, 12), righe=(("Apre", 40, None), ("Gas", None, 90), ("Quote", 100, None), ("Luce", None, 30), ("Lotteria", 50, None)),
+            poi=lambda W, s: [s.cell(i, c).__setattr__("value", v.format(r=i) if i > 1 else n) for i in range(1, 7) for c, v, n in ((6, '=IF(E{r}<0,"IN ROSSO","ok")', "Avviso"), (7, '=IF(F{r}="ok",0,1)', "Quante"), (8, "=ROW()-1", "Riga"), (9, '=H{r}&"/2027"', "Sigla"), (10, "=C{r}*2", "Doppio"))])
+ver([q[5] for q in valori(ROSSO)[1:6]] == ["ok", "IN ROSSO", "ok", "ok", "ok"], "com'era", valori(ROSSO))
+t = valori(F.fai(ROSSO, "a.xlsx", {"che": "ordina", "colonna": "Data"})[0])
+ver([q[4:10] for q in t[1:6]] == [[40, "ok", 0, None, None, 80], [140, "ok", 0, None, None, 200], [110, "ok", 0, None, None, 0], [160, "ok", 0, None, None, 100], [70, "ok", 0, None, None, 0]], "dopo aver ordinato, chi guarda il saldo della sua riga ha il risultato nuovo, e chi guarda lui pure; quelli che non sappiamo fare restano vuoti, e li fa Excel", t)
+
+# L'ultimo saldo, guardato da un altro foglio
+CHI_GUARDA = (["Mese", "Saldo a fine mese"], ["Dicembre", "=Cassa!E4"], ["Gennaio", "=Cassa!E6"], ["Adesso", "=Cassa!E6"], ["Saldo al 31/01/2027", "=Cassa!E6"], ["Saldo al 20/01/2027", "=Cassa!E6"], ["Riporto 2027", "=Cassa!E6*2"], ["A fine mese", "=Cassa!E6"])
+ALTRO = reg(poi=lambda W, s: (scheda(W, "Mesi", CHI_GUARDA), [s.cell(2, c).__setattr__("value", v) for c, v in ((8, "Adesso"), (9, "=E6"))]))
+for quando, guardano in ((["25/1/2027"], [4, 7, 7, 7, 6, 7, 6]), (["2/2/2027"], [4, 6, 7, 6, 6, 7, 6]), (["25/1/2027", "2/2/2027"], [4, 7, 8, 7, 6, 8, 6]), (["10/1/2027"], [4, 7, 7, 7, 7, 7, 6]), (["boh"], [4, 6, 7, 6, 6, 6, 6])):
+    _n, r, w, v = fai(ALTRO, "aggiungi", righe=[[g, "Carta", None, 5] for g in quando])
+    f, q = [int(re.search(r"E(\d+)", k.value)[1]) for k, in w["Mesi"]["B2:B8"]], v["Mesi"]
+    ver(f == guardano and q["B4"].value == 1075 - 5 * len(quando) == v["Cassa"]["I2"].value and q["B2"].value == 1070, f"una spesa del {' e del '.join(quando)}: ogni saldo arriva fin dove dice il suo nome", (f, [k.value for k, in q["B2:B8"]], v["Cassa"]["I2"].value))
+SERIE = reg(poi=lambda W, s: scheda(W, "Serie", (["uno", "=Cassa!E4"], ["due", "=Cassa!E6"])))
+ver(fai(SERIE, "aggiungi", righe=[["25/1/2027", "Carta", None, 5]])[2]["Serie"]["B2"].value == "=Cassa!E6", "una fila di saldi senza il nome del mese non si tocca")
+
+# «Mettila dopo la luce»: i soldi di una riga in mezzo li conta quella sotto
+for inizio, saldi in (("=1000+C2-D2", 1000), ("=1000+250", 1250)):
+    for quale, dove in (("Luce", 3), ("Riporto", 1), ("Gas", 5)):
+        _n, r, w, v = fai(reg(primo=inizio), "aggiungi", quale=quale, righe=[["10/1/2027", "Pane", None, 20], ["10/1/2027", "Latte", 5, None]])
+        t, giusti = [[c.value for c in q] for q in v["Cassa"].iter_rows(min_row=2)], [saldi]
+        for q in t[1:7]:
+            giusti.append(giusti[-1] + (q[2] or 0) - (q[3] or 0))
+        ver([q[1] for q in t[dove:dove + 2]] == ["Pane", "Latte"] and [q[4] for q in t[:7]] == giusti and t[9][4] == giusti[-1] == saldi + 60, f"due righe dopo «{quale}», col primo saldo «{inizio}»: si contano", (t, giusti))
+DI_MESE = reg(giorni=(1, 5, 9, 12, 20), poi=lambda W, s: (scheda(W, "Mesi", (["Saldo al 10/1/2027", "=Cassa!E4"], ["Dopo la luce", "=Cassa!E4"], ["In cassa", "=Cassa!E6"])), s.__setitem__("A4", G(2027, 1, 9))))
+_n, r, w, v = fai(DI_MESE, "aggiungi", foglio="Cassa", quale="Luce", righe=[["10/1/2027", "Pane", None, 20]])
+ver([k.value for k, in w["Mesi"]["B1:B3"]] == ["=Cassa!E5", "=Cassa!E4", "=Cassa!E7"] and [k.value for k, in v["Mesi"]["B1:B3"]] == [1050, 1070, 1055], "e il saldo a quella data la conta", [[k.value for k, in q["Mesi"]["B1:B3"]] for q in (w, v)])
+
+# Le righe che stanno li' per il posto che hanno
+IN_FILA = [["Data", "Cosa", "Importo"], *([G(2026, 12, g), f"cosa {g}", g] for g in (3, 9, 18, 27, 20))]
+con_date = lambda *rr: foglio_con([IN_FILA[0], *rr])  # noqa: E731
+
+
+def foglio_con(righe, poi=None):
+    def fatto(W):
+        for r in righe:
+            W.active.append(r)
+        for k, in W.active["A2:A20"]:
+            k.number_format = "dd/mm/yyyy"
+        if poi:
+            poi(W.active)
+    return libro(fatto)
+
+
+DEL_3, DEL_9, DEL_18, DEL_27, DEL_20 = IN_FILA[1:]
+for nome, dati, parola in (("una riga senza data", con_date(DEL_3, [None, "anche questa", 1], DEL_9, DEL_18, DEL_27, DEL_20), "anche questa"), ("il nome del mese", con_date([None, "DICEMBRE", None], DEL_3, DEL_9, DEL_18, DEL_27, DEL_20), "DICEMBRE"),
+                           ("l'anno", con_date(DEL_3, DEL_9, ["ANNO 2027"], DEL_18, DEL_27, DEL_20), "ANNO 2027"), ("un titolo scritto in grande", con_date(DEL_3, DEL_9, [None, "SPESE DELLA FESTA"], DEL_18, DEL_27, DEL_20), "SPESE DELLA FESTA"), ("una riga vuota fra un mese e l'altro", con_date(DEL_3, DEL_9, DEL_18, [], DEL_27, [G(2026, 12, 29), "x", 1], [G(2026, 12, 5), "y", 2]), "riga 5")):
+    e = no(dati, "ordina", colonna="Data")
+    ver(parola in e and len(e) > 60, f"{nome}: l'elenco non si scombina, e si dice perche'", e)
+ver("GENNAIO" in no(con_date(["GENNAIO"], DEL_18, DEL_3, ["FEBBRAIO"], DEL_27, DEL_9), "ordina", colonna="Importo"), "i titoli contano qualunque sia la colonna")
+t = valori(F.fai(foglio_con([["Mese", "Spesa", "Note"], ["Marzo", 5, "x"], ["Gennaio", 7, "y"], ["Febbraio"]]), "a.xlsx", {"che": "ordina", "colonna": "Mese"})[0], "Sheet")
+ver([q[0] for q in t[1:4]] == ["Gennaio", "Febbraio", "Marzo"], "un mese senza la sua spesa non e' un titolo", t)
+t = valori(F.fai(foglio_con([["Scadenza", "Cosa", "Nota"], [G(2026, 12, 3), "a", 1], [None, "b", 2], [G(2026, 12, 9), "c", 3], [G(2026, 12, 18), "d", 4], [G(2026, 12, 5), "e", 5]]), "a.xlsx", {"che": "ordina", "colonna": "Scadenza"})[0], "Sheet")
+ver([q[1] for q in t[1:6]] == ["a", "e", "c", "d", "b"], "chi non ha una scadenza invece va in fondo, come sempre", t)
+t = valori(F.fai(con_date(DEL_27, [None, "senza", 1], DEL_3, DEL_18, DEL_9), "a.xlsx", {"che": "ordina", "colonna": "Data"})[0], "Sheet")
+ver([q[1] for q in t[1:6]] == ["cosa 3", "cosa 9", "cosa 18", "cosa 27", "senza"], "e in un elenco che non era in ordine pure", t)
 
 # ================================================================== «2 euro in piu'», «il 10% in meno», «tranne quelle senza glutine»
 

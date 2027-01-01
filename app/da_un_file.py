@@ -13,7 +13,7 @@ _DI_TESTO = ("txt", "md", "csv", "tsv", "htm", "html", "srt", "log")   # quelli 
 _PEZZO = re.compile(r"[^\s«»\"“”„*?<>|,;()`]+")
 _FRA_VIRGOLETTE = re.compile(r"[«\"“„]([^«»\"“”„\n*?<>|]{1,160})[»\"”“]")
 _ATTACCATO = re.compile(r"(?i)^(?:(?:de|ne|a|su|da)?ll?|un|d|quest|quell|c)['’](?=\w)")
-_VERBO = re.compile(r"(?i)(?:tradu|riass|sint|corr|risc|semp|legg|apr|mostr|transl|summ|rewr|reph|proof|read|open|show|übers|uebers|zusamm|korrig|lies|öffne|resum|r[ée]sum|corrig|r[ée][ée]cr|lis|ouvr|lee|abr|lei)")
+_VERBO = re.compile(r"(?i)(?:tradu|riass(?!unt)|sint(?!es|om)|corr(?!ier|ispett|ent)|risc(?!ald|ont)|semp|legg|apr(?!ile)|mostr(?!a\b)|transl|summ|rewr|reph|proof|read|open|show|übers|uebers|zusamm|korrig|lies|öffne|resum|r[ée]sum|corrig|r[ée][ée]cr|lis(?!t)|ouvr|lee|abr|lei(?!st))")
 _COL_NOME = re.compile(r"(?i)\b(?:as|come|als|comme|como|(?:col|con il|with the|mit dem|sous le|avec le|con el|com o) (?:nome|name|namen|nom|nombre)|chiama(?:lo|la)|call it|name it)(?: (?:di|del) file)?[ :]*[«\"“„]?$")
 # Le parole che stanno davanti al nome di un file senza farne parte. Se ce n'e' un'altra («relazione finale.docx») il nome puo' cominciare prima: allora si cerca con l'asterisco.
 _DAVANTI = set("""il lo la i gli le un uno una del dello della dei degli delle al allo alla nel nello nella nei sul sulla dal dalla di da in a su con per e o questo questa quel quello quella mio mia file
@@ -257,7 +257,7 @@ def _corretto(stato: dict, chiesto) -> bool:
 
 
 def _scritto(stato: dict) -> bool:
-    return "scrivi" in (stato.get("fatto_ai_file") or ()) or any(ok and _SCRIVONO.search(d) for d, ok, _x in _passi(stato))
+    return bool({"scrivi", "foglio"} & set(stato.get("fatto_ai_file") or ())) or any(ok and _SCRIVONO.search(d) for d, ok, _x in _passi(stato))   # «correggilo in pallavolo.xlsx»: cambiata la casella, e' scritto li' (1/1/2027)
 
 
 def sul_computer(stato: dict) -> bool:
@@ -482,7 +482,7 @@ def manca(stato: dict, risposta: str, chiesto) -> str:
     return ""
 
 
-_NATO = re.compile(r"\b(?:cre|salv|scri|mess|gener|rinomin|convert|spost|copi|esport|scaric|sav|wr[io]t|mov|renam|export|download)\w{0,10}\b", re.I)
+_NATO = re.compile(r"\b(?:cre|salv|scri|mess|gener|rinomin|convert|stamp|trasform|spost|copi|esport|scaric|sav|wr[io]t|mov|renam|export|download)\w{0,10}\b", re.I)
 
 
 def mai_nato(stato: dict, risposta: str, chiesto) -> str:

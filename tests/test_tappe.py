@@ -50,6 +50,13 @@ ver(T.dividi("Sto scrivendo il discorso per il matrimonio di mia sorella, nella 
              "Recuperalo dall'ultima versione dove c'era ancora e rimettilo al suo posto. Il resto è a posto così.") == [], "«devo averlo cancellato» racconta: non e' una tappa, e il lavoro resta uno")
 ver(len(T.dividi("Metti le foto nella cartella Mare, poi rinominale con la data. Il volantino della festa deve essere pronto e stampato entro lunedì, mi raccomando la data giusta.")) in (0, 3), "«deve essere pronto» invece si'")
 # «Poi, sempre dentro Attestati, fammi un foglio»: tagliata a «fammi», la cartella restava alla tappa di prima, e il foglio finiva nei Documenti (26/12/2026)
+# «mettila sul desktop» e la firma parlano della lettera, e «sono stati spostati» racconta: niente di tutto questo e' un altro lavoro (31/12/2026)
+for sola in ("Prepara la lettera di disdetta della palestra in Word, firma Ines Verdolini, mettila sul desktop.",
+             "Scrivimi in Word l'avviso per i genitori, firma la maestra Ines, mettilo sul desktop.",
+             "I corsi di gennaio sono stati spostati, gli orari sono cambiati e i turni sono stati rifatti: dimmi chi lavora sabato."):
+    ver(len(T.dividi(sola)) < 3, f"un lavoro solo: «{sola[:60]}…»", T.dividi(sola))
+ver(len(T.dividi("Rinomina le foto con la data, firma il contratto Verdolini, sposta le fatture nella cartella Pagate.")) == 3, "e anche «firma il contratto Verdolini»")
+ver(len(T.dividi("Rinomina le foto con la data, firma il contratto in PDF, sposta le fatture nella cartella Pagate.")) == 3, "«firma il contratto» invece e' un lavoro", T.dividi("Rinomina le foto con la data, firma il contratto in PDF, sposta le fatture nella cartella Pagate."))
 for frase, tappe_ in (
     ("Dentro Attestati fammi una cartella per ogni persona, e spostaci dentro i suoi. Poi, sempre dentro Attestati, fammi un foglio Excel con le scadenze. Stampa due copie del foglio.",
      ["Dentro Attestati fammi una cartella per ogni persona, e spostaci dentro i suoi.", "Sempre dentro Attestati, fammi un foglio Excel con le scadenze.", "Stampa due copie del foglio."]),
@@ -218,6 +225,11 @@ fatture()
 r = jack(RICHIESTA, [SPOSTA, COMPRIMI], "Ho spostato 3 fatture nella cartella «Fatture» e l'ho compressa in «Fatture.zip».", "La cartella è già compressa in «Fatture.zip» sul desktop.", [CREA], FATTO[2])
 ver(r["reply"].count("✓") == 3 and "già compressa" in r["reply"] and "tappe" not in r, "se si e' portato avanti, la tappa dopo e' gia' fatta e non si rifa'", (r["reply"], len(LETTI)))
 ver(any("già compressa" in c and "comprimi" in c for c in CONTROLLI), "ma prima si guarda nei fatti se e' vero", CONTROLLI)
+fatture()   # «L'ho tolta dal curriculum», e non aveva toccato niente: chi rilegge lo diceva, e si andava avanti lo stesso (1/1/2027)
+r = jack(RICHIESTA, [SPOSTA], FATTO[0], "L'ho messa in uno zip: adesso è tutto insieme sul desktop.", [COMPRIMI], FATTO[1], [CREA], FATTO[2])
+ver((S / "Fatture.zip").exists() and r["reply"] == "\n".join(f"✓ {x}" for x in FATTO), "una tappa detta e non fatta si fa davvero", r["reply"])
+ver([bool(controllo_finale.detto_e_non_fatto({"tappa_non_fatta": "manca"}, x)) for x in ("L'ho tolta dal curriculum.", "Ho già aggiornato il telefono.", "Ho letto il curriculum: la baby sitter è l'ultima.", "Non ho trovato doppioni da buttare.", "Non sono riuscito a toglierla.")] == [True, True, False, False, False],
+    "solo quando dice di averlo fatto")
 
 # ------------------------------------------------------------------ si ferma a meta'
 fatture()
@@ -325,5 +337,11 @@ _t0 = _t.time()
 T.dividi(("Sposta le fatture nella cartella Fatture, poi rinomina le foto del mare per data e crea un foglio con i totali di ogni mese, nel gestionale segna pagata la 118. " * 40)[:5990])
 ver(_t.time() - _t0 < 1.0, "una richiesta lunghissima si divide in un attimo", round(_t.time() - _t0, 2))
 
+# una lettera dopo il foglio non e' un ritocco al foglio (31/12/2026); «scrivi in fondo la data» si'
+PORTA_ = "Nei Documenti c'è la cartella Portoncino coi preventivi: quelli scaduti spostali in una cartella Scaduti. Con quelli ancora validi fammi un foglio Excel con ditta e prezzo. Poi scrivimi la lettera in Word per la ditta che costa meno, le dico che accetto."
+ver(len(T.dividi(PORTA_)) == 3 and T.dividi(PORTA_)[2].startswith("Scrivimi la lettera"), "la lettera dopo il foglio e una tappa sua", T.dividi(PORTA_))
+for ritocco_ in ("Poi scrivi in fondo la data di oggi.", "Poi scrivi i totali sotto.", "Scrivi anche il telefono accanto al nome."):
+    r_ = PORTA_.split("Poi scrivimi")[0] + ritocco_
+    ver(T.dividi(r_) == [], f"un ritocco resta col suo foglio: {ritocco_}", T.dividi(r_))
 print(f"\n{sum(esiti)} su {len(esiti)}")
 sys.exit(0 if all(esiti) else 1)

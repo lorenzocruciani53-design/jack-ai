@@ -80,7 +80,65 @@ for nome, testo in DOC7.items():
 TUTTI = {"azione": "leggi", "cartella": "Desktop/Lisbona", "file": list(DOC7)}
 r, v = jack(CHIESTO, [("pc_file_leggi", TUTTI)], [("crea_file", {**PER_TIPO, "cartella": "Desktop/Lisbona"})], [("crea_file", {**BENE, "cartella": "Desktop/Lisbona"})], [("crea_file", {**PAGARE, "cartella": "Desktop/Lisbona"})],
             [("calcola", {"espressione": "300 + 45 + 70"})], "Il programma e quello che resta da pagare sono nella cartella Lisbona: in tutto 415,00 euro.")
-detti = [str(m["content"]) for m in v[-1] if m["role"] == "tool"]
+detti = [x for m in v[-1] if m["role"] == "tool" and not (x := str(m["content"])).startswith("PC1: ")]
+detti = [detti[0], *(x for x in detti[1:] if not x.startswith("7 documenti"))]   # l'AI finta li rilegge
 ver("GIORNO PER GIORNO" in detti[0] and detti[1].startswith("NON SCRITTO") and sorted(p.name for p in (SC / "Lisbona").glob("*.docx")) == ["Da pagare a Lisbona.docx", "Programma Lisbona.docx"], "i giorni sotto ai documenti, il primo programma fermato, il secondo scritto", (detti[0][-300:], detti[1][:200], [p.name for p in (SC / "Lisbona").iterdir()]))
 ver("415" in r["reply"] and "Attenzione" not in r["reply"], "e la risposta passa com'e'", r["reply"][-300:])
+# ---- la prenotazione di un altro viaggio: il controllo la faceva aggiungere (1/1/2027)
+ALTRO = "Desktop/Lisbona/conferma.txt"
+TRIESTE = "HOTEL SCOGLIETTO - Trieste\nOspite: Ines Poli, 1 persona\nDal 3 al 5 giugno 2027, due notti\nLa camera è pronta dalle 15:00\nCodice della prenotazione: 77120"
+con_altro = lambda chi=CHIESTO: {**stato(chiesto=chi, user_message=chi), "documenti_letti": {**{D + n: x for n, x in DOC7.items()}, ALTRO: TRIESTE}}  # noqa: E731
+n = G.nota(con_altro(), CHIESTO)
+ver("giugno" not in n.split("NON SONO")[0] and "NON SONO DI QUESTO VIAGGIO" in n and "«conferma.txt»" in n, "l'albergo di giugno non entra nei giorni, e si dice", n[-300:])
+giusto = {"formato": "word", "titolo": "Programma Lisbona", "sezioni": [{"titolo": G._bella(g), "testo": "\n".join(f"- ore {e['ora'][0]}:{e['ora'][1]:02d}: {e['titolo']} - codice {e['codice']}" if e["ora"] else f"- {e['titolo']} codice {e['codice']}" for e in v)} for g, v in G.eventi(stato(), OGGI).items()]}
+ver(G.in_fila(con_altro(), giusto)[2] == "", "il programma giusto passa, senza «manca il 3 giugno»", G.in_fila(con_altro(), giusto)[2][:200])
+sbagliato = {**giusto, "sezioni": [*giusto["sezioni"], {"titolo": "giovedì 3 giugno 2027", "testo": "- ore 15:00: Hotel Scoglietto, codice 77120"}]}
+ver("altro viaggio" in G.in_fila(con_altro(), sbagliato)[2], "e se ce lo mette, si dice di toglierlo", G.in_fila(con_altro(), sbagliato)[2][:200])
+ver(G.del_viaggio(G.eventi(con_altro(), OGGI), "il programma del viaggio di giugno, giorno per giorno")[1] != ["conferma.txt"], "se ha detto giugno, vale giugno")
+ver(G.del_viaggio({datetime.date(2027, 3, 1): [{"doc": "a"}], datetime.date(2027, 5, 1): [{"doc": "b"}]}, "giorno per giorno")[1] == [], "due gite lontane e basta: restano tutte e due")
+# ---- il giorno della settimana lo sa il calendario, e «l'ho lasciata fuori» si dice in chat (AI vera, due volte su due, 1/1/2027)
+GIUSTI = [s["titolo"] for s in giusto["sezioni"]]
+spostati = {**giusto, "sezioni": [{**s, "titolo": " ".join([G._GIORNI["it"][(G._GIORNI["it"].index(s["titolo"].split()[0]) + 1) % 7], *s["titolo"].split()[1:]])} for s in giusto["sezioni"]]}
+a, nota, no = G.in_fila(con_altro(), spostati)
+ver([s["titolo"] for s in a["sezioni"]] == GIUSTI and not no and "l'ha corretto l'app" in nota, "i giorni della settimana tornano quelli veri", ([s["titolo"] for s in a["sezioni"]], nota, no))
+con_nota = {**giusto, "sezioni": [*giusto["sezioni"][:-1], {**giusto["sezioni"][-1], "testo": giusto["sezioni"][-1]["testo"] + "\nBuon viaggio! Conferma albergo a Trieste (giugno, codice 77120): non fa parte di questo viaggio, l'ho lasciata fuori."}, {"titolo": "Nota", "testo": "L'albergo di Trieste l'ho lasciato fuori."}]}
+a, nota, no = G.in_fila(con_altro(), con_nota)
+ver(not no and "Trieste" not in str(a) and "77120" not in str(a) and "Buon viaggio!" in str(a) and len(a["sezioni"]) == len(giusto["sezioni"]) and "TOLTO DAL DOCUMENTO" in nota, "la nota sull'altro viaggio non resta nel foglio, il resto si'", (a["sezioni"][-1], nota, no))
+ver(G.in_fila(con_altro(), giusto)[:2] == (giusto, ""), "a quello giusto non si tocca una virgola", G.in_fila(con_altro(), giusto)[1])
+s = con_altro()
+G.in_fila(s, sbagliato)
+ver([x["titolo"] for x in G.in_fila(s, spostati)[0]["sezioni"]] == GIUSTI, "anche la seconda volta, dopo che si e' gia' fermato")
+# ---- «l'ultimo giorno la camera si lascia entro le 10:30», e nel programma per i genitori non c'era (AI vera, 1/1/2027)
+def con_entro(riga):
+    docs = {D + n: x for n, x in DOC7.items()}
+    primo = next(iter(docs))
+    return {**stato(), "documenti_letti": {**docs, primo: docs[primo] + "\n" + riga}}
+
+
+TUTTO = {**giusto, "sezioni": [{**s, "testo": s["testo"] + "\n" + "; ".join(r for r, d, _o in G.da_rispettare(stato(), G.del_viaggio(G.eventi(stato()), CHIESTO)[0]))} for s in giusto["sezioni"]]}
+LASCIA = "L'ultimo giorno la camera si lascia entro le 10:35."
+ver("E QUESTE ORE" in (n := G.nota(con_entro(LASCIA), CHIESTO)) and "entro le 10:35" in n, "le ore da rispettare stanno gia' nella nota", n[-400:])
+s = con_entro(LASCIA)
+a, _n, no = G.in_fila(s, TUTTO)
+ver("mancano delle ore da rispettare" in no and "10:35" in no and G.in_fila(s, TUTTO)[2] == "", "se ne salta una ci si ferma, una volta", no[:400])
+ver(G.in_fila(con_entro(LASCIA), {**TUTTO, "sezioni": [*TUTTO["sezioni"][:-1], {**TUTTO["sezioni"][-1], "testo": TUTTO["sezioni"][-1]["testo"] + "\n- lasciare la camera prima delle 10:35"}]})[2] == "", "se c'e', detta a parole sue, passa")
+for riga in ("Cancellazione gratuita entro le 18:35 del giorno prima.", "Per assistenza telefonare entro le 19:35.", "La colazione è dalle 7:35.", "Saldo entro le 12:35 in contanti."):
+    ver(G.in_fila(con_entro(riga), TUTTO)[2] == "", "queste non sono del programma", (riga, G.in_fila(con_entro(riga), TUTTO)[2][:200]))
+ver(G._ore_di("presentarsi entro le 20") == {"20:00"} and G._ore_di("entro le 20 persone") == set(), "«entro le 20»")
+# ---- nella cartella c'e' anche un altro viaggio, e spariva l'ultimo giorno; e il diario dell'anno scorso (ricontrollo dell'1/1/2027)
+DOCS = {"volo.txt": "Volo Bergamo-Palermo\nlunedì 12 aprile 2027, ore 9:30\ncodice AB12CD", "casa.txt": "Casa Aurora Palermo\n12 aprile 2027, partenza 14 aprile 2027\ncodice HT5566", "gita.txt": "Gita a Cefalù\n13 aprile 2027 ore 10:00\ncodice GT7788",
+        "trieste.txt": "Prenotazione Hotel Miramare Trieste\n3 giugno 2027\ncodice TS9900"}
+CHI2 = "Mi fai il programma giorno per giorno del viaggio di aprile, coi codici?"
+def con(docs, chi=CHI2): return {**stato(chiesto=chi, user_message=chi), "documenti_letti": docs}  # noqa: E704
+TRE = {"formato": "word", "titolo": "Programma", "sezioni": [{"titolo": "Lunedì 12 aprile 2027", "testo": "Ore 9:30 volo per Palermo, AB12CD.\nCasa Aurora, HT5566. La colazione non è compresa nella prenotazione."}, {"titolo": "Martedì 13 aprile 2027", "testo": "Ore 10:00 gita a Cefalù, GT7788.\nPranzo fuori. Rientro in hotel per le 19."},
+       {"titolo": "Mercoledì 14 aprile 2027", "testo": "Entro le 10:00 bagagli fuori dalla stanza dell'hotel.\nLa prenotazione del taxi non è confermata."}]}
+ver(G.in_fila(con(DOCS), TRE) == (TRE, "", ""), "«bagagli fuori dall'hotel» resta, e il giorno anche", G.in_fila(con(DOCS), TRE)[1:])
+a, _n, _no = G.in_fila(con(DOCS), {**TRE, "sezioni": [*TRE["sezioni"][:2], {"titolo": "Mercoledì 14 aprile 2027", "testo": "L'hotel di Trieste l'ho lasciato fuori."}]})
+ver(len(a["sezioni"]) == 3, "un giorno intero non sparisce mai", a["sezioni"])
+TAB = {"formato": "word", "titolo": "Programma", "sezioni": [{"titolo": "Programma", "tabella": [["Giorno", "Ora", "Cosa", "Note"], ["Lunedì 12 aprile 2027", "9:30", "Volo AB12CD", "Casa Aurora HT5566"], ["Martedì 13 aprile 2027", "10:00", "Gita GT7788", "Trieste non è di questo viaggio"], ["Mercoledì 14 aprile 2027", "", "Partenza", "taxi"]]}]}
+a, _n, _no = G.in_fila(con(DOCS), TAB)
+ver([len(r) for r in a["sezioni"][0]["tabella"]] == [4, 4, 4, 4] and a["sezioni"][0]["tabella"][2][3] == "", "nella tabella la casella resta al suo posto", a["sezioni"][0]["tabella"])
+VECCHI = {"volo.txt": "Volo Bergamo-Palermo\nvenerdì 12 giugno, ore 9:30\ncodice AB12CD", "casa.txt": "Casa Aurora Palermo\narrivo venerdì 12 giugno, partenza lunedì 15 giugno\ncodice HT5566", "gita.txt": "Gita a Cefalù\nsabato 13 giugno ore 10:00\ncodice GT7788"}
+DIARIO = {"formato": "word", "titolo": "Programma", "sezioni": [{"titolo": "Venerdì 12 giugno", "testo": "Ore 9:30 volo per Palermo, AB12CD. Casa Aurora, HT5566"}, {"titolo": "Sabato 13 giugno", "testo": "Ore 10:00 gita a Cefalù, GT7788"}, {"titolo": "Lunedì 15 giugno", "testo": "Partenza"}]}
+ver(G.in_fila(con(VECCHI, "Mi fai il diario giorno per giorno del viaggio di giugno scorso?"), DIARIO)[0] == DIARIO, "vale il giorno scritto nei biglietti")
 fine()

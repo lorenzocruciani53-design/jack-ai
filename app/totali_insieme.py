@@ -117,3 +117,149 @@ def insieme(stato: dict) -> str:
     nota += "\nSe ne ha chiesti solo alcuni (un mese, un negozio), somma solo quelli."
     stato["letti_pc"] = [*(stato.get("letti_pc") or [])[-60:], nota]   # sono numeri che ha davanti, non inventati
     return nota
+
+
+# ---- sta per scrivere un totale che in quel documento non c'e'
+
+_COLONNA_TOTALE = re.compile(r"\b(?:total[ei]?|import[oi]|spes[aeo]|costo|cost|euro?|prezzo|da pagare|a pagare|pagat[oa]|amount|betrag|summe|montant|importe|valor)\b|^\s*(?:€|\$|£)\s*$", _I)
+# «La mia parte», «riportate al mese», «senza il canone», «la stima dell'anno»: numeri che nelle bollette non ci sono, e sono giusti (il quarto ricontrollo, 1/1/2027)
+_LA_SUA_PARTE = re.compile(r"\b(?:la |solo la |della )?(?:mia|nostra|sua|tua|loro) parte\b|\bparte (?:mia|sua|tua|nostra)\b|\b(?:io|me|noi|lui|lei) e (?:mi[oa]|su[oa]|l[ao']|il|un[oa']?|[a-z]{3,12})\b[^.;:!?\n]{0,25}\b(?:pag\w+|divid\w+|facciamo|facendo|a met[aà]|uguale|ciascun\w|uno? per uno?)\b|\bdividiamo\b|\bdividere\b|\bcoinquilin\w+|\bun (?:terzo|quarto|quinto)\b|\bdue terzi\b|\bterz[io]\b|\b(?:facciamo|facendo|dividiamo|paghiamo|pagano) (?:uno? per uno?|uguale|insieme|in (?:due|tre|quattro|cinque|sei|\d))\b|"
+                           r"\bin (?:due|tre|quattro|cinque|\d)\b(?!\s(?:fogl|colonn|file|pagin|part|rig|minut|second|giorn|copi))|\b(?:viviamo|abitiamo|siamo) in\b|\b(?:riportat|rapportat|calcolat|ripartit|spalmat|distribuit)\w+|\bbimestral\w*|\btrimestral\w*|\bstim[ae]\b|\bprevision\w*|\bfacendo finta\b|\bipoti\w+|\bsupponendo\b|\bper tutto l'anno\b|\bun anno intero\b|"
+                           r"\b(?:senza|togliendo|togli|tolt[oaie]|tolgo|levando|leva|esclus[oaie]|escludendo|meno) (?:il |lo |la |l'|i |gli |le |quell\w |un |una )?(?:canone|rai\b|iva\b|tass[ae]|quot[ae]|arretrat\w|mor[ae]|spes[ae]|dispositiv\w|trasport\w|bollo|acconto|addizional\w|\d)|\bcanone\b|\bgi[aà] (?:dat[oaie]|pagat[oaie]|versat[oaie])\b|\bho (?:gi[aà] )?(?:dato|pagato|versato) \d|\bquello che (?:pago|devo|metto|spendo|tocca)\b|\bquanto (?:pago|devo|metto|tocca|mi tocca)\b|\btocca a\b|\bmoltiplicat\w+", _I)
+_ALTRI_CONTI = re.compile(r"%|\bper cento\b|\bpercent|\b(?:a testa|a persona|per persona|a famiglia|per famiglia|a coppia|quot[ae]|parti uguali|ciascun[oa]|ognun[oa] (?:di noi|deve|dei|paga)|siamo (?:in )?(?:\d+|due|tre|quattro|cinque|sei|sette|otto|nove|dieci)|"
+                          # «quanto viene al mese», «il costo mensile» e' un altro conto; «le bollette mensili», «ogni mese pago le bollette» no
+                          r"(?:cost\w{1,3}|medi[ao]|quant[oa]|spes[ae]|speso|spendo|import[oi]|rat[ae]|quot[ae]|viene|totale)\b[^.;:!?\n]{0,25}\b(?:al mese|mensil\w*|bimestral\w*|trimestral\w*|semestral\w*|annu\w*|all['’]\s?anno|(?:in|per) un anno|ogni (?:mese|anno|giorno|settimana)|al giorno|giornalier\w*|a settimana|settimanal\w*)|al (?:litro|chilo|metro|pezzo|kg|km)|centesimi|"
+                          r"commission\w*|manci[ae]|differenz\w*|(?:quanto|che|cosa) (?:mi |ci |gli |le |ne )?(?:manca(?:no)?|resta(?:no)?|rimane)|(?:mi|ci|gli) (?:manca(?:no)?|resta(?:no)?|rimane)\b(?! (?:solo|soltanto|quest[aoei]|quell[aoei]|il|la|un[ao]?)\b)|resto (?:da|che)|manca(?:no)? (?:da|ancora)|resta(?:no)? da|avanz\w*|accont\w*|anticip\w*|caparr\w*|rat[ae]|interess[ei]|mora|penal[ei]|rimbors\w*|moltiplic\w*|raddoppi\w*|"
+                          r"met[aà]|divi(?:d|s)\w*|scont(?:[oi]|a|at\w*|are|arl\w|istica)|aument\w*|arrotond\w*|iva\b(?!\s{1,3}(?:compres|inclus|gi[aà] compres))|imponibil\w*|nett[oi]|convert\w*|cambio|in (?:dollari|sterline|franchi)|per person|each owes|split|half|round\w*|discount\w*|vat|net)\b", _I)
+
+
+def _un_numero(v) -> float | None:
+    if isinstance(v, bool) or v is None:
+        return None
+    if isinstance(v, (int, float)):
+        return float(v)
+    m = re.fullmatch(r"(?:€|\$|£|euro)? ?(\d{1,3}(?:[.' ]\d{3}){0,5}(?:,\d{1,2})?|\d{1,7}(?:[.,]\d{1,2})?) ?(?:€|\$|£|euro?|eur)?", " ".join(str(v)[:40].split()), _I)
+    try:
+        return float(conti_giusti.numero(re.sub(r"[ ']", "", m[1]))) if m else None
+    except (ValueError, ArithmeticError):
+        return None
+
+
+def _righe_scritte(argomenti: dict) -> list[dict]:
+    """Ogni riga che sta per scrivere, {colonna: valore}, da un foglio nuovo, da una tabella o da «pc_foglio»."""
+    fuori: list[dict] = []
+    tabelle = [f.get("righe") for f in argomenti.get("fogli") or [] if isinstance(f, dict)] if isinstance(argomenti.get("fogli"), list) else []
+    tabelle += [argomenti.get("tabella"), argomenti.get("righe")]
+    for righe in tabelle:
+        if not isinstance(righe, list):
+            continue
+        fuori += [r for r in righe[:400] if isinstance(r, dict)]
+        liste = [r for r in righe[:400] if isinstance(r, list)]
+        if len(liste) > 1 and all(isinstance(c, str) for c in liste[0]):
+            fuori += [{str(c): v for c, v in zip(liste[0], r)} for r in liste[1:]]
+    return fuori
+
+
+# Il nome della colonna dice che e' un altro conto: «Importo per persona», «Costo al mese», «Quota», «Senza IVA».
+_ALTRA_COLONNA = re.compile(r"\b(?:mi[oae]|su[oae]|tu[oae]|nostr[oaie]|parte|bimestral\w*|trimestral\w*|semestral\w*|stimat\w*|previst\w*|stima|per|a|al|ad|alla|di(?!\s{1,3}(?:gennaio|febbraio|marzo|aprile|maggio|giugno|luglio|agosto|settembre|ottobre|novembre|dicembre|quest\w|ogni|ciascun\w|spesa|\d))|senza|quot[ae]|rat[ae]|rest[oa]|manc\w*|differenz\w*|medi[ao]|iva|imponibile|nett[oi]|scont\w*|spes[ae] di|test[ae]|personal?e?|mensil\w*|annu\w*|each|per person|share)\b", _I)
+_NUMERI_A_PAROLE = dict(zip("un uno una due tre quattro cinque sei sette otto nove dieci undici dodici quindici venti trenta quaranta cinquanta cento duecento mille".split(), (1, 1, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 15, 20, 30, 40, 50, 100, 200, 1000)))
+
+
+def _numeri_detti(chiesto: str) -> list[float]:
+    """Quelli della richiesta, anche a parole: «due euro di commissione»."""
+    return [*sorted(_tutti(chiesto))[:20], *sorted({float(_NUMERI_A_PAROLE[p]) for p in re.findall(r"[^\W\d_]+", chiesto.lower()) if p in _NUMERI_A_PAROLE} - {1.0})]
+
+
+def _di_alcune_voci(testo: str, totale: float) -> set[float]:
+    """La frutta e la verdura di quello scontrino: la somma di alcune sue righe. Con tante righe, solo quelle di fila e a due a due."""
+    voci = [round(x, 2) for x in dict.fromkeys(_tutti(testo)) if 0 < x <= totale + 0.01][:60]
+    somme_: set[float] = {0.0}
+    if len(voci) <= 14:
+        for v in voci:
+            somme_ |= {round(x + v, 2) for x in somme_ if x + v <= totale + 0.01}
+        return somme_
+    return somme_ | {round(sum(voci[i:j]), 2) for i in range(len(voci)) for j in range(i + 1, min(i + 9, len(voci) + 1))} | {round(a + b, 2) for a in voci for b in voci}
+
+
+def _parole(testo: str) -> set[str]:
+    return {p for p in re.findall(r"[^\W_]{3,}", str(testo).lower())}
+
+
+_OGNI_NUMERO = re.compile(r"(?<!\d)(?:\d{1,3}(?:[.' ]\d{3}){1,3}(?:,\d{1,2})?|\d{1,3}(?:,\d{3}){1,3}(?:\.\d{1,2})?|\d{1,7}(?:[.,]\d{1,2})?)(?![.,]?\d)")
+
+
+def _tutti(testo: str) -> set[float]:
+    """Ogni numero scritto li', anche «1.000,00» e «1,220.00». Quello che si legge in due modi, in tutti e due."""
+    fuori = set()
+    for n in dict.fromkeys(_OGNI_NUMERO.findall(testo[:60_000])):
+        for x in (re.sub(r"[ ']", "", n), re.sub(r"[ '.]", "", n), re.sub(r"[ ',]", "", n)):
+            try:
+                fuori.add(round(float(conti_giusti.numero(x)), 2))
+            except (ValueError, ArithmeticError):
+                continue
+    return fuori
+
+
+def _anche(letti: dict, nomi: dict[str, set[str]], parole: set[str], chiesto: str) -> set[float]:
+    """Gli altri numeri giusti, dai totali letti: due scontrini dello stesso negozio o dello stesso mese insieme, il totale che cresce riga per riga, quanto manca dopo l'acconto, la rata, quello di prima piu' dieci euro."""
+    tutti = list(letti.items())
+    suoi = [v["totale"] for d, v in tutti if nomi[d] & parole]
+    fuori = {sum(suoi), sum(v["totale"] for v in letti.values())}
+    per_mese: dict[tuple, float] = {}
+    for ordine in (tutti, sorted(tutti, key=lambda x: (x[1]["quando"] is None, x[1]["quando"] or 0, x[1]["nome"].lower())), sorted(tutti, key=lambda x: x[1]["nome"].lower())):
+        somma = 0.0
+        for _d, v in ordine:
+            somma += v["totale"]
+            fuori.add(somma)
+    for _d, v in tutti:
+        if v["quando"]:
+            mese = (v["quando"].year, v["quando"].month)
+            per_mese[mese] = per_mese.get(mese, 0.0) + v["totale"]
+    fuori |= set(per_mese.values())
+    for x in [*fuori, *(v["totale"] for v in letti.values())]:
+        for q in _numeri_detti(chiesto):
+            fuori |= {x + q, x - q, x * q, x * q / 100, x * (100 + q) / 100, x * (100 - q) / 100} | ({x / q} if q else set())
+    return {round(x, 2) for x in fuori} | {float(round(x)) for x in fuori} | {float(int(x)) for x in fuori}   # «senza centesimi»
+
+
+def _di_lui(riga: dict, documento: dict, testo: str) -> bool:
+    """«Affitto casa | 640», e il documento e' «spesa casa.txt»: di affitto li' non si parla, la riga e' un'altra cosa."""
+    prima = next((str(v) for v in riga.values() if isinstance(v, str) and re.search(r"[^\W\d_]{3}", v)), "")
+    sue = _parole(f"{testo[:20_000]} {documento['nome']} {documento['chi']}")
+    mesi = {_MESI[documento["quando"].month], str(documento["quando"].year)} if documento["quando"] else set()
+    tronca = lambda p: p[:5]  # noqa: E731
+    li = {tronca(p) for p in sue | mesi | {"bolletta", "fattura", "scontrino", "ricevuta", "spesa", "totale", "documento"}}
+    return all(tronca(p) in li for p in _parole(re.sub(r"[\d/.]+", " ", prima)) if len(p) > 3)
+
+
+def non_suoi(stato: dict, argomenti: dict, chiesto) -> str:
+    """«gennaio | 120,50», e la bolletta di gennaio appena letta dice 81,40 (31/12/2026). Solo una riga che parla di un documento solo, con un numero che non sta in nessun posto. "" = si scrive. Una volta sola per le stesse righe."""
+    letti = {d: v for d, v in (stato.get("totali_letti") or {}).items() if v["totale"] is not None}
+    if len(letti) < 2 or not isinstance(argomenti, dict) or _ALTRI_CONTI.search(str(chiesto or "")[:6000]) or _LA_SUA_PARTE.search(str(chiesto or "")[:6000].replace("’", "'")):
+        return ""
+    nomi = {d: _parole(re.sub(r"\.\w{2,5}$", "", v["nome"])) | _parole(v["chi"]) for d, v in letti.items()}
+    solo_sue = {d: pp - set().union(*(altre for e, altre in nomi.items() if e != d)) for d, pp in nomi.items()}
+    visti = {str(chiesto or "")} | {str(t) for t in (stato.get("documenti_letti") or {}).values()}
+    ci_sono = set().union(*map(_tutti, visti))
+    ci_sono |= {round(v["totale"], 2) for v in letti.values()}
+    no = []
+    for r in _righe_scritte(argomenti):
+        parole = _parole(" ".join(str(v) for v in r.values() if isinstance(v, str)))
+        suoi = [d for d, pp in solo_sue.items() if pp & parole]
+        if len(suoi) != 1 or not _di_lui(r, letti[suoi[0]], str((stato.get("documenti_letti") or {}).get(suoi[0]) or "")):
+            continue
+        for c, v in r.items():
+            if not _COLONNA_TOTALE.search(str(c)[:80]) or (n := _un_numero(v.lstrip("- −") if isinstance(v, str) else v)) is None:
+                continue
+            n = abs(n)   # «le uscite col segno meno»
+            if _ALTRA_COLONNA.search(re.sub(r"(?i)\b(?:da pagare|a pagare|di spesa)\b", "", str(c)[:80])):
+                break
+            # solo la prima colonna di soldi: nelle altre ci sono i conti che ha chiesto lui (quanto manca, la rata)
+            if round(n, 2) not in ci_sono and round(n, 2) not in _anche(letti, nomi, parole, str(chiesto or "")[:6000]) and round(n, 2) not in _di_alcune_voci(str((stato.get("documenti_letti") or {}).get(suoi[0]) or ""), letti[suoi[0]]["totale"]):
+                d = letti[suoi[0]]
+                no.append(f"«{next(iter(solo_sue[suoi[0]] & parole))}»: hai messo {_soldi(n, d['valuta'])}, e in «{d['nome']}» c'e' {_soldi(d['totale'], d['valuta'])}")
+            break
+    if not no or stato.get("totali_non_suoi") == (firma := " ".join(no)[:4000]):
+        return ""
+    stato["totali_non_suoi"] = firma
+    return "NON SCRITTO: i totali non sono quelli dei documenti che hai letto. " + "; ".join(no[:12]) + ". Rifai la chiamata coi numeri dei documenti. Se invece l'utente ha chiesto un altro conto (una quota, una rata, solo una parte), quel numero e' giusto: rimanda la stessa chiamata uguale, e si scrive."

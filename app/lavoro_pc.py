@@ -38,12 +38,17 @@ _USO = re.compile(
     r"\b(?:nel|sul|col|dal|il|al) (?:programma|gestionale|browser|computer|pc|portatile|mac|sito|desktop|monitor|carrello|cestino|foglio)\b|\bnell?['’ ](?:app|applicazione)\b|"
     r"\b(?:finestr[ae]|schermo|schermat[ae]|desktop|scrivania|sfondo|stampant[ei]|tastiera|mouse|cestino|carrello|bluetooth|wi-?fi|volume|luminosit[aà]|monitor|"
     r"programmi|applicazioni|(?:ho|c['’]è|è|sono|sta) apert[oaie]|modalit[aà] (?:scura|chiara|notte)|tema (?:scuro|chiaro)|risoluzione|screenshot|programm[ai] (?:aperti|aperto|in esecuzione)|cartella|download|documenti|\.zip|\bzip\b|spazio (?:libero|(?:su|ne)l disco)|disco (?:[c-h]|fisso|rigido|pieno)|hard ?disk|memoria ram|\bram|processore|scheda video|"
-    r"disk space|free space|hard drive|speicherplatz|festplatte|espacio libre|disco duro|espace (?:libre|disque)|disque dur|espaço livre)\b|"
+    r"menu start|barra (?:delle applicazioni|di windows)|salvaschermo|screen ?saver|schermata di blocco|icone (?:del|sul|dello|sullo) (?:desktop|pc|computer|schermo)|"
+    r"(?:foto|immagine) (?:del|di) (?:profilo|blocco|mio account) (?:del|di|su) (?:pc|windows|computer)|disk space|free space|hard drive|speicherplatz|festplatte|espacio libre|disco duro|espace (?:libre|disque)|disque dur|espaço livre)\b|"
     r"\b(?:open|close|launch|click|press|print|install|uninstall|book a|fill (?:in|out)|scroll|drag|go to|log ?in to|on my (?:pc|computer|mac|screen|desktop)|window|screen|folder|wallpaper|dark mode)\b|"
     r"\b(?:abre|cierra|imprime|pantalla|ventana|escritorio|carpeta|reserva|haz clic|en mi ordenador)\b|\b(?:ouvre|ferme|imprime|fenêtre|écran|bureau|dossier|réserve|clique|sur mon (?:pc|ordinateur))\b|"
     r"\b(?:öffne|schließe|drucke|fenster|bildschirm|ordner|klicke|buche|auf meinem (?:pc|computer|rechner))\b|\b(?:abra|feche|imprima|janela|tela|ecrã|pasta|reserve|clique|no meu (?:pc|computador))\b", _I)
+# «Metti le icone più piccole», «fai le scritte più grandi che non ci vedo»: lo schermo, se non parla di un sito o di un foglio
+_PIU_GRANDI = re.compile(r"\b(?:mett\w+|fa(?:i|mmi|re)|vorrei|voglio|ingrandi\w+|rimpiccioli\w+)\b[^.\n]{0,30}\b(?:icone|scritte|caratteri)\b[^.\n]{0,15}\b(?:grand|piccol)[ie]\b", _I)
+_DI_UN_ALTRA_COSA = re.compile(r"\b(?:sit[oi]|pagin[ae]|app|men[uù]|gioco|titol[oi]|logo|volantin\w+|locandin\w+|document\w+|word|excel|fogli\w*|letter\w+|invit\w+|cartell\w+|biglietto|slide|presentazion\w+|pulsant\w+|qui|risposte|chat|magliett\w|felp\w|cappellin\w|ricett\w|disegn\w|tort[ae]|cartell[oi]|etichett\w|stampa|ricam\w|insegn\w|poster|striscion\w|tazz\w|adesiv\w|foto|immagin\w|video|copertin\w|tatuagg\w|muro|vetrin\w|curriculum|menù)\b", _I)
 # Qui si scrivono file o codice: restano gli strumenti di sempre.
 _CODICE = re.compile(
+    r"\bfor \w{1,20} in \w{1,20}\b ?[(:]|\bprint\(|\bdef \w{1,40}\(|\bconsole\.log\b|\bfunction ?\w{0,30}\(|=> ?[{(]|</?(?:div|span|p|a|body|head|ul|li|table|img|h\d)\b[^>\n]{0,80}>|"   # «che fa questo: for i in range(3): print(i)» non vuole la stampante (1/1/2027)
     r"\b(?:codice|codic[ei] sorgente|script|html|css|javascript|typescript|python|java|php|sql|c\+\+|c#|react|vue|node|npm|pip|git|github|commit|branch|merge|pull request|deploy|localhost|api|bug|debug|"
     r"refactor\w*|algoritm\w*|repository|repo|sorgente|backend|frontend|unit ?test|regex|docker|django|flask|fastapi|source code|codebase|function|compiler)\b|"
     r"\b[\w-]+\.(?:py|js|ts|tsx|jsx|html?|css|json|php|java|cpp|cs|rs|go|rb|sql|sh|bat|ps1|ya?ml|toml|ipynb|vue)\b|"
@@ -135,16 +140,74 @@ _SULLE_SUE_COSE = re.compile(
     rf"[^.!?\n]{{0,80}}\b{_COSE_SUE}\b|\bfa(?:i|mmi|cci)\s+(?:una|la)\s+copia\b", _I)
 
 
-def _uso(testo: str, sue_cose: bool = False) -> bool | None:
-    """True: da fare col computer. False: file e codice. None: da queste parole non si capisce. sue_cose: le cose che nomina (una foto, un contratto) stanno di sicuro su quel computer."""
-    if _CODICE.search(_NUMERO_SUO.sub(" ", testo)):
+# «Dove ho messo la dichiarazione dei redditi?», «quanto ho speso a novembre? ho tutto segnato in un foglio», «ho due preventivi dell'idraulico, quale conviene?»: in una sessione su un PC le carte di cui parla stanno li'.
+# Di trenta frasi di tutti i giorni quindici non passavano per un lavoro sul computer: niente controlli, e una scusa o una promessa arrivavano cosi' com'erano (1/1/2027).
+_CARTE = (r"(?:appunt[oi]|ricevut[ae]|bollett[ae]|fattur[ae]|spes[ae]|scontrin[oi]|foto\w*|immagin[ei]|document[oi]|files?|scansion[ei]|contratt[oi]|not[ae]|ricett[ae]|letter[ae]|verbal[ei]|preventiv[oi]|elenc(?:o|hi)|list[ae]|fogli[oa]?|tabell[ae]|"
+          r"registr[oi]|moduli?|modulo|certificat[oi]|bigliett[oi]|relazion[ei]|ricerc(?:a|he)|discors[oi]|volantin[oi]|dichiarazion[ei]|tes[ii]|curriculum|versione|versioni|cartell[ae]|video|pass?word|codic[ei]|inviti|invitati|rubrica|diario|referti?|referto|"
+          r"analisi|polizz[ae]|rat[ae]|misur[ae]|compiti|temi|esercizi|dispens[ae]|slide|presentazion[ei])")
+_SEGNATO = r"(?:scritt|segnat|salvat|scaricat|annotat|registrat|appuntat|archiviat|mess)[oaie]"
+_LE_SUE_CARTE = (
+    re.compile(rf"\b(?:non (?:(?:l[oaie]|ne|riesco a) )?(?:trov\w+|ritrov\w+)(?: pi[uù])?|ho pers[oaie]|(?:mi |me l[oaie] )?(?:ri)?trov(?:i|a|are|ami|amel[oaie])|non so (?:pi[uù] )?dove|non ricordo (?:pi[uù] )?dove|dove (?:ho|avevo|abbiamo) {_SEGNATO}|"
+               rf"dove (?:sono|sta|stanno|è|sar[aà]|saranno) (?:finit[oaie])?)\b[^.!?\n]{{0,60}}\b{_CARTE}\b", _I),
+    re.compile(rf"\b(?:(?:l['’]|l[oaie] |ce l['’]|me l['’]|me l[oaie] |che |dove |tutto |mi )(?:ho|avevo|avevamo|abbiamo|ero|sono) (?:gi[aà] |anche |tutt[oaie] |pure )?{_SEGNATO}|ho (?:gi[aà] )?tutt[oaie] {_SEGNATO}|ho scaricato|l[oaie] salvo|l[oaie] segno)\b", _I),
+    re.compile(rf"\b(?:ne[il]|nell[ae]|da[il]|dall[ae]|su[il]|sull[ae]|i|le|il|la|lo) (?:mi[oa]|miei|mie) {_CARTE}\b", _I),
+    re.compile(rf"\b(?:guard|legg|controll|prend|apr|riassum|somm|confront|cont|correg|stamp|cambi|cerc|recuper)\w{{0,6}}\b[^.!?\n]{{0,40}}\b(?:il|lo|la|i|gli|le|ne[il]|nell[ae]|del|dell[ae]|de[il]|l[ae] ultim[ae]|quest[oaie]|quell[oaie]|que[il]) (?:\w+ )?{_CARTE}\b", _I),
+    re.compile(rf"\bfa(?:i|mmi|cci)\b[^.!?\n]{{0,12}}\b(?:riassunto|somma|totale|conto|conti|media|elenco|lista|tabella|confronto)\b[^.!?\n]{{0,20}}\b(?:del|dell[ae]|de[il]|degli|con|da[il]|dall[ae]|fra|tra)\b (?:\w+ )?{_CARTE}\b", _I),
+    re.compile(rf"\b(?:ho|abbiamo|ci sono|c['’][eè]|sta(?:nno)? tutt[oaie]|sta) (?:\w+ ){{0,2}}?{_CARTE}\b[^.!?\n]{{0,80}}(?:\b(?:qual[ei]?|quant[oaie]|dimmi|leggi\w*|confront\w*|controll\w*|riassum\w*)\b|[.!?,:;]\s{{0,3}}(?:\w+ ){{0,3}}(?:qual[ei]?|quant[oaie]|dimmi|leggi\w*|confront\w*|controll\w*|riassum\w*)\b)", _I),
+    re.compile(rf"\bquant[oaie]\b[^.!?\n]{{0,60}}[.!?,:;]\s{{0,3}}(?:\w+ ){{0,3}}(?:ne[il]|nell[ae]|su[il]|sull[ae]) (?:\w+ )?{_CARTE}\b", _I),
+    re.compile(r"\bquant[oa] (?:spazio|memoria)\b[^.!?\n]{0,20}\b(?:mi rest|mi riman|rimast|liber|ho)|\bnon (?:si sente|sento|esce|si sentono)\b[^.!?\n]{0,40}\b(?:casse|cuffie|altoparlant\w|audio|volume|suono)\b|\b(?:casse|cuffie|audio|volume|suono)\b[^.!?\n]{0,30}\bnon (?:si sente|si sentono|va|vanno|funziona\w*|esce)\b", _I),
+)
+# «Scrivimi una lettera per il condominio», «come si scrive un verbale?», «che cos'e' una bolletta?»: non parla di una carta che ha gia'.
+_DA_SCRIVERE_ORA = re.compile(r"\b(?:scrivi(?:mi|ci)?|inventa\w*|prepara(?:mi|ci)?|crea(?:mi|ci)?|come (?:si|posso|faccio|funziona)|(?:che )?cos['’][eè]|che cosa (?:è|sono|significa|vuol)|cosa (?:è|sono|significa|vuol)|spiega\w*|insegna\w*|consiglia\w*|suggerisci\w*|secondo te|di solito|in media|in italia|una persona)\b", _I)
+# Una da trovare in giro, il testo da tradurre, l'elenco che ha appena scritto Jack.
+_NON_E_SUA = re.compile(r"\b(?:trova\w*|cerca\w*) (?:un|una|uno|qualche|dei|delle|degli|altr[aoei])\b|^\W*(?:traduc\w+|translate)\b[^\n]{0,40}:|\b(?:mi|ci) hai (?:appena |gi[aà] )?(?:scritto|fatto|dato|detto|preparato|mandato)\b|\bhai scritto\b|\bqui sopra\b|\bti (?:incollo|allego|mando|scrivo)\b", _I)
+# «Mi serve il codice della vernice», «il codice del cancello l'ho scritto da qualche parte»: un numero suo, non un programma.
+_UN_CODICE_SUO = re.compile(r"\bcodic[ei] (?:del|dell[aeo]|de[il]|degli|dell['’]|di)\s?(?!programm|sit[oi]|pagin|funzion|app\b|applicaz|progett|script|gioc|bot\b|server|class[ei]\b|modul|component|software|web|test\b|file|calcol|sistem|form\b|plugin|widget|repo|backend|frontend|api\b|tema\b|menu|"
+                            r"pulsant|button|bottone|login|carrello|html|css|python|java)[^\W\d_]{3,}", _I)
+_QUEL_CODICE = re.compile(r"\b(?:il|quel|questo|lo stesso) codice\b", _I)   # «mi serve il codice della vernice… trovalo e dimmi il codice»
+_LO_CERCA = re.compile(rf"\b(?:mi serv\w+|qual (?:è|e['’]|era)|dimmi|dammi|trov\w+|ritrov\w+|non ricordo|(?:ho|avevo) {_SEGNATO})\b", _I)
+
+
+# «Nel curriculum di Ines aggiungi il telefono nuovo», «togli Rosa dalla lista degli invitati», in Jack Code su un PC: parla di un documento che c'e'. Detto cosi', senza «nei Documenti», non sembrava un lavoro
+# sui file, e l'AI andava avanti senza nessun controllo (1/1/2027). Solo in Jack Code: in una chat puo' essere la lettera scritta li' da Jack un momento prima.
+_UN_SUO_FOGLIO = (r"(?:curricul\w{1,3}|cv|volantin[oi]|contratt[oi]|list[ae]|elenc(?:o|hi)|letter[ae]|verbal[ei]|listin[oi]|preventiv[oi]|relazion[ei]|tabell[ae]|registr[oi]|rubric[ae]|fattur[ae]|ricevut[ae]|dichiarazion[ei]|attestat[oi]|locandin[ae]|"
+                  r"menu|menù|invit[oi]|document[oi]|fogli[oa]?|excel|word|appunt[oi]|modul[oi]|tesi(?:na)?|presentazion[ei]|regolament[oi]|circolar[ei]|avvis[oi]|cartell[oi]|etichett[ae]|bilanci[oi]|inventari[oi]|scadenzari[oi]|agend[ae]|diari[oi])")
+_NEL_SUO = rf"(?:(?:ne[il]|nell[aeo]|negli|su[il]|sull[aeo]|da[il]|dall[aeo]|a[il]|all[aeo])\s{{1,3}}(?:(?:mi[oa]|miei|mie|nostr[oaie]|ultim[oaie])\s{{1,3}})?|(?:nell|sull|dall|all)['’]\s?){_UN_SUO_FOGLIO}\b"
+_LO_CAMBIA = r"\b(?:aggiungi|metti|cambia|togli|leva|correggi|aggiorna|sostituisci|inserisci|segna|scrivi|cancella|elimina|modifica|sposta|sistema|rinumera|ordina|aggiungere|mettere|cambiare|togliere|correggere|aggiornare|inserire|segnare)(?:mi|ci|l[oaie]|ne|(?:me|ce)(?:l[oaie]|ne))?\b"
+_IN_UN_SUO_FOGLIO = (
+    re.compile(rf"\b{_NEL_SUO}[^.!?\n]{{0,90}}{_LO_CAMBIA}", _I),
+    re.compile(rf"{_LO_CAMBIA}[^.!?\n]{{0,90}}\b{_NEL_SUO}", _I),
+    re.compile(rf"\b(?:il|la|lo|l['’]|i|le|gli)\s?(?:mi[oa]\s)?{_UN_SUO_FOGLIO}\b[^.!?\n]{{0,60}}\b(?:va|vanno|andrebbe|è da|sono da)\s(?:\w{{1,10}}\s)?(?:cambiat|corrett|aggiornat|sistemat|rifatt|modificat|completat|finit|cambiar|corregger|aggiornar|sistemar|rifar|modificar)\w{{0,2}}\b", _I),
+    re.compile(rf"\btraduc(?:i|ete|imi|ere)\b(?:\s\w{{1,10}}){{0,3}}\s(?:il|la|lo|l['’]|i|le|gli|quest[oaie])\s?(?:mi[oa]\s)?{_UN_SUO_FOGLIO}\b(?![^\n]{{0,80}}:)", _I),
+)
+
+
+def in_un_suo_foglio(testo: str) -> bool:
+    if re.search(rf"\b(?:[Nn]e[il]|[Nn]ell[aeo]|[Ss]u[il]|[Ss]ull[aeo]|[Dd]a[il]|[Dd]all[aeo]|[Aa][il]|[Aa]ll[aeo])\s(?=[A-ZÀ-Ý])(?i:{_UN_SUO_FOGLIO})\s[«\"]?[A-ZÀ-Ý]", testo):   # «Nella Rubrica Facile segna che…»: e' il nome di un programma
+        return False
+    def ordine(m: re.Match) -> bool:   # «nel contratto posso cambiare la data a mano?», «le fatture vanno corrette entro 12 giorni?»: vuole saperlo
+        frase = m[0] + re.split(r"[.!\n]", testo[m.end():m.end() + 200], maxsplit=1)[0]
+        return not re.search(r"(?i)\bposso\b|\bsi (?:può|possono)\b", frase) and not ("?" in frase and re.search(r"(?i)\b(?:va|vanno|andrebbe)\b", m[0]) and not re.search(r"(?i)\b(?:me l|ce l|puoi|riesci|fai)\w{0,3}\b", frase))
+    return any((m := s.search(testo)) and ordine(m) for s in _IN_UN_SUO_FOGLIO) and not _NON_E_SUA.search(testo) and not _BASTA_RISPONDERE.search(testo) and not re.search(r"(?i)\b(?:di solito|in genere|si (?:mette|scrive|aggiunge|può|deve))\b", testo)
+
+
+def _le_sue_carte(testo: str) -> bool:
+    return any(s.search(testo) for s in _LE_SUE_CARTE) and (bool(_LE_SUE_CARTE[1].search(testo)) or not _DA_SCRIVERE_ORA.search(testo) and not _NON_E_SUA.search(testo)) and not re.match(r"(?i)\W*(?:traduc\w+|translate)\b[^\n]{0,40}:", testo)
+
+
+def _uso(testo: str, sue_cose: bool | int = False) -> bool | None:
+    """True: da fare col computer. False: file e codice. None: da queste parole non si capisce. sue_cose: le cose che nomina (una foto, un contratto) stanno di sicuro su quel computer; 2 = ed e' in Jack Code su quel computer."""
+    senza_numeri = _NUMERO_SUO.sub(" ", testo)
+    if sue_cose and _LO_CERCA.search(testo) and _UN_CODICE_SUO.search(senza_numeri):
+        senza_numeri = _QUEL_CODICE.sub(" ", _UN_CODICE_SUO.sub(" ", senza_numeri))
+    if _CODICE.search(senza_numeri):
         return False
     if _uso_dei_programmi(testo) or _suo_documento(testo) or _del_computer(testo):
         return True
     nuovo = in_italiano.traduci(testo)   # «vide la corbeille», «Sperr den PC»: le stesse parole, in italiano
     if nuovo and not fatto_lingue.chiede_qualcosa(testo):   # «my son deleted every photo from our trip», «does Windows empty the bin on its own?»
         return None
-    return True if nuovo and _uso_dei_programmi(nuovo) or sue_cose and _SULLE_SUE_COSE.search(nuovo or testo) else None
+    return True if nuovo and _uso_dei_programmi(nuovo) or sue_cose and (_SULLE_SUE_COSE.search(nuovo or testo) or _le_sue_carte(nuovo or testo) or sue_cose == 2 and in_un_suo_foglio(nuovo or testo)) else None
 
 
 def _del_computer(testo: str) -> bool:
@@ -155,14 +218,16 @@ def _del_computer(testo: str) -> bool:
 
 
 def _uso_dei_programmi(testo: str) -> bool | None:
-    return True if _USO.search(testo) or re.search(_PROGRAMMI, testo, _I) or _INDIRIZZO.search(testo) or re.search(rf"(?i)\b(?:su|da|on|en|sur|auf) (?:{_SITI})", testo) or _di_un_programma(testo) else None
+    return True if _USO.search(testo) or _PIU_GRANDI.search(testo) and not _DI_UN_ALTRA_COSA.search(testo) or re.search(_PROGRAMMI, testo, _I) or _INDIRIZZO.search(testo) or re.search(rf"(?i)\b(?:su|da|on|en|sur|auf) (?:{_SITI})", testo) or _di_un_programma(testo) else None
 
 
-def e_uso(testo, prima: list[str] | tuple = (), sue_cose: bool = False) -> bool:
+def e_uso(testo, prima: list[str] | tuple = (), sue_cose: bool | int = False) -> bool:
     """La richiesta e' da fare coi programmi, coi siti o con le impostazioni del computer? prima: i messaggi dell'utente prima di questo, dal piu' vecchio. sue_cose: vedi _uso."""
     if not isinstance(testo, str) or not testo.strip():
         return False
     detto = _uso(testo[:3000], sue_cose)
+    if detto and sue_cose == 2 and _uso(testo[:3000], 1) is None and next((x for t in reversed(list(prima)[-6:]) if (x := _uso(str(t)[:3000])) is not None), None) is False:
+        return False   # «Fammi un sito per la lista della spesa», e poi «nella lista aggiungi il prezzo»: e' la lista del sito
     if detto is None and len(testo.strip()) <= _CORTO:
         detto = next((x for t in reversed(list(prima)[-3:]) if (x := _uso(str(t)[:3000])) is not None), None)
     return bool(detto)
@@ -222,6 +287,15 @@ _CHIEDE = re.compile(
     r"write|download|upload|go to|fill|select|pick|sort|filter|count|send|can you|could you|please|i (?:want|need)|mira|lee|busca|encuentra|dime|muestra|abre|cierra|pon|añade|mueve|borra|haz|puedes|quiero|"
     r"necesito|regarde|lis|cherche|trouve|dis-moi|montre|ouvre|ferme|mets|ajoute|crée|enregistre|copie|déplace|supprime|fais|peux-tu|je veux|schau|lies|suche|finde|sag|zeig|öffne|schließe|trag|füge|erstelle|"
     r"speichere|kopiere|verschiebe|lösche|kannst du|bitte|ich (?:möchte|brauche)|veja|olha|leia|procura|encontra|diz|abra|fecha|põe|coloca|adiciona|cria|apaga|muda|faz|podes?|quero|preciso)\b", _I)
+# «Posso aprire un file excel col telefono?», «ma tu puoi vedere i miei file?», «sai usare Photoshop?»: vuole sapere se si puo'. Una risposta giusta veniva rimandata indietro come «non hai usato nessuno strumento» (1/1/2027).
+_COME_FACCIO_IO = re.compile(r"\bcome (?!allegat|test[oa]|modell|titol|prim|ultim|second|quest|quell|esempi|promess|dett|richiest|nuov|sol|tutt|piu)[a-zà-ù]{3,14}o (?:il|lo|la|l['’]|i|gli|le|un|una|due|in|su|da|tutt)\b[^?\n]{0,100}\?", _I)   # «in Excel come blocco la prima riga?»
+_SE_SI_PUO = re.compile(
+    r"^\W*(?:(?:e|ma|allora|scusa|ok|senti|jack|quindi|anche)\b\W*){0,3}(?:"
+    r"(?:si (?:può|puo['’]?|possono|riesce a)|posso|potrei|possiamo|can i|is it possible to)\b[^?\n]{0,120}\b(?:col|con (?:il|lo|un|l['’])|dal|da (?:un )?|sul|on (?:my|a|the)|from (?:my|a|the)|with (?:my|a))\s?(?:mi[oa] )?(?:telefon\w+|cellulare|smartphone|tablet|i ?phone|i ?pad|android|phone)\b[^?\n]{0,40}\?|"
+    r"(?:(?:tu )?(?:sai|sei capace di|sei in grado di|saresti capace di|saresti in grado di)|(?:can|could) you|are you able to|do you know how to)\s(?:anche )?(?:usare|lavorare (?:con|su)|leggere|scrivere|aprire|fare|creare|use|read|write|open|work with|make)\s[^?\n.;:]{1,40}\?\s*$|"
+    r"(?:(?:tu )?(?:puoi|potresti|riesci ad?|hai (?:il )?(?:accesso|permesso)(?: d[i])?)|(?:can|could) you|do you have access to)\s(?:anche )?(?:vedere|leggere|aprire|usare|guardare|toccare|controllare|entrare (?:in|ne[il])|a[li]?|see|read|open|use|access)?\s?(?:tutti )?(?:i|il|le|la|gli|all|my)?\s?"
+    r"(?:miei|mio|mie|mia|my)?\s?(?:file|documenti|foto|programmi|cartelle|computer|pc|email|mail|messaggi|chat|cose|files|documents|photos|programs|folders|emails|messages)\s*\?\s*$|"
+    r"tu (?:puoi|potresti|riesci ad?)\s[^?\n.;:]{1,30}\s(?:miei|mio|mie|mia|programmi|siti|computer)\s?\w{0,12}\s*\?\s*$)", _I)
 _ARTICOLO = re.compile(r"(?:^|[\s'’(«])(?:il|lo|la|le|gli|i|un|una|uno|the|an?|el|los|las|les|une|der|das|eine?|os?|as|um|uma|non|not|mi[oa]|tu[oa]|quest[oa]|quell[oa]) ?$", _I)
 
 
@@ -234,7 +308,7 @@ def va_fatto_li(chiesto, sicuro: bool = False, nominato: str = "") -> bool:
     sicuro: solo se dice proprio dove (nel gestionale, sul desktop, un indirizzo) o e' una cosa che si fa soltanto li'; altrimenti basta che nomini un programma.
     nominato: il nome che il PC ha riconosciuto come un suo programma. «Nella Rubrica Facile cambia il numero di Anna» → «Fatto.» in tre secondi, senza averla toccata (25/12/2026)."""
     t = " ".join(chiesto.split()) if isinstance(chiesto, str) else ""
-    if not 0 < len(t) <= 600 or _CODICE.search(t) or _BASTA_RISPONDERE.search(t[:70]) or not _chiede(t):
+    if not 0 < len(t) <= 600 or _CODICE.search(t) or _BASTA_RISPONDERE.search(t[:70]) or _SE_SI_PUO.search(t) or _COME_FACCIO_IO.search(t) or not _chiede(t):
         return False
     return bool(nominato or _DA_LUI.search(t) or _INDIRIZZO.search(t) or _SOLO_LI.search(t) or (not sicuro and re.search(_PROGRAMMI, t, _I)))
 
@@ -455,7 +529,7 @@ _CARTELLE = (("Desktop", r"desktop|scrivania|escritorio|schreibtisch|bureau|[áa
 # «Me lo lascia sul desktop?»: un foglio giusto era finito nei Documenti (AI vera, 27/12/2026). «Lasciali sul desktop» no: quelli ci stanno gia', e non vanno toccati.
 _ME_LO_LASCIA = (r"(?:(?:me|ce)\s{1,3}l[oaie]\s{1,3}(?:(?:pu[oò]|puoi|potrebbe|potresti|può)\s{1,3})?(?:lasc(?:i|ia|iare|iate|erebbe|eresti)\b|f(?:ai|a|are|accia|ate)\s{1,3}trovare\b)|(?:lascia|fa)(?:me|ce)l[oaie]\b(?:\s{1,3}trovare\b)?|lasciar(?:me|ce)l[oaie]\b|"
                  r"farm?(?:me|ce|e)l[oaie]\s{1,3}trovare\b|l[oa]\s{1,3}(?:voglio|vorrei|vorremmo)\b(?=\s{1,3}(?:sul|nel|nei|in)\w{0,2}\s)|leave\s{1,3}(?:it|them)\s{1,3}for\s{1,3}me\b|i\s{1,3}(?:want|would\s{1,3}like)\s{1,3}it\b(?=\s{1,3}(?:on|in)\s))")
-_SALVA_LI = re.compile(r"\b(?:" + _ME_LO_LASCIA + r"|salv|esport|mett|scaric|cre[ao]|fa(?:mmi|i|lo)\b|registr|save|export|put\b|store\b|download|guardar|gu[áa]rdal|guarda(?=[^.!?\n;]{0,140}?\ben )|speicher|enregistr|exporter\b|exportier|leg(?:e|en)?\b)\w*"
+_SALVA_LI = re.compile(r"\b(?:" + _ME_LO_LASCIA + r"|salv|esport|mett|scaric|cre[ao]|fa(?:mmi|i|lo|mmen[eo]|mmel[oaie]|tem[ei]\w{0,2}|cci|ccen[eo]|ccel[oaie])\b|registr|save|export|put\b|store\b|download|guardar|gu[áa]rdal|guarda(?=[^.!?\n;]{0,140}?\ben )|speicher|enregistr|exporter\b|exportier|leg(?:e|en)?\b)\w*"
                        r"(?P<in_mezzo>[^.!?\n;]{0,140}?)\b(?P<prep>sul(?:la)?|nel(?:la|le)?|nei|negli|in|su|dentro|on|to|into|en|no|na|nos|nas|auf|im|sur|dans)\s+(?:(?:la|il|i|le|the|my|mio|mia|miei|el|los|mis?|dem|den|die|meine[mn]?|"
                        r"le|les|mon|mes|meus?|cartella|folder|ordner|carpeta|dossier|pasta)\s+){0,3}(?P<dove>" + "|".join(come for _n, come in _CARTELLE) + r")\b", _I)
 _ALTRA_CARTELLA = re.compile(r"\b(?:cartella|sottocartella|folder|subfolder|ordner|carpeta|dossier|pasta)\s+(?!video\b)(?:«|\"|“|')?(?!" + "|".join(come for _n, come in _CARTELLE) + r")\w", _I)
@@ -468,28 +542,83 @@ _NON_LI = re.compile(r"(?:\b(?:non|senza|don['’]?t|do not|not|never|without|ni
 _COME_ARGOMENTO = re.compile(r"(?:sul(?:la)?|su|on|auf|sur|in)$", _I)
 
 
+_SI_SPOSTA = re.compile(r"\bspost\w+", _I)   # «mettici le pile stilo, e la foto del tetto spostamela nelle immagini»: li' va la foto, non quello che si scrive
+
+
 def _dove_salva(chiesto: str, m: re.Match) -> str:
     """La cartella di un «salvala nei Documenti». "" = li' non la vuole («non metterla sul desktop»), o e' l'argomento («crea una ricerca sulla musica»)."""
     dove = next(n for n, come in _CARTELLE if re.fullmatch(come, m["dove"], _I))
-    if _NON_LI.search(chiesto[:m.start("prep")]) or re.match(r"[ -]?publishing\b", chiesto[m.end():], _I):
+    if _DA_LEGGERE_LI.search(chiesto[max(0, m.start("prep") - 90):m.start("prep")]) or _NON_LI.search(chiesto[:m.start("prep")]) or re.match(r"[ -]?publishing\b", chiesto[m.end():], _I) or _SI_SPOSTA.search(m["in_mezzo"]):
         return ""
+    if re.search(r"(?<!\w)(?:l['’]?)?(?:ho|hai|ha|abbiamo|avete|hanno|avev[oai]|i|i['’]ve|we)\s{1,3}(?:gi[aà]\s{1,3}|appena\s{1,3}|just\s{1,3})?\Z", chiesto[:m.start()], _I) and not _FA_O_METTE.search(m["in_mezzo"]):
+        return ""   # «ho scaricato le vendite, vendite.csv nei Download»: li' c'e' gia' (1/1/2027)
     salva = [v for v in _VERBI_SALVA.finditer(chiesto, m.start(), m.start("prep"))]
     if salva:
         return "" if _NON_LI.search(chiesto[:salva[-1].start()]) else dove
     return "" if dove != "Desktop" and _COME_ARGOMENTO.match(m["prep"]) else dove   # «fammi una presentazione su musica e arte», «un riassunto in immagini»
 
 
+# «Nella cartella Rimborsi, nei Documenti, ci sono i foglietti. Mi fai un foglio Excel sul desktop?»: la cartella dice dove stanno le cose da leggere, il desktop dove va il foglio (31/12/2026: finiva fra i foglietti).
+_FA_O_METTE = re.compile(r"\b(?:salv|esport|mett|port|scaric|registr|save|export|put\b|store\b|guard[ai]|speicher|enregistr|lasci|spost|copi|crea|fa(?:mmi|i|rmi|re|lla|llo|cci)\b|prepar|scriv|gener|compil|realizz|make|creat|write|move|leg(?:e|en)?\b)\w*", _I)
+_UN_FOGLIO_NUOVO = re.compile(r"\b(?:un[ao]?|an?|another|un['’]altr[ao]|ein(?:e|en)?|une|uma?)\s{1,3}(?:\w{1,16}\s{1,3}){0,2}(?:fogli|excel|word|pdf|document|letter|tabell|elenc|file|riassunt|relazion|presentazion|volantin|testo|nota|programm|calendari|sheet|spreadsheet|table|list|summary|report|note|"
+                              r"dokument|tableau|hoja|tabla|planilha)|\b(?:salv|mett|lasci)\w{0,4}l[oaei]\b|\b(?:save|put|leave)\s{1,3}it\b", _I)
+_SOLO_IL_POSTO = re.compile(r"\s{0,9}+(?:(?:dentro|in|e|on|in the|in my)\s{1,3})?(?:(?:nei|sul(?:la)?|nel(?:la|le)?|in|on)\s{1,3})?(?:(?:miei|mie|mia|mio|my|the)\s{1,3})?(?:" + "|".join(come for _n, come in _CARTELLE) + r")\s{0,9}\Z", _I)
+
+
+_E_POI_FA = re.compile(r"(?<=\w)\s{1,3}(?:e|ed|and|und|et|y)\s{1,3}(?=(?:poi\s{1,3}|then\s{1,3})?(?:fa(?:mmi|i|cci)|prepara(?:mi)?|scrivi(?:mi)?|crea(?:mi)?|make|write|create)\s{1,3}(?:un|una|an?)\b)()", _I)
+
+
+def _senza_dove_stanno(chiesto: str) -> str:
+    """La richiesta senza i pezzi che dicono in che cartella sono le cose. "" = una cartella sua e' (anche) dove le vuole."""
+    fuori, tolto = [], False
+    for pezzo in re.findall(r"(?:[^.,!?;:\n]|[.,:](?=\w))+[.,!?;:\n]*|[.,!?;:\n]+", _E_POI_FA.sub(r", \1", chiesto)):   # «prendi i dati dalla cartella Verifiche e fammi una tabella sul desktop»: due cose anche senza la virgola
+        solo = pezzo.rstrip(".,!?;:\n ")
+        if _ALTRA_CARTELLA.search(solo):
+            if _FA_O_METTE.search(solo):
+                return ""
+            tolto = True
+        elif not (tolto and _SOLO_IL_POSTO.fullmatch(solo)):
+            fuori.append(pezzo)
+            tolto = False
+    resta = "".join(fuori)
+    return resta if _UN_FOGLIO_NUOVO.search(resta) else ""   # «nella cartella Cucito metti i PDF in Schemi e le foto in Immagini»: quelle sono cartelle li' dentro
+
+
+# «La foto che sta nei download spostamela nelle immagini», «il file della spesa, quello nei documenti»: li' ci sono gia', non e' dove le vuole. Le pile da aggiungere alla spesa dei Documenti andavano a cercarla nei Download (1/1/2027).
+_STA_GIA_LI = re.compile(r"\b(?:(?P<verbo>\w{1,20})\s{1,3})?(?:(?:quell[oaie]\s{1,3})?(?:che|dove)\s{1,3}(?:(?:mi|ci|c['’]|già|gia['’]?|io|tu|adesso|ora)\s{0,3}){0,2}(?:st(?:a|anno|ava|avano)|è|e['’]|sono|er(?:a|ano)|ho|abbiamo|hai|avevo|tengo|teniamo|trov(?:i|o|ate)|vedi|si\s{1,3}trova(?:no)?)"
+                         r"(?:\s{1,3}(?:già|gia['’]?|adesso|ora|messo|messa|messi|messe|salvato|salvata|salvati|salvate|scaricato|scaricata|scaricati|scaricate)){0,2}|(?P<nudo>quell[oaie]))"
+                         r"\s{1,3}(?:sul(?:la)?|nel(?:la|le)?|nei|in|dentro)\s{1,3}(?:(?:ai?|al|alla|i|il|la|le|mio|mia|miei|mie|cartella)\s{1,3}){0,2}(?:" + "|".join(come for _n, come in _CARTELLE) + r")\b", _I)
+_METTE_LI = re.compile(r"(?:salv|esport|mett|scaric|registr|lasci|spost|copi|port|cre[ao]|fa)\w*\Z", _I)
+
+
+def _senza_quello_che_c_e(chiesto: str) -> str:
+    """La richiesta senza «che sta nei download»; «metti quello sul desktop» resta."""
+    return _STA_GIA_LI.sub(lambda m: m[0] if m["nudo"] and _METTE_LI.match(m["verbo"] or "") else (m["verbo"] or "") + " ", chiesto)
+
+
 def cartella_chiesta(chiesto) -> str:
     """«Esporta l'elenco e salvalo sul desktop»: "Desktop". "" = non l'ha detto, o ha detto una cartella sua (allora decide l'AI, che la scrive intera)."""
-    if not isinstance(chiesto, str) or _ALTRA_CARTELLA.search(chiesto):
+    if not isinstance(chiesto, str) or _ALTRA_CARTELLA.search(chiesto) and not (chiesto := _senza_dove_stanno(chiesto[:3000])):
         return ""
-    chiesto = _UN_TIPO.sub("_", chiesto[:3000])   # «la traduzione di welcome.txt sul desktop»: quel punto non finisce la frase
+    chiesto = _senza_quello_che_c_e(_UN_TIPO.sub("_", chiesto[:3000]))   # «la traduzione di welcome.txt sul desktop»: quel punto non finisce la frase
     dette = {_dove_salva(chiesto, m) for m in _SALVA_LI.finditer(chiesto[:3000])} - {""} or {next(n for n, come in _CARTELLE if re.fullmatch(come, m["dove"], _I)) for m in _PREPARA_LI.finditer(chiesto[:3000])
                                                                                        if not _NON_LI.search(chiesto[:m.start()]) and (re.fullmatch(_CARTELLE[0][1], m["dove"], _I) or not _COME_ARGOMENTO.match(m["prep"]))} or {
         next(n for n, come in _CARTELLE if re.fullmatch(come, m["dove"], _I)) for m in _ALLA_FINE_LI.finditer(chiesto[:3000]) if _FA_QUALCOSA.search(prima := re.split(r"[.!?;:\n]", chiesto[:m.start()])[-1]) and not _NON_LI.search(prima)} or {
-        next(n for n, come in _CARTELLE if re.fullmatch(come, m["dove"], _I)) for m in _PRIMA_IL_POSTO.finditer(chiesto[:3000]) if not _NON_LI.search(chiesto[:m.start()])}
+        next(n for n, come in _CARTELLE if re.fullmatch(come, m["dove"], _I)) for m in _PRIMA_IL_POSTO.finditer(chiesto[:3000]) if not _NON_LI.search(chiesto[:m.start()])} or {
+        next(n for n, come in _CARTELLE if re.fullmatch(come, m["dove"], _I)) for m in _IN_UNO_NUOVO_LI.finditer(chiesto[:3000])
+        if _LO_SCRIVE.search(prima := re.split(r"[.!?;:\n]", chiesto[:m.start()])[-1]) and not _DA_LEGGERE_LI.search(prima + " ") and not _NON_LI.search(prima) and not _C_E_GIA_SCRITTO.search(prima)}
     return dette.pop() if len(dette) == 1 else ""
 
+
+# «Scrivimelo in un documento sul desktop, che lo do al tecnico»: uno nuovo, e li' lo vuole (1/1/2027: era finito nei Download, accanto al file letto). «Nel documento sul desktop» e' uno che c'e' gia'.
+_IN_UNO_NUOVO_LI = re.compile(r"\b(?:in|su|dentro(?:\s{1,3}ad?)?|into|in|auf|dans|en|em|num)\s{1,3}(?:un[ao]?\s{1,3}|un['’]\s{0,2}|an?\s{1,3}|ein(?:e[mnr]?)?\s{1,3}|une\s{1,3}|uma?\s{1,3})(?:(?:nuov[oa]|bel(?:lo|la)?|piccol[oa]|semplice|sol[oa]|new|file|foglio|documento)\s{1,3}){0,2}"
+                              r"(?:fogli[oa]|tabella|documento|lettera|file|testo|elenco|lista|presentazione|relazione|volantino|cartello|pdf|word|excel|csv|txt|spreadsheet|sheet|document|letter|table|presentation|report|note)(?:\s{1,3}(?:(?:di|in)\s{1,3})?(?:word|excel|pdf|testo|nuov[oa]|semplice))?"
+                              r"\s{1,3}(?:sul(?:la)?|nel(?:la)?|nei|on|in|auf|im|sur|dans|en|no|na|nos)\s{1,3}(?:(?:la|il|i|le|the|my|mio|mia|miei|cartella|el|los|mis?|dem|den|die|les|mon|mes|meus?)\s{1,3}){0,2}(?P<dove>" + "|".join(come for _n, come in _CARTELLE) + r")\b(?!\s{0,2}[\\/]|\s{1,3}(?:che|dove)\s{1,3}(?:c['’]?è|si chiama|ho|sta)\b)", _I)
+_LO_SCRIVE = re.compile(r"\b(?:scriv(?:i|e|imi|imel\w{1,2}|ici\w{0,3}|il\w|imele)|met(?:ti|timi|timel\w{1,2}|til\w|ticel\w{1,2}|tere|terl\w)|salv(?:a|ami|amel\w{1,2}|al\w)|prepar\w{1,8}|fa(?:mmi|mmel\w{1,2}|i|llo|lla|lli|lle)|fare|raccogl\w{1,6}|riassum\w{1,6}|riport\w{1,6}|trascriv\w{1,6}|copia(?:mi|mel\w{1,2}|l\w)?|elenca\w{0,5}|"
+                         r"vorrei|voglio|write|put|save|make|create|summari\w{1,4}|list|schreib\w{0,3}|speicher\w{0,3}|[ée]cri\w{0,3}|mets|escrib\w{0,4}|pon\w{0,3}|guard(?:ar|al[oae]|arl[oae]|[áa]rdal[oae]))\b", _I)
+# «Fammi la lista partendo da una tabella sul desktop», «un preventivo come in un file sul desktop», «guarda in un foglio sul desktop e fammi il riassunto»: li' c'e' quello da leggere (1/1/2027)
+_DA_LEGGERE_LI = re.compile(r"\b(?:partendo d\w+|a partire d\w+|prendendo\w* d\w+|basand\w+ su\w*|usando|leggendo|guardando|come (?:c['’]è )?(?:in|nel\w*|su|sul\w*|quell\w \w+)|dai dati \w+|i dati (?:sono|stanno) \w+|guarda|leggi|cerca|controlla)\s{1,3}(?:(?:in|nel\w*|su)\s{1,3})?(?:un[ao]?\s{1,3}|il\s{1,3}|la\s{1,3}|lo\s{1,3}|l['’])?(?:\w{1,16}\s{1,3}){0,2}\Z", _I)
+_C_E_GIA_SCRITTO = re.compile(r"\b(?:c['’]\s?(?:è|e['’]|era|erano)|ci sono|ho|hai|ha|abbiamo|avevo|sta|stanno|era|erano|è|sono|trov\w{1,4}|scritt[oaie]|salvat[oaie]|mess[oaie])\b[^,]{0,80}\Z", _I)
 
 # «Preparami sul desktop un Word con la ricetta»: il posto detto prima del documento (30/12/2026: finiva nei Documenti)
 _PRIMA_IL_POSTO = re.compile(r"\b(?:prepar|scriv|gener|compil|realizz|redig|vorrei|voglio)\w{0,8}\s{1,3}(?:(?:mi|ci|subito|anche)\s{1,3}){0,2}(?:sul(?:la)?|nel(?:la)?|nei)\s{1,3}(?:(?:mio|mia|miei)\s{1,3})?(?P<dove>"
@@ -505,7 +634,7 @@ _PREPARA_LI = re.compile(r"\b(?:prepar|scriv|gener|compil|realizz|redig|vorrei|v
                          r"(?:\s{1,3}(?:mi|ci|me|gi[uù]|anche|un[aoe']?|an?|ein(?:e|en)?|une|uma?|nuov[oa]|new|bell[oa]|piccol[oa]|breve|semplice|neue[ns]?|nouve\w{1,3})){0,5}\s{1,3}"
                          r"(?:fogli[oa]|tabell[ae]|document[oi]|letter[ae]|file|testo|elenc[oh]i?|list[ae]|presentazion[ei]|relazion[ei]|riassunt[oi]|nota|volantin[oi]|cartell[oi]|programm[ai]|calendari[oi]|pdf|word|excel|spreadsheet|sheet|document|letter|table|list|"
                          r"presentation|report|note|flyer|tabelle|liste|brief|dokument|tableau|lettre|hoja|tabla|carta|documento|planilha|tabela)"
-                         r"(?:\s{1,3}(?:excel|word|pdf|nuov[oa]|powerpoint|di (?:testo|calcolo|disdetta|presentazione|scuse|reclamo|dimissioni|auguri|ringraziamento)))?\s{0,3}[,(]?\s{0,3}"
+                         r"(?:\s{1,3}(?:excel|word|pdf|nuov[oa]|powerpoint|di (?:testo|calcolo|disdetta|presentazione|scuse|reclamo|dimissioni|auguri|ringraziamento)))?(?:\s{1,3}(?:fatt[oa] bene|ben fatt[oa]|ordinat[oa]|bell[oa]|pulit[oa]|chiar[oa]|semplice|in ordine))?\s{0,3}[,(]?\s{0,3}"
                          r"(?P<prep>sul(?:la)?|nel(?:la)?|nei|su|on|in|to|into|auf|im|sur|dans|en|no|na|nos)\s{1,3}(?:(?:la|il|i|le|the|my|mio|mia|miei|el|los|mis?|dem|den|die|meine[mn]?|les|mon|mes|meus?)\s{1,3}){0,2}(?P<dove>"
                          + "|".join(come for _n, come in _CARTELLE) + r")\b", _I)
 
@@ -1023,13 +1152,13 @@ def scegli(domanda: str, tools: list[dict], usati: set[str], cartella_sua: bool 
         famiglia = dieta._trova(nomi, ci_sono)
         if parole.search(domanda) or famiglia & usati or nomi is SITI and GUARDATA.get():
             scelti |= famiglia
-    from . import file_di_code, nella_cartella
+    from . import file_di_code, lavoro_codice, nella_cartella
     if nella_cartella.da_creare(scritta):   # «fammi un foglio Excel con…»: senza, scriveva un testo dentro a un .xlsx (25/12/2026)
         scelti |= dieta._trova(("crea_file", "crea_presentazione"), ci_sono)
     dove_suo = _FILE.search(domanda) or re.search(r"gestional|programm|\bdesktop\b|scrivania|\bpc\b|computer", domanda, _I)
     if re.search(r"\b(?:online|internet|sul web)\b", domanda, _I) or _SUL_WEB.search(domanda) and not (dove_suo or _INDIRIZZO.search(domanda) or re.search(_SITI, domanda, _I)):
         scelti |= dieta._trova(("ricerca_web", "leggi_pagina_web"), ci_sono)
-    if CARTELLA[0] in usati or cartella_sua and _FILE.search(domanda) or file_di_code.voluti(scritta):   # «salva in nota.txt l'ultimo messaggio di…»: leggeva il messaggio, e la nota non la scriveva nessuno
+    if CARTELLA[0] in usati or cartella_sua and _FILE.search(domanda) or file_di_code.voluti(scritta) or cartella_sua and lavoro_codice.forse(scritta):   # «salva in nota.txt l'ultimo messaggio di…»: leggeva il messaggio, e la nota non la scriveva nessuno
         scelti |= dieta._trova(CARTELLA, ci_sono)
     if not scelti & set(SITI):  # un sito puo' servire sempre: la porta d'ingresso c'e', gli altri arrivano appena la usa
         scelti |= ci_sono & {"pc_browser_apri"}

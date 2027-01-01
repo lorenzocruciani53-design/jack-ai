@@ -520,6 +520,12 @@ if ("serviceWorker" in navigator) {
     { aperto: () => visibile("overlay-pin"), chiudi: () => btnPinAnnulla.click() },
     { aperto: () => visibile("overlay-progetto"), chiudi: () => btnProgettoAnnulla.click() },
     { aperto: () => !!document.querySelector(".lavori-scheda:not([hidden])"), chiudi: () => document.querySelector(".lavori-scheda .lavori-chiudi")?.click() },
+    // Parlando con Jack, Indietro chiude la voce (prima portava fuori dalla chat): le carte delle voci, la conversazione, l'interprete, dal vivo.
+    { aperto: () => !!document.querySelector(".voce-galleria:not([hidden], .esce)"), chiudi: () => document.querySelector(".voce-galleria .vg-chiudi").click() },
+    { aperto: () => !!perId("menu-contestuale")?.classList.contains("lingue"), chiudi: () => chiudiMenu() },
+    { aperto: () => !!document.querySelector(".voce-schermo:not([hidden], .esce)"), chiudi: () => document.querySelector('.voce-schermo [data-azione="chiudi"]').click() },
+    { aperto: () => !!document.querySelector("dialog.interprete:not(.esce)"), chiudi: () => window.JackInterprete.chiudi() },
+    { aperto: () => !!document.querySelector("dialog.vista"), chiudi: () => window.JackVista.chiudi() },
     { aperto: () => !!document.querySelector(".cam"), chiudi: () => document.querySelector(".cam .cam-chiudi").click() }, // fotocamera.js
     { aperto: () => !!perId("novita"), chiudi: () => perId("novita").chiudi() },
     { aperto: () => visibile("overlay-media"), chiudi: () => chiudiOverlayMedia() },
@@ -580,6 +586,9 @@ if ("serviceWorker" in navigator) {
   else addEventListener("load", () => {
     const s = document.querySelector(".lavori-scheda");
     if (s) osserva.observe(s, { attributes: true, attributeFilter: ["hidden"] });
+  }, { once: true });
+  addEventListener("load", () => { // la voce arriva dopo questo file
+    for (const n of document.querySelectorAll(".voce-schermo, .voce-galleria")) osserva.observe(n, { attributes: true, attributeFilter: ["hidden", "class"] });
   }, { once: true });
   osserva.observe(document.body, { childList: true, attributes: false }); // il menu account si aggiunge e si toglie da qui
 

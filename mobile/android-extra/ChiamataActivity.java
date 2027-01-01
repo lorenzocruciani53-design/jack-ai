@@ -124,7 +124,7 @@ public class ChiamataActivity extends Activity {
         cerchio.setBackground(onda);
         foto.addView(cerchio, new FrameLayout.LayoutParams(dp(120), dp(120), Gravity.CENTER));
         ImageView avatar = new ImageView(this);
-        avatar.setImageResource(R.mipmap.ic_launcher);
+        avatar.setImageResource(R.mipmap.jack_logo);
         avatar.setScaleType(ImageView.ScaleType.CENTER_CROP);
         foto.addView(avatar, new FrameLayout.LayoutParams(dp(112), dp(112), Gravity.CENTER));
         alto.addView(foto, new LinearLayout.LayoutParams(dp(160), dp(160)));
