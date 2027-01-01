@@ -33,6 +33,7 @@ from . import azioni_pc, citazioni, conoscenti, emergenze, formato, misura, pc_v
 # «Chiamami», «svegliami»...: l'utente vuole che il telefono squilli (vedi crea_promemoria).
 _CHIEDE_CHIAMATA = re.compile(r"\b(?:chiamami|richiamami|svegliami|telefonami|fammi uno squillo)\b", re.IGNORECASE)
 from . import elimina_chat
+from . import abilita  # il programma che Jack si scrive per una cosa che nessuno strumento sa fare, e che si tiene
 from . import negozi  # i prodotti da comprare: annunci veri col prezzo, accanto ai risultati della ricerca
 from . import senza_prove  # articoli di legge e telefoni scritti a memoria
 from . import altre_chat  # le altre chat dell'utente: a che punto sono, e scrivere a una da un'altra
@@ -1123,7 +1124,7 @@ _STATO_STRUMENTI = {
     "ricerca_web": "Cerco sul web…", "leggi_pagina_web": "Leggo la pagina…", "ricerca_approfondita": "Leggo più fonti insieme…",
     "crea_presentazione": "Preparo le diapositive…", "crea_file": "Preparo il file…", "modifica_immagine": "Modifico la foto…", "registra_nel_registro": "Lo segno nel registro…",
     "leggi_registro": "Guardo il registro…", "elimina_dal_registro": "Tolgo dal registro…", "genera_immagine": "Creo l'immagine…", "genera_video": "Creo il video…",
-    "leggi_allegato": "Rileggo l'allegato…", "lavora_allegati": "Preparo il file…", "disegna_grafico": "Disegno il grafico…", "disegna_schema": "Disegno lo schema…",
+    "leggi_allegato": "Rileggo l'allegato…", "lavora_allegati": "Preparo il file…", abilita.NOME: "Costruisco quello che serve e lo provo…", "disegna_grafico": "Disegno il grafico…", "disegna_schema": "Disegno lo schema…",
     "ricorda_informazione": "Memoria aggiornata", "calcola": "Faccio il calcolo…",
     "meteo": "Controllo il meteo…", "data_ora": "Controllo la data…",
     "cerca_nelle_conversazioni_passate": "Cerco nelle chat passate…",
@@ -4157,6 +4158,10 @@ async def chat_completion(
     if normale and in_chat and username and conv_id_corrente and not conv_protetta:
         # Un'app o un sito nuovi passano dalle bozze (opere.py); mettere online del codice gia' scritto resta a pubblica_app, in Code.
         tools = [*(t for t in tools if t["function"]["name"] != "pubblica_app"), opere.STRUMENTO]
+    # Il programma gira nella pagina di chi scrive (app/abilita.py): solo nella chat scritta, mai dove la pagina non c'e'.
+    sa_costruire = bool(normale and in_chat and username and conv_id_corrente and not vocale and not _IN_LAVORO.get() and not _MANO.get() and _EVENTI.get())
+    if sa_costruire:
+        tools = [*tools, abilita.STRUMENTO]
     # App collegate (Impostazioni > Connettori): i loro strumenti arrivano solo a chi le ha collegate.
     app_collegate = await lettura_app if lettura_app else []
     # Vita di tutti i giorni (app/quotidiano.py).
@@ -4253,6 +4258,8 @@ async def chat_completion(
         stato["quaderno"].obiettivo = tutta
     if guidata.di_altri:   # quello che c'e' scritto nella pagina che gli si faceva vedere l'ha scritto il sito
         stato.setdefault("di_altri", []).append((-1, estranei.ripulito(guidata.di_altri)))
+    if sa_costruire and isinstance(messages[-1]["content"], str) and not conv_protetta and not temporanee.ADESSO.get():
+        messages[-1]["content"] += abilita.nota(await asyncio.to_thread(abilita.vicine, username, chiesto))
     if luogo_pc and not vocale and (nota := veglia.accanto(chiesto, bool(luogo_pc.get("telefono")), _evento)):
         if isinstance(messages[-1]["content"], str):
             messages[-1]["content"] += "\n\n" + nota
@@ -9873,6 +9880,12 @@ async def _esegui_chiamata(stato: dict, call: dict) -> None:
             risposta("Fatto: il grafico è già sotto la tua risposta. Non scrivere link e non spiegare come farlo in Excel: di' in una o due frasi che cosa si vede.")
         except ValueError as exc:
             risposta(f"NON FATTO: {exc}")
+    elif nome == abilita.NOME:
+        async def da_scaricare(tipo: str, dati: bytes, col_nome: str) -> None:
+            stato["media"].append(await asyncio.to_thread(media.salva_media, username or "anonimo", tipo, dati))
+            stato.setdefault("nomi_file", {})[stato["media"][-1]] = col_nome
+        risposta(await abilita.esegui(stato, argomenti, lambda d: _evento("programma", d), da_scaricare,
+                                      conserva=not (stato.get("conv_protetta") or temporanee.ADESSO.get())))
     elif nome == "lavora_allegati":
         try:
             nuovi, com_e_andata = await _lavora_allegati(stato, username, file_allegati.scelti(stato.get("messages") or [], argomenti.get("file")), argomenti)

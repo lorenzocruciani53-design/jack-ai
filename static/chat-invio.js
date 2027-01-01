@@ -1385,6 +1385,8 @@ async function inviaMessaggio(testo, files, troncaDa, testoOriginale, righeTolte
       window.GuidaJack?.nelSito(conversazioneAttivaId, e.d === "1"); // in un sito c'e' il riquadro «clicca qui»: quello che scrivi adesso puo' essere per lei
     } else if (e.t === "attivita") {
       window.dispatchEvent(new CustomEvent("jack-attivita", { detail: e.d })); // Jack Code: un programma acceso in background
+    } else if (e.t === "programma") {
+      window.dispatchEvent(new CustomEvent("jack-programma", { detail: e.d })); // un programma che Jack si e' scritto, da far girare qui (abilita.js)
     } else if (e.t === "consenso") {
       window.dispatchEvent(new CustomEvent("jack-consenso", { detail: e.d })); // «Posso eseguire questo comando?»
     } else if (e.t === "scelta") {
