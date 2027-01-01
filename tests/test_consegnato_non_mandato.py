@@ -19,11 +19,18 @@ ver(r["reply"] == GIUSTA, "la risposta giusta resta", r["reply"])
 
 oggi = datetime.now(ZoneInfo("Europe/Rome"))
 for chiesto, testo in ((CHIEDE, GIUSTA), (CHIEDE, "La raccomandata è stata spedita il 3/02/2024 e recapitata il 7 febbraio 2024."), ("che c'è scritto nella bolla?", "Dice che il frigorifero è stato consegnato a Paolo Serra."), ("quando è stata mandata la disdetta?", "La disdetta risulta inviata il 14 marzo 2026."),
+                       ("sistema le foto di mamma da mandarle", "Le due uguali le ho ridotte a una: la copia l'ho mandata nel cestino."), ("carica le spedizioni da mandare", "Rimasti fuori: Olga Marini (già spedito), Elio Ferri (ritiro diretto)."),
+                       ("scrivimi la mail per il ristorante", "La mail è pronta. Quando l'hai mandata, fammelo sapere."),
                        ("rispondimi: la lavatrice è in garanzia?", "Sì: consegnata nel 2025, è coperta fino al 2027.")):
     if oggi.strftime("%d/%m") not in ("11/01", "03/02", "07/02", "14/03"):
         ver(not V._mandato_a_parole(pc(chiesto), testo), f"non l'ha mandato Jack: «{testo[:60]}»", V._mandato_a_parole(pc(chiesto), testo)[:80])
 MESE = ("gennaio", "febbraio", "marzo", "aprile", "maggio", "giugno", "luglio", "agosto", "settembre", "ottobre", "novembre", "dicembre")[oggi.month - 1]
 for chiesto, testo in (("manda a Ugo che arrivo tardi", "Fatto, mandato a Ugo."), ("scrivi a Ugo la risposta", "Inviato."), ("manda a Ugo che arrivo tardi", f"Messaggio inviato il {oggi.day} {MESE} alle 10."), ("manda a Ugo che arrivo tardi", f"Consegnato a Ugo il {oggi.day}/{oggi.month}/{oggi.year}."),
-                       ("rispondi a Ugo che va bene", "Gli ho mandato il messaggio."), ("di' a Ugo che la riunione è il 12 marzo", "Ho inviato a Ugo che la riunione è il 12 marzo."), ("dammi la risposta da mandare a Ugo e mandala", "Mandata."), ("manda a Ugo la bolla", "Consegnato a Ugo.")):
+                       ("rispondi a Ugo che va bene", "Gli ho mandato il messaggio."), ("di' a Ugo che la riunione è il 12 marzo", "Ho inviato a Ugo che la riunione è il 12 marzo."), ("dammi la risposta da mandare a Ugo e mandala", "Mandata."), ("manda a Ugo la bolla", "Consegnato a Ugo."), ("manda a Ugo la bolla", "Fatto (l'ho mandata adesso)."), ("manda a Ugo la bolla", "Gliel'ho mandata.")):
     ver(bool(V._mandato_a_parole(pc(chiesto), testo)), f"e questo non è vero: «{testo[:60]}»")
+PREVENTIVO = "Devo mandare il preventivo del parquet ai Ferretti. Gli appunti sono in sopralluogo.txt, nei Documenti: me lo fai in Word, pulito, da dare al cliente?"
+OFFRE = "Il preventivo è pronto nei Documenti: 3.390,60 € in tutto.\n\nVuoi che lo mandi ai Ferretti ora?"
+ver(not V._mandato_a_parole(pc(PREVENTIVO), OFFRE), "«devo mandare il preventivo: me lo fai?»: a chi spetta mandarlo si può chiedere")
+for chiesto in ("fai il preventivo e mandalo ai Ferretti", "manda il preventivo ai Ferretti", "Devo mandare una mail ai Ferretti col preventivo: pensaci tu"):
+    ver(bool(V._mandato_a_parole(pc(chiesto), OFFRE)), f"ma qui l'ha già chiesto: «{chiesto}»")
 fine()

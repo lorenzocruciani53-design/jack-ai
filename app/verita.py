@@ -296,7 +296,7 @@ def _annuncia_e_si_ferma(stato: dict, testo) -> str:
 _DICE_MANDATO = re.compile(r"(?i)\b(inviat|mandat|spedit|consegnat|recapitat)[oa]\b|\b(e'|è) partito\b|\b(?:e-?mail|mail|pec|richiesta) (?:e'|è) partita\b|"
                            r"\b(l'ho|li ho|ho) (inviat|mandat|spedit)")
 _PRIMA_NEGA = re.compile(r"(?i)\b(non|né|ne'|nessun\w*|forse|se|prima di|da)\b[^.!?\n]{0,30}$|"
-                         r"\b(ha|hanno|aveva|avevano|avra'|avrà)\s+(gia'\s+|già\s+)?$")  # «Marco ti ha mandato»: lui, non Jack
+                         r"\b(ha|hanno|aveva|avevano|avra'|avrà|hai|avete|avrai|avrete)\s+(gia'\s+|già\s+)?$")  # «Marco ti ha mandato»: lui, non Jack
 _CHIEDE_SE_FARE = re.compile(r"(?i)\bvuoi (che|davvero che) (continui|proceda|vada avanti|lo (faccia|mandi|invii|riscriva)|"
                              r"(ti )?(mandi|invii|riscriva|scriva|apra|riprovi|ci riprovi))\b[^?]{0,140}\?\s*$")
 # «Trovami tre idraulici a Bologna col numero di telefono»: li ha dati, e in fondo «vuoi che ti scriva un messaggio da mandare a uno di loro?». E' un'offerta: rimandata («te l'ha gia' chiesto, fallo adesso»), l'AI ha
@@ -312,16 +312,21 @@ _LA_RISPOSTA_SUA = re.compile(r"(?i)\b(?:basta|voglio|vorrei|serve|aspetto|dammi
                                r"|\b(?:c['’][eè]|com['’][eè]|sta|era|cos['’][eè])\s+scritt[oaie]\b")
 
 
-def _ne_ha_parlato(stato: dict, di: str = "") -> bool:
+# «Devo mandare il preventivo ai Ferretti: me lo fai in Word, da dare al cliente?»: lo manda lui. «Vuoi che lo mandi io?» e' una domanda giusta; rimandata («te l'ha gia' chiesto»), l'AI ha aperto WhatsApp (1/1/2027)
+_LO_MANDA_LUI = re.compile(r"(?i)\b(?:devo|dobbiamo|dovrei|da|per|prima di|poi (?:lo|la|li|le))\s+(?:poi\s+)?(?:mand|invi|spedi|inoltr)\w{1,9}\b")
+
+
+def _ne_ha_parlato(stato: dict, di: str = "", senza: re.Pattern | None = None) -> bool:
     """L'utente ha parlato di mandare o scrivere qualcosa a qualcuno (di="apra": di aprire)."""
     chiesto = estranei.chiesto(stato) if estranei._SEGUITO.match(estranei._richiesta(stato)) else estranei.chiesto_da_lui(stato)   # «sì», «ok»: di che cosa parla lo dice la risposta di prima
+    chiesto = senza.sub(" ", chiesto) if senza else chiesto
     return bool(_NE_AVEVA_PARLATO[di].search(chiesto if di else _LA_RISPOSTA_SUA.sub(" ", chiesto)))
 
 
 def _solo_un_offerta(stato: dict, testo: str) -> bool:
     """La domanda in fondo offre un gesto di cui l'utente non ha mai parlato."""
     offre = _CHE_COSA_OFFRE.findall(testo[-400:])
-    return bool(offre) and not _ne_ha_parlato(stato, "apra" if offre[-1].lower() == "apra" else "")
+    return bool(offre) and not _ne_ha_parlato(stato, "apra" if offre[-1].lower() == "apra" else "", _LO_MANDA_LUI)
 
 
 # «Gli importi sono nell'avviso che ti è stato spedito», «venduto e spedito da Amazon», «dal verbale consegnato su strada», «la dichiarazione va inviata entro il 31»: non l'ha mandato Jack. L'AI rispondeva alla nota («Nessun
@@ -344,7 +349,18 @@ def _un_altro_giorno(dopo: str) -> bool:
     return (int(m[1] or m[3]), _MESI.index(m[2].lower()) + 1 if m[2] else int(m[4])) != (adesso.day, adesso.month)
 
 
+# «L'ho mandata nel cestino», «fuori: Olga Marini (già spedito), Lea Conti (annullato)»: nessuno dei due e' un messaggio (risposte vere, 1/1/2027)
+_NEL_CESTINO = re.compile(r"(?i)^[oaie]?\s+(?:(?:tutt[ie]|quest[aeio]|quell[aeio]|entramb[ei])\s+)?(?:nel|al|in)\s+cestino\b")
+
+
+def _fra_parentesi(testo: str, m: re.Match) -> bool:
+    apre = testo.rfind("(", max(0, m.start() - 40), m.start())
+    return apre > 0 and testo[apre - 1:apre].strip() != "]" and not re.search(r"[)\n.!?]|(?i:\bho\b)", testo[apre:m.end()]) and ")" in testo[m.end():m.end() + 40].split("\n")[0]
+
+
 def _non_l_ha_mandato_jack(stato: dict, testo: str, m: re.Match) -> bool:
+    if _NEL_CESTINO.match(testo[m.end():m.end() + 40]) or _fra_parentesi(testo, m):
+        return True
     if _un_altro_giorno(testo[m.end():m.end() + 80]) and not _L_HA_DETTO_LUI.search(testo[max(0, m.start() - 30):m.end()]):
         return True
     da, a = max(testo.rfind(c, 0, m.start()) for c in ".!?\n") + 1, min([x for x in (testo.find(c, m.end()) for c in ".!?\n") if x >= 0] or [len(testo)])
