@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import re
 
-from . import azioni_pc, controllo_finale, estranei, scelta_a_regole
+from . import azioni_pc, conti_dai_testi, controllo_finale, estranei, scelta_a_regole
 from .quale_riga import liscio
 
 TEMPO, GETTONI, PENSA = 50, 1600, 1800
@@ -31,7 +31,7 @@ _ORDINA = re.compile(r"\b(?:metti|sposta|copia|rinomina|crea|scrivi|aggiungi|cam
 _TUTTO = re.compile(r"\b(?:riassum\w*|riassunt\w|sintesi|sintetizz\w*|riepilog\w*|confront\w*|paragon\w*|differenz\w*|traduc\w*|traduzion\w|schem[ai]|tabell[ae]|elenco|elencam\w*|punto per punto|riga per riga|per intero|leggimi|di che (?:parla|si tratta|cosa parla)|(?:che )?cosa (?:dice|c'e' scritto)|(?:spiegami|spiega) (?:bene |un po' )?(?:il|la|lo|questo|questa|tutto)|tutt[ie] (?:i|le|gli) (?:punti|regole|clausole|articoli|condizioni|date|scadenze)|summar\w+|compare|translate|outline)\b")
 _SOLO_LETTO = {"pc_file_leggi", "calcola", "pc_cerca_file", "pc_info"}
 _DI_FUORI = re.compile(r"(?i)https?://|\b(?:non si (?:apre|legge)|non (?:riesco|sono riuscit\w) (?:a|ad) (?:aprir|legger)\w*|rovinat\w|danneggiat\w|protett\w da (?:una )?password)\b")
-_NON_BASTA = re.compile(r"(?i)\bNON BASTA\b")
+_NON_BASTA = re.compile(r"\bNON BASTA\b|(?i:\A\W{0,6}non basta\W{0,6}\Z)")   # il segno, non la frase: «No, non basta tutto: prendi 600 g» era una risposta giusta, buttata via (1/1/2027)
 _CHI = {"assistant": "Jack", "user": "l'utente"}
 _DEL_FILE = re.compile(r"\b(?:l'|che |li |le )?ho (?:qui|li'|nei|nel|nella|negli|sul|sulla|gia'|appena|scaric\w+|mess\w|ricevut\w|trovat\w|salvat\w)\b|\bmi (?:dici|sai|spieghi|leggi|basta|guardi)\b")
 
@@ -64,7 +64,7 @@ def serve(stato: dict, risposta) -> bool:
         return False
     letti = _documenti(stato)
     regole = sum(min(3, sum(1 for _ in _REGOLA.finditer(r[:400]))) for d, t in letti.items() if not d.lower().endswith(_FOGLI) for r in set(liscio(t[:60_000]).split("\n")))
-    return regole >= 3 and 200 <= sum(map(len, letti.values())) <= _LUNGO or scelta_a_regole.serve(stato, estranei.intera(stato))
+    return regole >= 3 and 200 <= sum(map(len, letti.values())) <= _LUNGO or scelta_a_regole.serve(stato, estranei.intera(stato)) or conti_dai_testi.serve(stato, estranei.intera(stato))
 
 
 def domanda(stato: dict, oggi: str, provato: str = "") -> list[dict]:
@@ -104,8 +104,12 @@ async def ripensaci(stato: dict, risposta, oggi: str, chiedi) -> str:
     try:
         chiesto = estranei.intera(stato)
         fatti = await scelta_a_regole.prova(stato, chiesto, oggi, lambda m: chiedi(m, scelta_a_regole)) if scelta_a_regole.serve(stato, chiesto) else None
+        if not fatti and conti_dai_testi.serve(stato, chiesto):   # «quante scatole prendo, e qual e' la prima che finisce?»: li conta il computer
+            if contati := await conti_dai_testi.prova(stato, chiesto, oggi, lambda m, calore=0: chiedi(m, conti_dai_testi, *([calore] if calore else []))):
+                detta = scelta(risposta, await chiedi(domanda(stato, oggi, conti_dai_testi.nota(stato, contati))))
+                return risposta if conti_dai_testi.manca(contati, detta) and not conti_dai_testi.manca(contati, risposta) else detta
         detta = scelta(risposta, await chiedi(domanda(stato, oggi, scelta_a_regole.nota(stato, fatti) if fatti else "")))
-        return scelta_a_regole.sicura(fatti, detta, risposta) if fatti else detta
+        return scelta_a_regole.sicura(fatti, detta, risposta, chiesto) if fatti else detta
     except Exception as exc:  # noqa: BLE001 - un controllo in piu' non deve mai far cadere una risposta gia' pronta
         print(f"[con calma] saltato: {type(exc).__name__}")
         return risposta
