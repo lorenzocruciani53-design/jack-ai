@@ -37,11 +37,14 @@ def _piano(t) -> str:
     return " ".join(liscio(str(t or "")[:6000]).replace("’", "'").split())
 
 
+_MEDICINE = re.compile(r"\b(?:pastigli\w+|medicin[ae]l?\w*|farmac[io]|compress[ae]|antibiotic\w+|sciropp\w+|gocce|pills?|tablets?|medication\w*)\b")   # «in che ordine le prendo? Mai insieme»: lo dice il foglio del medico, non un conto
+
+
 def vuole(chiesto) -> bool:
     if not isinstance(chiesto, str) or not 40 <= len(chiesto) <= 5000:
         return False
     piano = _piano(chiesto)
-    if not _FILA.search(piano) or _SOLO_LEGGERE.search(piano) or _GIA_FATTI.search(piano) or _TAVOLI.search(piano):
+    if not _FILA.search(piano) or _SOLO_LEGGERE.search(piano) or _GIA_FATTI.search(piano) or _TAVOLI.search(piano) or _MEDICINE.search(piano) and not _TURNI.search(piano):
         return False
     return bool(_VINCOLO.search(piano)) or bool(_TURNI.search(piano) and len(_NON_PUO.findall(piano)) >= 1 and re.search(r"\b(?:fa\w*|prepar\w+|organizz\w+|crea\w*|sistem\w+|distribu\w+|make|create|plan)\b", piano))
 

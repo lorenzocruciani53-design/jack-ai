@@ -222,6 +222,7 @@ for righe in ('[{"Giorno": g, "Chi": t[g][0]} for g in giorni]', '[{"Chi": p, **
     ver(isinstance(t, dict) and "c'e' il riposo" in nota(t) and "quando non puo'" not in nota(t), "gli stessi turni scritti in un altro modo", nota(t))
 for prog, perche in ((TURNI % '[{"Giorno": g, "Chi": p} for g, p in zip(giorni, ["Ciro", "Ciro", "Ada", "Bice"])]', "le righe scritte a mano dopo averli chiesti al computer"), (TURNI.replace(", riposo=1", "") % '[{"Giorno": g, "Chi": t[g][0]} for g in giorni]', "nessuno gli ha detto «mai due di fila»")):
     ver(isinstance(t := o_perche(lambda: I.fai(prog, {}, CHIEDE_T)), str), f"si ferma: {perche}", t)  # noqa: B023
+ver(not I.vuole("In che ordine devo prendere le pastiglie? Il medico dice che la prima e la terza non vanno mai insieme, una dietro l'altra.") and I.vuole("Fammi i turni della farmacia di gennaio: Ada non può il lunedì, Ugo non può il sabato, e mai due di fila"), "le medicine no, i turni della farmacia si'")
 ver(not I.vuole("Mi dividi gli invitati in due tavoli da quattro? Disponili a tavola così: Ugo e Lea non allo stesso tavolo, che hanno litigato."), "chi sta a quale tavolo non lo sa fare, e non lo dice")
 # 20. richieste normali in cui non scattava
 for chiede in ("Mettimi in ordine i pezzi del concerto: chi suona in un pezzo deve avere almeno un pezzo di riposo prima del successivo.", "Fammi la scaletta: fra un ballo e l'altro della stessa persona ci deve essere almeno un numero in mezzo.",
