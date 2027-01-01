@@ -104,10 +104,10 @@ def _accumulo(v: dict):
 
 
 def netto_dipendente(lordo: float) -> float:
-    """Quanto resta in un anno a un dipendente in Italia, senza figli a carico: regole del 2026, addizionali di regione e comune al 2%."""
+    """Quanto resta in un anno a un dipendente in Italia, senza figli a carico: regole del 2027 (il 33% fino a 55.000 vale solo quest'anno: nel 2028 torna 50.000), addizionali di regione e comune al 2%."""
     contributi = lordo * 0.0919 + max(0.0, lordo - 56224) * 0.01
     r = lordo - contributi
-    irpef = min(r, 28000) * 0.23 + max(0.0, min(r, 50000) - 28000) * 0.33 + max(0.0, r - 50000) * 0.43
+    irpef = min(r, 28000) * 0.23 + max(0.0, min(r, 55000) - 28000) * 0.33 + max(0.0, r - 55000) * 0.43
     detrazione = (1955 if r <= 15000 else 1910 + 1190 * (28000 - r) / 13000 if r <= 28000 else max(0.0, 1910 * (50000 - r) / 22000)) + (65 if 25000 < r <= 35000 else 0)
     in_piu = r * (0.071 if r <= 8500 else 0.053 if r <= 15000 else 0.048) if r <= 20000 else 0.0   # il taglio del cuneo: una somma fino a 20.000
     detrazione += 1000 if 20000 < r <= 32000 else max(0.0, 1000 * (40000 - r) / 8000) if r > 32000 else 0   # poi una detrazione

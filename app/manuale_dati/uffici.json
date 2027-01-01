@@ -1144,5 +1144,12 @@
   "anche": ["ho incollato l'immagine della mia firma sul contratto, è valido?", "per il bando vogliono la firma digitale e non ce l'ho", "la firma scansionata ha valore legale?", "posso firmare con il dito sullo schermo un contratto?", "mi serve la firma digitale per un documento solo"],
   "sapere": "Non sono la stessa cosa. La firma scannerizzata, fotografata o disegnata su un PDF è solo un'immagine: può bastare se chi la riceve l'accetta, ma se qualcuno la contesta decide il giudice. La firma digitale vale come quella a penna: si compra da un gestore riconosciuto dallo Stato (l'elenco è sul sito di AgID), ci si fa riconoscere anche online, e di solito costa qualche decina di euro per tre anni. Se un contratto, un bando o un ufficio chiede la firma digitale serve proprio quella: se no chiedere se accettano la firma a penna o quella con SPID o carta d'identità elettronica.",
   "mai": "Incollare la foto della propria firma su un documento non la fa diventare digitale.",
-  "fonte": "https://www.agid.gov.it/it/piattaforme/firma-elettronica-qualificata/ottenere-firma-elettronica"}
+  "fonte": "https://www.agid.gov.it/it/piattaforme/firma-elettronica-qualificata/ottenere-firma-elettronica"},
+ {"nome": "SPID: che cos'è e come si usa",
+  "chiede": ["come funziona lo spid", "cos'è lo spid", "a cosa serve lo spid", "chi rilascia lo spid", "come si entra con lo spid", "spid livello 1 e 2 differenza"],
+  "anche": ["come fare lo spid", "come si fa lo spid", "spid spiegato semplice"],
+  "sapere": "È un nome utente con password, uguale per tutti i siti pubblici: INPS, Agenzia delle Entrate, fascicolo sanitario, scuola. Lo dà un gestore privato autorizzato, per esempio Poste, Aruba o InfoCert: servono documento, tessera sanitaria, email e telefono, e il riconoscimento di persona, in video o con la carta d'identità elettronica. Per entrare: «Entra con SPID», si sceglie il proprio gestore, password e conferma sull'app o col codice. Chi ha la carta d'identità elettronica col PIN può usare quella al posto dello SPID, gratis.",
+  "mai": "Codici e password dello SPID non si danno a nessuno, nemmeno a chi dice di chiamare dall'INPS o dalla banca.",
+  "fonte": "https://www.altroconsumo.it/hi-tech/internet-telefono/consigli/sistema-pubblico-di-identita-digitale-spid",
+  "fino": "2027-12-31"}
 ]

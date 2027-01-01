@@ -10,6 +10,7 @@ from datetime import date
 from .conti_detti import cifre, scritto
 from .conti_piccoli import romano
 from .formule_svelte import _N, _num, _soldi
+from .schemi_conti import netto_dipendente
 
 _E = r"(?: ?(?:€|euro))?"
 _S = rf"(?:€ ?)?{_N}{_E}"
@@ -165,12 +166,51 @@ def _orari(t: str) -> str:
     return ""
 
 
+_BUSTA = frozenset("se guadagno prendo ho uno una stipendio di da lordo lorda lordi lorde netto netta netti ral quanto quanti quanta sono fanno fa è al allo alla il lo la a in mese mensile mensili anno annuo annui annua annuale all l per con su euro € viene vengono resta restano mi calcola calcolo calcolare qual quale quant che serve ci vuole devo avere chiedere prendere guadagnare busta paga corrisponde corrispondono equivale equivalgono passare dipendente".split())
+
+
+def _al_mese(quando: str | None, v: float) -> bool:
+    return v < 6000 and not (quando or "").startswith("ann")
+
+
+def _busta(t: str, oggi: date) -> str:
+    """«30.000 lordi quanti netti?», «che RAL per 1.800 netti al mese?»: un dipendente privato senza figli a carico. Le regole sono dell'anno: dopo il 2027 si rifanno."""
+    if oggi.year != 2027:
+        return ""
+    come = "È per un dipendente privato senza figli a carico, con circa il 2% di addizionali di Regione e Comune: da un Comune all'altro cambia di qualche decina di euro."
+    numeri = re.findall(_N, t)
+    resto = re.findall(r"[a-zà-ù€]+", re.sub(_N, " ", t.lower()))
+    if len(numeri) != 1 or set(resto) - _BUSTA or re.search(r"[%:;/]", t) or not re.search(r"(?i)\bnett[oaie]\b", t) or not re.search(r"(?i)\b(?:lord[oaie]|ral)\b", t):
+        return ""
+    v, q = _num(numeri[0]), next((x for x in resto if x in ("mese", "mensile", "mensili", "anno", "annuo", "annui", "annua", "annuale")), None)
+    dopo = re.search(rf"{_N}{_E}((?: [a-zà-ù']+){{0,4}})", t)[2].lower()
+    dal_netto = re.match(r" (?:(?:euro|al|mese|di|stipendio) )*nett[oaie]\b", dopo) and not re.search(rf"(?i)\b(?:ral|lord[oaie])(?: (?:di|da))? (?:€ ?)?{_N}", t)
+    if dal_netto:
+        anno = v * 13 if _al_mese(q, v) else v
+        if not 7000 <= anno <= 90000:
+            return ""
+        giu, su = 5000.0, 250000.0
+        for _ in range(60):
+            mezzo = (giu + su) / 2
+            giu, su = (mezzo, su) if netto_dipendente(mezzo) < anno else (giu, mezzo)
+        ral = round(su, -2)
+        return f"Circa **{_soldi(ral)} lordi all'anno**, in 13 mensilità: il netto viene {_soldi(round(netto_dipendente(ral) / 13))} al mese. {come}"
+    mese = _al_mese(q, v) and not (re.search(r"(?i)\bral\b", t) and v >= 6000)   # «28000 ral, netto mensile»
+    ral = v * 13 if mese else v
+    if not 8000 <= ral <= 200000:
+        return ""
+    n = netto_dipendente(ral)
+    return f"Circa **{_soldi(round(n / 13))} netti al mese** per 13 mensilità, {_soldi(round(n))} in un anno" + (f" (con 14 sarebbero {_soldi(round(n / 14))} al mese)." if not mese else f": ho contato {_soldi(ral)} lordi all'anno.") + f" {come}"
+
+
 def risposta(testo, oggi: date) -> str:
     if not isinstance(testo, str) or not 6 <= len(testo) <= 150 or "\n" in testo.strip():
         return ""
     t = " ".join(testo.replace("’", "'").split()).strip(" ?!.,")
     try:
         if detto := _secoli(t, oggi):   # mai sulla frase coi numeri in cifre: «il Quattrocento» non e' l'anno 400
+            return detto
+        if detto := _busta(t, oggi) or _busta(cifre(t), oggi):
             return detto
         for frase in dict.fromkeys((t, cifre(t))):
             for prova in (_diviso, _offerte, _nel_tempo, _strada, _proporzioni, _orari):
