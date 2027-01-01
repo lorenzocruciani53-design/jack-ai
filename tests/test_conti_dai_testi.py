@@ -88,6 +88,13 @@ try:
 except T.programmino.Fermo as e:
     ver("due voci" in str(e), "«finisce il giorno» si capisce in due modi", e)
 ver(T.fai(PROG.split("\nrighe = []")[0] + '\nrighe = [{"chi": v["chi"]} for v in voci]\ntotali = {"il corso": "finisce a giugno"}')["totali"], "dove non c'e' un giorno non conta")
+try:
+    T.fai(PROG.replace('prima["ultimo"] + timedelta(days=1)', 'prima["ultimo"] - timedelta(days=1)'))
+    ver(False, "basta fino al 13 e manca dal 12")
+except T.programmino.Fermo as e:
+    ver("gia' da prima" in str(e), "basta fino al 13 e manca dal 12: si rifa'", e)
+VUOTO = PROG.split("\npoche = ")[0] + '\ntotali = {"non bastano": "no", "da prendere": 0, "basta fino a tutto il giorno": data(2027, 1, 9), "manca dal giorno": data(2027, 1, 10)}'
+ver(not T.accordo(T.fai(PROG), T.fai(VUOTO)) and not T.accordo(T.fai(VUOTO), T.fai(PROG)), "un programma che conta zero non e' d'accordo con niente")
 ver(T._valori("lunedì 4 gennaio 2027, 1.250,50 euro e 3 scatole") == {(4, "gennaio"), 1250.5, 3.0}, "i numeri scritti all'italiana", T._valori("lunedì 4 gennaio 2027, 1.250,50 euro e 3 scatole"))
 
 # ---- altre cose piccole dello stesso giorno

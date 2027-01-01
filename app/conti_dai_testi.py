@@ -61,7 +61,7 @@ Scrivilo in quest'ordine:
 2) voci = una lista di dizionari, una per ogni cosa di cui si parla, TUTTE, coi numeri copiati dai documenti (le quantita' dette a parole o a pezzi si scrivono come somma: 28 + 6, 2 * 10; un orario si scrive da che ora a che ora, 16 + 30 / 60, e quante ore sono lo conta il programma). Qui niente numeri calcolati da te.
 3) I dati dell'utente in variabili: le date dal… al… compresi, le persone, i giorni.
 4) righe = [] e un ciclo sulle voci: una riga per ognuna, {{"chi": nome, …}} con le quantita' che servono a rispondere, col loro nome («servono», «ci sono», «da prendere»). Quando c'e' di mezzo il tempo NON fare divisioni: fai passare i giorni uno per uno con un ciclo (giorno = inizio; while …; giorno = giorno + timedelta(days=1)), togliendo quello che si usa quel giorno, e segnati l'ultimo giorno coperto e il primo che resta scoperto.
-5) totali = {{…}}: la risposta a OGNI domanda dell'utente, una per voce, col suo nome in parole («non bastano», «la prima che finisce»): un testo, un numero o una data, sempre calcolati dalle righe con min, max, sorted, sum, mai scritti a mano. Se chiede quando finisce qualcosa servono due voci: «basta fino a tutto il giorno» e «manca dal giorno». Il nome della voce dice tutto: di un numero a cui hai gia' tolto o sommato qualcosa, che cosa. Solo voci che rispondono a quello che ha chiesto. Una settimana si dice coi suoi giorni («da lunedi' 7 a domenica 13»), mai col numero.
+5) totali = {{…}}: la risposta a OGNI domanda dell'utente, una per voce, col suo nome in parole («non bastano», «la prima che finisce»): un testo, un numero o una data, sempre calcolati dalle righe con min, max, sorted, sum, mai scritti a mano. Se chiede quando finisce qualcosa servono due voci: «basta fino a tutto il giorno» e «manca dal giorno». Il nome della voce dice tutto: di un numero a cui hai gia' tolto o sommato qualcosa, che cosa. Di un numero con una misura la misura sta nel nome, anche nelle righe: «da prendere (grammi)», «da prendere (scatole)», «resta da pagare (euro)». Solo voci che rispondono a quello che ha chiesto. Una settimana si dice coi suoi giorni («da lunedi' 7 a domenica 13»), mai col numero.
 6) note = una lista di frasi corte: quello che non si puo' contare e perche', e quello che hai dovuto decidere tu.
 Se non c'e' niente da contare, o qui i dati non ci sono, rispondi soltanto: NIENTE"""
     messaggi = [{"role": "system", "content": sistema}, {"role": "user", "content": testo}]
@@ -90,6 +90,7 @@ _GIORNI = ("lunedì", "martedì", "mercoledì", "giovedì", "venerdì", "sabato"
 _MESI = ("gennaio", "febbraio", "marzo", "aprile", "maggio", "giugno", "luglio", "agosto", "settembre", "ottobre", "novembre", "dicembre")
 
 
+_DEL_GIORNO = frozenset("basta bastano fino a al tutto il giorno manca mancano dal da ultimo primo coperto scoperto".split())
 _FINISCE, _FINO_A = re.compile(r"\bfinisc|\besauri|\btermina"), re.compile(r"\bfino\b|\bultimo\b|\bcopert|\bcopre\b")
 
 
@@ -102,6 +103,9 @@ def fai(prog: str) -> dict:
         raise programmino.Fermo("in «righe» ci va una riga per ogni cosa, e in «totali» la risposta a ogni domanda dell'utente")
     if any(_FINISCE.search(liscio(str(k))) and _DATA.search(_bello(v)) for k, v in totali.items()) and not any(_FINO_A.search(liscio(str(k))) for k in totali):   # l'ultimo giorno coperto o il primo senza? Lo leggevano in due modi (1/1/2027)
         raise programmino.Fermo("il giorno in cui qualcosa finisce si capisce in due modi: in «totali» mettici due voci, «… basta fino a tutto il giorno» con l'ultimo giorno in cui ce n'e' abbastanza, e «… manca dal giorno» con il primo in cui non ce n'e' piu'")
+    giorni = {(_FINO_A.search(liscio(str(k))) is not None, " ".join(w for w in re.findall(r"\w+", liscio(str(k))) if w not in _DEL_GIORNO)): v for k, v in totali.items() if isinstance(v, datetime.date)}
+    if any(fino and (dopo := giorni.get((False, chi))) and dopo <= v for (fino, chi), v in giorni.items()):
+        raise programmino.Fermo("qualcosa basta fino a un giorno e manca gia' da prima, o da quel giorno stesso: il ciclo sui giorni e' sbagliato")
     note = fuori.get("note")
     return {"righe": ["; ".join(f"{k}: {_bello(v)}" for k, v in r.items()) for r in righe[:60]], "totali": {str(k)[:80]: _bello(v) for k, v in list(totali.items())[:40]},
             "note": [str(n)[:200] for n in note if isinstance(n, str)][:6] if isinstance(note, list) else []}
@@ -121,8 +125,10 @@ def accordo(a: dict, b: dict) -> bool:
     righe = [" | ".join(f["righe"]) for f in (a, b)]
     detti = [" | ".join(f["totali"].values()) for f in (a, b)]
     va, vb = (_valori(t) for t in detti)
-    if not (va <= vb | _valori(righe[1]) or vb <= va | _valori(righe[0])):
-        return False
+    for suoi, altrui in ((va, vb | _valori(righe[1])), (vb, va | _valori(righe[0]))):   # i giorni tutti, e dei numeri quasi tutti: uno puo' aver contato una cosa in piu'
+        numeri = {x for x in suoi if isinstance(x, float)}
+        if not suoi - numeri <= altrui or len(numeri & altrui) < .7 * len(numeri):
+            return False
     chi = [{liscio(r.partition("chi: ")[2].partition(";")[0]).strip() for r in f["righe"]} for f in (a, b)]
     if chi[0] != chi[1]:   # le ha chiamate in un altro modo: bastano i numeri
         return True
@@ -162,7 +168,7 @@ def nota(stato: dict, fatti: dict) -> str:
     fuori = "\n\nCONTATO DAL COMPUTER, e questi numeri sono giusti:\n" + "\n".join(f"- {r}" for r in fatti["righe"]) + "\nLe risposte:\n" + "\n".join(f"- {k}: {v}" for k, v in fatti["totali"].items())
     if fatti["note"]:
         fuori += "\nDa sapere: " + " ".join(fatti["note"])
-    fuori += "\nRispondi a ogni domanda con questi numeri e queste date, senza rifare i conti: ogni numero e' quello che dice il suo nome, e non si toglie e non si somma niente un'altra volta. Di una cosa che finisce di' fino a che giorno basta e da che giorno manca. I dati che non servono a quello che ha chiesto non elencarli."
+    fuori += "\nRispondi a ogni domanda con questi numeri e queste date, senza rifare i conti: ogni numero e' quello che dice il suo nome, e non si toglie e non si somma niente un'altra volta; scrivi sempre di che cosa sono (600 g, 2 scatole, 12 euro). Di una cosa che finisce di' fino a che giorno basta e da che giorno manca. I dati che non servono a quello che ha chiesto non elencarli."
     stato.setdefault("letti_pc", []).append(fuori)   # i conti li ha fatti il computer: chi ricontrolla i numeri della risposta li trova qui
     return fuori
 
