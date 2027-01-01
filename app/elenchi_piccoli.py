@@ -104,6 +104,24 @@ def _numeri_in_fila(t: str) -> str:
     return ""
 
 
+def _espressione(t: str) -> str:
+    """«(12+8)*3-10:2», con le parentesi; «2 alla 10»."""
+    if m := re.fullmatch(r"(?i)(?:quanto fa |calcola(?:mi)? |risolvi |quanto è )?(\d{1,4}) (?:alla|elevato alla|elevato a) (\d{1,2})", t):
+        v = int(m[1]) ** int(m[2])
+        return f"{m[1]} elevato alla {m[2]} fa **{v:,}**.".replace(",", ".") if v < 10 ** 30 else ""
+    m = re.fullmatch(r"(?i)(?:quanto fa |calcola(?:mi)? |risolvi |quanto è |fammi )?([\d(\[{-][\d\s+\-−*x×/:÷^().,\[\]{}]{4,120}?)(?: ?=| fa| quanto fa)?", t)
+    if not m or not re.search(r"\(.*[+\-−*x×/:÷^].*\)", m[1]) or len(re.findall(r"\d+", m[1])) < 3 or re.search(r"\d\s+\d|\)\s*\d|\d\.\d{3}", m[1]):
+        return ""
+    conto = m[1].strip().translate(str.maketrans("[]{}:÷×−", "()()//*-")).replace("x", "*").replace("X", "*")
+    conto = re.sub(r"(?<=[\d)])\s*\(", "*(", conto)
+    from . import strumenti   # qui, perche' strumenti si porta dietro mezza app
+    uscito = strumenti.calcola(conto).rsplit(" = ", 1)
+    if len(uscito) != 2 or not re.fullmatch(r"-?\d+(?:\.\d+)?", uscito[1]):
+        return ""
+    v = float(uscito[1])
+    return f"{m[1].strip()} = {'' if abs(v - round(v, 4)) < 1e-9 else 'circa '}**{scritto(v, 4)}**" if abs(v) < 1e14 else ""
+
+
 _DATA = r"(\d{1,2})[/.-](\d{1,2})[/.-](\d{4}|\d{2})"
 
 
@@ -156,4 +174,4 @@ def risposta(testo) -> str:
     if len(t) > 1500:
         return ""
     t = re.sub(r"[ \t]+", " ", t)
-    return _serie(t) or _numeri_in_fila(t) or _date_in_ordine(t)
+    return _espressione(t) or _serie(t) or _numeri_in_fila(t) or _date_in_ordine(t)

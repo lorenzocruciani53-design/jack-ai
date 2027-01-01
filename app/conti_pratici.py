@@ -459,6 +459,94 @@ def _media_materie(t: str) -> list[str]:
     return [f"media: ({' + '.join(scritto(x) for x in v)}) : {len(v)} = {scritto(sum(v) / len(v))}"]
 
 
+def _uno_paga_tanto(t: str) -> list[str]:
+    """«Affitto 700 in 3, uno ha la stanza piccola e paga 200»."""
+    m = re.search(rf"{_SOLDI} (?:in|tra|fra) (\d{{1,2}})\b(?! ?(?:rate|mesi|anni|giorni))[^.?!\d]{{0,15}}\bun[oa]? [^.?!\d]{{0,40}}\b(?:paga|mette|da|versa) (?:solo )?{_SOLDI}", t)
+    if not m or _numeri(t) != 3 or not 2 <= int(m[2]) <= 30 or _num(m[3]) >= _num(m[1]):
+        return []
+    a, n, b = _num(m[1]), int(m[2]), _num(m[3])
+    return [f"{_euro(a)} meno {_euro(b)} di uno = {_euro(a - b)}, in {n - 1} fanno {_euro((a - b) / (n - 1))} ciascuno"]
+
+
+def _resto_diviso(t: str) -> list[str]:
+    m = re.search(rf"\bho {_SOLDI},? (?:il |l'){_N}% [^.?!\d]{{0,30}}\b(?:il )?resto [^.?!\d]{{0,20}}\b(?:in|tra|fra) (\d{{1,2}})\b", t)
+    if not m or _numeri(t) != 3 or not int(m[3]) or not 0 < _num(m[2]) < 100:
+        return []
+    a, q, n = _num(m[1]), _num(m[2]), int(m[3])
+    return [f"il {scritto(q)}% di {_euro(a)} è {_euro(a * q / 100)}; restano {_euro(a * (1 - q / 100))}, diviso {n} = {_euro(a * (1 - q / 100) / n)}"]
+
+
+def _in_quote(t: str) -> list[str]:
+    """«100 euro, io 40% e lui 60%»."""
+    q = [_num(x) for x in re.findall(rf"{_N}%", t)]
+    if not 2 <= len(q) <= 8 or abs(sum(q) - 100) > .01 or _numeri(t) != len(q) + 1 or not re.search(r"\bdivid\w+|\bspart\w+|\bquot[ae]\b", t):
+        return []
+    a = _num(re.search(rf"{_N}(?!%)(?![\d.,])", re.sub(rf"{_N}%", " ", t))[1])
+    return [f"{_euro(a)}: " + ", ".join(f"il {scritto(x)}% è {_euro(a * x / 100)}" for x in q)]
+
+
+def _piu_commissione(t: str) -> list[str]:
+    m = re.search(rf"\b(\d{{1,3}}) [a-z]+ (?:da|a) {_SOLDI} (?:piu|e|\+) {_SOLDI} (?:di|per la|di) (?:commission\w+|prevendita|spedizione|diritti)[a-z ]{{0,20}}\b(l'uno|ciascuno|a biglietto|per biglietto|ognuno|cadauno)\b", t)
+    if not m or _numeri(t) != 3:
+        return []
+    n, a, b = int(m[1]), _num(m[2]), _num(m[3])
+    return [f"{n} × ({_euro(a)} + {_euro(b)}) = {_euro(n * (a + b))}"]
+
+
+def _albergo(t: str) -> list[str]:
+    a = re.search(rf"{_SOLDI} a notte (?:per|x) (\d{{1,2}}) notti\b", t)
+    b = re.search(rf"\btassa (?:di soggiorno )?(?:di |da )?{_SOLDI} a (?:persona|testa) (?:a|per) notte\b", t)
+    g = _un_solo(r"\b(?:siamo in|in|per) (\d{1,2})(?: persone)?\b(?! notti)", t)
+    if not a or not b or not g or _numeri(t) != 4:
+        return []
+    camera, tassa = _num(a[1]) * int(a[2]), _num(b[1]) * int(a[2]) * int(g[1])
+    return [f"camera {_euro(_num(a[1]))} × {a[2]} notti = {_euro(camera)}; tassa {_euro(_num(b[1]))} × {g[1]} persone × {a[2]} notti = {_euro(tassa)}; in tutto {_euro(camera + tassa)} (se {_euro(_num(a[1]))} è il prezzo della camera, non a persona)"]
+
+
+def _uova(t: str) -> list[str]:
+    m = re.search(r"\bper (\d{1,2})(?: persone)?\b[^.?!\d]{0,25}\b(\d{1,2}) uova\b[^.?!\d]{0,20}\b(?:per|siamo in|in) (\d{1,2})\b", t)
+    if not m or _numeri(t) != 3 or not int(m[1]):
+        return []
+    v = int(m[2]) * int(m[3]) / int(m[1])
+    return [f"{m[2]} uova : {m[1]} × {m[3]} = {scritto(v)}" + (f": {math.floor(v)} o {math.ceil(v)} uova, o {math.floor(v)} intere e un pezzo di una sbattuta" if v != int(v) else " uova")]
+
+
+def _orario_arrivo(t: str) -> list[str]:
+    o, k, v = _un_solo(r"\bpart\w+ (?:alle |all')(\d{1,2})(?:[:.](\d{2}))?\b", t), _un_solo(rf"{_N} ?(?:km|chilometri)\b(?!/h| all'ora)", t), _un_solo(rf"\ba {_N}(?: km/h| all'ora| km all'ora)?(?: di media)\b", t)
+    if not o or not k or not v or _numeri(re.sub(r"(\d{1,2})[:.](\d{2})\b", r"\1", t, count=1)) != 3 or not _num(v[1]) or int(o[1]) > 23 or not re.search(r"\barriv\w+", t):
+        return []
+    minuti = round(_num(k[1]) / _num(v[1]) * 60)
+    fine = int(o[1]) * 60 + int(o[2] or 0) + minuti
+    return [f"{scritto(_num(k[1]))} km a {scritto(_num(v[1]))} di media sono {_durata(minuti * 60)}: partendo alle {o[1]}:{o[2] or '00'} si arriva alle {fine // 60 % 24:02d}:{fine % 60:02d}" + (" del giorno dopo" if fine >= 1440 else "") + ", senza soste"]
+
+
+def _tempo_per_prezzo(t: str) -> list[str]:
+    m = re.search(rf"\bdalle (\d{{1,2}})(?:[:.](\d{{2}}))? alle (\d{{1,2}})(?:[:.](\d{{2}}))?[^?!\d]{{0,20}}{_N} ?(?:€|euro) (?:l'ora|all'ora|a ora|ogni ora)", t)
+    if not m or max(int(m[1]), int(m[3])) > 24 or len(re.findall(r"\d+(?:[:.,]\d+)?", t)) != 3:
+        return []
+    minuti = (int(m[3]) * 60 + int(m[4] or 0) - int(m[1]) * 60 - int(m[2] or 0)) % 1440
+    ore = minuti / 60
+    return [f"sono {_durata(minuti * 60)}, a {_euro(_num(m[5]))} l'ora fanno {_euro(ore * _num(m[5]))}" + (f" ({_euro(math.ceil(ore) * _num(m[5]))} se si pagano le ore intere)" if ore != int(ore) else "")]
+
+
+def _percento_e_poi(t: str) -> list[str]:
+    if m := re.search(rf"\bmancia (?:del |di )?{_N}% su {_SOLDI} (?:in|diviso|divis\w+ in) (\d{{1,2}})\b", t):
+        tutto = _num(m[2]) * (1 + _num(m[1]) / 100)
+        return [f"{_euro(_num(m[2]))} più il {scritto(_num(m[1]))}% di mancia = {_euro(tutto)}, diviso {m[3]} = {_euro(tutto / int(m[3]))} a testa"] if _numeri(t) == 3 and int(m[3]) else []
+    if (m := re.search(rf"{_N}% di {_N} (piu|meno) {_N}(?!%)(?![\d.,])", t)) and _numeri(t) == 3:
+        v = _num(m[1]) * _num(m[2]) / 100
+        return [f"il {scritto(_num(m[1]))}% di {scritto(_num(m[2]))} è {scritto(v)}; {m[3].replace('piu', 'più')} {scritto(_num(m[4]))} = {scritto(v + _num(m[4]) * (1 if m[3] == 'piu' else -1))}"]
+    if (m := re.search(rf"{_N} (piu|meno) il {_N}% (?:e poi )?(piu|meno) il {_N}%", t)) and _numeri(t) == 3:
+        v = _num(m[1])
+        a = v * (1 + _num(m[3]) / 100 * (1 if m[2] == "piu" else -1))
+        b = a * (1 + _num(m[5]) / 100 * (1 if m[4] == "piu" else -1))
+        return [f"{scritto(v)} {m[2].replace('piu', 'più')} il {scritto(_num(m[3]))}% = {scritto(a)}; {m[4].replace('piu', 'più')} il {scritto(_num(m[5]))}% di {scritto(a)} = {scritto(b)}"]
+    if (m := re.search(rf"{_N}% in (piu|meno) (?:di|su) {_N}", t)) and _numeri(t) == 2 and not re.search(r"\bmezzo\b|\bmezza\b", t):
+        v = _num(m[3]) * (1 + _num(m[1]) / 100 * (1 if m[2] == "piu" else -1))
+        return [f"{scritto(_num(m[3]))} {'più' if m[2] == 'piu' else 'meno'} il {scritto(_num(m[1]))}% = {scritto(v)}"]
+    return []
+
+
 def _comprato_a_rate(t: str) -> list[str]:
     """«Una bici da 400 euro in 10 rate da 45»: 400 e' il prezzo, non si somma alle rate."""
     r = _un_solo(rf"\b(\d{{1,3}}) rate (?:mensili |fisse )?(?:da|di) {_SOLDI}", t)
@@ -523,7 +611,7 @@ def _calo(t: str) -> list[str]:
         a, b = _num(m[1]), _num(m[2])
         return [f"{scritto(a)} su {scritto(b)} è il {scritto(a / b * 100)}%"] if b and a <= b and re.search(r"\bpercentual\w+|%", t) else []
     if (m := re.search(rf"\b(?:pagat\w+|comprat\w+|cost\w+) {_SOLDI}[^?!\d]{{0,15}}\b(?:ora|adesso|oggi)\b[^?!\d]{{0,12}}\b(?:vale|valgono|costa|costano) {_SOLDI}", t)) or (
-            m := re.search(rf"\bda {_N} ?([a-z]+)? a {_N} ?(?:[a-z]+)?\b[^?!\d]{{0,20}}\bpercentual\w+", t)):
+            m := re.search(rf"\bda {_N} ?([a-z]+)? a {_N} ?(?:[a-z]+)?\b[^?!\d]{{0,35}}\bpercentual\w+", t)):
         a, b = _num(m[1]), _num(m[m.lastindex])
         if not a or a == b or re.search(r"\b(?:ore|minuti|anni|giorni)\b", t):
             return []
@@ -630,7 +718,7 @@ def _tasso_zero(t: str) -> list[str]:
 
 
 def fatti(t: str) -> list[str]:
-    for regola in (_comprato_a_rate, _al_banco, _ogni_tanti_mesi, _mensilita, _casa, _calo, _fette, _strada_fatta, _consumo, _giorni_al_mese, _ore_al_giorno, _secondo_pezzo, _sconto_e_coupon, _media_materie, _parti_diverse, _prezzo_di_prima, _tre_per_due, _in_piu_persone, _media_pesata, _vasca_e_pavimento, _su_e_giu, _prima_ora, _eta,
+    for regola in (_uno_paga_tanto, _resto_diviso, _in_quote, _piu_commissione, _albergo, _uova, _orario_arrivo, _tempo_per_prezzo, _percento_e_poi, _comprato_a_rate, _al_banco, _ogni_tanti_mesi, _mensilita, _casa, _calo, _fette, _strada_fatta, _consumo, _giorni_al_mese, _ore_al_giorno, _secondo_pezzo, _sconto_e_coupon, _media_materie, _parti_diverse, _prezzo_di_prima, _tre_per_due, _in_piu_persone, _media_pesata, _vasca_e_pavimento, _su_e_giu, _prima_ora, _eta,
                    _una_scontata, _resto_scontato, _una_voce_non_di_tutti, _composto, _in_proporzione, _parete, _scala, _guadagno, _avanzano, _col_cambio, _rincaro, _paga_mensile, _piedi_e_pollici,
                    _gara, _file, _batteria, _calorie, _tasso_zero, _minuti_in_ore,
                    _in_tasca, _tanti_a_tanto, _iva, _che_percentuale, _figure):

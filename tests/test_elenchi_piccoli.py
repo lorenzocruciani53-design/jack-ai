@@ -19,11 +19,12 @@ for chiesto, dentro in {
     "la sequenza di fibonacci fino a 100": "55, 89**", "conta alla rovescia da 10": "3, 2, 1, 0.", "potenze di 2 fino a 1024": "| 2^10 | 1024 |", "alfabeto al contrario": "Z, V, U, T",
     "codice morse di SOS": "... --- ...", "scrivi ciao in codice morse": "-.-. .. .- ---", "fammi lo spelling di Rossi": "**R** come Roma, **O** come Otranto", "spelling di Ada in inglese": "**A** come Alfa, **D** come Delta",
     "quante vocali ci sono in precipitevolissimevolmente?": "**11**", "quante consonanti in casa?": "**2**: c-s", "quante vocali e quante consonanti ci sono in farfalla?": "**3 vocali** e **5 consonanti**", "quante vocali ci sono in perché?": "**2**: e-e",
+    "(12+8)*3-10:2": "**55**", "quanto fa (3,5 + 1,5) x 4?": "**20**", "{[(2+3)*4]-5}:3": "**5**", "2(3+4)-1": "**13**", "(1+2)/7": "circa **0,4286**", "2 alla 10": "**1.024**",
     "togli gli spazi doppi: ciao   come   stai": "\nciao come stai\n", "metti in ordine di data: 3/5/2026, 1/2/2025, 12/12/2024": "12/12/2024\n1/2/2025\n3/5/2026", "metti in ordine di data dalla più recente: 1/2/2025, 3/5/2026": "3/5/2026\n1/2/2025",
 }.items():
     r = E.risposta(chiesto)
     chk(chiesto[:60], dentro in r, r)
-for altro in ("media di 12 e 15", "somma", "somma 12.50, 8,30, 4", "somma 5 e 3", "conta fino a 10", "quante vocali ci sono nell'alfabeto?", "metti in ordine di data: 32/1/2026, 1/2/2025", "i numeri da 1 a 90000", "che cos'è il codice morse?",
+for altro in ("(06) 1234567", "chiama (333) 12-34-56", "(1+2)/0", "sala (2) 4-5", "media di 12 e 15", "somma", "somma 12.50, 8,30, 4", "somma 5 e 3", "conta fino a 10", "quante vocali ci sono nell'alfabeto?", "metti in ordine di data: 32/1/2026, 1/2/2025", "i numeri da 1 a 90000", "che cos'è il codice morse?",
               "come si scrive una lettera in morse", "numeri da chiamare", "qual è il più grande tra Roma e Milano?", "i primi 10 presidenti", "elenca i numeri da 1 a 10 e spiega perché", None, 7, ""):
     chk(f"non e' sua: {altro!r}", E.risposta(altro) == "", E.risposta(altro))
 frasi = set()
