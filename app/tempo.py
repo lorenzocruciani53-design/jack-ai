@@ -440,10 +440,15 @@ def anni_in_cifre(testo: str) -> str:
     return _ANNO_DETTO.sub(lambda m: m[1] + str(n) if (n := _parola(m[2].lower())) and 1700 <= n <= 2100 else m[0], testo)
 
 
+# «Ho letto 3/5 di un libro»: una parte, non il 3 maggio
+_UNA_PARTE = re.compile(r"(?i)(?<![\d/])(?<!\bil )(?<!\bal )(?<!\bdal )(?<!\bdel )\b[1-9]\d?/[1-9]\d?(?= (?:di|d'|dei|degli|delle|del|della|dell')(?! ?(?:quest|20\d\d|prossim|scors)))")
+
+
 def fatti(messaggio: str, adesso: datetime) -> list[str]:
     """I conti con date e ore utili per rispondere a questa domanda ([] se non ce ne sono). Ogni riga dice anche da dove parte
     il conto: se l'utente intendeva un'altra cosa, l'AI se ne accorge."""
     testo = _DAL_AL.sub(r"\1 \2 \5 \3 \4 \5", anni_in_cifre(" ".join((messaggio or "").split())[:700]))
+    testo = _UNA_PARTE.sub("una parte", testo)
     if len(testo) <= 600 and (quanto := _da_quel_giorno(testo, adesso.date())):
         return [quanto]
     if not 8 <= len(testo) <= 600 or not re.search(r"(?i)\d|\bmezz(?:anotte|ogiorno)\b", testo) and not _DATA.search(testo) and not _A_FINE_MESE.search(testo) and not _LUNGA.search(testo) and not _DURATA.search(testo) and len(_ore(testo)) < 2:
