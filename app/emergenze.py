@@ -20,7 +20,7 @@ _COLPO = (rf"\b(?:battut\w+|batte|batto|sbattut\w+|sbatte|picchiat\w+|urtat\w+|c
           rf"\b(?:cadut\w+|cascat\w+|scivolat\w+|ruzzolat\w+|inciampat\w+|volat\w+){_DOVE_LA_TESTA}|\b(?:testata|zuccata|craniata|capocciata|capata|pallonata|sassata|bernoccol\w+)\b")
 _NEONATO, _BAMBINO, _ADULTO = "Neonato sotto l'anno che soffoca", "Bambino sopra l'anno che soffoca", "Adulto che soffoca con un boccone"
 _SOFFOCA = (r"soffoc\w+|strozz\w+|di traverso|(?:in gola|la gola|il collo)|\b(?:blu|viol\w+|cianotic\w+)\b|incastrat\w+|non (?:riesce|riesco|riusciva|ce la fa|puo)\b.{0,25}\b(?:respir\w+|toss\w+|parlar\w*|fiat\w+)|non (?:respira|tossisce|parla|piange)\b")
-_FUOCO = r"^(?!.*\b(?:ustion\w+|scottatur\w+|vescic\w+|arrosto|torta|bruciat[oa] (?:il|la|l'))\b).*(?:\bfuoco\b|\bfiamm\w+|\bbruci(?:a|ano|ando)\b|\bincendi\w*|\bfumo\b)"
+_FUOCO = r"^(?!.*\b(?:ustion\w+|scottatur\w+|vescic\w+|arrosto|torta|bruciat[oa] (?:il|la|l'))\b).*(?:(?<!sul )(?<!dal )\bfuoco\b(?! (?:lent|bass|medi|alt|viv|dolc|moderat))|\bfiamm\w+|\bbruci(?:a|ano|ando)\b|\bincendi\w*|\bfumo\b)"
 _INGHIOTTITO = r"\b(?:bevut\w+|bevendo|ingoiat\w+|inghiottit\w+|ingerit\w+|mangiat\w+|assaggiat\w+|leccat\w+|masticat\w+|succhiat\w+|mandat\w+ giu|(?:messo|messa|in|dalla|nella) bocca|pres[oa]|dato|data|scolat\w+)\b"
 # voce del manuale: (la prima riga, i segni che devono esserci, la riga in fondo)
 _ADESSO: dict[str, tuple[str, str, str]] = {
@@ -71,7 +71,7 @@ _ADESSO = {nome: (prima, re.compile(segni), coda) for nome, (prima, segni, coda)
 
 # Non sta succedendo adesso: racconta, studia, chiede che cos'e', vuole prevenire. Le frasi fatte («mi fai morire», «mi soffoca di messaggi»).
 _NON_ADESSO = re.compile(
-    r"\b(?:cos'e'?|che cos|cosa (?:e|sono|significa|vuol dire|succede)|come (?:si (?:riconosc|chiam|scriv|previen|evit|distingu|cur)\w*|faccio a (?:capire|sapere|evitare|prevenire))|quali sono|quanto (?:dura|tempo|cost\w*)|quanti|chi paga|perche|"
+    r"\b(?:cos'e'?|che cos|cosa (?:e|sono|significa|vuol dire|succede)|come (?:evit\w+|prevengo|si (?:riconosc|chiam|scriv|previen|evit|distingu|cur)\w*|faccio a (?:capire|sapere|evitare|prevenire))|quali sono|quanto (?:dura|tempo|cost\w*)|quanti|chi paga|perche|"
     r"ieri|l'altro ieri|stanotte ho sognato|(?:settiman|mes|ann|giorn|or)\w+ fa|(?:l'|lo |la |il )?(?:anno|mese|settimana|estate|inverno|volta) scors\w+|scors[oa]|da (?:mesi|anni|settimane|giorni|piccol\w+|bambin\w+|quando)|da \w+ (?:settiman\w+|mes[ei]|ann[oi]|giorn[oi])|ogni (?:volta|tanto|giorno|mattina|sera|notte)|quando (?:tossisco|mi piego|respiro|mi muovo|mi giro|corro|starnutisco)|una volta|anni prima|"
     r"mort[oaie]|decedut\w+|operat\w+|guarit\w+|dimess\w+|ricoverat\w+|dopo (?:l'|un )(?:infarto|ictus)|ha avuto|ho avuto|aveva|avevo|ebbe|"
     r"tema|compit\w+|ricerca|corso|esame|verifica|scuola guida|lezione|libro|film|serie|romanzo|racconto|storia|sogn\w+|poesia|barzelletta|quiz|"
@@ -107,6 +107,7 @@ _DA_SOLE = tuple((re.compile(x), nome) for x, nome in (
     (_CHI_PRIMA + r"\b(?:sta|stanno) (?:annegando|affogando)\b" + _NON_COSI, "Persona che rischia di annegare"),
     (_CHI_PRIMA + r"\b(?:sta|si sta) (?:soffocando|strozzando)\b" + _NON_COSI + r"|\b(?:si e|e) (?:strozzat[oa]|soffocat[oa]) (?:con|col)\b|\b(?:mi sto (?:strozzando|soffocando)|sto soffocando)\b" + _NON_COSI, _ADULTO),
     (r"\b(?:ha|sta avendo|gli sono venute|le sono venute|in preda a)(?: le| delle| una| un)? (?:convulsion\w+|crisi epilettica|attacco epilettico)\b", "Crisi epilettica o convulsioni: come aiutare"),
+    (r"\b(?:padell\w+|pentol\w+|friggitrice|olio)\b[^.!?]{0,30}\b(?:(?:va|andando|andat\w) a fuoco|in fiamme|(?:preso|prende|prendendo) fuoco)\b(?! (?:lent|bass|medi|alt|viv|dolc|moderat|fort))", "Olio o padella che prende fuoco"),
     (r"\b(?:ha|sta avendo|sto avendo|ho) un infarto\b", "Infarto: come riconoscerlo e cosa fare"),
     (rf"(?=.*\b(?:{_CHI}|svenut[oa]|a terra|incoscient\w+|accasciat\w+|crollat\w+)\b|.*\bnon (?:mi |ci )?(?:risponde|si sveglia|si muove)\b)(?=.*" + _NON_RESPIRA.pattern + ")", _MASSAGGIO),
 ))
@@ -148,7 +149,7 @@ def _piana(domanda: str) -> str:
 # Errori che cadono su un'altra parola vera («peto», «a un infarto»): si correggono solo qui, per cercare i segni di un'emergenza.
 _DI_CORSA = tuple((re.compile(rf"(?i)\b(?:{a})" + ("" if b == "strozz" else r"\b")), b) for a, b in (
     (r"(?<=al )peto", "petto"), (r"brac+io", "braccio"), (r"sang(?:e|ue+|uie)", "sangue"), (r"(?<=\w )a (?=(?:un infarto|le convulsioni|una crisi|bevuto|ingoiato|mangiato|preso|perso|sbattuto|battuto)\b)", "ha "),
-    (r"stroz(?=\w)(?!z)", "strozz"), (r"resp(?:ria|ra|irra)", "respira")))
+    (r"stroz(?=\w)(?!z)", "strozz"), (r"padela", "padella"), (r"resp(?:ria|ra|irra)", "respira")))
 
 
 def _dritta(domanda: str) -> str:
