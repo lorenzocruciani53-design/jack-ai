@@ -299,9 +299,102 @@ def _piedi_e_pollici(t: str) -> list[str]:
     return [f"{m[1]} piedi e {m[2]} pollici sono {scritto((int(m[1]) * 12 + int(m[2])) * 2.54)} cm"] if m and int(m[2]) < 12 else []
 
 
+def _durata(secondi: float) -> str:
+    s = round(secondi)
+    o, m, s = s // 3600, s % 3600 // 60, s % 60
+    pezzi = [f"{o} {'ora' if o == 1 else 'ore'}"] * bool(o) + [f"{m} {'minuto' if m == 1 else 'minuti'}"] * bool(m) + [f"{s} secondi"] * bool(s and not o or not (o or m))
+    return " e ".join(pezzi)
+
+
+def _gara(t: str) -> list[str]:
+    """«Una mezza maratona a 5:30 al km»."""
+    passo = _un_solo(r"\b(\d{1,2})(?:[:'.](\d{2})| minuti e (\d{1,2})(?: secondi)?)?(?: minuti)?[\"']{0,2} ?(?:al|a) (?:km|chilometro)\b", t)
+    if not passo or not _QUANTO.search(t):
+        return []
+    resto = t[:passo.start()] + " " + t[passo.end():]
+    if "maratona" in resto:
+        km, nome = (21.0975, "la mezza maratona (21,1 km)") if re.search(r"\bmezza\b", resto) else (42.195, "la maratona (42,2 km)")
+        if _numeri(resto):
+            return []
+    elif (d := _un_solo(rf"{_N} ?(?:km|chilometri)\b", resto)) and _numeri(resto) == 1:
+        km, nome = _num(d[1]), f"{scritto(_num(d[1]))} km"
+    else:
+        return []
+    secondi = int(passo[1]) * 60 + int(passo[2] or passo[3] or 0)
+    if not 120 <= secondi <= 1800 or not 0 < km <= 300:
+        return []
+    s = round(km * secondi)
+    return [f"{nome} a {secondi // 60}:{secondi % 60:02d} al km si finisce in {s // 3600}:{s % 3600 // 60:02d}:{s % 60:02d} (ore, minuti, secondi)"]
+
+
+_PESO = {"kb": .001, "mb": 1, "mega": 1, "gb": 1000, "giga": 1000, "tb": 1e6, "tera": 1e6}
+_PESI = r"(kb|mb|mega|gb|giga|tb|tera)"
+
+
+def _file(t: str) -> list[str]:
+    """Scaricare, quanti ne stanno, da MB a GB."""
+    if (rete := _un_solo(rf"{_N} ?(?:mega(?:bit)?|mbps|mbit/s|mbit|mb/s|gigabit|gbps)\b(?! da)", t)) and re.search(r"\b(?:scaric\w+|download|connession\w+|velocita|fibra|adsl)\b", t):
+        resto = t[:rete.start()] + " " + t[rete.end():]
+        f = _un_solo(rf"{_N} ?{_PESI}\b", resto)
+        v = _num(rete[1]) * (1000 if re.search(r"gigabit|gbps", rete[0]) else 1)
+        if not f or _numeri(resto) != 1 or not v or "mb/s" in rete[0] or not _QUANTO.search(t):
+            return []
+        mb = _num(f[1]) * _PESO[f[2]]
+        return [f"{scritto(v)} megabit al secondo sono {scritto(v / 8)} megabyte al secondo (un byte sono 8 bit): {scritto(_num(f[1]))} { {'giga': 'GB', 'mega': 'MB', 'tera': 'TB'}.get(f[2], f[2].upper())} si scaricano in {_durata(mb / (v / 8))} al massimo della velocità, di solito un po' di più"]
+    uno, tutto = re.search(rf"\b(?:foto|file|video|canzoni|brani|film|immagini|documenti) (?:da|di) {_N} ?{_PESI}\b", t), None
+    if uno and re.search(r"\bquant[ie]\b", t) and _numeri(t) == 2 and (tutto := re.search(rf"{_N} ?{_PESI}\b", t[:uno.start()] + " " * (uno.end() - uno.start()) + t[uno.end():])):
+        a, b = _num(uno[1]) * _PESO[uno[2]], _num(tutto[1]) * _PESO[tutto[2]]
+        return [f"{scritto(_num(tutto[1]))} {tutto[2].upper()} diviso {scritto(_num(uno[1]))} {uno[2].upper()} = circa {scritto(int(b / a))}; nella realtà un po' meno, perché una parte della memoria è occupata dal sistema"] if a and b >= a else []
+    m = re.search(rf"\bquant[ie] {_PESI} (?:sono|fanno) {_N} ?{_PESI}\b|{_N} ?{_PESI} (?:in|quant[ie]) {_PESI}\b", t)
+    if m and _numeri(t) == 1:
+        da, a, n = (m[3], m[1], m[2]) if m[1] else (m[5], m[6], m[4])
+        v = _num(n) * _PESO[da] / _PESO[a]
+        return [f"{scritto(_num(n))} {da.upper()} sono {scritto(v, 4)} {a.upper()} (mille per volta, come sulle confezioni; alcuni programmi contano 1.024)"] if da != a else []
+    return []
+
+
+def _batteria(t: str) -> list[str]:
+    cap, usa = _un_solo(rf"{_N} ?mah\b", t), _un_solo(rf"{_N} ?ma\b(?!h)", t)
+    if not cap or not usa or _numeri(t) != 2 or not _num(usa[1]):
+        return []
+    return [f"{scritto(_num(cap[1]))} mAh diviso {scritto(_num(usa[1]))} mA = {scritto(_num(cap[1]) / _num(usa[1]))} ore in teoria; nella realtà circa l'80-90%"]
+
+
+def _calorie(t: str) -> list[str]:
+    """Il fabbisogno con la formula di Mifflin-St Jeor, solo per adulti e solo se ci sono tutti i dati."""
+    if not re.search(r"\b(?:calori\w+|kcal|fabbisogno|metabolismo)\b", t) or re.search(r"\b(?:incint\w+|gravidanz\w+|allatt\w+|diabet\w+|anoress\w+|bulimi\w+)\b", t):
+        return []
+    sesso, anni = re.search(r"\b(uomo|maschio|ragazzo|donna|femmina|ragazza)\b", t), _un_solo(r"\b(\d{2}) anni\b", t)
+    peso, alto = _un_solo(rf"{_N} ?(?:kg|chil[io])\b", t), _un_solo(r"\b(1[.,]\d{2})\b(?: ?m\b| metri)?|\b(1\d{2}) ?(?:cm|centimetri)\b", t)
+    if not sesso or not anni or not peso or not alto or _numeri(t) != 3:
+        return []
+    cm, kg, eta = float(alto[1].replace(",", ".")) * 100 if alto[1] else int(alto[2]), _num(peso[1]), int(anni[1])
+    if not 18 <= eta <= 80 or not 40 <= kg <= 200 or not 140 <= cm <= 215:
+        return []
+    base = 10 * kg + 6.25 * cm - 5 * eta + (5 if sesso[1] in ("uomo", "maschio", "ragazzo") else -161)
+    tondo = lambda x: scritto(round(x / 10) * 10)
+    return [f"a riposo circa {tondo(base)} kcal al giorno (formula di Mifflin-St Jeor); per restare al peso di adesso circa {tondo(base * 1.2)} se sta quasi sempre seduto, {tondo(base * 1.375)} con un po' di movimento 1-3 volte a settimana, {tondo(base * 1.55)} con sport 3-5 volte. "
+            "È una stima: può sbagliare del 10%, e per una dieta serve il medico o il dietista"]
+
+
+def _minuti_in_ore(t: str) -> list[str]:
+    m = _un_solo(r"\b(\d{2,5}) minuti\b", t)
+    if not m or _numeri(t) != 1 or int(m[1]) <= 60 or not re.search(r"\bquante ore\b|\bin ore\b", t):
+        return []
+    return [f"{m[1]} minuti sono {_durata(int(m[1]) * 60)}"]
+
+
+def _tasso_zero(t: str) -> list[str]:
+    m = re.search(rf"{_N} ?(?:€|euro)[^.?!\d]{{0,25}}\b(?:in|per) (\d{{1,3}}) (?:mesi|rate)\b", t)
+    if not m or not re.search(r"\btasso (?:zero|0)\b|\bsenza interessi\b|\binteressi (?:zero|0)\b", t) or _numeri(re.sub(r"\b(?:tasso|interessi) 0\b", "", t)) != 2 or not int(m[2]):
+        return []
+    return [f"{_euro(_num(m[1]))} in {m[2]} rate senza interessi: {_euro(_num(m[1]) / int(m[2]))} al mese (da guardare il TAEG: se non è 0 ci sono spese)"]
+
+
 def fatti(t: str) -> list[str]:
     for regola in (_parti_diverse, _prezzo_di_prima, _tre_per_due, _in_piu_persone, _media_pesata, _vasca_e_pavimento, _su_e_giu, _prima_ora, _eta,
-                   _una_scontata, _resto_scontato, _una_voce_non_di_tutti, _composto, _in_proporzione, _parete, _scala, _guadagno, _avanzano, _col_cambio, _rincaro, _paga_mensile, _piedi_e_pollici):
+                   _una_scontata, _resto_scontato, _una_voce_non_di_tutti, _composto, _in_proporzione, _parete, _scala, _guadagno, _avanzano, _col_cambio, _rincaro, _paga_mensile, _piedi_e_pollici,
+                   _gara, _file, _batteria, _calorie, _tasso_zero, _minuti_in_ore):
         if note := regola(t):
             return note
     return []
