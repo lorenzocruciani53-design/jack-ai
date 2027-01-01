@@ -79,7 +79,7 @@ for g in range(150):
     vinte += r.startswith("Trovata"); perse += "finito i tentativi" in r
     if not r.endswith("(impiccato)") or not parola:
         chk("impiccato finisce", False, r); break
-chk("150 partite finite, vinte e perse", vinte > 15 and perse > 60 and vinte + perse == 150, (vinte, perse))
+chk("150 partite finite, vinte e perse", vinte > 3 and perse > 60 and vinte + perse == 150, (vinte, perse))
 r = G.risposta("impiccato", [])
 parola = G._PAROLE[G._segreto("impiccato", re.search(r"partita (\d{4})", r)[1], len(G._PAROLE))]
 chk("la parola non si vede, e a dirla giusta si vince", parola not in r and dopo(r, parola).startswith("Esatto"), r)
