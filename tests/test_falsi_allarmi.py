@@ -12,7 +12,7 @@ from app import a_caso, codice_fiscale, coniugazioni, cucina, feste_e_giorni, fo
 from datetime import datetime
 from zoneinfo import ZoneInfo
 ORA = datetime(2027, 1, 1, 9, 20, tzinfo=ZoneInfo("Europe/Rome"))
-GIUSTE = {"metti un timer di 10 minuti", "quando torna l'ora solare", "quando è Pasquetta nel 2027", "quando è carnevale 2027", "quando è pasqua nel 2027",
+GIUSTE = {"19 marzo è festa?", "il 2 novembre si lavora?", "il 4 ottobre si lavora", "il 6 gennaio è festa?", "metti un timer di 10 minuti", "quando torna l'ora solare", "quando è Pasquetta nel 2027", "quando è carnevale 2027", "quando è pasqua nel 2027",
           "logaritmo in base 2 di 8", "numero antiviolenza", "numero dei pompieri", "numero dell'ambulanza", "seno di 30 gradi",
           "arancie o arance", "ciliege o ciliegie si scrive", "il plurale di camicia?", "nessun altro con l'apostrofo o senza", "nessun altro o nessun'altro", "plurale di dialogo", "plurale di osso", "plurale di psicologo", "senti quanto sale metto nell'acqua per mezzo chilo di pasta", "plurale di spiaggia", "plurale di uovo",
           "si scrive qual è o qual'è con l'apostrofo", "un amico o un'amico con l'apostrofo",

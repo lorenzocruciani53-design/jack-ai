@@ -792,5 +792,10 @@
   "anche": ["wmic non è riconosciuto come comando", "come metto la data nel nome della cartella in uno script", "backup automatico di una cartella con powershell", "robocopy ogni giorno in automatico", "task scheduler copia cartella", "operazione pianificata che copia i documenti"],
   "sapere": "Nel Blocco note salvare copia.ps1 con una riga: robocopy ([Environment]::GetFolderPath(\"MyDocuments\")) \"D:\\Copie\\$(Get-Date -Format yyyy-MM-dd)\" /E. Trova da sola i Documenti e crea ogni giorno una cartella con la data. Provarla. Poi Utilità di pianificazione > Crea attività di base > Ogni giorno > ora > Avvio programma: powershell.exe; argomenti: -ExecutionPolicy Bypass -File \"C:\\Script\\copia.ps1\". Nelle proprietà spuntare l'avvio appena possibile se il PC era spento. Il disco deve essere collegato. Ogni tanto aprire una copia per prova.",
   "mai": "Niente wmic per avere la data: Microsoft l'ha tolto da Windows 11 nel 2026 e quei vecchi script .bat non funzionano più.",
-  "fonte": "https://support.microsoft.com/help/5067470"}
+  "fonte": "https://support.microsoft.com/help/5067470"},
+ {"nome": "Somma, media e conti semplici in Excel",
+  "chiede": ["excel somma", "come si fa la somma in excel", "formula della media in excel", "sommare una colonna in excel", "contare le celle piene in excel", "moltiplicare due celle in excel"],
+  "anche": ["somma automatica excel", "fare i totali in excel", "sottrazione in excel", "percentuale in excel", "formule base di excel", "come si scrive una formula in excel", "trascinare la formula", "massimo e minimo in excel"],
+  "sapere": "Ogni formula comincia con =. Somma: =SOMMA(B2:B20), o ci si mette sotto la colonna e si preme Alt e = insieme. Media: =MEDIA(B2:B20). Quante celle con numeri: =CONTA.NUMERI(B2:B20), con qualunque cosa: =CONTA.VALORI(B2:B20). Il più grande e il più piccolo: =MAX e =MIN. Conti fra celle: =B2-C2, =B2*C2, =B2/C2. Il 22% di B2: =B2*22%. Per ripeterla sulle altre righe si trascina il quadratino in basso a destra della cella; per tenere ferma una cella si mettono i dollari, $E$1. In Google Fogli sono uguali.",
+  "mai": "Se il totale viene 0 o salta un numero, quel numero è scritto come testo: di solito sta a sinistra nella cella o ha il punto al posto della virgola."}
 ]

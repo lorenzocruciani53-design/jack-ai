@@ -74,11 +74,14 @@ funzionare allenare accettare rifiutare rispettare meritare ringraziare perdonar
 _ARE = list(dict.fromkeys(v for v in _ARE if not v.endswith("_")))
 _I_ACCENTATA = {"spiare", "sciare", "inviare", "avviare", "rinviare", "deviare"}   # «io invìo»: due i (tu invii, loro inviino)
 _CON_ESSERE = set("""essere stare andare venire uscire partire arrivare entrare tornare ritornare restare rimanere diventare nascere morire cadere ricadere accadere avvenire succedere salire_ scendere_ crescere_ piacere dispiacere parere apparire scomparire sparire riuscire intervenire svenire divenire giungere esistere arrossire dimagrire costare emergere convenire_ prevalere_ appartenere_ dipendere consistere evadere_ valere""".split())
-_TUTTI_E_DUE = set("salire risalire scendere correre crescere vivere volare saltare cambiare cominciare iniziare finire guarire migliorare passare bruciare gelare fuggire_ mancare invecchiare girare aumentare diminuire esplodere marcire appassire fiorire esaurire fondere ingrandire convenire prevalere appartenere evadere fallire somigliare bollire ardere splendere proseguire scattare cessare trascorrere".split())
+_TUTTI_E_DUE = set("giacere sedere salire risalire scendere correre crescere vivere volare saltare cambiare cominciare iniziare finire guarire migliorare passare bruciare gelare fuggire_ mancare invecchiare girare aumentare diminuire esplodere marcire appassire fiorire esaurire fondere ingrandire convenire prevalere appartenere evadere fallire somigliare bollire ardere splendere proseguire scattare cessare trascorrere".split())
 
 
 def _spezza(dati: dict, pre: str) -> dict:
     return {k: " ".join(pre + x for x in v.split()) if k in ("p", "c", "rt", "imp", "ci") else pre + v if v and isinstance(v, str) else v for k, v in dati.items()}
+
+
+_SOLO_TERZA = ("accadere", "avvenire")
 
 
 @lru_cache(maxsize=1)
@@ -93,7 +96,8 @@ def _tabella() -> dict[str, dict]:
     for v in _DURRE:
         pre = v[:-5]
         t[v] = {k: x.replace("condu", pre + "du").replace("condo", pre + "do") if isinstance(x, str) else x for k, x in t["condurre"].items()}
-    t["accadere"] |= dict(solo3=True); t["avvenire"] |= dict(solo3=True)
+    for v in _SOLO_TERZA:
+        t[v] = t.get(v, {}) | dict(solo3=True)
     for v in _ISC:
         t.setdefault(v, {})["isc"] = True
     for v in (*_IRE, *_ARE):
@@ -154,10 +158,11 @@ def forme(inf: str) -> dict[str, list[str]] | None:
     cond = [f + x for x in ("ei", "esti", "ebbe", "emmo", "este", "ebbero")]
     tu = d["im"] if "im" in d else pres[2] if are else pres[1]
     imper = ["", tu, cong[2], pres[3], d.get("v") or pres[4], cong[5]] if tu else []
-    ger = d.get("g") or debole + "ndo"
-    if ire:
-        ger = rad + "endo"
+    ger = d.get("g") or (rad + "endo" if ire else debole + "ndo")
     pp = d["pp"] if "pp" in d else rad + {"a": "ato", "e": "uto", "i": "ito"}[voc]
+    if d.get("solo3"):   # accadere, avvenire, piovere: esistono solo «accade» e «accadono»
+        pres, imp, rem, fut, cong, ci, cond = ([x if i in (2, 5) else "" for i, x in enumerate(y)] for y in (pres, imp, rem, fut, cong, ci, cond))
+        imper = []
     return {"presente": pres, "imperfetto": imp, "passato remoto": rem, "futuro": fut, "congiuntivo presente": cong, "congiuntivo imperfetto": ci, "condizionale": cond, "imperativo": imper, "gerundio": [ger], "participio": [pp] if pp else []}
 
 
@@ -185,7 +190,7 @@ def _composto(inf: str, tempo: str) -> list[str]:
         return []
     con_essere, pp = inf in _CON_ESSERE, forme(inf)["participio"][0]
     aus = forme("essere" if con_essere else "avere")[_COMPOSTI[tempo]]
-    return [f"{a} {pp[:-1] + ('o/a' if i < 3 else 'i/e') if con_essere else pp}" for i, a in enumerate(aus)]
+    return [f"{a} {pp[:-1] + ('o/a' if i < 3 else 'i/e') if con_essere else pp}" if inf not in _SOLO_TERZA or i in (2, 5) else "" for i, a in enumerate(aus)]
 
 
 def risposta(testo) -> str:
@@ -193,7 +198,7 @@ def risposta(testo) -> str:
     if not isinstance(testo, str) or not 10 <= len(testo) <= 110 or "\n" in testo:
         return ""
     t = " ".join(testo.replace("’", "'").split()).strip(" ?!.").lower()
-    if (m := _TUTTO.match(t)) and (dati := forme(m["v"])) and m["v"] not in ("accadere", "avvenire"):
+    if (m := _TUTTO.match(t)) and (dati := forme(m["v"])) and m["v"] not in _SOLO_TERZA:
         tempi = [x for x in ("presente", "imperfetto", "passato remoto", "futuro", "congiuntivo presente", "congiuntivo imperfetto", "condizionale")]
         gruppi = "\n\n".join("| | " + " | ".join(x.capitalize() for x in g) + " |\n|" + "---|" * (len(g) + 1) + "\n" + "\n".join(f"| {p} | " + " | ".join(dati[x][i] for x in g) + " |" for i, p in enumerate(PERSONE)) for g in (tempi[:4], tempi[4:]))
         return f"**{m['v'].capitalize()}**, gerundio {dati['gerundio'][0]}" + (f", participio {dati['participio'][0]}" if dati["participio"] else "") + f".\n\n{gruppi}"
@@ -202,7 +207,7 @@ def risposta(testo) -> str:
         if not m or (dati := forme(m["v"])) is None:
             continue
         inf, tempo = m["v"], list(_TEMPI)[next(i for i in range(len(_TEMPI)) if m[f"t{i}"])]
-        if inf in ("accadere", "avvenire") or tempo == "imperativo" and not dati["imperativo"]:
+        if tempo == "imperativo" and not dati["imperativo"]:
             return ""
         sue = _composto(inf, tempo) if tempo in _COMPOSTI else dati[tempo]
         if not sue:
