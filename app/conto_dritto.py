@@ -75,8 +75,14 @@ def _sotto(dati: bytes, a: dict) -> dict:
     _libro, f, t = valori_mancanti._apri(dati, a)
     quale, che = liscio(str(a["quale"])).strip(" .:"), _SOMMA.match(str(a["valore"]).lstrip())["che"].lower()
     colonna = _colonna(t, a.get("colonna") or a["quale"])
-    if colonna is None or not t.testa or t.totali or a.get("nome_colonna"):
+    if colonna is None or not t.testa or a.get("nome_colonna"):
         return {}
+    if t.totali:   # la riga dei totali c'e' gia': va li', nella sua colonna
+        c, lettere = colonna, ""
+        while c > 0:
+            c, resto = divmod(c - 1, 26)
+            lettere = chr(65 + resto) + lettere
+        return {"casella": f"{lettere}{t.totali[-1]}"} if _colonna(t, a["quale"]) is not None and not f.si_legge(t.totali[-1], colonna).strip() else {}
     if any(liscio(f.si_legge(r, c)).strip(" .:") == quale for r in t.dati for c in t.nomi) or not (_colonna(t, a["quale"]) is not None or _E_UN_TOTALE.match(quale)):
         return {}
     prima = next((c for c in sorted(t.nomi) if c != colonna and t.nomi[c] and not _di_date(f, t, c) and any(re.search(r"[^\W\d_]{2}", f.si_legge(r, c)) for r in t.dati)), None)
@@ -91,5 +97,7 @@ async def in_fondo(a: dict, chiedi) -> tuple[dict, str]:
     if dati:
         with contextlib.suppress(Exception):
             if riga := await argini.in_corsia("documenti", _sotto, dati, a):
+                if riga.get("casella"):
+                    return {**{k: v for k, v in a.items() if k not in ("quale", "colonna", "tutte")}, **riga}, f"\n(La riga dei totali c'era già: l'ho scritto lì, in {riga['casella']}.)"
                 return {**{k: v for k, v in a.items() if k not in ("quale", "colonna", "valore", "tutte")}, "che": "aggiungi", **riga}, "\n(Quella riga non c'era: ho aggiunto io in fondo la riga del totale.)"
     return a, ""

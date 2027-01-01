@@ -3831,6 +3831,8 @@ def _scrivi(L: _Lavoro) -> None:
         scelte = _righe_scelte(L, t, False)
         sua = _quale_colonna(t, a["colonna"]) if a.get("colonna") else 0
         posti = [(r, _colonna_dove(t, a, r, sua)) for r in scelte]
+    if t and t.testa and _formula_detta(v) and any(r == t.testa for r, _c in posti):   # il totale scritto sopra al titolo della colonna (1/1/2027)
+        raise Errore(f"{lettera(posti[0][1])}{t.testa} e' il titolo della colonna «{t.nomi.get(posti[0][1]) or lettera(posti[0][1])}», e un conto li' lo cancellerebbe. Un totale in fondo: che=\"aggiungi\", con la riga nuova. Un conto in ogni riga: che=\"colonna\"")
     righe = L.righe = sorted({r for r, _c in posti})
     L.come_e = lambda: [_in_parole(f, t, r, posti) for r in righe[:_ELENCO]]
     _non_da_sole(L, posti)

@@ -54,6 +54,21 @@ for riga1, titolo in ((4, True), (2, False)):
             sotto = x.get(riga1 + 5, {})
             ver(sotto.get(6) == 34.5 and "otale" in " ".join(str(c) for c in sotto.values()), "e il totale sta in una riga sua, in fondo", sotto)
 
+# la riga del totale c'era gia', per un'altra colonna
+ospiti()
+w = load_workbook(DOC / "ospiti dicembre.xlsx")
+for c, x in zip("ABCDEF", ("Totale", None, None, None, "=SUM(E4:E8)", None)):
+    w.active[f"{c}9"] = x
+w.save(DOC / "ospiti dicembre.xlsx")
+jack(CHIEDE, LEGGE, [("pc_foglio", {"file": F, "che": "colonna", "nome_colonna": "Tassa", "valori": "=MIN(C4-D4,5)*E4*1.5"})], [("pc_foglio", {"file": F, "che": "scrivi", "quale": "Tassa", "colonna": "Tassa", "valore": "=SOMMA(F4:F8)"})],
+     "Devi versare 34,50 euro. Di Anna Serra nel foglio manca la partenza, e non è nel totale.")
+x = conti()
+ver(x[3][6] == "Tassa" and x[9].get(6) == 34.5 and x[9][1] == "Totale" and 10 not in x, "il totale va nella riga dei totali che c'era già", (x[3], x[9], x.get(10)))
+# un conto sopra al titolo non si scrive mai
+ospiti()
+r, v = jack("In ospiti dicembre nei documenti metti nella colonna Adulti il doppio di quello che c'è", LEGGE, [("pc_foglio", {"file": F, "che": "scrivi", "quale": "Adulti", "colonna": "Adulti", "valore": "=E4*2"})], "Non ci sono riuscito.")
+ver(load_workbook(DOC / "ospiti dicembre.xlsx").active["E3"].value == "Adulti" and "titolo della colonna «Adulti»" in "\n".join(str(m["content"]) for x in v for m in x), "e il titolo resta dov'è")
+
 # dove la differenza va lasciata com'e'
 ospiti()
 w = load_workbook(DOC / "ospiti dicembre.xlsx")
