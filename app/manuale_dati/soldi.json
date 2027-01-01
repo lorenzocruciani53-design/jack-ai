@@ -1154,5 +1154,11 @@
   "anche": ["ho fatto un ambo quanto mi danno netto", "vincita 10elotto tasse", "ho perso la schedina vincente"],
   "sapere": "Firmare dietro la schedina, fotografarla e tenerla intera: senza l'originale non pagano. Lotto: entro 60 giorni; le vincite piccole in ricevitoria, oltre 10.500 euro a uno sportello Intesa Sanpaolo o all'ufficio premi. Tasse già tolte: 8% sul Lotto, 11% sul 10eLotto. SuperEnalotto: fino a 500 euro niente tasse; sulla parte oltre, dal 2025 si trattiene 15% fino a 1.000, 18% fino a 10.000, 21% fino a 50.000, 23% fino a 10 milioni, 25% oltre. Entro 60 giorni in ricevitoria per le piccole, 90 per le più grandi, in un punto Sisal. Non vanno nel 730. Se è grossa: non dirlo in giro.",
   "fino": "2028-01-01",
-  "fonte": "https://www.altroconsumo.it/soldi/imposte-e-tasse/news/tasse-superenalotto"}
+  "fonte": "https://www.altroconsumo.it/soldi/imposte-e-tasse/news/tasse-superenalotto"},
+ {"nome": "Carta bloccata: PIN sbagliato o ingoiata dallo sportello",
+  "chiede": ["carta bloccata", "ho sbagliato il pin del bancomat tre volte", "il bancomat mi ha mangiato la carta", "la carta non funziona più cosa faccio"],
+  "anche": ["carta rifiutata alla cassa", "pin del bancomat dimenticato", "carta ritirata dallo sportello"],
+  "sapere": "Dopo tre PIN sbagliati la carta si blocca per sicurezza. Guardare nell'app della banca: spesso si rivede il PIN o si sblocca da lì; se no si chiama il numero della propria banca. A volte basta aspettare il giorno dopo, in altri serve una carta nuova. Se lo sportello l'ha trattenuta: in orario di apertura entrare subito in filiale con un documento; se è chiuso o di un'altra banca, chiamare e farla bloccare, poi chiedere la nuova. Non allontanarsi se la fessura sembra manomessa, e non accettare aiuto da sconosciuti. Rifiutata alla cassa: può essere il limite di spesa, il saldo o la scadenza.",
+  "mai": "Nessuna banca chiede il PIN per telefono, per messaggio o per email: chi lo chiede è un truffatore.",
+  "fonte": "https://www.facile.it/carta-di-credito/news/che-cosa-fare-quando-lo-sportello-bancomat-trattiene-la-carta.html"}
 ]
