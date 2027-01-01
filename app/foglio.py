@@ -983,6 +983,25 @@ class _Oggetto:
         self.colonne = [_leggibile(b.get("name", "")) for m in _segno("tableColumn").finditer(x) if (b := _attributi(m[2])) is not None]
 
 
+def _su_due_righe(f: _Foglio, r: int, c1: int, c2: int) -> dict[int, str]:
+    """«Mattina | | Pomeriggio |» sopra a «Giorno | Alla guida | Soccorritore | Alla guida | Soccorritore»: {colonna: «Soccorritore Pomeriggio»}. {} = i nomi non si ripetono, o sopra non c'e' niente che li distingua
+    (1/1/2027: i turni dell'ambulanza risultavano senza nomi, e un cambio del pomeriggio e' finito alla mattina)."""
+    nomi = {c: t for c in range(c1, c2 + 1) if (t := " ".join(f.si_legge(r, c).split()))}
+    if r < 2 or len(nomi) < 3 or len({t.lower() for t in nomi.values()}) == len(nomi):
+        return {}
+    sopra = {c: t for c in range(c1, c2 + 1) if (k := f.celle.get(r - 1, {}).get(c)) is not None and _specie(f, k) == "testo" and (t := " ".join(f.si_legge(r - 1, c).split()))}
+    if not 2 <= len(sopra) < len(nomi) or len({t.lower() for t in sopra.values()}) < len(sopra) or any(len(t) > 40 for t in sopra.values()):
+        return {}
+    unite = {x1: x2 for x1, r1, x2, r2 in f.unite() if r1 == r - 1 == r2}
+    inizi, gruppo = sorted(sopra), {}
+    for i, c in enumerate(inizi):
+        fine = unite.get(c) or (inizi[i + 1] - 1 if i + 1 < len(inizi) else c2)
+        corto = re.sub(r"\s{0,5}\([^()]{0,40}\)", "", sopra[c]).strip(" -:") or sopra[c]
+        gruppo.update(dict.fromkeys(range(c, fine + 1), corto))
+    interi = {c: f"{t} {gruppo[c]}" if gruppo.get(c) and gruppo[c].lower() != t.lower() else t for c, t in nomi.items()}
+    return interi if len({t.lower() for t in interi.values()}) == len(interi) else {}
+
+
 class _Tabella:
     """«testa»: la riga dei nomi (0 = non c'e'); «dati»: le righe dei dati; «ultima»: l'ultima dove c'e' scritto qualcosa; «fine»: fin dove e' gia' preparata (caselle bordate, formule pronte);
     «totali»: le righe dei totali; «gruppi»: se i dati sono a pezzi, ognuno col suo totale, (prima riga, ultima, la riga del suo totale)."""
@@ -992,7 +1011,7 @@ class _Tabella:
         self.prima = dati[0] if dati else testa + 1 if testa else 1
         self.ultima = self.fine = dati[-1] if dati else self.prima - 1
         self.cima, self.giorni = testa, {}   # l'ultima riga dei titoli; se in cima ci sono i giorni, {colonna: (giorno, mese, anno)}
-        self.nomi = {c: self._nome(c) for c in range(c1, c2 + 1)}
+        self.nomi = {c: self._nome(c) for c in range(c1, c2 + 1)} | (_su_due_righe(foglio, testa, c1, c2) if testa else {})
 
     def coi_giorni(self, da: int, giorni: list, cima: int) -> None:
         """In cima ci sono i giorni. I nomi che mancano stanno nella riga sopra («Nome | Reparto | v | s | d», e sotto i numeri)."""
@@ -1108,7 +1127,7 @@ class _Cercatore:
         specie, testi = [self.specie(r, c) for c in cc], [f.si_legge(r, c).strip() for c in cc]
         scritti = [t for t, s in zip(testi, specie) if s == "testo"]
         anni = all(s == "testo" or s == "data" or s == "numero" and re.fullmatch(r"(?:19|20)\d\d", t) for s, t in zip(specie, testi))
-        if not anni or (specie[0] != "testo" and not (sotto and cc[0] > min(larga))) or any(map(_sembra_un_dato, scritti)) or _TOTALE.match(testi[0]) or len(set(map(str.lower, testi))) < 0.7 * len(testi):
+        if not anni or (specie[0] != "testo" and not (sotto and cc[0] > min(larga))) or any(map(_sembra_un_dato, scritti)) or _TOTALE.match(testi[0]) or len(set(map(str.lower, testi))) < 0.7 * len(testi) and not _su_due_righe(f, r, self.c1, self.c2):
             return 0
         punti = len(cc) / len(larga)
         diverse = [c for c, s in zip(cc, specie) if s == "testo" and sotto and sum(1 for q in sotto if self.specie(q, c) not in ("testo", "")) * 2 > sum(1 for q in sotto if self.specie(q, c))]

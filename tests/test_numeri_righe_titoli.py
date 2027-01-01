@@ -74,4 +74,37 @@ dice = lambda perche, uscita="latte: 12000 ml": json.dumps({"smentite": [{"chied
 CH = "vorrei una riga sola per ogni ingrediente, col totale"
 for perche, tiene in (("per 30 persone servono 200 ml × 30 = 6000 ml di latte, non 12000 ml", False), ("60 g x 30 = 1800 g, non 3600 g", False), ("il totale doveva essere 2,5 kg - 300 g = 2200 g", False), ("il latte compare due volte, una per ogni colazione, invece di una riga sola", True), ("manca lo zafferano, che nelle ricette c'è", True)):
     ver(bool(P.smentite(dice(perche), CH, USCITA)) == tiene, f"{'vale' if tiene else 'un conto a mente'}: {perche}")
+
+# ---- i nomi delle colonne su due righe: la mattina e il pomeriggio
+import datetime  # noqa: E402
+
+
+def turni(unite=True, orari="Mattina (7-14)"):
+    pulita()
+    w = openpyxl.Workbook()
+    f = w.active
+    f.title = "Turni"
+    f.append(["Turni ambulanza - dal 4 al 17 gennaio 2027"])
+    f.append([None, orari, None, "Pomeriggio (14-21)", None])
+    f.append(["Giorno", "Alla guida", "Soccorritore", "Alla guida", "Soccorritore"])
+    for g, riga in ((9, ("Dina Moro", "Nora Villa", "Marco Riva", "Marco Bassi")), (10, ("Ugo Tozzi", "Sara Greco", "Ivo Longo", "Elio Pace")), (11, ("Lea Conti", "Elio Pace", "Dina Moro", "Marco Bassi"))):
+        f.append([datetime.date(2027, 1, g), *riga])
+    if unite:
+        f.merge_cells("B2:C2"), f.merge_cells("D2:E2"), f.merge_cells("A1:E1")
+    w.save(DOC / "turni.xlsx")
+    return [[c.value for c in r] for r in f.iter_rows(min_row=4)]
+
+
+def adesso():
+    return [[c.value for c in r] for r in openpyxl.load_workbook(DOC / "turni.xlsx").active.iter_rows(min_row=4)]
+
+
+CAMBI = "in turni.xlsx riporta i cambi: sabato 9 pomeriggio al posto di Marco Bassi viene Sara Greco"
+for unite in (True, False):
+    erano = turni(unite)
+    r, volte = jack(CAMBI, [("pc_foglio", {"file": ["Documenti/turni.xlsx"], "che": "guarda"})], [("pc_foglio", {"file": ["Documenti/turni.xlsx"], "che": "compila", "righe": [{"Giorno": "2027-01-09", "Soccorritore Pomeriggio": "Sara Greco"}]})],
+                    *["Ho messo Sara Greco al posto di Marco Bassi sabato 9 gennaio, di pomeriggio."] * 4)
+    sono = adesso()
+    ver(sono[0][4] == "Sara Greco" and sono[0][1:4] == erano[0][1:4] and sono[1:] == [[datetime.datetime.combine(x[0], datetime.time()), *x[1:]] for x in erano[1:]], f"il pomeriggio e' il pomeriggio (caselle {'unite' if unite else 'sciolte'})", (sono, [str(m["content"])[:400] for m in volte[-1] if m.get("role") == "tool"]))
+    ver(any("«Soccorritore Pomeriggio»" in str(m.get("content")) and "«Alla guida Mattina»" in str(m.get("content")) for m in volte[-1]), "e si chiama cosi' anche quando lo guarda")
 fine()
