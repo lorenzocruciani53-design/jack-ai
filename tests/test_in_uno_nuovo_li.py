@@ -16,6 +16,7 @@ for vuole, crea, q in (("Desktop", True, "Scrivimi la lettera di disdetta (Word)
                        ("Desktop", True, "Prepara per Ines la ricevuta (in formato pdf) sul desktop."), ("", False, "Convertimi la lettera in Word sul desktop"), ("", False, "Stampa il volantino in pdf sul desktop"),
                        ("", False, "Ho un preventivo in pdf sul desktop: fammi il totale"), ("", False, "C'è il contratto (pdf) nei documenti, preparami una risposta"), ("", True, "Preparami una sintesi della relazione in Word nei Documenti")):
     ver(L.cartella_chiesta(q) == vuole and N.da_creare(q) == crea, f"{vuole or 'niente'}: «{q}»", (L.cartella_chiesta(q), N.da_creare(q)))
+ver(L.cartella_chiesta("preparami il verbale della riunione e lascialo sul desktop") == "Desktop" and L.cartella_chiesta("il verbale lascialo sul desktop, e preparami la convocazione") == "", "«e lascialo sul desktop»: quello appena fatto")
 ver(not N.da_creare("Fammi un riassunto del contratto (pdf) sul desktop"), "il contratto (pdf) è quello da leggere")
 
 fine()
