@@ -228,6 +228,13 @@ chk("dividere un conto non è chiedere di pagare", not pagamenti_detti.genere("d
 R = "```testo\nRicevuta\n\nData: 31/12/2026\nPrestatore: Anna Bianchi\nCliente: Mario Verdi\n\nImporto: 300,00 €\n\nRicevuto quanto sopra per prestazione occasionale.\n```"
 fatto = file_promesso.dal_testo("fammi una ricevuta in pdf per 300 euro a Mario Verdi", R)
 chk("la ricevuta corta diventa un PDF", fatto and fatto[0] == "application/pdf" and "Mario Verdi" in PdfReader(io.BytesIO(fatto[1])).pages[0].extract_text())
+for no in ("sudoku: come si risolve?", "sudoku, trucchi per i difficili", "cruciverba: 5 lettere, capitale della Norvegia", "cruciverba di oggi del giornale, 3 verticale: fiume francese", "parole nascoste nel testo di Dante", "cartello vietato fumare dove si compra?", "fammi un cartello stradale"):
+    chk(f"vuole una mano, non un foglio: {no[:50]}", S.chiesto(no) is None, S.chiesto(no))
+for si, atteso in {"fammi un cartello vietato fumare": {"tipo": "cartello", "scritta": "Vietato fumare"}, 'fammi il cartello "Torno subito" da stampare': {"tipo": "cartello", "scritta": "Torno subito"},
+                   "parole nascoste: casa, mare, sole, luna": {"tipo": "nascoste", "quante": 4, "tema": "", "parole": ["casa", "mare", "sole", "luna"], "bimbi": False}, "tombola da stampare 6 cartelle": {"tipo": "tombola", "quante": 6},
+                   "fammi le etichette per i barattoli: sale, zucchero, farina": {"tipo": "etichette", "testi": ["Sale", "Zucchero", "Farina"], "quante": 3}}.items():
+    chk(f"il foglio giusto: {si[:50]}", S.chiesto(si) == atteso, S.chiesto(si))
+chk("«parole di 5 lettere» non e' l'elenco", (S.chiesto("fammi un cruciverba con parole di 5 lettere") or {}).get("parole") == [], S.chiesto("fammi un cruciverba con parole di 5 lettere"))
 chk("un testo corto senza chiederlo in PDF no", file_promesso.dal_testo("scrivimi una ricevuta per 300 euro", R) is None)
 
 prima = time.process_time()

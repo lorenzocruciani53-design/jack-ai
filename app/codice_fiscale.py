@@ -49,7 +49,7 @@ def calcola(cognome: str, nome: str, nato: date, donna: bool, luogo: str) -> str
     return q + controllo(q)
 
 
-_CHIEDE = re.compile(r"(?i)\b(?:calcol\w+|dammi|fammi|trov\w+|dimmi|qual\s?[eè]|genera\w*|mi serve|scrivi\w*)\b[^.?!\n]{0,40}\bcodice fiscale (?:di|per)\s+")
+_CHIEDE = re.compile(r"(?i)\A\s{0,5}(?:il )?codice fiscale (?:di|per)\s+|\b(?:calcol\w+|dammi|fammi|trov\w+|dimmi|qual\s?[eè]|genera\w*|mi serve|scrivi\w*)\b[^.?!\n]{0,40}\bcodice fiscale (?:di|per)\s+")
 _DATI = re.compile(r"(?i)\A([^\W\d_][^\W\d_'’]*(?: [^\W\d_][^\W\d_'’]*){1,4}),? (?:che )?(?:[eè] )?(nat[oa]) (?:nel comune di|ad|a|in) ([^\d,(]{2,40}?)(?: ?\([a-z]{2}\))?,? (?:il |l['’] ?|in data )?(\d{1,2})(?:°|º)?(?: (?:di )?([a-z]+) (?:del )?|[/.-](\d{1,2})[/.-])((?:19|20)\d\d)\b")
 _DATI_2 = re.compile(r"(?i)\A([^\W\d_][^\W\d_'’]*(?: [^\W\d_][^\W\d_'’]*){1,4}),? (?:che )?(?:[eè] )?(nat[oa]) (?:il |l['’] ?)?(\d{1,2})(?:°|º)?(?: (?:di )?([a-z]+) (?:del )?|[/.-](\d{1,2})[/.-])((?:19|20)\d\d),? (?:nel comune di|ad|a|in) ([^\d,(.?!]{2,40})")
 

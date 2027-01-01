@@ -12,12 +12,12 @@ from . import campi
 _QR = r"(?:qr ?-?(?: ?code)?|codice qr|codici qr)"
 _LO_VUOLE = re.compile(rf"\b(?:fa(?:mmi|i|cci|re|rmi)|crea(?:mi|re|rmi)?|gener(?:a|ami|are|armi)|mi serv(?:e|irebbe)|vorrei|voglio|dammi|manda(?:mi)?|prepara(?:mi)?|ho bisogno di|puoi farmi|mi fai|mi crei) (?:\w+ ){{0,3}}?{_QR}\b|^\W*(?:un )?{_QR} (?:per|con|che|del|di) ")
 # «Come faccio a leggere un QR?», «il QR di WhatsApp»: non e' da fare.
-_ALTRO = re.compile(r"\b(?:come (?:si|faccio|funziona|leggo)|legger\w*|leggi|scansion\w+|inquadr\w+ (?:il|un) qr (?:di|del)|whatsapp web|green pass|cos'e|che cos|truff\w+|sicur\w+|excel|tabella|python|script|app (?:che|per)|programma|pagina web|\d+ (?:qr|codici))\b")
+_ALTRO = re.compile(r"\b(?:a (?:cosa|che) serv\w+|come (?:si|faccio|funziona|leggo)|legger\w*|leggi|scansion\w+|inquadr\w+ (?:il|un) qr (?:di|del)|whatsapp web|green pass|cos'e|che cos|truff\w+|sicur\w+|excel|tabella|python|script|app (?:che|per)|programma|pagina web|\d+ (?:qr|codici))\b")
 _LINK = re.compile(r"https?://[^\s<>\"'«»)]+|(?<![@\w.])(?:www\.)?(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+(?:it|com|net|org|eu|space|app|shop|store|online|info|io|me|site|dev|page|biz|tv|link)(?:/[^\s<>\"'«»)]*)?(?![\w@])", re.I)
 _MAIL = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
 _NUMERO = re.compile(r"(?<![\w./])(?:\+|00)?\d(?:[ .-]?\d){7,13}(?![\w/])")
 _WIFI = re.compile(r"\bwi-? ?fi\b|\brete (?:di casa|del (?:locale|bar|negozio))\b", re.I)
-_RETE = re.compile(r"\b(?:rete|nome|ssid|si chiama|chiamata)(?: (?:e'|è|della rete|si chiama|del wi-?fi))*\s*[:=]?\s*(?:[«\"“']([^»\"”']{1,32})[»\"”']|([^\s,;]{1,32}))", re.I)
+_RETE = re.compile(r"\b(?:rete|nome|ssid|si chiama|chiamata)(?: (?:e'|è|della rete|rete|si chiama|del wi-?fi))*\s*[:=]?\s*(?:[«\"“']([^»\"”']{1,32})[»\"”']|([^\s,;]{1,32}(?: (?!(?:e |con |la |è ){0,3}(?:password|pass|chiave|psw|pw|con|e|per|grazie)\b)[^\s,;]{1,32}){0,4}))", re.I)
 _CHIAVE = re.compile(r"\b(?:password|pass|chiave|psw|pw)(?: (?:e'|è|del wi-?fi))*\s*[:=]?\s*(?:[«\"“']([^»\"”']{8,63})[»\"”']|(\S{8,63}))", re.I)
 _VIRGOLETTE = re.compile(r"[«\"“]([^»\"”]{1,300})[»\"”]")
 _DI_PRIMA = re.compile(r"\b(?:sito|app|gioco|pagina|link|quello)\b(?: (?:\w+ ){0,3}?(?:hai fatto|abbiamo fatto|di prima|di sopra|appena))?|\bquest[oa]\b")
@@ -38,7 +38,7 @@ def _protetto(s: str) -> str:
 def contenuto(testo: str) -> tuple[str, str]:
     """(quello che va nel codice, che cosa succede quando si inquadra), ("", "") se non c'e'."""
     if _WIFI.search(testo):
-        rete = next((x for m in _RETE.finditer(testo) if (x := (m[1] or m[2]).strip()) and x.lower() not in _NOMI_VUOTI), "")
+        rete = next((x for m in _RETE.finditer(testo) if (x := (m[1] or m[2]).strip()) and len(x) <= 32 and (x.lower() not in _NOMI_VUOTI or x == "Casa")), "")
         chiave = _CHIAVE.search(testo)
         if rete and chiave:
             return f"WIFI:T:WPA;S:{_protetto(rete)};P:{_protetto(chiave[1] or chiave[2])};;", f"si collega al Wi-Fi «{rete}» senza scrivere la password"

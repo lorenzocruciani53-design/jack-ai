@@ -607,14 +607,14 @@ def fogli_nascoste(parole: list[str], titolo: str = "", caso: random.Random | No
 
 # ------------------------------------------------------------------ le etichette
 
-def fogli_etichette(testi: list[str], quante: int = 24) -> tuple[list, int]:
+def fogli_etichette(testi: list[str], quante: int = 24, almeno: int = 8) -> tuple[list, int]:
     """Fogli A4 di etichette tutte uguali, o una per testo. (fogli, quante per foglio)"""
     testi = [t for t in ("\n".join(filter(None, map(_leggibile, str(x or "").splitlines())))[:200] for x in testi) if t][:240]
     if not testi:
         raise ValueError("manca cosa scrivere sulle etichette.")
     if len(testi) == 1:
         testi = testi * max(1, min(240, quante))
-    per_foglio = next((n for n in (8, 10, 14, 21, 24, 40, 65) if n >= len(testi)), 24)
+    per_foglio = next((n for n in (8, 10, 14, 21, 24, 40, 65) if n >= max(len(testi), almeno)), 24)
     colonne = {8: 2, 10: 2, 14: 2, 21: 3, 24: 3, 40: 4, 65: 5}[per_foglio]
     righe, fogli = per_foglio // colonne, Fogli()
     larga, alta = (LARGO - 120) / colonne, (ALTO - 120) / righe
@@ -851,7 +851,7 @@ _NUM = {"un": 1, "uno": 1, "una": 1, "due": 2, "tre": 3, "quattro": 4, "cinque":
 
 
 # La cosa da disegnare viene subito dopo «fammi»: «mi serve un regalo per la nonna, le piacciono i cruciverba» non ne chiede uno (31/12/2026).
-_COSA = r"(?:sudoku|cruciverb\w+|parole (?:crociate|intrecciate|nascoste)|crucipuzzle|crucinteressi|cerca ?parole|trova le parole|word ?search|etichett\w+|grafic[oi]|istogramm\w+|diagramma a|cartell[ioae]|calendario|bigliett[oi] da visita|attestato|segnapost[oi]|menu|invit[oi]|volantin[oi]|locandin[ae])\b"
+_COSA = r"(?:sudoku|cruciverb\w+|parole (?:crociate|intrecciate|nascoste)|crucipuzzle|crucinteressi|cerca ?parole|trova le parole|word ?search|etichett\w+|grafic[oi]|istogramm\w+|diagramma a|cartell[ioae]|calendario|bigliett[oi] da visita|attestato|segnapost[oi]|tombola da stampare|menu|invit[oi]|volantin[oi]|locandin[ae])\b"
 _IN_MEZZO = r"(?:(?:un|uno|una|il|lo|la|i|gli|le|dei|delle|degli|del|qualche|altr[oaie]|nuov[oaie]|bel|bell[oaie]|piccol[oaie]|semplic[ei]|facil[ei]|medi[oa]|difficil[ei]|per favore|vedere|foglio|pagina|schema|pdf|in|con|di|\d{1,3}|due|tre|quattro|cinque|sei|otto|dieci|dodici|venti) )*"
 _LO_CHIEDE = re.compile(rf"(?:\b{_FAI} (?:(?:mi|me) )?{_IN_MEZZO}|^{_IN_MEZZO}){_COSA}")
 
@@ -915,14 +915,22 @@ def _avviso(testo: str) -> dict | None:
     return {"tipo": "avviso", "che": m[1].lower(), "titolo": titolo[:1].upper() + titolo[1:], "righe": righe}
 
 
+# «Come si risolve un sudoku?», «cruciverba: cinque lettere, capitale della Norvegia»: vuole una mano, non un foglio nuovo (1/1/2027).
+_VUOLE_AIUTO = re.compile(r"\b(?:risolv\w+|trucc\w+|strategi\w+|orizzontal\w+|vertical\w+|definizione|giornale|enigmistic\w+|finir\w+|nel testo|regole|si gioca)\b")
+_LETTERE_DETTE = re.compile(r"\b(?:\d{1,2}|due|tre|quattro|cinque|sei|sette|otto|nove|dieci|undici|dodici) lettere\b")
+_CARTELLO_DIRETTO = re.compile(r"(?i)\bcartell[oi]\s{1,3}[«\"“:]{0,2}\s{0,2}((?:vietat[oa]|attenzione|attenti|chius[oi]|apert[oi]|torno|non|si prega|vendesi|affittasi|in vendita|lavori in corso|guasto|fuori servizio|proprietà privata|divieto|silenzio|benvenut[oiae])\b[^?\n]{0,90})$")
+
+
 def chiesto(testo) -> dict | None:
     """«Un sudoku facile», «24 etichette con scritto…», «un grafico: affitto 700, cibo 350»: che cosa disegnare. None = non e' questo."""
     if not isinstance(testo, str) or not 8 <= len(testo.strip()) <= 900 or "/media/" in testo:
         return None
     t = _piano(testo)
-    if not _LO_CHIEDE.search(t) or not re.search(rf"\b{_FAI}\b", t) and re.search(r"\b(?:cartello|attestato|menu|segnapost\w+|bigliett\w+|cartell\w+|invit\w+|volantin\w+|locandin\w+)\b", t):
+    if not _LO_CHIEDE.search(t) or not re.search(rf"\b{_FAI}\b", t) and re.search(r"\b(?:cartello|attestato|menu|segnapost\w+|bigliett\w+|cartell\w+|invit\w+|volantin\w+|locandin\w+)\b", t) and "tombola da stampare" not in t:
         return None
     altro = _ALTRO.search(t.split(":")[0][:200])
+    if re.search(r"\b(?:sudoku|cruciverb\w+|parole (?:crociate|nascoste|intrecciate))\b", t) and (_VUOLE_AIUTO.search(t) or _LETTERE_DETTE.search(t) and not re.search(rf"\b{_FAI}\b", t)):
+        return None
     if re.search(r"\bsudoku\b", t):
         m = re.search(r"\b(\d{1,2}|un|uno|una|due|tre|quattro|cinque|sei|sette|otto|dieci) (?:\w+ )?sudoku\b", t)
         if altro or len(t) > 160 or re.search(r"\b(?:4x4|6x6|16x16|killer|colori|animali|lettere)\b", t):
@@ -934,7 +942,9 @@ def chiesto(testo) -> dict | None:
             return None
         nascoste = not re.match(r"cruciverb|parole crociate", m[1])
         quante = re.search(r"\b(\d{1,2}|cinque|sei|sette|otto|dieci|dodici|quindici|venti) (?:parole|definizioni)\b", t)
-        sue = re.search(r"(?is)\b(?:con|usando) (?:queste |le |le seguenti )?parole\s*:?\s*([^.!?]{8,400})", testo) if not quante else None
+        sue = re.search(r"(?is)\b(?:con|usando) (?:queste |le |le seguenti )?parole\s*+:?\s*+(?!di |del|su|che |facili|difficili|semplici)([^.!?]{8,400})", testo) if not quante else None
+        if nascoste and not sue and not quante and ":" in testo and len(elenco := [p.strip(" .!?") for p in re.split(r"[,;\n]", testo.split(":", 1)[1]) if lettere(p)]) >= 3 and all(len(p.split()) == 1 for p in elenco):   # «parole nascoste: casa, mare, sole»
+            return {"tipo": "nascoste", "quante": len(elenco[:24]), "tema": "", "parole": elenco[:24], "bimbi": False}
         tema = re.search(r"(?is)\b(?:sul(?:la|le|l['’]| ?gli)?|sui|sugli|a tema|tema|su|dedicat\w+ a(?:l|lla|i)?|che parl\w+ di)\s+([^.,;:!?\n]{2,60})", testo[max(0, testo.lower().find(m[1][:6])):])
         return {"tipo": "nascoste" if nascoste else "cruciverba", "quante": min(20, max(5, int(quante[1]) if quante[1].isdigit() else _NUM[quante[1]])) if quante else 10,
                 "tema": re.sub(r"(?i)\s+(?:da stampare|per (?:una?|i|mi[oa]) .*|con .*)$", "", tema[1]).strip() if tema else "",
@@ -948,8 +958,9 @@ def chiesto(testo) -> dict | None:
         return {"tipo": "calendario", "anno": anno + (1 if mese and not m[2] and mese < oggi.month else 0), "mesi": [mese] if mese else list(range(1, 13))}
     if re.search(r"\bcartell[oi]\b", t) and not altro:
         m = re.search(r"(?is)\b(?:con (?:su )?scritto|con scritta|con la scritta|che dic(?:e|a)|scritto)\s{0,3}:?\s{0,3}[«\"“]?(.{2,160}?)[»\"”]?\s{0,3}(?:,? da stampare.*|,? grazie.*|,? per favore.*|,? in pdf)?[.]?$", testo.strip())
-        return {"tipo": "cartello", "scritta": m[1].strip()} if m and not re.search(r"\bqr\b|\bfoto\b|\blogo\b|\bimmagin\w+|\bdisegn\w+ di\b", t) else None
-    if (m := re.search(r"\b(?:(\d{1,2}|una|due|tre|quattro|cinque|sei|otto|dieci|dodici|venti) )?cartell[ea] (?:della |per la |per giocare a |da |di )?tombola\b", t)) and not altro and len(t) < 140:
+        m = m or _CARTELLO_DIRETTO.search(re.sub(r"(?i)(?:,? (?:da stampare|in pdf|grazie|per favore))+[.!]?$", "", " ".join(testo.split())))
+        return {"tipo": "cartello", "scritta": m[1].strip(" «»\"“”")[:1].upper() + m[1].strip(" «»\"“”")[1:]} if m and not re.search(r"\bqr\b|\bfoto\b|\blogo\b|\bimmagin\w+|\bdisegn\w+ di\b", t) else None
+    if (m := re.search(r"\b(?:(\d{1,2}|una|due|tre|quattro|cinque|sei|otto|dieci|dodici|venti) )?cartell[ea] (?:della |per la |per giocare a |da |di )?tombola\b", t) or re.search(r"\btombola da stampare,? (?:con )?(\d{1,2}|due|tre|quattro|cinque|sei|otto|dieci|dodici|venti) cartelle\b", t)) and not altro and len(t) < 140:
         return {"tipo": "tombola", "quante": max(1, min(60, int(m[1]) if (m[1] or "").isdigit() else _NUM.get(m[1] or "", 1 if "cartella" in m[0] else 6)))}
     if (m := re.search(r"(?is)\bbigliett[oi] da visita\s*(?:per|di|a nome(?: di)?|con|:)\s*(.{4,300})$", testo.strip())) and not altro and not re.search(r"\blogo\b|\bqr\b|\bfoto\b|\bcolor\w+|\bsfondo\b|\belegant\w+|\bstile\b", t):
         pezzi = [p.strip(" .") for p in re.split(r"[,;\n]|\s-\s", m[1]) if p.strip(" .")]
@@ -977,6 +988,11 @@ def chiesto(testo) -> dict | None:
     if re.search(r"\betichett\w+\b", t) and not altro:
         m = re.search(r"(?is)\b(?:con (?:su )?scritto|con scritta|con la scritta|che dic(?:e|ano)|con il testo|scritto|con su)\s{0,3}:?\s{0,3}[«\"“]?(.{2,200}?)[»\"”]?\s{0,3}(?:,? da stampare.*|,? grazie.*|,? per favore.*)?[.!]?$", testo.strip())
         n = re.search(r"\b(\d{1,3}) (?:\w+ )?etichett", t)
+        # «etichette per i barattoli: sale, zucchero, farina»: una per nome
+        nomi = [x.strip(" .!") for x in re.split(r"[,;\n]|\s+e\s+", testo.split(":", 1)[1])] if not m and not n and testo.count(":") == 1 and re.search(r"\betichett\w+ (?:da stampare )?(?:per|dei|delle|degli|da (?:attaccare|mettere))\b", t) else []
+        nomi = [x[:1].upper() + x[1:] for x in nomi if x]
+        if 2 <= len(nomi) <= 65 and all(len(x) <= 40 and len(x.split()) <= 4 for x in nomi) and not re.search(r"\bqr\b|\blogo\b|\bfoto\b|\bcolor\w+|\bdisegn\w+", t):
+            return {"tipo": "etichette", "testi": nomi, "quante": len(nomi)}
         if not m or re.search(r"\bqr\b|\bnome di ogn|\blogo\b|\bfoto\b|\bnumer\w+ progress", t):
             return None
         return {"tipo": "etichette", "testi": [m[1].strip()], "quante": min(240, int(n[1])) if n else 24}
@@ -1043,6 +1059,6 @@ def fatto(c: dict, parole: list[tuple[str, str]] | None = None) -> tuple[list[tu
         fogli, n = fogli_nascoste(c.get("parole") or [p for p, _d in (parole or [])][:c["quante"]], c.get("tema", ""))
         nome, detto = "Trova le parole", f"Ecco lo schema con {n} parole da trovare: in orizzontale, in verticale e in diagonale. La soluzione è nella seconda pagina."
     else:
-        fogli, per = fogli_etichette(c["testi"], c["quante"])
+        fogli, per = fogli_etichette(c["testi"], c["quante"], 14)
         nome, detto = "Etichette", f"Ecco {'le ' + str(c['quante']) + ' etichette' if len(c['testi']) == 1 else 'le etichette'}, {'tutte in un foglio A4' if len(fogli) == 1 else f'{per} per foglio A4'}, coi segni leggeri dove tagliare. Stampa «a dimensione reale», senza adattare alla pagina."
     return [(nome + ".png", "image/png", in_png(fogli.prima)), (nome + ".pdf", "application/pdf", in_pdf(fogli))], detto
