@@ -3,7 +3,8 @@ L'AI divideva una persona per volta (otto chiamate), una volta aveva messo due p
 continuano, e all'AI si da' la chiamata gia' pronta, una sola. Se di una pagina non si capisce di chi e', non si dice niente e decide l'AI.
 
 Le carte di uno non devono finire nel PDF di un altro, e allora si tace, per tutto il PDF, se (ricontrollo del 1/1/2027: il riepilogo riservato della ditta finiva nell'ultima busta paga, e la divisione giusta dell'AI veniva fermata):
-- una pagina non ha un nome, e non c'e' scritto che continua quella di prima («pagina 2 di 2» dopo «pagina 1 di 2»); o ne ha due;
+- una pagina non ha un nome, e non c'e' scritto che continua quella di prima («pagina 2 di 2» dopo «pagina 1 di 2»); o ne ha due. Se pero' parla di uno solo di quelli delle altre pagine («Ho visitato Ines Verdolini»: il certificato insieme al
+  modulo) e' sua;
 - due pagine con lo stesso nome hanno un altro codice fiscale, un'altra matricola, un'altra nascita, un altro indirizzo: sono due persone;
 - ha detto «per ogni bambino» e il nome vicino a «Bambino» manca da qualche parte, o nel foglio c'e' solo chi paga; se non ha detto per chi, e due etichette dividono in due modi diversi."""
 import json
@@ -71,6 +72,28 @@ def _trovati(pagina: str) -> dict[str, list[str]]:
         if all(_chi(n) != _chi(x) for x in fuori.setdefault(che, [])):
             fuori[che].append(n)
     return fuori
+
+
+_FIRMA = re.compile(r"\b(?:firm|president|segretar|dott|dr\b|medic|responsabil|allenat|maestr|istrutt|insegnant|amministrator|direttor|referent|signed|coach|teacher|manager)", re.I)   # chi firma tutte le carte puo' essere uno di loro
+
+
+def _nominati(trovati: list[dict], pagine: list[str], quale_di: list, e: str) -> list[dict]:
+    """Le pagine senza etichetta che parlano di uno solo di quelli trovati nelle altre. Il modulo di Ines e, dieci pagine dopo, il suo certificato (1/1/2027)."""
+    nomi = {_chi(n): n for t in trovati for n in t.get(e, [])}
+    if len(nomi) < 2 or any(len(k.split()) < 2 for k in nomi):
+        return trovati
+    come = {k: re.compile(rf"(?<!\w)(?:{re.escape(k)}|{re.escape(' '.join([*k.split()[1:], k.split()[0]]))}|{re.escape(' '.join([k.split()[-1], *k.split()[:-1]]))})(?!\w)") for k in nomi}
+    fuori, quanti = [dict(t) for t in trovati], {}
+    for n, p in enumerate(pagine):
+        if trovati[n].get(e) or _continua(quale_di, n):
+            continue
+        testo = " ".join(_chi(r) for r in p.splitlines()[:200] if not _FIRMA.search(r))
+        suoi = [k for k, c in come.items() if c.search(testo)]
+        if len(suoi) != 1:
+            return trovati
+        fuori[n][e] = [nomi[suoi[0]]]
+        quanti[suoi[0]] = quanti.get(suoi[0], 0) + 1
+    return fuori if len(set(quanti.values())) == 1 else trovati   # a uno tre pagine e a un altro una: meglio guardarle
 
 
 def _chi(nome: str) -> str:
@@ -154,7 +177,7 @@ def gruppi(testo, per_carta: bool = False, chiesto="") -> list[tuple[str, list[i
     ci_sono = [e for e in (*_ETICHETTE, "spett") if any(e in t for t in trovati)]
     proprie = [e for e in ci_sono if e in sue]
     for e in proprie or [x for x in ci_sono if not (paga_un_altro and x in _PAGA)]:
-        if not (quali := _divise(trovati, quale_di, e, per_carta)):
+        if not (quali := _divise(trovati, quale_di, e, per_carta) or not per_carta and _divise(_nominati(trovati, pagine, quale_di, e), quale_di, e, per_carta)):
             continue
         solo = trovati if not proprie else [{k: v for k, v in t.items() if k in sue} for t in trovati]   # ha detto «per ogni bambino»: chi paga non conta
         return [] if _due_persone(quali, pagine) or _in_un_altro_modo(quali, solo, e) else quali

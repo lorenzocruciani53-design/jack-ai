@@ -21,7 +21,7 @@ from decimal import ROUND_HALF_UP, Decimal
 from sys import getsizeof
 from zoneinfo import ZoneInfo
 
-from . import fila_giusta, scorte
+from . import fila_giusta, scadenze_contate, scorte
 
 PASSI, TEMPO, SPAZIO, GRANDE, FONDO = 4_000_000, 2.5, 120_000_000, 60_000, 24
 _INTERO = 1 << 200
@@ -598,6 +598,22 @@ class _Giro:
         self.file.append({"scorta": fatta})
         return dict(fatta)
 
+    def f_piu_tempo(self, giorno, anni=0, mesi=0, settimane=0, giorni=0):
+        """Il giorno tanto tempo dopo, o prima col meno: il 31 agosto piu' sei mesi e' l'ultimo di febbraio. «anno + 1» e 365 giorni sbagliano."""
+        d = data(giorno)
+        for quanto, che in ((anni, "anni"), (mesi, "mesi"), (settimane, "settimane"), (giorni, "giorni")):
+            if isinstance(quanto, bool) or not isinstance(quanto, (int, float, Decimal)) or quanto != quanto or abs(quanto) > 40_000:
+                raise Fermo(f"piu_tempo: «{che}» vuole un numero")
+            if che == "anni" and quanto != int(quanto):   # un anno e mezzo
+                quanto, che = quanto * 12, "mesi"
+            if quanto != int(quanto):
+                raise Fermo(f"piu_tempo: «{che}» vuole un numero intero (mezzo anno = mesi=6, un mese e mezzo = mesi=1, giorni=15)")
+            if d is not None and quanto:
+                d = scadenze_contate.piu(d, int(quanto), che)
+        if d is None:
+            raise Fermo("piu_tempo: il primo valore dev'essere una data, data(anno, mese, giorno)")
+        return d
+
     def f_settimana(self, giorno):
         """«da lunedì 7 a domenica 13 dicembre 2026» (scorte.py)."""
         return self._scorte(scorte.settimana, data(giorno))
@@ -736,6 +752,7 @@ class _Giro:
     # ---- le istruzioni
     def corpo(self, righe, qui: dict):
         for r in righe:
+            self.riga = r   # dove si e' fermato, se si ferma
             self._paga(1)
             (self.come.get(type(r)) or self._cerca("i_", r))(r, qui)
 
@@ -1300,6 +1317,13 @@ def _albero(codice: str) -> ast.Module:
     return albero
 
 
+def _dove(codice: str, giro) -> str:
+    """La riga dove si e' fermato, com'e' scritta: senza, chi lo corregge cambiava un'altra riga (1/1/2027)."""
+    nodo, righe = getattr(giro, "riga", None), codice.splitlines()
+    n, fine = getattr(nodo, "lineno", 0), getattr(nodo, "end_lineno", 0) or 0
+    return f" (alla riga {n}: {' '.join(' '.join(righe[n - 1:min(fine, n + 7)]).split())[:260]})" if 0 < n <= len(righe) else ""
+
+
 def esegui(codice: str, nomi: dict, passi: int = PASSI, punto: bool = False, persi: list | None = None, file: list | None = None) -> dict:
     """I nomi che ci sono alla fine. Fermo = non si puo', col perche'. «punto»: nei dati «1.125» e' uno virgola uno (numero()). In «persi» finiscono i testi con una cifra che numero(), ore(), durata() e data() non hanno letto."""
     if len(codice) > 12_000:
@@ -1324,6 +1348,6 @@ def esegui(codice: str, nomi: dict, passi: int = PASSI, punto: bool = False, per
     except RecursionError:
         raise Fermo("troppe cose una dentro l'altra") from None
     except Exception as exc:  # noqa: BLE001 - l'errore e' del programmino: torna a chi l'ha scritto
-        raise Fermo(f"{type(exc).__name__}: {str(exc)[:900]}") from None
+        raise Fermo(f"{type(exc).__name__}: {str(exc)[:900]}{_dove(codice, giro)}") from None
     finally:
         giro.chiudi()

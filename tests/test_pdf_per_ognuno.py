@@ -85,4 +85,17 @@ for lungo in (T(*["Per: Anna Conti\n" + "x" * 900] * 380), "[Pagina 1]\n" * 30_0
     t0 = time.perf_counter()
     U.gruppi(lungo), U.serve(lungo)
     ver(time.perf_counter() - t0 < 0.6, f"veloce: {lungo[:14]!r}", round(time.perf_counter() - t0, 2))
+# I moduli, e piu' avanti i certificati senza etichetta: «Ho visitato Ines Verdolini» (1/1/2027)
+MODULO = lambda chi, k=1, di=1, altro="": f"JUDO CLUB IL CILIEGIO\nModulo di iscrizione n. 3 - foglio {k} di {di}\n" + (f"Cognome e nome: {chi}\n" if k == 1 else "Chi altro puo' venire a prenderlo:\nla nonna\n") + altro  # noqa: E731
+CERTO = lambda chi, altro="": f"CERTIFICATO MEDICO\nHo visitato {chi}, nato nel 2016.\nPuo' fare sport.\n{altro}Dottor Aldo Greco"  # noqa: E731
+ISCRITTI = [MODULO("Verdolini Ines"), MODULO("Salici Fulvio", 1, 2), MODULO("", 2, 2), MODULO("Salici Irma")]
+OGNUNO = "A me serve un PDF per ogni ragazzo, col suo modulo e il suo certificato insieme, e come nome del file cognome e nome."
+ver(U.serve(OGNUNO), "col suo modulo e il suo certificato")
+ver(U.gruppi(T(*ISCRITTI, CERTO("Irma Salici"), CERTO("Ines Verdolini"), CERTO("Fulvio Salici")), False, OGNUNO) == [("Verdolini Ines", [1, 6]), ("Salici Fulvio", [2, 3, 7]), ("Salici Irma", [4, 5])], "ogni certificato va col modulo suo", U.gruppi(T(*ISCRITTI, CERTO("Irma Salici"), CERTO("Ines Verdolini"), CERTO("Fulvio Salici")), False, OGNUNO))
+ver(U._chiamata("x.pdf", U.gruppi(T(*ISCRITTI, CERTO("Irma Salici"), CERTO("Ines Verdolini"), CERTO("Fulvio Salici")), False, OGNUNO))["pagine"] == "1, 6; 2-3, 7; 4-5", "la chiamata con le pagine staccate")
+for pagine, perche in ((ISCRITTI + [CERTO("Irma Salici"), CERTO("Ines Verdolini"), CERTO("Ada Brugoli")], "un certificato di uno che non c'e'"),
+                       (ISCRITTI + [CERTO("Irma Salici e Ines Verdolini"), CERTO("Ines Verdolini"), CERTO("Fulvio Salici")], "un certificato che parla di due"),
+                       (ISCRITTI + [CERTO("Irma Salici"), CERTO("Ines Verdolini"), CERTO("Ines Verdolini")], "a uno due e a uno nessuno"),
+                       ([MODULO("Verdolini Ines"), MODULO("Salici Irma"), "REGOLAMENTO\nLa presidente\nfirmato: Ines Verdolini", "Ringraziamenti\nPresidente: Irma Salici"], "chi firma non e' di chi parla")):
+    ver(not U.gruppi(T(*pagine), False, OGNUNO), f"si tace: {perche}", U.gruppi(T(*pagine), False, OGNUNO))
 fine()

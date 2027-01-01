@@ -107,8 +107,20 @@ def scelta(prima: str, calma, contata: dict | None = None) -> str:
     return t + "\n\n" + dopo[1].strip() if dopo and "```" not in t else t
 
 
+def ragionata(stato: dict) -> bool:
+    """Ci ha gia' ripensato con calma: un revisore che va d'istinto la puo' solo rovinare. «Manca la tosse dei canili, fatta l'8 novembre 2025» era giusta, e il revisore l'ha tolta: «scade l'8 novembre 2026, copre tutto il soggiorno» (1/1/2027)."""
+    return stato.get("con_calma") == "fatto"
+
+
 async def ripensaci(stato: dict, risposta, oggi: str, chiedi) -> str:
     """La risposta di prima, o quella ragionata. «chiedi» fa la domanda all'AI (messaggi, e quanto tempo ha → testo)."""
+    detta = await _ripensaci(stato, risposta, oggi, chiedi)
+    if detta != risposta:
+        stato["con_calma"] = "fatto"
+    return detta
+
+
+async def _ripensaci(stato: dict, risposta, oggi: str, chiedi) -> str:
     stato["con_calma"] = True
     try:
         chiesto = estranei.intera(stato)

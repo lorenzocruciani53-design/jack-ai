@@ -56,4 +56,28 @@ ver(not C.serve({**base, "con_calma": True}, ISTINTO) and not C.serve({**base, "
 inizio = time.process_time()
 C.serve({**base, "documenti_letti": {"a.txt": ("se il entro 3 dopo un a a a " * 40 + "\n") * 30}}, ISTINTO)
 ver(time.process_time() - inizio < 1.0, "svelto", time.process_time() - inizio)
+# Ci ha gia' ripensato: il revisore che va d'istinto non ci mette piu' le mani (1/1/2027: aveva tolto il vaccino che mancava)
+import asyncio  # noqa: E402
+
+from app import ai_router as AR, ragionamento  # noqa: E402
+
+chiesti = []
+
+
+async def _rovina(*a, **k):
+    chiesti.append(1)
+    return "Il vaccino della tosse va bene."
+vero, ragionamento.secondo_parere = ragionamento.secondo_parere, _rovina
+for segno, quante in (("fatto", 0), (True, 1), (None, 1)):
+    chiesti.clear()
+    st = {"profonda": True, "user_message": CHIEDE, "messages": [], "passi": [], **({"con_calma": segno} if segno else {})}
+    r = asyncio.run(AR._secondo_parere(st, "Manca il vaccino della tosse, fatto l'8 novembre 2025: va rifatto entro il 20 gennaio."))
+    ver(len(chiesti) == quante and (r.startswith("Manca") or quante), f"revisore con «con_calma» = {segno!r}: {quante} volte", (len(chiesti), r))
+ragionamento.secondo_parere = vero
+for torna, atteso in (("Manca la tosse.", True), ("Va bene cosi'.", False)):
+    st = {"con_calma": None}
+    vera, C._ripensaci = C._ripensaci, lambda *a, t=torna: asyncio.sleep(0, t)
+    asyncio.run(C.ripensaci(st, "Va bene cosi'.", "", None))
+    C._ripensaci = vera
+    ver(C.ragionata(st) == atteso, f"si segna solo se la risposta e' cambiata: {torna}")
 fine()

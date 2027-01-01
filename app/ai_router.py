@@ -4780,7 +4780,7 @@ TEMPO_SECONDO_PARERE = 30
 
 async def _secondo_parere(stato: dict, content: str) -> str:
     if (not stato.get("profonda") or stato.get("vocale") or _IN_LAVORO.get()
-            or not content or stato.get("model") == MODELLO_CLAUDE or conti_fatti.coperta(stato, content, stato.get("user_message"))
+            or not content or stato.get("model") == MODELLO_CLAUDE or con_calma.ragionata(stato) or conti_fatti.coperta(stato, content, stato.get("user_message"))
             or content.rstrip().endswith((provider_ai.AVVISO_TAGLIATA, provider_ai.AVVISO_PASSO_TAGLIATO))):
         # Claude ricontrolla gia' da se' mentre ragiona: un revisore piu' debole non aggiunge niente. Una risposta
         # tagliata per lunghezza non si ricontrolla: il revisore la giudicherebbe a meta'.

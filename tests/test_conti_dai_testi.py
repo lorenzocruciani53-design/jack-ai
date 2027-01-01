@@ -237,4 +237,14 @@ m = {"messages": [grande] + [{"role": "tool", "content": f"20:{n} + 4 minuti = 2
 ver(any("Scaletta" in t for t in prove_lette._testi(m)) and len(prove_lette._testi(m)) == 13, "trenta conti corti non spingono fuori il foglio da cui vengono", len(prove_lette._testi(m)))
 ver(fine_lavoro._SOLO_SGUARDI.match("calcola") and fine_lavoro._SOLO_SGUARDI.match("altri_strumenti") and not fine_lavoro._SOLO_SGUARDI.match("crea_file"), "un conto non e' il lavoro fatto")
 ver(nella_cartella.da_creare("mi prepari la scaletta della serata in PDF") and not nella_cartella.da_creare("ho letto una scaletta ieri"), "«in PDF» e' un documento da fare")
+# quanto vale una cosa: mai 365 giorni, e mezzo anno si puo' dire (1/1/2027)
+for prog, atteso in (("x = piu_tempo(data(2026, 8, 31), mesi=6)", D.date(2027, 2, 28)), ("x = piu_tempo(data(2026, 7, 4), anni=1.5)", D.date(2028, 1, 4)), ("x = piu_tempo(data(2027, 1, 30), giorni=-10)", D.date(2027, 1, 20)),
+                     ("x = piu_tempo(data(2028, 2, 29), anni=1)", D.date(2029, 2, 28)), ("x = piu_tempo('14/03/2026', anni=1) > data(2027, 1, 30)", True)):
+    ver(PR.esegui(prog, {})["x"] == atteso, prog, PR.esegui(prog, {})["x"])
+for prog, dice in (("x = piu_tempo('boh', mesi=1)", "data("), ("x = piu_tempo(data(2026, 1, 1), mesi=0.3)", "intero"), ("x = piu_tempo(data(2026, 1, 1), anni=9000)", "data("), ("a = None\nb = 3\nx = a + b", "alla riga 3: x = a + b"), ("t = {\n  'x': min([]),\n}", "alla riga 1: t = { 'x': min([]), }")):
+    try:
+        PR.esegui(prog, {})
+        ver(False, prog)
+    except PR.Fermo as exc:
+        ver(dice in str(exc), f"{prog!r} dice dove", str(exc))
 fine()
