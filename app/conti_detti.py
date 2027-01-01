@@ -460,7 +460,7 @@ def fatti(messaggio: str) -> list[str]:
         quanto = _VOLTE[m[1]] if m[1] else (1 if m[2] == "un" else int(m[2])) / _DI_QUANTI[m[3]]
         note.append(f"{re.sub(r' di [^ ]*$', '', m[0]).replace('la meta', 'meta').replace('meta', 'la metà')} di {scritto(_num(m[4]))} è {_circa(_num(m[4]) * quanto)}")
     for m in _RE_DIVISO_TRA.finditer(t):
-        if (parti := _num(m[3])) and not _RE_NON_UGUALI.search(t[m.end():]) and not re.search(r"\d%|\bmancia\b", t[:m.start()]):   # «il 15% di mancia su 64 euro diviso in 2»: non e' 64 : 2
+        if (parti := _num(m[3])) and not _RE_NON_UGUALI.search(t[m.end():]) and not re.search(r"\d%|\bmancia\b", t[:m.start()]) and "mancia" not in t[m.end():]:   # «il 15% di mancia su 64 euro diviso in 2»: non e' 64 : 2
             note.append(f"{scritto(_num(m[1] or m[2]))} diviso {scritto(parti)} fa {_circa(_num(m[1] or m[2]) / parti)}")
     for m in _RE_RADICE.finditer(t):
         cubica = (m[1] or "").startswith("cub")

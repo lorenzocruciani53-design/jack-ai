@@ -256,8 +256,8 @@ def _tanti_prezzi(t: str) -> list[str]:
         return []
     if re.search(r"\bal kg\b|\bal chilo\b", t) and any(p[1] in ("etti", "etto") for p in pezzi) or len(pezzi) == 1 and not re.search(r"\bquant|\bcost|\btotal|\bcont", t) and not re.fullmatch(rf"{_N} [a-z' ]{{3,24}} a {_N}(?:{_E})?\W*", t):
         return []
-    righe = [(_num(q), _num(p), (f"{u} di " if u else "") + nome.strip()) for q, u, nome, p in pezzi]
-    if any(not q or q > 10000 for q, _p, _n in righe):
+    righe = [(_num(q), _num(p), (f"{u} di " if u and nome.strip() else f"{u} " if u else "") + nome.strip()) for q, u, nome, p in pezzi]
+    if any(not q or q > 10000 or re.match(r"(?:euro|soldi|dollari)\b", n) for q, _p, n in righe):   # «benzina 50 euro a 1,75»: si divide, non si moltiplica
         return []
     conto = [f"{scritto(q)} {n.strip()} × {_euro(p)} = {_euro(q * p)}" for q, p, n in righe]
     return ["; ".join(conto) + (f"; in tutto {_euro(sum(q * p for q, p, _n in righe))}" if len(righe) > 1 else "")]
@@ -279,7 +279,7 @@ def _conto_con_mancia(t: str) -> list[str]:
     """«Divido il conto di 86,50 in 5 con il 10% di mancia»"""
     if "mancia" not in t or _quanti_numeri(t) != 3:
         return []
-    c = re.search(rf"\bcont[oi] (?:e |di |da |totale di |e di )?(?:€ ?)?{_N}(?! ?%)", t)
+    c = re.search(rf"\b(?:cont[oi]|divid\w*)(?: in \d{{1,2}})? (?:e |di |da |totale di |e di |il conto di )?(?:€ ?)?{_N}(?! ?%)", t)
     p, n = re.search(rf"{_N} ?(?:%|per cento)", t), re.search(r"\b(?:in|siamo in|siamo|tra|fra) (\d{1,2})\b(?! ?(?:%|€|euro))", t)
     if not c or not p or not n or not 2 <= int(n[1]) <= 60 or not 0 < _num(p[1]) <= 30:
         return []

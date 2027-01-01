@@ -7,7 +7,7 @@ from __future__ import annotations
 import re
 from datetime import datetime
 
-from . import a_caso, codice_fiscale, conti_detti, conti_di_scuola, conti_esatti, conti_piccoli, date_piccole, cucina, dubbi_di_italiano, elenchi_piccoli, feste_e_giorni, formule_svelte, coniugazioni, lettere_e_parole, luoghi, maniere, misure_svelte, ore_e_minuti, risposte_svelte, testi_piccoli, turni
+from . import a_caso, codice_fiscale, conti_detti, conti_di_scuola, conti_esatti, conti_piccoli, date_piccole, cucina, dubbi_di_italiano, elenchi_piccoli, feste_e_giorni, formule_svelte, coniugazioni, lettere_e_parole, luoghi, maniere, misure_svelte, ore_e_minuti, risposte_svelte, soldi_svelti, testi_piccoli, turni
 
 _PRIMA = re.compile(r"(?i)\A(?:(?:allora|senti|ehm+|eh|ecco|dunque|ma|e|ok|okay|ciao|ehi|jack|scusa(?:mi)?|per favore|mi (?:dici|sai dire|puoi dire|diresti)|sai dirmi|puoi dirmi|potresti dirmi|mi sapresti dire|mi potresti dire|mi ricordi|ricordami|toglimi una curiosità|(?:una )?curiosità|domanda veloce|dimmi un po'?|dimmi|sapresti dirmi|sai|vorrei sapere|volevo sapere|volevo chiederti|ti volevo chiedere|una cosa|un'informazione|secondo te)[ ,:]{1,3}){1,6}")
 _DOPO = re.compile(r"(?i)(?:[ ,]{1,3}(?:secondo te|per favore|per piacere|grazie(?: mille)?|scusa|jack|lo sai|me lo dici|dai|in tutto)){1,3}[ ?!.]{0,4}\Z")
@@ -15,7 +15,7 @@ _PAROLE_VERE = re.compile(r"(?i)\b(?:letter[ae]|parol[ae]|fras[ei]|test[oi]|mors
 
 
 def _sui_numeri(t: str, adesso: datetime) -> str:
-    return a_caso.risposta(t) or turni.risposta(t, adesso.date()) or ore_e_minuti.risposta(t, adesso.date()) or codice_fiscale.risposta(t) or conti_esatti.risposta(t) or conti_piccoli.risposta(t, adesso.date()) or date_piccole.risposta(t, adesso) or risposte_svelte.risposta(t, adesso) or elenchi_piccoli.risposta(t) or conti_di_scuola.risposta(t) or feste_e_giorni.risposta(t, adesso.date())
+    return a_caso.risposta(t) or turni.risposta(t, adesso.date()) or ore_e_minuti.risposta(t, adesso.date()) or codice_fiscale.risposta(t) or conti_esatti.risposta(t) or conti_piccoli.risposta(t, adesso.date()) or date_piccole.risposta(t, adesso) or risposte_svelte.risposta(t, adesso) or elenchi_piccoli.risposta(t) or conti_di_scuola.risposta(t) or feste_e_giorni.risposta(t, adesso.date()) or soldi_svelti.risposta(t, adesso.date())
 
 
 def pulita(testo: str) -> str:
