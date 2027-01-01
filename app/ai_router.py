@@ -4213,7 +4213,7 @@ async def chat_completion(
         # La stessa forma con qualunque AI risponda (formato.STAMPI), anche quella a pagamento, se non l'ha gia' decisa lui. La nota invece arriva sempre.
         stampo = "" if formato.vuole_altra_forma(chiesto, campo) and not da_cercare.cerca_e_scrive(chiesto) else formato.stampo(
             campo, sicuro, prefs["stile_risposte"], in_chat, formato.testo_lungo(chiesto, history), formato.coi_numeri(chiesto), formato.da_correggere(chiesto),
-            formato.da_riscrivere(chiesto, history), formato.speciale(chiesto))
+            formato.da_riscrivere(chiesto, history), formato.CONTO_PRONTO if campo == campi.CONTI and "conti esatti" in certi else formato.speciale(chiesto))
         if (campo == campi.CHIACCHIERA or sicuro < 2 and not sicure) and not vicinanza.chiede(chiesto) and vicinanza.anche_come_sta(chiesto):   # «sono esausta, non ho mai un momento per me»
             stampo = vicinanza.FORMA_RACCONTO
         if nel_team.testo:

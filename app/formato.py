@@ -203,7 +203,20 @@ _ALTRA_FORMA = re.compile(
 _ALTRA_FORMA_DI_UN_TESTO = re.compile(r"(?i)\b(?:(?:in|con) (?:una |forma di )?tabella|(?:come|formato|in) (?:json|csv|xml|markdown|yaml)|schema\b|mappa concettuale|quiz|as a table)")
 
 
+# «Fammi una tabella con pro e contro…»: tornava un elenco, perche' la forma della decisione diceva «- » (1/1/2027). Un file Excel e' un'altra cosa.
+_CHIEDE_TABELLA = re.compile(r"(?i)\b(?:fa(?:mmi|i|cci|resti|rmi|re)?|crea(?:mi|re)?|prepara(?:mi|re)?|dammi|vorrei|voglio|mi serve|metti(?:mi|li|le|lo)?|costruisci\w*|scrivi(?:mi)?|con|in|mostra(?:mi|melo)?)\s{1,3}(?:(?:a|una|la|forma di|piccola|semplice|bella|breve|tutto|in)\s{1,3}){0,4}tabell(?:a|ina)\b"
+                             r"(?![^.?!\n]{0,40}\b(?:excel|xlsx|csv|word|pdf|google|html|sql|database|python|javascript|css|react|latex|access)\b)")
+_IN_TABELLA = ("\n\n[Nota dell'app, da seguire senza citarla: ha chiesto una TABELLA. Scrivila in chat, in markdown: una riga coi titoli delle colonne, la riga «|---|---|», poi le righe coi dati, celle di poche parole. "
+               "Comincia dalla tabella e mettici dentro tutto quello che ha chiesto; sotto al massimo due frasi. Niente elenchi al suo posto.]")
+
+
+def chiede_tabella(domanda: str) -> bool:
+    return bool(_CHIEDE_TABELLA.search((domanda or "")[:400]))
+
+
 def vuole_altra_forma(domanda: str, campo: str = "") -> bool:
+    if chiede_tabella(domanda):
+        return True
     if campo == campi.TESTO:
         return bool(_ALTRA_FORMA_DI_UN_TESTO.search((domanda or "")[:220] + "\n" + (domanda or "")[220:][-120:]))
     return bool(_ALTRA_FORMA.search((domanda or "")[:600])) or campo == campi.RIASSUNTO and bool((m := misura.chiesta(domanda)) and m.parole < 90)
@@ -278,6 +291,8 @@ se il suo nome non lo sai, la firma e' «[il tuo nome]». Dopo il blocco niente 
 
 def speciale(domanda: str) -> str:
     """La forma per le richieste che nessun campo da solo capisce. "" se non e' una di quelle."""
+    if _UN_VIAGGIO.search((domanda or "")[:300]):
+        return _ITINERARIO
     from . import da_cercare   # solo qui
     if da_cercare.cerca_e_scrive(domanda):
         return _CERCA_E_SCRIVI
@@ -491,7 +506,9 @@ def applica_correzioni(risposta: str, domanda: str) -> str:
             testo = com_era.sub(lambda _: dopo, testo)
     if not (_E_CODICE.search(domanda) or _E_CODICE_DENTRO.search(testo)) and (m := re.match(r"\s*[«\"“]?([a-zà-ÿ])(?=[a-zà-ÿ' ])", testo)) and not re.match(r"\s*(?:www|http|e-?mail:)", testo):   # corretto tutto, ma cominciava ancora minuscolo
         testo = testo[:m.start(1)] + m[1].upper() + testo[m.end(1):]
-    return risposta[:blocco.start(1)] + testo + risposta[blocco.end(1):]
+    coda = [r for r in risposta[blocco.end(1):].split("\n")   # «?" → ?»: erano le virgolette di chi chiede, non un errore
+            if not (m := re.match(r"\s*- (.{1,80}?) ?→ ?(.{1,80}?)(?: \([^()]{0,160}\))?\s*\Z", r)) or re.sub(r"[\s«»\"“”*`]", "", m[1]) != re.sub(r"[\s«»\"“”*`]", "", m[2])]
+    return risposta[:blocco.start(1)] + testo + "\n".join(coda)
 
 
 def testo_lungo(domanda: str, history: list[dict] = ()) -> bool:
@@ -502,16 +519,32 @@ def testo_lungo(domanda: str, history: list[dict] = ()) -> bool:
     return len(domanda or "") < 45 and len(prima) > 160
 
 
+# Il conto l'ha gia' fatto il programma: i passaggi prima del risultato servivano all'AI per non sbagliare, e allungavano «a che ora arriva?» di quattro righe (1/1/2027).
+CONTO_PRONTO = """Il conto e' gia' fatto nella nota dell'app qui sopra. Prima riga: la risposta in una frase, col numero della nota in grassetto.
+Sotto, solo se non e' ovvio, il conto in una riga sola coi numeri veri («12 − 3 = 9 rate × 120 € = 1.080 €»). Poi fermati: niente passaggi numerati, niente «Risultato:», niente domande in fondo.
+Solo se la nota non risponde a tutto quello che ha chiesto: quello che manca in passaggi numerati, uno per riga, e il risultato in grassetto."""
+
+
+# «Programmami 3 giorni a Lisbona»: novecento parole, sette tabelle e prezzi a memoria (1/1/2027). Un programma di viaggio si legge in piedi, per strada.
+_ITINERARIO = """Prima riga: l'idea del viaggio in una frase (come sono divisi i giorni e, se ha detto un budget, come ci si sta).
+Poi per ogni giorno un titolo «## Giorno 1: la zona» e tre punti: «- Mattina: …», «- Pomeriggio: …», «- Sera: …», una o due frasi l'uno, con al massimo 2 posti vicini tra loro e come ci si sposta.
+Prezzi, orari e giorni di chiusura solo se li hai letti adesso nelle fonti: se no niente numeri. Ristoranti col nome solo se li hai letti: se no il tipo di posto e la zona.
+Alla fine «Da prenotare prima:» con al massimo 3 cose, in una riga. In tutto al massimo 90 parole per giorno. Niente tabelle, niente liste di controllo."""
+_UN_POSTO = r"(?!(?:casa|palestra|ufficio|scuola|letto|dieta|settimana|famiglia|classe|negozio|cucina|piscina|ospedale|smart|azienda|cantiere|studio|giro|vacanza|ferie|tutto|un|una|mio|mia|base|cui|modo)\b)[a-zà-ÿ]{3}"
+_UN_VIAGGIO = re.compile(rf"(?i)\b(?:programm\w+|organizz\w+|pianific\w+|itinerario|prepara\w*|cosa (?:vedo|vedere|visit\w+|faccio|facciamo|fare))\b[^.?!\n]{{0,60}}\b(?:\d{{1,2}}|un|due|tre|quattro|cinque|sei|sette|dieci) (?:giorn[oi]|weekend|settiman[ae])\b[^.?!\n]{{0,25}}\b(?:a|in|ad|nel|nelle|sul|alle)\s+{_UN_POSTO}|"
+                          rf"\b(?:programm\w+|organizz\w+|itinerario)\b[^.?!\n]{{0,40}}\b(?:weekend|fine settimana|viaggio)\b[^.?!\n]{{0,40}}\b(?:a|in|ad) {_UN_POSTO}|\b(?:\d{{1,2}}|due|tre|quattro|cinque) giorni (?:a|in|ad) {_UN_POSTO}\w*[^.?!\n]{{0,40}}(?:cosa (?:vedo|vedere|visit\w+|fare|faccio|facciamo)|itinerario|programma)")
+
+
 def stampo(campo: str, sicurezza: int, stile: str = "", pulsanti: bool = True, lungo: bool = False, numeri: bool = False,
            correggere: bool = False, riscrivere: bool = False, speciale: str = "") -> str:
     """La forma da dare alla risposta, da mettere in fondo al messaggio dell'utente (li' anche un modello piccolo la segue; in
     fondo a istruzioni lunghe no). Solo se il campo e' sicuro: una forma sbagliata e' peggio di nessuna forma.
     lungo: da tradurre c'e' piu' di una frase. numeri: nella decisione ci sono quantita' da confrontare. correggere, riscrivere: il testo c'e' gia'.
     speciale: una forma fatta apposta per questa domanda (vedi speciale)."""
-    if sicurezza < 2 or campo not in STAMPI:
+    if speciale != _ITINERARIO and sicurezza < 2 or campo not in STAMPI:
         return ""
     proposte = _PROPOSTE if pulsanti and campo in _CON_PROPOSTE and stile != "breve" else ""
-    modulo = (speciale if speciale == _CERCA_E_SCRIVI else _TRADUZIONE_LUNGA if campo == campi.TRADUZIONE and lungo else _DECISIONE_COI_NUMERI if campo == campi.DECISIONE and numeri
+    modulo = (speciale if speciale in (_CERCA_E_SCRIVI, CONTO_PRONTO, _ITINERARIO) else _TRADUZIONE_LUNGA if campo == campi.TRADUZIONE and lungo else _DECISIONE_COI_NUMERI if campo == campi.DECISIONE and numeri
               else _CORREZIONE if campo == campi.TESTO and correggere else _RISCRITTURA if campo == campi.TESTO and riscrivere else campo == campi.DOMANDA and speciale or campo == campi.TRADUZIONE and speciale == _SI_DICE_COSI and speciale or STAMPI[campo])
     return ("\n\n[COME SCRIVERE LA RISPOSTA alla domanda qui sopra (nota dell'app: seguila senza citarla). Usa esattamente questa "
             "forma, a meno che l'utente ne voglia un'altra, adesso o nelle sue istruzioni. I titoli «## » e le parole in grassetto "
@@ -731,7 +764,7 @@ def nota(domanda: str, campo: str, lettera: bool = False) -> str:
     si_no = _la_sua_va_bene(domanda) if campo == campi.TRADUZIONE else "" if campo in (campi.TESTO, campi.RIASSUNTO, campi.CODICE) else si_o_no(domanda)
     errori = ortografia.nota(domanda) if campo == campi.TESTO and da_correggere(domanda) else ""
     in_rima = rime.nota(domanda) if campo not in (campi.RIASSUNTO, campi.TRADUZIONE, campi.CODICE) else ""
-    return si_no + _due_cose(domanda, campo) + errori + in_rima + (misura.nota(domanda) if con_una_misura(domanda, campo) else "") + ((_PRIMA_DEL_TESTO if lettera else _se_sbaglia(domanda) or _senza_dati(domanda)) if campo == campi.TESTO else "")
+    return (_IN_TABELLA if chiede_tabella(domanda) else "") + si_no + _due_cose(domanda, campo) + errori + in_rima + (misura.nota(domanda) if con_una_misura(domanda, campo) else "") + ((_PRIMA_DEL_TESTO if lettera else _se_sbaglia(domanda) or _senza_dati(domanda)) if campo == campi.TESTO else "")
 
 
 # ------------------------------------------------------------------------------------------------ le istruzioni ricopiate
@@ -962,8 +995,13 @@ def _a_vuoto(riga: str) -> bool:
     return bool(len(riga) <= 200 and _RE_CHIUSURA.match(riga) and not re.search(r"(?i)\d|chied(?:ere|i) aiuto", riga) and all(p in _DI_CIRCOSTANZA for p in re.findall(r"[a-zà-ÿ]+", riga.lower())))
 
 
+# «$3 / 5 = (?) / 20$»: una formula senza barre restava coi dollari (1/1/2027). «da $5 a $10» sono soldi.
+_TRA_DOLLARI = re.compile(r"(?<![\w$])\$(?=[^$\n]{0,90}[=/+×^<>?])(?! ?\d+(?:[.,]\d+)? ?\$)([\d\s=/+\-−×·:÷()?,.^<>xyabn]{3,90})\$(?![\d$])")
+
+
 def _senza_formule(riga: str) -> str:
     """Le formule LaTeX scritte come le legge una persona: \\(120 \\times 0{,}7\\) -> 120 × 0,7. L'app non le disegna."""
+    riga = _TRA_DOLLARI.sub(lambda m: m[1].strip(), riga) if "$" in riga else riga
     if ("\\" not in riga and "$$" not in riga) or re.search(r"\b[A-Za-z]:\\", riga):   # C:\\Users non e' una formula
         return riga
     r = re.sub(r"\\[()\[\]]|\$\$", "", riga)
