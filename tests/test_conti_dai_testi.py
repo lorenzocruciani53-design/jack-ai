@@ -174,6 +174,12 @@ for storto in ('r = {"costo (euro)": 87, "costo (ore)": 4}\nx = r["costo"]', 'r 
 FINITA = "Ore totali: 28\n\nTotale da pagare: 292,50 euro\nRestano da pagare: 192,50 euro\n\nSettimana più costosa: dal 7 al 13 dicembre 2026, 87 euro"
 ver(con_calma.scelta("prima", FINITA) == FINITA and con_calma.scelta("prima", "Ti servono due scatole di Alfina, una di Gammol e") == "prima" and con_calma.scelta("prima", "Da pagare: in tutto sono 292 euro, e poi c'è da contare il") == "prima", "finita senza il punto, e quella tagliata no")
 
+ver(PR.esegui('x = data(2027, 1, 3).strftime("%A %-d %B %Y, %d/%m/%y")', {})["x"] == "domenica 3 gennaio 2027, 03/01/27", "i nomi dei giorni e dei mesi in italiano")
+try:
+    ver(not PR.esegui('x = data(2027, 1, 3).strftime("%99999999d")', {}), "una riga da un giga no")
+except PR.Fermo:
+    ver(True, "una riga da un giga no")
+
 # ---- i giorni accanto a ogni cosa sono quelli del conto
 ANIMALI = T.fai("""
 tutti = giorni(data(2027, 1, 9), data(2027, 1, 24))

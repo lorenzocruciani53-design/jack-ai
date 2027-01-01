@@ -195,11 +195,16 @@ def sesso(x) -> str | None:
     return "F" if _FEMMINA.fullmatch(t) else "M" if _MASCHIO.fullmatch(t) else None
 
 
+_GIORNI = ("lunedì", "martedì", "mercoledì", "giovedì", "venerdì", "sabato", "domenica")
+
+
 def _in_lettere(d: datetime.date, come: str) -> str:
     """strftime coi soli segni delle date in cifre: quello vero, su Linux, con «%999999999d» si prende un giga."""
-    if re.search(r"%(?![dmYy%])", come) or len(come) > 60:
-        raise Fermo("le date si scrivono con %d, %m, %Y e %y; i nomi dei giorni e dei mesi mettili tu in una lista")
-    return re.sub(r"%(.)", lambda m: {"d": f"{d.day:02}", "m": f"{d.month:02}", "Y": f"{d.year:04}", "y": f"{d.year % 100:02}", "%": "%"}[m[1]], come)
+    if re.search(r"%(?!-?[dm]|[YyAaBb%])", come) or len(come) > 60:
+        raise Fermo("le date si scrivono con %d, %m, %Y, %A (il giorno) e %B (il mese)")
+    g, m = _GIORNI[d.weekday()], scorte.MESI[d.month - 1]   # i nomi in italiano: il vero strftime li darebbe in inglese
+    pezzi = {"d": f"{d.day:02}", "-d": str(d.day), "m": f"{d.month:02}", "-m": str(d.month), "Y": f"{d.year:04}", "y": f"{d.year % 100:02}", "%": "%", "A": g, "a": g[:3], "B": m, "b": m[:3]}
+    return re.sub(r"%(-?.)", lambda x: pezzi[x[1]], come)
 
 
 def _dalle_lettere(x, come):
