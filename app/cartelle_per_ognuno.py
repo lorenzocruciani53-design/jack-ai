@@ -140,7 +140,7 @@ def _quel_file(nome: str, file: list[str]) -> str:
     return uguali[0] if len(uguali) == 1 else ""
 
 
-_ESEMPIO = re.compile(r"\b(?:tipo|come|per esempio|ad esempio|esempio|es\.|for example|e\.g\.|like)\s?[:,]?\s(?:«(?P<a>[^«»\n]{3,80})»|[\"“](?P<b>[^\"“”\n]{3,80})[\"”]|(?P<c>(?:\d{1,4}[ _.-]{1,3})?[A-ZÀ-Ý][\w'’-]{1,30}(?:[ _-]{1,3}[\w'’-]{1,30}){0,4}?)(?=\s?(?:[.,;:!?()\n]|$)))")
+_ESEMPIO = re.compile(r"\b(?:tipo|come|per esempio|ad esempio|esempio|es\.|for example|e\.g\.|like)\s?[:,]?\s(?:«(?P<a>[^«»\n]{3,80})»|[\"“](?P<b>[^\"“”\n]{3,80})[\"”]|(?P<c>(?:\d{1,4}[ _.-]{1,3})?[A-ZÀ-Ý](?:[^\W_]|['’]){1,30}+(?:[ _-]{1,3}+(?:[^\W_]|['’]){1,30}+){0,4}?)(?=\s?(?:[.,;:!?()\n]|$)))")
 
 
 def esempio(chiesto, tt: dict) -> str:

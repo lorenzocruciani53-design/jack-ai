@@ -80,7 +80,13 @@ for t, attesa in (
         ('metti in fondo la nota "Prezzi IVA esclusa" e salvalo', ("Prezzi IVA esclusa", "in fondo", "e salvalo")),
         ("In alto scrivi che siamo chiusi ad agosto, e poi togli la riga delle sedie", ("Siamo chiusi ad agosto", "in cima", "e poi togli la riga delle sedie")),
         ("aggiungi «Torneo di Natale» in cima", ("Torneo di Natale", "in cima", "")),
-        *((t, None) for t in ("scrivi in alto quanto fa il totale", "scrivi in fondo il totale", "Per primo metti quello che costa meno", "In cima, al posto di Caro Pietro, mettici Gentile dottor Salani", "aggiungi in fondo la riga Verdolini 30 euro",
+        ("aggiungi una riga in cima con scritto Turni di febbraio", ("Turni di febbraio", "in cima", "")),   # dettate a voce, senza virgolette
+        ("Apri i turni, e vorrei che in alto ci fosse scritto Turni di febbraio", ("Turni di febbraio", "in cima", "Apri i turni")),
+        ("in testa al foglio scrivi TURNI FEBBRAIO 2027", ("TURNI FEBBRAIO 2027", "in cima", "")),
+        ("scrivi in alto Turni di Febbraio e poi ordina per nome", ("Turni di Febbraio", "in cima", "e poi ordina per nome")),
+        ("in basso aggiungi la scritta Grazie!", ("Grazie!", "in fondo", "")),
+        ('Raise the prices by 10% and write at the top "Prices valid from 1 February"', ("Prices valid from 1 February", "in cima", "Raise the prices by 10% and")),
+        *((t, None) for t in ("nel listino ci metti in alto la data di oggi", "in cima metti il nome del bar, Bar Centrale", "metti in alto i clienti nuovi", "Aggiungi in fondo: Ines Verdolini 30 euro", "scrivi in alto quanto fa il totale", "scrivi in fondo il totale", "Per primo metti quello che costa meno", "In cima, al posto di Caro Pietro, mettici Gentile dottor Salani", "aggiungi in fondo la riga Verdolini 30 euro",
                               "non scrivere in alto che i prezzi sono cambiati", "Nella lettera scrivi in alto che sono in ferie", "scrivi in alto che apriamo alle 9 e scrivi in fondo che chiudiamo alle 18", "", None))):
     c = C.chiesta(t)
     ver((c and (c["frase"], c["dove"], c["resto"])) == attesa, f"capita: {str(t)[:60]}", c)
