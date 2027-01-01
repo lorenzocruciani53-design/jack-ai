@@ -69,7 +69,8 @@ def _per_intero(m: re.Match) -> str:
 
 # A voce «uno», «sei» e «un milione» restano parole, perche' quasi sempre non sono numeri. Qui lo sono di sicuro (1/1/2027).
 _ORDINALI = {"quarta": 4, "quinta": 5, "sesta": 6, "settima": 7, "ottava": 8, "nona": 9, "decima": 10}
-_A_VOCE = ((re.compile(r"(?<=\d) (più|piu|meno|per|diviso) (uno|sei)(?= ?[?.!]?$)"), lambda m: f" {m[1]} {1 if m[2] == 'uno' else 6}"),
+_A_VOCE = ((re.compile(r"(?<=\d) (più|piu|meno|per|diviso) (uno|sei)(?= ?[?.!]?$)"), lambda m: m[0] if m[0] == " per uno" and not re.search(r"\b(?:quanto|fa|calcola\w*)\b", m.string) else f" {m[1]} {1 if m[2] == 'uno' else 6}"),   # «uno per uno» e' uno alla volta
+          
            (re.compile(r"\b(siamo|eravamo|saremo|essendo) (in )?sei\b(?= (?:e|a|amici|persone|in|con|ma|per)\b| ?[,.]|$)"), lambda m: f"{m[1]} {m[2] or ''}6"),
            (re.compile(r"\bun (milione|miliardo)\b(?! e mezz)(?= (?:di (?:euro|lire|dollari)|euro|diviso|per|meno|più|piu)\b)"), lambda m: "1000000" if m[1] == "milione" else "1000000000"),
            (re.compile(r"\b(?:un|1) metro e (\d\d)\b(?! ?(?:metri|euro|per|x|%))"), lambda m: f"1,{m[1]} metri"),

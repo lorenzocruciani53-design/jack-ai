@@ -116,7 +116,7 @@ chk("veloce anche con queste", time.perf_counter() - da < 1.5, round(time.perf_c
 
 for detto, atteso in {"novantanove più uno": "99 più 1", "siamo in sei e il conto è novanta euro": "siamo in 6 e il conto è 90 euro", "sono alto un metro e settantacinque": "sono alto 1,75 metri", "ottanta litri a uno e ottanta al litro": "80 litri a 1,80 al litro",
                       "due alla decima": "2 elevato alla 10", "un milione diviso mille": "1000000 diviso 1000", "siamo in sei sicuro": "siamo in sei sicuro", "ne ho due più uno zaino": "ne ho 2 più uno zaino", "una persona su un milione": "una persona su un milione",
-                      "sei sicuro": "sei sicuro", "alle 2 e 50 al bar": "alle 2 e 50 al bar", "un metro e mezzo": "un metro e mezzo"}.items():   # a voce «uno» e «sei» sono numeri solo in questi casi (1/1/2027)
+                      "sei sicuro": "sei sicuro", "uno per uno": "1 per uno", "quanto fa otto per uno": "quanto fa 8 per 1", "alle 2 e 50 al bar": "alle 2 e 50 al bar", "un metro e mezzo": "un metro e mezzo"}.items():   # a voce «uno» e «sei» sono numeri solo in questi casi (1/1/2027)
     chk(f"a voce: {detto}", c.cifre(detto) == atteso, c.cifre(detto))
 print("tutto ok" if ok else "QUALCOSA NON VA")
 sys.exit(0 if ok else 1)
