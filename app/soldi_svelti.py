@@ -100,6 +100,10 @@ def _proporzioni(t: str) -> str:
 def _secoli(t: str, oggi: date) -> str:
     if re.fullmatch(r"(?i)(?:in )?che secolo (?:siamo|è(?: questo)?)(?: adesso| ora)?", t):
         return "Siamo nel **XXI secolo**, cominciato il 1° gennaio 2001."
+    cento = "duecento trecento quattrocento cinquecento seicento settecento ottocento novecento".split()
+    if m := re.fullmatch(rf"(?i)(?:(?:il |'|l')?({'|'.join(cento)}) (?:di |in )?che secolo è|(?:in )?che secolo è (?:il |l')?({'|'.join(cento)}))", t):
+        k = cento.index((m[1] or m[2]).lower())
+        return f"È il **{romano(13 + k)} secolo**, dal {1201 + 100 * k} al {1300 + 100 * k}."
     if m := re.fullmatch(r"(?i)(?:(?:di |in |a )?che secolo (?:è|sta|appartiene|cade) (?:il |l'anno )?|secolo (?:del |dell'anno )(?:il )?|(?:il |nel )?(?=\d+ (?:di |in |a )?che secolo))(\d{3,4})(?: (?:di |in |a )?che secolo (?:è|sta|appartiene))?", t):
         a = int(m[1])
         n = (a + 99) // 100
@@ -166,8 +170,10 @@ def risposta(testo, oggi: date) -> str:
         return ""
     t = " ".join(testo.replace("’", "'").split()).strip(" ?!.,")
     try:
+        if detto := _secoli(t, oggi):   # mai sulla frase coi numeri in cifre: «il Quattrocento» non e' l'anno 400
+            return detto
         for frase in dict.fromkeys((t, cifre(t))):
-            for prova in (_diviso, _offerte, _nel_tempo, _strada, _proporzioni, lambda x: _secoli(x, oggi), _orari):
+            for prova in (_diviso, _offerte, _nel_tempo, _strada, _proporzioni, _orari):
                 if detto := prova(frase):
                     return detto
     except (ValueError, OverflowError, ZeroDivisionError, KeyError):
