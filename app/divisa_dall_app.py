@@ -225,11 +225,14 @@ def _le_porta_via(stato: dict, a: dict) -> str:
     return f"NON SPOSTATO: queste cartelle le ha appena riempite l'app, e stanno dove le vuole l'utente, dentro «{o['cartella']}». Non spostarle. Il lavoro sui file e' finito: rispondi all'utente quanti file ci sono in ogni cartella, e quali sono rimasti fuori."
 
 
+_ANCHE_IL_RESTO = re.compile(r"\b(?:(?:tutto )?il resto|(?:tutti )?gli altri(?: file)?|(?:tutte )?le altre(?: cose)?|(?:quell[oi]|tutto quello) che (?:rest|avanz|riman)\w*|quelli rimasti|the rest|everything else|the other(?:s| files))\b[^.;\n]{0,60}\b(?:divi|ordin|per tipo|una cartella|sistem|smist|separ|raggrup|met+i|split|sort)")
+
+
 def _quelli_non_detti(stato: dict, a: dict) -> str:
     """«Le foto in Foto, i PDF in Carte» l'ha gia' fatto l'app; poi l'AI chiede «una cartella per tipo», e gli appunti di cui nessuno aveva parlato finivano in una cartella nuova (1/1/2027). Una volta sola: ripetuta passa."""
     o = stato.get("in_ordine") or {}
     ultima = lambda p: liscio(re.split(r"[\\/]", str(p or "").rstrip("/\\"))[-1])  # noqa: E731
-    if a.get("azione") != "sposta" or not a.get("per") or a.get("in") or not o.get("dove") or o.get("per_tipo_detto") or ultima(a.get("cartella")) not in ("", ultima(o.get("cartella"))):
+    if a.get("azione") != "sposta" or not a.get("per") or a.get("in") or not o.get("dove") or o.get("per_tipo_detto") or ultima(a.get("cartella")) not in ("", ultima(o.get("cartella"))) or _ANCHE_IL_RESTO.search(liscio(str(estranei.intera(stato) or "")[:4000])):
         return ""
     if not (rimasti := [f for f in (*(o.get("fuori") or ()), *(o.get("restano") or ()), *(o.get("fermi") or ())) if f in o["file"] and f not in o["dove"]]):
         return ""

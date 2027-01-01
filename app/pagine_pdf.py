@@ -194,16 +194,48 @@ def _di_queste(letto, pagine: list[int], giro: int = 0, da_girare: set[int] = fr
     return scrivi
 
 
-def _impronta(pagina) -> tuple:
-    """Quello che c'e' in una pagina: le istruzioni, le immagini, la misura, com'e' girata."""
+def _sotto(o, nome: str):
+    """Quello che in un pezzo di PDF sta sotto a quel nome. None = non c'e'."""
+    x = o.get(nome) if hasattr(o, "get") else None
+    return x.get_object() if x is not None else None
+
+
+def _segno(o, crudo: bool = True) -> str:
     import hashlib
-    fuori = [tuple(round(float(x), 1) for x in pagina.mediabox), int(pagina.rotation or 0) % 360]
-    dentro = pagina.get_contents()
-    fuori.append(hashlib.sha1(dentro.get_data() if dentro is not None else b"").hexdigest())
-    oggetti = (pagina.get("/Resources") or {}).get_object().get("/XObject") if pagina.get("/Resources") is not None else None
-    for _nome, o in sorted((oggetti.get_object() if oggetti is not None else {}).items())[:60]:
-        fuori.append(hashlib.sha1(bytes(getattr(o.get_object(), "_data", b"") or b"")).hexdigest())
-    return tuple(fuori)
+    dati = getattr(o, "_data", b"") if crudo else o.get_data() if hasattr(o, "get_data") else b""
+    return hashlib.sha1(bytes(dati or b"")).hexdigest()
+
+
+def _risorse(dove, giro: int = 0) -> list[str]:
+    """Le immagini, i disegni (coi loro, uno dentro all'altro) e i caratteri: LibreOffice numera le lettere come vengono, e fra «1.270» e «1.280» le istruzioni sono le stesse e cambia solo il carattere."""
+    fuori, risorse = [], _sotto(dove, "/Resources") if giro < 5 else None
+    for _nome, o in sorted((_sotto(risorse, "/XObject") or {}).items())[:60]:
+        fuori += [_segno(o.get_object()), *_risorse(o.get_object(), giro + 1)]
+    for _nome, o in sorted((_sotto(risorse, "/Font") or {}).items())[:60]:
+        for f in (o.get_object(), *(x.get_object() for x in _sotto(o.get_object(), "/DescendantFonts") or ())):
+            di = _sotto(f, "/FontDescriptor") or {}
+            fuori += [_segno(x) for x in (_sotto(f, "/ToUnicode"), *(_sotto(di, k) for k in sorted(di) if k.startswith("/FontFile"))) if x is not None]
+    return fuori
+
+
+def _sopra(o) -> tuple:
+    """Quello che sta sopra alla pagina (il campo di un modulo, un timbro, una nota): dov'e', che cosa c'e' scritto, come si vede. Il valore puo' stare nel campo di cui fa parte."""
+    valore, suo, giri = None, o, 0
+    while suo is not None and valore is None and giri < 8:
+        valore, suo, giri = _sotto(suo, "/V"), _sotto(suo, "/Parent"), giri + 1
+    si_vede = _sotto(_sotto(o, "/AP"), "/N")
+    if not hasattr(si_vede, "get_data"):   # una casella da spuntare ha un disegno per il si' e uno per il no
+        si_vede = _sotto(si_vede, str(o.get("/AS")))
+    return (str(o.get("/Subtype")), tuple(round(float(x), 1) for x in o.get("/Rect") or ()), _segno(valore, False) if hasattr(valore, "get_data") else str(valore), str(_sotto(o, "/Contents")), str(o.get("/AS")),
+            str(_sotto(_sotto(o, "/A"), "/URI")), _segno(si_vede, False))
+
+
+def _impronta(pagina) -> tuple:
+    """Quello che c'e' in una pagina: le istruzioni, le immagini, i caratteri, la misura, com'e' girata. E quello che ci sta sopra: in un modulo compilato le parole stanno li' (1/1/2027: corretto «Ines Neri» in
+    «Ines Nerini», la pagina sembrava la stessa e restava il PDF di prima)."""
+    sopra = [_sopra(x.get_object()) for x in (_sotto(pagina, "/Annots") or ())[:2000]]
+    return (tuple(round(float(x), 1) for x in pagina.mediabox), int(pagina.rotation or 0) % 360, _segno(pagina.get_contents(), False), *_risorse(pagina),
+            *(x for x in sopra if x[0] != "/Link" or x[5] != "None"))   # il collegamento a un'altra pagina, dividendo, puo' sparire
 
 
 def _c_e_gia(q: Path, letto, pagine: list[int]) -> bool:

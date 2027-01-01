@@ -182,7 +182,7 @@ def _richieste(stato: dict) -> tuple[str, str]:
     if da is None or len(sue) - da > 5:
         prima = dopo_la_domanda.aspettava(stato)
         return adesso, "" if _liscio(prima) == _liscio(adesso) else prima.strip()[:1500]
-    if cambia_discorso.su_un_file(sue[da]):   # «chi non ha pagato la quota? guarda soci.xlsx»: la risposta stava li', e «come unisco due pdf?» non si cerca insieme ai soci (1/1/2027)
+    if cambia_discorso.su_un_file(sue[da], proprio=True):   # «chi non ha pagato la quota? guarda soci.xlsx»: la risposta stava li', e «come unisco due pdf?» non si cerca insieme ai soci (1/1/2027)
         return adesso, ""
     ultima = next((str(t) for chi, t in reversed(stato.get("detti_prima") or []) if chi == "assistant"), "")
     if len(adesso.split()) > (30 if _CHIEDEVA.search(ultima[-400:]) and not adesso.endswith("?") else 12):   # un discorso nuovo, e lungo

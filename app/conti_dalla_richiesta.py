@@ -98,7 +98,7 @@ def fai(prog: str) -> dict:
     for r in righe:
         for k, v in r.items():
             if isinstance(v, float):
-                r[k] = int(v) if v == int(v) else round(v, 2) if not re.search(r"\btass|\btaeg|\btan\b|percent|%|\bsconto\b", liscio(k)) and (abs(v) >= 1 or re.search(r"rat|rest|import|quot|interess|total|euro", liscio(k))) else round(v, 4)
+                r[k] = int(v) if v == int(v) else programmino.tondo(v, 2) if not re.search(r"\btass|\btaeg|\btan\b|percent|%|\bsconto\b", liscio(k)) and (abs(v) >= 1 or re.search(r"rat|rest|import|quot|interess|total|euro", liscio(k))) else round(v, 4)
     return fatti
 
 

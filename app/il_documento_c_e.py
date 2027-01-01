@@ -69,6 +69,10 @@ _DA_RIEMPIRE = re.compile(r"\b(?:riempi\w*|compil(?:a|ami|amelo|are|amela)|compl
 _NE_VUOLE_UNO_NUOVO = re.compile(r"\b(?:fam+i|fai|crea\w*|prepara\w*|inventa\w*|scriv\w+) (?:\w+ ){0,2}?(?:un|una|uno) (?:nuov[oa] )?(?:modul|sched|deleg|model+|domand|dichiaraz|document)")
 
 
+_LO_VUOLE_IN = re.compile(r"\b(?:in|come|as|into) (?:un |una |a |an )?(?:nuovo )?(?:file |documento |foglio )?(?:word|excel|pdf|docx|xlsx)\b")
+_CE_GIA = re.compile(r"\b(?:si chiama|chiamat\w|che (?:ho|abbiamo|mi hanno|mi ha|trovi|c'e|sta|e)|(?:e|sta|ce l'ho|trovi) (?:ne[il]|su[li]|sulla)|(?:ne[il]|su[li]|sulla) (?:mi[oe]i? )?(?:document\w+|download|scaricati|desktop|scrivania)|allegat\w|scaricat\w|vuot\w)\b")
+
+
 def fermo(stato: dict, azione: str, a: dict) -> str:
     """Il modulo da riempire c'e' gia', e lui ne scrive un altro senza aver letto niente. Una volta sola. "" = va bene."""
     if azione not in ("scrivi", "crea_file", "nuovo") or stato.get("modulo_detto") or stato.get("con_foto") or stato.get("con_allegati") or any(stato.get(k) for k in ("documenti_letti", "fogli_visti")) or not stato.get("sul_pc"):
@@ -76,6 +80,8 @@ def fermo(stato: dict, azione: str, a: dict) -> str:
     chiesto = liscio(str(estranei.intera(stato) or "")[:QUANTO]).replace("’", "'")
     if not _DA_RIEMPIRE.search(chiesto) or _NE_VUOLE_UNO_NUOVO.search(chiesto):
         return ""
+    if _LO_VUOLE_IN.search(chiesto) and not _CE_GIA.search(chiesto) and not nominato(estranei.intera(stato)):
+        return ""   # «compila la domanda di ferie dal 3 al 10 agosto, scrivila in un file word»: la fa Jack
     stato["modulo_detto"] = True
     li = nominato(estranei.intera(stato))
     come = {"azione": "leggi", "file": li} if li else {"azione": "elenca", "cartella": "Documenti"}

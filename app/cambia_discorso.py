@@ -38,10 +38,12 @@ _IN_UN_POSTO = re.compile(r"\b(?:ne[il]|nella|su[li]|sulla|in) (?:mi[oe]i? )?(?:
 _LI_DENTRO = re.compile(r"\b(?:nel|nella) (?:mi[oa] )?(?:lista|elenco|foglio|file|documento|tabella)\b")   # quale, l'aveva detto prima: e' una domanda nuova solo a lavoro finito
 _UNA_CARTELLA = re.compile(r"\W*(?:mi )?(?:crea|fai|fam+i|crei|create|make)(?:mi)? (?:una|la|a) (?:nuova |new )?(?:cartella|folder) (?!con\b|per\b|di\b|dove\b|e\b|for\b|with\b)\W?[^\W\d_]{3,}")
 _UN_CONTO = re.compile(r"\W*(?:quanto (?:fa(?:n+o)?|e'?|viene)|quant'e'?|how much is|what's|what is|(?:dividi|spartisci|moltiplica|som+a|sot+rai|togli|calcola|split|multiply)(?:mi|ci)?) (?:il |lo |la |l'|the |i )?\d")
+_TOGLI_COSE = re.compile(r"\W*togli(?:mi|ci)? (?:il |lo |la |l'|i )?\d[\d.,]*(?!\d| ?(?:%|per ?cento\b|euro |€)? ?(?:a|da|dal|dai|dalla|al) (?:\w+ )?\d)")   # «togli 2 uova» parla della lista di prima; «togli 30 a 100» e «togli il 20% da 150» sono conti
 # «Quanto costi?», «come ti chiami?»: due parole, e sono per Jack
 _A_JACK = re.compile(r"\W*(?:(?:ma|e|scusa) )?(?:(?:tu )?quanto (?:costi|ti pago|sei costos\w)|chi sei|come (?:ti chiami|stai|funzioni)|(?:che(?: cosa)?|cosa) (?:sai|puoi|riesci a) fare|quanti anni hai|che (?:giorno|ora|ore|data) (?:e'?|sono)|(?:mi |sai |puoi |riesci a )?(?:fai|fare|farmi|fammi|facciamo) (?:un |una |un')(?:sito|app|gioco|giochino|logo|canzone|poesia|filastrocca|indovinello)|sei (?:meglio|piu \w+) (?:tu )?(?:o|di|che) [^?\n]{2,40}|sei (?:gratis|gratuito|un(?:a|')? ?(?:robot|ai|intelligenza\w*|person\w|uman\w))|chi ti ha (?:fatto|creato|inventato)|who are you|how much do you cost|what can you do)\b[^?\n]{0,40}\??\W*")
 # «Nel curriculum togli la trattoria», «aggiungi mercoledi' al menu»: in quale documento, l'ha detto.
 _IN_UN_DOCUMENTO = re.compile(r"\b(?:nel|nello|nella|nell'|dal|dallo|dalla|dall'|al|allo|alla|all'|sul|sullo|sulla|sull') ?(?:mi[oa] )?(?:curriculum|cv|menu|diario|agenda|calendario|registro|contratto|verbale|ricettario|listino|rubrica|preventivo|fattura|inventario|bilancio|avviso|volantino|statuto|regolamento|programma|foglio \w{4,}|file \w{4,}|documento \w{4,})\b")
+_QUELLO_CHE_E_USCITO = re.compile(r"\b(?:scrivi|scrivici|segna|segnaci|met+i|met+ici|ag+iungi|inserisci)(?:mi)? (?:anche )?(?:chi|quant[oaie]|dove|quando|cosa|che cosa|come|quali?)\b")   # «nel verbale scrivi chi non ha pagato», dopo la domanda sui soci
 _ORDINA = re.compile(r"(?<!non )\b(?:ag+iung|togli|tolg|leva|cambi|sostitu|met+[ie]|corre[gt]|sistema|scrivi|segna|cancel|elimin|inseris|ag+iorna|scambia|riscriv)\w*")
 _CHIEDE = re.compile(r"\W*(?:(?:in|a|di|da|per|con|su|entro|fino a) )?(?:che|chi|come|com'|dove|dov'|quando|quant[oaie]|quant'|qual[ei]?|perche|cos'|cosa|c'e|ci sono|esist\w+|sai|conosci|what|who|when|where|why|how|which|is there|are there|do you know|was|wer|wann|wo|wie|quoi|qui|quand|combien|que|quien|cuando|donde|cuanto)\b")
 # Quello a cui Jack risponde con le parole: la cosa e' tutta li'.
@@ -85,7 +87,7 @@ _DI_ITALIANO = re.compile(r"\W*(?:\w+\W+)?(?:come )?si (?:scrive|dice|pronuncia)
 
 def un_conto(detto) -> bool:
     """«Dividi 100 euro tra me, Ines e Ugo, ma Ugo ha già messo 10»: i numeri ci sono tutti."""
-    return isinstance(detto, str) and len(detto) < 400 and bool(_UN_CONTO.match(_pulito(detto)[0]))
+    return isinstance(detto, str) and len(detto) < 400 and bool(_UN_CONTO.match(p := _pulito(detto)[0])) and not _TOGLI_COSE.match(p)
 
 
 def si_capisce(detto) -> str:
@@ -106,8 +108,8 @@ def si_capisce(detto) -> str:
     if _COL_SUO_FILE.search(detto):
         return "domanda" if _CHIEDE.match(piano) or piano.endswith("?") else "file"
     if _UN_CONTO.match(piano):
-        return "domanda"
-    if _IN_UN_DOCUMENTO.search(piano) and _ORDINA.search(piano) and len(piano.split()) > 4:
+        return "" if _TOGLI_COSE.match(piano) else "domanda"
+    if _IN_UN_DOCUMENTO.search(piano) and _ORDINA.search(piano) and len(piano.split()) > 4 and not _QUELLO_CHE_E_USCITO.search(piano):
         return "posto"
     if _UNA_CARTELLA.match(piano):
         return "file"
@@ -150,12 +152,16 @@ _IN_GENERALE = re.compile(r"\W*(?:come (?:si \w+|faccio|posso|\w{3,}o (?:un|una|
 _NEI_SUOI = re.compile(r"\b(?:ne[il]|su[li]|sulla|dal|dai|tra i|fra i) (?:mi[oe]i? )?(?:document[oi]|desktop|scrivania|download|scaricati|computer|pc|file)\b|\b(?:file|foglio|cartella) \w{3,}")
 
 
+_DI_TUTTI = re.compile(r" ?(?:prezzi |ufficiale |di oggi )?(?:nazionale|comunale|regionale|europe\w|pubblic\w|collettivo|unico|professionale|del commercio|dei lavoratori|delle imprese|dello stato|del comune|della serie|della regione|dell'unione)\b")
+_SUO = re.compile(r"\b(?:mi[oa]|nostr[oa]|che (?:ho|abbiamo) (?:scritto|fatto|preparato|salvato)) (?:curriculum|cv|menu|diario|agenda|calendario|registro|contratto|verbale|ricettario|listino|rubrica|preventivo|fattura|inventario|bilancio|avviso|volantino|statuto|regolamento|programma)\b")
 _IN_RETE = re.compile(r"(?i)https?://|www\.|\b(?:sit[oi]|online|internet|browser|chrome|web|rete|prenot\w*|acquist\w*|gestionale|finestra|schermo|cerca(?:mi)?|trova(?:mi)?)\b")   # «pranzo da mamma e poi cinema», scritto nel diario, non e' una ricerca
 
 
-def su_un_file(sua) -> bool:
-    """Quello che aveva chiesto stava in un file suo, e non in rete: il seguito non si cerca sul web."""
+def su_un_file(sua, proprio=False) -> bool:
+    """Quello che aveva chiesto stava in un file suo, e non in rete: il seguito non si cerca sul web. proprio: «il listino della Panda», «il contratto nazionale del commercio» non sono file suoi; conta solo un nome di file, o il posto."""
     sua = str(sua)[:1500]
+    if proprio:
+        return not _IN_RETE.search(sua) and bool(_COL_SUO_FILE.search(sua) or _NEI_SUOI.search(_piano(sua)) or _SUO.search(_piano(sua)) or any(not _DI_TUTTI.match(_piano(sua)[m.end():]) for m in _IN_UN_DOCUMENTO.finditer(_piano(sua))))   # «nel verbale chi doveva chiamare?»
     return not _IN_RETE.search(sua) and bool(_COL_SUO_FILE.search(sua) or _NEI_SUOI.search(_piano(sua)) or _IN_UN_DOCUMENTO.search(_piano(sua)) or _CHE_POSTO.search(_piano(sua)))
 
 
