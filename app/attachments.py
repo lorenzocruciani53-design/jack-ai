@@ -392,7 +392,10 @@ def estrai_testo(sorgente, tipo: str) -> tuple[str, str]:
                 dati = f.read(serve)
         if tipo == "text/xml" and (fattura := fattura_elettronica.letta(dati)):
             return fattura[:TESTO_MASSIMO], ""
-        testo = decodifica_testo(dati)
+        from . import codifica_sbagliata   # solo qui
+        era, testo = (x := decodifica_testo(dati)), codifica_sbagliata.a_posto(x)
+        if testo != era and len(testo) <= TESTO_MASSIMO:
+            return testo, codifica_sbagliata.NOTA
         nota = f"Letti i primi {TESTO_MASSIMO:,} caratteri.".replace(",", ".") if len(testo) > TESTO_MASSIMO else ""
         return testo[:TESTO_MASSIMO], nota
     raise AttachmentError("tipo di file non riconosciuto")
