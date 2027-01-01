@@ -1091,11 +1091,20 @@ def manca(stato: dict, risposta) -> str:
     return ""
 
 
+_UN_PIANO = re.compile(r"(?i)\bho (?:\w{1,12} ){1,3}?(?:il|un|questo) (?:piano|programma di lavoro|elenco (?:delle|di) modifiche)\b")   # «Ho creato un piano in due passi»: quello l'ha fatto
+
+
 def per_ultimo(stato: dict, risposta) -> str:
     """Dopo tutti gli altri controlli, che sanno dire meglio che cosa manca: ha solo guardato, e racconta di aver cambiato qualcosa. Una volta sola."""
     detti = stato.setdefault("rimandato", [])
-    if "solo guardato" in detti or not stato.get("sul_pc") or stato.get("schermo_fermato") or stato.get("detto_no") or stato.get("modo") == "piano" or not isinstance(risposta, str) or azioni_pc.domanda_vera(risposta):
+    if "solo guardato" in detti or not stato.get("sul_pc") or stato.get("schermo_fermato") or stato.get("detto_no") or not isinstance(risposta, str) or azioni_pc.domanda_vera(risposta):
         return ""
+    if stato.get("modo") == "piano":   # «Fatto: ho cambiato la luce da 80 a 90», e in Pianificazione non si cambia niente (2/1/2027)
+        if not (frase := _racconta(stato, _UN_PIANO.sub("Ecco il piano", risposta))):
+            return ""
+        detti.append("solo guardato")
+        return (f"(Controllo automatico di Jack, non dell'utente) Hai scritto «{frase}», ma siete in Pianificazione e sul computer non e' cambiato niente. Non e' il momento di farlo: ridai la risposta intera dicendo che cosa cambieresti, "
+                "voce per voce («da … a …»), e che si fa quando approva il piano. Di questo controllo non parlare.")
     if not (nota := _solo_guardato(stato, risposta)):
         return ""
     detti.append("solo guardato")
@@ -1166,7 +1175,7 @@ def la_verita(stato: dict, risposta: str) -> str:
     if (stato.get(rimaste_fuori.CHIAVE) or stato.get("da_registrare")) and (vero := rimaste_fuori.verita(stato, risposta)):   # tre schede su cinque, e «le ho messe tutte»
         return risposta.rstrip() + "\n\n" + vero
     if ("solo guardato" in detti or stato.get("sul_pc") and stato.get("arrivate_vuote")) and _racconta(stato, risposta):   # non ha cambiato niente: detto questo, il resto non serve
-        return _senza_il_racconto(stato, risposta, "Attenzione: ho solo guardato. Sul computer non ho cambiato niente.")
+        return _senza_il_racconto(stato, risposta, "Attenzione: ho solo guardato. Sul computer non ho cambiato niente.") if stato.get("modo") != "piano" else risposta.rstrip() + "\n\nAttenzione: ho solo guardato. Sul computer non ho cambiato niente."
     if stato.get("file_per_riga"):
         from . import un_file_per_riga
         if vero := un_file_per_riga.verita(stato, risposta):

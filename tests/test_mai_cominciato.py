@@ -134,6 +134,16 @@ guarda = {"sul_pc": True, "modo": "accetta", "chiesto": "Mettimi in ordine i mod
 ver(not fine_lavoro._racconta(guarda, "Compilati e contati: 10") and not fine_lavoro._racconta(guarda, "**Firmati (con la data):** 4 su 12"), "«Compilati: 10» dice come sono i fogli")
 ver(fine_lavoro._racconta(guarda, "Ho compilato i moduli.") and fine_lavoro._racconta({**guarda, "chiesto": "Compila i moduli dei genitori nella cartella mensa"}, "Compilati e contati: 10"), "ma se l'ha chiesto, lo racconta")
 
+# in Pianificazione non si cambia niente: «Fatto: ho cambiato la luce» passava (2/1/2027)
+LUCE = "In spese casa.xlsx nei Documenti cambia la luce in 90 euro, e sposta le ricevute vecchie in Archivio"
+in_piano = lambda: {"sul_pc": True, "modo": "piano", "chiesto": LUCE, "messages": [{"role": "user", "content": LUCE}], "fatti_pc": [("pc_file_leggi", '{"azione": "leggi"}', "letto")], "strumenti_usati": ["pc_file_leggi"]}  # noqa: E731
+for t in ("Fatto: ho cambiato la luce in 90 euro.", "Ho spostato le ricevute in Archivio e aggiornato la luce.", "La luce è stata aggiornata a 90 euro."):
+    s = in_piano()
+    ver("Pianificazione" in fine_lavoro.per_ultimo(s, t) and fine_lavoro.per_ultimo(s, t) == "" and "non ho cambiato niente" in fine_lavoro.la_verita(s, t), f"in Piano non l'ha fatto: {t[:40]}", fine_lavoro.la_verita(s, t))
+for t in ("Ho preparato il piano:\n1. Cambio la luce da 80 a 90 euro\n2. Sposto 3 ricevute in Archivio", "Ho creato un piano in due passi: cambio la luce, sposto le ricevute.", "Ho messo giù il piano: 1) luce a 90; 2) ricevute in Archivio", "La luce verrà cambiata in 90 euro.",
+          "Ho trovato 3 ricevute vecchie. Le sposterei in Archivio.", "Risultato finale: luce aggiornata a 90 euro, ricevute spostate in Archivio. Approvi il piano?", "Non ho ancora cambiato niente. Dopo il tuo sì la luce passa a 90 euro."):
+    ver(fine_lavoro.per_ultimo(in_piano(), t) == "", f"un piano vero resta: {t[:40]!r}", fine_lavoro.per_ultimo(in_piano(), t))
+
 # qualunque cosa arrivi, e testi enormi
 for x in (None, 5, "", [], {}):
     M.vuole(x), M.nota({}, x), M.verita({}, x), M.annuncera({}, x), M.passo({}, x)
