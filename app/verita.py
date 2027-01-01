@@ -237,11 +237,24 @@ def chiede_un_messaggio(stato: dict) -> bool:
     return any(isinstance(x, str) and _SCRIVIMI_UN_MESSAGGIO.search(x[:1500]) for x in (stato.get("parole_sue"), stato.get("chiesto"), stato.get("user_message")))
 
 
+# Gli stessi, coi pulsanti: «Vuoi che prenoti io lo scavo al 333…? - Sì, chiama il numero e prenota» (AI vera, 2/1/2027)
+_COI_PULSANTI = re.compile(r"\s*```[ \t]{0,3}scelta[ \t]{0,3}\n((?:(?!```).){1,1500})(?:```)?\s*\Z", re.S)
+_AL_SUO_NUMERO = re.compile(r"(?i)\bche\b(?![^?\n]{0,200}\b(?:whatsapp|sms|messaggi\w*|e?-?mail|scriv\w*)\b)[^?\n]{0,40}\b(?:prenoti|chieda|senta|confermi|avvisi|disdica|fissi|contatti|chiami|telefoni)\b[^?\n]{0,120}?\b(?:al|allo)\s(?:numero\s|telefono\s)?\+?\d[\d ./-]{5,16}\d")
+_CHIAMA_TU = re.compile(r"(?im)^[ \t]{0,4}[-*•][ \t]{0,4}(?:s[iì]\b[ ,.:!-]{1,4})?(?:chiam|telefon)a(?:l[oaie]|gli)?\b(?![ \t]{0,3}[«\"“'])(?=[^\n]{0,120}(?:\bnumero\b|\btelefon|\bprenot|\bsegreteria\b|\bristorante\b|\bmedico\b|\bstudio\b|\bnegozio\b|\d{3}[ ./-]?\d{5}))(?![^\n]{0,120}\b(?:whatsapp|file|cartella|foglio|documento|scheda)\b)")
+
+
+def _senza_pulsanti_al_telefono(testo: str) -> str:
+    if "scelta" not in testo[-1700:] or not (m := _COI_PULSANTI.search(testo, max(0, len(testo) - 1700))) or not (_CHIAMA_LUI.search(m[1]) or _AL_SUO_NUMERO.search(m[1]) or _CHIAMA_TU.search(m[1])):
+        return testo
+    return resto if len(resto := testo[:m.start()].rstrip()) >= 80 else testo
+
+
 def senza_telefonate(testo, senza_pc: bool = False, un_testo: bool = False):
     """L'ultima rete: la risposta e' finita, e in fondo offre ancora di telefonare a qualcuno (l'altra nota se l'era mangiata il limite dei richiami, AI vera, 30/12/2026). Via quella frase, col «vuoi che lo faccia?» che la segue;
     se dentro c'e' un numero o un link, o se era tutta la risposta, resta. un_testo: aveva chiesto un messaggio da mandare, e «vuoi che prenoti anche per te?» puo' essere una riga di quello: va via solo se sta da sola, in fondo."""
-    if not isinstance(testo, str) or not re.search(r"(?i)chiam|telefon|\bsent(?:a|o|ire)\b|\bpost[oi]\b|bigliett|\b(?:compr|acquist)\w{1,5}\b", testo[-700:]):
+    if not isinstance(testo, str) or not re.search(r"(?i)chiam|telefon|\bsent(?:a|o|ire)\b|\bpost[oi]\b|bigliett|\b(?:compr|acquist)\w{1,5}\b|\bal (?:numero )?\+?\d{3}", testo[-700:]):
         return testo
+    testo = _senza_pulsanti_al_telefono(testo)
     solo, da_qui = testo_in_chat.senza_il_testo(testo), max(0, len(testo) - 700)
     if not (m := _CHIAMA_LUI.search(solo, da_qui) or senza_pc and _GUARDA_I_POSTI.search(solo, da_qui)):
         return testo

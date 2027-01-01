@@ -164,6 +164,14 @@ for fine, via in (("Vuoi che provi a sentire se qualcuno ha disponibilità per s
     ver((verita.senza_telefonate(f"{DUE}\n\n{fine}") == DUE) == via, f"{'via' if via else 'resta'} «{fine[:60]}»", verita.senza_telefonate(f"{DUE}\n\n{fine}")[-160:])
 for frase, si in (("Vuoi che ne chiami uno per chiedere un preventivo?", True), ("Vuoi che lo chiami per sapere se è libero?", True), ("Vuoi che lo chiami io?", True), ("Vuoi che lo chiami così?", False)):
     ver(("telefonare a nessuno" in verita._promette_e_basta({"chiesto": "trovami un idraulico", "user_message": "trovami un idraulico", "messages": []}, f"{DUE}\n\n{frase}")) == si, f"«{frase}»: {'torna indietro' if si else 'va bene'}")
+# coi pulsanti: via tutta la domanda, se offre di telefonare (AI vera, 2/1/2027)
+scelta = lambda q, *o: f"{DUE}\n\n```scelta\n{q}\n" + "\n".join(f"- {x}" for x in o) + "\n```"  # noqa: E731
+for testo, via in ((scelta("Vuoi che prenoti io lo scavo al 0832 000000?", "Sì, chiama il numero e prenota per sabato", "No, ci penso io"), True), (scelta("Chiamo io?", "Sì, telefona alla segreteria", "No"), True), (scelta("Vuoi che chiami io l'idraulico?", "Sì", "No"), True),
+                   (scelta("Come chiamo la cartella?", "Chiamala «Foto 2027»", "Chiamala Festival"), False), (scelta("Vuoi che scriva un messaggio WhatsApp al 0832 000000?", "Sì, scrivilo", "No"), False), (scelta("Vuoi che ti ricordi di chiamare?", "Sì, ricordamelo il 29", "No"), False),
+                   (scelta("Vuoi che ti chiami quel giorno?", "Sì, chiamami alle 9", "No"), False), (scelta("Stampo il foglietto?", "Sì, stampalo", "No"), False)):
+    ver((verita.senza_telefonate(testo) == DUE) == via and (via or verita.senza_telefonate(testo) == testo), f"pulsanti, {'via' if via else 'restano'}: {testo[len(DUE) + 12:len(DUE) + 60]!r}", verita.senza_telefonate(testo)[-200:])
+ver(verita.senza_telefonate("```scelta\nChiamo io?\n- Sì, telefona alla segreteria\n- No\n```").startswith("```scelta"), "se era tutta la risposta non resta vuota, coi pulsanti")
+
 # ---- 9. in chat i posti liberi non li vede e i biglietti non li compra: non lo offre. Ma solo se lo offre lui, e mai dentro a un testo che gli hanno chiesto (31/12/2026)
 SERA = "- UCI Verdolini: Salsedine alle 21:20, 9,90 €\n- Multisala Faro: Salsedine alle 22:00, 8,50 €\n\nIl prezzo intero è lo stesso anche a Capodanno, e la cassa apre alle 15."
 for fine, via in (("Vuoi che controlli la disponibilità dei posti?", True), ("Vuoi che verifichi se ci sono ancora posti per le 21:20?", True), ("Se vuoi, posso controllare i posti liberi.", True), ("Vuoi che prenoti due posti?", True), ("Posso prenotare i biglietti per te?", True), ("Se ti va, compro io i biglietti.", True), ("Vuoi che compri il buono da 50 € e te lo mandi via mail?", True),

@@ -80,7 +80,7 @@ for q, r, si in ((Q, PRONTO, "sì"), (Q, PRONTO, "ok aprilo"), (Q, PRONTO, "sì,
     stato = {"chiesto": si, "user_message": si, "detti_prima": [("user", q), ("assistant", r)], "sul_pc": True}
     ver(f"«{q[:40]}» … «{si}»", D.gia_finito(stato), r[-80:])
     ver("  la richiesta di prima non riparte", q not in E.chiesto(stato) and q not in E.chiesto_da_lui(stato) and q not in E.detto_da_lui(stato) and not D.aspettava(stato), E.chiesto(stato)[:200])
-    ver("  e resta quello che ha detto Jack", r[-40:].strip("`\n -") in E.chiesto(stato), E.chiesto(stato)[-160:])
+    ver("  e resta quello che ha detto Jack", E._senza_i_no(r)[-40:].strip("`\n -") in E.chiesto(stato) and "No, va bene così" not in E.chiesto(stato), E.chiesto(stato)[-160:])
 
 print("5. «c'è scritto» si legge, «non c'è altro da fare» non è «non lo trovo»")
 S = {"chiesto": "salvami un file sul desktop", "fatti_pc": [("pc_apri", "{}", "Aperto")]}
