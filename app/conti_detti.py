@@ -266,7 +266,7 @@ def _frazioni(conto: str) -> tuple[str, str] | None:
 
 
 # «Marta ha pagato 90 di benzina, Luca 30, io niente: come pareggiamo?»: i conti di ognuno erano giusti, ma alla fine i soldi andavano alla persona sbagliata (24/12/2026).
-_RE_PAREGGIA = re.compile(r"\b(?:pareggi\w*|(?:fare|far|siamo|essere) pari|alla pari|chi deve (?:dare |ridare )?(?:quanto|quanti|soldi)|chi (?:deve|da) (?:quanto |cosa )?a chi|chi paga chi|chi da (?:i soldi )?a chi|(?:fare|facciamo|fai|fammi|rifare) i conti|"
+_RE_PAREGGIA = re.compile(r"\b(?:pareggi\w*|(?:fare|far|siamo|essere) pari|alla pari|chi deve (?:dare |ridare )?(?:quanto|quanti|soldi)|chi deve (?:dare|ridare) (?:i soldi )?a chi|chi (?:deve|da) (?:quanto |cosa )?a chi|chi paga chi|chi da (?:i soldi )?a chi|(?:fare|facciamo|fai|fammi|rifare) i conti|"
                           r"quanto (?:deve|devo|dobbiamo|devono) (?:dare|ridare|restituire|darmi|dargli|darle|ridarmi|ridargli)|quanto (?:mi|gli|le) (?:deve|devono|devo)|divid\w+ (?:le |la |i |il |tutte le |queste )?(?:spes[ae]|costi|conto)|(?:le |la )?spes[ae] (?:da )?divi\w+|sald\w+ i conti|come ci (?:sistemiamo|regoliamo))\b")
 _VERBO_SPESO = r"(?:ha|ho|hai) (?:gia |poi |anche |solo |invece )?(?:pagat[oa]|spes[oa]|mess[oa]|anticipat[oa]|sborsat[oa]|versat[oa]|tirat[oa] fuori)"
 _NIENTE = r"(?:niente|nulla|zero|0(?: ?euro)?)"

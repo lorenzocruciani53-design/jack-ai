@@ -124,13 +124,78 @@ def _cerchio(t: str) -> str:
     return f"Circa **{scritto(round(d * 3.141592653589793, 2))}{' ' + m[3] if m[3] else ''}**: il diametro, {scritto(d)}, per 3,1416."
 
 
+def _medie(t: str) -> str:
+    m = re.fullmatch(rf"(?i)(?:(?:(?:qual è|quanto è|quanto fa|calcola(?:mi)?|fammi|dimmi) )?(?:la )?media(?: aritmetica)?(?: (?:tra|fra|di|dei voti|dei numeri|voti))?:? )((?:{_N}(?:, ?| e | - | ))+{_N})", t)
+    if not m:
+        return ""
+    fila = m[1]
+    if re.search(r"\d,\d", fila) and not all(re.fullmatch(r"\d+(?:,(?:5|25|75|50))?", x) for x in re.split(r", | e | - | ", fila)):
+        return ""   # «6,7 e 8»: sono tre voti o due?
+    v = [_num(x) for x in re.split(r", | e | - | |,(?=\d+,)", fila)]
+    if not 2 <= len(v) <= 40:
+        return ""
+    s = sum(v)
+    return f"{'Circa ' if abs(s / len(v) - round(s / len(v), 2)) > 1e-9 else ''}**{scritto(round(s / len(v), 2))}**: la somma è {scritto(round(s, 4))}, diviso {len(v)}."
+
+
+def _triangoli(t: str) -> str:
+    u = r"(?: ?(cm|m|metri|centimetri|km))?"
+    if m := re.fullmatch(rf"(?i){_CHE}diagonale (?:di un |del )?quadrato (?:di |con )?(?:lato )?(?:di )?{_N}{u}", t):
+        return f"Circa **{scritto(round(_num(m[1]) * 2 ** .5, 2))}{' ' + m[2] if m[2] else ''}**: il lato per la radice di 2 (1,4142)."
+    if m := re.fullmatch(rf"(?i)(?:(?:teorema di )?pitagora,? (?:con )?(?:i )?cateti|{_CHE}ipotenusa (?:di un triangolo rettangolo |del triangolo rettangolo )?(?:con |coi |di )?(?:i )?cateti) (?:di )?{_N}{u}(?: e |, | ){_N}{u}", t):
+        a, b = _num(m[1]), _num(m[3])
+        q = a * a + b * b
+        r = q ** .5
+        return f"Ipotenusa: {'circa ' if abs(r - round(r, 2)) > 1e-9 else ''}**{scritto(round(r, 2))}{' ' + (m[4] or m[2]) if m[4] or m[2] else ''}**, cioè la radice di {scritto(a)}² + {scritto(b)}² = {scritto(round(q, 4))}."
+    return ""
+
+
+def _passi(t: str) -> str:
+    if m := re.fullmatch(rf"(?i)(?:(?:a )?quant[ie] passi (?:sono|ci sono in|servono per|fanno|corrispondono(?: a)?|ci vogliono per(?: fare)?) )?{_N} (?:km|chilometr[oi])(?: (?:in passi|quanti passi (?:sono|fanno)))?", t):
+        if "passi" not in t.lower():
+            return ""
+        n = _num(m[1]) * 1000
+        return f"Circa **{scritto(round(n / .7, -2))} passi**, con un passo da 70 cm. Chi è basso ne fa di più, chi è alto di meno: di solito tra {scritto(round(n / .78, -2))} e {scritto(round(n / .62, -2))}." if 0 < n <= 200_000 else ""
+    if m := re.fullmatch(rf"(?i)(?:(?:a )?quant[ie] (?:km|chilometri) (?:sono|fanno|corrispondono(?: a)?) )?{_N} passi(?: (?:in km|in chilometri|quant[ie] (?:km|chilometri) (?:sono|fanno)))?", t):
+        if not re.search(r"(?i)km|chilom", t):
+            return ""
+        n = _num(m[1])
+        return f"Circa **{scritto(round(n * .0007, 1))} km**, con un passo da 70 cm. A seconda di quanto sei alto, tra {scritto(round(n * .00062, 1))} e {scritto(round(n * .00078, 1))}." if 100 <= n <= 300_000 else ""
+    return ""
+
+
+def _avanti_e_indietro(t: str) -> str:
+    """«Aumento 50 del 10% e poi tolgo il 10%»: non torna 50."""
+    m = re.fullmatch(rf"(?i)(?:se )?(aument\w+|aggiung\w+|scont\w+|diminui\w+|abbass\w+) {_N}{_E} del {_N} ?% e (?:poi |dopo )?(?:lo |li |gli )?(tolg\w+|togli\w*|diminui\w+|scont\w+|abbass\w+|aument\w+|aggiung\w+) (?:il |del |un (?:altro )?){_N} ?%(?:,? quanto (?:fa|viene|resta|è))?", t)
+    if not m:
+        return ""
+    su1, su2 = (bool(re.match(r"(?i)a", x)) and not re.match(r"(?i)abb", x) for x in (m[1], m[4]))
+    a, p, q = _num(m[2]), _num(m[3]), _num(m[5])
+    mezzo = a * (1 + (p if su1 else -p) / 100)
+    fine = mezzo * (1 + (q if su2 else -q) / 100)
+    if p > 100 or q > 100:
+        return ""
+    return f"**{scritto(round(fine, 2))}**: prima {scritto(round(mezzo, 2))}, poi il {scritto(q)}% si calcola su questo e non su {scritto(a)}."
+
+
+_ANIMALI = ("Topo", "Bue", "Tigre", "Coniglio", "Drago", "Serpente", "Cavallo", "Capra", "Scimmia", "Gallo", "Cane", "Maiale")
+
+
+def _cinese(t: str) -> str:
+    m = re.fullmatch(r"(?i)(?:(?:qual è|che) )?(?:(?:il |che )?(?:segno|oroscopo|zodiaco|animale|anno)(?: zodiacale)? cinese|che anno cinese è)(?: (?:è|sono|del|di|per|il|chi è|se sono|nat[oai]|nel))* (1[89]\d\d|20\d\d)", t)
+    if not m:
+        return ""
+    n = int(m[1])
+    return f"**{_ANIMALI[(n - 4) % 12]}**. Il capodanno cinese cade fra il 21 gennaio e il 20 febbraio: chi è nato nel {n} prima di quel giorno è {_ANIMALI[(n - 5) % 12]}."
+
+
 def risposta(testo) -> str:
     if not isinstance(testo, str) or not 6 <= len(testo) <= 120 or not re.search(r"\d|dieci|cent|mille|maraton", testo):
         return ""
     t = " ".join(testo.replace("’", "'").split()).strip(" ?!.,")
     try:
         for frase in dict.fromkeys((t, cifre(t))):
-            if detto := _iva(frase) or _percento(frase) or _voti(frase) or _corsa(frase) or _corrente(frase) or _cerchio(frase):
+            if detto := _iva(frase) or _percento(frase) or _voti(frase) or _corsa(frase) or _corrente(frase) or _cerchio(frase) or _medie(frase) or _triangoli(frase) or _passi(frase) or _avanti_e_indietro(frase) or _cinese(frase):
                 return detto
     except (ValueError, OverflowError, StopIteration, ZeroDivisionError):
         pass

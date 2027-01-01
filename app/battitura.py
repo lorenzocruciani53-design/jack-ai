@@ -50,4 +50,5 @@ def corretta(testo) -> str:
     for cerca, metti in _INSIEME:
         capo = cerca.sub(metti, capo)
     nuova = capo + t[fine:]
-    return nuova if nuova != t else ""
+    from . import forme_corte
+    return forme_corte.lunga(nuova) or (nuova if nuova != t else "")   # «piedi in metri 6»: dopo la battitura, la forma intera

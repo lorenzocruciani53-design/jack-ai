@@ -1,0 +1,32 @@
+"""«Piedi in metri 6», «numero romano 2027», «fuso orario new york»: si scrive a Jack come in un motore di ricerca (1/1/2027).
+
+Le risposte ci sono gia', ma per la frase intera: qui la forma corta diventa quella intera, e solo se e' tutta li'."""
+from __future__ import annotations
+
+import re
+
+_N = r"(?P<n>-?\d{1,3}(?:\.\d{3})+(?:,\d{1,4})?|-?\d{1,9}(?:[.,]\d{1,4})?)"
+_MISURA = r"(?:gradi )?[a-zà-ù²°/]{1,14}(?: quadrat[ie]| cub[ie]| nautiche)?"
+_FORME = (
+    (re.compile(rf"(?:converti |conversione |converti da |da )?(?P<da>{_MISURA}) (?:in|a) (?P<a>{_MISURA}):? {_N}"), "{n} {da} in {a}"),
+    (re.compile(r"(?:numero |numeri |cifr[ae] )?(?:in )?roman[oi] (?:di |del )?(?P<n>\d{1,4})|(?P<n2>\d{1,4}) (?:in )?(?:numero |numeri )?roman[oi]"), "{n} in numeri romani"),
+    (re.compile(r"(?P<n>[mdclxvi]{2,15}) (?:in (?:numeri|numero|cifre)(?: arabi| normali| normale)?|in arabo|che numero è|numero romano)"), "quanto vale {N}"),
+    (re.compile(r"(?:segno(?: zodiacale)?|zodiaco|che segno) (?:del |dell'|di chi (?:è )?nat[oa] (?:il |l')|nat[oi] (?:il |l'))?(?P<n>\d{1,2}°? [a-z]{5,9}|\d{1,2}/\d{1,2})"), "che segno è il {n}"),
+    (re.compile(r"è (?:un )?(?:numero )?primo (?:il )?(?P<n>\d{1,9})|(?P<n2>\d{1,9}) (?:è )?(?:un )?(?:numero )?primo(?: o no)?"), "{n} è un numero primo?"),
+    (re.compile(r"(?:(?:qual è|qual'è) il )?(?:fuso(?: orario)?|ora(?: esatta)?(?: attuale)?|orario(?: attuale)?) (?:di |a |in |del |della |dell')?(?P<n>[a-zà-ù' ]{3,24})"), "che ore sono a {n}"),
+    (re.compile(r"(?:(?:quant[aeio]|che) )?(?:differenza (?:di )?(?:orari[ao]|ore|or[ae]|fuso(?: orario)?)|ore di (?:differenza|fuso)|fuso(?: orario)?)(?: c'è| ci sono)? (?:con|tra (?:l'italia|roma|qui|noi) e) (?:la |il |l')?(?P<n>[a-zà-ù' ]{3,24})"), "che ore sono a {n}"),
+    (re.compile(r"(?P<n>[0-9a-f]{1,8}) (?:esadecimale )?in decimale"), "converti {n} in decimale"),
+)
+
+
+def lunga(testo) -> str:
+    """La stessa domanda per intero, o "" se non e' una di queste forme."""
+    if not isinstance(testo, str) or not 5 <= len(testo) <= 70 or "\n" in testo:
+        return ""
+    t = " ".join(testo.replace("’", "'").split()).strip(" ?!.").lower()
+    for forma, intera in _FORME:
+        if m := forma.fullmatch(t):
+            pezzi = {k: v for k, v in m.groupdict().items() if v}
+            pezzi.setdefault("n", pezzi.get("n2", ""))
+            return intera.format(N=pezzi["n"].upper(), **pezzi)
+    return ""

@@ -65,6 +65,7 @@ _COMPOSTI = frozenset(("sri lanka", "hong kong", "kuala lumpur", "citta del mess
 _DOVE = {v: fuso for fuso, testo in _FUSI.items() for v in _voci(testo)}
 _ORA_QUI = re.compile(r"che or[ae] (?:sono|e|fa|si e fatta|abbiamo)(?: (?:adesso|ora|qui))?|(?:adesso |ora )che or[ae] (?:sono|e)")
 _ORA_LA = re.compile(r"(?:adesso |ora )?che or[ae] (?:sono|e|fa|fanno)(?: (?:adesso|ora))? (?:a|ad|in|nel|nelle|negli|alle|al) (?P<p>[a-z' ]{3,24}?)(?: (?:adesso|ora|in questo momento))?")
+_SE_QUI = re.compile(r"(?:se |quando )?(?:qui|da me|da noi|in italia) (?:sono|e|fossero) (?:le |l')(?P<h>\d{1,2})(?:[:.](?P<m>\d{2}))?,? (?:a|ad|in) (?P<p>[a-z' ]{3,24}?) (?:che or[ae] (?:sono|e|fa|fanno|sarebbero)|quanto fa)")
 _DATA = re.compile(r"(?:che (?:giorno(?: della settimana)?|data) (?:e|era|sara)|quanti ne abbiamo|che giorno abbiamo)(?: (?P<q>oggi|domani|dopodomani|ieri|l'altro ieri|avantieri))?")
 _SCARTI = {"oggi": 0, "domani": 1, "dopodomani": 2, "ieri": -1, "l'altro ieri": -2, "avantieri": -2}
 _ANNO = re.compile(r"in che (anno|mese) siamo")
@@ -128,6 +129,14 @@ def orologio(t: str, adesso: datetime, vocale: bool = False) -> str:
         ore, minuti = divmod(abs(scarto), 60)
         quanto = " e ".join(x for x in ((f"{ore} or{'a' if ore == 1 else 'e'}" if ore else ""), (f"{minuti} minuti" if minuti else "")) if x)
         return f"{detto}: {quanto} {'avanti' if scarto > 0 else 'indietro'} rispetto a te."
+    if m := _SE_QUI.fullmatch(t):   # «se qui sono le 15 a new york che ore sono»
+        fuso, ore, minuti = _DOVE.get(m["p"].strip()), int(m["h"]), int(m["m"] or 0)
+        if not fuso or ore > 24 or minuti > 59:
+            return ""
+        qui = adesso.replace(hour=ore % 24, minute=minuti, second=0, microsecond=0)
+        la = qui.astimezone(ZoneInfo(fuso))
+        giorno = (la.date() - qui.date()).days
+        return f"A {_maiuscole(m['p'].strip())} {_verbo(la, vocale)}{_ora(la, vocale)}" + (f" del giorno {'dopo' if giorno > 0 else 'prima'}" if giorno else "") + "."
     oggi = adesso.date()
     if m := _DATA.fullmatch(t):
         quale = m["q"] or "oggi"
