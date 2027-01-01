@@ -794,10 +794,33 @@ def vocabolario() -> frozenset[str]:
     return frozenset(p for _, v in _carica().voci for p in re.findall(r"(?<![\w./@-])[a-zàèéìòù]+(?![\w/@-]|\.\w)", f"{v['nome']} {v['sapere']} {v.get('mai') or ''}"))
 
 
+_INIZI: tuple = ([], {})   # le voci con cui e' stato fatto, e l'inizio della loro riga -> le voci che cominciano cosi'
+_QUANTO_INIZIO = 40
+
+
+def _per_inizio() -> dict[str, list[tuple[str, dict]]]:
+    global _INIZI
+    voci = _carica().voci
+    if _INIZI[0] is not voci:
+        inizi: dict[str, list[tuple[str, dict]]] = {}
+        for _, v in voci:
+            riga = f"\n- {v['nome']}: {v['sapere']}"
+            inizi.setdefault(riga[:_QUANTO_INIZIO], []).append((riga, v))
+        _INIZI = (voci, inizi)
+    return _INIZI[1]
+
+
 def messe(nota: str) -> list[dict]:
-    """Le voci che stanno in una nota (testo), nell'ordine in cui ci stanno."""
-    trovate = [(dove, v) for _, v in (_carica().voci if nota else []) if (dove := nota.find(f"\n- {v['nome']}: {v['sapere']}")) >= 0]
-    return [v for _, v in sorted(trovate, key=lambda x: x[0])]
+    """Le voci che stanno in una nota (testo), nell'ordine in cui ci stanno. Si guardano solo le righe della nota: cercare uno a uno tutti i titoli
+    costava un centesimo di secondo a domanda, e cresceva con il manuale (1/1/2027)."""
+    if not nota or "\n- " not in nota:
+        return []
+    inizi, trovate = _per_inizio(), []
+    for m in re.finditer(r"\n- ", nota):
+        for riga, v in inizi.get(nota[m.start():m.start() + _QUANTO_INIZIO], ()):
+            if nota.startswith(riga, m.start()) and not any(v is x for x in trovate):
+                trovate.append(v)
+    return trovate
 
 
 _CHIEDE_LE_PAROLE = re.compile(r"\b(?:differenza (?:c'e |passa )?(?:tra|fra)|cosa (?:significa|vuol dire)|che (?:significa|vuol dire)|cos'e|cosa e) (?P<cosa>[^?.!]{3,80})")
