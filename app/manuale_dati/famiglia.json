@@ -297,7 +297,7 @@
   "fonte": "https://www.ospedalebambinogesu.it/dermatite-da-pannolino-80049/"},
  {"nome": "Togliere il pannolino",
   "chiede": ["quando togliere il pannolino", "come abituarlo al vasino", "ha 3 anni e ha ancora il pannolino", "si fa la pipì addosso all'asilo", "spannolinamento d'estate", "non vuole fare la cacca nel vasino"],
-  "anche": ["insegnare a usare il water al figlio", "a quattro anni fa ancora tutto nelle mutandine protettive", "come capire se è pronto per il vasetto", "si rifiuta di sedersi sul riduttore", "la materna pretende che sia autonomo per i bisogni", "lasciare i pannoli con la bella stagione", "trattiene la popò finché non gli rimetto il pampers", "è regredita dopo averlo levato"],
+  "anche": ["come tolgo il pannolino", "insegnare a usare il water al figlio", "a quattro anni fa ancora tutto nelle mutandine protettive", "come capire se è pronto per il vasetto", "si rifiuta di sedersi sul riduttore", "la materna pretende che sia autonomo per i bisogni", "lasciare i pannoli con la bella stagione", "trattiene la popò finché non gli rimetto il pampers", "è regredita dopo averlo levato"],
   "sapere": "Di solito fra i 2 e i 3 anni, quando il bambino è pronto, non a una data fissa. Segnali: resta asciutto 3-4 ore, avvisa o si nasconde quando la fa, sa sedersi e abbassarsi i pantaloni, il bagnato gli dà fastidio. Si comincia col vasino in bagno, vestito, poi dopo i pasti e prima del bagnetto, per pochi minuti. Lodarlo quando riesce; se si bagna, cambiarlo senza sgridare. Se dopo un paio di settimane è una lotta, fermarsi e riprovare più avanti. La notte arriva dopo, anche di anni. Pediatra se trattiene la cacca o ha male.",
   "mai": "Non punirlo e non tenerlo seduto finché la fa: comincia a trattenere e diventa stitico.",
   "fonte": "https://www.ospedalebambinogesu.it/pannolino-consigli-e-informazioni-per-toglierlo-80530/"},
@@ -1409,7 +1409,7 @@
   "fonte": "https://www.unobravo.com/post/i-diritti-assertivi-limportanza-di-saper-dire-di-no"},
  {"nome": "Vergogna o paura di parlare in pubblico",
   "chiede": ["mi vergogno a parlare in pubblico", "ho paura di parlare in pubblico", "come parlare in pubblico senza ansia", "mi trema la voce quando parlo davanti agli altri"],
-  "anche": ["domani devo esporre e ho paura", "divento rosso quando parlo", "ho un discorso e mi blocco", "parlare davanti alla classe"],
+  "anche": ["come parlo in pubblico", "domani devo esporre e ho paura", "divento rosso quando parlo", "ho un discorso e mi blocco", "parlare davanti alla classe"],
   "sapere": "La paura non sparisce, si governa. Prima: una sola idea da far capire, 3 punti su un foglietto, niente testo a memoria; imparare bene solo la prima e l'ultima frase. Provare ad alta voce, in piedi, 3-5 volte: da soli, col telefono che registra, poi davanti a una persona. Un minuto prima: inspirare contando 4, espirare contando 6. All'inizio: guardare una faccia amica, parlare piano, fare una pausa dopo la prima frase. Se ci si perde: bere un sorso e guardare il foglietto; chi ascolta quasi non se ne accorge. Poi cercare occasioni piccole e frequenti. Se si evita tutto per questo: psicologo.",
   "fonte": "https://www.randstad.it/come-trovare-lavoro/public-speaking-paura-di-parlare-in-pubblico/"},
  {"nome": "Mi sento solo",
@@ -1576,5 +1576,10 @@
   "chiede": ["i miei genitori si separano", "i miei stanno divorziando", "mamma e papà si lasciano", "i miei genitori litigano sempre"],
   "anche": ["devo scegliere con chi stare", "sto male per la separazione dei miei"],
   "sapere": "Non è colpa tua, e non tocca a te farli tornare insieme: è una cosa fra loro due. Puoi voler bene a tutti e due senza scegliere. Si può dire: «Non parlatemi male l'uno dell'altra e non fatemi portare messaggi». Chiedi le cose pratiche: dove vivrò, quando vedo l'altro, cambio scuola? Dai 12 anni, se decide il giudice, ti deve ascoltare. Rabbia e tristezza sono normali: aiutano un amico, un nonno, un prof, lo psicologo della scuola. Telefono Azzurro, 19696, è gratis, giorno e notte; c'è anche la chat. Se in casa ci sono botte o hai paura: 112 o 114.",
-  "fonte": "https://www.msdmanuals.com/it/casa/problemi-di-salute-dei-bambini/problematiche-sociali-che-interessano-il-bambino-e-la-famiglia/divorzio-e-bambini"}
+  "fonte": "https://www.msdmanuals.com/it/casa/problemi-di-salute-dei-bambini/problematiche-sociali-che-interessano-il-bambino-e-la-famiglia/divorzio-e-bambini"},
+ {"nome": "Bambino che ha paura del buio",
+  "chiede": ["mio figlio ha paura del buio", "bambino che ha paura del buio", "mia figlia vuole dormire con la luce accesa", "ha paura dei mostri la notte"],
+  "anche": ["paura di dormire da solo"],
+  "sapere": "È normale, soprattutto dai 2-3 anni, e di solito passa da sola. Aiuta: chiedere che cosa teme e prenderlo sul serio; stargli vicino prima che si addormenti, sempre con gli stessi passi (bagno, storia, saluto); una lucina tenue o la porta socchiusa; di giorno giocare al buio insieme, con una torcia e le ombre. Non dire «non è niente» o «sei grande», non prenderlo in giro, non confrontarlo coi fratelli, mai punirlo col buio. Niente schermi né storie paurose la sera. Dal pediatra se il panico è forte ogni notte, dura mesi, non dorme o ha paura anche di giorno.",
+  "fonte": "https://www.ipsico.it/?p=5623"}
 ]

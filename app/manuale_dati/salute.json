@@ -1166,7 +1166,7 @@
   "fonte": "https://www.ilpost.it/2019/04/06/usare-meno-smartphone/"},
  {"nome": "Dimagrire bene: da dove cominciare",
   "chiede": ["come perdere peso", "come dimagrire", "voglio perdere 5 chili", "quanti chili si possono perdere in un mese"],
-  "anche": ["dieta veloce", "dieta per la pancia", "voglio dimagrire", "mi hanno dato la dieta ma ho sempre fame", "perdere la pancia", "dimagrire senza dieta", "cosa mangiare per dimagrire", "non riesco a dimagrire"],
+  "anche": ["voglio dimagrire 10 chili", "dieta veloce", "dieta per la pancia", "voglio dimagrire", "mi hanno dato la dieta ma ho sempre fame", "perdere la pancia", "dimagrire senza dieta", "cosa mangiare per dimagrire", "non riesco a dimagrire"],
   "sapere": "Il ritmo sano è da mezzo chilo a un chilo a settimana, non di più. Si fa con poche cose, sempre: verdura a metà del piatto a pranzo e cena; acqua al posto di bibite, succhi e alcol; proteine a ogni pasto (legumi, pesce, uova, carne bianca, yogurt); pane, pasta e olio sì, ma misurati; dolci e fritti qualche volta. Camminare ogni giorno 30-45 minuti e due volte a settimana un po' di forza, per non perdere muscolo. Dormire poco fa venire fame. Pesarsi una volta a settimana, al mattino. Con malattie, farmaci, gravidanza, meno di 18 anni o molti chili da perdere si comincia dal medico.",
   "mai": "Proporre digiuni, diete sotto le 1.200 calorie, pillole o bibitoni; a chi è già magro o ha paura del cibo non dare consigli per calare.",
   "fonte": "https://www.my-personaltrainer.it/alimentazione/come-dimagrire.html"},
@@ -1481,5 +1481,10 @@
   "chiede": ["ho una macchia sulla pelle", "macchia rossa sulla pelle", "macchia bianca sulla pelle", "macchia scura sulla pelle"],
   "anche": ["macchie rosse che prudono", "mi è spuntata una macchia"],
   "sapere": "Rossa che prude: spesso irritazione, dermatite, orticaria o fungo. Bianca: spesso un fungo innocuo del tronco, una cicatrice o vitiligine. Scura: spesso sole o un neo. Dal medico o dal dermatologo se è nuova e cresce, cambia colore o forma, ha bordi irregolari, sanguina, non guarisce, o dura da più di qualche settimana. Un cerchio rosso che si allarga dopo una puntura di zecca: dal medico in pochi giorni. Intanto: niente creme al cortisone senza consiglio, e una foto con accanto una moneta per vedere se cambia. Puntini rossi o viola che premendo un bicchiere non spariscono, con febbre: 112.",
-  "fonte": "https://www.torrinomedica.it/approfondimenti/dermatologia/macchie-sulla-pelle-da-cosa-dipendono-e-quando-preoccuparsi/"}
+  "fonte": "https://www.torrinomedica.it/approfondimenti/dermatologia/macchie-sulla-pelle-da-cosa-dipendono-e-quando-preoccuparsi/"},
+ {"nome": "Spaccata: come arrivarci senza farsi male",
+  "chiede": ["come faccio a fare la spaccata", "imparare a fare la spaccata", "esercizi per la spaccata", "come si fa la spaccata"],
+  "anche": ["diventare più flessibile"],
+  "sapere": "Ci vuole costanza: di solito mesi, e non tutti arrivano fino a terra. Prima 5-10 minuti di movimento, mai a freddo. Poi, 3-5 volte a settimana, tenendo ogni posizione 30 secondi, 2-3 volte per lato: affondo col ginocchio dietro a terra (davanti dell'anca), gamba tesa avanti e busto in giù (dietro della coscia), farfalla da seduti (interno). Infine scivolare piano verso la spaccata, con le mani su due libri o cuscini. Deve tirare, non fare male: niente molleggi e nessuno che spinge. Fermarsi se si sente una fitta o dolore a ginocchio, anca o inguine; con problemi lì, prima il fisioterapista.",
+  "fonte": "https://www.css.ch/it/clienti-privati/mia-salute/movimento/esercizi/imparare-fare-spaccata.html"}
 ]
