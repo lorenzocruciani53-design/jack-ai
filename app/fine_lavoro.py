@@ -1093,6 +1093,15 @@ def manca(stato: dict, risposta) -> str:
 
 _UN_PIANO = re.compile(r"(?i)\bho (?:\w{1,12} ){1,3}?(?:il|un|questo) (?:piano|programma di lavoro|elenco (?:delle|di) modifiche)\b")   # «Ho creato un piano in due passi»: quello l'ha fatto
 
+# «La variabile viene cancellata prima» dice com'e'; «ho scritto la lettera qui sotto» e' un testo in chat, e quello in Pianificazione si puo'
+_SOLO_A_PAROLE = re.compile(r"(?i)\b(?:vien|veng|venga|venut)\w*\b|\bho (?:\w{1,10} )?(?:scritto|preparato|messo insieme|buttato giù)\b(?!.{0,120}\b(?:salvat|desktop|scrivania|cartella|nei documenti|nel foglio|nel file|sul computer|sul pc)\w*)|\bqui (?:sotto|sopra)\b")
+
+
+def _racconta_nel_piano(stato: dict, risposta: str) -> str:
+    from . import testo_in_chat   # solo qui
+    frase = _racconta(stato, _UN_PIANO.sub("Ecco il piano", testo_in_chat.senza_il_testo(risposta)))
+    return "" if _SOLO_A_PAROLE.search(frase) else frase
+
 
 def per_ultimo(stato: dict, risposta) -> str:
     """Dopo tutti gli altri controlli, che sanno dire meglio che cosa manca: ha solo guardato, e racconta di aver cambiato qualcosa. Una volta sola."""
@@ -1100,7 +1109,7 @@ def per_ultimo(stato: dict, risposta) -> str:
     if "solo guardato" in detti or not stato.get("sul_pc") or stato.get("schermo_fermato") or stato.get("detto_no") or not isinstance(risposta, str) or azioni_pc.domanda_vera(risposta):
         return ""
     if stato.get("modo") == "piano":   # «Fatto: ho cambiato la luce da 80 a 90», e in Pianificazione non si cambia niente (2/1/2027)
-        if not (frase := _racconta(stato, _UN_PIANO.sub("Ecco il piano", risposta))):
+        if not (frase := _racconta_nel_piano(stato, risposta)):
             return ""
         detti.append("solo guardato")
         return (f"(Controllo automatico di Jack, non dell'utente) Hai scritto «{frase}», ma siete in Pianificazione e sul computer non e' cambiato niente. Non e' il momento di farlo: ridai la risposta intera dicendo che cosa cambieresti, "
@@ -1174,7 +1183,7 @@ def la_verita(stato: dict, risposta: str) -> str:
             return risposta.rstrip() + "\n\n" + vero
     if (stato.get(rimaste_fuori.CHIAVE) or stato.get("da_registrare")) and (vero := rimaste_fuori.verita(stato, risposta)):   # tre schede su cinque, e «le ho messe tutte»
         return risposta.rstrip() + "\n\n" + vero
-    if ("solo guardato" in detti or stato.get("sul_pc") and stato.get("arrivate_vuote")) and _racconta(stato, risposta):   # non ha cambiato niente: detto questo, il resto non serve
+    if ("solo guardato" in detti or stato.get("sul_pc") and stato.get("arrivate_vuote")) and (_racconta if stato.get("modo") != "piano" else _racconta_nel_piano)(stato, risposta):   # non ha cambiato niente: detto questo, il resto non serve
         return _senza_il_racconto(stato, risposta, "Attenzione: ho solo guardato. Sul computer non ho cambiato niente.") if stato.get("modo") != "piano" else risposta.rstrip() + "\n\nAttenzione: ho solo guardato. Sul computer non ho cambiato niente."
     if stato.get("file_per_riga"):
         from . import un_file_per_riga

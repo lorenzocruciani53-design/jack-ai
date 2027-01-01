@@ -144,6 +144,11 @@ for t in ("Ho preparato il piano:\n1. Cambio la luce da 80 a 90 euro\n2. Sposto 
           "Ho trovato 3 ricevute vecchie. Le sposterei in Archivio.", "Risultato finale: luce aggiornata a 90 euro, ricevute spostate in Archivio. Approvi il piano?", "Non ho ancora cambiato niente. Dopo il tuo sì la luce passa a 90 euro."):
     ver(fine_lavoro.per_ultimo(in_piano(), t) == "", f"un piano vero resta: {t[:40]!r}", fine_lavoro.per_ultimo(in_piano(), t))
 
+for q, t in (("scrivimi una mail per Ines", "Ecco la mail:\n\n«Ciao Ines, ho aggiornato il foglio e ho spostato la riunione. A presto»"), ("correggi il codice di app.py", "Ho letto app.py. Il baco è alla riga 12: la variabile viene cancellata prima del salvataggio. Propongo di spostarla sotto."),
+             ("fammi una lettera", "Ho scritto la lettera qui sotto:\n\nGentile signora,\nle confermo la visita.\n\nQuando approvi la salvo nei Documenti.")):   # un testo in chat, in Pianificazione, si puo'
+    s = {**in_piano(), "chiesto": q, "messages": [{"role": "user", "content": q}]}
+    ver(fine_lavoro.per_ultimo(s, t) == "" and fine_lavoro.la_verita({**s, "rimandato": ["solo guardato"]}, t) == t, f"a parole resta: «{q}»", fine_lavoro.per_ultimo(s, t))
+
 # qualunque cosa arrivi, e testi enormi
 for x in (None, 5, "", [], {}):
     M.vuole(x), M.nota({}, x), M.verita({}, x), M.annuncera({}, x), M.passo({}, x)
