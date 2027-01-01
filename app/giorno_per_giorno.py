@@ -98,6 +98,31 @@ def _detto(giorni: dict, codici: bool = True) -> str:
     return "\n".join(righe)
 
 
+# «L'ultimo giorno la camera si lascia entro le 10:30»: un'ora che conta, e nel foglio per i genitori non c'era (1/1/2027)
+_ENTRO = re.compile(r"\b(?:entro|non oltre|fino a|prima delle|al più tardi|ritrovo|appuntamento|presentarsi|presentatevi|check-?(?:in|out)|imbarc\w+|si lascia|va lasciat\w|liberare|riconsegn\w+|ultim[oa] (?:corsa|bus|ingresso|traghetto)|no later than|by|before|meeting point)\b", _I)
+_NON_E_DEL_GIORNO = re.compile(r"\b(?:cancell|disdett|disdir|rimbors|annull|modific|pagament|pagar|pagat|saldo|caparr|acconto|chiamar|chiamat|telefon|numero verde|assistenza|refund|cancel|payment)\w*", _I)
+
+
+_LE_VENTI = re.compile(r"\b(?:entro|oltre|prima del|fino al|tardi)\s?le ([01]?\d|2[0-3])\b(?![.,:/h]\d)(?! (?:person\w|ore|pagin\w|euro|copie|parole|righe|unità|iscri\w+|adesion\w)\b)", _I)   # «entro le 20», non «entro le 20 persone»
+
+
+def _ore_di(testo: str) -> set[str]:
+    return {f"{h}:{m:02d}" for h, m in ((int(x[1] or x[3]), int(x[2] or 0)) for x in numeri_in_ordine._UN_ORA.finditer(testo))} | {f"{int(x[1])}:00" for x in _LE_VENTI.finditer(testo)}
+
+
+def da_rispettare(stato: dict, giorni: dict) -> list[tuple[str, str, set[str]]]:
+    """Le righe con un'ora entro cui fare una cosa, nei documenti di questo viaggio: (riga, documento, ore)."""
+    suoi, fuori = {e["doc"] for lista in giorni.values() for e in lista}, []
+    for dove, testo in (stato.get("documenti_letti") or {}).items():
+        if _corto(dove) not in suoi or str(dove).lower().endswith(_FOGLI):
+            continue
+        for r in _righe(testo)[:120]:
+            for p in re.split(r"(?<=[.;!])\s+(?=[A-ZÀ-Ý])", r[:600]):
+                if (trovata := _ENTRO.search(p)) and not _NON_E_DEL_GIORNO.search(p) and (ore := _ore_di(p[trovata.start():])):
+                    fuori.append((p[:160].rstrip(" ."), _corto(dove), ore))
+    return fuori[:20]
+
+
 def nota(stato: dict, chiesto) -> str:
     """Sotto ai documenti appena letti. "" = non l'ha chiesto, o i giorni sono pochi."""
     quanti = len(stato.get("documenti_letti") or {})
@@ -108,7 +133,8 @@ def nota(stato: dict, chiesto) -> str:
         return ""
     stato["giorni_dati"] = quanti
     fuori = f"\nNON SONO DI QUESTO VIAGGIO, le date sono lontane: {', '.join(f'«{d}»' for d in altri[:8])}. Nel programma non ci vanno; nella risposta di' in una riga che le hai lasciate fuori." if altri else ""
-    return ("\n\nGIORNO PER GIORNO, gia' in ordine (l'ha fatto l'app coi documenti letti):\n" + _detto(giorni) + "\nPer il programma usa questi: un titolo per ogni giorno, e sotto le ore, che cosa" + (" e i codici." if _CODICI.search(str(chiesto)) else ".") + fuori)
+    return ("\n\nGIORNO PER GIORNO, gia' in ordine (l'ha fatto l'app coi documenti letti):\n" + _detto(giorni) + "\nPer il programma usa questi: un titolo per ogni giorno, e sotto le ore, che cosa" + (" e i codici." if _CODICI.search(str(chiesto)) else ".")
+            + ("\nE QUESTE ORE, ognuna nel suo giorno: " + "; ".join(f"«{r}» ({d})" for r, d, _o in entro[:10]) + "." if (entro := da_rispettare(stato, giorni)) else "") + fuori)
 
 
 def _sezioni(a: dict) -> list[dict]:
@@ -184,7 +210,7 @@ def in_fila(stato: dict, a: dict) -> tuple[dict, str, str]:
         return a, detto, ""
     testo = nessuno_fuori._tutto(a)
     scritti = {g for r in testo.splitlines()[:600] for _da, g, _f in numeri_in_ordine._date(" ".join(r.split()), oggi)}
-    ore = {f"{h}:{m:02d}" for h, m in ((int(x[1] or x[3]), int(x[2] or 0)) for x in numeri_in_ordine._UN_ORA.finditer(testo))}
+    ore = _ore_di(testo)
     tutti = [e for lista in giorni.values() for e in lista]
     con_ora = [e for e in tutti if e["ora"]]
     codici = {e["codice"]: e["doc"] for e in tutti if e["codice"]}
@@ -201,6 +227,8 @@ def in_fila(stato: dict, a: dict) -> tuple[dict, str, str]:
         guai.append(("manca " if len(mancano) == 1 else "mancano ") + ", ".join(_bella(g) for g in mancano[:8]))
     if _CODICI.search(chiesto) and (senza := [f"«{c}» ({d})" for c, d in codici.items() if c not in messi]):
         guai.append(("manca il codice " if len(senza) == 1 else "mancano i codici ") + ", ".join(senza[:10]))
+    if saltate := [f"«{r}» ({d})" for r, d, o in da_rispettare(stato, giorni) if not o & ore]:
+        guai.append("mancano delle ore da rispettare: " + "; ".join(saltate[:6]) + " (mettile nel loro giorno)")
     if di_troppo := [d for d in di_che[1] if (e := next((x for lista in eventi(stato).values() for x in lista if x["doc"] == d), None)) and (e["codice"] and e["codice"].lower() in testo.lower() or len(e["titolo"]) > 9 and e["titolo"].lower() in testo.lower())]:
         guai.append("c'e' la prenotazione di un altro viaggio (" + ", ".join(f"«{d}»" for d in di_troppo[:5]) + "): toglila")
     if not guai:

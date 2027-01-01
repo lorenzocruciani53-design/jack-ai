@@ -108,4 +108,21 @@ ver(G.in_fila(con_altro(), giusto)[:2] == (giusto, ""), "a quello giusto non si 
 s = con_altro()
 G.in_fila(s, sbagliato)
 ver([x["titolo"] for x in G.in_fila(s, spostati)[0]["sezioni"]] == GIUSTI, "anche la seconda volta, dopo che si e' gia' fermato")
+# ---- «l'ultimo giorno la camera si lascia entro le 10:30», e nel programma per i genitori non c'era (AI vera, 1/1/2027)
+def con_entro(riga):
+    docs = {D + n: x for n, x in DOC7.items()}
+    primo = next(iter(docs))
+    return {**stato(), "documenti_letti": {**docs, primo: docs[primo] + "\n" + riga}}
+
+
+TUTTO = {**giusto, "sezioni": [{**s, "testo": s["testo"] + "\n" + "; ".join(r for r, d, _o in G.da_rispettare(stato(), G.del_viaggio(G.eventi(stato()), CHIESTO)[0]))} for s in giusto["sezioni"]]}
+LASCIA = "L'ultimo giorno la camera si lascia entro le 10:35."
+ver("E QUESTE ORE" in (n := G.nota(con_entro(LASCIA), CHIESTO)) and "entro le 10:35" in n, "le ore da rispettare stanno gia' nella nota", n[-400:])
+s = con_entro(LASCIA)
+a, _n, no = G.in_fila(s, TUTTO)
+ver("mancano delle ore da rispettare" in no and "10:35" in no and G.in_fila(s, TUTTO)[2] == "", "se ne salta una ci si ferma, una volta", no[:400])
+ver(G.in_fila(con_entro(LASCIA), {**TUTTO, "sezioni": [*TUTTO["sezioni"][:-1], {**TUTTO["sezioni"][-1], "testo": TUTTO["sezioni"][-1]["testo"] + "\n- lasciare la camera prima delle 10:35"}]})[2] == "", "se c'e', detta a parole sue, passa")
+for riga in ("Cancellazione gratuita entro le 18:35 del giorno prima.", "Per assistenza telefonare entro le 19:35.", "La colazione è dalle 7:35.", "Saldo entro le 12:35 in contanti."):
+    ver(G.in_fila(con_entro(riga), TUTTO)[2] == "", "queste non sono del programma", (riga, G.in_fila(con_entro(riga), TUTTO)[2][:200]))
+ver(G._ore_di("presentarsi entro le 20") == {"20:00"} and G._ore_di("entro le 20 persone") == set(), "«entro le 20»")
 fine()
