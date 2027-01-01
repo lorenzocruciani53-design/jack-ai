@@ -196,8 +196,17 @@ from . import righe_in_ordine  # le righe aggiunte vanno al loro posto, se il fo
 from . import stessa_casa  # una busta sola per quelli che abitano insieme
 from . import cambia_parole, senza_nomi  # «una copia dove il ragazzo non si riconosce»: riga per riga, e riletta
 from . import giudicati  # «copiami le carte che vuole la banca»: quali sono si decide leggendole tutte
+from . import orari_scelti  # il programma del festival: le cinque cose che vogliono fare, a che ora, senza che si accavallino
 from . import che_si_ripete  # l'estratto conto: che cosa torna ogni mese, quanto costa adesso e quanto fa in un anno
+from . import totale_che_non_torna  # «il totale non mi torna, trovami che cosa non va»: l'importo scritto come testo, la somma che si ferma prima
 from . import conti_dai_testi  # i conti da mettere nel file, fatti prima di scriverlo
+from . import allegati_delle_mail  # le mail salvate sul PC: lette in chiaro, e gli allegati tirati fuori
+from . import allegato_che_manca  # il contratto rimanda all'Allegato B, e l'Allegato B non c'e'
+from . import scelta_riservata  # fra «Allow» e «Don't allow», quello che tiene i dati per se'
+from . import questionari  # le crocette dei questionari, contate casella per casella
+from . import classifica  # «le classifiche, una per categoria»: chi e' primo lo decide un programma
+from . import pagina_stampata  # «le pagine da 6 a 9»: quelle col numero stampato, che nel file sono altre
+from . import a_intervalli  # «negli appunti ho segnato da che foto a che foto va ogni casa»
 from . import tabella_voluta  # «in PDF, con una tabella», e c'era un elenco
 from . import scritta_chiesta  # «scrivi in alto che i prezzi valgono dal primo febbraio»: una riga sopra alla tabella
 from . import ordine_non_testo  # «in cima mettici Gentile dottor Salani» e' un ordine, non una riga della lettera
@@ -6197,12 +6206,12 @@ _NOMI_FILE_PC = ("pc_file_leggi", "pc_file_cambia")
 def _ripulito_prima(stato: dict, a: dict) -> tuple[dict, str, str]:
     """Quello che sta per finire in un documento, senza quello che non ci va: segnaposti, le cose segnate per se', il giorno che l'utente si e' rimangiato. (gli argomenti, la nota per Jack, il rifiuto)"""
     note, a = "", conti_dalla_richiesta.metti(stato, file_preparato.metti(stato, a))
-    for passa in (scritto_grande.pulito, tabelle_scritte.senza_comandi, tabelle_scritte.a_capo, accenti_rotti.pulito, da_non_scrivere.pulito, recapiti_inventati.pulito, da_non_scrivere.solo_per_se, si_corregge.nel_documento, appunti_interi.interi, giorno_per_giorno.in_fila, vuoto_ma_c_era.pulito, giorni_chiusi.togli, piano_a_settimane.metti, stessa_casa.metti, segni_scritti.pulito, tabella_voluta.passa):
+    for passa in (scritto_grande.pulito, tabelle_scritte.senza_comandi, tabelle_scritte.a_capo, accenti_rotti.pulito, da_non_scrivere.pulito, recapiti_inventati.pulito, da_non_scrivere.solo_per_se, si_corregge.nel_documento, appunti_interi.interi, giorno_per_giorno.in_fila, vuoto_ma_c_era.pulito, giorni_chiusi.togli, piano_a_settimane.metti, stessa_casa.metti, segni_scritti.pulito, tabella_voluta.passa, questionari.passa, classifica.passa):
         a, nota, no = passa(stato, a)
         if no:
             return a, "", no
         note += nota
-    return a, note, conti_dalla_richiesta.rimasta(stato, a) or codici_in_comune.fermo(stato, a) or chi_non_ci_va.fermo(stato, a, estranei.intera(stato)) or chi_non_viene.fermo(stato, a, estranei.intera(stato)) or il_documento_c_e.fermo(stato, str(a.get("azione") or "crea_file"), a) or sottotitoli.fermo(stato, a) or file_preparato.fermo(stato, a) or da_modello.fermo(stato, str(a.get("azione") or "crea_file"), a) or conti_dalla_richiesta.fermo(stato, a) or contro_i_conti.fermo(stato, a) or da_ogni_data.fermo(stato, a) or piano_a_settimane.fermo(stato, a) or somme_scritte.fermo(stato, a)   # «quello di Elio non metterlo», e i totali sommati a mente (1/1/2027)
+    return a, note, conti_dalla_richiesta.rimasta(stato, a) or codici_in_comune.fermo(stato, a) or chi_non_ci_va.fermo(stato, a, estranei.intera(stato)) or chi_non_viene.fermo(stato, a, estranei.intera(stato)) or il_documento_c_e.fermo(stato, str(a.get("azione") or "crea_file"), a) or sottotitoli.fermo(stato, a) or file_preparato.fermo(stato, a) or da_modello.fermo(stato, str(a.get("azione") or "crea_file"), a) or conti_dalla_richiesta.fermo(stato, a) or contro_i_conti.fermo(stato, a) or da_ogni_data.fermo(stato, a) or piano_a_settimane.fermo(stato, a) or orari_scelti.fermo(stato, a, estranei.intera(stato)) or somme_scritte.fermo(stato, a)   # «quello di Elio non metterlo», e i totali sommati a mente (1/1/2027)
 
 
 _FILE_DATI = ("azione", "cartella", "cerca", "ordina", "file", "in", "nomi", "per", "testo", "lingua", "togli", "sostituisci", "in_fondo", "in_cima", "formato", "lato", "peso", "pagine", "gira", "stampante", "copie", "per_foglio", "bianco_nero", "sotto", "con", "stesse_cartelle", *pronti_fogli.DATI)
@@ -6282,6 +6291,24 @@ async def _il_file_intero(stato: dict, pc: dict, dove: str) -> tuple[bytes, str,
     except ValueError:
         return b"", "", ""
     return (b"", "", "") if not letto.get("ok") or int(letto.get("peso") or 0) > len(dati) else (dati, str(letto.get("nome") or originale_resta.solo(dove)), str(letto.get("dove") or dove))
+
+
+async def _foglio_che_manca(stato: dict, testi: dict[str, str]) -> str:
+    """Il contratto rimanda all'Allegato B: prima si cerca per nome sul PC, poi si dice che manca (allegato_che_manca.py, 1/1/2027)."""
+    if "allegato_che_manca" in stato or not (chi := await argini.in_corsia("documenti", allegato_che_manca.manca_all_appello, estranei.intera(stato), {**{str(d): str(t) for d, t in (stato.get("documenti_letti") or {}).items()}, **testi})):
+        return ""
+    if not stato.get("sul_pc") or isinstance(pc := _pc_scelto(stato, None), str):
+        return allegato_che_manca.nota(stato, chi)
+    trovati, cercato = "", True
+    for x in chi:
+        try:
+            esito = await collegamento_pc.chiedi(stato["username"], pc["id"], "file_pc", {"azione": "cerca", "cerca": f"{x['nome']} {x['quale']}"}, attesa=20)
+            trovati += "\n".join(["", *(r for r in str(esito.get("testo") or "").split("\n") if r.startswith("- "))])   # la prima riga ripete quello che si cerca
+        except Exception as exc:  # noqa: BLE001 - una ricerca in piu' non deve mai far cadere la lettura
+            print(f"[foglio che manca] non cercato: {type(exc).__name__}")
+            cercato = False
+    chi = [x for x in chi if not allegato_che_manca.e_qui(x["quale"], {}, trovati)]
+    return allegato_che_manca.nota(stato, chi, cercato) if chi else ""
 
 
 async def _la_data_del_foglio(stato: dict, testi: dict[str, str]) -> str:
@@ -6634,6 +6661,10 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
         if no:
             return no
         e_una_copia += detto_li
+    if azione == "estrai" and any(allegati_delle_mail.mail_salvata.e_una_mail(f) for f in ([a["file"]] if isinstance(a.get("file"), str) else a.get("file") or [])) and (vecchio := _troppo_vecchio(pc, 29)):
+        return vecchio
+    if not pronto and (no := allegati_delle_mail.fermo(stato, azione, a, estranei.intera(stato))):   # la mail copiata al posto dei suoi allegati (1/1/2027)
+        return no
     if not pronto and (no := lasciali_stare.fermo(stato, azione, a, estranei.intera(stato))):   # «i file che ci sono già lasciali stare» (1/1/2027)
         return no
     if not pronto and (no := ultima_versione.fermo(stato, nome, a, estranei.intera(stato))):   # «di ognuno tieni l'ultima», e teneva quella che si chiama «definitivo» (1/1/2027)
@@ -6731,6 +6762,10 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
         if azione == "comprimi" and estranei.mai_chiesto(stato, lavoro_pc.niente_zip):
             return "NON FATTO: l'utente non ha chiesto uno zip, e uno zip in piu' e' solo disordine. " + non_chiesto.invece(a, chiesto, non_chiesto.gia_fatte(stato))
         if no := pdf_per_ognuno.fermo(stato, azione, a):   # due persone nello stesso PDF (1/1/2027)
+            return no
+        a, girate, no = await pagina_stampata.sistema(stato, a, estranei.intera(stato), lambda x: collegamento_pc.chiedi(stato["username"], pc["id"], "file_pc", x, attesa=60), _parole_di)   # i numeri stampati, girati in quelli del file (1/1/2027)
+        in_piu += girate
+        if no:
             return no
         a, no = regole_dei_file.prima(stato, a, bool(_troppo_vecchio(pc, regole_dei_file.DA_VERSIONE)))   # «come dicono loro»: i nomi e la misura del regolamento (1/1/2027)
         if no:
@@ -6931,6 +6966,7 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
             uno += colonna_si_no.nota(stato, estranei.intera(stato), {suo: esito.get("parole", "")}) + righe_adatte.nota(stato, estranei.intera(stato), {} if esito.get("a_meta") else {suo: esito.get("parole", "")})
             uno += "" if esito.get("a_meta") else l_altro_documento.nota(stato, {suo: esito.get("parole", "")}) + biglietto.nota(stato, estranei.intera(stato), {suo: esito.get("parole", "")}) + presenze.nota(stato, estranei.intera(stato), {suo: esito.get("parole", "")}) + await argini.in_corsia("documenti", orari_a_lettere.nota, stato, estranei.intera(stato), {suo: esito.get("parole", "")})
             uno += "" if esito.get("a_meta") else await _i_conti_suoi(stato, {suo: esito.get("parole", "")})
+            uno += await totale_che_non_torna.dal_file(stato, estranei.intera(stato), {suo: ""}, lambda d: _il_file_intero(stato, _pc_scelto(stato, None), d)) if esito.get("a_meta") else ""   # un foglio lungo (1/1/2027)
             mai_aperti.vuoto(stato, suo, esito.get("parole"))
             per_riga = await _un_file_per_riga(stato, pc, {} if esito.get("a_meta") else {suo: esito.get("parole", "")})
             diversi = await argini.in_corsia("documenti", che_e_cambiato.nota, stato, estranei.intera(stato), {} if esito.get("a_meta") else {suo: esito.get("parole", "")})
@@ -6939,6 +6975,8 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
             return uno + seguito + quale_versione.nota(stato, estranei.intera(stato), dove) + righe_dette.nota(stato, str(esito.get("dove") or ""), uno, estranei.intera(stato)) + ora_nella_riga.nota(stato, [dove], documento_detto.parole_sue(stato)) + per_codice.nota(stato, estranei.intera(stato)) + quanto_in_tutto.aggiungi(stato, estranei.intera(stato), prezzi) + totali_insieme.insieme(stato) + ore_contate.insieme(stato, estranei.intera(stato)) + await _pezzi_e_prezzi(stato) + entro_quando.segna(stato, estranei.intera(stato), [(suo, uno)]) + _righe_pronte(stato) + per_riga + diversi
         if azione == "foglio" and (le_righe := await _righe_del_foglio(stato, pc, a, str(esito.get("testo") or ""))):
             return f"{pc['nome']}: {esito['testo']}{le_righe}"
+        if azione == "foglio" and a.get("che") == "guarda" and (storto := await totale_che_non_torna.dal_file(stato, estranei.intera(stato), {str(esito.get("dove") or ""): ""}, lambda d: _il_file_intero(stato, _pc_scelto(stato, None), d))):   # un foglio lungo, guardato e non letto (1/1/2027)
+            return f"{pc['nome']}: {esito['testo']}{storto}"
         if coi_nomi := nomi_da_esempio.pronta(estranei.intera(stato), str(esito.get("testo") or "")) or (nomi_puliti.pronta(stato, estranei.intera(stato), str(esito.get("testo") or "")) if azione == "elenca" and not nomi_da_dentro.forma(estranei.chiesto_da_lui(stato)) else ""):
             al_posto_suo.promessa(stato, coi_nomi)
         return (
@@ -7018,6 +7056,8 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
         prova = await collegamento_pc.chiedi(utente, pc["id"], "file_pc", {**a, "prova": True}, attesa=40) if a["che"] != "aggiungi" or a.get("chi_c_e") == "aggiorna" else {}
         if no := caselle_dette.fermo(stato, a, estranei.intera(stato), str(prova.get("testo") or "") if prova.get("ok") else ""):
             return no
+    if azione == "foglio" and not pronto and (no := classifica.fermo(stato, a)):   # 1:08,05 davanti a 1:03,90 (1/1/2027)
+        return no
     if azione == "foglio" and (no := per_codice.sbagliati(stato, a, estranei.intera(stato))):   # il numero che sta per scrivere non e' la somma di quei documenti (25/12/2026)
         return no
     if azione in ("foglio", "cambia_testo") and (no := pezzi_per_prezzo.sbagliati(stato, a)):   # 113,30 per il Mercato, e quantita' per prezzo fa 103,30 (26/12/2026)
@@ -7110,6 +7150,7 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
     cambi_di_parole.segna(stato, azione, a, esito)
     resta_nel_testo.segna(stato, azione, a, esito)
     scritto_e_detto.segna(stato, azione, a, esito)
+    allegati_delle_mail.segna(stato, azione, esito)
     data_non_letta.segna(stato, azione, a, bool(esito.get("ok")))   # «valido fino al 12 gennaio 2027», e l'attestato diceva un'altra cosa (1/1/2027)
     if la_colonna and int(esito.get("quanti") or 0):
         stato.setdefault("colonne_mie", set()).add(la_colonna)
@@ -7135,6 +7176,8 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
         in_piu += presenze.dopo(stato, estranei.intera(stato), await _foglio_com_e(stato, pc, a))
     if azione == "foglio" and pezzi_per_prezzo.riguarda(stato, a):
         pezzi_per_prezzo.riletto(stato, await _foglio_com_e(stato, pc, a))
+    if stato.get("totale_storto"):   # quello che restava da correggere, riguardato nel file vero (1/1/2027)
+        in_piu += await totale_che_non_torna.dopo(stato, a, estranei.intera(stato), lambda d: _il_file_intero(stato, _pc_scelto(stato, None), d))
     if due_colonne.serve(stato, azione, a, estranei.chiesto_da_lui(stato)):   # «e dimmi quali non tornano» (26/12/2026)
         in_piu += await due_colonne.dopo(stato, a, esito, estranei.chiesto_da_lui(stato), del_foglio)
     if azione == "cambia_testo" and (int(esito.get("quanti") or 0) or esito.get("gia")):
@@ -7327,7 +7370,8 @@ async def _in_ordine(stato: dict, pc: dict, testo: str) -> str:
 async def _dividi_la_cartella(stato: dict, pc: dict, testo: str, crudi: list, visti: dict) -> str:
     """I file gia' divisi con le regole dell'utente. Quelli che dal nome non dicono niente si leggono (25/12/2026): crudi e visti = che cosa e' arrivato dal PC, e le parole di ognuno."""
     chiesto = la_vuole_adesso.le_sue_parole(stato)
-    if not (in_ordine.vuole(chiesto) or in_quale_cartella.vuole(chiesto)) or nomi_da_dentro.e_solo_questo(chiesto):
+    a_numeri = a_intervalli.vuole(chiesto)
+    if not (a_numeri or in_ordine.vuole(chiesto) or in_quale_cartella.vuole(chiesto)) or nomi_da_dentro.e_solo_questo(chiesto):
         return ""
     cartella, file = nomi_da_esempio.nell_elenco(testo)
 
@@ -7343,6 +7387,10 @@ async def _dividi_la_cartella(stato: dict, pc: dict, testo: str, crudi: list, vi
                 crudi.append(d)
         visti.update(letti)
         return letti
+    if a_numeri and cartella and (divise := a_intervalli.nota(stato, chiesto, testo, cartella, file, {**(await leggi(a_intervalli.appunti(file))), **(stato.get("documenti_letti") or {})})):   # «dalla foto 9994 alla 0004» (1/1/2027)
+        return divise
+    if not (in_ordine.vuole(chiesto) or in_quale_cartella.vuole(chiesto)):
+        return ""
     foto = bool(stato.get("legge_foto"))
     testi = await leggi(in_ordine.da_leggere(chiesto, file, foto))
     dalle_parole = in_ordine.sotto_l_elenco(stato, chiesto, testo, testi)
@@ -7712,23 +7760,31 @@ async def _i_conti_suoi(stato: dict, testi: dict[str, str]) -> str:
         return allergie + cartelle
     for doc in pagina_uguale.in_ordine(estranei.intera(stato), testi):   # prima il file di cui parla
         if stato.get("sul_pc") and not isinstance(suo := _pc_scelto(stato, None), str) and not _troppo_vecchio(suo, scritta_chiesta.DA_VERSIONE):
-            scritta_chiesta.promessa(stato, estranei.intera(stato), doc)   # «scrivi in alto che i prezzi valgono dal primo febbraio» (1/1/2027)
+            scritta_chiesta.promessa(stato, estranei.intera(stato), doc, testi.get(doc, ""))   # «scrivi in alto che i prezzi valgono dal primo febbraio» (1/1/2027)
         if uguale := await _la_pagina_uguale(stato, None, doc):   # la pagina dell'anno nuovo, come quella di prima (1/1/2027)
             return allergie + uguale
     davanti, basta = await _dal_modello(stato, testi)
     davanti += allergie
     if basta:
         return davanti
+    if scelti := await orari_scelti.pronta(stato, estranei.intera(stato), testi, lambda m, calore=0: _una_riga(m, _solo_riservate(stato), orari_scelti.TEMPO, orari_scelti.GETTONI, calore, campo=scelta_ai.RILEGGE, pensa=orari_scelti.PENSA), oggi_per_jack()):   # a che ora ogni cosa, senza accavallarsi (1/1/2027)
+        return davanti + scelti
     if messi := await _messi_in_fila(stato, testi):
         return davanti + messi
     for doc in testi:
         if cambi := await _i_cambi_a_regole(stato, doc):
             return davanti + cambi
+    if storto := await totale_che_non_torna.dal_file(stato, estranei.intera(stato), testi, lambda d: _il_file_intero(stato, _pc_scelto(stato, None), d)):   # perche' il totale non torna, casella per casella (1/1/2027)
+        return davanti + storto
     fuori = davanti + (fatti := per_gruppo.nota(stato, estranei.intera(stato), testi)) + await _conti_dei_messaggi(stato, testi)
     if not fatti:
         for doc, testo in testi.items():
             fuori += await _conti_a_programma(stato, doc, testo)
     fuori += await argini.in_corsia("documenti", giorni_chiusi.nota, stato, estranei.intera(stato), testi)   # le lezioni del martedi', saltando i giorni in cui e' chiuso (1/1/2027)
+    if pronta := allegati_delle_mail.nota(stato, estranei.intera(stato), testi):   # «tirami fuori gli allegati» (1/1/2027)
+        al_posto_suo.promessa(stato, pronta)
+        fuori += pronta
+    fuori += await argini.in_corsia("documenti", questionari.nota, stato, estranei.intera(stato), testi)   # dieci questionari contati a occhio, e due domande su tre sbagliate (1/1/2027)
     fuori += await argini.in_corsia("documenti", che_si_ripete.nota, stato, estranei.intera(stato), testi)   # gli abbonamenti nell'estratto conto (1/1/2027)
     fuori += await argini.in_corsia("documenti", da_ogni_data.nota, stato, estranei.intera(stato), testi)   # una scadenza per ogni cosa (1/1/2027)
     fuori += await argini.in_corsia("documenti", piano_a_settimane.nota, stato, estranei.intera(stato), testi)   # il piano a settimane, con le date vere (1/1/2027)
@@ -7736,6 +7792,8 @@ async def _i_conti_suoi(stato: dict, testi: dict[str, str]) -> str:
     fuori += compleanni.nota(stato, estranei.intera(stato), testi)   # chi compie gli anni a febbraio, e quanti (1/1/2027)
     fuori += regole_dei_file.nota(stato, estranei.intera(stato), testi)   # il regolamento: come si chiamano i file, e quanto grandi (1/1/2027)
     fuori += await argini.in_corsia("documenti", pdf_per_ognuno.nota, stato, estranei.intera(stato), testi)   # di chi e' ogni pagina del PDF da dividere (1/1/2027)
+    fuori += await argini.in_corsia("documenti", classifica.nota, stato, estranei.intera(stato), testi)   # le classifiche scritte a occhio, con due nella categoria sbagliata (1/1/2027)
+    fuori += await argini.in_corsia("documenti", pagina_stampata.nota, stato, estranei.intera(stato), testi)   # il numero stampato sul foglio e quello del file (1/1/2027)
     fuori += await argini.in_corsia("documenti", stessa_casa.nota, stato, estranei.intera(stato), testi)   # una busta per casa, e solo a chi va spedita (1/1/2027)
     fuori += await _chi_manca(stato)
     fuori += await _i_nomi_da_togliere(stato, testi)
@@ -7743,6 +7801,7 @@ async def _i_conti_suoi(stato: dict, testi: dict[str, str]) -> str:
     if articoli_in_fila.prepara(stato, estranei.intera(stato), testi):   # via l'articolo 5, e gli altri in fila (1/1/2027)
         al_posto_suo.promessa(stato, [articoli_in_fila.chiamata(stato["articoli"])])
         fuori += articoli_in_fila.nota(stato)
+    fuori += await _foglio_che_manca(stato, testi)
     fuori += await _la_data_del_foglio(stato, testi)   # «in fondo c'è scritto da quando vale»: quale casella, e come diventa (1/1/2027)
     fuori += chi_e_dove.nota(stato, estranei.intera(stato), testi)   # chi sta dove nei turni, messaggio per messaggio (1/1/2027)
     fuori += await _i_cambi_pronti(stato)   # quali si fanno, e la chiamata gia' scritta (1/1/2027)
@@ -9714,6 +9773,12 @@ async def _il_gesto(stato: dict, pc: dict, nome: str, argomenti: dict, modo: str
         sbaglio = _sezione_per_chat(stato, a["nome"])
         if sbaglio:
             return sbaglio
+    if nome == "pc_clicca_elemento":   # «Allow Microsoft to save your browsing activity»: il no, che e' li' accanto (1/1/2027)
+        riservata, perche = scelta_riservata.al_suo_posto(stato, nome, a, estranei.intera(stato))
+        if riservata:
+            a.update(riservata)
+            argomenti = {**argomenti, **riservata}
+            stato["scelta_riservata"] = perche
     if nome == "pc_clicca" or nome == "pc_clicca_elemento" and not permessi_pc.con_guardia(pc):
         # Un punto non dice che cosa c'e' sotto: lo dicono le scritte lette prima. Un pulsante detto per nome il PC aggiornato lo guarda da vicino.
         paga = permessi_pc.non_paga(_FINE_STRADA.sub("", a["nome"]) if nome == "pc_clicca_elemento" else
@@ -9863,6 +9928,7 @@ async def _il_gesto(stato: dict, pc: dict, nome: str, argomenti: dict, modo: str
         stato["testo_scritto"] = prima + str(argomenti.get("testo") or "")
     elif nome in ("pc_clicca", "pc_clicca_elemento", "pc_premi_tasti", "pc_apri", "pc_finestre") and not invio:
         stato.pop("testo_scritto", None)  # un clic altrove: quello scritto prima non e' piu' nella casella giusta
+    testo += stato.pop("scelta_riservata", "")
     if nome in ("pc_clicca", "pc_clicca_elemento", "pc_premi_tasti", "pc_apri", "pc_finestre"):
         stato["campo_cliccato"] = a.get("nome", "") if nome == "pc_clicca_elemento" else ""
     elif nome == "pc_scrivi_testo" and (nel_campo or lo_cerca):
@@ -9994,6 +10060,8 @@ _NON_PARTITO = re.compile(r"(?m)^\s*(?:Errore: )?(?:PAUSA|FERMATO|BLOCCATO|NON C
 async def _senza_mouse(stato: dict, pc: dict, nome: str, argomenti: dict, modo: str = "auto") -> str:
     """Una finestra letta o usata da dentro, anche dietro (senza_mouse.py, sul PC). Messaggi e pagamenti mai da qui: quelli hanno
     i loro controlli, e la conferma dell'utente."""
+    riservata, perche = scelta_riservata.al_suo_posto(stato, nome, argomenti, estranei.intera(stato)) if nome == "pc_finestra_usa" and argomenti.get("testo") is None else ({}, "")
+    argomenti = {**argomenti, **riservata}
     elemento = _TIPO_ELEMENTO.sub("", str(argomenti.get("nome") or ""))
     if nome == "pc_finestra_usa":
         if permessi_pc.non_paga(argomenti.get("nome"), str(argomenti.get("finestra") or "")):
@@ -10006,7 +10074,7 @@ async def _senza_mouse(stato: dict, pc: dict, nome: str, argomenti: dict, modo: 
     a = {k: v for k, v in argomenti.items() if k in ("finestra", "cerca", "numero", "testo", "sostituisci", "spiegazione", "mi_aspetto")}
     esito = await _chiedi_schermo(stato, pc["id"], _AZIONI_SCHERMO[nome], {**a, "nome": elemento} if elemento else a, attesa=60)
     if esito.get("ok"):
-        return str(esito.get("testo") or "Comando arrivato al PC, che non ha detto altro: ricontrolla.")
+        return str(esito.get("testo") or "Comando arrivato al PC, che non ha detto altro: ricontrolla.") + perche
     if esito.get("fermato"):
         stato["schermo_fermato"] = True
         return str(esito.get("errore") or "FERMATO")

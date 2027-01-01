@@ -420,6 +420,9 @@ def parole_del_file(dati: bytes, nome: str) -> tuple[str, str]:
         raise AttachmentError("e' una foto, non un testo")
     if fine in ("xml", "p7m") and (fattura := fattura_elettronica.letta(dati)):   # non il codice: chi l'ha fatta, quando, quanto
         return fattura, ""
+    if fine in ("eml", "emlx", "msg"):   # la mail in chiaro, e quello che c'e' scritto negli allegati (1/1/2027)
+        from . import allegati_delle_mail
+        return allegati_delle_mail.parole(dati, nome)
     if b"\0" in dati[:4096] and not dati[:2] in (b"\xff\xfe", b"\xfe\xff"):
         raise AttachmentError(f"i file .{fine or '?'} da qui non si leggono")
     return estrai_testo(dati, "text/plain")

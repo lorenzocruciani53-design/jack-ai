@@ -36,7 +36,7 @@ from collections import OrderedDict
 from datetime import datetime
 from pathlib import Path
 
-from . import cambia_parole, cestino, dappertutto, doppioni, gesti_delicati, insieme, mani_file, nel_foglio, parole_dentro, programmi, righe_intere, scritte_foto
+from . import cambia_parole, cestino, dappertutto, doppioni, gesti_delicati, insieme, mail_salvata, mani_file, nel_foglio, parole_dentro, programmi, righe_intere, scritte_foto
 from .programmi import piatto
 
 WINDOWS, SU_MAC = os.name == "nt", sys.platform == "darwin"
@@ -1604,8 +1604,81 @@ def _prova_a_leggere(grezzo: bytes, come: str) -> str:
         return ""
 
 
+def _mail_dette(a: dict) -> list[Path]:
+    """Le mail salvate da cui vuole gli allegati: dette per nome, o tutte quelle di una cartella. [] = e' uno zip."""
+    detti = _elenco_di(a.get("file"))
+    if len(detti) == 1 and re.search(r"(?i)\.(?:zip|7z|rar|tar|gz)$", detti[0]) or not detti and not str(a.get("cartella") or "").strip():
+        return []
+    try:
+        quali, _no = _quali_ci_sono({k: v for k, v in a.items() if k != "nomi"}, False)
+    except Errore:
+        if any(mail_salvata.e_una_mail(t) for t in detti):
+            raise
+        return []
+    quali = [x for p in quali for x in (sorted(p.iterdir()) if p.is_dir() else [p])]
+    return [] if any(p.suffix.lower() == ".zip" for p in quali) else [p for p in quali if mail_salvata.e_una_mail(p.name)]
+
+
+def _allegati(a: dict, mail: list[Path]) -> dict:
+    """Gli allegati delle mail salvate, ognuno col suo nome (due «F24.pdf» diversi prendono l'oggetto della mail). Le mail restano dove sono (1/1/2027: «non li so tirare fuori»)."""
+    detto = str(a.get("in") or "").strip()
+    dove = cartella(detto, creare=True) if detto else mail[0].parent / ("Allegati" if len(mail) > 1 else f"Allegati {mail[0].stem}"[:120].strip(" ."))
+    lette, no, senza, disegnini, fine = [], [], [], [], time.monotonic() + TEMPO_ZIP
+    for p in mail:
+        if p.stat().st_size > 300 * 1024 ** 2 or time.monotonic() > fine:
+            no.append(f"«{p.name}» e' troppo grande.")
+            continue
+        try:
+            m = mail_salvata.apri(p.read_bytes(), p.name)
+        except ValueError:
+            no.append(f"«{p.name}» non e' una mail che so aprire.")
+            continue
+        suoi = [x for x in m["allegati"] if not x["disegnino"]]
+        disegnini += [x["nome"] for x in m["allegati"] if x["disegnino"]]
+        if not suoi:
+            senza.append(p.name)
+        lette.append((p, m["oggetto"], [(x["nome"], hashlib.sha256(x["dati"]).hexdigest()) for x in suoi], sum(len(x["dati"]) for x in suoi)))
+    salva, uguali, virus = mail_salvata.nomi([(p.name, o, s) for p, o, s, _n in lette])
+    if not salva:
+        raise Errore((" ".join(no) + " " if no else "") + (f"Dentro {'a queste mail' if len(lette) > 1 else 'a questa mail'} non ci sono allegati." if lette and not virus else "") + (f" Ci sono solo programmi ({_elenco(virus)}), e non li tiro fuori: per mail di solito sono virus." if virus else ""))
+    if a.get("prova"):
+        return _anteprima("Estrarre", [p for p, *_x in lette], altro=f"{len(salva)} allegati in {bella(dove)}: {_elenco([n for _i, _j, n in salva])}")
+    if shutil.disk_usage(next(x for x in (dove, *dove.parents) if x.exists())).free < sum(x[3] for x in lette) * 1.05:
+        raise Errore("Sul disco non c'e' posto per questi allegati.")
+    nuove, messi, detti, gia = _crea(dove), [], [], []
+    try:
+        for i, (p, _o, suoi, _n) in enumerate(lette):
+            miei = [(j, n) for k, j, n in salva if k == i]
+            dati = [x["dati"] for x in mail_salvata.apri(p.read_bytes(), p.name)["allegati"] if not x["disegnino"]] if miei else []
+            for j, n in miei:
+                q = dove / n
+                if q.is_file() and q.stat().st_size == len(dati[j]) and q.read_bytes() == dati[j]:   # tirato fuori prima
+                    gia.append(n)
+                    continue
+                q = _libero(q, cartella=False)
+                messi.append(q)
+                with open(q, "xb") as verso:
+                    verso.write(dati[j])
+                detti.append(f"«{q.name}»" + (f" (da «{p.name}»)" if len(lette) > 1 else ""))
+        if any(not q.is_file() for q in messi):
+            raise Errore("Qualche allegato non e' rimasto sul disco (l'antivirus?): non ho lasciato niente a meta'.")
+    except (OSError, Errore) as exc:
+        for q in messi:
+            q.unlink(missing_ok=True)
+        _togli_vuote(nuove)
+        raise exc if isinstance(exc, Errore) else Errore(f"Gli allegati non si riescono a salvare: {exc.strerror or exc}.") from exc
+    if messi:
+        _segna({"che": "copia", "coppie": [("", str(x)) for x in messi], "nuove": [str(x) for x in nuove], "detto": f"gli allegati di {len(lette)} mail"})
+    return {"testo": (f"{'Estratti ' + str(len(messi)) + ' allegati' if len(messi) != 1 else 'Estratto 1 allegato'} in {bella(dove)}, controllato: {', '.join(detti[:40])}{f' e altri {len(detti) - 40}' if len(detti) > 40 else ''}." if messi else f"Gli allegati sono gia' tutti in {bella(dove)}.")
+            + (f" C'erano gia', uguali: {_elenco(gia)}." if gia and messi else "") + (f" Allegati uguali in piu' mail, salvati una volta: {_elenco(list(dict.fromkeys(uguali)))}." if uguali else "") + (f" Senza allegati: {_elenco(senza)}." if senza else "")
+            + (f" NON tirati fuori perche' sono programmi, e per mail di solito sono virus: {_elenco(virus)}. Dillo all'utente." if virus else "") + (f" Non riusciti: {' '.join(no[:8])}" if no else "") + " Le mail sono ancora al loro posto.",
+            "quanti": len(messi), "in": bella(dove), "file": [q.name for q in messi] or gia, "no": len(no)}
+
+
 def estrai(a: dict) -> dict:
     """Tutto lo zip nella cartella detta, se e' nuova o vuota («in una cartella Nonna sul desktop»); se c'e' gia' dell'altro, o se ha detto solo «sul desktop», in una che si chiama come lo zip."""
+    if mail := _mail_dette(a):
+        return _allegati(a, mail)
     z = _uno(a)
     if not zipfile.is_zipfile(z):
         raise Errore(f"«{z.name}» non e' uno zip che so aprire: aprilo con pc_apri.")

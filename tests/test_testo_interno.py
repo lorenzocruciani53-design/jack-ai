@@ -553,5 +553,15 @@ for f, via in (("Gli orari generali che ho scritto (19h30–23h) non vengono da 
     chk(f"dopo un controllo: {f[:44]} {'via' if via else 'resta'}", I.da_mostrare(DOPO, f"{f}\n\n{ELENCO}") == (ELENCO if via else f"{f}\n\n{ELENCO}"), I.da_mostrare(DOPO, f"{f}\n\n{ELENCO}"))
 chk("senza un controllo prima, resta", "vanno tolti" in I.da_mostrare(DOPO[:1], f"Gli orari che ho scritto non vengono dalle pagine lette, e vanno tolti.\n\n{ELENCO}"))
 
+# «…e ho sbagliato a contare: vengono 5 fogli, non 4»: lo sbaglio l'aveva visto solo il controllo dell'app (AI vera, 1/1/2027)
+for f, resta in (("Il PDF sul desktop contiene 10 pagine (6–9, 14–17 e il glossario 22–23), e ho sbagliato a contare: stampate fronte e retro vengono **5 fogli**, non 4.\n\nSi chiama **esame.pdf**.", "Il PDF sul desktop contiene 10 pagine (6–9, 14–17 e il glossario 22–23). Stampate fronte e retro vengono **5 fogli**.\n\nSi chiama **esame.pdf**."),
+                 ("Ho sbagliato i conti: in tutto hai speso 130 euro, non 120. Il mese più caro è stato marzo, con 60 euro.", "In tutto hai speso 130 euro. Il mese più caro è stato marzo, con 60 euro."),
+                 ("Nel tema hai sbagliato tre verbi: eccoli qui sotto, con la forma giusta accanto.", None), ("Il fornitore dice «ho sbagliato a contare: sono 5 casse, non 4» e domani ti manda la nota di credito.", None),
+                 ("Ho mandato la mail e ho sbagliato indirizzo: l'ho mandata a Ines, non a Fulvio. Dimmi se la rimando.", None)):
+    chk(f"lo sbaglio che non ha visto: {f[:40]}", I._senza_lo_sbaglio(f) == (resta or f), I._senza_lo_sbaglio(f))
+for pezzo in (" ", "a", "ho sbagliato ", ", e ho sbagliato a ", ", non 4", " non 5", "\n"):
+    t0 = time.perf_counter(); I._senza_lo_sbaglio(pezzo * (60_000 // len(pezzo))); s = time.perf_counter() - t0
+    chk(f"uno sbaglio lunghissimo non lo ferma: {pezzo!r}", s < 1, s)
+
 print("\nTUTTO OK" if ok else "\nCI SONO ERRORI")
 sys.exit(0 if ok else 1)

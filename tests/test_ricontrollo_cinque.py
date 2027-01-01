@@ -41,7 +41,8 @@ for sotto, chiede, cambia in (("Prezzi concordati con Aldo il 3 marzo 2026", "In
     pulita()
     listino(sotto)
     r, _v = jack(chiede, LEGGI("Documenti/listino.xlsx"), *["Fatto: il listino adesso vale dal 1 febbraio 2027."] * 3)
-    c = openpyxl.load_workbook(DOC / "listino.xlsx").active["A5"].value
+    colonna = [str(x.value or "") for x in openpyxl.load_workbook(DOC / "listino.xlsx").active["A"]]   # il titolo nuovo fa scendere le righe: quella di sotto si cerca, non si conta (1/1/2027)
+    c = next((x for x in colonna if "marzo 2026" in x or "febbraio 2027" in x and x != colonna[0]), "")
     ver((c != sotto) == cambia and (not cambia or c == sotto.replace("3 marzo 2026", "1 febbraio 2027")), f"la data: {chiede[:60]}", c)
 
 # ---- 3. i codici in comune: mai CAP, prezzi, telefoni

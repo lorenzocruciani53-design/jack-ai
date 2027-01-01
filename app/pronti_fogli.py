@@ -589,7 +589,8 @@ def chiamate(chiesto, file: str, com_e: str) -> list[str]:
     """Le chiamate per quello che chiede; e, se vuole una frase in cima o in fondo, anche quella, per ultima."""
     if not (c := scritta_chiesta.chiesta(chiesto)) or not (fogli := colonne(com_e)):
         return _le_altre(chiesto, file, com_e)
-    foglio = next((f for f in fogli if len(fogli) > 1 and re.search(rf"\b{re.escape(liscio(f))}\b", liscio(_testo(chiesto)))), "")
+    foglio = scritta_chiesta.quale_foglio(c, com_e, file)
+    foglio = f"<quale foglio: {', '.join(fogli)}>" if foglio is None else foglio
     return [*(_le_altre(c["resto"], file, com_e) if len(c["resto"]) > 12 else []), _json({"file": [file], **({"foglio": foglio} if foglio else {}), "che": "scritta", "valore": c["frase"], "dove": c["dove"]})]
 
 
@@ -598,7 +599,7 @@ def _le_altre(chiesto, file: str, com_e: str) -> list[str]:
     t, fogli = _testo(chiesto), colonne(com_e)
     if not fogli:
         return []
-    if q := pagina_uguale.quale(chiesto, list(fogli)):   # «la pagina 2027 uguale a quella del 2026, ma vuota» (1/1/2027)
+    if (q := pagina_uguale.quale(chiesto, list(fogli))) and pagina_uguale.quanto_e_suo(chiesto, file):   # in quel file, se non ne ha nominato un altro; «la pagina 2027 uguale a quella del 2026, ma vuota» (1/1/2027)
         return [_json(pagina_uguale.pronta(file, q)[1]) + " (la copia Jack, con le voci e le formule: non riscriverla riga per riga)"]
     if vuole_un_foglio(chiesto, file) and liscio(come_si_chiama(chiesto)) not in {liscio(f) for f in fogli}:   # «in un foglio nuovo li' dentro»: non si aggiunge in fondo a quello che c'e' (1/1/2027)
         return [_json({"file": [file], "che": "foglio", "foglio": come_si_chiama(chiesto) or "<il nome del foglio nuovo>", "righe": [{"<prima colonna>": "…", "<seconda colonna>": "…"}]})

@@ -296,6 +296,10 @@ for t in SI:
     ver(lavoro_pc.va_fatto_li(t, sicuro=True), f"va fatto li': {t[:60]}")
 for t in NO:
     ver(not lavoro_pc.va_fatto_li(t), f"si risponde e basta: {str(t)[:60]}")
+for t in ("cosa succede se cancello un foglio in Excel?", "Jack, cosa succede se disinstallo Chrome?", "che succede se formatto il PC?", "what happens if I uninstall Chrome?"):   # voleva solo saperlo (1/1/2027)
+    ver(not lavoro_pc.va_fatto_li(t), f"cosa succede se: {t}")
+for t in ("disinstalla Chrome", "cosa succede se disinstallo Chrome? disinstallalo; poi dimmi quanto spazio ho", "disinstalla Chrome e dimmi cosa succede ai preferiti"):
+    ver(lavoro_pc.va_fatto_li(t), f"questo è un ordine: {t}")
 A_VUOTO = 'Elenco finestre: 1 "Gestionale Officina Verdolini"\n\nNo, non c\'è.'   # la risposta vera di un'AI piccola, senza aver toccato niente (24/12/2026)
 def _st(chiesto, **altro):
     return {"sul_pc": True, "chiesto": chiesto, "user_message": chiesto, "chieste_pc": azioni_pc.chiede(chiesto), "modo": "auto", "pc_utente": [{"acceso": True}], "nomi_attivi": "pc_apri pc_elementi", "messages": [], **altro}
