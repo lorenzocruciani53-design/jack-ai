@@ -131,6 +131,16 @@ def _fonti(stato: dict, chiesto: str) -> list[tuple[str, str]]:
     return suoi or (letti if len({n for n, _ in letti}) == 1 else [])
 
 
+# «corridoio 4,30 x 1,20 no, rimisurato, è 4,50 x 1,20», «posa 20, prima era 18»: nel documento ci va solo la misura giusta (1/1/2027: l'app pretendeva anche quella sbagliata, e nel preventivo c'erano due corridoi)
+_MISURA = r"\d[\d.,]{0,9}(?:\s?[x×*]\s?\d[\d.,]{0,9}){0,2}(?:\s?(?:€|euro|m|mq|cm|metri|kg|pezzi)\b)?"
+_NO_E_POI = re.compile(rf"(?<![\w.,]){_MISURA}\s?[,;(–-]{{0,2}}\s?\b(?:no|anzi|macch[eé]|sbagliat[oaie]|rimisurat[oaie]|corrett[oaie]|scusa)\b[^\d\n]{{0,60}}(?=\d)", re.IGNORECASE)
+_PRIMA_ERA = re.compile(rf"[,;(\s]{{1,3}}(?:prima\s)?(?:era|erano|non(?:\s(?:più|piu))?|invece di|al posto di)\s{_MISURA}\)?(?=\s|[,.;)]|\Z)", re.IGNORECASE)
+
+
+def _con_la_giusta(riga: str) -> str:
+    return _PRIMA_ERA.sub(" ", _NO_E_POI.sub(" ", riga)) if len(riga) < 400 else riga
+
+
 def righe_fuori(testo: str, documento: str, forte: bool = True, chiesto: str = "") -> list[tuple[str, list[str]]]:
     """[(la riga degli appunti, che cosa manca)]. [] = c'e' tutto, o il documento non viene da li'."""
     testo = testo.replace("\r", "")
@@ -146,7 +156,7 @@ def righe_fuori(testo: str, documento: str, forte: bool = True, chiesto: str = "
             continue
         for i in incisi:
             r = r.replace(f"({i})", " ")
-        righe.append(r.strip())
+        righe.append(_con_la_giusta(r).strip())
     if not 2 <= len(righe) <= _RIGHE:
         return []
     scritto, tedesco = _Scritto(documento), _tedesco(testo)

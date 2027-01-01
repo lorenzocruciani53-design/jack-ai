@@ -197,7 +197,8 @@ from . import aperti_dall_app  # i documenti che l'app apre per dividere una car
 from . import lettera_di_prima  # al posto della lettera, un testo che non dice niente: si riprende quella di prima
 from . import documento_detto  # i documenti di cui parla si leggono subito, anche quando risponde a una domanda di Jack
 from . import dopo_la_domanda  # «Paolo, quello dell'interno 11»: risponde a Jack, e la richiesta e' quella di prima
-from . import presenze  # «c'e' qualche giorno che in magazzino restano in meno di due?»: lo conta il programma, sul foglio riletto
+from . import conto_dritto, lasciali_stare, tratto_di_giorni  # «copiamelo» che spostava, «dal 19 al 22» segnato solo il 19, la tassa che veniva -6
+from . import orari_a_lettere, presenze  # «c'e' qualche giorno che in magazzino restano in meno di due?»: lo conta il programma, sul foglio riletto
 from . import due_colonne  # «riempi la colonna e dimmi quali non tornano»: le due colonne le confronta il programma, sul foglio riletto
 from . import riga_in_casella  # «Mercato» → «Mercato | 113,30 | 103,30» in un foglio: ogni valore va nella sua casella, non tutti dentro a una
 from . import valori_mancanti, valori_scambiati  # «compila» coi nomi delle righe e senza valori: non e' un lavoro fatto, e la chiamata giusta ha tutte le righe di quel foglio
@@ -243,7 +244,7 @@ from . import totali_insieme  # quattro scontrini, tre bollette: il totale di og
 from . import scritte_foto  # quali file sono foto: le parole ce le legge il PC
 from . import elenco_di_prima  # «clicca il 6», e il 6 era nella pagina di prima; l'indirizzo inventato di una scheda gia' vista
 from . import parole_vicine  # «il codice della vernice del salotto», e nel foglio c'e' scritto «pareti del soggiorno»
-from . import mai_creato_da_solo  # «Nessun articolo con il codice CT-350», e lo creava lui, «(inserire nome)» (1/1/2027)
+from . import arrivati, mai_creato_da_solo  # «Nessun articolo con il codice CT-350», e lo creava lui, «(inserire nome)» (1/1/2027)
 from . import mai_cominciato  # «segna restituito l'ombrello»: ha trovato la riga giusta, ha spiegato che cosa farebbe, e si e' fermato
 from . import mai_detto  # nome, telefono, tessera: ci va solo quello che ha detto lui, mai un «Mario Rossi» inventato
 from . import negozio  # «le scarpe piu' economiche che hanno il 43»: la taglia sta nella pagina di ogni prodotto, e si guarda in fila
@@ -6173,6 +6174,8 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
     a["azione"] = azione = _azione_dei_file(str(a.get("azione") or "").strip().lower().replace(" ", "_"), a)
     if isinstance(a.get("file"), list) and len(a["file"]) == 1 and re.fullmatch(r"\[?\s?\"[^\"\n]{1,200}\"(?:\s{0,3},\s{0,3}\"[^\"\n]{1,200}\"){1,60}\s?\]?", str(a["file"][0])[:9000].strip()):   # «"*.jpg", "*.png"» scritti in un nome solo (26/12/2026)
         a["file"] = re.findall(r"\"([^\"\n]{1,200})\"", str(a["file"][0]))
+    a, e_una_copia = (a, "") if pronto else lasciali_stare.copia(a, estranei.intera(stato))   # «copiamelo», e l'AI lo spostava (1/1/2027)
+    azione = a["azione"]
     a = file_divisi.uno_per_uno(a)   # «PREV_88.pdf; preventivo.pdf» in un nome solo: il PC li divide e li sposta, e i controlli di qui non li vedevano (28/12/2026)
     # Conta che cosa si fa, non con quale strumento: «pc_file_leggi» con «cestina» passava senza chiedere niente, anche in Pianificazione (24/12/2026).
     nome = "pc_file_leggi" if azione in ("elenca", "cerca", "leggi", "confronta") or azione == "foglio" and a.get("che") == "guarda" else "pc_file_cambia"
@@ -6186,7 +6189,9 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
         return f"Errore: l'azione «{azione[:40]}» qui non c'e'. Ci sono: {', '.join(_FILE_AZIONI)}. Per aprire un file: pc_apri, con «cosa» = il suo percorso."
     if stato.get("chi"):
         a.update(stato["chi"].argomenti)  # «annulla» vale per quello che ha fatto questa chat
-    utente, in_piu = stato["username"], ""
+    utente, in_piu = stato["username"], e_una_copia
+    if not pronto and (no := lasciali_stare.fermo(stato, azione, a, estranei.intera(stato))):   # «i file che ci sono già lasciali stare» (1/1/2027)
+        return no
     if (a.get("file") or azione == "cerca") and not pronto:   # se il nome che scrive l'AI non c'e', il PC guarda quello che ha scritto l'utente; e fra i documenti trovati, quello piu' vicino alle sue parole
         a["parole_sue"] = list(dict.fromkeys(re.findall(r"[^\W\d_]+|\d+", estranei.intera(stato)[:3000].lower())))[:120]
         if azione == "cambia_testo":   # con le virgole e i «tranne»: «tutti i prezzi restano uguali, solo l'iscrizione passa a 12» (1/1/2027)
@@ -6433,7 +6438,7 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
             prezzi, uno = _righe_intere({str(esito.get("nome") or "il documento"): esito}), uno + _le_ore(stato, esito)
             totali_insieme.segna(stato, estranei.intera(stato), {str(esito.get("dove") or ""): "" if esito.get("a_meta") else esito.get("parole", "")})
             uno += colonna_si_no.nota(stato, estranei.intera(stato), {suo: esito.get("parole", "")}) + righe_adatte.nota(stato, estranei.intera(stato), {} if esito.get("a_meta") else {suo: esito.get("parole", "")})
-            uno += "" if esito.get("a_meta") else presenze.nota(stato, estranei.intera(stato), {suo: esito.get("parole", "")})
+            uno += "" if esito.get("a_meta") else presenze.nota(stato, estranei.intera(stato), {suo: esito.get("parole", "")}) + await argini.in_corsia("documenti", orari_a_lettere.nota, stato, estranei.intera(stato), {suo: esito.get("parole", "")})
             mai_aperti.vuoto(stato, suo, esito.get("parole"))
             per_riga = await _un_file_per_riga(stato, pc, {} if esito.get("a_meta") else {suo: esito.get("parole", "")})
             diversi = await argini.in_corsia("documenti", che_e_cambiato.nota, stato, estranei.intera(stato), {} if esito.get("a_meta") else {suo: esito.get("parole", "")})
@@ -6472,6 +6477,10 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
         return no
     if azione == "foglio" and not pronto and (no := await casella_di_chi.guarda(stato, a, argomenti.get("spiegazione"), del_foglio, estranei.intera(stato))):
         return no
+    if azione == "foglio" and not pronto:
+        for sistema in (lambda q: conto_dritto.dritta(q, del_foglio), lambda q: conto_dritto.in_fondo(q, del_foglio), lambda q: tratto_di_giorni.tutti(q, argomenti.get("spiegazione"), estranei.intera(stato), del_foglio)):
+            a, detto_li = await sistema(a)
+            in_piu += detto_li
     if azione in ("foglio", "scrivi") and not pronto and (no := await _prima_si_legge(stato, pc, "pc_foglio" if azione == "foglio" else nome, a)):
         return no
     if azione == "foglio":   # «se manca il telefono non aggiungerla» (26/12/2026)
@@ -6868,10 +6877,11 @@ async def _numeri_al_loro_posto(stato: dict, pc: dict, a: dict) -> str:
     chiesto = estranei.intera(stato)
     if not numero_detto.letto(stato, a) and (letto := await _foglio_com_e(stato, pc, a)):
         stato.setdefault("letti_pc", []).append(letto)
-    if not numero_detto.numeri(stato, a, chiesto):
+    if not numero_detto.numeri(stato, a, chiesto) and not arrivati.vale(chiesto):
         return ""
     prova = await collegamento_pc.chiedi(stato["username"], pc["id"], "file_pc", {**a, "prova": True}, attesa=40) if a.get("che") == "scrivi" else {}
-    if no := numero_detto.fermo(stato, a, chiesto, str(prova.get("testo") or "") if prova.get("ok") else ""):
+    com_era = str(prova.get("testo") or "") if prova.get("ok") else ""
+    if no := numero_detto.fermo(stato, a, chiesto, com_era) or arrivati.foglio(stato, a, chiesto, com_era):
         al_posto_suo.promessa(stato, no)
     return no
 
@@ -7028,7 +7038,8 @@ async def _leggi_documenti(stato: dict, esito: dict, argomenti: dict, pc: dict |
     chiesto = estranei.intera(stato)
     diversi = await argini.in_corsia("documenti", che_e_cambiato.nota, stato, chiesto, interi, [str(d.get("dove") or "") for d in tutti if d.get("a_meta")])
     return ((f"{len(pezzi)} documenti, letti adesso uno per uno:\n\n" if len(pezzi) > 1 else "") + "\n\n".join(pezzi) + (f"\n\nNON letti {len(no)}: " + " ".join(no) if no else "") + "\n"
-            + presenze.nota(stato, chiesto, {str(d.get("dove") or ""): d.get("parole", "") for d in tutti if not d.get("a_meta")}) + colonna_si_no.nota(stato, chiesto, interi) + righe_adatte.nota(stato, chiesto, {k: v for k, v in interi.items() if k not in {str(d.get("dove") or "") for d in tutti if d.get("a_meta")}}) + giorno_per_giorno.nota(stato, chiesto) + ora_nella_riga.nota(stato, [str(d.get("dove") or "") for d in tutti], documento_detto.parole_sue(stato)) + dentro_i_documenti.in_ordine_di_data(chiesto, dentro_i_documenti.di_questi(stato, [str(d.get("dove") or "") for d in tutti])) + quale_versione.nota(stato, chiesto, str(tutti[-1].get("dove") or "") if tutti else "") + per_codice.nota(stato, chiesto)
+            + presenze.nota(stato, chiesto, {str(d.get("dove") or ""): d.get("parole", "") for d in tutti if not d.get("a_meta")})
+            + await argini.in_corsia("documenti", orari_a_lettere.nota, stato, chiesto, {str(d.get("dove") or ""): d.get("parole", "") for d in tutti if not d.get("a_meta")}) + colonna_si_no.nota(stato, chiesto, interi) + righe_adatte.nota(stato, chiesto, {k: v for k, v in interi.items() if k not in {str(d.get("dove") or "") for d in tutti if d.get("a_meta")}}) + giorno_per_giorno.nota(stato, chiesto) + ora_nella_riga.nota(stato, [str(d.get("dove") or "") for d in tutti], documento_detto.parole_sue(stato)) + dentro_i_documenti.in_ordine_di_data(chiesto, dentro_i_documenti.di_questi(stato, [str(d.get("dove") or "") for d in tutti])) + quale_versione.nota(stato, chiesto, str(tutti[-1].get("dove") or "") if tutti else "") + per_codice.nota(stato, chiesto)
              + quanto_in_tutto.aggiungi(stato, chiesto, _righe_intere({str(d.get("nome") or f"documento {i}"): d for i, d in enumerate(tutti, 1)}))).rstrip("\n") + totali_insieme.insieme(stato) + ore_contate.insieme(stato, chiesto) + foglio_dai_documenti.nota(stato, chiesto) + await _pezzi_e_prezzi(stato) + entro_quando.segna(stato, chiesto, list(interi.items())) + await _un_file_per_riga(stato, pc, {str(d.get("dove") or ""): d.get("parole", "") for d in tutti if not d.get("a_meta")}) + diversi + estranei.RICORDA
 
 
@@ -8166,7 +8177,7 @@ async def _esegui_schermo(stato: dict, nome: str, argomenti: dict) -> str:
         return gia
     if no := resta_cosi.no(stato, nome, argomenti):   # «il giorno va bene quello che c'e'», e insieme all'ora cambiava anche il giorno
         return f"NON SCRITTO: {no}. Vai avanti col resto."
-    if no := vietato.fermo(stato, nome, argomenti, estranei.chiesto(stato), estranei.intera(stato)) or mai_creato_da_solo.fermo(stato, nome, argomenti, estranei.intera(stato)) or ora_giusta.fermo(stato, nome, argomenti, estranei.chiesto(stato), estranei.intera(stato)):   # quello che ha detto di non fare; un'altra ora
+    if no := vietato.fermo(stato, nome, argomenti, estranei.chiesto(stato), estranei.intera(stato)) or mai_creato_da_solo.fermo(stato, nome, argomenti, estranei.intera(stato)) or arrivati.campo(stato, nome, argomenti, estranei.intera(stato)) or ora_giusta.fermo(stato, nome, argomenti, estranei.chiesto(stato), estranei.intera(stato)):   # quello che ha detto di non fare; un'altra ora
         return no
     if not stato.get("nel_giro") and (no := quello_giusto.fermo(stato, nome, argomenti, estranei.chiesto(stato), estranei.intera(stato)) or la_sua_riga.fermo(stato, nome, argomenti, la_sua_riga.parole(stato))):   # vuole la bici 12, e sta per scegliere la 1
         return no
@@ -8463,6 +8474,8 @@ async def _il_gesto(stato: dict, pc: dict, nome: str, argomenti: dict, modo: str
     if nome in ("pc_finestra_leggi", "pc_finestra_usa"):
         return await _senza_mouse(stato, pc, nome, argomenti, modo)
     if nome == "pc_messaggio":
+        if no := mai_detto.messaggio(stato, estranei.intera(stato)):
+            return no
         return await pc_veloce.messaggio(stato, argomenti, _esegui_schermo)
     if nome == "pc_leggi_schermo" and argomenti.get("indietro"):
         return await _chat_indietro(stato, pc, argomenti, modo)

@@ -251,6 +251,19 @@ def _del_non_scriverlo(vera: str, piana: str, sorpresa: bool = False) -> tuple[i
     return None
 
 
+# «bagno: la signora ci deve pensare, per adesso NON metterlo»: nel preventivo c'era una riga «Bagno | – | –» (1/1/2027)
+_UNA_VOCE = re.compile(r"\W{0,4}(?P<voce>[a-z][a-z']{2,20}(?: [a-z']{2,20}){0,2})\s?(?::|\s[–-]\s)\s?(?=\S)")
+_PER_ADESSO_NO = re.compile(r"\b(?:per (?:adesso|ora|il momento)|(?:ci|se ci) (?:dev\w+|vuol\w*|vogliono) pensare|ci (?:pensa|pensano)|da (?:decidere|confermare)|non (?:lo|la|li|le) (?:fa|fanno|vuole|vogliono)|ha(?:nno)? cambiato idea|ci ha(?:nno)? ripensato|"
+                            r"for now|not (?:sure|decided)|thinking about it|undecided|vorerst|pour l'instant|por ahora|por enquanto)\b")
+
+
+def _una_voce(piana: str) -> str:
+    """La voce che per adesso non va messa: "" = non e' questo."""
+    m = _UNA_VOCE.match(piana)
+    resto = piana[m.end():] if m else ""
+    return m["voce"] if m and _PER_ADESSO_NO.search(resto) and (_NON_METTERLO.search(resto) or _NON_SCRIVERLO.search(resto)) else ""
+
+
 def _private(testo: str, chiesto: str = "") -> list[tuple[int, str]]:
     """(numero di riga, il pezzo che chi l'ha scritta vuole tenere per se')."""
     vere = [unicodedata.normalize("NFC", " ".join(r.split())) for r in str(testo or "")[:200_000].split("\n")]
@@ -267,6 +280,9 @@ def _private(testo: str, chiesto: str = "") -> list[tuple[int, str]]:
         if len(fuori) >= 40:
             break
         if not piana or i in sue:
+            continue
+        if _una_voce(piana):
+            fuori.append((i, vera))
             continue
         if (m := _PER_SE.match(piana)):
             if not re.search(r"\w", piana[m.end():]):
@@ -338,7 +354,7 @@ def solo_per_se(stato: dict, argomenti: dict) -> tuple[dict, str, str]:
     file = file if isinstance(file, str) else next(iter(file), "") if isinstance(file, (list, tuple)) else ""
     suo = liscio(re.split(r"[\\/]", str(file or ""))[-1]).strip()
     fonti = [*(t for nome, t in _letti(stato) if not (suo and suo in liscio(nome))), *([chiesto] if chiesto.count("\n") >= 2 else [])]
-    private, incisi, resto, quanto = [], set(), [] if chiesto.count("\n") >= 2 else [chiesto], 0
+    private, incisi, voci, resto, quanto = [], set(), set(), [] if chiesto.count("\n") >= 2 else [chiesto], 0
     for t in fonti:
         if (quanto := quanto + len(t)) > 600_000:
             break
@@ -346,11 +362,14 @@ def solo_per_se(stato: dict, argomenti: dict) -> tuple[dict, str, str]:
         for i, pezzo in sue:
             righe[i] = " ".join(righe[i].split()).replace(pezzo, " ")
         private += [p for _i, p in sue]
+        voci |= {v for _i, p in sue if (v := _una_voce(_piatto(p)))}
         incisi |= {" ".join(liscio(i).split()) for i in _incisi(t)}
         resto.append("\n".join(righe))
     if not private and not incisi:
         return argomenti, "", ""
     altrove = _sue("\n".join(resto))
+    voci = {v for v in voci if not _sue(v) & altrove}   # «bagno» detto anche in un'altra riga: allora c'e' dell'altro, e non si tocca
+    della_voce = re.compile(rf"\W{{0,4}}(?:{'|'.join(map(re.escape, voci))})(?:\Z|\s?[:(,–-]| (?:escluso|esclusa|per ora|per adesso|da confermare|da decidere)\b)") if voci else None
     cose = [(tutte, tutte - altrove, {liscio(n) for n in re.findall(r"(?<!\A)(?<![.!?:] )\b[A-ZÀ-Þ][a-zà-ÿ]{2,}|\A[A-ZÀ-Þ][a-zà-ÿ]{2,}(?= (?:è|ha|deve|non)\b)|(?<=: )[A-ZÀ-Þ][a-zà-ÿ]{2,}", p)}) for p in dict.fromkeys(private[:60]) if (tutte := _sue(p))]
     via, dentro = [], []
 
@@ -369,6 +388,9 @@ def solo_per_se(stato: dict, argomenti: dict) -> tuple[dict, str, str]:
         return False
 
     def riga_buona(riga: str) -> str | None:
+        if della_voce and della_voce.match(_piatto(riga)):
+            via.append(" ".join(riga.split())[:100])
+            return None
         frasi = re.split(r"(?<=[.!?;])(\s{1,3})", riga)
         tenute = [f for f in frasi if not re.search(r"\w", f) or not privata(f)]
         if len(tenute) == len(frasi):
@@ -391,7 +413,7 @@ def solo_per_se(stato: dict, argomenti: dict) -> tuple[dict, str, str]:
 
     def tutto(x, quanto: int = 0):
         if isinstance(x, list) and any(isinstance(r, list) for r in x):   # una tabella: «Serra | 3 rate arretrate» si guarda tutta insieme
-            fila = [r for r in x if not (isinstance(r, list) and cose and privata(" ".join(str(c) for c in r if isinstance(c, (str, int, float)))))]
+            fila = [r for r in x if not (isinstance(r, list) and (r and della_voce and della_voce.match(_piatto(str(r[0]))) or cose and privata(" ".join(str(c) for c in r if isinstance(c, (str, int, float))))))]
             via.extend(" ".join(str(c) for c in r)[:100] for r in x if r not in fila)
             x = fila
         if isinstance(x, str) or quanto > 8:

@@ -12,7 +12,7 @@ import datetime
 import difflib
 import re
 
-from . import dato_rimasto, date_campo, dieta, elenco_visto, estranei, fine_lavoro, pc_pagina, verita
+from . import dato_rimasto, date_campo, dieta, elenco_visto, estranei, fatto_lingue, fine_lavoro, pc_pagina, verita
 
 _I = re.IGNORECASE
 _PERSONALI = re.compile(
@@ -266,6 +266,29 @@ def fermo(stato: dict, nome: str, a: dict, chiesto) -> str:
     return (f"NON SCRITTO: in «{campo[:60] or 'quel campo'}» va un dato dell'utente, e quello che volevi metterci non te l'ha detto lui e non l'hai letto da nessuna parte. Un dato non si inventa, nemmeno per provare. "
             + ("Lui ha chiesto solo di sapere una cosa: questo modulo non serve, rispondigli adesso con quello che hai letto." if _vuole_sapere(chiesto) else
                "Scrivi i dati che ti ha dato lui; quelli che mancano chiediglieli in una domanda sola, dicendo quali, e non premere il pulsante che manda via il modulo."))
+
+
+# «Devo mandare il preventivo ai Ferretti: me lo fai in Word?» chiede il Word, e a mandarlo ci pensa lui: un'AI vera stava scrivendo ai Ferretti su WhatsApp (1/1/2027)
+_LO_MANDA_LUI = re.compile(r"\b(?:devo|dovrei|dobbiamo|dovremmo|posso|cos[iì](?: poi)?|che poi|e poi|poi|lo|la|li|le|glielo|gliela|da|per) (?:glie?l[oaie] |gli |le |lo |la |poter(?:gli|le)?l?[oae]? )?"
+                           r"(?:mandar(?:e|gli\w{0,2}|le|l[oaie])|inviar(?:e|gli\w{0,2}|le|l[oaie])|spedir(?:e|gli\w{0,2}|l[oaie])|mando|invio|spedisco)\b(?! (?:un |una |il |questo |due |dei )?(?:messag|whatsapp|sms|vocal|scritt))(?: io\b)?", _I)
+_DA_DIRE_A_QUALCUNO = re.compile(r"\b(?:mand|invi[aoi]|spedisci|scriv\w* (?:a|ad|al|all\w*|ai|agli)\b|scriv(?:i|er)?(?:gli|le|imi)\w*|rispond|digli|dille|dite|d[iì]['’]? (?:a|ad|al|all\w*|ai|agli)\b|dir(?:gli|le)\b|avvis|avvert|inoltr|messag|whatsapp|sms\b|"
+                                 r"sapere a|fa(?:i|gli|lle) (?:sapere|gli auguri)|chied\w*(?:gli|le\b| a\b| al\w*| ai| agli)|ricorda(?:gli|le| a)|conferma(?:gli|le| a)|ringrazia|saluta|augur|contatt|comunic|pensaci|ci pensi|fallo tu|"
+                                 r"send|text|tell|write|reply|answer|message|ask|let \w+ know|invit|condivid|girar?(?:gli|le|la|lo)\b|gira(?:lo|la|gli)?\b|passa(?:gli|le|lo|la)\w*)", _I)
+_UN_LAVORO = re.compile(r"\b(?:fa(?:i|mmi|re|ll[oaie]|rl[oaie])\b|mi serv|prepar|scriv|crea|aggiorn|sistem|calcol|controll|trov|cerc|mett|compil|corregg|riordin|apri|stamp|rinomin|riassum|confront|conta|copia|spost|divid|unisc|segn|tradu|guard|dimmi|legg)", _I)
+_OFFERTO = re.compile(r"\b(?:mand|invi|scriv|messag|whatsapp|send|avvis|rispond)", _I)
+
+
+def messaggio(stato: dict, chiesto) -> str:
+    """Un messaggio a qualcuno che nessuno ha chiesto di mandare. Una volta sola; "" = parte (e chiede comunque conferma)."""
+    testo = str(chiesto or "")[:6000]
+    resto = _LO_MANDA_LUI.sub(" ", testo)
+    if len(testo.split()) < 6 or stato.get("messaggio_fermato") or _DA_DIRE_A_QUALCUNO.search(resto) or not _UN_LAVORO.search(resto) or fatto_lingue.lingua(testo) != "it":
+        return ""
+    if any(chi != "user" and _OFFERTO.search(str(detto)[-600:]) for chi, detto in (stato.get("detti_prima") or [])[-2:]):   # gliel'aveva proposto Jack, e lui ha detto di si'
+        return ""
+    stato["messaggio_fermato"] = True
+    return ("NON MANDATO: l'utente non ti ha chiesto di scrivere a nessuno: ha chiesto il lavoro, e a mandarlo ci pensa lui. Finisci quello che ha chiesto e rispondi; se pensi che gli serva, proponiglielo in una riga. "
+            "Se invece l'ha chiesto davvero, rifai questa stessa chiamata: passa.")
 
 
 def _non_mandare(stato: dict, nome: str, a: dict, chiesto: str) -> str:
