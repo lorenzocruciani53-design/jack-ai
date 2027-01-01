@@ -17,11 +17,14 @@ _MISURE = re.compile(r"(?<![\d.,:])(\d(?:[\d.,]{0,12}\d)?)()\s?(?:km\b|chilometr
 
 
 def _testi(stato: dict) -> list[str]:
-    fuori = []
-    for m in stato.get("messages") or ():
+    fuori, lunghi, corti = [], 0, 0
+    for m in reversed(stato.get("messages") or ()):
         if isinstance(m, dict) and m.get("role") == "tool" and isinstance(t := per_intero.di(m.get("content")), str) and t.strip():
-            fuori.append(t[:200_000])
-    return fuori[-12:]
+            lungo = len(t) > 400   # dodici conti di fila («20:30 + 4 minuti») spingevano fuori il foglio da cui venivano, e chi ricontrollava diceva «mi hanno dato solo una riga» (1/1/2027)
+            lunghi, corti = lunghi + lungo, corti + (not lungo)
+            if (lunghi if lungo else corti) <= 12:
+                fuori.append(t[:200_000])
+    return fuori[::-1]
 
 
 def _dove(numero: str, testo: str):

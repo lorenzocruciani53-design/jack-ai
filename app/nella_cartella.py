@@ -37,6 +37,7 @@ _UN_DOCUMENTO = (r"(?:(?:due|tre|quattro|cinque|sei|\d{1,2}|alcuni|altri|two|thr
                  r"(?:in|su|un|uno|il|lo|a|an|the|ein|einen|im|en|un|el|um|no|como|come|as|als|formato|file|foglio|documento|document|dokument|archivo|fichier|di)\s+(?:nuovo |new )?(?:file |documento |foglio |formato )?"
                  r"(?:word|excel|docx|xlsx|power ?point|pptx?)\b|fogli[oa]? di calcolo|spreadsheet|tabellenkalkulation|hoja de c[aá]lculo|feuille de calcul|planilha|"
                  r"(?:una?|an?|einen?|eine|une|una|uma)\s+(?:nuov[ao] |new |neue |nouvelle |nueva |nova )?(?:tabell[ao]\w*|tabellina|prospetto|elenco|lista|list|scheda|table|tableau|tabla|tabela|planilla)\s+(?:di |in |su |of |en |em )?(?:excel|xlsx|word|docx)\b|"   # «mi prepari una tabella Excel» (26/12/2026)
+                 r"(?:in|formato|file)\s+(?:formato\s+|un\s+|file\s+){0,2}pdf\b|"   # «mi prepari la scaletta in PDF»: senza crea_file diceva che il PDF non lo sa fare (1/1/2027)
                  r"(?:una?|la|a|the|eine|une|uma)\s+(?:\w+\s+)?(?:presentazion\w+|presentation|präsentation|présentation|presentaci[oó]n|apresenta[cç][aã]o)\b|"
                  r"(?:una?|la|a|the|einen?|une|uma)\s+(?:lettera|letter|brief|lettre|carta)\b|(?:un|a|ein|um)\s+(?:pdf|documento|document|dokument)\s+(?:con|with|mit|avec|com|per|for|su|on|about)\s+"
                  r"(?!(?:(?:le|i|gli|tutte|tutti|the|all|die|les|las|los|as|os)\s+){0,2}(?:foto|immagin|scansion|pagin|photo|picture|image|scan|page|bild|seite|imagen)))")
