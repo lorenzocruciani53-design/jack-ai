@@ -27,6 +27,8 @@ _LEGAME = re.compile(r"""\s[\w.-]+:id=(?:"[^"]*"|'[^']*')""")
 # quello che sta accanto alle caselle e che una copia non si porta dietro: ha i suoi pezzi, che valgono per una pagina sola
 _NON_COPIATI = {"drawing": "i grafici e le immagini", "legacyDrawing": "i commenti", "legacyDrawingHF": "", "picture": "l'immagine di sfondo", "oleObjects": "gli oggetti di altri programmi", "controls": "i pulsanti", "webPublishItems": "", "customSheetViews": ""}
 
+_SUO_NUMERO = re.compile(r"""\sxr\d*:uid=(?:"[^"]*"|'[^']*')""")   # il numero unico che Excel da' a ogni pagina e a ogni tabella: la copia non puo' avere lo stesso
+
 
 def _come(nuovo: str, vecchio: str) -> str:
     return nuovo.upper() if vecchio.isupper() else nuovo.capitalize() if vecchio[:1].isupper() else nuovo.lower()
@@ -187,6 +189,7 @@ class _Copia:
 
 def _testa(x: str) -> str:
     """Non e' la pagina aperta adesso, e il nome che ha nelle macro e' di quell'altra."""
+    x = _SUO_NUMERO.sub("", x)
     x = _segno("sheetView").sub(lambda m: f"<{m[1]}sheetView{_con(m[2], tabSelected=None)}{m[3]}>", x)
     return _segno("sheetPr").sub(lambda m: f"<{m[1]}sheetPr{_con(m[2], codeName=None)}{m[3]}>", x)
 
@@ -204,10 +207,10 @@ def _le_tabelle(libro, c: _Copia, pezzo: str) -> tuple[dict[str, str], dict[str,
     legami, nuovi, n = {}, {}, 0
     for k, (i, p) in enumerate(sue.items()):
         n = next(x for x in range(n + 1, 100_000) if f"{li}/table{x}.xml".lower() not in libro.nomi)
-        nuovo, x = f"{li}/table{n}.xml", libro.testo(p)
+        nuovo, x = f"{li}/table{n}.xml", _SUO_NUMERO.sub("", libro.testo(p))
         m = _segno("table").search(x)
         suo = c.oggetti[_attributi(m[2]).get("displayName") or _attributi(m[2]).get("name", "")]
-        x = f"{x[:m.start()]}<{m[1]}table{_con(m[2], id=primo + k, name=suo, displayName=suo, xr_uid=None)}{m[3]}>{x[m.end():]}"
+        x = f"{x[:m.start()]}<{m[1]}table{_con(m[2], id=primo + k, name=suo, displayName=suo)}{m[3]}>{x[m.end():]}"
         nuovi[nuovo] = re.sub(r"(<((?:[\w.-]+:)?(?:calculatedColumnFormula|totalsRowFormula))(?:\s[^<>]*)?>)([^<]+)(</\2\s*>)", lambda q: q[1] + _chiudi(c.formula(_apri(q[3]))) + q[4], x)
         legami[i] = f"rId{k + 1}"
         z = libro.testo(tipi)

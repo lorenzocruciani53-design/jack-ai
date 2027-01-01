@@ -1,5 +1,6 @@
 """«La pagina 2027 uguale a quella del 2026, con le caselle vuote» (app/foglio_uguale.py). Senza rete e senza Excel: si rilegge con openpyxl."""
 import io
+import re
 import time
 import zipfile
 
@@ -143,6 +144,28 @@ g = w["2027"]
 ver(list(g.tables) == ["Lavori_2027"] and list(w["2026"].tables) == ["Lavori"] and g.tables["Lavori_2027"].id != w["2026"].tables["Lavori"].id, "la tabella di Excel ha il suo nome", list(g.tables))
 ver(g["F1"].value == "=SUM(Lavori_2027[Totale])" and "Lavori_2027[[#This Row],[Ore]]" in g["D2"].value and w["2026"]["F1"].value == "=SUM(Lavori[Totale])", "e le formule guardano la sua", (g["F1"].value, g["D2"].value))
 ver(g["A2"].value == "Verdolini" and g["B2"].value is None, "coi clienti, senza le ore")
+
+# come la scrive Excel: una formula condivisa, che nelle altre caselle e' solo un numero, la stampante, e il numero unico della pagina
+def da_excel(x: str) -> str:
+    x = re.sub(r'<c r="B9"([^>]*)><f>[^<]*</f>', r'<c r="B9"\1><f t="shared" ref="B9:M9" si="0">SUM(B6:B8)</f>', x)
+    for k in "CDEFGHIJKLM":
+        x = re.sub(rf'<c r="{k}9"([^>]*)><f>[^<]*</f>', rf'<c r="{k}9"\1><f t="shared" si="0"/>', x)
+    x = x.replace("<worksheet ", '<worksheet xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" xmlns:x14ac="http://schemas.microsoft.com/office/spreadsheetml/2009/9/ac" '
+                  'xmlns:xr="http://schemas.microsoft.com/office/spreadsheetml/2014/revision" mc:Ignorable="x14ac xr" xr:uid="{00000000-0001-0000-0100-000000000000}" ', 1)
+    return re.sub(r"(<pageMargins[^>]*/>)", r'\1<pageSetup paperSize="9" orientation="landscape" r:id="rId1"/>', re.sub(r'<row r="(\d+)"', r'<row r="\1" spans="1:14" x14ac:dyDescent="0.25"', x))
+
+
+b = io.BytesIO()
+with zipfile.ZipFile(io.BytesIO(PRIMA)) as da, zipfile.ZipFile(b, "w", zipfile.ZIP_DEFLATED) as a:
+    for z in da.infolist():
+        a.writestr(z, da_excel(da.read(z).decode()).encode() if z.filename == "xl/worksheets/sheet2.xml" else da.read(z))
+    a.writestr("xl/worksheets/_rels/sheet2.xml.rels", '<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/printerSettings" '
+               'Target="../printerSettings/printerSettings1.bin"/></Relationships>')
+    a.writestr("xl/printerSettings/printerSettings1.bin", b"abc")
+n, r = fai(b.getvalue(), foglio="2027", uguale_a="2026")
+x = zipfile.ZipFile(io.BytesIO(n)).read("xl/worksheets/sheet3.xml").decode()
+ver([c.value for c in apri(n)["2027"][9]][1:4] == ["=SUM(B6:B8)", "=SUM(C6:C8)", "=SUM(D6:D8)"] and apri(n, data_only=True)["2027"]["M10"].value == v["2026"]["M10"].value, "le formule condivise restano, e si contano")
+ver("r:id" not in x and "xr:uid" not in x and 'orientation="landscape"' in x, "via la stampante e il numero unico, resta come si stampa")
 
 inizio = time.process_time()
 w = openpyxl.Workbook()
