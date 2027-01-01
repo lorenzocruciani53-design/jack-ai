@@ -135,11 +135,33 @@ def _eta(t: str, oggi: date) -> str:
     return f"**{n - 1} o {n} anni**: nel {oggi.year} ne compie {n}."
 
 
+def _e_festa(t: str, oggi: date) -> str:
+    """«Domani è festa?», «è festa il 2 giugno?», «lunedì si lavora?»."""
+    quando = rf"(oggi|domani|dopodomani|{'|'.join(_GIORNI)}|(?:il |l')?\d{{1,2}} (?:{_M})(?: \d{{4}})?)"
+    m = re.fullmatch(rf"(?i)(?:ma )?(?:è (?:un giorno )?(?:festa|festiv[oa]|rosso) {quando}|{quando} (?:è (?:un giorno )?(?:festa|festiv[oa]|rosso)|si lavora|sono aperti gli uffici))", t)
+    if not m:
+        return ""
+    q = (m[1] or m[2]).lower()
+    if q in ("oggi", "domani", "dopodomani"):
+        d = oggi + timedelta(("oggi", "domani", "dopodomani").index(q))
+    elif q in _GIORNI:
+        d = oggi + timedelta((_GIORNI.index(q) - oggi.weekday()) % 7 or 7)
+    else:
+        x = re.fullmatch(_DATA, q)
+        d = _giorno(x[1], x[2], x[3], oggi) if x else None
+    if not d:
+        return ""
+    festa = da_stampare.feste(d.year).get(d)
+    if festa:
+        return f"Sì, {_detta(d)} è festa: **{festa}**."
+    return f"No, {_detta(d)} è una **domenica** come le altre, senza feste nazionali." if d.weekday() == 6 else f"No, {_detta(d)} **non è festa** in tutta Italia. Può esserlo solo per il patrono del tuo comune."
+
+
 def risposta(testo, oggi: date) -> str:
     if not isinstance(testo, str) or not 5 <= len(testo) <= 120 or "\n" in testo.strip():
         return ""
     t = " ".join(testo.replace("’", "'").split()).strip(" ?!.,")
     for frase in dict.fromkeys((t, cifre(t))):
-        if detto := _feste(frase, oggi) or _quando(frase, oggi) or _piu_giorni(frase, oggi) or _fra_due(frase, oggi) or _eta(frase, oggi):
+        if detto := _feste(frase, oggi) or _quando(frase, oggi) or _piu_giorni(frase, oggi) or _fra_due(frase, oggi) or _eta(frase, oggi) or _e_festa(frase, oggi):
             return detto
     return ""

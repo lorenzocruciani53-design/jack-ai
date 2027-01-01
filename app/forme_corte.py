@@ -18,6 +18,9 @@ _FORME = (
     (re.compile(r"è (?:un )?(?:numero )?primo (?:il )?(?P<n>\d{1,9})|(?P<n2>\d{1,9}) (?:è )?(?:un )?(?:numero )?primo(?: o no)?"), "{n} è un numero primo?"),
     (re.compile(r"(?:(?:qual è|qual'è) il )?(?:fuso(?: orario)?|ora(?: esatta)?(?: attuale)?|orario(?: attuale)?) (?:di |a |in |del |della |dell')?(?P<n>[a-zà-ù' ]{3,24})"), "che ore sono a {n}"),
     (re.compile(r"(?:(?:quant[aeio]|che) )?(?:differenza (?:di )?(?:orari[ao]|ore|or[ae]|fuso(?: orario)?)|ore di (?:differenza|fuso)|fuso(?: orario)?)(?: c'è| ci sono)? (?:con|tra (?:l'italia|roma|qui|noi) e) (?:la |il |l')?(?P<n>[a-zà-ù' ]{3,24})"), "che ore sono a {n}"),
+    (re.compile(r"(?:che )?segno(?: zodiacale)? (?:sono|è|ho) (?:se )?(?:sono )?(?:nat[oa]|chi è nat[oa]|chi nasce) (?:il |l')(?P<n>\d{1,2}°? [a-z]{5,9}|\d{1,2}/\d{1,2})"), "che segno è il {n}"),
+    (re.compile(r"(?:quant[oi] )?(?:giorni )?(?:mancano |manca )?a (?P<n>natale|pasqua|ferragosto|capodanno|halloween|carnevale)|(?:quanti )?giorni (?:a|per) (?P<n2>natale|pasqua|ferragosto|capodanno|halloween|carnevale)"), "quanti giorni mancano a {n}"),
+    (re.compile(r"(?P<n>password|una password) (?:sicura|casuale|a caso|forte|nuova|robusta)|genera(?:tore)? (?:di )?(?P<n2>password)(?: sicura)?"), "crea una password"),
     (re.compile(r"(?P<n>[0-9a-f]{1,8}) (?:esadecimale )?in decimale"), "converti {n} in decimale"),
 )
 
