@@ -203,7 +203,7 @@ from . import lettera_di_prima  # al posto della lettera, un testo che non dice 
 from . import documento_detto  # i documenti di cui parla si leggono subito, anche quando risponde a una domanda di Jack
 from . import dopo_la_domanda  # «Paolo, quello dell'interno 11»: risponde a Jack, e la richiesta e' quella di prima
 from . import biglietto  # «dividi le foto come dice lei», e lei l'ha scritto in un file: «dalla 420 alla 424 il mare, però la 422 no» (1/1/2027)
-from . import chi_non_ci_va, chi_non_viene, conta_messaggi, conti_a_programma, conti_fatti, conto_dritto, articoli_in_fila, conti_dalla_richiesta, contro_i_conti, data_nel_foglio, data_non_letta, giorno_nel_nome, il_documento_c_e, minuscola, originale_resta, pdf_per_ognuno, stesso_documento, spariscono, valori_sfalsati, da_modello, file_preparato, lasciali_stare, per_gruppo, programmino, resta_nel_testo, riga_al_posto, scritto_e_detto, somme_scritte, sottotitoli, tratto_di_giorni, ultima_versione, valori_in_fila  # «copiamelo» che spostava, «dal 19 al 22» segnato solo il 19, la tassa che veniva -6
+from . import cambi_pronti, chi_non_ci_va, chi_non_viene, conta_messaggi, conti_a_programma, conti_fatti, conto_dritto, articoli_in_fila, conti_dalla_richiesta, contro_i_conti, data_nel_foglio, data_non_letta, giorno_nel_nome, il_documento_c_e, minuscola, originale_resta, pdf_per_ognuno, stesso_documento, spariscono, valori_sfalsati, da_modello, file_preparato, lasciali_stare, per_gruppo, programmino, resta_nel_testo, riga_al_posto, scritto_e_detto, somme_scritte, sottotitoli, tratto_di_giorni, ultima_versione, valori_in_fila  # «copiamelo» che spostava, «dal 19 al 22» segnato solo il 19, la tassa che veniva -6
 from . import orari_a_lettere, presenze  # «c'e' qualche giorno che in magazzino restano in meno di due?»: lo conta il programma, sul foglio riletto
 from . import due_colonne  # «riempi la colonna e dimmi quali non tornano»: le due colonne le confronta il programma, sul foglio riletto
 from . import riga_in_casella  # «Mercato» → «Mercato | 113,30 | 103,30» in un foglio: ogni valore va nella sua casella, non tutti dentro a una
@@ -6197,6 +6197,25 @@ async def _la_data_del_foglio(stato: dict, testi: dict[str, str]) -> str:
     return data_nel_foglio.nota(c, q[1])
 
 
+async def _i_cambi_pronti(stato: dict) -> str:
+    """I cambi di turno chiesti nei messaggi: quali si fanno e quali no, e la chiamata che li scrive tutti (cambi_pronti.py)."""
+    cambi = stato.get("cambi") or []
+    if not cambi or stato.get("cambi_raccontati") or not stato.get("sul_pc"):
+        return ""
+    stato["cambi_raccontati"], pronte, chiesto = True, [], estranei.intera(stato)
+    si = [x for x in cambi if x["si"]]
+    if si and stato.get("modo") != "piano" and cambi_pronti.li_scrive(chiesto) and len({(x["doc"], x["foglio"]) for x in si}) == 1 and not isinstance(pc := _pc_scelto(stato, None), str):
+        try:
+            dati, _nome, _dove = await _il_file_intero(stato, pc, si[0]["doc"])
+            if dati and si[0]["doc"].lower().endswith((".xlsx", ".xlsm")):
+                pronte = await argini.in_corsia("documenti", cambi_pronti.chiamate, dati, si[0]["doc"], si[0]["foglio"], si, chi_e_dove._giorno, not _troppo_vecchio(pc, 28))
+        except Exception as exc:  # noqa: BLE001 - un aiuto in piu' non deve mai far cadere la lettura
+            print(f"[cambi pronti] saltati: {type(exc).__name__}")
+        if pronte and not cambi_pronti._regole_sue(chiesto):
+            al_posto_suo.promessa(stato, pronte)
+    return cambi_pronti.nota(cambi, pronte, chi_e_dove._bello)
+
+
 async def _stesso_word(stato: dict, pc: dict | None, quale: str, righe: list[str]) -> bytes | None:
     """Il testo intero di un Word letto poco fa, con qualche riga cambiata: le righe nuove dentro allo stesso documento. None = non e' quello, o non si riesce."""
     tipo = "." + str(quale).rsplit(".", 1)[-1].lower()
@@ -6673,6 +6692,8 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
         in_piu += senza
     if azione == "foglio" and a.get("righe"):   # «Ivo Conti (modificato)» (1/1/2027)
         a = {**a, "righe": totale_in_fondo.senza_note(a["righe"], casella_di_chi.liscio(f"{estranei.intera(stato)} {' '.join(map(str, (stato.get('documenti_letti') or {}).values()))}"[:60_000]))}
+    if azione == "foglio" and not pronto and (no := cambi_pronti.fermo(stato, a, chi_e_dove._giorno)):   # «venerdì 14», che non esiste, fatto il 14 e il 15 (1/1/2027)
+        return no
     if azione == "foglio" and (no := await dato_mai_detto.prima(stato, a, del_foglio, estranei.intera(stato))):   # la partenza di un'ospite, che nessuno ha detto (1/1/2027)
         return no
     if azione == "foglio" and not pronto and (no := await casella_di_chi.guarda(stato, a, argomenti.get("spiegazione"), del_foglio, estranei.intera(stato))):
@@ -7311,6 +7332,7 @@ async def _i_conti_suoi(stato: dict, testi: dict[str, str]) -> str:
         fuori += articoli_in_fila.nota(stato)
     fuori += await _la_data_del_foglio(stato, testi)   # «in fondo c'è scritto da quando vale»: quale casella, e come diventa (1/1/2027)
     fuori += chi_e_dove.nota(stato, estranei.intera(stato), testi)   # chi sta dove nei turni, messaggio per messaggio (1/1/2027)
+    fuori += await _i_cambi_pronti(stato)   # quali si fanno, e la chiamata gia' scritta (1/1/2027)
     letti = stato.setdefault("testi_per_il_file", {})
     letti.update({d: str(t or "")[:2_000_000] for d, t in testi.items() if len(letti) < 12})
     return fuori + await _file_preparato(stato, letti)

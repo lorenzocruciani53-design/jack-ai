@@ -16,7 +16,7 @@ import json
 import re
 import unicodedata
 
-from . import per_intero
+from . import cambi_pronti, per_intero
 from .colonna_si_no import _NO, _SI
 from .quale_riga import liscio
 
@@ -569,8 +569,8 @@ def _a_giorni(tutte: list[dict]) -> dict[str, tuple[dict, list[dict]]]:
     return fuori
 
 
-def _un_giorno(rif: dict, per_giorno: dict, lui: str, altri: list[tuple[set[str], str]], gente: _Gente, sino: dict, parte: str, scambio: bool) -> tuple[list[str], list[dict]]:
-    """(che cosa si legge nel foglio per quel giorno, i giorni trovati)."""
+def _un_giorno(rif: dict, per_giorno: dict, lui: str, altri: list[tuple[set[str], str]], gente: _Gente, sino: dict, parte: str, scambio: bool) -> tuple[list[str], list[dict], tuple[list[dict], str]]:
+    """(che cosa si legge nel foglio per quel giorno, i giorni trovati, (gli stessi giorni anche quando non tornano, perche' non tornano))."""
     tutti = [g for k, (g, _c) in per_giorno.items() if k]
     giorni = [g for g in tutti if _stesso(rif, g)]
     ignoto = lambda k: bool(_sta(per_giorno.get("", ({}, []))[1], k))  # noqa: E731
@@ -580,17 +580,17 @@ def _un_giorno(rif: dict, per_giorno: dict, lui: str, altri: list[tuple[set[str]
         col_numero = [g for g in tutti if _stesso({**rif, "g": None}, g) and g.get("g") is not None]
         vicini = {abs(g["d"] - rif["d"]): g for g in tutti if g.get("d") and g.get("g") == rif["g"] and abs(g["d"] - rif["d"]) <= 6 and (not rif.get("m") or g.get("m") == rif["m"])}
         if not col_numero:
-            return [f"«{_bello(rif)}»: nel foglio non c'è"], []
+            return [f"«{_bello(rif)}»: nel foglio non c'è"], [], ([], "")
         g = col_numero[0]
         storto = True
         giorni = [g, *([vicini[min(vicini)]] if vicini else [])]
         righe.append(f"NON TORNA: il {g['d']} è {_NOMI_GIORNI[g['g']]}, non {_NOMI_GIORNI[rif['g']]}" + (f"; {_NOMI_GIORNI[rif['g']]} è il {giorni[1]['d']}" if vicini else "") + ". Dal messaggio non si sa quale dei due giorni intende")
     elif not giorni:
-        return ([] if rif.get("debole") else [f"{_bello(rif)}: nel foglio non c'è"]), []
+        return ([] if rif.get("debole") else [f"{_bello(rif)}: nel foglio non c'è"]), [], ([], "")
     elif len(giorni) > 1:
         righe.append(f"«{_bello(rif)}» nel foglio c'è {len(giorni)} volte: {', '.join(map(_bello, giorni[:6]))}. Dal messaggio non si sa quale")
         if len(giorni) > 3:
-            return righe, giorni
+            return righe, giorni, ([], "")
     chi = gente.nomi[lui]
     for g in giorni:
         oggi = per_giorno[_bello(g)][1]
@@ -612,10 +612,11 @@ def _un_giorno(rif: dict, per_giorno: dict, lui: str, altri: list[tuple[set[str]
                 if scambio and any(_del_ruolo(titolo, c["ruolo"] or c["momento"]) for c in loro if _nel_momento(c, vale)):
                     pezzi.append(f"{chi}, «{titolo}»: {valori[lui] if lui in valori else 'non è in quel foglio'}")
         righe.append("; ".join(pezzi))
-    return righe, [] if storto else giorni
+    dubbio = righe[0][0].lower() + righe[0][1:] if storto else "nel foglio quel giorno c'è più volte" if len(giorni) > 1 else ""
+    return righe, [] if storto else giorni, (giorni, dubbio.replace("nON TORNA", "non torna"))
 
 
-def _racconta(messaggi: list[tuple[str, str]], per_giorno: dict, gente: _Gente, sino: dict) -> str:
+def _racconta(messaggi: list[tuple[str, str]], per_giorno: dict, gente: _Gente, sino: dict, cambi: list | None = None) -> str:
     voci, sicuri, troppi = [], 0, 0
     conosciuti = sum(bool(gente.chi(n)) for n, _t in messaggi)
     if not conosciuti or conosciuti * 2 < len(messaggi):   # «Orario: sabato 9 alle 10»: non sono messaggi di queste persone
@@ -639,8 +640,11 @@ def _racconta(messaggi: list[tuple[str, str]], per_giorno: dict, gente: _Gente, 
         altri, ignoti = _nominati(gente, v["testo"], v["io"])
         v["ritira"] = v["ritira"] or not altri and not ignoti and bool(_FORSE_RITIRA.search(v["piano"]))
         scambio = bool(_SCAMBIO.search(v["piano"]))
+        v["altri"], v["ignoti"], v["scambio"] = altri, ignoti, scambio
         for i, rif in enumerate(v["rifs"][:8]):
-            righe, giorni = _un_giorno(rif, per_giorno, lui, altri, gente, sino, _che_parte(v["piano"], v["rifs"], i), scambio)
+            parte = _che_parte(v["piano"], v["rifs"], i)
+            righe, giorni, (suoi, dubbio) = _un_giorno(rif, per_giorno, lui, altri, gente, sino, parte, scambio)
+            v.setdefault("posti", []).append((suoi, dubbio, parte))
             v["righe"] += [r for r in righe if r not in v["righe"]]
             v["giorni"] |= {_bello(g) for g in giorni}
         if v["righe"]:
@@ -658,6 +662,8 @@ def _racconta(messaggi: list[tuple[str, str]], per_giorno: dict, gente: _Gente, 
         if prima and (v["giorni"] or len(prima) == 1 and not v["rifs"]):
             prima[-1]["ritirato"] = v["testo"]
             v["righe"] = [f"riguarda il suo messaggio di prima, «{prima[-1]['testo'][:60]}»: ci ha ripensato"]
+    if cambi is not None and not troppi:
+        cambi += [x for v in voci for x in cambi_pronti.esiti(v, per_giorno, gente, sino, _bello, _nel_momento, _del_ruolo)]
     fuori, lungo, restano = [], 0, troppi
     for v in voci:
         if v.get("ritirato"):
@@ -690,7 +696,7 @@ def nota(stato: dict, chiesto, testi: dict[str, str]) -> str:
         return ""
     gente = _Gente()
     file = lambda d: re.split(r"[\\/]", d)[-1][:60]  # noqa: E731
-    tutte = [{**c, "foglio": "" if len(fogli) < 2 else g["foglio"] if len({d for d, _g in fogli}) < 2 else f"{g['foglio']}» di «{file(d)}" if g["foglio"] else file(d)} for d, g in fogli for c in g["caselle"]]
+    tutte = [{**c, "foglio": "" if len(fogli) < 2 else g["foglio"] if len({d for d, _g in fogli}) < 2 else f"{g['foglio']}» di «{file(d)}" if g["foglio"] else file(d), "doc": d, "nome_foglio": g["foglio"]} for d, g in fogli for c in g["caselle"]]
     for c in tutte:
         c["chi"], c["parte"] = {gente.metti(n) for n in c["nomi"]}, _parte(liscio(f"{c['momento']} {c['ruolo']} {c['sigla']}"))
         gente.a_sigle |= c["chi"] if c["sigla"] else set()
@@ -698,14 +704,16 @@ def nota(stato: dict, chiesto, testi: dict[str, str]) -> str:
     for t in mente["testi"].values():
         if " | " in t:
             sino.update({k: v for k, v in _si_e_no(t, gente).items() if k not in sino})
-    per_giorno, fuori = _a_giorni(tutte), []
+    per_giorno, fuori, cambi = _a_giorni(tutte), [], []
     for dove, t in (*mente["testi"].items(), ("", str(chiesto or ""))):
-        if dove in mente["detti"] or not (mm := _messaggi(t, gente)) or not (detto := _racconta(mm, per_giorno, gente, sino)):
+        if dove in mente["detti"] or not (mm := _messaggi(t, gente)) or not (detto := _racconta(mm, per_giorno, gente, sino, cambi)):
             continue
         mente["detti"].add(dove)
         fuori.append(detto)
     if not fuori:
         return ""
+    if cambi and not stato.get("cambi"):
+        stato["cambi"] = cambi[:60]
     return ("\n\nCHI È DOVE, letto da Jack nel foglio messaggio per messaggio, com'era quando l'ha letto. Le caselle sono queste, non ricavarle a occhio; quali cambi fare lo dicono le regole dell'utente:\n" + "\n".join(fuori) + "\n")
 
 

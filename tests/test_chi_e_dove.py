@@ -207,10 +207,58 @@ FILE = "Documenti/turni gennaio.xlsx"
 FINE = "Nel foglio ho riportato i cambi.\n- Mercoledì 6 gennaio mattina resta com'era: Dina Moro ha ritirato la richiesta.\n- «Venerdì 14» di Lea Conti non torna: il 14 è giovedì, il venerdì è il 15. Il turno è com'era, richiamala tu."
 r, volte = jack("Faccio i turni dell'ambulanza: in turni gennaio, l'Excel nei Documenti, ci sono quelli dal 4 al 17, e in cambi turno.txt i messaggi di chi mi ha chiesto di cambiare. Me li riporti tu nel foglio? Alla guida solo chi ha il sì nel foglio Volontari; se un messaggio non torna lascia il turno com'è e dimmelo.",
                 [("pc_file_leggi", {"azione": "leggi", "file": ["Documenti/cambi turno.txt"]})], [("pc_foglio", {"che": "guarda", "file": FILE})], [("pc_file_leggi", {"azione": "leggi", "file": [FILE]})],
+                [("pc_foglio", {"che": "scrivi", "file": FILE, "foglio": "Turni", "quale": "06/01/2027", "colonna": "B", "valore": "Lea Conti"})],
                 [("pc_foglio", {"che": "scrivi", "file": FILE, "foglio": "Turni", "quale": "06/01/2027", "colonna": "B", "valore": "Lea Conti"})], FINE,
                 [("pc_foglio", {"che": "scrivi", "file": FILE, "foglio": "Turni", "quale": "06/01/2027", "colonna": "B", "valore": "Dina Moro"})], FINE)
 visti = [str(m.get("content") or "") for v in volte for m in v]
 ver(any("CHI È DOVE" in x and "Marco Bassi è in Pomeriggio (14-21), Soccorritore (colonna E)" in x for x in visti), "giro intero: la nota sotto al foglio, con le lettere delle colonne", [x[:900] for x in visti if "Foglio" in x])
 ver(any("c'era «Dina Moro» e adesso hai scritto «Lea Conti»" in x for x in visti), "giro intero: «resta com'era» torna indietro", [x[:500] for x in visti[-4:]])
 ver(openpyxl.load_workbook(DOC / "turni gennaio.xlsx")["Turni"]["B6"].value == "Dina Moro" and "resta com'era" in r["reply"], "giro intero: la casella torna a posto e la risposta esce", r["reply"])
+
+# ------------------------------------------------------------------ quali si fanno, e la chiamata gia' pronta (cambi_pronti.py)
+from app import cambi_pronti as P  # noqa: E402
+
+
+def esiti(foglio, messaggi, chiesto=CHIESTO):
+    s = {"messages": []}
+    C.nota(s, chiesto, {"Documenti/foglio.xlsx": foglio, "Documenti/messaggi.txt": messaggi})
+    return [(x["giorno"]["d"], x["dove"], x["era"], x["nuovo"], x["si"] or x["perche"]) for x in s.get("cambi") or []]
+
+
+e = esiti(ambulanza, CAMBI)
+si, no = [x[:4] for x in e if x[4] is True], [x for x in e if x[4] is not True]
+POM, MAT = "Pomeriggio (14-21), ", "Mattina (7-14), "
+ver(si == [(9, POM + "Soccorritore", "Marco Bassi", "Sara Greco"), (11, MAT + "Soccorritore", "Elio Pace", "Nora Villa"), (12, POM + "Soccorritore", "Nora Villa", "Elio Pace"), (17, POM + "Alla guida", "Ugo Tozzi", "Marco Riva")], "quelli che si fanno", si)
+ver([(x[0], x[2], x[3]) for x in no] == [(6, "Dina Moro", "Lea Conti"), (14, "Ivo Longo", "Nora Villa"), (14, "Lea Conti", "Ugo Tozzi"), (15, "Lea Conti", "Ugo Tozzi")] and "ripensato" in no[0][4] and "«Può guidare»: no" in no[1][4] and "non torna: il 14 è giovedì" in no[2][4], "e quelli che no, col perche'", no)
+for m, perche in (("Marco Bassi: sabato 9 pomeriggio non ci sono", "non dice chi viene"), ("Marco Bassi: sabato 9 pomeriggio non ci sono, viene Sara o Nora", "ne dice due"), ("Marco Bassi: sabato 9 pomeriggio non ci sono, viene Gino", "Gino non c'e' nel foglio"), ("Sara Greco: sabato 9 pomeriggio non riesco, viene Nora", "non e' di turno"),
+                  ("Elio Pace: io e Nora facciamo a cambio, lunedì 11 mattina viene lei", "uno scambio a meta'")):
+    ver(not esiti(ambulanza, m), f"non si decide: {perche}", esiti(ambulanza, m))
+ver(esiti(ambulanza, "Marco Bassi: sabato 9 pomeriggio non riesco, viene Marco Riva")[0][4] == "Marco Riva in quel momento è già in turno", "chi e' gia' li' non puo' fare due posti", esiti(ambulanza, "Marco Bassi: sabato 9 pomeriggio non riesco, viene Marco Riva"))
+AMB = "Me li riporti tu nel foglio? Attento che alla guida può starci solo chi ha il sì nel foglio Volontari, se uno non può il cambio non farlo. E se c'è un messaggio che non torna lascia il turno com'è e dimmelo, che li richiamo io."
+ver(P.li_scrive(AMB) and not P._regole_sue(AMB), "le regole che si sanno guardare")
+for altra in ("Riportali nel foglio, ma nessuno può fare due turni di fila", "Aggiorna il foglio: al massimo tre turni a testa", "Riportali, tranne quelli di Ugo", "Riportali nel foglio, non mettere Sara di pomeriggio"):
+    ver(P.li_scrive(altra) and P._regole_sue(altra), f"un'altra regola: decide l'AI ({altra[-30:]})")
+ver(not P.li_scrive("Dimmi quali cambi si possono fare") and not P.li_scrive("Chi viene sabato?"), "vuole solo sapere")
+
+CHIEDE = "Faccio i turni dell'ambulanza: in turni gennaio, l'Excel nei Documenti, ci sono quelli dal 4 al 17, e in cambi turno.txt i messaggi di chi mi ha chiesto di cambiare. " + AMB
+LEGGI = [[("pc_file_leggi", {"azione": "leggi", "file": ["Documenti/cambi turno.txt"]})], [("pc_file_leggi", {"azione": "leggi", "file": [FILE]})]]
+DOPO = {4: TURNI[4], 9: (*TURNI[9][:3], "Sara Greco"), 11: (TURNI[11][0], "Nora Villa", *TURNI[11][2:]), 12: (*TURNI[12][:3], "Elio Pace"), 17: (*TURNI[17][:2], "Marco Riva", TURNI[17][3])}
+
+
+def turni(*mosse, chiede=CHIEDE):
+    pulita()
+    libro(*AMBULANZA).save(DOC / "turni gennaio.xlsx")
+    (DOC / "cambi turno.txt").write_text(CAMBI, encoding="utf-8")
+    r, volte = jack(chiede, *LEGGI, *mosse)
+    return {x[0].value.day: tuple(c.value for c in x[1:5]) for x in openpyxl.load_workbook(DOC / "turni gennaio.xlsx")["Turni"].iter_rows(min_row=4) if x[0].value}, "\n".join(str(m.get("content") or "") for v in volte for m in v)
+
+
+GIUSTI = {g: DOPO.get(g, v) for g, v in TURNI.items()}
+fatto, visto = turni(*["Ho riportato i cambi: il 9 Sara, l'11 Nora, il 12 Elio, il 17 Marco Riva. Nora non può guidare il 14, e il venerdì 14 di Lea non torna: lasciati com'erano."] * 4)
+ver(fatto == GIUSTI and "SI FANNO:" in visto and "NON SI FANNO" in visto, "dice fatto senza farli: li scrive l'app, tutti e solo quelli", [(g, fatto[g], v) for g, v in GIUSTI.items() if fatto[g] != v])
+UGO = [("pc_foglio", {"che": "scrivi", "file": FILE, "foglio": "Turni", "quale": "14/01/2027", "colonna": "D", "valore": "Ugo Tozzi"})]
+fatto, visto = turni(UGO, *["Ho riportato i cambi che si potevano fare; il venerdì 14 di Lea non torna."] * 4)
+ver(fatto[14] == TURNI[14] and "NON CAMBIATO ANCORA: giovedì 14/01/2027" in visto and fatto == GIUSTI, "quello che non torna si ferma", (fatto[14], visto[-400:]))
+fatto, visto = turni(*["Ecco: il 9 può venire Sara, l'11 Nora, il 12 Elio e il 17 Marco Riva."] * 4, chiede=CHIEDE.split("Me li riporti")[0] + "Dimmi quali cambi si possono fare, alla guida solo chi ha il sì nel foglio Volontari.")
+ver(fatto == TURNI and "SI FANNO:" in visto and "La chiamata è già pronta" not in visto, "vuole solo saperlo: il foglio resta com'e'")
 fine()
