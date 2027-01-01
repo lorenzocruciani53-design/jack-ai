@@ -908,7 +908,19 @@
   "fonte": "https://www.altroconsumo.it/auto-e-moto/automobili/consigli/furto-auto"},
  {"nome": "L'auto non parte: capire perché",
   "chiede": ["l'auto non parte", "la macchina non si accende", "giro la chiave e non succede niente", "il motore gira ma non parte", "fa tic tic e non parte", "l'auto non si avvia la mattina"],
-  "anche": ["auto che non parte", "la macchina non va in moto", "non si accende il quadro", "motorino di avviamento rotto", "l'auto si è spenta e non riparte", "chiave non riconosciuta dall'auto", "auto automatica che non parte"],
+  "anche": ["la macchina non parte", "l'auto non si accende", "auto che non parte", "la macchina non va in moto", "non si accende il quadro", "motorino di avviamento rotto", "l'auto si è spenta e non riparte", "chiave non riconosciuta dall'auto", "auto automatica che non parte"],
   "sapere": "Quadro spento o luci fioche, o un ticchettio veloce: quasi sempre batteria scarica, si prova coi cavi. Quadro acceso e un solo «clac»: morsetti lenti o motorino di avviamento. Il motore gira ma non parte: benzina finita, oppure carburante, candele o sensori. Spia con chiave o lucchetto: l'auto non riconosce la chiave, provare quella di scorta o cambiare la pila. Con il cambio automatico: leva su P o N e piede sul freno; col manuale spesso va premuta la frizione. Provare 5 secondi alla volta, con pause: se dopo 3-4 volte non va, soccorso stradale.",
-  "mai": "Non spingere per farla partire un'auto automatica, ibrida o elettrica: si rovina."}
+  "mai": "Non spingere per farla partire un'auto automatica, ibrida o elettrica: si rovina."},
+ {"nome": "Cambiare una ruota: i passaggi",
+  "chiede": ["come cambiare una gomma", "come si cambia la ruota della macchina", "montare il ruotino", "come si usa il cric", "cambiare la gomma bucata da solo"],
+  "anche": ["ho bucato, come metto la ruota di scorta", "bulloni della ruota in che ordine", "allentare i bulloni prima o dopo il cric", "dove si mette il cric", "quanti km si possono fare col ruotino"],
+  "sapere": "Fermarsi in piano e lontano dal traffico; quattro frecce, giubbotto, triangolo. Freno a mano e prima (o P). 1) Con la ruota ancora a terra allentare i bulloni di mezzo giro, in senso antiorario. 2) Cric nel punto indicato sul libretto, alzare finché la ruota si stacca. 3) Togliere i bulloni e la ruota, mettere la scorta, avvitare a mano. 4) Abbassare e stringere forte, a croce. 5) Ricontrollare i bulloni dopo una cinquantina di km. Col ruotino massimo 80 km/h e solo fino al gommista. Se c'è solo il kit, va bene per buchi piccoli sul battistrada.",
+  "mai": "Mai infilarsi sotto l'auto alzata col cric. In autostrada non si cambia: dietro il guardrail e chiamare il soccorso.",
+  "fonte": "https://it.motor1.com/features/217013/gomma-bucata-come-cambiarla/"},
+ {"nome": "Appena presa una multa: cosa fare",
+  "chiede": ["ho preso una multa", "mi è arrivata una multa cosa faccio", "multa sul parabrezza", "pagare la multa o fare ricorso", "ho trovato un verbale a casa"],
+  "anche": ["mi hanno fatto una multa", "ho preso una multa per divieto di sosta", "mi è arrivato un verbale verde", "multa appena ricevuta che scadenze ho", "quanto tempo ho per la multa"],
+  "sapere": "1) Controllare targa, luogo, data e ora: se il verbale è stato spedito più di 90 giorni dopo l'infrazione si può fare ricorso. 2) Scegliere: pagare entro 5 giorni dalla notifica col 30% in meno, entro 60 al minimo, oppure fare ricorso: giudice di pace entro 30 giorni, Prefetto entro 60. Chi paga non può più fare ricorso. 3) Se toglie punti e chiede chi guidava, rispondere entro 60 giorni, anche se si è già pagato: se no arriva un'altra multa. Il foglietto sul parabrezza non è ancora la notifica: pagando subito si evitano le spese di spedizione.",
+  "mai": "Mai pagare da un link arrivato per SMS o email: può essere una truffa.",
+  "fonte": "https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:decreto.legislativo:1992-04-30;285~art202"}
 ]

@@ -1119,5 +1119,11 @@
   "anche": ["gas caro cosa posso fare", "temperatura dell'acqua della caldaia", "valvole dei termosifoni a che numero", "tende davanti al termosifone", "consumo di gas alto in inverno", "un grado in meno quanto si risparmia"],
   "sapere": "Quello che conta di più, secondo ENEA: un grado in meno fa risparmiare fino a circa il 10%, e con un'ora in meno al giorno si arriva verso il 15%. Poi: acqua ai termosifoni non oltre 60-70 gradi (le caldaie a condensazione rendono di più se è bassa), valvole più chiuse nelle stanze poco usate, niente tende, mobili o panni davanti ai termosifoni, tapparelle giù la notte, finestre aperte solo pochi minuti, spifferi tappati, caldaia controllata e termosifoni sfiatati. In bolletta guardare se la lettura è vera o stimata e quanto costa il gas al metro cubo.",
   "mai": "Non coprire le prese d'aria della cucina o della caldaia per avere più caldo: servono a non restare intossicati dal monossido.",
-  "fonte": "https://www.lavoripubblici.it/news/riscaldamento-2026-consigli-enea-risparmio-energetico-39014"}
+  "fonte": "https://www.lavoripubblici.it/news/riscaldamento-2026-consigli-enea-risparmio-energetico-39014"},
+ {"nome": "Disdire la luce o il gas e chiudere il contatore",
+  "chiede": ["come disdire la luce", "disdetta luce e gas", "chiudere il contatore della luce", "staccare la luce in una casa vuota", "quanto costa disattivare la luce"],
+  "anche": ["lascio la casa, come chiudo le utenze", "disattivare il gas quanto tempo ci vuole", "non mi serve più la corrente in quella casa", "che documenti servono per la disdetta della luce", "chiusura contratto luce casa in affitto"],
+  "sapere": "Chi cambia solo compagnia non deve disdire: ci pensa quella nuova, gratis e senza staccare niente. Se nella casa entra qualcun altro conviene la voltura, che costa meno di chiudere e riaprire. Per chiudere davvero: chiedere la «disattivazione» alla propria compagnia (sito, app, telefono), con codice POD per la luce o PDR per il gas, che sono sulla bolletta, codice fiscale, lettura del contatore, data e indirizzo per l'ultima bolletta. Per la luce ci vuole circa una settimana lavorativa, per il gas un po' di più. Può costare una ventina di euro più IVA: dipende dal contratto.",
+  "mai": "Mai fermare solo gli addebiti in banca: il contratto resta aperto e i debiti crescono.",
+  "fonte": "https://luce-gas.it/trasloco/disattivazione/luce"}
 ]

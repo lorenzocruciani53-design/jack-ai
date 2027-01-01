@@ -251,6 +251,7 @@ class _Indice:
         self.testi: list[frozenset] = []
         self.significati: list[tuple[float, array] | None] = []
         self.tali_e_quali: dict[str, set[int]] = {}
+        come: dict[frozenset, list[tuple[int, str]]] = {}
         self.detti: set[str] = set()   # i modi di dire scritti e basta
         self.vuole: dict[int, frozenset] = {}   # voci che escono solo se la domanda ha almeno una di queste parole
         for f in sorted(cartella.glob("*.json")):
@@ -270,7 +271,9 @@ class _Indice:
                 anche = v.pop("anche", ())
                 self.chiavi.append(list(dict.fromkeys(k for t in (v["nome"], *v["chiede"], *anche) if (k := frozenset(parole(t))))))
                 for t in (*v["chiede"], *anche):   # «come fare uno screenshot»: una parola piena sola, conta la frase tale e quale
-                    if len(t.split()) > 2 and len(frozenset(parole(t))) == 1:
+                    if len(k := frozenset(parole(t))) > 1:
+                        come.setdefault(k, []).append((len(self.voci) - 1, t))
+                    elif k and len(t.split()) > 2:
                         self.tali_e_quali.setdefault(_piatta(t), set()).add(len(self.voci) - 1)
                 self.testi.append(frozenset(parole(v["sapere"] + " " + v.get("mai", ""))))
         self.dove: dict[str, list[int]] = {}
@@ -291,6 +294,8 @@ class _Indice:
             for k in chiavi:
                 if len(k) > 1:
                     self.uguali.setdefault(k, set()).add(n)
+        # «il coltello non taglia» e «mi sono tagliato col coltello»: le stesse parole piene, due cose diverse. Si tengono le frasi intere.
+        self.come = {k: [(n, frozenset(_piatta(t).split())) for n, t in come.get(k, ())] for k, v in self.uguali.items() if len(v) > 1}
 
     def _titolo(self, nome: str) -> list[frozenset]:
         """Di cosa parla la voce secondo il suo titolo: «Scheggia o spina: come toglierla» parla di schegge e di spine. Una parola sola conta se non e' di tutti i giorni."""
@@ -510,6 +515,10 @@ def _la_stessa(domanda: str) -> list[dict]:
     quali = ind.uguali.get(sue, ()) if len(sue) > 1 else ind.tali_e_quali.get(_piatta(domanda), ()) if sue and len(domanda) <= 200 else ()
     if not 0 < len(quali) <= QUANTE:
         return []
+    if len(quali) > 1 and (frasi := ind.come.get(sue)):
+        dette = frozenset(_piatta(domanda).split())
+        simili = [(len(dette & f) / len(dette | f), n) for n, f in frasi]
+        quali = {n for p, n in simili if p >= max(simili)[0]}
     oggi, e_un_detto = date.today().isoformat(), _un_detto(domanda)
     buone = [v for n in sorted(quali) if _c_entra(n, domanda) and not (n in ind.vuole and not ind.vuole[n] & sue)
              and (v := ind.voci[n][1]).get("fino", "9999") >= oggi and (not v.get("detto") or e_un_detto)]
