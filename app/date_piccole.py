@@ -8,7 +8,7 @@ from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
 from . import da_stampare
-from .tempo import _pasqua as da_stampare_pasqua
+from .tempo import _pasqua as da_stampare_pasqua, anni_in_cifre
 from .conti_esatti import _di_lavoro, _GIORNI, _MESI
 
 _FUSI = {
@@ -140,6 +140,9 @@ def _sul_calendario(t: str, oggi: date) -> str:
 
 
 def _eta(t: str, oggi: date) -> str:
+    if m := re.fullmatch(r"(?i)(?:se )?(?:(?:mi[ao] |il mio |la mia )?[a-zà-ÿ]{3,15} )?h[ao] (\d{1,3}) anni,? (?:in che|che|quale) anno (?:è|sono|sei) nat[oa]", t):
+        n = oggi.year - int(m[1])
+        return f"Nel **{n}** se quest'anno li ha già compiuti, altrimenti nel **{n - 1}**.".replace("li ha", "li hai" if re.search(r"(?i)sono nat", t) else "li ha") if 1 <= int(m[1]) <= 120 else ""
     if m := re.fullmatch(r"(?i)(?:se )?(?:io )?sono (?:nat[oa] nel|del) ((?:19|20)\d{2}),? (?:quanti anni ho|che età ho)|quanti anni ho se sono (?:nat[oa] nel|del) ((?:19|20)\d{2})", t):
         n = oggi.year - int(m[1] or m[2])
         return f"**{n}** se quest'anno li hai già compiuti, altrimenti **{n - 1}**." if 1 <= n <= 120 else ""
@@ -164,6 +167,10 @@ def risposta(testo, adesso: datetime) -> str:
         return ""
     t = re.sub(r"\s+", " ", testo.replace("’", "'")).strip(" ?!.,")
     t = re.sub(r"(?i)\A(?:(?:ehi|ciao|ok|scusa|senti|jack|per favore|mi dici|sai dirmi|dimmi|mi sai dire)[ ,]+)+|[ ,]+(?:per favore|grazie)\Z", "", t).strip(" ?!.,")
+    t = anni_in_cifre(t)
+    if re.search(r"(?i)\banni\b", t):   # «ha novantadue anni»
+        from .conti_detti import _parola
+        t = re.sub(r"(?i)\b([a-zéù]{3,20})(?= anni\b)", lambda m: str(n) if (n := _parola(m[1].lower())) else m[0], t)
     try:
         return _fusi(t, adesso) or _nel_mese(t, adesso.date()) or _sul_calendario(t, adesso.date()) or _eta(t, adesso.date())
     except (KeyError, IndexError, OverflowError):   # un fuso che manca sul computer: ci pensa l'AI

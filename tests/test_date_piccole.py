@@ -59,5 +59,12 @@ print("   ", prese[:20])
 for x in ("se " * 50, "che ore sono a " * 10, "quanti giorni di ferie " * 7, "parto alle 1 fuso " * 20):
     D.risposta(x, ORA); D.volo(x); D.scadenze_e_orari(x, ORA); D.gravidanza(x, date(2027, 1, 1))
 chk("veloce", time.time() - t < 15, time.time() - t)
+from app import tempo
+for detto, atteso in {"sono nato il dodici maggio del duemila quanti anni ho?": "26 anni, 7 mesi e 20 giorni", "nato il tre giugno millenovecentottantacinque, quanti anni ho?": "41 anni", "tra quanto è Pasqua?": "86 giorni",
+                      "dormo dalle undici e mezza di sera alle sette quante ore sono?": "7 ore e 30 minuti", "lavoro dalle 8 di sera alle 10 quante ore sono?": "passano 2 ore"}.items():   # l'anno a parole si perdeva (1/1/2027)
+    chk(f"a voce: {detto}", atteso in " ".join(tempo.fatti(detto, ORA)), tempo.fatti(detto, ORA))
+for detto, atteso in {"mia nonna ha novantadue anni in che anno è nata?": "**1935**", "ho 34 anni in che anno sono nato?": "**1993**", "sono nato nel duemila quanti anni ho?": "**27**"}.items():
+    chk(f"a voce: {detto}", atteso in D.risposta(detto, ORA), D.risposta(detto, ORA))
+chk("duemila euro non e' un anno", tempo.anni_in_cifre("quanto manca del duemila euro di maggio") == "quanto manca del duemila euro di maggio")
 print("\nCI SONO ERRORI" if male else "\ntutto ok")
 sys.exit(1 if male else 0)
