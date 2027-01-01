@@ -100,7 +100,67 @@ ver(T._valori("lunedì 4 gennaio 2027, 1.250,50 euro e 3 scatole") == {(4, "genn
 LUNGA = "Alfina: 56, ne avete 20, 2 scatole. Betina: 14, bastano le 15. Gammol: 14, ne avete 9, 1 scatola. Delle gocce non posso calcolarlo: si prendono solo se servono. La prima che finisce è Betina, il 31 gennaio."
 ver(con_calma.serve(st(), LUNGA) and not con_calma.serve(st(), "Mi dispiace, non riesco a leggere il documento della cura, quindi non posso calcolarlo."), "una cosa sola che non si conta non ferma il conto delle altre")
 ver(con_calma.serve({**st(), "chiesto": "Mi fai i conti della cura della nonna, in cura Ada? Quante scatole prendo, e quale finisce prima?"}, LUNGA), "«mi fai i conti…?» e' una domanda")
-ver(con_calma.scelta("prima", "Ti servono 2 scatole di Alfina e 1 di Gammol; delle gocce non posso calcolarlo.", True).startswith("Ti servono"), "e la risposta contata resta")
+QUASI = T.fai('voci = [1]\nrighe = [{"chi": "Alfina", "da prendere": 2}, {"chi": "Gammol", "da prendere": 1}]\ntotali = {"da prendere Alfina": 2, "da prendere Gammol": 1, "scatole in tutto": 3}')
+ver(con_calma.scelta("prima", "Ti servono 2 scatole di Alfina e 1 di Gammol; delle gocce non posso calcolarlo.", QUASI).startswith("Ti servono"), "e la risposta contata resta")
+ver(con_calma.scelta("prima", "Non riesco a calcolarlo: nei documenti non c'è scritto quante pastiglie hai in casa.", QUASI) == "prima", "una rinuncia non prende il posto dei numeri del computer")
+
+# ---- il ricontrollo dell'1/1 sera: quando due programmi dicono davvero la stessa cosa
+def esce(totali: str, righe: str = '[{"chi": "Alfina"}, {"chi": "Gammol"}]', resto: str = "") -> dict:
+    return T.fai(f"from_ = 1\n{resto}\nrighe = {righe}\ntotali = {totali}")
+
+
+for uno, due, perche in (('{"bastano tutte": True}', '{"bastano tutte": False}', "si' e no"), ('{"non bastano": "Alfina"}', '{"non bastano": "Alfina, Gammol"}', "una medicina in meno"),
+                         ('{"scatole Alfina": 2, "scatole Gammol": 1}', '{"scatole Alfina": 1, "scatole Gammol": 2}', "le scatole scambiate"), ('{"da pagare": 45.16}', '{"da pagare": 45.24}', "otto centesimi"),
+                         ('{"differenza": -36}', '{"differenza": 36}', "il segno"), ('{"a": 31, "b": 9, "c": 12, "costo": 248}', '{"a": 31, "b": 9, "c": 12, "spesa": 310}', "il totale e' un altro")):
+    ver(not T.accordo(esce(uno), esce(due)) and not T.accordo(esce(due), esce(uno)), "non vanno d'accordo: " + perche, (uno, due))
+ver(not T.accordo(esce('{"ore in tutto": 6}', '[{"chi": "Lun", "ore": 6}, {"chi": "Mar", "ore": 24}]'), esce('{"ore in tutto": 24}', '[{"chi": "Lun", "ore": 6}, {"chi": "Mar", "ore": 24}]')), "«6 ore in tutto» non e' «24», anche se sta in una riga")
+ver(not T.accordo(esce('{"vince": "Alfina"}', '[{"chi": "Alfina", "servono": 28}, {"chi": "Gammol", "servono": 9}]'), esce('{"vince": "Alfina"}', '[{"chi": "Alfina", "servono": 14}, {"chi": "Gammol", "servono": 9}]')), "le righe dicono un'altra cosa")
+for uno, due, perche in (('{"scatole da prendere di Alfina": 2, "da pagare": 45.16}', '{"da prendere (scatole) Alfina": 2, "spesa": 45.17}', "un centesimo d'arrotondamento, e le parole in un altro ordine"), ('{"da prendere": 0, "non bastano": "Alfina"}', '{"da prendere": "nessuna", "non bastano": ["Alfina"]}', "zero e nessuna"),
+                         ('{"ore": 28, "euro": 292.5}', '{"ore": 28, "euro": 292.5, "di sera": 9}', "una risposta in piu'")):
+    ver(T.accordo(esce(uno), esce(due)) and T.accordo(esce(due), esce(uno)), "d'accordo: " + perche, (uno, due))
+ver(T._valori("-36 euro, dal 4-10, 1.250,55") == {-36.0, 4.0, 10.0, 1250.55}, "il segno, e non il trattino fra due numeri", T._valori("-36 euro, dal 4-10, 1.250,55"))
+ver(esce('{"primo giorno di malattia": data(2027, 1, 4), "ultimo giorno di malattia": data(2027, 1, 10)}') and esce('{"dal": data(2027, 1, 4), "fino al": data(2027, 1, 10)}') and esce('{"il contratto finisce": data(2027, 6, 30)}'), "due date che non sono una scorta passano")
+DETTE = T.fai(PROG)
+ver(not T.manca(DETTE, "Alfina basta fino a mercoledì 13, dal 14 gennaio manca.") and T.manca(DETTE, "Alfina finisce il 31 gennaio: 13 compresse e 14 gocce."), "il mese detto una volta sola")
+
+# ---- le scorte le conta l'app
+from app import programmino as PR, scorte  # noqa: E402
+
+CON = """
+inizio, fine = data(2027, 1, 4), data(2027, 1, 31)
+tutti = giorni(inizio, fine)
+voci = [
+    {"nome": "Alfina", "in_casa": 2 * 10, "al_giorno": 2, "quando": tutti, "scatola": 30},
+    {"nome": "Betina", "in_casa": 16, "al_giorno": 1, "quando": giorni(inizio, fine, ogni=2), "scatola": 14},
+    {"nome": "Ossina", "in_casa": 3, "al_giorno": 1, "quando": giorni(inizio, fine, solo=["domenica"]), "scatola": 4},
+    {"nome": "Gocce", "in_casa": None, "al_giorno": None, "quando": tutti, "scatola": None},
+]
+righe = []
+for v in voci:
+    s = scorta(v["in_casa"], v["al_giorno"], v["quando"], v["scatola"])
+    righe.append({"chi": v["nome"], "servono": s["servono"], "da prendere (scatole)": s["da prendere"], "basta fino a tutto il giorno": s["basta fino a tutto il giorno"], "manca dal giorno": s["manca dal giorno"]})
+poche = [r for r in righe if r["manca dal giorno"]]
+prima = min(poche, key=lambda r: r["manca dal giorno"])
+totali = {"non bastano": [r["chi"] for r in poche], "scatole in tutto": sum(r["da prendere (scatole)"] for r in poche), "la prima che finisce": prima["chi"], "basta fino a tutto il giorno": prima["basta fino a tutto il giorno"], "manca dal giorno": prima["manca dal giorno"]}
+"""
+f = T.fai(CON)
+ver(f["totali"] == {"non bastano": "Alfina, Ossina", "scatole in tutto": "3", "la prima che finisce": "Alfina", "basta fino a tutto il giorno": "mercoledì 13 gennaio 2027", "manca dal giorno": "giovedì 14 gennaio 2027"}, "due al giorno, una la domenica, un giorno si' e uno no", f)
+ver("servono: 14; da prendere (scatole): 0" in f["righe"][1] and "servono: 4; da prendere (scatole): 1; basta fino a tutto il giorno: sabato 30 gennaio 2027; manca dal giorno: domenica 31" in f["righe"][2] and "servono: niente" in f["righe"][3], "ognuna col suo ritmo", f["righe"])
+import datetime as D  # noqa: E402
+g = scorte.giorni(D.date(2027, 1, 4), D.date(2027, 1, 17), tranne=["sabato", D.date(2027, 1, 6)])
+ver(len(g) == 11 and D.date(2027, 1, 6) not in g and D.date(2027, 1, 9) not in g, "tranne il sabato e l'Epifania", g)
+ver(scorte.scorta(21, [1] * 7 + [2] * 7, scorte.giorni(D.date(2027, 1, 4), D.date(2027, 1, 17)))["bastano"] is True and scorte.scorta(20, [1] * 7 + [2] * 7, scorte.giorni(D.date(2027, 1, 4), D.date(2027, 1, 17)))["manca dal giorno"] == D.date(2027, 1, 17), "la prima settimana una, poi due")
+s = scorte.scorta(1.5, .25, scorte.giorni(D.date(2027, 1, 1), D.date(2027, 1, 10)), 2)
+ver((s["servono"], s["mancano"], s["da prendere"], s["basta fino a tutto il giorno"].day) == (2.5, 1, 1, 6), "i chili coi decimali", s)
+for storto, parola in (('giorni(data(2027, 1, 9), data(2027, 1, 4))', "viene dopo"), ('giorni(data(2027, 1, 1), data(2027, 1, 4), solo=["festa"])', "giorni della settimana"), ('scorta(3, 1, [])', "giorni(dal, al)"), ('scorta(-3, 1, giorni(data(2027, 1, 1), data(2027, 1, 4)))', "dev'essere un numero"),
+                       ('scorta(3, [1, 2], giorni(data(2027, 1, 1), data(2027, 1, 4)))', "2 quantita' per 4 giorni"), ('scorta(3, 1, giorni(data(2027, 1, 1), data(2027, 1, 4)), 0)', "zero pezzi")):
+    try:
+        PR.esegui(f"x = {storto}", {})
+        ver(False, "una scorta storta si dice", storto)
+    except PR.Fermo as e:
+        ver(parola in str(e), "una scorta storta si dice", (storto, str(e)))
+testo = T.domanda(st(), CHIEDE, "Oggi è venerdì 1 gennaio 2027")[1]["content"]
+ver('solo=["domenica"]' in testo and "scorta(ci_sono, al_giorno, giorni, confezione)" in testo and '{"chi": v["nome"], "servono": s["servono"], …}' in testo, "l'AI sa che ci sono", testo[-3000:])
 
 # ---- altre cose piccole dello stesso giorno
 ver("20:33" in str(tempo.calcola('"2027-06-19 20:30" + 3 minuti')) and "20:33" in str(tempo.calcola("«2027-06-19 20:30» + 3 minuti")), "un'ora fra virgolette", tempo.calcola('"2027-06-19 20:30" + 3 minuti'))

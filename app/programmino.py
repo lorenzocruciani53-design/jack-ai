@@ -21,7 +21,7 @@ from decimal import ROUND_HALF_UP, Decimal
 from sys import getsizeof
 from zoneinfo import ZoneInfo
 
-from . import fila_giusta
+from . import fila_giusta, scorte
 
 PASSI, TEMPO, SPAZIO, GRANDE, FONDO = 4_000_000, 2.5, 120_000_000, 60_000, 24
 _INTERO = 1 << 200
@@ -568,6 +568,24 @@ class _Giro:
             raise Fermo(f"turni: {exc}") from exc
         self.file.append({"turni": fatti})
         return {k: list(v) for k, v in fatti.items()}
+
+    def f_giorni(self, dal, al, ogni=1, solo=None, tranne=()):
+        """Le date che contano, da un giorno a un altro (scorte.py)."""
+        return self._scorte(scorte.giorni, data(dal), data(al), ogni, solo, tranne)
+
+    def f_scorta(self, ci_sono, al_giorno, quando, confezione=None):
+        """Fino a quando basta una cosa che si consuma (scorte.py)."""
+        fatta = self._scorte(scorte.scorta, ci_sono, al_giorno, quando, confezione)
+        self.file.append({"scorta": fatta})
+        return dict(fatta)
+
+    def _scorte(self, fai, *x):
+        self._costa(*(v for v in x if v is not None))
+        self._paga(4_000)
+        try:
+            return fai(*x)
+        except scorte.Sbagliato as exc:
+            raise Fermo(f"{fai.__name__}: {exc}") from exc
 
     def f_sesso(self, x):
         return sesso(x)

@@ -92,10 +92,14 @@ def _troncata(t: str) -> bool:
     return bool(_A_META.search(t.rstrip("* _"))) or not re.search(r"[.!?:…)»\"”'’`|€%\d]\Z", riga) and not re.match(r"[-*•|#\d]|\*\*", riga) and len(riga.split()) > 6
 
 
-def scelta(prima: str, calma, contata=False) -> str:
-    """La risposta da dare. «contata»: i numeri li ha messi il computer, e «delle gocce non si puo' dire» e' una riga giusta."""
+# «Non riesco a calcolarlo», «senza le quantita' non posso contare»: una rinuncia, e i numeri il computer li aveva
+_RINUNCIA = re.compile(r"(?i)\bnon (?:riesco|posso|si pu[oò]|[eè] possibile|sono riuscit\w|ho (?:trovato|abbastanza))\b|\bnon c'[eè] scritto\b|\bi (?:can't|cannot)\b")
+
+
+def scelta(prima: str, calma, contata: dict | None = None) -> str:
+    """La risposta da dare. «contata»: i numeri li ha messi il computer, e «delle gocce non si puo' dire» e' una riga giusta; ma una rinuncia che non li dice no."""
     t = re.sub(r"(?s)<think>.*?(?:</think>|\Z)", "", str(calma or "")).strip()
-    if len(t) < 30 or _NON_BASTA.search(t) or azioni_pc.domanda_vera(t) or controllo_finale.ammette(t) and not contata or t.count("```") % 2 or _troncata(t):
+    if len(t) < 30 or _NON_BASTA.search(t) or azioni_pc.domanda_vera(t) or controllo_finale.ammette(t) and not contata or contata and _RINUNCIA.search(t) and conti_dai_testi.detti(contata, t) < .5 or t.count("```") % 2 or _troncata(t):
         return prima
     dopo = _IN_FONDO.search(prima)   # i pulsanti in fondo alla prima restano
     return t + "\n\n" + dopo[1].strip() if dopo and "```" not in t else t
@@ -109,7 +113,7 @@ async def ripensaci(stato: dict, risposta, oggi: str, chiedi) -> str:
         fatti = await scelta_a_regole.prova(stato, chiesto, oggi, lambda m: chiedi(m, scelta_a_regole)) if scelta_a_regole.serve(stato, chiesto) else None
         if not fatti and conti_dai_testi.serve(stato, chiesto):   # «quante scatole prendo, e qual e' la prima che finisce?»: li conta il computer
             if contati := await conti_dai_testi.prova(stato, chiesto, oggi, lambda m, calore=0: chiedi(m, conti_dai_testi, *([calore] if calore else []))):
-                detta = scelta(risposta, await chiedi(domanda(stato, oggi, conti_dai_testi.nota(stato, contati))), True)
+                detta = scelta(risposta, await chiedi(domanda(stato, oggi, conti_dai_testi.nota(stato, contati))), contati)
                 return risposta if conti_dai_testi.manca(contati, detta) and not conti_dai_testi.manca(contati, risposta) else detta
         detta = scelta(risposta, await chiedi(domanda(stato, oggi, scelta_a_regole.nota(stato, fatti) if fatti else "")))
         return scelta_a_regole.sicura(fatti, detta, risposta, chiesto) if fatti else detta
