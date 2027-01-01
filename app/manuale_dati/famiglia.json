@@ -1491,5 +1491,16 @@
   "chiede": ["regalo per la laurea", "cosa regalo a chi si laurea", "quanto metto nella busta per la laurea", "regalo di laurea per un'amica"],
   "anche": ["regalo laurea per mia nipote", "pensiero per un neolaureato", "regalo laurea fidanzato"],
   "sapere": "Conta la confidenza, non c'è una cifra fissa. Di solito: 20-50 euro da un amico, spesso in gruppo; 50-100 o più da parenti stretti. La busta è graditissima. Idee che servono: una penna bella o uno zaino per il lavoro, l'agenda, un orologio, un buono per un viaggio o un'esperienza, il corso per l'esame di Stato, un corso d'inglese. Ricordi: un libro con dedica, una foto degli anni di università incorniciata, una pianta. Chi cerca la prima casa apprezza cose utili. Meglio evitare oggetti ingombranti con la scritta «dottore». Se non si sa cosa vuole, chiederlo a chi vive con lui o lei.",
-  "fonte": "https://www.universita.it/regalo-laurea/"}
+  "fonte": "https://www.universita.it/regalo-laurea/"},
+ {"nome": "Figlio che non vuole studiare",
+  "chiede": ["mio figlio non vuole studiare", "mia figlia non studia", "mio figlio va male in matematica", "come faccio a far studiare mio figlio"],
+  "anche": ["mio figlio è svogliato a scuola", "non fa mai i compiti", "mio figlio va male a scuola", "mio figlio dice che la scuola non serve"],
+  "sapere": "Prima capire: non vuole o non ci riesce? Se ci prova ed è lento, sbaglia sempre le stesse cose o non ricorda, parlare con gli insegnanti e col pediatra: può essere un disturbo come dislessia o discalculia, o la vista. Poi poche cose fisse: stessa ora ogni giorno, tavolo libero, telefono in un'altra stanza, 25 minuti di lavoro e 5 di pausa. Stare vicino senza fare i compiti al posto suo; lodare l'impegno, non solo il voto. Per una materia sola: ripetizioni, recupero a scuola o un compagno. Niente paragoni. Se è triste, isolato o non vuole più andare a scuola: psicologo.",
+  "fonte": "https://www.studenti.it/figli-non-studiano-5-errori-evitare-ritrovare-motivazione.html"},
+ {"nome": "Asilo nido: quanto costa",
+  "chiede": ["quanto costa l'asilo nido", "retta del nido al mese", "nido privato quanto costa", "nido comunale quanto si paga"],
+  "anche": ["asilo nido part time prezzo", "conviene il nido o la babysitter", "nido gratis con isee basso"],
+  "sapere": "Comunale: dipende da ISEE e Comune, da circa 30 a 600 euro al mese. Privato: in media 450-750 per il tempo pieno, 350-500 per la mattina, fino a 900 nelle grandi città; spesso si aggiungono iscrizione e pasti (5-8 euro al giorno). Il bonus nido dell'INPS ne ridà buona parte: fino a 3.600 euro l'anno con ISEE fino a 40.000, di solito 1.500 sopra, in non più di 11 mesi e mai più di quanto si paga. Chiedere sempre che cosa è compreso: pasti, pannolini, orario, mese di agosto. Le domande per il comunale si fanno di solito tra gennaio e maggio: guardare il sito del Comune.",
+  "fino": "2028-01-01",
+  "fonte": "https://www.money.it/quanto-costa-asilo-nido-2026-rette-bonus"}
 ]

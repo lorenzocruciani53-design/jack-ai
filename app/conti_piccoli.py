@@ -9,6 +9,7 @@ import math
 import re
 import unicodedata
 from datetime import date
+from fractions import Fraction
 
 from .conti_detti import _num, scritto
 
@@ -41,6 +42,9 @@ _MISURA = "|".join(sorted(_MISURE, key=len, reverse=True))
 
 _UNITA = ("", "uno", "due", "tre", "quattro", "cinque", "sei", "sette", "otto", "nove", "dieci", "undici", "dodici", "tredici", "quattordici", "quindici", "sedici", "diciassette", "diciotto", "diciannove")
 _DECINE = ("", "", "venti", "trenta", "quaranta", "cinquanta", "sessanta", "settanta", "ottanta", "novanta")
+
+
+_E_MEZZO = re.compile(r"(?i)\b(\d{1,4}|un|uno|una) ((?:ett|chil|litr|metr|chilometr|quintal|ettar|tonnellat|migli|pied|pollic)[a-z]{1,2}|kg|km|cm|l|hg) e mezz[oa]\b")
 
 
 def _intero(t: str) -> int:
@@ -170,7 +174,7 @@ def _numeri(t: str) -> str:
     if (m := re.fullmatch(rf"(?i)(?:(?:scriv\w+|convert\w+|trasform\w+|come si scrive|quanto fa|il numero|l'anno) )*{_INTERO} in (?:numeri |cifre )?roman[ioe]|(?:come si scrive )?in (?:numeri |cifre )roman[ie] {_INTERO}", t)):
         n = _intero(m[1] or m[2])
         return f"{n} in numeri romani è **{romano(n)}**." if 0 < n < 4000 else "Coi numeri romani di solito si arriva a 3999: più su servono segni speciali, con una linea sopra." if n >= 4000 else ""
-    if (m := re.fullmatch(r"(?:[Qq]uanto (?:fa|vale)|[Cc]he numero è|[Cc]he cifra è|[Cc]osa vuol dire|[Ss]criv\w+|[Cc]onvert\w+|[Cc]he anno è)? ?(?:il numero romano )?([IVXLCDM]{2,15})(?: in (?:cifre|numeri)(?: arab\w+| normali)?)?", t)) and (n := da_romano(m[1])) \
+    if (m := re.fullmatch(r"(?:[Qq]uanto (?:fa|vale)|[Cc]he numero è|[Cc]he cifra è|[Cc]osa vuol dire|[Ss]criv\w+|[Cc]onvert\w+|[Cc]he anno è)? ?(?:(?:il |[Ii]n )?[Nn]umero romano )?([IVXLCDM]{2,15})(?: (?:che numero è|quanto (?:fa|vale)|che anno è))?(?: in (?:cifre|numeri)(?: arab\w+| normali)?)?", t)) and (n := da_romano(m[1])) \
             and (len(t) > len(m[1])):
         return f"{m[1]} è **{n}**."
     if (m := re.fullmatch(rf"(?i)(?:(?:scriv\w+|convert\w+|quanto fa|il numero|come si scrive|quant'è) )*{_INTERO} in (binario|esadecimale|ottale)(?: quanto fa)?", t)) and (n := _intero(m[1])) < 10 ** 15 and not (m[2].lower() == "binario" and re.fullmatch(r"(?i)(?:quanto fa |il numero )?[01]{2,} in binario(?: quanto fa)?", t)):   # «1010 in binario»: da o verso?
@@ -229,6 +233,8 @@ def _quanto_vale(v: float) -> str:
 
 
 def _misure(t: str) -> str:
+    if m := re.fullmatch(rf"(?i)({_N}|un['oa]?|mezz[oa]) ?({_MISURA}),? quant[iae] ({_MISURA}) (?:sono|fanno|è|fa)", t):   # «un chilo e mezzo quanti grammi sono»
+        t = f"quanti {m[4]} sono {m[1]} {m[3]}"
     if m := re.fullmatch(rf"(?i)(?:quant[iae] (?P<a>{_MISURA}) (?:sono|fanno|ci sono in|è|fa|in) (?P<n>{_N}|un['oa]?|mezz[oa]) ?(?P<da>{_MISURA}))"
                          rf"|(?:(?:convert\w+|trasform\w+|quanto fa|quanto fanno|quanto sono|quant'è) )?(?P<n2>{_N}) ?(?P<da2>{_MISURA}) in (?P<a2>{_MISURA})(?: quanto fa| quant'è| quanto sono)?", t):
         g = m.groupdict()
@@ -252,6 +258,65 @@ def _misure(t: str) -> str:
             return ""
         v = secondi / _TEMPO[a]
         return f"**{'circa ' if abs(v - round(v, 2)) > 1e-9 else ''}{scritto(v)} {({'second': 'secondi', 'minut': 'minuti', 'or': 'ore', 'giorn': 'giorni', 'settiman': 'settimane'})[a]}**" + ((" (366 se è bisestile)." if a == "giorn" else ", contando un anno di 365 giorni.") if da == "ann" else ".")
+    return ""
+
+
+_FRAZIONI = {"mezz": 2, "meta": 2, "metà": 2, "terz": 3, "quart": 4, "quint": 5, "sest": 6, "settim": 7, "ottav": 8, "non": 9, "decim": 10}
+_SU = {"un": 1, "uno": 1, "una": 1, "due": 2, "tre": 3, "quattro": 4, "cinque": 5, "sei": 6, "sette": 7, "otto": 8, "nove": 9}
+
+
+def _frazione(a: str, b: str) -> tuple[int, int] | None:
+    sotto = next((v for k, v in _FRAZIONI.items() if re.fullmatch(k + "[oiae]?", b)), 0)
+    sopra = int(a) if a.isdigit() else _SU.get(a, 0)
+    return (sopra, sotto) if sopra and sotto else None
+
+
+def _eur(v: float) -> str:
+    """16,50 e non 16,5; 305 e non 305,00."""
+    return scritto(round(v)) if abs(v - round(v)) < 0.005 else f"{scritto(int(v))},{round(v * 100) % 100:02d}"
+
+
+def _spiccioli(t: str) -> str:
+    """Un'ora e mezza in minuti, un terzo di due quarti, monete, resto della divisione, IVA, due sconti uno dopo l'altro."""
+    ora = r"(?:(un'|una |\d{1,2} |due |tre |quattro |cinque |sei )or[ae]) e (mezz[oa]|un quarto|tre quarti|(\d{1,2})(?: minuti)?)"
+    if m := re.fullmatch(rf"(?i)(?:quanti minuti (?:sono|fa|fanno|è|ci sono in) {ora}|{ora},? (?:quanti minuti (?:sono|fa|fanno)|in minuti))", t):
+        h, resto, minuti = m.group(1, 2, 3) if m[1] else m.group(4, 5, 6)
+        h = h.strip().lower(); ore = 1 if h in ("un'", "una") else int(h) if h.isdigit() else _SU[h]
+        mi = int(minuti) if minuti else {"m": 30, "u": 15, "t": 45}[resto[0].lower()]
+        return f"**{ore * 60 + mi} minuti**." if mi < 60 else ""
+    fr = r"(\d{1,2}|un|una|due|tre|quattro|cinque|sei|sette|otto|nove) ([a-zà]{3,7})"
+    if m := re.fullmatch(rf"(?i)quant[oi] (?:fa|fanno|è|sono|vale) {fr} (di|più|piu|meno|per|diviso) {fr}", t):
+        a, b = _frazione(m[1].lower(), m[2].lower()), _frazione(m[4].lower(), m[5].lower())
+        if not a or not b:
+            return ""
+        x, y, come = Fraction(*a), Fraction(*b), m[3].lower()
+        v = x * y if come in ("di", "per") else x - y if come == "meno" else x / y if come == "diviso" else x + y
+        segno = {"di": "×", "per": "×", "meno": "−", "diviso": ":"}.get(come, "+")
+        return f"{a[0]}/{a[1]} {segno} {b[0]}/{b[1]} = **{v}**" + ("." if v.denominator == 1 else f", cioè {'circa ' if v.denominator not in (2, 4, 5, 8, 10) else ''}{scritto(float(v), 3)}.")
+    if m := re.fullmatch(rf"(?i)quanti centesimi (?:sono|fanno|ci sono in) {_N} ?(?:€|euro)", t):
+        c = _num(m[1]) * 100
+        return f"**{scritto(c)} centesimi**." if abs(c - round(c)) < 1e-6 else ""
+    if m := re.fullmatch(rf"(?i)quant[ei] (monete|banconote) da {_N} ?(centesimi|cent|euro|€) (?:servono|ci vogliono|sono|fanno|ci sono)(?: per(?: fare| avere)?| in)? {_N} ?(?:€|euro)", t):
+        una, tot = round(_num(m[2]) * (1 if m[3].lower().startswith("cent") else 100)), round(_num(m[4]) * 100)
+        if una not in (1, 2, 5, 10, 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000, 50000) or tot < una:
+            return ""
+        return f"**{scritto(tot // una)} {m[1].lower()}**" + ("." if not tot % una else f", e restano {_eur(tot % una / 100)} €.")
+    if m := re.fullmatch(rf"(?i)(?:quant'è |quanto è |qual è |quanto fa |calcola )?(?:il )?resto (?:di|della divisione(?: di)?|tra) (\d{{1,9}}) (?:diviso|:|/|fratto|per|e) (?:per )?(\d{{1,6}})", t):
+        a, b = int(m[1]), int(m[2])
+        return f"Il resto è **{scritto(a % b)}**: {scritto(a)} = {scritto(b)} × {scritto(a // b)} + {scritto(a % b)}." if b else ""
+    if m := re.fullmatch(rf"(?i)quant[ao] (?:pago|si paga|è|devo pagare)(?: di)? (?:l')?iva (?:su|per) {_N} ?(?:€|euro)?(?: (?:al|con (?:l'iva|aliquota) al) (4|5|10|22) ?%?)?", t):
+        v, p = _num(m[1]), int(m[2] or 22)
+        return f"Al {p}% sono **{_eur(v * p / 100)} €**: {_eur(v)} € più IVA fanno {_eur(v * (100 + p) / 100)} €. Se invece i {_eur(v)} € la comprendono già, l'IVA è {_eur(v - v / (1 + p / 100))} €."
+    if m := re.fullmatch(r"(?i)(?:quanto (?:fa|è) )?(?:uno |lo )?sconto del (\d{1,2}) ?%?(?:,? e)?(?: poi)?(?: di)? (?:un altro|uno|altro|un ulteriore|ancora|più)(?: sconto)?(?: del)? (\d{1,2}) ?%?(?: (?:quanto (?:è|fa)|a quanto corrisponde)(?: in tutto| in totale)?)?", t):
+        a, b = int(m[1]), int(m[2]); tot = 100 - (100 - a) * (100 - b) / 100
+        return f"In tutto è il **{scritto(tot, 2)}%**, non il {a + b}%: il secondo sconto si fa sul prezzo già scontato. Su 100 €: {100 - a} €, poi {_eur((100 - a) * (100 - b) / 100)} €." if a and b else ""
+    if m := re.fullmatch(r"(?i)(?:se )?(?:ho |sono )?(\d{1,4}) monet[ae] da (\d{1,2}) (euro|centesimi|cent)(?:,? e|,) (\d{1,4})(?: monete)? da (\d{1,2}) (euro|centesimi|cent),? (?:quanto ho|quanto fa|quanto fanno|quanti euro (?:ho|sono)|quanto sono)(?: in tutto| in totale)?", t):
+        v = sum(int(n) * int(q) * (1 if u.lower() == "euro" else .01) for n, q, u in (m.group(1, 2, 3), m.group(4, 5, 6)))
+        return f"**{_eur(v)} €**."
+    if m := re.fullmatch(rf"(?i)(?:trova )?un numero (?:più|piu|sommato a|e) (?:il suo |la sua )?(doppio|triplo|quadruplo|met[aà])(?: insieme)? (?:fa|fanno|è uguale a|è|dà|=) {_N},? (?:che|qual è il|quale) numero(?: è)?", t):
+        k = {"d": Fraction(3), "t": Fraction(4), "q": Fraction(5), "m": Fraction(3, 2)}[m[1][0].lower()]
+        x = Fraction(str(_num(m[2]))) / k; altro = Fraction(str(_num(m[2]))) - x
+        return f"È **{scritto(float(x), 3)}**: {scritto(float(x), 3)} + {scritto(float(altro), 3)} = {scritto(_num(m[2]), 3)}." if (x * 1000).denominator == 1 else ""
     return ""
 
 
@@ -325,6 +390,7 @@ def risposta(testo, oggi: date | None = None) -> str:
     breve = _GRAZIE.sub("", t.rstrip(" \n\t,?!.")).rstrip(" \n\t,?!.")
     for forma in dict.fromkeys((breve, _INIZIO.sub("", breve, count=1))):
         una = re.sub(r"\s+", " ", forma).strip()
-        if fatto := _ore(una) or (len(una) <= 120 and (_numeri(una) or _forme(una) or _misure(una) or _soldi_e_date(una, oggi or date.today()))):
+        una = _E_MEZZO.sub(lambda m: f"{m[1] if m[1].isdigit() else 1},5 {m[2]}", una) if len(una) <= 120 else una   # «2 etti e mezzo», «un chilo e mezzo»
+        if fatto := _ore(una) or (len(una) <= 120 and (_numeri(una) or _spiccioli(una) or _forme(una) or _misure(una) or _soldi_e_date(una, oggi or date.today()))):
             return fatto
     return ""

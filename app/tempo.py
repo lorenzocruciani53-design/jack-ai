@@ -478,6 +478,9 @@ def fatti(messaggio: str, adesso: datetime) -> list[str]:
                 quanto = "oggi" if not n else f"tra {_giorni_scritti(n)}" if n > 0 else f"{_giorni_scritti(-n)} fa"
                 if abs(n) > 60:
                     quanto += f", cioè {_anni_mesi_giorni(min(g, oggi), max(g, oggi))}"
+                if n < -60 and re.search(r"(?i)\bquanti mesi\b", testo):   # «quanti mesi ha?»: 7 anni, 7 mesi e 20 giorni sono 91 mesi
+                    mesi = (oggi.year - g.year) * 12 + oggi.month - g.month
+                    quanto += f"; in mesi sono {mesi - (_piu_mesi(g, mesi) > oggi)}"
                 if n < -365 and _NASCITA.search(testo):  # «quanti anni ha?»: 75 giusti, e poi «al compleanno mancano 86 giorni», inventato (24/12/2026)
                     festa = next(d for anno in (oggi.year, oggi.year + 1) if (d := _stesso_giorno(g, anno)) >= oggi)
                     quanto += f"; {'oggi' if festa == oggi else ''} ne compie {festa.year - g.year}".replace(";  ", "; ") + ("" if festa == oggi else f" {giorno_scritto(festa)}, tra {_giorni_scritti((festa - oggi).days)}")

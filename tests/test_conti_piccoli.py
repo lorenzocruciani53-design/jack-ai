@@ -14,6 +14,10 @@ def chk(nome, c, extra=""):
 
 OGGI = date(2027, 1, 1)
 for chiesto, dentro in {
+    "un'ora e mezza quanti minuti sono": "**90 minuti**", "quanti minuti sono 2 ore e un quarto?": "**135 minuti**", "quanto fa un terzo di due quarti": "**1/6**", "quanto fa un mezzo più un terzo": "**5/6**",
+    "quanti centesimi sono 2,35 euro": "**235 centesimi**", "quante monete da 20 centesimi servono per fare 5 euro": "**25 monete**", "il resto di 100 diviso 7": "**2**: 100 = 7 × 14 + 2",
+    "quanto pago di iva su 250 euro": "**55 €**", "uno sconto del 20% e poi un altro del 10% quanto è in tutto": "**28%**", "ho 7 monete da 2 euro e 5 da 50 centesimi quanto ho": "**16,50 €**",
+    "un numero più il suo doppio fa 36, che numero è": "**12**", "un chilo e mezzo quanti grammi sono": "**1.500 grammi**", "quanti grammi sono 2 etti e mezzo": "**250 grammi**",
     "Scrivi 1994 in numeri romani": "**MCMXCIV**", "quanto fa MCMXCIV?": "**1994**", "255 in esadecimale": "**FF**", "che numero è 1010 in binario?": "**10**", "scrivi 10 in binario": "**1010**",
     "scomponi 360 in fattori primi": "2³ × 3² × 5", "mcm di 12 e 18": "**36**", "massimo comun divisore tra 48, 36 e 60": "**12**", "97 è primo?": "**Sì**", "91 è primo?": "7 × 13",
     "scrivi in lettere 1.245,50 euro": "**milleduecentoquarantacinque/50**", "scrivi 1.000.000 in lettere": "**un milione**", "scrivi in lettere 2.301.003": "**due milioni trecentounmilatré**",

@@ -213,8 +213,29 @@ def _ne_restano(t: str) -> list[str]:
     return [f"{a} − {b} = {a - b} {m[2]}"] if 0 <= b < a and a - b > 1 else [f"{a} − {b} = {a - b}"] if b <= a else []
 
 
+def _da_bere(t: str) -> list[str]:
+    """«Quante bottiglie da 75 cl per 20 persone con 2 bicchieri a testa»: il bicchiere da tavola si riempie a 150 ml, e lo si dice."""
+    b = _un_solo(rf"\bbottigli[ae] da {_N} ?(l|litri|litro|cl|ml)\b", t)
+    p, c = _un_solo(r"\b(\d{1,4}) (?:persone|ospiti|invitati|amici)\b", t), _un_solo(r"\b(\d{1,2}) bicchieri (?:a testa|ciascuno|ciascuna|per uno|a persona|ognuno)\b", t)
+    if not (b and p and c) or _numeri(t) != 3 or not re.search(r"\bquant[ei] bottigli[ae]\b", t):
+        return []
+    una = _num(b[1]) * {"cl": 10, "ml": 1}.get(b[2], 1000); tot = int(p[1]) * int(c[1]) * 150
+    if not 200 <= una <= 5000 or not tot:
+        return []
+    return [f"{p[1]} persone × {c[1]} bicchieri = {int(p[1]) * int(c[1])} bicchieri; a 150 ml l'uno (un bicchiere di vino, non colmo) fanno {scritto(tot / 1000, 2)} litri: {int(-(-tot // una))} bottiglie da {b[1]} {b[2]}"]
+
+
+def _nipoti(t: str) -> list[str]:
+    n = r"(\d{1,2}|" + "|".join(_QUANTI) + ")"
+    m = re.fullmatch(rf"(?:se )?(?:ho|ha|una persona ha|un nonno ha|una nonna ha) {n} figli,? (?:e |che )?(?:ogni figlio|ognuno(?: di loro)?|ciascuno|ogni figli[oa]) (?:ne )?ha {n}(?: figli| bambini)?,? quanti nipoti (?:ho|ha|sono|avro|avra)\W*", t)
+    if not m:
+        return []
+    a, b = (int(x) if x.isdigit() else _QUANTI[x] for x in (m[1], m[2]))
+    return [f"{a} figli × {b} figli ciascuno = {a * b} nipoti"]
+
+
 def fatti(t: str) -> list[str]:
-    for regola in (_uno_paga_solo, _paga_al_mese, _anno_di_nascita, _quanto_per_cento, _da_a, _in_parti, _trapezio, ore_fra_giorni, _ogni_giorno, _resa, _al_giorno, _a_testa, _bottiglie, _volte_gli_anni, _straordinario, _al_mese_con_interessi, _per_quanto_tempo, _mensilita, _quanto_all_ora, _ne_restano):
+    for regola in (_uno_paga_solo, _paga_al_mese, _anno_di_nascita, _quanto_per_cento, _da_a, _in_parti, _trapezio, ore_fra_giorni, _ogni_giorno, _resa, _al_giorno, _a_testa, _bottiglie, _volte_gli_anni, _straordinario, _al_mese_con_interessi, _per_quanto_tempo, _mensilita, _quanto_all_ora, _ne_restano, _da_bere, _nipoti):
         if note := regola(t):
             return note
     return []

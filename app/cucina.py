@@ -40,6 +40,8 @@ def _misure(t: str) -> str:
     """Cucchiai, cucchiaini, tazze e bicchieri in grammi, e i grammi in cucchiai."""
     if m := re.fullmatch(rf"(?i)({_N} (?:cucchiai(?:o|ni|no)?|tazz[ae]|bicchier[ei])(?: (?:ras[oi]|colm[oi]))? (?:di |d')[a-zà-ù' 0]{{3,24}}?),? quant[oi](?: grammi)? (?:sono|è|pesa|pesano|fa|fanno)", t):   # «un cucchiaio di zucchero quanti grammi sono»
         t = f"quanti grammi sono {m[1]}"
+    if m := re.fullmatch(rf"(?i)(?:(?:convert\w+|trasform\w+|quanto (?:sono|fanno)) )?({_N} (?:cucchiai(?:o|ni|no)?|tazz[ae]|bicchier[ei])(?: (?:ras[oi]|colm[oi]))? (?:di |d')[a-zà-ù' 0]{{3,24}}?) in grammi", t):   # «converti 3 cucchiai di farina in grammi»
+        t = f"quanti grammi sono {m[1]}"
     if m := re.fullmatch(rf"(?i)(?:{_PESA}|(?:a )?quanti grammi (?:sono|è|in|pesa|ci sono in)) {_N} (cucchiai(?:o|ni|no)?|tazz[ae]|cups?|bicchier[ei])(?: (ras[oi]|colm[oi]))? (?:di |d')([a-zà-ù' 0]{{3,24}})", t):
         n, quale, come, cosa = _num(m[1]), m[2].lower(), (m[3] or "").lower(), _cosa(m[4])
         if quale.startswith("cucchiai"):
