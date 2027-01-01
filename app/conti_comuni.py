@@ -12,7 +12,7 @@ import re
 from fractions import Fraction
 from typing import NamedTuple
 
-from . import conti_pratici, indovinelli, problemi, problemi_brevi, problemi_misti, problemi_scuola, problemi_svelti
+from . import compiti_svelti, conti_pratici, indovinelli, problemi, problemi_brevi, problemi_misti, problemi_scuola, problemi_svelti
 from .conti_detti import _N, _num, cifre, scritto
 
 LUNGA = 600   # caratteri: in un testo piu' lungo i numeri sono di un'altra cosa
@@ -527,6 +527,9 @@ def _f(v: Fraction) -> str:
 def _equazioni(testo: str) -> list[str]:
     t = testo.lower().replace("−", "-").replace("–", "-")
     t = re.sub(r"\b([xy]) ?(?:al quadrato|alla seconda|quadro|quadrato)\b", r"\1^2", t)   # senza, «x al quadrato - 5x + 6 = 0» diventava 5x + 6 = 0
+    if m := re.search(r"(?:-?\d+(?:,\d+)?|x) ?: ?(?:-?\d+(?:,\d+)?|x) ?= ?(?:-?\d+(?:,\d+)?|x) ?: ?(?:-?\d+(?:,\d+)?|x)(?![\w,])", t):   # «3 : 5 = x : 20» diventava 5 = x
+        detto = compiti_svelti.proporzione(m[0])
+        return [detto.replace("**", "").replace("\n", ". ").rstrip(".")] if detto else []
     if re.search(r"\b(?:al cubo|alla terza|alla quarta|sotto radice|radice)\b", t):
         return []
     trovate = []

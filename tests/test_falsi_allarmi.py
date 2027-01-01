@@ -7,7 +7,7 @@ os.environ.setdefault("SECRET_KEY", "t")
 import json, pathlib, re, sys
 RADICE = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(RADICE))
-from app import animali, comuni, cose_fisse, frasario, indovinelli, parole_italiane, santi, si_sa, sole_e_luna, verbi_inglesi
+from app import animali, compiti_svelti, comuni, cose_fisse, frasario, indovinelli, parole_italiane, santi, si_sa, sole_e_luna, verbi_inglesi
 from app import a_caso, codice_fiscale, coniugazioni, cucina, feste_e_giorni, formule_svelte, giochi, luoghi, misure_svelte, soldi_svelti, turni, conti_di_scuola, conti_esatti, da_stampare, dubbi_di_italiano, lettere_e_parole, pronte, risposte_svelte, timer_detto
 
 from datetime import datetime
@@ -27,7 +27,7 @@ for f in [*RADICE.glob("scripts/**/*.json"), *RADICE.glob("app/manuale_dati/*.js
         except ValueError:
             pass
 GIUSTE |= {"dividi 1250 euro in 3 parti uguali"} | set((RADICE / "tests" / "giuste_senza_ai.txt").read_text(encoding="utf-8").splitlines())   # rilette una per una l'1/1/2027
-prese = [(m.__name__, x[:120]) for x in sorted(frasi - GIUSTE) for m, g in ((da_stampare, da_stampare.chiesto), (a_caso, a_caso.risposta), (conti_esatti, conti_esatti.risposta), (codice_fiscale, codice_fiscale.risposta), (timer_detto, timer_detto.chiesto), (lettere_e_parole, lettere_e_parole.risposta), (risposte_svelte, lambda x: risposte_svelte.risposta(x, ORA)), (conti_di_scuola, conti_di_scuola.risposta), (dubbi_di_italiano, dubbi_di_italiano.risposta), (cucina, cucina.risposta), (luoghi, luoghi.risposta), (formule_svelte, formule_svelte.risposta), (misure_svelte, misure_svelte.risposta), (soldi_svelti, lambda x: soldi_svelti.risposta(x, ORA.date())), (coniugazioni, coniugazioni.risposta), (giochi, giochi.risposta), (feste_e_giorni, lambda x: feste_e_giorni.risposta(x, ORA.date())), (turni, lambda x: turni.risposta(x, ORA.date())), (santi, lambda x: santi.risposta(x, ORA)), (sole_e_luna, lambda x: sole_e_luna.risposta(x, ORA)), *((m, m.risposta) for m in (parole_italiane, si_sa, comuni, verbi_inglesi, frasario, cose_fisse, indovinelli, animali)), (pronte, lambda x: pronte._PRIMA.match(x) and pronte.risposta(x, ORA))) if g(x)]
+prese = [(m.__name__, x[:120]) for x in sorted(frasi - GIUSTE) for m, g in ((da_stampare, da_stampare.chiesto), (a_caso, a_caso.risposta), (conti_esatti, conti_esatti.risposta), (codice_fiscale, codice_fiscale.risposta), (timer_detto, timer_detto.chiesto), (lettere_e_parole, lettere_e_parole.risposta), (risposte_svelte, lambda x: risposte_svelte.risposta(x, ORA)), (conti_di_scuola, conti_di_scuola.risposta), (dubbi_di_italiano, dubbi_di_italiano.risposta), (cucina, cucina.risposta), (luoghi, luoghi.risposta), (formule_svelte, formule_svelte.risposta), (misure_svelte, misure_svelte.risposta), (soldi_svelti, lambda x: soldi_svelti.risposta(x, ORA.date())), (coniugazioni, coniugazioni.risposta), (giochi, giochi.risposta), (feste_e_giorni, lambda x: feste_e_giorni.risposta(x, ORA.date())), (turni, lambda x: turni.risposta(x, ORA.date())), (santi, lambda x: santi.risposta(x, ORA)), (sole_e_luna, lambda x: sole_e_luna.risposta(x, ORA)), *((m, m.risposta) for m in (parole_italiane, si_sa, comuni, verbi_inglesi, frasario, cose_fisse, indovinelli, animali, compiti_svelti)), (pronte, lambda x: pronte._PRIMA.match(x) and pronte.risposta(x, ORA))) if g(x)]
 bene = len(frasi) > 20_000 and not prese
 print(("OK  " if bene else "FAIL"), f"nessun falso allarme su {len(frasi)} frasi", prese[:60] or "")
 print("\ntutto ok" if bene else "\nCI SONO ERRORI")
