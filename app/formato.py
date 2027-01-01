@@ -467,6 +467,24 @@ def rifinita(domanda: str, risposta: str) -> str:
     return _un_passo_solo(_centesimi(prima_parola(domanda, senza_minacce(domanda, senza_copiature(risposta)))))
 
 
+# «Palácio da Pena (14 €)», «chiostro 10 €»: in un itinerario i prezzi detti a memoria sono vecchi di anni. Restano quelli letti nelle pagine, nelle schede o detti da lui (1/1/2027).
+_TRA_PARENTESI = re.compile(r" ?\(([^()\n]{1,160})\)")
+_UN_PREZZO = re.compile(r"(?:€ ?)?\b(\d{1,4}(?:[.,]\d{1,2})?)(?: ?[-–] ?(\d{1,4}(?:[.,]\d{1,2})?))? ?(?:€|euro\b)|€ ?(\d{1,4}(?:[.,]\d{1,2})?)")
+
+
+def senza_prezzi_a_memoria(domanda, risposta: str, lette: str) -> str:
+    """lette: tutto quello che l'AI ha avuto davanti, domanda compresa."""
+    if not isinstance(domanda, str) or not risposta or not ("€" in risposta or "euro" in risposta) or "```testo" in risposta or not _UN_VIAGGIO.search(domanda[:600]):
+        return risposta
+    letti = {(x or "").replace(",", ".") for m in _UN_PREZZO.finditer(lette or "") for x in m.groups() if x}
+
+    def dentro(m: re.Match) -> str:
+        pezzi = re.split(r"[,;] (?=\D|\d)", m[1])
+        buoni = [p for p in pezzi if all(x.replace(",", ".") in letti for q in _UN_PREZZO.finditer(p) for x in q.groups() if x)]
+        return m[0] if len(buoni) == len(pezzi) else f" ({', '.join(buoni)})" if buoni else ""
+    return _TRA_PARENTESI.sub(dentro, risposta)
+
+
 _RE_CAMBIO = re.compile(r"^\s*(?:[-*•]|\d+[.)])\s++(?P<prima>[^→\n]{1,160}?)\s*+(?:→|[-=]>)\s*+(?P<dopo>[^→\n]{1,160}?)\s*(?:\(.*|[:;]\s.*)?$")
 _RE_CHIUDE = re.compile(r"(?m)^```[ \t]*$")
 _RE_BLOCCO_INTERO = re.compile(r"(?ms)^```(?:testo|text|txt|markdown)?[ \t]*\n(.*?)^```[ \t]*$")
@@ -527,7 +545,7 @@ Solo se la nota non risponde a tutto quello che ha chiesto: quello che manca in 
 
 # «Programmami 3 giorni a Lisbona»: novecento parole, sette tabelle e prezzi a memoria (1/1/2027). Un programma di viaggio si legge in piedi, per strada.
 _ITINERARIO = """Prima riga: l'idea del viaggio in una frase (come sono divisi i giorni e, se ha detto un budget, come ci si sta).
-Poi per ogni giorno un titolo «## Giorno 1: la zona» e tre punti: «- Mattina: …», «- Pomeriggio: …», «- Sera: …», una o due frasi l'uno, con al massimo 2 posti vicini tra loro e come ci si sposta.
+Poi per ogni giorno («weekend» sono due giorni) un titolo «## Giorno 1: la zona» e tre punti: «- Mattina: …», «- Pomeriggio: …», «- Sera: …», una o due frasi l'uno, con al massimo 2 posti vicini tra loro e come ci si sposta.
 Prezzi, orari e giorni di chiusura solo se li hai letti adesso nelle fonti: se no niente numeri. Se c'e' una nota del manuale di Jack sulla citta', giorni e posti sono quelli della nota, adattati a quanti giorni ha e al suo budget: cio' che dice fermo o chiuso non si propone, e non dire gratis un posto se la nota non lo dice. Ristoranti col nome solo se li hai letti: se no il tipo di posto e la zona.
 Alla fine «Da prenotare prima:» con al massimo 3 cose, in una riga. In tutto al massimo 90 parole per giorno. Niente tabelle, niente liste di controllo."""
 _UN_POSTO = r"(?!(?:casa|palestra|ufficio|scuola|letto|dieta|settimana|famiglia|classe|negozio|cucina|piscina|ospedale|smart|azienda|cantiere|studio|giro|vacanza|ferie|tutto|un|una|mio|mia|base|cui|modo)\b)[a-zà-ÿ]{3}"

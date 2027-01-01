@@ -26,5 +26,14 @@ for domanda, si in (("Programmami 3 giorni a Lisbona a fine aprile, budget basso
 ok = [v["nome"][:7] for v in manuale.scelte("Programmami 3 giorni a Lisbona a fine aprile, budget basso")[0]] == ["Lisbona"]
 fallite += not ok
 print("ok  " if ok else "FAIL", "l'itinerario della città, anche con mese e budget")
+from app import formato  # noqa: E402
+q = "Programmami 3 giorni a Lisbona a fine aprile, budget basso"
+for nome, avuto, atteso in (
+        ("un prezzo a memoria si toglie", formato.senza_prezzi_a_memoria(q, "Palácio da Pena (14 € parco+palazzo) e Regaleira (11 €).", ""), "Palácio da Pena e Regaleira."),
+        ("resta il resto della parentesi", formato.senza_prezzi_a_memoria(q, "Torre (riaperta a maggio 2026, biglietto 6 €, si entra a orario)", ""), "Torre (riaperta a maggio 2026, si entra a orario)"),
+        ("un prezzo letto resta", formato.senza_prezzi_a_memoria(q, "Torre (15 €)", "La torre costa 15 euro"), "Torre (15 €)"),
+        ("fuori dai viaggi non si tocca", formato.senza_prezzi_a_memoria("quanto costa una pizza?", "Una pizza (8 €)", ""), "Una pizza (8 €)")):
+    fallite += avuto != atteso
+    print("ok  " if avuto == atteso else "FAIL", nome, avuto)
 print("\nTutto a posto." if not fallite else f"\n{fallite} da guardare")
 sys.exit(bool(fallite))

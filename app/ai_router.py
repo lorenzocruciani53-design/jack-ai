@@ -11281,6 +11281,7 @@ def _chiudi(stato: dict, testo: str) -> dict:
     if not voce:
         content = pagamenti_detti.fuori_posto(stato.get("chiesto"), content)
         content = lettere.col_preavviso(lettere.con_la_frase(formato.rifinita(stato.get("chiesto"), content), stato.get("dillo") or ""), stato.get("preavviso") or "")
+        content = formato.senza_prezzi_a_memoria(stato.get("chiesto"), content, "\n".join((vecchi, str(stato.get("accanto") or ""), str(stato.get("dal_manuale") or ""))))
         content = premesse.testo_giusto(premesse.con_la_frase(content, stato.get("storte") or [], stato.get("campo") == campi.TESTO), stato.get("storte_nel_testo") or [])
     if stato.get("normale") and not voce:
         # «= 26,7» quando fa 26,8, «venerdì 26» quando il 26 e' sabato: li rifa' un programma (23/12/2026). A voce sono gia' stati detti.
