@@ -171,6 +171,23 @@ _SI_RIPRENDE = re.compile(r"(?i)\A[^\n]{0,260}?[.!?…]\s{0,3}(?:(?:no|anzi|aspe
                           r"mi\s+(?:correggo|sono\s+sbagliat[oa]))|mi\s+correggo)\s?[,.:!]\s{0,3}(?P<poi>\S)")
 
 
+# «…contiene 10 pagine, e ho sbagliato a contare: vengono **5 fogli**, non 4»: il 4 lo sapeva solo il controllo di Jack (AI vera, 1/1/2027).
+_HO_SBAGLIATO = re.compile(r"(?i)(?P<prima>[,;]?\s(?:e|ma|però|anche se)\s|\A|(?<=[.!?…]\s)|(?<=\n))(?:prima\s|scusa(?:mi)?,?\s)?(?:ho|avevo|mi\sero|mi\ssono)\ssbagliat[oa](?:\s(?:prima|a\s\w{3,15}|(?:il|lo|la|i|gli|le|nel|nella|sul|sulla)\s\w{3,15})){0,2}\s?[:;.]\s{0,2}(?P<poi>[*_]{0,2}\w)")
+_NON_QUELLO = re.compile(r"(?<=[\w*_]),?\s(?:e\s)?non\s(?:più\s)?[*_]{0,2}\d{1,6}(?:[.,]\d{1,3})?[*_]{0,2}(?:\s(?:€|euro|fogli|pagine|giorni|righe|ore|file))?(?=\s?(?:[.;\n]|\Z))")
+
+
+def _senza_lo_sbaglio(testo: str) -> str:
+    m = _HO_SBAGLIATO.search(testo)
+    if not m:
+        return testo
+    poi = testo[m.start("poi"):]
+    fine = next((i for i, c in enumerate(poi) if c == "\n" or c in ".!?" and poi[i + 1:i + 2] in ("", " ", "\n")), len(poi))
+    frase = _NON_QUELLO.sub("", poi[:fine + 1], count=1)
+    i = next((i for i, c in enumerate(frase) if c.isalpha()), 0)
+    nuova = (testo[:m.start()].rstrip(" ,;") + ". " if m["prima"] else testo[:m.start()]) + frase[:i] + frase[i:i + 1].upper() + frase[i + 1:] + poi[fine + 1:]
+    return nuova if _lettere(nuova) > 40 else testo
+
+
 def _senza_ripensamenti(messages, testo: str, chiesto: str) -> str:
     """«Sono andati ieri i film? No, scusami, ho letto male: ecco i film di stasera», «Il controllo ha ragione: non ho scelto la data»: chi legge vuole quello che viene dopo (29/12/2026). Solo se
     in questa richiesta ha lavorato: in un dialogo chiesto da scrivere restano."""
@@ -178,6 +195,8 @@ def _senza_ripensamenti(messages, testo: str, chiesto: str) -> str:
         return testo
     if (m := _SI_RIPRENDE.match(testo)) and _lettere(testo[m.start("poi"):]) > 40 and not _SI_LAMENTA.search(chiesto[:1000]) and not _UN_TESTO_SUO.search(chiesto[:1000]):   # due robot che si parlano (30/12/2026)
         testo = m["poi"].upper() + testo[m.end():]
+    if not re.search(r"(?i)sbagliat", chiesto) and _dopo_un_controllo(messages):
+        testo = _senza_lo_sbaglio(testo)
     return testo if _DEL_CONTROLLO.search(chiesto) else _HA_RAGIONE.sub(lambda m: re.match(r"\s*", m["via"])[0] + m["poi"].upper(), testo)
 
 

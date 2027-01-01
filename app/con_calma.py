@@ -50,7 +50,7 @@ def _senza_pulsanti(t: str) -> str:
 
 
 def serve(stato: dict, risposta) -> bool:
-    if stato.get("con_calma") or not isinstance(risposta, str) or stato.get("modo") == "piano":
+    if stato.get("con_calma") or stato.get("orari_scelti") or not isinstance(risposta, str) or stato.get("modo") == "piano":   # gli orari li ha gia' scelti un programma (1/1/2027)
         return False
     prima = _senza_pulsanti(risposta)
     if len(prima) < (40 if "```scelta" not in risposta else 110) or azioni_pc.domanda_vera(prima) or "```scelta" in prima:   # una domanda coi pulsanti, e quasi niente prima: chiede davvero

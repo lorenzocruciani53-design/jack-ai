@@ -245,6 +245,8 @@ def _quale(frase: str) -> str:
             return a_te["verbo"]
         if _riferito(t):
             return ""
+        if (m := _E_POI_LO_SISTEMI.search(t)) and not _SE_LO_FAI.search(t[:m.start()]):
+            return m["verbo"] or m["da_fare"]
         if _INFO.search(t) or _INFO_ANCHE.search(t):
             return ""
         if not _DOMANDA.match(t) and (verbo := _un_ordine(t, scritta)):   # «Sposta la riunione a domani, va bene?», «scrivi a Verdolini a che ora arriva?»
@@ -284,6 +286,14 @@ def _quale(frase: str) -> str:
     if _DA_A.match(t) is not None and not _HA_UN_VERBO.match(t) and _FILE.search(t) or len(_IN_MAIUSCOLO.findall(scritta)) >= 2 and not _HA_UN_VERBO.match(t):
         return "come deve essere"
     return ""
+
+
+# «Mi trovi che cosa non va nel foglio e me lo sistemi?»: cominciava da «mi trovi», passava per una cosa solo da sapere, e «Ho sistemato il foglio» detto senza aver cambiato niente non lo fermava nessuno (1/1/2027).
+# Solo i verbi che cambiano una cosa: «mi trovi il file e me lo leggi?», «mi cerchi la ricetta e me la scrivi?» restano domande
+_SISTEMI = r"(?:sistemi|coregi|agiusti|cambi|modifichi|ripari|agiorni|rifai|(?:ri)?met[ia] (?:a posto|in ordine|giust\w|ben\w|a norma|in pari)|fai tornare|sistema|agiusta|cambia|ripara|modifica)"
+_E_POI_LO_SISTEMI = re.compile(rf"(?:,| e| poi| ed) (?:(?:poi|anche|magari|dopo|subito|intanto|gia'?) ){{0,2}}(?:se (?:\w+[ ']{{1,2}}){{1,6}},? ?)?(?:(?:mi |ci )?(?:(?:me |ce )?l[aeio]|mi|ci) (?P<verbo>{_SISTEMI})"
+                               r"|(?:a )?(?P<da_fare>(?:sistemar|coreger|agiustar|cambiar|modificar|riparar|agiornar|(?:ri)?meter)(?:me|ce)?l[aeio]))\b(?! se (?:sbaglio|dico|scrivo))")
+_SE_LO_FAI = re.compile(r"\b(?:come|quando|se) (?:(?:me|mi|lo|la|li|le|ci|ne) ){0,2}(?!mai\b|ci\b|mi\b|li\b)\w{2,}i$|\b(?:come|quando|se) (?:(?:me|mi|lo|la|li|le|ci|ne) ){0,2}(?!mai\b|ci\b|mi\b|li\b)\w{2,}i ")
 
 
 # «Mi serve un furgone da 12 metri cubi. Guarda su quel sito e dimmi quale costa meno»: il furgone non lo fa Jack, vuole saperlo
