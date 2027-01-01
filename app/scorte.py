@@ -3,6 +3,7 @@
 Il ciclo «passa un giorno, togli quello che si usa» l'AI lo riscriveva ogni volta nel suo programmino, e lo sbagliava in tre modi diversi: l'ultima compressa contata due volte, zero scatole da prendere, il giorno prima al posto di
 quello dopo. Qui è scritto una volta sola, e i programmini lo chiamano (programmino.py).
 - giorni(): le date che contano fra due giorni (tutti, uno sì e uno no, solo la domenica, tranne qualcuna);
+- settimana(): in che settimana cade un giorno, scritta coi suoi giorni;
 - scorta(): con quello che c'è, fino a quando basta, da quando manca, quanto manca e quante confezioni servono."""
 from __future__ import annotations
 
@@ -15,6 +16,18 @@ MASSIMO = 3700
 
 class Sbagliato(ValueError):
     """Quello che ha chiesto il programmino non sta in piedi: torna a chi l'ha scritto."""
+
+
+MESI = ("gennaio", "febbraio", "marzo", "aprile", "maggio", "giugno", "luglio", "agosto", "settembre", "ottobre", "novembre", "dicembre")
+
+
+def settimana(giorno) -> str:
+    """«da lunedì 7 a domenica 13 dicembre 2026»: per raggruppare le spese settimana per settimana."""
+    if not isinstance(giorno, datetime.date):
+        raise Sbagliato("settimana(giorno) vuole una data")
+    da = giorno - datetime.timedelta(days=giorno.weekday())
+    a = da + datetime.timedelta(days=6)
+    return f"da lunedì {da.day}{f' {MESI[da.month - 1]}' if da.month != a.month else ''}{f' {da.year}' if da.year != a.year else ''} a domenica {a.day} {MESI[a.month - 1]} {a.year}"
 
 
 def _quali(x, che: str) -> tuple[set, set]:
@@ -59,7 +72,7 @@ def _pulito(x: float):
 
 
 def scorta(ci_sono, al_giorno, quando, confezione=None) -> dict:
-    """ci_sono: quanto ce n'e'. al_giorno: quanto se ne usa in ognuno di quei giorni (un numero, o uno per giorno). quando: la lista di giorni(…). confezione: quanto ce n'e' in una.
+    """ci_sono: quanto ce n'e'. al_giorno: quanto se ne usa in ognuno di quei giorni (un numero, o uno per giorno). quando: la lista di giorni(…). confezione: quanto ce n'e' in una; senza, «da prendere» e' quello che manca.
 
     ci_sono None (un flacone, «un po'»): non si puo' contare, e torna tutto None."""
     if ci_sono is None or al_giorno is None or quando is None:   # «solo se non dorme»: non ha nemmeno i giorni
@@ -82,7 +95,7 @@ def scorta(ci_sono, al_giorno, quando, confezione=None) -> dict:
     mancano = max(0, servono - ci_sono)
     return {"servono": _pulito(servono), "ci sono": _pulito(ci_sono), "bastano": primo is None, "mancano": _pulito(mancano), "avanzano": _pulito(max(0, ci_sono - servono)),
             "basta fino a tutto il giorno": primo - datetime.timedelta(days=1) if primo else giorni_[-1], "manca dal giorno": primo,
-            "da prendere": None if confezione is None else math.ceil(round(mancano / _pezzo(confezione), 6))}
+            "da prendere": _pulito(mancano) if confezione is None else math.ceil(round(mancano / _pezzo(confezione), 6))}
 
 
 def _pezzo(confezione) -> float:

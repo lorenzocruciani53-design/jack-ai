@@ -834,6 +834,7 @@ def _piu_d_uno(t: str) -> list[str]:
 
 
 _MANCANO: OrderedDict[str, list[str]] = OrderedDict()   # di quella prova, i file detti che non ci sono: si ridice dopo averla fatta
+_IN_FILA: dict[str, list[Path]] = {}   # di quella prova, i file nell'ordine detto, anche due volte lo stesso: il canto che apre e chiude la serata (1/1/2027)
 _PROVE: OrderedDict[str, dict[Path, str]] = OrderedDict()   # quello che si e' fatto vedere all'utente, da rifare uguale dopo il suo «si'»
 
 
@@ -841,9 +842,9 @@ def _come_visto(quali: list[Path], nomi: dict | None = None, mancano=()) -> dict
     """Il segno per rifare proprio quello che l'utente ha visto: quei file, e i nomi nuovi che ha letto («a.txt» → «primo.txt»)."""
     segno = secrets.token_hex(8)
     _PROVE[segno] = {p: (nomi or {}).get(p, "") for p in quali}
-    _MANCANO[segno] = list(mancano)
+    _MANCANO[segno], _IN_FILA[segno] = list(mancano), list(quali)
     while len(_PROVE) > 40:
-        _PROVE.popitem(last=False)
+        _IN_FILA.pop(_PROVE.popitem(last=False)[0], None)
         _MANCANO.popitem(last=False)
     return {"come_prova": segno}
 
@@ -990,7 +991,7 @@ def _quali(a: dict, cambiare: bool = False, massimo: int = MASSIMO_FILE, ripetut
         visti = _PROVE.get(str(a["come_prova"]))
         if visti is None:
             raise Errore("Nel frattempo Jack su questo PC e' ripartito: rifai la stessa chiamata.")
-        scelti = [_si_puo(p, cambiare) for p in visti if os.path.lexists(p)]
+        scelti = [_si_puo(p, cambiare) for p in (_IN_FILA.get(str(a["come_prova"]), visti) if ripetuti else visti) if os.path.lexists(p)]
         if not scelti:
             raise Errore("Quei file non ci sono piu': qualcuno li ha gia' spostati o tolti.")
         return scelti

@@ -390,4 +390,14 @@ for lungo in ("Nome: " * 9000, "a" * 60_000, "A " * 30_000, "Rossi Anna 2B, " * 
     N.col_punto({"azione": "rinomina", "file": ["a.docx"], "nomi": [lungo]}), D._viene_da_li(lungo[:6000], lungo, set(), lungo)
     peggio = max(peggio, (time.time() - t1, lungo[:20]))
 ver(peggio[0] < 1.5, "con testi enormi resta svelto", peggio)
+
+# ---- il ricontrollo dell'1/1 sera: «lascia» e «due» detti di un'altra cosa
+for chiede, restano in (("Se uno l'ha mandato due volte vale l'ultimo, la vecchia lasciala lì dov'è", True), ("le altre non toccarle", True), ("quella più vecchia, se c'è, lasciala dov'è", True), ("metti i nuovi in Temi e le vecchie lasciale lì", True),
+                        ("Rinominali. Il vecchio spostalo in Archivio. Le foto che ci sono lasciale dove sono", False), ("le vecchie mettile in Archivio, i nomi lasciali come sono", False), ("Rinominali e lasciali dove sono", False)):
+    ver(N.le_vecchie_restano(chiede) is restano, "le versioni vecchie restano", chiede)
+for chiede, ultimo in (("Se qualcuno l'ha mandato due volte vale l'ultimo", True), ("Se ce ne sono due dello stesso ragazzo tieni solo il più recente", True), ("Se in una bolletta ci sono due date usa l'ultima", False), ("Quando i cognomi sono due prendi l'ultimo", False), ("Se ci sono più firme vale l'ultima", False)):
+    ver(((N._dei_doppi(chiede) or {}).get("a") == "ultimo") is ultimo, "due file, o due date dentro a uno", (chiede, N._dei_doppi(chiede)))
+s = {"versioni_vecchie": {N._li("Download/Temi"): {"tema.docx": "c'e' una versione piu' nuova"}}, "nomi_di_dentro": {N._li("Download/Temi"): {"file": ["tema.docx", "tema (1).docx", "IVO.docx", "nota.pdf"]}}}
+a, detto, no = N.senza_le_vecchie(s, {"azione": "sposta", "cartella": "Download/Temi", "file": ["*.docx"], "in": "Desktop/Temi"})
+ver(a["file"] == ["tema (1).docx", "IVO.docx"] and "«tema.docx»" in detto and not no, "anche con «*.docx» la vecchia resta", (a, detto, no))
 fine()

@@ -7512,7 +7512,7 @@ async def _chi_manca(stato: dict, pc: dict | None = None, elenco: str = "") -> s
 
 async def _uniti_in_ordine(stato: dict, pc: dict, a: dict) -> tuple[dict, str]:
     """Sta per unire dei PDF scelti dal nome: si leggono tutti quelli della cartella, e quali e in che ordine lo dice una domanda a parte (unire_in_ordine.py, 1/1/2027)."""
-    chiesto, li = estranei.intera(stato), giudicati.cartella_di(a)
+    chiesto, li = estranei.intera(stato), giudicati.cartella_di(a) or unire_in_ordine.la_piu_piena(a)
     if "uniti_in_ordine" in stato or not li or a.get("come_prova") or not unire_in_ordine.serve(chiesto, 3, 0):
         return a, ""
     stato["uniti_in_ordine"] = None
@@ -7520,7 +7520,7 @@ async def _uniti_in_ordine(stato: dict, pc: dict, a: dict) -> tuple[dict, str]:
         elenco = await collegamento_pc.chiedi(stato["username"], pc["id"], "file_pc", {"azione": "elenca", "cartella": li}, attesa=40)
         cartella, file = nomi_da_esempio.nell_elenco(str(elenco.get("testo") or ""))
         si_leggono = [f for f in file if f.lower().endswith((".pdf", ".jpg", ".jpeg", ".png")) and dentro_i_documenti.leggibile(f, bool(stato.get("legge_foto")))]
-        if not cartella or not unire_in_ordine.serve(chiesto, len(si_leggono), len(giudicati._file(a))) or not {giudicati._ultimo(f).lower() for f in giudicati._file(a)} & {f.lower() for f in si_leggono}:
+        if not cartella or not unire_in_ordine.serve(chiesto, len(si_leggono), len(giudicati._file(a))) or not any(unire_in_ordine.trovati(f, si_leggono) for f in giudicati._file(a)):
             return a, ""
         testi = await _letti_tutti(stato, pc, cartella, si_leggono)
         if sum(bool(t.strip()) for t in testi.values()) * 3 < len(testi) * 2:   # scansioni senza parole: decide l'AI, coi nomi
@@ -7872,7 +7872,11 @@ async def _righe_del_foglio(stato: dict, pc: dict, a: dict, testo: str) -> str:
     if chi in stato.setdefault("aperti_guardando", set()) or any(re.split(r"[\\/]", d)[-1].lower() in (chi, chi + ".xlsx") for d in stato.get("documenti_letti") or ()):
         return ""
     stato["aperti_guardando"].add(chi)
-    letto = await _esegui_file(stato, "pc_file_leggi", {"azione": "leggi", "file": quale, **({"cartella": a["cartella"]} if a.get("cartella") else {})})
+    stato["com_e_fatto"] = testo   # con che lettera comincia la tabella, per chi dice «colonna E»
+    try:
+        letto = await _esegui_file(stato, "pc_file_leggi", {"azione": "leggi", "file": quale, **({"cartella": a["cartella"]} if a.get("cartella") else {})})
+    finally:
+        stato.pop("com_e_fatto", None)
     return f"\n\nL'HO APERTO IO, ecco che cosa c'e' scritto:\n{letto}" if letto and not ragionamento.fallito("pc_file_leggi", letto) else ""
 
 

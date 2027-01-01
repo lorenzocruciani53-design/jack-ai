@@ -109,7 +109,7 @@ ver("NON FATTO: ho letto" in t and "Officina Marconi" in t and '"file": ["Docume
 ver(venute("polizza barca.pdf") == [1, 2, 3], "e poi li unisce senza", venute("polizza barca.pdf"))
 pila(2, 1, RICEVUTA, 3, di=3)
 r, volte = jack(CHIEDE, UNISCI(TUTTI(4)), UNISCI(TUTTI(4)), "Fatto: ho unito i quattro fogli, compresa la ricevuta.")
-ver(venute("polizza barca.pdf") == [1, 2, "Grazie e arrivederci", 3] and detto(volte).count("NON FATTO: ho letto") == 1, "rimandata uguale passa: la ricevuta resta dove l'ha messa, le pagine vanno in ordine", venute("polizza barca.pdf"))
+ver(venute("polizza barca.pdf") == [1, 2, "Grazie e arrivederci", 3] and sum("NON FATTO: ho letto" in str(m["content"]) for m in volte[-1] if m.get("role") == "tool") == 1, "rimandata uguale passa: la ricevuta resta dove l'ha messa, le pagine vanno in ordine", venute("polizza barca.pdf"))
 pila(3, 1, 2, di=3)
 pdf("carta identita.pdf", ["Repubblica Italiana", "Oreste Marini, nato a Latina"])
 r, volte = jack("Unisci la polizza (i fogli foglio in Documenti/Scanner) e la mia carta d'identità in un PDF solo", UNISCI([*TUTTI(3), "carta identita.pdf"]), "Fatto: polizza e carta d'identità sono insieme.")

@@ -89,6 +89,8 @@ _A_META = re.compile(r"(?i)(?:[,;(\-–]|\b(?:il|lo|la|i|gli|le|un|uno|una|di|de
 def _troncata(t: str) -> bool:
     """Finisce a meta': lo spazio per pensare l'aveva mangiato tutto."""
     riga = t.rstrip("* _").split("\n")[-1].strip()
+    if re.match(r"\W{0,4}[^\W\d_][^:\n]{1,60}:\s", riga) and re.search(r"\d ?[^\W\d_]{1,12}\W{0,3}\Z", riga):   # «Settimana più cara: dal 7 al 13 dicembre, 87 euro»: finita, anche senza il punto
+        return False
     return bool(_A_META.search(t.rstrip("* _"))) or not re.search(r"[.!?:…)»\"”'’`|€%\d]\Z", riga) and not re.match(r"[-*•|#\d]|\*\*", riga) and len(riga.split()) > 6
 
 
@@ -113,8 +115,13 @@ async def ripensaci(stato: dict, risposta, oggi: str, chiedi) -> str:
         fatti = await scelta_a_regole.prova(stato, chiesto, oggi, lambda m: chiedi(m, scelta_a_regole)) if scelta_a_regole.serve(stato, chiesto) else None
         if not fatti and conti_dai_testi.serve(stato, chiesto):   # «quante scatole prendo, e qual e' la prima che finisce?»: li conta il computer
             if contati := await conti_dai_testi.prova(stato, chiesto, oggi, lambda m, calore=0: chiedi(m, conti_dai_testi, *([calore] if calore else []))):
-                detta = scelta(risposta, await chiedi(domanda(stato, oggi, conti_dai_testi.nota(stato, contati))), contati)
-                return risposta if conti_dai_testi.manca(contati, detta) and not conti_dai_testi.manca(contati, risposta) else detta
+                detta = scelta(risposta, await chiedi(messaggi := domanda(stato, oggi, conti_dai_testi.nota(stato, contati))), contati)
+                if storto := conti_dai_testi.non_va(contati, detta):   # i giorni giusti li aveva davanti, e ne ha scritto un altro: una volta gliela si fa rifare
+                    if not conti_dai_testi.non_va(contati, risposta):
+                        return risposta
+                    rifatta = scelta("", await chiedi(conti_dai_testi.riscrivi(messaggi, detta, storto)), contati)
+                    detta = rifatta if rifatta and len(conti_dai_testi.non_va(contati, rifatta)) < len(storto) else detta
+                return detta
         detta = scelta(risposta, await chiedi(domanda(stato, oggi, scelta_a_regole.nota(stato, fatti) if fatti else "")))
         return scelta_a_regole.sicura(fatti, detta, risposta, chiesto) if fatti else detta
     except Exception as exc:  # noqa: BLE001 - un controllo in piu' non deve mai far cadere una risposta gia' pronta

@@ -97,6 +97,20 @@ def durata(da, a) -> float | None:
     return None if x is None or y is None else y - x + (24 if y < x else 0)
 
 
+def in_fascia(da, a, dopo=None, prima=None) -> float | None:
+    """Di quelle ore, quante cadono dopo le 20 (dopo), prima delle 20 (prima), o fra le 22 e le 6 (dopo e prima). Un'AI lo faceva con float("22.30"), e mezz'ora diventava diciotto minuti (1/1/2027)."""
+    x, y, d, p = ore(da), ore(a), ore(dopo) if dopo is not None else None, ore(prima) if prima is not None else None
+    if x is None or y is None or dopo is not None and d is None or prima is not None and p is None:
+        return None
+    y += 24 if y < x else 0
+    dentro = lambda inizio, fine: max(0.0, min(y, fine) - max(x, inizio))  # noqa: E731
+    if d is None:
+        return dentro(0, p)
+    if p is None:
+        return dentro(d, 48)
+    return dentro(d, p) + dentro(d + 24, p + 24) if d < p else dentro(0, p) + dentro(d, p + 24) + dentro(d + 24, 48)
+
+
 class Riga(dict):
     """Una riga dei dati. Una colonna che non c'e' si dice, anche con .get(): «m.get("Annata")» in un foglio senza annate dava sempre niente, e le bottiglie rimaste erano quelle di partenza (1/1/2027)."""
 
@@ -531,9 +545,9 @@ class _Giro:
     def f_ore(self, x):
         return self._letto(ore(x), x)
 
-    def f_durata(self, da, a):
-        v = durata(da, a)
-        return v if v is not None else self._letto(v, *(x for x in (da, a) if ore(x) is None))
+    def f_durata(self, da, a, dopo=None, prima=None):
+        v = durata(da, a) if dopo is None and prima is None else in_fascia(da, a, dopo, prima)
+        return v if v is not None else self._letto(v, *(x for x in (da, a, dopo, prima) if x is not None and ore(x) is None))
 
     def f_data(self, x, *resto, **k):
         return data(x, *resto, *(k[n] for n in ("year", "month", "day") if n in k)) if resto or k else self._letto(data(x), x)
@@ -578,6 +592,10 @@ class _Giro:
         fatta = self._scorte(scorte.scorta, ci_sono, al_giorno, quando, confezione)
         self.file.append({"scorta": fatta})
         return dict(fatta)
+
+    def f_settimana(self, giorno):
+        """«da lunedì 7 a domenica 13 dicembre 2026» (scorte.py)."""
+        return self._scorte(scorte.settimana, data(giorno))
 
     def _scorte(self, fai, *x):
         self._costa(*(v for v in x if v is not None))
@@ -1096,6 +1114,12 @@ class _Giro:
                 if v.nasce == 0 and type(v.nasce) is int:
                     return 0
                 self._scrivi(v, chiave, self._chiama(v.nasce, [], {}))
+            elif isinstance(chiave, str) and chiave not in v and len(v) <= 200:   # scritta «costo (euro)» e cercata «costo»: se e' una sola e' quella
+                senza = lambda k: re.sub(r"\s{0,3}\([^()]{1,40}\)\s*$", "", k).strip().lower()  # noqa: E731
+                simili = [k for k in v if isinstance(k, str) and senza(k[:200]) == senza(chiave[:200])]
+                if len(simili) != 1:
+                    raise KeyError(f"{chiave[:80]}: le chiavi sono {', '.join(str(k)[:40] for k in list(v)[:20] if isinstance(k, _SEMPLICI))}"[:600])
+                return v[simili[0]]
         return v[chiave]
 
     def v_Subscript(self, n, qui):

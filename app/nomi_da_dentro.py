@@ -17,6 +17,7 @@ import collections
 import datetime
 import functools
 import itertools
+import fnmatch
 import json
 import re
 
@@ -241,10 +242,14 @@ _VALE_L_ULTIMA = re.compile(r"\b(?:val[eg]\w{0,2}|cont[ai]|tien[ie]|prend[iae]|u
 _DUE_VOLTE = re.compile(r"\b(?:du[ei]|tre|più|piu|doppi\w{0,3}|twice|two|several|altr[ao])\b", _I)
 
 
+# «se in una bolletta ci sono due date usa l'ultima», «se i cognomi sono due»: due cose dentro al documento, non due file
+_DUE_DENTRO = re.compile(r"\b(?:du[ei]|tre|più|piu|doppi\w{0,3}|two|several) (?:dat[ae]|firm[ae]|pagin[ae]|cognom[ei]|nom[ei]|import[oi]|numer[oi]|indirizz[oi]|vot[oi]|righ[ae]|rig[ao]|cifr[ae]|dates?|names?|pages?)\b|\b(?:dat[ae]|firm[ae]|pagin[ae]|cognom[ei]|nom[ei]|import[oi]|numer[oi]|indirizz[oi]|vot[oi]) (?:sono|ce ne sono|fossero) (?:du[ei]|tre|più|piu)\b", _I)
+
+
 def _dei_doppi(c: str) -> dict | None:
     """{"a": "recente" | "vecchio" | "tutti" | "ultimo", "scritta": "bis", "davanti": …}: che cosa mettere quando due file prenderebbero lo stesso nome. «ultimo»: il nome ce l'ha il piu' recente, gli altri restano com'erano."""
     for frase in _frasi(c):
-        if _DUE_VOLTE.search(frase) and _VALE_L_ULTIMA.search(frase) and not _AGGIUNGI.search(frase):
+        if _DUE_VOLTE.search(frase) and _VALE_L_ULTIMA.search(frase) and not _AGGIUNGI.search(frase) and not _DUE_DENTRO.search(frase):
             return {"a": "ultimo", "scritta": "", "davanti": False}
         if _DOPPI.search(frase) and (m := _UNO_DUE.search(frase)):
             return {"a": "tutti", "scritta": "(1)" if "(" in m["n"] else "A" if m["n"].startswith("A") else "1", "davanti": False}
@@ -1259,9 +1264,24 @@ async def prepara(stato: dict, chiesto, cartella: str, file: list[str], chiedi) 
             break
     fatto |= {"cartella": cartella, "file": file, "solo": f["solo"] or _solo_alcuni(chiesto, f, fatto, testi), "prima": f["prima"] if f["prima"] and altro_sui_nomi.prima_vederli(estranei._richiesta(stato)) else ""}   # nel «sì, vai» di dopo no
     stato.setdefault("nomi_di_dentro", {})[_li(cartella)] = fatto
-    if _LASCIALA_LI.search(chiesto) and (vecchi := {x: p for x, (k, p) in fatto["restano"].items() if k == "vecchio"}):
+    if le_vecchie_restano(chiesto) and (vecchi := {x: p for x, (k, p) in fatto["restano"].items() if k == "vecchio"}):
         stato.setdefault("versioni_vecchie", {})[_li(cartella)] = vecchi
     return pronta(fatto), promesse(fatto) if _e_questa(chiesto, cartella, f) else []
+
+
+_QUELLA_VECCHIA = re.compile(r"\b(?:vecchi\w{0,2}|altr[aie]|preceden\w{1,3}|doppion\w{1,2}|superat[aoie]|prim[ao] (?:versione|copia|consegna)|old|older|others?|previous)\b|\bpi[uù] (?:vecchi|antic)\w", _I)
+_PORTALA_VIA = re.compile(r"\b(?:spost\w{1,8}|mett\w{1,8}|archivi\w{1,6}|port\w{1,6}|butt\w{1,6}|cancell\w{1,6}|elimin\w{1,6}|move|put)\b", _I)
+
+
+def le_vecchie_restano(chiesto: str) -> bool:
+    """«la vecchia lasciala lì dov'è», «le altre non toccarle». Non «i vecchi in Archivio, le foto lasciale dove sono» (1/1/2027)."""
+    for frase in _frasi(chiesto):
+        pezzi = [x for x in re.split(r"[,:;]|\b(?:e|ma|mentre|and|but)\b", frase) if x.strip()]
+        if any(_QUELLA_VECCHIA.search(x) and _PORTALA_VIA.search(re.sub(_LASCIALA_LI, " ", x)) for x in pezzi):
+            continue
+        if any(_LASCIALA_LI.search(x) and _QUELLA_VECCHIA.search(x) for x in pezzi) or _LASCIALA_LI.search(frase) and _QUELLA_VECCHIA.search(frase) and not _PORTALA_VIA.search(re.sub(_LASCIALA_LI, " ", frase)):
+            return True
+    return False
 
 
 # «la vecchia lasciala lì dov'è», «le altre non toccarle»
@@ -1272,6 +1292,10 @@ def senza_le_vecchie(stato: dict, a: dict) -> tuple[dict, str, str]:
     """(lo spostamento senza le versioni vecchie, che cosa si e' tolto, il no se erano solo quelle)."""
     vecchie = (stato.get("versioni_vecchie") or {}).get(_li(nomi_da_esempio.cartella(a))) or {}
     file = _lista_di(a.get("file"))
+    if vecchie and any("*" in x for x in file):   # «*.docx»: tutti quelli che ci sono, e fra quelli c'e' la vecchia
+        ci_sono = (stato.get("nomi_di_dentro") or {}).get(_li(nomi_da_esempio.cartella(a)), {}).get("file") or []
+        file = list(dict.fromkeys(y for x in file for y in ([f for f in ci_sono if fnmatch.fnmatch(f.lower(), _corto(x).lower())] or [x] if "*" in x else [x])))
+        a = {**a, "file": file} if any(_corto(x).lower() in {v.lower() for v in vecchie} for x in file) else a
     via = [x for x in file if _corto(x).lower() in {v.lower() for v in vecchie}]
     if not via:
         return a, "", ""

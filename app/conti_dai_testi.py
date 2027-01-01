@@ -58,14 +58,16 @@ LA RICHIESTA DELL'UTENTE: «{str(chiesto)[:3000]}»
 Scrivi il programmino che risponde. Niente import, niente file, niente classi, niente print, niente funzioni: ci sono len, sum, min, max, round, sorted, abs, range, any, all, int, float, str, divmod, data(anno, mese, giorno), timedelta(days=…), i cicli, i metodi normali dei testi, delle liste e dei dizionari. Per arrotondare in su: -(-a // b).
 Scrivilo in quest'ordine:
 1) In commenti «#»: ogni domanda che ha fatto l'utente, una per riga, e accanto come si calcola. Poi le regole scritte nei documenti che contano (da quando si comincia, un giorno si' e uno no, mezza, solo la domenica, gli sconti, le esclusioni).
-2) voci = una lista di dizionari, una per ogni cosa di cui si parla, TUTTE, coi numeri copiati dai documenti (le quantita' dette a parole o a pezzi si scrivono come somma: 28 + 6, 2 * 10; un orario si scrive da che ora a che ora, 16 + 30 / 60, e quante ore sono lo conta il programma). Qui niente numeri calcolati da te.
+2) voci = una lista di dizionari, una per ogni cosa di cui si parla, TUTTE, coi numeri copiati dai documenti (le quantita' dette a parole o a pezzi si scrivono come somma: 28 + 6, 2 * 10; un orario si scrive fra virgolette, da che ora a che ora, "16:30", e quante ore sono lo conta il programma). Qui niente numeri calcolati da te.
 3) I dati dell'utente in variabili: le date dal… al… compresi, le persone, i giorni.
 4) righe = [] e un ciclo sulle voci: una riga per ognuna, {{"chi": nome, …}} con le quantita' che servono a rispondere, col loro nome («servono», «ci sono», «da prendere»).
    Una cosa che si consuma giorno per giorno non la conti tu: ci sono due funzioni gia' pronte.
-   giorni(dal, al) = le date in cui si usa, comprese la prima e l'ultima; giorni(dal, al, ogni=2) uno si' e uno no cominciando dal primo; giorni(dal, al, solo=["domenica"]); giorni(dal, al, tranne=["sabato", data(2027, 1, 6)]).
-   scorta(ci_sono, al_giorno, giorni, confezione) = un dizionario con «servono», «ci sono», «bastano» (True o False), «mancano», «avanzano», «basta fino a tutto il giorno», «manca dal giorno» (None se bastano), «da prendere» (quante confezioni; confezione = quanto ce n'e' in una). al_giorno: un numero, o una lista con una quantita' per ogni giorno. Dove non si sa quanto ce n'e' o quanto se ne usa metti None: torna tutto None.
-   Cosi': s = scorta(v["ci_sono"], v["al_giorno"], v["quando"], v["confezione"]); righe.append({{"chi": v["nome"], "servono": s["servono"], …}}). In «voci» metti le stesse chiavi a tutte, con None dove non c'e'.
-   Le ore fra due orari le da' durata("18:00", "22:30").
+   giorni(dal, al) = le date in cui si usa, comprese la prima e l'ultima; giorni(dal, al, ogni=2) uno si' e uno no cominciando dal primo, ogni=3 uno ogni tre; giorni(dal, al, solo=["domenica"]); giorni(dal, al, tranne=["sabato", data(2027, 1, 6)]).
+   scorta(ci_sono, al_giorno, giorni, confezione) = un dizionario con «servono», «ci sono», «bastano» (True o False), «mancano», «avanzano», «basta fino a tutto il giorno», «manca dal giorno» (None se bastano), «da prendere» (quante confezioni; confezione = quanto ce n'e' in una, None se non c'e' scritto: allora e' quello che manca). al_giorno: un numero, o una lista con una quantita' per ogni giorno. Dove non si sa quanto ce n'e' o quanto se ne usa metti None: torna tutto None.
+   Cosi': s = scorta(v["ci_sono"], v["al_giorno"], v["quando"], v["confezione"]); righe.append({{"chi": v["nome"], "servono": s["servono"], …}}). In «voci» metti le stesse chiavi a tutte, con None dove non c'e', e i giorni gia' dentro («quando»: giorni(dal, al, ogni=3)). In «chi» ci va la cosa di cui si parla (le crocchette dei gatti), una riga per ognuna, mai due righe con lo stesso «chi».
+   Quello che si usa in un giorno solo (una cena, una festa) non e' una scorta: bastano «servono», «ci sono», «mancano», e le confezioni con -(-mancano // confezione).
+   Le ore fra due orari le da' durata("18:00", "22:30"); quante cadono dopo le 20, durata("18:00", "22:30", dopo="20:00"); prima delle 20, prima="20:00"; di notte, dopo="22:00", prima="06:00". Mai float() di un orario.
+   In che settimana cade un giorno lo da' settimana(giorno): un testo, «da lunedi' 7 a domenica 13 dicembre 2026», da usare come chiave per sommare settimana per settimana. Niente strftime, niente isocalendar.
 5) totali = {{…}}: la risposta a OGNI domanda dell'utente, una per voce, col suo nome in parole («non bastano», «da prendere», «la prima che finisce»): un testo, un numero o una data, sempre calcolati dalle righe con min, max, sorted, sum, mai scritti a mano; le righe con None si saltano. Se chiede quando finisce qualcosa servono due voci: «basta fino a tutto il giorno» e «manca dal giorno». Il nome della voce dice tutto: di un numero a cui hai gia' tolto o sommato qualcosa, che cosa. Di un numero con una misura la misura sta nel nome, anche nelle righe: «da prendere (grammi)», «da prendere (scatole)», «resta da pagare (euro)». Solo voci che rispondono a quello che ha chiesto. Una settimana si dice coi suoi giorni («da lunedi' 7 a domenica 13»), mai col numero.
 6) note = una lista di frasi corte: quello che non si puo' contare e perche', e quello che hai dovuto decidere tu.
 Se non c'e' niente da contare, o qui i dati non ci sono, rispondi soltanto: NIENTE"""
@@ -183,7 +185,7 @@ def accordo(a: dict, b: dict) -> bool:
     """Due programmi scritti ognuno per conto suo dicono le stesse cose: dove la voce e' la stessa anche la risposta; i giorni dell'uno stanno nell'altro; di numeri in piu' ne puo' avere uno solo dei due.
 
     Prima bastava che sette numeri su dieci fossero uguali, e «31, 9, 12, 248» andava d'accordo con «31, 9, 12, 310» (1/1/2027)."""
-    ta, tb = a["pezzi"]["totali"], b["pezzi"]["totali"]
+    ta, tb = ({k: {n: x for n, x in v.items() if x} if isinstance(v, dict) else v for k, v in f["pezzi"]["totali"].items()} for f in (a, b))   # «Betina: 0» c'e' chi la scrive e chi no
     ra, rb = ({" ".join(re.findall(r"[^\W_]+", liscio(str(r["chi"])))): r for r in f["pezzi"]["righe"]} for f in (a, b))
     stessi = ra.keys() == rb.keys()
     chi = ra.keys() if stessi else set()
@@ -246,6 +248,49 @@ def nota(stato: dict, fatti: dict) -> str:
     return fuori
 
 
+# «finiscono il 23 gennaio», «basta fino a mercoledì 13», «da sabato 9 resti senza»
+_FINO_QUI = re.compile(r"\b(?:finisc\w+|finir\w+|bast\w+ fino|dur\w+ fino|arriv\w+ (?:fino|al)|copr\w+ fino|manc\w+ (?:da|gia)|esaur\w+|senza|scopert\w|resti|fino)\b[^.\n;]{0,45}?(?<!\d)(\d{1,2})(?:°|º)? (?:di )?(" + "|".join(_MESI) + r")\b")
+_PAROLA = re.compile(r"[^\W\d_]{3,}")
+
+
+def _di_che(fatti: dict, riga: str) -> dict | None:
+    """La riga del conto di cui parla quel pezzo di risposta. None = di nessuna, o di piu' d'una."""
+    dette, voti = {w[:-1] for w in _PAROLA.findall(liscio(riga))}, []
+    righe = fatti["pezzi"]["righe"]
+    nomi = [{w[:-1] for k, v in r.items() if isinstance(v, str) and not re.search(r"unita|misur|note", liscio(str(k))) for w in _PAROLA.findall(liscio(v)) if w not in _VUOTE} for r in righe]
+    for r, n in zip(righe, nomi):
+        sole = {w for w in n if sum(w in altri for altri in nomi) == 1}   # «gatti» sta in due righe, «bustine» in una
+        voti.append((len(sole & dette) * 2 + len((n - sole) & dette), bool(sole & dette), r))
+    voti.sort(key=lambda x: -x[0])
+    return voti[0][2] if voti and voti[0][0] and (len(voti) < 2 or voti[0][0] > voti[1][0]) and sum(v[1] for v in voti) < 2 else None   # «senza crocchette per il cane e bustine per i gatti»: due cose, e una data sola non si sa di chi e'
+
+
+def storte(fatti: dict, detta: str) -> list[str]:
+    """I giorni scritti accanto a una cosa, e che per quella cosa il computer non ha trovato. Le crocchette dei gatti «finiscono il 23 gennaio», come quelle del cane, e mancano dal 22 (1/1/2027)."""
+    fuori = []
+    pezzi = [(riga, frase) for riga in str(detta or "")[:8000].split("\n") for frase in re.split(r"(?<=[a-zà-ù\d*])[.;] ", riga)]
+    for riga, frase in pezzi:
+        for m in _FINO_QUI.finditer(liscio(frase)):
+            if not (r := _di_che(fatti, frase) or _di_che(fatti, riga)) or not (suoi := {k: v for k, v in r.items() if isinstance(v, datetime.date)}):
+                continue
+            if (int(m[1]), m[2]) not in {(v.day, _MESI[v.month - 1]) for v in suoi.values()}:
+                fuori.append(f"{r.get('cosa') or r['chi']}: hai scritto il {m[1]} {m[2]}, e il conto dice " + ", ".join(f"{k} {_bello(v)}" for k, v in suoi.items()))
+    return list(dict.fromkeys(fuori))[:8]
+
+
+def non_va(fatti: dict, detta: str) -> list[str]:
+    """Che cosa c'e' di sbagliato, o che manca, in una risposta che doveva dire quei conti."""
+    fuori = storte(fatti, detta)
+    if manca(fatti, detta):
+        fuori.append("mancano dei giorni calcolati: " + "; ".join(f"{k}: {_bello(v)}" for k, v in fatti["pezzi"]["totali"].items() if isinstance(v, datetime.date)))
+    return fuori
+
+
+def riscrivi(messaggi: list[dict], detta: str, che: list[str]) -> list[dict]:
+    return [*messaggi, {"role": "assistant", "content": detta}, {"role": "user", "content": "Nella risposta ci sono giorni che non sono quelli del conto fatto dal computer:\n- " + "\n- ".join(che)
+                                                                 + "\nRiscrivila per intero, coi giorni del conto, e il resto com'era. Non nominare questo controllo."}]
+
+
 _DATA = re.compile(rf"\b(\d{{1,2}}) ({'|'.join(_MESI)}) \d{{4}}\b")
 
 
@@ -266,9 +311,7 @@ def _scritta(giorno, mese: str) -> str:
 
 def manca(fatti: dict, detta: str) -> bool:
     """Una risposta calcolata (un giorno, un nome) che nel testo non c'e'."""
-    t = liscio(detta)
-    for v in fatti["totali"].values():
-        for m in _DATA.finditer(v):
-            if not re.search(_scritta(m[1], m[2]), t):
-                return True
-    return False
+    t, giorni = liscio(detta), [v for v in fatti["pezzi"]["totali"].values() if isinstance(v, datetime.date)]
+    detti_ = {g for g in giorni if re.search(_scritta(g.day, _MESI[g.month - 1]), t)}
+    un_giorno = datetime.timedelta(days=1)
+    return any(g not in detti_ and not ({g - un_giorno, g + un_giorno} & detti_) for g in giorni)   # «basta fino al 13» e «manca dal 14» sono la stessa risposta

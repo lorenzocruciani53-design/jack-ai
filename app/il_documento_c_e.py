@@ -24,7 +24,9 @@ _LO_FA_ADESSO = re.compile(r"(?i)\b(?:fa(?:mmi|mmelo|mmene|i|re)|crea\w*|prepar\
 
 _E_UN = re.compile(rf"(?i)\W{{0,3}}(?:(?:è|e'|ed è) )?(?:un|una|il|la) {_TIPO}\b")
 _NON_E_UN_NOME = re.compile(r"(?i)(?:d[iae]l?|dell\w|dei|degli|dall\w|col|coi|con|per|più|piu|meno|nuov[oa]|vecchi[oa]|ultim[oa]|prim[oa]|second[oa]|stess[oa]|giust[oa]|grand\w+|piccol\w|intero|originale|allegat[oa]|vuot[oa]|finale|aperto|corretto|sbagliato|qui|lì|li|che|sopra|sotto|non|new|old|last|same)\b")
-_UN_ORDINE = re.compile(r"(?i)(?:mett|salv|mand|fa|stamp|cre|scriv|invi|prepar|lasci|port|spost|copi|chiam|tien|apr|d[aà])[a-z]{0,6}(?:l[oaie]|mi)\b")   # «Il PDF mettimelo sul desktop»: si cercava «Desktop/mettimelo» (1/1/2027)
+# Solo verbi interi: «aprile», «portale» e «Daniela» finiscono uguale, e sono nomi (1/1/2027)
+_UN_ORDINE = re.compile(r"(?i)(?:metti|salva|manda|stampa|crea|scrivi|invia|prepara|lascia|sposta|copia|chiama|tieni|converti|rinomina|traduci|correggi|sistema|compila|trova|cerca|leggi)(?:(?:me|ce|te|se|glie)?l[oaie]|mi|ci|gli)\b"
+                         r"|(?:fa|da|di)(?:(?:mme|cce|glie)l[oaie]|mmi)\b|(?:porta|apri)(?:(?:me|ce|glie)l[oaie]|l[oai]|mi)\b")   # «Il PDF mettimelo sul desktop»: si cercava «Desktop/mettimelo» (1/1/2027)
 _SALVA_LI = re.compile(r"(?i)\b(?:crea\w*|salva\w*|esport\w+|rinomin\w*|chiam\w+|create|save)\b(?:\s[\w'’]+){0,6}\s*$")   # «nel file spese casa»: c'e' gia', anche dopo «metti»
 
 
@@ -43,6 +45,12 @@ def _nome(detto: str) -> str:
     return " ".join(fuori)
 
 
+# «Il contratto è scaduto ieri, nei Documenti c'è quello nuovo»: com'e', non come si chiama
+_COM_E = re.compile(r"(?i)(?:quasi|tutt[oa]|molto|troppo|gi[aà]|ancora|sempre|ormai|pien[oa]|pront[oa]|sbagliat\w|giust[oa]|brutt\w|bell\w|lung\w|cort\w|urgent\w|important\w|rimast\w|scritt\w|fatt[oa]|mess[oa]|pers[oa]|rott[oa]|chius[oa]|apert[oa]|res[oa]|spars[oa]|divis[oa]|"
+                    r"(?!(?:certificat|attestat|mandat|risultat|comunicat|candidat|elaborat|invitat|iscritt|tracciat|privat|avvocat)[oaie]\b)\w{2,14}(?:at|ut|it)[oa])\b")
+_C_E_UN_ALTRO = re.compile(r"(?i)\bc['’]\s?[eè] (?:quell|un['’ ]?altr|una altr|anche|solo|il nuov|la nuov|ancora)|\bci sono (?:quell|gli altr|le altr|anche)|\btrovi quell")
+
+
 def nominato(chiesto) -> list[str]:
     """[«Documenti/delega ritiro»]: il documento che ha detto per nome, e dove sta. Uno solo, e solo se e' chiaro che c'e' gia'. Senza il posto, o se e' quello che deve ancora fare, []."""
     if not isinstance(chiesto, str):
@@ -53,7 +61,7 @@ def nominato(chiesto) -> list[str]:
         nome = _nome(m["nome"])
         fine = m.start("nome") + len(nome)
         dopo = re.split(r"[.!?;\n]", c[fine:fine + 90])[0]
-        if len(nome) > 2 and not re.search(r"\.\w{2,5}$", nome) and not _NON_E_UN_NOME.match(nome) and (m_li := _POI_DOVE.match(dopo)) and (" " in nome or re.search(r"(?i)\bun", m_li[0])):   # «il file è rovinato, nei Documenti…» no
+        if len(nome) > 2 and not re.search(r"\.\w{2,5}$", nome) and not _NON_E_UN_NOME.match(nome) and not _COM_E.match(nome) and (m_li := _POI_DOVE.match(dopo)) and not _C_E_UN_ALTRO.match(dopo[m_li.end():].strip()) and (" " in nome or re.search(r"(?i)\bun", m_li[0])):   # «il file è rovinato, nei Documenti…» no
             posti = list(dict.fromkeys(n for n, come in da_un_file.lavoro_pc._CARTELLE if re.search(rf"\b(?:{come})\b", dopo, re.I)))
             if len(posti) == 1:
                 fuori.append(f"{posti[0]}/{nome}")

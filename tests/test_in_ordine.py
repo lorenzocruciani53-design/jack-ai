@@ -300,5 +300,9 @@ _730 = ("Nei Documenti ho la cartella Carte 730, e le ricevute andrebbero divise
 ver(O.capite(_730) and O.capite("Nella cartella Maglia metti gli schemi in Schemi e le foto in Foto. Le cose da neonato le voglio per conto loro, perche' le devo far vedere: quelle mettile tutte in una cartella Neonato."),
     "«da parte, tutte in una cartella Tommaso», «per conto suo»: dove vanno l'ha detto")
 
+for chiede, da, dove in (("Il vecchio spostalo nella cartella Temi/Vecchi.", "Download/Temi", "Download/Temi/Vecchi"), ("Sposta i contratti in Documenti/Contratti", "Download", "Documenti/Contratti"), ("Metti i PDF in Lavoro/Fatture 2026", "Desktop", "Desktop/Lavoro/Fatture 2026"),
+                         ("Metti i PDF nella cartella Fatture", "Download", "Download/Fatture")):
+    suoi = [O._arrivo(chiede, da, r["in"]) for r in O.regole(chiede)]
+    ver(suoi == [dove], "una cartella dentro a un'altra", (chiede, suoi))
 print(f"\n{sum(esiti)}/{len(esiti)}", "TUTTO OK" if all(esiti) else "QUALCOSA NON VA")
 sys.exit(0 if all(esiti) else 1)

@@ -24,11 +24,11 @@ def risponde(messaggi, *_a, **_k):
     t = str(messaggi[-1].get("content"))
     if "ORDINE | 4, 2, 7, 4" not in t:
         return None
-    nomi = [r.split("] ", 1)[1] for r in t.split("\n") if r.startswith("[") and r.rstrip().endswith(".pdf")]
+    nomi = [r.split("] ", 1)[1] for r in t.split("\n") if r.startswith("[") and r.rstrip().endswith((".pdf", ".jpg"))]
     viste.append(t)
     numero = lambda n: nomi.index(n) + 1  # noqa: E731
     giusti = ["alba tenori.pdf", "scan 4.pdf", "festa tenori.pdf"]
-    return "\n".join(f"{i} | {CANTI[n].replace(chr(10), ', ')} | {'SI' if n in giusti else 'NO'} | {'la sua voce' if n in giusti else 'non va'}" for i, n in enumerate(nomi, 1)) + "\nORDINE | " + ", ".join(str(numero(n)) for n in [*giusti, giusti[0]])
+    return "\n".join(f"{i} | {CANTI.get(n, 'non si legge').replace(chr(10), ', ')} | {'SI' if n in giusti else 'NO' if n in CANTI else '?'} | {'la sua voce' if n in giusti else 'non va'}" for i, n in enumerate(nomi, 1)) + "\nORDINE | " + ", ".join(str(numero(n)) for n in [*giusti, giusti[0]])
 
 
 pagine = lambda p: [" ".join((x.extract_text() or "").split()) for x in PdfReader(str(p)).pages]  # noqa: E731
@@ -52,4 +52,41 @@ for chiede in (CHIEDE, "Mettimi le relazioni in un solo PDF nell'ordine dell'ind
     ver(U.serve(chiede, 6, 3), "serve", chiede)
 for chiede, li, detti in (("Unisci questi pdf: uno.pdf e due.pdf, in ordine", 6, 2), ("Mettimi tutti i pdf della cartella in un PDF unico", 6, 6), ("Mandami il programma della festa", 6, 3), (CHIEDE, 60, 3), (CHIEDE, 2, 2)):
     ver(not U.serve(chiede, li, detti), "non serve", chiede)
+
+# ---- il ricontrollo dell'1/1 sera
+def giro(mossa, chiede=CHIEDE, copertina=False, foto=False, modo="auto"):
+    prepara()
+    viste.clear()
+    if copertina:
+        (SC / "copertina.pdf").write_bytes(documenti.crea("pdf", "", [{"titolo": "", "testo": "COPERTINA del coro"}])[1])
+    if foto:
+        from PIL import Image
+        Image.new("RGB", (200, 300), "white").save(DOC / "Canti" / "bis.jpg", "JPEG")
+    casa_finta.RIGA[0] = risponde
+    _r, volte = jack(chiede, [("pc_file_leggi", {"azione": "leggi", "file": ["Download/mail del maestro.txt"]})], [("pc_file_leggi", {"azione": "elenca", "cartella": "Documenti/Canti"})],
+                     [("pc_file_cambia", {"azione": "unisci", "in": "Desktop/canti.pdf", **mossa})], *["Il PDF è sul desktop."] * 3, modo=modo)
+    casa_finta.RIGA[0] = None
+    detti = next((str(m["content"]) for v in volte for m in v if m.get("role") == "tool" and "L'ORDINE LI HA GUARDATI L'APP" in str(m["content"])), "")
+    return ([x.split(" Voce")[0] for x in pagine(SC / "canti.pdf")] if (SC / "canti.pdf").exists() else None), detti
+
+
+GIUSTE = ["Alba chiara", "Ninna nanna del mulino", "Festa grande", "Alba chiara"]
+SUOI = ["alba tenori.pdf", "ninna t.pdf", "festa tenori.pdf"]
+n, d = giro({"cartella": "Documenti/Canti", "file": SUOI}, modo="accetta")
+ver(n == GIUSTE, "chiedendo prima: il canto ripetuto resta ripetuto", (n, d))
+for mossa in ({"cartella": "Documenti/Canti", "file": ["Desktop/copertina.pdf", *SUOI]}, {"file": ["Desktop/copertina.pdf", *(f"Documenti/Canti/{x}" for x in SUOI)]}):
+    n, d = giro(mossa, CHIEDE.replace("Il PDF mettimelo", "Davanti mettici la copertina che ho sul desktop. Il PDF mettimelo"), copertina=True)
+    ver(n == ["COPERTINA del coro", *GIUSTE] and "1. «Desktop/copertina.pdf»: l'hai scelto tu, da un'altra cartella" in d, "la copertina da un'altra cartella resta la prima", (n, d))
+for mossa in ({"file": "*.pdf"}, {"file": [x[:-4] for x in SUOI]}):
+    n, d = giro({"cartella": "Documenti/Canti", **mossa})
+    ver(n == GIUSTE, "«*.pdf», e i nomi senza .pdf", (mossa, n, d))
+n, d = giro({"cartella": "Documenti/Canti", "file": [*SUOI, "bis.jpg"]}, foto=True)
+ver(n and len(n) == 5 and "4. «bis.jpg»: non si legge" in d and "TOLTI dalla tua chiamata: «ninna t.pdf»" in d, "una foto che non si legge non si toglie", (n, d))
+TRE = {"a": "", "b": "", "c": ""}
+ver(U.letta("1 | a | SI | x\n2 | b | NO | y\n3 | c | SI | z\nORDINE | 3, 1\n\n1. a e' la marcia d'inizio", TRE)["ordine"] == ["c", "a"], "la riga dopo non e' un altro numero")
+ver(U.letta("ORDINE | 1, 3\n1 | a | SI | x\n2 | b | NO | y\n3 | c | SI | z\nORDINE | 3, 1", TRE)["ordine"] == ["c", "a"], "vale l'ultimo ordine scritto")
+for chiede in ("Mettimi insieme i certificati che chiede il bando, in un pdf", "Voglio un pdf con dentro i miei canti nell'ordine del programma"):
+    ver(U.serve(chiede, 6, 3), "serve", chiede)
+for chiede in ("Unisci questi tre in un PDF solo", "Fammi due PDF, uno coi miei canti e uno con quelli di Lea, nell'ordine della mail"):
+    ver(not U.serve(chiede, 6, 3), "non serve", chiede)
 fine()

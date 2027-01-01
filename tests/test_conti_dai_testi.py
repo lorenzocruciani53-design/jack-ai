@@ -116,6 +116,7 @@ for uno, due, perche in (('{"bastano tutte": True}', '{"bastano tutte": False}',
 ver(not T.accordo(esce('{"ore in tutto": 6}', '[{"chi": "Lun", "ore": 6}, {"chi": "Mar", "ore": 24}]'), esce('{"ore in tutto": 24}', '[{"chi": "Lun", "ore": 6}, {"chi": "Mar", "ore": 24}]')), "«6 ore in tutto» non e' «24», anche se sta in una riga")
 ver(not T.accordo(esce('{"vince": "Alfina"}', '[{"chi": "Alfina", "servono": 28}, {"chi": "Gammol", "servono": 9}]'), esce('{"vince": "Alfina"}', '[{"chi": "Alfina", "servono": 14}, {"chi": "Gammol", "servono": 9}]')), "le righe dicono un'altra cosa")
 for uno, due, perche in (('{"scatole da prendere di Alfina": 2, "da pagare": 45.16}', '{"da prendere (scatole) Alfina": 2, "spesa": 45.17}', "un centesimo d'arrotondamento, e le parole in un altro ordine"), ('{"da prendere": 0, "non bastano": "Alfina"}', '{"da prendere": "nessuna", "non bastano": ["Alfina"]}', "zero e nessuna"),
+                         ('{"scatole": {"Alfina": 2, "Gammol": 0}}', '{"scatole": {"Alfina": 2}}', "chi non ne ha bisogno, scritto e no"),
                          ('{"ore": 28, "euro": 292.5}', '{"ore": 28, "euro": 292.5, "di sera": 9}', "una risposta in piu'")):
     ver(T.accordo(esce(uno), esce(due)) and T.accordo(esce(due), esce(uno)), "d'accordo: " + perche, (uno, due))
 ver(T._valori("-36 euro, dal 4-10, 1.250,55") == {-36.0, 4.0, 10.0, 1250.55}, "il segno, e non il trattino fra due numeri", T._valori("-36 euro, dal 4-10, 1.250,55"))
@@ -159,6 +160,48 @@ for storto, parola in (('giorni(data(2027, 1, 9), data(2027, 1, 4))', "viene dop
         ver(False, "una scorta storta si dice", storto)
     except PR.Fermo as e:
         ver(parola in str(e), "una scorta storta si dice", (storto, str(e)))
+for conto, giusto in (('durata("18:00", "22:30", dopo="20:00")', 2.5), ('durata("18:00", "22.30", prima="20:00")', 2), ('durata("19:00", "02:00", dopo="20:00")', 6), ('durata("16:00", "19:00", dopo="20:00")', 0), ('durata("21:00", "07:00", dopo="22:00", prima="06:00")', 8),
+                      ('durata("01:00", "05:00", dopo="22:00", prima="06:00")', 4), ('durata("08:00", "18:00", dopo="12:00", prima="14:00")', 2), ('durata("18:00", "22:30")', 4.5)):
+    ver(PR.esegui(f"x = {conto}", {})["x"] == giusto, "le ore di una fascia", (conto, PR.esegui(f"x = {conto}", {})))
+ver(PR.esegui("x = [settimana(data(2026, 12, 9)), settimana(data(2026, 12, 30)), settimana(data(2026, 11, 30))]", {})["x"] == ["da lunedì 7 a domenica 13 dicembre 2026", "da lunedì 28 dicembre 2026 a domenica 3 gennaio 2027", "da lunedì 30 novembre a domenica 6 dicembre 2026"], "la settimana coi suoi giorni")
+ver(PR.esegui('r = {"costo (euro)": 87, "ore (ore)": 4}\nx = r["costo"]', {})["x"] == 87, "«costo (euro)» cercato come «costo»")
+for storto in ('r = {"costo (euro)": 87, "costo (ore)": 4}\nx = r["costo"]', 'r = {"spesa": 87}\nx = r["costo"]'):
+    try:
+        PR.esegui(storto, {})
+        ver(False, "una chiave che non c'e' si dice", storto)
+    except PR.Fermo as e:
+        ver("le chiavi sono" in str(e), "una chiave che non c'e' si dice, con quelle che ci sono", str(e))
+FINITA = "Ore totali: 28\n\nTotale da pagare: 292,50 euro\nRestano da pagare: 192,50 euro\n\nSettimana più costosa: dal 7 al 13 dicembre 2026, 87 euro"
+ver(con_calma.scelta("prima", FINITA) == FINITA and con_calma.scelta("prima", "Ti servono due scatole di Alfina, una di Gammol e") == "prima" and con_calma.scelta("prima", "Da pagare: in tutto sono 292 euro, e poi c'è da contare il") == "prima", "finita senza il punto, e quella tagliata no")
+
+# ---- i giorni accanto a ogni cosa sono quelli del conto
+ANIMALI = T.fai("""
+tutti = giorni(data(2027, 1, 9), data(2027, 1, 24))
+righe = []
+for nome, di, c_e, al_giorno, quando in [["crocchette cane", "Argo", 5000, 350, tutti], ["crocchette gatti", "i tre gatti", 2500, 180, tutti], ["bustine gatti", "i tre gatti", 5, 3, giorni(data(2027, 1, 9), data(2027, 1, 24), solo=["domenica"])], ["fieno", "il coniglio", 1000, 50, tutti]]:
+    s = scorta(c_e, al_giorno, quando)
+    righe.append({"chi": di, "cosa": nome, "mancano": s["mancano"], "basta fino a tutto il giorno": s["basta fino a tutto il giorno"], "manca dal giorno": s["manca dal giorno"]})
+poche = [r for r in righe if r["mancano"]]
+totali = {"non bastano": [r["cosa"] for r in poche], "che giorno": min(r["manca dal giorno"] for r in poche)}
+""")
+ver(ANIMALI["totali"] == {"non bastano": "crocchette cane, crocchette gatti, bustine gatti", "che giorno: basta fino a tutto il giorno": "sabato 16 gennaio 2027", "che giorno: manca dal giorno": "domenica 17 gennaio 2027"}, "«che giorno» diventa due voci", ANIMALI["totali"])
+BUONA = "- **Crocchette cane**: servono 5,6 kg. Bastano fino al 22 gennaio. Prendine 600 g.\n- **Crocchette gatti**: finiscono il **21 gennaio**, prendine 380 g.\n- **Bustine gatti**: da domenica 17 gennaio resti senza, prendine 4.\nResti senza crocchette per il cane e bustine per i gatti prima del 24 gennaio."
+ver(not T.non_va(ANIMALI, BUONA), "giusta, e non si tocca", T.non_va(ANIMALI, BUONA))
+MALE = T.storte(ANIMALI, BUONA.replace("**21 gennaio**", "**23 gennaio**"))
+ver(len(MALE) == 1 and MALE[0].startswith("crocchette gatti: hai scritto il 23 gennaio") and "giovedì 21 gennaio" in MALE[0], "il giorno del cane messo ai gatti", MALE)
+ver(T.non_va(ANIMALI, BUONA.replace("17 gennaio", "24 gennaio")), "e il giorno che ha chiesto non c'e' piu'")
+domande = []
+
+
+async def rifa(m, come=con_calma, calore=0):
+    if come is T:
+        return PROG
+    domande.append(m)
+    return "Alfina basta fino a lunedì 11 gennaio: prendi 2 scatole di Alfina e 1 di Gammol." if len(domande) == 1 else "Alfina basta fino a mercoledì 13 gennaio: prendi 2 scatole di Alfina e 1 di Gammol."
+
+r = asyncio.run(con_calma.ripensaci(st(), "La prima che finisce è Betina, il 31 gennaio.", "Oggi è venerdì 1 gennaio 2027", rifa))
+ver("13 gennaio" in r and len(domande) == 2 and "mancano dei giorni calcolati" in domande[1][-1]["content"], "un giorno sbagliato si rifa' una volta", (r, [x[-1]["content"][-400:] for x in domande]))
+
 testo = T.domanda(st(), CHIEDE, "Oggi è venerdì 1 gennaio 2027")[1]["content"]
 ver('solo=["domenica"]' in testo and "scorta(ci_sono, al_giorno, giorni, confezione)" in testo and '{"chi": v["nome"], "servono": s["servono"], …}' in testo, "l'AI sa che ci sono", testo[-3000:])
 

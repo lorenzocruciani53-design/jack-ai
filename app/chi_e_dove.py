@@ -318,7 +318,8 @@ def _riga_di_giorni(celle: list[str], mese: int, anno: int) -> tuple[int, list[d
 def _lettere(stato: dict, doc: str, foglio: str) -> int:
     """La tabella comincia dalla colonna A? L'ha detto il PC guardando il foglio. 0 = A, -1 = non si sa."""
     file = re.split(r"[\\/]", doc)[-1].lower()
-    for m in reversed(stato.get("messages") or []):
+    adesso = [{"role": "tool", "content": stato["com_e_fatto"]}] if stato.get("com_e_fatto") else []   # l'ha appena guardato l'app, e l'AI non l'ha ancora visto
+    for m in adesso + list(reversed(stato.get("messages") or [])):
         t = str(per_intero.di(m.get("content")) or "")[:60_000] if m.get("role") == "tool" else ""
         if file and file in t.lower() and (k := re.search(rf"Foglio «{re.escape(foglio)}»: (?:senza i nomi in cima, colonne|nomi delle colonne alla riga \d+:) ([A-Z]{{1,2}})\b", t)):
             return ord(k[1]) - 65 if len(k[1]) == 1 else -1

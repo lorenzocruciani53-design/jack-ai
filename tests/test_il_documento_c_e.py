@@ -59,4 +59,9 @@ for lungo in ("si chiama " * 400, "il file " * 500, "il file a b c d " * 300, "n
 for chiede, c_e in (("L'elenco delle classi è elenco classi, nei Documenti. Dimmi chi manca", ["Documenti/elenco classi"]), ("Devo sistemare l'orario, è orario corsi, un Excel nei Documenti", ["Documenti/orario corsi"]), ("Il file è rovinato, nei Documenti ne ho un altro", []),
                     ("Il PDF mettimelo sul desktop", []), ("Il word mandamelo nei documenti", []), ("Apri il file spese casa sul desktop", ["Desktop/spese casa"])):
     ver(I.nominato(chiede) == c_e, "detto con «è», e gli ordini non sono nomi", (chiede, I.nominato(chiede)))
+
+for chiede, c_e in (("Nel foglio aprile sul desktop chi c'è il 6?", ["Desktop/aprile"]), ("apri il file portale clienti nei documenti", ["Documenti/portale clienti"]), ("nel file Daniela nei documenti che cosa c'è scritto?", ["Documenti/Daniela"]),
+                    ("Il foglio aprilo dal desktop", []), ("il file salvalo nei documenti", []), ("Il PDF portamelo sul desktop", []), ("Il contratto è scaduto ieri, nei Documenti c'è quello nuovo", []), ("Il mio orario è rimasto a scuola, nei Documenti ho quello di prima", []),
+                    ("Il contratto è quasi finito, sul desktop", []), ("Il file è certificato medico, nei Documenti", ["Documenti/certificato medico"]), ("L'elenco è elenco classi, nei Documenti c'è scritto tutto", ["Documenti/elenco classi"])):
+    ver(I.nominato(chiede) == c_e, "aprile e Daniela sono nomi, «scaduto ieri» no", (chiede, I.nominato(chiede)))
 fine()
