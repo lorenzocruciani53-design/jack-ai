@@ -16,7 +16,7 @@ import json
 import re
 import time
 
-from . import da_un_file, documenti_suoi, dopo_la_domanda, estranei, fatto_lingue, in_italiano, lavoro_pc, nella_cartella, un_file_per_riga, vuole_fare
+from . import da_un_file, documenti_suoi, dopo_la_domanda, estranei, fatto_lingue, in_italiano, lavoro_pc, nella_cartella, stesse_cartelle, un_file_per_riga, vuole_fare
 from .quale_riga import liscio
 
 MASSIMO = 4
@@ -133,12 +133,30 @@ def _incerti(chiesto) -> set[str]:
     return {re.split(r"[\\/]", n)[-1].lower() for n, sicuro, *_x in da_un_file.nomi(chiesto) if not sicuro}
 
 
+def _le_parole(nome: str) -> tuple[list[str], str]:
+    senza, _p, tipo = nome.rpartition(".") if re.search(r"\.\w{2,5}$", nome) else (nome, "", "")
+    return sorted(p for p in re.findall(r"[^\W_]+", liscio(senza)) if p not in _NON_NEL_NOME), tipo.lower()
+
+
+async def _girato(nome: str, stato: dict, chiedi) -> list[str]:
+    """«Irina ore dicembre.xlsx», e si chiama «ore Irina dicembre.xlsx»: le stesse parole, in un altro ordine (1/1/2027)."""
+    parole, tipo = _le_parole(nome)
+    if len(parole) < 2:
+        return []
+    esito = await chiedi({"azione": "cerca", "cerca": f"*{max(parole, key=len)}*", "tempo": 3})
+    trovati = dict.fromkeys(re.findall(r"(?m)^- ([^\n]{1,400}?) — ", str(esito.get("testo") or "")[:60_000]))
+    quali = [q for q in trovati if (p := _le_parole(re.split(r"[\\/]", q)[-1]))[0] == parole and (not tipo or p[1] == tipo)]
+    return quali if len(quali) == 1 else []
+
+
 async def tagliato(stato: dict, a: dict, chiedi) -> list[str]:
     """L'AI ha scritto «dicembre.txt», che non c'e': l'utente aveva detto «giro di dicembre.txt». Il percorso vero, se e' uno solo."""
     file = [a["file"]] if isinstance(a.get("file"), str) else list(a.get("file") or [])
     nome = re.split(r"[\\/]", str(file[0]))[-1] if len(file) == 1 else ""
-    if not nome or "*" in nome or nome.lower() not in _incerti(estranei.intera(stato)):
+    if not nome or "*" in nome:
         return []
+    if nome.lower() not in _incerti(estranei.intera(stato)):
+        return await _girato(nome, stato, chiedi)
     return quali if len(quali := await veri(f"*{nome}", estranei.intera(stato), chiedi)) == 1 else []
 
 
@@ -193,6 +211,19 @@ _COMUNI = frozenset("sposta metti cambia aggiun anche adesso quello quella quell
                     " lunedi marted mercol gioved venerd sabato domeni gennai febbra marzo aprile maggio giugno luglio agosto settem ottobr novemb dicemb".split())
 
 
+_MESI = ("gennai", "febbra", "marzo", "aprile", "maggio", "giugno", "luglio", "agosto", "settem", "ottobr", "novemb", "dicemb")
+
+
+def _altro_periodo(nome: str, detto: str) -> bool:
+    """«In ore Rita febbraio», e si era letto «ore Rita gennaio»: e' un altro foglio, e coi numeri dell'altro mese si risponde il falso (1/1/2027)."""
+    nome, detto = liscio(re.split(r"[\\/]", nome)[-1]), liscio(detto)
+    for trova in (lambda t: {m for m in _MESI if re.search(rf"\b{m}", t)}, lambda t: set(re.findall(r"(?<!\d)20\d\d(?!\d)", t))):
+        suoi, detti = trova(nome), trova(detto)
+        if suoi and detti and not suoi & detti:
+            return True
+    return False
+
+
 def ripresi(stato: dict) -> list[str]:
     """Quelli da rileggere: «Quello dal notaio, il 21» dopo «quale Marini?»; «e il dentista mettilo a mercoledì»."""
     letti = _di_prima(stato)
@@ -203,6 +234,7 @@ def ripresi(stato: dict) -> list[str]:
         return []
     prima = dopo_la_domanda.lavoro(stato)
     sue = (_radici(detto) | _radici(prima)) - {p[:6] for p in _COMUNI}
+    letti = {d: p for d, p in letti.items() if not _altro_periodo(d, detto)}
     buoni = [d for d, parole in letti.items() if sue & parole]
     if not prima and not vuole_fare.fare(detto):
         return []
@@ -227,6 +259,6 @@ def subito(stato: dict) -> tuple[str, dict] | None:
     file = [f for f in nominati(chiesto) if re.split(r"[\\/]", f)[-1].lstrip("*").lower() not in visti and not any(v.endswith(re.split(r"[\\/]", f)[-1].lstrip("*").lower()) for v in visti)] or ripresi(stato) or _a_parole(estranei._richiesta(stato))
     if stato.get("luogo_pc"):   # Jack Code: «vendite.csv» sta nella cartella del progetto, e quella la legge l'AI. Qui solo «nei Documenti», «sul desktop»
         file = [f for f in file if re.match(r"(?i)(?:documenti|documents|desktop|scrivania|downloads?|scaricati)[\\/]", f)]
-    if not file and (li := nella_cartella.da_guardare(chiesto)):   # «nella cartella Rimborsi, nei Documenti, ci sono i foglietti…»: il primo passo di chiunque e' guardarci dentro (31/12/2026)
+    if not file and not stesse_cartelle.chiamata(chiesto) and (li := nella_cartella.da_guardare(chiesto)):   # «nella cartella Rimborsi, nei Documenti, ci sono i foglietti…»: il primo passo di chiunque e' guardarci dentro (31/12/2026)
         return "pc_file_leggi", {"azione": "elenca", "cartella": li}
     return ("pc_file_leggi", {"azione": "leggi", "file": file}) if 1 <= len(file) <= MASSIMO else None

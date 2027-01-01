@@ -80,11 +80,17 @@ _LO_VUOLE_COSI = re.compile(r"\b(?:word|excel|docx?|xlsx?|document\w{0,2}|fogli[
 _SI = re.compile(r"^(?!\W*(?:grazie|mille|tante|jack|\W){1,6}$)\W*(?:(?:si|ok(?:ay)?|va bene|certo|perfetto|vai|procedi|d'accordo|volentieri|esatto|grazie|mille|yes|sure|please|pure|allora|dai|jack|per favore|fallo|falla|fai)\b\W{0,4}){1,5}$")
 
 
+# «Ho creato il Word: …» l'ha detto Jack, ed e' un resoconto: al «si', procedi» a un'altra domanda diventava «il documento Word che avevi chiesto non l'ho creato» (AI vera, 1/1/2027)
+_OFFRE = re.compile(r"\?|\b(?:vuoi|posso|potrei|preferisc\w+|se ti va|ti va|se ti serve|dimmi|want|shall|should|can i|i can|could|would|if you)\b")
+
+
 def _l_offre_jack(stato: dict, frase: str) -> bool:
     """«Posso metterla in un documento Word…» l'aveva scritto Jack sotto la risposta di prima, e l'utente ha parlato d'altro («cucina qualsiasi, siamo in due»): nascevano due documenti mai chiesti (30/12/2026). Con un «sì», o «mettila in Word», è una richiesta."""
     detti, cerca = stato.get("detti_prima") or [], " ".join(frase.split())[:160]
     if not any(chi == "assistant" and cerca in " ".join(str(t).split()) for chi, t in detti) or any(chi == "user" and cerca in " ".join(str(t).split()) for chi, t in detti):
         return False
+    if not _OFFRE.search(pc_pagina.piano(frase)):
+        return True
     detto = pc_pagina.piano(str(stato.get("user_message") or stato.get("chiesto") or "")[:2000])
     return not (_SI.match(detto) or _LO_VUOLE_COSI.search(detto))
 

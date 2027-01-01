@@ -16,7 +16,7 @@ import random
 import re
 import string
 
-from . import avvisi, azioni_pc, da_riga_a_campi, da_un_file, divisa_dall_app, elenco_visto, estranei, lavoro_pc, menu, nomi_da_esempio, non_trovato, parole_vicine, pc_pagina, pronti_fogli, quello_giusto, questo_computer, truffe, un_file_per_riga, voci_che_mostrano
+from . import avvisi, azioni_pc, da_riga_a_campi, da_un_file, divisa_dall_app, elenco_visto, estranei, lavoro_pc, menu, nomi_da_esempio, non_trovato, parole_vicine, pc_pagina, pronti_fogli, quello_giusto, questo_computer, stesse_cartelle, truffe, un_file_per_riga, voci_che_mostrano
 from .quale_riga import liscio
 
 MASSIMO = 6   # passi fatti dall'app in una richiesta (o in una tappa)
@@ -265,6 +265,8 @@ def primo_sguardo(stato: dict) -> tuple[str, dict] | None:
     attivi = str(stato.get("nomi_attivi") or "")
     if stato.get("modo") == "piano" or not isinstance(chiesto, str) or _NON_LI.search(_A_CHE_ORA_CHIUDE.sub(" ", chiesto) if dopo or lavoro_pc._INDIRIZZO.search(chiesto) else chiesto):
         return None
+    if "pc_file_leggi" in attivi and da_un_file.sul_computer(stato) and estranei.chiesto_da_lui(stato) == chiesto and (due := stesse_cartelle.chiamata(chiesto)):
+        return "pc_file_leggi", due
     if not stato.get("sul_pc"):   # per cercare in un file non serve nessun programma: «mi serve il codice, l'avevo scritto in un file, non mi ricordo dove» (26/12/2026)
         parole = parole_vicine.da_cercare(chiesto) if "pc_file_leggi" in attivi and da_un_file.sul_computer(stato) else ""
         return ("pc_file_leggi", {"azione": "cerca", "cerca": parole}) if parole else None
