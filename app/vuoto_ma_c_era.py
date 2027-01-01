@@ -91,7 +91,17 @@ def _le_righe(a: dict) -> list[tuple[list, list]]:
     return fuori
 
 
-def pulito(stato: dict, a: dict) -> tuple[dict, str, str]:
+def nel_foglio(stato: dict, a: dict) -> tuple[dict, str]:
+    """Le righe da aggiungere a un foglio che c'e' gia' («aggiungimi al foglio dei soci quelli dell'altro elenco»): lo stesso. (la chiamata, la nota)"""
+    righe = a.get("righe")
+    if a.get("che") != "aggiungi" or not isinstance(righe, list) or not righe or not all(isinstance(r, dict) for r in righe):
+        return a, ""
+    nuovo = {"formato": "excel", "righe": [dict(r) for r in righe] + [{}]}   # con una riga sola non sarebbe una tabella
+    _a, nota, _no = pulito(stato, nuovo, unisce=False)
+    return ({**a, "righe": nuovo["righe"][:-1]}, nota) if nota else (a, "")
+
+
+def pulito(stato: dict, a: dict, unisce: bool = True) -> tuple[dict, str, str]:
     """(gli argomenti, la nota per Jack, il rifiuto)"""
     if str(a.get("formato") or "") not in ("excel", "csv", "word", "pdf", "contatti") or a.get("azione") == "cambia_testo" or not (tabelle := _le_righe(a)):
         return a, "", ""
@@ -126,7 +136,7 @@ def pulito(stato: dict, a: dict) -> tuple[dict, str, str]:
                 messi.append(f"{g} di {gente[chi]}")
     nota = f" (Ho riempito io le caselle vuote che negli elenchi letti c'erano: {', '.join(messi[:20])}{f' e altre {len(messi) - 20}' if len(messi) > 20 else ''}. Il file e' gia' giusto, non rifarlo.)" if messi else ""
     nota += f" (Queste caselle le ho lasciate vuote, perche' negli elenchi ci sono due valori diversi: {'; '.join(diversi[:8])}. Dillo all'utente.)" if diversi else ""
-    fuori = [v for chi, v in gente.items() if not any(chi <= s or s <= chi for s in scritti)] if da_persone and len(letti) > 1 and _UNISCE.search(chiede) else []
+    fuori = [v for chi, v in gente.items() if unisce and not any(chi <= s or s <= chi for s in scritti)] if da_persone and len(letti) > 1 and _UNISCE.search(chiede) else []
     if fuori and len(fuori) * 2 < len(gente) and not stato.get("uniti_detti"):
         stato["uniti_detti"] = True
         return a, "", (f"NON SCRITTO: l'utente vuole gli elenchi uniti, e nelle tue righe non ci sono: {', '.join(fuori[:30])}. Rimanda la stessa chiamata con tutti, {len(gente)} in tutto, ognuno una volta sola. "

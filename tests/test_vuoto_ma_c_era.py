@@ -64,4 +64,14 @@ r, volte = jack("chi canta da soprano in coro Irma.xlsx nei Documenti?", [("pc_f
 ver(any("Pace | Nora | soprano" in str(m.get("content")) for m in volte[-1] if m.get("role") == "tool"), "«leggi» dà le righe", [str(m.get("content"))[:200] for m in volte[-1] if m.get("role") == "tool"])
 a = {"formato": "excel", "righe": [["Nome", "Telefono"], ["Marta Conti", ""], ["Dina Moro", ""]]}
 ver(V.pulito({**stato, "messages": [{"role": "user", "content": "x"}], "richiesta_intera": "", "chiesto": "fammi un foglio coi nomi del coro e la colonna del telefono vuota, la riempio io a mano"}, a)[1] == "" and a["righe"][1][1] == "", "la vuole vuota: resta vuota", a)
+# le righe aggiunte a un foglio che c'e' gia'
+w = openpyxl.Workbook()
+w.active.title = "Soci"
+for r in (["Cognome", "Nome", "Telefono", "Mail"], ["Villa", "Sara", "+39 333 555 0464", "sara.villa@posta.test"]):
+    w.active.append(r)
+w.save(DOC / "soci.xlsx")
+AGGIUNGI = [("pc_foglio", {"file": "Documenti/soci.xlsx", "che": "aggiungi", "righe": [{"Cognome": "Conti", "Nome": "Marta", "Telefono": "", "Mail": "marta.conti@posta.test"}, {"Cognome": "Pace", "Nome": "Nora", "Telefono": "333 5550460", "Mail": "nora.pace@posta.test"}]})]
+r, volte = jack("aggiungi a soci.xlsx, nei Documenti, Marta Conti e Nora Pace, coi dati che stanno nel foglio del coro di Irma", LEGGI, AGGIUNGI, *["Ho aggiunto Marta Conti e Nora Pace a soci.xlsx, coi dati del foglio di Irma."] * 4)
+righe = list(openpyxl.load_workbook(DOC / "soci.xlsx").active.iter_rows(values_only=True))
+ver(any(x[0] == "Conti" and str(x[2]).endswith("5550453") for x in righe) and any("il telefono di Marta Conti" in str(m.get("content")) for m in volte[-1] if m.get("role") == "tool"), "anche le righe aggiunte a un foglio", righe)
 fine()

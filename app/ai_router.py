@@ -5915,6 +5915,7 @@ async def _esegui_sistema(stato: dict, nome: str, argomenti: dict) -> str:
         argomenti = pronti_fogli.per_il_pc(argomenti, stato.get("fogli_visti") or (), estranei.intera(stato))
         if argomenti.get("che") == "aggiungi" and pronti_fogli.di_nuovo(estranei.intera(stato)):
             argomenti["anche_doppie"] = True
+        argomenti, riempite = vuoto_ma_c_era.nel_foglio(stato, argomenti)   # il telefono che nell'altro elenco c'era (1/1/2027)
         argomenti = gia_nel_foglio.prima(stato, argomenti, estranei.intera(stato))   # la riga che ha appena scritto lui, un'altra volta (26/12/2026)
     if no := non_chiesto.fermo(stato, "pc_file_leggi" if str(argomenti.get("azione") or "") in ("elenca", "cerca", "leggi", "confronta") or argomenti.get("che") == "guarda" else nome, argomenti, estranei.chiesto(stato)):
         return no
@@ -5924,6 +5925,7 @@ async def _esegui_sistema(stato: dict, nome: str, argomenti: dict) -> str:
             argomenti, esito = nuovo, await _esegui_file(stato, nome, nuovo)
         if argomenti.get("azione") != "confronta":   # guarda e basta
             fine_lavoro.file(stato, argomenti, esito)
+        esito += riempite if nome == pronti_fogli.NOME and not ragionamento.fallito(nome, esito) else ""
         esito += gia_in_elenco.confronto(stato)   # «uno mi sa che ce l'avevamo gia'»: lo guarda l'app
         if programma := riga_aperta.e_il_programma(stato, argomenti, esito):   # «Mensa scolastica» cercato fra i file: e' la finestra aperta, e quello che ci sta dentro glielo fa vedere l'app
             if scrive := sotto_quale_scheda.da_un_file(stato, nome, argomenti):   # «cambia_testo» sul programma aperto: «Vita (cm) 78» e' scrivere 78 in «Vita (cm)» (26/12/2026)
