@@ -187,6 +187,7 @@ from . import scritto_dal_prompt  # «echo Vento > "Vento.txt"» e' la scrittura
 from . import gia_scritto  # «lunedì 18» in un campo che ha gia' 18/01/2027: e' a posto, non e' un gesto a vuoto
 from . import programmi  # «notepad» scritto come comando e' il Blocco note: si apre, non si aspetta che finisca
 from . import colonna_vuota  # una colonna nuova senza niente dentro non e' una colonna fatta
+from . import righe_in_ordine  # le righe aggiunte vanno al loro posto, se il foglio era in ordine di data
 from . import giorni_chiusi  # i giorni delle lezioni, tolti quelli in cui e' chiuso: li conta un programma
 from . import voci_in_ordine  # il lavoro nuovo in cima al curriculum, e non sotto a quello di prima
 from . import trovato_e_letto  # il libretto trovato si apre subito, invece di rispondere a memoria
@@ -6893,6 +6894,8 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
         numero_detto.segna(stato, a, esito, await _foglio_com_e(stato, pc, a))
     if azione == "foglio":
         in_piu = await valori_mancanti.chi_c_e(a, esito, estranei.intera(stato), del_foglio) + await dato_mai_detto.dopo(stato, a, del_foglio) + in_piu
+    if azione == "foglio" and a.get("che") == "aggiungi" and int(esito.get("quanti") or 0):   # il 20 dicembre finito sotto al 29 (1/1/2027)
+        in_piu += await righe_in_ordine.dopo(stato, a, esito, await _foglio_com_e(stato, pc, a), estranei.intera(stato), del_foglio)
     if azione == "foglio" and any(v for _f, v in (stato.get("caselle_dette") or {}).values()):
         in_piu += await _caselle_dette(stato, pc, a, rileggi=True)
     if azione == "foglio" and int(esito.get("quanti") or 0) and somme.chiede_quanto(estranei.intera(stato)):   # «la benzina era 45: quanto viene il totale?» (1/1/2027)

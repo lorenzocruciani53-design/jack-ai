@@ -4517,6 +4517,7 @@ def _aggiungi(L: _Lavoro) -> None:
     scritte = [_riga_nuova(L, t, q, r, r in usate, modelli[(r - primo) % len(modelli)] if modelli else 0, colonne) for q, r in zip(righe, posti)]
     unite = [z for z in f.unite() if modelli and z[1] == z[3] == modelli[-1] and t.c1 <= z[0]]
     _progressivo(t, posti, usate, scritte, modelli)
+    catena = _a_catena(f, t, list(range(gruppo[0], gruppo[1] + 1))) if in_fondo and max(posti) > gruppo[1] else set()
     attributi = {r: _attributi_da(f, modelli[(r - primo) % len(modelli)]) for r in posti if r not in usate and modelli and (spinta or r not in f.righe)}
     L.muovi(_Mossa(t, da=primo if spinta else 0, quante=nuove if spinta else 0, prima=gruppo[0], ultima=gruppo[1], nuova=max(posti) if in_fondo and max(posti) > gruppo[1] else 0))
     f.attributi.update(attributi)
@@ -4528,6 +4529,8 @@ def _aggiungi(L: _Lavoro) -> None:
             L.metti(r, c, casella)
     if unite and any(r not in usate for r in posti):
         _uniscile(f, [(c1, r, c2, r) for r in posti if r not in usate for c1, _r1, c2, _r2 in unite])
+    if catena:
+        _l_ultimo_saldo(L, t, catena, gruppo[1], posti)
     L.righe = posti
     if fila or c_erano:
         giu = lambda r: r + (nuove if spinta and r >= primo else 0)  # noqa: E731
@@ -4535,6 +4538,23 @@ def _aggiungi(L: _Lavoro) -> None:
         for (r, c), k in c_erano.nuove.items():
             L.metti(giu(r), c, k)
         L.altro = lambda: {**({"in_fila": fila} if fila else {}), **c_erano.racconto(t, giu, erano)}
+
+
+def _l_ultimo_saldo(L: _Lavoro, t: _Tabella, catena: set[int], era: int, posti: list[int]) -> None:
+    """«In cassa: =E17», e le righe nuove arrivano alla 20: l'ultimo saldo adesso e' E20 (1/1/2027: il totale in fondo restava quello di prima). «Saldo al 31/12/2026» invece resta li'."""
+    f, adesso = t.foglio, max(posti)
+
+    def cambia(q: conti.Rif) -> bool:
+        if q.foglio(f.nome) != f.chiave or q.tipo != "casella" or q.r1 != era or q.r2 != era or q.c1 != q.c2 or q.c1 not in catena:
+            return False
+        q.r1 = q.r2 = adesso
+        return True
+    for r, cc in list(f.celle.items()):
+        if t.testa <= r <= adesso or any(re.search(r"\d{1,2}[/.-]\d{1,2}|(?:19|20)\d\d", f.si_legge(r, c)) for c, k in cc.items() if type(k[3]) is not str and f.piena(k)):
+            continue
+        for c, k in list(cc.items()):
+            if type(k[3]) is str and (giusta := conti.con_riferimenti(k[3], cambia)) != k[3]:
+                L.metti(r, c, (*k[:3], giusta))
 
 
 # ---- chi nel foglio c'e' gia' (25/12/2026)
@@ -5138,7 +5158,45 @@ def _togli(L: _Lavoro) -> None:
         if r1 in via and any(r not in via for r in range(r1, r2 + 1)):
             raise Errore(f"la casella {lettera(c1)}{r1} («{f.si_legge(r1, c1)[:60]}») e' unita a quelle sotto, fino alla riga {r2}: togliendo solo questa riga sparirebbe quello che c'e' scritto per tutte. {_A_MANO_GRANDE}")
     L.prima, L.come_e = [t.in_parole(r) for r in righe[:_ELENCO]], list
+    agganciate = _scavalca(f, t, via)
     L.muovi(_Mossa(t, tolte=righe))
+    for r, c in agganciate:
+        n = r - sum(x < r for x in via)
+        L.metti(n, c, f.celle[n][c])
+
+
+def _scavalca(f: _Foglio, t: _Tabella, via: set[int]) -> list[tuple[int, int]]:
+    """Il saldo riga per riga quando una riga sparisce: quella sotto riparte da quella sopra, e «in cassa» guarda l'ultima rimasta (1/1/2027: «togli la bolletta che ho messo due volte» non si poteva). Torna le caselle cambiate."""
+    posti, fatte = [r for r in t.dati if r <= t.ultima], []
+    restano = [r for r in posti if r not in via]
+    if not restano or not via & set(posti):
+        return fatte
+    for c in _a_catena(f, t, posti):
+        if type(f.celle.get(posti[0], {}).get(c, _VUOTA)[3]) is not str and posti[0] in via:
+            continue   # si parte da li': senza quella riga il saldo non ha piu' un inizio
+        sopra = lambda r: next((x for x in reversed(restano) if x <= r), None)  # noqa: E731, B023
+
+        def cambia(q: conti.Rif, suo: int = 0) -> bool:
+            if q.foglio(f.nome) != f.chiave or q.tipo != "casella" or q.r1 != q.r2 or q.r1 not in via or q.r1 == suo or not t.c1 <= q.c1 <= t.c2 or (nuova := sopra(q.r1)) is None:
+                return False
+            q.r1 = q.r2 = nuova
+            return True
+        for r, cc in list(f.celle.items()):
+            if r in via:
+                continue
+            for d, k in list(cc.items()):
+                if type(k[3]) is not str or t.testa <= r <= t.ultima and d != c:
+                    continue
+                if r in restano and r == restano[0] and r != posti[0]:   # le prime non ci sono piu': comincia lei, come cominciava la prima
+                    giusta = _portata(f, f.celle[posti[0]][c][3], posti[0], r)
+                elif r in restano:
+                    giusta = conti.con_riferimenti(k[3], cambia)
+                else:   # fuori dalla tabella: solo chi guarda proprio il saldo
+                    giusta = conti.con_riferimenti(k[3], lambda q: q.c1 == q.c2 == c and cambia(q))  # noqa: B023
+                if giusta != k[3]:
+                    f.riga_mia(r)[d] = (*k[:3], giusta)
+                    fatte.append((r, d))
+    return fatte
 
 
 # ------------------------------------------------------------------ una colonna nuova
@@ -5359,10 +5417,13 @@ def _ordina(L: _Lavoro) -> None:
     posti = [r for r in t.dati if r <= t.ultima and any(f.piena(k) for d, k in f.celle.get(r, {}).items() if t.c1 <= d <= t.c2)]
     if len(posti) < 2:
         raise GiaCosi("c'e' una riga sola: e' gia' in ordine")
-    _si_puo_ordinare(L, t, posti)
+    catena = _a_catena(f, t, posti)
+    _si_puo_ordinare(L, t, posti, catena)
     ordine = _in_ordine(f, t, posti, c, bool(a.get("al_contrario")))
     if ordine == posti:
         raise GiaCosi(f"le righe sono gia' in ordine di «{t.nomi.get(c) or lettera(c)}»" + (", dal piu' grande" if a.get("al_contrario") else ""))
+    if c in catena or ordine[0] != posti[0] and any(type(f.celle.get(posti[0], {}).get(d, _VUOTA)[3]) is not str for d in catena):   # si parte da un numero scritto a mano, «in cassa 318,60»: quella riga resta la prima
+        raise Errore(f"il saldo in {_elenco(f'«{t.nomi.get(d) or lettera(d)}»' for d in sorted(catena))} parte dalla riga {posti[0]} e si calcola una riga dopo l'altra: in quest'ordine non tornerebbe. {_A_MANO_GRANDE}")
     L.prima, L.righe, L.in_ordine = [t.in_parole(r) for r in posti[:_ELENCO]], posti, set(posti)
     fissi, vecchie = _a_righe_alterne(t, posti), {r: f.celle.get(r, {}) for r in posti}
     verso = {o: n for n, o in zip(posti, ordine)}   # la riga «o» va al posto «n»
@@ -5371,7 +5432,7 @@ def _ordina(L: _Lavoro) -> None:
             continue
         for d in range(t.c1, t.c2 + 1):
             k, li = vecchie[o].get(d), vecchie[n].get(d)
-            if k is None and li is None:
+            if d in catena or k is None and li is None:
                 continue
             k = k or (f.fondo(o, d), "n", None, None)
             if fissi:   # le righe una bianca e una grigia restano una bianca e una grigia
@@ -5383,6 +5444,34 @@ def _ordina(L: _Lavoro) -> None:
             L.metti(n, d, k)
         f.prestate[n] = o, t.c1, t.c2
     _seguono(L, t, verso)
+
+
+def _a_catena(f: _Foglio, t: _Tabella, posti: list[int]) -> set[int]:
+    """Le colonne come il saldo di cassa, «=E16+C17-D17»: ogni riga guarda quella sopra, tutte allo stesso modo. Quel conto e' del posto e non della riga: in ordine ci vanno le altre colonne, e lui si rifa' (1/1/2027)."""
+    fuori: set[int] = set()
+    if len(posti) < 3 or posti != list(range(posti[0], posti[-1] + 1)):
+        return fuori
+    for c in range(t.c1, t.c2 + 1):
+        formule = [f.celle.get(r, {}).get(c, _VUOTA)[3] for r in posti]
+        if any(type(x) is not str for x in formule[1:]):
+            continue
+        uguali, sopra = set(), False
+        for r, x in zip(posti[1:], formule[1:]):
+            righe = [(q.r1, q.r2, q.tipo) for q in conti.riferimenti(x) if q.foglio(f.nome) == f.chiave and t.c1 <= q.c1 <= t.c2]
+            if any(b != q or tipo != "casella" or b not in (r, r - 1) for b, q, tipo in righe):
+                uguali.add(None)
+                break
+            sopra = sopra or any(b == r - 1 for b, _q, _t in righe)
+
+            def su(q: conti.Rif, r: int = r) -> bool:
+                if q.foglio(f.nome) != f.chiave or not t.c1 <= q.c1 <= t.c2:
+                    return False
+                q.r1 = q.r2 = q.r1 - r + posti[1]
+                return True
+            uguali.add(conti.con_riferimenti(x, su))
+        if sopra and len(uguali) == 1 and None not in uguali and not (type(formule[0]) is str and any(q.foglio(f.nome) == f.chiave and q.r1 in posti and q.r1 != posti[0] for q in conti.riferimenti(formule[0]))):
+            fuori.add(c)
+    return fuori
 
 
 def _in_ordine(f: _Foglio, t: _Tabella, posti: list[int], c: int, al_contrario: bool) -> list[int]:
@@ -5438,7 +5527,7 @@ def _solo_la_sua_riga(L: _Lavoro, formula: str, n: int) -> bool:
     return m is not None and not m.nomi and not m.tabelle and not m.funzioni & (_DAPPERTUTTO | _DI_POSTO) and all(q.r1 == q.r2 == n and not q.dove for q in rif)
 
 
-def _si_puo_ordinare(L: _Lavoro, t: _Tabella, posti: list[int]) -> None:
+def _si_puo_ordinare(L: _Lavoro, t: _Tabella, posti: list[int], catena: set[int] = frozenset()) -> None:
     """Tutto quello che, cambiando l'ordine, resterebbe attaccato alla riga sbagliata."""
     f, libro, dati, prima, ultima = t.foglio, L.libro, set(posti), posti[0], posti[-1]
     if any("hidden" in f.righe[r][1] and _vera(_attributi(f.righe[r][1]).get("hidden")) for r in range(prima, ultima + 1) if r in f.righe):
@@ -5466,6 +5555,8 @@ def _si_puo_ordinare(L: _Lavoro, t: _Tabella, posti: list[int]) -> None:
             z = min(q.c1, q.c2), min(q.r1, q.r2), max(q.c1, q.c2), max(q.r1, q.r2)
             if q.foglio(g.nome if g else "") != f.chiave or not dentro(z) or z[1] <= prima and z[3] >= ultima:
                 continue
+            if catena and (g is f and r in dati and c in catena or z[0] == z[2] in catena and z[1] == z[3]):
+                continue   # il saldo di quel posto: «in cassa» e' sempre l'ultimo
             if g is f and r in dati and t.c1 <= c <= t.c2 and z[1] == z[3] == r:
                 continue   # la sua stessa riga: va con lei
             raise Errore(f"{chi} («={formula[:120]}») guarda proprio {_detta(z)}: con le righe in un altro ordine il conto cambierebbe. {_A_MANO_GRANDE}")

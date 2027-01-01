@@ -563,7 +563,29 @@ def a_catena(W):
 
 
 CATENA = F.riempi_conti(libro(a_catena))
-ver("C4" in no(CATENA, "togli", quale="b") and not no(CATENA, "togli", quale="c") and no(CATENA, "ordina", colonna="Entrata"), "un saldo che guarda la riga di sopra: toglierla o cambiare l'ordine lo romperebbe", (no(CATENA, "togli", quale="b"), no(CATENA, "ordina", colonna="Entrata")))
+for come, formule, saldi in (({"che": "togli", "quale": "b"}, ["=B2", "=C2+B3"], [10, 17]), ({"che": "togli", "quale": "c"}, ["=B2", "=C2+B3"], [10, 15]), ({"che": "togli", "quale": "a"}, ["=B2", "=C2+B3"], [5, 12]), ({"che": "togli", "quale": ["a", "b"]}, ["=B2"], [7]),
+                             ({"che": "ordina", "colonna": "Entrata"}, ["=B2", "=C2+B3", "=C3+B4"], [5, 12, 22])):   # fino al 31/12 non si poteva: «lo romperebbe». Adesso il saldo resta del posto, e si rifa' (1/1/2027)
+    _n, r, w, v = fai(CATENA, come["che"], **{k: x for k, x in come.items() if k != "che"})
+    s, q = w.active, v.active
+    ver([s.cell(i, 3).value for i in range(2, 2 + len(formule))] == formule and [q.cell(i, 3).value for i in range(2, 2 + len(saldi))] == saldi and s.cell(2 + len(formule), 3).value is None, f"un saldo che guarda la riga di sopra, {come}", ([[x.value for x in y] for y in s.iter_rows()], [[x.value for x in y] for y in q.iter_rows()]))
+
+
+def cassa(W):
+    s = W.active
+    s.title = "Cassa"
+    for r in (["Data", "Voce", "Entrate", "Uscite", "Saldo"], ["1/10", "inizio", None, None, 100], ["3/10", "a", 10, None, "=E2+C3-D3"], ["5/10", "b", None, 5, "=E3+C4-D4"], ["7/10", "c", 7, None, "=E4+C5-D5"], [], [None, "Totale", "=SUM(C2:C5)", "=SUM(D2:D5)"], [None, "In cassa", None, None, "=E5"], [None, "Saldo al 31/12/2026", None, None, "=E5"]):
+        s.append(r)
+
+
+CASSA = F.riempi_conti(libro(cassa))
+for quale, saldi, tot in (("b", [100, 110, 117], [17, 0]), ("c", [100, 110, 105], [10, 5]), (["a", "c"], [100, 95], [0, 5])):
+    _n, r, w, v = fai(CASSA, "togli", quale=quale)
+    q = [[x.value for x in y] for y in v["Cassa"].iter_rows(min_row=2)]
+    ver([x[4] for x in q[:len(saldi)]] == saldi and next(x for x in q if x[1] == "In cassa")[4] == saldi[-1] and next(x for x in q if x[1] == "Totale")[2:4] == tot, f"cassa, via {quale}: saldo, totali e «in cassa» tornano", q)
+ver("E3" in no(CASSA, "togli", quale="inizio"), "la riga da cui parte il saldo non si toglie", no(CASSA, "togli", quale="inizio"))
+_n, r, w, v = fai(CASSA, "aggiungi", righe=[["9/10", "d", 3, None]])
+q = {x[1].value: x[4].value for x in v["Cassa"].iter_rows(min_row=2)}
+ver(q["In cassa"] == 115 and q["Saldo al 31/12/2026"] == 112 and q["d"] == 115, "una riga in piu': «in cassa» e' il saldo nuovo, quello di una data resta il suo", q)
 n, r, w, v = fai(CATENA, righe=[["d", 1]])
 ver(w.worksheets[0]["C5"].value == "=C4+B5" and v.worksheets[0]["C5"].value == 23, "aggiungere invece lo continua")
 
