@@ -149,4 +149,11 @@ sola = {"azione": "copia", "cartella": "Documenti/Carte", "file": ["casa.heic"],
 ver(G.sistema(st, "copia", sola) == (sola, "", ""), "e da sola passa")
 giusta = {"azione": "copia", "cartella": "Documenti/Carte", "file": si, "in": "Desktop/Mutuo"}
 ver(G.sistema(st, "copia", giusta) == (giusta, "", ""), "quella giusta passa com'e'")
+# ---- due posti, e il si' e' uno solo: nel cestino finivano anche quelle da copiare (ricontrollo dell'1/1/2027)
+for due in ("Nella cartella Casa, nei Documenti: le bollette del 2020 buttale nel cestino, quelle del 2024 copiale in Commercialista sul desktop. Guarda dentro, che i nomi non dicono l'anno",
+            "Le fatture del 2024 copiale in Commercialista, quelle del 2020 eliminale", "Le fatture del 2024 mettile in Commercialista e quelle del 2023 in Archivio, guarda dentro"):
+    ver(not G.serve(due, "Documenti/Casa"), "due posti: non decide l'app", due)
+for uno in ("Nella cartella Casa le bollette del 2020 buttale nel cestino, guarda dentro che i nomi non dicono l'anno", "Le bollette dal 2021 in giù mettimele nella cartella Da buttare, la data guardala dentro",
+            "Copiami nella cartella Mutuo sul desktop le carte che vuole la banca. Quelle di prima non cancellarle", "Sposta in Commercialista le fatture del 2024 che stanno in Casa, guarda dentro"):
+    ver(G.serve(uno, "Documenti/Casa"), "un posto solo: si'", uno)
 fine()

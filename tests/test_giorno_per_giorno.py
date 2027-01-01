@@ -125,4 +125,20 @@ ver(G.in_fila(con_entro(LASCIA), {**TUTTO, "sezioni": [*TUTTO["sezioni"][:-1], {
 for riga in ("Cancellazione gratuita entro le 18:35 del giorno prima.", "Per assistenza telefonare entro le 19:35.", "La colazione è dalle 7:35.", "Saldo entro le 12:35 in contanti."):
     ver(G.in_fila(con_entro(riga), TUTTO)[2] == "", "queste non sono del programma", (riga, G.in_fila(con_entro(riga), TUTTO)[2][:200]))
 ver(G._ore_di("presentarsi entro le 20") == {"20:00"} and G._ore_di("entro le 20 persone") == set(), "«entro le 20»")
+# ---- nella cartella c'e' anche un altro viaggio, e spariva l'ultimo giorno; e il diario dell'anno scorso (ricontrollo dell'1/1/2027)
+DOCS = {"volo.txt": "Volo Bergamo-Palermo\nlunedì 12 aprile 2027, ore 9:30\ncodice AB12CD", "casa.txt": "Casa Aurora Palermo\n12 aprile 2027, partenza 14 aprile 2027\ncodice HT5566", "gita.txt": "Gita a Cefalù\n13 aprile 2027 ore 10:00\ncodice GT7788",
+        "trieste.txt": "Prenotazione Hotel Miramare Trieste\n3 giugno 2027\ncodice TS9900"}
+CHI2 = "Mi fai il programma giorno per giorno del viaggio di aprile, coi codici?"
+def con(docs, chi=CHI2): return {**stato(chiesto=chi, user_message=chi), "documenti_letti": docs}  # noqa: E704
+TRE = {"formato": "word", "titolo": "Programma", "sezioni": [{"titolo": "Lunedì 12 aprile 2027", "testo": "Ore 9:30 volo per Palermo, AB12CD.\nCasa Aurora, HT5566. La colazione non è compresa nella prenotazione."}, {"titolo": "Martedì 13 aprile 2027", "testo": "Ore 10:00 gita a Cefalù, GT7788.\nPranzo fuori. Rientro in hotel per le 19."},
+       {"titolo": "Mercoledì 14 aprile 2027", "testo": "Entro le 10:00 bagagli fuori dalla stanza dell'hotel.\nLa prenotazione del taxi non è confermata."}]}
+ver(G.in_fila(con(DOCS), TRE) == (TRE, "", ""), "«bagagli fuori dall'hotel» resta, e il giorno anche", G.in_fila(con(DOCS), TRE)[1:])
+a, _n, _no = G.in_fila(con(DOCS), {**TRE, "sezioni": [*TRE["sezioni"][:2], {"titolo": "Mercoledì 14 aprile 2027", "testo": "L'hotel di Trieste l'ho lasciato fuori."}]})
+ver(len(a["sezioni"]) == 3, "un giorno intero non sparisce mai", a["sezioni"])
+TAB = {"formato": "word", "titolo": "Programma", "sezioni": [{"titolo": "Programma", "tabella": [["Giorno", "Ora", "Cosa", "Note"], ["Lunedì 12 aprile 2027", "9:30", "Volo AB12CD", "Casa Aurora HT5566"], ["Martedì 13 aprile 2027", "10:00", "Gita GT7788", "Trieste non è di questo viaggio"], ["Mercoledì 14 aprile 2027", "", "Partenza", "taxi"]]}]}
+a, _n, _no = G.in_fila(con(DOCS), TAB)
+ver([len(r) for r in a["sezioni"][0]["tabella"]] == [4, 4, 4, 4] and a["sezioni"][0]["tabella"][2][3] == "", "nella tabella la casella resta al suo posto", a["sezioni"][0]["tabella"])
+VECCHI = {"volo.txt": "Volo Bergamo-Palermo\nvenerdì 12 giugno, ore 9:30\ncodice AB12CD", "casa.txt": "Casa Aurora Palermo\narrivo venerdì 12 giugno, partenza lunedì 15 giugno\ncodice HT5566", "gita.txt": "Gita a Cefalù\nsabato 13 giugno ore 10:00\ncodice GT7788"}
+DIARIO = {"formato": "word", "titolo": "Programma", "sezioni": [{"titolo": "Venerdì 12 giugno", "testo": "Ore 9:30 volo per Palermo, AB12CD. Casa Aurora, HT5566"}, {"titolo": "Sabato 13 giugno", "testo": "Ore 10:00 gita a Cefalù, GT7788"}, {"titolo": "Lunedì 15 giugno", "testo": "Partenza"}]}
+ver(G.in_fila(con(VECCHI, "Mi fai il diario giorno per giorno del viaggio di giugno scorso?"), DIARIO)[0] == DIARIO, "vale il giorno scritto nei biglietti")
 fine()

@@ -44,11 +44,28 @@ _SOLO_LE_DATE = re.compile(r"\b(?:scad\w+|valid\w|in regola|entro [^,.;:]{1,40})
 _ALTRE_REGOLE = re.compile(r"\bnelle (?:\w+ )?cartelle\b|\bquell[ei] che (?:non ho|gia ho|ho gia|mi mancano|non ci sono)\b|\b(?:doppi\w*|doppion\w|uguali)\b")
 
 
+_VIA = re.compile(r"\b(?:cestin(?:a|are|i)|butt(?:a|are|i)|elimin(?:a|are|i)|cancell(?:a|are|i)|trash|delete)[a-z]{0,4}\b|\b(?:nel|al) cestino\b")
+_TIENI = re.compile(r"\b(?:spost(?:a|are|i|ate)|cop(?:ia|iare|iar|i|iate)|mett(?:i|ere|er|ete)|raccogli|radun(?:a|are|i)|raggrupp(?:a|are|i)|archivi(?:a|are)|zipp(?:a|are|i)|comprim(?:i|ere)|move|copy|gather|collect)[a-z]{0,4}\b(?! (?:tutt\w )?(?:nel|al) cestino)")
+_NON_DAVVERO = re.compile(r"\b(?:non|senza|da|mai|don'?t|not|without)(?: (?:mi|me|ce|le|li|la|lo|ne))? $")
+_IN_UNA = re.compile(r"\b(?:in|nella cartella|nella|nel|dentro|cartella) [«\"“]?([A-ZÀ-Ý][\w’']{2,30})")
+_NON_E_UN_POSTO = {"documenti", "download", "downloads", "desktop", "scrivania", "immagini", "word", "excel", "pdf"}
+
+
+def _due_posti(chiesto, piano: str, cartella) -> bool:
+    davvero = lambda cerca: any(not _NON_DAVVERO.search(piano[max(0, m.start() - 16):m.start()]) for m in cerca.finditer(piano))  # noqa: E731
+    if davvero(_VIA) and davvero(_TIENI):
+        return True
+    da = {liscio(p) for p in re.split(r"[\\/ ]", str(cartella or "")) if p}
+    return len({liscio(m[1]) for m in _IN_UNA.finditer(str(chiesto or "")[:6000])} - da - _NON_E_UN_POSTO) > 1
+
+
 def serve(chiesto, cartella="") -> bool:
     """Alcuni file, scelti per quello che c'e' scritto dentro, da mettere da un'altra parte. «Quelli scaduti» e basta no: le date le conta gia' entro_quando.py; e chi li divide in piu' cartelle ha in_ordine.py."""
     from . import entro_quando, in_ordine   # solo qui: si appoggiano a mezzo PC
     piano = _piano(chiesto)
     if not (_MUOVE.search(piano) and _DENTRO.search(piano) and re.search(rf"\b{_COSE}\b", piano) and _DOVE.search(str(chiesto or "")[:6000])) or _UNA_PER.search(piano) or _TUTTI.search(piano) or _ALTRE_REGOLE.search(piano):
+        return False
+    if _due_posti(chiesto, piano, cartella):   # «quelle del 2020 nel cestino, quelle del 2024 in Commercialista»: un si' solo non dice dove, e nel cestino finivano tutte (1/1/2027)
         return False
     if entro_quando.limite(chiesto) and not _DENTRO.search(_SOLO_LE_DATE.sub(" ", piano)):
         return False

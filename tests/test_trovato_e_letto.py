@@ -57,5 +57,17 @@ for chiede in ("Dove sta il libretto della stufa?", "In quale documento c'è scr
     ver(not quale(chiede, UNO), f"non serve: {chiede}", quale(chiede, UNO))
 for chiede in ("Che vuol dire AL 07 sulla stufa? Il libretto è nei Download", "Trovami il libretto della stufa e dimmi che vuol dire AL 07", "Ogni quanto va pulita la stufa? Guarda nel libretto, sta nei Download"):
     ver(quale(chiede, UNO) == "Download/libretto.pdf", f"serve: {chiede}", quale(chiede, UNO))
+
+# la parola cercata sta in un documento che parla d'altro (ricontrollo dell'1/1/2027)
+PENALE = "Se disdico la palestra prima della fine, quanto pago di penale? Il contratto è nei Documenti"
+for tipo in ("txt", "docx", "pdf"):
+    casa(**{f"palestra__{tipo}": "PALESTRA FIT\nAbbonamento annuale 480 euro.\nRecesso anticipato: si paga il 30% delle rate che restano.", f"affitto__{tipo}": "CONTRATTO DI AFFITTO\nPenale per disdetta anticipata: 1.500 euro."})
+    _r, volte = jack(PENALE, CERCA("Documenti", "penale"), *["Il 30% delle rate che restano."] * 4)
+    ver("30% delle rate" in strumento(volte)[0] and "1.500" not in strumento(volte)[0], f"apre quello della palestra ({tipo})", strumento(volte)[:1])
+casa(affitto__txt="CONTRATTO DI AFFITTO\nPenale per disdetta anticipata: 1.500 euro.")
+_r, volte = jack(PENALE, CERCA("Documenti", "penale"), *["Non trovo il contratto della palestra."] * 4)
+ver("non si parla mai di «palestra»" in strumento(volte)[0], "se non c'e', lo dice a chi risponde", strumento(volte)[:1])
+for chiede, cerca, testo in ((CHIEDE, "AL 07", LIBRETTO), ("Quanto pago di penale se lascio la casa prima?", "penale", "CONTRATTO DI LOCAZIONE\nPenale: due mensilità. La casa si riconsegna imbiancata."), ("Ogni quanto cambio il filtro? Il libretto è nei Download", "filtro", "Sostituire i filtri ogni 6 mesi"), ("Che penale c'è?", "penale", "Penale 300 euro")):
+    ver(not trovato_e_letto.di_altro(chiede, cerca, testo), "ne parla", (chiede, trovato_e_letto.di_altro(chiede, cerca, testo)))
 ver(casa_finta.BASE.exists(), "la casa finta")
 fine()

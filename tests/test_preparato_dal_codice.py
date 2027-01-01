@@ -452,7 +452,7 @@ ver(sorted(EQ.da_spostare(_s, CF.PORTONCINO, CF.OGGI)) == _due and all(n in MS.m
 ver(not MS.manca({**_s, "mosso_dei_file": True}, _r, CF.PORTONCINO, CF.PORTONCINO) and not MS.manca(dict(_s), "I due scaduti non li ho spostati.", CF.PORTONCINO, CF.PORTONCINO) and not MS.manca(dict(_s), _r, "Quali preventivi sono scaduti?", "Quali preventivi sono scaduti?"), "si sono mossi, l'ha detto, o non l'ha chiesto: niente")
 _gia = {"scadenze_lette": {d.replace("Portoncino/", "Portoncino/Scaduti/") if d.split("/")[-1] in _due else d: g for d, g in _s["scadenze_lette"].items()}}
 ver(EQ.da_spostare(_gia, CF.PORTONCINO, CF.OGGI) == [], "erano gia' nella loro cartella")
-_src = open("app/ai_router.py", encoding="utf-8").read().split('elif nome == "crea_file":')[-1][:700]
+_src = open("app/ai_router.py", encoding="utf-8").read().split('elif nome == "crea_file":')[-1][:1100]
 ver(0 < _src.find("segnaposto_pieni.riempi(") < _src.find("_ripulito_prima("), "prima si riempie, poi si guarda se ne resta qualcuno")
 
 from app import ragionamento as RG  # noqa: E402

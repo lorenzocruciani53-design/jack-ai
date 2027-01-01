@@ -12,7 +12,7 @@ from __future__ import annotations
 import re
 import time
 
-from . import conti_a_programma, programmino
+from . import conti_a_programma, estranei, programmino
 from .quale_riga import liscio
 
 TEMPO, GETTONI, PENSA = 70, 2600, 2500
@@ -108,20 +108,46 @@ def _quanto(v) -> str:
     return conti_a_programma._bello(round(v, 2)) if isinstance(v, (int, float)) and not isinstance(v, bool) else ""
 
 
+_UNA_SOLA = re.compile(r"\b(?:cost\w+|spend\w+|dura\w*|consum\w+|pes\w+) (?:di )?(?:meno|piu')|\b(?:il|la|lo) piu' \w+|\bpiu' (?:economic|convenient|vicin|adatt)\w+|\bconvien\w+|\bmeno car\w|\bmiglior\w*|\b(?:cheapest|best|nearest|fastest)\b|\bqual e'|\bqual'e'|\bquale\b")
+_TUTTE = re.compile(r"\b(?:quali|quell[ie] che|tutt[ie] quell[ie]|which ones|which of)\b")
+
+
+def le_vuole_tutte(chiesto) -> bool:
+    """«Quali corsi posso fare?», «quali armadi ci stanno?»: ne vanno bene tre, e gliene si diceva uno (1/1/2027)."""
+    piano = _piano(chiesto)
+    return bool(_TUTTE.search(piano)) and not _UNA_SOLA.search(piano)
+
+
 def nota(stato: dict, fatti: dict) -> str:
+    tutte = le_vuole_tutte(estranei.intera(stato) or "") and len(buone := [r for r in fatti["righe"] if not r["no"]]) > 1
     righe = "\n".join(f"- {r['chi']}: " + (f"NON va bene: {r['no']}" if r["no"] else "va bene") + (f" (in tutto {q})" if (q := _quanto(r["totale"])) else "") for r in fatti["righe"][:60])
-    giusta = f"QUELLA GIUSTA: {fatti['scelta']}" + (f", in tutto {_quanto(fatti['totale'])}" if fatti["totale"] is not None else "") if fatti["scelta"] else "NON NE VA BENE NESSUNA"
-    fuori = (f"\n\nPROVATO DAL COMPUTER, tutte le regole su ogni voce. Vale questo, non rifare i conti:\n{righe}\n{giusta}.\nRispondi con questa: qual e', quanto spende e di che cosa e' fatta la cifra, e in una riga perche' non va quella che sembrava la migliore, se ce n'e' una."
+    giusta = f"QUELLA GIUSTA: {fatti['scelta']}" + (f", in tutto {_quanto(fatti['totale'])}" if fatti["totale"] is not None else "") if fatti["scelta"] else "NESSUNA VA BENE"
+    if tutte:
+        giusta = "VANNO BENE TUTTE QUESTE: " + ", ".join(r["chi"] for r in buone)
+    fuori = (f"\n\nPROVATO DAL COMPUTER, tutte le regole su ogni voce. Vale questo, non rifare i conti:\n{righe}\n{giusta}.\n" + ("Rispondi dicendole tutte, una per riga, coi dati che gli servono; quelle che non vanno in una riga, col perche'." if tutte else
+             "Rispondi con questa: qual e', quanto spende e di che cosa e' fatta la cifra, e in una riga perche' non va quella che sembrava la migliore, se ce n'e' una.")
              + ("\nDeciso senza che l'utente l'abbia detto (dillo solo se gli cambia qualcosa): " + "; ".join(fatti["note"][:4]) if fatti["note"] else ""))
     stato.setdefault("letti_pc", []).append(fuori)
     return fuori
 
 
-def sicura(fatti: dict, detta: str, prima: str) -> str:
-    """La risposta nomina proprio quella. Se no si dice in due parole, e basta."""
-    nomi = [w for w in re.findall(r"[^\W_]{3,}", liscio(fatti["scelta"]))]
-    if not nomi or all(w in liscio(detta) for w in nomi[-1:]):
+def _solo_sue(nome: str, righe: list[dict]) -> list[str]:
+    """Le parole che ha solo lei: di «Armadio Corallo (2 ante)», corallo."""
+    pezzi = lambda x: re.findall(r"[^\W_]{3,}", liscio(x))  # noqa: E731
+    altre = {w for r in righe if r["chi"] != nome for w in pezzi(r["chi"])}
+    fuori_parentesi = pezzi(re.sub(r"\([^)]*\)", " ", nome))
+    return [w for w in fuori_parentesi if w not in altre] or [w for w in pezzi(nome) if w not in altre] or fuori_parentesi[-1:]
+
+
+def sicura(fatti: dict, detta: str, prima: str, chiesto="") -> str:
+    """La risposta nomina proprio quella, o tutte quelle che vanno bene. Se no si dice in due parole, e basta."""
+    buone = [r for r in fatti["righe"] if not r["no"]]
+    if le_vuole_tutte(chiesto) and len(buone) > 1:
+        c_e = lambda t: all(any(w in liscio(t) for w in _solo_sue(r["chi"], fatti["righe"])) for r in buone)  # noqa: E731
+        return detta if c_e(detta) else prima if c_e(prima) else "Vanno bene:\n" + "\n".join(f"- **{r['chi']}**" + (f": {q}" if (q := _quanto(r["totale"])) not in ("", "0") else "") for r in buone[:30])
+    nomi = _solo_sue(fatti["scelta"], fatti["righe"])
+    if not nomi or any(w in liscio(detta) for w in nomi):
         return detta
-    if all(w in liscio(prima) for w in nomi[-1:]):
+    if any(w in liscio(prima) for w in nomi):
         return prima
     return f"**{fatti['scelta']}**" + (f": in tutto {_quanto(fatti['totale'])}." if fatti["totale"] is not None else ".")

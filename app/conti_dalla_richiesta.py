@@ -127,6 +127,19 @@ _DELLE_RATE = re.compile(r"(?i)\b(?:rat[ae]|pagament\w|pagar\w*|versament\w|pres
 _D_ALTRO = re.compile(r"(?i)\b(?:contratt\w|disdett\w|abbonament\w|garanzi\w|scuol\w|cors[oi]|vacanz\w|lavor[oi]|assicurazion\w|polizz\w|affitt\w|offert\w|promozion\w|iscrizion\w|se (?:vuoi|ogni|paghi|versi|aggiungi|preferisci)|prima del(?:la)? scadenza|in anticipo|if you)\b")
 
 
+# «Con 100 euro al mese invece l'ultima rata sarebbe il 5 agosto 2028», «se saltasse un mese slitterebbe al 5 marzo»: e' un altro conto, non questo (1/1/2027: gli si metteva la data di questo)
+_SE_FOSSE = re.compile(r"(?i)\b(?:invece|altrimenti|diversamente|ipotesi|instead|otherwise)\b|\b(?:slitt|finir|arriv|dur|divent|cambi|allung|accorc|spost|termin|conclud)[a-z]{0,6}ebbe(?:ro)?\b|\bse (?:[^\W\d_]{1,12} ){0,3}[^\W\d_]{2,12}(?:asse|esse|isse|assi|essi|issi|assero|essero|issero|assimo|essimo|issimo)\b|\bse (?:salt|aument|diminu|alz|abbass|raddopp|dimezz|dai|date|paghi|pagate|versi)[a-z]*\b|\bwould\b")
+_CON_QUANTO = re.compile(r"(?i)\b(?:con|a|with) (\d[\d.,]*) ?(?:€|euro)|\b(?:con|with) € ?(\d[\d.,]*)")
+
+
+def _e_un_altro_conto(frase: str, fatti: dict) -> bool:
+    if _SE_FOSSE.search(frase):
+        return True
+    suoi = {round(float(v), 2) for r in fatti["righe"] for v in r.values() if isinstance(v, (int, float)) and not isinstance(v, bool)}
+    dette = [n for m in _CON_QUANTO.finditer(frase) for n in conti_fatti._numeri((m[1] or m[2]).strip(".,"))]
+    return bool(dette) and not any(round(float(n), 2) in suoi for n in dette)
+
+
 def _detta(chiesto: str, g: int, me: int, a: int) -> bool:
     """La data, o il mese, l'ha detto l'utente: «il contratto scade a fine giugno del 2028», «30/06/2028»."""
     nome = MESI[me - 1]
@@ -147,7 +160,7 @@ def la_fine(stato: dict, risposta):
         g, me, a = int(m["g"] or m["g2"] or 0), MESI.index(mese.lower()) + 1 if mese else int(m["m2"]), int(m["a"] or m["a2"] or m["a3"])
         inizio = max(risposta.rfind(x, 0, m.start()) for x in ("\n", ". ", "; ", ": ", "! ", "? ")) + 1
         frase = risposta[inizio:m.end()]
-        if not 1 <= me <= 12 or _detta(detti, g, me, a) or _D_ALTRO.search(frase) or not _DELLE_RATE.search(frase) and len(re.findall(r"[^\W\d_]{3,}", risposta[inizio:m.start()])) > 1:   # «il contratto finisce il 30/06/2028»: non sono le rate
+        if not 1 <= me <= 12 or _detta(detti, g, me, a) or _D_ALTRO.search(frase) or _e_un_altro_conto(frase, fatti) or not _DELLE_RATE.search(frase) and len(re.findall(r"[^\W\d_]{3,}", risposta[inizio:m.start()])) > 1:   # «il contratto finisce il 30/06/2028»: non sono le rate
             return m[0]
         if g and (g, me, a) in ci_sono and (g, me, a) != (ultima.day, ultima.month, ultima.year) and len(ci_sono) == len(date):
             in_mezzo = re.sub(r"\d[\d.,]*", lambda n: " " if conti_fatti._numeri(n[0].strip(".,")) & della_fine else n[0], m[0][:m.start("g" if m["g"] else "g2") - m.start()])

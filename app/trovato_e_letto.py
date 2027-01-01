@@ -35,5 +35,21 @@ def quale(stato: dict, azione: str, testo) -> str:
     return dove if _SI_LEGGE.search(dove) and da_un_file.si_legge(dove) and corto not in gia else ""
 
 
+_LA_COSA = re.compile(r"\b(?:il|lo|la|l'|i|gli|le|un|uno|una|un'|del|dello|della|dell'|dei|degli|delle|al|allo|alla|all'|dal|dalla|dall'|nel|nella|nell'|sul|sulla|sull'|col|mio|mia|nostro|nostra|the|my|our) ?([a-z]{5,})")
+_DI_TUTTI = re.compile(r"^(?:contratt|document|fogl|cartell|pagin|librett|manual|lettera|ricevut|bollett|fattur|testo|download|deskt|scrivan|prima|dopo|fine|mese|anno|giorn|settiman|volta|scadenz|data|date|parte|cosa|cose|punto|regol|condizion|clausol|articol|righe|nome|numero|prezz|cost|soldi|euro|stess|altr|"
+                       r"primo|secondo|ultim|prossim|risposta|domand|motiv|modo|caso|penal|disdett|recess|pagament|rata|rate|somma|total|computer|mail|allegat|contract|document|file|letter|folder|answer)")
+
+
+def di_altro(chiesto, cercata, testo) -> str:
+    """La cosa di cui parla la domanda, se nel documento trovato non c'e' nemmeno nominata: «se disdico la palestra quanto pago di penale?», e la penale trovata era quella dell'affitto (1/1/2027)."""
+    cosa, dentro = set(re.findall(r"[a-z]{4,}", liscio(str(cercata or "")))), liscio(str(testo or "")[:200_000])
+    dette = [w for w in dict.fromkeys(_LA_COSA.findall(liscio(str(chiesto or "")[:3000]).replace("’", "'"))) if not _DI_TUTTI.match(w) and w not in cosa]
+    return dette[0] if dette and not any(w[:max(4, len(w) - 2)] in dentro for w in dette) else ""
+
+
+def non_parla(cosa: str, dove: str) -> str:
+    return f"\n(Dall'app: ATTENZIONE, in «{dove}» non si parla mai di «{cosa}»: quello che c'e' scritto puo' essere di un'altra cosa. Prima di rispondere guarda negli altri documenti; se non c'e', dillo, e non dare questi numeri come se fossero i suoi.)"
+
+
 def detto(cercata, dove: str) -> str:
     return f"\n(Dall'app: «{str(cercata or '')[:80]}» sta solo in «{dove}», e l'ho gia' aperto. Per quello che ha chiesto l'utente valgono le parole e i numeri scritti qui sopra, non quello che sai tu.)"

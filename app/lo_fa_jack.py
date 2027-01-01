@@ -88,7 +88,7 @@ _VUOLE_SAPERLO = re.compile(r"^\W*(?:(?:in|su|con|nel|sul) \w{2,14} )?come (?!al
 
 # Una riga di un elenco che ha scritto Jack, e quando e' proprio l'elenco che conta: «la prima», «tutti e due».
 _UNA_RIGA_SUA = re.compile(r"(?m)^[ \t]{0,8}(?:[-*•·–|]|\d{1,3}[.)])[ \t].*$")
-_NE_SCEGLIE_UNA = re.compile(r"\W*(?:(?:s[iì]|ok|va bene|certo|perfetto)\W+)?(?:l[aeo]\b|l['’]|il\b|i\b|gli\b|quell|quest|entramb|tutt|solo|anche|numero|n\.|\d|the\b|both|all\b)", _I)
+_NE_SCEGLIE_UNA = re.compile(r"\W{0,6}(?:(?:s[iì]|ok|va bene|certo|perfetto)\W{1,6})?(?:l[aeo]\b|l['’]|il\b|i\b|gli\b|quell|quest|entramb|tutt|solo|anche|numero|n\.|\d|the\b|both|all\b)", _I)
 
 
 def _scelto_da_lui(stato: dict) -> str:

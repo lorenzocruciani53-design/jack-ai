@@ -5,7 +5,7 @@ import openpyxl
 import casa_finta
 from casa_finta import DOC, fine, jack, pulita, ver
 
-from app import colonna_vuota as V, conti_a_programma as C
+from app import colonna_vuota as V, conti_a_programma, conti_a_programma as C
 
 D = datetime.date
 CHIEDE = ("Ho una ditta di traslochi. Nel foglio mezzi.xlsx, nei Documenti, c'è scritto quando li ho immatricolati e quando hanno fatto l'ultima revisione. Mi aggiungi una colonna con entro quando va fatta la prossima? La prima si fa dopo quattro anni, poi ogni due anni, "
@@ -85,4 +85,27 @@ for si in (CHIEDE, "aggiungi una colonna con la scadenza: l'abbonamento dura dod
     ver(C.a_regola(si), f"si': {si[:60]}")
 for no in ("colora di rosso la colonna Scadenza", "ordina per la colonna Scadenza", "togli la colonna Note", "aggiungi una colonna Telefono", "che cosa c'è nella colonna Prezzo?", "Scrivi una lettera a quelli che non hanno pagato", "", None):
     ver(not C.a_regola(no), f"no: {str(no)[:60]}")
+# ---- una la riempie lui, e una domanda non cambia il foglio (ricontrollo dell'1/1/2027)
+PROG_UNA = """```python
+righe = []
+for r in fogli["Mezzi"]:
+    b = data(r["Immatricolato il"])
+    righe.append({"chi": r["Targa"], "Scadenza": data(b.year + 30, 1, 1), "Stato": "ok"})
+totali = {"ok": 4}
+note = []
+```"""
+DUE = "In mezzi.xlsx, nei Documenti, aggiungimi una colonna con la scadenza della prossima revisione, ogni due anni dall'ultima, e un'altra colonna Meccanico dove ci scrivo io chi la fa."
+coi_valori = [("pc_foglio", {"file": "Documenti/mezzi.xlsx", "che": "colonna", "nome_colonna": "Scadenza", "valori": ["20/05/2027", "11/03/2027", "18/10/2026", "01/07/2027"]})]
+casa_finta.RIGA[0] = lambda m, *a, **k: PROG_UNA.replace(', "Stato": "ok"', "") if "Scrivi programmini Python" in str(m[0]["content"]) else None
+for mosse in ([coi_valori, vuota("Meccanico")], [vuota("Meccanico"), coi_valori]):
+    prepara()
+    jack(DUE, LEGGI, *mosse, *["Ho aggiunto le due colonne."] * 3)
+    t = foglio()
+    ver(all(x[t[0].index("Meccanico")] is None for x in t[1:]) and all(x[t[0].index("Scadenza")] for x in t[1:]), "quella del meccanico resta vuota", t)
+casa_finta.RIGA[0] = lambda m, *a, **k: PROG_UNA if "Scrivi programmini Python" in str(m[0]["content"]) else None
+for chiede in ("In mezzi.xlsx, nei Documenti, nella colonna Ultima revisione ci sono le date: chi è scaduto, se la revisione si fa ogni due anni? Non cambiare niente nel file.", "Guarda in mezzi.xlsx, nei Documenti, la colonna Ultima revisione: la revisione scade ogni due anni. Quali sono già scaduti?"):
+    prepara()
+    jack(chiede, LEGGI, *["È scaduto solo il terzo."] * 4)
+    ver(foglio()[0] == ["Targa", "Immatricolato il", "Ultima revisione"], "una domanda non aggiunge colonne", (chiede, foglio()[0]))
+ver(conti_a_programma.a_regola(DUE) and conti_a_programma.da_scrivere(DUE) and not conti_a_programma.a_regola("Stanno tutti e due nei Documenti. Riempimi la colonna «Dovevano esserci» e dimmi quali non tornano."), "«tutti e due» non e' una scadenza")
 fine()

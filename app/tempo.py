@@ -593,7 +593,7 @@ def _pezzi(t: str) -> list[tuple[int, str]]:
 
 def calcola(espressione: str, adesso: datetime | None = None) -> str | None:
     """Un conto con date o ore. None se nell'espressione non ce ne sono (ci pensa la calcolatrice dei numeri)."""
-    testo = " ".join((espressione or "").replace("−", "-").replace("–", "-").split())
+    testo = " ".join(re.sub(r"[\"'«»“”„`]", " ", espressione or "").replace("−", "-").replace("–", "-").split())   # «"2027-06-19 20:30" + 3 minuti»: dieci volte di fila «non riesco a leggerlo» (1/1/2027)
     adesso = (adesso or datetime.now()).replace(tzinfo=None, second=0, microsecond=0)
     if len(testo) > 200 or not _MOMENTO.search(testo):
         return None

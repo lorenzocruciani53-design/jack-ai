@@ -158,22 +158,57 @@ _COL_NOME = re.compile(r"\b(luned[iì]|marted[iì]|mercoled[iì]|gioved[iì]|ven
 _LASCIATA_FUORI = re.compile(r"\bfuori\b|\bnon (?:fa|fanno|c['’]entra\w*|e['’]|è|riguarda\w*)\b|\besclus\w+|\baltro viaggio\b|\bnot part\b|\bleft out\b", _I)
 
 
-def _ovunque(x, fai):
-    """La stessa correzione in ogni testo della chiamata."""
-    return fai(x) if isinstance(x, str) else [y for v in x if (y := _ovunque(v, fai)) not in ("", None) or v in ("", None)] if isinstance(x, list) else {k: _ovunque(v, fai) for k, v in x.items()} if isinstance(x, dict) else x
+def _ovunque(x, fai, riga: bool = False):
+    """La stessa correzione in ogni testo della chiamata. Nella riga di una tabella una casella svuotata resta al suo posto."""
+    if riga and isinstance(x, list):
+        return [_ovunque(v, fai, True) for v in x]
+    return fai(x) if isinstance(x, str) else [y for v in x if (y := _ovunque(v, fai, True)) not in ("", None) or v in ("", None)] if isinstance(x, list) else {k: _ovunque(v, fai) for k, v in x.items()} if isinstance(x, dict) else x
 
 
-def _raddrizza(a: dict, giorni: dict, altri: list[dict]) -> tuple[dict, str]:
+_PAROLE_DI_TUTTI = {"hotel", "albergo", "prenotazione", "prenotazioni", "conferma", "biglietto", "biglietti", "viaggio", "viaggi", "treno", "treni", "volo", "voli", "nave", "casa", "camera", "appartamento", "ristorante", "gita", "escursione", "escursioni", "noleggio", "parcheggio", "villa",
+                    "residence", "ostello", "traghetto", "traghetti", "autobus", "ospite", "ospiti", "partenza", "arrivo", "ritorno", "andata", "booking", "reservation", "flight", "train", "ticket", "pensione", "agriturismo", "museo", "visita", "tour", "cena", "pranzo"}
+
+
+def _esiste(anno: int, mese: int, giorno: int) -> bool:
+    try:
+        return bool(datetime.date(anno, mese, giorno))
+    except ValueError:
+        return False
+
+
+def _e_un_giorno(s, giorni: dict) -> bool:
+    return isinstance(s, dict) and bool(numeri_in_ordine._date(" ".join(str(s.get("titolo") or "").split()), min(giorni)))
+
+
+def _giorni_scritti(stato: dict) -> dict:
+    """{(giorno, mese): «vene»}: il giorno della settimana scritto nei documenti accanto a una data senza l'anno. Il diario del viaggio dell'anno scorso: nei biglietti c'e' «venerdì 12 giugno», e vale quello (1/1/2027)."""
+    scritti = {}
+    for testo in (stato.get("documenti_letti") or {}).values():
+        for m in _COL_NOME.finditer(str(testo)[:60_000]):
+            k = (int(m[3]), _MESI.index(m[4].lower()) + 1)
+            if not m[5]:
+                scritti[k] = m[1].lower()[:4]
+    return scritti
+
+
+def _raddrizza(a: dict, giorni: dict, altri: list[dict], stato: dict | None = None) -> tuple[dict, str]:
     """«lunedì 18 aprile 2027» era una domenica, e in fondo al foglio per i genitori «l'albergo di Trieste l'ho lasciato fuori»: il giorno lo sa il calendario, e quello che Jack ha lasciato fuori lo dice in chat (1/1/2027, con un'AI vera, due volte su due)."""
     primo, ultimo, cambiati, tolte = min(giorni), max(giorni), {}, []
-    segni = [s.lower() for e in altri for s in (e["codice"], e["titolo"]) if len(s) > 3] + [p.lower() for e in altri for p in re.findall(r"\b[A-ZÀ-Ý][a-zà-ÿ]{4,}\b", e["titolo"])]
+    suoi = " ".join(str(t) for d, t in ((stato or {}).get("documenti_letti") or {}).items() if _corto(d) in {e["doc"] for lista in giorni.values() for e in lista}).lower()
+    # Le parole che dicono proprio quell'altro viaggio: «Trieste» si', «hotel» e «prenotazione» no (1/1/2027: «bagagli fuori dalla stanza dell'hotel» spariva, e con lei l'ultimo giorno)
+    segni = [s.lower() for e in altri for s in (e["codice"], e["titolo"]) if len(s) > 3] + [p.lower() for e in altri for p in re.findall(r"\b[A-ZÀ-Ý][a-zà-ÿ]{4,}\b", e["titolo"]) if p.lower() not in _PAROLE_DI_TUTTI and not re.search(rf"\b{re.escape(p.lower())}\b", suoi)]
+    scritti = _giorni_scritti(stato or {})
+    storti = any(_GIORNI["it"][datetime.date(primo.year, mm, gg).weekday()][:4] != nome for (gg, mm), nome in scritti.items() if _esiste(primo.year, mm, gg))   # nei documenti i giorni sono di un altro anno
 
     def giorno(m: re.Match) -> str:
         try:
             g = datetime.date(int(m[5] or primo.year), _MESI.index(m[4].lower()) + 1, int(m[3]))
         except ValueError:
             return m[0]
-        giusto = _GIORNI["it"][g.weekday()]
+        giusto = next((x for x in _GIORNI["it"] if x[:4] == scritti.get((g.day, g.month))), None) if not m[5] else None
+        if not giusto and storti and not m[5]:
+            return m[0]
+        giusto = giusto or _GIORNI["it"][g.weekday()]
         if not primo - datetime.timedelta(1) <= g <= ultimo + datetime.timedelta(1) or m[1].lower()[:4] == giusto[:4]:
             return m[0]
         cambiati[f"{m[1]} {m[3]}"] = f"{giusto} {m[3]}"
@@ -190,9 +225,12 @@ def _raddrizza(a: dict, giorni: dict, altri: list[dict]) -> tuple[dict, str]:
                     continue
             righe.append(_COL_NOME.sub(giorno, " ".join(resta) if len(resta) < len(pezzi) else r))
         return "\n".join(righe)
+    a_prima = a
     nuovo = {k: _ovunque(v, testo) if k in ("sezioni", "testo", "titolo", "tabella", "fogli", "righe", "diapositive") else v for k, v in a.items()}
     if tolte and isinstance(nuovo.get("sezioni"), list):   # «Nota», e sotto non c'e' piu' niente
         nuovo["sezioni"] = [s for v, s in zip(a["sezioni"], nuovo["sezioni"]) if not isinstance(s, dict) or v == s or nessuno_fuori._tutto({k: x for k, x in s.items() if k != "titolo"}).strip()] if len(nuovo["sezioni"]) == len(a["sezioni"]) else nuovo["sezioni"]
+    if tolte and isinstance(nuovo.get("sezioni"), list) and isinstance(a_prima.get("sezioni"), list) and len([s for s in nuovo["sezioni"] if _e_un_giorno(s, giorni)]) < len([s for s in a_prima["sezioni"] if _e_un_giorno(s, giorni)]):   # un giorno intero non sparisce mai
+        nuovo, tolte = {**nuovo, "sezioni": _ovunque(a_prima["sezioni"], lambda t: _COL_NOME.sub(giorno, t))}, []
     if not cambiati and not tolte:
         return a, ""
     return nuovo, (("\nIL GIORNO DELLA SETTIMANA l'ha corretto l'app nel documento, col calendario: " + ", ".join(f"«{v}» e' «{n}»" for v, n in list(cambiati.items())[:8]) + ". Dillo giusto anche nella risposta." if cambiati else "")
@@ -205,7 +243,7 @@ def in_fila(stato: dict, a: dict) -> tuple[dict, str, str]:
     chiesto, oggi = estranei.intera(stato), datetime.date.today()
     if not vuole(chiesto) or a.get("azione") == "cambia_testo" or len(giorni := (di_che := del_viaggio(eventi(stato), chiesto))[0]) < 2 or sum(map(len, giorni.values())) < 3:
         return a, "", ""
-    a, detto = _raddrizza(a, giorni, [e for lista in eventi(stato).values() for e in lista if e["doc"] in di_che[1]] if di_che[1] else [])
+    a, detto = _raddrizza(a, giorni, [e for lista in eventi(stato).values() for e in lista if e["doc"] in di_che[1]] if di_che[1] else [], stato)
     if stato.get("giorni_detti"):
         return a, detto, ""
     testo = nessuno_fuori._tutto(a)

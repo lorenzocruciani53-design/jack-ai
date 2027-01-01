@@ -168,13 +168,26 @@ def tabelle(testo) -> dict[str, list[dict]]:
 
 # «Una colonna con entro quando va fatta la prossima, ogni due anni», «scrivici URGENTE a quelli che scadono entro marzo»: non sono somme, ma a mente si sbagliano uguale (1/1/2027: due colonne aggiunte vuote, e «fatto»).
 _COLONNA = re.compile(r"\bcolonn[ae]\b|\bcolumns?\b")
-_REGOLA = re.compile(r"\b(?:scad\w+|entro (?:quando|che giorno)|prossim[aoie]|rinnov\w+|ogni (?:\w+ )?(?:ann[oi]|mes[ei]|settiman[ae]|giorn[oi])|dopo \w+ (?:ann[oi]|mes[ei]|settiman[ae]|giorn[oi])|a (?:quell[ie]|chi|tutt[ie] quell[ie]) che|a chi|se (?:e'|ha|hanno|sono|c'e'|manca\w*|super\w+)|quell[ie] (?:che|gia')|due|expir\w+|next|if|those)\b")
+_REGOLA = re.compile(r"\b(?:scad\w+|entro (?:quando|che giorno)|prossim[aoie]|rinnov\w+|ogni (?:\w+ )?(?:ann[oi]|mes[ei]|settiman[ae]|giorn[oi])|dopo \w+ (?:ann[oi]|mes[ei]|settiman[ae]|giorn[oi])|a (?:quell[ie]|chi|tutt[ie] quell[ie]) che|a chi|se (?:e'|ha|hanno|sono|c'e'|manca\w*|super\w+)|quell[ie] (?:che|gia')|(?:is|are|when|date|falls?|next) due|due (?:date|by|on)|expir\w+|next|if|those)\b")   # «stanno tutti e due nei Documenti» non e' l'inglese «due»
+_METTI_LA_COLONNA = re.compile(r"\b(?:aggiun\w+|mett\w+|fa(?:mmi|i|cci|re)|cre\w+|inser\w+|riemp\w+|compil\w+|scriv\w+|segn\w+|calcol\w+|vorrei|voglio|serve|add\w*|fill\w*|put|write|make|create|insert|need|want)\b")
+
+
+_NON_CAMBIARE = re.compile(r"\bnon (?:cambi\w+|tocc\w+|modific\w+|scriv\w+|aggiung\w+) (?:niente|nulla|il (?:file|foglio|documento))\b|\b(?:don'?t|do not) (?:change|touch|edit|modify)\b")
 
 
 def a_regola(chiesto) -> bool:
-    """Vuole una colonna di date o di parole che escono da una regola."""
+    """Parla di una colonna di date o di parole che escono da una regola: si calcola col programma, da scrivere o solo da dire."""
     piano = _SOLO_ASPETTO.sub(" ", liscio(str(chiesto or "")[:6000]))
-    return any(_REGOLA.search(piano[max(0, m.start() - 120):m.end() + 400]) and _SCRIVILI.search(piano[max(0, m.start() - 60):m.end() + 60]) for m in _COLONNA.finditer(piano))
+    return any(_REGOLA.search(piano[max(0, m.start() - 120):m.end() + 400]) for m in _COLONNA.finditer(piano))
+
+
+def da_scrivere(chiesto) -> bool:
+    """Quella colonna la vuole davvero nel foglio."""
+    piano = _SOLO_ASPETTO.sub(" ", liscio(str(chiesto or "")[:6000]))
+    if not any(_METTI_LA_COLONNA.search(piano[max(0, m.start() - 60):m.end() + 60]) for m in _COLONNA.finditer(piano)):
+        return False
+    from . import vuole_fare   # solo qui: si appoggia a tante altre
+    return bool(vuole_fare.cambiare(chiesto)) and not _NON_CAMBIARE.search(piano)   # «nella colonna Ultima revisione… chi e' scaduto? Non cambiare niente nel file»: due colonne aggiunte, e non lo diceva (1/1/2027)
 
 
 def vuole(chiesto) -> bool:
@@ -444,7 +457,7 @@ def pronte(c: dict, tt: dict[str, list[dict]], file: str, chiesto) -> list[str]:
             fuori.append({"file": [file], "foglio": foglio, "che": "compila", "righe": [{chiave: chi(r), gia: v_(r, k)} for r in risultati if v(r, k) is not None], "solo_vuote": True})
         elif gia is None and in_fondo and not [x for x in aspettano if x not in vanno.values()] and (not aspettano or re.search(rf"(?<!\w){re.escape(liscio(k).strip())}(?!\w)", piano)):
             fuori.append({"file": [file], "foglio": foglio, "che": "colonna", "nome_colonna": k[:1].upper() + k[1:], "valori": [v_(r, k) for r in risultati]})
-    if a_regola(chiesto):
+    if a_regola(chiesto) and da_scrivere(chiesto):
         ordine, nuove = [k for r in risultati for k in r], [x for x in fuori if x["che"] == "colonna"] + _colonne_a_regola(risultati, righe, vere, file, foglio, piano)
         fuori = [x for x in fuori if x["che"] != "colonna"] + sorted(nuove, key=lambda x: next((i for i, k in enumerate(ordine) if k[:1].upper() + k[1:] == x["nome_colonna"]), 0))
     return [json.dumps(x, ensure_ascii=False) for x in fuori[:3] if x.get("righe") or x.get("valori")]

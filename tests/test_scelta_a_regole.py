@@ -83,6 +83,17 @@ prepara()
 casa_finta.RIGA[0] = lambda m, *a, **k: "NIENTE" if "Scrivi il programmino che trova" in m[1]["content"] else None
 r, volte = jack(CHIESTO, [("pc_file_leggi", {"azione": "leggi", "file": ["Documenti/misure.txt", "Documenti/catalogo.txt"]})], FAGGIO)
 ver("Faggio" in r["reply"], "se il programma non viene, resta la risposta di prima", r["reply"][:200])
+# ---- «quali vanno bene?»: tutte, non una (ricontrollo dell'1/1/2027)
+QUALI = "Le misure stanno in misure, nei Documenti, il catalogo è catalogo. Quali armadi ci stanno davvero, anche con le ante aperte?"
+TUTTI = PROG.replace('"b": False, "e": 449', '"b": False, "e": 449').replace('"a": 240', '"a": 238')
+ver(R.le_vuole_tutte(QUALI) and not R.le_vuole_tutte(CHIESTO) and not R.le_vuole_tutte("quale di questi corsi mi conviene?") and not R.le_vuole_tutte("fra quelli che ci stanno qual è il più economico?"), "tutte o una sola")
+for calma, attesa in (("Ci sta il Corallo, 529 euro.", "Brezza"), ("Ci stanno il Brezza e il Corallo.", "Ci stanno il Brezza")):
+    prepara()
+    casa_finta.RIGA[0] = lambda m, *a, **k: "```python\n" + TUTTI + "```" if "Scrivi il programmino che trova" in m[1]["content"] else calma if "VANNO BENE TUTTE QUESTE: Armadio Brezza, Armadio Corallo" in m[-1]["content"] else None  # noqa: B023
+    r, volte = jack(QUALI, [("pc_file_leggi", {"azione": "leggi", "file": ["Documenti/misure.txt", "Documenti/catalogo.txt"]})], "Ci stanno il Brezza e il Corallo, gli altri due no.")
+    ver("Brezza" in r["reply"] and "Corallo" in r["reply"] and attesa in r["reply"], "li dice tutti e due", r["reply"][:300])
+f2 = {"scelta": "Armadio Corallo (2 ante)", "totale": 564, "righe": [{"chi": "Armadio Corallo (2 ante)", "no": "", "totale": 564}, {"chi": "Armadio Faggio (2 ante)", "no": "profondo", "totale": 314}]}
+ver(R.sicura(f2, "Il **Corallo**: 564 euro.", "x") == "Il **Corallo**: 564 euro." and R.sicura(f2, "L'armadio Faggio a due ante.", "Faggio").startswith("**Armadio Corallo"), "la riconosce dalla parola che ha solo lei")
 casa_finta.RIGA[0] = None
 t0 = time.time()
 for brutto in ("quale " * 30_000, "costa meno " * 20_000, "fra quelli che " * 15_000):

@@ -300,7 +300,14 @@ _DEVE_LUI = re.compile(r"^\W*(?:(?:ciao|alora|jack|senti|scusa|buongiorno|ehi|og
 _TOCCA_A_TE = re.compile(r"\b(?:pensaci|pensateci|ci pensi|fal[aeio]|fam?mel[aeio]|facel[aeio]|ocupat\w*|lo fai|la fai|li fai|le fai|farlo tu|farla tu|al posto mio|per conto mio|per me)\b")
 
 
+# «Devo cambiare il prezzo del cornetto a 1,40 nel listino. Quanto ci guadagno?»: quello che cambia e' scritto da qualche parte, e allora e' un ordine (1/1/2027)
+_COSA_SCRITTA = re.compile(r"\b(?:cambiar|modificar|coreger|agiornar|agiunger|inserir|scriver|segnar|metter|meter|toglier|levar|canc?elar|eliminar|corregger|alzar|abasar|sostituir|rinominar|spostar|ordinar)\w{0,4}\b[^.?!]{0,80}?"
+                           r"\b(?:listin\w|iscrit\w|prez[oi]|tarif\w|orari?o?|turni|turno|registr\w|tabel\w|righ?[ae]|colon\w|casel\w|menu'?|volantin\w|cartel[oi]|preventiv\w|fatur\w|contrat\w|inventari\w|giacenz\w|rubric\w|lista|prima nota|regolament\w|verbal\w|letera|testo|titolo|scheda|anagrafic\w)\b")
+
+
 def _premessa(frase: str, frasi: list[str]) -> bool:
+    if _COSA_SCRITTA.search(_piatta(frase)):
+        return False
     if not _DEVE_LUI.search(t := _piatta(frase)) or _FILE.search(t) or re.search(rf"\b{_DOCUMENTO}\b|\b(?:foto|rubrica|elenco|agenda|calendario|nota|note|carteli?a|computer|pc|desktop)\b", t) or any(_TOCCA_A_TE.search(_piatta(f)) or _RIESCI.search(_piatta(f)) for f in frasi):
         return False
     return any(f is not frase and not _quale(f) and (f.rstrip("»”\")' ").endswith("?") and not per_favore.chiede_di_fare(f) or _INFO.search(a := _piatta(_CITATO.sub("«…»", f))) or _INFO_ANCHE.search(a)) for f in frasi)
