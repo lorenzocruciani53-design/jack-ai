@@ -68,10 +68,10 @@ def risposta(testo) -> str:
             return ""
         usciti = sorted(_CASO.sample(range(a, b + 1), n))
         return f"È uscito il **{usciti[0]}**." if n == 1 else f"Sono usciti **{_elenco([str(x) for x in usciti])}**."
-    if (m := _SQUADRE.search(t)) and re.search(r"\ba caso\b|\bcasual\w+|\ba sorte\b|\bsorteggi\w*|\bdivid\w+|\bfa[im]\w*\b", t) and not re.search(r"\b(?:livello|forti|brav[ie]|equilibrat\w+|eta|maschi|femmine)\b", t):
+    if (m := _SQUADRE.search(t)) and re.search(r"\ba caso\b|\bcasual\w+|\ba sorte\b|\bsorteggi\w*|\bdivid\w+|\bfa[im]\w*\b", t) and not re.search(r"\b(?:livello|forti|brav[ie]|equilibrat\w+|eta|maschi|femmine|somm\w+|pes[oi]|stess[oaie]|ugual\w*|vicin\w+|bilanciat\w+|simil\w+|insieme|separat\w+|evita\w*|differenza)\b", t):
         dopo = originale.split(":", 1)[1] if ":" in originale else re.split(r"(?i)\b(?:squadre|gruppi|team|coppie)\b(?: a caso| casuali)?(?: con| tra| fra| di)?", originale, maxsplit=1)[-1]
         nomi, n = _nomi(dopo), int(m[1])
-        if n < 2 or len(nomi) < n * 2 or m[2] == "coppie" and len(nomi) != n * 2:
+        if n < 2 or len(nomi) < n * 2 or not any(c.isalpha() for c in "".join(nomi)) or m[2] == "coppie" and len(nomi) != n * 2:
             return ""
         _CASO.shuffle(nomi)
         nome = {"gruppi": "Gruppo", "coppie": "Coppia"}.get(m[2], "Squadra")

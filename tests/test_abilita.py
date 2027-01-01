@@ -156,6 +156,10 @@ async def dalla_chat():
 arrivati = asyncio.run(dalla_chat())
 chk("dalla chat: l'evento parte e il risultato torna", "programma" in arrivati and "'Ada': 3" in s["messages"][-1]["content"] and A.trova("ada", "dalla chat"), (arrivati, s["messages"]))
 
+from app import a_caso, film_in_chat  # noqa: F401
+chk("nessun altro usa lo stesso cassetto", 'stato["programmi"]' not in (RADICE / "app/abilita.py").read_text(encoding="utf-8") and "programmi" not in s, [k for k in s])
+chk("numeri da dividere con un criterio: non è un sorteggio", not a_caso.risposta("dividi questi numeri in 2 gruppi con la somma più vicina: 37, 82, 15, 64") and not a_caso.risposta("dividi in 2 gruppi: 37, 82, 15, 64"))
+chk("le persone sì", "Gruppo 1" in a_caso.risposta("dividi in 2 gruppi: Ada, Bruno, Carla, Dario"))
 from app import istruzioni
 base = next(v for v in vars(istruzioni).values() if isinstance(v, str) and "costruirti da solo" in v)
 chk("le istruzioni della chat lo sanno e non dicono il contrario, quelle di Jack Code non lo nominano", A.NOME in base and "non esegui codice" not in base and A.NOME not in ai_router._prompt_per_code(base), ai_router._prompt_per_code(base)[:0])

@@ -35,7 +35,7 @@ CADUTE = 3                  # volte di fila che un'abilita' sbaglia prima di non
 STRUMENTO = {"type": "function", "function": {
     "name": NOME,
     "description": (
-        "Scrive ed esegue subito un programma Python: usalo quando per avere il risultato giusto serve calcolarlo, simularlo, cercarlo fra tante combinazioni, elaborare un testo o dei dati, o creare "
+        "Scrive ed esegue subito un programma Python: usalo quando per avere il risultato giusto serve calcolarlo, simularlo, cercarlo fra tante combinazioni, elaborare un testo o dei dati, decifrare un codice, o creare "
         "un file che nessun altro strumento sa fare. Non dire mai «non posso» prima di averci provato. Il programma non ha internet: i dati che servono mettili in «dati». Scrive il risultato con print; "
         "i file salvati nella cartella corrente (png, jpg, gif, pdf, csv, txt, wav, zip) arrivano all'utente. Ci sono numpy, pandas, sympy, scipy, networkx, matplotlib e Pillow. "
         "Se torna un errore, correggi e richiama. Se ti e' stata indicata un'abilita' che hai gia', richiamala col suo nome e i dati nuovi, senza riscrivere il codice."),
@@ -229,7 +229,7 @@ def _sbagliato(codice: str, dove: str) -> str:
 async def esegui(stato: dict, argomenti: dict, avvisa, salva_file, conserva: bool = True) -> str:
     """Lo strumento fai_programma. avvisa(json): l'evento alla pagina. salva_file(tipo, dati, nome): mette il file sotto la risposta."""
     utente = stato.get("username") or ""
-    fatti = stato["programmi"] = stato.get("programmi", 0) + 1
+    fatti = stato["abilita_provate"] = stato.get("abilita_provate", 0) + 1
     if fatti > TENTATIVI:
         return "NON FATTO: hai già provato abbastanza volte. Rispondi con quello che hai, e di' con parole semplici che cosa non è riuscito."
     nome, codice, prova = (str(argomenti.get(k) or "").strip() for k in ("nome", "codice", "prova"))
@@ -255,7 +255,7 @@ async def esegui(stato: dict, argomenti: dict, avvisa, salva_file, conserva: boo
         return no
     esito = await _nel_browser(utente, avvisa, {"codice": codice, "prova": prova, "dati": scritti})
     if esito.get("manca") or esito.get("senza_python"):
-        stato["programmi"] = TENTATIVI   # qui non si puo': inutile riprovare in questa risposta
+        stato["abilita_provate"] = TENTATIVI   # qui non si puo': inutile riprovare in questa risposta
         return ("NON FATTO: su questo dispositivo adesso il programma non è partito. Rispondi tu alla richiesta con quello che sai, "
                 "e se un risultato non l'hai potuto controllare dillo.")
     uscita = str(esito.get("uscita") or "").strip()

@@ -50,7 +50,7 @@ _INTENTI = [(re.compile(r, re.I), nomi) for r, nomi in (
      r"\bavatar\b|\bvideo\b", ("genera_immagine", "modifica_immagine", "genera_video")),
     (r"\bunisc|\bunir|\bunion|\bunific|\bmett\w+ insieme|\bdivid|\bsepar|\bspezz|\bestra[ei]|\bpagin[ae]\b|\bruot|\bgira|\bstort|\braddrizz|\bpesa|\bpeso\b|\blegger|\balleger|\balleggeri|\bcomprim|\bridu[cr]|\brimpicciol|\bridimension|"
      r"\bconvert|\btrasform|\bjpe?g\b|\bpng\b|\bwebp\b|\bheic\b|\bpdf\b|\bzip\b|\bmega\b|\bmegabyte|\b\d+ ?mb\b|\bmerge|\bsplit|\brotate|\bcompress|\bresize|\britagli|\bquadrat|\bbianco e nero|\bcollage|\bfototessera", ("lavora_allegati",)),
-    (r"\bsimul|\bottimizz|\bcombinazion|\bpermutazion|\bprobabilit|\bstatistic|\balgoritm|\bprogramma (?:che|per|python)|\bpython\b|\bscript\b|\bequazion|\bintegral[ei]|\bderivat[ae]|\bmatric[ei]\b|\bsequenz|\bdecifr|\bcifrar|"
+    (r"\bsimul|\bottimizz|\bcombinazion|\bpermutazion|\bprobabilit|\bstatistic|\balgoritm|\bprogramma (?:che|per|python)|\bpython\b|\bscript\b|\bequazion|\bintegral[ei]|\bderivat[ae]|\bmatric[ei]\b|\bsequenz|\bdecifr|\bcifrar|\bcifrat|\bcodice segreto|\bmessaggio segreto|\bvenerd\S* 13|\bsomma\b|\bcifre\b|\bin quanti (?:modi|casi)|\bquanti modi|\bnumer[oi] prim[oi]|"
      r"\bcodific|\bordin(?:a|ami|are)\b|\bduplicat|\bdoppion|\braggrupp|\bsmist|\babbin|\bincastr|\bturni\b|\bcalendario (?:delle )?partite|\bgirone|\btorneo|\bdistribui|\bripart|\bpercorso (?:più|piu) (?:breve|corto)|\bschema di|"
      r"\bpattern\b|\bsimulat|\boptimi[sz]|\bcombination|\bschedul|\bsolve\b|\brisolv|\bcostruisc|\bgenera(?:mi|re)?\b|\banalizza", ("fai_programma",)),
     (r"\bgrafic[oi]\b|\bistogramm|\bdiagramma a|\ba torta\b|\bchart\b|\bgraph\b|\bplot\b|\bgráfic|\bgraphique|\bdiagramm", ("disegna_grafico",)),
