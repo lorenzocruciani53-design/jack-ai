@@ -384,6 +384,80 @@ def _minuti_in_ore(t: str) -> list[str]:
     return [f"{m[1]} minuti sono {_durata(int(m[1]) * 60)}"]
 
 
+_GRAMMI = {"g": 1, "gr": 1, "grammi": 1, "kg": 1000, "chilo": 1000, "chili": 1000, "ml": 1, "cl": 10, "litro": 1000, "litri": 1000}
+
+
+def _consumo(t: str) -> list[str]:
+    """«300 g al giorno, sacco da 12 kg a 40 euro», «3 pastiglie al giorno, scatola da 30»: quanto dura e quanto costa al mese."""
+    u = r"(g|gr|grammi|kg|chil[oi]|ml|cl|litr[oi])"
+    al_di = _un_solo(rf"{_N} ?(?:{u}\b ?)?(?:[a-z']+ ){{0,3}}(?:al|ogni) giorno\b", t)
+    pacco = _un_solo(rf"\b(?:pacchett\w+|pacc\w+|confezion\w+|scatol\w+|sacc\w+|capsule|flacon\w+|barattol\w+|bottigli\w+|tanic\w+) (?:[a-z]+ )?(?:da|di|con) {_N} ?{u}?\b", t)
+    if not al_di or not pacco or al_di.end() > pacco.start() or not _QUANTO.search(t) or bool(al_di[2]) != bool(pacco[2]):
+        return []
+    if al_di[2] and ("l" in al_di[2]) and al_di[2] not in ("chilo", "chili") and pacco[2] in ("g", "gr", "grammi", "kg", "chilo", "chili"):
+        return []
+    a, b = _num(al_di[1]) * _GRAMMI.get(al_di[2], 1), _num(pacco[1]) * _GRAMMI.get(pacco[2], 1)
+    resto = t[:al_di.start()] + " " + t[al_di.end():pacco.start()] + " " + t[pacco.end():]
+    if not a or b < a or _numeri(resto) > 1:
+        return []
+    nota = f"una confezione dura {scritto(b / a, 1)} giorni"
+    if prezzo := re.search(rf"\b(?:a|da|costa|per|paga\w+) {_N} ?(?:€|euro)", resto):
+        return [f"{nota}; al giorno {_euro(_num(prezzo[1]) * a / b)}, in un mese di 30 giorni circa {_euro(_num(prezzo[1]) * a / b * 30)}, in un anno {_euro(_num(prezzo[1]) * a / b * 365)}"]
+    return [nota] if not _numeri(resto) else []
+
+
+def _giorni_al_mese(t: str) -> list[str]:
+    m = re.search(rf"{_SOLDI} al giorno\b[^.?!\d]{{0,25}}\b(?:per )?(\d{{1,2}}) giorni (?:al|a) (mese|settimana)\b", t)
+    if not m or _numeri(t) != 2 or int(m[2]) > (31 if m[3] == "mese" else 7):
+        return []
+    v = _num(m[1]) * int(m[2])
+    return [f"{_euro(_num(m[1]))} × {m[2]} = {_euro(v)} {'al mese' if m[3] == 'mese' else 'a settimana'}, cioè {_euro(v * (12 if m[3] == 'mese' else 52))} in un anno senza togliere ferie e feste"]
+
+
+def _ore_al_giorno(t: str) -> list[str]:
+    ore, paga = _un_solo(rf"{_N} ore al giorno\b", t), _un_solo(rf"{_SOLDI} (?:l'ora|all'ora|ad ora|orari)", t)
+    giorni = _un_solo(r"\b(\d) giorni\b", t)
+    quanti = int(giorni[1]) if giorni else 5 if re.search(r"\bda(?:l)? lunedi a(?:l)? venerdi\b", t) else 6 if re.search(r"\bda(?:l)? lunedi a(?:l)? sabato\b", t) else 0
+    if not ore or not paga or not quanti or _numeri(t) != 2 + bool(giorni) or not re.search(r"\bsettiman\w+|\bal mese\b", t):
+        return []
+    v = _num(ore[1]) * quanti
+    return [f"{scritto(_num(ore[1]))} ore × {quanti} giorni = {scritto(v)} ore a settimana, a {_euro(_num(paga[1]))} fanno {_euro(v * _num(paga[1]))} a settimana e in media {_euro(v * _num(paga[1]) * 52 / 12)} al mese"]
+
+
+def _secondo_pezzo(t: str) -> list[str]:
+    q = _un_solo(rf"{_N}% (?:di sconto )?sul secondo\b", t)
+    if not q or _numeri(t) not in (2, 3):
+        return []
+    resto = t[:q.start()] + " " + t[q.end():]
+    numeri = [_num(x) for x in re.findall(_N, resto)]
+    prezzo = numeri[-1]
+    if len(numeri) != _numeri(resto) or len(numeri) == 2 and numeri[0] != 2:
+        return []
+    due = prezzo * (1 - _num(q[1]) / 100)
+    return [f"il primo {_euro(prezzo)}, il secondo {_euro(due)}: in tutto {_euro(prezzo + due)}, cioè il {scritto(_num(q[1]) / 2)}% in meno sul totale (se {_euro(prezzo)} è il prezzo di uno)"]
+
+
+def _sconto_e_coupon(t: str) -> list[str]:
+    q, c = _un_solo(rf"{_N}%", t), _un_solo(rf"\b(?:coupon|buono(?: sconto)?|codice sconto) (?:da|di) {_SOLDI}", t)
+    if not q or not c or _numeri(t) != 3:
+        return []
+    a, b = sorted((q, c), key=lambda m: m.start())
+    prezzo = _num(re.search(_N, t[:a.start()] + " " + t[a.end():b.start()] + " " + t[b.end():])[1])
+    p, k = _num(q[1]) / 100, _num(c[1])
+    if not prezzo > k or not 0 < p < 1:
+        return []
+    return [f"su {_euro(prezzo)}: prima lo sconto e poi il coupon fa {_euro(prezzo * (1 - p) - k)}; prima il coupon e poi lo sconto {_euro((prezzo - k) * (1 - p))}: l'ordine lo decide il negozio"]
+
+
+def _media_materie(t: str) -> list[str]:
+    if not re.search(r"\bmedia\b", t) or re.search(r"\b(?:arriv\w+|serv\w+|devo|cfu|crediti)\b", t):
+        return []
+    v = [_num(x) for x in re.findall(rf"{_N} (?:in|di|a) (?!media)[a-z]+", t)]
+    if not 2 <= len(v) <= 15 or _numeri(t) != len(v) or not all(1 <= x <= 10 for x in v):
+        return []
+    return [f"media: ({' + '.join(scritto(x) for x in v)}) : {len(v)} = {scritto(sum(v) / len(v))}"]
+
+
 _SOLDI = rf"(?:€ ?)?{_N} ?(?:€|euro)?"
 
 
@@ -468,7 +542,7 @@ def _tasso_zero(t: str) -> list[str]:
 
 
 def fatti(t: str) -> list[str]:
-    for regola in (_parti_diverse, _prezzo_di_prima, _tre_per_due, _in_piu_persone, _media_pesata, _vasca_e_pavimento, _su_e_giu, _prima_ora, _eta,
+    for regola in (_consumo, _giorni_al_mese, _ore_al_giorno, _secondo_pezzo, _sconto_e_coupon, _media_materie, _parti_diverse, _prezzo_di_prima, _tre_per_due, _in_piu_persone, _media_pesata, _vasca_e_pavimento, _su_e_giu, _prima_ora, _eta,
                    _una_scontata, _resto_scontato, _una_voce_non_di_tutti, _composto, _in_proporzione, _parete, _scala, _guadagno, _avanzano, _col_cambio, _rincaro, _paga_mensile, _piedi_e_pollici,
                    _gara, _file, _batteria, _calorie, _tasso_zero, _minuti_in_ore,
                    _in_tasca, _tanti_a_tanto, _iva, _che_percentuale, _figure):

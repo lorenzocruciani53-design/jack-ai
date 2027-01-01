@@ -407,7 +407,8 @@ def fatti(messaggio: str) -> list[str]:
     for m in _RE_IVA.finditer(t):
         base, quota = _num(m[1]), _num(m[2]) if m[2] else 22
         note.append(f"{scritto(base)} più IVA al {scritto(quota)}% fa {_circa(base * (1 + quota / 100))} (l'IVA è {_circa(base * quota / 100)})")
-    for m in _RE_SCONTO_SU.finditer(t):
+    a_pezzi = re.search(r"\b(?:coupon|buon[oi]|second[oa]|terz[oa]|ultim[oa]) ?(?:sconto|pezzo|da|di|articolo|capo|paio|prodotto)\b", t)   # «20% sul secondo pezzo», «e un coupon da 10»: il conto non e' uno sconto solo
+    for m in () if a_pezzi else _RE_SCONTO_SU.finditer(t):
         quota, base = _num(m[2]), _num(m[3])
         if 1900 <= base <= 2100 and len(re.findall(_N, t)) > 2:   # «dal gennaio 2027 su 1500 euro»
             continue
@@ -415,7 +416,7 @@ def fatti(messaggio: str) -> list[str]:
         nome = "lo sconto" if giu else "l'aumento"
         note.append(f"{scritto(base)} con {nome} del {scritto(quota)}% fa {_circa(base * (1 - quota / 100 if giu else 1 + quota / 100))} ({nome} è {_circa(base * quota / 100)})")
     if not note and not _RE_COM_ERA.search(t):
-        for m in _RE_SCONTATO.finditer(t):
+        for m in () if a_pezzi else _RE_SCONTATO.finditer(t):
             base, quota = _num(m[1]), _num(m[4])
             giu = (m[2] or "").startswith(("meno", "scont", "ribass", "con lo sconto", "con uno sconto", "con sconto")) or (m[3] or "") in ("-", "−")
             note.append(f"{scritto(base)} {'meno' if giu else 'più'} il {scritto(quota)}% fa {_circa(base * (1 - quota / 100 if giu else 1 + quota / 100))} (il {scritto(quota)}% è {_circa(base * quota / 100)})")

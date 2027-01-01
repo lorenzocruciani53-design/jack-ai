@@ -765,6 +765,8 @@ def _un_po_alla_volta(t: str) -> list[str]:
         return []
     soldi = [_num(m[1] or m[2]) for m in _PREZZO.finditer(t)]
     al_giorno = _AL_GIORNO.search(t)
+    if al_giorno and re.search(r"\b(?:g|gr|grammi|kg|chil[io]|ml|cl|litr[io]|km)\b", al_giorno[0]) or re.search(r"\bgiorni (?:al|a|ogni) (?:mese|settimana)\b", t):   # 300 grammi non sono 300 pezzi
+        return []
     if al_giorno and len(soldi) == 1 and re.search(r"\b(?:spend\w+|cost\w+|risparmi\w+)\b", t) and re.search(r"\bann[oi]\b|\bmes[ei]\b", t) and not re.search(r"\bkwh?\b|\bwatt\b|\bore\b", t):
         al_di = (_num(al_giorno[1]) if al_giorno[1] else 1) * soldi[0]
         if al_giorno[1] and re.search(r"\beuro al giorno\b|€ al giorno", t):
@@ -881,7 +883,7 @@ def fatti(messaggio: str, prima: list[str] = ()) -> list[str]:
     """I conti pronti per questa domanda. prima: le ultime domande dell'utente, dalla piu' recente («e se lo faccio di 30 anni?»)."""
     if not isinstance(messaggio, str) or not 5 <= len(messaggio) <= LUNGA or "```" in messaggio or "http" in messaggio:
         return []
-    t = _liscia(messaggio)
+    t = re.sub(r"\b(\d{1,2} or[ae]) e (\d{1,2})(?=$| ?[?.,](?!\d)| (?:che|quant\w+|a che|di media|qual)\b)", r"\1 e \2 minuti", _liscia(messaggio))   # «200 km in 2 ore e 30»
     if indovinello := _indovinello(t):
         return indovinello
     if not re.search(r"\d", t):
