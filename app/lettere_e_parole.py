@@ -116,7 +116,7 @@ def risposta(testo) -> str:
     if m := re.fullmatch(rf"(?i)(?:(quante) sillabe (?:ha|ci sono in|ci sono nella parola|contiene)(?: la parola| il nome)?|(?:dividi|dividimi|scrivi|divisione|separa)(?: la parola| il nome)? in sillabe(?: la parola| il nome| di)? ?:?|come si divide in sillabe(?: la parola| il nome)?) ?[«\"“']?([a-z{_V} ,]{{2,200}}?)[»\"”']?", t) \
             or re.fullmatch(rf"(?i)(?:()dividi|()come si divide|()sillabe di)(?: la parola)? [«\"“']?([a-z{_V}]{{2,30}})[»\"”']?(?: in sillabe)?", t):
         quali = [w for w in re.split(r"[ ,]+", m[m.lastindex]) if w]
-        if "sillab" not in t.lower() or re.match(r"(?i)(?:una?|la|le|quest\w+|parol\w+)$", quali[0]) or not 1 <= len(quali) <= 20 or len(quali) > 1 and m[1]:
+        if "sillab" not in t.lower() or re.match(r"(?i)(?:una?|la|le|quest\w+|parol\w+|metric\w+|graf\w+)$", quali[0]) or not 1 <= len(quali) <= 20 or len(quali) > 1 and m[1]:
             return ""
         divise = [sillabe(w) for w in quali]
         if not all(divise):

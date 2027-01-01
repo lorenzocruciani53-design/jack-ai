@@ -10000,7 +10000,9 @@ async def _disegnato(chiesto: str, username: str, prefs: dict, vocale: bool = Fa
     if cosa["tipo"] == "cruciverba" or cosa["tipo"] == "nascoste" and not cosa["parole"]:
         for calore in (0.4, 0.9):   # la seconda volta altre parole, se quelle buone sono troppo poche
             parole += [x for x in da_stampare.parole_dette(await _una_riga(da_stampare.domanda_parole(cosa), False, 14.0, 900, calore, campo=campi.TESTO)) if x[0] not in {p for p, _d in parole}]
-            if len(parole) >= cosa["quante"] + 2:
+            if cosa["parole"]:   # le sue parole, e solo quelle
+                parole = [x for x in parole if x[0] in {da_stampare.lettere(p) for p in cosa["parole"]}]
+            if len(parole) >= cosa["quante"] + (0 if cosa["parole"] else 2):
                 break
     try:
         file, detto = await argini.in_corsia("documenti", da_stampare.fatto, cosa, parole)

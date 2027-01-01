@@ -18,7 +18,7 @@ VALUTE = {
     "LT": "EUR", "MT": "EUR", "CY": "EUR", "HR": "EUR", "SM": "EUR", "VA": "EUR", "MC": "EUR", "AD": "EUR",
     "GB": "GBP", "US": "USD", "CH": "CHF", "CA": "CAD", "AU": "AUD", "NZ": "NZD", "JP": "JPY", "CN": "CNY",
     "IN": "INR", "BR": "BRL", "MX": "MXN", "AR": "ARS", "PL": "PLN", "SE": "SEK", "NO": "NOK", "DK": "DKK",
-    "CZ": "CZK", "HU": "HUF", "RO": "RON", "BG": "BGN", "TR": "TRY", "RU": "RUB", "UA": "UAH", "ZA": "ZAR",
+    "CZ": "CZK", "HU": "HUF", "RO": "RON", "BG": "EUR", "TR": "TRY", "RU": "RUB", "UA": "UAH", "ZA": "ZAR",
     "KR": "KRW", "SG": "SGD", "HK": "HKD", "IL": "ILS", "AE": "AED", "SA": "SAR", "EG": "EGP", "MA": "MAD",
     "NG": "NGN", "KE": "KES", "CL": "CLP", "CO": "COP", "PE": "PEN", "TH": "THB", "ID": "IDR", "MY": "MYR",
     "PH": "PHP", "VN": "VND", "PK": "PKR", "BD": "BDT", "AL": "ALL", "RS": "RSD", "IS": "ISK",

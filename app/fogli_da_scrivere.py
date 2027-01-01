@@ -652,6 +652,9 @@ def _disegna(c: dict) -> tuple[S.Fogli, str, str]:
         testi = [str(n) for n in range(c["da"], c["a"] + 1)]
         fogli, _per = S.fogli_etichette(testi, 1, 40)
         return fogli, f"Numeri da {c['da']} a {c['a']}", f"Ecco i numeri da {c['da']} a {c['a']}, da ritagliare lungo le linee leggere."
+    from . import cartoncini
+    if altro := cartoncini.disegna(c):
+        return altro
     raise ValueError("che foglio?")
 
 

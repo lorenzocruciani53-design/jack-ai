@@ -898,6 +898,8 @@ _AVVISO = re.compile(r"(?i)\b(invito|volantino|locandina)(?: in pdf| da stampare
 _AVVISO_NO = re.compile(r"(?i)\b(?:scriv\w+|scritt\w+|test[oi]|messaggi\w*|e?-?mail|whatsapp|frase|frasi|rim[ae]|simpatic\w+|divertent\w+|spiritos\w+|formal\w+|elegant\w+|foto|immagin\w+|disegn\w+|color\w+|sfond\w+|qr|online|link|word|"
                         r"inglese|tedesco|francese|spagnolo|mettici|metti|aggiungi|invent\w+|che|se|poi|dove|come|cosa|quando|perch[eé]|tema|stile|tipo|usa|usando|allegat\w+|file|logo)\b|[?\[]")
 
+_GIORNO_ATTACCATO = re.compile(rf"(?i) (?:per |di |il |l['’])?((?:lunedì|martedì|mercoledì|giovedì|venerdì|sabato|domenica)(?: \d{{1,2}}(?: (?:{'|'.join(_MESI)}))?)?|\d{{1,2}} (?:{'|'.join(_MESI)})|domani|oggi|stasera)(?: (dalle \d{{1,2}}(?:[:.]\d\d)? alle \d{{1,2}}(?:[:.]\d\d)?|(?:alle|dalle|ore|alle ore) \d{{1,2}}(?:[:.]\d\d)?))?(?: [^\d]{{0,0}})?$")
+
 
 def _avviso(testo: str) -> dict | None:
     """«Un invito per il compleanno di Leo, sabato 16 gennaio alle 16, via Roma 3»: il titolo e le righe, solo se i dati ci sono gia' (1/1/2027)."""
@@ -909,6 +911,9 @@ def _avviso(testo: str) -> dict | None:
             pezzi[-1] = _CORTESIE.sub("", pezzi[-1]).strip(" .!")
     pezzi = [re.sub(r"(?i)^e (?=\w)", "", p) for p in pezzi if p and not re.fullmatch(_CORTESIE_SOLE, p)]
     titolo, righe = (re.sub(r"(?i)^(?:il|lo|la|i|gli|le|un|una|uno) |^l['’]", "", pezzi[0]), pezzi[1:]) if pezzi else ("", [])
+    # «per il compleanno di Leo sabato alle 16»: il giorno e l'ora sono attaccati al titolo (1/1/2027)
+    if (m2 := _GIORNO_ATTACCATO.search(titolo)) and re.search(r"\d{1,2}", m2[0]) and (m2[2] or righe):
+        titolo, righe = titolo[:m2.start()].strip(), [x[:1].upper() + x[1:] for x in (m2[1], m2[2]) if x] + righe
     # senza un giorno, un'ora, un prezzo o un numero non e' ancora un invito: l'AI chiede quello che manca
     if not 3 <= len(titolo) <= 90 or not 2 <= len(righe) <= 8 or any(len(r) > 90 for r in righe) or not re.search(r"\d", " ".join(righe)):
         return None
@@ -928,8 +933,11 @@ def chiesto(testo) -> dict | None:
     from . import fogli_da_scrivere   # solo qui: disegna con le funzioni di questo file
     if foglio := fogli_da_scrivere.chiesto(testo):   # a righe, planning, liste, esercizi, labirinti, ricevute... (1/1/2027)
         return foglio
+    from . import cartoncini   # buono regalo, flashcard, prezzi, codici a barre, linea del tempo
+    if cartoncino := cartoncini.chiesto(testo):
+        return cartoncino
     t = _piano(testo)
-    if re.match(r"(?:un |il )?cartello ?[:«\"“]", t):   # «un cartello "Torno subito"», senza «fammi»
+    if re.fullmatch(r"(?i)(?:un |il )?cartello ?(?:: ?[«\"“]?|[«\"“])[^«»\"“”]{2,120}[»\"”]?(?: da stampare| in pdf)?[.!]?", testo.strip()):   # «un cartello "Torno subito"», senza «fammi»
         testo, t = "fammi " + testo.strip(), "fammi " + t
     if re.search(r"\bdiploma (?:per|a|di merito)\b", t) and not re.search(r"\b(?:laurea|maturita|superiori|scuola|tecnico|liceo|terza media|scrutin\w+)\b", t):
         testo, t = re.sub(r"(?i)\bdiploma\b", "attestato", testo), t.replace("diploma", "attestato")
@@ -952,6 +960,8 @@ def chiesto(testo) -> dict | None:
         sue = re.search(r"(?is)\b(?:con|usando) (?:queste |le |le seguenti )?parole\s*+:?\s*+(?!di |del|su|che |facili|difficili|semplici)([^.!?]{8,400})", testo) if not quante else None
         if nascoste and not sue and not quante and ":" in testo and len(elenco := [p.strip(" .!?") for p in re.split(r"[,;\n]", testo.split(":", 1)[1]) if lettere(p)]) >= 3 and all(len(p.split()) == 1 for p in elenco):   # «parole nascoste: casa, mare, sole»
             return {"tipo": "nascoste", "quante": len(elenco[:24]), "tema": "", "parole": elenco[:24], "bimbi": False}
+        if not nascoste and not quante and ":" in testo and len(elenco := list(dict.fromkeys(p.strip(" .!?") for p in re.split(r"[,;\n]|\s+e\s+", testo.split(":", 1)[1]) if lettere(p)))) >= 3 and all(len(p.split()) == 1 and 2 < len(lettere(p)) < 14 for p in elenco):   # le parole le ha date lui: l'AI scrive solo le definizioni
+            return {"tipo": "cruciverba", "quante": len(elenco[:20]), "tema": "", "parole": elenco[:20], "bimbi": False}
         tema = re.search(r"(?is)\b(?:sul(?:la|le|l['’]| ?gli)?|sui|sugli|a tema|tema|su|dedicat\w+ a(?:l|lla|i)?|che parl\w+ di)\s+([^.,;:!?\n]{2,60})", testo[max(0, testo.lower().find(m[1][:6])):])
         return {"tipo": "nascoste" if nascoste else "cruciverba", "quante": min(20, max(5, int(quante[1]) if quante[1].isdigit() else _NUM[quante[1]])) if quante else 10,
                 "tema": re.sub(r"(?i)\s+(?:da stampare|per (?:una?|i|mi[oa]) .*|con .*)$", "", tema[1]).strip() if tema else "",
@@ -983,7 +993,8 @@ def chiesto(testo) -> dict | None:
     if re.search(r"\b(?:invito|volantino|locandina)\b", t) and not altro:
         return _avviso(testo.strip())
     if re.search(r"\bsegnapost[oi]\b", t) and not altro and not re.search(r"\bcolor\w+|\bfoto\b|\bidee\b|\bfior\w+", t):
-        nomi = [x.strip(" .!") for x in re.split(r"[,;\n]|\s+e\s+", testo.split(":", 1)[1])] if ":" in testo else []
+        detti = testo.split(":", 1)[1] if ":" in testo else m[1] if (m := re.search(r"(?i)\bsegnapost[oi](?: da stampare)? (?:per|con|con i nomi(?: di)?|di) ((?:[A-ZÀ-Þ][\w'’]{1,20}(?: [A-ZÀ-Þ][\w'’]{1,20})?(?:, ?| e |$)){2,40})$", _CORTESIE.sub("", " ".join(testo.split())).strip(" .!"))) else ""
+        nomi = [x.strip(" .!") for x in re.split(r"[,;\n]|\s+e\s+", detti)]
         nomi = [x for x in nomi if x]
         return {"tipo": "segnaposto", "nomi": nomi} if nomi and all(len(x) <= 40 and len(x.split()) <= 4 for x in nomi) else None
     if re.search(r"\bmenu\b", t) and ":" in testo and re.search(r"\bstamp\w+|\bpdf\b|\bcartaceo\b", t) and not altro and not re.search(r"\bprezz\w+|\d ?€|\beuro\b|\bqr\b|\bonline\b|\bsettiman\w+|\bidee\b", t):
@@ -1019,6 +1030,9 @@ def chiesto(testo) -> dict | None:
 def domanda_parole(c: dict) -> list[dict]:
     """Le parole le sa l'AI: una per riga, con la definizione."""
     servono = c["quante"] + 8
+    if c.get("parole"):
+        return [{"role": "system", "content": "Scrivi definizioni per un cruciverba in italiano. Vere, e senza la parola dentro."},
+                {"role": "user", "content": f"Una definizione per ognuna di queste parole, nessuna esclusa: {', '.join(c['parole'])}.\nUna per riga, cosi':\nPAROLA: definizione corta, al massimo 9 parole\nNient'altro."}]
     bimbi = " Le legge un bambino: parole facili, frasi corte." if c.get("bimbi") else ""
     return [{"role": "system", "content": "Scrivi parole e definizioni per un cruciverba in italiano. Solo parole vere, scritte giuste, e definizioni vere."},
             {"role": "user", "content": f"{servono} parole italiane singole{' sul tema «' + c['tema'][:80] + '»' if c.get('tema') else ' di uso comune'}, da 3 a 11 lettere, di lunghezza diversa, tutte differenti, senza spazi e senza sigle.{bimbi}\n"
