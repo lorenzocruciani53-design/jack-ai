@@ -9,12 +9,12 @@ from __future__ import annotations
 import json
 import re
 
-from . import da_un_file, lascia_scritte
+from . import da_un_file, lascia_scritte, solo_il_conto
 from .quale_riga import liscio
 
 NOME = "pc_foglio"
 TIPI = (".xlsx", ".xlsm")
-CHE = ("guarda", "aggiungi", "compila", "scrivi", "togli", "colonna", "ordina")
+CHE = ("guarda", "aggiungi", "compila", "scrivi", "togli", "colonna", "foglio", "ordina")
 DATI = ("che", "foglio", "righe", "quale", "tranne", "colonna", "valore", "casella", "tutte", "nome_colonna", "valori", "al_contrario", "solo_vuote", "svuota", "anche_doppie", "chi_c_e", "in_fila")
 _I = re.IGNORECASE
 _SI = ("true", "1", "si", "sì", "yes", "vero", "ja", "oui")
@@ -156,12 +156,62 @@ def dentro(chiesto) -> bool:
     t = _testo(chiesto)
     if dagli_appunti.e_la_fonte(chiesto) and len(nominati(chiesto)) <= 1:   # «i lavori sono in «novembre.xlsx»: inseriscili nel gestionale»: il foglio si legge e basta (26/12/2026)
         return False
+    if solo_il_conto.e_un_conto(t) or solo_il_conto.un_messaggio(t):   # «quanto viene ogni articolo col 10 per cento di sconto?»
+        return False
     return any(r.search(t) for r in _DENTRO) or bool(nominati(chiesto) and _di_quanto(t))
+
+
+_LINGUETTA = r"(?:fogli[oa]|linguett[ae]|sched[ae]|pagin[ae]|tab|(?:work)?sheet|tabellenblatt|blatt|feuille|hoja|folha|aba)"
+_FOGLIO_NUOVO = re.compile(rf"\b(?:nuov[oa]|altr[oa]|new|another|neu(?:es|en)?|nouvelle|otra|nueva|nova|outra)\s{{1,3}}{_LINGUETTA}\b|\b{_LINGUETTA}\s{{1,3}}(?:excel\s)?(?:nuov[oa]|in\s(?:pi[uù]|fondo)|a\sparte|chiamat[oa]|che\ssi\schiam\w+|nouvelle|nueva|nova)\b|"
+                           rf"\b(?:aggiung\w+|cre[ai]\w*|fa(?:i|mmi|cci|re)?|add|create|make|insert)\s{{1,3}}(?:ci\s|mi\s)?(?:un[oa']?|a)\s{{1,3}}{_LINGUETTA}\b", _I)
+# «C'e' un altro foglio con le uscite», «nel foglio nuovo che ho fatto ieri»: c'e' gia' (ricontrollo dell'1/1/2027: ne nasceva un terzo, e la riga finiva li')
+_C_E_GIA_PRIMA = re.compile(r"(?:\bc['’]\s?(?:è|e['’]?)|\bho|\bha|\bhai|\besiste|\bsta|\btrovi|\bthere(?:['’]s| is))\s(?:gi[aà]\s|anche\s|pure\s)?(?:un[ao]?['’]?\s?)?\Z|\b(?:nell|all|dall|sull|dell|quell|l)['’]\s?\Z", _I)
+_C_E_GIA_DOPO = re.compile(r"\s(?:excel\s)?(?:che|dove|with)\s(?:ho|hai|abbiamo|ha|avevo|c['’]|ci\s|esiste|sta\b|mi\shai|I\s)", _I)
+
+
+def _quello_nuovo(t: str) -> re.Match | None:
+    return next((m for m in _FOGLIO_NUOVO.finditer(t) if not _C_E_GIA_PRIMA.search(t[max(0, m.start() - 30):m.start()]) and not _C_E_GIA_DOPO.match(t[m.end():m.end() + 30])), None)
+
+
+_DENTRO_LI = re.compile(r"\b(?:dentro|stess[oa]|nel\sfile|in\s(?:quel|questo)\s(?:file|excel)|nell['’]excel|accanto|insieme|linguett[ae]|inside|same|workbook|cartella\sdi\slavoro)\b", _I)
+_UN_FILE_NUOVO = re.compile(r"\b(?:nuov[oa]\s(?:file|excel)|(?:file|excel)\snuov[oa]|altro\s(?:file|excel)|file\sa\sparte|new\s(?:file|workbook)|separate\sfile)\b", _I)
+_SI_CHIAMA = re.compile(r"\b(?:chiam\w*|nome|intitol\w*|call(?:ed)?|named?)\b", _I)
+_SUO_NOME = re.compile(r"\b(?:si\schiam\w{1,6}|chiam(?:at[oa]|al[oa])|(?:di|col|con\sil)\snome|intitolat[oa]|called|named)\s(?:di\s)?(?:[«\"“']([^»\"”'\n]{1,40})[»\"”']|([^\s,.;:!?()«»\"“”]{1,31}(?:\s(?:(?:di|del|della|dei|delle|e)\s)?[A-ZÀ-Ý0-9][^\s,.;:!?()«»\"“”]{0,20}){0,4}))")
+_FOGLIO_NON_C_E = re.compile(r"[^\n]{0,400}?\bil foglio «([^»\n]{1,120})» non c'e'\. I fogli sono:")
+
+
+def vuole_un_foglio(chiesto, file="") -> bool:
+    """Una linguetta nuova dentro al file che c'e' gia', non un file nuovo."""
+    t = _testo(chiesto)
+    if not _quello_nuovo(t) or _UN_FILE_NUOVO.search(t):
+        return False
+    file = re.split(r"[\\/]", str((file or [""])[0] if isinstance(file, list) else file or ""))[-1].rpartition(".")[0]
+    return bool(_DENTRO_LI.search(t) or file and liscio(file).strip() in liscio(t))
+
+
+def come_si_chiama(chiesto) -> str:
+    """Il nome che ha dato lui alla linguetta nuova. "" = non l'ha detto."""
+    t = _testo(chiesto)
+    m = _quello_nuovo(t)
+    m = m and _SUO_NOME.search(t[m.start():m.end() + 80])
+    return (m[1] or m[2]).strip() if m else ""
+
+
+def foglio_nuovo(a: dict, esito, chiesto) -> dict | None:
+    """«Mettimelo in un foglio nuovo li' dentro che si chiama Conti», e l'AI aggiunge le righe al foglio «Conti», che non c'e' ancora: la stessa chiamata, che prima lo crea (1/1/2027). None = l'errore era giusto."""
+    t = _testo(chiesto)
+    if a.get("che") not in ("aggiungi", "compila") or not a.get("righe") or not (m := _FOGLIO_NON_C_E.match(str(esito or ""))) or not vuole_un_foglio(chiesto, a.get("file")):
+        return None
+    if liscio(m[1]).strip() not in liscio(t) and _SI_CHIAMA.search(t):   # il nome l'ha detto lui, ed e' un altro
+        return None
+    return {**{k: v for k, v in a.items() if k not in ("solo_vuote", "anche_doppie", "chi_c_e", "in_fila", "quale")}, "che": "foglio"}
 
 
 def l_ha_chiesto(che: str, chiesto) -> bool:
     """Per farlo senza chiedere: questa cosa l'ha detta lui."""
     t = _testo(chiesto)
+    if che == "foglio":
+        return bool(_quello_nuovo(t) or _AGGIUNGE.search(t))
     if che == "togli":
         return bool(_TOGLIE.search(t))
     if che == "ordina":
@@ -340,18 +390,19 @@ def _insieme(righe):
 
 # ------------------------------------------------------------------ gli argomenti, come li vuole il PC
 
-_DETTE = (("colonna", r"^colonna$|(?:aggiung|nuov|add|new|cre|calcol)\w*_?(?:una_?)?(?:colonn|column)|(?:colonn|column)\w*_?(?:nuov|new)"), ("compila", r"compil|riemp|complet|riport|fill|popul|popola|trascriv"),
+_DETTE = (("foglio", r"^foglio$|(?:aggiung|nuov|add|new|cre)\w*_?(?:un[oa]?_?|a_)?(?:nuov[oa]_)?(?:fogli|linguett|sched|(?:work)?sheet|tab\b)|(?:fogli|linguett|sched|sheet|tab)\w*_?(?:nuov|new)"),
+          ("colonna", r"^colonna$|(?:aggiung|nuov|add|new|cre|calcol)\w*_?(?:una_?)?(?:colonn|column)|(?:colonn|column)\w*_?(?:nuov|new)"), ("compila", r"compil|riemp|complet|riport|fill|popul|popola|trascriv"),
           ("aggiungi", r"aggiung|inser|append|add|accod|nuov[ae]_?rig|new_?row|registr|segna|annot"), ("togli", r"togl|elimin|cancell|rimuov|delet|remov|drop"), ("ordina", r"ordin|sort"),
           ("scrivi", r"scriv|cambi|modific|aggiorn|impost|set\b|set_|updat|corregg|sostitu|aument|abbass|diminu|edit|write|change|replace"), ("guarda", r"guard|legg|mostr|info|strutt|elenc|descri|read|get|list|show|view|look"))
 
 
 def che_cosa(a: dict) -> str:
-    """Quale delle sette cose, anche detta con un'altra parola, o non detta: allora lo dicono gli altri dati."""
+    """Quale di quelle cose, anche detta con un'altra parola, o non detta: allora lo dicono gli altri dati."""
     detta = str(a.get("che") or a.get("azione") or "").strip().lower().replace(" ", "_")
-    if detta in CHE:
+    if detta in CHE and (detta != "foglio" or a.get("foglio")):
         return detta
     for che, come in _DETTE:
-        if detta and re.search(come, detta):
+        if detta and detta != "foglio" and re.search(come, detta):
             return che
     if a.get("nome_colonna"):
         return "colonna"
@@ -392,6 +443,8 @@ def per_il_pc(argomenti: dict, visti=(), chiesto="") -> dict:
             a[k] = _vero(a[k])
     for k in ("chi_c_e", "in_fila"):   # li decide la richiesta dell'utente, non l'AI
         a.pop(k, None)
+    if "foglio" not in a and (suo := next((str(argomenti[k]) for k in ("nome_foglio", "nuovo_foglio", "foglio_nuovo") if isinstance(argomenti.get(k), str) and argomenti[k].strip()), "")):
+        a["foglio"] = suo
     a["che"] = che_cosa({**argomenti, **a})
     if a["che"] in ("aggiungi", "compila") and "righe" in a:
         a["righe"] = _insieme(a["righe"])
@@ -454,6 +507,8 @@ def _nominate(nomi: list[str], t: str) -> list[str]:
 
 def _di_quanto(t: str) -> str:
     """«2 euro in piu'» → «+2»; «sconto del 10%» → «-10%». "" = non parla di alzare o abbassare."""
+    if solo_il_conto.e_un_conto(t):
+        return ""
     for m in list(_DI_QUANTO.finditer(t))[:12]:
         fine = t.find(". ", m.end())
         frase = t[max(0, t.rfind(". ", 0, m.start()) + 1, m.start() - 200):min(m.end() + 200, fine if fine >= 0 else len(t))]
@@ -473,9 +528,12 @@ def _json(d: dict) -> str:
     return f"{NOME} con " + json.dumps(d, ensure_ascii=False)
 
 
+_NON_UGUALE_PER_TUTTI = re.compile(r"\barrotond|\b(?:resta|restano|rimane|rimangono|lascia\w*) (?:a|com)\b|\bround(?:ed|ing)?\b|\b(?:auf|ab)?rund\w*|\barrondi|\bredonde|\barredond", _I)
+
+
 def _aumento(t: str, file: str, nomi: list[str]) -> str:
     quanto = _di_quanto(t)
-    if not quanto:
+    if not quanto or _NON_UGUALE_PER_TUTTI.search(t) or len({m["n"] + m["che"][:1].lower() for m in list(_DI_QUANTO.finditer(t))[:12]}) > 1:   # un «+5%» solo non basta (1/1/2027: «quale: arrotondando ai vicini»)
         return ""
     senza = " ".join(re.sub(r"\b(?:di|del|dell')\s*(?=·)", " ", _DI_QUANTO.sub("·", re.sub(rf"{_FILE}", " ", _TRANNE.sub(" ", t)))).replace("·", " ").split())
     m = _CHI_PRIMA.search(senza) or _CHI_DOPO.search(senza)
@@ -497,6 +555,9 @@ def chiamate(chiesto, file: str, com_e: str) -> list[str]:
     t, fogli = _testo(chiesto), colonne(com_e)
     if not fogli:
         return []
+    if vuole_un_foglio(chiesto, file) and liscio(come_si_chiama(chiesto)) not in {liscio(f) for f in fogli}:   # «in un foglio nuovo li' dentro»: non si aggiunge in fondo a quello che c'e' (1/1/2027)
+        return [_json({"file": [file], "che": "foglio", "foglio": come_si_chiama(chiesto) or "<il nome del foglio nuovo>", "righe": [{"<prima colonna>": "…", "<seconda colonna>": "…"}]})
+                + " (crea il foglio nuovo dentro a questo file, con le colonne che servono e una riga per ognuno, tutte in una chiamata; gli altri fogli restano com'erano)"]
     foglio = next((f for f in fogli if len(fogli) > 1 and re.search(rf"\b{re.escape(liscio(f))}\b", liscio(t))), next(iter(fogli)))
     nomi, da_sole = list(fogli[foglio].values()), _calcolate(com_e)
     scritte = [n for c, n in fogli[foglio].items() if c not in da_sole]

@@ -48,6 +48,7 @@ _PIU_GRANDI = re.compile(r"\b(?:mett\w+|fa(?:i|mmi|re)|vorrei|voglio|ingrandi\w+
 _DI_UN_ALTRA_COSA = re.compile(r"\b(?:sit[oi]|pagin[ae]|app|men[uù]|gioco|titol[oi]|logo|volantin\w+|locandin\w+|document\w+|word|excel|fogli\w*|letter\w+|invit\w+|cartell\w+|biglietto|slide|presentazion\w+|pulsant\w+|qui|risposte|chat|magliett\w|felp\w|cappellin\w|ricett\w|disegn\w|tort[ae]|cartell[oi]|etichett\w|stampa|ricam\w|insegn\w|poster|striscion\w|tazz\w|adesiv\w|foto|immagin\w|video|copertin\w|tatuagg\w|muro|vetrin\w|curriculum|menù)\b", _I)
 # Qui si scrivono file o codice: restano gli strumenti di sempre.
 _CODICE = re.compile(
+    r"\bfor \w{1,20} in \w{1,20}\b ?[(:]|\bprint\(|\bdef \w{1,40}\(|\bconsole\.log\b|\bfunction ?\w{0,30}\(|=> ?[{(]|</?(?:div|span|p|a|body|head|ul|li|table|img|h\d)\b[^>\n]{0,80}>|"   # «che fa questo: for i in range(3): print(i)» non vuole la stampante (1/1/2027)
     r"\b(?:codice|codic[ei] sorgente|script|html|css|javascript|typescript|python|java|php|sql|c\+\+|c#|react|vue|node|npm|pip|git|github|commit|branch|merge|pull request|deploy|localhost|api|bug|debug|"
     r"refactor\w*|algoritm\w*|repository|repo|sorgente|backend|frontend|unit ?test|regex|docker|django|flask|fastapi|source code|codebase|function|compiler)\b|"
     r"\b[\w-]+\.(?:py|js|ts|tsx|jsx|html?|css|json|php|java|cpp|cs|rs|go|rb|sql|sh|bat|ps1|ya?ml|toml|ipynb|vue)\b|"
@@ -167,12 +168,35 @@ _QUEL_CODICE = re.compile(r"\b(?:il|quel|questo|lo stesso) codice\b", _I)   # «
 _LO_CERCA = re.compile(rf"\b(?:mi serv\w+|qual (?:è|e['’]|era)|dimmi|dammi|trov\w+|ritrov\w+|non ricordo|(?:ho|avevo) {_SEGNATO})\b", _I)
 
 
+# «Nel curriculum di Ines aggiungi il telefono nuovo», «togli Rosa dalla lista degli invitati», in Jack Code su un PC: parla di un documento che c'e'. Detto cosi', senza «nei Documenti», non sembrava un lavoro
+# sui file, e l'AI andava avanti senza nessun controllo (1/1/2027). Solo in Jack Code: in una chat puo' essere la lettera scritta li' da Jack un momento prima.
+_UN_SUO_FOGLIO = (r"(?:curricul\w{1,3}|cv|volantin[oi]|contratt[oi]|list[ae]|elenc(?:o|hi)|letter[ae]|verbal[ei]|listin[oi]|preventiv[oi]|relazion[ei]|tabell[ae]|registr[oi]|rubric[ae]|fattur[ae]|ricevut[ae]|dichiarazion[ei]|attestat[oi]|locandin[ae]|"
+                  r"menu|menù|invit[oi]|document[oi]|fogli[oa]?|excel|word|appunt[oi]|modul[oi]|tesi(?:na)?|presentazion[ei]|regolament[oi]|circolar[ei]|avvis[oi]|cartell[oi]|etichett[ae]|bilanci[oi]|inventari[oi]|scadenzari[oi]|agend[ae]|diari[oi])")
+_NEL_SUO = rf"(?:(?:ne[il]|nell[aeo]|negli|su[il]|sull[aeo]|da[il]|dall[aeo]|a[il]|all[aeo])\s{{1,3}}(?:(?:mi[oa]|miei|mie|nostr[oaie]|ultim[oaie])\s{{1,3}})?|(?:nell|sull|dall|all)['’]\s?){_UN_SUO_FOGLIO}\b"
+_LO_CAMBIA = r"\b(?:aggiungi|metti|cambia|togli|leva|correggi|aggiorna|sostituisci|inserisci|segna|scrivi|cancella|elimina|modifica|sposta|sistema|rinumera|ordina|aggiungere|mettere|cambiare|togliere|correggere|aggiornare|inserire|segnare)(?:mi|ci|l[oaie]|ne|(?:me|ce)(?:l[oaie]|ne))?\b"
+_IN_UN_SUO_FOGLIO = (
+    re.compile(rf"\b{_NEL_SUO}[^.!?\n]{{0,90}}{_LO_CAMBIA}", _I),
+    re.compile(rf"{_LO_CAMBIA}[^.!?\n]{{0,90}}\b{_NEL_SUO}", _I),
+    re.compile(rf"\b(?:il|la|lo|l['’]|i|le|gli)\s?(?:mi[oa]\s)?{_UN_SUO_FOGLIO}\b[^.!?\n]{{0,60}}\b(?:va|vanno|andrebbe|è da|sono da)\s(?:\w{{1,10}}\s)?(?:cambiat|corrett|aggiornat|sistemat|rifatt|modificat|completat|finit|cambiar|corregger|aggiornar|sistemar|rifar|modificar)\w{{0,2}}\b", _I),
+    re.compile(rf"\btraduc(?:i|ete|imi|ere)\b(?:\s\w{{1,10}}){{0,3}}\s(?:il|la|lo|l['’]|i|le|gli|quest[oaie])\s?(?:mi[oa]\s)?{_UN_SUO_FOGLIO}\b(?![^\n]{{0,80}}:)", _I),
+)
+
+
+def in_un_suo_foglio(testo: str) -> bool:
+    if re.search(rf"\b(?:[Nn]e[il]|[Nn]ell[aeo]|[Ss]u[il]|[Ss]ull[aeo]|[Dd]a[il]|[Dd]all[aeo]|[Aa][il]|[Aa]ll[aeo])\s(?=[A-ZÀ-Ý])(?i:{_UN_SUO_FOGLIO})\s[«\"]?[A-ZÀ-Ý]", testo):   # «Nella Rubrica Facile segna che…»: e' il nome di un programma
+        return False
+    def ordine(m: re.Match) -> bool:   # «nel contratto posso cambiare la data a mano?», «le fatture vanno corrette entro 12 giorni?»: vuole saperlo
+        frase = m[0] + re.split(r"[.!\n]", testo[m.end():m.end() + 200], maxsplit=1)[0]
+        return not re.search(r"(?i)\bposso\b|\bsi (?:può|possono)\b", frase) and not ("?" in frase and re.search(r"(?i)\b(?:va|vanno|andrebbe)\b", m[0]) and not re.search(r"(?i)\b(?:me l|ce l|puoi|riesci|fai)\w{0,3}\b", frase))
+    return any((m := s.search(testo)) and ordine(m) for s in _IN_UN_SUO_FOGLIO) and not _NON_E_SUA.search(testo) and not _BASTA_RISPONDERE.search(testo) and not re.search(r"(?i)\b(?:di solito|in genere|si (?:mette|scrive|aggiunge|può|deve))\b", testo)
+
+
 def _le_sue_carte(testo: str) -> bool:
     return any(s.search(testo) for s in _LE_SUE_CARTE) and (bool(_LE_SUE_CARTE[1].search(testo)) or not _DA_SCRIVERE_ORA.search(testo) and not _NON_E_SUA.search(testo)) and not re.match(r"(?i)\W*(?:traduc\w+|translate)\b[^\n]{0,40}:", testo)
 
 
-def _uso(testo: str, sue_cose: bool = False) -> bool | None:
-    """True: da fare col computer. False: file e codice. None: da queste parole non si capisce. sue_cose: le cose che nomina (una foto, un contratto) stanno di sicuro su quel computer."""
+def _uso(testo: str, sue_cose: bool | int = False) -> bool | None:
+    """True: da fare col computer. False: file e codice. None: da queste parole non si capisce. sue_cose: le cose che nomina (una foto, un contratto) stanno di sicuro su quel computer; 2 = ed e' in Jack Code su quel computer."""
     senza_numeri = _NUMERO_SUO.sub(" ", testo)
     if sue_cose and _LO_CERCA.search(testo) and _UN_CODICE_SUO.search(senza_numeri):
         senza_numeri = _QUEL_CODICE.sub(" ", _UN_CODICE_SUO.sub(" ", senza_numeri))
@@ -183,7 +207,7 @@ def _uso(testo: str, sue_cose: bool = False) -> bool | None:
     nuovo = in_italiano.traduci(testo)   # «vide la corbeille», «Sperr den PC»: le stesse parole, in italiano
     if nuovo and not fatto_lingue.chiede_qualcosa(testo):   # «my son deleted every photo from our trip», «does Windows empty the bin on its own?»
         return None
-    return True if nuovo and _uso_dei_programmi(nuovo) or sue_cose and (_SULLE_SUE_COSE.search(nuovo or testo) or _le_sue_carte(nuovo or testo)) else None
+    return True if nuovo and _uso_dei_programmi(nuovo) or sue_cose and (_SULLE_SUE_COSE.search(nuovo or testo) or _le_sue_carte(nuovo or testo) or sue_cose == 2 and in_un_suo_foglio(nuovo or testo)) else None
 
 
 def _del_computer(testo: str) -> bool:
@@ -197,11 +221,13 @@ def _uso_dei_programmi(testo: str) -> bool | None:
     return True if _USO.search(testo) or _PIU_GRANDI.search(testo) and not _DI_UN_ALTRA_COSA.search(testo) or re.search(_PROGRAMMI, testo, _I) or _INDIRIZZO.search(testo) or re.search(rf"(?i)\b(?:su|da|on|en|sur|auf) (?:{_SITI})", testo) or _di_un_programma(testo) else None
 
 
-def e_uso(testo, prima: list[str] | tuple = (), sue_cose: bool = False) -> bool:
+def e_uso(testo, prima: list[str] | tuple = (), sue_cose: bool | int = False) -> bool:
     """La richiesta e' da fare coi programmi, coi siti o con le impostazioni del computer? prima: i messaggi dell'utente prima di questo, dal piu' vecchio. sue_cose: vedi _uso."""
     if not isinstance(testo, str) or not testo.strip():
         return False
     detto = _uso(testo[:3000], sue_cose)
+    if detto and sue_cose == 2 and _uso(testo[:3000], 1) is None and next((x for t in reversed(list(prima)[-6:]) if (x := _uso(str(t)[:3000])) is not None), None) is False:
+        return False   # «Fammi un sito per la lista della spesa», e poi «nella lista aggiungi il prezzo»: e' la lista del sito
     if detto is None and len(testo.strip()) <= _CORTO:
         detto = next((x for t in reversed(list(prima)[-3:]) if (x := _uso(str(t)[:3000])) is not None), None)
     return bool(detto)
@@ -261,6 +287,15 @@ _CHIEDE = re.compile(
     r"write|download|upload|go to|fill|select|pick|sort|filter|count|send|can you|could you|please|i (?:want|need)|mira|lee|busca|encuentra|dime|muestra|abre|cierra|pon|añade|mueve|borra|haz|puedes|quiero|"
     r"necesito|regarde|lis|cherche|trouve|dis-moi|montre|ouvre|ferme|mets|ajoute|crée|enregistre|copie|déplace|supprime|fais|peux-tu|je veux|schau|lies|suche|finde|sag|zeig|öffne|schließe|trag|füge|erstelle|"
     r"speichere|kopiere|verschiebe|lösche|kannst du|bitte|ich (?:möchte|brauche)|veja|olha|leia|procura|encontra|diz|abra|fecha|põe|coloca|adiciona|cria|apaga|muda|faz|podes?|quero|preciso)\b", _I)
+# «Posso aprire un file excel col telefono?», «ma tu puoi vedere i miei file?», «sai usare Photoshop?»: vuole sapere se si puo'. Una risposta giusta veniva rimandata indietro come «non hai usato nessuno strumento» (1/1/2027).
+_COME_FACCIO_IO = re.compile(r"\bcome (?!allegat|test[oa]|modell|titol|prim|ultim|second|quest|quell|esempi|promess|dett|richiest|nuov|sol|tutt|piu)[a-zà-ù]{3,14}o (?:il|lo|la|l['’]|i|gli|le|un|una|due|in|su|da|tutt)\b[^?\n]{0,100}\?", _I)   # «in Excel come blocco la prima riga?»
+_SE_SI_PUO = re.compile(
+    r"^\W*(?:(?:e|ma|allora|scusa|ok|senti|jack|quindi|anche)\b\W*){0,3}(?:"
+    r"(?:si (?:può|puo['’]?|possono|riesce a)|posso|potrei|possiamo|can i|is it possible to)\b[^?\n]{0,120}\b(?:col|con (?:il|lo|un|l['’])|dal|da (?:un )?|sul|on (?:my|a|the)|from (?:my|a|the)|with (?:my|a))\s?(?:mi[oa] )?(?:telefon\w+|cellulare|smartphone|tablet|i ?phone|i ?pad|android|phone)\b[^?\n]{0,40}\?|"
+    r"(?:(?:tu )?(?:sai|sei capace di|sei in grado di|saresti capace di|saresti in grado di)|(?:can|could) you|are you able to|do you know how to)\s(?:anche )?(?:usare|lavorare (?:con|su)|leggere|scrivere|aprire|fare|creare|use|read|write|open|work with|make)\s[^?\n.;:]{1,40}\?\s*$|"
+    r"(?:(?:tu )?(?:puoi|potresti|riesci ad?|hai (?:il )?(?:accesso|permesso)(?: d[i])?)|(?:can|could) you|do you have access to)\s(?:anche )?(?:vedere|leggere|aprire|usare|guardare|toccare|controllare|entrare (?:in|ne[il])|a[li]?|see|read|open|use|access)?\s?(?:tutti )?(?:i|il|le|la|gli|all|my)?\s?"
+    r"(?:miei|mio|mie|mia|my)?\s?(?:file|documenti|foto|programmi|cartelle|computer|pc|email|mail|messaggi|chat|cose|files|documents|photos|programs|folders|emails|messages)\s*\?\s*$|"
+    r"tu (?:puoi|potresti|riesci ad?)\s[^?\n.;:]{1,30}\s(?:miei|mio|mie|mia|programmi|siti|computer)\s?\w{0,12}\s*\?\s*$)", _I)
 _ARTICOLO = re.compile(r"(?:^|[\s'’(«])(?:il|lo|la|le|gli|i|un|una|uno|the|an?|el|los|las|les|une|der|das|eine?|os?|as|um|uma|non|not|mi[oa]|tu[oa]|quest[oa]|quell[oa]) ?$", _I)
 
 
@@ -273,7 +308,7 @@ def va_fatto_li(chiesto, sicuro: bool = False, nominato: str = "") -> bool:
     sicuro: solo se dice proprio dove (nel gestionale, sul desktop, un indirizzo) o e' una cosa che si fa soltanto li'; altrimenti basta che nomini un programma.
     nominato: il nome che il PC ha riconosciuto come un suo programma. «Nella Rubrica Facile cambia il numero di Anna» → «Fatto.» in tre secondi, senza averla toccata (25/12/2026)."""
     t = " ".join(chiesto.split()) if isinstance(chiesto, str) else ""
-    if not 0 < len(t) <= 600 or _CODICE.search(t) or _BASTA_RISPONDERE.search(t[:70]) or not _chiede(t):
+    if not 0 < len(t) <= 600 or _CODICE.search(t) or _BASTA_RISPONDERE.search(t[:70]) or _SE_SI_PUO.search(t) or _COME_FACCIO_IO.search(t) or not _chiede(t):
         return False
     return bool(nominato or _DA_LUI.search(t) or _INDIRIZZO.search(t) or _SOLO_LI.search(t) or (not sicuro and re.search(_PROGRAMMI, t, _I)))
 

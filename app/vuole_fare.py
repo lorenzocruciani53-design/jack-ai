@@ -358,7 +358,18 @@ _SUL_SITO = re.compile(rf"(?i)\b(?:su(?:l|lla)?|(?:entra|entrare|entri|vai|andar
 _CI_SCRIVE = re.compile(r"(?i)\b(?:pubblic|mett|metti|caric|inser|scriv|post[ai]|compil|registr|iscriv|prenot|aggiung|modific|cambi|aggiorn|elimin|cancell|togl|rispond)\w*")
 
 
+# «Nei documenti c'è spese.xlsx: fammi il totale», «dal verbale nei documenti fammi la lista», «traducimi la lettera che ho sul desktop»: dove sta il file da leggere (1/1/2027). «…e salvala sul desktop» resta un lavoro.
+_POSTO = r"(?:nei (?:miei )?(?:documenti|download|scaricati)|nella (?:mia )?cartella (?:documenti|download|scaricati)|sul (?:mio )?(?:desktop|computer|pc)|sulla (?:mia )?scrivania|in documenti)"
+_STA_LI = re.compile(rf"(?i)\b{_POSTO}\s(?:\w{{1,9}}\s)?(?:c['’]\s?[eè]['’]?|ci sono|ho|abbiamo|trovi|sta|stanno|vedi)(?!\w)(?:[^.,;:!?\n]|\.(?=\w)){{1,120}}(?=[,;:!?\n]|\.(?:\s|$)|\se\s|$)|"
+                     rf"\b(?:che|quell[oaei] che)\s(?:\w{{1,6}}\s)?(?:ho|abbiamo|c['’]\s?[eè]['’]?|ci sono|sta|stanno|trovi|[eè]|sono)\s(?:\w{{1,12}}\s){{0,2}}?{_POSTO}\b|"
+                     rf"\bda(?:l|llo|lla|i|gli|lle|ll['’])?\s?(?:(?!\se\s)[^.,;:!?\n]|\.(?=\w)){{1,70}}?\s{_POSTO}\b|"
+                     rf"(?<=\b)(?P<cosa>(?:traduc|rias+um|calcol|ricav|tir)\w*\s(?:[^.,;:!?\n]|\.(?=\w)){{0,40}}?\b(?:il|lo|la|i|gli|le|l['’]|quest\w|quel\w*))\s?(?:(?!\se\s)[^.,;:!?\n]|\.(?=\w)){{1,60}}?\s{_POSTO}(?=\s?(?:[.,;:!?\n]|$))")
+# «Raddoppiami le dosi della torta»: le vuole lette, non riscritte nella ricetta
+_LE_DOSI = re.compile(r"^(?:radop|dimez|triplic|moltiplic|divid)\w*$")
+
+
 def _senza_dove_guardare(testo: str) -> str:
+    testo = _STA_LI.sub(lambda m: m["cosa"] or " ", testo)
     testo = _IN_CHAT.sub(lambda m: m["che"], _DOVE_GUARDARE.sub(" ", testo))
     return testo if _CI_SCRIVE.search(testo) else _SUL_SITO.sub(" ", testo)
 
@@ -372,7 +383,7 @@ def cambiare(chiesto) -> str:
         if quale := _quale(f):
             if _davanti(quale, f) or quale == "serve" and _solo_un_bisogno(frasi):
                 continue
-            if (quale in ("vorrei", "serve", "nomi", "chiede") or _SCRIVE.match(quale)) and not _FA_FARE.search(_piatta(f)):
+            if (quale in ("vorrei", "serve", "nomi", "chiede") or _SCRIVE.match(quale) or _LE_DOSI.match(quale) and re.search(r"\b(?:dos[ei]|ingredient[ei])\b", _piatta(f))) and not _FA_FARE.search(_piatta(f)):
                 if da_qualche_parte is None:
                     da_qualche_parte = bool(_DA_QUALCHE_PARTE.search(_piatta(_senza_dove_guardare(chiesto[:6000]))) or _IN_UN_POSTO.search(_senza_dove_guardare(chiesto[:6000])))
                 if not da_qualche_parte:

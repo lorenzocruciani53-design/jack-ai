@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import re
 
-from . import basta_cosi, campi, cerca_bene, cerco_ancora, da_cercare, dopo_la_domanda, estranei, giorno_giusto, giri_a_vuoto, guida_strade, in_due_volte, lavoro_pc, lo_fa_jack, recapiti_inventati, smista, solo_la_cosa
+from . import basta_cosi, cambia_discorso, campi, cerca_bene, cerco_ancora, da_cercare, dopo_la_domanda, estranei, giorno_giusto, giri_a_vuoto, guida_strade, in_due_volte, lavoro_pc, lo_fa_jack, recapiti_inventati, smista, solo_la_cosa
 
 _I = re.IGNORECASE
 _liscio = lo_fa_jack._liscio
@@ -339,7 +339,7 @@ def _a_mente(stato: dict, risposta: str) -> str:
     """«Trovami un frullatore sotto i 50 euro» → «il Verdolini X200 a 39,90 €», senza aver guardato da nessuna parte: prezzi e orari cambiano ogni giorno, e a memoria sono inventati (30/12/2026).
     Quelli detti «circa», i limiti che ha dato lui e i conti no: li riconoscono prezzi_letti e orari_letti."""
     from . import orari_letti, prezzi_letti   # qui: usano gia' questo file
-    if _VA_BENE_A_OCCHIO.search(chiesto := _liscio(" ".join(_richieste(stato)))) or _UN_CONSIGLIO_SULLE_ORE.search(chiesto):
+    if _VA_BENE_A_OCCHIO.search(chiesto := _liscio(" ".join(_richieste(stato)))) or _UN_CONSIGLIO_SULLE_ORE.search(chiesto) or _NEL_SUO_PROGRAMMA.search(chiesto) and not re.search(r"€|\beuro\b", risposta):
         return ""
     if (festa := cerco_ancora.la_festa(chiesto, cerca_bene.oggi_da_lui())) and re.search(rf"\b{festa.day} {giorno_giusto.MESI[festa.month - 1]}\b", _liscio(risposta)):   # «quando è martedì grasso nel 2027?» → «Il 9 febbraio 2027.»: e' giusto, lo dice il calendario (30/12/2026)
         return ""
@@ -356,6 +356,8 @@ def _recapiti_a_mente(stato: dict, risposta: str) -> str:
 # «Voglio andare a vedere l'Opera a Roma a gennaio» → titoli, venti date, orari e prezzi, senza aver guardato da nessuna parte (30/12/2026). Come lo chiede non conta: conta che la risposta e' un cartellone.
 _IN_CARTELLONE = re.compile(r"\b(?:in (?:programma|scena|cartellone|replica|tournee)|replich?e|recite|cartellone|botteghino|prevendit\w+|biglietteria|(?:prenota|compra|acquista)\w* (?:subito |online )?(?:i |il |un )?(?:post[oi]|bigliett[oi])|bigliett[oi]\W{0,4}(?:in vendita|da|a partire|online))\b")
 _QUANDO_E_QUANTO = re.compile(r"\b\d{1,2}[:.][0-5]\d\b|\b\d{1,2}(?:°|º)? (?:gennaio|febbraio|marzo|aprile|maggio|giugno|luglio|agosto|settembre|ottobre|novembre|dicembre)\b|(?<![\d.,])\d{1,4}(?:,\d\d)? ?€")
+# «Aggiungi al programma di domani una visita al museo»: gli orari li propone Jack, sono del suo programma e non del museo (1/1/2027)
+_NEL_SUO_PROGRAMMA = re.compile(r"\b(?:aggiung\w+|mett\w+|inseri\w+|togli\w*|spost\w+|infila\w*)\b[^.?!\n]{0,60}\b(?:(?:nel|al|dal) (?:mio |nostro )?(?:programma|itinerario|piano|calendario|giro)|(?:nella|alla|dalla) (?:mia |nostra )?(?:scaletta|lista|giornata|agenda))\b")
 _LO_INVENTA_JACK = re.compile(r"\b(?:organizz\w+|invent\w+|ipotizz\w+|immagin\w+|esempi\w*|simul\w+|(?:fammi|fai|crea\w*|prepara\w*|scriv\w+|proponi\w*|butta\w* giu) (?:(?:un|uno|una|il|la|lo) |l')?(?:\w+ )?(?:programma|scaletta|locandina|calendario|evento|serata|festa|spettacolo|concerto))\b")
 
 
@@ -434,7 +436,7 @@ def _l_aveva_promesso(stato: dict, risposta: str) -> str:
     """La frase di prima in cui diceva che avrebbe cercato appena lui gli diceva una cosa: gliel'ha detta, e non ha cercato. Una domanda corta che gli serve ancora («in che zona?») va bene."""
     from . import dove_eravamo   # solo qui
     prima, adesso = stato.get("detti_prima") or [], _la_domanda(_messaggio(stato))
-    if len(prima) < 2 or prima[-1][0] != "assistant" or not isinstance(prima[-1][1], str) or not adesso.strip() or dove_eravamo.solo_grazie(adesso) or len(risposta) < 260 and risposta.rstrip().endswith("?"):
+    if len(prima) < 2 or prima[-1][0] != "assistant" or not isinstance(prima[-1][1], str) or not adesso.strip() or dove_eravamo.solo_grazie(adesso) or cambia_discorso.nuovo(adesso, prima) or len(risposta) < 260 and risposta.rstrip().endswith("?"):
         return ""
     return next((" ".join(f.split())[:200] for f in lo_fa_jack._frasi(prima[-1][1][-6_000:]) if _CERCO_SE_MI_DICI.search(_liscio(f))), "")
 

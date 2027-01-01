@@ -283,4 +283,29 @@ ver(C.tabelle("nome,ore,tariffa\nIvo,3,10\nLea,4.5,12\n")["dati"][1] == {"nome":
 for testo in ("Ciao, come va\nDomani, se piove, resto\nAllora, a presto\n", "Nota\nuna\ndue", "Cara Ada,\nti scrivo, come promesso, due righe.\nA presto,\nIvo", "a;b\n1;2|3\n4;5"):
     ver(not C.tabelle(testo), f"non e' un CSV: {testo[:20]!r}", C.tabelle(testo))
 
+# «aumentami tutto del 5 per cento»: i numeri nuovi al posto dei vecchi, in una chiamata sola, e «da 50 €» resta «da» (1/1/2027)
+LISTINO = "[Foglio: Listino]\nListino prezzi\nLavoro | Giorni | Prezzo\nSCARPE | (vuota) | (vuota)\nTacchi | 1 | 8\nSuole | 2 | 18\nScarponi | 7 | da 50,00 €\nChiave | 2 | 24\nPreventivo | 1 | gratuito\n[Foglio: Offerte]\nOfferta | Comprende | Prezzo\nCoppia | Suole + tacchi | 24\nCasa | Chiave | 20\nAltro | Niente | 3\n[Foglio: Cambio]\n1 sterlina in euro | 1,15\nla mattina del 4 | \n"
+tt = C.tabelle(LISTINO)
+ver(set(tt) == {"Listino", "Offerte"} and "1 sterlina in euro | 1,15" in C.sopra(LISTINO)["Cambio"] and "1 sterlina in euro | 1,15" in C.domanda("i conti", tt, titoli=C.sopra(LISTINO))[1]["content"], "un foglio che non e' una tabella si fa leggere lo stesso", C.sopra(LISTINO))
+P5 = "def f(x):\n    n = numero(x)\n    return None if n is None else n if n == 24 else round(n * 1.05 * 2) / 2\nrighe = [{'chi': r['Lavoro'], 'nuovo_prezzo': f(r['Prezzo']), 'vecchio_prezzo': r['Prezzo']} for r in fogli['Listino'] if r['Giorni']]"
+fatti = C.fai(P5, tt)
+SU = "Aumentami tutto del 5 per cento arrotondando ai 50 centesimi, la chiave resta a 24"
+pronta = [json.loads(x) for x in C.cambiate(fatti, tt, "Documenti/listino.xlsx", SU)]
+ver(pronta == [{"file": ["Documenti/listino.xlsx"], "foglio": "Listino", "che": "compila", "righe": [{"Lavoro": "Tacchi", "Prezzo": 8.5}, {"Lavoro": "Suole", "Prezzo": 19}, {"Lavoro": "Scarponi", "Prezzo": "da 52,50 €"}]}], "tutti insieme, solo quelli che cambiano", pronta)
+for no in ("Mettimi accanto il prezzo aumentato del 5 per cento", "Aumentali del 5% in una colonna nuova", "Quanto verrebbero col 5 per cento in piu'? Senza toccare il file, aggiorna solo la risposta", "Mi fai la media dei prezzi?"):
+    ver(not C.cambiate(fatti, tt, "Documenti/listino.xlsx", no), f"e qui no: {no[:40]}")
+ver(not C.cambiate(fatti, tt, "Documenti/listino.pdf", SU) and not C.cambiate(C.fai(P5 + "\nrighe.append({'chi': 'Preventivo', 'nuovo_prezzo': 5})", tt), tt, "l.xlsx", SU), "ne' in un pdf, ne' dove c'era una parola")
+ver(all(P.numero(x) == n for x, n in (("da 50,00 €", 50), ("circa 3 kg", 3), ("~ 12", 12), ("€ 7", 7), ("da 50 a 70", None), ("dado 5", None), ("da lunedi", None))), "«da 50 €» e' un numero")
+
+pulita()
+lib = openpyxl.Workbook()
+lib.active.title = "Listino"
+for r in (("Lavoro", "Giorni", "Prezzo"), ("Tacchi", 1, 8), ("Suole", 2, 18), ("Scarponi", 7, "da 50,00 €"), ("Chiave", 2, 24)):
+    lib.active.append(r)
+lib.save(DOC / "listino nuovo.xlsx")
+RIGA[0] = lambda m, *_a, **_k: P5 if "programmini Python" in str(m[0].get("content")) else None
+r, volte = jack("Nei Documenti c'e' listino nuovo.xlsx. " + SU + ".", [("pc_file_leggi", {"azione": "leggi", "file": ["Documenti/listino nuovo.xlsx"]})], "I prezzi nuovi sono pronti: 8,50, 19 e da 52,50 €. Li scrivo nel file?", "Ho aggiornato il listino: tacchi 8,50 €, suole 19 €, scarponi da 52,50 €; la chiave resta a 24 €.")
+RIGA[0] = None
+ver([c.value for c in openpyxl.load_workbook(DOC / "listino nuovo.xlsx").active["C"]] == ["Prezzo", 8.5, 19, "da 52,50 €", 24], "chiede se scriverli, e invece erano gia' chiesti: li scrive l'app", [c.value for c in openpyxl.load_workbook(DOC / "listino nuovo.xlsx").active["C"]])
+
 fine()

@@ -394,6 +394,12 @@ def _inviato_davvero(stato: dict) -> bool:
 _E_POI_FAI = re.compile(r"(?i)\b(?:manda|invia|spedisci|inoltra|pubblica|stampa|carica|rispondi|apri|salva|incolla|send|post|print|reply|publish|open|save)(?:l[oaie]|gli|le|mi|ci|gliel[oaie]|mel[oaie])?\b(?!\s*(?:»|\"))")
 
 
+def _sua_riscritta(stato: dict, testo) -> bool:
+    """«Metti al passato: parto domani e scrivo a Ugo» → «Sono partito ieri e ho scritto a Ugo.»: non l'ha detto Jack di se' (1/1/2027)."""
+    chiesto = str(stato.get("chiesto") or "")
+    return not stato.get("chieste_pc") and testo_in_chat.tutta_riscritta(chiesto, testo) and bool(testo_in_chat.solo_testo(chiesto))
+
+
 def _fatto_a_parole(stato: dict, testo) -> bool:
     """La prima risposta, senza strumenti, racconta azioni sul PC (o rifiuta di guardare) mentre il PC c'e'."""
     if (not isinstance(testo, str) or not any(p.get("acceso") for p in stato.get("pc_utente") or []) or "pc_apri" not in str(stato.get("nomi_attivi") or "") or not _A_PAROLE.search(testo)):
@@ -401,6 +407,8 @@ def _fatto_a_parole(stato: dict, testo) -> bool:
     from . import dove_eravamo, lo_fa_jack, mai_cercato   # solo qui: verita la usano quasi tutti
     # «Controlla se ci sono errori: …», «riscrivi meglio: ti ho mandato la mail ieri»: la frase da guardare e' li'. «Correggila e mandala» no: a mandarla ci va lui (29/12/2026).
     if mai_cercato.nel_messaggio(stato) and not _E_POI_FAI.search(lo_fa_jack.le_sue_parole(stato)[:1500]):
+        return False
+    if _sua_riscritta(stato, testo):
         return False
     if _HA_GUARDATO.search(testo) and dove_eravamo.gia_detto(stato, testo):
         testo = _HA_GUARDATO.sub(" ", testo)
@@ -1540,7 +1548,11 @@ def _lavoro_sul_testo(stato: dict, testo):
     if (_VUOLE_LEGGERE.search(chiesto) and not _LAVORA_SU_QUELLO.search(chiesto) and not _COSA_RISPONDO.search(chiesto)
             and any(m.get("role") == "tool" for m in stato.get("messages") or ())):
         return None
-    return testo_in_chat.consegna(stato.get("solo_testo") or 0, testo) if isinstance(testo, str) else None
+    if not isinstance(testo, str):
+        return None
+    if not stato.get("chieste_pc") and testo_in_chat.tutta_riscritta(chiesto, testo) and (livello := stato.get("solo_testo") or testo_in_chat.solo_testo(chiesto)):   # anche in Jack Code, dove «solo_testo» non c'e'
+        return testo_in_chat.Consegna(livello, False, True)
+    return testo_in_chat.consegna(stato.get("solo_testo") or 0, testo)
 
 
 _DA_CAPIRE = object()
@@ -1769,6 +1781,8 @@ def _detta_a_vuoto(stato: dict, testo, lavoro=_DA_CAPIRE) -> str:
     """lavoro: quando `testo` e' solo un pezzo della risposta, quello capito dalla risposta intera (_lavoro_sul_testo); il
     pezzo e' gia' senza le parole del testo consegnato."""
     if lavoro is _DA_CAPIRE:
+        if _sua_riscritta(stato, testo):
+            return ""
         lavoro = _lavoro_sul_testo(stato, testo)
         testo = testo_in_chat.senza_il_testo(testo) if lavoro else testo
     falsa, testo = _sull_invio(stato, testo)

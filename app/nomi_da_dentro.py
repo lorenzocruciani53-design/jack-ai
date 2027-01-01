@@ -1249,7 +1249,7 @@ def adesso(stato: dict) -> tuple[str, dict] | None:
     chiesto, detto = estranei.chiesto_da_lui(stato), estranei._richiesta(stato)
     if "pc_file_cambia" not in str(stato.get("nomi_attivi") or "") or not stato.get("nomi_di_dentro") or "rinomina" in (stato.get("fatto_ai_file") or ()) or not forma(chiesto) or not e_solo_questo(chiesto) or _UN_ALTRO_LAVORO.search(chiesto):
         return None
-    if estranei.solo_leggere(stato) or la_vuole_adesso.aspetta(stato) or not stato.get("richiesta_intera") and estranei._un_seguito(detto) and not forma(detto) and not la_vuole_adesso._VIA_LIBERA.match(liscio(detto)):
+    if estranei.solo_leggere(stato) or la_vuole_adesso.aspetta(stato) or not stato.get("richiesta_intera") and estranei._continua(stato, detto) and not forma(detto) and not la_vuole_adesso._VIA_LIBERA.match(liscio(detto)):
         return None
     for fatto in stato["nomi_di_dentro"].values():
         if (fai := promesse(fatto)) and _e_questa(chiesto, fatto["cartella"], fatto["forma"]) and not fatto.get("messi"):

@@ -619,8 +619,9 @@ def _senza_il_racconto(stato: dict, risposta: str, vero: str) -> str:
             return f"{risposta.rstrip()}\n\n{vero}"
         prima = testo[:qui.start()].rstrip(" ")
         testo = (prima[:-1].rstrip() + "." if prima.endswith((":", ",", ";")) and not prima.endswith("\n") else testo[:qui.start()]) + testo[qui.end():]   # non resta «30 euro:» a mezz'aria
+    intera = testo.strip() == (risposta[:m.start()] if m else risposta).strip()   # «In tutto 82,40 €.»: corta, ma nessuna frase falsa tolta (1/1/2027)
     testo = re.sub(r"\n{3,}", "\n\n", re.sub(r"(?m)^[ \t]*(?:[-*•✅✓]*|\d{1,2}[.)])[ \t]*$", "", testo)).strip()
-    return "\n\n".join(x for x in (testo if len(testo) > 25 else "", vero, blocchi) if x)
+    return "\n\n".join(x for x in (testo if intera or len(testo) > 25 or re.search(r"\d", testo) else "", vero, blocchi) if x)
 
 
 def controllo_finale_da_fare(chiesto) -> bool:
@@ -780,7 +781,10 @@ def _cerca_ancora(stato: dict, risposta: str) -> str:
 
 def _non_detto(stato: dict, risposta: str) -> str:
     """Gli hanno chiesto per che ora, e nella risposta un'ora non c'e'."""
-    return non_trovato.non_detto(stato, estranei.chiesto(stato), risposta, _dove_altro(stato))
+    from . import vuole_fare   # solo qui
+    detto = estranei._richiesta(stato)   # «quanto costa il pane in lista.txt?», «2 euro», «toglilo»: il prezzo l'ha gia' avuto (1/1/2027)
+    solo_questo = not stato.get("richiesta_intera") and bool(vuole_fare.fare(detto)) and not estranei._SEGUITO.match(detto) and not dopo_la_domanda.lavoro(stato)
+    return non_trovato.non_detto(stato, detto if solo_questo else estranei.chiesto(stato), risposta, _dove_altro(stato))
 
 
 def _di_un_altro(stato: dict, risposta: str) -> str:
@@ -964,6 +968,24 @@ def _ultima_versione(stato: dict, risposta: str) -> str:
     return ultima_versione.manca(stato, estranei.intera(stato))
 
 
+def _scadenze_contate(stato: dict, risposta: str) -> str:
+    """«Fino al 10 gennaio 2026, piu' altri 3 anni: fino al 10 gennaio 2027» (1/1/2027)."""
+    from . import scadenze_contate
+    return scadenze_contate.manca(stato, risposta)
+
+
+def _l_altro_documento(stato: dict, risposta: str) -> str:
+    """Cercava l'attestato HACCP, e la data l'ha presa da quello della sicurezza (1/1/2027)."""
+    from . import l_altro_documento
+    return l_altro_documento.manca(stato, risposta)
+
+
+def _fatto_e_negato(stato: dict, risposta: str) -> str:
+    """«Non l'ho fatto», e il file c'e'; quattro file fatti, e solo due nella cartella chiesta (1/1/2027)."""
+    from . import fatto_e_negato
+    return fatto_e_negato.manca(stato, risposta)
+
+
 def _scritto_e_detto(stato: dict, risposta: str) -> str:
     """«Conti Ivan: 5,50», e nel foglio gli ha scritto 5,60 (1/1/2027)."""
     from . import scritto_e_detto
@@ -987,11 +1009,29 @@ def _pagina_che_manca(stato: dict, risposta: str) -> str:
     return pagine_in_ordine.manca(stato, risposta) if stato.get("pagine_mancano") else ""
 
 
-_CONTROLLI = {"non ho accesso": _non_ho_accesso, "da rifare": _da_rifare, "l'ultima versione": _ultima_versione, "resta nel testo": _resta_nel_testo, "le somme": _somme_scritte, "due cartelle": _due_cartelle, "le corse di quel giorno": _le_corse, "scritto e detto": _scritto_e_detto, "la cifra accanto": _cifra_accanto, "la pagina che manca": _pagina_che_manca, "la chiave": _la_chiave, "modulo vuoto": _modulo_vuoto, "modulo a lui": _modulo_a_lui, "restano fuori": _restano_fuori, "rimasti li'": _dimenticati_li, "la data in fondo": _la_data_in_fondo, "domanda aperta": _domanda_aperta, "ricopiato": _ricopiato, "mai aperti": _mai_aperti, "del computer": _del_computer, "impostazione": _impostazione, "mai salvato": _mai_salvato, "ultimo clic": _ultimo_clic, "mai scritti": _mai_scritti, "un giorno": _giorno_mai_messo, "spunte": _spunte, "un file per riga": _un_file_per_riga, "da aprire": _da_aprire, "appunti": _appunti, "pezzi e prezzi": _pezzi_e_prezzi, "un numero": _un_numero, "altre righe": _altre_righe, "un ordine": _un_ordine, "di un altro": _di_un_altro, "quella giusta": _quella_giusta, "la sua riga": _la_sua_riga, "in ordine": _in_ordine, "mai spostati": _mai_spostati, "nomi puliti": _nomi_puliti, "nomi veri": _nomi_veri, "versione": _versione, "confronto": _confronto, "era li'": _era_li, "tutte": _tutte, "altro posto": _altro_posto, "nel foglio": _nel_foglio, "nessuno fuori": _nessuno_fuori, "il passo dopo": _il_passo_dopo, "cerca ancora": _cerca_ancora, "mai aperto": _mai_aperto, "dove": _dove, "non cambiato": _non_cambiato, "disegno": _disegno, "file": _dei_file, "mai nato": _mai_nato, "fallita": _fallita, "rifiutato": _si_e_lamentato, "senza conferma": _senza_conferma, "sito": _non_cercato, "quando": _quando, "scheda": _altra_scheda, "ce l'ha": _ce_l_ha, "a meta'": _a_meta, "pulsante": _pulsante, "numero": _numero, "prezzo": _prezzo, "taglia": _taglia, "non detto": _non_detto, "strumento": _strumento, "aperto": _aperto, "a persona": _a_persona, "due colonne": _due_colonne, "somma": _a_mente, "bastano": _bastano,
+def _dal_modello(stato: dict, risposta: str) -> str:
+    """Sei attestati fatti, e in uno manca il luogo di nascita: lo deve sapere (1/1/2027)."""
+    from . import da_modello   # solo qui: quasi nessuna richiesta ci arriva
+    return da_modello.manca(stato, risposta) if stato.get("dal_modello") else ""
+
+
+def _resta_com_era(stato: dict, risposta: str) -> str:
+    """«Il 6 gennaio mattina resta com'era», e quella casella l'ha cambiata (1/1/2027)."""
+    from . import chi_e_dove
+    return chi_e_dove.manca(stato, risposta)
+
+
+def _totale_rimasto(stato: dict, risposta: str) -> str:
+    """Tolta una riga dal preventivo, e sotto c'e' ancora il totale di prima (1/1/2027)."""
+    from . import totale_rimasto
+    return totale_rimasto.manca(stato, risposta)
+
+
+_CONTROLLI = {"resta com'era": _resta_com_era, "il totale rimasto": _totale_rimasto, "non ho accesso": _non_ho_accesso, "dal modello": _dal_modello, "l'altro documento": _l_altro_documento, "da rifare": _da_rifare, "l'ultima versione": _ultima_versione, "resta nel testo": _resta_nel_testo, "le somme": _somme_scritte, "due cartelle": _due_cartelle, "le corse di quel giorno": _le_corse, "scritto e detto": _scritto_e_detto, "fatto e negato": _fatto_e_negato, "le date sommate": _scadenze_contate, "la cifra accanto": _cifra_accanto, "la pagina che manca": _pagina_che_manca, "la chiave": _la_chiave, "modulo vuoto": _modulo_vuoto, "modulo a lui": _modulo_a_lui, "restano fuori": _restano_fuori, "rimasti li'": _dimenticati_li, "la data in fondo": _la_data_in_fondo, "domanda aperta": _domanda_aperta, "ricopiato": _ricopiato, "mai aperti": _mai_aperti, "del computer": _del_computer, "impostazione": _impostazione, "mai salvato": _mai_salvato, "ultimo clic": _ultimo_clic, "mai scritti": _mai_scritti, "un giorno": _giorno_mai_messo, "spunte": _spunte, "un file per riga": _un_file_per_riga, "da aprire": _da_aprire, "appunti": _appunti, "pezzi e prezzi": _pezzi_e_prezzi, "un numero": _un_numero, "altre righe": _altre_righe, "un ordine": _un_ordine, "di un altro": _di_un_altro, "quella giusta": _quella_giusta, "la sua riga": _la_sua_riga, "in ordine": _in_ordine, "mai spostati": _mai_spostati, "nomi puliti": _nomi_puliti, "nomi veri": _nomi_veri, "versione": _versione, "confronto": _confronto, "era li'": _era_li, "tutte": _tutte, "altro posto": _altro_posto, "nel foglio": _nel_foglio, "nessuno fuori": _nessuno_fuori, "il passo dopo": _il_passo_dopo, "cerca ancora": _cerca_ancora, "mai aperto": _mai_aperto, "dove": _dove, "non cambiato": _non_cambiato, "disegno": _disegno, "file": _dei_file, "mai nato": _mai_nato, "fallita": _fallita, "rifiutato": _si_e_lamentato, "senza conferma": _senza_conferma, "sito": _non_cercato, "quando": _quando, "scheda": _altra_scheda, "ce l'ha": _ce_l_ha, "a meta'": _a_meta, "pulsante": _pulsante, "numero": _numero, "prezzo": _prezzo, "taglia": _taglia, "non detto": _non_detto, "strumento": _strumento, "aperto": _aperto, "a persona": _a_persona, "due colonne": _due_colonne, "somma": _a_mente, "bastano": _bastano,
               "documento chiesto": _documento_chiesto, "mai cominciato": _mai_cominciato}   # per ultimo: gli altri sanno dire meglio che cosa manca
 
 
-_ANCHE_SE_CHIEDE = ("scritto e detto", "non ho accesso", "da rifare", "l'ultima versione", "resta nel testo", "le somme", "la pagina che manca", "rimasti li'", "la data in fondo", "modulo a lui", "domanda aperta", "del computer", "impostazione", "quella giusta", "la sua riga", "in ordine", "era li'", "tutte", "cerca ancora", "da aprire", "due colonne", "la cifra accanto")
+_ANCHE_SE_CHIEDE = ("resta com'era", "il totale rimasto", "dal modello", "scritto e detto", "fatto e negato", "le date sommate", "non ho accesso", "da rifare", "l'ultima versione", "resta nel testo", "le somme", "la pagina che manca", "rimasti li'", "la data in fondo", "modulo a lui", "domanda aperta", "del computer", "impostazione", "quella giusta", "la sua riga", "in ordine", "era li'", "tutte", "cerca ancora", "da aprire", "due colonne", "la cifra accanto")
 
 
 def manca(stato: dict, risposta) -> str:
@@ -1051,8 +1091,8 @@ def la_verita(stato: dict, risposta: str) -> str:
         if stato.get("gia_concluso"):   # il modulo era gia' partito, e non gliel'ho fatto rimandare
             from . import gia_concluso
             risposta = gia_concluso.verita(stato, risposta)
-        from . import dato_mai_detto, l_ho_fatto_io, rimasti_li
-        risposta = dato_mai_detto.dillo(stato, rimasti_li.dillo(stato, l_ho_fatto_io.verita(stato, risposta)))
+        from . import dato_mai_detto, l_ho_fatto_io, rimasti_li, scritto_da_me
+        risposta = scritto_da_me.dillo(stato, dato_mai_detto.dillo(stato, rimasti_li.dillo(stato, l_ho_fatto_io.verita(stato, risposta))))
         if stato.get("pagine_mancano"):   # «tutte e 9 le pagine», e la 6 non c'e' (1/1/2027)
             from . import pagine_in_ordine
             risposta = pagine_in_ordine.dillo(stato, risposta)

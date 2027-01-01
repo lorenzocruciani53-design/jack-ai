@@ -147,6 +147,19 @@ def manca(stato: dict, risposta, chiesto) -> str:
 _DA_TOGLIERE = re.compile(r"\W{0,3}(?:(?:togli\w*|rimuov\w+|elimin\w+|cancell\w+|via|vuot[ao]|niente|nulla|null|none|remove\w*|delete\w*|empty)\b(?:\s(?:questa|quella|la|tutta|intera|this|the|whole|row|line|riga|voce)){0,5})?\W{0,3}")
 
 
+_E_UNA_CASELLA = re.compile(r"e' una casella di una tabella, e toglierla da sola lascerebbe il buco\. Sta in questa riga: «([^»\n]{1,1500})»\. Per togliere")
+_VIA = re.compile(r"\b(?:togli|toglier|tolgo|elimin|cancell|leva|levar|leviamo|rimuov|via\b|non (?:\w+ ){0,4}piu\b|remove|delete|drop|take out)")
+
+
+def la_riga_intera(a: dict, errore, chiesto) -> dict | None:
+    """«Togli il servizio audio», e nella tabella «Servizio audio» e' il nome della riga: se ne va tutta la riga, non la casella (1/1/2027). None = la parola sta in mezzo alla riga, o non ha chiesto di togliere."""
+    m = _E_UNA_CASELLA.search(str(errore or "")[:4000])
+    cerca = liscio(str(a.get("cerca") or "")).strip()
+    if not m or not cerca or not a.get("togli") or liscio(m[1].partition(" | ")[0]).strip() != cerca or not _VIA.search(liscio(str(chiesto or "")[:6000])):
+        return None
+    return {**a, "cerca": m[1]}
+
+
 def togli_e_basta(a: dict) -> dict:
     """«togli»: true e in «testo» «rimuovi questa riga», o la stessa riga con una casella vuota: la riga va tolta, non riscritta (1/1/2027: nella tabella restava «15:00 |  | Piazza»)."""
     testo = a.get("testo")

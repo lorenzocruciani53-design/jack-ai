@@ -471,6 +471,26 @@ def _di_quello_che_vuole(stato: dict, visto: dict, chiesto: str) -> tuple[bool, 
 
 # ---- il passo che non fa
 
+def _a_meta(stato: dict, a: dict) -> bool:
+    """«Aumenta tutto del 5 per cento», e ne ha scritto uno su quattro: quelli scritti sono uguali a questi, e gli altri mancano (ricontrollo dell'1/1/2027)."""
+    if a.get("che") != "compila" or not isinstance(a.get("righe"), list) or not (scritti := stato.get("numeri_scritti")):
+        return False
+    si = no = 0
+    for r in a["righe"][:2000]:
+        if not isinstance(r, dict):
+            return False
+        suo = next((scritti[n] for v in r.values() if isinstance(v, str) and (n := liscio(v).strip()) in scritti), {})
+        for k, v in r.items():
+            if isinstance(v, (int, float)) and not isinstance(v, bool):
+                if (c := suo.get(liscio(str(k)).strip())) is None:
+                    no += 1
+                elif abs(c - v) > 0.006:   # lei ne ha scritto un altro: il suo conto puo' essere quello giusto
+                    return False
+                else:
+                    si += 1
+    return bool(si and no)
+
+
 def _gia_fatta(stato: dict, nome: str, a: dict) -> bool:
     """L'ha gia' fatta lei, magari con parole un po' diverse: lo stesso campo, lo stesso file. Rifarla aggiungerebbe le righe due volte."""
     if stato.get("quaderno") and stato["quaderno"].gia_fallito(nome, a):
@@ -490,7 +510,7 @@ def _gia_fatta(stato: dict, nome: str, a: dict) -> bool:
                 return True
         elif nome in ("pc_foglio", "pc_file_cambia") and not (nome == "pc_foglio" and '"guarda"' in fatto):
             if not file or any(f in fatto for f in file):
-                return True
+                return not (nome == "pc_foglio" and _a_meta(stato, a))
         elif json.dumps(detti, ensure_ascii=False, default=str).lower()[:300].rstrip("}") in fatto:
             return True
     return False
@@ -548,6 +568,10 @@ def _nominato_adesso(stato: dict, c: tuple[str, dict]) -> bool:
             and not any(str(f[0]).startswith("pc_browser_") for f in stato.get("fatti_pc") or ()))
 
 
+# «I prezzi nuovi sono questi. Li scrivo nel file?»: l'ha gia' chiesto, e i numeri li ha contati il programma (1/1/2027)
+_CHIEDE_SE_FARLO = re.compile(r"\b(?:scriv|aggiorn|mett|salv|applic|proced|inser|modific|cambi|riport|facci|write|update|apply|save|proceed)\w{0,8}\b[^?\n]{0,100}\?", _I)
+
+
 def chiamata(stato: dict, nota, risposta=None) -> tuple[str, dict] | None:
     """Sta per chiudere: il passo che l'app puo' fare adesso al posto suo. nota: che cosa manca, detto dai controlli ("" = niente). None = si dice a lei, o la risposta va bene."""
     if nota and stato.get("cerca_adesso") and (fai := da_cercare_adesso(stato)):
@@ -562,6 +586,10 @@ def chiamata(stato: dict, nota, risposta=None) -> tuple[str, dict] | None:
     for c in pronte(nota):
         if (c[0] in _GUARDANO or c == stato.get("da_guardare") or c[0] == "pc_ognuno" and c[1].get("fai") == "leggi" or _nominato_adesso(stato, c)) and va(c):
             return c
+    if isinstance(risposta, str) and _CHIEDE_SE_FARLO.search(risposta[-1500:]) and risposta.count("?") <= 2 and (c := next((c for c in stato.get("gia_chieste") or () if va(c) and _tocca_adesso(stato, c)), None)):
+        return c
+    if isinstance(risposta, str) and (c := next((c for c in stato.get("da_fare_comunque") or () if va(c) and _tocca_adesso(stato, c)), None)):   # i documenti dal modello: la domanda su uno non ferma gli altri (da_modello.py, 1/1/2027)
+        return c
     if isinstance(risposta, str) and azioni_pc.domanda_vera(risposta):   # chiede una cosa vera all'utente: aspetta lui
         return None
     from . import mai_salvato   # solo qui: si appoggia a tante altre

@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import collections
 import contextlib
+import datetime
 import io
 import itertools
 import posixpath
@@ -225,6 +226,9 @@ class _Testo:
 
 # ------------------------------------------------------------------ Word
 
+_RICHIAMI = {"w:footnoteReference": "footnote", "w:endnoteReference": "endnote", "w:commentReference": "comment"}
+
+
 class _Word(_Testo):
     # Tabulazioni e misure del paragrafo, e il testo che risulta spostato altrove.
     SALTA = _Testo.SALTA | {"w:pPr", "w:moveFrom", "w:sectPr", "w:tblPr", "w:tblGrid", "w:rPr"}
@@ -235,6 +239,7 @@ class _Word(_Testo):
         self.sopra: list[dict[int, str]] = []   # per ogni tabella aperta: colonna -> testo della cella sopra
         self.celle: list[list] = []             # per ogni cella aperta: [larga quante colonne, unita a quella sopra?]
         self.colonna: list[int] = []            # per ogni riga aperta
+        self.richiami: dict[tuple[str, str], str] = {}   # (che nota, il suo numero dentro al file) -> le parole a cui e' attaccata
 
     def apre(self, nome, attributi):
         if self.saltati or nome in self.SALTA:
@@ -243,6 +248,9 @@ class _Word(_Testo):
             self.prende = True
         elif nome == "w:p":
             self.paragrafi.append([])
+        elif nome in _RICHIAMI:
+            if self.paragrafi and len(self.richiami) < 300:
+                self.richiami[_RICHIAMI[nome], _attributo(attributi, "id") or ""] = " ".join("".join(self.paragrafi[-1]).split())[-45:]
         elif nome in self.SEGNI:
             if self.paragrafi:
                 self.scrivi(self.SEGNI[nome])
@@ -291,6 +299,51 @@ class _Word(_Testo):
             self.sopra.pop()
 
 
+class _NoteDiWord(_Word):
+    """Le note a pie' di pagina, quelle in fondo e i commenti: ognuna col suo numero, e i commenti con chi li ha scritti."""
+
+    def __init__(self, massimo):
+        super().__init__(massimo)
+        self.note: list[tuple[str, str, str]] = []   # (numero dentro al file, di chi, testo)
+        self.adesso = None
+
+    def apre(self, nome, attributi):
+        if nome in ("w:footnote", "w:endnote", "w:comment"):
+            self.adesso = None if (_attributo(attributi, "type") or "normal") != "normal" else (_attributo(attributi, "id") or "", " ".join((_attributo(attributi, "author") or "").split())[:60])   # la riga che le divide dalla pagina non e' una nota
+            self.aperti = [[]]
+        else:
+            super().apre(nome, attributi)
+
+    def chiude(self, nome):
+        if nome in ("w:footnote", "w:endnote", "w:comment"):
+            if self.adesso and (testo := " ".join(" ".join(self.aperti[0]).split())):
+                self.note.append((*self.adesso, testo))
+            self.adesso, self.aperti = None, [[]]
+        else:
+            super().chiude(nome)
+
+
+def _le_note(pacco: _Pacco, richiami: dict) -> str:
+    """Le note e i commenti, dopo il testo: «l'importo e' IVA esclusa» stava li', e Jack non lo vedeva (1/1/2027). Nel testo non ci sono segni in piu': le parole da cambiare restano quelle vere."""
+    fuori = []
+    for che, come in (("footnote", "Nota a piè di pagina"), ("endnote", "Nota in fondo"), ("comment", "Commento")):
+        if f"word/{che}s.xml" not in pacco.pezzi:
+            continue
+        lettore = _NoteDiWord(40_000)
+        try:
+            pacco.passa(f"word/{che}s.xml", lettore)
+        except _Basta:
+            pass
+        except (ValueError, TroppoGrande, expat.ExpatError, zipfile.BadZipFile, zlib.error, OSError):
+            continue
+        ordine = [n for c, n in richiami if c == che]
+        for numero, chi, testo in sorted(lettore.note, key=lambda x: ordine.index(x[0]) if x[0] in ordine else 999):
+            if numero in ordine:   # quella rimasta nel file dopo che il suo richiamo e' stato tolto non si vede nella pagina
+                dopo = richiami[che, numero]
+                fuori.append(f"({come}{f' {ordine.index(numero) + 1}' if che != 'comment' else f' di {chi}' if chi else ''}{f', dopo «{dopo}»' if dopo else ''}: {testo[:1500]})")
+    return "\n".join(fuori[:200])
+
+
 _SOLO_IL_NUMERO = re.compile(r"(?i)\b(?:pagina|pag|page|seite|di|of|von|de)\b|[\W\d_]+")
 
 
@@ -319,7 +372,7 @@ def testo_word(sorgente, massimo: int, secondi: float = SECONDI) -> tuple[str, b
     with _Pacco(sorgente, secondi) as pacco:
         try:
             pacco.passa(pacco.principale(), lettore)
-            pagine = _in_ogni_pagina(pacco)
+            pagine = "\n".join(x for x in (_le_note(pacco, lettore.richiami) if lettore.richiami else "", _in_ogni_pagina(pacco)) if x)
         except _Basta:
             tutto = False
             lettore.finisci()
@@ -640,8 +693,10 @@ def _con_le_vuote(riga: list, testata: list | None) -> str:
 
 
 def _e_una_testata(riga: list) -> bool:
-    """Almeno due parole di fila, corte, una per colonna: i nomi delle colonne."""
+    """Almeno due parole di fila, corte, una per colonna: i nomi delle colonne. Anche «Cognome e nome | 7/11 | 14/11 | 21/11», le date delle lezioni: sotto, di «x | x | x» non si sapeva a quali era mancato (1/1/2027)."""
     piene = [v for v in riga if v is not None]
+    if sum(isinstance(v, (datetime.date, datetime.time)) for v in piene) > 1:
+        piene = [str(v) if isinstance(v, (datetime.date, datetime.time)) else v for v in piene]
     return len(piene) > 1 and all(isinstance(v, str) and v.strip() and len(v) <= 60 and not v.rstrip().endswith(":") for v in piene) and len({v.strip().lower() for v in piene}) == len(piene)
 
 

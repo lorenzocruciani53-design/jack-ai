@@ -23,6 +23,12 @@ _RIPENSA = re.compile(r"\blascia(?:l[oaie]|mel[oaie])\b|\bmeglio (?:di )?no\b|\b
                       r"\A\W*aspetta(?:\W*\Z| che\b|,? (?:devo|chiedo|controllo|un attimo)\b)|\bbuona(?:notte|serata)\b|\b(?:tutto a posto|a posto cosi|va bene cosi)\b")
 _NO_E_BASTA = re.compile(r"\W*(?:no|nope|nein|non)\b(?!.*\b(?:solo|soltanto|tranne|ma|pero|invece|quell\w*|tieni|togli|metti|only|except|but|just|\d+)\b).*")
 _SOLO_NO = re.compile(r"\W*(?:no|niente|nulla|nothing|nope|nein|non|basta|stop)(?:\W{1,3}(?:grazie|thanks|danke|merci|gracias))?\W*")
+def rinuncia(detto) -> bool:
+    """«No lascia stare, faccio io»: di quello che aveva chiesto prima non c'e' piu' niente da fare (1/1/2027)."""
+    piano = liscio(str(detto or ""))
+    return bool(len(piano) < 90 and re.search(r"\blasci\w*\s{1,3}(?:stare|perdere)\b|\b(?:faccio|penso|guardo) io\b|\blo faccio io\b|\bnon (?:importa|serve (?:piu|altro)|fa niente)\b|\bfa niente\b|\b(?:never mind|forget it)\b", piano))
+
+
 INDIETRO = 5   # quante domande di fila si risalgono
 
 

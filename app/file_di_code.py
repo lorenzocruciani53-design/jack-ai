@@ -15,7 +15,7 @@ import ast
 import json
 import re
 
-from . import al_posto_suo, azioni_pc, dappertutto, estranei, mai_provato, per_intero, prima_riga, programma_intero
+from . import al_posto_suo, azioni_pc, dappertutto, estranei, mai_provato, per_intero, prima_riga, programma_intero, prova_riletta
 
 _I = re.IGNORECASE
 SPINTE = 2   # note per richiesta: alla terza risposta a vuoto vale la verita', non un'altra spinta
@@ -221,7 +221,7 @@ _HANNO_SCRITTO = frozenset(("scrivi_file", "modifica_file", "scrivi_file_progett
 def _detto(stato: dict) -> str:
     """Quello che ha chiesto adesso. In un «sì, vai» conta la richiesta di prima, ma solo se rispondendo a quella non e' stato scritto niente: se no quel file c'e' gia'."""
     ora = estranei._richiesta(stato)
-    if stato.get("richiesta_intera") or not estranei._un_seguito(ora) or voluti(ora) or da_cambiare(ora) or (_BASTA_COSI.search(ora) or _GRAZIE.search(ora)) and not _ha_detto_si(stato) or _HANNO_SCRITTO & set(stato.get("usate_prima") or ()):
+    if stato.get("richiesta_intera") or not estranei._continua(stato, ora) or voluti(ora) or da_cambiare(ora) or (_BASTA_COSI.search(ora) or _GRAZIE.search(ora)) and not _ha_detto_si(stato) or _HANNO_SCRITTO & set(stato.get("usate_prima") or ()):
         return ora
     return estranei.chiesto_da_lui(stato)
 
@@ -482,6 +482,8 @@ def manca(stato: dict, risposta) -> str:
         return f"(Controllo automatico di Jack, non dell'utente) {rotto}"
     if isinstance(risposta, str) and (sola := prima_riga.manca(stato)):   # il rientro di un attrezzo gia' uscito due volte (1/1/2027)
         return f"(Controllo automatico di Jack, non dell'utente) {sola}"
+    if isinstance(risposta, str) and (ancora := prova_riletta.manca(stato, risposta)):   # l'uscita dice che e' ancora sbagliato (1/1/2027)
+        return ancora
     if isinstance(risposta, str) and (mai := mai_provato.manca(stato, risposta)):   # ha cambiato il programma, e non l'ha mai lanciato (1/1/2027)
         return mai
     if isinstance(risposta, str) and (resta := dappertutto.manca(stato)):   # «dappertutto dove sta», e in altri file c'e' ancora (31/12/2026)

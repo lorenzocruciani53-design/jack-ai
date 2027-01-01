@@ -63,7 +63,7 @@ def _letti_a_meta(passi: list) -> set[str]:
             continue
         if s == "leggi_file" and _A_META.search(e):
             fuori.add(p)
-        elif s in ("leggi_file", "scrivi_file"):
+        elif s == "scrivi_file" or s == "leggi_file" and "\n" in e.strip():   # «ce l'hai gia' qui sopra» non lo fa diventare intero
             fuori.discard(p)
     return fuori
 
@@ -74,6 +74,8 @@ def _testi(passi: list) -> dict[str, str]:
     for s, a, e in passi:
         p = str(a.get("percorso") or "").replace("\\", "/")
         if not p or _ANDATA_MALE.match(e):
+            continue
+        if s == "leggi_file" and p in fuori and "\n" not in e.strip():   # «ce l'hai gia' qui sopra»: il testo e' quello di prima, non vuoto (1/1/2027)
             continue
         if s == "leggi_file":
             letto = _NUMERI.sub("", e.partition("\n")[2])

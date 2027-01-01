@@ -584,6 +584,17 @@ def _di_una_chat(p: Path) -> bool:
         return False
 
 
+_SIGLE = frozenset("haccp isee imu tari tasi iva cud cu irpef inps inail spid cie pec asl ags durc scia cila ape rspp dvr rca rc gdpr iban bic ral tfr naspi unico dsu cqc pos pin puk ddt pdf isbn ean sdi aire ztl usb".split())
+
+
+def _e_una_sigla(filtro: str) -> bool:
+    """«haccp», «isee», «730», una parola sola e precisa: chi ce l'ha scritta dentro e' quello giusto, e uno con altre parole della richiesta non gli passa davanti (1/1/2027: fra due attestati aveva aperto quello sbagliato)."""
+    t = filtro.strip()
+    if not re.fullmatch(r"\w{2,40}", t) or re.fullmatch(r"(?:19|20)\d\d", t):   # un anno sta scritto dappertutto
+        return False
+    return t.lower() in _SIGLE or any(c.isdigit() for c in t) or len(t) <= 6 and (t.isupper() or not re.search(r"[aeiouyàèéìòù]", t.lower()))   # «casa», «luce», «mutuo» sono parole come le altre
+
+
 def cerca(a: dict) -> dict:
     """Un file di cui si sa solo qualche parola, anche senza sapere dove sta: contano il nome e le cartelle in cui si trova."""
     filtro = str(a.get("cerca") or "").strip()
@@ -621,7 +632,7 @@ def cerca(a: dict) -> dict:
         dentro = dentro[:len(dentro) - len(a_pezzi)]
         trovati_dentro = [f"C'E' SCRITTO DENTRO {'questo documento' if len(dentro) == 1 else 'questi documenti'}" + ("" if tutte else f" (non tutte le parole di «{filtro}»)") + (", ma non ho fatto in tempo a guardarli tutti" if a_meta else "") + ":",
                           *map(uno, dentro[:12]), *([f"… altri {len(dentro) - 12}: aggiungi una parola."] if len(dentro) > 12 else []),
-                          *([f"Questi non hanno tutte le parole di «{filtro}», ma altre che ha detto l'utente, o che vogliono dire lo stesso, e possono essere PIU' VICINI a quello che cerca:", *map(uno, a_pezzi)] if a_pezzi else []),
+                          *([f"Questi non hanno tutte le parole di «{filtro}», ma altre che ha detto l'utente, o che vogliono dire lo stesso, e possono essere PIU' VICINI a quello che cerca:" if not _e_una_sigla(filtro) or any(v.get("cioe") for v in a_pezzi) else f"In questi «{filtro}» NON c'e' scritto: hanno solo altre parole che ha detto l'utente (se cerca proprio «{filtro}», il file e' quello di sopra):", *map(uno, a_pezzi)] if a_pezzi else []),
                           "Se la risposta e' gia' in quelle righe, dalla" + (": guarda quale riga parla proprio di quella cosa, non di un'altra" if len(dentro) + len(a_pezzi) > 1 else "") + "; per leggerne uno per intero: azione «leggi»."]
         if not buoni or tutte and not esatti:
             nomi_vicini = [f"- {bella(v['p'])}{'/' if v['d'] else ''}, {_data(v['t'])}" for v in buoni[:4] if vicine and v["voto"] >= 0.75]   # «assicurazione auto.pdf», cercando la polizza della macchina
@@ -2272,6 +2283,19 @@ def _cose_diverse(cerca: str, righe: list[str]) -> str:
     return esempi[0] if len(accanto) > 1 else ""
 
 
+def _chi_resta_accanto(prima: bytes, nome: str, tolta: str) -> str:
+    """Tolta «Baby sitter, famiglia privata», il suo periodo e la sua descrizione erano rimasti li' da soli, e la risposta diceva «tolta» (1/1/2027). Le due righe attaccate si fanno vedere."""
+    from . import nel_documento
+    if "\n" in tolta or " | " in tolta or " (e quello che le stava sotto" in tolta or not nome.lower().endswith((".docx", ".odt", ".txt", ".md")):
+        return ""
+    try:
+        vicine = nel_documento.chi_resta_accanto(prima, nome, tolta)
+    except (cambia_parole.Errore, UnicodeDecodeError, ValueError):
+        return ""
+    return ("\n  ATTENZIONE: attaccat" + ("a a quella riga c'e' ancora: " if len(vicine) == 1 else "e a quella riga ci sono ancora: ") + " e ".join(f"«{r[:120]}»" for r in vicine)
+            + ". Se parlavano della stessa cosa, togli anche quelle: «cerca» = tutte le righe insieme, una sotto l'altra, e «togli»: true.") if vicine else ""
+
+
 def _nei_programmi(quali: list[Path], cerca: str) -> list[str]:
     """Dove sta anche in un programma della cartella: li' non si tocca da soli, ma si dice."""
     fuori = []
@@ -2287,6 +2311,7 @@ def _nei_programmi(quali: list[Path], cerca: str) -> list[str]:
 
 def cambia_testo(a: dict) -> dict:
     """Una parola, un importo o una frase diversa dentro a uno o piu' file che ci sono gia': il resto non si tocca (vedi cambia_parole)."""
+    from . import nel_documento
     cerca, nuovo = str(a.get("cerca") or "").strip(), str(a.get("testo") or "").strip("\r\n")
     if not cerca:
         raise Errore("Manca «cerca»: le parole da cambiare, com'e' scritto adesso nel file." + (" Se in «testo» c'e' il file intero, riscritto: azione «scrivi», con «sostituisci»: true." if nuovo.count("\n") > 1 or len(nuovo) > 200 else ""))
@@ -2309,7 +2334,10 @@ def cambia_testo(a: dict) -> dict:
         try:
             prima = p.read_bytes()
             if not nuovo.strip() and (tolta := righe_intere.togli(prima, p.name, cerca) or cambia_parole.senza_la_riga(prima, p.name, cerca)):   # una riga intera se ne va tutta: non resta il buco, ne' il trattino da solo
-                pronti.append((p, prima, tolta[0], 1, [(tolta[1], f"(via tutto questo: «{tolta[1].strip(chr(0xfeff) + ' ')[:400]}»)")]))   # quello che se n'e' andato con lei l'utente lo deve sapere
+                pronti.append((p, prima, tolta[0], 1, [(tolta[1], f"(via tutto questo: «{tolta[1].strip(chr(0xfeff) + ' ')[:400]}»)" + (_chi_resta_accanto(prima, p.name, tolta[1]) if len(quali) == 1 else ""))]))   # quello che se n'e' andato con lei l'utente lo deve sapere
+                continue
+            if insieme_ := nel_documento.piu_righe(prima, p.name, cerca, nuovo):   # un blocco intero, ogni riga col suo aspetto
+                pronti.append((p, prima, insieme_[0], 1, [(cerca.replace("\n", " / "), insieme_[1].replace("\n", "\n  ") if nuovo.strip() else f"(via tutte quelle righe; adesso li' c'e': {insieme_[1].replace(chr(10), ' / ')})")]))
                 continue
             pronti.append((p, prima, *cambia_parole.cambia(prima, p.name, cerca, nuovo, len(quali) > 1)))
         except OSError as exc:

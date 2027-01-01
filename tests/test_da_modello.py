@@ -1,0 +1,432 @@
+"""«C'è il modello in Word e l'Excel con gli iscritti: me ne fai uno per ognuno?» (1/1/2027). Un documento per ogni persona, dal suo modello: nomi inventati, niente AI, niente rete."""
+import datetime
+import html
+import io
+import json
+import re
+import time
+import zipfile
+
+import casa_finta
+from casa_finta import DOC, DOMANDE, DOWN, RIGA, fine, jack, leggi, pulita, stato, usa, ver  # noqa: I001 - per prima: vuota le chiavi
+
+import openpyxl
+
+from app import al_posto_suo, da_modello as M, fine_lavoro, programmino as P
+
+W = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
+PAC, UFF = "http://schemas.openxmlformats.org/package/2006", "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
+FOTO = b"\x89PNG\r\n\x1a\n" + bytes(range(256)) * 20
+
+
+def word(righe, testata="", piede="", grezzo="", in_piu=()):
+    """Un .docx vero. Un paragrafo per riga, **grassetto**; «|» divide la scritta in più pezzi, come fa Word quando si corregge."""
+    def pezzi(t):
+        return "".join(f"<w:r>{'<w:rPr><w:b/></w:rPr>' if i % 2 else ''}<w:t xml:space=\"preserve\">{html.escape(y, quote=False)}</w:t></w:r>" for i, x in enumerate(t.split("**")) for y in x.split("|") if y)
+    mime, rel = "application/vnd.openxmlformats-officedocument.wordprocessingml", UFF
+    f = io.BytesIO()
+    with zipfile.ZipFile(f, "w", zipfile.ZIP_DEFLATED) as z:
+        z.writestr("[Content_Types].xml", f'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="{PAC}/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>'
+                   f'<Default Extension="png" ContentType="image/png"/><Override PartName="/word/document.xml" ContentType="{mime}.document.main+xml"/><Override PartName="/word/header1.xml" ContentType="{mime}.header+xml"/><Override PartName="/word/footer1.xml" ContentType="{mime}.footer+xml"/></Types>')
+        z.writestr("_rels/.rels", f'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="{PAC}/relationships"><Relationship Id="rId1" Type="{rel}/officeDocument" Target="word/document.xml"/></Relationships>')
+        z.writestr("word/_rels/document.xml.rels", f'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="{PAC}/relationships"><Relationship Id="rId1" Type="{rel}/header" Target="header1.xml"/><Relationship Id="rId2" Type="{rel}/footer" Target="footer1.xml"/></Relationships>')
+        z.writestr("word/document.xml", f'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document xmlns:w="{W}" xmlns:r="{rel}"><w:body>{grezzo or "".join(f"<w:p>{pezzi(x)}</w:p>" for x in righe)}'
+                   '<w:sectPr><w:headerReference w:type="default" r:id="rId1"/><w:footerReference w:type="default" r:id="rId2"/></w:sectPr></w:body></w:document>')
+        z.writestr("word/header1.xml", f'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:hdr xmlns:w="{W}"><w:p>{pezzi(testata)}</w:p></w:hdr>')
+        z.writestr("word/footer1.xml", f'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:ftr xmlns:w="{W}"><w:p>{pezzi(piede)}</w:p></w:ftr>')
+        z.writestr("word/media/logo.png", FOTO)
+        for n, x in in_piu:
+            z.writestr(n, x)
+    return f.getvalue()
+
+
+def si_legge(dati, parte="word/document.xml"):
+    with zipfile.ZipFile(io.BytesIO(dati) if isinstance(dati, bytes) else dati) as z:
+        x = z.read(parte).decode("utf-8")
+    return html.unescape(re.sub(r"<[^>]+>", "", re.sub(r"</w:p>|<w:br/>|</text:p>|<text:line-break/>", "\n", x))).strip()
+
+
+def excel(dove, **fogli):
+    w = openpyxl.Workbook()
+    w.remove(w.active)
+    for n, righe in fogli.items():
+        f = w.create_sheet(n)
+        for r in righe:
+            f.append(r)
+    dove.parent.mkdir(parents=True, exist_ok=True)
+    w.save(dove)
+
+
+def non_va(f, *a, **k):
+    try:
+        f(*a, **k)
+    except (P.Fermo, M.Errore) as exc:
+        return str(exc)
+    return ""
+
+
+D = datetime.date
+# ------------------------------------------------------------------ i posti da riempire
+ATTESTATO = ["Attestato di frequenza", "Si attesta che", "**[NOME E COGNOME]**", "nato/a a [LUOGO] il [DATA DI NASCITA]", "ha seguito il corso di innesto per un totale di **[O|RE]** ore su 12.", "Norma, 20 dicembre 2026", "Il presidente ____________"]
+MODELLO = word(ATTESTATO, "Circolo Le Due Querce - anno [ANNO]", "Circolo Le Due Querce, via dei Gelsi 4")
+m = M.leggi(MODELLO, "Documenti/Corso/modello attestato.docx")
+ver(M.nomi_dei_posti(m) == ["ANNO", "NOME E COGNOME", "LUOGO", "DATA DI NASCITA", "ORE", "spazio 1"], "i posti, anche spezzati e nell'intestazione", m["posti"])
+ver("per un totale di {{ORE}} ore" in m["testo"] and "nato/a a {{LUOGO}}" in m["testo"], "il modello come lo vede l'AI", m["testo"])
+VALORI = {"ANNO": "2026", "NOME E COGNOME": "Ada & Bo < Neri >", "LUOGO": "Latina", "DATA DI NASCITA": "12 marzo 1971", "ORE": "9"}
+f = M.riempi(m, VALORI)
+ver(si_legge(f) == "Attestato di frequenza\nSi attesta che\nAda & Bo < Neri >\nnato/a a Latina il 12 marzo 1971\nha seguito il corso di innesto per un totale di 9 ore su 12.\nNorma, 20 dicembre 2026\nIl presidente ____________", "riempito, e «Latina» non diventa «LATINA»", si_legge(f))
+with zipfile.ZipFile(io.BytesIO(f)) as z, zipfile.ZipFile(io.BytesIO(MODELLO)) as prima:
+    ver(z.namelist() == prima.namelist() and z.read("word/media/logo.png") == FOTO and z.read("word/footer1.xml") == prima.read("word/footer1.xml") and z.testzip() is None, "la foto e il piè di pagina sono quelli del modello")
+    ver(b"<w:rPr><w:b/></w:rPr><w:t xml:space=\"preserve\">Ada &amp; Bo &lt; Neri &gt;</w:t>" in z.read("word/document.xml"), "il grassetto resta", z.read("word/document.xml"))
+ver(si_legge(f, "word/header1.xml") == "Circolo Le Due Querce - anno 2026", "il posto nell'intestazione", si_legge(f, "word/header1.xml"))
+ver(M.rimasti(m, f) == ["spazio 1"] and M.rimasti(m, M.riempi(m, {})) == M.nomi_dei_posti(m), "quello che resta da riempire", M.rimasti(m, f))
+ver("nata a Latina" in si_legge(M.riempi(m, VALORI, "F")) and "nato a Latina" in si_legge(M.riempi(m, VALORI, "M")), "nato o nata, quando si sa")
+with zipfile.ZipFile(io.BytesIO(M.riempi(m, VALORI, None, True))) as z:
+    ver(sorted(z.namelist()) == ["word/document.xml", "word/header1.xml"], "pesante: viaggiano solo le parti cambiate", z.namelist())
+POSTI = [("Foo [x] [ ] [1] [Foglio: Uno] [NOME]", ["[NOME]"]), ("Capitolo 1 ........ 3", []), ("il __/__/____ alle ____", ["__/__/____", "____"]), ("{nome} <<cognome>> <email> <a@b.test> %IMPORTO% «Nome»", ["{nome}", "<<cognome>>", "<email>", "%IMPORTO%"]),
+         ("Dear XXX, [NAME]", ["XXX", "[NAME]"]), ("<table> e <b>Ada</b>, {{Table}}", ["{{Table}}"]), ("50% di sconto e 20% in più, $5 e $6", []), ("dal gg/mm/aaaa", ["gg/mm/aaaa"]), ("Art. 3 [omissis] ... e poi", []), ("[____] [Nome del cliente]", ["[____]", "[Nome del cliente]"]), ("Firma e/o timbro, entrata/uscita, 90 km/h, 24/12", [])]
+for frase, attesi in POSTI:
+    trovati = [frase[a:b] for a, b, _c, che in M._chiavi([(frase, False)])[0]]
+    ver(trovati == attesi, f"i posti in «{frase}»", trovati)
+ver([c for _a, _b, c, _che in M._chiavi([("[NOME] e [Nome] e ____", False), ("____", False), ("____", True)])[0]] == ["NOME", "NOME", "spazio 1"] and M._chiavi([("____", False), ("x ____", False), ("____", True)])[2][0][2] == "spazio 1", "lo stesso posto due volte è uno solo")
+for due, (lui, lei) in {"Sig./Sig.ra": ("Sig.", "Sig.ra"), "Gent.mo/ma": ("Gent.mo", "Gent.ma"), "lavoratore/trice": ("lavoratore", "lavoratrice"), "il/la": ("il", "la"), "he/she": ("he", "she"), "iscritto/a": ("iscritto", "iscritta"), "Gentile/Egregio": ("Egregio", "Gentile"), "dott./ssa": ("dott.", "dott.ssa")}.items():
+    x = M._chiavi([(f"al {due} Neri", False)])[0]
+    ver(len(x) == 1 and x[0][2].split("\x00") == [lui, lei], f"«{due}»", x)
+
+# I campi unione di Word: diventano testo, se no alla prima stampa tornano com'erano
+CAMPI = ('<w:p><w:r><w:t xml:space="preserve">Caro </w:t></w:r><w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve"> MERGEFIELD Nome_cliente \\* MERGEFORMAT </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r>'
+         '<w:r><w:rPr><w:b/></w:rPr><w:t>«Nome_cliente»</w:t></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r><w:r><w:t>, pagina </w:t></w:r><w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText> PAGE </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r>'
+         '<w:r><w:t>1</w:t></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r></w:p><w:p><w:fldSimple w:instr=" MERGEFIELD Importo "><w:r><w:t>«Importo»</w:t></w:r></w:fldSimple></w:p><w:p><w:r><w:t>detto «Il cliente»</w:t></w:r></w:p>')
+u = M.leggi(word([], grezzo=CAMPI, in_piu=[("word/settings.xml", f'<w:settings xmlns:w="{W}"><w:mailMerge><w:dataType w:val="native"/></w:mailMerge><w:zoom/></w:settings>')]), "lettera.docx")
+f = M.riempi(u, {"Nome cliente": "Ivo", "Importo": "30,00"})
+with zipfile.ZipFile(io.BytesIO(f)) as z:
+    x, s = z.read("word/document.xml").decode(), z.read("word/settings.xml").decode()
+ver(M.nomi_dei_posti(u) == ["Nome cliente", "Importo"] and "MERGEFIELD" not in x and " PAGE " in x and si_legge(f).startswith("Caro Ivo, pagina  PAGE 1\n30,00\ndetto «Il cliente»") and "mailMerge" not in s and "<w:zoom/>" in s, "i campi unione di Word", x[200:])
+
+
+def libre(righe, modello=False):
+    f, t = io.BytesIO(), "application/vnd.oasis.opendocument.text" + ("-template" if modello else "")
+    with zipfile.ZipFile(f, "w") as z:
+        z.writestr("mimetype", t)
+        z.writestr("content.xml", '<?xml version="1.0" encoding="UTF-8"?><office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0"><office:body><office:text>'
+                   + "".join(f"<text:p>{html.escape(r, quote=False)}</text:p>" for r in righe) + "</office:text></office:body></office:document-content>")
+        z.writestr("META-INF/manifest.xml", f'<?xml version="1.0"?><manifest:manifest xmlns:manifest="urn:oasis:names:tc:opendocument:xmlns:manifest:1.0"><manifest:file-entry manifest:full-path="/" manifest:media-type="{t}"/></manifest:manifest>')
+    return f.getvalue()
+
+
+o = M.leggi(libre(["Gentile {{nome}},", "la quota è di {{quota}} euro."], True), "lettera.ott")
+f = M.riempi(o, {"nome": "Ada Neri", "quota": "30,00"})
+with zipfile.ZipFile(io.BytesIO(f)) as z:
+    ver(si_legge(f, "content.xml") == "Gentile Ada Neri,\nla quota è di 30,00 euro." and z.read("mimetype") == b"application/vnd.oasis.opendocument.text" and b"-template" not in z.read("META-INF/manifest.xml") and z.infolist()[0].filename == "mimetype", "un modello di LibreOffice", si_legge(f, "content.xml"))
+t = M.leggi("Ciao [NOME],\r\nci vediamo il [GIORNO].\r\n".encode(), "invito.txt")
+ver(M.riempi(t, {"NOME": "Ada", "GIORNO": "3 maggio"}).split("\n")[:2] == ["Ciao Ada,", "ci vediamo il 3 maggio."], "un modello di testo", M.riempi(t, {"NOME": "Ada"}))
+
+# ------------------------------------------------------------------ quando serve
+SI = ["Me ne fai uno per ognuno di quelli che hanno fatto almeno 9 ore? C'è il modello in Word", "fammi le lettere per i soci usando il modello", "create one letter for each customer from the template", "prepara i solleciti ai clienti che non hanno pagato",
+      "generami gli attestati di tutti gli iscritti", "fammi la stampa unione", "Erstelle für jeden Kunden einen Brief", "Fais une lettre pour chaque client", "compila il contratto per tutti i nuovi assunti", "devo mandare un invito a ogni socio, me li prepari?"]
+NO = ["fai un riassunto del modello", "quanti sono gli iscritti?", "compila il modello per Ada Neri", "fammi un file unico con tutte le lettere per i soci", "apri il modello e dimmi che cosa c'è scritto", "aggiungi una riga per ogni socio nella tabella", "a chi scade la tessera?", ""]
+for q in SI:
+    ver(M.vuole(q), f"ne vuole uno per ognuno: «{q}»")
+for q in NO:
+    ver(not M.vuole(q), f"no: «{q}»")
+ver(M.prima_vede("prima di crearli fammi vedere chi ne ha diritto") and M.prima_vede("show me first") and not M.prima_vede("fammeli, e dimmi chi resta fuori"), "prima li vuole vedere")
+
+# ------------------------------------------------------------------ il programma
+# Ivo Conti ha saltato la seconda: se la casella vuota sparisce le sue tre «x» valgono 8 ore, e resta senza (1/1/2027)
+LEZIONI = [D(2026, 11, 7), D(2026, 11, 14), D(2026, 11, 21), D(2026, 11, 28)]
+ISCRITTI = [["Neri", "Ada", "Latina", D(1971, 3, 12)], ["Conti", "Ivo", "Priverno", D(1988, 9, 5)], ["Conti", "Ida", "Sezze", D(1965, 1, 30)], ["Moro", "Dina", None, D(1995, 6, 1)], ["Ferri", "Ugo", "Cori", D(1958, 11, 8)]]
+PRESENZE = [["Conti Ida", "x", None, "x", None], ["Moro Dina", "x", "x", "x", "x"], ["Neri Ada", "x", "x", "x", "x"], ["Ferri Ugo", None, None, "x", None], ["Conti Ivo", "x", None, "x", "x"]]
+
+
+def il_corso(dove="Corso innesto", modello=MODELLO, nome="modello attestato.docx"):
+    d = DOC / dove
+    d.mkdir(parents=True, exist_ok=True)
+    (d / nome).write_bytes(modello)
+    excel(d / "corso.xlsx", Iscritti=[["Corso di innesto"], [], ["Cognome", "Nome", "Nato/a a", "Il"], *ISCRITTI], Presenze=[["Presenze"], ["Cognome e nome", *LEZIONI], ["ore della lezione", 3, 3, 2, 4], *PRESENZE])
+    return d
+
+
+CHIEDE = ("Nei Documenti, cartella Corso innesto, c'è il modello in Word e c'è l'Excel con gli iscritti e le presenze. Me ne fai uno per ognuno di quelli che hanno fatto almeno 9 ore? Ogni attestato in un Word suo, col nome della persona nel nome del file. Il corso era del 2026. "
+          "Se ti manca qualche dato dimmelo.")
+PROG = """```python
+date = [c for c in fogli['Presenze'][0] if c != 'Cognome e nome']
+quanto = next(r for r in fogli['Presenze'] if r['Cognome e nome'] == 'ore della lezione')
+fatte = {}
+for r in fogli['Presenze']:
+    fatte[r['Cognome e nome'].lower()] = sum(numero(quanto[d]) for d in date if r[d] == 'x')
+documenti, esclusi = [], []
+for r in fogli['Iscritti']:
+    chi = r['Cognome'] + ' ' + r['Nome']
+    h = fatte[chi.lower()]
+    if h < 9:
+        esclusi.append(f"{chi}: {int(h)} ore su 9")
+        continue
+    documenti.append({'file': 'Attestato ' + chi, 'ANNO': '2026', 'NOME E COGNOME': r['Nome'] + ' ' + r['Cognome'], 'LUOGO': r['Nato/a a'] or MANCA, 'DATA DI NASCITA': data_a_parole(r['Il']), 'ORE': h, 'spazio 1': None})
+note = ['ore sommate lezione per lezione']
+```"""
+TT = {"Iscritti": [dict(zip(("Cognome", "Nome", "Nato/a a", "Il"), r)) for r in ISCRITTI], "Presenze": [dict(zip(("Cognome e nome", "a", "b", "c", "d"), r)) for r in [["ore della lezione", 3, 3, 2, 4], *PRESENZE]]}
+c = M.fai(M.codice(PROG), TT, m, CHIEDE)
+ver([d["file"] for d in c["documenti"]] == ["Attestato Neri Ada", "Attestato Conti Ivo", "Attestato Moro Dina"] and c["esclusi"] == ["Conti Ida: 5 ore su 9", "Ferri Ugo: 2 ore su 9"], "chi ne ha diritto e chi no", c)
+ver(c["documenti"][1]["valori"] == {"ANNO": "2026", "NOME E COGNOME": "Ivo Conti", "LUOGO": "Priverno", "DATA DI NASCITA": "5 settembre 1988", "ORE": "9"} and c["documenti"][2]["mancano"] == ["LUOGO"] and "LUOGO" not in c["documenti"][2]["valori"] and not c["documenti"][0]["mancano"], "i dati, e quello che manca", c["documenti"])
+ver(c["documenti"][2]["valori"]["DATA DI NASCITA"] == "1° giugno 1995", "il primo del mese", c["documenti"][2])
+ver(not non_va(M.controlla, m, c), "uno fatto davvero e riletto", non_va(M.controlla, m, c))
+SOLO = "documenti = [{'file': r['Cognome'] + ' ' + r['Nome'], 'ANNO': '2026', 'NOME E COGNOME': r['Nome'], 'LUOGO': r['Nato/a a'] or MANCA, 'DATA DI NASCITA': r['Il'], 'ORE': 9, 'spazio 1': None} for r in fogli['Iscritti']]\n"
+c = M.fai(SOLO, TT, m, CHIEDE)
+ver(c["documenti"][0]["valori"]["DATA DI NASCITA"] == "12 marzo 1971", "una data lasciata com'è: a parole, se il modello ha i mesi a parole", c["documenti"][0])
+for prog, dice in [("documenti = []", "vuota"), (SOLO.replace("'file': r['Cognome'] + ' ' + r['Nome']", "'file': r['Cognome']"), "«Conti»"), (SOLO.replace("'ORE': 9, ", ""), "'ORE'"), (SOLO.replace("'ORE': 9", "'ORE': 9, 'TITOLO': 'x'"), "'TITOLO'"),
+                   (SOLO.replace("r['Nato/a a'] or MANCA", "f\"{r['Nato/a a']}\""), "MANCA"), (SOLO.replace("fogli['Iscritti']]", "fogli['Iscritti'][:3]]"), "i conti non tornano"), (SOLO.replace("r['Nato/a a'] or MANCA", "r['Nato/a a'] or 'Frosinone'"), "Frosinone"),
+                   (SOLO.replace("'ORE': 9", "'ORE': '[ORE]'"), "non e' riempito"), (SOLO.replace("'file': r['Cognome'] + ' ' + r['Nome']", "'file': ''"), "nome del file"),
+                   ("documenti = [{'file': f'a{i}', 'ANNO': '2026', 'NOME E COGNOME': 'Ada', 'LUOGO': MANCA, 'DATA DI NASCITA': None, 'ORE': 9, 'spazio 1': None} for i in range(5)]", "stesse cose")]:
+    no = non_va(M.fai, prog, TT, m, CHIEDE)
+    ver(dice in no, f"si ferma: {dice}", no)
+c = M.fai(SOLO.replace("'file': r['Cognome'] + ' ' + r['Nome']", "'file': r['Cognome']").replace("fogli['Iscritti']]", "fogli['Iscritti'][:3]]"), TT, m, CHIEDE, None, True)
+ver([d["file"] for d in c["documenti"]] == ["Neri", "Conti", "Conti 2"] and "righe sono" in c["note"][-1], "se lo rimanda uguale si prende, coi nomi diversi", c)
+ver(M.codice("NIENTE") == "" and M.codice("```python\ndocumenti = []\n```") == "documenti = []", "NIENTE è niente")
+q = M.domanda(CHIEDE, m, TT, {})[1]["content"]
+ver("{{ORE}} ore" in q and "sesso" not in q and "MANCA" in q and "data_a_parole" in q and M.domanda(CHIEDE, m, TT, {}, None, "e' vuota", "x = 1")[-1]["content"].startswith("Non va: e' vuota"), "la domanda", q[:400])
+CF = {"Soci": [{"Nome": "Ada Neri", "Codice fiscale": "NREDAA71C52E472X"}, {"Nome": "Ivo Conti", "Codice fiscale": "CNTVIO88P05G698Y"}]}
+c = M.fai("documenti = [{'file': r['Nome'], 'ANNO': '2026', 'NOME E COGNOME': r['Nome'], 'LUOGO': None, 'DATA DI NASCITA': None, 'ORE': 9, 'spazio 1': None, 'sesso': sesso(r['Codice fiscale'])} for r in fogli['Soci']]", CF, m, "attestati 2026")
+ver(M.c_e_il_sesso(CF) and not M.c_e_il_sesso(TT) and [d["sesso"] for d in c["documenti"]] == ["F", "M"] and "sesso(x)" in M.domanda("", m, CF, {})[1]["content"] and c["lasciati"] == ["LUOGO", "DATA DI NASCITA"] and not c["documenti"][0]["mancano"], "uomo o donna dal codice fiscale", c)
+
+# ------------------------------------------------------------------ le funzioni nuove dei programmini
+ver([P.data_a_parole(x) for x in ("12/03/1971", "2027-03-01", D(2026, 8, 9), "boh", None)] == ["12 marzo 1971", "1° marzo 2027", "9 agosto 2026", None, None] and P.data_a_parole("2026-08-09", "en") == "9 August 2026" and P.data_a_parole("2026-08-09", "es") == "9 de agosto de 2026" and P.data_a_parole("2026-08-09", "de") == "9. August 2026", "le date a parole")
+ver([P.soldi(x) for x in (1250.5, "1.250,50 €", 3, "boh")] == ["1.250,50", "1.250,50", "3,00", None] and P.soldi(1250.5, "en") == "1,250.50", "i soldi")
+ver([P.sesso(x) for x in ("F", "Sig.ra", "Sig.", "m", "Andrea", "Ada", None, "NREDAA71C52E472X", "CNTVIO88P05G698Y")] == ["F", "F", "M", "M", None, None, None, "F", "M"], "uomo o donna, solo se c'è scritto")
+
+
+# ------------------------------------------------------------------ un giro intero
+def risponde(*risposte):
+    """L'AI a cui si chiede il programma: una risposta per volta, e le altre domande a parte non sono sue."""
+    coda, RIGA_DETTE[:] = list(risposte), []
+
+    def riga(messaggi, *_a, **_k):
+        if "IL MODELLO «" not in messaggi[-1]["content"] and not any("IL MODELLO «" in str(x["content"]) for x in messaggi):
+            return None
+        RIGA_DETTE.append(messaggi[-1]["content"])
+        return coda.pop(0) if len(coda) > 1 else coda[0]
+    RIGA[0] = riga
+
+
+RIGA_DETTE = []
+LEGGI = [("pc_file_leggi", {"azione": "leggi", "cartella": "Documenti/Corso innesto", "file": ["modello attestato.docx", "corso.xlsx"]})]
+CREA = [("pc_file_cambia", {"azione": "scrivi", "file": ["Documenti/Corso innesto/DOCUMENTI PREPARATI"], "testo": "DOCUMENTI PREPARATI"})]
+DETTO = "Ho creato 3 attestati nella cartella Corso innesto: Ada Neri, Ivo Conti e Dina Moro. A Dina Moro manca il luogo di nascita: il posto è rimasto da riempire. Restano fuori Ida Conti (5 ore) e Ugo Ferri (2 ore)."
+TRE = ["Attestato Conti Ivo.docx", "Attestato Moro Dina.docx", "Attestato Neri Ada.docx", "corso.xlsx", "modello attestato.docx"]
+
+
+def li(d):
+    return sorted(p.name for p in d.iterdir())
+
+
+pulita()
+d = il_corso()
+prima = {p.name: p.read_bytes() for p in d.iterdir()}
+risponde(PROG)
+r, volte = jack(CHIEDE, LEGGI, CREA, DETTO, cartella=str(DOC))
+visto = json.dumps(volte[-1], ensure_ascii=False)
+ver(li(d) == TRE and all((d / n).read_bytes() == b for n, b in prima.items()), "tre attestati, e il modello e l'Excel com'erano", li(d))
+ver(si_legge(d / TRE[2]).split("\n")[2:5] == ["Ada Neri", "nato/a a Latina il 12 marzo 1971", "ha seguito il corso di innesto per un totale di 12 ore su 12."] and "nato/a a [LUOGO] il 1° giugno 1995" in si_legge(d / TRE[1]) and "9 ore su 12" in si_legge(d / TRE[0]), "dentro ci sono i dati giusti", si_legge(d / TRE[1]))
+ver(si_legge(d / TRE[0], "word/header1.xml") == "Circolo Le Due Querce - anno 2026" and zipfile.ZipFile(d / TRE[0]).read("word/media/logo.png") == FOTO, "con l'intestazione e il logo del modello")
+ver("DOCUMENTI GIA' PREPARATI" in visto and "Conti Ida: 5 ore su 9" in visto and "Creati dal modello, controllati: 3 documenti" in visto and "Attestato Moro Dina»: LUOGO" in visto and len(RIGA_DETTE) == 1, "che cosa sa l'AI", visto[-3000:])
+ver(r["reply"].startswith("Ho creato 3 attestati") and len(volte) == 3, "e la risposta va bene così", (len(volte), r["reply"][:300]))
+ver(not DOMANDE, "l'ha chiesto lui: nessuna conferma", DOMANDE)
+
+# Risponde senza averli creati, o li mostra e chiede: li crea l'app
+for nome, risposta in {"risponde e basta": "Gli attestati spettano ad Ada Neri, Ivo Conti e Dina Moro.", "chiede se crearli": "Spettano ad Ada Neri, Ivo Conti e Dina Moro. Li creo?", "fa una domanda vera": "Ho i dati. Dina Moro dov'è nata? Senza il luogo di nascita non posso finire il suo."}.items():
+    pulita()
+    d = il_corso()
+    risponde(PROG)
+    r, volte = jack(CHIEDE, LEGGI, risposta, DETTO, cartella=str(DOC))
+    ver(li(d) == TRE and r["reply"].startswith("Ho creato 3"), f"{nome}: li crea l'app", (li(d), r["reply"][:200]))
+
+# Non dice che manca un dato: glielo si fa dire
+pulita()
+d = il_corso()
+risponde(PROG)
+r, volte = jack(CHIEDE, LEGGI, CREA, "Fatto, ho creato i 3 attestati nella cartella Corso innesto.", DETTO, cartella=str(DOC))
+ver(r["reply"].startswith("Ho creato 3 attestati") and any("manca un dato" in str(x["content"]) for x in volte[-1]) and li(d) == TRE, "il dato che manca si dice", (r["reply"][:200], str(volte[-1][-1])[:600]))
+
+# Li scrive a mano: una volta la si ferma, e quelli fatti sono col modello
+pulita()
+d = il_corso()
+risponde(PROG)
+A_MANO = [("crea_file", {"tipo": "word", "titolo": "Attestato Ada Neri", "sezioni": [{"testo": "Si attesta che Ada Neri ha fatto 20 ore."}]})]
+r, volte = jack(CHIEDE, LEGGI, A_MANO, CREA, DETTO, cartella=str(DOC))
+ver("NON FATTO: quei documenti sono gia' preparati" in json.dumps(volte[-1], ensure_ascii=False) and li(d) == TRE, "scritto a mano: no", (li(d), json.dumps(volte[-1], ensure_ascii=False)[-1500:]))
+
+# Il foglio letto da solo: il modello lo apre l'app, e non c'e' un altro programma che conta le ore
+pulita()
+d = il_corso()
+risponde(PROG)
+r, volte = jack(CHIEDE, [("pc_file_leggi", {"azione": "leggi", "file": ["Documenti/Corso innesto/corso.xlsx"]})], CREA, DETTO, cartella=str(DOC))
+ver(li(d) == TRE and "l'ha aperto l'app" in json.dumps(volte[1], ensure_ascii=False), "letta solo la tabella: il modello lo apre l'app", (li(d), json.dumps(volte[1], ensure_ascii=False)[-1500:]))
+pulita()
+d = il_corso()
+risponde(PROG)
+r, volte = jack(CHIEDE, [("pc_file_leggi", {"azione": "leggi", "file": ["Documenti/Corso innesto/modello attestato.docx"]})], CREA, DETTO, cartella=str(DOC))
+ver(li(d) == TRE, "letto solo il modello: la tabella la apre l'app", li(d))
+
+# Il programma sbagliato torna indietro; quello che non si aggiusta lascia fare a lei, e il file col nome segnaposto non nasce mai
+pulita()
+d = il_corso()
+risponde("documenti = [", PROG)
+jack(CHIEDE, LEGGI, CREA, DETTO, cartella=str(DOC))
+ver(li(d) == TRE and len(RIGA_DETTE) == 2 and "Non va: " in RIGA_DETTE[1], "il programma corretto al secondo giro", (li(d), RIGA_DETTE[1:]))
+for storto in ("NIENTE", "documenti = [1 / 0]"):
+    pulita()
+    d = il_corso()
+    risponde(storto)
+    r, volte = jack(CHIEDE, LEGGI, CREA, "Non ci sono riuscito.", cartella=str(DOC))
+    ver(li(d) == ["corso.xlsx", "modello attestato.docx"] and "DOCUMENTI GIA' PREPARATI" not in json.dumps(volte[-1], ensure_ascii=False) and "nessun documento preparato" in json.dumps(volte[-1], ensure_ascii=False), f"«{storto}»: niente di preparato, niente file", li(d))
+
+# Ce n'e' gia' uno, scritto da lui: non si tocca
+pulita()
+d = il_corso()
+(d / "Attestato Neri Ada.docx").write_bytes(word(["il mio"]))
+risponde(PROG)
+r, volte = jack(CHIEDE, LEGGI, CREA, DETTO, cartella=str(DOC))
+ver(si_legge(d / "Attestato Neri Ada.docx") == "il mio" and "Ada Neri" in si_legge(d / "Attestato Neri Ada (2).docx") and "c'era gia'" in json.dumps(volte[-1], ensure_ascii=False), "quello che c'era resta, il nuovo è «(2)»", li(d))
+
+# In una cartella nuova, detta da lui; solo alcuni; e rifarli no
+pulita()
+d = il_corso()
+risponde(PROG.replace("note = [", "cartella = 'Attestati pronti'\nnote = ["))
+r, volte = jack(CHIEDE + " Mettili in una cartella nuova che si chiama Attestati pronti.", LEGGI, [("pc_file_cambia", {**json.loads(json.dumps(CREA[0][1])), "file": ["Documenti/Corso innesto/Attestati pronti/DOCUMENTI PREPARATI"]})], DETTO, cartella=str(DOC))
+ver(li(d) == ["Attestati pronti", "corso.xlsx", "modello attestato.docx"] and li(d / "Attestati pronti") == TRE[:3], "nella cartella detta", (li(d), json.dumps(volte[-1], ensure_ascii=False)[-900:]))
+ver(M.dove_metterli(m, "Attestati pronti") == "Documenti/Corso/Attestati pronti" and M.dove_metterli(m, "") == "Documenti/Corso" and M.dove_metterli(m, "Desktop/Pronti") == "Desktop/Pronti" and M.dove_metterli(m, "cartella Corso") == "Documenti/Corso", "dove vanno")
+pulita()
+d = il_corso()
+risponde(PROG)
+s = stato(CHIEDE)
+letto = leggi(s, azione="leggi", cartella="Documenti/Corso innesto", file=["modello attestato.docx", "corso.xlsx"])
+ver("DOCUMENTI GIA' PREPARATI" in letto and s["da_fare_lei"] == s["da_fare_comunque"] == [s["dal_modello"]["chiamata"]], "preparati, e promessi", letto[-800:])
+uno = usa(s, **{**s["dal_modello"]["chiamata"][1], "nomi": ["Attestato Conti Ivo"]})
+ver(li(d) == [TRE[0], *TRE[3:]] and "1 documento in" in uno, "solo quello che dice", (li(d), uno))
+ver("non e' fra i documenti" in usa(s, **{**s["dal_modello"]["chiamata"][1], "nomi": ["Attestato Verdi"]}), "uno che non c'è")
+tutti = usa(s, **s["dal_modello"]["chiamata"][1])
+ver(li(d) == TRE and "GIA' FATTI" in usa(s, **s["dal_modello"]["chiamata"][1]) and li(d) == TRE and not s["da_fare_lei"] and not s["da_fare_comunque"], "il resto, e poi basta", (li(d), tutti))
+ver([x["testo"][:36] for x in s["ricevute"]][-1].startswith("Creati 3 documenti dal modello") and len(s["ricevute"]) <= 2, "una ricevuta sola", s["ricevute"])
+ver(M.fermo(s, "scrivi", {"azione": "scrivi", "file": ["Attestato Neri Ada.txt"], "testo": "x"}) == "", "dopo averli creati non ferma più niente")
+
+# Letta un'altra tabella si rifanno; e se quella non c'entra, restano quelli di prima
+pulita()
+d = il_corso()
+excel(d / "quote.xlsx", Quote=[["Socio", "Quota"], ["Ada Neri", 30], ["Ivo Conti", 30]])
+for seconda, quanti in (("NIENTE", 3), (PROG.replace("if h < 9", "if h < 12"), 2)):
+    risponde(PROG, seconda)
+    s = stato(CHIEDE)
+    leggi(s, azione="leggi", cartella="Documenti/Corso innesto", file=["modello attestato.docx", "corso.xlsx"])
+    leggi(s, azione="leggi", file=["Documenti/Corso innesto/quote.xlsx"])
+    ver(len(RIGA_DETTE) == 2 and len(s["dal_modello"]["documenti"]) == quanti and s["da_fare_comunque"] == [s["dal_modello"]["chiamata"]] == s["da_fare_lei"], f"un'altra tabella: {quanti}", (len(RIGA_DETTE), s["da_fare_lei"]))
+
+# Fermo: una volta sola, e poi l'app non li fa più
+s = stato(CHIEDE)
+leggi(s, azione="leggi", cartella="Documenti/Corso innesto", file=["modello attestato.docx", "corso.xlsx"])
+a = {"azione": "scrivi", "file": ["Documenti/Corso innesto/Attestato Ada Neri.docx"], "testo": "x"}
+ver(M.fermo(s, "scrivi", {**a, "file": ["Documenti/Corso innesto/Elenco attestati.txt"]}) == "" and M.fermo(s, "scrivi", a).startswith("NON FATTO") and M.fermo(s, "scrivi", a) == "" and not s["da_fare_lei"] and al_posto_suo.chiamata(s, "", "Fatto.") is None, "insiste: fa lei, e l'app no", s["da_fare_lei"])
+s["dal_modello"].pop("detto")
+ver("Conti Ida: 5 ore su 9" in M.fermo(s, "scrivi", {**a, "file": ["Attestato Ida Conti.docx"]}), "a chi non ne ha diritto")
+s["dal_modello"].pop("detto")
+ver(M.fermo(s, "copia", {"azione": "copia", "file": ["Documenti/Corso innesto/modello attestato.docx"], "nomi": ["a.docx"]}).startswith("NON FATTO"), "il modello copiato uno per volta")
+
+# Un permesso solo, con davanti l'elenco; e se dice di no, niente
+pulita()
+d = il_corso()
+risponde(PROG)
+s = stato(CHIEDE, modo="chiedi")
+leggi(s, azione="leggi", cartella="Documenti/Corso innesto", file=["modello attestato.docx", "corso.xlsx"])
+casa_finta.RISPOSTA[0] = "NON FATTO: l'utente ha detto di no."
+ver(usa(s, **s["dal_modello"]["chiamata"][1]) == casa_finta.RISPOSTA[0] and li(d) == ["corso.xlsx", "modello attestato.docx"], "ha detto di no", li(d))
+casa_finta.RISPOSTA[0] = ""
+DOMANDE.clear()
+usa(s, **s["dal_modello"]["chiamata"][1])
+ver(li(d) == TRE and len(DOMANDE) == 1 and "Attestato Moro Dina.docx" in json.dumps(DOMANDE[0][2], ensure_ascii=False) and "gia_permessi" not in s, "un permesso solo per tutti", DOMANDE)
+
+# «Prima fammi vedere chi»: si prepara e si aspetta
+pulita()
+d = il_corso()
+risponde(PROG)
+r, volte = jack(CHIEDE + " Prima di crearli fammi vedere a chi spettano.", LEGGI, "Spettano ad Ada Neri, Ivo Conti e Dina Moro. Li creo?", cartella=str(DOC))
+ver(li(d) == ["corso.xlsx", "modello attestato.docx"] and "aspetta il suo sì" in json.dumps(volte[1], ensure_ascii=False), "prima li vuole vedere: si aspetta", li(d))
+
+risponde(PROG)
+r, volte = jack("sì, creali", CREA, LEGGI, DETTO, prima=({"role": "user", "content": CHIEDE + " Prima di crearli fammi vedere a chi spettano."}, {"role": "assistant", "content": "Spettano ad Ada Neri, Ivo Conti e Dina Moro. Li creo?"}), cartella=str(DOC))
+ver(li(d) == TRE and "aspetta il suo sì" not in json.dumps(volte[-1], ensure_ascii=False), "e dopo il suo sì si fanno", (li(d), json.dumps(volte[-1], ensure_ascii=False)[-1500:]))
+
+# In PDF: nascono come il modello, e la chiamata per convertirli è già scritta
+pulita()
+d = il_corso()
+risponde(PROG)
+s = stato(CHIEDE + " Li vorrei in PDF.")
+leggi(s, azione="leggi", cartella="Documenti/Corso innesto", file=["modello attestato.docx", "corso.xlsx"])
+esito = usa(s, **s["dal_modello"]["chiamata"][1])
+ver('"azione": "converti"' in esito and "Corso innesto/Attestato Neri Ada.docx" in esito and not M.in_pdf(CHIEDE), "li vuole in PDF", esito)
+
+# Un .xlsx e un modello, ma vuole sapere un'altra cosa: zitto
+pulita()
+d = il_corso()
+risponde(PROG)
+for q in ("Nei Documenti, cartella Corso innesto: quante ore ha fatto Ivo Conti?", "Nella cartella Corso innesto dei Documenti riassumimi il modello e l'elenco degli iscritti"):
+    r, volte = jack(q, LEGGI, "Ivo Conti ha fatto 9 ore.", cartella=str(DOC))
+    ver(not RIGA_DETTE and "DOCUMENTI GIA' PREPARATI" not in json.dumps(volte[-1], ensure_ascii=False), f"zitto: «{q[-40:]}»", RIGA_DETTE)
+
+# Tanti insieme: poche domande al computer per ognuno
+pulita()
+d = DOC / "Tanti"
+d.mkdir()
+(d / "modello lettera.docx").write_bytes(word(["Cara [NOME],", "la quota del [ANNO] è di [QUOTA] euro."]))
+excel(d / "soci.xlsx", Soci=[["Nome", "Quota"], *[[f"Socia {chr(65 + i // 26)}{chr(97 + i % 26)}ra", 20 + i] for i in range(60)]])
+risponde("documenti = [{'file': 'Lettera ' + r['Nome'], 'NOME': r['Nome'], 'ANNO': 2027, 'QUOTA': r['Quota']} for r in fogli['Soci']]")
+s = stato("Nella cartella Tanti dei Documenti c'è il modello della lettera e l'elenco delle socie: preparami una lettera per ogni socia per la quota del 2027")
+leggi(s, azione="leggi", cartella="Documenti/Tanti", file=["modello lettera.docx", "soci.xlsx"])
+casa_finta.CHIESTE.clear()
+via = time.time()
+esito = usa(s, **s["dal_modello"]["chiamata"][1])
+ver(len(li(d)) == 62 and len(casa_finta.CHIESTE) <= 65 and time.time() - via < 20, "sessanta lettere: una domanda al computer per ognuna", (len(li(d)), len(casa_finta.CHIESTE), round(time.time() - via, 1)))
+ver(si_legge(d / "Lettera Socia Bcra.docx") == "Cara Socia Bcra,\nla quota del 2027 è di 48,00 euro." and len(esito) < 4000, "l'ultima è giusta come la prima", (li(d)[:3], esito[:600]))
+
+# ------------------------------------------------------------------ altri modelli
+pulita()
+S = DOC / "Solleciti"
+S.mkdir()
+(S / "lettera sollecito.docx").write_bytes(word(["Spett.le <<Cliente>>", "ci risulta da pagare la fattura n. <<Numero>> del <<Data>>, di € <<Importo>>.", "Totale: € <<Importo>>"], "Falegnameria Pioppo"))
+excel(S / "fatture.xlsx", Fatture=[["Numero", "Data", "Cliente", "Importo", "Pagata"], [12, D(2026, 9, 3), "Trattoria Il Faro", 1250.5, "no"], [13, D(2026, 9, 9), "Bar Sole", 80, "sì"], [14, D(2026, 10, 1), "Officina Lupo", 300, "no"]])
+risponde("documenti = [{'file': f\"Sollecito {r['Cliente']}\", 'Cliente': r['Cliente'], 'Numero': r['Numero'], 'Data': r['Data'], 'Importo': r['Importo']} for r in fogli['Fatture'] if r['Pagata'] == 'no']\nesclusi = [r['Cliente'] + ': pagata' for r in fogli['Fatture'] if r['Pagata'] != 'no']")
+jack("Nei Documenti, cartella Solleciti, c'è la lettera: preparane una per ogni cliente che non ha pagato, prendi i dati da fatture.xlsx", [("pc_file_leggi", {"azione": "leggi", "cartella": "Documenti/Solleciti", "file": ["lettera sollecito.docx", "fatture.xlsx"]})], "Ecco, due solleciti: Trattoria Il Faro e Officina Lupo.", cartella=str(DOC))
+ver(li(S) == ["Sollecito Officina Lupo.docx", "Sollecito Trattoria Il Faro.docx", "fatture.xlsx", "lettera sollecito.docx"], "i solleciti", li(S))
+ver(si_legge(S / "Sollecito Trattoria Il Faro.docx") == "Spett.le Trattoria Il Faro\nci risulta da pagare la fattura n. 12 del 03/09/2026, di € 1.250,50.\nTotale: € 1.250,50", "l'importo e la data come si scrivono", si_legge(S / "Sollecito Trattoria Il Faro.docx") if (S / "Sollecito Trattoria Il Faro.docx").exists() else "")
+
+pulita()
+(DOWN / "invitation template.docx").write_bytes(word(["Dear {{Guest}},", "you are invited on {{Date}} at the Old Mill.", "Table {{Table}}"]))
+excel(DOWN / "guests.xlsx", Guests=[["Guest", "Date", "Table"], ["Mr Reed", D(2027, 5, 8), 3], ["Mrs Hill", D(2027, 5, 9), None]])
+risponde("documenti = [{'file': 'Invitation ' + r['Guest'], 'Guest': r['Guest'], 'Date': data_a_parole(r['Date'], 'en'), 'Table': r['Table'] or MANCA} for r in fogli['Guests']]")
+r, volte = jack("In Downloads there is invitation template.docx and guests.xlsx: please make one invitation for each guest", [("pc_file_leggi", {"azione": "leggi", "cartella": "Download", "file": ["invitation template.docx", "guests.xlsx"]})], [("pc_file_cambia", {"azione": "scrivi", "file": ["Download/DOCUMENTI PREPARATI"], "testo": "DOCUMENTI PREPARATI"})],
+                "I made 2 invitations in Downloads. For Mrs Hill the table is missing.", cartella=str(DOC))
+ver(li(DOWN) == ["Invitation Mr Reed.docx", "Invitation Mrs Hill.docx", "guests.xlsx", "invitation template.docx"] and si_legge(DOWN / "Invitation Mr Reed.docx") == "Dear Mr Reed,\nyou are invited on 8 May 2027 at the Old Mill.\nTable 3" and r["reply"].startswith("I made 2"), "gli inviti in inglese", (li(DOWN), r["reply"], si_legge(DOWN / "Invitation Mr Reed.docx"), json.dumps(volte[-1], ensure_ascii=False)[-900:]))
+
+pulita()
+(DOC / "etichetta.txt").write_text("[PRODOTTO]\nlotto [LOTTO] - da consumare entro il [SCADENZA]\n", "utf-8")
+(DOC / "vasetti.csv").write_text("Prodotto;Lotto;Scadenza\nMiele di acacia;L1;31/12/2027\nMiele di castagno;L2;30/11/2027\nPolline;L3;15/10/2027\n", "utf-8")
+risponde("documenti = [{'file': 'Etichetta ' + r['Prodotto'], 'PRODOTTO': r['Prodotto'], 'LOTTO': r['Lotto'], 'SCADENZA': r['Scadenza']} for r in fogli['vasetti']]")
+jack("Nei Documenti c'è etichetta.txt, che è il modello, e vasetti.csv: fammi un'etichetta per ogni prodotto", [("pc_file_leggi", {"azione": "leggi", "cartella": "Documenti", "file": ["etichetta.txt", "vasetti.csv"]})], "Ecco le 3 etichette.", cartella=str(DOC))
+ver((DOC / "Etichetta Polline.txt").exists() and (DOC / "Etichetta Polline.txt").read_text("utf-8").split("\n")[:2] == ["Polline", "lotto L3 - da consumare entro il 15/10/2027"] and len(li(DOC)) == 5, "le etichette, da un testo e un CSV", li(DOC))
+
+pulita()
+d = il_corso(modello=libre(["Si attesta che [NOME E COGNOME]", "nato/a a [LUOGO] il [DATA DI NASCITA]", "anno [ANNO], ore [ORE], firma ________"]), nome="modello attestato.odt")
+risponde(PROG)
+jack(CHIEDE, [("pc_file_leggi", {"azione": "leggi", "cartella": "Documenti/Corso innesto", "file": ["modello attestato.odt", "corso.xlsx"]})], CREA, DETTO, cartella=str(DOC))
+ver((d / "Attestato Conti Ivo.odt").exists() and "Si attesta che Ivo Conti" in si_legge(d / "Attestato Conti Ivo.odt", "content.xml"), "un modello di LibreOffice, sul computer", li(d))
+
+# ------------------------------------------------------------------ com'è attaccato, e i testi enormi
+ver(fine_lavoro._CONTROLLI["dal modello"]({}, "ciao") == "" and "dal modello" in fine_lavoro._ANCHE_SE_CHIEDE, "il controllo alla fine")
+via = time.time()
+grande = "[a " * 60_000 + "_ " * 50_000 + "nato/" * 40_000 + "<<" * 50_000 + "{" * 50_000
+M._chiavi([(grande[:190_000], False)]), M._quanti_posti(grande), M.vuole(grande), M.prima_vede("prima di " * 50_000), M._senza_campi("MERGEFIELD " + "<w:r><w:instrText>" * 20_000, set()), M._senza_campi("MERGEFIELD " + "<w:fldSimple w:instr=\"" * 20_000, set())
+ver(time.time() - via < 3, "i testi enormi", round(time.time() - via, 2))
+via = time.time()
+grosso = M.leggi(word([f"Riga {i} del contratto, articolo [NOME] e [DATA]" for i in range(4000)]), "c.docx")
+for _ in range(3):
+    M.riempi(grosso, {"NOME": "Ada", "DATA": "oggi"})
+ver(time.time() - via < 12, "un contratto lunghissimo", round(time.time() - via, 2))
+RIGA[0] = None
+fine()

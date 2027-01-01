@@ -62,11 +62,14 @@ _FORMA = re.compile(r"(?:[ 0*]?[<>^])?[+ -]?(?:\d{1,2})?[,_]?(?:\.\d{1,2})?[fdgs
 _NUMERO = re.compile(r"(?:€|eur|euro)? {0,2}([+-]?) {0,2}(?:€ {0,2})?(\d{1,3}(?:\.\d{3}){1,4}(?:,\d{1,6})?|\d{1,3}(?:,\d{3}){1,4}\.\d{1,6}|\d{1,12}(?:[.,]\d{1,6})?) {0,2}(?:€|euro|eur|kg|h|ore|%|pz)?", re.I)
 
 
+DAVANTI = re.compile(r"\A(?:a partire da|da|circa|ca\.?|min(?:imo)?\.?|max\.?|massimo|from|about|ab|dès|desde|[~≈]) ?(?=[€\d])", re.I)   # «da 50,00 €»: il listino del calzolaio (1/1/2027)
+
+
 def numero(x, punto: bool = False) -> float | None:
     """«1.234,50 €», «€ 12», «7», 7.5 → il numero; None se non e' un numero. «1.125» sono millecentoventicinque; con punto=True (un file che scrive «36.00») e' uno virgola uno."""
     if isinstance(x, (int, float)) and not isinstance(x, bool):
         return float(x)
-    m = _NUMERO.fullmatch(" ".join(x[:60].split())) if isinstance(x, str) else None
+    m = _NUMERO.fullmatch(DAVANTI.sub("", " ".join(x[:60].split()))) if isinstance(x, str) else None
     if not m:   # il voto «6-», «7 +»: il numero, e il segno lo guarda chi scrive il programma. «12,50-», il meno in fondo della contabilita', no: sarebbe il contrario
         v = re.fullmatch(r"\s{0,3}(\d{1,2}(?:[.,]\d)?) ?[+-]\s{0,3}", x) if isinstance(x, str) and len(x) < 12 else None
         return n if v and (n := float(v[1].replace(",", "."))) <= 30 else None
@@ -138,6 +141,42 @@ def data(x, *resto) -> datetime.date | None:
 
 def oggi() -> datetime.date:
     return datetime.datetime.now(ZoneInfo("Europe/Rome")).date()
+
+
+_I_MESI = {"it": "gennaio febbraio marzo aprile maggio giugno luglio agosto settembre ottobre novembre dicembre", "en": "January February March April May June July August September October November December",
+           "de": "Januar Februar März April Mai Juni Juli August September Oktober November Dezember", "fr": "janvier février mars avril mai juin juillet août septembre octobre novembre décembre",
+           "es": "enero febrero marzo abril mayo junio julio agosto septiembre octubre noviembre diciembre", "pt": "janeiro fevereiro março abril maio junho julho agosto setembro outubro novembro dezembro"}
+
+
+def data_a_parole(x, lingua="it") -> str | None:
+    """«12/03/1971» → «12 marzo 1971», il primo del mese «1° marzo 2027»; None se non e' una data (1/1/2027: negli attestati, accanto al luogo di nascita)."""
+    if (d := data(x)) is None:
+        return None
+    lingua = str(lingua)[:2].lower() if str(lingua)[:2].lower() in _I_MESI else "it"
+    mese = _I_MESI[lingua].split()[d.month - 1]
+    return f"{d.day}{'.' if lingua == 'de' else '°' if lingua == 'it' and d.day == 1 else 'er' if lingua == 'fr' and d.day == 1 else ''}{' de' if lingua in ('es', 'pt') else ''} {mese}{' de' if lingua in ('es', 'pt') else ''} {d.year}"
+
+
+def soldi(x, lingua="it") -> str | None:
+    """1250.5 → «1.250,50» («1,250.50» in inglese), senza il segno dell'euro; None se non e' un numero."""
+    v = numero(x)
+    if v is None or not abs(v) < 1e13:
+        return None
+    t = f"{tondo(v, 2):,.2f}"
+    return t if str(lingua)[:2].lower() == "en" else t.replace(",", " ").replace(".", ",").replace(" ", ".")
+
+
+_FEMMINA = re.compile(r"(?:f|fem|femmin[ae]|femminile|donna|sig\.? ?r?a\.?|signor(?:a|ina)|dott\.? ?ssa|dottoressa|prof\.? ?ssa|professoressa|female|woman|mrs\.?|ms\.?|miss|w|weiblich|frau|femme|mme|mlle|mujer|sra\.?|feminino)", re.I)
+_MASCHIO = re.compile(r"(?:m|masch?i?o?|maschile|uomo|sig\.?r?|signor|signore|dott\.?|dottor|dottore|prof\.?|professore|male|man|mr\.?|männlich|herr|homme|hombre|sr\.?|masculino)", re.I)
+
+
+def sesso(x) -> str | None:
+    """«F», «Sig.ra», o un codice fiscale (le donne hanno il giorno di nascita piu' 40) → «F» o «M»; None se non si sa di sicuro. Dal nome di battesimo no: «Andrea», «Simone», «Nicola»."""
+    t = " ".join(x[:40].split()) if isinstance(x, str) else ""
+    if m := re.fullmatch(r"[A-Za-z]{6}[0-9LMNPQRSTUVlmnpqrstuv]{2}[A-Za-z]([0-9LMNPQRSTUVlmnpqrstuv]{2})[A-Za-z][0-9LMNPQRSTUVlmnpqrstuv]{3}[A-Za-z]", t):
+        giorno = int("".join(c if c.isdigit() else str("LMNPQRSTUV".index(c)) for c in m[1].upper()))   # negli omocodici le cifre sono lettere
+        return "F" if 41 <= giorno <= 71 else "M" if 1 <= giorno <= 31 else None
+    return "F" if _FEMMINA.fullmatch(t) else "M" if _MASCHIO.fullmatch(t) else None
 
 
 def _in_lettere(d: datetime.date, come: str) -> str:
@@ -500,6 +539,15 @@ class _Giro:
     def f_festivo(self, x):
         self._letto(data(x), x)
         return festivo(x)
+
+    def f_data_a_parole(self, x, lingua="it"):
+        return self._letto(data_a_parole(x, lingua), x)
+
+    def f_soldi(self, x, lingua="it"):
+        return self._letto(soldi(x, lingua), x)
+
+    def f_sesso(self, x):
+        return sesso(x)
 
     def f_oggi(self, *_x):
         return oggi()
