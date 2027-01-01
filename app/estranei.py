@@ -237,8 +237,12 @@ def _continua(stato: dict, detto: str) -> bool:
 def _richiesta_vera(prima) -> str:
     """L'ultima cosa che ha chiesto, saltando i suoi «sì» e «ok»."""
     from . import cambia_discorso   # solo qui: si appoggia a questo
-    suoi = [testo.split("\n\n[Nota automatica")[0] for chi, testo in reversed(prima) if chi == "user"]
-    return next((testo for testo in suoi if not _un_seguito(testo) or cambia_discorso.si_capisce(testo)), "")
+    detti = [(chi, str(testo).split("\n\n[Nota automatica")[0]) for chi, testo in prima]
+    for i in range(len(detti) - 1, -1, -1):
+        chi, testo = detti[i]
+        if chi == "user" and (not _un_seguito(testo) or cambia_discorso.si_capisce(testo) or cambia_discorso.racconta(testo, detti[i - 1][1] if i else "")):
+            return testo
+    return ""
 
 
 def _ha_dato_un_dato(stato: dict) -> bool:

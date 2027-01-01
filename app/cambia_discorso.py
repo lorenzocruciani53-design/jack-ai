@@ -91,6 +91,13 @@ def si_capisce(detto) -> str:
     return "parole" if _A_PAROLE.match(piano) else ""
 
 
+def racconta(detto, di_jack="") -> bool:
+    """«Ho mal di testa da stamattina», e Jack prima non aveva chiesto niente: comincia un discorso suo. Di quello che c'era prima non si tiene niente."""
+    piano, _c_era = _pulito(detto)
+    from . import vuole_fare   # solo qui
+    return len(piano.split()) >= 4 and "?" not in str(di_jack)[-400:] and not _RIMANDA.search(piano) and bool(_di_che_parla(piano)) and not vuole_fare.fare(str(detto))
+
+
 # Un lavoro nel browser o in un programma resta aperto: «c'e' il parcheggio?», «quanto costa la doppia?» chiedono ancora di quella pagina.
 _ANCORA_LI = re.compile(r"(?i)https?://|www\.|\b(?:sit[oi]|online|internet|browser|chrome|web|prenot\w*|compr\w*|acquist\w*|book\w*|gestionale|programma|finestra|schermo|cerca(?:mi)?|trova(?:mi)?|treni?|vol[oi]|hotel|albergh?i?\w*|film|cinema)\b")
 

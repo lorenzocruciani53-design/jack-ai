@@ -39,6 +39,8 @@ for prima, detto, fuori in ((SALE, "se compro 3 magliette a 12 euro l'una quanto
     ver(C.fuori_dal_pc(detto, [{"role": r, "content": t} for r, t in prima]) == fuori, f"{'fuori dal PC' if fuori else 'ancora sul PC'}: «{detto}»", C.si_capisce(detto))
 # Dopo «un'altra», la richiesta vera e' l'ultima che si capiva da sola.
 ver(estranei._richiesta_vera([*SALE, ("user", "dimmi una barzelletta"), ("assistant", "«Ho troppi problemi».")]) == "dimmi una barzelletta", "«un'altra»: un'altra barzelletta, non altro sale")
+ver(estranei._richiesta_vera([*SALE, ("user", "ho mal di testa da stamattina"), ("assistant", "Hai anche febbre?"), ("user", "no"), ("assistant", "Bevi e riposa.")]) == "ho mal di testa da stamattina", "un discorso nuovo, raccontato: quello di prima e' chiuso")
+ver(estranei._richiesta_vera([*QUALE, ("user", "quello dell'interno 11"), ("assistant", "Lo segno adesso?")]).startswith("segna che Conti"), "una risposta a Jack non e' una richiesta nuova")
 # Tutto il giro.
 pulita()
 (DOC / "lista.txt").write_text("latte\npane\n", encoding="utf-8")
