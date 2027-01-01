@@ -26,4 +26,8 @@ r, volte = jack("I sottotitoli sono nei Documenti, cartella Video zio, intervist
                 "Ho anticipato i tempi di 42 secondi e tolto il titolo, che stava nel pezzo tagliato; adesso sono 3, numerati da 1. E «chiamo» è diventato «ciamo».")
 ver(f.read_text(encoding="utf-8").replace("\r\n", "\n").rstrip() == S.sposta(SRT, -42)["testo"].replace("chiamo", "ciamo").rstrip(), "il file intero, coi tempi giusti", f.read_text(encoding="utf-8"))
 ver(any("FILE GIA' PREPARATO" in str(m.get("content")) and "«cambia_testo»" in str(m.get("content")) for v in volte for m in v), "l'AI sa che e' pronto")
+INSIEME = "Dopo averli fatti però ho tagliato i primi 42 secondi del video e adesso arrivano tutti in ritardo, me li rimetti a posto? Quelli che stavano nel pezzo tagliato toglili e gli altri rinumerali da 1. Ah, e lo zio si chiama Ottorino con due t, io l'ho scritto sempre con una sola."
+for frase, vale in ((INSIEME, -42), ("Ho tagliato i primi 10 secondi: togli quelli nel pezzo tagliato e rinumera gli altri", -10), ("Ho tagliato i primi 30 secondi del video. Quelli dei primi 30 secondi toglili.", -30), ("Ho tagliato i primi 10 secondi, ma quelli dopo il minuto 5 vanno bene così", None),
+                    ("Arrivano 3 secondi in ritardo, ma solo gli altri dopo la sigla", None), ("Ho tagliato i primi 10 secondi. Gli altri file lasciali stare, e quelli che parlano di Ugo spostali di 2 secondi avanti", None)):
+    ver(S.di_quanto(frase) == vale, f"togliere quelli tagliati e rinumerare: {frase[:70]}", S.di_quanto(frase))
 fine()

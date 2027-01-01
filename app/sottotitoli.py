@@ -34,6 +34,9 @@ _RITARDA = re.compile(rf"\b(?:posticip(?:a|al[ie]|ami|amel[ie]|are|arl[ie])|rita
 _METTILI_PRIMA = re.compile(rf"{_ORDINE}[^.!?\n\d]{{0,40}}?{_TEMPO} (?:piu )?(?:prima|indietro)\b{_FERMO}")
 _METTILI_DOPO = re.compile(rf"{_ORDINE}[^.!?\n\d]{{0,40}}?{_TEMPO} (?:piu )?(?:dopo|avanti|piu tardi)\b{_FERMO}")
 # Solo un pezzo, o un tempo che non c'entra: decide l'AI
+# «Quelli che stavano nel pezzo tagliato toglili e gli altri rinumerali da 1» e' quello che si fa comunque: non e' «solo un pezzo» (AI vera, 1/1/2027: il programma si fermava li', e l'AI i tempi li sbagliava)
+_COL_TAGLIO = re.compile(r"\bquell[ie] (?:che )?(?:(?:stavano|stanno|erano|sono|c'erano|cadevano|cadono|finivano|finiscono|capitavano|capitano|ricadevano|ricadono|parlavano) )?(?:tutt[ie] )?(?:dentro |compres[ie] )?(?:nel|nella|in quel|in quella|in quei|al|alla|nei|dei|del|della) (?:pezz\w|parte|tratto|sigla|intro|taglio|minut\w|second\w|prim[io] (?:\d+|\w+) \w+)(?: (?:che ho )?(?:tagliat|tolt|levat|eliminat)\w)?\b"
+                         r"|\b(?:tutti )?gli altri (?:me li |li |vanno |vann\w )?(?:ri)?numer\w+|\b(?:ri)?numer\w+ (?:tutti )?gli altri\b")
 _SOLO_UN_PEZZO = re.compile(r"\b(?:solo (?!che\b)|soltanto|ultim\w|numero \d|riga \d|in poi|gli altri|dal minuto|dal secondo|dalla meta|a meta|verso la fine|alla fine arriv\w+|second[ao] (?:parte|meta)|ogni (?:riga|sottotitolo)|almeno|restare|durare|dopo (?:\d+ minut|(?:il|i) (?!prim)\w+ minut)\w*|quelli (?:dopo|prima|del|che)|dopo i primi (?:\d+|\w+) minut\w)\b")
 _NON_E_IL_VIDEO = re.compile(r"\b(?:rumor|music|audio|volum|fruscio|sottofond|logo|scritt|canzon|suon|color|luc[ei]|nei prim|dai prim)\w*")
 _RIGA = re.compile(r"^[ \t]{0,8}(?:(\d{1,3}):)?(\d{1,2}):(\d\d)([.,])(\d{1,3})[ \t]{0,8}-->[ \t]{0,8}(?:(\d{1,3}):)?(\d{1,2}):(\d\d)[.,](\d{1,3})([^\n]{0,200})$", re.M)
@@ -67,7 +70,7 @@ def di_quanto(chiesto) -> float | None:
                     return None
                 trovati.add(segno * _secondi(m))
     trovati -= {0}
-    return trovati.pop() if len(trovati) == 1 and not _SOLO_UN_PEZZO.search(piano) else None
+    return trovati.pop() if len(trovati) == 1 and not _SOLO_UN_PEZZO.search(_COL_TAGLIO.sub(" ", piano)) else None
 
 
 def _scrivi(ms: int, ore: bool, segno: str) -> str:

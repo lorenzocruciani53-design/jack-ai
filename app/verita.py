@@ -8,6 +8,8 @@ import functools
 import re
 import sys
 import unicodedata
+from datetime import datetime
+from zoneinfo import ZoneInfo
 
 from . import argini, cerco_ora, codice, strumenti
 from . import azioni_pc, citazioni
@@ -305,10 +307,15 @@ _NE_AVEVA_PARLATO = {"apra": re.compile(r"(?i)\bapr|\bavvi|\blanci|\bmostr|\bved
                                     r"\bfa(?:gli|lle|i) sapere|\bcomunic|\bprenot|\bdisdi|\bdisdett|\breclam|\bsend|\bwrite|\breply|\bmessage|\btext\b|\btell\b|\bemail")}
 
 
+# «Non toccare niente, mi basta la risposta», «che c'è scritto?»: non parla di scrivere a qualcuno (1/1/2027)
+_LA_RISPOSTA_SUA = re.compile(r"(?i)\b(?:basta|voglio|vorrei|serve|aspetto|dammi|dimmi|fammi avere|solo)\s+(?:solo\s+|soltanto\s+)?(?:la|una|questa)\s+(?:tua\s+)?risposta\b(?!\s+(?:a|al|allo|alla|ai|agli|alle|per)\b)|\brispondi(?:mi)?\b(?!\s+(?:a|al|allo|alla|ai|agli|alle|tu)\b)"
+                               r"|\b(?:c['’][eè]|com['’][eè]|sta|era|cos['’][eè])\s+scritt[oaie]\b")
+
+
 def _ne_ha_parlato(stato: dict, di: str = "") -> bool:
     """L'utente ha parlato di mandare o scrivere qualcosa a qualcuno (di="apra": di aprire)."""
     chiesto = estranei.chiesto(stato) if estranei._SEGUITO.match(estranei._richiesta(stato)) else estranei.chiesto_da_lui(stato)   # «sì», «ok»: di che cosa parla lo dice la risposta di prima
-    return bool(_NE_AVEVA_PARLATO[di].search(chiesto))
+    return bool(_NE_AVEVA_PARLATO[di].search(chiesto if di else _LA_RISPOSTA_SUA.sub(" ", chiesto)))
 
 
 def _solo_un_offerta(stato: dict, testo: str) -> bool:
@@ -324,7 +331,22 @@ _L_HA_MANDATO_JACK = re.compile(r"(?i)\b(?:ho|abbiamo)\s+(?:\w+\s+){0,2}(?:invia
                                 r"\b(?:inviat|mandat|spedit)[oaie]\b[^.!?\n]{0,30}\b(?:messaggi[oa]?|e-?mail|mail|whatsapp|sms|pec|telegram)\b|^\W*(?:(?:fatto|ok|ecco|s[iì]|perfetto)\W+){0,2}(?:[eè]'? (?:stat[oa] )?)?(?:inviat|mandat|spedit|partit)[oa]\b")
 
 
+# «Consegnato l'11 gennaio 2024, garanzia fino al 2029»: e' il frigorifero, e il giorno non e' oggi. La risposta giusta andava persa, e all'utente arrivava «Non ho mandato nulla a nessuno» (AI vera, 1/1/2027)
+_QUEL_GIORNO = re.compile(r"(?i)^[^.!?;:\n]{0,40}?\b(?:(\d{1,2})(?:°|º)?\s+(gen|feb|mar|apr|mag|giu|lug|ago|set|ott|nov|dic)[a-z]{0,7}\b|(\d{1,2})[/.-](\d{1,2})[/.-]\d{2,4}\b)")
+_MESI = ("gen", "feb", "mar", "apr", "mag", "giu", "lug", "ago", "set", "ott", "nov", "dic")
+_L_HA_DETTO_LUI = re.compile(r"(?i)\b(?:ho|abbiamo)\s+(?:\w+\s+){0,2}(?:inviat|mandat|spedit|consegnat|recapitat)")
+
+
+def _un_altro_giorno(dopo: str) -> bool:
+    if not (m := _QUEL_GIORNO.search(dopo)):
+        return False
+    adesso = datetime.now(ZoneInfo("Europe/Rome"))
+    return (int(m[1] or m[3]), _MESI.index(m[2].lower()) + 1 if m[2] else int(m[4])) != (adesso.day, adesso.month)
+
+
 def _non_l_ha_mandato_jack(stato: dict, testo: str, m: re.Match) -> bool:
+    if _un_altro_giorno(testo[m.end():m.end() + 80]) and not _L_HA_DETTO_LUI.search(testo[max(0, m.start() - 30):m.end()]):
+        return True
     da, a = max(testo.rfind(c, 0, m.start()) for c in ".!?\n") + 1, min([x for x in (testo.find(c, m.end()) for c in ".!?\n") if x >= 0] or [len(testo)])
     return bool(_SI_MANDA.search(testo[da:m.start()])) or not _ne_ha_parlato(stato) and not _L_HA_MANDATO_JACK.search(testo[da:a])
 
