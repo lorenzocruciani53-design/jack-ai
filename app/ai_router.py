@@ -203,7 +203,7 @@ from . import lettera_di_prima  # al posto della lettera, un testo che non dice 
 from . import documento_detto  # i documenti di cui parla si leggono subito, anche quando risponde a una domanda di Jack
 from . import dopo_la_domanda  # «Paolo, quello dell'interno 11»: risponde a Jack, e la richiesta e' quella di prima
 from . import biglietto  # «dividi le foto come dice lei», e lei l'ha scritto in un file: «dalla 420 alla 424 il mare, però la 422 no» (1/1/2027)
-from . import cambi_pronti, chi_non_ci_va, chi_non_viene, conta_messaggi, conti_a_programma, conti_fatti, conto_dritto, articoli_in_fila, conti_dalla_richiesta, contro_i_conti, data_nel_foglio, data_non_letta, giorno_nel_nome, il_documento_c_e, minuscola, originale_resta, pdf_per_ognuno, stesso_documento, spariscono, valori_sfalsati, da_modello, file_preparato, lasciali_stare, per_gruppo, programmino, resta_nel_testo, riga_al_posto, scritto_e_detto, somme_scritte, sottotitoli, tratto_di_giorni, ultima_versione, valori_in_fila  # «copiamelo» che spostava, «dal 19 al 22» segnato solo il 19, la tassa che veniva -6
+from . import cambi_pronti, chi_non_ci_va, chi_non_viene, conta_messaggi, conti_a_programma, conti_fatti, conto_dritto, articoli_in_fila, conti_dalla_richiesta, contro_i_conti, data_nel_foglio, data_non_letta, due_volte, giorno_nel_nome, il_documento_c_e, minuscola, originale_resta, pdf_per_ognuno, stesso_documento, spariscono, valori_sfalsati, da_modello, file_preparato, lasciali_stare, per_gruppo, programmino, resta_nel_testo, riga_al_posto, scritto_e_detto, somme_scritte, sottotitoli, tratto_di_giorni, ultima_versione, valori_in_fila  # «copiamelo» che spostava, «dal 19 al 22» segnato solo il 19, la tassa che veniva -6
 from . import orari_a_lettere, presenze  # «c'e' qualche giorno che in magazzino restano in meno di due?»: lo conta il programma, sul foglio riletto
 from . import due_colonne  # «riempi la colonna e dimmi quali non tornano»: le due colonne le confronta il programma, sul foglio riletto
 from . import riga_in_casella  # «Mercato» → «Mercato | 113,30 | 103,30» in un foglio: ogni valore va nella sua casella, non tutti dentro a una
@@ -7743,10 +7743,10 @@ async def _esegui_pc(stato: dict, nome: str, argomenti: dict) -> str:
                           "aprilo con mostra_nell_editor e di' all'utente «premi Esegui»: niente comandi da terminale.")
         elif esito.get("nuovo") and str(esito["percorso"]).lower().endswith((".html", ".htm")):
             stato.setdefault("pagine_nuove", []).append(esito["percorso"])
-        return fatto + await _puo_partire(stato, luogo, dove, base, esito["percorso"])
+        return fatto + due_volte.guarda(stato, str(esito["percorso"]), a.get("contenuto")) + await _puo_partire(stato, luogo, dove, base, esito["percorso"])
     if nome == "modifica_file":
         return (f"Modificato {esito['percorso']} (ora {esito.get('righe')} righe, {esito.get('sostituzioni', 1)} "
-                f"sostituzioni).{_intanto(esito)}") + rimesso + await _puo_partire(stato, luogo, dove, base, esito["percorso"]) + await _ancora_li(stato, luogo, base, a)
+                f"sostituzioni).{_intanto(esito)}") + rimesso + due_volte.guarda(stato, str(esito["percorso"]), a.get("nuovo")) + await _puo_partire(stato, luogo, dove, base, esito["percorso"]) + await _ancora_li(stato, luogo, base, a)
     if nome == "elimina_file":
         return f"Eliminato {esito['percorso']} (spostato tra le copie di Jack: si puo' ripristinare)."
     if nome == "ripristina_file":
@@ -7757,7 +7757,7 @@ async def _esegui_pc(stato: dict, nome: str, argomenti: dict) -> str:
         testo += prova_sui_dati.dopo(stato, esito, str(argomenti.get("comando") or ""))   # «rientro SC02», per provare: i dati dell'utente alla fine tornano com'erano
     if nome == "leggi_file" and len(testo) > 40 and (nome, {"percorso": percorso}) in (stato.get("fatte_dall_app") or ()):
         stato.setdefault("letti_subito", {})[percorso] = testo[:300]
-    return testo + (await argini.in_corsia("documenti", conta_righe.del_codice, testo, percorso, estranei.chiesto(stato)) if nome == "leggi_file" else "")
+    return testo + (await argini.in_corsia("documenti", conta_righe.del_codice, testo, percorso, estranei.chiesto(stato)) + due_volte.nota(stato, percorso, testo) if nome == "leggi_file" else "")
 
 
 async def _ancora_li(stato: dict, luogo: dict, base: dict, a: dict) -> str:
