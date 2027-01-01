@@ -350,11 +350,14 @@ def _nome_suo(chiesto, tt: dict) -> str:
 _PER_OGNUNO = re.compile(r"\b(?:a|per|di|da) (?:ognun\w|ciascun\w|testa)\b|\b(?:per|a|di) ogni (?!capo|articolo|riga|voce|pezzo|giorno|vendita)\w+|\bognun[oa]\b|\b(?:each|every) (?:person|customer|one)\b")
 
 
+_PIU_RIGHE = re.compile(r"\b(settimana|giorno|mese|anno|volta|riga|voce|capo|turno) per \1\b|\b(?:ogni|ciascun[ao]?|per) (?:settimana|giorno|mese|anno|turno|capo|voce|data|settimane|giorni|mesi)\b|\b(?:tutte le righe|una riga per (?:ogni )?(?:settimana|giorno|mese|capo|voce|turno)|dettagli\w*|nel dettaglio|divis\w+ per (?:settiman|giorn|mes|dat)\w+|week by week|day by day|month by month|per (?:week|day|month))\b")
+
+
 def una_per_ognuno(stato: dict, a: dict, chiesto) -> str:
     """«Un foglio con quanto devo dare a ognuno»: una riga per persona, gia' pronta; l'AI ci metteva una riga per ogni vestito venduto (1/1/2027). "" = va bene, o l'ha gia' sentito."""
     pronta = stato.get("foglio_per_ognuno")
     righe = a.get("righe")
-    if not pronta or a.get("che") not in ("foglio", "aggiungi") or not isinstance(righe, list) or stato.get("foglio_per_ognuno_detto") or not _PER_OGNUNO.search(liscio(str(chiesto or "")[:6000])):
+    if not pronta or a.get("che") not in ("foglio", "aggiungi") or not isinstance(righe, list) or stato.get("foglio_per_ognuno_detto") or not _PER_OGNUNO.search(detto := liscio(str(chiesto or "")[:6000])) or _PIU_RIGHE.search(detto):
         return ""
     sue = json.loads(pronta)["righe"]
     sua = next(iter(sue[0]))

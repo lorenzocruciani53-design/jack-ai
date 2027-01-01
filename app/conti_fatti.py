@@ -23,7 +23,8 @@ def _numeri(t) -> set[float]:
 
 
 def _testi(stato: dict) -> list[str]:
-    return [t[:200_000] for m in stato.get("messages") or () if isinstance(m, dict) and m.get("role") == "tool" and isinstance(t := per_intero.di(m.get("content")), str)][-12:]
+    calcolate = [t[:200_000] for t in stato.get("letti_pc") or () if isinstance(t, str) and t.startswith("CONTI GIA' FATTI da Jack con un programma")]   # le rate, i turni: non arrivano da uno strumento
+    return calcolate + [t[:200_000] for m in stato.get("messages") or () if isinstance(m, dict) and m.get("role") == "tool" and isinstance(t := per_intero.di(m.get("content")), str)][-12:]
 
 
 def coperta(stato: dict, bozza, domanda="") -> bool:

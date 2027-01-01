@@ -574,14 +574,14 @@ def fai(prog: str, tt: dict, m: dict, chiesto="", altri: dict[str, str] | None =
         for d in pronti:
             if (altro := gemelli.setdefault(json.dumps([d["valori"], d.get("righe")], sort_keys=True), d["file"])) != d["file"]:
                 raise Strano(f"«{altro}» e «{d['file']}» hanno dentro le stesse cose: o e' una riga doppia, e ne basta uno, o qualcosa li distingue")
-        if len(pronti) + len(esclusi) not in quante.values() and not (len(pronti) == 1 and not esclusi and not _UNO_PER.search(str(chiesto or "")[:6000])):
+        if len(pronti) + len(esclusi) not in quante.values() and not (len(pronti) == 1 and not esclusi and not _UNO_PER.search(str(chiesto or "")[:6000]) and m.get("righe")):   # «gli attestati di chi ha passato l'esame»: ne usciva uno su quattro, zitto zitto
             raise Strano(f"i conti non tornano: {len(pronti)} documenti e {len(esclusi)} esclusi, ma le righe sono " + ", ".join(f"{q} in {n!r}" for n, q in list(quante.items())[:6])
                                     + ". Ogni riga o ha il suo documento o sta in «esclusi», col perche'. Se e' giusto cosi' (righe che non sono persone o cose, un documento per gruppo) dillo in «note» e rimanda lo stesso programma")
         tutto = liscio(" ".join([str(chiesto or ""), m["testo"], *(altri or {}).values(), *(f"{n} {' '.join(map(str, r.values()))}" for n, righe in tt.items() for r in [dict.fromkeys(righe[0]), *righe] if righe), " ".join(c for righe in tt.values() for c in righe[0])]))
         for d in pronti:
             if no := _mai_visti({**d["valori"], **{f"{n}, riga {i}, {k}": x for n, sue in (d.get("righe") or {}).items() for i, r in enumerate(sue, 1) for k, x in enumerate(r, 1)}}, tutto):
                 raise Strano(f"in «{d['file']}» {no} non c'e' ne' nei dati ne' nella richiesta: prendilo da «fogli», o scrivi MANCA")
-    elif len(pronti) + len(esclusi) not in quante.values() and not (len(pronti) == 1 and not esclusi):   # l'ha rimandato uguale: si prende, ma si vede
+    elif len(pronti) + len(esclusi) not in quante.values() and not (len(pronti) == 1 and not esclusi and m.get("righe")):   # l'ha rimandato uguale: si prende, ma si vede
         note.append(f"documenti {len(pronti)}, esclusi {len(esclusi)}, e le righe sono " + ", ".join(f"{q} in {n!r}" for n, q in list(quante.items())[:6]))
     cartella = " ".join(str(fuori.get("cartella") or "").split()) if isinstance(fuori.get("cartella"), str) else ""
     detto = liscio(str(chiesto or ""))

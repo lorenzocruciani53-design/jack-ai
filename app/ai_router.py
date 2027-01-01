@@ -203,7 +203,7 @@ from . import lettera_di_prima  # al posto della lettera, un testo che non dice 
 from . import documento_detto  # i documenti di cui parla si leggono subito, anche quando risponde a una domanda di Jack
 from . import dopo_la_domanda  # «Paolo, quello dell'interno 11»: risponde a Jack, e la richiesta e' quella di prima
 from . import biglietto  # «dividi le foto come dice lei», e lei l'ha scritto in un file: «dalla 420 alla 424 il mare, però la 422 no» (1/1/2027)
-from . import allergia, codici_in_comune, con_calma, stesso_nome, cambi_pronti, chi_non_ci_va, chi_non_viene, conta_messaggi, conti_a_programma, conti_fatti, conto_dritto, articoli_in_fila, conti_dalla_richiesta, contro_i_conti, data_nel_foglio, data_non_letta, di_conseguenza, due_volte, giorno_nel_nome, il_documento_c_e, minuscola, originale_resta, pdf_per_ognuno, stesso_documento, spariscono, valori_sfalsati, da_modello, file_preparato, lasciali_stare, per_gruppo, programmino, resta_nel_testo, riga_al_posto, scritto_e_detto, somme_scritte, sottotitoli, tratto_di_giorni, ultima_versione, valori_in_fila  # «copiamelo» che spostava, «dal 19 al 22» segnato solo il 19, la tassa che veniva -6
+from . import allergia, codici_in_comune, con_calma, quando_detto, stesso_nome, cambi_pronti, chi_non_ci_va, chi_non_viene, conta_messaggi, conti_a_programma, conti_fatti, conto_dritto, articoli_in_fila, conti_dalla_richiesta, contro_i_conti, data_nel_foglio, data_non_letta, di_conseguenza, due_volte, giorno_nel_nome, il_documento_c_e, minuscola, originale_resta, pdf_per_ognuno, stesso_documento, spariscono, valori_sfalsati, da_modello, file_preparato, lasciali_stare, per_gruppo, programmino, resta_nel_testo, riga_al_posto, scritto_e_detto, somme_scritte, sottotitoli, tratto_di_giorni, ultima_versione, valori_in_fila  # «copiamelo» che spostava, «dal 19 al 22» segnato solo il 19, la tassa che veniva -6
 from . import orari_a_lettere, presenze  # «c'e' qualche giorno che in magazzino restano in meno di due?»: lo conta il programma, sul foglio riletto
 from . import due_colonne  # «riempi la colonna e dimmi quali non tornano»: le due colonne le confronta il programma, sul foglio riletto
 from . import riga_in_casella  # «Mercato» → «Mercato | 113,30 | 103,30» in un foglio: ogni valore va nella sua casella, non tutti dentro a una
@@ -3327,6 +3327,8 @@ async def _conti_dalla_richiesta(stato: dict) -> None:
             dal_manuale = stato["dal_manuale"]
             _metti_accanto(stato, conti_dalla_richiesta.nota(stato["conti_dalla_richiesta"]))
             stato["dal_manuale"] = dal_manuale   # non e' una scheda: se nessuna AI risponde non si manda al posto suo
+            stato.setdefault("letti_pc", []).append(fatti := conti_dalla_richiesta.come_letti(stato))
+            quando_detto.segna(stato, chiesto, fatti)
             return
         except programmino.Fermo as exc:
             errore = str(exc)
@@ -6236,7 +6238,7 @@ async def _detto_e_non_scritto(stato: dict, risposta) -> tuple[str, dict] | None
         return None
     try:
         dati, nome, _dove = await _il_file_intero(stato, pc, file)
-        return di_conseguenza.da_fare(stato, risposta, file, (await argini.in_corsia("documenti", attachments.parole_del_file, dati, nome))[0].replace("\r\n", "\n")) if dati else None
+        return di_conseguenza.da_fare(stato, risposta, file, (await argini.in_corsia("documenti", attachments.parole_del_file, dati, nome))[0].replace("\r\n", "\n"), estranei.intera(stato)) if dati else None
     except Exception as exc:  # noqa: BLE001 - un controllo che non riesce non toglie la risposta
         print(f"[di conseguenza] saltato: {type(exc).__name__}")
         return None

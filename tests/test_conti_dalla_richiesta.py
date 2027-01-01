@@ -95,6 +95,9 @@ ver(any("RIGHE GIA' CALCOLATE" in str(m.get("content")) for m in volte[0]), "le 
 righe = [x for x in celle() if x and isinstance(x[0], (datetime.datetime, str)) and "20" in str(x[0])]
 ver(len(righe) == 13 and righe[-1][1:3] == [100, 0], "nel foglio tredici rate, l'ultima di 100", righe[-2:])
 ver("controlla prima di usar" not in r["reply"].lower() and "5 marzo 2028" in r["reply"], "nessun avviso sui numeri giusti", r["reply"][:300])
+VERA = "Il prestito di 1.900 euro si chiude il **5 marzo 2028** con l'ultima rata di 100 euro. Agosto 2027 è saltato, come avevi detto."
+r, volte, _v = una(PROG, CREA("PRONTE"), VERA, "Non ho trovato né l'importo dell'ultima rata né la data di fine.")
+ver(VERA in r["reply"] and "non l'ho trovato" not in r["reply"] and len(volte) == 2, "la risposta giusta di un'AI vera arriva com'e', senza spinte e senza avvisi (1/1/2027)", (len(volte), r["reply"][:400]))
 r, volte, _v = una(PROG, CREA(sbagliata), CREA("PRONTE"))
 righe = [x for x in celle() if x and "20" in str(x[0])]
 ver(len(righe) == 13 and len(list(SC.glob("*.xlsx"))) == 1, "l'AI ne scrive dodici: si ferma, e poi mette quelle giuste", len(righe))

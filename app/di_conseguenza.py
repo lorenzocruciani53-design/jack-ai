@@ -116,12 +116,27 @@ def in_quale_file(stato: dict, risposta) -> str:
     return next(iter(file)) if len(file) == 1 and [c for c in coppie(risposta) if c not in stato.get("coppie_guardate", ())] else ""
 
 
-def da_fare(stato: dict, risposta, file: str, testo: str) -> tuple[str, dict] | None:
+_NON_L_HO_FATTO = re.compile(r"\b(?:non (?:l['’]?|lo |la |li |le )?(?:ho|abbiamo|ha) (?:\w+ )?(?:toccat|cambiat|modificat|aggiornat|corrett|scritt)\w|non (?:toccat|cambiat|modificat|aggiornat)\w|(?:l['’]?|li |le )ho lasciat\w|lasciat\w (?:com['’]?e|così|cosi|stare)|rest(?:a|ano|erebbe) (?:com['’]?e|da|quell)|se (?:vuoi|ti va|preferisci)|vuoi che|dimmi se|dovrebbe|sarebbe|farebbe\w*|andrebbe|potrei|posso (?:sistemar|cambiar|aggiornar)\w*|da (?:sistemare|aggiornare|cambiare|rivedere)|if you|not changed|want me)\b", re.I)
+
+
+def _detto_come_fatto(risposta: str, era: str, ora: str) -> bool:
+    """La frase che racconta quel cambio non dice che e' rimasto com'era, e non lo sta proponendo."""
+    t = re.sub(r"[*_`]", "", str(risposta or "")[:12_000])
+    for r in t.split("\n"):
+        for m in re.finditer(re.escape(era), r):
+            if ora in r[max(0, m.start() - 60):m.end() + 60] and _NON_L_HO_FATTO.search(r[max(0, m.start() - 160):m.end() + 200]):
+                return False
+    return True
+
+
+def da_fare(stato: dict, risposta, file: str, testo: str, chiesto="") -> tuple[str, dict] | None:
     """La chiamata che scrive il primo numero detto e non scritto. Solo se nel documento quello vecchio c'e' una volta sola, e quello nuovo no."""
     for era, ora in coppie(risposta):
         if (era, ora) in stato.setdefault("coppie_guardate", []):
             continue
         stato["coppie_guardate"].append((era, ora))
+        if not _VUOLE.search(liscio(str(chiesto or "")[:6000])) or not _detto_come_fatto(risposta, era, ora):   # «l'acconto non toccarlo»: la risposta lo racconta, e nel file resta com'e'
+            continue
         posti = [m for m in _NUMERO.finditer(testo) if _valore(m[0]) == _valore(era)]
         if len(posti) != 1 or any(_valore(m[0]) == _valore(ora) for m in _NUMERO.finditer(testo)):
             continue

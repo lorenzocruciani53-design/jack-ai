@@ -548,7 +548,7 @@ _SI_SPOSTA = re.compile(r"\bspost\w+", _I)   # «mettici le pile stilo, e la fot
 def _dove_salva(chiesto: str, m: re.Match) -> str:
     """La cartella di un «salvala nei Documenti». "" = li' non la vuole («non metterla sul desktop»), o e' l'argomento («crea una ricerca sulla musica»)."""
     dove = next(n for n, come in _CARTELLE if re.fullmatch(come, m["dove"], _I))
-    if _NON_LI.search(chiesto[:m.start("prep")]) or re.match(r"[ -]?publishing\b", chiesto[m.end():], _I) or _SI_SPOSTA.search(m["in_mezzo"]):
+    if _DA_LEGGERE_LI.search(chiesto[max(0, m.start("prep") - 90):m.start("prep")]) or _NON_LI.search(chiesto[:m.start("prep")]) or re.match(r"[ -]?publishing\b", chiesto[m.end():], _I) or _SI_SPOSTA.search(m["in_mezzo"]):
         return ""
     if re.search(r"(?<!\w)(?:l['’]?)?(?:ho|hai|ha|abbiamo|avete|hanno|avev[oai]|i|i['’]ve|we)\s{1,3}(?:gi[aà]\s{1,3}|appena\s{1,3}|just\s{1,3})?\Z", chiesto[:m.start()], _I) and not _FA_O_METTE.search(m["in_mezzo"]):
         return ""   # «ho scaricato le vendite, vendite.csv nei Download»: li' c'e' gia' (1/1/2027)
@@ -606,7 +606,7 @@ def cartella_chiesta(chiesto) -> str:
         next(n for n, come in _CARTELLE if re.fullmatch(come, m["dove"], _I)) for m in _ALLA_FINE_LI.finditer(chiesto[:3000]) if _FA_QUALCOSA.search(prima := re.split(r"[.!?;:\n]", chiesto[:m.start()])[-1]) and not _NON_LI.search(prima)} or {
         next(n for n, come in _CARTELLE if re.fullmatch(come, m["dove"], _I)) for m in _PRIMA_IL_POSTO.finditer(chiesto[:3000]) if not _NON_LI.search(chiesto[:m.start()])} or {
         next(n for n, come in _CARTELLE if re.fullmatch(come, m["dove"], _I)) for m in _IN_UNO_NUOVO_LI.finditer(chiesto[:3000])
-        if _LO_SCRIVE.search(prima := re.split(r"[.!?;:\n]", chiesto[:m.start()])[-1]) and not _NON_LI.search(prima) and not _C_E_GIA_SCRITTO.search(prima)}
+        if _LO_SCRIVE.search(prima := re.split(r"[.!?;:\n]", chiesto[:m.start()])[-1]) and not _DA_LEGGERE_LI.search(prima + " ") and not _NON_LI.search(prima) and not _C_E_GIA_SCRITTO.search(prima)}
     return dette.pop() if len(dette) == 1 else ""
 
 
@@ -615,7 +615,9 @@ _IN_UNO_NUOVO_LI = re.compile(r"\b(?:in|su|dentro(?:\s{1,3}ad?)?|into|in|auf|dan
                               r"(?:fogli[oa]|tabella|documento|lettera|file|testo|elenco|lista|presentazione|relazione|volantino|cartello|pdf|word|excel|csv|txt|spreadsheet|sheet|document|letter|table|presentation|report|note)(?:\s{1,3}(?:(?:di|in)\s{1,3})?(?:word|excel|pdf|testo|nuov[oa]|semplice))?"
                               r"\s{1,3}(?:sul(?:la)?|nel(?:la)?|nei|on|in|auf|im|sur|dans|en|no|na|nos)\s{1,3}(?:(?:la|il|i|le|the|my|mio|mia|miei|cartella|el|los|mis?|dem|den|die|les|mon|mes|meus?)\s{1,3}){0,2}(?P<dove>" + "|".join(come for _n, come in _CARTELLE) + r")\b(?!\s{0,2}[\\/]|\s{1,3}(?:che|dove)\s{1,3}(?:c['’]?è|si chiama|ho|sta)\b)", _I)
 _LO_SCRIVE = re.compile(r"\b(?:scriv(?:i|e|imi|imel\w{1,2}|ici\w{0,3}|il\w|imele)|met(?:ti|timi|timel\w{1,2}|til\w|ticel\w{1,2}|tere|terl\w)|salv(?:a|ami|amel\w{1,2}|al\w)|prepar\w{1,8}|fa(?:mmi|mmel\w{1,2}|i|llo|lla|lli|lle)|fare|raccogl\w{1,6}|riassum\w{1,6}|riport\w{1,6}|trascriv\w{1,6}|copia(?:mi|mel\w{1,2}|l\w)?|elenca\w{0,5}|"
-                         r"vorrei|voglio|write|put|save|make|create|summari\w{1,4}|list|schreib\w{0,3}|speicher\w{0,3}|[ée]cri\w{0,3}|mets|escrib\w{0,4}|pon\w{0,3}|guarda\w{0,6})\b", _I)
+                         r"vorrei|voglio|write|put|save|make|create|summari\w{1,4}|list|schreib\w{0,3}|speicher\w{0,3}|[ée]cri\w{0,3}|mets|escrib\w{0,4}|pon\w{0,3}|guard(?:ar|al[oae]|arl[oae]|[áa]rdal[oae]))\b", _I)
+# «Fammi la lista partendo da una tabella sul desktop», «un preventivo come in un file sul desktop», «guarda in un foglio sul desktop e fammi il riassunto»: li' c'e' quello da leggere (1/1/2027)
+_DA_LEGGERE_LI = re.compile(r"\b(?:partendo d\w+|a partire d\w+|prendendo\w* d\w+|basand\w+ su\w*|usando|leggendo|guardando|come (?:c['’]è )?(?:in|nel\w*|su|sul\w*|quell\w \w+)|dai dati \w+|i dati (?:sono|stanno) \w+|guarda|leggi|cerca|controlla)\s{1,3}(?:(?:in|nel\w*|su)\s{1,3})?(?:un[ao]?\s{1,3}|il\s{1,3}|la\s{1,3}|lo\s{1,3}|l['’])?(?:\w{1,16}\s{1,3}){0,2}\Z", _I)
 _C_E_GIA_SCRITTO = re.compile(r"\b(?:c['’]\s?(?:è|e['’]|era|erano)|ci sono|ho|hai|ha|abbiamo|avevo|sta|stanno|era|erano|è|sono|trov\w{1,4}|scritt[oaie]|salvat[oaie]|mess[oaie])\b[^,]{0,80}\Z", _I)
 
 # «Preparami sul desktop un Word con la ricetta»: il posto detto prima del documento (30/12/2026: finiva nei Documenti)

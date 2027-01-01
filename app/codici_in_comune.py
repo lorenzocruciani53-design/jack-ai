@@ -18,8 +18,23 @@ _CODICE = re.compile(r"(?<![\w.,/€$-])(?:[A-Z]{1,4}[ .-]?)?\d[\d]*(?:[ .-]\d+)
 _NON_UN_CODICE = re.compile(r"(?:19|20)\d\d-\d\d-\d\d|\d{1,2}[.-]\d{1,2}[.-](?:19|20)\d\d|(?:19|20)\d\d|\d{1,3}(?:\.\d{3})+|\+?39[ .]?3\d\d.*|3\d\d[ .-]?\d{6,7}|3\d\d(?:[ .-]\d{2,4}){2,3}|\d{1,2}[.]\d\d")
 _PARLA_DI_CODICI = re.compile(r"\b(?:codic[ei]|isbn|ean|sku|matricol[ae]|numer[oi] di serie|seriali?|codes?|barcodes?|part numbers?)\b", _I := re.IGNORECASE)
 _RESTANO = re.compile(r"\b(?:rest(?:a|ano|erebbero)|manc(?:a|ano)|da (?:comprare|ordinare|prendere|acquistare|comperare)|che non (?:ho|abbiamo|ha|hanno|c['’]?(?:è|e'|sono))|non ce l['’]?(?:ho|ha|abbiamo)|left|missing|still need|to buy)\b", _I)
+_A_CONFRONTO = re.compile(r"\b(?:confront\w*|in comune|tutt[ie] e due|entramb[ie]|combaci\w*|corrispond\w*|coincid\w*|divers[ie]|differen\w*|doppi\w*|uguali|stess[ie]|(?:ho|abbiamo|ha|hanno) gi[aà]|gi[aà] (?:ho|abbiamo|ha|hanno|pres[ie]|comprat[ie]|ordinat[ie])|(?:mi|ci|le|gli) (?:pass|prest|regal|d[aà])\w*|toglien\w*|tranne|esclus\w*|compare|both|already|in common|match\w*)\b", _I)
 _FOGLI = (".xlsx", ".xlsm", ".xls", ".csv", ".ods", ".tsv")
 _DI_CONTORNO = re.compile(r"\b(?:codic[ei]|cod|isbn|ean|art|articolo|euro|eur|prezzo|n|nr|num|numero)\b\.?|[€$:;|·•—–-]|\d[\d.,]*", _I)
+
+
+# «Codice» detto nella richiesta o scritto nei documenti: senza, un numero uguale e' un CAP, un prezzo o un telefono («41121 Modena»: Ugo non aveva pagato, e spariva perche' abita dove abita Ada, 1/1/2027)
+_CODICE_SCRITTO = re.compile(r"\b(?:codic[ei](?! (?:fiscal|postal|civil|penal|dell|del |di avviamento|sdi|univoc))|cod\.|isbn|ean|sku|matricol[ae]|articolo n|art\. ?\d|serial[ei]?|part number|barcode)", _I)
+_QUANTO = re.compile(r"\s{0,2}(?:(?:€|\$|£|euro\b|eur\b)(?!\s{0,2}\d)|kg\b|gr?\b|km\b|m[qc]\b|cm\b|mm\b|ml\b|lt?\b|pz\b|pezzi\b|anni\b|ore\b|copie\b|pagine\b|%)", _I)
+_DAVANTI = re.compile(r"(?:€|\$|£|euro|tel(?:efono)?\.?|cell(?:ulare)?\.?|fax|whatsapp|cap|p\.? ?iva|partita iva|iban|n° civico|via [^,;|]{2,40},?|viale [^,;|]{2,40},?|corso [^,;|]{2,40},?|piazza [^,;|]{2,40},?)\s{0,2}:?\s{0,2}$", _I)
+_INDIRIZZO = re.compile(r"\b(?:via|viale|vicolo|piazza|piazzale|corso|largo|strada|contrada|localit[aà]|frazione)\s", _I)
+_FISSO = re.compile(r"\+?(?:39)?\s?0\d{1,3}[ ./-]\d{5,8}")
+
+
+def _non_e_un_codice(riga: str, m: re.Match) -> bool:
+    c = m[0].strip()
+    return bool(_NON_UN_CODICE.fullmatch(c) or _FISSO.fullmatch(c) or _QUANTO.match(riga, m.end()) or _DAVANTI.search(riga[max(0, m.start() - 48):m.start()])
+                or re.fullmatch(r"\d{5}", c) and (_INDIRIZZO.search(riga) or re.match(r"\s[A-ZÀ-Ý][a-zà-ÿ]+\s*(?:\([A-Z]{2}\)|$|[,;|])", riga[m.end():])))
 
 
 def _nudo(c: str) -> str:
@@ -32,19 +47,23 @@ def _solo(dove) -> str:
 
 def codici(testo) -> dict[str, tuple[str, str]]:
     """{codice senza trattini: (com'e' scritto, la riga col suo nome)}. Il nome puo' stare nella riga prima."""
-    fuori, prima = {}, ""
+    fuori, prima, doppi = {}, "", set()
     for riga in str(testo or "")[:400_000].split("\n"):
         netta = " ".join(riga.split())
         if not netta:
             continue
-        trovati = [m[0] for m in _CODICE.finditer(netta[:2000]) if 4 <= len(_nudo(m[0])) <= 18 and sum(x.isdigit() for x in m[0]) >= 3 and not _NON_UN_CODICE.fullmatch(m[0].strip())]
+        corta = netta[:2000]
+        trovati = [m[0] for m in _CODICE.finditer(corta) if 4 <= len(_nudo(m[0])) <= 18 and sum(x.isdigit() for x in m[0]) >= 3 and not _non_e_un_codice(corta, m)]
         nome = _DI_CONTORNO.sub(" ", _CODICE.sub(" ", netta))
         da_solo = len(re.findall(r"[^\W\d_]{3,}", nome)) < 2 or re.match(r"\W*(?:codice|cod\.?|isbn|ean)\b", netta, _I)
-        for c in trovati:
-            fuori.setdefault(_nudo(c), (c.strip(), (f"{prima} / {netta}" if da_solo and prima else netta)[:150]))
+        for c in dict.fromkeys(trovati):
+            n, riga_sua = _nudo(c), (f"{prima} / {netta}" if da_solo and prima else netta)[:150]
+            if n in fuori and _nome(fuori[n][1], fuori[n][0]) != _nome(riga_sua, c):   # lo stesso numero su due cose diverse: non e' il codice di nessuna
+                doppi.add(n)
+            fuori.setdefault(n, (c.strip(), riga_sua))
         if not trovati:
             prima = netta[:100]
-    return fuori
+    return {c: v for c, v in fuori.items() if c not in doppi}
 
 
 def _nome(riga: str, codice: str) -> set[str]:
@@ -76,11 +95,15 @@ def confronta(a: str, b: str) -> dict | None:
 def nota(stato: dict, chiesto, testi: dict[str, str]) -> str:
     """Sotto ai documenti letti. «testi»: quelli di adesso; gli altri letti prima stanno in «testi_per_il_file»."""
     detto = str(chiesto or "")[:6000]
-    if not (_PARLA_DI_CODICI.search(detto) or _RESTANO.search(detto)):
+    if not (_RESTANO.search(detto) or _A_CONFRONTO.search(detto)):   # «per ogni codice dimmi quanti pezzi»: dodici bolle con gli stessi codici, e non c'e' niente da confrontare
         return ""
     letti = {**(stato.get("testi_per_il_file") or {}), **testi}
+    if len([t for t in letti.values() if len(codici(t)) >= 2]) > 4:   # un mucchio di bolle, non due elenchi
+        return ""
     fuori = ""
     for a, b in itertools.combinations(list(letti)[:8], 2):
+        if not (_PARLA_DI_CODICI.search(detto) or _CODICE_SCRITTO.search(letti[a][:100_000]) or _CODICE_SCRITTO.search(letti[b][:100_000])):
+            continue
         if (a not in testi and b not in testi) or a.lower().endswith(_FOGLI) and b.lower().endswith(_FOGLI) or {a, b} in stato.setdefault("codici_guardati", []):
             continue
         stato["codici_guardati"].append({a, b})

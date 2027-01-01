@@ -337,9 +337,13 @@ def _dove_i_doppi(testo: str) -> re.Match | None:
     return next((m for m in _DOPPI.finditer(testo) if not any(a <= m.start() < b for a, b in nomi)), None)
 
 
+# «Mettili in una cartella Da buttare»: la parola e' il nome della cartella, e non un ordine. Con «butta» finivano nel Cestino (1/1/2027)
+_IN_QUELLA_DA_BUTTARE = re.compile(r"\b(?:in|dentro|nella|nelle|into) (?:\w+ ){0,2}(?:cartell[ae]|sottocartell[ae]|folder)(?: nuova| a parte)?(?: (?:chiamata|che si chiama|di nome|called|named))? [«\"“']?(?:da |delle cose da |roba da |to )(?:buttar\w*|eliminar\w*|cancellar\w*|toglier\w*|cestinar\w*|delete|trash|remove)\b", _I)
+
+
 def doppi(chiesto) -> dict | None:
     """{"cartella": …}: vuole buttare i file doppi. None = no, o vuole solo sapere quali sono, o sono le righe di una tabella."""
-    testo = _testo(chiesto)
+    testo = _IN_QUELLA_DA_BUTTARE.sub(" da parte ", _testo(chiesto))
     if not _dove_i_doppi(testo) or not any(not m["no"] for m in _BUTTA.finditer(testo)) or _NON_FILE.search(testo) or da_un_file.nomi(testo) or not (_COSE.search(testo) or _IN_CARTELLE.search(testo)):
         return None
     return {"cartella": _cartella(_pezzi(testo)[_suo(testo, _dove_i_doppi(testo))]) or _cartella(testo)}
@@ -347,7 +351,7 @@ def doppi(chiesto) -> dict | None:
 
 DA_VERSIONE = 28   # pc_strumenti.VERSIONE: «doppioni» con «in»
 _DA_PARTE = re.compile(r"\b(?:met+i|met+er|spost|raccogl|sposter|tien|lasci|move|put)\w*\b[^.;!?\n]{0,40}?\b(?:in|dentro|nella|into|in the) (?:una |un'|la |a |the )?(?:nuova |altra |new )?(?:cartella|sottocartella|folder)(?: nuova| a parte)? (?:(?:chiamata|che si chiama|di nome|dal nome|called|named) )?[«\"“']?"
-                       r"(?P<nome>(?:(?<=[«\"“'])|(?!(?:sul|sulla|nel|nella|nei|di|dei|a|da|che|con|dove|per|on|in)\b))[^\W_][\w'’ -]{0,40}?)[»\"”']?(?=\s+(?:sul|sulla|nel|nella|nei|dentro|che|così|cosi|perch[ée]|e|ma|poi|on|in|so)\b|[.,;:!?]|$)(?:\s+(?:sul|sulla|nel|nella|nei|on the|in the|on my|in my)\s+(?:mi[oe]i?\s+)?(?P<dove>\w+))?", _I)
+                       r"(?P<nome>(?:(?<=[«\"“'])|(?!(?:sul|sulla|nel|nella|nei|di|dei|a|da(?! (?:buttar|eliminar|cancellar|controllar|guardar|rivedere|toglier)\w*)|che|con|dove|per|on|in)\b))[^\W_][\w'’ -]{0,40}?)[»\"”']?(?=\s+(?:sul|sulla|nel|nella|nei|dentro|che|così|cosi|perch[ée]|e|ma|poi|on|in|so)\b|[.,;:!?]|$)(?:\s+(?:sul|sulla|nel|nella|nei|on the|in the|on my|in my)\s+(?:mi[oe]i?\s+)?(?P<dove>\w+))?", _I)
 _A_FONDO = re.compile(r"\bsottocartell|\bsparsi\b|\b(?:nelle|dentro (?:al)?le|in tutte le|in) cartelle\b|\bdappertutto\b|\bovunque\b|\bsubfolders?\b|\beverywhere\b", _I)
 
 
@@ -360,7 +364,7 @@ def da_parte(chiesto) -> dict | None:
     m = next((m for m in _DA_PARTE.finditer(testo) if m.start() > doppi_qui.start() and (re.search(r"(?i)(?:l[eoai]|l[eoai] copie|copi(?:a|e)\b.{0,25}|doppion\w+|duplicat\w|them|cop(?:y|ies)\b.{0,25})\s(?:in|dentro|nella|into)\b", m[0]) or re.search(r"(?i)\b(?:copie|doppion\w|duplicat\w)\b[^.;!?]{0,60}$", testo[:m.start()]))), None)
     if not m:
         return None
-    sta = _cartella(testo[:m.start()] + " · " + testo[m.end():])
+    sta = _cartella(_DA_PARTE.sub(" · ", testo[:m.start()]) + " · " + _DA_PARTE.sub(" · ", testo[m.end():]))   # «le foto di Parigi in una cartella Parigi, e i doppioni in Doppioni»: i doppioni si cercano dove stanno adesso
     posto = next((n for n, come in lavoro_pc._CARTELLE if m["dove"] and re.fullmatch(come, m["dove"], _I)), "") if m["dove"] else ""
     nome = m["nome"].strip()
     if not sta or not nome or m["dove"] and not posto:
@@ -475,12 +479,23 @@ def _gia_partito(stato: dict, che: str, azioni: set) -> bool:
     return che in (stato.get("pronti_partiti") or ()) and bool(azioni & set(stato.get("fatto_ai_file") or ()))
 
 
+def _non_sono_i_doppioni(testo: str, a: dict, d: dict) -> bool:
+    """«Le foto di Parigi in una cartella Parigi, e i doppioni in Doppioni»: lo spostamento delle foto di Parigi e' un altro lavoro (1/1/2027)."""
+    ultima = lambda x: re.split(r"[\\/]", str(x or "").strip("\\/ "))[-1].strip().lower()  # noqa: E731
+    file = [str(x) for x in ([a["file"]] if isinstance(a.get("file"), str) else a.get("file") or [])]
+    arriva = ultima(a.get("in"))
+    if arriva == ultima(d["in"]) or a.get("doppioni") or any(_DOPPI.fullmatch(x.strip()) for x in file):
+        return False
+    sua = arriva and not any(re.fullmatch(come, arriva, _I) for _n, come in lavoro_pc._CARTELLE) and re.search(rf"(?i)\bcartella\b[^.;!?\n]{{0,30}}(?<!\w){re.escape(arriva)}(?!\w)", testo)   # una cartella che ha detto lui, e non e' quella dei doppioni
+    return bool(sua) or _altro_lavoro(testo, _dove_i_doppi(testo), a)
+
+
 def sistema(stato: dict, azione: str, a: dict, chiesto, vecchio: bool = False) -> str:
     """La chiamata sbagliata per uno di questi tre lavori: quello che si risponde. "" = va bene, e «a» puo' essere stato completato."""
     if not da_un_file.sul_computer(stato):
         return ""
     fatti, volte, testo = stato.get("fatto_ai_file") or (), stato.setdefault("pronti_file", []), _testo(chiesto)
-    if azione in ("sposta", "copia", "cestina") and not vecchio and "da_parte" not in (stato.get("pronti_partiti") or ()) and (d := da_parte(chiesto)):
+    if azione in ("sposta", "copia", "cestina") and not vecchio and "da_parte" not in (stato.get("pronti_partiti") or ()) and (d := da_parte(chiesto)) and not _non_sono_i_doppioni(testo, a, d):
         stato.setdefault("pronti_partiti", set()).add("da_parte")
         if azione == "cestina":
             stato["pronti_partiti"].discard("da_parte")

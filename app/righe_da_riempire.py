@@ -96,6 +96,19 @@ def pulite(valore, t: dict, detto) -> list[list[str]] | None:
     return fuori
 
 
+def _al_suo_numero(righe: list[list[str]], caselle: list[str]) -> list[list[str] | None] | None:
+    """Un foglio presenze coi giorni gia' stampati (1, 2, 3…): chi ha lavorato il 2 e il 5 va nella riga del 2 e in quella del 5, non nelle prime due (1/1/2027). None = si riempie dall'alto, come sempre."""
+    numero = lambda t: m[0].lstrip("0") if (m := re.search(r"\d{1,3}", str(t or ""))) else ""  # noqa: E731
+    posti, suoi = [numero(c) for c in caselle], [numero(r[0]) for r in righe]
+    if not all(posti) or len(set(posti)) != len(posti) or not all(suoi) or len(set(suoi)) != len(suoi) or not set(suoi) <= set(posti):
+        return None
+    fuori: list[list[str] | None] = [None] * len(caselle)
+    for r, n in zip(righe, suoi):
+        k = posti.index(n)
+        fuori[k] = [caselle[k].strip(), *r[1:]]
+    return fuori
+
+
 def metti(dati: bytes, famiglia: str, tutte: dict[str, list[list[str]]], intero: bytes | None = None) -> bytes:
     """Il documento con quelle righe nelle sue tabelle. «intero»: «dati» ha dentro solo le parti cambiate, le altre stanno li'."""
     if not any(tutte.values()):
@@ -114,6 +127,12 @@ def metti(dati: bytes, famiglia: str, tutte: dict[str, list[list[str]]], intero:
         for n, t in sorted(enumerate(tt, 1), reverse=True):
             righe = tutte.get("righe" if len(tt) == 1 else f"righe {n}") or []
             pezzi = []
+            if righe and (al_posto := _al_suo_numero(righe, [b.caselle[0] for b in t["vuote"]])):
+                for k in range(len(al_posto) - 1, -1, -1):
+                    if al_posto[k]:
+                        b = t["vuote"][k]
+                        x = x[:b.da] + componi(x[b.da:b.a], al_posto[k]) + x[b.a:]
+                continue
             for k, r in enumerate(righe):
                 b = t["vuote"][min(k, len(t["vuote"]) - 1)]
                 if not r[0] and b.caselle[0].strip():   # «1.», «2.»: il numero c'e' gia'

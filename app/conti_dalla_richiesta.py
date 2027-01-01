@@ -14,7 +14,7 @@ import datetime
 import json
 import re
 
-from . import conti_a_programma, programmino
+from . import conti_a_programma, conti_fatti, programmino
 from .giorno_nel_nome import MESI
 from .quale_riga import liscio
 
@@ -114,9 +114,23 @@ def _le_date(fatti: dict) -> list[datetime.date]:
     return [d[0] for d in giuste] if len(giuste) >= 3 and all(len(d) == 1 for d in giuste) else []
 
 
+# «Ha finito il 5 febbraio 2028», e il 5 febbraio c'era la penultima: fra «finito» e la data non c'e' niente che parli d'altro (la rata intera, l'anno, un nome)
+_SECCA = re.compile(r"(?i)(?:\W|\b(?:di|pagare|pagarti|restituire|ridarti|darti|il|la|l|con|rat[ae]|pagamento|versamento|quota|e|è|ed|sarà|era|cade|arriva|viene|scade|prestito|debito|tutto|del|ti|paga|dà|da|a|ad|nel|lo|ha|avrà|avra|sarà|sara|euro|sarebbe|giorno|data|last|payment|is|on|the|of))*\Z")
+
 _a_parole = lambda d: f"{d.day} {MESI[d.month - 1]} {d.year}"  # noqa: E731
 _FINE = r"(?:ultim[oaie]|finisc\w+|finit\w|finir\w+|finiamo|fine|estint\w|saldat\w|conclud\w+|conclus\w|termin\w+|last|ends?|finish\w*)"
-_LA_FINE = re.compile(rf"(?i)\b{_FINE}\b(?:(?![.;:!?\n](?:\s|$))[^\n]){{0,60}}?(?<![\d/.-])(?:(?P<g>[0-3]?\d)(?:°|º)?[ ](?:di )?(?P<m>{'|'.join(MESI)})[ ](?:del )?(?P<a>20\d\d)|(?P<g2>[0-3]?\d)/(?P<m2>[01]?\d)/(?P<a2>20\d\d)|(?P<p>\b(?:a|ad|di|nel) )?\b(?P<m3>{'|'.join(MESI)}) (?P<a3>20\d\d))\b")
+_LA_FINE = re.compile(rf"(?i)\b{_FINE}\b(?:(?![.;:!?\n](?:\s|$))[^\n]|(?<=rata):|(?<=pagamento):){{0,60}}?(?<![\d/.-])(?:(?P<g>[0-3]?\d)(?:°|º)?[ ](?:di )?(?P<m>{'|'.join(MESI)})[ ](?:del )?(?P<a>20\d\d)|(?P<g2>[0-3]?\d)/(?P<m2>[01]?\d)/(?P<a2>20\d\d)|(?P<p>\b(?:a|ad|di|nel) )?\b(?P<m3>{'|'.join(MESI)}) (?P<a3>20\d\d))\b")
+
+
+# Di che cosa parla la frase: delle rate che ha contato il programma, o non lo dice («Ha finito il…», «Finisce ad…»)
+_DELLE_RATE = re.compile(r"(?i)\b(?:rat[ae]|pagament\w|pagar\w*|versament\w|prestit\w|debit\w|restitu\w+|salda\w*|estin\w+|turn[oi]|one|payment|instal\w+)\b")
+_D_ALTRO = re.compile(r"(?i)\b(?:contratt\w|disdett\w|abbonament\w|garanzi\w|scuol\w|cors[oi]|vacanz\w|lavor[oi]|assicurazion\w|polizz\w|affitt\w|offert\w|promozion\w|iscrizion\w|se (?:vuoi|ogni|paghi|versi|aggiungi|preferisci)|prima del(?:la)? scadenza|in anticipo|if you)\b")
+
+
+def _detta(chiesto: str, g: int, me: int, a: int) -> bool:
+    """La data, o il mese, l'ha detto l'utente: «il contratto scade a fine giugno del 2028», «30/06/2028»."""
+    nome = MESI[me - 1]
+    return bool(re.search(rf"\b{nome}\b(?:\s+(?:del\s+)?{a}\b)", chiesto) or re.search(rf"(?<!\d)0?{g}[/.-]0?{me}[/.-](?:20)?{a % 100:02d}(?!\d)", chiesto) if g else re.search(rf"\b{nome}\b\s+(?:del\s+)?{a}\b", chiesto))
 
 
 def la_fine(stato: dict, risposta):
@@ -125,12 +139,21 @@ def la_fine(stato: dict, risposta):
     if not fatti or not stato.get("righe_pronte_usate") or not isinstance(risposta, str) or not (date := _le_date(fatti)):
         return risposta
     ultima, ci_sono = date[-1], {(d.day, d.month, d.year) for d in date}
+    della_fine = {round(float(v), 4) for v in fatti["righe"][-1].values() if isinstance(v, (int, float)) and not isinstance(v, bool)}   # «ultima rata: 100 € il…»
     detti = liscio(str(stato.get("chiesto") or ""))
 
     def giusta(m) -> str:
         mese = m["m"] or m["m3"]
         g, me, a = int(m["g"] or m["g2"] or 0), MESI.index(mese.lower()) + 1 if mese else int(m["m2"]), int(m["a"] or m["a2"] or m["a3"])
-        if (g, me, a) in ci_sono or not g and any(d.month == me and d.year == a for d in date) or mese and f"{mese.lower()} {a}" in detti:
+        inizio = max(risposta.rfind(x, 0, m.start()) for x in ("\n", ". ", "; ", ": ", "! ", "? ")) + 1
+        frase = risposta[inizio:m.end()]
+        if not 1 <= me <= 12 or _detta(detti, g, me, a) or _D_ALTRO.search(frase) or not _DELLE_RATE.search(frase) and len(re.findall(r"[^\W\d_]{3,}", risposta[inizio:m.start()])) > 1:   # «il contratto finisce il 30/06/2028»: non sono le rate
+            return m[0]
+        if g and (g, me, a) in ci_sono and (g, me, a) != (ultima.day, ultima.month, ultima.year) and len(ci_sono) == len(date):
+            in_mezzo = re.sub(r"\d[\d.,]*", lambda n: " " if conti_fatti._numeri(n[0].strip(".,")) & della_fine else n[0], m[0][:m.start("g" if m["g"] else "g2") - m.start()])
+            if not _SECCA.match(re.sub(rf"(?i)^{_FINE}", "", in_mezzo)) or re.search(r"(?i)(?:\b(?:non|quasi|ancora|prima (?:di|della)|(?:pien|inter|normal|uguali|regolar)\w{0,2}|\d[\d.,]* ?(?:€|euro))\W{0,3}|\bpen)$", risposta[max(0, m.start() - 24):m.start()]):
+                return m[0]
+        elif (g, me, a) in ci_sono or not g and any(d.month == me and d.year == a for d in date):
             return m[0]
         if m["g"]:
             nuova, da = _a_parole(ultima), m.start("g")
@@ -141,6 +164,17 @@ def la_fine(stato: dict, risposta):
             nuova, da = ((("ad " if nome[0] == "a" else "a ") if p.lower() in ("a", "ad") else p + " ") if p else "") + f"{nome} {ultima.year}", m.start("p") if p else m.start("m3")
         return risposta[m.start():da] + nuova
     return _LA_FINE.sub(giusta, risposta)
+
+
+def come_letti(stato: dict) -> str:
+    """Le righe calcolate valgono come lette: «5 marzo 2028, l'ultima rata di 100 euro» era giusto, e i nostri controlli gliel'hanno fatto togliere perche' non stava scritto da nessuna parte (AI vera, 1/1/2027)."""
+    fatti = stato.get("conti_dalla_richiesta")
+    if not fatti:
+        return ""
+    righe, date = _tabella(fatti), _le_date(fatti)
+    return ("CONTI GIA' FATTI da Jack con un programma:\n" + "\n".join("- " + " | ".join(conti_a_programma._bello(x) if not isinstance(x, str) else x for x in r) for r in righe[:400])
+            + (f"\n- dal {_a_parole(date[0])} al {_a_parole(date[-1])}" + "".join(f"\n- {_a_parole(d)}" for d in date[:400]) if date else "") + f"\n- {len(righe) - 1} righe"
+            + ("\nTotali: " + ", ".join(f"{k} {conti_a_programma._bello(v)}" for k, v in list(fatti["totali"].items())[:12]) if fatti.get("totali") else "") + "\n")
 
 
 def nota(fatti: dict) -> str:

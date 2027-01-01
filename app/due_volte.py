@@ -70,9 +70,11 @@ def guarda(stato: dict, percorso: str, scritto) -> str:
     ripetuti = stato.get("due_volte") or {}
     if not ripetuti or not str(percorso).lower().endswith(".py") or percorso in stato.get("due_volte_dette", ()) or not isinstance(scritto, str) or len(scritto) > 200_000 or not (pezzo := _dizionario(scritto)):
         return ""
-    stato.setdefault("due_volte_dette", []).append(percorso)
     file, fuori = next(iter(ripetuti.items()))
     file = re.split(r"[\\/]", file)[-1]
+    if (da := re.search(r"\bin\s+(\w{1,60})\b", pezzo)) and re.search(rf"(?m)^[ \t]*{da[1]}[ \t]*=[ \t]*[\[({{]", scritto):   # l'elenco e' scritto li' nel programma, non e' quello del file
+        return ""
+    stato.setdefault("due_volte_dette", []).append(percorso)
     voce, n = next(iter(fuori[0][1].items()))
     return (f"\nATTENZIONE: «{' '.join(pezzo.split())[:160]}» tiene ogni voce una volta sola, e in {file} «{voce}» c'e' {n} volte: una va persa, senza nessun errore. "
             "Se deve contare tutte le volte, scorri l'elenco com'e' e somma; poi prova il programma e rifai a mano il conto di una voce che ne dipende.")
