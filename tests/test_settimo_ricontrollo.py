@@ -5,7 +5,7 @@ from casa_finta import DOC, fine, jack, pulita, ver  # noqa: I001 - per prima: v
 from docx import Document
 from openpyxl import Workbook, load_workbook
 
-from app import mai_detto, non_ho_accesso, orari_a_lettere as O, scritto_grande
+from app import file_di_code, mai_detto, non_ho_accesso, orari_a_lettere as O, scritto_grande
 
 # ---- gli orari delle corriere
 VENERDI = datetime.date(2027, 1, 1)
@@ -73,7 +73,7 @@ def corsi():
     w.save(DOC / "corsi.xlsx")
 
 
-for detto, chi, r_giusta in (("nel foglio corsi sposta Conti al giovedì", "Mara Conti", None), ("nel foglio corsi metti Conti a Latina", "Mara Conti", None), ("nel foglio corsi sposta Conti, quella di Roma, al giovedì", "Mara Conti", "B3"), ("nel foglio corsi il Conti di Latina spostalo al lunedì", "Ivo Conti", "B2")):
+for detto, chi, r_giusta in (("nel foglio corsi sposta Conti al giovedì", "Mara Conti", None), ("nel foglio corsi metti Conti a Latina", "Mara Conti", None), ("nel foglio corsi sposta Conti, quella di Roma, al giovedì", "Mara Conti", "B3"), ("nel foglio corsi il Conti di Latina spostalo al lunedì", "Ivo Conti", "B2"), ("nel foglio corsi sposta Conti dal martedì al giovedì", "Mara Conti", "B3")):
     corsi()
     r, _v = jack(detto, [("pc_foglio", {"file": "Documenti/corsi.xlsx", "che": "scrivi", "quale": chi, "colonna": "Giorno", "valore": "sabato"})], "Fatto.")
     f = load_workbook(DOC / "corsi.xlsx").active
@@ -101,6 +101,16 @@ ST = {"sul_pc": True, "fatti_pc": [("pc_file_cambia", "{}", "PC1: Spostato.")], 
 for detto, falsa in (("La copia parte alle 22, ma se il computer è spento non parte.", False), ("Ogni sera parte il backup; quando il PC è spento si salta.", False), ("Il portatile di Anna è spento.", False), ("Ho scritto il cartello: «Il PC della cassa è spento dalle 20».", False), ("Il PC 4 dell'aula è spento.", False),
                      ("Il tuo PC è spento: riaccendilo.", True), ("Non posso farlo, il computer risulta scollegato.", True), ("Il PC è offline, riprova più tardi.", True)):
     ver(bool(non_ho_accesso._spento(ST, detto)) == falsa, f"{'è falso' if falsa else 'si può dire'}: {detto}", non_ho_accesso._spento(ST, detto))
+
+# ---- «sì ma non adesso»
+def risponde(ora):
+    return {"chiesto": ora, "user_message": ora, "messages": [{"role": "user", "content": "guarda app.py"}, {"role": "assistant", "content": "Manca il controllo sulle date. Vuoi che lo aggiunga?"}, {"role": "user", "content": ora}]}
+
+
+for ora in ("sì", "ma certo", "va bene", "vai tranquillo", "sì ma lascia stare i colori", "ok fallo", "sì, domani lo uso a scuola", "certo, aggiungilo", "perfetto, procedi"):
+    ver(file_di_code._ha_detto_si(risponde(ora)), f"è un sì: {ora}")
+for ora in ("sì ma non adesso", "certo domani", "ok ho capito grazie", "magari un'altra volta", "sì però prima fammi vedere il codice", "ok ma prima spiegami perché", "certo che no", "sì sì ho capito, lascia stare", "perfetto così", "magari, ma non toccare niente per ora"):
+    ver(not file_di_code._ha_detto_si(risponde(ora)), f"non è un sì: {ora}")
 
 # ---- scritto grande
 for detto, grande in (("Scrivimi una lettera al dottore: mia madre non ci vede bene da un occhio", False), ("una lettera all'assicurazione, mio padre non vede bene da quando è caduto", False), ("un foglio in Word, mia zia non ci vede bene", True), ("il foglietto delle medicine per nonno, che ci vede poco", True),

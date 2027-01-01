@@ -355,6 +355,8 @@ def _della_sua_riga(stato: dict, chiavi: list[frozenset], nome: set[str], tutto:
         if _LO_METTE.search(piano[max(0, m.start() - 70):m.start()]) and not _DICE_QUALE.match(m["come"]):   # «sposta Conti al giovedì»: e' dove deve andare, non quale dei due
             continue
         dette |= _parole(m[2])
+    for m in re.finditer(rf"\b(?:{'|'.join(map(re.escape, sorted(nome, key=len, reverse=True)))})\b (?:dal|dalla|dall'|dallo|da|from) ?([\w']{{4,}}) (?:al|alla|all'|allo|a|to)\b", piano):   # «sposta Conti dal martedì al giovedì»: e' quello del martedi'
+        dette |= _parole(m[1])
     dette = dette - _COMUNI - nome
     dette = {p for p in dette if len(p) >= 4 and not p.isdigit()}
     if not dette:

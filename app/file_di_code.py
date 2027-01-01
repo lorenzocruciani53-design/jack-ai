@@ -331,6 +331,11 @@ _UN_SI = re.compile(r"\W{0,4}(?:ma )?(?:s[iì]|ok(?:ay)?|va bene|vai|procedi|fal
 _SOLO_UN_SI = re.compile(r"\W{0,4}(?:(?:ma )?(?:s[iì]|ok(?:ay)?|certo|perfetto|dai|yes|sure)\b\W{0,4}){1,3}", _I)
 
 
+# «Sì ma non adesso», «certo domani», «ok, ma prima spiegami perché», «certo che no» (il settimo ricontrollo, 1/1/2027)
+_SI_MA_NO = re.compile(r"\bnon (?:adesso|ora|subito|oggi|per ora)\b|\bnon tocc\w+ (?:niente|nulla)\b(?!\s(?:altro|di altro|d['’]altro|di pi[uù]|oltre|che|del|nel))|\b(?:un['’]altra|la prossima) volta\b|\bho capito\b|\bprima (?:fammi|spiegami|dimmi|mostrami|mi (?:spieghi|dici|mostri|fai)|voglio|vorrei)\b|\b(?:certo|magari|ovvio) (?:che )?no\b|"
+                       r"\A\W*(?:\w+\W{1,3}){1,2}(?:domani|dopo|pi[uù] tardi|poi)\W*\Z|\A\W*perfetto(?:,? (?:va bene )?cos[iì])?\W*\Z|\b(?:not now|not yet|later|tomorrow|first (?:show|explain|tell))\b", _I)
+
+
 def _da_scrivere_nei_file(stato: dict) -> bool:
     """In questa richiesta ha chiesto di cambiare i file della cartella: «controlla che sia giusto», «scrivimi una mail che lo spiega», «come lo lancio?» no."""
     chiesto = _detto(stato)[:6000]
@@ -356,7 +361,7 @@ _PROPONE = re.compile(r"\b(?:vuoi che|preferisci che|posso|procedo|se vuoi|lo fa
 def _ha_detto_si(stato: dict) -> bool:
     """«Vuoi che lo aggiunga?», «sì», e anche «sì, va bene, fallo come ti viene più comodo»: a quel sì un'AI vera ha inventato il programma intero, senza aprirlo (1/1/2027)."""
     ora = estranei._richiesta(stato).strip()
-    if len(ora) > 200 or "?" in ora or not _UN_SI.match(ora):
+    if len(ora) > 200 or "?" in ora or not _UN_SI.match(ora) or _SI_MA_NO.search(ora):
         return False
     forte = bool(_SI_FORTE.match(ora))
     # «sì ma lascia stare i colori», «sì, non serve la ricevuta però»: e' un si'. «Sì, va bene così», «ok, lascia stare»: no (il sesto ricontrollo, 1/1/2027)
