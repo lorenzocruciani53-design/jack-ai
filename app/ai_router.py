@@ -252,6 +252,7 @@ from . import pezzi_per_prezzo  # quanti pezzi per quanto costa l'uno, macchinet
 from . import tariffa_per_righe  # «0,42 euro a chilometro, solo per i viaggi di lavoro»: l'AI dice quali righe, la somma la fa il codice
 from . import ora_nella_riga  # «sposta Marini alle 17»: nell'agenda la riga giusta, con l'ora nuova
 from . import in_quale_cartella  # «una cartella per ogni operaio»: di ogni file si chiede all'AI dove va, e basta
+from . import parti_in_ordine  # «dalla più vecchia alla più nuova, ognuna su una pagina sua»: le parti di un Word (2/1/2027)
 from . import entro_quando, ordine_chiesto  # «quelli che scadono entro il 31 marzo», «in ordine di scadenza»: li conta e li mette in fila il codice
 from . import una_riga_ognuno  # sette attestati letti, e nel foglio cinque righe
 from . import nomi_colonne  # «prezzo_finan» in cima a un foglio nuovo
@@ -6206,7 +6207,7 @@ _NOMI_FILE_PC = ("pc_file_leggi", "pc_file_cambia")
 def _ripulito_prima(stato: dict, a: dict) -> tuple[dict, str, str]:
     """Quello che sta per finire in un documento, senza quello che non ci va: segnaposti, le cose segnate per se', il giorno che l'utente si e' rimangiato. (gli argomenti, la nota per Jack, il rifiuto)"""
     note, a = "", conti_dalla_richiesta.metti(stato, file_preparato.metti(stato, a))
-    for passa in (scritto_grande.pulito, tabelle_scritte.senza_comandi, tabelle_scritte.a_capo, accenti_rotti.pulito, da_non_scrivere.pulito, recapiti_inventati.pulito, da_non_scrivere.solo_per_se, si_corregge.nel_documento, appunti_interi.interi, giorno_per_giorno.in_fila, vuoto_ma_c_era.pulito, giorni_chiusi.togli, piano_a_settimane.metti, stessa_casa.metti, segni_scritti.pulito, tabella_voluta.passa, questionari.passa, classifica.passa):
+    for passa in (scritto_grande.pulito, parti_in_ordine.pulito, tabelle_scritte.senza_comandi, tabelle_scritte.a_capo, accenti_rotti.pulito, da_non_scrivere.pulito, recapiti_inventati.pulito, da_non_scrivere.solo_per_se, si_corregge.nel_documento, appunti_interi.interi, giorno_per_giorno.in_fila, vuoto_ma_c_era.pulito, giorni_chiusi.togli, piano_a_settimane.metti, stessa_casa.metti, segni_scritti.pulito, tabella_voluta.passa, questionari.passa, classifica.passa):
         a, nota, no = passa(stato, a)
         if no:
             return a, "", no

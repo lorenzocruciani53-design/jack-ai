@@ -159,6 +159,7 @@ def _righe_di(testo: str) -> list[tuple[str, str]]:
 
 # «Scritto bello grande»: quante volte i caratteri di sempre, per il documento che si sta creando (scritto_grande.py)
 SCALA: contextvars.ContextVar[float] = contextvars.ContextVar("grandezza", default=1.0)
+A_PAGINA: contextvars.ContextVar[bool] = contextvars.ContextVar("a_pagina", default=False)   # «ognuna su una pagina sua»: ogni parte comincia su una pagina nuova (parti_in_ordine.py)
 
 
 # ------------------------------------------------------------------ Word
@@ -190,12 +191,15 @@ def _word(titolo: str, sezioni, tabella) -> bytes:
             Paragraph(p, d._body).add_run(riga)
         if stile:
             p.style = stile
-    for nome, testo in _sezioni(sezioni):
+    for quale, (nome, testo) in enumerate(_sezioni(sezioni)):
+        prima = len(corpo)
         if nome:
             d.add_heading(nome, level=1)
         for tipo, riga in _righe_di(testo):
             if tipo != "vuota":
                 paragrafo(re.sub(r"^\d+[.)]\s+", "", riga) if tipo == "numero" else riga, stili.get(tipo, ""))
+        if quale and A_PAGINA.get() and len(corpo) > prima:
+            Paragraph(corpo[prima - 1], d._body).paragraph_format.page_break_before = True   # l'ultimo del corpo e' sempre la pagina (sectPr)
     righe = _fogli([{"righe": tabella}])[0][1] if _fogli([{"righe": tabella}]) else []
     if righe:
         colonne = max(len(r) for r in righe)
@@ -507,7 +511,10 @@ def _pdf(titolo: str, sezioni, tabella) -> bytes:
 
     if titolo:
         scrivi(titolo, 20 if grande <= 1 else 28, True, dopo=10)
-    for nome, testo in parti:
+    for quale, (nome, testo) in enumerate(parti):
+        if quale and A_PAGINA.get() and pagine[-1]:
+            pagine.append([])
+            y[0] = A - M
         if nome:
             scrivi(nome, 14 if grande <= 1 else 24, True, prima=6, dopo=4)
         n = 0
