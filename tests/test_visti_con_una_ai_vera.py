@@ -73,6 +73,10 @@ ver(verita._azione_inventata(stato(SCARPE, passi=[(*CLIC, "1. link: Carrello")])
 # ---- i pulsanti scritti come codice
 SCELTA = '{\n  "scelta": "Cerco un altro ristorante?",\n  "- Sì, cercane un altro",\n  "- No, va bene così"\n}'
 ver(formato.scelta_dal_codice(f"Ecco.\n\n```json\n{SCELTA}\n```\n\nFine.") == "Ecco.\n\n```scelta\nCerco un altro ristorante?\n- Sì, cercane un altro\n- No, va bene così\n```\n\nFine.", "i pulsanti scritti come codice tornano pulsanti")
+# «la domanda: lo mando per mail?»: il segnaposto delle istruzioni, lasciato li' davanti (2/1/2027)
+for era, resta in (("la domanda: lo mando ai Ferretti per mail o via WhatsApp?", "Lo mando ai Ferretti per mail o via WhatsApp?"), ("**La domanda:** quale intendi?", "Quale intendi?"), ("cosa facciamo adesso?", "Cosa facciamo adesso?"), ("è questa?", "È questa?"),
+                   ("iPhone o Android?", "iPhone o Android?"), ("La domanda del test la cambio?", "La domanda del test la cambio?"), ("Nella verifica, la domanda: «Chi?» la tolgo?", "Nella verifica, la domanda: «Chi?» la tolgo?")):
+    ver((x := formato.scelta_dal_codice(f"Ecco.\n\n```scelta\n{era}\n- Sì\n- No, va bene così\n```")) == f"Ecco.\n\n```scelta\n{resta}\n- Sì\n- No, va bene così\n```", f"la domanda coi pulsanti: «{era[:45]}»", x)
 ver(formato.scelta_dal_codice("Se vuoi:\n- ```scelta: Proviamo la versione italiana? - Sì, apriamola - No, va bene così```\n- cercare altrove") ==
     "Se vuoi:\n```scelta\nProviamo la versione italiana?\n- Sì, apriamola\n- No, va bene così\n```\n- cercare altrove", "i pulsanti scritti tutti su una riga",
     formato.scelta_dal_codice("Se vuoi:\n- ```scelta: Proviamo la versione italiana? - Sì, apriamola - No, va bene così```\n- cercare altrove"))

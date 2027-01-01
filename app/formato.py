@@ -1153,7 +1153,7 @@ def scelta_dal_codice(testo: str) -> str:
     if isinstance(testo, str) and "scelta" in testo and "```" in testo:
         testo = _RE_SCELTA_DENTRO.sub(r"\1```scelta\n\2\n", testo)
     if isinstance(testo, str) and "```scelta" in testo:
-        testo = _RE_LA_DOMANDA.sub(r"\1", testo)
+        testo = _RE_DOMANDA_MINUSCOLA.sub(lambda m: m[1] + m[2].upper(), _RE_LA_DOMANDA_DUE_PUNTI.sub(r"\1", _RE_LA_DOMANDA.sub(r"\1", testo)))
     if not isinstance(testo, str) or "scelta" not in testo:
         return testo
     if "```scelta:" in testo or "```scelta " in testo:   # tutto su una riga: «```scelta: Quale? - Sì, quella - No```» (24/12/2026)
@@ -1164,6 +1164,9 @@ def scelta_dal_codice(testo: str) -> str:
 # «```python», e sotto «scelta: Vuoi che cerchi altro?» con le risposte: all'utente arrivava un riquadro di codice (28/12/2026).
 _RE_SCELTA_DENTRO = re.compile(r"^([ \t]{0,8})```(?:python|py|ya?ml|json|text|txt|testo|markdown|md|plaintext)?[ \t]{0,8}\n[ \t]{0,8}(?:```)?scelta[ \t]{0,3}:?[ \t\n]{1,8}(?=\S)([^\n`]{3,600})\n(?=[ \t]{0,8}(?:[-*•]|\d{1,2}[.)])[ \t])", re.M | re.I)
 _RE_LA_DOMANDA = re.compile(r"(```scelta[ \t]{0,8}\n)[ \t]{0,8}[«\"'*_\[(<]{0,3}la (?:tua )?domanda(?: sulla prima riga)?[»\"'*_\])>:?.]{0,3}[ \t]{0,8}\n(?=[ \t]{0,8}(?:[-*•]|\d{1,2}[.)])[ \t])", re.I)
+# «la domanda: lo mando per mail o via WhatsApp?»: il segnaposto delle istruzioni, e dietro la domanda vera; «cosa facciamo adesso?» (AI vera, 2/1/2027)
+_RE_LA_DOMANDA_DUE_PUNTI = re.compile(r"(```scelta[ \t]{0,8}\n)[ \t]{0,8}[«\"'*_\[(<]{0,3}(?:la (?:tua )?)?domanda(?: sulla prima riga)?[»\"'*_\])>]{0,3}[ \t]{0,3}:[*_]{0,3}[ \t]{0,8}(?=[^\s*_])", re.I)
+_RE_DOMANDA_MINUSCOLA = re.compile(r"(```scelta[ \t]{0,8}\n[ \t]{0,8})([a-zà-ÿ])(?=[a-zà-ÿ]{0,20}[ '’?])")   # non «iPhone o Android?»
 _RE_SCELTA_IN_RIGA = re.compile(r"^[ \t]{0,8}(?:[-*•][ \t]{1,3})?```scelta[: \t]{1,3}([^\n`]{4,600})```[ \t]*$", re.M)
 
 # «```scelta: Vuoi i dettagli?» con le risposte gia' sotto, una per riga: usciva come testo grezzo (25/12/2026).
