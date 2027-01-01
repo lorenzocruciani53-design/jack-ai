@@ -559,6 +559,19 @@ _NIENT_ALTRO = frozenset("il lo la i gli le l un uno una di del della dei delle 
                          "spiegazione spiegato spiegata semplice breve cos cosa che e sono".split())
 
 
+# la parola di un titolo lungo che da sola non dice niente
+_DA_SOLA_NO = frozenset("piatto piatti olio impasto insalata menu analisi crema brutto pane acqua carne pesce".split())
+
+
+def _stessa_parola(dette: list[str], titolo: str) -> bool:
+    """Una parola sola deve essere proprio quella, al piu' al plurale: «la peste» non e' il pesto (1/1/2027)."""
+    del_titolo = _PAROLA.findall(_senza_accenti(titolo))
+    for p in dette:
+        if p not in _NIENT_ALTRO and p not in _DA_SOLA_NO and any(p == t or p[:-1] == t[:-1] and {p[-1], t[-1]} in ({"o", "i"}, {"a", "e"}, {"e", "i"}) for t in del_titolo):
+            return True
+    return False
+
+
 def _il_titolo(domanda: str) -> list[dict]:
     """«pesto», «la cellula», «prima guerra mondiale riassunto»: poche parole, e sono proprio il titolo di una scheda sola. Restavano fra le «forse» perche'
     quelle parole stanno anche altrove (la cipolla del ragu' fa male al cane) (1/1/2027)."""
@@ -570,7 +583,10 @@ def _il_titolo(domanda: str) -> list[dict]:
         return []
     ind, oggi = _carica(), date.today().isoformat()
     for capi in ind.capi:
+        # una parola sola basta per un piatto o per una materia; «whatsapp», «albero», «doccia» non dicono che cosa si vuole sapere
         buone = [n for n in capi.get(sue, ()) if ind.voci[n][1].get("fino", "9999") >= oggi]
+        if buone and len(sue) == 1 and any(ind.voci[n][0] not in ("cucina", "scuola", "cultura") or not _stessa_parola(dette, ind.voci[n][1]["nome"]) for n in buone):
+            return []
         if buone:
             return [ind.voci[buone[0]][1]] if len(buone) == 1 and not (buone[0] in ind.vuole and not ind.vuole[buone[0]] & {x[0] for x in sue}) else []
     return []
