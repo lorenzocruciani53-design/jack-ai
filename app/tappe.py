@@ -124,6 +124,12 @@ _DOVE_VA = re.compile(r"(?i)\s{1,3}(?:(?:a|al|allo|alla|ai|agli|alle|in|nel|nell
 _TANTO_FA = re.compile(r"(?i)\b(?:ann[oi]|mes[ei]|giorn[oi]|settiman[ae]|or[ae]|minut[oi]|second[oi]|decenni|secoli|tempo|poco)\s{1,3}$")   # «una fattura di due anni fa»
 
 
+# «Se i mobili li sposta lui o tocca a noi», «quanti giorni ci mette»: racconta che cosa fa un altro. Una tabella sola diventava quattro tappe, e l'ultima rifaceva il PDF in disordine (1/1/2027)
+_LO_FA_UN_ALTRO = re.compile(r"(?i)(?:sposta|porta|manda|paga|prepara|compila|stampa|firma|controlla|ordina|cambia|salva|carica|scarica|chiama|mette|prende|chiude)")
+_DI_LUI = re.compile(r"(?i)(?<![^\W_])(?:li|(?<!\ba\s)(?<!con\s)(?<!per\s)(?<!da\s)(?<!di\s)(?:lui|lei)|(?:ce|me|te|se|ve)\s(?:l[oaie]|ne))\s+$")
+_CI_METTE = re.compile(r"(?i)(?<![^\W_])(?:ci|si|mi)\s+$")
+
+
 def _comandi(testo: str, italiano: bool | None = None):
     """Dove comincia ogni cosa da fare. «La stampa», «in download», «non cancellare» non lo sono."""
     italiano = _italiano(testo) if italiano is None else italiano
@@ -131,6 +137,8 @@ def _comandi(testo: str, italiano: bool | None = None):
         if m["altra"] and italiano or _NON_COMANDA.search(testo[max(0, m.start() - 14):m.start()]):
             continue
         dopo = testo[m.end():m.end() + 40]
+        if _LO_FA_UN_ALTRO.fullmatch(m[0]) and (_DI_LUI.search(davanti := testo[max(0, m.start() - 14):m.start()]) or m[0].lower() == "mette" and _CI_METTE.search(davanti)):
+            continue
         if m[0].lower() == "fa" and _TANTO_FA.search(testo[max(0, m.start() - 14):m.start()]):
             continue
         if _RACCONTATO.fullmatch(m[0]) and not ((_LA_COSA_DOPO.match(dopo) or _DOVE_VA.match(dopo)) and _DOPO_UN_TAGLIO.search(testo[max(0, m.start() - 40):m.start()])):
@@ -295,6 +303,10 @@ _DA_FIRMARE = re.compile(r"(?i)\b(?:scriv|prepar|fammi|fai|crea|butta)\w*\b[^.!?
 _IL_PRONOME = re.compile(r"(?i)(?!salva|chiudi)\w{3,}(?<!g)l[oaie]\b")
 
 
+# «Per primo metti quello che costa meno», «in cima metti il titolo»: dice com'e' fatta la tabella appena chiesta
+_PER_PRIMO = re.compile(rf"(?i)^(?:[\s,.;:]|{_LEGA}[\s,]){{0,12}}(?:per\s+(?:prim|ultim)[oaie]|in\s+(?:cima|alto|testa|fondo|prima\s+riga)|all['’]inizio|alla\s+fine)\s*,?\s*(?:(?:ci|mi)\s+)?mett(?:i|ici|imi)\b")
+
+
 def _dal_comando(fetta: str, italiano: bool | None = None) -> str:
     """«Su scarpe.test trova le più economiche»: il pezzo letto dal suo comando. Davanti c'e' solo dove."""
     primo = next(iter(_comandi(_coperto(fetta), italiano)), None)
@@ -312,7 +324,7 @@ def raggruppa(fette: list[str]) -> list[list[int]]:
         con_prima = bool(_CON_PRIMA.match(fetta)) and not _IN_FONDO.search(fetta) or bool(k and not voce and (
             _A_CONDIZIONE.match(detta) or _SE_MANCA.match(detta) or (documento or gruppi and _DA_FIRMARE.search(fette[gruppi[-1][0]])) and not fetta.rstrip().endswith(":") and _LA_FIRMA.match(detta)
             or _DOVE_LO_METTE.match(detta) and (any(_FA_USCIRE.match(_dal_comando(fette[j], it)) for j in (gruppi[-1] if _IL_PRONOME.match(detta) else [k - 1])) or _VUOLE.search(fette[k - 1]))))
-        ritocco = documento and bool(_RITOCCA.match(fetta)) and not _DA_UN_ALTRA_PARTE.search(fetta) and not ((altro := _UN_ALTRO_FOGLIO.match(fetta)) and altro["d"].lower()[:5] not in "".join(fette[j] for j in gruppi[-1]).lower())
+        ritocco = documento and bool(_RITOCCA.match(fetta) or _PER_PRIMO.match(fetta)) and not _DA_UN_ALTRA_PARTE.search(fetta) and not ((altro := _UN_ALTRO_FOGLIO.match(fetta)) and altro["d"].lower()[:5] not in "".join(fette[j] for j in gruppi[-1]).lower())
         if len(gruppi) > 1 and _SALVA.match(fetta) and _IL_PRONOME.match(_dal_comando(fette[gruppi[-1][0]], it)) and not any(_SALVA.match(fette[j]) for j in gruppi[-2]):
             gruppi[-2:] = [[*gruppi[-2], *gruppi[-1]]]   # «inserisci il cliente…, iscrivilo alla newsletter, e salva»: e' lo stesso modulo
         if gruppi and (in_uno if voce else aperto or con_prima or ritocco):

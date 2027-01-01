@@ -196,6 +196,8 @@ from . import righe_in_ordine  # le righe aggiunte vanno al loro posto, se il fo
 from . import stessa_casa  # una busta sola per quelli che abitano insieme
 from . import cambia_parole, senza_nomi  # «una copia dove il ragazzo non si riconosce»: riga per riga, e riletta
 from . import giudicati  # «copiami le carte che vuole la banca»: quali sono si decide leggendole tutte
+from . import da_ogni_data  # «un anno e mezzo da quando le ho fatte»: una data per ogni cosa, contata da un programma
+from . import piano_a_settimane  # «settimana 1, settimana 2…» e il giorno della gara: le date vere le conta un programma
 from . import entro_giorni  # «entro 5 giorni da quando è successo»: l'ultimo giorno lo conta un programma
 from . import giorni_chiusi  # i giorni delle lezioni, tolti quelli in cui e' chiuso: li conta un programma
 from . import voci_in_ordine  # il lavoro nuovo in cima al curriculum, e non sotto a quello di prima
@@ -6041,6 +6043,8 @@ async def _esegui_sistema(stato: dict, nome: str, argomenti: dict) -> str:
     if nome == pronti_fogli.NOME and re.fullmatch(r"(?i)\s*(?:leggi\w*|read|mostra\w*|vedi|righe|contenuto|apri|elenca)\s*", str(argomenti.get("che") or "")) and argomenti.get("file"):   # vuole le righe, e riceveva due volte i nomi delle colonne (1/1/2027)
         nome, argomenti = "pc_file_leggi", {"azione": "leggi", "file": argomenti["file"], **{k: argomenti[k] for k in ("pc", "cartella") if argomenti.get(k)}}
     if nome == pronti_fogli.NOME:   # un foglio Excel che c'e' gia': dal PC in poi e' un'azione sui file come le altre
+        if no := pronti_fogli.non_si_sa(argomenti):
+            return no
         argomenti = pronti_fogli.per_il_pc(argomenti, stato.get("fogli_visti") or (), estranei.intera(stato))
         if argomenti.get("che") == "aggiungi" and pronti_fogli.di_nuovo(estranei.intera(stato)):
             argomenti["anche_doppie"] = True
@@ -6188,12 +6192,12 @@ _NOMI_FILE_PC = ("pc_file_leggi", "pc_file_cambia")
 def _ripulito_prima(stato: dict, a: dict) -> tuple[dict, str, str]:
     """Quello che sta per finire in un documento, senza quello che non ci va: segnaposti, le cose segnate per se', il giorno che l'utente si e' rimangiato. (gli argomenti, la nota per Jack, il rifiuto)"""
     note, a = "", conti_dalla_richiesta.metti(stato, file_preparato.metti(stato, a))
-    for passa in (scritto_grande.pulito, tabelle_scritte.senza_comandi, tabelle_scritte.a_capo, accenti_rotti.pulito, da_non_scrivere.pulito, recapiti_inventati.pulito, da_non_scrivere.solo_per_se, si_corregge.nel_documento, appunti_interi.interi, giorno_per_giorno.in_fila, vuoto_ma_c_era.pulito, giorni_chiusi.togli, stessa_casa.metti, segni_scritti.pulito):
+    for passa in (scritto_grande.pulito, tabelle_scritte.senza_comandi, tabelle_scritte.a_capo, accenti_rotti.pulito, da_non_scrivere.pulito, recapiti_inventati.pulito, da_non_scrivere.solo_per_se, si_corregge.nel_documento, appunti_interi.interi, giorno_per_giorno.in_fila, vuoto_ma_c_era.pulito, giorni_chiusi.togli, piano_a_settimane.metti, stessa_casa.metti, segni_scritti.pulito):
         a, nota, no = passa(stato, a)
         if no:
             return a, "", no
         note += nota
-    return a, note, conti_dalla_richiesta.rimasta(stato, a) or codici_in_comune.fermo(stato, a) or chi_non_ci_va.fermo(stato, a, estranei.intera(stato)) or chi_non_viene.fermo(stato, a, estranei.intera(stato)) or il_documento_c_e.fermo(stato, str(a.get("azione") or "crea_file"), a) or sottotitoli.fermo(stato, a) or file_preparato.fermo(stato, a) or da_modello.fermo(stato, str(a.get("azione") or "crea_file"), a) or conti_dalla_richiesta.fermo(stato, a) or contro_i_conti.fermo(stato, a) or somme_scritte.fermo(stato, a)   # «quello di Elio non metterlo», e i totali sommati a mente (1/1/2027)
+    return a, note, conti_dalla_richiesta.rimasta(stato, a) or codici_in_comune.fermo(stato, a) or chi_non_ci_va.fermo(stato, a, estranei.intera(stato)) or chi_non_viene.fermo(stato, a, estranei.intera(stato)) or il_documento_c_e.fermo(stato, str(a.get("azione") or "crea_file"), a) or sottotitoli.fermo(stato, a) or file_preparato.fermo(stato, a) or da_modello.fermo(stato, str(a.get("azione") or "crea_file"), a) or conti_dalla_richiesta.fermo(stato, a) or contro_i_conti.fermo(stato, a) or da_ogni_data.fermo(stato, a) or piano_a_settimane.fermo(stato, a) or somme_scritte.fermo(stato, a)   # «quello di Elio non metterlo», e i totali sommati a mente (1/1/2027)
 
 
 _FILE_DATI = ("azione", "cartella", "cerca", "ordina", "file", "in", "nomi", "per", "testo", "lingua", "togli", "sostituisci", "in_fondo", "in_cima", "formato", "lato", "peso", "pagine", "gira", "stampante", "copie", "per_foglio", "bianco_nero", "sotto", "con", "stesse_cartelle", *pronti_fogli.DATI)
@@ -7700,6 +7704,8 @@ async def _i_conti_suoi(stato: dict, testi: dict[str, str]) -> str:
         for doc, testo in testi.items():
             fuori += await _conti_a_programma(stato, doc, testo)
     fuori += await argini.in_corsia("documenti", giorni_chiusi.nota, stato, estranei.intera(stato), testi)   # le lezioni del martedi', saltando i giorni in cui e' chiuso (1/1/2027)
+    fuori += await argini.in_corsia("documenti", da_ogni_data.nota, stato, estranei.intera(stato), testi)   # una scadenza per ogni cosa (1/1/2027)
+    fuori += await argini.in_corsia("documenti", piano_a_settimane.nota, stato, estranei.intera(stato), testi)   # il piano a settimane, con le date vere (1/1/2027)
     fuori += await argini.in_corsia("documenti", entro_giorni.nota, stato, estranei.intera(stato), testi)   # «entro 5 giorni da quando è successo»: che giorno e' (1/1/2027)
     fuori += compleanni.nota(stato, estranei.intera(stato), testi)   # chi compie gli anni a febbraio, e quanti (1/1/2027)
     fuori += regole_dei_file.nota(stato, estranei.intera(stato), testi)   # il regolamento: come si chiamano i file, e quanto grandi (1/1/2027)
@@ -7790,7 +7796,7 @@ async def _le_cartelle(stato: dict, testi: dict[str, str]) -> str:
             try:
                 if not (prog := cartelle_per_ognuno.codice(await _una_riga(cartelle_per_ognuno.domanda(chiesto, tt, titoli, scritti, vicino, errore, prog), _solo_riservate(stato), cartelle_per_ognuno.TEMPO, cartelle_per_ognuno.GETTONI, campo=scelta_ai.RILEGGE, pensa=cartelle_per_ognuno.PENSA))):
                     return ""
-                c = await argini.in_corsia("documenti", cartelle_per_ognuno.fai, prog, tt, scritti, vicino, seconda)
+                c = await argini.in_corsia("documenti", cartelle_per_ognuno.fai, prog, tt, scritti, vicino, seconda, chiesto)
                 break
             except programmino.Fermo as exc:
                 errore, seconda = str(exc), isinstance(exc, cartelle_per_ognuno.Strano)

@@ -305,5 +305,17 @@ ver(P.da_aggiungere("pc_foglio", {"che": "compila", "righe": RR}, prima, "Comple
 detto = P.tutto_insieme(prima, "PC1: In Documenti/x.xlsx ho aggiunto 1 riga")
 ver(detto.startswith("PC1: In Documenti/x.xlsx ho aggiunto 1 riga") and "NON TROVATE" not in detto and "Restano vuote: riga 3." in detto and detto.count("Non ho messo nel foglio Nello") == 1 and P.mai_scritte(detto) == {}, "le due risposte del PC in una", detto)
 
+# ---- l'altra cosa chiesta nella stessa frase non e' il nome delle righe da cambiare (1/1/2027)
+for frase, quale in (("alza i prezzi del 10% e scrivi in alto che valgono dal 1 febbraio 2027", None), ("alza i prezzi del 10% e metti in cima la scritta «Listino 2027»", None), ("alza i prezzi del 10% e dimmi il totale", None),
+                     ("aumentami i prezzi del 5% poi mandamelo", None), ("abbassa i prezzi di 2 euro e colora di rosso quelli sotto i 20", None), ("metti il 10% in più sui prezzi e fammi vedere", None), ("aumenta del 5% le sedie e cambia il titolo", "sedie"),
+                     ("alza i prezzi delle torte del 5% e quelli dei gelati lasciali", "torte"), ("alza del 5% il prezzo delle sedie e dei tavoli", "sedie e dei tavoli"), ("alza del 10% le torte intere", "torte intere"), ("alza del 3% i mattoni", "mattoni"),
+                     ("alza del 3% le mandorle e le prugne", "mandorle e le prugne")):
+    a = json.loads(P._aumento(frase, "listino.xlsx", ["Voce", "Prezzo"]).partition(" con ")[2])
+    ver(a.get("quale") == quale and a["tutte"] is True, f"i prezzi: «{frase[:60]}»", a)
+# ---- una cosa che pc_foglio non conosce non vale come fatta
+for a, si in (({"che": "celle", "file": "x.xlsx", "celle": {"B2": 33}}, True), ({"file": "x.xlsx", "modifiche": [{"cella": "B2", "a": 3}]}, True), ({"che": "guarda", "file": "x.xlsx"}, False), ({"file": ["x.xlsx"]}, False), ({"file": "x.xlsx", "foglio": "Marzo", "pc": "PC1"}, False),
+              ({"che": "scrivi", "file": "x.xlsx", "casella": "B2", "valore": 3}, False), ({"che": "leggi", "file": "x.xlsx"}, False), ({"che": "aumenta", "file": "x.xlsx", "tutte": True, "colonna": "Prezzo", "valore": "+5%"}, False), ({"file": "x.xlsx", "righe": [{"Nome": "Ada"}]}, False)):
+    ver(P.non_si_sa(a).startswith("NON CAMBIATO ANCORA") is si, f"non la conosce: {json.dumps(a, ensure_ascii=False)[:70]}", P.non_si_sa(a)[:80])
+
 print(f"\n{sum(esiti)}/{len(esiti)}")
 sys.exit(0 if all(esiti) else 1)

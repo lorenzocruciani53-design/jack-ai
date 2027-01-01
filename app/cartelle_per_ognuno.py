@@ -135,7 +135,31 @@ def _quel_file(nome: str, file: list[str]) -> str:
     return uguali[0] if len(uguali) == 1 else ""
 
 
-def fai(prog: str, tt: dict, testi: dict[str, str], vicino: dict, seconda: bool = False) -> dict:
+_ESEMPIO = re.compile(r"\b(?:tipo|come|per esempio|ad esempio|esempio|es\.|for example|e\.g\.|like)\s?[:,]?\s(?:«(?P<a>[^«»\n]{3,80})»|[\"“](?P<b>[^\"“”\n]{3,80})[\"”]|(?P<c>(?:\d{1,4}[ _.-]{1,3})?[A-ZÀ-Ý][\w'’-]{1,30}(?:[ _-]{1,3}[\w'’-]{1,30}){0,4}?)(?=\s?(?:[.,;:!?()\n]|$)))")
+
+
+def esempio(chiesto, tt: dict) -> str:
+    """«Tipo 01 Bassani», e Bassani e' uno dell'elenco: quella cartella deve chiamarsi cosi'. "" = non ha fatto un esempio, o parla di uno che non c'e'."""
+    for m in _ESEMPIO.finditer(str(chiesto or "")[:6000]):
+        detto = _nome(m["a"] or m["b"] or m["c"])
+        parole = [w for w in re.findall(r"[^\W\d_]{3,}", liscio(detto))]
+        if parole and any(all(re.search(rf"(?<![^\W_]){re.escape(w)}(?![^\W_])", riga) for w in parole) for righe in tt.values() for r in righe if (riga := liscio(" ".join(str(x) for x in r.values() if x is not None)))):
+            return detto
+    return ""
+
+
+def _col_suo_esempio(nomi: list[str], chiesto, tt: dict, gia, seconda: bool) -> None:
+    """1/1/2027, con un'AI vera: «col numero e il cognome, tipo 01 Bassani», e il programma ha preso l'ultima parola: «01 Olga», «04 Nives» accanto a «04 Fabbri» che c'era gia'."""
+    if (detto := esempio(chiesto, tt)) and liscio(detto) not in {liscio(n) for n in nomi}:
+        raise programmino.Fermo(f"l'utente ha fatto l'esempio «{detto}», e fra le cartelle non c'e': la prima e' {nomi[0]!r}. Il nome di ognuna va fatto come nel suo esempio, e quella deve venire identica (se hai preso il nome al posto del cognome, e' l'altra parola)")
+    numero = lambda n: m[0] if (m := re.match(r"\d{1,4}(?=[ _.-])", n)) else ""  # noqa: E731
+    suoi = {liscio(x) for x in nomi}
+    for c in gia or ():
+        if not seconda and numero(c) and liscio(c) not in suoi and (altra := next((n for n in nomi if numero(n) == numero(c)), "")):
+            raise Strano(f"c'e' gia' la cartella {c!r}, e tu ne fai un'altra con lo stesso numero, {altra!r}: se e' lo stesso lavoro usa il nome di quella che c'e' gia', e fai gli altri nomi nello stesso modo. Se sono due cose diverse rimanda lo stesso codice")
+
+
+def fai(prog: str, tt: dict, testi: dict[str, str], vicino: dict, seconda: bool = False, chiesto: str = "") -> dict:
     """{"dove", "cartelle": [(nome, sottocartelle, [(file, nome nuovo)])], "fuori", "note"}. Fermo = non va, col perche'."""
     fuori = programmino.esegui(prog, {"fogli": {n: [programmino.Riga(r) for r in righe] for n, righe in tt.items()}, "testi": {da_modello._solo(d): t for d, t in testi.items()}}, punto=file_preparato._col_punto(tt) if tt else False)
     crudi = fuori.get("cartelle")
@@ -146,6 +170,7 @@ def fai(prog: str, tt: dict, testi: dict[str, str], vicino: dict, seconda: bool 
         raise programmino.Fermo(f"al massimo {QUANTE} cartelle, e ognuna col suo nome")
     if doppi := [n for i, n in enumerate(nomi) if liscio(n) in {liscio(x) for x in nomi[:i]}]:
         raise programmino.Fermo(f"due cartelle si chiamano {doppi[0]!r}: se sono persone diverse scrivi anche il nome, se e' la stessa mettila una volta sola")
+    _col_suo_esempio(nomi, chiesto, tt, vicino.get("gia"), seconda)
     dove = str(fuori.get("dove") or "").replace("\\", "/").strip().strip("/")
     if dove and ":" not in dove and liscio(dove.split("/")[0]) not in _CASA:   # «Pratiche 2027», e basta: sta dove c'e' l'elenco
         dove = f"{vicino.get('dove') or 'Documenti'}/{dove}"
@@ -168,6 +193,10 @@ def fai(prog: str, tt: dict, testi: dict[str, str], vicino: dict, seconda: bool 
             raise programmino.Fermo("sono troppe cose dentro a una cartella sola")
         fatte.append((n, sotto, suoi))
     esclusi = [" ".join(str(x).split())[:200] for x in fuori.get("fuori") or [] if str(x).strip()] if isinstance(fuori.get("fuori") or [], (list, tuple)) else []
+    per_chi = {}
+    for x in esclusi:   # «Corvi: non accettato», e poi «Corvi: in attesa»: una volta sola
+        per_chi[liscio(x.split(":")[0])] = x
+    esclusi = list(per_chi.values())
     righe = max((len(r) for r in tt.values()), default=0)
     if righe and not seconda and len(nomi) + len(esclusi) < righe:
         raise Strano(f"le righe dei dati sono {righe}, e fra «cartelle» ({len(nomi)}) e «fuori» ({len(esclusi)}) non ci sono tutte: in «fuori» scrivi chi resta senza e perche'. Se piu' righe vanno nella stessa cartella va bene cosi': rimanda lo stesso codice")

@@ -271,9 +271,13 @@ _LI_DENTRO = re.compile(r"\bsempre\s{1,3}(?:dentro|nella|nello|in|lì|li|là)\b|
 _METTILO = re.compile(r"\b(?:mett(?:il[oa]|imel[oa]|etel[oa]|erl[oa])|salv(?:al[oa]|amel[oa]|atel[oa]|arl[oa])|lasci(?:al[oa]|amel[oa])|put\s{1,3}it|save\s{1,3}it|leave\s{1,3}it)\b(?P<dove>[^.;:!?\n]{1,80})", _I)
 
 
+# «Mi fai un foglio solo, in PDF? Per ognuno quanto spendiamo… Salvalo sul desktop»: «per ognuno» dice che cosa c'e' dentro, il foglio e' uno (1/1/2027: era finito accanto ai preventivi)
+_UNO_SOLO = re.compile(r"\b(?:un|uno|una|in)\s{1,3}(?:(?:sol[oa]|unic[oa])\s{1,3}(?:fogli[oa]|file|documento|pdf|word|excel|tabella|pagina)|(?:fogli[oa]|file|documento|pdf|word|excel|tabella)(?:\s{1,3}(?:pdf|word|excel))?\s{1,3}(?:sol[oa]|unic[oa]))\b", _I)
+
+
 def _mettilo_li(chiesto: str, intera: str) -> str:
     """«Preparale una lettera… Firma Tiziana Leoni, e mettila sul desktop»: diviso in tappe, il posto finiva in un'altra e la lettera nei Documenti (27/12/2026). Solo se il documento da fare e' uno."""
-    if not intera or intera == chiesto or len(_UNA_LETTERA.findall(intera[:6000])) > 1 or piu_d_uno(intera):
+    if not intera or intera == chiesto or len(_UNA_LETTERA.findall(intera[:6000])) > 1 or piu_d_uno(_PER_OGNI.sub(" ", intera) if _UNO_SOLO.search(intera[:6000]) else intera):
         return ""
     posti = {p for m in _METTILO.finditer(intera[:6000]) if (p := lavoro_pc.cartella_chiesta("salvala" + m["dove"]))}
     return posti.pop() if len(posti) == 1 else ""

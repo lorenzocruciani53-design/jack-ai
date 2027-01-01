@@ -31,6 +31,20 @@ _DI_UN_POSTO = re.compile(r"\b(?:del|dello|della|al|nel|sul)\s(?:\w{3,14}\s)?(?:
 _A_QUANTITA = re.compile(r"\bper\s(?:numero|acquist|vendit|fatturat|import|spes[ae]|incass|quantit|prezz|punt)|\bpi[uù]\b|\bquant[eio]\b|\bmeno\b|\bby\s(?:sales|amount|revenue)", _I)
 _DATE_SI = re.compile(r"vecchi|recent|antic|vicin|lontan|prossim", _I)
 _SOLDI_SI = re.compile(r"car[oaie]\b|cari\b|costos|econom|alt[oaie]\b|bass[oaie]\b|grand|piccol|pesant|legger", _I)
+# «Per primo metti quello che costa meno», «il piu' caro in cima»: tre preventivi, e il secondo PDF era in disordine con la risposta che diceva «dal piu' economico» (1/1/2027)
+_POCO = r"(?:(?:cost\w{1,3}|chied\w{1,3}|spend\w{1,4}|pag\w{1,5})\s(?:di\s)?meno\b|(?:più|piu['’]?)\s(?:economic|convenient)\w{1,2}\b|meno\s(?:car|costos)\w\b|prezzo\s(?:più|piu['’]?)\sbasso\b|cheapest\b(?:\sone\b)?|least\sexpensive\b(?:\sone\b)?)"
+_TANTO = r"(?:(?:cost\w{1,3}|chied\w{1,3}|spend\w{1,4}|pag\w{1,5})\s(?:di\s)?(?:più|piu['’]?)(?!\w)|(?:più|piu['’]?)\s(?:car|costos)\w\b|meno\seconomic\w\b|prezzo\s(?:più|piu['’]?)\salto\b|most\sexpensive\b(?:\sone\b)?|dearest\b(?:\sone\b)?)"
+_IN_CIMA = r"(?:per\sprim[oaie]\b|come\sprim[oa]\b|in\s(?:cima|testa|alto)\b|all['’]inizio\b|first\b|(?:at|on)\s(?:the\s)?top\b)"
+_CHI_IN_CIMA = re.compile(rf"(?<!\w){_IN_CIMA},?\s(?:(?:mi|ci|vorrei|voglio)\s){{0,2}}(?:(?:mett\w{{1,6}}|put|va|vada|ci\sva|vorrei|voglio|vedere|avere)\s){{1,2}}(?P<quale>[^.,;:!?\n]{{0,40}}?)(?:(?P<poco>{_POCO})|(?P<tanto>{_TANTO}))", _I)
+_METTI_IN_CIMA = re.compile(rf"(?<!\w)(?:mett\w{{1,6}}|put|vedere|avere|voglio|vorrei)\s{_IN_CIMA}\s(?P<quale>(?:(?:quell[oaie]|quel|chi|che|il|la|i|le|lo|the|one|preventiv\w|offert\w|ditt\w|modell\w|prodott\w|vol[oi]|col|con)\s){{0,4}})(?:(?P<poco>{_POCO})|(?P<tanto>{_TANTO}))", _I)
+_IN_CIMA_CHI = re.compile(rf"(?P<prima>[^.,;:!?\n]{{0,50}})\b(?:(?P<poco>{_POCO})|(?P<tanto>{_TANTO}))(?:\s(?:di\stutti|di\stutte|va|vada|ci\sva|messo|messa|sempre)){{0,2}}\s{_IN_CIMA}", _I)
+_LO_METTE = re.compile(r"(?:^|\b(?:mett\w{1,6}|ordin\w{1,6}|elenc\w{1,6}|sistem\w{1,6}|dispo\w{1,6}|vorrei|voglio|put|list|sort|with|con|col|e|ma)\b)\s{0,2}(?:(?:quell[oaie]|quel|chi|che|il|lo|la|i|le|col|con|the|one|preventiv\w|offert\w|ditt\w|modell\w|prodott\w|vol[oi])\s{1,2}){0,5}\Z", _I)
+_UN_TOTALE = re.compile(r"\b(?:total|in tutto|complessiv|tutto compreso|tutto incluso|finale|ivato|iva (?:compres|inclus)|con (?:l')?iva|coi? .{1,20}\be (?:l')?iva)")
+_DI_SOLDI = re.compile(r"\b(?:prezz|cost|total|import|spes|spend|quota|tariff|canon|preventiv|euro\b|price|cost|amount|fee\b)|€")
+_NON_IL_PREZZO = re.compile(r"\b(?:accont|caparr|anticip|scont|risparmi|differen|cauzion|deposit)")
+_NON_SONO_SOLDI = re.compile(r"\b(?:giorn|or[ae]\b|durat|temp|minut|quant|pezz|telefon|cell|ann[oi]|eta|vot[oi]|punt|stell|dist|km\b|mq\b|metr|pes[oi]|numer|n\b|cap\b|days|hours|rating|stars|phone)")
+_SOLO_IVA = re.compile(r"\biva\b(?! (?:compres|inclus))")
+_QUANTO_E = re.compile(r"(?<![\w.,])(?:(?:€|euro)\s?(\d{1,3}(?:[.' ]\d{3})+(?:,\d{1,2})?|\d{1,9}(?:[.,]\d{1,2})?)|(\d{1,3}(?:[.' ]\d{3})+(?:,\d{1,2})?|\d{1,9}(?:[.,]\d{1,2})?)\s?(?:€|euro\b))(?![\d/])", _I)
 _INDIETRO = re.compile(r"\bdecrescent|\bdiscendent|\bdescending\b|\babsteigend|\bdécroissant|\bdescendente|\bordine inverso|\bal contrario\b|"
                        r"\b(?:prima|per prim[ie])\s(?:(?:i|le|gli|quell[ie]|quella|quello)\s)?(?:più|piu['’]?)\s(?:recent|nuov|car|costos|alt|grand|lontan)", _I)
 # «e poi gli orari in ordine», «il programma in ordine di orario»: l'ora non e' un giorno ne' un numero, e «8:30» viene prima di «10:00» (26/12/2026)
@@ -193,8 +207,26 @@ def _numero(v):
     return segno * numeri_in_ordine._valore(t)
 
 
+def _prezzo(v):
+    """«1.920 euro (IVA compresa)»: la sola cifra in euro della casella."""
+    if (n := _numero(v)) is not None:
+        return n
+    cifre = [a or b for a, b in _QUANTO_E.findall(str(v)[:200])]
+    return numeri_in_ordine._valore(cifre[0].replace(" ", "").replace("'", "")) if len(cifre) == 1 else None
+
+
+def _chi_in_cima(testo: str) -> dict | None:
+    """«Per primo metti quello che costa meno». None = non l'ha detto, o vuole un'altra cosa («per primo chiama quello che costa meno»)."""
+    for come in (_CHI_IN_CIMA, _METTI_IN_CIMA, _IN_CIMA_CHI):
+        for m in come.finditer(testo):
+            if come is _IN_CIMA_CHI and not _LO_METTE.search(m["prima"]) or come is _CHI_IN_CIMA and re.search(r"\b(?:e|ed|poi|titol\w|nom[ei]|logo|data|foto|scritt\w|riga|frase|and|then)\b", m["quale"], _I) or re.search(r"\bnon\b", testo[max(0, m.start() - 12):m.start()] + m[0], _I):
+                continue
+            return {"che": "", "tipo": "numero", "soldi": True, "da": m.start(), "a": m.end(), "indietro": bool(m["tanto"])}
+    return None
+
+
 def voluti(chiesto) -> list[dict]:
-    """Gli ordini detti dall'utente: {"che": «scadenza», "tipo": data | numero | testo | "", "indietro": bool}."""
+    """Gli ordini detti dall'utente: {"che": «scadenza», "tipo": data | numero | testo | "", "indietro": bool}. «soldi»: si guarda la colonna del prezzo."""
     fuori, testo = [], str(chiesto or "")[:6000]
     for m in _ORDINE.finditer(testo):
         che = liscio(m["che"])
@@ -207,7 +239,9 @@ def voluti(chiesto) -> list[dict]:
     for m in _CRONOLOGICO.finditer(testo):
         fuori.append({"che": "", "tipo": "data", "da": m.start(), "a": m.end()})
     if not fuori and (m := _DAL_AL.search(testo)) and (tipo := "data" if _DATE_SI.match(m["come"]) else "numero" if _SOLDI_SI.match(m["come"]) else ""):
-        fuori.append({"che": "", "tipo": tipo, "da": m.start(), "a": m.end()})
+        fuori.append({"che": "", "tipo": tipo, "da": m.start(), "a": m.end(), **({"soldi": True} if re.match(r"car[oaie]\b|costos|econom", m["come"], _I) else {})})
+    if not fuori and (o := _chi_in_cima(testo)):
+        return [o]
     if not fuori and (m := _PRIMA_ULTIMA.search(testo) or _ULTIMA_PRIMA.search(testo)) and (_HA_UN_GIORNO.search(m[0]) or _HA_UN_GIORNO.search(testo[max(0, m.start() - 80):m.start()])) \
             and not _HA_UN_POSTO.search(_DI_UN_POSTO.sub(" ", testo[max(0, m.start() - 80):m.start()]) + m[0]) and not _A_QUANTITA.search(testo[max(0, m.start() - 80):m.end()]):
         return [{"che": "", "tipo": "data", "da": m.start(), "a": m.end(), "indietro": m.re is _ULTIMA_PRIMA}]
@@ -234,8 +268,17 @@ def _colonna(testa: list, corpo: list[list], o: dict) -> int | None:
     if o["tipo"] == "ora" or o["tipo"] == "data" and not any((v := piene(i)) and all(_giorno(x) is not None for x in v) for i in range(len(nomi))):   # «in ordine cronologico», e ci sono solo le ore
         ore = [i for i in range(len(nomi)) if (v := piene(i)) and all(_orario(x) is not None for x in v)]
         return next((i for i in ore if any(_DI_ORA.match(p) for p in nomi[i].split())), next((i for i in ore if all(isinstance(x, datetime.time) or ":" in str(x) for x in piene(i))), None))
+    if o.get("soldi"):
+        buone = [i for i in range(len(nomi)) if (v := piene(i)) and len(v) == len(corpo) and all(_prezzo(x) is not None for x in v) and not _NON_IL_PREZZO.search(nomi[i]) and (_UN_TOTALE.search(nomi[i]) or not _SOLO_IVA.search(nomi[i]))
+                 and (_DI_SOLDI.search(nomi[i]) or _UN_TOTALE.search(nomi[i]) or all(re.search(r"€|euro\b", str(x), _I) for x in v))]
+        buone = buone if len(buone) < 2 else [i for i in buone if _UN_TOTALE.search(nomi[i])]
+        if len(buone) == 1:
+            return buone[0]
+        if any(_DI_SOLDI.search(n) or _UN_TOTALE.search(n) or any(re.search(r"€|euro\b", str(x), _I) for x in piene(i)) for i, n in enumerate(nomi)):
+            return None   # il prezzo c'e', e non si legge: i giorni non sono il prezzo
     if di_tipo:
-        buone = [i for i in range(len(nomi)) if (v := piene(i)) and all(di_tipo(x) is not None for x in v) and not (o["tipo"] == "numero" and [_numero(x) for x in v] == list(range(1, len(v) + 1)))]
+        buone = [i for i in range(len(nomi)) if (v := piene(i)) and all(di_tipo(x) is not None for x in v) and not (o["tipo"] == "numero" and [_numero(x) for x in v] == list(range(1, len(v) + 1)))
+                 and not (o.get("soldi") and _NON_SONO_SOLDI.search(nomi[i]))]
         return buone[0] if len(buone) == 1 else None
     testi = [i for i in range(len(nomi)) if (v := piene(i)) and all(isinstance(x, str) and _giorno(x) is None and _numero(x) is None for x in v)]
     return next((i for i in testi if _PERSONE.match(nomi[i])), testi[0] if testi else None)
@@ -259,7 +302,7 @@ def in_fila(righe, ordini: list[dict]) -> str:
             continue
         valori = [r[i] if i < len(r) else None for r in corpo]
         pieni = [v for v in valori if not _vuoto(v)]
-        come = next((f for f in ((_giorno, _numero, _orario) if not o["tipo"] else {"data": (_giorno, _orario), "numero": (_numero,), "ora": (_orario, _giorno)}.get(o["tipo"], ())) if pieni and all(f(v) is not None for v in pieni)), None)
+        come = next((f for f in ((_giorno, _numero, _orario) if not o["tipo"] else {"data": (_giorno, _orario), "numero": (_numero, _prezzo) if o.get("soldi") else (_numero,), "ora": (_orario, _giorno)}.get(o["tipo"], ())) if pieni and all(f(v) is not None for v in pieni)), None)
         come = come or pieni and _in_scala(pieni, o) or None
         if come is None:
             if o["tipo"] in ("data", "numero", "ora") or any(_giorno(v) is not None or _numero(v) is not None for v in pieni):

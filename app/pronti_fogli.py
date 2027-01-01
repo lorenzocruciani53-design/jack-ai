@@ -430,6 +430,22 @@ def _a_parole(quale):
     return [_a_parole(q) for q in quale] if isinstance(quale, list) else quale
 
 
+_GUARDA = re.compile(next(come for che, come in _DETTE if che == "guarda"))
+
+
+_DI_CONTORNO = ("azione", "file", "pc", "cartella", "in", "spiegazione", "mi_aspetto", "perche", "motivo", "mano", "numero", "nome", "intervallo", "da", "a", "quante", "pagina", "foglio_nome", "lingua")
+
+
+def non_si_sa(argomenti: dict) -> str:
+    """«che: celle», con dentro i valori nuovi: una cosa che qui non c'e'. Prima guardava e basta, e valeva come un cambio fatto (1/1/2027). "" = si capisce."""
+    detta = str(argomenti.get("che") or argomenti.get("azione") or "").strip().lower().replace(" ", "_")
+    suoi = [k for k, v in argomenti.items() if k not in DATI and k not in _DI_CONTORNO and v not in (None, "", [], {}, False)]
+    if che_cosa(argomenti) != "guarda" or not detta and not suoi or _GUARDA.search(detta) and not suoi:
+        return ""
+    return (f"NON CAMBIATO ANCORA: pc_foglio non conosce «{detta or suoi[0]}», e il foglio e' rimasto com'era. «che» e' uno di questi: scrivi (una casella: {{\"che\":\"scrivi\",\"casella\":\"B2\",\"valore\":33}}; le righe che dici tu: «quale» o «tutte», «colonna», «valore», anche \"+10%\"), "
+            "compila (tante righe insieme: «righe» con «quale» e le colonne coi valori), aggiungi (righe nuove), togli, colonna, foglio, ordina, grafico, guarda. Rifalla cosi'.")
+
+
 def per_il_pc(argomenti: dict, visti=(), chiesto="") -> dict:
     """Gli argomenti di pc_foglio come li vuole l'azione «foglio» del PC."""
     a = {k: v for k, v in argomenti.items() if k in DATI and v not in (None, [], {})}
@@ -537,6 +553,11 @@ def _json(d: dict) -> str:
 _NON_UGUALE_PER_TUTTI = re.compile(r"\barrotond|\b(?:resta|restano|rimane|rimangono|lascia\w*) (?:a|com)\b|\bround(?:ed|ing)?\b|\b(?:auf|ab)?rund\w*|\barrondi|\bredonde|\barredond", _I)
 
 
+# «Alza i prezzi del 10% e scrivi in alto che valgono da febbraio»: l'altra cosa chiesta non e' il nome delle righe da cambiare (1/1/2027: la chiamata pronta diceva «quale: e scrivi»)
+_UN_ALTRA_COSA = re.compile(r"(?:^|[\s,])(?:e|ed|and|ma|but)?\s?(?:(?:poi|dopo|then|anche)\s)?(?:(?:scriv|mett|cambi|color|evidenzi|arrotond|aggiung|cancell|elimin|rinomin|spost|stamp|salv|mand|invi|conver|ordin|apri|chiud|crea|prepar|lasci|togli|tien|control|guard|calcol)"
+                            r"(?:[aei]|ati|imi|ami|ici|aci|ilo|alo|imelo|amelo|ila|ala|ile|ale|ili|ali|imeli|ameli|imela|amela)|dimmi|dammi|fammi|fanne|fa[i']|mi\s(?:dici|fai|mandi|scrivi|stampi|salvi)|add|write|put|save|print|send|tell|show|round|then)(?!\w).*$|\s(?:e|ma|and|but)\s(?:quell[eioa]|those|the ones)\s.*\b(?:lasci|rest|riman|non|leave|keep).*$", _I | re.S)
+
+
 def _aumento(t: str, file: str, nomi: list[str]) -> str:
     quanto = _di_quanto(t)
     if not quanto or _NON_UGUALE_PER_TUTTI.search(t) or len({m["n"] + m["che"][:1].lower() for m in list(_DI_QUANTO.finditer(t))[:12]}) > 1:   # un «+5%» solo non basta (1/1/2027: «quale: arrotondando ai vicini»)
@@ -544,7 +565,8 @@ def _aumento(t: str, file: str, nomi: list[str]) -> str:
     senza = " ".join(re.sub(r"\b(?:di|del|dell')\s*(?=·)", " ", _DI_QUANTO.sub("·", re.sub(rf"{_FILE}", " ", _TRANNE.sub(" ", t)))).replace("·", " ").split())
     m = _CHI_PRIMA.search(senza) or _CHI_DOPO.search(senza)
     chi = m["chi"].strip(" '\"") if m else ""
-    generico = bool(_GENERICO.fullmatch(liscio(chi))) if m else bool(_TUTTI.search(t))
+    intero, chi = chi, re.sub(r"^(?:su[il]?|sull[aeo]|sugli|dei|delle|degli|ai|alle)\s(?=(?:prezz|cost|import))", "", _UN_ALTRA_COSA.sub("", chi).strip(" ,'\""), flags=_I)
+    generico = bool(_GENERICO.fullmatch(liscio(chi))) or bool(intero) and not chi if m else bool(_TUTTI.search(t))
     if not m and not generico:   # detto in un modo che qui non si riconosce: meglio un vuoto da riempire che tutto il listino cambiato
         chi = "<le parole delle righe da cambiare>"
     prezzi = [n for n in nomi if _PREZZI.search(n)]

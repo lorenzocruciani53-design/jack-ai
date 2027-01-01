@@ -124,5 +124,24 @@ for chiede in (CHIEDE, "Creami una cartella per ogni cliente della lista", "famm
 for chiede in ("Metti le foto di ogni cliente in una cartella", "Dividi i pdf: fai una cartella per ogni anno", "Crea una cartella Foto sul desktop", "Per ogni alunno preparami una cartella con dentro il contratto compilato", "Quante cartelle ci sono per ogni cliente?",
                "Fammi la somma per ogni cliente e salvala nella cartella Conti", "Spostami le fatture: una cartella per ogni fornitore", "Crea un foglio con una riga per ogni cartella"):
     ver(not K.serve(dict(S), chiede, T), "non serve", chiede)
+# il nome al posto del cognome: l'esempio dell'utente e' una prova (1/1/2027: «01 Olga» accanto a «04 Fabbri» che c'era gia')
+COL_NOME = PROG.replace(".split()[0]", ".split()[-1]")
+for prog, gia, seconda, che in ((PROG, {"04 Tarli": []}, False, ""), (COL_NOME, {}, False, "01 Verdolini"), (COL_NOME, {}, True, "01 Verdolini")):
+    try:
+        K.fai(prog, TT, {}, {**VICINO, "gia": gia}, seconda, CHIEDE)
+        no = ""
+    except programmino.Fermo as exc:
+        no = str(exc)
+    ver(che in no and bool(no) is bool(che), "col suo esempio", no)
+SENZA = CHIEDE.replace(", tipo 01 Verdolini", "")
+for seconda in (False, True):
+    try:
+        K.fai(COL_NOME, TT, {}, {**VICINO, "gia": {"04 Tarli": [], "Vecchie": []}}, seconda, SENZA)
+        no = ""
+    except K.Strano as exc:
+        no = str(exc)
+    ver(("04 Tarli" in no and "04 Ugo" in no) is not seconda, "lo stesso numero di una che c'e' gia': lo chiede una volta", no)
+for frase, detto in ((CHIEDE, "01 Verdolini"), ("una cartella per ognuno, per esempio «Bini Fulvio»", "Bini Fulvio"), ("tipo 03 Conti-Rossi.", "03 Conti-Rossi"), ("fammi le cartelle come Marzo 2026", ""), ("col cognome, come ti ho detto ieri", ""), ("tipo 01 Cartella", ""), ("", ""), ("tipo " * 3000, "")):
+    ver(K.esempio(frase, TT) == detto, f"l'esempio: {frase[:50]}", K.esempio(frase, TT))
 ver(not K.serve({}, CHIEDE, T) and not K.serve({**S, "cartelle_per": {}}, CHIEDE, T) and not K.serve(dict(S), CHIEDE, {"a.xlsx": "una riga"}), "solo sul PC, una volta, e con un elenco")
 casa_finta.fine()
