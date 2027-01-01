@@ -83,8 +83,9 @@ def di_che_parla(cerca, righe, sue) -> list[str]:
 
 
 # un valore solo, coi soldi o con un'altra misura: «10 euro», «2 giorni», «12 persone» (la disdetta passava da 2 a 5 giorni, e con lei le prenotazioni, i guasti e le chiavi, 1/1/2027)
-_UN_VALORE = re.compile(r"(?:[€$£]\s?)?(?:\d{1,4}(?:[.,]\d{1,2})?|due|tre|quattro|cinque|sei|sette|otto|nove|dieci|quindici|venti|trenta)\s?(?:€|\$|£|euro?|eur|%|cent\w*|giorn[oi]|settiman[ae]|mes[ei]|ann[oi]|or[ae]|minut[oi]|second[oi]|km|chilometri|m|mt|metri|cm|mm|mq|l|litri|kg|"
-                        r"chil[oi]|g|grammi|etti|person[ae]|post[oi]|volt[ae]|copi[ae]|pezz[oi]|punt[oi]|notti|gradi|days?|weeks?|months?|years?|hours?|minutes?|people)?", _I)
+_UN_VALORE = re.compile(r"(?:(?:almeno|entro|massimo|al massimo|circa|ogni|at least|within)\s)?(?:[€$£]\s?)?(?:\d{1,4}(?:[.,]\d{1,2})?|due|tre|quattro|cinque|sei|sette|otto|nove|dieci|quindici|venti|trenta)\s?(?:€|\$|£|euro?|eur|%|cent\w*|giorn[oi]|settiman[ae]|mes[ei]|ann[oi]|or[ae]|minut[oi]|second[oi]|km|chilometri|m|mt|metri|cm|mm|mq|l|litri|kg|"
+                        r"chil[oi]|g|grammi|etti|person[ae]|post[oi]|volt[ae]|copi[ae]|pezz[oi]|punt[oi]|notti|gradi|days?|weeks?|months?|years?|hours?|minutes?|people)?"
+                        r"(?:\s(?:prima|dopo|in anticipo|d['’]anticipo|di anticipo|di preavviso|al giorno|al mese|all['’]anno|a testa|a persona|a notte|l['’]un[oa]|in advance|before|after|ahead|each|per (?:person|night|day)))?", _I)   # «2 giorni prima», e con la disdetta cambiava anche la prenotazione
 
 
 # «Tutti i 10 euro diventano 12», «tutto quello che costa 10 euro»: le vuole tutte, qualunque cosa ci sia scritto accanto

@@ -2,6 +2,7 @@
 
 Chi ha chiesto di dividere una cartella crede che sia stato diviso tutto. Quali file sono rimasti li' lo sa l'app: c'erano nell'elenco, e nessuno li ha spostati.
 - quali(): i nomi rimasti nella cartella divisa, dello stesso tipo di quelli spostati. [] = nessuno, o non si sa di sicuro;
+- dimenticati(): nel biglietto c'e' scritto dove vanno («dalla 420 alla 424 il mare, però la 422 no»), e l'AI ha spostato solo la 420 e la 421: si spostano prima di rispondere;
 - dillo(): la risposta non ne parla: si aggiunge una riga, nella lingua dell'utente, senza un altro giro.
 Solo regole. Sta sul server."""
 from __future__ import annotations
@@ -45,9 +46,14 @@ def _passi(stato: dict) -> list[tuple[str, dict, str]]:
 
 
 def quali(stato: dict) -> list[str]:
+    return (_diviso(stato) or ([],))[0]
+
+
+def _diviso(stato: dict) -> tuple[list[str], list[str], str, dict] | None:
+    """(rimasti, tutti quelli dell'elenco, la cartella, {dove: quali}). None = non ha diviso niente, o non si sa di sicuro."""
     if not _DIVIDERE.search(str(estranei.intera(stato) or "")[:4000]):
-        return []
-    elenchi, via, dove = {}, {}, {}
+        return None
+    elenchi, via, dove, interi = {}, {}, {}, {}
     for azione, a, esito in _passi(stato):
         cartella = _corto(a.get("cartella"))
         if azione == "elenca" and not a.get("cerca") and cartella not in elenchi and (m := _ELENCO.search(esito[:1200])):
@@ -60,20 +66,78 @@ def quali(stato: dict) -> list[str]:
             if not cartella and len(case := {_corto(re.split(r"[\\/][^\\/]*$", str(f))[0]) for f in file if re.search(r"[\\/]", str(f))}) == 1:
                 cartella = case.pop()
             if any(not isinstance(f, str) or re.search(r"[*?]", f) for f in file):
-                return []   # «*.jpg»: quali erano lo sa il computer
+                return None   # «*.jpg»: quali erano lo sa il computer
             via.setdefault(cartella, set()).update(_corto(f) for f in file)
             if _SPOSTATI.match(esito):
                 dove.setdefault(cartella, {}).setdefault(_corto(a.get("in")), []).extend(file)
+                interi[_corto(a.get("in"))], interi[cartella] = str(a.get("in") or ""), str(a.get("cartella") or "")
         elif azione not in ("elenca", "leggi", "cerca") and not re.match(r"\s*(?:Errore|NON |FERMATO)", esito):
-            return []   # rinominati, zippati, annullati: i nomi di prima non valgono piu'
+            return None   # rinominati, zippati, annullati: i nomi di prima non valgono piu'
     if len(dove) != 1:
-        return []
+        return None
     cartella, gruppi = next(iter(dove.items()))
     spostati = [f for g in gruppi.values() for f in g]
     if len(gruppi) < 2 or len(spostati) < 4 or cartella not in elenchi or cartella in gruppi:
-        return []
+        return None
     tipi = {f.rsplit(".", 1)[-1].lower() for f in spostati if "." in str(f)}
-    return [n for n in elenchi[cartella] if n.lower() not in via[cartella] and n.rsplit(".", 1)[-1].lower() in tipi]
+    return ([n for n in elenchi[cartella] if n.lower() not in via[cartella] and n.rsplit(".", 1)[-1].lower() in tipi], elenchi[cartella], interi.get(cartella, ""),
+            {interi.get(g) or g: file for g, file in gruppi.items()})
+
+
+_FRA = re.compile(r"(?i)\b(?:dall[ao]|dal|da|from|fra|tra)\s(?:(?:la|il|numero|n\.?|foto|img_?)\s?){0,2}(\d{1,6})\s(?:(?:fino|sino)\s)?(?:all[ao]|al|ad?|to|e(?:\sla)?|through)\s(?:(?:la|il|numero|n\.?|foto|img_?)\s?){0,2}(\d{1,6})(?!\d)|(?<![\d/.])(\d{2,6})\s?[-–]\s?(\d{2,6})(?![\d/])")
+_NO = re.compile(r"(?i)\b(?:tranne|eccetto|meno|salvo|esclus[oaie]|a parte|non|not|except)\s(?:per\s)?(?:(?:la|il|le|i|foto|the)\s){0,2}(\d{2,6}(?:\s?(?:,|e|ed|and)\s?(?:(?:la|il|foto)\s)?\d{2,6}){0,12})|"
+                 r"((?:\d{2,6}\s?(?:,|e|ed|and)\s?(?:(?:la|il|foto)\s)?){0,12}\d{2,6})\s(?:no\b|non c['’]entra|esclus[oaie]\b)")
+
+
+def _numero(nome: str) -> int | None:
+    """«IMG_0423.jpg» → 423; «IMG_0421 (1).jpg» → 421."""
+    cifre = re.findall(r"\d{2,6}", re.sub(r"\s?\(\d{1,2}\)$", "", str(nome).rsplit(".", 1)[0]))
+    return int(cifre[-1]) if cifre else None
+
+
+def _della_riga(riga: str) -> tuple[set[int], set[int]]:
+    """I numeri di cui parla una riga, coi tratti «dalla 420 alla 424» contati per intero: (quelli che dice, quelli che stanno solo dentro a un tratto)."""
+    esclusi = {int(x) for m in _NO.finditer(riga) for x in re.findall(r"\d{2,6}", m[1] or m[2])}
+    detti, dentro, resto = set(), set(), riga
+    for m in _FRA.finditer(riga):
+        a, b = (int(m[1]), int(m[2])) if m[1] else (int(m[3]), int(m[4]))
+        if a < b <= a + 300:
+            dentro |= set(range(a, b + 1))
+            resto = resto.replace(m[0], " ")
+    detti = {int(x) for x in re.findall(r"(?<![\d/.,:])\d{2,6}(?![\d/:]|[.,]\d)", resto)}
+    return detti - esclusi, dentro - esclusi
+
+
+def dimenticati(stato: dict) -> str:
+    """Rimasti li', e nel biglietto (o nella richiesta) c'e' scritto dove vanno. "" = niente da spostare."""
+    if not (diviso := _diviso(stato)) or not diviso[0]:
+        return ""
+    fuori, tutti, cartella, gruppi = diviso
+    numeri = {n: _numero(n) for n in tutti}
+    if len({x for x in numeri.values() if x is not None}) < 4:
+        return ""
+    andati = {_corto(f): dove for dove, file in gruppi.items() for f in file}
+    testi = [str(estranei.intera(stato) or "")[:6000], *(str(t)[:20_000] for t in (stato.get("documenti_letti") or {}).values())]
+    da_fare = {}   # (dove, la riga) → quali
+    for riga in (r.strip() for t in testi for r in re.split(r"[\n;]", t)):
+        if not riga or len(riga) > 400 or len(re.findall(r"\d{2,6}", riga)) > 40:
+            continue
+        detti, dentro = _della_riga(riga)
+        suoi = [n for n in tutti if numeri[n] is not None and numeri[n] in detti | dentro]
+        posti = [andati[n.lower()] for n in suoi if n.lower() in andati]
+        if not posti or len(set(posti)) != 1 or dentro and not {min(dentro), max(dentro)} & set(numeri.values()):   # le altre di quella riga sono finite tutte nella stessa cartella
+            continue
+        if restano := [n for n in suoi if n in fuori]:
+            da_fare.setdefault((posti[0], riga), []).extend(restano)
+    visti = [n for file in da_fare.values() for n in file]
+    if not da_fare or len(visti) != len(set(visti)):   # due righe che dicono due posti diversi
+        return ""
+    pezzi = []
+    for (dove, riga), file in list(da_fare.items())[:4]:
+        pezzi.append(f"{', '.join(f'«{n}»' for n in file[:20])}: c'e' scritto «{riga[:200]}», e le altre di quella riga le hai messe in «{dove}». Chiama pc_file_cambia con "
+                     + json.dumps({"azione": "sposta", "file": file[:60], "cartella": cartella, "in": dove}, ensure_ascii=False))
+    return ("Questi file sono rimasti dov'erano, ma dove vanno c'e' scritto: «dalla 10 alla 14» vuol dire anche 11, 12 e 13.\n- " + "\n- ".join(pezzi)
+            + "\nSe uno e' uguale a un altro gia' spostato ed e' da togliere, lascialo. Poi rispondi raccontando tutto quello che hai fatto.")
 
 
 def dillo(stato: dict, risposta):

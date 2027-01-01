@@ -84,8 +84,17 @@ def sistema(a: dict, chiesto) -> dict | None:
     return {k: v for k, v in a.items() if k not in ("cerca", "testo", "dappertutto", "frase_sua")} | {"azione": "scrivi", "testo": resto} | ({"in_fondo": True} if in_fondo else {"cerca": cerca})
 
 
+def _colla_firma(testo) -> tuple[str, list[str]]:
+    """(la riga della data, le altre) di un pezzo di poche righe corte: «Sabaudia, 4 gennaio 2027 / Il presidente / Oreste Marini». ("", []) = non e' una chiusura."""
+    righe = [r.strip() for r in str(testo or "")[:1000].splitlines() if r.strip()]
+    date = [r for r in righe if _di_chiusura(r)]
+    return (date[0], [r for r in righe if r != date[0]]) if 2 <= len(righe) <= 6 and len(date) == 1 and all(len(r) <= 60 for r in righe) else ("", [])
+
+
 def solo_una_data(a: dict, chiesto) -> bool:
-    """Si sta aggiungendo in fondo a un documento una data e basta: prima si guarda se ce n'e' gia' una."""
+    """Si sta aggiungendo in fondo a un documento una data, da sola o con la firma: prima si guarda se ce n'e' gia' una."""
+    if riga := _colla_firma(a.get("testo"))[0]:
+        a = {**a, "testo": riga}
     return (_uno(a).lower().endswith(_DOCUMENTI + _DI_TESTO) and str(a.get("in_fondo")).lower() in ("true", "1", "si", "sì") and bool(_di_chiusura(_sola(a.get("testo"), chiesto)))
             and not _ANCHE_L_ALTRA.search(str(chiesto or "")[:6000]))
 
@@ -139,6 +148,11 @@ def la_vecchia(a: dict, scritto, chiesto="") -> tuple[dict, str] | None:
     """(il cambio da fare, che cosa dirne) quando in fondo c'e' gia' la riga col luogo e la data. scritto: il documento com'e' adesso."""
     righe = [r.strip() for r in str(scritto or "").splitlines() if r.strip()]
     ultime = [(r, m) for r in righe[max(len(righe) - 8, len(righe) // 2):] if len(r) < 90 and (m := _di_chiusura(r)) and _UNA_DATA.match(r) is None]
+    riga, altre = _colla_firma(a.get("testo"))
+    if riga:   # la data nuova e, sotto, la firma che c'e' gia': tutta la chiusura si ritrovava due volte (1/1/2027)
+        if any(liscio(x) not in {liscio(r) for r in righe[-8:]} for x in altre):
+            return None
+        a = {**a, "testo": riga}
     a = {**a, "testo": _sola(a.get("testo"), chiesto)}
     nuova = _UNA_DATA.search(str(a.get("testo") or "")[:200])
     if len(ultime) != 1 or not nuova or sum(r == ultime[0][0] for r in righe) != 1:
