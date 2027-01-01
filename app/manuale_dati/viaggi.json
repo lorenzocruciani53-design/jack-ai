@@ -1138,5 +1138,20 @@
   "anche": ["prima volta su airbnb", "l'host vuole un bonifico", "annullare una prenotazione airbnb", "costi di pulizia airbnb"],
   "sapere": "Si mettono città, date e persone, e si guarda il prezzo totale: alla notte si aggiungono pulizia, servizio e a volte la tassa di soggiorno. Prima di prenotare: recensioni recenti (tante, non solo il voto), mappa, foto, regole della casa, orario d'arrivo. Le condizioni di cancellazione le sceglie chi affitta e sono scritte nell'annuncio: leggerle prima. Un messaggio all'host con una domanda fa capire come risponde. Si paga e si scrive solo dentro il sito. Se all'arrivo la casa è diversa: foto subito e messaggio all'assistenza dal sito.",
   "mai": "Pagare con bonifico o fuori dal sito, neanche con uno sconto: è il segno più comune della truffa della casa che non esiste.",
-  "fonte": "https://news.airbnb.com/it/airbnb-e-polizia-postale-consigli-per-prenotare-evitando-le-truffe"}
+  "fonte": "https://news.airbnb.com/it/airbnb-e-polizia-postale-consigli-per-prenotare-evitando-le-truffe"},
+ {"nome": "Dove andare in vacanza, mese per mese",
+  "chiede": ["dove andare in vacanza a maggio", "dove andare in vacanza a settembre", "dove andare al caldo d'inverno", "dove andare in vacanza a ottobre"],
+  "anche": ["dove fare il primo bagno dell'anno", "mete di mare a giugno", "dove andare a febbraio", "dove conviene andare fuori stagione"],
+  "sapere": "Aprile e maggio: città d'arte, Andalusia, Sicilia, Sardegna, Malta, Cipro, Creta; l'acqua è ancora fresca, più mite alle Canarie (20-22 gradi) e sul Mar Rosso. Giugno: mare ovunque nel Mediterraneo, con meno folla. Luglio e agosto: montagna, Nord Europa, Scozia, Islanda; al mare prezzi più alti. Settembre: il mese migliore per il mare, acqua calda e prezzi più bassi. Ottobre: Sicilia del sud, Creta, Cipro, Marocco. Da novembre a marzo il caldo vero: Canarie (miti), Egitto, Oman, Capo Verde, Thailandia; oppure neve e mercatini. Contano anche giorni, spesa e da dove si parte.",
+  "fonte": "https://siviaggia.it/idee-di-viaggio/dove-andare-mare-maggio-europa/524339/"},
+ {"nome": "Fare la valigia: metodo e lista",
+  "chiede": ["come si fa una valigia", "cosa mettere in valigia per una settimana", "fare la valigia senza pieghe", "lista delle cose da mettere in valigia"],
+  "anche": ["come piegare i vestiti in valigia", "valigia per tre giorni", "cosa non dimenticare in valigia", "fare entrare tutto nel bagaglio a mano"],
+  "sapere": "Prima la lista, guardando il meteo e quanti giorni si sta via. Per una settimana bastano 4 magliette, 2 pantaloni, qualcosa di caldo, una giacca leggera, biancheria per ogni giorno più uno, 2 paia di scarpe, colori che stanno bene insieme. Scarpe e cose pesanti in basso, vicino alle ruote, coi calzini dentro; magliette e jeans arrotolati; camicie piegate sopra, per ultime. Con sé, mai in stiva: documenti, medicine, caricabatterie, batterie, chiavi, soldi, un cambio. Una foto della valigia aperta serve se si perde. Misure e peso si controllano sul sito della compagnia.",
+  "fonte": "https://www.weroad.it/blog/come-fare-la-valigia"},
+ {"nome": "Che cosa portare al mare o in spiaggia",
+  "chiede": ["cosa portare al mare", "cosa mettere nella borsa del mare", "cosa serve in spiaggia", "cosa portare in spiaggia con i bambini"],
+  "anche": ["lista per il mare", "borsa da spiaggia cosa metterci", "giornata in spiaggia libera", "pranzo in spiaggia cosa portare"],
+  "sapere": "In borsa: telo, costume di ricambio e un sacchetto per quello bagnato, crema solare (30 o 50, da rimettere ogni due ore e dopo il bagno), cappello, occhiali, ciabatte, tanta acqua, una maglietta. In spiaggia libera anche ombrellone e sacchetto per i rifiuti. Da mangiare: borsa termica coi ghiaccioli, frutta, panini semplici; niente maionese o uova fuori dal freddo. Utili: scarpette da scoglio, cerotti, caricatore portatile, pochi contanti. Con i bambini: due cambi, maglietta per il bagno, braccioli, ombra dalle 11 alle 16; sotto i 6 mesi mai al sole diretto. Pochi oggetti di valore.",
+  "fonte": "https://www.greenme.it/lifestyle/cosa-portare-in-spiaggia-questestate-consigli-e-idee/"}
 ]

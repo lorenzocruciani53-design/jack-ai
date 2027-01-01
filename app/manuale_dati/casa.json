@@ -165,7 +165,7 @@
   "fonte": "https://www.altroconsumo.it/casa-energia/pulizie/news/abitudini-pulizie-casa"},
  {"nome": "Water incrostato, giallo o marrone sul fondo",
   "chiede": ["il fondo del water è marrone", "linea gialla nel gabinetto", "calcare nella tazza", "incrostazioni di urina nel wc", "il water resta sporco anche se lo spazzolo"],
-  "anche": ["in fondo alla ceramica c'è una riga scura", "la turca ha una patina ocra che non va via", "lo scopettino non leva l'alone nel vaso", "la candeggina non toglie il giallo nel cesso", "depositi duri sotto il bordo del gabinetto", "come sbianco la ceramica del bagno annerita sul fondo", "citrico nella tazza quanto lo lascio agire", "il sanitario sembra sporco anche appena lavato"],
+  "anche": ["togliere il calcare dal water", "in fondo alla ceramica c'è una riga scura", "la turca ha una patina ocra che non va via", "lo scopettino non leva l'alone nel vaso", "la candeggina non toglie il giallo nel cesso", "depositi duri sotto il bordo del gabinetto", "come sbianco la ceramica del bagno annerita sul fondo", "citrico nella tazza quanto lo lascio agire", "il sanitario sembra sporco anche appena lavato"],
   "sapere": "Quasi sempre è calcare che trattiene lo sporco: lo toglie un acido, non la candeggina. Spingere via l'acqua dal fondo con lo scopino, versare 2-3 cucchiai rasi di acido citrico sciolti in 750 millilitri d'acqua calda, lasciare tutta la notte, spazzolare e tirare l'acqua. Sotto il bordo si appoggia carta igienica imbevuta della stessa soluzione. Se è vecchio si ripete più volte. In alternativa un disincrostante per WC, con dose e tempi dell'etichetta.",
   "mai": "La candeggina sbianca lo sporco ma il calcare resta. E nella stessa tazza con un disincrostante acido sprigiona gas tossico.",
   "fonte": "https://www.altroconsumo.it/casa-energia/pulizie/consigli/acido-citrico"},
@@ -1186,5 +1186,16 @@
   "chiede": ["come si stira la seta", "come si stira un vestito di seta", "a che temperatura si stira la seta", "stirare un foulard di seta"],
   "anche": ["stirare una camicetta di seta", "ferro da stiro e seta", "la seta si stira", "stirare i tessuti delicati"],
   "sapere": "Ferro al minimo, un pallino o il programma seta, e si guarda l'etichetta: il ferro barrato vuol dire che non si stira. Si stira al rovescio, col capo ancora un po' umido, mettendo sopra un panno sottile di cotone bianco o un foglio di carta velina. Passate leggere e veloci, senza fermarsi e senza premere. Vapore spento o pochissimo, e niente spruzzi d'acqua: sulla seta possono lasciare aloni. Prima si prova in un punto che non si vede. In viaggio, o per pieghe leggere, basta appendere il capo in bagno mentre si fa una doccia calda.",
-  "fonte": "https://dilei.it/come-fare/come-stirare-seta-senza-rovinarla-trucco-temperatura/1629023/"}
+  "fonte": "https://dilei.it/come-fare/come-stirare-seta-senza-rovinarla-trucco-temperatura/1629023/"},
+ {"nome": "Pulire il bagno: in che ordine e con che cosa",
+  "chiede": ["come si pulisce il bagno", "pulire il bagno a fondo", "in che ordine si pulisce il bagno", "come si puliscono i sanitari"],
+  "anche": ["come togliere il calcare", "togliere il calcare dalla doccia", "pulizie del bagno", "bagno sporco da dove comincio", "disinfettare il bagno", "ogni quanto si pulisce il bagno"],
+  "sapere": "Finestra aperta, guanti, e via tutto quello che è appoggiato. Si comincia dal water: il prodotto deve agire una decina di minuti mentre si fa il resto. Poi dall'alto in basso e dal pulito allo sporco: specchio, lavandino, doccia o vasca, bidet, water con la sua spugna, pavimento per ultimo. Sul calcare anticalcare o aceto, qualche minuto, poi sciacquare; non su marmo e pietra, che si rovinano. La candeggina disinfetta ma non toglie il calcare. Asciugare rubinetti e vetro della doccia evita gli aloni. Di solito basta una volta a settimana, più una passata veloce a water e lavandino.",
+  "mai": "Mescolare la candeggina con anticalcare, aceto o ammoniaca: escono gas tossici.",
+  "fonte": "https://www.cosedicasa.com/fai-da-te/cura-pulizia/come-pulire-bene-bagno-guida-pratica-45073"},
+ {"nome": "Raccolta differenziata: dove si butta che cosa",
+  "chiede": ["come funziona la raccolta differenziata", "dove si butta il cartone della pizza", "dove si buttano gli scontrini", "i bicchieri rotti dove si buttano"],
+  "anche": ["dove si butta", "dove si buttano le pile", "dove si butta l'olio usato", "cosa va nella plastica", "dove si buttano le medicine scadute"],
+  "sapere": "Le regole le decide il Comune: vale la sua guida. Di solito: carta e cartone puliti, senza scontrini né fazzoletti usati; cartone della pizza nella carta se è pulito, se no nell'organico o nel secco secondo il Comune. Plastica: solo imballaggi vuoti (bottiglie, vaschette, flaconi), non giocattoli. Vetro: bottiglie e vasetti; mai ceramica, pirofile, cristallo, lampadine. Organico: avanzi, fondi di caffè. Pile, medicine scadute (in farmacia), olio di frittura, vernici ed elettrodomestici: raccolte a parte o isola ecologica. I rifiuti grossi si ritirano quasi sempre gratis, su appuntamento.",
+  "fonte": "https://conai.org/download/decalogo-della-raccolta-differenziata-di-qualita"}
 ]

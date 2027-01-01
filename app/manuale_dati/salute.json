@@ -1148,5 +1148,20 @@
   "anche": ["cosa mangio se mi brucia lo stomaco", "gastrite a colazione cosa mangiare", "cibi che fanno male allo stomaco", "latte e gastrite"],
   "sapere": "Pasti piccoli e regolari, senza sdraiarsi subito dopo. Di solito vanno bene riso, pasta semplice, pane tostato, patate, pesce e carni magre cotti in modo leggero, verdure cotte, frutta poco acida come banana e mela. Da ridurre: alcol, caffè, bibite gassate, fritti, piccante, cioccolato, agrumi e pomodoro se danno fastidio. Il latte dà sollievo per poco e poi può far aumentare l'acido. Cambia da persona a persona: aiuta un diario di pochi giorni. Fumo e antinfiammatori come l'ibuprofene irritano. Se dura più di due settimane si va dal medico: può servire cercare l'Helicobacter.",
   "mai": "Aspettare se c'è vomito con sangue, feci nere come catrame, dolore fortissimo o dimagrimento: serve subito un medico, o il 112.",
-  "fonte": "https://www.my-personaltrainer.it/alimentazione/alimenti-che-causano-gastrite.html"}
+  "fonte": "https://www.my-personaltrainer.it/alimentazione/alimenti-che-causano-gastrite.html"},
+ {"nome": "Non riuscire a concentrarsi: che cosa aiuta",
+  "chiede": ["non riesco a concentrarmi", "come concentrarsi meglio", "mi distraggo sempre quando studio", "tecnica del pomodoro"],
+  "anche": ["non riesco a concentrarmi sul lavoro", "non riesco a studiare", "leggo e non mi resta niente", "mi distraggo con il telefono"],
+  "sapere": "Prima togliere: telefono in un'altra stanza, notifiche spente, una sola cosa aperta. Poi un compito piccolo e preciso («finire la pagina 12», non «studiare»). Tecnica del pomodoro: 25 minuti su una cosa sola, 5 di pausa in piedi, e dopo quattro giri una pausa lunga. I pensieri che arrivano si scrivono su un foglio e si torna al lavoro. Contano molto sonno, movimento, acqua e pasti: dormire poco è una causa comune. Se dura da settimane, o arriva insieme a tristezza, ansia o molta stanchezza, conviene parlarne col medico.",
+  "fonte": "https://www.unobravo.com/post/difficolta-di-concentrazione-cause-e-rimedi"},
+ {"nome": "Ansia prima di un esame o di un'interrogazione",
+  "chiede": ["ho ansia prima di un esame", "ansia da esame", "ho paura dell'interrogazione", "faccio scena muta all'orale"],
+  "anche": ["mi agito agli esami", "come calmarsi prima di un esame", "la notte prima dell'esame non dormo", "vuoto di memoria all'esame"],
+  "sapere": "Un po' di agitazione è normale e aiuta a stare svegli. Nei giorni prima: ripassare ad alta voce, come all'orale, e fare prove col tempo vero; preparare la sera borsa, documento e strada. La notte prima dormire vale più di un altro ripasso. Poco prima: respirare piano, 4 secondi dentro e 6 fuori, per due o tre minuti. Se viene il vuoto: fermarsi, respirare, chiedere di ripetere la domanda e partire dalla cosa più semplice che si sa. Se l'ansia fa saltare gli esami, toglie il sonno o dà attacchi di panico, aiuta uno psicologo: molte scuole e università lo offrono gratis.",
+  "fonte": "https://www.unobravo.com/post/ansia-da-esame-cause-sintomi-e-strategie-pratiche"},
+ {"nome": "Usare meno il telefono",
+  "chiede": ["come smettere di usare sempre il telefono", "come usare meno il telefono", "sto sempre al telefono", "mettere un limite di tempo alle app"],
+  "anche": ["sono dipendente dal telefono", "passo troppe ore sui social", "smettere di scorrere i video", "ridurre il tempo sullo schermo"],
+  "sapere": "Prima guardare il tempo vero: su Android Impostazioni, Benessere digitale; su iPhone Impostazioni, Tempo di utilizzo. Lì si mette anche un limite alle app che ne prendono di più. Poi rendere scomodo il gesto: via le notifiche di tutto tranne persone e telefonate, social lontani dalla prima schermata o cancellati per una settimana, schermo in bianco e nero. Il telefono in carica fuori dalla camera, con una sveglia normale; niente schermo la prima ora del mattino e l'ultima della sera. Se ci si sta male senza, o si perdono sonno, studio o lavoro, parlarne con uno psicologo.",
+  "fonte": "https://www.ilpost.it/2019/04/06/usare-meno-smartphone/"}
 ]
