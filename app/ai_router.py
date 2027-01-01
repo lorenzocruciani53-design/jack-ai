@@ -245,6 +245,7 @@ from . import da_cercare  # i fatti che a memoria si sbagliano: li cerca l'app, 
 from . import smista  # quando le parole non bastano, un'AI svelta dice se prima di rispondere conviene guardare sul web
 from . import lettere  # disdette, reclami, deleghe: la voce del manuale che serve e la frase da sapere prima di mandarle
 from . import promemoria_detto  # «svegliami alle 7», «ricordami di…»: il giorno e l'ora detti, senza AI
+from . import lista_spesa  # «aggiungi il latte alla lista della spesa»: resta, e si ritrova in ogni chat
 from . import battitura  # «fammi un sudocu»: la frase coi tasti giusti, solo per chi risponde senza AI
 from . import pronte  # le risposte che il programma da' da solo, anche ai numeri detti a parole
 from . import lettere_e_parole  # sillabe, morse, sigle, elenco puntato, dal piu' grande al piu' piccolo: lettera per lettera, senza AI
@@ -3698,7 +3699,7 @@ async def chat_completion(
     # Un grafico coi numeri dati, un sudoku, un cruciverba, le etichette, un timer: li fa il programma, e tornano (da_stampare.py, timer_detto.py, 31/12/2026).
     if (isinstance(user_message, str) and domanda is None and not (image_data_url or video_frames or contestato or luogo_pc or progetto_codice or _IN_LAVORO.get() or _MANO.get())
             and all(prefs.get(k) in (None, "", "it") for k in ("lingua", "lingua_app")) and not lingua_certa(chiesto)
-            and (fatto := await _disegnato(sul_conto, username, prefs, vocale) or (battuta := battitura.corretta(sul_conto)) and await _disegnato(battuta, username, prefs, vocale))):
+            and (fatto := await _la_spesa(chiesto, history, username, vocale) or await _disegnato(sul_conto, username, prefs, vocale) or (battuta := battitura.corretta(sul_conto)) and await _disegnato(battuta, username, prefs, vocale))):
         if significato:
             significato.cancel()
         registro_ai.tipo("senza AI")
@@ -9975,6 +9976,22 @@ async def _lavora_allegati(stato: dict, username: str, presi: list[tuple[str, st
         stato["media"].append(await asyncio.to_thread(media.salva_media, username or "anonimo", tipo, dati))
         stato.setdefault("nomi_file", {})[stato["media"][-1]] = re.sub(r"\s+(?=\.\w+\Z)", "", re.sub(r"\s+", " ", re.sub(r"[\[\]()`*_~!<>]+", " ", col_nome))).strip()[-90:]
     return nuovi, com_e_andata
+
+
+async def _la_spesa(chiesto: str, history: list[dict], username: str, vocale: bool) -> dict | None:
+    """«Aggiungi latte e uova alla lista della spesa» (lista_spesa.py). Chi ha collegato un'app per le cose da fare la usa da li': ci pensa l'AI."""
+    if not username or temporanee.ADESSO.get():
+        return None
+    voluto = lista_spesa.chiesto(chiesto, history) or lista_spesa.chiesto(battitura.corretta(chiesto), history)
+    if not voluto or any(v.get("servizio") in ("google_tasks", "microsoft_todo", "todoist") for v in await asyncio.to_thread(connettori.collegati, username)):
+        return None
+    try:
+        detto, ricevuta = await asyncio.to_thread(lista_spesa.fai, username, *voluto, vocale)
+    except ValueError as exc:
+        detto, ricevuta = f"Non l'ho segnato: {exc}.", ""
+    _evento("testo", detto)
+    return {"reply": detto, "passi": [], "fonti": [], "azioni": [{"aggiungi": "registra_nel_registro"}.get(voluto[0], "elimina_dal_registro")] if ricevuta else [],
+            "ricevute": [{"testo": ricevuta[:160], "visto": True}] if ricevuta else []}
 
 
 async def _disegnato(chiesto: str, username: str, prefs: dict, vocale: bool = False) -> dict | None:

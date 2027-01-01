@@ -479,7 +479,7 @@ TOOLS = [
                 "nel tempo («ho speso 30 euro di benzina», «oggi 5 km di corsa», «segna che peso 72 kg»), o quando "
                 "ti manda la foto di uno scontrino o di una fattura e vuole registrarla: leggila tu e metti una "
                 "voce per il totale (o una per riga, se lo chiede). Categorie brevi e sempre uguali (spese, "
-                "allenamenti, peso...): per le spese metti il tipo nella descrizione (benzina, supermercato). Dopo, "
+                "allenamenti, peso...): per le cose da comprare la categoria e' «lista della spesa», una voce per cosa e senza valore; per le spese metti il tipo nella descrizione (benzina, supermercato). Dopo, "
                 "conferma in una frase cosa hai registrato."
             ),
             "parameters": {
