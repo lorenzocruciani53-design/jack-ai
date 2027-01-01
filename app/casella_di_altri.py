@@ -34,6 +34,8 @@ def fermo(stato: dict, a: dict) -> str:
     sua = next((k for k in righe[0] if _n(k) == colonna), None) if righe else None
     if sua is None:
         return ""
+    if sum(_n(next(iter(r.values()), "")) == cerca for r in righe) == 1:   # «Ada Bini», e nelle note di un altro c'e' «viene con Ada Bini»: la riga e' la sua
+        return ""
     c_e = re.compile(rf"(?<!\w){re.escape(cerca)}(?!\w)")
     dove = [(n, [k for k, v in r.items() if c_e.search(_n(v))]) for n, r in enumerate(righe)]
     trovate = [(n, kk) for n, kk in dove if kk]

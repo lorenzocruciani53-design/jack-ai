@@ -66,4 +66,56 @@ ver(e["nomi"].get("tema (1).docx") == "Borsa Ugo.docx" and "tema.docx" not in e[
 for frase, a in (("Rinominali con cognome e nome, e se sono due uguali a quello più recente aggiungi bis", "recente"), ("Rinominali con cognome e nome. Se ce n'è due della stessa persona tieni l'ultima", "ultimo"), ("Rinominali con cognome e nome", None)):
     ver(((N.forma(frase) or {}).get("doppi") or {"a": None})["a"] == a, "la regola dei doppioni", frase)
 ver(N.senza_le_vecchie({"versioni_vecchie": {"download/temi": {"tema.docx": "x"}}}, {"azione": "sposta", "cartella": "Download/Temi", "file": ["tema.docx"], "in": "Z"})[2].startswith("NON SPOSTATO"), "solo il vecchio: non si sposta")
+# ---- il ricontrollo dell'1/1 sera
+from app import appello as P2  # noqa: E402
+
+TEMA = lambda n, altro="": f"{n}\nTema: il mio paese\nIl mio paese ha una piazza e un fiume.{altro}"  # noqa: E731
+CLASSI = "Classe;Cognome;Nome\n2C;Abete;Lina\n2C;Borsa;Ugo\n2C;Cedri;Ivo\n2C;Duna;Pia\n2D;Faro;Elio\n"
+
+
+def conta(file, elenco=CLASSI, chiede="Dimmi chi non me l'ha ancora mandato", altri=None, dentro=None):
+    s = {"documenti_letti": {"Documenti/elenco.csv": elenco, **(altri or {}), **{f"Download/Temi/{n}": t for n, t in file.items()}}}
+    P2.ricorda(s, "Download/Temi", list(file), dentro)
+    return P2.nota(s, chiede), s
+
+
+CINQUE = {"a.docx": TEMA("Lina Abete"), "b.docx": TEMA("Ugo Borsa"), "c.docx": TEMA("Ivo Cedri"), "d.docx": TEMA("Pia Duna"), "e.docx": TEMA("Elio Faro")}
+senza = lambda *n: {k: v for k, v in CINQUE.items() if k not in n}  # noqa: E731
+n, _ = conta({**senza("b.docx"), "a.docx": TEMA("Lina Abete", " La domenica gioco a pallone con Ugo Borsa.")})
+ver("MANCANO, 1: Borsa Ugo (2C)." in n, "un amico nominato nel tema non l'ha mandato", n)
+n, _ = conta({**senza("b.docx", "a.docx"), "ab.docx": TEMA("Lavoro di Lina Abete e Ugo Borsa")})
+ver("CI SONO TUTTI" in n, "un lavoro fatto in due vale per tutti e due", n)
+n, _ = conta({**senza("b.docx"), "b.docx": TEMA("Compito di Ugo")})
+ver("MANCANO, 1: Borsa Ugo" in n and "In «b.docx» non c'e' il nome intero" in n, "firmato solo Ugo: si dice il file", n)
+n, _ = conta({**senza("b.docx"), "b.docx": TEMA("Ugo D' Amico")}, CLASSI.replace("Abete;Lina", "Abete;Lina Maria").replace("Borsa;Ugo", "D'Amico;Ugo"))
+ver("CI SONO TUTTI" in n, "il secondo nome, e l'apostrofo staccato", n)
+DUE_FOGLI = "[Foglio: 2C]\nCognome | Nome\nAbete | Lina\nBorsa | Ugo\nCedri | Ivo\n[Foglio: 2D]\nCognome | Nome\nDuna | Pia\nFaro | Elio"
+n, _ = conta(CINQUE, DUE_FOGLI)
+ver("CI SONO TUTTI" in n and "Duna Pia (2D)" in n and "Cognome Nome" not in n, "un foglio per classe: i titoli non sono persone", n)
+ver([(p["nome"], p["gruppo"]) for p in P2.persone("Scuola Media Verdolini\nSquadra Rossa\nLina Abete\nUgo Borsa\nSquadra Blu\nIvo Cedri\nPia Duna")] == [("Lina Abete", "Squadra Rossa"), ("Ugo Borsa", "Squadra Rossa"), ("Ivo Cedri", "Squadra Blu"), ("Pia Duna", "Squadra Blu")], "la scuola no, la squadra e' il gruppo")
+for testo, quanti in (("Nome;Telefono\nLina Abete;333\nUgo Borsa;334\nIvo Cedri;335\nPia Duna;336", 4), ("Allievo;Classe\nAbete Lina;2C\nBorsa Ugo;2C", 2), ("Abete Lina 2C\nBorsa Ugo 2C\nCedri Ivo 2D\nDuna Pia 2D", 4), ("Cognome alunno;Nome alunno\nAbete;Lina\nBorsa;Ugo", 2),
+                      ("Nome;Prezzo\nPane;2\nLatte;1\nUova;3\nBurro;2", 0)):
+    ver(len(P2.persone(testo)) == quanti, "l'elenco in un'altra forma", (testo[:30], P2.persone(testo)))
+n, _ = conta(senza("d.docx"), altri={"Documenti/elenco 2D.csv": "Classe;Cognome;Nome\n2D;Lago;Zoe\n2D;Monte;Elio"})
+ver("MANCANO, 3: Duna Pia (2C), Lago Zoe (2D), Monte Elio (2D)" in n and "«elenco 2D.csv»" in n, "due elenchi con le stesse colonne sono uno", n)
+n, _ = conta(CINQUE, CLASSI + "2D;Abete;Lina\n")
+ver("MANCANO, 2: Abete Lina (2C), Abete Lina (2D)" in n and "In «a.docx»" in n, "due Lina Abete e un file solo: non si sa quale", n)
+n, _ = conta({**CINQUE, "a.docx": TEMA("Lina Abete, 2D")}, CLASSI + "2D;Abete;Lina\n")
+ver("MANCANO, 1: Abete Lina (2C)" in n, "lo dice la classe, se l'ha scritta", n)
+n, _ = conta(senza("d.docx"), dentro={"2D": 3})
+ver("Non ho guardato nelle cartelle li' dentro: «2D» (3 file)" in n, "le cartelle dentro non guardate si dicono", n)
+ver(P2.sottocartelle("PC1: Download/Temi: 1 cartella, 3 file.\n- 2D/ (3 file)\n- a.docx — 3 KB") == {"2D": 3}, "le cartelle dell'elenco")
+_, s = conta({k: v for k, v in CINQUE.items() if k not in ("a.docx", "d.docx")})
+for giusta in ("Ecco chi manca e chi c'è:\n- Abete Lina: manca\n- Duna Pia: manca\n- Borsa Ugo: consegnato\n- Cedri Ivo: consegnato", "Mancano Abete Lina e Duna Pia: Borsa Ugo l'ha mandato due volte.", "Non manca più Borsa Ugo. Restano Abete Lina e Duna Pia.",
+               "Mancano Abete Lina e Duna Pia, Borsa Ugo e Cedri Ivo l'hanno mandato.", "Non l'hanno mandato Abete Lina e Duna Pia (Borsa Ugo e Cedri Ivo sì).", "Mancano in due: Abete Lina e Duna Pia. Il tema di Borsa Ugo c'è, ma manca la data.",
+               "Mancano Abete Lina e Duna Pia. Manca la classe di Borsa Ugo, l'ho lasciato fuori.", "| Nome | Chi manca |\n|---|---|\n| Abete Lina | manca |\n| Duna Pia | manca |\n| Borsa Ugo | sì |"):
+    s["appello"].pop("ricordato", None)
+    ver(not P2.manca(s, giusta) and P2.aggiungi(s, giusta) == giusta, "una risposta giusta non si tocca", (giusta, P2.manca(s, giusta), P2.aggiungi(s, giusta)))
+for storta in ("Mancano: Abete Lina, Duna Pia e Borsa Ugo.", "Chi manca:\n- Abete Lina\n- Duna Pia\n- Borsa Ugo"):
+    s["appello"].pop("ricordato", None)
+    ver("Borsa Ugo" in P2.manca(s, storta), "e una sbagliata si'", storta)
+for chiede in ("Quali ragazzi non hanno ancora consegnato il tema?", "Fammi la lista di quelli che non hanno mandato il certificato", "Chi deve ancora consegnare?", "Dimmi quali mancano", "Who's still missing?", "C'è qualcuno che non ha consegnato?", "Hanno consegnato tutti?",
+               "Controlla se ci sono tutti e dimmi i nomi di quelli che mancano", "Dimmi chi ancora mi deve mandare la liberatoria", "Which students haven't submitted yet?"):
+    ver(P2.serve(chiede), "chiesto in un altro modo", chiede)
+ver(not any(P2.serve(x) for x in ("Chi deve portare il dolce sabato?", "Quali sono i mesi più caldi?", "Chi ha mandato il file?", "Ho consegnato tutto", "Chi deve pagare di più?")), "e queste no")
 fine()

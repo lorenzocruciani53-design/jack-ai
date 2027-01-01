@@ -7487,9 +7487,18 @@ async def _chi_manca(stato: dict, pc: dict | None = None, elenco: str = "") -> s
     if elenco:
         cartella, file = nomi_da_esempio.nell_elenco(elenco)
         if cartella and not da_un_file.di_tutti(cartella):
-            appello.ricorda(stato, cartella, file)
+            appello.ricorda(stato, cartella, file, appello.sottocartelle(elenco))
     stato["appello_apre"] = True
     try:
+        if (li := stato.get("appello_li")) and li.get("dentro") and "sotto" not in li and (pc := pc or _pc_scelto(stato, None)) and not isinstance(pc, str):   # tre li ha gia' messi in «2D»
+            li["sotto"] = []
+            for sua in list(li["dentro"])[:8]:
+                altro = await collegamento_pc.chiedi(stato["username"], pc["id"], "file_pc", {"azione": "elenca", "cartella": f"{li['cartella']}/{sua}"}, attesa=40)
+                _dove, file = nomi_da_esempio.nell_elenco(str(altro.get("testo") or ""))
+                buoni = [f for f in file if dentro_i_documenti.leggibile(f, False) and f not in li["file"]][:60]
+                if buoni:
+                    await _letti_tutti(stato, pc, f"{li['cartella']}/{sua}", buoni)
+                    appello.anche(stato, f"{li['cartella']}/{sua}", file)
         foto = bool(stato.get("legge_foto"))
         if (da_aprire := appello.da_leggere(stato, lambda f: dentro_i_documenti.leggibile(f, foto))) and (pc := pc or _pc_scelto(stato, None)) and not isinstance(pc, str):
             await _letti_tutti(stato, pc, stato["appello_li"]["cartella"], da_aprire)
@@ -7772,6 +7781,7 @@ async def _i_cambi_a_regole(stato: dict, doc: str) -> str:
     chiesto = estranei.intera(stato)
     if not stato.get("sul_pc") or stato.get("modo") == "piano" or not cambi_a_regole.serve(stato, chiesto, doc) or isinstance(pc := _pc_scelto(stato, None), str):
         return ""
+    stato.setdefault("cambi_a_regole_visti", set()).add(str(doc).lower())
     stato["cambi_a_regole"], fatti = {}, None
     try:
         dati, _nome, dove = await _il_file_intero(stato, pc, doc)
@@ -7779,12 +7789,14 @@ async def _i_cambi_a_regole(stato: dict, doc: str) -> str:
         if not cc:
             return ""
         _passo(stato, _STATO_STRUMENTI["calcola"])
-        uno, due = await asyncio.gather(_un_programma_di_cambi(stato, chiesto, cc), _un_programma_di_cambi(stato, chiesto, cc, calore=.5))
-        fatti = uno or due
-        if uno and due and not cambi_a_regole.uguali(uno, due):   # un terzo, che guarda dove non sono d'accordo: vale quello che dicono in due
-            print(f"[cambi a regole] non d'accordo: {cambi_a_regole.diversi(uno, due, cc)[:200]!r}")
-            tre = await _un_programma_di_cambi(stato, chiesto, cc, dubbio=cambi_a_regole.diversi(uno, due, cc))
-            fatti = cambi_a_regole.decisi([uno, due, tre or uno])[0]
+        uno, due = await asyncio.gather(_un_programma_di_cambi(stato, chiesto, cc, dove), _un_programma_di_cambi(stato, chiesto, cc, dove, calore=.5))
+        fatti = uno if uno and due and cambi_a_regole.uguali(uno, due) else None
+        if (uno or due) and not fatti:   # un terzo, che guarda dove non sono d'accordo: vale quello che dicono in due
+            dubbio = cambi_a_regole.diversi(uno, due, cc) if uno and due else ""
+            print(f"[cambi a regole] non d'accordo: {dubbio[:200]!r}")
+            tre = await _un_programma_di_cambi(stato, chiesto, cc, dove, dubbio=dubbio)
+            detti = [x for x in (uno, due, tre) if x]
+            fatti = cambi_a_regole.decisi(detti)[0] if len(detti) > 1 else None   # uno solo, e gli altri due dicono che non c'e' niente da cambiare: non si cambia
         if fatti and not fatti["nuovi"]:
             fatti = None
     except Exception as exc:  # noqa: BLE001 - un aiuto in piu' non deve mai far cadere la lettura
@@ -7792,21 +7804,26 @@ async def _i_cambi_a_regole(stato: dict, doc: str) -> str:
         fatti = None
     if not fatti:
         return ""
-    stato["cambi_a_regole"] = {"doc": dove, "fatti": fatti, "pc": pc["id"]}
-    al_posto_suo.promessa(stato, [("pc_foglio", {"file": dove, "che": "scrivi", "valore": cambi_a_regole.PRONTI})])
-    return cambi_a_regole.nota(fatti, cc, dove)
+    solo_dirlo = cambi_a_regole.solo_saperlo(estranei.chiesto(stato))
+    stato["cambi_a_regole"] = {"doc": dove, "fatti": fatti, "pc": pc["id"], "celle": cc, "solo_dirlo": solo_dirlo}
+    if not solo_dirlo:
+        al_posto_suo.promessa(stato, [("pc_foglio", {"file": dove, "che": "scrivi", "valore": cambi_a_regole.PRONTI})])
+    nota = cambi_a_regole.nota(fatti, cc, dove, solo_dirlo)
+    if solo_dirlo:
+        stato.setdefault("letti_pc", []).append(nota)   # i cambi li ha trovati il computer: chi ricontrolla la risposta li trova qui
+    return nota
 
 
-async def _un_programma_di_cambi(stato: dict, chiesto: str, cc: dict, dubbio: str = "", calore: float = 0) -> dict | None:
+async def _un_programma_di_cambi(stato: dict, chiesto: str, cc: dict, doc: str, dubbio: str = "", calore: float = 0) -> dict | None:
     """Il programmino coi cambi, provato. Se si ferma si rifa', una volta."""
     errore, prog, quasi = "", "", None
     for _volta in range(3):
-        prog = cambi_a_regole.codice(await _una_riga(cambi_a_regole.domanda(chiesto, cc, errore, prog, dubbio), _solo_riservate(stato), cambi_a_regole.TEMPO, cambi_a_regole.GETTONI, calore, campo=scelta_ai.RILEGGE, pensa=cambi_a_regole.PENSA))
+        prog = cambi_a_regole.codice(await _una_riga(cambi_a_regole.domanda(chiesto, cc, errore, prog, dubbio, doc), _solo_riservate(stato), cambi_a_regole.TEMPO, cambi_a_regole.GETTONI, calore, campo=scelta_ai.RILEGGE, pensa=cambi_a_regole.PENSA))
         if not prog:
             return quasi
         try:
             quasi = await argini.in_corsia("documenti", cambi_a_regole.fai, prog, cc)
-            if _volta > 1 or not (errore := cambi_a_regole.incoerenti(quasi, cc)):
+            if _volta > 1 or not (errore := await argini.in_corsia("documenti", cambi_a_regole.incoerenti, quasi, cc)):
                 return quasi
             print(f"[cambi a regole] in due posti dice due cose: {errore[:120]!r}")
         except programmino.Fermo as exc:
@@ -7820,8 +7837,10 @@ async def _scrivi_i_cambi(stato: dict, pc: dict) -> str:
     c = stato["cambi_a_regole"]
     if c.get("scritti"):
         return "GIA' FATTO: quei cambi sono gia' scritti tutti nel foglio. Di' all'utente che cosa e' cambiato."
-    tutte = cambi_a_regole.chiamate(c["fatti"], c["doc"])
-    elenco = "\n".join(f"{x['foglio']}, {x['casella']}: {c['fatti']['erano'][x['foglio'], x['casella']]} → {x['valore']}" for x in tutte)
+    if c.get("solo_dirlo"):
+        return "NON CAMBIATO ANCORA: l'utente ha chiesto solo che cosa cambierebbe. Rispondigli coi cambi trovati, e chiedigli se li deve scrivere."
+    tutte = cambi_a_regole.chiamate(c["fatti"], c["doc"], c.get("celle"))
+    elenco = "\n".join(f"{x['foglio']}, {x['casella']}: {c['fatti']['erano'][x['foglio'], x['casella']]} → {x.get('valore', '(vuota)')}" for x in tutte)
     if (modo := stato.get("modo") or permessi_code.PREDEFINITO) != "ignora" and not await _file_sottinteso(stato, modo, "foglio") and (no := await _autorizza(stato, "archivio", "normale", {
             "tipo": "file", "pc": pc["nome"], "cartella": "", "comando": f"{c['doc']}\n{elenco}"[:3000], "perche": ""})):
         return no
@@ -7838,7 +7857,7 @@ async def _scrivi_i_cambi(stato: dict, pc: dict) -> str:
         if prima:
             stato["gia_permessi"] = prima
     c["scritti"] = len(fatte) == len(tutte)
-    detti = "; ".join(f"«{x['foglio']}» {x['casella']}: {x['valore']}" for x, _e in fatte)
+    detti = "; ".join(f"«{x['foglio']}» {x['casella']}: {x.get('valore', '(vuota)')}" for x, _e in fatte)
     return (f"{pc['nome']}: cambiate {len(fatte)} caselle su {len(tutte)} in {c['doc']}, controllato: {detti}. Il resto del foglio e' com'era. Di' all'utente in poche righe che cosa e' cambiato." if fatte else "NON FATTO.")\
         + ("".join(f"\nNON SCRITTA «{x['foglio']}» {x['casella']}: {e[:200]}" for x, e in male) if male else "")
 
