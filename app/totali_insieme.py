@@ -122,6 +122,10 @@ def insieme(stato: dict) -> str:
 # ---- sta per scrivere un totale che in quel documento non c'e'
 
 _COLONNA_TOTALE = re.compile(r"\b(?:total[ei]?|import[oi]|spes[aeo]|costo|cost|euro?|prezzo|da pagare|a pagare|pagat[oa]|amount|betrag|summe|montant|importe|valor)\b|^\s*(?:€|\$|£)\s*$", _I)
+# «La mia parte», «riportate al mese», «senza il canone», «la stima dell'anno»: numeri che nelle bollette non ci sono, e sono giusti (il quarto ricontrollo, 1/1/2027)
+_LA_SUA_PARTE = re.compile(r"\b(?:la |solo la |della )?(?:mia|nostra|sua|tua|loro) parte\b|\bparte (?:mia|sua|tua|nostra)\b|\b(?:io|me|noi|lui|lei) e (?:mi[oa]|su[oa]|l[ao']|il|un[oa']?|[a-z]{3,12})\b[^.;:!?\n]{0,25}\b(?:pag\w+|divid\w+|facciamo|facendo|a met[aà]|uguale|ciascun\w|uno? per uno?)\b|\bdividiamo\b|\bdividere\b|\bcoinquilin\w+|\bun (?:terzo|quarto|quinto)\b|\bdue terzi\b|\bterz[io]\b|\b(?:facciamo|facendo|dividiamo|paghiamo|pagano) (?:uno? per uno?|uguale|insieme|in (?:due|tre|quattro|cinque|sei|\d))\b|"
+                           r"\bin (?:due|tre|quattro|cinque|\d)\b(?!\s(?:fogl|colonn|file|pagin|part|rig|minut|second|giorn|copi))|\b(?:viviamo|abitiamo|siamo) in\b|\b(?:riportat|rapportat|calcolat|ripartit|spalmat|distribuit)\w+|\bbimestral\w*|\btrimestral\w*|\bstim[ae]\b|\bprevision\w*|\bfacendo finta\b|\bipoti\w+|\bsupponendo\b|\bper tutto l'anno\b|\bun anno intero\b|"
+                           r"\b(?:senza|togliendo|togli|tolt[oaie]|tolgo|levando|leva|esclus[oaie]|escludendo|meno) (?:il |lo |la |l'|i |gli |le |quell\w |un |una )?(?:canone|rai\b|iva\b|tass[ae]|quot[ae]|arretrat\w|mor[ae]|spes[ae]|dispositiv\w|trasport\w|bollo|acconto|addizional\w|\d)|\bcanone\b|\bgi[aà] (?:dat[oaie]|pagat[oaie]|versat[oaie])\b|\bho (?:gi[aà] )?(?:dato|pagato|versato) \d|\bquello che (?:pago|devo|metto|spendo|tocca)\b|\bquanto (?:pago|devo|metto|tocca|mi tocca)\b|\btocca a\b|\bmoltiplicat\w+", _I)
 _ALTRI_CONTI = re.compile(r"%|\bper cento\b|\bpercent|\b(?:a testa|a persona|per persona|a famiglia|per famiglia|a coppia|quot[ae]|parti uguali|ciascun[oa]|ognun[oa] (?:di noi|deve|dei|paga)|siamo (?:in )?(?:\d+|due|tre|quattro|cinque|sei|sette|otto|nove|dieci)|"
                           # «quanto viene al mese», «il costo mensile» e' un altro conto; «le bollette mensili», «ogni mese pago le bollette» no
                           r"(?:cost\w{1,3}|medi[ao]|quant[oa]|spes[ae]|speso|spendo|import[oi]|rat[ae]|quot[ae]|viene|totale)\b[^.;:!?\n]{0,25}\b(?:al mese|mensil\w*|bimestral\w*|trimestral\w*|semestral\w*|annu\w*|all['’]\s?anno|(?:in|per) un anno|ogni (?:mese|anno|giorno|settimana)|al giorno|giornalier\w*|a settimana|settimanal\w*)|al (?:litro|chilo|metro|pezzo|kg|km)|centesimi|"
@@ -157,7 +161,7 @@ def _righe_scritte(argomenti: dict) -> list[dict]:
 
 
 # Il nome della colonna dice che e' un altro conto: «Importo per persona», «Costo al mese», «Quota», «Senza IVA».
-_ALTRA_COLONNA = re.compile(r"\b(?:per|a|al|ad|alla|di(?!\s{1,3}(?:gennaio|febbraio|marzo|aprile|maggio|giugno|luglio|agosto|settembre|ottobre|novembre|dicembre|quest\w|ogni|ciascun\w|spesa|\d))|senza|quot[ae]|rat[ae]|rest[oa]|manc\w*|differenz\w*|medi[ao]|iva|imponibile|nett[oi]|scont\w*|spes[ae] di|test[ae]|personal?e?|mensil\w*|annu\w*|each|per person|share)\b", _I)
+_ALTRA_COLONNA = re.compile(r"\b(?:mi[oae]|su[oae]|tu[oae]|nostr[oaie]|parte|bimestral\w*|trimestral\w*|semestral\w*|stimat\w*|previst\w*|stima|per|a|al|ad|alla|di(?!\s{1,3}(?:gennaio|febbraio|marzo|aprile|maggio|giugno|luglio|agosto|settembre|ottobre|novembre|dicembre|quest\w|ogni|ciascun\w|spesa|\d))|senza|quot[ae]|rat[ae]|rest[oa]|manc\w*|differenz\w*|medi[ao]|iva|imponibile|nett[oi]|scont\w*|spes[ae] di|test[ae]|personal?e?|mensil\w*|annu\w*|each|per person|share)\b", _I)
 _NUMERI_A_PAROLE = dict(zip("un uno una due tre quattro cinque sei sette otto nove dieci undici dodici quindici venti trenta quaranta cinquanta cento duecento mille".split(), (1, 1, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 15, 20, 30, 40, 50, 100, 200, 1000)))
 
 
@@ -231,7 +235,7 @@ def _di_lui(riga: dict, documento: dict, testo: str) -> bool:
 def non_suoi(stato: dict, argomenti: dict, chiesto) -> str:
     """«gennaio | 120,50», e la bolletta di gennaio appena letta dice 81,40 (31/12/2026). Solo una riga che parla di un documento solo, con un numero che non sta in nessun posto. "" = si scrive. Una volta sola per le stesse righe."""
     letti = {d: v for d, v in (stato.get("totali_letti") or {}).items() if v["totale"] is not None}
-    if len(letti) < 2 or not isinstance(argomenti, dict) or _ALTRI_CONTI.search(str(chiesto or "")[:6000]):
+    if len(letti) < 2 or not isinstance(argomenti, dict) or _ALTRI_CONTI.search(str(chiesto or "")[:6000]) or _LA_SUA_PARTE.search(str(chiesto or "")[:6000].replace("’", "'")):
         return ""
     nomi = {d: _parole(re.sub(r"\.\w{2,5}$", "", v["nome"])) | _parole(v["chi"]) for d, v in letti.items()}
     solo_sue = {d: pp - set().union(*(altre for e, altre in nomi.items() if e != d)) for d, pp in nomi.items()}

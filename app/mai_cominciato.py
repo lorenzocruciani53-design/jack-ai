@@ -338,6 +338,29 @@ def _promette(risposta: str) -> str:
     return "" if _PIU_AVANTI.search(frase) else frase
 
 
+_RIEMPITIVI = re.compile(r"\b(?:perfetto|certo|certamente|ok(?:ay)?|va bene|ecco|subito|un (?:attimo|momento|secondo|minuto)|(?:dammi|solo) un (?:attimo|momento|secondo|minuto)|ci penso io|grazie|sure|one moment|just a moment|einen moment|un instant|un momento|um momento)\b", _I)
+
+
+_GIA_FATTO = re.compile(r"\b(?:fatto|ho|abbiamo|è stat[oaie]|done|i have|i['’]ve)\b(?!\s(?:un attimo|bisogno|capito))", _I)
+
+
+def solo_una_promessa(stato: dict, risposta) -> str:
+    """«Perfetto, adesso me ne occupo io e sistemo tutto. Un attimo.», ed e' l'ultima risposta: dopo non succede piu' niente (1/1/2027). Che cosa dirgli al suo posto, "" = la risposta dice anche altro."""
+    from . import verita   # solo qui: si appoggia a tutto
+    if not isinstance(risposta, str) or len(risposta) > 600 or any(stato.get(k) for k in ("schermo_fermato", "detto_no", "concluso", "media")) or stato.get("modo") == "piano" or risposta.rstrip("»”\")*_ ").endswith("?"):
+        return ""
+    resto, fatte = risposta, bool(verita._azioni_fatte(stato))   # «Fatto, ho messo la data in fondo.», e l'ha messa: quella e' una risposta
+    for _ in range(4):
+        if not (frase := _promette(resto) or not fatte and verita._frase_promessa(resto)) or _GIA_FATTO.search(frase):   # «Fatto: ho tolto Marco» e' un racconto, e se e' falso lo dice chi lo controlla
+            break
+        if (tolta := re.sub(r"\s+".join(map(re.escape, frase.split())) + r"[^.!?\n]*[.!?…]*", " ", resto, count=1)) == resto:
+            return ""
+        resto = tolta
+    if resto == risposta or len(re.sub(r"[\W_]", "", _RIEMPITIVI.sub(" ", resto))) >= 15:
+        return ""
+    return verita._FATTO_IN_PARTE if fatte else verita.a_mani_vuote(stato)
+
+
 def annuncera(stato: dict, risposta) -> str:
     """In fondo dice che cosa sta per fare, e non lo fa: neanche dopo aver fatto una parte del lavoro. Una volta sola."""
     if not isinstance(risposta, str) or stato.get("spinta_annuncio", 0) >= 2 or not stato.get("sul_pc") or stato.get("schermo_fermato") or stato.get("detto_no") or stato.get("modo") == "piano" or azioni_pc.domanda_vera(risposta):

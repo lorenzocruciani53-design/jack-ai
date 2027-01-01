@@ -88,17 +88,29 @@ _UN_VALORE = re.compile(r"(?:[€$£]\s?)?(?:\d{1,4}(?:[.,]\d{1,2})?|due|tre|qua
 
 
 # «Tutti i 10 euro diventano 12», «tutto quello che costa 10 euro»: le vuole tutte, qualunque cosa ci sia scritto accanto
-_TUTTI_QUELLI = re.compile(r"\btutt[aeio]\s{1,3}(?:(?:i|gli|le|quanti|da)\s{1,3})?(?:\d|prezz\w|import\w|cost\w|quell\w|cio|tariff\w)|\bogni\s{1,3}(?:\d|prezzo|importo|cosa|tariffa)|\bqualunque\b|\b(?:all|every)\s{1,3}(?:the\s{1,3})?(?:\d|[€$£]|price|amount)", _I)
+_TUTTI_QUELLI = re.compile(r"\btutt[aeio]\s{1,3}(?:(?:i|gli|le|quanti|da)\s{1,3})?(?:\d|prezz\w|import\w|cost\w|quell\w|cio|tariff\w)|\btutt[oi]\s{1,3}(?:a|da|passa\w{0,2}|divent\w{1,4}|va|vanno|sale|salgono|scend\w{1,4})\s|\bogni\s{1,3}(?:\d|prezzo|importo|cosa|tariffa)|\bqualunque\b|\b(?:all|every)\s{1,3}(?:the\s{1,3})?(?:\d|[€$£]|price|amount)", _I)
 # «Tutti i prezzi restano uguali», «la tessera lasciala stare»: di quelle righe parla per dire che non si toccano
-_RESTANO = re.compile(r"\b(?:rest(?:a|ano|i|ino|are|er[àa]|eranno)|riman\w{2,8}|lasci\w{1,8}|uguali?|invariat\w|fermi|com['’]è|com['’]e['’]?|come (?:sono|stanno|era|erano)|stess[ieao]|non (?:\w{1,4} )?(?:cambi\w*|tocc\w*|modific\w*|aument\w*|si tocc\w*|si cambi\w*|vann?o)|stays?|same|unchanged|keep|leave)\b|\bno$|^(?:e )?non (?:(?:il|lo|la|le|i|gli) |l['’]|quell)", _I)
+_RESTANO = re.compile(r"\b(?:rest(?:a|ano|i|ino|are|er[àa]|eranno)|riman\w{2,8}|lasci\w{1,8}|uguali?|invariat\w|fermi|com['’]è|com['’]e['’]?|come (?:sono|stanno|era|erano)|stess[ieao]|non (?:\w{1,4} )?(?:cambi\w*|tocc\w*|modific\w*|aument\w*|si tocc\w*|si cambi\w*|vann?o)|stays?|same|unchanged|keep|leave)\b|\bno$|^(?:e )?non (?:per |su |nel |nella )?(?:(?:il|lo|la|le|i|gli) |l['’]|quell)", _I)
 _TRANNE = re.compile(r"\b(?:tranne|eccetto|salvo|a parte|escluso|esclusa|esclusi|escluse|meno che|fuorch[eé]|except|but not)\b", _I)
 # «nel foglio delle iscrizioni», «nel file iscrizione»: e' il nome del file, non quello che costa
 _IL_FILE_DI = re.compile(r"\b(?:file|foglio|documento|cartella|elenco|modulo|tabella|listino|volantino|regolamento|sito|programma)\s{1,3}(?:(?:d(?:i|el|ello|ella|ei|egli|elle)|per|su|chiamat\w|excel|word)\s{1,3}|dell['’]){0,2}(?P<nome>[\w.-]{2,40})", _I)
 _FRASI = re.compile(r"[.;:!?\n]\s|,\s|\b(?:ma|per[òo]|invece|mentre|solo|soltanto|only|but)\b|(?=\b(?:tranne|eccetto|salvo|a parte|esclus[aoei]|fuorch[eé]|except)\b)", _I)
 
 
+# «Tranne la barba tutto passa a 18», detto senza virgola: l'eccezione finisce dove ricomincia l'ordine (il quarto ricontrollo, 1/1/2027: cambiava solo la barba)
+_FINE_ECCEZIONE = re.compile(r"(\b(?:tranne|eccetto|salvo|a parte|esclus[aoei]|fuorch[eé]|except)\b[^.,;:!?\n]{2,60}?)(?<!\bche)\s(?=(?:tutt[oaie]|il resto|l['’]altr[oa]|gli altri|le altre|mett\w{1,4}|porta\w{0,4}|cambia\w{0,4}|pass(?:a|ano|are)|aument\w{1,5}|alza\w{0,3}|diventano|i \d|dove|ogni|everything|all)\b)", _I)
+_TUTTO_MENO = re.compile(r"(\btutt[oaie]\b[^.,;:!?\n]{0,40}?)\smeno\s(?=(?:il|lo|la|le|i|gli)\s|l['’])", _I)
+# «anche la barba», «barba compresa»: si aggiunge alle altre, non e' la sola
+_COMPRESA = re.compile(r"\b(?:anche|pure|compres[oaie]|inclus[oaie]|including|also)\s(?:(?:il|lo|la|le|i|gli|quell\w|the)\s|l['’])?[^\W\d_]{3,}(?:\s(?:e|and)\s(?:(?:il|lo|la|le|i|gli|the)\s|l['’])?[^\W\d_]{3,})?|(?:(?:il|lo|la|le|i|gli)\s)?[^\W\d_]{3,}\s(?:compres|inclus)[oaie]\b(?!\s(?:il|lo|la|le|i|gli|the|quell\w)\b|\sl['’])", _I)
+# «nel listino barba e capelli i 15 euro diventano 18»: fin li' e' il nome del foglio
+_I_TANTI = re.compile(r"\b(?:i|gli)\s\d[\d.,]{0,8}\s?(?:€|euro)?\s(?:diventano|passano|vanno|salgono|scendono|devono)\b", _I)
+_NEL_FOGLIO = re.compile(r"\b(?:nel|nello|nella|sul|sulla|del|della)\s(?:file|foglio|documento|cartella|elenco|modulo|tabella|listino|volantino|regolamento|menu|menù|sito)\b.*$", _I)
+
+
 def _radice(p: str) -> str:
-    return p[:-1] if len(p) > 4 else p
+    """«taglio» e «tagli», «pizza» e «pizze» sono la stessa parola."""
+    corta = re.sub(r"[aeiouàèéìòù]$", "", p)
+    return corta[:-1] if len(corta) > 4 and corta.endswith("i") else corta
 
 
 def _parole(testo: str) -> set[str]:
@@ -116,20 +128,24 @@ def di_altro(cerca, righe, sue, nomi=None) -> tuple[list[int], list[int]]:
     dei_file = _parole(_liscio(re.sub(r"[\W_]+", " ", " ".join(map(str, nomi))))) if nomi is not None else None
     senza_file = lambda t: _IL_FILE_DI.sub(lambda m: " " if dei_file is None or _parole(_liscio(re.sub(r"\.\w{1,5}$", "", m["nome"]))) & dei_file else m[0], t)  # noqa: E731
     si, no, tutte, ferma = set(), set(), False, False
+    detto = _FINE_ECCEZIONE.sub(r"\1, ", _TUTTO_MENO.sub(r"\1 tranne ", detto))
     for frase in _FRASI.split(detto + " "):
         f = _liscio(frase or "")
         if not f:
             continue
         if _TRANNE.match(f):   # «tutti a 12 tranne la tessera»: la tessera no; «tutti uguali tranne la tessera»: la tessera si'
-            ferma = not ferma and not re.search(r"\d", f)
+            ferma = bool(_RESTANO.search(f)) or not ferma and not re.search(r"\d", f)
         else:
             ferma = bool(_RESTANO.search(f))
-        sono = _parole(senza_file(f)) & qualcuna
+        if not ferma and (m := _I_TANTI.search(f)):
+            f = _NEL_FOGLIO.sub(" ", f[:m.start()]) + f[m.start():]
+        vuole_tutte = bool(_TUTTI_QUELLI.search(f))
+        sono = _parole(senza_file(_COMPRESA.sub(" ", f) if vuole_tutte and not ferma else f)) & qualcuna
         if ferma:
             no |= sono
         else:
             si |= sono
-            tutte = tutte or bool(_TUTTI_QUELLI.search(f)) and not sono
+            tutte = tutte or vuole_tutte and not sono
     no -= si
     if tutte:
         si = set()

@@ -302,7 +302,7 @@ _COSE_FATTE = "aggiunt|modificat|corrett|cambiat|aggiornat|creat|implementat|ins
 _POI = r"(?:(?:ora|adesso|anche|quindi|poi|subito|appena|inoltre|infine|pure)\s{1,3}){0,2}"
 _HO_CAMBIATO = re.compile(rf"(?<!non )(?<!non l['’])(?<!non l[eiao] )(?<!non gli )(?<!non [tvmcn][iei] )(?<!se )(?<!se l['’])\b(?:ho|abbiamo)\s{{1,3}}{_POI}(?:provveduto\s{{1,3}}a\w{{0,2}}\s{{1,3}}\w{{4,20}}|finito\s{{1,3}}di\b|fatto(?=\s{{0,2}}[:.!]|\s{{1,3}}(?:tutt|quell|le modific|la modific|il cambi))|(?:{_COSE_FATTE})[oaie]\b)[^.!?\n]{{0,90}}|"
                           # «Aggiunta la funzione», «Fatto!», «Modifica completata», in cima a una frase
-                          rf"(?:^|[.!?:\n]\s{{0,3}})\W{{0,6}}(?:(?:{_COSE_FATTE})[oaie]\s{{1,3}}(?:il|lo|la|i|gli|le|l['’]|un|uno|una|anche|in|nel\w{{0,3}}|tutt\w)\b|(?:ecco |tutto |è )?fatto\b|tutto\s{{1,3}}(?:pronto|a posto|sistemato)\b|(?:la\s{{1,3}})?modific(?:a|he)\s{{1,3}}(?:completat|eseguit|fatt|applicat|salvat|riuscit)[ae]\b)[^.!?\n]{{0,90}}|"
+                          rf"(?:^|[.!?:\n]\s{{0,3}})\W{{0,6}}(?:(?:{_COSE_FATTE})[oaie]\s{{1,3}}(?:il|lo|la|i|gli|le|l['’]|un|uno|una|anche|in|nel\w{{0,3}}|tutt\w)\b|(?:ecco |tutto |è )?fatto\b|tutto\s{{1,3}}(?:pronto|a posto|sistemato)\b|(?:la\s{{1,3}})?modific(?:a|he)\s{{1,3}}(?:completat|eseguit|fatt|applicat|salvat|riuscit)[ae]\b|(?:errore|bug|problema|file|codice|programma)\s{{1,3}}(?:corrett|sistemat|risolt|aggiornat|modificat)o\b(?=\s{{0,3}}(?:[.!]|$|in\s)))[^.!?\n]{{0,90}}|"
                           # «e' stata aggiunta», «e' ora presente nel file»; «e' gia' stata aggiunta» dice che c'era
                           rf"(?<!non )(?:è|sono|e['’])\s{{1,3}}(?:(?:ora|adesso)\s{{1,3}}(?!gi[aà]\b)\w{{3,20}}|(?:(?:ora|adesso)\s{{1,3}})?stat[oaie]\s{{1,3}}(?:{_COSE_FATTE})[oaie])\b[^.!?\n]{{0,90}}|"
                           # «ora noleggio.py ha anche il rientro», «il programma adesso gestisce»
@@ -347,6 +347,24 @@ def al_lavoro(stato: dict) -> bool:
     return bool(_strumento(stato) and _passi(stato))
 
 
+# «Nessun file è stato modificato», «la funzione c'è già: è stata scritta alla riga 4», «ho finito di leggere»: dicono la verita' (il quarto ricontrollo, 1/1/2027)
+_PRIMA_NEGA = re.compile(r"\b(?:nessun\w{0,2}|niente|nulla|non|mai|senza|n[eé]|gi[aà]|no|not|never|already|se|quando|forse)\b", _I)
+_DENTRO_NEGA = re.compile(r"\b(?:niente|nulla|nessun\w{0,2}|gi[aà]|already|nothing)\b|\bnon\s(?:stampa|funziona|parte|va|fa|trova|serve|c['’]è)|\bfinito\s{1,3}di\s{1,3}(?:legger|guardar|controllar|veder|analizzar|esaminar|studiar|cercar)|"
+                          r"\b(?:mess|scritt|preparat|aggiunt|riportat|lasciat)[oaie]\s{1,3}(?:qui|qua|sotto|di seguito|in fondo alla risposta)\b|\brisolto il dubbio\b", _I)
+_DI_ALTRI = re.compile(r"\b(?:da te|da lei|dall['’]autore|da chi l['’]ha|da (?:qualcun\w|altri|un altro)|nella versione (?:di|del|prec)\w*|ieri)\b", _I)
+_ADESSO = re.compile(r"\b(?:ora|adesso|now)\b", _I)
+
+
+def _ho_cambiato(testo: str) -> re.Match | None:
+    """La prima frase che racconta davvero di aver cambiato i file."""
+    for m in _HO_CAMBIATO.finditer(testo):
+        davanti = re.split(r"[.!?\n]", testo[max(0, m.start() - 200):m.start()])[-1]
+        if _PRIMA_NEGA.search(davanti) or _DI_ALTRI.search(m[0]) and not re.match(r"(?i)\W*(?:ho|abbiamo)\b", m[0]) or _DENTRO_NEGA.search(m[0] if _ADESSO.search(m[0][:60]) or re.match(r"(?i)\W*(?:ho|abbiamo)\b", m[0]) and not re.search(r"(?i)\b(?:e|ma|poi)\b.*\b(?:niente|nulla|nessun|gi[aà])", m[0]) else ""):
+            continue
+        return m
+    return None
+
+
 def detto_e_non_fatto(stato: dict, risposta) -> str:
     """Racconta di aver cambiato i file della cartella, e in questa richiesta nessuno strumento ha scritto niente. "" = l'ha fatto, o non si sa."""
     if not (strumento := _strumento(stato)) or not _si_puo(stato, risposta):
@@ -354,7 +372,7 @@ def detto_e_non_fatto(stato: dict, risposta) -> str:
     passi = _passi(stato)
     if not passi or any(s not in _SOLO_GUARDANO and not _ANDATA_MALE.match(e) for s, _a, e in passi) or not _da_scrivere_nei_file(stato):
         return ""
-    m = _HO_CAMBIATO.search(_BLOCCO.sub(" ", risposta[:8000]))
+    m = _ho_cambiato(_BLOCCO.sub(" ", risposta[:8000]))
     if not m:
         return ""
     letti = list(dict.fromkeys(str(a.get("percorso")) for s, a, e in passi if s.startswith("leggi_file") and a.get("percorso") and not _ANDATA_MALE.match(e)))
@@ -367,7 +385,7 @@ def senza_il_fatto(stato: dict, risposta: str) -> str:
     blocchi = list(_BLOCCO.finditer(risposta))
     testo = _BLOCCO.sub(lambda m: f"\x00{next(i for i, b in enumerate(blocchi) if b.start() == m.start())}\x00", risposta)
     for _ in range(12):
-        if not (m := _HO_CAMBIATO.search(testo)):
+        if not (m := _ho_cambiato(testo)):
             break
         inizio = max((x.end() for x in re.finditer(r"[.!?]\s|\n|\x00", testo[:m.start() + 1])), default=0)
         fine = next((m.end() + x.end() for x in re.finditer(r"[.!?:](?=\s|$)|(?=[\n\x00])", testo[m.end():])), len(testo))

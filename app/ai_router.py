@@ -6264,7 +6264,7 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
             a["file"] = [li]
         if azione == "scrivi" and "dati" not in a and stato.get("fogli_visti") and (suo := pronti_fogli.al_suo_posto(estranei.intera(stato), [{"righe": tabelle_scritte.dal_testo(a.get("testo"))}], stato["fogli_visti"])):
             return pronti_fogli.E_IL_SUO + await _esegui_file(stato, pronti_fogli.NOME, {**suo, "azione": "foglio"})   # la tabella intera scritta come testo dentro a un .xlsx
-        if azione == "scrivi" and str(a.get("in_fondo")).lower() not in ("true", "si", "sì", "1") and not lavoro_pc.da_aggiungere(chiesto):
+        if azione == "scrivi" and not any(str(a.get(k)).lower() in ("true", "si", "sì", "1") for k in ("in_fondo", "in_cima")) and not str(a.get("cerca") or "").strip() and not lavoro_pc.da_aggiungere(chiesto):   # «cerca»: una riga sotto a quella, nel file che c'e'
             quale = a["file"] if isinstance(a.get("file"), str) else next((str(x) for x in a.get("file") or []), "")
             if no := nella_cartella.non_e_un_testo(quale, a.get("testo")):
                 return no
@@ -6349,6 +6349,10 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
             if not in_ordine.gia_visti(stato, azione, a):
                 a["chiesto"] = lavoro_pc.parole(estranei.chiesto(stato))
     if nome == "pc_file_leggi":
+        if azione == "elenca" and isinstance(a.get("cartella"), str) and re.search(r"[\\/]", a["cartella"].rstrip("\\/")) and nella_cartella.nomi_piu_lunghi(a["cartella"], estranei.intera(stato)):   # «fatture da pagare», e c'e' anche «fatture» (1/1/2027)
+            sopra = await collegamento_pc.chiedi(utente, pc["id"], "file_pc", {"azione": "elenca", "cartella": re.sub(r"[\\/][^\\/]+$", "", a["cartella"].rstrip("\\/"))}, attesa=40)
+            if piu_giusta := nella_cartella.quella_intera(a["cartella"], estranei.intera(stato), sopra.get("testo")):
+                a = {**a, "cartella": piu_giusta}
         if azione == "cerca" and (lavoro_pc.c_e_scritto(estranei.chiesto(stato)) or parole_vicine.non_lo_sa(estranei.chiesto(stato))):   # «in quale documento c'è scritto…»: si cerca anche dentro
             a["dentro"] = True
         if azione == "cerca" and (vicine := parole_vicine.di([*re.findall(r"[^\W_]+", str(a.get("cerca") or "")[:300].lower()), *(a.get("parole_sue") or [])])):   # «salotto» e «soggiorno»
@@ -10331,7 +10335,7 @@ async def _finale(stato: dict, msg: dict) -> dict:
         else:
             # Anche il secondo tentativo non ha prodotto nulla: meglio una
             # risposta chiara all'utente che un errore tecnico.
-            content = "Non sono riuscito a formulare una risposta a questa richiesta: puoi riprovare o riformulare la domanda?"
+            content = a_mani_vuote(stato) if stato.get("sul_pc") else "Non sono riuscito a formulare una risposta a questa richiesta: puoi riprovare o riformulare la domanda?"
     else:
         content = await _alla_misura(stato, await _secondo_parere(stato, content))
         # Ultima difesa: «inviato», «creato», «salvato» che nessuno strumento ha fatto non arrivano all'utente. Prima via le scuse a un controllo che

@@ -130,7 +130,7 @@ def coppie(chiesto, righe: list[list[str]]) -> list[tuple[int, int, float]]:
         if _RELATIVO.search(frase) or any(not _una_persona(righe[nomi[m[0]][0]][nomi[m[0]][1]]) and (d := re.match(r"\s{1,2}([^\W\d_]{4,})", frase[m.end():])) and not _DOPO_LA_VOCE.match(d[1]) and not trova.match(frase, m.end() + d.start(1)) for m in trova.finditer(frase)):   # «taglio donna 25», e nel foglio c'e' «Taglio»: non e' lui
             continue
         frase = _DA_A.sub("", frase)
-        pezzi = [(m.start(), "n", nomi[m[0]]) for m in trova.finditer(frase) if set(m[0].split()) & casella_di_chi._DI_PERSONA or not casella_di_chi._DICE_DOVE.search(frase[max(0, m.start() - 40):m.start()])]   # «70 euro di benzina tornando a casa»: la riga «Casa» non c'entra (1/1/2027)
+        pezzi = [(m.start(), "n", nomi[m[0]]) for m in trova.finditer(frase) if set(m[0].split()) & casella_di_chi._DI_PERSONA or not casella_di_chi._DICE_DOVE.search(frase[max(0, m.start() - 40):m.start()]) and not casella_di_chi.voce_di_un_altra(frase[:m.start()])]   # «70 euro di benzina tornando a casa»: la riga «Casa» non c'entra (1/1/2027)
         for m in _NUMERO.finditer(frase):
             v = _valore(m[1])
             if v is None or _NON_UN_VALORE.search(frase[max(0, m.start() - 12):m.start()]) or _DOPO_NON.match(frase, m.end()) or 1990 <= v <= 2100 and not re.match(r"\s?(?:€|euro)", frase[m.end():m.end() + 6]):
@@ -228,7 +228,7 @@ def fermo(stato: dict, a: dict, chiesto, prova: str = "") -> str:
             if not padroni or n in {c[0] for c in padroni}:
                 continue
             nome = righe[n][_chiave(righe[n])]
-            if n not in sue and any(len(p) >= 4 and re.search(rf"(?<!\w){re.escape(p)}(?!\w)", detto) for p in re.findall(r"\w+", liscio(nome))):   # l'ha nominata senza dire quanto: puo' volere lo stesso numero
+            if n not in sue and (casella_di_chi.la_dice(nome, detto, [righe[c[0]][c[1]] for c in cc]) or any(len(p) >= 4 and re.search(rf"(?<!\w){re.escape(p)}(?!\w)", detto) for p in re.findall(r"\w+", liscio(nome)))):   # l'ha nominata senza dire quanto: puo' volere lo stesso numero
                 continue
             gia, mai = stato.setdefault("numero_detto", set()), n not in sue and not anche_altre(detto)   # «Barba» non l'ha nominata nessuno, e non ha detto «tutte»: insistere non basta
             if (foglio, n, v) in gia and not (mai and stato.get("numero_fermato", 0) < 3):

@@ -145,6 +145,14 @@ def _e_testata(riga: list[str]) -> bool:
     return len(piene) > 1 and 2 * buone >= len(piene)
 
 
+_DI_COLONNA = frozenset("voce voci nome nomi nominativo cognome mese anno prodotto prodotti articolo articoli descrizione categoria data giorno cliente clienti socio servizio servizi corso materia codice numero n name item product month category description".split())
+
+
+def _un_dato_in_cima(x: list[str], y: list[str]) -> bool:
+    """«Acconto | 2000» e sotto «Acconto | 1950»: sembrano anni, e sono soldi cambiati (il quarto ricontrollo, 1/1/2027: la riga spariva dal confronto). «Voce | 2025» e «Voce | 2026» no."""
+    return bool(x and y) and _liscio(x[0]) == _liscio(y[0]) and _liscio(x[0]) not in _DI_COLONNA and any(a != b and re.fullmatch(r"(?:19|20)\d\d", (a if re.fullmatch(r"(?:19|20)\d\d", a.strip()) else b).strip()) and re.search(r"\d", a) and re.search(r"\d", b) for a, b in zip(x[1:], y[1:]))
+
+
 def _di_fila(valori: list[str]) -> bool:
     return len(valori) > 1 and [v.strip(".)° ") for v in valori] == [str(i) for i in range(1, len(valori) + 1)]
 
@@ -245,6 +253,8 @@ def _a_colonne(a: list[str], b: list[str], na: str, nb: str, comuni_anche: bool,
     totali = [{i for i, r in enumerate(righe) if _e_totale(r, sep, i == len(righe) - 1)} for righe in (a, b)]
     ra, rb = ([c for i, r in enumerate(righe) if i not in t and len(c := _celle(r, sep, colonne)) == colonne] for righe, t in zip((a, b), totali))
     qui, li = (bool(len(r) > 1 and _e_testata(r[0])) for r in (ra, rb))
+    if (qui or li) and ra and rb and _un_dato_in_cima(ra[0], rb[0]):
+        qui = li = False
     testa, altra = ra[0] if qui else None, rb[0] if li else None
     forse = "" if qui or li or not ra or not rb or [_liscio(x) for x in ra[0]] != [_liscio(x) for x in rb[0]] or any(re.search(r"\d", x) for x in ra[0]) or sep not in "|\t;," or ra[0][-1].endswith("spuntato") else ", ".join(ra[0])
     ra, rb = ra[qui:], rb[li:]

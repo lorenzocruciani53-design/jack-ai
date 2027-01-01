@@ -9,17 +9,34 @@ from __future__ import annotations
 
 import re
 
+from .quale_riga import liscio
+from .stazioni import NOMI, SENZA_STAZIONE
+
 _I = re.IGNORECASE
 _MESI = "gennaio febbraio marzo aprile maggio giugno luglio agosto settembre ottobre novembre dicembre".split()
 _DATA = rf"(?:(?P<g>\d{{1,2}})(?:°|º|esimo)?\s{{1,3}}(?P<m>{'|'.join(_MESI)})\s{{1,3}}(?P<a>\d{{4}})|(?P<g2>\d{{1,2}})(?P<s>[/.-])(?P<m2>\d{{1,2}})(?P=s)(?P<a2>\d{{4}}|\d{{2}}))"
 _UNA_DATA = re.compile(_DATA, _I)
-# «Sabaudia, 12 marzo 2024», «Pisa, li' 12/03/2024», «Data: 12 marzo 2024». Senza niente davanti puo' essere il titolo di un giorno di un diario
-_CHIUSURA = re.compile(rf"\s*(?P<luogo>(?!(?:luned|marted|mercoled|gioved|venerd|sabato|domenica|dal |al |entro |scad))[^\W\d_][^\d,:\n]{{1,40}}(?:[,:]|\s(?=l[iì]\b)|\s(?=il\b)|\s(?=addì))\s{{0,3}}(?:l[iì]['’]?\s{{1,2}}|il\s{{1,2}}|add[iì]['’]?\s{{1,2}})?){_DATA}\s*\.?\s*", _I)
-_SOLO_DATA = re.compile(rf"\s*(?:[^\W\d_][^\d,:\n]{{1,40}}[,:]\s{{0,3}})?(?:l[iì]['’]?\s{{1,2}}|il\s{{1,2}}|add[iì]['’]?\s{{1,2}})?{_DATA}\s*\.?\s*", _I)
-_IN_FONDO = re.compile(r"\b(?:in fondo|alla fine|in calce|in basso|a pi[eè] di pagina|(?:come|nell['’])\s?ultima riga|at the (?:end|bottom))\b", _I)
+# «Sabaudia, 12 marzo 2024», «Pisa, li' 12/03/2024», «Data: 12 marzo 2024». Il posto deve essere un posto vero: «Anna, 3 marzo 1980», «Scadenza: 31/12/2027», «Nata a Roma, 12 marzo 1980» hanno la stessa forma e non
+# sono la data del documento (aggiungendo Ugo fra i compleanni spariva quello di Anna: il quarto ricontrollo, 1/1/2027)
+_CHIUSURA = re.compile(rf"\s*(?:(?P<luogo>[^\W\d_][^\d,:\n]{{1,40}}?)\s?[, ]\s{{0,3}}(?P<li>l[iì]['’]?\s{{1,2}}|add[iì]['’]?\s{{1,2}}|il\s{{1,2}})?|(?:in )?data:?\s{{1,3}})?{_DATA}\s*\.?\s*", _I)
+# «In fondo alla lista dei partecipanti», «alla fine dell'articolo 2»: in fondo a quel pezzo, non al documento.
+_IN_FONDO = re.compile(r"\b(?:in fondo|alla fine|in calce|in basso|a pi[eè] di pagina|(?:come|nell['’])\s?ultima riga|at the (?:end|bottom))\b"
+                       r"(?!\s(?:a|al|allo|alla|all['’]|ai|agli|alle|di|del|dello|della|dell['’]|dei|degli|delle|of|to)\s?(?!(?:tutto|(?:quest|quel|il|lo|la|the|this)\w{0,2}['’]?\s?)?(?:document|file|foglio|pagina|testo|tutto|regolament|letter|contratt|verbal|modul|volantin|avvis|word|nota|appunt|page|letter)\w*)[^\W\d_])", _I)
 _ANCHE_L_ALTRA = re.compile(r"\b(?:sotto a(?:lla)?|accanto a(?:lla)?|dopo|lascia\w*|tieni|oltre a)\b[^.;!?\n]{0,30}\b(?:data|quella|vecchia|firma)\b|\b(?:un['’]altra|una seconda|anche la) data\b", _I)
 _DOCUMENTI = (".docx", ".odt")
 _DI_TESTO = (".txt", ".md")
+
+
+def _un_posto(luogo) -> str:
+    """«Sabaudia» → «sabaudia», se e' un paese o una citta' vera. "" se no."""
+    nome = re.sub(r"[^a-z]+", "_", liscio(str(luogo or ""))).strip("_")
+    return nome if len(nome) > 1 and (nome in NOMI or nome in SENZA_STAZIONE or any(n.startswith(nome + "_") for n in NOMI)) else ""
+
+
+def _di_chiusura(riga) -> re.Match | None:
+    """La riga col luogo e la data, o con «Data: …», o la data da sola."""
+    m = _CHIUSURA.fullmatch(str(riga or "")[:200])
+    return m if m and (not m["luogo"] or _un_posto(m["luogo"]) or re.match(r"(?i)l[iì]|add", m["li"] or "") and len(m["luogo"].split()) < 4) else None
 
 
 def _uno(a: dict) -> str:
@@ -57,7 +74,7 @@ def sistema(a: dict, chiesto) -> dict | None:
 
 def solo_una_data(a: dict, chiesto) -> bool:
     """Si sta aggiungendo in fondo a un documento una data e basta: prima si guarda se ce n'e' gia' una."""
-    return (_uno(a).lower().endswith(_DOCUMENTI + _DI_TESTO) and str(a.get("in_fondo")).lower() in ("true", "1", "si", "sì") and bool(_SOLO_DATA.fullmatch(str(a.get("testo") or "")[:200]))
+    return (_uno(a).lower().endswith(_DOCUMENTI + _DI_TESTO) and str(a.get("in_fondo")).lower() in ("true", "1", "si", "sì") and bool(_di_chiusura(a.get("testo")))
             and not _ANCHE_L_ALTRA.search(str(chiesto or "")[:6000]))
 
 
@@ -75,11 +92,13 @@ def _come_quella(vecchia: re.Match, nuova: re.Match) -> str:
 def la_vecchia(a: dict, scritto) -> tuple[dict, str] | None:
     """(il cambio da fare, che cosa dirne) quando in fondo c'e' gia' la riga col luogo e la data. scritto: il documento com'e' adesso."""
     righe = [r.strip() for r in str(scritto or "").splitlines() if r.strip()]
-    ultime = [(r, m) for r in righe[max(len(righe) - 8, len(righe) // 2):] if len(r) < 90 and (m := _CHIUSURA.fullmatch(r))]
+    ultime = [(r, m) for r in righe[max(len(righe) - 8, len(righe) // 2):] if len(r) < 90 and (m := _di_chiusura(r)) and _UNA_DATA.match(r) is None]
     nuova = _UNA_DATA.search(str(a.get("testo") or "")[:200])
     if len(ultime) != 1 or not nuova or sum(r == ultime[0][0] for r in righe) != 1:
         return None
     riga, m = ultime[0]
+    if (suo := _di_chiusura(a.get("testo"))) is None or suo["luogo"] and _un_posto(suo["luogo"]) != _un_posto(m["luogo"]):   # un altro posto, o un'altra cosa: resta un'aggiunta
+        return None
     data = _UNA_DATA.search(riga)
     if not 1 <= int(nuova["g"] or nuova["g2"]) <= 31 or nuova["m2"] and not 1 <= int(nuova["m2"]) <= 12:
         return None

@@ -224,6 +224,28 @@ def serve(stato: dict, chiesto) -> bool:
     return bool(stato.get("letti_dove") or stato.get("programma_nominato") or lavoro_pc.cartella_chiesta(chiesto) or lavoro_pc.e_uso(chiesto))
 
 
+_FINO_A = re.compile(r"[,.;:!?)(\n»\"”“«]")
+
+
+def nomi_piu_lunghi(cartella, chiesto) -> list[str]:
+    """«Nella cartella fatture da pagare dimmi il totale», e si apriva «fatture», che c'e' anche lei (il quarto ricontrollo, 1/1/2027). I nomi piu' lunghi detti dall'utente, dal piu' lungo: quale c'e' davvero lo dice il computer."""
+    nome, detto = re.split(r"[\\/]", str(cartella or "").rstrip("\\/"))[-1].strip(), " ".join(str(chiesto or "")[:3000].split())
+    if not 2 <= len(nome) <= 60:
+        return []
+    for m in re.finditer(rf"(?i)\b(?:cartella|sottocartella|folder|dossier)\s(?:chiamata\s|che si chiama\s)?[«\"“]?{re.escape(nome)}(?=\s)", detto):
+        if _DOPO_DI_LEI.match(detto[m.end():]):   # «la cartella Nuove dei Documenti»: il nome e' finito
+            continue
+        altre = _FINO_A.split(detto[m.end():m.end() + 90])[0].split()[:6]
+        return [f"{nome} {' '.join(altre[:n])}" for n in range(len(altre), 0, -1)]
+    return []
+
+
+def quella_intera(cartella, chiesto, elenco) -> str:
+    """La cartella col nome piu' lungo fra quelle che ci sono («- fatture da pagare/ (2 file)»). elenco: com'e' la cartella sopra. "" = va bene quella."""
+    ci_sono = {liscio(n): n for n in re.findall(r"(?m)^- ([^\n/]{1,120})/", str(elenco or ""))}
+    return next((re.sub(r"[^\\/]+$", "", str(cartella).rstrip("\\/")) + ci_sono[liscio(n)] for n in nomi_piu_lunghi(cartella, chiesto) if liscio(n) in ci_sono), "")
+
+
 def _dei_letti(stato: dict) -> str:
     """La cartella dei file che ha letto per farlo, se e' una sola: l'Excel delle ricevute sta con le ricevute."""
     dove = {re.sub(r"[\\/][^\\/]*$", "", str(p)) for p in (stato.get("letti_dove") or {}).values() if re.search(r"[\\/]", str(p))}

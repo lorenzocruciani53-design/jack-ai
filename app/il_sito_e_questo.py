@@ -23,8 +23,10 @@ _NOTI = re.compile(r"(?:amazon|ryanair|easyjet|wizz\w*|ita|trenitalia|italo|flix
 _SITO_E_NOME = re.compile(r"\b(?i:sito)\s{1,3}(?:(?i:web|internet|di|d[ae]l|dell[ao])\s{1,3}|(?i:dell)['’])?([\w'’-]{2,40})")
 _FRA_VIRGOLETTE = re.compile(r"[«“\"][^»”\"\n]{1,200}[»”\"]|(?<!\w)['‘][^'’‘\n]{2,80}['’](?!\w)|[\w.+-]{1,60}@[\w.-]{1,80}")
 # «sul sito di Leaflet», «nel sito del comune»: di un altro, a meno che la cartella aperta si chiami cosi'
-_IL_SITO_DI = re.compile(r"\b(?i:sito)\s{1,3}(?:web\s{1,3})?(?:(?P<di>di|d['’]|of)|dell['’]|dell[oae]|degli|dei|del(?=\s))\s{0,3}(?P<chi>[\w'’-]{2,40})")
-_UN_UFFICIO = re.compile(r"(?:comun|operator|ospedal|fornitor|inps|inail|agenzi|banc|post[ae]|region|provinc|asl|scuol|universit|minister|gestor|corrier|assicuraz|compagni|produttor|motorizz|stat[oi]|govern|catast|camera|tribunal|ferrov|tren[io]|aere[io]|autobus|pullman|traghett|vol[oi]|telefon|gas\b|luce\b|acquedott|"
+_IL_SITO_DI = re.compile(r"\b(?i:sito)\s{1,3}(?:web\s{1,3})?(?:(?P<di>di|d['’]|of)|dell['’]|dell[oae]|degli|dei|del(?=\s))\s{0,3}(?:(?i:mi[oa]|nostr[oa]|su[oa])\s{1,3})?(?P<chi>[\w'’-]{2,40})")
+# «Nel sito della palestra cambia il mio numero di telefono»: e' la sua scheda li' dentro. «Nel sito cambia il mio numero» e' la sua pagina (il quarto ricontrollo, 1/1/2027)
+_I_MIEI_DATI = re.compile(r"\b(?:il\s{1,3}mio|la\s{1,3}mia|i\s{1,3}miei|my)\s{1,3}(?:nuov\w\s{1,3})?(?:numero|telefono|cellulare|mail|email|e-mail|indirizzo|recapito|dati|iban|cognome|nome|password|foto|phone|address)\b", _I)
+_UN_UFFICIO = re.compile(r"(?:condomin|amministrat|commercialist|comun|operator|ospedal|fornitor|inps|inail|agenzi|banc|post[ae]|region|provinc|asl|scuol|universit|minister|gestor|corrier|assicuraz|compagni|produttor|motorizz|stat[oi]|govern|catast|camera|tribunal|ferrov|tren[io]|aere[io]|autobus|pullman|traghett|vol[oi]|telefon|gas\b|luce\b|acquedott|"
                         r"supplier|bank|council|hospital|school|carrier)", _I)
 
 
@@ -45,7 +47,7 @@ def _di_un_altro(chiesto: str, qui: str) -> bool:
         subito = bool(re.search(r"(?i)sito\s{1,3}(?:web\s{1,3}|internet\s{1,3})?$", chiesto[:m.start(1)]))   # «sito unipol», non «sito della pizzeria»
         if _NOTI.fullmatch(nome) or subito and not (tappe._COMANDO.fullmatch(nome) or _COMINCIA_LA_FRASE.fullmatch(nome) or _DA_SCRIVERE.fullmatch(nome) or documenti_suoi._CAMBIA.fullmatch(nome)):
             return True
-    return any(m["chi"].lower()[:-1] not in qui and (bool(m["di"]) and m["chi"][0].isupper() or len(m["chi"]) > 2 and m["chi"].isupper() or bool(_UN_UFFICIO.match(m["chi"]))) for m in _IL_SITO_DI.finditer(chiesto))
+    return any(m["chi"].lower()[:-1] not in qui and (bool(_I_MIEI_DATI.search(chiesto)) or bool(m["di"]) and m["chi"][0].isupper() or len(m["chi"]) > 2 and m["chi"].isupper() or bool(_UN_UFFICIO.match(m["chi"]))) for m in _IL_SITO_DI.finditer(chiesto))
 
 
 _UN_MOTORE = re.compile(r"\s*(?:https?://)?(?:www\.)?(?:google|bing|duckduckgo|ecosia|qwant|yahoo|startpage|search\.brave)\.[a-z]{2,6}(?:\.[a-z]{2})?(?:/(?:search|webhp|ricerca)?(?:\?\S{0,900})?)?\s*", _I)
@@ -53,7 +55,7 @@ _TROVATA = re.compile(r"^\s*-\s*([^\n(]{1,200}?/index\.html?)\b", _I | re.MULTIL
 _PAGINA = re.compile(r"^\s*([^\n(]{1,120}\.(?:html?|php|jsx|tsx|vue|svelte|astro))\s*\(", _I | re.MULTILINE)
 
 
-_METTILO_NEL = re.compile(r"\b(?:mettil[oaie]|scrivil[oaie]|riportal[oaie]|aggiungil[oaie]|sistemal[oaie]|correggil[oaie])\s{1,3}(?:anche\s{1,3})?(?:nel|sul)\s|\b(?:corregg|sistem|aggiorn|cambi|aggiust|sostituisc)\w{1,2}l[oaie]\b|\b(?:deve|devono|va|vanno)\s{1,3}(?:diventare|essere|costare|dire|passare|aggiornat\w|cambiat\w|corrett\w|tolt\w|mess\w)\b", _I)
+_METTILO_NEL = re.compile(r"\bmett\w{1,4}\s{1,3}(?:nel|sul)\s{1,3}(?:mio\s{1,3}|nostro\s{1,3})?sito\s{1,3}(?:che|il|lo|la|le|i|gli|un|una|anche)\b|\bsito\s{1,3}c['’]è\s{1,3}(?:ancora\s{1,3})?scritto\b|\b(?:mettil[oaie]|scrivil[oaie]|riportal[oaie]|aggiungil[oaie]|sistemal[oaie]|correggil[oaie])\s{1,3}(?:anche\s{1,3})?(?:nel|sul)\s|\b(?:corregg|sistem|aggiorn|cambi|aggiust|sostituisc)\w{1,2}l[oaie]\b|\b(?:deve|devono|va|vanno)\s{1,3}(?:diventare|essere|costare|dire|passare|aggiornat\w|cambiat\w|corrett\w|tolt\w|mess\w)\b", _I)
 
 
 def forse(stato: dict, nome: str, argomenti: dict) -> bool:
@@ -85,7 +87,7 @@ async def fermo(stato: dict, nome: str, argomenti: dict) -> str:
     esito = await collegamento_pc.chiedi(utente, luogo["pc"], "schema", {"cartella": luogo["cartella"]}, attesa=20)
     if pagine := _nomi(_PAGINA, esito):
         return (f"NON APERTO: il sito di cui parla l'utente e' la cartella aperta qui, e si cambia nei suoi file ({_elenco(pagine)}, e gli altri li' accanto). Non cercarlo su internet. "
-                "Comincia ADESSO con cerca_nel_codice: la parola o il prezzo da cambiare, in tutti i file; poi modifica_file in ognuno dove sta, anche nei .js.")
+                "Comincia ADESSO con cerca_nel_codice: la parola o il prezzo da cambiare, in tutti i file; poi modifica_file in ognuno dove sta, anche nei .js. Solo se parla del sito di qualcun altro: rifai questa stessa chiamata, e si apre.")
     # la cartella aperta non e' il sito: ce n'e' uno fra le sue cose?
     esito = await collegamento_pc.chiedi(utente, luogo["pc"], "file_pc", {"azione": "cerca", "cerca": "index.htm"}, attesa=20)
     if pagine := _nomi(_TROVATA, esito):

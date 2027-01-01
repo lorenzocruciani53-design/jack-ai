@@ -2,7 +2,7 @@
 import time
 
 from casa_finta import DOC, fine, jack, pulita, usa, ver
-from app import non_ho_accesso as n, note_tradotte, verita
+from app import fine_lavoro, lavoro_pc, mai_cominciato, non_ho_accesso as n, note_tradotte, verita
 
 FALSE = ("Mi dispiace, non ho accesso ai file del tuo computer. Puoi incollare qui il contenuto?", "Non posso accedere direttamente al tuo PC.", "Come intelligenza artificiale non posso aprire i programmi.",
          "Sono un modello di linguaggio e non ho accesso al tuo computer.", "Purtroppo non riesco a vedere il tuo schermo.", "Non ho la possibilità di leggere i documenti sul tuo computer.", "I don't have access to your files.",
@@ -34,6 +34,32 @@ for q, domanda in (("Quanto ho speso a novembre?", 1), ("Apri Paint e disegni un
     ver(("rispondere" in (x := verita.a_mani_vuote({"sul_pc": True, "chiesto": q})) or "risponderti" in x) == bool(domanda), f"a mani vuote: {q}", x)
 for x in (verita._NON_L_HO_VISTO, n.verita({"sul_pc": True}, FALSE[0])):
     ver(any(v[0] == x and len(set(v)) == 6 for v in note_tradotte.FRASI), f"ha le traduzioni: {x[:40]}")
+
+# ---- «Un attimo, me ne occupo io»: e' l'ultima risposta, e dopo non succede piu' niente
+PROMESSA = "Perfetto, adesso me ne occupo io e sistemo tutto. Un attimo."
+r, volte = jack("Nei Documenti c'è turni bar.txt: se manca domenica, aggiungila con Ines.", PROMESSA)
+ver("me ne occupo" not in r["reply"] and "attimo." not in r["reply"] and "formulare" not in r["reply"], "la promessa a vuoto non resta", r["reply"])
+r, volte = jack("Mettimi in ordine la cartella Ricette che ho nei Documenti: non si capisce niente.", PROMESSA)
+ver("me ne occupo" not in r["reply"] and "formulare" not in r["reply"] and "non è cambiato niente" in r["reply"], "nemmeno dopo aver guardato", r["reply"])
+for t in ("Nella cartella ci sono nove file: tre sono ricette di dolci. Adesso li sposto.", "Quale dei due preferisci?", "Martedì c'è Fulvio.", "Ho aggiunto domenica con Ines."):
+    ver(not mai_cominciato.solo_una_promessa({"sul_pc": True}, t), f"dice anche altro: {t[:50]}", mai_cominciato.solo_una_promessa({"sul_pc": True}, t))
+PASSI = "Ecco come fare:\n1. Apri il file nei Documenti.\n2. Cerca la riga giusta.\n3. Cambia il valore e salva.\nSe vuoi ti aiuto."
+ver(fine_lavoro._DICE_CAMBIATO.search(PASSI) is None, "i passi da fare restano tutti: «3. Cambia il valore» non è un racconto")
+com_era = fine_lavoro._racconta
+fine_lavoro._racconta = lambda _stato, testo: "Ho cambiato il valore." if "Ho cambiato" in testo else ""
+ver("3." not in (x := fine_lavoro._senza_il_racconto({"sul_pc": True}, "Ecco:\n1. Ho aperto il file.\n2. C'è la riga.\n3. Ho cambiato il valore.\nSe vuoi ti aiuto.", "Attenzione: ho solo guardato.")) and "2. C'è la riga." in x, "un punto dell'elenco tolto non lascia il numero da solo", x)
+fine_lavoro._racconta = com_era
+
+# ---- le carte di cui parla stanno sul suo computer: e' un lavoro da fare li' (di trenta frasi cosi' ne sfuggivano quindici)
+for t in ("dove ho messo la dichiarazione dei redditi dell'anno scorso?", "mi ritrovi la ricetta del ragù che avevo scritto mesi fa?", "mi serve il codice della vernice del salotto, l'avevo scritto in un file", "quanto ho speso a novembre? ho tutto segnato in un foglio",
+          "quanto spazio mi resta?", "non si sente più niente dalle casse", "ho scaricato una cosa dieci minuti fa e non la trovo", "mi controlli se ho già pagato la bolletta di dicembre? le ricevute le salvo tutte", "guarda nei miei appunti cosa avevo deciso per il regalo di Ines",
+          "prendi l'ultima versione della lettera e cambia la data con quella di oggi", "il codice del cancello l'ho scritto da qualche parte, me lo trovi?", "fammi la somma delle spese di casa", "quante ore ho lavorato a dicembre? sta tutto nel registro",
+          "ho due preventivi dell'idraulico, quale conviene?", "fammi un riassunto dei verbali dell'assemblea che ho salvato", "non trovo più il foglio dove avevo segnato le misure delle finestre"):
+    ver(lavoro_pc.e_uso(t, [], sue_cose=True), f"sul computer: {t[:60]}")
+for t in ("scrivimi una lettera per il condominio sul rumore", "come si scrive un verbale di assemblea?", "che cos'è una bolletta?", "fammi una lista di film da vedere stasera", "dammi la ricetta della carbonara", "trovami una ricetta col pollo", "ho perso il lavoro e sono triste, che faccio?",
+          "non trovo le parole per dirglielo", "quanto spazio c'è fra la terra e la luna?", "leggi la poesia che ti incollo e dimmi se ti piace", "traduci in inglese: dove ho messo le chiavi", "qual è la differenza fra un contratto a tempo e uno fisso?", "sistemami questo codice, non parte",
+          "il codice della funzione somma è sbagliato", "trova l'errore nel codice del gioco", "ho due figli, quale regalo conviene?"):
+    ver(not lavoro_pc.e_uso(t, [], sue_cose=True), f"non sul computer: {t[:60]}")
 t = time.time()
 for c in ("non ho accesso ", "non posso ", "il tuo ", "incolla ", "sono un "):
     n.verita({"sul_pc": True}, c * 12000)

@@ -88,9 +88,11 @@ for t in (IL_TOTALE, "fammi un excel delle spese e sotto mettici il totale", "un
     ver(con_la_somma(SPESE, t) == 1, f"il totale c'e': «{t}»")
 for t in ("fammi un excel con le spese, senza totale", "fammi un excel con le spese, il totale lo metto io", "fammi un excel con le spese ed evita il totale in fondo", "fammi un excel con le spese senza la riga del totale"):
     ver(con_la_somma(SPESE, t) == 0, f"non lo vuole: «{t}»")
-for che, righe, t in (("il prezzo di un pezzo solo", [["Prodotto", "Quantità", "Prezzo unitario"], ["Viti", 10, "2,00 €"], ["Dadi", 5, "3,00 €"]], "fammi un preventivo in excel con in fondo il totale"),
-                      ("il prezzo al chilo", [["Prodotto", "Kg", "Prezzo al kg"], ["Mele", 10, "2,00 €"], ["Pere", 5, "3,00 €"]], "fammi un excel con la frutta e in fondo il totale"),
-                      ("il totale c'e' gia', nella seconda colonna", [["Data", "Voce", "Importo"], ["01/01/2027", "affitto", 500], ["02/01/2027", "luce", 50], ["", "Totale spese", 550]], IL_TOTALE),
+for che, righe, t in (("il prezzo di un pezzo solo", [["Prodotto", "Quantità", "Prezzo unitario"], ["Viti", 10, "2,00 €"], ["Dadi", 5, "3,00 €"]], "fammi un preventivo in excel con in fondo il totale"),   # dal quarto ricontrollo il conto giusto lo fa l'app: quantita' per prezzo
+                      ("il prezzo al chilo", [["Prodotto", "Kg", "Prezzo al kg"], ["Mele", 10, "2,00 €"], ["Pere", 5, "3,00 €"]], "fammi un excel con la frutta e in fondo il totale")):
+    a, detto = totale_in_fondo.nel_foglio({"tabella": righe}, t)
+    ver([r[-1] for r in a["tabella"]] == ["Importo", "20,00 €", "15,00 €", "=SUM(D2:D3)"] and "35,00" in detto, f"si somma quantità per prezzo: {che}", a)
+for che, righe, t in (("il totale c'e' gia', nella seconda colonna", [["Data", "Voce", "Importo"], ["01/01/2027", "affitto", 500], ["02/01/2027", "luce", 50], ["", "Totale spese", 550]], IL_TOTALE),
                       ("c'e' gia', scritto «Tot.»", [["Voce", "Importo"], ["affitto", 500], ["luce", 50], ["Tot.", 550]], IL_TOTALE),
                       ("i gradi non si sommano", [["Giorno", "Gradi"], ["lunedì", 30], ["martedì", 45]], "fammi un excel con le temperature e in fondo il totale"),
                       ("il saldo di ogni giorno non si somma", [["Data", "Saldo"], ["01/01/2027", "100,00 €"], ["02/01/2027", "150,00 €"]], "fammi un excel col saldo giorno per giorno e in fondo il totale")):

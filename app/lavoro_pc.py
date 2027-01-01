@@ -135,16 +135,48 @@ _SULLE_SUE_COSE = re.compile(
     rf"[^.!?\n]{{0,80}}\b{_COSE_SUE}\b|\bfa(?:i|mmi|cci)\s+(?:una|la)\s+copia\b", _I)
 
 
+# «Dove ho messo la dichiarazione dei redditi?», «quanto ho speso a novembre? ho tutto segnato in un foglio», «ho due preventivi dell'idraulico, quale conviene?»: in una sessione su un PC le carte di cui parla stanno li'.
+# Di trenta frasi di tutti i giorni quindici non passavano per un lavoro sul computer: niente controlli, e una scusa o una promessa arrivavano cosi' com'erano (1/1/2027).
+_CARTE = (r"(?:appunt[oi]|ricevut[ae]|bollett[ae]|fattur[ae]|spes[ae]|scontrin[oi]|foto\w*|immagin[ei]|document[oi]|files?|scansion[ei]|contratt[oi]|not[ae]|ricett[ae]|letter[ae]|verbal[ei]|preventiv[oi]|elenc(?:o|hi)|list[ae]|fogli[oa]?|tabell[ae]|"
+          r"registr[oi]|moduli?|modulo|certificat[oi]|bigliett[oi]|relazion[ei]|ricerc(?:a|he)|discors[oi]|volantin[oi]|dichiarazion[ei]|tes[ii]|curriculum|versione|versioni|cartell[ae]|video|pass?word|codic[ei]|inviti|invitati|rubrica|diario|referti?|referto|"
+          r"analisi|polizz[ae]|rat[ae]|misur[ae]|compiti|temi|esercizi|dispens[ae]|slide|presentazion[ei])")
+_SEGNATO = r"(?:scritt|segnat|salvat|scaricat|annotat|registrat|appuntat|archiviat|mess)[oaie]"
+_LE_SUE_CARTE = (
+    re.compile(rf"\b(?:non (?:(?:l[oaie]|ne|riesco a) )?(?:trov\w+|ritrov\w+)(?: pi[uù])?|ho pers[oaie]|(?:mi |me l[oaie] )?(?:ri)?trov(?:i|a|are|ami|amel[oaie])|non so (?:pi[uù] )?dove|non ricordo (?:pi[uù] )?dove|dove (?:ho|avevo|abbiamo) {_SEGNATO}|"
+               rf"dove (?:sono|sta|stanno|è|sar[aà]|saranno) (?:finit[oaie])?)\b[^.!?\n]{{0,60}}\b{_CARTE}\b", _I),
+    re.compile(rf"\b(?:(?:l['’]|l[oaie] |ce l['’]|me l['’]|me l[oaie] |che |dove |tutto |mi )(?:ho|avevo|avevamo|abbiamo|ero|sono) (?:gi[aà] |anche |tutt[oaie] |pure )?{_SEGNATO}|ho (?:gi[aà] )?tutt[oaie] {_SEGNATO}|ho scaricato|l[oaie] salvo|l[oaie] segno)\b", _I),
+    re.compile(rf"\b(?:ne[il]|nell[ae]|da[il]|dall[ae]|su[il]|sull[ae]|i|le|il|la|lo) (?:mi[oa]|miei|mie) {_CARTE}\b", _I),
+    re.compile(rf"\b(?:guard|legg|controll|prend|apr|riassum|somm|confront|cont|correg|stamp|cambi|cerc|recuper)\w{{0,6}}\b[^.!?\n]{{0,40}}\b(?:il|lo|la|i|gli|le|ne[il]|nell[ae]|del|dell[ae]|de[il]|l[ae] ultim[ae]|quest[oaie]|quell[oaie]|que[il]) (?:\w+ )?{_CARTE}\b", _I),
+    re.compile(rf"\bfa(?:i|mmi|cci)\b[^.!?\n]{{0,12}}\b(?:riassunto|somma|totale|conto|conti|media|elenco|lista|tabella|confronto)\b[^.!?\n]{{0,20}}\b(?:del|dell[ae]|de[il]|degli|con|da[il]|dall[ae]|fra|tra)\b (?:\w+ )?{_CARTE}\b", _I),
+    re.compile(rf"\b(?:ho|abbiamo|ci sono|c['’][eè]|sta(?:nno)? tutt[oaie]|sta) (?:\w+ ){{0,2}}?{_CARTE}\b[^.!?\n]{{0,80}}(?:\b(?:qual[ei]?|quant[oaie]|dimmi|leggi\w*|confront\w*|controll\w*|riassum\w*)\b|[.!?,:;]\s{{0,3}}(?:\w+ ){{0,3}}(?:qual[ei]?|quant[oaie]|dimmi|leggi\w*|confront\w*|controll\w*|riassum\w*)\b)", _I),
+    re.compile(rf"\bquant[oaie]\b[^.!?\n]{{0,60}}[.!?,:;]\s{{0,3}}(?:\w+ ){{0,3}}(?:ne[il]|nell[ae]|su[il]|sull[ae]) (?:\w+ )?{_CARTE}\b", _I),
+    re.compile(r"\bquant[oa] (?:spazio|memoria)\b[^.!?\n]{0,20}\b(?:mi rest|mi riman|rimast|liber|ho)|\bnon (?:si sente|sento|esce|si sentono)\b[^.!?\n]{0,40}\b(?:casse|cuffie|altoparlant\w|audio|volume|suono)\b|\b(?:casse|cuffie|audio|volume|suono)\b[^.!?\n]{0,30}\bnon (?:si sente|si sentono|va|vanno|funziona\w*|esce)\b", _I),
+)
+# «Scrivimi una lettera per il condominio», «come si scrive un verbale?», «che cos'e' una bolletta?»: non parla di una carta che ha gia'.
+_DA_SCRIVERE_ORA = re.compile(r"\b(?:scrivi(?:mi|ci)?|inventa\w*|prepara(?:mi|ci)?|crea(?:mi|ci)?|come (?:si|posso|faccio|funziona)|(?:che )?cos['’][eè]|che cosa (?:è|sono|significa|vuol)|cosa (?:è|sono|significa|vuol)|spiega\w*|insegna\w*|consiglia\w*|suggerisci\w*|secondo te|di solito|in media|in italia|una persona)\b", _I)
+# Una da trovare in giro, il testo da tradurre, l'elenco che ha appena scritto Jack.
+_NON_E_SUA = re.compile(r"\b(?:trova\w*|cerca\w*) (?:un|una|uno|qualche|dei|delle|degli|altr[aoei])\b|^\W*(?:traduc\w+|translate)\b[^\n]{0,40}:|\b(?:mi|ci) hai (?:appena |gi[aà] )?(?:scritto|fatto|dato|detto|preparato|mandato)\b|\bhai scritto\b|\bqui sopra\b|\bti (?:incollo|allego|mando|scrivo)\b", _I)
+# «Mi serve il codice della vernice», «il codice del cancello l'ho scritto da qualche parte»: un numero suo, non un programma.
+_UN_CODICE_SUO = re.compile(r"\bcodic[ei] (?:del|dell[aeo]|de[il]|degli|dell['’]|di)\s?(?!programm|sit[oi]|pagin|funzion|app\b|applicaz|progett|script|gioc|bot\b|server|class[ei]\b|modul|component|software|web|test\b|file|calcol|sistem|form\b|plugin|widget|repo|backend|frontend|api\b|tema\b|menu|"
+                            r"pulsant|button|bottone|login|carrello|html|css|python|java)[^\W\d_]{3,}", _I)
+_LO_CERCA = re.compile(rf"\b(?:mi serv\w+|qual (?:è|e['’]|era)|dimmi|dammi|trov\w+|ritrov\w+|non ricordo|(?:ho|avevo) {_SEGNATO})\b", _I)
+
+
+def _le_sue_carte(testo: str) -> bool:
+    return any(s.search(testo) for s in _LE_SUE_CARTE) and (bool(_LE_SUE_CARTE[1].search(testo)) or not _DA_SCRIVERE_ORA.search(testo) and not _NON_E_SUA.search(testo)) and not re.match(r"(?i)\W*(?:traduc\w+|translate)\b[^\n]{0,40}:", testo)
+
+
 def _uso(testo: str, sue_cose: bool = False) -> bool | None:
     """True: da fare col computer. False: file e codice. None: da queste parole non si capisce. sue_cose: le cose che nomina (una foto, un contratto) stanno di sicuro su quel computer."""
-    if _CODICE.search(_NUMERO_SUO.sub(" ", testo)):
+    senza_numeri = _NUMERO_SUO.sub(" ", testo)
+    if _CODICE.search(_UN_CODICE_SUO.sub(" ", senza_numeri) if sue_cose and _LO_CERCA.search(testo) else senza_numeri):
         return False
     if _uso_dei_programmi(testo) or _suo_documento(testo) or _del_computer(testo):
         return True
     nuovo = in_italiano.traduci(testo)   # «vide la corbeille», «Sperr den PC»: le stesse parole, in italiano
     if nuovo and not fatto_lingue.chiede_qualcosa(testo):   # «my son deleted every photo from our trip», «does Windows empty the bin on its own?»
         return None
-    return True if nuovo and _uso_dei_programmi(nuovo) or sue_cose and _SULLE_SUE_COSE.search(nuovo or testo) else None
+    return True if nuovo and _uso_dei_programmi(nuovo) or sue_cose and (_SULLE_SUE_COSE.search(nuovo or testo) or _le_sue_carte(nuovo or testo)) else None
 
 
 def _del_computer(testo: str) -> bool:

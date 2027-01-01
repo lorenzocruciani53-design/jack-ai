@@ -20,12 +20,21 @@ _NON_LO_VUOLE = re.compile(r"\b(?:non(?!\s{1,3}(?:ti\s{1,3})?(?:dimentic|scord)\
 # «le fatture (il totale sta in fondo)»: dice dove leggerlo
 _STA_LI = re.compile(r"\b(?:total[ei]?|somma)\s{1,3}(?:(?:gi[aà]|sempre)\s{1,3})?(?:sta\b|stanno\b|è\b|e['’]\s|sono\b|c['’]è|si\s{1,3}trova|lo\s{1,3}trovi|è\s{1,3}scritt|scritt[oa]\b|che\b)|\b(?:leggi|prendi|guarda|usa)\s{1,3}(?:il|la|solo il)\s{1,3}(?:total|somma)", _I)
 _GIA = re.compile(r"\b(?:(?:sub|sotto)?total[ei]?|tot|parzial[ei]|riporto|somma|in tutto|complessiv\w*|sum|summe|gesamt)\b", _I)
-_DI_SOLDI = re.compile(r"\b(?:import\w*|spes[ae]|prezz\w*|cost\w*|euro|eur|quot[ae]|rimbors\w*|incass\w*|pagat\w*|pagament\w*|ricav\w*|speso|dare|avere|dovut\w*|restituire|ridare|amount|price|cost|total\w*)\b|€", _I)
+_DI_SOLDI = re.compile(r"\b(?:rat[ae]|import\w*|spes[ae]|prezz\w*|cost\w*|euro|eur|quot[ae]|rimbors\w*|incass\w*|pagat\w*|pagament\w*|ricav\w*|speso|dare|avere|dovut\w*|restituire|ridare|amount|price|cost|total\w*)\b|€", _I)
 _NON_SI_SOMMA = re.compile(r"\b(?:n|nr|num|numero|anno|cod\w*|id|telefon\w*|cell\w*|cap|tessera|eta|civico|matricola|posto|tavolo|riga|percentual\w*|iva|sconto|voto|media|saldo|progressiv\w*|giacenz\w*|contachilometri|contatore|lettura|temperatur\w*|gradi)\b|%", _I)
 # il prezzo di uno solo: con accanto le quantita' la somma dei prezzi non e' il totale (10 viti a 2 euro e 5 dadi a 3 euro non fanno 5)
 _DI_UNO = re.compile(r"\b(?:prezz\w*|cost[oi]|tariff\w*|paga|cad\w*|unit\w*|listino|price|rate|cost)\b|\b(?:al|all|a)\b\s?(?:kg|chilo|etto|litro|metro|mq|pezzo|giorno|ora|testa|notte|persona|mese)\b|(?:€|euro|eur)\s?/", _I)
-_ENTRATE = re.compile(r"\b(?:entrat[ae]|incass\w*|accredit\w*|ricav\w*|avere|vers\w*|stipendi\w*)\b", _I)
-_USCITE = re.compile(r"\b(?:uscit[ae]|spes[ae]|addebit\w*|cost[oi]|dare|preliev\w*|pagament\w*|rimbors\w*)\b", _I)
+_ENTRATE = re.compile(r"\b(?:entrat[ae]|incass\w*|accredit\w*|ricav\w*|avere|vers\w*|stipendi\w*|pension[ei]|guadagn\w*|tredicesima|paghetta|reddito|cassa integrazione|(?:mi|ci) dev\w+|salary|income)\b", _I)
+_USCITE = re.compile(r"\b(?:uscit[ae]|spes[ae]|addebit\w*|cost[oi]|dare|preliev\w*|pagament\w*|rimbors\w*|affitto|mutuo|bollett\w*|luce|gas|acqua|rat[ae]|assicurazion\w*|benzina|condominio|tass[ae]|canone|internet|abbonament\w*|(?<!mi )(?<!ci )dev[oi]|dobbiamo|rent|bills?)\b", _I)
+# non possono che entrare: con queste accanto alle spese la somma non vuol dire niente, qualunque cosa dica la richiesta
+_DI_SICURO_ENTRA = re.compile(r"\b(?:entrat[ae]|stipendi\w*|pension[ei]|accredit\w*|guadagn\w*|tredicesima|paghetta|reddito|(?:mi|ci) dev\w+)\b", _I)
+_OGNI_QUANTO = (("mese", re.compile(r"\b(?:al|ogni) mese\b|\bmensil\w*", _I)), ("anno", re.compile(r"\ball['’]anno\b|\bogni anno\b|\bannu\w+", _I)), ("settimana", re.compile(r"\b(?:a|alla|ogni) settimana\b|\bsettimanal\w*", _I)), ("giorno", re.compile(r"\b(?:al|ogni) giorno\b|\bgiornalier\w*", _I)))
+# «10 pz», «2 kg», «8»: quanti, e di che cosa. «500 g» con «al kg» no: li' il conto non e' una moltiplicazione e basta
+_UNITA = (("pezzo", r"pz|pezz[oi]|scatol[ae]|confezion[ei]|pacc(?:o|hi)|bottigli[ae]|sacc(?:o|hi)|rotol[oi]|lattin[ae]|copi[ae]|unit[aà]"), ("kg", r"kg|chil[oi]"), ("litro", r"l|lt|litr[oi]"), ("metro", r"m|mt|metr[oi]"), ("ora", r"h|or[ae]"),
+          ("giorno", r"gg|giorn[oi]"), ("notte", r"nott[ei]"), ("persona", r"person[ae]"))
+_QUANTI = re.compile(r"(\d{1,5}(?:[.,]\d{1,3})?)\s?([^\W\d_]{1,12})?\.?")
+_COLONNA_QUANTI = re.compile(r"\b(?:quant\w*|qta|q ta|qt|pezzi|pz|ore|giorni|giornate|kg|chili|litri|metri|notti|persone|copie|confezioni|scatole)\b", _I)
+_UNO_PER_UNO = re.compile(r"\bl['’]un[oa]\b|\bcadaun\w*|\bcad\b|\bciascun\w*|\bal (?:kg|chilo|litro|metro|pezzo|giorno)\b|\ba (?:pezzo|testa|persona|notte)\b|\ball['’]ora\b|\bunitari\w|\borari[oa]\b|\beach\b|\bper (?:hour|unit)\b|(?:€|euro|eur)\s?/", _I)
 # «il totale delle ore»: il totale di che cosa
 _DI_CHE = re.compile(r"\b(?:total[ei]?|somma)\s{1,3}(?:(?:di\s{1,3}(?:tutt[ei]\s{1,3})?|d(?:el|ella|ei|egli|elle|ello)\s{1,3}|dell['’]\s?|of\s{1,3}(?:the\s{1,3})?)(?:(?:le|i|gli)\s{1,3})?)(?P<che>[^\W\d_]{2,20})", _I)
 _SENZA_NOMI = re.compile(r"\bsenza\s{1,3}(?:i\s{1,3}|le\s{1,3}|l['’])?(?:nomi|intestazion\w)", _I)
@@ -86,6 +95,8 @@ def coi_nomi(argomenti: dict, chiesto) -> dict:
     if not suo or _SENZA_NOMI.search(chiesto):
         return argomenti
     dove, righe = suo
+    if any(_tipo(c) in ("data", "soldi", "numero") and not any(_tipo(r[j]) == _tipo(c) or {_tipo(r[j]), _tipo(c)} == {"soldi", "numero"} for r in righe[1:]) for j, c in enumerate(righe[0])):
+        return argomenti   # «Nome | 04/01/2027», e sotto le presenze da segnare: quella data e' il nome della colonna (il quarto ricontrollo, 1/1/2027)
     if not any(_tipo(c) in ("data", "soldi", "numero") for c in righe[0]) or any(_un_anno(c) and not all(_un_anno(r[j]) for r in righe[1:] if _pieno(r[j])) for j, c in enumerate(righe[0])):
         return argomenti   # la prima riga e' di parole, o e' «Voce | 2026»: sono i nomi delle colonne
     dati = [r for r in righe if not any(_GIA.search(str(c)) for c in r if isinstance(c, str))]
@@ -118,7 +129,7 @@ def _lo_vuole(chiesto: str) -> re.Match | None:
 
 def _colonna_da_sommare(testa: list, dati: list, chiesto: str, m: re.Match) -> int | None:
     """La colonna che da' il totale, se e' una sola e la somma vuol dire qualcosa."""
-    nomi = [liscio(str(t)) for t in testa]
+    nomi = [re.sub(r"\biva (?:inclus|compres)[ao]\b", " ", liscio(str(t))) for t in testa]
     tutte = [j for j in range(len(testa)) if _colonna(dati, j) in ("soldi", "numero")]
     numeri = [j for j in tutte if not _NON_SI_SOMMA.search(nomi[j])]
     di_soldi = [j for j in tutte if _colonna(dati, j) == "soldi" or _DI_SOLDI.search(nomi[j]) or _DI_UNO.search(nomi[j]) or "€" in str(testa[j])]
@@ -128,9 +139,45 @@ def _colonna_da_sommare(testa: list, dati: list, chiesto: str, m: re.Match) -> i
     if not di_soldi:
         return numeri[0] if len(tutte) == 1 and numeri else None
     buone = [j for j in di_soldi if j in numeri]
-    if len(di_soldi) != 1 or len(buone) != 1 or _DI_UNO.search(nomi[buone[0]]) and len(tutte) > 1:
+    con_quanti = any(j not in tutte and (_COLONNA_QUANTI.search(nomi[j]) or all(isinstance(r[j], str) and (q := _quanti(r[j])) and q[1] for r in dati)) for j in range(len(testa)))   # «10 pz» accanto al prezzo: la somma dei prezzi non e' il conto
+    if len(di_soldi) != 1 or len(buone) != 1 or _DI_UNO.search(nomi[buone[0]]) and (len(tutte) > 1 or con_quanti):
         return None
     return buone[0]
+
+
+def _quanti(v) -> tuple[float, str] | None:
+    """(quanti, l'unita' o «»). None = non e' una quantita'."""
+    if isinstance(v, (int, float)) and not isinstance(v, bool):
+        return float(v), ""
+    if not (m := _QUANTI.fullmatch(" ".join(str(v if v is not None else "").split()))):
+        return None
+    unita = next((u for u, come in _UNITA if m[2] and re.fullmatch(come, m[2], _I)), "")
+    return (float(m[1].replace(",", ".")), unita) if unita or not m[2] else None
+
+
+def _quanto_costa(v) -> float | None:
+    n = documenti._numero(re.sub(r"(?i)\s?(?:€|euro?|eur)\s?", "", str(v if v is not None else "")).strip()) if not isinstance(v, (int, float)) else v
+    return float(n) if isinstance(n, (int, float)) and not isinstance(n, bool) else None
+
+
+def _quanti_per_prezzo(testa: list, dati: list, chiesto: str) -> tuple[int, int, list[float]] | None:
+    """«10 viti a 2 euro l'una e 5 dadi a 3»: (la colonna di quanti, quella del prezzo di uno, quanto fa ogni riga). None = non e' quel caso, o non torna tutto."""
+    nomi = [liscio(str(t)) for t in testa]
+    prezzi = [j for j in range(1, len(testa)) if (_DI_UNO.search(nomi[j]) or "€" in str(testa[j])) and all(_quanto_costa(r[j]) is not None for r in dati)]
+    quanti = [j for j in range(1, len(testa)) if j not in prezzi and _COLONNA_QUANTI.search(nomi[j]) and all(_quanti(r[j]) for r in dati)]
+    if len(prezzi) != 1 or len(quanti) != 1 or not _UNO_PER_UNO.search(f"{testa[prezzi[0]]} | {chiesto}") or any(_colonna(dati, j) in ("soldi", "numero") for j in range(len(testa)) if j not in (prezzi[0], quanti[0])) or any(re.fullmatch(r"import\w|total\w", n) for n in nomi):
+        return None
+    di_che = next((u for u, come in _UNITA if re.search(rf"(?:\bal |\ball['’ ]|\ba |/\s?)(?:{come})\b", nomi[prezzi[0]], _I)), "ora" if re.search(r"\borari[oa]\b", nomi[prezzi[0]]) else "")
+    if di_che and any(u and u != di_che for r in dati for _n, u in [_quanti(r[quanti[0]])]):
+        return None
+    return quanti[0], prezzi[0], [round(_quanti(r[quanti[0]])[0] * _quanto_costa(r[prezzi[0]]), 2) for r in dati]
+
+
+def _entra(riga: list) -> bool | None:
+    """Quei soldi entrano? None = non si sa."""
+    parole = " | ".join(str(c) for c in riga if _tipo(c) == "testo")
+    entra, esce = bool(_ENTRATE.search(parole)), bool(_USCITE.search(parole))
+    return entra if entra != esce else True if _DI_SICURO_ENTRA.search(parole) else None
 
 
 def nel_foglio(argomenti: dict, chiesto) -> tuple[dict, str]:
@@ -144,12 +191,27 @@ def nel_foglio(argomenti: dict, chiesto) -> tuple[dict, str]:
     if any(_tipo(c) in ("data", "soldi", "numero") for c in testa) or any(isinstance(c, str) and (c.startswith("=") or _GIA.match(c.strip(" *-–:.\"'«")) or j == 0 and _GIA.search(c)) for r in dati for j, c in enumerate(r)):
         return argomenti, ""
     parole = " | ".join(str(c) for r in dati for c in r if _tipo(c) == "testo")
-    if _ENTRATE.search(parole) and _USCITE.search(parole):   # entrate e uscite nella stessa colonna: sommarle insieme non dice niente
-        return argomenti, ""
+    if x := _quanti_per_prezzo(testa, dati, chiesto):
+        _q, p, quanto = x
+        scritto = (lambda v: f"{v:,.2f}".replace(",", " ").replace(".", ",").replace(" ", ".") + " €") if any(_tipo(r[p]) == "soldi" for r in dati) else (lambda v: v)
+        lettera, ultima = chr(65 + len(testa)), ["Totale", *[""] * (len(testa) - 1)]
+        nuove = [[*testa, "Importo"], *([*r, scritto(v)] for r, v in zip(dati, quanto)), [*ultima, f"=SUM({lettera}2:{lettera}{len(righe)})"]]
+        return _con(argomenti, dove, nuove), f" C'e' anche la colonna «Importo», quantita' per prezzo, e in fondo la riga «Totale»: fa {sum(quanto):.2f}. L'aveva chiesto l'utente: diglielo.".replace(".", ",", 1)
     j = _colonna_da_sommare(testa, dati, chiesto, m)
     if not j or sum(_pieno(r[j]) for r in dati) < 2:
         return argomenti, ""
     lettera = chr(65 + j)
+    if len({quando for r in dati for quando, come in _OGNI_QUANTO if any(come.search(c) for c in r if isinstance(c, str))}) > 1:   # 25 al mese e 350 all'anno non fanno 375
+        return argomenti, " In fondo il totale non c'e': alcune cifre sono al mese e altre all'anno, e cosi' come sono non si sommano. Se serve, riportale tutte alla stessa durata, e poi la somma."
+    una_parte_sola = bool(_ENTRATE.search(nome := liscio(str(testa[j]))) or _USCITE.search(nome) or _USCITE.search(chiesto) and not _ENTRATE.search(chiesto)) and not _DI_SICURO_ENTRA.search(parole)
+    if not una_parte_sola and _ENTRATE.search(parole) and _USCITE.search(parole):   # entrate e uscite nella stessa colonna: sommarle insieme non dice niente
+        versi = [_entra(r) for r in dati]
+        if None in versi or _colonna(dati, j) not in ("soldi", "numero") or any((n := _quanto_costa(r[j])) is None or n < 0 for r in dati) or len(dati) > 60:
+            return argomenti, " In fondo il totale non c'e': nella stessa colonna ci sono soldi che entrano e soldi che escono, e sommarli insieme non dice niente. Se serve, di' quanto resta: entrate meno uscite."
+        resta = ["Totale (entrate meno uscite)", *[""] * (len(testa) - 1)]
+        resta[j] = "=" + "".join(("+" if v else "-") + f"{lettera}{n}" for n, v in enumerate(versi, 2)).lstrip("+")
+        fa = sum((1 if v else -1) * _quanto_costa(r[j]) for v, r in zip(versi, dati))
+        return _con(argomenti, dove, [*righe, resta]), f" In fondo c'e' anche il totale, entrate meno uscite: fa {fa:.2f}. L'aveva chiesto l'utente: diglielo.".replace(".", ",", 1)
     ultima = ["Totale", *[""] * (len(testa) - 1)]
     ultima[j] = f"=SUM({lettera}2:{lettera}{len(righe)})"
     return _con(argomenti, dove, [*righe, ultima]), f" In fondo c'e' anche la riga «Totale», con la somma di «{str(testa[j])[:40]}»: l'aveva chiesta l'utente."

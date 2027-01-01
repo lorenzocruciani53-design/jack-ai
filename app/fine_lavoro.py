@@ -544,9 +544,11 @@ def _non_cambiato(stato: dict, risposta: str) -> str:
 
 
 # Che cosa si dice di aver cambiato, anche senza «ho»: «Eliminata la voce da…», «Disattivato», «Fatto.».
-_CAMBIATO = (r"(?:elimin|cancell|disattiv|disabilit|attiv|abilit|cambi|modific|aggiorn|aggiunt|sostitu|salv|spost|rinomin|impost|inser|compil|registr|prenot|disd|annull|copi|cre|rimoss|sistem|corrett|mess|tolt|spent|acces|"
-             r"scritt|invi|mand)(?:at|uit|it|)[oaie]")
+# Solo i participi: «3. Cambia il valore» e' un passo da fare, non un racconto (1/1/2027)
+_CAMBIATO = (r"(?:(?:elimin|cancell|disattiv|disabilit|attiv|abilit|cambi|modific|aggiorn|salv|spost|rinomin|impost|compil|registr|prenot|annull|copi|cre|sistem|invi|mand)at|(?:inser|sostitu)it|"
+             r"aggiunt|rimoss|corrett|mess|tolt|spent|acces|scritt|disdett)[oaie]")
 _DICE_CAMBIATO = re.compile(rf"(?i)\b(?:l['’]?\s*|li\s+|le\s+|ti\s+|gliel['’]?\s*)?ho\s+(?:(?:gi[aà]|appena|anche|ora|adesso|correttamente)\s+)?{_CAMBIATO}\b|(?:^|[.!:*✅✓\n])[*_✅✓\s]{{0,8}}{_CAMBIATO}\s+(?:l[ae']|il|lo|i|gli|le|un|una|«|[A-Z`*])|"
+                            rf"(?:^|[.!:*\n])[*_✅✓\s]{{0,8}}[A-ZÀ-Ý][a-zà-ÿ]{{2,20}}\s{_CAMBIATO}(?=\s{{0,3}}(?:[.!✅✓*\n]|$))|"   # «Quota aggiornata.»
                             r"(?:^|[.!:*\n])[*_✅✓\s]{0,8}(?:fatto|a posto|completato|done)\b(?=\s{0,8}(?:[.!:*✅✓\n]|$))|\bi(?:['’]ve|\s+have)\s+(?:now\s+)?(?:deleted|removed|disabled|enabled|changed|updated|added|replaced|saved|moved|renamed|set|turned|"
                             r"created|booked|cancel+ed|sent)\b")
 # «La scheda è stata corretta, la prova è spostata a giovedì»: raccontato al passivo, e non aveva scritto niente (con un'AI vera, 26/12/2026)
@@ -566,6 +568,24 @@ def solo_guardato(stato: dict) -> bool:
     return all(_SOLO_SGUARDI.match(n) for n in verita._usati_ora(stato))
 
 
+# «Il foglio è salvato in un formato vecchio e non riesco a scriverci», «è stata aggiornata dal consiglio, e non serve cambiarla», «Piero risulta pagato»: dicono com'e', non che cosa ha fatto (il quarto ricontrollo, 1/1/2027)
+_COM_E = re.compile(r"(?i)\bnon (?:riesco|posso|si pu[oò]|sono riuscit[oa]|ci riesco|serve|occorre|c['’]è bisogno|c['’]era bisogno|ho potuto)\b|\brisult(?:a|ano)\b|\b(?:forse|probabilmente|magari)\b|\bin (?:un )?formato\b|\bcon (?:una )?password\b|\bprotett[oaie]\b|\ba mano\b|\bda (?:qualcun\w|altri|un altro)\b|\bin (?:rosso|verde|giallo|blu|nero|grassetto|corsivo)\b|\bcreat[oa] il \d")
+_ULTIMA_DOMANDA = re.compile(r"([^.!?\n]{3,300})\?[\s\"»”)*_]*\Z")
+_DI_CORTESIA = re.compile(r"(?i)\baltr[oaie]\b|\baiut\w+|\bti serve\b|\b(?:vuoi|va bene|ok|tutto)\b[^?]{0,20}\bcos[iì]\b|\bva bene\b|\bcontroll\w+|\bverific\w+|\bti torna\b")
+_CHIEDE_QUALE = re.compile(r"(?i)\b(?:quale|quali|chi|a chi|di chi|quanto|quanti|dove|which|who)\b")
+
+
+def _dice_com_e(stato: dict, risposta: str, verbo: str, frase: str) -> bool:
+    """Al passivo: racconta com'e' il file, e non un cambiamento suo."""
+    if _COM_E.search(frase):
+        return True
+    senza = re.sub(r"```.*\Z", "", risposta, flags=re.S).rstrip()
+    if not (m := _ULTIMA_DOMANDA.search(senza)) or _DI_CORTESIA.search(m[1]):
+        return False
+    radice = (re.findall(r"[^\W\d_]{4,}", verbo.lower()) or [""])[-1][:5]
+    return bool(_CHIEDE_QUALE.search(m[1])) or not re.search(rf"(?i)\b{re.escape(radice)}", str(estranei.chiesto(stato) or ""))
+
+
 def _racconta(stato: dict, risposta: str) -> str:
     """La frase che racconta un cambiamento, quando ha solo guardato."""
     from . import gia_concluso, mai_cominciato   # solo qui: si appoggiano a questo
@@ -575,6 +595,8 @@ def _racconta(stato: dict, risposta: str) -> str:
         inizio = max(risposta.rfind(c, 0, m.start() + 1) for c in ".!?\n") + 1
         fine = min([x for x in (risposta.find(c, m.end()) for c in ".!?\n") if x >= 0] or [len(risposta)])
         # «Eliminata la voce: non si aprira' piu'»: quel «non» parla di dopo, non di quello che ha fatto
+        if m.re is _E_STATO_CAMBIATO and _dice_com_e(stato, risposta, m[0], risposta[inizio:fine]):
+            continue
         if m.re is _E_STATO_CAMBIATO:   # «Non manca nulla: la scheda è stata corretta»
             inizio = max(inizio, max(risposta.rfind(c, 0, m.start()) for c in ":;,(") + 1)
         gesto = risposta[inizio:m.end()] + re.split(r"[:;,(]|\s(?:e|ma|così|quindi|and|so|but)\s", risposta[m.end():fine], maxsplit=1)[0]
@@ -587,16 +609,17 @@ def _racconta(stato: dict, risposta: str) -> str:
 def _senza_il_racconto(stato: dict, risposta: str, vero: str) -> str:
     """«Ho spostato la seduta. Attenzione: non ho cambiato niente»: due cose opposte. La frase falsa si toglie, e resta quella vera (1/1/2027)."""
     testo, blocchi = risposta, ""
-    if m := re.search(r"\n*```(?:suggerimenti|scelta)\b.*\Z", testo, re.S):
-        testo, blocchi = testo[:m.start()], m[0].strip("\n")
+    if m := re.search(r"```(?:suggerimenti|scelta)\b.*\Z", testo, re.S):
+        testo, blocchi = testo[:m.start()].rstrip("\n"), m[0].strip("\n")
     for _ in range(8):
         if not (frase := _racconta(stato, testo)):
             break
         come = re.compile(r"\s+".join(map(re.escape, frase.split())) + (r"[^.!?\n]*" if len(frase) >= 150 else "") + r"[.!?:]{0,3}")
-        if (tolto := come.sub("", testo, count=1)) == testo:
+        if not (qui := come.search(testo)) or qui.end() == qui.start():
             return f"{risposta.rstrip()}\n\n{vero}"
-        testo = tolto
-    testo = re.sub(r"\n{3,}", "\n\n", re.sub(r"(?m)^[ \t]*[-*•✅✓]*[ \t]*$", "", testo)).strip()
+        prima = testo[:qui.start()].rstrip(" ")
+        testo = (prima[:-1].rstrip() + "." if prima.endswith((":", ",", ";")) and not prima.endswith("\n") else testo[:qui.start()]) + testo[qui.end():]   # non resta «30 euro:» a mezz'aria
+    testo = re.sub(r"\n{3,}", "\n\n", re.sub(r"(?m)^[ \t]*(?:[-*•✅✓]*|\d{1,2}[.)])[ \t]*$", "", testo)).strip()
     return "\n\n".join(x for x in (testo if len(testo) > 25 else "", vero, blocchi) if x)
 
 
@@ -957,6 +980,9 @@ def la_verita(stato: dict, risposta: str) -> str:
     if stato.get("sul_pc"):
         from . import non_ho_accesso, rimasta_vuota   # solo qui: si appoggiano a questo
         risposta = non_ho_accesso.verita(stato, risposta)
+        from . import mai_cominciato
+        if vera := mai_cominciato.solo_una_promessa(stato, risposta):
+            return vera
         risposta = risposta if _a_mano(stato) else rimasta_vuota.dillo(stato, risposta)   # «per «Neonato» non ho trovato nessun file» (26/12/2026)
         risposta = dove_sta.dillo(stato, requisiti.dritta(stato, somme.corretta(stato, aggiunti_da_me.corretta(stato, risposta))), estranei.intera(stato))
         if stato.get("gia_concluso"):   # il modulo era gia' partito, e non gliel'ho fatto rimandare

@@ -25,6 +25,42 @@ _NON_PERSONE = re.compile(r"\b(?:microsoft|google|excel|word|windows|office|appl
 _SOLO_IL_NOME = re.compile(r"\b(?:di|per) ([A-ZÀ-Ý][a-zà-ÿ]{2,20})(?![^\W_])(?!\s[A-ZÀ-Ý])")
 
 
+# «Segna che Beppe ha pagato», e nel foglio c'e' Giuseppe Neri: e' lui (il quarto ricontrollo, 1/1/2027: consigliava una riga nuova, doppia)
+_DIMINUTIVI = {k: frozenset(v.split()) for k, v in {
+    "beppe": "giuseppe", "peppe": "giuseppe", "peppino": "giuseppe", "beppino": "giuseppe", "geppo": "giuseppe", "bepi": "giuseppe", "pino": "giuseppe", "pippo": "filippo giuseppe", "gigi": "luigi luigia", "gigino": "luigi", "gino": "luigi",
+    "tonino": "antonio", "toni": "antonio antonella", "tony": "antonio", "nino": "antonino antonio giovanni", "toto": "antonio salvatore", "tonio": "antonio", "sandro": "alessandro", "sandra": "alessandra", "ale": "alessandro alessandra alessio alessia",
+    "alex": "alessandro alessandra", "gianna": "giovanna", "gianni": "giovanni", "nanni": "giovanni", "giova": "giovanni giovanna", "enzo": "vincenzo lorenzo", "renzo": "lorenzo", "lollo": "lorenzo", "checco": "francesco", "franco": "francesco", "franca": "francesca",
+    "ciccio": "francesco", "cesco": "francesco", "fra": "francesco francesca", "mimmo": "domenico", "mimma": "domenica", "nico": "nicola domenico nicolo", "turi": "salvatore", "salvo": "salvatore", "tore": "salvatore", "rino": "salvatore gennaro",
+    "michi": "michele michela", "dani": "daniele daniela", "ste": "stefano stefania", "fede": "federico federica", "manu": "emanuele emanuela manuela manuel", "manuela": "emanuela", "lele": "emanuele raffaele gabriele", "vale": "valerio valeria valentina valentino",
+    "roby": "roberto roberta", "robi": "roberto roberta", "berto": "alberto roberto umberto", "pina": "giuseppina", "giusy": "giuseppina giuseppa", "giusi": "giuseppina giuseppa", "betta": "elisabetta", "lisa": "elisabetta", "nella": "antonella", "cri": "cristina cristiano cristian christian",
+    "teo": "matteo", "leo": "leonardo", "tommy": "tommaso", "nando": "ferdinando fernando", "tano": "gaetano", "massi": "massimo massimiliano", "max": "massimo massimiliano", "andre": "andrea", "gabri": "gabriele gabriella", "raffa": "raffaele raffaella",
+    "ricky": "riccardo", "richi": "riccardo", "edo": "edoardo", "gio": "giovanni giorgio giovanna giorgia", "bea": "beatrice", "simo": "simone simona", "piero": "pietro", "pierino": "pietro piero", "tina": "martina concetta", "lina": "angelina carolina", "rina": "caterina", "rita": "margherita"}.items()}
+
+
+def _e_lo_stesso(p: str, q: str) -> bool:
+    return p == q or q in _DIMINUTIVI.get(p, ()) or p in _DIMINUTIVI.get(q, ())
+
+
+# «La bolletta di casa», «l'assicurazione della macchina», «il regalo della scuola»: la voce e' la prima, e la riga «Casa» non c'entra. «Il prezzo della piega», «3 metri di stoffa», «45 euro di benzina» invece si'.
+_VOCE_DI = re.compile(r"(?:^|[^\w])([^\W\d_]{3,}) (?:di|del|della|dello|dell|dei|degli|delle|d|per(?: il| lo| la| l| i| gli| le)?)['’]? ?(?:mi[oa] |tu[oa] |su[oa] |nostr[oa] )?$")
+_NON_E_UNA_VOCE = frozenset("""prezzo prezzi costo costi riga voce voci quota importo valore totale saldo spesa spese numero quantita casella cella colonna cifra tariffa pagamento incasso incassi vendita vendite scorta scorte giacenza conto parte scheda ordine consumo
+    metri metro kg chili chilo etti etto grammi litri litro pezzi pezzo scatole scatola pacchi pacco bottiglie bottiglia sacchi sacco casse cassa confezioni confezione ore ora euro fette dozzina paio coppia quello quella quelli quelle pagato speso messo comprato preso
+    invece prima dopo fuori piu meno bisogno parlo parla poi anche resto caso base""".split())
+
+
+def voce_di_un_altra(prima: str) -> bool:
+    """Le parole subito prima del nome (con liscio): dicono di che cosa e' la voce?"""
+    m = _VOCE_DI.search(prima[-70:])
+    return bool(m) and m[1] not in _NON_E_UNA_VOCE
+
+
+def la_dice(nome, detto: str, di_altre=()) -> bool:
+    """«Bollette» nella riga e «la bolletta» nella frase: la stessa voce. detto: con liscio. di_altre: i nomi delle righe dette per intero («la piega», e questa e' «Piega lunga»: no)."""
+    dette = {q for q in re.findall(r"[^\W\d_]{4,}", detto)} - {p for n in di_altre for p in re.findall(r"[^\W\d_]{4,}", liscio(str(n or "")))}
+    sue = [p for p in re.findall(r"[^\W\d_]{4,}", liscio(str(nome or "")))]
+    return any(abs(len(p) - len(q)) <= 2 and p[:max(4, min(len(p), len(q)) - 1)] == q[:max(4, min(len(p), len(q)) - 1)] for p in sue for q in dette)
+
+
 def _parole(t) -> set[str]:
     return set(re.findall(r"[^\W\d_]{2,}", liscio(str(t or ""))))
 
@@ -89,7 +125,7 @@ def di_un_altro(chi: dict[int, str], parole: dict[int, set], colonne: set, lette
         if not {liscio(parti[0]), liscio(parti[-1])} & _DI_PERSONA and not re.search(r"\b(?:di|a|per) $", detto[:m.start()]) or _NON_PERSONE.search(liscio(" ".join(parti))):
             continue
         suo = _parole(" ".join(parti))
-        e_lui = lambda r: suo <= parole.get(r, set()) or bool(x := _parole(chi.get(r))) and x <= suo   # «Conti» e' Ivo Conti; «Conti Ada» no  # noqa: E731, B023
+        e_lui = lambda r: suo <= parole.get(r, set()) or all(any(_e_lo_stesso(p, q) for q in parole.get(r, ())) for p in suo) or bool(x := _parole(chi.get(r))) and x <= suo   # «Conti» e' Ivo Conti; «Conti Ada» no  # noqa: E731, B023
         if not suo or suo & (colonne | _parole(valore)) or e_lui(riga) or _PARAGONE.search(liscio(detto[max(0, m.start() - 60):m.start()])):
             continue
         altrove = [r for r in parole if e_lui(r)]
@@ -176,6 +212,16 @@ def _di_chi_parlava(dati: bytes, a: dict, chiesto: str, riga: int, spiegazione: 
                     omonimi.append((f"{p.capitalize()} {d[1].capitalize()}", m.start()))
                     continue
                 nominate[next(iter(rr))] = m.start()
+    for m in re.finditer(r" ([^\W\d_]{3,})(?= )", frase):   # «beppe ha pagato», e nel foglio c'e' Giuseppe
+        if m[1] in _DIMINUTIVI and m[1] not in pezzi and len(loro := [r for r, n in chi.items() if _DIMINUTIVI[m[1]] & _parole(n)]) >= 1:
+            if riga in loro:
+                return ""
+            if len(loro) == 1:
+                nominate.setdefault(loro[0], m.start())
+    if not di_persone:   # «la bolletta di casa è 90»: la riga e' «Bollette»
+        nominate = {r: d for r, d in nominate.items() if not voce_di_un_altra(frase[:d + 1])}
+        if la_dice(chi[riga], detto, [chi[r] for r in nominate]):
+            return ""
     senza = chiesto
     for n, _d in omonimi:
         senza = re.sub(rf"(?i){n.replace(' ', r'\s+')}", " ", senza)
@@ -196,7 +242,7 @@ def _di_chi_parlava(dati: bytes, a: dict, chiesto: str, riga: int, spiegazione: 
             if di_persone and m[1] in _DI_PERSONA and m[1] not in _ANCHE_PAROLE | set(pezzi) | colonne and _AGISCE.match(frase[m.end() + 1:]) and not any(liscio(n).startswith(m[1]) for n in fuori):
                 fuori[m[1].capitalize()] = m.start()
     fuori.update({n: d for n, d in omonimi if not any(liscio(n) == liscio(x) for x in fuori)})
-    ignote = [n for n, d in fuori.items() if not fonte(max(d, 0)) and not any(_parole(n) <= _parole(x) or _parole(x) <= _parole(n) for x in chi.values()) and not _parole(n) <= parole[riga]]
+    ignote = [n for n, d in fuori.items() if not fonte(max(d, 0)) and not any(any(_e_lo_stesso(p, q) and p != q for q in _parole(x)) for p in _parole(n) for x in chi.values()) and not any(_parole(n) <= _parole(x) or _parole(x) <= _parole(n) for x in chi.values()) and not _parole(n) <= parole[riga]]
     if not di_persone and re.fullmatch(r"-?\d+(?:,\d+)?|=.*", valore) and not re.search(rf"(?<![\d,.]){re.escape(re.sub(r',0+$', '', valore))}(?![\d]|[,.]\d)", detto.replace(".", ",")):
         return ""   # un numero che non ha detto lui: e' un conto (il saldo che passa al mese dopo)
     if len(nominate) == 1 and not ignote:

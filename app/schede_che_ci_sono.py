@@ -70,6 +70,8 @@ def _di_un_altro(r: dict, chiave: str, n: int, colonne: list[str], celle: list[l
     """«Sposta Ugo Bo alle 11:00», e alle 11:00 c'e' Rita Bassi: la riga delle 11:00 non e' la sua, e Rita spariva (31/12/2026, controllo del codice). Se la riga la dice il nome, il resto sono i dati nuovi."""
     if chiave.lower() == "riga" or _DI_CHI.search(liscio(chiave)) or _RUOLO.search(liscio(chiave)):
         return False
+    if any(k != chiave and _uguali(k, c) and _DI_CHI.search(liscio(c)) and r[k] and j < len(celle[n]) and (_uguali(r[k], celle[n][j]) or _lo_stesso_nome(r[k], celle[n][j])) for j, c in enumerate(colonne) for k in r):
+        return False   # il paziente e' proprio lui: il medico nuovo e' il dato che cambia
     for j, c in enumerate(colonne):
         k = next((k for k in r if k != chiave and _uguali(k, c)), "")
         sue = [m for m, x in enumerate(celle) if k and r[k] and j < len(x) and (_uguali(r[k], x[j]) or _lo_stesso_nome(r[k], x[j]))]
@@ -104,7 +106,8 @@ def trova(stato: dict, elenco: dict, righe: list[dict], apri: str, campo) -> Sch
     if not all(chiavi):
         return None
     if i >= 0 and all(k.lower() != "riga" for k in chiavi) and not _DI_CHI.search(liscio(colonne[i])) and not _RUOLO.search(liscio(colonne[i])):   # «Sposta Ugo Bo alle 12:00»: la prima colonna e' l'ora, ma e' il dato nuovo; di chi e' la riga lo dice il nome
-        suo = next((j for j, c in enumerate(colonne) if _la_riga_e_sua(c, colonne[i]) and all(any(_uguali(k, c) for k in r) for r in righe)), -1)
+        sue = [j for j, c in enumerate(colonne) if _la_riga_e_sua(c, colonne[i]) and all(any(_uguali(k, c) for k in r) for r in righe)]
+        suo = min(sue, key=lambda j: (not _DI_CHI.search(liscio(colonne[j])), j), default=-1)   # «Data | Medico | Paziente»: la visita e' del paziente, e il medico nuovo ne ha altre (il quarto ricontrollo, 1/1/2027: cambiava quella di un altro)
         if suo >= 0 and not any(_uguali(r[k], x) for r, k in zip(righe, chiavi) for x in di(i)):
             i, chiavi = suo, [next(k for k in r if _uguali(k, colonne[suo])) for r in righe]
     quali = [[n for n in range(len(tabella)) if i >= 0 and (_uguali(r[k], di(i)[n]) or _lo_stesso_nome(r[k], di(i)[n])) or k.lower() == "riga" and _uguali(r[k], tabella[n])] for r, k in zip(righe, chiavi)]
