@@ -174,7 +174,7 @@ def _durate(t: str) -> str:
     return f"{'Circa ' if circa else ''}**{detta} {nome[0] if detta == '1' else nome[1]}**{extra}."
 
 
-_CUCINA = {"cucchiai": (15, "un cucchiaio da tavola raso"), "cucchiaini": (5, "un cucchiaino da tè raso"), "tazze": (240, "una tazza americana"), "tazzine": (50, "una tazzina da caffè"), "bicchieri": (200, "un bicchiere da acqua")}
+_CUCINA = {"cucchiai": (10, "un cucchiaio da tavola raso"), "cucchiaini": (5, "un cucchiaino da tè raso"), "tazze": (240, "una tazza americana"), "tazzine": (50, "una tazzina da caffè"), "bicchieri": (200, "un bicchiere da acqua")}
 
 
 def _cucina(t: str) -> str:
@@ -183,7 +183,7 @@ def _cucina(t: str) -> str:
         ml, come = _CUCINA[k]
         r = _num(m[2]) * ml
         cl = m[1].lower().startswith("c")
-        return f"Circa **{_detto(r / 10 if cl else r)} {'cl' if cl else 'ml'}**: {come} ne tiene {_detto(ml / 10 if cl else ml)}."
+        return f"Circa **{_detto(r / 10 if cl else r)} {'cl' if cl else 'ml'}**: {come} ne tiene {_detto(ml / 10 if cl else ml)}{' (nelle ricette straniere e coi misurini ' + ('1,5' if cl else '15') + ')' if k == 'cucchiai' else ''}."
     if m := re.fullmatch(rf"(?i)(?:ho |con )?(?:(\d)/(\d{{1,2}}) (?:di )?|(mezzo|un|uno|{_N[1:-1]}) )litr[oi](?: di \w+)?,? quanti bicchieri da (\d{{1,3}}) ?(cl|ml) (?:riempio|faccio|posso riempire|vengono|ci vengono|escono|ci faccio)", t):
         litri = int(m[1]) / int(m[2]) if m[1] and int(m[2]) else _num(m[3]) if m[3] else 0
         uno = int(m[4]) * (10 if m[5].lower() == "cl" else 1)
