@@ -19,6 +19,10 @@ for domanda, *attesi in (
         ("Consigliami cosa fare: ho due offerte, 1.450 netti vicino casa o 1.700 a 50 minuti di auto", "250 € al mese", "35 ore"),
         ("Mi offrono 1600 a 40 minuti di treno, oggi prendo 1400 sotto casa. Conviene?", "200 € al mese", "28 ore"),
         ("conviene un lavoro a 30 km da casa se mi pagano 150 euro in più?", "1.250"),
+        ("Trova l'errore: 3/4 + 1/2 = 4/6", "minimo comune multiplo di 4 e 2 è 4", "5/4"),
+        ("è giusto 1/3 + 1/6 = 1/2?", "è giusto"),
+        ("controlla: 5/6 - 1/3 = 4/3", "= 3/6", "1/2"),
+        ("Se compro una casa a 180.000 euro con il 20% di anticipo, quanto devo chiedere alla banca e quanto mi serve subito?", "144.000 €", "47.000-54.000 €"),
         # qui non si dice niente
         ("4 amici vanno in montagna in 3 giorni, quanto spendono a testa se sono 5?",),
         ("4 operai fanno 3 muri in 6 giorni, quanti muri fanno in 9 giorni 2 operai?", "|lavoro è"),

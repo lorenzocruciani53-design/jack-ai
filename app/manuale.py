@@ -593,6 +593,21 @@ def _il_titolo(domanda: str) -> list[dict]:
     return []
 
 
+# «Programmami 3 giorni a Lisbona a fine aprile, budget basso»: il mese e il budget facevano restare la scheda fra le «forse», e l'AI mandava su un ascensore fermo (1/1/2027).
+_UN_GIRO = re.compile(r"(?=.*\b(?:programm\w*|organizz\w+|pianific\w+|itinerari\w*|prepar\w+|piano|giro|tour|cosa (?:vedere|visitare|fare|vedo|visito|faccio)|vorrei visitare|consigli\w*)\b)(?=.*\b(?:giorn\w+|week ?-?end|fine settimana|ponte|nott[ei])\b)")
+_ALTRO_CHE_UN_GIRO = re.compile(r"\b(?:vol[oi]|tren[oi]|hotel|albergh?[oi]|affitt\w+|lavor\w+|ospedal\w*|mult\w+|traslo\w+|concors\w+|mete[o]|che tempo|congress\w*|riunion\w*|matrimoni\w*|univers\w+|e poi|valigia|storia)\b")
+
+
+def _il_viaggio(domanda: str) -> list[dict]:
+    t = _senza_accenti(domanda)
+    if len(t) > 300 or not _UN_GIRO.search(t) or _ALTRO_CHE_UN_GIRO.search(t):
+        return []
+    oggi = date.today().isoformat()
+    trovate = [v for _, v in _carica().voci if v["nome"].endswith("giorni: itinerario") or v["nome"].endswith("giorno: itinerario") if v.get("fino", "9999") >= oggi
+               if re.search(rf"\b(?:a|ad|in|per|di|su) {re.escape(_senza_accenti(re.split(' in (?:un|due|tre|cinque)', v['nome'])[0]))}\b", t)]
+    return trovate if len(trovate) == 1 else []
+
+
 def _senza_nomi(domanda: str) -> str:
     return _DI_CHI.sub(lambda m: m[1] or m[2], domanda)
 
@@ -713,7 +728,7 @@ def _scelte(domanda: str, history: list[dict] | None = None, vocale: bool = Fals
     intera, domanda = domanda, _senza_nomi(domanda)
     if (continua := _continuando(domanda, history, vocale)) is not None:
         return continua
-    if stessa := _la_stessa(domanda) or _il_titolo(domanda):
+    if stessa := _la_stessa(domanda) or _il_titolo(domanda) or _il_viaggio(domanda):
         return stessa, []
     pesate = [x for x in _pesa(domanda) if _c_entra(x[1], domanda)]
     parole_e_basta = _bastano(pesate, domanda, QUANTE)

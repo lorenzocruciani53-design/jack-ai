@@ -528,7 +528,7 @@ Solo se la nota non risponde a tutto quello che ha chiesto: quello che manca in 
 # «Programmami 3 giorni a Lisbona»: novecento parole, sette tabelle e prezzi a memoria (1/1/2027). Un programma di viaggio si legge in piedi, per strada.
 _ITINERARIO = """Prima riga: l'idea del viaggio in una frase (come sono divisi i giorni e, se ha detto un budget, come ci si sta).
 Poi per ogni giorno un titolo «## Giorno 1: la zona» e tre punti: «- Mattina: …», «- Pomeriggio: …», «- Sera: …», una o due frasi l'uno, con al massimo 2 posti vicini tra loro e come ci si sposta.
-Prezzi, orari e giorni di chiusura solo se li hai letti adesso nelle fonti: se no niente numeri. Ristoranti col nome solo se li hai letti: se no il tipo di posto e la zona.
+Prezzi, orari e giorni di chiusura solo se li hai letti adesso nelle fonti: se no niente numeri. Se c'e' una nota del manuale di Jack sulla citta', giorni e posti sono quelli della nota, adattati a quanti giorni ha e al suo budget: cio' che dice fermo o chiuso non si propone, e non dire gratis un posto se la nota non lo dice. Ristoranti col nome solo se li hai letti: se no il tipo di posto e la zona.
 Alla fine «Da prenotare prima:» con al massimo 3 cose, in una riga. In tutto al massimo 90 parole per giorno. Niente tabelle, niente liste di controllo."""
 _UN_POSTO = r"(?!(?:casa|palestra|ufficio|scuola|letto|dieta|settimana|famiglia|classe|negozio|cucina|piscina|ospedale|smart|azienda|cantiere|studio|giro|vacanza|ferie|tutto|un|una|mio|mia|base|cui|modo)\b)[a-zà-ÿ]{3}"
 _UN_VIAGGIO = re.compile(rf"(?i)\b(?:programm\w+|organizz\w+|pianific\w+|itinerario|prepara\w*|cosa (?:vedo|vedere|visit\w+|faccio|facciamo|fare))\b[^.?!\n]{{0,60}}\b(?:\d{{1,2}}|un|due|tre|quattro|cinque|sei|sette|dieci) (?:giorn[oi]|weekend|settiman[ae])\b[^.?!\n]{{0,25}}\b(?:a|in|ad|nel|nelle|sul|alle)\s+{_UN_POSTO}|"
@@ -662,6 +662,11 @@ _SE_SBAGLIA = ("\n\n[Nota dell'app, da seguire senza citarla: nella richiesta c'
 _MAI_PROVATO = re.compile(r"\b(?:non (?:ci )?(?:sono|son|siamo) (?:mai|ancora) (?:stat|andat|entrat)\w+|mai (?:stat|andat)[oaie]\b|non (?:l[' ]?|lo |la |ci )?(?:ho|abbiamo) (?:mai|ancora) (?:provat|comprat|usat|mangiat|assaggiat|vist|dormit)\w+|mai (?:provat|comprat|usat)[oaie]\b|senza (?:averl[oa]|esserci) (?:mai )?\w+)")
 _RECENSIONE_FALSA = ("\n\n[Nota dell'app, da seguire senza citarla, e vale piu' della forma qui sopra: chiede una recensione di una cosa che non ha provato. Non scriverla come se l'avesse provata: di' in una frase che sarebbe falsa "
                      "(chi la pubblica rischia, e anche il locale), poi nel blocco metti un testo onesto: un post o un messaggio in cui dice chi e' per lui quella persona e invita a provarlo.]")
+# «Servizio lentissimo, 3 stelle» diventava «quasi due ore in quattro persone»; nel brindisi per il fratello c'era un'infanzia inventata (1/1/2027).
+_SOLO_I_SUOI_FATTI = ("\n\n[Nota dell'app, da seguire senza citarla: la recensione esce col suo nome. Scrivi solo quello che ha detto, con parole naturali, in 2-4 frasi: niente minuti d'attesa, numero di persone, piatti, ingredienti, "
+                      "camerieri, com'era il locale o altre cose che non ha raccontato.]")
+_RICORDI_SUOI = ("\n\n[Nota dell'app, da seguire senza citarla: lo dira' davanti a chi sa com'e' andata. Gli episodi e i difetti che non ha raccontato non inventarli: al posto di un ricordo metti una sola parentesi quadra che dice che cosa "
+                 "metterci, per esempio [un guaio combinato insieme da piccoli]. Il resto, affettuoso e spiritoso, vale per chiunque. Un minuto sono circa 120 parole. Dopo il blocco una frase sola: se ti racconta quell'episodio lo scrivi tu.]")
 _SENZA_DATI = ("\n\n[Nota dell'app, da seguire senza citarla: non ha detto quasi niente di suo. Scrivi un testo breve che va bene lo stesso, senza inventare fatti, e dopo il blocco una frase sola che chiede "
                "l'unica cosa che lo renderebbe suo (per delle scuse: che cosa e' successo; per degli auguri: a chi).]")
 # «Trovato portafoglio con 70 euro, tessera a nome Bianchi»: scritto tutto, se lo prende chiunque (30/12/2026).
@@ -697,6 +702,10 @@ def _se_sbaglia(domanda: str) -> str:
     piana = campi._piatto((domanda or "")[:900])
     if "recension" in piana and not re.search(r"\brispond", piana) and _MAI_PROVATO.search(piana):
         return _RECENSIONE_FALSA
+    if "recension" in piana and not re.search(r"\brispond|\b(?:film|libro|romanzo|serie|disco|album|spettacolo)\b", piana):
+        return _SOLO_I_SUOI_FATTI
+    if re.search(r"\b(?:brindisi|discorso)\b", piana) and re.search(r"\b(?:matrimoni\w*|nozze|spos\w+|compleann\w+|laurea|pension\w*|anniversari\w*|18 anni|testimone)\b", piana) and len(piana) < 260:
+        return _RICORDI_SUOI
     if _RE_HA_TROVATO.search(piana) and re.search(r"\b(?:post|annuncio|messaggio|avviso|cartello|gruppo|scriv\w+)\b", piana):
         return _NON_TUTTO
     if festa := _festa_sbagliata(piana):

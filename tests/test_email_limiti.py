@@ -178,6 +178,7 @@ for passo in range(20):  # l'avviso parte in sottofondo
     if partite[-1][1].startswith("La password"):
         break
     c.get("/salute")
+    time.sleep(0.1)   # sul computer delle prove, quando e' carico, venti giri finivano prima dell'email (1/1/2027)
 ver(partite[-1][1].startswith("La password è stata cambiata"), "l'avviso di sicurezza parte", partite[-1][:2])
 r = c.post("/api/cambia-password", json={"attuale": "password-nuova", "nuova": "ancora-diversa"}, headers=rete(900))
 ver(r.status_code == 202 and "è il tuo codice" in partite[-1][1], "e anche il codice per cambiarla", (r.status_code, partite[-1][:2]))
