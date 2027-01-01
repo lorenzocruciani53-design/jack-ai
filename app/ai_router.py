@@ -245,6 +245,7 @@ from . import da_cercare  # i fatti che a memoria si sbagliano: li cerca l'app, 
 from . import smista  # quando le parole non bastano, un'AI svelta dice se prima di rispondere conviene guardare sul web
 from . import lettere  # disdette, reclami, deleghe: la voce del manuale che serve e la frase da sapere prima di mandarle
 from . import promemoria_detto  # «svegliami alle 7», «ricordami di…»: il giorno e l'ora detti, senza AI
+from . import giochi  # tris, impiccato, indovina il numero: li tiene il programma, e non bara
 from . import lista_spesa  # «aggiungi il latte alla lista della spesa»: resta, e si ritrova in ogni chat
 from . import battitura  # «fammi un sudocu»: la frase coi tasti giusti, solo per chi risponde senza AI
 from . import pronte  # le risposte che il programma da' da solo, anche ai numeri detti a parole
@@ -3699,7 +3700,7 @@ async def chat_completion(
     # Un grafico coi numeri dati, un sudoku, un cruciverba, le etichette, un timer: li fa il programma, e tornano (da_stampare.py, timer_detto.py, 31/12/2026).
     if (isinstance(user_message, str) and domanda is None and not (image_data_url or video_frames or contestato or luogo_pc or progetto_codice or _IN_LAVORO.get() or _MANO.get())
             and all(prefs.get(k) in (None, "", "it") for k in ("lingua", "lingua_app")) and not lingua_certa(chiesto)
-            and (fatto := await _la_spesa(chiesto, history, username, vocale) or await _disegnato(sul_conto, username, prefs, vocale) or (battuta := battitura.corretta(sul_conto)) and await _disegnato(battuta, username, prefs, vocale))):
+            and (fatto := _gioco(chiesto, history, vocale) or await _la_spesa(chiesto, history, username, vocale) or await _disegnato(sul_conto, username, prefs, vocale) or (battuta := battitura.corretta(sul_conto)) and await _disegnato(battuta, username, prefs, vocale))):
         if significato:
             significato.cancel()
         registro_ai.tipo("senza AI")
@@ -9976,6 +9977,15 @@ async def _lavora_allegati(stato: dict, username: str, presi: list[tuple[str, st
         stato["media"].append(await asyncio.to_thread(media.salva_media, username or "anonimo", tipo, dati))
         stato.setdefault("nomi_file", {})[stato["media"][-1]] = re.sub(r"\s+(?=\.\w+\Z)", "", re.sub(r"\s+", " ", re.sub(r"[\[\]()`*_~!<>]+", " ", col_nome))).strip()[-90:]
     return nuovi, com_e_andata
+
+
+def _gioco(chiesto: str, history: list[dict], vocale: bool) -> dict | None:
+    """«Giochiamo a tris», e poi «5» (giochi.py)."""
+    if not (detto := giochi.risposta(chiesto, history, vocale)):
+        return None
+    detto = detto.replace("**", "") if vocale else detto
+    _evento("testo", detto)
+    return {"reply": detto, "passi": [], "fonti": [], "azioni": []}
 
 
 async def _la_spesa(chiesto: str, history: list[dict], username: str, vocale: bool) -> dict | None:
