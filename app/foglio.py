@@ -3551,6 +3551,7 @@ class _Lavoro:
         self.conti.riempi()
         self.toccate, self.ferme, self.mossa, self.come_e, self.in_ordine, self.colonne, self.parole_sue = set(), set(), None, None, None, {}, {}
         self.righe, self.prima, self.lasciate, self.cambi, self.regole, self.voci, self.altro = [], [], None, None, None, {}, None
+        self.tornano = None   # un controllo in piu' sui risultati nuovi, prima di chiudere il file
 
     def scegli(self) -> tuple[_Foglio, _Tabella | None]:
         self.f, self.t = _scegli(self.libro, self.a)
@@ -3624,6 +3625,8 @@ class _Lavoro:
         if gia and f not in self.conti.fogli:   # le prime formule di questo foglio
             self.conti.fogli.append(f)
         esiti = self.conti.dopo(semi, gia, f.chiave if m and (m.quante or m.tolte) else "", self.ferme, m.nomi_sporchi if m else set())
+        if self.tornano:
+            self.tornano(esiti)
         nuovo = _chiudi_libro(self.libro, {f.chiave: (self.toccate, set(m.tolte) if m else set())})
         dopo = self.come_e() if self.come_e else [self.t.in_parole(r) for r in self.righe[:_ELENCO]]
         in_piu = {"lasciate": self.lasciate} if self.lasciate is not None else {}
@@ -4517,7 +4520,7 @@ def _aggiungi(L: _Lavoro) -> None:
     scritte = [_riga_nuova(L, t, q, r, r in usate, modelli[(r - primo) % len(modelli)] if modelli else 0, colonne) for q, r in zip(righe, posti)]
     unite = [z for z in f.unite() if modelli and z[1] == z[3] == modelli[-1] and t.c1 <= z[0]]
     _progressivo(t, posti, usate, scritte, modelli)
-    catena = _a_catena(f, t, list(range(gruppo[0], gruppo[1] + 1))) if in_fondo and max(posti) > gruppo[1] else set()
+    catena = _a_catena(f, t, list(range(gruppo[0], gruppo[1] + 1))) if not in_fondo or max(posti) > gruppo[1] else set()
     attributi = {r: _attributi_da(f, modelli[(r - primo) % len(modelli)]) for r in posti if r not in usate and modelli and (spinta or r not in f.righe)}
     L.muovi(_Mossa(t, da=primo if spinta else 0, quante=nuove if spinta else 0, prima=gruppo[0], ultima=gruppo[1], nuova=max(posti) if in_fondo and max(posti) > gruppo[1] else 0))
     f.attributi.update(attributi)
@@ -4529,8 +4532,10 @@ def _aggiungi(L: _Lavoro) -> None:
             L.metti(r, c, casella)
     if unite and any(r not in usate for r in posti):
         _uniscile(f, [(c1, r, c2, r) for r in posti if r not in usate for c1, _r1, c2, _r2 in unite])
+    if catena and not in_fondo:
+        _in_mezzo(L, t, catena, dopo, posti)
     if catena:
-        _l_ultimo_saldo(L, t, catena, gruppo[1], posti)
+        _l_ultimo_saldo(L, t, catena, gruppo[1] if in_fondo else dopo, posti, in_fondo)
     L.righe = posti
     if fila or c_erano:
         giu = lambda r: r + (nuove if spinta and r >= primo else 0)  # noqa: E731
@@ -4540,21 +4545,128 @@ def _aggiungi(L: _Lavoro) -> None:
         L.altro = lambda: {**({"in_fila": fila} if fila else {}), **c_erano.racconto(t, giu, erano)}
 
 
-def _l_ultimo_saldo(L: _Lavoro, t: _Tabella, catena: set[int], era: int, posti: list[int]) -> None:
-    """«In cassa: =E17», e le righe nuove arrivano alla 20: l'ultimo saldo adesso e' E20 (1/1/2027: il totale in fondo restava quello di prima). «Saldo al 31/12/2026» invece resta li'."""
-    f, adesso = t.foglio, max(posti)
+def _in_mezzo(L: _Lavoro, t: _Tabella, catena: set[int], dopo: int, posti: list[int]) -> None:
+    """Righe messe in mezzo al saldo riga per riga: quella sotto riparte dalle nuove e non da quella di prima, che se no i loro soldi non li conta nessuno (1/1/2027: 20 euro di pane «dopo la luce», e «in cassa» uguale)."""
+    f, sotto = t.foglio, max(posti) + 1
 
-    def cambia(q: conti.Rif) -> bool:
-        if q.foglio(f.nome) != f.chiave or q.tipo != "casella" or q.r1 != era or q.r2 != era or q.c1 != q.c2 or q.c1 not in catena:
+    def riparte(q: conti.Rif) -> bool:
+        if q.foglio(f.nome) != f.chiave or q.r1 != dopo or q.r2 != dopo or not t.c1 <= q.c1 <= t.c2:
             return False
-        q.r1 = q.r2 = adesso
+        q.r1 = q.r2 = sotto - 1
         return True
-    for r, cc in list(f.celle.items()):
-        if t.testa <= r <= adesso or any(re.search(r"\d{1,2}[/.-]\d{1,2}|(?:19|20)\d\d", f.si_legge(r, c)) for c, k in cc.items() if type(k[3]) is not str and f.piena(k)):
-            continue
-        for c, k in list(cc.items()):
-            if type(k[3]) is str and (giusta := conti.con_riferimenti(k[3], cambia)) != k[3]:
-                L.metti(r, c, (*k[:3], giusta))
+    for c in catena:
+        k = f.celle[sotto][c]
+        L.metti(sotto, c, k := (*k[:3], conti.con_riferimenti(k[3], riparte)))
+        for r in posti:
+            L.metti(r, c, (f.celle.get(r, {}).get(c, k)[0], "n", None, _copiatrice(k[3])(r - sotto, 0)))
+
+
+def _l_ultimo_saldo(L: _Lavoro, t: _Tabella, catena: set[int], era: int, posti: list[int], in_fondo: bool = True) -> None:
+    """«In cassa: =E17», e le righe nuove arrivano alla 20: l'ultimo saldo adesso e' E20 (1/1/2027: il totale in fondo restava quello di prima), anche se chi lo guarda sta in un altro foglio.
+    «Dicembre», «Saldo al 31/12/2026» arriva fin dove arrivano le righe nuove di quel periodo: per una spesa di gennaio resta li'. «era»: la riga prima delle nuove; se non sono in fondo, si guardano solo i periodi."""
+    f, nuove = t.foglio, sorted(posti)
+    fine = nuove[-1] if in_fondo else max(t.dati) + len(nuove)
+    del_giorno = next((c for c in range(t.c1, t.c2 + 1) if _giorno_della_riga(f, era, c)), 0)
+    ricorre = _che_ricorre(f, catena, era)
+
+    def guarda(g: _Foglio, formula, quali) -> bool:
+        return type(formula) is str and any(q.foglio(g.nome) == f.chiave and q.tipo == "casella" and q.c1 in catena and quali(q.r1) for q in conti.riferimenti(formula))
+
+    def adesso(g: _Foglio, r: int, c: int, formula: str) -> int:
+        """La riga che deve guardare quella casella."""
+        quando = _giorno_della_riga(f, era, del_giorno)
+        periodo = _di_che_periodo(t, max(t.fine, fine), g, r, c, quando)
+        if periodo is None and not in_fondo:
+            return era
+        if periodo is None:   # «In cassa», «Saldo attuale». In un altro foglio, se accanto ce n'e' un'altra che guarda un saldo in mezzo e nemmeno lei dice di quando, sono una serie: non si tocca
+            serie = g is not f and any(guarda(g, k[3], lambda n: t.prima < n < era) and _di_che_periodo(t, 0, g, q, d, None) is None for q, cc in g.celle.items() for d, k in cc.items())
+            return era if serie else nuove[-1]
+        if not periodo or not quando or not periodo[0] <= quando <= periodo[1] or not {q.c1 for q in conti.riferimenti(formula) if q.foglio(g.nome) == f.chiave and q.r1 == era} <= ricorre:
+            return era
+        fin_li = era
+        for n in nuove:
+            if n != fin_li + 1 or not (q := _giorno_della_riga(f, n, del_giorno)) or q > periodo[1]:
+                break
+            fin_li = n
+        return fin_li
+    for g in L.conti.fogli:
+        for r, cc in list(g.celle.items()):
+            for c, k in list(cc.items()):
+                if type(k[3]) is not str or str(era) not in k[3] or g is f and t.testa <= r <= fine and t.c1 <= c <= t.c2 or not guarda(g, k[3], lambda n: n == era) or (qui := adesso(g, r, c, k[3])) == era:
+                    continue
+
+                def cambia(q: conti.Rif, qui: int = qui, g: _Foglio = g) -> bool:
+                    if q.foglio(g.nome) != f.chiave or q.tipo != "casella" or q.r1 != era or q.c1 not in catena:
+                        return False
+                    q.r1 = q.r2 = qui
+                    return True
+                giusta = (*k[:3], conti.con_riferimenti(k[3], cambia))
+                if g is f:
+                    L.metti(r, c, giusta)
+                else:
+                    g.riga_mia(r)[c] = giusta
+                    L.mossa.sporche.add((g.chiave, r, c))
+
+
+def _che_ricorre(f: _Foglio, catena: set[int], ultima: int) -> set[int]:
+    """Delle colonne «a catena», quelle dove ogni riga riparte dal risultato di quella sopra: il saldo. «Consumo: =B3-B2» guarda sopra, ma ogni riga fa per se'."""
+    return {c for c in catena if type(k := f.celle.get(ultima, {}).get(c, _VUOTA)[3]) is str and any(q.foglio(f.nome) == f.chiave and q.c1 == c and q.r1 < ultima for q in conti.riferimenti(k))}
+
+
+def _giorno_della_riga(f: _Foglio, r: int, c: int, anche_senza_anno: bool = False) -> datetime.date | None:
+    """La data scritta in quella casella. «9/10» e basta non dice di che anno e'."""
+    k = f.celle.get(r, {}).get(c, _VUOTA)
+    v = f.leggi_valore(k)
+    if type(v) is str:
+        return _data_o_niente(v) if anche_senza_anno or re.search(r"\d{4}|\d[/.-]\d{1,2}[/.-]\d{2}\b", v) else None
+    return conti.in_data(int(v), f.libro.dal_1904) if type(v) in (int, float) and 31 < v < 2_900_000 and _specie(f, k) == "data" else None
+
+
+_UN_PERIODO = frozenset("mese mesi mensile anno annuale trimestre semestre quadrimestre settimana quindicina fine chiusura precedente scorso scorsa prossimo month monthly year quarter week end closing previous last next".split())
+
+_ADESSO = frozenset("adesso oggi ora attuale attualmente corrente now today current".split())
+
+
+def _di_che_periodo(t: _Tabella, fine: int, g: _Foglio, r: int, c: int, quando: datetime.date | None):
+    """Di quando e' il saldo scritto li', da come si chiama: «Dicembre» → (1/12, 31/12), «Saldo al 31/12/2026» → (…, quel giorno). None = non lo dice («In cassa»); False = di un periodo che non si capisce («fine mese»)."""
+    f, anno = t.foglio, quando.year if quando else 0
+    accanto = g is f and t.testa <= r <= fine and not t.c1 <= c <= t.c2   # un riquadro di fianco alla tabella: le voci della tabella non sono il suo nome
+    a_sinistra = next((s for d in sorted((d for d in g.celle.get(r, {}) if d < c and not (accanto and t.c1 <= d <= t.c2)), reverse=True) if (s := g.si_legge(r, d).strip())), "")
+    sopra = "" if g is f and t.c1 <= c <= t.c2 else next((s for q in range(r - 1, max(0, r - 200), -1) if (k := g.celle.get(q, {}).get(c)) and k[3] is None and _specie(g, k) in ("testo", "data") and (s := g.si_legge(q, c).strip())), "")
+    detto = _periodo(f"{a_sinistra} {sopra}", anno)
+    if detto is None and g is not f and _periodo(f.nome, anno) is None:   # «Cassa» di tutto l'anno, e il foglio «Dicembre». Se ogni mese ha il suo foglio, quello dopo riparte sempre dall'ultimo saldo
+        suo = _periodo(g.nome, anno or 2000)
+        detto = (suo if anno else False) if suo else None
+    return detto
+
+
+def _periodo(detto: str, anno: int):
+    parole, anni = _nudo(detto).split(), {int(x) for x in re.findall(r"(?<!\d)(?:19|20)\d\d(?!\d)", detto)}
+    mesi = [i for i, w in enumerate(parole) if w in _MESE]
+    try:
+        if m := re.search(r"(?<![\d/.-])(\d{1,2})[/.-](\d{1,2})(?:[/.-](\d{4}|\d{2}))?(?![\d/.-])", detto):
+            return (datetime.date.min, datetime.date(_anno(m[3]) if m[3] else anno, int(m[2]), int(m[1]))) if m[3] or anno else False
+        if len({_MESE[parole[i]] for i in mesi}) > 1 or len(anni) > 1:
+            return False
+        if mesi:
+            i = mesi[0]
+            suo = next(iter(anni), 2000 + int(parole[i + 1]) if i + 1 < len(parole) and re.fullmatch(r"[2-9]\d", parole[i + 1]) else anno)   # «gen-27»
+            if not suo:
+                return False
+            primo = datetime.date(suo, _MESE[parole[i]], 1)
+            if i and re.fullmatch(r"[12]?\d|3[01]", parole[i - 1]) and parole[i - 1] != "0":
+                return datetime.date.min, primo.replace(day=int(parole[i - 1]))
+            if "inizio" in parole:
+                return datetime.date.min, primo - datetime.timedelta(1)
+            return primo, (primo + datetime.timedelta(31)).replace(day=1) - datetime.timedelta(1)
+        if anni:
+            suo = next(iter(anni))
+            return datetime.date(suo, 1, 1), datetime.date(suo, 12, 31)
+    except (ValueError, OverflowError):
+        return False
+    if _ADESSO & set(parole):
+        return None
+    return False if _UN_PERIODO & set(parole) or re.search(r"\b[qt][1-4]\b", " ".join(parole)) else None
 
 
 # ---- chi nel foglio c'e' gia' (25/12/2026)
@@ -5172,7 +5284,7 @@ def _scavalca(f: _Foglio, t: _Tabella, via: set[int]) -> list[tuple[int, int]]:
     if not restano or not via & set(posti):
         return fatte
     for c in _a_catena(f, t, posti):
-        if type(f.celle.get(posti[0], {}).get(c, _VUOTA)[3]) is not str and posti[0] in via:
+        if posti[0] in via and _parte_da_li(f, t, posti, c):
             continue   # si parte da li': senza quella riga il saldo non ha piu' un inizio
         sopra = lambda r: next((x for x in reversed(restano) if x <= r), None)  # noqa: E731, B023
 
@@ -5418,11 +5530,15 @@ def _ordina(L: _Lavoro) -> None:
     if len(posti) < 2:
         raise GiaCosi("c'e' una riga sola: e' gia' in ordine")
     catena = _a_catena(f, t, posti)
+    mosse = _del_posto(L, t, posti, catena)
+    _niente_titoli(f, t, posti)
     ordine = _in_ordine(f, t, posti, c, bool(a.get("al_contrario")))
-    _si_puo_ordinare(L, t, posti, catena, dict(zip(posti, ordine)))
+    if ordine != posti:
+        _non_si_staccano(f, t, posti, c, ordine, bool(a.get("al_contrario")))
+    _si_puo_ordinare(L, t, posti, catena, dict(zip(posti, ordine)), mosse)
     if ordine == posti:
         raise GiaCosi(f"le righe sono gia' in ordine di «{t.nomi.get(c) or lettera(c)}»" + (", dal piu' grande" if a.get("al_contrario") else ""))
-    if c in catena or ordine[0] != posti[0] and any(type(f.celle.get(posti[0], {}).get(d, _VUOTA)[3]) is not str for d in catena):   # si parte da un numero scritto a mano, «in cassa 318,60»: quella riga resta la prima
+    if c in catena or ordine[0] != posti[0] and any(_parte_da_li(f, t, posti, d) for d in catena):   # si parte da un numero scritto a mano, «in cassa 318,60»: quella riga resta la prima
         raise Errore(f"il saldo in {_elenco(f'«{t.nomi.get(d) or lettera(d)}»' for d in sorted(catena))} parte dalla riga {posti[0]} e si calcola una riga dopo l'altra: in quest'ordine non tornerebbe. {_A_MANO_GRANDE}")
     L.prima, L.righe, L.in_ordine = [t.in_parole(r) for r in posti[:_ELENCO]], posti, set(posti)
     fissi, vecchie = _a_righe_alterne(t, posti), {r: f.celle.get(r, {}) for r in posti}
@@ -5439,11 +5555,106 @@ def _ordina(L: _Lavoro) -> None:
                 k = (li[0] if li else f.fondo(n, d), *k[1:])
             if type(k[3]) is str:
                 k = (*k[:3], _portata(f, k[3], o, n))
-                if _solo_la_sua_riga(L, k[3], n):
+                if d not in mosse and _solo_la_sua_riga(L, k[3], n):
                     L.ferme.add((f.chiave, n, d))
             L.metti(n, d, k)
         f.prestate[n] = o, t.c1, t.c2
     _seguono(L, t, verso)
+    L.tornano = lambda esiti: _tornano(L, t, posti, catena, mosse, esiti)
+
+
+def _parte_da_li(f: _Foglio, t: _Tabella, posti: list[int], c: int) -> bool:
+    """Il primo saldo non conta il movimento della sua riga: «318,60» scritto a mano, ma anche «=1000+250» e «=Anno2026!B1». Quella riga resta la prima: una spesa messa li' non la conterebbe nessuno (1/1/2027, 200 euro spariti)."""
+    def sue(r: int) -> set[int]:
+        k = f.celle.get(r, {}).get(c, _VUOTA)[3]
+        return {d for q in conti.riferimenti(k) if q.foglio(f.nome) == f.chiave and q.r1 == q.r2 == r for d in range(min(q.c1, q.c2), max(q.c1, q.c2) + 1)} if type(k) is str else set()
+    return type(f.celle.get(posti[0], {}).get(c, _VUOTA)[3]) is not str or not sue(posti[1]) <= sue(posti[0])
+
+
+def _del_posto(L: _Lavoro, t: _Tabella, posti: list[int], catena: set[int]) -> set[int]:
+    """Le colonne dove il risultato non dipende solo dalla riga: il saldo, e chi guarda il saldo della sua riga («=SE(E6<0;…)», che teneva scritto il risultato di prima: 1/1/2027)."""
+    f, guardano = t.foglio, {}
+    for r in posti:
+        for c, k in f.celle.get(r, {}).items():
+            if t.c1 <= c <= t.c2 and type(k[3]) is str:
+                guardano.setdefault(c, set()).update({d for q in L.conti.letta(k[3])[1] for d in range(min(q.c1, q.c2), min(max(q.c1, q.c2), t.c2) + 1)} if _solo_la_sua_riga(L, k[3], r) else {0})
+    fuori = set(catena)
+    while altre := {c for c, cc in guardano.items() if c not in fuori and (0 in cc or cc & fuori)}:
+        fuori |= altre
+    return fuori
+
+
+def _tornano(L: _Lavoro, t: _Tabella, posti: list[int], catena: set[int], mosse: set[int], esiti: dict) -> None:
+    """Le righe sono le stesse, solo in un altro ordine: fuori di li' nessun numero puo' diventare un altro, e nemmeno l'ultimo saldo (1/1/2027). Possono cambiare solo i conti fatti su tutta la colonna di un saldo:
+    il piu' basso, quante volte e' sceso sotto zero; e quelli che guardano loro."""
+    f, amb, righe, ricorre, libere = t.foglio, _Ambiente(L.libro), set(posti), _che_ricorre(t.foglio, catena, posti[-1]), []
+    for (foglio, r, c), v in esiti.items():   # in fila: ognuno viene dopo quelli che guarda
+        g = L.libro.per_nome[foglio]
+        dentro = g is f and t.c1 <= c <= t.c2 and r in righe
+        k0, k = g.prima.get(r, {}).get(c, _VUOTA), g.celle[r][c]
+        if v is _IGNOTO or k0[2] is None or dentro and not (r == posti[-1] and c in ricorre) or _pari(g.leggi_valore(k0), g.leggi_valore(k)):
+            continue
+        zone = [z for z in L.conti.zone(amb, (foglio, r, c), k[3]) if len(z) == 5]
+        if not dentro and (_su_tutta(L, t, posti, mosse, k[3], zone) or any(z[0] == q and z[2] <= n <= z[4] and z[1] <= d <= z[3] for z in zone for q, n, d in libere)):
+            libere.append((foglio, r, c))
+            continue
+        prima, dopo = (_come_si_legge(g.leggi_valore(q), L.libro.stili.codice(q[0]), L.libro.dal_1904) for q in (k0, k))
+        raise Errore(f"{'' if g is f else conti.fra_apici(g.nome) + '!'}{lettera(c)}{r}" + (f" («{n}»)" if (n := L._come_si_chiama(g, r, c)) else "") + f" adesso dice {prima}, e con le righe in quest'ordine direbbe {dopo}. {_A_MANO_GRANDE}")
+
+
+def _su_tutta(L: _Lavoro, t: _Tabella, posti: list[int], mosse: set[int], formula, zone: list[tuple]) -> bool:
+    """Un conto su tutta la colonna del saldo («il saldo piu' basso»), o sull'ultimo: non su una riga precisa, e non «la quarta»."""
+    m = L.conti.letta(formula)[0] if type(formula) is str else None
+    if m is None or m.funzioni & (_DAPPERTUTTO | _DI_POSTO) or "INDEX" in m.funzioni and not m.funzioni & {"MATCH", "XMATCH"}:
+        return False
+    sue = [z for z in zone if z[0] == t.foglio.chiave and z[1] <= t.c2 and z[3] >= t.c1 and z[2] <= posti[-1] and z[4] >= posti[0]]
+    return any(z[1] <= c <= z[3] for z in sue for c in mosse) and all(z[4] > z[2] or z[2] == posti[-1] for z in sue)
+
+
+_NON_E_UN_GIORNO = re.compile(r"scad|entro|deadline|\bdue\b|consegn|rinnov|expir|termin|richiam")   # «Scadenza» vuota: non scade, e in fondo ci va bene
+_DI_UN_TITOLO = frozenset("anno mese di del settimana trimestre semestre quadrimestre stagione year month week quarter".split())
+
+
+def _niente_titoli(f: _Foglio, t: _Tabella, posti: list[int]) -> None:
+    """«DICEMBRE», «ANNO 2027» da soli in mezzo alle righe: il loro posto e' sopra a quelle del loro mese, e in un altro ordine finirebbero tutti insieme in fondo (1/1/2027)."""
+    piene = {r: [c for c in range(t.c1, t.c2 + 1) if f.piena(f.celle.get(r, {}).get(c, _VUOTA))] for r in posti}
+    sole = [r for r in posti if len(piene[r]) == 1 and f.celle[r][piene[r][0]][3] is None]
+    if not sole or len(sole) * 2 > len(posti) or sorted(map(len, piene.values()))[len(posti) // 2] < 2:
+        return
+    altre = [r for r in posti if len(piene[r]) > 1]
+
+    def periodo(t: str) -> bool:
+        parole = _nudo(t).split()
+        return all(w in _MESE or w in _DI_UN_TITOLO or re.fullmatch(r"(?:19|20)?\d\d?", w) for w in parole) and any(w in _MESE or w in ("anno", "year") or re.fullmatch(r"(?:19|20)\d\d", w) for w in parole)
+    for r in sole:
+        c = piene[r][0]
+        detto = f.si_legge(r, c).strip()
+        sotto = [f.si_legge(q, c).strip() for q in altre if _specie(f, f.celle[q].get(c, _VUOTA)) in ("testo", "numero")]
+        di_periodo = periodo(detto) and not any(map(periodo, sotto))   # «Mese | Spesa», e dicembre non ce l'ha ancora: e' una riga come le altre
+        gridato = len(t.nomi) > 2 and len(detto) > 3 and detto.isupper() and sum(x.isupper() for x in sotto) * 4 < len(sotto)
+        vestito = len(t.nomi) > 2 and f.libro.stili.vistoso(f.celle[r][c][0]) and sum(f.libro.stili.vistoso(f.celle[q].get(c, _VUOTA)[0]) for q in altre) * 4 < len(altre)
+        if di_periodo or gridato or vestito:
+            raise Errore(f"fra le righe ci sono dei titoli («{detto[:40]}», riga {r}): mettendo in ordine finirebbero lontano dalle loro righe. {_A_MANO_GRANDE}")
+
+
+def _non_si_staccano(f: _Foglio, t: _Tabella, posti: list[int], c: int, ordine: list[int], al_contrario: bool) -> None:
+    """In un elenco gia' in ordine di data, la riga senza data e' la seconda spesa di quel giorno, e la riga vuota divide un mese dall'altro: mettendolo in ordine si staccherebbero (1/1/2027)."""
+    giorni = {r: g for r in posti if (g := _giorno_della_riga(f, r, c, True))}
+    if len(giorni) < 3 or _NON_E_UN_GIORNO.search(_nudo(t.nomi.get(c) or "")):
+        return
+    fila = []
+    for r in giorni:   # da sopra, fin dove le date sono in ordine: dopo ci sono le righe aggiunte in fondo
+        if fila and (giorni[r] < giorni[fila[-1]] if not al_contrario else giorni[r] > giorni[fila[-1]]):
+            break
+        fila.append(r)
+    if len(fila) < 3 or len(fila) * 2 < len(giorni):
+        return
+    if senza := [r for r in posti if r not in giorni and r < fila[-1]]:
+        raise Errore(f"{'una riga non ha' if len(senza) == 1 else f'{len(senza)} righe non hanno'} la data ({_elenco((f'la {r}, «{t.in_parole(r)[:50]}»' for r in senza), 2)}): mettendo in ordine finirebbe{'ro' * (len(senza) > 1)} in fondo, lontano dal suo giorno. "
+                     f"Scrivi la data anche li', e poi si ordina")
+    buco = next((b for a, b in zip(posti, posti[1:]) if b > a + 1 and a < fila[-1]), 0)
+    if buco and {r for r, _n in zip(ordine, (p for p in posti if p < buco))} != {p for p in posti if p < buco}:
+        raise Errore(f"la riga {buco - 1} e' vuota e divide l'elenco in due: mettendo in ordine, le righe di sopra e di sotto si mescolerebbero. {_A_MANO_GRANDE}")
 
 
 def _a_catena(f: _Foglio, t: _Tabella, posti: list[int]) -> set[int]:
@@ -5527,7 +5738,7 @@ def _solo_la_sua_riga(L: _Lavoro, formula: str, n: int) -> bool:
     return m is not None and not m.nomi and not m.tabelle and not m.funzioni & (_DAPPERTUTTO | _DI_POSTO) and all(q.r1 == q.r2 == n and not q.dove for q in rif)
 
 
-def _si_puo_ordinare(L: _Lavoro, t: _Tabella, posti: list[int], catena: set[int] = frozenset(), ci_va: dict[int, int] | None = None) -> None:
+def _si_puo_ordinare(L: _Lavoro, t: _Tabella, posti: list[int], catena: set[int] = frozenset(), ci_va: dict[int, int] | None = None, mosse: set[int] = frozenset()) -> None:
     """Tutto quello che, cambiando l'ordine, resterebbe attaccato alla riga sbagliata."""
     f, libro, dati, prima, ultima = t.foglio, L.libro, set(posti), posti[0], posti[-1]
     if any("hidden" in f.righe[r][1] and _vera(_attributi(f.righe[r][1]).get("hidden")) for r in range(prima, ultima + 1) if r in f.righe):
@@ -5550,24 +5761,51 @@ def _si_puo_ordinare(L: _Lavoro, t: _Tabella, posti: list[int], catena: set[int]
             if any((r, c) not in coperte for r in posti for c in colonne):
                 raise Errore(f"{chi} vale solo per alcune delle righe ({_elenco((_detta(z) for z in zone), 4)}), e mettendole in ordine finirebbe su quelle sbagliate: {_A_MANO}")
 
+    fin_li, alto, a_che_punto = {0}, -1, {p: i for i, p in enumerate(posti)}   # i posti dove, da sopra a li', ci sono le stesse righe di prima: il saldo non cambia
+    for i, p in enumerate(posti if ci_va else ()):
+        alto = max(alto, a_che_punto[ci_va[p]])
+        if alto == i:
+            fin_li.add(p)
+
     def guarda(formula: str, g: _Foglio | None, r: int, c: int, chi: str) -> None:
         for q in conti.riferimenti(formula):
             z = min(q.c1, q.c2), min(q.r1, q.r2), max(q.c1, q.c2), max(q.r1, q.r2)
             if q.foglio(g.nome if g else "") != f.chiave or not dentro(z) or z[1] <= prima and z[3] >= ultima:
                 continue
-            if catena and (g is f and r in dati and c in catena or z[0] == z[2] in catena and z[1] == z[3]):
-                continue   # il saldo di quel posto: «in cassa» e' sempre l'ultimo
+            if catena and g is f and r in dati and c in catena:
+                continue   # il saldo stesso: si rifa'
             if g is f and r in dati and t.c1 <= c <= t.c2 and z[1] == z[3] == r:
                 continue   # la sua stessa riga: va con lei
-            if ci_va and all(z[1] <= ci_va[p] <= z[3] for p in posti if z[1] <= p <= z[3]):
+            if z[0] == z[2] in catena and z[1] == z[3]:
+                if z[1] == ultima or z[1] in fin_li:
+                    continue   # «in cassa» e' sempre l'ultimo; e un saldo piu' in alto della prima riga che si sposta resta quello
+                di_chi = L._come_si_chiama(g, r, c) if g else ""   # «Novembre: =Cassa!E4» (1/1/2027: diventava il saldo di un altro giorno, e nessuno lo diceva)
+                raise Errore(f"{chi} ({f'«{di_chi}», ' if di_chi else ''}«={formula[:80]}») guarda il saldo della riga {z[1]}: con le righe in un altro ordine sarebbe il saldo di un altro giorno. {_A_MANO_GRANDE}")
+            sopra = max((p for p in posti if p < z[1]), default=0) if any(z[0] <= d <= z[2] for d in mosse) else 0
+            if ci_va and sopra in fin_li and all(z[1] <= ci_va[p] <= z[3] for p in posti if z[1] <= p <= z[3]):
                 continue   # «=SUM(C3:C20)», e la riga 2 e' «in cassa a inizio ottobre», che resta la prima: dentro ci sono sempre le stesse righe (1/1/2027)
             raise Errore(f"{chi} («={formula[:120]}») guarda proprio {_detta(z)}: con le righe in un altro ordine il conto cambierebbe. {_A_MANO_GRANDE}")
     for (foglio, r, c), formula in L.conti.formule().items():
         g = libro.per_nome[foglio]
-        guarda(formula if type(formula) is str else formula[2], g, r, c, f"la formula in {'' if g is f else conti.fra_apici(g.nome) + '!'}{lettera(c)}{r}")
+        testo, chi = formula if type(formula) is str else formula[2], f"la formula in {'' if g is f else conti.fra_apici(g.nome) + '!'}{lettera(c)}{r}"
+        guarda(testo, g, r, c, chi)
+        if _cerca_alla_cieca(L, t, g, testo):
+            raise Errore(f"{chi} («={testo[:80]}») cerca le caselle con INDIRETTO o SCARTO, e non si vede quali: con le righe in un altro ordine il conto potrebbe cambiare. {_A_MANO_GRANDE}")
+    for nome, tipo in libro.tipi.items():
+        for q in _testi_di("f").finditer(libro.testo(nome)) if tipo.endswith((".chart+xml", ".chartex+xml")) else ():
+            guarda(_apri(q[2]), None, 0, 0, "un grafico")
     for n in libro.dei_nomi:
         if not n.nome.startswith("_xlnm."):
             guarda(n.testo, None, 0, 0, f"il nome «{n.nome}»")
+
+
+def _cerca_alla_cieca(L: _Lavoro, t: _Tabella, g: _Foglio, formula: str) -> bool:
+    """«=INDIRETTO("Cassa!E4")», «=SCARTO(Cassa!E1;3;0)»: guarda una riga di questa tabella senza dire quale?"""
+    m, rif = L.conti.letta(formula)
+    if m is None or not m.funzioni & {"INDIRECT", "OFFSET"}:
+        return False
+    fra_virgolette = " ".join(re.findall(r'"([^"]*)"', formula)).lower()
+    return g is t.foglio or any(q.foglio(g.nome) == t.foglio.chiave for q in rif) or "INDIRECT" in m.funzioni and (t.foglio.chiave in fra_virgolette or "!" in fra_virgolette)
 
 
 def _niente_note_accanto(t: _Tabella, posti: list[int]) -> None:
