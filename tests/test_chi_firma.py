@@ -31,6 +31,15 @@ for detto, giusto in ((LETTERA, f"Gentile amministratore,\nil portone non chiude
     usciti = f.nella_risposta(st(), detto)
     ver(usciti == (giusto or detto), f"nella risposta: {detto[:60]!r}", usciti)
 
+# la firma della lettera sistemata, in fondo a quello che Jack racconta (1/1/2027)
+FATTA = {**st(), "fatto_ai_file": {"scrivi"}}
+for detto, giusto in (("Fatto: l'ho salvata sopra alla vecchia e ho cambiato solo i pronomi. Saluti, Marisa Baldi.\n\nVuoi che te la stampi?", "Fatto: l'ho salvata sopra alla vecchia e ho cambiato solo i pronomi.\n\nVuoi che te la stampi?"),
+                      ("Fatto.\n\nCordiali saluti, Ines Verdolini", "Fatto."), ("Ecco la lettera:\n\nGentile dottor Salani,\nle scrivo.\n\nCordiali saluti, Ines Verdolini", None), ("Ho messo in fondo «Cordiali saluti, Ines Verdolini».", None),
+                      ("Ho tolto i saluti di Marisa dal testo.", None)):
+    usciti = f.nella_risposta(dict(FATTA), detto)
+    ver(usciti == (giusto or detto), f"chi racconta non firma con quel nome: {detto[:50]!r}", usciti)
+ver(f.nella_risposta(st(), "Va bene. Saluti, Marisa Baldi.") == "Va bene. Saluti, Marisa Baldi.", "senza file toccati resta com'è")
+
 # la richiesta intera: il file che resta sul computer
 c.pulita()
 (c.SC / "Condominio").mkdir()

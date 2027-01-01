@@ -53,8 +53,22 @@ def sua(stato: dict, nome: str, argomenti: dict) -> dict:
     return pulito(argomenti)
 
 
+# «Fatto: l'ho salvata sopra alla vecchia. Saluti, Marisa Baldi.»: la firma della lettera sistemata era finita in fondo a quello che Jack diceva all'utente (1/1/2027)
+_SALUTI_SUOI = re.compile(r"(?:(?<=[.!?:])[ ]|^[ ]{0,4})(?:(?:[Cc]ordiali|[Dd]istinti|[Cc]ari|[Tt]anti)[ ])?[Ss]aluti,?\s{1,3}(?P<chi>[A-ZÀ-Ý][\w'’]{1,20}(?:[ ][A-ZÀ-Ý][\w'’]{1,20}){0,2})[ ]?\.?(?=\s|$)", re.M)
+_UNA_LETTERA = re.compile(r"(?m)^\W{0,6}(?:gentil|egregi|car[oaie]\b|spett|oggetto:|buongiorno|salve|ciao|dear)|[«\"“][^»\"”]{0,2000}saluti", re.I)
+
+
+def _senza_la_firma_sua(stato: dict, testo: str) -> str:
+    """Un racconto di quello che ha fatto nei file non si firma col nome di chi ha scritto la lettera."""
+    if not stato.get("fatto_ai_file") or len(testo) > 1500 or "aluti" not in testo or _UNA_LETTERA.search(testo):
+        return testo
+    return re.sub(r"\n{3,}", "\n\n", _SALUTI_SUOI.sub("", testo)).strip() or testo
+
+
 def nella_risposta(stato: dict, testo: str) -> str:
     """La stessa cosa per una lettera scritta nella risposta: solo la firma, sotto a un saluto. «Mi hanno creato…» resta."""
+    if isinstance(testo, str):
+        testo = _senza_la_firma_sua(stato, testo)
     if not isinstance(testo, str) or not _NOMINATI.search(testo) or not _FIRMA.search(testo) or _suoi(stato):
         return testo
     return _FIRMA.sub(lambda m: m["prima"] + _il_suo(stato), testo)
