@@ -5418,8 +5418,8 @@ def _ordina(L: _Lavoro) -> None:
     if len(posti) < 2:
         raise GiaCosi("c'e' una riga sola: e' gia' in ordine")
     catena = _a_catena(f, t, posti)
-    _si_puo_ordinare(L, t, posti, catena)
     ordine = _in_ordine(f, t, posti, c, bool(a.get("al_contrario")))
+    _si_puo_ordinare(L, t, posti, catena, dict(zip(posti, ordine)))
     if ordine == posti:
         raise GiaCosi(f"le righe sono gia' in ordine di «{t.nomi.get(c) or lettera(c)}»" + (", dal piu' grande" if a.get("al_contrario") else ""))
     if c in catena or ordine[0] != posti[0] and any(type(f.celle.get(posti[0], {}).get(d, _VUOTA)[3]) is not str for d in catena):   # si parte da un numero scritto a mano, «in cassa 318,60»: quella riga resta la prima
@@ -5527,7 +5527,7 @@ def _solo_la_sua_riga(L: _Lavoro, formula: str, n: int) -> bool:
     return m is not None and not m.nomi and not m.tabelle and not m.funzioni & (_DAPPERTUTTO | _DI_POSTO) and all(q.r1 == q.r2 == n and not q.dove for q in rif)
 
 
-def _si_puo_ordinare(L: _Lavoro, t: _Tabella, posti: list[int], catena: set[int] = frozenset()) -> None:
+def _si_puo_ordinare(L: _Lavoro, t: _Tabella, posti: list[int], catena: set[int] = frozenset(), ci_va: dict[int, int] | None = None) -> None:
     """Tutto quello che, cambiando l'ordine, resterebbe attaccato alla riga sbagliata."""
     f, libro, dati, prima, ultima = t.foglio, L.libro, set(posti), posti[0], posti[-1]
     if any("hidden" in f.righe[r][1] and _vera(_attributi(f.righe[r][1]).get("hidden")) for r in range(prima, ultima + 1) if r in f.righe):
@@ -5559,6 +5559,8 @@ def _si_puo_ordinare(L: _Lavoro, t: _Tabella, posti: list[int], catena: set[int]
                 continue   # il saldo di quel posto: «in cassa» e' sempre l'ultimo
             if g is f and r in dati and t.c1 <= c <= t.c2 and z[1] == z[3] == r:
                 continue   # la sua stessa riga: va con lei
+            if ci_va and all(z[1] <= ci_va[p] <= z[3] for p in posti if z[1] <= p <= z[3]):
+                continue   # «=SUM(C3:C20)», e la riga 2 e' «in cassa a inizio ottobre», che resta la prima: dentro ci sono sempre le stesse righe (1/1/2027)
             raise Errore(f"{chi} («={formula[:120]}») guarda proprio {_detta(z)}: con le righe in un altro ordine il conto cambierebbe. {_A_MANO_GRANDE}")
     for (foglio, r, c), formula in L.conti.formule().items():
         g = libro.per_nome[foglio]

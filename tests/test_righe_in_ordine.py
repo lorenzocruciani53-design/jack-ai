@@ -13,7 +13,7 @@ CHIEDE = "Tengo i conti della bocciofila in cassa.xlsx, nei Documenti. Mi ci scr
 IN_ORDINE = CHIEDE + " Vanno in ordine di data insieme agli altri, e il saldo e i totali in fondo devono tornare."
 
 
-def prepara(al_contrario=False, saldo=True, mischiate=False):
+def prepara(al_contrario=False, saldo=True, mischiate=False, da_tre=False):
     pulita()
     wb = openpyxl.Workbook()
     f = wb.active
@@ -25,9 +25,10 @@ def prepara(al_contrario=False, saldo=True, mischiate=False):
         f.cell(i, 1).number_format = "dd/mm/yyyy"
     n = len(righe) + 1
     f.append([])
-    f.append([None, "Totale", f"=SUM(C2:C{n})", f"=SUM(D2:D{n})"])
+    da = 3 if da_tre else 2   # il saldo d'inizio fuori dalla somma, com'era nel foglio vero della prova
+    f.append([None, "Totale", f"=SUM(C{da}:C{n})", f"=SUM(D{da}:D{n})"])
     if saldo:
-        f.append([None, "In cassa", None, None, f"=E{n}"])
+        f.append([None, "In cassa", None, None, f"=E2+C{n + 2}-D{n + 2}" if da_tre else f"=E{n}"])
     wb.save(DOC / "cassa.xlsx")
 
 
@@ -38,8 +39,8 @@ def foglio(valori=True):
 LEGGI = [("pc_file_leggi", {"azione": "leggi", "file": ["Documenti/cassa.xlsx"]})]
 AGGIUNGI = [("pc_foglio", {"file": "Documenti/cassa.xlsx", "che": "aggiungi", "foglio": "Cassa", "righe": NUOVE})]
 GIUSTO = [D(2026, 10, 1), D(2026, 10, 3), D(2026, 11, 14), D(2026, 11, 14), D(2026, 12, 19), D(2026, 12, 20), D(2026, 12, 28), D(2026, 12, 29), D(2026, 12, 30)]
-for nome, chiede in (("lo chiede", IN_ORDINE), ("non lo dice, ma era in ordine", CHIEDE)):
-    prepara()
+for nome, chiede in (("lo chiede", IN_ORDINE), ("non lo dice, ma era in ordine", CHIEDE), ("la somma parte dalla seconda", IN_ORDINE)):
+    prepara(da_tre="seconda" in nome)
     r, volte = jack(chiede, LEGGI, AGGIUNGI, *["Fatto, le ho aggiunte al loro posto."] * 3)
     t = foglio()
     ver([x[0] for x in t[:9]] == GIUSTO and [x[1] for x in t[5:9]] == ["Gesso e palline", "Gara di briscola", "Bolletta luce", "Tessera Armando"], f"al loro posto ({nome})", t)
