@@ -81,6 +81,13 @@ ver(f["totali"]["basta fino a tutto il giorno"].startswith("mercoledì 13") and 
 ver(con(STORTO, PROG, PROG.replace('"casa": 2 * 10', '"casa": 24'))[0] is None, "tre risposte diverse: nessuna")
 ver(con("NIENTE", PROG, PROG)[0] and con("NIENTE", PROG, "NIENTE")[0] is None and con("NIENTE", "NIENTE")[1] == [0, .5], "uno solo non basta")
 ver(con_calma.scelta("prima", "No, non basta tutto: le crocchette finiscono il 23 gennaio, prendine 600 g.").startswith("No, non") and con_calma.scelta("prima", "NON BASTA") == "prima" and con_calma.scelta("prima", "Mi spiace, ma qui il documento NON BASTA, serve l'altro.") == "prima", "«non basta tutto» e' una risposta, «NON BASTA» e' il segno")
+UN_GIORNO = PROG.replace('"basta fino a tutto il giorno": prima["ultimo"], "manca dal giorno"', '"finisce il giorno"')
+try:
+    T.fai(UN_GIORNO)
+    ver(False, "«finisce il giorno» da solo non basta")
+except T.programmino.Fermo as e:
+    ver("due voci" in str(e), "«finisce il giorno» si capisce in due modi", e)
+ver(T.fai(PROG.split("\nrighe = []")[0] + '\nrighe = [{"chi": v["chi"]} for v in voci]\ntotali = {"il corso": "finisce a giugno"}')["totali"], "dove non c'e' un giorno non conta")
 ver(T._valori("lunedì 4 gennaio 2027, 1.250,50 euro e 3 scatole") == {(4, "gennaio"), 1250.5, 3.0}, "i numeri scritti all'italiana", T._valori("lunedì 4 gennaio 2027, 1.250,50 euro e 3 scatole"))
 
 # ---- altre cose piccole dello stesso giorno

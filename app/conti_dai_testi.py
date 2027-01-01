@@ -61,7 +61,7 @@ Scrivilo in quest'ordine:
 2) voci = una lista di dizionari, una per ogni cosa di cui si parla, TUTTE, coi numeri copiati dai documenti (le quantita' dette a parole o a pezzi si scrivono come somma: 28 + 6, 2 * 10; un orario si scrive da che ora a che ora, 16 + 30 / 60, e quante ore sono lo conta il programma). Qui niente numeri calcolati da te.
 3) I dati dell'utente in variabili: le date dal… al… compresi, le persone, i giorni.
 4) righe = [] e un ciclo sulle voci: una riga per ognuna, {{"chi": nome, …}} con le quantita' che servono a rispondere, col loro nome («servono», «ci sono», «da prendere»). Quando c'e' di mezzo il tempo NON fare divisioni: fai passare i giorni uno per uno con un ciclo (giorno = inizio; while …; giorno = giorno + timedelta(days=1)), togliendo quello che si usa quel giorno, e segnati l'ultimo giorno coperto e il primo che resta scoperto.
-5) totali = {{…}}: la risposta a OGNI domanda dell'utente, una per voce, col suo nome in parole («non bastano», «la prima che finisce», «finisce il giorno»): un testo, un numero o una data, sempre calcolati dalle righe con min, max, sorted, sum, mai scritti a mano. Se chiede quando finisce qualcosa servono due voci: «basta fino a tutto il giorno» e «manca dal giorno». Il nome della voce dice tutto: di un numero a cui hai gia' tolto o sommato qualcosa, che cosa. Solo voci che rispondono a quello che ha chiesto. Una settimana si dice coi suoi giorni («da lunedi' 7 a domenica 13»), mai col numero.
+5) totali = {{…}}: la risposta a OGNI domanda dell'utente, una per voce, col suo nome in parole («non bastano», «la prima che finisce»): un testo, un numero o una data, sempre calcolati dalle righe con min, max, sorted, sum, mai scritti a mano. Se chiede quando finisce qualcosa servono due voci: «basta fino a tutto il giorno» e «manca dal giorno». Il nome della voce dice tutto: di un numero a cui hai gia' tolto o sommato qualcosa, che cosa. Solo voci che rispondono a quello che ha chiesto. Una settimana si dice coi suoi giorni («da lunedi' 7 a domenica 13»), mai col numero.
 6) note = una lista di frasi corte: quello che non si puo' contare e perche', e quello che hai dovuto decidere tu.
 Se non c'e' niente da contare, o qui i dati non ci sono, rispondi soltanto: NIENTE"""
     messaggi = [{"role": "system", "content": sistema}, {"role": "user", "content": testo}]
@@ -90,6 +90,9 @@ _GIORNI = ("lunedì", "martedì", "mercoledì", "giovedì", "venerdì", "sabato"
 _MESI = ("gennaio", "febbraio", "marzo", "aprile", "maggio", "giugno", "luglio", "agosto", "settembre", "ottobre", "novembre", "dicembre")
 
 
+_FINISCE, _FINO_A = re.compile(r"\bfinisc|\besauri|\btermina"), re.compile(r"\bfino\b|\bultimo\b|\bcopert|\bcopre\b")
+
+
 def fai(prog: str) -> dict:
     """{"righe": [testo], "totali": {domanda: testo}, "note": []}. programmino.Fermo = non va, col perche'."""
     fuori = programmino.esegui(prog, {})
@@ -97,6 +100,8 @@ def fai(prog: str) -> dict:
     totali = fuori.get("totali") if isinstance(fuori.get("totali"), dict) else {}
     if not righe or not totali:
         raise programmino.Fermo("in «righe» ci va una riga per ogni cosa, e in «totali» la risposta a ogni domanda dell'utente")
+    if any(_FINISCE.search(liscio(str(k))) and _DATA.search(_bello(v)) for k, v in totali.items()) and not any(_FINO_A.search(liscio(str(k))) for k in totali):   # l'ultimo giorno coperto o il primo senza? Lo leggevano in due modi (1/1/2027)
+        raise programmino.Fermo("il giorno in cui qualcosa finisce si capisce in due modi: in «totali» mettici due voci, «… basta fino a tutto il giorno» con l'ultimo giorno in cui ce n'e' abbastanza, e «… manca dal giorno» con il primo in cui non ce n'e' piu'")
     note = fuori.get("note")
     return {"righe": ["; ".join(f"{k}: {_bello(v)}" for k, v in r.items()) for r in righe[:60]], "totali": {str(k)[:80]: _bello(v) for k, v in list(totali.items())[:40]},
             "note": [str(n)[:200] for n in note if isinstance(n, str)][:6] if isinstance(note, list) else []}
@@ -130,6 +135,7 @@ async def prova(stato: dict, chiesto, oggi: str, chiedi) -> dict | None:
 
     1/1/2027: uno solo, con la baby sitter, aveva copiato 4 ore da «18-22.30»."""
     fatti = [f for f in await asyncio.gather(_uno(stato, chiesto, oggi, chiedi), _uno(stato, chiesto, oggi, lambda m: chiedi(m, .5))) if f]
+    fatti.sort(key=lambda f: -sum(bool(v.strip()) for v in f["totali"].values()))   # per primo quello che ha risposto a piu' domande
     if not fatti or len(fatti) == 2 and accordo(*fatti):
         return fatti[0] if fatti else None
     print(f"[conti dai testi] {len(fatti)} programmi, e non vanno d'accordo: {[f['totali'] for f in fatti]!r:.400}")
@@ -156,7 +162,7 @@ def nota(stato: dict, fatti: dict) -> str:
     fuori = "\n\nCONTATO DAL COMPUTER, e questi numeri sono giusti:\n" + "\n".join(f"- {r}" for r in fatti["righe"]) + "\nLe risposte:\n" + "\n".join(f"- {k}: {v}" for k, v in fatti["totali"].items())
     if fatti["note"]:
         fuori += "\nDa sapere: " + " ".join(fatti["note"])
-    fuori += "\nRispondi a ogni domanda con questi numeri e queste date, senza rifare i conti: ogni numero e' quello che dice il suo nome, e non si toglie e non si somma niente un'altra volta. I dati che non servono a quello che ha chiesto non elencarli."
+    fuori += "\nRispondi a ogni domanda con questi numeri e queste date, senza rifare i conti: ogni numero e' quello che dice il suo nome, e non si toglie e non si somma niente un'altra volta. Di una cosa che finisce di' fino a che giorno basta e da che giorno manca. I dati che non servono a quello che ha chiesto non elencarli."
     stato.setdefault("letti_pc", []).append(fuori)   # i conti li ha fatti il computer: chi ricontrolla i numeri della risposta li trova qui
     return fuori
 
