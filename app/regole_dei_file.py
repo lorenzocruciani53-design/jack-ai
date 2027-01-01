@@ -76,10 +76,20 @@ def _non_va(a: dict, regole: dict) -> list[str]:
     return no
 
 
+def _col_nome_dello_zip(a: dict) -> dict:
+    """«nomi»: [«Foto vacanze.zip»] e' il nome dello zip, non di quello che ci va dentro: va in «in». Cosi' va bene anche al programma di prima, che «nomi» non lo guarda."""
+    nomi = [a["nomi"]] if isinstance(a.get("nomi"), str) else a.get("nomi") if isinstance(a.get("nomi"), list) else []
+    if len(nomi) != 1 or not str(nomi[0]).lower().strip().endswith(".zip"):
+        return a if nomi or "nomi" not in a else {k: v for k, v in a.items() if k != "nomi"}
+    dove = str(a.get("in") or "").strip()
+    return {**{k: v for k, v in a.items() if k != "nomi"}, "in": dove if dove.lower().endswith(".zip") else (dove.rstrip("/\\") + "/" if dove else "") + _nudo(nomi[0])}
+
+
 def prima(stato: dict, a: dict, vecchio: bool = False) -> tuple[dict, str]:
     """(la chiamata, col lato se lo vuole il regolamento; il rifiuto, o ""). vecchio = su quel PC il programma e' quello di prima, e lo zip prende i file come sono."""
     if a.get("azione") != "comprimi":
         return a, ""
+    a = _col_nome_dello_zip(a)
     regole, detti = _regole(stato), stato.setdefault("regole_dette", [])
     if regole and regole["lato"] and not a.get("lato"):
         a = {**a, "lato": regole["lato"]}

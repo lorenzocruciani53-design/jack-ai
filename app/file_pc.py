@@ -1478,6 +1478,11 @@ def _altrove(quali: list[Path]) -> str:
 
 def comprimi(a: dict) -> dict:
     """Uno o piu' file, o una cartella intera, in uno zip accanto (o dove dice «in»)."""
+    nomi = [str(x) for x in ([a["nomi"]] if isinstance(a.get("nomi"), str) else a["nomi"] if isinstance(a.get("nomi"), list) else []) if str(x or "").strip()]   # come si chiamano li' dentro: i suoi file restano col loro nome (1/1/2027)
+    if len(nomi) == 1 and nomi[0].lower().rstrip().endswith(".zip"):   # e' il nome dello zip, non di quello che ci va dentro
+        detto, nomi, nome_zip = str(a.get("in") or "").strip(), [], _nome_buono(re.split(r"[\\/]", nomi[0])[-1])
+        if not detto.lower().endswith(".zip"):
+            a = {**a, "in": detto.rstrip("/\\") + "/" + nome_zip if detto else nome_zip}
     quali = _quali(a)
     primo, detto = quali[0], str(a.get("in") or "").strip()
     nome = primo.name if primo.is_dir() else primo.stem
@@ -1494,7 +1499,6 @@ def comprimi(a: dict) -> dict:
     if not z.parent.is_dir() and not a.get("prova"):
         _crea(z.parent)
     z = _libero(z)
-    nomi = [str(x) for x in ([a["nomi"]] if isinstance(a.get("nomi"), str) else a.get("nomi") or [])]   # come si chiamano li' dentro: i suoi file restano col loro nome (1/1/2027)
     if len(nomi) == 1 and (len(quali) > 1 or "{n}" in nomi[0]):
         modello = nomi[0] if "{n}" in nomi[0] else re.sub(r"(\.\w{1,5})?$", r" {n}\1", nomi[0], count=1)
         nomi = [modello.replace("{n}", str(i)) for i in range(1, len(quali) + 1)]

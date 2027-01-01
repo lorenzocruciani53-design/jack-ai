@@ -26,7 +26,7 @@ import httpx
 from . import a_caso, argini, codice, codice_fiscale, codice_qr, conti_esatti, da_stampare, timer_detto, programmi_pronti, config, documenti, temporanee, immagini, media, modifica_foto, registro, memoria, preferenze, presentazioni, promemoria, provider_ai, push, search, storage, strumenti, webpage, voce_veloce
 from . import lavori, memoria_semantica, provider_claude, ragionamento, ricerca_profonda
 from . import collegamento_pc, comandi_che_guardano, cornice, crediti, credito, domande, generatore, insieme, lingue, neuroni, permessi_code, piani, quote_ai
-from . import allegati, chi_e_dove, vuoto_ma_c_era, regole_dei_file, compleanni, connettori, connettori_strumenti, totale_rimasto
+from . import allegati, chi_e_dove, grafico_li_dentro, vuoto_ma_c_era, regole_dei_file, compleanni, connettori, connettori_strumenti, totale_rimasto
 from . import bozze, caselle, conti_detti, paesi, quotidiano, registro_ai, squadra, team, team_accanto, team_conti, team_jack
 from . import azioni_pc, citazioni, conoscenti, emergenze, formato, misura, pc_veloce, prima_di_scrivere, rime, whatsapp_vista
 
@@ -5101,6 +5101,12 @@ async def _prosegui(stato: dict) -> dict:
             if no := passi_pc.saltato(stato, nome, argomenti):   # il gesto prima, nello stesso messaggio, non e' riuscito: «Segna come pagata» segnerebbe un altro
                 messages.append({"role": "tool", "tool_call_id": call["id"], "content": no})
                 continue
+            if nome == "disegna_grafico" and (li := await _grafico_li_dentro(stato, argomenti)):   # «lì dentro»: nel foglio, non in chat (1/1/2027)
+                if isinstance(li, str):
+                    messages.append({"role": "tool", "tool_call_id": call["id"], "content": li})
+                    continue
+                nome, argomenti = "pc_foglio", li
+                call = {"id": call["id"], "type": "function", "function": {"name": nome, "arguments": json.dumps(li, ensure_ascii=False)}}
             gruppo = _mani_insieme(stato, call)
             if gruppo:
                 await _esegui_mani(stato, gruppo)
@@ -6202,6 +6208,8 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
     nome = "pc_file_leggi" if azione in ("elenca", "cerca", "leggi", "confronta") or azione == "foglio" and a.get("che") == "guarda" else "pc_file_cambia"
     if azione == "foglio" and (vecchio := _troppo_vecchio(pc, 22)):
         return vecchio + " Intanto aprilo con pc_apri e lavora nel programma."
+    if azione == "foglio" and a.get("che") == "grafico" and (vecchio := _troppo_vecchio(pc, 28)):
+        return "NON FATTO: il grafico dentro a quel file non l'ho messo. " + vecchio
     if azione == "foglio" and a.get("che") == "foglio" and (vecchio := _troppo_vecchio(pc, 28)):
         return "NON FATTO: il foglio nuovo dentro a quel file non l'ho creato. " + vecchio
     if azione == "confronta" and (vecchio := _troppo_vecchio(pc, stesse_cartelle.DA_VERSIONE)):
@@ -6947,6 +6955,18 @@ async def _foglio_com_e(stato: dict, pc: dict, a: dict) -> str:
     except Exception:  # noqa: BLE001 - e' un controllo in piu': se non si legge, si va avanti senza
         return ""
     return f"«{esito.get('dove') or esito.get('nome')}»\n{testo}"
+
+
+async def _grafico_li_dentro(stato: dict, a: dict) -> dict | str:
+    """disegna_grafico, e l'utente lo vuole dentro al file: la chiamata giusta, o come si fa (una volta). "" = in chat va bene."""
+    if not (file := grafico_li_dentro.serve(stato)) or isinstance(pc := _pc_scelto(stato, None), str) or _troppo_vecchio(pc, grafico_li_dentro.DA_VERSIONE):
+        return ""
+    if giusta := grafico_li_dentro.al_suo_posto(stato, a, await _foglio_com_e(stato, pc, {"file": file}), file):
+        return giusta
+    if stato.get("grafico_detto"):
+        return ""
+    stato["grafico_detto"] = True
+    return grafico_li_dentro.non_in_chat(file)
 
 
 async def _numeri_al_loro_posto(stato: dict, pc: dict, a: dict) -> str:

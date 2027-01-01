@@ -998,18 +998,19 @@ TOOLS_SISTEMA = [
                "c'e' gia' usa questo, mai crea_file. «che»: aggiungi (righe nuove: «righe» = [{colonna: valore}], in fondo ai dati e prima dei totali); compila (tante caselle insieme: «righe» = [{la colonna che dice quale "
                "riga: com'e' scritto li', colonna da riempire: valore}], TUTTE le righe in una chiamata sola); scrivi (una casella, o lo stesso cambio su piu' righe: «quale» = le parole della riga, «colonna», «valore»; "
                "per alzare o abbassare dei numeri il valore e' «+2», «-1,50», «+10%», con «tutte»: true e, se serve, «tranne»); togli (le righe di «quale»); colonna (una nuova: «nome_colonna» e «valori», uno per riga o "
-               "una formula coi nomi delle colonne, =Quantità*Prezzo); foglio (una linguetta nuova in questo file: «foglio» = il suo nome, «righe»); ordina (per «colonna»); guarda (com'e' fatto: fogli, colonne, righe, totali).",
+               "una formula coi nomi delle colonne, =Quantità*Prezzo); foglio (una linguetta nuova in questo file: «foglio» = il suo nome, «righe»); grafico (li' dentro, accanto ai dati: «tipo», «valori» = le colonne dei numeri, «nomi» = quella dei mesi o delle voci); ordina (per «colonna»); guarda (com'e' fatto: fogli, colonne, righe, totali).",
                {"pc": _PC_SCELTA, "file": {"type": "string", "description": "quale foglio, col percorso («Documenti/cassa.xlsx»)"},
-                "che": {"type": "string", "enum": ["guarda", "aggiungi", "compila", "scrivi", "togli", "colonna", "foglio", "ordina"]},
+                "che": {"type": "string", "enum": ["guarda", "aggiungi", "compila", "scrivi", "togli", "colonna", "foglio", "grafico", "ordina"]},
                 "foglio": {"type": "string", "description": "il nome della linguetta, se ce n'e' piu' d'una"},
                 "righe": {"type": "array", "items": {"type": "object"}, "description": "aggiungi, compila, foglio: una per riga, {nome della colonna: valore}"},
                 "quale": {"type": "string", "description": "scrivi, togli: le parole che stanno scritte nella riga («Rossi»), o in tutte quelle da cambiare («torte intere»)"},
                 "tranne": {"type": "string", "description": "le parole delle righe da lasciare com'erano («senza glutine»)"},
                 "colonna": {"type": "string", "description": "scrivi: quale cambiare; ordina: per quale"},
                 "valore": {"type": "string", "description": "scrivi: quello che ci va; «+2», «-10%» partono dal numero che c'e'"},
-                "casella": {"type": "string", "description": "scrivi: «B7», al posto di «quale» e «colonna»"},
+                "casella": {"type": "string", "description": "scrivi: «B7», al posto di «quale» e «colonna»; grafico: dove, solo se l'utente lo dice"},
                 "tutte": {"type": "boolean", "description": "scrivi, togli: true se le righe sono piu' d'una"},
-                "nome_colonna": {"type": "string"}, "valori": {"type": "string", "description": "colonna: la formula («=Quantità*Prezzo»), o un elenco di valori, uno per riga"},
+                "nome_colonna": {"type": "string"}, "valori": {"type": "string", "description": "colonna: la formula («=Quantità*Prezzo»), o un elenco di valori, uno per riga; grafico: i nomi delle colonne dei numeri («Entrate, Uscite»)"},
+                "tipo": {"type": "string", "enum": ["colonne", "barre", "linee", "torta"], "description": "grafico"}, "nomi": {"type": "string", "description": "grafico: la colonna che va sotto («Mese»)"}, "titolo": {"type": "string", "description": "grafico"},
                 "al_contrario": {"type": "boolean", "description": "ordina: dal piu' grande, o dalla Z"},
                 "solo_vuote": {"type": "boolean", "description": "compila: true per non toccare le caselle dove c'e' gia' scritto qualcosa"},
                 "anche_doppie": {"type": "boolean", "description": "aggiungi: true se la riga c'e' gia' e l'utente la vuole due volte"},

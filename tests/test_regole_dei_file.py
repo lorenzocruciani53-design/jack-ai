@@ -79,4 +79,6 @@ ver(R._va_bene("DE LUCA_ANNA MARIA_2.jpg", [("COGNOME_NOME_1", "jpg")], True) an
 for a, passa in (({"file": ["relazione.pdf"], "in": "Desktop/ROSSI_3B.zip"}, True), ({"file": ["relazione.pdf"], "in": "Desktop"}, False), ({"file": "relazione.pdf", "in": None}, False), ({"file": ["relazione.pdf"], "in": "ROSSI_3B"}, False)):
     no = R.prima(S("mi fai lo zip della tesina come dice la consegna?", "Consegna: un solo zip chiamato COGNOME_CLASSE.zip con dentro la relazione in PDF"), {"azione": "comprimi", **a})[1]
     ver((no == "") is passa, f"il nome dello zip: {a['in']}", no[:200])
+for vecchio in (False, True):
+    ver(R.prima(S("fammi uno zip delle foto"), {"azione": "comprimi", "file": ["Foto"], "in": "Desktop", "nomi": ["Foto mare.zip"]}, vecchio) == ({"azione": "comprimi", "file": ["Foto"], "in": "Desktop/Foto mare.zip"}, ""), f"il nome dello zip in «nomi» (programma {'di prima' if vecchio else 'nuovo'})")
 fine()

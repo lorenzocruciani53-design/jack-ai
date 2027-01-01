@@ -14,8 +14,9 @@ from .quale_riga import liscio
 
 NOME = "pc_foglio"
 TIPI = (".xlsx", ".xlsm")
-CHE = ("guarda", "aggiungi", "compila", "scrivi", "togli", "colonna", "foglio", "ordina")
-DATI = ("che", "foglio", "righe", "quale", "tranne", "colonna", "valore", "casella", "tutte", "nome_colonna", "valori", "al_contrario", "solo_vuote", "svuota", "anche_doppie", "chi_c_e", "in_fila")
+CHE = ("guarda", "aggiungi", "compila", "scrivi", "togli", "colonna", "foglio", "ordina", "grafico")
+DATI = ("che", "foglio", "righe", "quale", "tranne", "colonna", "valore", "casella", "tutte", "nome_colonna", "valori", "al_contrario", "solo_vuote", "svuota", "anche_doppie", "chi_c_e", "in_fila",
+        "tipo", "nomi", "titolo", "cella", "accanto_a")   # questi per il grafico
 _I = re.IGNORECASE
 _SI = ("true", "1", "si", "sì", "yes", "vero", "ja", "oui")
 
@@ -212,6 +213,8 @@ def l_ha_chiesto(che: str, chiesto) -> bool:
     t = _testo(chiesto)
     if che == "foglio":
         return bool(_quello_nuovo(t) or _AGGIUNGE.search(t))
+    if che == "grafico":
+        return bool(re.search(r"grafic|istogramm|diagramm|\bchart|\btorta\b", t, _I))
     if che == "togli":
         return bool(_TOGLIE.search(t))
     if che == "ordina":
@@ -390,7 +393,8 @@ def _insieme(righe):
 
 # ------------------------------------------------------------------ gli argomenti, come li vuole il PC
 
-_DETTE = (("foglio", r"^foglio$|(?:aggiung|nuov|add|new|cre)\w*_?(?:un[oa]?_?|a_)?(?:nuov[oa]_)?(?:fogli|linguett|sched|(?:work)?sheet|tab\b)|(?:fogli|linguett|sched|sheet|tab)\w*_?(?:nuov|new)"),
+_DETTE = (("grafico", r"^(?!.*(?:togl|elimin|cancell|rimuov|delet|remov)).*(?:grafic|chart|diagramm|istogramm)"),
+          ("foglio", r"^foglio$|(?:aggiung|nuov|add|new|cre)\w*_?(?:un[oa]?_?|a_)?(?:nuov[oa]_)?(?:fogli|linguett|sched|(?:work)?sheet|tab\b)|(?:fogli|linguett|sched|sheet|tab)\w*_?(?:nuov|new)"),
           ("colonna", r"^colonna$|(?:aggiung|nuov|add|new|cre|calcol)\w*_?(?:una_?)?(?:colonn|column)|(?:colonn|column)\w*_?(?:nuov|new)"), ("compila", r"compil|riemp|complet|riport|fill|popul|popola|trascriv"),
           ("aggiungi", r"aggiung|inser|append|add|accod|nuov[ae]_?rig|new_?row|registr|segna|annot"), ("togli", r"togl|elimin|cancell|rimuov|delet|remov|drop"), ("ordina", r"ordin|sort"),
           ("scrivi", r"scriv|cambi|modific|aggiorn|impost|set\b|set_|updat|corregg|sostitu|aument|abbass|diminu|edit|write|change|replace"), ("guarda", r"guard|legg|mostr|info|strutt|elenc|descri|read|get|list|show|view|look"))
