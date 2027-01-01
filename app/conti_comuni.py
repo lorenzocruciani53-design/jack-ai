@@ -12,7 +12,7 @@ import re
 from fractions import Fraction
 from typing import NamedTuple
 
-from . import conti_pratici
+from . import conti_pratici, problemi
 from .conti_detti import _N, _num, cifre, scritto
 
 LUNGA = 600   # caratteri: in un testo piu' lungo i numeri sono di un'altra cosa
@@ -106,6 +106,8 @@ def _spesa(t: str, coppie: list[tuple[_Quanto, float]]) -> str:
         costo = q.quanto / per * _num(m[1])
         cose[q.da] = (q, costo, f"{_euro(_num(m[1]))} al {m[2]} = {_euro(costo)}")
     if len(cose) < 2 or len(cose) != len([q for q in tutte if not any(m.start() <= q.da < m.end() for m in _PREZZO_UNITARIO.finditer(t))]) or len(cose) == len(coppie) and _CONFRONTA.search(t):
+        return ""
+    if sum(q.tipo != "pezzi" and q.quanto not in (100, 1000) for q, p, d in cose.values() if d == _euro(p)) > 1:   # «2 kg a 1,80 e 3 kg a 2,20»: sono prezzi al chilo, non del sacchetto
         return ""
     return "; ".join(f"{q.detto} a {detto}" for q, _, detto in (cose[k] for k in sorted(cose))) + f": in tutto {_euro(sum(p for _, p, _ in cose.values()))}"
 
@@ -907,7 +909,7 @@ def fatti(messaggio: str, prima: list[str] = ()) -> list[str]:
 
 
 def _solo_conti(t: str, vecchie: list[str]) -> list[str]:
-    if note := conti_pratici.fatti(t):
+    if note := conti_pratici.fatti(t) or problemi.fatti(t):
         return note
     return [*_voti(t), *_strada(t, vecchie), *_percentuali(t), *_superfici(t), *_pittura(t), *_insieme(t), *_misure(t)]
 

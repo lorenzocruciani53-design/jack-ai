@@ -47,7 +47,7 @@ _IRREGOLARI: dict[str, dict] = {
     "cuocere": dict(p="cuocio cuoci cuoce cuociamo cuocete cuociono", c="cuocia cuociano", r="cossi", pp="cotto"),
     "nuocere": dict(p="nuoccio nuoci nuoce nuociamo nuocete nuocciono", c="nuoccia nuocciano", r="nocqui", pp="nuociuto"),
     "vedere": dict(f="vedr", r="vidi", pp="visto"), "vivere": dict(f="vivr", r="vissi", pp="vissuto"), "cadere": dict(f="cadr", r="caddi", pp="caduto"),
-    "empire": dict(p="empio empi empie empiamo empite empiono", c="empia empiano", pp="empito"), "riempire": dict(p="riempio riempi riempie riempiamo riempite riempiono", c="riempia riempiano", pp="riempito"),
+    "empire": dict(g="empiendo", p="empio empi empie empiamo empite empiono", c="empia empiano", pp="empito"), "riempire": dict(g="riempiendo", p="riempio riempi riempie riempiamo riempite riempiono", c="riempia riempiano", pp="riempito"),
     "apparire": dict(p="appaio appari appare appariamo apparite appaiono", c="appaia appaiano", r="apparvi", pp="apparso"), "scomparire": dict(p="scompaio scompari scompare scompariamo scomparite scompaiono", c="scompaia scompaiano", r="scomparvi", pp="scomparso"),
     "aprire": dict(pp="aperto"), "coprire": dict(pp="coperto"), "offrire": dict(pp="offerto"), "soffrire": dict(pp="sofferto"), "scoprire": dict(pp="scoperto"), "cucire": dict(p="cucio cuci cuce cuciamo cucite cuciono", c="cucia cuciano", pp="cucito"),
 }

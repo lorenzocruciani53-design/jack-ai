@@ -268,7 +268,7 @@ def _avanzano(t: str) -> list[str]:
 
 
 def _col_cambio(t: str) -> list[str]:
-    m, c = _un_solo(rf"{_N} ?(dollari|\$|sterline|£|franchi|euro|€)", t), _un_solo(rf"\bcambio (?:a |di |e |euro[ /]dollaro (?:a |di )?)?{_N}", t)
+    m, c = _un_solo(rf"{_N} ?(dollari|\$|sterline|£|franchi|euro|€)", t), _un_solo(rf"\b(?:cambio (?:a |di |e |euro[ /]dollaro (?:a |di )?)?|(?:dollari|sterline|franchi|euro) (?:a|al cambio di) ){_N}(?! ?(?:euro|€|dollari|\$|sterline|£|franchi))", t)
     if not m or not c or _numeri(t) != 2 or not _num(c[1]):
         return []
     v, k = _num(m[1]), _num(c[1])
@@ -600,7 +600,7 @@ def _un_tanto_al_giorno(t: str) -> list[str]:
 
 
 def _stipendio_meno_voci(t: str) -> list[str]:
-    m = re.search(rf"\b(?:stipendio|guadagn\w+|prendo|entrate|pensione)\b[^.?!\d]{{0,20}}{_SOLDI}((?:[^.?!\d]{{1,40}}\d[\d.,]*){{1,8}})[^.?!\d]{{0,15}}[,.?]? ?(?:e )?quant[oi] (?:mi |ne )?(?:mi )?(?:rest\w+|riman\w+|avanz\w+)", t)
+    m = re.search(rf"\b(?:stipendio|guadagn\w+|prendo|entrate|pensione)\b[^.?!\d]{{0,20}}{_SOLDI}((?:[^.?!\d]{{1,40}}\d[\d.,]*){{1,8}})[^.?!\d]{{0,15}}[,.:?]? ?(?:e )?(?:quant[oi]|cosa|che cosa) (?:mi |ne )?(?:mi )?(?:rest\w+|riman\w+|avanz\w+)", t)
     if not m or re.search(r"%|\b(?:al giorno|settiman\w+|all'anno|ore|anni|rate)\b", t):
         return []
     usciti = [_num(x) for x in re.findall(_N, m[2])]
@@ -798,6 +798,8 @@ def _in_tasca(t: str) -> list[str]:
         return [f"{_euro(_num(m[1]))} diviso {mesi} mesi = {_euro(_num(m[1]) / mesi)} al mese"]
     if m := re.search(rf"\b(?:ho|avevo|parto da) {_SOLDI}[,.]? (?:e )?(?:ne )?(?:spendo|ho speso|pago|ho pagato|compro|tolgo)((?:[^.?!\d]{{0,25}}\d+(?:,\d+)?){{1,8}})[^.?!\d]{{0,15}}[,.?]? ?(?:e )?quant[oi] (?:mi |ne )?(?:mi )?(?:rest\w+|riman\w+|avanz\w+)", t):
         usciti = [_num(x) for x in re.findall(_N, m[2])]
+        if re.search(rf"\d [a-z ]+ (?:da|a) {_N}", m[2]):   # «3 magliette da 12»: un prezzo per tanti pezzi
+            return []
         if _numeri(t) != len(usciti) + 1 or "%" in t or sum(usciti) > _num(m[1]):
             return []
         return [f"{_euro(_num(m[1]))} meno {' meno '.join(_euro(x) for x in usciti)} = {_euro(_num(m[1]) - sum(usciti))}"]
