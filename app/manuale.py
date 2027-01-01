@@ -585,7 +585,8 @@ def _il_titolo(domanda: str) -> list[dict]:
     for capi in ind.capi:
         # una parola sola basta per un piatto o per una materia; «whatsapp», «albero», «doccia» non dicono che cosa si vuole sapere
         buone = [n for n in capi.get(sue, ()) if ind.voci[n][1].get("fino", "9999") >= oggi]
-        if buone and len(sue) == 1 and any(ind.voci[n][0] not in ("cucina", "scuola", "cultura") or not _stessa_parola(dette, ind.voci[n][1]["nome"]) for n in buone):
+        uguale = len(dette) > 1 and any(_PAROLA.findall(_senza_accenti(re.split("[:(,;]", ind.voci[n][1]["nome"])[0])) == dette for n in buone)   # «sono stressato»
+        if buone and len(sue) == 1 and not uguale and any(ind.voci[n][0] not in ("cucina", "scuola", "cultura") or not _stessa_parola(dette, ind.voci[n][1]["nome"]) for n in buone):
             return []
         if buone:
             return [ind.voci[buone[0]][1]] if len(buone) == 1 and not (buone[0] in ind.vuole and not ind.vuole[buone[0]] & {x[0] for x in sue}) else []
