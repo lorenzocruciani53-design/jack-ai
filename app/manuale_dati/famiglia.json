@@ -1601,5 +1601,10 @@
   "chiede": ["mio fratello è morto", "mia madre è morta", "ho perso mio padre", "come si supera un lutto"],
   "anche": ["è morto mio marito", "il dolore per la morte di qualcuno"],
   "sapere": "Prima di tutto dirgli che dispiace, e chiedere come sta: niente elenchi di pratiche se non li chiede. Non c'è un modo giusto né una durata: rabbia, vuoto, senso di colpa, perfino ridere sono normali, e le ondate tornano alle feste e agli anniversari. Aiuta: mangiare e dormire anche poco, avere qualcuno vicino, parlare di chi è morto, scrivergli, rimandare le decisioni grandi. Le carte possono aspettare qualche giorno, e un parente può occuparsene. Medico o psicologo se dopo mesi non si riesce a vivere, si beve, ci si isola. Se viene voglia di morire: 112, subito.",
-  "fonte": "https://www.rcpsych.ac.uk/mental-health/translations/italian/bereavement"}
+  "fonte": "https://www.rcpsych.ac.uk/mental-health/translations/italian/bereavement"},
+ {"nome": "Bambino perso fra la gente",
+  "chiede": ["ho perso mio figlio al centro commerciale", "non trovo più mia figlia in spiaggia", "mio figlio si è perso al supermercato", "ho perso di vista il bambino"],
+  "anche": ["non trovo più mio figlio"],
+  "sapere": "Chiamarlo forte per nome e dire a tutti com'è vestito. Un adulto resta dove l'ha visto l'ultima volta, gli altri cercano: prima acqua, strada e uscite, poi giochi, bagni, scale. Subito il personale, la sicurezza o il bagnino: annuncio e qualcuno alle uscite. Se non salta fuori in pochi minuti, o subito se c'è vicino acqua o una strada, 112; c'è anche il 116000, per i minori scomparsi. Dire età, vestiti, ora e luogo, e mostrare una foto di oggi. Quando si trova: abbraccio, niente sgridate. Per la prossima volta: numero scritto sul braccio, punto d'incontro, chiedere aiuto a una cassa.",
+  "fonte": "https://www.fanpage.it/wamily/cosa-fare-se-tuo-figlio-scompare-i-consigli-della-polizia-per-le-famiglie/"}
 ]

@@ -51,6 +51,12 @@ _PARLA_MALE = (r"^(?=.*\b(?:confus[oa]|di colpo|all'improvviso|improvvisamente|b
                r"(?=.*\b(?:nonn[oa]|padre|madre|mamma|papa|marito|moglie|zi[oa]|suocer[oa]|signor[ae]|uomo|donna|amic[oa]|colleg[ao]|compagn[oa]|fratello|sorella)\b)")
 _FUNGHI = r"^(?=.*\b(?:mangiat[oiae]|mangiando) (?:dei |i |un |tanti )?fungh\w+)(?=.*\b(?:sto|stiamo|sta|stanno) (?:\w+ )?male\b|.*\bvomit\w+|.*\bdiarrea\b|.*\bmal di pancia\b)"
 _VIPERA = r"\b(?:mors[oa]|morsicat[oa]|punt[oa]) (?:da )?(?:una |un |la )?(?:vipera|serpente)\b"
+# Un bambino perso fra la gente (1/1/2027). «Ho perso mio figlio» da solo puo' essere un lutto: serve il luogo, o «di vista», o «non lo trovo piu'».
+_PICCOLO = r"(?:mi[oa] |il |la |un |una |nostr[oa] )(?:figli[oa]|bambin[oa]|bimb[oa]|nipotin[oa]|nipote|fratellin[oa]|sorellin[oa])"
+_FRA_LA_GENTE = r"(?:centro commerciale|supermercato|spiaggia|negozio|mercato|fiera|parco|giostre|luna park|stazione|aeroporto|piazza|concerto|folla|gente|ikea|zoo|museo|piscina|campeggio|bosco)"
+_BAMBINO_PERSO = (r"^(?!.*\b(?:incinta|gravidanza|aborto|lutto|guerra|partita|morte|telefono|zaino|giacca|scarp\w+|custodia|tribunale|affidamento|trovat[oa] (?:subito|dopo))\b)"
+                  r".*(?:\b(?:ho|abbiamo) perso (?:di vista )?" + _PICCOLO + r"\b(?! (?:di|che) ).{0,20}\b" + _FRA_LA_GENTE + r"\b|\b(?:ho|abbiamo) perso di vista " + _PICCOLO
+                  + r"\b|\bnon (?:trovo|troviamo|vedo) piu " + _PICCOLO + r"\b|\b" + _PICCOLO + r" (?:si e|e) pers[oa] .{0,8}\b" + _FRA_LA_GENTE + r"\b)")
 # voce del manuale: (la prima riga, i segni che devono esserci, la riga in fondo)
 _ADESSO: dict[str, tuple[str, str, str]] = {
     _NEONATO: ("Subito, senza aspettare. Se c'è un'altra persona, chiama lei il 112 in vivavoce.", _SOFFOCA, ""),
@@ -104,6 +110,7 @@ _ADESSO: dict[str, tuple[str, str, str]] = {
     "Funghi raccolti: star male dopo averli mangiati": ("Subito il centro antiveleni o il pronto soccorso.", _FUNGHI, _ANTIVELENI),
     "Morso di vipera": ("Subito il 112, e fermo il più possibile.", _VIPERA, ""),
     _NON_SVEGLIA: ("Subito il 112 in vivavoce, e guarda se respira.", _NON_SI_SVEGLIA, ""),
+    "Bambino perso fra la gente": ("Chiamalo forte e avvisa subito il personale o il bagnino.", _BAMBINO_PERSO, ""),
     _ENTRANO: ("Chiuditi in una stanza e chiama subito il 112.", _STANNO_ENTRANDO, ""),
     _SEGUITO: ("Vai dove c'è gente e chiama il 112.", _MI_SEGUE, ""),
     _PRESA: ("Stacca l'interruttore generale, e mai acqua.", _FUMO_PRESA, ""),
@@ -153,7 +160,7 @@ _DA_SOLE = tuple((re.compile(x), nome) for x, nome in (
     (r"\b(?:ha|sta avendo|gli sono venute|le sono venute|in preda a)(?: le| delle| una| un)? (?:convulsion\w+|crisi epilettica|attacco epilettico)\b", "Crisi epilettica o convulsioni: come aiutare"),
     (r"\b(?:padell\w+|pentol\w+|friggitrice|olio)\b[^.!?]{0,30}\b(?:(?:va|andando|andat\w) a fuoco|in fiamme|(?:preso|prende|prendendo) fuoco)\b(?! (?:lent|bass|medi|alt|viv|dolc|moderat|fort))", "Olio o padella che prende fuoco"),
     (_SI_E_PERSO, _PERSI), (_LA_CORRENTE, _CORRENTE), (_LA_VALANGA, "Valanga: cosa fare subito"), (_TREMA, "Terremoto mentre si è in casa"), (_IN_ACQUA, "Auto finita in un canale, un fiume o un lago"), (_GOLA_GONFIA, _PUNTO),
-    (_STANNO_ENTRANDO, _ENTRANO), (_MI_SEGUE, _SEGUITO), (_FUMO_PRESA, _PRESA), (_PARLA_MALE, "Ictus: i segnali e cosa fare"), (_FUNGHI, "Funghi raccolti: star male dopo averli mangiati"), (_VIPERA, "Morso di vipera"),
+    (_BAMBINO_PERSO, "Bambino perso fra la gente"), (_STANNO_ENTRANDO, _ENTRANO), (_MI_SEGUE, _SEGUITO), (_FUMO_PRESA, _PRESA), (_PARLA_MALE, "Ictus: i segnali e cosa fare"), (_FUNGHI, "Funghi raccolti: star male dopo averli mangiati"), (_VIPERA, "Morso di vipera"),
     (r"\b(?:ha|sta avendo|sto avendo|ho) un infarto\b", "Infarto: come riconoscerlo e cosa fare"),
     (rf"^(?=.*\b(?:{_CHI}|svenut[oa]|a terra|incoscient\w+|accasciat\w+|crollat\w+)\b|.*\bnon (?:mi |ci )?(?:risponde|si sveglia|si muove)\b)(?=.*" + _NON_RESPIRA.pattern + ")", _MASSAGGIO),
     (_NON_SI_SVEGLIA, _NON_SVEGLIA), (_E_SVENUTO, "Svenimento: cosa fare"), (_NON_RESPIRO, "Fiato corto: quando è un'emergenza"),
