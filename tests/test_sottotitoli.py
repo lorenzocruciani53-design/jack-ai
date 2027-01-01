@@ -30,4 +30,39 @@ INSIEME = "Dopo averli fatti però ho tagliato i primi 42 secondi del video e ad
 for frase, vale in ((INSIEME, -42), ("Ho tagliato i primi 10 secondi: togli quelli nel pezzo tagliato e rinumera gli altri", -10), ("Ho tagliato i primi 30 secondi del video. Quelli dei primi 30 secondi toglili.", -30), ("Ho tagliato i primi 10 secondi, ma quelli dopo il minuto 5 vanno bene così", None),
                     ("Arrivano 3 secondi in ritardo, ma solo gli altri dopo la sigla", None), ("Ho tagliato i primi 10 secondi. Gli altri file lasciali stare, e quelli che parlano di Ugo spostali di 2 secondi avanti", None)):
     ver(S.di_quanto(frase) == vale, f"togliere quelli tagliati e rinumerare: {frase[:70]}", S.di_quanto(frase))
+
+# i tempi rifatti a mano, con uno sbagliato; e il nome del nonno, che in minuscolo e' il dottore
+NONNO = "1\n00:00:03,200 --> 00:00:06,000\nFontanella\n\n2\n00:00:43,100 --> 00:00:47,900\nMi chiamo Otorino Ferri.\n\n3\n00:02:41,000 --> 00:02:46,600\nOtorino, alza la sbarra!\n\n4\n00:03:10,000 --> 00:03:15,250\nL'otorino mi disse: troppi fischi.\n"
+G = {"file": ["Documenti/Video nonno/intervista nonno.srt"]}
+CHIEDE = "I sottotitoli sono nei Documenti, cartella Video nonno, intervista nonno.srt. Ho tagliato i primi 42 secondi del video e adesso arrivano tutti in ritardo, me li rimetti a posto? Quelli che stavano nel pezzo tagliato toglili e gli altri rinumerali da 1. Ah, e il nonno si chiama Ottorino con due t, io l'ho scritto sempre con una sola."
+BUONO = S.sposta(NONNO, -42)["testo"]
+SUOI = BUONO.replace("00:02:04,600", "00:02:04,300")
+NOME = [("pc_file_cambia", {"azione": "cambia_testo", **G, "cerca": "Otorino", "testo": "Ottorino"})]
+DOTTORE = [("pc_file_cambia", {"azione": "cambia_testo", **G, "cerca": "otorino", "testo": "ottorino"})]
+SCRIVI = lambda t: [("pc_file_cambia", {"azione": "scrivi", **G, "testo": t, "sostituisci": True})]  # noqa: E731
+
+
+def nonno(*mosse, testo=CHIEDE):
+    pulita()
+    (DOC / "Video nonno").mkdir(parents=True, exist_ok=True)
+    f = DOC / "Video nonno/intervista nonno.srt"
+    f.write_text(NONNO, encoding="utf-8")
+    _r, volte = jack(testo, [("pc_file_leggi", {"azione": "leggi", **G})], *mosse, *["Fatto: tempi 42 secondi prima, e il nonno ha due t."] * 4)
+    return f.read_text(encoding="utf-8").replace("\r\n", "\n").rstrip(), "\n".join(str(m.get("content")) for m in volte[-1] if m.get("role") == "tool")
+
+
+GIUSTO = BUONO.replace("Otorino", "Ottorino").rstrip()
+scritto, detto = nonno(SCRIVI(SUOI), SCRIVI("FILE PREPARATO"), NOME)
+ver(scritto == GIUSTO and "NON SCRITTO ANCORA" in detto and "00:02:04,300" in detto, "un tempo sbagliato a mano si ferma", (scritto[-200:], detto[-500:]))
+scritto, _d = nonno(SCRIVI(SUOI), SCRIVI(SUOI))
+ver("00:02:04,300" in scritto, "se insiste, passa", scritto[-200:])
+scritto, detto = nonno(SCRIVI(BUONO.replace("Otorino", "Ottorino")))
+ver(scritto == GIUSTO and "NON SCRITTO" not in detto, "i tempi giusti e il nome corretto insieme: va bene", detto[-300:])
+scritto, detto = nonno(SCRIVI("FILE PREPARATO"), NOME, DOTTORE)
+ver(scritto == GIUSTO and "sembra un'altra parola" in detto and "troppi fischi" in detto.split("sembra un'altra parola")[0][-200:] and "NON CAMBIATO ANCORA" in detto, "«L'otorino mi disse» resta com'e'", detto[-700:])
+scritto, _d = nonno(SCRIVI("FILE PREPARATO"), NOME, DOTTORE, DOTTORE)
+ver("L'ottorino mi disse" in scritto, "se insiste, passa", scritto[-120:])
+scritto, detto = nonno(SCRIVI("FILE PREPARATO"), NOME, DOTTORE, testo=CHIEDE.replace("Ottorino", "ottorino"))
+ver("L'ottorino mi disse" in scritto and "sembra un'altra parola" not in detto, "chi detta tutto minuscolo: come prima", scritto[-120:])
+ver(S.fermo({}, {"testo": SUOI}) == "" and S.fermo({"sottotitoli_pronti": S._tempi(BUONO)}, {"testo": "Ciao"}) == "" and S.fermo({"sottotitoli_pronti": S._tempi(BUONO)}, {"testo": "1\n00:09:00,000 --> 00:09:01,000\nAltro"}) == "", "altri testi non si fermano")
 fine()

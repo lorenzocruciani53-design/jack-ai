@@ -133,6 +133,7 @@ def nota(stato: dict, chiesto, testi: dict[str, str]) -> str:
         quali = [d for d in quali if liscio(re.split(r"[\\/]", d)[-1].rsplit(".", 1)[0]) in piano]
     if len(quali) != 1 or not (c := sposta(testi[quali[0]].partition("\n\n(Testo scritto da altri")[0], di)):
         return ""
+    stato["sottotitoli_pronti"] = _tempi(c["testo"])
     stato["file_preparato"] = {"testo": c["testo"], "righe": [], "campi": [], "segno": ";", "note": [], "saltate": []}
     nuovo = re.search(r"\b(?:una copia|file nuovo|nuovo file|altro file|a parte|senza toccare|non toccare|lascia\w* (?:com'e|quello|l'originale))\b", piano)   # se no si aggiusta quello che ha
     quanto = f"{abs(di):g}".replace(".", ",")
@@ -140,3 +141,25 @@ def nota(stato: dict, chiesto, testi: dict[str, str]) -> str:
             + (f"; tolti {len(c['via'])} che stavano tutti nel pezzo tagliato ({'; '.join(f'«{v}»' for v in c['via'][:6])})" if c["via"] else "") + (f"; {c['a_meta']} che cominciava prima del taglio adesso comincia da zero" if c["a_meta"] else "")
             + f". I tempi non rifarli tu. Scrivilo con pc_file_cambia {{\"azione\": \"scrivi\", \"file\": [\"{quali[0]}\"], \"testo\": \"FILE PREPARATO\"{'' if nuovo else ', \"sostituisci\": true'}}}: al posto di quelle due parole Jack mette tutto il contenuto."
             + (" Le altre correzioni che ha chiesto falle subito dopo, sul file nuovo, con «cambia_testo»." if _RESTO.search(piano) else "") + f"\nComincia cosi':\n{c['testo'][:400]}")
+
+
+_UNO = re.compile(r"(?:(\d{1,2}):)?(\d{1,2}):(\d{1,2})[.,](\d{1,3})\s{0,4}-->\s{0,4}(?:(\d{1,2}):)?(\d{1,2}):(\d{1,2})[.,](\d{1,3})")
+
+
+def _tempi(testo) -> list[tuple[int, int]]:
+    ms = lambda o, m, s, x: ((int(o or 0) * 60 + int(m)) * 60 + int(s)) * 1000 + int(x.ljust(3, "0"))  # noqa: E731
+    return [(ms(*m.groups()[:4]), ms(*m.groups()[4:])) for m in _UNO.finditer(str(testo or "")[:2_000_000])]
+
+
+def fermo(stato: dict, a: dict) -> str:
+    """I tempi li ha rifatti a mano, e uno non torna (1/1/2027: 2:46,6 meno 42 secondi faceva 2:04,3). Una volta sola: "" = va bene, o sono altri sottotitoli."""
+    giusti = stato.get("sottotitoli_pronti")
+    if not giusti or stato.get("sottotitoli_detto") or not isinstance(a.get("testo"), str) or "-->" not in a["testo"]:
+        return ""
+    suoi = _tempi(a["testo"])
+    if suoi == giusti or len(set(suoi) & set(giusti)) * 2 < len(giusti) and len(suoi) != len(giusti):
+        return ""
+    stato["sottotitoli_detto"] = True
+    bello = lambda x: " --> ".join(_scrivi(t, True, ",") for t in x)  # noqa: E731
+    diversi = [f"{bello(s)} invece di {bello(g)}" for s, g in zip(suoi, giusti) if s != g][:3] if len(suoi) == len(giusti) else [f"sono {len(suoi)} invece di {len(giusti)}"]
+    return ("NON SCRITTO ANCORA: i tempi non sono quelli calcolati dal programma (" + "; ".join(diversi) + "). Rifai la stessa chiamata con \"testo\": \"FILE PREPARATO\": Jack ci mette tutti i sottotitoli coi tempi giusti. Le correzioni alle parole falle dopo, con «cambia_testo». Se invece l'utente voleva proprio i tuoi, ripeti questa chiamata.")

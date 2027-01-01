@@ -143,4 +143,4 @@ def fermo(stato: dict, azione: str, a: dict) -> str:
     if not lungo and not (azione == "cambia_testo" and file and liscio(originale_resta.solo(file[0])) == liscio(originale_resta.solo(c["dove"]))):
         return ""
     c["detto"] = True
-    return f"NON SCRITTO: il documento nuovo e' gia' pronto, con i numeri giusti e l'aspetto di prima. Mettilo con pc_file_cambia {json.dumps(chiamata(c)[1], ensure_ascii=False)}. Le altre modifiche falle dopo, su quel file. Se invece serve proprio questa, ripeti la stessa chiamata."
+    return f"NON SCRITTO ANCORA: il documento nuovo e' gia' pronto, con i numeri giusti e l'aspetto di prima. Mettilo con pc_file_cambia {json.dumps(chiamata(c)[1], ensure_ascii=False)}. Le altre modifiche falle dopo, su quel file. Se invece serve proprio questa, ripeti la stessa chiamata."

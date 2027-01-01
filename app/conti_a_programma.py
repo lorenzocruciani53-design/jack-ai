@@ -407,6 +407,8 @@ def cambiate(c: dict, tt: dict[str, list[dict]], file: str, chiesto) -> list[str
             suo = [q for q in righe if _uguali(q[chiave], r["chi"])]
             if (n := programmino.numero(r.get(k))) is None or not suo:
                 continue
+            if len(suo) == 1 and abs(n) < 1e-9 and isinstance(suo[0][prezzo], str) and programmino.numero(suo[0][prezzo]) is None:
+                continue   # «gratuito», e per il programma era zero: resta scritto «gratuito» (1/1/2027)
             if len(suo) > 1 or (era := programmino.numero(suo[0][prezzo])) is None:   # due voci uguali, o dove c'era una parola: non si tira a indovinare
                 return []
             if abs(era - n) < 1e-9:

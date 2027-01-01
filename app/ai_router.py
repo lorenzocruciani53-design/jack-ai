@@ -203,7 +203,7 @@ from . import lettera_di_prima  # al posto della lettera, un testo che non dice 
 from . import documento_detto  # i documenti di cui parla si leggono subito, anche quando risponde a una domanda di Jack
 from . import dopo_la_domanda  # «Paolo, quello dell'interno 11»: risponde a Jack, e la richiesta e' quella di prima
 from . import biglietto  # «dividi le foto come dice lei», e lei l'ha scritto in un file: «dalla 420 alla 424 il mare, però la 422 no» (1/1/2027)
-from . import chi_non_ci_va, chi_non_viene, conta_messaggi, conti_a_programma, conti_fatti, conto_dritto, articoli_in_fila, conti_dalla_richiesta, contro_i_conti, giorno_nel_nome, il_documento_c_e, originale_resta, pdf_per_ognuno, stesso_documento, spariscono, valori_sfalsati, da_modello, file_preparato, lasciali_stare, per_gruppo, programmino, resta_nel_testo, riga_al_posto, scritto_e_detto, somme_scritte, sottotitoli, tratto_di_giorni, ultima_versione, valori_in_fila  # «copiamelo» che spostava, «dal 19 al 22» segnato solo il 19, la tassa che veniva -6
+from . import chi_non_ci_va, chi_non_viene, conta_messaggi, conti_a_programma, conti_fatti, conto_dritto, articoli_in_fila, conti_dalla_richiesta, contro_i_conti, data_nel_foglio, data_non_letta, giorno_nel_nome, il_documento_c_e, minuscola, originale_resta, pdf_per_ognuno, stesso_documento, spariscono, valori_sfalsati, da_modello, file_preparato, lasciali_stare, per_gruppo, programmino, resta_nel_testo, riga_al_posto, scritto_e_detto, somme_scritte, sottotitoli, tratto_di_giorni, ultima_versione, valori_in_fila  # «copiamelo» che spostava, «dal 19 al 22» segnato solo il 19, la tassa che veniva -6
 from . import orari_a_lettere, presenze  # «c'e' qualche giorno che in magazzino restano in meno di due?»: lo conta il programma, sul foglio riletto
 from . import due_colonne  # «riempi la colonna e dimmi quali non tornano»: le due colonne le confronta il programma, sul foglio riletto
 from . import riga_in_casella  # «Mercato» → «Mercato | 113,30 | 103,30» in un foglio: ogni valore va nella sua casella, non tutti dentro a una
@@ -6097,7 +6097,7 @@ def _ripulito_prima(stato: dict, a: dict) -> tuple[dict, str, str]:
         if no:
             return a, "", no
         note += nota
-    return a, note, chi_non_ci_va.fermo(stato, a, estranei.intera(stato)) or chi_non_viene.fermo(stato, a, estranei.intera(stato)) or il_documento_c_e.fermo(stato, str(a.get("azione") or "crea_file"), a) or file_preparato.fermo(stato, a) or da_modello.fermo(stato, str(a.get("azione") or "crea_file"), a) or conti_dalla_richiesta.fermo(stato, a) or contro_i_conti.fermo(stato, a) or somme_scritte.fermo(stato, a)   # «quello di Elio non metterlo», e i totali sommati a mente (1/1/2027)
+    return a, note, chi_non_ci_va.fermo(stato, a, estranei.intera(stato)) or chi_non_viene.fermo(stato, a, estranei.intera(stato)) or il_documento_c_e.fermo(stato, str(a.get("azione") or "crea_file"), a) or sottotitoli.fermo(stato, a) or file_preparato.fermo(stato, a) or da_modello.fermo(stato, str(a.get("azione") or "crea_file"), a) or conti_dalla_richiesta.fermo(stato, a) or contro_i_conti.fermo(stato, a) or somme_scritte.fermo(stato, a)   # «quello di Elio non metterlo», e i totali sommati a mente (1/1/2027)
 
 
 _FILE_DATI = ("azione", "cartella", "cerca", "ordina", "file", "in", "nomi", "per", "testo", "lingua", "togli", "sostituisci", "in_fondo", "in_cima", "formato", "lato", "peso", "pagine", "gira", "stampante", "copie", "per_foglio", "bianco_nero", "sotto", "con", "stesse_cartelle", *pronti_fogli.DATI)
@@ -6177,6 +6177,24 @@ async def _il_file_intero(stato: dict, pc: dict, dove: str) -> tuple[bytes, str,
     except ValueError:
         return b"", "", ""
     return (b"", "", "") if not letto.get("ok") or int(letto.get("peso") or 0) > len(dati) else (dati, str(letto.get("nome") or originale_resta.solo(dove)), str(letto.get("dove") or dove))
+
+
+async def _la_data_del_foglio(stato: dict, testi: dict[str, str]) -> str:
+    """La chiamata che cambia la data scritta sotto a un listino: se l'AI risponde senza farla, la fa l'app (data_nel_foglio.py)."""
+    if stato.get("data_del_foglio") or stato.get("modo") == "piano" or not stato.get("sul_pc") or not (q := data_nel_foglio.serve(estranei.intera(stato), testi)) or isinstance(pc := _pc_scelto(stato, None), str):
+        return ""
+    try:
+        dati, _nome, _dove = await _il_file_intero(stato, pc, q[0])
+        c = await argini.in_corsia("documenti", data_nel_foglio.chiamata, dati, *q) if dati else None
+    except Exception as exc:  # noqa: BLE001 - un aiuto in piu' non deve mai far cadere la lettura
+        print(f"[data nel foglio] saltata: {type(exc).__name__}")
+        return ""
+    if not c:
+        return ""
+    stato["data_del_foglio"] = True
+    stato["gia_chieste"] = [*(stato.get("gia_chieste") or []), c]
+    al_posto_suo.promessa(stato, [c])
+    return data_nel_foglio.nota(c, q[1])
 
 
 async def _stesso_word(stato: dict, pc: dict | None, quale: str, righe: list[str]) -> bytes | None:
@@ -6339,7 +6357,7 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
         return no
     if not pronto and articoli_in_fila.sua(stato, azione, a):   # lo statuto senza l'articolo 5, gia' rinumerato (1/1/2027)
         return await _senza_l_articolo(stato, pc, a)
-    if not pronto and (no := articoli_in_fila.fermo(stato, azione, a)):
+    if not pronto and (no := articoli_in_fila.fermo(stato, azione, a) or minuscola.fermo(stato, azione, a, estranei.intera(stato)) or data_non_letta.fermo(stato, azione, a, estranei.intera(stato))):
         return no
     if not pronto and (di_prima := originale_resta.cambia(stato, azione, a, estranei.intera(stato))):   # «quello di adesso mi serve cosi' com'e'»: si lavora su una copia (1/1/2027)
         a, detto_li, no = await _nella_versione_nuova(stato, pc, azione, a, di_prima)
@@ -6774,6 +6792,7 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
     cambi_di_parole.segna(stato, azione, a, esito)
     resta_nel_testo.segna(stato, azione, a, esito)
     scritto_e_detto.segna(stato, azione, a, esito)
+    data_non_letta.segna(stato, azione, a, bool(esito.get("ok")))   # «valido fino al 12 gennaio 2027», e l'attestato diceva un'altra cosa (1/1/2027)
     if la_colonna and int(esito.get("quanti") or 0):
         stato.setdefault("colonne_mie", set()).add(la_colonna)
     in_piu += resta_nel_testo.nota(stato, a, estranei.intera(stato)) if azione == "cambia_testo" else ""   # «Renato» cambiato in alto, e in fondo c'e' ancora (1/1/2027)
@@ -6801,6 +6820,8 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
     if azione == "cambia_testo" and (int(esito.get("quanti") or 0) or esito.get("gia")):
         stato.setdefault("parole_cambiate", []).append(str(a.get("cerca") or ""))
     originale_resta.copiato(stato, azione, a, esito.get("testo"))
+    if azione == "cambia_testo" and esito.get("ok"):   # «L'otorino mi disse»: non e' il nonno (1/1/2027)
+        esito["testo"] = minuscola.nota(stato, a, esito.get("testo"), estranei.intera(stato))
     if disfatta := annullare.disfatto(stato, azione, argomenti, esito):   # quello che e' tornato com'era non conta piu' come fatto
         return f"{pc['nome']}: {disfatta}"
     if int(esito.get("quanti") or 0) or azione == "annulla":
@@ -7288,6 +7309,7 @@ async def _i_conti_suoi(stato: dict, testi: dict[str, str]) -> str:
     if articoli_in_fila.prepara(stato, estranei.intera(stato), testi):   # via l'articolo 5, e gli altri in fila (1/1/2027)
         al_posto_suo.promessa(stato, [articoli_in_fila.chiamata(stato["articoli"])])
         fuori += articoli_in_fila.nota(stato)
+    fuori += await _la_data_del_foglio(stato, testi)   # «in fondo c'è scritto da quando vale»: quale casella, e come diventa (1/1/2027)
     fuori += chi_e_dove.nota(stato, estranei.intera(stato), testi)   # chi sta dove nei turni, messaggio per messaggio (1/1/2027)
     letti = stato.setdefault("testi_per_il_file", {})
     letti.update({d: str(t or "")[:2_000_000] for d, t in testi.items() if len(letti) < 12})
