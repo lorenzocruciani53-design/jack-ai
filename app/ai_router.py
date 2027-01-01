@@ -252,6 +252,7 @@ from . import manuale  # i fatti gia' controllati (dosi, scadenze, leggi, rimedi
 from . import vicinanza  # chi sta male, chi e' solo, chi ha paura per qualcuno: come stargli vicino, e i numeri da chiamare
 from . import conti_giusti  # l'ultima cifra dei conti scritti nelle risposte, rifatta da un programma
 from .voce import lingua_certa, lingua_della_domanda
+from . import conto_di_seguito  # «e se siamo in 8?», «e a Tokyo?»: la domanda intera, ripresa da quella di prima
 from . import conti_comuni  # il prezzo al chilo, la benzina, il mutuo, i voti, le equazioni: gia' fatti accanto alla domanda
 from . import premesse  # il 31 giugno, le nozze d'argento dopo 50 anni, l'annuncio che la legge vieta: si dice prima di scrivere
 from . import subito  # ora, date, conversioni, cambio, tempo, promemoria precisi: risponde il programma, senza AI
@@ -3661,14 +3662,15 @@ async def chat_completion(
     guarda = cielo.cosa_guardare(intera or chiesto, adesso_da_lui) if puo_cercare and isinstance(user_message, str) else None
     previsioni, cielo_visto = asyncio.create_task(cielo.guarda(guarda, adesso_da_lui.date())) if guarda else None, ""
     # I conti gia' fatti (lettere di una parola, date e ore) vanno accanto alla domanda: in fondo a istruzioni lunghe si ignoravano.
-    certi = ragionamento.fatti_certi(chiesto, adesso_da_lui) if isinstance(user_message, str) and isinstance(chiesto, str) and not conti_comuni.gioco_dei_giorni(chiesto) else ""
+    sul_conto = conto_di_seguito.conto(chiesto, history) if isinstance(user_message, str) and domanda is None else chiesto   # «e se siamo in 8?»: la domanda intera (1/1/2027)
+    certi = ragionamento.fatti_certi(sul_conto, adesso_da_lui) if isinstance(user_message, str) and isinstance(chiesto, str) and not conti_comuni.gioco_dei_giorni(chiesto) else ""
     certi += (_RITARDO.get() if isinstance(user_message, str) else "") + guidata.nota
     # Il prezzo al chilo, la benzina, la rata del mutuo, i voti, le equazioni: li fa il programma, l'AI li spiega (conti_comuni.py, 24/12/2026).
     if isinstance(user_message, str) and domanda is None and not (sul_suo or luogo_pc or progetto_codice or _IN_LAVORO.get() or _MANO.get()):
-        certi += conti_comuni.accanto(chiesto, history)
+        certi += conti_comuni.accanto(chiesto, history) or (conti_comuni.accanto(sul_conto, history) if sul_conto != chiesto else "")
     # «Quanto fa il 20% di 135?» lo sa il programma: subito, giusto, e senza consumare un'AI (conti_detti.py, 24/12/2026).
     if (isinstance(user_message, str) and domanda is None and not (image_data_url or video_frames or contestato or luogo_pc or progetto_codice or _IN_LAVORO.get() or _MANO.get())
-            and all(prefs.get(k) in (None, "", "it") for k in ("lingua", "lingua_app")) and not lingua_certa(chiesto) and (fatto := conti_detti.risposta(chiesto, vocale, primo=not history) or rime.pronta(chiesto, history, vocale) or not vocale and programmi_pronti.risposta(chiesto))):
+            and all(prefs.get(k) in (None, "", "it") for k in ("lingua", "lingua_app")) and not lingua_certa(chiesto) and (fatto := conti_detti.risposta(sul_conto, vocale, primo=not history or sul_conto != chiesto) or rime.pronta(chiesto, history, vocale) or not vocale and programmi_pronti.risposta(chiesto))):
         if significato:
             significato.cancel()
         registro_ai.tipo("senza AI")
@@ -3688,7 +3690,7 @@ async def chat_completion(
         return {"reply": fatto, "passi": [], "fonti": [], "azioni": []}
     # Un grafico coi numeri dati, un sudoku, un cruciverba, le etichette, un timer: li fa il programma, e tornano (da_stampare.py, timer_detto.py, 31/12/2026).
     if (isinstance(user_message, str) and domanda is None and not (image_data_url or video_frames or contestato or luogo_pc or progetto_codice or _IN_LAVORO.get() or _MANO.get())
-            and all(prefs.get(k) in (None, "", "it") for k in ("lingua", "lingua_app")) and not lingua_certa(chiesto) and (fatto := await _disegnato(chiesto, username, prefs, vocale))):
+            and all(prefs.get(k) in (None, "", "it") for k in ("lingua", "lingua_app")) and not lingua_certa(chiesto) and (fatto := await _disegnato(sul_conto, username, prefs, vocale))):
         if significato:
             significato.cancel()
         registro_ai.tipo("senza AI")
