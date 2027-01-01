@@ -1038,5 +1038,11 @@
   "anche": ["calcolo della ritenuta d'acconto", "ritenuta con un privato", "forfettario e ritenuta d'acconto", "certificazione unica per lavoro occasionale", "netto e lordo nella ricevuta occasionale", "da 1000 euro quanto mi resta con la ritenuta"],
   "sapere": "È un anticipo di tasse che il cliente, se è una ditta, un professionista o un ente, trattiene e versa per chi ha lavorato: il 20% del compenso. Su 1.000 euro se ne incassano 800 e 200 vanno allo Stato. Per avere 1.000 netti si scrive 1.250. Un privato non la fa, e chi è nel forfettario non la subisce. Sopra 77,47 euro la ricevuta vuole la marca da bollo da 2 euro. L'anno dopo il cliente dà la Certificazione Unica: con quella si fa il 730, e se le tasse dovute sono meno della ritenuta la differenza torna indietro.",
   "mai": "Se la Certificazione Unica non arriva in primavera va chiesta: senza, il rimborso si perde facilmente.",
-  "fonte": "https://www.altroconsumo.it/soldi/lavoro-pensione/news/lavoro-occasionale-ritenuta"}
+  "fonte": "https://www.altroconsumo.it/soldi/lavoro-pensione/news/lavoro-occasionale-ritenuta"},
+ {"nome": "Quali spese si scaricano nel 730: l'elenco",
+  "chiede": ["quali spese si possono detrarre", "cosa posso scaricare dalle tasse", "spese detraibili 730", "che spese posso mettere nel 730", "elenco delle detrazioni"],
+  "anche": ["cosa si può scaricare", "cosa si può detrarre", "spese da scaricare dalle tasse", "spese che si possono detrarre", "cosa si scarica nel 730", "scontrini da tenere per il 730", "quali scontrini conservare", "detrazioni del 19 per cento"],
+  "sapere": "Torna il 19% di: spese mediche e farmaci (oltre 129,11 euro), interessi del mutuo della casa dove si abita (fino a 4.000), scuola (fino a 1.000 a figlio), università, affitto di studente fuori sede (2.633), sport dei figli (210 a figlio), abbonamenti ai mezzi (250), veterinario (550), funerale (1.550), polizze vita e infortuni (530). Si tolgono invece dal reddito i contributi di colf e badanti e il fondo pensione. Si pagano con carta o bonifico: in contanti valgono solo farmaci, dispositivi medici e visite in strutture pubbliche o convenzionate.",
+  "mai": "Non dire che torna tutta la spesa: torna il 19%, e solo se ci sono tasse da pagare.",
+  "fonte": "https://www.altroconsumo.it/soldi/730/consigli/detrazioni-e-deduzioni"}
 ]

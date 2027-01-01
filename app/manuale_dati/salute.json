@@ -1113,5 +1113,11 @@
   "anche": ["misurare la temperatura", "febbre senza termometro", "termometro in fronte è preciso", "quando misurare la febbre", "temperatura normale del corpo", "termometro al mercurio"],
   "sapere": "Sotto l'ascella asciutta, col braccio stretto: termometro digitale fino al suono, quello a vetro senza mercurio circa 5 minuti. Aspettare una mezz'ora dopo bagno, corsa, pasto o bevande calde. Sotto il braccio il normale è circa 36-37; da 37,5-38 si parla di febbre. All'orecchio è veloce ma basta cerume o una posizione storta per sbagliare; in fronte è il meno preciso. Se due misure sono diverse, rifarla sotto il braccio. Annotare ora e numero. La sera la temperatura è un po' più alta che al mattino. La mano sulla fronte non basta.",
   "mai": "Sotto i 3 mesi, da 38 in su si chiama subito il pediatra o si va al pronto soccorso.",
-  "fonte": "https://www.msdmanuals.com/it/casa/problemi-di-salute-dei-bambini/sintomi-nei-lattanti-e-nei-bambini/febbre-nei-lattanti-e-nei-bambini"}
+  "fonte": "https://www.msdmanuals.com/it/casa/problemi-di-salute-dei-bambini/sintomi-nei-lattanti-e-nei-bambini/febbre-nei-lattanti-e-nei-bambini"},
+ {"nome": "Quante calorie servono al giorno",
+  "chiede": ["quante calorie al giorno devo mangiare", "quante calorie servono al giorno", "fabbisogno calorico giornaliero", "quante calorie al giorno per una donna", "quante calorie al giorno per un uomo"],
+  "anche": ["quante calorie devo assumere", "quante calorie per non ingrassare", "calorie giornaliere", "calorie al giorno uomo", "calorie al giorno donna", "quante calorie per dimagrire", "quante calorie mangiare per mantenere il peso"],
+  "sapere": "Per un adulto in genere fra 1.600 e 3.000 calorie al giorno: dipende da sesso, età, peso, altezza e movimento. A grandi linee un uomo sta fra 2.000 e 2.500, una donna fra 1.500 e 2.000; chi fa un lavoro pesante o molto sport ne vuole di più, e dopo i 20 anni il bisogno cala un po' con l'età. È una stima: se il peso resta fermo per settimane, si sta mangiando il giusto. Per dimagrire si va piano, e con una malattia, in gravidanza o da minorenni la quantità la decide il medico o il dietista.",
+  "mai": "Non dare una dieta con un numero di calorie preciso senza sapere età, altezza, peso e movimento.",
+  "fonte": "https://www.msdmanuals.com/it/casa/disturbi-alimentari/panoramica-sulla-nutrizione/calorie"}
 ]

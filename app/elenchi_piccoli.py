@@ -110,7 +110,7 @@ def _espressione(t: str) -> str:
         v = int(m[1]) ** int(m[2])
         return f"{m[1]} elevato alla {m[2]} fa **{v:,}**.".replace(",", ".") if v < 10 ** 30 else ""
     m = re.fullmatch(r"(?i)(?:quanto fa |calcola(?:mi)? |risolvi |quanto è |fammi )?([\d(\[{-][\d\s+\-−*x×/:÷^().,\[\]{}]{4,120}?)(?: ?=| fa| quanto fa)?", t)
-    if not m or not re.search(r"\(.*[+\-−*x×/:÷^].*\)", m[1]) or len(re.findall(r"\d+", m[1])) < 3 or re.search(r"\d\s+\d|\)\s*\d|\d\.\d{3}", m[1]):
+    if not m or not re.search(r"[+\-−*x×/:÷^]", m[1][m[1].find("(") + 1:m[1].rfind(")")] if "(" in m[1] else "") or len(re.findall(r"\d+", m[1])) < 3 or re.search(r"\d\s+\d|\)\s*\d|\d\.\d{3}", m[1]):
         return ""
     conto = m[1].strip().translate(str.maketrans("[]{}:÷×−", "()()//*-")).replace("x", "*").replace("X", "*")
     conto = re.sub(r"(?<=[\d)])\s*\(", "*(", conto)
