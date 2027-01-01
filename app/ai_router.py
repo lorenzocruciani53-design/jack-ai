@@ -6405,7 +6405,7 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
             esito, a = (letto, {**a, "azione": "leggi", "cerca": ""}) if letto.get("ok") else (esito, a)
         if not esito.get("ok"):
             return _errore_del_pc(pc, esito)
-        stesse_cartelle.segna(stato, azione, a, esito)
+        stesse_cartelle.segna(stato, azione, a, esito, estranei.intera(stato))
         nomi_veri.visti(stato, esito)
         seguito = f"\n({esito['seguito']})" if esito.get("seguito") else ""   # l'aveva spostato lui: il PC e' andato a leggerlo dov'e' adesso
         if (esito.get("dati") or esito.get("documenti")) and a.get("file") and not argomenti.get("parte"):   # contano tutti, e ne ha aperto uno: gli altri li apre l'app adesso, e i conti si fanno su tutti insieme (26/12/2026). Senza «file» ha chiesto la cartella intera

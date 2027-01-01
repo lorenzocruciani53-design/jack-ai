@@ -298,8 +298,31 @@ async def col_vecchio(a: dict, chiedi) -> dict:
 _RIGA = re.compile(r"(?m)^- ([^\n]{1,300}?)(?: — [^\n]*)?$")
 
 
-def segna(stato: dict, azione: str, a: dict, esito: dict) -> None:
+# «E copiamelo al suo posto»: un ordine, non «ho copiato sul desktop», «la copia di sicurezza», «senza copiare niente», «poi ti dico io quali copiare»
+_COPIALI = re.compile(r"(?<!non )(?<!senza )(?<!la )(?<!una )(?<!di )(?<!ho )\b(?:copia(?:mel[oiae]|l[oiae]|mi|(?=\s{1,3}(?:quell|ci[oò]|solo|tutt|i\s|le\s|gli\s|nell|l[iì]\b)))|(?:me\s{1,3})?l[ie]\s{1,3}copi\b|aggiung(?:i(?:mel[oiae]|l[oiae])?)\b|mett(?:imel[oiae]|il[oiae])\b|porta(?:mel[oiae]|l[oiae])\b|copy\s{1,3}(?:it|them|the)\b|c[oó]pia(?:mel[oa]s?|l[oa]s?)\b|kopier\w{0,2}\s{1,3}(?:sie|es|mir|die)\b|copie[- ](?:les?|moi))", _I)
+_PRIMA_CHIEDI = re.compile(r"\b(?:chiedi(?:mi|melo)?|dimmel[oi]|fammel[oi]\s{1,3}(?:sapere|vedere)|avvisa(?:mi)?|aspetta|ask\s{1,3}me|prima\s{1,3}(?:di\s{1,3})?(?:copiar|dimmi|chiedi|fammi)|ti\s{1,3}dico\s{1,3}io|decid\w{1,4}\s{1,3}io|(?:non|senza)\s{1,3}(?:ancora\s{1,3})?copi\w{1,6})", _I)
+_CHIAMATA = re.compile(r"basta UNA chiamata: pc_file_cambia con (\{[^\n]{1,30000}?\})(?: \(quelli|\.(?:\n|\Z))")
+
+
+def _da_copiare(a: dict, esito: dict, intera) -> tuple[str, dict] | None:
+    """«Guarda che cosa c'e' li' che in Lavoro non ho, e copiamelo al suo posto»: confrontate le due cartelle, l'AI chiedeva «vuoi che li copi?» (1/1/2027). Quella chiamata l'ha gia' scritta il PC."""
+    t = str(intera or "")[:3000]
+    if not _COPIALI.search(t) or _PRIMA_CHIEDI.search(t) or not (m := _CHIAMATA.search(str(esito.get("testo") or ""))):
+        return None
+    una, altra = _coppia(t)
+    if not una or not altra or _liscio(una).lower() != _liscio(a.get("cartella")).lower() or _liscio(altra).lower() != _liscio(a.get("con")).lower():
+        return None
+    try:
+        return "pc_file_cambia", json.loads(m[1])
+    except ValueError:
+        return None
+
+
+def segna(stato: dict, azione: str, a: dict, esito: dict, intera="") -> None:
     if azione == "confronta" and esito.get("da") and esito.get("di"):
+        if c := _da_copiare(a, esito, intera):
+            from . import al_posto_suo   # qui: si appoggia a mezzo programma
+            al_posto_suo.promessa(stato, [c], vista=True)
         stato.setdefault("confrontate", []).append({"da": str(esito["da"]), "di": str(esito["di"]), "diversi": [str(x) for x in esito.get("diversi") or []][:200]})
     elif azione in ("copia", "sposta"):
         if str(a.get("stesse_cartelle")).lower() in _SI:
