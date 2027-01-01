@@ -27,7 +27,7 @@ _DI_CHE = frozenset("riasunto sintesi tabela tabele elenco lista copia grafico p
                     "differenza differenze motivo significato prezo prezi costo orario orari indirizo numero telefono nome nomi data giorno giorni ora ore settimana mese anno parte parti cosa cose roba tutto niente posto punto punti modo "
                     "lunedi martedi mercoledi giovedi venerdi sabato domenica oggi domani ieri stasera matina mattina sera notte pomerigio gennaio febbraio marzo aprile maggio giugno luglio agosto setembre otobre novembre dicembre "
                     "desktop download computer schermo cartella cartelle programma sito totale soma media risultato conto conti lavoro problema errore".split())
-_VUOTE = frozenset("che chi cosa come dove quando quanto quanta quanti quante quale quali qual perche per con del dello della dei degli delle dal dalla nel nella nello nei nelle sul sulla sui sulle uno una gli mio mia miei mie tuo tua tuoi tue suo sua "
+_VUOTE = frozenset("due tre quattro quatro cinque sei sete sette otto nove dieci dodici venti trenta cento mille scrivi scrive scrivo scrivono scrivere scrivimi scritto scrito scritta scrita che chi cosa come dove quando quanto quanta quanti quante quale quali qual perche per con del dello della dei degli delle dal dalla nel nella nello nei nelle sul sulla sui sulle uno una gli mio mia miei mie tuo tua tuoi tue suo sua "
                    "sono stai stato stata hai hanno abbiamo ha ho fai fare fatto dimmi dici dire racontami spiegami scrivimi scrivi consigliami fami dami mostrami sai puoi vuoi devo devi posso serve servono vuole vogliono viene vengono costa costano "
                    "xlsx xls xlsm ods csv tsv docx doc odt rtf txt pdf pptx jpg jpeg png zip html www com "   # «in soci.xlsx quanti hanno pagato?» dopo «in spese.xlsx la benzina era 45»: in comune c'era solo «xlsx»
                    "chiama chiamano chiude chiudono apre aprono parte partono ariva arivano comincia inizia finisce scade scadono pesa dura funziona finito comincia serviva manca mancano aperto chiuso "   # «a che ora chiude», «quando scade»: di chi si parla l'aveva detto prima
@@ -37,9 +37,9 @@ _VUOTE = frozenset("che chi cosa come dove quando quanto quanta quanti quante qu
 _IN_UN_POSTO = re.compile(r"\b(?:ne[il]|nella|su[li]|sulla|in) (?:mi[oe]i? )?(?:documenti|download|desktop|scrivania|cartella \w{3,}|immagini|scaricati)\b")
 _LI_DENTRO = re.compile(r"\b(?:nel|nella) (?:mi[oa] )?(?:lista|elenco|foglio|file|documento|tabella)\b")   # quale, l'aveva detto prima: e' una domanda nuova solo a lavoro finito
 _UNA_CARTELLA = re.compile(r"\W*(?:mi )?(?:crea|fai|fam+i|crei|create|make)(?:mi)? (?:una|la|a) (?:nuova |new )?(?:cartella|folder) (?!con\b|per\b|di\b|dove\b|e\b|for\b|with\b)\W?[^\W\d_]{3,}")
-_UN_CONTO = re.compile(r"\W*(?:quanto (?:fa(?:n+o)?|e'?|viene)|quant'e'?|how much is|what's|what is) (?:il |lo |la |l'|the )?\d")
+_UN_CONTO = re.compile(r"\W*(?:quanto (?:fa(?:n+o)?|e'?|viene)|quant'e'?|how much is|what's|what is|(?:dividi|spartisci|moltiplica|som+a|sot+rai|togli|calcola|split|multiply)(?:mi|ci)?) (?:il |lo |la |l'|the |i )?\d")
 # «Quanto costi?», «come ti chiami?»: due parole, e sono per Jack
-_A_JACK = re.compile(r"\W*(?:(?:ma|e|scusa) )?(?:(?:tu )?quanto (?:costi|ti pago|sei costos\w)|chi sei|come (?:ti chiami|stai|funzioni)|(?:che(?: cosa)?|cosa) (?:sai|puoi|riesci a) fare|quanti anni hai|sei (?:gratis|gratuito|un(?:a|')? ?(?:robot|ai|intelligenza\w*|person\w|uman\w))|chi ti ha (?:fatto|creato|inventato)|who are you|how much do you cost|what can you do)\b[^?\n]{0,40}\??\W*")
+_A_JACK = re.compile(r"\W*(?:(?:ma|e|scusa) )?(?:(?:tu )?quanto (?:costi|ti pago|sei costos\w)|chi sei|come (?:ti chiami|stai|funzioni)|(?:che(?: cosa)?|cosa) (?:sai|puoi|riesci a) fare|quanti anni hai|che (?:giorno|ora|ore|data) (?:e'?|sono)|(?:mi |sai |puoi |riesci a )?(?:fai|fare|farmi|fammi|facciamo) (?:un |una |un')(?:sito|app|gioco|giochino|logo|canzone|poesia|filastrocca|indovinello)|sei (?:meglio|piu \w+) (?:tu )?(?:o|di|che) [^?\n]{2,40}|sei (?:gratis|gratuito|un(?:a|')? ?(?:robot|ai|intelligenza\w*|person\w|uman\w))|chi ti ha (?:fatto|creato|inventato)|who are you|how much do you cost|what can you do)\b[^?\n]{0,40}\??\W*")
 # «Nel curriculum togli la trattoria», «aggiungi mercoledi' al menu»: in quale documento, l'ha detto.
 _IN_UN_DOCUMENTO = re.compile(r"\b(?:nel|nello|nella|nell'|dal|dallo|dalla|dall'|al|allo|alla|all'|sul|sullo|sulla|sull') ?(?:mi[oa] )?(?:curriculum|cv|menu|diario|agenda|calendario|registro|contratto|verbale|ricettario|listino|rubrica|preventivo|fattura|inventario|bilancio|avviso|volantino|statuto|regolamento|programma|foglio \w{4,}|file \w{4,}|documento \w{4,})\b")
 _ORDINA = re.compile(r"(?<!non )\b(?:ag+iung|togli|tolg|leva|cambi|sostitu|met+[ie]|corre[gt]|sistema|scrivi|segna|cancel|elimin|inseris|ag+iorna|scambia|riscriv)\w*")
@@ -77,11 +77,26 @@ def _pulito(detto) -> tuple[str, bool]:
     return (piano[m.end():], True) if m and m.end() < len(piano) else (piano, False)
 
 
+# «Sistemami questa frase per il curriculum: ho lavorato in bar e facevo i caffè»: la frase e' li', non nel curriculum letto prima
+_QUESTO_QUI_SOTTO = re.compile(r"\W*(?:\w+\W+){0,3}?(?:sistem|corregg|riscriv|traduc|ac+orc|al+ung|miglior|rias+um|control+|continu|complet|sintetiz|rend|trasform|convert|ordin|riordin|cont|spieg|analiz|fix|correct|rewrite|translat|shorten)\w* (?:meglio |bene )?quest[oaie] "
+                               r"(?:\w+ )?(?:fras|test|paragraf|vers|mes+ag|titol|parol|list|numer|mail|an+unc|dat[ie]|nom[ie]|pez+|ap+unt|domand|poesi|codic|discors|biogra|descri)\w*[^:\n]{0,60}: ?\S+\s\S")
+_DI_ITALIANO = re.compile(r"\W*(?:\w+\W+)?(?:come )?si (?:scrive|dice|pronuncia)\b.{2,80}?\bo\b.{1,80}\?")   # «si scrive un po' o un pò?»
+
+
+def un_conto(detto) -> bool:
+    """«Dividi 100 euro tra me, Ines e Ugo, ma Ugo ha già messo 10»: i numeri ci sono tutti."""
+    return isinstance(detto, str) and len(detto) < 400 and bool(_UN_CONTO.match(_pulito(detto)[0]))
+
+
 def si_capisce(detto) -> str:
     """"domanda", "parole", "testo" (ce l'ha dietro), "posto" (nel curriculum, nel menu) o "file" se basta a se stesso; "" se gli manca un pezzo."""
     if not isinstance(detto, str) or not detto.strip() or len(detto) > 200:
         return ""
     piano, _c_era = _pulito(detto)
+    if _DI_ITALIANO.match(piano) or _A_JACK.fullmatch(piano):
+        return "domanda"
+    if _QUESTO_QUI_SOTTO.match(piano) and not _COL_SUO_FILE.search(detto):
+        return "testo"
     if _RIMANDA.search(piano) or _DEL_LAVORO.search(piano):
         return ""
     if _COL_SUO_TESTO.match(piano) and not _COL_SUO_FILE.search(detto) and not _IN_UN_POSTO.search(piano):
@@ -90,12 +105,12 @@ def si_capisce(detto) -> str:
         return ""
     if _COL_SUO_FILE.search(detto):
         return "domanda" if _CHIEDE.match(piano) or piano.endswith("?") else "file"
-    if _UN_CONTO.match(piano) or _A_JACK.fullmatch(piano):
+    if _UN_CONTO.match(piano):
         return "domanda"
     if _IN_UN_DOCUMENTO.search(piano) and _ORDINA.search(piano) and len(piano.split()) > 4:
         return "posto"
     if _UNA_CARTELLA.match(piano):
-        return "parole"
+        return "file"
     if len(piano.split()) < 3 or not _di_che_parla(piano) and not ((_IN_UN_POSTO.search(piano) or _LI_DENTRO.search(piano)) and _CHIEDE.match(piano)):
         return ""
     if _CHIEDE.match(piano) or "?" in piano and len(piano.split("?")[0].split()) > 3:
@@ -120,12 +135,36 @@ def racconta(detto, di_jack="") -> bool:
 
 
 # Un lavoro nel browser o in un programma resta aperto: «c'e' il parcheggio?», «quanto costa la doppia?» chiedono ancora di quella pagina.
-_ANCORA_LI = re.compile(r"(?i)https?://|www\.|\b(?:sit[oi]|online|internet|browser|chrome|web|prenot\w*|compr\w*|acquist\w*|book\w*|gestionale|programma|finestra|schermo|cerca(?:mi)?|trova(?:mi)?|treni?|vol[oi]|hotel|albergh?i?\w*|film|cinema)\b")
+_ANCORA_LI = re.compile(r"(?i)https?://|www\.|\b(?:sit[oi]|online|internet|browser|chrome|web|prenot\w*|compr(?:[aoi]|are|ato|ami|iamo|ar\w{2,4})|acquist\w*|book\w*|gestionale|programma(?! (?:d[ie]l?|dell[ao']|dei|degli|per|con)\b)|finestra|schermo|cerca(?:mi)?|trova(?:mi)?|treni?|vol[oi]|hotel|albergh?i?\w*|film|cinema)\b")
 
 
 # «Non ho capito», «in che senso?», «bello!» dopo un lavoro finito: vuole due parole, non che si rifaccia. «Non funziona» e «non lo vedo» si'.
 _DUE_PAROLE = re.compile(r"\W*(?:(?:scusa|ma|ah|eh|mah|jack)\W+){0,2}(?:non (?:ho|ti ho) (?:capito|seguito)(?: (?:bene|niente|nulla))?|(?:in che|nel) senso|che (?:vuoi dire|vuol dire|significa)|cio?e'?|perche|come mai|spiegati(?: meglio)?|spiega(?:mi)? meglio|(?:ah )?(?:ho )?capito|"
-                         r"bell\w+|che bello|wow|ottimo(?: lavoro)?|bravo|brava|fantastico|grande|ahah\w*|(?:ti )?(?:ringrazio|adoro)|buon\w* (?:notte|serata|giornata|lavoro)|buonanotte|ciao|a (?:domani|dopo|presto)|come stai|tutto bene|(?:che |che cosa |cosa )hai (?:fatto|cambiat\w|tolt\w|aggiunt\w|mess\w|cancellat\w|creat\w)|hai \w+(?:to|so) (?:qualcosa|altro|qualcos'altro|nient'altro|anche altro))\W*")
+                         r"(?:perfetto|ottimo)(?:\W+(?:mille|tante|infinite|davvero|molto|sei|stat[oa]|un|una|di|a|te|del|dell|per|l|tutto|cuore|vero|grande|amico|aiuto|brav\w+|gentil\w+|fort\w+|mitico|genio|jack|lavoro|cosi|va|bene|grazie|perfetto)){0,8}|"
+                         r"bell\w+|che bello|wow|ottimo(?: lavoro)?|bravo|brava|fantastico|grande|ahah\w*|(?:ti )?(?:ringrazio|adoro)|buon\w* (?:notte|serata|giornata|lavoro)|buonanotte|ciao|a (?:domani|dopo|presto)|come stai|tutto bene)\W*")
+
+
+# «Ho litigato con mia sorella», dopo «chi c'e' al banco? sta in turni.xlsx»: parla di se', e del foglio non gli serve piu' niente. «Ho sbagliato, era Conti» invece si'.
+_CHE_POSTO = re.compile(r"\b(?:curriculum|cv|menu|diario|agenda|registro|contratto|verbale|ricettario|listino|rubrica|preventivo|fattura|inventario|bilancio|avviso|volantino|statuto|regolamento)\b")
+_IN_GENERALE = re.compile(r"\W*(?:come (?:si \w+|faccio|posso|\w{3,}o (?:un|una|uno|un'|due|tre|il|la|i|le|lo|l')\b)|(?:\w+ ){1,6}mi (?:consigli|suggerisci)\b|(?:consigliami|suggeriscimi) (?:un|una|qualche|dei|delle)\b)")   # «come cito un libro?»: non il libro che ha letto il 3 gennaio
+_NEI_SUOI = re.compile(r"\b(?:ne[il]|su[li]|sulla|dal|dai|tra i|fra i) (?:mi[oe]i? )?(?:document[oi]|desktop|scrivania|download|scaricati|computer|pc|file)\b|\b(?:file|foglio|cartella) \w{3,}")
+
+
+_IN_RETE = re.compile(r"(?i)https?://|www\.|\b(?:sit[oi]|online|internet|browser|chrome|web|rete|prenot\w*|acquist\w*|gestionale|finestra|schermo|cerca(?:mi)?|trova(?:mi)?)\b")   # «pranzo da mamma e poi cinema», scritto nel diario, non e' una ricerca
+
+
+def su_un_file(sua) -> bool:
+    """Quello che aveva chiesto stava in un file suo, e non in rete: il seguito non si cerca sul web."""
+    sua = str(sua)[:1500]
+    return not _IN_RETE.search(sua) and bool(_COL_SUO_FILE.search(sua) or _NEI_SUOI.search(_piano(sua)) or _IN_UN_DOCUMENTO.search(_piano(sua)) or _CHE_POSTO.search(_piano(sua)))
+
+
+_SALUTA = re.compile(r"\W*(?:(?:ciao|salve|ehi|ehila|hey|hi|hello|buon ?(?:giorno|di|pomeriggio|anno|natale)|buona?sera|buon\w+|ben ?trovat\w|rieccomi|eccomi|a te|jack|come va|come stai|tutto bene)\W*){1,4}"
+                     r"|\W*(?:grazie|ti ringrazio|thanks|thank you)(?:\W+(?:mille|tante|infinite|davvero|molto|sei|stat[oa]|un|una|di|a|te|del|dell|per|l|tutto|cuore|vero|grande|amico|aiuto|brav\w+|gentil\w+|fort\w+|mitico|genio|jack|lavoro|cosi|va|bene|grazie|perfetto|ciao|a presto)){0,8}\W*"
+                     r"|\W*(?:ma )?(?:(?:che |che cosa |cosa )hai (?:fatto|cambiat\w|tolt\w|aggiunt\w|mess\w|cancellat\w|creat\w)|hai \w+(?:to|so) (?:qualcosa|altro|qualcos'altro|nient'altro|anche altro))\W*")
+_DI_SE = re.compile(r"\W*(?:(?:oggi|ieri|stamattina|stasera|stanotte|adesso|ultimamente|in questi giorni|senti|sai|jack)\W+){0,2}(?:(?:ho|abbiamo) (?!sbagli|dimentic|scord|ripens|cambiat|det+o|vist|let+o|capit|dat+o|gia|anche|mes+o|aggiunt|corret|cor+et|trovat|apert|controllat)|mi (?:sento|fa male|hanno|ha)\b|sono (?:trist|stanc|preoccupat|arrabbiat|stres+at|nervos|content|felic|giu\b|sol[oa]\b|in ansia)"
+                    r"|(?:(?:il|la|i|le) )?(?:mi[oae]|miei|nostr\w) (?:figli|mogli|marit|madr|mamm|padr|papa|sorell|fratell|capo|gatt|can[ei]\b|amic|non+[oai]|zi[oa]|suocer|compagn|fidanzat|vicin|computer|telefon|cellular|stampant|pc\b|wifi|tv\b|lavatric|caldai)\w* (?:\w+ )?(?:non|mi|e'?|ha|hanno|fa|fanno|si|sta|sono|piang|dorm|mang|russ|perd|continu)\b)")
+_DOMANDA_SECCA = re.compile(r"\b(?:quant[oaie]|chi|quando|dove|a che ora|qual e'?|quale|how (?:much|many)|when|where|who)\b")
 
 
 def nuovo(detto, prima) -> bool:
@@ -136,10 +175,14 @@ def nuovo(detto, prima) -> bool:
     di_jack = next((str(t) for chi, t in reversed(prima) if chi != "user"), "")
     sua = next((str(t) for chi, t in reversed(prima) if chi == "user"), "")
     if _DUE_PAROLE.fullmatch(_piano(detto)):
-        return bool(di_jack) and "?" not in di_jack[-300:] and bool(vuole_fare.fare(sua[:1500]))
+        return bool(di_jack) and "?" not in di_jack[-300:] and (bool(vuole_fare.fare(sua[:1500])) or len(di_jack) < 300 and bool(_DOMANDA_SECCA.search(_piano(sua[:1500]))))   # «non ho capito» dopo «18 €» lo si spiega a parole; dopo un riassunto serve il documento
+    if _SALUTA.fullmatch(_piano(detto)):
+        return "?" not in di_jack[-300:]
     if not (come := si_capisce(detto)):
-        return False
-    if come == "domanda" and _ANCORA_LI.search(sua[:1500]):
+        return bool(_DI_SE.match(_piano(detto)) and (su_un_file(sua) or not _IN_RETE.search(sua[:1500]) and _ORDINA.search(_piano(sua[:1500]))) and racconta(detto, di_jack) and not _di_che_parla(_pulito(detto)[0]) & _di_che_parla(_piano(f"{sua[-1500:]} {di_jack[-1500:]}")))
+    if _A_JACK.fullmatch(_pulito(detto)[0]) or come == "domanda" and _COL_SUO_FILE.search(detto):
+        return True
+    if come == "domanda" and _ANCORA_LI.search(sua[:1500]) and not su_un_file(sua):   # «in soci.xlsx quanti hanno pagato?»: il film del diario non c'entra
         return False
     piano, dopo_un_ok = _pulito(detto)
     if (come != "domanda" or dopo_un_ok) and di_jack and dopo_la_domanda._chiedeva(di_jack):   # risponde a Jack: «Quale nome metto?», «scrivi Bianchi»
@@ -147,6 +190,8 @@ def nuovo(detto, prima) -> bool:
     di_che = _di_che_parla(piano)
     if not di_che and _LI_DENTRO.search(piano):
         return bool(vuole_fare.fare(sua[:1500]))
+    if come == "posto" and not any(x in _piano(f"{sua[-1500:]} {di_jack[-1500:]}") for x in _CHE_POSTO.findall(piano)) or _IN_GENERALE.match(piano):   # «nel curriculum togli la trattoria», dopo un lavoro sui soci
+        return True
     if come in ("file", "testo") or not di_che & _di_che_parla(_piano(f"{sua[-1500:]} {di_jack[-1500:]}")):
         return True
     return come == "domanda" and bool(vuole_fare.fare(sua[:1500]))   # «aggiungi il sale alla lista», «che cosa c'e' nella lista?»: il sale c'e' gia'

@@ -14,7 +14,7 @@ import asyncio
 import re
 import time
 
-from . import cose_insieme, da_lasciare, di_che_parla, fatto_lingue, in_italiano, in_ordine, messaggi_lingue, nomi_da_esempio, vuole_fare
+from . import cose_insieme, da_lasciare, di_che_parla, fatto_lingue, giorno_nel_nome, in_italiano, in_ordine, messaggi_lingue, nomi_da_esempio, vuole_fare
 from .quale_riga import liscio
 
 MASSIMO = 80       # di piu' non si chiede file per file
@@ -295,8 +295,11 @@ def domanda(chiesto, cartella: str, file: list[str], elenco: str = "", testi: di
     """I messaggi per l'AI. fra: {file: [cartelle]} quando si tratta solo di scegliere fra due."""
     sa, testi, la, dette = fatti(elenco), testi or {}, _dove_si_puo(chiesto, elenco), _dette(chiesto, cartella)
     righe, con_l_anno = [], bool(in_ordine._UN_ANNO.search(str(chiesto or "")))
+    con_il_giorno = giorno_nel_nome.serve(chiesto, *testi.values())   # le lezioni registrate, e l'orario della settimana (1/1/2027)
     for i, f in enumerate(file, 1):
         peso, quando = sa.get(f, ("", ""))
+        if con_il_giorno and (giorno := giorno_nel_nome.quando(f)):   # la data del file e' quella in cui e' stato copiato: qui confonderebbe
+            quando = giorno
         anno = anno_di(testi.get(f)) if con_l_anno else ""
         righe.append(f"{i}. {f}" + (f" ({', '.join(x for x in (peso, quando) if x)})" if peso or quando else "") + (f" — e' del {anno}" if anno else "") + (f" — dentro c'e' scritto: «{_breve_col_fondo(testi[f], 330)}»" if testi.get(f) else "")
                      + (f" — scegli fra: {' / '.join(fra[f])}" if fra and fra.get(f) else ""))

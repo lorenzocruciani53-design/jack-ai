@@ -16,7 +16,7 @@ import json
 import re
 import time
 
-from . import cambia_discorso, da_un_file, documenti_suoi, dopo_la_domanda, estranei, fatto_lingue, in_italiano, lavoro_pc, nella_cartella, stesse_cartelle, un_file_per_riga, vuole_fare
+from . import cambia_discorso, da_un_file, documenti_suoi, dopo_la_domanda, estranei, fatto_lingue, il_documento_c_e, in_italiano, lavoro_pc, nella_cartella, stesse_cartelle, un_file_per_riga, vuole_fare
 from .quale_riga import liscio
 
 MASSIMO = 4
@@ -233,10 +233,14 @@ _POSTI = {"documenti": "document", "desktop": "desktop|scrivania", "download": "
 _CHE_DOCUMENTO = re.compile(r"\b(?:verbale|curriculum|contratto|menu|diario|listino|preventivo|fattura|bolletta|statuto|regolamento|inventario|bilancio|rubrica|ricetta|tesina|testamento|ricevuta)\b")
 
 
+_LI_DUE_PUNTI = re.compile(r"(?i)\b(?:in|ne[il]|nell[ao]|su[li]?|sull[ao]|nell'|sull')\s{1,3}((?:\w{2,20}\s{1,3}){1,4}\w{2,20})\s?:")   # «in medicine nonna: aggiungi…»
+
+
 def _un_altro_ancora(nome: str, parole, detto: str) -> bool:
     """«Traduci in inglese il verbale»: nel curriculum letto prima c'e' «Inglese di base», ma non e' un verbale, e non lo dice da nessuna parte (1/1/2027)."""
-    nominato = {x[:6] for x in _CHE_DOCUMENTO.findall(liscio(detto))}
-    return bool(nominato) and not nominato & (set(parole) | _radici(re.split(r"[\\/]", nome)[-1]))
+    nominato, sue = {x[:6] for x in _CHE_DOCUMENTO.findall(liscio(detto))}, set(parole) | _radici(re.split(r"[\\/]", nome)[-1])
+    li = _radici(m[1]) - {p[:6] for p in _COMUNI} if (m := _LI_DUE_PUNTI.search(detto[:400])) else set()
+    return bool(nominato) and not nominato & sue or len(li) > 1 and not li & sue
 
 
 def _altrove(nome: str, detto: str) -> bool:
@@ -270,6 +274,17 @@ def parole_sue(stato: dict) -> str:
     return "\n".join(dict.fromkeys(x for x in (estranei.chiesto_da_lui(stato), dopo_la_domanda.lavoro(stato)) if x))
 
 
+def _detti_per_nome(chiesto: str, visti: set[str]) -> list[str]:
+    """«Si chiama delega ritiro, è un word», a voce: senza «.docx» (1/1/2027). Solo se di quello che c'e' dentro ha bisogno, e non l'ha gia' visto."""
+    fuori = []
+    for f in il_documento_c_e.nominato(chiesto):
+        nome = f.partition("/")[2]
+        i = chiesto.find(nome)
+        if i >= 0 and _serve_dentro(chiesto[:6000], i, i + len(nome)) and not any(v.rpartition(".")[0] == nome.lower() or v == nome.lower() for v in visti):
+            fuori.append(f)
+    return fuori
+
+
 def subito(stato: dict) -> tuple[str, dict] | None:
     """La lettura da fare per prima. None = non c'e' niente da leggere."""
     if not stato.get("sul_pc") or stato.get("modo") == "piano" or "pc_file_leggi" not in str(stato.get("nomi_attivi") or "") or not da_un_file.sul_computer(stato):
@@ -280,7 +295,7 @@ def subito(stato: dict) -> tuple[str, dict] | None:
         visti = set()
     if da_un_file.rifatto(chiesto):   # «traduci welcome.txt»: quello si fa in una chiamata sola, senza leggerlo prima
         return None
-    file = [f for f in nominati(chiesto) if re.split(r"[\\/]", f)[-1].lstrip("*").lower() not in visti and not any(v.endswith(re.split(r"[\\/]", f)[-1].lstrip("*").lower()) for v in visti)] or ripresi(stato) or _a_parole(estranei._richiesta(stato))
+    file = [f for f in nominati(chiesto) if re.split(r"[\\/]", f)[-1].lstrip("*").lower() not in visti and not any(v.endswith(re.split(r"[\\/]", f)[-1].lstrip("*").lower()) for v in visti)] or _detti_per_nome(chiesto, visti) or ripresi(stato) or _a_parole(estranei._richiesta(stato))
     if stato.get("luogo_pc"):   # Jack Code: «vendite.csv» sta nella cartella del progetto, e quella la legge l'AI. Qui solo «nei Documenti», «sul desktop»
         file = [f for f in file if re.match(r"(?i)(?:documenti|documents|desktop|scrivania|downloads?|scaricati)[\\/]", f)]
     if not file and not stesse_cartelle.chiamata(chiesto) and (li := nella_cartella.da_guardare(chiesto)):   # «nella cartella Rimborsi, nei Documenti, ci sono i foglietti…»: il primo passo di chiunque e' guardarci dentro (31/12/2026)

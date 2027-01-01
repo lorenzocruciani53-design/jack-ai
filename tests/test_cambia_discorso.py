@@ -12,6 +12,11 @@ from app import estranei  # noqa: E402
 
 SALE = [("user", "aggiungi il sale alla lista.txt nei documenti"), ("assistant", "Aggiunto il sale: la lista adesso ha latte, pane, uova e sale.")]
 CARTELLA = [("user", "crea una cartella Viaggio sul desktop"), ("assistant", "La cartella «Viaggio» è sul desktop.")]
+TURNI = [("user", "chi c'è al banco il 6 gennaio mattina? sta in turni.xlsx nei documenti"), ("assistant", "Ugo.")]
+DIARIO = [("user", "il 3 gennaio nel diario non ho letto un libro, ho guardato un film"), ("assistant", "Corretto: il 3 gennaio adesso dice «guardato un film».")]
+MUSEO = [("user", "aggiungi al programma di domani una visita al museo"), ("assistant", "Ho aggiunto la visita al museo alle 16.")]
+SUOLE = [("user", "quanto costa rifare le suole? guarda listino.xlsx"), ("assistant", "Rifare le suole costa 18 €.")]
+AVVISO = [("user", "scrivi in fondo ad avviso.docx che la riunione è alle 21"), ("assistant", "Scritto in fondo: la riunione è alle 21.")]
 VERBALE = [("user", "riassumimi il verbale che ho nei documenti"), ("assistant", "Ada, Ugo e Lea rifanno il tetto entro marzo. Ugo chiama la ditta. Prossima riunione il 20 gennaio.")]
 QUALE = [("user", "segna che Conti ha pagato in soci.xlsx"), ("assistant", "Quale Conti? C'è Paolo e c'è Rita.")]
 VUOI = [("user", "fammi un riassunto del verbale"), ("assistant", "Ecco il riassunto: il tetto si rifà entro marzo. Vuoi che lo salvi in un file Word?")]
@@ -22,12 +27,14 @@ for prima, detto in (
         (SALE, "dimmi una barzelletta"), (SALE, "qual è la scorciatoia per salvare?"), (SALE, "che cosa ho nei documenti?"), (SALE, "quanto manca a Pasqua?"), (SALE, "che cosa c'è nella lista?"), (SALE, "ok, dimmi una barzelletta"),
         (SALE, "grazie! che ore sono a Tokyo?"), (SALE, "raccontami una storia di pirati"), (SALE, "consigliami un film di paura"), (SALE, "come si cuoce il farro?"), (SALE, "in soci.xlsx quanti hanno pagato?"), (SALE, "chi ha vinto il mondiale 2006?"),
         (SALE, "scrivimi gli auguri per Ada"), (SALE, "converti 5 miglia in chilometri"), (SALE, "no lascia stare, faccio io"), (SALE, "perfetto, adesso spiegami le frazioni"), (SALE, "quanto fa 15 per 12?"), (CARTELLA, "come si chiama la capitale del Perù?"),
-        (CARTELLA, "cancella l'uovo dalla lista.txt"), (VERBALE, "dimmi un proverbio sulla pazienza"), (QUALE, "che tempo fa a Lecce domani?"), (VERBALE, "quante pagine ha la Divina Commedia?"), (SALE, "non ho capito"), (SALE, "in che senso?"), (SALE, "bravo!"), (SALE, "hai cancellato qualcosa?"), (SALE, "che cosa hai fatto?"), (SALE, "quanto fa il 22% di 350?"), (SALE, "tell me a joke"), (SALE, "what's the capital of Peru?")):
+        (CARTELLA, "cancella l'uovo dalla lista.txt"), (VERBALE, "dimmi un proverbio sulla pazienza"), (QUALE, "che tempo fa a Lecce domani?"), (VERBALE, "quante pagine ha la Divina Commedia?"), (SALE, "non ho capito"), (SUOLE, "non ho capito"), (TURNI, "ho litigato con mia sorella"), (TURNI, "sei meglio tu o un commercialista?"), (DIARIO, "in soci.xlsx quanti hanno pagato?"), (VERBALE, "sistemami questa frase per il verbale: la cena si fa sabato e ognuno porta una cosa"), (VERBALE, "traduci questo messaggio in inglese: arrivo alle 8"), (MUSEO, "che cosa ho nei documenti?"), (SUOLE, "in che senso?"), (AVVISO, "si scrive un po' o un pò?"), (SALE, "in che senso?"), (SALE, "bravo!"), (SALE, "hai cancellato qualcosa?"), (SALE, "che cosa hai fatto?"), (SALE, "quanto fa il 22% di 350?"), (SALE, "tell me a joke"), (SALE, "what's the capital of Peru?")):
     ver(not estranei._continua({"detti_prima": prima}, detto), f"parla d'altro: «{detto}»", C.si_capisce(detto))
+for detto in ("aggiungi questa frase in fondo: la cena si fa sabato", "traduci questo testo in inglese", "metti questa riga nel verbale: la cena si fa sabato"):
+    ver(not C.nuovo(detto, VERBALE), f"parla ancora del verbale: «{detto}»", C.si_capisce(detto))
 # Seguiti: manca un pezzo, o risponde a Jack.
 for prima, detto in (
         (SALE, "togli il pane"), (SALE, "anche l'olio"), (SALE, "sì"), (SALE, "ok fallo"), (SALE, "e il burro"), (SALE, "l'hai fatto?"), (SALE, "sei sicuro?"), (SALE, "metti anche lo zucchero"), (SALE, "anzi no, toglilo"), (SALE, "aggiungi il burro"),
-        (CARTELLA, "anzi chiamala Vacanze"), (CARTELLA, "cancellala"), (CARTELLA, "spostala nei documenti"), (CARTELLA, "mettici le foto"), (VERBALE, "fammi un riassunto più corto"), (VERBALE, "in inglese"), (VERBALE, "fammi una tabella"),
+        (CARTELLA, "anzi chiamala Vacanze"), (CARTELLA, "cancellala"), (CARTELLA, "spostala nei documenti"), (CARTELLA, "mettici le foto"), (VERBALE, "fammi un riassunto più corto"), (VERBALE, "in inglese"), (VERBALE, "fammi una tabella"), (TURNI, "ho sbagliato, volevo il 7"), (TURNI, "ho bisogno anche del pomeriggio"), (TURNI, "e il 7 chi c'è?"), (HOTEL, "siamo in due adulti"), (HOTEL, "ho un cane piccolo"),
         (VERBALE, "salvalo in un file word"), (VERBALE, "chi chiama la ditta?"), (VERBALE, "quand'è la prossima riunione?"), (QUALE, "Paolo"), (QUALE, "quello dell'interno 11"), (QUALE, "la seconda"), (QUALE, "scrivi Paolo"), (QUALE, "dimmi Rita Conti"),
         (VUOI, "sì, sul desktop"), (VUOI, "sì, scrivimi il file Word"), (VUOI, "va bene"), (HOTEL, "quanto costa la doppia?"), (HOTEL, "a che ora chiude la reception?"), (SALE, "a che ora chiude"), (HOTEL, "e a Riccione?"), (HOTEL, "un altro più economico"), (SALE, "non funziona"), (SALE, "non lo vedo"), (QUALE, "non ho capito"), (VERBALE, "non ho capito"), (VERBALE, "di nuovo"), (VERBALE, "più corto")):
     ver(estranei._continua({"detti_prima": prima}, detto), f"resta un seguito: «{detto}»", C.si_capisce(detto))

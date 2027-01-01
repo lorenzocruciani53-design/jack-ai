@@ -171,6 +171,8 @@ def _richieste(stato: dict) -> tuple[str, str]:
     adesso = _messaggio(stato)
     if _intera(adesso) or stato.get("richiesta_intera") or _parla_d_altro(_liscio(adesso)):
         return adesso, ""
+    if (cambia_discorso.si_capisce(adesso) not in ("", "domanda") or cambia_discorso.un_conto(adesso)) and cambia_discorso.nuovo(adesso, stato.get("detti_prima") or []):   # «aggiungi le olive alla lista: pane, uova» dopo «chi c'è al banco il 6 gennaio? sta in turni.xlsx»: cercava sul web chi c'era al banco (1/1/2027)
+        return adesso, ""
     sue = [_corto(t.split("\n\n[Nota automatica")[0]) for chi, t in stato.get("detti_prima") or [] if chi == "user" and isinstance(t, str)]
     da = next((i for i in range(len(sue) - 1, -1, -1) if _intera(sue[i])), None)
     detti = [(chi, t) for chi, t in stato.get("detti_prima") or [] if isinstance(t, str)]
@@ -180,6 +182,8 @@ def _richieste(stato: dict) -> tuple[str, str]:
     if da is None or len(sue) - da > 5:
         prima = dopo_la_domanda.aspettava(stato)
         return adesso, "" if _liscio(prima) == _liscio(adesso) else prima.strip()[:1500]
+    if cambia_discorso.su_un_file(sue[da]):   # «chi non ha pagato la quota? guarda soci.xlsx»: la risposta stava li', e «come unisco due pdf?» non si cerca insieme ai soci (1/1/2027)
+        return adesso, ""
     ultima = next((str(t) for chi, t in reversed(stato.get("detti_prima") or []) if chi == "assistant"), "")
     if len(adesso.split()) > (30 if _CHIEDEVA.search(ultima[-400:]) and not adesso.endswith("?") else 12):   # un discorso nuovo, e lungo
         return adesso, ""
@@ -479,11 +483,11 @@ def _non_letto(stato: dict, risposta: str, usato: bool) -> str:
     chiesto = "\n".join(_richieste(stato))
     f, testo = _liscio(chiesto), risposta[:8_000]
     quali = [r for r in (_COM_E_FINITA, _NUMERI_USCITI, _UNO_SCONTO, _UNA_MONETA) if r.search(f)]
-    chi = _CHI_C_E.search(chiesto)
+    chi = None if cambia_discorso._COL_SUO_FILE.search(chiesto) else _CHI_C_E.search(chiesto)   # «sta in turni.xlsx»: in rete non c'e'
     if not quali and not chi or _VA_BENE_A_OCCHIO.search(f):
         return ""
     if chi and len(testo) < 500 and not re.search(r"\b(?:non|nessun\w*|niente|not|no)\b", _liscio(testo)) and not [n for n in re.findall(r"(?<![.!?:] )(?<!^)\b[A-ZÀ-Ý][\w'’]{2,}", testo.strip()) if _liscio(n) not in f]:
-        return lo_fa_jack._frasi(testo)[0]   # «Stasera ci sono due cantanti e un'attrice.»: nemmeno un nome
+        return next(iter(lo_fa_jack._frasi(testo)), testo.strip()[:200])   # «Stasera ci sono due cantanti e un'attrice.»: nemmeno un nome
     letto = "\n".join(prezzi_letti._davanti(stato))[:prezzi_letti.QUANTO_SI_GUARDA]
     if _COM_E_FINITA in quali and not _TEMPO_FA.search(f):
         for m in _UN_PUNTEGGIO.finditer(testo):

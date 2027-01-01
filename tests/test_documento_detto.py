@@ -106,7 +106,10 @@ for prima, detto, riapre in (
         ([("user", "crea una cartella Viaggio sul desktop"), ("assistant", "La cartella «Viaggio» è sul desktop.")], "anzi chiamala Vacanze", False),
         ([("user", "crea una cartella Viaggio sul desktop"), ("assistant", "La cartella «Viaggio» è sul desktop.")], "anzi no, cancellala", False),
         ([("user", "nel verbale sposta la ditta al posto di Lea"), ("assistant", "Quale delle due righe?")], "la seconda", True),
-        ([("user", "riassumimi il verbale"), ("assistant", "Ugo chiama la ditta, Lea raccoglie le quote.")], "aggiungi che il tetto si fa a marzo", True)):
+        ([("user", "riassumimi il verbale"), ("assistant", "Ugo chiama la ditta, Lea raccoglie le quote.")], "aggiungi che il tetto si fa a marzo", True),
+        ([("user", "nel verbale metti che la cena è il 20"), ("assistant", "Ho messo la cena il 20.")], "il pranzo della riunione in medicine nonna: aggiungi Vitar 1 compressa", False),
+        ([("user", "nel verbale metti che la cena è il 20"), ("assistant", "Ho messo la cena il 20.")], "nel verbale della riunione: aggiungi che Lea porta le quote", True),
+        ([("user", "nel verbale metti che la cena è il 20"), ("assistant", "Ho messo la cena il 20.")], "in fondo: aggiungi che Lea raccoglie le quote", True)):
     DD._LETTI.clear()
     DD.ricorda({"username": "marta", "conv_id": "c77", **VERBALE})
     s = {"username": "marta", "conv_id": "c77", "sul_pc": True, "chiesto": detto, "user_message": detto, "detti_prima": prima}

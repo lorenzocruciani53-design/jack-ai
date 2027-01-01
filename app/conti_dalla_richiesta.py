@@ -1,0 +1,176 @@
+"""«Gli ho prestato 1.900 euro, me ne ridà 150 al mese, ad agosto niente, l'ultima volta quello che resta: fammi il foglio con tutte le rate» (1/1/2027).
+
+Provando Jack con un'AI vera: dodici rate invece di tredici, e l'ultima sbagliata. A mente. Qui i dati non stanno in un file, sono tutti nella richiesta; il resto e' come in conti_a_programma.py: l'AI scrive il programma, lo fa girare
+il computer, e le righe finiscono nel file cosi' come sono venute, senza che nessuno le ricopi.
+- serve():   rate, interessi, risparmi, turni a rotazione, un tanto in piu' ogni settimana: righe da calcolare, e un posto dove metterle;
+- domanda(), fai():  il programma, e i controlli su quello che ha dato (un debito non va sotto zero, le date vanno avanti);
+- nota():    le righe, e la chiamata gia' pronta con "righe": "PRONTE";
+- metti():   al posto di «PRONTE» le righe vere;
+- fermo():   un foglio con una data in meno o un importo diverso da quello del programma si ferma una volta sola.
+Sta sul server."""
+from __future__ import annotations
+
+import datetime
+import json
+import re
+
+from . import conti_a_programma, programmino
+from .quale_riga import liscio
+
+TEMPO, GETTONI, PENSA, MOSTRA = 60, 1800, 1500, 130
+PRONTE = "PRONTE"
+_OGNI = (r"(?:(?:al|per|ogni|ciascun|a) (?:\w+ )?(?:mes[ei]|settiman[ae]|giorn[oi]|ann[oi]|bimestre|trimestre|semestre|quindicin\w|weekend|week-end|domenic\w|lunedi|martedi|mercoledi|giovedi|venerdi|sabato|turno|volta)|ogni (?:\d+|due|tre|quattro|sei|dieci|quindici) \w+|"
+         r"all'anno|alla settimana|(?:mensil|settimanal|annual|trimestral|bimestral|semestral|quotidian|giornalier)\w*|(?:il|l') ?\d{1,2} di ogni mese|(?:a|per|every|each|monthly|weekly) (?:month|week|day|year)|monthly|weekly)")
+_A_RATE = (r"(?:rat[ae]|rateal\w+|ratizz\w+|rateizz\w+|ridar\w*|ridà|rida|ridann\w+|mi da|mi danno|gli do|le do|restitu\w+|rimbors\w+|prestit\w+|prestat\w+|mutu[oi]|finanziament\w+|ammortament\w+|piano di rientro|debit\w+|interess\w+|risparmi\w*|mett\w+ (?:via|da parte)|"
+           r"accanton\w+|salvadanaio|scal(?:a|are|ando) (?:dal|da)|instal?lments?|loan|repay\w*|pay(?:s|ing)? (?:me )?back|savings?|mortgage)")
+_CRESCE = (r"(?:(?:aument|cresc|sal|scal|diminu|ridu|cal|aggiung)\w+ (?:\w+ ){0,5}?(?:di|del|a) (?:\w+ ){0,2}(?:\d+|mezz\w|un[oa]?|due|tre|quattro|cinque|dieci|venti|cento)|\d+(?:[.,]\d+)? ?(?:%|\w+)? in (?:piu|meno) (?:ogni|al|alla|a|per)|ogni volta (?:\w+ )?\d+ (?:\w+ )?(?:in piu|in meno)|(?:increase|add|reduce)\w* (?:\w+ ){0,3}\d+)")
+_FINO_A = r"\d+ \w+ (?:al|ogni|per|a|each|every|per) (?:giorno|settimana|mese|volta|day|week|month)\b.*\b(?:fin(?:ire|isco|ito|che|o a)|arriv\w+|until)|\b(?:fin(?:ire|isco)|arriv\w+|finish)\b.*\b\d+ \w+ (?:al|ogni|a|each|every|per) (?:giorno|settimana|mese|volta|day|week|month)"
+_A_TURNO = r"(?:a (?:turno|rotazione|giro|settimane alterne|giorni alterni|mesi alterni)|un(?:a|o)? (?:\w+ )?(?:ciascun[oa]|per uno|a testa|ognuno)|si alternan\w+|alternand\w+|a (?:settimane|giorni|domeniche|weekend) altern\w|uno alla volta|taking turns|rotat\w+)"
+_DOVE_VA = re.compile(r"\b(?:excel|fogli\w*|tabell\w+|file|pdf|word|document\w+|elenc\w+|calendari\w+|pian\w*|programma|prospett\w+|schem\w+|una per riga|riga per riga|list\w|stamp\w+|spreadsheet|sheet|table|schedule|plan)\b")
+_FA = re.compile(r"\b(?:fammi|fam+e\w+|preparam\w+|fai|farmi|fare|fa|mi (?:fai|fate|prepari|crei|calcoli|metti|scrivi|serve|servirebbe|butti)|me l[oa] (?:fai|prepari|metti|scrivi)|prepar\w+|crea\w*|calcol\w+|scriv\w+|mett\w+|vorrei|voglio|serve|make|create|build|prepare|need|want)\b")
+_UN_SUO_FILE = re.compile(r"\b(?:c'e|ci sono|ho|guarda|apri|leggi|usa|allegat\w) (?:gia )?(?:il|l'|un|lo|la|i|le|gli) ?(?:mio |mia )?(?:modell\w|excel|file|foglio|tabella|elenco|pdf|word|documento)\b|\b[\w-]{2,40}\.(?:xlsx?|csv|docx?|pdf|txt|ods|odt)\b|\b(?:nel|dal|sul|nell'|dall') (?:file|foglio|documento|excel|pdf|word)\b(?! nuovo)|\b(?:aggiung|aggiorn|modific|corregg|cambia)\w* (?:\w+ ){0,2}(?:file|foglio|tabella|excel)\b")
+_SOLO_SEGNARE = re.compile(r"\b(?:ricordami|promemoria|avvisami|avvertimi|sveglia|svegliami|remind me|bonifico (?:automatico|ricorrente))\b")
+_CALA = re.compile(r"\b(?:rest\w+|riman\w+|rimast\w+|residu\w+|debito|manca\w*|da (?:dare|pagare|restituire|ridare|versare)|balance|remaining|left)\b")
+_GIORNI = re.compile(r"\b(?:gennaio|febbraio|marzo|aprile|maggio|giugno|luglio|agosto|settembre|ottobre|novembre|dicembre|lunedi|martedi|mercoledi|giovedi|venerdi|sabat[oi]|domenic(?:a|he)|weekend|20[23]\d)\b")
+_NUMERO = re.compile(r"\d|\b(?:cento|duecento|trecento|cinquecento|mille|duemila|cinquemila|diecimila)\w*\b")
+
+
+def serve(stato: dict, chiesto) -> bool:
+    """Righe da calcolare con numeri che ha detto lui. Solo quando e' chiaro: rate, interessi, risparmi, turni, una cosa che cresce ogni volta."""
+    if "conti_dalla_richiesta" in stato or not isinstance(chiesto, str) or not 30 <= len(chiesto) <= 4000:
+        return False
+    piano = liscio(chiesto).replace("’", "'")
+    if not (_DOVE_VA.search(piano) and _FA.search(piano)) or _UN_SUO_FILE.search(piano) or _SOLO_SEGNARE.search(piano):
+        return False
+    quanti = len(_NUMERO.findall(re.sub(r"\d+", "1", piano)))
+    ogni = bool(re.search(rf"\b{_OGNI}\b", piano))
+    if not ogni and not (_GIORNI.search(piano) and re.search(rf"\b{_A_TURNO}\b", piano)):
+        return False
+    return quanti >= 2 and bool(re.search(rf"\b(?:{_A_RATE}|{_CRESCE}|{_FINO_A})(?!\w)", piano)) or (quanti >= 1 or bool(_GIORNI.search(piano))) and bool(re.search(rf"\b{_A_TURNO}\b", piano))
+
+
+def domanda(chiesto: str, oggi: datetime.date, errore: str = "", prima: str = "") -> list[dict]:
+    sistema = "Scrivi programmini Python che fanno conti. I conti li fa il computer: tu scrivi come si calcolano, mai i risultati. Rispondi solo col codice."
+    testo = f"""LA RICHIESTA DELL'UTENTE: «{chiesto[:4000]}»
+Oggi e' il {oggi.day:02}/{oggi.month:02}/{oggi.year}.
+
+Scrivi il programmino che calcola tutte le righe della tabella che chiede. I numeri, le date e i nomi sono quelli scritti nella richiesta: mettili all'inizio, in variabili. Il file lo fa un altro: qui solo le righe.
+Niente import, niente file, niente classi, niente print. Ci sono len, sum, min, max, round, sorted, abs, divmod, next, enumerate, zip, range, any, all, int, float, str, i cicli «for» e «while», i metodi normali dei testi, delle liste e dei dizionari, e queste:
+- data(anno, mese, giorno): una data, con .year .month .day .weekday() (0 = lunedi', 6 = domenica); timedelta(days=7) si somma a una data; (a - b).days sono i giorni fra due date. Il mese dopo si fa contando i mesi: m = m + 1, e dopo il 12 si torna a 1 con l'anno dopo;
+- festivo(x): True se quella data e' domenica o una festa italiana. I giorni di festa si saltano solo se l'ha detto l'utente;
+- tondo(x, 2): arrotonda ai centesimi.
+Alla fine devono esistere:
+- righe = una lista di dizionari, uno per ogni riga della tabella, nell'ordine giusto. Le chiavi sono i nomi delle colonne chieste, con parole corte e con la maiuscola (per esempio "Data", "Rata", "Resta"), uguali in tutte le righe. Le date lasciale date, i numeri numeri;
+- totali = un dizionario coi numeri che l'utente vuole sapere o che servono a controllare (quante righe, la somma, l'ultima data);
+- note = una lista di frasi corte: le regole che hai seguito, e quello che l'utente non ha detto e hai deciso tu.
+Segui ogni regola detta: i periodi saltati, l'ultima volta diversa, da quando si comincia e quando si finisce. In un periodo saltato non c'e' nessuna riga, a meno che l'utente la voglia. Con un ciclo «while» fermati quando non resta piu' niente, e non scrivere mai righe dopo.
+Se la richiesta non ha bisogno di calcolare delle righe, o manca un numero senza il quale non si puo' fare, rispondi soltanto: NIENTE"""
+    messaggi = [{"role": "system", "content": sistema}, {"role": "user", "content": testo}]
+    if errore:
+        messaggi += [{"role": "assistant", "content": prima[:8000]}, {"role": "user", "content": f"Non va: {errore}. Riscrivilo tutto, corretto. Solo il codice."}]
+    return messaggi
+
+
+def codice(risposta) -> str:
+    return prog if "righe" in (prog := conti_a_programma.codice(risposta)) else ""
+
+
+def fai(prog: str) -> dict:
+    """{"righe", "totali", "note"}. programmino.Fermo = non va, col perche'."""
+    fatti = conti_a_programma.fai(prog, {})
+    righe = fatti["righe"]
+    if not 2 <= len(righe) <= 1000:
+        raise programmino.Fermo(f"le righe sono {len(righe)}")
+    if any(list(r) != list(righe[0]) for r in righe):
+        raise programmino.Fermo("le righe non hanno tutte le stesse colonne, nello stesso ordine")
+    for k in righe[0]:
+        valori = [r[k] for r in righe]
+        date = [v for v in valori if isinstance(v, datetime.date)]
+        if len(date) == len(righe) and any(a > b for a, b in zip(date, date[1:])):
+            raise programmino.Fermo(f"le date di «{k}» tornano indietro")
+        numeri = [v for v in valori if isinstance(v, (int, float)) and not isinstance(v, bool)]
+        if len(numeri) == len(righe) and _CALA.search(liscio(k)):
+            if min(numeri) < -0.005:
+                raise programmino.Fermo(f"«{k}» va sotto zero: l'ultima volta si da' solo quello che resta")
+            if abs(numeri[-1]) < 0.005 and sum(abs(v) < 0.005 for v in numeri) > 1:
+                raise programmino.Fermo(f"«{k}» e' gia' zero prima dell'ultima riga: le righe dopo non servono")
+    for r in righe:
+        for k, v in r.items():
+            if isinstance(v, float):
+                r[k] = int(v) if v == int(v) else round(v, 2) if abs(v) >= 1 or re.search(r"rat|rest|import|quot|interess|total|euro", liscio(k)) else round(v, 4)
+    return fatti
+
+
+def _tabella(fatti: dict) -> list[list]:
+    """La testata e le righe, come le vuole crea_file."""
+    nomi = [str(k) for k in fatti["righe"][0]]
+    return [nomi, *([conti_a_programma._bello(v) if isinstance(v, (datetime.date, bool)) else "" if v is None else v for v in r.values()] for r in fatti["righe"])]
+
+
+def nota(fatti: dict) -> str:
+    righe = _tabella(fatti)
+    mostra = righe if len(righe) <= MOSTRA else [*righe[:60], ["…"], *righe[-20:]]
+    return ("\n\n(Dall'app, non dall'utente) RIGHE GIA' CALCOLATE da Jack con un programma, seguendo la richiesta qui sopra: usa queste, senza rifarle a mente e senza ricontrollarle una per una.\n" + "\n".join(" | ".join(conti_a_programma._bello(x) if not isinstance(x, str) else x for x in r) for r in mostra)
+            + (f"\nSono {len(righe) - 1} righe." if len(righe) > 21 else "")
+            + ("\nTotali: " + ", ".join(f"{k} {conti_a_programma._bello(v)}" for k, v in list(fatti["totali"].items())[:12]) if fatti.get("totali") else "") + ("\nCome sono state fatte: " + "; ".join(fatti["note"]) if fatti.get("note") else "")
+            + f"\nPer metterle nel file non ricopiarle: scrivi \"righe\": \"{PRONTE}\", e l'app ci mette la testata e tutte le righe. Un foglio Excel: crea_file con " + json.dumps({"formato": "excel", "titolo": "…", "fogli": [{"nome": "…", "righe": PRONTE}]}, ensure_ascii=False)
+            + f"; un Word o un PDF: \"tabella\": \"{PRONTE}\". Nella risposta di' in una o due frasi quello che voleva sapere, coi numeri di qui. Se una regola non e' quella che ha detto l'utente, scrivi tu le righe giuste.)")
+
+
+def metti(stato: dict, a: dict) -> dict:
+    """Le righe vere al posto di «PRONTE»."""
+    fatti = stato.get("conti_dalla_richiesta")
+    if not fatti or not isinstance(a, dict):
+        return a
+    e_lei = lambda v: isinstance(v, str) and v.strip(" \"'«».…").upper() == PRONTE or isinstance(v, list) and len(v) == 1 and (isinstance(v[0], str) and v[0].strip().upper() == PRONTE or isinstance(v[0], list) and len(v[0]) == 1 and str(v[0][0]).strip().upper() == PRONTE)  # noqa: E731
+    fuori = dict(a)
+    for k in ("righe", "tabella", "fogli"):
+        if e_lei(fuori.get(k)):
+            fuori[k] = [{"nome": "Foglio 1", "righe": _tabella(fatti)}] if k == "fogli" else _tabella(fatti)
+    if isinstance(fuori.get("fogli"), str) and PRONTE in fuori["fogli"][:20_000]:   # l'elenco scritto come testo
+        try:
+            fuori["fogli"] = json.loads(fuori["fogli"])
+        except ValueError:
+            return fuori
+    for k in ("fogli", "sezioni"):
+        if isinstance(fuori.get(k), list):
+            fuori[k] = [{**f, **{q: _tabella(fatti) for q in ("righe", "tabella") if e_lei(f.get(q))}} if isinstance(f, dict) else f for f in fuori[k]]
+    return fuori
+
+
+def _date_e_numeri(r) -> tuple[datetime.date | None, list[float]]:
+    quando, numeri = None, []
+    for x in (r.values() if isinstance(r, dict) else r if isinstance(r, (list, tuple)) else ()):
+        if isinstance(x, bool) or x is None:
+            continue
+        if isinstance(x, str) and re.search(r"\d[/.-]\d{1,2}[/.-]\d|\d [a-z]{3,9} \d{4}", x.lower()) and (d := programmino.data(x[:40])):
+            quando = quando or d
+        elif isinstance(x, datetime.date):
+            quando = quando or x
+        elif (n := programmino.numero(x)) is not None:
+            numeri.append(n)
+    return quando, numeri
+
+
+def fermo(stato: dict, a: dict) -> str:
+    """Una tabella con le stesse date, ma una riga in meno o un importo diverso: una volta sola. "" = va bene, o e' un'altra cosa."""
+    fatti = stato.get("conti_dalla_richiesta")
+    if not fatti or stato.get("conti_dalla_richiesta_detto") or not isinstance(a, dict):
+        return ""
+    giuste = [_date_e_numeri(r) for r in fatti["righe"]]
+    if any(q is None for q, _n in giuste) or len({q for q, _n in giuste}) != len(giuste):
+        return ""
+    for righe in [a.get("righe"), a.get("tabella"), *((f.get("righe") for f in a["fogli"][:12] if isinstance(f, dict)) if isinstance(a.get("fogli"), list) else ())]:
+        if not isinstance(righe, list):
+            continue
+        sue = {q: n for q, n in map(_date_e_numeri, righe[:1200]) if q}
+        if len(sue.keys() & {q for q, _n in giuste}) * 2 < len(giuste):
+            continue
+        male = [f"il {q:%d/%m/%Y} manca" if q not in sue else f"il {q:%d/%m/%Y} il programma ha {', '.join(conti_a_programma._bello(x) for x in n)} e qui c'e' {', '.join(conti_a_programma._bello(x) for x in sue[q][:6]) or 'niente'}"
+                for q, n in giuste if q not in sue or sue[q] and not any(abs(abs(x) - abs(y)) < 0.011 for x in n for y in sue[q]) or q in sue and len(sue[q]) >= len(n) and not all(any(abs(abs(x) - abs(y)) < 0.011 for y in sue[q]) for x in n)]
+        ultima = max(q for q, _n in giuste)
+        male += [f"il {q:%d/%m/%Y} non c'e' nel conto del programma" for q in sorted(sue) if q > ultima][:3]
+        if male:
+            stato["conti_dalla_richiesta_detto"] = True
+            return f"NON CREATO ANCORA: queste righe non sono quelle calcolate dal programma. {'; '.join(male[:6])}. Mettici le sue: \"righe\": \"{PRONTE}\", e l'app le scrive tutte. Se invece le tue seguono meglio quello che ha detto l'utente, ripeti la stessa chiamata."
+    return ""
