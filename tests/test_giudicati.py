@@ -1,0 +1,91 @@
+"""«Le bollette dal 2021 in giù in Da buttare», «copiami le carte che vuole la banca»: quali file sono si decide leggendoli tutti (1/1/2027)."""
+import re
+import time
+
+import casa_finta
+from casa_finta import DOC, DOWN, SC, fine, jack, pulita, ver
+
+from app import giudicati as G
+
+BOLLETTE = ("Vorrei fare pulizia. Nei Documenti c'è la cartella Carte di casa. Le bollette e le ricevute del garage dal 2021 in giù non mi servono più: mettimele in una cartella Da buttare sul desktop. "
+            "Le fatture dei lavori invece le tengo tutte. La data guardala dentro, che nel nome a volte c'è quella dello scanner.")
+MUTUO = "La banca ci ha mandato la lista delle carte che vuole per il mutuo, l'ho salvata in mail della banca, nei Download. Le nostre stanno nella cartella Carte, nei Documenti. Mi copi quelle che servono in una cartella Mutuo sul desktop? Se manca qualcosa dimmelo."
+for si, cartella in ((BOLLETTE, "Carte di casa"), (MUTUO, "Carte"), ("spostami in Da pagare le fatture non ancora pagate della cartella Fatture", "Fatture"), ("nella cartella Candidati ci sono i curriculum, metti in Da chiamare quelli di chi ha già lavorato in cucina", "Candidati"),
+                     ("copiami in una cartella Commercialista sul desktop le spese mediche del 2026, stanno nella cartella Salute", "Salute"), ("fammi uno zip coi contratti firmati, sono nella cartella Contratti", "Contratti"), ("butta nel cestino le ricevute intestate a Ugo nella cartella Casa", "Casa")):
+    ver(G.serve(si, cartella), f"si leggono: {si[:60]}", si)
+for no in ("sposta tutti i file di Carte in Vecchie", "Quelli scaduti spostali in Scaduti", "dividi le fatture del 2024 e del 2025, una cartella per ogni cliente", "le foto in Foto e i contratti firmati in Archivio", "quali bollette sono scadute?", "cancella dal contratto la frase sulla data del 2024",
+           "mettimi le foto del mare in Vacanze", "copiami nella cartella Spartiti solo quelli che non ho", "", None, "Sposta gli attestati nelle cartelle delle persone e scrivi al centro per quelli che scadono entro marzo"):
+    ver(not G.serve(no), f"non e' affar suo: {str(no)[:60]}", no)
+ver(G.da_una_lista(MUTUO) and not G.da_una_lista(BOLLETTE), "la lista sta in un altro documento")
+t = {"a.pdf": "x", "b.pdf": "y", "c d.pdf": "z"}
+e = G.letta("**1** | fattura, 2020 | SI | No, è vecchia: non pagata\n2 | bolletta 2024 | NO | è nuova\n[3] | non si legge | ? |\nMANCA | visura della casa | c'è solo quella del garage\nMANCA | niente | -", t)
+ver(e and e["si"] == ["a.pdf"] and e["no"] == ["b.pdf"] and e["boh"] == ["c d.pdf"] and len(e["manca"]) == 1, "la risposta si legge, anche col «No» nel perche'", e)
+ver(G.letta("1 | fattura | SI | x\n2 | y | NO | z", t) is None and G.letta("", t) is None, "se ne salta uno non vale")
+
+# ---- dentro al lavoro: le risposte a parte le da' chi fa la prova
+CARTE = {"bolletta luce 2022.txt": ("NO", "Bolletta della luce\nEmessa il 08/03/2022"), "bolletta luce 2019.txt": ("SI", "Bolletta della luce\nEmessa il 12/03/2019"), "scan 2023-02-11.txt": ("SI", "Bolletta dell'acqua\nEmessa il 05/06/2018"),
+         "caldaia.txt": ("NO", "Fattura lavori\n14/10/2019, caldaia nuova"), "garage giugno.txt": ("SI", "Ricevuta affitto garage\nGiugno 2020"), "garage 2023.txt": ("NO", "Ricevuta affitto garage\nGennaio 2023")}
+chieste = []
+
+
+def giudica(carte, manca=""):
+    def riga(messaggi, *_a, **_k):
+        t = messaggi[-1]["content"]
+        if "I FILE DELLA CARTELLA" not in t:
+            return None
+        chieste.append(t)
+        return "\n".join(f"{m[1]} | documento | {carte[m[2].strip()][0]} | perche' si'" for m in re.finditer(r"(?m)^\[(\d+)\] (.+)$", t)) + manca
+    return riga
+
+
+def casa(cartella, carte):
+    pulita()
+    chieste.clear()
+    (DOC / cartella).mkdir(parents=True, exist_ok=True)
+    for n, (_, x) in carte.items():
+        (DOC / cartella / n).write_text(x, encoding="utf-8")
+
+
+def dentro(p):
+    return sorted(x.name for x in p.iterdir()) if p.is_dir() else []
+
+
+buone = sorted(n for n, (s, _) in CARTE.items() if s == "SI")
+casa("Carte di casa", CARTE)
+casa_finta.RIGA[0] = giudica(CARTE)
+r, volte = jack(BOLLETTE, [("pc_file_leggi", {"azione": "elenca", "cartella": "Documenti/Carte di casa"})], [("pc_file_cambia", {"azione": "sposta", "cartella": "Documenti/Carte di casa", "file": ["bolletta luce 2022.txt", "bolletta luce 2019.txt"], "in": "Desktop/Da buttare"})],
+                "Ho spostato in Da buttare le due bollette della luce.", "Ho spostato in Da buttare la bolletta della luce del 2019, quella dell'acqua del 2018 e la ricevuta del garage di giugno 2020.")
+ver(dentro(SC / "Da buttare") == buone and dentro(DOC / "Carte di casa") == sorted(set(CARTE) - set(buone)), "vanno via quelle giuste, e nessun'altra", (dentro(SC / "Da buttare"), dentro(DOC / "Carte di casa")))
+ver(len(chieste) == 1 and "05/06/2018" in chieste[0] and any("SONO QUESTI, 3" in str(v) for v in volte), "letti tutti una volta sola, e la scheda e' sotto l'elenco", len(chieste))
+ver(any("TOLTI dalla tua chiamata" in str(v) and "AGGIUNTI, che mancavano" in str(v) for v in volte), "l'AI sa che cosa e' cambiato")
+
+MIE = {"scansione 4.txt": ("SI", "COMPROMESSO firmato, via delle Rose 18"), "bozza compromesso.txt": ("NO", "BOZZA compromesso"), "visura.txt": ("NO", "VISURA CATASTALE\nGarage di via dei Gelsi 4"), "CU.txt": ("SI", "CERTIFICAZIONE UNICA 2026"), "luce.txt": ("NO", "Bolletta")}
+casa("Carte", MIE)
+(DOWN / "mail della banca.txt").write_text("Servono:\n- compromesso firmato\n- Certificazione Unica 2026\n- visura catastale", encoding="utf-8")
+casa_finta.RIGA[0] = giudica(MIE, "\nMANCA | visura catastale della casa | c'è solo quella del garage")
+r, volte = jack(MUTUO, [("pc_file_leggi", {"azione": "elenca", "cartella": "Documenti/Carte"})], [("pc_file_leggi", {"azione": "leggi", "file": ["Download/mail della banca.txt"]})],
+                [("pc_file_cambia", {"azione": "copia", "cartella": "Documenti/Carte", "file": ["bozza compromesso.txt", "visura.txt", "CU.txt"], "in": "Desktop/Mutuo"})], "Ho copiato tutto nella cartella Mutuo, sul desktop.",
+                "Nella cartella Mutuo ci sono il compromesso firmato e la Certificazione Unica. Manca la visura catastale della casa: lì c'è solo quella del garage.")
+ver(dentro(SC / "Mutuo") == ["CU.txt", "scansione 4.txt"] and dentro(DOC / "Carte") == sorted(MIE), "copiate quelle della lista, e la cartella e' com'era", (dentro(SC / "Mutuo"), dentro(DOC / "Carte")))
+ver(len(chieste) == 1 and "visura catastale" in chieste[0].partition("I FILE DELLA CARTELLA")[0], "chi sceglie ha davanti la lista della banca", [c[:300] for c in chieste])
+ver("visura" in r["reply"], "quello che manca viene detto", r["reply"])
+
+casa("Carte di casa", CARTE)   # chi sceglie non risponde: il lavoro si fa come prima
+casa_finta.RIGA[0] = lambda messaggi, *_a, **_k: "" if "I FILE DELLA CARTELLA" in messaggi[-1]["content"] else None
+r, volte = jack(BOLLETTE, [("pc_file_leggi", {"azione": "elenca", "cartella": "Documenti/Carte di casa"})], [("pc_file_cambia", {"azione": "sposta", "cartella": "Documenti/Carte di casa", "file": ["bolletta luce 2019.txt"], "in": "Desktop/Da buttare"})], "Ho spostato la bolletta della luce del 2019.")
+ver(dentro(SC / "Da buttare") == ["bolletta luce 2019.txt"], "senza risposta non cambia niente", dentro(SC / "Da buttare"))
+
+stato = {}
+G.tieni(stato, "Documenti/Carte di casa", G.letta("\n".join(f"{i} | x | {CARTE[n][0]} | y" for i, n in enumerate(CARTE, 1)), dict.fromkeys(CARTE, "x")))
+a = {"azione": "sposta", "cartella": "Documenti/Carte di casa", "file": buone, "in": "Desktop/Da buttare"}
+ver(G.sistema(stato, "sposta", a) == (a, "", ""), "erano gia' giusti: non si tocca niente")
+G.segna(stato, "sposta", a, {"ok": True})
+b = {**a, "file": ["caldaia.txt"]}
+ver("NON SPOSTATO ANCORA" in G.sistema(stato, "sposta", b)[2] and G.sistema(stato, "sposta", b)[2] == "", "dopo, uno che non c'entra si ferma una volta; se insiste passa")
+for altra in ({**b, "in": "Desktop/Lavori"}, {**b, "cartella": "Documenti/Altro"}, {**b, "file": ["mai visto.txt"]}):
+    ver(G.sistema(stato, "sposta", altra)[1:] == ("", ""), "un'altra cosa non si tocca", altra)
+t0 = time.time()
+for brutto in ("le bollette del 2021 in " * 5000, "1 | " * 30_000, "| SI |" * 30_000, "MANCA | x " * 20_000):
+    G.serve(brutto), G.letta(brutto, t), G.da_una_lista(brutto)
+ver(time.time() - t0 < 3, "svelto", round(time.time() - t0, 2))
+fine()
