@@ -20,6 +20,7 @@ _FOGLI = (".xlsx", ".xlsm", ".xls", ".csv", ".ods", ".tsv", ".json")
 _REGOLA = re.compile(r"\bnumeri (?:pari|dispari)\b|\bzona [a-z0-9]\b|\bfascia\b|\bcategori[ae]\b|\b(?:salvo|tranne|eccetto|esclus[oiae]|esent[ei]|fatt[oi] salv[oi]|purche|a condizione|in caso di|nel caso|qualora|solo se|a meno che)\b|\bse (?:il|la|lo|l'|i|gli|le|non|si|e'|hai|ha|sei|manca|supera|viene)\b"
                      r"|\b(?:entro|oltre|almeno|al massimo|non piu' di|fino a[il]?|a partire d\w+|dal giorno|prima di|dopo)\b[^\n]{0,40}\d|\bdecorr\w+|\b(?:giorn\w+|notti|mesi|anni) (?:lavorativ|feriali|festiv|dall|dalla|dal|prima|dopo)\w*|\b(?:fest[ae]|festiv\w+)\b|\bun \w+ si' e uno no\b"
                      r"|\b(?:preavviso|penale|mora|franchigia|trattenuta|rimborso|decade\w*|scadenza|obbligatori\w|minorenn\w|resident\w|anzianita|in proporzione|per intero|intero|vale (?:solo|per|se)|non (?:puo'|possono|vale|si paga|e' (?:attiv|apert|copert|compres)\w)|nessun (?:cambio|rimborso|costo))\b|\b(?:sotto|sopra|oltre|da|fino a) (?:i |gli |le |a )?\d|\bchius[ao] (?:il|la|di|per)\b|\bper cento\b|\d ?%"
+                     r"|\b(?:\d{1,3}|un|uno|una|due|tre|quattro|cinque|sei|sette|otto|dieci|dodici|quindici|venti|trenta|sessanta|novanta) (?:anni|anno|mesi|mese|giorni|settimane|ore)\b|\bgaranzi[ae]\b|\bvalid[oaie]\b|\bscad(?:e|ono|uto|uta)\b|\b(?:parte|comincia|inizia|finisce) (?:da|dal|dalla|quando|il)\b"
                      r"|\b(?:except|unless|only if|within|at least|no later than|provided that)\b")
 _IL_SUO_CASO = re.compile(r"\b(?:io|mio|mia|miei|mie|mi|abito|ho|devo|posso|sono|siamo|abbiamo|noi|nostr\w|my|i'm|i am|we)\b")
 _CHIEDE = re.compile(r"\?|\b(?:mi dici|dimmi|mi sai dire|fammi sapere|mi basta la risposta|spiegami|vorrei sapere|tell me)\b")
@@ -54,7 +55,7 @@ def serve(stato: dict, risposta) -> bool:
         return False
     letti = _documenti(stato)
     regole = sum(min(3, sum(1 for _ in _REGOLA.finditer(r[:400]))) for d, t in letti.items() if not d.lower().endswith(_FOGLI) for r in set(liscio(t[:60_000]).split("\n")))
-    return regole >= 4 and 200 <= sum(map(len, letti.values())) <= _LUNGO
+    return regole >= 3 and 200 <= sum(map(len, letti.values())) <= _LUNGO
 
 
 def domanda(stato: dict, oggi: str) -> list[dict]:
