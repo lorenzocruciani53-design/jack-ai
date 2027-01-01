@@ -188,6 +188,7 @@ from . import gia_scritto  # «lunedì 18» in un campo che ha gia' 18/01/2027: 
 from . import programmi  # «notepad» scritto come comando e' il Blocco note: si apre, non si aspetta che finisca
 from . import colonna_vuota  # una colonna nuova senza niente dentro non e' una colonna fatta
 from . import righe_in_ordine  # le righe aggiunte vanno al loro posto, se il foglio era in ordine di data
+from . import entro_giorni  # «entro 5 giorni da quando è successo»: l'ultimo giorno lo conta un programma
 from . import giorni_chiusi  # i giorni delle lezioni, tolti quelli in cui e' chiuso: li conta un programma
 from . import voci_in_ordine  # il lavoro nuovo in cima al curriculum, e non sotto a quello di prima
 from . import trovato_e_letto  # il libretto trovato si apre subito, invece di rispondere a memoria
@@ -7398,6 +7399,7 @@ async def _i_conti_suoi(stato: dict, testi: dict[str, str]) -> str:
         for doc, testo in testi.items():
             fuori += await _conti_a_programma(stato, doc, testo)
     fuori += await argini.in_corsia("documenti", giorni_chiusi.nota, stato, estranei.intera(stato), testi)   # le lezioni del martedi', saltando i giorni in cui e' chiuso (1/1/2027)
+    fuori += await argini.in_corsia("documenti", entro_giorni.nota, stato, estranei.intera(stato), testi)   # «entro 5 giorni da quando è successo»: che giorno e' (1/1/2027)
     fuori += compleanni.nota(stato, estranei.intera(stato), testi)   # chi compie gli anni a febbraio, e quanti (1/1/2027)
     fuori += regole_dei_file.nota(stato, estranei.intera(stato), testi)   # il regolamento: come si chiamano i file, e quanto grandi (1/1/2027)
     fuori += await argini.in_corsia("documenti", pdf_per_ognuno.nota, stato, estranei.intera(stato), testi)   # di chi e' ogni pagina del PDF da dividere (1/1/2027)

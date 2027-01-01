@@ -975,8 +975,8 @@ def _ultima_versione(stato: dict, risposta: str) -> str:
 
 def _scadenze_contate(stato: dict, risposta: str) -> str:
     """«Fino al 10 gennaio 2026, piu' altri 3 anni: fino al 10 gennaio 2027» (1/1/2027)."""
-    from . import scadenze_contate
-    return scadenze_contate.manca(stato, risposta)
+    from . import entro_giorni, scadenze_contate
+    return entro_giorni.manca(stato, risposta) or scadenze_contate.manca(stato, risposta)
 
 
 def _grafico_li_dentro(stato: dict, risposta: str) -> str:
