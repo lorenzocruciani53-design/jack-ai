@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import collections
 import contextlib
+import datetime
 import io
 import itertools
 import posixpath
@@ -640,8 +641,10 @@ def _con_le_vuote(riga: list, testata: list | None) -> str:
 
 
 def _e_una_testata(riga: list) -> bool:
-    """Almeno due parole di fila, corte, una per colonna: i nomi delle colonne."""
+    """Almeno due parole di fila, corte, una per colonna: i nomi delle colonne. Anche «Cognome e nome | 7/11 | 14/11 | 21/11», le date delle lezioni: sotto, di «x | x | x» non si sapeva a quali era mancato (1/1/2027)."""
     piene = [v for v in riga if v is not None]
+    if sum(isinstance(v, (datetime.date, datetime.time)) for v in piene) > 1:
+        piene = [str(v) if isinstance(v, (datetime.date, datetime.time)) else v for v in piene]
     return len(piene) > 1 and all(isinstance(v, str) and v.strip() and len(v) <= 60 and not v.rstrip().endswith(":") for v in piene) and len({v.strip().lower() for v in piene}) == len(piene)
 
 

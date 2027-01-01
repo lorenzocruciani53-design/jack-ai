@@ -998,11 +998,11 @@ TOOLS_SISTEMA = [
                "c'e' gia' usa questo, mai crea_file. «che»: aggiungi (righe nuove: «righe» = [{colonna: valore}], in fondo ai dati e prima dei totali); compila (tante caselle insieme: «righe» = [{la colonna che dice quale "
                "riga: com'e' scritto li', colonna da riempire: valore}], TUTTE le righe in una chiamata sola); scrivi (una casella, o lo stesso cambio su piu' righe: «quale» = le parole della riga, «colonna», «valore»; "
                "per alzare o abbassare dei numeri il valore e' «+2», «-1,50», «+10%», con «tutte»: true e, se serve, «tranne»); togli (le righe di «quale»); colonna (una nuova: «nome_colonna» e «valori», uno per riga o "
-               "una formula coi nomi delle colonne, =Quantità*Prezzo); ordina (per «colonna»); guarda (com'e' fatto: fogli, colonne, righe, totali).",
+               "una formula coi nomi delle colonne, =Quantità*Prezzo); foglio (una linguetta nuova in questo file: «foglio» = il suo nome, «righe»); ordina (per «colonna»); guarda (com'e' fatto: fogli, colonne, righe, totali).",
                {"pc": _PC_SCELTA, "file": {"type": "string", "description": "quale foglio, col percorso («Documenti/cassa.xlsx»)"},
-                "che": {"type": "string", "enum": ["guarda", "aggiungi", "compila", "scrivi", "togli", "colonna", "ordina"]},
+                "che": {"type": "string", "enum": ["guarda", "aggiungi", "compila", "scrivi", "togli", "colonna", "foglio", "ordina"]},
                 "foglio": {"type": "string", "description": "il nome della linguetta, se ce n'e' piu' d'una"},
-                "righe": {"type": "array", "items": {"type": "object"}, "description": "aggiungi, compila: una per riga, {nome della colonna: valore}"},
+                "righe": {"type": "array", "items": {"type": "object"}, "description": "aggiungi, compila, foglio: una per riga, {nome della colonna: valore}"},
                 "quale": {"type": "string", "description": "scrivi, togli: le parole che stanno scritte nella riga («Rossi»), o in tutte quelle da cambiare («torte intere»)"},
                 "tranne": {"type": "string", "description": "le parole delle righe da lasciare com'erano («senza glutine»)"},
                 "colonna": {"type": "string", "description": "scrivi: quale cambiare; ordina: per quale"},

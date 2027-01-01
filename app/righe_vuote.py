@@ -43,7 +43,7 @@ def _inventate(stato: dict, a: dict, chiesto) -> bool:
 def dove(stato: dict, nome: str, a: dict, chiesto, inventate: bool = False) -> str:
     """La cartella coi documenti da aprire prima di scrivere queste righe. "" = si scrive."""
     righe = a.get("righe")
-    if nome != "pc_foglio" or a.get("che") not in ("aggiungi", "compila") or not isinstance(righe, list) or len(righe) < 2:
+    if nome != "pc_foglio" or a.get("che") not in ("aggiungi", "compila", "foglio") or not isinstance(righe, list) or len(righe) < 2:
         return ""
     vuote = sum(map(_quasi_vuota, righe[:200])) * 2 > len(righe[:200]) and not _LE_VUOLE_VUOTE.search(liscio(str(chiesto or "")[:6000]))
     if not mai_aperti.contano_tutti(chiesto) or not (_inventate(stato, a, chiesto) if inventate else vuote):

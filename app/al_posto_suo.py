@@ -548,6 +548,10 @@ def _nominato_adesso(stato: dict, c: tuple[str, dict]) -> bool:
             and not any(str(f[0]).startswith("pc_browser_") for f in stato.get("fatti_pc") or ()))
 
 
+# «I prezzi nuovi sono questi. Li scrivo nel file?»: l'ha gia' chiesto, e i numeri li ha contati il programma (1/1/2027)
+_CHIEDE_SE_FARLO = re.compile(r"\b(?:scriv|aggiorn|mett|salv|applic|proced|inser|modific|cambi|riport|facci|write|update|apply|save|proceed)\w{0,8}\b[^?\n]{0,100}\?", _I)
+
+
 def chiamata(stato: dict, nota, risposta=None) -> tuple[str, dict] | None:
     """Sta per chiudere: il passo che l'app puo' fare adesso al posto suo. nota: che cosa manca, detto dai controlli ("" = niente). None = si dice a lei, o la risposta va bene."""
     if nota and stato.get("cerca_adesso") and (fai := da_cercare_adesso(stato)):
@@ -562,6 +566,10 @@ def chiamata(stato: dict, nota, risposta=None) -> tuple[str, dict] | None:
     for c in pronte(nota):
         if (c[0] in _GUARDANO or c == stato.get("da_guardare") or c[0] == "pc_ognuno" and c[1].get("fai") == "leggi" or _nominato_adesso(stato, c)) and va(c):
             return c
+    if isinstance(risposta, str) and _CHIEDE_SE_FARLO.search(risposta[-1500:]) and risposta.count("?") <= 2 and (c := next((c for c in stato.get("gia_chieste") or () if va(c) and _tocca_adesso(stato, c)), None)):
+        return c
+    if isinstance(risposta, str) and (c := next((c for c in stato.get("da_fare_comunque") or () if va(c) and _tocca_adesso(stato, c)), None)):   # i documenti dal modello: la domanda su uno non ferma gli altri (da_modello.py, 1/1/2027)
+        return c
     if isinstance(risposta, str) and azioni_pc.domanda_vera(risposta):   # chiede una cosa vera all'utente: aspetta lui
         return None
     from . import mai_salvato   # solo qui: si appoggia a tante altre

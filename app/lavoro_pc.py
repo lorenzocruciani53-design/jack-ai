@@ -167,12 +167,32 @@ _QUEL_CODICE = re.compile(r"\b(?:il|quel|questo|lo stesso) codice\b", _I)   # «
 _LO_CERCA = re.compile(rf"\b(?:mi serv\w+|qual (?:è|e['’]|era)|dimmi|dammi|trov\w+|ritrov\w+|non ricordo|(?:ho|avevo) {_SEGNATO})\b", _I)
 
 
+# «Nel curriculum di Ines aggiungi il telefono nuovo», «togli Rosa dalla lista degli invitati», in Jack Code su un PC: parla di un documento che c'e'. Detto cosi', senza «nei Documenti», non sembrava un lavoro
+# sui file, e l'AI andava avanti senza nessun controllo (1/1/2027). Solo in Jack Code: in una chat puo' essere la lettera scritta li' da Jack un momento prima.
+_UN_SUO_FOGLIO = (r"(?:curricul\w{1,3}|cv|volantin[oi]|contratt[oi]|list[ae]|elenc(?:o|hi)|letter[ae]|verbal[ei]|listin[oi]|preventiv[oi]|relazion[ei]|tabell[ae]|registr[oi]|rubric[ae]|fattur[ae]|ricevut[ae]|dichiarazion[ei]|attestat[oi]|locandin[ae]|"
+                  r"menu|menù|invit[oi]|document[oi]|fogli[oa]?|excel|word|appunt[oi]|modul[oi]|tesi(?:na)?|presentazion[ei]|regolament[oi]|circolar[ei]|avvis[oi]|cartell[oi]|etichett[ae]|bilanci[oi]|inventari[oi]|scadenzari[oi]|agend[ae]|diari[oi])")
+_NEL_SUO = rf"(?:(?:ne[il]|nell[aeo]|negli|su[il]|sull[aeo]|da[il]|dall[aeo]|a[il]|all[aeo])\s{{1,3}}(?:(?:mi[oa]|miei|mie|nostr[oaie]|ultim[oaie])\s{{1,3}})?|(?:nell|sull|dall|all)['’]\s?){_UN_SUO_FOGLIO}\b"
+_LO_CAMBIA = r"\b(?:aggiungi|metti|cambia|togli|leva|correggi|aggiorna|sostituisci|inserisci|segna|scrivi|cancella|elimina|modifica|sposta|sistema|rinumera|ordina|aggiungere|mettere|cambiare|togliere|correggere|aggiornare|inserire|segnare)(?:mi|ci|l[oaie]|ne|(?:me|ce)(?:l[oaie]|ne))?\b"
+_IN_UN_SUO_FOGLIO = (
+    re.compile(rf"\b{_NEL_SUO}[^.!?\n]{{0,90}}{_LO_CAMBIA}", _I),
+    re.compile(rf"{_LO_CAMBIA}[^.!?\n]{{0,90}}\b{_NEL_SUO}", _I),
+    re.compile(rf"\b(?:il|la|lo|l['’]|i|le|gli)\s?(?:mi[oa]\s)?{_UN_SUO_FOGLIO}\b[^.!?\n]{{0,60}}\b(?:va|vanno|andrebbe|è da|sono da)\s(?:\w{{1,10}}\s)?(?:cambiat|corrett|aggiornat|sistemat|rifatt|modificat|completat|finit|cambiar|corregger|aggiornar|sistemar|rifar|modificar)\w{{0,2}}\b", _I),
+    re.compile(rf"\btraduc(?:i|ete|imi|ere)\b(?:\s\w{{1,10}}){{0,3}}\s(?:il|la|lo|l['’]|i|le|gli|quest[oaie])\s?(?:mi[oa]\s)?{_UN_SUO_FOGLIO}\b(?![^\n]{{0,80}}:)", _I),
+)
+
+
+def in_un_suo_foglio(testo: str) -> bool:
+    if re.search(rf"\b(?:[Nn]e[il]|[Nn]ell[aeo]|[Ss]u[il]|[Ss]ull[aeo]|[Dd]a[il]|[Dd]all[aeo]|[Aa][il]|[Aa]ll[aeo])\s(?=[A-ZÀ-Ý])(?i:{_UN_SUO_FOGLIO})\s[«\"]?[A-ZÀ-Ý]", testo):   # «Nella Rubrica Facile segna che…»: e' il nome di un programma
+        return False
+    return any(s.search(testo) for s in _IN_UN_SUO_FOGLIO) and not _NON_E_SUA.search(testo) and not _BASTA_RISPONDERE.search(testo) and not re.search(r"(?i)\b(?:di solito|in genere|si (?:mette|scrive|aggiunge|può|deve))\b", testo)
+
+
 def _le_sue_carte(testo: str) -> bool:
     return any(s.search(testo) for s in _LE_SUE_CARTE) and (bool(_LE_SUE_CARTE[1].search(testo)) or not _DA_SCRIVERE_ORA.search(testo) and not _NON_E_SUA.search(testo)) and not re.match(r"(?i)\W*(?:traduc\w+|translate)\b[^\n]{0,40}:", testo)
 
 
-def _uso(testo: str, sue_cose: bool = False) -> bool | None:
-    """True: da fare col computer. False: file e codice. None: da queste parole non si capisce. sue_cose: le cose che nomina (una foto, un contratto) stanno di sicuro su quel computer."""
+def _uso(testo: str, sue_cose: bool | int = False) -> bool | None:
+    """True: da fare col computer. False: file e codice. None: da queste parole non si capisce. sue_cose: le cose che nomina (una foto, un contratto) stanno di sicuro su quel computer; 2 = ed e' in Jack Code su quel computer."""
     senza_numeri = _NUMERO_SUO.sub(" ", testo)
     if sue_cose and _LO_CERCA.search(testo) and _UN_CODICE_SUO.search(senza_numeri):
         senza_numeri = _QUEL_CODICE.sub(" ", _UN_CODICE_SUO.sub(" ", senza_numeri))
@@ -183,7 +203,7 @@ def _uso(testo: str, sue_cose: bool = False) -> bool | None:
     nuovo = in_italiano.traduci(testo)   # «vide la corbeille», «Sperr den PC»: le stesse parole, in italiano
     if nuovo and not fatto_lingue.chiede_qualcosa(testo):   # «my son deleted every photo from our trip», «does Windows empty the bin on its own?»
         return None
-    return True if nuovo and _uso_dei_programmi(nuovo) or sue_cose and (_SULLE_SUE_COSE.search(nuovo or testo) or _le_sue_carte(nuovo or testo)) else None
+    return True if nuovo and _uso_dei_programmi(nuovo) or sue_cose and (_SULLE_SUE_COSE.search(nuovo or testo) or _le_sue_carte(nuovo or testo) or sue_cose == 2 and in_un_suo_foglio(nuovo or testo)) else None
 
 
 def _del_computer(testo: str) -> bool:
@@ -197,7 +217,7 @@ def _uso_dei_programmi(testo: str) -> bool | None:
     return True if _USO.search(testo) or _PIU_GRANDI.search(testo) and not _DI_UN_ALTRA_COSA.search(testo) or re.search(_PROGRAMMI, testo, _I) or _INDIRIZZO.search(testo) or re.search(rf"(?i)\b(?:su|da|on|en|sur|auf) (?:{_SITI})", testo) or _di_un_programma(testo) else None
 
 
-def e_uso(testo, prima: list[str] | tuple = (), sue_cose: bool = False) -> bool:
+def e_uso(testo, prima: list[str] | tuple = (), sue_cose: bool | int = False) -> bool:
     """La richiesta e' da fare coi programmi, coi siti o con le impostazioni del computer? prima: i messaggi dell'utente prima di questo, dal piu' vecchio. sue_cose: vedi _uso."""
     if not isinstance(testo, str) or not testo.strip():
         return False

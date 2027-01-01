@@ -1544,7 +1544,8 @@ class _Penna:
         esempio = next((x for x in reversed(col.testi) if x.strip()), "")
         if (g := _data_o_niente(t)) and (come := _forma_di_data(col.testi)):
             t = come(g)
-        elif (n := cambia_parole._solo_un_importo(t)) and (e := cambia_parole._solo_un_importo(esempio)) and all(map(cambia_parole._solo_un_importo, col.testi)) and (cambia_parole._MONETA.search(esempio) or "," in e):
+        elif (n := cambia_parole._solo_un_importo(t)) and (e := cambia_parole._solo_un_importo(esempio)) and all(map(cambia_parole._solo_un_importo, col.testi)) and (cambia_parole._MONETA.search(esempio) or "," in e) \
+                and _che_moneta(t) in ("", _che_moneta(esempio)):
             t = esempio.replace(e, cambia_parole._scritto_come(e, n), 1)
         elif t == t.lower() and (gia := self._come_c_e(col, cambia_parole._liscio(t).strip())):
             t = gia
@@ -3518,7 +3519,7 @@ class _Lavoro:
     def __init__(self, libro: _Libro, a: dict):
         self.libro, self.a, self.penna, self.conti = libro, a, _Penna(libro), _Conti(libro)
         self.conti.riempi()
-        self.toccate, self.ferme, self.mossa, self.come_e, self.in_ordine, self.colonne = set(), set(), None, None, None, {}
+        self.toccate, self.ferme, self.mossa, self.come_e, self.in_ordine, self.colonne, self.parole_sue = set(), set(), None, None, None, {}, {}
         self.righe, self.prima, self.lasciate, self.cambi, self.regole, self.voci, self.altro = [], [], None, None, None, {}, None
 
     def scegli(self) -> tuple[_Foglio, _Tabella | None]:
@@ -3597,6 +3598,7 @@ class _Lavoro:
         dopo = self.come_e() if self.come_e else [self.t.in_parole(r) for r in self.righe[:_ELENCO]]
         in_piu = {"lasciate": self.lasciate} if self.lasciate is not None else {}
         in_piu |= {"cambi": self.cambi} if self.cambi is not None else {}
+        in_piu |= {"parole_sue": list(self.parole_sue)[:6]} if self.parole_sue else {}
         in_piu |= self.altro() if self.altro else {}
         return nuovo, {"foglio": f.nome, "righe": self.righe, "prima": self.prima[:_ELENCO], "dopo": dopo[:_ELENCO], "conti": self._conti_cambiati(esiti), "conti_nomi": {c: n for c, n in self.nomi_dei_conti.items() if n},
                        "da_rifare": sum(1 for g in self.conti.fogli for cc in g.celle.values() for k in cc.values() if k[3] is not None and k[2] is None), "colonne": self.t.colonne() if self.t else [], **in_piu}
@@ -3916,6 +3918,33 @@ _DI_PIU = re.compile(r"(?:€\s?)?([+\-−x×*/])\s?((?:€\s?)?\d[\d.,'’ ]{0,
 _DENARO = re.compile(r"[€$£]|\b(?:prezz|import|cost|tariff|euro|spes|canon|affitt|stipend|sald|listin|pric|amount)\w{0,3}\b")
 
 
+# «da 50,00 €», «circa 30», «12,00 € al kg», «3 pezzi»: un numero con accanto le sue parole, scritto come testo. Solo queste: in «in attesa di 50 €» la parola non e' del numero.
+_CON_LE_SUE_PAROLE = re.compile(
+    r"(?P<a>(?:a partire da|da|circa|ca\.?|min(?:imo)?\.?|max\.?|massimo|fino a|from|about|up to|ab|dès|desde|[~≈])? ?)(?P<n>(?:[€$£] ?)?\d[\d.,]{0,20}(?: ?(?:€|\$|£|euro\b))?)"
+    r"(?P<d> ?(?:/ ?[^\W\d_]{1,12}|(?:al|alla|allo|a|per|il|la|lo) [^\W\d_]{1,14}|(?:all|l)['’][^\W\d_]{2,10}|cad\.?(?:aun[oa])?|\+ ?iva|iva (?:incl|escl|compr)\w*|circa|kg|g|gr|hg|l|lt|ml|cl|m|cm|mm|km|mq|pz\.?|pezz[oi]|ore|ora|min|minut[oi]|giorn[oi]|mes[ei]|ann[oi]|person[ae]|post[oi]|nott[ei])?)", _I)
+
+
+def _che_moneta(t: str) -> str:
+    return re.sub(r"euros?|eur", "€", "".join(cambia_parole._MONETA.findall(t)).strip().lower())
+
+
+def _con_le_sue(era, nuovo) -> str | None:
+    """«da 50,00 €» e adesso 52,5: «da 52,50 €». None = non c'era un numero con le sue parole, o il valore nuovo ne ha di sue (1/1/2027: il «da» spariva, e nessuno lo diceva)."""
+    m = _CON_LE_SUE_PAROLE.fullmatch(era.strip()) if isinstance(era, str) and len(era) < 60 else None
+    vecchio = m and cambia_parole._solo_un_importo(m["n"])
+    if not vecchio or isinstance(nuovo, bool) or not isinstance(nuovo, (str, int, float)):
+        return None
+    detto = nuovo.strip() if isinstance(nuovo, str) else _generale(nuovo)
+    n = cambia_parole._solo_un_importo(detto)
+    sua, nuova = _che_moneta(m["n"]), _che_moneta(detto)
+    if not n or nuova and nuova != sua and (sua or m["d"].strip()) or not (m["a"] + m["d"]).strip() and not (sua or "," in vecchio):   # un «12» scritto come testo puo' essere un codice
+        return None
+    if sua and re.search(r",\d$", n):   # «52,5 €» non si scrive
+        n += "0"
+    numero = m["n"].replace(vecchio, cambia_parole._scritto_come(vecchio, n), 1) if sua or not nuova else detto
+    return m["a"] + numero + m["d"]
+
+
 def _detto_di_quanto(v) -> tuple[str, Decimal, str] | None:
     """«+2», «-1,50 €», «+10%», «x2»: (il segno, quanto, «euro» o «percento» o «»). None = un valore come un altro, anche «+393331234567»."""
     m = _DI_PIU.fullmatch(v.strip()) if isinstance(v, str) and len(v) < 40 else None
@@ -3935,7 +3964,7 @@ def _di_quanto(L: _Lavoro, posti: list[tuple[int, int]], v) -> dict[tuple[int, i
     numero = lambda k: k[3] is None and k[1] == "n" and k[2] is not None  # noqa: E731
     if not any(map(numero, celle.values())) and all(k[3] is None for k in celle.values()):   # in una colonna di telefoni «+39» e' un testo
         colonne = {c: _Colonna(t, c) for _r, c in posti} if t else {}
-        if colonne and all(q.che == "testo" for q in colonne.values()) and not any(type(x := f.leggi_valore(k)) is str and _numero_detto(x) for k in celle.values()):
+        if colonne and all(q.che == "testo" for q in colonne.values()) and not any(type(x := f.leggi_valore(k)) is str and (_numero_detto(x) or _con_le_sue(x, 1)) for k in celle.values()):
             return None
     L.cambi = []
     for (r, c), k in celle.items():
@@ -3962,6 +3991,8 @@ def _spostato(L: _Lavoro, k: tuple, quanto: tuple[str, Decimal, str], nome: str,
     if formula is not None:
         guarda = _elenco(dict.fromkeys(str(x) for x in conti.riferimenti(formula)), 4) if type(formula) is str else ""
         raise Errore(f"in {dove} c'e' un conto: ={(formula if type(formula) is str else formula[2])[:160]}, che si rifa' da solo" + (f" quando cambi {guarda}" if guarda else ""))
+    if f.piena(k) and t in ("s", "str", "inlineStr") and (nuovo := _spostato_a_parole(str(f.leggi_valore(k)), quanto)):
+        return L.libro.casella_di_testo(s, nuovo)
     if v is None or t != "n":
         raise Errore(f"in {dove} c'e' un testo: «{str(f.leggi_valore(k))[:60]}»" if f.piena(k) and t in ("s", "str", "inlineStr") else f"in {dove} c'e' «{_come_si_legge(f.leggi_valore(k), codice)}»" if f.piena(k) else f"{dove} e' vuota")
     letto = _come_si_legge(f.leggi_valore(k), codice, L.libro.dal_1904)
@@ -3982,6 +4013,18 @@ def _spostato(L: _Lavoro, k: tuple, quanto: tuple[str, Decimal, str], nome: str,
     return L.penna.numero(s, conti.tondo(float(nuovo)))
 
 
+def _spostato_a_parole(era: str, quanto: tuple[str, Decimal, str]) -> str | None:
+    """«da 50,00 €» e «+5%»: «da 52,50 €»."""
+    segno, q, unita = quanto
+    m = _CON_LE_SUE_PAROLE.fullmatch(era.strip())
+    x = _numero_detto(m["n"]) if m and _con_le_sue(era, 1) else None
+    if not x or segno == "/" and not q:
+        return None
+    n = Decimal(repr(x[0]))
+    nuovo = n * (1 + (q if segno == "+" else -q)) if unita == "percento" else n * q if segno == "*" else n / q if segno == "/" else n + q if segno == "+" else n - q
+    return _con_le_sue(era, conti.tondo(float(nuovo.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP))))
+
+
 def _decimali(codice: str, nome: str, n: Decimal) -> int:
     """A quanti decimali arrotondare un numero che era «n»."""
     che, sezione = _genere(codice), _NON_CONTA.sub("", _sezioni(codice)[0])
@@ -3994,6 +4037,8 @@ def _decimali(codice: str, nome: str, n: Decimal) -> int:
 def _numero_intero(L: _Lavoro, k: tuple) -> str:
     """Il numero come si legge nella casella; se la casella ne nasconde un pezzo («50 €» per 49,50), tutto."""
     v = L.f.leggi_valore(k)
+    if isinstance(v, str):   # «da 52,50 €»
+        return v
     letto = _come_si_legge(v, L.libro.stili.codice(k[0]))
     n = _numero_detto(letto)
     return letto if n and _pari(n[0], v) else _generale(v)
@@ -4062,6 +4107,10 @@ def _da_mettere(L: _Lavoro, v, r: int, c: int, era: tuple) -> tuple | None:
         guarda = _elenco(dict.fromkeys(str(q) for q in conti.riferimenti(era[3])), 4)
         raise Errore(f"in {lettera(c)}{r} c'e' una formula (={era[3][:200]}), e si calcola da sola" + (f": cambia le caselle che guarda ({guarda})" if guarda else "") + ", o dimmi una formula nuova che comincia con =")
     nei_dati = t and t.testa != r and r not in t.totali
+    if era[1] in ("s", "str", "inlineStr") and f.piena(era) and (suo := _con_le_sue(prima := str(f.leggi_valore(era)), v)):
+        if (m := _CON_LE_SUE_PAROLE.fullmatch(prima.strip())) and (sue := (m["a"] + m["d"]).strip()):
+            L.parole_sue[sue] = None
+        return _ammessa(L, r, c, L.libro.casella_di_testo(era[0], suo))
     s = era[0] if era[0] or not nei_dati or c in f.celle.get(r, {}) else _stile_vicino(t, r, c)
     if nei_dati and c not in L.colonne:   # tremila righe, la stessa colonna
         L.colonne[c] = _Colonna(t, c)
@@ -4341,7 +4390,7 @@ def _da_compilare(L: _Lavoro, volute: dict[tuple[int, int], object], solo_vuote:
         if conto or f.piena(k0) and solo_vuote or any(c1 <= c <= c2 and r1 <= r <= r2 for c1, r1, c2, r2 in piene_insieme):
             gia.append([r, t.nomi.get(c) or lettera(c), adesso + conto, detto, c if conto else 0, conto])
             continue
-        if f.piena(k0) and k0[1] == "n" and _detto_di_quanto(v):
+        if f.piena(k0) and (k0[1] == "n" or k0[1] in ("s", "str", "inlineStr") and _con_le_sue(str(f.leggi_valore(k0)), 1)) and _detto_di_quanto(v):
             guai.append(f"in {lettera(c)}{r} c'e' gia' {adesso}, e «{detto}» puo' voler dire due cose: per cambiarlo di tanto usa che=\"scrivi\", se no passa il numero senza virgolette")
             continue
         try:

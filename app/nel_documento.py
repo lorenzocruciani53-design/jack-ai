@@ -10,6 +10,7 @@ che viene dopo, la riga di una tabella. Tutto il resto resta com'era, e lo si ri
 Gira sul PC, da file_pc. Niente librerie in piu'."""
 from __future__ import annotations
 
+import difflib
 import io
 import re
 import zipfile
@@ -504,6 +505,10 @@ def aggiungi(dati: bytes, nome: str, testo: str, dopo: str = "", inizio: bool = 
 
 def righe(dati: bytes, nome: str) -> list[str]:
     """Quello che c'e' scritto, una riga per paragrafo o per riga di tabella."""
+    return [r for r in righe_e_vuote(dati, nome) if r]
+
+
+def righe_e_vuote(dati: bytes, nome: str) -> list[str]:
     libre = nome.lower().endswith(".odt")
 
     def leggi(z: zipfile.ZipFile) -> list[str]:
@@ -512,7 +517,7 @@ def righe(dati: bytes, nome: str) -> list[str]:
             if pezzo not in z.namelist() or z.getinfo(pezzo).file_size > cambia_parole._PEZZO_MASSIMO:
                 raise Errore("ha una struttura che da qui non si segue: aprilo col suo programma")
             x = cambia_parole._leggi_xml(z.read(pezzo))[0]
-            return [" ".join(b.testo.split()) for b in (_blocchi_libre(x) if libre else _blocchi_word(x, "")) if b.testo.strip()]
+            return [" ".join(b.testo.split()) for b in (_blocchi_libre(x) if libre else _blocchi_word(x, ""))]
     return cambia_parole._apri_documento(dati, leggi)
 
 
@@ -602,6 +607,148 @@ def _ricontrolla(prima: list[_Blocco], dopo: list[_Blocco], detto: dict, x: str)
             resto.append(r)
     if k != len(vecchie) or len(resto) != len(aggiunte):
         raise Errore("la riga non e' andata al suo posto, e non ho salvato niente: aprilo col suo programma")
+
+
+# ------------------------------------------------------------------ piu' righe insieme
+
+def _vicine_a(blocchi: list[_Blocco], quali: list[int], k: int, prima: int, quante: int, in_coda: bool) -> _Blocco:
+    """La riga da imitare per la nuova numero «k» di «quante» messe insieme prima della riga «prima» (un posto in «quali»): il lavoro nuovo in cima a un curriculum si veste come quello che gli viene sotto, riga per riga."""
+    def va(j: int) -> _Blocco | None:
+        b = blocchi[quali[j]] if 0 <= j < len(quali) else None
+        return b if b and b.che == "p" and not b.titolo else None
+    sotto, sopra = [va(prima + j) for j in range(quante)], [va(prima - quante + j) for j in range(quante)]
+    scelte = next((s for s in ((sopra, sotto) if in_coda else (sotto, sopra)) if all(s)), [])
+    return scelte[k] if scelte else next((b for j in range(1, len(quali)) for b in (va(prima - j), va(prima + j - 1)) if b), None) or blocchi[quali[max(0, min(prima, len(quali) - 1))]]
+
+
+def _abbinate(vecchie: list[str], nuove: list[str]) -> list[int | None]:
+    """Di ogni riga nuova, quale delle vecchie era (o None: e' in piu'), sempre nello stesso ordine. Quelle uguali restano, e una cambiata appena e' la piu' somigliante."""
+    n, m = len(vecchie), len(nuove)
+
+    def somiglia(i: int, j: int) -> float:
+        a, b = vecchie[i], nuove[j]
+        if a == b:
+            return 2.0
+        s = difflib.SequenceMatcher(None, a, b, autojunk=False).ratio()
+        # «Gennaio 2024 - ottobre 2026» e' «Gennaio 2024 - in corso» piu' di quanto lo sia «Novembre 2026 - in corso»: comincia uguale, e sotto ha la stessa riga
+        return 0.0 if s < 0.35 else s + 0.4 * (a.split()[0] == b.split()[0]) + 0.5 * (i + 1 < n and j + 1 < m and vecchie[i + 1] == nuove[j + 1])
+    punti = [[0.0] * (m + 1) for _ in range(n + 1)]
+    voti = [[somiglia(i, j) for j in range(m)] for i in range(n)]
+    for i in range(n - 1, -1, -1):
+        for j in range(m - 1, -1, -1):
+            punti[i][j] = max(punti[i + 1][j], punti[i][j + 1], punti[i + 1][j + 1] + voti[i][j] if voti[i][j] else 0.0)
+    fuori, i = [], 0
+    for j in range(m):
+        while i < n and not (voti[i][j] and abs(punti[i][j] - punti[i + 1][j + 1] - voti[i][j]) < 1e-9) and punti[i + 1][j] >= punti[i][j] - 1e-9:
+            i += 1
+        if i < n and voti[i][j] and abs(punti[i][j] - punti[i + 1][j + 1] - voti[i][j]) < 1e-9:
+            fuori.append(i)
+            i += 1
+        else:
+            fuori.append(None)
+    if None in fuori and n == m:   # tante quante erano, e una non somiglia a niente: sono le stesse righe riscritte, una per una
+        return list(range(n))
+    return fuori
+
+
+def _riscritta(pezzo: str, nuovo: str, libre: bool) -> str | None:
+    """La stessa riga con altre parole: il grassetto e i colori restano dov'erano."""
+    gruppi = cambia_parole._gruppi(pezzo, cambia_parole._DOVE["libre" if libre else "word"][1])
+    veri = [nodi for nodi, riserva in gruppi if not riserva and "".join(n.testo for n in nodi).strip()]
+    if len(veri) != 1:
+        return None
+    t = "".join(n.testo for n in veri[0])
+    cambia_parole._segna(veri[0], cambia_parole.solo_il_diverso(t, nuovo))
+    return cambia_parole._riscritto(pezzo, gruppi, "")
+
+
+def piu_righe(dati: bytes, nome: str, cerca: str, nuovo: str) -> tuple[bytes, str] | None:
+    """Un blocco di righe intere che diventa un altro blocco («metti il lavoro nuovo per primo», «togli la baby sitter»: periodo, mestiere e descrizione insieme), in un Word o in un testo di LibreOffice.
+    Il 1/1/2027 rispondeva «una per volta», e l'AI infilava quattro righe in un paragrafo solo, tutte in grassetto, e toglieva una riga su tre. -> (il documento nuovo, com'e' adesso li'), o None: non sono righe intere una sotto l'altra."""
+    tipo = "." + nome.rsplit(".", 1)[-1].lower() if "." in nome else ""
+    vecchie, nuove = ([" ".join(r.split()) for r in t.replace("\r\n", "\n").split("\n") if r.strip()] for t in (cerca, nuovo))
+    if tipo not in TIPI or not vecchie or len(vecchie) == 1 and len(nuove) < 2 or len(vecchie) > 60 or len(nuove) > 60 or len(dati) > cambia_parole.MASSIMO or "|" in cerca + nuovo:
+        return None
+    return cambia_parole._apri_documento(dati, lambda z: _altre_righe(z, tipo == ".odt", vecchie, nuove))
+
+
+def _altre_righe(z: zipfile.ZipFile, libre: bool, vecchie: list[str], nuove: list[str]) -> tuple[bytes, str] | None:
+    with z:
+        cambia_parole.si_puo_toccare(z)
+        voci, pezzo = z.infolist(), "content.xml" if libre else "word/document.xml"
+        nomi = {v.filename: v for v in voci}
+        if pezzo not in nomi or nomi[pezzo].file_size > cambia_parole._PEZZO_MASSIMO:
+            return None
+        x, come = cambia_parole._leggi_xml(z.read(pezzo))
+        stili = cambia_parole._leggi_xml(z.read("word/styles.xml"))[0] if not libre and "word/styles.xml" in nomi else ""
+        if not libre and "word/settings.xml" in nomi and re.search(r'<w:documentProtection\b[^<>]*w:enforcement="(?:1|true|on)"', cambia_parole._leggi_xml(z.read("word/settings.xml"))[0]):
+            raise Errore("e' protetto: chi l'ha fatto non lascia cambiarlo. Serve la password, o l'originale senza protezione")
+        leggi = (lambda t: _blocchi_libre(t)) if libre else (lambda t: _blocchi_word(t, stili))  # noqa: E731
+        blocchi = leggi(x)
+        quali = [i for i, b in enumerate(blocchi) if b.testo.strip()]
+        lisce, mie = [cambia_parole._liscio(" ".join(blocchi[i].testo.split())) for i in quali], [cambia_parole._liscio(r) for r in vecchie]
+        posti = [k for k in range(len(quali) - len(mie) + 1) if lisce[k:k + len(mie)] == mie]
+        if not posti:
+            return None
+        if len(posti) > 1:
+            raise Errore(f"quelle righe ci sono {len(posti)} volte, uguali, e non so quali: ripeti con «cerca» = le stesse righe insieme a quella che hanno sopra, e in «testo» rimetti anche quella")
+        p = posti[0]
+        suoi = [blocchi[i] for i in quali[p:p + len(mie)]]
+        if any(b.che != "p" for b in suoi):   # le righe di una tabella, o le voci di un elenco di LibreOffice: hanno la loro strada
+            return None
+        era = _abbinate(vecchie, nuove)
+        restano = {k for k in era if k is not None}
+        cambi = []   # (da, a, che cosa ci va)
+        vuota = lambda i: 0 <= i < len(blocchi) and not blocchi[i].testo.strip()  # noqa: E731
+        for k, b in enumerate(suoi):
+            if k not in restano:
+                if "<w:sectPr" in x[b.da:b.a] or any(len(re.findall(rf"<{q}\b", x[b.da:b.a])) != len(re.findall(rf"<{r}\b", x[b.da:b.a])) for q, r in cambia_parole._COPPIE_DI_SEGNI):
+                    raise Errore("fra quelle righe c'e' un segnalibro, un commento o un cambio di pagina che finisce altrove: cambiale una per volta")
+                fine, dopo = b.a, quali[p + k] + 1   # la riga vuota che la staccava se ne va con l'ultima, se no ne restano due
+                if k == len(suoi) - 1 and not restano and not nuove and dopo < len(blocchi) and not blocchi[dopo].testo.strip() and quali[p] and not blocchi[quali[p] - 1].testo.strip() and "<w:sectPr" not in x[blocchi[dopo].da:blocchi[dopo].a] \
+                        and blocchi[dopo].che == "p" and not re.search(r"<w:(?:drawing|pict|object|br)\b|<draw:", x[blocchi[dopo].da:blocchi[dopo].a]):
+                    cambi.append((blocchi[dopo].da, blocchi[dopo].a, ""))
+                cambi.append((b.da, fine, ""))
+        fa, j = _paragrafo_libre if libre else _paragrafo_word, 0
+        while j < len(nuove):
+            if era[j] is not None:
+                b = suoi[era[j]]
+                if nuove[j] != vecchie[era[j]]:
+                    if (r := _riscritta(x[b.da:b.a], nuove[j], libre)) is None:
+                        return None
+                    cambi.append((b.da, b.a, r))
+                j += 1
+                continue
+            fine = next((q for q in range(j, len(nuove)) if era[q] is not None), len(nuove))
+            posto = p + era[fine] if fine < len(nuove) else p + (max(restano) + 1 if restano else len(suoi))   # prima di quale riga vera
+            modelli = [_vicine_a(blocchi, quali, q - j, posto, fine - j, fine == len(nuove)) for q in range(j, fine)] if restano else [suoi[min(q - j, len(suoi) - 1)] for q in range(j, fine)]
+            testo = "".join(fa(x[m.da:m.a], r) for m, r in zip(modelli, nuove[j:fine]))
+            if fine < len(nuove):
+                dove = blocchi[quali[posto]].da
+                if fine - j > 1 and (vuota(quali[posto] - 1) or posto + fine - j <= len(quali) and vuota(quali[posto + fine - j - 1] + 1)):   # fra una voce e l'altra c'e' una riga vuota
+                    testo += fa(x[modelli[0].da:modelli[0].a], "")
+            else:
+                dove = blocchi[quali[posto - 1]].a
+                if fine - j > 1 and restano and (vuota(quali[posto - 1] + 1) and posto < len(quali) or posto > fine - j and vuota(quali[posto - (fine - j)] - 1)):
+                    testo = fa(x[modelli[0].da:modelli[0].a], "") + testo
+            cambi.append((dove, dove, testo))
+            j = fine
+        fatto = x
+        for a, b, t in sorted(cambi, key=lambda c: (c[0], c[1]), reverse=True):
+            fatto = fatto[:a] + t + fatto[b:]
+        try:
+            ElementTree.fromstring(re.sub(r"^\s*<\?xml[^<>]*\?>", "", fatto).encode("utf-8"))
+        except (ElementTree.ParseError, ValueError) as exc:
+            raise Errore("cosi' il documento si romperebbe, e non ho salvato niente: cambiale una per volta") from exc
+        tutte = [" ".join(blocchi[i].testo.split()) for i in quali]
+        if [" ".join(b.testo.split()) for b in leggi(fatto) if b.testo.strip()] != [*tutte[:p], *nuove, *tutte[p + len(mie):]]:
+            return None   # non e' venuto come doveva: si torna alla strada di prima, e non si e' salvato niente
+        fuori = io.BytesIO()
+        with zipfile.ZipFile(fuori, "w") as w:   # tutto il resto cosi' com'e', nello stesso ordine
+            for v in voci:
+                w.writestr(v, fatto.encode(come) if v.filename == pezzo else z.read(v), compress_type=v.compress_type)
+    sopra, sotto = tutte[p - 1:p] if p else [], tutte[p + len(mie):p + len(mie) + 1]
+    return fuori.getvalue(), "\n".join([*(r[:200] for r in sopra), *(r[:200] for r in nuove), *(r[:200] for r in sotto)])
 
 
 # ------------------------------------------------------------------ dentro a un file di testo
