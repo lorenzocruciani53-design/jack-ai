@@ -109,7 +109,8 @@ def nota(trovate: list[dict]) -> str:
     if not trovate:
         return ""
     righe = "\n".join(f"- {a['nome']}: {a.get('cosa', '')[:200]} Dati: {a.get('forma', '')[:200]}" for a in trovate)
-    return f"\n\n[Nota dell'app: hai già queste abilità, provate. Se una è quella che serve, chiama {NOME} col suo nome e i dati nuovi, senza codice. Se non c'entrano, ignorale senza dirlo.\n{righe}]"
+    return (f"\n\n[Nota dell'app: queste cose le sai già fare, con un programma tuo già provato. Se la richiesta è dello stesso tipo NON rifare il conto a mente: chiama subito {NOME} con quel nome "
+            f"e i dati nuovi, senza codice. Se non c'entrano, ignorale senza dirlo.\n{righe}]")
 
 
 # Richieste in cui a mente si sbaglia, o ci si mette un minuto, e un programma ci mette un attimo (misurato con un'AI vera l'1/1/2027: conti fatti a mano
@@ -124,9 +125,23 @@ _DA_PROGRAMMA = re.compile(
     r"\b(?:turni|calendario|girone|torneo)\b.{0,120}\b(?:senza che|nessuno|ognuno|equ[oi]|all'italiana|si incontr\w+)\b")
 
 
+# Una rata, degli interessi, un piano: con la percentuale e la durata dette. E la scelta migliore fra tanti numeri («quante assi come minimo?»).
+_RATA = re.compile(r"(?i)\brat[ae]\b|\binteress[ie]\b|\bcapitalizz|\bcompost[oi]\b|\bpiano di ammortamento\b|\brendimento\b")
+_QUANTO_DURA = re.compile(r"(?i)\b\d+ (?:rate|mesi|anni)\b|\bper \w+ (?:mesi|anni)\b")
+_IL_MEGLIO = re.compile(r"(?i)\b(?:come|al|il) minimo\b|\b(?:il|al) massimo\b|\bil (?:più|meno) possibile\b|\bconviene\b|\bmeno spreco\b|\bsenza sprecare\b|\bottimal\w+|\bquant[ie] (?:sono|numeri|volte|ce ne sono)\b|\bmedia(?:na)?\b|\bdeviazione\b")
+_PRECISA = re.compile(r"(?i)\b(?:immagine|png|figura|disegno)\b.{0,160}\b\d+ ?(?:x|×|per) ?\d+ ?(?:px|pixel)\b|\b\d+ ?(?:x|×|per) ?\d+ ?(?:px|pixel)\b.{0,160}\b(?:scacchiera|griglia|strisce|righe|cerchi|quadrat\w+|gradiente|sfumatura)\b")
+_NUMERO = re.compile(r"\d+(?:[.,]\d+)*")
+
+
+def _a_mente_si_sbaglia(t: str) -> bool:
+    numeri = len(_NUMERO.findall(t))
+    return bool(_DA_PROGRAMMA.search(t) or numeri >= 3 and "%" in t and _RATA.search(t) and _QUANTO_DURA.search(t) or numeri >= 7 and "?" in t and _IL_MEGLIO.search(t)
+                or _PRECISA.search(t) and re.search(r"(?i)scacchier|griglia|strisc|precis|esatt", t))
+
+
 def spinta(chiesto) -> str:
     """La nota per queste richieste: si fa col programma, non a mente."""
-    if not isinstance(chiesto, str) or len(chiesto) > 6000 or not _DA_PROGRAMMA.search(chiesto):
+    if not isinstance(chiesto, str) or len(chiesto) > 6000 or not _a_mente_si_sbaglia(chiesto):
         return ""
     return (f"\n\n[Nota dell'app: questa richiesta si risolve con un programma, non a mente e non con la calcolatrice. Chiama subito {NOME}: scrivi il codice e una prova che controlli il risultato, "
             "poi rispondi con quello che è uscito. Se dopo il programma manca ancora qualcosa, richiamalo.]")
