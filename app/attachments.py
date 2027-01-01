@@ -46,7 +46,7 @@ PAGINE_SCANSIONE = 4  # di un PDF scansionato si guardano le prime pagine, come 
 
 
 ESTENSIONI_TESTO = {
-    ".csv", ".tsv", ".ics", ".vcf", ".srt", ".vtt", ".txt", ".md", ".json", ".xml", ".yml", ".yaml", ".ini", ".toml", ".log", ".py", ".js", ".ts", ".jsx", ".tsx", ".html", ".css", ".java", ".c", ".h", ".cpp", ".cs", ".go", ".rs", ".php", ".rb", ".sh", ".bat", ".ps1", ".sql",
+    ".csv", ".tsv", ".ics", ".vcf", ".gpx", ".tcx", ".kml", ".srt", ".vtt", ".txt", ".md", ".json", ".xml", ".yml", ".yaml", ".ini", ".toml", ".log", ".py", ".js", ".ts", ".jsx", ".tsx", ".html", ".css", ".java", ".c", ".h", ".cpp", ".cs", ".go", ".rs", ".php", ".rb", ".sh", ".bat", ".ps1", ".sql",
 }
 
 
@@ -376,6 +376,13 @@ def decodifica_testo(dati: bytes) -> str:
         return dati.decode("cp1252", errors="replace")
 
 
+def _tutto(sorgente, massimo: int) -> bytes:
+    if isinstance(sorgente, (bytes, bytearray)):
+        return bytes(sorgente[:massimo])
+    with open(sorgente, "rb") as f:
+        return f.read(massimo)
+
+
 def estrai_testo(sorgente, tipo: str) -> tuple[str, str]:
     """(testo, nota) di un documento: i byte, o il percorso del file su disco. Fino a TESTO_MASSIMO
     caratteri. AttachmentError se non si riesce a leggere."""
@@ -392,6 +399,10 @@ def estrai_testo(sorgente, tipo: str) -> tuple[str, str]:
                 dati = f.read(serve)
         if tipo == "text/xml" and (fattura := fattura_elettronica.letta(dati)):
             return fattura[:TESTO_MASSIMO], ""
+        if re.search(rb"<(?:\w{1,10}:)?(?:gpx|TrainingCenterDatabase|kml)\b", dati[:5000]):   # una camminata mandata in chat: intera, non i primi punti
+            from . import traccia_gps
+            if conto := traccia_gps.letta(decodifica_testo(dati if isinstance(sorgente, (bytes, bytearray)) and len(sorgente) <= serve else _tutto(sorgente, 40 * 1024 ** 2))):
+                return conto[:TESTO_MASSIMO], ""
         from . import codifica_sbagliata   # solo qui
         era, testo = (x := decodifica_testo(dati)), codifica_sbagliata.a_posto(x)
         if testo != era and len(testo) <= TESTO_MASSIMO:
@@ -423,6 +434,10 @@ def parole_del_file(dati: bytes, nome: str) -> tuple[str, str]:
         raise AttachmentError("e' una foto, non un testo")
     if fine in ("xml", "p7m") and (fattura := fattura_elettronica.letta(dati)):   # non il codice: chi l'ha fatta, quando, quanto
         return fattura, ""
+    if fine in ("gpx", "tcx", "kml"):   # una camminata: i chilometri e il tempo, non mille punti (2/1/2027)
+        from . import traccia_gps
+        if conto := traccia_gps.letta(decodifica_testo(dati)):
+            return conto, ""
     if fine in ("eml", "emlx", "msg"):   # la mail in chiaro, e quello che c'e' scritto negli allegati (1/1/2027)
         from . import allegati_delle_mail
         return allegati_delle_mail.parole(dati, nome)

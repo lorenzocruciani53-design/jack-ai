@@ -51,6 +51,7 @@ TEMPO_CERCA_FOTO = 12.0  # secondi per guardare dentro alle foto, quando la paro
 TEMPO_FOTO = 35.0        # secondi per leggere le parole di piu' foto insieme: il server ne aspetta 60
 MASSIMO_FILE = 5000      # quanti in una volta
 _TESTI = (".txt", ".md", ".csv", ".tsv", ".log", ".json", ".xml", ".html", ".htm", ".srt", ".ics", ".vcf", ".rtf", ".tex", ".ini", ".yaml", ".yml")
+_CAMMINATE = (".gpx", ".tcx", ".kml")   # le tracce del GPS: i chilometri li conta il server (traccia_gps.py)
 
 
 class Errore(Exception):
@@ -769,7 +770,7 @@ def _da_leggere(a: dict, detti: list[str]) -> tuple[list[Path], list[str]]:
         for p in gruppo:
             if tutto and scritte_foto.e_foto(p.name):
                 foto.append(p)
-            elif p.suffix[1:].lower() not in parole_dentro.LEGGIBILI and not scritte_foto.e_foto(p.name):
+            elif p.suffix[1:].lower() not in parole_dentro.LEGGIBILI and p.suffix.lower() not in _CAMMINATE and not scritte_foto.e_foto(p.name):
                 altri += 1
             elif pc_strumenti._segreto(p.name):
                 no.append(f"«{p.name}» contiene chiavi o password: non lo leggo.")
