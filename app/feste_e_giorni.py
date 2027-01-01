@@ -138,6 +138,10 @@ def _eta(t: str, oggi: date) -> str:
 def _e_festa(t: str, oggi: date) -> str:
     """«Domani è festa?», «è festa il 2 giugno?», «lunedì si lavora?»."""
     quando = rf"(oggi|domani|dopodomani|{'|'.join(_GIORNI)}|(?:il |l')?\d{{1,2}} (?:{_M})(?: \d{{4}})?)"
+    if m := re.fullmatch(r"(?i)(?:che|quale) (?:festa|festività) (?:è|c'è|cade|si festeggia) (oggi|domani)|(?:oggi|domani) che festa è", t):
+        d = oggi + timedelta("domani" in t.lower())
+        quando = "Domani" if d != oggi else "Oggi"
+        return f"{quando} è **{festa}**." if (festa := da_stampare.feste(d.year).get(d)) else f"{quando}, {_detta(d)}, **non è festa** in tutta Italia."
     m = re.fullmatch(rf"(?i)(?:ma )?(?:è (?:un giorno )?(?:festa|festiv[oa]|rosso) {quando}|{quando} (?:è (?:un giorno )?(?:festa|festiv[oa]|rosso)|si lavora|sono aperti gli uffici))", t)
     if not m:
         return ""

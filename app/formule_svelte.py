@@ -248,13 +248,41 @@ def _cinese(t: str) -> str:
     return f"**{_ANIMALI[(n - 4) % 12]}**. Il capodanno cinese cade fra il 21 gennaio e il 20 febbraio: chi è nato nel {n} prima di quel giorno è {_ANIMALI[(n - 5) % 12]}."
 
 
+def _pochi_conti(t: str) -> str:
+    """«Dividi 87 euro per 3», «mancia 10 per cento su 48», «taglia 40 di scarpe in cm», «che anno cinese è il 2027»."""
+    if m := re.fullmatch(rf"(?i)(?:mi )?(?:dividi(?:mi)?|dividere|suddividi|spartisci) {_N}({_E}) (?:per|tra|fra|in) (\d{{1,3}})(?: (?:persone|amici|parti(?: uguali)?|di noi))?", t):
+        soldi, quanti = bool(m[2].strip()), int(m[3])
+        if quanti < 2:
+            return ""
+        uno = _num(m[1]) / quanti
+        if not soldi:
+            return f"{m[1]} diviso {quanti} fa **{f'{uno:.4f}'.rstrip('0').rstrip('.').replace('.', ',')}**."
+        giusto = abs(round(uno, 2) * quanti - _num(m[1])) < .001
+        return f"**{_soldi(uno)}** ciascuno." + ("" if giusto else f" Non viene preciso: {quanti} × {_soldi(uno)} fa {_soldi(round(uno + 1e-9, 2) * quanti)}.")
+    if m := re.fullmatch(rf"(?i){_CHE}mancia (?:del(?:l')? ?)?(\d{{1,2}}) ?(?:%|per cento|percento) (?:su|di|per) (?:un conto di )?{_N}{_E}", t):
+        conto, q = _num(m[2]), int(m[1])
+        return f"**{_soldi(conto * q / 100)}** di mancia: in tutto {_soldi(conto * (1 + q / 100))}."
+    if m := re.fullmatch(r"(?i)(?:taglia |numero |il |un )?(3[4-9]|4[0-8]) (?:di )?(?:scarpe?|di piede)?(?: a)? ?(?:in (?:cm|centimetri)|quanti (?:cm|centimetri)(?: (?:è|sono))?)|(?:scarpe?|numero di scarpe?) (?:taglia |numero )?(3[4-9]|4[0-8]) (?:in cm|quanti cm(?: sono)?)", t):
+        if not re.search(r"(?i)scarp|piede|numero", t):
+            return ""
+        n = int(m[1] or m[2])
+        cm = n / 1.5 - 1.5
+        return f"Il {n} va bene per un piede lungo **circa {f'{cm:.1f}'.replace('.', ',')} cm**. Ogni marca cambia un po': meglio guardare la sua tabella."
+    if m := re.fullmatch(r"(?i)(?:(?:che|quale) )?(?:anno|segno|animale)(?: (?:cinese|dell'oroscopo cinese|zodiacale cinese))(?: (?:è|sarà|era))?(?: (?:il|nel|del))? ?((?:19|20)\d\d)|(?:oroscopo |anno )?cinese (?:che anno è )?(?:il )?((?:19|20)\d\d)|(?:il )?((?:19|20)\d\d) (?:che anno (?:è|era|sarà) )?(?:per i cinesi|nell'oroscopo cinese|nel calendario cinese|cinese)", t):
+        anno = int(m[1] or m[2] or m[3])
+        chi = ("del Topo", "del Bue", "della Tigre", "del Coniglio", "del Drago", "del Serpente", "del Cavallo", "della Capra", "della Scimmia", "del Gallo", "del Cane", "del Maiale")[(anno - 4) % 12]
+        return f"Il {anno} è l'anno **{chi}**. Comincia col capodanno cinese, fra fine gennaio e metà febbraio: chi è nato prima è dell'anno precedente."
+    return ""
+
+
 def risposta(testo) -> str:
     if not isinstance(testo, str) or not 3 <= len(testo) <= 120 or not re.search(r"\d|dieci|cent|mille|maraton", testo):
         return ""
     t = " ".join(testo.replace("’", "'").split()).strip(" ?!.,")
+    t = re.sub(r"(?i)^(scorpor\w* (?:l'|dell')?iva) (?!(?:4|5|10|22)\b)(?=\d)", r"\1 da ", t)   # «scorporo iva 122»
     try:
         for frase in dict.fromkeys((t, cifre(t))):
-            if detto := _iva(frase) or _percento(frase) or _voti(frase) or _corsa(frase) or _corrente(frase) or _cerchio(frase) or _medie(frase) or _triangoli(frase) or _passi(frase) or _avanti_e_indietro(frase) or _cinese(frase) or _lire(frase) or _percento_due(frase) or _potenze(frase):
+            if detto := _iva(frase) or _pochi_conti(frase) or _percento(frase) or _voti(frase) or _corsa(frase) or _corrente(frase) or _cerchio(frase) or _medie(frase) or _triangoli(frase) or _passi(frase) or _avanti_e_indietro(frase) or _cinese(frase) or _lire(frase) or _percento_due(frase) or _potenze(frase):
                 return detto
     except (ValueError, OverflowError, StopIteration, ZeroDivisionError):
         pass

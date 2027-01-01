@@ -139,7 +139,7 @@ def _comuni() -> dict[str, list[tuple[str, str]]]:
 
 def _comune(t: str) -> str:
     dove = r"(?:è|si trova|sta|e')"
-    m = re.fullmatch(rf"(?i)(?:(?:in|di|a|sotto) (?:che|quale) (provincia|regione) {dove}|(?:qual è la |la )?(provincia)(?: {dove})?) (?:di |del |della |dell'|il comune di |la città di )*{_NOME}|{_NOME} (?:{dove} )?(?:in|di|sotto|a) (?:che|quale) (provincia|regione)(?: {dove})?|{_NOME} (provincia)", t)
+    m = re.fullmatch(rf"(?i)(?:(?:(?:in|di|a|sotto) )?(?:che|quale) (provincia|regione) {dove}|(?:qual è la |la )?(provincia)(?: {dove})?) (?:di |del |della |dell'|il comune di |la città di )*{_NOME}|{_NOME} (?:{dove} )?(?:in|di|sotto|a) (?:che|quale) (provincia|regione)(?: {dove})?|{_NOME} (provincia)", t)
     if not m:
         return ""
     nome, cosa = (m[3] or m[4] or m[6]).strip().lower(), (m[1] or m[2] or m[5] or m[7]).lower()
