@@ -1551,5 +1551,10 @@
   "anche": ["mancano 5 mesi alla maturità", "mancano 3 mesi alla maturità", "organizzare lo studio per la maturità"],
   "sapere": "Le prove sono due scritti e il colloquio: la terza prova e il saggio breve non ci sono più. Scritti il 16 e 17 giugno 2027. Gennaio: elenco degli argomenti di ogni materia e recupero delle insufficienze; entro fine mese il Ministero dice le materie della seconda prova e le quattro dell'orale, e lì si concentra il tempo. Febbraio e marzo: programma nuovo, più un tema e una prova d'indirizzo ogni due settimane, sulle tracce degli anni passati. Aprile: simulazioni intere, a tempo. Maggio: ripasso ad alta voce, una materia al giorno. Giugno: solo ripasso breve e sonno.",
   "fino": "2027-06-30",
-  "fonte": "https://www.studenti.it/come-prepararsi-alla-maturita-consigli-per-organizzare-lo-studio-e-il-ripasso.html"}
+  "fonte": "https://www.studenti.it/come-prepararsi-alla-maturita-consigli-per-organizzare-lo-studio-e-il-ripasso.html"},
+ {"nome": "Piano di studio per un esame universitario",
+  "chiede": ["piano di studio per un esame universitario", "come preparare un esame universitario", "quanto tempo prima iniziare a studiare per un esame", "organizzare lo studio per gli esami"],
+  "anche": ["quante pagine al giorno studiare", "preparare due esami insieme"],
+  "sapere": "1) Contare i giorni fino all'esame e togliere quelli in cui non si studia. 2) Tenere l'ultimo quarto per il ripasso. 3) Dividere le pagine per i giorni rimasti, lasciando un giorno libero a settimana per gli imprevisti. Esempio: 400 pagine in 30 giorni, 7 di ripasso e 3 liberi: 20 al giorno. Per un esame corposo si parte almeno 3-4 settimane prima, 4-5 ore al giorno con pause. Ogni giorno: leggere, chiudere il libro e ripetere a voce, rifare le domande del giorno prima. Cercare subito le domande degli appelli passati. Due esami insieme: uno la mattina e uno il pomeriggio.",
+  "fonte": "https://www.skuola.net/guide/metodo-studio/universita-quando-iniziare-a-studiare-per-un-esame.html"}
 ]

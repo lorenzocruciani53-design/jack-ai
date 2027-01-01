@@ -1,7 +1,7 @@
 [
  {"nome": "Quanta pasta a testa",
   "chiede": ["quanta pasta per 4", "spaghetti a persona quanti grammi", "siamo in sei, quanti etti ne butto", "80 o 100 grammi di penne", "tagliatelle fresche dose per due", "tortellini e ravioli quanti a testa", "pasta per un bambino di 5 anni"],
-  "anche": ["quanti rigatoni butto per tre cristiani", "mezzo pacco di fusilli sfama la famiglia?", "per noi quattro basta un sacchetto di bucatini", "la porzione giusta di maccheroni qual è", "ne faccio sempre troppa, regolami sulle linguine", "siamo due affamati, che dose di paccheri", "orecchiette, calcolo per cinque commensali", "mio figlio piccolo, che razione di farfalline"],
+  "anche": ["quanta pasta a persona", "quanti rigatoni butto per tre cristiani", "mezzo pacco di fusilli sfama la famiglia?", "per noi quattro basta un sacchetto di bucatini", "la porzione giusta di maccheroni qual è", "ne faccio sempre troppa, regolami sulle linguine", "siamo due affamati, che dose di paccheri", "orecchiette, calcolo per cinque commensali", "mio figlio piccolo, che razione di farfalline"],
   "sapere": "80 g a testa di pasta secca, pesata cruda: è la porzione ufficiale, ma a casa molti ne buttano 100 a chi ha fame. Per 4 quindi 320-400 g. Pasta fresca all'uovo 100 g, ripiena (ravioli, tortellini) 125 g; in brodo la metà. Con antipasto e secondo ne basta meno. Bambini: circa 40 g a 2-3 anni, 50 g a 4-6, 70 g a 7-10, dagli 11 anche 100. Cotta pesa circa il doppio: 80 g diventano 150 g se è corta, quasi 170 se è lunga.",
   "mai": "80 g di pasta già cotta sono solo una quarantina di grammi da cruda: chi segue una dieta la pesa prima di buttarla.",
   "fonte": "https://sinu.it/wp-content/uploads/2025/01/Standard-Quantitativi-delle-Porzioni.pdf"},

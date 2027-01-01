@@ -1329,5 +1329,11 @@
   "chiede": ["la lavatrice non parte", "la lavatrice non si accende", "la lavatrice non carica acqua", "lavatrice bloccata con il lucchetto"],
   "anche": ["spia lucchetto lavatrice", "codice errore lavatrice"],
   "sapere": "Non si accende: provare la presa con un altro apparecchio, guardare il salvavita, staccare la spina 10-15 minuti e riprovare. Si accende ma non parte: oblò chiuso fino allo scatto, senza panni in mezzo; tasto Avvio premuto; partenza ritardata tolta; lucchetto o «CL» sul display, cioè la sicurezza bambini: di solito si tengono premuti per qualche secondo i tasti segnati col lucchetto. Parte ma non carica: rubinetto aperto, tubo non piegato, filtrino del tubo pulito dal calcare. Codice sul display: cercarlo nel libretto col modello. Se lo scatto dell'oblò non c'è, è la serratura: tecnico.",
-  "fonte": "https://www.siemens-home.bsh-group.com/it/assistenza-clienti/centro-di-supporto/faq-risoluzione-problemi/lavatrici/non-si-avvia"}
+  "fonte": "https://www.siemens-home.bsh-group.com/it/assistenza-clienti/centro-di-supporto/faq-risoluzione-problemi/lavatrici/non-si-avvia"},
+ {"nome": "Fumo o fiamme da una presa elettrica",
+  "chiede": ["esce fumo dalla presa", "c'è fumo che esce dalla presa", "la presa ha preso fuoco", "la ciabatta ha preso fuoco"],
+  "anche": ["la presa fa le scintille", "fumo dalla spina"],
+  "sapere": "Staccare l'interruttore generale, se ci si arriva senza passare dal fumo. Non toccare la presa né la spina prima di aver tolto la corrente. Se fuma ancora o c'è una fiamma: fuori tutti, porta della stanza chiusa, e 112 o 115 da fuori. Un estintore a polvere o a CO2 va bene solo per una fiamma piccola, con l'uscita alle spalle. Se invece si è spento tutto: non riaccendere la corrente su quella linea e chiamare un elettricista, perché dentro il muro può bruciare ancora; se la parete è calda, chiamare i Vigili del fuoco.",
+  "mai": "Mai acqua su una presa o su un apparecchio attaccato alla corrente.",
+  "fonte": "https://www.idealista.it/news/node/285866"}
 ]

@@ -415,7 +415,7 @@
   "fonte": "https://www.nhs.uk/conditions/appendicitis/"},
  {"nome": "Diarrea e vomito: cosa bere e mangiare",
   "chiede": ["ho la dissenteria", "virus intestinale", "vomito e diarrea da ieri", "cosa mangiare con la diarrea", "quanto dura la gastroenterite", "intossicazione alimentare cosa faccio", "reidratante per la diarrea"],
-  "anche": ["diarrea", "ho vomitato tutta la notte", "ho la diarrea", "sto col secchio e sul water da stanotte", "norovirus preso in famiglia, quando mangiare", "riso in bianco e limone aiutano la sciolta", "rimetto anche l'acqua, come reidratarmi", "ho mangiato cozze avariate", "sali in bustina per chi si svuota di continuo", "squaraus in vacanza all'estero", "influenza di pancia, quando torno al lavoro"],
+  "anche": ["diarrea cosa fare", "diarrea", "ho vomitato tutta la notte", "ho la diarrea", "sto col secchio e sul water da stanotte", "norovirus preso in famiglia, quando mangiare", "riso in bianco e limone aiutano la sciolta", "rimetto anche l'acqua, come reidratarmi", "ho mangiato cozze avariate", "sali in bustina per chi si svuota di continuo", "squaraus in vacanza all'estero", "influenza di pancia, quando torno al lavoro"],
   "sapere": "112 o pronto soccorso se si vomita sangue, verde o fondi di caffè, con confusione, collo rigido o dolore di pancia fortissimo. Dopo funghi raccolti: subito centro antiveleni o pronto soccorso. Di solito passa da sola: vomito in 1-2 giorni, diarrea in 5-7. Bere a piccoli sorsi, anche soluzione reidratante; mangiare quando si ha fame. A casa per 48 ore dopo l'ultimo episodio. Medico se non si tengono giù i liquidi, se si urina poco, se il vomito dura più di 2 giorni, la diarrea più di 7 o ha sangue.",
   "mai": "Niente succhi di frutta né bibite gassate: possono peggiorare la diarrea.",
   "fonte": "https://www.nhs.uk/symptoms/diarrhoea-and-vomiting/"},
@@ -1464,5 +1464,11 @@
   "chiede": ["mi si è incastrato l'anello al dito", "l'anello non esce dal dito", "come togliere un anello stretto", "dito gonfio con l'anello"],
   "anche": ["tagliare un anello dal dito", "dito incastrato nella bottiglia"],
   "sapere": "Mano in acqua fredda per qualche minuto, poi tenuta in alto. Sapone liquido, olio o crema su dito e anello, e sfilare girando, senza strappare. Se non va: filo interdentale passato sotto l'anello, l'altro capo avvolto stretto sul dito dall'anello verso la punta; poi si srotola dal lato dell'anello, che avanza un po' alla volta. Dopo due o tre prove fermarsi: il dito si gonfia di più. Lo taglia un gioielliere. Pronto soccorso subito se il dito è blu, bianco, freddo, senza sensibilità, ferito o rotto. Dopo una botta alla mano, togliere gli anelli prima che gonfi.",
-  "fonte": "https://www.msdmanuals.com/it/professionale/traumi-avvelenamento/come-eseguire-altre-procedure-ortopediche/come-rimuovere-un-anello-usando-il-metodo-con-spago"}
+  "fonte": "https://www.msdmanuals.com/it/professionale/traumi-avvelenamento/come-eseguire-altre-procedure-ortopediche/come-rimuovere-un-anello-usando-il-metodo-con-spago"},
+ {"nome": "Persona che non si sveglia o a terra che non si muove",
+  "chiede": ["mio marito non si sveglia", "è caduta e non si muove", "è a terra e non si muove", "non riesco a svegliarlo"],
+  "anche": ["l'ho trovato a terra", "non si sveglia più"],
+  "sapere": "Chiamarlo forte e toccargli le spalle; se è caduto, senza scuoterlo. Se non reagisce: 112 in vivavoce. Guardare il petto per 10 secondi: si alza e si abbassa? Se non respira, respira a scatti o c'è il dubbio: massaggio cardiaco, mani una sull'altra al centro del petto, premere forte 5-6 cm, 100-120 volte al minuto, fino ai soccorsi, e mandare qualcuno a prendere un defibrillatore. Se respira bene e non è caduto, metterlo su un fianco. Se è caduto, lasciarlo dov'è, al caldo. Restare lì e ricontrollare il respiro finché arrivano.",
+  "mai": "Mai dargli da bere o da mangiare, e mai lasciarlo solo.",
+  "fonte": "https://www.ircouncil.it/wp-content/uploads/2026/02/CAPITOLO_4-BLS-ADULTO.pdf"}
 ]

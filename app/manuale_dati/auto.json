@@ -1000,5 +1000,10 @@
   "chiede": ["lavare la macchina", "come si lava l'auto a mano", "puzza in macchina", "togliere il cattivo odore dall'auto"],
   "anche": ["odore di fumo in macchina", "pulire i sedili dell'auto", "autolavaggio self come si usa"],
   "sapere": "Fuori: all'ombra e a carrozzeria fredda. Sciacquare bene, poi shampoo per auto con guanto o spugna morbida, dal tetto in giù, le ruote per ultime; due secchi, uno col sapone e uno per sciacquare la spugna; risciacquare tanto e asciugare col panno in microfibra. Al self: schiuma, risciacquo, lancia a 30 cm. Dentro: via tappetini e rifiuti, aspirare anche sotto i sedili, panno umido su plastiche. Odore: cercare la causa (cibo, tappetini bagnati, latte), bicarbonato sui tessuti per qualche ora e aspirare, poi tutto aperto. Se puzza quando si accende l'aria, cambiare il filtro dell'abitacolo.",
-  "fonte": "https://www.quattroruote.it/guide/uso-e-manutenzione/lavare-auto-guida.html"}
+  "fonte": "https://www.quattroruote.it/guide/uso-e-manutenzione/lavare-auto-guida.html"},
+ {"nome": "Freno a mano o ruota bloccata",
+  "chiede": ["si sono bloccati i freni", "freno a mano bloccato", "freno a mano ghiacciato", "la ruota non gira più"],
+  "anche": ["auto ferma da tanto non si muove", "freno di stazionamento elettrico bloccato"],
+  "sapere": "Se si bloccano o non frenano mentre si guida: quattro frecce, scalare le marce, accostare e chiamare il soccorso stradale. Da fermi: di solito è ghiaccio, oppure ruggine dopo una lunga sosta. Accendere il motore e il riscaldamento e aspettare una decina di minuti, poi tirare e mollare il freno più volte e provare piano avanti e indietro. Niente acqua bollente. Se una ruota resta frenata non partire: si scalda e può prendere fuoco. Può essere il cavo o la pinza: officina o carro attrezzi. Col gelo, in piano: marcia inserita (o P) e un cuneo al posto del freno a mano.",
+  "fonte": "https://motori.quotidiano.net/comefare/freno-mano-bloccato-ghiacciato-cosa.htm"}
 ]
