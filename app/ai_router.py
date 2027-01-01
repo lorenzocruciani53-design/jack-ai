@@ -199,7 +199,7 @@ from . import lettera_di_prima  # al posto della lettera, un testo che non dice 
 from . import documento_detto  # i documenti di cui parla si leggono subito, anche quando risponde a una domanda di Jack
 from . import dopo_la_domanda  # «Paolo, quello dell'interno 11»: risponde a Jack, e la richiesta e' quella di prima
 from . import biglietto  # «dividi le foto come dice lei», e lei l'ha scritto in un file: «dalla 420 alla 424 il mare, però la 422 no» (1/1/2027)
-from . import chi_non_ci_va, conta_messaggi, conti_a_programma, conto_dritto, file_preparato, lasciali_stare, per_gruppo, programmino, somme_scritte, tratto_di_giorni, ultima_versione, valori_in_fila  # «copiamelo» che spostava, «dal 19 al 22» segnato solo il 19, la tassa che veniva -6
+from . import chi_non_ci_va, chi_non_viene, conta_messaggi, conti_a_programma, conto_dritto, file_preparato, lasciali_stare, per_gruppo, programmino, resta_nel_testo, somme_scritte, tratto_di_giorni, ultima_versione, valori_in_fila  # «copiamelo» che spostava, «dal 19 al 22» segnato solo il 19, la tassa che veniva -6
 from . import orari_a_lettere, presenze  # «c'e' qualche giorno che in magazzino restano in meno di due?»: lo conta il programma, sul foglio riletto
 from . import due_colonne  # «riempi la colonna e dimmi quali non tornano»: le due colonne le confronta il programma, sul foglio riletto
 from . import riga_in_casella  # «Mercato» → «Mercato | 113,30 | 103,30» in un foglio: ogni valore va nella sua casella, non tutti dentro a una
@@ -6046,7 +6046,7 @@ def _ripulito_prima(stato: dict, a: dict) -> tuple[dict, str, str]:
         if no:
             return a, "", no
         note += nota
-    return a, note, chi_non_ci_va.fermo(stato, a, estranei.intera(stato)) or file_preparato.fermo(stato, a) or somme_scritte.fermo(stato, a)   # «quello di Elio non metterlo», e i totali sommati a mente (1/1/2027)
+    return a, note, chi_non_ci_va.fermo(stato, a, estranei.intera(stato)) or chi_non_viene.fermo(stato, a, estranei.intera(stato)) or file_preparato.fermo(stato, a) or somme_scritte.fermo(stato, a)   # «quello di Elio non metterlo», e i totali sommati a mente (1/1/2027)
 
 
 _FILE_DATI = ("azione", "cartella", "cerca", "ordina", "file", "in", "nomi", "per", "testo", "lingua", "togli", "sostituisci", "in_fondo", "in_cima", "formato", "lato", "peso", "pagine", "gira", "stampante", "copie", "per_foglio", "bianco_nero", "sotto", "con", "stesse_cartelle", *pronti_fogli.DATI)
@@ -6176,6 +6176,7 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
     stato["legge_foto"] = not _troppo_vecchio(pc, 22)   # le parole dentro alle foto e alle scansioni le legge il PC, da quella versione
     a = da_un_file.al_posto_giusto(programmi.dati_puliti({k: argomenti[k] for k in _FILE_DATI if argomenti.get(k) not in (None, "", [], {})}), estranei.chiesto(stato))
     a["azione"] = azione = _azione_dei_file(str(a.get("azione") or "").strip().lower().replace(" ", "_"), a)
+    a = resta_nel_testo.togli_e_basta(a)   # «togli» e in «testo» «rimuovi questa riga» (1/1/2027)
     if isinstance(a.get("file"), list) and len(a["file"]) == 1 and re.fullmatch(r"\[?\s?\"[^\"\n]{1,200}\"(?:\s{0,3},\s{0,3}\"[^\"\n]{1,200}\"){1,60}\s?\]?", str(a["file"][0])[:9000].strip()):   # «"*.jpg", "*.png"» scritti in un nome solo (26/12/2026)
         a["file"] = re.findall(r"\"([^\"\n]{1,200})\"", str(a["file"][0]))
     a, e_una_copia = (a, "") if pronto else lasciali_stare.copia(a, estranei.intera(stato))   # «copiamelo», e l'AI lo spostava (1/1/2027)
@@ -6421,6 +6422,8 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
         da_un_file.segna(stato, azione, bool(esito.get("dati")), str(esito.get("dove") or ""))
         if azione == "foglio":
             pronti_fogli.segna(stato, str(esito.get("dove") or ""), str(esito.get("testo") or "").partition(". ")[2])
+            if letto := await _letto_per_contare(stato, pc, str(esito.get("dove") or "")):
+                return f"{pc['nome']}: {esito.get('testo')}\n\nDentro c'e' scritto:\n{letto}"
             if dette := await _caselle_dette(stato, pc, {"file": [str(esito.get("dove") or "")]}):
                 return f"{pc['nome']}: {esito.get('testo')}{dette}"
         if azione == "elenca" and (divisi := divisa_dall_app.o_la_fa_vedere(stato, await _in_ordine(stato, pc, nomi_da_esempio.quella_dentro(esito.get("testo"))))):
@@ -6466,6 +6469,8 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
     del_foglio = lambda x: collegamento_pc.chiedi(utente, pc["id"], "file_pc", x, attesa=40)  # noqa: E731
     if azione == "foglio":   # «compila» coi nomi delle righe e senza valori, o coi puntini della chiamata pronta (26/12/2026)
         a = valori_in_fila.in_lista(a)   # «3;3,5;3;4» dove ci va una lista (1/1/2027)
+        if not pronto and a.get("che") in ("aggiungi", "scrivi", "compila", "colonna") and len(quale := a["file"] if isinstance(a.get("file"), list) else [a.get("file")]) == 1 and (letto := await _letto_per_contare(stato, pc, "/".join(filter(None, (str(a.get("cartella") or "") if "/" not in str(quale[0]) else "", str(quale[0] or "")))))):
+            return f"NON SCRITTO ANCORA: questo foglio non l'avevi mai letto, e l'utente vuole dei conti su quello che c'e' scritto. L'ho aperto io:\n\n{letto}\nAdesso fai quello che ha chiesto, con questi numeri."
         no = "" if pronto else await _le_schede_accanto(stato, pc, "pc_foglio", a)
         if no or a.get("che") == "compila":   # le schede numerate appena aperte: le righe le prepara l'app, senza un altro giro (27/12/2026)
             dalle_sue, senza, _fermo = await righe_numerate.guarda(stato, a, estranei.intera(stato), del_foglio)
@@ -6597,6 +6602,8 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
     nomi_da_dentro.segna(stato, azione, esito)
     nomi_veri.segna(stato, azione, esito)
     cambi_di_parole.segna(stato, azione, a, esito)
+    resta_nel_testo.segna(stato, azione, a, esito)
+    in_piu += resta_nel_testo.nota(stato, a, estranei.intera(stato)) if azione == "cambia_testo" else ""   # «Renato» cambiato in alto, e in fondo c'e' ancora (1/1/2027)
     una_sola_riga.segna(stato, azione, a, esito)
     riga_nominata.segna(stato, azione, a, esito)
     aggiunti_da_me.segna(stato, {**a, "azione": azione}, esito.get("testo"))
@@ -6934,6 +6941,17 @@ async def _le_schede_accanto(stato: dict, pc: dict | None, nome: str, a: dict, i
 async def _prima_si_legge(stato: dict, pc: dict | None, nome: str, a: dict) -> str:
     """Prima di scrivere: i documenti che non ha aperto. Per ultime le schede in una cartella accanto al foglio, quando i numeri non li ha detti ne' letti nessuno."""
     return await _i_documenti_chiusi(stato, pc, nome, a) or await _le_schede_accanto(stato, pc if isinstance(pc, dict) else None, nome, a, True) or (await argini.in_corsia("documenti", totali_insieme.non_suoi, stato, a, estranei.intera(stato)) if len(stato.get("totali_letti") or ()) > 1 else "")
+
+
+async def _letto_per_contare(stato: dict, pc: dict, dove: str) -> str:
+    """Vuole un numero per ogni riga, e di quel foglio l'AI ha guardato solo com'e' fatto: lo apre l'app, coi conti (1/1/2027: «Totale ore» sommava gli orari d'entrata). Una volta per foglio. "" = gia' letto, o non serve."""
+    chi = re.split(r"[\\/]", dove)[-1].lower()
+    if not chi.endswith((*pronti_fogli.TIPI, ".csv", ".ods")) or not conti_a_programma.vuole(estranei.intera(stato)) or chi in stato.setdefault("aperti_per_contare", set()) \
+            or any(re.split(r"[\\/]", d)[-1].lower() == chi for d in stato.get("testi_per_il_file") or ()):   # letto in questa richiesta: in una di prima i conti erano altri
+        return ""
+    stato["aperti_per_contare"].add(chi)
+    esito = await collegamento_pc.chiedi(stato["username"], pc["id"], "file_pc", {"azione": "leggi", "file": [dove]}, attesa=40)
+    return await _leggi_documenti(stato, {"documenti": [esito]}, {}) if esito.get("ok") and esito.get("dati") else ""
 
 
 async def _i_documenti_chiusi(stato: dict, pc: dict | None, nome: str, a: dict) -> str:

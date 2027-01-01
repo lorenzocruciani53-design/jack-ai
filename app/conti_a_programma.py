@@ -71,9 +71,14 @@ def tabelle(testo) -> dict[str, list[dict]]:
     return fuori
 
 
-def serve(stato: dict, chiesto, testo) -> bool:
+def vuole(chiesto) -> bool:
+    """Un numero per ogni riga, detto dalle sue parole."""
     piano = liscio(str(chiesto or "")[:6000])
-    if stato.get("conti_a_programma") or not _CONTI.search(piano) or not _OGNUNO.search(piano):
+    return bool(_CONTI.search(piano) and _OGNUNO.search(piano))
+
+
+def serve(stato: dict, chiesto, testo) -> bool:
+    if stato.get("conti_a_programma") or not vuole(chiesto):
         return False
     return any(any(isinstance(v, (int, float)) or isinstance(v, str) and re.match(r"\d", v) for v in r.values()) for righe in tabelle(testo).values() for r in righe[:30])
 

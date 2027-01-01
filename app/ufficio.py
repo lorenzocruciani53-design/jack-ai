@@ -20,6 +20,7 @@ import posixpath
 import re
 import time
 import zipfile
+import zlib
 from xml.parsers import expat
 
 from . import foglio
@@ -290,17 +291,40 @@ class _Word(_Testo):
             self.sopra.pop()
 
 
+_SOLO_IL_NUMERO = re.compile(r"(?i)\b(?:pagina|pag|page|seite|di|of|von|de)\b|[\W\d_]+")
+
+
+def _in_ogni_pagina(pacco: _Pacco) -> str:
+    """Le righe in cima e in fondo a ogni pagina: il telefono da cambiare c'era anche li', e chi aveva letto il documento non lo sapeva (1/1/2027)."""
+    fuori = []
+    for come, dove in (("header", "In cima"), ("footer", "In fondo")):
+        for pezzo in sorted(p for p in pacco.pezzi if re.fullmatch(rf"word/{come}\d{{0,3}}\.xml", p))[:6]:
+            lettore = _Word(2000)
+            try:
+                pacco.passa(pezzo, lettore)
+            except _Basta:
+                lettore.finisci()
+            except (ValueError, TroppoGrande, expat.ExpatError, zipfile.BadZipFile, zlib.error, OSError):
+                continue
+            testo = " / ".join(" ".join(r.split()) for r in lettore.aperti[0] if r.strip())
+            if len(_SOLO_IL_NUMERO.sub("", testo)) >= 3:
+                fuori.append(f"({dove} a ogni pagina: {testo[:1000]})")
+    return "\n".join(dict.fromkeys(fuori))
+
+
 def testo_word(sorgente, massimo: int, secondi: float = SECONDI) -> tuple[str, bool]:
     """(testo, letto tutto?) di un .docx: paragrafi e tabelle nell'ordine in cui sono nella pagina, una riga per ogni riga di
-    tabella («cella | cella»)."""
-    lettore, tutto = _Word(massimo), True
+    tabella («cella | cella»). Per ultime le scritte che si ripetono in cima e in fondo alle pagine."""
+    lettore, tutto, pagine = _Word(massimo), True, ""
     with _Pacco(sorgente, secondi) as pacco:
         try:
             pacco.passa(pacco.principale(), lettore)
+            pagine = _in_ogni_pagina(pacco)
         except _Basta:
             tutto = False
             lettore.finisci()
-    return "\n".join(lettore.aperti[0]).strip()[:massimo], tutto
+    testo = "\n".join(lettore.aperti[0]).strip()
+    return (f"{testo}\n{pagine}".strip() if pagine and testo else testo)[:massimo], tutto
 
 
 # ------------------------------------------------------------------ PowerPoint

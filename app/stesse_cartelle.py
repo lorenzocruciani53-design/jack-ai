@@ -99,7 +99,9 @@ def _dette(testo: str) -> list[tuple[int, int, str]]:
         frase = max(testo.rfind(c, 0, da) for c in ".!?\n") + 1
         prima = list(_LI.finditer(testo, max(frase, da - 160), da))
         libere = [m for m in prima if not any(x <= m.start() < y for x, y in prese) and re.search(r"\b(?:sul|nel|nei|in|on|su|ai?|dai|dal)\s{1,3}(?:(?:the|my|miei|mio)\s{1,3})?\Z", testo[max(0, m.start() - 16):m.start()], _I)]
-        if libere and re.search(rf"{_CHIAMA}\s{{1,3}}[{_VIRG}]?\Z", testo[:testo.find(nome, da)][-40:], _I):
+        # «si chiama Chiavetta», o «ho copiato sul desktop la cartella Pennetta», tutto attaccato
+        attaccata = libere and re.fullmatch(r"\s{1,3}(?:(?:la|una|the|my|mia)\s{1,3}){0,2}", testo[libere[-1].end():da], _I) and re.search(r"\b(?:ho|abbiamo|avevo|c['’]\s?[eè]|sta|i have|i've)\b", testo[frase:libere[-1].start()], _I)
+        if libere and (attaccata or re.search(rf"{_CHIAMA}\s{{1,3}}[{_VIRG}]?\Z", testo[:testo.find(nome, da)][-40:], _I)):
             prese.append(libere[-1].span())
             return _metti(da, a, f"{_vero_nome(libere[-1])}/{nome}")
         return _metti(da, a, nome)
@@ -299,6 +301,13 @@ def confronta(chiesto) -> bool:
     if _COME_FANNO.search(t) or not _UNA_CARTELLA.search(t):
         return False
     return bool(_TANTI.search(t) and _mancanze(t)[0] or _CONFRONTA.search(t)) and len({p for _a, _b, p in _dette(t)}) >= 1
+
+
+def chiamata(chiesto) -> dict | None:
+    """Il primo passo, quando si capisce quali sono le due cartelle: le confronta il PC (1/1/2027: detto soltanto, l'AI ne elencava una e si inventava i nomi)."""
+    t = str(chiesto or "")[:3000]
+    una, altra, _sicuro = _verso(t) if confronta(t) else ("", "", False)
+    return {"azione": "confronta", "cartella": una, "con": altra} if una and altra else None
 
 
 def pronta(chiesto) -> str:
